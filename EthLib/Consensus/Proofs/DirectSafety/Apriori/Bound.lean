@@ -4,6 +4,7 @@ public import EthLib.Consensus.Participation
 public import EthLib.Consensus.Proofs.DirectSafety.BalanceSources
 public import EthLib.Consensus.Proofs.DirectSafety.CountPath
 public import EthLib.Consensus.Proofs.DirectSafety.DepartureQueue
+public import EthLib.Consensus.Proofs.DirectSafety.GloasChurn
 public import EthLib.Consensus.Proofs.DirectSafety.IntervalFunding
 public import EthLib.Consensus.Proofs.DirectSafety.Safety
 public import EthLib.Consensus.Proofs.Transition.Totality.SupplyBeforeAltair
@@ -36,6 +37,8 @@ Each one is a ceiling on a rule of the specification, or a number read at the re
 
 The churn and slashing rules of Electra stay the same through Fulu.
 
+The churns change at Gloas (EIP-8061), so each churn reader takes a flag for windows into Gloas.
+
 The window of a bound at `x` and `high` holds the epochs from the epoch of `x` through `high + 1`.
 
 The docstrings call their count `H`.
@@ -48,14 +51,6 @@ The docstrings write the paper's symbols in ASCII, and each is defined where it 
 -/
 
 namespace Apriori
-
-/-- The consolidation part `C T` of the balance churn.
-
-It is the consolidation churn of EIP-7251, with `delta T` in place of the balance churn.
-
-Both parts grow with `delta`, so each is an upper envelope of its churn in the specification. -/
-def consolidationChurn (preset : Preset) (config : Config) (total : Nat) : Nat :=
-  balanceChurn preset config total - activationExitChurn preset config total
 
 /-- The whistleblower quotient `WQ` of the window: the quotient before the fork, or from Electra.
 
@@ -91,10 +86,10 @@ def inactivityPenaltyDivisor (preset : Preset) (config : Config) : Nat :=
       preset.INACTIVITY_PENALTY_QUOTIENT_ALTAIR.toNat)
       preset.INACTIVITY_PENALTY_QUOTIENT_BELLATRIX.toNat
 
-/-- The activations of the window.
+/-- The activations of the window, with or without the churns of Gloas.
 
 It is a derived bound, not a rule of the specification. -/
-def windowActivations (preset : Preset) (config : Config)
+def windowActivationsWith (preset : Preset) (config : Config) (gloas : Bool)
     (count scheduled pending carry horizon forkEpochs : Nat) : Nat :=
   -- Before the fork they are the growth of the active-count path.
   if 0 < forkEpochs then activeCountPath config (count + scheduled) (horizon + 1) - count
@@ -104,24 +99,30 @@ def windowActivations (preset : Preset) (config : Config)
   --
   -- That funding comes from the unassigned stake, or from the deposit carry.
   --
-  -- It may also come from the deposit churn of each epoch.
+  -- It may also come from the deposit churn of each epoch, at most the deposit cap.
   --
   -- A key made eligible before Electra has at least `MAX_EFFECTIVE_BALANCE` effective.
   else scheduled +
-    (pending + carry + config.MAX_PER_EPOCH_ACTIVATION_EXIT_CHURN_LIMIT.toNat * (horizon + 2)) /
+    (pending + carry + depositCapFor config gloas * (horizon + 2)) /
     preset.MAX_EFFECTIVE_BALANCE.toNat
 
-/-- The fixed whistleblower allowance `Omega` of the window.
+/-- The activations of the window, without the churns of Gloas. -/
+def windowActivations (preset : Preset) (config : Config)
+    (count scheduled pending carry horizon forkEpochs : Nat) : Nat :=
+  windowActivationsWith preset config false count scheduled pending carry horizon forkEpochs
+
+/-- The fixed whistleblower allowance `Omega` of the window, with or without Gloas.
 
 Every key that is slashable in the window pays it at most the window cap over `WQ`, once.
 
 It bounds the whistleblower rewards of slashings; it is not a rule of the specification. -/
-def whistleblowerAllowance (preset : Preset) (config : Config)
+def whistleblowerAllowanceWith (preset : Preset) (config : Config) (gloas : Bool)
     (count scheduled pending carry inactive horizon forkEpochs : Nat) : Nat :=
   -- The slashable keys are active at `x`, activate in the window, or are exited.
   --
   -- The exited ones are not yet withdrawable.
-  (count + windowActivations preset config count scheduled pending carry horizon forkEpochs +
+  (count +
+      windowActivationsWith preset config gloas count scheduled pending carry horizon forkEpochs +
       inactive) *
     -- Before the fork the window cap is `MAX_EFFECTIVE_BALANCE`.
     (if 0 < forkEpochs then preset.MAX_EFFECTIVE_BALANCE.toNat
@@ -129,10 +130,16 @@ def whistleblowerAllowance (preset : Preset) (config : Config)
       else preset.MAX_EFFECTIVE_BALANCE_ELECTRA.toNat) /
     whistleblowerQuotient preset forkEpochs
 
-/-- The ceiling `T_plus t` on the total active stake at epoch `t` of the window.
+/-- The fixed whistleblower allowance `Omega` of the window, without Gloas. -/
+def whistleblowerAllowance (preset : Preset) (config : Config)
+    (count scheduled pending carry inactive horizon forkEpochs : Nat) : Nat :=
+  whistleblowerAllowanceWith preset config false count scheduled pending carry inactive horizon
+    forkEpochs
+
+/-- The ceiling `T_plus t` on the total active stake at epoch `t`, with or without Gloas.
 
 It is a derived bound, not a rule of the specification. -/
-def stakeCeiling (preset : Preset) (config : Config)
+def stakeCeilingWith (preset : Preset) (config : Config) (gloas : Bool)
     (count scheduled pending carry inactive funded horizon forkEpochs : Nat) : Nat → Nat
   | 0 =>
     -- Before the fork it is `MIN_ACTIVATION_BALANCE` times the active-count path.
@@ -141,45 +148,59 @@ def stakeCeiling (preset : Preset) (config : Config)
     --
     -- The funded stake also counts the stake active only at the previous epoch.
     else funded + carry +
-      whistleblowerAllowance preset config count scheduled pending carry inactive horizon forkEpochs
+      whistleblowerAllowanceWith preset config gloas count scheduled pending carry inactive horizon
+        forkEpochs
   | t + 1 =>
     if 0 < forkEpochs ∧ t + 1 ≤ forkEpochs then
       preset.MIN_ACTIVATION_BALANCE.toNat * activeCountPath config (count + scheduled) (t + 1)
     else
-      let previous := stakeCeiling preset config count scheduled pending carry inactive funded
-        horizon forkEpochs t
-      -- Each epoch then adds twice the issuance envelope.
-      --
-      -- It also adds `MAX_PER_EPOCH_ACTIVATION_EXIT_CHURN_LIMIT`.
+      let previous := stakeCeilingWith preset config gloas count scheduled pending carry inactive
+        funded horizon forkEpochs t
+      -- Each epoch then adds twice the issuance envelope, and the deposit cap.
       --
       -- The factor two covers one epoch's rewards and proposer rewards for two epochs of flags.
       --
       -- It also covers the sync rewards.
-      previous + 2 * preset.epochIssuanceBeforeAltair previous +
-        config.MAX_PER_EPOCH_ACTIVATION_EXIT_CHURN_LIMIT.toNat
+      previous + 2 * preset.epochIssuanceBeforeAltair previous + depositCapFor config gloas
 
-/-- The exits `nX_t` of epoch `t`. -/
-def exitFlow (preset : Preset) (config : Config) (count scheduled horizon forkEpochs : Nat)
-    (ceiling : Nat → Nat) (t : Nat) : Nat :=
+/-- The ceiling `T_plus t` on the total active stake at epoch `t` of the window, without Gloas. -/
+def stakeCeiling (preset : Preset) (config : Config)
+    (count scheduled pending carry inactive funded horizon forkEpochs : Nat) : Nat → Nat :=
+  stakeCeilingWith preset config false count scheduled pending carry inactive funded horizon
+    forkEpochs
+
+/-- The exits `nX_t` of epoch `t`, with or without the churns of Gloas. -/
+def exitFlowWith (preset : Preset) (config : Config) (gloas : Bool)
+    (count scheduled horizon forkEpochs : Nat) (ceiling : Nat → Nat) (t : Nat) : Nat :=
   -- Before the fork they are the count churn at the end of the path, in `MIN_ACTIVATION_BALANCE`.
   --
   -- Before the fork the count churn is the validator churn limit of Phase 0.
   if t < forkEpochs then
     preset.MIN_ACTIVATION_BALANCE.toNat *
       cohortCap config (activeCountPath config (count + scheduled) (horizon + 1))
-  -- From Electra they are the activation and exit part of `delta`, read at the ceiling.
+  -- From Electra they are the exit churn envelope, read at the ceiling.
   --
-  -- That is the activation and exit churn of EIP-7251, read at the ceiling.
-  else activationExitChurn preset config (ceiling t)
+  -- Without Gloas, that is the activation and exit churn of EIP-7251, read at the ceiling.
+  else exitChurnFor preset config gloas (ceiling t)
+
+/-- The exits `nX_t` of epoch `t`, without the churns of Gloas. -/
+def exitFlow (preset : Preset) (config : Config) (count scheduled horizon forkEpochs : Nat)
+    (ceiling : Nat → Nat) (t : Nat) : Nat :=
+  exitFlowWith preset config false count scheduled horizon forkEpochs ceiling t
 
 /-- The consolidations `nC_t` of epoch `t`: none before the fork, the constant cap `Cc` after.
 
-`Cc` is the consolidation churn `C (T_plus (H + 1))` at the last ceiling of the window.
+`Cc` is the consolidation churn envelope at the last ceiling of the window.
 
-That is the consolidation churn of EIP-7251, read at that ceiling. -/
+Without Gloas, that is the consolidation churn `C (T_plus (H + 1))` of EIP-7251. -/
+def consolidationFlowWith (preset : Preset) (config : Config) (gloas : Bool)
+    (horizon forkEpochs : Nat) (ceiling : Nat → Nat) (t : Nat) : Nat :=
+  if t < forkEpochs then 0 else consolidationChurnFor preset config gloas (ceiling (horizon + 1))
+
+/-- The consolidations `nC_t` of epoch `t`, without the churns of Gloas. -/
 def consolidationFlow (preset : Preset) (config : Config) (horizon forkEpochs : Nat)
     (ceiling : Nat → Nat) (t : Nat) : Nat :=
-  if t < forkEpochs then 0 else consolidationChurn preset config (ceiling (horizon + 1))
+  consolidationFlowWith preset config false horizon forkEpochs ceiling t
 
 /-- The non-slashing penalty `lambda_t` of epoch `t` over a stake `weight`, at a floor `lower`.
 
@@ -236,24 +257,31 @@ def stakeFloorStart (preset : Preset)
     -- That is the least quotient of the initial slashing penalty.
     last / minSlashingPenaltyQuotient preset forkEpochs - partials - departures - budget
 
-/-- The floor path of a window, with every input read from the observables.
+/-- The floor path of a window, with or without Gloas, with every input read from observables.
 
 The start takes the departure budget in full.
 
 So no epoch has an outflow, and each epoch takes only its penalty. -/
-def stakeFloor (preset : Preset) (config : Config)
+def stakeFloorWith (preset : Preset) (config : Config) (gloas : Bool)
     (stake slashed penalised count score slack carry pending scheduled departures partials budget
       inactive funded horizon forkEpochs : Nat) : Nat → Nat :=
-  let ceiling := stakeCeiling preset config count scheduled pending carry inactive funded horizon
-    forkEpochs
+  let ceiling := stakeCeilingWith preset config gloas count scheduled pending carry inactive funded
+    horizon forkEpochs
   stakeFloorPath preset config score (fun t => ceiling t + penalised) (fun _ => 0)
     (stakeFloorStart preset stake slashed count slack departures partials budget
       (ceiling (horizon + 1)) forkEpochs)
 
-/-- The conditions under which the drift uses its formula.
+/-- The floor path of a window, with every input read from the observables, without Gloas. -/
+def stakeFloor (preset : Preset) (config : Config)
+    (stake slashed penalised count score slack carry pending scheduled departures partials budget
+      inactive funded horizon forkEpochs : Nat) : Nat → Nat :=
+  stakeFloorWith preset config false stake slashed penalised count score slack carry pending
+    scheduled departures partials budget inactive funded horizon forkEpochs
+
+/-- The conditions under which the drift uses its formula, with or without Gloas.
 
 When the guard fails, the drift is the unslashed active stake, and the bound says nothing. -/
-abbrev aprioriGuard (preset : Preset) (config : Config)
+abbrev aprioriGuardWith (preset : Preset) (config : Config) (gloas : Bool)
     (stake slashed penalised count score slack carry pending scheduled departures partials budget
       inactive funded horizon forkEpochs : Nat) : Prop :=
   -- The increment and the churn quotient are positive.
@@ -275,16 +303,17 @@ abbrev aprioriGuard (preset : Preset) (config : Config)
     --
     -- The floor takes the departure budget at its start.
     horizon + 2 < preset.EPOCHS_PER_SLASHINGS_VECTOR.toNat / 2 ∧
-    (∀ t < horizon + 2, 0 < stakeFloor preset config stake slashed penalised count score slack
-      carry pending scheduled departures partials budget inactive funded horizon forkEpochs t) ∧
+    (∀ t < horizon + 2, 0 < stakeFloorWith preset config gloas stake slashed penalised count score
+      slack carry pending scheduled departures partials budget inactive funded horizon forkEpochs
+        t) ∧
     -- From the fork on, twice the ceiling is at most three times the floor.
     --
     -- That ratio keeps one epoch's issuance below twice the issuance envelope of the ceiling.
     (∀ t, forkEpochs ≤ t → t ≤ horizon + 1 →
-      2 * stakeCeiling preset config count scheduled pending carry inactive funded horizon
+      2 * stakeCeilingWith preset config gloas count scheduled pending carry inactive funded horizon
         forkEpochs t ≤
-      3 * stakeFloor preset config stake slashed penalised count score slack carry pending
-        scheduled departures partials budget inactive funded horizon forkEpochs t) ∧
+      3 * stakeFloorWith preset config gloas stake slashed penalised count score slack carry
+        pending scheduled departures partials budget inactive funded horizon forkEpochs t) ∧
     -- The last condition asks that a window from a state before Electra end before the fork.
     --
     -- The condition also carries two fallbacks, both set through `forkEpochs = 1`.
@@ -294,30 +323,46 @@ abbrev aprioriGuard (preset : Preset) (config : Config)
     -- Dropping the condition for crossing windows would also drop both fallbacks.
     (forkEpochs = 0 ∨ horizon + 2 ≤ forkEpochs)
 
-/-- The departures that the queues admit in the window, from their ends at `x`.
+/-- The conditions under which the drift uses its formula, without Gloas. -/
+abbrev aprioriGuard (preset : Preset) (config : Config)
+    (stake slashed penalised count score slack carry pending scheduled departures partials budget
+      inactive funded horizon forkEpochs : Nat) : Prop :=
+  aprioriGuardWith preset config false stake slashed penalised count score slack carry pending
+    scheduled departures partials budget inactive funded horizon forkEpochs
 
-It is a derived bound on the churn of the exit and consolidation queues of Electra.
+/-- The departures that the queues admit in the window, with or without the churns of Gloas.
 
-Those queues spend the activation and exit churn and the consolidation churn of EIP-7251. -/
-def departureBudget (preset : Preset) (config : Config)
+It is a derived bound on the churn of the exit and consolidation queues from their ends at `x`.
+
+Without Gloas, they are the activation and exit churn and the consolidation churn of EIP-7251. -/
+def departureBudgetWith (preset : Preset) (config : Config) (gloas : Bool)
     (count scheduled pending carry inactive funded queued exitEnd consolidationEnd horizon
       forkEpochs : Nat) : Nat :=
-  let ceiling := stakeCeiling preset config count scheduled pending carry inactive funded
+  let ceiling := stakeCeilingWith preset config gloas count scheduled pending carry inactive funded
     horizon forkEpochs
   -- Before the fork the exit churn is the count churn at the end of the active-count path.
   let exitRate := if 0 < forkEpochs then
       preset.MIN_ACTIVATION_BALANCE.toNat *
         cohortCap config (activeCountPath config (count + scheduled) (horizon + 1))
-    -- From Electra it is `MAX_PER_EPOCH_ACTIVATION_EXIT_CHURN_LIMIT`.
-    else config.MAX_PER_EPOCH_ACTIVATION_EXIT_CHURN_LIMIT.toNat
-  -- From Electra consolidations add `Cc`, the consolidation churn at the last ceiling.
+    -- From Electra it is the exit cap at the last ceiling.
+    --
+    -- Without Gloas, that is `MAX_PER_EPOCH_ACTIVATION_EXIT_CHURN_LIMIT`.
+    else exitCapFor preset config gloas (ceiling (horizon + 1))
+  -- From Electra consolidations add `Cc`, the consolidation churn envelope at the last ceiling.
   let consolidationRate := if 0 < forkEpochs then 0
-    else consolidationChurn preset config (ceiling (horizon + 1))
+    else consolidationChurnFor preset config gloas (ceiling (horizon + 1))
   -- It is the carry of the queues, and the churn of each epoch from the end of each queue on.
   queued + (horizon + 2 - exitEnd) * exitRate +
     (horizon + 2 - consolidationEnd) * consolidationRate +
     -- Two `MAX_EFFECTIVE_BALANCE_ELECTRA` cover one departure at each end of the window.
     2 * preset.MAX_EFFECTIVE_BALANCE_ELECTRA.toNat
+
+/-- The departures that the queues admit in the window, from their ends at `x`, without Gloas. -/
+def departureBudget (preset : Preset) (config : Config)
+    (count scheduled pending carry inactive funded queued exitEnd consolidationEnd horizon
+      forkEpochs : Nat) : Nat :=
+  departureBudgetWith preset config false count scheduled pending carry inactive funded queued
+    exitEnd consolidationEnd horizon forkEpochs
 
 /-- `W`: the active effective stake at `x`, slashed keys included. -/
 noncomputable def referenceStake (x : ForkedBeaconState preset) : Nat :=
@@ -453,15 +498,32 @@ def preElectraEpochs (config : Config) (x : ForkedBeaconState preset) (high : Na
     else 1
   else 0
 
-/-- The guard of a branch from `x` through `high + 1`, with every observable read at `x`. -/
-noncomputable def aprioriGuardAt (config : Config) (x : ForkedBeaconState preset)
-    (high : Nat) : Prop :=
-  aprioriGuard preset config (referenceStake x) (slashedActiveStake x) (slashedUnwithdrawnStake x)
+/-- Whether a branch from `x` through epoch `high + 1` may hold a state at Gloas or later.
+
+It is set when `x` is at Gloas or later.
+
+It is also set when the Gloas fork epoch is after the epoch of `x` and within the window. -/
+def reachesGloas (config : Config) (x : ForkedBeaconState preset) (high : Nat) : Bool :=
+  -- A state from Gloas on stays from Gloas on.
+  decide (.glamsterdam ≤ x.fork) ||
+    -- An earlier state upgrades to Gloas only at the first slot of the Gloas fork epoch.
+    --
+    -- A state of the window has an epoch at most `high + 1`.
+    (decide ((getCurrentEpoch x.state).toNat < config.GLOAS_FORK_EPOCH.toNat) &&
+      decide (config.GLOAS_FORK_EPOCH.toNat ≤ high + 1))
+
+/-- The guard of a branch from `x` through `high + 1`, with or without Gloas.
+
+It reads every observable at `x`. -/
+noncomputable def aprioriGuardAtWith (config : Config) (gloas : Bool)
+    (x : ForkedBeaconState preset) (high : Nat) : Prop :=
+  aprioriGuardWith preset config gloas (referenceStake x) (slashedActiveStake x)
+      (slashedUnwithdrawnStake x)
     (referenceCount x) (startInactivityScore config x) (startSlack x) (fundingCarry x)
         (unassignedPreStake x)
     (scheduledActivationCount x) (scheduledExitStake x (driftHorizon x high))
     (duePartialWithdrawals x (driftHorizon x high))
-    (departureBudget preset config (referenceCount x) (scheduledActivationCount x)
+    (departureBudgetWith preset config gloas (referenceCount x) (scheduledActivationCount x)
           (unassignedPreStake x)
       (fundingCarry x) (exitedSlashableCount x) (fundedStake x + previousOnlyStake x)
       (queueCarry x high) (exitQueueStart x - (getCurrentEpoch x.state).toNat)
@@ -470,23 +532,34 @@ noncomputable def aprioriGuardAt (config : Config) (x : ForkedBeaconState preset
     (exitedSlashableCount x)
     (fundedStake x + previousOnlyStake x) (driftHorizon x high) (preElectraEpochs config x high)
 
-/-- The ceiling `T_plus` of a branch from `x` through `high + 1`, from observables at `x`. -/
-noncomputable def stakeCeilingAt (config : Config) (x : ForkedBeaconState preset)
-    (high : Nat) : Nat → Nat :=
-  stakeCeiling preset config (referenceCount x) (scheduledActivationCount x) (unassignedPreStake x)
-      (fundingCarry x)
+/-- The guard of a branch from `x` through `high + 1`, without Gloas. -/
+noncomputable def aprioriGuardAt (config : Config) (x : ForkedBeaconState preset)
+    (high : Nat) : Prop :=
+  aprioriGuardAtWith config false x high
+
+/-- The ceiling `T_plus` of a branch from `x` through `high + 1`, with or without Gloas. -/
+noncomputable def stakeCeilingAtWith (config : Config) (gloas : Bool)
+    (x : ForkedBeaconState preset) (high : Nat) : Nat → Nat :=
+  stakeCeilingWith preset config gloas (referenceCount x) (scheduledActivationCount x)
+      (unassignedPreStake x) (fundingCarry x)
     (exitedSlashableCount x) (fundedStake x + previousOnlyStake x) (driftHorizon x high)
     (preElectraEpochs config x high)
 
-/-- The floor `T_minus` of a branch from `x` through `high + 1`, from observables at `x`. -/
-noncomputable def stakeFloorAt (config : Config) (x : ForkedBeaconState preset)
+/-- The ceiling `T_plus` of a branch from `x` through `high + 1`, without Gloas. -/
+noncomputable def stakeCeilingAt (config : Config) (x : ForkedBeaconState preset)
     (high : Nat) : Nat → Nat :=
-  stakeFloor preset config (referenceStake x) (slashedActiveStake x) (slashedUnwithdrawnStake x)
+  stakeCeilingAtWith config false x high
+
+/-- The floor `T_minus` of a branch from `x` through `high + 1`, with or without Gloas. -/
+noncomputable def stakeFloorAtWith (config : Config) (gloas : Bool)
+    (x : ForkedBeaconState preset) (high : Nat) : Nat → Nat :=
+  stakeFloorWith preset config gloas (referenceStake x) (slashedActiveStake x)
+      (slashedUnwithdrawnStake x)
     (referenceCount x) (startInactivityScore config x) (startSlack x) (fundingCarry x)
         (unassignedPreStake x)
     (scheduledActivationCount x) (scheduledExitStake x (driftHorizon x high))
     (duePartialWithdrawals x (driftHorizon x high))
-    (departureBudget preset config (referenceCount x) (scheduledActivationCount x)
+    (departureBudgetWith preset config gloas (referenceCount x) (scheduledActivationCount x)
           (unassignedPreStake x)
       (fundingCarry x) (exitedSlashableCount x) (fundedStake x + previousOnlyStake x)
       (queueCarry x high) (exitQueueStart x - (getCurrentEpoch x.state).toNat)
@@ -494,6 +567,11 @@ noncomputable def stakeFloorAt (config : Config) (x : ForkedBeaconState preset)
       (driftHorizon x high) (preElectraEpochs config x high))
     (exitedSlashableCount x)
     (fundedStake x + previousOnlyStake x) (driftHorizon x high) (preElectraEpochs config x high)
+
+/-- The floor `T_minus` of a branch from `x` through `high + 1`, without Gloas. -/
+noncomputable def stakeFloorAt (config : Config) (x : ForkedBeaconState preset)
+    (high : Nat) : Nat → Nat :=
+  stakeFloorAtWith config false x high
 
 section
 
@@ -576,56 +654,105 @@ def exitCohortGrowth (x : ForkedBeaconState preset) (high : Nat) : Nat :=
         (withdrawalMaxEffectiveBalance preset x.fork v).toNat - 2 * v.effectiveBalance.toNat
       else 0).sum).foldl max 0
 
-/-- The departures that the queues admit in the window, read at `x`. -/
-abbrev departureBudgetAt (x : ForkedBeaconState preset) (high : Nat) :=
-  departureBudget preset config (referenceCount x) (scheduledActivationCount x)
+/-- The departures that the queues admit in the window, read at `x`.
+
+The flag says whether the churns of Gloas apply. -/
+abbrev departureBudgetAtWith (gloas : Bool) (x : ForkedBeaconState preset) (high : Nat) :=
+  departureBudgetWith preset config gloas (referenceCount x) (scheduledActivationCount x)
       (unassignedPreStake x) (fundingCarry x)
     (exitedSlashableCount x) (fundedStake x + previousOnlyStake x) (queueCarry x high)
     (exitQueueStart x - (getCurrentEpoch x.state).toNat)
     (consolidationQueueStart x - (getCurrentEpoch x.state).toNat) (driftHorizon x high)
     (preElectraEpochs config x high)
 
-/-- The exits of the window epoch given as the next argument, read at `x`. -/
+/-- The departures that the queues admit in the window, read at `x`, without Gloas. -/
+abbrev departureBudgetAt (x : ForkedBeaconState preset) (high : Nat) :=
+  departureBudgetAtWith (config := config) false x high
+
+/-- The exits of the window epoch given as the next argument, read at `x`.
+
+The flag says whether the churns of Gloas apply. -/
+abbrev exitFlowAtWith (gloas : Bool) (x : ForkedBeaconState preset) (high : Nat) :=
+  exitFlowWith preset config gloas (referenceCount x) (scheduledActivationCount x)
+      (driftHorizon x high) (preElectraEpochs config x high)
+    (stakeCeilingAtWith config gloas x high)
+
+/-- The exits of the window epoch given as the next argument, read at `x`, without Gloas. -/
 abbrev exitFlowAt (x : ForkedBeaconState preset) (high : Nat) :=
-  exitFlow preset config (referenceCount x) (scheduledActivationCount x) (driftHorizon x high)
-      (preElectraEpochs config x high)
-    (stakeCeilingAt config x high)
+  exitFlowAtWith (config := config) false x high
 
-/-- The consolidations of the window epoch given as the next argument, read at `x`. -/
+/-- The consolidations of the window epoch given as the next argument, read at `x`.
+
+The flag says whether the churns of Gloas apply. -/
+abbrev consolidationFlowAtWith (gloas : Bool) (x : ForkedBeaconState preset) (high : Nat) :=
+  consolidationFlowWith preset config gloas (driftHorizon x high) (preElectraEpochs config x high)
+      (stakeCeilingAtWith config gloas x high)
+
+/-- The consolidations of the window epoch given as the next argument, read at `x`.
+
+It is the form without Gloas. -/
 abbrev consolidationFlowAt (x : ForkedBeaconState preset) (high : Nat) :=
-  consolidationFlow preset config (driftHorizon x high) (preElectraEpochs config x high)
-      (stakeCeilingAt config x high)
+  consolidationFlowAtWith (config := config) false x high
 
-/-- The non-slashing penalties of the first `count` epochs of the window. -/
-def windowPenalties (x : ForkedBeaconState preset) (high count : Nat) :=
+/-- The non-slashing penalties of the first `count` epochs of the window.
+
+The flag says whether the churns of Gloas apply. -/
+def windowPenaltiesWith (gloas : Bool) (x : ForkedBeaconState preset) (high count : Nat) :=
   ((List.range count).map fun t => epochPenalty preset config (startInactivityScore config x)
-    (stakeCeilingAt config x high t + slashedUnwithdrawnStake x) (stakeFloorAt config x high t)
-        t).sum
+    (stakeCeilingAtWith config gloas x high t + slashedUnwithdrawnStake x)
+      (stakeFloorAtWith config gloas x high t) t).sum
 
-/-- Twice the issuance envelope of the ceiling, over the Electra epochs of the window. -/
-def windowIssuance (x : ForkedBeaconState preset) (high : Nat) :=
+/-- The non-slashing penalties of the first `count` epochs of the window, without Gloas. -/
+def windowPenalties (x : ForkedBeaconState preset) (high count : Nat) :=
+  windowPenaltiesWith (config := config) false x high count
+
+/-- Twice the issuance envelope of the ceiling, over the Electra epochs of the window.
+
+The flag says whether the churns of Gloas apply. -/
+def windowIssuanceWith (gloas : Bool) (x : ForkedBeaconState preset) (high : Nat) :=
   (((List.range (driftHorizon x high + 1)).filter (preElectraEpochs config x high ≤ ·)).map fun t =>
-    2 * preset.epochIssuanceBeforeAltair (stakeCeilingAt config x high t)).sum
+    2 * preset.epochIssuanceBeforeAltair (stakeCeilingAtWith config gloas x high t)).sum
+
+/-- Twice the issuance envelope of the ceiling, over the Electra epochs of the window.
+
+It is the form without Gloas. -/
+def windowIssuance (x : ForkedBeaconState preset) (high : Nat) :=
+  windowIssuanceWith (config := config) false x high
 
 /-- The consolidation churn of the epochs after the consolidation queue's start.
 
-It counts only the epochs that the withdrawal delay leaves inside the window. -/
-def consolidationTransfers (x : ForkedBeaconState preset) (high : Nat) :=
+It counts only the epochs that the withdrawal delay leaves inside the window.
+
+The flag says whether the churns of Gloas apply. -/
+def consolidationTransfersWith (gloas : Bool) (x : ForkedBeaconState preset) (high : Nat) :=
   (((List.range (driftHorizon x high + 2 - config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)).filter
     (max (consolidationQueueStart x - (getCurrentEpoch x.state).toNat)
       (preElectraEpochs config x high) ≤ ·)).map
-      (consolidationFlowAt (config := config) x high)).sum
+      (consolidationFlowAtWith (config := config) gloas x high)).sum
 
-/-- The stake that can become active in the window. -/
-def activationBudget (x : ForkedBeaconState preset) (high : Nat) :=
+/-- The consolidation churn of the epochs after the consolidation queue's start, without Gloas. -/
+def consolidationTransfers (x : ForkedBeaconState preset) (high : Nat) :=
+  consolidationTransfersWith (config := config) false x high
+
+/-- The stake that can become active in the window.
+
+The flag says whether the churns of Gloas apply. -/
+def activationBudgetWith (gloas : Bool) (x : ForkedBeaconState preset) (high : Nat) :=
   preActiveStake x + fundingCarry x +
-      ((List.range (driftHorizon x high + 1)).map (exitFlowAt (config := config) x high)).sum +
+      ((List.range (driftHorizon x high + 1)).map
+        (exitFlowAtWith (config := config) gloas x high)).sum +
     if 0 < preElectraEpochs config x high then preset.MIN_ACTIVATION_BALANCE.toNat *
         referenceCount x - referenceStake x else 0
 
-/-- The whistleblower allowance of the window, read at `x`. -/
-abbrev whistleblowerAllowanceAt (x : ForkedBeaconState preset) (high : Nat) :=
-  let omega := whistleblowerAllowance preset config (referenceCount x)
+/-- The stake that can become active in the window, without Gloas. -/
+def activationBudget (x : ForkedBeaconState preset) (high : Nat) :=
+  activationBudgetWith (config := config) false x high
+
+/-- The whistleblower allowance of the window, read at `x`.
+
+The flag says whether the churns of Gloas apply. -/
+abbrev whistleblowerAllowanceAtWith (gloas : Bool) (x : ForkedBeaconState preset) (high : Nat) :=
+  let omega := whistleblowerAllowanceWith preset config gloas (referenceCount x)
     (scheduledActivationCount x) (unassignedPreStake x) (fundingCarry x)
     (exitedSlashableCount x) (driftHorizon x high) (preElectraEpochs config x high)
   -- When the window has an epoch before Electra, it is `Omega`.
@@ -636,26 +763,39 @@ abbrev whistleblowerAllowanceAt (x : ForkedBeaconState preset) (high : Nat) :=
   --
   -- It also adds the deposit carry and the exit flow of the window.
   else if 2 ≤ preset.WHISTLEBLOWER_REWARD_QUOTIENT_ELECTRA.toNat then
-    min omega ((slashableBase x + windowIssuance (config := config) x high + fundingCarry x +
-        ((List.range (driftHorizon x high + 1)).map (exitFlowAt (config := config) x high)).sum) /
+    min omega ((slashableBase x + windowIssuanceWith (config := config) gloas x high +
+        fundingCarry x + ((List.range (driftHorizon x high + 1)).map
+          (exitFlowAtWith (config := config) gloas x high)).sum) /
       (preset.WHISTLEBLOWER_REWARD_QUOTIENT_ELECTRA.toNat - 1))
   else omega
 
+/-- The whistleblower allowance of the window, read at `x`, without Gloas. -/
+abbrev whistleblowerAllowanceAt (x : ForkedBeaconState preset) (high : Nat) :=
+  whistleblowerAllowanceAtWith (config := config) false x high
+
 /-- The credits of the window.
 
-They are the capped excess, due credits, whistleblower allowance, issuance and transfers. -/
-def creditBudget (x : ForkedBeaconState preset) (high : Nat) :=
+They are the capped excess, due credits, whistleblower allowance, issuance and transfers.
+
+The flag says whether the churns of Gloas apply. -/
+def creditBudgetWith (gloas : Bool) (x : ForkedBeaconState preset) (high : Nat) :=
   initialCappedExcess x + dueConsolidationCredits x (driftHorizon x high) +
-      whistleblowerAllowanceAt (config := config) x high +
-      windowIssuance (config := config) x high +
-    consolidationTransfers (config := config) x high
+      whistleblowerAllowanceAtWith (config := config) gloas x high +
+      windowIssuanceWith (config := config) gloas x high +
+    consolidationTransfersWith (config := config) gloas x high
+
+/-- The credits of the window, without Gloas. -/
+def creditBudget (x : ForkedBeaconState preset) (high : Nat) :=
+  creditBudgetWith (config := config) false x high
 
 /-- The stake paid out in the window.
 
 It is the due partials, then the exit carry and the exit capacity that opens after the queue start.
 
-A call on the exit churn counts once withdrawable, so the capacity ends a withdrawal delay early. -/
-def withdrawalBudget (x : ForkedBeaconState preset) (high : Nat) :=
+A call on the exit churn counts once withdrawable, so the capacity ends a withdrawal delay early.
+
+The flag says whether the churns of Gloas apply. -/
+def withdrawalBudgetWith (gloas : Bool) (x : ForkedBeaconState preset) (high : Nat) :=
   duePartialWithdrawals x (driftHorizon x high) +
     -- The carry and the capacity count only if the queue's start plus the delay is in the window.
     if exitQueueStart x + config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat ≤ horizonEnd x high then
@@ -663,8 +803,12 @@ def withdrawalBudget (x : ForkedBeaconState preset) (high : Nat) :=
         ∑ n ∈ Finset.Ico (max ((getCurrentEpoch x.state).toNat + preElectraEpochs config x high)
             (exitQueueStart x + 1))
           (horizonEnd x high - config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat + 1),
-          exitFlowAt (config := config) x high (n - (getCurrentEpoch x.state).toNat)
+          exitFlowAtWith (config := config) gloas x high (n - (getCurrentEpoch x.state).toNat)
     else 0
+
+/-- The stake paid out in the window, without Gloas. -/
+def withdrawalBudget (x : ForkedBeaconState preset) (high : Nat) :=
+  withdrawalBudgetWith (config := config) false x high
 
 /-- The validators that pending partial withdrawals can pay in the window, and zero before Electra.
 
@@ -692,44 +836,72 @@ def partialSweepBudget (x : ForkedBeaconState preset) (high : Nat) : Nat :=
 
 It is a number of rounding steps times `EFFECTIVE_BALANCE_INCREMENT`.
 
-That number is the least of four bounds: the final key count and three counts of losses. -/
-def roundingBudget (x : ForkedBeaconState preset) (high : Nat) :=
-  let a := startSlack x + windowPenalties (config := config) x high (driftHorizon x high + 1)
+That number is the least of four bounds: the final key count and three counts of losses.
+
+The flag says whether the churns of Gloas apply. -/
+def roundingBudgetWith (gloas : Bool) (x : ForkedBeaconState preset) (high : Nat) :=
+  let a := startSlack x +
+    windowPenaltiesWith (config := config) gloas x high (driftHorizon x high + 1)
   preset.EFFECTIVE_BALANCE_INCREMENT.toNat *
     min (finalKeyCount preset (referenceStake x) (referenceCount x)
-          (stakeCeilingAt config x high (driftHorizon x high + 1)))
+          (stakeCeilingAtWith config gloas x high (driftHorizon x high + 1)))
       -- The first count divides the losses and the withdrawal budget by the downward band.
-      (min ((a + withdrawalBudget (config := config) x high) / preset.downwardBand)
+      (min ((a + withdrawalBudgetWith (config := config) gloas x high) / preset.downwardBand)
         -- The second divides the losses by the downward band and adds active keys at `x`.
         (min (a / preset.downwardBand + referenceCount x)
           -- The third divides the losses by the band and adds the validators that sweeps can pay.
           (a / preset.downwardBand + partialSweepBudget (config := config) x high)))
 
+/-- The effective-balance rounding of downward hysteresis over the window, in Gwei.
+
+It is the form without Gloas. -/
+def roundingBudget (x : ForkedBeaconState preset) (high : Nat) :=
+  roundingBudgetWith (config := config) false x high
+
 /-- The total gain budget of a branch: activations, credits and pending source excess.
 
-From Electra it adds the rounding budget and the consolidation carry. -/
-def gainBudget (x : ForkedBeaconState preset) (high : Nat) :=
-  activationBudget (config := config) x high + creditBudget (config := config) x high +
+From Electra it adds the rounding budget and the consolidation carry.
+
+The flag says whether the churns of Gloas apply. -/
+def gainBudgetWith (gloas : Bool) (x : ForkedBeaconState preset) (high : Nat) :=
+  activationBudgetWith (config := config) gloas x high +
+      creditBudgetWith (config := config) gloas x high +
       pendingSourceExcess x high +
-    if .pectra ≤ x.fork then roundingBudget (config := config) x high +
+    if .pectra ≤ x.fork then roundingBudgetWith (config := config) gloas x high +
         dueConsolidationCarry (config := config) x high
     else 0
 
+/-- The total gain budget of a branch: activations, credits and pending source excess.
+
+It is the form without Gloas. -/
+def gainBudget (x : ForkedBeaconState preset) (high : Nat) :=
+  gainBudgetWith (config := config) false x high
+
 /-- Twice the larger exit plus consolidation load of the last two epochs of the window.
 
-It adds `MAX_EFFECTIVE_BALANCE_ELECTRA`. -/
-def windowEdgeLoad (x : ForkedBeaconState preset) (high : Nat) :=
-  2 * max (exitFlowAt (config := config) x high (driftHorizon x high) +
-        consolidationFlowAt (config := config) x high (driftHorizon x high))
-    (exitFlowAt (config := config) x high (driftHorizon x high + 1) +
-          consolidationFlowAt (config := config) x high (driftHorizon x high + 1))
+It adds `MAX_EFFECTIVE_BALANCE_ELECTRA`.
+
+The flag says whether the churns of Gloas apply. -/
+def windowEdgeLoadWith (gloas : Bool) (x : ForkedBeaconState preset) (high : Nat) :=
+  2 * max (exitFlowAtWith (config := config) gloas x high (driftHorizon x high) +
+        consolidationFlowAtWith (config := config) gloas x high (driftHorizon x high))
+    (exitFlowAtWith (config := config) gloas x high (driftHorizon x high + 1) +
+          consolidationFlowAtWith (config := config) gloas x high (driftHorizon x high + 1))
         +
     preset.MAX_EFFECTIVE_BALANCE_ELECTRA.toNat
 
+/-- Twice the larger exit plus consolidation load of the last two epochs of the window.
+
+It is the form without Gloas. -/
+def windowEdgeLoad (x : ForkedBeaconState preset) (high : Nat) :=
+  windowEdgeLoadWith (config := config) false x high
+
 /-- The a priori bound on the drift of a window from `x` up to epoch `high + 1`.
 
-When the guard fails, the bound says nothing. -/
-def drift (x : ForkedBeaconState preset) (high : Nat) :=
+When the guard fails, the bound says nothing.
+
+The flag says whether the churns of Gloas apply. -/
+def driftWith (gloas : Bool) (x : ForkedBeaconState preset) (high : Nat) :=
   -- When the guard holds, it is a weighted sum of the budgets of the window.
   --
   -- They are the departures, due partials, scheduled exits, start slack, penalties and rounding.
@@ -737,33 +909,88 @@ def drift (x : ForkedBeaconState preset) (high : Nat) :=
   -- They also include the gain budget, adjacent exits, previous-only stake and cohort growth.
   --
   -- The edge load is the last.
-  if aprioriGuardAt config x high then
-    2 * (departureBudgetAt (config := config) x high +
+  if aprioriGuardAtWith config gloas x high then
+    2 * (departureBudgetAtWith (config := config) gloas x high +
         duePartialWithdrawals x (driftHorizon x high) +
         scheduledExitStake x (driftHorizon x high) + startSlack x +
-        windowPenalties (config := config) x high (driftHorizon x high + 1) +
-        roundingBudget (config := config) x high) +
-      gainBudget (config := config) x high + 2 * adjacentExitStake x (driftHorizon x high) +
+        windowPenaltiesWith (config := config) gloas x high (driftHorizon x high + 1) +
+        roundingBudgetWith (config := config) gloas x high) +
+      gainBudgetWith (config := config) gloas x high +
+      2 * adjacentExitStake x (driftHorizon x high) +
       previousOnlyStake x + 2 * exitCohortGrowth x high +
-      2 * max (windowEdgeLoad (config := config) x high) (gainBudget (config := config) x high)
+      2 * max (windowEdgeLoadWith (config := config) gloas x high)
+        (gainBudgetWith (config := config) gloas x high)
   -- Otherwise it is the reference stake less the slashed active stake.
   --
   -- That is the unslashed active stake at `x`, so the bound then says nothing.
   else referenceStake x - slashedActiveStake x
 
-/-- When the guard fails, the a priori drift is the unslashed active stake at `x`. -/
-theorem stake_eq_drift_of_not_guard (x : ForkedBeaconState preset) (high : Nat)
-    (guard : ¬ aprioriGuardAt config x high) :
+/-- The a priori bound on the drift of a window from `x` up to epoch `high + 1`, without Gloas. -/
+def drift (x : ForkedBeaconState preset) (high : Nat) :=
+  driftWith (config := config) false x high
+
+/-- When the guard fails, the a priori drift is the unslashed active stake at `x`.
+
+It holds with or without the churns of Gloas. -/
+theorem stake_eq_driftWith_of_not_guard (gloas : Bool) (x : ForkedBeaconState preset)
+    (high : Nat) (guard : ¬ aprioriGuardAtWith config gloas x high) :
     Models.stake (effectiveWeight x.state) (unslashedKeys x.state) =
-      drift (config := config) x high := by
+      driftWith (config := config) gloas x high := by
   -- The unslashed keys are among the active keys, so the subtraction of the fallback is exact.
   have bounded := Models.stake_mono (w := effectiveWeight x.state)
     (Finset.filter_subset (¬ SlashedAt x.state ·) (activeKeys x.state))
   change Models.stake (effectiveWeight x.state) (unslashedKeys x.state) ≤
     Models.stake (effectiveWeight x.state) (activeKeys x.state) at bounded
-  simp only [drift, ite_eq_right guard, slashedActiveStake]
+  simp only [driftWith, ite_eq_right guard, slashedActiveStake]
   unfold referenceStake at *
   omega
+
+/-- When the guard fails, the a priori drift is the unslashed active stake at `x`. -/
+theorem stake_eq_drift_of_not_guard (x : ForkedBeaconState preset) (high : Nat)
+    (guard : ¬ aprioriGuardAt config x high) :
+    Models.stake (effectiveWeight x.state) (unslashedKeys x.state) =
+      drift (config := config) x high :=
+  stake_eq_driftWith_of_not_guard false x high guard
+
+/-- The guard of a branch from `x` through `high + 1`, with churn budgets that hold at every fork.
+
+It takes the churns of Gloas when the window may reach Gloas. -/
+def forkGuardAt (config : Config) (x : ForkedBeaconState preset) (high : Nat) : Prop :=
+  aprioriGuardAtWith config (reachesGloas config x high) x high
+
+/-- The a priori drift of a window up to epoch `high + 1`, with churn budgets for every fork.
+
+It takes the churns of Gloas when the window may reach Gloas. -/
+def forkDrift (x : ForkedBeaconState preset) (high : Nat) : Nat :=
+  driftWith (config := config) (reachesGloas config x high) x high
+
+/-- The drift without Gloas is the flagged drift with the flag unset. -/
+theorem drift_eq_driftWith_false (x : ForkedBeaconState preset) (high : Nat) :
+    drift (config := config) x high = driftWith (config := config) false x high := rfl
+
+/-- The guard without Gloas is the flagged guard with the flag unset. -/
+theorem aprioriGuardAt_eq_aprioriGuardAtWith_false (x : ForkedBeaconState preset) (high : Nat) :
+    aprioriGuardAt config x high = aprioriGuardAtWith config false x high := rfl
+
+/-- The ceiling without Gloas is the flagged ceiling with the flag unset. -/
+theorem stakeCeilingAt_eq_stakeCeilingAtWith_false (x : ForkedBeaconState preset)
+    (high : Nat) : stakeCeilingAt config x high = stakeCeilingAtWith config false x high := rfl
+
+/-- The floor without Gloas is the flagged floor with the flag unset. -/
+theorem stakeFloorAt_eq_stakeFloorAtWith_false (x : ForkedBeaconState preset) (high : Nat) :
+    stakeFloorAt config x high = stakeFloorAtWith config false x high := rfl
+
+/-- A window from before Gloas that misses the Gloas fork epoch has the drift without Gloas. -/
+theorem forkDrift_eq_drift {x : ForkedBeaconState preset} {high : Nat}
+    (before : reachesGloas config x high = false) :
+    forkDrift (config := config) x high = drift (config := config) x high := by
+  simp only [forkDrift, before, drift]
+
+/-- A window from before Gloas that misses the Gloas fork epoch has the guard without Gloas. -/
+theorem forkGuardAt_iff {x : ForkedBeaconState preset} {high : Nat}
+    (before : reachesGloas config x high = false) :
+    forkGuardAt config x high ↔ aprioriGuardAt config x high := by
+  simp only [forkGuardAt, before, aprioriGuardAt]
 
 /-- The keys active and unslashed at `x` of validators whose exit epoch is before `cutoff`.
 

@@ -81,7 +81,7 @@ def PenaltyProducer : Prop := ∀ (shared : Run config checks g x) (tail : Run c
       windowPenalties (config := config) x high (ix x y + 1)
 theorem floor_initial_le_reference (x : ForkedBeaconState preset) (high : Nat) :
     stakeFloorAt config x high 0 ≤ referenceStake x := by
-  simp only [stakeFloorAt, stakeFloor, stakeFloorPath, stakeFloorStart]
+  simp only [stakeFloorAt, stakeFloorAtWith, stakeFloorWith, stakeFloorPath, stakeFloorStart]
   exact Nat.le_trans (Nat.sub_le _ _) (Nat.le_trans (Nat.sub_le _ _)
     (Nat.le_trans (Nat.sub_le _ _) (Nat.le_trans (Nat.sub_le _ _)
       (Nat.le_trans (Nat.sub_le _ _) (Nat.le_trans (Nat.sub_le _ _) (Nat.sub_le _ _))))))
@@ -91,7 +91,7 @@ theorem funded_le_ceiling_initial {x : ForkedBeaconState preset} {high : Nat}
   have zero : preElectraEpochs config x high = 0 := by
     have notBefore : ¬ x.fork < .pectra := Nat.not_lt_of_ge electra
     simp only [preElectraEpochs, notBefore, ↓reduceIte]
-  simp only [stakeCeilingAt, stakeCeiling, zero, Nat.lt_irrefl, ↓reduceIte]
+  simp only [stakeCeilingAt, stakeCeilingAtWith, stakeCeilingWith, zero, Nat.lt_irrefl, ↓reduceIte]
   omega
 private theorem reference_le_ceiling_initial
     (shared : Run config checks g x)

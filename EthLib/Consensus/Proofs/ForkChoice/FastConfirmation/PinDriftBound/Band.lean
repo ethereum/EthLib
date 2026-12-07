@@ -468,7 +468,8 @@ theorem stakeCeilingAt_mono {x : ForkedBeaconState preset} {high : ℕ}
   | refl => exact Nat.le_refl _
   | step _ ih =>
     refine ih.trans ?_
-    simp only [stakeCeilingAt, stakeCeiling, zero, Nat.lt_irrefl, false_and, ↓reduceIte]
+    simp only [stakeCeilingAt, stakeCeilingAtWith, stakeCeilingWith, zero, Nat.lt_irrefl, false_and,
+      ↓reduceIte]
     omega
 
 /-- The floor of a window falls with the epoch of the window. -/
@@ -478,7 +479,7 @@ theorem stakeFloorAt_anti {x : ForkedBeaconState preset} {high : ℕ} {s t : ℕ
   | refl => exact Nat.le_refl _
   | step _ ih =>
     refine Nat.le_trans ?_ ih
-    simp only [stakeFloorAt, stakeFloor, stakeFloorPath]
+    simp only [stakeFloorAt, stakeFloorAtWith, stakeFloorWith, stakeFloorPath]
     omega
 
 /-- From Electra, the guard bounds twice the window's last ceiling by three times its last floor.
@@ -494,7 +495,7 @@ theorem ratio_of_guard {x : ForkedBeaconState preset} {high : ℕ}
   rw [zero] at ratioGuard
   have ratio := ratioGuard (high + 1 - (getCurrentEpoch x.state).toNat) (Nat.zero_le _)
     (by unfold driftHorizon; omega)
-  simpa [stakeCeilingAt, stakeFloorAt, zero] using ratio
+  simpa [stakeCeilingAt, stakeCeilingAtWith, stakeFloorAt, stakeFloorAtWith, zero] using ratio
 
 /-- From Electra and before Gloas, take a state reached from a guarded state within its window.
 
@@ -731,7 +732,8 @@ theorem first_floor_of_guard {g x : ForkedBeaconState preset} {high : ℕ}
     (Nat.zero_le (high + 1 - (getCurrentEpoch x.state).toNat))
   have rounding := facts.rounding
   have slash := facts.slash .fusaka
-  simp only [stakeCeilingAt, stakeFloorAt, zero] at unit anti ratio ⊢
+  simp only [stakeCeilingAt, stakeCeilingAtWith, stakeFloorAt, stakeFloorAtWith, zero]
+    at unit anti ratio ⊢
   unfold driftHorizon at window
   constructor <;> omega
 

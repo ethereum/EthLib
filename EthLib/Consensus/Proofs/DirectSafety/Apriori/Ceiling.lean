@@ -681,7 +681,8 @@ theorem ceilingAt_mono {x : ForkedBeaconState preset} (electra : .pectra ≤ x.f
   have notBefore : ¬ x.fork < .pectra := Nat.not_lt_of_ge electra
   have zero : preElectraEpochs config x high = 0 := by simp [preElectraEpochs, notBefore]
   refine monotone_nat_of_le_succ fun t => ?_
-  simp only [stakeCeilingAt, stakeCeiling, zero, Nat.lt_irrefl, false_and, ↓reduceIte]
+  simp only [stakeCeilingAt, stakeCeilingAtWith, stakeCeilingWith, zero, Nat.lt_irrefl, false_and,
+    ↓reduceIte]
   omega
 
 /-- From an Electra start `x`, the stake active at each state of a branch is at most `T_plus`.
@@ -733,13 +734,14 @@ theorem activeStake_prefix_witness {g x y : ForkedBeaconState preset}
   have grows (t : Nat) : stakeCeilingAt config x high t + 2 * preset.epochIssuanceBeforeAltair
       (stakeCeilingAt config x high t) + config.MAX_PER_EPOCH_ACTIVATION_EXIT_CHURN_LIMIT.toNat ≤
       stakeCeilingAt config x high (t + 1) := by
-    simp [stakeCeilingAt, stakeCeiling, zero]
+    simp [stakeCeilingAt, stakeCeilingAtWith, stakeCeilingWith, zero]
   have base : fundedStake x + previousOnlyStake x + fundingCarry x +
       whistleblowerAllowance preset config (referenceCount x) (scheduledActivationCount x)
           (unassignedPreStake x)
         (fundingCarry x) (exitedSlashableCount x) (driftHorizon x high) 0 ≤
       stakeCeilingAt config x high 0 := by
-    simp only [stakeCeilingAt, stakeCeiling, zero, Nat.lt_irrefl, ↓reduceIte, Nat.le_refl]
+    simp only [stakeCeilingAt, stakeCeilingAtWith, stakeCeilingWith, whistleblowerAllowance, zero,
+      Nat.lt_irrefl, ↓reduceIte, Nat.le_refl]
   refine apriori_prefix_witness shared genesis tail electra early delay maxAligned inc
     high endEpoch (stakeCeilingAt config x high) (Nat.le_refl _) base grows unit
     (fun head early within found ok => by simpa only [zero] using others head early within found ok)
@@ -747,7 +749,8 @@ theorem activeStake_prefix_witness {g x y : ForkedBeaconState preset}
       have ratio := ratioGuard ((getCurrentEpoch u.state).toNat - (getCurrentEpoch x.state).toNat)
         (Nat.zero_le _) (by unfold driftHorizon; omega)
       have lower := floor head uEarly within total ok
-      simp only [stakeCeilingAt, stakeFloorAt, zero] at lower ⊢
+      simp only [stakeCeilingAt, stakeCeilingAtWith, stakeFloorAt, stakeFloorAtWith, zero]
+        at lower ⊢
       omega
 
 theorem activeStake_le_ceiling {g x y : ForkedBeaconState preset}
@@ -984,61 +987,6 @@ theorem newly_slashed_count_le {g x y : ForkedBeaconState preset}
     · exact Finset.mem_union_right _ (Finset.mem_filter.mpr
         ⟨Finset.mem_range.mpr (Array.getElem?_eq_some_iff.mp before).1,
           by simp [before, unslashed, exited, withdrawn]⟩)
-
-/-- The consolidation churn of a state before Gloas is at most `C` of its total active balance.
-
-It rounds the balance churn down to an increment, then takes off the activation and exit part.
-
-`C` takes off the same part, but its balance churn rounds only the share. -/
-theorem consolidationChurnLimit_le {f : Fork} {s : BeaconState preset f}
-    (early : f < .glamsterdam) {total rate : Gwei} (read : getTotalActiveBalance s = .ok total)
-    (computed : getConsolidationChurnLimit config s = .ok rate) :
-    rate.toNat ≤ consolidationChurn preset config total.toNat := by
-  -- The churn is computed, so its quotient is not 0.
-  have quotient : config.CHURN_LIMIT_QUOTIENT ≠ 0 := by
-    simp only [getConsolidationChurnLimit, show ¬ .glamsterdam ≤ f from Nat.not_le_of_lt early,
-      ↓reduceIte, bind_ok_iff] at computed
-    obtain ⟨_, balanceOk, -⟩ := computed
-    obtain ⟨_, -, quotient, -⟩ := getBalanceChurnLimit_ok_iff.mp balanceOk
-    exact quotient
-  have wholeOk : getBalanceChurnLimit config s = .ok (roundToIncrement preset
-      (max config.MIN_PER_EPOCH_CHURN_LIMIT_ELECTRA (total / config.CHURN_LIMIT_QUOTIENT))) :=
-    getBalanceChurnLimit_ok_iff.mpr ⟨total, read, quotient, rfl⟩
-  have exitOk : getActivationExitChurnLimit config s = .ok
-      (min config.MAX_PER_EPOCH_ACTIVATION_EXIT_CHURN_LIMIT (roundToIncrement preset
-        (max config.MIN_PER_EPOCH_CHURN_LIMIT_ELECTRA (total / config.CHURN_LIMIT_QUOTIENT)))) := by
-    simp [getActivationExitChurnLimit, wholeOk, bind, Except.bind, pure, Except.pure]
-  have sum := getConsolidationChurnLimit_add early computed exitOk wholeOk
-  rw [UInt64.toNat_min] at sum
-  generalize hAmount : max config.MIN_PER_EPOCH_CHURN_LIMIT_ELECTRA
-    (total / config.CHURN_LIMIT_QUOTIENT) = amount at sum
-  have value := congrArg UInt64.toNat hAmount
-  rw [UInt64.toNat_max, UInt64.toNat_div] at value
-  rw [toNat_roundToIncrement] at sum
-  -- The rounded churn is at most the churn of the formula, which rounds only the share.
-  have share := Nat.div_add_mod (total.toNat / config.CHURN_LIMIT_QUOTIENT.toNat)
-    preset.EFFECTIVE_BALANCE_INCREMENT.toNat
-  have rounded : amount.toNat - amount.toNat % preset.EFFECTIVE_BALANCE_INCREMENT.toNat ≤
-      balanceChurn preset config total.toNat := by
-    unfold balanceChurn
-    rw [← value, Nat.mul_comm (total.toNat / config.CHURN_LIMIT_QUOTIENT.toNat /
-      preset.EFFECTIVE_BALANCE_INCREMENT.toNat)]
-    rcases Nat.le_total config.MIN_PER_EPOCH_CHURN_LIMIT_ELECTRA.toNat
-      (total.toNat / config.CHURN_LIMIT_QUOTIENT.toNat) with low | high
-    · rw [Nat.max_eq_right low]
-      omega
-    · rw [Nat.max_eq_left high]
-      omega
-  unfold consolidationChurn activationExitChurn
-  omega
-
-/-- `C` does not decrease when the total active stake grows. -/
-theorem consolidationChurn_mono {low high : Nat} (le : low ≤ high) :
-    consolidationChurn preset config low ≤ consolidationChurn preset config high := by
-  have churns : balanceChurn preset config low ≤ balanceChurn preset config high :=
-    max_le_max_left _ (Nat.mul_le_mul_right _ (Nat.div_le_div_right (Nat.div_le_div_right le)))
-  unfold consolidationChurn activationExitChurn
-  omega
 
 /-- A delayed-slashing site keeps the withdrawal bound of a newly slashed Run prefix.
 

@@ -368,7 +368,8 @@ private theorem slashing_credits_le_allowance {g x y : ForkedBeaconState preset}
         (Nat.add_le_add_left deposit (unassignedPreStake x + fundingCarry x))
       have notBefore : ¬ 0 < preElectraEpochs config x high :=
           mt forks.mp (Nat.not_lt_of_ge electra)
-      simp only [windowActivations, notBefore, ↓reduceIte]
+      simp only [windowActivations, windowActivationsWith, depositCapFor_false, notBefore,
+        ↓reduceIte]
       have total := classified.trans (Nat.add_le_add_right
         (budget.trans (Nat.add_le_add_left divided _)) _)
       simpa only [Nat.add_assoc] using total
@@ -383,11 +384,12 @@ private theorem slashing_credits_le_allowance {g x y : ForkedBeaconState preset}
               (driftHorizon x high + 1) :=
         (Nat.le_add_right _ _).trans (by simpa only [activeCountPath] using mono (Nat.zero_le
           (driftHorizon x high + 1)))
-      simp only [windowActivations, forks.mpr (Nat.lt_of_not_ge electra), ↓reduceIte]
+      simp only [windowActivations, windowActivationsWith, forks.mpr (Nat.lt_of_not_ge electra),
+        ↓reduceIte]
       omega
   apply charged.trans
   apply (Nat.mul_le_mul_right _ count).trans
-  unfold whistleblowerAllowance whistleblowerQuotient
+  unfold whistleblowerAllowance whistleblowerAllowanceWith whistleblowerQuotient
   by_cases electra : .pectra ≤ x.fork
   · have notBefore : ¬ 0 < preElectraEpochs config x high := mt forks.mp (Nat.not_lt_of_ge electra)
     simp only [electra, notBefore, ↓reduceIte]
@@ -1324,7 +1326,8 @@ theorem otherCredit_le_allowanceAt_electra {g x y : ForkedBeaconState preset}
     twoSlots high endEpoch guard replayed
   have notElectra : ¬ x.fork < .pectra := Nat.not_lt_of_ge electra
   have zero : preElectraEpochs config x high = 0 := by simp [preElectraEpochs, notElectra]
-  simp only [whistleblowerAllowanceAt, zero, Nat.lt_irrefl, ↓reduceIte]
+  simp only [whistleblowerAllowanceAt, whistleblowerAllowanceAtWith, zero, Nat.lt_irrefl,
+    ↓reduceIte, ← whistleblowerAllowance.eq_1, ← windowIssuance.eq_1, ← exitFlowAt.eq_1]
   rw [zero] at omega
   split
   · rename_i quotient
@@ -1511,7 +1514,8 @@ theorem pre_gain_budget {g x y : ForkedBeaconState preset}
       apply List.map_congr_left
       intro t member
       have within := List.mem_range.mp member
-      simp only [exitFlow, show t < preElectraEpochs config x high by omega, ↓reduceIte, churn]
+      simp only [exitFlow, exitFlowWith, show t < preElectraEpochs config x high by omega,
+        ↓reduceIte, churn]
     rw [mapped]
     simp
   have within : (getCurrentEpoch y.state).toNat - (getCurrentEpoch x.state).toNat ≤

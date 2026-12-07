@@ -1506,15 +1506,16 @@ theorem selected_capacity {x : ForkedBeaconState preset} {high : Nat}
   -- The moved flow is constant from Electra.
   have notBefore : ¬ x.fork < .pectra := Nat.not_lt_of_ge electra
   have zero : preElectraEpochs config x high = 0 := by simp [preElectraEpochs, notBefore]
-  have constant : consolidationFlowAt (config := config) x high =
+  have constant : consolidationFlowAtWith (config := config) false x high =
       fun _ => consolidationFlowAt (config := config) x high 0 := by
     funext t
-    simp only [consolidationFlowAt, consolidationFlow, zero, Nat.not_lt_zero, ↓reduceIte]
+    simp only [consolidationFlowAt, consolidationFlowAtWith, consolidationFlowWith,
+      consolidationChurnFor_false, zero, Nat.not_lt_zero, ↓reduceIte]
   have movedEq : consolidationTransfers (config := config) x high =
       (driftHorizon x high + 2 - delay -
             (consolidationQueueStart x - (getCurrentEpoch x.state).toNat)) *
         consolidationFlowAt (config := config) x high 0 := by
-    unfold consolidationTransfers
+    unfold consolidationTransfers consolidationTransfersWith
     rw [zero, constant, List.map_const', List.sum_replicate, smul_eq_mul]
     simp only [Nat.max_zero]
     rw [range_filter_length]

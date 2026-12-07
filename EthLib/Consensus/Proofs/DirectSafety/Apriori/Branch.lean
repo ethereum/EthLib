@@ -1054,14 +1054,15 @@ theorem departures_le_budget {g x y : ForkedBeaconState preset}
   obtain ⟨-, -, minimum, -, -, -, -, -, -, -, -, -, -, crossing⟩ := guard
   -- The written-out carry of D-Q is the carry of the queues.
   change _ ≤ queueCarry x high + _ + _ + _ at bound
-  simp only [departureBudget]
+  simp only [departureBudget, departureBudgetWith, exitCapFor_false, consolidationChurnFor_false]
+  simp only [stakeCeiling] at bound
   generalize activeCountPath config (referenceCount x + scheduledActivationCount x)
       (driftHorizon x high + 1) = A
     at bound ⊢
-  generalize consolidationChurn preset config (stakeCeiling preset config (referenceCount x)
-    (scheduledActivationCount x) (unassignedPreStake x) (fundingCarry x) (exitedSlashableCount x)
-    (fundedStake x + previousOnlyStake x) (driftHorizon x high) (preElectraEpochs config x high)
-    (driftHorizon x high + 1)) = Cc at bound ⊢
+  generalize consolidationChurn preset config (stakeCeilingWith preset config false
+    (referenceCount x) (scheduledActivationCount x) (unassignedPreStake x) (fundingCarry x)
+    (exitedSlashableCount x) (fundedStake x + previousOnlyStake x) (driftHorizon x high)
+    (preElectraEpochs config x high) (driftHorizon x high + 1)) = Cc at bound ⊢
   have horizon : driftHorizon x high = high + 2 - (getCurrentEpoch x.state).toNat := rfl
   rw [horizon] at crossing ⊢
   by_cases electra : .pectra ≤ x.fork

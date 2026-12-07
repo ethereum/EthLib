@@ -1217,9 +1217,6 @@ private theorem prevStake_band_of_guard {g x z : ForkedBeaconState preset} {high
     (totalOk : getTotalActiveBalance z.state = .ok total) :
     2 * ∑ i ∈ (getActiveValidatorIndices z.state (getPreviousEpoch z.state)).toFinset,
         effectiveAt z i.toNat ≤ 3 * total.toNat := by
-  have notBefore : ¬ x.fork < .pectra := Nat.not_lt_of_ge electra
-  have zero : preElectraEpochs config x high = 0 := by
-    simp [preElectraEpochs, notBefore]
   have ratio := Internal.ratio_of_guard electra guard
   obtain ⟨low, -⟩ := Internal.total_within_guard shared genesis parameters caps aligned twoSlots
     electra
@@ -1231,7 +1228,7 @@ private theorem prevStake_band_of_guard {g x z : ForkedBeaconState preset} {high
     omega
   have mono := Internal.stakeCeilingAt_mono (config := config) (x := x) (high := high) electra index
   have anti := Internal.stakeFloorAt_anti (config := config) (x := x) (high := high) index
-  simp only [stakeCeilingAt, stakeFloorAt, zero] at low previous mono anti ratio ⊢
+  simp only [stakeCeilingAt, stakeFloorAt] at low previous mono anti ratio ⊢
   omega
 
 private theorem quarter_toNat (T : Gwei) :

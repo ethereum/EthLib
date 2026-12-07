@@ -406,7 +406,8 @@ private theorem penalties_succ (x : ForkedBeaconState preset) (high t : Nat) :
       epochPenalty preset config (startInactivityScore config x)
         (stakeCeilingAt config x high t + slashedUnwithdrawnStake x) (stakeFloorAt config x high t)
             t := by
-  simp [windowPenalties, List.range_succ, List.map_append, List.sum_append]
+  simp [windowPenalties, windowPenaltiesWith, stakeCeilingAt, stakeFloorAt, List.range_succ,
+    List.map_append, List.sum_append]
 
 /-- A cost that adds across consecutive runs fits a bound summed over the first `t` epochs. -/
 theorem run_cuts_of_additive {x y : ForkedBeaconState preset}
@@ -1442,12 +1443,13 @@ private theorem retained_anchor_le_ceiling {g x r : ForkedBeaconState preset}
           (unassignedPreStake x)
         (fundingCarry x) (exitedSlashableCount x) (driftHorizon x high) 0 ≤
       stakeCeilingAt config x high 0 := by
-    simp only [stakeCeilingAt, stakeCeiling, zero, Nat.lt_irrefl, ↓reduceIte, Nat.le_refl]
+    simp only [stakeCeilingAt, stakeCeilingAtWith, stakeCeilingWith, whistleblowerAllowance, zero,
+      Nat.lt_irrefl, ↓reduceIte, Nat.le_refl]
   have grows (t : Nat) : stakeCeilingAt config x high t +
       2 * preset.epochIssuanceBeforeAltair (stakeCeilingAt config x high t) +
         config.MAX_PER_EPOCH_ACTIVATION_EXIT_CHURN_LIMIT.toNat ≤
       stakeCeilingAt config x high (t + 1) := by
-    simp [stakeCeilingAt, stakeCeiling, zero]
+    simp [stakeCeilingAt, stakeCeilingAtWith, stakeCeilingWith, zero]
   have ceiling := ceiling_ge (config := config) (stakeCeilingAt config x high) base grows (ix x r)
   simp only [zero] at credit
   change _ ≤ _ + ix x r * _ + _ at conserved
@@ -1597,7 +1599,7 @@ private theorem window_below_far {x : ForkedBeaconState preset} {high : Nat}
 private theorem floorAt_eq (x : ForkedBeaconState preset) (high : Nat) :
     ∀ t, stakeFloorAt config x high t = stakeFloorAt config x high 0 -
         windowPenalties (config := config) x high t
-  | 0 => by simp [windowPenalties]
+  | 0 => by simp [windowPenalties, windowPenaltiesWith]
   | t + 1 => by
     rw [penalties_succ, ← Nat.sub_sub, ← floorAt_eq x high t]
     show stakeFloorAt config x high t - 0 -
@@ -2384,8 +2386,8 @@ private theorem issuance_of_endpoint_floor {g x y : ForkedBeaconState preset}
     2 * preset.epochIssuanceBeforeAltair (stakeCeilingAt config x high t))
       (Finset.range_mono within)
   apply all.trans
-  simpa [windowIssuance, noFork, ix, ← List.sum_toFinset _ List.nodup_range,
-    List.toFinset_range] using sumLe
+  simpa [windowIssuance, windowIssuanceWith, stakeCeilingAt, noFork, ix,
+    ← List.sum_toFinset _ List.nodup_range, List.toFinset_range] using sumLe
 
 private theorem eligible_le_ceiling_of_floor {g x z y : ForkedBeaconState preset}
     (shared : Run config checks g x) (genesis : Genesis (config := config) (checks := checks) g)
@@ -2644,10 +2646,10 @@ private theorem pre_ceiling_eq (shared : Run config checks g x)
   have noCrossing := pre_no_crossing shared tail high supported early
   have positive : 0 < preElectraEpochs config x high := by omega
   cases t with
-  | zero => simp [stakeCeilingAt, stakeCeiling, positive, activeCountPath]
+  | zero => simp [stakeCeilingAt, stakeCeilingAtWith, stakeCeilingWith, positive, activeCountPath]
   | succ t =>
     simp only
-        [stakeCeilingAt, stakeCeiling, positive, show t + 1 ≤
+        [stakeCeilingAt, stakeCeilingAtWith, stakeCeilingWith, positive, show t + 1 ≤
           preElectraEpochs config x high by omega,
       and_self, ↓reduceIte]
 

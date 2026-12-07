@@ -23,7 +23,7 @@ abbrev ix (x u : ForkedBeaconState preset) :=
 theorem penalties_monotone (x : ForkedBeaconState preset) (high : Nat) :
     Monotone (windowPenalties (config := config) x high) := by
   intro a b less
-  unfold windowPenalties
+  unfold windowPenalties windowPenaltiesWith
   have included : List.range a <+: List.range b := by
     obtain ⟨d, rfl⟩ := Nat.exists_eq_add_of_le less
     rw [List.range_add]
@@ -1079,8 +1079,9 @@ theorem cumulativeFunding_bound
     after.issued.card ≤ gainBudget (config := config) x high := by
   obtain ⟨same, credit, _released, deposits, rewards, other, charges, release, total⟩ := funding
   have start := initial.2.2.1
-  unfold gainBudget activationBudget creditBudget
-  simp only [ite_eq_left electra]
+  unfold gainBudget gainBudgetWith activationBudgetWith creditBudgetWith
+  simp only [ite_eq_left electra, ← exitFlowAt.eq_1, ← windowIssuance.eq_1,
+    ← whistleblowerAllowanceAt.eq_1, ← consolidationTransfers.eq_1, ← roundingBudget.eq_1]
   have noCrossing : preElectraEpochs config x high = 0 := by
     have notBefore : ¬ x.fork < .pectra := Nat.not_lt_of_ge electra
     simp only [preElectraEpochs, notBefore, ↓reduceIte]

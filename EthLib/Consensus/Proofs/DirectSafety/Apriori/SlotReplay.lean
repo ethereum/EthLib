@@ -1428,7 +1428,8 @@ private theorem selected_capacity_of_run
       step contained totalRead).trans (ceilingAt_mono electra high index)
     have bound := (consolidationChurnLimit_le uEarly totalRead read).trans
       (consolidationChurn_mono ceiling)
-    simpa only [consolidationFlowAt, consolidationFlow, zero, Nat.lt_irrefl, ↓reduceIte] using bound
+    simpa only [consolidationFlowAt, consolidationFlowAtWith, consolidationFlowWith,
+      consolidationChurnFor_false, stakeCeilingAt, zero, Nat.lt_irrefl, ↓reduceIte] using bound
   -- The paid tags are consumed, so the selected charges inject into the calls.
   have paid : tags.Sublist consumed := by
     rw [tagsEq]
