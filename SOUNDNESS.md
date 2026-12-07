@@ -3628,9 +3628,9 @@ The sources leave these points open, and EthLib takes one reading of each.
 
 ### The score of a gossipsub peer
 
-`ScoreParams.score` (`Networking/Gossip/Score.lean`) is the score of a peer by [gossipsub v1.1, "The Score Function"](https://github.com/libp2p/specs/blob/dbb98ec63ed3e371e56151dfea694319ab65ed87/pubsub/gossipsub/gossipsub-v1.1.md#the-score-function), from the counters of the peer and the score parameters.
-The counters and their decay follow ["Topic Parameter Calculation and Decay"](https://github.com/libp2p/specs/blob/dbb98ec63ed3e371e56151dfea694319ab65ed87/pubsub/gossipsub/gossipsub-v1.1.md#topic-parameter-calculation-and-decay) and its pseudo-code.
-`ScoreThresholds.standing` turns a score into the four flags that the router reads, by ["Score Thresholds"](https://github.com/libp2p/specs/blob/dbb98ec63ed3e371e56151dfea694319ab65ed87/pubsub/gossipsub/gossipsub-v1.1.md#score-thresholds).
+`ScoreParams.score` (`Networking/Gossip/Score.lean`) is the score of a peer by [gossipsub v1.1, "The Score Function"](https://github.com/libp2p/specs/blob/5f432e114507f910297e3c1093c0b9e0eed9a1f6/pubsub/gossipsub/gossipsub-v1.1.md#the-score-function), from the counters of the peer and the score parameters.
+The counters and their decay follow ["Topic Parameter Calculation and Decay"](https://github.com/libp2p/specs/blob/5f432e114507f910297e3c1093c0b9e0eed9a1f6/pubsub/gossipsub/gossipsub-v1.1.md#topic-parameter-calculation-and-decay) and its pseudo-code.
+`ScoreThresholds.standing` turns a score into the four flags that the router reads, by ["Score Thresholds"](https://github.com/libp2p/specs/blob/5f432e114507f910297e3c1093c0b9e0eed9a1f6/pubsub/gossipsub/gossipsub-v1.1.md#score-thresholds).
 So every theorem on the router, which holds for every standing, holds for the standing of a score.
 The theorems in `Networking/Proofs/Gossip/Score.lean` state these properties.
 
