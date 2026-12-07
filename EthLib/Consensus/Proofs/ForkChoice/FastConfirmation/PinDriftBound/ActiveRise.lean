@@ -59,21 +59,23 @@ private theorem block_proposer_credit_zero {g : ForkedBeaconState preset}
     {f : Fork} {s t : BeaconState preset f} {engine : ExecutionEngine preset f}
     {signed : SignedBeaconBlock preset f} {due : upgradeDue config ⟨f, s⟩ = false}
     {ok : applySignedBlock config checks engine s signed true = .ok t}
-    (shared : Run config checks g ⟨f, s⟩) (electra : .pectra ≤ f) (early : f < .glamsterdam) (v : ℕ)
+    (shared : Run config checks g ⟨f, s⟩) (altair : .altair ≤ f) (early : f < .glamsterdam) (v : ℕ)
     (notProposer : ∀ p, getBeaconProposerIndex s = .ok p → p.toNat ≠ v)
     (blockP slotP : BalanceSource → Bool)
     (sources : ∀ x, blockP x = true → x = .rewards ∨ x = .slashings) :
     Internal.stepCredit blockP slotP v (Step.block engine signed due ok) = 0 := by
   obtain ⟨events, replayed⟩ := (Step.block engine signed due ok :
     Step config checks ⟨f, s⟩ ⟨f, t⟩).balanceEvents_ok early
-  obtain ⟨K, -, proposer, keys⟩ := Internal.block_gross_keys genesis apart shared electra early
+  obtain ⟨K, -, proposer, keys⟩ := Internal.block_gross_keys genesis apart shared altair early
     replayed
   simp only [Internal.stepCredit, replayed, Except.toOption, Option.getD_some]
   refine List.sum_eq_zero fun c member => ?_
   obtain ⟨e, inEvents, rfl⟩ := List.mem_map.mp member
   obtain ⟨inList, selected⟩ := List.mem_filter.mp inEvents
   by_contra positive
-  rcases keys e inList v (Nat.pos_of_ne_zero positive) with inK | ⟨isSync, -⟩
+  have notDeposit : e.source ≠ .deposits := fun deposit => by
+    rcases sources _ selected with rewards | slashings <;> simp_all
+  rcases keys e inList notDeposit v (Nat.pos_of_ne_zero positive) with inK | ⟨isSync, -⟩
   · obtain ⟨p, read, same⟩ := proposer v inK
     exact notProposer p read same
   · rcases sources _ selected with rewards | slashings <;> simp_all
@@ -85,7 +87,7 @@ The key is inactive on the whole run from that state, so it proposes no block.
 Its slashings and rewards credit only the proposer. -/
 private theorem exited_proposer_credits_zero
     (h : Setting config checks g split fin pulled anc counted V)
-    (electra : .pectra ≤ fork) {u : ForkedBeaconState preset}
+    {u : ForkedBeaconState preset}
     (run : Run config checks ⟨fork, fin⟩ u) (early : u.fork < .glamsterdam) (high i : ℕ)
     {w : Validator} (foundPulled : pulled.validators.data[i]? = some w)
     (exited : w.exitEpoch.toNat ≤ (getCurrentEpoch fin).toNat) :
@@ -101,7 +103,7 @@ private theorem exited_proposer_credits_zero
         obtain ⟨pre, -, -, mEarly, -⟩ :=
           DirectSafety.Apriori.Internal.Run.contains_step_facts member early
         exact block_proposer_credit_zero h.genesis h.parameters.lookahead (toFin.append pre)
-          (Nat.le_trans electra (fork_le_of_chainSteps pre.chainSteps))
+          (Nat.le_trans h.altair (fork_le_of_chainSteps pre.chainSteps))
           mEarly i
           (fun p read => Internal.exited_not_proposer h foundPulled exited _ pre p read)
             blockP _
@@ -172,7 +174,7 @@ private theorem exited_credit_ceiling
     wholeR
   rw [Internal.topUpScan_of_electra _ electra aEarly, Nat.add_zero] at cred
   -- the key has no proposer, whistleblower or deposit credit on the run
-  obtain ⟨propZero, whistZero⟩ := exited_proposer_credits_zero h electra (fromFin.append pre)
+  obtain ⟨propZero, whistZero⟩ := exited_proposer_credits_zero h (fromFin.append pre)
       aEarly highC
     i foundPulled (by omega)
   have insideFin : i < fin.validators.data.size := (Array.getElem?_eq_some_iff.mp foundFin).1
@@ -542,11 +544,10 @@ theorem budget_units (h : Setting config checks g split fin pulled anc counted V
               (pinTerms config pulled anc fin).slashedR) := by
   classical
   obtain ⟨N, units, slots⟩ := Internal.creditUnits_eq config pulled anc fin
-  rw [Internal.depositRecipients_of_electra config pulled anc fin electra] at slots
   obtain ⟨d45, d46, d56, -⟩ := Internal.classes_disjoint h
   obtain ⟨dSC, -⟩ := newlySlashed_disjoint h
   obtain ⟨dCS, -⟩ := createdSlashed_disjoint h
-  have credited := Internal.credited_classes_le h electra tailC highC
+  have credited := Internal.credited_classes_le h tailC highC
   have five := card_previousOnlyKeys_le h electra tailC
   -- The consolidation counts read the pulled epoch as their horizon.
   obtain ⟨eventsF', replayedF'⟩ := fromFin.balanceEvents_ok h.early (getCurrentEpoch pulled).toNat
@@ -697,7 +698,7 @@ theorem budget_units (h : Setting config checks g split fin pulled anc counted V
   have consolidations := Internal.cons_keys_le h electra fromFin tailC
       (getCurrentEpoch pulled).toNat h.near
     (Nat.le_refl _) replayedF' replayedC' Co fun v hv => (Finset.mem_filter.mp hv).2
-  have seats := Internal.debit_keys_le h electra fromFin tail tailC high replayed replayedF A B
+  have seats := Internal.debit_keys_le h fromFin tail tailC high replayed replayedF A B
     (fun v hv => (Finset.mem_filter.mp hv).2) fun v hv => (Finset.mem_filter.mp hv).2
   have slashed : Sl.card ≤ (pinTerms config pulled anc fin).slashedR :=
     Internal.slashedRB_card_le config pulled anc fin All

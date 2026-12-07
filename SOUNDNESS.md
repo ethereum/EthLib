@@ -5100,6 +5100,7 @@ The pin drift's bound on the consolidation credits of a run from the finalized s
 `topUpC_sum_le_window_pre` bounds the cut deposits of a run before Electra by `MAX_DEPOSITS` times `MAX_EFFECTIVE_BALANCE` for each slot of its epochs.
 For C's run from the split to the counted state, and for a run from the finalized state to the pulled or counted state, those epochs are at most `depthFin`, so each such bound fits the reserve's deposit budget on its own.
 No theorem yet joins the two before Electra: the setting of the proof holds from Altair, but the lemmas that would join them still take Electra as their own premise.
+The count of the keys that C's run credits holds from Altair: it reads the reserve's deposit recipients per epoch, `MAX_PENDING_DEPOSITS_PER_EPOCH` from Electra and `MAX_DEPOSITS` for each slot before, and before Electra it counts the keys that a block deposit credits.
 The reserve also charges each key whose exit the call reads, or that exits and can be slashed, at least its cap, since a deposit can top it up on another branch.
 No theorem yet shows that these charges bound the drift before Electra.
 The run needs the justified epoch before the next fork.

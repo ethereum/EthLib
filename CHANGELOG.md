@@ -2298,6 +2298,13 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, the count of the keys that the fast confirmation rule's pin drift credits holds from Altair, and before Electra it counts the keys that a block deposit credits (part of [#2056](https://github.com/ethereum/EthLib/issues/2056)).
+  `PinDrift.Internal.block_gross_keys`, `PinDrift.Internal.block_step_gross_keys`, `PinDrift.Internal.credited_piece`, `PinDrift.Internal.credited_pieces_seated` and `PinDrift.Internal.credited_pieces` (`Consensus/Proofs/ForkChoice/FastConfirmation/PinDriftBound/Setting.lean`) take `.altair ≤ fork` instead of `.pectra ≤ fork`; the conclusion of `block_gross_keys` leaves deposit events out.
+  `PinDrift.Internal.credited_keys_le` (same file) and `PinDrift.Internal.credited_slots_le` (`PinDriftBound/CreditBudgets.lean`) drop their premise `.pectra ≤ fork`, add the block-deposit scan `topUpScan` to the keys they count, and read the pin's `depositRecipients` instead of `MAX_PENDING_DEPOSITS_PER_EPOCH`.
+  `PinDrift.Internal.credited_classes_le` (same file), which drops `.pectra ≤ fork` too, and `PinDrift.Internal.slack_le` (`PinDriftBound/Whistleblower.lean`) read `depositRecipients` likewise.
+  `PinDrift.Internal.slotDeposit_zero_pre` (new, `Setting.lean`) states that no pending-deposit pass of a run before Electra credits a key.
+  `PinDrift.Internal.creditedKey_of_electra` (`PinDriftBound/CreditBudgets.lean`) is removed; `PinDrift.Internal.seat_union_card`, `PinDrift.Internal.debit_keys_le` and `PinDrift.Internal.deposit_scan_card_le` drop their unused premise `.pectra ≤ fork`.
+
 - In Lean, the head event reads its payload status and its version from the fork of its head block, no longer from the fork of the store.
   The Beacon API asks a head block before Gloas to read `full`.
   Before this fix, a Fulu head in a Gloas store could read `empty` or `pending`.
