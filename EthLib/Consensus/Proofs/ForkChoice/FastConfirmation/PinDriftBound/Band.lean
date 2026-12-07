@@ -376,20 +376,6 @@ theorem Run.balanceFloor_events_of_route {g x y : ForkedBeaconState preset}
   rw [balance, debt, split] at floor
   omega
 
-/-- The partial payments to one key are a cost that selects that key's queued entries. -/
-private theorem partialCost_key (v : ValidatorIndex) :
-    PartialCost (config := config) (checks := checks) (floorPartialDebit (preset := preset) v)
-      (fun entry => decide (entry.validatorIndex = v)) where
-  quiet e source := by simp [floorPartialDebit, source]
-  paid := by
-    intro fork _ _ electra _ _ _ _ _ early computed
-    have notGloas : ¬ .glamsterdam ≤ fork := Nat.not_le_of_lt early
-    simpa [floorPartialDebit, electra, notGloas, computed] using
-      (getPendingPartialWithdrawals_taken computed).2 v
-  slot ok early _ replayed := List.sum_eq_zero fun _ member => by
-    obtain ⟨e, present, rfl⟩ := List.mem_map.mp member
-    simp [floorPartialDebit, slot_events_no_withdrawals ok early replayed e present]
-
 /-- The partial payments to one key, plus its entries left queued, fit its entries at the start.
 
 The entries counted are those due by the cutoff. -/

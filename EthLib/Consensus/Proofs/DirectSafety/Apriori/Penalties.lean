@@ -792,37 +792,39 @@ private theorem penaltyProducer_of_floor {g x y : ForkedBeaconState preset}
   exact run_penalties_le shared genesis caps aligned electra twoSlots high gloas guard unit
     tail flag endEpoch floor eligible replayed
 
-private theorem LedgerCuts.roundLedger_of_floor
+/-- From Electra, the cuts of a supported branch extend to a round ledger of its flag.
+
+The floor and the eligible stake are read only at states that lead to the end of the branch. -/
+private theorem LedgerCuts.roundLedger_of_floor (gloas : Bool)
     {tail : Run config checks x y} (ledger : LedgerCuts tail)
-    (shared : Run config checks g x) (supported : Supported shared tail high)
+    (shared : Run config checks g x) (supported : SupportedWith gloas shared tail high)
     (electra : .pectra ≤ x.fork) (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
-    (floor : ∀ {u : ForkedBeaconState preset}, Run config checks x u → u.fork < .glamsterdam →
+    (floor : ∀ {u : ForkedBeaconState preset}, Run config checks x u → Run config checks u y →
+      (gloas = false → u.fork < .glamsterdam) →
       (getCurrentEpoch u.state).toNat < (getCurrentEpoch y.state).toNat → ∀ total,
         getTotalActiveBalance u.state = .ok total →
-        stakeFloorAt config x high (ix x u) ≤ total.toNat)
+        stakeFloorAtWith config gloas x high (ix x u) ≤ total.toNat)
     (eligible : ∀ {z : ForkedBeaconState preset} (pre : Run config checks x z)
       (post : Run config checks z y), tail = pre.append post →
       (getCurrentEpoch z.state).toNat < (getCurrentEpoch y.state).toNat →
       ∑ j ∈ penaltyCohort x, eligibleWeight z.state j ≤
-        stakeCeilingAt config x high (ix x z) + slashedUnwithdrawnStake x) :
-    ∃ result : RoundLedger tail high, result.toLedgerCuts = ledger := by
-  have unit := ceiling_unit_of_guard shared supported.1 supported.2.2.2.1
-    electra supported.2.2.2.2.2.2
-  obtain ⟨events, replayed⟩ := tail.balanceEvents_ok supported.2.2.2.2.1 high
-  have numeric := penaltyProducer_of_floor shared tail high false supported.toWith twoSlots
-    electra unit (fun head _ headFlag => floor head (headFlag rfl)) eligible events replayed
+        stakeCeilingAtWith config gloas x high (ix x z) + slashedUnwithdrawnStake x) :
+    ∃ result : RoundLedgerWith gloas tail high, result.toLedgerCuts = ledger := by
+  obtain ⟨genesis, -, caps, aligned, flag, endEpoch, guard, -⟩ := id supported
+  have unit := ceiling_unit_of_guardWith shared genesis aligned electra guard
+  obtain ⟨events, replayed⟩ := tail.balanceEvents_ok_any_fork high
+  have numeric := penaltyProducer_of_floor shared tail high gloas supported twoSlots
+    electra unit floor eligible events replayed
   have horizon : ix x y + 1 ≤ driftHorizon x high + 1 := by
-    have endpoint := supported.2.2.2.2.2.1
     unfold ix driftHorizon
     omega
-  exact ledger.roundLedger_electra shared supported electra twoSlots replayed
-    (numeric.trans (penalties_monotone x high horizon))
-    (run_partials_le_paid_of_endpoint_floor shared supported.1 tail electra
-      supported.2.2.2.2.1 high supported.2.2.2.2.2.1 supported.2.2.2.2.2.2
-      supported.2.2.2.1 unit
-      (fun head early within found replayed => otherCredit_le_allowance_electra shared
-        supported.1 head supported.2.2.1 supported.2.2.2.1 electra early twoSlots high within
-        supported.2.2.2.2.2.2 replayed) floor replayed)
+  exact ledger.roundLedger_electraWith gloas shared supported electra twoSlots replayed
+    (numeric.trans (penalties_monotoneWith gloas x high horizon))
+    (run_partials_le_paid_of_endpoint_floorOn shared genesis tail electra gloas flag high
+      endEpoch guard aligned unit
+      (fun head headFlag within found read => otherCredit_le_allowanceWith_electra shared
+        genesis head caps aligned electra gloas headFlag twoSlots high within guard read)
+      floor replayed)
 
 /-- The cohort keys of `x` still retained at `cutoff`, as a queue of virtual consolidations.
 
@@ -2841,25 +2843,40 @@ theorem ceilingFloor_electra {g x y : ForkedBeaconState preset}
       stakeFloorAt config x high (ix x y) ≤ total.toNat :=
   ceilingFloor_electraWith shared tail high false supported.toWith twoSlots electra
 
+/-- From Electra, the cuts of a supported branch extend to a round ledger.
+
+With the flag off the branch ends before Gloas; with it on, the branch may pass Gloas. -/
+theorem LedgerCuts.roundLedger_closed_electraWith (gloas : Bool)
+    {g x y : ForkedBeaconState preset} {high : Nat} {tail : Run config checks x y}
+    (ledger : LedgerCuts tail) (shared : Run config checks g x)
+    (supported : SupportedWith gloas shared tail high) (electra : .pectra ≤ x.fork)
+    (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat) :
+    ∃ result : RoundLedgerWith gloas tail high, result.toLedgerCuts = ledger := by
+  obtain ⟨genesis, parameters, caps, aligned, flag, endEpoch, guard, small⟩ := id supported
+  -- The floor holds at each state that leads to the end, where the registry has room.
+  have strict : ∀ {u : ForkedBeaconState preset}, Run config checks x u →
+      Run config checks u y → (gloas = false → u.fork < .glamsterdam) →
+      (getCurrentEpoch u.state).toNat < (getCurrentEpoch y.state).toNat → ∀ total,
+      getTotalActiveBalance u.state = .ok total →
+      stakeFloorAtWith config gloas x high (ix x u) ≤ total.toNat :=
+    fun head reach headFlag before total read => floor_all_runs_electraWith shared genesis
+      parameters caps aligned gloas guard electra twoSlots head headFlag
+      (fun later => (registryGrows_of_chainSteps reach.chainSteps).trans
+        (small (Nat.le_trans later (fork_le_of_chainSteps reach.chainSteps))))
+      (by omega) total read
+  have unit := ceiling_unit_of_guardWith shared genesis aligned electra guard
+  exact ledger.roundLedger_of_floor gloas shared supported electra twoSlots strict
+    (fun pre post _ before => (eligible_le_ceiling_of_floor shared genesis caps aligned
+      electra twoSlots pre post gloas flag high endEpoch before guard unit strict).trans
+        (Nat.le_add_right _ _))
+
 theorem LedgerCuts.roundLedger_closed_electra
     {g x y : ForkedBeaconState preset} {high : Nat} {tail : Run config checks x y}
     (ledger : LedgerCuts tail) (shared : Run config checks g x)
     (supported : Supported shared tail high) (electra : .pectra ≤ x.fork)
     (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat) :
-    ∃ result : RoundLedger tail high, result.toLedgerCuts = ledger := by
-  obtain ⟨genesis, parameters, caps, aligned, early, endEpoch, guard⟩ := id supported
-  have strict : ∀ {u : ForkedBeaconState preset}, Run config checks x u →
-      u.fork < .glamsterdam → (getCurrentEpoch u.state).toNat <
-        (getCurrentEpoch y.state).toNat → ∀ total,
-      getTotalActiveBalance u.state = .ok total →
-      stakeFloorAt config x high (ix x u) ≤ total.toNat :=
-    fun head uEarly before total read => floor_all_runs_electra shared genesis parameters caps
-      aligned guard electra twoSlots head uEarly (by omega) total read
-  have unit := ceiling_unit_of_guard shared genesis aligned electra guard
-  exact ledger.roundLedger_of_floor shared supported electra twoSlots strict
-    (fun pre post _ before => (eligible_le_ceiling_of_floor shared genesis caps aligned
-      electra twoSlots pre post false (fun _ => early) high endEpoch before guard unit
-      (fun head _ headFlag => strict head (headFlag rfl))).trans (Nat.le_add_right _ _))
+    ∃ result : RoundLedger tail high, result.toLedgerCuts = ledger :=
+  ledger.roundLedger_closed_electraWith false shared supported.toWith electra twoSlots
 
 section
 variable {g x y : ForkedBeaconState preset}

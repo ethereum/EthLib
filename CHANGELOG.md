@@ -9,6 +9,15 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, the round ledger of a branch from Electra holds on a supported branch with the Gloas flag, so also past Gloas (part of [#5627](https://github.com/ethereum/EthLib/issues/5627)).
+  `RoundLedgerWith` (new, `Consensus/Proofs/DirectSafety/Apriori/Contracts/Ledger.lean`) is the round ledger with every budget read with the flag `gloas`, and `LedgerCuts.roundLedger_closed_electraWith` (new, `Apriori/Penalties.lean`) builds it on `SupportedWith gloas`; `LedgerCuts.roundLedger_regimeWith`, `LedgerCuts.roundLedger_electraWith` and `regime_of_supportedWith` (new, `Apriori/Contracts/Cohorts.lean`) are its steps.
+  `run_partial_paid_card_le_any_fork` (new, `DepartureQueue/PartialFunding.lean`) counts the keys paid a partial withdrawal at every fork from Electra, given a registry that each step can index; from Gloas a block pays at most one sweep, and nothing after a parent without its payload. `partialCost_key` (new) is the partial cost of one key before Gloas, which the fast confirmation rule's pin drift now reads in place of its own copy.
+  `run_partials_le_paid_of_endpoint_floorOn`, `firstUpdate_of_slot_replay_any_fork`, `initial_active_carrier_card_le_any_fork` and `penalties_monotoneWith` (new) are the forms these steps read; `run_steps_indexable` is now public.
+  Each previous name keeps its statement and follows from its new form.
+
+- In Lean, a run has no consolidation event before Electra.
+  `Run.consolidation_event_electra` (new, `Consensus/Proofs/DirectSafety/IntervalBounds.lean`) states that a consolidation event of a run starts at Electra or later, and `Run.no_consolidation_event_before_electra` (new) that a run that ends before Electra has none.
+
 - In Lean, the stake floor of a branch from Electra holds on a supported branch with the Gloas flag, so also past Gloas (part of [#5627](https://github.com/ethereum/EthLib/issues/5627)).
   `floor_all_runs_electraWith` (new, `Consensus/Proofs/DirectSafety/Apriori/Penalties.lean`) takes the flag `gloas` and the guard read with it; at every state `u` of the window with `gloas = false → u.fork < .glamsterdam` and, from Gloas, at most `2^40` keys, the total active balance is at least `stakeFloorAtWith config gloas x high` at its epoch.
   `floorProducer_provedWith`, `penaltyProducer_electraWith`, `issuance_electraWith` and `ceilingFloor_electraWith` (new) state the producers on `SupportedWith gloas`, and `floor_by_epoch_inductionWith` (new) is the epoch induction of the floor for any condition on states and either flag; `FloorProducerWith` (new, `Apriori/Contracts/Producers.lean`) is `FloorProducer` on `SupportedWith gloas`, and `FloorProducerWith.toFloorProducer` gives the old one with the flag off.
@@ -2284,6 +2293,9 @@ Not yet released.
   `PinDrift.Internal.topUpC_eq_or_pre` (new, same file) states that the cut block deposits of a run are its uncut ones, or `MAX_EFFECTIVE_BALANCE` on a run that starts before Electra.
   In the second case, on a run that stays before Electra, the cap bounds the key's effective balance (`effective_le_max_pre`), so a bound that charges `topUpC` holds at once.
   The ceiling of a key that rises on C's run, of a key created there, and of a created key whose exit C's run starts read the block deposits this way.
+
+- In Lean, `RoundLedger` (`Consensus/Proofs/DirectSafety/Apriori/Contracts/Ledger.lean`) is now an abbreviation of `RoundLedgerWith false`, so its constructor and fields are named `RoundLedgerWith.mk` and `RoundLedgerWith.<field>`; statements that mention `RoundLedger` keep their text.
+  The slot hypothesis of `run_partial_paid_card_le` (`DepartureQueue/PartialFunding.lean`) is now unused and named `_slot_no_withdrawals`, so a caller that passes it by name must use the new name; its type is unchanged.
 
 - In Lean, `DirectSafety.Run.departureCharges_epoch_ge_start` (`Consensus/Proofs/Transition/DepartureQueue/Sites.lean`) is removed: `Run.departureCharges_epoch_ge_start_of_lt_glamsterdam` states it with no premise on the first fork, and every caller uses it.
 

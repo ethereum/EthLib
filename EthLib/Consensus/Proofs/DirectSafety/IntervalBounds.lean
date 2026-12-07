@@ -5203,7 +5203,9 @@ private theorem consolidationPool_step_invariant {x y : ForkedBeaconState preset
         · cases source
     · exact absurd source (crossed e outer)
 
-/-- A consolidation event of a run is a pass whose queue keeps its source invariant.
+/-- Before Gloas, a consolidation event of a run is a pass at Electra or later.
+
+With a positive withdrawability delay, its queue keeps its source invariant.
 
 It runs in an epoch before the end of the run, and the registry lives on to that end. -/
 private theorem consolidationPool_event_facts {g x y : ForkedBeaconState preset}
@@ -5246,6 +5248,53 @@ private theorem consolidationPool_event_facts {g x y : ForkedBeaconState preset}
       · obtain ⟨_, _, _, _, _, _, _, _, _, notPending, _⟩ := block
         exact absurd source notPending
       · exact epoch.2.2.2.1.2.2.1 source
+
+/-- A consolidation event of a run starts at Electra or later. -/
+theorem _root_.EthLib.Consensus.Run.consolidation_event_electra
+    {g x y : ForkedBeaconState preset}
+    (shared : Run config checks g x) (tail : Run config checks x y)
+    (genesis : Genesis (config := config) (checks := checks) g) (high : Nat)
+    (endEpoch : (getCurrentEpoch y.state).toNat ≤ high + 1)
+    {events : List (BalanceEvent preset)} (replayed : tail.balanceEvents high = .ok events)
+    (e : BalanceEvent preset) (member : e ∈ events) (source : e.source = .consolidations) :
+    .pectra ≤ e.before.fork := by
+  induction tail generalizing events with
+  | nil => cases replayed; simp at member
+  | @snoc middle last pre step ih =>
+    have selected := (UInt64.le_iff_toNat_le.mp step.chainStep.currentEpoch_le).trans endEpoch
+    simp only [Run.balanceEvents, bind_ok_iff] at replayed
+    obtain ⟨prior, priorOk, rest⟩ := replayed
+    simp only [selected, ↓reduceIte, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at rest
+    obtain ⟨added, addedOk, rfl⟩ := rest
+    rcases List.mem_append.mp member with old | added
+    · exact ih selected priorOk old
+    · obtain ⟨_, _, _, _, _, _, _, _, _, _, _, kind, -⟩ :=
+        (intervalLoss_step_sites step (run_justified_separated (shared.append pre) genesis).1
+          addedOk).1 e added
+      rcases kind with crossing | block | epoch
+      · rw [crossing.1] at source
+        cases source
+      · obtain ⟨_, _, _, _, _, _, _, _, _, notPending, _⟩ := block
+        exact absurd source notPending
+      · obtain ⟨fork, a, -, electra, before, -⟩ := epoch.2.2.2.1.2.2.1 source
+        rw [before]
+        exact electra
+
+/-- A run that ends before Electra has no consolidation event. -/
+theorem _root_.EthLib.Consensus.Run.no_consolidation_event_before_electra
+    {g x y : ForkedBeaconState preset}
+    (shared : Run config checks g x) (tail : Run config checks x y)
+    (genesis : Genesis (config := config) (checks := checks) g)
+    (before : y.fork < .pectra) (high : Nat)
+    (endEpoch : (getCurrentEpoch y.state).toNat ≤ high + 1)
+    {events : List (BalanceEvent preset)} (replayed : tail.balanceEvents high = .ok events) :
+    ∀ e ∈ events, e.source ≠ .consolidations := by
+  intro e member source
+  have electra := Run.consolidation_event_electra shared tail genesis high endEpoch replayed e
+    member source
+  have bounded := replay_event_fork_le_any_fork shared tail genesis high endEpoch events
+    replayed e member
+  exact Nat.lt_irrefl _ (Nat.lt_of_le_of_lt (Nat.le_trans electra bounded) before)
 
 /-- The consolidation events of a run credit the keys recent at its end at most the pool.
 
