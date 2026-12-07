@@ -114,7 +114,7 @@ theorem sum_size_le_of_mapM_getBeaconCommittee {fork : Base.Fork}
 
 /-- Honest validators outside the committees of one slot keep two thirds at a later state.
 
-The margin and the guard take the Gloas flag; with the flag off, `w` is before Gloas. -/
+The margin and the guard take the Gloas flag; with the flag off, `w` must be before Gloas. -/
 theorem quorum_without_slot_of_stakeMarginWith {g x w : ForkedBeaconState preset}
     -- A run from a genesis state `g` reaches `x`, and a branch continues it to `w`.
     (shared : Run config checks g x) (tail : Run config checks x w)
@@ -124,7 +124,9 @@ theorem quorum_without_slot_of_stakeMarginWith {g x w : ForkedBeaconState preset
     (aligned : MaxEffectiveBalancesAligned preset) (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
     -- With the Gloas flag off, `w` is before Gloas.
     (gloas : Bool) (flag : gloas = false → w.fork < .glamsterdam)
-    -- From Gloas the registry at `w` has at most `2^40` keys.
+    -- Assume that from Gloas the registry at `w` has at most `2^40` keys.
+    --
+    -- Then no index carries the flag of a builder index.
     (room : .glamsterdam ≤ w.fork → w.state.validators.data.size ≤ 2 ^ 40) {high : ℕ}
     -- The epoch of `w` is at most `high + 1`, and the guard with the flag holds at `x` and `high`.
     (window : (getCurrentEpoch w.state).toNat ≤ high + 1)
@@ -187,7 +189,6 @@ theorem quorum_without_slot_of_stakeMarginWith {g x w : ForkedBeaconState preset
     (fun i member => unslashed i (Finset.mem_sdiff.mp member).1)
     (fun i member => activeBefore i (Finset.mem_sdiff.mp member).1) noSlashing
     (margin _ inside counted)
-
 
 /-- Honest validators outside the committees of one slot keep two thirds at a later state.
 
@@ -257,7 +258,9 @@ theorem quorum_without_slot_of_forkStakeMargin {g x w : ForkedBeaconState preset
     -- The preset meets the parameters of the a priori drift.
     (parameters : DirectSafety.Parameters preset) (caps : CapOrder preset)
     (aligned : MaxEffectiveBalancesAligned preset) (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
-    -- From Gloas the registry at `w` has at most `2^40` keys.
+    -- Assume that from Gloas the registry at `w` has at most `2^40` keys.
+    --
+    -- Then no index carries the flag of a builder index.
     (room : .glamsterdam ≤ w.fork → w.state.validators.data.size ≤ 2 ^ 40) {high : ℕ}
     -- The epoch of `w` is at most `high + 1`, and the guard of the window holds at `x` and `high`.
     (window : (getCurrentEpoch w.state).toNat ≤ high + 1)

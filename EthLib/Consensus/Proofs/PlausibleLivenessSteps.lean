@@ -226,7 +226,7 @@ They also hold two thirds of the active stake.
 
 An honest run from `x` reaches the state, at most two epochs after that of `x`.
 
-The margin and the guard take the Gloas flag; with the flag off, the state is before Gloas. -/
+The margin and the guard take the Gloas flag; with the flag off, the state must be before Gloas. -/
 theorem exists_counted_quorumWith {g x z : ForkedBeaconState preset}
     (shared : Run config checks g x) (tail : Run config checks x z)
     (genesis : Genesis (config := config) (checks := checks) g)
@@ -235,7 +235,9 @@ theorem exists_counted_quorumWith {g x z : ForkedBeaconState preset}
     (lookahead : 2 ≤ preset.MAX_SEED_LOOKAHEAD.toNat)
     -- With the Gloas flag off, the state is before Gloas.
     (gloas : Bool) (flag : gloas = false → z.fork < .glamsterdam)
-    -- From Gloas the registry at the state has at most `2^40` keys.
+    -- Assume that from Gloas the registry at the state has at most `2^40` keys.
+    --
+    -- Then no index carries the flag of a builder index.
     (room : .glamsterdam ≤ z.fork → z.state.validators.data.size ≤ 2 ^ 40)
     (guard : aprioriGuardAtWith config gloas x ((getCurrentEpoch x.state).toNat + 1))
     {honest : Finset ValidatorIndex} {payloadVote : Slot → UInt64}
@@ -261,16 +263,16 @@ theorem exists_counted_quorumWith {g x z : ForkedBeaconState preset}
     (low : (getCurrentEpoch x.state).toNat < (getCurrentEpoch z.state).toNat)
     (high : (getCurrentEpoch z.state).toNat ≤ (getCurrentEpoch x.state).toNat + 2)
     (last : (z.state.slot.toNat + 1) % preset.SLOTS_PER_EPOCH.toNat = 0)
-    -- The votes of the other slots of its epoch are gathered.
-    --
-    -- The committees of its slot have values.
+    -- The active validators times the committees of its epoch fit in 64 bits.
     (shuffleRoom : (getActiveValidatorIndices z.state (getCurrentEpoch z.state)).length *
       ((getCommitteeCountPerSlot z.state (getCurrentEpoch z.state)).toNat *
         preset.SLOTS_PER_EPOCH.toNat) < 2 ^ 64)
+    -- The committees of its slot have values.
     (committees : ∃ committees : List (Array ValidatorIndex), (List.range
         (getCommitteeCountPerSlot z.state (getCurrentEpoch z.state)).toNat).mapM
       (fun position => getBeaconCommittee z.state z.state.slot position.toUInt64) =
         .ok committees)
+    -- The votes of the other slots of its epoch are gathered.
     (gathered : VotesGathered honest z.state) :
     ∃ counted : Finset ValidatorIndex,
       (∀ indices, targetIndices z.state (getCurrentEpoch z.state) = .ok indices →
@@ -294,7 +296,6 @@ theorem exists_counted_quorumWith {g x z : ForkedBeaconState preset}
     (fun i member => active i member _ (by omega) (Nat.le_refl _))
     (fun i _ slashed => honestTail.slashed_of_slashed i.toNat slashed) fixed listOk
     (margin _ low high)
-
 
 /-- At the last slot of a later epoch, the honest validators outside that slot count.
 
@@ -365,7 +366,9 @@ theorem exists_counted_quorum_fork {g x z : ForkedBeaconState preset}
     (parameters : DirectSafety.Parameters preset) (caps : CapOrder preset)
     (aligned : MaxEffectiveBalancesAligned preset) (roots : preset.RootsReachPreviousEpoch)
     (lookahead : 2 ≤ preset.MAX_SEED_LOOKAHEAD.toNat)
-    -- From Gloas the registry at the state has at most `2^40` keys.
+    -- Assume that from Gloas the registry at the state has at most `2^40` keys.
+    --
+    -- Then no index carries the flag of a builder index.
     (room : .glamsterdam ≤ z.fork → z.state.validators.data.size ≤ 2 ^ 40)
     (guard : forkGuardAt config x ((getCurrentEpoch x.state).toNat + 1))
     {honest : Finset ValidatorIndex} {payloadVote : Slot → UInt64}
@@ -391,16 +394,16 @@ theorem exists_counted_quorum_fork {g x z : ForkedBeaconState preset}
     (low : (getCurrentEpoch x.state).toNat < (getCurrentEpoch z.state).toNat)
     (high : (getCurrentEpoch z.state).toNat ≤ (getCurrentEpoch x.state).toNat + 2)
     (last : (z.state.slot.toNat + 1) % preset.SLOTS_PER_EPOCH.toNat = 0)
-    -- The votes of the other slots of its epoch are gathered.
-    --
-    -- The committees of its slot have values.
+    -- The active validators times the committees of its epoch fit in 64 bits.
     (shuffleRoom : (getActiveValidatorIndices z.state (getCurrentEpoch z.state)).length *
       ((getCommitteeCountPerSlot z.state (getCurrentEpoch z.state)).toNat *
         preset.SLOTS_PER_EPOCH.toNat) < 2 ^ 64)
+    -- The committees of its slot have values.
     (committees : ∃ committees : List (Array ValidatorIndex), (List.range
         (getCommitteeCountPerSlot z.state (getCurrentEpoch z.state)).toNat).mapM
       (fun position => getBeaconCommittee z.state z.state.slot position.toUInt64) =
         .ok committees)
+    -- The votes of the other slots of its epoch are gathered.
     (gathered : VotesGathered honest z.state) :
     ∃ counted : Finset ValidatorIndex,
       (∀ indices, targetIndices z.state (getCurrentEpoch z.state) = .ok indices →
