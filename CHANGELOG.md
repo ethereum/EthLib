@@ -2199,6 +2199,10 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, `runDriftReserve_of_within` and `runDriftReserve_of_balances` (`Consensus/Proofs/ForkChoice/FastConfirmation/MarginDrift.lean`) take `indexable`: each state that the runs reach within four epochs has registry positions that fit 64-bit indices (`RegistryIndexable`).
+  The premise was `within`, a registry within the preset's limit (`RegistryWithinLimit`), which the type gives only before Gloas.
+  A caller with the old premise passes `fun s r g => (within s r g).indexable`.
+
 - In Lean, the supporter and vote lemmas of the fork choice take `RegistryIndexable` (each registry position fits a 64-bit index) instead of `RegistryWithinLimit` (the registry fits the preset's limit).
   From Gloas the type of the registry gives no limit, but the indices of a reachable state still fit 64 bits.
   In `Consensus/Proofs/ForkChoice/`: `mem_unslashedActiveBalances_iff`, `Store.stake_supportersOf_eq_sum`, `Store.stake_supportersOf` and `Store.isActiveAt_of_mem_supportersOf` (`Supporters.lean`), `stake_honest_supportersOf_eq_of_staticPair` and `stake_supportersOf_le_of_staticPair` (`StaticValidators.lean`), and the four sibling caps of `SiblingCap.lean`.
