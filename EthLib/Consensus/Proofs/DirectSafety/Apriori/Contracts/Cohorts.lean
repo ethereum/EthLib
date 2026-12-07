@@ -93,8 +93,9 @@ structure NewCohortCuts {x y : ForkedBeaconState preset}
   charge : Nat → Nat
   actualCharge : ∀ i ∈ boundary ∪ departed, ∃ c,
     (ledger.stops i).charge = some c ∧ charge i = c.amount
-structure NewCohortAllocation {x y : ForkedBeaconState preset}
-    (tail : Run config checks x y) (high : Nat) (ledger : RoundLedger tail high)
+/-- The allocation of the new cohort of a branch, with the budgets of the Gloas flag `gloas`. -/
+structure NewCohortAllocationWith (gloas : Bool) {x y : ForkedBeaconState preset}
+    (tail : Run config checks x y) (high : Nat) (ledger : RoundLedgerWith gloas tail high)
     (owned : Ownership) (tokens : BLSPubkey → Finset TokenOrigin)
     extends NewCohortCuts tail high ledger.toLedgerCuts where
   debit : Nat → Nat
@@ -105,7 +106,7 @@ structure NewCohortAllocation {x y : ForkedBeaconState preset}
     (if i ∈ ledger.falling then preset.EFFECTIVE_BALANCE_INCREMENT.toNat else 0)
   slackBudget : (∑ i ∈ cohort, slack i) ≤ startSlack x
   penaltyBudget : (∑ i ∈ cohort, penalty i) ≤
-    windowPenalties (config := config) x high (driftHorizon x high + 1)
+    windowPenaltiesWith (config := config) gloas x high (driftHorizon x high + 1)
   stopped : ∀ i ∈ boundary ∪ departed,
     effectiveAt x i ≤ charge i + debit i
   retained : ∀ i ∈ cohort, i ∈ supported → i ∉ boundary →
@@ -116,13 +117,20 @@ structure NewCohortAllocation {x y : ForkedBeaconState preset}
   partialTotal : Nat
   partialBudget : (∑ i ∈ cohort, partialDebit i) ≤ partialTotal
   queueBudget : (∑ i ∈ boundary ∪ departed, charge i) + partialTotal ≤
-    departureBudgetAt (config := config) x high + duePartialWithdrawals x (driftHorizon x high)
+    departureBudgetAtWith (config := config) gloas x high +
+      duePartialWithdrawals x (driftHorizon x high)
   debitBudget : (∑ i ∈ cohort, debit i) ≤ partialTotal + startSlack x +
-    windowPenalties (config := config) x high (driftHorizon x high + 1) +
-        roundingBudget (config := config) x high
-theorem NewCohortCuts.exists {x y : ForkedBeaconState preset}
+    windowPenaltiesWith (config := config) gloas x high (driftHorizon x high + 1) +
+        roundingBudgetWith (config := config) gloas x high
+/-- The allocation of the new cohort of a branch, with the budgets read without Gloas. -/
+abbrev NewCohortAllocation {x y : ForkedBeaconState preset}
+    (tail : Run config checks x y) (high : Nat) (ledger : RoundLedger tail high)
+    (owned : Ownership) (tokens : BLSPubkey → Finset TokenOrigin) :=
+  NewCohortAllocationWith false tail high ledger owned tokens
+/-- The new cohort cuts of a branch exist when the registry at its end fits 64-bit indices. -/
+theorem NewCohortCuts.exists_of_indexable {x y : ForkedBeaconState preset}
     (tail : Run config checks x y) (ledger : LedgerCuts tail) (high : Nat)
-    (unique : PubkeysDistinct y.state) (early : y.fork < .glamsterdam)
+    (unique : PubkeysDistinct y.state) (indexable : y.state.RegistryIndexable)
     (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
     (endpoint : (getCurrentEpoch y.state).toNat ≤ high + 1) :
     Nonempty (NewCohortCuts tail high ledger) := by
@@ -154,7 +162,7 @@ theorem NewCohortCuts.exists {x y : ForkedBeaconState preset}
       w.pubkey ∈ recentKeys y.state := by
     unfold recentKeys
     exact Finset.mem_filter.mpr ⟨Finset.mem_union_left _
-      ((intervalGain_active_key y.state early unique i w after).mpr active),
+      ((activeKey_iff_of_indexable y.state indexable unique i w after).mpr active),
       not_slashedAt unique (by simpa using Array.mem_of_getElem? after) clean⟩
   have retained (i : Nat) (member : i ∈ cohort) (v : Validator)
       (before : x.state.validators.data[i]? = some v) (assigned : v.exitEpoch ≠ FAR_FUTURE_EPOCH) :
@@ -174,7 +182,7 @@ theorem NewCohortCuts.exists {x y : ForkedBeaconState preset}
         rw [life.exitEpoch assigned] at cutoff
         have horizon : high + 1 ≤ horizonEnd x high := by unfold horizonEnd driftHorizon; omega
         omega
-    have inActive := (intervalGain_active_key y.state early unique i w after).mpr finalActive
+    have inActive := (activeKey_iff_of_indexable y.state indexable unique i w after).mpr finalActive
     constructor
     · simp only [supported, Finset.mem_filter, after, Option.any_some, decide_eq_true_eq]
       exact ⟨member, keyRecent i w after clean finalActive⟩
@@ -200,7 +208,8 @@ theorem NewCohortCuts.exists {x y : ForkedBeaconState preset}
       rcases Finset.mem_union.mp member with h | h
       · have selected := (Finset.mem_filter.mp h).2
         simp only [after, Option.any_some, decide_eq_true_eq, Finset.mem_sdiff] at selected
-        exact selected.2 ((intervalGain_active_key y.state early unique i w after).mpr enabled)
+        exact selected.2
+          ((activeKey_iff_of_indexable y.state indexable unique i w after).mpr enabled)
       · apply (Finset.mem_sdiff.mp h).2
         exact Finset.mem_filter.mpr ⟨inCohort, by
           simpa only [after, Option.any_some, decide_eq_true_eq] using
@@ -223,11 +232,22 @@ theorem NewCohortCuts.exists {x y : ForkedBeaconState preset}
   intro i member
   obtain ⟨c, chosen, amount⟩ := charged i member
   exact ⟨c, chosen, amount.symm⟩
-theorem NewCohortCuts.charged_cohort
+theorem NewCohortCuts.exists {x y : ForkedBeaconState preset}
+    (tail : Run config checks x y) (ledger : LedgerCuts tail) (high : Nat)
+    (unique : PubkeysDistinct y.state) (early : y.fork < .glamsterdam)
+    (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
+    (endpoint : (getCurrentEpoch y.state).toNat ≤ high + 1) :
+    Nonempty (NewCohortCuts tail high ledger) :=
+  NewCohortCuts.exists_of_indexable tail ledger high unique
+    (BeaconState.RegistryWithinLimit.indexable (y.state.validators.bound early)) twoSlots endpoint
+/-- A charged key of the new cohort is active at `x` and leaves the active set by `y`.
+
+The registry at the end of the branch must fit 64-bit indices. -/
+theorem NewCohortCuts.charged_cohort_of_indexable
     {x y : ForkedBeaconState preset} {tail : Run config checks x y}
     {ledger : LedgerCuts tail}
     (allocation : NewCohortCuts tail high ledger)
-    (unique : PubkeysDistinct y.state) (early : y.fork < .glamsterdam)
+    (unique : PubkeysDistinct y.state) (indexable : y.state.RegistryIndexable)
     {i : Nat} (member : i ∈ allocation.boundary ∪ allocation.departed) :
     i < x.state.validators.data.size ∧
       ∃ v w, x.state.validators.data[i]? = some v ∧
@@ -263,7 +283,7 @@ theorem NewCohortCuts.charged_cohort
   have inactive : isActiveValidator w (getCurrentEpoch y.state) = false := by
     apply Bool.eq_false_iff.mpr
     intro active
-    have keyActive := (intervalGain_active_key y.state early unique i w final).mpr active
+    have keyActive := (activeKey_iff_of_indexable y.state indexable unique i w final).mpr active
     rcases Finset.mem_union.mp member with boundary | departed
     · rw [allocation.exactBoundary] at boundary
       have selected := (Finset.mem_filter.mp boundary).2
@@ -289,10 +309,24 @@ theorem NewCohortCuts.charged_cohort
     rw [kept.exitEpoch assigned]
     exact assigned
   exact ⟨index, v, w, found, final, first.1.1, unset, assigned, inactive⟩
+theorem NewCohortCuts.charged_cohort
+    {x y : ForkedBeaconState preset} {tail : Run config checks x y}
+    {ledger : LedgerCuts tail}
+    (allocation : NewCohortCuts tail high ledger)
+    (unique : PubkeysDistinct y.state) (early : y.fork < .glamsterdam)
+    {i : Nat} (member : i ∈ allocation.boundary ∪ allocation.departed) :
+    i < x.state.validators.data.size ∧
+      ∃ v w, x.state.validators.data[i]? = some v ∧
+        y.state.validators.data[i]? = some w ∧
+        isActiveValidator v (getCurrentEpoch x.state) = true ∧
+        v.exitEpoch = FAR_FUTURE_EPOCH ∧ w.exitEpoch ≠ FAR_FUTURE_EPOCH ∧
+        isActiveValidator w (getCurrentEpoch y.state) = false :=
+  allocation.charged_cohort_of_indexable unique
+    (BeaconState.RegistryWithinLimit.indexable (y.state.validators.bound early)) member
 private theorem NewCohortCuts.stopped_inputs
     {x y : ForkedBeaconState preset} {tail : Run config checks x y}
     {ledger : LedgerCuts tail} (cohort : NewCohortCuts tail high ledger)
-    (unique : PubkeysDistinct y.state) (early : y.fork < .glamsterdam)
+    (unique : PubkeysDistinct y.state) (indexable : y.state.RegistryIndexable)
     (endpoint : (getCurrentEpoch y.state).toNat ≤ high + 1)
     (member : i ∈ cohort.boundary ∪ cohort.departed) :
     (UInt64.ofNat i).toNat = i ∧
@@ -303,10 +337,9 @@ private theorem NewCohortCuts.stopped_inputs
         v.activationEpoch ≠ FAR_FUTURE_EPOCH ∧
         (getCurrentEpoch (ledger.stops i).state.state).toNat ≤ high + 1 := by
   obtain ⟨inside, v, w, before, after, active, _, _, _⟩ :=
-    cohort.charged_cohort unique early member
-  have numeric := toNat_toUInt64_of_lt
-    (x.state.validators.bound (Nat.lt_of_le_of_lt
-      (fork_le_of_chainSteps tail.chainSteps) early)) inside
+    cohort.charged_cohort_of_indexable unique indexable member
+  have numeric := toNat_toUInt64_of_indexable
+    (Nat.le_trans (registryGrows_of_chainSteps tail.chainSteps) indexable) inside
   have inCohort : i ∈ cohort.cohort := by
     rcases Finset.mem_union.mp member with boundary | departed
     · rw [cohort.exactBoundary] at boundary
@@ -766,12 +799,12 @@ private theorem replay_and_drop_of_heq
 private theorem NewCohortCuts.stopped_replay
     {x y : ForkedBeaconState preset} {tail : Run config checks x y}
     {ledger : LedgerCuts tail} (cohort : NewCohortCuts tail high ledger)
-    (unique : PubkeysDistinct y.state) (early : y.fork < .glamsterdam)
+    (unique : PubkeysDistinct y.state) (indexable : y.state.RegistryIndexable)
     (member : i ∈ cohort.boundary ∪ cohort.departed) :
     (ledger.headRun i).balanceEvents high = (ledger.stops i).pre.balanceEvents high ∧
       (FirstDown (ledger.headRun i) i ↔ FirstDown (ledger.stops i).pre i) := by
   obtain ⟨_, v, w, _before, after, _active, _unset, _assigned, inactive⟩ :=
-    cohort.charged_cohort unique early member
+    cohort.charged_cohort_of_indexable unique indexable member
   have absent : ¬ (y.state.validators.data[i]?).any (fun v =>
       isActiveValidator v (getCurrentEpoch y.state)) := by
     simpa only [after, Option.any_some, inactive] using Bool.false_ne_true
@@ -780,7 +813,7 @@ private theorem NewCohortCuts.stopped_replay
 private theorem NewCohortCuts.retained_replay
     {x y : ForkedBeaconState preset} {tail : Run config checks x y}
     {ledger : LedgerCuts tail} (cohort : NewCohortCuts tail high ledger)
-    (unique : PubkeysDistinct y.state) (early : y.fork < .glamsterdam)
+    (unique : PubkeysDistinct y.state) (indexable : y.state.RegistryIndexable)
     (member : i ∈ cohort.cohort) (supported : i ∈ cohort.supported)
     (notBoundary : i ∉ cohort.boundary) :
     (∃ w, y.state.validators.data[i]? = some w ∧ w.slashed = false ∧
@@ -804,7 +837,7 @@ private theorem NewCohortCuts.retained_replay
     apply notBoundary
     rw [cohort.exactBoundary]
     exact Finset.mem_filter.mpr ⟨member, by simp [found, keyRecent, absent]⟩
-  have active := (intervalGain_active_key y.state early unique i w found).mp activeKey
+  have active := (activeKey_iff_of_indexable y.state indexable unique i w found).mp activeKey
   have cutoff : (getCurrentEpoch y.state).toNat < w.exitEpoch.toNat := by
     have enabled := active
     simp only [isActiveValidator, Bool.and_eq_true, decide_eq_true_eq] at enabled
@@ -1406,15 +1439,16 @@ theorem LedgerCuts.roundLedger_electra
     ∃ result : RoundLedger tail high, result.toLedgerCuts = ledger :=
   ledger.roundLedger_electraWith false shared supported.toWith electra twoSlots replayed
     penaltyBound partialBound
-private theorem NewCohortCuts.retained_falling_iff
+private theorem NewCohortCuts.retained_falling_iff {gloas : Bool}
     {x y : ForkedBeaconState preset} {tail : Run config checks x y}
-    {ledger : RoundLedger tail high} (cohort : NewCohortCuts tail high ledger.toLedgerCuts)
-    (unique : PubkeysDistinct y.state) (early : y.fork < .glamsterdam)
+    {ledger : RoundLedgerWith gloas tail high}
+    (cohort : NewCohortCuts tail high ledger.toLedgerCuts)
+    (unique : PubkeysDistinct y.state) (indexable : y.state.RegistryIndexable)
     (member : i ∈ cohort.cohort) (supported : i ∈ cohort.supported)
     (notBoundary : i ∉ cohort.boundary) :
     i ∈ ledger.falling ↔ FirstDown (ledger.headRun i) i := by
   obtain ⟨⟨w, found, clean, active, _cutoff⟩, _replay, _drop⟩ :=
-    cohort.retained_replay unique early member supported notBoundary
+    cohort.retained_replay unique indexable member supported notBoundary
   have cut := (ledger.retainedCut i (by simpa [found] using active)).1
   have inCohort := member
   rw [cohort.exactUniverse, Finset.mem_filter] at inCohort
@@ -1424,6 +1458,45 @@ private theorem NewCohortCuts.retained_falling_iff
   rw [ledger.exactCarrier]
   exact ⟨fun falling => falling.2.2.2,
     fun drop => ⟨Finset.mem_range.mp inCohort.1, inCohort.2.1, unmarked, drop⟩⟩
+/-- A retained key of the new cohort loses at most its debit, with the Gloas flag `gloas`. -/
+theorem NewCohortCuts.retained_debit_regimeWith {gloas : Bool}
+    {g x y : ForkedBeaconState preset} {tail : Run config checks x y}
+    {ledger : RoundLedgerWith gloas tail high}
+    (cohort : NewCohortCuts tail high ledger.toLedgerCuts)
+    (shared : Run config checks g x) (supported : SupportedWith gloas shared tail high)
+    (unique : PubkeysDistinct y.state) (regime : .pectra ≤ x.fork ∨ y.fork < .pectra)
+    (member : i ∈ cohort.cohort) (retained : i ∈ cohort.supported)
+    (notBoundary : i ∉ cohort.boundary)
+    (replayed : (ledger.headRun i).balanceEvents high = .ok events) :
+    effectiveAt x i ≤ effectiveAt y i +
+      ((effectiveAt x i - actualBalanceAt x i) + (events.map (floorPenaltyDebit i)).sum +
+        (events.map (floorPartialDebit (UInt64.ofNat i))).sum +
+        (if i ∈ ledger.falling then preset.EFFECTIVE_BALANCE_INCREMENT.toNat else 0)) := by
+  have indexable := (run_justified_separated (shared.append tail) supported.1).1.registryIndexable
+  obtain ⟨⟨w, final, clean, _active, cutoff⟩, replayEq, dropEq⟩ :=
+    cohort.retained_replay unique indexable member retained notBoundary
+  have selected := member
+  rw [cohort.exactUniverse, Finset.mem_filter] at selected
+  have inside := Finset.mem_range.mp selected.1
+  obtain ⟨v, initial⟩ : ∃ v, x.state.validators.data[i]? = some v := by
+    exact ⟨x.state.validators.data[i], Array.getElem?_eq_some_iff.mpr ⟨inside, rfl⟩⟩
+  have active := selected.2.1
+  simp only [initial, Option.any_some, Bool.and_eq_true, decide_eq_true_eq] at active
+  have unmarked : v.slashed = false := by
+    cases flag : v.slashed <;> simp_all
+  have activated := Consensus.Internal.assigned_of_active active.1.1
+  have numeric := toNat_toUInt64_of_indexable
+    (run_justified_separated shared supported.1).1.registryIndexable inside
+  have fullReplay : tail.balanceEvents high = .ok events := replayEq ▸ replayed
+  have bound := retained_effective_loss_regime shared tail supported regime
+    (UInt64.ofNat i) v w (by simpa only [numeric] using initial)
+    (by simpa only [numeric] using final) unmarked clean activated cutoff fullReplay
+  simp only [numeric] at bound
+  have falling := cohort.retained_falling_iff unique indexable member retained notBoundary
+  rw [← dropEq, ← falling] at bound
+  by_cases drop : i ∈ ledger.falling
+  · simpa only [drop, ↓reduceIte, Nat.add_assoc] using bound
+  · simpa only [drop, ↓reduceIte, Nat.add_assoc] using bound
 theorem NewCohortCuts.retained_debit_regime
     {g x y : ForkedBeaconState preset} {tail : Run config checks x y}
     {ledger : RoundLedger tail high} (cohort : NewCohortCuts tail high ledger.toLedgerCuts)
@@ -1435,33 +1508,9 @@ theorem NewCohortCuts.retained_debit_regime
     effectiveAt x i ≤ effectiveAt y i +
       ((effectiveAt x i - actualBalanceAt x i) + (events.map (floorPenaltyDebit i)).sum +
         (events.map (floorPartialDebit (UInt64.ofNat i))).sum +
-        (if i ∈ ledger.falling then preset.EFFECTIVE_BALANCE_INCREMENT.toNat else 0)) := by
-  have early := supported.2.2.2.2.1
-  obtain ⟨⟨w, final, clean, _active, cutoff⟩, replayEq, dropEq⟩ :=
-    cohort.retained_replay unique early member retained notBoundary
-  have selected := member
-  rw [cohort.exactUniverse, Finset.mem_filter] at selected
-  have inside := Finset.mem_range.mp selected.1
-  obtain ⟨v, initial⟩ : ∃ v, x.state.validators.data[i]? = some v := by
-    exact ⟨x.state.validators.data[i], Array.getElem?_eq_some_iff.mpr ⟨inside, rfl⟩⟩
-  have active := selected.2.1
-  simp only [initial, Option.any_some, Bool.and_eq_true, decide_eq_true_eq] at active
-  have unmarked : v.slashed = false := by
-    cases flag : v.slashed <;> simp_all
-  have activated := Consensus.Internal.assigned_of_active active.1.1
-  have numeric := toNat_toUInt64_of_lt
-    (x.state.validators.bound (Nat.lt_of_le_of_lt
-      (fork_le_of_chainSteps tail.chainSteps) early)) inside
-  have fullReplay : tail.balanceEvents high = .ok events := replayEq ▸ replayed
-  have bound := retained_effective_loss_regime shared tail supported.toWith regime
-    (UInt64.ofNat i) v w (by simpa only [numeric] using initial)
-    (by simpa only [numeric] using final) unmarked clean activated cutoff fullReplay
-  simp only [numeric] at bound
-  have falling := cohort.retained_falling_iff unique early member retained notBoundary
-  rw [← dropEq, ← falling] at bound
-  by_cases drop : i ∈ ledger.falling
-  · simpa only [drop, ↓reduceIte, Nat.add_assoc] using bound
-  · simpa only [drop, ↓reduceIte, Nat.add_assoc] using bound
+        (if i ∈ ledger.falling then preset.EFFECTIVE_BALANCE_INCREMENT.toNat else 0)) :=
+  cohort.retained_debit_regimeWith shared supported.toWith unique regime member retained
+    notBoundary replayed
 theorem NewCohortCuts.retained_debit_electra
     {g x y : ForkedBeaconState preset} {tail : Run config checks x y}
     {ledger : RoundLedger tail high} (cohort : NewCohortCuts tail high ledger.toLedgerCuts)
@@ -1476,18 +1525,19 @@ theorem NewCohortCuts.retained_debit_electra
         (if i ∈ ledger.falling then preset.EFFECTIVE_BALANCE_INCREMENT.toNat else 0)) := by
   exact cohort.retained_debit_regime shared supported unique (.inl electra) member retained
     notBoundary replayed
-private theorem NewCohortCuts.stopped_falling_iff
+private theorem NewCohortCuts.stopped_falling_iff {gloas : Bool}
     {x y : ForkedBeaconState preset} {tail : Run config checks x y}
-    {ledger : RoundLedger tail high} (cohort : NewCohortCuts tail high ledger.toLedgerCuts)
-    (unique : PubkeysDistinct y.state) (early : y.fork < .glamsterdam)
+    {ledger : RoundLedgerWith gloas tail high}
+    (cohort : NewCohortCuts tail high ledger.toLedgerCuts)
+    (unique : PubkeysDistinct y.state) (indexable : y.state.RegistryIndexable)
     (endpoint : (getCurrentEpoch y.state).toNat ≤ high + 1)
     (member : i ∈ cohort.boundary ∪ cohort.departed) :
     i ∈ ledger.falling ↔ FirstDown (ledger.headRun i) i := by
   obtain ⟨_, v, w, before, after, _active, _unset, _assigned, inactive⟩ :=
-    cohort.charged_cohort unique early member
+    cohort.charged_cohort_of_indexable unique indexable member
   obtain ⟨_numeric, c, a, b, u, _chosen, _amount, _one, _two, found,
     _cleanA, _cleanB, clean, _activated, _stopEpoch⟩ :=
-    cohort.stopped_inputs unique early endpoint member
+    cohort.stopped_inputs unique indexable endpoint member
   have absent : ¬ (y.state.validators.data[i]?).any (fun v =>
       isActiveValidator v (getCurrentEpoch y.state)) := by
     simpa only [after, Option.any_some, inactive] using Bool.false_ne_true
@@ -1511,11 +1561,12 @@ private theorem NewCohortCuts.stopped_loss_of_replay
     {ledger : LedgerCuts tail} (cohort : NewCohortCuts tail high ledger)
     (shared : Run config checks g x)
     (genesis : Genesis (config := config) (checks := checks) g) (caps : CapOrder preset)
-    (unique : PubkeysDistinct y.state) (early : y.fork < .glamsterdam)
+    (unique : PubkeysDistinct y.state) (indexable : y.state.RegistryIndexable)
+    (small : .glamsterdam ≤ y.fork → y.state.validators.data.size ≤ 2 ^ 40)
     (increment : 0 < preset.EFFECTIVE_BALANCE_INCREMENT.toNat)
     (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
     (delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
-    (guard : aprioriGuardAt config x high)
+    {gloas : Bool} (guard : aprioriGuardAtWith config gloas x high)
     (endpoint : (getCurrentEpoch y.state).toNat ≤ high + 1)
     (member : i ∈ cohort.boundary ∪ cohort.departed)
     (replayed : (ledger.headRun i).balanceEvents high = .ok events)
@@ -1529,34 +1580,37 @@ private theorem NewCohortCuts.stopped_loss_of_replay
       ((events.map (floorPenaltyDebit i)).sum +
         (events.map (floorPartialDebit (UInt64.ofNat i))).sum) +
       (if FirstDown (ledger.headRun i) i then preset.EFFECTIVE_BALANCE_INCREMENT.toNat else 0) := by
-  obtain ⟨sameReplay, sameDrop⟩ := cohort.stopped_replay unique early member
+  obtain ⟨sameReplay, sameDrop⟩ := cohort.stopped_replay unique indexable member
   rw [sameReplay] at replayed
   rw [sameDrop]
   obtain ⟨numeric, c, v, w, u, chosen, amount, before, after, _found, unslashed,
-    clean, _unmarked, activated, stopEpoch⟩ := cohort.stopped_inputs unique early endpoint member
+    clean, _unmarked, activated, stopEpoch⟩ :=
+      cohort.stopped_inputs unique indexable endpoint member
   generalize indexEq : UInt64.ofNat i = index at *
   subst i
-  have bound := Stop.selected_charge_loss (i := index) (ledger.stops index.toNat)
+  have bound := Stop.selected_charge_loss_of_small (i := index) (ledger.stops index.toNat)
     chosen shared genesis caps increment twoSlots delay
-    (Nat.lt_of_le_of_lt (fork_le_of_chainSteps (ledger.stops index.toNat).post.chainSteps) early)
+    (small_of_run (ledger.stops index.toNat).post small)
     v w before after unslashed clean activated stopEpoch replayed base quotient positive
     (by
       intro m n pre step post split
-      exact ⟨short_window_of_guard guard endpoint
+      exact ⟨short_window_of_guardWith guard endpoint
         ((Run.nil.snoc step).append (post.append (ledger.stops index.toNat).post)),
         guards pre step post split⟩)
   rw [amount]
   simpa only [indexEq] using bound
-private theorem NewCohortCuts.stopped_debit_of_replay
+private theorem NewCohortCuts.stopped_debit_of_replay {gloas : Bool}
     {g x y : ForkedBeaconState preset} {tail : Run config checks x y}
-    {ledger : RoundLedger tail high} (cohort : NewCohortCuts tail high ledger.toLedgerCuts)
+    {ledger : RoundLedgerWith gloas tail high}
+    (cohort : NewCohortCuts tail high ledger.toLedgerCuts)
     (shared : Run config checks g x)
     (genesis : Genesis (config := config) (checks := checks) g) (caps : CapOrder preset)
-    (unique : PubkeysDistinct y.state) (early : y.fork < .glamsterdam)
+    (unique : PubkeysDistinct y.state) (indexable : y.state.RegistryIndexable)
+    (small : .glamsterdam ≤ y.fork → y.state.validators.data.size ≤ 2 ^ 40)
     (increment : 0 < preset.EFFECTIVE_BALANCE_INCREMENT.toNat)
     (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
     (delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
-    (guard : aprioriGuardAt config x high)
+    (guard : aprioriGuardAtWith config gloas x high)
     (endpoint : (getCurrentEpoch y.state).toNat ≤ high + 1)
     (member : i ∈ cohort.boundary ∪ cohort.departed)
     (replayed : (ledger.headRun i).balanceEvents high = .ok events)
@@ -1570,13 +1624,41 @@ private theorem NewCohortCuts.stopped_debit_of_replay
       ((effectiveAt x i - actualBalanceAt x i) + (events.map (floorPenaltyDebit i)).sum +
         (events.map (floorPartialDebit (UInt64.ofNat i))).sum +
         (if i ∈ ledger.falling then preset.EFFECTIVE_BALANCE_INCREMENT.toNat else 0)) := by
-  have bound := cohort.stopped_loss_of_replay shared genesis caps unique early increment
+  have bound := cohort.stopped_loss_of_replay shared genesis caps unique indexable small increment
     twoSlots delay guard endpoint member replayed base quotient positive guards
-  have falling := cohort.stopped_falling_iff unique early endpoint member
+  have falling := cohort.stopped_falling_iff unique indexable endpoint member
   rw [← falling] at bound
   by_cases drop : i ∈ ledger.falling
   · simpa only [drop, ↓reduceIte, Nat.add_assoc] using bound
   · simpa only [drop, ↓reduceIte, Nat.add_assoc] using bound
+/-- A stopped key of the new cohort loses at most its charge and debit, with the Gloas flag. -/
+theorem NewCohortCuts.stopped_debit_regimeWith {gloas : Bool}
+    {g x y : ForkedBeaconState preset} {tail : Run config checks x y}
+    {ledger : RoundLedgerWith gloas tail high}
+    (cohort : NewCohortCuts tail high ledger.toLedgerCuts)
+    (shared : Run config checks g x) (supported : SupportedWith gloas shared tail high)
+    (unique : PubkeysDistinct y.state) (regime : .pectra ≤ x.fork ∨ y.fork < .pectra)
+    (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
+    (member : i ∈ cohort.boundary ∪ cohort.departed)
+    (replayed : (ledger.headRun i).balanceEvents high = .ok events) :
+    effectiveAt x i ≤ cohort.charge i +
+      ((effectiveAt x i - actualBalanceAt x i) + (events.map (floorPenaltyDebit i)).sum +
+        (events.map (floorPartialDebit (UInt64.ofNat i))).sum +
+        (if i ∈ ledger.falling then preset.EFFECTIVE_BALANCE_INCREMENT.toNat else 0)) := by
+  obtain ⟨genesis, _parameters, caps, _aligned, _flag, endpoint, guard, small⟩ := supported
+  have indexable := (run_justified_separated (shared.append tail) genesis).1.registryIndexable
+  have positive := guard
+  obtain ⟨increment, _, _, _, _, _, _, quotient, _, delay, _⟩ := positive
+  apply cohort.stopped_debit_of_replay shared genesis caps unique indexable small increment
+    twoSlots (by omega) guard endpoint member replayed
+    (base x i) (minSlashingPenaltyQuotient preset (preElectraEpochs config x high)) quotient
+  intro m n pre step post _split
+  constructor
+  · exact slashing_quotient_le_of_regime (shared.append tail) genesis endpoint guard pre
+      (regime_prefix regime ((Run.nil.snoc step).append (post.append (ledger.stops i).post)))
+  · intro added addedOk
+    exact no_crossing_of_regime_any_fork shared pre genesis caps step
+      (step_regime regime pre (post.append (ledger.stops i).post)) addedOk
 theorem NewCohortCuts.stopped_debit_regime
     {g x y : ForkedBeaconState preset} {tail : Run config checks x y}
     {ledger : RoundLedger tail high} (cohort : NewCohortCuts tail high ledger.toLedgerCuts)
@@ -1588,22 +1670,8 @@ theorem NewCohortCuts.stopped_debit_regime
     effectiveAt x i ≤ cohort.charge i +
       ((effectiveAt x i - actualBalanceAt x i) + (events.map (floorPenaltyDebit i)).sum +
         (events.map (floorPartialDebit (UInt64.ofNat i))).sum +
-        (if i ∈ ledger.falling then preset.EFFECTIVE_BALANCE_INCREMENT.toNat else 0)) := by
-  obtain ⟨genesis, _parameters, caps, _aligned, early, endpoint, guard⟩ := supported
-  have positive := guard
-  obtain ⟨increment, _, _, _, _, _, _, quotient, _, delay, _⟩ := positive
-  apply cohort.stopped_debit_of_replay shared genesis caps unique early increment twoSlots
-    (by omega) guard endpoint member replayed
-    (base x i) (minSlashingPenaltyQuotient preset (preElectraEpochs config x high)) quotient
-  intro m n pre step post _split
-  constructor
-  · exact slashing_quotient_le_of_regime (shared.append tail) genesis endpoint guard pre
-      (regime_prefix regime ((Run.nil.snoc step).append (post.append (ledger.stops i).post)))
-  · intro added addedOk
-    have stepEarly := Nat.lt_of_le_of_lt
-      (fork_le_of_chainSteps (post.append (ledger.stops i).post).chainSteps) early
-    exact no_crossing_of_regime shared pre genesis caps step stepEarly
-      (step_regime regime pre (post.append (ledger.stops i).post)) addedOk
+        (if i ∈ ledger.falling then preset.EFFECTIVE_BALANCE_INCREMENT.toNat else 0)) :=
+  cohort.stopped_debit_regimeWith shared supported.toWith unique regime twoSlots member replayed
 theorem NewCohortCuts.stopped_debit_electra
     {g x y : ForkedBeaconState preset} {tail : Run config checks x y}
     {ledger : RoundLedger tail high} (cohort : NewCohortCuts tail high ledger.toLedgerCuts)
@@ -1618,6 +1686,65 @@ theorem NewCohortCuts.stopped_debit_electra
         (if i ∈ ledger.falling then preset.EFFECTIVE_BALANCE_INCREMENT.toNat else 0)) := by
   exact cohort.stopped_debit_regime shared supported unique (.inl electra) twoSlots member
     replayed
+/-- The charges and partial debits of the new cohort fit the departure budget of the flag `gloas`.
+
+The flag must be set if the branch reaches Gloas.
+
+The floor is read only at earlier states of the branch. -/
+theorem NewCohortCuts.ledger_budget_of_ceilingWith
+    {g x y : ForkedBeaconState preset} {tail : Run config checks x y}
+    {ledger : LedgerCuts tail}
+    (allocation : NewCohortCuts tail high ledger)
+    (shared : Run config checks g x) (genesis : Genesis (config := config) (checks := checks) g)
+    (electra : .pectra ≤ x.fork) (gloas : Bool) (flag : gloas = false → y.fork < .glamsterdam)
+    (unique : PubkeysDistinct y.state)
+    (endpoint : (getCurrentEpoch y.state).toNat ≤ high + 1)
+    (guard : aprioriGuardAtWith config gloas x high)
+    (maxAligned : MaxEffectiveBalancesAligned preset)
+    (unit : preset.EFFECTIVE_BALANCE_INCREMENT.toNat ≤ stakeCeilingAtWith config gloas x high 0)
+    (others : ∀ {u : ForkedBeaconState preset} (head : Run config checks x u),
+      (gloas = false → u.fork < .glamsterdam) → (getCurrentEpoch u.state).toNat ≤ high + 1 →
+        ∀ found, head.balanceEvents high = .ok found → (found.map otherCredit).sum ≤
+          whistleblowerAllowanceWith preset config gloas (referenceCount x)
+            (scheduledActivationCount x) (unassignedPreStake x) (fundingCarry x)
+            (exitedSlashableCount x) (driftHorizon x high) (preElectraEpochs config x high))
+    (floor : ∀ {u : ForkedBeaconState preset}, Run config checks x u → Run config checks u y →
+      (gloas = false → u.fork < .glamsterdam) →
+      (getCurrentEpoch u.state).toNat < (getCurrentEpoch y.state).toNat → ∀ total,
+        getTotalActiveBalance u.state = .ok total →
+        stakeFloorAtWith config gloas x high
+          ((getCurrentEpoch u.state).toNat - (getCurrentEpoch x.state).toNat) ≤ total.toNat)
+    {events : List (BalanceEvent preset)} (replayed : tail.balanceEvents high = .ok events) :
+    ∃ parts : Nat → List (BalanceEvent preset),
+      (∀ i, (ledger.headRun i).balanceEvents high = .ok (parts i)) ∧
+      (∑ i ∈ allocation.boundary ∪ allocation.departed, allocation.charge i) +
+        (∑ i ∈ allocation.cohort,
+          ((parts i).map (floorPartialDebit (UInt64.ofNat i))).sum) ≤
+            departureBudgetAtWith (config := config) gloas x high +
+                duePartialWithdrawals x (driftHorizon x high) := by
+  have prefixes (i : Nat) : ∃ part,
+      (ledger.headRun i).balanceEvents high = .ok part ∧ part <+: events := by
+    have replay := replayed
+    rw [← ledger.split i] at replay
+    exact (ledger.headRun i).balanceEvents_prefix (ledger.suffix i) high events replay
+  choose parts reads included using prefixes
+  have indices : ∀ i ∈ allocation.cohort, i < x.state.validators.data.size := by
+    intro i member
+    rw [allocation.exactUniverse, Finset.mem_filter] at member
+    exact Finset.mem_range.mp member.1
+  have indexable := (run_justified_separated (shared.append tail) genesis).1.registryIndexable
+  have partials := stopped_partial_occurrences_any_fork shared genesis tail endpoint replayed
+    allocation.cohort parts indices (fun i _ => included i)
+  refine ⟨parts, reads, ?_⟩
+  apply stopped_joint_budget_of_ceilingOn shared genesis tail electra gloas flag high endpoint
+    guard maxAligned unit others floor replayed ledger.stops
+    (allocation.boundary ∪ allocation.departed) allocation.charge ?_ _ partials
+  intro i member
+  obtain ⟨c, chosen, amount⟩ := allocation.actualCharge i member
+  obtain ⟨_, v, w, before, after, active, _, _, inactive⟩ :=
+    allocation.charged_cohort_of_indexable unique indexable member
+  exact ⟨c, chosen, amount, ((ledger.stops i).inactive_charge_cutoff chosen
+    ⟨v, before, active⟩ (by simpa only [after, Option.any_some] using inactive)).trans endpoint⟩
 theorem NewCohortCuts.ledger_budget_of_ceiling
     {g x y : ForkedBeaconState preset} {tail : Run config checks x y}
     {ledger : LedgerCuts tail}
@@ -1646,29 +1773,10 @@ theorem NewCohortCuts.ledger_budget_of_ceiling
         (∑ i ∈ allocation.cohort,
           ((parts i).map (floorPartialDebit (UInt64.ofNat i))).sum) ≤
             departureBudgetAt (config := config) x high +
-                duePartialWithdrawals x (driftHorizon x high) := by
-  have prefixes (i : Nat) : ∃ part,
-      (ledger.headRun i).balanceEvents high = .ok part ∧ part <+: events := by
-    have replay := replayed
-    rw [← ledger.split i] at replay
-    exact (ledger.headRun i).balanceEvents_prefix (ledger.suffix i) high events replay
-  choose parts reads included using prefixes
-  have indices : ∀ i ∈ allocation.cohort, i < x.state.validators.data.size := by
-    intro i member
-    rw [allocation.exactUniverse, Finset.mem_filter] at member
-    exact Finset.mem_range.mp member.1
-  have partials := stopped_partial_occurrences shared genesis tail early endpoint replayed
-    allocation.cohort parts indices (fun i _ => included i)
-  refine ⟨parts, reads, ?_⟩
-  apply stopped_joint_budget_of_ceiling shared genesis tail electra early high endpoint
-    guard maxAligned unit others floor replayed ledger.stops
-    (allocation.boundary ∪ allocation.departed) allocation.charge ?_ _ partials
-  intro i member
-  obtain ⟨c, chosen, amount⟩ := allocation.actualCharge i member
-  obtain ⟨_, v, w, before, after, active, _, _, inactive⟩ :=
-    allocation.charged_cohort unique early member
-  exact ⟨c, chosen, amount, ((ledger.stops i).inactive_charge_cutoff chosen
-    ⟨v, before, active⟩ (by simpa only [after, Option.any_some] using inactive)).trans endpoint⟩
+                duePartialWithdrawals x (driftHorizon x high) :=
+  allocation.ledger_budget_of_ceilingWith shared genesis electra false (fun _ => early) unique
+    endpoint guard maxAligned unit (fun head flag => others head (flag rfl))
+    (fun path _ flag => floor path (flag rfl)) replayed
 theorem NewCohortCuts.slack_penalty_bounds
     {x y : ForkedBeaconState preset} {tail : Run config checks x y}
     {ledger : LedgerCuts tail} (cohort : NewCohortCuts tail high ledger)
@@ -1708,18 +1816,20 @@ theorem NewCohortCuts.slack_penalty_bounds
       exact Nat.add_le_add (initial_unslashed_debit_le cohort.cohort indexable active
         (fun i => floorPenaltyDebit i e)) ih
   exact prefixes.trans total
-theorem NewCohortAllocation.loss_boundary_bound
+/-- The loss of the new cohort plus its boundary stake fits its budgets, with the Gloas flag. -/
+theorem NewCohortAllocationWith.loss_boundary_bound {gloas : Bool}
     {x y : ForkedBeaconState preset} {tail : Run config checks x y}
-    {ledger : RoundLedger tail high}
-    (allocation : NewCohortAllocation tail high ledger owned tokens)
+    {ledger : RoundLedgerWith gloas tail high}
+    (allocation : NewCohortAllocationWith gloas tail high ledger owned tokens)
     (boundarySupported : allocation.boundary ⊆ allocation.supported) :
     (∑ i ∈ allocation.cohort,
       (effectiveAt x i - if i ∈ allocation.supported then effectiveAt y i else 0)) +
       (∑ i ∈ allocation.boundary, effectiveAt y i) ≤
-    departureBudgetAt (config := config) x high + duePartialWithdrawals x (driftHorizon x high) +
+    departureBudgetAtWith (config := config) gloas x high +
+      duePartialWithdrawals x (driftHorizon x high) +
         startSlack x +
-      windowPenalties (config := config) x high (driftHorizon x high + 1) +
-          roundingBudget (config := config) x high +
+      windowPenaltiesWith (config := config) gloas x high (driftHorizon x high + 1) +
+          roundingBudgetWith (config := config) gloas x high +
       (∑ i ∈ allocation.boundary, (effectiveAt y i - effectiveAt x i)) := by
   have boundarySubset : allocation.boundary ⊆ allocation.cohort := by
     rw [allocation.exactBoundary]
@@ -1739,6 +1849,20 @@ theorem NewCohortAllocation.loss_boundary_bound
   have queue := allocation.queueBudget
   have debits := allocation.debitBudget
   omega
+theorem NewCohortAllocation.loss_boundary_bound
+    {x y : ForkedBeaconState preset} {tail : Run config checks x y}
+    {ledger : RoundLedger tail high}
+    (allocation : NewCohortAllocation tail high ledger owned tokens)
+    (boundarySupported : allocation.boundary ⊆ allocation.supported) :
+    (∑ i ∈ allocation.cohort,
+      (effectiveAt x i - if i ∈ allocation.supported then effectiveAt y i else 0)) +
+      (∑ i ∈ allocation.boundary, effectiveAt y i) ≤
+    departureBudgetAt (config := config) x high + duePartialWithdrawals x (driftHorizon x high) +
+        startSlack x +
+      windowPenalties (config := config) x high (driftHorizon x high + 1) +
+          roundingBudget (config := config) x high +
+      (∑ i ∈ allocation.boundary, (effectiveAt y i - effectiveAt x i)) :=
+  NewCohortAllocationWith.loss_boundary_bound allocation boundarySupported
 
 end RunContracts
 

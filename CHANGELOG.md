@@ -9,6 +9,13 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, the new-cohort allocation of a branch from Electra and the scheduled boundary of a branch hold on a supported branch with the Gloas flag, so also past Gloas (part of [#5627](https://github.com/ethereum/EthLib/issues/5627)).
+  `NewCohortAllocationWith` (new, `Consensus/Proofs/DirectSafety/Apriori/Contracts/Cohorts.lean`) is the new-cohort allocation on `RoundLedgerWith gloas`, with the budgets read with the flag, and `newCohortAllocation_electraWith` (new, `Apriori/Assembly.lean`) builds it on `SupportedWith gloas`.
+  `NewCohortCuts.retained_debit_regimeWith`, `NewCohortCuts.stopped_debit_regimeWith`, `NewCohortCuts.ledger_budget_of_ceilingWith` (new, `Apriori/Contracts/Cohorts.lean`), `NewCohortCuts.debit_budget_of_penaltiesWith`, `NewCohortCuts.allocation_electra_of_ceilingWith` (new, `Apriori/Contracts/Producers.lean`) and `NewCohortAllocationWith.loss_boundary_bound` (new) are its steps; `NewCohortCuts.debit_budget_of_penaltiesWith` and `NewCohortCuts.allocation_electra_of_ceilingWith` take the bound on the window penalties as a hypothesis, in place of a penalty producer.
+  `ScheduledBoundaryProducerWith` (new, `Apriori/Contracts/Producers.lean`) is the scheduled-boundary contract on `SupportedWith gloas`, and `scheduledBoundaryProducerWith` (new, `Apriori/Common.lean`) proves it; `nonreference_boundary_leWith` (new) bounds the boundary gain by the flagged edge load and gain budget.
+  `activeKey_iff_of_indexable` (new, `DirectSafety/IntervalBounds.lean`), `NewCohortCuts.exists_of_indexable`, `NewCohortCuts.charged_cohort_of_indexable`, `commonSlashed_le_commonReserve_of_indexable` and `Stop.selected_charge_loss_of_small` (new) replace the premise that a state is before Gloas by a registry with 64-bit positions, or from Gloas at most `2^40` keys.
+  Each previous name keeps its statement and follows from its new form.
+
 - In Lean, the round ledger of a branch from Electra holds on a supported branch with the Gloas flag, so also past Gloas (part of [#5627](https://github.com/ethereum/EthLib/issues/5627)).
   `RoundLedgerWith` (new, `Consensus/Proofs/DirectSafety/Apriori/Contracts/Ledger.lean`) is the round ledger with every budget read with the flag `gloas`, and `LedgerCuts.roundLedger_closed_electraWith` (new, `Apriori/Penalties.lean`) builds it on `SupportedWith gloas`; `LedgerCuts.roundLedger_regimeWith`, `LedgerCuts.roundLedger_electraWith` and `regime_of_supportedWith` (new, `Apriori/Contracts/Cohorts.lean`) are its steps.
   `run_partial_paid_card_le_any_fork` (new, `DepartureQueue/PartialFunding.lean`) counts the keys paid a partial withdrawal at every fork from Electra, given a registry that each step can index; from Gloas a block pays at most one sweep, and nothing after a parent without its payload. `partialCost_key` (new) is the partial cost of one key before Gloas, which the fast confirmation rule's pin drift now reads in place of its own copy.
@@ -2301,6 +2308,8 @@ Not yet released.
   `PinDrift.Internal.topUpC_eq_or_pre` (new, same file) states that the cut block deposits of a run are its uncut ones, or `MAX_EFFECTIVE_BALANCE` on a run that starts before Electra.
   In the second case, on a run that stays before Electra, the cap bounds the key's effective balance (`effective_le_max_pre`), so a bound that charges `topUpC` holds at once.
   The ceiling of a key that rises on C's run, of a key created there, and of a created key whose exit C's run starts read the block deposits this way.
+
+- In Lean, `NewCohortAllocation` (`Consensus/Proofs/DirectSafety/Apriori/Contracts/Cohorts.lean`) is now an abbreviation of `NewCohortAllocationWith false`, so its constructor and fields are named `NewCohortAllocationWith.mk` and `NewCohortAllocationWith.<field>`; statements that mention `NewCohortAllocation` keep their text.
 
 - In Lean, `RoundLedger` (`Consensus/Proofs/DirectSafety/Apriori/Contracts/Ledger.lean`) is now an abbreviation of `RoundLedgerWith false`, so its constructor and fields are named `RoundLedgerWith.mk` and `RoundLedgerWith.<field>`; statements that mention `RoundLedger` keep their text.
   The slot hypothesis of `run_partial_paid_card_le` (`DepartureQueue/PartialFunding.lean`) is now unused and named `_slot_no_withdrawals`, so a caller that passes it by name must use the new name; its type is unchanged.

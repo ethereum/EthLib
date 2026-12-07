@@ -2244,7 +2244,8 @@ private theorem Stop.selected_effective_loss
     (increment : 0 < preset.EFFECTIVE_BALANCE_INCREMENT.toNat)
     (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
     (delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
-    (early : stop.state.fork < .glamsterdam)
+    (small : .glamsterdam ≤ stop.state.fork →
+      stop.state.state.validators.data.size ≤ 2 ^ 40)
     (v w : Validator) (initial : x.state.validators.data[i.toNat]? = some v)
     (final : stop.state.state.validators.data[i.toNat]? = some w)
     (unslashed : v.slashed = false) (clean : w.slashed = false)
@@ -2287,7 +2288,7 @@ private theorem Stop.selected_effective_loss
         simp [clean] at marked
     exact ⟨unmarked, exits post u found, short, quotientBound, noCrossing⟩
   obtain ⟨last, _, _, debt, _, _, _, path⟩ := unslashed_floor_run shared stop.pre
-    genesis caps delay (registry_small_of_early early)
+    genesis caps delay small
     (getCurrentEpoch stop.state.state).toNat (by omega)
     i v initial unslashed activated (min (effectiveAt x i.toNat) (actualBalanceAt x i.toNat))
     base quotient (Nat.min_le_left _ _) positive localGuards localReplay
@@ -2308,6 +2309,43 @@ theorem Stop.clean_read_of_endpoint
     have same := Option.some.inj (located.symm.trans final)
     subst last
     simp [clean] at marked
+/-- A stopped key loses at most its selected charge and debits.
+
+From Gloas, the registry at the stop must have at most `2^40` keys. -/
+theorem Stop.selected_charge_loss_of_small
+    {tail : Run config checks x y} (stop : Stop tail i.toNat)
+    (chosen : stop.charge = some c) (shared : Run config checks g x)
+    (genesis : Genesis (config := config) (checks := checks) g) (caps : CapOrder preset)
+    (increment : 0 < preset.EFFECTIVE_BALANCE_INCREMENT.toNat)
+    (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
+    (delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
+    (small : .glamsterdam ≤ stop.state.fork →
+      stop.state.state.validators.data.size ≤ 2 ^ 40)
+    (v w : Validator) (initial : x.state.validators.data[i.toNat]? = some v)
+    (final : y.state.validators.data[i.toNat]? = some w)
+    (unslashed : v.slashed = false) (clean : w.slashed = false)
+    (activated : v.activationEpoch ≠ FAR_FUTURE_EPOCH)
+    (endpoint : (getCurrentEpoch stop.state.state).toNat ≤ high + 1)
+    (replayed : stop.pre.balanceEvents high = .ok events)
+    (base quotient : Nat) (positive : 0 < quotient)
+    (guards : ∀ {m n : ForkedBeaconState preset} (pre : Run config checks x m)
+      (step : Step config checks m n) (post : Run config checks n stop.state),
+      (pre.snoc step).append post = stop.pre →
+      (getCurrentEpoch m.state).toNat < (getCurrentEpoch x.state).toNat +
+        preset.EPOCHS_PER_SLASHINGS_VECTOR.toNat -
+          (preset.EPOCHS_PER_SLASHINGS_VECTOR / 2).toNat ∧
+      quotient ≤ (EthLib.Consensus.parameters preset m.fork).MIN_SLASHING_PENALTY_QUOTIENT.toNat ∧
+      ∀ events, step.balanceEvents = .ok events → ∀ e ∈ events, e.source ≠ .crossing) :
+    effectiveAt x i.toNat ≤ c.amount + (effectiveAt x i.toNat - actualBalanceAt x i.toNat) +
+      ((events.map (floorPenaltyDebit i.toNat)).sum + (events.map (floorPartialDebit i)).sum) +
+      (if FirstDown stop.pre i.toNat then preset.EFFECTIVE_BALANCE_INCREMENT.toNat else 0) := by
+  obtain ⟨u, found, unmarked⟩ := stop.clean_read_of_endpoint v w initial final clean
+  have bound := stop.selected_effective_loss chosen shared genesis caps increment twoSlots
+    delay small v u initial found unslashed unmarked activated endpoint replayed
+    base quotient positive guards
+  have selected := stop.selected
+  rw [chosen] at selected
+  rwa [← selected.2.2.1] at bound
 theorem Stop.selected_charge_loss
     {tail : Run config checks x y} (stop : Stop tail i.toNat)
     (chosen : stop.charge = some c) (shared : Run config checks g x)
@@ -2333,14 +2371,10 @@ theorem Stop.selected_charge_loss
       ∀ events, step.balanceEvents = .ok events → ∀ e ∈ events, e.source ≠ .crossing) :
     effectiveAt x i.toNat ≤ c.amount + (effectiveAt x i.toNat - actualBalanceAt x i.toNat) +
       ((events.map (floorPenaltyDebit i.toNat)).sum + (events.map (floorPartialDebit i)).sum) +
-      (if FirstDown stop.pre i.toNat then preset.EFFECTIVE_BALANCE_INCREMENT.toNat else 0) := by
-  obtain ⟨u, found, unmarked⟩ := stop.clean_read_of_endpoint v w initial final clean
-  have bound := stop.selected_effective_loss chosen shared genesis caps increment twoSlots
-    delay early v u initial found unslashed unmarked activated endpoint replayed
+      (if FirstDown stop.pre i.toNat then preset.EFFECTIVE_BALANCE_INCREMENT.toNat else 0) :=
+  stop.selected_charge_loss_of_small chosen shared genesis caps increment twoSlots delay
+    (registry_small_of_early early) v w initial final unslashed clean activated endpoint replayed
     base quotient positive guards
-  have selected := stop.selected
-  rw [chosen] at selected
-  rwa [← selected.2.2.1] at bound
 
 end RunContracts
 
