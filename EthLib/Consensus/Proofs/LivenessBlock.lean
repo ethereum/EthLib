@@ -133,7 +133,7 @@ structure ProposalConditions (config : Config) (honest : Finset ValidatorIndex)
 
   From Gloas it also assumes the withdrawals, and the sizes of the body and of the state after.
 
-  Conditions on the state give the withdrawals after a full parent, by a proved lemma.
+  A lemma gives the withdrawals from conditions on the state; some of them are assumptions.
 
   Before Gloas, its execution part passes on the state after its header.
 

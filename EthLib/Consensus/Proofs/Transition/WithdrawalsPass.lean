@@ -17,6 +17,8 @@ Its checked arithmetic, index reads and loops all pass under conditions on the s
 
 Before a block, the invariant of the transition gives four of them and the builder debt one.
 
+The registry is not empty, since it holds the proposer of the block.
+
 The sizes of the registries and of the queue of partial withdrawals are assumptions.
 
 So are the room of the withdrawal index and the builders that the queue names.
@@ -1040,9 +1042,7 @@ structure WithdrawalsReady (state : BeaconState preset fork) (gloas : .glamsterd
   partialsFit :
     (state.pendingPartialWithdrawals (Nat.le_trans (by decide) gloas)).data.size < 2 ^ 64
 
-/-- The invariant of the transition gives the conditions before a block, with six more.
-
-It serves a caller that holds the invariant. -/
+/-- The invariant of the transition gives the conditions before a block, with six more. -/
 theorem Invariant.withdrawalsReady {gloas : .glamsterdam ≤ fork} (holds : Invariant state)
     (validatorsFit : state.validators.data.size ≤ 2 ^ 40)
     (buildersFit : (state.builders gloas).data.size ≤ 2 ^ 40)
