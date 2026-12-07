@@ -54,15 +54,15 @@ private theorem runningDrop_le_of_prefixes (debit credit : BalanceEvent preset �
     simp only [runningDrop]
     omega
 
-/-- A running drop is at most the sum of its debits. -/
-private theorem runningDrop_le_sum (debit credit : BalanceEvent preset → Nat)
-    (events : List (BalanceEvent preset)) :
-    runningDrop debit credit events ≤ (events.map debit).sum := by
-  induction events with
-  | nil => exact Nat.zero_le _
-  | cons event rest ih =>
-    simp only [runningDrop, List.map_cons, List.sum_cons]
-    omega
+/-- The escape credit of an event is at most the rise of the balance of the key. -/
+private theorem escapeCredit_le (i : Nat) (e : BalanceEvent preset) :
+    escapeCredit i e ≤ coverageDelta false e.before e.after i := by
+  unfold escapeCredit slashingCredit referenceCredit
+  by_cases slashed : e.source = .slashings
+  · simp [slashed]
+  · simp only [slashed, ↓reduceIte, Nat.add_zero]
+    repeat' split
+    all_goals simp [coverageDelta]
 
 /-- The charge of a key is at most a multiple of its deficit, plus its excess and credits. -/
 private theorem keyLoss_le_deficit (x : ForkedBeaconState preset) (i : Nat)
@@ -70,18 +70,14 @@ private theorem keyLoss_le_deficit (x : ForkedBeaconState preset) (i : Nat)
     (bands : preset.IncrementWithinUpwardBand) :
     keyLoss x i events ≤
       (preset.EFFECTIVE_BALANCE_INCREMENT.toNat / preset.downwardBand + 2) *
-          (effectiveAt x i + referenceDrop i events - actualBalanceAt x i) +
+          (effectiveAt x i + escapeDrop i events - actualBalanceAt x i) +
         (actualBalanceAt x i - effectiveAt x i) +
         (events.map fun e => coverageDelta false e.before e.after i).sum := by
-  -- The rise is at most the sum of the credits.
-  have rise : balanceRise i events ≤
-      (events.map fun e => coverageDelta false e.before e.after i).sum :=
-    runningDrop_le_sum _ _ events
   -- One increment is less than the multiple of the band above it.
   have above := Nat.lt_mul_div_succ preset.EFFECTIVE_BALANCE_INCREMENT.toNat positive
   generalize preset.EFFECTIVE_BALANCE_INCREMENT.toNat / preset.downwardBand = q at above ⊢
   unfold keyLoss
-  generalize effectiveAt x i + referenceDrop i events - actualBalanceAt x i = d
+  generalize effectiveAt x i + escapeDrop i events - actualBalanceAt x i = d
   have spread : (q + 2) * d = (q + 1) * d + d := by ring
   rw [spread]
   dsimp only
@@ -89,10 +85,14 @@ private theorem keyLoss_le_deficit (x : ForkedBeaconState preset) (i : Nat)
   · exact Nat.zero_le _
   · exact Nat.zero_le _
   · by_cases low : d ≤ preset.downwardBand
-    · -- Inside the downward band, the increment is paid by the excess and the rise.
-      have outside := band
-      simp only [low, true_and, not_le] at outside
-      have grows : d ≤ (q + 1) * d := Nat.le_mul_of_pos_left d (Nat.succ_pos q)
+    · -- Inside the downward band, the key escaped: its rise to the peak pays the increment.
+      have escaped : Escapes x i events := Classical.byContradiction fun calm => band ⟨low, calm⟩
+      obtain ⟨peak, -, -, -, top, -, -⟩ := escaped
+      -- The credits up to the peak are at most the credits of the key.
+      have credits : ((events.take peak).map (escapeCredit i)).sum ≤
+          (events.map fun e => coverageDelta false e.before e.after i).sum :=
+        (((List.take_sublist peak events).map _).sum_le_sum fun _ _ => Nat.zero_le _).trans
+          (List.sum_le_sum fun e _ => escapeCredit_le i e)
       omega
     · -- Below the downward band, the multiple of the deficit covers the increment.
       have grows : preset.downwardBand * (q + 1) ≤ (q + 1) * d := by
@@ -150,9 +150,9 @@ private theorem keyLoss_le_budget {g x y : ForkedBeaconState preset}
         (events.map fun e => coverageDelta false e.before e.after i).sum := by
   have positive : 0 < preset.downwardBand := supported.2.2.2.2.2.2.2.2.2.2.2.1
   have charge := keyLoss_le_deficit x i events positive bands
-  have floor := referenceDrop_le_floor shared tail supported twoSlots replayed i v found active
+  have floor := escapeDrop_le_floor shared tail supported twoSlots replayed i v found active
   -- The deficit is at most the slack and the debits.
-  have deficit : effectiveAt x i + referenceDrop i events - actualBalanceAt x i ≤
+  have deficit : effectiveAt x i + escapeDrop i events - actualBalanceAt x i ≤
       (effectiveAt x i - actualBalanceAt x i) +
         (events.map (Apriori.Internal.floorPenaltyDebit i)).sum +
         (events.map (Apriori.Internal.floorPartialDebit (UInt64.ofNat i))).sum +

@@ -60,6 +60,24 @@ theorem Run.validatorCap_mono {x y : ForkedBeaconState preset}
         withdrawalMaxEffectiveBalance preset y.fork w :=
   (CapStep.run run caps).1.monotone i v found
 
+/-- The fork upgrades of a slot lower no cap of an existing validator. -/
+theorem processUpgrades_validatorCap_mono {s t : ForkedBeaconState preset}
+    (caps : CapOrder preset)
+    (ok : processUpgrades config checks s = .ok t)
+    (i : Nat) (u : Validator)
+    (found : s.state.validators.data[i]? = some u) :
+    ∃ w, t.state.validators.data[i]? = some w ∧
+      withdrawalMaxEffectiveBalance preset s.fork u ≤
+        withdrawalMaxEffectiveBalance preset t.fork w :=
+  processUpgrades_induction (property := fun r => ∃ w, r.state.validators.data[i]? = some w ∧
+      withdrawalMaxEffectiveBalance preset s.fork u ≤
+        withdrawalMaxEffectiveBalance preset r.fork w)
+    (fun held stepOk => by
+      obtain ⟨w, read, le⟩ := held
+      obtain ⟨z, read', le'⟩ := (CapStep.upgrade caps stepOk).1.monotone i w read
+      exact ⟨z, read', UInt64.le_trans le le'⟩)
+    ⟨u, found, UInt64.le_refl _⟩ ok
+
 /-- The cap at an existing index cannot decrease during an epoch. -/
 theorem processEpoch_validatorCap_mono {f : Fork} {s t : BeaconState preset f}
     (ok : processEpoch config checks s = .ok t)

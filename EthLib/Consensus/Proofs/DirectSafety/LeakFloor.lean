@@ -22,41 +22,7 @@ variable {preset : Preset} {config : Config} {checks : SignatureChecks}
 
 noncomputable section
 
-/-- The credit of key `i` at a slashing event, and zero at any other event. -/
-def slashingCredit (i : Nat) (event : BalanceEvent preset) : Nat :=
-  if event.source = .slashings then coverageDelta false event.before event.after i else 0
-
-/-- A key is in the recent support of a state: active at its current or previous epoch. -/
-private def Recent (i : Nat) (s : ForkedBeaconState preset) : Prop :=
-  ∃ v, s.state.validators.data[i]? = some v ∧
-    (isActiveValidator v (getCurrentEpoch s.state) = true ∨
-      isActiveValidator v (getPreviousEpoch s.state) = true)
-
-/-- A slashing event, or an event out of the recent support, charges a key nothing. -/
-private theorem reference_zero (i : Nat) (e : BalanceEvent preset)
-    (quiet : e.source = .slashings ∨ ¬ Recent i e.before) :
-    referenceDebit i e = 0 ∧ referenceCredit i e = 0 := by
-  unfold referenceDebit referenceCredit
-  by_cases slash : e.source = .slashings
-  · simp [slash]
-  · have absent := quiet.resolve_left slash
-    cases found : e.before.state.validators.data[i]? with
-    | none => simp [slash]
-    | some v =>
-      have off : ¬ (isActiveValidator v (getCurrentEpoch e.before.state) = true ∨
-          isActiveValidator v (getPreviousEpoch e.before.state) = true) :=
-        fun on => absent ⟨v, found, on⟩
-      simp only [not_or, Bool.not_eq_true] at off
-      simp [slash, off.1, off.2]
-
-/-- Another event in the recent support charges a key its balance change. -/
-private theorem reference_live (i : Nat) (e : BalanceEvent preset)
-    (slash : e.source ≠ .slashings) (recent : Recent i e.before) :
-    referenceDebit i e = actualBalanceAt e.before i - actualBalanceAt e.after i ∧
-      referenceCredit i e = actualBalanceAt e.after i - actualBalanceAt e.before i := by
-  obtain ⟨v, found, on⟩ := recent
-  unfold referenceDebit referenceCredit
-  simp [slash, found, on]
+open EthLib.Consensus.DirectSafety.Internal
 
 /-- A running drop with no debits is zero. -/
 private theorem runningDrop_eq_zero {debit credit : BalanceEvent preset → Nat} :
@@ -69,49 +35,6 @@ private theorem runningDrop_eq_zero {debit credit : BalanceEvent preset → Nat}
     have first := zero e List.mem_cons_self
     simp only [runningDrop, later, first]
     omega
-
-/-- The balances of a key along events from `b` to `c`, each event starting where the last ends. -/
-private def Linked (i : Nat) : Nat → Nat → List (BalanceEvent preset) → Prop
-  | b, c, [] => c = b
-  | b, c, e :: rest => actualBalanceAt e.before i = b ∧ Linked i (actualBalanceAt e.after i) c rest
-
-/-- Two linked lists of events join at their common balance. -/
-private theorem Linked.append {i : Nat} :
-    ∀ {b c d : Nat} {first second : List (BalanceEvent preset)},
-      Linked i b c first → Linked i c d second → Linked i b d (first ++ second)
-  | _, _, _, [], _, one, two => by
-    change _ = _ at one
-    subst one
-    exact two
-  | _, _, _, _ :: _, _, one, two => ⟨one.1, Linked.append one.2 two⟩
-
-/-- A chain of events, by its ends and its consecutive pairs, is linked for each key. -/
-private theorem Linked.of_chain (i : Nat) :
-    ∀ {b c : Nat} {events : List (BalanceEvent preset)},
-      (events = [] → c = b) → (∀ e ∈ events.head?, actualBalanceAt e.before i = b) →
-      (∀ e ∈ events.getLast?, actualBalanceAt e.after i = c) →
-      events.IsChain (fun e e' => ∀ j, actualBalanceAt e.after j = actualBalanceAt e'.before j) →
-      Linked i b c events
-  | _, _, [], empty, _, _, _ => empty rfl
-  | _, _, [e], _, head, last, _ => ⟨head e (by simp), (last e (by simp)).symm⟩
-  | _, _, e :: e' :: rest, _, head, last, chain => by
-    refine ⟨head e (by simp), Linked.of_chain i nofun ?_ ?_ (List.isChain_cons_cons.mp chain).2⟩
-    · intro d member
-      obtain rfl : e' = d := by simpa using member
-      exact ((List.isChain_cons_cons.mp chain).1 i).symm
-    · intro d member
-      exact last d (by simpa [List.getLast?_cons_cons] using member)
-
-/-- The events of a step are linked from its start to its end, for each key. -/
-private theorem step_linked {m n : ForkedBeaconState preset} (step : Step config checks m n)
-    (early : n.fork < .glamsterdam) {events : List (BalanceEvent preset)}
-    (replayed : step.balanceEvents = .ok events) (i : Nat) :
-    Linked i (actualBalanceAt m i) (actualBalanceAt n i) events := by
-  obtain ⟨p, first, second, -, rfl, nilOne, headOne, lastOne, chainOne, nilTwo, headTwo, lastTwo,
-    chainTwo, -⟩ := step.balanceChain early replayed
-  exact (Linked.of_chain i (fun h => nilOne h i) (fun e h => headOne e h i)
-    (fun e h => lastOne e h i) chainOne).append (Linked.of_chain i (fun h => nilTwo h i)
-      (fun e h => headTwo e h i) (fun e h => lastTwo e h i) chainTwo)
 
 /-- A list is pairwise related when each two of its members are. -/
 private theorem pairwise_of_mem {α : Type} {R : α → α → Prop} :
@@ -130,23 +53,22 @@ private theorem walk (i low : Nat) :
         min low (actualBalanceAt e.before i) ≤ actualBalanceAt e.after i +
           Apriori.Internal.floorPenaltyDebit i e +
             Apriori.Internal.floorPartialDebit (UInt64.ofNat i) e) →
-      referenceDrop i events ≤ (b + K - low) +
+      escapeDrop i events ≤ (b + K - low) +
         (events.map (Apriori.Internal.floorPenaltyDebit i)).sum +
-        (events.map (Apriori.Internal.floorPartialDebit (UInt64.ofNat i))).sum +
-        (events.map (slashingCredit i)).sum
+        (events.map (Apriori.Internal.floorPartialDebit (UInt64.ofNat i))).sum
   | [], _, _, _, _, _, _, _ => Nat.zero_le _
   | e :: rest, b, c, K, floor, linked, order, each => by
     obtain ⟨start, linkedRest⟩ := linked
     obtain ⟨later, orderRest⟩ := List.pairwise_cons.mp order
     have eachRest := fun d member => each d (List.mem_cons_of_mem _ member)
-    rw [show referenceDrop i (e :: rest) =
-      referenceDrop i rest + referenceDebit i e - referenceCredit i e from rfl]
+    rw [show escapeDrop i (e :: rest) =
+      escapeDrop i rest + referenceDebit i e - escapeCredit i e from rfl]
     simp only [List.map_cons, List.sum_cons]
     by_cases slash : e.source = .slashings
-    · -- A slashing moves the balance by its credit or its debit, and charges nothing.
+    · -- A slashing credits the running value with its rise, and debits it nothing.
       obtain ⟨debit, credit⟩ := reference_zero i e (.inl slash)
-      have paid : slashingCredit i e = actualBalanceAt e.after i - actualBalanceAt e.before i := by
-        simp [slashingCredit, slash, coverageDelta]
+      have paid : escapeCredit i e = actualBalanceAt e.after i - actualBalanceAt e.before i := by
+        simp [escapeCredit, slashingCredit, slash, coverageDelta, credit]
       have rest := walk i low rest (actualBalanceAt e.after i) c
         (K + (actualBalanceAt e.before i - actualBalanceAt e.after i)) (by omega) linkedRest
         orderRest eachRest
@@ -154,6 +76,8 @@ private theorem walk (i low : Nat) :
     by_cases recent : Recent i e.before
     · -- An event in the support keeps the floor, less its debits.
       obtain ⟨debit, credit⟩ := reference_live i e slash recent
+      have escape : escapeCredit i e = referenceCredit i e := by
+        simp [escapeCredit, slashingCredit, slash]
       have kept := each e List.mem_cons_self slash recent
       have low_le : low ≤ actualBalanceAt e.after i +
           (K + (Apriori.Internal.floorPenaltyDebit i e +
@@ -170,7 +94,7 @@ private theorem walk (i low : Nat) :
       omega
     · -- Out of the support, this event and every later one charge nothing.
       obtain ⟨debit, credit⟩ := reference_zero i e (.inr recent)
-      have none : referenceDrop i rest = 0 := runningDrop_eq_zero fun d member =>
+      have none : escapeDrop i rest = 0 := runningDrop_eq_zero fun d member =>
         (reference_zero i d (.inr (later d member recent))).1
       omega
 
@@ -502,12 +426,12 @@ private theorem run_walk {g x : ForkedBeaconState preset} (shared : Run config c
       · exact step_floor shared pre genesis caps twoSlots delay step early stepRegime addedOk i v
           found active low lowCap e new
 
-/-- On a supported branch, the reference fall of a key active at `x` fits its debits and rewards.
+/-- On a supported branch, the escape drop of a key active at `x` fits its debits.
 
 The floor is the smaller of its balance and its effective balance at `x`.
 
-The fall below the floor is at most its penalties, its pending partials and its slashing rewards. -/
-theorem referenceDrop_le_floor {g x y : ForkedBeaconState preset}
+The fall below the floor is at most its penalties and its pending partials. -/
+theorem escapeDrop_le_floor {g x y : ForkedBeaconState preset}
     (shared : Run config checks g x) (tail : Run config checks x y) {high : Nat}
     (supported : Apriori.Internal.Supported shared tail high)
     -- An epoch has at least two slots, so no epoch of the window reaches the far future.
@@ -515,11 +439,10 @@ theorem referenceDrop_le_floor {g x y : ForkedBeaconState preset}
     {events : List (BalanceEvent preset)} (replayed : tail.balanceEvents high = .ok events)
     (i : Nat) (v : Validator) (found : x.state.validators.data[i]? = some v)
     (active : isActiveValidator v (getCurrentEpoch x.state) = true) :
-    referenceDrop i events ≤
+    escapeDrop i events ≤
       (actualBalanceAt x i - min (effectiveAt x i) (actualBalanceAt x i)) +
         (events.map (Apriori.Internal.floorPenaltyDebit i)).sum +
-        (events.map (Apriori.Internal.floorPartialDebit (UInt64.ofNat i))).sum +
-        (events.map (slashingCredit i)).sum := by
+        (events.map (Apriori.Internal.floorPartialDebit (UInt64.ofNat i))).sum := by
   have regime := Apriori.Internal.regime_of_supported shared tail supported
   obtain ⟨genesis, -, caps, -, early, endEpoch, guard⟩ := supported
   obtain ⟨_, _, _, _, _, _, _, _, _, delay, _⟩ := guard

@@ -158,6 +158,21 @@ theorem Run.mem_balancePath_split {z w : ForkedBeaconState preset}
         · exact .inr ⟨_, last, pre, ok, .nil, adv, rfl, advOk, rfl, upgrades⟩
         · exact .inl ⟨pre.snoc (.slot ok), .nil, rfl⟩
 
+/-- From a state on the balance path of a run to its end, no cap of an existing validator falls. -/
+theorem Run.validatorCap_mono_of_mem_balancePath {x y : ForkedBeaconState preset}
+    (run : Run config checks x y) (caps : CapOrder preset) (i : Nat)
+    {p : ForkedBeaconState preset} (member : p ∈ run.balancePath) (u : Validator)
+    (found : p.state.validators.data[i]? = some u) :
+    ∃ w, y.state.validators.data[i]? = some w ∧
+      withdrawalMaxEffectiveBalance preset p.fork u ≤
+        withdrawalMaxEffectiveBalance preset y.fork w := by
+  rcases run.mem_balancePath_split member with ⟨_, rest, -⟩ | ⟨_, _, _, _, rest, _, -, -, rfl, up⟩
+  · exact rest.validatorCap_mono caps i u found
+  · -- The state inside a slot reaches the end through the upgrades of the slot.
+    obtain ⟨w, read, le⟩ := processUpgrades_validatorCap_mono caps up i u found
+    obtain ⟨z, read', le'⟩ := rest.validatorCap_mono caps i w read
+    exact ⟨z, read', UInt64.le_trans le le'⟩
+
 /-- A step's balance path starts at its start and ends at its end. -/
 theorem Step.balancePath_ends {m n : ForkedBeaconState preset}
     (step : Step config checks m n) :
