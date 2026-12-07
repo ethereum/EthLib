@@ -326,7 +326,7 @@ private theorem slashing_credits_le_newly_slashed {config : Config} {checks : Si
 
 /-- A fixed window key budget pays every slashing credit at the window cap, once.
 
-The flag of the cap must be set when `y` is from Gloas. -/
+The Gloas flag must be set when `y` is from Gloas. -/
 private theorem slashing_credits_le_allowance {g x y : ForkedBeaconState preset}
     (shared : Run config checks g x) (genesis : Genesis (config := config) (checks := checks) g)
     (tail : Run config checks x y) (caps : CapOrder preset)
@@ -394,7 +394,7 @@ private theorem slashing_credits_le_allowance {g x y : ForkedBeaconState preset}
 
 /-- The numeric guard supplies the fixed slashing allowance at every bounded endpoint.
 
-The flag of the cap must be set when `y` is from Gloas. -/
+The Gloas flag must be set when `y` is from Gloas. -/
 private theorem slashing_credits_le_allowance_of_guard {g x y : ForkedBeaconState preset}
     (shared : Run config checks g x) (genesis : Genesis (config := config) (checks := checks) g)
     (tail : Run config checks x y) (caps : CapOrder preset)
@@ -424,7 +424,7 @@ private theorem slashing_credits_le_allowance_of_guard {g x y : ForkedBeaconStat
 
 /-- From Electra, the guarded whistleblower allowance pays every other funding credit.
 
-The flag of the cap must be set when `y` is from Gloas. -/
+The Gloas flag must be set when `y` is from Gloas. -/
 theorem otherCredit_le_allowanceWith_electra {g x y : ForkedBeaconState preset}
     (shared : Run config checks g x) (genesis : Genesis (config := config) (checks := checks) g)
     (tail : Run config checks x y) (caps : CapOrder preset)
@@ -770,17 +770,17 @@ private theorem kept_credits_le_fund (e : BalanceEvent preset) (n : Nat)
 /-- The events of one step are within their limits, and their credits have five sources. -/
 private theorem step_event_limits {g u v : ForkedBeaconState preset}
     (shared : Run config checks g u) (genesis : Genesis (config := config) (checks := checks) g)
-    (step : Step config checks u v) (early : v.fork < .glamsterdam)
+    (step : Step config checks u v)
     {events : List (BalanceEvent preset)} (replayed : step.balanceEvents = .ok events) :
     ∀ e ∈ events, e.credits ≤ e.creditLimit ∧ u.fork ≤ e.before.fork ∧
       (0 < e.creditLimit → e.source = .rewards ∨ e.source = .sync ∨
         e.source = .slashings ∨ e.source = .deposits ∨ e.source = .consolidations) := by
-  obtain ⟨found, foundOk, bounded⟩ := Run.balanceEvents_bounded shared (Run.nil.snoc step)
-    genesis early (getCurrentEpoch v.state).toNat
+  obtain ⟨found, foundOk, bounded⟩ := Run.balanceEvents_bounded_any_fork shared
+    (Run.nil.snoc step) genesis (getCurrentEpoch v.state).toNat
   rw [single_balanceEvents step replayed, Except.ok.injEq] at foundOk
   subst foundOk
   intro e member
-  have sources := step.balanceEvents_credit_sources early
+  have sources := step.balanceEvents_credit_sources_any_fork
     (run_justified_separated shared genesis).1 replayed e member
   exact ⟨(bounded e member).1, sources.1, sources.2⟩
 
@@ -794,18 +794,22 @@ private theorem block_credits_le {g : ForkedBeaconState preset} {fork : Fork}
     (shared : Run config checks g ⟨fork, s⟩)
     (genesis : Genesis (config := config) (checks := checks) g)
     (compounding : preset.MIN_ACTIVATION_BALANCE ≤ preset.MAX_EFFECTIVE_BALANCE_ELECTRA)
-    (electra : .pectra ≤ fork) (early : fork < .glamsterdam)
-    {events : List (BalanceEvent preset)}
+    (electra : .pectra ≤ fork) {events : List (BalanceEvent preset)}
     (replayed : (Step.block engine signed due ok).balanceEvents = .ok events)
     (n : Nat) (keep : Nat → Bool) :
     ∀ e ∈ events, (∑ i ∈ Finset.range n,
       if keep i then actualBalanceAt e.after i - actualBalanceAt e.before i else 0) ≤
         fundCredit e := by
   let step : Step config checks ⟨fork, s⟩ ⟨fork, t⟩ := .block engine signed due ok
-  have limits := step_event_limits shared genesis step early replayed
-  have noDeposits := funding_block_events early engine signed.message
-    (Step.balanceEvents_block early replayed)
-  have sites := step.balanceEvents_sites early (run_justified_separated shared genesis).1
+  have limits := step_event_limits shared genesis step replayed
+  have noDeposits : funding_no_deposits events := by
+    by_cases early : fork < .glamsterdam
+    · exact funding_block_events early engine signed.message
+        (Step.balanceEvents_block early replayed)
+    · have gloas : .glamsterdam ≤ fork := Nat.le_of_not_lt early
+      exact funding_block_events_gloas gloas engine signed.message
+        (Step.balanceEvents_block_gloas gloas replayed)
+  have sites := step.balanceEvents_sites_any_fork (run_justified_separated shared genesis).1
     compounding replayed
   obtain ⟨run, rfl⟩ := applySignedBlock_steps ok
   have slot : run.result.slot = s.slot := (frame_processBlock run.processedOk).slot
@@ -820,8 +824,9 @@ private theorem block_credits_le {g : ForkedBeaconState preset} {fork : Fork}
     obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, passEpoch, -⟩ :=
       sites e member
     have later := passEpoch source
-    obtain ⟨-, -, -, -, -, lower, -⟩ := replay_event_provenance shared (Run.nil.snoc step)
-      genesis early _ (Nat.le_succ _) events (single_balanceEvents step replayed) e member
+    obtain ⟨-, -, -, -, -, lower, -⟩ := replay_event_provenance_any_fork shared
+      (Run.nil.snoc step) genesis _ (Nat.le_succ _) events (single_balanceEvents step replayed) e
+      member
     have same : getCurrentEpoch run.result = getCurrentEpoch s := by simp [getCurrentEpoch, slot]
     change (getCurrentEpoch e.before.state).toNat < (getCurrentEpoch run.result).toNat at later
     change (getCurrentEpoch s).toNat ≤ (getCurrentEpoch e.before.state).toNat at lower
@@ -900,7 +905,6 @@ The base is read at the end of the slot, and each of its keys is not withdrawabl
 private theorem deposit_le_funding {g u v : ForkedBeaconState preset}
     (shared : Run config checks g u) (genesis : Genesis (config := config) (checks := checks) g)
     (step : Step config checks u v) (caps : CapOrder preset) (electra : .pectra ≤ u.fork)
-    (early : v.fork < .glamsterdam)
     {events : List (BalanceEvent preset)} (replayed : step.balanceEvents = .ok events)
     {cached reset deposited : BeaconState preset u.fork}
     (cachedOk : processSlot u.state = .ok cached) (epoch : EpochPrefix config checks cached reset)
@@ -911,8 +915,9 @@ private theorem deposit_le_funding {g u v : ForkedBeaconState preset}
       funding_deposit_credit (⟨.deposits, ⟨u.fork, reset⟩, ⟨u.fork, deposited⟩,
         consumedDeposits reset deposited electra, 0⟩ : BalanceEvent preset) := by
   obtain ⟨size, sameEpoch, kept⟩ := prefix_withdrawable electra cachedOk epoch
-  obtain ⟨-, -, -, -, matched, -, -⟩ := replay_event_provenance shared (Run.nil.snoc step)
-    genesis early _ (Nat.le_succ _) events (single_balanceEvents step replayed) _ member
+  obtain ⟨-, -, -, -, matched, -, -⟩ := replay_event_provenance_any_fork shared
+    (Run.nil.snoc step) genesis _ (Nat.le_succ _) events (single_balanceEvents step replayed) _
+    member
   simp only [funding_deposit_credit, electra, and_self, ↓reduceIte]
   let credit (i : Nat) : Nat :=
     if (reset.validators.data[i]?.map fun w =>
@@ -958,10 +963,10 @@ private theorem pass_le_freed {g u v : ForkedBeaconState preset}
     (shared : Run config checks g u) (genesis : Genesis (config := config) (checks := checks) g)
     (step : Step config checks u v)
     (compounding : preset.MIN_ACTIVATION_BALANCE ≤ preset.MAX_EFFECTIVE_BALANCE_ELECTRA)
-    (electra : .pectra ≤ u.fork) (early : v.fork < .glamsterdam)
+    (electra : .pectra ≤ u.fork)
     (delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
     {events : List (BalanceEvent preset)} (replayed : step.balanceEvents = .ok events)
-    {deposited middle updated : BeaconState preset u.fork}
+    {deposited middle paid updated : BeaconState preset u.fork}
     (passOk : processPendingConsolidations deposited electra = .ok middle)
     (member : (⟨.consolidations, ⟨u.fork, deposited⟩, ⟨u.fork, middle⟩,
       consumedConsolidations deposited middle electra,
@@ -970,7 +975,9 @@ private theorem pass_le_freed {g u v : ForkedBeaconState preset}
     (effective : ∀ i, i < u.state.validators.data.size →
       effectiveAt ⟨u.fork, deposited⟩ i = effectiveAt u i)
     (epochEq : getCurrentEpoch deposited = getCurrentEpoch u.state)
-    (updatedOk : processEffectiveBalanceUpdates middle = .ok updated)
+    (paidValidators : paid.validators = middle.validators)
+    (paidBalances : paid.balances = middle.balances)
+    (updatedOk : processEffectiveBalanceUpdates paid = .ok updated)
     (final : v.state.validators.data = updated.validators.data)
     (nextEpoch : (getCurrentEpoch v.state).toNat = (getCurrentEpoch u.state).toNat + 1) :
     consumedConsolidations deposited middle electra ≤
@@ -981,14 +988,14 @@ private theorem pass_le_freed {g u v : ForkedBeaconState preset}
       -- A source that was a target earlier in this pass moves at most its prior effective balance.
       ∑ i ∈ Finset.range u.state.validators.data.size,
         if pooled u i && !pooled v i then weight u i else 0 := by
-  have uEarly := Nat.lt_of_le_of_lt step.chainStep.fork_le early
   have invariant := Run.pendingConsolidation_invariant shared genesis electra delay
   have ordered := ((Run.pendingConsolidationsOrdered shared genesis delay).2 electra).2
-  have sites := step.balanceEvents_sites early (run_justified_separated shared genesis).1
+  have sites := step.balanceEvents_sites_any_fork (run_justified_separated shared genesis).1
     compounding replayed
   obtain ⟨-, -, -, -, -, -, -, -, -, -, -, slashedInto, -⟩ := sites _ member
-  obtain ⟨-, -, -, -, matched, -, -⟩ := replay_event_provenance shared (Run.nil.snoc step)
-    genesis early _ (Nat.le_succ _) events (single_balanceEvents step replayed) _ member
+  obtain ⟨-, -, -, -, matched, -, -⟩ := replay_event_provenance_any_fork shared
+    (Run.nil.snoc step) genesis _ (Nat.le_succ _) events (single_balanceEvents step replayed) _
+    member
   have passedValidators := (processPendingConsolidations_kept passOk).1
   let freed (i : Nat) : Nat := if pooled u i && !pooled v i then weight u i else 0
   let p := fun c : PendingConsolidation =>
@@ -1040,12 +1047,14 @@ private theorem pass_le_freed {g u v : ForkedBeaconState preset}
             decide_eq_true_eq] at this
           rw [← noOverflow]
           exact UInt64.le_iff_toNat_le.mp this
-        have middleFound : middle.validators.data[c.sourceIndex.toNat]? = some w := by
-          rw [passedValidators]; exact depositedFound
-        obtain ⟨_, owned⟩ : ∃ b, middle.balances.data[c.sourceIndex.toNat]? = some b := by
+        have middleFound : paid.validators.data[c.sourceIndex.toNat]? = some w := by
+          rw [paidValidators, passedValidators]; exact depositedFound
+        obtain ⟨_, owned⟩ : ∃ b, paid.balances.data[c.sourceIndex.toNat]? = some b := by
           have inside := (Array.getElem?_eq_some_iff.mp middleFound).1
           unfold BalancesMatch at matched
           simp only at matched
+          rw [paidValidators] at inside
+          rw [paidBalances]
           exact ⟨_, Array.getElem?_eq_getElem (by omega)⟩
         obtain ⟨_, updatedFound, -⟩ :=
           processEffectiveBalanceUpdates_effectiveBalance_eq updatedOk middleFound owned
@@ -1108,7 +1117,7 @@ The sum is its fund credits, its deposit funding credits and the weight of the k
 private theorem slot_credits_le {g u v : ForkedBeaconState preset}
     (shared : Run config checks g u) (genesis : Genesis (config := config) (checks := checks) g)
     (ok : advanceSlotAcross config checks u = .ok v) (caps : CapOrder preset)
-    (electra : .pectra ≤ u.fork) (early : v.fork < .glamsterdam)
+    (electra : .pectra ≤ u.fork)
     (delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
     {events : List (BalanceEvent preset)} (replayed : (Step.slot ok).balanceEvents = .ok events) :
     slashCredits events = 0 ∧ (events.map (poolCredit v)).sum ≤
@@ -1116,7 +1125,7 @@ private theorem slot_credits_le {g u v : ForkedBeaconState preset}
         if pooled u i && !pooled v i then weight u i else 0) +
         (events.map fundCredit).sum + (events.map funding_deposit_credit).sum := by
   let step : Step config checks u v := .slot ok
-  have limits := step_event_limits shared genesis step early replayed
+  have limits := step_event_limits shared genesis step replayed
   have ordinary (e : BalanceEvent preset) (member : e ∈ events)
       (notDeposit : e.source ≠ .deposits) (notTransfer : e.source ≠ .consolidations) :
       poolCredit v e ≤ fundCredit e :=
@@ -1125,10 +1134,11 @@ private theorem slot_credits_le {g u v : ForkedBeaconState preset}
   have noSlash (e : BalanceEvent preset) (notSlash : e.source ≠ .slashings) :
       (if e.source = .slashings then e.creditLimit else 0) = 0 := by simp [notSlash]
   obtain ⟨advanced, cached, crossings, advanceOk, upgrades, cachedOk, crossed, shape⟩ :=
-    Step.balanceEvents_slot ok early replayed
+    Step.balanceEvents_slot_any_fork ok replayed
   have crossing := upgradeBalanceReplay_crossing crossed
-  rcases shape with ⟨_, rfl⟩ | ⟨middle, updated, recorded, replay, updatedOk, advancedValidators,
-    -, rfl, next, sum, advancedSlot, last, beforeOk⟩
+  rcases shape with ⟨_, rfl⟩ | ⟨middle, paid, updated, recorded, replay, -, paidValidators,
+    paidBalances, -, updatedOk, advancedValidators, -, rfl, next, sum, advancedSlot, last,
+    beforeOk⟩
   · refine ⟨List.sum_eq_zero fun n member => ?_, ?_⟩
     · obtain ⟨e, inside, rfl⟩ := List.mem_map.mp member
       exact noSlash e (by rw [crossing e inside]; decide)
@@ -1163,7 +1173,7 @@ private theorem slot_credits_le {g u v : ForkedBeaconState preset}
         ⟨.consolidations, ⟨u.fork, deposited⟩, ⟨u.fork, middle⟩,
           consumedConsolidations deposited middle electra,
           consumedConsolidations deposited middle electra⟩] ++ crossings := by simp
-  have deposit := deposit_le_funding shared genesis step caps electra early replayed cachedOk
+  have deposit := deposit_le_funding shared genesis step caps electra replayed cachedOk
     stages depMember
   -- The pass reads the queue, the effective balances and the epoch at the start of the slot.
   obtain ⟨_, epochReset, _⟩ := prefix_withdrawable electra cachedOk stages
@@ -1208,8 +1218,9 @@ private theorem slot_credits_le {g u v : ForkedBeaconState preset}
     rw [getCurrentEpoch_toNat, getCurrentEpoch_toNat,
       show v.state.slot = next from (processUpgrades_slot upgrades).trans advancedSlot]
     exact nextSlot_epoch_of_boundary sum last
-  have transfer := pass_le_freed shared genesis step caps.compounding electra early delay replayed
-    consolidatedOk consMember queue effective epochDeposited updatedOk final nextEpoch
+  have transfer := pass_le_freed shared genesis step caps.compounding electra delay replayed
+    consolidatedOk consMember queue effective epochDeposited paidValidators paidBalances updatedOk
+    final nextEpoch
   have consKeep := (kept_credits_le _ v.state.validators.data.size (pooled v)
     (limits _ consMember).1).trans transfer
   constructor
@@ -1247,7 +1258,7 @@ The credits are its fund and deposit funding credits, less `WQ` times its slashi
 private theorem step_base_bound {g u v : ForkedBeaconState preset}
     (shared : Run config checks g u) (genesis : Genesis (config := config) (checks := checks) g)
     (step : Step config checks u v) (caps : CapOrder preset) (electra : .pectra ≤ u.fork)
-    (early : v.fork < .glamsterdam) (delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
+    (delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
     {events : List (BalanceEvent preset)} (replayed : step.balanceEvents = .ok events) :
     preset.WHISTLEBLOWER_REWARD_QUOTIENT_ELECTRA.toNat * slashCredits events + slashableBase v ≤
       slashableBase u + (events.map fundCredit).sum + (events.map funding_deposit_credit).sum := by
@@ -1259,12 +1270,12 @@ private theorem step_base_bound {g u v : ForkedBeaconState preset}
     have slashing := step_slashing_le shared genesis (.block engine signed due ok) caps electra
       replayed
     have credits := List.sum_le_sum fun e member =>
-      block_credits_le shared genesis caps.compounding electra early replayed
+      block_credits_le shared genesis caps.compounding electra replayed
         t.validators.data.size (pooled ⟨fork, t⟩) e member
     change (events.map (poolCredit ⟨fork, t⟩)).sum ≤ _ at credits
     omega
   | slot ok =>
-    obtain ⟨zero, credits⟩ := slot_credits_le shared genesis ok caps electra early delay replayed
+    obtain ⟨zero, credits⟩ := slot_credits_le shared genesis ok caps electra delay replayed
     rw [zero, Nat.mul_zero]
     omega
 
@@ -1274,7 +1285,7 @@ The credits are its fund and deposit funding credits, less `WQ` times its slashi
 private theorem run_base_bound {g x y : ForkedBeaconState preset}
     (shared : Run config checks g x) (genesis : Genesis (config := config) (checks := checks) g)
     (tail : Run config checks x y) (caps : CapOrder preset) (electra : .pectra ≤ x.fork)
-    (early : y.fork < .glamsterdam) (delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
+    (delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
     (high : Nat) (endEpoch : (getCurrentEpoch y.state).toNat ≤ high + 1)
     {events : List (BalanceEvent preset)} (replayed : tail.balanceEvents high = .ok events) :
     preset.WHISTLEBLOWER_REWARD_QUOTIENT_ELECTRA.toNat * slashCredits events + slashableBase y ≤
@@ -1289,9 +1300,9 @@ private theorem run_base_bound {g x y : ForkedBeaconState preset}
     obtain ⟨prior, priorOk, rest⟩ := replayed
     simp only [selected, ↓reduceIte, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at rest
     obtain ⟨added, addedOk, rfl⟩ := rest
-    have previous := ih (Nat.lt_of_le_of_lt step.chainStep.fork_le early) selected priorOk
+    have previous := ih selected priorOk
     have current := step_base_bound (shared.append pre) genesis step caps
-      (Nat.le_trans electra (fork_le_of_chainSteps pre.chainSteps)) early delay addedOk
+      (Nat.le_trans electra (fork_le_of_chainSteps pre.chainSteps)) delay addedOk
     simp only [slashCredits, List.map_append, List.sum_append] at previous current ⊢
     rw [Nat.mul_add]
     omega
@@ -1302,14 +1313,14 @@ The sum is the slashable base at `x`, plus the reward, sync and deposit funding 
 private theorem slashingCredits_le_base {g x y : ForkedBeaconState preset}
     (shared : Run config checks g x) (genesis : Genesis (config := config) (checks := checks) g)
     (tail : Run config checks x y) (caps : CapOrder preset) (electra : .pectra ≤ x.fork)
-    (early : y.fork < .glamsterdam) (delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
+    (delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
     (high : Nat) (endEpoch : (getCurrentEpoch y.state).toNat ≤ high + 1)
     {events : List (BalanceEvent preset)} (replayed : tail.balanceEvents high = .ok events) :
     (preset.WHISTLEBLOWER_REWARD_QUOTIENT_ELECTRA.toNat - 1) *
         (events.map fun e => if e.source = .slashings then e.creditLimit else 0).sum ≤
       slashableBase x + sourceCredits .rewards events + sourceCredits .sync events +
         (events.map funding_deposit_credit).sum := by
-  have bound := run_base_bound shared genesis tail caps electra early delay high endEpoch replayed
+  have bound := run_base_bound shared genesis tail caps electra delay high endEpoch replayed
   rw [fundCredit_sum] at bound
   change _ * slashCredits events ≤ _
   generalize slashCredits events = paid at bound ⊢
@@ -1321,6 +1332,46 @@ private theorem slashingCredits_le_base {g x y : ForkedBeaconState preset}
     omega
 
 /-- From Electra, the whistleblower allowance read at `x` pays every other funding credit.
+
+The reward and sync credits must fit the issuance envelope.
+
+The deposit funding credits must fit the deposit carry and the exit flow of the window.
+
+The Gloas flag must be set when `y` is from Gloas. -/
+theorem otherCredit_le_allowanceAtWith_electra {g x y : ForkedBeaconState preset}
+    (shared : Run config checks g x) (genesis : Genesis (config := config) (checks := checks) g)
+    (tail : Run config checks x y) (caps : CapOrder preset)
+    (aligned : MaxEffectiveBalancesAligned preset) (electra : .pectra ≤ x.fork)
+    (gloas : Bool) (flag : gloas = false → y.fork < .glamsterdam)
+    (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
+    (high : Nat) (endEpoch : (getCurrentEpoch y.state).toNat ≤ high + 1)
+    (guard : aprioriGuardAtWith config gloas x high)
+    {events : List (BalanceEvent preset)} (replayed : tail.balanceEvents high = .ok events)
+    (issued : sourceCredits .rewards events + sourceCredits .sync events ≤
+      windowIssuanceWith (config := config) gloas x high)
+    (deposited : (events.map funding_deposit_credit).sum ≤ fundingCarry x +
+      ((List.range (driftHorizon x high + 1)).map
+        (exitFlowAtWith (config := config) gloas x high)).sum) :
+    (events.map otherCredit).sum ≤
+      whistleblowerAllowanceAtWith (config := config) gloas x high := by
+  have omega := otherCredit_le_allowanceWith_electra shared genesis tail caps aligned electra
+    gloas flag twoSlots high endEpoch guard replayed
+  have notElectra : ¬ x.fork < .pectra := Nat.not_lt_of_ge electra
+  have zero : preElectraEpochs config x high = 0 := by simp [preElectraEpochs, notElectra]
+  simp only [whistleblowerAllowanceAtWith, zero, Nat.lt_irrefl, ↓reduceIte]
+  rw [zero] at omega
+  split
+  · refine le_min omega ?_
+    obtain ⟨-, -, -, -, -, -, -, -, -, delay, -, -, -, -⟩ := guard
+    have base := slashingCredits_le_base shared genesis tail caps electra (by omega) high
+      endEpoch replayed
+    rw [otherCredit_sum_electra shared tail genesis electra (by omega) replayed]
+    apply (Nat.le_div_iff_mul_le (by omega)).mpr
+    rw [Nat.mul_comm]
+    omega
+  · exact omega
+
+/-- From Electra and before Gloas, the allowance read at `x` pays every other funding credit.
 
 The reward and sync credits must fit the issuance envelope.
 
@@ -1337,25 +1388,9 @@ theorem otherCredit_le_allowanceAt_electra {g x y : ForkedBeaconState preset}
       windowIssuance (config := config) x high)
     (deposited : (events.map funding_deposit_credit).sum ≤ fundingCarry x +
       ((List.range (driftHorizon x high + 1)).map (exitFlowAt (config := config) x high)).sum) :
-    (events.map otherCredit).sum ≤ whistleblowerAllowanceAt (config := config) x high := by
-  have omega := otherCredit_le_allowance_electra shared genesis tail caps aligned electra early
-    twoSlots high endEpoch guard replayed
-  have notElectra : ¬ x.fork < .pectra := Nat.not_lt_of_ge electra
-  have zero : preElectraEpochs config x high = 0 := by simp [preElectraEpochs, notElectra]
-  simp only [whistleblowerAllowanceAt, whistleblowerAllowanceAtWith, zero, Nat.lt_irrefl,
-    ↓reduceIte, ← whistleblowerAllowance.eq_1, ← windowIssuance.eq_1, ← exitFlowAt.eq_1]
-  rw [zero] at omega
-  split
-  · rename_i quotient
-    refine le_min omega ?_
-    obtain ⟨-, -, -, -, -, -, -, -, -, delay, -, -, -, -⟩ := guard
-    have base := slashingCredits_le_base shared genesis tail caps electra early (by omega) high
-      endEpoch replayed
-    rw [otherCredit_sum_electra shared tail genesis electra (by omega) replayed]
-    apply (Nat.le_div_iff_mul_le (by omega)).mpr
-    rw [Nat.mul_comm]
-    omega
-  · exact omega
+    (events.map otherCredit).sum ≤ whistleblowerAllowanceAt (config := config) x high :=
+  otherCredit_le_allowanceAtWith_electra shared genesis tail caps aligned electra false
+    (fun _ => early) twoSlots high endEpoch guard replayed issued deposited
 
 /-- The scheduled cohort is already funded by the initial pre-active reserve. -/
 private theorem scheduled_reserve_le_pre {g x : ForkedBeaconState preset}

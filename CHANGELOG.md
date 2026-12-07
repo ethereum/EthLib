@@ -9,6 +9,10 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, `Internal.otherCredit_le_allowanceAtWith_electra` (new, `Consensus/Proofs/DirectSafety/Apriori/Whistleblower.lean`) bounds the other funding credits by the allowance read at `x`, `whistleblowerAllowanceAtWith (config := config) gloas x high`, from Electra at every later fork.
+  It takes a flag `gloas` with `gloas = false → y.fork < .glamsterdam`, and the guard, the issuance envelope and the exit flow with that flag.
+  `Internal.otherCredit_le_allowanceAt_electra` keeps its statement, as the instance with `gloas = false`.
+
 - In Lean, `payloadAttributesEventOfHead` and `payloadAttributesEventOfHeadGloas` (`Engine/BeaconApiEvents.lean`) give the content of the `payload_attributes` event from the state of the head: `proposalState` advances it to the slot of the proposal, and the event is that of the proposer on the state reached (`proposerPayloadAttributesEvent`, `proposerPayloadAttributesEventGloas`, which the C exports now call).
   `payloadAttributesEventOfHead_withdrawals_of_last` (`Engine/Proofs/BeaconApiEvents.lean`) shows that on a head at the last slot of an epoch the withdrawals of the event are read after the epoch transition, and `payloadAttributesEventOfHeadGloas_withdrawals` states them from Gloas, on the full and the empty parent.
 
