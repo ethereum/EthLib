@@ -13,6 +13,10 @@ From Electra, the source envelope is at most three envelope rates per epoch plus
 When its window fits in the period less the withdrawal delay, the margin holds less the excess.
 
 The margin is `1/3 - SAFETY_DECAY/100` of the stake, and it loses two thirds of the excess.
+
+The consolidation charge stays read from the events.
+
+A bound read at `x` alone would charge each consolidating key its whole balance.
 -/
 
 @[expose] public section
@@ -323,6 +327,7 @@ theorem source_safety_of_weakSubjectivityPeriod_of_guard {g x a b : ForkedBeacon
               (lossBudget (config := config) x (b.state.finalizedCheckpoint.epoch.toNat + 1))
               (exitCarryExcess (config := config) x
                 b.state.finalizedCheckpoint.epoch.toNat eventsA)
+              -- Both runs keep the consolidation charge of the events; no bound from `x` is proved.
               (consolidationCharge x eventsA))
             (envelopeExcess (config := config) x b.state.finalizedCheckpoint.epoch.toNat
               (boundaryWindow b.state.finalizedCheckpoint.epoch.toNat right) eventsB churn.toNat

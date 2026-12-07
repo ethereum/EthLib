@@ -5076,7 +5076,10 @@ The lookahead condition holds on mainnet and minimal, where `MAX_SEED_LOOKAHEAD`
 It assumes the same guard and run from genesis as `runFallWithin_of_drift`.
 The gain budget also counts the activations of the window, which `activationReserveWithin source 4` charges again, so joins are paid twice.
 `runDriftReserve_of_guard` in the same file joins it with `runFallWithin_of_drift`, so `RunSlashedRiseWithin` is the only assumption left in the reserve before Gloas.
-No theorem derives `RunBalanceFallWithin` or `RunSlashedRiseWithin` from the source state yet.
+`runSlashedRiseWithin_of_room` in `Consensus/Proofs/ForkChoice/FastConfirmation/MarginSlashedRise.lean` derives that assumption from a run from genesis, the cap order of the preset and a seed lookahead of at least four epochs.
+It charges `slashedRiseBudget` (`DirectSafety/SlashedRise.lean`), the room below the largest effective balance of the source's fork, for each validator not exited at the source that activates within four epochs of it.
+`runDriftReserve_of_guard_of_room` in the same file then gives the reserve before Gloas with no assumption on the run beyond the premises of `runDriftReserve_of_guard`.
+From Electra that room is nearly the compounding cap per validator, far above the active stake, so the reserve is useful only before Electra.
 The gain budget counts only unslashed keys, so slashed validators that stay active need their own charge.
 The rise has several sources: deposits, pending consolidations, whistleblower rewards to proposers and hysteresis.
 Before Electra a top-up deposit escapes the churn limit; only the deposits per block and the cap on each effective balance bound it.
@@ -6645,6 +6648,12 @@ It holds the validators waiting for activation, the deposit balance left and the
 It also holds the non-slashing losses beyond their headroom and the credits of other sources, such as rewards.
 It adds the consolidation charge beyond the consolidation rate of each epoch, and twice the largest exit cohort.
 The excess takes that charge as an argument, as it takes the losses and the exit carry.
+No theorem bounds the consolidation charge from `x` alone, so every margin below still reads it from the events.
+A bound of the pool read at `x` would charge each source its whole balance at `x`, plus its other credits, which can be far above what the consolidations move.
+For example, take a compounding source of 2048 ether at `x` and its only consolidation.
+After `x` it drains to 32 ether through partial withdrawals, which spend the exit churn, and then consolidates.
+The pool counts its 2048 ether, while the charge is only its effective balance of 32 ether, which bounds what the consolidation moves.
+Such a bound was judged too costly for the margin, so the theorems keep the charge of the events.
 Last, it adds three times, per epoch, the envelope rate above `c`.
 When the window from `x` to one epoch past the later finalized epoch fits in the period less the withdrawal delay, the theorem gives `100 U <= 300 A + 3 SAFETY_DECAY T + 200 E`.
 Here `U` is the unslashed active stake at `x` and `A` the accountable stake.
