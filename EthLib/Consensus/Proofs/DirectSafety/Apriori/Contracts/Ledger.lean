@@ -120,7 +120,8 @@ theorem firstUpdate_of_slot_replay
     reachable_update_decrease_gap (shared.append pre) genesis caps aligned cachedOk
       epochOk replay update (Array.getElem?_eq_some_iff.mp located).1 lower
   have stepReplay := slot_epoch_events_eq ok cachedOk checked last replay advanceOk noCrossing
-  have resource := slot_update_deficit_resources shared pre genesis caps ok early delay
+  have resource := slot_update_deficit_resources shared pre genesis caps ok
+    (registry_small_of_early early) delay
     stepReplay i v u w initial located final unslashed clean short high endEpoch retained
     (noCrossing _ stepReplay) trace balance unmarked debt capped covered advanceOk finalBalances
   refine ⟨{

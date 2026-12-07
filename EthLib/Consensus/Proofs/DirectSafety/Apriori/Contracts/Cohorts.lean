@@ -456,7 +456,8 @@ private theorem prefix_account_regime
       (Nat.lt_of_le_of_lt (fork_le_of_chainSteps post.chainSteps) early)
       (step_regime regime head post) addedOk
   obtain ⟨account, trace, balance, debt, covered, unmarked, cap, _path⟩ :=
-    unslashed_floor_run shared pre genesis caps (by omega) early localHigh localEndpoint
+    unslashed_floor_run shared pre genesis caps (by omega)
+      (registry_small_of_early early) localHigh localEndpoint
       i v initial unslashed activated
       (min (effectiveAt x i.toNat) (actualBalanceAt x i.toNat)) 0
       (minSlashingPenaltyQuotient preset (preElectraEpochs config x high)) (Nat.min_le_left _ _)
@@ -691,7 +692,8 @@ private theorem retained_effective_loss_positive_regime
       (Nat.lt_of_le_of_lt (fork_le_of_chainSteps post.chainSteps) early)
       (step_regime regime pre post) addedOk
   obtain ⟨last, _, _, debt, _, _, _, path⟩ := unslashed_floor_run shared tail genesis caps
-    (by omega) early ((getCurrentEpoch y.state).toNat - 1) (by omega)
+    (by omega) (registry_small_of_early early)
+    ((getCurrentEpoch y.state).toNat - 1) (by omega)
     i v initial unslashed activated (min (effectiveAt x i.toNat) (actualBalanceAt x i.toNat))
     0 (minSlashingPenaltyQuotient preset (preElectraEpochs config x high)) (Nat.min_le_left _ _)
         quotient
