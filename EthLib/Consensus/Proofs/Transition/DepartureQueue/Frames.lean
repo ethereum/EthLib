@@ -649,35 +649,41 @@ private theorem sitePrefixPreRequestLaws {fork : Fork} :
       activeStep_setValidatorAt found active written,
       effectiveKept_setValidatorAt found written rfl⟩
 
-/-- The header, execution, randao and eth1 data of a block keep the registry and activity. -/
+/-- The header, execution, randao and eth1 data of a block keep the registry and activity.
+
+From Heze no eth1 data step runs. -/
 private theorem blockHead_sitePrefix {fork : Fork} {engine : ExecutionEngine preset fork}
-    {s headed executed revealed voted : BeaconState preset fork}
-    {block : BeaconBlock preset fork} {bellatrix : .bellatrix ≤ fork} {before : fork < .hegota}
-    (headedOk : processBlockHeader s block = .ok headed)
-    (executedOk : processBlockExecution config checks engine headed block.body bellatrix =
-      .ok executed)
-    (revealedOk : processRandao config checks executed block.body = .ok revealed)
-    (votedOk : processEth1Data before revealed block.body = .ok voted) :
-    SitePrefix s voted := by
-  have head : SitePrefix s headed := by
+    {s : BeaconState preset fork} {block : BeaconBlock preset fork} (bellatrix : .bellatrix ≤ fork)
+    (run : StateBeforeOperationsRun config checks engine s block) :
+    SitePrefix run.parented run.result := by
+  have headedOk := run.headedOk
+  have executedOk := run.executedOk bellatrix
+  have revealedOk := run.revealedOk
+  have head : SitePrefix run.parented run.headed := by
     refine ⟨(frame_processBlockHeader headedOk).registryGrows,
       activeStep_processBlockHeader headedOk, ?_⟩
-    obtain ⟨_, _, rfl⟩ := processBlockHeader_eq headedOk
+    obtain ⟨_, _, same⟩ := processBlockHeader_eq headedOk
+    rw [same]
     exact EffectiveKept.refl _
-  have execution : SitePrefix headed executed :=
+  have execution : SitePrefix run.headed run.executed :=
     ⟨(frame_processBlockExecution executedOk).registryGrows,
       activeStep_processBlockExecution executedOk,
       effectiveKept_data (congrArg (·.data) (processBlockExecution_validators executedOk))⟩
-  have randao : SitePrefix executed revealed := by
+  have randao : SitePrefix run.executed run.revealed := by
     refine ⟨(frame_processRandao revealedOk).registryGrows,
       activeStep_processRandao revealedOk, ?_⟩
-    obtain ⟨_, rfl⟩ := processRandao_eq revealedOk
+    obtain ⟨_, same⟩ := processRandao_eq revealedOk
+    rw [same]
     exact EffectiveKept.refl _
-  have vote : SitePrefix revealed voted := by
-    refine ⟨(frame_processEth1Data votedOk).registryGrows,
-      activeStep_processEth1Data votedOk, ?_⟩
-    obtain ⟨_, _, rest⟩ := processEth1Data_eq votedOk
-    exact effectiveKept_data (congrArg (·.validators.data) rest)
+  have vote : SitePrefix run.revealed run.voted := by
+    by_cases before : fork < .hegota
+    · have votedOk := run.votedOk before
+      refine ⟨(frame_processEth1Data votedOk).registryGrows,
+        activeStep_processEth1Data votedOk, ?_⟩
+      obtain ⟨_, _, rest⟩ := processEth1Data_eq votedOk
+      exact effectiveKept_data (congrArg (·.validators.data) rest)
+    · rw [run.votedSkipped (Nat.le_of_not_lt before)]
+      exact SitePrefix.refl _
   exact head.trans (execution.trans (randao.trans vote))
 
 private theorem slashing_consolidationFrame {fork : Fork} {s t : BeaconState preset fork}

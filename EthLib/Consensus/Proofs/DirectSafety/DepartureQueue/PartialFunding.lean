@@ -200,7 +200,7 @@ private theorem block_partial_removal {fork : Fork} {s headed finish : BeaconSta
     {due : upgradeDue config ⟨fork, s⟩ = false}
     {applied : applySignedBlock config checks engine s signed true = .ok finish}
     {expected : ExpectedWithdrawals}
-    (electra : .pectra ≤ fork)
+    (electra : .pectra ≤ fork) (early : fork < .glamsterdam)
     (header : processBlockHeader s signed.message = .ok headed)
     (computed : getExpectedWithdrawals headed (Nat.le_trans (by decide) electra) =
       .ok expected) :
@@ -208,9 +208,11 @@ private theorem block_partial_removal {fork : Fork} {s headed finish : BeaconSta
       (headed.pendingPartialWithdrawals electra).data.toList.take
         expected.processedPartialWithdrawalsCount.toNat := by
   have capella : .shapella ≤ fork := Nat.le_trans (by decide) electra
-  have taken : blockPartialsTaken s signed.message =
+  have taken : blockPartialsTaken config checks s signed.message =
       expected.processedPartialWithdrawalsCount.toNat := by
-    simp [blockPartialsTaken, capella, header, computed, Except.toOption, bind, Except.bind]
+    have notGloas : ¬ .glamsterdam ≤ fork := Nat.not_le_of_lt early
+    simp [blockPartialsTaken, capella, notGloas, header, computed, Except.toOption, bind,
+      Except.bind, pure, Except.pure]
   simp only [Step.partialsRemoved, electra, ↓reduceDIte, Step.partialsTaken, taken]
   obtain ⟨_, _, rfl⟩ := processBlockHeader_eq header
   rfl
@@ -232,7 +234,7 @@ private theorem block_execution_partial_bound (charged : PartialCost (config := 
   obtain ⟨expected, expectedOk, _, bound, dueEntries⟩ :=
     execution_partial_consumption charged (credit := credit)
         (debit := debit) electra early execution
-  rw [block_partial_removal electra header expectedOk]
+  rw [block_partial_removal electra early header expectedOk]
   refine ⟨bound, ?_⟩
   intro entry member
   have dueEntry := dueEntries entry member
@@ -707,7 +709,8 @@ private theorem block_exit_rates
       DepartureQueueTrace (s.earliestExitEpoch electra) (s.exitBalanceToConsume electra)
         (calls.map (·.call)) (t.earliestExitEpoch electra) (t.exitBalanceToConsume electra) ∧
       (t.pendingPartialWithdrawals electra).data.toList =
-        (s.pendingPartialWithdrawals electra).data.toList.drop (blockPartialsTaken s block) ++
+        (s.pendingPartialWithdrawals electra).data.toList.drop
+            (blockPartialsTaken config checks s block) ++
           calls.filterMap (·.entry) ∧
       DepartureQueueTrace (s.earliestConsolidationEpoch electra)
         (s.consolidationBalanceToConsume electra) (cons.map (·.call))
@@ -1214,7 +1217,7 @@ private theorem run_partial_paid_split
         obtain ⟨partials, next, partialsOk⟩ :=
           expected_partial_pass (electra := middleElectra) early expectedOk
         have removed := block_partial_removal (due := due) (applied := applied)
-          middleElectra header expectedOk
+          middleElectra early header expectedOk
         have taken := getPendingPartialWithdrawals_taken partialsOk
         have addedPositive : ∀ e ∈ added, ∀ i : ValidatorIndex, 0 < partialDebit i e →
             0 < withdrawnFrom partials i := by
