@@ -3043,14 +3043,17 @@ private theorem intervalLoss_SlashingSite.nondebit {a b : ForkedBeaconState pres
   simpa [slashedFlag, getValidator, after, last, Except.map] using
     site.debit early i (by simp [slashedFlag, getValidator, before, first, Except.map])
 
-/-- The execution part of a block pays the withdrawals that its state expects, or keeps the balances.
+/-- The execution part of a block pays the withdrawals that its state expects, or keeps balances.
+
+It keeps them only before Capella, or from Gloas.
 
 This holds at every fork; from Gloas it pays each index that names no builder. -/
 private theorem intervalLoss_execution_balance {fork : Fork} {s t : BeaconState preset fork}
     {engine : ExecutionEngine preset fork} {body : BeaconBlockBody preset fork}
     {bellatrix : .bellatrix ≤ fork}
     (ok : processBlockExecution config checks engine s body bellatrix = .ok t) :
-    (∀ i, actualBalanceAt ⟨fork, t⟩ i = actualBalanceAt ⟨fork, s⟩ i) ∨
+    ((fork < .shapella ∨ .glamsterdam ≤ fork) ∧
+        ∀ i, actualBalanceAt ⟨fork, t⟩ i = actualBalanceAt ⟨fork, s⟩ i) ∨
       ∃ (capella : .shapella ≤ fork) (expected : ExpectedWithdrawals),
         getExpectedWithdrawals s capella = .ok expected ∧
         ∀ i : ValidatorIndex, (fork < .glamsterdam ∨ isBuilderIndex i = false) →
@@ -3062,9 +3065,10 @@ private theorem intervalLoss_execution_balance {fork : Fork} {s t : BeaconState 
       actualBalanceAt ⟨fork, run.withdrawn⟩ i := rfl
   by_cases capella : .shapella ≤ fork
   · have withdrawnOk := run.withdrawnOk capella
-    rcases processWithdrawals_balance_any_fork withdrawnOk with same | ⟨expected, found, paid⟩
+    rcases processWithdrawals_balance_any_fork withdrawnOk with
+      ⟨⟨gloas, -⟩, same⟩ | ⟨expected, found, paid⟩
     · -- From Gloas, after a parent without its payload, the withdrawals keep the state.
-      exact .inl fun i => by rw [written, same]
+      exact .inl ⟨.inr gloas, fun i => by rw [written, same]⟩
     refine .inr ⟨capella, expected, found, fun i named => ?_⟩
     rw [written]
     cases read : s.balances.data[i.toNat]? with
@@ -3078,7 +3082,7 @@ private theorem intervalLoss_execution_balance {fork : Fork} {s t : BeaconState 
       simp [(paid named read).2, actualBalanceAt, read]
   · -- Before Capella no withdrawals run, and the fields written after them keep the balances.
     have same := run.withdrawnBefore (Nat.lt_of_not_le capella)
-    refine .inl fun i => ?_
+    refine .inl ⟨.inl (Nat.lt_of_not_le capella), fun i => ?_⟩
     rw [written, same]
 
 /-- A consolidation request leaves each balance, or caps one at the activation balance.
@@ -3172,7 +3176,7 @@ theorem _root_.EthLib.Consensus.Step.balanceEvents_credit_sources
 
 From Gloas the payload of the parent runs before the header.
 
-The event pays the expected withdrawals from Capella on, or keeps the balances.
+The event pays the expected withdrawals, or keeps the balances before Capella or from Gloas.
 
 From Gloas it pays each index that names no builder. -/
 theorem _root_.EthLib.Consensus.Step.balanceEvents_withdrawals_any_fork
@@ -3184,7 +3188,8 @@ theorem _root_.EthLib.Consensus.Step.balanceEvents_withdrawals_any_fork
         ∃ (gloas : .glamsterdam ≤ x.fork) (parented : BeaconState preset x.fork),
           processParentExecutionPayload config checks x.state gloas block.body = .ok parented ∧
             processBlockHeader parented block = .ok s) ∧
-      ((∀ i, actualBalanceAt e.after i = actualBalanceAt e.before i) ∨
+      (((x.fork < .shapella ∨ .glamsterdam ≤ x.fork) ∧
+          ∀ i, actualBalanceAt e.after i = actualBalanceAt e.before i) ∨
         ∃ (capella : .shapella ≤ x.fork) (expected : ExpectedWithdrawals),
           getExpectedWithdrawals s capella = .ok expected ∧
           ∀ i : ValidatorIndex, (x.fork < .glamsterdam ∨ isBuilderIndex i = false) →
@@ -3366,7 +3371,7 @@ theorem _root_.EthLib.Consensus.Step.balanceEvents_sites {x y : ForkedBeaconStat
   · obtain ⟨block, s, atStart, ⟨-, header⟩ | ⟨gloas, -⟩, paid⟩ :=
       step.balanceEvents_withdrawals_any_fork holds replayed e member source
     · refine ⟨block, s, atStart, header, ?_⟩
-      rcases paid with same | ⟨capella, expected, found, paid⟩
+      rcases paid with ⟨-, same⟩ | ⟨capella, expected, found, paid⟩
       · exact .inl same
       · exact .inr ⟨capella, expected, found, fun i => paid i (.inl before)⟩
     · exact absurd gloas (Nat.not_le_of_lt before)

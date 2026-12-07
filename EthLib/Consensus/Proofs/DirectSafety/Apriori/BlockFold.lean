@@ -184,7 +184,7 @@ private theorem operationReplay_eth1 {x : ForkedBeaconState preset} {high : Nat}
 
 It also keeps the consolidation churn.
 
-Its withdrawals only lower balances and move withdrawal indices, at every fork. -/
+This holds at every fork. -/
 private theorem processBlockExecution_consolidations {fork : Fork} {s t : BeaconState preset fork}
     {engine : ExecutionEngine preset fork} {body : BeaconBlockBody preset fork}
     {bellatrix : .bellatrix ≤ fork}

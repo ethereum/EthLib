@@ -95,15 +95,16 @@ theorem processWithdrawals_balance_of_registry {capella : .shapella ≤ fork}
   processWithdrawals_balance_of_notBuilder computed expectedOk full
     (.inr (isBuilderIndex_eq_false_of_registry within limit member)) found
 
-/-- At every fork from Capella, the withdrawal step keeps the state or pays the expected withdrawals.
+/-- From Capella, the withdrawal step keeps the state or pays the expected withdrawals.
 
 It keeps the state only from Gloas, after a parent without its payload.
 
-It pays each index that names no builder; before Gloas, no index names one. -/
+It pays each index that names no builder, and every index before Gloas. -/
 theorem processWithdrawals_balance_any_fork {capella : .shapella ≤ fork}
     {payload : Until .glamsterdam fork (ExecutionPayload preset fork)}
     (computed : processWithdrawals state capella payload = .ok after) :
-    after = state ∨ ∃ expected : ExpectedWithdrawals,
+    ((∃ gloas : .glamsterdam ≤ fork, isParentBlockFull state gloas = false) ∧ after = state) ∨
+      ∃ expected : ExpectedWithdrawals,
       getExpectedWithdrawals state capella = .ok expected ∧
       ∀ {index : ValidatorIndex}, (fork < .glamsterdam ∨ isBuilderIndex index = false) →
         ∀ {balance : Gwei}, state.balances.data[index.toNat]? = some balance →
@@ -114,9 +115,9 @@ theorem processWithdrawals_balance_any_fork {capella : .shapella ≤ fork}
               some (balance.toNat - withdrawnFrom expected.withdrawals index) := by
   -- From Gloas, after a parent without its payload, the step keeps the state.
   by_cases empty : ∃ gloas : .glamsterdam ≤ fork, isParentBlockFull state gloas = false
-  · obtain ⟨gloas, empty⟩ := empty
-    rw [processWithdrawals_of_parentEmpty payload gloas empty] at computed
-    exact .inl (Except.ok.inj computed).symm
+  · obtain ⟨gloas, flag⟩ := empty
+    rw [processWithdrawals_of_parentEmpty payload gloas flag] at computed
+    exact .inl ⟨⟨gloas, flag⟩, (Except.ok.inj computed).symm⟩
   -- Otherwise the step applies the expected withdrawals.
   have full : ∀ gloas : .glamsterdam ≤ fork, isParentBlockFull state gloas = true :=
     fun gloas => Bool.not_eq_false _ |>.mp fun flag => empty ⟨gloas, flag⟩
