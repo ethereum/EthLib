@@ -2196,6 +2196,12 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, `slashing_step_count_le`, `floorSlash_step_bound`, `slot_delayed_slashing_nondebit` and `FloorTrace.excess` (`Consensus/Proofs/DirectSafety/Apriori/Ceiling.lean`) drop their hypothesis that the fork is before Gloas.
+  A slashing debits only the key it slashes at every fork: from Gloas it also cancels the pending payments of a builder, which changes no balance.
+  `FloorTrace.excess` reads the clause on consolidation requests, which holds at every fork.
+  `Step.balanceEvents_sites_any_fork` (new, `Consensus/Proofs/DirectSafety/IntervalBounds.lean`) reads the balance events of a step per key at every fork; its withdrawals clause lets the payload of the parent run before the header from Gloas.
+  `Step.balanceEvents_sites` keeps its statement and follows from it before Gloas.
+
 - In Lean, `source_safety_of_weakSubjectivityPeriod_of_guard`, `source_safety_of_weakSubjectivityPeriod_before_electra_of_guard` (`Consensus/Proofs/DirectSafety/WeakSubjectivity.lean`) and `source_safety_of_weakSubjectivityPeriod_of_settled` (`ExitCarry.lean`) charge the losses with `lossBudget x (high + 1)`, which reads only `x` and the window, instead of `leakBudget x (high + 1) events`.
   `leakBudget`, `lossCorrection_le_leakBudget`, `lossCorrection_le_leakBudget_of_guard`, `referenceCredits` and `slashingCredits` (`LeakBudget.lean`) are removed; use `lossBudget`, `lossCorrection_le_lossBudget` and `lossCorrection_le_lossBudget_of_guard`.
 

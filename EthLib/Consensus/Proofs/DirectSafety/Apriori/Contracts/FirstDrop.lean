@@ -158,7 +158,7 @@ private theorem floor_slot_before_update {g x m y : ForkedBeaconState preset}
   simp only [List.append_nil] at split
   subst first
   have sites := step.balanceEvents_sites early holds caps.compounding replayed
-  have slash := slot_delayed_slashing_nondebit pre ok caps early holds delay replayed
+  have slash := slot_delayed_slashing_nondebit pre ok caps holds delay replayed
     i v u initial middle unslashed short
   obtain ⟨before, folded, nil, finish, debt, kept, used⟩ := FloorTrace.step_events step caps early
     holds replayed i u w middle final high
@@ -220,7 +220,7 @@ theorem slot_update_deficit_resources {g x m y : ForkedBeaconState preset}
         ((prefixEvents ++ events).map (floorPenaltyDebit i.toNat)).sum +
         ((prefixEvents ++ events).map (floorPartialDebit i)).sum := by
   have holds := (run_justified_separated (shared.append pre) genesis).1
-  have count := floorSlash_step_bound (.slot ok) caps early holds replayed
+  have count := floorSlash_step_bound (.slot ok) caps holds replayed
     i.toNat u w located final
   have zero : events.countP (floorSlash i.toNat) = 0 := by
     simp only [clean, Bool.false_eq_true, ↓reduceIte] at count
