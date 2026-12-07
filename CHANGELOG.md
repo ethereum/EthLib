@@ -2307,6 +2307,10 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, a chain step assigns an exit only to a validator activated by the step's start epoch from Altair, no longer only from Electra (part of [#2056](https://github.com/ethereum/EthLib/issues/2056)).
+  `ChainStep.exit_assigned_activated` (`Consensus/Proofs/Transition/ActiveKept.lean`) takes `.altair ≤ forked.fork` instead of `.pectra ≤ forked.fork`: before Electra the registry updates eject only active validators, and the upgrades from Altair keep every exit epoch.
+  `PinDrift.Internal.charge_activated` (`Consensus/Proofs/ForkChoice/FastConfirmation/PinDriftBound/BalanceBounds.lean`) takes `.altair ≤ x.fork` instead of `.pectra ≤ x.fork`.
+
 - In Lean, the count of the keys that a deposit credits on C's run, in the fast confirmation rule's pin drift, holds from Altair to before Gloas, and before Electra it counts the block deposits (part of [#2056](https://github.com/ethereum/EthLib/issues/2056)).
   `PinDrift.Internal.depPre_pos_scan` (`Consensus/Proofs/ForkChoice/FastConfirmation/PinDriftBound/Setting.lean`) takes `fork < .glamsterdam` in place of the pin drift's setting, drops its premises `.pectra ≤ fork` and on the run's last epoch, and concludes that the deposit scan of the epoch passes plus the block-deposit scan `topUpScan` is positive.
   `PinDrift.Internal.deposit_scan_card_le` and `PinDrift.Internal.whist_count` (`PinDriftBound/Whistleblower.lean`) read that sum of scans for their keys and bound them by `depthFin` times the pin's `depositRecipients`, instead of `MAX_PENDING_DEPOSITS_PER_EPOCH`; `whist_count` drops its premises `.pectra ≤ fork` and on the run's last epoch.

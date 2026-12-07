@@ -2599,7 +2599,6 @@ The key is activated at the step that starts its exit, so it is inactive at C on
 
 That step is a seed lookahead before the charge's epoch, so the activation is by R's epoch. -/
 private theorem charge_due (h : Setting config checks g split fin pulled anc counted V)
-    (electra : .pectra ≤ fork)
     (tailC : Run config checks ⟨fork, split⟩ ⟨fork, counted⟩) {i : ℕ}
     (inactive : ¬ isActiveAt counted (getCurrentEpoch counted) i = true)
     {c : DepartureCharge} (member : c ∈ tailC.departureCharges) (index : c.index = i) :
@@ -2613,9 +2612,9 @@ private theorem charge_due (h : Setting config checks g split fin pulled anc cou
   rw [chosen] at selected
   obtain ⟨-, -, -, next, step, remaining, -, inStep, v, w, atStop, atNext, unset, assigned, -⟩ :=
     selected
-  have stopElectra : .pectra ≤ stop.state.fork :=
-    Nat.le_trans electra (fork_le_of_chainSteps stop.pre.chainSteps)
-  have activated := step.chainStep.exit_assigned_activated stopElectra atStop atNext unset assigned
+  have stopAltair : .altair ≤ stop.state.fork :=
+    Nat.le_trans h.altair (fork_le_of_chainSteps stop.pre.chainSteps)
+  have activated := step.chainStep.exit_assigned_activated stopAltair atStop atNext unset assigned
   have activatedNat := UInt64.le_iff_toNat_le.mp activated
   have toCounted := UInt64.le_iff_toNat_le.mp (currentEpoch_le_of_chainSteps stop.post.chainSteps)
   simp only at toCounted
@@ -2688,12 +2687,12 @@ private theorem charged_window (h : Setting config checks g split fin pulled anc
     Internal.sum_image_ofNat T small (Internal.chargeAmt tailC)
   refine ⟨image ▸ Internal.charge_amounts_le_queueWindow h tailC _ fun v member => ?_, ?_⟩
   · obtain ⟨-, inactive, c, inRun, index⟩ := back v member
-    exact ⟨c, inRun, index, (charge_due h electra tailC inactive inRun index).2.1⟩
+    exact ⟨c, inRun, index, (charge_due h tailC inactive inRun index).2.1⟩
   · rw [← Finset.card_image_of_injOn injective]
     refine Internal.charged_count_of h electra tailC _ fun v member => ?_
     obtain ⟨-, inactive, c, inRun, index⟩ := back v member
-    exact ⟨(charge_due h electra tailC inactive inRun index).2.2,
-      fun d dRun dIndex => (charge_due h electra tailC inactive dRun dIndex).2.1, c, inRun, index⟩
+    exact ⟨(charge_due h tailC inactive inRun index).2.2,
+      fun d dRun dIndex => (charge_due h tailC inactive dRun dIndex).2.1, c, inRun, index⟩
 
 /-- The reward reserve covers keys that R exits, with a queue allowance for newly created keys.
 
@@ -2845,7 +2844,7 @@ private theorem whistle_exited (h : Setting config checks g split fin pulled anc
       have empty : T2 ∪ S3 = ∅ := by
         refine Finset.eq_empty_of_forall_notMem fun i member => ?_
         obtain ⟨inactive, c, inRun, index⟩ := inT i member
-        have bounds := charge_due h electra tailC inactive inRun index
+        have bounds := charge_due h tailC inactive inRun index
         have depthBound := (Internal.tight_iff config pulled anc fin).mp tight
         have finalized := UInt64.le_iff_toNat_le.mp h.finalized
         have near := h.near
