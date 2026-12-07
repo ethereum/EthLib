@@ -1697,7 +1697,7 @@ def BlockOperationReplay (x : ForkedBeaconState preset) (high : Nat)
 Its sites are the block's consolidation sites. -/
 def BlockReplay : Prop :=
   ∀ (x : ForkedBeaconState preset) (high : Nat) (rounding : Nat → Nat) {fork : Fork}
-    (electra : .pectra ≤ fork) (_early : fork < .glamsterdam)
+    (electra : .pectra ≤ fork)
     (_delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
     (_compounding : preset.MIN_ACTIVATION_BALANCE ≤ preset.MAX_EFFECTIVE_BALANCE_ELECTRA)
     {s t : BeaconState preset fork} (engine : ExecutionEngine preset fork)

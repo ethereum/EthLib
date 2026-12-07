@@ -609,6 +609,23 @@ inductive FrameStep (config : Config) (checks : SignatureChecks) :
       (electra : .pectra ≤ fork)
       (ok : processWithdrawalRequest config s electra request = .ok t) :
       FrameStep config checks ⟨fork, s⟩ ⟨fork, t⟩
+  | settle {fork : Fork} {s t : BeaconState preset fork} (gloas : .glamsterdam ≤ fork)
+      (ok : settleParentPayment s gloas = .ok t) : FrameStep config checks ⟨fork, s⟩ ⟨fork, t⟩
+  | builderDeposit {fork : Fork} {s t : BeaconState preset fork} {request : BuilderDepositRequest}
+      (gloas : .glamsterdam ≤ fork)
+      (ok : processBuilderDepositRequest config checks s gloas request = .ok t) :
+      FrameStep config checks ⟨fork, s⟩ ⟨fork, t⟩
+  | builderExit {fork : Fork} {s t : BeaconState preset fork} {request : BuilderExitRequest}
+      (gloas : .glamsterdam ≤ fork)
+      (ok : processBuilderExitRequest config s gloas request = .ok t) :
+      FrameStep config checks ⟨fork, s⟩ ⟨fork, t⟩
+  | payloadRecord {fork : Fork} {s : BeaconState preset fork} (gloas : .glamsterdam ≤ fork)
+      {bits : Vector Bool preset.SLOTS_PER_HISTORICAL_ROOT.toNat}
+      (written : writeCircular (s.executionPayloadAvailability gloas).bits
+        s.latestBlockHeader.slot true = .ok bits) :
+      FrameStep config checks ⟨fork, s⟩ ⟨fork, { s with
+        executionPayloadAvailability := fun _ => ⟨bits⟩
+        latestBlockHash := fun _ => (s.latestExecutionPayloadBid gloas).blockHash }⟩
 inductive FramePath (config : Config) (checks : SignatureChecks) :
     ForkedBeaconState preset → ForkedBeaconState preset → Prop where
   | nil : FramePath config checks s s
