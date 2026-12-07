@@ -1767,7 +1767,7 @@ theorem debits_le_top (h : Setting config checks g split fin pulled anc counted 
       obtain ⟨pq, pqOk⟩ :=
         Internal.quarter_base_ok h.facts perOk ((getTotalActiveBalance pulled).toOption.getD 0)
       exact
-          (Internal.passRate_le_leakAt h electra (fromFin.append pre) startE totalOk pqOk
+          (Internal.passRate_le_leakAt h (fromFin.append pre) startE totalOk pqOk
               v.toNat).trans
         (Internal.leakAt_mono config pulled anc fin v.toNat (below pre post cut)))
     replayed
@@ -2452,7 +2452,6 @@ private theorem leak_linear (inc pi score depth bias quotient : ℕ) (incPos : 0
 
 /-- The pass premise of the potential floor, from a rate that is linear in aligned balances. -/
 private theorem pass_of_leak (h : Setting config checks g split fin pulled anc counted V)
-    (electra : .pectra ≤ fork)
     {e : BeaconState preset fork} (whole : Run config checks ⟨fork, fin⟩ ⟨fork, e⟩)
     (near : (getCurrentEpoch e).toNat ≤ (getCurrentEpoch pulled).toNat + 1)
     (i : ValidatorIndex) (initial : ∃ val, fin.validators.data[i.toNat]? = some val)
@@ -2489,7 +2488,7 @@ private theorem pass_of_leak (h : Setting config checks g split fin pulled anc c
   obtain ⟨T, perIncrement, totalOk, perOk⟩ := total
   obtain ⟨pq, pqOk⟩ :=
     Internal.quarter_base_ok h.facts perOk ((getTotalActiveBalance pulled).toOption.getD 0)
-  have rate := Internal.passRate_le_leakAt h electra pre startE totalOk pqOk i.toNat
+  have rate := Internal.passRate_le_leakAt h pre startE totalOk pqOk i.toNat
   exact rate.trans (leaky _ (Nat.dvd_of_mod_eq_zero
     (((shared.append pre).invariant h.genesis.invariant).effective_aligned h.aligned i.toNat)))
 
@@ -2527,12 +2526,13 @@ private theorem run_partials_le_due (h : Setting config checks g split fin pulle
     ((getCurrentEpoch pulled).toNat + 1) near (Internal.window_short h) v replayed).trans
     (partials_le_due electra v)
 
-/-- The charge of a key on C's run is its effective balance at a state where its exit is unset.
+/-- From Electra, the charge of a key on C's run is its effective balance where its exit is unset.
 
 The state is the stop of the charge.
 
 The runs to it and from it make C's run from the finalized block. -/
-private theorem exit_stop (fromFin : Run config checks ⟨fork, fin⟩ ⟨fork, split⟩)
+private theorem exit_stop (electra : .pectra ≤ fork)
+    (fromFin : Run config checks ⟨fork, fin⟩ ⟨fork, split⟩)
     (tailC : Run config checks ⟨fork, split⟩ ⟨fork, counted⟩) (v : ℕ)
     (charged : ∃ c ∈ tailC.departureCharges, c.index = v)
     (epochLe : ∀ c ∈ tailC.departureCharges, c.index = v →
@@ -2547,9 +2547,9 @@ private theorem exit_stop (fromFin : Run config checks ⟨fork, fin⟩ ⟨fork, 
       c.index = v ∧ c.epoch ≤ (getCurrentEpoch counted).toNat ∧ Internal.exitQ tailC v = c.amount :=
         by
     obtain ⟨c, mem, idx⟩ := charged
-    rcases Internal.exitQ_cases tailC v with ⟨none, -⟩ | found
+    rcases Internal.exitQ_cases tailC v with ⟨none, -⟩ | ⟨d, dMem, dIdx, dEpoch, dQ⟩
     · exact absurd (epochLe c mem idx) (none c mem idx)
-    · exact found
+    · exact ⟨d, dMem, dIdx, dEpoch, dQ.trans (Internal.chargePrice_of_electra electra d)⟩
   obtain ⟨stop, chosen⟩ := Internal.stop_of_charge fromFin tailC member0 index0
   have selected := stop.selected
   rw [chosen] at selected
@@ -2595,7 +2595,8 @@ private theorem exitQ_potential (h : Setting config checks g split fin pulled an
                 (pinTerms config pulled anc fin).partialsDue v.toNat) %
               preset.EFFECTIVE_BALANCE_INCREMENT.toNat)) ≤
       Internal.exitQ tailC v.toNat := by
-  obtain ⟨sd, pre, post, cut, far, amount⟩ := exit_stop fromFin tailC v.toNat charged epochLe
+  obtain ⟨sd, pre, post, cut, far, amount⟩ :=
+    exit_stop electra fromFin tailC v.toNat charged epochLe
   rw [amount]
   have nearC := h.near
   have same := Internal.fork_eq_of_run pre post (Nat.le_refl _)
@@ -2641,7 +2642,7 @@ private theorem exitQ_potential (h : Setting config checks g split fin pulled an
         actualBalanceAt (⟨fork, fin⟩ : ForkedBeaconState preset) v.toNat)
       ((before.map (Internal.syncDebit v.toNat)).sum + (before.map (floorPartialDebit v)).sum))
     (by omega)
-    (pass_of_leak h electra pre near v ⟨val, initial⟩ ρn ρd leaky)
+    (pass_of_leak h pre near v ⟨val, initial⟩ ρn ρd leaky)
     (fun a D k hk hD closed => by
       have mono : ρd - ρn * ((getCurrentEpoch counted).toNat - (getCurrentEpoch fin).toNat) ≤
           ρd - ρn * k :=
@@ -2991,7 +2992,7 @@ private theorem floorC_margin (h : Setting config checks g split fin pulled anc 
   have partialLe := run_partials_le_due h electra (fromFin.append tailC) nearC i replayed
   refine ⟨effectiveAt (⟨fork, fin⟩ : ForkedBeaconState preset) i.toNat -
     actualBalanceAt (⟨fork, fin⟩ : ForkedBeaconState preset) i.toNat, by omega,
-    pass_of_leak h electra (fromFin.append tailC) nearC i ⟨val, initial⟩ ρn ρd leaky,
+    pass_of_leak h (fromFin.append tailC) nearC i ⟨val, initial⟩ ρn ρd leaky,
     fun a D k hk hD closed => ?_⟩
   rw [← hbase0] at closed
   have bound := margin_arith ρn ρd k
@@ -3072,7 +3073,7 @@ private theorem floorC_margin_slash (h : Setting config checks g split fin pulle
   have quarter := h.facts.quarterBand
   refine ⟨effectiveAt (⟨fork, fin⟩ : ForkedBeaconState preset) i.toNat -
     actualBalanceAt (⟨fork, fin⟩ : ForkedBeaconState preset) i.toNat, by omega,
-    pass_of_leak h electra (fromFin.append tailC) nearC i ⟨val, initial⟩ ρn ρd leaky,
+    pass_of_leak h (fromFin.append tailC) nearC i ⟨val, initial⟩ ρn ρd leaky,
     fun a D k hk hD closed => ?_⟩
   rw [← hbase0] at closed
   have finEq : balanceAt fin i.toNat =
@@ -3784,7 +3785,8 @@ private theorem V_left (h : Setting config checks g split fin pulled anc counted
       have shallow := h.shallow
       have finOrder := UInt64.le_iff_toNat_le.mp (currentEpoch_le_of_chainSteps fromFin.chainSteps)
       simp only at finOrder
-      obtain ⟨sd, pre, post, cut, -, amount⟩ := exit_stop fromFin tailC v.toNat ⟨c, mem, idx⟩
+      obtain ⟨sd, pre, post, cut, -, amount⟩ :=
+        exit_stop electra fromFin tailC v.toNat ⟨c, mem, idx⟩
         (fun c' mem' idx' => by have := exitOf c' mem' idx'; omega)
       have sync := V_sync_le eventsF eventsC v.toNat
       have clean : ∀ w, counted.validators.data[v.toNat]? = some w → w.slashed = false := by

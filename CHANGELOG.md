@@ -9,6 +9,27 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, two conflicting finalized checkpoints keep the margin of the weak subjectivity period from Electra at every fork, also past Gloas, less two thirds of an a priori excess (for [#1451](https://github.com/ethereum/EthLib/issues/1451)).
+  `source_safety_of_weakSubjectivityPeriod_gloas` (new, `Consensus/Proofs/DirectSafety/WeakSubjectivity.lean`) reads the a priori drift `forkDrift`, with the weighted churn of the period from Gloas and the balance churn before it; past Gloas it asks for at most `2^40` keys at the end of each run.
+  `aprioriExcess` (new) is that drift less three churns per epoch of the window; while the guard holds it grows with the window, since the drift charges at least five exit churns and five consolidation churns per epoch, plus penalties and rounding.
+
+- In Lean, plausible liveness of the beacon chain holds from Altair at every fork, past Gloas (part of [#5627](https://github.com/ethereum/EthLib/issues/5627)).
+  `ForkContinuationConditions` (new, `Consensus/Proofs/PlausibleLiveness.lean`) are the conditions of the continuation without the premise that the state is before Gloas; from Gloas they ask that the registry has at most `2^40` keys. `ContinuationConditions.toFork` (new) turns the old conditions into them.
+  `plausible_liveness_beaconWith` (new) takes the Gloas flag: the guard `aprioriGuardAtWith` and the margin `stakeMarginWith` read it, with the flag off every state of the continuation through `e + 2` must be before Gloas, and with it on the preset keeps the block roots of two epochs (`2 * SLOTS_PER_EPOCH ≤ SLOTS_PER_HISTORICAL_ROOT`).
+  `plausible_liveness_beacon_fork` (new) takes the flag that the window sets, with the guard `forkGuardAt` and the margin `forkStakeMargin`, so it asks for no premise on the fork of the window; when the window reaches Gloas, the preset must keep the block roots of two epochs.
+  `plausible_liveness_beacon` keeps its statement and follows from `plausible_liveness_beaconWith` with the flag off.
+
+- In Lean, a window of empty slots through two epochs that stays before Gloas does not reach Gloas (part of [#5627](https://github.com/ethereum/EthLib/issues/5627)).
+  `reachesGloas_eq_false_of_slots` (new, `Consensus/Proofs/LivenessGloasReach.lean`) states that `reachesGloas config x (e + 1)` is false, for the epoch `e` of `x`, when the forks start in order, `x` is at the fork of its epoch with its latest block header at its slot or before, and every state that empty slots reach from `x` through epoch `e + 2` is before Gloas with a slot step that succeeds.
+  `reachesGloas_eq_false_of_genesis` (new) states the same for a state reached from a genesis state, when Altair does not start at epoch zero.
+
+- In Lean, the honest stake keeps two thirds through a window at every fork, past Gloas (part of [#5627](https://github.com/ethereum/EthLib/issues/5627)).
+  `stakeMarginWith` (new, `Consensus/Proofs/StakeMovement.lean`) is twice the a priori drift with the Gloas flag plus twice the slashed headroom, and `forkStakeMargin` (new) takes the flag that the window sets; `stakeMargin` is the margin with the flag off (`stakeMargin_eq_stakeMarginWith_false`, new).
+  `quorum_of_stakeMarginWith`, `quorum_without_slot_of_stakeMarginWith` (new, `Consensus/Proofs/SlotCommitteeStake.lean`) and `exists_counted_quorumWith` (new, `Consensus/Proofs/PlausibleLivenessSteps.lean`) state `quorum_of_stakeMargin`, `quorum_without_slot_of_stakeMargin` and `exists_counted_quorum` with the flag; with the flag off the state must be before Gloas, and from Gloas its registry must have at most `2^40` keys.
+  `quorum_of_forkStakeMargin`, `quorum_without_slot_of_forkStakeMargin` and `exists_counted_quorum_fork` (new) take the guard `forkGuardAt` and the margin `forkStakeMargin`, so they ask for no fork, only that registry room.
+  `activeStake_le_add_referenceGain_any_fork` (new) states `activeStake_le_add_referenceGain` without its fork premise, which it never needed.
+  Each previous name keeps its statement and follows from its new form.
+
 - In Lean, before Electra the departure charges of a run number at most the count churn of a window (for [#2056](https://github.com/ethereum/EthLib/issues/2056)).
   `pre_electra_charges_count_le_window` (new, `Consensus/Proofs/Transition/DepartureQueue/PreElectra.lean`) bounds the charges whose exit epoch is at most `high` by the epochs of the window times the larger of one and the count churn of `bound` keys; `pre_electra_charges_le_window` now reads its amount bound from the same count.
 
@@ -2323,6 +2344,44 @@ Not yet released.
 
 
 ### Changes that break callers
+
+- In Lean, two lemmas of the fast confirmation rule's pin drift hold at every fork of its setting, no longer only from Electra (part of [#2056](https://github.com/ethereum/EthLib/issues/2056)).
+  `PinDrift.Internal.passRate_le_leakAt` (`Consensus/Proofs/ForkChoice/FastConfirmation/PinDriftBound/ExitCharges.lean`), which bounds the inactivity penalty rate of a key by the reserve's leak, and `PinDrift.Internal.bands_seats` (`PinDriftBound/CreditBudgets.lean`), which fits the bands of the classes of keys into the seats and slots, drop `.pectra ≤ fork`; they used it only for Altair, or for a run that stays on one side of Electra.
+
+- In Lean, a key that is absent at the split and activated by C has a deposit credit on C's run at every fork of the setting of the fast confirmation rule's pin drift, no longer only from Electra; before Electra it can be a block deposit (part of [#2056](https://github.com/ethereum/EthLib/issues/2056)).
+  `PinDrift.Internal.created_start` (`Consensus/Proofs/ForkChoice/FastConfirmation/PinDriftBound/CreditBudgets.lean`) and `PinDrift.Internal.created_deposit` (`PinDriftBound/Whistleblower.lean`) drop `.pectra ≤ fork`; the balance bound of `created_start` and the conclusion of `created_deposit` add the key's block deposits `topUpScan`, which is zero from Electra and before Gloas.
+
+- In Lean, the fast confirmation rule's pin drift reads a departure charge at its price, so the bound of each charged key holds at every fork of its setting, no longer only from Electra; the lemmas that sum these bounds still take Electra (part of [#2056](https://github.com/ethereum/EthLib/issues/2056)).
+  `PinDrift.Internal.chargePrice` (new, `Consensus/Proofs/ForkChoice/FastConfirmation/PinDriftBound/Setting.lean`) is a charge's amount from Electra and `MAX_EFFECTIVE_BALANCE` before it, with `PinDrift.Internal.chargePrice_of_electra` and `PinDrift.Internal.chargePrice_of_pre` (new); `PinDrift.Internal.exitQ` (`Setting.lean`) and `PinDrift.Internal.chargeAmt` (`PinDriftBound/ExitCharges.lean`) read the charge at that price, at the fork of the run's start, so `PinDrift.Internal.slash_exit_charge` bounds the key by the price and `PinDrift.Internal.exitQ_cases` concludes with the price instead of the amount.
+  `PinDrift.Internal.sum_exitQ_le_queueWindow`, `PinDrift.Internal.card_charged_mul_le_pre`, `PinDrift.Internal.exitFloor_le_cap`, `PinDrift.Internal.effectiveAt_le_cap_pre` and `PinDrift.Internal.chargeAmt_of_pre` (new, `ExitCharges.lean`) state that the window of the queues pays these prices at every fork and that the cap bounds a key before Electra; `PinDrift.Internal.earlier_charge` (`PinDriftBound/HeaderSupplies.lean`) drops `.pectra ≤ fork`.
+  The pin reserve is unchanged.
+
+- In Lean, the count of the keys that C's run charges, in the fast confirmation rule's pin drift, holds from Altair, no longer only from Electra (part of [#2056](https://github.com/ethereum/EthLib/issues/2056)).
+  `PinDrift.Internal.charges_count_le_queueWindow_pre` and `PinDrift.Internal.card_charged_le_pre` (new, `Consensus/Proofs/ForkChoice/FastConfirmation/PinDriftBound/ExitCharges.lean`) state that before Electra the window's count churn pays one `MAX_EFFECTIVE_BALANCE` for each departure charge of C's run, so the charged keys are at most `queueWindow / exitFloor`.
+  `PinDrift.Internal.charged_count_of` (`PinDriftBound/CreditBudgets.lean`) drops `.pectra ≤ fork`, and so do `PinDrift.Internal.budget_exitingBands`, `PinDrift.Internal.budget_queueRise` and `PinDrift.Internal.card_previousOnlyKeys_le`.
+
+- In Lean, the floor of a key that activates on the run, in the fast confirmation rule's pin drift, holds from Altair, no longer only from Electra (part of [#2056](https://github.com/ethereum/EthLib/issues/2056)).
+  `PinDrift.Internal.Run.new_key_effective_floor` (`Consensus/Proofs/ForkChoice/FastConfirmation/PinDriftBound/Keys.lean`) takes the pin's guard `pinGuardAt` and `fits : .pectra ≤ x.fork ∨ (.altair ≤ x.fork ∧ y.fork ≤ x.fork)` instead of `aprioriGuardAt` and `.pectra ≤ x.fork`, and reads the slashing quotient of `x.fork` instead of that of Fulu; `PinDrift.Internal.Run.funded_at_start` drops `.pectra ≤ x.fork`.
+  `PinDrift.Internal.first_floor_of_guard` (`PinDriftBound/Band.lean`) takes `pinGuardAt` and `caps : CapOrder preset` instead of `aprioriGuardAt` and `.pectra ≤ x.fork`, and reads the slashing quotient of `x.fork`.
+  `PinDrift.Internal.epochFloor` (`PinDriftBound/SlashFloor.lean`) takes `fits : .pectra ≤ m.fork ∨ (.altair ≤ m.fork ∧ n.fork ≤ m.fork)` instead of `.pectra ≤ m.fork`, and the slashing quotient it asks to be positive is that of `m.fork`.
+  `Step.slashed_activated` (`Consensus/Proofs/Transition/SlashedExit.lean`) takes `.altair ≤ a.fork` instead of `.pectra ≤ a.fork`.
+
+- In Lean, the debug view of the fork choice reads the payload status of each node from the fork of its block, no longer from the fork of the store.
+  The Beacon API gives each block before Gloas a single full node.
+  Before this fix, a block before the Gloas fork epoch in a Gloas store showed a pending, an empty and possibly a full node.
+  It now shows its pending node alone, as full, and its parent status, committee counts, execution block hash and validity follow the fork of the block too.
+  The heads endpoint lists the leaves of the tree that the view shows: a block before Gloas is a head when no block builds on it.
+  It reads the optimistic flag of a head at the status of the view, and the head event takes its payload status from the view.
+  In `Consensus/BeaconApi/Debug.lean`, `blockFork`, `isGloasBlock`, `viewStatus`, `isViewNode`, `viewNodes` and `viewParentStatus` are new, and `nodeViews` lists `viewNodes`.
+  `isViewLeaf` and `viewLeaves` are new and replace `treeLeaves`.
+  `nodeBlockHash` takes the status instead of the node, `ptcCounts`, `chainHeads` and `chainHeadsResponse` take the configuration, and `apiPayloadStatus` is removed in favour of `viewStatus`.
+  In `Consensus/Proofs/BeaconApi/Debug.lean`, `nodeViews_nodes` follows `viewNodes` with `viewStatus`, and `mem_chainHeads_iff` follows `viewNodes` and `isViewLeaf`.
+  `chainHeads_head` takes a store before Gloas, a head block from Gloas, or a head block that no block builds on.
+  `nodeView_parent` is split into `nodeView_parentStatus` and `nodeView_parentRoot`, which takes a shown node and the parent link.
+  `mem_viewNodes`, `viewParentStatus_preGloas`, `viewParentStatus_gloas`, `nodeView_execution`, `nodeViews_block`, `nodeViews_preGloas_block`, `nodeViews_gloas_block`, `chainHeads_preGloas_parent` and `ptcCounts_preGloas_block` are new.
+  `nodeViews_preGloas_block` shows that a block before Gloas has exactly one view, which is full, in a store of any fork.
+  In `Consensus/Proofs/BeaconApi/ChainEvents.lean`, `chainEvents_head` states the payload status as `viewStatus` of the head node.
+  Migration: pass a status to `nodeBlockHash` and the configuration to `ptcCounts` and `chainHeads`, use `viewStatus` for `apiPayloadStatus`, and `viewLeaves` for `treeLeaves`.
 
 - In Lean, a chain step assigns an exit only to a validator activated by the step's start epoch from Altair, no longer only from Electra (part of [#2056](https://github.com/ethereum/EthLib/issues/2056)).
   `ChainStep.exit_assigned_activated` (`Consensus/Proofs/Transition/ActiveKept.lean`) takes `.altair ≤ forked.fork` instead of `.pectra ≤ forked.fork`: before Electra the registry updates eject only active validators, and the upgrades from Altair keep every exit epoch.

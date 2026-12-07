@@ -10,7 +10,7 @@ import EthLib.Base.Proofs.List
 
 A node of the tree names another as its parent exactly when it is a child of that node.
 
-Before Gloas each block has exactly one view, which the API calls full.
+A block before Gloas has exactly one view, which the API calls full, whatever the fork of the store.
 
 When some leaf is viable, the block of the head is one of the leaves that the API gives.
 
@@ -165,39 +165,89 @@ theorem treeParent_eq_some_iff {node parent : ForkChoiceNode}
       subst parentRoot
       simp [parentFound, pure, Store.parentPayloadStatus_of_lt before]
 
-/-- A view gives the status of the parent of its node in the tree, as the API names it.
+/-- The nodes that the API shows are the nodes of the tree that it shows. -/
+theorem mem_viewNodes {node : ForkChoiceNode} :
+    node ∈ viewNodes store config ↔
+      isTreeNode store node = true ∧ isViewNode store config node = true := by
+  rw [viewNodes, List.mem_filter, mem_treeNodes]
 
-When the tree holds that parent, the view gives the root of its block. -/
-theorem nodeView_parent {tally : Except ForkChoiceError VoteTally} {node : ForkChoiceNode}
+/-- A view gives the status of the parent of its node, as the API names it. -/
+theorem nodeView_parentStatus {tally : Except ForkChoiceError VoteTally} {node : ForkChoiceNode}
     {view : ForkChoiceNodeView} (made : nodeView config store optimistic tally node = .ok view) :
-    view.parentPayloadStatus =
-        (treeParent store node).map (apiPayloadStatus fork ·.payloadStatus) ∧
-      ∀ parent, treeParent store node = some parent → view.parentRoot = parent.root := by
+    view.parentPayloadStatus = viewParentStatus store config node := by
+  simp only [nodeView, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at made
+  obtain ⟨_, -, _, -, _, -, _, -, rfl⟩ := made
+  rfl
+
+/-- A node whose parent block is before Gloas names its parent full. -/
+theorem viewParentStatus_preGloas {node parent : ForkChoiceNode}
+    (linked : parentLink store node = some parent)
+    (early : isGloasBlock store config parent.root = false) :
+    viewParentStatus store config node = some .full := by
+  simp [viewParentStatus, linked, early, bind, Option.bind]
+
+/-- A node whose parent block is from Gloas names the status of its parent node in the tree.
+
+It names none when the tree does not hold that node. -/
+theorem viewParentStatus_gloas {node parent : ForkChoiceNode}
+    (linked : parentLink store node = some parent)
+    (late : isGloasBlock store config parent.root = true) :
+    viewParentStatus store config node = (treeParent store node).map (·.payloadStatus) := by
+  simp only [viewParentStatus, treeParent, linked, late, bind, Option.bind, ↓reduceIte]
+  split <;> simp [Option.filter, *]
+
+/-- A shown view gives the root of the block of the parent node of its node. -/
+theorem nodeView_parentRoot {tally : Except ForkChoiceError VoteTally} {node : ForkChoiceNode}
+    {view : ForkChoiceNodeView} (shown : node ∈ viewNodes store config)
+    (made : nodeView config store optimistic tally node = .ok view) {parent : ForkChoiceNode}
+    (linked : parentLink store node = some parent) : view.parentRoot = parent.root := by
   simp only [nodeView, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at made
   obtain ⟨block, blockOk, _, -, _, -, _, -, rfl⟩ := made
-  refine ⟨rfl, fun parent linked => ?_⟩
   rw [Store.block_ok_iff] at blockOk
-  simp only [treeParent, Option.filter_eq_some_iff, parentLink, blockOk, Option.bind_eq_bind,
-    Option.bind_some] at linked
-  obtain ⟨linked, -⟩ := linked
+  simp only [parentLink, blockOk, Option.bind_eq_bind, Option.bind_some] at linked
+  -- A shown node is from a block of Gloas, or is pending.
+  have shownNode := (mem_viewNodes.mp shown).2
   dsimp only
-  split
-  · rename_i cond
-    rw [ite_eq_left cond] at linked
-    cases linked
-    rfl
-  · rename_i cond
-    rw [ite_eq_right cond] at linked
+  by_cases pending : node.payloadStatus = .pending
+  · rw [ite_eq_right (by simp [pending])] at linked
     simp only [Option.bind_eq_some_iff, pure, Option.some.injEq] at linked
     obtain ⟨_, -, rfl⟩ := linked
-    rfl
+    simp [pending]
+  · have gloasBlock : isGloasBlock store config node.root = true := by
+      simpa [isViewNode, pending] using shownNode
+    have gloas : .glamsterdam ≤ fork := by
+      simp only [isGloasBlock, Bool.and_eq_true, decide_eq_true_eq] at gloasBlock
+      exact gloasBlock.1
+    rw [ite_eq_left ⟨gloas, pending⟩] at linked
+    cases linked
+    simp [gloasBlock, pending]
 
-/-- Before Gloas the views are one per block, in the order of roots, and each is full. -/
+/-- A view ends at the execution block of the status that the API names.
+
+Its block hash and its validity both read that status. -/
+theorem nodeView_execution {tally : Except ForkChoiceError VoteTally} {node : ForkChoiceNode}
+    {view : ForkChoiceNodeView} (made : nodeView config store optimistic tally node = .ok view) :
+    ∃ block, store.blocks[node.root]? = some block ∧
+      view.executionBlockHash = nodeBlockHash (viewStatus store config node) block ∧
+      nodeValidity optimistic ⟨node.root, viewStatus store config node⟩ = .ok view.validity := by
+  simp only [nodeView, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at made
+  obtain ⟨block, blockOk, _, -, _, -, _, validityOk, rfl⟩ := made
+  exact ⟨block, Store.block_ok_iff.mp blockOk, rfl, validityOk⟩
+
+/-- In a store before Gloas the views are one per block, in the order of roots, and each is full.
+-/
 theorem nodeViews_preGloas_full (before : fork < .glamsterdam)
     {views : List ForkChoiceNodeView} (made : nodeViews config store optimistic = .ok views) :
     views.map (·.blockRoot) = store.blocks.keys ∧ ∀ view ∈ views, view.payloadStatus = .full := by
   have later : ¬ .glamsterdam ≤ fork := Nat.not_le_of_lt before
+  -- Every node of the tree is pending, so the API shows each.
+  have all : viewNodes store config = treeNodes store := by
+    refine List.filter_eq_self.mpr fun node mem => ?_
+    have tree := mem_treeNodes.mp mem
+    simp only [isTreeNode, later, ↓reduceDIte, Bool.and_eq_true, beq_iff_eq] at tree
+    simp [isViewNode, tree.2]
   unfold nodeViews at made
+  rw [all] at made
   refine ⟨?_, fun view mem => ?_⟩
   · have rootOf : ∀ node view, nodeView config store optimistic store.justifiedTally node =
         .ok view → view.blockRoot = node.root := by
@@ -216,7 +266,7 @@ theorem nodeViews_preGloas_full (before : fork < .glamsterdam)
   · obtain ⟨node, -, made⟩ := mapM_ok_mem made view mem
     simp only [nodeView, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at made
     obtain ⟨_, -, _, -, _, -, _, -, rfl⟩ := made
-    simp [apiPayloadStatus, later]
+    simp [viewStatus, isGloasBlock, later]
 
 /-- A node of a known block belongs to the tree when its status is allowed.
 
@@ -302,11 +352,19 @@ private theorem filterNodeTree_tree :
   · rw [List.mem_singleton.mp same]
     exact tree
 
-/-- When some leaf below the justified block is viable, the head's block is a chain head. -/
+/-- When some leaf below the justified block is viable, the head's block is a chain head.
+
+The store must be before Gloas, or the head block from Gloas, or a block that no block builds on.
+
+Otherwise the head can be the empty node of a block before Gloas that a block builds on full. -/
 theorem chainHeads_head {head : ForkChoiceNode} {heads : List ChainHead}
     (found : store.getHead config = .ok head)
     (viable : store.getFilteredNodeTree config ≠ .ok [])
-    (listed : chainHeads store optimistic = .ok heads) :
+    -- The shown tree has a leaf for the head's block.
+    (shape : fork < .glamsterdam ∨ isGloasBlock store config head.root = true ∨
+      ∀ (root : Root) (block : BeaconBlock preset fork), store.blocks[root]? = some block →
+        block.parentRoot ≠ head.root)
+    (listed : chainHeads config store optimistic = .ok heads) :
     ∃ chainHead ∈ heads, chainHead.root = head.root := by
   obtain ⟨nodes, children, tree, childrenOk, leaf⟩ := Store.getHead_leaf found
   have nonempty : nodes ≠ [] := fun nil => viable (nil ▸ tree)
@@ -329,14 +387,39 @@ theorem chainHeads_head {head : ForkChoiceNode} {heads : List ChainHead}
     obtain ⟨block, blockFound⟩ := Store.filterNodeTree_known tree
     exact isTreeNode_of_known blockFound (by simp)
   have headTree := filterNodeTree_tree tree startTree head headIn
+  -- A shown node of the head's block is a leaf of the shown tree.
+  have shownLeaf : ∃ node, node.root = head.root ∧ isTreeNode store node = true ∧
+      isViewNode store config node = true ∧ isViewLeaf store config node = .ok true := by
+    by_cases gloasBlock : isGloasBlock store config head.root = true
+    · exact ⟨head, rfl, headTree, by simp [isViewNode, gloasBlock],
+        by simp [isViewLeaf, gloasBlock, childrenOk, bind, Except.bind, pure, Except.pure]⟩
+    have notGloas : isGloasBlock store config head.root = false := by simpa using gloasBlock
+    -- No block builds on the head's block.
+    have none : (store.blocks.toList.any fun (_, block) => block.parentRoot = head.root) =
+        false := by
+      rw [List.any_eq_false]
+      rintro ⟨root, block⟩ mem builds
+      have found : store.blocks[root]? = some block :=
+        Std.TreeMap.getElem?_eq_some_iff_exists_compare_eq_eq_and_mem_toList.mpr
+          ⟨root, Std.ReflCmp.compare_self, mem⟩
+      rcases shape with before | gloas | free
+      -- Before Gloas, a block that builds on the head would give it a child.
+      · have child := (Store.mem_getNodeChildren before childrenOk (child := ⟨root, .pending⟩)).mpr
+          ⟨rfl, block, found, by simpa using builds⟩
+        cases child
+      · exact absurd gloas gloasBlock
+      · exact free root block found (by simpa using builds)
+    obtain ⟨block, blockFound⟩ := known_of_isTreeNode headTree
+    exact ⟨⟨head.root, .pending⟩, rfl, isTreeNode_of_known blockFound (by simp),
+      by simp [isViewNode], by simp [isViewLeaf, notGloas, none, pure, Except.pure]⟩
+  obtain ⟨node, sameRoot, nodeTree, nodeShown, nodeLeaf⟩ := shownLeaf
   unfold chainHeads at listed
   rw [bind_ok_iff] at listed
   obtain ⟨leaves, leavesOk, listed⟩ := listed
-  have headLeaf : head ∈ leaves :=
-    mem_filterM_ok_of_test leavesOk (mem_treeNodes.mpr headTree)
-      (by simp [childrenOk, bind, Except.bind, pure, Except.pure])
+  have headLeaf : node ∈ leaves :=
+    mem_filterM_ok_of_test leavesOk (mem_viewNodes.mpr ⟨nodeTree, nodeShown⟩) nodeLeaf
   have rootIn : head.root ∈ (leaves.map (·.root)).eraseDups :=
-    List.mem_eraseDups.mpr (List.mem_map_of_mem headLeaf)
+    List.mem_eraseDups.mpr (sameRoot ▸ List.mem_map_of_mem headLeaf)
   obtain ⟨chainHead, chainHeadMem, step⟩ := exists_mem_of_mapM_ok listed rootIn
   simp only [bind_ok_iff, pure, Except.pure, Except.ok.injEq] at step
   obtain ⟨_, -, _, -, rfl⟩ := step
@@ -344,8 +427,8 @@ theorem chainHeads_head {head : ForkChoiceNode} {heads : List ChainHead}
 
 /-- The roots of the chain heads are those of the leaves, each once. -/
 private theorem chainHeads_roots {heads : List ChainHead}
-    (listed : chainHeads store optimistic = .ok heads) :
-    ∃ leaves, treeLeaves store = .ok leaves ∧
+    (listed : chainHeads config store optimistic = .ok heads) :
+    ∃ leaves, viewLeaves store config = .ok leaves ∧
       heads.map (·.root) = (leaves.map (·.root)).eraseDups := by
   unfold chainHeads at listed
   rw [bind_ok_iff] at listed
@@ -366,27 +449,40 @@ private theorem root_of_mem_blockNodes {root : Root} {node : ForkChoiceNode}
       rcases mem with rfl | rfl | rfl <;> rfl
   · rw [List.mem_singleton.mp mem]
 
-/-- A root is a chain head exactly when one of its nodes is a leaf of the tree. -/
+/-- A root is a chain head exactly when one of its shown nodes is a leaf of the shown tree. -/
 theorem mem_chainHeads_iff {heads : List ChainHead}
-    (listed : chainHeads store optimistic = .ok heads) (root : Root) :
-    root ∈ heads.map (·.root) ↔ ∃ node ∈ treeNodes store, node.root = root ∧
-      store.getNodeChildren node = .ok [] := by
+    (listed : chainHeads config store optimistic = .ok heads) (root : Root) :
+    root ∈ heads.map (·.root) ↔ ∃ node ∈ viewNodes store config, node.root = root ∧
+      isViewLeaf store config node = .ok true := by
   obtain ⟨leaves, leavesOk, roots⟩ := chainHeads_roots listed
   rw [roots, List.mem_eraseDups, List.mem_map]
   constructor
   · rintro ⟨node, mem, rfl⟩
-    refine ⟨node, mem_of_filterM_ok leavesOk mem, rfl, ?_⟩
-    have passes := passes_of_mem_filterM_ok leavesOk mem
-    simp only [bind_ok_iff, pure, Except.pure, Except.ok.injEq, List.isEmpty_iff] at passes
-    obtain ⟨_, childrenOk, rfl⟩ := passes
-    exact childrenOk
-  · rintro ⟨node, mem, rfl, childrenOk⟩
-    exact ⟨node, mem_filterM_ok_of_test leavesOk mem
-      (by simp [childrenOk, bind, Except.bind, pure, Except.pure]), rfl⟩
+    exact ⟨node, mem_of_filterM_ok leavesOk mem, rfl, passes_of_mem_filterM_ok leavesOk mem⟩
+  · rintro ⟨node, mem, rfl, leaf⟩
+    exact ⟨node, mem_filterM_ok_of_test leavesOk mem leaf, rfl⟩
+
+/-- A block before Gloas that another block builds on is no chain head, in a store of any fork. -/
+theorem chainHeads_preGloas_parent {heads : List ChainHead}
+    (listed : chainHeads config store optimistic = .ok heads) {root childRoot : Root}
+    {block child : BeaconBlock preset fork} (found : store.blocks[root]? = some block)
+    (early : blockFork config block < .glamsterdam)
+    (builds : store.blocks[childRoot]? = some child) (parent : child.parentRoot = root) :
+    root ∉ heads.map (·.root) := by
+  rw [mem_chainHeads_iff listed]
+  rintro ⟨node, -, rfl, leaf⟩
+  have below : ¬ .glamsterdam ≤ blockFork config block := Nat.not_le.mpr early
+  have notGloas : isGloasBlock store config node.root = false := by
+    simp [isGloasBlock, found, below]
+  -- The child block is in the store, so the single node of the block has a child.
+  have some : (store.blocks.toList.any fun (_, block) => block.parentRoot = node.root) = true :=
+    List.any_eq_true.mpr ⟨(childRoot, child),
+      Std.TreeMap.mem_toList_iff_getElem?_eq_some.mpr builds, by simp [parent]⟩
+  simp [isViewLeaf, notGloas, some, pure, Except.pure] at leaf
 
 /-- Each root is a chain head at most once. -/
 theorem chainHeads_nodup {heads : List ChainHead}
-    (listed : chainHeads store optimistic = .ok heads) : (heads.map (·.root)).Nodup := by
+    (listed : chainHeads config store optimistic = .ok heads) : (heads.map (·.root)).Nodup := by
   obtain ⟨leaves, -, roots⟩ := chainHeads_roots listed
   rw [roots]
   exact nodup_eraseDups _
@@ -402,23 +498,109 @@ theorem treeNodes_nodup : (treeNodes store).Nodup := by
     · simp
   · rw [← root_of_mem_blockNodes xMem, ← root_of_mem_blockNodes yMem, same]
 
-/-- The views follow the nodes of the tree, by root and by the status that the API names. -/
+/-- The views follow the nodes that the API shows, by root and by the status that it names. -/
 theorem nodeViews_nodes {views : List ForkChoiceNodeView}
     (made : nodeViews config store optimistic = .ok views) :
     views.map (fun view => (view.blockRoot, view.payloadStatus)) =
-      (treeNodes store).map fun node =>
-        (node.root, apiPayloadStatus fork node.payloadStatus) := by
+      (viewNodes store config).map fun node => (node.root, viewStatus store config node) := by
   unfold nodeViews at made
   refine map_of_mapM_ok (fun node view made => ?_) made
   simp only [nodeView, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at made
   obtain ⟨_, -, _, -, _, -, _, -, rfl⟩ := made
   rfl
 
-/-- A view gives the three counts of the payload committee for the block of its node. -/
+/-- The nodes of the tree with the root of a held block are the nodes of that block. -/
+private theorem treeNodes_filter_root {root : Root} (known : root ∈ store.blocks) :
+    (treeNodes store).filter (·.root = root) = blockNodes store root := by
+  -- A block's nodes carry its root, so only the block with that root keeps any.
+  have each : ∀ key, (blockNodes store key).filter (·.root = root) =
+      if key = root then blockNodes store root else [] := by
+    intro key
+    split
+    · rename_i same
+      subst same
+      exact List.filter_eq_self.mpr fun node mem => by simp [root_of_mem_blockNodes mem]
+    · rename_i other
+      exact List.filter_eq_nil_iff.mpr fun node mem => by simp [root_of_mem_blockNodes mem, other]
+  unfold treeNodes
+  rw [List.filter_flatMap]
+  simp only [each]
+  have mem : root ∈ store.blocks.keys := Std.TreeMap.mem_keys.mpr known
+  have nodup := store.blocks.nodup_keys
+  generalize store.blocks.keys = keys at mem nodup
+  induction keys with
+  | nil => cases mem
+  | cons key rest ih =>
+    rw [List.nodup_cons] at nodup
+    by_cases same : key = root
+    · subst same
+      -- The other keys differ from it, so they keep no node.
+      have none : rest.flatMap (fun other => if other = key then blockNodes store key else []) =
+          [] := List.flatMap_eq_nil_iff.mpr fun other mem => by
+        simp [show other ≠ key from fun same => nodup.1 (same ▸ mem)]
+      simp only [List.flatMap_cons, ↓reduceIte, none, List.append_nil]
+    · simp only [List.flatMap_cons, same, ↓reduceIte, List.nil_append]
+      exact ih ((List.mem_cons.mp mem).resolve_left fun h => same h.symm) nodup.2
+
+/-- The views of a held block name the statuses of its nodes that the API shows. -/
+theorem nodeViews_block {views : List ForkChoiceNodeView}
+    (made : nodeViews config store optimistic = .ok views) {root : Root}
+    (known : root ∈ store.blocks) :
+    (views.filter (·.blockRoot = root)).map (·.payloadStatus) =
+      ((blockNodes store root).filter (isViewNode store config)).map (viewStatus store config) := by
+  have pairs := congrArg (fun pairs => (pairs.filter (·.1 = root)).map Prod.snd)
+    (nodeViews_nodes made)
+  simp only [List.filter_map, List.map_map, Function.comp_def] at pairs
+  rw [← treeNodes_filter_root known, List.filter_filter, pairs, viewNodes, List.filter_filter]
+  congr 2
+  funext node
+  exact Bool.and_comm _ _
+
+/-- A block before Gloas has exactly one view, and it is full, whatever the fork of the store. -/
+theorem nodeViews_preGloas_block {views : List ForkChoiceNodeView}
+    (made : nodeViews config store optimistic = .ok views) {root : Root}
+    {block : BeaconBlock preset fork} (found : store.blocks[root]? = some block)
+    (early : blockFork config block < .glamsterdam) :
+    (views.filter (·.blockRoot = root)).map (·.payloadStatus) = [.full] := by
+  have known : root ∈ store.blocks := Std.TreeMap.mem_iff_isSome_getElem?.mpr (by simp [found])
+  have below : ¬ .glamsterdam ≤ blockFork config block := Nat.not_le.mpr early
+  have notGloas : isGloasBlock store config root = false := by
+    simp [isGloasBlock, found, below]
+  rw [nodeViews_block made known]
+  -- Only the pending node of the block is shown.
+  have shown : (blockNodes store root).filter (isViewNode store config) = [⟨root, .pending⟩] := by
+    unfold blockNodes
+    split
+    · split <;> simp [isViewNode, notGloas]
+    · simp [isViewNode]
+  simp [shown, viewStatus, notGloas]
+
+/-- A block of Gloas in a store from Gloas has exactly its pending and empty views.
+
+Then comes its full view, once its payload is verified. -/
+theorem nodeViews_gloas_block (gloas : .glamsterdam ≤ fork) {views : List ForkChoiceNodeView}
+    (made : nodeViews config store optimistic = .ok views) {root : Root}
+    {block : BeaconBlock preset fork} (found : store.blocks[root]? = some block)
+    (late : .glamsterdam ≤ blockFork config block) :
+    (views.filter (·.blockRoot = root)).map (·.payloadStatus) =
+      .pending :: .empty :: if store.isPayloadVerified gloas root then [.full] else [] := by
+  have known : root ∈ store.blocks := Std.TreeMap.mem_iff_isSome_getElem?.mpr (by simp [found])
+  have isGloas : isGloasBlock store config root = true := by
+    simp [isGloasBlock, found, gloas, late]
+  rw [nodeViews_block made known]
+  have all : (blockNodes store root).filter (isViewNode store config) = blockNodes store root :=
+    List.filter_eq_self.mpr fun node mem => by
+      simp [isViewNode, root_of_mem_blockNodes mem, isGloas]
+  rw [all]
+  simp only [blockNodes, gloas, ↓reduceDIte]
+  split <;> simp [viewStatus, isGloas]
+
+/-- A view gives the three counts of the payload committee for its block. -/
 theorem nodeView_ptcCounts {tally : Except ForkChoiceError VoteTally} {node : ForkChoiceNode}
     {view : ForkChoiceNodeView} (made : nodeView config store optimistic tally node = .ok view) :
     (view.payloadAttesterCount, view.payloadAvailabilityYesCount,
-      view.payloadDataAvailabilityYesCount) = ptcCounts store node.root := by
+      view.payloadDataAvailabilityYesCount) =
+        ptcCounts store config node.root := by
   simp only [nodeView, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at made
   obtain ⟨_, -, _, -, _, -, _, -, rfl⟩ := made
   rfl
@@ -427,32 +609,41 @@ theorem nodeView_ptcCounts {tally : Except ForkChoiceError VoteTally} {node : Fo
 
 The votes for on time are among the recorded votes. -/
 theorem ptcCounts_le (root : Root) :
-    (ptcCounts store root).1.toNat ≤ preset.PTC_SIZE.toNat ∧
-      (ptcCounts store root).2.1 ≤ (ptcCounts store root).1 ∧
-      (ptcCounts store root).2.2.toNat ≤ preset.PTC_SIZE.toNat := by
+    (ptcCounts store config root).1.toNat ≤ preset.PTC_SIZE.toNat ∧
+      (ptcCounts store config root).2.1 ≤ (ptcCounts store config root).1 ∧
+      (ptcCounts store config root).2.2.toNat ≤ preset.PTC_SIZE.toNat := by
   by_cases gloas : .glamsterdam ≤ fork
-  · simp only [ptcCounts, gloas, ↓reduceDIte]
-    generalize ((store.payloadTimelinessVote gloas)[root]?).getD _ = timely
-    generalize ((store.payloadDataAvailabilityVote gloas)[root]?).getD _ = available
-    have fits := preset.PTC_SIZE.toNat_lt
-    have voted := List.countP_le_length (p := (·.isSome)) (l := timely.toList)
-    have yes : timely.toList.countP (· == some true) ≤ timely.toList.countP (·.isSome) :=
-      List.countP_mono_left fun x _ h => by simp_all
-    have availableYes := List.countP_le_length (p := (· == some true)) (l := available.toList)
-    simp only [Vector.length_toList] at voted availableYes
-    refine ⟨?_, ?_, ?_⟩
-    · exact Nat.le_trans UInt64.toNat_ofNat_le voted
-    · rw [UInt64.le_iff_toNat_le]
-      simp only [UInt64.toNat_ofNat']
-      rw [Nat.mod_eq_of_lt (by omega), Nat.mod_eq_of_lt (by omega)]
-      exact yes
-    · exact Nat.le_trans UInt64.toNat_ofNat_le availableYes
+  · by_cases gloasBlock : isGloasBlock store config root = true
+    · simp only [ptcCounts, gloas, ↓reduceDIte, gloasBlock, ↓reduceIte]
+      generalize ((store.payloadTimelinessVote gloas)[root]?).getD _ = timely
+      generalize ((store.payloadDataAvailabilityVote gloas)[root]?).getD _ = available
+      have fits := preset.PTC_SIZE.toNat_lt
+      have voted := List.countP_le_length (p := (·.isSome)) (l := timely.toList)
+      have yes : timely.toList.countP (· == some true) ≤ timely.toList.countP (·.isSome) :=
+        List.countP_mono_left fun x _ h => by simp_all
+      have availableYes := List.countP_le_length (p := (· == some true)) (l := available.toList)
+      simp only [Vector.length_toList] at voted availableYes
+      refine ⟨?_, ?_, ?_⟩
+      · exact Nat.le_trans UInt64.toNat_ofNat_le voted
+      · rw [UInt64.le_iff_toNat_le]
+        simp only [UInt64.toNat_ofNat']
+        rw [Nat.mod_eq_of_lt (by omega), Nat.mod_eq_of_lt (by omega)]
+        exact yes
+      · exact Nat.le_trans UInt64.toNat_ofNat_le availableYes
+    · simp [ptcCounts, gloas, gloasBlock]
   · simp [ptcCounts, gloas]
 
-/-- Before Gloas the three counts are zero. -/
+/-- In a store before Gloas the three counts are zero. -/
 theorem ptcCounts_preGloas (before : fork < .glamsterdam) (root : Root) :
-    ptcCounts store root = (0, 0, 0) := by
+    ptcCounts store config root = (0, 0, 0) := by
   have later : ¬ .glamsterdam ≤ fork := Nat.not_le_of_lt before
-  simp only [ptcCounts, later, ↓reduceDIte]
+  simp [ptcCounts, later]
+
+/-- The three counts of a block before Gloas are zero, whatever the fork of the store. -/
+theorem ptcCounts_preGloas_block {root : Root} {block : BeaconBlock preset fork}
+    (found : store.blocks[root]? = some block) (early : blockFork config block < .glamsterdam) :
+    ptcCounts store config root = (0, 0, 0) := by
+  have below : ¬ .glamsterdam ≤ blockFork config block := Nat.not_le.mpr early
+  simp [ptcCounts, isGloasBlock, found, below]
 
 end EthLib.Consensus.BeaconApi

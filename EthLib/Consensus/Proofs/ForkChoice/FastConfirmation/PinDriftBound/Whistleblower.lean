@@ -357,7 +357,7 @@ theorem created_ceiling (h : Setting config checks g split fin pulled anc counte
   classical
   intro Z
   obtain ⟨z, pre, post, splitEq, zEarly, zFork, zCounted, inside, funded, hysteresis, reserve,
-    walk, -, ahead⟩ := Internal.created_start h electra tailC highC endEpochC
+    walk, -, ahead⟩ := Internal.created_start h tailC highC endEpochC
       activated absent
   obtain ⟨toFin⟩ := h.toFin
   obtain ⟨fromFin⟩ := h.fromFin
@@ -420,8 +420,9 @@ theorem created_ceiling (h : Setting config checks g split fin pulled anc counte
       (Internal.creditScan (fun _ => false) (fun s => decide (s = .deposits)) v.toNat highC pre) +
       (Internal.creditScan (fun _ => false) (fun s => decide (s = .consolidations)) v.toNat highC
         pre) := by
+    have noTopUp := Internal.topUpScan_of_electra pre electra zEarly highC v.toNat
     rw [hS]
-    exact walk
+    omega
   have splitScans := scan_deposits_consolidations_le v.toNat highC pre
   subst splitEq
   rw [Internal.grossScan_append, Internal.creditScan_append (fun _ => false) (fun s => decide (s ≠
@@ -613,7 +614,8 @@ private theorem created_active (h : Setting config checks g split fin pulled anc
         have := getCurrentEpoch_succ_lt_farFuture h.twoSlots a.state
         omega)
     obtain ⟨u, found, far, reached⟩ := Step.slashed_activated step
-      (Nat.le_trans electra (fork_le_of_chainSteps pre'.chainSteps)) bEarly h.caps
+      (Nat.le_trans h.altair (fork_le_of_chainSteps pre'.chainSteps))
+      bEarly h.caps
           (Internal.Setting.delay h) finite v.toNat
       (((shared.append fromFin).append pre').exit_activated h.genesis v.toNat) flag
     have := ahead a before u found far
@@ -767,7 +769,7 @@ private theorem whistle_core (h : Setting config checks g split fin pulled anc c
       exact Nat.div_le_div_right (le_min (Internal.created_charge h fromFin tailC
         (whistleExtra (pinTerms config pulled anc fin) tailC highC eventsC)
         (fun step member i created old foundA assigned =>
-          Internal.earlier_charge h electra tailC highC endEpochC replayedC step member i created
+          Internal.earlier_charge h tailC highC endEpochC replayedC step member i created
               old foundA
             assigned) step member i created flag) capped)
   have charged := Internal.slashing_charge h fromFin tailC highC endEpochC replayedC E cr regE
@@ -1088,9 +1090,10 @@ It holds the activation reserve at its start.
 
 No gross block credit reaches it before its activation, so a deposit or a consolidation pays it.
 
-A consolidation needs an entry of the finalized queue, whose target is inside that registry. -/
+A consolidation needs an entry of the finalized queue, whose target is inside that registry.
+
+Before Electra the deposit can be a block deposit. -/
 theorem created_deposit (h : Setting config checks g split fin pulled anc counted V)
-    (electra : .pectra ≤ fork)
     (fromFin : Run config checks ⟨fork, fin⟩ ⟨fork, split⟩) {eventsF : List (BalanceEvent preset)}
     (replayedF : fromFin.balanceEvents (getCurrentEpoch pulled).toNat = .ok eventsF)
     (tailC : Run config checks ⟨fork, split⟩ ⟨fork, counted⟩) (highC : ℕ)
@@ -1100,7 +1103,7 @@ theorem created_deposit (h : Setting config checks g split fin pulled anc counte
       w.activationEpoch ≠ FAR_FUTURE_EPOCH ∧ w.activationEpoch ≤ getCurrentEpoch counted)
     (absent : split.validators.data.size ≤ v.toNat) :
     0 < (Internal.creditScan (fun _ => false) (fun s => decide (s = .deposits)) v.toNat highC tailC)
-      := by
+      + Internal.topUpScan tailC highC v.toNat := by
   classical
   obtain ⟨toFin⟩ := h.toFin
   by_contra none
@@ -1108,7 +1111,7 @@ theorem created_deposit (h : Setting config checks g split fin pulled anc counte
   have finGrows : fin.validators.data.size ≤ split.validators.data.size :=
     registryGrows_of_chainSteps fromFin.chainSteps
   obtain ⟨_, pre, post, splitEq, -, -, -, -, funded, -, -, walk, noGross, -⟩ :=
-    Internal.created_start h electra tailC highC endEpochC activated absent
+    Internal.created_start h tailC highC endEpochC activated absent
   have positive := Internal.maxEffectiveBalance_pos h
   have consScan : (Internal.creditScan (fun _ => false) (fun s => decide (s = .consolidations))
     v.toNat
@@ -1120,6 +1123,9 @@ theorem created_deposit (h : Setting config checks g split fin pulled anc counte
   have consSplit := Internal.creditScan_append (fun _ => false) (fun s => decide (s =
     .consolidations))
     v.toNat highC pre post
+  have topUpSplit := Internal.creditScan_append (fun s => decide (s = .deposits)) (fun _ => false)
+    v.toNat highC pre post
+  unfold Internal.topUpScan at walk depZero
   have noCons := Internal.consAmt_zero h fromFin replayedF (pre.append post) highC
       endEpochC h.near
     replayedC v (dueAt_eq_zero_of_targets fin highC (toFin.pendingConsolidation_targets
@@ -1146,8 +1152,9 @@ theorem created_band (h : Setting config checks g split fin pulled anc counted V
       h)
     replayedF
   have deposit :=
-    Internal.created_deposit h electra fromFin replayedF' tailC highC endEpochC replayedC activated
+    Internal.created_deposit h fromFin replayedF' tailC highC endEpochC replayedC activated
         absent
+  rw [Internal.topUpScan_of_electra tailC electra h.early, Nat.add_zero] at deposit
   have positive : 0 < Internal.grossScan v.toNat highC tailC +
       (Internal.creditScan (fun _ => false) (fun s => decide (s = .deposits)) v.toNat highC tailC)
         := by
@@ -2657,7 +2664,6 @@ Each such position holds a validator at C, so it is a validator index.
 Its charge is due by C's epoch, and it is activated by R's epoch.
 -/
 private theorem charged_window (h : Setting config checks g split fin pulled anc counted V)
-    (electra : .pectra ≤ fork)
     (tailC : Run config checks ⟨fork, split⟩ ⟨fork, counted⟩) (T : Finset ℕ)
     (keys : ∀ i ∈ T, ¬ isActiveAt counted (getCurrentEpoch counted) i = true ∧
       ∃ c ∈ tailC.departureCharges, c.index = i) :
@@ -2689,7 +2695,7 @@ private theorem charged_window (h : Setting config checks g split fin pulled anc
   · obtain ⟨-, inactive, c, inRun, index⟩ := back v member
     exact ⟨c, inRun, index, (charge_due h tailC inactive inRun index).2.1⟩
   · rw [← Finset.card_image_of_injOn injective]
-    refine Internal.charged_count_of h electra tailC _ fun v member => ?_
+    refine Internal.charged_count_of h tailC _ fun v member => ?_
     obtain ⟨-, inactive, c, inRun, index⟩ := back v member
     exact ⟨(charge_due h tailC inactive inRun index).2.2,
       fun d dRun dIndex => (charge_due h tailC inactive dRun dIndex).2.1, c, inRun, index⟩
@@ -2698,7 +2704,6 @@ private theorem charged_window (h : Setting config checks g split fin pulled anc
 
 Each key the queues can exit adds a rounding band and gains at the largest rate. -/
 private theorem whistle_exited (h : Setting config checks g split fin pulled anc counted V)
-    (electra : .pectra ≤ fork)
     (tailC : Run config checks ⟨fork, split⟩ ⟨fork, counted⟩) (highC : ℕ) :
     -- A key of the split's registry counts here if it is unslashed at R.
     --
@@ -2856,7 +2861,7 @@ private theorem whistle_exited (h : Setting config checks g split fin pulled anc
       have rises : ∀ i ∈ T2, Internal.riseQ tailC highC i ≤ G := fun i _ => by
         rw [hG]
         exact Internal.riseQ_le h tailC highC i
-      obtain ⟨window, count⟩ := charged_window h electra tailC (T2 ∪ S3) inT
+      obtain ⟨window, count⟩ := charged_window h tailC (T2 ∪ S3) inT
       rw [Finset.sum_union apart] at window
       rw [Finset.card_union_of_disjoint apart] at count
       have riseSum : ∑ i ∈ T2, Internal.riseQ tailC highC i ≤ T2.card * G := by
@@ -3601,7 +3606,7 @@ theorem budget_whistle_of (h : Setting config checks g split fin pulled anc coun
   have cs := whistle_slack_createdSlashed h electra tailC highC endEpochC replayedC
   have whistSplit := (Finset.sum_filter_add_sum_filter_not (Internal.slashedOnC split counted)
     (fun i => i < split.validators.data.size) (fun i => Internal.whistC tailC highC i)).symm
-  have exited := whistle_exited h electra tailC highC
+  have exited := whistle_exited h tailC highC
   have free := whistle_free h electra high endEpoch fromFin replayedF tailC highC endEpochC
       replayedC
   -- the keys that R slashes pay `branchR`'s claim

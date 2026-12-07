@@ -288,11 +288,11 @@ theorem Run.slashed_withdrawable_eq {x y : ForkedBeaconState preset}
     before after).1 slashed assigned
   exact ⟨flag, same⟩
 
-/-- From Electra, a key that a step newly slashes was activated by the epoch of its start.
+/-- From Altair, a key that a step newly slashes was activated by the epoch of its start.
 
 The key is unslashed at the start, or absent from the registry there. -/
 theorem Step.slashed_activated {a b : ForkedBeaconState preset} (step : Step config checks a b)
-    (electra : .pectra ≤ a.fork) (early : b.fork < .glamsterdam)
+    (altair : .altair ≤ a.fork) (early : b.fork < .glamsterdam)
     (caps : CapOrder preset)
     (delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
     (finite : getCurrentEpoch a.state < FAR_FUTURE_EPOCH) (i : Nat)
@@ -305,6 +305,12 @@ theorem Step.slashed_activated {a b : ForkedBeaconState preset} (step : Step con
       v.activationEpoch.toNat ≤ (getCurrentEpoch a.state).toNat := by
   have capped := (CapStep.run (Run.nil.snoc step) caps).1
   have chain := step.chainStep
+  -- A step can assign an exit only to a key already activated by its starting epoch.
+  have assignedActivated : ∀ {v w : Validator}, a.state.validators.data[i]? = some v →
+      b.state.validators.data[i]? = some w → v.exitEpoch = FAR_FUTURE_EPOCH →
+      w.exitEpoch ≠ FAR_FUTURE_EPOCH → v.activationEpoch ≤ getCurrentEpoch a.state :=
+    fun found later unset set => chain.exit_assigned_activated altair found later unset set
+  clear altair
   obtain ⟨before, after⟩ : (a.state.validators.data[i]?.map (·.slashed)).getD false = false ∧
       (b.state.validators.data[i]?.map (·.slashed)).getD false = true := by
     simpa only [Bool.and_eq_true, Bool.not_eq_true'] using flip
@@ -343,9 +349,8 @@ theorem Step.slashed_activated {a b : ForkedBeaconState preset} (step : Step con
       have set := ((capped.withdrawal i v w found later).2 delay unslashed slashed).1
       have reached : v.activationEpoch ≤ getCurrentEpoch s := by
         by_cases unset : v.exitEpoch = FAR_FUTURE_EPOCH
-        -- A step can assign an exit only to a key already activated by its starting epoch.
-        · exact chain.exit_assigned_activated (Nat.le_trans (by decide) electra) found later unset
-            set
+        -- The step assigns the exit, so the key is activated at its start.
+        · exact assignedActivated found later unset set
         -- A key that has begun to exit at the start is activated there, by the hypothesis.
         · exact exited v found unset
       have bound : (getCurrentEpoch s).toNat < FAR_FUTURE_EPOCH.toNat :=

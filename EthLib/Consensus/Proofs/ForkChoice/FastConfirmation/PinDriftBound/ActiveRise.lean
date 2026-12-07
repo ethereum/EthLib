@@ -548,7 +548,7 @@ theorem budget_units (h : Setting config checks g split fin pulled anc counted V
   obtain ⟨dSC, -⟩ := newlySlashed_disjoint h
   obtain ⟨dCS, -⟩ := createdSlashed_disjoint h
   have credited := Internal.credited_classes_le h tailC highC
-  have five := card_previousOnlyKeys_le h electra tailC
+  have five := card_previousOnlyKeys_le h tailC
   -- The consolidation counts read the pulled epoch as their horizon.
   obtain ⟨eventsF', replayedF'⟩ := fromFin.balanceEvents_ok h.early (getCurrentEpoch pulled).toNat
   have replayedC' : tailC.balanceEvents (getCurrentEpoch pulled).toNat = .ok eventsC :=
