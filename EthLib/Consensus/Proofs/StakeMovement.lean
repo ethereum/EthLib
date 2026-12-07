@@ -179,7 +179,7 @@ private theorem slashedCaps_le {x : ForkedBeaconState preset} (early : x.fork < 
         have marked : v.slashed = true := by simpa [found] using flag
         simp [held, balanceAt, found, marked, live]
 
-/-- The active indices without a set slashed flag are the unslashed active indices. -/
+/-- Dropping the active indices whose slashed flag is set leaves the unslashed indices. -/
 private theorem unslashed_filter_eq {fork : Fork} (s : BeaconState preset fork) :
     (getActiveValidatorIndices s (getCurrentEpoch s)).toFinset.filter
         (fun i => ¬ (s.validators.data[i.toNat]?).map (·.slashed) = some true) =
