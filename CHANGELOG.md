@@ -2183,6 +2183,9 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, the contracts `ProposerSlashingReplay` and `AttesterSlashingReplay` (`Consensus/Proofs/DirectSafety/Apriori/Assembly.lean`) drop their hypothesis that the fork is before Gloas, and `reservedReplay_proposerSlashing` and `reservedReplay_attesterSlashing` prove them at every fork from Electra.
+  From Gloas a slashing also cancels the builder payments of the slashed proposer, which neither the slashing step nor the operation replay reads.
+
 - In Lean, the funding bounds hold at every fork: the churn of each epoch is at most the deposit cap `depositCapFor config gloas`, whose flag must be set from Gloas on.
   `depositCapFor` and `depositChurnLimit_le_depositCapFor` move from `GloasChurn.lean` to `Consensus/Proofs/DirectSafety/ChurnBounds.lean`, under the same names.
   `funding_step_of_run` (`IntervalBounds.lean`), `funding_slot` (`FundingSlot.lean`), `funding_epoch` (`FundingEpoch.lean`), `funding_pending_balances`, `funding_pending_funded_extra`, `funding_run_bound` and `funding_run_bound_of` (`IntervalFunding.lean`) and `funding_le_ceiling` (`Apriori/Branch.lean`) take the flag `gloas` and `gloas = false → … < .glamsterdam` in place of the hypothesis that the fork is before Gloas, and charge `depositCapFor config gloas` per epoch.
