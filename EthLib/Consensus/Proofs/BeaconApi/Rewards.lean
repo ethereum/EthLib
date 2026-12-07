@@ -1743,7 +1743,7 @@ theorem syncCommitteeRewards_reward_lt {altair : .altair ≤ fork ∧ fork < .pq
   rw [rewardEq]
   omega
 
-/-- When the sync committee rewards of a state from Altair compute, the answer is their JSON. -/
+/-- When the sync rewards of a state from Altair to Heze compute, the answer is their JSON. -/
 theorem syncCommitteeRewardsResponse_of_syncCommitteeRewards
     {altair : .altair ≤ fork ∧ fork < .pq}
     {aggregate : SyncAggregate preset} {ids : List ValidatorId}

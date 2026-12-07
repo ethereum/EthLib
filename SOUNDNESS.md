@@ -8475,7 +8475,7 @@ When both the quotient and the score bias are 1, an inactivity penalty is the ef
 A state built by hand can bring that product strictly between `2^63` and `2^64`, and the answer can then get the error of that check.
 No theorem states that case.
 A sync committee reward never leaves the range, and `syncCommitteeRewards_reward_lt` shows that each lies strictly between `-2^58` and `2^58`.
-So `syncCommitteeRewardsResponse_of_syncCommitteeRewards` shows that, from Altair, the answer serves every list of sync committee rewards that computes.
+So `syncCommitteeRewardsResponse_of_syncCommitteeRewards` shows that, from Altair to Heze, the answer serves every list of sync committee rewards that computes.
 `syncCommitteeRewardsResponse_ne_rewardOutOfRange` shows that it never gets the error of that check.
 
 The block rewards are in the same module, read from the state at the slot of the block, before it.
