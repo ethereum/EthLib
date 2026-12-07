@@ -12,7 +12,9 @@ A validator has one of nine statuses, in four coarse groups: pending, active, ex
 
 A builder has one of three statuses: pending, active, exited.
 
-The [API types] give each condition; two here are narrower, and SOUNDNESS.md records both.
+The [API types] give each condition.
+
+Two conditions here are narrower, and SOUNDNESS.md records both.
 
 SOUNDNESS.md records the points that the source leaves open.
 
@@ -101,7 +103,9 @@ def Holds (status : ValidatorStatus) (validator : Validator) (balance : Gwei) (e
   match status with
   -- The schema gives each condition, and they are not disjoint.
   --
-  -- Two are narrower here; with ordered epochs at most one holds (`validatorStatus_unique`).
+  -- Two are narrower here.
+  --
+  -- With ordered epochs at most one local condition holds.
   --
   -- Pending: epoch < activation epoch, with an eligibility epoch at the far future epoch.
   --
