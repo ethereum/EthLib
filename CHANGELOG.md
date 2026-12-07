@@ -2175,6 +2175,9 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, `Step.consolidationSites` and `Run.consolidationSites` (`Consensus/Proofs/Transition/DepartureQueue/Sites.lean`) also list, from Gloas, the states at which the consolidation requests of a full parent payload run.
+  Before Gloas they are unchanged, and every public theorem that reads them still assumes a fork before Gloas.
+
 - In Lean, the departure-queue frames hold at every fork from Electra, so these theorems drop their hypothesis that the fork is before Gloas (`… < .glamsterdam`): `processUpgrades_validators_of_electra` and `processUpgrades_retained_data` (`Consensus/Proofs/Transition/DepartureQueue/Frames.lean`), `advanceSlotAcross_consolidationQueue` (`Consensus/Proofs/Transition/DepartureQueue/Sites.lean`), `processRegistryUpdates_ok_of_electra` (`Consensus/Proofs/Transition/EpochUpdates.lean`), `step_decrease_of_regime` (`Consensus/Proofs/DirectSafety/Apriori/Contracts/FirstDrop.lean`), `reservedReplay_upgrades` (`Consensus/Proofs/DirectSafety/Apriori/Assembly.lean`) and `step_flip_not_slot` (`Consensus/Proofs/ForkChoice/FastConfirmation/PinDriftBound/ExitCharges.lean`).
   The upgrades to Gloas and Heze carry both departure queues, the registry, the balances and the pending consolidations.
 

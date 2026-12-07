@@ -150,7 +150,11 @@ private theorem exit_calls_le_window_electra_cap {x y : ForkedBeaconState preset
   have targetElectra := Nat.le_trans electra (fork_le_of_chainSteps tail.chainSteps)
   obtain ⟨exits, consolidations, firsts, matched, exitTrace, consolidationTrace,
     exitRates, consolidationRates, -, entries, bound, queue⟩ :=
-    run_indexedTrace_sites_cap tail electra early targetElectra cap exitCap exitSteps rates
+    run_indexedTrace_sites_cap tail electra targetElectra cap exitCap
+      (fun {u _} _ contained =>
+        let ⟨_, _, _, uEarly, _⟩ := Apriori.Internal.Run.contains_step_facts contained early
+        BeaconState.RegistryWithinLimit.indexable (u.state.validators.bound uEarly))
+      exitSteps rates
   have unqueued : consolidations.filterMap (·.entry) = [] :=
     List.filterMap_eq_nil_iff.mpr entries
   refine ⟨exits ++ consolidations, matched, fun _ => ?_, ?_, ?_⟩
