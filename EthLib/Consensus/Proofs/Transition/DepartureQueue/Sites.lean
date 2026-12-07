@@ -2518,14 +2518,6 @@ theorem Run.departureCharges_epoch_ge_start_of_lt_glamsterdam {x y : ForkedBeaco
           charge here
         omega
 
-/-- From Electra, every departure charge of a run exits a seed lookahead after the next epoch. -/
-theorem Run.departureCharges_epoch_ge_start {x y : ForkedBeaconState preset}
-    (tail : Run config checks x y) (_electra : .pectra ≤ x.fork)
-    (early : y.fork < .glamsterdam) :
-    ∀ c ∈ tail.departureCharges,
-      (getCurrentEpoch x.state).toNat + 1 + preset.MAX_SEED_LOOKAHEAD.toNat ≤ c.epoch :=
-  Run.departureCharges_epoch_ge_start_of_lt_glamsterdam tail early
-
 private theorem blockConsolidationSites_prefix {fork : Fork}
     {engine : ExecutionEngine preset fork} {s : BeaconState preset fork}
     {block : BeaconBlock preset fork} {sites : List (ForkedBeaconState preset)}

@@ -333,24 +333,34 @@ theorem slashing_quotient_of_electra
   have notBefore : ¬ x.fork < .pectra := Nat.not_lt_of_ge electra
   simp only [preElectraEpochs, notBefore, ↓reduceIte, minSlashingPenaltyQuotient, Nat.lt_irrefl,
     minSlashingPenaltyQuotient_of_electra later]
+/-- Let a step start at Electra or end before it, at any fork.
+
+Then no balance event of the step is the Electra upgrade crossing. -/
+theorem no_crossing_of_regime_any_fork
+    (shared : Run config checks g x) (pre : Run config checks x m)
+    (genesis : Genesis (config := config) (checks := checks) g) (caps : CapOrder preset)
+    (step : Step config checks m n) (regime : .pectra ≤ m.fork ∨ n.fork < .pectra)
+    (replayed : step.balanceEvents = .ok events) :
+    ∀ e ∈ events, e.source ≠ .crossing := by
+  have holds := (run_justified_separated (shared.append pre) genesis).1
+  intro e member crossing
+  have facts := step.balanceEvents_sites_any_fork holds caps.compounding replayed e member
+  have window := facts.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 crossing
+  rcases regime with later | before
+  · exact Nat.not_lt_of_ge later window.1
+  · exact Nat.not_lt_of_ge window.2 before
+
 /-- Let a step start at Electra or end before it.
 
 Then no balance event of the step is the Electra upgrade crossing. -/
 theorem no_crossing_of_regime
     (shared : Run config checks g x) (pre : Run config checks x m)
     (genesis : Genesis (config := config) (checks := checks) g) (caps : CapOrder preset)
-    (step : Step config checks m n) (early : n.fork < .glamsterdam)
+    (step : Step config checks m n) (_early : n.fork < .glamsterdam)
     (regime : .pectra ≤ m.fork ∨ n.fork < .pectra)
     (replayed : step.balanceEvents = .ok events) :
-    ∀ e ∈ events, e.source ≠ .crossing := by
-  have holds := (run_justified_separated (shared.append pre) genesis).1
-  intro e member crossing
-  have facts := step.balanceEvents_sites early holds caps.compounding replayed e member
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, crossingWindow⟩ := facts
-  have window := crossingWindow.2 crossing
-  rcases regime with later | before
-  · exact Nat.not_lt_of_ge later window.1
-  · exact Nat.not_lt_of_ge window.2 before
+    ∀ e ∈ events, e.source ≠ .crossing :=
+  no_crossing_of_regime_any_fork shared pre genesis caps step regime replayed
 /-- A guarded branch starts at Electra or ends before it. -/
 theorem regime_of_supported (shared : Run config checks g x)
     (tail : Run config checks x y) (supported : Supported shared tail high) :
@@ -384,8 +394,11 @@ private theorem slashing_quotient_le_of_regime (reached : Run config checks g u)
 private theorem regime_prefix (regime : .pectra ≤ x.fork ∨ y.fork < .pectra)
     (post : Run config checks m y) : .pectra ≤ x.fork ∨ m.fork < .pectra :=
   regime.imp_right fun before => Nat.lt_of_le_of_lt (fork_le_of_chainSteps post.chainSteps) before
-theorem short_window_of_guard
-    (guard : aprioriGuardAt config x high)
+/-- A state of a guarded branch is within half the slashings vector of the start.
+
+It holds for either value of the Gloas flag of the guard. -/
+theorem short_window_of_guardWith {gloas : Bool}
+    (guard : aprioriGuardAtWith config gloas x high)
     (endpoint : (getCurrentEpoch y.state).toNat ≤ high + 1)
     (rest : Run config checks m y) :
     (getCurrentEpoch m.state).toNat < (getCurrentEpoch x.state).toNat +
@@ -398,6 +411,15 @@ theorem short_window_of_guard
     preset.EPOCHS_PER_SLASHINGS_VECTOR.toNat / 2 at short
   simp only [UInt64.toNat_div, UInt64.reduceToNat]
   omega
+theorem short_window_of_guard
+    (guard : aprioriGuardAt config x high)
+    (endpoint : (getCurrentEpoch y.state).toNat ≤ high + 1)
+    (rest : Run config checks m y) :
+    (getCurrentEpoch m.state).toNat < (getCurrentEpoch x.state).toNat +
+      preset.EPOCHS_PER_SLASHINGS_VECTOR.toNat -
+        (preset.EPOCHS_PER_SLASHINGS_VECTOR / 2).toNat :=
+  short_window_of_guardWith guard endpoint rest
+
 private theorem prefix_account_regime
     (shared : Run config checks g x) (pre : Run config checks x outer)
     (genesis : Genesis (config := config) (checks := checks) g) (caps : CapOrder preset)

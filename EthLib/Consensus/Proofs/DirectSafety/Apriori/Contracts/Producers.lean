@@ -35,6 +35,28 @@ def FloorProducer : Prop := ∀ (shared : Run config checks g x) (tail : Run con
           preset.MAX_EFFECTIVE_BALANCE.toNat else max (effectiveAt x i) (actualBalanceAt x i)) /
         minSlashingPenaltyQuotient preset (preElectraEpochs config x high) else 0) +
       if FirstDown tail i then preset.EFFECTIVE_BALANCE_INCREMENT.toNat else 0
+/-- The balance floor of each key over a supported branch, with the Gloas flag `gloas`. -/
+def FloorProducerWith (gloas : Bool) : Prop :=
+  ∀ (shared : Run config checks g x) (tail : Run config checks x y) high,
+  SupportedWith gloas shared tail high → 2 ≤ preset.SLOTS_PER_EPOCH.toNat →
+  ∀ events, tail.balanceEvents high = .ok events →
+  ∀ i v w, x.state.validators.data[i]? = some v → y.state.validators.data[i]? = some w →
+    v.slashed = false → v.activationEpoch ≠ FAR_FUTURE_EPOCH →
+    high + 1 < w.exitEpoch.toNat →
+    effectiveAt x i ≤ effectiveAt y i + (effectiveAt x i - actualBalanceAt x i) +
+      (events.map (floorPenaltyDebit i)).sum +
+          (events.map (floorPartialDebit (UInt64.ofNat i))).sum +
+      (if w.slashed then
+        (if x.fork < .pectra then min (max (effectiveAt x i) (actualBalanceAt x i))
+          preset.MAX_EFFECTIVE_BALANCE.toNat else max (effectiveAt x i) (actualBalanceAt x i)) /
+        minSlashingPenaltyQuotient preset (preElectraEpochs config x high) else 0) +
+      if FirstDown tail i then preset.EFFECTIVE_BALANCE_INCREMENT.toNat else 0
+/-- The balance floor with the Gloas flag off gives the balance floor of a supported branch. -/
+theorem FloorProducerWith.toFloorProducer
+    (producer : FloorProducerWith (config := config) (checks := checks) (g := g) (x := x) (y := y)
+      false) :
+    FloorProducer (config := config) (checks := checks) (g := g) (x := x) (y := y) :=
+  fun shared tail high supported => producer shared tail high supported.toWith
 def SelectedReleaseProducer : Prop :=
   ∀ (shared : Run config checks g x) (tail : Run config checks x y) high,
   Supported shared tail high → 2 ≤ preset.SLOTS_PER_EPOCH.toNat →
@@ -79,41 +101,62 @@ def PenaltyProducer : Prop := ∀ (shared : Run config checks g x) (tail : Run c
       fun i => if (x.state.validators.data[i.toNat]?.map (·.slashed)).getD true then 0
         else floorPenaltyDebit i.toNat e).sum).sum ≤
       windowPenalties (config := config) x high (ix x y + 1)
-theorem floor_initial_le_reference (x : ForkedBeaconState preset) (high : Nat) :
-    stakeFloorAt config x high 0 ≤ referenceStake x := by
-  simp only [stakeFloorAt, stakeFloorAtWith, stakeFloorWith, stakeFloorPath, stakeFloorStart]
+/-- The first floor is at most the active stake at `x`, with or without Gloas. -/
+theorem floor_initial_le_referenceWith (gloas : Bool) (x : ForkedBeaconState preset)
+    (high : Nat) : stakeFloorAtWith config gloas x high 0 ≤ referenceStake x := by
+  simp only [stakeFloorAtWith, stakeFloorWith, stakeFloorPath, stakeFloorStart]
   exact Nat.le_trans (Nat.sub_le _ _) (Nat.le_trans (Nat.sub_le _ _)
     (Nat.le_trans (Nat.sub_le _ _) (Nat.le_trans (Nat.sub_le _ _)
       (Nat.le_trans (Nat.sub_le _ _) (Nat.le_trans (Nat.sub_le _ _) (Nat.sub_le _ _))))))
-/-- From Electra, the funded stake at `x` is at most the first ceiling. -/
-theorem funded_le_ceiling_initial {x : ForkedBeaconState preset} {high : Nat}
-    (electra : .pectra ≤ x.fork) : fundedStake x ≤ stakeCeilingAt config x high 0 := by
+theorem floor_initial_le_reference (x : ForkedBeaconState preset) (high : Nat) :
+    stakeFloorAt config x high 0 ≤ referenceStake x :=
+  floor_initial_le_referenceWith false x high
+/-- From Electra, the funded stake at `x` is at most the first ceiling, with or without Gloas. -/
+theorem funded_le_ceiling_initialWith {x : ForkedBeaconState preset} {high : Nat}
+    (electra : .pectra ≤ x.fork) (gloas : Bool) :
+    fundedStake x ≤ stakeCeilingAtWith config gloas x high 0 := by
   have zero : preElectraEpochs config x high = 0 := by
     have notBefore : ¬ x.fork < .pectra := Nat.not_lt_of_ge electra
     simp only [preElectraEpochs, notBefore, ↓reduceIte]
-  simp only [stakeCeilingAt, stakeCeilingAtWith, stakeCeilingWith, zero, Nat.lt_irrefl, ↓reduceIte]
+  simp only [stakeCeilingAtWith, stakeCeilingWith, zero, Nat.lt_irrefl, ↓reduceIte]
   omega
+/-- From Electra, the funded stake at `x` is at most the first ceiling. -/
+theorem funded_le_ceiling_initial {x : ForkedBeaconState preset} {high : Nat}
+    (electra : .pectra ≤ x.fork) : fundedStake x ≤ stakeCeilingAt config x high 0 :=
+  funded_le_ceiling_initialWith electra false
 private theorem reference_le_ceiling_initial
     (shared : Run config checks g x)
-    (genesis : Genesis (config := config) (checks := checks) g) (electra : .pectra ≤ x.fork) :
-    referenceStake x ≤ stakeCeilingAt config x high 0 :=
+    (genesis : Genesis (config := config) (checks := checks) g) (electra : .pectra ≤ x.fork)
+    (gloas : Bool) :
+    referenceStake x ≤ stakeCeilingAtWith config gloas x high 0 :=
   (funding_active_le x (run_justified_separated shared genesis).1.registryIndexable
     (shared.pubkeysDistinct genesis)).trans
-    (funded_le_ceiling_initial electra)
-theorem floor_le_initial (x : ForkedBeaconState preset) (high t : Nat) :
-    stakeFloorAt config x high t ≤ stakeFloorAt config x high 0 := by
+    (funded_le_ceiling_initialWith electra gloas)
+/-- The floor never rises along the window, with or without Gloas. -/
+theorem floor_le_initialWith (gloas : Bool) (x : ForkedBeaconState preset) (high t : Nat) :
+    stakeFloorAtWith config gloas x high t ≤ stakeFloorAtWith config gloas x high 0 := by
   induction t with
   | zero => exact Nat.le_refl _
   | succ t ih =>
     exact (Nat.sub_le _ _).trans ((Nat.sub_le _ _).trans ih)
+theorem floor_le_initial (x : ForkedBeaconState preset) (high t : Nat) :
+    stakeFloorAt config x high t ≤ stakeFloorAt config x high 0 :=
+  floor_le_initialWith false x high t
+/-- From Electra, the floor is at most the ceiling at each epoch, with or without Gloas. -/
+theorem floor_le_ceilingWith
+    (shared : Run config checks g x)
+    (genesis : Genesis (config := config) (checks := checks) g) (electra : .pectra ≤ x.fork)
+    (gloas : Bool) (t : Nat) :
+    stakeFloorAtWith config gloas x high t ≤ stakeCeilingAtWith config gloas x high t :=
+  (floor_le_initialWith gloas x high t).trans ((floor_initial_le_referenceWith gloas x high).trans
+    ((reference_le_ceiling_initial shared genesis electra gloas).trans
+      (ceilingAtWith_mono electra gloas high (Nat.zero_le t))))
 theorem floor_le_ceiling
     (shared : Run config checks g x)
     (genesis : Genesis (config := config) (checks := checks) g) (electra : .pectra ≤ x.fork)
     (t : Nat) :
     stakeFloorAt config x high t ≤ stakeCeilingAt config x high t :=
-  (floor_le_initial x high t).trans ((floor_initial_le_reference x high).trans
-    ((reference_le_ceiling_initial shared genesis electra).trans
-      (ceilingAt_mono electra high (Nat.zero_le t))))
+  floor_le_ceilingWith shared genesis electra false t
 theorem total_same_epoch {x y : ForkedBeaconState preset}
     (tail : Run config checks x y) (_electra : .pectra ≤ x.fork)
     (indexable : x.state.RegistryIndexable)
@@ -143,16 +186,17 @@ theorem total_same_epoch {x y : ForkedBeaconState preset}
   have amounts : total = initial := UInt64.toNat_inj.mp values
   simpa only [amounts] using initialOk
 
-theorem increment_le_reference
+/-- The increment is at most the active stake at a guarded start, with or without Gloas. -/
+theorem increment_le_referenceWith
     (shared : Run config checks g x)
     (genesis : Genesis (config := config) (checks := checks) g)
-    (aligned : MaxEffectiveBalancesAligned preset)
-    (guard : aprioriGuardAt config x high) :
+    (aligned : MaxEffectiveBalancesAligned preset) {gloas : Bool}
+    (guard : aprioriGuardAtWith config gloas x high) :
     preset.EFFECTIVE_BALANCE_INCREMENT.toNat ≤ referenceStake x := by
-  have positiveFloor : 0 < stakeFloorAt config x high 0 := by
+  have positiveFloor : 0 < stakeFloorAtWith config gloas x high 0 := by
     exact guard.2.2.2.2.2.2.2.2.2.2.2.1 0 (by omega)
   have positiveStake : 0 < referenceStake x :=
-    positiveFloor.trans_le (floor_initial_le_reference x high)
+    positiveFloor.trans_le (floor_initial_le_referenceWith gloas x high)
   have unique := (shared.pubkeysDistinct genesis)
   have inside : ∀ i ∈ getActiveValidatorIndices x.state (getCurrentEpoch x.state),
       i.toNat < x.state.validators.data.size := fun i member =>
@@ -175,14 +219,31 @@ theorem increment_le_reference
       (Nat.dvd_of_mod_eq_zero whole)
   exact Nat.le_of_dvd positiveStake divides
 
+theorem increment_le_reference
+    (shared : Run config checks g x)
+    (genesis : Genesis (config := config) (checks := checks) g)
+    (aligned : MaxEffectiveBalancesAligned preset)
+    (guard : aprioriGuardAt config x high) :
+    preset.EFFECTIVE_BALANCE_INCREMENT.toNat ≤ referenceStake x :=
+  increment_le_referenceWith shared genesis aligned guard
+
+/-- From Electra, the increment is at most the first ceiling, with or without Gloas. -/
+theorem ceiling_unit_of_guardWith
+    (shared : Run config checks g x)
+    (genesis : Genesis (config := config) (checks := checks) g)
+    (aligned : MaxEffectiveBalancesAligned preset) (electra : .pectra ≤ x.fork) {gloas : Bool}
+    (guard : aprioriGuardAtWith config gloas x high) :
+    preset.EFFECTIVE_BALANCE_INCREMENT.toNat ≤ stakeCeilingAtWith config gloas x high 0 :=
+  (increment_le_referenceWith shared genesis aligned guard).trans
+    (reference_le_ceiling_initial shared genesis electra gloas)
+
 theorem ceiling_unit_of_guard
     (shared : Run config checks g x)
     (genesis : Genesis (config := config) (checks := checks) g)
     (aligned : MaxEffectiveBalancesAligned preset) (electra : .pectra ≤ x.fork)
     (guard : aprioriGuardAt config x high) :
     preset.EFFECTIVE_BALANCE_INCREMENT.toNat ≤ stakeCeilingAt config x high 0 :=
-  (increment_le_reference shared genesis aligned guard).trans
-    (reference_le_ceiling_initial shared genesis electra)
+  ceiling_unit_of_guardWith shared genesis aligned electra guard
 def retainedFundingPotential {fork : Fork} (x : ForkedBeaconState preset)
     (s : BeaconState preset fork) (queue : List PendingConsolidation) (cutoff : Epoch) : Nat :=
   ∑ i ∈ Finset.range s.validators.data.size,
@@ -715,8 +776,10 @@ private theorem penaltyParts_le {first sync factor weight root : Nat}
     Nat.mul_div_mul_left _ _ (by decide : 0 < 16)] at joined
   exact joined
 
-/-- The penalties of one rewards pass and the sync debits of its epoch fit `lambda_t`. -/
-theorem epoch_penalty_envelope
+/-- The penalties of one rewards pass and the sync debits of its epoch fit `lambda_t`.
+
+It holds with or without Gloas. -/
+theorem epoch_penalty_envelopeWith {gloas : Bool}
     {fork : Fork} {state : BeaconState preset fork} {total : Gwei} {x : ForkedBeaconState preset}
     {high t : Nat} (altair : .altair ≤ fork) (indexable : state.RegistryIndexable)
     {rewarded : BalanceReplay preset fork}
@@ -732,21 +795,21 @@ theorem epoch_penalty_envelope
     --
     -- `W_t` is the ceiling `T_plus_t` plus `Y`.
     (weight : (∑ j ∈ S, eligibleWeight state j) ≤
-      stakeCeilingAt config x high t + slashedUnwithdrawnStake x)
+      stakeCeilingAtWith config gloas x high t + slashedUnwithdrawnStake x)
     -- The total active balance `T` lies between `T_minus_t` and `W_t`.
-    (floor : stakeFloorAt config x high t ≤ total.toNat)
-    (totalLe : total.toNat ≤ stakeCeilingAt config x high t + slashedUnwithdrawnStake x)
-    (positive : 0 < stakeFloorAt config x high t)
+    (floor : stakeFloorAtWith config gloas x high t ≤ total.toNat)
+    (totalLe : total.toNat ≤ stakeCeilingAtWith config gloas x high t + slashedUnwithdrawnStake x)
+    (positive : 0 < stakeFloorAtWith config gloas x high t)
     (divisor : 0 < inactivityPenaltyDivisor preset config)
     -- The sync debits of the epoch, times `28`, are at most the issuance envelope of `T`.
     {sync : Nat} (syncLe : sync * 28 ≤ preset.epochIssuanceBeforeAltair total.toNat) :
     (∑ j ∈ S, (rewarded.2.map (penaltyDebit j)).sum) + sync ≤
       epochPenalty preset config (startInactivityScore config x)
-        (stakeCeilingAt config x high t + slashedUnwithdrawnStake x) (stakeFloorAt config x high t)
-            t := by
+        (stakeCeilingAtWith config gloas x high t + slashedUnwithdrawnStake x)
+        (stakeFloorAtWith config gloas x high t) t := by
   have bound := passPenalties_le altair indexable replayed active S inside scores
-  generalize stakeCeilingAt config x high t + slashedUnwithdrawnStake x = cap at *
-  generalize stakeFloorAt config x high t = lower at *
+  generalize stakeCeilingAtWith config gloas x high t + slashedUnwithdrawnStake x = cap at *
+  generalize stakeFloorAtWith config gloas x high t = lower at *
   have rootPositive : 0 < lower.sqrt := Nat.sqrt_pos.mpr positive
   have roots := Nat.sqrt_le_sqrt floor
   have quotient : inactivityPenaltyDivisor preset config ≤ config.INACTIVITY_SCORE_BIAS.toNat *
@@ -779,22 +842,55 @@ theorem epoch_penalty_envelope
   unfold epochPenalty
   omega
 
-/-- The sync debits of an epoch with no rewards pass fit `lambda_t` alone.
+/-- The penalties of one rewards pass and the sync debits of its epoch fit `lambda_t`. -/
+theorem epoch_penalty_envelope
+    {fork : Fork} {state : BeaconState preset fork} {total : Gwei} {x : ForkedBeaconState preset}
+    {high t : Nat} (altair : .altair ≤ fork) (indexable : state.RegistryIndexable)
+    {rewarded : BalanceReplay preset fork}
+    -- The pass is replayed from `state`, after the update of the scores, over a set `S` of keys.
+    (replayed : replayRewards (config := config) (state, []) = .ok rewarded)
+    (active : getTotalActiveBalance state = .ok total) (S : Finset Nat)
+    (inside : ∀ j ∈ S, j < state.validators.data.size)
+    -- Each score of `S` is at most `sigma + bias * (t + 1)`.
+    (scores : ∀ j ∈ S, ∀ score : UInt64,
+      (state.inactivityScores altair).data[j]? = some score →
+        score.toNat ≤ startInactivityScore config x + config.INACTIVITY_SCORE_BIAS.toNat * (t + 1))
+    -- The eligible stake of `S` is at most `W_t`.
+    --
+    -- `W_t` is the ceiling `T_plus_t` plus `Y`.
+    (weight : (∑ j ∈ S, eligibleWeight state j) ≤
+      stakeCeilingAt config x high t + slashedUnwithdrawnStake x)
+    -- The total active balance `T` lies between `T_minus_t` and `W_t`.
+    (floor : stakeFloorAt config x high t ≤ total.toNat)
+    (totalLe : total.toNat ≤ stakeCeilingAt config x high t + slashedUnwithdrawnStake x)
+    (positive : 0 < stakeFloorAt config x high t)
+    (divisor : 0 < inactivityPenaltyDivisor preset config)
+    -- The sync debits of the epoch, times `28`, are at most the issuance envelope of `T`.
+    {sync : Nat} (syncLe : sync * 28 ≤ preset.epochIssuanceBeforeAltair total.toNat) :
+    (∑ j ∈ S, (rewarded.2.map (penaltyDebit j)).sum) + sync ≤
+      epochPenalty preset config (startInactivityScore config x)
+        (stakeCeilingAt config x high t + slashedUnwithdrawnStake x) (stakeFloorAt config x high t)
+            t :=
+  epoch_penalty_envelopeWith altair indexable replayed active S inside scores weight floor totalLe
+    positive divisor syncLe
+
+/-- The sync debits of an epoch with no rewards pass fit `lambda_t` alone, with or without Gloas.
 
 The total active balance `T` is at most `W_t`, and so is the floor `T_minus_t`.
 
 No lower bound of `T` is needed: `sqrt T * sqrt L` is at most the larger of `T` and `L`. -/
-theorem sync_penalty_envelope {x : ForkedBeaconState preset} {high t total sync : Nat}
+theorem sync_penalty_envelopeWith {gloas : Bool} {x : ForkedBeaconState preset}
+    {high t total sync : Nat}
     (syncLe : sync * 28 ≤ preset.epochIssuanceBeforeAltair total)
-    (totalLe : total ≤ stakeCeilingAt config x high t + slashedUnwithdrawnStake x)
-    (lowerLe : stakeFloorAt config x high t ≤ stakeCeilingAt config x high t +
+    (totalLe : total ≤ stakeCeilingAtWith config gloas x high t + slashedUnwithdrawnStake x)
+    (lowerLe : stakeFloorAtWith config gloas x high t ≤ stakeCeilingAtWith config gloas x high t +
           slashedUnwithdrawnStake x)
-    (positive : 0 < stakeFloorAt config x high t) :
+    (positive : 0 < stakeFloorAtWith config gloas x high t) :
     sync ≤ epochPenalty preset config (startInactivityScore config x)
-      (stakeCeilingAt config x high t + slashedUnwithdrawnStake x) (stakeFloorAt config x high t)
-          t := by
-  generalize stakeCeilingAt config x high t + slashedUnwithdrawnStake x = cap at *
-  generalize stakeFloorAt config x high t = lower at *
+      (stakeCeilingAtWith config gloas x high t + slashedUnwithdrawnStake x)
+      (stakeFloorAtWith config gloas x high t) t := by
+  generalize stakeCeilingAtWith config gloas x high t + slashedUnwithdrawnStake x = cap at *
+  generalize stakeFloorAtWith config gloas x high t = lower at *
   have product : total.sqrt * lower.sqrt ≤ cap := by
     rcases Nat.le_total total lower with low | low
     · exact (Nat.mul_le_mul_right _ (Nat.sqrt_le_sqrt low)).trans ((Nat.sqrt_le _).trans lowerLe)
@@ -805,6 +901,18 @@ theorem sync_penalty_envelope {x : ForkedBeaconState preset} {high t total sync 
   unfold epochPenalty
   exact parts.trans (Nat.le_add_right _ _)
 
+
+/-- The sync debits of an epoch with no rewards pass fit `lambda_t` alone. -/
+theorem sync_penalty_envelope {x : ForkedBeaconState preset} {high t total sync : Nat}
+    (syncLe : sync * 28 ≤ preset.epochIssuanceBeforeAltair total)
+    (totalLe : total ≤ stakeCeilingAt config x high t + slashedUnwithdrawnStake x)
+    (lowerLe : stakeFloorAt config x high t ≤ stakeCeilingAt config x high t +
+          slashedUnwithdrawnStake x)
+    (positive : 0 < stakeFloorAt config x high t) :
+    sync ≤ epochPenalty preset config (startInactivityScore config x)
+      (stakeCeilingAt config x high t + slashedUnwithdrawnStake x) (stakeFloorAt config x high t)
+          t :=
+  sync_penalty_envelopeWith syncLe totalLe lowerLe positive
 end
 
 end EthLib.Consensus.DirectSafety.Apriori.Internal

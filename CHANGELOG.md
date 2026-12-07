@@ -9,6 +9,14 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, the stake floor of a branch from Electra holds on a supported branch with the Gloas flag, so also past Gloas (part of [#5627](https://github.com/ethereum/EthLib/issues/5627)).
+  `floor_all_runs_electraWith` (new, `Consensus/Proofs/DirectSafety/Apriori/Penalties.lean`) takes the flag `gloas` and the guard read with it; at every state `u` of the window with `gloas = false → u.fork < .glamsterdam` and, from Gloas, at most `2^40` keys, the total active balance is at least `stakeFloorAtWith config gloas x high` at its epoch.
+  `floorProducer_provedWith`, `penaltyProducer_electraWith`, `issuance_electraWith` and `ceilingFloor_electraWith` (new) state the producers on `SupportedWith gloas`, and `floor_by_epoch_inductionWith` (new) is the epoch induction of the floor for any condition on states and either flag; `FloorProducerWith` (new, `Apriori/Contracts/Producers.lean`) is `FloorProducer` on `SupportedWith gloas`, and `FloorProducerWith.toFloorProducer` gives the old one with the flag off.
+  `activeStake_le_ceilingOn`, `activeStake_prefix_witnessOn` (new, `Apriori/Ceiling.lean`), `stepTotal_le_ceilingOn` and `stopped_joint_budget_of_ceilingOn` (new, `Apriori/Contracts/Ledger.lean`) ask for the floor only at the states `u` that lead to the end `y` of the branch: the floor callback also receives a run from `u` to `y`.
+  `segment_events_cases_any_fork`, `run_cuts_of_additive_any_fork`, `run_cuts_le_any_fork`, `no_crossing_of_regime_any_fork` and `window_split` (new) drop the premise that the branch ends before Gloas.
+  Also, `segment_events_cases_any_fork` drops the conjunct `u.fork < .glamsterdam` from its conclusion, `run_cuts_of_additive_any_fork` asks the cost to add only on runs that reach the end of the branch, and `window_split` drops the bound on the departure charges of the rest, which `window_cut` still states.
+  Each previous name keeps its statement and follows from its new form.
+
 - In Lean, the partial withdrawal funding and the joint departure budget of a branch hold at every fork from Electra (part of [#5627](https://github.com/ethereum/EthLib/issues/5627)).
   `PartialCostGloas` (new, `Consensus/Proofs/DirectSafety/DepartureQueue/PartialFunding.lean`) is what a cost of balance events pays from Gloas: nothing after a parent without its payload, and at most the selected entries read after the builders after a full parent; `partialCostGloas_all` and `partialCostGloas_key` prove it for the partial debits of all keys and of one key.
   `run_partial_queue_net_any_fork`, `run_partial_queue_trace_any_fork` and `run_joint_partial_window_cap` (new) state `run_partial_queue_net`, `run_partial_queue_trace` and `run_joint_partial_window` at every fork: the net form given `PartialCostGloas` from Gloas, the trace with the flag `gloas` set, and the window with an exit cap that each step's exit churn stays within; each takes a registry that each step can index.
@@ -2270,6 +2278,8 @@ Not yet released.
 
 
 ### Changes that break callers
+
+- In Lean, `DirectSafety.Run.departureCharges_epoch_ge_start` (`Consensus/Proofs/Transition/DepartureQueue/Sites.lean`) is removed: `Run.departureCharges_epoch_ge_start_of_lt_glamsterdam` states it with no premise on the first fork, and every caller uses it.
 
 - In Lean, the block credits of the fast confirmation rule's pin drift are read at every fork before Gloas, with the block deposits apart, and its departure charge epochs drop Electra (part of [#2056](https://github.com/ethereum/EthLib/issues/2056)).
   Before Electra a block deposit credits its key at once; from Electra it only queues.
