@@ -2243,7 +2243,9 @@ private theorem floor_bound_of_guards {g x y : ForkedBeaconState preset}
       rw [← life.exitEpoch assigned]
       exact later
   obtain ⟨last, _, _, debt, _, z, located, _, _, path⟩ :=
-    FloorTrace.run shared tail genesis caps (by omega) early high endEpoch (UInt64.ofNat i) v
+    FloorTrace.run shared tail genesis caps (by omega)
+      (registry_small_of_early early) high endEpoch
+      (UInt64.ofNat i) v
       (by rwa [back]) unslashed activated (min (effectiveAt x i) (actualBalanceAt x i))
       (base x i) (minSlashingPenaltyQuotient preset (preElectraEpochs config x high))
       (by rw [back]; exact Nat.min_le_left _ _)
