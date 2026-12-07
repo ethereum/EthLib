@@ -349,14 +349,17 @@ theorem staticStep_accessStorageKey (evm : Evm fork Meter) (address : Address) (
     by rw [h], accessesLe_accessStorageKey evm address key, by rw [h], by rw [h]⟩
 
 omit [GasMeter Meter] in
-/-- A source of SETCODEFROM is valid in a frame exactly when it is valid with more reads. -/
+/-- A source of SETCODEFROM is valid in a frame exactly when it is valid with more reads.
+
+The two frames count the same accounts as created before the message. -/
 theorem validSource_of_readsMore {a b : Evm fork Meter} (h : a.state.ReadsMore b.state)
+    (earlier : b.message.txEnv.createdEarlier = a.message.txEnv.createdEarlier)
     (source : Address) : validSource b source = validSource a source := by
   unfold validSource
-  simp only [h.getAccountOptional, h.getCode, h.createdAccounts]
+  simp only [h.getAccountOptional, h.getCode, h.createdAccounts, earlier]
 
 omit [GasMeter Meter] in
-/-- A valid source of SETCODEFROM exists, holds code, and was not created in the transaction. -/
+/-- A valid source of SETCODEFROM exists, holds code, and is not created in the state. -/
 theorem validSource_eq_true {evm : Evm fork Meter} {source : Address}
     (h : validSource evm source = .ok true) :
     (evm.state.getAccount source).codeHash ≠ State.EMPTY_CODE_HASH ∧
@@ -377,7 +380,26 @@ theorem validSource_eq_true {evm : Evm fork Meter} {source : Address}
       | ok code =>
         simp only [hc, bind, Except.bind, Except.mapError, pure, Except.pure, Except.ok.injEq,
           Bool.and_eq_true, decide_eq_true_eq, ne_eq] at h
-        exact ⟨hne, h.2, code, rfl, h.1⟩
+        exact ⟨hne, h.1.2, code, rfl, h.1.1⟩
+
+omit [GasMeter Meter] in
+/-- A valid source of SETCODEFROM is not among the accounts that its environment counts as created.
+
+From Hegotá, a system call counts there the accounts that earlier calls at its position created. -/
+theorem not_mem_createdEarlier_of_validSource {evm : Evm fork Meter} {source : Address}
+    (h : validSource evm source = .ok true) : source ∉ evm.message.txEnv.createdEarlier := by
+  unfold validSource at h
+  split at h
+  · cases h
+  · split at h
+    · cases h
+    · rename_i account _ _
+      cases hc : evm.state.getCode account.codeHash with
+      | error e => simp [hc, bind, Except.bind, Except.mapError] at h
+      | ok code =>
+        simp only [hc, bind, Except.bind, Except.mapError, pure, Except.pure, Except.ok.injEq,
+          Bool.and_eq_true, decide_eq_true_eq] at h
+        exact h.2
 
 /-- An exceptional halt is a static step. -/
 theorem staticStep_exceptionalHalt (evm : Evm fork Meter) (e : EvmError) :

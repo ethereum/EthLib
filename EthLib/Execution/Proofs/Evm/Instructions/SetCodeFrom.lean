@@ -284,15 +284,18 @@ private theorem setcodefromStep_start {evm after : Evm fork Meter}
 omit [GasMeter Meter] in
 /-- A frame whose state differs from another by at most one read agrees with it on accounts.
 
-It also agrees on pending code hashes and on the validity of each source. -/
+It also agrees on pending code hashes.
+
+When both count the same accounts as created before the message, it agrees on each source. -/
 private theorem readsAtMostOne {e2 evm : Evm fork Meter}
     (h : e2.state = evm.state ∨ ∃ d, e2.state = evm.state.recordAccountRead d) :
     (∀ a, e2.state.getAccount a = evm.state.getAccount a) ∧
       (∀ a, e2.state.getAccountOptional a = evm.state.getAccountOptional a) ∧
       e2.state.pendingCode = evm.state.pendingCode ∧
-      ∀ a, validSource e2 a = validSource evm a := by
-  rcases h with h | ⟨d, h⟩ <;> refine ⟨fun a => ?_, fun a => ?_, ?_, fun a => ?_⟩ <;>
-    (try unfold validSource) <;> rw [h] <;> rfl
+      (e2.message.txEnv.createdEarlier = evm.message.txEnv.createdEarlier →
+        ∀ a, validSource e2 a = validSource evm a) := by
+  rcases h with h | ⟨d, h⟩ <;> refine ⟨fun a => ?_, fun a => ?_, ?_, fun hm a => ?_⟩ <;>
+    (try unfold validSource) <;> (try rw [hm]) <;> rw [h] <;> rfl
 
 /-- A SETCODEFROM that goes on with a valid source records its code hash for the current account.
 
@@ -320,6 +323,7 @@ theorem setcodefromStep_of_valid {evm popped checked after : Evm fork Meter} {wo
   rw [hcheck, Except.ok.injEq, Prod.mk.injEq] at hc'
   obtain ⟨-, rfl⟩ := hc'
   obtain ⟨hacct, -, -, hvs⟩ := readsAtMostOne hs2
+  replace hvs := hvs (by rw [hm2])
   -- The pop leaves the stack that the step goes on with.
   have hk2 : popped.stack.val = e2.stack.val :=
     (List.cons.inj ((popWord_eq_ok hpop).1.symm.trans hk2)).2
@@ -328,7 +332,8 @@ theorem setcodefromStep_of_valid {evm popped checked after : Evm fork Meter} {wo
   · simp [exceptionalHalt] at hok
   obtain ⟨valid, hv, h⟩ := Base.bind_ok_iff.mp h
   -- The check reads only the state, which the read of the source extends.
-  rw [validSource_of_readsMore (staticStep_recordAccountRead e2 _).tracker, hvs, hvalid,
+  rw [validSource_of_readsMore (staticStep_recordAccountRead e2 _).tracker
+    (by rw [(staticStep_recordAccountRead e2 _).message]), hvs, hvalid,
     Except.ok.injEq] at hv
   subst hv
   simp only [Bool.not_true, Bool.false_eq_true, ↓reduceIte] at h
@@ -414,7 +419,7 @@ theorem setcodefromStep_of_invalid {evm popped checked after : Evm fork Meter} {
     (h : setcodefromStep fork evm = .ok after) (hok : after.error = none) :
     after.state = checked.state.recordAccountRead (toAddressMasked word) ∧
       after.stack.val = 0 :: popped.stack.val := by
-  rcases setcodefromStep_start h with ⟨c, e, -, rfl⟩ | ⟨w, e2, -, hs2, -, hk2, hpc, h⟩
+  rcases setcodefromStep_start h with ⟨c, e, -, rfl⟩ | ⟨w, e2, -, hs2, hm2, hk2, hpc, h⟩
   · simp [exceptionalHalt] at hok
   obtain ⟨popped', checked', own', hp', hc', hst⟩ := hpc
   rw [hpop, Except.ok.injEq, Prod.mk.injEq] at hp'
@@ -422,6 +427,7 @@ theorem setcodefromStep_of_invalid {evm popped checked after : Evm fork Meter} {
   rw [hcheck, Except.ok.injEq, Prod.mk.injEq] at hc'
   obtain ⟨-, rfl⟩ := hc'
   obtain ⟨-, -, -, hvs⟩ := readsAtMostOne hs2
+  replace hvs := hvs (by rw [hm2])
   -- The pop leaves the stack that the step goes on with.
   have hk2 : popped.stack.val = e2.stack.val :=
     (List.cons.inj ((popWord_eq_ok hpop).1.symm.trans hk2)).2
@@ -430,7 +436,8 @@ theorem setcodefromStep_of_invalid {evm popped checked after : Evm fork Meter} {
   · simp [exceptionalHalt] at hok
   obtain ⟨valid, hv, h⟩ := Base.bind_ok_iff.mp h
   -- The check reads only the state, which the read of the source extends.
-  rw [validSource_of_readsMore (staticStep_recordAccountRead e2 _).tracker, hvs] at hv
+  rw [validSource_of_readsMore (staticStep_recordAccountRead e2 _).tracker
+    (by rw [(staticStep_recordAccountRead e2 _).message]), hvs] at hv
   rw [hinvalid, Except.ok.injEq] at hv
   subst hv
   simp only [Bool.not_false, ↓reduceIte] at h
@@ -470,6 +477,7 @@ theorem setcodefromStep_charges {evm after : Evm fork Meter} {word : U256} {rest
   rcases setcodefromStep_start h with ⟨c, e, -, rfl⟩ | ⟨w, e2, hg2, hs2, hm2, hk2, -, h⟩
   · simp [exceptionalHalt] at hok
   obtain ⟨hacct, -, hpend, hvs⟩ := readsAtMostOne hs2
+  replace hvs := hvs (by rw [hm2])
   rw [hstack] at hk2
   obtain ⟨rfl, -⟩ := List.cons.inj hk2
   refine ⟨e2.gas, hg2, ?_⟩
@@ -478,7 +486,8 @@ theorem setcodefromStep_charges {evm after : Evm fork Meter} {word : U256} {rest
   · simp [exceptionalHalt] at hok
   obtain ⟨valid, hv, h⟩ := Base.bind_ok_iff.mp h
   -- The check reads only the state, which the read of the source extends.
-  rw [validSource_of_readsMore (staticStep_recordAccountRead e2 _).tracker, hvs] at hv
+  rw [validSource_of_readsMore (staticStep_recordAccountRead e2 _).tracker
+    (by rw [(staticStep_recordAccountRead e2 _).message]), hvs] at hv
   rw [hv]
   cases valid with
   | false =>

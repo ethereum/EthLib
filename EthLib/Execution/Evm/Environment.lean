@@ -7,6 +7,7 @@ public import EthLib.Base.U256
 public import EthLib.Cryptography.Kzg.Types
 public import EthLib.Execution.Evm.FrameContext
 public import EthLib.Execution.Fees.BlobBaseFee
+public import Std.Data.ExtTreeSet
 
 /-!
 # `Evm.Environment`
@@ -136,6 +137,12 @@ structure TransactionEnvironment (fork : Fork) where
   precompiles : Address → Option Address := some
   /-- The frame that runs, for a frame transaction of EIP-8141, or none for any other. -/
   frame : Option FrameView := none
+  /-- The accounts that count as created in the transaction before its message runs.
+
+  From Hegotá, a system call carries those that the earlier calls at its position created.
+
+  Only the check of a source of SETCODEFROM reads them. -/
+  createdEarlier : Std.ExtTreeSet Address := ∅
 
 /-- Whether the code runs in the pure context of a proof frame, at every call depth.
 

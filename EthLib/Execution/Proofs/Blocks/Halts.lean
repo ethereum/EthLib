@@ -61,8 +61,9 @@ theorem error_processMessageCall {Meter : Type} [GasMeter Meter] [LawfulGasMeter
 
 /-- The error that a system call records, when it returns, does not abort. -/
 theorem error_systemCall {env : BlockEnvironment fork} {block : State.BlockState}
-    {target : Address} {data : ByteArray} {out : SystemCallOutput}
-    (h : systemCall env block target data = .ok out) {e : EvmError} (he : out.error = some e) :
+    {created : Std.ExtTreeSet Address} {target : Address} {data : ByteArray}
+    {out : SystemCallOutput} (h : systemCall env block created target data = .ok out)
+    {e : EvmError} (he : out.error = some e) :
     e.aborts = false := by
   rw [systemCall_unfold] at h
   dsimp only at h
@@ -93,8 +94,8 @@ private theorem leaves (config : ChainConfig) (env : BlockEnvironment fork)
   join _ _ _ _ _ _ _ h := by cases h
   withdraw _ _ _ _ _ _ _ h := by cases h
   code _ _ _ _ _ _ _ h := by cases h
-  call _ _ _ _ _ _ _ _ h := by cases h
-  call_failed _ _ _ _ _ hout _ he _ _ h := by cases h; exact error_systemCall hout he
+  call _ _ _ _ _ _ _ _ _ h := by cases h
+  call_failed _ _ _ _ _ _ hout _ he _ _ h := by cases h; exact error_systemCall hout he
   rewards _ _ _ _ _ _ h := by cases h
 
 /-- The frame transactions of a block body fail for no system call.

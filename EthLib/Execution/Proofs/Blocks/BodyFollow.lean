@@ -135,7 +135,7 @@ theorem keepsFollowable_rebuildReady {fork : Fork} (hfork : .dencun ≤ fork)
       (RebuildState.ofBlock ready.code ready.delegations)
       (fun _ _ _ hp hm => hp.setNonceOne hm) h
     exact ⟨valid.parent, valid.rebuildReady ready, valid.followable ready.plain⟩
-  · intro block target data out ready h
+  · intro block created target data out ready h
     have valid := systemCall_rebuildState hsd ready.code ready.delegations h
     exact ⟨valid.parent, valid.rebuildReady ready, valid.followable ready.plain⟩
   · intro gas block tx included out ready apart _ h

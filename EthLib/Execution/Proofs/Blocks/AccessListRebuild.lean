@@ -84,9 +84,9 @@ structure KeepsFollowable (env : BlockEnvironment fork) (P : BlockState → Prop
   /-- The nonces of EIP-8253, at the first block of Hegotá. -/
   bump : ∀ block tx, P block → bumpNonces fork block env.zeroNonceAccounts = .ok tx →
     KeepsIf P W block tx
-  /-- Each system call. -/
-  systemCall : ∀ block target data out, P block →
-    systemCall env block target data = .ok out → KeepsIf P W block out.state
+  /-- Each system call, with any accounts that earlier calls at its position created. -/
+  systemCall : ∀ block created target data out, P block →
+    systemCall env block created target data = .ok out → KeepsIf P W block out.state
   /-- Each transaction that enters the block. -/
   transaction : ∀ gas block tx included out, P block → T block tx →
     checkInclusion env.chainId env gas (.ofBlock block) tx = .ok included →
@@ -169,7 +169,7 @@ private theorem startSystemCalls_tracks {env : BlockEnvironment fork} {P : Block
       mid.builder.index = body0.builder.index := by
     by_cases hDencun : .dencun ≤ fork
     · obtain ⟨out, hOut, hJoin⟩ := hFirst hDencun
-      obtain ⟨h₁, h₂, h₃, h₄⟩ := BodyState.join_keeps (hkeep.systemCall _ _ _ _ hP hOut) hJoin
+      obtain ⟨h₁, h₂, h₃, h₄⟩ := BodyState.join_keeps (hkeep.systemCall _ _ _ _ _ hP hOut) hJoin
       exact ⟨h₁, hbody.2.1.trans h₂,
         fun hwipes h => h₃ hwipes (hbody.2.2.1 (hwipes.of_clearsLe h₂) h), h₄.trans hbody.2.2.2⟩
     · obtain rfl := hNoFirst hDencun
@@ -177,7 +177,7 @@ private theorem startSystemCalls_tracks {env : BlockEnvironment fork} {P : Block
   by_cases hPectra : .pectra ≤ fork
   · obtain ⟨out, hOut, hJoin⟩ := hSecond hPectra
     obtain ⟨h₁, h₂, h₃, h₄⟩ :=
-      BodyState.join_keeps (hkeep.systemCall _ _ _ _ hmid.1 hOut) hJoin
+      BodyState.join_keeps (hkeep.systemCall _ _ _ _ _ hmid.1 hOut) hJoin
     exact ⟨h₁, hmid.2.1.trans h₂,
       fun hwipes h => h₃ hwipes (hmid.2.2.1 (hwipes.of_clearsLe h₂) h), h₄.trans hmid.2.2.2⟩
   · rw [hNoSecond hPectra]
@@ -259,7 +259,8 @@ private theorem readRequests_tracks {env : BlockEnvironment fork} {P : BlockStat
       (fun s c s' hs hs' => ?_) ⟨hP, fun _ h => h, fun _ h => h⟩ hread
     obtain ⟨out, hOut, hJoin, -⟩ := readRequest_eq_ok hs'
     obtain ⟨h₁, h₂, h₃, -⟩ :=
-      BodyState.join_keeps (hkeep.systemCall _ _ _ _ hs.1 (checkedSystemCall_ok hOut).2.1) hJoin
+      BodyState.join_keeps (hkeep.systemCall _ _ _ _ _ hs.1
+        (checkedSystemCall_ok hOut).2.1) hJoin
     exact ⟨h₁, hs.2.1.trans h₂, fun hwipes h => h₃ hwipes (hs.2.2 (hwipes.of_clearsLe h₂) h)⟩
   · rw [readRequests_of_lt_pectra (Nat.lt_of_not_le hPectra)] at hread
     cases hread

@@ -19,12 +19,17 @@ Each EIP states its call in its section on block processing or on the system cal
 - [EIP-8282][eip-8282], the builder deposit and exit contracts, in Last Call
 - [EIP-8037][eip-8037], the reservoir of state gas, in Last Call
 
+From Hegotá, an account created by a call counts as created in each later call at its position.
+
+[EIP-8298][eip-8298] states that rule in its section on the deferred effect.
+
 [eip-4788]: https://eips.ethereum.org/EIPS/eip-4788#block-processing
 [eip-2935]: https://eips.ethereum.org/EIPS/eip-2935#block-processing
 [eip-7002]: https://eips.ethereum.org/EIPS/eip-7002#system-call
 [eip-7251]: https://eips.ethereum.org/EIPS/eip-7251#system-call
 [eip-8037]: https://eips.ethereum.org/EIPS/eip-8037#system-contracts-and-system-transactions
 [eip-8282]: https://eips.ethereum.org/EIPS/eip-8282#request-queue-and-system-call
+[eip-8298]: https://github.com/ethereum/EIPs/blob/06f4e92ed06a8a123e39df4e437119583b621e86/EIPS/eip-8298.md#deferred-effect
 -/
 
 @[expose] public section
@@ -70,16 +75,33 @@ def SystemCallOutput.block (output : SystemCallOutput) : BlockState :=
 
 It comes from the system address, with 30,000,000 gas and no value.
 
-Its code is empty until the call reads the code of `target`. -/
-def systemMessage {fork : Fork} (env : BlockEnvironment fork) (target : Address)
-    (data : ByteArray) : Message fork where
+Its code is empty until the call reads the code of `target`.
+
+The set `created` holds the accounts that the earlier calls at the same position created. -/
+def systemMessage {fork : Fork} (env : BlockEnvironment fork) (created : Std.ExtTreeSet Address)
+    (target : Address) (data : ByteArray) : Message fork where
   blockEnv := env
   -- EIP-4788: the call runs as `SYSTEM_ADDRESS`.
   --
   -- The price per gas is the base fee, which no EIP states.
+  --
+  -- EIP-8298, from Hegotá: the calls at one block access index act like one frame transaction.
+  --
+  -- For the rules of that EIP, each call is one of its frames.
+  --
+  -- An account created in one of them counts as created in each of them.
+  --
+  -- The access list rules of EIP-8298 apply per position, as the builder of the list does.
+  --
+  -- The EIP does not say whether warm accesses, original values and transient storage are shared.
+  --
+  -- This specification keeps them per call: each call starts from the block state (choice).
+  --
+  -- Only the check of a source of SETCODEFROM reads the accounts that earlier calls created.
   txEnv := { origin := SYSTEM_ADDRESS
              gasPrice := if h : .london ≤ fork then env.baseFeePerGas h else 0
-             blobVersionedHashes := fun _ => [] }
+             blobVersionedHashes := fun _ => []
+             createdEarlier := if fork ≥ .hegota then created else ∅ }
   caller := SYSTEM_ADDRESS
   target := some target
   currentTarget := target
@@ -123,14 +145,17 @@ def systemSubstate {fork : Fork} (env : BlockEnvironment fork) (target : Address
 
 /-- Make a system call to `target` with the data `data`, on the block state `block` at `fork`.
 
+The set `created` holds the accounts that the earlier calls at the same position created.
+
 It runs in the monad `M`, and the observer sees each event of the run of its frames.
 
 A call that fails leaves the block state as it was, and its logs enter no receipt. -/
 @[specialize]
 def systemCallWith {fork : Fork} {M : Type → Type} [Monad M] [MonadExceptOf EvmError M]
     (observe : TransactionObserver M fork) (env : BlockEnvironment fork) (block : BlockState)
-    (target : Address) (data : ByteArray) : M SystemCallOutput := do
-  let message := systemMessage env target data
+    (created : Std.ExtTreeSet Address) (target : Address) (data : ByteArray) :
+    M SystemCallOutput := do
+  let message := systemMessage env created target data
   let state := TransactionState.ofBlock block
   -- The call runs as the message of a transaction, from the accesses of its start.
   --
@@ -153,14 +178,17 @@ def systemCallWith {fork : Fork} {M : Type → Type} [Monad M] [MonadExceptOf Ev
 
 /-- Make a system call to `target` with the data `data`, on the block state `block` at `fork`.
 
+The set `created` holds the accounts that the earlier calls at the same position created.
+
 It is the call with no observer, in the monad of errors.
 
 A call that fails leaves the block state as it was.
 
 It fails only with an error that aborts the whole execution, such as missing code. -/
 def systemCall {fork : Fork} (env : BlockEnvironment fork) (block : BlockState)
-    (target : Address) (data : ByteArray) : Except EvmError SystemCallOutput :=
-  systemCallWith (fun _ => pure ()) env block target data
+    (created : Std.ExtTreeSet Address) (target : Address) (data : ByteArray) :
+    Except EvmError SystemCallOutput :=
+  systemCallWith (fun _ => pure ()) env block created target data
 
 /-- The code of the account at `target`, in the block state `block`. -/
 def codeAt (block : BlockState) (target : Address) : Except EvmError ByteArray :=
@@ -173,8 +201,11 @@ The frames run in the monad `M`, and the body runs in the monad `N`.
 
 Nothing checks that its runs are those of this specification: `ofRun` and `none` give them. -/
 structure BodyObserver (M N : Type → Type) (fork : Fork) where
-  /-- Make a system call to a target with some data, on a block state. -/
-  systemCall : BlockEnvironment fork → BlockState → Address → ByteArray → M SystemCallOutput
+  /-- Make a system call to a target with some data, on a block state.
+
+  The set holds the accounts that the earlier calls at the same position created. -/
+  systemCall : BlockEnvironment fork → BlockState → Std.ExtTreeSet Address → Address →
+    ByteArray → M SystemCallOutput
   /-- Run a transaction that may enter the block, on a block state. -/
   runTransaction : BlockEnvironment fork → BlockState → Included → Transaction →
     (Address → Option Address) → LiftedRules → M TransactionOutput
@@ -211,19 +242,21 @@ def BodyObserver.none {fork : Fork} : BodyObserver (Except EvmError) (Except Blo
 
 /-- Make a system call that must succeed, to `target` with the data `data`.
 
+The set `created` holds the accounts that the earlier calls at the same position created.
+
 It runs in the monad `N`, with the runs of the observer.
 
 The block is invalid when the contract has no code or the call fails. -/
 def checkedSystemCallWith {fork : Fork} {M N : Type → Type} [Monad M] [MonadExceptOf EvmError M]
     [Monad N] [MonadExceptOf BlockError N] (obs : BodyObserver M N fork)
-    (env : BlockEnvironment fork) (block : BlockState) (target : Address) (data : ByteArray) :
-    N SystemCallOutput := do
+    (env : BlockEnvironment fork) (block : BlockState) (created : Std.ExtTreeSet Address)
+    (target : Address) (data : ByteArray) : N SystemCallOutput := do
   let code ← obs.abort (liftExcept (codeAt block target))
   -- EIP-7002: a block whose request contract has no code is invalid.
   --
   -- EIP-7251 says the same; EIP-8282 says it of either of its contracts.
   if code.size = 0 then throw (.systemContractEmpty target)
-  let out ← obs.abort (obs.systemCall env block target data)
+  let out ← obs.abort (obs.systemCall env block created target data)
   -- EIP-7002 and EIP-7251: a call that fails or returns an error makes the block invalid.
   --
   -- EIP-8282: a failed system call to either of its contracts makes the block invalid.
@@ -233,12 +266,15 @@ def checkedSystemCallWith {fork : Fork} {M N : Type → Type} [Monad M] [MonadEx
 
 /-- Make a system call that must succeed, to `target` with the data `data`.
 
+The set `created` holds the accounts that the earlier calls at the same position created.
+
 It is the call with no observer, in the monad of errors.
 
 The block is invalid when the contract has no code or the call fails. -/
 def checkedSystemCall {fork : Fork} (env : BlockEnvironment fork) (block : BlockState)
-    (target : Address) (data : ByteArray) : Except BlockError SystemCallOutput :=
-  checkedSystemCallWith .none env block target data
+    (created : Std.ExtTreeSet Address) (target : Address) (data : ByteArray) :
+    Except BlockError SystemCallOutput :=
+  checkedSystemCallWith .none env block created target data
 
 /-! ## The body of a block -/
 
@@ -248,22 +284,32 @@ structure BodyState where
   block : BlockState
   /-- The builder of the block access list. -/
   builder : AccessListBuilder
+  /-- The accounts that the calls at the current position created so far.
+
+  From Hegotá, a system call there counts them as created. -/
+  created : Std.ExtTreeSet Address
 
 /-- The body before it runs, on the block state `block`, at position 0. -/
-def BodyState.init (block : BlockState) : BodyState := ⟨block, .init block⟩
+def BodyState.init (block : BlockState) : BodyState := ⟨block, .init block, ∅⟩
 
-/-- Begin the position `index` of the body, from the block state so far. -/
+/-- Begin the position `index` of the body, from the block state so far.
+
+No call at the new position has created an account yet. -/
 def BodyState.beginIndex (body : BodyState) (index : Nat) : BodyState :=
   -- From Fusaka, no position of a checked block wraps in this conversion to 32 bits.
-  { body with builder := body.builder.beginIndex (UInt32.ofNat index) body.block }
+  { body with
+    builder := body.builder.beginIndex (UInt32.ofNat index) body.block
+    created := ∅ }
 
 /-- The body once a call that ends with the state `tx` joins it.
 
-The builder records the call, then its writes join the block. -/
+The builder records the call, then its writes join the block.
+
+The accounts that the call created join those of its position. -/
 def BodyState.join (body : BodyState) (tx : TransactionState) :
     Except State.StateError BodyState := do
   let builder ← body.builder.recordTransaction tx
-  return ⟨tx.incorporateTxIntoBlock.parent, builder⟩
+  return ⟨tx.incorporateTxIntoBlock.parent, builder, body.created ∪ tx.createdAccounts⟩
 
 /-! ## The calls of a block -/
 
@@ -319,7 +365,7 @@ def startSystemCallsWith {fork : Fork} {M N : Type → Type} [Monad M] [MonadExc
   --
   -- Without code at `BEACON_ROOTS_ADDRESS`, the call fails silently: no check here.
   let body ← if h : BEACON_ROOTS_CONTRACT.since ≤ fork then do
-      let out ← obs.systemCall env body.block BEACON_ROOTS_CONTRACT.address
+      let out ← obs.systemCall env body.block body.created BEACON_ROOTS_CONTRACT.address
         ⟨(env.parentBeaconBlockRoot h).toArray⟩
       liftExcept ((body.join out.state).mapError EvmError.state)
     else pure body
@@ -329,7 +375,7 @@ def startSystemCallsWith {fork : Fork} {M N : Type → Type} [Monad M] [MonadExc
   --
   -- As for the beacon roots, a missing contract makes the call fail silently: no check here.
   if HISTORY_STORAGE_CONTRACT.since ≤ fork then do
-    let out ← obs.systemCall env body.block HISTORY_STORAGE_CONTRACT.address
+    let out ← obs.systemCall env body.block body.created HISTORY_STORAGE_CONTRACT.address
       ⟨parentHash.toArray⟩
     liftExcept ((body.join out.state).mapError EvmError.state)
   else pure body
@@ -376,7 +422,7 @@ def readRequestWith {fork : Fork} {M N : Type → Type} [Monad M] [MonadExceptOf
   -- EIP-7002: a call to `WITHDRAWAL_REQUEST_PREDEPLOY_ADDRESS` as `SYSTEM_ADDRESS`, with no data.
   --
   -- EIP-7251 and EIP-8282 call their contracts the same way.
-  let out ← checkedSystemCallWith obs env state.1.block contract.2 .empty
+  let out ← checkedSystemCallWith obs env state.1.block state.1.created contract.2 .empty
   let body ← liftExcept ((state.1.join out.state).mapError BlockError.state)
   -- EIP-7002: the requests come in the exact order in which the contract dequeues them.
   --

@@ -214,15 +214,16 @@ theorem applyTransactions_nonce_lt {env : BlockEnvironment fork} {body : BodySta
 
 /-- From Cancun, a system call keeps every account above a nonce. -/
 theorem systemCall_nonceAbove {env : BlockEnvironment fork} {block : BlockState}
-    {target : Address} {data : ByteArray} {out : SystemCallOutput} {address : Address} {n : Nat}
+    {created : Std.ExtTreeSet Address} {target : Address} {data : ByteArray}
+    {out : SystemCallOutput} {address : Address} {n : Nat}
     -- The system calls run code, but only from Cancun, where no nonce above 0 drops.
-    (hd : .dencun ≤ fork) (h : systemCall env block target data = .ok out)
+    (hd : .dencun ≤ fork) (h : systemCall env block created target data = .ok out)
     (above : NonceAbove fork n ((TransactionState.ofBlock block).getAccount address)) :
     NonceAbove fork n (out.state.getAccount address) := by
   have before : fork < .dencun → False := fun hlt => absurd hd (Nat.not_le.mpr hlt)
   -- The call runs one message, with either gas meter.
   have keeps : ∀ {Meter : Type} [GasMeter Meter] [LawfulGasMeter Meter] {call : CallOutput},
-      processMessageCall (Meter := Meter) env.chainId.toNat (systemMessage env target data)
+      processMessageCall (Meter := Meter) env.chainId.toNat (systemMessage env created target data)
         (.ofBlock block) (systemSubstate env target) = .ok call →
       NonceAbove fork n (call.state.getAccount address) := by
     intro Meter _ _ call hcall
@@ -240,7 +241,7 @@ theorem systemCall_nonceAbove {env : BlockEnvironment fork} {block : BlockState}
 /-- From Cancun, a system call that joins the body keeps every account above a nonce. -/
 private theorem join_systemCall_keepsNonces {env : BlockEnvironment fork} {body body' : BodyState}
     {target : Address} {data : ByteArray} {out : SystemCallOutput} (hd : .dencun ≤ fork)
-    (hcall : systemCall env body.block target data = .ok out)
+    (hcall : systemCall env body.block body.created target data = .ok out)
     (hjoin : body.join out.state = .ok body') : KeepsNonces fork body.block body'.block := by
   intro address n above
   rw [BodyState.getAccount_join hjoin]

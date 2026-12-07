@@ -215,12 +215,12 @@ theorem stateTransition_calls_agree {fork : Fork} {chain : BlockChain}
       -- The system calls run after the nonces of EIP-8253.
       (∃ bumped out mid out',
         bumpBody env (.init ⟨chain.state, ∅, ∅, ∅, ∅⟩) = .ok bumped ∧
-        systemCall env bumped.block BEACON_ROOTS_ADDRESS
+        systemCall env bumped.block bumped.created BEACON_ROOTS_ADDRESS
           ⟨(block.header.parentBeaconBlockRoot (Nat.le_trans (by decide) hFork)).toArray⟩ =
           .ok out ∧
         bumped.join out.state = .ok mid ∧
-        systemCall env mid.block HISTORY_STORAGE_ADDRESS ⟨block.header.parentHash.toArray⟩ =
-          .ok out' ∧
+        systemCall env mid.block mid.created HISTORY_STORAGE_ADDRESS
+          ⟨block.header.parentHash.toArray⟩ = .ok out' ∧
         -- Take a block state that agrees with that of each system call on what the list names.
         --
         -- A system call gives the same output there.
@@ -228,14 +228,14 @@ theorem stateTransition_calls_agree {fork : Fork} {chain : BlockChain}
         -- It leaves a state that agrees on what the list names.
         (∀ other,
           BlockState.AgreesOnList output.body.builder.build bumped.block other →
-          ∃ o, systemCall env other BEACON_ROOTS_ADDRESS
+          ∃ o, systemCall env other bumped.created BEACON_ROOTS_ADDRESS
               ⟨(block.header.parentBeaconBlockRoot (Nat.le_trans (by decide) hFork)).toArray⟩ =
               .ok o ∧ o = { out with state := o.state } ∧
             TransactionState.AgreesOnList output.body.builder.build bumped.block
               out.state o.state) ∧
         ∀ other, BlockState.AgreesOnList output.body.builder.build mid.block other →
-          ∃ o, systemCall env other HISTORY_STORAGE_ADDRESS ⟨block.header.parentHash.toArray⟩ =
-              .ok o ∧ o = { out' with state := o.state } ∧
+          ∃ o, systemCall env other mid.created HISTORY_STORAGE_ADDRESS
+              ⟨block.header.parentHash.toArray⟩ = .ok o ∧ o = { out' with state := o.state } ∧
             TransactionState.AgreesOnList output.body.builder.build mid.block out'.state o.state) ∧
       startSystemCalls env block.header.parentHash (.init ⟨chain.state, ∅, ∅, ∅, ∅⟩) = .ok body ∧
       applyTransactions env body block.transactions = .ok txOutput ∧
@@ -250,12 +250,14 @@ theorem stateTransition_calls_agree {fork : Fork} {chain : BlockChain}
             TransactionState.AgreesOnList output.body.builder.build txOutput.body.block tx tx') ∧
       ∀ j (hj : j < (requestContracts fork).length), ∃ mid out,
         ((requestContracts fork).take j).foldlM (readRequest env) (withdrawn, []) = .ok mid ∧
-        checkedSystemCall env mid.1.block (requestContracts fork)[j].2 .empty = .ok out ∧
+        checkedSystemCall env mid.1.block mid.1.created (requestContracts fork)[j].2 .empty =
+          .ok out ∧
         -- A call to a request contract gives the same output there.
         --
         -- It leaves a state that agrees on what the list names.
         ∀ other, BlockState.AgreesOnList output.body.builder.build mid.1.block other →
-          ∃ o, checkedSystemCall env other (requestContracts fork)[j].2 .empty = .ok o ∧
+          ∃ o, checkedSystemCall env other mid.1.created (requestContracts fork)[j].2 .empty =
+              .ok o ∧
             o = { out with state := o.state } ∧
             TransactionState.AgreesOnList output.body.builder.build mid.1.block
               out.state o.state := by

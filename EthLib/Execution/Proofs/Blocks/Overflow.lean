@@ -106,9 +106,9 @@ private theorem applyDaoFork_ne_balanceOverflow {tx : TransactionState}
 
 /-- A system call never overflows a balance when the supply of its block leaves room. -/
 private theorem systemCall_ne_balanceOverflow {env : BlockEnvironment fork} {block : BlockState}
-    {target : Address} {data : ByteArray}
+    {created : Std.ExtTreeSet Address} {target : Address} {data : ByteArray}
     (room : SupplyRoom fork (TransactionState.ofBlock block).supply) (other : Address) :
-    systemCall env block target data ≠ .error (.state (.balanceOverflow other)) := by
+    systemCall env block created target data ≠ .error (.state (.balanceOverflow other)) := by
   intro h
   simp only [systemCall_unfold] at h
   split at h <;>
@@ -118,8 +118,8 @@ private theorem systemCall_ne_balanceOverflow {env : BlockEnvironment fork} {blo
 
 /-- A system call keeps or lowers the supply of its block. -/
 private theorem supply_systemCall_le {env : BlockEnvironment fork} {block : BlockState}
-    {target : Address} {data : ByteArray} {out : SystemCallOutput}
-    (h : systemCall env block target data = .ok out) :
+    {created : Std.ExtTreeSet Address} {target : Address} {data : ByteArray}
+    {out : SystemCallOutput} (h : systemCall env block created target data = .ok out) :
     out.state.supply ≤ (TransactionState.ofBlock block).supply := by
   obtain ⟨log, burns⟩ := systemCall_systemCallBurns h
   have := burns.supply_eq
@@ -209,7 +209,7 @@ private theorem leaves (config : ChainConfig) (env : BlockEnvironment fork)
   -- The system calls keep or lower the supply, so each leaves room for the next.
   start _ low := StateErrorOf.not_aborted fun a =>
     startSystemCalls_ne_error (fun s => SupplyRoom fork (TransactionState.ofBlock s).supply)
-      (fun _ _ _ hroom => systemCall_ne_balanceOverflow hroom a)
+      (fun _ _ _ _ hroom => systemCall_ne_balanceOverflow hroom a)
       (fun b _ _ out _ _ => b.join_ne_error (Transactions.getCode_ne_balanceOverflow out.state · a))
       (fun _ _ _ _ _ hroom hout hjoin => hroom.mono (by
         rw [BodyState.supply_join hjoin]
@@ -255,8 +255,9 @@ private theorem leaves (config : ChainConfig) (env : BlockEnvironment fork)
   code _ _ _ := StateErrorOf.not_aborted fun a h => by
     obtain ⟨_, h, ⟨⟩⟩ := mapError_eq_error h
     exact Transactions.getCode_ne_balanceOverflow _ _ _ h
-  call _ _ _ high := StateErrorOf.not_aborted (systemCall_ne_balanceOverflow (room.mono (by omega)))
-  call_failed _ _ _ _ _ _ _ _ := fun ⟨_, h⟩ => by rcases h with h | h <;> cases h
+  call _ _ _ _ high :=
+    StateErrorOf.not_aborted (systemCall_ne_balanceOverflow (room.mono (by omega)))
+  call_failed _ _ _ _ _ _ _ _ _ := fun ⟨_, h⟩ => by rcases h with h | h <;> cases h
   -- A call to a request contract keeps or lowers the supply.
   call_inv _ _ _ _ _ high called joined := by
     rw [BodyState.supply_join joined]

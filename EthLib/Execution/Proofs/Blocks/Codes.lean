@@ -108,9 +108,10 @@ theorem BodyState.hasCodes_join {body body' : BodyState} {tx : TransactionState}
   exact Transactions.hasCodes_incorporateTxIntoBlock available
 
 /-- A system call on a block that holds every code keeps the code of each account available. -/
-theorem systemCall_hasCodes {env : BlockEnvironment fork} {block : BlockState} {target : Address}
-    {data : ByteArray} {out : SystemCallOutput} (available : HasCodes (.ofBlock block))
-    (h : systemCall env block target data = .ok out) : HasCodes out.state := by
+theorem systemCall_hasCodes {env : BlockEnvironment fork} {block : BlockState}
+    {created : Std.ExtTreeSet Address} {target : Address} {data : ByteArray}
+    {out : SystemCallOutput} (available : HasCodes (.ofBlock block))
+    (h : systemCall env block created target data = .ok out) : HasCodes out.state := by
   simp only [systemCall_unfold] at h
   split at h <;>
   · obtain ⟨call, hcall, h⟩ := bind_ok_iff.mp h
@@ -119,9 +120,9 @@ theorem systemCall_hasCodes {env : BlockEnvironment fork} {block : BlockState} {
 
 /-- A system call on a block that holds every code never aborts for a missing code. -/
 theorem systemCall_ne_missingCode (env : BlockEnvironment fork) {block : BlockState}
-    (target : Address) (data : ByteArray) (available : HasCodes (.ofBlock block))
-    (codeHash : Hash32) :
-    systemCall env block target data ≠ .error (.state (.missingCode codeHash)) := by
+    (created : Std.ExtTreeSet Address) (target : Address) (data : ByteArray)
+    (available : HasCodes (.ofBlock block)) (codeHash : Hash32) :
+    systemCall env block created target data ≠ .error (.state (.missingCode codeHash)) := by
   intro h
   simp only [systemCall_unfold] at h
   split at h <;>
@@ -164,7 +165,7 @@ private theorem applyTransactions_hasCodes {env : BlockEnvironment fork} {body :
 private theorem join_systemCall_hasCodes {env : BlockEnvironment fork} {body body' : BodyState}
     {target : Address} {data : ByteArray} {out : SystemCallOutput}
     (available : HasCodes (.ofBlock body.block))
-    (hcall : systemCall env body.block target data = .ok out)
+    (hcall : systemCall env body.block body.created target data = .ok out)
     (hjoin : body.join out.state = .ok body') : HasCodes (.ofBlock body'.block) :=
   BodyState.hasCodes_join hjoin (systemCall_hasCodes available hcall)
 
@@ -336,7 +337,8 @@ private theorem leaves (config : ChainConfig) (env : BlockEnvironment fork)
   dao_inv _ _ available h := daoTransfer_hasCodes available h
   start _ available := notMissing_aborted fun c =>
     startSystemCalls_ne_error (fun s => HasCodes (.ofBlock s))
-      (fun _ target data codes => systemCall_ne_missingCode env target data codes c)
+      (fun _ created target data codes =>
+        systemCall_ne_missingCode env created target data codes c)
       (fun b _ _ _ codes called h => by
         obtain ⟨_, hb⟩ := BodyState.join_ok_of_hasCodes b (systemCall_hasCodes codes called)
         rw [hb] at h
@@ -373,10 +375,10 @@ private theorem leaves (config : ChainConfig) (env : BlockEnvironment fork)
       rfl
     rw [hat] at h
     cases h
-  call _ target data available := notMissing_aborted (systemCall_ne_missingCode env target data
-    available)
-  call_failed _ _ _ _ _ _ _ _ := fun ⟨_, h⟩ => by rcases h with h | h | ⟨_, h⟩ <;> cases h
-  call_out _ _ _ _ available h := systemCall_hasCodes available h
+  call _ created target data available :=
+    notMissing_aborted (systemCall_ne_missingCode env created target data available)
+  call_failed _ _ _ _ _ _ _ _ _ := fun ⟨_, h⟩ => by rcases h with h | h | ⟨_, h⟩ <;> cases h
+  call_out _ _ _ _ _ available h := systemCall_hasCodes available h
   call_inv _ _ _ _ _ available called joined := join_systemCall_hasCodes available called joined
   rewards _ _ := notMissing_state fun _ => payRewards_ne_error nofun
 

@@ -522,14 +522,14 @@ theorem delegatedAddress_CODE : delegatedAddress CODE = none := by
 It writes the first 32 bytes of its data, padded with zeros, at the slot of the parent number.
 
 A block passes the hash of its parent as that data, by EIP-2935. -/
-theorem systemCall_set {env : BlockEnvironment fork} {block : State.BlockState} {data : ByteArray}
-    (hfork : .pectra ≤ fork)
+theorem systemCall_set {env : BlockEnvironment fork} {block : State.BlockState}
+    {created : Std.ExtTreeSet Address} {data : ByteArray} (hfork : .pectra ≤ fork)
     -- The account at the history storage address must hold the code of EIP-2935.
     (hcode : codeAt block HISTORY_STORAGE_ADDRESS = .ok CODE)
     -- The block number is at least 1 and less than `2^256`.
     (hnumber : 1 ≤ env.number) (hbound : env.number < 2 ^ 256) :
     -- The call succeeds with no output, whatever its data.
-    ∃ out, systemCall env block HISTORY_STORAGE_ADDRESS data = .ok out ∧ out.error = none ∧
+    ∃ out, systemCall env block created HISTORY_STORAGE_ADDRESS data = .ok out ∧ out.error = none ∧
       out.output = .empty ∧
       -- The storage of the contract is the storage after the data is set in the block.
       --
@@ -565,7 +565,7 @@ theorem startSystemCalls_of_empty {env : BlockEnvironment fork} {body mid : Body
     {out : SystemCallOutput} {parentHash : EthLib.Base.Hash32} (hfork : .pectra ≤ fork)
     -- The block lists no account for the nonces of EIP-8253.
     (hbump : env.zeroNonceAccounts.isEmpty = true)
-    (hbeacon : systemCall env body.block BEACON_ROOTS_ADDRESS
+    (hbeacon : systemCall env body.block body.created BEACON_ROOTS_ADDRESS
       ⟨(env.parentBeaconBlockRoot (Nat.le_trans (by decide) hfork)).toArray⟩ = .ok out)
     (hjoin : body.join out.state = .ok mid)
     (hcode : codeAt mid.block HISTORY_STORAGE_ADDRESS = .ok .empty) :

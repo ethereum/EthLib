@@ -179,17 +179,19 @@ theorem startSystemCalls_covers {env : BlockEnvironment fork} {parentHash : Hash
         bumpNonces fork body0.block env.zeroNonceAccounts = .ok tx ∧ body0.join tx = .ok body ∧
         body'.builder.Covers tx) ∧
       ∀ hDencun : .dencun ≤ fork, ∃ out mid,
-        systemCall env body.block BEACON_ROOTS_ADDRESS
+        systemCall env body.block body.created BEACON_ROOTS_ADDRESS
           ⟨(env.parentBeaconBlockRoot hDencun).toArray⟩ = .ok out ∧
         body.join out.state = .ok mid ∧ body'.builder.Covers out.state ∧
         (.pectra ≤ fork → ∃ out',
-          systemCall env mid.block HISTORY_STORAGE_ADDRESS ⟨parentHash.toArray⟩ = .ok out' ∧
+          systemCall env mid.block mid.created HISTORY_STORAGE_ADDRESS
+            ⟨parentHash.toArray⟩ = .ok out' ∧
           body'.builder.Covers out'.state) := by
   obtain ⟨body, mid, hBump, hFirst, hNoFirst, hSecond, hNoSecond⟩ := startSystemCalls_eq_ok h
   -- The second call, from the body after the first.
   have second : mid.builder.Extends body'.builder ∧
       (.pectra ≤ fork → ∃ out',
-        systemCall env mid.block HISTORY_STORAGE_ADDRESS ⟨parentHash.toArray⟩ = .ok out' ∧
+        systemCall env mid.block mid.created HISTORY_STORAGE_ADDRESS
+          ⟨parentHash.toArray⟩ = .ok out' ∧
         body'.builder.Covers out'.state) := by
     by_cases hPectra : .pectra ≤ fork
     · obtain ⟨out', hOut', hJoin⟩ := hSecond hPectra
@@ -200,11 +202,12 @@ theorem startSystemCalls_covers {env : BlockEnvironment fork} {parentHash : Hash
   -- The first call, from the body after the nonces.
   have first : body.builder.Extends body'.builder ∧
       ∀ hDencun : .dencun ≤ fork, ∃ out mid,
-        systemCall env body.block BEACON_ROOTS_ADDRESS
+        systemCall env body.block body.created BEACON_ROOTS_ADDRESS
           ⟨(env.parentBeaconBlockRoot hDencun).toArray⟩ = .ok out ∧
         body.join out.state = .ok mid ∧ body'.builder.Covers out.state ∧
         (.pectra ≤ fork → ∃ out',
-          systemCall env mid.block HISTORY_STORAGE_ADDRESS ⟨parentHash.toArray⟩ = .ok out' ∧
+          systemCall env mid.block mid.created HISTORY_STORAGE_ADDRESS
+            ⟨parentHash.toArray⟩ = .ok out' ∧
           body'.builder.Covers out'.state) := by
     by_cases hDencun : .dencun ≤ fork
     · obtain ⟨out, hOut, hJoin⟩ := hFirst hDencun
@@ -234,7 +237,7 @@ theorem readRequest_covers {env : BlockEnvironment fork}
     {state state' : BodyState × List ByteArray} {contract : UInt8 × Address}
     (h : readRequest env state contract = .ok state') :
     state.1.builder.Extends state'.1.builder ∧ ∃ out,
-      checkedSystemCall env state.1.block contract.2 .empty = .ok out ∧
+      checkedSystemCall env state.1.block state.1.created contract.2 .empty = .ok out ∧
       state'.1.builder.Covers out.state := by
   obtain ⟨out, hOut, hJoin, -⟩ := readRequest_eq_ok h
   obtain ⟨hExt, hCovers⟩ := BodyState.join_covers hJoin
@@ -248,7 +251,8 @@ theorem readRequests_covers {env : BlockEnvironment fork} {body body' : BodyStat
     body.builder.Extends body'.builder ∧
       (.pectra ≤ fork → ∀ j (hj : j < (requestContracts fork).length), ∃ mid out,
         ((requestContracts fork).take j).foldlM (readRequest env) (body, []) = .ok mid ∧
-        checkedSystemCall env mid.1.block (requestContracts fork)[j].2 .empty = .ok out ∧
+        checkedSystemCall env mid.1.block mid.1.created
+          (requestContracts fork)[j].2 .empty = .ok out ∧
         body'.builder.Covers out.state) := by
   by_cases hPectra : .pectra ≤ fork
   · rw [readRequests_of_pectra hPectra] at h
@@ -271,7 +275,8 @@ theorem blockRequests_covers {depositContract : Address} {env : BlockEnvironment
     body.builder.Extends body'.builder ∧
       (.pectra ≤ fork → ∀ j (hj : j < (requestContracts fork).length), ∃ mid out,
         ((requestContracts fork).take j).foldlM (readRequest env) (body, []) = .ok mid ∧
-        checkedSystemCall env mid.1.block (requestContracts fork)[j].2 .empty = .ok out ∧
+        checkedSystemCall env mid.1.block mid.1.created
+          (requestContracts fork)[j].2 .empty = .ok out ∧
         body'.builder.Covers out.state) := by
   obtain ⟨hNoPectra, hPectra⟩ := blockRequests_eq_ok h
   by_cases hp : .pectra ≤ fork
@@ -299,11 +304,11 @@ theorem applyBody_covers {config : ChainConfig} {env : BlockEnvironment fork}
           bumpNonces fork state env.zeroNonceAccounts = .ok tx ∧
           (BodyState.init state).join tx = .ok bumped ∧ output.body.builder.Covers tx) ∧
         ∀ hDencun : .dencun ≤ fork, ∃ out mid,
-          systemCall env bumped.block BEACON_ROOTS_ADDRESS
+          systemCall env bumped.block bumped.created BEACON_ROOTS_ADDRESS
             ⟨(env.parentBeaconBlockRoot hDencun).toArray⟩ = .ok out ∧
           bumped.join out.state = .ok mid ∧ output.body.builder.Covers out.state ∧
           (.pectra ≤ fork → ∃ out',
-            systemCall env mid.block HISTORY_STORAGE_ADDRESS
+            systemCall env mid.block mid.created HISTORY_STORAGE_ADDRESS
               ⟨block.header.parentHash.toArray⟩ = .ok out' ∧
             output.body.builder.Covers out'.state)) ∧
       -- The transactions then run.
@@ -321,7 +326,8 @@ theorem applyBody_covers {config : ChainConfig} {env : BlockEnvironment fork}
       -- From Pectra, each request contract is then called, from the body after the withdrawals.
       (.pectra ≤ fork → ∀ j (hj : j < (requestContracts fork).length), ∃ mid out,
         ((requestContracts fork).take j).foldlM (readRequest env) (withdrawn, []) = .ok mid ∧
-        checkedSystemCall env mid.1.block (requestContracts fork)[j].2 .empty = .ok out ∧
+        checkedSystemCall env mid.1.block mid.1.created
+          (requestContracts fork)[j].2 .empty = .ok out ∧
         output.body.builder.Covers out.state) := by
   obtain ⟨state, body, txOutput, withdrawn, requested, hState, hBody, hTx, hW, hNotW, hRequests,
     -, hBuilder, -⟩ := applyBody_eq_ok h
@@ -412,11 +418,12 @@ theorem stateTransition_accessList_covers {chain : BlockChain} {block : Block fo
           bumpNonces fork ⟨chain.state, ∅, ∅, ∅, ∅⟩ env.zeroNonceAccounts = .ok tx ∧
           (BodyState.init ⟨chain.state, ∅, ∅, ∅, ∅⟩).join tx = .ok bumped ∧
           output.body.builder.build.Covers tx) ∧
-        systemCall env bumped.block BEACON_ROOTS_ADDRESS
+        systemCall env bumped.block bumped.created BEACON_ROOTS_ADDRESS
           ⟨(block.header.parentBeaconBlockRoot (Nat.le_trans (by decide) hFork)).toArray⟩ =
           .ok out ∧
         bumped.join out.state = .ok mid ∧
-        systemCall env mid.block HISTORY_STORAGE_ADDRESS ⟨block.header.parentHash.toArray⟩ =
+        systemCall env mid.block mid.created HISTORY_STORAGE_ADDRESS
+          ⟨block.header.parentHash.toArray⟩ =
           .ok out' ∧
         -- The list covers the beacon roots call there, and the history storage call after it.
         output.body.builder.build.Covers out.state ∧
@@ -438,7 +445,8 @@ theorem stateTransition_accessList_covers {chain : BlockChain} {block : Block fo
       -- It then covers each call to a request contract.
       ∀ j (hj : j < (requestContracts fork).length), ∃ mid out,
         ((requestContracts fork).take j).foldlM (readRequest env) (withdrawn, []) = .ok mid ∧
-        checkedSystemCall env mid.1.block (requestContracts fork)[j].2 .empty = .ok out ∧
+        checkedSystemCall env mid.1.block mid.1.created
+          (requestContracts fork)[j].2 .empty = .ok out ∧
         output.body.builder.build.Covers out.state := by
   obtain ⟨hashes, output, hHashes, hOutput, hHash⟩ := stateTransition_accessList hFork h
   have hShapella : Fork.shapella ≤ fork := Nat.le_trans (by decide) hFork

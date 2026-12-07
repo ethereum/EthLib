@@ -280,7 +280,7 @@ theorem setcodefromStep (rules : FrameStepRules fork R) {evm after : Evm fork Me
         have m58 : StaticStep (recordAccountRead e5 e5.message.currentTarget) e8 :=
           .of_sameContext (chargeGas_sameContext h8)
         have key := rules.setPendingCode hfork e8 (toAddressMasked w)
-          (by rw [validSource_of_readsMore m8.tracker]; exact hv)
+          (by rw [validSource_of_readsMore m8.tracker (by rw [m8.message])]; exact hv)
           (m8.tracker.accountReads _
             ((TransactionState.mem_accountReads_recordAccountRead _ _ _).mpr (.inl rfl)))
         have hX : ({ e8 with state := (e8.state.setPendingCode e8.message.currentTarget
@@ -303,7 +303,7 @@ theorem setcodefromStep (rules : FrameStepRules fork R) {evm after : Evm fork Me
             (staticStep_recordAccountRead _ _)
         have key := rules.setPendingCode hfork (recordAccountRead e5 e5.message.currentTarget)
           (toAddressMasked w)
-          (by rw [validSource_of_readsMore m5.tracker]; exact hv)
+          (by rw [validSource_of_readsMore m5.tracker (by rw [m5.message])]; exact hv)
           (m5.tracker.accountReads _
             ((TransactionState.mem_accountReads_recordAccountRead _ _ _).mpr (.inl rfl)))
         exact rules.trans (rules.static c5) (rules.trans key

@@ -169,8 +169,8 @@ def blockRequest (request : Json) (forkName : String) : Result Json := do
         (fun _ included tx output =>
           modify (addRules · (transactionGasRules fork included tx output))) with
       -- Run implicit system calls without a step observer.
-      systemCall := fun env block target data =>
-        liftExcept (Blocks.systemCall env block target data) }
+      systemCall := fun env block created target data =>
+        liftExcept (Blocks.systemCall env block created target data) }
   -- A failed transition discards the counts in the state of the observer.
   let (result, counts) ← toResult none ((stateTransitionWith observer chain block checkSeal).run {})
   let receipts ← toResult "receipts" (result.output.receipts.mapM fun (type, receipt) =>

@@ -474,7 +474,8 @@ def TransactionRun (Meter : Type) [GasMeter Meter] [LawfulGasMeter Meter]
       ((State.TransactionState.ofBlock block).getAccount included.sender).nonce tx = .ok target ∧
     -- The sender buys the gas, which gives the state `bought`.
     buyGas env (State.TransactionState.ofBlock block) included.sender tx = .ok bought ∧
-    transactionMessage env ⟨included.sender, included.gasPrice, fun _ => tx.blobHashes, some, none⟩
+    transactionMessage env
+        ⟨included.sender, included.gasPrice, fun _ => tx.blobHashes, some, none, ∅⟩
         included.sender target gas.execution tx = .ok message ∧
     -- The message call gives `output`.
     processMessageCall (Meter := Meter) env.chainId.toNat
@@ -567,7 +568,7 @@ private theorem processTransaction_eq_ok_of_lt {env : BlockEnvironment fork}
         .ok target ∧
       buyGas env (State.TransactionState.ofBlock block) included.sender tx = .ok bought ∧
       transactionMessage env
-          ⟨included.sender, included.gasPrice, fun _ => tx.blobHashes, some, none⟩
+          ⟨included.sender, included.gasPrice, fun _ => tx.blobHashes, some, none, ∅⟩
           included.sender target (tx.gas.toNat - included.intrinsicGas) tx = .ok message ∧
       processMessageCall (Meter := Nat) env.chainId.toNat { message with reservoir := 0 } bought
           (startSubstate fork env.coinbase included.sender target tx) tx.authorizations
@@ -599,7 +600,7 @@ theorem processTransaction_gasUsed_of_lt_london {env : BlockEnvironment fork}
       buyGas env (State.TransactionState.ofBlock block) included.sender tx = .ok bought ∧
       -- It gets the gas limit minus the intrinsic gas.
       transactionMessage env
-          ⟨included.sender, included.gasPrice, fun _ => tx.blobHashes, some, none⟩
+          ⟨included.sender, included.gasPrice, fun _ => tx.blobHashes, some, none, ∅⟩
           included.sender target (tx.gas.toNat - included.intrinsicGas) tx = .ok message ∧
       -- It runs on the state after the sender buys the gas.
       processMessageCall (Meter := Nat) env.chainId.toNat { message with reservoir := 0 } bought
@@ -643,7 +644,7 @@ theorem processTransaction_gasUsed_of_london_of_lt_pectra {env : BlockEnvironmen
       buyGas env (State.TransactionState.ofBlock block) included.sender tx = .ok bought ∧
       -- It gets the gas limit minus the intrinsic gas.
       transactionMessage env
-          ⟨included.sender, included.gasPrice, fun _ => tx.blobHashes, some, none⟩
+          ⟨included.sender, included.gasPrice, fun _ => tx.blobHashes, some, none, ∅⟩
           included.sender target (tx.gas.toNat - included.intrinsicGas) tx = .ok message ∧
       -- It runs on the state after the sender buys the gas.
       processMessageCall (Meter := Nat) env.chainId.toNat { message with reservoir := 0 } bought
@@ -687,7 +688,7 @@ theorem processTransaction_gasUsed {env : BlockEnvironment fork} {block : State.
       buyGas env (State.TransactionState.ofBlock block) included.sender tx = .ok bought ∧
       -- It gets the gas limit minus the intrinsic gas.
       transactionMessage env
-          ⟨included.sender, included.gasPrice, fun _ => tx.blobHashes, some, none⟩
+          ⟨included.sender, included.gasPrice, fun _ => tx.blobHashes, some, none, ∅⟩
           included.sender target (tx.gas.toNat - included.intrinsicGas) tx = .ok message ∧
       -- It runs on the state after the sender buys the gas.
       processMessageCall (Meter := Nat) env.chainId.toNat { message with reservoir := 0 } bought
@@ -737,7 +738,7 @@ theorem processTransaction_gasUsed_of_glamsterdam {env : BlockEnvironment fork}
         .ok target ∧
       buyGas env (State.TransactionState.ofBlock block) included.sender tx = .ok bought ∧
       transactionMessage env
-          ⟨included.sender, included.gasPrice, fun _ => tx.blobHashes, some, none⟩
+          ⟨included.sender, included.gasPrice, fun _ => tx.blobHashes, some, none, ∅⟩
           included.sender target gas.execution tx = .ok message ∧
       processMessageCall (Meter := StateGasMeter) env.chainId.toNat
           { message with reservoir := gas.reservoir } bought

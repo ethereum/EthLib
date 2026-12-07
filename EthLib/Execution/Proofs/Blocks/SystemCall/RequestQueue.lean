@@ -883,7 +883,8 @@ def Dequeues (fork : Fork) (budget : Nat) : Prop :=
 
 /-- From Paris, the system call of a block to the contract takes its requests. -/
 theorem systemCall_dequeue {fork : Fork} {env : BlockEnvironment fork}
-    {block : State.BlockState} {data : ByteArray} {budget : Nat} (hfork : .paris ≤ fork)
+    {block : State.BlockState} {created : Std.ExtTreeSet EthLib.Base.Address} {data : ByteArray}
+    {budget : Nat} (hfork : .paris ≤ fork)
     -- The code takes the requests from a frame with the budget.
     --
     -- The scaled budget fits in the gas of a system call.
@@ -896,7 +897,7 @@ theorem systemCall_dequeue {fork : Fork} {env : BlockEnvironment fork}
     -- The call runs with the gas meter of its fork.
     --
     -- It succeeds, whatever its data, and returns the records of the requests it takes.
-    ∃ out, systemCall env block c.entry.address data = .ok out ∧ out.error = none ∧
+    ∃ out, systemCall env block created c.entry.address data = .ok out ∧ out.error = none ∧
       out.output = dequeued c.maxPerBlock c.record (storageOf (.ofBlock block) c.entry.address) ∧
       -- The storage of the contract is then the storage after the requests are taken.
       --

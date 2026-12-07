@@ -296,8 +296,8 @@ private theorem keeps_processTransaction {env : BlockEnvironment fork} {block : 
 
 /-- A system call keeps the origin of the code hashes of its block and the rules of its codes. -/
 private theorem keeps_systemCall {env : BlockEnvironment fork} {block : BlockState}
-    {target : Address} {data : ByteArray} {out : SystemCallOutput}
-    (h : systemCall env block target data = .ok out) :
+    {created : Std.ExtTreeSet Address} {target : Address} {data : ByteArray}
+    {out : SystemCallOutput} (h : systemCall env block created target data = .ok out) :
     Keeps fork (TransactionState.ofBlock block) out.state := by
   simp only [systemCall_unfold] at h
   split at h <;>
@@ -455,7 +455,7 @@ private theorem Carried.onBlock {pre : State} {block block' : BlockState}
 private theorem Carried.systemCall {pre : State} {env : BlockEnvironment fork}
     {body body' : BodyState} {target : Address} {data : ByteArray} {out : SystemCallOutput}
     (carried : Carried pre fork body.block)
-    (hcall : systemCall env body.block target data = .ok out)
+    (hcall : systemCall env body.block body.created target data = .ok out)
     (hjoin : body.join out.state = .ok body') : Carried pre fork body'.block :=
   carried.join (keeps_systemCall hcall) hjoin
 

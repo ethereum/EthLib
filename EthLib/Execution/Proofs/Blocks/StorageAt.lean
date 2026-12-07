@@ -29,12 +29,13 @@ variable {fork : Fork} {address : Address}
 
 Every frame at `address` runs from a state that has read the account. -/
 theorem keptOrRead_systemCall {env : BlockEnvironment fork} {block : State.BlockState}
-    {target : Address} {data : ByteArray} {out : SystemCallOutput}
-    (h : systemCall env block target data = .ok out) :
+    {created : Std.ExtTreeSet Address} {target : Address} {data : ByteArray}
+    {out : SystemCallOutput} (h : systemCall env block created target data = .ok out) :
     KeptOrRead address (.ofBlock block) out.state := by
   -- The message of the call runs at its target.
-  have recipient : ∀ to, (systemMessage env target data).target = some to →
-      to = (systemMessage env target data).currentTarget := fun _ hto => (Option.some.inj hto).symm
+  have recipient : ∀ to, (systemMessage env created target data).target = some to →
+      to = (systemMessage env created target data).currentTarget := fun _ hto =>
+        (Option.some.inj hto).symm
   rw [systemCall_unfold] at h
   dsimp only at h
   split at h
@@ -53,19 +54,22 @@ An account empty at the end was empty at the start.
 
 It runs with the gas meter of its fork. -/
 theorem keptOrWipedEmpty_systemCall_of_away {env : BlockEnvironment fork}
-    {block : State.BlockState} {target : Address} {data : ByteArray} {out : SystemCallOutput}
-    (h : systemCall env block target data = .ok out)
+    {block : State.BlockState} {created : Std.ExtTreeSet Address} {target : Address}
+    {data : ByteArray} {out : SystemCallOutput}
+    (h : systemCall env block created target data = .ok out)
     (away : fork < .glamsterdam → Transactions.CallAway (Meter := Nat) address env.chainId.toNat
-      (systemMessage env target data) (.ofBlock block) (systemSubstate env target) [] ∅)
+      (systemMessage env created target data) (.ofBlock block)
+      (systemSubstate env target) [] ∅)
     (awayState : .glamsterdam ≤ fork → Transactions.CallAway (Meter := StateGasMeter) address
-      env.chainId.toNat (systemMessage env target data) (.ofBlock block) (systemSubstate env target)
-      [] ∅) :
+      env.chainId.toNat (systemMessage env created target data) (.ofBlock block)
+      (systemSubstate env target) [] ∅) :
     KeptOrWipedEmpty address (.ofBlock block) out.state := by
   -- The message of the call moves no value, creates nothing and has no authorization.
-  have funded : SenderHasNonce address (systemMessage env target data) (.ofBlock block) :=
+  have funded : SenderHasNonce address (systemMessage env created target data)
+      (.ofBlock block) :=
     fun _ hv _ => absurd (by simp [systemMessage]) hv
-  have creates : (systemMessage env target data).target = none →
-      (systemMessage env target data).codeAddress = none := fun hn => by
+  have creates : (systemMessage env created target data).target = none →
+      (systemMessage env created target data).codeAddress = none := fun hn => by
     simp [systemMessage] at hn
   have codeless : Transactions.CodelessAtZero address (.ofBlock block) [] := fun _ ha => by
     simp at ha

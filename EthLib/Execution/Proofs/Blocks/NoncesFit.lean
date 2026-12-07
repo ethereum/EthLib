@@ -72,8 +72,9 @@ theorem applyTransactions_noncesFit {env : BlockEnvironment fork} {body : BodySt
 
 /-- A system call keeps every nonce within the bound, at every fork. -/
 theorem systemCall_noncesFit {env : BlockEnvironment fork} {block : BlockState}
-    {target : Address} {data : ByteArray} {out : SystemCallOutput} (hfit : block.NoncesFit)
-    (h : systemCall env block target data = .ok out) : out.state.NoncesFit := by
+    {created : Std.ExtTreeSet Address} {target : Address} {data : ByteArray}
+    {out : SystemCallOutput} (hfit : block.NoncesFit)
+    (h : systemCall env block created target data = .ok out) : out.state.NoncesFit := by
   simp only [systemCall_unfold] at h
   split at h <;>
   · obtain ⟨call, hcall, h⟩ := bind_ok_iff.mp h
@@ -82,8 +83,9 @@ theorem systemCall_noncesFit {env : BlockEnvironment fork} {block : BlockState}
 
 /-- A system call that joins the body keeps every nonce within the bound. -/
 private theorem join_systemCall_noncesFit {env : BlockEnvironment fork} {body body' : BodyState}
-    {target : Address} {data : ByteArray} {out : SystemCallOutput} (hfit : body.block.NoncesFit)
-    (hcall : systemCall env body.block target data = .ok out)
+    {created : Std.ExtTreeSet Address} {target : Address} {data : ByteArray}
+    {out : SystemCallOutput} (hfit : body.block.NoncesFit)
+    (hcall : systemCall env body.block created target data = .ok out)
     (hjoin : body.join out.state = .ok body') : body'.block.NoncesFit :=
   BodyState.noncesFit_join hjoin (systemCall_noncesFit hfit hcall)
 
@@ -351,8 +353,9 @@ private theorem BodyFits.join {body body' : BodyState} {tx : TransactionState}
 
 /-- A system call that joins a body within the bound keeps it within the bound. -/
 private theorem BodyFits.systemCall {env : BlockEnvironment fork} {body body' : BodyState}
-    {target : Address} {data : ByteArray} {out : SystemCallOutput} (hb : BodyFits body)
-    (hcall : systemCall env body.block target data = .ok out)
+    {created : Std.ExtTreeSet Address} {target : Address} {data : ByteArray}
+    {out : SystemCallOutput} (hb : BodyFits body)
+    (hcall : systemCall env body.block created target data = .ok out)
     (hjoin : body.join out.state = .ok body') : BodyFits body' :=
   hb.join (systemCall_noncesFit hb.1 hcall) hjoin
 

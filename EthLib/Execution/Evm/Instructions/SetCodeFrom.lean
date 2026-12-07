@@ -35,6 +35,8 @@ variable {fork : Fork} {Meter : Type} [GasMeter Meter]
 
 It must exist, hold code, not start that code with `0xef`, and not be created in the transaction.
 
+An account counts as created when the state says so or the transaction environment does.
+
 The check reads the code, so it fails when the state lacks it. -/
 def validSource (evm : Evm fork Meter) (source : Address) : Except EvmError Bool := do
   match evm.state.getAccountOptional source with
@@ -46,7 +48,16 @@ def validSource (evm : Evm fork Meter) (source : Address) : Except EvmError Bool
     -- The code of the source, which a nonempty code hash names, must not start with `0xef`.
     let code ← (evm.state.getCode account.codeHash).mapError .state
     -- The source must not be created in the current transaction.
-    return code[0]? ≠ some 0xef && source ∉ evm.state.createdAccounts
+    --
+    -- EIP-8298 defines that as the accounts that EIP-6780 would let SELFDESTRUCT delete.
+    --
+    -- Created here means created by a creation in the transaction (choice).
+    --
+    -- From Hegotá SELFDESTRUCT deletes nothing, so the EIP-6780 wording alone would name none.
+    --
+    -- From Hegotá, a system call also counts what the earlier calls at its position created.
+    return code[0]? ≠ some 0xef && source ∉ evm.state.createdAccounts &&
+      source ∉ evm.message.txEnv.createdEarlier
 
 /-- Whether the frame runs the own code of its current account, which SETCODEFROM requires.
 

@@ -819,13 +819,13 @@ theorem dequeues (hfork : .shapella ≤ fork) : WITHDRAWAL_REQUEST.Dequeues fork
 
 It runs with the gas meter of its fork. -/
 theorem systemCall_dequeue {env : BlockEnvironment fork} {block : State.BlockState}
-    {data : ByteArray} (hfork : .pectra ≤ fork)
+    {created : Std.ExtTreeSet Address} {data : ByteArray} (hfork : .pectra ≤ fork)
     -- The account at the withdrawal request address must hold the code of EIP-7002.
     (hcode : codeAt block WITHDRAWAL_REQUEST_PREDEPLOY_ADDRESS = .ok CODE)
     -- The counters of its storage meet the bounds under which the code computes as the EIP.
     (hbounded : Bounded (storageOf (.ofBlock block) WITHDRAWAL_REQUEST_PREDEPLOY_ADDRESS)) :
     -- The call succeeds, whatever its data, and returns the records of at most 16 requests.
-    ∃ out, systemCall env block WITHDRAWAL_REQUEST_PREDEPLOY_ADDRESS data = .ok out ∧
+    ∃ out, systemCall env block created WITHDRAWAL_REQUEST_PREDEPLOY_ADDRESS data = .ok out ∧
       out.error = none ∧
       out.output = dequeued MAX_WITHDRAWAL_REQUESTS_PER_BLOCK record
         (storageOf (.ofBlock block) WITHDRAWAL_REQUEST_PREDEPLOY_ADDRESS) ∧

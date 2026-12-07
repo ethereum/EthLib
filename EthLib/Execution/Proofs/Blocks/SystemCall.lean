@@ -29,12 +29,12 @@ open EthLib.Execution.State (BlockState)
 open EthLib.Execution.Transactions (processMessageCall)
 
 variable {fork : Fork} {env : BlockEnvironment fork} {block : BlockState} {target : Address}
-  {data : ByteArray}
+  {data : ByteArray} {created : Std.ExtTreeSet Address}
 
 /-! ## The call -/
 
 /-- A system call has 30,000,000 gas at every fork. -/
-theorem gas_systemMessage : (systemMessage env target data).gas = 30000000 := rfl
+theorem gas_systemMessage : (systemMessage env created target data).gas = 30000000 := rfl
 
 /-- Up to BPO5, a system call has no reservoir of state gas. -/
 theorem systemReservoir_of_lt_glamsterdam (h : fork < .glamsterdam) : systemReservoir fork = 0 := by
@@ -81,38 +81,38 @@ theorem mem_systemSubstate_accessedAddresses (h : .glamsterdam ≤ fork) {addres
 
 It starts with no access. -/
 theorem systemCall_of_lt_glamsterdam (h : fork < .glamsterdam) :
-    systemCall env block target data =
-      (processMessageCall (Meter := Nat) env.chainId.toNat (systemMessage env target data)
+    systemCall env block created target data =
+      (processMessageCall (Meter := Nat) env.chainId.toNat (systemMessage env created target data)
         (.ofBlock block) Substate.empty).map fun out => ⟨out.state, out.output, out.error⟩ := by
   have hpre : ¬fork ≥ .glamsterdam := Nat.not_le_of_lt h
   simp only [systemCall_unfold, hpre, ↓reduceIte, systemSubstate_of_lt_glamsterdam h]
-  cases processMessageCall (Meter := Nat) env.chainId.toNat (systemMessage env target data)
+  cases processMessageCall (Meter := Nat) env.chainId.toNat (systemMessage env created target data)
     (.ofBlock block) Substate.empty <;> rfl
 
 /-- From Glamsterdam, a system call runs its message with the meter of EIP-8037.
 
 It starts with the accesses of a transaction from the system address, with no access list. -/
 theorem systemCall_of_glamsterdam (h : .glamsterdam ≤ fork) :
-    systemCall env block target data =
-      (processMessageCall (Meter := StateGasMeter) env.chainId.toNat (systemMessage env target data)
-        (.ofBlock block) (systemSubstate env target)).map
+    systemCall env block created target data =
+      (processMessageCall (Meter := StateGasMeter) env.chainId.toNat
+        (systemMessage env created target data) (.ofBlock block) (systemSubstate env target)).map
           fun out => ⟨out.state, out.output, out.error⟩ := by
   simp only [systemCall_unfold, h, ↓reduceIte]
   cases processMessageCall (Meter := StateGasMeter) env.chainId.toNat
-    (systemMessage env target data) (.ofBlock block) (systemSubstate env target) <;> rfl
+    (systemMessage env created target data) (.ofBlock block) (systemSubstate env target) <;> rfl
 
 /-- A checked system call to a contract with no code makes the block invalid. -/
 theorem checkedSystemCall_of_size_eq_zero {code : ByteArray}
     (hCode : codeAt block target = .ok code) (hEmpty : code.size = 0) :
-    checkedSystemCall env block target data = .error (.systemContractEmpty target) := by
+    checkedSystemCall env block created target data = .error (.systemContractEmpty target) := by
   simp [checkedSystemCall_unfold, hCode, hEmpty, Except.mapError, bind, Except.bind, throw,
     throwThe, MonadExceptOf.throw]
 
 /-- A checked system call that succeeds calls a contract with code, and stops with no error. -/
 theorem checkedSystemCall_ok {out : SystemCallOutput}
-    (h : checkedSystemCall env block target data = .ok out) :
+    (h : checkedSystemCall env block created target data = .ok out) :
     (∃ code, codeAt block target = .ok code ∧ code.size ≠ 0) ∧
-      systemCall env block target data = .ok out ∧ out.error = none := by
+      systemCall env block created target data = .ok out ∧ out.error = none := by
   rw [checkedSystemCall_unfold] at h
   obtain ⟨code, hCode, h⟩ := bind_ok_iff.mp h
   by_cases hEmpty : code.size = 0
@@ -130,16 +130,16 @@ theorem checkedSystemCall_ok {out : SystemCallOutput}
 
 It then returns the output of the call. -/
 theorem checkedSystemCall_eq_ok_iff {out : SystemCallOutput} :
-    checkedSystemCall env block target data = .ok out ↔
+    checkedSystemCall env block created target data = .ok out ↔
       (∃ code, codeAt block target = .ok code ∧ code.size ≠ 0) ∧
-        systemCall env block target data = .ok out ∧ out.error = none := by
+        systemCall env block created target data = .ok out ∧ out.error = none := by
   refine ⟨checkedSystemCall_ok, fun ⟨⟨code, hCode, hSize⟩, hCall, hError⟩ => ?_⟩
   simp [checkedSystemCall_unfold, hCode, hSize, hCall, hError, Except.mapError, bind, Except.bind,
     pure, Except.pure]
 
 /-- A checked system call fails as an empty contract exactly when its contract has no code. -/
 theorem checkedSystemCall_eq_systemContractEmpty_iff {address : Address} :
-    checkedSystemCall env block target data = .error (.systemContractEmpty address) ↔
+    checkedSystemCall env block created target data = .error (.systemContractEmpty address) ↔
       address = target ∧ ∃ code, codeAt block target = .ok code ∧ code.size = 0 := by
   rw [checkedSystemCall_unfold]
   cases hCode : codeAt block target with
@@ -151,7 +151,7 @@ theorem checkedSystemCall_eq_systemContractEmpty_iff {address : Address} :
         eq_comm]
     · simp only [Except.mapError, bind, Except.bind, hSize, ↓reduceIte, Except.ok.injEq,
         exists_eq_left', and_false, iff_false]
-      cases systemCall env block target data with
+      cases systemCall env block created target data with
       | error e => simp
       | ok call =>
         simp only
@@ -161,9 +161,9 @@ theorem checkedSystemCall_eq_systemContractEmpty_iff {address : Address} :
 
 Its contract has code, and the call stops with that error. -/
 theorem checkedSystemCall_eq_systemCallFailed_iff {address : Address} {error : EvmError} :
-    checkedSystemCall env block target data = .error (.systemCallFailed address error) ↔
+    checkedSystemCall env block created target data = .error (.systemCallFailed address error) ↔
       address = target ∧ (∃ code, codeAt block target = .ok code ∧ code.size ≠ 0) ∧
-        ∃ out, systemCall env block target data = .ok out ∧ out.error = some error := by
+        ∃ out, systemCall env block created target data = .ok out ∧ out.error = some error := by
   rw [checkedSystemCall_unfold]
   cases hCode : codeAt block target with
   | error e => simp [Except.mapError, bind, Except.bind]
@@ -175,7 +175,7 @@ theorem checkedSystemCall_eq_systemCallFailed_iff {address : Address} {error : E
     · have hNe : code ≠ ByteArray.empty := fun h => hSize (ByteArray.size_eq_zero_iff.mpr h)
       simp only [Except.mapError, bind, Except.bind, hSize, ↓reduceIte, Except.ok.injEq,
         exists_eq_left']
-      cases systemCall env block target data with
+      cases systemCall env block created target data with
       | error e => simp
       | ok call =>
         simp only [Except.ok.injEq, exists_eq_left']
@@ -190,22 +190,26 @@ Its writes join the block state, and the builder after the record is the new bui
 theorem BodyState.join_eq_ok {body body' : BodyState} {tx : State.TransactionState}
     (h : body.join tx = .ok body') :
     ∃ builder, body.builder.recordTransaction tx = .ok builder ∧
-      body' = ⟨tx.incorporateTxIntoBlock.parent, builder⟩ := by
+      body' = ⟨tx.incorporateTxIntoBlock.parent, builder, body.created ∪ tx.createdAccounts⟩ := by
   unfold BodyState.join at h
   obtain ⟨b, hb, h⟩ := bind_ok_iff.mp h
   cases h
   exact ⟨b, hb, rfl⟩
 
-/-- Joining a call that only read its target keeps the block and records that address. -/
+/-- Joining a call that only read its target keeps the block and records that address.
+
+The position keeps its created accounts, since the call created none. -/
 theorem BodyState.join_recordAccountRead (body : BodyState) (target : Address) :
     body.join ((State.TransactionState.ofBlock body.block).recordAccountRead target) =
       .ok { body with builder := body.builder.record target id } := by
   have hlist : ((∅ : Std.ExtTreeSet Address).insert target).toList = [target] := rfl
+  have hunion : body.created ∪ ∅ = body.created :=
+    Std.ExtTreeSet.ext_mem fun _ => by simp [Std.ExtTreeSet.mem_union_iff]
   simp [BodyState.join, AccessListBuilder.recordTransaction, State.TransactionState.ofBlock,
     State.TransactionState.recordAccountRead, State.TransactionState.incorporateTxIntoBlock,
     Std.ExtTreeMap.foldl_eq_foldl_toList, Std.ExtTreeMap.foldlM_eq_foldlM_toList,
     Std.ExtTreeSet.foldl_eq_foldl_toList, Std.ExtTreeMap.toList_eq_nil_iff.mpr,
-    Std.ExtTreeSet.toList_eq_nil_iff.mpr, hlist,
+    Std.ExtTreeSet.toList_eq_nil_iff.mpr, hlist, hunion,
     bind, Except.bind, pure, Except.pure]
 
 /-! ## The nonces of EIP-8253 -/
@@ -296,7 +300,7 @@ theorem startSystemCalls_eq_ok {parentHash : Hash32} {body0 body' : BodyState}
       --
       -- Its call joins the body to give the body between.
       (∀ hDencun : .dencun ≤ fork, ∃ out,
-        systemCall env body.block BEACON_ROOTS_ADDRESS
+        systemCall env body.block body.created BEACON_ROOTS_ADDRESS
           ⟨(env.parentBeaconBlockRoot hDencun).toArray⟩ = .ok out ∧
         body.join out.state = .ok mid) ∧
       -- Before Dencun, the body between is the body at the start.
@@ -305,18 +309,21 @@ theorem startSystemCalls_eq_ok {parentHash : Hash32} {body0 body' : BodyState}
       --
       -- Its call joins that body to give the body at the end.
       (.pectra ≤ fork → ∃ out,
-        systemCall env mid.block HISTORY_STORAGE_ADDRESS ⟨parentHash.toArray⟩ = .ok out ∧
+        systemCall env mid.block mid.created HISTORY_STORAGE_ADDRESS ⟨parentHash.toArray⟩ =
+          .ok out ∧
         mid.join out.state = .ok body') ∧
       -- Before Pectra, the body at the end is the body between.
       (¬.pectra ≤ fork → body' = mid) := by
   -- The second call, from the body after the first.
   have second : ∀ mid : BodyState,
       (if Fork.pectra ≤ fork then do
-          let out ← systemCall env mid.block HISTORY_STORAGE_ADDRESS ⟨parentHash.toArray⟩
+          let out ← systemCall env mid.block mid.created HISTORY_STORAGE_ADDRESS
+            ⟨parentHash.toArray⟩
           (mid.join out.state).mapError EvmError.state
         else pure mid) = .ok body' →
       (.pectra ≤ fork → ∃ out,
-        systemCall env mid.block HISTORY_STORAGE_ADDRESS ⟨parentHash.toArray⟩ = .ok out ∧
+        systemCall env mid.block mid.created HISTORY_STORAGE_ADDRESS ⟨parentHash.toArray⟩ =
+          .ok out ∧
         mid.join out.state = .ok body') ∧
       (¬.pectra ≤ fork → body' = mid) := by
     intro mid h
@@ -354,7 +361,7 @@ theorem readRequest_of_empty {state : BodyState × List ByteArray} {contract : U
 Its requests follow those read so far. -/
 theorem readRequest_eq_ok {state state' : BodyState × List ByteArray}
     {contract : UInt8 × Address} (h : readRequest env state contract = .ok state') :
-    ∃ out, checkedSystemCall env state.1.block contract.2 .empty = .ok out ∧
+    ∃ out, checkedSystemCall env state.1.block state.1.created contract.2 .empty = .ok out ∧
       state.1.join out.state = .ok state'.1 ∧
       state'.2 = state.2 ++ requestList contract.1 out.output := by
   rw [readRequest_unfold] at h

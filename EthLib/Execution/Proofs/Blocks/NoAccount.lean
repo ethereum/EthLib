@@ -44,10 +44,11 @@ private abbrev Absent : BlockError → Prop := StateErrorOf .noAccount
 
 /-- A system call runs at its own target, so it never fails for no account. -/
 private theorem systemCall_ne_noAccount (env : BlockEnvironment fork)
-    (block : BlockState) (target : Address) (data : ByteArray) (other : Address) :
-    systemCall env block target data ≠ .error (.state (.noAccount other)) := by
-  have own : ∀ dest, (systemMessage env target data).target = some dest →
-      dest = (systemMessage env target data).currentTarget := fun _ h => by
+    (block : BlockState) (created : Std.ExtTreeSet Address) (target : Address) (data : ByteArray)
+    (other : Address) :
+    systemCall env block created target data ≠ .error (.state (.noAccount other)) := by
+  have own : ∀ dest, (systemMessage env created target data).target = some dest →
+      dest = (systemMessage env created target data).currentTarget := fun _ h => by
     simp only [systemMessage, Option.some.injEq] at h
     exact h.symm
   intro h
@@ -82,7 +83,8 @@ private theorem leaves (config : ChainConfig) (env : BlockEnvironment fork)
     rcases TransactionState.error_moveEther h with h | h <;> cases h) _ _
   start _ _ := StateErrorOf.not_aborted fun a =>
     startSystemCalls_ne_error (fun _ => True)
-      (fun block target data _ => systemCall_ne_noAccount env block target data a)
+      (fun block created target data _ =>
+        systemCall_ne_noAccount env block created target data a)
       (fun b _ _ out _ _ => b.join_ne_error (getCode_ne_noAccount out.state · a))
       (fun _ _ _ _ _ _ _ _ => trivial)
       (fun tx _ _ => BodyState.join_ne_error _ (getCode_ne_noAccount tx · a))
@@ -95,8 +97,9 @@ private theorem leaves (config : ChainConfig) (env : BlockEnvironment fork)
   code _ _ _ := StateErrorOf.not_aborted fun a h => by
     obtain ⟨_, h, ⟨⟩⟩ := mapError_eq_error h
     exact getCode_ne_noAccount _ _ _ h
-  call s target data _ := StateErrorOf.not_aborted (systemCall_ne_noAccount env s target data)
-  call_failed _ _ _ _ _ _ _ _ := fun ⟨_, h⟩ => by rcases h with h | h <;> cases h
+  call s created target data _ :=
+    StateErrorOf.not_aborted (systemCall_ne_noAccount env s created target data)
+  call_failed _ _ _ _ _ _ _ _ _ := fun ⟨_, h⟩ => by rcases h with h | h <;> cases h
   rewards _ _ := StateErrorOf.not_state fun _ => payRewards_ne_error nofun
 
 /-- The frame transactions of a block never fail for no account.

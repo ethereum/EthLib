@@ -35,8 +35,9 @@ private theorem hasNonceOrCode_join {body body' : BodyState} {tx : TransactionSt
 
 /-- From Spurious Dragon, a system call keeps a nonce or code at every address. -/
 private theorem systemCall_hasNonceOrCode (hfork : .spuriousDragon ≤ fork)
-    {env : BlockEnvironment fork} {block : BlockState} {target : Address} {data : ByteArray}
-    {out : SystemCallOutput} (h : systemCall env block target data = .ok out)
+    {env : BlockEnvironment fork} {block : BlockState} {created : Std.ExtTreeSet Address}
+    {target : Address} {data : ByteArray} {out : SystemCallOutput}
+    (h : systemCall env block created target data = .ok out)
     {address : Address} (hnc : HasNonceOrCode (.ofBlock block) address) :
     HasNonceOrCode out.state address := by
   simp only [systemCall_unfold] at h

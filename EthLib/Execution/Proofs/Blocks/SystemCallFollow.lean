@@ -40,13 +40,14 @@ theorem _root_.EthLib.Execution.Evm.RebuildEnd.followable {pre : State} {block :
 private theorem processMessageCall_systemMessage {fork : Fork} {Meter : Type} [GasMeter Meter]
     -- From Spurious Dragon, a created account starts at nonce 1, so it may hold storage.
     [LawfulGasMeter Meter] (hfork : .spuriousDragon ≤ fork)
-    {env : BlockEnvironment fork} {block : BlockState} {target : Address} {data : ByteArray}
-    {out : CallOutput}
+    {env : BlockEnvironment fork} {block : BlockState} {created : Std.ExtTreeSet Address}
+    {target : Address} {data : ByteArray} {out : CallOutput}
     (code : ∀ hash code, (TransactionState.ofBlock block).getCode hash = .ok code →
       keccak256 code = hash)
     (delegations : DelegationsHaveNonce fork (.ofBlock block))
-    (h : processMessageCall (Meter := Meter) env.chainId.toNat (systemMessage env target data)
-      (.ofBlock block) (systemSubstate env target) = .ok out) :
+    (h : processMessageCall (Meter := Meter) env.chainId.toNat
+      (systemMessage env created target data) (.ofBlock block) (systemSubstate env target) =
+        .ok out) :
     RebuildState fork block out.state :=
   -- A system message is a call to its target, with no authorization and no frame transaction.
   processMessageCall_rebuildState hfork (fun _ _ hmem => absurd hmem List.not_mem_nil)
@@ -59,13 +60,13 @@ Each code read in the block state must have its hash.
 
 That state must hold no delegation at an account with nonce 0. -/
 theorem systemCall_rebuildState {fork : Fork} (hfork : .spuriousDragon ≤ fork)
-    {env : BlockEnvironment fork} {block : BlockState}
+    {env : BlockEnvironment fork} {block : BlockState} {created : Std.ExtTreeSet Address}
     {target : Address} {data : ByteArray}
     {out : SystemCallOutput}
     (code : ∀ hash code, (TransactionState.ofBlock block).getCode hash = .ok code →
       keccak256 code = hash)
     (delegations : DelegationsHaveNonce fork (.ofBlock block))
-    (h : systemCall env block target data = .ok out) :
+    (h : systemCall env block created target data = .ok out) :
     RebuildState fork block out.state := by
   rw [systemCall_unfold] at h
   split at h <;>
@@ -77,12 +78,14 @@ theorem systemCall_rebuildState {fork : Fork} (hfork : .spuriousDragon ≤ fork)
 
 The call goes to the beacon roots address, which holds no code there.
 
-The empty state is ready for the rebuild before and after the call. -/
+The empty state is ready for the rebuild before and after the call.
+
+The earlier calls at its position may have created any accounts. -/
 theorem exists_rebuildReady_systemCall {fork : Fork} (hfork : .paris ≤ fork)
-    (env : BlockEnvironment fork) (data : ByteArray) :
+    (env : BlockEnvironment fork) (created : Std.ExtTreeSet Address) (data : ByteArray) :
     ∃ (block : BlockState) (out : SystemCallOutput),
       RebuildReady fork ⟨∅, ∅, ∅⟩ block ∧
-      systemCall env block BEACON_ROOTS_ADDRESS data = .ok out ∧
+      systemCall env block created BEACON_ROOTS_ADDRESS data = .ok out ∧
       out.error = none ∧
       Followable block out.state ∧
       RebuildReady fork ⟨∅, ∅, ∅⟩ out.block := by
@@ -133,7 +136,8 @@ theorem exists_rebuildReady_systemCall {fork : Fork} (hfork : .paris ≤ fork)
     SystemContract.isProtocolVerifier_of_mem_SYSTEM_CONTRACTS (contract := BEACON_ROOTS_CONTRACT)
       (by simp [SYSTEM_CONTRACTS])
   have hcall := SystemContract.systemCall_of_empty (env := env) (block := block)
-    (target := BEACON_ROOTS_ADDRESS) (data := data) hfork hcode hpre hverifier
+    (created := created) (target := BEACON_ROOTS_ADDRESS) (data := data) hfork hcode hpre
+    hverifier
   have hsd : .spuriousDragon ≤ fork := Nat.le_trans (by decide) hfork
   have ready : RebuildReady fork ⟨∅, ∅, ∅⟩ block := RebuildReady.start hcodes hdeleg
   have valid := systemCall_rebuildState hsd hcodes hdeleg hcall
