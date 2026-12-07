@@ -5509,18 +5509,27 @@ theorem funding_deposit_capacity {g x y : ForkedBeaconState preset}
 
 An upper envelope of the churn of EIP-7251 bounds the exit churn and the deposit churn.
 
-It holds before Gloas, and it grows with the total active balance.
+The envelope holds before Gloas, and it grows with the total active balance.
 -/
+
+/-- A computed exit churn limit reads a total active balance, at every fork. -/
+theorem exitChurnLimit_total_any_fork {fork : Fork} {s : BeaconState preset fork} {rate : Gwei}
+    (computed : exitChurnLimit config s = .ok rate) :
+    ∃ total, getTotalActiveBalance s = .ok total := by
+  by_cases gloas : .glamsterdam ≤ fork
+  · simp only [exitChurnLimit, gloas, ↓reduceIte] at computed
+    obtain ⟨total, read, -⟩ := getExitChurnLimit_ok_iff.mp computed
+    exact ⟨total, read⟩
+  · simp only [exitChurnLimit, gloas, ↓reduceIte, getActivationExitChurnLimit,
+      getBalanceChurnLimit, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at computed
+    obtain ⟨_, ⟨total, read, _⟩, _⟩ := computed
+    exact ⟨total, read⟩
 
 /-- Before Gloas, a computed exit churn limit reads a total active balance. -/
 theorem exitChurnLimit_total {fork : Fork} {s : BeaconState preset fork} {rate : Gwei}
-    (early : fork < .glamsterdam) (computed : exitChurnLimit config s = .ok rate) :
-    ∃ total, getTotalActiveBalance s = .ok total := by
-  simp only [exitChurnLimit, show ¬ .glamsterdam ≤ fork from Nat.not_le_of_lt early,
-    ↓reduceIte, getActivationExitChurnLimit, getBalanceChurnLimit, bind_ok_iff,
-    pure, Except.pure, Except.ok.injEq] at computed
-  obtain ⟨_, ⟨total, read, _⟩, _⟩ := computed
-  exact ⟨total, read⟩
+    (_early : fork < .glamsterdam) (computed : exitChurnLimit config s = .ok rate) :
+    ∃ total, getTotalActiveBalance s = .ok total :=
+  exitChurnLimit_total_any_fork computed
 
 namespace Apriori
 

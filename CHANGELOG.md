@@ -9,6 +9,13 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, the partial withdrawal funding and the joint departure budget of a branch hold at every fork from Electra (part of [#5627](https://github.com/ethereum/EthLib/issues/5627)).
+  `PartialCostGloas` (new, `Consensus/Proofs/DirectSafety/DepartureQueue/PartialFunding.lean`) is what a cost of balance events pays from Gloas: nothing after a parent without its payload, and at most the selected entries read after the builders after a full parent; `partialCostGloas_all` and `partialCostGloas_key` prove it for the partial debits of all keys and of one key.
+  `run_partial_queue_net_any_fork`, `run_partial_queue_trace_any_fork` and `run_joint_partial_window_cap` (new) state `run_partial_queue_net`, `run_partial_queue_trace` and `run_joint_partial_window` at every fork: the net form given `PartialCostGloas` from Gloas, the trace with the flag `gloas` set, and the window with an exit cap that each step's exit churn stays within; each takes a registry that each step can index.
+  `exitChurnLimit_total_any_fork` (new, `DirectSafety/IntervalFunding.lean`), `consolidationChurnLimit_total_any_fork` and `slot_events_no_withdrawals_any_fork` (new, `PartialFunding.lean`) drop the premise that the fork is before Gloas.
+  `Apriori.Internal.run_partials_le_paid_of_endpoint_floorWith` and `Apriori.Internal.stopped_joint_budget_of_ceilingWith` (new, `Apriori/Contracts/Ledger.lean`) take the flag `gloas` with `gloas = false → y.fork < .glamsterdam`, and read the guard, the ceiling, the floor, the allowance and the budgets with that flag.
+  Each previous name keeps its statement and follows from its new form.
+
 - In Lean, the departure charges of a run exit at least the seed lookahead after the next epoch at every fork before Gloas, not only from Electra.
   `DirectSafety.Run.departureCharges_epoch_ge_start_of_lt_glamsterdam` (new, `Consensus/Proofs/Transition/DepartureQueue/Sites.lean`) states it with no premise on the first fork; `Run.departureCharges_epoch_ge_start` keeps its statement, whose Electra premise is now unused, and follows from it.
 

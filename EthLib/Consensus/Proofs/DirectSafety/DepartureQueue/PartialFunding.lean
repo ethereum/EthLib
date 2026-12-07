@@ -101,9 +101,9 @@ private theorem indexed_partial_amounts_le (entries : List PendingPartialWithdra
       _ ≤ entry.amount.toNat := by
         by_cases member : entry.validatorIndex.toNat ∈ indices <;> simp [member]
 private theorem partial_withdrawals_total_le {fork : Fork} {state : BeaconState preset fork}
-    {electra : .pectra ≤ fork} {start next : WithdrawalIndex} {partials : Array Withdrawal}
+    {electra : .pectra ≤ fork} {start next : WithdrawalIndex} {prior partials : Array Withdrawal}
     {count : Nat} (indexable : state.RegistryIndexable)
-    (computed : getPendingPartialWithdrawals state electra start #[] =
+    (computed : getPendingPartialWithdrawals state electra start prior =
       .ok (partials, next, count)) :
     (∑ i ∈ Finset.range state.validators.data.size, withdrawnFrom partials (UInt64.ofNat i)) ≤
       (((state.pendingPartialWithdrawals electra).data.toList.take count).map
@@ -177,6 +177,135 @@ structure PartialCost (cost : BalanceEvent preset → Nat)
   slot : ∀ {x y : ForkedBeaconState preset} (ok : advanceSlotAcross config checks x = .ok y),
     y.fork < .glamsterdam → ∀ {events : List (BalanceEvent preset)},
     (Step.slot ok).balanceEvents = .ok events → (events.map cost).sum = 0
+
+/-- From Gloas, a cost of balance events that only the withdrawals after a full parent pay.
+
+Those withdrawals read the queued partial withdrawals after the queued builder withdrawals. -/
+structure PartialCostGloas (cost : BalanceEvent preset → Nat)
+    (keep : PendingPartialWithdrawal → Bool) : Prop where
+  -- After a parent without its payload, a withdrawals event costs nothing.
+  empty : ∀ {fork : Fork} {state finish : BeaconState preset fork} (gloas : .glamsterdam ≤ fork)
+    (credit debit : Nat), isParentBlockFull state gloas = false →
+    cost ⟨.withdrawals, ⟨fork, state⟩, ⟨fork, finish⟩, credit, debit⟩ = 0
+  -- After a full parent, it costs at most the selected entries read after the builders.
+  --
+  -- That bound needs a registry whose positions fit in 64 bits.
+  full : ∀ {fork : Fork} {state finish : BeaconState preset fork} (gloas : .glamsterdam ≤ fork)
+    {builders partials : Array Withdrawal} {next next' : WithdrawalIndex} {count count' : Nat}
+    (credit debit : Nat), state.RegistryIndexable → isParentBlockFull state gloas = true →
+    getBuilderWithdrawals state gloas
+      (state.nextWithdrawalIndex (Nat.le_trans (by decide) gloas)) #[] =
+        .ok (builders, next, count) →
+    getPendingPartialWithdrawals state (Nat.le_trans (by decide) gloas) next builders =
+      .ok (partials, next', count') →
+    cost ⟨.withdrawals, ⟨fork, state⟩, ⟨fork, finish⟩, credit, debit⟩ ≤
+      ((((state.pendingPartialWithdrawals (Nat.le_trans (by decide) gloas)).data.toList.take
+        count').filter keep).map (·.amount.toNat)).sum
+
+/-- From Gloas, the debits of all keys are a cost that selects every queued entry. -/
+theorem partialCostGloas_all :
+    PartialCostGloas (preset := preset)
+      (fun e => ∑ i ∈ Finset.range e.before.state.validators.data.size,
+        floorPartialDebit (UInt64.ofNat i) e) (fun _ => true) where
+  empty := by
+    intro fork state _ gloas _ _ empty
+    have electra : .pectra ≤ fork := Nat.le_trans (by decide) gloas
+    simp [floorPartialDebit, electra, gloas, empty]
+  full := by
+    intro fork state _ gloas _ _ _ _ _ _ _ _ indexable full buildersOk partialsOk
+    have electra : .pectra ≤ fork := Nat.le_trans (by decide) gloas
+    simpa only [floorPartialDebit, electra, gloas, full, ↓reduceIte, ↓reduceDIte, buildersOk,
+      partialsOk, List.filter_true] using partial_withdrawals_total_le indexable partialsOk
+
+/-- From Gloas, the debit of one key is a cost that selects the queued entries of that key. -/
+theorem partialCostGloas_key (v : ValidatorIndex) :
+    PartialCostGloas (floorPartialDebit (preset := preset) v)
+      (fun entry => decide (entry.validatorIndex = v)) where
+  empty := by
+    intro fork state _ gloas _ _ empty
+    have electra : .pectra ≤ fork := Nat.le_trans (by decide) gloas
+    simp [floorPartialDebit, electra, gloas, empty]
+  full := by
+    intro fork state _ gloas _ _ _ _ _ _ _ _ _ full buildersOk partialsOk
+    have electra : .pectra ≤ fork := Nat.le_trans (by decide) gloas
+    simpa [floorPartialDebit, electra, gloas, full, buildersOk, partialsOk] using
+      (getPendingPartialWithdrawals_taken partialsOk).2 v
+
+/-- A recorded event of another source keeps a log free of withdrawals events. -/
+private theorem record_no_withdrawals {fork : Fork} {source : BalanceSource}
+    {limits : BeaconState preset fork → Except TransitionError (Nat × Nat)}
+    {action : BeaconState preset fork → Except TransitionError (BeaconState preset fork)}
+    {pre post : BalanceReplay preset fork} (different : source ≠ .withdrawals)
+    (held : ∀ e ∈ pre.2, e.source ≠ .withdrawals)
+    (ok : recordBalance source limits action pre = .ok post) :
+    ∀ e ∈ post.2, e.source ≠ .withdrawals := by
+  simp only [recordBalance, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at ok
+  obtain ⟨_, _, _, _, rfl⟩ := ok
+  intro e member
+  rcases List.mem_append.mp member with old | added
+  · exact held e old
+  · simp only [List.mem_singleton] at added
+    subst added
+    exact different
+
+/-- An epoch pass records no withdrawals event. -/
+private theorem epochReplayAction_no_withdrawals {fork : Fork} {k : EpochStage}
+    {a b : BalanceReplay preset fork}
+    (ok : epochReplayAction (config := config) (checks := checks) k a = .ok b)
+    (held : ∀ e ∈ a.2, e.source ≠ .withdrawals) : ∀ e ∈ b.2, e.source ≠ .withdrawals := by
+  have carried {action : BeaconState preset fork → Except TransitionError (BeaconState preset fork)}
+      (step : carryBalance action a = .ok b) : ∀ e ∈ b.2, e.source ≠ .withdrawals := by
+    simp only [carryBalance, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at step
+    obtain ⟨_, _, rfl⟩ := step
+    exact held
+  cases k <;> simp only [epochReplayAction] at ok
+  case rewards =>
+    exact replayRewards_induction (fun p => ∀ e ∈ p.2, e.source ≠ .withdrawals)
+      (fun prior step => record_no_withdrawals (by decide) prior step)
+      (fun source prior step => record_no_withdrawals
+        (by rcases source with rfl | rfl <;> decide) prior step) held ok
+  case slashings => exact record_no_withdrawals (by decide) held ok
+  all_goals first
+    | exact carried ok
+    | (cases ok; exact held)
+    | (split at ok
+       · first
+          | exact carried ok
+          | (simp only [bind_ok_iff, pure, Except.pure, Except.ok.injEq] at ok
+             obtain ⟨_, _, rfl⟩ := ok
+             intro e member
+             rcases List.mem_append.mp member with old | added
+             · exact held e old
+             · simp only [List.mem_singleton] at added
+               subst added
+               nofun)
+       · cases ok
+         exact held)
+
+/-- A slot records no withdrawals event at any fork: its epoch passes and crossings pay none. -/
+theorem slot_events_no_withdrawals_any_fork {x y : ForkedBeaconState preset}
+    (ok : advanceSlotAcross config checks x = .ok y)
+    {events : List (BalanceEvent preset)}
+    (replayed : (Step.slot ok).balanceEvents = .ok events) :
+    ∀ e ∈ events, e.source ≠ .withdrawals := by
+  obtain ⟨advanced, cached, crossings, _, _, _, crossingOk, split⟩ :=
+    Step.balanceEvents_slot_any_fork ok replayed
+  rcases split with ⟨_, rfl⟩ |
+    ⟨middle, _, _, recorded, recordedOk, _, _, _, _, _, _, _, shape, _⟩
+  · intro e member source
+    have crossed := upgradeBalanceReplay_crossing crossingOk e member
+    rw [crossed] at source
+    cases source
+  · intro e member source
+    rw [shape] at member
+    rcases List.mem_append.mp member with recordedMember | crossingMember
+    · exact (epochBalanceReplay_trace recordedOk).induction_on
+        (fun _ a => ∀ e ∈ a.2, e.source ≠ .withdrawals) (by simp)
+        (fun _ _ _ _ step prior => epochReplayAction_no_withdrawals step prior) e
+        recordedMember source
+    · have crossed := upgradeBalanceReplay_crossing crossingOk e crossingMember
+      rw [crossed] at source
+      cases source
 
 variable {cost : BalanceEvent preset → Nat} {keep : PendingPartialWithdrawal → Bool}
 
@@ -272,23 +401,6 @@ private theorem block_execution_partial_bound (charged : PartialCost (config := 
   have dueEntry := dueEntries entry member
   obtain ⟨_, _, rfl⟩ := processBlockHeader_eq header
   exact dueEntry
-private theorem block_partial_stages {fork : Fork} {s finish : BeaconState preset fork}
-    {engine : ExecutionEngine preset fork} {signed : SignedBeaconBlock preset fork}
-    (electra : .pectra ≤ fork) (early : fork < .glamsterdam)
-    (applied : applySignedBlock config checks engine s signed true = .ok finish) :
-    ∃ headed executed,
-      processBlockHeader s signed.message = .ok headed ∧
-      processBlockExecution config checks engine headed signed.message.body
-        (Nat.le_trans (by decide) electra) = .ok executed := by
-  have bellatrix : .bellatrix ≤ fork := Nat.le_trans (by decide) electra
-  obtain ⟨blockRun, rfl⟩ := applySignedBlock_steps applied
-  obtain ⟨_, _, started, _, _, _⟩ :=
-    processBlock_operationsInput blockRun.processedOk
-  obtain ⟨run, -⟩ := started.exists_run
-  -- Before Gloas no parent payload runs, so the header runs on the state before the block.
-  have headedOk := run.headedOk
-  rw [run.parentedBefore early] at headedOk
-  exact ⟨run.headed, run.executed, headedOk, run.executedOk bellatrix⟩
 private theorem record_nonwithdrawal_filter {fork : Fork} {source : BalanceSource}
     {limits : BeaconState preset fork → Except TransitionError (Nat × Nat)}
     {action : BeaconState preset fork → Except TransitionError (BeaconState preset fork)}
@@ -396,41 +508,221 @@ private theorem block_partial_sum (charged : PartialCost (config := config) (che
   rw [partial_sum_filter charged, filtered]
   simpa only [List.map_cons, List.map_nil, List.sum_cons, List.sum_nil, Nat.add_zero]
     using bound
+/-- From Gloas, the expected withdrawals read the queued builder withdrawals, then the partials.
+
+The partial withdrawals they count are those that this second pass reads. -/
+private theorem expected_partial_pass_gloas {fork : Fork} {state : BeaconState preset fork}
+    (gloas : .glamsterdam ≤ fork) {expected : ExpectedWithdrawals}
+    (computed : getExpectedWithdrawals state (Nat.le_trans (by decide) gloas) = .ok expected) :
+    ∃ builders next count partials next',
+      getBuilderWithdrawals state gloas
+        (state.nextWithdrawalIndex (Nat.le_trans (by decide) gloas)) #[] =
+          .ok (builders, next, count) ∧
+      getPendingPartialWithdrawals state (Nat.le_trans (by decide) gloas) next builders =
+        .ok (partials, next', expected.processedPartialWithdrawalsCount.toNat) := by
+  obtain ⟨prior, partials, start, next, partialsOk, early | ⟨_, count, buildersOk⟩⟩ :=
+    getExpectedWithdrawals_partials (Nat.le_trans (by decide) gloas) computed
+  · exact absurd early.1 (Nat.not_lt_of_le gloas)
+  · exact ⟨prior, start, count, partials, next, buildersOk, partialsOk⟩
+/-- From Gloas, a block records one withdrawals event, after the parent payload and the header. -/
+private theorem gloas_block_withdrawal_filter {fork : Fork} {s : BeaconState preset fork}
+    (gloas : .glamsterdam ≤ fork) (engine : ExecutionEngine preset fork)
+    (block : BeaconBlock preset fork) {post : BalanceReplay preset fork}
+    (ok : gloasBlockBalanceReplay (config := config) (checks := checks)
+      gloas engine s block = .ok post) :
+    ∃ parented headed executed credit debit,
+      processParentExecutionPayload config checks s gloas block.body = .ok parented ∧
+      processBlockHeader parented block = .ok headed ∧
+      processBlockExecution config checks engine headed block.body
+        (Nat.le_trans (by decide) gloas) = .ok executed ∧
+      post.2.filter (fun e => e.source == .withdrawals) =
+        [⟨.withdrawals, ⟨fork, headed⟩, ⟨fork, executed⟩, credit, debit⟩] := by
+  unfold gloasBlockBalanceReplay at ok
+  obtain ⟨paid, paidOk, ok⟩ := bind_ok_iff.mp ok
+  have parentedOk := parentBalanceReplay_parent paidOk
+  have parentQuiet : paid.2.filter (fun e => e.source == .withdrawals) = [] := by
+    apply List.filter_eq_nil_iff.mpr
+    intro e member
+    rcases parentBalanceReplay_sources paidOk e member with absent | excess
+    · cases absent
+    · simp [excess]
+  obtain ⟨headedPair, headerOk, ok⟩ := bind_ok_iff.mp ok
+  simp only [carryBalance, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at headerOk
+  obtain ⟨head, header, rfl⟩ := headerOk
+  obtain ⟨executed, executionOk, rest⟩ := bind_ok_iff.mp ok
+  simp only [recordBalance, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at executionOk
+  obtain ⟨⟨credit, debit⟩, _, after, execution, rfl⟩ := executionOk
+  refine ⟨paid.1, head, after, credit, debit, parentedOk, header, execution, ?_⟩
+  have start : (paid.2 ++ [(⟨.withdrawals, ⟨fork, head⟩, ⟨fork, after⟩, credit, debit⟩ :
+      BalanceEvent preset)]).filter (fun e => e.source == .withdrawals) =
+        [⟨.withdrawals, ⟨fork, head⟩, ⟨fork, after⟩, credit, debit⟩] := by
+    simp [List.filter_append, parentQuiet]
+  simp only [bind_ok_iff] at rest
+  obtain ⟨randao, randaoOk, voted, votedOk, proposed, proposedOk, attested, attestedOk,
+    rewarded, rewardedOk, exited, exitOk, changed, changedOk, attended, attendedOk, final⟩ := rest
+  have revealed := (carry_withdrawal_filter randaoOk).trans start
+  have votedKept : voted.2.filter (fun e => e.source == .withdrawals) =
+      [⟨.withdrawals, ⟨fork, head⟩, ⟨fork, after⟩, credit, debit⟩] := by
+    split at votedOk
+    · exact (carry_withdrawal_filter votedOk).trans revealed
+    · cases votedOk
+      exact revealed
+  have proposedKept := foldlM_ok_invariant
+    (fun pre => pre.2.filter (fun e => e.source == .withdrawals) =
+      [⟨.withdrawals, ⟨fork, head⟩, ⟨fork, after⟩, credit, debit⟩])
+    (fun _ _ _ prior step => (record_nonwithdrawal_filter (by decide) step).trans prior)
+    votedKept proposedOk
+  have attestedKept := foldlM_ok_invariant _
+    (fun _ _ _ prior step => (record_nonwithdrawal_filter (by decide) step).trans prior)
+    proposedKept attestedOk
+  have rewardedKept := foldlM_ok_invariant _
+    (fun _ _ _ prior step => (record_nonwithdrawal_filter (by decide) step).trans prior)
+    attestedKept rewardedOk
+  have attendedKept := (carry_withdrawal_filter attendedOk).trans
+    ((carry_withdrawal_filter changedOk).trans
+      ((carry_withdrawal_filter exitOk).trans rewardedKept))
+  exact (record_nonwithdrawal_filter (by decide) final).trans attendedKept
+/-- From Gloas, a block takes the front of the queue at its start, after a full parent only.
+
+Its withdrawals event costs at most the selected entries taken, all due at its start. -/
+private theorem block_partial_sum_gloas (charged : PartialCost (config := config)
+      (checks := checks) cost keep) (atGloas : PartialCostGloas cost keep) {fork : Fork}
+    {s finish : BeaconState preset fork}
+    {engine : ExecutionEngine preset fork} {signed : SignedBeaconBlock preset fork}
+    {due : upgradeDue config ⟨fork, s⟩ = false}
+    {applied : applySignedBlock config checks engine s signed true = .ok finish}
+    (gloas : .glamsterdam ≤ fork) (indexable : s.RegistryIndexable)
+    {events : List (BalanceEvent preset)}
+    (replayed : (Step.block engine signed due applied).balanceEvents = .ok events) :
+    (events.map cost).sum ≤
+      ((((Step.block engine signed due applied).partialsRemoved).filter keep).map
+        (·.amount.toNat)).sum ∧
+    ∀ entry ∈ (Step.block engine signed due applied).partialsRemoved,
+      entry.withdrawableEpoch ≤ getCurrentEpoch s := by
+  have electra : .pectra ≤ fork := Nat.le_trans (by decide) gloas
+  have capella : .shapella ≤ fork := Nat.le_trans (by decide) gloas
+  obtain ⟨parented, headed, executed, credit, debit, parentedOk, header, execution, filtered⟩ :=
+    gloas_block_withdrawal_filter gloas engine signed.message
+      (Step.balanceEvents_block_gloas gloas replayed)
+  rw [partial_sum_filter charged, filtered]
+  simp only [List.map_cons, List.map_nil, List.sum_cons, List.sum_nil, Nat.add_zero]
+  have removed : (Step.block engine signed due applied).partialsRemoved =
+      (s.pendingPartialWithdrawals electra).data.toList.take
+        (blockPartialsTaken config checks s signed.message) := by
+    simp only [Step.partialsRemoved, electra, ↓reduceDIte, Step.partialsTaken]
+  rw [removed]
+  cases full : isParentBlockFull headed gloas
+  · -- After an empty parent, the block takes no entry and its withdrawals cost nothing.
+    have taken : blockPartialsTaken config checks s signed.message = 0 := by
+      simp [blockPartialsTaken, capella, gloas, parentedOk, header, full, Except.toOption, bind,
+        Except.bind, pure, Except.pure]
+    rw [taken, atGloas.empty gloas credit debit full]
+    simp
+  -- After a full parent, the block takes the entries that its expected withdrawals count.
+  obtain ⟨expected, expectedOk, -⟩ :=
+    ((blockExecution_departureQueues electra execution).resolve_right
+      fun ⟨_, empty, _⟩ => by rw [full] at empty; cases empty).2
+  obtain ⟨builders, next, count, partials, next', buildersOk, partialsOk⟩ :=
+    expected_partial_pass_gloas gloas expectedOk
+  have taken : blockPartialsTaken config checks s signed.message =
+      expected.processedPartialWithdrawalsCount.toNat := by
+    simp [blockPartialsTaken, capella, gloas, parentedOk, header, full, expectedOk,
+      Except.toOption, bind, Except.bind, pure, Except.pure]
+  -- Those entries were queued before the block: the parent payload appends only later ones.
+  obtain ⟨blockRun, -⟩ := applySignedBlock_steps applied
+  obtain ⟨_, _, _, witnessed⟩ := block_departure_sites electra indexable blockRun.processedOk
+  have bound := witnessed.partialCount
+  rw [taken] at bound
+  obtain ⟨_, _, parentExits, _, _, _, _, parentAppended, -⟩ :=
+    parentPayload_sites electra gloas indexable parentedOk
+  obtain ⟨_, _, headedEq⟩ := processBlockHeader_eq header
+  have front : (headed.pendingPartialWithdrawals electra).data.toList.take
+        expected.processedPartialWithdrawalsCount.toNat =
+      (s.pendingPartialWithdrawals electra).data.toList.take
+        expected.processedPartialWithdrawalsCount.toNat := by
+    have queue : (headed.pendingPartialWithdrawals electra).data.toList =
+        (s.pendingPartialWithdrawals electra).data.toList ++ parentExits.filterMap (·.entry) := by
+      rw [headedEq]
+      exact parentAppended
+    rw [queue, List.take_append_of_le_length (by simpa only [Array.length_toList] using bound)]
+  have headedIndexable : headed.RegistryIndexable := by
+    unfold BeaconState.RegistryIndexable
+    rw [headedEq]
+    change parented.validators.data.size ≤ _
+    rw [(effectiveKept_parentPayload parentedOk).2]
+    exact indexable
+  have epoch : getCurrentEpoch headed = getCurrentEpoch s := by
+    simp only [getCurrentEpoch, headedEq, (parentPayload_sitePrefix parentedOk).active.1]
+  rw [taken, ← front]
+  refine ⟨atGloas.full gloas credit debit headedIndexable full buildersOk partialsOk, ?_⟩
+  intro entry member
+  rw [← epoch]
+  exact (getPendingPartialWithdrawals_taken partialsOk).1 entry member
+/-- A computed consolidation churn limit reads a total active balance, at every fork. -/
+theorem consolidationChurnLimit_total_any_fork {fork : Fork} {s : BeaconState preset fork}
+    {rate : Gwei} (computed : getConsolidationChurnLimit config s = .ok rate) :
+    ∃ total, getTotalActiveBalance s = .ok total := by
+  by_cases gloas : .glamsterdam ≤ fork
+  · simp only [getConsolidationChurnLimit, gloas, ↓reduceIte, bind_ok_iff] at computed
+    obtain ⟨total, read, _⟩ := computed
+    exact ⟨total, read⟩
+  · simp only [getConsolidationChurnLimit, gloas, ↓reduceIte,
+      getBalanceChurnLimit, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at computed
+    obtain ⟨_, ⟨total, read, _⟩, _⟩ := computed
+    exact ⟨total, read⟩
 /-- Before Gloas, a computed consolidation churn limit reads a total active balance. -/
 theorem consolidationChurnLimit_total {fork : Fork} {s : BeaconState preset fork}
-    {rate : Gwei} (early : fork < .glamsterdam)
+    {rate : Gwei} (_early : fork < .glamsterdam)
     (computed : getConsolidationChurnLimit config s = .ok rate) :
-    ∃ total, getTotalActiveBalance s = .ok total := by
-  simp only [getConsolidationChurnLimit,
-    show ¬ .glamsterdam ≤ fork from Nat.not_le_of_lt early, ↓reduceIte,
-    getBalanceChurnLimit, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at computed
-  obtain ⟨_, ⟨total, read, _⟩, _⟩ := computed
-  exact ⟨total, read⟩
-variable (slot_zero : ∀ {x y : ForkedBeaconState preset}
-    (ok : advanceSlotAcross config checks x = .ok y) (_early : y.fork < .glamsterdam)
-    {events : List (BalanceEvent preset)},
-    (Step.slot ok).balanceEvents = .ok events →
-    (events.map fun e => ∑ i ∈ Finset.range e.before.state.validators.data.size,
-      floorPartialDebit (UInt64.ofNat i) e).sum = 0)
+    ∃ total, getTotalActiveBalance s = .ok total :=
+  consolidationChurnLimit_total_any_fork computed
+/-- From Electra, a block's events cost at most the selected entries it takes, due at its start.
 
+From Gloas the cost must also fit the withdrawals that follow a full parent. -/
+private theorem block_partial_sum_any_fork (charged : PartialCost (config := config)
+      (checks := checks) cost keep) {fork : Fork}
+    (atGloas : .glamsterdam ≤ fork → PartialCostGloas cost keep)
+    {s finish : BeaconState preset fork}
+    {engine : ExecutionEngine preset fork} {signed : SignedBeaconBlock preset fork}
+    {due : upgradeDue config ⟨fork, s⟩ = false}
+    {applied : applySignedBlock config checks engine s signed true = .ok finish}
+    (electra : .pectra ≤ fork) (indexable : s.RegistryIndexable)
+    {events : List (BalanceEvent preset)}
+    (replayed : (Step.block engine signed due applied).balanceEvents = .ok events) :
+    (events.map cost).sum ≤
+      ((((Step.block engine signed due applied).partialsRemoved).filter keep).map
+        (·.amount.toNat)).sum ∧
+    ∀ entry ∈ (Step.block engine signed due applied).partialsRemoved,
+      entry.withdrawableEpoch ≤ getCurrentEpoch s :=
+  if gloas : .glamsterdam ≤ fork then
+    block_partial_sum_gloas charged (atGloas gloas) gloas indexable replayed
+  else block_partial_sum charged electra (Nat.lt_of_not_le gloas) replayed
 private theorem step_partial_sum (charged : PartialCost (config := config) (checks := checks)
       cost keep) {x y : ForkedBeaconState preset}
+    (atGloas : .glamsterdam ≤ y.fork → PartialCostGloas cost keep)
     (step : Step config checks x y) (electra : .pectra ≤ x.fork)
-    (early : y.fork < .glamsterdam) {events : List (BalanceEvent preset)}
+    (indexable : x.state.RegistryIndexable) {events : List (BalanceEvent preset)}
     (replayed : step.balanceEvents = .ok events) :
     (events.map cost).sum ≤ ((step.partialsRemoved.filter keep).map (·.amount.toNat)).sum ∧
     ∀ entry ∈ step.partialsRemoved,
       entry.withdrawableEpoch ≤ getCurrentEpoch x.state := by
   cases step with
   | slot ok =>
-    rw [charged.slot ok early replayed]
+    -- A slot records no withdrawals event, so it costs nothing and takes no entry.
+    have zero : (events.map cost).sum = 0 := List.sum_eq_zero fun _ member => by
+      obtain ⟨e, present, rfl⟩ := List.mem_map.mp member
+      exact charged.quiet e (slot_events_no_withdrawals_any_fork ok replayed e present)
+    rw [zero]
     exact ⟨Nat.zero_le _, by simp [Step.partialsRemoved, electra, Step.partialsTaken]⟩
   | block engine signed due applied =>
-    exact block_partial_sum charged electra early replayed
+    exact block_partial_sum_any_fork charged atGloas electra indexable replayed
 private theorem run_partial_sum (charged : PartialCost (config := config) (checks := checks)
       cost keep) {x y : ForkedBeaconState preset}
+    (atGloas : .glamsterdam ≤ y.fork → PartialCostGloas cost keep)
     (tail : Run config checks x y) (electra : .pectra ≤ x.fork)
-    (early : y.fork < .glamsterdam) {events : List (BalanceEvent preset)}
+    (indexable : ∀ {u w : ForkedBeaconState preset} (step : Step config checks u w),
+      tail.Contains step → u.state.RegistryIndexable)
+    {events : List (BalanceEvent preset)}
     (replayed : tail.balanceEvents high = .ok events) :
     (events.map cost).sum ≤ ((tail.partialsRemoved.filter keep).map (·.amount.toNat)).sum ∧
     ∀ entry ∈ tail.partialsRemoved,
@@ -441,26 +733,26 @@ private theorem run_partial_sum (charged : PartialCost (config := config) (check
     exact ⟨by simp [Run.partialsRemoved], by simp [Run.partialsRemoved]⟩
   | @snoc middle last pre step ih =>
     have middleElectra := Nat.le_trans electra (fork_le_of_chainSteps pre.chainSteps)
-    have middleEarly := Nat.lt_of_le_of_lt step.chainStep.fork_le early
+    have middleGloas : .glamsterdam ≤ middle.fork → PartialCostGloas cost keep :=
+      fun gloas => atGloas (Nat.le_trans gloas step.chainStep.fork_le)
+    have stepIndexable := indexable step (.last _ _)
     simp only [Run.balanceEvents, bind_ok_iff] at replayed
     obtain ⟨prior, priorOk, rest⟩ := replayed
-    have first := ih middleEarly priorOk
+    have first := ih middleGloas (fun previous member => indexable previous (.earlier member _))
+      priorOk
     have later := step.chainStep.currentEpoch_le
+    -- The last step takes only entries due at its start, whether or not its events are counted.
+    obtain ⟨stepEvents, stepOk⟩ := step.balanceEvents_ok_any_fork
     have lastDue : ∀ entry ∈ step.partialsRemoved,
-        entry.withdrawableEpoch ≤ getCurrentEpoch last.state := by
-      cases step with
-      | slot ok => simp [Step.partialsRemoved, Step.partialsTaken]
-      | block engine signed due applied =>
-        obtain ⟨headed, executed, header, execution⟩ :=
-          block_partial_stages middleElectra early applied
-        have bound := block_execution_partial_bound charged (due := due) (applied := applied)
-          (credit := 0) (debit := 0) middleElectra early header execution
-        exact fun entry member => UInt64.le_trans (bound.2 entry member) later
+        entry.withdrawableEpoch ≤ getCurrentEpoch last.state := fun entry member =>
+      UInt64.le_trans
+        ((step_partial_sum charged atGloas step middleElectra stepIndexable stepOk).2 entry member)
+        later
     constructor
     · split at rest
       · simp only [bind_ok_iff, pure, Except.pure, Except.ok.injEq] at rest
         obtain ⟨added, addedOk, rfl⟩ := rest
-        have one := (step_partial_sum charged step middleElectra early addedOk).1
+        have one := (step_partial_sum charged atGloas step middleElectra stepIndexable addedOk).1
         simp only [List.map_append, List.sum_append, Run.partialsRemoved, List.filter_append]
         omega
       · cases rest
@@ -480,8 +772,11 @@ The removed entries, then the queue at the end, are the start queue, then the ap
 private theorem run_partial_queue_due_of
     (charged : PartialCost (config := config) (checks := checks) cost keep)
     {x y : ForkedBeaconState preset}
+    (atGloas : .glamsterdam ≤ y.fork → PartialCostGloas cost keep)
     (tail : Run config checks x y) (electra : .pectra ≤ x.fork)
-    (early : y.fork < .glamsterdam) {events : List (BalanceEvent preset)}
+    (indexable : ∀ {u w : ForkedBeaconState preset} (step : Step config checks u w),
+      tail.Contains step → u.state.RegistryIndexable)
+    {events : List (BalanceEvent preset)}
     (replayed : tail.balanceEvents high = .ok events)
     (cutoff : Nat) (endpoint : (getCurrentEpoch y.state).toNat ≤ cutoff)
     (added : List PendingPartialWithdrawal)
@@ -498,13 +793,12 @@ private theorem run_partial_queue_due_of
         (fun entry => entry.withdrawableEpoch.toNat ≤ cutoff)).map (·.amount.toNat)).sum +
       (((added.filter keep).filter (fun entry => entry.withdrawableEpoch.toNat ≤ cutoff)).map
         (·.amount.toNat)).sum := by
-  have replay := run_partial_sum charged tail electra early replayed
+  have replay := run_partial_sum charged atGloas tail electra indexable replayed
   have kept := congrArg (List.filter keep) queue
   simp only [List.filter_append] at kept
   exact (Nat.add_le_add_right replay.1 _).trans (partial_queue_telescope_due _ _ _ _ cutoff kept
     (fun entry member => (UInt64.le_iff_toNat_le.mp
       (replay.2 entry (List.mem_of_mem_filter member))).trans endpoint))
-include slot_zero in
 /-- The debits of all keys are a cost that selects every queued entry. -/
 private theorem partialCost_all :
     PartialCost (preset := preset) (config := config) (checks := checks)
@@ -518,11 +812,14 @@ private theorem partialCost_all :
       computed, List.filter_true]
       using partial_withdrawals_total_le
         (BeaconState.RegistryWithinLimit.indexable (state.validators.bound early)) computed
-  slot ok early _ replayed := slot_zero ok early replayed
-include slot_zero in
+  slot ok _ _ replayed := List.sum_eq_zero fun _ member => by
+    obtain ⟨e, present, rfl⟩ := List.mem_map.mp member
+    simp [floorPartialDebit, slot_events_no_withdrawals_any_fork ok replayed e present]
 private theorem run_partial_queue_due {x y : ForkedBeaconState preset}
     (tail : Run config checks x y) (electra : .pectra ≤ x.fork)
-    (early : y.fork < .glamsterdam) {events : List (BalanceEvent preset)}
+    (indexable : ∀ {u w : ForkedBeaconState preset} (step : Step config checks u w),
+      tail.Contains step → u.state.RegistryIndexable)
+    {events : List (BalanceEvent preset)}
     (replayed : tail.balanceEvents high = .ok events)
     (cutoff : Nat) (endpoint : (getCurrentEpoch y.state).toNat ≤ cutoff)
     (added : List PendingPartialWithdrawal)
@@ -536,11 +833,17 @@ private theorem run_partial_queue_due {x y : ForkedBeaconState preset}
         (fun entry => entry.withdrawableEpoch.toNat ≤ cutoff)).map (·.amount.toNat)).sum +
       ((added.filter (fun entry => entry.withdrawableEpoch.toNat ≤ cutoff)).map
         (·.amount.toNat)).sum := by
-  have net := run_partial_queue_due_of
-    (partialCost_all slot_zero) tail electra early replayed cutoff endpoint
-    added queue
+  have net := run_partial_queue_due_of partialCost_all (fun _ => partialCostGloas_all) tail
+    electra indexable replayed cutoff endpoint added queue
   simp only [List.filter_true] at net
   exact Nat.le_of_add_right_le net
+/-- Before Gloas, each step of a branch starts with 64-bit registry positions. -/
+private theorem run_indexable_of_early {x y : ForkedBeaconState preset}
+    (tail : Run config checks x y) (early : y.fork < .glamsterdam) :
+    ∀ {u w : ForkedBeaconState preset} (step : Step config checks u w), tail.Contains step →
+      u.state.RegistryIndexable := fun {u _} _ contained =>
+  let ⟨_, _, _, uEarly, _⟩ := Apriori.Internal.Run.contains_step_facts contained early
+  BeaconState.RegistryWithinLimit.indexable (u.state.validators.bound uEarly)
 private theorem partials_entries_due_sum (calls : List (IndexedDepartureCall preset config))
     (cutoff : Nat) :
     (((calls.filterMap (·.entry)).filter
@@ -605,9 +908,63 @@ private theorem indexed_partial_calls_disjoint
       · by_cases before : called.call.epoch.toNat ≤ cutoff <;> simp [index, due, before] <;> omega
     | some i =>
       by_cases before : called.call.epoch.toNat ≤ cutoff <;> simp [index, before] <;> omega
-include slot_zero in
+/-- Joint departure charges and partial payments fit the two queue windows, at every fork.
+
+The exit churn at the start of each step is at most `exitCap`. -/
+theorem run_joint_partial_window_cap {x y : ForkedBeaconState preset}
+    (tail : Run config checks x y) (electra : .pectra ≤ x.fork)
+    {events : List (BalanceEvent preset)}
+    (replayed : tail.balanceEvents high = .ok events)
+    (endpoint : (getCurrentEpoch y.state).toNat ≤ high + 1) (cap exitCap : Nat)
+    -- Each step starts with 64-bit registry positions.
+    (indexable : ∀ {u w : ForkedBeaconState preset} (step : Step config checks u w),
+      tail.Contains step → u.state.RegistryIndexable)
+    (exitRates : ∀ {u w : ForkedBeaconState preset} (step : Step config checks u w),
+      tail.Contains step → ∀ rate : Gwei, exitChurnLimit config u.state = .ok rate →
+        rate.toNat ≤ exitCap)
+    (rates : ∀ {u v : ForkedBeaconState preset} (step : Step config checks u v),
+      tail.Contains step → .pectra ≤ u.fork →
+      ∀ total, getTotalActiveBalance u.state = .ok total → ∀ rate : Gwei,
+        getConsolidationChurnLimit config u.state = .ok rate → rate.toNat ≤ cap) :
+    ((tail.departureCharges.filter fun charge => charge.epoch ≤ high + 1).map (·.amount)).sum +
+      (events.map fun e => ∑ i ∈ Finset.range e.before.state.validators.data.size,
+        floorPartialDebit (UInt64.ofNat i) e).sum ≤
+      (((x.state.pendingPartialWithdrawals electra).data.toList.filter
+        (fun entry => entry.withdrawableEpoch.toNat ≤ high + 1)).map (·.amount.toNat)).sum +
+      (if (x.state.earliestExitEpoch electra).toNat ≤ high + 1 then
+        (x.state.exitBalanceToConsume electra).toNat else 0) +
+      (if (x.state.earliestConsolidationEpoch electra).toNat ≤ high + 1 then
+        (x.state.consolidationBalanceToConsume electra).toNat else 0) +
+      (high + 2 - max (getCurrentEpoch x.state).toNat
+        (x.state.earliestExitEpoch electra).toNat) * exitCap +
+      (high + 2 - max (getCurrentEpoch x.state).toNat
+        (x.state.earliestConsolidationEpoch electra).toNat) * cap := by
+  replace rates : ∀ site ∈ tail.consolidationSites, .pectra ≤ site.fork → ∀ rate : Gwei,
+      getConsolidationChurnLimit config site.state = .ok rate → rate.toNat ≤ cap := by
+    intro site member electra rate computed
+    obtain ⟨_, _, step, contained, forks, same⟩ := consolidationSite_rate_any_fork tail site member
+    have computed := same rate computed
+    obtain ⟨total, read⟩ := consolidationChurnLimit_total_any_fork computed
+    exact rates step contained (forks electra) total read rate computed
+  obtain ⟨calls, matched, queues, _, budget⟩ :=
+    exit_calls_le_window_electra_cap tail electra high cap exitCap indexable
+      (fun step contained => exitRates step contained) rates
+  have target := Nat.le_trans electra (fork_le_of_chainSteps tail.chainSteps)
+  have partials := run_partial_queue_due tail electra indexable replayed (high + 1) endpoint
+    (calls.filterMap (·.entry)) (queues target).2
+  rw [partials_entries_due_sum] at partials
+  have charges := departure_charges_indexed (departureCharges_run_indices tail) matched (high + 1)
+  have disjoint := indexed_partial_calls_disjoint calls (high + 1)
+  omega
 /-- Joint departure charges and partial payments fit the two queue windows. -/
-theorem run_joint_partial_window {x y : ForkedBeaconState preset}
+theorem run_joint_partial_window
+    (_slot_zero : ∀ {x y : ForkedBeaconState preset}
+      (ok : advanceSlotAcross config checks x = .ok y) (_early : y.fork < .glamsterdam)
+      {events : List (BalanceEvent preset)},
+      (Step.slot ok).balanceEvents = .ok events →
+      (events.map fun e => ∑ i ∈ Finset.range e.before.state.validators.data.size,
+        floorPartialDebit (UInt64.ofNat i) e).sum = 0)
+    {high : Nat} {x y : ForkedBeaconState preset}
     (tail : Run config checks x y) (electra : .pectra ≤ x.fork)
     (early : y.fork < .glamsterdam) {events : List (BalanceEvent preset)}
     (replayed : tail.balanceEvents high = .ok events)
@@ -629,34 +986,23 @@ theorem run_joint_partial_window {x y : ForkedBeaconState preset}
         (x.state.earliestExitEpoch electra).toNat) *
         config.MAX_PER_EPOCH_ACTIVATION_EXIT_CHURN_LIMIT.toNat +
       (high + 2 - max (getCurrentEpoch x.state).toNat
-        (x.state.earliestConsolidationEpoch electra).toNat) * cap := by
-  replace rates : ∀ site ∈ tail.consolidationSites, .pectra ≤ site.fork → ∀ rate : Gwei,
-      getConsolidationChurnLimit config site.state = .ok rate → rate.toNat ≤ cap := by
-    intro site member electra rate computed
-    obtain ⟨_, _, step, contained, forks, same⟩ := consolidationSite_rate tail early site member
-    have computed := same rate computed
-    obtain ⟨_, _, _, sourceEarly, _⟩ := Apriori.Internal.Run.contains_step_facts contained early
-    obtain ⟨total, read⟩ := consolidationChurnLimit_total sourceEarly computed
-    exact rates step contained (forks electra) total read rate computed
-  obtain ⟨calls, matched, queues, _, budget⟩ :=
-    exit_calls_le_window_electra tail electra early high cap rates
-  have target := Nat.le_trans electra (fork_le_of_chainSteps tail.chainSteps)
-  have partials :=
-      run_partial_queue_due (slot_zero := slot_zero) tail
-      electra early replayed (high + 1) endpoint
-    (calls.filterMap (·.entry)) (queues target).2
-  rw [partials_entries_due_sum] at partials
-  have charges := departure_charges_indexed (departureCharges_run_indices tail) matched (high + 1)
-  have disjoint := indexed_partial_calls_disjoint calls (high + 1)
-  omega
+        (x.state.earliestConsolidationEpoch electra).toNat) * cap :=
+  run_joint_partial_window_cap tail electra replayed endpoint cap _
+    (run_indexable_of_early tail early)
+    (fun _ contained _ computed =>
+      let ⟨_, _, _, uEarly, _⟩ := Apriori.Internal.Run.contains_step_facts contained early
+      exitChurnLimit_le_cap uEarly computed)
+    rates
 
 end
 
 section
 variable {x : ForkedBeaconState preset}
 variable {ceilingValue exitEnvelope consEnvelope : Nat → Nat}
+-- The flag must be set from Gloas on.
+variable (gloas : Bool)
 variable (callRate : ∀ {fork : Fork} {s : BeaconState preset fork}
-    (_early : fork < .glamsterdam) (call : DepartureQueueCall),
+    (_flag : gloas = false → fork < .glamsterdam) (call : DepartureQueueCall),
     computeActivationExitEpoch preset (getCurrentEpoch s) = .ok call.first →
     exitChurnLimit config s = .ok call.rate → ∀ {total : Gwei},
     getTotalActiveBalance s = .ok total →
@@ -664,7 +1010,7 @@ variable (callRate : ∀ {fork : Fork} {s : BeaconState preset fork}
     ∀ n, call.first.toNat ≤ n → call.earliest.toNat < n → n ≤ call.epoch.toNat →
     call.rate.toNat ≤ exitEnvelope (n - (getCurrentEpoch x.state).toNat))
 variable (consRate : ∀ {fork : Fork} {s : BeaconState preset fork}
-    (_early : fork < .glamsterdam) {total rate : Gwei},
+    (_flag : gloas = false → fork < .glamsterdam) {total rate : Gwei},
     getTotalActiveBalance s = .ok total →
     getConsolidationChurnLimit config s = .ok rate → ∀ {atEpoch : Nat},
     total.toNat ≤ ceilingValue atEpoch → rate.toNat ≤ consEnvelope (ceilingValue atEpoch))
@@ -673,7 +1019,8 @@ variable (consMono : Monotone (fun atEpoch => consEnvelope (ceilingValue atEpoch
 include callRate in
 private theorem registry_fold_exit_rates
     {fork : Fork} {s t : BeaconState preset fork}
-    (electra : .pectra ≤ fork) (early : fork < .glamsterdam) {activation : Epoch}
+    (electra : .pectra ≤ fork) (flag : gloas = false → fork < .glamsterdam)
+    (indexable : s.RegistryIndexable) {activation : Epoch}
     {indices : List Nat}
     (later : (getCurrentEpoch s).toNat + preset.MAX_SEED_LOOKAHEAD.toNat < activation.toNat)
     (ok : indices.foldlM (updateRegistryEntryElectra config activation) s = .ok t)
@@ -688,26 +1035,26 @@ private theorem registry_fold_exit_rates
         n ≤ called.call.epoch.toNat → called.call.rate.toNat ≤
           exitEnvelope (n - (getCurrentEpoch x.state).toNat) := by
   obtain ⟨calls, trace, coverage, appended, sites⟩ :=
-    registry_fold_exit_sites electra
-      (BeaconState.RegistryWithinLimit.indexable (s.validators.bound early)) later ok
+    registry_fold_exit_sites electra indexable later ok
   refine ⟨calls, trace, coverage, appended, ?_, ?_⟩
   · exact (callsFrom_of_sites (s := s) (calls := calls) fun called member => by
       obtain ⟨site, _, slot, _, first⟩ := sites called member
       exact ⟨site, slot, first⟩).mono (by omega)
   intro called member
   obtain ⟨site, kept, slot, rate, first⟩ := sites called member
-  obtain ⟨total, totalRead⟩ := exitChurnLimit_total early rate
+  obtain ⟨total, totalRead⟩ := exitChurnLimit_total_any_fork rate
   have read : getTotalActiveBalance s = .ok total :=
     (exit_site_total_eq kept).symm.trans totalRead
   have siteCeiling : total.toNat ≤ ceilingValue
       ((getCurrentEpoch site).toNat - (getCurrentEpoch x.state).toNat) := by
     simpa only [getCurrentEpoch, slot] using ceiling total read
-  exact callRate early called.call first rate totalRead siteCeiling
+  exact callRate flag called.call first rate totalRead siteCeiling
 include callRate consRate in
 private theorem block_exit_rates
     {fork : Fork} (electra : .pectra ≤ fork)
-    (early : fork < .glamsterdam) {engine : ExecutionEngine preset fork}
+    (flag : gloas = false → fork < .glamsterdam) {engine : ExecutionEngine preset fork}
     {s t : BeaconState preset fork} {block : BeaconBlock preset fork}
+    (indexable : s.RegistryIndexable)
     (ok : processBlock config checks engine s block = .ok t)
     (ceiling : ∀ total, getTotalActiveBalance s = .ok total → total.toNat ≤ ceilingValue
       ((getCurrentEpoch s).toNat - (getCurrentEpoch x.state).toNat)) :
@@ -731,34 +1078,37 @@ private theorem block_exit_rates
       ∀ called ∈ calls, ∀ n, called.call.first.toNat ≤ n → called.call.earliest.toNat < n →
         n ≤ called.call.epoch.toNat → called.call.rate.toNat ≤
           exitEnvelope (n - (getCurrentEpoch x.state).toNat) := by
-  obtain ⟨calls, cons, covered, trace, appended, consTrace, entries, consSites, sites⟩ :=
-    block_exit_sites electra early ok
-  refine ⟨calls, cons, covered, trace, appended, consTrace, entries, ?_, ?_, ?_, ?_⟩
+  obtain ⟨_, calls, cons, witnessed⟩ := block_departure_sites electra indexable ok
+  have consSites := witnessed.consolidationSources
+  have sites := witnessed.exitSources
+  refine ⟨calls, cons, witnessed.coverage, witnessed.exitTrace, witnessed.partials,
+    witnessed.consolidationTrace, witnessed.consolidationEntries, ?_, ?_, ?_, ?_⟩
   · exact (callsFrom_of_sites (s := s) (calls := cons) fun called member => by
       obtain ⟨site, _, slot, _, first⟩ := consSites called member
       exact ⟨site, slot, first⟩).mono (by omega)
   · intro called member
     obtain ⟨site, kept, _, rate, _⟩ := consSites called member
-    obtain ⟨total, totalRead⟩ := consolidationChurnLimit_total early rate
+    obtain ⟨total, totalRead⟩ := consolidationChurnLimit_total_any_fork rate
     have read : getTotalActiveBalance s = .ok total :=
       (exit_site_total_eq kept).symm.trans totalRead
-    exact consRate early totalRead rate (ceiling total read)
+    exact consRate flag totalRead rate (ceiling total read)
   · exact (callsFrom_of_sites (s := s) (calls := calls) fun called member => by
       obtain ⟨site, _, slot, _, first⟩ := sites called member
       exact ⟨site, slot, first⟩).mono (by omega)
   intro called member
   obtain ⟨site, kept, slot, rate, first⟩ := sites called member
-  obtain ⟨total, totalRead⟩ := exitChurnLimit_total early rate
+  obtain ⟨total, totalRead⟩ := exitChurnLimit_total_any_fork rate
   have read : getTotalActiveBalance s = .ok total :=
     (exit_site_total_eq kept).symm.trans totalRead
   have siteCeiling : total.toNat ≤ ceilingValue
       ((getCurrentEpoch site).toNat - (getCurrentEpoch x.state).toNat) := by
     simpa only [getCurrentEpoch, slot] using ceiling total read
-  exact callRate early called.call first rate totalRead siteCeiling
+  exact callRate flag called.call first rate totalRead siteCeiling
 include callRate in
 private theorem registry_updates_exit_rates
     {fork : Fork} (electra : .pectra ≤ fork)
-    (early : fork < .glamsterdam) {s t : BeaconState preset fork}
+    (flag : gloas = false → fork < .glamsterdam) {s t : BeaconState preset fork}
+    (indexable : s.RegistryIndexable)
     (ok : processRegistryUpdates config s = .ok t)
     (ceiling : ∀ total, getTotalActiveBalance s = .ok total → total.toNat ≤ ceilingValue
       ((getCurrentEpoch s).toNat - (getCurrentEpoch x.state).toNat)) :
@@ -774,11 +1124,12 @@ private theorem registry_updates_exit_rates
   have exactEpoch := (computeActivationExitEpoch_ok_iff.mp computed).2
   have later : (getCurrentEpoch s).toNat + preset.MAX_SEED_LOOKAHEAD.toNat <
       activation.toNat := by omega
-  exact registry_fold_exit_rates (callRate := callRate)  electra early later entries ceiling
+  exact registry_fold_exit_rates gloas callRate electra flag indexable later entries ceiling
 include callRate in
 private theorem epoch_exit_rates
     {fork : Fork} (electra : .pectra ≤ fork)
-    (early : fork < .glamsterdam) {s t : BeaconState preset fork}
+    (flag : gloas = false → fork < .glamsterdam) {s t : BeaconState preset fork}
+    (indexable : s.RegistryIndexable)
     (ok : processEpoch config checks s = .ok t)
     (ceiling : ∀ total, getTotalActiveBalance s = .ok total → total.toNat ≤ ceilingValue
       ((getCurrentEpoch s).toNat - (getCurrentEpoch x.state).toNat)) :
@@ -802,15 +1153,21 @@ private theorem epoch_exit_rates
       ((getCurrentEpoch rewarded).toNat - (getCurrentEpoch x.state).toNat) := by
     intro total read
     simpa only [getCurrentEpoch, slot] using ceiling total (totalEq.symm.trans read)
+  have rewardedIndexable : rewarded.RegistryIndexable := by
+    unfold BeaconState.RegistryIndexable
+    rw [validators]
+    exact indexable
   obtain ⟨calls, queued, covered, appended, firsts, rates⟩ :=
-    registry_updates_exit_rates (callRate := callRate) electra early entriesOk rewardedCeiling
+    registry_updates_exit_rates gloas callRate electra flag rewardedIndexable entriesOk
+      rewardedCeiling
   obtain ⟨trace, coverage, partials⟩ := cut calls queued covered appended
   refine ⟨calls, trace, coverage, partials, ?_, rates⟩
   simpa only [getCurrentEpoch, slot] using firsts
 include callRate in
 private theorem slot_exit_rates
     {fork : Fork} (electra : .pectra ≤ fork)
-    (early : fork < .glamsterdam) {s t : BeaconState preset fork}
+    (flag : gloas = false → fork < .glamsterdam) {s t : BeaconState preset fork}
+    (indexable : s.RegistryIndexable)
     (ok : advanceSlot config checks s = .ok t)
     (ceiling : ∀ total, getTotalActiveBalance s = .ok total → total.toNat ≤ ceilingValue
       ((getCurrentEpoch s).toNat - (getCurrentEpoch x.state).toNat)) :
@@ -826,10 +1183,15 @@ private theorem slot_exit_rates
   obtain ⟨run, rfl⟩ := advanceSlot_steps ok
   obtain ⟨_, cachedEq⟩ := processSlot_ok run.cachedOk
   have advance := run.epochedOk
-  rw [cachedEq] at advance
+  -- The caching of the slot keeps the registry.
+  have cachedIndexable : run.cached.RegistryIndexable := by
+    unfold BeaconState.RegistryIndexable
+    rw [cachedEq]
+    exact indexable
+  rw [cachedEq] at advance cachedIndexable
   obtain ⟨_, advance⟩ | ⟨_, same⟩ := epochIfLast_cases advance
   · obtain ⟨calls, trace, covered, appended, firsts, rates⟩ :=
-      epoch_exit_rates (callRate := callRate)  electra early advance ceiling
+      epoch_exit_rates gloas callRate electra flag cachedIndexable advance ceiling
     exact ⟨calls, trace, covered, appended, firsts, rates⟩
   · rw [AdvanceSlotRun.result, same]
     exact ⟨[], .nil _ _, .of_data rfl, .of_kept rfl, by simp [DepartureCallsFrom], by simp⟩
@@ -837,7 +1199,8 @@ include callRate consRate in
 private theorem step_exit_rates
     {u v : ForkedBeaconState preset}
     (step : Step config checks u v) (electra : .pectra ≤ u.fork)
-    (early : v.fork < .glamsterdam) (targetElectra : .pectra ≤ v.fork)
+    (flag : gloas = false → v.fork < .glamsterdam) (targetElectra : .pectra ≤ v.fork)
+    (indexable : u.state.RegistryIndexable)
     (ceiling : ∀ total, getTotalActiveBalance u.state = .ok total → total.toNat ≤ ceilingValue
       ((getCurrentEpoch u.state).toNat - (getCurrentEpoch x.state).toNat)) :
     ∃ calls cons : List (IndexedDepartureCall preset config),
@@ -861,14 +1224,15 @@ private theorem step_exit_rates
       ∀ called ∈ calls, ∀ n, called.call.first.toNat ≤ n → called.call.earliest.toNat < n →
         n ≤ called.call.epoch.toNat → called.call.rate.toNat ≤
           exitEnvelope (n - (getCurrentEpoch x.state).toNat) := by
-  have sourceEarly := Nat.lt_of_le_of_lt step.chainStep.fork_le early
+  have sourceFlag : gloas = false → u.fork < .glamsterdam :=
+    fun unset => Nat.lt_of_le_of_lt step.chainStep.fork_le (flag unset)
   cases step with
   | slot ok =>
     obtain ⟨advanced, advancedOk, upgraded⟩ := bind_ok_iff.mp ok
     obtain ⟨frame, data⟩ := upgrades_departureQueues (s := ⟨u.fork, advanced⟩)
       electra upgraded targetElectra
     obtain ⟨calls, trace, covered, appended, firsts, rates⟩ :=
-      slot_exit_rates (callRate := callRate)  electra sourceEarly advancedOk ceiling
+      slot_exit_rates gloas callRate electra sourceFlag indexable advancedOk ceiling
     have epoch := congrArg Prod.fst frame
     have balance := congrArg (fun q => q.2.1) frame
     have queue := congrArg (fun q => q.2.2.2.2.toList) frame
@@ -898,13 +1262,15 @@ private theorem step_exit_rates
       exact .nil _ _
   | block engine signed due ok =>
     obtain ⟨run, rfl⟩ := applySignedBlock_steps ok
-    exact block_exit_rates (callRate := callRate) (consRate := consRate)  electra early
-        run.processedOk ceiling
+    exact block_exit_rates gloas callRate consRate electra sourceFlag indexable run.processedOk
+      ceiling
 include callRate consRate consMono in
 private theorem run_exit_rates
     (electraX : .pectra ≤ x.fork) {y : ForkedBeaconState preset}
-    (tail : Run config checks x y) (early : y.fork < .glamsterdam)
+    (tail : Run config checks x y) (flag : gloas = false → y.fork < .glamsterdam)
     (targetElectra : .pectra ≤ y.fork)
+    (indexable : ∀ {u w : ForkedBeaconState preset} (step : Step config checks u w),
+      tail.Contains step → u.state.RegistryIndexable)
     (ceilings : ∀ {u v} (step : Step config checks u v), tail.Contains step →
       ∀ total, getTotalActiveBalance u.state = .ok total → total.toNat ≤
         ceilingValue
@@ -939,13 +1305,13 @@ private theorem run_exit_rates
     have middleElectra := Nat.le_trans electraX (fork_le_of_chainSteps pre.chainSteps)
     obtain ⟨one, firstCons, firstMatched, oneTrace, oneQueue, firstConsTrace, firstEntries,
       firstConsFrom, firstConsRates, oneFrom, oneRates⟩ :=
-      ih (Nat.lt_of_le_of_lt step.chainStep.fork_le early) middleElectra
+      ih (fun unset => Nat.lt_of_le_of_lt step.chainStep.fork_le (flag unset)) middleElectra
+        (fun previous member => indexable previous (.earlier member _))
         (fun previous member => ceilings previous (.earlier member _))
     obtain ⟨two, lastCons, covered, twoTrace, twoQueue, lastConsTrace, lastEntries,
       lastConsFrom, lastConsRates, twoFrom, twoRates⟩ :=
-      step_exit_rates (callRate := callRate) (consRate := consRate)  step middleElectra early
-          targetElectra
-        (ceilings step (.last _ _))
+      step_exit_rates gloas callRate consRate step middleElectra flag targetElectra
+        (indexable step (.last _ _)) (ceilings step (.last _ _))
     have removed : step.partialsRemoved =
         (middle.state.pendingPartialWithdrawals middleElectra).data.toList.take
           step.partialsTaken := by
@@ -988,9 +1354,119 @@ private theorem run_exit_rates
       exact (List.mem_append.mp member).elim (oneRates called) (twoRates called)
 
 include callRate in
+/-- Partial debits fit the initial queue and the appended exit-call trace.
+
+With the flag set, it holds at every fork. -/
+theorem run_partial_queue_trace_any_fork (high horizon : Nat)
+    (electra : .pectra ≤ x.fork) {y : ForkedBeaconState preset}
+    (tail : Run config checks x y) (flag : gloas = false → y.fork < .glamsterdam)
+    -- Each step starts with 64-bit registry positions.
+    (indexable : ∀ {u w : ForkedBeaconState preset} (step : Step config checks u w),
+      tail.Contains step → u.state.RegistryIndexable)
+    {events : List (BalanceEvent preset)} (replayed : tail.balanceEvents high = .ok events)
+    (endpoint : (getCurrentEpoch y.state).toNat ≤ horizon)
+    (ceilings : ∀ {u v} (step : Step config checks u v), tail.Contains step →
+      ∀ total, getTotalActiveBalance u.state = .ok total → total.toNat ≤
+        ceilingValue ((getCurrentEpoch u.state).toNat - (getCurrentEpoch x.state).toNat)) :
+    ∃ calls : List (IndexedDepartureCall preset config),
+      DepartureQueueTrace (x.state.earliestExitEpoch electra)
+        (x.state.exitBalanceToConsume electra) (calls.map (·.call))
+        (y.state.earliestExitEpoch (Nat.le_trans electra (fork_le_of_chainSteps tail.chainSteps)))
+        (y.state.exitBalanceToConsume
+              (Nat.le_trans electra (fork_le_of_chainSteps tail.chainSteps))) ∧
+      DepartureCallsFrom (getCurrentEpoch x.state).toNat calls ∧
+      (∀ called ∈ calls, ∀ n, called.call.first.toNat ≤ n → called.call.earliest.toNat < n →
+        n ≤ called.call.epoch.toNat → called.call.rate.toNat ≤
+          exitEnvelope (n - (getCurrentEpoch x.state).toNat)) ∧
+      (events.map fun e => ∑ i ∈ Finset.range e.before.state.validators.data.size,
+        floorPartialDebit (UInt64.ofNat i) e).sum ≤
+        (((x.state.pendingPartialWithdrawals electra).data.toList.filter
+          (fun entry => entry.withdrawableEpoch.toNat ≤ horizon)).map (·.amount.toNat)).sum +
+        ((calls.filter fun called => called.index.isNone &&
+          decide (called.call.epoch.toNat + config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat ≤
+            horizon)).map (·.call.amount.toNat)).sum := by
+  obtain ⟨calls, _, _, trace, queue, _, _, _, _, firsts, rates⟩ :=
+    run_exit_rates (consEnvelope := fun _ => 2 ^ 64) gloas callRate
+      (by
+        intro fork s _ total rate read computed atEpoch bound
+        exact (UInt64.toNat_lt rate).le)
+      monotone_const
+      electra tail flag
+      (Nat.le_trans electra (fork_le_of_chainSteps tail.chainSteps)) indexable ceilings
+  have partials := run_partial_queue_due tail electra indexable replayed horizon endpoint
+    (calls.filterMap (·.entry)) queue
+  rw [partials_entries_due_sum] at partials
+  exact ⟨calls, trace, firsts, rates, partials⟩
+
+/-- A branch's partial cost plus the kept due entries it leaves is at most those it had and added.
+
+It holds at every fork when each step starts with 64-bit registry positions.
+
+An entry is kept when `keep` selects it.
+
+Every entry counted is due by the cutoff. -/
+theorem run_partial_queue_net_any_fork {cost : BalanceEvent preset → Nat}
+    {keep : PendingPartialWithdrawal → Bool}
+    (charged : PartialCost (config := config) (checks := checks) cost keep) (high cutoff : Nat)
+    (electra : .pectra ≤ x.fork) {y : ForkedBeaconState preset}
+    (tail : Run config checks x y)
+    -- From Gloas the cost must also fit the withdrawals that follow a full parent.
+    (atGloas : .glamsterdam ≤ y.fork → PartialCostGloas cost keep)
+    (indexable : ∀ {u w : ForkedBeaconState preset} (step : Step config checks u w),
+      tail.Contains step → u.state.RegistryIndexable)
+    {events : List (BalanceEvent preset)} (replayed : tail.balanceEvents high = .ok events)
+    (endpoint : (getCurrentEpoch y.state).toNat ≤ cutoff) :
+    -- The kept entries are those of the queue at the start, and those appended along the branch.
+    ∃ added : List PendingPartialWithdrawal,
+      -- Each appended entry is due no earlier than the withdrawal delay after the start.
+      (∀ entry ∈ added, (getCurrentEpoch x.state).toNat +
+        config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat ≤ entry.withdrawableEpoch.toNat) ∧
+      (events.map cost).sum +
+        ((((y.state.pendingPartialWithdrawals
+          (Nat.le_trans electra (fork_le_of_chainSteps tail.chainSteps))).data.toList.filter
+            keep).filter (fun entry => entry.withdrawableEpoch.toNat ≤ cutoff)).map
+              (·.amount.toNat)).sum ≤
+        ((((x.state.pendingPartialWithdrawals electra).data.toList.filter keep).filter
+          (fun entry => entry.withdrawableEpoch.toNat ≤ cutoff)).map (·.amount.toNat)).sum +
+        (((added.filter keep).filter (fun entry => entry.withdrawableEpoch.toNat ≤ cutoff)).map
+          (·.amount.toNat)).sum := by
+  obtain ⟨calls, _, _, _, queue, _, _, _, _, firsts, _⟩ :=
+    run_exit_rates (ceilingValue := fun _ => 2 ^ 64) (exitEnvelope := fun _ => 2 ^ 64)
+      (consEnvelope := fun _ => 2 ^ 64) true
+      (by intros; exact (UInt64.toNat_lt _).le)
+      (by intros; exact (UInt64.toNat_lt _).le)
+      monotone_const
+      electra tail (fun unset => by cases unset)
+      (Nat.le_trans electra (fork_le_of_chainSteps tail.chainSteps)) indexable
+      (fun _ _ total _ => (UInt64.toNat_lt total).le)
+  refine ⟨calls.filterMap (·.entry), ?_,
+    run_partial_queue_due_of charged atGloas tail electra indexable replayed cutoff endpoint _
+      queue⟩
+  intro entry member
+  obtain ⟨called, present, found⟩ := List.mem_filterMap.mp member
+  have pushed := (called.pushed entry found).2
+  have spent := called.call.epoch_ge.2
+  have first := firsts called present
+  omega
+
+end
+
+section
+variable {x : ForkedBeaconState preset}
+variable {ceilingValue exitEnvelope : Nat → Nat}
+variable (callRate : ∀ {fork : Fork} {s : BeaconState preset fork}
+    (_early : fork < .glamsterdam) (call : DepartureQueueCall),
+    computeActivationExitEpoch preset (getCurrentEpoch s) = .ok call.first →
+    exitChurnLimit config s = .ok call.rate → ∀ {total : Gwei},
+    getTotalActiveBalance s = .ok total →
+    total.toNat ≤ ceilingValue ((getCurrentEpoch s).toNat - (getCurrentEpoch x.state).toNat) →
+    ∀ n, call.first.toNat ≤ n → call.earliest.toNat < n → n ≤ call.epoch.toNat →
+    call.rate.toNat ≤ exitEnvelope (n - (getCurrentEpoch x.state).toNat))
+
+include callRate in
 /-- Partial debits fit the initial queue and the appended exit-call trace. -/
 theorem run_partial_queue_trace
-    (slot_zero : ∀ {u v : ForkedBeaconState preset}
+    (_slot_zero : ∀ {u v : ForkedBeaconState preset}
       (ok : advanceSlotAcross config checks u = .ok v) (_early : v.fork < .glamsterdam)
       {events : List (BalanceEvent preset)}, (Step.slot ok).balanceEvents = .ok events →
       (events.map fun e => ∑ i ∈ Finset.range e.before.state.validators.data.size,
@@ -1019,20 +1495,9 @@ theorem run_partial_queue_trace
           (fun entry => entry.withdrawableEpoch.toNat ≤ horizon)).map (·.amount.toNat)).sum +
         ((calls.filter fun called => called.index.isNone &&
           decide (called.call.epoch.toNat + config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat ≤
-            horizon)).map (·.call.amount.toNat)).sum := by
-  obtain ⟨calls, _, _, trace, queue, _, _, _, _, firsts, rates⟩ :=
-    run_exit_rates (callRate := callRate) (consEnvelope := fun _ => 2 ^ 64)
-      (consRate := by
-        intro fork s early total rate read computed atEpoch bound
-        exact (UInt64.toNat_lt rate).le)
-      (consMono := monotone_const)
-      electra tail early
-      (Nat.le_trans electra (fork_le_of_chainSteps tail.chainSteps)) ceilings
-  have partials := run_partial_queue_due
-    (slot_zero := slot_zero) tail electra early replayed horizon endpoint
-    (calls.filterMap (·.entry)) queue
-  rw [partials_entries_due_sum] at partials
-  exact ⟨calls, trace, firsts, rates, partials⟩
+            horizon)).map (·.call.amount.toNat)).sum :=
+  run_partial_queue_trace_any_fork false (fun flag => callRate (flag rfl)) high horizon electra
+    tail (fun _ => early) (run_indexable_of_early tail early) replayed endpoint ceilings
 
 /-- A branch's partial cost plus the kept due entries it leaves is at most those it had and added.
 
@@ -1059,23 +1524,10 @@ theorem run_partial_queue_net {cost : BalanceEvent preset → Nat}
         ((((x.state.pendingPartialWithdrawals electra).data.toList.filter keep).filter
           (fun entry => entry.withdrawableEpoch.toNat ≤ cutoff)).map (·.amount.toNat)).sum +
         (((added.filter keep).filter (fun entry => entry.withdrawableEpoch.toNat ≤ cutoff)).map
-          (·.amount.toNat)).sum := by
-  obtain ⟨calls, _, _, _, queue, _, _, _, _, firsts, _⟩ :=
-    run_exit_rates (ceilingValue := fun _ => 2 ^ 64) (exitEnvelope := fun _ => 2 ^ 64)
-      (callRate := by intros; exact (UInt64.toNat_lt _).le)
-      (consEnvelope := fun _ => 2 ^ 64)
-      (consRate := by intros; exact (UInt64.toNat_lt _).le)
-      (consMono := monotone_const)
-      electra tail early (Nat.le_trans electra (fork_le_of_chainSteps tail.chainSteps))
-      (fun _ _ total _ => (UInt64.toNat_lt total).le)
-  refine ⟨calls.filterMap (·.entry), ?_,
-    run_partial_queue_due_of charged tail electra early replayed cutoff endpoint _ queue⟩
-  intro entry member
-  obtain ⟨called, present, found⟩ := List.mem_filterMap.mp member
-  have pushed := (called.pushed entry found).2
-  have spent := called.call.epoch_ge.2
-  have first := firsts called present
-  omega
+          (·.amount.toNat)).sum :=
+  run_partial_queue_net_any_fork charged high cutoff electra tail
+    (fun gloas => absurd early (Nat.not_lt_of_le gloas)) (run_indexable_of_early tail early)
+    replayed endpoint
 
 end
 
