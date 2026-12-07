@@ -1866,9 +1866,10 @@ theorem budget_csUnits (h : Setting config checks g split fin pulled anc counted
   refine Finset.mem_filter.mpr ⟨inCS, ?_⟩
   obtain ⟨-, absent, -⟩ := Finset.mem_filter.mp inCS
   obtain ⟨w, found, live⟩ := isActiveAt_eq_true_iff.mp active
-  have deposit := Internal.created_deposit h electra fromFin replayedF tailC highC endEpochC
+  have deposit := Internal.created_deposit h fromFin replayedF tailC highC endEpochC
       replayedC
     ⟨w, found, Consensus.Internal.assigned_of_active live, activationLe_of_active live⟩ absent
+  rw [Internal.topUpScan_of_electra tailC electra h.early, Nat.add_zero] at deposit
   have cSplit := Internal.credC_split tailC highC v.toNat
   have nSplit := Internal.credN_split tailC highC v.toNat
   unfold Internal.flowCredit
@@ -1900,11 +1901,10 @@ private theorem created_slots_le (h : Setting config checks g split fin pulled a
       w.activationEpoch ≠ FAR_FUTURE_EPOCH ∧ w.activationEpoch ≤ getCurrentEpoch counted) →
       split.validators.data.size ≤ v.toNat →
         0 < (Internal.creditScan (fun _ => false) (fun s => decide (s = .deposits)) v.toNat
-          (getCurrentEpoch counted).toNat tailC) := fun v activated absent =>
-    Internal.created_deposit h electra fromFin replayedF tailC (getCurrentEpoch counted).toNat
-        (Nat.le_succ
-        _)
-      replayedC activated absent
+          (getCurrentEpoch counted).toNat tailC) := fun v activated absent => by
+    have deposit := Internal.created_deposit h fromFin replayedF tailC
+      (getCurrentEpoch counted).toNat (Nat.le_succ _) replayedC activated absent
+    rwa [Internal.topUpScan_of_electra tailC electra h.early, Nat.add_zero] at deposit
   have apart := (createdSlashed_disjoint h).1
   rw [← Finset.card_union_of_disjoint (Finset.disjoint_left.mpr fun v inK6 inCS =>
     Finset.disjoint_left.mp apart (Finset.mem_union_left _ (Finset.mem_union_right _
@@ -1974,15 +1974,16 @@ theorem budget_capSlots (h : Setting config checks g split fin pulled anc counte
     rw [ite_eq_right high, ite_eq_right high]
     exact Nat.zero_le _
 
-/-- A key beyond the split's registry that C slashes has a positive deposit scan on C's run.
+/-- A key beyond the split's registry that C slashes has a positive deposit credit on C's run.
 
 Its exit is assigned on C's run, so the run holds its departure charge.
 
 The charge's step activates the key, and the activation is at most C's epoch.
 
-A key created on C's branch and active at C has a deposit on that branch. -/
+A key created on C's branch and active at C has a deposit on that branch.
+
+Before Electra it can be a block deposit. -/
 private theorem whist_created (h : Setting config checks g split fin pulled anc counted V)
-    (electra : .pectra ≤ fork)
     (fromFin : Run config checks ⟨fork, fin⟩ ⟨fork, split⟩) (high : ℕ)
     (endEpoch : (getCurrentEpoch pulled).toNat ≤ high + 1)
     {eventsF : List (BalanceEvent preset)} (replayedF : fromFin.balanceEvents high = .ok eventsF)
@@ -1990,8 +1991,8 @@ private theorem whist_created (h : Setting config checks g split fin pulled anc 
     (endEpochC : (getCurrentEpoch counted).toNat ≤ highC + 1)
     {eventsC : List (BalanceEvent preset)} (replayedC : tailC.balanceEvents highC = .ok eventsC) :
     ∀ i ∈ (Internal.slashedOnC split counted).filter (fun i => ¬ i < split.validators.data.size),
-      0 < (Internal.creditScan (fun _ => false) (fun s => decide (s = .deposits)) i highC tailC) :=
-        by
+      0 < (Internal.creditScan (fun _ => false) (fun s => decide (s = .deposits)) i highC tailC) +
+        Internal.topUpScan tailC highC i := by
   classical
   intro i member
   obtain ⟨toFin⟩ := h.toFin
@@ -2045,7 +2046,7 @@ private theorem whist_created (h : Setting config checks g split fin pulled anc 
   have actLe : counted.validators.data[i].activationEpoch ≤ getCurrentEpoch counted := by
     rw [actEq]
     exact UInt64.le_iff_toNat_le.mpr (Nat.le_trans (UInt64.le_iff_toNat_le.mp activated) epochLe)
-  have := Internal.created_deposit h electra fromFin replayedF' tailC highC endEpochC replayedC
+  have := Internal.created_deposit h fromFin replayedF' tailC highC endEpochC replayedC
     (v := UInt64.ofNat i)
     ⟨counted.validators.data[i], by rw [same]; exact foundC, by rw [actEq]; exact notFar, actLe⟩
     (by rw [same]; exact Nat.le_of_not_lt outside)
@@ -2356,10 +2357,8 @@ private theorem flow_whist (h : Setting config checks g split fin pulled anc cou
             (PARTICIPATION_FLAG_WEIGHTS.map (·.toNat)).sum / WEIGHT_DENOMINATOR.toNat ∧
       ∀ keys : Finset ValidatorIndex, ∑ v ∈ keys, Internal.whistC tailC highC v.toNat ≤ WB := by
   classical
-  have count := Internal.whist_count h tailC highC replayedC fun i member =>
-    Nat.lt_of_lt_of_le
-      (whist_created h electra fromFin high endEpoch replayedF tailC highC endEpochC replayedC i
-        member) (Nat.le_add_right _ _)
+  have count := Internal.whist_count h tailC highC replayedC
+    (whist_created h fromFin high endEpoch replayedF tailC highC endEpochC replayedC)
   set t := pinTerms config pulled anc fin with ht
   have hdf : t.depthFin = (getCurrentEpoch pulled).toNat + 2 - (getCurrentEpoch fin).toNat := rfl
   have inc_pos := h.bands.1
