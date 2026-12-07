@@ -2345,6 +2345,12 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, the balance floors of the fast confirmation rule's pin drift that bound a key's balance by its debits and one slashing penalty read the slashing quotient of the setting's fork, so they hold at every fork of its setting, no longer only from Electra (part of [#2056](https://github.com/ethereum/EthLib/issues/2056)).
+  Before Electra the a priori guard reads the least quotient of the forks before Electra, which is at most the fork's, and the run stays at one fork, so it records no crossing event; the slashing charge of a key at R is the fork's largest effective balance over its quotient, which bounds the key's cap over that quotient, since before Electra every cap is `MAX_EFFECTIVE_BALANCE`.
+  `le_pinReserve` still takes Electra as a premise, and so does the floor of a key charged an exit, `existing_low_explicit`.
+  `PinDrift.Internal.key_floorR_from`, `slashed_floor`, `segment_potential`, `cfloor_balance`, `cfloor_endpoint`, `cfloor_endpoint_slash` and `floorC_at` (`Consensus/Proofs/ForkChoice/FastConfirmation/PinDriftBound/ExitCharges.lean`), `slash_floor_across`, `slash_floor_from_slashed`, `voter_floorAt`, `kc_envelope` and `envelope_of_voter` (`PinDriftBound/CreditBudgets.lean`), `lowEB_slashed` (`PinDriftBound/BalanceBounds.lean`), `envelope_of_clean_fin` (`PinDriftBound/Whistleblower.lean`) and `budget_syncLeak` (`PinDriftBound/ActiveRise.lean`) drop `.pectra ≤ fork`.
+  New: `quotient_le_fork` (`PinDriftBound/ExitCharges.lean`).
+
 - In Lean, the fast confirmation rule's pin drift sums its consolidation credits against the reserve's consolidation charge, and bounds a key's queued partial withdrawals, at every fork of its setting, no longer only from Electra; before Electra there is no queue, so the due entries, the consolidation charge and the queued payments are zero (part of [#2056](https://github.com/ethereum/EthLib/issues/2056)).
   `le_pinReserve` still takes Electra as a premise.
   `PinDrift.Internal.budget_consolidations_base`, `budget_consolidations`, `cons_keys_le` and `consolidationsX_aligned` (`Consensus/Proofs/ForkChoice/FastConfirmation/PinDriftBound/CreditBudgets.lean`), `debits_le_top`, `path_ceiling` and `prefix_envelope` (`PinDriftBound/BalanceBounds.lean`), and `budget_units` (`PinDriftBound/ActiveRise.lean`), which uses them, drop `.pectra ≤ fork`.

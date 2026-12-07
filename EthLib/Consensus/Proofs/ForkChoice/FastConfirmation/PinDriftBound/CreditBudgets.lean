@@ -2982,7 +2982,6 @@ open DirectSafety.Apriori DirectSafety.Apriori.Internal in
 
 If the key is already slashed, the floor starts at that state. -/
 theorem slash_floor_across (h : Setting config checks g split fin pulled anc counted V)
-    (electra : .pectra ≤ fork)
     (v : ValidatorIndex) {c : BeaconState preset fork}
     (toC : Run config checks ⟨fork, fin⟩ ⟨fork, c⟩) (inside : v.toNat < c.validators.data.size)
     -- The key is unslashed at `c`.
@@ -3028,11 +3027,20 @@ theorem slash_floor_across (h : Setting config checks g split fin pulled anc cou
       (parameters preset fork).MIN_SLASHING_PENALTY_QUOTIENT.toNat ≤
       Internal.slashW (pinTerms config pulled anc fin) v.toNat := by
     have hW : Internal.slashW (pinTerms config pulled anc fin) v.toNat =
-        preset.MAX_EFFECTIVE_BALANCE_ELECTRA.toNat /
-          (parameters preset fork).MIN_SLASHING_PENALTY_QUOTIENT.toNat := by
-      simp [Internal.slashW, rb, Internal.slashPenalty_eq, PinTerms.slashPenaltyAt, electra]
-    rw [hW]
-    exact Nat.div_le_div_right (Internal.capAt_le_capMax h.caps v.toNat)
+        PinTerms.slashPenaltyAt preset fork := by
+      simp [Internal.slashW, rb, Internal.slashPenalty_eq]
+    rw [hW, PinTerms.slashPenaltyAt]
+    refine Nat.div_le_div_right ?_
+    -- Before Electra every key's cap is the maximum effective balance.
+    by_cases atElectra : .pectra ≤ fork
+    · rw [ite_eq_left atElectra]
+      exact Internal.capAt_le_capMax h.caps v.toNat
+    · rw [ite_eq_right atElectra]
+      cases found : pulled.validators.data[v.toNat]? with
+      | none => simp [PinTerms.capAt, found]
+      | some w => exact (Internal.capAt_of_found_pre
+          (z := (⟨fork, pulled⟩ : ForkedBeaconState preset)) (Nat.lt_of_not_le atElectra)
+          found).le
   -- the floor of a slashed key from a state to R
   have slashedTail : ∀ {a : BeaconState preset fork}
       (runA : Run config checks ⟨fork, c⟩ ⟨fork, a⟩)
@@ -3045,7 +3053,7 @@ theorem slash_floor_across (h : Setting config checks g split fin pulled anc cou
           (evsA.map (penaltyDebit v.toNat)).sum + (evsA.map (Internal.syncDebit v.toNat)).sum +
           (evsA.map (floorPartialDebit v)).sum := by
     intro a runA restA evsA evA ua foundA flagA
-    have floor := Internal.slashed_floor h electra (toC.append runA) (e := pulled) (Nat.le_succ _)
+    have floor := Internal.slashed_floor h (toC.append runA) (e := pulled) (Nat.le_succ _)
         restA
       (getCurrentEpoch pulled).toNat (Nat.le_succ _) evA v ua foundA
       (fun flag => slashed_withdrawable_vector h v toC inside clean runA ua foundA flag)
@@ -3156,7 +3164,7 @@ theorem slash_floor_across (h : Setting config checks g split fin pulled anc cou
       exact ok1
     have evEq : evs = evs1 ++ evs2 :=
       Except.ok.inj (ev.symm.trans (balanceEvents_append (pre'.snoc step) post _ ok1' ok2))
-    have floor1 := Internal.slashed_floor h electra (toC.append pre) (e := nS) (by omega)
+    have floor1 := Internal.slashed_floor h (toC.append pre) (e := nS) (by omega)
         (pre'.snoc step)
       ((getCurrentEpoch mS).toNat - 1) (by omega) ok1 v val foundZ
       (fun flag => absurd flag startSlashed)
@@ -3177,7 +3185,6 @@ theorem slash_floor_across (h : Setting config checks g split fin pulled anc cou
 open DirectSafety.Apriori DirectSafety.Apriori.Internal in
 /-- The floor of a key unslashed at `c` at each state of R's run from `c`. -/
 theorem voter_floorAt (h : Setting config checks g split fin pulled anc counted V)
-    (electra : .pectra ≤ fork)
     (fromFin : Run config checks ⟨fork, fin⟩ ⟨fork, split⟩)
     (tail : Run config checks ⟨fork, split⟩ ⟨fork, pulled⟩)
     (v : ValidatorIndex)
@@ -3256,7 +3263,7 @@ theorem voter_floorAt (h : Setting config checks g split fin pulled anc counted 
     have rb : (pinTerms config pulled anc fin).slashedRB v.toNat = true :=
       Internal.slashedRB_of_withdrawable config pulled anc fin foundP slashedP
         (slashedLate wP foundP slashedP)
-    exact Internal.slash_floor_across h electra v toC inside (fun u fu => only foundB cleanB u fu)
+    exact Internal.slash_floor_across h v toC inside (fun u fu => only foundB cleanB u fu)
         wP foundP
       slashedP rb pre after ev
   · have cleanP : wP.slashed = false := by simpa using slashedP
@@ -3276,7 +3283,7 @@ theorem voter_floorAt (h : Setting config checks g split fin pulled anc counted 
             rw [← cut, ← cutB]
             exact (Run.append_assoc (toC.append pre) (before.snoc step) later).symm)
           w foundW
-    have floor := Internal.key_floorR_from h electra (toC.append pre) after
+    have floor := Internal.key_floorR_from h (toC.append pre) after
         (getCurrentEpoch pulled).toNat
       (Nat.le_succ _) ev v
       val foundZ
@@ -3304,7 +3311,7 @@ Its withdrawable epoch at R is the slashings vector past the finalized epoch, an
 The floor at each state needs no further allowance for slashing. -/
 theorem slash_floor_from_slashed
     (h : Setting config checks g split fin pulled anc counted V)
-    (electra : .pectra ≤ fork) (v : ValidatorIndex)
+    (v : ValidatorIndex)
     (inFin : v.toNat < fin.validators.data.size)
     (slashedFin : ∀ u, fin.validators.data[v.toNat]? = some u → u.slashed = true)
     (wP : Validator) (foundP : pulled.validators.data[v.toNat]? = some wP)
@@ -3332,7 +3339,7 @@ theorem slash_floor_from_slashed
   have capEq : PinTerms.capAt (⟨fork, zs⟩ : ForkedBeaconState preset) v.toNat =
       (withdrawalMaxEffectiveBalance preset fork val).toNat := by
     simp [PinTerms.capAt, foundZ]
-  have floor := Internal.slashed_floor h electra r1 (e := pulled) (Nat.le_succ _) r2
+  have floor := Internal.slashed_floor h r1 (e := pulled) (Nat.le_succ _) r2
     (getCurrentEpoch pulled).toNat (Nat.le_succ _) ev v val foundZ
     (fun _ => by
       have := frozen
@@ -3355,7 +3362,6 @@ theorem slash_floor_from_slashed
 open DirectSafety.Apriori DirectSafety.Apriori.Internal in
 /-- A finalized key slashed at the split keeps its effective balance in its envelope on R's run. -/
 theorem kc_envelope (h : Setting config checks g split fin pulled anc counted V)
-    (electra : .pectra ≤ fork)
     (fromFin : Run config checks ⟨fork, fin⟩ ⟨fork, split⟩)
     (tail : Run config checks ⟨fork, split⟩ ⟨fork, pulled⟩)
     {eventsF events : List (BalanceEvent preset)}
@@ -3403,12 +3409,12 @@ theorem kc_envelope (h : Setting config checks g split fin pulled anc counted V)
             Internal.slashW (pinTerms config pulled anc fin) v.toNat := by
     intro zs pre rest _ evs ev
     by_cases cleanF : uF.slashed = false
-    · exact Internal.slash_floor_across h electra v Run.nil inFin (fun u fu => by
+    · exact Internal.slash_floor_across h v Run.nil inFin (fun u fu => by
         rw [← Option.some.inj (foundF.symm.trans fu)]
         exact cleanF) wP foundP slashedP rb pre rest ev
     · -- slashed at the finalized state, so slashed at every state of the run
       have slashedF : uF.slashed = true := by simpa using cleanF
-      have := Internal.slash_floor_from_slashed h electra v inFin (fun u fu => by
+      have := Internal.slash_floor_from_slashed h v inFin (fun u fu => by
         rw [← Option.some.inj (foundF.symm.trans fu)]
         exact slashedF) wP foundP (frozen wP foundP) (late wP foundP) pre rest ev
       omega
@@ -3426,7 +3432,6 @@ If it starts below the reserve's ceiling, it stays within that ceiling plus the 
 
 The increments are the whole ones of its sync debits and its slashing slack. -/
 theorem envelope_of_voter (h : Setting config checks g split fin pulled anc counted V)
-    (electra : .pectra ≤ fork)
     (fromFin : Run config checks ⟨fork, fin⟩ ⟨fork, split⟩)
     (tail : Run config checks ⟨fork, split⟩ ⟨fork, pulled⟩)
     {eventsF events : List (BalanceEvent preset)}
@@ -3467,7 +3472,7 @@ theorem envelope_of_voter (h : Setting config checks g split fin pulled anc coun
       (Nat.le_succ _)
     replayedF
     replayed v toC rest cutC inside (Internal.slashW (pinTerms config pulled anc fin) v.toNat) start
-    (Internal.voter_floorAt h electra fromFin tail v toC rest cutC clean slashedLate inside late)
+    (Internal.voter_floorAt h fromFin tail v toC rest cutC clean slashedLate inside late)
 
 /-- The branch slashing count bounds the number of charged slashings in any set of keys. -/
 theorem slashedRB_card_le (config : Config)

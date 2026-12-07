@@ -1045,7 +1045,6 @@ The reward for slashing a key in the shared segment divides this bound by the re
 
 The debits cover rounding when this bound is summed over the keys slashed in that segment. -/
 private theorem cut_balance_le (h : Setting config checks g split fin pulled anc counted V)
-    (electra : .pectra ≤ fork)
     (fromFin : Run config checks ⟨fork, fin⟩ ⟨fork, split⟩)
     (tail : Run config checks ⟨fork, split⟩ ⟨fork, pulled⟩) (high : ℕ)
     (endEpoch : (getCurrentEpoch pulled).toNat ≤ high + 1)
@@ -1113,14 +1112,14 @@ private theorem cut_balance_le (h : Setting config checks g split fin pulled anc
         ⟨_, Array.getElem?_eq_getElem inFin⟩
       by_cases sl : u.slashed = true
       · intro r1 r2 evs ev
-        have := Internal.slash_floor_from_slashed h electra v inFin
+        have := Internal.slash_floor_from_slashed h v inFin
           (fun u' fu' => by
             rw [foundU] at fu'
             cases fu'
             exact sl) wP foundP frozen late r1 r2 ev
         omega
       · intro r1 r2 evs ev
-        exact Internal.slash_floor_across h electra v
+        exact Internal.slash_floor_across h v
             (Run.nil : Run config checks ⟨fork, fin⟩ ⟨fork, fin⟩)
           inFin
           (fun u' fu' => by
@@ -1145,7 +1144,7 @@ private theorem cut_balance_le (h : Setting config checks g split fin pulled anc
         · rw [zero]
           exact Nat.zero_le _) notWithdrawn)
     intro zs r1 r2 evs ev
-    exact Internal.slash_floor_across h electra v toC insideC clean wP foundP slashedP rb r1 r2 ev
+    exact Internal.slash_floor_across h v toC insideC clean wP foundP slashedP rb r1 r2 ev
 
 /-- A replay inside one epoch whose steps all start past the cutoff records no event.
 
@@ -1601,7 +1600,7 @@ theorem budget_branchR (h : Setting config checks g split fin pulled anc counted
       simpa [foundP] using key
     refine ⟨cut, ?_⟩
     -- The balance at the split is within `cut_balance_le`'s bound, and the quotient splits.
-    have bound := cut_balance_le h electra fromFin tail high endEpoch replayedF replayed v cut
+    have bound := cut_balance_le h fromFin tail high endEpoch replayedF replayed v cut
     have unit : Internal.slashR (pinTerms config pulled anc fin) v.toNat =
         (pinTerms config pulled anc fin).slashUnits * inc := by simp [Internal.slashR, rb, inc]
     rw [unit]

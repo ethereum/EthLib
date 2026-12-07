@@ -220,7 +220,7 @@ theorem le_pinReserve (h : Setting config checks g split fin pulled anc counted 
     fromFin
     tailC highC endEpochC replayedC
   have l1 :=
-      (Internal.budget_syncLeak (config := config) h electra tail high endEpoch replayed fromFin
+      (Internal.budget_syncLeak (config := config) h tail high endEpoch replayed fromFin
     replayedF).1
   have cg := Internal.creditGain_split config pulled anc fin
   have b1 := Internal.budget_exiting (config := config) h tailC

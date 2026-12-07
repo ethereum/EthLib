@@ -2171,7 +2171,6 @@ It counts these keys of the split's registry at weight one.
 
 A key that R slashes holds a unit per slashing increment, counted against R's slashing count. -/
 private theorem whist_units (h : Setting config checks g split fin pulled anc counted V)
-    (electra : .pectra ≤ fork)
     (fromFin : Run config checks ⟨fork, fin⟩ ⟨fork, split⟩)
     (tail : Run config checks ⟨fork, split⟩ ⟨fork, pulled⟩) (high : ℕ)
     (endEpoch : (getCurrentEpoch pulled).toNat ≤ high + 1)
@@ -2199,7 +2198,7 @@ private theorem whist_units (h : Setting config checks g split fin pulled anc co
   have units :=
       (Internal.budget_units h tail high replayed fromFin replayedF tailC highC endEpochC
     replayedC).2
-  have leak := (Internal.budget_syncLeak h electra tail high endEpoch replayed fromFin replayedF).2
+  have leak := (Internal.budget_syncLeak h tail high endEpoch replayed fromFin replayedF).2
   have grows : split.validators.data.size ≤ pulled.validators.data.size :=
     registryGrows_of_chainSteps toPulled.chainSteps
   have within := BeaconState.validators_size_lt_of_lt_glamsterdam h.early pulled
@@ -2417,7 +2416,7 @@ private theorem flow_whist (h : Setting config checks g split fin pulled anc cou
       exact (Finset.mem_filter.mp inT1).2)
     (fun i member => Nat.eq_zero_of_not_pos (Finset.mem_filter.mp member).2) _ _
     (whist_seat h fromFin tail high replayed replayedF _)
-    (whist_units h electra fromFin tail high endEpoch replayed replayedF tailC highC endEpochC
+    (whist_units h fromFin tail high endEpoch replayed replayedF tailC highC endEpochC
         replayedC _
       subT)
   rw [hR] at slackT

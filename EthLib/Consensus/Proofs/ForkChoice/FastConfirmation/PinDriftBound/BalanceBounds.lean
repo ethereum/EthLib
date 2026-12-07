@@ -2656,7 +2656,7 @@ private theorem exitQ_potential (h : Setting config checks g split fin pulled an
   have partialLe : (before.map (floorPartialDebit v)).sum ≤
       (pinTerms config pulled anc fin).partialsDue v.toNat :=
     run_partials_le_due h pre near v beforeOk
-  have final := Internal.cfloor_endpoint h electra se pre near beforeOk v val initial clean retained
+  have final := Internal.cfloor_endpoint h se pre near beforeOk v val initial clean retained
     (effectiveAt (⟨fork, fin⟩ : ForkedBeaconState preset) v.toNat -
       actualBalanceAt (⟨fork, fin⟩ : ForkedBeaconState preset) v.toNat) ρn ρd
     (potentialFloor ρn ρd ((getCurrentEpoch counted).toNat - (getCurrentEpoch fin).toNat)
@@ -3157,7 +3157,6 @@ private theorem slash_low_arith (R pd dropV X base0 m sy G r inc A P dn : ℕ)
 
 The sync debits of the key are added to it. -/
 theorem lowEB_slashed (h : Setting config checks g split fin pulled anc counted V)
-    (electra : .pectra ≤ fork)
     (fromFin : Run config checks ⟨fork, fin⟩ ⟨fork, split⟩)
     (tailC : Run config checks ⟨fork, split⟩ ⟨fork, counted⟩)
     {events : List (BalanceEvent preset)}
@@ -3210,7 +3209,7 @@ theorem lowEB_slashed (h : Setting config checks g split fin pulled anc counted 
     ρn ρd positive leaky above ((pinTerms config pulled anc fin).base0 i.toNat) X
     ((pinTerms config pulled anc fin).base0 i.toNat - X) Xs
     (by rw [hXsEq]; exact Nat.le_max_right _ _) base0Eq rfl (by omega)
-  have endpoint := Internal.cfloor_endpoint_slash h electra counted (fromFin.append tailC) h.near
+  have endpoint := Internal.cfloor_endpoint_slash h counted (fromFin.append tailC) h.near
       replayed i
     val
     initial unslashed retained slack ρn ρd
@@ -3275,7 +3274,6 @@ The key has no sync debits on the run, and the test of its floor holds.
 
 A downward update fires only at a step whose balance after it is at least the finalized balance. -/
 private theorem floorC_stay (h : Setting config checks g split fin pulled anc counted V)
-    (electra : .pectra ≤ fork)
     (fromFin : Run config checks ⟨fork, fin⟩ ⟨fork, split⟩)
     (tailC : Run config checks ⟨fork, split⟩ ⟨fork, counted⟩)
     {events : List (BalanceEvent preset)}
@@ -3333,7 +3331,7 @@ private theorem floorC_stay (h : Setting config checks g split fin pulled anc co
   have floorAt : ∀ {p : ForkedBeaconState preset} (r1 : Run config checks ⟨fork, fin⟩ p)
       (r2 : Run config checks p ⟨fork, counted⟩), r1.append r2 = fromFin.append tailC →
       low - (events.map (Internal.syncDebit i.toNat)).sum ≤ actualBalanceAt p i.toNat :=
-    fun r1 r2 whole => Internal.cfloor_balance h electra counted (fromFin.append tailC) h.near
+    fun r1 r2 whole => Internal.cfloor_balance h counted (fromFin.append tailC) h.near
         replayed i
       val
       initial clean retained slack ρn ρd (low - (events.map (Internal.syncDebit i.toNat)).sum) start
@@ -3396,7 +3394,7 @@ private theorem floorC_stay (h : Setting config checks g split fin pulled anc co
     obtain ⟨segEv, segOk⟩ := Run.balanceEvents_ok (post.snoc step) h.early
       (getCurrentEpoch pulled).toNat
     obtain ⟨preEv, preOk⟩ := Run.balanceEvents_ok pre h.early (getCurrentEpoch pulled).toNat
-    obtain ⟨D, split, closed⟩ := Internal.segment_potential h electra h.near i clean pre
+    obtain ⟨D, split, closed⟩ := Internal.segment_potential h h.near i clean pre
         (post.snoc step)
       (after.append rest) valW initialW
       (fun before' step' after' cut'' w found => retained (pre.append before') step'
@@ -3599,7 +3597,6 @@ The debits are the key's sync debits over the run and their rounding band.
 
 The key is in the finalized registry, unslashed at C's end, and kept out of withdrawal. -/
 private theorem V_floor (h : Setting config checks g split fin pulled anc counted V)
-    (electra : .pectra ≤ fork)
     (fromFin : Run config checks ⟨fork, fin⟩ ⟨fork, split⟩)
     (tailC : Run config checks ⟨fork, split⟩ ⟨fork, counted⟩)
     {events : List (BalanceEvent preset)}
@@ -3659,11 +3656,11 @@ private theorem V_floor (h : Setting config checks g split fin pulled anc counte
   obtain ⟨slack, margin⟩ := floorC_margin h fromFin tailC replayed v val initial ρn ρd
       positive
     leaky above base0 X (base0 - X) hbase0 rfl hfall
-  exact Internal.floorC_at h electra fromFin tailC replayed v val initial clean retained base0 X
+  exact Internal.floorC_at h fromFin tailC replayed v val initial clean retained base0 X
       (base0 - X)
     (balanceAt fin v.toNat) ((pinTerms config pulled anc fin).floorC v.toNat) hbase0 rfl hfin
     hfloorC rp rest cut ⟨slack, ρn, ρd, margin⟩
-    (fun test sync => floorC_stay h electra fromFin tailC replayed v val initial clean retained
+    (fun test sync => floorC_stay h fromFin tailC replayed v val initial clean retained
       ρn ρd positive leaky above base0 X (base0 - X) (balanceAt fin v.toNat)
       hbase0 rfl hfin hfall sync test rp rest cut)
 
@@ -3673,7 +3670,6 @@ C's floor is below the key's effective balance at C's end, plus its sync debits 
 
 The fall is the key's effective balance at R, less that floor, within the delay. -/
 private theorem V_active (h : Setting config checks g split fin pulled anc counted V)
-    (electra : .pectra ≤ fork)
     (fromFin : Run config checks ⟨fork, fin⟩ ⟨fork, split⟩)
     (tailC : Run config checks ⟨fork, split⟩ ⟨fork, counted⟩)
     {eventsF eventsC : List (BalanceEvent preset)} (high highC : ℕ)
@@ -3705,7 +3701,7 @@ private theorem V_active (h : Setting config checks g split fin pulled anc count
     cases initial : fin.validators.data[v.toNat]? with
     | none => exact .inl rfl
     | some val =>
-      have floor := V_floor h electra fromFin tailC
+      have floor := V_floor h fromFin tailC
         (Internal.V_events h fromFin tailC high highC endEpoch endEpochC replayedF replayedC) v val
           initial
         clean (Internal.retained_of_exit h fromFin tailC _ (Nat.le_refl _) v foundC (by omega))
@@ -3822,7 +3818,7 @@ private theorem V_left (h : Setting config checks g split fin pulled anc counted
         cases initial : fin.validators.data[v.toNat]? with
         | none => exact .inl rfl
         | some val =>
-          have floor := V_floor h electra fromFin tailC
+          have floor := V_floor h fromFin tailC
             (Internal.V_events h fromFin tailC high highC endEpoch endEpochC replayedF replayedC) v
               val
             initial clean
@@ -3867,7 +3863,7 @@ theorem cV_le (h : Setting config checks g split fin pulled anc counted V)
             (pinTerms config pulled anc fin).lateB v.toNat = true,
           pulledBalance pulled v) : ℕ) := by
   have base := Internal.cV_le_of h tailC
-    (V_active h electra fromFin tailC high highC endEpoch endEpochC replayedF replayedC)
+    (V_active h fromFin tailC high highC endEpoch endEpochC replayedF replayedC)
     (V_left h electra fromFin tailC high highC endEpoch endEpochC replayedF replayedC)
   have sync : ∑ v ∈ V, ((eventsF.map (Internal.syncDebit v.toNat)).sum + Internal.syncF eventsC
     v.toNat) ≤
