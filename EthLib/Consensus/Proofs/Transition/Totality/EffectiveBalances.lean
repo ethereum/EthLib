@@ -282,4 +282,55 @@ theorem processEffectiveBalanceUpdates_effectiveBalance
     processEffectiveBalanceUpdates_effectiveBalance_eq computed found owned
   exact ⟨effectiveBalance, updated, updatedEffectiveBalance_eq_or_le computed⟩
 
+/-! ## The update reads only the registry and the balances -/
+
+/-- The update of one effective balance reads and writes only the registry and the balances.
+
+So it runs the same on any state that carries the same registry and balances. -/
+theorem updateEffectiveBalance_transplant {index : Nat} (other : BeaconState preset fork)
+    (computed : updateEffectiveBalance state index = .ok after) :
+    updateEffectiveBalance
+        { other with validators := state.validators, balances := state.balances } index =
+      .ok { other with validators := after.validators, balances := after.balances } := by
+  simp only [updateEffectiveBalance, bind_ok_iff, liftAccessor_ok] at computed ⊢
+  obtain ⟨validator, found, balance, read, effectiveBalance, updated, set⟩ := computed
+  obtain ⟨inside, rfl⟩ := setValidatorAt_ok set
+  refine ⟨validator, getValidatorAt_eq_ok_iff.mpr (getValidatorAt_eq_ok_iff.mp found), balance,
+    getBalanceAt_eq_ok_iff.mpr (getBalanceAt_eq_ok_iff.mp read), effectiveBalance, updated, ?_⟩
+  simp only [BeaconState.setValidatorAt, inside, ↓reduceDIte, BeaconState.putValidator]
+
+private theorem foldlM_updateEffectiveBalance_transplant (other : BeaconState preset fork) :
+    ∀ {indices : List Nat} {state after : BeaconState preset fork},
+      indices.foldlM updateEffectiveBalance state = .ok after →
+      indices.foldlM updateEffectiveBalance
+          { other with validators := state.validators, balances := state.balances } =
+        .ok { other with validators := after.validators, balances := after.balances } := by
+  intro indices
+  induction indices with
+  | nil =>
+    intro state after computed
+    cases computed
+    rfl
+  | cons index rest ih =>
+    intro state after computed
+    rw [List.foldlM_cons] at computed ⊢
+    obtain ⟨middle, step, folded⟩ := bind_ok_iff.mp computed
+    rw [updateEffectiveBalance_transplant other step]
+    exact ih folded
+
+/-- The update of the effective balances runs alike on two states with one registry and balances.
+
+The two results again share their registry and balances. -/
+theorem processEffectiveBalanceUpdates_congr {other : BeaconState preset fork}
+    (validators : other.validators = state.validators) (balances : other.balances = state.balances)
+    (computed : processEffectiveBalanceUpdates state = .ok after) :
+    ∃ result, processEffectiveBalanceUpdates other = .ok result ∧
+      result.validators = after.validators ∧ result.balances = after.balances := by
+  have same : other = { other with validators := state.validators, balances := state.balances } := by
+    rw [← validators, ← balances]
+  refine ⟨{ other with validators := after.validators, balances := after.balances }, ?_, rfl, rfl⟩
+  unfold processEffectiveBalanceUpdates at computed ⊢
+  rw [same]
+  exact foldlM_updateEffectiveBalance_transplant other computed
+
 end EthLib.Consensus

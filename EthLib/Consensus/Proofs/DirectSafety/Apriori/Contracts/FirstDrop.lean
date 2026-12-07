@@ -1691,18 +1691,18 @@ theorem slot_epoch_events_eq
   simpa only [empty, List.append_nil] using full
 private theorem effectiveKept_epoch_replay_middle
     {fork : Fork} {s t middle : BeaconState preset fork}
-    (early : fork < .glamsterdam) (ok : processEpoch config checks s = .ok t)
+    (ok : processEpoch config checks s = .ok t)
     (replayed : epochBalanceReplay (config := config) (checks := checks) s =
       .ok (middle, events)) : EffectiveKept s middle := by
   obtain ⟨actual, updated, recorded, replay, _update, _validators, _balances, processed⟩ :=
-    epochBalanceReplay_result_before s t early ok
+    epochBalanceReplay_result_before s t ok
   have same := Except.ok.inj (replay.symm.trans replayed)
   have stateEq : actual = middle := congrArg Prod.fst same
   subst actual
   exact effectiveKept_epochBeforePayments processed
 private theorem capped_epoch_replay_middle
     {fork : Fork} {s t middle : BeaconState preset fork}
-    (early : fork < .glamsterdam) (ok : processEpoch config checks s = .ok t)
+    (ok : processEpoch config checks s = .ok t)
     (replayed : epochBalanceReplay (config := config) (checks := checks) s =
       .ok (middle, events))
     (capped : ∀ v ∈ s.validators.data,
@@ -1710,18 +1710,18 @@ private theorem capped_epoch_replay_middle
     ∀ v ∈ middle.validators.data,
       v.effectiveBalance ≤ withdrawalMaxEffectiveBalance preset fork v := by
   obtain ⟨actual, updated, recorded, replay, _update, _validators, _balances, processed⟩ :=
-    epochBalanceReplay_result_before s t early ok
+    epochBalanceReplay_result_before s t ok
   have same := Except.ok.inj (replay.symm.trans replayed)
   have stateEq : actual = middle := congrArg Prod.fst same
   subst actual
   exact capped_epochBeforePayments processed capped
 private theorem slot_replay_middle_effective
     {fork : Fork} {s cached epoched middle : BeaconState preset fork}
-    (early : fork < .glamsterdam) (cachedOk : processSlot s = .ok cached)
+    (cachedOk : processSlot s = .ok cached)
     (epochOk : processEpoch config checks cached = .ok epoched)
     (replayed : epochBalanceReplay (config := config) (checks := checks) cached =
       .ok (middle, events)) : EffectiveKept s middle := by
-  have kept := effectiveKept_epoch_replay_middle early epochOk replayed
+  have kept := effectiveKept_epoch_replay_middle epochOk replayed
   have same : cached.validators = s.validators := by
     obtain ⟨_, rfl⟩ := processSlot_ok cachedOk
     rfl
@@ -1734,7 +1734,6 @@ private theorem reachable_replay_middle_bounds
     (genesis : Genesis (config := config) (checks := checks) g)
     (caps : CapOrder preset) (aligned : MaxEffectiveBalancesAligned preset)
     {cached epoched middle : BeaconState preset outer.fork}
-    (early : outer.fork < .glamsterdam)
     (cachedOk : processSlot outer.state = .ok cached)
     (epochOk : processEpoch config checks cached = .ok epoched)
     (replayed : epochBalanceReplay (config := config) (checks := checks) cached =
@@ -1747,10 +1746,10 @@ private theorem reachable_replay_middle_bounds
     obtain ⟨_, rfl⟩ := processSlot_ok cachedOk
     rfl
   have originalCaps := shared.effectiveBalance_capped genesis caps
-  have middleCaps := capped_epoch_replay_middle early epochOk replayed
+  have middleCaps := capped_epoch_replay_middle epochOk replayed
     (by simpa only [same] using originalCaps)
   refine ⟨?_, middleCaps v (Array.mem_of_getElem? found)⟩
-  have kept := slot_replay_middle_effective early cachedOk epochOk replayed i inside
+  have kept := slot_replay_middle_effective cachedOk epochOk replayed i inside
   have original := reachable_effective_alignment shared genesis aligned
     outer.state.validators.data[i] (by simp)
   have originalRead := Array.getElem?_eq_getElem inside
@@ -1857,7 +1856,6 @@ theorem reachable_update_decrease_gap
     (genesis : Genesis (config := config) (checks := checks) g)
     (caps : CapOrder preset) (aligned : MaxEffectiveBalancesAligned preset)
     {cached epoched middle updated : BeaconState preset outer.fork}
-    (early : outer.fork < .glamsterdam)
     (cachedOk : processSlot outer.state = .ok cached)
     (epochOk : processEpoch config checks cached = .ok epoched)
     (replayed : epochBalanceReplay (config := config) (checks := checks) cached =
@@ -1873,10 +1871,10 @@ theorem reachable_update_decrease_gap
         amount v.effectiveBalance = .ok effective ∧
       effective < v.effectiveBalance ∧ v.effectiveBalance.toNat = effectiveAt outer i ∧
       preset.downwardBand < v.effectiveBalance.toNat - amount.toNat := by
-  have kept := slot_replay_middle_effective early cachedOk epochOk replayed
+  have kept := slot_replay_middle_effective cachedOk epochOk replayed
   obtain ⟨v, amount, effective, found, balance, after, scalar, lower, before⟩ :=
     effective_update_decrease_witness kept update inside decreases
-  obtain ⟨whole, capped⟩ := reachable_replay_middle_bounds shared genesis caps aligned early
+  obtain ⟨whole, capped⟩ := reachable_replay_middle_bounds shared genesis caps aligned
     cachedOk epochOk replayed inside found
   exact ⟨v, amount, effective, found, balance, after, scalar, lower, before,
     scalar_decrease_gap whole capped scalar lower⟩

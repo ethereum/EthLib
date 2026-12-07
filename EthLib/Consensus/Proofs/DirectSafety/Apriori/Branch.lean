@@ -454,7 +454,7 @@ private theorem stepBalanceEvents_deposits {checks : SignatureChecks}
       absurd ((upgradeBalanceReplay_crossing crossingOk e mem).symm.trans deposit) (by decide)
     obtain ⟨last, epochedOk⟩ | ⟨last, -⟩ := epochIfLast_cases run.epochedOk
     · obtain ⟨middle, updated, epochEvents, replayOk, updateOk, updatedValidators, -⟩ :=
-        epochBalanceReplay_result run.cached run.epoched sourceEarly epochedOk
+        epochBalanceReplay_result run.cached run.epoched epochedOk
       rw [Step.balanceEvents_epoch_slot across run.cachedOk nextOk last replayOk advanceOk
         crossingOk] at ok
       cases ok
@@ -1312,7 +1312,7 @@ theorem previousStake_le_ceiling {g z w : ForkedBeaconState preset}
   -- The epoch transition raises the funding by one epoch of churn and its credits.
   have holds := (run_justified_separated shared genesis).1
   obtain ⟨middle, -, epochEvents, epochReplay, -⟩ :=
-    epochBalanceReplay_result run.cached run.epoched zEarly epochOk
+    epochBalanceReplay_result run.cached run.epoched epochOk
   have funded := funding_epoch zEarly delay
     ((frame_processSlot run.cachedOk).balancesMatch holds.balancesMatch)
     ((frame_processSlot run.cachedOk).exitsOrdered holds.exitsOrdered)
