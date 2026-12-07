@@ -1122,16 +1122,14 @@ private theorem balanceDrift_credits_append (i : Nat) (a b : List (ForkedBeaconS
     | cons second rest => simpa [pathCredits, Nat.add_assoc] using ih
 
 private theorem balanceDrift_gain {x y : ForkedBeaconState preset}
-    (tail : Run config checks x y) (early : y.fork < .glamsterdam)
+    (tail : Run config checks x y)
     (i : Nat) (present : i < x.state.validators.data.size) :
     max (effectiveAt y i) (actualBalanceAt y i) ≤
       max (effectiveAt x i) (actualBalanceAt x i) + pathCredits i tail.balancePath := by
   induction tail with
   | nil => simp [Run.balancePath, pathCredits]
   | @snoc middle last pre step ih =>
-    have forkLe := step.chainStep.fork_le
-    have middleEarly := Nat.lt_of_le_of_lt forkLe early
-    have bound := ih middleEarly
+    have bound := ih
     have inside := Nat.lt_of_lt_of_le present pre.registryLifecycle.size_le
     obtain ⟨initial, path⟩ := Run.balancePath_last pre
     cases step with
@@ -1323,12 +1321,12 @@ theorem balanceDrift_upgrades_active {s t : ForkedBeaconState preset}
       (balanceDrift_upgrade_active nextOk i v found activated)
   | case2 s notDue => cases ok; rfl
 
-/-- An effective balance stays at or above a reference while the balance does, before Gloas.
+/-- An effective balance stays at or above a reference while the balance does, at every fork.
 
 The balance path holds every state where an update of the effective balances reads the balance. -/
 theorem _root_.EthLib.Consensus.Run.effectiveAt_ge_of_balanceFloor
     {x y : ForkedBeaconState preset}
-    (tail : Run config checks x y) (caps : CapOrder preset) (early : y.fork < .glamsterdam)
+    (tail : Run config checks x y) (caps : CapOrder preset)
     (i : Nat) (v : Validator) (found : x.state.validators.data[i]? = some v)
     -- The validator at `x` has an activation epoch.
     (activated : v.activationEpoch ≠ FAR_FUTURE_EPOCH) (reference : Gwei)
@@ -1344,7 +1342,6 @@ theorem _root_.EthLib.Consensus.Run.effectiveAt_ge_of_balanceFloor
   induction tail with
   | nil => exact previous
   | @snoc middle last pre step ih =>
-    have middleEarly := Nat.lt_of_le_of_lt step.chainStep.fork_le early
     obtain ⟨w, located, lifecycle⟩ := pre.registryLifecycle.validators i v found
     have assigned : w.activationEpoch ≠ FAR_FUTURE_EPOCH := by
       rwa [lifecycle.activationEpoch activated]
@@ -1353,7 +1350,7 @@ theorem _root_.EthLib.Consensus.Run.effectiveAt_ge_of_balanceFloor
     have eq : z = w := by rw [located, Option.some.injEq] at locatedZ; exact locatedZ.symm
     subst z
     have capMiddle := UInt64.le_trans cap capMono
-    have prior := ih middleEarly fun p member => floor p (List.mem_append_left _ member)
+    have prior := ih fun p member => floor p (List.mem_append_left _ member)
     have later (p : ForkedBeaconState preset) (member : p ∈ step.balancePath) :=
       floor p (List.mem_append_right _ member)
     cases step with
@@ -1381,7 +1378,7 @@ The headroom is the actual balance above the effective balance. -/
 theorem effective_loss_from_floor {g x y : ForkedBeaconState preset}
     (shared : Run config checks g x) (tail : Run config checks x y)
     (genesis : Genesis (config := config) (checks := checks) g) (caps : CapOrder preset)
-    (increment : 0 < preset.EFFECTIVE_BALANCE_INCREMENT.toNat) (early : y.fork < .glamsterdam)
+    (increment : 0 < preset.EFFECTIVE_BALANCE_INCREMENT.toNat)
     (i : Nat) (v : Validator) (found : x.state.validators.data[i]? = some v)
     (activated : v.activationEpoch ≠ FAR_FUTURE_EPOCH) (drop : Nat)
     -- Where an update of effective balances reads it, the balance is at least `x`'s less the drop.
@@ -1402,7 +1399,7 @@ theorem effective_loss_from_floor {g x y : ForkedBeaconState preset}
   by_cases affordable : drop ≤ actualBalanceAt x i
   · have capped := shared.effectiveBalance_capped genesis caps v
       (Array.mem_of_getElem? found)
-    have bound := tail.effectiveAt_ge_of_balanceFloor caps early i v found activated reference
+    have bound := tail.effectiveAt_ge_of_balanceFloor caps i v found activated reference
       (by rw [value]; dsimp [rounded]
           have division := Nat.mod_add_div amount preset.EFFECTIVE_BALANCE_INCREMENT.toNat
           have eq : amount - amount % preset.EFFECTIVE_BALANCE_INCREMENT.toNat =
@@ -1482,7 +1479,7 @@ The bands reach the downward threshold below that value and the upward threshold
 The balance path holds every state where an update of the effective balances reads the balance. -/
 theorem _root_.EthLib.Consensus.Run.effectiveAt_eq_of_balanceBand
     {x y : ForkedBeaconState preset}
-    (tail : Run config checks x y) (early : y.fork < .glamsterdam)
+    (tail : Run config checks x y)
     (i : Nat) (v : Validator) (found : x.state.validators.data[i]? = some v)
     -- The validator at `x` has an activation epoch.
     (activated : v.activationEpoch ≠ FAR_FUTURE_EPOCH)
@@ -1494,11 +1491,10 @@ theorem _root_.EthLib.Consensus.Run.effectiveAt_eq_of_balanceBand
   induction tail with
   | nil => rfl
   | @snoc middle last pre step ih =>
-    have middleEarly := Nat.lt_of_le_of_lt step.chainStep.fork_le early
     obtain ⟨w, located, lifecycle⟩ := pre.registryLifecycle.validators i v found
     have assigned : w.activationEpoch ≠ FAR_FUTURE_EPOCH := by
       rwa [lifecycle.activationEpoch activated]
-    have prior := ih middleEarly fun p member => band p (List.mem_append_left _ member)
+    have prior := ih fun p member => band p (List.mem_append_left _ member)
     have later (p : ForkedBeaconState preset) (member : p ∈ step.balancePath) :=
       band p (List.mem_append_right _ member)
     cases step with
@@ -1628,7 +1624,7 @@ private theorem balanceDrift_escape_slot {f : Fork} {s t : BeaconState preset f}
     exact ⟨previous, Or.inl⟩
 
 private theorem balanceDrift_escape_run {x y : ForkedBeaconState preset}
-    (tail : Run config checks x y) (caps : CapOrder preset) (early : y.fork < .glamsterdam)
+    (tail : Run config checks x y) (caps : CapOrder preset)
     (i : Nat) (v : Validator) (found : x.state.validators.data[i]? = some v)
     (activated : v.activationEpoch ≠ FAR_FUTURE_EPOCH)
     (aligned : effectiveAt x i % preset.EFFECTIVE_BALANCE_INCREMENT.toNat = 0)
@@ -1643,7 +1639,6 @@ private theorem balanceDrift_escape_run {x y : ForkedBeaconState preset}
   induction tail with
   | nil => exact ⟨Nat.le_refl _, fun above => absurd above (Nat.lt_irrefl _)⟩
   | @snoc middle last pre step ih =>
-    have middleEarly := Nat.lt_of_le_of_lt step.chainStep.fork_le early
     obtain ⟨w, located, lifecycle⟩ := pre.registryLifecycle.validators i v found
     have assigned : w.activationEpoch ≠ FAR_FUTURE_EPOCH := by
       rwa [lifecycle.activationEpoch activated]
@@ -1651,7 +1646,7 @@ private theorem balanceDrift_escape_run {x y : ForkedBeaconState preset}
     have eq : z = w := by rw [located, Option.some.injEq] at locatedZ; exact locatedZ.symm
     subst z
     have capMiddle := cap.trans (UInt64.le_iff_toNat_le.mp capMono)
-    have prior := ih middleEarly (fun p member => low p (List.mem_append_left _ member))
+    have prior := ih (fun p member => low p (List.mem_append_left _ member))
       fun p q sub => escape p q (sub.trans (List.sublist_append_left _ _))
     cases step with
     | @block fork before after engine signed due ok =>
@@ -1688,14 +1683,14 @@ private theorem balanceDrift_escape_run {x y : ForkedBeaconState preset}
         exact ⟨p, List.mem_append_left _ member, rest⟩
       · exact ⟨_, List.mem_append_right _ inPath, peak, capped⟩
 
-/-- An effective balance keeps at least its value at `x`, before Gloas, unless it falls.
+/-- An effective balance keeps at least its value at `x`, at every fork, unless it falls.
 
 It falls only past the downward threshold, or after a rise above the upward threshold.
 
 The balance path holds every state where an update of the effective balances reads the balance. -/
 theorem _root_.EthLib.Consensus.Run.effectiveAt_ge_of_noEscape
     {x y : ForkedBeaconState preset}
-    (tail : Run config checks x y) (caps : CapOrder preset) (early : y.fork < .glamsterdam)
+    (tail : Run config checks x y) (caps : CapOrder preset)
     (i : Nat) (v : Validator) (found : x.state.validators.data[i]? = some v)
     -- The validator at `x` has an activation epoch.
     (activated : v.activationEpoch ≠ FAR_FUTURE_EPOCH)
@@ -1713,15 +1708,15 @@ theorem _root_.EthLib.Consensus.Run.effectiveAt_ge_of_noEscape
         effectiveAt x i < (withdrawalMaxEffectiveBalance preset p.fork w).toNat) →
       effectiveAt x i ≤ actualBalanceAt q i) :
     effectiveAt x i ≤ effectiveAt y i :=
-  (balanceDrift_escape_run tail caps early i v found activated aligned cap low escape).1
+  (balanceDrift_escape_run tail caps i v found activated aligned cap low escape).1
 
 /-- An effective-balance gain is at most the initial excess balance and the credits. -/
 theorem effective_gain_from_balance {x y : ForkedBeaconState preset}
-    (tail : Run config checks x y) (early : y.fork < .glamsterdam)
+    (tail : Run config checks x y)
     (i : Nat) (present : i < x.state.validators.data.size) :
     effectiveAt y i - effectiveAt x i ≤
       (actualBalanceAt x i - effectiveAt x i) + pathCredits i tail.balancePath := by
-  have bound := balanceDrift_gain tail early i present
+  have bound := balanceDrift_gain tail i present
   omega
 
 private def AdmissionFunded {f : Fork} (n : Nat) (s : BeaconState preset f) : Prop :=
@@ -2303,7 +2298,7 @@ private theorem balanceDrift_join_of_admission {g x y : ForkedBeaconState preset
         simp [pathCredits]
     rw [credits]
     by_cases present : i < middle.state.validators.data.size
-    · have gained := balanceDrift_gain (.snoc .nil step) early i present
+    · have gained := balanceDrift_gain (.snoc .nil step) i present
       have single : pathCredits i (Run.snoc Run.nil step).balancePath =
           pathCredits i step.balancePath := by
         cases step with

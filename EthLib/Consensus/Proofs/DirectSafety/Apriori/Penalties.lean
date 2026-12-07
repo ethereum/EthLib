@@ -2219,7 +2219,7 @@ private theorem floor_bound_of_guards {g x y : ForkedBeaconState preset}
   rw [back] at located debt path
   have same := Option.some.inj (located.symm.trans final)
   subst z
-  have bound := effective_loss_le_of_floor shared tail genesis caps increment early v initial
+  have bound := effective_loss_le_of_floor shared tail genesis caps increment v initial
     activated (last.debt + if w.slashed then base x i /
       minSlashingPenaltyQuotient preset (preElectraEpochs config x high) else 0) (fun p member => by
       obtain ⟨c, trace, balance, spent, flag⟩ := path p member

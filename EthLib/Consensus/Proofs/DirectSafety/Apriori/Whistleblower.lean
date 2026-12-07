@@ -527,7 +527,7 @@ private theorem step_weight {g u v : ForkedBeaconState preset}
   unfold weight
   split
   · rename_i present
-    have gain := effective_gain_from_balance run early i present
+    have gain := effective_gain_from_balance run i present
     omega
   · rename_i absent
     have join := joining_growth_from_admission shared run genesis early delay i (by omega)
