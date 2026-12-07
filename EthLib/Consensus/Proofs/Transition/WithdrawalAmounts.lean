@@ -95,6 +95,42 @@ theorem processWithdrawals_balance_of_registry {capella : .shapella ≤ fork}
   processWithdrawals_balance_of_notBuilder computed expectedOk full
     (.inr (isBuilderIndex_eq_false_of_registry within limit member)) found
 
+/-- At every fork from Capella, the withdrawal step keeps the state or pays the expected withdrawals.
+
+It keeps the state only from Gloas, after a parent without its payload.
+
+It pays each index that names no builder; before Gloas, no index names one. -/
+theorem processWithdrawals_balance_any_fork {capella : .shapella ≤ fork}
+    {payload : Until .glamsterdam fork (ExecutionPayload preset fork)}
+    (computed : processWithdrawals state capella payload = .ok after) :
+    after = state ∨ ∃ expected : ExpectedWithdrawals,
+      getExpectedWithdrawals state capella = .ok expected ∧
+      ∀ {index : ValidatorIndex}, (fork < .glamsterdam ∨ isBuilderIndex index = false) →
+        ∀ {balance : Gwei}, state.balances.data[index.toNat]? = some balance →
+          -- The withdrawals never take more than the balance.
+          withdrawnFrom expected.withdrawals index ≤ balance.toNat ∧
+            -- So the subtraction never stops at zero.
+            (after.balances.data[index.toNat]?).map UInt64.toNat =
+              some (balance.toNat - withdrawnFrom expected.withdrawals index) := by
+  -- From Gloas, after a parent without its payload, the step keeps the state.
+  by_cases empty : ∃ gloas : .glamsterdam ≤ fork, isParentBlockFull state gloas = false
+  · obtain ⟨gloas, empty⟩ := empty
+    rw [processWithdrawals_of_parentEmpty payload gloas empty] at computed
+    exact .inl (Except.ok.inj computed).symm
+  -- Otherwise the step applies the expected withdrawals.
+  have full : ∀ gloas : .glamsterdam ≤ fork, isParentBlockFull state gloas = true :=
+    fun gloas => Bool.not_eq_false _ |>.mp fun flag => empty ⟨gloas, flag⟩
+  have found : ∃ expected, getExpectedWithdrawals state capella = .ok expected := by
+    by_cases gloas : .glamsterdam ≤ fork
+    · obtain ⟨expected, expectedOk, -⟩ := processWithdrawals_recorded gloas (full gloas) computed
+      exact ⟨expected, expectedOk⟩
+    · obtain ⟨expected, expectedOk, -⟩ :=
+        processWithdrawals_expected (Nat.lt_of_not_le gloas) computed
+      exact ⟨expected, expectedOk⟩
+  obtain ⟨expected, expectedOk⟩ := found
+  exact .inr ⟨expected, expectedOk, fun named _ read =>
+    processWithdrawals_balance_of_notBuilder computed expectedOk full named read⟩
+
 /-! ## The balances of builders -/
 
 /-- From Gloas, withdrawals lower the balance of a builder by their total for it, to at least zero.

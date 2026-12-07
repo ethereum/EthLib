@@ -16,6 +16,7 @@ import EthLib.Consensus.Proofs.Transition.BalanceCappedBlock
 import EthLib.Consensus.Proofs.Transition.InactivityLeakVoter
 import EthLib.Consensus.Proofs.Transition.Totality.EpochBounds
 import EthLib.Consensus.Proofs.Transition.ValidatorCaps
+import EthLib.Consensus.Proofs.Transition.WithdrawalAmounts
 import Batteries.Data.UInt
 
 /-!
@@ -3042,23 +3043,30 @@ private theorem intervalLoss_SlashingSite.nondebit {a b : ForkedBeaconState pres
   simpa [slashedFlag, getValidator, after, last, Except.map] using
     site.debit early i (by simp [slashedFlag, getValidator, before, first, Except.map])
 
-/-- The execution part of a block pays the withdrawals that its state expects, from Capella on. -/
+/-- The execution part of a block pays the withdrawals that its state expects, or keeps the balances.
+
+This holds at every fork; from Gloas it pays each index that names no builder. -/
 private theorem intervalLoss_execution_balance {fork : Fork} {s t : BeaconState preset fork}
     {engine : ExecutionEngine preset fork} {body : BeaconBlockBody preset fork}
-    {bellatrix : .bellatrix ≤ fork} (early : fork < .glamsterdam)
+    {bellatrix : .bellatrix ≤ fork}
     (ok : processBlockExecution config checks engine s body bellatrix = .ok t) :
     (∀ i, actualBalanceAt ⟨fork, t⟩ i = actualBalanceAt ⟨fork, s⟩ i) ∨
       ∃ (capella : .shapella ≤ fork) (expected : ExpectedWithdrawals),
         getExpectedWithdrawals s capella = .ok expected ∧
-        ∀ i : ValidatorIndex, actualBalanceAt ⟨fork, t⟩ i.toNat =
-          actualBalanceAt ⟨fork, s⟩ i.toNat - withdrawnFrom expected.withdrawals i := by
+        ∀ i : ValidatorIndex, (fork < .glamsterdam ∨ isBuilderIndex i = false) →
+          actualBalanceAt ⟨fork, t⟩ i.toNat =
+            actualBalanceAt ⟨fork, s⟩ i.toNat - withdrawnFrom expected.withdrawals i := by
   obtain ⟨run, rfl⟩ := processBlockExecution_ok ok
+  -- The fields written after the withdrawals keep the balances.
+  have written (i : Nat) : actualBalanceAt ⟨fork, run.result⟩ i =
+      actualBalanceAt ⟨fork, run.withdrawn⟩ i := rfl
   by_cases capella : .shapella ≤ fork
   · have withdrawnOk := run.withdrawnOk capella
-    obtain ⟨expected, found, carried, _⟩ := processWithdrawals_expected early withdrawnOk
-    refine .inr ⟨capella, expected, found, fun i => ?_⟩
-    -- The fields written after the withdrawals keep the balances.
-    change ((run.withdrawn.balances.data[i.toNat]?).map UInt64.toNat).getD 0 = _
+    rcases processWithdrawals_balance_any_fork withdrawnOk with same | ⟨expected, found, paid⟩
+    · -- From Gloas, after a parent without its payload, the withdrawals keep the state.
+      exact .inl fun i => by rw [written, same]
+    refine .inr ⟨capella, expected, found, fun i named => ?_⟩
+    rw [written]
     cases read : s.balances.data[i.toNat]? with
     | none =>
       have sizes := (sameSizes_processWithdrawals withdrawnOk).2
@@ -3067,14 +3075,11 @@ private theorem intervalLoss_execution_balance {fork : Fork} {s t : BeaconState 
         Array.getElem?_eq_none_iff.mpr (by omega)
       simp [actualBalanceAt, read, gone]
     | some balance =>
-      have paid := processWithdrawals_balance early withdrawnOk read
-      rw [carried] at paid
-      simp [paid, actualBalanceAt, read]
+      simp [(paid named read).2, actualBalanceAt, read]
   · -- Before Capella no withdrawals run, and the fields written after them keep the balances.
     have same := run.withdrawnBefore (Nat.lt_of_not_le capella)
     refine .inl fun i => ?_
-    have kept := congrArg (fun x => actualBalanceAt ⟨fork, x⟩ i) same
-    exact kept
+    rw [written, same]
 
 /-- A consolidation request leaves each balance, or caps one at the activation balance.
 
@@ -3162,6 +3167,39 @@ theorem _root_.EthLib.Consensus.Step.balanceEvents_credit_sources
       (0 < e.creditLimit → e.source = .rewards ∨ e.source = .sync ∨
         e.source = .slashings ∨ e.source = .deposits ∨ e.source = .consolidations) :=
   step.balanceEvents_credit_sources_any_fork holds replayed
+
+/-- At every fork, the withdrawals event of a block starts after the header.
+
+From Gloas the payload of the parent runs before the header.
+
+The event pays the expected withdrawals from Capella on, or keeps the balances.
+
+From Gloas it pays each index that names no builder. -/
+theorem _root_.EthLib.Consensus.Step.balanceEvents_withdrawals_any_fork
+    {x y : ForkedBeaconState preset} (step : Step config checks x y) (holds : Invariant x.state)
+    {events : List (BalanceEvent preset)} (replayed : step.balanceEvents = .ok events) :
+    ∀ e ∈ events, e.source = .withdrawals → ∃ (block : BeaconBlock preset x.fork)
+      (s : BeaconState preset x.fork), e.before = ⟨x.fork, s⟩ ∧
+      ((x.fork < .glamsterdam ∧ processBlockHeader x.state block = .ok s) ∨
+        ∃ (gloas : .glamsterdam ≤ x.fork) (parented : BeaconState preset x.fork),
+          processParentExecutionPayload config checks x.state gloas block.body = .ok parented ∧
+            processBlockHeader parented block = .ok s) ∧
+      ((∀ i, actualBalanceAt e.after i = actualBalanceAt e.before i) ∨
+        ∃ (capella : .shapella ≤ x.fork) (expected : ExpectedWithdrawals),
+          getExpectedWithdrawals s capella = .ok expected ∧
+          ∀ i : ValidatorIndex, (x.fork < .glamsterdam ∨ isBuilderIndex i = false) →
+            actualBalanceAt e.after i.toNat =
+              actualBalanceAt e.before i.toNat - withdrawnFrom expected.withdrawals i) := by
+  intro e member source
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, kind, _⟩ :=
+    (intervalLoss_step_sites step holds replayed).1 e member
+  rcases kind with crossing | ⟨s, t, atStart, atEnd, -, paid, -, -, -⟩ | epoch
+  · rw [crossing.1] at source; cases source
+  · obtain ⟨block, engine, bellatrix, header, executed⟩ := paid source
+    refine ⟨block, s, atStart, header, ?_⟩
+    rw [atStart, atEnd]
+    exact intervalLoss_execution_balance executed
+  · exact absurd source epoch.1
 
 /-- The balance events of a step, read per key, before Gloas. -/
 theorem _root_.EthLib.Consensus.Step.balanceEvents_sites {x y : ForkedBeaconState preset}
@@ -3325,14 +3363,13 @@ theorem _root_.EthLib.Consensus.Step.balanceEvents_sites {x y : ForkedBeaconStat
         rw [getValidator_of_validators_eq same, unslashed] at newly
         cases newly
     · simpa [newly] using bound
-  · rcases kind with crossing | ⟨s, t, atStart, atEnd, -, paid, -, -, -⟩ | epoch
-    · rw [crossing.1] at source; cases source
-    · obtain ⟨block, engine, bellatrix, ⟨-, header⟩ | ⟨gloas, -⟩, executed⟩ := paid source
-      · refine ⟨block, s, atStart, header, ?_⟩
-        rw [atStart, atEnd]
-        exact intervalLoss_execution_balance before executed
-      · exact absurd gloas (Nat.not_le_of_lt before)
-    · exact absurd source epoch.1
+  · obtain ⟨block, s, atStart, ⟨-, header⟩ | ⟨gloas, -⟩, paid⟩ :=
+      step.balanceEvents_withdrawals_any_fork holds replayed e member source
+    · refine ⟨block, s, atStart, header, ?_⟩
+      rcases paid with same | ⟨capella, expected, found, paid⟩
+      · exact .inl same
+      · exact .inr ⟨capella, expected, found, fun i => paid i (.inl before)⟩
+    · exact absurd gloas (Nat.not_le_of_lt before)
   · rcases kind with crossing | ⟨s, t, atStart, atEnd, keep, -, request, -, -⟩ | epoch
     · rw [crossing.1] at source; cases source
     · obtain ⟨-, electra, request, ok⟩ | ⟨gloas, -⟩ := request source
