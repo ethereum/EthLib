@@ -1206,15 +1206,6 @@ def creditedKey {x y : ForkedBeaconState preset} (tail : Run config checks x y)
     (Internal.creditScan (fun _ => false) (fun s => decide (s = .deposits)) v.toNat high tail) +
     Internal.topUpScan tail high v.toNat)
 
-/-- From Electra and before Gloas, a credited key has a block credit or an applied deposit. -/
-theorem creditedKey_of_electra {x y : ForkedBeaconState preset} (tail : Run config checks x y)
-    (electra : .pectra ≤ x.fork) (early : y.fork < .glamsterdam) (high : ℕ)
-    (v : ValidatorIndex) :
-    Internal.creditedKey tail high v = decide (0 < Internal.grossScan v.toNat high tail +
-      (Internal.creditScan (fun _ => false) (fun s => decide (s = .deposits)) v.toNat high
-        tail)) := by
-  rw [Internal.creditedKey, Internal.topUpScan_of_electra tail electra early, Nat.add_zero]
-
 /-- The gain budget counts one unit per credited-key slot and two more per exiting key.
 
 The same holds for each queue key.
@@ -1247,7 +1238,6 @@ theorem creditUnits_eq (config : Config) (pulled anc fin : BeaconState preset fo
 
 The seat units are the seats of the committees of the periods that the two runs touch. -/
 theorem debit_keys_le (h : Setting config checks g split fin pulled anc counted V)
-    (electra : .pectra ≤ fork)
     (fromFin : Run config checks ⟨fork, fin⟩ ⟨fork, split⟩)
     (tail : Run config checks ⟨fork, split⟩ ⟨fork, pulled⟩)
     (tailC : Run config checks ⟨fork, split⟩ ⟨fork, counted⟩) (high : ℕ)
@@ -1265,7 +1255,7 @@ theorem debit_keys_le (h : Setting config checks g split fin pulled anc counted 
   obtain ⟨eventsC, replayedC⟩ := tailC.balanceEvents_ok h.early high
   have inj : Function.Injective fun v : ValidatorIndex => v.toNat := fun a b same =>
     UInt64.toNat_inj.mp same
-  have union := Internal.seat_union_card h electra fromFin tail tailC high high replayed replayedF
+  have union := Internal.seat_union_card h fromFin tail tailC high high replayed replayedF
       replayedC
     (A.image fun v => v.toNat) (B.image fun v => v.toNat)
     (fun i hi => by
@@ -1304,7 +1294,6 @@ The slots are the proposers, the seats and the deposit recipients of the window.
 
 The count uses the slots of the epochs on C's run. -/
 theorem credited_slots_le (h : Setting config checks g split fin pulled anc counted V)
-    (electra : .pectra ≤ fork)
     (tailC : Run config checks ⟨fork, split⟩ ⟨fork, counted⟩) (highC : ℕ)
     (T : Finset ValidatorIndex) (inside : ∀ v ∈ T, v.toNat < counted.validators.data.size) :
     (T.filter fun v => Internal.creditedKey tailC highC v = true).card ≤
@@ -1312,19 +1301,20 @@ theorem credited_slots_le (h : Setting config checks g split fin pulled anc coun
         ((pinTerms config pulled anc fin).depth /
           max 1 preset.EPOCHS_PER_SYNC_COMMITTEE_PERIOD.toNat + 2) *
             preset.SYNC_COMMITTEE_SIZE.toNat +
-        (pinTerms config pulled anc fin).depth * preset.MAX_PENDING_DEPOSITS_PER_EPOCH.toNat := by
+        (pinTerms config pulled anc fin).depth *
+          (pinTerms config pulled anc fin).depositRecipients := by
   classical
   have fit : (T.filter fun v => Internal.creditedKey tailC highC v = true).card ≤
       ((Finset.range counted.validators.data.size).filter fun i =>
         0 < Internal.grossScan i highC tailC +
           (Internal.creditScan (fun _ => false) (fun s => decide (s = .deposits)) i highC
-            tailC)).card := by
+            tailC) + Internal.topUpScan tailC highC i).card := by
     refine Finset.card_le_card_of_injOn (fun v : ValidatorIndex => v.toNat) (fun v hv => ?_)
       (fun a _ b _ same => UInt64.toNat_inj.mp same)
     obtain ⟨member, flag⟩ := Finset.mem_filter.mp hv
-    rw [Internal.creditedKey_of_electra tailC electra h.early] at flag
+    rw [Internal.creditedKey] at flag
     exact Finset.mem_filter.mpr ⟨Finset.mem_range.mpr (inside v member), of_decide_eq_true flag⟩
-  have credited := Internal.credited_keys_le h electra tailC highC
+  have credited := Internal.credited_keys_le h tailC highC
   have depthEq : (pinTerms config pulled anc fin).depth =
       (getCurrentEpoch pulled).toNat + 2 - anc.finalizedCheckpoint.epoch.toNat := rfl
   -- The slots of the run's epochs are at most those of the window.
@@ -1345,14 +1335,14 @@ theorem credited_slots_le (h : Setting config checks g split fin pulled anc coun
   have monotoneLe := Nat.div_le_div_right
     (c := max 1 preset.EPOCHS_PER_SYNC_COMMITTEE_PERIOD.toNat) monotone
   have first := Nat.mul_le_mul_right
-    (preset.SLOTS_PER_EPOCH.toNat + preset.MAX_PENDING_DEPOSITS_PER_EPOCH.toNat) wide
+    (preset.SLOTS_PER_EPOCH.toNat + (pinTerms config pulled anc fin).depositRecipients) wide
   have second := Nat.mul_le_mul_left preset.SYNC_COMMITTEE_SIZE.toNat
     (show (getCurrentEpoch counted).toNat / max 1 preset.EPOCHS_PER_SYNC_COMMITTEE_PERIOD.toNat -
         (getCurrentEpoch split).toNat / max 1 preset.EPOCHS_PER_SYNC_COMMITTEE_PERIOD.toNat + 1 ≤
       ((getCurrentEpoch pulled).toNat + 2 - anc.finalizedCheckpoint.epoch.toNat) /
         max 1 preset.EPOCHS_PER_SYNC_COMMITTEE_PERIOD.toNat + 2 by omega)
   have bound : ((getCurrentEpoch counted).toNat - (getCurrentEpoch split).toNat + 1) *
-      (preset.SLOTS_PER_EPOCH.toNat + preset.MAX_PENDING_DEPOSITS_PER_EPOCH.toNat) +
+      (preset.SLOTS_PER_EPOCH.toNat + (pinTerms config pulled anc fin).depositRecipients) +
         preset.SYNC_COMMITTEE_SIZE.toNat *
           ((getCurrentEpoch counted).toNat / max 1 preset.EPOCHS_PER_SYNC_COMMITTEE_PERIOD.toNat -
             (getCurrentEpoch split).toNat / max 1 preset.EPOCHS_PER_SYNC_COMMITTEE_PERIOD.toNat +
@@ -1363,7 +1353,7 @@ theorem credited_slots_le (h : Setting config checks g split fin pulled anc coun
           max 1 preset.EPOCHS_PER_SYNC_COMMITTEE_PERIOD.toNat + 2) *
             preset.SYNC_COMMITTEE_SIZE.toNat +
         ((getCurrentEpoch pulled).toNat + 2 - anc.finalizedCheckpoint.epoch.toNat) *
-          preset.MAX_PENDING_DEPOSITS_PER_EPOCH.toNat :=
+          (pinTerms config pulled anc fin).depositRecipients :=
     (Nat.add_le_add first second).trans_eq (by ring)
   rw [depthEq]
   omega
@@ -1375,7 +1365,6 @@ The classes are the staying, the previous-only and the joined keys.
 The slashed keys are the newly slashed and the created slashed keys.
 -/
 theorem credited_classes_le (h : Setting config checks g split fin pulled anc counted V)
-    (electra : .pectra ≤ fork)
     (tailC : Run config checks ⟨fork, split⟩ ⟨fork, counted⟩) (highC : ℕ) :
     ((stayingKeys pulled counted V).filter fun v =>
         Internal.creditedKey tailC highC v = true).card +
@@ -1392,7 +1381,8 @@ theorem credited_classes_le (h : Setting config checks g split fin pulled anc co
       ((pinTerms config pulled anc fin).depth /
         max 1 preset.EPOCHS_PER_SYNC_COMMITTEE_PERIOD.toNat + 2) *
           preset.SYNC_COMMITTEE_SIZE.toNat +
-      (pinTerms config pulled anc fin).depth * preset.MAX_PENDING_DEPOSITS_PER_EPOCH.toNat := by
+      (pinTerms config pulled anc fin).depth *
+        (pinTerms config pulled anc fin).depositRecipients := by
   -- A credited created slashed key is a credited key of C's run, in C's registry, like the others.
   classical
   obtain ⟨d45, d46, d56, -, -, -⟩ := Internal.classes_disjoint h
@@ -1474,7 +1464,7 @@ theorem credited_classes_le (h : Setting config checks g split fin pulled anc co
     · exact inCounted v held
     · exact inSC v held
     · exact inCS v held
-  have slots := Internal.credited_slots_le h electra tailC highC _ inside
+  have slots := Internal.credited_slots_le h tailC highC _ inside
   rw [Finset.filter_true_of_mem flags, card5] at slots
   omega
 
@@ -1821,8 +1811,9 @@ theorem budget_credits (h : Setting config checks g split fin pulled anc counted
         Finset.sum_union d45] at this
       omega)
     (deposits_union_le h electra tailC highC endEpochC replayedC)
-        (Internal.credited_classes_le h electra tailC
-      highC)
+        (by
+          have credited := Internal.credited_classes_le h tailC highC
+          rwa [Internal.depositRecipients_of_electra config pulled anc fin electra] at credited)
 
 /-- The previous-only keys are at most the keys that R reads as exiting and the queue keys.
 
@@ -1925,7 +1916,8 @@ private theorem block_idle_step {g : ForkedBeaconState preset}
     Internal.stepCredit (fun s => decide (s = .rewards ∨ s = .slashings ∨ s = .sync)) (fun _ =>
       false) v
       (Step.block engine signed due ok) = 0 := by
-  obtain ⟨K, -, proposer, keys⟩ := Internal.block_step_gross_keys genesis apart shared electra early
+  obtain ⟨K, -, proposer, keys⟩ := Internal.block_step_gross_keys genesis apart shared
+    (Nat.le_trans (by decide) electra) early
     (engine := engine) (signed := signed) (due := due) (ok := ok)
   by_contra nonzero
   rcases keys v (Nat.pos_of_ne_zero nonzero) with member | ⟨altair, w, found, seat⟩
@@ -3706,7 +3698,7 @@ private theorem pre_credit_seat (genesis : Genesis config checks g)
       (getCurrentEpoch b).toNat / max 1 preset.EPOCHS_PER_SYNC_COMMITTEE_PERIOD.toNat := by
     rw [sameEpoch]
   obtain ⟨B, D, cardB, -, gross, -, -, -⟩ := Internal.credited_piece genesis apart toB
-    pre electra early delay highC samePeriod
+    pre altair early delay highC samePeriod
   refine ⟨B, ?_, fun i pos => ?_⟩
   · -- the blocks of `pre` are at most one in each slot of the epoch
     have count : pre.blockCount ≤
@@ -3990,7 +3982,7 @@ theorem bands_seats (h : Setting config checks g split fin pulled anc counted V)
     rw [← DirectSafety.Apriori.Internal.balanceEvents_eq_of_endpoint_le fromFin (high := high)
       (localHigh := highC) (by simp only; omega) (by simp only; omega)]
     exact replayedF
-  have union := Internal.seat_union_card h electra fromFin tail tailC high highC replayed replayedFC
+  have union := Internal.seat_union_card h fromFin tail tailC high highC replayed replayedFC
     replayedC
     ((everyone.filter fun v =>
       0 < ((eventsF ++ eventsC).map (Internal.syncDebit v.toNat)).sum ∨

@@ -1890,7 +1890,7 @@ private theorem created_slots_le (h : Setting config checks g split fin pulled a
               isActiveAt counted (getCurrentEpoch counted) v.toNat = true)).card :=
     Finset.card_image_of_injOn fun a _ b _ same => UInt64.toNat_inj.mp same
   rw [← image]
-  refine Internal.deposit_scan_card_le h electra tailC (getCurrentEpoch counted).toNat _ fun i hi
+  refine Internal.deposit_scan_card_le h tailC (getCurrentEpoch counted).toNat _ fun i hi
       => ?_
   obtain ⟨v, hv, rfl⟩ := Finset.mem_image.mp hi
   rcases Finset.mem_union.mp hv with inK6 | inCS
@@ -2030,7 +2030,6 @@ An exited key's shared credit is a gross credit of that run, and the key is no p
 
 The seats of one run are the committees of the periods from the finalized state's to R's. -/
 private theorem whist_seat (h : Setting config checks g split fin pulled anc counted V)
-    (electra : .pectra ≤ fork)
     (fromFin : Run config checks ⟨fork, fin⟩ ⟨fork, split⟩)
     (tail : Run config checks ⟨fork, split⟩ ⟨fork, pulled⟩) (high : ℕ)
     {events : List (BalanceEvent preset)} (replayed : tail.balanceEvents high = .ok events)
@@ -2061,7 +2060,7 @@ private theorem whist_seat (h : Setting config checks g split fin pulled anc cou
       (Internal.Setting.delay h) high ((getCurrentEpoch pulled).toNat /
           max 1 preset.EPOCHS_PER_SYNC_COMMITTEE_PERIOD.toNat -
         (getCurrentEpoch fin).toNat / max 1 preset.EPOCHS_PER_SYNC_COMMITTEE_PERIOD.toNat)
-      toFin (fromFin.append tail) electra
+      toFin (fromFin.append tail) h.altair
       (by rw [hP]; exact periods)
   rw [hP] at cardS
   -- the keys with a band hold a seat of the run
@@ -2386,10 +2385,11 @@ private theorem flow_whist (h : Setting config checks g split fin pulled anc cou
       rw [hT1] at inT1
       exact (Finset.mem_filter.mp inT1).2)
     (fun i member => Nat.eq_zero_of_not_pos (Finset.mem_filter.mp member).2) _ _
-    (whist_seat h electra fromFin tail high replayed replayedF _)
+    (whist_seat h fromFin tail high replayed replayedF _)
     (whist_units h electra fromFin tail high endEpoch replayed replayedF tailC highC endEpochC
         replayedC _
       subT)
+  rw [hR] at slackT
   have ub : preset.upwardBand * slots' ≤ 2 * (slots' * inc) := by
     have up := h.facts.upward
     have quarter := h.facts.quarterBand
