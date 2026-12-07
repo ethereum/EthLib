@@ -502,23 +502,15 @@ def preElectraEpochs (config : Config) (x : ForkedBeaconState preset) (high : Na
 
 It is set when `x` is at Gloas or later.
 
-It is also set when the branch can still upgrade to Gloas within the window. -/
+It is also set when the Gloas fork epoch is after the epoch of `x` and within the window. -/
 def reachesGloas (config : Config) (x : ForkedBeaconState preset) (high : Nat) : Bool :=
   -- A state from Gloas on stays from Gloas on.
-  if .glamsterdam ≤ x.fork then true
-  -- A Fulu state upgrades at the first slot of the Gloas fork epoch, if it is still ahead.
-  --
-  -- A state of the window has an epoch at most `high + 1`.
-  else if x.fork = .fusaka then
-    decide ((getCurrentEpoch x.state).toNat < config.GLOAS_FORK_EPOCH.toNat) &&
-      decide (config.GLOAS_FORK_EPOCH.toNat ≤ high + 1)
-  -- An Electra state needs both upgrades: Fulu first, then Gloas at the same epoch or later.
-  else if x.fork = .pectra then
-    decide ((getCurrentEpoch x.state).toNat < config.FULU_FORK_EPOCH.toNat) &&
-      decide (config.FULU_FORK_EPOCH.toNat ≤ config.GLOAS_FORK_EPOCH.toNat) &&
-      decide (config.GLOAS_FORK_EPOCH.toNat ≤ high + 1)
-  -- Before Electra, the guard keeps a window short of the Electra upgrade.
-  else false
+  decide (.glamsterdam ≤ x.fork) ||
+    -- An earlier state upgrades to Gloas only at the first slot of the Gloas fork epoch.
+    --
+    -- A state of the window has an epoch at most `high + 1`.
+    (decide ((getCurrentEpoch x.state).toNat < config.GLOAS_FORK_EPOCH.toNat) &&
+      decide (config.GLOAS_FORK_EPOCH.toNat ≤ high + 1))
 
 /-- The guard of a branch from `x` through `high + 1`, with or without Gloas.
 
@@ -960,13 +952,13 @@ theorem stake_eq_drift_of_not_guard (x : ForkedBeaconState preset) (high : Nat)
       drift (config := config) x high :=
   stake_eq_driftWith_of_not_guard false x high guard
 
-/-- The guard of a branch from `x` through `high + 1`, at every fork.
+/-- The guard of a branch from `x` through `high + 1`, with churn budgets that hold at every fork.
 
 It takes the churns of Gloas when the window may reach Gloas. -/
 def forkGuardAt (config : Config) (x : ForkedBeaconState preset) (high : Nat) : Prop :=
   aprioriGuardAtWith config (reachesGloas config x high) x high
 
-/-- The a priori drift of a window from `x` up to epoch `high + 1`, at every fork.
+/-- The a priori drift of a window up to epoch `high + 1`, with churn budgets for every fork.
 
 It takes the churns of Gloas when the window may reach Gloas. -/
 def forkDrift (x : ForkedBeaconState preset) (high : Nat) : Nat :=
@@ -988,13 +980,13 @@ theorem stakeCeilingAt_eq_stakeCeilingAtWith_false (x : ForkedBeaconState preset
 theorem stakeFloorAt_eq_stakeFloorAtWith_false (x : ForkedBeaconState preset) (high : Nat) :
     stakeFloorAt config x high = stakeFloorAtWith config false x high := rfl
 
-/-- A window that cannot reach Gloas has the drift without Gloas. -/
+/-- A window from before Gloas that misses the Gloas fork epoch has the drift without Gloas. -/
 theorem forkDrift_eq_drift {x : ForkedBeaconState preset} {high : Nat}
     (before : reachesGloas config x high = false) :
     forkDrift (config := config) x high = drift (config := config) x high := by
   simp only [forkDrift, before, drift]
 
-/-- A window that cannot reach Gloas has the guard without Gloas. -/
+/-- A window from before Gloas that misses the Gloas fork epoch has the guard without Gloas. -/
 theorem forkGuardAt_iff {x : ForkedBeaconState preset} {high : Nat}
     (before : reachesGloas config x high = false) :
     forkGuardAt config x high ↔ aprioriGuardAt config x high := by

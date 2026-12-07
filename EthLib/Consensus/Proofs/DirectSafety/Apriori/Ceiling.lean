@@ -988,53 +988,6 @@ theorem newly_slashed_count_le {g x y : ForkedBeaconState preset}
         ⟨Finset.mem_range.mpr (Array.getElem?_eq_some_iff.mp before).1,
           by simp [before, unslashed, exited, withdrawn]⟩)
 
-/-- The consolidation churn of a state before Gloas is at most `C` of its total active balance.
-
-It rounds the balance churn down to an increment, then takes off the activation and exit part.
-
-`C` takes off the same part, but its balance churn rounds only the share. -/
-theorem consolidationChurnLimit_le {f : Fork} {s : BeaconState preset f}
-    (early : f < .glamsterdam) {total rate : Gwei} (read : getTotalActiveBalance s = .ok total)
-    (computed : getConsolidationChurnLimit config s = .ok rate) :
-    rate.toNat ≤ consolidationChurn preset config total.toNat := by
-  -- The churn is computed, so its quotient is not 0.
-  have quotient : config.CHURN_LIMIT_QUOTIENT ≠ 0 := by
-    simp only [getConsolidationChurnLimit, show ¬ .glamsterdam ≤ f from Nat.not_le_of_lt early,
-      ↓reduceIte, bind_ok_iff] at computed
-    obtain ⟨_, balanceOk, -⟩ := computed
-    obtain ⟨_, -, quotient, -⟩ := getBalanceChurnLimit_ok_iff.mp balanceOk
-    exact quotient
-  have wholeOk : getBalanceChurnLimit config s = .ok (roundToIncrement preset
-      (max config.MIN_PER_EPOCH_CHURN_LIMIT_ELECTRA (total / config.CHURN_LIMIT_QUOTIENT))) :=
-    getBalanceChurnLimit_ok_iff.mpr ⟨total, read, quotient, rfl⟩
-  have exitOk : getActivationExitChurnLimit config s = .ok
-      (min config.MAX_PER_EPOCH_ACTIVATION_EXIT_CHURN_LIMIT (roundToIncrement preset
-        (max config.MIN_PER_EPOCH_CHURN_LIMIT_ELECTRA (total / config.CHURN_LIMIT_QUOTIENT)))) := by
-    simp [getActivationExitChurnLimit, wholeOk, bind, Except.bind, pure, Except.pure]
-  have sum := getConsolidationChurnLimit_add early computed exitOk wholeOk
-  rw [UInt64.toNat_min] at sum
-  generalize hAmount : max config.MIN_PER_EPOCH_CHURN_LIMIT_ELECTRA
-    (total / config.CHURN_LIMIT_QUOTIENT) = amount at sum
-  have value := congrArg UInt64.toNat hAmount
-  rw [UInt64.toNat_max, UInt64.toNat_div] at value
-  rw [toNat_roundToIncrement] at sum
-  -- The rounded churn is at most the churn of the formula, which rounds only the share.
-  have share := Nat.div_add_mod (total.toNat / config.CHURN_LIMIT_QUOTIENT.toNat)
-    preset.EFFECTIVE_BALANCE_INCREMENT.toNat
-  have rounded : amount.toNat - amount.toNat % preset.EFFECTIVE_BALANCE_INCREMENT.toNat ≤
-      balanceChurn preset config total.toNat := by
-    unfold balanceChurn
-    rw [← value, Nat.mul_comm (total.toNat / config.CHURN_LIMIT_QUOTIENT.toNat /
-      preset.EFFECTIVE_BALANCE_INCREMENT.toNat)]
-    rcases Nat.le_total config.MIN_PER_EPOCH_CHURN_LIMIT_ELECTRA.toNat
-      (total.toNat / config.CHURN_LIMIT_QUOTIENT.toNat) with low | high
-    · rw [Nat.max_eq_right low]
-      omega
-    · rw [Nat.max_eq_left high]
-      omega
-  unfold consolidationChurn activationExitChurn
-  omega
-
 /-- A delayed-slashing site keeps the withdrawal bound of a newly slashed Run prefix.
 
 The epoch prefix starts after slot processing, which keeps the validator registry. -/

@@ -218,11 +218,11 @@ theorem exitChurnLimit_le_exitChurnFor {fork : Fork} {s : BeaconState preset for
       (exitChurnFor_false_le gloas _)
 
 /-- From Gloas, a state's consolidation churn is the rounded share of its total active balance. -/
-theorem consolidationChurnLimit_le_gloasConsolidationChurn {fork : Fork}
+theorem consolidationChurnLimit_eq_gloasConsolidationChurn {fork : Fork}
     {s : BeaconState preset fork} (gloas : .glamsterdam ≤ fork) {total rate : Gwei}
     (read : getTotalActiveBalance s = .ok total)
     (computed : getConsolidationChurnLimit config s = .ok rate) :
-    rate.toNat ≤ gloasConsolidationChurn preset config total.toNat := by
+    rate.toNat = gloasConsolidationChurn preset config total.toNat := by
   simp only [getConsolidationChurnLimit, gloas, ↓reduceIte, liftArith, bind_ok_iff,
     mapError_ok_iff, divChecked_ok_iff, read, pure, Except.pure, Except.ok.injEq,
     exists_eq_left'] at computed
@@ -234,33 +234,126 @@ theorem consolidationChurnLimit_le_gloasConsolidationChurn {fork : Fork}
   rw [Nat.mul_comm] at split
   omega
 
-/-- From Gloas, a state's consolidation churn is at most the consolidation envelope with Gloas. -/
-theorem consolidationChurnLimit_le_consolidationChurnFor {fork : Fork}
-    {s : BeaconState preset fork} (gloas : .glamsterdam ≤ fork) {total rate : Gwei}
-    (read : getTotalActiveBalance s = .ok total)
+namespace Internal
+
+/-- The consolidation churn of a state before Gloas is at most `C` of its total active balance.
+
+It rounds the balance churn down to an increment, then takes off the activation and exit part.
+
+`C` takes off the same part, but its balance churn rounds only the share. -/
+theorem consolidationChurnLimit_le {f : Fork} {s : BeaconState preset f}
+    (early : f < .glamsterdam) {total rate : Gwei} (read : getTotalActiveBalance s = .ok total)
     (computed : getConsolidationChurnLimit config s = .ok rate) :
-    rate.toNat ≤ consolidationChurnFor preset config true total.toNat :=
-  (consolidationChurnLimit_le_gloasConsolidationChurn gloas read computed).trans
-    (le_max_right _ _)
+    rate.toNat ≤ consolidationChurn preset config total.toNat := by
+  -- The churn is computed, so its quotient is not 0.
+  have quotient : config.CHURN_LIMIT_QUOTIENT ≠ 0 := by
+    simp only [getConsolidationChurnLimit, show ¬ .glamsterdam ≤ f from Nat.not_le_of_lt early,
+      ↓reduceIte, bind_ok_iff] at computed
+    obtain ⟨_, balanceOk, -⟩ := computed
+    obtain ⟨_, -, quotient, -⟩ := getBalanceChurnLimit_ok_iff.mp balanceOk
+    exact quotient
+  have wholeOk : getBalanceChurnLimit config s = .ok (roundToIncrement preset
+      (max config.MIN_PER_EPOCH_CHURN_LIMIT_ELECTRA (total / config.CHURN_LIMIT_QUOTIENT))) :=
+    getBalanceChurnLimit_ok_iff.mpr ⟨total, read, quotient, rfl⟩
+  have exitOk : getActivationExitChurnLimit config s = .ok
+      (min config.MAX_PER_EPOCH_ACTIVATION_EXIT_CHURN_LIMIT (roundToIncrement preset
+        (max config.MIN_PER_EPOCH_CHURN_LIMIT_ELECTRA (total / config.CHURN_LIMIT_QUOTIENT)))) := by
+    simp [getActivationExitChurnLimit, wholeOk, bind, Except.bind, pure, Except.pure]
+  have sum := getConsolidationChurnLimit_add early computed exitOk wholeOk
+  rw [UInt64.toNat_min] at sum
+  generalize hAmount : max config.MIN_PER_EPOCH_CHURN_LIMIT_ELECTRA
+    (total / config.CHURN_LIMIT_QUOTIENT) = amount at sum
+  have value := congrArg UInt64.toNat hAmount
+  rw [UInt64.toNat_max, UInt64.toNat_div] at value
+  rw [toNat_roundToIncrement] at sum
+  -- The rounded churn is at most the churn of the formula, which rounds only the share.
+  have share := Nat.div_add_mod (total.toNat / config.CHURN_LIMIT_QUOTIENT.toNat)
+    preset.EFFECTIVE_BALANCE_INCREMENT.toNat
+  have rounded : amount.toNat - amount.toNat % preset.EFFECTIVE_BALANCE_INCREMENT.toNat ≤
+      balanceChurn preset config total.toNat := by
+    unfold balanceChurn
+    rw [← value, Nat.mul_comm (total.toNat / config.CHURN_LIMIT_QUOTIENT.toNat /
+      preset.EFFECTIVE_BALANCE_INCREMENT.toNat)]
+    rcases Nat.le_total config.MIN_PER_EPOCH_CHURN_LIMIT_ELECTRA.toNat
+      (total.toNat / config.CHURN_LIMIT_QUOTIENT.toNat) with low | high
+    · rw [Nat.max_eq_right low]
+      omega
+    · rw [Nat.max_eq_left high]
+      omega
+  unfold consolidationChurn activationExitChurn
+  omega
 
-/-- From Gloas, a state's deposit churn is at most the deposit cap with Gloas.
+end Internal
 
-It is also at most the exit churn envelope with Gloas of the total active balance. -/
-theorem depositChurnLimit_le_gloas {fork : Fork} {s : BeaconState preset fork}
-    (gloas : .glamsterdam ≤ fork) {total rate : Gwei}
+/-- A state's consolidation churn is at most the consolidation envelope of its total stake.
+
+The flag must be set from Gloas on. -/
+theorem consolidationChurnLimit_le_consolidationChurnFor {fork : Fork}
+    {s : BeaconState preset fork} {gloas : Bool} (flag : gloas = false → fork < .glamsterdam)
+    {total rate : Gwei} (read : getTotalActiveBalance s = .ok total)
+    (computed : getConsolidationChurnLimit config s = .ok rate) :
+    rate.toNat ≤ consolidationChurnFor preset config gloas total.toNat := by
+  by_cases late : .glamsterdam ≤ fork
+  · -- From Gloas the flag is set, and the Gloas share is one side of the maximum.
+    cases gloas
+    · exact absurd (flag rfl) (Nat.not_lt_of_le late)
+    · exact (consolidationChurnLimit_eq_gloasConsolidationChurn late read computed).le.trans
+        (le_max_right _ _)
+  · -- Before Gloas the churn is that of Electra, at most the envelope without the flag.
+    exact (Internal.consolidationChurnLimit_le (Nat.lt_of_not_ge late) read computed).trans
+      (consolidationChurnFor_false_le gloas _)
+
+/-- A state's deposit churn is at most the deposit cap.
+
+The flag must be set from Gloas on. -/
+theorem depositChurnLimit_le_depositCapFor {fork : Fork} {s : BeaconState preset fork}
+    {gloas : Bool} (flag : gloas = false → fork < .glamsterdam) {rate : Gwei}
+    (computed : depositChurnLimit config s = .ok rate) :
+    rate.toNat ≤ depositCapFor config gloas := by
+  by_cases late : .glamsterdam ≤ fork
+  · -- From Gloas the churn is capped by the activation cap of EIP-8061, and the flag is set.
+    cases gloas
+    · exact absurd (flag rfl) (Nat.not_lt_of_le late)
+    · rw [depositChurnLimit_of_gloas late] at computed
+      simp only [getActivationChurnLimit, bind_ok_iff, pure, Except.pure, Except.ok.injEq]
+        at computed
+      obtain ⟨_, -, rfl⟩ := computed
+      rw [UInt64.toNat_min]
+      exact (min_le_left _ _).trans (le_max_right _ _)
+  · -- Before Gloas it is capped by the activation and exit cap.
+    rw [depositChurnLimit_of_lt (Nat.lt_of_not_ge late)] at computed
+    simp only [getActivationExitChurnLimit, bind_ok_iff, pure, Except.pure, Except.ok.injEq]
+      at computed
+    obtain ⟨_, -, rfl⟩ := computed
+    rw [UInt64.toNat_min]
+    refine (min_le_left _ _).trans ?_
+    cases gloas
+    · exact Nat.le_refl _
+    · exact le_max_left _ _
+
+/-- A state's deposit churn is at most the exit churn envelope of its total active balance.
+
+The flag must be set from Gloas on. -/
+theorem depositChurnLimit_le_exitChurnFor {fork : Fork} {s : BeaconState preset fork}
+    {gloas : Bool} (flag : gloas = false → fork < .glamsterdam) {total rate : Gwei}
     (read : getTotalActiveBalance s = .ok total)
     (computed : depositChurnLimit config s = .ok rate) :
-    rate.toNat ≤ depositCapFor config true ∧
-      rate.toNat ≤ exitChurnFor preset config true total.toNat := by
-  rw [depositChurnLimit_of_gloas gloas] at computed
-  simp only [getActivationChurnLimit, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at computed
-  obtain ⟨exit, exitOk, rfl⟩ := computed
-  -- The deposit churn is the exit churn up to the cap of the activation churn.
-  have exitLe := exitChurnLimit_le_gloasExitChurn gloas read
-    (show exitChurnLimit config s = .ok exit by simpa only [exitChurnLimit, gloas, ↓reduceIte])
-  rw [UInt64.toNat_min]
-  exact ⟨(min_le_left _ _).trans (le_max_right _ _),
-    (min_le_right _ _).trans (exitLe.trans (le_max_right _ _))⟩
+    rate.toNat ≤ exitChurnFor preset config gloas total.toNat := by
+  by_cases late : .glamsterdam ≤ fork
+  · -- From Gloas the deposit churn is the exit churn up to the cap of the activation churn.
+    rw [depositChurnLimit_of_gloas late] at computed
+    simp only [getActivationChurnLimit, bind_ok_iff, pure, Except.pure, Except.ok.injEq]
+      at computed
+    obtain ⟨exit, exitOk, rfl⟩ := computed
+    have exitLe := exitChurnLimit_le_exitChurnFor flag read
+      (show exitChurnLimit config s = .ok exit by simpa only [exitChurnLimit, late, ↓reduceIte])
+    rw [UInt64.toNat_min]
+    exact (min_le_right _ _).trans exitLe
+  · -- Before Gloas the deposit churn is the exit churn.
+    have notGloas : ¬ .glamsterdam ≤ fork := late
+    rw [depositChurnLimit_of_lt (Nat.lt_of_not_ge late)] at computed
+    exact exitChurnLimit_le_exitChurnFor flag read
+      (by simpa only [exitChurnLimit, notGloas, ↓reduceIte] using computed)
 
 end Apriori
 
