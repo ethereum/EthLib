@@ -35,12 +35,11 @@ private theorem glamsterdam_le_of_onSchedule {z : ForkedBeaconState preset}
   rw [on]
   exact Config.le_forkAtEpoch (fork := .glamsterdam) rfl (UInt64.le_of_eq same.symm)
 
-/-- Empty slots from a state reach the first slot of the next epoch.
-
-Each slot step must succeed from a state that empty slots reach in the same epoch. -/
+/-- Empty slots from a state reach the first slot of the next epoch. -/
 private theorem exists_emptyContinuation {s : ForkedBeaconState preset}
     (positive : 0 < preset.SLOTS_PER_EPOCH.toNat)
     (behind : s.state.latestBlockHeader.slot ≤ s.state.slot)
+    -- Each slot step succeeds from a state that empty slots reach in the same epoch.
     (slots : ∀ (w : ForkedBeaconState preset) (run : Run config checks s w),
       run.blockCount = 0 → getCurrentEpoch w.state = getCurrentEpoch s.state →
         ∃ next, advanceSlotAcross config checks w = .ok next) :
@@ -53,14 +52,14 @@ private theorem exists_emptyContinuation {s : ForkedBeaconState preset}
       (key := fun _ => ⟨1, by decide⟩) positive behind slots
   exact ⟨z, run, none, epoch, fresh⟩
 
-/-- A window of empty slots through two epochs that stays before Gloas does not reach Gloas.
-
-The forks of the configuration start in order, and the state is at the fork of its epoch.
-
-Its latest block header is at its slot or before. -/
-theorem reachesGloas_eq_false_of_slots (ordered : config.ForkEpochsOrdered)
+/-- A window of empty slots through two epochs that stays before Gloas does not reach Gloas. -/
+theorem reachesGloas_eq_false_of_slots
+    -- The forks of the configuration start in order.
+    (ordered : config.ForkEpochsOrdered)
     (positive : 0 < preset.SLOTS_PER_EPOCH.toNat) {x : ForkedBeaconState preset}
+    -- The state is at the fork of its epoch.
     (scheduled : x.fork = config.forkAtEpoch (getCurrentEpoch x.state))
+    -- Its latest block header is at its slot or before.
     (behind : x.state.latestBlockHeader.slot ≤ x.state.slot)
     -- Each state that empty slots reach through two more epochs is before Gloas.
     --
@@ -93,10 +92,10 @@ theorem reachesGloas_eq_false_of_slots (ordered : config.ForkEpochsOrdered)
   exact Nat.not_le_of_lt (slots z₂ (run₁.append run₂) none (by omega)).1
     (glamsterdam_le_of_onSchedule ((run₁.append run₂).onSchedule ordered on) (by omega))
 
-/-- From a genesis state, a window of empty slots that stays before Gloas does not reach Gloas.
-
-The forks of the configuration start in order, and Altair does not start at genesis. -/
-theorem reachesGloas_eq_false_of_genesis (ordered : config.ForkEpochsOrdered)
+/-- From genesis, a window of empty slots through two epochs before Gloas does not reach Gloas. -/
+theorem reachesGloas_eq_false_of_genesis
+    -- The forks of the configuration start in order, and Altair does not start at genesis.
+    (ordered : config.ForkEpochsOrdered)
     (positive : 0 < preset.SLOTS_PER_EPOCH.toNat) (altairLater : 0 < config.ALTAIR_FORK_EPOCH)
     {g x : ForkedBeaconState preset} (genesis : Genesis config checks g)
     (shared : Run config checks g x)
