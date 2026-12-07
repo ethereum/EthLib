@@ -9,6 +9,9 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, `runBalanceRiseWithin_of_gainBudget` (`Consensus/Proofs/ForkChoice/FastConfirmation/MarginRise.lean`) states that before Gloas, under the direct-safety guard at the source, the unslashed effective rise of every run within four epochs is at most `gainBudget` read at the source, for the window through four epochs after it.
+  `runDriftReserve_of_guard` (same file) gives the margin drift reserve from the guard, with `runFallWithin_of_drift` for the fall; only the new assumption `RunSlashedRiseWithin` remains.
+
 - In Lean, `riseCorrection_le_gainBudget` and `riseCorrection_le_gainBudget_of_guard` (`Consensus/Proofs/DirectSafety/RiseBudget.lean`) state that on a supported branch the effective balances active and unslashed at `y` rise over `x` by at most the a priori gain budget `gainBudget x high`, read at `x` alone.
   `riseCorrection x y` sums that rise position by position, a fall counting zero, with joiners included.
   Positions slashed at `y` are not counted: the gain budget does not cover them.
@@ -2216,6 +2219,10 @@ Not yet released.
 
 
 ### Changes that break callers
+
+- In Lean, `RunBalanceRiseWithin` (`Consensus/Proofs/ForkChoice/FastConfirmation/MarginDrift.lean`) counts only the positions unslashed in the later state.
+  The new `RunSlashedRiseWithin` counts the slashed ones, and `runRiseWithin_of_balanceRise` and `runDriftReserve_of_balances` take it and add its bound to the rise.
+  The direct-safety gain budget does not cover positions slashed in the later state, while the window weights still count them.
 
 - In Lean, `Run.slashed_activation_assigned` (`Consensus/Proofs/Transition/SlashedExit.lean`) keeps only the run, the genesis, the validator read and its slashed flag: a slashing requires a slashable validator, whose activation epoch is assigned, and no step unassigns it.
   It drops its cap order, aligned balances, pre-Gloas fork and finite epoch hypotheses.

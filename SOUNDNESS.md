@@ -5030,7 +5030,7 @@ The second is the rise of the active stake, summed position by position over the
 The third is the rise of the proposer score.
 A window weighs at most its source weight plus that rise, whether it covers a whole epoch or reads its committees, and the two honest sets of the margin fall by at most the fall of their union.
 The falls count honest validators only, since Byzantine validators can slash themselves and drop any amount of stake in one epoch.
-No theorem derives `RunDriftReserve` from the source state yet.
+Before Gloas, `runDriftReserve_of_guard` derives `RunDriftReserve` from the direct-safety guard at the source, apart from one assumption described below.
 `runDriftReserve_of_within` in the same file splits it into two assumptions on the same runs.
 `RunFallWithin` bounds the falls of the unslashed active balances of any set of honest validators, each counted alone.
 Those falls come from exits already scheduled, consolidations of honest sources, inactivity penalties and downward hysteresis.
@@ -5051,10 +5051,16 @@ Every activation or exit that a run sets lands after the source's epoch plus `MA
 A validator that leaves is charged its source balance in `exitReserveWithin source 4`, the active stake already scheduled to exit within four epochs.
 A position that joins is charged its source balance in `activationReserveWithin source 4`, the stake already scheduled to activate within four epochs.
 `RunBalanceFallWithin` then bounds the effective fall of honest validators unslashed and active at the source and active in the later state, each counted alone.
-`RunBalanceRiseWithin` bounds the effective rise of the positions active in the later state, over their source balances.
+`RunBalanceRiseWithin` bounds the effective rise of the positions active and unslashed in the later state, over their source balances.
+`RunSlashedRiseWithin` bounds the same rise at the positions active and slashed in the later state.
+The window weights count both kinds of position, so the reserve needs both bounds.
 The lookahead condition holds on mainnet and minimal, where `MAX_SEED_LOOKAHEAD` is four.
-No theorem derives either effective-balance bound from the source state yet.
-The drift's gain counts only unslashed keys, so slashed validators that stay active need their own charge.
+`runBalanceRiseWithin_of_gainBudget` in `Consensus/Proofs/ForkChoice/FastConfirmation/MarginRise.lean` derives the unslashed rise bound before Gloas, as the a priori gain budget of the direct-safety bound read at the source, for the window through four epochs after it.
+It assumes the same guard and run from genesis as `runFallWithin_of_drift`.
+The gain budget also counts the activations of the window, which `activationReserveWithin source 4` charges again, so joins are paid twice.
+`runDriftReserve_of_guard` in the same file joins it with `runFallWithin_of_drift`, so `RunSlashedRiseWithin` is the only assumption left in the reserve before Gloas.
+No theorem derives `RunBalanceFallWithin` or `RunSlashedRiseWithin` from the source state yet.
+The gain budget counts only unslashed keys, so slashed validators that stay active need their own charge.
 The rise has several sources: deposits, pending consolidations, whistleblower rewards to proposers and hysteresis.
 Before Electra a top-up deposit escapes the churn limit; only the deposits per block and the cap on each effective balance bound it.
 Before Electra the pin reserve charges the block deposits of the window as one budget: `MAX_DEPOSITS` deposits in each slot, from the finalized block's epoch through the epoch after the call's, each raising one key's effective balance by at most `MAX_EFFECTIVE_BALANCE`.
