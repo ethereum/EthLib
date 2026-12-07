@@ -3605,7 +3605,7 @@ private theorem Ctx.cross {g x m n z : ForkedBeaconState preset} {high : ℕ}
           simp only [Option.map_none, Option.getD_none]
           omega
         | some score =>
-          have := runScores_le z'x altairX z'Early (Or.inl c.electra) altairZ found'
+          have := runScores_le z'x altairX (Or.inl c.electra) altairZ found'
           simp only [Option.map_some, Option.getD_some]
           have e : (getCurrentEpoch z'.state).toNat - (getCurrentEpoch x.state).toNat =
               (getCurrentEpoch m.state).toNat - (getCurrentEpoch x.state).toNat := by omega

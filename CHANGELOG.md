@@ -2254,6 +2254,12 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, `Internal.guarded_fork_regime` (`Consensus/Proofs/DirectSafety/Apriori/Ceiling.lean`) takes the guard with or without Gloas, `aprioriGuardAtWith config gloas x high`, with `gloas` implicit.
+  The bounds on the inactivity scores of a branch (`Internal.runScores_le`, `Internal.runScore_le_start`, `Internal.referenceScores_le`, `Internal.ScoresBelow.step`, `Branch.lean`) and `Internal.slashing_credits_le` (`Whistleblower.lean`) drop the premise that the fork is before Gloas: the upgrades to Gloas and Heze carry the scores.
+  A caller drops that argument.
+  `Internal.otherCredit_le_allowanceWith_electra` (new, `Whistleblower.lean`) bounds the other funding credits by `whistleblowerAllowanceWith preset config gloas …`, for a flag `gloas` with `gloas = false → y.fork < .glamsterdam` and the guard with that flag.
+  `Internal.otherCredit_le_allowance_electra` keeps its statement, as the instance with `gloas = false`.
+
 - In Lean, `windowAssignments_le_budget` (`Consensus/Proofs/DirectSafety/Apriori/Ceiling.lean`) and `Run.unassigned_assignment_resources` (`IntervalFunding.lean`) hold at every fork.
   They take a flag `gloas` with `gloas = false → u.fork < .glamsterdam` in place of the premise that the fork is before Gloas, and the deposit cap `depositCapFor config gloas` in place of `MAX_PER_EPOCH_ACTIVATION_EXIT_CHURN_LIMIT`.
   With `gloas = false` the cap is that constant by `depositCapFor_false`, so a caller with `early` passes `false` and `fun _ => early`.

@@ -1869,7 +1869,7 @@ theorem passRate_le_leakAt (h : Setting config checks g split fin pulled anc cou
       rw [Nat.add_mul, Nat.one_mul] at times
       omega
     | some score =>
-      have grown := DirectSafety.Apriori.Internal.runScore_le_start toM altair h.early
+      have grown := DirectSafety.Apriori.Internal.runScore_le_start toM altair
         (.inl electra) altair (i := v) read
       simp only [Option.map_some, Option.getD_some]
       rw [Nat.add_mul, Nat.one_mul] at times
@@ -3227,7 +3227,7 @@ theorem slashing_charge (h : Setting config checks g split fin pulled anc counte
           env i / (parameters preset fork).WHISTLEBLOWER_REWARD_QUOTIENT.toNat else cr i) := by
   classical
   obtain ⟨shared⟩ := h.toFin
-  refine slashing_credits_le (shared.append fromFin) tailC h.genesis h.early h.caps.compounding
+  refine slashing_credits_le (shared.append fromFin) tailC h.genesis h.caps.compounding
     highC endEpochC _ _ ?_ replayedC
   intro a b step member i inside flag
   obtain ⟨pre, post, -, -, -⟩ :=
