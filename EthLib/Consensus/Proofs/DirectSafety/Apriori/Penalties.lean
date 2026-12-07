@@ -887,7 +887,8 @@ private theorem retained_pending_funded {fork : Fork} {s t : BeaconState preset 
   rw [retained_eq_funding_after x s t _ next indexable (retained_pending_registry ok)
       (fun i low _ => Array.getElem?_eq_none (by omega)),
     retained_eq_funding x s _ next indexable]
-  refine funding_pending_funded_extra electra early matched ordered activation _ ?_ ok
+  refine funding_pending_funded_extra electra false (fun _ => early) matched ordered activation _
+    ?_ ok
   -- Each virtual source is a key whose withdrawable epoch is after `next`.
   intro d member v read
   obtain ⟨i, chosen, rfl⟩ := List.mem_map.mp member
@@ -1088,9 +1089,9 @@ private theorem retained_before {fork : Fork} {s t : BeaconState preset fork}
         (events.map fundingCredit).sum := by
   apply funding_before_of (fun a => retainedFundingPotential x a (fundingSources a) next)
     (retained_stage x next) (fun {a b events} ok replayed => ?_)
-    (fun {a b} slot ok => ?_) (fun {a b} ok => ?_)
+    (fun {a b} slot ok => ?_) (fun {a b} _ ok => ?_)
     (fun electra slot size matched ordered activation pending ok => ?_)
-    early matched ordered activation pending ok events replayed
+    matched ordered activation pending ok events replayed
   · have queue : fundingSources b = fundingSources a := by
       unfold fundingSources
       rw [processRewardsAndPenalties_frame ok]
@@ -1127,7 +1128,7 @@ private theorem retained_epoch {fork : Fork} {s t middle : BeaconState preset fo
     (retained_stage x next)
     (fun events ok replayed => retained_before x electra early delay matched ordered activation
       pending oldSize finite nextEq ok events replayed)
-    (fun {a b} matched ok => ?_) early matched ok events replayed
+    (fun {a b} matched ok => ?_) matched ok events replayed
   have queue : fundingSources b = fundingSources a := by
     unfold fundingSources
     rw [(show EpochStage.Edge config checks .effectiveBalances a b from ok).samePendingQueue nofun]
@@ -1216,7 +1217,7 @@ private theorem retained_slot {a b : ForkedBeaconState preset}
       (fun {advanced} upgrades =>
         (retained_upgrades (s := ⟨a.fork, advanced⟩) x _ electra upgrades).le)
       (fun {cached epoched} cachedOk nextEq epochOk middle added replay => ?_)
-      early ok events replayed
+      ok events replayed
     · exact retained_epoch_change x (fundingSources s) _ rfl rfl (by
         rw [UInt64.le_iff_toNat_le, getCurrentEpoch_toNat, getCurrentEpoch_toNat]
         exact Nat.div_le_div_right later)
@@ -1391,7 +1392,9 @@ private theorem retained_run_bound {g x y : ForkedBeaconState preset}
   have bound := funding_run_bound_of
     (fun u => retainedFundingPotential x u.state (fundingSources u.state)
       (getCurrentEpoch u.state) + fundingCarry u) (fun _ => 0) fundingCredit
-    tail early high endEpoch events replayed (fun {a b} pre step before bWithin added addedOk => by
+    tail false (fun _ => early) high endEpoch events replayed
+    (fun {a b} pre step flag bWithin added addedOk => by
+      have before := flag rfl
       have reached := shared.append pre
       have holds := (run_justified_separated reached genesis).1
       have aEarly := Nat.lt_of_le_of_lt step.chainStep.fork_le before

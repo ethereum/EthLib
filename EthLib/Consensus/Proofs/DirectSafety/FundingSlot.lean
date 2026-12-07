@@ -6,7 +6,7 @@ public import EthLib.Consensus.Proofs.DirectSafety.FundingEpoch
 /-!
 # Funding across a slot
 
-Before Gloas, one slot conserves the funded stake and the deposit carry.
+One slot conserves the funded stake and the deposit carry.
 
 An upgrade can only lower the funded stake.
 
@@ -199,7 +199,7 @@ private theorem funding_slot_upgrades {s t : ForkedBeaconState preset}
 
 /-- Bounds for caching, epochs and upgrades give the funding bound of a slot. -/
 theorem funding_slot_of {x y : ForkedBeaconState preset}
-    (potential : ForkedBeaconState preset → Nat)
+    (potential : ForkedBeaconState preset → Nat) {cap : Nat}
     (cachedBound : ∀ {cached}, processSlot x.state = .ok cached →
       potential ⟨x.fork, cached⟩ = potential x)
     (incrementBound : ∀ (s : BeaconState preset x.fork) next,
@@ -215,18 +215,13 @@ theorem funding_slot_of {x y : ForkedBeaconState preset}
         epochBalanceReplay (config := config) (checks := checks) cached = .ok (middle, added) →
         potential ⟨x.fork, epoched⟩ + fundingCarry ⟨x.fork, epoched⟩ ≤
           potential ⟨x.fork, cached⟩ + fundingCarry ⟨x.fork, cached⟩ +
-            config.MAX_PER_EPOCH_ACTIVATION_EXIT_CHURN_LIMIT.toNat +
-            (added.map fundingCredit).sum)
-    (early : y.fork < .glamsterdam)
+            cap + (added.map fundingCredit).sum)
     (ok : advanceSlotAcross config checks x = .ok y)
     (events : List (BalanceEvent preset))
     (replayed : (Step.slot ok).balanceEvents = .ok events) :
     potential y + fundingCarry y ≤ potential x + fundingCarry x +
-      ((getCurrentEpoch y.state).toNat - (getCurrentEpoch x.state).toNat) *
-        config.MAX_PER_EPOCH_ACTIVATION_EXIT_CHURN_LIMIT.toNat +
+      ((getCurrentEpoch y.state).toNat - (getCurrentEpoch x.state).toNat) * cap +
       (events.map fundingCredit).sum := by
-  have before : x.fork < .glamsterdam :=
-    Nat.lt_of_le_of_lt (Step.slot ok).chainStep.fork_le early
   obtain ⟨advanced, advanceOk, upgrades⟩ := bind_ok_iff.mp ok
   obtain ⟨crossings, crossingOk, _⟩ := upgradeBalanceReplay_bounded upgrades
   have fundedUpgrade := upgradeBound upgrades
@@ -284,9 +279,12 @@ theorem funding_slot_of {x y : ForkedBeaconState preset}
   · rw [same, cachedFund, cachedCarry]
     omega
 
-/-- One slot before Gloas conserves funding up to epoch churn and recorded source credits. -/
+/-- One slot conserves funding up to epoch churn and recorded source credits.
+
+The churn is at most the deposit cap, whose flag must be set from Gloas on. -/
 theorem funding_slot {x y : ForkedBeaconState preset}
-    (early : y.fork < .glamsterdam)
+    (gloas : Bool) (flag : gloas = false → y.fork < .glamsterdam)
+    (indexable : x.state.RegistryIndexable)
     (delay : 2 ≤ config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
     (matched : BalancesMatch x.state) (ordered : ExitsOrdered x.state)
     (activation : ActivationExitOrder x.state)
@@ -296,16 +294,16 @@ theorem funding_slot {x y : ForkedBeaconState preset}
     (replayed : (Step.slot ok).balanceEvents = .ok events) :
     fundedStake y + fundingCarry y ≤ fundedStake x + fundingCarry x +
       ((getCurrentEpoch y.state).toNat - (getCurrentEpoch x.state).toNat) *
-        config.MAX_PER_EPOCH_ACTIVATION_EXIT_CHURN_LIMIT.toNat +
+        Apriori.depositCapFor config gloas +
       (events.map fundingCredit).sum := by
   apply funding_slot_of fundedStake
     (fun cachedOk => by obtain ⟨_, eq⟩ := processSlot_ok cachedOk; rw [eq]; rfl)
     funding_slot_increment (fun upgrades => funding_slot_upgrades upgrades)
-    (fun cachedOk _ epochOk middle added replay => ?_) early ok events replayed
-  have before : x.fork < .glamsterdam :=
-    Nat.lt_of_le_of_lt (Step.slot ok).chainStep.fork_le early
+    (fun cachedOk _ epochOk middle added replay => ?_) ok events replayed
   obtain ⟨_, cachedEq⟩ := processSlot_ok cachedOk
-  exact funding_epoch before delay
+  exact funding_epoch gloas
+    (fun off => Nat.lt_of_le_of_lt (Step.slot ok).chainStep.fork_le (flag off))
+    (by rw [cachedEq]; exact indexable) delay
     ((frame_processSlot cachedOk).balancesMatch matched)
     ((frame_processSlot cachedOk).exitsOrdered ordered)
     (by rw [cachedEq]; exact activation) (by rw [cachedEq]; exact pending)

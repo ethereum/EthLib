@@ -41,32 +41,41 @@ variable {preset : Preset} {config : Config} {checks : SignatureChecks}
 
 The funding is the funded stake plus the deposit carry.
 
-The churn is that of each epoch the step enters, and the credits are its funding credits.
+The churn is that of each epoch the step enters, at most the deposit cap.
+
+The flag of the cap must be set from Gloas on, and the credits are the funding credits.
 
 The withdrawal delay must be at least two epochs. -/
 theorem funding_step_of_run {g a b : ForkedBeaconState preset}
     (reachable : Run config checks g a)
     (genesis : Genesis (config := config) (checks := checks) g)
-    (step : Step config checks a b) (before : b.fork < .glamsterdam)
+    (step : Step config checks a b) (gloas : Bool) (flag : gloas = false → b.fork < .glamsterdam)
     (delay : 2 ≤ config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
     (added : List (BalanceEvent preset)) (addedOk : step.balanceEvents = .ok added) :
     fundedStake b + fundingCarry b ≤ fundedStake a + fundingCarry a +
       ((getCurrentEpoch b.state).toNat - (getCurrentEpoch a.state).toNat) *
-        config.MAX_PER_EPOCH_ACTIVATION_EXIT_CHURN_LIMIT.toNat +
+        Apriori.depositCapFor config gloas +
       (added.map fundingCredit).sum := by
   have holds := (run_justified_separated reachable genesis).1
   cases step with
   | slot ok =>
-    exact funding_slot before delay holds.balancesMatch holds.exitsOrdered
-      (reachable.activationExitOrder genesis)
+    exact funding_slot gloas flag holds.registryIndexable delay holds.balancesMatch
+      holds.exitsOrdered (reachable.activationExitOrder genesis)
       (fun witness => reachable.pendingConsolidation_invariant genesis witness (by omega))
       ok added addedOk
-  | block engine signed due ok =>
+  | @block fork start _ engine signed due ok =>
     obtain ⟨blockRun, rfl⟩ := applySignedBlock_steps ok
     have processed := blockRun.processedOk
-    have bound := funding_block before holds.balancesMatch engine signed.message
-      processed added (Step.balanceEvents_block before addedOk)
     have slot := (frame_processBlock processed).slot
+    have bound : fundedStake ⟨_, blockRun.processed⟩ + fundingCarry ⟨_, blockRun.processed⟩ ≤
+        fundedStake ⟨fork, start⟩ + fundingCarry ⟨fork, start⟩ +
+          (added.map fundingCredit).sum := by
+      by_cases before : fork < .glamsterdam
+      · exact funding_block before holds.balancesMatch engine signed.message
+          processed added (Step.balanceEvents_block before addedOk)
+      · exact funding_block_gloas (Nat.le_of_not_lt before) holds.balancesMatch engine
+          signed.message processed added
+          (Step.balanceEvents_block_gloas (Nat.le_of_not_lt before) addedOk)
     simpa only [getCurrentEpoch, slot, Nat.sub_self, Nat.zero_mul, Nat.add_zero] using bound
 
 /-- With a withdrawal delay of at least two epochs, active stake fits the funded window.
@@ -90,7 +99,8 @@ private theorem active_stake_le_window {g x y : ForkedBeaconState preset}
     ((validatorKeys_prefix_and_distinct_of_genesis_chainSteps initialized
       (shared.append tail).chainSteps).2) high endEpoch events replayed
   intro a b pre step before added addedOk
-  exact funding_step_of_run (shared.append pre) genesis step before delay added addedOk
+  exact funding_step_of_run (shared.append pre) genesis step false (fun _ => before) delay added
+    addedOk
 
 private theorem registry_deposit_bound {fork : Fork} {s t : BeaconState preset fork}
     {before : fork < .hegota} {deposit : Deposit}
@@ -3088,52 +3098,6 @@ private theorem intervalLoss_execution_balance {fork : Fork} {s t : BeaconState 
     refine .inl ⟨.inl (Nat.lt_of_not_le capella), fun i => ?_⟩
     rw [written, same]
 
-/-- A consolidation request leaves each balance, or caps one at the activation balance.
-
-The capped key had execution credentials, which the request switches to compounding ones. -/
-private theorem intervalLoss_consolidationRequest_balance {fork : Fork}
-    {s t : BeaconState preset fork} {electra : .pectra ≤ fork} {request : ConsolidationRequest}
-    (ok : processConsolidationRequest config s electra request = .ok t) (i : Nat) :
-    actualBalanceAt ⟨fork, t⟩ i = actualBalanceAt ⟨fork, s⟩ i ∨
-      (actualBalanceAt ⟨fork, t⟩ i =
-          min (actualBalanceAt ⟨fork, s⟩ i) preset.MIN_ACTIVATION_BALANCE.toNat ∧
-        ∃ v, s.validators.data[i]? = some v ∧ hasEth1WithdrawalCredential v = true) := by
-  have switch {index : ValidatorIndex} {v : Validator}
-      (found : s.validators.data[index.toNat]? = some v)
-      (valid : isValidSwitchToCompoundingRequest s request v = true)
-      (switched : switchToCompoundingValidator s electra index = .ok t) :
-      actualBalanceAt ⟨fork, t⟩ i = actualBalanceAt ⟨fork, s⟩ i ∨
-        (actualBalanceAt ⟨fork, t⟩ i =
-            min (actualBalanceAt ⟨fork, s⟩ i) preset.MIN_ACTIVATION_BALANCE.toNat ∧
-          ∃ v, s.validators.data[i]? = some v ∧ hasEth1WithdrawalCredential v = true) := by
-    have eth1 : hasEth1WithdrawalCredential v = true := by
-      simp only [isValidSwitchToCompoundingRequest, Bool.and_eq_true] at valid
-      exact valid.1.1.2
-    obtain ⟨run, after⟩ := switchToCompoundingValidator_steps switched
-    obtain ⟨queue, queued⟩ := queueExcessActiveBalance_steps run.queuedOk
-    obtain ⟨_, setOk⟩ := setValidator_ok run.switchedOk
-    -- The new credentials keep the balances.
-    have kept : run.switched.balances = s.balances := by
-      rw [setOk]
-      rfl
-    -- The queueing lowers the balance at the index to at most the activation balance.
-    have balances (j : Nat) : t.balances.data[j]? = if j = index.toNat then
-        some (min queue.balance preset.MIN_ACTIVATION_BALANCE) else s.balances.data[j]? := by
-      rw [after.trans queued, queue.getElem?_balances_result, kept]
-    by_cases same : index.toNat = i
-    · subst same
-      have read := getBalance_eq_ok_iff.mp queue.balanceOk
-      rw [kept] at read
-      refine .inr ⟨?_, v, found, eth1⟩
-      simp [actualBalanceAt, read, balances, UInt64.toNat_min]
-    · left
-      simp [actualBalanceAt, balances, Ne.symm same]
-  rcases consolidationRequest_cases ok with rfl | ⟨_, _, accepted, switched⟩ |
-    ⟨_, _, _, _, _, queued⟩
-  · exact .inl rfl
-  · exact switch accepted.found accepted.valid switched
-  · simp [actualBalanceAt, queueConsolidation_balances queued]
-
 /-- At every fork, only reward, sync, slashing, deposit and consolidation events have credit. -/
 theorem _root_.EthLib.Consensus.Step.balanceEvents_credit_sources_any_fork
     {x y : ForkedBeaconState preset} (step : Step config checks x y) (holds : Invariant x.state)
@@ -3383,7 +3347,7 @@ theorem _root_.EthLib.Consensus.Step.balanceEvents_sites {x y : ForkedBeaconStat
     · obtain ⟨-, electra, request, ok⟩ | ⟨gloas, -⟩ := request source
       on_goal 2 => exact absurd gloas (Nat.not_le_of_lt before)
       rw [atStart, atEnd]
-      rcases intervalLoss_consolidationRequest_balance ok i with same | ⟨capped, v, found, eth1⟩
+      rcases consolidationRequest_balance ok i with same | ⟨capped, v, found, eth1⟩
       · exact .inl same
       · refine .inr ⟨capped, fun w located => ?_⟩
         obtain ⟨z, read, mono⟩ := keep.2 compounding i w located
@@ -4384,11 +4348,11 @@ private theorem funding_deposit_le_churnWindow {g x y : ForkedBeaconState preset
             decide (v.withdrawableEpoch.toNat ≤ (getCurrentEpoch e.before.state).toNat))).getD
             false then 0 else actualBalanceAt e.after i - actualBalanceAt e.before i
       else 0).sum ≤ depositChurnWindow (config := config) x high events :=
-  funding_deposit_capacity_rate shared tail genesis early high endEpoch events replayed
+  funding_deposit_capacity_rate shared tail genesis high endEpoch events replayed
     (activationExitRate (config := config) x high events)
-    (fun _ step contained aEarly _ cached reset _ validators slot trace churnOk => by
-      obtain ⟨_, read, bound⟩ :=
-        depositChurn_le_activationExitChurn aEarly cached reset validators slot trace churnOk
+    (fun _ step contained aFork _ cached reset _ validators slot trace churnOk => by
+      obtain ⟨_, read, bound⟩ := depositChurn_le_activationExitChurn
+        (Nat.lt_of_le_of_lt aFork early) cached reset validators slot trace churnOk
       exact bound.trans (Apriori.Internal.exit_churn_mono (total_le_window_of_contains shared
         tail genesis caps slots early high endEpoch events replayed step contained read)))
 

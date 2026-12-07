@@ -2,13 +2,16 @@ module
 
 public import EthLib.Consensus.Proofs.DirectSafety.IntervalFunding
 public import EthLib.Consensus.Proofs.Transition.SyncAggregate
+import Batteries.Data.UInt
 
 /-!
 # Funding across a block
 
-Before Gloas, a block conserves the funded stake and the deposit carry.
+A block conserves the funded stake and the deposit carry.
 
 The exception is the credits recorded by its replay.
+
+From Gloas the payload of the parent runs first, and its switches only lower balances.
 -/
 
 @[expose] public section
@@ -122,6 +125,52 @@ private theorem funding_request_support {fork : Fork} {s t : BeaconState preset 
   · exact kept (SamePendingQueue.refl _)
   · exact kept (SamePendingQueue.compounding switched)
   · exact queued accepted.sourceAt accepted.sourceActive ok
+
+/-- A consolidation request leaves each balance, or caps one at the activation balance.
+
+The capped key had execution credentials, which the request switches to compounding ones. -/
+theorem consolidationRequest_balance {fork : Fork}
+    {s t : BeaconState preset fork} {electra : .pectra ≤ fork} {request : ConsolidationRequest}
+    (ok : processConsolidationRequest config s electra request = .ok t) (i : Nat) :
+    actualBalanceAt ⟨fork, t⟩ i = actualBalanceAt ⟨fork, s⟩ i ∨
+      (actualBalanceAt ⟨fork, t⟩ i =
+          min (actualBalanceAt ⟨fork, s⟩ i) preset.MIN_ACTIVATION_BALANCE.toNat ∧
+        ∃ v, s.validators.data[i]? = some v ∧ hasEth1WithdrawalCredential v = true) := by
+  have switch {index : ValidatorIndex} {v : Validator}
+      (found : s.validators.data[index.toNat]? = some v)
+      (valid : isValidSwitchToCompoundingRequest s request v = true)
+      (switched : switchToCompoundingValidator s electra index = .ok t) :
+      actualBalanceAt ⟨fork, t⟩ i = actualBalanceAt ⟨fork, s⟩ i ∨
+        (actualBalanceAt ⟨fork, t⟩ i =
+            min (actualBalanceAt ⟨fork, s⟩ i) preset.MIN_ACTIVATION_BALANCE.toNat ∧
+          ∃ v, s.validators.data[i]? = some v ∧ hasEth1WithdrawalCredential v = true) := by
+    have eth1 : hasEth1WithdrawalCredential v = true := by
+      simp only [isValidSwitchToCompoundingRequest, Bool.and_eq_true] at valid
+      exact valid.1.1.2
+    obtain ⟨run, after⟩ := switchToCompoundingValidator_steps switched
+    obtain ⟨queue, queued⟩ := queueExcessActiveBalance_steps run.queuedOk
+    obtain ⟨_, setOk⟩ := setValidator_ok run.switchedOk
+    -- The new credentials keep the balances.
+    have kept : run.switched.balances = s.balances := by
+      rw [setOk]
+      rfl
+    -- The queueing lowers the balance at the index to at most the activation balance.
+    have balances (j : Nat) : t.balances.data[j]? = if j = index.toNat then
+        some (min queue.balance preset.MIN_ACTIVATION_BALANCE) else s.balances.data[j]? := by
+      rw [after.trans queued, queue.getElem?_balances_result, kept]
+    by_cases same : index.toNat = i
+    · subst same
+      have read := getBalance_eq_ok_iff.mp queue.balanceOk
+      rw [kept] at read
+      refine .inr ⟨?_, v, found, eth1⟩
+      simp [actualBalanceAt, read, balances, UInt64.toNat_min]
+    · left
+      simp [actualBalanceAt, balances, Ne.symm same]
+  rcases consolidationRequest_cases ok with rfl | ⟨_, _, accepted, switched⟩ |
+    ⟨_, _, _, _, _, queued⟩
+  · exact .inl rfl
+  · exact switch accepted.found accepted.valid switched
+  · simp [actualBalanceAt, queueConsolidation_balances queued]
 
 /-- From Electra a block deposit only queues, so it keeps the funding.
 
@@ -259,45 +308,53 @@ private theorem funding_block_fold {fork : Fork} {α : Type}
     (fun _ x _ prior ok => ⟨(one _ x _ prior.1 ok).1, (one _ x _ prior.1 ok).2.trans prior.2⟩)
     ⟨matched, Nat.le_refl _⟩ ok
 
+/-- A recorded stage that is not a deposit or a transfer raises the potential by its credits.
+
+Its action keeps the size, the effective balances and the queue, in a registry lifecycle. -/
+private theorem funding_block_record_kept {fork : Fork} {s : BeaconState preset fork}
+    {pre post : BalanceReplay preset fork} {source : BalanceSource}
+    {limits : BeaconState preset fork → Except TransitionError (Nat × Nat)}
+    {action : BeaconState preset fork → Except TransitionError (BeaconState preset fork)}
+    (notDeposit : source ≠ .deposits) (notTransfer : source ≠ .consolidations)
+    (frame : ∀ a b, action a = .ok b → Frame a b)
+    (life : ∀ a b, action a = .ok b → RegistryLifecycle a b)
+    (size : ∀ a b, action a = .ok b → b.validators.data.size = a.validators.data.size)
+    (effective : ∀ a b, action a = .ok b → EffectiveKept a b)
+    (queue : ∀ a b, action a = .ok b → .pectra ≤ fork → SamePendingQueue a b)
+    (initial : FundingReplay extra s pre)
+    (ok : recordBalance source limits action pre = .ok post) : FundingReplay extra s post := by
+  apply funding_block_record (fun a b ok => (frame a b ok).balancesMatch) _ initial ok
+  intro a b matched ok
+  simp only [notDeposit, notTransfer, false_and, or_self, ↓reduceIte]
+  exact funding_block_kept (life a b ok) (size a b ok)
+    ((frame a b ok).balancesMatch matched) (frame a b ok).slot
+    (effective a b ok) (funding_sources_kept (queue a b ok))
+
+/-- A carried stage that keeps the registry, the balances and the queue keeps the potential. -/
+private theorem funding_block_carry_same {fork : Fork} {s : BeaconState preset fork}
+    {pre post : BalanceReplay preset fork}
+    {action : BeaconState preset fork → Except TransitionError (BeaconState preset fork)}
+    (frame : ∀ a b, action a = .ok b → Frame a b)
+    (life : ∀ a b, action a = .ok b → RegistryLifecycle a b)
+    (size : ∀ a b, action a = .ok b → b.validators.data.size = a.validators.data.size)
+    (effective : ∀ a b, action a = .ok b → EffectiveKept a b)
+    (queue : ∀ a b, action a = .ok b → .pectra ≤ fork → SamePendingQueue a b)
+    (balances : ∀ a b, action a = .ok b → b.balances = a.balances)
+    (initial : FundingReplay extra s pre) (ok : carryBalance action pre = .ok post) :
+    FundingReplay extra s post := by
+  apply funding_block_carry _ initial ok
+  intro a b matched ok
+  exact ⟨(frame a b ok).balancesMatch matched,
+    funding_block_same ((frame a b ok).balancesMatch matched)
+      (life a b ok) (size a b ok) (frame a b ok).slot
+      (effective a b ok) (queue a b ok) (balances a b ok)⟩
+
 private theorem funding_block_replay {fork : Fork} {s : BeaconState preset fork}
     (early : fork < .glamsterdam)
     (matched : BalancesMatch s) (engine : ExecutionEngine preset fork)
     (block : BeaconBlock preset fork) {post : BalanceReplay preset fork}
     (ok : blockBalanceReplay (config := config) (checks := checks)
       early engine s block = .ok post) : FundingReplay extra s post := by
-  have record {pre post : BalanceReplay preset fork} {source : BalanceSource}
-      {limits : BeaconState preset fork → Except TransitionError (Nat × Nat)}
-      {action : BeaconState preset fork → Except TransitionError (BeaconState preset fork)}
-      (notDeposit : source ≠ .deposits) (notTransfer : source ≠ .consolidations)
-      (frame : ∀ a b, action a = .ok b → Frame a b)
-      (life : ∀ a b, action a = .ok b → RegistryLifecycle a b)
-      (size : ∀ a b, action a = .ok b → b.validators.data.size = a.validators.data.size)
-      (effective : ∀ a b, action a = .ok b → EffectiveKept a b)
-      (queue : ∀ a b, action a = .ok b → .pectra ≤ fork → SamePendingQueue a b)
-      (initial : FundingReplay extra s pre)
-      (ok : recordBalance source limits action pre = .ok post) : FundingReplay extra s post := by
-    apply funding_block_record (fun a b ok => (frame a b ok).balancesMatch) _ initial ok
-    intro a b matched ok
-    simp only [notDeposit, notTransfer, false_and, or_self, ↓reduceIte]
-    exact funding_block_kept (life a b ok) (size a b ok)
-      ((frame a b ok).balancesMatch matched) (frame a b ok).slot
-      (effective a b ok) (funding_sources_kept (queue a b ok))
-  have carry {pre post : BalanceReplay preset fork}
-      {action : BeaconState preset fork → Except TransitionError (BeaconState preset fork)}
-      (frame : ∀ a b, action a = .ok b → Frame a b)
-      (life : ∀ a b, action a = .ok b → RegistryLifecycle a b)
-      (size : ∀ a b, action a = .ok b → b.validators.data.size = a.validators.data.size)
-      (effective : ∀ a b, action a = .ok b → EffectiveKept a b)
-      (queue : ∀ a b, action a = .ok b → .pectra ≤ fork → SamePendingQueue a b)
-      (balances : ∀ a b, action a = .ok b → b.balances = a.balances)
-      (initial : FundingReplay extra s pre) (ok : carryBalance action pre = .ok post) :
-      FundingReplay extra s post := by
-    apply funding_block_carry _ initial ok
-    intro a b matched ok
-    exact ⟨(frame a b ok).balancesMatch matched,
-      funding_block_same ((frame a b ok).balancesMatch matched)
-        (life a b ok) (size a b ok) (frame a b ok).slot
-        (effective a b ok) (queue a b ok) (balances a b ok)⟩
   -- A pass that runs only from some fork binds its result, or the input before that fork.
   have passOk {c : Prop} [Decidable c] {α : Type} {a : c → Except TransitionError α}
       {b : ¬c → Except TransitionError α}
@@ -319,7 +376,7 @@ private theorem funding_block_replay {fork : Fork} {s : BeaconState preset fork}
     attestedOk, rewarded, rewardedOk, deposited, depositOk, exited, exitOk, changed, changedOk,
     ok⟩ := ok
   have headedBound : FundingReplay extra s headed := by
-    apply carry (fun _ _ ok => (frame_processBlockHeader ok).toFrame)
+    apply funding_block_carry_same (fun _ _ ok => (frame_processBlockHeader ok).toFrame)
       (fun _ _ ok => registryLifecycle_processBlockHeader ok)
       (fun _ _ ok => (sameSizes_processBlockHeader ok).1)
       (fun _ _ ok => by obtain ⟨_, _, rfl⟩ := processBlockHeader_eq ok; exact EffectiveKept.refl _)
@@ -329,7 +386,7 @@ private theorem funding_block_replay {fork : Fork} {s : BeaconState preset fork}
   -- The execution part runs from Bellatrix on.
   have executedBound : FundingReplay extra s executed := by
     split at executionOk
-    · exact record (by decide) (by decide)
+    · exact funding_block_record_kept (by decide) (by decide)
         (fun _ _ ok => (frame_processBlockExecution ok).toFrame)
         (fun _ _ ok => .of_data (congrArg (·.data) (processBlockExecution_validators ok)))
         (fun _ _ ok => congrArg (·.data.size) (processBlockExecution_validators ok))
@@ -339,7 +396,7 @@ private theorem funding_block_replay {fork : Fork} {s : BeaconState preset fork}
     · cases executionOk
       exact headedBound
   have randaoBound : FundingReplay extra s randao := by
-    apply carry (fun _ _ ok => (frame_processRandao ok).toFrame)
+    apply funding_block_carry_same (fun _ _ ok => (frame_processRandao ok).toFrame)
       (fun _ _ ok => registryLifecycle_processRandao ok)
       (fun _ _ ok => by obtain ⟨_, rfl⟩ :=
         processRandao_eq ok; rfl)
@@ -351,7 +408,7 @@ private theorem funding_block_replay {fork : Fork} {s : BeaconState preset fork}
       (fun _ _ ok => by obtain ⟨_, rfl⟩ :=
         processRandao_eq ok; rfl) executedBound randaoOk
   have votedBound : FundingReplay extra s voted := by
-    apply carry (fun _ _ ok => (frame_processEth1Data ok).toFrame)
+    apply funding_block_carry_same (fun _ _ ok => (frame_processEth1Data ok).toFrame)
       (fun _ _ ok => registryLifecycle_processEth1Data ok)
       (fun _ _ ok => by obtain ⟨_, _, eq⟩ := processEth1Data_eq ok; rw [← eq])
       (fun _ _ ok => by
@@ -361,21 +418,21 @@ private theorem funding_block_replay {fork : Fork} {s : BeaconState preset fork}
       (fun _ _ ok => by obtain ⟨_, _, eq⟩ := processEth1Data_eq ok; rw [← eq])
       randaoBound votedOk
   have proposedBound := foldlM_ok_invariant (FundingReplay extra s)
-    (fun _ sl _ h ok => record (by decide) (by decide)
+    (fun _ sl _ h ok => funding_block_record_kept (by decide) (by decide)
       (fun _ _ ok => (frame_processProposerSlashing ok).toFrame)
       (fun _ _ ok => registryLifecycle_processProposerSlashing ok)
       (fun _ _ ok => (sameSizes_processProposerSlashing ok).1)
       (fun _ _ ok => effectiveKept_proposerSlashing ok)
       (fun _ _ ok _ => SamePendingQueue.proposer ok) h ok) votedBound proposedOk
   have attestedBound := foldlM_ok_invariant (FundingReplay extra s)
-    (fun _ sl _ h ok => record (by decide) (by decide)
+    (fun _ sl _ h ok => funding_block_record_kept (by decide) (by decide)
       (fun _ _ ok => (frame_processAttesterSlashing ok).toFrame)
       (fun _ _ ok => registryLifecycle_processAttesterSlashing ok)
       (fun _ _ ok => (sameSizes_processAttesterSlashing ok).1)
       (fun _ _ ok => effectiveKept_attesterSlashing ok)
       (fun _ _ ok _ => SamePendingQueue.attester ok) h ok) proposedBound attestedOk
   have rewardedBound := foldlM_ok_invariant (FundingReplay extra s)
-    (fun _ att _ h ok => record (by decide) (by decide)
+    (fun _ att _ h ok => funding_block_record_kept (by decide) (by decide)
       (fun _ _ ok => frame_processAttestation ok)
       (fun _ _ ok => registryLifecycle_processAttestation ok)
       (fun _ _ ok => (sameSizes_processAttestation ok).1)
@@ -426,7 +483,7 @@ private theorem funding_block_replay {fork : Fork} {s : BeaconState preset fork}
           (processSyncAggregate config checks · altair (block.body.syncAggregate altair)) requested
         else pure requested) = .ok post) : FundingReplay extra s post := by
     split at ok
-    · exact record (by decide) (by decide)
+    · exact funding_block_record_kept (by decide) (by decide)
         (fun _ _ ok => (frame_processSyncAggregate ok).toFrame)
         (fun _ _ ok => by obtain ⟨_, rfl⟩ := processSyncAggregate_eq ok; exact .of_data rfl)
         (fun _ _ ok => (sameSizes_processSyncAggregate ok).1)
@@ -480,6 +537,225 @@ private theorem funding_block_replay {fork : Fork} {s : BeaconState preset fork}
     exact synced requestedBound ok
   · exact synced changedBound (by simpa using ok)
 
+/-- A step that keeps the registry, the balances, the slot and the queue keeps the potential. -/
+private theorem fundingPotential_same {fork : Fork} {a b : BeaconState preset fork}
+    (validators : b.validators = a.validators) (balances : b.balances = a.balances)
+    (slot : b.slot = a.slot) (queue : b.pendingConsolidations = a.pendingConsolidations) :
+    fundingPotential b (fundingSources b ++ extra) =
+      fundingPotential a (fundingSources a ++ extra) := by
+  simp only [fundingPotential, fundingSources, effectiveAt, actualBalanceAt, getCurrentEpoch,
+    validators, balances, slot, queue]
+  rfl
+
+/-- A consolidation request lowers no balance, so it does not raise the potential. -/
+private theorem funding_consolidation_request {fork : Fork} {a b : BeaconState preset fork}
+    {electra : .pectra ≤ fork} {request : ConsolidationRequest} (matched : BalancesMatch a)
+    (ok : processConsolidationRequest config a electra request = .ok b) :
+    BalancesMatch b ∧ fundingPotential b (fundingSources b ++ extra) ≤
+      fundingPotential a (fundingSources a ++ extra) := by
+  have matchedB := (frame_processConsolidationRequest ok).balancesMatch matched
+  have bound := funding_block_change (extra := extra)
+    (registryLifecycle_processConsolidationRequest ok)
+    (sameSizes_processConsolidationRequest ok).1 matchedB
+    (frame_processConsolidationRequest ok).slot (effectiveKept_consolidationRequest ok)
+    (by simpa only [fundingSources, electra, ↓reduceDIte] using funding_request_support ok)
+  -- Each balance stays or falls, so the request credits nothing.
+  have zero : balanceCredits a b = 0 := by
+    apply Finset.sum_eq_zero
+    intro i _
+    rcases consolidationRequest_balance ok i with same | ⟨lowered, -⟩
+    · omega
+    · rw [lowered]
+      exact Nat.sub_eq_zero_of_le (min_le_left _ _)
+  exact ⟨matchedB, by omega⟩
+
+/-- From Gloas, the payload of the parent does not raise the potential.
+
+Only its switches move balances, and they only lower them. -/
+private theorem funding_parent_payload {fork : Fork} {s t : BeaconState preset fork}
+    {gloas : .glamsterdam ≤ fork} {body : BeaconBlockBody preset fork}
+    (matched : BalancesMatch s)
+    (ok : processParentExecutionPayload config checks s gloas body = .ok t) :
+    BalancesMatch t ∧ fundingPotential t (fundingSources t ++ extra) ≤
+      fundingPotential s (fundingSources s ++ extra) := by
+  rcases processParentExecutionPayload_ok ok with ⟨-, -, rfl⟩ |
+    ⟨-, settled, deposited, withdrawn, consolidated, builderDeposited, exited, bits, settledOk,
+      depositsOk, withdrawalsOk, consolidationsOk, buildersOk, exitsOk, -, rfl⟩
+  · exact ⟨matched, Nat.le_refl _⟩
+  -- The payment of the builder writes only the queues of builders.
+  have settledEq := settleParentPayment_eq settledOk
+  have settledBound : BalancesMatch settled ∧ fundingPotential settled
+      (fundingSources settled ++ extra) ≤ fundingPotential s (fundingSources s ++ extra) := by
+    rw [settledEq]
+    exact ⟨matched, (fundingPotential_same rfl rfl rfl rfl).le⟩
+  -- The deposit requests only queue.
+  have depositsBound := funding_block_fold (extra := extra) (fun a _ b h ok =>
+      ⟨(frame_processDepositRequest ok).balancesMatch h,
+        funding_block_same ((frame_processDepositRequest ok).balancesMatch h)
+          (registryLifecycle_processDepositRequest ok)
+          (congrArg (·.data.size) (processDepositRequest_ok ok).2.1)
+          (frame_processDepositRequest ok).slot
+          (effectiveKept_data (congrArg (·.data) (processDepositRequest_ok ok).2.1))
+          (fun _ => SamePendingQueue.depositRequest ok) (processDepositRequest_ok ok).2.2.1⟩)
+    settledBound.1 depositsOk
+  -- The withdrawal requests keep the balances.
+  have withdrawalsBound := funding_block_fold (extra := extra) (fun a _ b h ok =>
+      ⟨(frame_processWithdrawalRequest ok).balancesMatch h,
+        funding_block_same ((frame_processWithdrawalRequest ok).balancesMatch h)
+          (registryLifecycle_processWithdrawalRequest ok)
+          (sameSizes_processWithdrawalRequest ok).1
+          (frame_processWithdrawalRequest ok).slot (effectiveKept_withdrawalRequest ok)
+          (fun _ => SamePendingQueue.withdrawalRequest ok)
+          (coverage_withdrawal_request ok)⟩)
+    depositsBound.1 withdrawalsOk
+  have consolidationsBound := funding_block_fold (extra := extra)
+    (fun _ _ _ h ok => funding_consolidation_request h ok) withdrawalsBound.1 consolidationsOk
+  -- The requests of builders write only the registry of builders.
+  have buildersBound := funding_block_fold (extra := extra) (fun a _ b h ok => by
+      obtain ⟨_, rfl⟩ := processBuilderDepositRequest_builders ok
+      exact ⟨h, (fundingPotential_same rfl rfl rfl rfl).le⟩) consolidationsBound.1 buildersOk
+  have exitsBound := funding_block_fold (extra := extra) (fun a _ b h ok => by
+      obtain ⟨_, rfl⟩ := processBuilderExitRequest_builders ok
+      exact ⟨h, (fundingPotential_same rfl rfl rfl rfl).le⟩) buildersBound.1 exitsOk
+  -- The record of the payload writes only its bit and the latest block hash.
+  refine ⟨exitsBound.1, ?_⟩
+  rw [fundingPotential_same (b := { exited with
+    executionPayloadAvailability := fun _ => ⟨bits⟩
+    latestBlockHash := fun _ => (s.latestExecutionPayloadBid gloas).blockHash }) rfl rfl rfl rfl]
+  exact exitsBound.2.trans <| buildersBound.2.trans <| consolidationsBound.2.trans <|
+    withdrawalsBound.2.trans <| depositsBound.2.trans settledBound.2
+
+/-- From Gloas, the funding replay of a block, stage by stage. -/
+private theorem funding_block_replay_gloas {fork : Fork} {s : BeaconState preset fork}
+    (gloas : .glamsterdam ≤ fork)
+    (matched : BalancesMatch s) (engine : ExecutionEngine preset fork)
+    (block : BeaconBlock preset fork) {post : BalanceReplay preset fork}
+    (ok : gloasBlockBalanceReplay (config := config) (checks := checks)
+      gloas engine s block = .ok post) : FundingReplay extra s post := by
+  unfold gloasBlockBalanceReplay at ok
+  obtain ⟨paid, paidOk, ok⟩ := bind_ok_iff.mp ok
+  -- The payload of the parent is charged with the excess of its switches, and raises nothing.
+  have paidBound : FundingReplay extra s paid := by
+    apply funding_block_record (fun a b ok h => (funding_parent_payload (extra := extra) h ok).1)
+      _ ⟨matched, by simp⟩ paidOk
+    intro a b h ok
+    simp only [reduceCtorEq, false_and, or_self, ↓reduceIte]
+    exact (funding_parent_payload h ok).2.trans (Nat.le_add_right _ _)
+  obtain ⟨headed, headerOk, ok⟩ := bind_ok_iff.mp ok
+  have headedBound : FundingReplay extra s headed := by
+    apply funding_block_carry_same (fun _ _ ok => (frame_processBlockHeader ok).toFrame)
+      (fun _ _ ok => registryLifecycle_processBlockHeader ok)
+      (fun _ _ ok => (sameSizes_processBlockHeader ok).1)
+      (fun _ _ ok => by obtain ⟨_, _, rfl⟩ := processBlockHeader_eq ok; exact EffectiveKept.refl _)
+      (fun _ _ ok _ => by obtain ⟨_, _, rfl⟩ := processBlockHeader_eq ok; rfl)
+      (fun _ _ ok => by obtain ⟨_, _, rfl⟩ := processBlockHeader_eq ok; rfl)
+      paidBound headerOk
+  obtain ⟨executed, executionOk, ok⟩ := bind_ok_iff.mp ok
+  have executedBound : FundingReplay extra s executed :=
+    funding_block_record_kept (by decide) (by decide)
+      (fun _ _ ok => (frame_processBlockExecution ok).toFrame)
+      (fun _ _ ok => .of_data (congrArg (·.data) (processBlockExecution_validators ok)))
+      (fun _ _ ok => congrArg (·.data.size) (processBlockExecution_validators ok))
+      (fun _ _ ok => effectiveKept_data
+        (congrArg (·.data) (processBlockExecution_validators ok)))
+      (fun _ _ ok _ => SamePendingQueue.blockExecution ok) headedBound executionOk
+  obtain ⟨randao, randaoOk, ok⟩ := bind_ok_iff.mp ok
+  have randaoBound : FundingReplay extra s randao := by
+    apply funding_block_carry_same (fun _ _ ok => (frame_processRandao ok).toFrame)
+      (fun _ _ ok => registryLifecycle_processRandao ok)
+      (fun _ _ ok => by obtain ⟨_, rfl⟩ := processRandao_eq ok; rfl)
+      (fun _ _ ok => by obtain ⟨_, rfl⟩ := processRandao_eq ok; exact EffectiveKept.refl _)
+      (fun _ _ ok _ => by obtain ⟨_, rfl⟩ := processRandao_eq ok; rfl)
+      (fun _ _ ok => by obtain ⟨_, rfl⟩ := processRandao_eq ok; rfl) executedBound randaoOk
+  obtain ⟨voted, votedOk, ok⟩ := bind_ok_iff.mp ok
+  -- The vote on the deposit contract runs only before Heze.
+  have votedBound : FundingReplay extra s voted := by
+    split at votedOk
+    · apply funding_block_carry_same (fun _ _ ok => (frame_processEth1Data ok).toFrame)
+        (fun _ _ ok => registryLifecycle_processEth1Data ok)
+        (fun _ _ ok => by obtain ⟨_, _, eq⟩ := processEth1Data_eq ok; rw [← eq])
+        (fun _ _ ok => by
+          obtain ⟨_, _, eq⟩ := processEth1Data_eq ok
+          rw [← eq]; exact EffectiveKept.refl _)
+        (fun _ _ ok _ => by obtain ⟨_, _, eq⟩ := processEth1Data_eq ok; rw [← eq]; rfl)
+        (fun _ _ ok => by obtain ⟨_, _, eq⟩ := processEth1Data_eq ok; rw [← eq])
+        randaoBound votedOk
+    · cases votedOk
+      exact randaoBound
+  obtain ⟨proposed, proposedOk, ok⟩ := bind_ok_iff.mp ok
+  have proposedBound := foldlM_ok_invariant (FundingReplay extra s)
+    (fun _ sl _ h ok => funding_block_record_kept (by decide) (by decide)
+      (fun _ _ ok => (frame_processProposerSlashing ok).toFrame)
+      (fun _ _ ok => registryLifecycle_processProposerSlashing ok)
+      (fun _ _ ok => (sameSizes_processProposerSlashing ok).1)
+      (fun _ _ ok => effectiveKept_proposerSlashing ok)
+      (fun _ _ ok _ => SamePendingQueue.proposer ok) h ok) votedBound proposedOk
+  obtain ⟨attested, attestedOk, ok⟩ := bind_ok_iff.mp ok
+  have attestedBound := foldlM_ok_invariant (FundingReplay extra s)
+    (fun _ sl _ h ok => funding_block_record_kept (by decide) (by decide)
+      (fun _ _ ok => (frame_processAttesterSlashing ok).toFrame)
+      (fun _ _ ok => registryLifecycle_processAttesterSlashing ok)
+      (fun _ _ ok => (sameSizes_processAttesterSlashing ok).1)
+      (fun _ _ ok => effectiveKept_attesterSlashing ok)
+      (fun _ _ ok _ => SamePendingQueue.attester ok) h ok) proposedBound attestedOk
+  obtain ⟨rewarded, rewardedOk, ok⟩ := bind_ok_iff.mp ok
+  have rewardedBound := foldlM_ok_invariant (FundingReplay extra s)
+    (fun _ att _ h ok => funding_block_record_kept (by decide) (by decide)
+      (fun _ _ ok => frame_processAttestation ok)
+      (fun _ _ ok => registryLifecycle_processAttestation ok)
+      (fun _ _ ok => (sameSizes_processAttestation ok).1)
+      (fun _ _ ok => effectiveKept_data (by rw [(processAttestation_registry ok).1]))
+      (fun _ _ ok electra => SamePendingQueue.attestation electra ok) h ok) attestedBound
+      rewardedOk
+  obtain ⟨exited, exitOk, ok⟩ := bind_ok_iff.mp ok
+  have exitOne {a b : BeaconState preset fork} {signed : SignedVoluntaryExit}
+      (h : BalancesMatch a) (ok : processVoluntaryExit config checks a signed = .ok b) :
+      BalancesMatch b ∧ fundingPotential b (fundingSources b ++ extra) ≤
+        fundingPotential a (fundingSources a ++ extra) :=
+    ⟨(frame_processVoluntaryExit ok).balancesMatch h,
+      funding_block_same ((frame_processVoluntaryExit ok).balancesMatch h)
+        (registryLifecycle_processVoluntaryExit ok) (sameSizes_processVoluntaryExit ok).1
+        (frame_processVoluntaryExit ok).slot (effectiveKept_voluntaryExit ok)
+        (fun _ => SamePendingQueue.voluntary ok)
+        (initiateValidatorExit_balances_eq_and_pendingConsolidations_eq
+          (processVoluntaryExit_initiates ok)).1⟩
+  have exitedBound := funding_block_carry
+    (fun _ _ h ok => funding_block_fold (fun _ _ _ h ok => exitOne h ok) h
+      (by simpa only [← Array.foldlM_toList] using ok)) rewardedBound exitOk
+  obtain ⟨changed, changedOk, ok⟩ := bind_ok_iff.mp ok
+  have changedBound : FundingReplay extra s changed := by
+    apply funding_block_carry _ exitedBound changedOk
+    intro a b matched action
+    unfold processBlsToExecutionChanges at action
+    split at action
+    · exact funding_block_fold (fun _ _ _ h ok =>
+        ⟨(frame_processBlsToExecutionChange ok).balancesMatch h,
+          funding_block_same ((frame_processBlsToExecutionChange ok).balancesMatch h)
+            (registryLifecycle_processBlsToExecutionChange ok)
+            (sameSizes_processBlsToExecutionChange ok).1
+            (frame_processBlsToExecutionChange ok).slot (effectiveKept_blsChange ok)
+            (fun _ => SamePendingQueue.bls ok) (coverage_bls ok)⟩) matched
+        (by simpa only [← Array.foldlM_toList] using action)
+    · cases action; exact ⟨matched, Nat.le_refl _⟩
+  obtain ⟨witnessed, witnessedOk, ok⟩ := bind_ok_iff.mp ok
+  -- A payload attestation changes nothing in the state.
+  have witnessedBound : FundingReplay extra s witnessed := by
+    apply funding_block_carry _ changedBound witnessedOk
+    intro a b matched action
+    have same : b = a := foldlM_ok_rel (fun a b : BeaconState preset fork => b = a)
+      (fun _ => rfl) (fun one two => two.trans one)
+      (fun _ _ _ ok => processPayloadAttestation_eq ok)
+      (by simpa only [← Array.foldlM_toList] using action)
+    subst same
+    exact ⟨matched, Nat.le_refl _⟩
+  -- The sync aggregate ends the replay.
+  exact funding_block_record_kept (by decide) (by decide)
+    (fun _ _ ok => (frame_processSyncAggregate ok).toFrame)
+    (fun _ _ ok => by obtain ⟨_, rfl⟩ := processSyncAggregate_eq ok; exact .of_data rfl)
+    (fun _ _ ok => (sameSizes_processSyncAggregate ok).1)
+    (fun _ _ ok => by obtain ⟨_, rfl⟩ := processSyncAggregate_eq ok; exact effectiveKept_data)
+    (fun _ _ ok _ => by obtain ⟨_, rfl⟩ := processSyncAggregate_eq ok; rfl) witnessedBound ok
+
 /-- A block preserves funding except for its recorded external credits.
 
 The funding may also count fixed `extra` supports, kept through the block.
@@ -525,6 +801,48 @@ theorem funding_block {fork : Fork} {s t : BeaconState preset fork}
   rw [← fundingPotential_eq s, ← fundingPotential_eq t]
   simpa only [List.append_nil] using
     funding_block_extra (extra := []) early matched engine block ok events replayed
+
+/-- From Gloas, a block preserves funding except for its recorded external credits.
+
+The funding may also count fixed `extra` supports, kept through the block. -/
+theorem funding_block_extra_gloas {fork : Fork} {s t : BeaconState preset fork}
+    (gloas : .glamsterdam ≤ fork)
+    (matched : BalancesMatch s)
+    (engine : ExecutionEngine preset fork) (block : BeaconBlock preset fork)
+    (ok : processBlock config checks engine s block = .ok t)
+    (events : List (BalanceEvent preset))
+    (replayed : gloasBlockBalanceReplay (config := config) (checks := checks)
+      gloas engine s block = .ok (t, events)) :
+    fundingPotential t (fundingSources t ++ extra) + fundingCarry ⟨fork, t⟩ ≤
+      fundingPotential s (fundingSources s ++ extra) + fundingCarry ⟨fork, s⟩ +
+        (events.map fundingCredit).sum := by
+  have bound := (funding_block_replay_gloas (extra := extra) gloas matched engine block
+    replayed).2
+  change fundingPotential t (fundingSources t ++ extra) ≤
+    fundingPotential s (fundingSources s ++ extra) + (events.map funding_block_cost).sum at bound
+  have costs := funding_block_cost_le
+    (gloasBlockBalanceReplay_bounded gloas engine block matched replayed)
+  change (events.map funding_block_cost).sum ≤ (events.map fundingCredit).sum at costs
+  have carry := depositCarry_processBlock ok
+  have same : fundingCarry ⟨fork, t⟩ = fundingCarry ⟨fork, s⟩ := by
+    simp only [fundingCarry, carry]
+  rw [same]
+  omega
+
+/-- From Gloas, a block preserves funding except for its recorded external credits. -/
+theorem funding_block_gloas {fork : Fork} {s t : BeaconState preset fork}
+    (gloas : .glamsterdam ≤ fork)
+    (matched : BalancesMatch s)
+    (engine : ExecutionEngine preset fork) (block : BeaconBlock preset fork)
+    (ok : processBlock config checks engine s block = .ok t)
+    (events : List (BalanceEvent preset))
+    (replayed : gloasBlockBalanceReplay (config := config) (checks := checks)
+      gloas engine s block = .ok (t, events)) :
+    fundedStake ⟨fork, t⟩ + fundingCarry ⟨fork, t⟩ ≤
+      fundedStake ⟨fork, s⟩ + fundingCarry ⟨fork, s⟩ + (events.map fundingCredit).sum := by
+  rw [← fundingPotential_eq s, ← fundingPotential_eq t]
+  simpa only [List.append_nil] using
+    funding_block_extra_gloas (extra := []) gloas matched engine block ok events replayed
 
 end
 

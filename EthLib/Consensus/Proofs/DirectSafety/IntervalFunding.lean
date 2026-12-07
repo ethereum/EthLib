@@ -3916,13 +3916,8 @@ private theorem funding_consolidations_invariant {fork : Fork} {s t : BeaconStat
 private theorem depositChurnLimit_le_max {fork : Fork} {s : BeaconState preset fork}
     (early : fork < .glamsterdam) {churn : Gwei}
     (churnOk : depositChurnLimit config s = .ok churn) :
-    churn.toNat ≤ config.MAX_PER_EPOCH_ACTIVATION_EXIT_CHURN_LIMIT.toNat := by
-  rw [depositChurnLimit_of_lt early] at churnOk
-  simp only [getActivationExitChurnLimit, bind_ok_iff, pure, Except.pure,
-    Except.ok.injEq] at churnOk
-  obtain ⟨whole, _, rfl⟩ := churnOk
-  simp only [UInt64.toNat_min]
-  exact Nat.min_le_left _ _
+    churn.toNat ≤ config.MAX_PER_EPOCH_ACTIVATION_EXIT_CHURN_LIMIT.toNat :=
+  Apriori.depositChurnLimit_le_depositCapFor (gloas := false) (fun _ => early) churnOk
 
 /-- The pending deposits spend at most the carry plus the churn that they read. -/
 private theorem funding_deposit_spending_churn {fork : Fork} {s t : BeaconState preset fork}
@@ -3947,7 +3942,7 @@ private theorem funding_deposit_spending_churn {fork : Fork} {s t : BeaconState 
   split <;> omega
 
 private theorem funding_deposit_spending {fork : Fork} {s t : BeaconState preset fork}
-    (electra : .pectra ≤ fork) (early : fork < .glamsterdam)
+    (electra : .pectra ≤ fork) (gloas : Bool) (flag : gloas = false → fork < .glamsterdam)
     (ok : processPendingDeposits config checks s electra = .ok t) :
     ∃ nextEpoch churn available finalizedSlot pass,
       liftArith (Uint64.addChecked (getCurrentEpoch s) 1) = .ok nextEpoch ∧
@@ -3956,11 +3951,10 @@ private theorem funding_deposit_spending {fork : Fork} {s t : BeaconState preset
         s 0 0 #[] (s.pendingDeposits electra).data.toList = .ok pass ∧
       t.validators = pass.1.state.validators ∧ t.balances = pass.1.state.balances ∧
       pass.1.processed.toNat + (t.depositBalanceToConsume electra).toNat ≤
-        (s.depositBalanceToConsume electra).toNat +
-          config.MAX_PER_EPOCH_ACTIVATION_EXIT_CHURN_LIMIT.toNat := by
+        (s.depositBalanceToConsume electra).toNat + Apriori.depositCapFor config gloas := by
   obtain ⟨nextEpoch, churn, available, finalizedSlot, pass, nextOk, churnOk, passed,
     validators, balances, bound⟩ := funding_deposit_spending_churn electra ok
-  have churnBound := depositChurnLimit_le_max early churnOk
+  have churnBound := Apriori.depositChurnLimit_le_depositCapFor flag churnOk
   exact ⟨nextEpoch, churn, available, finalizedSlot, pass, nextOk, churnOk, passed,
     validators, balances, by omega⟩
 
@@ -4313,7 +4307,7 @@ private theorem funding_pass_potential {fork : Fork} {stop : PendingDeposit → 
     omega
 
 private theorem funding_pending_potential {fork : Fork} {s t : BeaconState preset fork}
-    (electra : .pectra ≤ fork) (early : fork < .glamsterdam)
+    (electra : .pectra ≤ fork) (gloas : Bool) (flag : gloas = false → fork < .glamsterdam)
     (queue : List PendingConsolidation) (indices : Finset Nat)
     (matched : BalancesMatch s) (ordered : ExitsOrdered s)
     (activation : ∀ v ∈ s.validators.data, v.activationEpoch ≤ v.exitEpoch)
@@ -4323,10 +4317,10 @@ private theorem funding_pending_potential {fork : Fork} {s t : BeaconState prese
     (ok : processPendingDeposits config checks s electra = .ok t) :
     fundingPotential t queue + (t.depositBalanceToConsume electra).toNat ≤
       fundingPotential s queue + (s.depositBalanceToConsume electra).toNat +
-        config.MAX_PER_EPOCH_ACTIVATION_EXIT_CHURN_LIMIT.toNat +
+        Apriori.depositCapFor config gloas +
         ∑ i ∈ indices, (actualBalanceAt ⟨fork, t⟩ i - actualBalanceAt ⟨fork, s⟩ i) := by
   obtain ⟨next, churn, available, finalized, pass, nextOk, _, passed, registry, balances, spent⟩ :=
-    funding_deposit_spending electra early ok
+    funding_deposit_spending electra gloas flag ok
   have nextEq := (Uint64.addChecked_ok_iff.mp (mapError_ok_iff.mp nextOk)).2
   simp only [UInt64.toNat_one] at nextEq
   have bound := funding_pass_potential queue indices passed matched ordered
@@ -4360,9 +4354,11 @@ The potential may also count `extra` supports, each of a key that cannot withdra
 
 Deposits to such a key are applied, not postponed, and stay within the churn.
 
-The withdrawn credit is still that of the sources of the state's own queue. -/
+The withdrawn credit is still that of the sources of the state's own queue.
+
+The churn is at most the deposit cap, whose flag must be set from Gloas on. -/
 theorem funding_pending_funded_extra {fork : Fork} {s t : BeaconState preset fork}
-    (electra : .pectra ≤ fork) (early : fork < .glamsterdam)
+    (electra : .pectra ≤ fork) (gloas : Bool) (flag : gloas = false → fork < .glamsterdam)
     (matched : BalancesMatch s) (ordered : ExitsOrdered s)
     (activation : ∀ v ∈ s.validators.data, v.activationEpoch ≤ v.exitEpoch)
     (extra : List PendingConsolidation)
@@ -4371,13 +4367,13 @@ theorem funding_pending_funded_extra {fork : Fork} {s t : BeaconState preset for
     (ok : processPendingDeposits config checks s electra = .ok t) :
     fundingPotential t (fundingSources t ++ extra) + (t.depositBalanceToConsume electra).toNat ≤
       fundingPotential s (fundingSources s ++ extra) + (s.depositBalanceToConsume electra).toNat +
-        config.MAX_PER_EPOCH_ACTIVATION_EXIT_CHURN_LIMIT.toNat +
+        Apriori.depositCapFor config gloas +
         withdrawnConsolidationCredit ⟨.deposits, ⟨fork, s⟩, ⟨fork, t⟩, 0, 0⟩ := by
   let indices := (Finset.range s.validators.data.size).filter fun i =>
     (s.validators.data[i]?.map fun v =>
       v.withdrawableEpoch.toNat ≤ (getCurrentEpoch s).toNat ∧
         (s.pendingConsolidations electra).data.any (fun c => c.sourceIndex.toNat == i)).getD false
-  have bound := funding_pending_potential electra early
+  have bound := funding_pending_potential electra gloas flag
     ((s.pendingConsolidations electra).data.toList ++ extra) indices matched ordered activation
     (by
       intro i outside pending v read
@@ -4416,23 +4412,25 @@ theorem funding_pending_funded_extra {fork : Fork} {s t : BeaconState preset for
   simpa only [fundingSources, electra, ↓reduceDIte, queue] using bound
 
 private theorem funding_pending_funded {fork : Fork} {s t : BeaconState preset fork}
-    (electra : .pectra ≤ fork) (early : fork < .glamsterdam)
+    (electra : .pectra ≤ fork) (gloas : Bool) (flag : gloas = false → fork < .glamsterdam)
     (matched : BalancesMatch s) (ordered : ExitsOrdered s)
     (activation : ∀ v ∈ s.validators.data, v.activationEpoch ≤ v.exitEpoch)
     (ok : processPendingDeposits config checks s electra = .ok t) :
     fundedStake ⟨fork, t⟩ + (t.depositBalanceToConsume electra).toNat ≤
       fundedStake ⟨fork, s⟩ + (s.depositBalanceToConsume electra).toNat +
-        config.MAX_PER_EPOCH_ACTIVATION_EXIT_CHURN_LIMIT.toNat +
+        Apriori.depositCapFor config gloas +
         withdrawnConsolidationCredit ⟨.deposits, ⟨fork, s⟩, ⟨fork, t⟩, 0, 0⟩ := by
   rw [← fundingPotential_eq s, ← fundingPotential_eq t]
-  simpa only [List.append_nil] using funding_pending_funded_extra electra early matched ordered
+  simpa only [List.append_nil] using funding_pending_funded_extra electra gloas flag matched ordered
     activation [] (by simp) ok
 
 /-- The pending deposits and consolidations raise the funding by at most one epoch of churn.
 
-The deposit credit of withdrawn validators is the only other credit. -/
+The deposit credit of withdrawn validators is the only other credit.
+
+The churn is at most the deposit cap, whose flag must be set from Gloas on. -/
 theorem funding_pending_balances {fork : Fork} {s t : BeaconState preset fork}
-    (electra : .pectra ≤ fork) (early : fork < .glamsterdam)
+    (electra : .pectra ≤ fork) (gloas : Bool) (flag : gloas = false → fork < .glamsterdam)
     (delay : 2 ≤ config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
     (matched : BalancesMatch s) (ordered : ExitsOrdered s)
     (activation : ActivationExitOrder s)
@@ -4442,11 +4440,12 @@ theorem funding_pending_balances {fork : Fork} {s t : BeaconState preset fork}
       processPendingConsolidations deposited electra = .ok t ∧
       fundedStake ⟨fork, t⟩ + (t.depositBalanceToConsume electra).toNat ≤
         fundedStake ⟨fork, s⟩ + (s.depositBalanceToConsume electra).toNat +
-          config.MAX_PER_EPOCH_ACTIVATION_EXIT_CHURN_LIMIT.toNat +
+          Apriori.depositCapFor config gloas +
           withdrawnConsolidationCredit ⟨.deposits, ⟨fork, s⟩, ⟨fork, deposited⟩, 0, 0⟩ := by
   simp only [processPendingBalances, electra, ↓reduceDIte, bind_ok_iff] at ok
   obtain ⟨deposited, depositedOk, consolidatedOk⟩ := ok
-  have deposit := funding_pending_funded electra early matched ordered activation depositedOk
+  have deposit := funding_pending_funded electra gloas flag matched ordered activation
+    depositedOk
   have consolidate := funding_consolidations_invariant electra delay
     (pending.pendingDeposits depositedOk) consolidatedOk
   have carry := depositCarryLaws.processPendingConsolidations consolidatedOk
@@ -4691,6 +4690,7 @@ private theorem funding_record_events {fork : Fork} {source : BalanceSource}
   · obtain rfl := List.mem_singleton.mp new
     exact zero credit debit limitOk sourceEq electra
 
+/-- Before Gloas, the deposit events of a block from Electra carry no credit. -/
 theorem funding_block_events {fork : Fork} {s : BeaconState preset fork}
     (early : fork < .glamsterdam) (engine : ExecutionEngine preset fork)
     (block : BeaconBlock preset fork) {post : BalanceReplay preset fork}
@@ -4759,6 +4759,47 @@ theorem funding_block_events {fork : Fork} {s : BeaconState preset fork}
       · exact ordinary (by decide : BalanceSource.sync ≠ .deposits) requestedZero rest
       · cases rest; exact requestedZero
 
+/-- From Gloas, the deposit events of a block carry no credit. -/
+theorem funding_block_events_gloas {fork : Fork} {s : BeaconState preset fork}
+    (gloas : .glamsterdam ≤ fork) (engine : ExecutionEngine preset fork)
+    (block : BeaconBlock preset fork) {post : BalanceReplay preset fork}
+    (ok : gloasBlockBalanceReplay (config := config) (checks := checks)
+      gloas engine s block = .ok post) : funding_no_deposits post.2 := by
+  have ordinary {pre post : BalanceReplay preset fork} {source : BalanceSource}
+      {limits : BeaconState preset fork → Except TransitionError (Nat × Nat)}
+      {action : BeaconState preset fork → Except TransitionError (BeaconState preset fork)}
+      (notDeposit : source ≠ .deposits) (initial : funding_no_deposits pre.2)
+      (ok : recordBalance source limits action pre = .ok post) : funding_no_deposits post.2 :=
+    funding_record_events initial (fun _ _ _ eq _ => False.elim (notDeposit eq)) ok
+  unfold gloasBlockBalanceReplay at ok
+  simp only [bind_ok_iff] at ok
+  obtain ⟨paid, paidOk, headed, headedOk, executed, executedOk, randao, randaoOk, voted, votedOk,
+    proposed, proposedOk, attested, attestedOk, rewarded, rewardedOk, exited, exitOk, changed,
+    changedOk, witnessed, witnessedOk, ok⟩ := ok
+  have paidZero := ordinary (by decide : BalanceSource.excess ≠ .deposits)
+    (by simp [funding_no_deposits]) paidOk
+  have headedZero := funding_carry_events paidZero headedOk
+  have executedZero := ordinary (by decide : BalanceSource.withdrawals ≠ .deposits)
+    headedZero executedOk
+  have randaoZero := funding_carry_events executedZero randaoOk
+  have votedZero : funding_no_deposits voted.2 := by
+    split at votedOk
+    · exact funding_carry_events randaoZero votedOk
+    · cases votedOk; exact randaoZero
+  have proposedZero := foldlM_ok_invariant (fun p => funding_no_deposits p.2)
+    (fun _ _ _ h ok => ordinary (by decide : BalanceSource.slashings ≠ .deposits) h ok)
+    votedZero proposedOk
+  have attestedZero := foldlM_ok_invariant (fun p => funding_no_deposits p.2)
+    (fun _ _ _ h ok => ordinary (by decide : BalanceSource.slashings ≠ .deposits) h ok)
+    proposedZero attestedOk
+  have rewardedZero := foldlM_ok_invariant (fun p => funding_no_deposits p.2)
+    (fun _ _ _ h ok => ordinary (by decide : BalanceSource.rewards ≠ .deposits) h ok)
+    attestedZero rewardedOk
+  have exitedZero := funding_carry_events rewardedZero exitOk
+  have changedZero := funding_carry_events exitedZero changedOk
+  have witnessedZero := funding_carry_events changedZero witnessedOk
+  exact ordinary (by decide : BalanceSource.sync ≠ .deposits) witnessedZero ok
+
 private theorem funding_no_deposit_credit {events : List (BalanceEvent preset)}
     (bounded : EventsBounded events) (zero : funding_no_deposits events) :
     (events.map funding_deposit_credit).sum = 0 := by
@@ -4794,6 +4835,15 @@ private theorem funding_block_credit {fork : Fork} {s : BeaconState preset fork}
       early engine s block = .ok post) : (post.2.map funding_deposit_credit).sum = 0 :=
   funding_no_deposit_credit (blockBalanceReplay_bounded early engine block matched ok)
     (funding_block_events early engine block ok)
+
+private theorem funding_block_credit_gloas {fork : Fork} {s : BeaconState preset fork}
+    (gloas : .glamsterdam ≤ fork) (engine : ExecutionEngine preset fork)
+    (block : BeaconBlock preset fork) {post : BalanceReplay preset fork}
+    (matched : BalancesMatch s)
+    (ok : gloasBlockBalanceReplay (config := config) (checks := checks)
+      gloas engine s block = .ok post) : (post.2.map funding_deposit_credit).sum = 0 :=
+  funding_no_deposit_credit (gloasBlockBalanceReplay_bounded gloas engine block matched ok)
+    (funding_block_events_gloas gloas engine block ok)
 
 private theorem funding_rewards_events {fork : Fork} {pre post : BalanceReplay preset fork}
     (initial : funding_no_deposits pre.2)
@@ -4897,12 +4947,11 @@ theorem funding_epoch_site {fork : Fork} {s t : BeaconState preset fork}
 
 After the justification they are mutator frames, so the reset keeps the balances matched. -/
 theorem funding_epoch_prefix {fork : Fork} {s reset : BeaconState preset fork}
-    (electra : .pectra ≤ fork) (early : fork < .glamsterdam)
+    (electra : .pectra ≤ fork)
     (epoch : EpochPrefix config checks s reset) (matched : BalancesMatch s) :
     reset.depositBalanceToConsume = s.depositBalanceToConsume ∧
       MutatorFrame epoch.justified reset ∧ BalancesMatch reset := by
   have altair : .altair ≤ fork := Nat.le_trans (by decide) electra
-  have before : fork < .hegota := Nat.lt_trans early (by decide)
   have carry : reset.depositBalanceToConsume = s.depositBalanceToConsume :=
     epoch.trace.transport (fun a b => b.depositBalanceToConsume = a.depositBalanceToConsume)
       (fun _ => rfl) (by intro _ _ _ one two; exact two.trans one)
@@ -4911,11 +4960,16 @@ theorem funding_epoch_prefix {fork : Fork} {s reset : BeaconState preset fork}
             rcases member with rfl | rfl | rfl | rfl | rfl | rfl <;> exact nofun))
   have scoredOk := epoch.scoredOk
   have resetOk := epoch.resetOk
-  simp only [EpochStage.Edge, altair, before, ↓reduceDIte] at scoredOk resetOk
+  simp only [EpochStage.Edge, altair, ↓reduceDIte] at scoredOk resetOk
+  -- The reset of the deposit votes runs only before Heze; from Heze it keeps the state.
+  have resetFrame : MutatorFrame epoch.slashed reset := by
+    split at resetOk
+    · exact frame_processEth1DataReset resetOk
+    · exact Eq.mpr (congrArg (MutatorFrame epoch.slashed) resetOk.symm) (MutatorFrame.refl _)
   have frame := (frame_processInactivityUpdates scoredOk).trans <|
     (frame_processRewardsAndPenalties epoch.rewardedOk).trans <|
     (frame_processRegistryUpdates epoch.registeredOk).trans <|
-    (frame_processSlashings epoch.slashedOk).trans (frame_processEth1DataReset resetOk)
+    (frame_processSlashings epoch.slashedOk).trans resetFrame
   exact ⟨carry, frame, frame.balancesMatch <| balancesMatch_of_sameSizes
     (sameSizes_processJustificationAndFinalization epoch.justifiedOk) matched⟩
 
@@ -4927,7 +4981,7 @@ The bound is its starting carry plus `cap`.
 
 Their input follows the six stages before them. -/
 private theorem funding_epoch_capacity_le {fork : Fork} {s t : BeaconState preset fork}
-    (electra : .pectra ≤ fork) (early : fork < .glamsterdam)
+    (electra : .pectra ≤ fork)
     (ok : epochBeforePayments config checks s = .ok t)
     {events : List (BalanceEvent preset)}
     (replayed : epochBalanceReplay (config := config) (checks := checks) s = .ok (t, events))
@@ -4940,7 +4994,7 @@ private theorem funding_epoch_capacity_le {fork : Fork} {s t : BeaconState prese
       (s.depositBalanceToConsume electra).toNat + cap := by
   obtain ⟨reset, deposited, epoch, depositedOk, consolidatedOk, equal⟩ :=
     funding_epoch_site ok replayed
-  obtain ⟨carry, -, resetMatch⟩ := funding_epoch_prefix electra early epoch.toEpochPrefix matched
+  obtain ⟨carry, -, resetMatch⟩ := funding_epoch_prefix electra epoch.toEpochPrefix matched
   simp only [EpochStage.Edge, electra, ↓reduceDIte] at depositedOk consolidatedOk
   have rewardsZero := funding_rewards_events (by simp [funding_no_deposits]) epoch.replay
   have rewardsBound := replayRewards_bounded (by simp [EventsBounded]) epoch.replay
@@ -4981,7 +5035,7 @@ private theorem funding_epoch_result {fork : Fork} {s t : BeaconState preset for
 The only step that changes the carry processes the epoch of its input. -/
 private theorem funding_step_capacity_rate {x y : ForkedBeaconState preset}
     (step : Step config checks x y) (matched : BalancesMatch x.state)
-    (early : y.fork < .glamsterdam) {events : List (BalanceEvent preset)}
+    {events : List (BalanceEvent preset)}
     (replayed : step.balanceEvents = .ok events) (rate : Nat → Nat)
     -- The pending deposits of the epoch that the step processes read their churn.
     --
@@ -4999,18 +5053,23 @@ private theorem funding_step_capacity_rate {x y : ForkedBeaconState preset}
     fundingCarry y + (events.map funding_deposit_credit).sum ≤
       fundingCarry x + ∑ k ∈ Finset.range ((getCurrentEpoch y.state).toNat -
         (getCurrentEpoch x.state).toNat), rate ((getCurrentEpoch x.state).toNat + k) := by
-  have before : x.fork < .glamsterdam := Nat.lt_of_le_of_lt step.chainStep.fork_le early
   cases step with
-  | block engine signed due ok =>
+  | @block fork _ _ engine signed due ok =>
+    have zero : (events.map funding_deposit_credit).sum = 0 := by
+      by_cases before : fork < .glamsterdam
+      · obtain ⟨blockRun, rfl⟩ := applySignedBlock_steps ok
+        obtain ⟨added, replay⟩ := blockBalanceReplay_result _ _ before engine signed.message
+          blockRun.processedOk
+        have zero := funding_block_credit before engine signed.message matched replay
+        simp only [Step.balanceEvents, before, ↓reduceDIte, replay,
+          bind, Except.bind, pure, Except.pure, Except.ok.injEq] at replayed
+        subst events
+        exact zero
+      · exact funding_block_credit_gloas (Nat.le_of_not_lt before) engine signed.message matched
+          (Step.balanceEvents_block_gloas (Nat.le_of_not_lt before) replayed)
     obtain ⟨blockRun, rfl⟩ := applySignedBlock_steps ok
-    have processed := blockRun.processedOk
-    obtain ⟨added, replay⟩ := blockBalanceReplay_result _ _ before engine signed.message processed
-    have zero := funding_block_credit before engine signed.message matched replay
-    simp only [Step.balanceEvents, before, ↓reduceDIte, replay,
-      bind, Except.bind, pure, Except.pure, Except.ok.injEq] at replayed
-    subst events
     rw [zero]
-    have kept := depositCarry_processBlock processed
+    have kept := depositCarry_processBlock blockRun.processedOk
     simp only [fundingCarry, kept]
     omega
   | slot ok =>
@@ -5057,7 +5116,7 @@ private theorem funding_step_capacity_rate {x y : ForkedBeaconState preset}
         obtain ⟨siteEvents, siteReplay⟩ := epochBalanceReplay_before siteOk
         have equal := Except.ok.inj (siteReplay.symm.trans replay)
         cases equal
-        have bound := funding_epoch_capacity_le electra before siteOk siteReplay cachedMatch _
+        have bound := funding_epoch_capacity_le electra siteOk siteReplay cachedMatch _
           (fun reset churn trace churnOk =>
             capOk run.cached reset churn cachedValidators cachedSlot trace churnOk)
         simpa only [fundingCarry, electra, ↓reduceDIte, kept, cachedCarry,
@@ -5083,11 +5142,11 @@ That is, the epoch of its end is at most `high + 1`. -/
 private theorem funding_run_bound_rate (potential : ForkedBeaconState preset → Nat)
     (spent gained : BalanceEvent preset → Nat) (rate : Nat → Nat)
     {x y : ForkedBeaconState preset}
-    (tail : Run config checks x y) (early : y.fork < .glamsterdam)
+    (tail : Run config checks x y)
     (high : Nat) (endEpoch : (getCurrentEpoch y.state).toNat ≤ high + 1)
     (events : List (BalanceEvent preset)) (replayed : tail.balanceEvents high = .ok events)
     (stepBound : ∀ {a b : ForkedBeaconState preset}, Run config checks x a →
-      ∀ (step : Step config checks a b), tail.Contains step → b.fork < .glamsterdam →
+      ∀ (step : Step config checks a b), tail.Contains step → b.fork ≤ y.fork →
       (getCurrentEpoch b.state).toNat ≤ high + 1 → ∀ added, step.balanceEvents = .ok added →
       potential b + (added.map spent).sum ≤ potential a +
         (∑ k ∈ Finset.range ((getCurrentEpoch b.state).toNat - (getCurrentEpoch a.state).toNat),
@@ -5098,17 +5157,17 @@ private theorem funding_run_bound_rate (potential : ForkedBeaconState preset →
   induction tail generalizing events with
   | nil => cases replayed; simp
   | @snoc middle last pre step ih =>
-    have beforeEarly : middle.fork < .glamsterdam :=
-      Nat.lt_of_le_of_lt step.chainStep.fork_le early
+    have beforeFork : middle.fork ≤ last.fork := step.chainStep.fork_le
     have beforeEpoch := UInt64.le_iff_toNat_le.mp step.chainStep.currentEpoch_le
     have within := beforeEpoch.trans endEpoch
     simp only [Run.balanceEvents, bind_ok_iff] at replayed
     obtain ⟨prior, priorOk, rest⟩ := replayed
     simp only [within, ↓reduceIte, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at rest
     obtain ⟨added, addedOk, rfl⟩ := rest
-    have previous := ih beforeEarly within prior priorOk
-      (fun before inner member => stepBound before inner (.earlier member step))
-    have latest := stepBound pre step (.last pre step) early endEpoch added addedOk
+    have previous := ih within prior priorOk
+      (fun before inner member fork => stepBound before inner (.earlier member step)
+        (Nat.le_trans fork beforeFork))
+    have latest := stepBound pre step (.last pre step) (Nat.le_refl _) endEpoch added addedOk
     have start : (getCurrentEpoch x.state).toNat ≤ (getCurrentEpoch middle.state).toNat :=
       UInt64.le_iff_toNat_le.mp (currentEpoch_le_of_chainSteps pre.chainSteps)
     have count : (getCurrentEpoch last.state).toNat - (getCurrentEpoch x.state).toNat =
@@ -5124,26 +5183,28 @@ private theorem funding_run_bound_rate (potential : ForkedBeaconState preset →
 
 /-- `funding_run_bound`, where each step's bound may also use that the step ends within the window.
 
-That is, the epoch of its end is at most `high + 1`. -/
+That is, the epoch of its end is at most `high + 1`.
+
+The churn of each epoch is at most the deposit cap, whose flag must be set from Gloas on. -/
 theorem funding_run_bound_of (potential : ForkedBeaconState preset → Nat)
     (spent gained : BalanceEvent preset → Nat) {x y : ForkedBeaconState preset}
-    (tail : Run config checks x y) (early : y.fork < .glamsterdam)
+    (tail : Run config checks x y) (gloas : Bool) (flag : gloas = false → y.fork < .glamsterdam)
     (high : Nat) (endEpoch : (getCurrentEpoch y.state).toNat ≤ high + 1)
     (events : List (BalanceEvent preset)) (replayed : tail.balanceEvents high = .ok events)
     (stepBound : ∀ {a b : ForkedBeaconState preset}, Run config checks x a →
-      ∀ (step : Step config checks a b), b.fork < .glamsterdam →
+      ∀ (step : Step config checks a b), (gloas = false → b.fork < .glamsterdam) →
       (getCurrentEpoch b.state).toNat ≤ high + 1 → ∀ added, step.balanceEvents = .ok added →
       potential b + (added.map spent).sum ≤ potential a +
         ((getCurrentEpoch b.state).toNat - (getCurrentEpoch a.state).toNat) *
-          config.MAX_PER_EPOCH_ACTIVATION_EXIT_CHURN_LIMIT.toNat + (added.map gained).sum) :
+          Apriori.depositCapFor config gloas + (added.map gained).sum) :
     potential y + (events.map spent).sum ≤ potential x +
       ((getCurrentEpoch y.state).toNat - (getCurrentEpoch x.state).toNat) *
-        config.MAX_PER_EPOCH_ACTIVATION_EXIT_CHURN_LIMIT.toNat + (events.map gained).sum := by
+        Apriori.depositCapFor config gloas + (events.map gained).sum := by
   have bound := funding_run_bound_rate potential spent gained
-    (fun _ => config.MAX_PER_EPOCH_ACTIVATION_EXIT_CHURN_LIMIT.toNat) tail early high endEpoch
-    events replayed (fun pre step _ early within added ok => by
-      simpa using
-        stepBound pre step early within added ok)
+    (fun _ => Apriori.depositCapFor config gloas) tail high endEpoch
+    events replayed (fun pre step _ fork within added ok => by
+      simpa using stepBound pre step (fun off => Nat.lt_of_le_of_lt fork (flag off)) within
+        added ok)
   simpa using bound
 
 /-- A potential grows along a run by at most the churn per epoch plus the event credits.
@@ -5152,23 +5213,25 @@ Each step must bound the potential after it, plus the spent part of its events.
 
 That bound is the potential before it, the churn of each epoch it enters and the gained part.
 
+The churn of each epoch is at most the deposit cap, whose flag must be set from Gloas on.
+
 The run then meets the same bound, with the epochs counted from its start. -/
 theorem funding_run_bound (potential : ForkedBeaconState preset → Nat)
     (spent gained : BalanceEvent preset → Nat) {x y : ForkedBeaconState preset}
-    (tail : Run config checks x y) (early : y.fork < .glamsterdam)
+    (tail : Run config checks x y) (gloas : Bool) (flag : gloas = false → y.fork < .glamsterdam)
     (high : Nat) (endEpoch : (getCurrentEpoch y.state).toNat ≤ high + 1)
     (events : List (BalanceEvent preset)) (replayed : tail.balanceEvents high = .ok events)
     (stepBound : ∀ {a b : ForkedBeaconState preset}, Run config checks x a →
-      ∀ (step : Step config checks a b), b.fork < .glamsterdam →
+      ∀ (step : Step config checks a b), (gloas = false → b.fork < .glamsterdam) →
       ∀ added, step.balanceEvents = .ok added →
       potential b + (added.map spent).sum ≤ potential a +
         ((getCurrentEpoch b.state).toNat - (getCurrentEpoch a.state).toNat) *
-          config.MAX_PER_EPOCH_ACTIVATION_EXIT_CHURN_LIMIT.toNat + (added.map gained).sum) :
+          Apriori.depositCapFor config gloas + (added.map gained).sum) :
     potential y + (events.map spent).sum ≤ potential x +
       ((getCurrentEpoch y.state).toNat - (getCurrentEpoch x.state).toNat) *
-        config.MAX_PER_EPOCH_ACTIVATION_EXIT_CHURN_LIMIT.toNat + (events.map gained).sum :=
-  funding_run_bound_of potential spent gained tail early high endEpoch events replayed
-    (fun pre step early _ added ok => stepBound pre step early added ok)
+        Apriori.depositCapFor config gloas + (events.map gained).sum :=
+  funding_run_bound_of potential spent gained tail gloas flag high endEpoch events replayed
+    (fun pre step flag _ added ok => stepBound pre step flag added ok)
 
 theorem funding_window_of_steps {x y : ForkedBeaconState preset}
     (tail : Run config checks x y) (early : y.fork < .glamsterdam)
@@ -5186,8 +5249,8 @@ theorem funding_window_of_steps {x y : ForkedBeaconState preset}
     Models.stake (effectiveWeight y.state) (activeKeys y.state) ≤
       activeStakeWindow (config := config) x high events := by
   have bound := funding_run_bound (fun s => fundedStake s + fundingCarry s) (fun _ => 0)
-    fundingCredit tail early high endEpoch events replayed (fun pre step early added ok => by
-      simpa using stepBound pre step early added ok)
+    fundingCredit tail false (fun _ => early) high endEpoch events replayed
+    (fun pre step early added ok => by simpa using stepBound pre step (early rfl) added ok)
   rw [show ∀ l : List (BalanceEvent preset), (l.map fun _ => 0).sum = 0 by simp,
     Nat.add_zero] at bound
   have active := funding_active_le y
@@ -5196,7 +5259,8 @@ theorem funding_window_of_steps {x y : ForkedBeaconState preset}
       driftHorizon x high := by unfold driftHorizon; omega
   have larger := Nat.mul_le_mul_right
     config.MAX_PER_EPOCH_ACTIVATION_EXIT_CHURN_LIMIT.toNat count
-  simp only [activeStakeWindow, delay, ↓reduceIte, depositWindow, fundingCarry] at *
+  simp only [activeStakeWindow, delay, ↓reduceIte, depositWindow, fundingCarry,
+    Apriori.depositCapFor_false] at *
   omega
 
 /-- Take the deposit carry at the end of a branch plus its deposit credits.
@@ -5205,7 +5269,6 @@ It is at most the carry at its start plus a rate for each epoch the branch proce
 theorem funding_deposit_run_rate {g x y : ForkedBeaconState preset}
     (shared : Run config checks g x) (tail : Run config checks x y)
     (genesis : Genesis (config := config) (checks := checks) g)
-    (early : y.fork < .glamsterdam)
     (high : Nat) (endEpoch : (getCurrentEpoch y.state).toNat ≤ high + 1)
     (events : List (BalanceEvent preset)) (replayed : tail.balanceEvents high = .ok events)
     (rate : Nat → Nat)
@@ -5218,7 +5281,7 @@ theorem funding_deposit_run_rate {g x y : ForkedBeaconState preset}
     -- The branch reaches `a` by `epoch a ≤ high + 1`, and a step of the branch starts there.
     (capOk : ∀ {a b : ForkedBeaconState preset}, Run config checks x a →
       ∀ step : Step config checks a b, tail.Contains step →
-      a.fork < .glamsterdam → (getCurrentEpoch a.state).toNat ≤ high + 1 →
+      a.fork ≤ y.fork → (getCurrentEpoch a.state).toNat ≤ high + 1 →
       ∀ (cached reset : BeaconState preset a.fork) churn,
         cached.validators = a.state.validators → cached.slot = a.state.slot →
         EpochTrace (EpochStage.action config checks)
@@ -5230,12 +5293,12 @@ theorem funding_deposit_run_rate {g x y : ForkedBeaconState preset}
       ∑ k ∈ Finset.range ((getCurrentEpoch y.state).toNat - (getCurrentEpoch x.state).toNat),
         rate ((getCurrentEpoch x.state).toNat + k) := by
   have bound := funding_run_bound_rate fundingCarry funding_deposit_credit (fun _ => 0) rate
-    tail early high endEpoch events replayed (fun pre step member bEarly within added ok => by
-      have aEarly := Nat.lt_of_le_of_lt step.chainStep.fork_le bEarly
+    tail high endEpoch events replayed (fun pre step member bFork within added ok => by
+      have aFork := Nat.le_trans step.chainStep.fork_le bFork
       have aEpoch := (UInt64.le_iff_toNat_le.mp step.chainStep.currentEpoch_le).trans within
       simpa using funding_step_capacity_rate step
-        (run_justified_separated (shared.append pre) genesis).1.balancesMatch bEarly ok rate
-        (capOk pre step member aEarly aEpoch))
+        (run_justified_separated (shared.append pre) genesis).1.balancesMatch ok rate
+        (capOk pre step member aFork aEpoch))
   rw [show ∀ l : List (BalanceEvent preset), (l.map fun _ => 0).sum = 0 by simp,
     Nat.add_zero] at bound
   exact bound
@@ -5248,13 +5311,12 @@ The deposit churn of each epoch must be at most `rate`. -/
 private theorem funding_deposit_run {g x y : ForkedBeaconState preset}
     (shared : Run config checks g x) (tail : Run config checks x y)
     (genesis : Genesis (config := config) (checks := checks) g)
-    (early : y.fork < .glamsterdam)
     (high : Nat) (endEpoch : (getCurrentEpoch y.state).toNat ≤ high + 1)
     (events : List (BalanceEvent preset)) (replayed : tail.balanceEvents high = .ok events)
     (rate : Nat)
     (capOk : ∀ {a b : ForkedBeaconState preset}, Run config checks x a →
       ∀ step : Step config checks a b, tail.Contains step →
-      a.fork < .glamsterdam → (getCurrentEpoch a.state).toNat ≤ high + 1 →
+      a.fork ≤ y.fork → (getCurrentEpoch a.state).toNat ≤ high + 1 →
       ∀ (cached reset : BeaconState preset a.fork) churn,
         cached.validators = a.state.validators → cached.slot = a.state.slot →
         EpochTrace (EpochStage.action config checks)
@@ -5263,7 +5325,7 @@ private theorem funding_deposit_run {g x y : ForkedBeaconState preset}
         depositChurnLimit config reset = .ok churn → churn.toNat ≤ rate) :
     fundingCarry y + (events.map funding_deposit_credit).sum ≤ fundingCarry x +
       ((getCurrentEpoch y.state).toNat - (getCurrentEpoch x.state).toNat) * rate := by
-  have bound := funding_deposit_run_rate shared tail genesis early high endEpoch events replayed
+  have bound := funding_deposit_run_rate shared tail genesis high endEpoch events replayed
     (fun _ => rate) capOk
   simpa using bound
 
@@ -5275,14 +5337,13 @@ The deposit churn where each step of the run starts must be at most `rate`. -/
 theorem funding_deposit_capacity_rate {g x y : ForkedBeaconState preset}
     (shared : Run config checks g x) (tail : Run config checks x y)
     (genesis : Genesis (config := config) (checks := checks) g)
-    (early : y.fork < .glamsterdam)
     (high : Nat) (endEpoch : (getCurrentEpoch y.state).toNat ≤ high + 1)
     (events : List (BalanceEvent preset)) (replayed : tail.balanceEvents high = .ok events)
     (rate : Nat)
     -- The pending deposits read their churn after six stages of the epoch that start at `a`.
     (capOk : ∀ {a b : ForkedBeaconState preset}, Run config checks x a →
       ∀ step : Step config checks a b, tail.Contains step →
-      a.fork < .glamsterdam → (getCurrentEpoch a.state).toNat ≤ high + 1 →
+      a.fork ≤ y.fork → (getCurrentEpoch a.state).toNat ≤ high + 1 →
       ∀ (cached reset : BeaconState preset a.fork) churn,
         cached.validators = a.state.validators → cached.slot = a.state.slot →
         EpochTrace (EpochStage.action config checks)
@@ -5298,7 +5359,7 @@ theorem funding_deposit_capacity_rate {g x y : ForkedBeaconState preset}
       else 0).sum ≤
       (if electra : .pectra ≤ x.fork then (x.state.depositBalanceToConsume electra).toNat
         else 0) + driftHorizon x high * rate := by
-  have bound := funding_deposit_run shared tail genesis early high endEpoch events replayed
+  have bound := funding_deposit_run shared tail genesis high endEpoch events replayed
     rate capOk
   have count : (getCurrentEpoch y.state).toNat - (getCurrentEpoch x.state).toNat ≤
       driftHorizon x high := by unfold driftHorizon; omega
@@ -5320,9 +5381,10 @@ theorem funding_deposit_capacity {g x y : ForkedBeaconState preset}
             decide (v.withdrawableEpoch.toNat ≤ (getCurrentEpoch e.before.state).toNat))).getD
             false then 0 else actualBalanceAt e.after i - actualBalanceAt e.before i
       else 0).sum ≤ depositWindow (config := config) x high :=
-  funding_deposit_capacity_rate shared tail genesis early high endEpoch events replayed
+  funding_deposit_capacity_rate shared tail genesis high endEpoch events replayed
     config.MAX_PER_EPOCH_ACTIVATION_EXIT_CHURN_LIMIT.toNat
-    (fun _ _ _ aEarly _ _ _ _ _ _ _ churnOk => depositChurnLimit_le_max aEarly churnOk)
+    (fun _ _ _ aFork _ _ _ _ _ _ _ churnOk =>
+      depositChurnLimit_le_max (Nat.lt_of_le_of_lt aFork early) churnOk)
 
 /-! ## The activation and exit churn
 

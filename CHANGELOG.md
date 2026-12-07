@@ -9,6 +9,10 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, `funding_block_gloas` and `funding_block_extra_gloas` (`Consensus/Proofs/DirectSafety/FundingBlock.lean`) state that a block from Gloas raises the funded stake plus the deposit carry by at most the funding credits of its replay.
+  The payload of the parent runs first, and its switches only lower balances (`consolidationRequest_balance`, new and public, formerly a private lemma of `IntervalBounds.lean`).
+  `funding_block_events_gloas` (`IntervalFunding.lean`) states that the deposit events of such a block carry no credit.
+
 - In Lean, `epoch_lt_gloas_of_run` (`Consensus/Proofs/Transition/DepartureQueue/Window.lean`) states that a run from before Gloas that reaches Gloas starts before the Gloas fork epoch and ends at or after it.
   `fork_lt_glamsterdam_of_not_reachesGloas` (`Consensus/Proofs/DirectSafety/Apriori/Bound.lean`) follows: a run from `x` whose end lies in the window through `high + 1` ends before Gloas when `reachesGloas config x high` is false.
   `queueCarry_le_of_tail` (`Window.lean`) bounds the capacity left in each departure queue at the end of a run from Electra, at every fork, by the larger of its capacity at the start and a cap on the churn of the run.
@@ -2178,6 +2182,13 @@ Not yet released.
 
 
 ### Changes that break callers
+
+- In Lean, the funding bounds hold at every fork: the churn of each epoch is at most the deposit cap `depositCapFor config gloas`, whose flag must be set from Gloas on.
+  `depositCapFor` and `depositChurnLimit_le_depositCapFor` move from `GloasChurn.lean` to `Consensus/Proofs/DirectSafety/ChurnBounds.lean`, under the same names.
+  `funding_step_of_run` (`IntervalBounds.lean`), `funding_slot` (`FundingSlot.lean`), `funding_epoch` (`FundingEpoch.lean`), `funding_pending_balances`, `funding_pending_funded_extra`, `funding_run_bound` and `funding_run_bound_of` (`IntervalFunding.lean`) and `funding_le_ceiling` (`Apriori/Branch.lean`) take the flag `gloas` and `gloas = false → … < .glamsterdam` in place of the hypothesis that the fork is before Gloas, and charge `depositCapFor config gloas` per epoch.
+  With `gloas = false` each is the previous statement; `funding_slot` and `funding_epoch` also take that the registry positions fit 64-bit indices (`RegistryIndexable`), which every reachable state meets, and every state before Gloas by its registry limit, so with `gloas = false` the previous statement still follows.
+  `funding_slot_of`, `funding_epoch_of` and `funding_before_of` (`FundingSlot.lean`, `FundingEpoch.lean`) take any cap in place of the activation and exit cap and drop the hypothesis that the fork is before Gloas; the slashings bound of `funding_before_of` may also use that the registry keeps its size.
+  `funding_epoch_prefix` drops the same hypothesis, and `funding_deposit_run_rate` and `funding_deposit_capacity_rate` drop it too, their churn bound taking that the step starts at a fork at most that of the end of the run.
 
 - In Lean, `departure_charges_le_window_electra_cap` (`Consensus/Proofs/Transition/DepartureQueue/Window.lean`) holds at every fork from Electra: it takes, for each step of the run, that the registry positions where the step starts fit 64-bit indices (`RegistryIndexable`), in place of the hypothesis that the run ends before Gloas.
   The contracts `VoluntaryExitsReplay` and `WithdrawalRequestsReplay` (`Consensus/Proofs/DirectSafety/Apriori/Assembly.lean`) drop their unused hypothesis that the fork is before Gloas.

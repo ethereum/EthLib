@@ -1114,24 +1114,25 @@ theorem departures_le_budget {g x y : ForkedBeaconState preset}
 
 The funding is the funded stake plus the deposit carry, and `start` bounds it at `v`.
 
-Each epoch from `v` to `y` adds its deposit churn, and the replay adds its funding credits.
+Each epoch from `v` to `y` adds the deposit cap, and the replay adds its funding credits.
+
+The flag of the cap must be set when `y` is from Gloas.
 
 From an Electra `x`, `v` is `x` and `start` is the funded stake plus the deposit carry at `x`. -/
 theorem funding_le_ceiling {g v y : ForkedBeaconState preset}
     (shared : Run config checks g v) (tail : Run config checks v y)
     (genesis : Genesis (config := config) (checks := checks) g)
-    (early : y.fork < .glamsterdam)
+    (gloas : Bool) (flag : gloas = false → y.fork < .glamsterdam)
     (delay : 2 ≤ config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
     (high : Nat) (endEpoch : (getCurrentEpoch y.state).toNat ≤ high + 1)
     (events : List (BalanceEvent preset)) (replayed : tail.balanceEvents high = .ok events)
     {start : Nat} (funded : fundedStake v + fundingCarry v ≤ start) :
     fundedStake y + fundingCarry y ≤
       start + ((getCurrentEpoch y.state).toNat - (getCurrentEpoch v.state).toNat) *
-        config.MAX_PER_EPOCH_ACTIVATION_EXIT_CHURN_LIMIT.toNat +
-        (events.map fundingCredit).sum := by
+        depositCapFor config gloas + (events.map fundingCredit).sum := by
   have bound := funding_run_bound (fun s => fundedStake s + fundingCarry s) (fun _ => 0)
-    fundingCredit tail early high endEpoch events replayed (fun pre step early added ok => by
-      simpa using funding_step_of_run (shared.append pre) genesis step early delay added ok)
+    fundingCredit tail gloas flag high endEpoch events replayed (fun pre step flag added ok => by
+      simpa using funding_step_of_run (shared.append pre) genesis step gloas flag delay added ok)
   rw [show ∀ l : List (BalanceEvent preset), (l.map fun _ => 0).sum = 0 by simp,
     Nat.add_zero] at bound
   omega
@@ -1313,13 +1314,15 @@ theorem previousStake_le_ceiling {g z w : ForkedBeaconState preset}
   have holds := (run_justified_separated shared genesis).1
   obtain ⟨middle, -, epochEvents, epochReplay, -⟩ :=
     epochBalanceReplay_result run.cached run.epoched epochOk
-  have funded := funding_epoch zEarly delay
+  have funded := funding_epoch false (fun _ => zEarly)
+    (by rw [cachedZEq]; exact holds.registryIndexable) delay
     ((frame_processSlot run.cachedOk).balancesMatch holds.balancesMatch)
     ((frame_processSlot run.cachedOk).exitsOrdered holds.exitsOrdered)
     (by rw [cachedZEq]; exact shared.activationExitOrder genesis)
     (by rw [cachedZEq]; exact fun witness =>
       shared.pendingConsolidation_invariant genesis witness (by omega))
     epochOk epochEvents epochReplay
+  rw [depositCapFor_false] at funded
   obtain ⟨crossings, crossingOk, _⟩ := upgradeBalanceReplay_bounded upgrades
   have split := Step.balanceEvents_epoch_slot boundary run.cachedOk nextOk last epochReplay
     advanceOk crossingOk
