@@ -138,7 +138,9 @@ private theorem funding_upgradeToElectra {s : BeaconState preset .dencun}
 
 /-- An upgrade does not raise the funded stake.
 
-The other upgrades keep the registry, the balances, the slot and the queue of consolidations. -/
+The other upgrades keep the registry, the balances and the slot.
+
+From Fulu on they also keep the queue of consolidations. -/
 private theorem funding_slot_upgrade {s : ForkedBeaconState preset}
     {t : {t : ForkedBeaconState preset // s.fork < t.fork}}
     (ok : upgradeNext config checks s = .ok t) :
