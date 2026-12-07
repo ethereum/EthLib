@@ -31,7 +31,8 @@ def xmssMessageOf (message : Bytes32) : Message :=
   ⟨message⟩
 
 /-- A key as leanVM's key: the same 32 bytes. -/
-def XMSSPubkey.toLeanVM (key : XMSSPubkey) : Xmss.PublicKey :=
+def XMSSPubkey.toLeanVM (key : XMSSPubkey) :
+    EthLib.Cryptography.HashSignatures.Xmss.PublicKey :=
   ⟨key.bytes⟩
 
 /-- A signature here has as many bytes as a signature of leanVM. -/
@@ -40,7 +41,8 @@ theorem XMSS_SIGNATURE_SIZE_toNat_eq_signatureByteCount :
   decide
 
 /-- A signature as leanVM's signature: the same 1556 bytes. -/
-def XMSSSignature.toLeanVM (signature : XMSSSignature) : Xmss.Signature :=
+def XMSSSignature.toLeanVM (signature : XMSSSignature) :
+    EthLib.Cryptography.HashSignatures.Xmss.Signature :=
   ⟨signature.cast XMSS_SIGNATURE_SIZE_toNat_eq_signatureByteCount⟩
 
 /-- leanVM's message holds the bytes of the message. -/
@@ -70,7 +72,9 @@ theorem XMSSPubkey.toLeanVM_injective : Function.Injective XMSSPubkey.toLeanVM :
 /-- Two signatures that read as the same leanVM signature are the same signature. -/
 theorem XMSSSignature.toLeanVM_injective : Function.Injective XMSSSignature.toLeanVM := by
   intro a b same
-  have bytes := congrArg (fun signature : Xmss.Signature => signature.bytes.toList) same
+  have bytes := congrArg
+    (fun signature : EthLib.Cryptography.HashSignatures.Xmss.Signature =>
+      signature.bytes.toList) same
   simpa [Vector.toList_inj] using bytes
 
 /-! ## The layout of a key, through leanVM's codecs
@@ -267,7 +271,8 @@ end Layout
 def XMSSChecks.leanVM (verifyAggregates : Array XMSSAggregateStatement → ByteArray → Bool) :
     XMSSChecks where
   verify key message signature :=
-    Xmss.verify key.toLeanVM (xmssMessageOf message) signature.toLeanVM
+    EthLib.Cryptography.HashSignatures.Xmss.verify key.toLeanVM (xmssMessageOf message)
+      signature.toLeanVM
   verifyAggregates := verifyAggregates
 
 /-- The signature check with leanVM's verification is leanVM's verification of the same bytes. -/
@@ -275,12 +280,15 @@ theorem XMSSChecks.leanVM_verify
     (verifyAggregates : Array XMSSAggregateStatement → ByteArray → Bool) (key : XMSSPubkey)
     (message : Bytes32) (signature : XMSSSignature) :
     (XMSSChecks.leanVM verifyAggregates).verify key message signature =
-      Xmss.verify key.toLeanVM (xmssMessageOf message) signature.toLeanVM := by
+      EthLib.Cryptography.HashSignatures.Xmss.verify key.toLeanVM (xmssMessageOf message)
+        signature.toLeanVM := by
   -- Unfold the checks only: reducing the verification itself would evaluate the scheme.
   simp only [XMSSChecks.leanVM]
 
 /-- A key signed a message under leanVM's leanXMSS: some signature of it verifies. -/
 def LeanXmssSigned (key : XMSSPubkey) (message : Bytes32) : Prop :=
-  ∃ signature : Xmss.Signature, Xmss.verify key.toLeanVM (xmssMessageOf message) signature = true
+  ∃ signature : EthLib.Cryptography.HashSignatures.Xmss.Signature,
+    EthLib.Cryptography.HashSignatures.Xmss.verify key.toLeanVM (xmssMessageOf message)
+      signature = true
 
 end EthLib.Cryptography.Xmss
