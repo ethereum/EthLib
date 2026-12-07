@@ -87,7 +87,6 @@ private theorem exitFloor_add_slack (h : Setting config checks g split fin pulle
 
 /-- A key that is not yet activated at the finalized state and has a small charge loses seats. -/
 private theorem pending_key_claim (h : Setting config checks g split fin pulled anc counted V)
-    (electra : .pectra ≤ fork)
     (fromFin : Run config checks ⟨fork, fin⟩ ⟨fork, split⟩)
     (tailC : Run config checks ⟨fork, split⟩ ⟨fork, counted⟩)
     {events : List (BalanceEvent preset)}
@@ -108,6 +107,8 @@ private theorem pending_key_claim (h : Setting config checks g split fin pulled 
   -- So it keeps at least the new-key balance floor less its sync debits.
   --
   -- It has no partial withdrawals queued, since a request needs an active key.
+  --
+  -- Before Electra no step pays a partial withdrawal from a queue.
   --
   -- The charge splits C's run at the step that exits the key.
   --
@@ -145,9 +146,9 @@ private theorem pending_key_claim (h : Setting config checks g split fin pulled 
   have aInside : (getCurrentEpoch a.state).toNat ≤ (getCurrentEpoch pulled).toNat + 1 := by
     have := h.near
     omega
-  have aEarly : a.fork < .glamsterdam :=
-    Nat.lt_of_le_of_lt (fork_le_of_chainSteps ((Run.nil.snoc step).append post).chainSteps)
-      h.early
+  -- The run stays in the fork of the finalized state.
+  have aFork : a.fork ≤ fork := fork_le_of_chainSteps ((Run.nil.snoc step).append post).chainSteps
+  have aEarly : a.fork < .glamsterdam := Nat.lt_of_le_of_lt aFork h.early
   have finite : (getCurrentEpoch a.state).toNat < FAR_FUTURE_EPOCH.toNat := by
     have ne := getCurrentEpoch_ne_farFuture h.twoSlots a.state
     have := (getCurrentEpoch a.state).toNat_lt
@@ -170,39 +171,50 @@ private theorem pending_key_claim (h : Setting config checks g split fin pulled 
       rw [far]
       exact getCurrentEpoch_succ_lt_farFuture h.twoSlots fin
   have floor := Internal.Run.new_key_effective_floor toFin h.genesis h.parameters h.caps h.aligned
-    h.twoSlots electra (getCurrentEpoch pulled).toNat h.guard.1 (fromFin.append pre) aEarly
-    aInside h.window (Internal.Setting.delay h) h.bands h.facts v.toNat pending active priorOk
-  -- no queued partial withdrawal names the key at the finalized state, which has no activation
-  have genesisPartials : Internal.AssignedPartials g.state := by
-    have before := h.genesis.before
-    intro fork
-    exact (Nat.not_le_of_lt before (Nat.le_trans (by decide) fork)).elim
-  have finPartials : Internal.AssignedPartials fin :=
-    (Internal.CapStep.run toFin h.caps).2.1 genesisPartials
-  have noEntry : ((((fin.pendingPartialWithdrawals electra).data.toList.filter
-      fun entry => decide (entry.validatorIndex = v)).filter
-        (fun entry => entry.withdrawableEpoch.toNat ≤ (getCurrentEpoch pulled).toNat + 1)).map
-          (·.amount.toNat)).sum = 0 := by
-    have none : (fin.pendingPartialWithdrawals electra).data.toList.filter
-        (fun entry => decide (entry.validatorIndex = v)) = [] := by
-      apply List.filter_eq_nil_iff.mpr
-      intro entry member same
-      obtain ⟨u, foundU, assignedU⟩ := finPartials electra entry member
-      rw [of_decide_eq_true same] at foundU
-      rcases fresh with absent | ⟨u', foundU', far⟩
-      · rw [absent] at foundU
-        cases foundU
-      · obtain rfl := Option.some.inj (foundU.symm.trans foundU')
-        exact assignedU far
-    rw [none]
-    rfl
-  have debits := Internal.Run.partialDebit_le (fromFin.append pre) electra aEarly
-    (getCurrentEpoch pulled).toNat ((getCurrentEpoch pulled).toNat + 1) aInside
-    (Internal.window_short h) v priorOk
+    h.twoSlots (getCurrentEpoch pulled).toNat h.guard (fromFin.append pre) aEarly
+    (.inr ⟨h.altair, aFork⟩) aInside h.window (Internal.Setting.delay h) h.bands h.facts v.toNat
+    pending active priorOk
   have toUInt : v.toNat.toUInt64 = v := by simp
   have partials : (prior.map (DirectSafety.Apriori.Internal.floorPartialDebit
       v.toNat.toUInt64)).sum = 0 := by
     rw [toUInt]
+    by_cases electra : .pectra ≤ fork
+    swap
+    -- Before Electra every event of the run starts before Electra, so it pays no partial.
+    · refine List.sum_eq_zero fun n member => ?_
+      obtain ⟨e, eMember, rfl⟩ := List.mem_map.mp member
+      have order := DirectSafety.replay_event_fork_le_any_fork toFin (fromFin.append pre)
+        h.genesis (getCurrentEpoch pulled).toNat aInside prior priorOk e eMember
+      have before : ¬ .pectra ≤ e.before.fork := fun later =>
+        electra (Nat.le_trans later (Nat.le_trans order aFork))
+      simp [DirectSafety.Apriori.Internal.floorPartialDebit, before]
+    -- no queued partial withdrawal names the key at the finalized state, which has no activation
+    have genesisPartials : Internal.AssignedPartials g.state := by
+      have before := h.genesis.before
+      intro fork
+      exact (Nat.not_le_of_lt before (Nat.le_trans (by decide) fork)).elim
+    have finPartials : Internal.AssignedPartials fin :=
+      (Internal.CapStep.run toFin h.caps).2.1 genesisPartials
+    have noEntry : ((((fin.pendingPartialWithdrawals electra).data.toList.filter
+        fun entry => decide (entry.validatorIndex = v)).filter
+          (fun entry => entry.withdrawableEpoch.toNat ≤ (getCurrentEpoch pulled).toNat + 1)).map
+            (·.amount.toNat)).sum = 0 := by
+      have none : (fin.pendingPartialWithdrawals electra).data.toList.filter
+          (fun entry => decide (entry.validatorIndex = v)) = [] := by
+        apply List.filter_eq_nil_iff.mpr
+        intro entry member same
+        obtain ⟨u, foundU, assignedU⟩ := finPartials electra entry member
+        rw [of_decide_eq_true same] at foundU
+        rcases fresh with absent | ⟨u', foundU', far⟩
+        · rw [absent] at foundU
+          cases foundU
+        · obtain rfl := Option.some.inj (foundU.symm.trans foundU')
+          exact assignedU far
+      rw [none]
+      rfl
+    have debits := Internal.Run.partialDebit_le (fromFin.append pre) electra aEarly
+      (getCurrentEpoch pulled).toNat ((getCurrentEpoch pulled).toNat + 1) aInside
+      (Internal.window_short h) v priorOk
     exact Nat.le_zero.mp (noEntry ▸ debits)
   have order := exitFloor_add_slack h
   have floorEq : (pinTerms config pulled anc fin).newKeyFloor =
@@ -210,8 +222,7 @@ private theorem pending_key_claim (h : Setting config checks g split fin pulled 
         preset.MAX_EFFECTIVE_BALANCE.toNat /
           (EthLib.Consensus.parameters preset fork).MIN_SLASHING_PENALTY_QUOTIENT.toNat -
         preset.downwardBand - preset.EFFECTIVE_BALANCE_INCREMENT.toNat := rfl
-  rw [minSlashingPenaltyQuotient_of_electra electra,
-    ← minSlashingPenaltyQuotient_of_electra (by decide : Fork.pectra ≤ .fusaka)] at floorEq
+  dsimp only at floor
   have effective : effectiveAt a v.toNat = c.amount := by
     simp only [effectiveAt, found, Option.map_some, Option.getD_some]
     exact amount.symm
@@ -250,7 +261,7 @@ private theorem small_charge_claim (h : Setting config checks g split fin pulled
   classical
   by_cases fresh : fin.validators.data[v.toNat]? = none ∨
       ∃ w, fin.validators.data[v.toNat]? = some w ∧ w.activationEpoch = FAR_FUTURE_EPOCH
-  · exact .inr (pending_key_claim h electra fromFin tailC replayed v epochLe charged small fresh)
+  · exact .inr (pending_key_claim h fromFin tailC replayed v epochLe charged small fresh)
   obtain ⟨absent, notFar⟩ := not_or.mp fresh
   obtain ⟨w, found⟩ := Option.ne_none_iff_exists'.mp absent
   have activated : w.activationEpoch ≠ FAR_FUTURE_EPOCH := fun far => notFar ⟨w, found, far⟩
@@ -2130,7 +2141,7 @@ theorem created_start (h : Setting config checks g split fin pulled anc counted 
     exact actEq
   -- At that state the key holds the activation reserve, which is positive.
   obtain ⟨-, funded, hysteresis, reserve⟩ :=
-    Internal.Run.funded_at_start shared h.genesis h.caps h.aligned electra pre v.toNat found0
+    Internal.Run.funded_at_start shared h.genesis h.caps h.aligned pre v.toNat found0
       actNeFar actZ
   have zCounted : (getCurrentEpoch z.state).toNat ≤ (getCurrentEpoch counted).toNat :=
     UInt64.le_iff_toNat_le.mp (currentEpoch_le_of_chainSteps post.chainSteps)

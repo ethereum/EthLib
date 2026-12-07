@@ -613,7 +613,8 @@ private theorem created_active (h : Setting config checks g split fin pulled anc
         have := getCurrentEpoch_succ_lt_farFuture h.twoSlots a.state
         omega)
     obtain ⟨u, found, far, reached⟩ := Step.slashed_activated step
-      (Nat.le_trans electra (fork_le_of_chainSteps pre'.chainSteps)) bEarly h.caps
+      (Nat.le_trans (Nat.le_trans (by decide) electra) (fork_le_of_chainSteps pre'.chainSteps))
+      bEarly h.caps
           (Internal.Setting.delay h) finite v.toNat
       (((shared.append fromFin).append pre').exit_activated h.genesis v.toNat) flag
     have := ahead a before u found far
