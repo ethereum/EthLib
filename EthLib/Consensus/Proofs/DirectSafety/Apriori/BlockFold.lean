@@ -184,9 +184,8 @@ private theorem operationReplay_eth1 {x : ForkedBeaconState preset} {high : Nat}
 
 It also keeps the consolidation churn.
 
-Its withdrawals only lower balances and move withdrawal indices. -/
-private theorem processBlockExecution_consolidations {fork : Fork}
-    (early : fork < .glamsterdam) {s t : BeaconState preset fork}
+This holds at every fork. -/
+private theorem processBlockExecution_consolidations {fork : Fork} {s t : BeaconState preset fork}
     {engine : ExecutionEngine preset fork} {body : BeaconBlockBody preset fork}
     {bellatrix : .bellatrix ≤ fork}
     (ok : processBlockExecution config checks engine s body bellatrix = .ok t) :
@@ -204,20 +203,22 @@ private theorem processBlockExecution_consolidations {fork : Fork}
   -- The fields written after the withdrawals are none of the four fields of the relation.
   refine processBlockExecution_of_writes R (refl _) trans ?_ (fun _ _ => refl _) ok
   intro b capella payload withdrawnOk
-  obtain ⟨expected, _, _, applied⟩ := processWithdrawals_expected early withdrawnOk
+  -- From Gloas, after a parent without its payload, the withdrawals keep the state.
+  refine processWithdrawals_of R (refl _) (fun _ applied => ?_) withdrawnOk
   refine applyExpectedWithdrawals_of_updates R refl trans ?_ (fun _ _ => refl _)
     (fun _ _ _ => refl _) (fun _ _ _ _ => refl _) (fun _ _ => refl _) (fun _ _ => refl _)
     (fun _ _ _ => refl _) applied
   intro c d w one
-  obtain ⟨-, ⟨named, -⟩ | ⟨-, lowered⟩⟩ := applyWithdrawal_cases one
-  · exact absurd named.1 (Nat.not_le_of_lt early)
+  obtain ⟨-, ⟨_, _, rfl⟩ | ⟨-, lowered⟩⟩ := applyWithdrawal_cases one
+  · -- From Gloas, a withdrawal of a builder writes only the builders.
+    exact refl _
   · obtain ⟨_, rfl⟩ := decreaseBalance_eq_ok_iff.mp lowered
     exact refl _
 
 /-- The execution part of a block records one withdrawals event, with no credit. -/
 private theorem operationReplay_execution {x : ForkedBeaconState preset} {high : Nat}
     {rounding : Nat → Nat} {fork : Fork} (electra : .pectra ≤ fork)
-    (early : fork < .glamsterdam) {s t : BeaconState preset fork}
+    {s t : BeaconState preset fork}
     {engine : ExecutionEngine preset fork} {body : BeaconBlockBody preset fork}
     {bellatrix : .bellatrix ≤ fork} {debit : Nat}
     (ok : processBlockExecution config checks engine s body bellatrix = .ok t)
@@ -229,7 +230,7 @@ private theorem operationReplay_execution {x : ForkedBeaconState preset} {high :
     retired cover future _ _ _ _ _ slashed fresh
   let e : BalanceEvent preset := ⟨.withdrawals, ⟨fork, s⟩, ⟨fork, t⟩, 0, debit⟩
   have registry := processBlockExecution_validators ok
-  obtain ⟨pending, earliest, consume, slot⟩ := processBlockExecution_consolidations early ok
+  obtain ⟨pending, earliest, consume, slot⟩ := processBlockExecution_consolidations ok
   have epoch : getCurrentEpoch t = getCurrentEpoch s := by simp only [getCurrentEpoch, slot]
   have notTransfer : e.source ≠ .consolidations := fun same => by cases same
   have queueSame : pendingQueue (⟨fork, t⟩ : ForkedBeaconState preset) =
@@ -788,7 +789,7 @@ theorem blockReplay_proved :
   have composite :=
     ((operationReplay_header (x := x) (high := high) (rounding := rounding) electra
       headerOk).guarded G).append
-    (((operationReplay_execution (x := x) (high := high) (rounding := rounding) electra early
+    (((operationReplay_execution (x := x) (high := high) (rounding := rounding) electra
       executionOk execBound).guarded G).append
     (((operationReplay_randao (x := x) (high := high) (rounding := rounding) electra
       randaoOk).guarded G).append
