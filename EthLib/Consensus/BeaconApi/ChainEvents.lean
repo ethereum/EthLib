@@ -33,7 +33,7 @@ variable {preset : Preset} {fork : Fork}
 structure HeadEvent where
   /-- The slot of the head block. -/
   slot : Slot
-  /-- The fork of the slot of the head block, which gives the version of the event. -/
+  /-- The fork of the epoch of the head block, which gives the version of the event. -/
   fork : Fork
   /-- The root of the head block. -/
   block : Root
@@ -122,22 +122,28 @@ def topic : ChainEvent → EventTopic
 /-- A root as the API writes it. -/
 def rootJson (root : Root) : Json := .str (toHex ⟨root.toArray⟩)
 
+/-- The fields of a head event, as JSON. -/
+def headFields (e : HeadEvent) : Json :=
+  -- The fields of the head example in the source.
+  --
+  -- A slot is a quoted decimal integer, and a root is hex after `0x`.
+  .mkObj [("slot", uintJson e.slot), ("block", rootJson e.block),
+    ("state", rootJson e.state), ("payload_status", .str (payloadStatusName e.payloadStatus)),
+    ("epoch_transition", .bool e.epochTransition),
+    ("current_epoch_dependent_root", rootJson e.currentEpochDependentRoot),
+    ("next_epoch_dependent_root", rootJson e.nextEpochDependentRoot),
+    ("execution_optimistic", .bool e.executionOptimistic)]
+
 /-- The data of an event, as JSON. -/
 def data : ChainEvent → Json
   -- The fields of each event are those of its example in the source.
   --
   -- A slot, an epoch or a depth is a quoted decimal integer, and a root is hex after `0x`.
-  | .head e =>
-    let fields := Json.mkObj [("slot", uintJson e.slot), ("block", rootJson e.block),
-      ("state", rootJson e.state), ("payload_status", .str (payloadStatusName e.payloadStatus)),
-      ("epoch_transition", .bool e.epochTransition),
-      ("current_epoch_dependent_root", rootJson e.currentEpochDependentRoot),
-      ("next_epoch_dependent_root", rootJson e.nextEpochDependentRoot),
-      ("execution_optimistic", .bool e.executionOptimistic)]
-    -- The head event of version 2 puts its fields under the data key, beside the version.
-    --
-    -- EthLib's reading: the version is that of the fork of the head block, as is its data.
-    { version := e.fork.consensusVersion?, data := fields : ApiEnvelope }.toJson
+  --
+  -- The head event of version 2 puts its fields under the data key, beside the version.
+  --
+  -- EthLib's reading: the version is that of the fork of the head block, as is its data.
+  | .head e => { version := e.fork.consensusVersion?, data := headFields e : ApiEnvelope }.toJson
   | .finalizedCheckpoint e =>
     .mkObj [("block", rootJson e.block), ("state", rootJson e.state), ("epoch", uintJson e.epoch),
       ("execution_optimistic", .bool e.executionOptimistic)]

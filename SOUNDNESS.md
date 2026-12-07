@@ -86,15 +86,15 @@ The report itself also prints the number of rules at each fork.
 <!-- generated: proof-coverage -->
 | Fork | Rules touched | Rules characterized |
 |------|------|------|
-| phase0 | 1391 | 14 |
-| altair | 1409 | 14 |
-| bellatrix | 1420 | 14 |
-| shapella | 1430 | 14 |
-| dencun | 1443 | 14 |
-| pectra | 1467 | 14 |
-| fusaka | 1474 | 14 |
-| glamsterdam | 1587 | 16 |
-| hegota | 1573 | 16 |
+| phase0 | 1393 | 14 |
+| altair | 1411 | 14 |
+| bellatrix | 1422 | 14 |
+| shapella | 1432 | 14 |
+| dencun | 1445 | 14 |
+| pectra | 1469 | 14 |
+| fusaka | 1475 | 14 |
+| glamsterdam | 1588 | 16 |
+| hegota | 1575 | 16 |
 <!-- end generated -->
 
 ### Merkle trees
@@ -8667,8 +8667,11 @@ The events of the fork choice are in `Consensus/BeaconApi/ChainEvents.lean` (#20
 `chainEvents_head` shows that a head event names the head of the later store and the fork of the epoch of its block, and `chainEvents_dependent_roots_duties` that its two dependent roots are those of the attester duties of its epoch and of the next one, read from the head state; the second needs the next epoch to fit in 64 bits.
 `computeEpochAtSlot_succ_lt` shows that it does for every slot when an epoch has at least two slots.
 The payload status and the version of a head event follow the fork of the head block, not that of the store, whose clock may be past it.
-`headEvent_full_before_gloas` shows that a head block before Gloas reads `full`, and `headEvent_fulu_head_in_gloas` that a Fulu head block in a Gloas store reads `full` with the version `fulu`.
+`headEvent_fork` shows that a head event takes the fork of the epoch of its head block.
+`headEvent_full_before_gloas` shows that a head block before Gloas reads `full`, and `headEvent_fulu_head` that a Fulu head block reads `full` with the version `fulu`, also in a Gloas store.
 The source does not name the version of a head event; EthLib reads it as the fork of the head block.
+In a Gloas store, the nodes of a head block before Gloas can still move from empty to full.
+EthLib then sends a second head event that reads `full` again; the source neither asks for it nor forbids it.
 `chainEvents_ptc_root_at_fork` shows that, for a head in the Gloas fork epoch, the PTC duties of that epoch carry the next-epoch root of the head event, as the source says.
 `chainEvents_finalized_iff` shows that a finalized event comes exactly when the finalized checkpoint changes, and `chainEvents_finalized` that it names the block and the epoch of the new checkpoint.
 `chainEvents_finalized_epoch` shows that the epoch of a finalized event is above the finalized epoch of the earlier store, when the finalized checkpoint advances from one store to the other.

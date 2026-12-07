@@ -102,38 +102,41 @@ private theorem headEvent_spec {config : Config} {store : Store preset fork}
   subst made
   exact ⟨state, rfl, rfl, rfl, rfl, h3, h4, rfl⟩
 
-/-- A head event takes the fork of its head block, and a block before Gloas reads full.
+/-- A head event takes the fork of the epoch of its head block, whatever the fork of the store. -/
+theorem headEvent_fork {config : Config} {store : Store preset fork}
+    {genesisRoot : Root} {previous : Slot} {head : ForkChoiceNode} {event : HeadEvent}
+    (made : headEvent config store optimistic genesisRoot previous head = .ok event) :
+    event.fork = config.forkAtEpoch (computeEpochAtSlot preset event.slot) := by
+  obtain ⟨-, -, -, fork, -⟩ := headEvent_spec made
+  exact fork
 
-The fork of the store does not matter: its clock may be past the fork of the head block. -/
+/-- A head block before Gloas gives a head event that reads full, whatever the fork of the store.
+-/
 theorem headEvent_full_before_gloas {config : Config} {store : Store preset fork}
     {genesisRoot : Root} {previous : Slot} {head : ForkChoiceNode} {event : HeadEvent}
     (made : headEvent config store optimistic genesisRoot previous head = .ok event)
-    (early : event.fork < .glamsterdam) :
-    event.fork = config.forkAtEpoch (computeEpochAtSlot preset event.slot) ∧
-      event.payloadStatus = .full := by
+    (early : config.forkAtEpoch (computeEpochAtSlot preset event.slot) < .glamsterdam) :
+    event.payloadStatus = .full := by
   obtain ⟨-, -, -, fork, status, -⟩ := headEvent_spec made
-  refine ⟨fork, ?_⟩
-  have late : ¬(.glamsterdam ≤ event.fork) := Nat.not_le.mpr early
+  have late : ¬(.glamsterdam ≤ event.fork) := Nat.not_le.mpr (fork ▸ early)
   rw [status, apiPayloadStatus, ite_eq_right_iff]
   exact fun gloas => absurd gloas late
 
-/-- A Fulu head block in a Gloas store gives a head event that reads full, with version fulu.
+/-- A Fulu head block gives a head event that reads full, with version fulu.
 
-The head node can be empty or pending: the event still reads full. -/
-theorem headEvent_fulu_head_in_gloas {config : Config} {store : Store preset .glamsterdam}
-    {optimistic : OptimisticStore preset .glamsterdam} {genesisRoot : Root} {previous : Slot}
-    {head : ForkChoiceNode} {event : HeadEvent}
+This holds in a store of any fork, so also once the clock is in Gloas.
+
+The head node can be empty or pending there: the event still reads full. -/
+theorem headEvent_fulu_head {config : Config} {store : Store preset fork}
+    {genesisRoot : Root} {previous : Slot} {head : ForkChoiceNode} {event : HeadEvent}
     (made : headEvent config store optimistic genesisRoot previous head = .ok event)
     (fulu : config.forkAtEpoch (computeEpochAtSlot preset event.slot) = .fusaka) :
     event.payloadStatus = .full ∧
-      ∃ fields, (ChainEvent.head event).data =
-        { version := some .fulu, data := fields : ApiEnvelope }.toJson := by
-  obtain ⟨-, -, -, fork, -⟩ := headEvent_spec made
-  rw [fulu] at fork
-  refine ⟨(headEvent_full_before_gloas made (by rw [fork]; decide)).2, ?_⟩
-  rw [ChainEvent.data, fork]
-  exact ⟨_, rfl⟩
-
+      (ChainEvent.head event).data =
+        { version := some .fulu, data := ChainEvent.headFields event : ApiEnvelope }.toJson := by
+  refine ⟨headEvent_full_before_gloas made (by rw [fulu]; decide), ?_⟩
+  rw [ChainEvent.data, headEvent_fork made, fulu]
+  rfl
 
 /-- An answer of the attester duties carries the dependent root of its epoch. -/
 private theorem dutiesResponse_attester {config : Config} {state : BeaconState preset fork}
