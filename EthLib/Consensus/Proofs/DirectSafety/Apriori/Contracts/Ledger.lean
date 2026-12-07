@@ -1207,10 +1207,10 @@ theorem carrier_sweep_count_le (carrier : Finset Nat) (a p : Nat → Nat)
       simpa only [numeric i (Finset.mem_filter.mp hi).1,
         numeric j (Finset.mem_filter.mp hj).1] using eqNat
   omega
-private theorem ReservedReplay.selected_source_round_bound
+private theorem ReservedReplay.selected_source_round_bound {gloas : Bool}
     {tagged : List (TaggedEntry × Payment preset)}
     {tail : Run config checks x y}
-    (ledger : RoundLedger (config := config) (checks := checks) tail high)
+    (ledger : RoundLedgerWith (config := config) (checks := checks) gloas tail high)
     (history : ReservedReplay (config := config) (checks := checks) x high
       (fun i => if i ∈ ledger.sourceFalling then preset.EFFECTIVE_BALANCE_INCREMENT.toNat else 0)
       start startEpoch finish finishEpoch eventPosition paymentPosition callPosition
@@ -1218,10 +1218,27 @@ private theorem ReservedReplay.selected_source_round_bound
     (select : (TaggedEntry × Payment preset) × OwnedRelease → Bool) :
     tagged.length = allocations.length ∧
       (((tagged.zip allocations).filter select).map fun pair => pair.2.sourceRound).sum ≤
-        roundingBudget (config := config) x high := by
+        roundingBudgetWith (config := config) gloas x high := by
   have bound := history.selected_round_sum_le ledger.sourceFalling
     preset.EFFECTIVE_BALANCE_INCREMENT.toNat select
   exact ⟨bound.1, bound.2.trans ledger.sourceRoundBound⟩
+/-- The source rounds of the fresh allocations fit the rounding budget of the Gloas flag `gloas`. -/
+theorem ReservedReplay.fresh_source_round_boundWith {gloas : Bool}
+    {tagged : List (TaggedEntry × Payment preset)}
+    {tail : Run config checks x y}
+    (ledger : RoundLedgerWith (config := config) (checks := checks) gloas tail high)
+    (history : ReservedReplay (config := config) (checks := checks) x high
+      (fun i => if i ∈ ledger.sourceFalling then preset.EFFECTIVE_BALANCE_INCREMENT.toNat else 0)
+      x (getCurrentEpoch x.state) y (getCurrentEpoch y.state) 0 0 0
+      events queue final tagged allocations calls before after)
+    (freshAllocations : List OwnedRelease)
+    (projection : freshAllocations = ((tagged.zip allocations).filter fun pair =>
+      pair.1.1.tag.isFresh).map Prod.snd) :
+    (freshAllocations.map (·.sourceRound)).sum ≤
+      roundingBudgetWith (config := config) gloas x high := by
+  rw [projection, List.map_map]
+  exact (history.selected_source_round_bound ledger
+    (fun pair => pair.1.1.tag.isFresh)).2
 theorem ReservedReplay.fresh_source_round_bound
     {tagged : List (TaggedEntry × Payment preset)}
     {tail : Run config checks x y}
@@ -1233,10 +1250,8 @@ theorem ReservedReplay.fresh_source_round_bound
     (freshAllocations : List OwnedRelease)
     (projection : freshAllocations = ((tagged.zip allocations).filter fun pair =>
       pair.1.1.tag.isFresh).map Prod.snd) :
-    (freshAllocations.map (·.sourceRound)).sum ≤ roundingBudget (config := config) x high := by
-  rw [projection, List.map_map]
-  exact (history.selected_source_round_bound ledger
-    (fun pair => pair.1.1.tag.isFresh)).2
+    (freshAllocations.map (·.sourceRound)).sum ≤ roundingBudget (config := config) x high :=
+  history.fresh_source_round_boundWith ledger freshAllocations projection
 theorem ReservedReplay.fresh_baseline_sum_le
     {tagged : List (TaggedEntry × Payment preset)}
     (history : ReservedReplay (config := config) (checks := checks) x high rounding

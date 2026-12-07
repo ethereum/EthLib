@@ -126,10 +126,17 @@ def FreshTags (queue : List TaggedEntry) (calls : List (IndexedDepartureCall pre
 def Cutoff (x : ForkedBeaconState preset) (high : Nat) (selected : List SelectedCharge) : Prop :=
   ∀ c ∈ selected, c.epoch + config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat ≤ c.paidAt ∧
     c.paidAt ≤ horizonEnd x high
-def SelectedCapacity (x : ForkedBeaconState preset) (high : Nat)
+/-- The selected charges fit the due consolidation carry and the consolidation transfers.
+
+The transfers are those of the Gloas flag `gloas`. -/
+def SelectedCapacityWith (gloas : Bool) (x : ForkedBeaconState preset) (high : Nat)
     (selected : List SelectedCharge) : Prop :=
   (selected.map (·.amount)).sum ≤ dueConsolidationCarry (config := config) x high +
-      consolidationTransfers (config := config) x high
+      consolidationTransfersWith (config := config) gloas x high
+/-- The selected charges fit the due consolidation carry and the transfers without Gloas. -/
+abbrev SelectedCapacity (x : ForkedBeaconState preset) (high : Nat)
+    (selected : List SelectedCharge) : Prop :=
+  SelectedCapacityWith (config := config) false x high selected
 structure OwnedRelease where
   baseline : Nat
   external : Nat
@@ -1074,7 +1081,8 @@ def EndpointDemand (x y : ForkedBeaconState preset) (o : Ownership) : Prop :=
     ∃ i, y.state.validators.data[i]?.any (fun v => v.pubkey == k) ∧
       effectiveWeight y.state k - Models.supported (unslashedKeys x.state)
         (effectiveWeight x.state) k ≤ (held o i ∩ o.endpoint).card
-def CumulativeFunding (x y : ForkedBeaconState preset) (high : Nat)
+/-- The cumulative funding of a branch, with the budgets of the Gloas flag `gloas`. -/
+def CumulativeFundingWith (gloas : Bool) (x y : ForkedBeaconState preset) (high : Nat)
     (events : List (BalanceEvent preset)) (selected : List SelectedCharge)
     (allocations : List OwnedRelease) (before after : Ownership) : Prop :=
   let initial := after.issued.filter (·.isInitial)
@@ -1086,30 +1094,48 @@ def CumulativeFunding (x y : ForkedBeaconState preset) (high : Nat)
     releases.card = (allocations.map (·.baseline)).sum ∧
     (events.map funding_deposit_credit).sum + fundingCarry y ≤
       fundingCarry x +
-          ((List.range (driftHorizon x high + 1)).map (exitFlowAt (config := config) x high)).sum ∧
+          ((List.range (driftHorizon x high + 1)).map
+            (exitFlowAtWith (config := config) gloas x high)).sum ∧
     sourceCredits .rewards events + sourceCredits .sync events ≤
-        windowIssuance (config := config) x high ∧
-    (events.map otherCredit).sum ≤ whistleblowerAllowanceAt (config := config) x high ∧
+        windowIssuanceWith (config := config) gloas x high ∧
+    (events.map otherCredit).sum ≤ whistleblowerAllowanceAtWith (config := config) gloas x high ∧
     (selected.map (·.amount)).sum ≤ dueConsolidationCarry (config := config) x high +
-        consolidationTransfers (config := config) x high ∧
-    releases.card ≤ (selected.map (·.amount)).sum + roundingBudget (config := config) x high ∧
+        consolidationTransfersWith (config := config) gloas x high ∧
+    releases.card ≤ (selected.map (·.amount)).sum +
+      roundingBudgetWith (config := config) gloas x high ∧
     after.issued.card = initial.card + credits.card + releases.card
-theorem cumulativeFunding_bound
+
+/-- The cumulative funding of a branch, with the budgets without Gloas. -/
+abbrev CumulativeFunding (x y : ForkedBeaconState preset) (high : Nat)
+    (events : List (BalanceEvent preset)) (selected : List SelectedCharge)
+    (allocations : List OwnedRelease) (before after : Ownership) : Prop :=
+  CumulativeFundingWith (config := config) false x y high events selected allocations before after
+
+/-- From Electra, the tokens that a cumulative funding issues fit the gain budget.
+
+The budgets are those of the Gloas flag `gloas`. -/
+theorem cumulativeFunding_boundWith {gloas : Bool}
     (electra : .pectra ≤ x.fork) (initial : OwnedInitial x high before)
-    (funding : CumulativeFunding (config := config) x y high events selected allocations before
-          after) :
-    after.issued.card ≤ gainBudget (config := config) x high := by
+    (funding : CumulativeFundingWith (config := config) gloas x y high events selected
+      allocations before after) :
+    after.issued.card ≤ gainBudgetWith (config := config) gloas x high := by
   obtain ⟨same, credit, _released, deposits, rewards, other, charges, release, total⟩ := funding
   have start := initial.2.2.1
-  unfold gainBudget gainBudgetWith activationBudgetWith creditBudgetWith
-  simp only [ite_eq_left electra, ← exitFlowAt.eq_1, ← windowIssuance.eq_1,
-    ← whistleblowerAllowanceAt.eq_1, ← consolidationTransfers.eq_1, ← roundingBudget.eq_1]
+  unfold gainBudgetWith activationBudgetWith creditBudgetWith
+  simp only [ite_eq_left electra]
   have noCrossing : preElectraEpochs config x high = 0 := by
     have notBefore : ¬ x.fork < .pectra := Nat.not_lt_of_ge electra
     simp only [preElectraEpochs, notBefore, ↓reduceIte]
   simp only [noCrossing, Nat.lt_irrefl, ↓reduceIte, Nat.add_zero]
   rw [same] at total
   omega
+
+theorem cumulativeFunding_bound
+    (electra : .pectra ≤ x.fork) (initial : OwnedInitial x high before)
+    (funding : CumulativeFunding (config := config) x y high events selected allocations before
+          after) :
+    after.issued.card ≤ gainBudget (config := config) x high :=
+  cumulativeFunding_boundWith electra initial funding
 def TerminalAllocation (x y : ForkedBeaconState preset) (o : Ownership)
     (tokens : BLSPubkey → Finset TokenOrigin) : Prop :=
     (∀ k ∈ recentKeys y.state \ previousOnly x,
