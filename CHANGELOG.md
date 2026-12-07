@@ -2324,6 +2324,12 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, the floor of a key that activates on the run, in the fast confirmation rule's pin drift, holds from Altair, no longer only from Electra (part of [#2056](https://github.com/ethereum/EthLib/issues/2056)).
+  `PinDrift.Internal.Run.new_key_effective_floor` (`Consensus/Proofs/ForkChoice/FastConfirmation/PinDriftBound/Keys.lean`) takes the pin's guard `pinGuardAt` and `fits : .pectra ≤ x.fork ∨ (.altair ≤ x.fork ∧ y.fork ≤ x.fork)` instead of `aprioriGuardAt` and `.pectra ≤ x.fork`, and reads the slashing quotient of `x.fork` instead of that of Fulu; `PinDrift.Internal.Run.funded_at_start` drops `.pectra ≤ x.fork`.
+  `PinDrift.Internal.first_floor_of_guard` (`PinDriftBound/Band.lean`) takes `pinGuardAt` and `caps : CapOrder preset` instead of `aprioriGuardAt` and `.pectra ≤ x.fork`, and reads the slashing quotient of `x.fork`.
+  `PinDrift.Internal.epochFloor` (`PinDriftBound/SlashFloor.lean`) takes `fits : .pectra ≤ m.fork ∨ (.altair ≤ m.fork ∧ n.fork ≤ m.fork)` instead of `.pectra ≤ m.fork`, and the slashing quotient it asks to be positive is that of `m.fork`.
+  `Step.slashed_activated` (`Consensus/Proofs/Transition/SlashedExit.lean`) takes `.altair ≤ a.fork` instead of `.pectra ≤ a.fork`.
+
 - In Lean, the debug view of the fork choice reads the payload status of each node from the fork of its block, no longer from the fork of the store.
   The Beacon API gives each block before Gloas a single full node.
   Before this fix, a block before the Gloas fork epoch in a Gloas store showed a pending, an empty and possibly a full node.

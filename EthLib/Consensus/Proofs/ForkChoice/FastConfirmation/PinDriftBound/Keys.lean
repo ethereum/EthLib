@@ -3236,10 +3236,37 @@ private theorem same_arith (b' b cap K band X sl Q Bq EB : ℕ)
       omega
 
 /-- The charge for the slashing of a key: the rounded-up initial penalty of the least stake. -/
-private def newBq (preset : Preset) : ℕ :=
+private def newBq (preset : Preset) (fork : Fork) : ℕ :=
   (preset.MAX_EFFECTIVE_BALANCE.toNat + preset.downwardBand +
-    (EthLib.Consensus.parameters preset .fusaka).MIN_SLASHING_PENALTY_QUOTIENT.toNat - 1) /
-      (EthLib.Consensus.parameters preset .fusaka).MIN_SLASHING_PENALTY_QUOTIENT.toNat
+    (EthLib.Consensus.parameters preset fork).MIN_SLASHING_PENALTY_QUOTIENT.toNat - 1) /
+      (EthLib.Consensus.parameters preset fork).MIN_SLASHING_PENALTY_QUOTIENT.toNat
+
+/-- At every fork, the reference stake of a state reached from genesis fits the first ceiling.
+
+Before Electra each active key holds at most the activation balance. -/
+private theorem reference_le_ceiling_zero {g x : ForkedBeaconState preset} {high : ℕ}
+    (shared : Run config checks g x) (genesis : Genesis (config := config) (checks := checks) g)
+    (caps : CapOrder preset) :
+    referenceStake x ≤ stakeCeilingAt config x high 0 := by
+  by_cases electra : .pectra ≤ x.fork
+  · exact (funding_active_le x (run_justified_separated shared genesis).1.registryIndexable
+      (shared.pubkeysDistinct genesis)).trans (funded_le_ceiling_initial electra)
+  have before : x.fork < .pectra := Nat.lt_of_not_le electra
+  -- Before Electra the window has an epoch before the fork.
+  have positive : 0 < preElectraEpochs config x high := by
+    unfold preElectraEpochs
+    simp only [before, ↓reduceIte]
+    split_ifs <;> omega
+  -- The first ceiling is the activation balance times the active and scheduled keys.
+  have first : stakeCeilingAt config x high 0 = preset.MIN_ACTIVATION_BALANCE.toNat *
+      (referenceCount x + scheduledActivationCount x) := by
+    simp [stakeCeilingAt, stakeCeilingAtWith, stakeCeilingWith, positive]
+  have cap := Nat.mul_le_mul_right (referenceCount x)
+    (UInt64.le_iff_toNat_le.mp caps.activation)
+  have scheduled := Nat.mul_le_mul_left preset.MIN_ACTIVATION_BALANCE.toNat
+    (Nat.le_add_right (referenceCount x) (scheduledActivationCount x))
+  rw [first]
+  exact (refStake_le_cap_count shared genesis caps before).trans (cap.trans scheduled)
 
 /-- The standing hypotheses of the floor of a new key.
 
@@ -3247,7 +3274,9 @@ They are the guard and the facts that it reads.
 
 They also hold the preset facts that the floor reads.
 
-The split state is at or after Electra. -/
+The window ends at or before the fork `top`, before Gloas.
+
+The split state is at or after Electra, or at or after Altair with no upgrade up to `top`. -/
 private structure Ctx (config : Config) (checks : SignatureChecks) {preset : Preset}
     (g x : ForkedBeaconState preset) (high : ℕ) where
   shared : Run config checks g x
@@ -3256,19 +3285,21 @@ private structure Ctx (config : Config) (checks : SignatureChecks) {preset : Pre
   caps : CapOrder preset
   aligned : MaxEffectiveBalancesAligned preset
   twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat
-  electra : .pectra ≤ x.fork
-  guard : aprioriGuardAt config x high
+  top : Fork
+  topEarly : top < .glamsterdam
+  fits : .pectra ≤ x.fork ∨ (.altair ≤ x.fork ∧ top ≤ x.fork)
+  guard : pinGuardAt config x high
   delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat
   vector : 4 ≤ preset.EPOCHS_PER_SLASHINGS_VECTOR.toNat
-  big : 9 * (EthLib.Consensus.parameters preset .fusaka).MIN_SLASHING_PENALTY_QUOTIENT.toNat ≤
+  big : 9 * (EthLib.Consensus.parameters preset x.fork).MIN_SLASHING_PENALTY_QUOTIENT.toNat ≤
     stakeFloorAt config x high 0
   factor : 1 ≤ preset.BASE_REWARD_FACTOR.toNat
   quotientTwo :
-    2 ≤ (EthLib.Consensus.parameters preset .fusaka).MIN_SLASHING_PENALTY_QUOTIENT.toNat
+    2 ≤ (EthLib.Consensus.parameters preset x.fork).MIN_SLASHING_PENALTY_QUOTIENT.toNat
   margin : 2400 * (2 * preset.MAX_EFFECTIVE_BALANCE.toNat / 3 -
       preset.MAX_EFFECTIVE_BALANCE.toNat /
-        (EthLib.Consensus.parameters preset .fusaka).MIN_SLASHING_PENALTY_QUOTIENT.toNat -
-      preset.downwardBand - 1) + 2400 * preset.downwardBand + 2400 * newBq preset ≤
+        (EthLib.Consensus.parameters preset x.fork).MIN_SLASHING_PENALTY_QUOTIENT.toNat -
+      preset.downwardBand - 1) + 2400 * preset.downwardBand + 2400 * newBq preset x.fork ≤
     1591 * (preset.MAX_EFFECTIVE_BALANCE.toNat + preset.downwardBand)
   room : 600 * (high + 2 - (getCurrentEpoch x.state).toNat) ≤ stakeFloorAt config x high 0
   bands : preset.IncrementWithinUpwardBand
@@ -3284,18 +3315,49 @@ private theorem Ctx.ratio {g x : ForkedBeaconState preset} {high : ℕ}
     (c : Ctx config checks g x high) {s : ℕ}
     (inside : s ≤ high + 1 - (getCurrentEpoch x.state).toNat) :
     2 * stakeFloorAt config x high 0 ≤ 3 * stakeFloorAt config x high s := by
-  have ratio := PinDrift.Internal.ratio_of_guard c.electra c.guard
+  have ratio := PinDrift.Internal.ratio_of_pinGuard c.guard
   have first : stakeFloorAt config x high 0 ≤ stakeCeilingAt config x high 0 :=
-    (floor_initial_le_reference x high).trans
-      ((funding_active_le x (run_justified_separated c.shared c.genesis).1.registryIndexable
-        (c.shared.pubkeysDistinct c.genesis)).trans
-        (funded_le_ceiling_initial c.electra))
+    (floor_initial_le_reference x high).trans (reference_le_ceiling_zero c.shared c.genesis c.caps)
   have anti : stakeFloorAt config x high (high + 1 - (getCurrentEpoch x.state).toNat) ≤
       stakeFloorAt config x high s := PinDrift.Internal.stakeFloorAt_anti inside
   have mono : stakeCeilingAt config x high 0 ≤
       stakeCeilingAt config x high (high + 1 - (getCurrentEpoch x.state).toNat) :=
     PinDrift.Internal.stakeCeilingAt_mono (Nat.zero_le _)
   omega
+
+/-- The window starts from Altair. -/
+private theorem Ctx.altair {g x : ForkedBeaconState preset} {high : ℕ}
+    (c : Ctx config checks g x high) : .altair ≤ x.fork :=
+  c.fits.elim (Nat.le_trans (by decide)) (·.1)
+
+/-- Every state of the window reads the slashing quotient of its split state. -/
+private theorem Ctx.quotient_eq {g x m : ForkedBeaconState preset} {high : ℕ}
+    (c : Ctx config checks g x high) (hm : Run config checks x m) (below : m.fork ≤ c.top) :
+    (EthLib.Consensus.parameters preset m.fork).MIN_SLASHING_PENALTY_QUOTIENT =
+      (EthLib.Consensus.parameters preset x.fork).MIN_SLASHING_PENALTY_QUOTIENT := by
+  have xm := fork_le_of_chainSteps hm.chainSteps
+  rcases c.fits with electra | ⟨-, stays⟩
+  · rw [minSlashingPenaltyQuotient_of_electra (Nat.le_trans electra xm),
+      minSlashingPenaltyQuotient_of_electra electra]
+  · rw [Fork.ctorIdx_injective (Nat.le_antisymm (Nat.le_trans below stays) xm)]
+
+/-- A state of the window is from Electra, or it is in the fork of every state up to `top`. -/
+private theorem Ctx.fits_at {g x m n : ForkedBeaconState preset} {high : ℕ}
+    (c : Ctx config checks g x high) (hm : Run config checks x m) (below : n.fork ≤ c.top) :
+    .pectra ≤ m.fork ∨ (.altair ≤ m.fork ∧ n.fork ≤ m.fork) := by
+  have xm := fork_le_of_chainSteps hm.chainSteps
+  rcases c.fits with electra | ⟨altair, stays⟩
+  · exact .inl (Nat.le_trans electra xm)
+  · exact .inr ⟨Nat.le_trans altair xm, Nat.le_trans below (Nat.le_trans stays xm)⟩
+
+/-- The split state is from Electra, or the state `n` is before Electra. -/
+private theorem Ctx.regime {g x n : ForkedBeaconState preset} {high : ℕ}
+    (c : Ctx config checks g x high) (below : n.fork ≤ c.top) :
+    .pectra ≤ x.fork ∨ n.fork < .pectra := by
+  by_cases electra : .pectra ≤ x.fork
+  · exact .inl electra
+  · exact .inr (Nat.lt_of_le_of_lt (Nat.le_trans below (c.fits.resolve_left electra).2)
+      (Nat.lt_of_not_le electra))
 
 /-- The debits of key `i` in a list of events: its sync debits and its partial payments. -/
 private def keyDebits (i : ℕ) (events : List (BalanceEvent preset)) : ℕ :=
@@ -3308,8 +3370,9 @@ private theorem keyDebits_append (i : ℕ) (a b : List (BalanceEvent preset)) :
   omega
 
 /-- A slashed key is charged the rounded-up initial penalty at the minimum stake plus a band. -/
-private def slashedCharge (preset : Preset) (s : ForkedBeaconState preset) (i : ℕ) : ℕ :=
-  if ∃ w, s.state.validators.data[i]? = some w ∧ w.slashed = true then newBq preset else 0
+private def slashedCharge (preset : Preset) (fork : Fork) (s : ForkedBeaconState preset) (i : ℕ) :
+    ℕ :=
+  if ∃ w, s.state.validators.data[i]? = some w ∧ w.slashed = true then newBq preset fork else 0
 
 /-- The potential claim at an epoch start `m`, along a run `rm` from the start `z` of the climb.
 
@@ -3323,7 +3386,7 @@ private def EpochClaim (x z : ForkedBeaconState preset) (high i : ℕ) {m : Fork
         stakeFloorAt config x high
           ((getCurrentEpoch m.state).toNat - (getCurrentEpoch x.state).toNat) ≤
       2 * (min (actualBalanceAt m i) preset.MAX_EFFECTIVE_BALANCE.toNat + preset.downwardBand +
-          keyDebits i events + slashedCharge preset m i) *
+          keyDebits i events + slashedCharge preset x.fork m i) *
         stakeFloorAt config x high
           ((getCurrentEpoch z.state).toNat - (getCurrentEpoch x.state).toNat) +
       3 * (preset.MAX_EFFECTIVE_BALANCE.toNat + preset.downwardBand) *
@@ -3339,17 +3402,17 @@ The charge covers the minimum stake plus the downward band after division by the
 private theorem Ctx.step_facts {g x m : ForkedBeaconState preset} {high : ℕ}
     (c : Ctx config checks g x high) (hm : Run config checks x m)
     {i : ℕ} {val : Validator} (found : m.state.validators.data[i]? = some val) :
-    0 < (EthLib.Consensus.parameters preset .fusaka).MIN_SLASHING_PENALTY_QUOTIENT.toNat ∧
+    0 < (EthLib.Consensus.parameters preset x.fork).MIN_SLASHING_PENALTY_QUOTIENT.toNat ∧
       preset.MAX_EFFECTIVE_BALANCE.toNat ≤
         (withdrawalMaxEffectiveBalance preset m.fork val).toNat ∧
       effectiveAt m i ≤ (withdrawalMaxEffectiveBalance preset m.fork val).toNat ∧
       preset.MAX_EFFECTIVE_BALANCE.toNat + preset.downwardBand ≤
-        (EthLib.Consensus.parameters preset .fusaka).MIN_SLASHING_PENALTY_QUOTIENT.toNat *
+        (EthLib.Consensus.parameters preset x.fork).MIN_SLASHING_PENALTY_QUOTIENT.toNat *
           ((preset.MAX_EFFECTIVE_BALANCE.toNat + preset.downwardBand +
-            (EthLib.Consensus.parameters preset .fusaka).MIN_SLASHING_PENALTY_QUOTIENT.toNat - 1) /
-            (EthLib.Consensus.parameters preset .fusaka).MIN_SLASHING_PENALTY_QUOTIENT.toNat) := by
+            (EthLib.Consensus.parameters preset x.fork).MIN_SLASHING_PENALTY_QUOTIENT.toNat - 1) /
+            (EthLib.Consensus.parameters preset x.fork).MIN_SLASHING_PENALTY_QUOTIENT.toNat) := by
   have positiveQ :
-      0 < (EthLib.Consensus.parameters preset .fusaka).MIN_SLASHING_PENALTY_QUOTIENT.toNat := by
+      0 < (EthLib.Consensus.parameters preset x.fork).MIN_SLASHING_PENALTY_QUOTIENT.toNat := by
     have := c.quotientTwo
     omega
   refine ⟨positiveQ,
@@ -3376,7 +3439,7 @@ It is charged the key's sync debits, its partial payments, and its slashing, onc
 private theorem Ctx.cross {g x m n z : ForkedBeaconState preset} {high : ℕ}
     (c : Ctx config checks g x high) (hm : Run config checks x m)
     (pre : Run config checks m z) (ok : advanceSlotAcross config checks z = .ok n)
-    (early : n.fork < .glamsterdam)
+    (below : n.fork ≤ c.top)
     (within : (getCurrentEpoch n.state).toNat ≤ high + 1)
     (same : getCurrentEpoch z.state = getCurrentEpoch m.state)
     (step : (getCurrentEpoch n.state).toNat = (getCurrentEpoch m.state).toNat + 1)
@@ -3401,9 +3464,9 @@ private theorem Ctx.cross {g x m n z : ForkedBeaconState preset} {high : ℕ}
           i.toUInt64)).sum +
           (if val.slashed = false ∧ ∃ w, n.state.validators.data[i]? = some w ∧ w.slashed = true
             then (preset.MAX_EFFECTIVE_BALANCE.toNat + preset.downwardBand +
-              (EthLib.Consensus.parameters preset .fusaka).MIN_SLASHING_PENALTY_QUOTIENT.toNat -
+              (EthLib.Consensus.parameters preset x.fork).MIN_SLASHING_PENALTY_QUOTIENT.toNat -
                 1) /
-              (EthLib.Consensus.parameters preset .fusaka).MIN_SLASHING_PENALTY_QUOTIENT.toNat
+              (EthLib.Consensus.parameters preset x.fork).MIN_SLASHING_PENALTY_QUOTIENT.toNat
             else 0)) *
           stakeFloorAt config x high
             ((getCurrentEpoch m.state).toNat - (getCurrentEpoch x.state).toNat) := by
@@ -3411,14 +3474,18 @@ private theorem Ctx.cross {g x m n z : ForkedBeaconState preset} {high : ℕ}
   have mz := fork_le_of_chainSteps pre.chainSteps
   have hxm := fork_le_of_chainSteps hm.chainSteps
   have zn : z.fork ≤ n.fork := (Step.slot ok).chainStep.fork_le
-  have mEarly : m.fork < .glamsterdam := Nat.lt_of_le_of_lt (Nat.le_trans mz zn) early
-  have electraM : .pectra ≤ m.fork := Nat.le_trans c.electra hxm
+  have early : n.fork < .glamsterdam := Nat.lt_of_le_of_lt below c.topEarly
+  have mBelow : m.fork ≤ c.top := Nat.le_trans (Nat.le_trans mz zn) below
   have shared' := c.shared.append hm
   have xm := UInt64.le_iff_toNat_le.mp (currentEpoch_le_of_chainSteps hm.chainSteps)
   obtain ⟨positiveQ, capLe, capEB, hB⟩ := c.step_facts hm found
+  have positiveM :
+      0 < (EthLib.Consensus.parameters preset m.fork).MIN_SLASHING_PENALTY_QUOTIENT.toNat := by
+    rw [c.quotient_eq hm mBelow]
+    exact positiveQ
   obtain ⟨z', pre', post', -, hz', ineq⟩ := PinDrift.Internal.epochFloor shared' c.genesis c.caps
     c.delay
-    positiveQ (pre.snoc (Step.slot ok)) electraM early
+    positiveM (pre.snoc (Step.slot ok)) (c.fits_at hm below) early
     (Or.inr ⟨z, pre, ok, rfl, same, step⟩) i val found (Or.inl activated)
     (fun _ => by have := c.vector; omega) exit
     (fun slashed => by
@@ -3437,7 +3504,7 @@ private theorem Ctx.cross {g x m n z : ForkedBeaconState preset} {high : ℕ}
   have insideM : i < m.state.validators.data.size := (Array.getElem?_eq_some_iff.mp found).1
   have effEq : effectiveAt z' i = effectiveAt m i :=
     run_same_epoch_effective pre' hz' i insideM
-  have altairX : .altair ≤ x.fork := Nat.le_trans (by decide) c.electra
+  have altairX : .altair ≤ x.fork := c.altair
   have altairZ : .altair ≤ z'.fork :=
     Nat.le_trans altairX (Nat.le_trans hxm (fork_le_of_chainSteps pre'.chainSteps))
   have pass : (if getCurrentEpoch m.state < getCurrentEpoch n.state ∧
@@ -3455,15 +3522,15 @@ private theorem Ctx.cross {g x m n z : ForkedBeaconState preset} {high : ℕ}
         UInt64.lt_iff_toNat_lt.mpr (by omega)
       rw [ite_eq_left ⟨lt, total, totalOk⟩]
       have bounds := PinDrift.Internal.total_within_guard c.shared c.genesis c.parameters c.caps
-        c.aligned c.twoSlots c.guard z'x z'Early (by omega) totalOk
+        c.aligned c.twoSlots c.guard.1 z'x z'Early (by omega) totalOk
       have ixeq : ix x z' = (getCurrentEpoch m.state).toNat - (getCurrentEpoch x.state).toNat := by
         simp only [ix]
         omega
       rw [ixeq] at bounds
       have positive : 0 < stakeFloorAt config x high
           ((getCurrentEpoch m.state).toNat - (getCurrentEpoch x.state).toNat + 1) :=
-        c.guard.2.2.2.2.2.2.2.2.2.2.2.1 _ (by unfold driftHorizon; omega)
-      have divisor : 0 < inactivityPenaltyDivisor preset config := c.guard.2.2.2.2.2.2.1
+        c.guard.1.2.2.2.2.2.2.2.2.2.2.2.1 _ (by unfold driftHorizon; omega)
+      have divisor : 0 < inactivityPenaltyDivisor preset config := c.guard.1.2.2.2.2.2.2.1
       have scored : (if altair : .altair ≤ z'.fork then
           (((z'.state.inactivityScores altair).data[i]?).map (·.toNat)).getD 0 else 0) +
             config.INACTIVITY_SCORE_BIAS.toNat ≤ startInactivityScore config x +
@@ -3478,7 +3545,7 @@ private theorem Ctx.cross {g x m n z : ForkedBeaconState preset} {high : ℕ}
           simp only [Option.map_none, Option.getD_none]
           omega
         | some score =>
-          have := runScores_le z'x altairX (Or.inl c.electra) altairZ found'
+          have := runScores_le z'x altairX (c.regime (Nat.le_trans zForkLe below)) altairZ found'
           simp only [Option.map_some, Option.getD_some]
           have e : (getCurrentEpoch z'.state).toNat - (getCurrentEpoch x.state).toNat =
               (getCurrentEpoch m.state).toNat - (getCurrentEpoch x.state).toNat := by omega
@@ -3492,10 +3559,9 @@ private theorem Ctx.cross {g x m n z : ForkedBeaconState preset} {high : ℕ}
       exact this
     · rw [ite_eq_right (fun h' => h h'.2)]
       simp
-  rw [minSlashingPenaltyQuotient_of_electra electraM,
-    ← minSlashingPenaltyQuotient_of_electra (by decide : Fork.pectra ≤ .fusaka)] at ineq
+  rw [c.quotient_eq hm mBelow] at ineq
   set K := preset.MAX_EFFECTIVE_BALANCE.toNat with hK
-  set Q := (EthLib.Consensus.parameters preset .fusaka).MIN_SLASHING_PENALTY_QUOTIENT.toNat
+  set Q := (EthLib.Consensus.parameters preset x.fork).MIN_SLASHING_PENALTY_QUOTIENT.toNat
     with hQ
   set band := preset.downwardBand with hband
   set t := (getCurrentEpoch m.state).toNat - (getCurrentEpoch x.state).toNat with ht
@@ -3542,7 +3608,7 @@ The least of its balance and `MAX_EFFECTIVE_BALANCE` at the start is at most its
 It is charged the key's sync debits, its partial payments, and its slashing, once. -/
 private theorem Ctx.inside {g x m n : ForkedBeaconState preset} {high : ℕ}
     (c : Ctx config checks g x high) (hm : Run config checks x m) (seg : Run config checks m n)
-    (early : n.fork < .glamsterdam)
+    (below : n.fork ≤ c.top)
     (same : getCurrentEpoch n.state = getCurrentEpoch m.state)
     (i : ℕ) (val : Validator) (found : m.state.validators.data[i]? = some val)
     (activated : val.activationEpoch ≠ FAR_FUTURE_EPOCH)
@@ -3558,19 +3624,23 @@ private theorem Ctx.inside {g x m n : ForkedBeaconState preset} {high : ℕ}
         i.toUInt64)).sum +
         (if val.slashed = false ∧ ∃ w, n.state.validators.data[i]? = some w ∧ w.slashed = true
           then (preset.MAX_EFFECTIVE_BALANCE.toNat + preset.downwardBand +
-            (EthLib.Consensus.parameters preset .fusaka).MIN_SLASHING_PENALTY_QUOTIENT.toNat -
-              1) / (EthLib.Consensus.parameters preset .fusaka).MIN_SLASHING_PENALTY_QUOTIENT.toNat
+            (EthLib.Consensus.parameters preset x.fork).MIN_SLASHING_PENALTY_QUOTIENT.toNat -
+              1) / (EthLib.Consensus.parameters preset x.fork).MIN_SLASHING_PENALTY_QUOTIENT.toNat
           else 0)) := by
   classical
   have hxm := fork_le_of_chainSteps hm.chainSteps
   have mn := fork_le_of_chainSteps seg.chainSteps
-  have mEarly : m.fork < .glamsterdam := Nat.lt_of_le_of_lt mn early
-  have electraM : .pectra ≤ m.fork := Nat.le_trans c.electra hxm
+  have early : n.fork < .glamsterdam := Nat.lt_of_le_of_lt below c.topEarly
+  have mBelow : m.fork ≤ c.top := Nat.le_trans mn below
   have shared' := c.shared.append hm
   obtain ⟨positiveQ, capLe, capEB, hB⟩ := c.step_facts hm found
+  have positiveM :
+      0 < (EthLib.Consensus.parameters preset m.fork).MIN_SLASHING_PENALTY_QUOTIENT.toNat := by
+    rw [c.quotient_eq hm mBelow]
+    exact positiveQ
   obtain ⟨z', pre', post', -, -, ineq⟩ := PinDrift.Internal.epochFloor shared' c.genesis c.caps
     c.delay
-    positiveQ seg electraM early (Or.inl same) i val found
+    positiveM seg (c.fits_at hm below) early (Or.inl same) i val found
     (Or.inl activated) (fun _ => by have := c.vector; omega) exit
     (fun slashed => by
       -- The run stays in its starting epoch, so the end guard is the start guard.
@@ -3578,8 +3648,7 @@ private theorem Ctx.inside {g x m n : ForkedBeaconState preset} {high : ℕ}
       rw [same] at later
       simpa only [UInt64.toNat_div, UInt64.reduceToNat] using later)
     (withdrawalMaxEffectiveBalance preset m.fork val).toNat (Nat.min_le_right _ _) replayed
-  rw [minSlashingPenaltyQuotient_of_electra electraM,
-    ← minSlashingPenaltyQuotient_of_electra (by decide : Fork.pectra ≤ .fusaka)] at ineq
+  rw [c.quotient_eq hm mBelow] at ineq
   have noPass : ¬ (getCurrentEpoch m.state < getCurrentEpoch n.state ∧
       ∃ total, getTotalActiveBalance z'.state = .ok total) := by
     intro h
@@ -3587,7 +3656,7 @@ private theorem Ctx.inside {g x m n : ForkedBeaconState preset} {high : ℕ}
     exact UInt64.lt_irrefl _ h.1
   rw [ite_eq_right noPass] at ineq
   set K := preset.MAX_EFFECTIVE_BALANCE.toNat with hK
-  set Q := (EthLib.Consensus.parameters preset .fusaka).MIN_SLASHING_PENALTY_QUOTIENT.toNat
+  set Q := (EthLib.Consensus.parameters preset x.fork).MIN_SLASHING_PENALTY_QUOTIENT.toNat
     with hQ
   set band := preset.downwardBand with hband
   set Bq := (K + band + Q - 1) / Q with hBq
@@ -3664,17 +3733,17 @@ private theorem Ctx.slashed_window {g x z m : ForkedBeaconState preset} {high : 
   intro flag
   have lower := rm.newly_slashed_withdrawableEpoch c.caps
     c.delay i v0 val found0 found unslashed0 flag
-  have window := c.guard.2.2.2.2.2.2.2.2.2.2.1
+  have window := c.guard.1.2.2.2.2.2.2.2.2.2.2.1
   have xz := UInt64.le_iff_toNat_le.mp (currentEpoch_le_of_chainSteps hz.chainSteps)
   unfold driftHorizon at window
   omega
 
 /-- The slashing charge of a run adds the charge of its slashing. -/
 private theorem slashedCharge_run {m n : ForkedBeaconState preset} (seg : Run config checks m n)
-    (i : ℕ) (val : Validator) (found : m.state.validators.data[i]? = some val) :
-    slashedCharge preset n i = slashedCharge preset m i +
+    (fork : Fork) (i : ℕ) (val : Validator) (found : m.state.validators.data[i]? = some val) :
+    slashedCharge preset fork n i = slashedCharge preset fork m i +
       (if val.slashed = false ∧ ∃ w, n.state.validators.data[i]? = some w ∧ w.slashed = true
-        then newBq preset else 0) := by
+        then newBq preset fork else 0) := by
   classical
   unfold slashedCharge
   by_cases flag : val.slashed = true
@@ -3696,7 +3765,7 @@ The step is the cross of one epoch, so the claim holds for the next epoch start,
 private theorem Ctx.advance {g x z m p n : ForkedBeaconState preset} {high : ℕ}
     (c : Ctx config checks g x high) (hz : Run config checks x z) (rm : Run config checks z m)
     (ins : Run config checks m p) (ok : advanceSlotAcross config checks p = .ok n)
-    (early : n.fork < .glamsterdam) (within : (getCurrentEpoch n.state).toNat ≤ high + 1)
+    (below : n.fork ≤ c.top) (within : (getCurrentEpoch n.state).toNat ≤ high + 1)
     (same : getCurrentEpoch p.state = getCurrentEpoch m.state)
     (step : (getCurrentEpoch n.state).toNat = (getCurrentEpoch m.state).toNat + 1)
     (i : ℕ) (val : Validator) (found : m.state.validators.data[i]? = some val)
@@ -3714,7 +3783,7 @@ private theorem Ctx.advance {g x z m p n : ForkedBeaconState preset} {high : ℕ
   have mp := fork_le_of_chainSteps ins.chainSteps
   have pn : p.fork ≤ n.fork := (Step.slot ok).chainStep.fork_le
   have hm : Run config checks x m := hz.append rm
-  have mEarly : m.fork < .glamsterdam := Nat.lt_of_le_of_lt (Nat.le_trans mp pn) early
+  have early : n.fork < .glamsterdam := Nat.lt_of_le_of_lt below c.topEarly
   have xm := UInt64.le_iff_toNat_le.mp (currentEpoch_le_of_chainSteps hm.chainSteps)
   have zm := UInt64.le_iff_toNat_le.mp (currentEpoch_le_of_chainSteps rm.chainSteps)
   have xz := UInt64.le_iff_toNat_le.mp (currentEpoch_le_of_chainSteps hz.chainSteps)
@@ -3725,13 +3794,13 @@ private theorem Ctx.advance {g x z m p n : ForkedBeaconState preset} {high : ℕ
     rw [← balanceEvents_eq_of_endpoint_le (ins.snoc (Step.slot ok)) within (by omega)]
     exact hseg
   have whole := balanceEvents_append rm (ins.snoc (Step.slot ok)) high replay hseg
-  have crossed := Ctx.cross c hm ins ok early within same step i val found activated exit
+  have crossed := Ctx.cross c hm ins ok below within same step i val found activated exit
     slashedCond hyst local_
-  have charge := slashedCharge_run (ins.snoc (Step.slot ok)) i val found
+  have charge := slashedCharge_run (ins.snoc (Step.slot ok)) x.fork i val found
   have cxIn : (getCurrentEpoch x.state).toNat ≤ high + 1 := by omega
   have pos : 0 < stakeFloorAt config x high
       ((getCurrentEpoch m.state).toNat - (getCurrentEpoch x.state).toNat) :=
-    c.guard.2.2.2.2.2.2.2.2.2.2.2.1 _ (by unfold driftHorizon; omega)
+    c.guard.1.2.2.2.2.2.2.2.2.2.2.2.1 _ (by unfold driftHorizon; omega)
   have hanti : stakeFloorAt config x high
       ((getCurrentEpoch m.state).toNat - (getCurrentEpoch x.state).toNat + 1) ≤
         stakeFloorAt config x high
@@ -3759,13 +3828,13 @@ private theorem Ctx.advance {g x z m p n : ForkedBeaconState preset} {high : ℕ
             ((getCurrentEpoch m.state).toNat - (getCurrentEpoch x.state).toNat) +
         (preset.MAX_EFFECTIVE_BALANCE.toNat + preset.downwardBand) +
         (keyDebits i eseg + (if val.slashed = false ∧ ∃ w, n.state.validators.data[i]? = some w ∧
-            w.slashed = true then newBq preset else 0)) *
+            w.slashed = true then newBq preset x.fork else 0)) *
           stakeFloorAt config x high
             ((getCurrentEpoch m.state).toNat - (getCurrentEpoch x.state).toNat) := crossed
-  have mono : (keyDebits i events + slashedCharge preset m i) *
+  have mono : (keyDebits i events + slashedCharge preset x.fork m i) *
       stakeFloorAt config x high
         ((getCurrentEpoch m.state).toNat - (getCurrentEpoch x.state).toNat + 1) ≤
-      (keyDebits i events + slashedCharge preset m i) *
+      (keyDebits i events + slashedCharge preset x.fork m i) *
         stakeFloorAt config x high
           ((getCurrentEpoch m.state).toNat - (getCurrentEpoch x.state).toNat) :=
     Nat.mul_le_mul_left _ hanti
@@ -3777,11 +3846,12 @@ private theorem Ctx.advance {g x z m p n : ForkedBeaconState preset} {high : ℕ
       ((getCurrentEpoch m.state).toNat - (getCurrentEpoch x.state).toNat + 1))
     (preset.MAX_EFFECTIVE_BALANCE.toNat + preset.downwardBand)
     (min (actualBalanceAt m i) preset.MAX_EFFECTIVE_BALANCE.toNat + preset.downwardBand +
-      keyDebits i events + slashedCharge preset m i)
+      keyDebits i events + slashedCharge preset x.fork m i)
     (min (actualBalanceAt n i) preset.MAX_EFFECTIVE_BALANCE.toNat + preset.downwardBand +
       (keyDebits i events + keyDebits i eseg) +
-      (slashedCharge preset m i + (if val.slashed = false ∧ ∃ w, n.state.validators.data[i]? =
-        some w ∧ w.slashed = true then newBq preset else 0)))
+      (slashedCharge preset x.fork m i + (if val.slashed = false ∧
+        ∃ w, n.state.validators.data[i]? = some w ∧ w.slashed = true then newBq preset x.fork
+        else 0)))
     (preset.MAX_EFFECTIVE_BALANCE.toNat + preset.downwardBand)
     ((getCurrentEpoch m.state).toNat - (getCurrentEpoch z.state).toNat) pos hanti band ih
     (by linarith only [crossed', mono])
@@ -3795,7 +3865,7 @@ private theorem Ctx.advance {g x z m p n : ForkedBeaconState preset} {high : ℕ
 The new epoch start also lies within the band of hysteresis, since the step ran the transition. -/
 private theorem Ctx.inv_step {g x z y q p' m : ForkedBeaconState preset} {high : ℕ}
     (c : Ctx config checks g x high) (hz : Run config checks x z)
-    (early : y.fork < .glamsterdam) (within : (getCurrentEpoch y.state).toNat ≤ high + 1)
+    (below : y.fork ≤ c.top) (within : (getCurrentEpoch y.state).toNat ≤ high + 1)
     (i : ℕ) (v0 : Validator) (found0 : z.state.validators.data[i]? = some v0)
     (unslashed0 : v0.slashed = false) (activated0 : v0.activationEpoch ≠ FAR_FUTURE_EPOCH)
     (exitLate : ∀ (n : ForkedBeaconState preset) (_rest : Run config checks n y) (w : Validator),
@@ -3810,17 +3880,13 @@ private theorem Ctx.inv_step {g x z y q p' m : ForkedBeaconState preset} {high :
       (rm.append (ins.snoc (Step.slot ok))) ∧
     effectiveAt p' i ≤ actualBalanceAt p' i + preset.downwardBand := by
   have restEpoch := UInt64.le_iff_toNat_le.mp (currentEpoch_le_of_chainSteps rest.chainSteps)
-  have pEarly : p'.fork < .glamsterdam :=
-    Nat.lt_of_le_of_lt (fork_le_of_chainSteps rest.chainSteps) early
+  have pBelow : p'.fork ≤ c.top := Nat.le_trans (fork_le_of_chainSteps rest.chainSteps) below
   have cmN : (getCurrentEpoch m.state).toNat = (getCurrentEpoch q.state).toNat :=
     congrArg UInt64.toNat cm
   obtain ⟨val, found, life⟩ := rm.registryLifecycle.validators i v0 found0
   have activated : val.activationEpoch ≠ FAR_FUTURE_EPOCH := by
     rw [life.activationEpoch activated0]
     exact activated0
-  have mEarly : m.fork < .glamsterdam :=
-    Nat.lt_of_le_of_lt (Nat.le_trans (fork_le_of_chainSteps ins.chainSteps)
-      (Step.slot ok).chainStep.fork_le) pEarly
   have slashedCond := c.slashed_window hz rm i v0 val found0 found unslashed0
     (getCurrentEpoch p'.state).toNat (by omega)
   have sameQ : getCurrentEpoch q.state = getCurrentEpoch m.state := cm.symm
@@ -3830,18 +3896,22 @@ private theorem Ctx.inv_step {g x z y q p' m : ForkedBeaconState preset} {high :
       (getCurrentEpoch m.state).toNat + 1 < w.exitEpoch.toNat := fun w hw => by
     have := exitLate p' rest w hw
     omega
-  have claim' := Ctx.advance c hz rm ins ok pEarly (by omega) sameQ stepP i val found
+  have claim' := Ctx.advance c hz rm ins ok pBelow (by omega) sameQ stepP i val found
     activated exit' slashedCond hyst claim
   obtain ⟨val', found', -⟩ := (rm.append (ins.snoc (Step.slot ok))).registryLifecycle.validators
     i v0 found0
   have lt : getCurrentEpoch q.state < getCurrentEpoch p'.state :=
     UInt64.lt_iff_toNat_lt.mpr (by omega)
-  have eQ : .pectra ≤ q.fork :=
-    Nat.le_trans c.electra (fork_le_of_chainSteps (hz.append (rm.append ins)).chainSteps)
   refine ⟨claim', Ctx.hyst_start c (hz.append (rm.append (ins.snoc (Step.slot ok)))) ?_ found'⟩
   by_cases fixed : p'.fork ≤ q.fork
   · exact EthLib.Consensus.hysteresis_of_crossing_slot ok c.bands (.inl fixed)
       (UInt64.lt_iff_toNat_lt.mp lt)
+  -- The step upgrades the fork, so the window starts from Electra.
+  have xq := fork_le_of_chainSteps (hz.append (rm.append ins)).chainSteps
+  have eQ : .pectra ≤ q.fork := by
+    rcases c.fits with electra | ⟨-, stays⟩
+    · exact Nat.le_trans electra xq
+    · exact absurd (Nat.le_trans (Nat.le_trans pBelow stays) xq) fixed
   obtain ⟨next, advanced, upgraded⟩ := bind_ok_iff.mp ok
   have first : next.slot % preset.SLOTS_PER_EPOCH = 0 := by
     by_contra inside
@@ -3862,7 +3932,7 @@ The key never exits before the end `y` of the climb.
 The state `p` reaches `y`, so it ends no later than `y`. -/
 private theorem Ctx.inv {g x z y : ForkedBeaconState preset} {high : ℕ}
     (c : Ctx config checks g x high) (hz : Run config checks x z)
-    (early : y.fork < .glamsterdam) (within : (getCurrentEpoch y.state).toNat ≤ high + 1)
+    (below : y.fork ≤ c.top) (within : (getCurrentEpoch y.state).toNat ≤ high + 1)
     (i : ℕ) (v0 : Validator) (found0 : z.state.validators.data[i]? = some v0)
     (unslashed0 : v0.slashed = false) (activated0 : v0.activationEpoch ≠ FAR_FUTURE_EPOCH)
     (bal0 : preset.MAX_EFFECTIVE_BALANCE.toNat ≤ actualBalanceAt z i)
@@ -3885,7 +3955,7 @@ private theorem Ctx.inv {g x z y : ForkedBeaconState preset} {high : ℕ}
       cases h
       rw [unslashed0] at hf
       cases hf
-    have charge : slashedCharge preset z i = 0 := by simp [slashedCharge, unflagged]
+    have charge : slashedCharge preset x.fork z i = 0 := by simp [slashedCharge, unflagged]
     rw [charge, min_eq_right bal0]
     simp [keyDebits]
   | @snoc q p' pre step ih =>
@@ -3906,7 +3976,7 @@ private theorem Ctx.inv {g x z y : ForkedBeaconState preset} {high : ℕ}
         obtain ⟨run, rfl⟩ := applySignedBlock_steps ok
         simp only [getCurrentEpoch, processBlock_slot run.processedOk]
       | slot ok =>
-        obtain ⟨claim', hystP⟩ := Ctx.inv_step c hz early within i v0 found0 unslashed0 activated0
+        obtain ⟨claim', hystP⟩ := Ctx.inv_step c hz below within i v0 found0 unslashed0 activated0
           exitLate ok rest rm ins cm hyst claim (by omega)
         refine ⟨p', rm.append (ins.snoc (Step.slot ok)), .nil, ?_, rfl, hystP, claim'⟩
         rw [eq]
@@ -3918,7 +3988,7 @@ The claim starts at the epoch `cz` and ends at the epoch `ck`, within the window
 private theorem Ctx.arith {g x : ForkedBeaconState preset} {high : ℕ}
     (c : Ctx config checks g x high) (cz ck : ℕ)
     (xz : (getCurrentEpoch x.state).toNat ≤ cz) (zk : cz ≤ ck) (inside : ck ≤ high + 1)
-    (B kd sc : ℕ) (hsc : sc ≤ newBq preset)
+    (B kd sc : ℕ) (hsc : sc ≤ newBq preset x.fork)
     (claim : 2 * (preset.MAX_EFFECTIVE_BALANCE.toNat + preset.downwardBand) *
         stakeFloorAt config x high (ck - (getCurrentEpoch x.state).toNat) ≤
       2 * (B + preset.downwardBand + (kd + sc)) *
@@ -3926,7 +3996,7 @@ private theorem Ctx.arith {g x : ForkedBeaconState preset} {high : ℕ}
       3 * (preset.MAX_EFFECTIVE_BALANCE.toNat + preset.downwardBand) * (ck - cz)) :
     2 * preset.MAX_EFFECTIVE_BALANCE.toNat / 3 -
         preset.MAX_EFFECTIVE_BALANCE.toNat /
-          (EthLib.Consensus.parameters preset .fusaka).MIN_SLASHING_PENALTY_QUOTIENT.toNat -
+          (EthLib.Consensus.parameters preset x.fork).MIN_SLASHING_PENALTY_QUOTIENT.toNat -
         preset.downwardBand - 1 ≤ B + kd := by
   have cxIn : (getCurrentEpoch x.state).toNat ≤ high + 1 := by omega
   have ratio0 := c.ratio (s := cz - (getCurrentEpoch x.state).toNat) (by omega)
@@ -3937,8 +4007,8 @@ private theorem Ctx.arith {g x : ForkedBeaconState preset} {high : ℕ}
   have unitJ : 1 ≤ high + 2 - (getCurrentEpoch x.state).toNat := by omega
   have phi : 2 * stakeFloorAt config x high (cz - (getCurrentEpoch x.state).toNat) ≤
       3 * stakeFloorAt config x high (ck - (getCurrentEpoch x.state).toNat) := by omega
-  exact final_arith preset.MAX_EFFECTIVE_BALANCE.toNat preset.downwardBand (newBq preset) B kd
-    (kd + sc) (stakeFloorAt config x high (cz - (getCurrentEpoch x.state).toNat))
+  exact final_arith preset.MAX_EFFECTIVE_BALANCE.toNat preset.downwardBand (newBq preset x.fork) B
+    kd (kd + sc) (stakeFloorAt config x high (cz - (getCurrentEpoch x.state).toNat))
     (stakeFloorAt config x high (ck - (getCurrentEpoch x.state).toNat)) (ck - cz)
     (high + 2 - (getCurrentEpoch x.state).toNat) _ claim phi (by omega) (by omega) (by omega)
     (by omega) c.margin
@@ -3950,7 +4020,7 @@ The state `p` lies on the climb, before its end `y`, so the key cannot yet have 
 The least stake of the key is `2/3` of the maximum less the slashing quotient and the band. -/
 private theorem Ctx.claimAt {g x z y p : ForkedBeaconState preset} {high : ℕ}
     (c : Ctx config checks g x high) (hz : Run config checks x z)
-    (early : y.fork < .glamsterdam) (within : (getCurrentEpoch y.state).toNat ≤ high + 1)
+    (below : y.fork ≤ c.top) (within : (getCurrentEpoch y.state).toNat ≤ high + 1)
     (i : ℕ) (v0 : Validator) (found0 : z.state.validators.data[i]? = some v0)
     (unslashed0 : v0.slashed = false) (activated0 : v0.activationEpoch ≠ FAR_FUTURE_EPOCH)
     (bal0 : preset.MAX_EFFECTIVE_BALANCE.toNat ≤ actualBalanceAt z i)
@@ -3962,13 +4032,13 @@ private theorem Ctx.claimAt {g x z y p : ForkedBeaconState preset} {high : ℕ}
     ∃ events, rp.balanceEvents high = .ok events ∧
       2 * preset.MAX_EFFECTIVE_BALANCE.toNat / 3 -
         preset.MAX_EFFECTIVE_BALANCE.toNat /
-          (EthLib.Consensus.parameters preset .fusaka).MIN_SLASHING_PENALTY_QUOTIENT.toNat -
+          (EthLib.Consensus.parameters preset x.fork).MIN_SLASHING_PENALTY_QUOTIENT.toNat -
         preset.downwardBand - 1 ≤ actualBalanceAt p i + keyDebits i events := by
   classical
   obtain ⟨m, rm, ins, eq, cm, hyst, events, replay, ih⟩ :=
-    c.inv hz early within i v0 found0 unslashed0 activated0 bal0 hystZ exitLate rp rest
-  have pEarly : p.fork < .glamsterdam :=
-    Nat.lt_of_le_of_lt (fork_le_of_chainSteps rest.chainSteps) early
+    c.inv hz below within i v0 found0 unslashed0 activated0 bal0 hystZ exitLate rp rest
+  have pBelow : p.fork ≤ c.top := Nat.le_trans (fork_le_of_chainSteps rest.chainSteps) below
+  have pEarly : p.fork < .glamsterdam := Nat.lt_of_le_of_lt pBelow c.topEarly
   have mEarly : m.fork < .glamsterdam :=
     Nat.lt_of_le_of_lt (fork_le_of_chainSteps ins.chainSteps) pEarly
   have hm : Run config checks x m := hz.append rm
@@ -3990,9 +4060,9 @@ private theorem Ctx.claimAt {g x z y p : ForkedBeaconState preset} {high : ℕ}
     omega
   have slashedCond := c.slashed_window hz rm i v0 val found0 found unslashed0
     (getCurrentEpoch p.state).toNat (by omega)
-  have inside := Ctx.inside c hm ins pEarly cm.symm i val found activated exit' slashedCond hyst
+  have inside := Ctx.inside c hm ins pBelow cm.symm i val found activated exit' slashedCond hyst
     local_
-  have charge := slashedCharge_run ins i val found
+  have charge := slashedCharge_run ins x.fork i val found
   have whole := balanceEvents_append rm ins high replay hins
   refine ⟨events ++ eins, by rw [eq]; exact whole, ?_⟩
   -- the arithmetic of the climb
@@ -4000,25 +4070,25 @@ private theorem Ctx.claimAt {g x z y p : ForkedBeaconState preset} {high : ℕ}
   have zm := UInt64.le_iff_toNat_le.mp (currentEpoch_le_of_chainSteps rm.chainSteps)
   have e2 : min (actualBalanceAt m i) preset.MAX_EFFECTIVE_BALANCE.toNat ≤ actualBalanceAt p i +
       (keyDebits i eins + (if val.slashed = false ∧ ∃ w, p.state.validators.data[i]? = some w ∧
-        w.slashed = true then newBq preset else 0)) := by
+        w.slashed = true then newBq preset x.fork else 0)) := by
     have := inside
     unfold keyDebits
     unfold newBq
     simpa using this
   have step : min (actualBalanceAt m i) preset.MAX_EFFECTIVE_BALANCE.toNat +
-      preset.downwardBand + keyDebits i events + slashedCharge preset m i ≤
+      preset.downwardBand + keyDebits i events + slashedCharge preset x.fork m i ≤
       actualBalanceAt p i + preset.downwardBand + keyDebits i (events ++ eins) +
-        slashedCharge preset p i := by
+        slashedCharge preset x.fork p i := by
     rw [keyDebits_append, charge]
     omega
-  have chargeLe : slashedCharge preset p i ≤ newBq preset := by
+  have chargeLe : slashedCharge preset x.fork p i ≤ newBq preset x.fork := by
     unfold slashedCharge
     split <;> omega
   have h1 : 2 * (preset.MAX_EFFECTIVE_BALANCE.toNat + preset.downwardBand) *
       stakeFloorAt config x high
         ((getCurrentEpoch p.state).toNat - (getCurrentEpoch x.state).toNat) ≤
       2 * (actualBalanceAt p i + preset.downwardBand +
-        (keyDebits i (events ++ eins) + slashedCharge preset p i)) *
+        (keyDebits i (events ++ eins) + slashedCharge preset x.fork p i)) *
         stakeFloorAt config x high
           ((getCurrentEpoch z.state).toNat - (getCurrentEpoch x.state).toNat) +
       3 * (preset.MAX_EFFECTIVE_BALANCE.toNat + preset.downwardBand) *
@@ -4029,8 +4099,8 @@ private theorem Ctx.claimAt {g x z y p : ForkedBeaconState preset} {high : ℕ}
       ((getCurrentEpoch z.state).toNat - (getCurrentEpoch x.state).toNat))
       (Nat.mul_le_mul_left 2 step)
     have e : actualBalanceAt p i + preset.downwardBand + keyDebits i (events ++ eins) +
-        slashedCharge preset p i = actualBalanceAt p i + preset.downwardBand +
-          (keyDebits i (events ++ eins) + slashedCharge preset p i) := by omega
+        slashedCharge preset x.fork p i = actualBalanceAt p i + preset.downwardBand +
+          (keyDebits i (events ++ eins) + slashedCharge preset x.fork p i) := by omega
     rw [e] at this
     omega
   exact c.arith (getCurrentEpoch z.state).toNat (getCurrentEpoch p.state).toNat xz
@@ -4048,7 +4118,7 @@ private theorem keyDebits_le_of_prefix (i : ℕ) {a b : List (BalanceEvent prese
 The debits are those of the run that contains it. -/
 private theorem Ctx.floorRun {g x z y p w : ForkedBeaconState preset} {high : ℕ}
     (c : Ctx config checks g x high) (hz : Run config checks x z)
-    (early : y.fork < .glamsterdam) (within : (getCurrentEpoch y.state).toNat ≤ high + 1)
+    (below : y.fork ≤ c.top) (within : (getCurrentEpoch y.state).toNat ≤ high + 1)
     (i : ℕ) (v0 : Validator) (found0 : z.state.validators.data[i]? = some v0)
     (unslashed0 : v0.slashed = false) (activated0 : v0.activationEpoch ≠ FAR_FUTURE_EPOCH)
     (bal0 : preset.MAX_EFFECTIVE_BALANCE.toNat ≤ actualBalanceAt z i)
@@ -4060,9 +4130,9 @@ private theorem Ctx.floorRun {g x z y p w : ForkedBeaconState preset} {high : �
     {Ef : List (BalanceEvent preset)} (hEf : (rp.append rest).balanceEvents high = .ok Ef) :
     2 * preset.MAX_EFFECTIVE_BALANCE.toNat / 3 -
         preset.MAX_EFFECTIVE_BALANCE.toNat /
-          (EthLib.Consensus.parameters preset .fusaka).MIN_SLASHING_PENALTY_QUOTIENT.toNat -
+          (EthLib.Consensus.parameters preset x.fork).MIN_SLASHING_PENALTY_QUOTIENT.toNat -
         preset.downwardBand - 1 ≤ actualBalanceAt p i + keyDebits i Ef := by
-  obtain ⟨events, replay, bound⟩ := c.claimAt hz early within i v0 found0 unslashed0 activated0
+  obtain ⟨events, replay, bound⟩ := c.claimAt hz below within i v0 found0 unslashed0 activated0
     bal0 hystZ exitLate rp restY lt
   obtain ⟨before, beforeOk, prefix_⟩ := Run.balanceEvents_prefix rp rest high Ef hEf
   rw [replay] at beforeOk
@@ -4073,7 +4143,7 @@ private theorem Ctx.floorRun {g x z y p w : ForkedBeaconState preset} {high : �
 /-- The end of the climb, the first state of the last epoch, has the floor of the pin too. -/
 private theorem Ctx.claimEnd {g x z y zz n : ForkedBeaconState preset} {high : ℕ}
     (c : Ctx config checks g x high) (hz : Run config checks x z)
-    (early : y.fork < .glamsterdam) (within : (getCurrentEpoch y.state).toNat ≤ high + 1)
+    (below : y.fork ≤ c.top) (within : (getCurrentEpoch y.state).toNat ≤ high + 1)
     (i : ℕ) (v0 : Validator) (found0 : z.state.validators.data[i]? = some v0)
     (unslashed0 : v0.slashed = false) (activated0 : v0.activationEpoch ≠ FAR_FUTURE_EPOCH)
     (bal0 : preset.MAX_EFFECTIVE_BALANCE.toNat ≤ actualBalanceAt z i)
@@ -4087,11 +4157,11 @@ private theorem Ctx.claimEnd {g x z y zz n : ForkedBeaconState preset} {high : �
     (hEf : (pre0.snoc (Step.slot ok)).balanceEvents high = .ok Ef) :
     2 * preset.MAX_EFFECTIVE_BALANCE.toNat / 3 -
         preset.MAX_EFFECTIVE_BALANCE.toNat /
-          (EthLib.Consensus.parameters preset .fusaka).MIN_SLASHING_PENALTY_QUOTIENT.toNat -
+          (EthLib.Consensus.parameters preset x.fork).MIN_SLASHING_PENALTY_QUOTIENT.toNat -
         preset.downwardBand - 1 ≤ actualBalanceAt n i + keyDebits i Ef := by
-  obtain ⟨m, rm, ins, eq, cm, hyst, claim⟩ := c.inv hz early within i v0 found0 unslashed0
+  obtain ⟨m, rm, ins, eq, cm, hyst, claim⟩ := c.inv hz below within i v0 found0 unslashed0
     activated0 bal0 hystZ exitLate pre0 ((Run.nil.snoc (Step.slot ok)).append rest0)
-  obtain ⟨claim', -⟩ := Ctx.inv_step c hz early within i v0 found0 unslashed0 activated0
+  obtain ⟨claim', -⟩ := Ctx.inv_step c hz below within i v0 found0 unslashed0 activated0
     exitLate ok rest0 rm ins cm hyst claim stepN
   obtain ⟨events, replay, ineq⟩ := claim'
   have same : pre0.snoc (Step.slot ok) = rm.append (ins.snoc (Step.slot ok)) := by
@@ -4103,7 +4173,7 @@ private theorem Ctx.claimEnd {g x z y zz n : ForkedBeaconState preset} {high : �
   have zk := UInt64.le_iff_toNat_le.mp (currentEpoch_le_of_chainSteps
     (pre0.snoc (Step.slot ok)).chainSteps)
   have restEpoch := UInt64.le_iff_toNat_le.mp (currentEpoch_le_of_chainSteps rest0.chainSteps)
-  have chargeLe : slashedCharge preset n i ≤ newBq preset := by
+  have chargeLe : slashedCharge preset x.fork n i ≤ newBq preset x.fork := by
     unfold slashedCharge
     split <;> omega
   have := c.arith (getCurrentEpoch z.state).toNat (getCurrentEpoch n.state).toNat xz zk
@@ -4111,9 +4181,9 @@ private theorem Ctx.claimEnd {g x z y zz n : ForkedBeaconState preset} {high : �
     chargeLe
     (by
       have e : min (actualBalanceAt n i) preset.MAX_EFFECTIVE_BALANCE.toNat + preset.downwardBand +
-          (keyDebits i Ef + slashedCharge preset n i) =
+          (keyDebits i Ef + slashedCharge preset x.fork n i) =
           min (actualBalanceAt n i) preset.MAX_EFFECTIVE_BALANCE.toNat + preset.downwardBand +
-            keyDebits i Ef + slashedCharge preset n i := by omega
+            keyDebits i Ef + slashedCharge preset x.fork n i := by omega
       rw [e]
       exact ineq)
   have := Nat.min_le_left (actualBalanceAt n i) preset.MAX_EFFECTIVE_BALANCE.toNat
@@ -4122,7 +4192,7 @@ private theorem Ctx.claimEnd {g x z y zz n : ForkedBeaconState preset} {high : �
 /-- Every state on the balance path of the climb has the key, and the floor of the pin. -/
 private theorem Ctx.floors {g x z y zz n : ForkedBeaconState preset} {high : ℕ}
     (c : Ctx config checks g x high) (hz : Run config checks x z)
-    (early : y.fork < .glamsterdam) (within : (getCurrentEpoch y.state).toNat ≤ high + 1)
+    (below : y.fork ≤ c.top) (within : (getCurrentEpoch y.state).toNat ≤ high + 1)
     (i : ℕ) (v0 : Validator) (found0 : z.state.validators.data[i]? = some v0)
     (unslashed0 : v0.slashed = false) (activated0 : v0.activationEpoch ≠ FAR_FUTURE_EPOCH)
     (bal0 : preset.MAX_EFFECTIVE_BALANCE.toNat ≤ actualBalanceAt z i)
@@ -4138,24 +4208,24 @@ private theorem Ctx.floors {g x z y zz n : ForkedBeaconState preset} {high : ℕ
       (∃ val, p.state.validators.data[i]? = some val) ∧
         2 * preset.MAX_EFFECTIVE_BALANCE.toNat / 3 -
           preset.MAX_EFFECTIVE_BALANCE.toNat /
-            (EthLib.Consensus.parameters preset .fusaka).MIN_SLASHING_PENALTY_QUOTIENT.toNat -
+            (EthLib.Consensus.parameters preset x.fork).MIN_SLASHING_PENALTY_QUOTIENT.toNat -
           preset.downwardBand - 1 ≤ actualBalanceAt p i + keyDebits i Ef := by
   have nY := UInt64.le_iff_toNat_le.mp (currentEpoch_le_of_chainSteps rest0.chainSteps)
-  have nEarly : n.fork < .glamsterdam :=
-    Nat.lt_of_le_of_lt (fork_le_of_chainSteps rest0.chainSteps) early
+  have nBelow : n.fork ≤ c.top := Nat.le_trans (fork_le_of_chainSteps rest0.chainSteps) below
+  have nEarly : n.fork < .glamsterdam := Nat.lt_of_le_of_lt nBelow c.topEarly
   -- a state of the run before the last step
   have runState : ∀ (p : ForkedBeaconState preset) (rp : Run config checks z p)
       (rest : Run config checks p zz), pre0 = rp.append rest →
       (∃ val, p.state.validators.data[i]? = some val) ∧
         2 * preset.MAX_EFFECTIVE_BALANCE.toNat / 3 -
           preset.MAX_EFFECTIVE_BALANCE.toNat /
-            (EthLib.Consensus.parameters preset .fusaka).MIN_SLASHING_PENALTY_QUOTIENT.toNat -
+            (EthLib.Consensus.parameters preset x.fork).MIN_SLASHING_PENALTY_QUOTIENT.toNat -
           preset.downwardBand - 1 ≤ actualBalanceAt p i + keyDebits i Ef := by
     intro p rp rest eq
     have pz := UInt64.le_iff_toNat_le.mp (currentEpoch_le_of_chainSteps rest.chainSteps)
     obtain ⟨val, found, -⟩ := rp.registryLifecycle.validators i v0 found0
     refine ⟨⟨val, found⟩, ?_⟩
-    refine c.floorRun hz early within i v0 found0 unslashed0 activated0 bal0 hystZ exitLate rp
+    refine c.floorRun hz below within i v0 found0 unslashed0 activated0 bal0 hystZ exitLate rp
       (rest.snoc (Step.slot ok)) ((rest.snoc (Step.slot ok)).append rest0) (by omega) ?_
     rw [eq] at hEf
     exact hEf
@@ -4173,7 +4243,10 @@ private theorem Ctx.floors {g x z y zz n : ForkedBeaconState preset} {high : ℕ
           (Nat.lt_of_le_of_lt (fork_le_of_chainSteps (Run.nil.snoc (Step.slot ok)).chainSteps)
             nEarly)
       have data := mid_data (config := config) (checks := checks) (s := ⟨q.fork, adv⟩)
-        (.inl (Nat.le_trans c.electra qFork)) upgrades
+        ((c.fits_at (hz.append rq) (Nat.le_trans (Nat.le_trans
+          (fork_le_of_chainSteps rest.chainSteps)
+          (fork_le_of_chainSteps (Run.nil.snoc (Step.slot ok)).chainSteps)) nBelow)).imp_right
+          (·.2)) upgrades
       subst hp
       obtain ⟨⟨val, found⟩, bound⟩ := step
       refine ⟨⟨val, ?_⟩, ?_⟩
@@ -4187,21 +4260,19 @@ private theorem Ctx.floors {g x z y zz n : ForkedBeaconState preset} {high : ℕ
       or_false] at member
     rcases member with rfl | rfl | rfl
     · exact runState _ pre0 .nil rfl
-    · have zzFork : .pectra ≤ zz.fork := Nat.le_trans c.electra
-        (Nat.le_trans (fork_le_of_chainSteps hz.chainSteps) (fork_le_of_chainSteps pre0.chainSteps))
-      have data := mid_data (config := config) (checks := checks) (s := ⟨zz.fork, adv⟩)
-        (.inl zzFork) upgrades
+    · have data := mid_data (config := config) (checks := checks) (s := ⟨zz.fork, adv⟩)
+        ((c.fits_at (hz.append pre0) nBelow).imp_right (·.2)) upgrades
       obtain ⟨val, found, -⟩ := (pre0.snoc (Step.slot ok)).registryLifecycle.validators i v0 found0
       refine ⟨⟨val, ?_⟩, ?_⟩
       · simpa [data.1] using found
-      · have := c.claimEnd hz early within i v0 found0 unslashed0 activated0 bal0 hystZ exitLate
+      · have := c.claimEnd hz below within i v0 found0 unslashed0 activated0 bal0 hystZ exitLate
           pre0 ok rest0 stepN hEf
         have e : actualBalanceAt ⟨zz.fork, adv⟩ i = actualBalanceAt n i := by
           simp only [actualBalanceAt, data.2]
         rw [e]
         exact this
     · obtain ⟨val, found, -⟩ := (pre0.snoc (Step.slot ok)).registryLifecycle.validators i v0 found0
-      exact ⟨⟨val, found⟩, c.claimEnd hz early within i v0 found0 unslashed0 activated0 bal0 hystZ
+      exact ⟨⟨val, found⟩, c.claimEnd hz below within i v0 found0 unslashed0 activated0 bal0 hystZ
         exitLate pre0 ok rest0 stepN hEf⟩
 
 end Epoch
@@ -4229,14 +4300,13 @@ Its effective balance is at most its balance and the downward band, and it is un
 theorem Run.funded_at_start {g x z : ForkedBeaconState preset}
     (shared : Run config checks g x) (genesis : Genesis (config := config) (checks := checks) g)
     (caps : CapOrder preset) (aligned : MaxEffectiveBalancesAligned preset)
-    (electra : .pectra ≤ x.fork) (pre : Run config checks x z)
+    (pre : Run config checks x z)
     (i : ℕ) {v0 : Validator} (found0 : z.state.validators.data[i]? = some v0)
     (actNeFar : v0.activationEpoch ≠ FAR_FUTURE_EPOCH)
     (act : (getCurrentEpoch z.state).toNat + 2 = v0.activationEpoch.toNat) :
     v0.slashed = false ∧ preset.MAX_EFFECTIVE_BALANCE.toNat ≤ actualBalanceAt z i ∧
       effectiveAt z i ≤ actualBalanceAt z i + preset.downwardBand ∧
       preset.MAX_EFFECTIVE_BALANCE.toNat ≤ effectiveAt z i := by
-  have electraZ : .pectra ≤ z.fork := Nat.le_trans electra (fork_le_of_chainSteps pre.chainSteps)
   have actBound := v0.activationEpoch.toNat_lt
   have finite : getCurrentEpoch z.state < FAR_FUTURE_EPOCH :=
     UInt64.lt_iff_toNat_lt.mpr (by
@@ -4250,10 +4320,18 @@ theorem Run.funded_at_start {g x z : ForkedBeaconState preset}
     exact Nat.mod_eq_of_lt (by omega)
   have lessAct : getCurrentEpoch z.state + 1 < v0.activationEpoch :=
     UInt64.lt_iff_toNat_lt.mpr (by rw [plusOne]; omega)
-  obtain ⟨funded, maxLe, unslashed⟩ := (Internal.run_eligible_balance (shared.append pre) genesis
-    caps aligned finite).2 electraZ i v0 found0
-    (Or.inl actNeFar)
-    (UInt64.lt_iff_toNat_lt.mpr (by have := UInt64.lt_iff_toNat_lt.mp lessAct; omega))
+  -- The key keeps its activation reserve, at every fork.
+  obtain ⟨funded, maxLe, unslashed⟩ : ((getCurrentEpoch z.state).toNat + 1 <
+        v0.activationEpoch.toNat → ∃ balance, z.state.balances.data[i]? = some balance ∧
+          v0.effectiveBalance ≤ balance) ∧
+      preset.MAX_EFFECTIVE_BALANCE ≤ v0.effectiveBalance ∧ v0.slashed = false := by
+    by_cases electraZ : .pectra ≤ z.fork
+    · exact (Internal.run_eligible_balance (shared.append pre) genesis caps aligned finite).2
+        electraZ i v0 found0 (Or.inl actNeFar)
+        (UInt64.lt_iff_toNat_lt.mpr (by have := UInt64.lt_iff_toNat_lt.mp lessAct; omega))
+    · obtain ⟨maxLe, funded, unslashed⟩ := Internal.run_scheduled_reserve (shared.append pre)
+        genesis caps aligned finite (Nat.lt_of_not_le electraZ) i v0 found0 (by omega) actNeFar
+      exact ⟨funded, maxLe, unslashed⟩
   obtain ⟨bal, hbal, effLe⟩ := funded (by
     have := UInt64.lt_iff_toNat_lt.mp lessAct
     omega)
@@ -4269,17 +4347,21 @@ theorem Run.funded_at_start {g x z : ForkedBeaconState preset}
 open DirectSafety.Apriori.Internal in
 /-- A key created on the run keeps its effective balance near two thirds of the maximum.
 
-The tail from `x` to `y` starts at or after Electra and ends before Gloas.
+The tail from `x` to `y` ends before Gloas.
 
-The shared run from genesis to `x` may start before Electra. -/
+It starts at or after Electra, or it stays in one fork from Altair.
+
+The bound reads the slashing quotient of the fork of `x`. -/
 theorem Run.new_key_effective_floor {g x y : ForkedBeaconState preset}
     (shared : Run config checks g x) (genesis : Genesis (config := config) (checks := checks) g)
     (parameters : DirectSafety.Parameters preset) (caps : CapOrder preset)
     (aligned : MaxEffectiveBalancesAligned preset) (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
-    (electra : .pectra ≤ x.fork) (high : ℕ)
+    (high : ℕ)
     -- Under the guard at the split, the key's effective balance at the end of the window is large.
-    (guard : DirectSafety.Apriori.aprioriGuardAt config x high)
+    (guard : pinGuardAt config x high)
     (tail : Run config checks x y) (early : y.fork < .glamsterdam)
+    -- The tail starts from Electra, or it stays in the fork of `x` from Altair.
+    (fits : .pectra ≤ x.fork ∨ (.altair ≤ x.fork ∧ y.fork ≤ x.fork))
     (within : (getCurrentEpoch y.state).toNat ≤ high + 1)
     (window : preset.SeedLookaheadAtLeastThree)
     (delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
@@ -4297,7 +4379,7 @@ theorem Run.new_key_effective_floor {g x y : ForkedBeaconState preset}
     -- The bound loses the initial slashing penalty, the downward band and an increment.
     2 * preset.MAX_EFFECTIVE_BALANCE.toNat / 3 -
         preset.MAX_EFFECTIVE_BALANCE.toNat /
-          (EthLib.Consensus.parameters preset .fusaka).MIN_SLASHING_PENALTY_QUOTIENT.toNat -
+          (EthLib.Consensus.parameters preset x.fork).MIN_SLASHING_PENALTY_QUOTIENT.toNat -
         preset.downwardBand - preset.EFFECTIVE_BALANCE_INCREMENT.toNat ≤
       -- The key's sync debits and its partial payments are added back.
       effectiveAt y i + (events.map (PinDrift.Internal.syncDebit i)).sum +
@@ -4319,7 +4401,6 @@ theorem Run.new_key_effective_floor {g x y : ForkedBeaconState preset}
   have exitBound := vy.exitEpoch.toNat_lt
   have xz := UInt64.le_iff_toNat_le.mp (currentEpoch_le_of_chainSteps pre.chainSteps)
   have zy := UInt64.le_iff_toNat_le.mp (currentEpoch_le_of_chainSteps post.chainSteps)
-  have electraZ : .pectra ≤ z.fork := Nat.le_trans electra (fork_le_of_chainSteps pre.chainSteps)
   have actNeFar : v0.activationEpoch ≠ FAR_FUTURE_EPOCH := by
     intro h
     rw [sameAct] at h
@@ -4329,7 +4410,7 @@ theorem Run.new_key_effective_floor {g x y : ForkedBeaconState preset}
     rw [sameAct]
     exact actEq
   obtain ⟨unslashed, bal0, hystZ, effZ⟩ :=
-    PinDrift.Internal.Run.funded_at_start shared genesis caps aligned electra pre i found0
+    PinDrift.Internal.Run.funded_at_start shared genesis caps aligned pre i found0
       actNeFar actZ
   have exitLate : ∀ (n : ForkedBeaconState preset) (_rest : Run config checks n y)
       (w : Validator), n.state.validators.data[i]? = some w →
@@ -4343,14 +4424,15 @@ theorem Run.new_key_effective_floor {g x y : ForkedBeaconState preset}
       omega
     · rw [← life.exitEpoch assigned]
       exact exitGt
-  obtain ⟨room, big⟩ := PinDrift.Internal.first_floor_of_guard shared genesis aligned
-    electra guard facts
-  have c : Ctx config checks g x high :=
+  obtain ⟨room, big⟩ := PinDrift.Internal.first_floor_of_guard shared genesis caps aligned
+    guard facts
+  let c : Ctx config checks g x high :=
     { shared := shared, genesis := genesis, parameters := parameters, caps := caps,
-      aligned := aligned, twoSlots := twoSlots, electra := electra, guard := guard,
+      aligned := aligned, twoSlots := twoSlots, top := y.fork, topEarly := early, fits := fits,
+      guard := guard,
       delay := delay, vector := facts.vector, big := big, factor :=
         (PinDrift.Internal.PinPresetFacts.reward facts),
-      quotientTwo := facts.quotient .fusaka, margin := facts.margin .fusaka, room := room,
+      quotientTwo := facts.quotient x.fork, margin := facts.margin x.fork, room := room,
       bands := bands }
   -- the last epoch starts with a slot step
   obtain ⟨zz, n, pre0, ok, rest0, splitPost, hzz, hn⟩ :=
@@ -4359,8 +4441,8 @@ theorem Run.new_key_effective_floor {g x y : ForkedBeaconState preset}
   have nEarly : n.fork < .glamsterdam :=
     Nat.lt_of_le_of_lt (fork_le_of_chainSteps rest0.chainSteps) early
   obtain ⟨Ef, hEf⟩ := (pre0.snoc (Step.slot ok)).balanceEvents_ok nEarly high
-  have floors := c.floors pre early within i v0 found0 unslashed actNeFar bal0 hystZ exitLate pre0
-    ok rest0 (by omega) hEf
+  have floors := c.floors pre (show y.fork ≤ y.fork from Nat.le_refl _) within i v0 found0
+    unslashed actNeFar bal0 hystZ exitLate pre0 ok rest0 (by omega) hEf
   -- the debits of the climb are debits of the run
   have tailEq : tail = (pre.append (pre0.snoc (Step.slot ok))).append rest0 := by
     rw [split, splitPost, Run.append_assoc]
@@ -4379,11 +4461,11 @@ theorem Run.new_key_effective_floor {g x y : ForkedBeaconState preset}
   -- the balance floor along the climb, and the effective balance by hysteresis
   have nIn : i < z.state.validators.data.size := (Array.getElem?_eq_some_iff.mp found0).1
   have hBal := Run.effective_floor_of_balance_floor (pre0.snoc (Step.slot ok)) nEarly
-    (.inl electraZ)
+    (c.fits_at pre (fork_le_of_chainSteps rest0.chainSteps))
     (Nat.lt_of_lt_of_le (by norm_num) facts.incrementSize) i nIn
     (2 * preset.MAX_EFFECTIVE_BALANCE.toNat / 3 -
         preset.MAX_EFFECTIVE_BALANCE.toNat /
-          (EthLib.Consensus.parameters preset .fusaka).MIN_SLASHING_PENALTY_QUOTIENT.toNat -
+          (EthLib.Consensus.parameters preset x.fork).MIN_SLASHING_PENALTY_QUOTIENT.toNat -
         preset.downwardBand - 1 - keyDebits i events) preset.MAX_EFFECTIVE_BALANCE.toNat
     (fun p member => by
       have := (floors p member).2
@@ -4404,7 +4486,7 @@ theorem Run.new_key_effective_floor {g x y : ForkedBeaconState preset}
   have fin := final_floor
     (2 * preset.MAX_EFFECTIVE_BALANCE.toNat / 3 -
         preset.MAX_EFFECTIVE_BALANCE.toNat /
-          (EthLib.Consensus.parameters preset .fusaka).MIN_SLASHING_PENALTY_QUOTIENT.toNat -
+          (EthLib.Consensus.parameters preset x.fork).MIN_SLASHING_PENALTY_QUOTIENT.toNat -
         preset.downwardBand) preset.EFFECTIVE_BALANCE_INCREMENT.toNat (keyDebits i events)
     (effectiveAt z i) (effectiveAt n i) preset.MAX_EFFECTIVE_BALANCE.toNat
     ((Nat.sub_le _ _).trans ((Nat.sub_le _ _).trans (by omega))) effZ hBal

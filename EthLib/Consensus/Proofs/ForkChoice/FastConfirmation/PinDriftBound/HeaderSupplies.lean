@@ -1579,7 +1579,7 @@ theorem budget_branchR (h : Setting config checks g split fin pulled anc counted
           have far : FAR_FUTURE_EPOCH.toNat = 2 ^ 64 - 1 := rfl
           omega
         obtain ⟨_, recorded, -⟩ := step.slashed_activated
-          (by rw [mFork]; exact electra)
+          (by rw [mFork]; exact Nat.le_trans (by decide) electra)
           (Nat.lt_of_le_of_lt (fork_le_of_chainSteps after.chainSteps) h.early)
           h.caps (Internal.Setting.delay h) finite v.toNat
           (fun u read => by simp [found] at read) (by simp [found, foundN, slashedN])
