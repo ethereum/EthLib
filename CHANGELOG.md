@@ -9,6 +9,10 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, `epoch_lt_gloas_of_run` (`Consensus/Proofs/Transition/DepartureQueue/Window.lean`) states that a run from before Gloas that reaches Gloas starts before the Gloas fork epoch and ends at or after it.
+  `fork_lt_glamsterdam_of_not_reachesGloas` (`Consensus/Proofs/DirectSafety/Apriori/Bound.lean`) follows: a run from `x` whose end lies in the window through `high + 1` ends before Gloas when `reachesGloas config x high` is false.
+  `queueCarry_le_of_tail` (`Window.lean`) bounds the capacity left in each departure queue at the end of a run from Electra, at every fork, by the larger of its capacity at the start and a cap on the churn of the run.
+
 - In Lean, `Consensus/Proofs/PayloadTimeliness.lean` shows that when a balance-weighted selection succeeds, a selection of fewer validators from the same state, candidates, seed and shuffle flag draws its first ones: `balanceWeightedSearch_take` and `computeBalanceWeightedSelection_take`.
 
 - In Lean, `isValidIndexedAttestation_total` (`Consensus/Proofs/Transition/AttesterSlashingEpoch.lean`) states that an indexed attestation whose indices each name a validator is checked without error, at every fork and for every target epoch.
@@ -2175,8 +2179,12 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, `departure_charges_le_window_electra_cap` (`Consensus/Proofs/Transition/DepartureQueue/Window.lean`) holds at every fork from Electra: it takes, for each step of the run, that the registry positions where the step starts fit 64-bit indices (`RegistryIndexable`), in place of the hypothesis that the run ends before Gloas.
+  The contracts `VoluntaryExitsReplay` and `WithdrawalRequestsReplay` (`Consensus/Proofs/DirectSafety/Apriori/Assembly.lean`) drop their unused hypothesis that the fork is before Gloas.
+
 - In Lean, `Step.consolidationSites` and `Run.consolidationSites` (`Consensus/Proofs/Transition/DepartureQueue/Sites.lean`) also list, from Gloas, the states at which the consolidation requests of a full parent payload run.
-  Before Gloas they are unchanged, and every public theorem that reads them still assumes a fork before Gloas.
+  Before Gloas they are unchanged.
+  `departure_charges_le_window_electra_cap` and `queueCarry_le_of_tail` read them at every fork from Electra; every other public theorem that reads them still assumes a fork before Gloas.
 
 - In Lean, the departure-queue frames hold at every fork from Electra, so these theorems drop their hypothesis that the fork is before Gloas (`… < .glamsterdam`): `processUpgrades_validators_of_electra` and `processUpgrades_retained_data` (`Consensus/Proofs/Transition/DepartureQueue/Frames.lean`), `advanceSlotAcross_consolidationQueue` (`Consensus/Proofs/Transition/DepartureQueue/Sites.lean`), `processRegistryUpdates_ok_of_electra` (`Consensus/Proofs/Transition/EpochUpdates.lean`), `step_decrease_of_regime` (`Consensus/Proofs/DirectSafety/Apriori/Contracts/FirstDrop.lean`), `reservedReplay_upgrades` (`Consensus/Proofs/DirectSafety/Apriori/Assembly.lean`) and `step_flip_not_slot` (`Consensus/Proofs/ForkChoice/FastConfirmation/PinDriftBound/ExitCharges.lean`).
   The upgrades to Gloas and Heze carry both departure queues, the registry, the balances and the pending consolidations.

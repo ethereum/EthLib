@@ -2753,10 +2753,15 @@ private theorem charges_le_queueWindow (h : Setting config checks g split fin pu
         max (fin.consolidationBalanceToConsume electra).toNat
           (Apriori.consolidationChurn preset config (PinTerms.wide pulled)) :=
     queueCarry_le_of_run shared h.genesis fromFin electra h.early electra _ consFin
-  have window := departure_charges_le_window_electra_cap tailC electra h.early
+  have window := departure_charges_le_window_electra_cap tailC electra
     ((getCurrentEpoch counted).toNat - 1)
     (Apriori.consolidationChurn preset config (PinTerms.wide pulled))
-    (Apriori.activationExitChurn preset config (PinTerms.wide pulled)) exitBound consTail
+    (Apriori.activationExitChurn preset config (PinTerms.wide pulled))
+    (fun {u _} _ contained =>
+      let ⟨_, _, _, uEarly, _⟩ :=
+        DirectSafety.Apriori.Internal.Run.contains_step_facts contained h.early
+      BeaconState.RegistryWithinLimit.indexable (u.state.validators.bound uEarly))
+    exitBound consTail
   dsimp only at window
   have depthEq : (pinTerms config pulled anc fin).depth =
       (getCurrentEpoch pulled).toNat + 2 - anc.finalizedCheckpoint.epoch.toNat := rfl

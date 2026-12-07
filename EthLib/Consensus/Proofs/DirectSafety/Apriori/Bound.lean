@@ -512,6 +512,21 @@ def reachesGloas (config : Config) (x : ForkedBeaconState preset) (high : Nat) :
     (decide ((getCurrentEpoch x.state).toNat < config.GLOAS_FORK_EPOCH.toNat) &&
       decide (config.GLOAS_FORK_EPOCH.toNat ≤ high + 1))
 
+/-- A run from `x` to a state of the window through `high + 1` ends before Gloas.
+
+It does so when the window does not reach Gloas from `x`. -/
+theorem fork_lt_glamsterdam_of_not_reachesGloas {config : Config} {checks : SignatureChecks}
+    {x y : ForkedBeaconState preset} (tail : Run config checks x y) {high : Nat}
+    (window : (getCurrentEpoch y.state).toNat ≤ high + 1)
+    (notReached : reachesGloas config x high = false) : y.fork < .glamsterdam := by
+  simp only [reachesGloas, Bool.or_eq_false_iff, decide_eq_false_iff_not,
+    Bool.and_eq_false_iff] at notReached
+  obtain ⟨before, late⟩ := notReached
+  refine Nat.lt_of_not_le fun reached => ?_
+  -- A run that reaches Gloas starts before the fork epoch and ends at or after it.
+  obtain ⟨first, second⟩ := epoch_lt_gloas_of_run tail (Nat.lt_of_not_le before) reached
+  omega
+
 /-- The guard of a branch from `x` through `high + 1`, with or without Gloas.
 
 It reads every observable at `x`. -/
