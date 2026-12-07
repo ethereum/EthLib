@@ -1009,7 +1009,7 @@ theorem block_balance_le_gross {g : ForkedBeaconState preset} {f : Fork}
   obtain ⟨events, replayed⟩ := (Step.block engine signed due ok :
     Step config checks ⟨f, s⟩ ⟨f, t⟩).balanceEvents_ok early
   have base := Internal.step_balance_le_events (Step.block engine signed due ok :
-    Step config checks ⟨f, s⟩ ⟨f, t⟩) early i replayed
+    Step config checks ⟨f, s⟩ ⟨f, t⟩) i replayed
   have credit := Internal.block_credit_le_gross (due := due) (ok := ok) shared genesis early electra
     i
   simp only [Internal.stepCredit, replayed, Except.toOption, Option.getD_some,
@@ -1028,7 +1028,7 @@ theorem step_credit_le_sources {g m n : ForkedBeaconState preset}
       Internal.stepCredit (fun s => decide (s = .slashings)) (fun _ => false) i step +
       (events.map (Internal.syncCredit i)).sum := by
   have bounded := step_events_bounded shared genesis step early replayed
-  have base := Internal.step_balance_le_events step early i replayed
+  have base := Internal.step_balance_le_events step i replayed
   cases step with
   | block engine signed due ok =>
     have split := block_credit_le_sources shared genesis (Step.block engine signed due ok)

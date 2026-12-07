@@ -2226,6 +2226,8 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, `step_balance_le_events` (`Consensus/Proofs/ForkChoice/FastConfirmation/PinDriftBound/Keys.lean`) drops its unused hypothesis that the fork is before Gloas: the balance events of a step chain at every fork since `Step.balanceChain` lost that hypothesis.
+
 - In Lean, `RunBalanceRiseWithin` (`Consensus/Proofs/ForkChoice/FastConfirmation/MarginDrift.lean`) counts only the positions unslashed in the later state.
   The new `RunSlashedRiseWithin` counts the slashed ones, and `runRiseWithin_of_balanceRise` and `runDriftReserve_of_balances` take it and add its bound to the rise.
   The direct-safety gain budget does not cover positions slashed in the later state, while the window weights still count them.

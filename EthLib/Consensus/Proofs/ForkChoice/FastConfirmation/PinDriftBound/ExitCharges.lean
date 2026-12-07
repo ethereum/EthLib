@@ -1695,7 +1695,7 @@ private theorem step_flip_balance {m n : ForkedBeaconState preset} (step : Step 
     actualBalanceAt n i ≤ preset.MIN_ACTIVATION_BALANCE.toNat +
       Internal.stepCredit (fun _ => true) (fun _ => true) i step := by
   obtain ⟨events, replayed⟩ := step.balanceEvents_ok early
-  have base := Internal.step_balance_le_events step early i replayed
+  have base := Internal.step_balance_le_events step i replayed
   have credit : Internal.stepCredit (fun _ => true) (fun _ => true) i step =
       (events.map (Internal.keyCredit i)).sum := by
     cases step <;> simp [Internal.stepCredit, replayed, Except.toOption]
@@ -1750,7 +1750,7 @@ theorem step_flip_min {m n : ForkedBeaconState preset} (step : Step config check
     actualBalanceAt n i ≤ min (actualBalanceAt m i) preset.MIN_ACTIVATION_BALANCE.toNat +
       Internal.stepCredit (fun _ => true) (fun _ => true) i step := by
   obtain ⟨events, replayed⟩ := step.balanceEvents_ok early
-  have base := Internal.step_balance_le_events step early i replayed
+  have base := Internal.step_balance_le_events step i replayed
   have credit : Internal.stepCredit (fun _ => true) (fun _ => true) i step =
       (events.map (Internal.keyCredit i)).sum := by
     cases step <;> simp [Internal.stepCredit, replayed, Except.toOption]
