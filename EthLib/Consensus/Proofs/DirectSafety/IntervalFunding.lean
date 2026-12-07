@@ -253,15 +253,17 @@ def gloasWithdrawalLimits {fork : Fork} (gloas : .glamsterdam ≤ fork)
       fun w => w.amount.toNat).sum)
   else return (0, 0)
 
-/-- Gloas block replay before Heze, with limits read at the input of each recorded stage.
+/-- Block replay from Gloas, with limits read at the input of each recorded stage.
 
 The payload of the parent runs first, as one stage charged with the excess of its switches.
 
 The withdrawals and the bid form one stage, whose withdrawals run only after a full parent.
 
+The vote on the deposit contract runs only before Heze.
+
 The operations follow the Gloas list.
 -/
-def gloasBlockBalanceReplay {fork : Fork} (gloas : .glamsterdam ≤ fork) (early : fork < .hegota)
+def gloasBlockBalanceReplay {fork : Fork} (gloas : .glamsterdam ≤ fork)
     (engine : ExecutionEngine preset fork) (s : BeaconState preset fork)
     (block : BeaconBlock preset fork) : Except TransitionError (BalanceReplay preset fork) := do
   -- The payload of the parent moves only the balance above the floor of each switch it requests.
@@ -273,7 +275,9 @@ def gloasBlockBalanceReplay {fork : Fork} (gloas : .glamsterdam ≤ fork) (early
       (processBlockExecution config checks engine · block.body (Nat.le_trans (by decide) gloas))
       pre
   let pre ← carryBalance (processRandao config checks · block.body) pre
-  let pre ← carryBalance (processEth1Data early · block.body) pre
+  -- The vote on the deposit contract runs only before Heze, which drops it.
+  let pre ← (if early : fork < .hegota then carryBalance (processEth1Data early · block.body) pre
+    else pure pre)
   let pre ← block.body.proposerSlashings.data.toList.foldlM (fun pre sl =>
     recordBalance .slashings (slashingLimits [sl.signedHeader1.message.proposerIndex])
       (processProposerSlashing config checks · sl) pre) pre
@@ -966,10 +970,9 @@ def _root_.EthLib.Consensus.Step.balanceEvents {x y : ForkedBeaconState preset}
     if early : x.fork < .glamsterdam then
       return (← blockBalanceReplay (config := config) (checks := checks)
         early engine x.state signed.message).2
-    else if fork : .glamsterdam ≤ x.fork ∧ x.fork < .hegota then
+    else
       return (← gloasBlockBalanceReplay (config := config) (checks := checks)
-        fork.1 fork.2 engine x.state signed.message).2
-    else throw (.accessor (.forkNotYetSpecified x.fork))
+        (Nat.le_of_not_lt early) engine x.state signed.message).2
   | .slot _ => do
     let cached ← processSlot x.state
     let next ← liftAccessor (liftArith (Uint64.addChecked x.state.slot 1))
@@ -999,27 +1002,25 @@ theorem _root_.EthLib.Consensus.Step.balanceEvents_block {fork : Fork}
   subst replayed
   exact blockReplay
 
-/-- From Gloas to before Heze, a block that the transition accepts replays to the state after it.
--/
+/-- From Gloas, a block that the transition accepts replays to the state after it. -/
 theorem gloasBlockBalanceReplay_result {fork : Fork} (s t : BeaconState preset fork)
-    (gloas : .glamsterdam ≤ fork) (early : fork < .hegota) (engine : ExecutionEngine preset fork)
+    (gloas : .glamsterdam ≤ fork) (engine : ExecutionEngine preset fork)
     (block : BeaconBlock preset fork)
     (ok : processBlock config checks engine s block = .ok t) :
     ∃ events, gloasBlockBalanceReplay (config := config) (checks := checks)
-      gloas early engine s block = .ok (t, events) := by
+      gloas engine s block = .ok (t, events) := by
   have capella : .shapella ≤ fork := Nat.le_trans (by decide) gloas
   have bellatrix : .bellatrix ≤ fork := Nat.le_trans (by decide) gloas
   have altair : .altair ≤ fork := Nat.le_trans (by decide) gloas
   obtain ⟨_, operated, started, operationsOk, _, syncOk⟩ := processBlock_operationsInput ok
   obtain ⟨run, rfl⟩ := started.exists_run
-  -- From Gloas to before Heze, each step before the operations runs.
+  -- From Gloas, each step before the operations runs, except the vote from Heze.
   have paidOk := run.parentedOk gloas
   have headerOk := run.headedOk
   have executionOk := run.executedOk bellatrix
   have randaoOk := run.revealedOk
-  have eth1Ok := run.votedOk early
   simp only [altair, ↓reduceDIte] at syncOk
-  simp only [processOperations, gloas, ↓reduceDIte, processOperationsGloas, early, bind_ok_iff,
+  simp only [processOperations, gloas, ↓reduceDIte, processOperationsGloas, bind_ok_iff,
     ← Array.foldlM_toList] at operationsOk
   obtain ⟨_, -, _, -, _, -, _, -, _, -, _, -, _, -, proposed, proposedOk, attestedSlashes,
     attestedSlashesOk, attested, attestedOk, exited, exitedOk, changed, changedOk,
@@ -1038,8 +1039,18 @@ theorem gloasBlockBalanceReplay_result {fork : Fork} (s t : BeaconState preset f
     executionOk (gloasWithdrawalLimits_result gloas executionOk) .withdrawals paidEvents
   have randaoReplay := carryBalance_result
     (action := (processRandao config checks · block.body)) randaoOk executionEvents
-  have eth1Replay := carryBalance_result (action := (processEth1Data early · block.body))
-    eth1Ok executionEvents
+  -- The vote runs only before Heze.
+  --
+  -- From Heze the state after the RANDAO reveal carries over.
+  have eth1Replay : (if early : fork < .hegota then
+      carryBalance (processEth1Data early · block.body) (run.revealed, executionEvents)
+      else pure (run.revealed, executionEvents)) =
+        (Except.ok (run.result, executionEvents) : Except TransitionError _) := by
+    split
+    · exact carryBalance_result (run.votedOk _) executionEvents
+    · rename_i heze
+      rw [show run.result = run.revealed from run.votedSkipped (Nat.le_of_not_lt heze)]
+      rfl
   obtain ⟨proposedEvents, proposedReplay⟩ := replay_fold_result
     (processProposerSlashing config checks)
     (fun pre sl => recordBalance .slashings
@@ -1085,22 +1096,22 @@ theorem gloasBlockBalanceReplay_result {fork : Fork} (s t : BeaconState preset f
     eth1Replay, proposedReplay, slashedReplay, attestedReplay, exitReplay, changeReplay,
     payloadReplay, synced, bind, Except.bind]
 
-/-- From Gloas to before Heze, the events of a block step are those of the Gloas replay.
+/-- From Gloas, the events of a block step are those of the Gloas replay.
 
 That replay ends at the state after the block. -/
 theorem _root_.EthLib.Consensus.Step.balanceEvents_block_gloas {fork : Fork}
     {s t : BeaconState preset fork} {engine : ExecutionEngine preset fork}
     {signed : SignedBeaconBlock preset fork} {due : upgradeDue config ⟨fork, s⟩ = false}
     {ok : applySignedBlock config checks engine s signed true = .ok t}
-    (gloas : .glamsterdam ≤ fork) (early : fork < .hegota) {events : List (BalanceEvent preset)}
+    (gloas : .glamsterdam ≤ fork) {events : List (BalanceEvent preset)}
     (replayed : (Step.block engine signed due ok).balanceEvents = .ok events) :
-    gloasBlockBalanceReplay (config := config) (checks := checks) gloas early engine s
+    gloasBlockBalanceReplay (config := config) (checks := checks) gloas engine s
       signed.message = .ok (t, events) := by
   obtain ⟨run, rfl⟩ := applySignedBlock_steps ok
-  obtain ⟨blockEvents, blockReplay⟩ := gloasBlockBalanceReplay_result _ _ gloas early engine
+  obtain ⟨blockEvents, blockReplay⟩ := gloasBlockBalanceReplay_result _ _ gloas engine
     signed.message run.processedOk
   have notEarly : ¬ fork < .glamsterdam := Nat.not_lt_of_le gloas
-  simp only [Step.balanceEvents, notEarly, gloas, early, and_self, ↓reduceDIte, blockReplay,
+  simp only [Step.balanceEvents, notEarly, ↓reduceDIte, blockReplay,
     bind, Except.bind, pure, Except.pure, Except.ok.injEq] at replayed
   subst replayed
   exact blockReplay
@@ -2155,13 +2166,13 @@ theorem blockBalanceReplay_bounded {fork : Fork} {s : BeaconState preset fork}
       · cases rest
         exact requestedBound.2
 
-/-- From Gloas until Heze, every event of a block replay stays within its recorded limits. -/
+/-- From Gloas, every event of a block replay stays within its recorded limits. -/
 theorem gloasBlockBalanceReplay_bounded {fork : Fork} {s : BeaconState preset fork}
-    (gloas : .glamsterdam ≤ fork) (early : fork < .hegota) (engine : ExecutionEngine preset fork)
+    (gloas : .glamsterdam ≤ fork) (engine : ExecutionEngine preset fork)
     (block : BeaconBlock preset fork) {post : BalanceReplay preset fork}
     (matched : BalancesMatch s)
     (ok : gloasBlockBalanceReplay (config := config) (checks := checks)
-      gloas early engine s block = .ok post) : EventsBounded post.2 := by
+      gloas engine s block = .ok post) : EventsBounded post.2 := by
   have carry {pre post : BalanceReplay preset fork}
       {action : BeaconState preset fork → Except TransitionError (BeaconState preset fork)}
       (preserves : ∀ s t, action s = .ok t → BalancesMatch s → BalancesMatch t)
@@ -2194,8 +2205,12 @@ theorem gloasBlockBalanceReplay_bounded {fork : Fork} {s : BeaconState preset fo
   have randaoBound := carry (fun _ _ ok => (frame_processRandao ok).balancesMatch)
     executedBound randaoOk
   obtain ⟨voted, votedOk, ok⟩ := bind_ok_iff.mp ok
-  have votedBound := carry (fun _ _ ok => (frame_processEth1Data ok).balancesMatch)
-    randaoBound votedOk
+  -- The vote runs only before Heze.
+  have votedBound : ReplayBounded voted := by
+    split at votedOk
+    · exact carry (fun _ _ ok => (frame_processEth1Data ok).balancesMatch) randaoBound votedOk
+    · cases votedOk
+      exact randaoBound
   obtain ⟨proposed, proposedOk, ok⟩ := bind_ok_iff.mp ok
   have proposedBound := foldlM_ok_invariant ReplayBounded
     (fun _ sl _ h ok => replayBounded_proposer sl h ok) votedBound proposedOk
@@ -2259,10 +2274,10 @@ theorem upgradeBalanceReplay_bounded {s t : ForkedBeaconState preset}
     rw [upgradeBalanceReplay]
     simp [due, pure, Except.pure]
 
-/-- The balance events of a slot, before Heze: its epoch passes, then its fork upgrades. -/
-theorem _root_.EthLib.Consensus.Step.balanceEvents_slot_of_lt_hegota
+/-- The balance events of a slot, at every fork: its epoch passes, then its fork upgrades. -/
+theorem _root_.EthLib.Consensus.Step.balanceEvents_slot_any_fork
     {x y : ForkedBeaconState preset}
-    (ok : advanceSlotAcross config checks x = .ok y) (early : y.fork < .hegota)
+    (ok : advanceSlotAcross config checks x = .ok y)
     {events : List (BalanceEvent preset)} (replayed : (Step.slot ok).balanceEvents = .ok events) :
     ∃ (advanced cached : BeaconState preset x.fork) (crossings : List (BalanceEvent preset)),
       advanceSlot config checks x.state = .ok advanced ∧
@@ -2294,7 +2309,6 @@ theorem _root_.EthLib.Consensus.Step.balanceEvents_slot_of_lt_hegota
             next.toNat = x.state.slot.toNat + 1 ∧ advanced.slot = next ∧
               next % preset.SLOTS_PER_EPOCH = 0 ∧
                 epochBeforePayments config checks cached = .ok middle) := by
-  have before : x.fork < .hegota := Nat.lt_of_le_of_lt (Step.slot ok).chainStep.fork_le early
   obtain ⟨advanced, advanceOk, upgrades⟩ := bind_ok_iff.mp ok
   obtain ⟨crossings, crossingOk, -⟩ := upgradeBalanceReplay_bounded upgrades
   obtain ⟨run, afterEq⟩ := advanceSlot_steps advanceOk
@@ -2323,7 +2337,10 @@ theorem _root_.EthLib.Consensus.Step.balanceEvents_slot_of_lt_hegota
     -- No stage runs between the payments and the updates.
     obtain ⟨ready, updated, between, updatedOk, rest⟩ :=
       tail.cut_after (last := .effectiveBalances) (by decide)
-    have readyEq : ready = paid := between.eq_of_lt_startsAt before (by decide)
+    have readyEq : ready = paid := by
+      rw [show EpochStage.stagesBetween .payments .effectiveBalances = [] from rfl] at between
+      cases between
+      rfl
     rw [readyEq] at updatedOk
     have updatedEdge := EpochStage.action_cases.mp updatedOk
     have kept := balanceDrift_late rest
@@ -2344,6 +2361,43 @@ theorem _root_.EthLib.Consensus.Step.balanceEvents_slot_of_lt_hegota
   · refine .inl ⟨by rw [afterEq, AdvanceSlotRun.result, same], ?_⟩
     simpa [Step.balanceEvents, run.cachedOk, nextOk, last, advanceOk, crossingOk,
       pure, Except.pure, bind, Except.bind] using replayed.symm
+
+/-- The balance events of a slot, before Heze: its epoch passes, then its fork upgrades. -/
+theorem _root_.EthLib.Consensus.Step.balanceEvents_slot_of_lt_hegota
+    {x y : ForkedBeaconState preset}
+    (ok : advanceSlotAcross config checks x = .ok y) (_early : y.fork < .hegota)
+    {events : List (BalanceEvent preset)} (replayed : (Step.slot ok).balanceEvents = .ok events) :
+    ∃ (advanced cached : BeaconState preset x.fork) (crossings : List (BalanceEvent preset)),
+      advanceSlot config checks x.state = .ok advanced ∧
+      processUpgrades config checks ⟨x.fork, advanced⟩ = .ok y ∧
+      processSlot x.state = .ok cached ∧
+      upgradeBalanceReplay (config := config) (checks := checks) ⟨x.fork, advanced⟩ =
+        .ok crossings ∧
+      -- At a slot that is not the last of its epoch, the slot keeps the balances.
+      --
+      -- The events are then those of the upgrades.
+      ((advanced.balances = cached.balances ∧ events = crossings) ∨
+        -- The epoch passes run only at the last slot of an epoch.
+        --
+        -- They run on the state after the slot processing.
+        ∃ middle paid updated recorded,
+          epochBalanceReplay (config := config) (checks := checks) cached = .ok (middle, recorded) ∧
+          -- The builder payments follow the replay; they keep the validators and the balances.
+          --
+          -- Before Gloas they keep the state.
+          EpochStage.Edge config checks .payments middle paid ∧
+          paid.validators = middle.validators ∧ paid.balances = middle.balances ∧
+          (x.fork < .glamsterdam → paid = middle) ∧
+          -- The effective-balance updates run on the state after the payments.
+          --
+          -- They give the validators after the slot.
+          processEffectiveBalanceUpdates paid = .ok updated ∧
+          advanced.validators = updated.validators ∧ advanced.balances = middle.balances ∧
+          events = recorded ++ crossings ∧ ∃ next : Slot,
+            next.toNat = x.state.slot.toNat + 1 ∧ advanced.slot = next ∧
+              next % preset.SLOTS_PER_EPOCH = 0 ∧
+                epochBeforePayments config checks cached = .ok middle) :=
+  Step.balanceEvents_slot_any_fork ok replayed
 
 /-- The balance events of a slot, before Gloas: its epoch passes, then its fork upgrades. -/
 theorem _root_.EthLib.Consensus.Step.balanceEvents_slot {x y : ForkedBeaconState preset}
@@ -2377,7 +2431,7 @@ theorem _root_.EthLib.Consensus.Step.balanceEvents_slot {x y : ForkedBeaconState
                 epochBeforePayments config checks cached = .ok middle) := by
   obtain ⟨advanced, cached, crossings, advanceOk, upgrades, cachedOk, crossingOk, kept |
       ⟨middle, paid, updated, recorded, recordOk, -, -, -, same, updatedOk, rest⟩⟩ :=
-    Step.balanceEvents_slot_of_lt_hegota ok (Nat.lt_trans early (by decide)) replayed
+    Step.balanceEvents_slot_any_fork ok replayed
   · exact ⟨advanced, cached, crossings, advanceOk, upgrades, cachedOk, crossingOk, .inl kept⟩
   · have kept := same (Nat.lt_of_le_of_lt (Step.slot ok).chainStep.fork_le early)
     subst paid
@@ -2386,12 +2440,10 @@ theorem _root_.EthLib.Consensus.Step.balanceEvents_slot {x y : ForkedBeaconState
 
 private theorem stepBalanceEvents_bounded {x y : ForkedBeaconState preset}
     (step : Step config checks x y) (matched : BalancesMatch x.state)
-    (indexable : x.state.RegistryIndexable) (early : y.fork < .hegota) :
+    (indexable : x.state.RegistryIndexable) :
     ∃ events, step.balanceEvents = .ok events ∧ EventsBounded events := by
-  have before : x.fork < .hegota := Nat.lt_of_le_of_lt step.chainStep.fork_le early
   cases step with
   | @block fork _ _ engine signed due ok =>
-    replace before : fork < .hegota := before
     by_cases pre : fork < .glamsterdam
     · obtain ⟨blockRun, rfl⟩ := applySignedBlock_steps ok
       obtain ⟨events, replay⟩ :=
@@ -2401,12 +2453,12 @@ private theorem stepBalanceEvents_bounded {x y : ForkedBeaconState preset}
         Except.pure]
     · have gloas : .glamsterdam ≤ fork := Nat.le_of_not_lt pre
       obtain ⟨blockRun, rfl⟩ := applySignedBlock_steps ok
-      obtain ⟨events, replay⟩ := gloasBlockBalanceReplay_result _ _ gloas before engine
+      obtain ⟨events, replay⟩ := gloasBlockBalanceReplay_result _ _ gloas engine
         signed.message blockRun.processedOk
       refine ⟨events, ?_,
-        gloasBlockBalanceReplay_bounded gloas before engine signed.message matched replay⟩
-      simp only [Step.balanceEvents, pre, gloas, before, and_self, ↓reduceDIte, replay, bind,
-        Except.bind, pure, Except.pure]
+        gloasBlockBalanceReplay_bounded gloas engine signed.message matched replay⟩
+      simp only [Step.balanceEvents, pre, ↓reduceDIte, replay, bind, Except.bind, pure,
+        Except.pure]
   | slot ok =>
     obtain ⟨advanced, advanceOk, upgrades⟩ := bind_ok_iff.mp ok
     obtain ⟨crossings, crossingOk, crossingBound⟩ := upgradeBalanceReplay_bounded upgrades
@@ -2430,6 +2482,27 @@ private theorem stepBalanceEvents_bounded {x y : ForkedBeaconState preset}
       simp [Step.balanceEvents, run.cachedOk, nextOk, last, advanceOk, crossingOk,
         pure, Except.pure, bind, Except.bind]
 
+/-- At every fork, a run from genesis has a replay, and every event stays within its own limits.
+
+No caller supplies a credit or a debit cap. -/
+theorem _root_.EthLib.Consensus.Run.balanceEvents_bounded_any_fork
+    {g x y : ForkedBeaconState preset}
+    (shared : Run config checks g x) (tail : Run config checks x y)
+    (genesis : Genesis (config := config) (checks := checks) g) (high : Nat) :
+    ∃ events, tail.balanceEvents high = .ok events ∧ EventsBounded events := by
+  induction tail with
+  | nil => exact ⟨[], rfl, by simp [EventsBounded]⟩
+  | @snoc middle last pre step ih =>
+    obtain ⟨prior, priorOk, priorBound⟩ := ih
+    by_cases selected : (getCurrentEpoch middle.state).toNat ≤ high + 1
+    · obtain ⟨added, addedOk, addedBound⟩ := stepBalanceEvents_bounded step
+        (run_justified_separated (shared.append pre) genesis).1.balancesMatch
+        (run_justified_separated (shared.append pre) genesis).1.registryIndexable
+      refine ⟨prior ++ added, ?_, eventsBounded_append priorBound addedBound⟩
+      simp [Run.balanceEvents, priorOk, selected, addedOk, pure, Except.pure, bind, Except.bind]
+    · refine ⟨prior, ?_, priorBound⟩
+      simp [Run.balanceEvents, priorOk, selected, pure, Except.pure, bind, Except.bind]
+
 /-- Before Heze, the replay of a run from genesis succeeds, and every event stays within its limits.
 
 No caller supplies a credit or a debit cap. -/
@@ -2437,21 +2510,9 @@ theorem _root_.EthLib.Consensus.Run.balanceEvents_bounded_of_lt_hegota
     {g x y : ForkedBeaconState preset}
     (shared : Run config checks g x) (tail : Run config checks x y)
     (genesis : Genesis (config := config) (checks := checks) g)
-    (early : y.fork < .hegota) (high : Nat) :
-    ∃ events, tail.balanceEvents high = .ok events ∧ EventsBounded events := by
-  induction tail with
-  | nil => exact ⟨[], rfl, by simp [EventsBounded]⟩
-  | @snoc middle last pre step ih =>
-    obtain ⟨prior, priorOk, priorBound⟩ :=
-      ih (Nat.lt_of_le_of_lt step.chainStep.fork_le early)
-    by_cases selected : (getCurrentEpoch middle.state).toNat ≤ high + 1
-    · obtain ⟨added, addedOk, addedBound⟩ := stepBalanceEvents_bounded step
-        (run_justified_separated (shared.append pre) genesis).1.balancesMatch
-        (run_justified_separated (shared.append pre) genesis).1.registryIndexable early
-      refine ⟨prior ++ added, ?_, eventsBounded_append priorBound addedBound⟩
-      simp [Run.balanceEvents, priorOk, selected, addedOk, pure, Except.pure, bind, Except.bind]
-    · refine ⟨prior, ?_, priorBound⟩
-      simp [Run.balanceEvents, priorOk, selected, pure, Except.pure, bind, Except.bind]
+    (_early : y.fork < .hegota) (high : Nat) :
+    ∃ events, tail.balanceEvents high = .ok events ∧ EventsBounded events :=
+  shared.balanceEvents_bounded_any_fork tail genesis high
 
 /-- Before Gloas, a run from genesis has a replay, and every event stays within its own limits.
 
@@ -2463,16 +2524,14 @@ theorem _root_.EthLib.Consensus.Run.balanceEvents_bounded {g x y : ForkedBeaconS
     ∃ events, tail.balanceEvents high = .ok events ∧ EventsBounded events :=
   shared.balanceEvents_bounded_of_lt_hegota tail genesis (Nat.lt_trans early (by decide)) high
 
-/-- Every step that ends before Heze has a replay of its balance events.
+/-- Every step has a replay of its balance events, at every fork.
 
 A block uses the replay of its fork; a slot replays the epoch stages before the payments. -/
-theorem _root_.EthLib.Consensus.Step.balanceEvents_ok_of_lt_hegota
-    {x y : ForkedBeaconState preset} (step : Step config checks x y) (early : y.fork < .hegota) :
+theorem _root_.EthLib.Consensus.Step.balanceEvents_ok_any_fork
+    {x y : ForkedBeaconState preset} (step : Step config checks x y) :
     ∃ events, step.balanceEvents = .ok events := by
-  have before : x.fork < .hegota := Nat.lt_of_le_of_lt step.chainStep.fork_le early
   cases step with
   | @block fork _ _ engine signed due ok =>
-    replace before : fork < .hegota := before
     by_cases pre : fork < .glamsterdam
     · obtain ⟨blockRun, rfl⟩ := applySignedBlock_steps ok
       obtain ⟨events, replay⟩ :=
@@ -2482,11 +2541,11 @@ theorem _root_.EthLib.Consensus.Step.balanceEvents_ok_of_lt_hegota
         Except.pure]
     · have gloas : .glamsterdam ≤ fork := Nat.le_of_not_lt pre
       obtain ⟨blockRun, rfl⟩ := applySignedBlock_steps ok
-      obtain ⟨events, replay⟩ := gloasBlockBalanceReplay_result _ _ gloas before engine
+      obtain ⟨events, replay⟩ := gloasBlockBalanceReplay_result _ _ gloas engine
         signed.message blockRun.processedOk
       refine ⟨events, ?_⟩
-      simp only [Step.balanceEvents, pre, gloas, before, and_self, ↓reduceDIte, replay, bind,
-        Except.bind, pure, Except.pure]
+      simp only [Step.balanceEvents, pre, ↓reduceDIte, replay, bind, Except.bind, pure,
+        Except.pure]
   | slot ok =>
     obtain ⟨advanced, advanceOk, upgrades⟩ := bind_ok_iff.mp ok
     obtain ⟨crossings, crossingOk, _⟩ := upgradeBalanceReplay_bounded upgrades
@@ -2503,25 +2562,39 @@ theorem _root_.EthLib.Consensus.Step.balanceEvents_ok_of_lt_hegota
     · exact ⟨[] ++ crossings, by simp only [Step.balanceEvents, run.cachedOk, nextOk, last,
         ↓reduceIte, advanceOk, crossingOk, bind, Except.bind, pure, Except.pure]⟩
 
+/-- Every step that ends before Heze has a replay of its balance events. -/
+theorem _root_.EthLib.Consensus.Step.balanceEvents_ok_of_lt_hegota
+    {x y : ForkedBeaconState preset} (step : Step config checks x y) (_early : y.fork < .hegota) :
+    ∃ events, step.balanceEvents = .ok events :=
+  step.balanceEvents_ok_any_fork
+
 /-- Every step that ends before Gloas has a replay of its balance events. -/
 theorem _root_.EthLib.Consensus.Step.balanceEvents_ok {x y : ForkedBeaconState preset}
     (step : Step config checks x y) (early : y.fork < .glamsterdam) :
     ∃ events, step.balanceEvents = .ok events :=
   step.balanceEvents_ok_of_lt_hegota (Nat.lt_trans early (by decide))
 
-/-- Every run that ends before Heze has a replay of its balance events, for every horizon.
+/-- Every run has a replay of its balance events, at every fork and for every horizon.
 
-So a premise that names the replay of such a run always holds for some list of events. -/
-theorem _root_.EthLib.Consensus.Run.balanceEvents_ok_of_lt_hegota
-    {x y : ForkedBeaconState preset} (run : Run config checks x y) (early : y.fork < .hegota)
+So a premise that names the replay of a run always holds for some list of events. -/
+theorem _root_.EthLib.Consensus.Run.balanceEvents_ok_any_fork
+    {x y : ForkedBeaconState preset} (run : Run config checks x y)
     (high : Nat) : ∃ events, run.balanceEvents high = .ok events := by
   induction run with
   | nil => exact ⟨[], rfl⟩
   | snoc pre step ih =>
-    obtain ⟨prior, priorOk⟩ := ih (Nat.lt_of_le_of_lt step.chainStep.fork_le early)
-    obtain ⟨added, addedOk⟩ := step.balanceEvents_ok_of_lt_hegota early
+    obtain ⟨prior, priorOk⟩ := ih
+    obtain ⟨added, addedOk⟩ := step.balanceEvents_ok_any_fork
     simp only [Run.balanceEvents, priorOk, addedOk, bind, Except.bind, pure, Except.pure]
     split <;> exact ⟨_, rfl⟩
+
+/-- Every run that ends before Heze has a replay of its balance events, for every horizon.
+
+So a premise that names the replay of such a run always holds for some list of events. -/
+theorem _root_.EthLib.Consensus.Run.balanceEvents_ok_of_lt_hegota
+    {x y : ForkedBeaconState preset} (run : Run config checks x y) (_early : y.fork < .hegota)
+    (high : Nat) : ∃ events, run.balanceEvents high = .ok events :=
+  run.balanceEvents_ok_any_fork high
 
 /-- Every run that ends before Gloas has a replay of its balance events, for every horizon. -/
 theorem _root_.EthLib.Consensus.Run.balanceEvents_ok {x y : ForkedBeaconState preset}
