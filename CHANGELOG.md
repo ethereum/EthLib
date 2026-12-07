@@ -13,6 +13,13 @@ Not yet released.
   `source_safety_of_weakSubjectivityPeriod_gloas` (new, `Consensus/Proofs/DirectSafety/WeakSubjectivity.lean`) reads the a priori drift `forkDrift`, with the weighted churn of the period from Gloas and the balance churn before it; past Gloas it asks for at most `2^40` keys at the end of each run.
   `aprioriExcess` (new) is that drift less three churns per epoch of the window; while the guard holds it grows with the window, since the drift charges at least five exit churns and five consolidation churns per epoch, plus penalties and rounding.
 
+- In Lean, the honest stake keeps two thirds through a window at every fork, past Gloas (part of [#5627](https://github.com/ethereum/EthLib/issues/5627)).
+  `stakeMarginWith` (new, `Consensus/Proofs/StakeMovement.lean`) is twice the a priori drift with the Gloas flag plus twice the slashed headroom, and `forkStakeMargin` (new) takes the flag that the window sets; `stakeMargin` is the margin with the flag off (`stakeMargin_eq_stakeMarginWith_false`, new).
+  `quorum_of_stakeMarginWith`, `quorum_without_slot_of_stakeMarginWith` (new, `Consensus/Proofs/SlotCommitteeStake.lean`) and `exists_counted_quorumWith` (new, `Consensus/Proofs/PlausibleLivenessSteps.lean`) state `quorum_of_stakeMargin`, `quorum_without_slot_of_stakeMargin` and `exists_counted_quorum` with the flag; with the flag off the state must be before Gloas, and from Gloas its registry must have at most `2^40` keys.
+  `quorum_of_forkStakeMargin`, `quorum_without_slot_of_forkStakeMargin` and `exists_counted_quorum_fork` (new) take the guard `forkGuardAt` and the margin `forkStakeMargin`, so they ask for no fork, only that registry room.
+  `activeStake_le_add_referenceGain_any_fork` (new) states `activeStake_le_add_referenceGain` without its fork premise, which it never needed.
+  Each previous name keeps its statement and follows from its new form.
+
 - In Lean, before Electra the departure charges of a run number at most the count churn of a window (for [#2056](https://github.com/ethereum/EthLib/issues/2056)).
   `pre_electra_charges_count_le_window` (new, `Consensus/Proofs/Transition/DepartureQueue/PreElectra.lean`) bounds the charges whose exit epoch is at most `high` by the epochs of the window times the larger of one and the count churn of `bound` keys; `pre_electra_charges_le_window` now reads its amount bound from the same count.
 
