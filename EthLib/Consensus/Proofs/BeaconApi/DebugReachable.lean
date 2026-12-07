@@ -30,19 +30,20 @@ namespace BeaconApi
 variable {anchorState : BeaconState preset fork} {anchorBlock : BeaconBlock preset fork}
   {store : Store preset fork} {optimistic : OptimisticStore preset fork}
 
-/-- The response succeeds when each node of the tree has a weight and a validity. -/
+/-- The response succeeds when each shown node has a weight and a validity. -/
 private theorem forkChoiceResponse_exists_ok_of_nodes
     (forward : Store.ForwardReachable config anchorState anchorBlock store)
     -- Each node of a held block has a weight.
     (weight : ∀ (node : ForkChoiceNode) (block : BeaconBlock preset fork),
       store.blocks[node.root]? = some block →
         ∃ w, store.getWeight config store.justifiedTally node = .ok w)
-    -- Each node of the tree has a validity.
-    (validity : ∀ node ∈ treeNodes store, ∃ v, nodeValidity optimistic node = .ok v) :
+    -- Each shown node has a validity, at the status that the API names.
+    (validity : ∀ node ∈ viewNodes store config,
+      ∃ v, nodeValidity optimistic ⟨node.root, viewStatus store config node⟩ = .ok v) :
     ∃ envelope, forkChoiceResponse config store optimistic = .ok envelope := by
   have views : ∃ views, nodeViews config store optimistic = .ok views := by
     refine Base.mapM_exists_ok fun node mem => ?_
-    obtain ⟨block, found⟩ := known_of_isTreeNode (mem_treeNodes.mp mem)
+    obtain ⟨block, found⟩ := known_of_isTreeNode (mem_viewNodes.mp mem).1
     obtain ⟨state, stateFound, -⟩ := forward.reachable.blockStatesFromParents found
     obtain ⟨w, wOk⟩ := weight node block found
     obtain ⟨v, vOk⟩ := validity node mem
@@ -108,12 +109,12 @@ theorem forkChoiceResponse_exists_ok_of_gloas (gloas : .glamsterdam ≤ fork)
   refine forkChoiceResponse_exists_ok_of_nodes forward
     (fun _ _ found => Store.getWeight_exists_of_gloas gloas forward anchorSlot unknown fit fits
       weights stateOk within held heads registered found) fun node mem => ?_
-  obtain ⟨block, found⟩ := known_of_isTreeNode (mem_treeNodes.mp mem)
+  obtain ⟨block, found⟩ := known_of_isTreeNode (mem_viewNodes.mp mem).1
   -- The payload chain of the block is read, as the blocks are those of the store.
   obtain ⟨roots, rootsOk⟩ := OptimisticStore.payloadChain_exists (store := optimistic)
     (sameBlocks ▸ forward.reachable.parentsBelow anchorSlot unknown) (root := node.root)
     (block := block) (sameBlocks ▸ found)
-  by_cases full : node.payloadStatus = .full
+  by_cases full : viewStatus store config node = .full
   · simp [nodeValidity, full, bind, Except.bind, pure, Except.pure]
   · simp [nodeValidity, full, gloas, rootsOk, bind, Except.bind, pure, Except.pure]
 

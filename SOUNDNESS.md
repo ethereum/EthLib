@@ -86,15 +86,15 @@ The report itself also prints the number of rules at each fork.
 <!-- generated: proof-coverage -->
 | Fork | Rules touched | Rules characterized |
 |------|------|------|
-| phase0 | 1396 | 14 |
-| altair | 1414 | 14 |
-| bellatrix | 1425 | 14 |
-| shapella | 1435 | 14 |
-| dencun | 1448 | 14 |
-| pectra | 1472 | 14 |
-| fusaka | 1478 | 14 |
-| glamsterdam | 1591 | 16 |
-| hegota | 1578 | 16 |
+| phase0 | 1406 | 14 |
+| altair | 1424 | 14 |
+| bellatrix | 1435 | 14 |
+| shapella | 1445 | 14 |
+| dencun | 1458 | 14 |
+| pectra | 1482 | 14 |
+| fusaka | 1488 | 14 |
+| glamsterdam | 1601 | 16 |
+| hegota | 1588 | 16 |
 <!-- end generated -->
 
 ### Merkle trees
@@ -8689,6 +8689,7 @@ The events of the fork choice are in `Consensus/BeaconApi/ChainEvents.lean` (#20
 `chainEvents_head` shows that a head event names the head of the later store and the fork of the epoch of its block, and `chainEvents_dependent_roots_duties` that its two dependent roots are those of the attester duties of its epoch and of the next one, read from the head state; the second needs the next epoch to fit in 64 bits.
 `computeEpochAtSlot_succ_lt` shows that it does for every slot when an epoch has at least two slots.
 The payload status and the version of a head event follow the fork of the head block, not that of the store, whose clock may be past it.
+The payload status is the one that the debug view gives the head node.
 `headEvent_fork` shows that a head event takes the fork of the epoch of its head block.
 `headEvent_full_before_gloas` shows that a head block before Gloas reads `full`, and `headEvent_fulu_head` that a Fulu head block reads `full` with the version `fulu`, also in a Gloas store.
 The source does not name the version of a head event; EthLib reads it as the fork of the head block.
@@ -8778,14 +8779,35 @@ The execution layer of the export accepts every payload, so no event there is op
 The `attestation` example is checked without its committee bits, before Electra.
 
 The debug answers show the tree of the fork choice and its leaves (`Consensus/BeaconApi/Debug.lean`).
-`mem_treeNodes` (`Consensus/Proofs/BeaconApi/Debug.lean`) shows that the listed nodes are exactly the nodes of the tree, and `nodeViews_nodes` shows that the views follow that list, by root and status as the API names them: one per block before Gloas, and from Gloas the pending and empty nodes of each block, with the full node once its payload is verified.
+`mem_treeNodes` (`Consensus/Proofs/BeaconApi/Debug.lean`) shows that the listed nodes are exactly the nodes of the tree.
+The view decides each node by the fork of its block, which is the fork of the epoch of its slot.
+The fork of the store does not decide it, since the clock of the store may be past that fork.
+The API shows every node of a block from Gloas, and only the pending node of a block before Gloas, which it calls full; `mem_viewNodes` states it.
+`nodeViews_nodes` shows that the views follow those nodes, by root and by status as the API names them.
+`nodeViews_block` gives the statuses of the views of one block.
+`nodeViews_preGloas_block` shows that a block before Gloas has exactly one view, and that it is full, in a store of any fork, as the source says.
+`nodeViews_gloas_block` shows that a block from Gloas, in a store from Gloas, has its pending and empty views, and its full view once its payload is verified.
 `treeParent_eq_some_iff` shows that a node of the tree names another as its parent exactly when that node is in the tree and the store gives the first as one of its children.
-`nodeView_parent` shows that a view reports that parent, by root and by status.
-`nodeViews_preGloas_full` shows that before Gloas the views are one per block, and that each has the status full, as the source says.
-`chainHeads_head` shows that when some leaf below the justified block is viable, the block of the head is among the chain heads.
-`mem_chainHeads_iff` describes the list exactly: a root is listed exactly when one of its nodes is a leaf of the tree, and `chainHeads_nodup` that each root is listed once.
-`nodeView_ptcCounts` shows that the three counts of the payload committee in a view are those of its block, so every node of one block has the same counts.
-`ptcCounts_le` bounds each count by the size of the committee, and puts the votes for on time among the recorded votes; `ptcCounts_preGloas` gives zero before Gloas.
+`nodeView_parentStatus` shows that a view reports the status of its parent as the API names it.
+`viewParentStatus_preGloas` shows that a parent block before Gloas is its single full node.
+`viewParentStatus_gloas` shows that from Gloas the status is that of the parent node in the tree, or null when the tree lacks it.
+`nodeView_parentRoot` shows that a shown view gives the root of the block of its parent node.
+`nodeViews_preGloas_full` shows that in a store before Gloas the views are one per block, and that each has the status full.
+The counts of the payload committee, the execution block hash and the validity of a view also follow the fork of its block.
+`nodeView_execution` shows that the block hash and the validity of a view read the status that the API names.
+So the full view of a block before Gloas ends at the payload of the block.
+The heads endpoint reads the optimistic flag of a head at that status too.
+In a store from Gloas, EthLib reads that payload hash from the bid of the block, since the store holds every block in the Gloas form.
+The heads endpoint lists the leaves of the tree that the view shows.
+A node of a block from Gloas is a leaf when it has no child in the tree; the single node of a block before Gloas is a leaf when no block builds on that block.
+`mem_chainHeads_iff` describes the list exactly: a root is listed exactly when one of its shown nodes is such a leaf, and `chainHeads_nodup` that each root is listed once.
+`chainHeads_preGloas_parent` shows that a block before Gloas that another block builds on is no chain head, in a store of any fork.
+`chainHeads_head` shows that when some leaf below the justified block is viable, the block of the head is among the chain heads, in a store before Gloas, for a head block from Gloas, or for a head block that no block builds on.
+At the Gloas fork, a block of Gloas can build on the full node of a block before Gloas, which the tree of the store never holds.
+The head of the store can then be the empty node of that earlier block, while the view shows the later block as its child; that block is then the chain head instead.
+`nodeView_ptcCounts` shows that the three counts of the payload committee in a view are those of its block, zero for a block before Gloas, so every node of one block has the same counts.
+`ptcCounts_le` bounds each count by the size of the committee, and puts the votes for on time among the recorded votes.
+`ptcCounts_preGloas` gives zero in a store before Gloas, and `ptcCounts_preGloas_block` for a block before Gloas in a store of any fork.
 `forkChoiceResponse_exists_ok` (`Consensus/Proofs/BeaconApi/DebugReachable.lean`) shows that before Gloas the fork choice answer never gets code 500 on a store that the handlers build with a forward clock.
 It takes the hypotheses of `getHead_exists` except the viable nodes.
 They are the state of the justified checkpoint, the bounds on its stake and on the boost, an epoch of at least one slot, and the two facts on the anchor block and the blocks of the store.
@@ -8798,6 +8820,7 @@ By their definitions, the weights of the head computation then fail, and so does
 The source has the same gap, reported as [consensus-specs#5865](https://github.com/ethereum/consensus-specs/issues/5865); EthLib keeps the reading of the source until it is settled.
 The Python suite (`bindings/python/tests/consensus/test_beacon_api_debug.py`) builds the stores of pinned fork choice cases of Capella, Deneb and Gloas.
 It checks the blocks, slots and parent roots against the bytes of the cases, the checkpoints, the full nodes and the committee counts against their steps and checks, the heads before Gloas against the blocks without children, and the validity of an optimistic block.
+It also replays a Gloas case with the Gloas fork one epoch later, and checks that each of its blocks then has a single full view.
 It checks that the weights before Gloas lead from the justified block to the head of the case.
 
 The syncing answer reads the head of the fork choice and the clock of the store (`Consensus/BeaconApi/Syncing.lean`).
