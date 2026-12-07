@@ -9,6 +9,12 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, `sstore_write_net`, `sstore_clear_net`, `sstore_net` and `sstore_state_net` (`Execution/Proofs/Evm/Instructions/StorageNetMetering.lean`) state the net metering of SSTORE by EIP-8038, over any list of writes of one transaction to one slot.
+  From Glamsterdam, net of their accesses and of the refunds of restoring writes, the writes pay the write price once when the last value differs from the original value.
+  The state gas nets to one new slot when a zero slot ends nonzero.
+  From Istanbul, the refund to clear a slot nets to one refund when a nonzero slot ends at zero.
+  The writes are those that stay: the writes of a frame that reverts are out of scope.
+
 - In Lean, `runBalanceRiseWithin_of_gainBudget` (`Consensus/Proofs/ForkChoice/FastConfirmation/MarginRise.lean`) states that before Gloas, under the direct-safety guard at the source, the unslashed effective rise of every run within four epochs is at most `gainBudget` read at the source, for the window through four epochs after it.
   `runDriftReserve_of_guard` (same file) gives the margin drift reserve from the guard, with `runFallWithin_of_drift` for the fall; only the new assumption `RunSlashedRiseWithin` remains.
 
