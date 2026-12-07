@@ -2295,6 +2295,18 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, the head event reads its payload status and its version from the fork of its head block, no longer from the fork of the store.
+  The Beacon API asks a head block before Gloas to read `full`.
+  Before this fix, a Fulu head in a Gloas store could read `empty` or `pending`.
+  Its version, which the source leaves open, now follows the head block too.
+  `HeadEvent` (`Consensus/BeaconApi/ChainEvents.lean`) gains the field `fork`, the fork of the epoch of the head block, and `headEvent` takes the configuration as its first argument.
+  `ChainEvent.data` and `ChainEvent.toApiEvent` drop their fork argument, since only the head event wrote it, and `ChainEvent.headFields` (new) gives the fields of a head event.
+  `chainEvents_head` (`Consensus/Proofs/BeaconApi/ChainEvents.lean`) also states the fork of the event.
+  `headEvent_fork` (new) shows that the event takes the fork of the epoch of its head block.
+  `headEvent_full_before_gloas` (new) shows that a head block before Gloas reads `full`, whatever the fork of the store.
+  `headEvent_fulu_head` (new) shows that a Fulu head block reads `full` with the version `fulu`, so also in a Gloas store.
+  Migration: pass the configuration to `headEvent`, and call `toApiEvent` and `data` with no fork.
+
 - In Lean, a lemma of the fast confirmation rule's pin drift bounds a key that exited before the finalized state, and that C slashes and R does not slash recently, at every fork; its callers still take Electra as a premise for their other steps (part of [#2056](https://github.com/ethereum/EthLib/issues/2056)).
   `PinDrift.Internal.registry_exited` (`Consensus/Proofs/ForkChoice/FastConfirmation/PinDriftBound/ActiveRise.lean`) drops its premise `.pectra ≤ fork`; before Electra the key is exited and slashable at R, and its bound holds its cap.
   `PinTerms.exitedCap` (new, `Consensus/Proofs/ForkChoice/FastConfirmation/QuorumReserve.lean`) is a key's cap before Electra when `PinTerms.exitedSlashable` holds, and zero otherwise and from Electra.
