@@ -8438,7 +8438,7 @@ The sync committee rewards of a block are in the same module, read from the stat
 `syncCommitteeRewards_balance_of_proposer` shows that the proposer moves by its reward plus its share of the reward of each seat that signed.
 Both assume that the balance covers the participant reward once per seat of the member, since a balance stops at zero.
 `syncCommitteeRewardsResponse_ok` shows that an answer comes only from a state of Altair to Heze, and lists the rewards of the request; `syncCommitteeRewardsResponse_of_lt_altair` shows code 400 before Altair.
-`syncCommitteeRewardsResponse_of_not` shows code 400 at every other fork.
+`syncCommitteeRewardsResponse_of_not` shows code 400 before Altair and from PQ.
 The Python suite (`bindings/python/tests/consensus/test_beacon_api_sync_rewards.py`) checks each reward against the balances of the pinned sync aggregate vectors, the proposer with its share.
 It checks the selection of named members once each, by index or key, and code 400 for an invalid identifier and for a state before Altair.
 

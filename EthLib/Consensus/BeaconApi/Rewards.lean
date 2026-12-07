@@ -438,7 +438,7 @@ def syncCommitteeRewardsResponse (state : BeaconState preset fork)
     return { data := .arr (entries.map (·.toJson)).toArray }
   -- A state before Altair, whose block has no sync aggregate: code 400 with the source's example.
   --
-  -- So does a state from PQ, whose state has no sync committee.
+  -- From PQ the state has no sync committee and the endpoint returns the same error.
   --
   -- EthLib's choice, since the source does not say what such a block gives.
   else throw invalidSyncRewardsRequest
