@@ -883,6 +883,14 @@ private theorem advanceSlot (valid : Invariant state)
       rw [UInt64.le_iff_toNat_le, getCurrentEpoch_toNat, getCurrentEpoch_toNat]
       exact Nat.div_le_div_right (by rw [kept, run.next_toNat]; omega))))
 
+private theorem processParentExecutionPayload {gloas : .glamsterdam ≤ fork}
+    {body : BeaconBlockBody preset fork}
+    (ok : Consensus.processParentExecutionPayload config checks state gloas body = .ok after) :
+    Kept config state after :=
+  processParentExecutionPayload_step_of (Kept config) refl (fun one two => one.trans two)
+    (fun frame same => of_data (congrArg (·.data) same) frame.finalized frame.slot)
+    processWithdrawalRequest processConsolidationRequest ok
+
 private theorem blockHeader {block : BeaconBlock preset fork}
     (ok : processBlockHeader state block = .ok after) : Kept config state after := by
   obtain ⟨_, _, rfl⟩ := processBlockHeader_eq ok
@@ -904,15 +912,10 @@ Each step that keeps the validators keeps the order, and so does each validator 
 private theorem processBlock {block : BeaconBlock preset fork}
     (ok : Consensus.processBlock config checks engine state block = .ok after) :
     Kept config state after := by
-  have keep {a b : BeaconState preset fork} (frame : BlockFrame a b)
-      (same : b.validators = a.validators) : Kept config a b :=
-    of_data (congrArg (·.data) same) frame.finalized frame.slot
   obtain ⟨input, last, started, operated, -, synced⟩ := processBlock_operationsInput ok
   have head : Kept config state input :=
     OperationsInput.step_of (Kept config) refl (fun one two => one.trans two)
-      (fun _ paid => processParentExecutionPayload_step_of (Kept config) refl
-        (fun one two => one.trans two)
-        keep processWithdrawalRequest processConsolidationRequest paid)
+      (fun _ paid => processParentExecutionPayload paid)
       blockHeader
       (fun _ executed => of_data (congrArg (·.data) (processBlockExecution_validators executed))
         (frame_processBlockExecution executed).finalized
@@ -1019,6 +1022,13 @@ theorem applyPendingDeposit {deposit : PendingDeposit} (holds : ActivationExitOr
     (ok : Consensus.applyPendingDeposit config checks state deposit = .ok after) :
     ActivationExitOrder after :=
   (Kept.applyPendingDeposit ok).1 holds
+
+/-- From Gloas, the payload of the parent keeps the order. -/
+theorem processParentExecutionPayload {gloas : .glamsterdam ≤ fork}
+    {body : BeaconBlockBody preset fork} (holds : ActivationExitOrder state)
+    (ok : Consensus.processParentExecutionPayload config checks state gloas body = .ok after) :
+    ActivationExitOrder after :=
+  (Kept.processParentExecutionPayload ok).1 holds
 
 end ActivationExitOrder
 

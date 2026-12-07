@@ -2258,6 +2258,16 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, the cap steps of `Transition/ValidatorStep.lean` keep the queues of the validators assigned at every fork.
+  The `proposers` and `targets` fields of `Internal.CapStep` drop their premise that the later state is before Gloas.
+  From Gloas the upgrade carries the lookahead and both queues, and the payload of the parent runs the requests of the execution layer, as the operations did before.
+  `Internal.CapStep.block` drops its premise that the fork is before Gloas from all four of its block facts: the partial withdrawals stay assigned, an unassigned key keeps its funded effective balance, the charge of the keys not yet active does not grow, and a scheduled key keeps its reserve.
+  `Internal.CapStep.upgrade` drops the premise from its facts on queued partial withdrawals and on unassigned keys, and `Internal.CapStep.run` from the one on queued partial withdrawals.
+  `Internal.CapStep.proposerSlashing` and `Internal.CapStep.attesterSlashing` drop it from the charge.
+  A caller that passed `early` there drops that argument.
+  `Internal.CapStep.slashed_exit_assigned`, `PotentialShape.of_capStep` and `PotentialRise.of_capStep` take the stronger cap step; every cap step that the library builds provides it.
+  `ActivationExitOrder.processParentExecutionPayload` (new, `ActivationExitOrder.lean`) keeps the order of activations and exits across the payload of the parent, and `upgradeToGloas_proposerLookahead` and `upgradeToGloas_pendingPartialWithdrawals` (new, `Upgrade.lean`) state that the Gloas upgrade keeps the lookahead and the queued partial withdrawals.
+
 - In Lean, `PinDrift.Internal.stakeCeilingAt_mono` and `total_within_guard` no longer take `electra`, and `total_band_of_guard` takes `pinGuardAt` in place of `electra` and the a priori guard; `pinGuardAt_of_electra` gives it from Electra.
 
 - In Lean, `step_balance_le_events` (`Consensus/Proofs/ForkChoice/FastConfirmation/PinDriftBound/Keys.lean`) drops its unused hypothesis that the fork is before Gloas: the balance events of a step chain at every fork since `Step.balanceChain` lost that hypothesis.

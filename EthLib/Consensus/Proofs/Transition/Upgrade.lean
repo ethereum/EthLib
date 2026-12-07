@@ -763,6 +763,29 @@ theorem upgradeToGloas_kept {pre : BeaconState preset .fusaka}
   obtain ⟨⟨builders, pending, rfl⟩, -⟩ := onboardBuildersFromPendingDeposits_spec onboarded
   exact ⟨rfl, rfl, rfl⟩
 
+/-- The upgrade of a Fulu state keeps its lookahead of proposers. -/
+theorem upgradeToGloas_proposerLookahead {pre : BeaconState preset .fusaka}
+    {after : BeaconState preset .glamsterdam}
+    (computed : upgradeToGloas config checks pre = .ok after) :
+    after.proposerLookahead (by decide) = pre.proposerLookahead (by decide) := by
+  unfold upgradeToGloas at computed
+  obtain ⟨root, -, rest⟩ := bind_ok_iff.mp computed
+  obtain ⟨window, -, onboarded⟩ := bind_ok_iff.mp rest
+  obtain ⟨⟨builders, pending, rfl⟩, -⟩ := onboardBuildersFromPendingDeposits_spec onboarded
+  rfl
+
+/-- The upgrade of a Fulu state keeps its queue of partial withdrawals. -/
+theorem upgradeToGloas_pendingPartialWithdrawals {pre : BeaconState preset .fusaka}
+    {after : BeaconState preset .glamsterdam}
+    (computed : upgradeToGloas config checks pre = .ok after) :
+    (after.pendingPartialWithdrawals (by decide)).data =
+      (pre.pendingPartialWithdrawals (by decide)).data := by
+  unfold upgradeToGloas at computed
+  obtain ⟨root, -, rest⟩ := bind_ok_iff.mp computed
+  obtain ⟨window, -, onboarded⟩ := bind_ok_iff.mp rest
+  obtain ⟨⟨builders, pending, rfl⟩, -⟩ := onboardBuildersFromPendingDeposits_spec onboarded
+  rfl
+
 /-- The upgrade of a Fulu state keeps a sublist of its pending deposits, in their order.
 
 The deposits that leave the queue fund a builder, top one up, or are dropped. -/
