@@ -9,6 +9,10 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, two conflicting finalized checkpoints keep the margin of the weak subjectivity period from Electra at every fork, also past Gloas, less two thirds of an a priori excess (for [#1451](https://github.com/ethereum/EthLib/issues/1451)).
+  `source_safety_of_weakSubjectivityPeriod_gloas` (new, `Consensus/Proofs/DirectSafety/WeakSubjectivity.lean`) reads the a priori drift `forkDrift`, with the weighted churn of the period from Gloas and the balance churn before it; past Gloas it asks for at most `2^40` keys at the end of each run.
+  `aprioriExcess` (new) is that drift less three churns per epoch of the window; while the guard holds it grows with the window, since the drift charges at least five exit churns and five consolidation churns per epoch, plus penalties and rounding.
+
 - In Lean, before Electra the departure charges of a run number at most the count churn of a window (for [#2056](https://github.com/ethereum/EthLib/issues/2056)).
   `pre_electra_charges_count_le_window` (new, `Consensus/Proofs/Transition/DepartureQueue/PreElectra.lean`) bounds the charges whose exit epoch is at most `high` by the epochs of the window times the larger of one and the count churn of `bound` keys; `pre_electra_charges_le_window` now reads its amount bound from the same count.
 

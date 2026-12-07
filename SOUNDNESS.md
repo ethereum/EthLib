@@ -6715,6 +6715,21 @@ There EthLib's Phase 0 period counts the churn of validators alone; with small b
 The source takes the longer of the churn and the top-up epochs (see the Phase 0 period above), so the theorem does not cover the extra epochs of the source's period.
 It also assumes that `MAX_EFFECTIVE_BALANCE` is a whole number of ether, as on both presets.
 `churn_le_of_computeWeakSubjectivityPeriod_lt_electra` (`Proofs/WeakSubjectivity.lean`) gives the arithmetic: the epochs of churn move at most a twentieth of the total.
+`source_safety_of_weakSubjectivityPeriod_gloas` (`DirectSafety/WeakSubjectivity.lean`) gives the margin from Electra at every fork, also past Gloas, where the balance replay stops.
+It reads the a priori drift `forkDrift x high` of `AccountableOrHashEvidence.aprioriFork` in place of the source envelope.
+From Gloas, its churn `c` is the weighted churn of the period, and before Gloas the balance churn.
+Its only premise specific to Gloas is a registry of at most `2^40` keys at the end of each run; unlike the Electra form, it does not ask the runs to end before Gloas.
+It gives `100 U <= 300 A + 3 SAFETY_DECAY T + 200 E`, where `E`, `aprioriExcess`, is the a priori drift less three churns `c` per epoch of the window.
+It is `AccountableOrHashEvidence.aprioriFork` with three churns per epoch charged to the budget of the period, so the margin is whole only when the excess is zero.
+When the a priori guard fails, the excess is the unslashed stake less the churns, and the bound says nothing.
+The excess is large.
+The a priori drift charges departures twice and gains three times, each at the churns of the stake ceiling, so from Gloas at least five exit churns and five consolidation churns per epoch.
+Three weighted churns are about two exit churns, one activation churn and three consolidation churns.
+The drift also charges window penalties and rounding, which grow faster than the window.
+So, while the guard holds, the excess grows with the window.
+At 34 million ether on mainnet, an estimate outside Lean gives a linear charge of 7846 ether per epoch against 3884 for three weighted churns.
+With the penalties and the rounding of the formula, the drift reaches `3 SAFETY_DECAY / 200` of the stake after about 300 epochs, against about 1313 epochs of churn in the period.
+A sharper margin past Gloas needs the balance replay through Gloas, so that the source envelope of the events reaches it.
 
 `accountable_safety_apriori` (`DirectSafety/Apriori.lean`) replaces the observed drift by `drift x high`.
 Its definitions are in the namespace `DirectSafety.Apriori`.
