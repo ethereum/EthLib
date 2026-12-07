@@ -332,7 +332,7 @@ theorem registry_exited
     rcases positive credited with sharedSync | sync | cons
     · simp only [sharedSync, ↓reduceIte]
       omega
-    · have gross := Internal.syncCr_gross electra h.early tailC highC
+    · have gross := Internal.syncCr_gross h.early tailC highC
         replayedC i sync
       unfold Internal.bandC
       split_ifs <;> omega
@@ -377,7 +377,6 @@ theorem registry_exited
 
 Or a consolidation of X, a seat debit or R's slashing takes it. -/
 private theorem unit_gate (h : Setting config checks g split fin pulled anc counted V)
-    (electra : .pectra ≤ fork)
     (tailC : Run config checks ⟨fork, split⟩ ⟨fork, counted⟩) (highC : ℕ)
     {eventsC : List (BalanceEvent preset)} (replayedC : tailC.balanceEvents highC = .ok eventsC)
     (events eventsF : List (BalanceEvent preset)) (v : ValidatorIndex) {cred : ℕ}
@@ -397,7 +396,7 @@ private theorem unit_gate (h : Setting config checks g split fin pulled anc coun
           replayedC)))
   by_cases seat : 0 < Internal.syncCr eventsC v.toNat
   · left
-    have := Internal.syncCr_gross electra h.early tailC highC replayedC
+    have := Internal.syncCr_gross h.early tailC highC replayedC
       v.toNat seat
     simp only [Internal.creditedKey, decide_eq_true_eq]
     omega
@@ -545,7 +544,7 @@ theorem budget_units (h : Setting config checks g split fin pulled anc counted V
         v.toNat cred →
       Internal.creditedKey tailC highC v = true ∨ v ∈ Co ∪ (A ∪ B) ∪ Sl := by
     intro v cred inAll source positive
-    rcases unit_gate h electra tailC highC replayedC events eventsF v source positive with
+    rcases unit_gate h tailC highC replayedC events eventsF v source positive with
       credit | consolidated | debitF | debitR | slashed
     · exact .inl credit
     · exact .inr (Finset.mem_union_left _ (Finset.mem_union_left _
@@ -716,7 +715,6 @@ A key's induced leak is that of its debited increments and of its penalty's incr
 
 The slashing allowance counts keys slashed by R after the finalized epoch. -/
 private theorem syncLeak_of_envelope (h : Setting config checks g split fin pulled anc counted V)
-    (electra : .pectra ≤ fork)
     (perPos : 1 ≤ (pinTerms config pulled anc fin).perIncrement)
     (fromFin : Run config checks ⟨fork, fin⟩ ⟨fork, split⟩)
     (tail : Run config checks ⟨fork, split⟩ ⟨fork, pulled⟩)
@@ -782,7 +780,7 @@ private theorem syncLeak_of_envelope (h : Setting config checks g split fin pull
     refine Finset.sum_le_sum fun v _ => ?_
     rw [ha, List.map_append, List.sum_append]
     exact Nat.mul_div_le _ _).trans
-    ((Internal.syncDebits_window_le h electra (fromFin.append tail) (Nat.le_succ _) appended
+    ((Internal.syncDebits_window_le h (fromFin.append tail) (Nat.le_succ _) appended
         W).trans
       (Nat.mul_le_mul_right _ (Nat.mul_le_mul_right _ (Nat.mul_le_mul_right _ epochs))))
   have hS : ∑ v ∈ W, s v ≤ (pinTerms config pulled anc fin).slashedR := by
@@ -2039,7 +2037,7 @@ private theorem key_core_frozen_from (h : Setting config checks g split fin pull
         omega
       · omega
     have noSeat : ¬ 0 < Internal.syncCr eventsC v.toNat := fun pos => by
-      have := Internal.syncCr_gross electra h.early tailC highC replayedC
+      have := Internal.syncCr_gross h.early tailC highC replayedC
         v.toNat pos
       omega
     unfold Internal.syncCr at noSeat
@@ -2653,12 +2651,12 @@ theorem budget_syncLeak (h : Setting config checks g split fin pulled anc counte
           (fun u foundU => by
             rw [Array.getElem?_eq_none createdV] at foundU
             contradiction) slashedLate late z inPath
-  have whole := syncLeak_of_envelope h electra perPos fromFin tail replayedF' replayed'
+  have whole := syncLeak_of_envelope h perPos fromFin tail replayedF' replayed'
     (stayingKeys pulled counted V ∪ previousOnlyKeys counted V ∪ joinedKeys pulled counted ∪
         newlySlashed
       pulled counted split ∪ Kc)
     envelope
-  have scOnly := syncLeak_of_envelope h electra perPos fromFin tail replayedF' replayed'
+  have scOnly := syncLeak_of_envelope h perPos fromFin tail replayedF' replayed'
     (newlySlashed pulled counted split)
     (fun v member => envelope v (Finset.mem_union_left _ (Finset.mem_union_right _ member)))
   have weights := Internal.weighted_le (fun v : ValidatorIndex =>
