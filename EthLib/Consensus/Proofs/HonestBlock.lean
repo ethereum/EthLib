@@ -440,11 +440,11 @@ private theorem processBlock_honestBlock_of_attested [LawfulSszType (BeaconBlock
     (executes : fork < .glamsterdam → ∀ headed, processBlockHeader state block = .ok headed →
       ∀ bellatrix : .bellatrix ≤ fork, ∃ executed,
         processBlockExecution config .bls engine headed block.body bellatrix = .ok executed)
-    (withdrawalsReady : ∀ gloas : .glamsterdam ≤ fork,
-      (block.body.signedExecutionPayloadBid gloas).message.parentBlockHash =
-          (state.latestExecutionPayloadBid gloas).blockHash ∨
-        isParentBlockFull state gloas = true →
-      preset.WithdrawalsFit ∧ WithdrawalsReady state gloas)
+    (withdraws : ∀ (gloas : .glamsterdam ≤ fork) (parented headed : BeaconState preset fork),
+      processParentExecutionPayload config .bls state gloas block.body = .ok parented →
+      processBlockHeader parented block = .ok headed → ∃ withdrawn,
+        processWithdrawals headed (Nat.le_trans (by decide) gloas)
+          (fun before => absurd gloas (Nat.not_le_of_lt before)) = .ok withdrawn)
     (syncKeys : ∀ pubkey ∈ (state.currentSyncCommittee altair).value.pubkeys.toList,
       ∃ validator ∈ state.validators.data.toList, validator.pubkey = pubkey)
     (roots : preset.RootsReachPreviousEpoch)
@@ -476,8 +476,7 @@ private theorem processBlock_honestBlock_of_attested [LawfulSszType (BeaconBlock
   -- The steps before the operations pass, and keep what the attestations and deposits read.
   obtain ⟨input, computed, proposerI, kept, indexI, eth1I, pendingI, scoresI⟩ :=
     stateBeforeOperations_honestBlock_deposits apart honestBlock
-      ⟨proposer, found, pubkey, notSlashed⟩ fresh votesRoom periodFits sized executes
-      withdrawalsReady
+      ⟨proposer, found, pubkey, notSlashed⟩ fresh votesRoom periodFits sized executes withdraws
   have holdsI := kept.budget _ _ holds
   have slotI := kept.slot
   have validatorsI := kept.validators
@@ -687,12 +686,9 @@ It needs these facts:
 - Before Gloas the execution part of the block must pass after its header, an assumption.
 - From Gloas the body must be sized, so that it has a root.
   Its lists have no limit in their type, so the size is not automatic.
-- From Gloas, after a full parent, the state must meet the conditions of the withdrawals.
-  The invariant of the transition gives four of them and the builder debt one.
-  The sizes of the registries and of the partial queue are assumptions.
-  So are the room of the withdrawal index and the builders that the queue names.
-  The preset must leave room for the withdrawals of one payload.
-  Without a full parent the withdrawals do nothing, so nothing is asked then.
+- From Gloas the withdrawals must pass after the parent payload and the header, an assumption.
+  A parent with no payload skips them, so only a full parent can fail them.
+  Conditions on the state before the block give it, by a proved lemma.
 - Each key of the current sync committee must be the key of a validator.
 - The attestations are built on the state at the slot, with the checks of the attestation step.
 - From Gloas the index of each vote is its payload vote, below 2.
@@ -748,11 +744,11 @@ theorem processBlock_honestBlock [LawfulSszType (BeaconBlockBody preset fork)]
     (executes : fork < .glamsterdam → ∀ headed, processBlockHeader state block = .ok headed →
       ∀ bellatrix : .bellatrix ≤ fork, ∃ executed,
         processBlockExecution config .bls engine headed block.body bellatrix = .ok executed)
-    (withdrawalsReady : ∀ gloas : .glamsterdam ≤ fork,
-      (block.body.signedExecutionPayloadBid gloas).message.parentBlockHash =
-          (state.latestExecutionPayloadBid gloas).blockHash ∨
-        isParentBlockFull state gloas = true →
-      preset.WithdrawalsFit ∧ WithdrawalsReady state gloas)
+    (withdraws : ∀ (gloas : .glamsterdam ≤ fork) (parented headed : BeaconState preset fork),
+      processParentExecutionPayload config .bls state gloas block.body = .ok parented →
+      processBlockHeader parented block = .ok headed → ∃ withdrawn,
+        processWithdrawals headed (Nat.le_trans (by decide) gloas)
+          (fun before => absurd gloas (Nat.not_le_of_lt before)) = .ok withdrawn)
     (syncKeys : ∀ pubkey ∈ (state.currentSyncCommittee altair).value.pubkeys.toList,
       ∃ validator ∈ state.validators.data.toList, validator.pubkey = pubkey)
     (roots : preset.RootsReachPreviousEpoch)
@@ -809,8 +805,7 @@ theorem processBlock_honestBlock [LawfulSszType (BeaconBlockBody preset fork)]
     built.length_eq.symm
   obtain ⟨after, attested, marked, processed, carried⟩ := processBlock_honestBlock_of_attested
     altair apart honestBlock ⟨proposer, found, pubkey, unslashed _ found⟩ fresh
-    votesRoom periodFits proven registryRoom pendingRoom scores sized executes withdrawalsReady
-    syncKeys
+    votesRoom periodFits proven registryRoom pendingRoom scores sized executes withdraws syncKeys
     roots slotRoom increment scaled incrementLe holds participation (by rw [lengths]; exact room)
     (fun preElectra before => by rw [lengths]; exact depositRoom preElectra before)
     (fun gloas => by
@@ -916,7 +911,7 @@ From Gloas the proposer builds its own payload, and the parent payload carries n
 
 Before Gloas the execution part of the block must pass on the state after its header, an assumption.
 
-From Gloas the body must be sized, and the withdrawals need their conditions after a full parent.
+From Gloas the body must be sized and the withdrawals must pass, as for honest attestations.
 
 Each deposit has a Merkle proof to the deposit root of the state, at its index.
 
@@ -973,11 +968,11 @@ theorem processBlock_honestBlock_honestSlotAggregate [LawfulSszType (BeaconBlock
     (executes : fork < .glamsterdam → ∀ headed, processBlockHeader state block = .ok headed →
       ∀ bellatrix : .bellatrix ≤ fork, ∃ executed,
         processBlockExecution config .bls engine headed block.body bellatrix = .ok executed)
-    (withdrawalsReady : ∀ gloas : .glamsterdam ≤ fork,
-      (block.body.signedExecutionPayloadBid gloas).message.parentBlockHash =
-          (state.latestExecutionPayloadBid gloas).blockHash ∨
-        isParentBlockFull state gloas = true →
-      preset.WithdrawalsFit ∧ WithdrawalsReady state gloas)
+    (withdraws : ∀ (gloas : .glamsterdam ≤ fork) (parented headed : BeaconState preset fork),
+      processParentExecutionPayload config .bls state gloas block.body = .ok parented →
+      processBlockHeader parented block = .ok headed → ∃ withdrawn,
+        processWithdrawals headed (Nat.le_trans (by decide) gloas)
+          (fun before => absurd gloas (Nat.not_le_of_lt before)) = .ok withdrawn)
     (syncKeys : ∀ pubkey ∈
         (state.currentSyncCommittee (Nat.le_trans (by decide) electra)).value.pubkeys.toList,
       ∃ validator ∈ state.validators.data.toList, validator.pubkey = pubkey)
@@ -1039,8 +1034,8 @@ theorem processBlock_honestBlock_honestSlotAggregate [LawfulSszType (BeaconBlock
   obtain ⟨after, attested, marked, processed, carried⟩ := processBlock_honestBlock_of_attested
     altair apart honestBlock ⟨proposer, found, pubkey, unslashed _ found⟩ fresh
     votesRoom periodFits proven registryRoom (fun _ before => pendingRoom before) scores
-    sized executes withdrawalsReady syncKeys roots slotRoom increment scaled
-    incrementLe holds participation (by rw [lengths]; exact room)
+    sized executes withdraws syncKeys roots slotRoom increment scaled incrementLe holds
+    participation (by rw [lengths]; exact room)
     (fun preElectra => absurd electra (Nat.not_le_of_lt preElectra))
     (fun gloas => by
       have := counted gloas

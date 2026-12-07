@@ -131,7 +131,9 @@ structure ProposalConditions (config : Config) (honest : Finset ValidatorIndex)
 
   That is an assumption, on the execution layer and on the deposit data.
 
-  From Gloas it also assumes the sizes of the body and of the state after.
+  From Gloas it also assumes the withdrawals, and the sizes of the body and of the state after.
+
+  Conditions on the state give the withdrawals after a full parent, by a proved lemma.
 
   Before Gloas, its execution part passes on the state after its header.
 
@@ -142,7 +144,7 @@ structure ProposalConditions (config : Config) (honest : Finset ValidatorIndex)
   From Gloas it also meets these conditions.
 
   - Every count of its body fits in 256 bits, since the body is a progressive container.
-  - After a full parent the state meets the conditions under which the withdrawals pass.
+  - The withdrawals pass after its parent payload and its header; only a full parent can fail them.
   - Every count of the state after it fits in 256 bits, an assumption, so that it has a root. -/
   complete : ∀ attestations : List (Attestation preset fork),
     attestations.length ≤ (parameters preset fork).MAX_ATTESTATIONS.toNat →
@@ -169,11 +171,11 @@ structure ProposalConditions (config : Config) (honest : Finset ValidatorIndex)
           (state.validators.data.size * (64 * preset.baseRewardCeiling) / 448) +
         ((block.body.deposits before).data.toList.map (·.data.amount.toNat)).sum < 2 ^ 64) ∧
       (.glamsterdam ≤ fork → Sized block.body) ∧
-      (∀ gloas : .glamsterdam ≤ fork,
-        (block.body.signedExecutionPayloadBid gloas).message.parentBlockHash =
-            (state.latestExecutionPayloadBid gloas).blockHash ∨
-          isParentBlockFull state gloas = true →
-        preset.WithdrawalsFit ∧ WithdrawalsReady state gloas) ∧
+      (∀ (gloas : .glamsterdam ≤ fork) (parented headed : BeaconState preset fork),
+        processParentExecutionPayload config .bls state gloas block.body = .ok parented →
+        processBlockHeader parented block = .ok headed → ∃ withdrawn,
+          processWithdrawals headed (Nat.le_trans (by decide) gloas)
+            (fun before => absurd gloas (Nat.not_le_of_lt before)) = .ok withdrawn) ∧
       (.glamsterdam ≤ fork → ∀ after, processBlock config .bls engine state block = .ok after →
         Sized after)
 
@@ -550,7 +552,7 @@ theorem exists_honestBlock_gathersVotes [LawfulSszType (BeaconBlockBody preset f
       rw [ite_eq_left electra, Nat.mul_one] at capacity
       exact datasLength.trans capacity
     obtain ⟨engine, block, honestBlock, carried, executes, proven, registryRoom, pendingRoom,
-      -, bodySized, withdrawalsReady, afterSized⟩ :=
+      -, bodySized, withdraws, afterSized⟩ :=
         conditions.complete attestations (by rw [attestationsLength]; exact lengthFits)
     have proposerIs := proposerEq block honestBlock
     have honestBlock' : HonestBlock config state (key block.proposerIndex) block := by
@@ -564,8 +566,7 @@ theorem exists_honestBlock_gathersVotes [LawfulSszType (BeaconBlockBody preset f
       have := lengthFits
       simpa only [parameters, ge_iff_le, electra, ↓reduceIte] using this
     obtain ⟨after, processed, flagged⟩ := processBlock_honestBlock_honestSlotAggregate
-      (datas := datas) (sized := bodySized) (withdrawalsReady := withdrawalsReady)
-      (gloasRoots := gloasRoots)
+      (datas := datas) (sized := bodySized) (withdraws := withdraws) (gloasRoots := gloasRoots)
       (paymentRoom := conditions.paymentRoom) (counted := fun _ => counted)
       (bounded := fun _ data listed committees listedOk => by
         obtain ⟨slot, member, -, rfl⟩ := (datasMem data).mp listed
@@ -732,7 +733,7 @@ theorem exists_honestBlock_gathersVotes [LawfulSszType (BeaconBlockBody preset f
       (state.validators.data.size * (64 * preset.baseRewardCeiling) / 448) lengthFits
     obtain ⟨after, processed, flagged⟩ := processBlock_honestBlock (votes := votes)
       (sized := fun gloas => absurd gloas beforeGloas)
-      (withdrawalsReady := fun gloas => absurd gloas beforeGloas)
+      (withdraws := fun gloas => absurd gloas beforeGloas)
       (gloasRoots := fun gloas => absurd gloas beforeGloas)
       (paymentRoom := fun gloas => absurd gloas beforeGloas)
       (counted := fun gloas => absurd gloas beforeGloas)

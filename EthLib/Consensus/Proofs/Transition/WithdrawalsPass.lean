@@ -21,7 +21,9 @@ The sizes of the registries and of the queue of partial withdrawals are assumpti
 
 So are the room of the withdrawal index and the builders that the queue names.
 
-The step does work only after a full parent, so the theorems ask for the conditions only then.
+The step does work only after a full parent, so the conditions are needed only then.
+
+From them the assumption of the honest block on its withdrawals follows.
 
 [EIP-7732] adds the withdrawals of builders.
 
@@ -45,6 +47,14 @@ A sweep from an index below 2^40 stays below 2^64. -/
 structure Preset.WithdrawalsFit (preset : Preset) : Prop where
   payloadRoom : 0 < preset.MAX_WITHDRAWALS_PER_PAYLOAD.toNat
   sweepFits : 2 ^ 40 + preset.MAX_VALIDATORS_PER_WITHDRAWALS_SWEEP.toNat < 2 ^ 64
+
+/-- The mainnet preset meets the bounds of the withdrawals. -/
+theorem Preset.mainnet_withdrawalsFit : Preset.mainnet.WithdrawalsFit :=
+  ⟨by decide, by decide⟩
+
+/-- The minimal preset meets the bounds of the withdrawals. -/
+theorem Preset.minimal_withdrawalsFit : Preset.minimal.WithdrawalsFit :=
+  ⟨by decide, by decide⟩
 
 /-- From Gloas: each queued builder withdrawal names a builder of the registry. -/
 def BuilderWithdrawalsInside (state : BeaconState preset fork) (gloas : .glamsterdam ≤ fork) :
@@ -1030,7 +1040,9 @@ structure WithdrawalsReady (state : BeaconState preset fork) (gloas : .glamsterd
   partialsFit :
     (state.pendingPartialWithdrawals (Nat.le_trans (by decide) gloas)).data.size < 2 ^ 64
 
-/-- The invariant of the transition gives the conditions before a block, with six more. -/
+/-- The invariant of the transition gives the conditions before a block, with six more.
+
+It serves a caller that holds the invariant. -/
 theorem Invariant.withdrawalsReady {gloas : .glamsterdam ≤ fork} (holds : Invariant state)
     (validatorsFit : state.validators.data.size ≤ 2 ^ 40)
     (buildersFit : (state.builders gloas).data.size ≤ 2 ^ 40)
@@ -1186,5 +1198,34 @@ theorem isParentBlockFull_of_headed {gloas : .glamsterdam ≤ fork}
   rcases processParentExecutionPayload_ok parentOk with ⟨-, -, rfl⟩ | ⟨same, -⟩
   · exact .inr full
   · exact .inl same
+
+/-- From Gloas, the withdrawals of a block pass after its parent payload and its header.
+
+This is the assumption of the honest block on its withdrawals, from conditions on the state.
+
+The preset must meet the bounds of the withdrawals, and the registry must not be empty.
+
+The parent payload must carry no request.
+
+After a full parent the state must meet the conditions before a block. -/
+theorem withdraws_of_ready (fits : preset.WithdrawalsFit) {block : BeaconBlock preset fork}
+    (nonempty : 0 < state.validators.data.size)
+    (empty : ∀ gloas : .glamsterdam ≤ fork,
+      (block.body.parentExecutionRequests gloas).isEmpty gloas = true)
+    (ready : ∀ gloas : .glamsterdam ≤ fork,
+      (block.body.signedExecutionPayloadBid gloas).message.parentBlockHash =
+          (state.latestExecutionPayloadBid gloas).blockHash ∨
+        isParentBlockFull state gloas = true →
+      WithdrawalsReady state gloas) :
+    ∀ (gloas : .glamsterdam ≤ fork) (parented headed : BeaconState preset fork),
+      processParentExecutionPayload config checks state gloas block.body = .ok parented →
+      processBlockHeader parented block = .ok headed → ∃ withdrawn,
+        processWithdrawals headed (Nat.le_trans (by decide) gloas)
+          (fun before => absurd gloas (Nat.not_le_of_lt before)) = .ok withdrawn := by
+  intro gloas parented headed parentOk headedOk
+  cases full : isParentBlockFull headed gloas
+  · exact ⟨_, processWithdrawals_of_parentEmpty _ gloas full⟩
+  · exact ((ready gloas (isParentBlockFull_of_headed parentOk headedOk full)).headed nonempty
+      (empty gloas) parentOk headedOk).processWithdrawals_ok fits _ _
 
 end EthLib.Consensus
