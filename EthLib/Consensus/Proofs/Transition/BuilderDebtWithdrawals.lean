@@ -49,18 +49,6 @@ private theorem paidUnder_eq_owedBy {index : BuilderIndex} :
         · simp [zero]
       · simp [same, named]
 
-/-- A queued withdrawal is part of what its builder owes. -/
-theorem amount_le_owedBy : ∀ {queue : List BuilderPendingWithdrawal}
-    {pending : BuilderPendingWithdrawal}, pending ∈ queue →
-    pending.amount.toNat ≤ owedBy pending.builderIndex queue
-  | [], _, member => absurd member List.not_mem_nil
-  | first :: rest, pending, member => by
-    rcases List.mem_cons.mp member with rfl | member
-    · simp [owedBy]
-    · have := amount_le_owedBy member
-      simp only [owedBy, List.map_cons, List.sum_cons] at this ⊢
-      omega
-
 /-- A queued withdrawal whose index aliases that of a builder is its own or pays nothing.
 
 A builder past a registry of at most 2^40 entries has no balance, so it owes nothing. -/
@@ -79,9 +67,10 @@ private theorem BuilderDebtSettled.alias {gloas : .glamsterdam ≤ fork}
   by_cases inside : pending.builderIndex.toNat < 2 ^ 40
   · exact .inl ((convertBuilderIndexToValidatorIndex_inj inside small).mp same)
   · right
-    have none : builderBalance state gloas pending.builderIndex = 0 := by
-      simp [builderBalance, Array.getElem?_eq_none (by omega :
-        (state.builders gloas).data.size ≤ pending.builderIndex.toNat)]
+    have none : builderBalance state gloas pending.builderIndex = 0 :=
+      Nat.eq_zero_of_not_pos fun positive => by
+        have := builderIndex_lt_of_balance_pos positive
+        omega
     have covered := holds.covered pending.builderIndex
     have := amount_le_owedBy member
     unfold pendingBuilderTotal at covered

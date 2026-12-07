@@ -6285,7 +6285,10 @@ From Gloas it also needs the conditions of the honest block of Gloas.
 - The completed block must have a sized body, its withdrawals must pass after the parent payload and the header, and the state after it must be sized, so that the body and that state have roots; these are assumptions.
   `withdraws_of_ready` (`Consensus/Proofs/Transition/WithdrawalsPass.lean`) discharges the assumption on the withdrawals from conditions on the state before the block, when the parent payload carries no request, which the honest block already requires, and the registry is not empty, since it holds the proposer; without a full parent the withdrawal step does nothing.
   The invariant of the transition gives four of the conditions and `BuilderDebtCovered` one, and the preset must meet `Preset.WithdrawalsFit`, as mainnet and minimal do.
-  The others are assumptions with no proof of preservation yet: each registry has at most 2^40 entries, each queued builder withdrawal names a builder of the registry, the next withdrawal index leaves room for one payload, and the queue of partial withdrawals has fewer than 2^64 entries.
+  With `QueuedWithdrawalsFunded`, that each queued builder withdrawal has a positive amount, `BuilderDebtCovered` also gives that each names a builder of the registry.
+  `Run.paymentFacts` (`Consensus/Proofs/Transition/PaymentFactsRun.lean`) proves `QueuedWithdrawalsFunded` and `BuilderDebtCovered` along a run from genesis, so `reachable_builderWithdrawalsInside` gives the bound on the builder index.
+  It needs a positive payment quorum, at least two slots in an epoch and at most 2^40 entries in each registry of the last state.
+  The others are assumptions with no proof of preservation yet: each registry has at most 2^40 entries, the next withdrawal index leaves room for one payload, and the queue of partial withdrawals has fewer than 2^64 entries.
 Its execution part is then not assumed to pass, since from Gloas the payload runs outside the block.
 The number of aggregates and the attesters of each meet the other Gloas conditions of the honest block by construction, and the payload votes give the index condition.
 Then the block, signed by the proposer, passes the block step of a run with the signature and state-root checks, it is an honest step, and it gives the flag to every honest member of those slots.
@@ -9868,10 +9871,18 @@ The registry of the builders has no limit in the specification, so for it the bo
 No theorem proves either bound along a chain.
 The chain must stay inside one fork, from Gloas on, so a chain across the upgrade to Heze is not covered.
 A run of payment steps relates two states of one fork, and carrying open payments through that upgrade needs a run across forks.
-The four facts that the runs assume do hold through that upgrade, by `PaymentFacts.upgradeToHeze`.
+The five facts that the runs assume do hold through that upgrade, by `PaymentFacts.upgradeToHeze`.
 The "at least once" half is stated for a chain split at the epoch step, which fixes the step that pays.
 The quorum is read on the state that the epoch transition reaches before its step of the payments.
 A bid whose payment a slashing cancels may still be paid by the late path of the bid, and then the run releases it once.
+
+The same facts bound the builder index of each queued withdrawal.
+A step queues only the withdrawal of an open payment, which has a positive amount, so each queued withdrawal of the builders has one (`QueuedWithdrawalsFunded`, the fifth fact of `PaymentFacts`).
+The balance of its builder covers that amount, and an index past the registry has no balance.
+So the withdrawal names a builder of the registry (`PaymentFacts.builderWithdrawalsInside`).
+Unlike the runs of payment steps, the facts themselves cross forks: `ForkedPaymentFacts.chainStep` (`Consensus/Proofs/Transition/PaymentFactsRun.lean`) carries them across one step of a chain, with the upgrades to Gloas and to Heze.
+`Run.paymentFacts` gives them for the last state of a run from genesis, and `reachable_builderWithdrawalsInside` states the bound on the index there.
+These theorems take the same positive quorum and at least two slots in an epoch, and at most 2^40 entries in each registry of the last state.
 
 `processSlotsAcross_exists_ok_of_run` (`Proofs/Transition/Totality/Run.lean`) puts these steps together: from a bounded state, every slot advance within a horizon succeeds.
 The advance applies no block, so the theorem covers a run of empty slots, with the upgrades on the way.
