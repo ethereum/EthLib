@@ -348,6 +348,7 @@ theorem exists_honestBlock_gathersVotes [LawfulSszType (BeaconBlockBody preset f
   -- Before PQ no leanXMSS key signs, so the honest attestations read none.
   let prover : XMSSProver := .zero
   let xmssKey : ValidatorIndex → Since .pq fork Bytes32 := fun _ pq => absurd pq notPq
+  let xmssLeaf : ValidatorIndex → Epoch → Since .pq fork UInt64 := fun _ _ pq => absurd pq notPq
   have positive : 0 < preset.SLOTS_PER_EPOCH.toNat := by
     have := roots.twoSlots
     omega
@@ -536,7 +537,7 @@ theorem exists_honestBlock_gathersVotes [LawfulSszType (BeaconBlockBody preset f
       exact total.trans (Nat.mul_comm _ _ ▸ Nat.mul_le_mul_left _ countBelow)
     -- Each slot of the gap with an honest member has an honest aggregate.
     obtain ⟨attestations, attestationsOk⟩ := mapM_exists_ok
-        (f := honestSlotAggregate electra config state honest key prover xmssKey)
+        (f := honestSlotAggregate electra config state honest key prover xmssKey xmssLeaf)
         (xs := datas)
         fun data listed => by
       obtain ⟨slot, member, ⟨committeeIndex, members, index, below, committeeOk, seated,
@@ -740,7 +741,7 @@ theorem exists_honestBlock_gathersVotes [LawfulSszType (BeaconBlockBody preset f
     -- Each vote has an honest attestation.
     obtain ⟨attestations, attestationsOk⟩ := mapM_exists_ok
         (f := fun vote : AttestationData × CommitteeIndex =>
-          honestAttestation config state honest key prover xmssKey vote.1 vote.2)
+          honestAttestation config state honest key prover xmssKey xmssLeaf vote.1 vote.2)
         (xs := votes)
         fun vote listed => by
       obtain ⟨slot, member, committeeIndex, members, below, committeeOk, someSigner, rfl⟩ :=
@@ -749,7 +750,6 @@ theorem exists_honestBlock_gathersVotes [LawfulSszType (BeaconBlockBody preset f
       refine honestAttestation_exists_ok (committee := members)
         (fun _ => by rw [voteDataEq]; simp [electra]) (by rw [voteDataEq]; exact committeeOk)
         (fun _ => ?_) (fun electra' => absurd electra' electra) someSigner
-        (fun pq => absurd pq notPq)
         (fun _ domain root domained rooted =>
           conditions.committeeKeys slot committeeIndex members sameEpoch before within below
             committeeOk someSigner root
@@ -771,7 +771,6 @@ theorem exists_honestBlock_gathersVotes [LawfulSszType (BeaconBlockBody preset f
     have scaledLe := Nat.mul_le_mul_right
       (state.validators.data.size * (64 * preset.baseRewardCeiling) / 448) lengthFits
     obtain ⟨after, processed, flagged⟩ := processBlock_honestBlock (votes := votes)
-      (someSigner := fun _ _ _ _ pq => absurd pq notPq)
       (sized := fun gloas => absurd gloas beforeGloas)
       (withdraws := fun gloas => absurd gloas beforeGloas)
       (gloasRoots := fun gloas => absurd gloas beforeGloas)

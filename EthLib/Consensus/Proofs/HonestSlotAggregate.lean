@@ -50,13 +50,14 @@ def honestSlotAggregate (electra : .pectra ≤ fork) (config : Config)
     (state : BeaconState preset fork) (honest : Finset ValidatorIndex)
     (key : ValidatorIndex → Signatures.SecretKey) (prover : XMSSProver)
     (xmssKey : ValidatorIndex → Since .pq fork Bytes32)
+    (xmssLeaf : ValidatorIndex → Epoch → Since .pq fork UInt64)
     (data : AttestationData) :
     Except ProposerError (Attestation preset fork) := do
   -- It covers each committee of the slot of the data that has an honest member.
   let committees ← (honestCommittees config state honest data.slot).mapError .accessor
   -- It is built from the honest attestation of each of them.
   let aggregates ← (committees.mapM
-    (honestAttestation config state honest key prover xmssKey data)).mapError .duty
+    (honestAttestation config state honest key prover xmssKey xmssLeaf data)).mapError .duty
   -- They are joined as an honest proposer joins them.
   --
   -- At the point at infinity there is no aggregate.
@@ -460,6 +461,7 @@ private theorem honestAttestations_spec (electra : .pectra ≤ fork)
     {honest : Finset ValidatorIndex} {key : ValidatorIndex → Signatures.SecretKey}
     {prover : XMSSProver}
     {xmssKey : ValidatorIndex → Since .pq fork Bytes32}
+    {xmssLeaf : ValidatorIndex → Epoch → Since .pq fork UInt64}
     {data : AttestationData} {domain : Domain} {root : Root}
     (domained :
       getDomain config state DOMAIN_BEACON_ATTESTER (some data.target.epoch) = .ok domain)
@@ -469,7 +471,7 @@ private theorem honestAttestations_spec (electra : .pectra ≤ fork)
     (good : ∀ pair ∈ selected, getBeaconCommittee config state data.slot pair.1.toUInt64 =
       .ok pair.2)
     (made : List.Forall₂ (fun pair aggregate =>
-      honestAttestation config state honest key prover xmssKey data pair.1.toUInt64
+      honestAttestation config state honest key prover xmssKey xmssLeaf data pair.1.toUInt64
         = .ok aggregate)
         selected aggregates) :
     List.Forall₂ (fun key aggregate =>
@@ -615,8 +617,9 @@ theorem committees_of_honestSlotAggregate (electra : .pectra ≤ fork)
     {honest : Finset ValidatorIndex} {key : ValidatorIndex → Signatures.SecretKey}
     {prover : XMSSProver}
     {xmssKey : ValidatorIndex → Since .pq fork Bytes32}
+    {xmssLeaf : ValidatorIndex → Epoch → Since .pq fork UInt64}
     {data : AttestationData} {attestation : Attestation preset fork}
-    (built : honestSlotAggregate electra config state honest key prover xmssKey data
+    (built : honestSlotAggregate electra config state honest key prover xmssKey xmssLeaf data
       = .ok attestation) :
     ∃ committees, (List.range
         (getCommitteeCountPerSlot config state (computeEpochAtSlot preset data.slot)).toNat).mapM
@@ -649,6 +652,7 @@ theorem honestSlotAggregate_exists_ok (valid : config.CommitteeCountsValid prese
     {honest : Finset ValidatorIndex} {key : ValidatorIndex → Signatures.SecretKey}
     {prover : XMSSProver}
     {xmssKey : ValidatorIndex → Since .pq fork Bytes32}
+    {xmssLeaf : ValidatorIndex → Epoch → Since .pq fork UInt64}
     {data : AttestationData} {committees : List (Array ValidatorIndex)}
     (committeesOk : (List.range
         (getCommitteeCountPerSlot config state (computeEpochAtSlot preset data.slot)).toNat).mapM
@@ -667,7 +671,7 @@ theorem honestSlotAggregate_exists_ok (valid : config.CommitteeCountsValid prese
         Signatures.Apart ((committees.flatMap (honestSigners honest)).map key)
           (Base.packBytes root)) :
     ∃ attestation,
-      honestSlotAggregate electra config state honest key prover xmssKey data
+      honestSlotAggregate electra config state honest key prover xmssKey xmssLeaf data
         = .ok attestation := by
   -- The count of committees of a slot is at most the largest number, which is positive.
   have countBelow := toNat_getCommitteeCountPerSlot_le valid state
@@ -681,7 +685,7 @@ theorem honestSlotAggregate_exists_ok (valid : config.CommitteeCountsValid prese
     fun pair member => List.le_sum_of_mem (List.mem_map_of_mem (within pair member))
   -- Each selected committee has an honest attestation.
   obtain ⟨aggregates, aggregatesOk⟩ := mapM_exists_ok
-    (f := honestAttestation config state honest key prover xmssKey data)
+    (f := honestAttestation config state honest key prover xmssKey xmssLeaf data)
     (xs := selected.map (·.1.toUInt64))
     fun committeeIndex member => by
       obtain ⟨pair, kept, rfl⟩ := List.mem_map.mp member
@@ -689,8 +693,7 @@ theorem honestSlotAggregate_exists_ok (valid : config.CommitteeCountsValid prese
       exact honestAttestation_exists_ok (fun before => absurd electra before) committeeOk
         (fun gloas => (sized pair kept).trans (fits gloas))
         (fun _ => Uint64.toUInt64_lt_of_lt (Nat.lt_of_lt_of_le below countBelow))
-        someSigner (fun pq => absurd pq (Nat.not_le_of_lt beforePq))
-        (fun _ => committeesApart pair.2 (within pair kept) someSigner)
+        someSigner (fun _ => committeesApart pair.2 (within pair kept) someSigner)
   have made := List.forall₂_map_left_iff.mp (List.mapM_eq_ok_iff_forall₂.mp aggregatesOk)
   obtain ⟨domain, domained⟩ :=
     getDomain_total config state DOMAIN_BEACON_ATTESTER (some data.target.epoch)
@@ -759,13 +762,14 @@ theorem honestSlotAggregate_spec (electra : .pectra ≤ fork)
     {honest : Finset ValidatorIndex} {key : ValidatorIndex → Signatures.SecretKey}
     {prover : XMSSProver}
     {xmssKey : ValidatorIndex → Since .pq fork Bytes32}
+    {xmssLeaf : ValidatorIndex → Epoch → Since .pq fork UInt64}
     {data : AttestationData} {committees : List (Array ValidatorIndex)}
     {attestation : Attestation preset fork}
     (committeesOk : (List.range
         (getCommitteeCountPerSlot config state (computeEpochAtSlot preset data.slot)).toNat).mapM
       (fun position => getBeaconCommittee config state data.slot position.toUInt64) =
         .ok committees)
-    (built : honestSlotAggregate electra config state honest key prover xmssKey data
+    (built : honestSlotAggregate electra config state honest key prover xmssKey xmssLeaf data
       = .ok attestation) :
     attestation.data = data ∧ ∃ selected : List (Nat × Array ValidatorIndex),
       (∀ pair ∈ selected,
@@ -980,10 +984,11 @@ theorem getAttestationStatements_honestSlotAggregate (electra : .pectra ≤ fork
     (pq : .pq ≤ fork) {honest : Finset ValidatorIndex}
     {key : ValidatorIndex → Signatures.SecretKey} {prover : XMSSProver}
     {xmssKey : ValidatorIndex → Since .pq fork Bytes32}
+    {xmssLeaf : ValidatorIndex → Epoch → Since .pq fork UInt64}
     {data : AttestationData}
     {attestation : Attestation preset fork}
     (registered : ∀ index ∈ honest, ∃ validator, getValidator state index = .ok validator)
-    (built : honestSlotAggregate electra config state honest key prover xmssKey data
+    (built : honestSlotAggregate electra config state honest key prover xmssKey xmssLeaf data
       = .ok attestation) :
     ∃ (selected : List (Nat × Array ValidatorIndex)) (domain : Domain) (root : Root)
       (statements : List XMSSAggregateStatement),
@@ -1042,12 +1047,13 @@ There is one for each committee of the slot that has an honest member, by its ag
 def honestSlotProofs (pq : .pq ≤ fork) (config : Config) (state : BeaconState preset fork)
     (honest : Finset ValidatorIndex) (key : ValidatorIndex → Signatures.SecretKey)
     (prover : XMSSProver) (xmssKey : ValidatorIndex → Since .pq fork Bytes32)
+    (xmssLeaf : ValidatorIndex → Epoch → Since .pq fork UInt64)
     (aggregator : XMSSProver)
     (data : AttestationData) : Except ProposerError (List (AttestationProof preset)) := do
   -- The committees of the slot that have an honest member.
   let committees ← (honestCommittees config state honest data.slot).mapError .accessor
   -- The proof of the honest attestation of each of them.
-  (committees.mapM (honestAttestationProof pq config state honest key prover xmssKey
+  (committees.mapM (honestAttestationProof pq config state honest key prover xmssKey xmssLeaf
     aggregator data)).mapError .duty
 
 /-- Two lists of keys that the validators at the same indices hold are the same. -/
@@ -1079,12 +1085,12 @@ The statements are those of the honest members of each committee, in committee o
 private theorem exists_parts_of_honestAttestationProof (pq : .pq ≤ fork)
     {honest : Finset ValidatorIndex} {key : ValidatorIndex → Signatures.SecretKey}
     {prover aggregator : XMSSProver} {xmssKey : ValidatorIndex → Since .pq fork Bytes32}
+    {xmssLeaf : ValidatorIndex → Epoch → Since .pq fork UInt64}
     {checks : XMSSChecks}
     {data : AttestationData} {domain : Domain} {root : Root}
     (keyPairs : ∀ index ∈ honest, ∃ validator, getValidator state index = .ok validator ∧
-      ∀ epoch leaf root, computeXmssAttestationLeafIndex epoch = .ok leaf →
-        checks.verify validator.xmssPubkey root (prover.sign (xmssKey index pq) leaf root) =
-          true)
+      ∀ root, checks.verify validator.xmssPubkey root
+        (prover.sign (xmssKey index pq) (xmssLeaf index data.target.epoch pq) root) = true)
     (proves : aggregator.ProveCompleteOn checks)
     (domained : getDomain config state DOMAIN_BEACON_ATTESTER (some data.target.epoch) = .ok domain)
     (rooted : computeSigningRoot data domain = .ok root) :
@@ -1096,7 +1102,7 @@ private theorem exists_parts_of_honestAttestationProof (pq : .pq ≤ fork)
               getValidator state index = .ok validator ∧ validator.xmssPubkey = pubkey)
             (pair.2.toList.filter (· ∈ honest)) statement.pubkeys.toList) selected statements →
       List.Forall₂ (fun pair proof => honestAttestationProof pq config state honest key prover
-          xmssKey aggregator data pair.1.toUInt64 = .ok proof) selected proofs →
+          xmssKey xmssLeaf aggregator data pair.1.toUInt64 = .ok proof) selected proofs →
       ∃ parts : List (Array XMSSAggregateStatement × AttestationProof preset),
         parts.flatMap (·.1.toList) = statements ∧
         (∀ part ∈ parts, checks.verifyAggregates part.1 ⟨part.2.data⟩ = true) ∧
@@ -1141,17 +1147,17 @@ Each honest validator must own its leanXMSS key, and the aggregators must prove 
 theorem honestSlotProofs_spec (pq : .pq ≤ fork)
     {honest : Finset ValidatorIndex} {key : ValidatorIndex → Signatures.SecretKey}
     {prover aggregator : XMSSProver} {xmssKey : ValidatorIndex → Since .pq fork Bytes32}
+    {xmssLeaf : ValidatorIndex → Epoch → Since .pq fork UInt64}
     {checks : XMSSChecks}
     {data : AttestationData} {attestation : Attestation preset fork}
     {proofs : List (AttestationProof preset)}
     (keyPairs : ∀ index ∈ honest, ∃ validator, getValidator state index = .ok validator ∧
-      ∀ epoch leaf root, computeXmssAttestationLeafIndex epoch = .ok leaf →
-        checks.verify validator.xmssPubkey root (prover.sign (xmssKey index pq) leaf root) =
-          true)
+      ∀ root, checks.verify validator.xmssPubkey root
+        (prover.sign (xmssKey index pq) (xmssLeaf index data.target.epoch pq) root) = true)
     (proves : aggregator.ProveCompleteOn checks)
     (built : honestSlotAggregate (Nat.le_trans (by decide) pq) config state honest key prover
-      xmssKey data = .ok attestation)
-    (proven : honestSlotProofs pq config state honest key prover xmssKey aggregator data
+      xmssKey xmssLeaf data = .ok attestation)
+    (proven : honestSlotProofs pq config state honest key prover xmssKey xmssLeaf aggregator data
       = .ok proofs) :
     ∃ parts : List (Array XMSSAggregateStatement × AttestationProof preset),
       getAttestationStatements config state pq attestation =
@@ -1198,6 +1204,7 @@ theorem processAttestation_honestSlotAggregate {budget scoreBound : Nat}
     {honest : Finset ValidatorIndex} {key : ValidatorIndex → Signatures.SecretKey}
     {prover : XMSSProver}
     {xmssKey : ValidatorIndex → Since .pq fork Bytes32}
+    {xmssLeaf : ValidatorIndex → Epoch → Since .pq fork UInt64}
     {data : AttestationData} {committees : List (Array ValidatorIndex)}
     {attestation : Attestation preset fork} (parentSlot : Slot)
     (roots : preset.RootsReachPreviousEpoch)
@@ -1239,7 +1246,7 @@ theorem processAttestation_honestSlotAggregate {budget scoreBound : Nat}
       (((committees.flatMap (honestSigners honest)).map key).map (·.val)).sum ≠ 0)
     (proposer : ∃ index, getBeaconProposerIndex state = .ok index ∧
       index.toNat < state.validators.data.size)
-    (built : honestSlotAggregate electra config state honest key prover xmssKey data
+    (built : honestSlotAggregate electra config state honest key prover xmssKey xmssLeaf data
       = .ok attestation) :
     ∃ after, processAttestation config .bls state parentSlot attestation = .ok after ∧
       (getBlockRoot state data.target.epoch = .ok data.target.root →
@@ -1334,9 +1341,10 @@ theorem honestSlotAggregate_signers (electra : .pectra ≤ fork)
     {key : ValidatorIndex → Signatures.SecretKey}
     {prover : XMSSProver}
     {xmssKey : ValidatorIndex → Since .pq fork Bytes32}
+    {xmssLeaf : ValidatorIndex → Epoch → Since .pq fork UInt64}
     {data : AttestationData}
     {attestation : Attestation preset fork}
-    (built : honestSlotAggregate electra config state honest key prover xmssKey data
+    (built : honestSlotAggregate electra config state honest key prover xmssKey xmssLeaf data
       = .ok attestation) :
     attestation.data = data ∧ ∀ indices, getAttestingIndices config state attestation =
       .ok indices →

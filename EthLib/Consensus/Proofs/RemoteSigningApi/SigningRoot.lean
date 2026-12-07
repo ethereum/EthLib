@@ -115,17 +115,14 @@ theorem getAggregateAndProofXmssSignature_eq_of_requestSigningRoot_v2
 
 /-- From PQ, the root of attestation data is the root that its leanXMSS signature signs.
 
-The signature is at the attestation leaf of the target epoch. -/
+The signature is at the leaf given. -/
 theorem getAttestationXmssSignature_eq_of_requestSigningRoot {body : AttestationData}
     {prover : XMSSProver} {xmssKey : Bytes32} {leaf : UInt64}
     (forked : signing.forkInfo = .ofState state)
-    (rooted : requestSigningRoot (preset := preset) config (.attestation signing body) = .ok root)
-    (leafOk : computeXmssAttestationLeafIndex body.target.epoch = .ok leaf) :
-    getAttestationXmssSignature config state prover body xmssKey =
-      .ok (prover.sign xmssKey leaf root) := by
-  unfold getAttestationXmssSignature
-  rw [leafOk, mapError_ok_bind]
-  exact xmssSignAtEpoch_eq_of_forkInfoDomain forked rooted
+    (rooted : requestSigningRoot (preset := preset) config (.attestation signing body) = .ok root) :
+    getAttestationXmssSignature config state prover body xmssKey leaf =
+      .ok (prover.sign xmssKey leaf root) :=
+  xmssSignAtEpoch_eq_of_forkInfoDomain forked rooted
 
 /-- The root of attestation data is the root of its attestation signature. -/
 theorem getAttestationSignature_eq_of_requestSigningRoot {body : AttestationData}

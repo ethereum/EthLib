@@ -339,6 +339,25 @@ theorem nodup {signer last : XmssSigner} {released : List UInt64}
     (run : XmssSignerRun signer released last) : released.Nodup := by
   simpa using (run.nodup_append List.nodup_nil (by simp)).1
 
+/-- Two signatures at two different places of a run sign at two different leaves.
+
+Each signature is that of some duty, by the key at the leaf released for it. -/
+theorem signs_ne {signer last : XmssSigner} {released : List UInt64}
+    (run : XmssSignerRun signer released last) {prover : XMSSProver} {key : Bytes32}
+    {signatures : List XMSSSignature}
+    (signed : List.Forall₂ (fun leaf signature => ∃ root, signature = prover.sign key leaf root)
+      released signatures)
+    {i j : Nat} (hi : i < signatures.length) (hj : j < signatures.length) (apart : i ≠ j) :
+    ∃ (hi' : i < released.length) (hj' : j < released.length), released[i] ≠ released[j] ∧
+      (∃ root, signatures[i] = prover.sign key released[i] root) ∧
+        ∃ root, signatures[j] = prover.sign key released[j] root := by
+  have length := signed.length_eq
+  obtain ⟨rootLeaf, atLeaf⟩ := List.forall₂_iff_get.mp signed |>.2 i (by omega) hi
+  obtain ⟨rootOther, atOther⟩ := List.forall₂_iff_get.mp signed |>.2 j (by omega) hj
+  exact ⟨by omega, by omega, fun same =>
+    apart ((List.Nodup.getElem_inj_iff run.nodup).mp same), ⟨rootLeaf, atLeaf⟩,
+    rootOther, atOther⟩
+
 end XmssSignerRun
 
 /-! ## The duties sign at the leaves given -/
@@ -395,5 +414,17 @@ theorem getProposerPreferencesXmssSignature_signsAt {state : BeaconState preset 
   rw [mapError_ok_iff] at rooted
   simp only [pure, Except.pure, Except.ok.injEq] at signed
   exact ⟨root, rooted, signed.symm⟩
+
+/-- From PQ an attestation signature signs the root of its data at the leaf given.
+
+The root is under the attester domain at the target epoch. -/
+theorem getAttestationXmssSignature_signsAt {state : BeaconState preset fork}
+    {prover : XMSSProver} {data : AttestationData} {key : Bytes32} {leaf : UInt64}
+    {signature : XMSSSignature}
+    (signed : getAttestationXmssSignature config state prover data key leaf = .ok signature) :
+    ∃ domain root, getDomain config state DOMAIN_BEACON_ATTESTER
+        (some data.target.epoch) = .ok domain ∧
+      computeSigningRoot data domain = .ok root ∧ signature = prover.sign key leaf root :=
+  xmssSignAtEpoch_ok signed
 
 end EthLib.Consensus

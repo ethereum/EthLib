@@ -560,7 +560,7 @@ From PQ its STARK proof passes the check of its statements, which gossip runs.
 
 Blocks check the same statements against the merged proof of the block.
 
-There each signer's leanXMSS key must accept the signatures of its secret key at attestation leaves.
+There each signer's leanXMSS key must accept the signatures of its secret key at the leaf used.
 
 The prover of the aggregator must then prove the signatures it is given. -/
 theorem aggregateAttestation_valid_of_electra {config : Config}
@@ -570,12 +570,13 @@ theorem aggregateAttestation_valid_of_electra {config : Config}
     {aggregate : Attestation preset fork} {signers : List ValidatorIndex}
     {key : ValidatorIndex → Signatures.SecretKey} {prover aggregator : XMSSProver}
     {checks : XMSSChecks} {xmssKey : ValidatorIndex → Since .pq fork Bytes32}
+    {leafIndex : ValidatorIndex → Since .pq fork UInt64}
     {proof : Since .pq fork (AttestationProof preset)} (electra : .pectra ≤ fork)
     (built : aggregateAttestation config state optimistic attestations singles dataRoot slot
       committeeIndex = .ok aggregate)
     (honest : List.Forall₂ (fun index single =>
       constructSingleAttestation config state prover aggregate.data committeeIndex index
-        (fun _ => key index) (xmssKey index) = .ok single)
+        (fun _ => key index) (xmssKey index) (leafIndex index) = .ok single)
         signers (committeeSingles aggregate.data committeeIndex singles))
     (distinct : fork < .pq → signers.Nodup)
     (registered : fork < .pq → ∀ index ∈ signers, ∃ validator,
@@ -584,9 +585,9 @@ theorem aggregateAttestation_valid_of_electra {config : Config}
     (bounded : fork < .pq → .glamsterdam ≤ fork → signers.length ≤ maxAttesters preset fork)
     (keyPairs : ∀ pq : .pq ≤ fork, ∀ index ∈ signers, ∃ validator,
       getValidator state index = .ok validator ∧
-        ∀ leaf root, computeXmssAttestationLeafIndex aggregate.data.target.epoch = .ok leaf →
-          checks.verify validator.xmssPubkey root (prover.sign (xmssKey index pq) leaf root) =
-            true)
+        ∀ root,
+          checks.verify validator.xmssPubkey root
+            (prover.sign (xmssKey index pq) (leafIndex index pq) root) = true)
     (proves : .pq ≤ fork → aggregator.ProveCompleteOn checks)
     (proved : ∀ pq : .pq ≤ fork, ∃ signatures,
       getAggregateXmssSignatures config state pq aggregate.data committeeIndex singles =

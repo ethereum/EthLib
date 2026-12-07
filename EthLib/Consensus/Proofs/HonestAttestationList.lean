@@ -343,6 +343,7 @@ theorem foldlM_processAttestation_honestAttestation {budget scoreBound : Nat}
     {honest : Finset ValidatorIndex} {key : ValidatorIndex → Signatures.SecretKey}
     {prover : XMSSProver}
     {xmssKey : ValidatorIndex → Since .pq fork Bytes32}
+    {xmssLeaf : ValidatorIndex → Epoch → Since .pq fork UInt64}
     (parentSlot : Slot) (roots : preset.RootsReachPreviousEpoch)
     (gloasRoots : .glamsterdam ≤ fork →
       2 * preset.SLOTS_PER_EPOCH.toNat ≤ preset.SLOTS_PER_HISTORICAL_ROOT.toNat)
@@ -387,14 +388,11 @@ theorem foldlM_processAttestation_honestAttestation {budget scoreBound : Nat}
     (sum : ∀ vote ∈ votes, ∀ committee,
       getBeaconCommittee config state vote.1.slot vote.2 = .ok committee → fork < .pq →
         (((honestSigners honest committee).map key).map (·.val)).sum ≠ 0)
-    (someSigner : ∀ vote ∈ votes, ∀ committee,
-      getBeaconCommittee config state vote.1.slot vote.2 = .ok committee → .pq ≤ fork →
-        honestSigners honest committee ≠ [])
     (proposer : ∃ index, getBeaconProposerIndex state = .ok index ∧
       index.toNat < state.validators.data.size)
     {attestations : List (Attestation preset fork)}
     (built : List.Forall₂ (fun vote attestation =>
-      honestAttestation config state honest key prover xmssKey vote.1 vote.2
+      honestAttestation config state honest key prover xmssKey xmssLeaf vote.1 vote.2
         = .ok attestation)
         votes attestations) :
     ∃ after, attestations.foldlM (processAttestation config .bls · parentSlot ·) state = .ok after ∧
@@ -428,10 +426,9 @@ theorem foldlM_processAttestation_honestAttestation {budget scoreBound : Nat}
           (And.intro (earlyPq vote member)
           (And.intro (deadline vote member) (And.intro (indexed vote member) (And.intro
             (below vote member) (And.intro (source vote member) (And.intro (sum vote member)
-              (And.intro (someSigner vote member)
-              fun gloas => bounded gloas vote member)))))))))), built⟩).imp
+              fun gloas => bounded gloas vote member))))))))), built⟩).imp
       fun vote attestation ⟨⟨recent, slotEpoch, past, early, earlyPq, deadline, indexed, below,
-        source, sum, someSigner, bounded⟩, head⟩ funds first shaped holds participation paid
+        source, sum, bounded⟩, head⟩ funds first shaped holds participation paid
           room => by
       -- The committee of the vote has a value, since its honest attestation reads it.
       obtain ⟨committee, committeeOk⟩ :
@@ -468,7 +465,7 @@ theorem foldlM_processAttestation_honestAttestation {budget scoreBound : Nat}
         indexed
         below committeeOk (fun gloas => bounded gloas committee committeeOk) source
         (fun index signer => registered index (mem_honestSigners.mp signer).2)
-        (sum committee committeeOk) (someSigner committee committeeOk) proposer head
+        (sum committee committeeOk) proposer head
       refine ⟨middle, processed, fun index ⟨rooted, other, otherOk, inside, honestIndex⟩ => ?_⟩
       rw [committeeOk, Except.ok.injEq] at otherOk
       subst otherOk
@@ -507,6 +504,7 @@ theorem foldlM_processAttestation_honestSlotAggregate {budget scoreBound : Nat}
     {honest : Finset ValidatorIndex} {key : ValidatorIndex → Signatures.SecretKey}
     {prover : XMSSProver}
     {xmssKey : ValidatorIndex → Since .pq fork Bytes32}
+    {xmssLeaf : ValidatorIndex → Epoch → Since .pq fork UInt64}
     (parentSlot : Slot) (roots : preset.RootsReachPreviousEpoch)
     (gloasRoots : .glamsterdam ≤ fork →
       2 * preset.SLOTS_PER_EPOCH.toNat ≤ preset.SLOTS_PER_HISTORICAL_ROOT.toNat)
@@ -559,7 +557,7 @@ theorem foldlM_processAttestation_honestSlotAggregate {budget scoreBound : Nat}
       index.toNat < state.validators.data.size)
     {attestations : List (Attestation preset fork)}
     (built : List.Forall₂ (fun data attestation =>
-      honestSlotAggregate electra config state honest key prover xmssKey data
+      honestSlotAggregate electra config state honest key prover xmssKey xmssLeaf data
         = .ok attestation)
         datas attestations) :
     ∃ after, attestations.foldlM (processAttestation config .bls · parentSlot ·) state = .ok after ∧

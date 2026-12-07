@@ -94,31 +94,6 @@ theorem xmssSignAtEpoch_ok {α : Type} [SszType α] {state : BeaconState preset 
   simp only [pure, Except.pure, Except.ok.injEq] at signed
   exact ⟨domain, root, domained, rooted, signed.symm⟩
 
-/-- From PQ an attestation signature is the signature at the attestation leaf of its target epoch.
--/
-theorem xmssSignAtEpoch_of_getAttestationXmssSignature {state : BeaconState preset fork}
-    {prover : XMSSProver} {data : AttestationData} {key : Bytes32} {signature : XMSSSignature}
-    (signed : getAttestationXmssSignature config state prover data key = .ok signature) :
-    ∃ leaf, computeXmssAttestationLeafIndex data.target.epoch = .ok leaf ∧
-      xmssSignAtEpoch config state prover DOMAIN_BEACON_ATTESTER data.target.epoch data leaf key =
-        .ok signature := by
-  unfold getAttestationXmssSignature at signed
-  obtain ⟨leaf, leafOk, signed⟩ := bind_ok_iff.mp signed
-  exact ⟨leaf, mapError_ok_iff.mp leafOk, signed⟩
-
-/-- From PQ an attestation signature signs the root of its data at the leaf of its target epoch.
-
-The root is under the attester domain at the target epoch. -/
-theorem getAttestationXmssSignature_signsAt {state : BeaconState preset fork}
-    {prover : XMSSProver} {data : AttestationData} {key : Bytes32} {signature : XMSSSignature}
-    (signed : getAttestationXmssSignature config state prover data key = .ok signature) :
-    ∃ leaf domain root, computeXmssAttestationLeafIndex data.target.epoch = .ok leaf ∧
-      getDomain config state DOMAIN_BEACON_ATTESTER (some data.target.epoch) = .ok domain ∧
-      computeSigningRoot data domain = .ok root ∧ signature = prover.sign key leaf root := by
-  obtain ⟨leaf, leafOk, signed⟩ := xmssSignAtEpoch_of_getAttestationXmssSignature signed
-  obtain ⟨domain, root, domained, rooted, signs⟩ := xmssSignAtEpoch_ok signed
-  exact ⟨leaf, domain, root, leafOk, domained, rooted, signs⟩
-
 /-- From PQ a leanXMSS signature at an epoch passes the check of a signature of the fork there.
 
 The leanXMSS key must accept the signatures of the secret key at the leaf used. -/
