@@ -783,7 +783,6 @@ That value is the least of its effective balance and its cap at the finalized bl
 
 And of `floor` rounded down to an increment. -/
 private theorem cfloor_endpoint_of (h : Setting config checks g split fin pulled anc counted V)
-    (electra : .pectra ≤ fork)
     (e : BeaconState preset fork) (wholeRun : Run config checks ⟨fork, fin⟩ ⟨fork, e⟩)
     (i : ValidatorIndex) (val : Validator) (initial : fin.validators.data[i.toNat]? = some val)
     (floor : ℕ)
@@ -805,7 +804,9 @@ private theorem cfloor_endpoint_of (h : Setting config checks g split fin pulled
     obtain ⟨r1, r2, whole⟩ := Internal.balancePath_endpoint rp rest (Nat.le_refl _) member
     exact ⟨r1, r2, whole.trans cut⟩
   have inside : i.toNat < fin.validators.data.size := (Array.getElem?_eq_some_iff.mp initial).1
-  refine Internal.Run.effective_floor_rounded rp (forkEnd rest) electra i.toNat inside floor
+  refine Internal.Run.effective_floor_rounded rp (forkEnd rest)
+    (.inr ⟨h.altair, (fork_le_of_chainSteps rest.chainSteps : z.fork ≤ fork)⟩) i.toNat
+    inside floor
     (withdrawalMaxEffectiveBalance preset fork val).toNat ?_ ?_
   · intro p member
     obtain ⟨r1, r2, whole⟩ := pathEndpoint member
@@ -863,7 +864,7 @@ theorem cfloor_endpoint (h : Setting config checks g split fin pulled anc counte
           (floor - floor % preset.EFFECTIVE_BALANCE_INCREMENT.toNat)) ≤
       effectiveAt z i.toNat := by
   -- The key's actual balance stays at least `floor` at every prefix end.
-  exact cfloor_endpoint_of h electra e wholeRun i val initial floor
+  exact cfloor_endpoint_of h e wholeRun i val initial floor
     (fun r1 r2 whole => Internal.cfloor_balance h electra e wholeRun near replayed i val initial
         clean
       retained
@@ -916,7 +917,7 @@ theorem cfloor_endpoint_slash (h : Setting config checks g split fin pulled anc 
         (min (withdrawalMaxEffectiveBalance preset fork val).toNat
           ((floor - loss) - (floor - loss) % preset.EFFECTIVE_BALANCE_INCREMENT.toNat)) ≤
       effectiveAt z i.toNat := by
-  refine cfloor_endpoint_of h electra e wholeRun i val initial (floor - loss)
+  refine cfloor_endpoint_of h e wholeRun i val initial (floor - loss)
       (fun r1 r2 whole => ?_)
     rp rest cut
   have := cfloor_balance_slash h electra e wholeRun near replayed i val initial unslashed retained
@@ -1427,7 +1428,8 @@ theorem key_credit_ceiling {n y : ForkedBeaconState preset}
         Internal.creditBound post i high E P preset.MAX_EFFECTIVE_BALANCE_ELECTRA.toNat %
           preset.EFFECTIVE_BALANCE_INCREMENT.toNat)
       preset.MAX_EFFECTIVE_BALANCE_ELECTRA.toNat) := by
-  obtain ⟨-, -, third, fourth⟩ := Internal.Run.effective_floor_pair post early electra i inside 0 0
+  obtain ⟨-, -, third, fourth⟩ := Internal.Run.effective_floor_pair post early (.inl electra) i
+    inside 0 0
     preset.MAX_EFFECTIVE_BALANCE_ELECTRA.toNat high E P
   -- The starting balance, epoch rewards and other credits bound the actual balance at every state.
   have balances := fourth aligned startCap capCeil rate endEpoch fixpoint
@@ -1460,6 +1462,13 @@ theorem capAt_of_found {z : ForkedBeaconState preset} {i : ℕ} {v : Validator}
   rw [found]
   by_cases compounds : hasCompoundingWithdrawalCredential v = true <;>
     simp [withdrawalMaxEffectiveBalance, electra, getMaxEffectiveBalance, compounds]
+
+/-- Before Electra, the cap of a key in the registry is `MAX_EFFECTIVE_BALANCE`. -/
+theorem capAt_of_found_pre {z : ForkedBeaconState preset} {i : ℕ} {v : Validator}
+    (before : z.fork < .pectra) (found : z.state.validators.data[i]? = some v) :
+    PinTerms.capAt z i = preset.MAX_EFFECTIVE_BALANCE.toNat := by
+  have notElectra : ¬ Fork.pectra ≤ z.fork := Nat.not_le_of_lt before
+  simp [PinTerms.capAt, found, withdrawalMaxEffectiveBalance, notElectra]
 
 /-- The activation balance and the largest balance are whole numbers of increments. -/
 theorem cap_values_aligned (aligned : MaxEffectiveBalancesAligned preset) :

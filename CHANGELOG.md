@@ -2261,6 +2261,12 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, the effective-balance bounds of the fast confirmation rule's pin drift hold from Altair, where a key's cap does not rise (part of [#2056](https://github.com/ethereum/EthLib/issues/2056)).
+  Before Electra the cap of a key in the registry is `MAX_EFFECTIVE_BALANCE` (`PinDrift.Internal.capAt_of_found_pre`, new, `Consensus/Proofs/ForkChoice/FastConfirmation/PinDriftBound/ExitCharges.lean`), so a cap rises on a run within one fork only from Electra (`PinDrift.Internal.electra_of_cap_rise`, new, `BalanceBounds.lean`).
+  `PinDrift.Internal.Run.effective_floor_pair`, `Run.effective_floor_rounded` and `Run.effective_ceiling_of_balance_ceiling` (`Keys.lean`) and `c_ceiling_abstract` (`BalanceBounds.lean`) take `fits : .pectra ≤ x.fork ∨ (.altair ≤ x.fork ∧ y.fork ≤ x.fork)` in place of `electra : .pectra ≤ x.fork`: the run starts from Electra, or stays in one fork from Altair, where every upgrade it meets keeps the registry and the balances.
+  A caller with Electra passes `.inl electra`.
+  `effective_ceiling_flip`, `key_stay_to` and `c_ceiling` (`BalanceBounds.lean`) drop their `electra` argument.
+
 - In Lean, the partial withdrawal debit of the a priori bound reads what a block pays from Gloas (part of [#5627](https://github.com/ethereum/EthLib/issues/5627)).
   `DirectSafety.Apriori.Internal.floorPartialDebit` moves to `Consensus/Proofs/DirectSafety/DepartureQueue/PartialFunding.lean`, with the same value before Gloas.
   From Gloas it is 0 after a parent without its payload, where the withdrawals pay nothing, and otherwise reads the queued partial withdrawals after the builder withdrawals, as the payload does.

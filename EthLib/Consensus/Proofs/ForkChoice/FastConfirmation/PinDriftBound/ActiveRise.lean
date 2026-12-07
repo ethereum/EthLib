@@ -1866,7 +1866,7 @@ private theorem key_core_frozen_from (h : Setting config checks g split fin pull
   obtain ⟨Cr, hCr⟩ : ∃ Cr, Cr = Internal.credC tailC highC v.toNat + Internal.whistC tailC highC
     v.toNat +
     (eventsC.map (Internal.syncCredit v.toNat)).sum := ⟨_, rfl⟩
-  obtain ⟨gc, hform, hgc, bound0⟩ := Internal.c_ceiling h electra fromFin tailC highC endEpochC
+  obtain ⟨gc, hform, hgc, bound0⟩ := Internal.c_ceiling h fromFin tailC highC endEpochC
       nearC P hP v
     splitSize (Internal.slashW (pinTerms config pulled anc fin) v.toNat) replayedC Cr (by omega)
     (fun _ => hCr.symm.le) startEff floorR debitsCap rateLow
@@ -1965,11 +1965,11 @@ private theorem key_core_frozen_from (h : Setting config checks g split fin pull
         balanceAt ending v.toNat ≤ max (effectiveAt (⟨fork, c⟩ : ForkedBeaconState preset) v.toNat)
           (min (Bc - Bc % preset.EFFECTIVE_BALANCE_INCREMENT.toNat)
             (PinTerms.capAt (⟨fork, ending⟩ : ForkedBeaconState preset) v.toNat))) := by
-    rcases Internal.key_stay_to h electra toC fromC tailC v.toNat inside Bc onC with ⟨flat, same⟩ |
+    rcases Internal.key_stay_to h toC fromC tailC v.toNat inside Bc onC with ⟨flat, same⟩ |
         ⟨-,
       near, top⟩
     · by_cases reached : (getCurrentEpoch pulled).toNat ≤ (getCurrentEpoch ending).toNat
-      · rcases Internal.key_stay_to h electra toC fromC tail v.toNat inside _ onR with ⟨-, sameR⟩ |
+      · rcases Internal.key_stay_to h toC fromC tail v.toNat inside _ onR with ⟨-, sameR⟩ |
           ⟨lt,
         -⟩
         · exact .inl (same.trans sameR.symm)
@@ -2076,7 +2076,7 @@ private theorem key_core_frozen_from (h : Setting config checks g split fin pull
       have aligned := Internal.capAt_aligned h.aligned (z := (⟨fork, pulled⟩ : ForkedBeaconState
         preset)) v.toNat
       have capSP := Internal.cap_le_cap_of_run h.caps tail v.toNat
-      have stay2 := Internal.key_stay_to h electra toC fromC tailC v.toNat inside
+      have stay2 := Internal.key_stay_to h toC fromC tailC v.toNat inside
         (PinTerms.capAt (⟨fork, pulled⟩ : ForkedBeaconState preset) v.toNat +
           (Cr + (gc + (D * q + D))))
         (fun z member => by

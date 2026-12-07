@@ -500,9 +500,12 @@ private theorem ceiling_arith (incPos : 0 < preset.EFFECTIVE_BALANCE_INCREMENT.t
 
 The gain is read at the bound.
 
-The run starts at or after Electra and ends before Gloas. -/
+The run ends before Gloas.
+
+It starts at or after Electra, or it stays in one fork from Altair. -/
 theorem c_ceiling_abstract {n y : ForkedBeaconState preset}
-    (post : Run config checks n y) (early : y.fork < .glamsterdam) (electra : .pectra ≤ n.fork)
+    (post : Run config checks n y) (early : y.fork < .glamsterdam)
+    (fits : .pectra ≤ n.fork ∨ (.altair ≤ n.fork ∧ y.fork ≤ n.fork))
     (i : ℕ) (inside : i < n.state.validators.data.size) (high P capHigh : ℕ)
     (alignedCap : capHigh % preset.EFFECTIVE_BALANCE_INCREMENT.toNat = 0)
     (startCap : effectiveAt n i ≤ capHigh)
@@ -559,7 +562,7 @@ theorem c_ceiling_abstract {n y : ForkedBeaconState preset}
           preset.EFFECTIVE_BALANCE_INCREMENT.toNat)) ≤ e0 + C :=
     max_le startEff (Nat.le_trans (Nat.min_le_right _ _)
       (floor_le_of_lt incPos alignedE (Nat.lt_of_le_of_lt bound closed)))
-  obtain ⟨-, -, third, fourth⟩ := Internal.Run.effective_floor_pair post early electra i inside 0 0
+  obtain ⟨-, -, third, fourth⟩ := Internal.Run.effective_floor_pair post early fits i inside 0 0
     capHigh high (e0 + C) P
   have balances := fourth alignedCap startCap capCeil rate
     endEpoch fixpoint
@@ -657,7 +660,7 @@ private theorem c_ceiling_abstract_flip {x m n y : ForkedBeaconState preset}
     max_le startEff (Nat.le_trans (Nat.min_le_right _ _)
       (floor_le_of_lt incPos alignedE (Nat.lt_of_le_of_lt boundPre closed)))
   obtain ⟨-, -, thirdPre, fourthPre⟩ := Internal.Run.effective_floor_pair pre
-    forkM electra i inside 0 0 lo high (e0 + C) P
+    forkM (.inl electra) i inside 0 0 lo high (e0 + C) P
   have balPre := fourthPre alignedLo startCap capsPre
     (fun z member => rate z (.inl member)) (by omega) fixPre
   obtain ⟨front, atLast⟩ := Run.balancePath_last pre
@@ -680,8 +683,8 @@ private theorem c_ceiling_abstract_flip {x m n y : ForkedBeaconState preset}
         preset.EFFECTIVE_BALANCE_INCREMENT.toNat)) ≤ e0 + C :=
     max_le (keepEff ▸ effM) (Nat.le_trans (Nat.min_le_right _ _)
       (floor_le_of_lt incPos alignedE (Nat.lt_of_le_of_lt boundPost closed)))
-  obtain ⟨-, -, -, fourthPost⟩ := Internal.Run.effective_floor_pair post early electraN i
-    insideN 0 0 hi high (e0 + C) P
+  obtain ⟨-, -, -, fourthPost⟩ := Internal.Run.effective_floor_pair post early (.inl electraN)
+    i insideN 0 0 hi high (e0 + C) P
   have balPost := fourthPost alignedHi (by omega) capsPost
     (fun z member => rate z (.inr member)) endEpoch fixPost
   refine ⟨Internal.gainOn preset depth P C, hform, hten,
@@ -1169,6 +1172,21 @@ theorem capAt_kind (h : Setting config checks g split fin pulled anc counted V)
   · exact .inr rfl
   · exact .inl rfl
 
+/-- A key's cap rises on a run within one fork only from Electra.
+
+Before Electra the cap of a key in the registry is `MAX_EFFECTIVE_BALANCE`. -/
+theorem electra_of_cap_rise {x y : BeaconState preset fork}
+    (r : Run config checks ⟨fork, x⟩ ⟨fork, y⟩) (i : ℕ) (inside : i < x.validators.data.size)
+    (rise : PinTerms.capAt (⟨fork, x⟩ : ForkedBeaconState preset) i <
+      PinTerms.capAt (⟨fork, y⟩ : ForkedBeaconState preset) i) :
+    .pectra ≤ fork := by
+  by_contra electra
+  have pre : fork < .pectra := Nat.lt_of_not_le electra
+  have atX := Internal.capAt_of_found_pre (z := ⟨fork, x⟩) pre (Array.getElem?_eq_getElem inside)
+  have atY := Internal.capAt_of_found_pre (z := ⟨fork, y⟩) pre (Array.getElem?_eq_getElem
+    (Nat.lt_of_lt_of_le inside (registryGrows_of_chainSteps r.chainSteps)))
+  omega
+
 /-- The states of the parts of a run cut at a step are states of the run. -/
 private theorem flip_path_mem {x m n y : ForkedBeaconState preset} (pre : Run config checks x m)
     (step : Step config checks m n) (post : Run config checks n y)
@@ -1213,11 +1231,14 @@ private theorem flip_path_cover {x m n y : ForkedBeaconState preset} (pre : Run 
 
 The cap of the key may rise once, at a step that makes it compound.
 
-The cap of a key in the registry is the activation balance, or the largest balance if it compounds.
+From Electra, the cap of a key in the registry is the activation balance, or the largest balance.
+
+It is the largest balance if the key compounds.
+
+Before Electra the cap is `MAX_EFFECTIVE_BALANCE` throughout, and it does not rise.
 
 The balance counts up to the cap, so a ceiling on it holds before and after the rise. -/
 theorem effective_ceiling_flip (h : Setting config checks g split fin pulled anc counted V)
-    (electra : .pectra ≤ fork)
     {x y : BeaconState preset fork} (tail : Run config checks ⟨fork, x⟩ ⟨fork, y⟩)
     (invariant : Invariant x) (i : ℕ) (inside : i < x.validators.data.size)
     (ceil capHigh : ℕ)
@@ -1236,7 +1257,7 @@ theorem effective_ceiling_flip (h : Setting config checks g split fin pulled anc
       (getCurrentEpoch x).toNat ≤ (getCurrentEpoch y).toNat := by
   have capOrder := h.caps
   have minMax := UInt64.le_iff_toNat_le.mp capOrder.compounding
-  obtain ⟨-, alignedMin, alignedMax⟩ := Internal.capAt_kind h electra i inside
+  obtain ⟨alignedMin, alignedMax⟩ := Internal.cap_values_aligned h.aligned
   -- a run of constant cap `c0`, below `capHigh`, is the constant-cap case
   have seg : ∀ {a b : BeaconState preset fork}
       (r : Run config checks ⟨fork, a⟩ ⟨fork, b⟩) (c0 : ℕ),
@@ -1255,7 +1276,8 @@ theorem effective_ceiling_flip (h : Setting config checks g split fin pulled anc
           effectiveAt (⟨fork, b⟩ : ForkedBeaconState preset) i ≤ ceil + preset.downwardBand) ∧
         (getCurrentEpoch a).toNat ≤ (getCurrentEpoch b).toNat := by
     intro a b r c0 aligned le insideA start cap bal
-    obtain ⟨p1, p3⟩ := Internal.Run.effective_ceiling_of_balance_ceiling r h.early electra
+    obtain ⟨p1, p3⟩ := Internal.Run.effective_ceiling_of_balance_ceiling r h.early
+      (.inr ⟨h.altair, Nat.le_refl _⟩)
       i insideA ceil c0 aligned start
       (fun z member => by rw [← cap z member]; exact bal z member)
       (fun z member => (cap z member).le)
@@ -1264,6 +1286,28 @@ theorem effective_ceiling_flip (h : Setting config checks g split fin pulled anc
       fun back => r.effectiveKept_of_same_epoch (UInt64.toNat_inj.mp (Nat.le_antisymm back ordered))
         i insideA,
       p3, ordered⟩
+  by_cases electra : .pectra ≤ fork
+  swap
+  · -- before Electra the cap of a key in the registry is the same at every state of the run
+    have pre : fork < .pectra := Nat.lt_of_not_le electra
+    have flat : ∀ {zs : BeaconState preset fork}, i < zs.validators.data.size →
+        PinTerms.capAt (⟨fork, zs⟩ : ForkedBeaconState preset) i =
+          preset.MAX_EFFECTIVE_BALANCE.toNat := fun within =>
+      Internal.capAt_of_found_pre (z := ⟨fork, _⟩) pre (Array.getElem?_eq_getElem within)
+    have all : ∀ z ∈ tail.balancePath, PinTerms.capAt z i = preset.MAX_EFFECTIVE_BALANCE.toNat :=
+      fun z member => by
+        obtain ⟨zs, rfl, ⟨r1⟩, -⟩ := Internal.balancePath_state tail member
+        exact flat (Nat.lt_of_lt_of_le inside (registryGrows_of_chainSteps r1.chainSteps))
+    obtain ⟨rest, atHead⟩ := Run.balancePath_head tail
+    have headMem : (⟨fork, x⟩ : ForkedBeaconState preset) ∈ tail.balancePath := by
+      rw [atHead]
+      exact List.mem_cons_self
+    have atX := all _ headMem
+    have alignedPre : preset.MAX_EFFECTIVE_BALANCE.toNat %
+        preset.EFFECTIVE_BALANCE_INCREMENT.toNat = 0 := by
+      simpa [UInt64.toNat_mod] using congrArg UInt64.toNat h.aligned.1
+    exact seg tail _ alignedPre (by have := capCeil _ headMem; omega) inside
+      (by have := capped _ headMem; omega) all balanceCeil
   -- the cap of a key in the registry is one of two values
   have kind := fun (z : BeaconState preset fork) (within : i < z.validators.data.size) =>
     (Internal.capAt_kind h electra i within).1
@@ -1395,7 +1439,6 @@ The cap of the key may rise once on the run, and the balance counts up to its ca
 
 The effective balance at `e` is that at `c` if `e` is no later than `c`. -/
 theorem key_stay_to (h : Setting config checks g split fin pulled anc counted V)
-    (electra : .pectra ≤ fork)
     {c e : BeaconState preset fork} (toC : Run config checks ⟨fork, fin⟩ ⟨fork, c⟩)
     (fromC : Run config checks ⟨fork, c⟩ ⟨fork, split⟩)
     (tailC : Run config checks ⟨fork, split⟩ ⟨fork, e⟩) (i : ℕ)
@@ -1413,7 +1456,7 @@ theorem key_stay_to (h : Setting config checks g split fin pulled anc counted V)
               (PinTerms.capAt (⟨fork, e⟩ : ForkedBeaconState preset) i))) := by
   obtain ⟨shared⟩ := h.toFin
   have invariant : Invariant c := Run.invariant h.genesis.invariant (shared.append toC)
-  obtain ⟨c1, c2, c3, -⟩ := Internal.effective_ceiling_flip h electra (fromC.append tailC)
+  obtain ⟨c1, c2, c3, -⟩ := Internal.effective_ceiling_flip h (fromC.append tailC)
       invariant i
     inside Bc
     (PinTerms.capAt (⟨fork, e⟩ : ForkedBeaconState preset) i)
@@ -1426,7 +1469,6 @@ theorem key_stay_to (h : Setting config checks g split fin pulled anc counted V)
 open DirectSafety.Apriori.Internal in
 /-- On C's branch, a key's capped balance is at most R's balance, debits, `W`, credits and gains. -/
 theorem c_ceiling (h : Setting config checks g split fin pulled anc counted V)
-    (electra : .pectra ≤ fork)
     (fromFin : Run config checks ⟨fork, fin⟩ ⟨fork, split⟩)
     {e : BeaconState preset fork}
     (tailC : Run config checks ⟨fork, split⟩ ⟨fork, e⟩) (highC : ℕ)
@@ -1585,8 +1627,7 @@ theorem c_ceiling (h : Setting config checks g split fin pulled anc counted V)
   have capCeil := Internal.capCeil_path tailC h.caps (Nat.le_refl _) i
   have effS := Internal.effective_le_cap_at (shared.append fromFin) h.genesis h.caps i
   have minMax := UInt64.le_iff_toNat_le.mp h.caps.compounding
-  obtain ⟨kindS, aMin, -⟩ := Internal.capAt_kind h electra i inside
-  obtain ⟨kindC, -, -⟩ := Internal.capAt_kind h electra i sizeC
+  obtain ⟨aMin, -⟩ := Internal.cap_values_aligned h.aligned
   have alignedC := Internal.capAt_aligned h.aligned (z := (⟨fork, e⟩ : ForkedBeaconState preset))
     i
   have startKey : 11 * D * (P * (PARTICIPATION_FLAG_WEIGHTS.map (·.toNat)).sum) <
@@ -1601,6 +1642,8 @@ theorem c_ceiling (h : Setting config checks g split fin pulled anc counted V)
         PinTerms.capAt (⟨fork, e⟩ : ForkedBeaconState preset) i
   · -- the cap rises on C's branch, so the run splits at the step that makes the key compound
     have cover := flipCover flipped
+    -- a cap rises only from Electra
+    have electra := Internal.electra_of_cap_rise tailC i inside (by omega)
     have invariantS := Run.invariant h.genesis.invariant (shared.append fromFin)
     obtain ⟨m, n, pre, step, post, cut, flatM, largeN, junction, sameEpoch⟩ :=
       Internal.Run.flip_split tailC h.early electra invariantS i flipped.1 flipped.2
@@ -1614,9 +1657,10 @@ theorem c_ceiling (h : Setting config checks g split fin pulled anc counted V)
     have notSlot := Internal.step_flip_not_slot step
       (Nat.le_trans electra (fork_le_of_chainSteps pre.chainSteps)) i insideM
       (Nat.not_lt.mpr flatM) largeN
+    obtain ⟨kindS, -, -⟩ := Internal.capAt_kind h electra i inside
     have capMin : PinTerms.capAt (⟨fork, split⟩ : ForkedBeaconState preset) i =
         preset.MIN_ACTIVATION_BALANCE.toNat := by omega
-    clear kindS kindC
+    clear kindS
     have capsPre : ∀ z ∈ pre.balancePath, PinTerms.capAt z i ≤
         preset.MIN_ACTIVATION_BALANCE.toNat := fun z member => by
       obtain ⟨zs, rfl, -, ⟨r2⟩⟩ := Internal.balancePath_state pre member
@@ -1659,9 +1703,14 @@ theorem c_ceiling (h : Setting config checks g split fin pulled anc counted V)
   · -- the cap of C's branch is the cap at the split throughout
     have same : PinTerms.capAt (⟨fork, e⟩ : ForkedBeaconState preset) i =
         PinTerms.capAt (⟨fork, split⟩ : ForkedBeaconState preset) i := by
+      refine Nat.le_antisymm ?_ capSC
+      by_contra! rise
+      have electra := Internal.electra_of_cap_rise tailC i inside rise
+      obtain ⟨kindS, -, -⟩ := Internal.capAt_kind h electra i inside
+      obtain ⟨kindC, -, -⟩ := Internal.capAt_kind h electra i sizeC
       rcases kindS with s1 | s1 <;> rcases kindC with f | f <;> omega
-    clear kindS kindC
-    obtain ⟨gc, hform, hgc, bound, -⟩ := Internal.c_ceiling_abstract tailC h.early electra
+    obtain ⟨gc, hform, hgc, bound, -⟩ := Internal.c_ceiling_abstract tailC h.early
+      (.inr ⟨h.altair, Nat.le_refl _⟩)
       i inside highC P
       (PinTerms.capAt (⟨fork, e⟩ : ForkedBeaconState preset) i) alignedC
       (by omega) capCeil (fun {z _} _ src => .inr (rateAll z (Run.source_mem_balancePath src)))
@@ -1936,7 +1985,7 @@ theorem prefix_envelope (h : Setting config checks g split fin pulled anc counte
     have same' : fork = zf' := (Internal.fork_eq_of_run s1 s2 (Nat.le_refl _)).symm
     subst same'
     exact ⟨zs', s1, s2, rfl, cutS.trans cutZ⟩
-  have bound := Internal.effective_ceiling_flip h electra r1
+  have bound := Internal.effective_ceiling_flip h r1
     (Run.invariant h.genesis.invariant (shared.append toC)) v.toNat inside B
     (PinTerms.capAt (⟨fork, pulled⟩ : ForkedBeaconState preset) v.toNat)
     (fun z' member' => by
@@ -3277,7 +3326,9 @@ private theorem floorC_stay (h : Setting config checks g split fin pulled anc co
     DirectSafety.Apriori.Internal.effectiveAt_le_withdrawalMax toFin h.genesis h.caps
       initial
   rw [hfin]
-  refine (Internal.Run.effective_floor_pair rp (forkEnd rest) electra i.toNat inside 0 0 0 0 0
+  refine (Internal.Run.effective_floor_pair rp (forkEnd rest)
+    (.inr ⟨h.altair, (fork_le_of_chainSteps rest.chainSteps : z.fork ≤ fork)⟩) i.toNat
+    inside 0 0 0 0 0
     0).2.1 alignedFin ?_ ?_
   · intro m n before step after cut' below
     have nSame := Internal.fork_eq_of_run (before.snoc step) (after.append rest) (Nat.le_refl _)
