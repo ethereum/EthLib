@@ -5,9 +5,9 @@ public import EthLib.Consensus.BeaconApi.Validators
 /-!
 # Proofs: the statuses of validators and builders in the Beacon API
 
-The status that EthLib gives a validator meets its local condition, and so that of the schema.
+The status that EthLib gives a validator meets the condition for that status.
 
-When its activation, exit and withdrawable epochs do not decrease, no other local condition holds.
+When its activation, exit and withdrawable epochs do not decrease, no other condition holds.
 
 Without that order two conditions can hold at once, so the order is needed.
 
@@ -58,7 +58,7 @@ local macro "status_cases" : tactic => `(tactic|
        iff_false, true_iff, false_iff, true_and, and_true] <;>
      omega))
 
-/-- The status of a validator meets its local condition, which implies that of the schema. -/
+/-- The status of a validator meets the condition for that status. -/
 theorem validatorStatus_holds (validator : Validator) (balance : Gwei) (epoch : Epoch) :
     (validatorStatus validator balance epoch).Holds validator balance epoch := by
   status_cases

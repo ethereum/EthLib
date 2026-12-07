@@ -12,13 +12,9 @@ A validator has one of nine statuses, in four coarse groups: pending, active, ex
 
 A builder has one of three statuses: pending, active, exited.
 
-The [API types] give each condition.
+The [API types] give each condition, and two conditions here are narrower.
 
-Two conditions here are narrower than those of the schema.
-
-SOUNDNESS.md records the conditions of the schema beside them.
-
-SOUNDNESS.md records the points that the source leaves open.
+SOUNDNESS.md records the two differences and the points that the source leaves open.
 
 [API types]: https://github.com/ethereum/beacon-APIs/blob/3551ad77e9fc4b3840039631ef13d5905e9eb9a3/types/api.yaml
 -/
@@ -103,13 +99,11 @@ Each condition is the condition of its group, with the condition inside the grou
 def Holds (status : ValidatorStatus) (validator : Validator) (balance : Gwei) (epoch : Epoch) :
     Prop :=
   match status with
-  -- The schema gives each condition.
+  -- The schema gives each condition, and the two marked below are narrower.
   --
-  -- The conditions of the schema are not disjoint.
+  -- The conditions of the schema can overlap.
   --
-  -- Two are narrower here.
-  --
-  -- With ordered epochs at most one local condition holds.
+  -- With activation <= exit <= withdrawable epochs, at most one condition here holds.
   --
   -- Pending: epoch < activation epoch, with an eligibility epoch at the far future epoch.
   --
@@ -123,7 +117,7 @@ def Holds (status : ValidatorStatus) (validator : Validator) (balance : Gwei) (e
       validator.activationEligibilityEpoch < FAR_FUTURE_EPOCH
   -- Active: activation epoch <= epoch < exit epoch, with an exit epoch at the far future epoch.
   --
-  -- The schema does not ask `epoch < exit epoch`, which differs only at the epoch 2^64 - 1.
+  -- The schema does not ask epoch < exit epoch, which fails here only at the epoch 2^64 - 1.
   | .activeOngoing =>
     validator.activationEpoch ≤ epoch ∧ epoch < validator.exitEpoch ∧
       validator.exitEpoch = FAR_FUTURE_EPOCH

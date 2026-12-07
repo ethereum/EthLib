@@ -40,7 +40,7 @@ def _validator(
 
 
 # One validator per status at epoch 20: its epochs and slashing, its balance and its status.
-# The conditions are those of `ValidatorStatus` in the pinned `types/api.yaml`.
+# The conditions are those of ValidatorStatus in types/api.yaml of ethereum/beacon-APIs at 3551ad7.
 REGISTRY = [
     ((FAR, FAR, FAR, FAR, False), 32_000_000_000, "pending_initialized"),
     ((9, 21, FAR, FAR, False), 32_000_000_001, "pending_queued"),

@@ -7979,9 +7979,10 @@ It checks each other answer against the JSON of the whole state, on one state of
 
 The statuses of validators and builders are in `Consensus/BeaconApi/Validators.lean`.
 `validatorStatus_holds` (`Consensus/Proofs/BeaconApi/Validators.lean`) shows that the status of a validator meets the condition that `ValidatorStatus.Holds` gives for it.
-For seven statuses that is the condition of the [schema](https://github.com/ethereum/beacon-APIs/blob/3551ad77e9fc4b3840039631ef13d5905e9eb9a3/types/api.yaml#L55-L68), and for two it is narrower, so the status also meets the condition of the schema.
-`pending_initialized` adds `epoch < activationEpoch`, and `active_ongoing` adds `epoch < exitEpoch`, which differs only at the epoch 2^64 - 1.
-`validatorStatus_unique` shows that it is the only status whose condition in `Holds` holds, when the epochs of the validator are in order.
+For seven statuses that is the condition of the [schema](https://github.com/ethereum/beacon-APIs/blob/3551ad77e9fc4b3840039631ef13d5905e9eb9a3/types/api.yaml#L55-L68), and for two it is narrower, so by inspection the status also meets the condition of the schema.
+For `pending_initialized`, EthLib adds `epoch < activationEpoch`.
+For `active_ongoing`, it adds `epoch < exitEpoch`, which fails only at the epoch 2^64 - 1, since the exit epoch is the far future epoch.
+`validatorStatus_unique` shows that it is the only status whose condition in `Holds` is met, when the epochs of the validator are in order.
 The order is an activation epoch at most the exit epoch, and an exit epoch at most the withdrawable epoch.
 The conditions of the schema are not disjoint, so this uniqueness holds for `Holds` and not for the schema.
 Each order is needed: `validatorStatus_order_needed` gives a validator with its exit before its activation that meets two conditions at once.
@@ -8081,7 +8082,7 @@ The same module gives the headers, the data column sidecars and the payload enve
 The Python suite builds the store of a Gloas fork choice case with one block and its envelope.
 It checks the header and headers answers of that block and of the anchor, with each filter, against headers that it builds from the JSON of the blocks.
 It checks the envelope answer against the pinned envelope, and code 404 for the anchor and for another message.
-The [endpoint that gives a proposer its envelope](https://github.com/ethereum/beacon-APIs/blob/2178c8426a92d514d179a8c5ef7e00e948da3a50/apis/validator/execution_payload_envelope.yaml) reads the envelope that the node built for the current slot.
+The [endpoint that gives a proposer its envelope](https://github.com/ethereum/beacon-APIs/blob/3551ad77e9fc4b3840039631ef13d5905e9eb9a3/apis/validator/execution_payload_envelope.yaml) reads the envelope that the node built for the current slot.
 That cache is an input of at most one entry, since the source says the node keeps only that one.
 `cachedEnvelopeOf_ok` shows that an answer is the cached envelope, cached for the slot of the request and naming its block root.
 So a client never gets an envelope of another slot, or one committed to a block that a reorg replaced.
@@ -8110,11 +8111,12 @@ The mixes must also still hold the seed of the epoch.
 In the window a repeated index gets code 400.
 Distinct indices run the duty of each requested validator in turn, in request order, and the first index that fails ends the answer.
 The PTC of the Gloas fork epoch is computed at the fork, from balances of the epoch before, so blocks of the epoch before the fork can still change it.
-So its dependent root is the block root at the last slot before the fork epoch, and every later epoch keeps a lag of one epoch, as [`ptc.yaml`](https://github.com/ethereum/beacon-APIs/blob/2178c8426a92d514d179a8c5ef7e00e948da3a50/apis/validator/duties/ptc.yaml#L19-L27) requires (`dutiesResponse_ptc_root`).
+So its dependent root is the block root at the last slot before the fork epoch, and every later epoch keeps a lag of one epoch, as [`ptc.yaml`](https://github.com/ethereum/beacon-APIs/blob/3551ad77e9fc4b3840039631ef13d5905e9eb9a3/apis/validator/duties/ptc.yaml#L19-L27) requires (`dutiesResponse_ptc_root`).
 The upgrade to Fulu computes the proposers of the Fulu fork epoch in the same way, after the epoch processing of the epoch before.
 So up to the Fulu fork epoch, the second proposer answer gives the block root at the last slot before the epoch (`dutiesResponse_proposerV2_of_le_fulu`).
 After it, the root keeps a lag of one epoch (`dutiesResponse_proposerV2_of_fulu_lt`).
-The pinned [`proposer.v2.yaml`](https://github.com/ethereum/beacon-APIs/blob/3551ad77e9fc4b3840039631ef13d5905e9eb9a3/apis/validator/duties/proposer.v2.yaml) asks for the lag of one at every epoch, which is wrong at the fork epoch; [beacon-APIs#687](https://github.com/ethereum/beacon-APIs/pull/687) proposes the fix.
+The pinned [`proposer.v2.yaml`](https://github.com/ethereum/beacon-APIs/blob/3551ad77e9fc4b3840039631ef13d5905e9eb9a3/apis/validator/duties/proposer.v2.yaml) asks for the lag of one at every epoch, which is wrong at the fork epoch.
+The endpoint came after the Fulu fork, and [beacon-APIs#687](https://github.com/ethereum/beacon-APIs/pull/687), which defined that epoch, was closed unmerged.
 `proposerDuties_beaconProposer` shows that in the current epoch each proposer duty names the proposer of the state advanced to its slot.
 `proposerDuties_current_slot` shows the same at the slot of the state itself.
 `syncDuties_seats` shows that each seat of a sync duty holds the key of the validator, in the committee of the period, and that a duty has a seat.
@@ -8548,8 +8550,8 @@ Both assume that the balance covers the participant reward once per seat of the 
 The Python suite (`bindings/python/tests/consensus/test_beacon_api_sync_rewards.py`) checks each reward against the balances of the pinned sync aggregate vectors, the proposer with its share.
 It checks the selection of named members once each, by index or key, and code 400 for an invalid identifier and for a state before Altair.
 
-The [response types](https://github.com/ethereum/beacon-APIs/blob/2178c8426a92d514d179a8c5ef7e00e948da3a50/types/rewards.yaml) give each signed amount of the attestation and sync committee rewards the type `Int64`.
-The [schema of `Int64`](https://github.com/ethereum/beacon-APIs/blob/2178c8426a92d514d179a8c5ef7e00e948da3a50/types/primitive.yaml) is a decimal string with no stated range, and EthLib reads its name as the signed 64-bit range, from `-2^63` to `2^63 - 1`.
+The [response types](https://github.com/ethereum/beacon-APIs/blob/3551ad77e9fc4b3840039631ef13d5905e9eb9a3/types/rewards.yaml) give each signed amount of the attestation and sync committee rewards the type `Int64`.
+The [schema of `Int64`](https://github.com/ethereum/beacon-APIs/blob/3551ad77e9fc4b3840039631ef13d5905e9eb9a3/types/primitive.yaml) is a decimal string with no stated range, and EthLib reads its name as the signed 64-bit range, from `-2^63` to `2^63 - 1`.
 EthLib computes these amounts as unbounded integers.
 Before Altair, the reward of a matched vote can fall outside that range.
 Rather than a 64-bit signed field, which would wrap or need a check at each part, the response checks every amount once, before it writes the answer.
