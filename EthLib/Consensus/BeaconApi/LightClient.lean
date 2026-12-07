@@ -1,5 +1,6 @@
 module
 
+public import EthLib.Consensus.BeaconApi.Events
 public import EthLib.Consensus.BeaconApi.Identifiers
 public import EthLib.Consensus.BeaconApi.StateQueries
 public import EthLib.Consensus.ForkDigest
@@ -26,12 +27,15 @@ The other accepted answers are the nonempty starts of the longest one.
 
 The [finality update] and the [optimistic update] are the latest that the node knows.
 
+The [event stream] sends each of them again when it changes.
+
 SOUNDNESS.md records the points that the source leaves open.
 
 [bootstrap]: https://github.com/ethereum/beacon-APIs/blob/2178c8426a92d514d179a8c5ef7e00e948da3a50/apis/beacon/light_client/bootstrap.yaml
 [updates]: https://github.com/ethereum/beacon-APIs/blob/2178c8426a92d514d179a8c5ef7e00e948da3a50/apis/beacon/light_client/updates.yaml
 [finality update]: https://github.com/ethereum/beacon-APIs/blob/2178c8426a92d514d179a8c5ef7e00e948da3a50/apis/beacon/light_client/finality_update.yaml
 [optimistic update]: https://github.com/ethereum/beacon-APIs/blob/2178c8426a92d514d179a8c5ef7e00e948da3a50/apis/beacon/light_client/optimistic_update.yaml
+[event stream]: https://github.com/ethereum/beacon-APIs/blob/2178c8426a92d514d179a8c5ef7e00e948da3a50/apis/eventstream/index.yaml
 -/
 
 @[expose] public section
@@ -283,5 +287,50 @@ def optimisticUpdateResponse (latest : Option (LightClientUpdate preset fork)) :
   | some update => versioned fork (.ok (createLightClientOptimisticUpdate update))
   -- The source: a node that knows none gives code 404.
   | none => .error (noLatestUpdate "optimistic")
+
+/-! ## Events of the latest updates -/
+
+/-- The event of a topic when a view of the latest update changes, with the answer for that update.
+
+A view is the finality or the optimistic update that an update gives, and the answer its endpoint's.
+
+The latest update before and after are each of their own fork, as a fork can pass between them. -/
+def latestUpdateEvent {View : Fork → Type} [∀ fork, DecidableEq (View fork)]
+    (topic : EventTopic) (view : {fork : Fork} → LightClientUpdate preset fork → View fork)
+    (answer : {fork : Fork} → Option (LightClientUpdate preset fork) →
+      Except ErrorMessage ApiEnvelope)
+    (before after : Option (AnyLightClientUpdate preset)) :
+    Except ErrorMessage (Option ApiEvent) :=
+  -- The view of an update, beside its fork, so that views of two forks compare.
+  let seen (update : AnyLightClientUpdate preset) : (fork : Fork) × View fork :=
+    ⟨update.1, view update.2⟩
+  match after with
+  -- EthLib's choice: a node that no longer knows an update sends nothing.
+  | none => return none
+  | some latest =>
+    -- The source: an event comes when the latest known view has been updated.
+    --
+    -- EthLib reads it as a view after the change other than the view before, or no view before.
+    if before.map seen = some (seen latest) then return none
+    -- The source shows, by example only, the view under a data key beside a version.
+    --
+    -- EthLib's choice: the answer of the endpoint of that view, with the version of its fork.
+    else return some ⟨topic, (← answer (some latest.2)).toJson⟩
+
+/-- The finality update event of a change of the latest update that the node knows, if any.
+
+It fails only when the finality update cannot be written. -/
+def finalityUpdateEvent (before after : Option (AnyLightClientUpdate preset)) :
+    Except ErrorMessage (Option ApiEvent) :=
+  latestUpdateEvent .lightClientFinalityUpdate createLightClientFinalityUpdate
+    finalityUpdateResponse before after
+
+/-- The optimistic update event of a change of the latest update that the node knows, if any.
+
+It fails only when the optimistic update cannot be written. -/
+def optimisticUpdateEvent (before after : Option (AnyLightClientUpdate preset)) :
+    Except ErrorMessage (Option ApiEvent) :=
+  latestUpdateEvent .lightClientOptimisticUpdate createLightClientOptimisticUpdate
+    optimisticUpdateResponse before after
 
 end EthLib.Consensus.BeaconApi
