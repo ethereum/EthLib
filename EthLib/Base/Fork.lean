@@ -172,7 +172,9 @@ inductive Fork where
 
   EthLib leaves out EIP-7805, which the consensus specification of Heze does not hold.
 
-  It holds EIP-4758, EIP-7906, EIP-8151, EIP-8250 and EIP-8253, which EIP-8081 considers.
+  On the execution layer it holds EIP-8141 with its proof frames, EIP-8151 and EIP-8298.
+
+  That is the scope of the execution layer of hegota-devnet-0.
 
   Heze also holds EIP-8015 and EIP-8365, which EIP-8081 only considers or proposes.
 
@@ -196,6 +198,24 @@ inductive Fork where
 
   [8530]: https://eips.ethereum.org/EIPS/eip-8530 -/
   | pq
+  /-- A provisional fork that changes only the execution layer.
+
+  It holds the execution EIPs that EIP-8081 considers for Hegotá but hegota-devnet-0 leaves out.
+
+  They are EIP-4758, EIP-7906, EIP-8250, EIP-8253 and EIP-8272.
+
+  Their scope is pending.
+
+  The post-quantum execution breakout of 2026-12-08 and ACDC of 2026-12-10 discuss it.
+
+  ACDE 251 of 2026-12-17 decides it.
+
+  So the name says only that the fork is provisional, and so does its place after PQ.
+
+  A rule of the consensus layer reads it as PQ.
+
+  An export whose rules at this fork are missing rejects it as not yet specified. -/
+  | provisional
   deriving DecidableEq, Ord, Repr
 
 namespace Fork
@@ -242,6 +262,7 @@ def name : Fork → String
   | glamsterdam => "glamsterdam"
   | hegota => "hegota"
   | pq => "pq"
+  | provisional => "provisional"
 
 /-- The last fork, in the order of the cases.
 
@@ -256,7 +277,7 @@ def last : Fork :=
   -- So do the proofs that each name reads back, and those that the fork upgrades stop.
   --
   -- Then the library does not build.
-  pq
+  provisional
 
 /-- The fork with a name, if one has it. -/
 def ofName? (s : String) : Option Fork :=

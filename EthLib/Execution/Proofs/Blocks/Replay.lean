@@ -265,7 +265,7 @@ private theorem readRequests_keepsNonces {env : BlockEnvironment fork} {body : B
 
 /-- Each account that the environment lists for EIP-8253 has nonce 0 in a block state.
 
-The EIP asks this of the list, before the first block of Hegotá. -/
+The EIP asks this of the list, before the first block of the provisional fork. -/
 def ListedFresh (env : BlockEnvironment fork) (block : BlockState) : Prop :=
   ∀ address ∈ env.zeroNonceAccounts, ((TransactionState.ofBlock block).getAccount address).nonce = 0
 
@@ -487,9 +487,9 @@ inductive ChainRun : BlockChain → List ((fork : Fork) × Block fork Transactio
       (transition : stateTransition chain block checkSeal = .ok post)
       -- Each account that the block lists for EIP-8253 has nonce 0 before it, as the EIP asks.
       --
-      -- Only the first block of Hegotá lists accounts.
+      -- Only the first block of the provisional fork lists accounts.
       --
-      -- It is an assumption for when Hegotá runs: until then the transition fails there.
+      -- It is an assumption for when that fork runs: until then the transition fails there.
       (fresh : ∀ address ∈ zeroNonceAccountsAt chain.config fork chain.parentFork,
         (chain.account address).nonce = 0)
       -- The next chain is the chain after the block.

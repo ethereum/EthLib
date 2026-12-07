@@ -101,7 +101,7 @@ def recentHashes (recent : List RecentBlock) : Except BlockError (List Hash32) :
 
 /-- The accounts whose nonce a block at `fork` sets to 1, after a parent at `parentFork`.
 
-At the first block of Hegotá, they are the accounts that the chain `config` lists.
+At the first block of the provisional fork, they are the accounts that the chain `config` lists.
 
 At any other block, and at a block with no parent, there are none.
 
@@ -111,8 +111,9 @@ At any other block, and at a block with no parent, there are none.
 -/
 def zeroNonceAccountsAt (config : ChainConfig) (fork : Fork) (parentFork : Option Fork) :
     List Address :=
-  -- The fork block: the block is at Hegotá or later, and its parent is before Hegotá.
-  if .hegota ≤ fork ∧ parentFork.any (· < .hegota) then config.zeroNonceStorageAccounts else []
+  -- The fork block: the block is at the provisional fork or later, and its parent is before it.
+  if .provisional ≤ fork ∧ parentFork.any (· < .provisional) then config.zeroNonceStorageAccounts
+  else []
 
 /-- The block environment of a block at `fork`, on the chain with configuration `config`.
 

@@ -22,7 +22,8 @@ public section
 namespace EthLib.Execution.Fees.Exports
 
 open EthLib.Base (Fork)
-open EthLib.Exports (Result PyValue UnreadArgument forkUpTo pyExport rejectArgument toResult)
+open EthLib.Exports (Result PyValue UnreadArgument executionForkOfName pyExport rejectArgument
+  toResult)
 open EthLib.Execution.Fees.BaseFee (calculateBaseFeePerGas)
 open EthLib.Execution.Fees.BlobBaseFee
 
@@ -31,7 +32,7 @@ def scheduleOfName (name : String) : Result (Fork × BlobSchedule) := do
   -- An unknown fork fails with code 0.
   --
   -- So does PQ, which is not yet specified.
-  let fork ← forkUpTo .hegota name.toUTF8
+  let fork ← executionForkOfName name.toUTF8
   if h : .dencun ≤ fork then
     pure (fork, blobSchedule fork h)
   else

@@ -13,11 +13,13 @@ The frames of a frame transaction, run in order, and the settlement of its gas.
 
 [EIP-8141][eip-8141] gives the frame loop, the atomic batches and the default code.
 
-[EIP-7906][eip-7906] gives the trailing `ASSERT` frames, whose failure reverts the execution body.
+At the provisional fork, [EIP-7906][eip-7906] gives the trailing `ASSERT` frames.
 
-A failed `VERIFY` frame, a `SENDER` frame before approval, or no payer makes it invalid.
+The failure of one reverts the execution body.
 
-[eip-8141]: https://github.com/ethereum/EIPs/blob/f1bcca1b56ee91fe115d2a8d8fd731fd6ca38bb3/EIPS/eip-8141.md#behavior
+A failed claim or `VERIFY` frame, a `SENDER` frame before approval, or no payer makes it invalid.
+
+[eip-8141]: https://github.com/ethereum/EIPs/blob/7188434ff8a816c192663fb8b150ae344ad52fa3/EIPS/eip-8141.md#behavior
 [eip-7906]: https://github.com/ethereum/EIPs/blob/25ac2920ea3a958911e380498bb7c8fbca201542/EIPS/eip-7906.md#the-assert-frame-mode
 -/
 

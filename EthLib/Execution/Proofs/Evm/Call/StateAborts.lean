@@ -293,7 +293,9 @@ private theorem fine_frameStep [LawfulGasMeter Meter] {op : Op}
     (hstep : frameStep fork op = some run) (evm : Evm fork Meter) : Fine (run evm) := by
   unfold frameStep at hstep
   split at hstep
-  · cases op <;> simp only [Option.some.injEq, reduceCtorEq] at hstep <;> subst hstep <;>
+  · cases op <;>
+      simp only [Option.some.injEq, reduceCtorEq, Option.ite_none_right_eq_some] at hstep <;>
+      (try replace hstep := hstep.2) <;> subst hstep <;>
       simp only [approveStep, txparamStep, framedataloadStep, frameCopy, frameparamStep,
         hasclaimStep, txtraceStep, eventdatacopyStep, assertView] <;>
       fine

@@ -16,7 +16,7 @@ An error of the state is a missing account, a missing code, a short balance or a
 
 Four hypotheses exclude every abort and every error of the state.
 
-From Hegotá, a fifth one asks for the nonce manager of EIP-8250.
+From the provisional fork, a fifth one asks for the nonce manager of EIP-8250.
 
 It applies when a frame transaction has nonce keys.
 
@@ -40,10 +40,10 @@ variable {fork : Fork}
 A root or a parent with a field of `2^64` bytes or more also counts as an invalid block. -/
 theorem stateTransition_eq_error_invalid {chain : BlockChain} {block : Block fork Transaction}
     {checkSeal : Bool} {e : BlockError}
-    -- From Hegotá, a frame transaction with nonce keys needs the nonce manager in the state.
+    -- From the provisional fork, a frame transaction with nonce keys needs the nonce manager.
     --
     -- Without it, its approval writes a slot of an account that does not exist, and aborts.
-    (nonceManager : .hegota ≤ fork →
+    (nonceManager : .provisional ≤ fork →
       (∃ frame, .frame frame ∈ block.transactions ∧ frame.nonceKeys ≠ []) →
       NonceManagerReady ⟨chain.state, ∅, ∅, ∅, ∅⟩)
     -- Every nonce of the state is at most `2^64 - 1`, by EIP-2681.

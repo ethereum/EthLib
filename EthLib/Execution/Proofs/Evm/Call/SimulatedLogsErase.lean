@@ -723,7 +723,9 @@ private theorem frameStep_keeps {op : Op}
     (hstep : frameStep fork op = some run) : Keeps run := by
   unfold frameStep at hstep
   split at hstep
-  · cases op <;> simp only [Option.some.injEq, reduceCtorEq] at hstep <;> subst hstep <;>
+  · cases op <;>
+      simp only [Option.some.injEq, reduceCtorEq, Option.ite_none_right_eq_some] at hstep <;>
+      (try replace hstep := hstep.2) <;> subst hstep <;>
       intro logs evm <;>
       simp only [approveStep, txparamStep, framedataloadStep, frameCopy, frameparamStep,
         hasclaimStep, txtraceStep, eventdatacopyStep] <;>

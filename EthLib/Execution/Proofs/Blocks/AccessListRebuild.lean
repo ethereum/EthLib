@@ -81,7 +81,7 @@ A transaction may also need `T` of the block state where it runs.
 These are assumptions on the calls, which this file does not prove. -/
 structure KeepsFollowable (env : BlockEnvironment fork) (P : BlockState → Prop)
     (W : Address → Prop) (T : BlockState → Transaction → Prop) : Prop where
-  /-- The nonces of EIP-8253, at the first block of Hegotá. -/
+  /-- The nonces of EIP-8253, at the first block of the provisional fork. -/
   bump : ∀ block tx, P block → bumpNonces fork block env.zeroNonceAccounts = .ok tx →
     KeepsIf P W block tx
   /-- Each system call, with any accounts that earlier calls at its position created. -/

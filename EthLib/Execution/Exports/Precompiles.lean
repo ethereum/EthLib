@@ -10,14 +10,17 @@ C-ABI exports that run any precompile, and give its price, at a fork named by th
 
 A fork with no precompile at the address gives an error with code 0.
 
-Glamsterdam keeps the precompiles of BPO2, and so does Hegotá; PQ is not yet specified.
+Glamsterdam keeps the precompiles of BPO2, and so do Hegotá and the provisional fork.
+
+PQ is not yet specified.
 -/
 
 public section
 
 namespace EthLib.Execution.Evm.Precompiles.Exports
 
-open EthLib.Exports (ExportError Result PyValue forkUpTo oneLine pyExport rejectArgument toResult)
+open EthLib.Exports (ExportError Result PyValue executionForkOfName oneLine pyExport rejectArgument
+  toResult)
 
 open EthLib.Execution.Evm.Precompiles
 
@@ -38,7 +41,7 @@ No error of a precompile has that code. -/
 @[export eth_precompile_run]
 def runExport (fork : ByteArray) (address : UInt64) (data : ByteArray) (gas : UInt64) :
     Result ByteArray := do
-  let fork ← forkUpTo .hegota fork
+  let fork ← executionForkOfName fork
   match run fork address.toNat data gas.toNat with
   | some result => toResult none result
   | none => rejectArgument none s!"no precompile at address {address} at fork {fork.name}"
@@ -50,7 +53,7 @@ The arguments are the name of the fork, the address and the call data.
 An unknown fork, or an address with no precompile at the fork, has code 0. -/
 def priceOf (args : String × Nat × ByteArray) : Result Nat := do
   let (fork, address, data) := args
-  let fork ← forkUpTo .hegota fork.toUTF8
+  let fork ← executionForkOfName fork.toUTF8
   match price fork address data with
   | some cost => return cost
   | none => rejectArgument none s!"no precompile at address {address} at fork {fork.name}"

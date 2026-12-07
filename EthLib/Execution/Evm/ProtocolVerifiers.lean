@@ -18,7 +18,7 @@ Each takes a 32-byte key, a 32-byte message and a proof, and checks one signatur
 
 leanSPHINCS is leanVM's scheme, so the block environment supplies its check.
 
-[eip-8141]: https://github.com/ethereum/EIPs/blob/75fa26cc90d42dbb34e34fa69e7363ae7cc4c7e0/EIPS/eip-8141.md#protocol-verifiers
+[eip-8141]: https://github.com/ethereum/EIPs/blob/7188434ff8a816c192663fb8b150ae344ad52fa3/EIPS/eip-8141.md#protocol-verifiers
 -/
 
 @[expose] public section

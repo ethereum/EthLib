@@ -80,11 +80,12 @@ theorem instruction_or_messageInstruction_isSome {op : Op} (h : op.since ≤ for
     (instruction (Meter := Meter) fork op).isSome ∨
       (messageInstruction (Meter := Meter) fork op).isSome := by
   cases op <;> simp only [Op.since] at h <;>
+    -- The opcodes of the provisional fork run where those of Hegotá do.
+    (try have hegota : Fork.hegota ≤ fork := Nat.le_trans (by decide) h) <;>
     simp [instruction, messageInstruction, stackOnlyStep, controlFlowStep, memoryDataStep,
       returnOpStep, environmentStep, accountStep, storageStep, transientStorageStep, logOpStep,
       selfdestructOpStep, frameStep, setcodefromOpStep, callInstruction, callInstructionFor,
-      createInstruction, h,
-      HOrElse.hOrElse, OrElse.orElse, Option.orElse] <;>
+      createInstruction, *, HOrElse.hOrElse, OrElse.orElse, Option.orElse] <;>
     by_cases hp : Fork.paris ≤ fork <;> simp [hp]
 
 /-- A byte decodes at a fork only to an opcode that the fork has. -/

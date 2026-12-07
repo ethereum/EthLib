@@ -413,7 +413,9 @@ theorem frameStep_fails {op : Op} {f : Evm fork Meter → Except EvmError (Evm f
     (h : f evm = .error e) : FailsByTables takes leaves evm e := by
   unfold frameStep at hf
   split at hf
-  · cases op <;> simp only [Option.some.injEq, reduceCtorEq] at hf <;> subst hf <;>
+  · cases op <;>
+      simp only [Option.some.injEq, reduceCtorEq, Option.ite_none_right_eq_some] at hf <;>
+      (try replace hf := hf.2) <;> subst hf <;>
       simp only [Op.stackWords, Option.some.injEq, Prod.mk.injEq] at hw <;>
       obtain ⟨rfl, rfl⟩ := hw
     case approve => exact approveStep_fails h

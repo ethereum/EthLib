@@ -29,7 +29,7 @@ Source: [`Paper.tex` at `efc5f9a`][yp] of the Yellow Paper.
 [eip170]: https://eips.ethereum.org/EIPS/eip-170#specification
 [eip3541]: https://eips.ethereum.org/EIPS/eip-3541#specification
 [eip7708]: https://eips.ethereum.org/EIPS/eip-7708#specification
-[eip8151]: https://github.com/ethereum/EIPs/blob/e2fad38cfe2d441614fbb3c7eaedce2f661b1886/EIPS/eip-8151.md#specification
+[eip8151]: https://github.com/ethereum/EIPs/blob/8194528a2ee9a4893a398a5871c470ab0ac3b09a/EIPS/eip-8151.md#specification
 -/
 
 @[expose] public section
@@ -83,7 +83,7 @@ It keeps the address as its output only when that code is empty or a delegation 
 
 [EIP-8151][eip8151] adds the check.
 
-[eip8151]: https://github.com/ethereum/EIPs/blob/e2fad38cfe2d441614fbb3c7eaedce2f661b1886/EIPS/eip-8151.md#modified-ecrecover-behavior
+[eip8151]: https://github.com/ethereum/EIPs/blob/8194528a2ee9a4893a398a5871c470ab0ac3b09a/EIPS/eip-8151.md#modified-ecrecover-behavior
 -/
 def checkSignerCode (signer : Address) (evm : Evm fork Meter) : Except EvmError (Evm fork Meter) :=
   -- Step 3: cold or warm comes from the accessed addresses, before the account is read.

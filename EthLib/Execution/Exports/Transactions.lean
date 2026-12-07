@@ -41,8 +41,8 @@ public section
 
 namespace EthLib.Execution.Transactions.Exports
 
-open EthLib.Exports (ExportError Result PyValue UnreadArgument forkUpTo pyExport rejectArgument
-  toResult)
+open EthLib.Exports (ExportError Result PyValue UnreadArgument executionForkOfName forkUpTo pyExport
+  rejectArgument toResult)
 
 open EthLib.Base
 open EthLib.Serialization.Rlp
@@ -54,31 +54,32 @@ def gasToUInt64 (gas : Nat) : Result UInt64 :=
   | some value => pure value
   | none => rejectArgument none "gas is 2^64 or more"
 
-/-- The transaction that `bytes` encodes at the named fork, if it comes no later than `last`. -/
-def decodeAt (last : Fork) (fork bytes : ByteArray) : Result (Fork × Transaction) := do
+/-- The transaction that `bytes` encodes at the named fork, if `readFork` accepts that name. -/
+def decodeAt (readFork : ByteArray → Result Fork) (fork bytes : ByteArray) :
+    Result (Fork × Transaction) := do
   -- PQ is not yet specified, so no operation reaches it.
-  let fork ← forkUpTo last fork
+  let fork ← readFork fork
   -- Each operation decodes the transaction at the fork first.
   return (fork, ← toResult none (decodeTransaction fork bytes))
 
 /-- The type of a transaction: 0 for a legacy transaction. -/
 @[export eth_tx_type]
 def typeExport (fork bytes : ByteArray) : Result UInt64 := do
-  -- The type holds up to Hegotá, which adds the frame transaction of EIP-8141.
-  return (← decodeAt .hegota fork bytes).2.type.toUInt64
+  -- The type holds up to Hegotá, which adds the frame transaction, and at the provisional fork.
+  return (← decodeAt executionForkOfName fork bytes).2.type.toUInt64
 
 /-- The 32-byte hash of a transaction. -/
 @[export eth_tx_hash]
 def hashExport (fork bytes : ByteArray) : Result ByteArray := do
-  -- The hash holds up to Hegotá.
-  let (_, tx) ← decodeAt .hegota fork bytes
+  -- The hash holds up to Hegotá and at the provisional fork.
+  let (_, tx) ← decodeAt executionForkOfName fork bytes
   return ⟨(← toResult none ((transactionHash tx).mapError TransactionError.encoding)).toArray⟩
 
 /-- The 20-byte address of the sender of a transaction. -/
 @[export eth_tx_recover_sender]
 def recoverSenderExport (fork bytes : ByteArray) : Result ByteArray := do
-  -- The sender holds up to Hegotá.
-  let (fork, tx) ← decodeAt .hegota fork bytes
+  -- The sender holds up to Hegotá and at the provisional fork.
+  let (fork, tx) ← decodeAt executionForkOfName fork bytes
   return ⟨(← toResult none (recoverSender fork tx)).toArray⟩
 
 /-- The intrinsic gas of a transaction, without the call data floor.
@@ -90,10 +91,10 @@ A frame transaction names its sender, and its intrinsic gas does not read it.
 Before Glamsterdam the sender changes nothing, so any address stands in for it. -/
 @[export eth_tx_intrinsic_gas]
 def intrinsicGasExport (fork bytes : ByteArray) : Result UInt64 := do
-  -- The intrinsic gas holds up to Hegotá.
-  let (fork, tx) ← decodeAt .hegota fork bytes
+  -- The intrinsic gas holds up to Hegotá and at the provisional fork.
+  let (fork, tx) ← decodeAt executionForkOfName fork bytes
   match tx with
-  -- EIP-8141: a frame transaction prices its frames and its nonce fields.
+  -- EIP-8141: a frame transaction prices its frames, and from the provisional fork its nonce keys.
   | .frame tx =>
     let gas ← toResult none ((frameIntrinsicGas fork tx).mapError TransactionError.encoding)
     gasToUInt64 gas.execution
@@ -108,8 +109,8 @@ A frame transaction passes the static rules of EIP-8141 instead of a signature c
 The intrinsic gas must be below 2^64. -/
 def checkOf (args : String × UInt64 × ByteArray) : Result (Address × UInt64) := do
   let (fork, chainId, bytes) := args
-  -- The check holds up to Hegotá.
-  let (fork, tx) ← decodeAt .hegota fork.toUTF8 bytes
+  -- The check holds up to Hegotá and at the provisional fork.
+  let (fork, tx) ← decodeAt executionForkOfName fork.toUTF8 bytes
   match tx with
   -- EIP-8141: a frame transaction names its sender, and passes the chain and the static rules.
   | .frame tx =>
@@ -138,7 +139,7 @@ def settleOf (args : String × ByteArray × Nat × Nat × Nat) : Result (Nat × 
   -- The settlement holds up to BPO5.
   --
   -- The settlement of Glamsterdam, by EIP-7778 and EIP-8037, has no export yet.
-  let (fork, tx) ← decodeAt .bpo5 fork.toUTF8 tx
+  let (fork, tx) ← decodeAt (forkUpTo .bpo5) fork.toUTF8 tx
   -- Before Glamsterdam the sender changes nothing, so any address stands in for it.
   let sender : Address := default
   let _ ← toResult none (validateTransaction fork sender tx)
@@ -193,7 +194,7 @@ It returns the sender, the price per gas and the blob gas of the transaction. -/
 def checkInBlockOf (args : InBlockArgs) : Result (Address × Nat × UInt64) := do
   let (fork, chainId, tx, state, gasLimit, gasUsed, blobGasUsed, baseFee, excess) := args
   -- The checks against the block hold up to BPO5.
-  let (fork, tx) ← decodeAt .bpo5 fork.toUTF8 tx
+  let (fork, tx) ← decodeAt (forkUpTo .bpo5) fork.toUTF8 tx
   let pre ← toResult none (State.Exports.ofInput state)
   -- No error type covers these inputs of the binding, so their code is 0.
   if fork < .london ∧ baseFee ≠ 0 then
@@ -230,7 +231,7 @@ def checkInBlockExport (args : PyValue) : Result PyValue :=
 It returns the sender, and whether the node may send the transaction whole to its peers. -/
 def admitToPoolOf (args : String × UInt64 × ByteArray × ByteArray) : Result (Address × Bool) := do
   let (fork, chainId, tx, state) := args
-  let (fork, tx) ← decodeAt .bpo5 fork.toUTF8 tx
+  let (fork, tx) ← decodeAt (forkUpTo .bpo5) fork.toUTF8 tx
   let pre ← toResult none (State.Exports.ofInput state)
   let sender ← toResult none
     (Network.admitToPool fork chainId (.ofBlock ⟨pre, ∅, ∅, ∅, ∅⟩) tx)
@@ -356,8 +357,8 @@ def runFrame {fork : Fork} (chainId : UInt64) (env : Evm.BlockEnvironment fork)
 The state takes the form of the state root export, and the block is a list of ten items. -/
 def runOf (args : String × UInt64 × ByteArray × ByteArray × ByteArray) : Result RunResult := do
   let (fork, chainId, tx, state, env) := args
-  -- The run holds up to Hegotá.
-  let (fork, tx) ← decodeAt .hegota fork.toUTF8 tx
+  -- The run holds up to Hegotá and at the provisional fork.
+  let (fork, tx) ← decodeAt executionForkOfName fork.toUTF8 tx
   let pre ← toResult none (State.Exports.ofInput state)
   let env ← toResult none ((decode env >>= ofEnvironmentItem fork chainId).mapError
     fun e => UnreadArgument.mk s!"block environment rejected: {rlpMessage e}")
@@ -412,7 +413,7 @@ The logger records what the lines require, as their configuration says. -/
 def traceEip3155Of (args : String × UInt64 × ByteArray × ByteArray × ByteArray) :
     Result (List String) := do
   let (fork, chainId, tx, state, env) := args
-  let (fork, tx) ← decodeAt .hegota fork.toUTF8 tx
+  let (fork, tx) ← decodeAt executionForkOfName fork.toUTF8 tx
   let pre ← toResult none (State.Exports.ofInput state)
   let env ← toResult none ((decode env >>= ofEnvironmentItem fork chainId).mapError
     fun e => UnreadArgument.mk s!"block environment rejected: {rlpMessage e}")
@@ -466,8 +467,8 @@ It returns the bytes of the transaction alone, as a block holds it.
 -/
 @[export eth_tx_network_check]
 def networkCheckExport (fork bytes : ByteArray) : Result ByteArray := do
-  -- The network form holds up to Hegotá.
-  let fork ← forkUpTo .hegota fork
+  -- The network form holds up to Hegotá and at the provisional fork.
+  let fork ← executionForkOfName fork
   let w ← toResult none (decodeNetwork fork bytes)
   let setup ← toResult none ((Cryptography.Kzg.Exports.embeddedSetup ()).mapError NetworkError.kzg)
   toResult none (validateNetwork setup fork w)
@@ -485,8 +486,8 @@ The transaction itself is not checked.
 -/
 @[export eth_tx_elided_check]
 def elidedCheckExport (fork bytes : ByteArray) : Result ByteArray := do
-  -- The network form holds up to Hegotá.
-  let fork ← forkUpTo .hegota fork
+  -- The network form holds up to Hegotá and at the provisional fork.
+  let fork ← executionForkOfName fork
   -- EIP-8070 sets no fork; it elides the blobs of the form of EIP-7594, which holds from Fusaka.
   unless fork ≥ .fusaka do rejectArgument none s!"no elided blob transaction at {fork.name}"
   let w ← toResult none (decodeNetwork fork bytes)

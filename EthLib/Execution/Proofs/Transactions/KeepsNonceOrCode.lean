@@ -15,7 +15,9 @@ A message keeps each nonce or code from Spurious Dragon.
 
 The purchase of gas, the authorizations, the settlement and the deletions keep them too.
 
-From Hegotá, no step marks an account for deletion, so the deletions remove only empty accounts.
+From the provisional fork, no step marks an account for deletion.
+
+So the deletions remove only empty accounts.
 -/
 
 @[expose] public section
@@ -90,11 +92,11 @@ theorem processMessageCall_hasNonceOrCode {Meter : Type} [GasMeter Meter] [Lawfu
     exact pendingCodesValid_of_pendingCode_eq_empty
       ((pendingCode_prepareFirstFrame hfirst).trans (hpending hh))
 
-/-- From Hegotá, the message of a transaction leaves no account to delete.
+/-- From the provisional fork, the message of a transaction leaves no account to delete.
 
 Its substate must start with no account to delete. -/
 private theorem not_mem_accountsToDelete_processMessageCall {Meter : Type} [GasMeter Meter]
-    [LawfulGasMeter Meter] (hfork : .hegota ≤ fork) {chainId : Nat} {message : Message fork}
+    [LawfulGasMeter Meter] (hfork : .provisional ≤ fork) {chainId : Nat} {message : Message fork}
     {state : TransactionState} {substate : Substate} {auths : List Authorization}
     {paid : Std.ExtTreeSet Address} {output : CallOutput}
     (h : processMessageCall (Meter := Meter) chainId message state substate auths paid =
@@ -145,9 +147,9 @@ private theorem hasNonceOrCode_destroyTouchedEmptyAccounts (tx : TransactionStat
           simp [TransactionState.getAccount_destroyAccount, hne]
       · exact hnc
 
-/-- From Hegotá, a run of a transaction with any lawful meter keeps a nonce or code. -/
+/-- From the provisional fork, a run of a transaction with a lawful meter keeps a nonce or code. -/
 private theorem hasNonceOrCode_runTransaction {Meter : Type} [GasMeter Meter]
-    [LawfulGasMeter Meter] (hfork : .hegota ≤ fork) {env : BlockEnvironment fork}
+    [LawfulGasMeter Meter] (hfork : .provisional ≤ fork) {env : BlockEnvironment fork}
     {block : BlockState} {included : Included} {tx : Transaction} {out : TransactionOutput}
     (h : runTransaction Meter env block included tx = .ok out)
     {address : Address} (hnc : HasNonceOrCode (.ofBlock block) address) :
@@ -188,10 +190,10 @@ private theorem hasNonceOrCode_runTransaction {Meter : Type} [GasMeter Meter]
   exact (keepsNonceOrCode_of_getAccountOptional fun other =>
     (same other (by simpa using empty other)).1).2 address hs
 
-/-- From Hegotá, a transaction keeps a nonce or code at every address that has one in its block.
+/-- From the provisional fork, a transaction keeps each nonce or code that its block has.
 
 That holds whether or not its message ends with an error. -/
-theorem processTransaction_hasNonceOrCode (hfork : .hegota ≤ fork)
+theorem processTransaction_hasNonceOrCode (hfork : .provisional ≤ fork)
     {env : BlockEnvironment fork} {block : BlockState} {included : Included} {tx : Transaction}
     {out : TransactionOutput} (h : processTransaction env block included tx = .ok out)
     {address : Address} (hnc : HasNonceOrCode (.ofBlock block) address) :

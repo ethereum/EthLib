@@ -69,8 +69,9 @@ def test_block_gas_before_chain() -> None:
 
 
 # A frame transaction of EIP-8141 on chain 1.
-# It is the decreasing_keys transaction test of EIP-8250 in tests-bogota-devnet@v2.0.0,
-# with its signature list removed, as EIP-8141 removes it from the payload at bogota-devnet-3.
+# It is the decreasing_keys transaction test of EIP-8250 in tests-bogota-devnet@v2.0.0.
+# Its signature list is removed, as EIP-8141 removes it from the payload at bogota-devnet-3.
+# Its nonce keys exist from the provisional fork, where EthLib places EIP-8250.
 FRAME_TX = bytes.fromhex(
     "06f601c202018094f6c3a9edc1afa0ad5b720e4d42e1437c43d3b3ffcfce010380c8830186a083061a808080"
     "ca880de0b6b3a764000080c0"
@@ -82,5 +83,5 @@ def test_frame_transaction_on_another_chain() -> None:
     with raises(
         transactions.TransactionError, "wrongChainId (expected := 2) (actual := 1)"
     ) as info:
-        transactions.check("hegota", 2, FRAME_TX)
+        transactions.check("provisional", 2, FRAME_TX)
     assert info.value.code == 11

@@ -3,6 +3,7 @@ module
 public import EthLib.Base.Address
 public import EthLib.Base.ByteOrder
 public import EthLib.Base.Bytes
+public import EthLib.Base.Fork
 public import EthLib.Base.Hash32
 public import EthLib.Base.U256
 public import EthLib.Cryptography.Kzg.Types
@@ -12,17 +13,19 @@ public import EthLib.Cryptography.Kzg.Types
 
 The frame transaction of type `0x06`, its frames and its constants.
 
-[EIP-8141][eip-8141] defines it, with the nonce fields of [EIP-8250][eip-8250].
+[EIP-8141][eip-8141] defines it at Hegotá, with a single nonce.
 
 Leading `PROOF` frames carry its signatures and proofs, each one a claim that a verifier checks.
 
-[EIP-7906][eip-7906] adds the `ASSERT` mode.
+At the provisional fork, [EIP-8250][eip-8250] adds the nonce keys.
+
+There too, [EIP-7906][eip-7906] adds the `ASSERT` mode.
 
 The constants include the recent root contract of EIP-8272, which a frame of the transaction calls.
 
 The EVM and the transaction rules both read these types, so they sit below both.
 
-[eip-8141]: https://github.com/ethereum/EIPs/blob/75fa26cc90d42dbb34e34fa69e7363ae7cc4c7e0/EIPS/eip-8141.md#frame-transaction
+[eip-8141]: https://github.com/ethereum/EIPs/blob/7188434ff8a816c192663fb8b150ae344ad52fa3/EIPS/eip-8141.md#frame-transaction
 [eip-8250]: https://github.com/ethereum/EIPs/blob/75fa26cc90d42dbb34e34fa69e7363ae7cc4c7e0/EIPS/eip-8250.md#transaction-payload
 [eip-7906]: https://github.com/ethereum/EIPs/blob/75fa26cc90d42dbb34e34fa69e7363ae7cc4c7e0/EIPS/eip-7906.md#the-assert-frame-mode
 -/
@@ -213,9 +216,11 @@ structure TransactionFees where
 structure FrameTransaction where
   /-- The chain of the transaction, a 64-bit number, as in the other typed transactions. -/
   chainId : UInt64
-  /-- The nonce keys, in strictly increasing order; none selects the account nonce. -/
-  nonceKeys : List U256
-  /-- The sequence number that every selected key must hold. -/
+  /-- The nonce keys of EIP-8250, in strictly increasing order, or none for the nonce of EIP-8141.
+
+  An empty list selects the account nonce, as no field does. -/
+  nonceKeys? : Option (List U256)
+  /-- The nonce of EIP-8141, or the sequence number that every selected key must hold. -/
   nonceSeq : UInt64
   /-- The account that the transaction acts for. -/
   sender : Address
@@ -226,6 +231,17 @@ structure FrameTransaction where
   /-- The versioned hash of each blob. -/
   blobVersionedHashes : List Cryptography.Kzg.VersionedHash
   deriving DecidableEq
+
+/-- The nonce keys of a frame transaction, none for the nonce of EIP-8141. -/
+def FrameTransaction.nonceKeys (tx : FrameTransaction) : List U256 :=
+  tx.nonceKeys?.getD []
+
+/-- The first fork that has the form of a frame transaction.
+
+Nonce keys or an `ASSERT` frame need the provisional fork; any other form needs Hegotá. -/
+def FrameTransaction.fork (tx : FrameTransaction) : Fork :=
+  -- EIP-8250 adds the nonce keys, and EIP-7906 the `ASSERT` mode.
+  if tx.nonceKeys?.isSome || tx.frames.any (·.mode == .assert) then .provisional else .hegota
 
 /-- The account that a frame runs at: its target, or the sender when it has none. -/
 def FrameTransaction.resolveTarget (tx : FrameTransaction) (frame : Frame) : Address :=

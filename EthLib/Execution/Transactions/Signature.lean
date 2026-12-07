@@ -157,7 +157,7 @@ def Transaction.chainId (fork : Fork) : Transaction → Except TransactionError 
 
 /-- The first integer of the signature of a transaction.
 
-It is 0 for a frame transaction, whose signature entries are not one signature. -/
+It is 0 for a frame transaction, whose proof frames are not one signature. -/
 def Transaction.r : Transaction → U256
   | .legacy tx => tx.r
   | .accessList tx => tx.r
@@ -168,7 +168,7 @@ def Transaction.r : Transaction → U256
 
 /-- The second integer of the signature of a transaction.
 
-It is 0 for a frame transaction, whose signature entries are not one signature. -/
+It is 0 for a frame transaction, whose proof frames are not one signature. -/
 def Transaction.s : Transaction → U256
   | .legacy tx => tx.s
   | .accessList tx => tx.s
@@ -179,7 +179,7 @@ def Transaction.s : Transaction → U256
 
 /-- The hash that the sender of a transaction signs at `fork`, and the recovery id.
 
-A frame transaction has no such hash and id: its signature entries have rules of their own. -/
+A frame transaction has no such hash and id: its proof frames have rules of their own. -/
 def signingInput (fork : Fork) : Transaction → Except TransactionError (Hash32 × Fin 2)
   | .legacy tx => do
     let (chain, id) ← legacyRecovery fork tx.v

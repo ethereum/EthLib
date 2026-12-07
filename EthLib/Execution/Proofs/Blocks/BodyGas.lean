@@ -185,21 +185,26 @@ theorem applyTransactions_gas_le {env : BlockEnvironment fork} {body : BodyState
 
 /-- Each transaction of a body that runs is a frame transaction from Hegotá, or passes the check.
 
-It passes the inclusion check of its block, against some gas used and some state. -/
+A frame transaction has a form that the fork has.
+
+Any other transaction passes the inclusion check of its block, against some gas used and state. -/
 theorem applyTransactions_checkInclusion {env : BlockEnvironment fork} {body : BodyState}
     {transactions : List Transaction} {output : BodyOutput fork}
     (h : applyTransactions env body transactions = .ok output) :
-    ∀ tx ∈ transactions, (∃ frame, tx = .frame frame ∧ Fork.hegota ≤ fork) ∨
+    ∀ tx ∈ transactions, (∃ frame, tx = .frame frame ∧ Fork.hegota ≤ fork ∧ frame.fork ≤ fork) ∨
       ∃ used state included, checkInclusion env.chainId env used state tx = .ok included := by
   intro tx htx
   obtain ⟨i, hi, rfl⟩ := List.getElem_of_mem htx
   obtain ⟨-, hSteps⟩ := applyTransactions_steps (fun _ _ => True) (fun _ => trivial)
     (fun _ _ => trivial) (fun _ => trivial) h
   obtain ⟨before, next, -, hNext, -⟩ := hSteps i hi
-  rcases applyBodyTransaction_cases hNext with ⟨-, hNext⟩ | ⟨frame, hf, hle, -⟩
+  rcases applyBodyTransaction_cases hNext with ⟨-, hNext⟩ | ⟨frame, hf, hle, hApply⟩
   · obtain ⟨included, out, hIncluded, -⟩ := applyTransaction_eq_ok hNext
     exact .inr ⟨_, _, included, hIncluded⟩
-  · exact .inl ⟨frame, hf, hle⟩
+  · -- The static rules of the frame transaction check its form at the fork.
+    obtain ⟨included, -, hIncluded, -⟩ := applyFrameTransaction_eq_ok hApply
+    exact .inl ⟨frame, hf, hle,
+      checkFrameTransaction_fork_le (checkFrameInclusion_ok hIncluded).1 hle⟩
 
 /-- Each transaction of a body that runs has a gas limit of at most the gas limit of its block. -/
 theorem applyTransactions_txGas_le {env : BlockEnvironment fork} {body : BodyState}
@@ -236,8 +241,8 @@ theorem applyTransactions_fork_le {env : BlockEnvironment fork} {body : BodyStat
     ∀ tx ∈ transactions, tx.fork ≤ fork := by
   intro tx htx
   rcases applyTransactions_checkInclusion h tx htx with
-    ⟨frame, rfl, hle⟩ | ⟨_, _, included, hIncluded⟩
-  · -- EIP-8141 adds the frame transaction at Hegotá.
+    ⟨frame, rfl, -, hle⟩ | ⟨_, _, included, hIncluded⟩
+  · -- EIP-8141 adds the frame transaction at Hegotá, and its static rules check its form.
     exact hle
   exact checkInclusion_fork_le hIncluded
 

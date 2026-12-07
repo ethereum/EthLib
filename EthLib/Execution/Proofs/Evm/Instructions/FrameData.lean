@@ -144,7 +144,9 @@ theorem frameStep_sameContext {op : Op}
     (h : step evm = .ok after) : SameContext evm after := by
   unfold frameStep at hstep
   split at hstep
-  · cases op <;> simp only [Option.some.injEq, reduceCtorEq] at hstep <;> try subst hstep
+  · cases op <;>
+      simp only [Option.some.injEq, reduceCtorEq, Option.ite_none_right_eq_some] at hstep <;>
+      (try replace hstep := hstep.2) <;> try subst hstep
     case approve => exact absurd rfl hop
     case txparam => exact txparamStep_sameContext h
     case framedataload => exact twoWordRead_sameContext (.inl h)
@@ -646,7 +648,9 @@ theorem size_frameStep_mod {op : Op} {step : Evm fork Meter → Except EvmError 
     after.memory.size % 32 = 0 := by
   unfold frameStep at hstep
   split at hstep
-  · cases op <;> simp only [Option.some.injEq, reduceCtorEq] at hstep <;> try subst hstep
+  · cases op <;>
+      simp only [Option.some.injEq, reduceCtorEq, Option.ite_none_right_eq_some] at hstep <;>
+      (try replace hstep := hstep.2) <;> try subst hstep
     case txparam =>
       obtain ⟨⟨_, _⟩, h1, h⟩ := Base.bind_ok_iff.mp h
       obtain ⟨_, h2, h⟩ := Base.bind_ok_iff.mp h

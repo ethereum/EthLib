@@ -579,7 +579,7 @@ private theorem Fit.of_keptStep {block : BlockState} {a b : Evm fork Meter} (h :
       rw [k.2] at ha ⊢
       exact hw (h.2.2 ha)⟩
 
-/-- In an assertion frame from Hegotá, the sets hold every write, when they hold every read. -/
+/-- In an assertion frame, the sets hold every write, when they hold every read. -/
 private theorem writesIn_of_writesRead {account : Address → Prop}
     {slot : Address → Bytes32 → Prop} {txEnv : TransactionEnvironment fork}
     {tx : TransactionState} (hfork : .hegota ≤ fork) (w : WritesRead fork txEnv.frame tx)

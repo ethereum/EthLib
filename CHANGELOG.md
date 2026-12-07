@@ -2316,6 +2316,28 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, a new fork `provisional` follows PQ on the timeline (`Base/Fork.lean`, [#5690](https://github.com/ethereum/EthLib/issues/5690), [#5691](https://github.com/ethereum/EthLib/issues/5691), [#5692](https://github.com/ethereum/EthLib/issues/5692)).
+  It holds the execution EIPs that hegota-devnet-0 leaves out of Hegotá: EIP-4758, EIP-7906, EIP-8250, EIP-8253 and EIP-8272.
+  Their scope is pending ACDE, so the name and the place of the fork are provisional; the consensus layer reads it as PQ.
+  Hegotá keeps EIP-8141 with its proof frames, EIP-8151 and EIP-8298 on the execution layer, and so does PQ.
+  Each rule of a moved EIP keeps its behaviour from the provisional fork:
+  - SELFDESTRUCT deletes a contract created in the same transaction up to PQ; `finishSelfdestruct_keeps_of_hegota` becomes `finishSelfdestruct_keeps_of_provisional`, and the theorems of `Evm/Call/ToDelete.lean` and both `KeepsNonceOrCode.lean` take `.provisional ≤ fork`.
+  - The nonce bump of EIP-8253 runs at the first block of the provisional fork.
+  - TXTRACE and EVENTDATACOPY decode and run from the provisional fork, and `wp` asks for that fork.
+  - A frame transaction holds `nonceKeys? : Option (List U256)`: none is the six-field payload of EIP-8141, some the seven fields of EIP-8250. `FrameTransaction.nonceKeys` reads none as no key.
+    Before the provisional fork, nonce keys and `ASSERT` frames do not decode (`decodeFramePayload` and `checkFrameForm`, which `decodePayload` now runs with the fork), and the static rules reject them (`FrameError.formAfterFork`); from it, the static rules reject the six-field form (`FrameError.missingNonceKeys`).
+    `checkFrameTransaction_fork_le` shows that a checked frame transaction has a form that its fork has, and `applyTransactions_checkInclusion` now gives it for each frame transaction of a body.
+    The nonce of EIP-8141 is not priced as call data, and `TXPARAM` `0x0C` to `0x0F` halt without nonce keys.
+    `Transaction.fork` of a frame transaction is `FrameTransaction.fork`, so the decoding theorems keep their statements.
+  - The theorems of `Blocks/NoAccount.lean` and `stateTransition_eq_error_invalid` ask for a nonce manager with an account only from the provisional fork.
+  The execution exports accept `provisional` through `executionForkOfName`, and still reject PQ; `decodeAt` takes the fork reader.
+  The Bogota fixtures of `tests-bogota-devnet@v2.0.0` run at the provisional fork.
+
+- In Lean, a frame transaction crosses the wire under its transaction hash, by EIP-8141 at 7188434f ([#5693](https://github.com/ethereum/EthLib/issues/5693)).
+  `wireHash` decodes its payload, or the body of its network form, and hashes its signature hash with its proofs; a payload that holds no frame transaction keeps the hash of its bytes.
+  `wireHash_networkForm` now covers only the blob transaction, `wireHash_frame` gives the frame case, and `networkBody` names the body of a network form.
+  The citations of EIP-8141 move to 7188434f and those of EIP-8151 to 8194528a.
+
 - In Lean, the leanXMSS and VRF primitives move from `Consensus/` to `Cryptography/`, as the BLS types live in `Cryptography/Bls/`, and their namespaces follow.
   `XMSS_SIGNATURE_SIZE`, `XMSSPubkey` and `XMSSSignature` are in `Cryptography/Xmss/Types.lean`; `XMSSAggregateStatement`, `XMSSChecks` and `XMSSProver` in `Cryptography/Xmss/Checks.lean`; `XMSSLeafCounter` and `getNextXmssLeafIndex` in `Cryptography/Xmss/Leaves.lean`; all in the namespace `EthLib.Cryptography.Xmss`.
   `VRF_TREE_DEPTH`, `VRF_LEAF_DOMAIN`, `VRFProof`, `computeVrfLeaf`, `hashVrfChildren` and `isValidVrfProof` are in `Cryptography/Vrf.lean`, in the namespace `EthLib.Cryptography.Vrf`.

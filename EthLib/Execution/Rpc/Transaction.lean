@@ -125,9 +125,10 @@ def transactionFields (gasPrice : Nat) : Transaction → List (String × Json)
   -- It shows the type, the chain, the sender, the nonce fields, the fees and the blob hashes.
   | .frame tx =>
     [("type", byteJson FrameTransactions.FRAME_TX_TYPE), ("chainId", quantityJson tx.chainId.toNat),
-      ("sender", dataJson tx.sender.toList), ("nonce", quantityJson tx.nonceSeq.toNat),
-      ("nonceKeys", listJson u256Json tx.nonceKeys), ("gasPrice", quantityJson gasPrice),
-      ("maxFee", quantityJson tx.fees.maxFee),
+      ("sender", dataJson tx.sender.toList), ("nonce", quantityJson tx.nonceSeq.toNat)] ++
+      -- The nonce keys of EIP-8250, only in a transaction that has them.
+      (tx.nonceKeys?.map fun keys => [("nonceKeys", listJson u256Json keys)]).getD [] ++
+      [("gasPrice", quantityJson gasPrice), ("maxFee", quantityJson tx.fees.maxFee),
       ("maxPriorityFeePerGas", quantityJson tx.fees.maxPriorityFeePerGas),
       ("blobVersionedHashes", listJson versionedHashJson tx.blobVersionedHashes)]
 

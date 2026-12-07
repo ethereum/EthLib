@@ -191,6 +191,25 @@ def test_hegota_passes_the_fork_check(export: str) -> None:
         assert "not yet specified" not in error.message
 
 
+# The exports of the execution layer among them, which hold at the provisional fork too.
+# The consensus layer has no rule of its own there, and its exports reject it.
+AT_PROVISIONAL = AT_HEGOTA - {"consensus_parameters", "ssz_static", "api_json", "api_ssz"}
+
+
+@pytest.mark.parametrize("export", sorted(set(EXPORTS) - AT_PROVISIONAL))
+def test_provisional_is_not_yet_specified(export: str) -> None:
+    _rejects(export, "provisional")
+
+
+@pytest.mark.parametrize("export", sorted(AT_PROVISIONAL))
+def test_provisional_passes_the_fork_check(export: str) -> None:
+    # The export reads the fork, then may reject the input for another reason.
+    try:
+        EXPORTS[export]("provisional")
+    except EthLibError as error:
+        assert "not yet specified" not in error.message
+
+
 @pytest.mark.parametrize("export", sorted(set(EXPORTS) - AT_GLAMSTERDAM))
 def test_glamsterdam_is_not_yet_specified(export: str) -> None:
     # Glamsterdam changes these rules, and EthLib does not hold the changes yet.

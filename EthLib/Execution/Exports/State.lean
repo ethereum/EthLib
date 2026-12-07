@@ -26,7 +26,7 @@ public section
 
 namespace EthLib.Execution.State.Exports
 
-open EthLib.Exports (ExportError Result UnreadArgument forkUpTo rejectArgument toResult)
+open EthLib.Exports (ExportError Result UnreadArgument executionForkOfName rejectArgument toResult)
 
 open EthLib.Base
 open EthLib.Execution.State
@@ -112,7 +112,7 @@ def withdrawalsRootExport (fork input block : ByteArray) : Result ByteArray := d
   -- An unknown fork has code 0.
   --
   -- So does PQ, which is not yet specified.
-  let fork ← forkUpTo .hegota fork
+  let fork ← executionForkOfName fork
   let pre ← toResult none (ofInput input)
   -- A block that does not decode has code 0.
   let b : Blocks.Block fork Item ← toResult none

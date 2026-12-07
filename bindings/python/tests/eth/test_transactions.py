@@ -5,6 +5,7 @@ from pathlib import Path
 import pytest
 
 from ethlib.cryptography import keccak
+from ethlib.execution import transactions
 from ethlib.execution.network import (
     GET_POOLED_TRANSACTIONS,
     NEW_POOLED_TRANSACTION_HASHES,
@@ -87,11 +88,14 @@ def test_blob_network_form_hash() -> None:
 
 def test_frame_network_form_hash() -> None:
     # EIP-8141 "Networking": a frame transaction with blobs takes the network form of EIP-7594.
-    body = [_p(1), [], b"", b"\x11" * 20, [], [], [_p(10), _p(1)], [b"\x01" + bytes(31)]]
+    # It is announced by its transaction hash, computed from the transaction in either form.
+    body = [_p(1), b"", b"\x11" * 20, [], [_p(10), _p(1)], [b"\x01" + bytes(31)]]
     canonical = b"\x06" + rlp.encode(body)
     network = b"\x06" + rlp.encode([body, _p(1), [], [bytes(48)], [bytes(48)] * 128])
-    assert wire_hash(rlp.encode(canonical)) == keccak.keccak256(canonical)
-    assert wire_hash(rlp.encode(network)) == keccak.keccak256(canonical)
+    tx_hash = transactions.tx_hash("hegota", canonical)
+    assert tx_hash != keccak.keccak256(canonical)
+    assert wire_hash(rlp.encode(canonical)) == tx_hash
+    assert wire_hash(rlp.encode(network)) == tx_hash
 
 
 TXS = [_item(tx) for _, tx, _ in HASHED[:3]]

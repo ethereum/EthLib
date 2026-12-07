@@ -8,11 +8,13 @@ public import EthLib.Execution.Transactions.Validity
 
 The intrinsic gas and the call data floor of a frame transaction.
 
-[EIP-8141][eip-8141] defines both, and [EIP-8250][eip-8250] adds the nonce fields to them.
+[EIP-8141][eip-8141] defines both.
+
+At the provisional fork, [EIP-8250][eip-8250] prices the nonce fields too.
 
 Both read the transaction alone, and both are execution gas.
 
-[eip-8141]: https://github.com/ethereum/EIPs/blob/75fa26cc90d42dbb34e34fa69e7363ae7cc4c7e0/EIPS/eip-8141.md#gas-accounting
+[eip-8141]: https://github.com/ethereum/EIPs/blob/7188434ff8a816c192663fb8b150ae344ad52fa3/EIPS/eip-8141.md#gas-accounting
 [eip-8250]: https://github.com/ethereum/EIPs/blob/75fa26cc90d42dbb34e34fa69e7363ae7cc4c7e0/EIPS/eip-8250.md#transaction-payload
 -/
 
@@ -43,14 +45,18 @@ def KEYED_NONCE_ACCESS_COST : Nat := COLD_STORAGE_ACCESS + STORAGE_WRITE
 
 /-- The nonce fields as priced call data: the encoded keys, then the encoded sequence.
 
+The nonce of EIP-8141, without keys, is not priced.
+
 A single-use sequence with keys is signed but not priced.
 
 It fails only when an encoding has `2^64` bytes or more. -/
 def nonceCalldata (tx : FrameTransaction) : Except RlpError ByteArray := do
+  -- EIP-8141, Gas Accounting: the intrinsic gas prices the frames and not the nonce.
+  let some nonceKeys := tx.nonceKeys? | return .empty
   -- EIP-8250, Transaction payload: the RLP of the keys, then the RLP of the sequence.
-  let keys ← encode (Codec.toItem tx.nonceKeys)
+  let keys ← encode (Codec.toItem nonceKeys)
   -- With keys, the single-use sequence is signed but not priced.
-  if !tx.nonceKeys.isEmpty && tx.nonceSeq.toNat = MAX_NONCE_SEQ then return keys
+  if !nonceKeys.isEmpty && tx.nonceSeq.toNat = MAX_NONCE_SEQ then return keys
   -- Any other sequence is priced.
   else return keys ++ (← encode (Codec.toItem tx.nonceSeq))
 

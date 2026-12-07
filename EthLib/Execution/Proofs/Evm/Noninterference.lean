@@ -1875,7 +1875,9 @@ private theorem frameStep_keeps {op : Op}
       (fun after => { after with state := s }) <$> run e1 := by
     unfold frameStep at hstep
     split at hstep
-    · cases op <;> simp only [Option.some.injEq, reduceCtorEq] at hstep <;> subst hstep
+    · cases op <;>
+        simp only [Option.some.injEq, reduceCtorEq, Option.ite_none_right_eq_some] at hstep <;>
+        (try replace hstep := hstep.2) <;> subst hstep
       case approve => exact absurd rfl hop
       case txparam => exact txparamStep_stateFree _ _
       case framedataload => exact frameRead_stateFree.1 _ _
@@ -1964,7 +1966,7 @@ theorem instruction_agrees {account : Address → Prop}
     (hframe : FrameReadsIn account slot e1.message.txEnv)
     -- TXTRACE reads the value before the transaction of each account and slot written so far.
     --
-    -- It runs only in an assertion frame, from Hegotá, by EIP-7906.
+    -- It runs only in an assertion frame, from the provisional fork, by EIP-7906.
     (hwrites : AssertFrame e1.message.txEnv → .hegota ≤ fork → WritesIn account slot e1.state)
     (hrel : FrameAgrees account slot code e1 e2)
     -- Each account of the first set needs its code hash empty, written, or in the code set.

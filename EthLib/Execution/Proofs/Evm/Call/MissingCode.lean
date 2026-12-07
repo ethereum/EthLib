@@ -481,7 +481,9 @@ private theorem noMiss_frameStep [LawfulGasMeter Meter] {op : Op}
     (hstep : frameStep fork op = some run) (evm : Evm fork Meter) : NoMiss (run evm) := by
   unfold frameStep at hstep
   split at hstep
-  · cases op <;> simp only [Option.some.injEq, reduceCtorEq] at hstep <;> subst hstep
+  · cases op <;>
+      simp only [Option.some.injEq, reduceCtorEq, Option.ite_none_right_eq_some] at hstep <;>
+      (try replace hstep := hstep.2) <;> subst hstep
     case approve =>
       intro e h c he
       subst he

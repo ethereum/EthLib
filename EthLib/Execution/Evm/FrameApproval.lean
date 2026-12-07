@@ -17,7 +17,7 @@ A refused approval reverts the call; a failed state gas charge or a nonce overfl
 
 Either way none of its effects remain.
 
-[eip-8141]: https://github.com/ethereum/EIPs/blob/f1bcca1b56ee91fe115d2a8d8fd731fd6ca38bb3/EIPS/eip-8141.md#approve-instruction-0xaa
+[eip-8141]: https://github.com/ethereum/EIPs/blob/7188434ff8a816c192663fb8b150ae344ad52fa3/EIPS/eip-8141.md#approve-instruction-0xaa
 [eip-8250]: https://github.com/ethereum/EIPs/blob/247fb3ff622b0f7b652bdfcb8d58d20170b51e89/EIPS/eip-8250.md#nonce-consumption
 -/
 

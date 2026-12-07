@@ -277,8 +277,8 @@ def since : Op → Fork
   -- EIP-8141 adds APPROVE and the introspection of frame transactions at Hegotá.
   | .approve | .txparam | .framedataload | .framedatacopy | .frameparam
   | .hasclaim => .hegota
-  -- EIP-7906 adds TXTRACE and EVENTDATACOPY at Hegotá.
-  | .txtrace | .eventdatacopy => .hegota
+  -- EIP-7906 adds TXTRACE and EVENTDATACOPY at the provisional fork.
+  | .txtrace | .eventdatacopy => .provisional
   -- EIP-8298 adds SETCODEFROM at Hegotá.
   | .setcodefrom => .hegota
   -- Every other opcode dates from Frontier, PREVRANDAO under the name DIFFICULTY until Paris.
@@ -413,7 +413,7 @@ The writes are admitted: they halt anyway, as in any static call.
 
 STATICCALL is admitted, and its step checks that it calls an allowed precompile.
 
-[eip-8141]: https://github.com/ethereum/EIPs/blob/75fa26cc90d42dbb34e34fa69e7363ae7cc4c7e0/EIPS/eip-8141.md#pure-context
+[eip-8141]: https://github.com/ethereum/EIPs/blob/7188434ff8a816c192663fb8b150ae344ad52fa3/EIPS/eip-8141.md#pure-context
 -/
 def pureAdmitted : Op → Bool
   -- Arithmetic, comparisons, bits and hashing: `0x00` to `0x0b`, `0x10` to `0x1e`, `0x20`.

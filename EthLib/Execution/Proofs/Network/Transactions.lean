@@ -109,20 +109,17 @@ theorem checkPooled_eq_ok_iff {requested : List Hash32} {txs : List Encoded} :
   refine ⟨sublist_of_checkPooled, fun hs => ?_⟩
   simp [checkPooled, List.isSublist_iff_sublist.mpr hs, pure, Except.pure]
 
-/-- A transaction in its network form hashes the encoding of its body, after its type.
-
-The type is 3 for a blob transaction, or 6 for a frame transaction.
+/-- A blob transaction in its network form hashes the encoding of its body, after its type 3.
 
 The body is the first item of the list that follows the type.
 
 Its bytes are cut from the transaction, and they are the encoding of the body. -/
-theorem wireHash_networkForm {b bytes body : ByteArray} {type : UInt8} {rest : List UInt8}
-    {fields others : List Item} (ht : type = BLOB_TX_TYPE ∨ type = FRAME_TX_TYPE)
-    (hb : b.data.toList = type :: rest)
+theorem wireHash_networkForm {b bytes body : ByteArray} {rest : List UInt8}
+    {fields others : List Item} (hb : b.data.toList = BLOB_TX_TYPE :: rest)
     (hd : Serialization.Rlp.decode ⟨rest.toArray⟩ = .ok (.list (.list fields :: others)))
     (he : encode (.list fields) = .ok body) :
     wireHash ⟨.bytes b, bytes⟩ =
-      Cryptography.Hash.Keccak.keccak256 (⟨#[type]⟩ ++ body) := by
+      Cryptography.Hash.Keccak.keccak256 (⟨#[BLOB_TX_TYPE]⟩ ++ body) := by
   -- The network form is the encoding of what it decodes to.
   have hForm := Serialization.Rlp.encode_decode _ _ hd
   -- Its first encoding is the encoding of the body, which is one byte string.
@@ -135,10 +132,24 @@ theorem wireHash_networkForm {b bytes body : ByteArray} {type : UInt8} {rest : L
     have hs : startsWithList (⟨rest.toArray⟩ : ByteArray) = true := by
       unfold startsWithList
       rw [hd]
-    simp only [wireHash, hb]
-    -- The first byte is the blob type or the frame type, so the network form is hashed.
-    simp only [And.intro ht hs, and_self, ↓reduceIte, hList]
+    simp only [wireHash, hb, networkBody]
+    -- The first byte is the blob type, so the network form is hashed.
+    simp only [hs, ↓reduceIte, hList, show BLOB_TX_TYPE ≠ FRAME_TX_TYPE by decide]
     rfl
+
+/-- A frame transaction hashes as its transaction hash, whatever its form on the wire.
+
+Its payload, or the body of its network form, decodes to the transaction. -/
+theorem wireHash_frame {b bytes payload : ByteArray} {rest : List UInt8}
+    {tx : FrameTransactions.FrameTransaction} {hash : Hash32}
+    (hb : b.data.toList = FRAME_TX_TYPE :: rest)
+    (hp : (networkBody ⟨rest.toArray⟩).getD ⟨rest.toArray⟩ = payload)
+    (hd : FrameTransactions.FrameTransaction.decode payload = .ok tx)
+    (hh : Transactions.frameTransactionHash tx = .ok hash) :
+    wireHash ⟨.bytes b, bytes⟩ = hash := by
+  simp only [wireHash, hb, ↓reduceIte]
+  rw [hp, hd]
+  simp [hh, Except.toOption, Option.getD]
 
 /-- The empty answer passes the check of every request. -/
 theorem checkPooled_nil (requested : List Hash32) : checkPooled requested [] = .ok () := by

@@ -164,10 +164,12 @@ theorem instruction_isSome_of_meterSupported {op : Op}
   all_goals simp only [callKindOf] at noCall
   all_goals
     simp only [Op.since] at since
+    -- The opcodes of the provisional fork run where those of Hegotá do.
+    try have hegota : Fork.hegota ≤ fork := Nat.le_trans (by decide) since
     simp [instruction, stackOnlyStep, controlFlowStep, memoryDataStep, returnOpStep,
       environmentStep, accountStep, storageStep, transientStorageStep, logOpStep,
       selfdestructOpStep, frameStep, setcodefromOpStep, HOrElse.hOrElse, OrElse.orElse,
-      Option.orElse, since]
+      Option.orElse, *]
   all_goals by_cases paris : Fork.paris ≤ fork <;> simp [paris]
 
 /-! ## The reads of a frame transaction -/
@@ -698,6 +700,9 @@ private theorem frameStep_bridges {op : Op} (supported : meterSupported op = tru
     | with_reducible exact eventdatacopyStep_bridge
     | with_reducible exact frameCopy_bridge _ _
     | with_reducible exact approveStep_bridge
+    -- TXTRACE and EVENTDATACOPY, from the provisional fork.
+    | (by_cases hp : Fork.provisional ≤ fork <;> simp only [hp, ↓reduceIte] <;>
+        first | trivial | exact txtraceStep_bridge | exact eventdatacopyStep_bridge)
 
 /-- A supported instruction under one counter is the same instruction under the state gas meter. -/
 theorem instruction_bridge {op : Op} {run : Evm fork Nat → Except EvmError (Evm fork Nat)}

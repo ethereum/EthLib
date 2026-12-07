@@ -101,7 +101,7 @@ structure BlockEnvironment (fork : Fork) where
   blobGasPrice : Option Nat := none
   /-- The accounts whose nonce the block sets to 1 before its system calls.
 
-  At the first block of Hegotá they are the accounts that the chain lists for EIP-8253.
+  At the first block of the provisional fork, EIP-8253 takes the accounts that the chain lists.
 
   At any other block there are none. -/
   zeroNonceAccounts : List Address := []

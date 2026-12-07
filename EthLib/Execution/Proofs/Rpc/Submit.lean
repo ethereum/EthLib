@@ -151,7 +151,10 @@ theorem decodeRawTransaction_eq_ok_iff (fork : Fork) (bytes : ByteArray) (raw : 
   · -- The plain form, checked for blobs.
     have hType : tx.type ≠ 3 := fun h3 => hc ⟨(head hd).mp h3, by
       have hFork := (encodeTransaction_of_decodeTransaction hd).2
-      have : tx.fork = .dencun := by simp [Transaction.fork, h3, typeFork]
+      have : tx.fork = .dencun := by
+        revert h3
+        cases tx <;> simp [Transaction.fork, Transaction.type, typeFork,
+          FrameTransactions.FRAME_TX_TYPE]
       exact this ▸ hFork⟩
     cases raw with
     | network w =>

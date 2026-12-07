@@ -79,6 +79,7 @@ private theorem names_distinct (gp : Nat) (tx : Transaction) :
   cases tx with
   | legacy tx =>
     by_cases h : 35 ≤ tx.v.toNat <;> simp [transactionFields, h]
+  | frame tx => cases h : tx.nonceKeys? <;> simp [transactionFields, h]
   | _ => simp [transactionFields, typedFields]
 
 /-- The names that the fields of a transaction can have. -/
@@ -93,6 +94,7 @@ private theorem names_subset (gp : Nat) (tx : Transaction) :
   intro p hp
   cases tx
   case' legacy tx => by_cases h : 35 ≤ tx.v.toNat
+  case' frame tx => cases h : tx.nonceKeys?
   all_goals simp [transactionFields, typedFields, *] at hp
   repeat' rcases hp with rfl | hp
   all_goals simp [txNames]

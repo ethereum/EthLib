@@ -24,7 +24,7 @@ The EIPs that change the instruction define it:
 - [EIP-8037][eip8037], the state gas of a new account, in Last Call
 - [EIP-8038][eip8038], the write of the new account, in Last Call
 - [EIP-8246][eip8246], no ether gone, in Last Call
-- [EIP-4758][eip4758], SENDALL from Hegotá: the balance moves and no account is deleted, Stagnant
+- [EIP-4758][eip4758], SENDALL from the provisional fork, Stagnant: no account is deleted
 
 [yp]: https://github.com/ethereum/yellowpaper/blob/efc5f9a1f356cba376c978eedb63cb0363c2aa85/Paper.tex
 [eip150]: https://eips.ethereum.org/EIPS/eip-150#specification
@@ -135,8 +135,8 @@ def finishSelfdestruct (fork : Fork) (beneficiary : Address) (refund : Nat)
     --
     -- Any other account just sends its balance, and keeps its code and storage.
     --
-    -- From Hegotá, EIP-4758 makes the instruction SENDALL, which deletes no account.
-    let deletes := fork < .dencun ∨ (fork < .hegota ∧ originator ∈ state.createdAccounts)
+    -- From the provisional fork, EIP-4758 makes the instruction SENDALL, which deletes no account.
+    let deletes := fork < .dencun ∨ (fork < .provisional ∧ originator ∈ state.createdAccounts)
     let touched := evm.substate.touchedAccounts
     -- From Spurious Dragon, before Paris, an empty beneficiary joins `A_t`, for EIP-161's deletion.
     let touchesBeneficiary :=

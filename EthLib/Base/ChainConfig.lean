@@ -178,13 +178,13 @@ structure ChainConfig where
   [eip-7840]: https://eips.ethereum.org/EIPS/eip-7840#specification
   [eip-7892]: https://eips.ethereum.org/EIPS/eip-7892#execution-layer-configuration -/
   blobSchedules : List (Option Fork × Activation × BlobSchedule) := []
-  /-- The accounts whose nonce the first block of Hegotá sets to 1, by [EIP-8253][eip-8253].
+  /-- The accounts whose nonce [EIP-8253][eip-8253] sets to 1 at the provisional fork.
 
   The list holds exactly the accounts with nonce 0, no code and some storage before that block.
 
   A chain with no such account has an empty list.
 
-  [EIP-8081][eip-8081] considers EIP-8253 for Hegotá, where EthLib places it.
+  [EIP-8081][eip-8081] considers EIP-8253 for Hegotá, and EthLib places it at the provisional fork.
 
   [eip-8253]: https://github.com/ethereum/EIPs/blob/0cc66cb8a489925c5a56ff2df112cbcd1293c148/EIPS/eip-8253.md#account-list
   [eip-8081]: https://github.com/ethereum/EIPs/blob/0cc66cb8a489925c5a56ff2df112cbcd1293c148/EIPS/eip-8081.md#considered-for-inclusion -/
@@ -259,7 +259,7 @@ Sources:
 - [EIP-3675][eip-3675] and [EIP-7643][eip-7643]: the block of Paris.
 - [EIP-6953][eip-6953-pos]: the time of Shapella.
 - The meta EIP of each later fork: EIP-7569, EIP-7600, EIP-7607, EIP-8134 and EIP-8135.
-- [EIP-8253][eip-8253-list]: the accounts whose nonce the first block of Hegotá sets to 1.
+- [EIP-8253][eip-8253-list]: the accounts whose nonce the provisional fork sets to 1.
 
 [eip-155]: https://eips.ethereum.org/EIPS/eip-155#list-of-chain-ids
 [eip-6110]: https://github.com/ethereum/EIPs/blob/46976b2a9bf99f727fb87dc8c809e3a3cdc6b445/EIPS/eip-6110.md#configuration

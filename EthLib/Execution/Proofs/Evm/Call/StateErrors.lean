@@ -533,7 +533,9 @@ private theorem cls_frameStep [LawfulGasMeter Meter] {op : Op}
     Cls t o v (ApproveAbsent evm) (run evm) := by
   unfold frameStep at hstep
   split at hstep
-  · cases op <;> simp only [Option.some.injEq, reduceCtorEq] at hstep <;> subst hstep
+  · cases op <;>
+      simp only [Option.some.injEq, reduceCtorEq, Option.ite_none_right_eq_some] at hstep <;>
+      (try replace hstep := hstep.2) <;> subst hstep
     case approve => exact cls_approveStep evm
     all_goals
       simp only [txparamStep, framedataloadStep, frameCopy, frameparamStep, hasclaimStep,

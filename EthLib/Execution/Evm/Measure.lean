@@ -979,7 +979,9 @@ theorem frameStep_measure_lt {op : Op}
     measure after < measure evm := by
   unfold frameStep at hf
   split at hf
-  · cases op <;> simp only [Option.some.injEq, reduceCtorEq] at hf <;> subst hf
+  · cases op <;>
+      simp only [Option.some.injEq, reduceCtorEq, Option.ite_none_right_eq_some] at hf <;>
+      (try replace hf := hf.2) <;> subst hf
     case approve =>
       obtain ⟨gas, stops⟩ := approveStep_stops h
       exact measure_lt_of_stop gas stops running

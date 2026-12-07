@@ -518,7 +518,7 @@ theorem RebuildState.incrementNonce {block : BlockState} {tx tx' : TransactionSt
 
 /-- Setting the nonce of an account to 1 keeps the rebuild property.
 
-The nonces of EIP-8253 make this write, at the first block of Hegotá. -/
+The nonces of EIP-8253 make this write, at the first block of the provisional fork. -/
 theorem RebuildState.setNonceOne {block : BlockState} {tx tx' : TransactionState}
     {address : Address} (valid : RebuildState fork block tx)
     (h : tx.modifyState fork address (fun account => .ok { account with nonce := 1 }) = .ok tx') :

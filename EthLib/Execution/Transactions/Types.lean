@@ -44,7 +44,7 @@ Source: [`Paper.tex` at `efc5f9a`][yp].
 [eip1559]: https://eips.ethereum.org/EIPS/eip-1559#specification
 [eip7825]: https://eips.ethereum.org/EIPS/eip-7825#specification
 [eip8037]: https://eips.ethereum.org/EIPS/eip-8037#transaction-validation
-[eip8141]: https://github.com/ethereum/EIPs/blob/f1bcca1b56ee91fe115d2a8d8fd731fd6ca38bb3/EIPS/eip-8141.md#frame-transaction
+[eip8141]: https://github.com/ethereum/EIPs/blob/7188434ff8a816c192663fb8b150ae344ad52fa3/EIPS/eip-8141.md#frame-transaction
 -/
 
 @[expose] public section
@@ -290,10 +290,16 @@ def type : Transaction → UInt8
 
 /-- The fork that adds the kind of a transaction.
 
-A legacy transaction exists from Frontier. -/
-def fork (t : Transaction) : Fork :=
+A legacy transaction exists from Frontier.
+
+A frame transaction exists from Hegotá.
+
+Its nonce keys and `ASSERT` frames exist from the provisional fork. -/
+def fork : Transaction → Fork
+  -- EIP-8250 and EIP-7906 extend the form of EIP-8141 at the provisional fork.
+  | .frame tx => tx.fork
   -- No EIP adds a typed transaction 0, the type of a legacy transaction, so its fork is Frontier.
-  (typeFork t.type).getD .frontier
+  | t => (typeFork t.type).getD .frontier
 
 /-- The versioned hashes of the blobs of a transaction, empty unless it carries blobs. -/
 def blobHashes : Transaction → List Cryptography.Kzg.VersionedHash
@@ -311,7 +317,7 @@ def unsigned : Transaction → Transaction
   | .feeMarket tx => .feeMarket { tx with yParity := 0, r := 0, s := 0 }
   | .blob tx => .blob { tx with yParity := 0, r := 0, s := 0 }
   | .setCode tx => .setCode { tx with yParity := 0, r := 0, s := 0 }
-  -- A frame transaction names its sender, and its signature entries are not one signature.
+  -- A frame transaction names its sender, and it has no signature to clear.
   | .frame tx => .frame tx
 
 /-- Whether a transaction is a frame transaction, which the rules of one call never read. -/

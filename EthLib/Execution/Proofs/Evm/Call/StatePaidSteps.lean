@@ -19,7 +19,7 @@ Every other instruction keeps the pool.
 
 Source: [EIP-8141][eip-8141], the frame gas pools, and [EIP-8037][eip-8037], the state gas prices.
 
-[eip-8141]: https://github.com/ethereum/EIPs/blob/f1bcca1b56ee91fe115d2a8d8fd731fd6ca38bb3/EIPS/eip-8141.md#frame-gas-pools
+[eip-8141]: https://github.com/ethereum/EIPs/blob/7188434ff8a816c192663fb8b150ae344ad52fa3/EIPS/eip-8141.md#frame-gas-pools
 [eip-8037]: https://eips.ethereum.org/EIPS/eip-8037#parameter-changes
 -/
 

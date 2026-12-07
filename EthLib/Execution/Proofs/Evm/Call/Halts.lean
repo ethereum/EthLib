@@ -249,8 +249,13 @@ private theorem errKept_selfdestruct {op : Op}
 private theorem errKept_frame {op : Op}
     {f : Evm fork Meter → Except EvmError (Evm fork Meter)} (hf : frameStep fork op = some f)
     {evm after : Evm fork Meter} (h : f evm = .ok after) : ErrKept evm after := by
-  pick_tac frameStep
-  all_goals errkept_tac
+  unfold frameStep at hf
+  split at hf
+  · cases op <;>
+      simp only [Option.some.injEq, reduceCtorEq, Option.ite_none_right_eq_some] at hf <;>
+      (try replace hf := hf.2) <;> (try subst hf)
+    all_goals errkept_tac
+  · cases hf
 
 omit [GasMeter Meter] in
 /-- A pop keeps the error. -/

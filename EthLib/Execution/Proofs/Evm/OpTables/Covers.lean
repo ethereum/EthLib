@@ -404,7 +404,9 @@ theorem frameStep_covers {op : Op}
     (h : f evm = .ok after) : op.constantGas fork ≤ GasMeter.gasLeft evm.gas := by
   unfold frameStep at hf
   split at hf
-  · cases op <;> simp only [Option.some.injEq, reduceCtorEq] at hf <;> subst hf <;>
+  · cases op <;>
+      simp only [Option.some.injEq, reduceCtorEq, Option.ite_none_right_eq_some] at hf <;>
+      (try replace hf := hf.2) <;> subst hf <;>
       simp only [Op.constantGas]
     case approve => exact Nat.zero_le _
     case txparam =>

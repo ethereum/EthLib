@@ -3,6 +3,7 @@ module
 public import EthLib.Base.Proofs.Except
 public import EthLib.Base.Proofs.List
 public import EthLib.Execution.Transactions.FrameValidity
+import EthLib.Base.Proofs.MapM
 
 /-!
 # Proofs: the static rules of a frame transaction
@@ -72,6 +73,41 @@ theorem validateFrames_total {tx : FrameTransaction} :
 
 /-! ## The static rules -/
 
+/-- From Hegotá, a frame transaction that passes the static rules has a form that the fork has. -/
+theorem validateFrameTransaction_fork_le {fork : Fork} {tx : FrameTransaction}
+    {v : FrameValidation} (h : validateFrameTransaction fork tx = .ok v)
+    (hegota : .hegota ≤ fork) : tx.fork ≤ fork := by
+  unfold validateFrameTransaction at h
+  rw [bind_unit_ok_iff, ensure_ok_iff] at h
+  rcases h.1 with late | same
+  · unfold FrameTransaction.fork
+    split
+    · exact late
+    · exact hegota
+  · rw [same]
+    exact hegota
+
+/-- From Hegotá, a frame transaction that passes its checks has a form that the fork has. -/
+theorem checkFrameTransaction_fork_le {fork : Fork} {chainId : UInt64} {tx : FrameTransaction}
+    {v : FrameValidation} (h : checkFrameTransaction fork chainId tx = .ok v)
+    (hegota : .hegota ≤ fork) : tx.fork ≤ fork := by
+  unfold checkFrameTransaction at h
+  split at h
+  · exact validateFrameTransaction_fork_le (mapError_ok_iff.mp h) hegota
+  · cases h
+
+/-- Before the provisional fork, a frame transaction of a form that the fork has has no nonce key.
+-/
+theorem nonceKeys_eq_nil_of_fork_le {fork : Fork} {tx : FrameTransaction} (h : tx.fork ≤ fork)
+    (early : fork < .provisional) : tx.nonceKeys = [] := by
+  unfold FrameTransaction.fork at h
+  unfold FrameTransaction.nonceKeys
+  cases hk : tx.nonceKeys? with
+  | none => rfl
+  | some keys =>
+    simp only [hk, Option.isSome_some, Bool.true_or, ↓reduceIte] at h
+    exact absurd h (Nat.not_le_of_lt early)
+
 /-- What a frame transaction that passes the static rules satisfies, and what they return. -/
 theorem validateFrameTransaction_ok {fork : Fork} {tx : FrameTransaction} {v : FrameValidation}
     (h : validateFrameTransaction fork tx = .ok v) :
@@ -92,6 +128,11 @@ theorem validateFrameTransaction_ok {fork : Fork} {tx : FrameTransaction} {v : F
       v.standardGasLimit = v.intrinsic.execution + executionLimits tx + stateLimits tx ∧
       v.maxGas = max v.standardGasLimit (v.intrinsic.calldataFloor + stateLimits tx) := by
   unfold validateFrameTransaction at h
+  -- The form of the transaction at the fork.
+  rw [bind_unit_ok_iff, ensure_ok_iff] at h
+  obtain ⟨_, h⟩ := h
+  rw [bind_unit_ok_iff, ensure_ok_iff] at h
+  obtain ⟨_, h⟩ := h
   rw [bind_unit_ok_iff, ensure_ok_iff] at h
   obtain ⟨_, h⟩ := h
   rw [bind_unit_ok_iff] at h

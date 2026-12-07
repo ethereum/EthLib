@@ -763,7 +763,9 @@ theorem frameStep_keeps_of_ne_approve (rules : ChargeRules R) {op : Op}
     R evm after := by
   unfold frameStep at hf
   split at hf
-  · cases op <;> simp only [Option.some.injEq, reduceCtorEq] at hf <;> subst hf
+  · cases op <;>
+      simp only [Option.some.injEq, reduceCtorEq, Option.ite_none_right_eq_some] at hf <;>
+      (try replace hf := hf.2) <;> subst hf
     case approve => exact absurd rfl hop
     case txparam => exact rules.txparamStep_keeps h
     case framedataload => exact rules.twoWordRead_keeps (.inl h)

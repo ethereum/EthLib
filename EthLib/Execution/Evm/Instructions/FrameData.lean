@@ -11,13 +11,17 @@ The instructions of a frame transaction: APPROVE, and the reads of the transacti
 
 [EIP-8141][eip-8141] defines them from Hegotá.
 
-[EIP-7906][eip-7906] adds TXTRACE and EVENTDATACOPY, which read the net change of the transaction.
+At the provisional fork, [EIP-7906][eip-7906] adds TXTRACE and EVENTDATACOPY.
 
-Each one halts exceptionally in any other transaction, and on a value that the transaction lacks.
+They read the net change of the transaction.
+
+Each one halts exceptionally in any other transaction, and in the pure context of a proof frame.
+
+Each one halts too on a value that the transaction lacks, such as the data of a proof frame.
 
 The last two halt so too outside an assertion frame.
 
-[eip-8141]: https://github.com/ethereum/EIPs/blob/f1bcca1b56ee91fe115d2a8d8fd731fd6ca38bb3/EIPS/eip-8141.md#introspection
+[eip-8141]: https://github.com/ethereum/EIPs/blob/7188434ff8a816c192663fb8b150ae344ad52fa3/EIPS/eip-8141.md#introspection
 [eip-7906]: https://github.com/ethereum/EIPs/blob/25ac2920ea3a958911e380498bb7c8fbca201542/EIPS/eip-7906.md#transaction-trace-opcode
 -/
 
@@ -140,7 +144,9 @@ def eventdatacopyStep (evm : Evm fork Meter) : Except EvmError (Evm fork Meter) 
 
 A refused approval reverts the call instead.
 
-The approval may write the state in a static call; only an assertion frame forbids it. -/
+The approval may write the state in a static call.
+
+An assertion frame forbids it, and so does the pure context of a proof frame. -/
 def approveStep (evm : Evm fork Meter) : Except EvmError (Evm fork Meter) := do
   let (start, evm) ← popWord evm
   let (size, evm) ← popWord evm
@@ -179,6 +185,8 @@ def approveStep (evm : Evm fork Meter) : Except EvmError (Evm fork Meter) := do
 
 Other opcodes give none, and so does each of these before Hegotá.
 
+TXTRACE and EVENTDATACOPY give none before the provisional fork too.
+
 TXTRACE and EVENTDATACOPY are those of EIP-7906, which needs EIP-8141. -/
 def frameStep (fork : Fork) (op : Op) :
     Option (Evm fork Meter → Except EvmError (Evm fork Meter)) :=
@@ -191,8 +199,9 @@ def frameStep (fork : Fork) (op : Op) :
     | .framedatacopy => some (frameCopy OPCODE_FRAMEDATACOPY_BASE FrameTxEnv.frameData)
     | .frameparam => some frameparamStep
     | .hasclaim => some hasclaimStep
-    | .txtrace => some txtraceStep
-    | .eventdatacopy => some eventdatacopyStep
+    -- EIP-7906 adds these two at the provisional fork.
+    | .txtrace => if .provisional ≤ fork then some txtraceStep else none
+    | .eventdatacopy => if .provisional ≤ fork then some eventdatacopyStep else none
     | _ => none
   else none
 

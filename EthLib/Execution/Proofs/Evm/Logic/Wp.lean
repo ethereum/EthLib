@@ -180,8 +180,8 @@ def wp (fork : Fork) (runChild : MessageRunner fork Meter bound) (op : Op)
     .hegota ≤ fork ∧ Ends evm Q (frameCopy OPCODE_FRAMEDATACOPY_BASE FrameTxEnv.frameData evm)
   | .frameparam => .hegota ≤ fork ∧ Ends evm Q (frameparamStep evm)
   | .hasclaim => .hegota ≤ fork ∧ Ends evm Q (hasclaimStep evm)
-  | .txtrace => .hegota ≤ fork ∧ Ends evm Q (txtraceStep evm)
-  | .eventdatacopy => .hegota ≤ fork ∧ Ends evm Q (eventdatacopyStep evm)
+  | .txtrace => .provisional ≤ fork ∧ Ends evm Q (txtraceStep evm)
+  | .eventdatacopy => .provisional ≤ fork ∧ Ends evm Q (eventdatacopyStep evm)
   -- From Hegotá, the adoption of code by EIP-8298.
   | .setcodefrom => Ends evm Q (setcodefromStep fork evm)
   -- The opcodes that send a message: the runner ends it, then the frame resumes.
@@ -244,6 +244,11 @@ theorem wp_iff_endsBy {runChild : MessageRunner fork Meter bound} {evm : Evm for
     | (by_cases hf : Fork.dencun ≤ fork <;> simp [hf]; done)
     | (by_cases hf : Fork.glamsterdam ≤ fork <;> simp [hf]; done)
     | (by_cases hf : Fork.hegota ≤ fork <;> simp [hf]; done)
+    | (by_cases hp : Fork.provisional ≤ fork
+       · have hg : Fork.hegota ≤ fork := Nat.le_trans (by decide) hp
+         simp [hp, hg]
+       · by_cases hf : Fork.hegota ≤ fork <;> simp [hp, hf]
+       done)
 
 /-- The weakest precondition of the step of a frame, at every fork, for the postcondition `Q`.
 

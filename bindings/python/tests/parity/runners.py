@@ -87,7 +87,7 @@ _HEZE: dict[str, str] = dict.fromkeys(
     ),
     _DROPPED_7805,
 )
-# The Bogota of the Bogota devnet holds the EIPs of EthLib's Hegotá, so its cases run.
+# The Bogota of the Bogota devnet holds the EIPs of EthLib's provisional fork, so its cases run.
 # They are EIP-8141 (G90 to G93) and EIP-8250, 8272, 7906, 8298, 8151, 4758 and 8253 (G95 to G101).
 # The plan for the Bogota networks of every other suite, by suite.
 _OTHER_BOGOTA = {HEZE_DEVNET: "the Bogota of the Heze devnet: EIP-7805 (G89) and EIP-8198 (G94)"}
@@ -336,15 +336,16 @@ _TIME_FORKS = [
     "bpo5",
     "glamsterdam",
     "hegota",
+    "provisional",
 ]
-# The fixture indexes call Hegotá `Bogota`.
+# The Bogota of the Bogota devnet holds the EIPs that EthLib places at the provisional fork.
 _NETWORK_FORK = {
     **FORK_OF_NETWORK,
     "BPO1": "bpo1",
     "BPO2": "bpo2",
     "BPO3": "bpo3",
     "BPO4": "bpo4",
-    "Bogota": "hegota",
+    "Bogota": "provisional",
 }
 
 # The block exceptions of the blockchain tests, by the error of the state transition.

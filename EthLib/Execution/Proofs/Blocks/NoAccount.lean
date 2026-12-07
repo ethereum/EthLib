@@ -5,6 +5,8 @@ public import EthLib.Execution.Proofs.Transactions.NoAccount
 public import EthLib.Execution.Proofs.Blocks.Unfold
 public import EthLib.Execution.Proofs.Blocks.KeepsNonceOrCode
 public import EthLib.Execution.Proofs.Evm.Call.Rebuild
+import EthLib.Execution.Proofs.Transactions.FrameInclusion
+import EthLib.Execution.Proofs.Transactions.FrameValidity
 
 /-!
 # Proofs: no block writes storage at an address with no account
@@ -15,7 +17,7 @@ No transaction writes storage at an address with no account.
 
 A frame transaction with nonce keys writes the slots of the nonce manager on an approval.
 
-From Hegotá, such a block needs a nonce or code at the nonce manager in the state before it.
+From the provisional fork, such a block needs a nonce or code at the nonce manager before it.
 
 Each step of the block keeps it there.
 
@@ -62,9 +64,9 @@ private theorem systemCall_ne_noAccount (env : BlockEnvironment fork)
 
 /-- Whether a block with a keyed frame transaction finds a nonce or code at the nonce manager.
 
-That binds only from Hegotá. -/
+That binds only from the provisional fork. -/
 private def ManagerReady (block : Block fork Transaction) (state : BlockState) : Prop :=
-  .hegota ≤ fork → (∃ frame, .frame frame ∈ block.transactions ∧ frame.nonceKeys ≠ []) →
+  .provisional ≤ fork → (∃ frame, .frame frame ∈ block.transactions ∧ frame.nonceKeys ≠ []) →
     NonceManagerReady state
 
 /-- The leaves of the body of a block never fail for no account. -/
@@ -104,18 +106,26 @@ private theorem leaves (config : ChainConfig) (env : BlockEnvironment fork)
 
 /-- The frame transactions of a block never fail for no account.
 
-From Hegotá, keyed nonces find a nonce or code at the nonce manager, which each frame keeps. -/
+From the provisional fork, keyed nonces find a nonce or code at the nonce manager.
+
+Each frame keeps it. -/
 private theorem frameLeaves (env : BlockEnvironment fork) (block : Block fork Transaction) :
     FrameLeaves env block (¬Absent ·) (ManagerReady block) (fun _ => True) where
   inclusion _ _ _ _ _ _ _ _ := fun ⟨_, h⟩ => by rcases h with h | h <;> cases h
   invalid _ _ _ _ _ _ _ _ _ _ := fun ⟨_, h⟩ => by rcases h with h | h <;> cases h
-  aborted hf frame hmem _ _ ready hcheck _ he := fun ⟨a, hc⟩ => by
+  aborted hf frame hmem before _ ready hcheck _ he := fun ⟨a, hc⟩ => by
     rcases hc with hc | hc
     · cases hc
       -- With keys, the block state holds a nonce or code at the nonce manager.
+      --
+      -- Before the provisional fork, the static rules leave it no key.
       have nm : frame.nonceKeys = [] ∨
-          HasNonceOrCode (.ofBlock _) FrameTransactions.NONCE_MANAGER :=
-        or_iff_not_imp_left.mpr fun keys => ready hf ⟨frame, hmem, keys⟩
+          HasNonceOrCode (.ofBlock before.block) FrameTransactions.NONCE_MANAGER := by
+        by_cases late : Fork.provisional ≤ fork
+        · exact or_iff_not_imp_left.mpr fun keys => ready late ⟨frame, hmem, keys⟩
+        · have form := Transactions.checkFrameTransaction_fork_le
+            (Transactions.checkFrameInclusion_ok hcheck).1 hf
+          exact .inl (Transactions.nonceKeys_eq_nil_of_fork_le form (Nat.lt_of_not_le late))
       exact Transactions.processFrameTransaction_ne_noAccount (Nat.le_trans (by decide) hf) nm
         hcheck a he
     · cases hc
@@ -127,7 +137,7 @@ private theorem frameLeaves (env : BlockEnvironment fork) (block : Block fork Tr
 
 That holds as an abort and as an error of the state of the block.
 
-From Hegotá, a block with a keyed frame transaction needs a nonce or code at the nonce manager.
+From the provisional fork, a block with a keyed frame transaction needs the nonce manager.
 
 EIP-8250 asks that the state hold the nonce manager from its activation.
 
@@ -138,8 +148,8 @@ An approval with nonce keys writes the slots of the nonce manager.
 It fails for no account when the nonce manager has none. -/
 theorem applyBody_ne_noAccount (config : ChainConfig) (env : BlockEnvironment fork)
     (block : Block fork Transaction) (start : BlockState)
-    -- From Hegotá, a keyed frame transaction needs a nonce or code at the nonce manager.
-    (nonceManager : .hegota ≤ fork →
+    -- From the provisional fork, a keyed frame transaction needs the nonce manager.
+    (nonceManager : .provisional ≤ fork →
       (∃ frame, .frame frame ∈ block.transactions ∧ frame.nonceKeys ≠ []) →
       NonceManagerReady start)
     (address : Address) :
@@ -154,7 +164,7 @@ theorem applyBody_ne_noAccount (config : ChainConfig) (env : BlockEnvironment fo
 
 That holds as an abort and as an error of the state of the block.
 
-From Hegotá, a block with a keyed frame transaction needs a nonce or code at the nonce manager.
+From the provisional fork, a block with a keyed frame transaction needs the nonce manager.
 
 EIP-8250 asks that the state hold the nonce manager from its activation.
 
@@ -164,8 +174,8 @@ An approval with nonce keys writes the slots of the nonce manager.
 
 It fails for no account when the nonce manager has none. -/
 theorem stateTransition_ne_noAccount (chain : BlockChain) (block : Block fork Transaction)
-    -- From Hegotá, a keyed frame transaction needs a nonce or code at the nonce manager.
-    (nonceManager : .hegota ≤ fork →
+    -- From the provisional fork, a keyed frame transaction needs the nonce manager.
+    (nonceManager : .provisional ≤ fork →
       (∃ frame, .frame frame ∈ block.transactions ∧ frame.nonceKeys ≠ []) →
       NonceManagerReady ⟨chain.state, ∅, ∅, ∅, ∅⟩)
     (checkSeal : Bool) (address : Address) :

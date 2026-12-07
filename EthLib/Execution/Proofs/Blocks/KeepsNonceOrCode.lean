@@ -13,7 +13,9 @@ The DAO transfer changes only balances.
 
 The nonces of EIP-8253 set nonces to 1, and the system calls are messages.
 
-From Hegotá, each transaction keeps every nonce or code, and so does each frame transaction.
+From the provisional fork, each transaction keeps every nonce or code.
+
+Each frame transaction keeps them too.
 -/
 
 @[expose] public section
@@ -107,8 +109,8 @@ theorem startSystemCalls_hasNonceOrCode
   · rw [hNoSecond hp]
     exact first
 
-/-- From Hegotá, a transaction that enters the body keeps a nonce or code. -/
-theorem applyTransaction_hasNonceOrCode (hfork : .hegota ≤ fork)
+/-- From the provisional fork, a transaction that enters the body keeps a nonce or code. -/
+theorem applyTransaction_hasNonceOrCode (hfork : .provisional ≤ fork)
     {env : BlockEnvironment fork} {index : Nat} {before after : BodyOutput fork}
     {tx : Transaction} (h : applyTransaction env index before tx = .ok after)
     {address : Address} (hnc : HasNonceOrCode (.ofBlock before.block) address) :

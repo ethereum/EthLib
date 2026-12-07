@@ -95,28 +95,29 @@ def test_a_bogota_blob_scenario_keeps_the_forks_of_bogota():
         },
     }
     config, activations = runners.chain_of(fixture)
-    assert activations[-2:] == [("glamsterdam", "time", 0), ("hegota", "time", 0)]
+    # The Bogota of the Bogota devnet is the provisional fork, after Hegotá.
+    assert activations[-2:] == [("hegota", "time", 0), ("provisional", "time", 0)]
     assert config["blobSchedules"] == [
         ["time", 0, 1, 2, 16],
         ["time", 15_000, 2, 4, 16],
     ]
 
 
-def test_the_transition_to_bogota_activates_hegota_at_its_time():
+def test_the_transition_to_bogota_activates_the_provisional_fork_at_its_time():
     fixture: dict[str, JsonValue] = {
         "network": "AmsterdamToBogotaAtTime15k",
         "config": {"chainid": "0x01", "blobSchedule": {"Bogota": _schedule(3)}},
     }
     config, activations = runners.chain_of(fixture)
-    assert activations[-2:] == [("glamsterdam", "time", 0), ("hegota", "time", 15_000)]
+    assert activations[-2:] == [("glamsterdam", "time", 0), ("provisional", "time", 15_000)]
     assert config["blobSchedules"] == [["time", 15_000, 3, 6, 16]]
 
 
 @pytest.mark.parametrize(
     ("network", "fork"),
     [
-        ("Bogota", "hegota"),
-        ("BogotaBPODecrease", "hegota"),
+        ("Bogota", "provisional"),
+        ("BogotaBPODecrease", "provisional"),
         ("AmsterdamBPOIncrease", "glamsterdam"),
         ("AmsterdamToBogotaAtTime15k", None),
     ],

@@ -30,7 +30,7 @@ def forkOfName (name : ByteArray) : Result Base.Fork := do
 
 `last` is the last fork whose rules the export holds.
 
-EthLib does not hold every rule of Glamsterdam, Hegotá and PQ yet.
+EthLib does not hold every rule of Glamsterdam, Hegotá, PQ and the provisional fork yet.
 
 Without this bound, a later fork would silently get the rules of the fork before it. -/
 def forkUpTo (last : Base.Fork) (name : ByteArray) : Result Base.Fork := do
@@ -38,5 +38,16 @@ def forkUpTo (last : Base.Fork) (name : ByteArray) : Result Base.Fork := do
   -- A later fork fails with code 0, and a message that it is not yet specified.
   if fork ≤ last then pure fork
   else rejectArgument none s!"fork {fork.name} not yet specified"
+
+/-- The fork with a name given as UTF-8 bytes, for an export of the execution layer.
+
+Such an export holds the rules of the execution layer up to Hegotá, and at the provisional fork.
+
+PQ changes only the consensus layer, and every export rejects it until EthLib holds its rules. -/
+def executionForkOfName (name : ByteArray) : Result Base.Fork := do
+  let fork ← forkUpTo .provisional name
+  -- PQ fails as a fork after the last one does.
+  if fork = .pq then rejectArgument none s!"fork {fork.name} not yet specified"
+  else pure fork
 
 end EthLib.Exports

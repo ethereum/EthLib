@@ -12,11 +12,11 @@ The state of a frame transaction that every call depth sees, and what its intros
 
 [EIP-8141][eip-8141] defines `TXPARAM`, `FRAMEPARAM` and `HASCLAIM`.
 
-[EIP-8250][eip-8250] adds four `TXPARAM` indices, `0x0C` to `0x0F`.
+At the provisional fork, [EIP-8250][eip-8250] adds four `TXPARAM` indices, `0x0C` to `0x0F`.
 
 Each read gives none where the instruction halts exceptionally.
 
-[eip-8141]: https://github.com/ethereum/EIPs/blob/75fa26cc90d42dbb34e34fa69e7363ae7cc4c7e0/EIPS/eip-8141.md#txparam-instruction-0xb0
+[eip-8141]: https://github.com/ethereum/EIPs/blob/7188434ff8a816c192663fb8b150ae344ad52fa3/EIPS/eip-8141.md#txparam-instruction-0xb0
 [eip-8250]: https://github.com/ethereum/EIPs/blob/75fa26cc90d42dbb34e34fa69e7363ae7cc4c7e0/EIPS/eip-8250.md#transaction-introspection
 -/
 
@@ -151,14 +151,16 @@ def txParam (view : FrameView) (pool : Nat) (param : U256) : Option U256 :=
   | 0x0A => some (BitVec.ofNat 256 view.index)
   -- The state gas left in the pool of the frame.
   | 0x0B => some (BitVec.ofNat 256 pool)
-  -- EIP-8250: the account nonce of the sender before any frame ran.
-  | 0x0C => some (BitVec.ofNat 256 env.legacyNonce)
-  | 0x0D => some (BitVec.ofNat 256 tx.nonceKeys.length)
-  | 0x0E => some (U256.fromBeBytes (nonceKeysHash tx.nonceKeys))
+  -- EIP-8250: the four indices exist only in a transaction with the nonce fields of EIP-8250.
+  --
+  -- The account nonce of the sender before any frame ran.
+  | 0x0C => tx.nonceKeys?.map fun _ => BitVec.ofNat 256 env.legacyNonce
+  | 0x0D => tx.nonceKeys?.map fun keys => BitVec.ofNat 256 keys.length
+  | 0x0E => tx.nonceKeys?.map fun keys => U256.fromBeBytes (nonceKeysHash keys)
   -- The first key, or 0 for no keys.
-  | 0x0F => match tx.nonceKeys with
-    | key :: _ => some key
-    | [] => some 0
+  | 0x0F => tx.nonceKeys?.map fun keys => match keys with
+    | key :: _ => key
+    | [] => 0
   | _ => none
 
 /-- The value of `FRAMEPARAM` for a parameter of the frame at `index`.

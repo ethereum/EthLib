@@ -23,7 +23,7 @@ public section
 
 namespace EthLib.Execution.Network.Exports
 
-open EthLib.Exports (ExportError Result UnreadArgument forkUpTo rejectArgument toResult)
+open EthLib.Exports (ExportError Result UnreadArgument executionForkOfName rejectArgument toResult)
 
 /-- A message for a rejected message, phrased for someone reading a Python traceback. -/
 def ethMessage : EthError → String
@@ -139,11 +139,11 @@ def wireHashExport (tx : ByteArray) : Result ByteArray := do
 
 The receipts are one RLP list, and the fork names the fork of the block.
 
-The forks after Hegotá fail with code 0, since EthLib does not specify their blocks yet. -/
+PQ fails with code 0, since EthLib does not specify it yet. -/
 @[export eth_receipts_match]
 def receiptsMatchExport (version : UInt64) (fork root receipts : ByteArray) : Result Bool := do
   let v ← readVersion version
-  let fork ← forkUpTo .hegota fork
+  let fork ← executionForkOfName fork
   let some (root : Base.Hash32) := Base.exactBytes? 32 root
     | rejectArgument none "receipts root is not 32 bytes"
   match Serialization.Rlp.decode receipts with
@@ -228,7 +228,7 @@ The header and the body are RLP.
 It returns true on acceptance, and raises the code of the refusal otherwise. -/
 @[export eth_check_body]
 def checkBodyExport (fork header body : ByteArray) : Result Bool := do
-  let fork ← forkUpTo .hegota fork
+  let fork ← executionForkOfName fork
   let h : Blocks.Header fork ← toResult none ((Serialization.Rlp.Codec.decode header).mapError
     fun e => UnreadArgument.mk s!"header does not decode at this fork: {reprStr e}")
   let .ok item := Serialization.Rlp.decode body

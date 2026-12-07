@@ -345,13 +345,13 @@ def bumpBody {fork : Fork} (env : BlockEnvironment fork) (body : BodyState) :
 
 It runs in the monad `M`, with the runs of the observer.
 
-First, at the first block of Hegotá, the block sets the nonce of each listed account to 1.
+First, at the first block of the provisional fork, the nonce of each listed account becomes 1.
 
 These calls are unchecked: the block goes on when the contract has no code or the call fails. -/
 def startSystemCallsWith {fork : Fork} {M N : Type → Type} [Monad M] [MonadExceptOf EvmError M]
     (obs : BodyObserver M N fork) (env : BlockEnvironment fork) (parentHash : Hash32)
     (body : BodyState) : M BodyState := do
-  -- EIP-8253: at the first block of Hegotá, the nonces of the listed accounts become 1.
+  -- EIP-8253: at the first block of the provisional fork, the listed nonces become 1.
   --
   -- They change at the start of the block, before the system calls, at position 0.
   --
