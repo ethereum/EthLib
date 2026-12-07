@@ -102,7 +102,9 @@ Not yet released.
   `getAttestationXmssSignature_of_honestCommitteeAggregate`, `signedAt_of_honestCommitteeAggregate` and `xmssSignature_of_honestCommitteeAggregate` show that an honest single attestation is the vote of its attester, signed by the attester signer at its leaf for the target epoch.
   `XmssDuty` names the duties that sign with a leanXMSS key: votes, blocks, aggregates and proofs, payload attestations, preferences, and the envelope of a self-built payload.
   `XmssDuty.SignedAt` ties a signature to the signer function of its duty, and `XmssDuty.SignedAt.signs` gives it as a signature at its leaf.
-  `XmssDuty.leaf_ne` shows that a validator that draws the leaves of all its duties from one run gives two different duties two different leaves; `XmssDuty.signsAt_ne` adds the signature of each duty by its signer at that leaf.
+  `XmssDuty.leaf_ne` shows that a validator that draws the leaves of all its duties from one run gives two different duties two different leaves; `XmssDuty.signsAt_ne` adds that each signature, made by the signer of its duty, is at its leaf.
+  These theorems assume that an honest validator signs at most one message for each duty; they do not prove it.
+  `leaf_ne_of_honestCommitteeAggregate` (`Consensus/Proofs/HonestAttestations.lean`) shows that an honest vote and any other duty drawn from the same run use two different leaves.
 
 - In Lean, `Consensus/HonestVrf.lean` derives the tree of secrets of a validator from its VRF seed, for the VRF root and the reveals that EIP-8530 adds: `computeVrfSecret`, `computeVrfNode`, `computeVrfRoot` and `computeVrfProof`.
   `isValidVrfProof_computeVrfProof` (`Consensus/Proofs/HonestVrf.lean`) shows that the honest reveal of a slot below `2^31` is valid under the VRF root of the seed.

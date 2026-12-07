@@ -441,7 +441,9 @@ theorem getAttestationXmssSignature_signsAt {state : BeaconState preset fork}
 
 /-- A duty for which a validator signs with its leanXMSS key, from PQ.
 
-An honest validator signs one message for each duty. -/
+The theorems below assume that an honest validator signs at most one message for each duty.
+
+They do not prove it. -/
 inductive XmssDuty where
   /-- A vote for a target epoch. -/
   | attestation (target : Epoch)
@@ -459,7 +461,9 @@ inductive XmssDuty where
 
 /-- A signature made for a duty by the signer of that duty, with a key at a leaf.
 
-Each signer signs a message of the duty, for its target epoch or its slot. -/
+Each signer signs a message of the duty, for its target epoch or its slot.
+
+For an envelope, it signs a message for the root of its self-built block. -/
 def XmssDuty.SignedAt (config : Config) (state : BeaconState preset fork) (prover : XMSSProver)
     (key : Bytes32) (leaf : UInt64) (signature : XMSSSignature) : XmssDuty → Prop
   | .attestation target => ∃ data : AttestationData, data.target.epoch = target ∧
@@ -521,7 +525,9 @@ The duties may be of every kind, from votes and blocks to preferences and envelo
 
 The leaves of the duties, in the order of their draws, are among those that one run releases.
 
-The run may crash, restart and persist its counter between the draws. -/
+The run may crash, restart and persist its counter between the draws.
+
+It assumes that the validator signs at most one message for each duty; it does not prove it. -/
 theorem XmssDuty.leaf_ne {signer last : XmssSigner} {released : List UInt64}
     (run : XmssSignerRun signer released last) {duties : List XmssDuty}
     {leafOf : XmssDuty → UInt64} (drawn : (duties.map leafOf).Sublist released)
@@ -533,7 +539,9 @@ theorem XmssDuty.leaf_ne {signer last : XmssSigner} {released : List UInt64}
 
 Each duty has its signature, made by its signer at its leaf, on a state of its own.
 
-All those states share one fork. -/
+This covers only signatures made at one fork.
+
+It assumes that the validator signs at most one message for each duty; it does not prove it. -/
 theorem XmssDuty.signsAt_ne {signer last : XmssSigner} {released : List UInt64}
     (run : XmssSignerRun signer released last) {duties : List XmssDuty}
     {leafOf : XmssDuty → UInt64} (drawn : (duties.map leafOf).Sublist released)
@@ -544,9 +552,9 @@ theorem XmssDuty.signsAt_ne {signer last : XmssSigner} {released : List UInt64}
     {duty other : XmssDuty} (listed : duty ∈ duties) (otherListed : other ∈ duties)
     (apart : duty ≠ other) :
     leafOf duty ≠ leafOf other ∧
-      duty.SignedAt config (stateOf duty) prover key (leafOf duty) (signatureOf duty) ∧
-      other.SignedAt config (stateOf other) prover key (leafOf other) (signatureOf other) :=
-  ⟨XmssDuty.leaf_ne run drawn listed otherListed apart, signed duty listed,
-    signed other otherListed⟩
+      (∃ root, signatureOf duty = prover.sign key (leafOf duty) root) ∧
+      ∃ root, signatureOf other = prover.sign key (leafOf other) root :=
+  ⟨XmssDuty.leaf_ne run drawn listed otherListed apart, (signed duty listed).signs,
+    (signed other otherListed).signs⟩
 
 end EthLib.Consensus

@@ -1487,7 +1487,7 @@ theorem processBlock_honestBlock_honestSlotAggregate [LawfulSszType (BeaconBlock
         datas block.body.attestations.data.toList)
     {aggregator merger : XMSSProver}
     (keyPairs : ∀ pq : .pq ≤ fork, ∀ data ∈ datas, ∀ committeeIndex committee,
-      committeeIndex < getCommitteeCountPerSlot config state data.target.epoch →
+      committeeIndex < getCommitteeCountPerSlot config state (computeEpochAtSlot preset data.slot) →
       getBeaconCommittee config state data.slot committeeIndex = .ok committee →
       ∀ index ∈ committee, index ∈ honest → ∃ validator,
         getValidator state index = .ok validator ∧ ∀ root,
@@ -1535,7 +1535,7 @@ theorem processBlock_honestBlock_honestSlotAggregate [LawfulSszType (BeaconBlock
     (fun pq other validatorsO slotO versionsO genesisO mixesO => by
       obtain ⟨groups, stated, proved, proofsOf⟩ :=
         groups_of_honestSlotAggregates electra pq (proves pq)
-          (fun data listed => by rw [← slotEpoch data listed]; exact keyPairs pq data listed)
+          (keyPairs pq)
           built (aggregated pq)
       refine processStark_of_groups pq (merges pq) stated proved
         (getBlockStatements_eq_of_kept apart pq validatorsO slotO versionsO genesisO mixesO

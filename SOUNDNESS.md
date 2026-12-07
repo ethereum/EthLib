@@ -6198,6 +6198,7 @@ Before PQ it also assumes that the signatures of the honest members on the data 
 From PQ each honest member signs at its leaf for the target epoch, a parameter that the honest validator chooses, as the PQ honest validator guide has it; an honest validator votes once for each target epoch.
 `xmssLeaf_ne_of_run` shows that a validator that draws those leaves from its counter, across crashes and restarts, gives two target epochs two different leaves.
 `XmssDuty.leaf_ne` (`Consensus/Proofs/XmssLeaves.lean`) extends this to every duty that signs with the key, drawn from one run: votes, blocks, aggregates and proofs, payload attestations, preferences, and the envelope of a self-built payload.
+It assumes that an honest validator signs at most one message for each duty; it does not prove it.
 With the BLS checks, the signature verifies when the secret keys of the honest members do not sum to zero, and the block accepts the attestation from Altair; from PQ the attestation carries no signature.
 Each honest member of the committee then holds the timely target flag, under the same condition on the target root.
 If the secret keys summed to zero, the aggregate key would be the point at infinity, which key validation rejects.

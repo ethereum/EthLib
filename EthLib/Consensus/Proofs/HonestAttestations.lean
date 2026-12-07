@@ -928,4 +928,35 @@ theorem xmssLeaf_ne_of_run (pq : .pq ≤ fork)
     (apart : epoch ≠ other) : xmssLeaf index epoch pq ≠ xmssLeaf index other pq :=
   run.leaf_ne drawn listed otherListed apart
 
+/-- From PQ, an honest vote and any other duty drawn from one signer run use two leaves.
+
+The leaf of a vote for a target epoch is the attestation leaf of the validator for that epoch.
+
+The vote is an honest single attestation of the validator, which its signer makes at that leaf.
+
+It assumes that the validator signs at most one message for each duty; it does not prove it. -/
+theorem leaf_ne_of_honestCommitteeAggregate (pq : .pq ≤ fork)
+    {honest : Finset ValidatorIndex} {key : ValidatorIndex → Signatures.SecretKey}
+    {prover : XMSSProver} {xmssKey : ValidatorIndex → Since .pq fork Bytes32}
+    {xmssLeaf : ValidatorIndex → Epoch → Since .pq fork UInt64} {index : ValidatorIndex}
+    {signer last : XmssSigner} {released : List UInt64}
+    (run : XmssSignerRun signer released last) {duties : List XmssDuty}
+    {leafOf : XmssDuty → UInt64} (drawn : (duties.map leafOf).Sublist released)
+    (attestationLeaf : ∀ epoch, leafOf (.attestation epoch) = xmssLeaf index epoch pq)
+    {data : AttestationData} {committeeIndex : CommitteeIndex}
+    {singles : List (SingleAttestation fork)} {aggregate : Attestation preset fork}
+    {single : SingleAttestation fork}
+    (built : honestCommitteeAggregate config state honest key prover xmssKey xmssLeaf data
+      committeeIndex = .ok (singles, aggregate))
+    (member : single ∈ singles) (attester : single.attesterIndex = index)
+    (listed : .attestation data.target.epoch ∈ duties) {other : XmssDuty}
+    (otherListed : other ∈ duties) (apart : .attestation data.target.epoch ≠ other) :
+    (XmssDuty.attestation data.target.epoch).SignedAt config state prover (xmssKey index pq)
+        (leafOf (.attestation data.target.epoch)) (single.xmssSignature pq) ∧
+      leafOf (.attestation data.target.epoch) ≠ leafOf other := by
+  have signed := signedAt_of_honestCommitteeAggregate pq built member
+  rw [attester] at signed
+  exact ⟨by rw [attestationLeaf]; exact signed,
+    XmssDuty.leaf_ne run drawn listed otherListed apart⟩
+
 end EthLib.Consensus
