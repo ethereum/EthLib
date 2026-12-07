@@ -1239,7 +1239,7 @@ theorem pass_kept {r s : ForkedBeaconState preset} (inner : Run config checks r 
 
 /-- After an epoch boundary, the keys active at the previous epoch weigh at most the funding.
 
-That is the funding at the last state `z` before the boundary, one epoch of churn and the credits.
+That is the funding at the last state `z` before the boundary, the deposit cap and the credits.
 
 The credits are the funding credits of the slot from `z`, whose epoch transition ends that epoch.
 
@@ -1248,7 +1248,7 @@ theorem previousStake_le_ceiling {g z w : ForkedBeaconState preset}
     (shared : Run config checks g z) (genesis : Genesis (config := config) (checks := checks) g)
     (boundary : advanceSlotAcross config checks z = .ok w)
     (crossing : getCurrentEpoch z.state < getCurrentEpoch w.state)
-    (electra : .pectra ≤ z.fork) (wEarly : w.fork < .glamsterdam)
+    (electra : .pectra ≤ z.fork) (gloas : Bool) (flag : gloas = false → w.fork < .glamsterdam)
     (delay : 2 ≤ config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
     {events : List (BalanceEvent preset)}
     (replayed : (Step.slot boundary).balanceEvents = .ok events) :
@@ -1257,10 +1257,10 @@ theorem previousStake_le_ceiling {g z w : ForkedBeaconState preset}
     -- Its current epoch is still `t - 1`, so its funded stake counts every such key.
     ∑ i ∈ (getActiveValidatorIndices w.state (getPreviousEpoch w.state)).toFinset,
         effectiveAt w i.toNat ≤
-      fundedStake z + fundingCarry z + config.MAX_PER_EPOCH_ACTIVATION_EXIT_CHURN_LIMIT.toNat +
+      fundedStake z + fundingCarry z + depositCapFor config gloas +
         (events.map fundingCredit).sum := by
-  have zEarly : z.fork < .glamsterdam :=
-    Nat.lt_of_le_of_lt (Step.slot boundary).chainStep.fork_le wEarly
+  have zFlag : gloas = false → z.fork < .glamsterdam := fun unset =>
+    Nat.lt_of_le_of_lt (Step.slot boundary).chainStep.fork_le (flag unset)
   obtain ⟨advanced, advanceOk, upgrades⟩ := bind_ok_iff.mp boundary
   obtain ⟨run, advancedEq⟩ := advanceSlot_steps advanceOk
   have sum := run.next_toNat
@@ -1314,7 +1314,7 @@ theorem previousStake_le_ceiling {g z w : ForkedBeaconState preset}
   have holds := (run_justified_separated shared genesis).1
   obtain ⟨middle, -, epochEvents, epochReplay, -⟩ :=
     epochBalanceReplay_result run.cached run.epoched epochOk
-  have funded := funding_epoch false (fun _ => zEarly)
+  have funded := funding_epoch gloas zFlag
     (by rw [cachedZEq]; exact holds.registryIndexable) delay
     ((frame_processSlot run.cachedOk).balancesMatch holds.balancesMatch)
     ((frame_processSlot run.cachedOk).exitsOrdered holds.exitsOrdered)
@@ -1322,7 +1322,6 @@ theorem previousStake_le_ceiling {g z w : ForkedBeaconState preset}
     (by rw [cachedZEq]; exact fun witness =>
       shared.pendingConsolidation_invariant genesis witness (by omega))
     epochOk epochEvents epochReplay
-  rw [depositCapFor_false] at funded
   obtain ⟨crossings, crossingOk, _⟩ := upgradeBalanceReplay_bounded upgrades
   have split := Step.balanceEvents_epoch_slot boundary run.cachedOk nextOk last epochReplay
     advanceOk crossingOk

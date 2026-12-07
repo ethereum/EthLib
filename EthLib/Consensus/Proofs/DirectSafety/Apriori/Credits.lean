@@ -420,7 +420,7 @@ theorem except_dite_bind {α β : Type} (p : Prop) [Decidable p]
       ((if h : p then yes h else no h) >>= next) := by
   split <;> rfl
 
-/-- The replay of one block raises the flag potential by `448` times its proposer credits. -/
+/-- Before Gloas, a block replay raises the flag potential by `448` times its proposer credits. -/
 private theorem block_credits_generic {f : Fork} {b t : BeaconState preset f}
     (early : f < .glamsterdam) (altair : .altair ≤ f)
     {engine : ExecutionEngine preset f} {block : BeaconBlock preset f}

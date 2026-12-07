@@ -577,9 +577,10 @@ theorem run_partials_le_paid_of_endpoint_floor
   · intro u v step member
     obtain ⟨pre, _, _⟩ := tail.contains_split step member
     have bounds := contained step member
-    exact (activeStake_le_ceiling shared genesis pre electra bounds.1 high
-      (bounds.2.1.trans endpoint) guard maxAligned unit others
-      (fun path pathEarly earlier total read => floor path pathEarly
+    exact (activeStake_le_ceiling shared genesis pre electra false (fun _ => bounds.1) high
+      (bounds.2.1.trans endpoint) guard maxAligned unit
+      (fun head headEarly => others head (headEarly rfl))
+      (fun path pathEarly earlier total read => floor path (pathEarly rfl)
         (earlier.trans_le bounds.2.1) total read)).1
   · intro u v step member
     exact unit.trans (ceilingAt_mono electra high (Nat.zero_le _))
@@ -677,10 +678,11 @@ theorem stepTotal_le_ceiling {g x y : ForkedBeaconState preset}
     total.toNat ≤ stakeCeilingAt config x high
       ((getCurrentEpoch u.state).toNat - (getCurrentEpoch x.state).toNat) := by
   obtain ⟨pre, _, _, uEarly, epochOrder⟩ := Run.contains_step_facts member early
-  have stake := (activeStake_le_ceiling shared genesis pre electra uEarly high
-    (epochOrder.trans endpoint) guard maxAligned unit others
+  have stake := (activeStake_le_ceiling shared genesis pre electra false (fun _ => uEarly) high
+    (epochOrder.trans endpoint) guard maxAligned unit
+    (fun head headEarly => others head (headEarly rfl))
     (fun path pathEarly earlier total read =>
-      floor path pathEarly (earlier.trans_le epochOrder) total read)).1
+      floor path (pathEarly rfl) (earlier.trans_le epochOrder) total read)).1
   have value := (getTotalBalance_ok_iff_stake.mp (getTotalActiveBalance_ok read)).2.2
   rw [value]
   exact max_le (unit.trans (ceilingAt_mono electra high (Nat.zero_le _))) stake

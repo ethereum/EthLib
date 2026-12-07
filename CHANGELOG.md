@@ -2199,6 +2199,11 @@ Not yet released.
 - In Lean, the proposer and sync credits of one epoch (`epoch_credits_data`, `epoch_sync_data`, `epoch_total_transport`, `Consensus/Proofs/DirectSafety/Apriori/Credits.lean`) and `epoch_prefix_issuance_le` (`Apriori/Ceiling.lean`) drop their hypothesis that the fork is before Gloas.
   From Gloas the payload of the parent runs before the attestations of a block, and it keeps the effective balances and the active validators that the flag potential reads.
 
+- In Lean, `activeStake_prefix_witness` and `activeStake_le_ceiling` (`Consensus/Proofs/DirectSafety/Apriori/Ceiling.lean`) take a flag `gloas` and the hypothesis `gloas = false → y.fork < .glamsterdam` instead of a fork before Gloas, and read the guard, the ceiling, the floor and the whistleblower allowance with that flag (`aprioriGuardAtWith`, `stakeCeilingAtWith`, `stakeFloorAtWith`, `whistleblowerAllowanceWith`).
+  Their premises on the other credits and on the floor take `gloas = false → u.fork < .glamsterdam` instead of a fork before Gloas.
+  With the flag unset they are the previous statements.
+  `previousStake_le_ceiling` (`Apriori/Branch.lean`) takes the same flag and charges the deposit cap of the flag (`depositCapFor`), and `ceiling_ge` takes any rate per epoch instead of `MAX_PER_EPOCH_ACTIVATION_EXIT_CHURN_LIMIT`.
+
 - In Lean, the contract `SlotStepReplay` (`Consensus/Proofs/DirectSafety/Apriori/Assembly.lean`) drops its hypothesis that the fork is before Gloas.
   `reservedReplay_epochNext_lowered` (`Apriori/Baseline.lean`) takes a registry whose positions fit a 64-bit validator index (`RegistryIndexable`) instead of a fork before Gloas: from Gloas the payments of builders keep the validator registry and the validator balances, so the effective-balance update still reads the output of the pending consolidations.
 

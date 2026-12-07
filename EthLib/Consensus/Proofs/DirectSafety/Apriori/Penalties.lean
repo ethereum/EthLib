@@ -254,7 +254,7 @@ private theorem segment_penalties_core {g x m n : ForkedBeaconState preset}
   have floorPositive : 0 < stakeFloorAt config x high (ix x m) :=
     positiveFloor _ (by unfold ix driftHorizon; omega)
   have syncOnly {z : ForkedBeaconState preset} (inner : Run config checks m z)
-      (zEarly : z.fork < .glamsterdam) (same : getCurrentEpoch z.state = getCurrentEpoch m.state)
+      (same : getCurrentEpoch z.state = getCurrentEpoch m.state)
       {during : List (BalanceEvent preset)} (duringOk : inner.balanceEvents high = .ok during) :
       (∀ i, i < m.state.validators.data.size → effectiveAt z i = effectiveAt m i) ∧
       PenaltyFree during ∧ sourceDebits .sync during ≤
@@ -275,11 +275,11 @@ private theorem segment_penalties_core {g x m n : ForkedBeaconState preset}
     ⟨u, inner, boundary, during, crossings, cached, rfl, uEarly, uEpoch, crossing, duringOk,
       cachedOk, crossingsFree, crossingsQuiet, kind⟩
   · -- A segment inside its epoch pays only the sync debits of its blocks.
-    obtain ⟨_, free, syncBound, _⟩ := syncOnly mid early same replayed
+    obtain ⟨_, free, syncBound, _⟩ := syncOnly mid same replayed
     rw [penaltyDebits_zero _ free, Nat.zero_add] at debits
     exact debits.trans syncBound
   -- The blocks inside the epoch pay its sync debits and no penalty.
-  obtain ⟨effective, free, syncBound, syncCredits⟩ := syncOnly inner uEarly uEpoch duringOk
+  obtain ⟨effective, free, syncBound, syncCredits⟩ := syncOnly inner uEpoch duringOk
   rcases kind with rfl | ⟨just, pass, rewarded, later, justified, scored, rewardedOk, rfl,
     laterSources, rewardSources⟩
   · -- Without epoch passes, the slot records only fork crossings.
@@ -380,11 +380,11 @@ private theorem segment_penalties_le {g x m n : ForkedBeaconState preset}
   have mEarly := Nat.lt_of_le_of_lt (fork_le_of_chainSteps mid.chainSteps) early
   have mn := UInt64.le_iff_toNat_le.mp (currentEpoch_le_of_chainSteps mid.chainSteps)
   obtain ⟨r, pre, inner, _, _, _, _, _, sameM, current, previous, _⟩ :=
-    activeStake_prefix_witness shared genesis toM electra mEarly high (by omega) guard
-      aligned unit
+    activeStake_prefix_witness shared genesis toM electra false (fun _ => mEarly) high
+      (by omega) guard aligned unit
       (fun head headEarly within found ok => otherCredit_le_allowance_electra shared genesis head
-        caps aligned electra headEarly twoSlots high within guard ok)
-      (fun head headEarly before total ok => floor head headEarly (by omega) total ok)
+        caps aligned electra (headEarly rfl) twoSlots high within guard ok)
+      (fun head headEarly before total ok => floor head (headEarly rfl) (by omega) total ok)
   have ceilingM := activeStake_same_epoch inner
     (Nat.le_trans electra (fork_le_of_chainSteps pre.chainSteps)) sameM current previous
   rw [← sameM] at ceilingM
@@ -1456,7 +1456,7 @@ private theorem retained_anchor_le_ceiling {g x r : ForkedBeaconState preset}
         config.MAX_PER_EPOCH_ACTIVATION_EXIT_CHURN_LIMIT.toNat ≤
       stakeCeilingAt config x high (t + 1) := by
     simp [stakeCeilingAt, stakeCeilingAtWith, stakeCeilingWith, zero]
-  have ceiling := ceiling_ge (config := config) (stakeCeilingAt config x high) base grows (ix x r)
+  have ceiling := ceiling_ge (stakeCeilingAt config x high) base grows (ix x r)
   simp only [zero] at credit
   change _ ≤ _ + ix x r * _ + _ at conserved
   omega
@@ -2353,11 +2353,11 @@ private theorem issuance_of_endpoint_floor {g x y : ForkedBeaconState preset}
   obtain ⟨genesis, _, caps, aligned, early, endEpoch, guard⟩ := supported
   have unit := ceiling_unit_of_guard shared genesis aligned electra guard
   obtain ⟨r, pre, inner, before, during, split, beforeOk, duringOk, same, current, previous,
-    issued⟩ := activeStake_prefix_witness shared genesis tail electra early high endEpoch guard
-      aligned unit
+    issued⟩ := activeStake_prefix_witness shared genesis tail electra false (fun _ => early)
+      high endEpoch guard aligned unit
       (fun head early within found ok => otherCredit_le_allowance_electra shared genesis head
-        caps aligned electra early twoSlots high within guard ok)
-      (fun head headEarly earlier => floor head headEarly (Nat.le_of_lt earlier))
+        caps aligned electra (early rfl) twoSlots high within guard ok)
+      (fun head headEarly earlier => floor head (headEarly rfl) (Nat.le_of_lt earlier))
   have rEarly := Nat.lt_of_le_of_lt (fork_le_of_chainSteps inner.chainSteps) early
   have rElectra := Nat.le_trans electra (fork_le_of_chainSteps pre.chainSteps)
   have mono := ceilingAt_mono (config := config) electra high
@@ -2406,11 +2406,11 @@ private theorem eligible_le_ceiling_of_floor {g x z y : ForkedBeaconState preset
     (∑ i ∈ penaltyCohort x, eligibleWeight z.state i) ≤ stakeCeilingAt config x high (ix x z) := by
   have zEarly := Nat.lt_of_le_of_lt (fork_le_of_chainSteps post.chainSteps) early
   obtain ⟨r, pre, inner, _, _, _, beforeOk, _, same, _, _, issued⟩ :=
-    activeStake_prefix_witness shared genesis toZ electra zEarly high (by omega) guard aligned
-      unit
+    activeStake_prefix_witness shared genesis toZ electra false (fun _ => zEarly) high
+      (by omega) guard aligned unit
       (fun head early within events ok => otherCredit_le_allowance_electra shared genesis head
-        caps aligned electra early twoSlots high within guard ok)
-      (fun head headEarly earlier => floor head headEarly (by omega))
+        caps aligned electra (early rfl) twoSlots high within guard ok)
+      (fun head headEarly earlier => floor head (headEarly rfl) (by omega))
   have retained := eligible_le_retained_anchor shared genesis caps guard electra pre inner
     same before endEpoch
   have rEarly := Nat.lt_of_le_of_lt (fork_le_of_chainSteps inner.chainSteps) zEarly
@@ -2581,12 +2581,12 @@ theorem ceilingFloor_electra {g x y : ForkedBeaconState preset}
       stakeFloorAt config x high (ix x y) ≤ total.toNat := by
   obtain ⟨genesis, parameters, caps, aligned, early, endEpoch, guard⟩ := id supported
   have unit := ceiling_unit_of_guard shared genesis aligned electra guard
-  have ceilings := activeStake_le_ceiling shared genesis tail electra early high endEpoch
-    guard aligned unit
+  have ceilings := activeStake_le_ceiling shared genesis tail electra false (fun _ => early) high
+    endEpoch guard aligned unit
     (fun head uEarly within events read => otherCredit_le_allowance_electra shared genesis head
-      caps aligned electra uEarly twoSlots high within guard read)
+      caps aligned electra (uEarly rfl) twoSlots high within guard read)
     (fun head uEarly before total read => floor_all_runs_electra shared genesis parameters caps
-      aligned guard electra twoSlots head uEarly (by omega) total read)
+      aligned guard electra twoSlots head (uEarly rfl) (by omega) total read)
   exact ⟨ceilings.1, ceilings.2,
     floor_all_runs_electra shared genesis parameters caps aligned guard electra twoSlots tail
       early endEpoch⟩
