@@ -231,6 +231,8 @@ touched pectra EthLib.Consensus.BeaconApi.BuilderStatus.parse
 touched fusaka EthLib.Consensus.BeaconApi.BuilderStatus.parse
 touched glamsterdam EthLib.Consensus.BeaconApi.BuilderStatus.parse
 touched hegota EthLib.Consensus.BeaconApi.BuilderStatus.parse
+touched fusaka EthLib.Consensus.BeaconApi.ChainEvent.data
+touched glamsterdam EthLib.Consensus.BeaconApi.ChainEvent.data
 touched phase0 EthLib.Consensus.BeaconApi.ChunkError.code
 touched altair EthLib.Consensus.BeaconApi.ChunkError.code
 touched bellatrix EthLib.Consensus.BeaconApi.ChunkError.code
@@ -1113,6 +1115,15 @@ touched pectra EthLib.Consensus.BeaconApi.headChanged
 touched fusaka EthLib.Consensus.BeaconApi.headChanged
 touched glamsterdam EthLib.Consensus.BeaconApi.headChanged
 touched hegota EthLib.Consensus.BeaconApi.headChanged
+touched phase0 EthLib.Consensus.BeaconApi.headEvent
+touched altair EthLib.Consensus.BeaconApi.headEvent
+touched bellatrix EthLib.Consensus.BeaconApi.headEvent
+touched shapella EthLib.Consensus.BeaconApi.headEvent
+touched dencun EthLib.Consensus.BeaconApi.headEvent
+touched pectra EthLib.Consensus.BeaconApi.headEvent
+touched fusaka EthLib.Consensus.BeaconApi.headEvent
+touched glamsterdam EthLib.Consensus.BeaconApi.headEvent
+touched hegota EthLib.Consensus.BeaconApi.headEvent
 touched phase0 EthLib.Consensus.BeaconApi.headRoot
 touched altair EthLib.Consensus.BeaconApi.headRoot
 touched bellatrix EthLib.Consensus.BeaconApi.headRoot

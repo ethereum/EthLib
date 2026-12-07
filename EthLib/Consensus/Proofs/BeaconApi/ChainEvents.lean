@@ -59,7 +59,7 @@ private theorem chainEvents_head_event {config : Config}
     (made : chainEvents config optimistic genesisRoot before after = .ok events)
     {event : HeadEvent} (listed : .head event ∈ events) :
     ∃ head previous, after.getHead config = .ok head ∧
-      headEvent after optimistic genesisRoot previous head = .ok event := by
+      headEvent config after optimistic genesisRoot previous head = .ok event := by
   unfold chainEvents at made
   rcases h1 : before.getHead config with _ | oldHead <;>
     rcases h2 : after.getHead config with _ | newHead <;>
@@ -78,11 +78,12 @@ private theorem chainEvents_head_event {config : Config}
     exact ⟨_, by assumption⟩
 
 /-- A head event reads the head block, its state, and the two dependent roots of that state. -/
-private theorem headEvent_spec {store : Store preset fork}
+private theorem headEvent_spec {config : Config} {store : Store preset fork}
     {genesisRoot : Root} {previous : Slot} {head : ForkChoiceNode} {event : HeadEvent}
-    (made : headEvent store optimistic genesisRoot previous head = .ok event) :
+    (made : headEvent config store optimistic genesisRoot previous head = .ok event) :
     ∃ state, store.blockState head.root = .ok state ∧ event.block = head.root ∧
-      event.payloadStatus = apiPayloadStatus fork head.payloadStatus ∧
+      event.fork = config.forkAtEpoch (computeEpochAtSlot preset event.slot) ∧
+      event.payloadStatus = apiPayloadStatus event.fork head.payloadStatus ∧
       dependentRoot state 1 (computeEpochAtSlot preset event.slot) genesisRoot =
         .ok event.currentEpochDependentRoot ∧
       dependentRoot state 0 (computeEpochAtSlot preset event.slot) genesisRoot =
@@ -99,7 +100,39 @@ private theorem headEvent_spec {store : Store preset fork}
       with _ | next <;>
     simp only [h3, h4, reduceCtorEq, Except.ok.injEq] at made
   subst made
-  exact ⟨state, rfl, rfl, rfl, h3, h4, rfl⟩
+  exact ⟨state, rfl, rfl, rfl, rfl, h3, h4, rfl⟩
+
+/-- A head event takes the fork of its head block, and a block before Gloas reads full.
+
+The fork of the store does not matter: its clock may be past the fork of the head block. -/
+theorem headEvent_full_before_gloas {config : Config} {store : Store preset fork}
+    {genesisRoot : Root} {previous : Slot} {head : ForkChoiceNode} {event : HeadEvent}
+    (made : headEvent config store optimistic genesisRoot previous head = .ok event)
+    (early : event.fork < .glamsterdam) :
+    event.fork = config.forkAtEpoch (computeEpochAtSlot preset event.slot) ∧
+      event.payloadStatus = .full := by
+  obtain ⟨-, -, -, fork, status, -⟩ := headEvent_spec made
+  refine ⟨fork, ?_⟩
+  have late : ¬(.glamsterdam ≤ event.fork) := Nat.not_le.mpr early
+  rw [status, apiPayloadStatus, ite_eq_right_iff]
+  exact fun gloas => absurd gloas late
+
+/-- A Fulu head block in a Gloas store gives a head event that reads full, with version fulu.
+
+The head node can be empty or pending: the event still reads full. -/
+theorem headEvent_fulu_head_in_gloas {config : Config} {store : Store preset .glamsterdam}
+    {optimistic : OptimisticStore preset .glamsterdam} {genesisRoot : Root} {previous : Slot}
+    {head : ForkChoiceNode} {event : HeadEvent}
+    (made : headEvent config store optimistic genesisRoot previous head = .ok event)
+    (fulu : config.forkAtEpoch (computeEpochAtSlot preset event.slot) = .fusaka) :
+    event.payloadStatus = .full ∧
+      ∃ fields, (ChainEvent.head event).data =
+        { version := some .fulu, data := fields : ApiEnvelope }.toJson := by
+  obtain ⟨-, -, -, fork, -⟩ := headEvent_spec made
+  rw [fulu] at fork
+  refine ⟨(headEvent_full_before_gloas made (by rw [fork]; decide)).2, ?_⟩
+  rw [ChainEvent.data, fork]
+  exact ⟨_, rfl⟩
 
 
 /-- An answer of the attester duties carries the dependent root of its epoch. -/
@@ -115,16 +148,18 @@ private theorem dutiesResponse_attester {config : Config} {state : BeaconState p
     simp only [duties, root, reduceCtorEq, Except.ok.injEq] at made
   exact ⟨found, rfl, by rw [← made]⟩
 
-/-- A head event names the head of the store after the change, and the status of its payload. -/
+/-- A head event names the head of the store after the change, its fork, and its payload status.
+-/
 theorem chainEvents_head {config : Config} {genesisRoot : Root}
     {before after : Store preset fork} {events : List ChainEvent}
     (made : chainEvents config optimistic genesisRoot before after = .ok events)
     {event : HeadEvent} (listed : .head event ∈ events) :
     ∃ head, after.getHead config = .ok head ∧ event.block = head.root ∧
-      event.payloadStatus = apiPayloadStatus fork head.payloadStatus := by
+      event.fork = config.forkAtEpoch (computeEpochAtSlot preset event.slot) ∧
+      event.payloadStatus = apiPayloadStatus event.fork head.payloadStatus := by
   obtain ⟨head, previous, got, made⟩ := chainEvents_head_event made listed
-  obtain ⟨-, -, block, status, -⟩ := headEvent_spec made
-  exact ⟨head, got, block, status⟩
+  obtain ⟨-, -, block, fork, status, -⟩ := headEvent_spec made
+  exact ⟨head, got, block, fork, status⟩
 
 /-- A head event is optimistic exactly when the head node of the store after the change is. -/
 theorem chainEvents_head_optimistic {config : Config} {genesisRoot : Root}
@@ -134,7 +169,7 @@ theorem chainEvents_head_optimistic {config : Config} {genesisRoot : Root}
     ∃ head, after.getHead config = .ok head ∧
       event.executionOptimistic = isNodeExecutionOptimistic optimistic head := by
   obtain ⟨head, previous, got, made⟩ := chainEvents_head_event made listed
-  obtain ⟨-, -, -, -, -, -, flag⟩ := headEvent_spec made
+  obtain ⟨-, -, -, -, -, -, -, flag⟩ := headEvent_spec made
   exact ⟨head, got, flag⟩
 
 /-- A head event comes exactly when the head block changes, or its payload moves from empty to full.
@@ -227,7 +262,7 @@ theorem chainEvents_dependent_roots_duties {config : Config}
           (computeEpochAtSlot preset event.slot + 1) indices genesisRoot = .ok envelope →
         envelope.dependentRoot = some event.nextEpochDependentRoot) := by
   obtain ⟨head, previous, -, made⟩ := chainEvents_head_event made listed
-  obtain ⟨state, got, block, -, current, next, -⟩ := headEvent_spec made
+  obtain ⟨state, got, block, -, -, current, next, -⟩ := headEvent_spec made
   refine ⟨state, by rw [block]; exact got, ?_, ?_⟩
   · intro indices envelope answer
     obtain ⟨root, read, carried⟩ := dutiesResponse_attester answer
@@ -249,7 +284,7 @@ theorem chainEvents_ptc_root_at_fork {config : Config}
           genesisRoot = .ok envelope →
         envelope.dependentRoot = some event.nextEpochDependentRoot := by
   obtain ⟨head, previous, -, made⟩ := chainEvents_head_event made listed
-  obtain ⟨state, got, block, -, -, next, -⟩ := headEvent_spec made
+  obtain ⟨state, got, block, -, -, -, next, -⟩ := headEvent_spec made
   refine ⟨state, by rw [block]; exact got, fun indices envelope answer => ?_⟩
   obtain ⟨root, read, carried⟩ := dutiesResponse_ptc_root answer
   rw [ite_eq_left rfl, ← atFork] at read

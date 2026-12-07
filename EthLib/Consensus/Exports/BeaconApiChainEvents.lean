@@ -63,7 +63,7 @@ def apiChainEventsOf (args : StoreCaseArgs (Nat × ByteArray × List Root × Opt
   let (after, _) ← replayForkChoice config checks anchorState anchorBlock steps
   let events ← toResult none
     (BeaconApi.chainEvents config (optimisticWithBlocks after roots) genesisRoot before after)
-  return events.map fun e => eventRecord (e.toApiEvent fork)
+  return events.map fun e => eventRecord e.toApiEvent
 
 /-- The events of the fork choice between two stores of a case.
 
@@ -96,7 +96,7 @@ def apiFastConfirmationEventOf (args : StoreCaseArgs (Option PyValue)) :
     | rejectArgument none "no run of the fast confirmation rule passed"
   let currentSlot ← toResult "fork choice" (store.getCurrentSlot config)
   let event ← toResult "fork choice" (BeaconApi.fastConfirmationEvent store fcr currentSlot)
-  return eventRecord ((BeaconApi.ChainEvent.fastConfirmation event).toApiEvent fork)
+  return eventRecord (BeaconApi.ChainEvent.fastConfirmation event).toApiEvent
 
 /-- The event of the last run of the fast confirmation rule in a case that passed.
 
