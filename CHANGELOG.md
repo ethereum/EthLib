@@ -9,6 +9,9 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, before Electra the departure charges of a run number at most the count churn of a window (for [#2056](https://github.com/ethereum/EthLib/issues/2056)).
+  `pre_electra_charges_count_le_window` (new, `Consensus/Proofs/Transition/DepartureQueue/PreElectra.lean`) bounds the charges whose exit epoch is at most `high` by the epochs of the window times the larger of one and the count churn of `bound` keys; `pre_electra_charges_le_window` now reads its amount bound from the same count.
+
 - In Lean, the a priori drift bound holds at every fork, past Gloas (part of [#5627](https://github.com/ethereum/EthLib/issues/5627)).
   `stateDrift_le_driftWith`, `derivedDrift_le_driftWith` and `AccountableOrHashEvidence.aprioriWith` (new, `Consensus/Proofs/DirectSafety/AprioriFork.lean`) state `stateDrift_le_drift`, `derivedDrift_le_drift` and `AccountableOrHashEvidence.apriori` with the Gloas flag `gloas`: each end before Gloas when the flag is off, and from Gloas at most `2^40` keys at each end; the drift and the guard are read with the flag.
   `stateDrift_le_forkDrift`, `derivedDrift_le_forkDrift` and `AccountableOrHashEvidence.aprioriFork` (new) take the flag that the window sets, so they ask for no fork at all, only that registry room: the drifts are at most `forkDrift x high` under `forkGuardAt config x high`.

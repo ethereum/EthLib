@@ -777,14 +777,12 @@ private theorem charge_window_length_le (charges : List DepartureCharge) (start 
     · rw [outside (high + 1) (by omega)]
       exact Nat.zero_le _
 
-private theorem charges_le_window_of_cohorts {x y : ForkedBeaconState preset}
-    (tail : Run config checks x y) (start high cap maxAmount : Nat)
+private theorem charges_count_le_window_of_cohorts {x y : ForkedBeaconState preset}
+    (tail : Run config checks x y) (start high cap : Nat)
     (cohorts : ExitCohortsBounded
       (fun epoch => x.state.validators.data.toList.countP (·.exitEpoch == epoch)) cap y.state)
-    (bounds : ∀ charge ∈ tail.departureCharges,
-      start ≤ charge.epoch ∧ charge.amount ≤ maxAmount) :
-    ((tail.departureCharges.filter fun c => c.epoch ≤ high).map (·.amount)).sum ≤
-      (high + 1 - start) * (cap * maxAmount) := by
+    (firsts : ∀ charge ∈ tail.departureCharges, start ≤ charge.epoch) :
+    (tail.departureCharges.filter fun c => c.epoch ≤ high).length ≤ (high + 1 - start) * cap := by
   have counts (epoch : Nat) :
       tail.departureCharges.countP (fun charge => charge.epoch == epoch) ≤ cap := by
     by_cases empty : tail.departureCharges.countP (fun charge => charge.epoch == epoch) = 0
@@ -808,8 +806,18 @@ private theorem charges_le_window_of_cohorts {x y : ForkedBeaconState preset}
       omega
     · rw [Nat.max_eq_left le] at capped
       omega
-  have length := charge_window_length_le tail.departureCharges
-    start high cap (fun charge member => (bounds charge member).1) counts
+  exact charge_window_length_le tail.departureCharges start high cap firsts counts
+
+private theorem charges_le_window_of_cohorts {x y : ForkedBeaconState preset}
+    (tail : Run config checks x y) (start high cap maxAmount : Nat)
+    (cohorts : ExitCohortsBounded
+      (fun epoch => x.state.validators.data.toList.countP (·.exitEpoch == epoch)) cap y.state)
+    (bounds : ∀ charge ∈ tail.departureCharges,
+      start ≤ charge.epoch ∧ charge.amount ≤ maxAmount) :
+    ((tail.departureCharges.filter fun c => c.epoch ≤ high).map (·.amount)).sum ≤
+      (high + 1 - start) * (cap * maxAmount) := by
+  have length := charges_count_le_window_of_cohorts tail start high cap cohorts
+    (fun charge member => (bounds charge member).1)
   have amount := List.sum_le_length_nsmul
     ((tail.departureCharges.filter fun c => c.epoch ≤ high).map (·.amount))
     maxAmount (by
@@ -844,6 +852,27 @@ theorem pre_electra_charges_le_window {g x y : ForkedBeaconState preset}
     ((CountCohortStep.run bound tail early counted).bounded _
       (fun _ _ => Nat.le_max_left _ _))
     (pre_electra_charge_bounds shared tail genesis caps early)
+
+/-- Before Electra, the departure charges of a run number at most the count churn of a window.
+
+The bound covers the charges whose exit epoch is at most `high`.
+
+`bound` bounds the active count where each step of the run starts.
+
+So at most the larger of one and the churn of `bound` keys leave per epoch from the run's start. -/
+theorem pre_electra_charges_count_le_window {g x y : ForkedBeaconState preset}
+    (shared : Run config checks g x) (tail : Run config checks x y)
+    (genesis : Genesis (config := config) (checks := checks) g) (caps : CapOrder preset)
+    (early : y.fork < .pectra) (high bound : Nat)
+    (counted : ∀ {u w : ForkedBeaconState preset} (step : Step config checks u w),
+      tail.Contains step → u.fork < .pectra → activeCount u.state ≤ bound) :
+    (tail.departureCharges.filter fun c => c.epoch ≤ high).length ≤
+      (high + 1 - (getCurrentEpoch x.state).toNat) * max 1 (cohortCap config bound) :=
+  charges_count_le_window_of_cohorts tail _ high _
+    ((CountCohortStep.run bound tail early counted).bounded _
+      (fun _ _ => Nat.le_max_left _ _))
+    (fun charge member =>
+      (pre_electra_charge_bounds shared tail genesis caps early charge member).1)
 
 private theorem crossing_charges_le_window {g x middle y : ForkedBeaconState preset}
     (shared : Run config checks g x) (pre : Run config checks x middle)
