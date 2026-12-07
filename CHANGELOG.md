@@ -9,6 +9,10 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, `ceilingFloor` (`Consensus/Proofs/DirectSafety/CeilingFloor.lean`) states the stake ceiling and floor of a supported branch at every fork before Gloas, without the Electra premise of `ceilingFloor_electra`.
+  The stake active at the previous epoch of `y` is bounded by the ceiling plus `previousOnlyStake x`: before Electra, keys active at the epoch before `x` that exit at the epoch of `x` lie outside the count path.
+  `pre_previous_ceiling` states that bound before Electra.
+
 - In Lean, `increment_le_ceiling_of_guard` (`Consensus/Proofs/DirectSafety/CeilingFloor.lean`) states that under the a priori guard one effective-balance increment is at most the first stake ceiling of the window, with no premise on the fork.
   It joins `ceiling_unit_of_guard`, which needs Electra, and the pre-Electra case of `pre_increment_le_ceiling`, which needs a supported branch.
 
