@@ -87,6 +87,18 @@ def AccountableOrHashEvidence {g x a b : ForkedBeaconState preset}
     -- Or a header or state of the runs has root zero.
     HashEvidence ((shared.append left).hashObjects ++ (shared.append right).hashObjects)
 
+/-- The direct-safety evidence up to an epoch holds up to any later epoch.
+
+A later epoch reads more states, so each drift can only grow. -/
+theorem AccountableOrHashEvidence.mono {g x a b : ForkedBeaconState preset}
+    {shared : Run config checks g x} {left : Run config checks x a}
+    {right : Run config checks x b} {epoch later : Nat}
+    (evidence : AccountableOrHashEvidence shared left right epoch) (le : epoch ≤ later) :
+    AccountableOrHashEvidence shared left right later := by
+  refine evidence.imp (fun bound => bound.trans ?_) id
+  exact Nat.add_le_add_left (Nat.mul_le_mul_left 2
+    (max_le_max (derivedDrift_mono le left) (derivedDrift_mono le right))) _
+
 open Classical in
 /-- Loss, gain and boundary drift measured against an unslashed reference subset. -/
 noncomputable def stateDriftOn (reference : Finset BLSPubkey)
