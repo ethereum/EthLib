@@ -653,42 +653,46 @@ theorem epochBalanceReplay_before {fork : Fork} {s t : BeaconState preset fork}
 
 The epoch is cut after the stages before the payments, which have a replay.
 
-Before Gloas the payments are the identity.
+The payments and the stages up to the update keep the registry and the balances.
 
 The stages after the effective-balance update keep the validators and the balances. -/
 theorem epochBalanceReplay_result_before {fork : Fork} (s t : BeaconState preset fork)
-    (early : fork < .glamsterdam) (ok : processEpoch config checks s = .ok t) :
+    (ok : processEpoch config checks s = .ok t) :
     ∃ middle updated events,
       epochBalanceReplay (config := config) (checks := checks) s = .ok (middle, events) ∧
       processEffectiveBalanceUpdates middle = .ok updated ∧
       updated.validators = t.validators ∧ middle.balances = t.balances ∧
       epochBeforePayments config checks s = .ok middle := by
-  have gloas : ¬ .glamsterdam ≤ fork := Nat.not_le_of_lt early
   obtain ⟨middle, paid, head, paidOk, tail⟩ := processEpoch_cut .payments ok
   rw [stagesBefore_payments] at head
   obtain ⟨events, replay⟩ := epochReplay_of_trace head (fun _ member => member) []
   obtain ⟨ready, updated, between, updatedOk, rest⟩ :=
     tail.cut_after (last := .effectiveBalances) (by decide)
   have paidEdge := EpochStage.action_cases.mp paidOk
-  simp only [EpochStage.Edge, gloas, ↓reduceDIte] at paidEdge
-  -- Before Gloas, the payments and the stages between them and the update keep the state.
-  have readyEq : ready = middle := (between.eq_of_lt_startsAt early (by decide)).trans paidEdge.symm
-  rw [readyEq] at updatedOk
+  have betweenSame := sameBalancesRegistryScores_between between
+  have validators : ready.validators = middle.validators :=
+    betweenSame.2.1.trans (paidEdge.validators_eq ⟨nofun, nofun, nofun⟩)
+  have balances : ready.balances = middle.balances :=
+    betweenSame.1.trans (paidEdge.balances_eq ⟨nofun, nofun, nofun, nofun, nofun, nofun⟩)
   have updatedEdge := EpochStage.action_cases.mp updatedOk
+  change processEffectiveBalanceUpdates ready = .ok updated at updatedEdge
+  -- The update reads only the registry and the balances, so it runs alike from the replay end.
+  have resultOk := processEffectiveBalanceUpdates_congr validators.symm balances.symm updatedEdge
   have kept := balanceDrift_late rest
-  exact ⟨middle, updated, events, EpochTrace.run_ok_iff.mpr replay, updatedEdge, kept.1.symm,
-    ((kept.2).trans (processEffectiveBalanceUpdates_balances updatedEdge)).symm,
+  exact ⟨middle, _, events, EpochTrace.run_ok_iff.mpr replay, resultOk, kept.1.symm,
+    (balances.symm.trans (processEffectiveBalanceUpdates_balances updatedEdge).symm).trans
+      kept.2.symm,
     (epochBeforePayments_eq_run config checks s).trans (EpochTrace.run_ok_iff.mpr head)⟩
 
 /-- The replay endpoint supplies the effective-update input and keeps the final balances. -/
 theorem epochBalanceReplay_result {fork : Fork} (s t : BeaconState preset fork)
-    (early : fork < .glamsterdam) (ok : processEpoch config checks s = .ok t) :
+    (ok : processEpoch config checks s = .ok t) :
     ∃ middle updated events,
       epochBalanceReplay (config := config) (checks := checks) s = .ok (middle, events) ∧
       processEffectiveBalanceUpdates middle = .ok updated ∧
       updated.validators = t.validators ∧ middle.balances = t.balances := by
   obtain ⟨middle, updated, events, replay, update, validators, balances, _⟩ :=
-    epochBalanceReplay_result_before s t early ok
+    epochBalanceReplay_result_before s t ok
   exact ⟨middle, updated, events, replay, update, validators, balances⟩
 
 private theorem slashingLimits_result {fork : Fork} (s : BeaconState preset fork)
@@ -5033,7 +5037,7 @@ private theorem funding_step_capacity_rate {x y : ForkedBeaconState preset}
       rfl
     obtain ⟨last, epochOk⟩ | ⟨last, same⟩ := epochIfLast_cases run.epochedOk
     · obtain ⟨middle, updated, added, replay, _⟩ :=
-        epochBalanceReplay_result run.cached run.epoched before epochOk
+        epochBalanceReplay_result run.cached run.epoched epochOk
       simp only [Step.balanceEvents, run.cachedOk, nextOk, last, ↓reduceIte,
         replay, advanceOk, crossingOk, bind, Except.bind, pure, Except.pure,
         Except.ok.injEq] at replayed

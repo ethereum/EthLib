@@ -2286,7 +2286,7 @@ private theorem slot_step_targets {g x m last : ForkedBeaconState preset}
     rw [cachedEq]; exact shape
   obtain ⟨boundary, epochOk⟩ | ⟨boundary, same⟩ := epochIfLast_cases run.epochedOk
   · obtain ⟨middle, updated, recorded, recordOk, updatedOk, -, balances, cutOk⟩ :=
-      epochBalanceReplay_result_before run.cached run.epoched beforeFork epochOk
+      epochBalanceReplay_result_before run.cached run.epoched epochOk
     obtain ⟨reset, deposited, ⟨stages, rewardEvents, limit, rewardReplay, _⟩, depositedOk,
       consolidatedOk, recordedEq⟩ := funding_epoch_site cutOk recordOk
     have trace7 := stages.depositTrace depositedOk

@@ -2289,7 +2289,7 @@ private theorem intervalLoss_step_deposit_epoch {x y : ForkedBeaconState preset}
     have nextOk := run.liftedNextOk
     obtain ⟨boundary, epochOk⟩ | ⟨boundary, _⟩ := epochIfLast_cases run.epochedOk
     · obtain ⟨middle, updated, recorded, recordOk, _⟩ :=
-        epochBalanceReplay_result run.cached run.epoched before epochOk
+        epochBalanceReplay_result run.cached run.epoched epochOk
       have eventEq := Except.ok.inj (replayed.symm.trans
         (Step.balanceEvents_epoch_slot ok run.cachedOk nextOk boundary recordOk advanceOk
           crossingOk))

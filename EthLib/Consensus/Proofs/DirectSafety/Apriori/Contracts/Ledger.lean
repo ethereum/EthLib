@@ -104,11 +104,10 @@ theorem firstUpdate_of_slot_replay
     (capped : max low account.high ≤ (withdrawalMaxEffectiveBalance preset outer.fork u).toNat)
     (covered : effectiveAt outer i.toNat ≤ account.high) :
     Nonempty (FirstUpdate tail replayHigh i.toNat) := by
-  have outerEarly := Nat.lt_of_le_of_lt (Step.slot ok).chainStep.fork_le early
   obtain ⟨next, cached, epoched, checked, last, cachedOk, epochOk, _finalSlot⟩ :=
     advanceSlot_decrease_last advanceOk decreases
   obtain ⟨middle, updated, events, replay, update, validators, balances⟩ :=
-    epochBalanceReplay_result cached epoched outerEarly epochOk
+    epochBalanceReplay_result cached epoched epochOk
   have finalValidators : advanced.validators = updated.validators := by
     rw [_finalSlot]
     exact validators.symm
@@ -118,7 +117,7 @@ theorem firstUpdate_of_slot_replay
   have lower : effectiveAt ⟨outer.fork, updated⟩ i.toNat < effectiveAt outer i.toNat := by
     simpa only [effectiveAt, finalValidators] using decreases
   obtain ⟨before, amount, effective, found, owned, afterRead, scalar, smaller, frame, gap⟩ :=
-    reachable_update_decrease_gap (shared.append pre) genesis caps aligned outerEarly cachedOk
+    reachable_update_decrease_gap (shared.append pre) genesis caps aligned cachedOk
       epochOk replay update (Array.getElem?_eq_some_iff.mp located).1 lower
   have stepReplay := slot_epoch_events_eq ok cachedOk checked last replay advanceOk noCrossing
   have resource := slot_update_deficit_resources shared pre genesis caps ok early delay

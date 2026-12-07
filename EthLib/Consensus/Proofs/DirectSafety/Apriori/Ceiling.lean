@@ -363,7 +363,7 @@ private theorem epoch_issuance_actual {r s w : ForkedBeaconState preset}
   have epochs := nextSlot_epoch_of_boundary sum last
   rw [epochIfLast_of_boundary last] at epochOk
   obtain ⟨middle, -, epochEvents, epochReplay, -⟩ :=
-    epochBalanceReplay_result run.cached run.epoched sEarly epochOk
+    epochBalanceReplay_result run.cached run.epoched epochOk
   obtain ⟨crossings, crossingOk, _⟩ := upgradeBalanceReplay_bounded upgrades
   have split := Step.balanceEvents_epoch_slot boundary run.cachedOk nextOk last epochReplay
     advanceOk crossingOk

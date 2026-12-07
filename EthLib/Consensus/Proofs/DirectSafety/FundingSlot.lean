@@ -259,7 +259,7 @@ theorem funding_slot_of {x y : ForkedBeaconState preset}
   -- Only a boundary slot spends one epoch's churn allowance.
   obtain ⟨last, epochOk⟩ | ⟨_, same⟩ := epochIfLast_cases epochOk
   · obtain ⟨middle, updated, added, replay, _⟩ :=
-      epochBalanceReplay_result run.cached run.epoched before epochOk
+      epochBalanceReplay_result run.cached run.epoched epochOk
     have epochNext : (getCurrentEpoch y.state).toNat = (getCurrentEpoch run.cached).toNat + 1 := by
       have epochs := nextSlot_epoch_of_boundary sum last
       rw [getCurrentEpoch_toNat, slotUpgrade]
