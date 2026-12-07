@@ -48,12 +48,9 @@ def payloadAttributesEventOf (args : String × String × ByteArray × Option PyV
   let finalized ← decodeInput Root finalized
   let feeRecipient ← decodeInput ExecutionAddress feeRecipient
   let powChain ← powChain.mapM (decodeInput PowBlock)
-  let prepared ← toResult none
-    (prepareExecutionPayload config state bellatrix safe finalized feeRecipient powChain)
-  let some (update, attributes) := prepared | return none
-  let forks := ⟨bellatrix.1, Nat.lt_trans bellatrix.2 (by decide)⟩
-  let event ← toResult none (payloadAttributesEvent state forks update attributes terminalNumber)
-  return some (eventRecord event.toApiEvent)
+  let event ← toResult none (proposerPayloadAttributesEvent config state bellatrix safe finalized
+    feeRecipient powChain terminalNumber)
+  return event.map (eventRecord ·.toApiEvent)
 
 /-- From Bellatrix to Fulu: the event of the payload attributes of a proposer.
 
@@ -91,11 +88,8 @@ def payloadAttributesEventGloasOf
   let finalized ← toResult none
     ((store.getFinalizedExecutionBlockHash (Nat.le_trans (by decide) forks.1)).mapError
       ProposerError.forkChoice)
-  let (update, attributes) ← toResult none (prepareExecutionPayloadGloas config checks
-    store head state forks.1 safe finalized feeRecipient targetGasLimit)
-  let (base, _, _) ← toResult none (payloadParentGloas config checks store head state forks.1)
-  let event ← toResult none (payloadAttributesEvent base
-    ⟨Nat.le_trans (by decide) forks.1, forks.2⟩ update attributes 0)
+  let event ← toResult none (proposerPayloadAttributesEventGloas config checks store head state
+    forks safe finalized feeRecipient targetGasLimit)
   return eventRecord event.toApiEvent
 
 /-- Gloas: the event of the payload attributes of a proposer.

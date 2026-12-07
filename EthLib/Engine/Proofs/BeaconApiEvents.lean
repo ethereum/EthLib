@@ -2,6 +2,7 @@ module
 
 public import EthLib.Engine.BeaconApiEvents
 public import EthLib.Engine.Proofs.PreparePayload
+public import EthLib.Consensus.Proofs.Transition.ForkBoundary
 
 /-!
 # Proofs: the event of the payload attributes
@@ -9,6 +10,10 @@ public import EthLib.Engine.Proofs.PreparePayload
 The Engine API and the Beacon API write the same fields of payload attributes, from one list.
 
 The event names the slot, the proposer and the parent that the update of a proposer names.
+
+On a head at the last slot of an epoch, the withdrawals of the event are read after the epoch.
+
+From Gloas, they depend on whether the proposer builds on the full or the empty parent.
 -/
 
 @[expose] public section
@@ -160,5 +165,113 @@ theorem payloadAttributesEvent_prepareExecutionPayloadGloas {config : Config}
     hslot ▸ timed⟩
   have same := (rooted deneb).symm.trans hroot
   simpa using same
+
+/-! ## The event on a head -/
+
+/-- Before the next fork epoch, the state of a proposal is the state of the head after its slots.
+
+The fork of the head is a consensus fork. -/
+theorem proposalState_of_before {config : Config} {checks : SignatureChecks}
+    {head : BeaconState preset fork} {slot : Slot} (consensus : fork.consensus = fork)
+    (before : ∀ next ∈ config.nextFork fork,
+      slot.toNat < next.2.toNat * preset.SLOTS_PER_EPOCH.toNat) :
+    proposalState config checks ⟨fork, head⟩ slot =
+      (processSlots config checks head slot).mapError .transition := by
+  unfold proposalState
+  rw [processSlotsAcross_of_before before]
+  cases processSlots config checks head slot <;>
+    simp [bind, Except.bind, Except.map, Except.mapError, pure, Except.pure, consensus]
+
+/-- From Capella to Fulu, on a head at the last slot of an epoch, the event of the next slot.
+
+Its withdrawals are those that the state expects after the epoch transition, at the next slot.
+
+The theorem covers a consensus fork, and a next slot at which no fork starts. -/
+theorem payloadAttributesEventOfHead_withdrawals_of_last {config : Config}
+    {checks : SignatureChecks} {head cached after : BeaconState preset fork} {slot : Slot}
+    {bellatrix : .bellatrix ≤ fork ∧ fork < .glamsterdam} {safe finalized : Hash32}
+    {feeRecipient : ExecutionAddress} {powChain : List PowBlock} {terminalNumber : UInt64}
+    {event : PayloadAttributesEvent fork} (capella : .shapella ≤ fork)
+    (consensus : fork.consensus = fork) (following : slot.toNat = head.slot.toNat + 1)
+    (first : slot % preset.SLOTS_PER_EPOCH = 0)
+    (before : ∀ next ∈ config.nextFork fork,
+      slot.toNat < next.2.toNat * preset.SLOTS_PER_EPOCH.toNat)
+    (cachedOk : processSlot head = .ok cached)
+    (processed : processEpoch config checks cached = .ok after)
+    (made : payloadAttributesEventOfHead config checks ⟨fork, head⟩ slot bellatrix safe finalized
+      feeRecipient powChain terminalNumber = .ok (some event)) :
+    ∃ expected, getExpectedWithdrawals { after with slot } capella = .ok expected ∧
+      event.attributes.withdrawals capella =
+        expected.withdrawals.toList.map executionWithdrawal := by
+  unfold payloadAttributesEventOfHead at made
+  obtain ⟨state, advanced, made⟩ := bind_ok_iff.mp made
+  rw [proposalState_of_before consensus before, mapError_ok_iff] at advanced
+  -- The state of the proposal is the state after the epoch transition, at the next slot.
+  have later : head.slot < slot := UInt64.lt_iff_toNat_lt.mpr (by omega)
+  have sum : Uint64.addChecked head.slot 1 = .ok slot :=
+    Uint64.addChecked_ok_iff.mpr ⟨by have := slot.toNat_lt; simp; omega, by simp; omega⟩
+  have count : slot.toNat - head.slot.toNat = 1 := by omega
+  simp only [processSlots, ensure, later, ↓reduceIte, count, advanceSlots, advanceSlot,
+    liftAccessor, liftArith, sum, cachedOk, epochIfLast, first, processed, bind, Except.bind,
+    pure, Except.pure, Except.mapError, Except.ok.injEq] at advanced
+  subst advanced
+  -- The event names the attributes of the update, which read the withdrawals of that state.
+  unfold proposerPayloadAttributesEvent at made
+  obtain ⟨prepared, preparedOk, made⟩ := bind_ok_iff.mp made
+  rcases prepared with _ | ⟨update, attributes⟩
+  · simp [pure, Except.pure] at made
+  simp only [Functor.map, Except.map] at made
+  split at made
+  · cases made
+  rename_i built
+  simp only [Except.ok.injEq, Option.some.injEq] at made
+  subst made
+  obtain ⟨-, -, -, -, -, -, withdrawn, -⟩ := prepareExecutionPayload_eq_ok_some preparedOk
+  obtain ⟨-, -, -, -, -, -, named, -⟩ := payloadAttributesEvent_spec built
+  rw [named]
+  exact withdrawn capella
+
+/-- From Gloas, before Heze: the withdrawals of the event of a slot, on a head.
+
+They are read on the state of the head, advanced to the slot.
+
+On the full parent, they are those expected after the payload of the parent applies to that state.
+
+On the empty parent, they are the withdrawals that the state records. -/
+theorem payloadAttributesEventOfHeadGloas_withdrawals {config : Config}
+    {checks : SignatureChecks} {store : Store preset fork} {node : ForkChoiceNode}
+    {head : ForkedBeaconState preset} {slot : Slot} {forks : .glamsterdam ≤ fork ∧ fork < .hegota}
+    {safe finalized : Hash32} {feeRecipient : ExecutionAddress} {targetGasLimit : UInt64}
+    {state : BeaconState preset fork} {event : PayloadAttributesEvent fork}
+    (advanced : proposalState config checks head slot = .ok state)
+    (made : payloadAttributesEventOfHeadGloas config checks store node head slot forks safe
+      finalized feeRecipient targetGasLimit = .ok event) :
+    (store.shouldBuildOnFull forks.1 node state.slot = .ok true ∧
+        ∃ envelope base, (store.payloads forks.1)[node.root]? = some envelope ∧
+          applyParentExecutionPayload config checks state forks.1 envelope.executionRequests =
+            .ok base ∧
+          ∃ expected,
+            getExpectedWithdrawals base (Nat.le_trans (by decide) forks.1) = .ok expected ∧
+            event.attributes.withdrawals (Nat.le_trans (by decide) forks.1) =
+              expected.withdrawals.toList.map executionWithdrawal) ∨
+      (store.shouldBuildOnFull forks.1 node state.slot = .ok false ∧
+        event.attributes.withdrawals (Nat.le_trans (by decide) forks.1) =
+          (state.payloadExpectedWithdrawals forks.1).data.toList.map executionWithdrawal) := by
+  unfold payloadAttributesEventOfHeadGloas at made
+  obtain ⟨state', advanced', made⟩ := bind_ok_iff.mp made
+  rw [advanced] at advanced'
+  obtain rfl := Except.ok.inj advanced'
+  unfold proposerPayloadAttributesEventGloas at made
+  obtain ⟨⟨update, attributes⟩, prepared, made⟩ := bind_ok_iff.mp made
+  obtain ⟨⟨base, withdrawals, parentHash⟩, -, built⟩ := bind_ok_iff.mp made
+  obtain ⟨-, -, -, -, -, -, named, -⟩ := payloadAttributesEvent_spec built
+  obtain ⟨base', withdrawals', parented, -, -, -, -, -, withdrawn, -⟩ :=
+    prepareExecutionPayloadGloas_eq_ok prepared
+  rw [named, withdrawn]
+  rcases payloadParentGloas_eq_ok parented with
+    ⟨full, -, envelope, found, applied, expected, expectedOk, rfl⟩ |
+    ⟨empty, -, -, rfl⟩
+  · exact .inl ⟨full, envelope, base', found, applied, expected, expectedOk, rfl⟩
+  · exact .inr ⟨empty, rfl⟩
 
 end EthLib.Engine
