@@ -5253,6 +5253,25 @@ For `Execution.observedRestart_covers_or_evidence` and `Execution.finalized_ance
 Neither theorem shows that the evidence is one third of slashable stake, and neither covers honest stores that hold states past the next scheduled fork.
 The fact-form core has no evidence alternative and no fork-boundary hypothesis.
 
+`Consensus/Proofs/ForkChoice/FastConfirmation/AnchorApriori.lean` reads each of the four evidence alternatives through the a priori drift of the anchor, before Gloas.
+`CrossStoreDirectSafetyEvidence.apriori`, `CrossStoreJustifiedEvidence.apriori`, `HistoricalDirectSafetyEvidence.apriori` and `HeldStateFinalityEvidence.apriori` each give `AnchorAprioriEvidence`.
+`AnchorAprioriEvidence` keeps the two runs from the anchor to states held by honest stores by the time.
+Write `U` for the unslashed active stake at the anchor and `A` for the stake of the keys that the runs make accountable.
+It states `U <= 3 * A + 2 * drift anchor (max epoch (anchorEpoch - 1))`, or hash evidence on the runs.
+Here `anchorEpoch` is the anchor state's epoch.
+`epoch` is an honest justified epoch by the time (`HonestJustifiedEpoch`), at most the horizon.
+The conversions take the epoch of the conflicting justified checkpoint, but the definition does not tie the epoch to the conflict.
+The conversions also drop the conflict between the checkpoints and keep the runs and the held states.
+The drift term stays explicit: nothing assumes it small against `U`.
+When the guard of the drift fails at an epoch, the drift is `U` and the inequality holds with no accountable key, even with empty runs.
+So the alternative is informative only when the guard holds at the later of `anchorEpoch - 1` and each honest justified epoch up to the horizon.
+Even then, it is informative only when `2 * drift < U` at that epoch.
+No theorem shows that the a priori drift grows with the epoch; one would let the epoch be the horizon itself.
+No theorem shows that the guard fails only from some epoch on; one would reduce the condition to the guard at the horizon.
+The conversions assume the run from genesis to the anchor, the anchor store, a slot shared by the anchor block and state, and a positive slot duration.
+They also assume the direct-safety parameters, `CapOrder`, `MaxEffectiveBalancesAligned`, two slots per epoch and a fork before Gloas.
+`Execution.heldJustified_epoch_le_horizon` in the same file bounds the current justified epoch of a held state by the horizon.
+
 `Execution.carrier_delivered` in the same file delivers a held block and its state; a private lemma orders the epochs for the fallback.
 Both assume synchrony, delayed block admission from time zero through the limit, nonempty epochs and at least two epochs of block-root history.
 All honest validators start at the store initialized from an invariant anchor state and block with matching slots.
