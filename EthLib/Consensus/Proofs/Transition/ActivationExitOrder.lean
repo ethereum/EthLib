@@ -755,7 +755,9 @@ private theorem upgradeNext {pre : ForkedBeaconState preset}
       · cases ok; exact refl _) compounded
     have head := foldQueuePreActivation (config := config) (electra := by decide)
       (fun _ member _ found => by
-        obtain ⟨w, read, far⟩ := preActivation_waiting (by decide) member
+        obtain ⟨w, read, far⟩ := preActivation_waiting
+          (BeaconState.RegistryWithinLimit.indexable
+            (by exact Serialization.Ssz.RootedForkList.bound _ (by decide))) member
         simp only [getValidator, read, Except.ok.injEq] at found
         subst found
         exact far) queued

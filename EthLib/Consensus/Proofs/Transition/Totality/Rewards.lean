@@ -551,7 +551,7 @@ private theorem getFlagIndexDeltas_reward_le {config : Config} {budget scoreBoun
     Nat.pos_of_ne_zero fun zero => positive (UInt64.toNat_inj.mp (by simpa using zero))
   have budgetLt : budget < 2 ^ 64 := fit.budget_lt
   obtain ⟨participating, participatingBalance, total', participatingOk, balanceOk, totalOk',
-    entries⟩ := getFlagIndexDeltas_getD within computed
+    entries⟩ := getFlagIndexDeltas_getD within.indexable computed
   obtain rfl : total = total' := Except.ok.inj (totalOk.symm.trans totalOk')
   obtain ⟨participating', participatingOk', inRange⟩ := getUnslashedParticipatingIndices_exists_ok
     within altair flagIndex.val.toUInt64 (Or.inl rfl) sized

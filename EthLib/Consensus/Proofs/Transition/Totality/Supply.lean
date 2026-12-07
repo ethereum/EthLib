@@ -425,9 +425,9 @@ theorem measure_le_of_head {config : Config} {checks : SignatureChecks}
     (le_getTotalBalance (getTotalActiveBalance_ok active))
   have rise := processRewardsAndPenalties_measure_le_of_participating_le raise altair
     (by
-      unfold BeaconState.RegistryWithinLimit
+      unfold BeaconState.RegistryIndexable
       rw [(field _ fun _ => rfl).trans validators1]
-      exact within)
+      exact within.indexable)
     rewardedEq (activeSame.trans active) per
     (fun flagIndex => by
       obtain ⟨indices, listed, weighs⟩ := weighed flagIndex

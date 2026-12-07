@@ -218,7 +218,9 @@ theorem segment_passDebit_le_guarded {m n : ForkedBeaconState preset}
   have justScores := processJustificationAndFinalization_inactivityScores justified
   have grows := registryGrows_of_chainSteps inner.chainSteps
   have insidePass : v < pass.validators.data.size := by rw [validators]; omega
-  rcases replayRewards_penalty_scalar_cases altairU (pass.validators.bound uEarly) rewardedOk {v}
+  have passIndexable : pass.RegistryIndexable :=
+    BeaconState.RegistryWithinLimit.indexable (pass.validators.bound uEarly)
+  rcases replayRewards_penalty_scalar_cases altairU passIndexable rewardedOk {v}
       (fun j member => by rw [Finset.mem_singleton.mp member]; exact insidePass) with
     ⟨total, perIncrement, passTotal, perOk⟩ | quiet
   swap
@@ -227,7 +229,7 @@ theorem segment_passDebit_le_guarded {m n : ForkedBeaconState preset}
     exact Nat.zero_le _
   set score := (if later : .altair ≤ u.fork then
       (((u.state.inactivityScores later).data[v]?).map (·.toNat)).getD 0 else 0) with scoreDef
-  have bound := passPenalties_le altairU (pass.validators.bound uEarly) rewardedOk passTotal {v}
+  have bound := passPenalties_le altairU passIndexable rewardedOk passTotal {v}
     (fun j member => by rw [Finset.mem_singleton.mp member]; exact insidePass)
     (maxScore := score + config.INACTIVITY_SCORE_BIAS.toNat) (fun j member found' updated => by
       rw [Finset.mem_singleton.mp member] at updated
@@ -512,8 +514,7 @@ theorem total_within_guard {g x z : ForkedBeaconState preset} {high : ℕ}
       total.toNat ≤ stakeCeilingAt config x high (ix x z) := by
   obtain ⟨ceiling, -, floor⟩ := ceilingFloor_electra shared run high
     ⟨genesis, parameters, caps, aligned, early, within, guard⟩ twoSlots electra
-  have xEarly := Nat.lt_of_le_of_lt (fork_le_of_chainSteps run.chainSteps) early
-  have unit := (ceiling_unit_of_guard shared genesis aligned xEarly electra guard).trans
+  have unit := (ceiling_unit_of_guard shared genesis aligned electra guard).trans
     (PinDrift.Internal.stakeCeilingAt_mono electra (Nat.zero_le (ix x z)))
   refine ⟨floor total totalOk, ?_⟩
   obtain ⟨-, -, value⟩ := getTotalBalance_ok_iff_stake.mp (getTotalActiveBalance_ok totalOk)
@@ -703,13 +704,12 @@ theorem PinPresetFacts.minimal : PinPresetFacts Preset.minimal :=
 
 namespace PinDrift.Internal
 
-/-- From Electra and before Gloas, the floor of the window at its start leaves room for the window.
+/-- From Electra, the floor of the window at its start leaves room for the window.
 
 The first floor is at least two thirds of an increment. -/
 theorem first_floor_of_guard {g x : ForkedBeaconState preset} {high : ℕ}
     (shared : Run config checks g x) (genesis : Genesis (config := config) (checks := checks) g)
     (aligned : MaxEffectiveBalancesAligned preset)
-    (xEarly : x.fork < .glamsterdam)
     (electra : .pectra ≤ x.fork) (guard : aprioriGuardAt config x high)
     (facts : PinPresetFacts preset) :
     -- The window is shorter than the slashings vector, and an increment is at least 900 vectors.
@@ -725,7 +725,7 @@ theorem first_floor_of_guard {g x : ForkedBeaconState preset} {high : ℕ}
   -- The guard asks that twice the last ceiling be at most three times the last floor.
   have ratio := PinDrift.Internal.ratio_of_guard electra guard
   -- The ceiling is at least an increment, and the floor falls with the epoch of the window.
-  have unit := (ceiling_unit_of_guard shared genesis aligned xEarly electra guard).trans
+  have unit := (ceiling_unit_of_guard shared genesis aligned electra guard).trans
     (PinDrift.Internal.stakeCeilingAt_mono electra (Nat.zero_le (high + 1 - (getCurrentEpoch
       x.state).toNat)))
   have anti := PinDrift.Internal.stakeFloorAt_anti (config := config) (x := x) (high := high)

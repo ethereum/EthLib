@@ -835,9 +835,8 @@ private theorem Stop.source_firstUpdate_of_reference_regime
   have activated := Consensus.Internal.assigned_of_active reference.1.1
   have cleanU : u.slashed =
       false := by simpa only [final, Option.map_some, Option.getD_some] using clean
-  have early := Nat.lt_of_le_of_lt (fork_le_of_chainSteps tail.chainSteps) supported.2.2.2.2.1
-  have numeric : (UInt64.ofNat i).toNat = i :=
-    toNat_toUInt64_of_lt (x.state.validators.bound early) inside
+  have numeric : (UInt64.ofNat i).toNat = i := toNat_toUInt64_of_indexable
+    (run_justified_separated shared supported.1).1.registryIndexable inside
   generalize indexEq : UInt64.ofNat i = index at *
   subst i
   exact stop.source_firstUpdate_regime (i := index) shared supported regime twoSlots v u
@@ -927,7 +926,8 @@ private theorem source_resource_budgets
       isActiveValidator v (getCurrentEpoch x.state) = true := by
     obtain ⟨v, found, enabled, _⟩ := active i member
     exact ⟨v, found, enabled⟩
-  have slack := initial_active_slack_le carrier startEarly activeOnly
+  have indexable := (run_justified_separated shared supported.1).1.registryIndexable
+  have slack := initial_active_slack_le carrier indexable activeOnly
   have prefixPenalty := prefix_resource_sum_le carrier parts events
     (fun i => floorPenaltyDebit i) included
   have allPenalty : (events.map fun e => ∑ i ∈ carrier, floorPenaltyDebit i e).sum ≤
@@ -939,7 +939,7 @@ private theorem source_resource_budgets
     | nil => simp
     | cons e events ih =>
       simp only [List.map_cons, List.sum_cons]
-      exact Nat.add_le_add (initial_unslashed_debit_le carrier startEarly active
+      exact Nat.add_le_add (initial_unslashed_debit_le carrier indexable active
         (fun i => floorPenaltyDebit i e)) ih
   refine ⟨?_, ?_, initial_active_carrier_card_le carrier
     (shared.pubkeysDistinct supported.1) startEarly activeOnly⟩
@@ -1598,7 +1598,7 @@ theorem NewCohortCuts.ledger_budget_of_ceiling
 theorem NewCohortCuts.slack_penalty_bounds
     {x y : ForkedBeaconState preset} {tail : Run config checks x y}
     {ledger : LedgerCuts tail} (cohort : NewCohortCuts tail high ledger)
-    (early : x.fork < .glamsterdam)
+    (indexable : x.state.RegistryIndexable)
     (parts : Nat → List (BalanceEvent preset)) (events : List (BalanceEvent preset))
     (included : ∀ i ∈ cohort.cohort, parts i <+: events) :
     (∑ i ∈ cohort.cohort, (effectiveAt x i - actualBalanceAt x i)) ≤ startSlack x ∧
@@ -1617,7 +1617,7 @@ theorem NewCohortCuts.slack_penalty_bounds
       refine ⟨v, rfl, ?_⟩
       simp only [found, Option.any_some, Bool.and_eq_true] at selected
       exact ⟨selected.1.1, by cases clean : v.slashed <;> simp_all⟩
-  refine ⟨initial_active_slack_le cohort.cohort early (fun i member => by
+  refine ⟨initial_active_slack_le cohort.cohort indexable (fun i member => by
     obtain ⟨v, found, enabled, _⟩ := active i member
     exact ⟨v, found, enabled⟩), ?_⟩
   have prefixes := prefix_resource_sum_le cohort.cohort parts events
@@ -1631,7 +1631,7 @@ theorem NewCohortCuts.slack_penalty_bounds
     | nil => simp
     | cons e events ih =>
       simp only [List.map_cons, List.sum_cons]
-      exact Nat.add_le_add (initial_unslashed_debit_le cohort.cohort early active
+      exact Nat.add_le_add (initial_unslashed_debit_le cohort.cohort indexable active
         (fun i => floorPenaltyDebit i e)) ih
   exact prefixes.trans total
 theorem NewCohortAllocation.loss_boundary_bound

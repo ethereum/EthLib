@@ -268,27 +268,28 @@ structure RoundLedger {x y : ForkedBeaconState preset}
     roundingBudget (config := config) x high
 /-- A sum over keys active at `x` is at most the sum over the active indices. -/
 theorem initial_active_sum_le
-    {x : ForkedBeaconState preset} (carrier : Finset Nat) (early : x.fork < .glamsterdam)
+    {x : ForkedBeaconState preset} (carrier : Finset Nat)
+    (indexable : x.state.RegistryIndexable)
     (active : ∀ i ∈ carrier, ∃ v, x.state.validators.data[i]? = some v ∧
       isActiveValidator v (getCurrentEpoch x.state) = true) (f : Nat → Nat) :
     (∑ i ∈ carrier, f i) ≤
       ((getActiveValidatorIndices x.state (getCurrentEpoch x.state)).map fun i =>
         f i.toNat).sum := by
-  have within := x.state.validators.bound early
   have numeric : ∀ i ∈ carrier, (UInt64.ofNat i).toNat = i := by
     intro i member
     obtain ⟨v, found, _⟩ := active i member
-    exact toNat_toUInt64_of_lt within (Array.getElem?_eq_some_iff.mp found).1
+    exact toNat_toUInt64_of_indexable indexable (Array.getElem?_eq_some_iff.mp found).1
   have subset : carrier.image UInt64.ofNat ⊆
       (getActiveValidatorIndices x.state (getCurrentEpoch x.state)).toFinset := by
     intro index member
     obtain ⟨i, inside, rfl⟩ := Finset.mem_image.mp member
     obtain ⟨v, found, enabled⟩ := active i inside
     apply List.mem_toFinset.mpr
-    exact (mem_getActiveValidatorIndices within).mpr
+    exact (mem_getActiveValidatorIndices_of_indexable indexable).mpr
       ⟨v, by simpa only [numeric i inside] using found, enabled⟩
-  have unique := (getActiveValidatorIndices_sorted within (getCurrentEpoch x.state)).imp
-    (fun {a b} less (same : a = b) => by subst same; exact UInt64.lt_irrefl _ less)
+  have unique :=
+    (getActiveValidatorIndices_sorted_of_indexable indexable (getCurrentEpoch x.state)).imp
+      (fun {a b} less (same : a = b) => by subst same; exact UInt64.lt_irrefl _ less)
   rw [← List.sum_toFinset _ unique]
   have sumImage : (carrier.image UInt64.ofNat).sum (fun idx => f idx.toNat) =
       ∑ i ∈ carrier, f i := by
@@ -302,13 +303,15 @@ theorem initial_active_sum_le
   rw [← sumImage]
   exact Finset.sum_le_sum_of_subset subset
 theorem initial_active_slack_le
-    {x : ForkedBeaconState preset} (carrier : Finset Nat) (early : x.fork < .glamsterdam)
+    {x : ForkedBeaconState preset} (carrier : Finset Nat)
+    (indexable : x.state.RegistryIndexable)
     (active : ∀ i ∈ carrier, ∃ v, x.state.validators.data[i]? = some v ∧
       isActiveValidator v (getCurrentEpoch x.state) = true) :
     (∑ i ∈ carrier, (effectiveAt x i - actualBalanceAt x i)) ≤ startSlack x :=
-  initial_active_sum_le carrier early active fun i => effectiveAt x i - actualBalanceAt x i
+  initial_active_sum_le carrier indexable active fun i => effectiveAt x i - actualBalanceAt x i
 theorem initial_unslashed_debit_le
-    {x : ForkedBeaconState preset} (carrier : Finset Nat) (early : x.fork < .glamsterdam)
+    {x : ForkedBeaconState preset} (carrier : Finset Nat)
+    (indexable : x.state.RegistryIndexable)
     (active : ∀ i ∈ carrier, ∃ v, x.state.validators.data[i]? = some v ∧
       isActiveValidator v (getCurrentEpoch x.state) = true ∧ v.slashed = false)
     (debit : Nat → Nat) :
@@ -316,21 +319,21 @@ theorem initial_unslashed_debit_le
       ((getActiveValidatorIndices x.state (getCurrentEpoch x.state)).map fun i =>
         if (x.state.validators.data[i.toNat]?.map (·.slashed)).getD true then 0
           else debit i.toNat).sum := by
-  have within := x.state.validators.bound early
   have numeric : ∀ i ∈ carrier, (UInt64.ofNat i).toNat = i := by
     intro i member
     obtain ⟨v, found, _⟩ := active i member
-    exact toNat_toUInt64_of_lt within (Array.getElem?_eq_some_iff.mp found).1
+    exact toNat_toUInt64_of_indexable indexable (Array.getElem?_eq_some_iff.mp found).1
   have subset : carrier.image UInt64.ofNat ⊆
       (getActiveValidatorIndices x.state (getCurrentEpoch x.state)).toFinset := by
     intro index member
     obtain ⟨i, inside, rfl⟩ := Finset.mem_image.mp member
     obtain ⟨v, found, enabled, _⟩ := active i inside
     apply List.mem_toFinset.mpr
-    exact (mem_getActiveValidatorIndices within).mpr
+    exact (mem_getActiveValidatorIndices_of_indexable indexable).mpr
       ⟨v, by simpa only [numeric i inside] using found, enabled⟩
-  have unique := (getActiveValidatorIndices_sorted within (getCurrentEpoch x.state)).imp
-    (fun {a b} less (same : a = b) => by subst same; exact UInt64.lt_irrefl _ less)
+  have unique :=
+    (getActiveValidatorIndices_sorted_of_indexable indexable (getCurrentEpoch x.state)).imp
+      (fun {a b} less (same : a = b) => by subst same; exact UInt64.lt_irrefl _ less)
   rw [← List.sum_toFinset _ unique]
   have sumImage : (carrier.image UInt64.ofNat).sum (fun idx =>
       if (x.state.validators.data[idx.toNat]?.map (·.slashed)).getD true then 0

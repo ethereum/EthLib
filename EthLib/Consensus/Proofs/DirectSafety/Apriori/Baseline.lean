@@ -244,7 +244,8 @@ theorem reservedReplay_epochNext_lowered {fork : Fork}
                 preset.EFFECTIVE_BALANCE_INCREMENT.toNat else 0)) := by
   obtain ⟨u, suffix, consumed, payments, allocations, final, pass, validators, balances, history,
       frame, counted, retiredZ, coverZ, futureZ⟩ :=
-    reservedReplay_epochNext (callPosition := callPosition) electra early matched epoch
+    reservedReplay_epochNext (callPosition := callPosition) electra
+      (BeaconState.RegistryWithinLimit.indexable (s.validators.bound early)) matched epoch
       depositsOk consolidationsOk
       trace reserve assignment erasure prior retired startCover startFuture startLife startFinite
       startCurrent ordered exits finite delayed delayTwo activationOrder nextOk twoSlots caps

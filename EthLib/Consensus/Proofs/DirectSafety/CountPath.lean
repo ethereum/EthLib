@@ -55,15 +55,16 @@ theorem countPath_monotone (config : Config) (start : Nat) :
 
 /-- The active validators at `x` are at most its active keys, since registry keys are distinct. -/
 theorem activeCount_le_refCount {g x : ForkedBeaconState preset}
-    (shared : Run config checks g x) (genesis : Genesis (config := config) (checks := checks) g)
-    (early : x.fork < .glamsterdam) : activeCount x.state ≤ referenceCount x := by
-  have within := x.state.validators.bound early
+    (shared : Run config checks g x) (genesis : Genesis (config := config) (checks := checks) g) :
+    activeCount x.state ≤ referenceCount x := by
+  have indexable := (run_justified_separated shared genesis).1.registryIndexable
   have inside : ∀ i ∈ getActiveValidatorIndices x.state (getCurrentEpoch x.state),
       i.toNat < x.state.validators.data.size := fun i member => by
-    obtain ⟨v, found, _⟩ := (mem_getActiveValidatorIndices within).mp member
+    obtain ⟨v, found, _⟩ := (mem_getActiveValidatorIndices_of_indexable indexable).mp member
     exact (Array.getElem?_eq_some_iff.mp found).1
   have nodup : (getActiveValidatorIndices x.state (getCurrentEpoch x.state)).Nodup :=
-    (getActiveValidatorIndices_sorted within _).imp fun {a b} less (same : a = b) => by
+    (getActiveValidatorIndices_sorted_of_indexable indexable _).imp
+      fun {a b} less (same : a = b) => by
       subst same; exact UInt64.lt_irrefl _ less
   rw [activeCount, referenceCount, activeKeys, Finset.card_eq_sum_ones,
     keys_sum x.state _ (shared.pubkeysDistinct genesis) inside fun _ => 1,
@@ -85,9 +86,8 @@ theorem windowActivations_le_countPath {g x z : ForkedBeaconState preset}
           decide (getCurrentEpoch x.state < w.exitEpoch)).card ≤
       activeCountPath config (referenceCount x + scheduledActivationCount x)
         ((getCurrentEpoch z.state).toNat - (getCurrentEpoch x.state).toNat) :=
-  windowActivations_le tail early _ (Nat.add_le_add_right (activeCount_le_refCount shared genesis
-    (Nat.lt_of_le_of_lt (fork_le_of_chainSteps tail.chainSteps) (Nat.lt_trans early (by decide))))
-    _) fun _ => Nat.le_refl _
+  windowActivations_le tail early _
+    (Nat.add_le_add_right (activeCount_le_refCount shared genesis) _) fun _ => Nat.le_refl _
 
 /-- Before Electra, the active validators at each state of a branch from `x` follow `A_t`.
 

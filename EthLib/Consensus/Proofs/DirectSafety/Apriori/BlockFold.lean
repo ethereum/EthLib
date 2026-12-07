@@ -858,9 +858,7 @@ private theorem deposit_churn_le_exits {g x a : ForkedBeaconState preset}
     churn.toNat ≤ exitFlowAt (config := config) x high
       ((getCurrentEpoch a.state).toNat - (getCurrentEpoch x.state).toNat) := by
   obtain ⟨genesis, _, _, aligned, aEarly, _, guard⟩ := id supported
-  have xEarly : x.fork < .glamsterdam :=
-    Nat.lt_of_le_of_lt (fork_le_of_chainSteps pre.chainSteps) aEarly
-  have unit := ceiling_unit_of_guard shared genesis aligned xEarly electra guard
+  have unit := ceiling_unit_of_guard shared genesis aligned electra guard
   have ceiling := (ceilingFloor_electra shared pre high supported twoSlots electra).1
   -- The deposits read the activation and exit churn of the total at `a`.
   obtain ⟨total, readA, rate⟩ :=

@@ -401,10 +401,9 @@ private theorem step_floor {g x m n : ForkedBeaconState preset}
   obtain rfl : u = u' := Option.some.inj (atM.symm.trans atM')
   obtain ⟨z, atN, -⟩ := (RegistryLifecycle.chainStep step.chainStep).validators i u atM
   -- The key is a validator index of the registry.
-  have xEarly : x.fork < .glamsterdam := Nat.lt_of_le_of_lt (fork_le_of_chainSteps pre.chainSteps)
-    (Nat.lt_of_le_of_lt step.chainStep.fork_le early)
   have index : (UInt64.ofNat i).toNat = i :=
-    toNat_toUInt64_of_lt (x.state.validators.bound xEarly) (Array.getElem?_eq_some_iff.mp found).1
+    toNat_toUInt64_of_indexable (run_justified_separated shared genesis).1.registryIndexable
+      (Array.getElem?_eq_some_iff.mp found).1
   -- Recent at the start, the key cannot withdraw before the epoch after next.
   have retained : (getCurrentEpoch m.state).toNat + 1 < u.withdrawableEpoch.toNat := by
     by_cases unset : u.exitEpoch = FAR_FUTURE_EPOCH

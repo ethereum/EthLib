@@ -145,10 +145,9 @@ private theorem funding_registry {fork : Fork} {s t : BeaconState preset fork}
   simpa using bound
 
 private theorem funding_slashings {fork : Fork} {s t : BeaconState preset fork}
-    (early : fork < .glamsterdam)
+    (indexable : s.RegistryIndexable)
     (ok : processSlashings s = .ok t) : fundedStake ⟨fork, t⟩ ≤ fundedStake ⟨fork, s⟩ := by
-  obtain ⟨_, _, credits, _⟩ := delayed_slashing_bounds s t
-    (BeaconState.RegistryWithinLimit.indexable (s.validators.bound early)) ok
+  obtain ⟨_, _, credits, _⟩ := delayed_slashing_bounds s t indexable ok
   have registry : t.validators = s.validators := by rw [processSlashings_frame ok]
   have bound := funding_kept_prefix 0 (sameSizes_processSlashings ok).1
     (.of_data (congrArg (·.data) registry)) (frame_processSlashings ok).slot
@@ -285,7 +284,8 @@ private theorem funding_before {fork : Fork} {s t : BeaconState preset fork}
         (events.map fundingCredit).sum :=
   funding_before_of (fun a => fundedStake ⟨fork, a⟩) funding_stage
     (fun ok replayed => funding_rewards ok replayed)
-    (fun _ ok => funding_registry ok) (fun ok => funding_slashings early ok)
+    (fun _ ok => funding_registry ok) (fun {a _} ok =>
+      funding_slashings (BeaconState.RegistryWithinLimit.indexable (a.validators.bound early)) ok)
     (fun electra _ _ matched ordered activation pending ok =>
       funding_pending_balances electra early delay matched ordered activation pending ok)
     early matched ordered activation pending ok events replayed

@@ -57,7 +57,8 @@ theorem budget_rise (h : Setting config checks g split fin pulled anc counted V)
   refine voters_sum_le (fun i => (pinTerms config pulled anc fin).rise i) fun v hv => ?_
   rcases Finset.mem_union.mp hv with member | member
   · simp only [stayingKeys, Finset.mem_filter] at member
-    obtain ⟨w, found, active⟩ := Internal.active_of_activeVoters h.early (s := pulled) member.2.1
+    obtain ⟨w, found, active⟩ :=
+      Internal.active_of_activeVoters h.pulledIndexable (s := pulled) member.2.1
     exact Internal.mem_positions_filter config pulled anc fin found
       (isActiveAt_eq_true_iff.mpr ⟨w, found, active⟩)
   · obtain ⟨-, current⟩ := Finset.mem_filter.mp member
@@ -147,7 +148,7 @@ theorem budget_late (h : Setting config checks g split fin pulled anc counted V)
         obtain ⟨w, found, -, beyond⟩ := (Internal.lateB_iff config pulled anc fin v.toNat).mp
           (by simpa using late)
         rcases Finset.mem_union.mp hv with hv | hv
-        · obtain ⟨w', found', active⟩ := Internal.active_of_activeVoters h.early
+        · obtain ⟨w', found', active⟩ := Internal.active_of_activeVoters h.pulledIndexable
             (h.voting v (Finset.mem_filter.mp hv).1).1
           rw [found] at found'
           cases found'
@@ -1720,7 +1721,7 @@ private theorem syncF_run_le (h : Setting config checks g split fin pulled anc c
           obtain ⟨wf, ws⟩ := w
           dsimp only at wFork sameEp read
           subst wFork
-          have sums := DirectSafety.Apriori.Internal.activeStake_eq_of_same_epoch back h.early
+          have sums := DirectSafety.Apriori.Internal.activeStake_eq_of_same_epoch back
             sameEp (getCurrentEpoch ws) (UInt64.le_refl _)
           have okW := getTotalActiveBalance_ok read
           obtain ⟨-, ltW, valW⟩ := getTotalBalance_ok_iff_stake.mp okW

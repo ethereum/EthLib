@@ -1185,7 +1185,7 @@ private theorem reservedEvent_consolidations_suffix_retired {x : ForkedBeaconSta
 These are the stages before the payments, in the order of the epoch schedule. -/
 private theorem reservedReplay_epochPrefixDeposits_owned {fork : Fork}
     {s reset t : BeaconState preset fork}
-    (electra : .pectra ≤ fork) (early : fork < .glamsterdam) (matched : BalancesMatch s)
+    (electra : .pectra ≤ fork) (indexable : s.RegistryIndexable) (matched : BalancesMatch s)
     (epoch : ReplayedPrefix config checks s reset)
     (deposits : processPendingDeposits config checks reset electra = .ok t)
     (reserve : ReserveCut x high ⟨fork, s⟩ (getCurrentEpoch s) (queue.map (·.entry)) owned)
@@ -1266,7 +1266,8 @@ private theorem reservedReplay_epochPrefixDeposits_owned {fork : Fork}
     simp only [getCurrentEpoch, rewardsEdge.slot_eq, epoch.scoredOk.slot_eq,
       epoch.justifiedOk.slot_eq]
   obtain ⟨middle, slashedFrame, slashedCover, slashedFuture⟩ :=
-    reservedReplay_registrySlashings_frame (callPosition := callPosition) electra early
+    reservedReplay_registrySlashings_frame (callPosition := callPosition) electra
+      (show epoch.rewarded.validators.data.size ≤ 2 ^ 64 by rw [registrySame]; exact indexable)
       rewardedMatched epoch.registeredOk epoch.slashedOk epoch.limitOk rewardedRetired
       (startLife.trans rewardedLife)
       startFinite rewardedExits (rewardedEpoch ▸ finite) rewardedFrame rewardedCounters
@@ -1346,7 +1347,7 @@ private theorem reservedReplay_epochPrefixDeposits_owned {fork : Fork}
 
 theorem reservedReplay_epochPrefixDeposits_facts {fork : Fork}
     {s reset t : BeaconState preset fork}
-    (electra : .pectra ≤ fork) (early : fork < .glamsterdam) (matched : BalancesMatch s)
+    (electra : .pectra ≤ fork) (indexable : s.RegistryIndexable) (matched : BalancesMatch s)
     (epoch : ReplayedPrefix config checks s reset)
     (deposits : processPendingDeposits config checks reset electra = .ok t)
     (reserve : ReserveCut x high ⟨fork, s⟩ (getCurrentEpoch s) (queue.map (·.entry)) owned)
@@ -1386,8 +1387,8 @@ theorem reservedReplay_epochPrefixDeposits_facts {fork : Fork}
         ∀ v ∈ t.validators.data, v.activationEpoch ≤ v.exitEpoch) := by
   obtain ⟨after, history, frame, erasureT, counters, matchedT, retiredT, cover, future, slotT,
       lifeT, exitsT, delayT, activationT, _⟩ :=
-    reservedReplay_epochPrefixDeposits_owned (callPosition := callPosition) electra early matched
-      epoch deposits reserve
+    reservedReplay_epochPrefixDeposits_owned (callPosition := callPosition) electra indexable
+      matched epoch deposits reserve
       assignment erasure prior retired startLife startFinite ordered exits finite delayed delayTwo
   exact ⟨after, history, frame, erasureT, counters, matchedT, retiredT, cover, future, slotT, lifeT,
     exitsT, delayT, activationT⟩
@@ -1477,7 +1478,7 @@ private theorem reservedReplay_consolidations_suffix {x : ForkedBeaconState pres
 private theorem reservedReplay_epoch_facts {fork : Fork}
     {s reset deposited consolidated z : BeaconState preset fork}
     {next : Epoch}
-    (electra : .pectra ≤ fork) (early : fork < .glamsterdam) (matched : BalancesMatch s)
+    (electra : .pectra ≤ fork) (indexable : s.RegistryIndexable) (matched : BalancesMatch s)
     (epoch : ReplayedPrefix config checks s reset)
     (depositsOk : EpochStage.Edge config checks .pendingDeposits reset deposited)
     (consolidationsOk : EpochStage.Edge config checks .pendingConsolidations deposited consolidated)
@@ -1556,8 +1557,8 @@ private theorem reservedReplay_epoch_facts {fork : Fork}
     simpa only [EpochStage.Edge, electra, ↓reduceDIte] using consolidationsOk
   obtain ⟨after, prefixReplay, prefixFrame, _, counters, matchedD, retiredD, cover, future,
       slotD, lifeD, exitsD, delayedD, activationD, originalSame⟩ :=
-    reservedReplay_epochPrefixDeposits_owned (callPosition := callPosition) electra early matched
-      epoch deposits reserve
+    reservedReplay_epochPrefixDeposits_owned (callPosition := callPosition) electra indexable
+      matched epoch deposits reserve
       assignment erasure prior retired startLife startFinite ordered exits finite delayed delayTwo
   refine ⟨after, prefixReplay, counters, originalSame, prefixFrame.2.2.2.2.2.2.2.2,
     future startFuture, exitsD, slotD, lifeD, delayedD, fun reserveNext initialZero => ?_⟩
@@ -1608,7 +1609,7 @@ private theorem reservedReplay_epoch_facts {fork : Fork}
 private theorem reservedReplay_epochReserved {fork : Fork}
     {s reset deposited consolidated z : BeaconState preset fork}
     {next : Epoch}
-    (electra : .pectra ≤ fork) (early : fork < .glamsterdam) (matched : BalancesMatch s)
+    (electra : .pectra ≤ fork) (indexable : s.RegistryIndexable) (matched : BalancesMatch s)
     (epoch : ReplayedPrefix config checks s reset)
     (depositsOk : EpochStage.Edge config checks .pendingDeposits reset deposited)
     (consolidationsOk : EpochStage.Edge config checks .pendingConsolidations deposited consolidated)
@@ -1720,7 +1721,7 @@ private theorem reservedReplay_epochReserved {fork : Fork}
     exact Array.mem_of_getElem? found
   obtain ⟨after, history, counters, originalSame, current, futureD, exitsD, slotD, lifeD,
       delayedD, rest⟩ :=
-    reservedReplay_epoch_facts (callPosition := callPosition) electra early matched epoch
+    reservedReplay_epoch_facts (callPosition := callPosition) electra indexable matched epoch
       depositsOk consolidationsOk
       trace reserve assignment erasure prior retired startCover startFuture startLife startFinite
       startCurrent ordered exits finite delayed delayTwo activationOrder nextOk twoSlots capsD
@@ -1981,7 +1982,7 @@ private theorem reserveCut_next_of_provenance {x : ForkedBeaconState preset} {fo
 theorem reservedReplay_epochNext {fork : Fork}
     {s reset deposited consolidated z : BeaconState preset fork}
     {next : Epoch}
-    (electra : .pectra ≤ fork) (early : fork < .glamsterdam) (matched : BalancesMatch s)
+    (electra : .pectra ≤ fork) (indexable : s.RegistryIndexable) (matched : BalancesMatch s)
     (epoch : ReplayedPrefix config checks s reset)
     (depositsOk : EpochStage.Edge config checks .pendingDeposits reset deposited)
     (consolidationsOk : EpochStage.Edge config checks .pendingConsolidations deposited consolidated)
@@ -2060,7 +2061,7 @@ theorem reservedReplay_epochNext {fork : Fork}
   --
   -- It also uses the assigned exits of slashed keys at `x` and the horizon.
   obtain ⟨_, _, _, current, futureD, exitsD, slotD, lifeD, delayedD, spanD, rest⟩ :=
-    reservedReplay_epochReserved (callPosition := callPosition) electra early matched epoch
+    reservedReplay_epochReserved (callPosition := callPosition) electra indexable matched epoch
       depositsOk consolidationsOk
         trace reserve assignment erasure prior retired startCover startFuture startLife startFinite
         startCurrent ordered exits finite delayed delayTwo activationOrder nextOk twoSlots caps

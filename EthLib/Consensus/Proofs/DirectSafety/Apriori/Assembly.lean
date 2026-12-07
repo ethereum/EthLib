@@ -448,10 +448,9 @@ theorem newCohortAllocation_electra {g x y : ForkedBeaconState preset}
   have support := supported
   obtain ⟨genesis, parameters, caps, aligned, early, endpoint, guard⟩ := supported
   have uniqueY := (shared.append tail).pubkeysDistinct genesis
-  have startEarly := Nat.lt_of_le_of_lt (fork_le_of_chainSteps tail.chainSteps) early
   obtain ⟨cohort⟩ := NewCohortCuts.exists tail ledger.toLedgerCuts high uniqueY early twoSlots
     endpoint
-  have unit := ceiling_unit_of_guard shared genesis aligned startEarly electra guard
+  have unit := ceiling_unit_of_guard shared genesis aligned electra guard
   obtain ⟨_, _, allocation, _⟩ := cohort.allocation_electra_of_ceiling penaltyProducer_proved
     shared tail support ledger uniqueY electra twoSlots unit
     (fun head headEarly within found read => otherCredit_le_allowance_electra shared genesis

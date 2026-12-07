@@ -676,7 +676,7 @@ private theorem idealComponentReward_eq_netDelta
   have named : index.toNat.toUInt64 = index :=
     UInt64.toNat_inj.mp (toNat_toUInt64_of_lt within inside)
   obtain ⟨total, attesters, attestingTotal, totalOk, attestersOk, balanceOk, entries⟩ :=
-    getAttestationComponentDeltas_getD within computed
+    getAttestationComponentDeltas_getD within.indexable computed
   obtain ⟨decided, decidedOk, -, eligibleCase⟩ := entries index.toNat inside
   obtain ⟨decided', decidedOk', isEligible⟩ := (getEligibleValidatorIndices_ok listed).2
     index.toNat inside
@@ -720,7 +720,7 @@ private theorem idealInactivityPenalty_eq_netDelta {config : Config} (before : f
   have named : index.toNat.toUInt64 = index :=
     UInt64.toNat_inj.mp (toNat_toUInt64_of_lt within inside)
   obtain ⟨noReward, leak, leakOk, calm, leaking⟩ :=
-    getInactivityPenaltyDeltas_getD_of_lt_altair before within penalized
+    getInactivityPenaltyDeltas_getD_of_lt_altair before within.indexable penalized
   simp only [idealInactivityPenalty, bind_ok_iff, leakOk] at idealed
   obtain ⟨leak', leakOk', idealed⟩ := idealed
   obtain rfl := Except.ok.inj leakOk'

@@ -2431,7 +2431,7 @@ private theorem key_core_created (h : Setting config checks g split fin pulled a
   -- The kept arm bounds the key's gain rate, which is the rate that bound reads.
   classical
   by_cases absent : split.validators.data.size ≤ v.toNat
-  · have activated := Internal.activated_of_quorum h.early voter
+  · have activated := Internal.activated_of_quorum h.countedIndexable voter
     have core := Internal.created_key_ceiling (events := events) (eventsF := eventsF) h tail fromFin
         tailC
       highC endEpochC replayedC activated absent
@@ -2699,7 +2699,7 @@ theorem stayingRiseCost_le (h : Setting config checks g split fin pulled anc cou
           by
     intro v member
     have active : v ∈ pulledActiveVoters pulled := (Finset.mem_filter.mp member).2.1
-    obtain ⟨w, found, -⟩ := Internal.active_of_activeVoters early (s := pulled) active
+    obtain ⟨w, found, -⟩ := Internal.active_of_activeVoters h.pulledIndexable (s := pulled) active
     have core := Internal.key_core h tail high endEpoch replayed fromFin replayedF tailC highC
         endEpochC
       replayedC v.toNat (Array.getElem?_eq_some_iff.mp found).1

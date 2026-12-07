@@ -284,7 +284,8 @@ private theorem queues_preActivation_fold (a b : BeaconState preset .pectra)
     ElectraQueuesKept a b := by
   have pending : ∀ index ∈ preActivationIndices a, ∃ v,
       a.validators.data[index.toNat]? = some v ∧ v.activationEpoch = FAR_FUTURE_EPOCH :=
-    fun _ member => preActivation_waiting (by decide) member
+    fun _ member => preActivation_waiting
+      (BeaconState.RegistryWithinLimit.indexable (a.validators.bound (by decide))) member
   generalize hs : preActivationIndices a = xs at ok
   rw [hs] at pending
   have run : ∀ (xs : List ValidatorIndex) (s t : BeaconState preset .pectra),

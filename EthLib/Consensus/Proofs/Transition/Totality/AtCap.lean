@@ -224,7 +224,7 @@ private theorem baseReward_le (altair : .altair ≤ fork) {s : BeaconState prese
       (preset.EFFECTIVE_BALANCE_INCREMENT.toNat * preset.BASE_REWARD_FACTOR.toNat /
         preset.EFFECTIVE_BALANCE_INCREMENT.toNat.sqrt) := by
   have inside := (Array.getElem?_eq_some_iff.mp found).1
-  have read := getValidator_toUInt64 within inside
+  have read := getValidator_toUInt64 within.indexable inside
   rw [Array.getElem?_eq_getElem inside, Option.some.injEq] at found
   rw [found] at read
   simp only [getBaseReward, bind_ok_iff, read, altair, ↓reduceIte, liftArith, mapError_ok_iff,
@@ -259,7 +259,8 @@ private theorem flagPenalty_le (altair : .altair ≤ fork) {s : BeaconState pres
           preset.EFFECTIVE_BALANCE_INCREMENT.toNat.sqrt) *
         PARTICIPATION_FLAG_WEIGHTS[flagIndex].toNat / WEIGHT_DENOMINATOR.toNat := by
   have inside := (Array.getElem?_eq_some_iff.mp found).1
-  obtain ⟨participating, _, total, _, _, totalOk, each⟩ := getFlagIndexDeltas_getD within computed
+  obtain ⟨participating, _, total, _, _, totalOk, each⟩ :=
+    getFlagIndexDeltas_getD within.indexable computed
   obtain ⟨eligible, -, absent, present⟩ := each i inside
   cases eligible
   · rw [(absent rfl).2]
@@ -291,7 +292,8 @@ private theorem inactivityPenalty_le (altair : .altair ≤ fork) {s : BeaconStat
       (config.INACTIVITY_SCORE_BIAS.toNat * min preset.INACTIVITY_PENALTY_QUOTIENT_ALTAIR.toNat
         preset.INACTIVITY_PENALTY_QUOTIENT_BELLATRIX.toNat) := by
   have inside := (Array.getElem?_eq_some_iff.mp found).1
-  obtain ⟨matching, _, each⟩ := getInactivityPenaltyDeltas_getD_of_altair altair within computed
+  obtain ⟨matching, _, each⟩ :=
+    getInactivityPenaltyDeltas_getD_of_altair altair within.indexable computed
   obtain ⟨eligible, _, _, exempt, pays⟩ := each i inside
   by_cases owed : eligible = true ∧ i.toUInt64 ∉ matching
   · obtain ⟨score, scoreOk, penalty⟩ := pays owed.1 owed.2

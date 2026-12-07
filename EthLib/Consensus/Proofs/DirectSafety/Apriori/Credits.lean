@@ -676,8 +676,6 @@ private theorem step_credits_generic {r m l : ForkedBeaconState preset}
       -- No step records a penalty or an inactivity event.
       PenaltyFree added := by
   have mEarly : m.fork < .glamsterdam := Nat.lt_of_le_of_lt step.chainStep.fork_le early
-  have rEarly : r.fork < .glamsterdam :=
-    Nat.lt_of_le_of_lt (fork_le_of_chainSteps pre.chainSteps) mEarly
   have mAltair : .altair ≤ m.fork := Nat.le_trans altairR (fork_le_of_chainSteps pre.chainSteps)
   have mEpoch : getCurrentEpoch m.state = getCurrentEpoch r.state :=
     UInt64.le_antisymm (same ▸ step.chainStep.currentEpoch_le)
@@ -716,7 +714,6 @@ private theorem step_credits_generic {r m l : ForkedBeaconState preset}
     intro total perIncrement totalOk per previous current base previousEq currentEq baseEq
     have equal : read = total := Except.ok.inj (rootRead.symm.trans totalOk)
     subst read
-    have within := r.state.validators.bound rEarly
     -- The block starts with the effective balances, the activity and the total of `r`.
     have effective := prefixEffective
     have activeR := activeKept_of_chainSteps pre.chainSteps
@@ -729,9 +726,7 @@ private theorem step_credits_generic {r m l : ForkedBeaconState preset}
       intro i member
       rw [previousEq, currentEq] at member
       rcases Finset.mem_union.mp member with chosen | chosen <;>
-      · obtain ⟨_, found, _⟩ := (mem_getActiveValidatorIndices within).mp
-          (List.mem_toFinset.mp chosen)
-        exact (Array.getElem?_eq_some_iff.mp found).1
+      · exact lt_size_of_mem_getActiveValidatorIndices (List.mem_toFinset.mp chosen)
     -- An attestation of the block reads the same activity, balances and total as `r`.
     have attest {u u' : BeaconState preset f} {att : Attestation preset f} {credit : Nat}
         (siteEffective : EffectiveKept before u) (siteActive : ActiveStep before u)

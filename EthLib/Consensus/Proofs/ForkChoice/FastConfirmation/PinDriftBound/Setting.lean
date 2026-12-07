@@ -190,6 +190,33 @@ structure Setting (config : Config) (checks : SignatureChecks) (g : ForkedBeacon
   near : (getCurrentEpoch counted).toNat ≤ (getCurrentEpoch pulled).toNat + 1
   voting : ∀ v ∈ V, v ∈ activeVoters pulled ∧ (slashedFlagAt counted v.toNat).getD false = false
 
+/-- Each position of the registry of the finalized state fits a 64-bit index. -/
+theorem Setting.finIndexable {g : ForkedBeaconState preset}
+    {split fin pulled anc counted : BeaconState preset fork} {V : Finset ValidatorIndex}
+    (h : Setting config checks g split fin pulled anc counted V) : fin.RegistryIndexable := by
+  obtain ⟨toFin⟩ := h.toFin
+  exact (run_justified_separated toFin h.genesis).1.registryIndexable
+
+/-- Each position of the registry of the pulled state fits a 64-bit index. -/
+theorem Setting.pulledIndexable {g : ForkedBeaconState preset}
+    {split fin pulled anc counted : BeaconState preset fork} {V : Finset ValidatorIndex}
+    (h : Setting config checks g split fin pulled anc counted V) : pulled.RegistryIndexable := by
+  obtain ⟨toFin⟩ := h.toFin
+  obtain ⟨fromFin⟩ := h.fromFin
+  obtain ⟨toPulled⟩ := h.toPulled
+  exact (run_justified_separated ((toFin.append fromFin).append toPulled)
+    h.genesis).1.registryIndexable
+
+/-- Each position of the registry of the counted state fits a 64-bit index. -/
+theorem Setting.countedIndexable {g : ForkedBeaconState preset}
+    {split fin pulled anc counted : BeaconState preset fork} {V : Finset ValidatorIndex}
+    (h : Setting config checks g split fin pulled anc counted V) : counted.RegistryIndexable := by
+  obtain ⟨toFin⟩ := h.toFin
+  obtain ⟨fromFin⟩ := h.fromFin
+  obtain ⟨toCounted⟩ := h.toCounted
+  exact (run_justified_separated ((toFin.append fromFin).append toCounted)
+    h.genesis).1.registryIndexable
+
 namespace Internal
 
 /-- The call's epoch is at or after the split's, since a run leads from one to the other. -/
@@ -2955,13 +2982,13 @@ theorem validator_of_flag {state : BeaconState preset fork} {i : ℕ} {f : Valid
   | some w => exact ⟨w, rfl⟩
 
 /-- A voter active at the epoch of a state holds a validator there that is active at that epoch. -/
-theorem active_of_activeVoters (early : fork < .glamsterdam)
-    {s : BeaconState preset fork} {v : ValidatorIndex} (member : v ∈ activeVoters s) :
+theorem active_of_activeVoters {s : BeaconState preset fork} (indexable : s.RegistryIndexable)
+    {v : ValidatorIndex} (member : v ∈ activeVoters s) :
     ∃ w, s.validators.data[v.toNat]? = some w ∧
       isActiveValidator w (getCurrentEpoch s) = true := by
   have listed : v ∈ getActiveValidatorIndices s (getCurrentEpoch s) := by
     simpa [activeVoters] using member
-  exact (mem_getActiveValidatorIndices (s.validators.bound early)).mp listed
+  exact (mem_getActiveValidatorIndices_of_indexable indexable).mp listed
 
 end Internal
 

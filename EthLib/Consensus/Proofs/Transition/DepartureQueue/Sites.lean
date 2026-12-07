@@ -375,8 +375,8 @@ private theorem initiate_exit_site {fork : Fork} {s t : BeaconState preset fork}
 
 Each call reads the state's own exit churn and activation epoch. -/
 private theorem registry_entry_exit_site {fork : Fork} {s t : BeaconState preset fork}
-    (electra : .pectra ≤ fork) (early : fork < .glamsterdam) {activation : Epoch} {index : Nat}
-    (ok : updateRegistryEntryElectra config activation s index = .ok t) :
+    (electra : .pectra ≤ fork) (indexable : s.RegistryIndexable) {activation : Epoch}
+    {index : Nat} (ok : updateRegistryEntryElectra config activation s index = .ok t) :
     ∃ calls : List (IndexedDepartureCall preset config),
       DepartureQueueTrace (s.earliestExitEpoch electra) (s.exitBalanceToConsume electra)
         (calls.map (·.call)) (t.earliestExitEpoch electra) (t.exitBalanceToConsume electra) ∧
@@ -395,7 +395,7 @@ private theorem registry_entry_exit_site {fork : Fork} {s t : BeaconState preset
   · simp only [bind_ok_iff, liftAccessor_ok] at ok
     obtain ⟨validatorIndex, _, exited⟩ := ok
     obtain ⟨calls, trace, appended, sites, covered⟩ := initiate_exit_site electra exited
-    exact ⟨calls, trace, DepartureCoverage.of_accessor early covered, appended, sites⟩
+    exact ⟨calls, trace, DepartureCoverage.of_accessor indexable covered, appended, sites⟩
   split at ok
   · have set := liftAccessor_ok.mp ok
     have covered := DepartureCoverage.setValidatorAt (config := config) found set rfl
@@ -429,7 +429,9 @@ private theorem slashing_exit_site {fork : Fork} {s t : BeaconState preset fork}
     obtain ⟨_, marked⟩ := setValidator_ok run.markedOk
     rw [marked]
     rfl
-  refine ⟨calls, ?_, DepartureCoverage.of_accessor early ?_,
+  have indexable : s.RegistryIndexable :=
+    BeaconState.RegistryWithinLimit.indexable (s.validators.bound early)
+  refine ⟨calls, ?_, DepartureCoverage.of_accessor indexable ?_,
     appended.kept_right (congrArg (fun q => q.2.2.2.2) frame), sites⟩
   · have epoch := congrArg Prod.fst frame
     have balance := congrArg (fun q => q.2.1) frame
@@ -535,7 +537,10 @@ private theorem registry_fold_exit_sites {fork : Fork} {s t : BeaconState preset
   apply exit_sites_fold electra
     (fun state => (getCurrentEpoch state).toNat + preset.MAX_SEED_LOOKAHEAD.toNat <
       activation.toNat)
-    (fun _ _ _ computed => registry_entry_exit_site electra early computed) ?_ ?_ ok later
+    (fun a _ _ computed =>
+      registry_entry_exit_site electra
+        (BeaconState.RegistryWithinLimit.indexable (a.validators.bound early)) computed)
+    ?_ ?_ ok later
   · intro a index b computed
     simp only [updateRegistryEntryElectra, bind_ok_iff, liftAccessor_ok] at computed
     obtain ⟨validator, found, computed⟩ := computed
@@ -560,7 +565,7 @@ private theorem registry_fold_exit_sites {fork : Fork} {s t : BeaconState preset
     simpa only [getCurrentEpoch, framed.2] using bound
 
 private theorem withdrawal_request_exit_site {fork : Fork} {s t : BeaconState preset fork}
-    (electra : .pectra ≤ fork) (early : fork < .glamsterdam) {request : WithdrawalRequest}
+    (electra : .pectra ≤ fork) (indexable : s.RegistryIndexable) {request : WithdrawalRequest}
     (ok : processWithdrawalRequest config s electra request = .ok t) :
     ∃ calls : List (IndexedDepartureCall preset config),
       DepartureQueueTrace (s.earliestExitEpoch electra) (s.exitBalanceToConsume electra)
@@ -573,7 +578,7 @@ private theorem withdrawal_request_exit_site {fork : Fork} {s t : BeaconState pr
   · subst t
     exact ⟨[], .nil _ _, .of_data rfl, .of_kept rfl, by simp⟩
   · obtain ⟨calls, trace, appended, sites, covered⟩ := initiate_exit_site electra exited
-    exact ⟨calls, trace, DepartureCoverage.of_accessor early covered, appended, sites⟩
+    exact ⟨calls, trace, DepartureCoverage.of_accessor indexable covered, appended, sites⟩
   · obtain ⟨registry, calls, trace, appended, sites⟩ := partial_exit_site electra withdrawn
     refine ⟨calls, trace, ?_, appended, fun called member => (sites called member).2⟩
     intro i old next before after unset assigned
@@ -594,7 +599,9 @@ private theorem withdrawal_fold_exit_sites {fork : Fork} {s t : BeaconState pres
         exitChurnLimit config site = .ok called.call.rate ∧
         computeActivationExitEpoch preset (getCurrentEpoch site) = .ok called.call.first := by
   apply exit_sites_fold electra (fun _ => True)
-    (fun _ _ _ computed => withdrawal_request_exit_site electra early computed)
+    (fun a _ _ computed =>
+      withdrawal_request_exit_site electra
+        (BeaconState.RegistryWithinLimit.indexable (a.validators.bound early)) computed)
     (fun _ _ _ computed => registryLifecycle_processWithdrawalRequest computed) ?_ ok trivial
   intro a request b computed _
   have framed := frame_processWithdrawalRequest computed
@@ -931,8 +938,10 @@ private theorem consolidationRequestsSites_indexedTrace_sites {fork : Fork}
     · rw [recorded]
       obtain ⟨call, _, head, rate, firstOk, entry, covered⟩ :=
         queueConsolidation_indexedTrace_site electra found scheduled
+      have indexable : s.RegistryIndexable :=
+        BeaconState.RegistryWithinLimit.indexable (s.validators.bound early)
       have coverage : DepartureCoverage s middle [call] :=
-        DepartureCoverage.of_accessor early (by
+        DepartureCoverage.of_accessor indexable (by
           intro other old next before after unset assigned
           exact ⟨call, List.mem_singleton_self _,
             covered other old next before after unset assigned⟩)
@@ -1146,11 +1155,13 @@ private theorem blockExitSitesLaws {fork : Fork} (electra : .pectra ≤ fork)
     deposit := fun ok =>
       .of_queues (registryLifecycle_processDeposit ok) (sites.deposit ok)
         (deposit_coverage electra ok) (deposit_departureQueues electra ok)
-    initiateValidatorExit := fun ok => by
+    initiateValidatorExit := fun {s _ _} ok => by
       obtain ⟨calls, trace, appended, read, coverage⟩ := initiate_exit_site electra ok
+      have indexable : s.RegistryIndexable :=
+        BeaconState.RegistryWithinLimit.indexable (s.validators.bound early)
       exact ⟨registryLifecycle_initiateValidatorExit ok, sites.initiateValidatorExit ok,
         initiateExit_consolidationFrame electra ok, calls, trace,
-        .of_accessor early coverage, appended,
+        .of_accessor indexable coverage, appended,
         fun called member => ⟨_, .refl _, rfl, read called member⟩⟩
     setValidatorAt := fun found written bls credentials =>
       .of_queues (life.setValidatorAt found written bls credentials)
