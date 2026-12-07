@@ -2261,6 +2261,9 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, the pending-deposits bound that `funding_before_of` (`Consensus/Proofs/DirectSafety/FundingEpoch.lean`) asks for may also use that the registry of its state fits 64-bit indices (`RegistryIndexable`) when the epoch input does.
+  This only adds a hypothesis that the bound receives, so the statement is stronger; a caller that writes the bound as a lambda takes one more argument.
+
 - In Lean, the C-side credit scans of the fast confirmation rule's pin drift read the block deposits, which credit a key at once before Electra (part of [#2056](https://github.com/ethereum/EthLib/issues/2056)).
   `PinDrift.Internal.credC` and `PinDrift.Internal.credN` (`Consensus/Proofs/ForkChoice/FastConfirmation/PinDriftBound/Setting.lean`) add `topUpC`, the block deposits of the key cut at `MAX_EFFECTIVE_BALANCE`, and `credN_split` states that addend.
   `PinDrift.Internal.bandC` (`Setting.lean`) and `PinDrift.Internal.creditedKey` (`CreditBudgets.lean`) count a key with a block deposit as credited.
