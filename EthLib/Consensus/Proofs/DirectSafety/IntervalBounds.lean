@@ -2869,10 +2869,10 @@ private theorem intervalLoss_delayed_slashing {fork : Fork} {s t : BeaconState p
 
 /-- A slashing debits only the slashed key, by at most its effective balance over the quotient.
 
-Every other key keeps its balance or gains, before Gloas. -/
+Every other key keeps its balance or gains. -/
 private theorem slashValidator_balance_le {fork : Fork} {s t : BeaconState preset fork}
     {index : ValidatorIndex} {whistleblower : Option ValidatorIndex}
-    (early : fork < .glamsterdam) (ok : slashValidator config s index whistleblower = .ok t)
+    (ok : slashValidator config s index whistleblower = .ok t)
     (i : Nat) :
     actualBalanceAt ⟨fork, s⟩ i ≤ actualBalanceAt ⟨fork, t⟩ i +
       if index.toNat = i then effectiveAt ⟨fork, s⟩ i /
@@ -2905,17 +2905,18 @@ private theorem slashValidator_balance_le {fork : Fork} {s t : BeaconState prese
     simp [lowered, actualBalanceAt, BeaconState.putBalance, different, first]
   have one := intervalLoss_increase run.raisedOk i
   have two := intervalLoss_increase run.lastOk i
-  rw [run.result_eq_last_of_lt_gloas early] at final
-  subst t
+  -- From Gloas the result also cancels builder payments, which leaves every balance.
+  have last : actualBalanceAt ⟨fork, t⟩ i = actualBalanceAt ⟨fork, run.last⟩ i := by
+    simp only [final, actualBalanceAt, run.balances_result]
   omega
 
 /-- A fold of slashings debits a key only if it slashes that key, by at most its share.
 
-The share is its effective balance at the start over the quotient, before Gloas.
+The share is its effective balance at the start over the quotient.
 
 The key must be unslashed at the start and slashed at the end. -/
 private theorem slashIfSlashable_balance_le {fork : Fork} {s t : BeaconState preset fork}
-    (early : fork < .glamsterdam) (i : ValidatorIndex)
+    (i : ValidatorIndex)
     (indices : List ValidatorIndex) (flag finalFlag : Bool)
     (ok : indices.foldlM (slashIfSlashable config) (s, flag) = .ok (t, finalFlag)) :
     actualBalanceAt ⟨fork, s⟩ i.toNat ≤ actualBalanceAt ⟨fork, t⟩ i.toNat +
@@ -2931,7 +2932,7 @@ private theorem slashIfSlashable_balance_le {fork : Fork} {s t : BeaconState pre
     have persists := (foldlM_slashIfSlashable rest tail).2.1 i
     obtain ⟨run, ⟨slashable, slashed, -⟩ | ⟨-, rfl, -⟩⟩ := slashIfSlashable_cases first
     · have found := run.validatorOk
-      have step := slashValidator_balance_le early slashed i.toNat
+      have step := slashValidator_balance_le slashed i.toNat
       by_cases same : index = i
       · subst same
         have marked := (slashValidator_slashedFlag slashed).1
@@ -2961,7 +2962,7 @@ private theorem intervalLoss_initial_slashing_balance {fork : Fork}
     {s t : BeaconState preset fork}
     (site : (∃ sl, processProposerSlashing config checks s sl = .ok t) ∨
       ∃ sl, processAttesterSlashing config checks s sl = .ok t)
-    (early : fork < .glamsterdam) (i : ValidatorIndex) (v : Validator)
+    (i : ValidatorIndex) (v : Validator)
     (found : s.validators.data[i.toNat]? = some v) :
     actualBalanceAt ⟨fork, s⟩ i.toNat ≤ actualBalanceAt ⟨fork, t⟩ i.toNat +
       if v.slashed = false ∧ slashedFlag t i = .ok true then effectiveAt ⟨fork, s⟩ i.toNat /
@@ -2973,7 +2974,7 @@ private theorem intervalLoss_initial_slashing_balance {fork : Fork}
     have read := run.proposerOk
     have slashable := run.slashable
     generalize run.proposer = named at read slashable
-    have bound := slashValidator_balance_le early slashed i.toNat
+    have bound := slashValidator_balance_le slashed i.toNat
     split at bound
     · rename_i same
       rw [UInt64.toNat_inj.mp same] at slashed read
@@ -2986,7 +2987,7 @@ private theorem intervalLoss_initial_slashing_balance {fork : Fork}
   · have folded := foldlM_slashIfSlashable_of_processAttesterSlashing ok
     have read : slashedFlag s i = .ok v.slashed := by
       simp [slashedFlag, getValidator, found, Except.map]
-    have bound := slashIfSlashable_balance_le early i _ false true folded
+    have bound := slashIfSlashable_balance_le i _ false true folded
     rw [read] at bound
     cases slashedV : v.slashed <;> simpa [slashedV] using bound
 
@@ -3005,28 +3006,28 @@ private theorem intervalLoss_SlashingSite.credit {a b : ForkedBeaconState preset
 
 It lowers a key that it slashes by at most its effective balance at its start over the quotient. -/
 private theorem intervalLoss_SlashingSite.balance_le {a b : ForkedBeaconState preset} {credit : Nat}
-    (site : intervalLoss_SlashingSite config checks a b credit) (early : a.fork < .glamsterdam)
+    (site : intervalLoss_SlashingSite config checks a b credit)
+    (indexable : a.state.RegistryIndexable)
     (i : ValidatorIndex) (v : Validator) (found : a.state.validators.data[i.toNat]? = some v)
     (notDue : ¬ SlashingPenaltyDue preset (getCurrentEpoch a.state) v) :
     actualBalanceAt a i.toNat ≤ actualBalanceAt b i.toNat +
       if v.slashed = false ∧ slashedFlag b.state i = .ok true then effectiveAt a i.toNat /
         (EthLib.Consensus.parameters preset a.fork).MIN_SLASHING_PENALTY_QUOTIENT.toNat
       else 0 := by
-  have indexable : a.state.RegistryIndexable :=
-    BeaconState.RegistryWithinLimit.indexable (a.state.validators.bound early)
   cases site with
   | delayed ok =>
     have kept := intervalLoss_delayed_slashing indexable ok i.toNat v found notDue
     dsimp only at kept ⊢
     omega
-  | proposer ok _ => exact intervalLoss_initial_slashing_balance (.inl ⟨_, ok⟩) early i v found
-  | attester ok _ => exact intervalLoss_initial_slashing_balance (.inr ⟨_, ok⟩) early i v found
+  | proposer ok _ => exact intervalLoss_initial_slashing_balance (.inl ⟨_, ok⟩) i v found
+  | attester ok _ => exact intervalLoss_initial_slashing_balance (.inr ⟨_, ok⟩) i v found
 
 /-- A slashing site lowers a key unslashed at its start only if it slashes that key.
 
 It lowers it by at most the effective balance at its start over the slashing quotient. -/
 private theorem intervalLoss_SlashingSite.debit {a b : ForkedBeaconState preset} {credit : Nat}
-    (site : intervalLoss_SlashingSite config checks a b credit) (early : a.fork < .glamsterdam)
+    (site : intervalLoss_SlashingSite config checks a b credit)
+    (indexable : a.state.RegistryIndexable)
     (i : ValidatorIndex) (unslashed : slashedFlag a.state i = .ok false) :
     actualBalanceAt a i.toNat ≤ actualBalanceAt b i.toNat +
       if slashedFlag b.state i = .ok true then effectiveAt a i.toNat /
@@ -3036,7 +3037,7 @@ private theorem intervalLoss_SlashingSite.debit {a b : ForkedBeaconState preset}
   | error _ => simp [slashedFlag, found, Except.map] at unslashed
   | ok v =>
     simp [slashedFlag, found, Except.map] at unslashed
-    simpa [unslashed] using site.balance_le early i v (getValidator_eq_ok_iff.mp found)
+    simpa [unslashed] using site.balance_le indexable i v (getValidator_eq_ok_iff.mp found)
       (by simp [SlashingPenaltyDue, unslashed])
 
 /-- Block slashings cannot apply an initial penalty to an already-slashed key. -/
@@ -3058,7 +3059,7 @@ theorem _root_.EthLib.Consensus.Step.block_balanceEvents_slashed_nondebit {fork 
   dsimp only at before after
   subst start
   subst finish
-  have bound := intervalLoss_initial_slashing_balance (operation source).2 early i v found
+  have bound := intervalLoss_initial_slashing_balance (operation source).2 i v found
   simpa [slashed] using bound
 
 /-- The Gloas replay of a block records no penalty or inactivity event. -/
@@ -3133,14 +3134,15 @@ theorem _root_.EthLib.Consensus.Step.block_balanceEvents_no_penalties {fork : Fo
 
 /-- A slashing site lowers no key that is unslashed at both its ends. -/
 private theorem intervalLoss_SlashingSite.nondebit {a b : ForkedBeaconState preset} {credit : Nat}
-    (site : intervalLoss_SlashingSite config checks a b credit) (early : a.fork < .glamsterdam)
+    (site : intervalLoss_SlashingSite config checks a b credit)
+    (indexable : a.state.RegistryIndexable)
     (i : ValidatorIndex) (v w : Validator)
     (before : a.state.validators.data[i.toNat]? = some v)
     (after : b.state.validators.data[i.toNat]? = some w)
     (first : v.slashed = false) (last : w.slashed = false) :
     actualBalanceAt a i.toNat ≤ actualBalanceAt b i.toNat := by
   simpa [slashedFlag, getValidator, after, last, Except.map] using
-    site.debit early i (by simp [slashedFlag, getValidator, before, first, Except.map])
+    site.debit indexable i (by simp [slashedFlag, getValidator, before, first, Except.map])
 
 /-- The execution part of a block pays the withdrawals that its state expects, or keeps balances.
 
@@ -3259,6 +3261,197 @@ theorem _root_.EthLib.Consensus.Step.balanceEvents_withdrawals_any_fork
     exact intervalLoss_execution_balance executed
   · exact absurd source epoch.1
 
+/-- The balance events of a step, read per key, at every fork. -/
+theorem _root_.EthLib.Consensus.Step.balanceEvents_sites_any_fork
+    {x y : ForkedBeaconState preset}
+    (step : Step config checks x y) (holds : Invariant x.state)
+    (compounding : preset.MIN_ACTIVATION_BALANCE ≤ preset.MAX_EFFECTIVE_BALANCE_ELECTRA)
+    {events : List (BalanceEvent preset)} (replayed : step.balanceEvents = .ok events) :
+    ∀ e ∈ events,
+      -- A slashing event lowers a key unslashed at its start only if it slashes that key.
+      --
+      -- It lowers it by at most the effective balance at the start of the step over the quotient.
+      (e.source = .slashings → ∀ i : ValidatorIndex, i.toNat < x.state.validators.data.size →
+        slashedFlag e.before.state i = .ok false →
+        actualBalanceAt e.before i.toNat ≤ actualBalanceAt e.after i.toNat +
+          if slashedFlag e.after.state i = .ok true then effectiveAt x i.toNat /
+            (EthLib.Consensus.parameters preset x.fork).MIN_SLASHING_PENALTY_QUOTIENT.toNat
+          else 0) ∧
+      -- The withdrawals event of a block starts after the header.
+      --
+      -- From Gloas the parent payload runs before the header.
+      (e.source = .withdrawals → ∃ (block : BeaconBlock preset x.fork)
+        (s : BeaconState preset x.fork), e.before = ⟨x.fork, s⟩ ∧
+        ((x.fork < .glamsterdam ∧ processBlockHeader x.state block = .ok s) ∨
+          ∃ (gloas : .glamsterdam ≤ x.fork) (parented : BeaconState preset x.fork),
+            processParentExecutionPayload config checks x.state gloas block.body = .ok parented ∧
+              processBlockHeader parented block = .ok s) ∧
+        -- It pays the expected withdrawals from Capella on, and otherwise keeps the balances.
+        --
+        -- From Gloas it pays each index that names no builder, and may pay none.
+        (((x.fork < .shapella ∨ .glamsterdam ≤ x.fork) ∧
+            ∀ i, actualBalanceAt e.after i = actualBalanceAt e.before i) ∨
+          ∃ (capella : .shapella ≤ x.fork) (expected : ExpectedWithdrawals),
+            getExpectedWithdrawals s capella = .ok expected ∧
+            ∀ i : ValidatorIndex, (x.fork < .glamsterdam ∨ isBuilderIndex i = false) →
+              actualBalanceAt e.after i.toNat =
+                actualBalanceAt e.before i.toNat - withdrawnFrom expected.withdrawals i)) ∧
+      -- A consolidation request leaves a balance, or caps it at the activation balance.
+      --
+      -- It caps only a key whose cap at the start of the step is at most the activation balance.
+      (e.source = .excess → ∀ i, actualBalanceAt e.after i = actualBalanceAt e.before i ∨
+        (actualBalanceAt e.after i =
+            min (actualBalanceAt e.before i) preset.MIN_ACTIVATION_BALANCE.toNat ∧
+          ∀ v, x.state.validators.data[i]? = some v →
+            withdrawalMaxEffectiveBalance preset x.fork v ≤ preset.MIN_ACTIVATION_BALANCE)) ∧
+      -- Rewards and deposits lower no balance of the registry at the start of the step.
+      (e.source = .rewards ∨ e.source = .deposits → ∀ i, i < x.state.validators.data.size →
+        actualBalanceAt e.before i ≤ actualBalanceAt e.after i) ∧
+      -- Pending consolidations lower no balance of a key that is slashed.
+      --
+      -- Nor of a key that cannot withdraw next epoch.
+      (e.source = .consolidations → ∀ (i : Nat) (v : Validator),
+        e.before.state.validators.data[i]? = some v →
+        (v.slashed = true ∨ getCurrentEpoch e.before.state + 1 < v.withdrawableEpoch) →
+        actualBalanceAt e.before i ≤ actualBalanceAt e.after i) ∧
+      -- A slashing event lowers no balance of a key slashed at its start.
+      --
+      -- The exception is a key whose penalty is due.
+      (e.source = .slashings → ∀ (i : ValidatorIndex) (v : Validator),
+        e.before.state.validators.data[i.toNat]? = some v → v.slashed = true →
+        ¬ SlashingPenaltyDue preset (getCurrentEpoch e.before.state) v →
+        actualBalanceAt e.before i.toNat ≤ actualBalanceAt e.after i.toNat) ∧
+      -- A fork crossing records an event only at the upgrade from Deneb to Electra.
+      (e.source = .crossing → e.before.fork = .dencun ∧ .pectra ≤ e.after.fork) ∧
+      -- Exits are ordered before each event.
+      ExitsOrdered e.before.state ∧
+      -- Registry lifecycle and slashed persistence hold before, through and after it.
+      RegistryLifecycle x.state e.before.state ∧
+      RegistryLifecycle e.before.state e.after.state ∧
+      RegistryLifecycle e.after.state y.state ∧
+      SlashedPersistence x.state e.before.state ∧
+      SlashedPersistence e.before.state e.after.state ∧
+      SlashedPersistence e.after.state y.state ∧
+      -- Each registry index becomes slashed in at most one event.
+      (∀ i : Nat, (events.countP fun event =>
+        !(event.before.state.validators.data[i]?.map (·.slashed)).getD true &&
+          (event.after.state.validators.data[i]?.map (·.slashed)).getD false) ≤ 1) ∧
+      -- A slashing credit limit is supported by newly slashed keys at that site.
+      (e.source = .slashings → e.creditLimit ≤
+        ∑ i ∈ Finset.range e.before.state.validators.data.size,
+          if !(e.before.state.validators.data[i]?.map (·.slashed)).getD true &&
+              (e.after.state.validators.data[i]?.map (·.slashed)).getD false then
+            effectiveAt e.before i /
+              (EthLib.Consensus.parameters preset
+                e.before.fork).WHISTLEBLOWER_REWARD_QUOTIENT.toNat else 0) ∧
+      -- A positive slashing credit limit has the step's initial effective balances at every index.
+      (e.source = .slashings → 0 < e.creditLimit →
+        ∀ i : Nat, effectiveAt e.before i = effectiveAt x i) ∧
+      (e.source = .slashings → 0 < e.creditLimit → e.before.fork = x.fork) ∧
+      (getCurrentEpoch e.before.state).toNat ≤ (getCurrentEpoch y.state).toNat ∧
+      (e.source = .consolidations →
+        (getCurrentEpoch e.before.state).toNat < (getCurrentEpoch y.state).toNat) ∧
+      (e.source = .crossing → x.fork < .pectra ∧ .pectra ≤ y.fork) := by
+  have final : y.state.RegistryIndexable :=
+    (Run.invariant holds (Run.nil.snoc step)).registryIndexable
+  intro e member
+  have sites := intervalLoss_step_sites step holds replayed
+  obtain ⟨grown, duringLife, finalLife, ordered, _, _, epochBound,
+    duringSlashed, finalSlashed, site, forkLe, kind, prefixSlashed, pendingEpoch, crossed, _⟩ :=
+      sites.1 e member
+  have indexable : e.before.state.RegistryIndexable :=
+    Nat.le_trans duringLife.size_le (Nat.le_trans finalLife.size_le final)
+  -- An event of a block or an epoch has the plain facts; a crossing has the upgrade.
+  have plain : (e.source = .crossing ∧ e.before.fork = .dencun ∧ .pectra ≤ e.after.fork) ∨
+      intervalLoss_Plain e := by
+    rcases kind with crossing | ⟨_, _, _, _, _, _, _, plain, _⟩ | epoch
+    · exact .inl ⟨crossing.1, crossing.2.1, crossing.2.2.1⟩
+    · exact .inr plain
+    · exact .inr epoch.2.2.2.1
+  have bridge : e.source = .slashings → 0 < e.creditLimit →
+      (∀ i : Nat, effectiveAt e.before i = effectiveAt x i) ∧ e.before.fork = x.fork := by
+    intro source positive
+    rcases kind with crossing | ⟨s, t, atStart, _, keep, _, _, _, size, _⟩ | epoch
+    · rw [crossing.1] at source; cases source
+    · refine ⟨?_, by rw [atStart]⟩
+      intro i
+      rw [atStart]
+      by_cases inside : i < x.state.validators.data.size
+      · exact keep.1 i inside
+      · simp [effectiveAt, (size source).1, Nat.le_of_not_lt inside]
+    · obtain ⟨_, a, b, atStart, atEnd, slashOk⟩ := epoch.2.2.1 source
+      have same := EpochStage.Edge.validators_eq (config := config) (checks := checks)
+        (stage := .slashings) slashOk ⟨nofun, nofun, nofun⟩
+      have bound := (site source).credit
+      rw [atStart, atEnd, same] at bound
+      have zero (j : Nat) :
+          (!(a.validators.data[j]?.map (·.slashed)).getD true &&
+            (a.validators.data[j]?.map (·.slashed)).getD false) = false := by
+        cases found : a.validators.data[j]? with
+        | none => simp
+        | some v => cases flag : v.slashed <;> simp [flag]
+      simp only [zero, Bool.false_eq_true, ↓reduceIte, Finset.sum_const_zero] at bound
+      omega
+  refine ⟨fun source i inside unslashed => ?_, fun source => ?_, fun source i => ?_,
+    fun source i inside => ?_, fun source i v found waiting => ?_,
+    fun source i v found slashed due => by
+      simpa [slashed] using (site source).balance_le indexable i v found due,
+    (fun source => ?_), ordered, grown, duringLife, finalLife, prefixSlashed,
+    duringSlashed, finalSlashed, sites.2, (fun source => (site source).credit),
+    (fun source positive => (bridge source positive).1),
+    (fun source positive => (bridge source positive).2), epochBound, pendingEpoch, crossed⟩
+  rotate_left 3
+  · rcases plain with crossing | plain
+    · rcases source with source | source <;> rw [crossing.1] at source <;> cases source
+    · rcases source with source | source
+      · exact plain.1 source i (Nat.lt_of_lt_of_le inside grown.size_le)
+      · exact plain.2.1 source i (Nat.lt_of_lt_of_le inside grown.size_le)
+  · rcases plain with crossing | plain
+    · rw [crossing.1] at source; cases source
+    · obtain ⟨fork, a, b, electra, atStart, atEnd, ok⟩ := plain.2.2.1 source
+      rw [atStart] at found waiting
+      rw [atStart, atEnd]
+      exact intervalLoss_balance_le fun _ held =>
+        let ⟨now, read, le⟩ := balance_processPendingConsolidations ok found waiting held
+        ⟨now, read, UInt64.le_iff_toNat_le.mpr le⟩
+  · rcases plain with crossing | plain
+    · exact crossing.2
+    · exact absurd source plain.2.2.2
+  · have bound := (site source).debit indexable i unslashed
+    by_cases newly : slashedFlag e.after.state i = .ok true
+    · rcases kind with crossing | ⟨s, t, atStart, atEnd, keep, -, -, -, -⟩ | epoch
+      · rw [crossing.1] at source; cases source
+      · rw [atStart] at bound unslashed ⊢
+        simp only [newly, ↓reduceIte] at bound ⊢
+        rw [keep.1 i.toNat inside] at bound
+        exact bound
+      · obtain ⟨_, a, b, atStart, atEnd, slashOk⟩ := epoch.2.2.1 source
+        have same := EpochStage.Edge.validators_eq (config := config) (checks := checks)
+          (stage := .slashings) slashOk ⟨nofun, nofun, nofun⟩
+        rw [atStart] at unslashed
+        rw [atEnd] at newly
+        simp only [slashedFlag] at unslashed newly
+        rw [getValidator_of_validators_eq same, unslashed] at newly
+        cases newly
+    · simpa [newly] using bound
+  · exact step.balanceEvents_withdrawals_any_fork holds replayed e member source
+  · rcases kind with crossing | ⟨s, t, atStart, atEnd, keep, -, request, -, -⟩ | epoch
+    · rw [crossing.1] at source; cases source
+    · obtain ⟨electra, request, ok⟩ := request source
+      rw [atStart, atEnd]
+      rcases consolidationRequest_balance ok i with same | ⟨capped, v, found, eth1⟩
+      · exact .inl same
+      · refine .inr ⟨capped, fun w located => ?_⟩
+        obtain ⟨z, read, mono⟩ := keep.2 compounding i w located
+        rw [found, Option.some.injEq] at read
+        subst z
+        have plain : hasCompoundingWithdrawalCredential v = false := by
+          simp only [hasEth1WithdrawalCredential, beq_iff_eq] at eth1
+          simp [hasCompoundingWithdrawalCredential, isCompoundingWithdrawalCredential, eth1,
+            ETH1_ADDRESS_WITHDRAWAL_PREFIX, COMPOUNDING_WITHDRAWAL_PREFIX]
+        simpa [withdrawalMaxEffectiveBalance, electra, getMaxEffectiveBalance, plain] using mono
+    · exact absurd source epoch.2.1
+
 /-- The balance events of a step, read per key, before Gloas. -/
 theorem _root_.EthLib.Consensus.Step.balanceEvents_sites {x y : ForkedBeaconState preset}
     (step : Step config checks x y) (early : y.fork < .glamsterdam) (holds : Invariant x.state)
@@ -3343,107 +3536,15 @@ theorem _root_.EthLib.Consensus.Step.balanceEvents_sites {x y : ForkedBeaconStat
       (e.source = .crossing → x.fork < .pectra ∧ .pectra ≤ y.fork) := by
   have before : x.fork < .glamsterdam := Nat.lt_of_le_of_lt step.chainStep.fork_le early
   intro e member
-  have sites := intervalLoss_step_sites step holds replayed
-  obtain ⟨grown, duringLife, finalLife, ordered, _, _, epochBound,
-    duringSlashed, finalSlashed, site, forkLe, kind, prefixSlashed, pendingEpoch, crossed, _⟩ :=
-      sites.1 e member
-  have beforeEarly : e.before.fork < .glamsterdam := Nat.lt_of_le_of_lt forkLe early
-  -- An event of a block or an epoch has the plain facts; a crossing has the upgrade.
-  have plain : (e.source = .crossing ∧ e.before.fork = .dencun ∧ .pectra ≤ e.after.fork) ∨
-      intervalLoss_Plain e := by
-    rcases kind with crossing | ⟨_, _, _, _, _, _, _, plain, _⟩ | epoch
-    · exact .inl ⟨crossing.1, crossing.2.1, crossing.2.2.1⟩
-    · exact .inr plain
-    · exact .inr epoch.2.2.2.1
-  have bridge : e.source = .slashings → 0 < e.creditLimit →
-      (∀ i : Nat, effectiveAt e.before i = effectiveAt x i) ∧ e.before.fork = x.fork := by
-    intro source positive
-    rcases kind with crossing | ⟨s, t, atStart, _, keep, _, _, _, size, _⟩ | epoch
-    · rw [crossing.1] at source; cases source
-    · refine ⟨?_, by rw [atStart]⟩
-      intro i
-      rw [atStart]
-      by_cases inside : i < x.state.validators.data.size
-      · exact keep.1 i inside
-      · simp [effectiveAt, (size source).1, Nat.le_of_not_lt inside]
-    · obtain ⟨_, a, b, atStart, atEnd, slashOk⟩ := epoch.2.2.1 source
-      have same := EpochStage.Edge.validators_eq (config := config) (checks := checks)
-        (stage := .slashings) slashOk ⟨nofun, nofun, nofun⟩
-      have bound := (site source).credit
-      rw [atStart, atEnd, same] at bound
-      have zero (j : Nat) :
-          (!(a.validators.data[j]?.map (·.slashed)).getD true &&
-            (a.validators.data[j]?.map (·.slashed)).getD false) = false := by
-        cases found : a.validators.data[j]? with
-        | none => simp
-        | some v => cases flag : v.slashed <;> simp [flag]
-      simp only [zero, Bool.false_eq_true, ↓reduceIte, Finset.sum_const_zero] at bound
-      omega
-  refine ⟨fun source i inside unslashed => ?_, fun source => ?_, fun source i => ?_,
-    fun source i inside => ?_, fun source i v found waiting => ?_,
-    fun source i v found slashed due => by
-      simpa [slashed] using (site source).balance_le beforeEarly i v found due,
-    (fun source => ?_), ordered, grown, duringLife, finalLife, prefixSlashed,
-    duringSlashed, finalSlashed, sites.2, (fun source => (site source).credit),
-    (fun source positive => (bridge source positive).1),
-    (fun source positive => (bridge source positive).2), epochBound, pendingEpoch, crossed⟩
-  rotate_left 3
-  · rcases plain with crossing | plain
-    · rcases source with source | source <;> rw [crossing.1] at source <;> cases source
-    · rcases source with source | source
-      · exact plain.1 source i (Nat.lt_of_lt_of_le inside grown.size_le)
-      · exact plain.2.1 source i (Nat.lt_of_lt_of_le inside grown.size_le)
-  · rcases plain with crossing | plain
-    · rw [crossing.1] at source; cases source
-    · obtain ⟨fork, a, b, electra, atStart, atEnd, ok⟩ := plain.2.2.1 source
-      rw [atStart] at found waiting
-      rw [atStart, atEnd]
-      exact intervalLoss_balance_le fun _ held =>
-        let ⟨now, read, le⟩ := balance_processPendingConsolidations ok found waiting held
-        ⟨now, read, UInt64.le_iff_toNat_le.mpr le⟩
-  · rcases plain with crossing | plain
-    · exact crossing.2
-    · exact absurd source plain.2.2.2
-  · have bound := (site source).debit beforeEarly i unslashed
-    by_cases newly : slashedFlag e.after.state i = .ok true
-    · rcases kind with crossing | ⟨s, t, atStart, atEnd, keep, -, -, -, -⟩ | epoch
-      · rw [crossing.1] at source; cases source
-      · rw [atStart] at bound unslashed ⊢
-        simp only [newly, ↓reduceIte] at bound ⊢
-        rw [keep.1 i.toNat inside] at bound
-        exact bound
-      · obtain ⟨_, a, b, atStart, atEnd, slashOk⟩ := epoch.2.2.1 source
-        have same := EpochStage.Edge.validators_eq (config := config) (checks := checks)
-          (stage := .slashings) slashOk ⟨nofun, nofun, nofun⟩
-        rw [atStart] at unslashed
-        rw [atEnd] at newly
-        simp only [slashedFlag] at unslashed newly
-        rw [getValidator_of_validators_eq same, unslashed] at newly
-        cases newly
-    · simpa [newly] using bound
-  · obtain ⟨block, s, atStart, ⟨-, header⟩ | ⟨gloas, -⟩, paid⟩ :=
-      step.balanceEvents_withdrawals_any_fork holds replayed e member source
-    · refine ⟨block, s, atStart, header, ?_⟩
-      rcases paid with ⟨-, same⟩ | ⟨capella, expected, found, paid⟩
-      · exact .inl same
-      · exact .inr ⟨capella, expected, found, fun i => paid i (.inl before)⟩
-    · exact absurd gloas (Nat.not_le_of_lt before)
-  · rcases kind with crossing | ⟨s, t, atStart, atEnd, keep, -, request, -, -⟩ | epoch
-    · rw [crossing.1] at source; cases source
-    · obtain ⟨electra, request, ok⟩ := request source
-      rw [atStart, atEnd]
-      rcases consolidationRequest_balance ok i with same | ⟨capped, v, found, eth1⟩
-      · exact .inl same
-      · refine .inr ⟨capped, fun w located => ?_⟩
-        obtain ⟨z, read, mono⟩ := keep.2 compounding i w located
-        rw [found, Option.some.injEq] at read
-        subst z
-        have plain : hasCompoundingWithdrawalCredential v = false := by
-          simp only [hasEth1WithdrawalCredential, beq_iff_eq] at eth1
-          simp [hasCompoundingWithdrawalCredential, isCompoundingWithdrawalCredential, eth1,
-            ETH1_ADDRESS_WITHDRAWAL_PREFIX, COMPOUNDING_WITHDRAWAL_PREFIX]
-        simpa [withdrawalMaxEffectiveBalance, electra, getMaxEffectiveBalance, plain] using mono
-    · exact absurd source epoch.2.1
+  obtain ⟨slash, withdrawals, rest⟩ :=
+    step.balanceEvents_sites_any_fork holds compounding replayed e member
+  refine ⟨slash, fun source => ?_, rest⟩
+  obtain ⟨block, s, atStart, ⟨-, header⟩ | ⟨gloas, -⟩, paid⟩ := withdrawals source
+  · refine ⟨block, s, atStart, header, ?_⟩
+    rcases paid with ⟨-, same⟩ | ⟨capella, expected, found, paid⟩
+    · exact .inl same
+    · exact .inr ⟨capella, expected, found, fun i => paid i (.inl before)⟩
+  · exact absurd gloas (Nat.not_le_of_lt before)
 
 /-- A consolidation request leaves a balance, or caps it at the activation balance.
 
@@ -3519,7 +3620,9 @@ private theorem intervalLoss_event_nondebit {g x y : ForkedBeaconState preset}
       have same := Option.some.inj (lastFound.symm.trans located)
       subst last
       simp [unslashed] at slashed
-  exact (site source).nondebit eventEarly i before after beforeFound afterFound
+  exact (site source).nondebit
+    (BeaconState.RegistryWithinLimit.indexable (event.before.state.validators.bound eventEarly))
+    i before after beforeFound afterFound
     (notSlashed (eventKeeps.trans finalKeeps) before beforeFound)
     (notSlashed finalKeeps after afterFound)
 

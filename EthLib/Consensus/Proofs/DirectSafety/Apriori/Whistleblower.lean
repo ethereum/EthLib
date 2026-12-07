@@ -116,7 +116,7 @@ private theorem slashing_run_count_le {config : Config} {checks : SignatureCheck
     simp only [selected, ↓reduceIte, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at rest
     obtain ⟨added, addedOk, rfl⟩ := rest
     have previous := ih (Nat.lt_of_le_of_lt step.chainStep.fork_le early) selected priorOk
-    have next := slashing_step_count_le step early
+    have next := slashing_step_count_le step
       (run_justified_separated (shared.append pre) genesis).1 compounding addedOk i
     rw [List.countP_append]
     cases flag : (middle.state.validators.data[i]?.map (·.slashed)).getD false with
@@ -200,7 +200,7 @@ private theorem slashing_run_support {config : Config} {checks : SignatureChecks
               !(event.before.state.validators.data[i]?.map (·.slashed)).getD true &&
                 (event.after.state.validators.data[i]?.map (·.slashed)).getD false) :=
             List.countP_pos_iff.mpr ⟨e, new, chosen⟩
-          have counted := slashing_step_count_le step early
+          have counted := slashing_step_count_le step
             (run_justified_separated (shared.append pre) genesis).1 compounding addedOk i
           have active : (!(middle.state.validators.data[i]?.map (·.slashed)).getD false &&
               (last.state.validators.data[i]?.map (·.slashed)).getD false) = true := by
@@ -663,7 +663,7 @@ private theorem step_slashing_le {g u v : ForkedBeaconState preset}
           (e.after.state.validators.data[i]?.map (·.slashed)).getD false) *
         (effectiveAt u i / quotientN)) ≤ freed i := by
     intro i _
-    have count := slashing_step_count_le step early holds caps.compounding replayed i
+    have count := slashing_step_count_le step holds caps.compounding replayed i
     split at count
     · rename_i newly
       simp only [Bool.and_eq_true, Bool.not_eq_true'] at newly

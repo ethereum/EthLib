@@ -1065,7 +1065,7 @@ inductive FloorTrace (low base quotient : Nat) : FloorAccount → FloorAccount �
 Its withdrawal bound comes from the Run prefix, transported through the actual registry stage. -/
 private theorem epoch_delayed_slashing_nondebit {x m n : ForkedBeaconState preset}
     (pre : Run config checks x m) (step : Step config checks m n)
-    (caps : CapOrder preset) (early : n.fork < .glamsterdam) (holds : Invariant m.state)
+    (caps : CapOrder preset) (holds : Invariant m.state)
     (delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
     {cached middle : BeaconState preset m.fork}
     (processed : epochBeforePayments config checks cached = .ok middle)
@@ -1162,7 +1162,8 @@ private theorem epoch_delayed_slashing_nondebit {x m n : ForkedBeaconState prese
   refine ⟨?_, congrArg (·.data) (EpochStage.Edge.validators_eq
     (config := config) (checks := checks) (stage := .slashings) slashOk ⟨nofun, nofun, nofun⟩)⟩
   have sites :=
-    step.balanceEvents_sites early holds caps.compounding replayed recordedSlash (included member)
+    step.balanceEvents_sites_any_fork holds caps.compounding replayed recordedSlash
+      (included member)
   cases slashed : u.slashed with
   | true =>
     rcases start with ⟨unslashed, short⟩ | ⟨vslashed, wait⟩
@@ -1200,7 +1201,7 @@ The key is unslashed at the start and the slot is within the short window of its
 Or it is slashed at the start, with an assigned exit, and its penalty is not due in this epoch. -/
 private theorem slot_delayed_slashing_nondebit_general {x m n : ForkedBeaconState preset}
     (pre : Run config checks x m) (ok : advanceSlotAcross config checks m = .ok n)
-    (caps : CapOrder preset) (early : n.fork < .glamsterdam) (holds : Invariant m.state)
+    (caps : CapOrder preset) (holds : Invariant m.state)
     (delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
     {events : List (BalanceEvent preset)}
     (replayed : (Step.slot ok).balanceEvents = .ok events)
@@ -1219,9 +1220,9 @@ private theorem slot_delayed_slashing_nondebit_general {x m n : ForkedBeaconStat
         event.after.state.validators.data = event.before.state.validators.data := by
   intro event member source
   obtain ⟨advanced, cached, crossings, _, _, cachedOk, crossingOk, split⟩ :=
-    Step.balanceEvents_slot ok early replayed
+    Step.balanceEvents_slot_any_fork ok replayed
   rcases split with ⟨_, rfl⟩ |
-    ⟨middle, _, recorded, recordedOk, _, _, _, shape, _, _, _, _, prefixOk⟩
+    ⟨middle, _, _, recorded, recordedOk, _, _, _, _, _, _, _, shape, _, _, _, _, prefixOk⟩
   · have crossing := upgradeBalanceReplay_crossing crossingOk event member
     rw [crossing] at source
     cases source
@@ -1233,14 +1234,14 @@ private theorem slot_delayed_slashing_nondebit_general {x m n : ForkedBeaconStat
       rw [crossed] at source
       cases source
   exact epoch_delayed_slashing_nondebit pre (.slot ok)
-    caps early holds delay prefixOk recordedOk replayed
+    caps holds delay prefixOk recordedOk replayed
       (shape ▸ List.subset_append_left recorded crossings)
         i v u initial located cachedOk assigned start event included source
 
 /-- Slot dispatch reads the actual epoch prefix exposed by the slot replay. -/
 theorem slot_delayed_slashing_nondebit {x m n : ForkedBeaconState preset}
     (pre : Run config checks x m) (ok : advanceSlotAcross config checks m = .ok n)
-    (caps : CapOrder preset) (early : n.fork < .glamsterdam) (holds : Invariant m.state)
+    (caps : CapOrder preset) (holds : Invariant m.state)
     (delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
     {events : List (BalanceEvent preset)}
     (replayed : (Step.slot ok).balanceEvents = .ok events)
@@ -1254,7 +1255,7 @@ theorem slot_delayed_slashing_nondebit {x m n : ForkedBeaconState preset}
     ∀ event ∈ events, event.source = .slashings →
       actualBalanceAt event.before i.toNat ≤ actualBalanceAt event.after i.toNat ∧
         event.after.state.validators.data = event.before.state.validators.data :=
-  slot_delayed_slashing_nondebit_general pre ok caps early holds delay replayed i v u initial
+  slot_delayed_slashing_nondebit_general pre ok caps holds delay replayed i v u initial
     located (fun slashed => absurd slashed (by simp [unslashed])) (.inl ⟨unslashed, short⟩)
 
 /-- Gross penalty accounting also retains the net debit of each sync event. -/
@@ -1282,7 +1283,7 @@ def floorSlash (i : Nat) (event : BalanceEvent preset) : Bool :=
 /-- A step with no new slashing at an index has no replay event newly slashing that index. -/
 theorem slashing_step_count_le {config : Config} {checks : SignatureChecks}
     {x y : ForkedBeaconState preset} (step : Step config checks x y)
-    (early : y.fork < .glamsterdam) (holds : Invariant x.state)
+    (holds : Invariant x.state)
     (compounding : preset.MIN_ACTIVATION_BALANCE ≤ preset.MAX_EFFECTIVE_BALANCE_ELECTRA)
     {events : List (BalanceEvent preset)} (replayed : step.balanceEvents = .ok events) (i : Nat) :
     (events.countP fun e =>
@@ -1290,7 +1291,7 @@ theorem slashing_step_count_le {config : Config} {checks : SignatureChecks}
         (e.after.state.validators.data[i]?.map (·.slashed)).getD false) ≤
       if !(x.state.validators.data[i]?.map (·.slashed)).getD false &&
           (y.state.validators.data[i]?.map (·.slashed)).getD false then 1 else 0 := by
-  have sites := step.balanceEvents_sites early holds compounding replayed
+  have sites := step.balanceEvents_sites_any_fork holds compounding replayed
   by_cases active : (!(x.state.validators.data[i]?.map (·.slashed)).getD false &&
       (y.state.validators.data[i]?.map (·.slashed)).getD false) = true
   · rw [ite_eq_left active]
@@ -1324,7 +1325,7 @@ theorem slashing_step_count_le {config : Config} {checks : SignatureChecks}
 /-- M1's occurrence count and persistence bound the charge by the endpoint slashed flag. -/
 theorem floorSlash_step_bound {x y : ForkedBeaconState preset}
     (step : Step config checks x y) (caps : CapOrder preset)
-    (early : y.fork < .glamsterdam) (holds : Invariant x.state)
+    (holds : Invariant x.state)
     {events : List (BalanceEvent preset)} (replayed : step.balanceEvents = .ok events)
     (i : Nat) (v w : Validator) (initial : x.state.validators.data[i]? = some v)
     (final : y.state.validators.data[i]? = some w) :
@@ -1338,7 +1339,7 @@ theorem floorSlash_step_bound {x y : ForkedBeaconState preset}
       simp only [floorSlash, Bool.and_eq_true] at marked
       simp only [Bool.and_eq_true]
       exact ⟨marked.1.2, marked.2⟩)
-  have counted := filtered.trans (slashing_step_count_le step early holds caps.compounding
+  have counted := filtered.trans (slashing_step_count_le step holds caps.compounding
     replayed i)
   simp only [initial, final, Option.map_some, Option.getD_some] at counted
   cases first : v.slashed with
@@ -1505,7 +1506,7 @@ private theorem FloorTrace.withdrawal {low base quotient : Nat} {a b : FloorAcco
 /-- A compounding switch spends no debit allowance when the high-water mark fits its old cap. -/
 theorem FloorTrace.excess {x y : ForkedBeaconState preset}
     (step : Step config checks x y) (caps : CapOrder preset)
-    (early : y.fork < .glamsterdam) (holds : Invariant x.state)
+    (holds : Invariant x.state)
     {events : List (BalanceEvent preset)} (replayed : step.balanceEvents = .ok events)
     (event : BalanceEvent preset) (member : event ∈ events) (source : event.source = .excess)
     (i : Nat) (v : Validator) (found : x.state.validators.data[i]? = some v)
@@ -1514,7 +1515,7 @@ theorem FloorTrace.excess {x y : ForkedBeaconState preset}
     (capped : max low b.high ≤ (withdrawalMaxEffectiveBalance preset x.fork v).toNat) :
     FloorTrace low base quotient a { b with balance := actualBalanceAt event.after i } := by
   obtain ⟨_, _, excess, _⟩ :=
-    step.balanceEvents_sites early holds caps.compounding replayed event member
+    step.balanceEvents_sites_any_fork holds caps.compounding replayed event member
   rcases excess source i with unchanged | ⟨paid, cap⟩
   · exact trace.credit (by omega)
   · have upper := UInt64.le_iff_toNat_le.mp (cap v found)
@@ -1655,7 +1656,7 @@ theorem FloorTrace.event {x y : ForkedBeaconState preset}
         high epoch retained balance capped
   | excess =>
     simpa [floorPenaltyDebit, penaltyDebit, floorPartialDebit, source] using
-      trace.excess step caps early holds replayed e member source i.toNat v initial balance capped
+      trace.excess step caps holds replayed e member source i.toNat v initial balance capped
   | penalties | inactivity | sync =>
     simpa [floorPartialDebit, source] using penalty (by simp [source])
   | rewards | deposits =>
@@ -2102,7 +2103,7 @@ private theorem FloorTrace.slot_step {g x m y : ForkedBeaconState preset}
   simp only [List.append_nil] at split
   subst first
   have sites := step.balanceEvents_sites early holds caps.compounding replayed
-  have slash := slot_delayed_slashing_nondebit_general pre ok caps early holds delay replayed
+  have slash := slot_delayed_slashing_nondebit_general pre ok caps holds delay replayed
     i v u initial middle assigned window
   obtain ⟨before, folded, nil, finish, debt, kept, used, marks⟩ :=
     trace.step_events_general step caps early
@@ -2194,7 +2195,7 @@ theorem FloorTrace.step_general_of_route {g x m y : ForkedBeaconState preset}
       (∀ h, last.slashedHigh = some h → b.slashedHigh = some h ∨ h = b.high) ∧
       (u.slashed = true → b.slashedHigh = none → last.slashedHigh = none) := by
   have holds := (run_justified_separated (shared.append pre) genesis).1
-  have count := floorSlash_step_bound step caps early holds replayed i.toNat u w middle final
+  have count := floorSlash_step_bound step caps holds replayed i.toNat u w middle final
   have noNew : u.slashed = true → events.countP (floorSlash i.toNat) = 0 := fun slashed =>
     List.countP_eq_zero.mpr fun e member => by
       have sites := step.balanceEvents_sites early holds caps.compounding replayed e member
