@@ -3739,7 +3739,9 @@ theorem step_linked_any_fork {m n : ForkedBeaconState preset} (step : Step confi
     (fun e h => lastOne e h i) chainOne).append (Linked.of_chain i (fun h => nilTwo h i)
       (fun e h => headTwo e h i) (fun e h => lastTwo e h i) chainTwo)
 
-/-- The events of a step are linked from its start to its end, for each key. -/
+/-- The events of a step are linked from its start to its end, for each key.
+
+The hypothesis on the fork is no longer needed. -/
 theorem step_linked {m n : ForkedBeaconState preset} (step : Step config checks m n)
     (_early : n.fork < .glamsterdam) {events : List (BalanceEvent preset)}
     (replayed : step.balanceEvents = .ok events) (i : Nat) :

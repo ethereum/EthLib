@@ -1735,8 +1735,9 @@ private theorem FloorTrace.withdrawal_site {x y : ForkedBeaconState preset}
 From Gloas the registry must hold at most `2^40` validators. -/
 theorem FloorTrace.event_any_fork {x y : ForkedBeaconState preset}
     (step : Step config checks x y) (caps : CapOrder preset)
-    -- The registry stays below this size: the deposit contract that EIP-6110 names accepts at
-    -- most `2^32 - 1` deposits, a limit outside the state.
+    -- Assumed: the registry stays below this size.
+    -- Every new validator comes from the deposit contract that EIP-6110 names.
+    -- It accepts at most `2^32 - 1` deposits, a limit outside the state.
     (small : .glamsterdam ≤ y.fork → y.state.validators.data.size ≤ 2 ^ 40)
     (holds : Invariant x.state)
     {events : List (BalanceEvent preset)} (replayed : step.balanceEvents = .ok events)
@@ -1892,8 +1893,9 @@ private theorem FloorTrace.step_events_general {x y : ForkedBeaconState preset}
 From Gloas the registry must hold at most `2^40` validators. -/
 theorem FloorTrace.step_events {x y : ForkedBeaconState preset}
     (step : Step config checks x y) (caps : CapOrder preset)
-    -- The registry stays below this size: the deposit contract that EIP-6110 names accepts at
-    -- most `2^32 - 1` deposits, a limit outside the state.
+    -- Assumed: the registry stays below this size.
+    -- Every new validator comes from the deposit contract that EIP-6110 names.
+    -- It accepts at most `2^32 - 1` deposits, a limit outside the state.
     (small : .glamsterdam ≤ y.fork → y.state.validators.data.size ≤ 2 ^ 40)
     (holds : Invariant x.state)
     {events : List (BalanceEvent preset)} (replayed : step.balanceEvents = .ok events)
@@ -2309,6 +2311,9 @@ theorem FloorTrace.step_general_of_route {g x m y : ForkedBeaconState preset}
     (shared : Run config checks g x) (pre : Run config checks x m)
     (genesis : Genesis (config := config) (checks := checks) g) (caps : CapOrder preset)
     (step : Step config checks m y)
+    -- Assumed: the registry stays below this size.
+    -- Every new validator comes from the deposit contract that EIP-6110 names.
+    -- It accepts at most `2^32 - 1` deposits, a limit outside the state.
     (small : .glamsterdam ≤ y.fork → y.state.validators.data.size ≤ 2 ^ 40)
     (delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
     {events : List (BalanceEvent preset)} (replayed : step.balanceEvents = .ok events)
@@ -2409,7 +2414,9 @@ theorem FloorTrace.step_general_of_route {g x m y : ForkedBeaconState preset}
     · exact ⟨before, folded, atBefore, by omega, by rw [sameFlag]⟩
     · exact ⟨last, done, balance', le_rfl, le_rfl⟩
 
-/-- Concrete Steps preserve the carried account and cover each balance-path point. -/
+/-- Concrete Steps preserve the carried account and cover each balance-path point.
+
+From Gloas the registry must hold at most `2^40` validators. -/
 private theorem FloorTrace.step_general {g x m y : ForkedBeaconState preset}
     (shared : Run config checks g x) (pre : Run config checks x m)
     (genesis : Genesis (config := config) (checks := checks) g) (caps : CapOrder preset)
@@ -2463,11 +2470,16 @@ private theorem FloorTrace.step_general {g x m y : ForkedBeaconState preset}
     balance
     consumed capped effective positive quotient_le
 
-/-- Concrete Steps preserve the carried account and cover each balance-path point. -/
+/-- Concrete Steps preserve the carried account and cover each balance-path point.
+
+From Gloas the registry must hold at most `2^40` validators. -/
 theorem FloorTrace.step {g x m y : ForkedBeaconState preset}
     (shared : Run config checks g x) (pre : Run config checks x m)
     (genesis : Genesis (config := config) (checks := checks) g) (caps : CapOrder preset)
     (step : Step config checks m y)
+    -- Assumed: the registry stays below this size.
+    -- Every new validator comes from the deposit contract that EIP-6110 names.
+    -- It accepts at most `2^32 - 1` deposits, a limit outside the state.
     (small : .glamsterdam ≤ y.fork → y.state.validators.data.size ≤ 2 ^ 40)
     (delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
     {events : List (BalanceEvent preset)} (replayed : step.balanceEvents = .ok events)

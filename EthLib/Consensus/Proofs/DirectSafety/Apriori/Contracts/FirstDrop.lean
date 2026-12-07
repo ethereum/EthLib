@@ -895,7 +895,7 @@ private theorem FloorTrace.run_of_le_cap_with_potential
       let fresh : FloorAccount := ⟨actualBalanceAt m i.toNat, 0, effectiveAt m i.toNat, none⟩
       obtain ⟨last2, done2, balance2, debt2, -, -, used2, -, -, marks2, none2⟩ :=
         FloorTrace.step_general_of_route shared pre genesis caps step
-        (fun gloas => absurd early (Nat.not_lt_of_le gloas)) delay addedOk i v u w
+          (fun gloas => absurd early (Nat.not_lt_of_le gloas)) delay addedOk i v u w
           initial middle final assignedStart assigned
           (by
             cases flag : v.slashed

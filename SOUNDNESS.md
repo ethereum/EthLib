@@ -6697,13 +6697,14 @@ The per-epoch ceilings come from `stakeCeiling`, which gives `T_plus`, and `stak
 They follow the churn limits, the issuance bound `Preset.epochIssuanceBeforeAltair` and the penalty `epochPenalty` epoch by epoch.
 Each of these is a function of plain numbers, and its `At` form reads those numbers at `x`.
 
-From Gloas, the floor account of a key at a withdrawal event, `FloorTrace.event_any_fork` (`DirectSafety/Apriori/Ceiling.lean`), assumes that the registry at the end of the step holds at most `2^40` validators.
+From Gloas, the floor account of a key at a withdrawal event, `FloorTrace.event_any_fork` (`DirectSafety/Apriori/Ceiling.lean`), and the floor trace of a step, `FloorTrace.step_general_of_route` and `FloorTrace.step`, assume that the registry at the end of the step holds at most `2^40` validators.
 From Gloas the registry is a progressive list, as [EIP-7688](https://eips.ethereum.org/EIPS/eip-7688) specifies, so its type has no limit, and no rule refuses a new validator past `VALIDATOR_REGISTRY_LIMIT`.
 A validator index from `2^40` on carries the builder flag `BUILDER_INDEX_FLAG`, so the withdrawals read it as a builder.
 The premise reflects a bound that lies outside the beacon state.
-Every new validator comes from a deposit request, and the deposit contract, at the address that [EIP-6110](https://eips.ethereum.org/EIPS/eip-6110) names, accepts at most `2^32 - 1` deposits in total, `MAX_DEPOSIT_COUNT`.
+On a network whose genesis validators came from the deposit contract, as on mainnet, every validator comes from a deposit.
+The deposit contract, at the address that [EIP-6110](https://eips.ethereum.org/EIPS/eip-6110) names for mainnet, accepts at most `2^32 - 1` deposits in total, `MAX_DEPOSIT_COUNT`.
 A second deposit to a known key also takes one of these slots, so the registry stays below `2^32` validators.
-The consensus specifications keep this limit on purpose: [consensus-specs#5402](https://github.com/ethereum/consensus-specs/issues/5402), closed on 2026-06-30, declined to raise it.
+The consensus specifications rely on this limit on purpose: [consensus-specs#5402](https://github.com/ethereum/consensus-specs/pull/5402) proposed to raise `BUILDER_INDEX_FLAG` to `2^63`, and was closed unmerged on 2026-06-30, with the deposit limit keeping `2^40` out of reach.
 The model does not carry the deposit contract, so the transition alone does not prove the premise: exited validators stay in the registry, and the same ether can be withdrawn and deposited again under new keys, so enough epochs of deposits reach a registry of more than `2^40` validators.
 Without it the floor fails.
 Take a key at index `i`, with a balance below its cap and at least `MAX_PENDING_PARTIALS_PER_WITHDRAWALS_SWEEP` withdrawable queued partial withdrawals.
