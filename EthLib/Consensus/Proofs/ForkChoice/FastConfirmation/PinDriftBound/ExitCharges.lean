@@ -2638,18 +2638,24 @@ private theorem exitQ_amount_le (L : List DepartureCharge) (b₀ b v : ℕ) (le 
       List.mem_map.mpr ⟨c, kept, by simp [both.1]⟩
     simpa using List.single_le_sum (fun _ _ => Nat.zero_le _) _ term
 
-/-- The run's departure charges bound the charges due by the end for any set of keys.
+/-- From Electra, the run's departure charges bound the charges due by the end for any keys.
 
 Those charges are the ones with an epoch up to one that the run's end does not pass. -/
 private theorem sum_exitQ_le {x y : ForkedBeaconState preset} (tail : Run config checks x y)
+    (electra : .pectra ≤ x.fork)
     (b : ℕ) (le : (getCurrentEpoch y.state).toNat ≤ b) (S : Finset ValidatorIndex) :
     ∑ v ∈ S, Internal.exitQ tail v.toNat ≤
       ((tail.departureCharges.filter fun c => c.epoch ≤ b).map (·.amount)).sum := by
   classical
+  have price : Internal.chargePrice preset x.fork = (·.amount) :=
+    funext (Internal.chargePrice_of_electra electra)
   have each : ∀ v ∈ S, Internal.exitQ tail v.toNat ≤
       ((tail.departureCharges.filter fun c => c.epoch ≤ b).map
-        fun c => if c.index = v.toNat then c.amount else 0).sum :=
-    fun v _ => exitQ_amount_le _ _ b v.toNat le
+        fun c => if c.index = v.toNat then c.amount else 0).sum := by
+    intro v _
+    unfold Internal.exitQ
+    rw [price]
+    exact exitQ_amount_le _ _ b v.toNat le
   refine (Finset.sum_le_sum each).trans ?_
   refine (voters_sum_le (voters := S)
     (positions := S.image fun v : ValidatorIndex => v.toNat)
@@ -2745,45 +2751,44 @@ theorem charges_count_le_queueWindow_pre {g : ForkedBeaconState preset}
   change (getCurrentEpoch counted).toNat - 1 + 1 + 1 - (getCurrentEpoch split).toNat ≤ _
   omega
 
-/-- Before Electra, the keys that C's branch charges by its last epoch are few.
+/-- The minimum counted charge is at most `MAX_EFFECTIVE_BALANCE`, at every fork.
 
-Each costs the budget one cap, and the minimum counted charge is at most the cap. -/
-theorem card_charged_le_pre (h : Setting config checks g split fin pulled anc counted V)
+It is at most the new-key floor, which is below that cap. -/
+theorem exitFloor_le_cap (h : Setting config checks g split fin pulled anc counted V) :
+    (pinTerms config pulled anc fin).exitFloor ≤ preset.MAX_EFFECTIVE_BALANCE.toNat := by
+  have newKey := h.facts.newKey fork
+  have size := h.facts.incrementSize
+  have floorEq : (pinTerms config pulled anc fin).newKeyFloor =
+      2 * preset.MAX_EFFECTIVE_BALANCE.toNat / 3 -
+        preset.MAX_EFFECTIVE_BALANCE.toNat /
+          (EthLib.Consensus.parameters preset fork).MIN_SLASHING_PENALTY_QUOTIENT.toNat -
+        preset.downwardBand - preset.EFFECTIVE_BALANCE_INCREMENT.toNat := rfl
+  have exitEq : (pinTerms config pulled anc fin).exitFloor =
+      max 1 (min (config.EJECTION_BALANCE.toNat - preset.EFFECTIVE_BALANCE_INCREMENT.toNat)
+        (pinTerms config pulled anc fin).newKeyFloor) := rfl
+  have twoThirds : 2 * preset.MAX_EFFECTIVE_BALANCE.toNat / 3 ≤
+      preset.MAX_EFFECTIVE_BALANCE.toNat := by omega
+  have floorLe : (pinTerms config pulled anc fin).newKeyFloor ≤
+      preset.MAX_EFFECTIVE_BALANCE.toNat := by
+    rw [floorEq]
+    exact (Nat.sub_le _ _).trans ((Nat.sub_le _ _).trans ((Nat.sub_le _ _).trans twoThirds))
+  rw [← floorEq] at newKey
+  rw [exitEq]
+  exact max_le (by omega) ((min_le_right _ _).trans floorLe)
+
+/-- Before Electra, the window pays one cap for each key that C's branch charges by its last epoch.
+
+Each key names a due charge, and the window pays one cap for each due charge. -/
+theorem card_charged_mul_le_pre (h : Setting config checks g split fin pulled anc counted V)
     (before : fork < .pectra) (tailC : Run config checks ⟨fork, split⟩ ⟨fork, counted⟩)
     (S : Finset ValidatorIndex)
     (charged : ∀ v ∈ S, ∃ c ∈ tailC.departureCharges, c.index = v.toNat ∧
       c.epoch ≤ (getCurrentEpoch counted).toNat) :
-    S.card ≤ (pinTerms config pulled anc fin).queueWindow /
-      (pinTerms config pulled anc fin).exitFloor := by
+    S.card * preset.MAX_EFFECTIVE_BALANCE.toNat ≤ (pinTerms config pulled anc fin).queueWindow := by
   classical
   obtain ⟨shared⟩ := h.toFin
   obtain ⟨fromFin⟩ := h.fromFin
   obtain ⟨finalized, -, -, near, -⟩ := Internal.setting_epochs h
-  have positive : 0 < (pinTerms config pulled anc fin).exitFloor := by
-    unfold pinTerms
-    exact lt_max_of_lt_left Nat.one_pos
-  -- The minimum counted charge is at most the new-key floor, which is below the cap.
-  have floorCap : (pinTerms config pulled anc fin).exitFloor ≤
-      preset.MAX_EFFECTIVE_BALANCE.toNat := by
-    have newKey := h.facts.newKey fork
-    have size := h.facts.incrementSize
-    have floorEq : (pinTerms config pulled anc fin).newKeyFloor =
-        2 * preset.MAX_EFFECTIVE_BALANCE.toNat / 3 -
-          preset.MAX_EFFECTIVE_BALANCE.toNat /
-            (EthLib.Consensus.parameters preset fork).MIN_SLASHING_PENALTY_QUOTIENT.toNat -
-          preset.downwardBand - preset.EFFECTIVE_BALANCE_INCREMENT.toNat := rfl
-    have exitEq : (pinTerms config pulled anc fin).exitFloor =
-        max 1 (min (config.EJECTION_BALANCE.toNat - preset.EFFECTIVE_BALANCE_INCREMENT.toNat)
-          (pinTerms config pulled anc fin).newKeyFloor) := rfl
-    have twoThirds : 2 * preset.MAX_EFFECTIVE_BALANCE.toNat / 3 ≤
-        preset.MAX_EFFECTIVE_BALANCE.toNat := by omega
-    have floorLe : (pinTerms config pulled anc fin).newKeyFloor ≤
-        preset.MAX_EFFECTIVE_BALANCE.toNat := by
-      rw [floorEq]
-      exact (Nat.sub_le _ _).trans ((Nat.sub_le _ _).trans ((Nat.sub_le _ _).trans twoThirds))
-    rw [← floorEq] at newKey
-    rw [exitEq]
-    exact max_le (by omega) ((min_le_right _ _).trans floorLe)
   -- Each key names a charge of the window, so the keys are at most the charges.
   set L := tailC.departureCharges.filter fun c =>
     c.epoch ≤ (getCurrentEpoch counted).toNat - 1 + 1 with hL
@@ -2803,8 +2808,24 @@ theorem card_charged_le_pre (h : Setting config checks g split fin pulled anc co
   have window := charges_count_le_queueWindow_pre before h.genesis h.caps shared fromFin tailC
     finalized near
   rw [← hL] at window
+  exact (Nat.mul_le_mul_right _ card).trans window
+
+/-- Before Electra, the keys that C's branch charges by its last epoch are few.
+
+Each costs the budget one cap, and the minimum counted charge is at most the cap. -/
+theorem card_charged_le_pre (h : Setting config checks g split fin pulled anc counted V)
+    (before : fork < .pectra) (tailC : Run config checks ⟨fork, split⟩ ⟨fork, counted⟩)
+    (S : Finset ValidatorIndex)
+    (charged : ∀ v ∈ S, ∃ c ∈ tailC.departureCharges, c.index = v.toNat ∧
+      c.epoch ≤ (getCurrentEpoch counted).toNat) :
+    S.card ≤ (pinTerms config pulled anc fin).queueWindow /
+      (pinTerms config pulled anc fin).exitFloor := by
+  have positive : 0 < (pinTerms config pulled anc fin).exitFloor := by
+    unfold pinTerms
+    exact lt_max_of_lt_left Nat.one_pos
   rw [Nat.le_div_iff_mul_le positive]
-  exact (Nat.mul_le_mul card floorCap).trans window
+  exact (Nat.mul_le_mul_left _ (exitFloor_le_cap h)).trans
+    (card_charged_mul_le_pre h before tailC S charged)
 
 /-- The departure charges of C's branch fit the window's churn and carries.
 
@@ -2907,6 +2928,56 @@ private theorem charges_le_queueWindow (h : Setting config checks g split fin pu
   rw [Nat.mul_add depth E C]
   omega
 
+/-- The departure charge is zero if the run has no charge for the key due by its last epoch.
+
+Otherwise it is the price of a charge that is due by then.
+
+The counted charges are those whose exit epoch is at most the run's last epoch. -/
+theorem exitQ_cases {x y : ForkedBeaconState preset} (tail : Run config checks x y)
+    (v : ℕ) :
+    ((∀ c ∈ tail.departureCharges, c.index = v → ¬ c.epoch ≤ (getCurrentEpoch y.state).toNat) ∧
+      Internal.exitQ tail v = 0) ∨
+    ∃ c ∈ tail.departureCharges, c.index = v ∧ c.epoch ≤ (getCurrentEpoch y.state).toNat ∧
+      Internal.exitQ tail v = Internal.chargePrice preset x.fork c := by
+  cases found : tail.departureCharges.find? fun c =>
+      c.index == v && decide (c.epoch ≤ (getCurrentEpoch y.state).toNat) with
+  | none =>
+    refine .inl ⟨fun c mem idx le => ?_, by simp [Internal.exitQ, found]⟩
+    have := List.find?_eq_none.mp found c mem
+    simp [idx, le] at this
+  | some c =>
+    have both := List.find?_some found
+    simp only [Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq] at both
+    exact .inr ⟨c, List.mem_of_find?_eq_some found, both.1, both.2, by simp [Internal.exitQ, found]⟩
+
+/-- The charges due by C's epoch, for any set of keys, fit the window of the queues.
+
+From Electra they are the amounts of the run's due charges.
+
+Before Electra each key with a due charge costs one cap, which the window pays. -/
+theorem sum_exitQ_le_queueWindow (h : Setting config checks g split fin pulled anc counted V)
+    (tailC : Run config checks ⟨fork, split⟩ ⟨fork, counted⟩) (S : Finset ValidatorIndex) :
+    ∑ v ∈ S, Internal.exitQ tailC v.toNat ≤ (pinTerms config pulled anc fin).queueWindow := by
+  classical
+  by_cases electra : .pectra ≤ fork
+  · exact (sum_exitQ_le tailC electra ((getCurrentEpoch counted).toNat - 1 + 1)
+      (by simp only; omega) S).trans (charges_le_queueWindow h tailC)
+  -- each key with a due charge costs one cap, and the others none
+  have each : ∀ v ∈ S, Internal.exitQ tailC v.toNat ≤
+      if ∃ c ∈ tailC.departureCharges, c.index = v.toNat ∧
+        c.epoch ≤ (getCurrentEpoch counted).toNat then preset.MAX_EFFECTIVE_BALANCE.toNat
+      else 0 := by
+    intro v _
+    rcases exitQ_cases tailC v.toNat with ⟨-, zero⟩ | ⟨c, inRun, index, epoch, price⟩
+    · rw [zero]
+      exact Nat.zero_le _
+    · rw [price, Internal.chargePrice_of_pre electra,
+        ite_eq_left_of_eq_true _ _ (eq_true ⟨c, inRun, index, epoch⟩)]
+  refine (Finset.sum_le_sum each).trans ?_
+  rw [← Finset.sum_filter, Finset.sum_const, smul_eq_mul]
+  exact card_charged_mul_le_pre h (Nat.lt_of_not_le electra) tailC _
+    fun v member => (Finset.mem_filter.mp member).2
+
 /-- Divide the queue budget by the minimum counted charge to bound the number of large exits. -/
 theorem card_big_charges_le (h : Setting config checks g split fin pulled anc counted V)
     (tailC : Run config checks ⟨fork, split⟩ ⟨fork, counted⟩) (S : Finset ValidatorIndex) :
@@ -2923,12 +2994,8 @@ theorem card_big_charges_le (h : Setting config checks g split fin pulled anc co
     (S.filter fun v => (pinTerms config pulled anc fin).exitFloor ≤ Internal.exitQ tailC v.toNat)
     (fun v => Internal.exitQ tailC v.toNat) (pinTerms config pulled anc fin).exitFloor
     fun v member => (Finset.mem_filter.mp member).2
-  have subset := Finset.sum_le_sum_of_subset (f := fun v => Internal.exitQ tailC v.toNat)
-    (Finset.filter_subset (fun v => (pinTerms config pulled anc fin).exitFloor ≤
-      Internal.exitQ tailC v.toNat) S)
-  have kept := sum_exitQ_le tailC ((getCurrentEpoch counted).toNat - 1 + 1)
-    (by simp only; omega) S
-  have window := charges_le_queueWindow h tailC
+  have window := sum_exitQ_le_queueWindow h tailC
+    (S.filter fun v => (pinTerms config pulled anc fin).exitFloor ≤ Internal.exitQ tailC v.toNat)
   simp only [smul_eq_mul] at each
   omega
 
@@ -2977,11 +3044,9 @@ theorem budget_queues (h : Setting config checks g split fin pulled anc counted 
       simp [Internal.exitQ, missing]
     simp [none]
   · simp only [tight, Bool.false_eq_true, ↓reduceIte]
-    have window := charges_le_queueWindow h tailC
-    have kept := sum_exitQ_le tailC ((getCurrentEpoch counted).toNat - 1 + 1)
-      (by simp only; omega) ((countedInactiveVoters counted V) ∪
-        ((previousOnlyKeys counted V).filter fun v => ∃ c ∈ tailC.departureCharges, c.index =
-            v.toNat))
+    have window := sum_exitQ_le_queueWindow h tailC ((countedInactiveVoters counted V) ∪
+      ((previousOnlyKeys counted V).filter fun v => ∃ c ∈ tailC.departureCharges, c.index =
+        v.toNat))
     omega
 
 /-- The deposit credits of a set of keys, as events, fit any per-event bound on them.
@@ -3388,12 +3453,17 @@ theorem slashing_charge (h : Setting config checks g split fin pulled anc counte
     exact created step member i (Nat.le_of_not_lt registered)
       (by simp [unslashedA, slashedB])
 
-/-- The amount of the departure charge of a key on a run, or 0.
+/-- The price of the departure charge of a key on a run, or 0.
 
-The charge reads the effective balance before the step that assigns the exit. -/
+From Electra it is the charge's amount, the effective balance before the step that assigns the exit.
+
+Before Electra it is the cap, which the window pays for each exit.
+
+The price is read at the fork of the run's start, so the pin drift reads it on runs in one fork. -/
 def chargeAmt {x y : ForkedBeaconState preset} (tail : Run config checks x y) (i : ℕ) :
     ℕ :=
-  ((tail.departureCharges.find? fun c => c.index == i).map (·.amount)).getD 0
+  ((tail.departureCharges.find? fun c => c.index == i).map
+    (Internal.chargePrice preset x.fork)).getD 0
 
 /-- A charge that meets a test, and is the only one that does, is the first that does. -/
 theorem find_charge {l : List DepartureCharge} {p : DepartureCharge → Bool}
@@ -3403,12 +3473,26 @@ theorem find_charge {l : List DepartureCharge} {p : DepartureCharge → Bool}
   obtain rfl := unique d (List.mem_of_find?_eq_some chosen) (List.find?_some chosen)
   exact chosen
 
+/-- Before Electra, a key's effective balance is at most the cap on a state reached from genesis. -/
+theorem effectiveAt_le_cap_pre {g0 x : ForkedBeaconState preset} (shared : Run config checks g0 x)
+    (genesis : Genesis (config := config) (checks := checks) g0) (caps : CapOrder preset)
+    (before : ¬ .pectra ≤ x.fork) (i : ℕ) :
+    effectiveAt x i ≤ preset.MAX_EFFECTIVE_BALANCE.toNat := by
+  cases found : x.state.validators.data[i]? with
+  | none => simp [effectiveAt, found]
+  | some v =>
+    have capped := DirectSafety.Apriori.Internal.effectiveAt_le_withdrawalMax shared genesis caps
+      found
+    simpa [withdrawalMaxEffectiveBalance, before] using capped
+
 open DirectSafety.Apriori DirectSafety.Apriori.Internal in
 /-- A key that a step slashes with its exit unset is charged its effective balance before the step.
 
 The slashing assigns its exit, so the step records a departure charge of that amount.
 
-The charge of the run at the key is that one. -/
+The charge of the run at the key is that one.
+
+Its price is at least that balance: the balance from Electra, the cap before. -/
 theorem slash_exit_charge (h : Setting config checks g split fin pulled anc counted V)
     (fromFin : Run config checks ⟨fork, fin⟩ ⟨fork, split⟩)
     (tailC : Run config checks ⟨fork, split⟩ ⟨fork, counted⟩)
@@ -3439,7 +3523,14 @@ theorem slash_exit_charge (h : Setting config checks g split fin pulled anc coun
     simp [Run.departureCharges, inStep]
   rw [Internal.find_charge inRun (by simp)
     (fun d inD hd => Internal.charge_unique tailC inD inRun (by simpa using hd))]
-  simp [effectiveAt, foundA]
+  by_cases electra : .pectra ≤ fork
+  · simp [effectiveAt, foundA, Internal.chargePrice, electra]
+  -- before Electra the price is the cap, which bounds every effective balance
+  have aFork : a.fork ≤ fork :=
+    Nat.le_trans step.chainStep.fork_le (fork_le_of_chainSteps post.chainSteps)
+  refine le_of_le_of_eq (Internal.effectiveAt_le_cap_pre ((shared.append fromFin).append pre)
+    h.genesis h.caps (fun later => electra (Nat.le_trans later aFork)) i) ?_
+  simp [Internal.chargePrice, electra]
 
 open DirectSafety.Apriori DirectSafety.Apriori.Internal in
 /-- A key beyond R's registry is charged the amount of its exit and what it gains after it.
@@ -3494,31 +3585,7 @@ theorem charge_amounts_le_queueWindow
       Internal.find_charge inRun (by simp [index, epoch])
         (fun d inD hd => unique d inD (by simp at hd; exact hd.1))]
   rw [Finset.sum_congr rfl same]
-  refine (sum_exitQ_le tailC ((getCurrentEpoch counted).toNat - 1 + 1)
-    (by simp only; omega) S).trans ?_
-  exact charges_le_queueWindow h tailC
-
-/-- The departure charge is zero if the run has no charge for the key due by its last epoch.
-
-Otherwise it is the amount of a charge that is due by then.
-
-The counted charges are those whose exit epoch is at most the run's last epoch. -/
-theorem exitQ_cases {x y : ForkedBeaconState preset} (tail : Run config checks x y)
-    (v : ℕ) :
-    ((∀ c ∈ tail.departureCharges, c.index = v → ¬ c.epoch ≤ (getCurrentEpoch y.state).toNat) ∧
-      Internal.exitQ tail v = 0) ∨
-    ∃ c ∈ tail.departureCharges, c.index = v ∧ c.epoch ≤ (getCurrentEpoch y.state).toNat ∧
-      Internal.exitQ tail v = c.amount := by
-  cases found : tail.departureCharges.find? fun c =>
-      c.index == v && decide (c.epoch ≤ (getCurrentEpoch y.state).toNat) with
-  | none =>
-    refine .inl ⟨fun c mem idx le => ?_, by simp [Internal.exitQ, found]⟩
-    have := List.find?_eq_none.mp found c mem
-    simp [idx, le] at this
-  | some c =>
-    have both := List.find?_some found
-    simp only [Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq] at both
-    exact .inr ⟨c, List.mem_of_find?_eq_some found, both.1, both.2, by simp [Internal.exitQ, found]⟩
+  exact sum_exitQ_le_queueWindow h tailC S
 
 open DirectSafety.Apriori DirectSafety.Apriori.Internal in
 /-- A charge of a run is the charge of the stop at its position, on the run after a prefix.
@@ -3587,6 +3654,18 @@ theorem chargeAmt_eq_zero {x y : ForkedBeaconState preset} (tail : Run config ch
   unfold Internal.chargeAmt
   rw [List.find?_eq_none.mpr fun c member same => none ⟨c, member, by simpa using same⟩]
   rfl
+
+/-- Before Electra, a key with a charge on a run is priced at the cap. -/
+theorem chargeAmt_of_pre {x y : ForkedBeaconState preset} (tail : Run config checks x y)
+    (before : ¬ .pectra ≤ x.fork) {i : ℕ} (charged : ∃ c ∈ tail.departureCharges, c.index = i) :
+    Internal.chargeAmt tail i = preset.MAX_EFFECTIVE_BALANCE.toNat := by
+  obtain ⟨c, member, index⟩ := charged
+  have isSome : (tail.departureCharges.find? fun c => c.index == i).isSome :=
+    List.find?_isSome.mpr ⟨c, member, by simp [index]⟩
+  obtain ⟨d, found⟩ := Option.isSome_iff_exists.mp isSome
+  unfold Internal.chargeAmt
+  rw [found]
+  simp [Internal.chargePrice, before]
 
 /-- A previous-only key that has a charge on the run exits by the run's last epoch. -/
 theorem charge_epoch_le_of_previousOnlyKeys

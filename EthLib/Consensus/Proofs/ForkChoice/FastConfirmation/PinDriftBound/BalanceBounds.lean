@@ -2527,12 +2527,13 @@ private theorem run_partials_le_due (h : Setting config checks g split fin pulle
     ((getCurrentEpoch pulled).toNat + 1) near (Internal.window_short h) v replayed).trans
     (partials_le_due electra v)
 
-/-- The charge of a key on C's run is its effective balance at a state where its exit is unset.
+/-- From Electra, the charge of a key on C's run is its effective balance where its exit is unset.
 
 The state is the stop of the charge.
 
 The runs to it and from it make C's run from the finalized block. -/
-private theorem exit_stop (fromFin : Run config checks ⟨fork, fin⟩ ⟨fork, split⟩)
+private theorem exit_stop (electra : .pectra ≤ fork)
+    (fromFin : Run config checks ⟨fork, fin⟩ ⟨fork, split⟩)
     (tailC : Run config checks ⟨fork, split⟩ ⟨fork, counted⟩) (v : ℕ)
     (charged : ∃ c ∈ tailC.departureCharges, c.index = v)
     (epochLe : ∀ c ∈ tailC.departureCharges, c.index = v →
@@ -2547,9 +2548,9 @@ private theorem exit_stop (fromFin : Run config checks ⟨fork, fin⟩ ⟨fork, 
       c.index = v ∧ c.epoch ≤ (getCurrentEpoch counted).toNat ∧ Internal.exitQ tailC v = c.amount :=
         by
     obtain ⟨c, mem, idx⟩ := charged
-    rcases Internal.exitQ_cases tailC v with ⟨none, -⟩ | found
+    rcases Internal.exitQ_cases tailC v with ⟨none, -⟩ | ⟨d, dMem, dIdx, dEpoch, dQ⟩
     · exact absurd (epochLe c mem idx) (none c mem idx)
-    · exact found
+    · exact ⟨d, dMem, dIdx, dEpoch, dQ.trans (Internal.chargePrice_of_electra electra d)⟩
   obtain ⟨stop, chosen⟩ := Internal.stop_of_charge fromFin tailC member0 index0
   have selected := stop.selected
   rw [chosen] at selected
@@ -2595,7 +2596,8 @@ private theorem exitQ_potential (h : Setting config checks g split fin pulled an
                 (pinTerms config pulled anc fin).partialsDue v.toNat) %
               preset.EFFECTIVE_BALANCE_INCREMENT.toNat)) ≤
       Internal.exitQ tailC v.toNat := by
-  obtain ⟨sd, pre, post, cut, far, amount⟩ := exit_stop fromFin tailC v.toNat charged epochLe
+  obtain ⟨sd, pre, post, cut, far, amount⟩ :=
+    exit_stop electra fromFin tailC v.toNat charged epochLe
   rw [amount]
   have nearC := h.near
   have same := Internal.fork_eq_of_run pre post (Nat.le_refl _)
@@ -3784,7 +3786,8 @@ private theorem V_left (h : Setting config checks g split fin pulled anc counted
       have shallow := h.shallow
       have finOrder := UInt64.le_iff_toNat_le.mp (currentEpoch_le_of_chainSteps fromFin.chainSteps)
       simp only at finOrder
-      obtain ⟨sd, pre, post, cut, -, amount⟩ := exit_stop fromFin tailC v.toNat ⟨c, mem, idx⟩
+      obtain ⟨sd, pre, post, cut, -, amount⟩ :=
+        exit_stop electra fromFin tailC v.toNat ⟨c, mem, idx⟩
         (fun c' mem' idx' => by have := exitOf c' mem' idx'; omega)
       have sync := V_sync_le eventsF eventsC v.toNat
       have clean : ∀ w, counted.validators.data[v.toNat]? = some w → w.slashed = false := by

@@ -768,7 +768,7 @@ private theorem whistle_core (h : Setting config checks g split fin pulled anc c
       exact Nat.div_le_div_right (le_min (Internal.created_charge h fromFin tailC
         (whistleExtra (pinTerms config pulled anc fin) tailC highC eventsC)
         (fun step member i created old foundA assigned =>
-          Internal.earlier_charge h electra tailC highC endEpochC replayedC step member i created
+          Internal.earlier_charge h tailC highC endEpochC replayedC step member i created
               old foundA
             assigned) step member i created flag) capped)
   have charged := Internal.slashing_charge h fromFin tailC highC endEpochC replayedC E cr regE

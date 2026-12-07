@@ -5093,6 +5093,8 @@ It is also not additive over parts of a run: the cut of the whole run can be sma
 The ceilings of a key that rises on C's run, of a key created there, and of a created key whose exit C's run starts read the block deposits through the cut: the uncut deposits when they fit under `MAX_EFFECTIVE_BALANCE`, and the cap otherwise (`topUpC_eq_or_pre`).
 They still take Electra as a premise for their other steps.
 The ceiling of a key of the split's registry whose exit C's run charges leaves the block deposits out, so it holds only from Electra.
+The pin drift reads a departure charge at its price, what the queue window pays for it (`chargePrice`): its amount from Electra, and before Electra the cap, since the count churn pays one cap for each exit.
+Before Electra the cap also bounds the charged key's effective balance, so a charged key needs no ceiling there, and the pin reserve is the same at every fork.
 A key that exited before the finalized state, and that C slashes and R does not slash recently, is exited and slashable at R.
 From Electra its ceiling reads its finalized balance and its credits since; before Electra a deposit can top it up, so its ceiling is its cap, and the reward reserve's term for such keys already charges that cap, although `whistle_exited`, which covers these keys with that term, still takes Electra as a premise.
 The whistleblower base of the reserve's credit gains (`otherCredits`) reads each such key at its cap before Electra too (`PinTerms.exitedCap`), so the reserve can charge the gains of that reward once a proof joins the case before Electra; from Electra `PinTerms.exitedCap` is zero, so the reserve is unchanged.
@@ -5107,6 +5109,7 @@ A key that is not yet activated at the finalized state and activates on C's run 
 The reserve also charges each key whose exit the call reads, or that exits and can be slashed, at least its cap, since a deposit can top it up on another branch.
 Before Electra the window's count churn bounds the departure charges of C's run, so it pays one cap for each, and the keys that C's run charges are at most the queue budget over the minimum counted charge, at every fork of the setting.
 No theorem yet shows that these charges bound the drift before Electra.
+The bound of each charged key by its price holds at every fork of the setting, but the lemmas that sum these bounds over the previous-only keys and the keys that C slashes still take Electra as a premise for their other steps.
 The run needs the justified epoch before the next fork.
 The theorem derives it from `HonestStoreEpochsBounded` and the premise that the horizon precedes the next fork, which the walk's endpoints already take, since a justified epoch is at most its store's epoch.
 So `MemberObligations` includes `RunDriftReserve` for the member's source in place of the drift bound.
