@@ -688,4 +688,62 @@ theorem getExpectedWithdrawals_sweep_floor_gloas {state : BeaconState preset for
         withdrawnFrom_of_allBuilders three notBuilder] at total ⊢
       omega
 
+/-- From Gloas, the sweep leaves a validator that is not yet withdrawable at least a floor.
+
+The floor is the smaller of its cap and its balance less what the queued partial withdrawals pay.
+
+Those are read as the payload reads them, after the withdrawals of builders.
+
+The validator lies in a registry of at most `2^40` entries, so no builder withdrawal names it. -/
+theorem getExpectedWithdrawals_sweep_floor_builders {state : BeaconState preset fork}
+    {capella : .shapella ≤ fork} {expected : ExpectedWithdrawals} (gloas : .glamsterdam ≤ fork)
+    (computed : getExpectedWithdrawals state capella = .ok expected)
+    (small : state.validators.data.size ≤ 2 ^ 40) {index : ValidatorIndex}
+    {validator : Validator} (found : state.validators.data[index.toNat]? = some validator)
+    (alive : getCurrentEpoch state < validator.withdrawableEpoch) {balance : Gwei}
+    (held : state.balances.data[index.toNat]? = some balance) :
+    ∃ builders next count partials next' count',
+      getBuilderWithdrawals state gloas (state.nextWithdrawalIndex capella) #[] =
+        .ok (builders, next, count) ∧
+      getPendingPartialWithdrawals state (Nat.le_trans (by decide) gloas) next builders =
+        .ok (partials, next', count') ∧
+      min (balance.toNat - withdrawnFrom partials index)
+          (withdrawalMaxEffectiveBalance preset fork validator).toNat ≤
+        balance.toNat - withdrawnFrom expected.withdrawals index := by
+  have notBuilder : isBuilderIndex index = false := isBuilderIndex_eq_false_of_lt (by
+    have := (Array.getElem?_eq_some_iff.mp found).1
+    omega)
+  have total := getExpectedWithdrawals_withdrawnFrom (.inr notBuilder) computed held
+  have electra : .pectra ≤ fork := Nat.le_trans (by decide) gloas
+  unfold getExpectedWithdrawals at computed
+  simp only [bind_ok_iff, pure, Except.pure, Except.ok.injEq] at computed
+  obtain ⟨⟨builders, index1, _⟩, buildersOk, ⟨partials, index2, _⟩, partialsOk,
+    ⟨buildersSweep, index3, _⟩, buildersSweepOk, ⟨sweep, index4, _⟩, sweepOk,
+    _, _, _, _, _, _, _, _, rfl⟩ := computed
+  simp only [gloas, electra, ↓reduceDIte] at buildersOk partialsOk buildersSweepOk
+  -- The withdrawals of builders name no validator.
+  have one : AllBuilders builders := fun withdrawal member => by
+    obtain ⟨_, -, named, -⟩ := getBuilderWithdrawals_pays buildersOk withdrawal member
+    rw [named]
+    exact isBuilderIndex_convertBuilderIndexToValidatorIndex _
+  have three : AllBuilders buildersSweep := fun withdrawal member => by
+    obtain ⟨k, inside, rfl⟩ := Array.getElem_of_mem (Array.mem_toList_iff.mp member)
+    obtain ⟨_, _, _, named, -⟩ := getBuildersSweepWithdrawals_pays buildersSweepOk k inside
+    rw [named]
+    exact isBuilderIndex_convertBuilderIndexToValidatorIndex _
+  refine ⟨builders, index1, _, partials, index2, _, buildersOk, partialsOk, ?_⟩
+  unfold getValidatorsSweepWithdrawals at sweepOk
+  simp only [bind_ok_iff, ensure_ok_iff] at sweepOk
+  obtain ⟨_, _, sweepLoopOk⟩ := sweepOk
+  have floor := getValidatorsSweepWithdrawals_loop_floor found held alive
+    (floor := min (balance.toNat - withdrawnFrom partials index) _) (Nat.min_le_right _ _)
+    _ _ _ _ _ ?_ sweepLoopOk
+  · simp only [withdrawnFrom_append, withdrawnFrom_of_allBuilders one notBuilder,
+      withdrawnFrom_of_allBuilders three notBuilder] at total floor ⊢
+    omega
+  · simp only [Array.append_empty, withdrawnFrom_append,
+      withdrawnFrom_of_allBuilders one notBuilder,
+      withdrawnFrom_of_allBuilders three notBuilder] at total ⊢
+    omega
+
 end EthLib.Consensus

@@ -477,11 +477,10 @@ private theorem run_partials_le_paid (x : ForkedBeaconState preset) (high : Nat)
     (events.map fun e => ∑ i ∈ Finset.range e.before.state.validators.data.size,
       floorPartialDebit (UInt64.ofNat i) e).sum ≤ withdrawalBudget (config := config) x high := by
   obtain ⟨calls, trace, firsts, rates, partials⟩ := run_partial_queue_trace
-    (partialDebit := floorPartialDebit)
     (ceilingValue := stakeCeilingAt config x high)
     (exitEnvelope := exitFlowAt (config := config) x high)
     (callRate := fun early => exit_call_opened_rate x high electra false (fun _ => early))
-    (partialDebit_eq := rfl) (slot_zero := slot_partial_sum)
+    (slot_zero := slot_partial_sum)
     high (horizonEnd x high) electra tail early replayed endpoint ceilings
   rw [initial_partials_at_L x high electra] at partials
   have selected := partial_calls_le_window calls (horizonEnd x high)
@@ -606,7 +605,7 @@ private theorem run_joint_departures_high_scalar (x : ForkedBeaconState preset) 
   have notBefore : ¬ x.fork < .pectra := Nat.not_lt_of_ge electra
   have zero : preElectraEpochs config x high = 0 := by simp [preElectraEpochs, notBefore]
   have bound :=
-      run_joint_partial_window (partialDebit := floorPartialDebit) (partialDebit_eq := rfl)
+      run_joint_partial_window
     (slot_zero := slot_partial_sum) tail electra early replayed endpoint
     (consolidationFlowAt (config := config) x high 0) (by
       intro u v step member _ total read rate computed
