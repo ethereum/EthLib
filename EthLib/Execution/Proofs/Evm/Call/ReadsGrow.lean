@@ -82,6 +82,12 @@ theorem readsLe_writePendingCodeOf (tx : TransactionState) (address : Address) :
   obtain ⟨-, -, -, -, -, -, h7, h8⟩ := TransactionState.writePendingCodeOf_fields tx address
   exact ⟨fun _ h => h7 ▸ h, fun _ _ h => h8 ▸ h⟩
 
+/-- The write of the pending code hashes keeps every read. -/
+theorem readsLe_writePendingCode (tx : TransactionState) :
+    tx.ReadsLe (tx.writePendingCode fork) := by
+  obtain ⟨-, -, -, -, -, -, hr, hs⟩ := TransactionState.writePendingCode_fields fork tx
+  exact ⟨fun _ h => hr ▸ h, fun _ _ h => hs ▸ h⟩
+
 /-- A move of ether keeps every read. -/
 theorem readsLe_moveEther {tx tx' : TransactionState} {sender recipient : Address}
     {amount : U256} (h : tx.moveEther fork sender recipient amount = .ok tx') :

@@ -364,10 +364,7 @@ theorem readsLe (base : TransactionState) :
     (fun hab hbc => hab.trans hbc)
     (fun _ _ => (TransactionState.ReadsMore.recordAccountRead _ _).readsLe) hprep).trans
     (readsLe_processMessage hrun))
-  writePending {_ _ _ _ _ ended} _ _ _ _ valid := by
-    obtain ⟨-, -, -, -, -, -, ha, hs⟩ :=
-      TransactionState.writePendingCode_fields fork ended.val.state
-    exact ⟨by rw [ha]; exact valid.accountReads, by rw [hs]; exact valid.storageReads⟩
+  writePending _ _ _ _ valid := valid.trans (readsLe_writePendingCode _)
   restore valid _ _ := ⟨valid.accountReads, valid.storageReads⟩
 
 /-- One frame holds every read of the loop state before it. -/

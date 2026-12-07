@@ -734,9 +734,7 @@ private theorem readsIn_ofFrame {evm : Evm fork Meter} {refund : Nat}
   rw [state_ofFrame] at h
   split at h
   · exact h
-  · obtain ⟨-, -, -, -, -, -, hr, hs⟩ := TransactionState.writePendingCode_fields fork evm.state
-    exact ⟨fun a ha => h.account a (by rw [hr]; exact ha),
-      fun a k hk => h.slot a k (by rw [hs]; exact hk)⟩
+  · exact ReadsIn.of_readsLe (readsLe_writePendingCode _) h
 
 /-- Two frames with agreeing states give outputs with agreeing states.
 
@@ -771,12 +769,10 @@ private theorem pendingRead_prepareFirstFrame {chainId : Nat} {message : Message
     {paid : Std.ExtTreeSet Address} {first : FirstFrame fork Meter}
     (h : prepareFirstFrame chainId message state substate auths paid = .ok first)
     (hp : PendingRead state) : PendingRead first.state :=
-  have r := rel_prepareFirstFrame (R := fun a b => a.ReadsLe b ∧ b.pendingCode = a.pendingCode)
-    (fun _ => ⟨.refl _, rfl⟩) (fun hab hbc => ⟨hab.1.trans hbc.1, hbc.2.trans hab.2⟩)
-    (fun s a => ⟨readsLe_recordAccountRead s a, rfl⟩)
-    (fun h => ⟨readsLe_modifyState h, TransactionState.pendingCode_modifyState h⟩)
-    (fun h => ⟨readsLe_setCode h, TransactionState.pendingCode_setCode h⟩) h
-  PendingRead.of_readsLe r.1 r.2 hp
+  PendingRead.of_readsLe
+    (rel_prepareFirstFrame (R := TransactionState.ReadsLe) .refl (fun hab hbc => hab.trans hbc)
+      readsLe_recordAccountRead readsLe_modifyState readsLe_setCode h)
+    (pendingCode_prepareFirstFrame h) hp
 
 end Pending
 

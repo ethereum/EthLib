@@ -235,12 +235,6 @@ private theorem pendingRead_frameCall {blockEnv : BlockEnvironment fork} {env : 
   exact ((processMessage_pendingRead first.message.gas).1 _ _ _ _ _ rfl _ hrun).2 hcur
     (PendingRead.of_readsLe r.1 r.2 hp)
 
-/-- The write of the pending code hashes keeps every read. -/
-private theorem readsLe_writePendingCode (tx : TransactionState) :
-    tx.ReadsLe (tx.writePendingCode fork) := by
-  obtain ⟨-, -, -, -, -, -, hr, hs⟩ := TransactionState.writePendingCode_fields fork tx
-  exact ⟨fun _ h => by rw [hr]; exact h, fun _ _ h => by rw [hs]; exact h⟩
-
 /-- The write of the pending code hashes keeps every write read, when each pending one is read. -/
 private theorem writesRead_writePendingCode {frame : Option FrameView} {tx : TransactionState}
     (w : WritesRead fork frame tx) (hp : .hegota ≤ fork → PendingRead tx) :
