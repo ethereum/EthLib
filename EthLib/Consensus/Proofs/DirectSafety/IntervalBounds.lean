@@ -812,25 +812,76 @@ def referenceCredit (i : Nat) (event : BalanceEvent preset) : Nat :=
         actualBalanceAt event.after i - actualBalanceAt event.before i
       else 0
 
-/-- The largest fall of the balance of a reference key over the prefixes of the events.
+/-- The credit of key `i` at a slashing event, and zero at any other event. -/
+def slashingCredit (i : Nat) (event : BalanceEvent preset) : Nat :=
+  if event.source = .slashings then coverageDelta false event.before event.after i else 0
 
-A credit offsets only the debits after it, so rewards that a withdrawal takes cost nothing. -/
-abbrev referenceDrop (i : Nat) (events : List (BalanceEvent preset)) : Nat :=
-  runningDrop (referenceDebit i) (referenceCredit i) events
+/-- The credits that the running value of a key counts: its reference and slashing credits. -/
+def escapeCredit (i : Nat) (event : BalanceEvent preset) : Nat :=
+  referenceCredit i event + slashingCredit i event
+
+/-- The largest fall of the running value of a reference key over the prefixes of the events.
+
+The running value moves by the reference debits and the escape credits.
+
+A credit offsets only the debits after it, so rewards that a withdrawal takes cost nothing.
+
+A slashing never lowers the running value, so its debits stay out of this drop. -/
+abbrev escapeDrop (i : Nat) (events : List (BalanceEvent preset)) : Nat :=
+  runningDrop (referenceDebit i) (escapeCredit i) events
+
+/-- The running value of a reference key rises above the upward threshold, then falls below `E`.
+
+`E` is its effective balance at `x`; the upward threshold is `E` plus the upward band.
+
+The running value starts at its balance at `x` and moves by its escape credits and reference debits.
+
+Each withdrawals event and each `.excess` event in between reads a cap above `E`.
+
+Before Gloas, these are the withdrawals of a block and its consolidation requests. -/
+def Escapes (x : ForkedBeaconState preset) (i : Nat) (events : List (BalanceEvent preset)) :
+    Prop :=
+  ∃ peak trough, peak ≤ trough ∧ trough < events.length ∧
+    -- Before event `peak`, the running value is above the upward threshold.
+    effectiveAt x i + preset.upwardBand + ((events.take peak).map (referenceDebit i)).sum <
+      actualBalanceAt x i + ((events.take peak).map (escapeCredit i)).sum ∧
+    -- After event `trough`, it is below the effective balance at `x`.
+    actualBalanceAt x i + ((events.take (trough + 1)).map (escapeCredit i)).sum <
+      effectiveAt x i + ((events.take (trough + 1)).map (referenceDebit i)).sum ∧
+    -- Each withdrawal or consolidation request from `peak` to `trough` starts with a cap above `E`.
+    ∀ n e, peak ≤ n → n ≤ trough → events[n]? = some e →
+      -- Before Gloas, a `.excess` event is a consolidation request.
+      (e.source = .withdrawals ∨ e.source = .excess) →
+      ∀ w, e.before.state.validators.data[i]? = some w →
+        effectiveAt x i < (withdrawalMaxEffectiveBalance preset e.before.fork w).toNat
+
+/-- An escape over some events stays an escape when more events follow. -/
+private theorem Escapes.append {x : ForkedBeaconState preset} {i : Nat}
+    {first : List (BalanceEvent preset)} (escaped : Escapes x i first)
+    (second : List (BalanceEvent preset)) : Escapes x i (first ++ second) := by
+  obtain ⟨peak, trough, order, inside, top, bottom, capped⟩ := escaped
+  -- The witnesses lie in the first list, so its prefixes and members are those of the whole.
+  have atPeak : (first ++ second).take peak = first.take peak :=
+    List.take_append_of_le_length (by omega)
+  have atTrough : (first ++ second).take (trough + 1) = first.take (trough + 1) :=
+    List.take_append_of_le_length (by omega)
+  refine ⟨peak, trough, order, by rw [List.length_append]; omega, by rwa [atPeak],
+    by rwa [atTrough], fun n e lo hi read => ?_⟩
+  rw [List.getElem?_append_left (by omega)] at read
+  exact capped n e lo hi read
 
 /-- The loss charged to a reference key: its deficit and one increment less one Gwei, or nothing.
 
-The deficit is how far its balance is, or falls, below its effective balance at `x`.
+The deficit is how far its running value is, or falls, below its effective balance at `x`.
 
 The fall nets each credit against the debits after it, and is taken at its deepest point. -/
 def keyLoss (x : ForkedBeaconState preset) (i : Nat) (events : List (BalanceEvent preset)) :
     Nat :=
-  let deficit := effectiveAt x i + referenceDrop i events - actualBalanceAt x i
+  let deficit := effectiveAt x i + escapeDrop i events - actualBalanceAt x i
   -- An aligned effective balance at or below every later balance does not fall.
   if deficit = 0 then 0
-  -- Inside both bands of hysteresis around its value at `x`, the effective balance stays.
-  else if deficit ≤ preset.downwardBand ∧
-      actualBalanceAt x i + balanceRise i events ≤ effectiveAt x i + preset.upwardBand then 0
+  -- Inside the downward band, the effective balance falls only after a rise above the upward one.
+  else if deficit ≤ preset.downwardBand ∧ ¬ Escapes x i events then 0
   else deficit + preset.EFFECTIVE_BALANCE_INCREMENT.toNat - 1
 
 /-- The losses charged to the unslashed keys active at `x`. -/
@@ -840,17 +891,22 @@ def lossCorrection (x : ForkedBeaconState preset) (events : List (BalanceEvent p
     | none => 0
     | some v => if v.slashed then 0 else keyLoss x i.toNat events).sum
 
-/-- More events never lower the charge of a key: its deficit and its rise only grow. -/
+/-- More events never lower the charge of a key: its deficit only grows and an escape stays. -/
 theorem keyLoss_le_append (x : ForkedBeaconState preset) (i : Nat)
     (first second : List (BalanceEvent preset)) :
     keyLoss x i first ≤ keyLoss x i (first ++ second) := by
-  have drop : referenceDrop i first ≤ referenceDrop i (first ++ second) :=
-    runningDrop_le_append _ _ first second
-  have rise : balanceRise i first ≤ balanceRise i (first ++ second) :=
+  have drop : escapeDrop i first ≤ escapeDrop i (first ++ second) :=
     runningDrop_le_append _ _ first second
   unfold keyLoss
   dsimp only
-  split <;> split <;> (try split) <;> (try split) <;> omega
+  by_cases one : Escapes x i first
+  · have two := Escapes.append one second
+    simp only [one, two, not_true_eq_false, and_false, ↓reduceIte]
+    split_ifs <;> omega
+  · by_cases two : Escapes x i (first ++ second) <;>
+      simp only [one, two, not_true_eq_false, not_false_eq_true, and_false, and_true,
+        ↓reduceIte] <;>
+      split_ifs <;> omega
 
 private structure intervalLoss_SiteStep (a b : ForkedBeaconState preset) : Prop where
   lifecycle : RegistryLifecycle a.state b.state
@@ -2789,39 +2845,6 @@ private theorem intervalLoss_supported_events {g x y : ForkedBeaconState preset}
   exact ⟨w, middle, recent_between_of_active x.state event.before.state y.state
     v w z firstLife lastLife lo hi active recent⟩
 
-private theorem intervalLoss_filtered_coverage {x y : ForkedBeaconState preset}
-    (tail : Run config checks x y) (early : y.fork < .glamsterdam) (high : Nat)
-    (endEpoch : (getCurrentEpoch y.state).toNat ≤ high + 1)
-    (events : List (BalanceEvent preset)) (replayed : tail.balanceEvents high = .ok events)
-    (i : Nat)
-    (supported : ∀ event ∈ events, ∃ v, event.before.state.validators.data[i]? = some v ∧
-      (isActiveValidator v (getCurrentEpoch event.before.state) = true ∨
-        isActiveValidator v (getPreviousEpoch event.before.state) = true))
-    (slashings : ∀ event ∈ events, event.source = .slashings →
-      actualBalanceAt event.before i ≤ actualBalanceAt event.after i) :
-    ∀ p ∈ tail.balancePath,
-      actualBalanceAt x i ≤ actualBalanceAt p i + referenceDrop i events := by
-  intro p member
-  apply (balance_le_add_balanceDrop tail early high endEpoch replayed i p member).trans
-  apply Nat.add_le_add_left
-  apply runningDrop_mono
-  intro event member
-  change actualBalanceAt event.before i - actualBalanceAt event.after i ≤ referenceDebit i event ∧
-    referenceCredit i event ≤ actualBalanceAt event.after i - actualBalanceAt event.before i
-  by_cases slashed : event.source = .slashings
-  · -- A slashing does not lower the balance, and its credit is not counted.
-    have rises := slashings event member slashed
-    simp only [referenceDebit, referenceCredit, slashed, beq_self_eq_true, ↓reduceIte]
-    omega
-  · obtain ⟨v, found, recent⟩ := supported event member
-    have active : (isActiveValidator v (getCurrentEpoch event.before.state) ||
-        isActiveValidator v (getPreviousEpoch event.before.state)) = true := by
-      rcases recent with recent | recent <;> simp [recent]
-    have notSlashing : (event.source == .slashings) = false := by simpa using slashed
-    simp only [referenceDebit, referenceCredit, notSlashing, Bool.false_eq_true, ↓reduceIte,
-      found, active]
-    omega
-
 private theorem intervalLoss_delayed_slashing {fork : Fork} {s t : BeaconState preset fork}
     (indexable : s.RegistryIndexable) (ok : processSlashings s = .ok t)
     (i : Nat) (v : Validator) (found : s.validators.data[i]? = some v)
@@ -3422,6 +3445,38 @@ theorem _root_.EthLib.Consensus.Step.balanceEvents_sites {x y : ForkedBeaconStat
         simpa [withdrawalMaxEffectiveBalance, electra, getMaxEffectiveBalance, plain] using mono
     · exact absurd source epoch.2.1
 
+/-- A consolidation request leaves a balance, or caps it at the activation balance.
+
+It caps only a key whose cap at the start of the request is at most the activation balance. -/
+theorem _root_.EthLib.Consensus.Step.balanceEvents_excess_cap {x y : ForkedBeaconState preset}
+    (step : Step config checks x y) (holds : Invariant x.state)
+    {events : List (BalanceEvent preset)} (replayed : step.balanceEvents = .ok events)
+    (e : BalanceEvent preset) (member : e ∈ events) (source : e.source = .excess) (i : Nat) :
+    actualBalanceAt e.after i = actualBalanceAt e.before i ∨
+      (actualBalanceAt e.after i =
+          min (actualBalanceAt e.before i) preset.MIN_ACTIVATION_BALANCE.toNat ∧
+        ∀ v, e.before.state.validators.data[i]? = some v →
+          withdrawalMaxEffectiveBalance preset e.before.fork v ≤
+            preset.MIN_ACTIVATION_BALANCE) := by
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, kind, -⟩ :=
+    (intervalLoss_step_sites step holds replayed).1 e member
+  rcases kind with crossing | ⟨s, t, atStart, atEnd, -, -, request, -, -⟩ | epoch
+  · rw [crossing.1] at source; cases source
+  · obtain ⟨electra, request, ok⟩ := request source
+    rw [atStart, atEnd]
+    rcases consolidationRequest_balance ok i with same | ⟨capped, v, found, eth1⟩
+    · exact .inl same
+    · -- The request caps a key with execution credentials, whose cap is the activation balance.
+      refine .inr ⟨capped, fun w located => ?_⟩
+      rw [found, Option.some.injEq] at located
+      subst w
+      have plain : hasCompoundingWithdrawalCredential v = false := by
+        simp only [hasEth1WithdrawalCredential, beq_iff_eq] at eth1
+        simp [hasCompoundingWithdrawalCredential, isCompoundingWithdrawalCredential, eth1,
+          ETH1_ADDRESS_WITHDRAWAL_PREFIX, COMPOUNDING_WITHDRAWAL_PREFIX]
+      simp [withdrawalMaxEffectiveBalance, electra, getMaxEffectiveBalance, plain]
+  · exact absurd source epoch.2.1
+
 /-- At a pending-consolidation event, a key keeps its withdrawable epoch or has it set late. -/
 theorem _root_.EthLib.Consensus.Step.consolidation_withdrawable {x y : ForkedBeaconState preset}
     (step : Step config checks x y) (_early : y.fork < .glamsterdam) (holds : Invariant x.state)
@@ -3496,18 +3551,334 @@ theorem reachable_effective_alignment {g x : ForkedBeaconState preset}
   have read : x.state.validators.data[i]? = some v := by simp [hi, eq]
   simpa [effectiveAt, read] using (run.invariant genesis.invariant).effective_aligned aligned i
 
+namespace Internal
+
+/-- A key is in the recent support of a state: active at its current or previous epoch. -/
+def Recent (i : Nat) (s : ForkedBeaconState preset) : Prop :=
+  ∃ v, s.state.validators.data[i]? = some v ∧
+    (isActiveValidator v (getCurrentEpoch s.state) = true ∨
+      isActiveValidator v (getPreviousEpoch s.state) = true)
+
+/-- A slashing event, or an event out of the recent support, charges a key nothing. -/
+theorem reference_zero (i : Nat) (e : BalanceEvent preset)
+    (quiet : e.source = .slashings ∨ ¬ Recent i e.before) :
+    referenceDebit i e = 0 ∧ referenceCredit i e = 0 := by
+  unfold referenceDebit referenceCredit
+  by_cases slash : e.source = .slashings
+  · simp [slash]
+  · have absent := quiet.resolve_left slash
+    cases found : e.before.state.validators.data[i]? with
+    | none => simp [slash]
+    | some v =>
+      have off : ¬ (isActiveValidator v (getCurrentEpoch e.before.state) = true ∨
+          isActiveValidator v (getPreviousEpoch e.before.state) = true) :=
+        fun on => absent ⟨v, found, on⟩
+      simp only [not_or, Bool.not_eq_true] at off
+      simp [slash, off.1, off.2]
+
+/-- Another event in the recent support charges a key its balance change. -/
+theorem reference_live (i : Nat) (e : BalanceEvent preset)
+    (slash : e.source ≠ .slashings) (recent : Recent i e.before) :
+    referenceDebit i e = actualBalanceAt e.before i - actualBalanceAt e.after i ∧
+      referenceCredit i e = actualBalanceAt e.after i - actualBalanceAt e.before i := by
+  obtain ⟨v, found, on⟩ := recent
+  unfold referenceDebit referenceCredit
+  simp [slash, found, on]
+
+/-- The balances of a key along events from `b` to `c`, each event starting where the last ends. -/
+def Linked (i : Nat) : Nat → Nat → List (BalanceEvent preset) → Prop
+  | b, c, [] => c = b
+  | b, c, e :: rest => actualBalanceAt e.before i = b ∧ Linked i (actualBalanceAt e.after i) c rest
+
+/-- No events are linked from a balance to itself. -/
+theorem Linked.nil (i b : Nat) : Linked (preset := preset) i b b [] := rfl
+
+/-- Two linked lists of events join at their common balance. -/
+theorem Linked.append {i : Nat} :
+    ∀ {b c d : Nat} {first second : List (BalanceEvent preset)},
+      Linked i b c first → Linked i c d second → Linked i b d (first ++ second)
+  | _, _, _, [], _, one, two => by
+    change _ = _ at one
+    subst one
+    exact two
+  | _, _, _, _ :: _, _, one, two => ⟨one.1, Linked.append one.2 two⟩
+
+/-- A chain of events, by its ends and its consecutive pairs, is linked for each key. -/
+theorem Linked.of_chain (i : Nat) :
+    ∀ {b c : Nat} {events : List (BalanceEvent preset)},
+      (events = [] → c = b) → (∀ e ∈ events.head?, actualBalanceAt e.before i = b) →
+      (∀ e ∈ events.getLast?, actualBalanceAt e.after i = c) →
+      events.IsChain (fun e e' => ∀ j, actualBalanceAt e.after j = actualBalanceAt e'.before j) →
+      Linked i b c events
+  | _, _, [], empty, _, _, _ => empty rfl
+  | _, _, [e], _, head, last, _ => ⟨head e (by simp), (last e (by simp)).symm⟩
+  | _, _, e :: e' :: rest, _, head, last, chain => by
+    refine ⟨head e (by simp), Linked.of_chain i nofun ?_ ?_ (List.isChain_cons_cons.mp chain).2⟩
+    · intro d member
+      obtain rfl : e' = d := by simpa using member
+      exact ((List.isChain_cons_cons.mp chain).1 i).symm
+    · intro d member
+      exact last d (by simpa [List.getLast?_cons_cons] using member)
+
+/-- The events of a step are linked from its start to its end, for each key. -/
+theorem step_linked {m n : ForkedBeaconState preset} (step : Step config checks m n)
+    (early : n.fork < .glamsterdam) {events : List (BalanceEvent preset)}
+    (replayed : step.balanceEvents = .ok events) (i : Nat) :
+    Linked i (actualBalanceAt m i) (actualBalanceAt n i) events := by
+  obtain ⟨p, first, second, -, rfl, nilOne, headOne, lastOne, chainOne, nilTwo, headTwo, lastTwo,
+    chainTwo, -⟩ := step.balanceChain early replayed
+  exact (Linked.of_chain i (fun h => nilOne h i) (fun e h => headOne e h i)
+    (fun e h => lastOne e h i) chainOne).append (Linked.of_chain i (fun h => nilTwo h i)
+      (fun e h => headTwo e h i) (fun e h => lastTwo e h i) chainTwo)
+
+/-- Over events linked from `b` to `c`, the start and the credits equal the end and the debits. -/
+theorem Linked.net {i : Nat} :
+    ∀ {b c : Nat} {events : List (BalanceEvent preset)}, Linked i b c events →
+      b + (events.map fun e => coverageDelta false e.before e.after i).sum =
+        c + (events.map fun e => coverageDelta true e.before e.after i).sum
+  | _, _, [], linked => by
+    change _ = _ at linked
+    subst linked
+    simp
+  | _, _, e :: _, linked => by
+    have later := Linked.net linked.2
+    have start := linked.1
+    have credit : coverageDelta false e.before e.after i =
+        actualBalanceAt e.after i - actualBalanceAt e.before i := rfl
+    have debit : coverageDelta true e.before e.after i =
+        actualBalanceAt e.before i - actualBalanceAt e.after i := rfl
+    simp only [List.map_cons, List.sum_cons]
+    omega
+
+end Internal
+
+/-- Each withdrawal or request of the events reads a cap of the key at least its cap at `p`. -/
+private def intervalLoss_CapsAfter (i : Nat) (p : ForkedBeaconState preset)
+    (events : List (BalanceEvent preset)) : Prop :=
+  ∀ e ∈ events, (e.source = .withdrawals ∨ e.source = .excess) →
+    ∀ u, p.state.validators.data[i]? = some u →
+      ∃ w, e.before.state.validators.data[i]? = some w ∧
+        withdrawalMaxEffectiveBalance preset p.fork u ≤
+          withdrawalMaxEffectiveBalance preset e.before.fork w
+
+private theorem intervalLoss_CapsAfter.nil (i : Nat) (p : ForkedBeaconState preset) :
+    intervalLoss_CapsAfter i p [] := fun _ member => by cases member
+
+private theorem intervalLoss_CapsAfter.sub {i : Nat} {p : ForkedBeaconState preset}
+    {small large : List (BalanceEvent preset)} (within : ∀ e ∈ small, e ∈ large)
+    (capped : intervalLoss_CapsAfter i p large) : intervalLoss_CapsAfter i p small :=
+  fun e member => capped e (within e member)
+
+/-- The events of a step, split at the state inside it, net the balance changes of a key.
+
+Each withdrawal or consolidation request of the step reads a cap at least the one at its start. -/
+private theorem intervalLoss_step_split {m n : ForkedBeaconState preset}
+    (step : Step config checks m n) (early : n.fork < .glamsterdam) (holds : Invariant m.state)
+    (caps : CapOrder preset) {events : List (BalanceEvent preset)}
+    (replayed : step.balanceEvents = .ok events) (i : Nat) :
+    ∃ p first second, (step.balancePath = [m, n] ∧ p = m ∨ step.balancePath = [m, p, n]) ∧
+      events = first ++ second ∧
+      Internal.Linked i (actualBalanceAt m i) (actualBalanceAt p i) first ∧
+      Internal.Linked i (actualBalanceAt p i) (actualBalanceAt n i) second ∧
+      (step.balancePath = [m, p, n] → ∀ e ∈ second, e.source = .crossing) ∧
+      intervalLoss_CapsAfter i m events := by
+  obtain ⟨p, first, second, path, split, nilOne, headOne, lastOne, chainOne, nilTwo, headTwo,
+    lastTwo, chainTwo, crossings⟩ := step.balanceChain early replayed
+  refine ⟨p, first, second, path, split,
+    Internal.Linked.of_chain i (fun h => nilOne h i) (fun e h => headOne e h i)
+      (fun e h => lastOne e h i) chainOne,
+    Internal.Linked.of_chain i (fun h => nilTwo h i) (fun e h => headTwo e h i)
+      (fun e h => lastTwo e h i) chainTwo, crossings, ?_⟩
+  intro e member source u found
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, kind, -⟩ :=
+    (intervalLoss_step_sites step holds replayed).1 e member
+  rcases kind with ⟨crossing, -⟩ | ⟨s, t, atStart, -, keep, -⟩ | ⟨notWithdrawal, notExcess, -⟩
+  · -- A fork crossing is neither a withdrawal nor a request.
+    rcases source with source | source <;> rw [source] at crossing <;> cases crossing
+  · -- An event of a block starts after a part of the block that lowers no cap.
+    rw [atStart]
+    exact keep.2 caps.compounding i u found
+  · -- An epoch records no withdrawal and no request.
+    rcases source with source | source
+    · exact absurd source notWithdrawal
+    · exact absurd source notExcess
+
+private theorem intervalLoss_pair_two {α : Type} {p q a b : α} (sub : [p, q].Sublist [a, b]) :
+    p = a ∧ q = b := by
+  simp only [List.sublist_cons_iff, List.cons.injEq] at sub
+  grind
+
+private theorem intervalLoss_pair_three {α : Type} {p q a b c : α}
+    (sub : [p, q].Sublist [a, b, c]) : (p = a ∧ q = b) ∨ (p = a ∧ q = c) ∨ (p = b ∧ q = c) := by
+  simp only [List.sublist_cons_iff, List.cons.injEq] at sub
+  grind
+
+/-- The events of a run, split at any two states of its balance path in order.
+
+Each part nets the balance change of a key between its ends.
+
+The withdrawals and requests between the two states read caps at least those at the first. -/
+private theorem intervalLoss_run_split {g x : ForkedBeaconState preset}
+    (shared : Run config checks g x) (genesis : Genesis (config := config) (checks := checks) g)
+    (caps : CapOrder preset) (high i : Nat) :
+    ∀ {y : ForkedBeaconState preset} (tail : Run config checks x y), y.fork < .glamsterdam →
+      (getCurrentEpoch y.state).toNat ≤ high + 1 →
+      ∀ {events : List (BalanceEvent preset)}, tail.balanceEvents high = .ok events →
+        Internal.Linked i (actualBalanceAt x i) (actualBalanceAt y i) events ∧
+        (∀ p ∈ tail.balancePath, ∃ a b, events = a ++ b ∧
+          Internal.Linked i (actualBalanceAt x i) (actualBalanceAt p i) a ∧
+          Internal.Linked i (actualBalanceAt p i) (actualBalanceAt y i) b ∧
+          intervalLoss_CapsAfter i p b) ∧
+        ∀ p q, [p, q].Sublist tail.balancePath → ∃ a b c, events = a ++ b ++ c ∧
+          Internal.Linked i (actualBalanceAt x i) (actualBalanceAt p i) a ∧
+          Internal.Linked i (actualBalanceAt p i) (actualBalanceAt q i) b ∧
+          intervalLoss_CapsAfter i p b := by
+  intro y tail
+  induction tail with
+  | nil =>
+    intro _ _ events replayed
+    cases replayed
+    refine ⟨Internal.Linked.nil i _, fun p member => ?_, fun p q sub => ?_⟩
+    · simp only [Run.balancePath, List.mem_singleton] at member
+      subst p
+      exact ⟨[], [], rfl, Internal.Linked.nil i _, Internal.Linked.nil i _,
+        intervalLoss_CapsAfter.nil i _⟩
+    · have short := sub.length_le
+      simp [Run.balancePath] at short
+  | @snoc m n pre step ih =>
+    intro early endEpoch events replayed
+    have selected := (UInt64.le_iff_toNat_le.mp step.chainStep.currentEpoch_le).trans endEpoch
+    simp only [Run.balanceEvents, bind_ok_iff] at replayed
+    obtain ⟨prior, priorOk, rest⟩ := replayed
+    simp only [selected, ↓reduceIte, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at rest
+    obtain ⟨added, addedOk, rfl⟩ := rest
+    obtain ⟨whole, ones, twos⟩ := ih (Nat.lt_of_le_of_lt step.chainStep.fork_le early) selected
+      priorOk
+    have holds := (run_justified_separated (shared.append pre) genesis).1
+    obtain ⟨p', first, second, path, rfl, one, two, crossings, capped⟩ :=
+      intervalLoss_step_split step early holds caps addedOk i
+    have stepNet := Internal.Linked.append one two
+    -- Each withdrawal or request of the step reads a cap at least that of an earlier state.
+    have lift : ∀ p ∈ pre.balancePath, ∀ b, intervalLoss_CapsAfter i p b →
+        intervalLoss_CapsAfter i p (b ++ (first ++ second)) := by
+      intro p member b earlier e inside source u found
+      rcases List.mem_append.mp inside with old | new
+      · exact earlier e old source u found
+      · obtain ⟨w, read, le⟩ := pre.validatorCap_mono_of_mem_balancePath caps i member u found
+        obtain ⟨z, read', le'⟩ := capped e new source w read
+        exact ⟨z, read', UInt64.le_trans le le'⟩
+    -- After the state inside a slot, the step records only fork crossings.
+    have quiet : step.balancePath = [m, p', n] → intervalLoss_CapsAfter i p' second := by
+      intro mid e inside source
+      have crossing := crossings mid e inside
+      rcases source with source | source <;> rw [source] at crossing <;> cases crossing
+    have capsFirst : intervalLoss_CapsAfter i m first :=
+      intervalLoss_CapsAfter.sub (fun e h => List.mem_append_left _ h) capped
+    refine ⟨Internal.Linked.append whole stepNet, fun p member => ?_, fun p q sub => ?_⟩
+    · simp only [Run.balancePath, List.mem_append] at member
+      rcases member with member | member
+      · obtain ⟨a, b, split, toP, fromP, capsP⟩ := ones p member
+        exact ⟨a, b ++ (first ++ second), by rw [split, List.append_assoc], toP,
+          Internal.Linked.append fromP stepNet, lift p member b capsP⟩
+      · rcases path with ⟨path, rfl⟩ | path <;> rw [path] at member <;>
+          simp only [List.mem_cons, List.not_mem_nil, or_false] at member
+        · rcases member with rfl | rfl
+          · exact ⟨prior, first ++ second, rfl, whole, stepNet, capped⟩
+          · exact ⟨prior ++ (first ++ second), [], (List.append_nil _).symm,
+              Internal.Linked.append whole stepNet, Internal.Linked.nil i _,
+              intervalLoss_CapsAfter.nil i _⟩
+        · rcases member with rfl | rfl | rfl
+          · exact ⟨prior, first ++ second, rfl, whole, stepNet, capped⟩
+          · exact ⟨prior ++ first, second, (List.append_assoc _ _ _).symm,
+              Internal.Linked.append whole one, two, quiet path⟩
+          · exact ⟨prior ++ (first ++ second), [], (List.append_nil _).symm,
+              Internal.Linked.append whole stepNet, Internal.Linked.nil i _,
+              intervalLoss_CapsAfter.nil i _⟩
+    · simp only [Run.balancePath] at sub
+      obtain ⟨l₁, l₂, pair, left, right⟩ := List.sublist_append_iff.mp sub
+      rcases l₁ with _ | ⟨a, _ | ⟨b, rest⟩⟩
+      · -- Both states lie in the step.
+        simp only [List.nil_append] at pair
+        rw [← pair] at right
+        rcases path with ⟨path, rfl⟩ | path <;> rw [path] at right
+        · obtain ⟨rfl, rfl⟩ := intervalLoss_pair_two right
+          exact ⟨prior, first ++ second, [], by simp, whole, stepNet, capped⟩
+        · rcases intervalLoss_pair_three right with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
+          · exact ⟨prior, first, second, by simp, whole, one, capsFirst⟩
+          · exact ⟨prior, first ++ second, [], by simp, whole, stepNet, capped⟩
+          · exact ⟨prior ++ first, second, [], by simp, Internal.Linked.append whole one, two,
+              quiet path⟩
+      · -- The first state lies before the step and the second in it.
+        simp only [List.singleton_append, List.cons.injEq] at pair
+        obtain ⟨rfl, rfl⟩ := pair
+        have member := List.singleton_sublist.mp left
+        have inside := List.singleton_sublist.mp right
+        obtain ⟨a, b, split, toP, fromP, capsP⟩ := ones _ member
+        have later := lift _ member b capsP
+        rcases path with ⟨path, rfl⟩ | path <;> rw [path] at inside <;>
+          simp only [List.mem_cons, List.not_mem_nil, or_false] at inside
+        · rcases inside with rfl | rfl
+          · exact ⟨a, b, first ++ second, by simp [split], toP, fromP, capsP⟩
+          · exact ⟨a, b ++ (first ++ second), [], by simp [split], toP,
+              Internal.Linked.append fromP stepNet, later⟩
+        · rcases inside with rfl | rfl | rfl
+          · exact ⟨a, b, first ++ second, by simp [split], toP, fromP, capsP⟩
+          · exact ⟨a, b ++ first, second, by simp [split], toP,
+              Internal.Linked.append fromP one,
+              intervalLoss_CapsAfter.sub (fun e h => by simp only [List.mem_append] at h ⊢; tauto)
+                later⟩
+          · exact ⟨a, b ++ (first ++ second), [], by simp [split], toP,
+              Internal.Linked.append fromP stepNet, later⟩
+      · -- Both states lie before the step.
+        simp only [List.cons_append, List.cons.injEq] at pair
+        obtain ⟨rfl, rfl, empty⟩ := pair
+        obtain ⟨rfl, rfl⟩ := List.append_eq_nil_iff.mp empty.symm
+        obtain ⟨a', b', c', split, toP, toQ, capsP⟩ := twos _ _ left
+        exact ⟨a', b', c' ++ (first ++ second), by simp [split], toP, toQ, capsP⟩
+
+/-- A key recent at each event and never lowered by a slashing: its credits and debits are exact.
+
+Its escape credit and reference debit are then the balance changes of each event. -/
+private theorem intervalLoss_tracked {i : Nat} {events : List (BalanceEvent preset)}
+    (supported : ∀ event ∈ events, ∃ v, event.before.state.validators.data[i]? = some v ∧
+      (isActiveValidator v (getCurrentEpoch event.before.state) = true ∨
+        isActiveValidator v (getPreviousEpoch event.before.state) = true))
+    (slashings : ∀ event ∈ events, event.source = .slashings →
+      actualBalanceAt event.before i ≤ actualBalanceAt event.after i) :
+    ∀ e ∈ events, escapeCredit i e = coverageDelta false e.before e.after i ∧
+      referenceDebit i e = coverageDelta true e.before e.after i := by
+  intro e member
+  by_cases slashed : e.source = .slashings
+  · -- A slashing counts only as a slashing credit, and it lowers no balance of the key.
+    obtain ⟨debit, credit⟩ := Internal.reference_zero i e (.inl slashed)
+    have still := Nat.sub_eq_zero_of_le (slashings e member slashed)
+    simp [escapeCredit, slashingCredit, coverageDelta, slashed, debit, credit, still]
+  · -- Another event of a recent key counts its whole balance change.
+    obtain ⟨debit, credit⟩ := Internal.reference_live i e slashed (supported e member)
+    simp [escapeCredit, slashingCredit, coverageDelta, slashed, debit, credit]
+
 private theorem intervalLoss_effective_loss {g x y : ForkedBeaconState preset}
     (shared : Run config checks g x) (tail : Run config checks x y)
     (genesis : Genesis (config := config) (checks := checks) g)
     (caps : CapOrder preset) (aligned : MaxEffectiveBalancesAligned preset)
+    (early : y.fork < .glamsterdam) (high : Nat)
+    (endEpoch : (getCurrentEpoch y.state).toNat ≤ high + 1)
     (i : Nat) (v : Validator) (found : x.state.validators.data[i]? = some v)
     (activated : v.activationEpoch ≠ FAR_FUTURE_EPOCH)
-    (events : List (BalanceEvent preset))
-    (covered : ∀ p ∈ tail.balancePath,
-      actualBalanceAt x i ≤ actualBalanceAt p i + referenceDrop i events)
-    (risen : ∀ p ∈ tail.balancePath,
-      actualBalanceAt p i ≤ actualBalanceAt x i + balanceRise i events) :
+    (events : List (BalanceEvent preset)) (replayed : tail.balanceEvents high = .ok events)
+    (supported : ∀ event ∈ events, ∃ v, event.before.state.validators.data[i]? = some v ∧
+      (isActiveValidator v (getCurrentEpoch event.before.state) = true ∨
+        isActiveValidator v (getPreviousEpoch event.before.state) = true))
+    (slashings : ∀ event ∈ events, event.source = .slashings →
+      actualBalanceAt event.before i ≤ actualBalanceAt event.after i) :
     effectiveAt x i - effectiveAt y i ≤ keyLoss x i events := by
+  -- The escape drop of the key is its balance drop, so it covers every balance of the path.
+  have tracked := intervalLoss_tracked supported slashings
+  have covered : ∀ p ∈ tail.balancePath,
+      actualBalanceAt x i ≤ actualBalanceAt p i + escapeDrop i events := fun p member =>
+    (balance_le_add_balanceDrop tail early high endEpoch replayed i p member).trans
+      (Nat.add_le_add_left (runningDrop_mono fun e inside =>
+        ⟨(tracked e inside).2.ge, (tracked e inside).1.le⟩) _)
   have first := reachable_effective_alignment shared genesis aligned v
     (by simpa using Array.mem_of_getElem? found)
   obtain ⟨w, located, _⟩ := tail.registryLifecycle.validators i v found
@@ -3522,20 +3893,78 @@ private theorem intervalLoss_effective_loss {g x y : ForkedBeaconState preset}
   have bound := effective_loss_from_floor shared tail genesis caps increment i v found
     activated _ covered
   have rounded := intervalLoss_rounding (effectiveAt x i) (effectiveAt y i)
-    (effectiveAt x i + referenceDrop i events - actualBalanceAt x i) _ increment
+    (effectiveAt x i + escapeDrop i events - actualBalanceAt x i) _ increment
     (by simpa [effectiveAt, found] using first) (by simpa [effectiveAt, located] using last)
     (by omega)
   unfold keyLoss
   dsimp only
   split
-  · simpa [*] using rounded
+  · rename_i nothing
+    simpa [nothing] using rounded
   · split
-    · -- Inside both bands, the effective balance at `y` is the one at `x`.
+    · -- Inside the downward band and without an escape, the effective balance does not fall.
       rename_i inside
-      have kept := tail.effectiveAt_eq_of_balanceBand i v found activated
-        fun p member => ⟨by have := covered p member; omega,
-          (risen p member).trans inside.2⟩
-      omega
+      obtain ⟨band, calm⟩ := inside
+      have alignedX : effectiveAt x i % preset.EFFECTIVE_BALANCE_INCREMENT.toNat = 0 := by
+        simpa [effectiveAt, found] using first
+      have capX : effectiveAt x i ≤ (withdrawalMaxEffectiveBalance preset x.fork v).toNat := by
+        have capped := shared.effectiveBalance_capped genesis caps v (Array.mem_of_getElem? found)
+        simpa [effectiveAt, found] using UInt64.le_iff_toNat_le.mp capped
+      suffices kept : effectiveAt x i ≤ effectiveAt y i by omega
+      refine tail.effectiveAt_ge_of_noEscape caps i v found activated alignedX capX
+        (fun p member => by have := covered p member; omega) ?_
+      -- A rise above the upward threshold, then a fall below `E`, would be an escape.
+      intro p q sub peak ⟨u, atP, above⟩
+      refine Nat.le_of_not_lt fun below => calm ?_
+      obtain ⟨a, b, c, split, toP, toQ, capsP⟩ :=
+        (intervalLoss_run_split shared genesis caps high i tail early endEpoch replayed).2.2
+          p q sub
+      replace toP := toP.net
+      replace toQ := toQ.net
+      -- The balance changes from `p` to `q`, so some event lies between them.
+      have size : 0 < b.length := by
+        rcases b with _ | ⟨_, _⟩
+        · simp only [List.map_nil, List.sum_nil, Nat.add_zero] at toQ
+          omega
+        · simp
+      have sumCredit : ∀ l : List (BalanceEvent preset), (∀ e ∈ l, e ∈ events) →
+          (l.map (escapeCredit i)).sum =
+          (l.map fun e => coverageDelta false e.before e.after i).sum := fun l within =>
+        congrArg List.sum (List.map_congr_left fun e inside => (tracked e (within e inside)).1)
+      have sumDebit : ∀ l : List (BalanceEvent preset), (∀ e ∈ l, e ∈ events) →
+          (l.map (referenceDebit i)).sum =
+          (l.map fun e => coverageDelta true e.before e.after i).sum := fun l within =>
+        congrArg List.sum (List.map_congr_left fun e inside => (tracked e (within e inside)).2)
+      have inA : ∀ e ∈ a, e ∈ events := fun e h => by
+        rw [split]
+        exact List.mem_append_left _ (List.mem_append_left _ h)
+      have inAB : ∀ e ∈ a ++ b, e ∈ events := fun e h => by
+        rw [split]
+        exact List.mem_append_left _ h
+      have takeA : events.take a.length = a := by
+        rw [split]
+        simp
+      have takeAB : events.take (a.length + b.length - 1 + 1) = a ++ b := by
+        rw [split, Nat.sub_add_cancel (by omega), List.take_append_of_le_length (by simp)]
+        exact List.take_of_length_le (by simp)
+      unfold Escapes
+      refine ⟨a.length, a.length + b.length - 1, by omega, ?_, ?_, ?_, ?_⟩
+      · rw [split]
+        simp only [List.length_append]
+        omega
+      · rw [takeA, sumCredit a inA, sumDebit a inA]
+        omega
+      · rw [takeAB, sumCredit _ inAB, sumDebit _ inAB]
+        simp only [List.map_append, List.sum_append]
+        omega
+      · intro n e lo hi read source z located'
+        have middle : e ∈ b := by
+          rw [split, List.append_assoc, List.getElem?_append_right lo,
+            List.getElem?_append_left (by omega)] at read
+          exact List.mem_of_getElem? read
+        obtain ⟨z', located'', grows⟩ := capsP e middle source u atP
+        obtain rfl := Option.some.inj (located''.symm.trans located')
+        exact Nat.lt_of_lt_of_le above (UInt64.le_iff_toNat_le.mp grows)
     · rename_i positive _
       simpa [positive] using rounded
 
@@ -3544,19 +3973,23 @@ private theorem intervalLoss_effective_loss_prefix {g x a y : ForkedBeaconState 
     (post : Run config checks a y)
     (genesis : Genesis (config := config) (checks := checks) g)
     (caps : CapOrder preset) (aligned : MaxEffectiveBalancesAligned preset)
-    (high : Nat)
+    (early : y.fork < .glamsterdam) (high : Nat)
+    (endEpoch : (getCurrentEpoch a.state).toNat ≤ high + 1)
     (i : Nat) (v : Validator) (found : x.state.validators.data[i]? = some v)
     (activated : v.activationEpoch ≠ FAR_FUTURE_EPOCH)
     (events : List (BalanceEvent preset))
     (replayed : (pre.append post).balanceEvents high = .ok events)
-    (covered : ∀ prior, pre.balanceEvents high = .ok prior → ∀ p ∈ pre.balancePath,
-      actualBalanceAt x i ≤ actualBalanceAt p i + referenceDrop i prior)
-    (risen : ∀ prior, pre.balanceEvents high = .ok prior → ∀ p ∈ pre.balancePath,
-      actualBalanceAt p i ≤ actualBalanceAt x i + balanceRise i prior) :
+    (supported : ∀ prior, pre.balanceEvents high = .ok prior → ∀ event ∈ prior,
+      ∃ v, event.before.state.validators.data[i]? = some v ∧
+        (isActiveValidator v (getCurrentEpoch event.before.state) = true ∨
+          isActiveValidator v (getPreviousEpoch event.before.state) = true))
+    (slashings : ∀ prior, pre.balanceEvents high = .ok prior → ∀ event ∈ prior,
+      event.source = .slashings → actualBalanceAt event.before i ≤ actualBalanceAt event.after i) :
     effectiveAt x i - effectiveAt a i ≤ keyLoss x i events := by
   obtain ⟨prior, priorOk, initialEvents⟩ := pre.balanceEvents_prefix post high events replayed
   have bounded := intervalLoss_effective_loss shared pre genesis caps aligned
-    i v found activated prior (covered prior priorOk) (risen prior priorOk)
+    (Nat.lt_of_le_of_lt (fork_le_of_chainSteps post.chainSteps) early) high endEpoch
+    i v found activated prior priorOk (supported prior priorOk) (slashings prior priorOk)
   obtain ⟨rest, rfl⟩ := initialEvents
   exact bounded.trans (keyLoss_le_append x i prior rest)
 
@@ -3582,8 +4015,6 @@ private theorem intervalLoss_retained {g x y : ForkedBeaconState preset}
   have ⟨_, _, _, _, initialized⟩ := genesis
   have supported := intervalLoss_supported_events shared tail genesis early high
     endEpoch events replayed i.toNat v w found located active recent
-  have covered := intervalLoss_filtered_coverage tail early high endEpoch events replayed
-    i.toNat supported slashings
   have activated := Consensus.Internal.assigned_of_active active
   obtain ⟨last, lastFound, key⟩ := validators_getElem?_of_validatorKeys_prefix
       (validatorKeys_prefix_and_distinct_of_chainSteps tail.chainSteps).1 found
@@ -3597,8 +4028,7 @@ private theorem intervalLoss_retained {g x y : ForkedBeaconState preset}
     ← key, intervalLoss_recent_supported y early uniqueY
       i w located recent (by rw [key]; exact unslashed)]
   exact intervalLoss_effective_loss shared tail genesis caps aligned
-    i.toNat v found activated events covered
-    (balance_le_add_balanceRise tail early high endEpoch replayed i.toNat)
+    early high endEpoch i.toNat v found activated events replayed supported slashings
 
 /-- Before Gloas, a key active at `x` and active and unslashed at `y` loses at most its charge. -/
 theorem effectiveFall_le_keyLoss {g x y : ForkedBeaconState preset}
@@ -3618,14 +4048,12 @@ theorem effectiveFall_le_keyLoss {g x y : ForkedBeaconState preset}
   -- Every event finds the key active at its start, in its current or previous epoch.
   have supported := intervalLoss_supported_events shared tail genesis early high
     endEpoch events replayed i.toNat v w found located active (.inl activeY)
-  -- A key unslashed at `y` gains nothing from slashing events, so the drop covers every balance.
-  have covered := intervalLoss_filtered_coverage tail early high endEpoch events replayed
-    i.toNat supported fun event member source =>
+  -- A key unslashed at `y` loses nothing at a slashing event.
+  exact intervalLoss_effective_loss shared tail genesis caps aligned
+    early high endEpoch i.toNat v found (Consensus.Internal.assigned_of_active active) events
+    replayed supported fun event member source =>
       intervalLoss_event_nondebit shared tail genesis early high endEpoch events replayed
         i v w found located unslashed event member source
-  exact intervalLoss_effective_loss shared tail genesis caps aligned
-    i.toNat v found (Consensus.Internal.assigned_of_active active) events covered
-    (balance_le_add_balanceRise tail early high endEpoch replayed i.toNat)
 
 private theorem intervalLoss_departing {g x y : ForkedBeaconState preset}
     (shared : Run config checks g x) (tail : Run config checks x y)
@@ -3662,13 +4090,11 @@ private theorem intervalLoss_departing {g x y : ForkedBeaconState preset}
     (epochs x a pre) active unset
   have activated := Consensus.Internal.assigned_of_active active
   have bound := intervalLoss_effective_loss_prefix shared pre rest genesis caps aligned
-    high i.toNat v found activated events
+    early high lastEpoch i.toNat v found activated events
     (decomposed ▸ replayed) (fun prior priorOk =>
-      intervalLoss_filtered_coverage pre earlyA high lastEpoch prior priorOk i.toNat
-        (intervalLoss_supported_events shared pre genesis earlyA high lastEpoch
-          prior priorOk i.toNat v first found before active recent)
-        (slashings a pre rest decomposed prior priorOk))
-    (fun prior priorOk => balance_le_add_balanceRise pre earlyA high lastEpoch priorOk i.toNat)
+      intervalLoss_supported_events shared pre genesis earlyA high lastEpoch
+        prior priorOk i.toNat v first found before active recent)
+    (slashings a pre rest decomposed)
   have uniqueX := (validatorKeys_prefix_and_distinct_of_genesis_chainSteps initialized
       shared.chainSteps).2
   rw [effectiveWeight_at x.state uniqueX i.toNat v found]
