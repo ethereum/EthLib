@@ -2567,21 +2567,6 @@ private theorem queueWindow_unfold_pre (before : fork < .pectra) (config : Confi
   unfold pinTerms
   simp only [notGloas, notElectra, ↓reduceIte, ↓reduceDIte, Nat.add_zero, max_self]
 
-/-- The keys of the active validators are at most their number. -/
-private theorem referenceCount_le_activeCount (x : ForkedBeaconState preset) :
-    Apriori.referenceCount x ≤ activeCount x.state := by
-  classical
-  unfold Apriori.referenceCount activeKeys keysAt activeCount
-  exact (List.toFinset_card_le _).trans (List.length_filterMap_le _ _)
-
-/-- The count path from a larger start stays larger. -/
-private theorem countPath_start_mono (config : Config) {a b : ℕ} (le : a ≤ b) (t : ℕ) :
-    Apriori.activeCountPath config a t ≤ Apriori.activeCountPath config b t := by
-  induction t with
-  | zero => exact le
-  | succ t ih =>
-    exact Nat.add_le_add ih (max_le_max_left _ (Nat.div_le_div_right ih))
-
 /-- A state with a total of at most `wide` has an exit churn limit of at most the pin's. -/
 private theorem exitRate_le {fork' : Fork} {s : BeaconState preset fork'}
     (early : fork' < .glamsterdam) {rate : Gwei} (wide : ℕ)
@@ -2680,8 +2665,8 @@ theorem charges_le_queueWindow_pre {g : ForkedBeaconState preset}
     have path := Apriori.Internal.activeCount_le_countPath shared genesis
       (fromFin.append pre) uBefore
     have uEpoch' : (getCurrentEpoch u.state).toNat ≤ (getCurrentEpoch counted).toNat := uEpoch
-    refine path.trans ((countPath_start_mono config (Nat.add_le_add_right
-      (referenceCount_le_activeCount _) _) _).trans
+    refine path.trans ((Apriori.Internal.countPath_start_mono config (Nat.add_le_add_right
+      (Apriori.Internal.referenceCount_le_activeCount _) _) _).trans
         (Apriori.Internal.countPath_monotone _ _ ?_))
     change (getCurrentEpoch u.state).toNat - (getCurrentEpoch fin).toNat ≤ _
     omega

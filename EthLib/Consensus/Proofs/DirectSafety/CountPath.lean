@@ -53,6 +53,21 @@ theorem countPath_monotone (config : Config) (start : Nat) :
     Monotone (activeCountPath config start) :=
   monotone_nat_of_le_succ fun _ => Nat.le_add_right _ _
 
+/-- The count path from a larger start stays larger. -/
+theorem countPath_start_mono (config : Config) {a b : Nat} (le : a ≤ b) (t : Nat) :
+    activeCountPath config a t ≤ activeCountPath config b t := by
+  induction t with
+  | zero => exact le
+  | succ t ih =>
+    exact Nat.add_le_add ih (max_le_max_left _ (Nat.div_le_div_right ih))
+
+/-- The active keys at `x` are at most the active validators at `x`. -/
+theorem referenceCount_le_activeCount (x : ForkedBeaconState preset) :
+    referenceCount x ≤ activeCount x.state := by
+  classical
+  unfold referenceCount activeKeys keysAt activeCount
+  exact (List.toFinset_card_le _).trans (List.length_filterMap_le _ _)
+
 /-- The active validators at `x` are at most its active keys, since registry keys are distinct. -/
 theorem activeCount_le_refCount {g x : ForkedBeaconState preset}
     (shared : Run config checks g x) (genesis : Genesis (config := config) (checks := checks) g) :
