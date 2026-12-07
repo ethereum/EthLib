@@ -2392,7 +2392,7 @@ theorem earlier_charge (h : Setting config checks g split fin pulled anc counted
   obtain ⟨c0, c0Mem, c0Index, -⟩ :=
     Internal.Run.charge_of_exit pre aEarly i unset old foundA assigned
   obtain ⟨p, q, pre', step', post', cut', v, w, foundP, foundQ, unsetP, setQ, actP, amount, -⟩ :=
-    Internal.charge_activated (x := ⟨fork, split⟩) electra pre c0 (pre.departure_charge_site c0
+    Internal.charge_activated (x := ⟨fork, split⟩) h.altair pre c0 (pre.departure_charge_site c0
       c0Mem)
   rw [c0Index] at foundP foundQ
   have inTailC : c0 ∈ tailC.departureCharges := by

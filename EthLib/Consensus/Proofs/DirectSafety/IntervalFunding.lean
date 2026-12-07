@@ -5605,18 +5605,15 @@ end Internal
 
 end Apriori
 
-/-- Before Gloas, the deposit churn is at most the activation and exit churn of the total at `a`.
+/-- The six stages before the pending deposits keep the total active balance of the epoch's input.
 
-The pending deposits read it after six stages of the epoch, from the validators and slot of `a`. -/
-theorem depositChurn_le_activationExitChurn {a : ForkedBeaconState preset}
-    (aEarly : a.fork < .glamsterdam) (cached reset : BeaconState preset a.fork) {churn : Gwei}
-    -- The stages start from the validators and the slot of `a`.
+They start from the validators and the slot of `a`, at every fork. -/
+theorem depositStages_total_eq {a : ForkedBeaconState preset}
+    (cached reset : BeaconState preset a.fork)
     (validators : cached.validators = a.state.validators) (slot : cached.slot = a.state.slot)
     (trace : EpochTrace (EpochStage.action config checks)
-      [.justification, .inactivity, .rewards, .registry, .slashings, .eth1Reset] cached reset)
-    (churnOk : depositChurnLimit config reset = .ok churn) :
-    ∃ total, getTotalActiveBalance a.state = .ok total ∧
-      churn.toNat ≤ Apriori.activationExitChurn preset config total.toNat := by
+      [.justification, .inactivity, .rewards, .registry, .slashings, .eth1Reset] cached reset) :
+    getTotalActiveBalance reset = getTotalActiveBalance a.state := by
   -- The six stages keep activity at the current epoch and the effective balances.
   have kept : ActiveStep cached reset ∧ EffectiveKept cached reset ∧
       cached.validators.data.size ≤ reset.validators.data.size := by
@@ -5646,6 +5643,20 @@ theorem depositChurn_le_activationExitChurn {a : ForkedBeaconState preset}
   have cachedTotal := total_active_congr
     (ActiveKept.of_validators (congrArg (·.data) validators) _) cachedEpoch
     (effectiveKept_data (congrArg (·.data) validators))
+  exact resetTotal.trans cachedTotal
+
+/-- Before Gloas, the deposit churn is at most the activation and exit churn of the total at `a`.
+
+The pending deposits read it after six stages of the epoch, from the validators and slot of `a`. -/
+theorem depositChurn_le_activationExitChurn {a : ForkedBeaconState preset}
+    (aEarly : a.fork < .glamsterdam) (cached reset : BeaconState preset a.fork) {churn : Gwei}
+    -- The stages start from the validators and the slot of `a`.
+    (validators : cached.validators = a.state.validators) (slot : cached.slot = a.state.slot)
+    (trace : EpochTrace (EpochStage.action config checks)
+      [.justification, .inactivity, .rewards, .registry, .slashings, .eth1Reset] cached reset)
+    (churnOk : depositChurnLimit config reset = .ok churn) :
+    ∃ total, getTotalActiveBalance a.state = .ok total ∧
+      churn.toNat ≤ Apriori.activationExitChurn preset config total.toNat := by
   -- Before Gloas the deposit churn is the activation and exit churn.
   have notGloas : ¬ .glamsterdam ≤ a.fork := Nat.not_le_of_lt aEarly
   rw [depositChurnLimit_of_lt aEarly] at churnOk
@@ -5653,7 +5664,7 @@ theorem depositChurn_le_activationExitChurn {a : ForkedBeaconState preset}
     simpa only [exitChurnLimit, notGloas, ↓reduceIte] using churnOk
   obtain ⟨total, read⟩ := DirectSafety.exitChurnLimit_total aEarly exitOk
   refine ⟨total, ?_, Apriori.Internal.exit_rate_le_churn aEarly read exitOk⟩
-  rw [← cachedTotal, ← resetTotal]
+  rw [← depositStages_total_eq cached reset validators slot trace]
   exact read
 
 end

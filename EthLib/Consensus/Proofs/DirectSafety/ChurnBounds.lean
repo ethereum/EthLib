@@ -86,9 +86,11 @@ theorem mem_keysAt_epoch {fork : Fork} {state : BeaconState preset fork}
 
 /-- Distinct registry keys identify the boundary support with this epoch's exiting cohort.
 
-The boundary support is unslashed, so the exiting validator is unslashed too. -/
-theorem mem_boundary_iff {fork : Fork} (state : BeaconState preset fork)
-    (early : fork < .glamsterdam) (unique : PubkeysDistinct state)
+The boundary support is unslashed, so the exiting validator is unslashed too.
+
+Each position of the registry must fit 64 bits. -/
+theorem mem_boundary_iff_of_indexable {fork : Fork} (state : BeaconState preset fork)
+    (indexable : state.RegistryIndexable) (unique : PubkeysDistinct state)
     (key : Cryptography.Bls.BLSPubkey) :
     key ∈ recentKeys state \ activeKeys state ↔
       (∃ (i : Nat) (v : Validator), state.validators.data[i]? = some v ∧ v.pubkey = key ∧
@@ -106,7 +108,7 @@ theorem mem_boundary_iff {fork : Fork} (state : BeaconState preset fork)
       (by simpa [validatorKeys] using keys)
     subst j
     rfl
-  have member := mem_keysAt_epoch (state := state) early
+  have member := mem_keysAt_epoch_of_indexable indexable
   simp only [Finset.mem_sdiff, recentKeys, Finset.mem_filter, Finset.mem_union, activeKeys]
   constructor
   · rintro ⟨⟨current | previous, unslashed⟩, absent⟩
@@ -126,6 +128,19 @@ theorem mem_boundary_iff {fork : Fork} (state : BeaconState preset fork)
     have equal := sameValidator found other (same.trans keySame.symm)
     rw [← equal, inactive] at active
     cases active
+
+/-- Distinct registry keys identify the boundary support with this epoch's exiting cohort.
+
+The boundary support is unslashed, so the exiting validator is unslashed too. -/
+theorem mem_boundary_iff {fork : Fork} (state : BeaconState preset fork)
+    (early : fork < .glamsterdam) (unique : PubkeysDistinct state)
+    (key : Cryptography.Bls.BLSPubkey) :
+    key ∈ recentKeys state \ activeKeys state ↔
+      (∃ (i : Nat) (v : Validator), state.validators.data[i]? = some v ∧ v.pubkey = key ∧
+        v.activationEpoch.toNat < (getCurrentEpoch state).toNat ∧
+        v.exitEpoch.toNat = (getCurrentEpoch state).toNat) ∧ ¬ SlashedAt state key :=
+  mem_boundary_iff_of_indexable state
+    (BeaconState.RegistryWithinLimit.indexable (state.validators.bound early)) unique key
 
 /-- Boundary weight is at most the effective stake of the cohort exiting at this epoch.
 

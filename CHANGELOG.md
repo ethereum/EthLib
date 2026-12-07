@@ -9,6 +9,25 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, the drift of a branch from genesis is at most the a priori drift with the Gloas flag, on a supported branch with that flag, so also past Gloas (part of [#5627](https://github.com/ethereum/EthLib/issues/5627)).
+  `StateProducerWith` (new, `Consensus/Proofs/DirectSafety/Apriori/Contracts/Producers.lean`) states that on `SupportedWith gloas` the drift `stateDrift x y` is at most `driftWith gloas x high`, and `stateProducer_provedWith` (new, `Apriori/BlockFold.lean`) proves it for either flag; `gainWithoutPreviousOnly_le_gainBudgetWith` (new) bounds the gain by the flagged gain budget.
+  `aprioriGuardAtWith_iff_false_of_pre`, `driftWith_eq_false_of_pre` and `gainBudgetWith_eq_false_of_pre` (new, `Apriori/PreElectraFlag.lean`) state that before Electra the guard, the drift and the gain budget do not depend on the flag, and `SupportedWith.toFalse_of_pre` (new, `Apriori/Assembly.lean`) turns a supported branch from before Electra into one with the flag off.
+  `CommonLedgerWith`, `DerivedProducerWith`, `SelectedReleaseProducerWith` (new, `Apriori/Contracts/Producers.lean`), `SelectedInputsWith` (new, `Apriori/Assembly.lean`), `CumulativeFundingWith` and `SelectedCapacityWith` (new, `Apriori/Ownership.lean`) are the contracts on `SupportedWith gloas`; `StateProducerWith.toStateProducer`, `CommonLedgerWith.toCommonLedger`, `SelectedInputsWith.toSelectedInputs` and `SelectedReleaseProducerWith.toSelectedReleaseProducer` give the old contracts at `gloas = false`, and `SelectedInputs.toWith` and `SelectedReleaseProducer.toWith` the converse.
+  `commonLedger_provedWith`, `stateProducer_of_ledgerWith`, `gainWithoutPreviousOnly_le_gainBudgetWith_of`, `gainWithoutPreviousOnly_le_gainBudgetWith_of_block`, `stateProducer_of_blockWith`, `depositExits_provedWith`, `oldBoundary_leWith`, `selected_call_commonLedgerWith`, `derivedProducer_of_stateWith`, `selected_capacityWith`, `cumulativeFunding_boundWith`, `total_le_of_read`, `RoundLedgerWith.sourceFalling_of_firstDown`, `ReservedReplay.fresh_source_round_boundWith` and `ReservedReplay.release_roundingWith` (new) are its steps.
+  `recent_inactive_same_epoch_any_fork` (new, `DirectSafety/Cohorts.lean`), `run_queue_provenance_any_fork` (new, `Apriori/Reserved/Epoch.lean`), `consolidationSite_epoch_total_any_fork` (new, `Transition/DepartureQueue/Sites.lean`) and `endpointDemand_of_reserveCut_any_fork` (new) drop the premise that the branch ends before Gloas, and `mem_boundary_iff_of_indexable` (new, `DirectSafety/ChurnBounds.lean`) takes a registry with 64-bit positions in its place.
+  `depositStages_total_eq` (new, `DirectSafety/IntervalFunding.lean`) states that the deposit stages of an epoch keep the total active balance, and `depositChurn_le_exitChurnFor_of_stages` (new, `DirectSafety/GloasChurn.lean`) bounds the deposit churn by the exit churn with the flag.
+  The contracts, `stateProducer_provedWith` and their steps are in the namespace `DirectSafety.Apriori.Internal`; the public theorems of `DirectSafety/Apriori.lean` are unchanged.
+  Each previous name keeps its statement and follows from its new form.
+
+- In Lean, the Beacon API events `light_client_finality_update` and `light_client_optimistic_update` have a content rule.
+  `finalityUpdateEvent` and `optimisticUpdateEvent` (new, `Consensus/BeaconApi/LightClient.lean`) compare the latest update that the node knows before and after a change, each of its own fork.
+  An event comes when the finality or the optimistic update of the latest update changes, and carries the answer of its endpoint.
+  `finalityUpdateEvent_eq_none_iff` and `optimisticUpdateEvent_eq_none_iff` (new, `Consensus/Proofs/BeaconApi/LightClient.lean`) state when no event comes.
+  `finalityUpdateEvent_spec` and `optimisticUpdateEvent_spec` (new) show that an event carries the update of the latest update, with the version of its fork.
+  `finalityUpdateEvent_version` and `optimisticUpdateEvent_version` (new) show that this is the fork of the epoch of its attested header, when the update passes the check of its fork.
+  `finalityUpdateEvent_ne_error` and `optimisticUpdateEvent_ne_error` (new) show that the events never fail.
+  `checkUpdateFork_fork` (new) states that an update that passes the check of its fork has the fork of the epoch of its attested header.
+
 - In Lean, the guard of the a priori drift bound holds for every shorter window from the same state, and under the guard of the longer window the a priori drift grows with the end of the window (for [#2059](https://github.com/ethereum/EthLib/issues/2059)).
   `aprioriGuardAtWith_anti` and `driftWith_mono` (new, `Consensus/Proofs/DirectSafety/Apriori/BoundMono.lean`) state this for either value of the Gloas flag, and `aprioriGuardAt_anti` and `drift_mono` (new) without Gloas: for `high ≤ high'`, the guard at `high'` gives the guard at `high`, and then the drift at `high` is at most the drift at `high'`.
 
@@ -2298,6 +2317,21 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, a chain step assigns an exit only to a validator activated by the step's start epoch from Altair, no longer only from Electra (part of [#2056](https://github.com/ethereum/EthLib/issues/2056)).
+  `ChainStep.exit_assigned_activated` (`Consensus/Proofs/Transition/ActiveKept.lean`) takes `.altair ≤ forked.fork` instead of `.pectra ≤ forked.fork`: before Electra the registry updates eject only active validators, and the upgrades from Altair keep every exit epoch.
+  `PinDrift.Internal.charge_activated` (`Consensus/Proofs/ForkChoice/FastConfirmation/PinDriftBound/BalanceBounds.lean`) takes `.altair ≤ x.fork` instead of `.pectra ≤ x.fork`.
+
+- In Lean, the count of the keys that a deposit credits on C's run, in the fast confirmation rule's pin drift, holds from Altair to before Gloas, and before Electra it counts the block deposits (part of [#2056](https://github.com/ethereum/EthLib/issues/2056)).
+  `PinDrift.Internal.depPre_pos_scan` (`Consensus/Proofs/ForkChoice/FastConfirmation/PinDriftBound/Setting.lean`) takes `fork < .glamsterdam` in place of the pin drift's setting, drops its premises `.pectra ≤ fork` and on the run's last epoch, and concludes that the deposit scan of the epoch passes plus the block-deposit scan `topUpScan` is positive.
+  `PinDrift.Internal.deposit_scan_card_le` and `PinDrift.Internal.whist_count` (`PinDriftBound/Whistleblower.lean`) read that sum of scans for their keys and bound them by `depthFin` times the pin's `depositRecipients`, instead of `MAX_PENDING_DEPOSITS_PER_EPOCH`; `whist_count` drops its premises `.pectra ≤ fork` and on the run's last epoch.
+
+- In Lean, the count of the keys that the fast confirmation rule's pin drift credits holds from Altair, and before Electra it counts the keys that a block deposit credits (part of [#2056](https://github.com/ethereum/EthLib/issues/2056)).
+  `PinDrift.Internal.block_gross_keys`, `PinDrift.Internal.block_step_gross_keys`, `PinDrift.Internal.credited_piece`, `PinDrift.Internal.credited_pieces_seated` and `PinDrift.Internal.credited_pieces` (`Consensus/Proofs/ForkChoice/FastConfirmation/PinDriftBound/Setting.lean`) take `.altair ≤ fork` instead of `.pectra ≤ fork`; the conclusion of `block_gross_keys` leaves deposit events out.
+  `PinDrift.Internal.credited_keys_le` (same file) and `PinDrift.Internal.credited_slots_le` (`PinDriftBound/CreditBudgets.lean`) drop their premise `.pectra ≤ fork`, add the block-deposit scan `topUpScan` to the keys they count, and read the pin's `depositRecipients` instead of `MAX_PENDING_DEPOSITS_PER_EPOCH`.
+  `PinDrift.Internal.credited_classes_le` (same file), which drops `.pectra ≤ fork` too, and `PinDrift.Internal.slack_le` (`PinDriftBound/Whistleblower.lean`) read `depositRecipients` likewise.
+  `PinDrift.Internal.slotDeposit_zero_pre` (new, `Setting.lean`) states that no pending-deposit pass of a run before Electra credits a key.
+  `PinDrift.Internal.creditedKey_of_electra` (`PinDriftBound/CreditBudgets.lean`) is removed; `PinDrift.Internal.seat_union_card`, `PinDrift.Internal.debit_keys_le` and `PinDrift.Internal.deposit_scan_card_le` drop their unused premise `.pectra ≤ fork`.
+
 - In Lean, the head event reads its payload status and its version from the fork of its head block, no longer from the fork of the store.
   The Beacon API asks a head block before Gloas to read `full`.
   Before this fix, a Fulu head in a Gloas store could read `empty` or `pending`.
@@ -2323,6 +2357,10 @@ Not yet released.
   `PinDrift.Internal.topUpC_eq_or_pre` (new, same file) states that the cut block deposits of a run are its uncut ones, or `MAX_EFFECTIVE_BALANCE` on a run that starts before Electra.
   In the second case, on a run that stays before Electra, the cap bounds the key's effective balance (`effective_le_max_pre`), so a bound that charges `topUpC` holds at once.
   The ceiling of a key that rises on C's run, of a key created there, and of a created key whose exit C's run starts read the block deposits this way.
+
+- In Lean, `CumulativeFunding` and `SelectedCapacity` (`Consensus/Proofs/DirectSafety/Apriori/Ownership.lean`) are now abbreviations of `CumulativeFundingWith false` and `SelectedCapacityWith false`.
+
+- In Lean, the now-unused fork premise of `recent_inactive_same_epoch` (`Consensus/Proofs/DirectSafety/Cohorts.lean`), `run_queue_provenance` (`Apriori/Reserved/Epoch.lean`) and `endpointDemand_of_reserveCut` (`Apriori/Assembly.lean`) is named `_early`, so a caller that passes it by name must use the new name; its type is unchanged.
 
 - In Lean, `NewCohortAllocation` (`Consensus/Proofs/DirectSafety/Apriori/Contracts/Cohorts.lean`) is now an abbreviation of `NewCohortAllocationWith false`, so its constructor and fields are named `NewCohortAllocationWith.mk` and `NewCohortAllocationWith.<field>`; statements that mention `NewCohortAllocation` keep their text.
 

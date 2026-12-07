@@ -222,7 +222,7 @@ private theorem charge_start_at
   -- the key is active at the charge, so it is in the registry at the start of the epoch
   obtain ⟨v, w, found, later, unset, assigned⟩ := Internal.charge_exits step charged
   have far := unset v found
-  have activated := step.chainStep.exit_assigned_activated aElectra
+  have activated := step.chainStep.exit_assigned_activated (Nat.le_trans (by decide) aElectra)
     found later far assigned
   have activeA : isActiveAt a.state (getCurrentEpoch a.state) i = true := by
     refine isActiveAt_eq_true_iff.mpr ⟨v, found, ?_⟩
@@ -1890,8 +1890,9 @@ private theorem created_slots_le (h : Setting config checks g split fin pulled a
               isActiveAt counted (getCurrentEpoch counted) v.toNat = true)).card :=
     Finset.card_image_of_injOn fun a _ b _ same => UInt64.toNat_inj.mp same
   rw [← image]
-  refine Internal.deposit_scan_card_le h electra tailC (getCurrentEpoch counted).toNat _ fun i hi
-      => ?_
+  rw [← Internal.depositRecipients_of_electra config pulled anc fin electra]
+  refine Internal.deposit_scan_card_le h tailC (getCurrentEpoch counted).toNat _ fun i hi
+      => Nat.lt_of_lt_of_le ?_ (Nat.le_add_right _ _)
   obtain ⟨v, hv, rfl⟩ := Finset.mem_image.mp hi
   rcases Finset.mem_union.mp hv with inK6 | inCS
   · obtain ⟨member, beyond⟩ := Finset.mem_filter.mp inK6
@@ -1981,7 +1982,7 @@ private theorem whist_created (h : Setting config checks g split fin pulled anc 
   obtain ⟨c, cMember, cIndex, -⟩ := Internal.Run.charge_of_exit tailC h.early i unset _
     foundC exitAssigned
   obtain ⟨a, b, pre, step, post, -, vv, ww, found, foundB, -, set, activated, -, -⟩ :=
-    Internal.charge_activated (x := ⟨fork, split⟩) electra tailC c (tailC.departure_charge_site c
+    Internal.charge_activated (x := ⟨fork, split⟩) h.altair tailC c (tailC.departure_charge_site c
       cMember)
   rw [cIndex] at found foundB
   obtain ⟨wc, foundWc, lifeB⟩ := post.registryLifecycle.validators i ww foundB
@@ -2030,7 +2031,6 @@ An exited key's shared credit is a gross credit of that run, and the key is no p
 
 The seats of one run are the committees of the periods from the finalized state's to R's. -/
 private theorem whist_seat (h : Setting config checks g split fin pulled anc counted V)
-    (electra : .pectra ≤ fork)
     (fromFin : Run config checks ⟨fork, fin⟩ ⟨fork, split⟩)
     (tail : Run config checks ⟨fork, split⟩ ⟨fork, pulled⟩) (high : ℕ)
     {events : List (BalanceEvent preset)} (replayed : tail.balanceEvents high = .ok events)
@@ -2061,7 +2061,7 @@ private theorem whist_seat (h : Setting config checks g split fin pulled anc cou
       (Internal.Setting.delay h) high ((getCurrentEpoch pulled).toNat /
           max 1 preset.EPOCHS_PER_SYNC_COMMITTEE_PERIOD.toNat -
         (getCurrentEpoch fin).toNat / max 1 preset.EPOCHS_PER_SYNC_COMMITTEE_PERIOD.toNat)
-      toFin (fromFin.append tail) electra
+      toFin (fromFin.append tail) h.altair
       (by rw [hP]; exact periods)
   rw [hP] at cardS
   -- the keys with a band hold a seat of the run
@@ -2328,8 +2328,10 @@ private theorem flow_whist (h : Setting config checks g split fin pulled anc cou
             (PARTICIPATION_FLAG_WEIGHTS.map (·.toNat)).sum / WEIGHT_DENOMINATOR.toNat ∧
       ∀ keys : Finset ValidatorIndex, ∑ v ∈ keys, Internal.whistC tailC highC v.toNat ≤ WB := by
   classical
-  have count := Internal.whist_count h electra tailC highC endEpochC replayedC
-    (whist_created h electra fromFin high endEpoch replayedF tailC highC endEpochC replayedC)
+  have count := Internal.whist_count h tailC highC replayedC fun i member =>
+    Nat.lt_of_lt_of_le
+      (whist_created h electra fromFin high endEpoch replayedF tailC highC endEpochC replayedC i
+        member) (Nat.le_add_right _ _)
   set t := pinTerms config pulled anc fin with ht
   have hdf : t.depthFin = (getCurrentEpoch pulled).toNat + 2 - (getCurrentEpoch fin).toNat := rfl
   have inc_pos := h.bands.1
@@ -2352,6 +2354,7 @@ private theorem flow_whist (h : Setting config checks g split fin pulled anc cou
   have hR : t.depositRecipients = MPD := by
     rw [ht]
     exact Internal.depositRecipients_of_electra config pulled anc fin electra
+  rw [hR] at count
   set Y := D0 + t.consolidationsX + t.depth * t.proposerCredit +
     t.depthFin * t.syncProposer + t.depth * slots * SCS * env + t.depthFin * slots * SCS * env
     with hY
@@ -2386,10 +2389,11 @@ private theorem flow_whist (h : Setting config checks g split fin pulled anc cou
       rw [hT1] at inT1
       exact (Finset.mem_filter.mp inT1).2)
     (fun i member => Nat.eq_zero_of_not_pos (Finset.mem_filter.mp member).2) _ _
-    (whist_seat h electra fromFin tail high replayed replayedF _)
+    (whist_seat h fromFin tail high replayed replayedF _)
     (whist_units h electra fromFin tail high endEpoch replayed replayedF tailC highC endEpochC
         replayedC _
       subT)
+  rw [hR] at slackT
   have ub : preset.upwardBand * slots' ≤ 2 * (slots' * inc) := by
     have up := h.facts.upward
     have quarter := h.facts.quarterBand

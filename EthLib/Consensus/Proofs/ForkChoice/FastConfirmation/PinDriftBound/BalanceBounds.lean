@@ -2292,7 +2292,7 @@ theorem lowB_intro (config : Config)
 The hypothesis `site` is the split of the run at the step that assigns the charged exit.
 
 The transition can assign an exit only after activation has been assigned. -/
-theorem charge_activated {x y : ForkedBeaconState preset} (electra : .pectra ≤ x.fork)
+theorem charge_activated {x y : ForkedBeaconState preset} (altair : .altair ≤ x.fork)
     (tail : Run config checks x y) (charge : DepartureCharge)
     (site : ∃ a b, ∃ pre : Run config checks x a, ∃ step : Step config checks a b,
       ∃ post : Run config checks b y, (pre.snoc step).append post = tail ∧
@@ -2309,7 +2309,7 @@ theorem charge_activated {x y : ForkedBeaconState preset} (electra : .pectra ≤
   obtain ⟨a, b, pre, step, post, split, v, w, found, later, unset, set, amount, epoch⟩ := site
   exact ⟨a, b, pre, step, post, split, v, w, found, later, unset, set,
     step.chainStep.exit_assigned_activated
-      (Nat.le_trans electra (fork_le_of_chainSteps pre.chainSteps))
+      (Nat.le_trans altair (fork_le_of_chainSteps pre.chainSteps))
       found later unset set, amount, epoch⟩
 
 /-- A charged key activated at the finalized state, and by R's epoch at C, is active at R.

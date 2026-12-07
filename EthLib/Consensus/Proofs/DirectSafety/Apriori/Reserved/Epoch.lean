@@ -2081,10 +2081,9 @@ The history starts from the initial tags of `x`'s queue, whose entries are that 
 Each recorded event of the run has the registry lifecycle from `x` to its state.
 
 So each event keeps the provenance. -/
-theorem run_queue_provenance {g x outer : ForkedBeaconState preset}
+theorem run_queue_provenance_any_fork {g x outer : ForkedBeaconState preset}
     (shared : Run config checks g x) (pre : Run config checks x outer)
     (genesis : Genesis (config := config) (checks := checks) g)
-    (early : outer.fork < .glamsterdam)
     (endEpoch : (getCurrentEpoch outer.state).toNat ≤ high + 1)
     {events : List (BalanceEvent preset)} (replayed : pre.balanceEvents high = .ok events)
     (electraX : .pectra ≤ x.fork)
@@ -2097,7 +2096,8 @@ theorem run_queue_provenance {g x outer : ForkedBeaconState preset}
       (x.state.validators.data[c.sourceIndex.toNat]?).all (·.exitEpoch == FAR_FUTURE_EPOCH) := by
   refine (history.counters_provenance prior).2
     (fun e member =>
-      (replay_event_provenance shared pre genesis early high endEpoch events replayed e member).1)
+      (replay_event_provenance_any_fork shared pre genesis high endEpoch events replayed e
+        member).1)
     ?_
   -- The initial tags carry exactly the entries of `x`'s queue.
   intro c member
@@ -2106,6 +2106,29 @@ theorem run_queue_provenance {g x outer : ForkedBeaconState preset}
   simpa only [pendingQueue, electraX, ↓reduceDIte] using
     (by simpa [Function.comp_def] using member : c ∈
           (x.state.pendingConsolidations electraX).data.toList)
+
+/-- The queue provenance at the end of the run's replay history from `x`.
+
+The history starts from the initial tags of `x`'s queue, whose entries are that queue.
+
+Each recorded event of the run has the registry lifecycle from `x` to its state.
+
+So each event keeps the provenance. -/
+theorem run_queue_provenance {g x outer : ForkedBeaconState preset}
+    (shared : Run config checks g x) (pre : Run config checks x outer)
+    (genesis : Genesis (config := config) (checks := checks) g)
+    (_early : outer.fork < .glamsterdam)
+    (endEpoch : (getCurrentEpoch outer.state).toNat ≤ high + 1)
+    {events : List (BalanceEvent preset)} (replayed : pre.balanceEvents high = .ok events)
+    (electraX : .pectra ≤ x.fork)
+    (history : ReservedReplay (config := config) (checks := checks) x high rounding
+      start startEpoch finish finishEpoch eventPosition paymentPosition callPosition events
+      (initialTags (x.state.pendingConsolidations electraX).data.toList) queue
+      payments allocations calls before after)
+    (prior : OwnershipBefore eventPosition paymentPosition before) :
+    ∀ c ∈ queue.map (·.entry), c ∈ pendingQueue x ∨
+      (x.state.validators.data[c.sourceIndex.toNat]?).all (·.exitEpoch == FAR_FUTURE_EPOCH) :=
+  run_queue_provenance_any_fork shared pre genesis endEpoch replayed electraX history prior
 
 end
 

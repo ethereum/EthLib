@@ -94,6 +94,47 @@ def SelectedReleaseProducer : Prop :=
     (allocations.map (·.sourceRound)).sum ≤ roundingBudget (config := config) x high ∧
     (allocations.map (·.baseline)).sum ≤ (selected.map (·.amount)).sum +
         roundingBudget (config := config) x high
+/-- The release of the selected consolidation payments, after Electra.
+
+The branch is supported with the Gloas flag `gloas`, and the budgets are those of the flag. -/
+def SelectedReleaseProducerWith (gloas : Bool) : Prop :=
+  ∀ (shared : Run config checks g x) (tail : Run config checks x y) high,
+  SupportedWith gloas shared tail high → 2 ≤ preset.SLOTS_PER_EPOCH.toNat →
+  ∀ events, tail.balanceEvents high = .ok events →
+  ∀ electra : .pectra ≤ x.fork, ∀ selected payments tags,
+  ActualPaymentCoverage events payments (x.state.pendingConsolidations electra).data.toList →
+  SelectedPayments (preset := preset) selected payments tags →
+  ∀ final consumed calls,
+  FreshPaymentCoverage (config := config) events
+    (initialTags (x.state.pendingConsolidations electra).data.toList)
+    final consumed tags payments calls →
+  FreshTags (config := config) (consumed ++ final) calls →
+  ∀ ledger : RoundLedgerWith gloas tail high,
+  ∃ allocations : List OwnedRelease, ∃ before after : Ownership,
+  ∃ tokens : BLSPubkey → Finset TokenOrigin,
+    OwnedInitial x high before ∧
+    (∃ allPayments allAllocations,
+      ReservedReplay (checks := checks) x high
+        (fun i => if i ∈ ledger.sourceFalling then preset.EFFECTIVE_BALANCE_INCREMENT.toNat else 0)
+        x (getCurrentEpoch x.state) y (getCurrentEpoch y.state) 0 0 0 events
+        (initialTags (x.state.pendingConsolidations electra).data.toList) final
+        allPayments allAllocations calls before after ∧
+      let fresh := (allPayments.zip allAllocations).filter fun pair =>
+        pair.1.1.tag.isFresh
+      payments = fresh.map (fun pair => pair.1.2) ∧ allocations = fresh.map Prod.snd) ∧
+    CumulativeFundingWith (config := config) gloas x y high events selected allocations before
+      after ∧
+    TerminalAllocation x y after tokens ∧
+    Nonempty (NewCohortAllocationWith gloas tail high ledger after tokens) ∧
+    Nonempty (ScheduledAllocation x y high) ∧
+    EndpointDemand x y after ∧ after.issued.card ≤ gainBudgetWith (config := config) gloas x high ∧
+    ReleasePartition selected payments allocations ∧
+    (∀ j : Fin allocations.length, ∃ p, payments[j.val]? = some p ∧
+      allocations[j].sourceRound =
+        if p.source ∈ ledger.sourceFalling then preset.EFFECTIVE_BALANCE_INCREMENT.toNat else 0) ∧
+    (allocations.map (·.sourceRound)).sum ≤ roundingBudgetWith (config := config) gloas x high ∧
+    (allocations.map (·.baseline)).sum ≤ (selected.map (·.amount)).sum +
+        roundingBudgetWith (config := config) gloas x high
 def PenaltyProducer : Prop := ∀ (shared : Run config checks g x) (tail : Run config checks x y)
   high, Supported shared tail high → 2 ≤ preset.SLOTS_PER_EPOCH.toNat →
   ∀ events, tail.balanceEvents high = .ok events →
@@ -465,16 +506,25 @@ theorem retainedFundingPotential_effective_updates {fork : Fork}
     obtain rfl : w = { v with effectiveBalance := effective } :=
       Option.some.inj (read.symm.trans located)
     simpa only [isActiveValidator, epoch] using id
+/-- A read total active balance is at most a bound on the increment and on the active stake. -/
+theorem total_le_of_read
+    {u : ForkedBeaconState preset} {total : Gwei} {bound : Nat}
+    (read : getTotalActiveBalance u.state = .ok total)
+    (unit : preset.EFFECTIVE_BALANCE_INCREMENT.toNat ≤ bound)
+    (stake : (∑ i ∈ (getActiveValidatorIndices u.state (getCurrentEpoch u.state)).toFinset,
+      effectiveAt u i.toNat) ≤ bound) :
+    total.toNat ≤ bound := by
+  obtain ⟨_, _, value⟩ := getTotalBalance_ok_iff_stake.mp (getTotalActiveBalance_ok read)
+  rw [value]
+  exact max_le unit stake
 theorem total_le_ceiling_of_read
     {u : ForkedBeaconState preset} {total : Gwei}
     (read : getTotalActiveBalance u.state = .ok total)
     (unit : preset.EFFECTIVE_BALANCE_INCREMENT.toNat ≤ stakeCeilingAt config x high t)
     (stake : (∑ i ∈ (getActiveValidatorIndices u.state (getCurrentEpoch u.state)).toFinset,
       effectiveAt u i.toNat) ≤ stakeCeilingAt config x high t) :
-    total.toNat ≤ stakeCeilingAt config x high t := by
-  obtain ⟨_, _, value⟩ := getTotalBalance_ok_iff_stake.mp (getTotalActiveBalance_ok read)
-  rw [value]
-  exact max_le unit stake
+    total.toNat ≤ stakeCeilingAt config x high t :=
+  total_le_of_read read unit stake
 /-- The debits of the new cohort fit the partials, the slack, the penalties and the rounding.
 
 The penalties of the branch must fit the envelope of the Gloas flag `gloas`. -/
@@ -778,6 +828,19 @@ def ScheduledBoundaryProducerWith (gloas : Bool) : Prop :=
 def StateProducer : Prop := ∀ (shared : Run config checks g x) (tail : Run config checks x y)
   high, Supported shared tail high → 2 ≤ preset.SLOTS_PER_EPOCH.toNat →
     stateDrift x y ≤ drift (config := config) x high
+/-- The drift of a supported branch is at most the a priori drift of its window.
+
+The branch is supported with the Gloas flag `gloas`, and the drift is that of the flag. -/
+def StateProducerWith (gloas : Bool) : Prop :=
+  ∀ (shared : Run config checks g x) (tail : Run config checks x y) high,
+    SupportedWith gloas shared tail high → 2 ≤ preset.SLOTS_PER_EPOCH.toNat →
+    stateDrift x y ≤ driftWith (config := config) gloas x high
+/-- The drift producer with the Gloas flag off gives the drift producer. -/
+theorem StateProducerWith.toStateProducer
+    (producer : StateProducerWith (config := config) (checks := checks) (g := g) (x := x)
+      (y := y) false) :
+    StateProducer (config := config) (checks := checks) (g := g) (x := x) (y := y) :=
+  fun shared tail high supported => producer shared tail high supported.toWith
 def DerivedProducer : Prop :=
   ∀ (_shared : Run config checks g x) (tail : Run config checks x y),
   Genesis (config := config) (checks := checks) g → Parameters preset → CapOrder preset →
@@ -789,6 +852,28 @@ def CommonLedger : Prop := ∀ (shared : Run config checks g x) (tail : Run conf
   high, Supported shared tail high → 2 ≤ preset.SLOTS_PER_EPOCH.toNat → ∀ cutoff,
     exitedBefore x cutoff ∩ recentKeys y.state = ∅ → cutoff ≤ high + 1 →
     stateDrift x y + 2 * commonSlashed x y (exitedBefore x cutoff) ≤ drift (config := config) x high
+/-- The derived envelope of a branch is at most the a priori drift of its window.
+
+It assumes that with the Gloas flag `gloas` off the branch ends before Gloas.
+
+It assumes that from Gloas the registry at its end has at most `2^40` keys. -/
+def DerivedProducerWith (gloas : Bool) : Prop :=
+  ∀ (_shared : Run config checks g x) (tail : Run config checks x y),
+  Genesis (config := config) (checks := checks) g → Parameters preset → CapOrder preset →
+  MaxEffectiveBalancesAligned preset → 2 ≤ preset.SLOTS_PER_EPOCH.toNat →
+  (gloas = false → y.fork < .glamsterdam) →
+  (.glamsterdam ≤ y.fork → y.state.validators.data.size ≤ 2 ^ 40) → ∀ high,
+    (getCurrentEpoch x.state).toNat ≤ high + 1 → aprioriGuardAtWith config gloas x high →
+    derivedDrift high tail ≤ driftWith (config := config) gloas x high
+/-- The common ledger of a supported branch, at every cutoff that its end does not reach.
+
+The branch is supported with the Gloas flag `gloas`, and the drift is that of the flag. -/
+def CommonLedgerWith (gloas : Bool) : Prop :=
+  ∀ (shared : Run config checks g x) (tail : Run config checks x y) high,
+    SupportedWith gloas shared tail high → 2 ≤ preset.SLOTS_PER_EPOCH.toNat → ∀ cutoff,
+    exitedBefore x cutoff ∩ recentKeys y.state = ∅ → cutoff ≤ high + 1 →
+    stateDrift x y + 2 * commonSlashed x y (exitedBefore x cutoff) ≤
+      driftWith (config := config) gloas x high
 def ReducedIdentity (x y : ForkedBeaconState preset) (c : Finset BLSPubkey) : Prop :=
   c ⊆ unslashedKeys x.state → c ∩ recentKeys y.state = ∅ →
     reducedDrift x y c + 2 * (Models.stake (effectiveWeight x.state) c - commonSlashed x y c) =

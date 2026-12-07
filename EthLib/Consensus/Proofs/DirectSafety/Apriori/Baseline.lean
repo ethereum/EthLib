@@ -429,10 +429,10 @@ theorem originalDown_slot {x m n : ForkedBeaconState preset}
     omega
 
 /-- A key whose exit a step assigns, after a first drop, is a source-falling key. -/
-theorem RoundLedger.sourceFalling_of_firstDown
+theorem RoundLedgerWith.sourceFalling_of_firstDown {gloas : Bool}
     {g x y m n : ForkedBeaconState preset} {high : Nat} {tail : Run config checks x y}
-    (ledger : RoundLedger tail high) (shared : Run config checks g x)
-    (supported : Supported shared tail high)
+    (ledger : RoundLedgerWith gloas tail high) (shared : Run config checks g x)
+    (supported : SupportedWith gloas shared tail high)
     (delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
     (pre : Run config checks x m) (step : Step config checks m n)
     (rest : Run config checks n y) (split : (pre.snoc step).append rest = tail)
@@ -460,9 +460,6 @@ theorem RoundLedger.sourceFalling_of_firstDown
   obtain ⟨_, _, _, next, assigning, remaining, split₂, _, v', w', atStop, atNext, unset',
     assigned', _⟩ := selected
   have caps := supported.2.2.1
-  have early : (ledger.stops i).state.fork < .glamsterdam :=
-    Nat.lt_of_le_of_lt (fork_le_of_chainSteps (ledger.stops i).post.chainSteps)
-      supported.2.2.2.2.1
   -- The key is unslashed at its stop state, since its exit is still FAR there.
   have clean : v'.slashed = false := by
     cases flag : v'.slashed
@@ -491,6 +488,21 @@ theorem RoundLedger.sourceFalling_of_firstDown
   refine (ledger.exactSourceCarrier i).mpr ⟨(Array.getElem?_eq_some_iff.mp initialFound).1,
     reference, ?_, firstDown⟩
   simp [atStop, clean]
+
+/-- A key whose exit a step assigns, after a first drop, is a source-falling key. -/
+theorem RoundLedger.sourceFalling_of_firstDown
+    {g x y m n : ForkedBeaconState preset} {high : Nat} {tail : Run config checks x y}
+    (ledger : RoundLedger tail high) (shared : Run config checks g x)
+    (supported : Supported shared tail high)
+    (delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
+    (pre : Run config checks x m) (step : Step config checks m n)
+    (rest : Run config checks n y) (split : (pre.snoc step).append rest = tail)
+    (i : Nat) (v w : Validator) (before : m.state.validators.data[i]? = some v)
+    (after : n.state.validators.data[i]? = some w)
+    (unset : v.exitEpoch = FAR_FUTURE_EPOCH) (assigned : w.exitEpoch ≠ FAR_FUTURE_EPOCH)
+    (reference : NewReference x i) (drop : FirstDown pre i) : i ∈ ledger.sourceFalling :=
+  RoundLedgerWith.sourceFalling_of_firstDown ledger shared supported.toWith delay pre step rest
+    split i v w before after unset assigned reference drop
 
 /-- This is the assignment premise of the reserved replay of one consolidation request.
 
