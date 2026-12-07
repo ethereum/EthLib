@@ -4836,7 +4836,6 @@ private theorem intervalGain_active_path {g x y : ForkedBeaconState preset}
       shared.chainSteps).2
   have uniqueY := (validatorKeys_prefix_and_distinct_of_genesis_chainSteps initialized
       (shared.append tail).chainSteps).2
-  have gloas : y.fork < .glamsterdam := Nat.lt_trans early (by decide)
   have capped := (shared.append tail).effectiveBalance_capped genesis caps
   have allKeys : gaining x y ≤ ∑ k ∈ activeKeys x.state,
       (effectiveWeight y.state k - effectiveWeight x.state k) := by
