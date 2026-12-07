@@ -85,7 +85,9 @@ private theorem exitFloor_add_slack (h : Setting config checks g split fin pulle
         (pinTerms config pulled anc fin).exitFloor := rfl
   omega
 
-/-- A key that is not yet activated at the finalized state and has a small charge loses seats. -/
+/-- A key that is not yet activated at the finalized state and has a small charge loses seats.
+
+Before Electra a due charge is priced at the cap, so no charge is small and the case is empty. -/
 private theorem pending_key_claim (h : Setting config checks g split fin pulled anc counted V)
     (fromFin : Run config checks ⟨fork, fin⟩ ⟨fork, split⟩)
     (tailC : Run config checks ⟨fork, split⟩ ⟨fork, counted⟩)
@@ -132,7 +134,12 @@ private theorem pending_key_claim (h : Setting config checks g split fin pulled 
   have exitQEq : Internal.exitQ tailC v.toNat = c.amount := by
     rcases Internal.exitQ_cases tailC v.toNat with ⟨none, -⟩ | ⟨d, dMember, dIndex, -, dQ⟩
     · exact absurd (epochLe c cMember cIndex) (none c cMember cIndex)
-    · rw [dQ, Internal.charge_unique tailC dMember cMember (dIndex.trans cIndex.symm)]
+    · rw [Internal.charge_unique tailC dMember cMember (dIndex.trans cIndex.symm)] at dQ
+      by_cases electra : .pectra ≤ fork
+      · exact dQ.trans (Internal.chargePrice_of_electra electra c)
+      -- before Electra a due charge costs the cap, which is not small
+      rw [dQ, Internal.chargePrice_of_pre electra] at small
+      exact absurd small (Nat.not_lt.mpr (Internal.exitFloor_le_cap h))
   -- the run from the finalized state to the exit step, and its events, a prefix of the replay
   have shape : fromFin.append ((pre.snoc step).append post) =
       (fromFin.append pre).append ((Run.nil.snoc step).append post) := by

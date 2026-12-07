@@ -2345,6 +2345,11 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, the fast confirmation rule's pin drift reads a departure charge at its price, so the bound of each charged key holds at every fork of its setting, no longer only from Electra; the lemmas that sum these bounds still take Electra (part of [#2056](https://github.com/ethereum/EthLib/issues/2056)).
+  `PinDrift.Internal.chargePrice` (new, `Consensus/Proofs/ForkChoice/FastConfirmation/PinDriftBound/Setting.lean`) is a charge's amount from Electra and `MAX_EFFECTIVE_BALANCE` before it, with `PinDrift.Internal.chargePrice_of_electra` and `PinDrift.Internal.chargePrice_of_pre` (new); `PinDrift.Internal.exitQ` (`Setting.lean`) and `PinDrift.Internal.chargeAmt` (`PinDriftBound/ExitCharges.lean`) read the charge at that price, at the fork of the run's start, so `PinDrift.Internal.slash_exit_charge` bounds the key by the price and `PinDrift.Internal.exitQ_cases` concludes with the price instead of the amount.
+  `PinDrift.Internal.sum_exitQ_le_queueWindow`, `PinDrift.Internal.card_charged_mul_le_pre`, `PinDrift.Internal.exitFloor_le_cap`, `PinDrift.Internal.effectiveAt_le_cap_pre` and `PinDrift.Internal.chargeAmt_of_pre` (new, `ExitCharges.lean`) state that the window of the queues pays these prices at every fork and that the cap bounds a key before Electra; `PinDrift.Internal.earlier_charge` (`PinDriftBound/HeaderSupplies.lean`) drops `.pectra ≤ fork`.
+  The pin reserve is unchanged.
+
 - In Lean, the count of the keys that C's run charges, in the fast confirmation rule's pin drift, holds from Altair, no longer only from Electra (part of [#2056](https://github.com/ethereum/EthLib/issues/2056)).
   `PinDrift.Internal.charges_count_le_queueWindow_pre` and `PinDrift.Internal.card_charged_le_pre` (new, `Consensus/Proofs/ForkChoice/FastConfirmation/PinDriftBound/ExitCharges.lean`) state that before Electra the window's count churn pays one `MAX_EFFECTIVE_BALANCE` for each departure charge of C's run, so the charged keys are at most `queueWindow / exitFloor`.
   `PinDrift.Internal.charged_count_of` (`PinDriftBound/CreditBudgets.lean`) drops `.pectra ≤ fork`, and so do `PinDrift.Internal.budget_exitingBands`, `PinDrift.Internal.budget_queueRise` and `PinDrift.Internal.card_previousOnlyKeys_le`.

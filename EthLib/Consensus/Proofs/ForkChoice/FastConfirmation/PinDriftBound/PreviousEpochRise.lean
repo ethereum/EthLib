@@ -31,7 +31,9 @@ namespace Internal
 
 The charge is the key's effective balance before that step.
 
-It counts toward the charges due by C's epoch, since a previous-only key exits then. -/
+It counts toward the charges due by C's epoch, since a previous-only key exits then.
+
+From Electra its price is that balance, and before Electra the cap. -/
 private theorem previousOnlyKeys_charge_site
     (h : Setting config checks g split fin pulled anc counted V)
     (tailC : Run config checks ⟨fork, split⟩ ⟨fork, counted⟩) {v : ValidatorIndex}
@@ -44,7 +46,8 @@ private theorem previousOnlyKeys_charge_site
         step.departureCharges.any (·.index == v.toNat) = true ∧
         (∀ w, a.state.validators.data[v.toNat]? = some w → w.exitEpoch = FAR_FUTURE_EPOCH) ∧
         v.toNat < a.state.validators.data.size ∧
-        Internal.exitQ tailC v.toNat = effectiveAt a v.toNat := by
+        Internal.exitQ tailC v.toNat = if .pectra ≤ fork then effectiveAt a v.toNat
+          else preset.MAX_EFFECTIVE_BALANCE.toNat := by
   obtain ⟨c, cMember, cIndex⟩ := charged
   obtain ⟨a, b, pre, step, post, site, vv, w, found, foundB, unset, set, amount, epoch⟩ :=
     tailC.departure_charge_site c cMember
@@ -59,7 +62,7 @@ private theorem previousOnlyKeys_charge_site
     have exitNat := congrArg UInt64.toNat exitSame
     subst same
     omega
-  have exitQEq : Internal.exitQ tailC v.toNat = c.amount := by
+  have exitQEq : Internal.exitQ tailC v.toNat = Internal.chargePrice preset fork c := by
     rcases Internal.exitQ_cases tailC v.toNat with ⟨none, -⟩ | ⟨d, dMember, dIndex, -, dQ⟩
     · exact absurd counts (none c cMember cIndex)
     · rw [dQ, Internal.charge_unique tailC dMember cMember (dIndex.trans cIndex.symm)]
@@ -70,7 +73,8 @@ private theorem previousOnlyKeys_charge_site
     simpa [Run.departureCharges] using dMember
   · exact (Option.some.inj (found.symm.trans hx)) ▸ unset
   · exact (Array.getElem?_eq_some_iff.mp found).1
-  · simp only [exitQEq, amount, effectiveAt, found, Option.map_some, Option.getD_some]
+  · simp only [exitQEq, Internal.chargePrice, amount, effectiveAt, found, Option.map_some,
+      Option.getD_some]
 
 /-- Within one epoch, a key's balance rises at most by its block credits.
 
@@ -720,7 +724,9 @@ It is the key's effective balance before the charge step, plus the upward band.
 
 It adds the key's credits since the epoch's start.
 
-It also adds the exact epoch rewards of the steps from the charge on. -/
+It also adds the exact epoch rewards of the steps from the charge on.
+
+It holds from Electra: before it, a block deposit can top the key up after its charge. -/
 private theorem charge_effective_bound_of
     (h : Setting config checks g split fin pulled anc counted V) (electra : .pectra ≤ fork)
     -- The run starts at any state `xs`, reached by a run from genesis.
@@ -1174,7 +1180,7 @@ private theorem registry_charge_of (h : Setting config checks g split fin pulled
       (fun d inD hd =>
         Internal.charge_unique ((front.snoc step).append post) inD inRun (by simpa [c0Index] using
           hd))]
-    rfl
+    exact Internal.chargePrice_of_electra electra c0
   have amountEq : c0.amount = effectiveAt p v.toNat := by simp [amount, effectiveAt, foundP]
   -- the charge step
   obtain ⟨d, dMember, dIndex, -⟩ :=
@@ -1441,7 +1447,20 @@ theorem registry_bounds (h : Setting config checks g split fin pulled anc counte
                 obtain rfl := Option.some.inj (found.symm.trans found'')
                 omega) w' found') kept
         · exact Internal.registry_headroom (config := config) h tailC step member i kept _
-  · -- the charge of the key on C's run, found from the exit that the step assigns
+  · by_cases e : .pectra ≤ fork
+    swap
+    · -- before Electra the charge costs the cap, which bounds the key's effective balance
+      obtain ⟨c, chargeMember, chargeIndex⟩ := List.any_eq_true.mp charged
+      have priced := Internal.chargeAmt_of_pre tailC e ⟨c, chargeMember, by simpa using chargeIndex⟩
+      obtain ⟨shared⟩ := h.toFin
+      obtain ⟨front, post, -, -, -⟩ :=
+        DirectSafety.Apriori.Internal.Run.contains_step_facts member h.early
+      have aFork : a.fork ≤ fork :=
+        Nat.le_trans step.chainStep.fork_le (fork_le_of_chainSteps post.chainSteps)
+      have capped := Internal.effectiveAt_le_cap_pre ((shared.append fromFin).append front)
+        h.genesis h.caps (fun later => e (Nat.le_trans later aFork)) i
+      omega
+    -- the charge of the key on C's run, found from the exit that the step assigns
     obtain ⟨c, chargeMember, chargeIndex⟩ := List.any_eq_true.mp charged
     have indexEq : c.index = i := by simpa using chargeIndex
     obtain ⟨cp, cq, cfront, cstep, cpost, csite, u, w, foundU, foundW, unset, assigned, -, -⟩ :=
@@ -1450,12 +1469,12 @@ theorem registry_bounds (h : Setting config checks g split fin pulled anc counte
       rw [← indexEq]
       exact Internal.step_charges_of_exits cstep foundU foundW unset assigned
     by_cases started : (getCurrentEpoch split).toNat < (getCurrentEpoch cp.state).toNat
-    · have bound := registry_charge (eventsF := eventsF) (events := events) h electra fromFin tail
+    · have bound := registry_charge (eventsF := eventsF) (events := events) h e fromFin tail
         high
         tailC highC endEpochC replayedC step member i inside flag charged cfront cstep cpost
         csite charge started
       omega
-    · exact registry_charge_split_epoch h electra fromFin tail high toB pre sameEpoch earlier tailC
+    · exact registry_charge_split_epoch h e fromFin tail high toB pre sameEpoch earlier tailC
         highC
         endEpochC replayedC replayedP step member i inside flag charged cfront cstep cpost csite
         charge started
@@ -1676,13 +1695,25 @@ theorem previousOnlyCost_le (h : Setting config checks g split fin pulled anc co
     obtain ⟨a, c, front, step, post, site, hcharge, -, -, hexit⟩ :=
       previousOnlyKeys_charge_site h tailC member ch
     subst site
+    have eCeq : countedBalance counted v = effectiveAt (⟨fork, counted⟩ : ForkedBeaconState preset)
+      v.toNat :=
+      rfl
+    by_cases e : .pectra ≤ fork
+    swap
+    · -- before Electra the charge costs the cap, which bounds the key's effective balance
+      obtain ⟨shared⟩ := h.toFin
+      have capped := Internal.effectiveAt_le_cap_pre
+        (shared.append (fromFin.append ((front.snoc step).append post))) h.genesis h.caps e v.toNat
+      simp only [e, ↓reduceIte] at hexit
+      omega
+    simp only [e, ↓reduceIte] at hexit
     by_cases started : (getCurrentEpoch split).toNat < (getCurrentEpoch a.state).toNat
     swap
-    · exact previousOnlyKeys_charged_split_epoch h electra tail fromFin toB pre sameEpoch earlier _
+    · exact previousOnlyKeys_charged_split_epoch h e tail fromFin toB pre sameEpoch earlier _
         highC
           endEpochC
         replayedC replayedP member front step post rfl hcharge started hexit
-    have bound := charge_effective_bound h electra (y := ⟨fork, counted⟩) rfl _ highC endEpochC
+    have bound := charge_effective_bound h e (y := ⟨fork, counted⟩) rfl _ highC endEpochC
         replayedC
       front step post rfl hcharge started (previousOnlyKeys_charged_held h member front step post
           hcharge)
@@ -1694,9 +1725,6 @@ theorem previousOnlyCost_le (h : Setting config checks g split fin pulled anc co
           v.toNat ≤ T v := by
       simp only [hT]
       omega
-    have eCeq : countedBalance counted v = effectiveAt (⟨fork, counted⟩ : ForkedBeaconState preset)
-      v.toNat :=
-      rfl
     omega
   have eq : previousOnlyCost pulled counted V =
       ∑ v ∈ previousOnlyKeys counted V, (countedBalance counted v : ℤ) := by

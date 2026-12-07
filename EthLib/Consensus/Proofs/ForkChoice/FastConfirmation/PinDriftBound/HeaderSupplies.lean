@@ -2364,9 +2364,10 @@ open DirectSafety.Apriori DirectSafety.Apriori.Internal in
 
 The exit is charged at the step that assigns it, with the effective balance before that step.
 
+Before Electra the charge's price is the cap, which bounds the key alone.
+
 The band is the upward band at the epoch boundary before that step, where the key is active. -/
 theorem earlier_charge (h : Setting config checks g split fin pulled anc counted V)
-    (electra : .pectra ≤ fork)
     (tailC : Run config checks ⟨fork, split⟩ ⟨fork, counted⟩) (highC : ℕ)
     (endEpochC : (getCurrentEpoch counted).toNat ≤ highC + 1)
     {eventsC : List (BalanceEvent preset)} (replayedC : tailC.balanceEvents highC = .ok eventsC)
@@ -2398,11 +2399,18 @@ theorem earlier_charge (h : Setting config checks g split fin pulled anc counted
   have inTailC : c0 ∈ tailC.departureCharges := by
     rw [cut, Run.departureCharges_append]
     simp [Run.departureCharges, c0Mem]
+  by_cases electra : .pectra ≤ fork
+  swap
+  · -- before Electra the charge costs the cap, which bounds the key's effective balance
+    have priced := Internal.chargeAmt_of_pre tailC electra ⟨c0, inTailC, c0Index⟩
+    have capped := Internal.effectiveAt_le_cap_pre ((shared.append fromFin).append pre) h.genesis
+      h.caps (fun later => electra (Nat.le_trans later aFork)) i
+    omega
   have chargeEq : Internal.chargeAmt tailC i = c0.amount := by
     unfold Internal.chargeAmt
     rw [Internal.find_charge inTailC (by simp [c0Index])
       (fun d inD hd => Internal.charge_unique tailC inD inTailC (by simpa [c0Index] using hd))]
-    rfl
+    exact Internal.chargePrice_of_electra electra c0
   have pEarly : p.fork < .glamsterdam :=
     Nat.lt_of_le_of_lt (fork_le_of_chainSteps
       ((Run.nil.snoc step').append post' : Run config checks p a).chainSteps) aEarly
