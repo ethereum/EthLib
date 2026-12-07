@@ -6678,6 +6678,10 @@ Like the envelope, `drift` is an upper bound, and nothing says that a run attain
 `AccountableOrHashEvidence.apriori` reads direct-safety evidence from `x` up to any epoch `high` through that bound.
 So evidence measured from an anchor gets a drift computed from the anchor and `high` alone.
 It takes no guard, since the bound is trivial when the guard fails.
+It needs the epoch of `x` to be at most `high + 1`.
+`AccountableOrHashEvidence.apriori_of_any` drops that premise: it reads the drift at the later of `high` and the epoch before that of `x` (zero at epoch zero).
+That is `high` itself whenever the premise holds.
+It rests on `derivedDrift_mono`: a later horizon reads more states of a tail, so the observed drift grows with it.
 
 To check what `accountable_safety_apriori` says, read four layers in `DirectSafety/Apriori/Bound.lean`, each in terms of the next.
 

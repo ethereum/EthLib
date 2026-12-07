@@ -66,6 +66,19 @@ noncomputable def derivedDrift {x : ForkedBeaconState preset} (high : Nat) :
       max (derivedDrift high pre) (stateDrift x y)
     else derivedDrift high pre
 
+/-- The observed drift grows with the horizon: a later horizon reads more states of the run. -/
+theorem derivedDrift_mono {x y : ForkedBeaconState preset} {high high' : Nat} (le : high ≤ high')
+    (run : Run config checks x y) : derivedDrift high run ≤ derivedDrift high' run := by
+  induction run with
+  | nil => exact Nat.le_refl _
+  | @snoc middle last pre step ih =>
+    simp only [derivedDrift]
+    split <;> split
+    · exact max_le_max ih (Nat.le_refl _)
+    · omega
+    · exact ih.trans (Nat.le_max_left _ _)
+    · exact ih
+
 /-- The observed drift is at most a bound that grows along the run.
 
 The bound covers every in-horizon prefix. -/

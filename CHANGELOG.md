@@ -9,6 +9,9 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, `AccountableOrHashEvidence.apriori_of_any` (`Consensus/Proofs/DirectSafety/Apriori.lean`) reads direct-safety evidence from any state `x` through the a priori drift, with no premise on the epoch of `x`: the drift is read at the later of the evidence's epoch and the epoch before that of `x`.
+  It rests on `derivedDrift_mono` (`Consensus/Proofs/DirectSafety/Drift.lean`), by which the observed drift grows with the horizon, and `AccountableOrHashEvidence.mono` (`Consensus/Proofs/DirectSafety/Safety.lean`), by which the evidence up to an epoch holds up to any later epoch (part of [#2059](https://github.com/ethereum/EthLib/issues/2059)).
+
 - In Lean, `slashedRiseCorrection_le_budget` and `slashedRiseCorrection_le_budget_of_guard` (`Consensus/Proofs/DirectSafety/SlashedRise.lean`) state that for a run from genesis that ends within the seed lookahead of `x`, the effective balances active and slashed at `y` rise over `x` by at most `slashedRiseBudget x high`, read at `x` alone.
   The budget is the room below the largest effective balance of the fork of `x` (`drawCap`), over the validators of `x` that activate by epoch `high + 1` and have not exited.
   It is crude: from Electra that room is below `MAX_EFFECTIVE_BALANCE_ELECTRA`, far above the active stake, so the reserve is useful only before Electra.
