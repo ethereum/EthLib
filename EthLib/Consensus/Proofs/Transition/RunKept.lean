@@ -166,7 +166,7 @@ theorem relation_of_processSlots_of_stateTransition
     rw [midOk'.symm.trans midOk |> Except.ok.inj] at restOk
     exact trans (slots restOk) (block blockOk)
   · rw [← same] at slotsOk
-    -- Rewrite only the input; the result belongs to the run indexed by the advanced state.
+    -- Rewrite the left side only: the run's type names the state at the slot.
     conv at blockOk => lhs; rw [Except.ok.inj (slotsOk.symm.trans midOk)]
     exact block blockOk
 

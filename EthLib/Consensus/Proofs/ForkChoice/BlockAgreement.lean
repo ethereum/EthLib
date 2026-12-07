@@ -255,7 +255,7 @@ theorem Execution.blockStates_eq (e : Execution (forkChoice config checks source
       rw [lmsg] at lslots
       rw [rmsg] at rslots
       have advanced := Except.ok.inj (lslots.symm.trans rslots)
-      -- Rewrite only the input; the result belongs to the run indexed by the advanced state.
+      -- Rewrite the left side only: the run's type names the state at the slot.
       conv at lprocess => lhs; rw [advanced, lmsg]
       rw [rmsg] at rprocess
       exact Except.ok.inj (lprocess.symm.trans rprocess)

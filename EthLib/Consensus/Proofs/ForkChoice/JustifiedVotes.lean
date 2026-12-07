@@ -625,7 +625,9 @@ theorem Execution.exists_sent_of_votesBelow {anchor : Store preset fork}
   have blockOk := transitionRun.block.processedOk
   rw [message] at slotsOk' blockOk
   rw [slotsOk, Except.ok.injEq] at slotsOk'
-  -- Rewrite only the input; the result belongs to the run indexed by the advanced state.
+  -- The block ran on the state at its slot, which the slots reach.
+  --
+  -- Rewrite the left side only: the run's type names the state at the slot.
   conv at blockOk => lhs; rw [← slotsOk']
   -- The block checked the attestation, in a recent epoch and late enough.
   --

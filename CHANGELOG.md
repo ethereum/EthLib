@@ -2183,6 +2183,7 @@ Not yet released.
   40 proofs outside `Consensus/Proofs/Transition/StateTransition.lean` took `stateTransition_ok` apart by position, at 41 call sites, and 3 more unfolded the transition.
   These 43 proofs now cite the run theorems.
   In an experiment on commit `4021f2d4`, a fork adds a Heze check of the signed block after the signature check, as its own function.
+  That experiment used the run before its block facts moved into `block`, while `applySignedBlock_ok` still existed.
   The run gains the fact of the check.
   The check then breaks 114 proofs outside `Consensus/Proofs/Transition/StateTransition.lean`, against 153 before.
   112 of the 114 cite `applySignedBlock_ok`, whose statement the check also changes.
@@ -2277,11 +2278,13 @@ Not yet released.
   `newly_slashed_count_le` (`Consensus/Proofs/DirectSafety/Apriori/Ceiling.lean`) drops its aligned balances, pre-Gloas fork and finite epoch hypotheses.
   `Internal.assigned_of_slashable` moves from `ValidatorStep.lean` to `ActiveKept.lean` and is now public.
 
-- In Lean, `StateTransitionRun` (`Consensus/Proofs/Transition/StateTransition.lean`) holds an `ApplySignedBlockRun` in the new projection `StateTransitionRun.block` ([#5598](https://github.com/ethereum/EthLib/issues/5598)).
-  Construct and match `StateTransitionRun.mk` with three fields: `advanced`, `advancedOk`, and the block run.
-  Read `StateTransitionRun.signatureOk`, `StateTransitionRun.processed`, `StateTransitionRun.processedOk` and `StateTransitionRun.rootOk` through `run.block` instead.
-  `advanceSlot_ok`, `applySignedBlock_ok` and `stateTransition_ok` are removed; use `advanceSlot_steps`, `applySignedBlock_steps` and `stateTransition_steps` in their place.
-  Substitute the result equality from each theorem before reading the run's fields for the returned state.
+- In Lean, `advanceSlot_ok`, `applySignedBlock_ok` and `stateTransition_ok` (`Consensus/Proofs/Transition/StateTransition.lean`) are removed ([#5598](https://github.com/ethereum/EthLib/issues/5598)).
+  Use `advanceSlot_steps`, `applySignedBlock_steps` and `stateTransition_steps` in their place.
+  Each gives a run and the equation `after = run.result`; substitute it with `obtain ⟨run, rfl⟩ := stateTransition_steps computed`.
+  The `advanced.slot` conjunct of `stateTransition_ok` is now `run.advanced_slot`, and its block facts are the fields of `run.block`.
+  The `next.toNat` conjunct of `advanceSlot_ok` is now `run.next_toNat`.
+  `StateTransitionRun`, unreleased, now keeps its block facts in the field `block`, an `ApplySignedBlockRun` on the state at the slot.
+  To rewrite that state in `run.block.processedOk`, rewrite only its left side, because the type of `run.block` names that state.
 
 - In Lean, `Step.balanceChain` (`Consensus/Proofs/DirectSafety/IntervalFunding.lean`) drops its hypothesis that the fork is before Gloas: from Gloas the events of a block run in order from the payload of the parent, and those of a slot pass the builder payments, which keep the balances.
   `coverage_run`, `balance_le_add_balanceDrop` and `balance_le_add_balanceRise` (same file) and `Run.balanceEvents_conserved` (`ConsolidationPool.lean`) drop the same hypothesis.
