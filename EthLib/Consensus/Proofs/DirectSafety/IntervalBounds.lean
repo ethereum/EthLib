@@ -573,10 +573,13 @@ private theorem departure_charges_le_funded_window_of_slots {g x y : ForkedBeaco
   · -- From Electra at `x`, each step charges at most the activation and exit churn of the window.
     have notBefore : ¬ x.fork < .pectra := Nat.not_lt_of_ge electra
     have late := reachable_electra_epoch shared genesis electra
-    have charges := departure_charges_le_window_electra_cap tail electra early high
+    have charges := departure_charges_le_window_electra_cap tail electra high
       (consolidationRate (preset := preset) (config := config)
         (activeStakeWindow (config := config) x high events))
       (activationExitRate (config := config) x high events)
+      (fun {u _} _ contained =>
+        let ⟨_, _, _, uEarly, _⟩ := Apriori.Internal.Run.contains_step_facts contained early
+        BeaconState.RegistryWithinLimit.indexable (u.state.validators.bound uEarly))
       (fun step contained rate computed => exit_rate_le_window shared tail genesis caps slots
         early high endEpoch events replayed step contained rate computed)
       (by

@@ -1666,7 +1666,7 @@ def AttesterSlashingReplay : Prop :=
 /-- The voluntary exits of a block record nothing. -/
 def VoluntaryExitsReplay : Prop :=
   ∀ (x : ForkedBeaconState preset) (high : Nat) (rounding : Nat → Nat) {fork : Fork}
-    (electra : .pectra ≤ fork) (_early : fork < .glamsterdam)
+    (electra : .pectra ≤ fork)
     {s t : BeaconState preset fork} (exits : List SignedVoluntaryExit),
     exits.foldlM (processVoluntaryExit config checks) s = .ok t →
     OperationReplay (config := config) (checks := checks) x high rounding electra s t [] []
@@ -1674,7 +1674,7 @@ def VoluntaryExitsReplay : Prop :=
 /-- The withdrawal requests of a block record nothing. -/
 def WithdrawalRequestsReplay : Prop :=
   ∀ (x : ForkedBeaconState preset) (high : Nat) (rounding : Nat → Nat) {fork : Fork}
-    (electra : .pectra ≤ fork) (_early : fork < .glamsterdam)
+    (electra : .pectra ≤ fork)
     {s t : BeaconState preset fork} (requests : List WithdrawalRequest),
     requests.foldlM (processWithdrawalRequest config · electra ·) s = .ok t →
     OperationReplay (config := config) (checks := checks) x high rounding electra s t [] []
@@ -2067,7 +2067,7 @@ theorem operationReplay_quiet {x : ForkedBeaconState preset} {high : Nat}
 /-- The voluntary exits of a block record nothing. -/
 theorem reservedReplay_voluntaryExits :
     VoluntaryExitsReplay (preset := preset) (config := config) (checks := checks) :=
-  fun _ _ _ _ electra _ _ _ exits ok =>
+  fun _ _ _ _ electra _ _ exits ok =>
   operationReplay_quiet (foldlM_framePath _ exits ok fun _ _ _ _ eq => .exit eq)
     (foldlM_step (QuietStep electra) (fun _ => .refl) .trans (·.1.2.2.2.2.2.2) (·.1.2.2.2.1) _
       (fun _ _ _ step => QuietStep.voluntaryExit step) exits ok)
@@ -2075,7 +2075,7 @@ theorem reservedReplay_voluntaryExits :
 /-- The withdrawal requests of a block record nothing. -/
 theorem reservedReplay_withdrawalRequests :
     WithdrawalRequestsReplay (preset := preset) (config := config) (checks := checks) :=
-  fun _ _ _ _ electra _ _ _ requests ok =>
+  fun _ _ _ _ electra _ _ requests ok =>
   operationReplay_quiet
     (foldlM_framePath _ requests ok fun _ _ _ _ eq => .withdrawalRequest electra eq)
     (foldlM_step (QuietStep electra) (fun _ => .refl) .trans (·.1.2.2.2.2.2.2) (·.1.2.2.2.1) _
