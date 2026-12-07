@@ -160,8 +160,8 @@ private theorem floor_slot_before_update {g x m y : ForkedBeaconState preset}
   have sites := step.balanceEvents_sites early holds caps.compounding replayed
   have slash := slot_delayed_slashing_nondebit pre ok caps holds delay replayed
     i v u initial middle unslashed short
-  obtain ⟨before, folded, nil, finish, debt, kept, used⟩ := FloorTrace.step_events step caps early
-    holds replayed i u w middle final high
+  obtain ⟨before, folded, nil, finish, debt, kept, used⟩ := FloorTrace.step_events step caps
+    (fun gloas => absurd early (Nat.not_lt_of_le gloas)) holds replayed i u w middle final high
     (fun e member => (sites e member).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1.trans endEpoch)
     (fun e member pending => by
       have bound := (sites e member).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 pending

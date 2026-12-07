@@ -444,4 +444,248 @@ theorem processWithdrawals_capped {state after : BeaconState preset fork}
         min later (withdrawalMaxEffectiveBalance preset fork validator))
     ⟨earlier, atEarlier, UInt64.le_refl _⟩ (applies _) computed
 
+/-- The balance left depends only on what the withdrawals take from the index. -/
+private theorem getBalanceAfterWithdrawals_congr {state : BeaconState preset fork}
+    {index : ValidatorIndex} {withdrawals other : Array Withdrawal} {left : Gwei}
+    (same : withdrawnFrom other index = withdrawnFrom withdrawals index)
+    (computed : getBalanceAfterWithdrawals state index withdrawals = .ok left) :
+    getBalanceAfterWithdrawals state index other = .ok left := by
+  obtain ⟨balance, found, sum⟩ := getBalanceAfterWithdrawals_ok computed
+  obtain ⟨left', ok'⟩ := getBalanceAfterWithdrawals_exists (withdrawals := other) found
+    (by omega)
+  obtain ⟨balance', found', sum'⟩ := getBalanceAfterWithdrawals_ok ok'
+  rw [found, Option.some.injEq] at found'
+  subst found'
+  rw [ok', UInt64.toNat_inj.mp (by omega : left'.toNat = left.toNat)]
+
+/-- The loop of the queued partial withdrawals passes while the balances cover the withdrawals.
+
+Each queued entry must name a validator of the registry, and the indices must have room.
+
+What it takes from a validator only grows. -/
+private theorem getPendingPartialWithdrawals_loop_ok_mono {state : BeaconState preset fork}
+    {prior : Array Withdrawal} {epoch : Epoch} {limit : Nat} {target : ValidatorIndex}
+    (matched : state.balances.data.size = state.validators.data.size) :
+    ∀ (queue : List PendingPartialWithdrawal) (withdrawals : Array Withdrawal)
+      (next : WithdrawalIndex) (processed : Nat),
+    (∀ pending ∈ queue, pending.validatorIndex.toNat < state.validators.data.size) →
+    next.toNat + limit < 2 ^ 64 + prior.size + withdrawals.size →
+    (∀ (index : ValidatorIndex) (balance : Gwei),
+      state.balances.data[index.toNat]? = some balance →
+      withdrawnFrom (prior ++ withdrawals) index ≤ balance.toNat) →
+    ∃ result, getPendingPartialWithdrawals.loop state prior epoch limit queue withdrawals next
+      processed = .ok result ∧ withdrawnFrom withdrawals target ≤ withdrawnFrom result.1 target
+  | [], _, _, _, _, _, _ => ⟨_, rfl, Nat.le_refl _⟩
+  | pending :: rest, withdrawals, next, processed, inside, room, covered => by
+    simp only [getPendingPartialWithdrawals.loop]
+    split
+    · exact ⟨_, rfl, Nat.le_refl _⟩
+    rename_i stop
+    have below : ¬ limit ≤ prior.size + withdrawals.size := fun h => stop (.inr h)
+    have here := inside pending List.mem_cons_self
+    have later := fun other member => inside other (List.mem_cons_of_mem pending member)
+    have validatorOk := getValidator_eq_ok_iff.mpr (Array.getElem?_eq_getElem here)
+    have found := Array.getElem?_eq_getElem (matched ▸ here)
+    obtain ⟨left, leftOk⟩ := getBalanceAfterWithdrawals_exists found (covered _ _ found)
+    rw [liftAccessor_ok.mpr validatorOk, ok_bind, liftAccessor_ok.mpr leftOk, ok_bind]
+    split
+    · rename_i eligible
+      simp only [isEligibleForPartialWithdrawals, Bool.and_eq_true, decide_eq_true_eq]
+        at eligible
+      have appended := appendWithdrawal_eq (withdrawals := withdrawals) (next := next)
+        (index := pending.validatorIndex) (address := credentialAddress
+          state.validators.data[pending.validatorIndex.toNat].withdrawalCredentials)
+        (amount := min (left - preset.MIN_ACTIVATION_BALANCE) pending.amount) (by omega)
+      rw [liftAccessor_ok.mpr appended, ok_bind]
+      obtain ⟨result, ok, grows⟩ := getPendingPartialWithdrawals_loop_ok_mono
+        (prior := prior) (epoch := epoch) (limit := limit) (target := target) matched rest _
+        (next + 1) (processed + 1) later (by simp; omega)
+        fun index balance read => appendWithdrawal_withdrawnFrom read (covered index balance read)
+          leftOk (toNat_min_sub_le_self eligible.2) appended
+      refine ⟨result, ok, Nat.le_trans ?_ grows⟩
+      rw [withdrawnFrom_push]
+      exact Nat.le_add_right _ _
+    · exact getPendingPartialWithdrawals_loop_ok_mono matched rest _ _ _ later room covered
+
+/-- The loop of the queued partial withdrawals after builder withdrawals, and with none before.
+
+The withdrawals of builders name no validator, so both runs read the same balances.
+
+The run after them stops no later than the other, which passes.
+
+It takes no more from a validator. -/
+private theorem getPendingPartialWithdrawals_loop_mirror {state : BeaconState preset fork}
+    {first : Array Withdrawal} {epoch : Epoch} {limitA limitB most room : Nat}
+    {target : ValidatorIndex}
+    (matched : state.balances.data.size = state.validators.data.size)
+    (small : state.validators.data.size ≤ 2 ^ 40) (builders : AllBuilders first)
+    (limitAEq : limitA = min (first.size + most) room) (limitBEq : limitB = min most room) :
+    ∀ (queue : List PendingPartialWithdrawal) (withdrawalsA withdrawalsB : Array Withdrawal)
+      (nextA nextB : WithdrawalIndex) (processedA processedB : Nat)
+      {resultA : Array Withdrawal × WithdrawalIndex × Nat},
+    (∀ pending ∈ queue, pending.validatorIndex.toNat < state.validators.data.size) →
+    (∀ index, withdrawnFrom withdrawalsA index = withdrawnFrom withdrawalsB index) →
+    withdrawalsA.size = withdrawalsB.size →
+    nextA.toNat = nextB.toNat + first.size →
+    (∀ (index : ValidatorIndex) (balance : Gwei),
+      state.balances.data[index.toNat]? = some balance →
+      withdrawnFrom (#[] ++ withdrawalsB) index ≤ balance.toNat) →
+    getPendingPartialWithdrawals.loop state first epoch limitA queue withdrawalsA nextA
+      processedA = .ok resultA →
+    ∃ resultB, getPendingPartialWithdrawals.loop state #[] epoch limitB queue withdrawalsB nextB
+      processedB = .ok resultB ∧ withdrawnFrom resultA.1 target ≤ withdrawnFrom resultB.1 target
+  | [], _, _, _, _, _, _, _, _, same, _, _, _, computed => by
+    simp only [getPendingPartialWithdrawals.loop, pure, Except.pure, Except.ok.injEq] at computed
+    subst computed
+    exact ⟨_, rfl, Nat.le_of_eq (same target)⟩
+  | pending :: rest, withdrawalsA, withdrawalsB, nextA, nextB, processedA, processedB, _, inside,
+      same, sized, offset, covered, computed => by
+    simp only [getPendingPartialWithdrawals.loop] at computed
+    by_cases early : epoch < pending.withdrawableEpoch
+    · rw [ite_eq_left_of_eq_true _ _ (eq_true (.inl early))] at computed
+      simp only [pure, Except.pure, Except.ok.injEq] at computed
+      subst computed
+      refine ⟨(withdrawalsB, nextB, processedB), ?_, Nat.le_of_eq (same target)⟩
+      simp only [getPendingPartialWithdrawals.loop]
+      rw [ite_eq_left_of_eq_true _ _ (eq_true (.inl early))]
+      rfl
+    by_cases full : limitA ≤ first.size + withdrawalsA.size
+    · rw [ite_eq_left_of_eq_true _ _ (eq_true (.inr full))] at computed
+      simp only [pure, Except.pure, Except.ok.injEq] at computed
+      subst computed
+      have bound := UInt64.toNat_lt nextA
+      obtain ⟨result, ok, grows⟩ := getPendingPartialWithdrawals_loop_ok_mono
+        (prior := #[]) (epoch := epoch) (limit := limitB) (target := target) matched
+        (pending :: rest) withdrawalsB nextB processedB inside
+        (by simp only [Array.size_empty]; simp at bound; omega) covered
+      exact ⟨result, ok, by rw [same target]; exact grows⟩
+    rw [ite_eq_right_of_eq_false _ _ (eq_false (not_or.mpr ⟨early, full⟩))] at computed
+    have continues : ¬ (epoch < pending.withdrawableEpoch ∨
+        limitB ≤ (#[] : Array Withdrawal).size + withdrawalsB.size) := by
+      refine not_or.mpr ⟨early, ?_⟩
+      simp only [Array.size_empty]
+      omega
+    simp only [bind_ok_iff] at computed
+    obtain ⟨validator, validatorOk, left, leftOk, computed⟩ := computed
+    have here := inside pending List.mem_cons_self
+    have later := fun other member => inside other (List.mem_cons_of_mem pending member)
+    have leftOkB : getBalanceAfterWithdrawals state pending.validatorIndex
+        (#[] ++ withdrawalsB) = .ok left := by
+      refine getBalanceAfterWithdrawals_congr ?_ (liftAccessor_ok.mp leftOk)
+      rw [withdrawnFrom_append, withdrawnFrom_append,
+        withdrawnFrom_of_allBuilders builders (isBuilderIndex_eq_false_of_lt (by omega)),
+        same]
+      simp [withdrawnFrom]
+    simp only [getPendingPartialWithdrawals.loop]
+    rw [ite_eq_right_of_eq_false _ _ (eq_false continues), validatorOk, ok_bind,
+      liftAccessor_ok.mpr leftOkB, ok_bind]
+    split at computed
+    · rename_i eligible
+      rw [ite_eq_left_of_eq_true _ _ (eq_true eligible)]
+      simp only [isEligibleForPartialWithdrawals, Bool.and_eq_true, decide_eq_true_eq]
+        at eligible
+      simp only [bind_ok_iff, liftAccessor_ok] at computed
+      obtain ⟨⟨appended, following⟩, appendedOk, computed⟩ := computed
+      simp only [appendWithdrawal, bind_ok_iff, liftArith, mapError_ok_iff,
+        Uint64.addChecked_ok_iff, pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at appendedOk
+      obtain ⟨following', ⟨fits, followingNat⟩, rfl, rfl⟩ := appendedOk
+      have one : (1 : UInt64).toNat = 1 := rfl
+      have appendedB := appendWithdrawal_eq (withdrawals := withdrawalsB)
+        (next := nextB) (index := pending.validatorIndex)
+        (address := credentialAddress validator.withdrawalCredentials)
+        (amount := min (left - preset.MIN_ACTIVATION_BALANCE) pending.amount) (by omega)
+      rw [liftAccessor_ok.mpr appendedB, ok_bind]
+      refine getPendingPartialWithdrawals_loop_mirror matched small builders limitAEq limitBEq
+        rest _ _ _ _ _ _ later (fun index => ?_) (by simp [sized]) ?_ ?_ computed
+      · rw [withdrawnFrom_push, withdrawnFrom_push, same]
+      · have : (nextB + 1).toNat = nextB.toNat + 1 := by
+          rw [UInt64.toNat_add, one, Nat.mod_eq_of_lt (by omega)]
+        show following'.toNat = (nextB + 1).toNat + first.size
+        rw [this]
+        rw [one] at followingNat
+        omega
+      · exact fun index balance read => appendWithdrawal_withdrawnFrom read
+          (covered index balance read) leftOkB (toNat_min_sub_le_self eligible.2) appendedB
+    · rename_i ineligible
+      rw [ite_eq_right_of_eq_false _ _ (eq_false ineligible)]
+      exact getPendingPartialWithdrawals_loop_mirror matched small builders limitAEq limitBEq
+        rest _ _ _ _ _ _ later same sized offset covered computed
+
+/-- From Gloas, the sweep leaves a validator that is not yet withdrawable at least a floor.
+
+The floor is the smaller of its cap and its balance less what the queued partial withdrawals pay.
+
+Those are read as with no prior withdrawals: the withdrawals of builders come first from Gloas.
+
+They name no validator of a registry of at most `2^40` entries, so they take nothing from it.
+
+They may only leave less room to the queue, so it pays the validator no more. -/
+theorem getExpectedWithdrawals_sweep_floor_gloas {state : BeaconState preset fork}
+    {capella : .shapella ≤ fork} {expected : ExpectedWithdrawals} (gloas : .glamsterdam ≤ fork)
+    (computed : getExpectedWithdrawals state capella = .ok expected)
+    (matched : state.balances.data.size = state.validators.data.size)
+    (inside : ∀ electra : .pectra ≤ fork, ∀ entry ∈ (state.pendingPartialWithdrawals electra).data,
+      entry.validatorIndex.toNat < state.validators.data.size)
+    (small : state.validators.data.size ≤ 2 ^ 40) {index : ValidatorIndex}
+    {validator : Validator} (found : state.validators.data[index.toNat]? = some validator)
+    (alive : getCurrentEpoch state < validator.withdrawableEpoch) {balance : Gwei}
+    (held : state.balances.data[index.toNat]? = some balance) :
+    ∃ partials next count,
+      getPendingPartialWithdrawals state (Nat.le_trans (by decide) gloas)
+          (state.nextWithdrawalIndex capella) #[] = .ok (partials, next, count) ∧
+      min (balance.toNat - withdrawnFrom partials index)
+          (withdrawalMaxEffectiveBalance preset fork validator).toNat ≤
+        balance.toNat - withdrawnFrom expected.withdrawals index := by
+  have notBuilder : isBuilderIndex index = false := isBuilderIndex_eq_false_of_lt (by
+    have := (Array.getElem?_eq_some_iff.mp found).1
+    omega)
+  have total := getExpectedWithdrawals_withdrawnFrom (.inr notBuilder) computed held
+  have electra : .pectra ≤ fork := Nat.le_trans (by decide) gloas
+  unfold getExpectedWithdrawals at computed
+  simp only [bind_ok_iff, pure, Except.pure, Except.ok.injEq] at computed
+  obtain ⟨⟨builders, index1, _⟩, buildersOk, ⟨partials, index2, _⟩, partialsOk,
+    ⟨buildersSweep, index3, _⟩, buildersSweepOk, ⟨sweep, index4, _⟩, sweepOk,
+    _, _, _, _, _, _, _, _, rfl⟩ := computed
+  simp only [gloas, electra, ↓reduceDIte] at buildersOk partialsOk buildersSweepOk
+  -- The withdrawals of builders name no validator.
+  have one : AllBuilders builders := fun withdrawal member => by
+    obtain ⟨_, -, named, -⟩ := getBuilderWithdrawals_pays buildersOk withdrawal member
+    rw [named]
+    exact isBuilderIndex_convertBuilderIndexToValidatorIndex _
+  have three : AllBuilders buildersSweep := fun withdrawal member => by
+    obtain ⟨k, inside, rfl⟩ := Array.getElem_of_mem (Array.mem_toList_iff.mp member)
+    obtain ⟨_, _, _, named, -⟩ := getBuildersSweepWithdrawals_pays buildersSweepOk k inside
+    rw [named]
+    exact isBuilderIndex_convertBuilderIndexToValidatorIndex _
+  -- The queue after the builders starts as many indices later as there are builder withdrawals.
+  have offset := (getBuilderWithdrawals_run buildersOk).2.2
+  unfold getPendingPartialWithdrawals at partialsOk
+  simp only [bind_ok_iff, ensure_ok_iff] at partialsOk
+  obtain ⟨room, roomOk, _, _, loopOk⟩ := partialsOk
+  -- The queue read with no prior withdrawals passes, and pays the validator no less.
+  obtain ⟨resultB, okB, le⟩ := getPendingPartialWithdrawals_loop_mirror (target := index)
+    (limitB := min preset.MAX_PENDING_PARTIALS_PER_WITHDRAWALS_SWEEP.toNat room.toNat)
+    (processedB := 0) (nextB := state.nextWithdrawalIndex capella) (withdrawalsB := #[])
+    matched small one rfl rfl _ _ _ _
+    (fun pending member => inside electra pending (Array.mem_toList_iff.mp member))
+    (fun _ => rfl) rfl offset (fun _ _ _ => by simp [withdrawnFrom]) loopOk
+  refine ⟨resultB.1, resultB.2.1, resultB.2.2, ?_, ?_⟩
+  · unfold getPendingPartialWithdrawals
+    rw [roomOk, ok_bind]
+    simp only [Array.size_empty, Nat.zero_add, bind_ok_iff, ensure_ok_iff]
+    exact ⟨(), Nat.zero_le _, okB⟩
+  · unfold getValidatorsSweepWithdrawals at sweepOk
+    simp only [bind_ok_iff, ensure_ok_iff] at sweepOk
+    obtain ⟨_, _, sweepLoopOk⟩ := sweepOk
+    have floor := getValidatorsSweepWithdrawals_loop_floor found held alive
+      (floor := min (balance.toNat - withdrawnFrom partials index) _) (Nat.min_le_right _ _)
+      _ _ _ _ _ ?_ sweepLoopOk
+    · simp only [withdrawnFrom_append, withdrawnFrom_of_allBuilders one notBuilder,
+        withdrawnFrom_of_allBuilders three notBuilder] at total floor le ⊢
+      omega
+    · simp only [Array.append_empty, withdrawnFrom_append,
+        withdrawnFrom_of_allBuilders one notBuilder,
+        withdrawnFrom_of_allBuilders three notBuilder] at total ⊢
+      omega
+
 end EthLib.Consensus

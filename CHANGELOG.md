@@ -12,6 +12,16 @@ Not yet released.
 - In Lean, `increment_le_ceiling_of_guard` (`Consensus/Proofs/DirectSafety/CeilingFloor.lean`) states that under the a priori guard one effective-balance increment is at most the first stake ceiling of the window, with no premise on the fork.
   It joins `ceiling_unit_of_guard`, which needs Electra, and the pre-Electra case of `pre_increment_le_ceiling`, which needs a supported branch.
 
+- In Lean, `gainWithoutPreviousOnly_le_gainBudget` (`Consensus/Proofs/DirectSafety/Apriori/BlockFold.lean`) states that on a supported branch the gain outside the initial previous-only keys fits `gainBudget x high`.
+  `gainWithoutPreviousOnly_le_gainBudget_of` (`Assembly.lean`) and `gainWithoutPreviousOnly_le_gainBudget_of_block` (`SlotReplay.lean`) state it from the inputs of the release and from the block replay.
+  `pre_meb_count_le_ceiling` and `pre_validator_cap` (`Penalties.lean`) become public, with their statements unchanged.
+
+- In Lean, `FloorTrace.event_any_fork` (`Consensus/Proofs/DirectSafety/Apriori/Ceiling.lean`) charges a non-slashing event of a step to the floor account of a key at every fork.
+  From Gloas it assumes that the registry at the end of the step holds at most `2^40` validators, so that no validator index carries the builder flag; `SOUNDNESS.md` shows why.
+  `FloorTrace.event` keeps its statement and follows from it before Gloas.
+  `getExpectedWithdrawals_sweep_floor_gloas` (`Consensus/Proofs/Transition/BalanceCappedWithdrawals.lean`) gives the floor of the withdrawals from Gloas, with the queued partial withdrawals read as with no prior withdrawals.
+  `processParentExecutionPayload_withdrawableLate` (`Consensus/Proofs/Transition/PendingConsolidations.lean`) states that the payload of the parent keeps each withdrawable epoch or sets it after the current epoch.
+
 - In Lean, `funding_block_gloas` and `funding_block_extra_gloas` (`Consensus/Proofs/DirectSafety/FundingBlock.lean`) state that a block from Gloas raises the funded stake plus the deposit carry by at most the funding credits of its replay.
   The payload of the parent runs first, and its switches only lower balances (`consolidationRequest_balance`, new and public, formerly a private lemma of `IntervalBounds.lean`).
   `funding_block_events_gloas` (`IntervalFunding.lean`) states that the deposit events of such a block carry no credit.
@@ -2208,6 +2218,9 @@ Not yet released.
   In `Consensus/Proofs/ForkChoice/`: `mem_unslashedActiveBalances_iff`, `Store.stake_supportersOf_eq_sum`, `Store.stake_supportersOf` and `Store.isActiveAt_of_mem_supportersOf` (`Supporters.lean`), `stake_honest_supportersOf_eq_of_staticPair` and `stake_supportersOf_le_of_staticPair` (`StaticValidators.lean`), and the four sibling caps of `SiblingCap.lean`.
   In `FastConfirmation/`: `Store.isAncestor_getHead_of_duty_support` (`Supporters.lean`), the three `lt_two_mul_honest_supportersOf_*` of `Sets.lean`, `Store.ForwardReachableWith.lt_two_mul_honest_supportersOf_of_partialRange` (`Committees.lean`), `Execution.lt_two_mul_honest_supportersOf_of_isOneConfirmed` (`ConfirmedCalls.lean`), `runFallWithin_of_balanceFall` (`MarginDrift.lean`), `active_at_slot_of_committeeWindow` (`HistoricalTransport.lean`), and the theorems of `SourceWindowMargin.lean`, `HistoricalCoverage.lean` and `HistoricalAnchor.lean` that take `registry`.
   A caller with `within : s.RegistryWithinLimit` passes `within.indexable`.
+
+- In Lean, `Step.consolidation_withdrawable` and `Step.block_balanceEvents_slashed_nondebit` (`Consensus/Proofs/DirectSafety/IntervalBounds.lean`) drop their hypothesis that the fork is before Gloas; the first never used it.
+  `FloorTrace.step_events` (`Consensus/Proofs/DirectSafety/Apriori/Ceiling.lean`) takes, in place of that hypothesis, the bound of `2^40` validators on the registry at the end of the step from Gloas.
 
 - In Lean, `slashing_step_count_le`, `floorSlash_step_bound`, `slot_delayed_slashing_nondebit` and `FloorTrace.excess` (`Consensus/Proofs/DirectSafety/Apriori/Ceiling.lean`) drop their hypothesis that the fork is before Gloas.
   A slashing debits only the key it slashes at every fork: from Gloas it also cancels the pending payments of a builder, which changes no balance.

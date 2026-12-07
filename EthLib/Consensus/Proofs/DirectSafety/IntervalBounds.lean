@@ -2097,6 +2097,31 @@ private theorem intervalLoss_sites_between {x y : ForkedBeaconState preset}
   · obtain ⟨_, _, _, _, _, _, _, _, _, notPending, _⟩ := kind
     exact fun pending => False.elim (notPending pending)
 
+/-- At every fork, the replay of a block keeps its sites. -/
+private theorem intervalLoss_block_sites {fork : Fork} {start after : BeaconState preset fork}
+    {engine : ExecutionEngine preset fork} {signed : SignedBeaconBlock preset fork}
+    {due : upgradeDue config ⟨fork, start⟩ = false}
+    {ok : applySignedBlock config checks engine start signed true = .ok after}
+    {events : List (BalanceEvent preset)}
+    (replayed : (Step.block engine signed due ok).balanceEvents = .ok events) :
+    intervalLoss_BlockSites (config := config) (checks := checks) start (after, events) := by
+  by_cases pre : fork < .glamsterdam
+  · obtain ⟨run, rfl⟩ := applySignedBlock_steps ok
+    obtain ⟨recorded, replay⟩ := blockBalanceReplay_result _ _ pre engine signed.message
+      run.processedOk
+    simp only [Step.balanceEvents, pre, ↓reduceDIte, replay, bind, Except.bind,
+      pure, Except.pure, Except.ok.injEq] at replayed
+    subst replayed
+    exact intervalLoss_sites_block pre engine signed.message replay
+  · have gloas : .glamsterdam ≤ fork := Nat.le_of_not_lt pre
+    obtain ⟨run, rfl⟩ := applySignedBlock_steps ok
+    obtain ⟨recorded, replay⟩ := gloasBlockBalanceReplay_result _ _ gloas engine
+      signed.message run.processedOk
+    simp only [Step.balanceEvents, pre, ↓reduceDIte, replay, bind,
+      Except.bind, pure, Except.pure, Except.ok.injEq] at replayed
+    subst replayed
+    exact intervalLoss_sites_block_gloas gloas engine signed.message replay
+
 private theorem intervalLoss_step_sites {x y : ForkedBeaconState preset}
     (step : Step config checks x y) (holds : Invariant x.state)
     {events : List (BalanceEvent preset)} (replayed : step.balanceEvents = .ok events) :
@@ -2109,25 +2134,7 @@ private theorem intervalLoss_step_sites {x y : ForkedBeaconState preset}
   cases step with
   | @block fork start after engine signed due ok =>
     -- Before Gloas and from Gloas, the replay of the block keeps its sites.
-    obtain ⟨recorded, sites, rfl⟩ : ∃ recorded,
-        intervalLoss_BlockSites (config := config) (checks := checks) start (after, recorded) ∧
-          events = recorded := by
-      by_cases pre : fork < .glamsterdam
-      · obtain ⟨run, rfl⟩ := applySignedBlock_steps ok
-        obtain ⟨recorded, replay⟩ := blockBalanceReplay_result _ _ pre engine signed.message
-          run.processedOk
-        refine ⟨_, intervalLoss_sites_block pre engine signed.message replay, ?_⟩
-        simp only [Step.balanceEvents, pre, ↓reduceDIte, replay, bind, Except.bind,
-          pure, Except.pure, Except.ok.injEq] at replayed
-        exact replayed.symm
-      · have gloas : .glamsterdam ≤ fork := Nat.le_of_not_lt pre
-        obtain ⟨run, rfl⟩ := applySignedBlock_steps ok
-        obtain ⟨recorded, replay⟩ := gloasBlockBalanceReplay_result _ _ gloas engine
-          signed.message run.processedOk
-        refine ⟨_, intervalLoss_sites_block_gloas gloas engine signed.message replay, ?_⟩
-        simp only [Step.balanceEvents, pre, ↓reduceDIte, replay, bind,
-          Except.bind, pure, Except.pure, Except.ok.injEq] at replayed
-        exact replayed.symm
+    have sites := intervalLoss_block_sites replayed
     refine ⟨?_, fun i => Nat.le_trans (sites.1.2.2 i) (by split <;> omega)⟩
     intro e member
     obtain ⟨first, middle, last, source⟩ := sites.1.2.1 e member
@@ -3045,14 +3052,12 @@ theorem _root_.EthLib.Consensus.Step.block_balanceEvents_slashed_nondebit {fork 
     {s t : BeaconState preset fork} {engine : ExecutionEngine preset fork}
     {signed : SignedBeaconBlock preset fork} {due : upgradeDue config ⟨fork, s⟩ = false}
     {ok : applySignedBlock config checks engine s signed true = .ok t}
-    (early : fork < .glamsterdam)
     {events : List (BalanceEvent preset)}
     (replayed : (Step.block engine signed due ok).balanceEvents = .ok events) :
     ∀ e ∈ events, e.source = .slashings → ∀ (i : ValidatorIndex) (v : Validator),
       e.before.state.validators.data[i.toNat]? = some v → v.slashed = true →
         actualBalanceAt e.before i.toNat ≤ actualBalanceAt e.after i.toNat := by
-  have sites := intervalLoss_sites_block early engine signed.message
-    (Step.balanceEvents_block early replayed)
+  have sites := intervalLoss_block_sites replayed
   intro e member source i v found slashed
   obtain ⟨a, b, before, after, _, _, _, _, operation, _⟩ := sites.2.2 e member
   rcases e with ⟨tag, start, finish, credit, debit⟩
@@ -3580,7 +3585,7 @@ theorem _root_.EthLib.Consensus.Step.balanceEvents_excess_cap {x y : ForkedBeaco
 
 /-- At a pending-consolidation event, a key keeps its withdrawable epoch or has it set late. -/
 theorem _root_.EthLib.Consensus.Step.consolidation_withdrawable {x y : ForkedBeaconState preset}
-    (step : Step config checks x y) (_early : y.fork < .glamsterdam) (holds : Invariant x.state)
+    (step : Step config checks x y) (holds : Invariant x.state)
     (delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
     {events : List (BalanceEvent preset)} (replayed : step.balanceEvents = .ok events)
     {e : BalanceEvent preset} (member : e ∈ events) (source : e.source = .consolidations)

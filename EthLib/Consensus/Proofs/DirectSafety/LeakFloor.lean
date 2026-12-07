@@ -453,7 +453,7 @@ private theorem step_floor_capped {g x m n : ForkedBeaconState preset}
     omega
   | consolidations =>
     -- A key that cannot withdraw next epoch keeps its balance through pending consolidations.
-    obtain ⟨w, read, arm⟩ := step.consolidation_withdrawable early holds (by omega) replayed member
+    obtain ⟨w, read, arm⟩ := step.consolidation_withdrawable holds (by omega) replayed member
       source i u atM
     have waiting : getCurrentEpoch e.before.state + 1 < w.withdrawableEpoch := by
       apply UInt64.lt_iff_toNat_lt.mpr

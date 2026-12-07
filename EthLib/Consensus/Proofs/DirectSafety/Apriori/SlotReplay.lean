@@ -1561,6 +1561,27 @@ private theorem releaseProducer_of_block
       selected_capacity_of_run block shared tail high supported twoSlots replayed electra
         chosen fresh unique)
 
+/-- On a supported branch, the gain outside the initial previous-only keys fits the gain budget.
+
+It needs the operation replay of each block step and the deposit bound. -/
+theorem gainWithoutPreviousOnly_le_gainBudget_of_block
+    (block : BlockReplay (preset := preset) (config := config) (checks := checks))
+    (deposits : ∀ g x y : ForkedBeaconState preset,
+      (∀ (shared : Run config checks g x) (tail : Run config checks x y) high,
+        Supported shared tail high → 2 ≤ preset.SLOTS_PER_EPOCH.toNat → .pectra ≤ x.fork →
+        ∀ events, tail.balanceEvents high = .ok events →
+          (events.map funding_deposit_credit).sum + fundingCarry y ≤
+            fundingCarry x +
+              ((List.range (driftHorizon x high + 1)).map
+                    (exitFlowAt (config := config) x high)).sum))
+    {g x y : ForkedBeaconState preset}
+    (shared : Run config checks g x) (tail : Run config checks x y) (high : Nat)
+    (supported : Supported shared tail high) (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat) :
+    gainWithoutPreviousOnly x y ≤ gainBudget (config := config) x high :=
+  gainWithoutPreviousOnly_le_gainBudget_of (fun _ _ _ => selectedInputs_of_run
+    reservedReplay_slotStep block) (releaseProducer_of_block block deposits) shared tail high
+    supported twoSlots
+
 /-- The headline from the block replay and the deposit funding bound.
 
 The selected inputs come from the slot and block replays, and the release from its assembly.
