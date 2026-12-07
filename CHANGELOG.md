@@ -2196,6 +2196,9 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, the contract `SlotStepReplay` (`Consensus/Proofs/DirectSafety/Apriori/Assembly.lean`) drops its hypothesis that the fork is before Gloas.
+  `reservedReplay_epochNext_lowered` (`Apriori/Baseline.lean`) takes a registry whose positions fit a 64-bit validator index (`RegistryIndexable`) instead of a fork before Gloas: from Gloas the payments of builders keep the validator registry and the validator balances, so the effective-balance update still reads the output of the pending consolidations.
+
 - In Lean, the contract `BlockReplay` (`Consensus/Proofs/DirectSafety/Apriori/Assembly.lean`) drops its hypothesis that the fork is before Gloas, and `blockReplay_proved` (`BlockFold.lean`) proves it at every fork from Electra.
   From Gloas the replay runs the payload of the parent first: its settlement, its deposit and withdrawal requests, then its consolidation requests, each at a site of the block (`Step.consolidationSites_of_parent_request`, new, `Consensus/Proofs/Transition/DepartureQueue/Sites.lean`), then the requests of builders and the record of the payload.
   `FrameStep` (`Apriori/Ownership.lean`) gains the constructors `settle`, `builderDeposit`, `builderExit` and `payloadRecord`, one for each of these steps of the parent payload that leave the validator registry and the validator balances unchanged.

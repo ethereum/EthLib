@@ -1721,7 +1721,7 @@ def SlotStepReplay : Prop :=
     (_genesis : Genesis (config := config) (checks := checks) g) (_caps : CapOrder preset)
     (_twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
     (_delayTwo : 2 ≤ config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
-    (_electraX : .pectra ≤ x.fork) (electra : .pectra ≤ u.fork) (_early : v.fork < .glamsterdam)
+    (_electraX : .pectra ≤ x.fork) (electra : .pectra ≤ u.fork)
     (_endEpoch : (getCurrentEpoch u.state).toNat ≤ high + 1)
     (ok : advanceSlotAcross config checks u = .ok v) {events : List (BalanceEvent preset)}
     (_replayed : (Step.slot ok).balanceEvents = .ok events)

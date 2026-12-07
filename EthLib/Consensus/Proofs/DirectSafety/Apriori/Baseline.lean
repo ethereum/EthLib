@@ -119,15 +119,14 @@ private theorem effective_drop_balance_lt {fork : Fork} {s t : BeaconState prese
         · rw [ite_eq_right small] at drop
           omega
 
-/-- The epoch suffix after the pending consolidations, before Gloas.
+/-- The epoch suffix after the pending consolidations.
 
-Its payments stage keeps the state.
+Its payments stage keeps the validators and the balances.
 
-Its effective-balance update reads the consolidation output.
+Its effective-balance update gives the same result when it runs on the consolidation output.
 
 Its later stages keep the validators and the balances. -/
 private theorem epochSuffix_effective {fork : Fork} {consolidated z : BeaconState preset fork}
-    (early : fork < .glamsterdam)
     (trace : EpochTrace (EpochStage.action config checks)
       (EpochStage.middleStages ++ EpochStage.tailStages) consolidated z) :
     ∃ after, processEffectiveBalanceUpdates consolidated = .ok after ∧
@@ -139,19 +138,20 @@ private theorem epochSuffix_effective {fork : Fork} {consolidated z : BeaconStat
   cases empty
   obtain ⟨ready, _, between, updated, rest⟩ :=
     trace.cut_after (last := .effectiveBalances) (by decide)
+  -- The payments and the stages up to the update keep the registry and the balances.
   have payEdge := EpochStage.action_cases.mp payOk
-  simp only [EpochStage.Edge] at payEdge
-  split at payEdge
-  · rename_i late
-    exact absurd (Nat.lt_of_le_of_lt late early) (Nat.lt_irrefl _)
-  -- Before Gloas, the payments and the stages between them and the update keep the state.
-  have readyEq : ready = consolidated :=
-    (between.eq_of_lt_startsAt early (by decide)).trans payEdge.symm
-  rw [readyEq] at updated
+  have betweenSame := sameBalancesRegistryScores_between between
+  have validators : ready.validators = consolidated.validators :=
+    betweenSame.2.1.trans (payEdge.validators_eq ⟨nofun, nofun, nofun⟩)
+  have balances : ready.balances = consolidated.balances :=
+    betweenSame.1.trans (payEdge.balances_eq ⟨nofun, nofun, nofun, nofun, nofun, nofun⟩)
   have updatedOk : processEffectiveBalanceUpdates _ = .ok _ :=
     EpochStage.action_cases.mp updated
+  -- The update reads only the registry and the balances.
+  have resultOk := processEffectiveBalanceUpdates_congr validators.symm balances.symm updatedOk
   have late := balanceDrift_late rest
-  exact ⟨_, updatedOk, late.1, late.2.trans (processEffectiveBalanceUpdates_balances updatedOk)⟩
+  exact ⟨_, resultOk, late.1,
+    late.2.trans ((processEffectiveBalanceUpdates_balances updatedOk).trans balances)⟩
 
 /-- The whole-epoch reserved replay, followed by the lowering at its end state `z`.
 
@@ -159,7 +159,7 @@ It takes the same hypotheses as the whole-epoch reserved replay. -/
 theorem reservedReplay_epochNext_lowered {fork : Fork}
     {s reset deposited consolidated z : BeaconState preset fork}
     {next : Epoch}
-    (electra : .pectra ≤ fork) (early : fork < .glamsterdam) (matched : BalancesMatch s)
+    (electra : .pectra ≤ fork) (indexable : s.RegistryIndexable) (matched : BalancesMatch s)
     (epoch : ReplayedPrefix config checks s reset)
     (depositsOk : EpochStage.Edge config checks .pendingDeposits reset deposited)
     (consolidationsOk : EpochStage.Edge config checks .pendingConsolidations deposited consolidated)
@@ -244,8 +244,7 @@ theorem reservedReplay_epochNext_lowered {fork : Fork}
                 preset.EFFECTIVE_BALANCE_INCREMENT.toNat else 0)) := by
   obtain ⟨u, suffix, consumed, payments, allocations, final, pass, validators, balances, history,
       frame, counted, retiredZ, coverZ, futureZ⟩ :=
-    reservedReplay_epochNext (callPosition := callPosition) electra
-      (BeaconState.RegistryWithinLimit.indexable (s.validators.bound early)) matched epoch
+    reservedReplay_epochNext (callPosition := callPosition) electra indexable matched epoch
       depositsOk consolidationsOk
       trace reserve assignment erasure prior retired startCover startFuture startLife startFinite
       startCurrent ordered exits finite delayed delayTwo activationOrder nextOk twoSlots caps
@@ -261,7 +260,7 @@ theorem reservedReplay_epochNext_lowered {fork : Fork}
     have prefixOk := epoch.epochBeforePayments depositsOk consolidationsOk
     have kept := effectiveKept_epochBeforePayments prefixOk
     have capsC := capped_epochBeforePayments prefixOk caps
-    obtain ⟨q, updated, zValidators, zBalances⟩ := epochSuffix_effective early trace
+    obtain ⟨q, updated, zValidators, zBalances⟩ := epochSuffix_effective trace
     have lowered : final.original i ≤ owned.original i := history.counters_original.2.2.1 i
     have zEffective : effectiveAt ⟨fork, z⟩ i = effectiveAt ⟨fork, q⟩ i := by
       simp only [effectiveAt, zValidators]
