@@ -2526,12 +2526,14 @@ theorem FloorTrace.step {g x m y : ForkedBeaconState preset}
       positive quotient_le
   exact ⟨last, done, balance', debt, effective', cap, used, path⟩
 
-/-- The numeric guard keeps every bounded reachable endpoint in the starting fork regime. -/
-theorem guarded_fork_regime {g x y : ForkedBeaconState preset}
+/-- The numeric guard keeps every bounded reachable endpoint in the starting fork regime.
+
+It holds for either value of the Gloas flag of the guard. -/
+theorem guarded_fork_regime {g x y : ForkedBeaconState preset} {gloas : Bool}
     (reached : Run config checks g y)
     (genesis : Genesis (config := config) (checks := checks) g)
     (high : Nat) (endEpoch : (getCurrentEpoch y.state).toNat ≤ high + 1)
-    (guard : aprioriGuardAt config x high) :
+    (guard : aprioriGuardAtWith config gloas x high) :
     ((0 < preElectraEpochs config x high) ↔ x.fork < .pectra) ∧
       (.pectra ≤ x.fork ∨ y.fork < .pectra) := by
   obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, crossing⟩ := guard

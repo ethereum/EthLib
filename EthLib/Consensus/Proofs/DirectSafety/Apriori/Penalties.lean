@@ -340,7 +340,7 @@ private theorem segment_penalties_core {g x m n : ForkedBeaconState preset}
     passIndexable rewardedOk passTotal (penaltyCohort x)
     (fun j member => Nat.lt_of_lt_of_le (penaltyCohort_inside member) sizes)
     (fun j member score found => by
-      have bound := referenceScores_le (toM.append inner) altairX uEarly
+      have bound := referenceScores_le (toM.append inner) altairX
         (era.imp_right (fun before => Nat.lt_of_le_of_lt
           (Step.slot boundary).chainStep.fork_le before))
         cachedOk justified scored (penaltyCohort_inside member) altair found

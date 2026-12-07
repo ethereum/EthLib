@@ -693,11 +693,11 @@ private theorem ScoresBelowAt.pass {f : Fork} {s cached just pass : BeaconState 
     ScoreKept.of_scores (processJustificationAndFinalization_inactivityScores justified) i) ?_)
   exact ScoresBelowAt.of_kept (fun i _ => ScoreKept.of_scores rfl i) below
 
-/-- An upgrade before Gloas from Altair keeps the scores, unless it is the upgrade to Electra. -/
+/-- An upgrade from Altair that does not cross into Electra keeps the scores. -/
 private theorem upgradeNext_scores {pre : ForkedBeaconState preset}
     {post : {post : ForkedBeaconState preset // pre.fork < post.fork}}
     (computed : upgradeNext config checks pre = .ok post) (altair : .altair ≤ pre.fork)
-    (early : post.val.fork < .glamsterdam) (era : .pectra ≤ pre.fork ∨ post.val.fork < .pectra)
+    (era : .pectra ≤ pre.fork ∨ post.val.fork < .pectra)
     (later : .altair ≤ post.val.fork) :
     (post.val.state.inactivityScores later).data = (pre.state.inactivityScores altair).data := by
   obtain ⟨fork, state⟩ := pre
@@ -717,32 +717,41 @@ private theorem upgradeNext_scores {pre : ForkedBeaconState preset}
     obtain ⟨_, _, rfl⟩ := computed
     dsimp only at era
     exact absurd era (by decide)
-  case fusaka | glamsterdam =>
+  case fusaka =>
+    -- The upgrade to Gloas onboards builders, and carries the scores.
     simp only [upgradeNext, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at computed
-    obtain ⟨_, _, rfl⟩ := computed
-    dsimp only at early
-    exact absurd early (by decide)
+    obtain ⟨_, upgraded, rfl⟩ := computed
+    unfold upgradeToGloas at upgraded
+    obtain ⟨_, -, rest⟩ := bind_ok_iff.mp upgraded
+    obtain ⟨_, -, onboarded⟩ := bind_ok_iff.mp rest
+    obtain ⟨⟨_, _, rfl⟩, -⟩ := onboardBuildersFromPendingDeposits_spec onboarded
+    rfl
+  case glamsterdam =>
+    -- The upgrade to Heze carries the scores.
+    simp only [upgradeNext, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at computed
+    obtain ⟨_, upgraded, rfl⟩ := computed
+    rw [upgradeToHeze_ok_iff.mp upgraded]
+    rfl
   all_goals
     dsimp only at altair
     first
     | exact absurd altair (by decide)
     | (simp only [upgradeNext] at computed; cases computed)
 
-/-- The upgrades of a slot step keep the bound of the scores below `n`, before Gloas. -/
+/-- The upgrades of a slot step keep the bound of the scores below `n`. -/
 private theorem ScoresBelowAt.upgrades {s t : ForkedBeaconState preset} {n : Nat}
     {bound : Nat → Nat}
     (computed : processUpgrades config checks s = .ok t) (altair : .altair ≤ s.fork)
-    (early : t.fork < .glamsterdam) (era : .pectra ≤ s.fork ∨ t.fork < .pectra)
+    (era : .pectra ≤ s.fork ∨ t.fork < .pectra)
     (below : ScoresBelowAt n bound s) : ScoresBelowAt n bound t := by
-  refine (processUpgrades_induction (property := fun u => u.fork < .glamsterdam →
+  refine (processUpgrades_induction (property := fun u =>
       (.pectra ≤ s.fork ∨ u.fork < .pectra) → s.fork ≤ u.fork ∧ ScoresBelowAt n bound u)
-    (fun {pre post} held stepOk postEarly postEra => ?_)
-    (fun _ _ => ⟨Nat.le_refl _, below⟩) computed early era).2
+    (fun {pre post} held stepOk postEra => ?_)
+    (fun _ => ⟨Nat.le_refl _, below⟩) computed era).2
   have rising := post.property
-  obtain ⟨low, preBelow⟩ := held (Nat.lt_trans rising postEarly)
-    (postEra.imp id fun before => Nat.lt_trans rising before)
+  obtain ⟨low, preBelow⟩ := held (postEra.imp id fun before => Nat.lt_trans rising before)
   refine ⟨Nat.le_trans low (Nat.le_of_lt rising), fun later i member score found => ?_⟩
-  have same := upgradeNext_scores stepOk (Nat.le_trans altair low) postEarly
+  have same := upgradeNext_scores stepOk (Nat.le_trans altair low)
     (postEra.imp (fun electra => Nat.le_trans electra low) id) later
   rw [same] at found
   exact preBelow (Nat.le_trans altair low) i member score found
@@ -755,7 +764,7 @@ It raises the bound only when the step ends an epoch, and so moves the epoch on 
 private theorem ScoresBelowAt.step_all {m l : ForkedBeaconState preset}
     (step : Step config checks m l)
     {n : Nat} {bound : Nat → Nat} (altair : .altair ≤ m.fork)
-    (early : l.fork < .glamsterdam) (era : .pectra ≤ m.fork ∨ l.fork < .pectra)
+    (era : .pectra ≤ m.fork ∨ l.fork < .pectra)
     (below : ScoresBelowAt n bound m) :
     ScoresBelowAt n (fun i => bound i + config.INACTIVITY_SCORE_BIAS.toNat *
       ((getCurrentEpoch l.state).toNat - (getCurrentEpoch m.state).toNat)) l := by
@@ -780,7 +789,7 @@ private theorem ScoresBelowAt.step_all {m l : ForkedBeaconState preset}
     have lEpoch : (getCurrentEpoch l.state).toNat =
         run.next.toNat / preset.SLOTS_PER_EPOCH.toNat := by
       rw [getCurrentEpoch_toNat, lSlot]
-    refine ScoresBelowAt.upgrades upgrades altair early era ?_
+    refine ScoresBelowAt.upgrades upgrades altair era ?_
     rw [lEpoch, getCurrentEpoch_toNat]
     obtain ⟨last, epochedOk⟩ | ⟨within, same⟩ := epochIfLast_cases run.epochedOk
     · -- The last slot of an epoch updates the scores once, and moves the epoch on by one.
@@ -806,7 +815,7 @@ It needs no premise on the registry at `x`: a validator that the branch adds tak
 `t` is the number of epochs from `x`, so the number of updates of the scores so far. -/
 private theorem scoresBelowAt_run_all {x y : ForkedBeaconState preset}
     (tail : Run config checks x y)
-    (altair : .altair ≤ x.fork) (early : y.fork < .glamsterdam)
+    (altair : .altair ≤ x.fork)
     (era : .pectra ≤ x.fork ∨ y.fork < .pectra) {n : Nat} {start : Nat → Nat}
     (initial : ScoresBelowAt n start x) :
     ScoresBelowAt n (fun i => start i + config.INACTIVITY_SCORE_BIAS.toNat *
@@ -816,11 +825,10 @@ private theorem scoresBelowAt_run_all {x y : ForkedBeaconState preset}
     intro altair' i member score found
     simpa using initial altair' i member score found
   | @snoc m l pre step ih =>
-    have mEarly := Nat.lt_of_le_of_lt step.chainStep.fork_le early
     have forks := fork_le_of_chainSteps pre.chainSteps
-    have before := ih mEarly
+    have before := ih
       (era.imp id fun later => Nat.lt_of_le_of_lt step.chainStep.fork_le later)
-    have moved := ScoresBelowAt.step_all step (Nat.le_trans altair forks) early
+    have moved := ScoresBelowAt.step_all step (Nat.le_trans altair forks)
       (era.imp (fun electra => Nat.le_trans electra forks) id) before
     have first := UInt64.le_iff_toNat_le.mp (currentEpoch_le_of_chainSteps pre.chainSteps)
     have second := UInt64.le_iff_toNat_le.mp step.chainStep.currentEpoch_le
@@ -859,11 +867,11 @@ private theorem ScoresBelow.pass {f : Fork} {s cached just pass : BeaconState pr
 It raises it only when it ends an epoch, and so moves the epoch on by one. -/
 theorem ScoresBelow.step {m l : ForkedBeaconState preset} (step : Step config checks m l)
     {n bound : Nat} (altair : .altair ≤ m.fork)
-    (early : l.fork < .glamsterdam) (era : .pectra ≤ m.fork ∨ l.fork < .pectra)
+    (era : .pectra ≤ m.fork ∨ l.fork < .pectra)
     (below : ScoresBelow n bound m) :
     ScoresBelow n (bound + config.INACTIVITY_SCORE_BIAS.toNat *
       ((getCurrentEpoch l.state).toNat - (getCurrentEpoch m.state).toNat)) l :=
-  ScoresBelowAt.step_all (bound := fun _ => bound) step altair early era below
+  ScoresBelowAt.step_all (bound := fun _ => bound) step altair era below
 
 /-- From Altair, each score of a state is at most the start score that the floor reads. -/
 private theorem scoresBelowAt_start (x : ForkedBeaconState preset) (altair : .altair ≤ x.fork)
@@ -883,17 +891,17 @@ The score is at most `sigma + bias * t`, with `sigma` the start score that the f
 
 `t` is the number of epochs from `x`, so the number of updates of the scores so far. -/
 theorem runScores_le {x y : ForkedBeaconState preset} (tail : Run config checks x y)
-    (altair : .altair ≤ x.fork) (early : y.fork < .glamsterdam)
+    (altair : .altair ≤ x.fork)
     (era : .pectra ≤ x.fork ∨ y.fork < .pectra) (later : .altair ≤ y.fork) {i : Nat}
     {score : UInt64} (found : (y.state.inactivityScores later).data[i]? = some score) :
     score.toNat ≤ startInactivityScore config x + config.INACTIVITY_SCORE_BIAS.toNat *
       ((getCurrentEpoch y.state).toNat - (getCurrentEpoch x.state).toNat) :=
-  scoresBelowAt_run_all (start := fun _ => startInactivityScore config x) tail altair early era
+  scoresBelowAt_run_all (start := fun _ => startInactivityScore config x) tail altair era
     (scoresBelowAt_start x altair (i + 1)) later i (Nat.lt_succ_self i) score found
 
 /-- A key's score on a branch from Altair is at most its start score plus a bias per epoch. -/
 theorem runScore_le_start {x y : ForkedBeaconState preset} (tail : Run config checks x y)
-    (altair : .altair ≤ x.fork) (early : y.fork < .glamsterdam)
+    (altair : .altair ≤ x.fork)
     (era : .pectra ≤ x.fork ∨ y.fork < .pectra) (later : .altair ≤ y.fork) {i : Nat}
     {score : UInt64} (found : (y.state.inactivityScores later).data[i]? = some score) :
     score.toNat ≤ (((x.state.inactivityScores altair).data[i]?).map (·.toNat)).getD 0 +
@@ -908,7 +916,7 @@ theorem runScore_le_start {x y : ForkedBeaconState preset} (tail : Run config ch
     · subst same
       simp [start, read]
     · simpa [start, same] using scoresBelowAt_start x altair' (i + 1) altair' j below score' read
-  have bound := scoresBelowAt_run_all tail altair early era initial later i (Nat.lt_succ_self i)
+  have bound := scoresBelowAt_run_all tail altair era initial later i (Nat.lt_succ_self i)
     score found
   simpa [start] using bound
 
@@ -918,7 +926,7 @@ The pass ends epoch `s` of a branch from `x` from Altair, in the slot step from 
 
 The score is at most `sigma + bias * (s + 1)`, with `sigma` the start score that `f` reads. -/
 theorem referenceScores_le {x z : ForkedBeaconState preset} (head : Run config checks x z)
-    (altair : .altair ≤ x.fork) (early : z.fork < .glamsterdam)
+    (altair : .altair ≤ x.fork)
     (era : .pectra ≤ x.fork ∨ z.fork < .pectra)
     {cached just pass : BeaconState preset z.fork} (cachedOk : processSlot z.state = .ok cached)
     (justified : EpochStage.Edge config checks .justification cached just)
@@ -930,7 +938,7 @@ theorem referenceScores_le {x z : ForkedBeaconState preset} (head : Run config c
   have scoredOk : processInactivityUpdates config just later = .ok pass := by
     simpa only [EpochStage.Edge, later, ↓reduceDIte] using scored
   have bound := ScoresBelow.pass (n := x.state.validators.data.size) later
-    (fun later' _ _ _ found' => runScores_le head altair early era later' found') cachedOk
+    (fun later' _ _ _ found' => runScores_le head altair era later' found') cachedOk
     justified scoredOk later i inside score found
   rwa [Nat.mul_add, Nat.mul_one, ← Nat.add_assoc]
 
