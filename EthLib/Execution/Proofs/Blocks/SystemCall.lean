@@ -427,15 +427,23 @@ theorem systemContracts_start :
 theorem requestContracts_of_lt_pectra (h : fork < .pectra) : requestContracts fork = [] := by
   cases fork <;> first | rfl | exact absurd h (by decide)
 
-/-- From Pectra, a block reads withdrawals, then consolidations, then from Glamsterdam builders. -/
+/-- From Pectra, a block reads withdrawals, then consolidations, then from Glamsterdam builders.
+
+From Hegotá, it then reads the PQ registrations of validators, then those of builders. -/
 theorem requestContracts_of_pectra (h : .pectra ≤ fork) :
     requestContracts fork =
       (WITHDRAWAL_REQUEST_TYPE, WITHDRAWAL_REQUEST_PREDEPLOY_ADDRESS) ::
         (CONSOLIDATION_REQUEST_TYPE, CONSOLIDATION_REQUEST_PREDEPLOY_ADDRESS) ::
-          if .glamsterdam ≤ fork then
+          ((if .glamsterdam ≤ fork then
             [(BUILDER_DEPOSIT_REQUEST_TYPE, BUILDER_DEPOSIT_CONTRACT_ADDRESS),
               (BUILDER_EXIT_REQUEST_TYPE, BUILDER_EXIT_CONTRACT_ADDRESS)]
-          else [] := by
+          else []) ++
+          if .hegota ≤ fork then
+            [(PQ_VALIDATOR_REGISTRATION_REQUEST_TYPE,
+                PQ_VALIDATOR_REGISTRATION_REQUEST_PREDEPLOY_ADDRESS),
+              (PQ_BUILDER_REGISTRATION_REQUEST_TYPE,
+                PQ_BUILDER_REGISTRATION_REQUEST_PREDEPLOY_ADDRESS)]
+          else []) := by
   cases fork <;> first | rfl | exact absurd h (by decide)
 
 /-- Before Pectra, a block reads no request and its body is unchanged. -/
@@ -471,6 +479,8 @@ theorem readRequests_requests {body : BodyState} {result : BodyState × List Byt
       -- From Glamsterdam, by EIP-8282, builder deposits (type 3) then exits (type 4) follow.
       --
       -- Before Glamsterdam no builder type comes.
+      --
+      -- From Hegotá, by EIP-8483, PQ registrations of validators (type 5) then builders (6) follow.
       (result.2.map (·.data[0]?)).Sublist (((requestContracts fork).map Prod.fst).map some) := by
   by_cases hPectra : .pectra ≤ fork
   · rw [readRequests_of_pectra hPectra] at h
@@ -489,9 +499,16 @@ theorem requestContracts_types_of_lt_glamsterdam (hpectra : .pectra ≤ fork)
       [WITHDRAWAL_REQUEST_TYPE, CONSOLIDATION_REQUEST_TYPE] := by
   cases fork <;> first | rfl | exact absurd h (by decide) | exact absurd hpectra (by decide)
 
-/-- From Glamsterdam, a block reads the request types 1 to 4, in ascending order. -/
-theorem requestContracts_types_of_glamsterdam (h : .glamsterdam ≤ fork) :
+/-- From Glamsterdam up to Hegotá, a block reads the request types 1 to 4, in ascending order. -/
+theorem requestContracts_types_of_glamsterdam (h : .glamsterdam ≤ fork) (early : fork < .hegota) :
     (requestContracts fork).map Prod.fst = [1, 2, 3, 4] := by
+  cases fork <;> first | rfl | exact absurd h (by decide) | exact absurd early (by decide)
+
+/-- From Hegotá, a block reads the request types 1 to 6, in ascending order.
+
+Types 5 and 6 are the PQ registrations of EIP-8483. -/
+theorem requestContracts_types_of_hegota (h : .hegota ≤ fork) :
+    (requestContracts fork).map Prod.fst = [1, 2, 3, 4, 5, 6] := by
   cases fork <;> first | rfl | exact absurd h (by decide)
 
 /-- The requests of a block, after its transactions and withdrawals. -/

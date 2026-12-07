@@ -2,6 +2,7 @@ module
 
 public import EthLib.Base.Address
 public import EthLib.Base.Fork
+public import EthLib.Cryptography.Xmss.Types
 
 /-!
 # `Execution.SystemContracts`
@@ -10,13 +11,14 @@ The contracts that a block calls outside any transaction, and the types of the r
 
 The blocks call them from the system address, and no transaction changes their code.
 
-Each EIP gives the address of its contract:
+Each EIP gives its contracts, and each but EIP-8483 gives their addresses:
 
 - [EIP-4788][eip-4788], the beacon roots contract
 - [EIP-2935][eip-2935], the history storage contract
 - [EIP-7002][eip-7002], the withdrawal request contract
 - [EIP-7251][eip-7251], the consolidation request contract
 - [EIP-8282][eip-8282], the builder deposit and exit contracts, in Last Call
+- [EIP-8483][eip-8483], the PQ registration contracts of validators and of builders, in Draft
 
 [EIP-7685][eip-7685] gives each request list a type byte.
 
@@ -26,6 +28,7 @@ Each EIP gives the address of its contract:
 [eip-7251]: https://eips.ethereum.org/EIPS/eip-7251#constants
 [eip-8282]: https://eips.ethereum.org/EIPS/eip-8282#constants
 [eip-7685]: https://eips.ethereum.org/EIPS/eip-7685#specification
+[eip-8483]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8483.md#execution-layer
 -/
 
 @[expose] public section
@@ -50,6 +53,63 @@ def BUILDER_DEPOSIT_REQUEST_TYPE : UInt8 := 3
 
 /-- The type of the builder exit requests, from EIP-8282, from Glamsterdam. -/
 def BUILDER_EXIT_REQUEST_TYPE : UInt8 := 4
+
+/-- The type of the PQ registration requests of validators, from EIP-8483, from Hegotá.
+
+[EIP-8483] proposes `0x06` provisionally, and the consensus layer fixes the value: Heze has `0x05`.
+
+[EIP-8483]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8483.md#execution-layer -/
+def PQ_VALIDATOR_REGISTRATION_REQUEST_TYPE : UInt8 := 5
+
+/-- The type of the PQ registration requests of builders, from EIP-8483, from Hegotá.
+
+[EIP-8483] proposes `0x07` provisionally, and the consensus layer fixes the value: Heze has `0x06`.
+
+[EIP-8483]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8483.md#execution-layer -/
+def PQ_BUILDER_REGISTRATION_REQUEST_TYPE : UInt8 := 6
+
+/-! ## The queues of EIP-8483
+
+Each PQ registration contract keeps a queue of records in its storage.
+
+A request carries a key, PQ data and a leanXMSS proof of possession.
+
+The contract queues the caller, the key and the PQ data, and drops the proof.
+
+A system call at the end of a block takes at most 1024 records from the queue.
+
+The sizes follow the leanXMSS signature, so they change with it.
+
+[EIP-8483] gives the queues; its sizes are those of an older leanXMSS.
+
+[EIP-8483]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8483.md#execution-layer
+-/
+
+/-- The most records that a block takes from the queue of validators, 1024, by EIP-8483. -/
+def MAX_PQ_VALIDATOR_REGISTRATION_REQUESTS_PER_BLOCK : Nat := 1024
+
+/-- The most records that a block takes from the queue of builders, 1024, by EIP-8483. -/
+def MAX_PQ_BUILDER_REGISTRATION_REQUESTS_PER_BLOCK : Nat := 1024
+
+/-- The bytes of the input of a validator registration: a BLS key, then 64 bytes of PQ data. -/
+def PQ_VALIDATOR_REGISTRATION_INPUT_SIZE : Nat := 48 + 64
+
+/-- The bytes of the input of a builder registration: a BLS key, then a leanXMSS key. -/
+def PQ_BUILDER_REGISTRATION_INPUT_SIZE : Nat := 48 + 32
+
+/-- The bytes of a validator registration request: the input, then a leanXMSS signature. -/
+def PQ_VALIDATOR_REGISTRATION_REQUEST_SIZE : Nat :=
+  PQ_VALIDATOR_REGISTRATION_INPUT_SIZE + Cryptography.Xmss.XMSS_SIGNATURE_SIZE.toNat
+
+/-- The bytes of a builder registration request: the input, then a leanXMSS signature. -/
+def PQ_BUILDER_REGISTRATION_REQUEST_SIZE : Nat :=
+  PQ_BUILDER_REGISTRATION_INPUT_SIZE + Cryptography.Xmss.XMSS_SIGNATURE_SIZE.toNat
+
+/-- The bytes of a validator record: the 20-byte caller, then the input. -/
+def PQ_VALIDATOR_REGISTRATION_RECORD_SIZE : Nat := 20 + PQ_VALIDATOR_REGISTRATION_INPUT_SIZE
+
+/-- The bytes of a builder record: the 20-byte caller, then the input. -/
+def PQ_BUILDER_REGISTRATION_RECORD_SIZE : Nat := 20 + PQ_BUILDER_REGISTRATION_INPUT_SIZE
 
 /-! ## Addresses -/
 
@@ -76,6 +136,26 @@ def BUILDER_DEPOSIT_CONTRACT_ADDRESS : Address :=
 /-- The builder exit contract of EIP-8282. -/
 def BUILDER_EXIT_CONTRACT_ADDRESS : Address :=
   toAddressMasked (BitVec.ofNat 256 0x000064D678505ad48F8cCb093BC65613800E8282)
+
+/-- The PQ registration contract of validators of EIP-8483.
+
+EIP-8483 leaves the address to be decided.
+
+This one is where the factory of EIP-7997 deploys the current code, so it changes with the code.
+
+hegota-devnet-0 deploys it there. -/
+def PQ_VALIDATOR_REGISTRATION_REQUEST_PREDEPLOY_ADDRESS : Address :=
+  toAddressMasked (BitVec.ofNat 256 0xF9DEEA4E3482CDACF690D97A3E82C555B73BDDCC)
+
+/-- The PQ registration contract of builders of EIP-8483.
+
+EIP-8483 leaves the address to be decided.
+
+This one is where the factory of EIP-7997 deploys the current code, so it changes with the code.
+
+hegota-devnet-0 deploys it there. -/
+def PQ_BUILDER_REGISTRATION_REQUEST_PREDEPLOY_ADDRESS : Address :=
+  toAddressMasked (BitVec.ofNat 256 0x17D2091847C9B8FCD5E91A7CC31AEED4D8E4C8F0)
 
 /-! ## The system contracts -/
 
@@ -128,18 +208,33 @@ def BUILDER_EXIT_CONTRACT : SystemContract :=
   ⟨"BUILDER_EXIT_CONTRACT_ADDRESS", BUILDER_EXIT_CONTRACT_ADDRESS, .glamsterdam,
     .requests BUILDER_EXIT_REQUEST_TYPE⟩
 
+/-- The PQ registration contract of validators of EIP-8483, from Hegotá. -/
+def PQ_VALIDATOR_REGISTRATION_CONTRACT : SystemContract :=
+  ⟨"PQ_VALIDATOR_REGISTRATION_REQUEST_PREDEPLOY_ADDRESS",
+    PQ_VALIDATOR_REGISTRATION_REQUEST_PREDEPLOY_ADDRESS, .hegota,
+    .requests PQ_VALIDATOR_REGISTRATION_REQUEST_TYPE⟩
+
+/-- The PQ registration contract of builders of EIP-8483, from Hegotá. -/
+def PQ_BUILDER_REGISTRATION_CONTRACT : SystemContract :=
+  ⟨"PQ_BUILDER_REGISTRATION_REQUEST_PREDEPLOY_ADDRESS",
+    PQ_BUILDER_REGISTRATION_REQUEST_PREDEPLOY_ADDRESS, .hegota,
+    .requests PQ_BUILDER_REGISTRATION_REQUEST_TYPE⟩
+
 /-- Every system contract, in the order in which a block calls them.
 
 The request contracts come by ascending request type, as [EIP-7685][eip-7685] orders them.
 
 [EIP-7773][eip-7773] schedules the builder contracts of EIP-8282 for Glamsterdam.
 
+hegota-devnet-0 schedules the PQ registration contracts of EIP-8483 for Hegotá.
+
 [eip-7685]: https://eips.ethereum.org/EIPS/eip-7685#block-header
 [eip-7773]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7773.md
 -/
 def SYSTEM_CONTRACTS : List SystemContract :=
   [BEACON_ROOTS_CONTRACT, HISTORY_STORAGE_CONTRACT, WITHDRAWAL_REQUEST_CONTRACT,
-    CONSOLIDATION_REQUEST_CONTRACT, BUILDER_DEPOSIT_CONTRACT, BUILDER_EXIT_CONTRACT]
+    CONSOLIDATION_REQUEST_CONTRACT, BUILDER_DEPOSIT_CONTRACT, BUILDER_EXIT_CONTRACT,
+    PQ_VALIDATOR_REGISTRATION_CONTRACT, PQ_BUILDER_REGISTRATION_CONTRACT]
 
 /-- The system contracts that a block at `fork` calls, in the order of the calls. -/
 def systemContracts (fork : Fork) : List SystemContract :=

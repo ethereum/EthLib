@@ -2316,6 +2316,12 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, the execution layer calls the two PQ registration contracts of EIP-8483 at the end of each block from Hegotá ([#5689](https://github.com/ethereum/EthLib/issues/5689)).
+  `SYSTEM_CONTRACTS` (`Execution/SystemContracts.lean`) gains `PQ_VALIDATOR_REGISTRATION_CONTRACT` and `PQ_BUILDER_REGISTRATION_CONTRACT`, after the builder exit contract.
+  Their requests have the types `0x05` and `0x06`, as in Heze, and a block with no code at either address is invalid.
+  The addresses are those where the EIP-7997 factory deploys the current code; EIP-8483 leaves them to be decided.
+  The sizes of the queues, which follow the leanXMSS signature, are named constants there.
+  `requestContracts_of_pectra` gains the Hegotá branch, and `requestContracts_types_of_glamsterdam` now asks for `fork < .hegota`; `requestContracts_types_of_hegota` gives the types 1 to 6.
 - In Lean, the theorems of `Blocks/BodyFollow.lean` and `Blocks/StorageInvariant.lean` ask for the nonce manager only from the provisional fork, as `Blocks/NoAccount.lean` does.
   `checkFrameTransaction_nonceKeys` shows that a checked frame transaction has no nonce key before the provisional fork.
 - In Lean, a new fork `provisional` follows PQ on the timeline (`Base/Fork.lean`, [#5690](https://github.com/ethereum/EthLib/issues/5690), [#5691](https://github.com/ethereum/EthLib/issues/5691), [#5692](https://github.com/ethereum/EthLib/issues/5692)).

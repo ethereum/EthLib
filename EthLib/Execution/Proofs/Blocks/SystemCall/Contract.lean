@@ -445,31 +445,36 @@ theorem paris_le_of_mem_systemContracts {contract : SystemContract}
   obtain ⟨hmem, hsince⟩ := h
   simp only [SYSTEM_CONTRACTS, List.mem_cons, List.not_mem_nil, or_false] at hmem
   refine Nat.le_trans ?_ hsince
-  rcases hmem with rfl | rfl | rfl | rfl | rfl | rfl <;> decide
+  rcases hmem with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> decide
 
 /-- No system contract sits at the address of a precompile. -/
 theorem addedAt_of_mem_SYSTEM_CONTRACTS {contract : SystemContract}
     (h : contract ∈ SYSTEM_CONTRACTS) :
     Precompiles.addedAt contract.address.toU256.toNat = none := by
   simp only [SYSTEM_CONTRACTS, List.mem_cons, List.not_mem_nil, or_false] at h
-  rcases h with rfl | rfl | rfl | rfl | rfl | rfl <;>
+  rcases h with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
     simp only [BEACON_ROOTS_CONTRACT, HISTORY_STORAGE_CONTRACT, WITHDRAWAL_REQUEST_CONTRACT,
       CONSOLIDATION_REQUEST_CONTRACT, BUILDER_DEPOSIT_CONTRACT, BUILDER_EXIT_CONTRACT,
       BEACON_ROOTS_ADDRESS, HISTORY_STORAGE_ADDRESS, WITHDRAWAL_REQUEST_PREDEPLOY_ADDRESS,
       CONSOLIDATION_REQUEST_PREDEPLOY_ADDRESS, BUILDER_DEPOSIT_CONTRACT_ADDRESS,
-      BUILDER_EXIT_CONTRACT_ADDRESS, EthLib.Base.toNat_toU256_toAddressMasked] <;> rfl
+      BUILDER_EXIT_CONTRACT_ADDRESS, PQ_VALIDATOR_REGISTRATION_CONTRACT,
+      PQ_BUILDER_REGISTRATION_CONTRACT, PQ_VALIDATOR_REGISTRATION_REQUEST_PREDEPLOY_ADDRESS,
+      PQ_BUILDER_REGISTRATION_REQUEST_PREDEPLOY_ADDRESS,
+      EthLib.Base.toNat_toU256_toAddressMasked] <;> rfl
 
 /-- No system contract sits at the address of a protocol verifier. -/
 theorem isProtocolVerifier_of_mem_SYSTEM_CONTRACTS {contract : SystemContract}
     (h : contract ∈ SYSTEM_CONTRACTS) : isProtocolVerifier fork contract.address = false := by
   simp only [SYSTEM_CONTRACTS, List.mem_cons, List.not_mem_nil, or_false] at h
-  rcases h with rfl | rfl | rfl | rfl | rfl | rfl <;>
+  rcases h with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
     simp [isProtocolVerifier, protocolVerifierAddresses, BEACON_ROOTS_CONTRACT,
       HISTORY_STORAGE_CONTRACT, WITHDRAWAL_REQUEST_CONTRACT, CONSOLIDATION_REQUEST_CONTRACT,
       BUILDER_DEPOSIT_CONTRACT, BUILDER_EXIT_CONTRACT, BEACON_ROOTS_ADDRESS,
       HISTORY_STORAGE_ADDRESS, WITHDRAWAL_REQUEST_PREDEPLOY_ADDRESS,
       CONSOLIDATION_REQUEST_PREDEPLOY_ADDRESS, BUILDER_DEPOSIT_CONTRACT_ADDRESS,
-      BUILDER_EXIT_CONTRACT_ADDRESS, FrameTransactions.SECP256K1_VERIFIER,
+      BUILDER_EXIT_CONTRACT_ADDRESS, PQ_VALIDATOR_REGISTRATION_CONTRACT,
+      PQ_BUILDER_REGISTRATION_CONTRACT, PQ_VALIDATOR_REGISTRATION_REQUEST_PREDEPLOY_ADDRESS,
+      PQ_BUILDER_REGISTRATION_REQUEST_PREDEPLOY_ADDRESS, FrameTransactions.SECP256K1_VERIFIER,
       FrameTransactions.P256_VERIFIER, FrameTransactions.LEANSPHINCS_VERIFIER] <;>
     intro _ <;> refine ⟨?_, ?_, ?_⟩ <;> decide
 
