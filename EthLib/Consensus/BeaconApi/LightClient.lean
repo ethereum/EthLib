@@ -290,9 +290,9 @@ def optimisticUpdateResponse (latest : Option (LightClientUpdate preset fork)) :
 
 /-! ## Events of the latest updates -/
 
-/-- The event of a topic when a view of the latest update changes, with the answer of the view.
+/-- The event of a topic when a view of the latest update changes, with the answer for that update.
 
-A view is the finality or the optimistic update that an update gives, and the answer its endpoint.
+A view is the finality or the optimistic update that an update gives, and the answer its endpoint's.
 
 The latest update before and after are each of their own fork, as a fork can pass between them. -/
 def latestUpdateEvent {View : Fork → Type} [∀ fork, DecidableEq (View fork)]
@@ -312,9 +312,9 @@ def latestUpdateEvent {View : Fork → Type} [∀ fork, DecidableEq (View fork)]
     --
     -- EthLib reads it as a view after the change other than the view before, or no view before.
     if before.map seen = some (seen latest) then return none
-    -- The source: the event carries the latest view, with the version of its fork.
+    -- The source shows, by example only, the view under a data key beside a version.
     --
-    -- So its data is the answer of the endpoint of that view, with the version and the data.
+    -- EthLib's choice: the answer of the endpoint of that view, with the version of its fork.
     else return some ⟨topic, (← answer (some latest.2)).toJson⟩
 
 /-- The finality update event of a change of the latest update that the node knows, if any.
