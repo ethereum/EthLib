@@ -252,7 +252,7 @@ theorem slot_update_deficit_resources {g x m y : ForkedBeaconState preset}
 private theorem effective_loss_le_of_routed_floor
     (shared : Run config checks g x) (tail : Run config checks x y)
     (genesis : Genesis (config := config) (checks := checks) g) (caps : CapOrder preset)
-    (increment : 0 < preset.EFFECTIVE_BALANCE_INCREMENT.toNat) (early : y.fork < .glamsterdam)
+    (increment : 0 < preset.EFFECTIVE_BALANCE_INCREMENT.toNat)
     (v : Validator) (found : x.state.validators.data[i]? = some v)
     (activated : v.activationEpoch ≠ FAR_FUTURE_EPOCH) (debt : Nat)
     (floor : ∀ p ∈ tail.balancePath,
@@ -274,7 +274,7 @@ private theorem effective_loss_le_of_routed_floor
     rw [Nat.toUInt64_eq, UInt64.toNat_ofNat_of_lt' small]
   have capped := shared.effectiveBalance_capped genesis caps v
     (Array.mem_of_getElem? found)
-  have bound := tail.effectiveAt_ge_of_balanceFloor caps early i v found activated reference
+  have bound := tail.effectiveAt_ge_of_balanceFloor caps i v found activated reference
     (by
       rw [value]
       dsimp [rounded]
@@ -1906,7 +1906,7 @@ Then its effective balance drops by at most its slack, the debt and one incremen
 theorem effective_loss_le_of_floor
     (shared : Run config checks g x) (tail : Run config checks x y)
     (genesis : Genesis (config := config) (checks := checks) g) (caps : CapOrder preset)
-    (increment : 0 < preset.EFFECTIVE_BALANCE_INCREMENT.toNat) (early : y.fork < .glamsterdam)
+    (increment : 0 < preset.EFFECTIVE_BALANCE_INCREMENT.toNat)
     (v : Validator) (found : x.state.validators.data[i]? = some v)
     (activated : v.activationEpoch ≠ FAR_FUTURE_EPOCH) (debt : Nat)
     (floor : ∀ p ∈ tail.balancePath,
@@ -1914,7 +1914,7 @@ theorem effective_loss_le_of_floor
     effectiveAt x i ≤ effectiveAt y i + (effectiveAt x i - actualBalanceAt x i) + debt +
       (if FirstDown tail i then preset.EFFECTIVE_BALANCE_INCREMENT.toNat else 0) := by
   by_cases drop : FirstDown tail i
-  · have bound := effective_loss_le_of_routed_floor shared tail genesis caps increment early
+  · have bound := effective_loss_le_of_routed_floor shared tail genesis caps increment
       v found activated debt floor
     simp only [drop, ↓reduceIte]
     omega
@@ -1924,7 +1924,7 @@ theorem effective_loss_le_of_floor
 theorem effective_loss_le_of_unslashed_traces
     (shared : Run config checks g x) (tail : Run config checks x y)
     (genesis : Genesis (config := config) (checks := checks) g) (caps : CapOrder preset)
-    (increment : 0 < preset.EFFECTIVE_BALANCE_INCREMENT.toNat) (early : y.fork < .glamsterdam)
+    (increment : 0 < preset.EFFECTIVE_BALANCE_INCREMENT.toNat)
     (v : Validator) (found : x.state.validators.data[i]? = some v)
     (activated : v.activationEpoch ≠ FAR_FUTURE_EPOCH) (debt base quotient : Nat)
     (traces : ∀ p ∈ tail.balancePath, ∃ c,
@@ -1933,7 +1933,7 @@ theorem effective_loss_le_of_unslashed_traces
       c.balance = actualBalanceAt p i ∧ c.debt ≤ debt ∧ c.slashedHigh = none) :
     effectiveAt x i ≤ effectiveAt y i + (effectiveAt x i - actualBalanceAt x i) + debt +
       (if FirstDown tail i then preset.EFFECTIVE_BALANCE_INCREMENT.toNat else 0) :=
-  effective_loss_le_of_floor shared tail genesis caps increment early v found activated debt
+  effective_loss_le_of_floor shared tail genesis caps increment v found activated debt
     fun p member => by
       obtain ⟨c, trace, balance, used, clean⟩ := traces p member
       have lower := FloorTrace.unslashed_balance_floor trace (by dsimp only; omega) clean
@@ -1992,7 +1992,7 @@ private theorem Stop.selected_effective_loss
     genesis caps delay early (getCurrentEpoch stop.state.state).toNat (by omega)
     i v initial unslashed activated (min (effectiveAt x i.toNat) (actualBalanceAt x i.toNat))
     base quotient (Nat.min_le_left _ _) positive localGuards localReplay
-  apply effective_loss_le_of_unslashed_traces shared stop.pre genesis caps increment early
+  apply effective_loss_le_of_unslashed_traces shared stop.pre genesis caps increment
     v initial activated _ base quotient
   simpa only [debt] using path
 theorem Stop.clean_read_of_endpoint

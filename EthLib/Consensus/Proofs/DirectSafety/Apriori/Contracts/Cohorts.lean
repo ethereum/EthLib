@@ -696,7 +696,7 @@ private theorem retained_effective_loss_positive_regime
     0 (minSlashingPenaltyQuotient preset (preElectraEpochs config x high)) (Nat.min_le_left _ _)
         quotient
     guards localReplay
-  apply effective_loss_le_of_unslashed_traces shared tail genesis caps increment early
+  apply effective_loss_le_of_unslashed_traces shared tail genesis caps increment
     v initial activated _ 0 (minSlashingPenaltyQuotient preset (preElectraEpochs config x high))
   simpa only [debt] using path
 private theorem retained_effective_loss_regime

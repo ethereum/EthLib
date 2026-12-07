@@ -3471,7 +3471,6 @@ private theorem intervalLoss_effective_loss {g x y : ForkedBeaconState preset}
     (shared : Run config checks g x) (tail : Run config checks x y)
     (genesis : Genesis (config := config) (checks := checks) g)
     (caps : CapOrder preset) (aligned : MaxEffectiveBalancesAligned preset)
-    (early : y.fork < .glamsterdam)
     (i : Nat) (v : Validator) (found : x.state.validators.data[i]? = some v)
     (activated : v.activationEpoch ≠ FAR_FUTURE_EPOCH)
     (events : List (BalanceEvent preset))
@@ -3491,7 +3490,7 @@ private theorem intervalLoss_effective_loss {g x y : ForkedBeaconState preset}
     have nothing : effectiveAt x i = 0 := by simp [effectiveAt, found, first]
     rw [nothing, Nat.zero_sub]
     exact Nat.zero_le _
-  have bound := effective_loss_from_floor shared tail genesis caps increment early i v found
+  have bound := effective_loss_from_floor shared tail genesis caps increment i v found
     activated _ covered
   have rounded := intervalLoss_rounding (effectiveAt x i) (effectiveAt y i)
     (effectiveAt x i + referenceDrop i events - actualBalanceAt x i) _ increment
@@ -3504,7 +3503,7 @@ private theorem intervalLoss_effective_loss {g x y : ForkedBeaconState preset}
   · split
     · -- Inside both bands, the effective balance at `y` is the one at `x`.
       rename_i inside
-      have kept := tail.effectiveAt_eq_of_balanceBand early i v found activated
+      have kept := tail.effectiveAt_eq_of_balanceBand i v found activated
         fun p member => ⟨by have := covered p member; omega,
           (risen p member).trans inside.2⟩
       omega
@@ -3516,7 +3515,7 @@ private theorem intervalLoss_effective_loss_prefix {g x a y : ForkedBeaconState 
     (post : Run config checks a y)
     (genesis : Genesis (config := config) (checks := checks) g)
     (caps : CapOrder preset) (aligned : MaxEffectiveBalancesAligned preset)
-    (early : y.fork < .glamsterdam) (high : Nat)
+    (high : Nat)
     (i : Nat) (v : Validator) (found : x.state.validators.data[i]? = some v)
     (activated : v.activationEpoch ≠ FAR_FUTURE_EPOCH)
     (events : List (BalanceEvent preset))
@@ -3528,7 +3527,6 @@ private theorem intervalLoss_effective_loss_prefix {g x a y : ForkedBeaconState 
     effectiveAt x i - effectiveAt a i ≤ keyLoss x i events := by
   obtain ⟨prior, priorOk, initialEvents⟩ := pre.balanceEvents_prefix post high events replayed
   have bounded := intervalLoss_effective_loss shared pre genesis caps aligned
-    (Nat.lt_of_le_of_lt (fork_le_of_chainSteps post.chainSteps) early)
     i v found activated prior (covered prior priorOk) (risen prior priorOk)
   obtain ⟨rest, rfl⟩ := initialEvents
   exact bounded.trans (keyLoss_le_append x i prior rest)
@@ -3570,7 +3568,7 @@ private theorem intervalLoss_retained {g x y : ForkedBeaconState preset}
     ← key, intervalLoss_recent_supported y early uniqueY
       i w located recent (by rw [key]; exact unslashed)]
   exact intervalLoss_effective_loss shared tail genesis caps aligned
-    early i.toNat v found activated events covered
+    i.toNat v found activated events covered
     (balance_le_add_balanceRise tail early high endEpoch replayed i.toNat)
 
 /-- Before Gloas, a key active at `x` and active and unslashed at `y` loses at most its charge. -/
@@ -3597,7 +3595,7 @@ theorem effectiveFall_le_keyLoss {g x y : ForkedBeaconState preset}
       intervalLoss_event_nondebit shared tail genesis early high endEpoch events replayed
         i v w found located unslashed event member source
   exact intervalLoss_effective_loss shared tail genesis caps aligned
-    early i.toNat v found (Consensus.Internal.assigned_of_active active) events covered
+    i.toNat v found (Consensus.Internal.assigned_of_active active) events covered
     (balance_le_add_balanceRise tail early high endEpoch replayed i.toNat)
 
 private theorem intervalLoss_departing {g x y : ForkedBeaconState preset}
@@ -3635,7 +3633,7 @@ private theorem intervalLoss_departing {g x y : ForkedBeaconState preset}
     (epochs x a pre) active unset
   have activated := Consensus.Internal.assigned_of_active active
   have bound := intervalLoss_effective_loss_prefix shared pre rest genesis caps aligned
-    early high i.toNat v found activated events
+    high i.toNat v found activated events
     (decomposed ▸ replayed) (fun prior priorOk =>
       intervalLoss_filtered_coverage pre earlyA high lastEpoch prior priorOk i.toNat
         (intervalLoss_supported_events shared pre genesis earlyA high lastEpoch
@@ -3797,12 +3795,12 @@ private theorem nonaccountable_losses_over_interval {g x y : ForkedBeaconState p
   omega
 
 private theorem intervalGain_existing_funding {x y : ForkedBeaconState preset}
-    (tail : Run config checks x y) (early : y.fork < .glamsterdam)
+    (tail : Run config checks x y)
     (i : Nat) (present : i < x.state.validators.data.size) :
     effectiveAt y i ≤ max (effectiveAt x i) (actualBalanceAt x i) +
       pathCredits i tail.balancePath := by
   -- Effective stake above actual balance is retained until a later update lowers it.
-  have gain := effective_gain_from_balance tail early i present
+  have gain := effective_gain_from_balance tail i present
   omega
 
 private theorem intervalGain_no_reentry {x y : ForkedBeaconState preset}
@@ -3947,7 +3945,7 @@ private theorem intervalGain_index_bound {g x y : ForkedBeaconState preset}
     cases active : isActiveValidator v (getCurrentEpoch x.state) with
     | true =>
       simpa only [Option.map_some, Option.getD_some, active, ↓reduceIte]
-        using effective_gain_from_balance tail early i present
+        using effective_gain_from_balance tail i present
     | false =>
       have carried := intervalGain_carry_cases tail twoSlots i v w before after active recent
       have selected : (isActiveValidator v (getPreviousEpoch x.state) ||
@@ -3955,7 +3953,7 @@ private theorem intervalGain_index_bound {g x y : ForkedBeaconState preset}
         simpa only [Bool.or_eq_true, decide_eq_true_eq] using carried
       simpa only [Option.map_some, Option.getD_some, active, Bool.false_eq_true,
         ↓reduceIte, Nat.sub_zero, selected]
-        using intervalGain_existing_funding tail early i present
+        using intervalGain_existing_funding tail i present
 
 /-- With distinct keys, a registered key is active exactly when its validator is active. -/
 theorem intervalGain_active_key {fork : Fork} (s : BeaconState preset fork)
@@ -4856,7 +4854,7 @@ private theorem intervalGain_active_path {g x y : ForkedBeaconState preset}
       (validatorKeys_prefix_and_distinct_of_chainSteps tail.chainSteps).1 before
   have first := effectiveWeight_at x.state uniqueX i.toNat v before
   have last := effectiveWeight_at y.state uniqueY i.toNat w after
-  have gain := intervalGain_existing_funding tail gloas i.toNat
+  have gain := intervalGain_existing_funding tail i.toNat
     (Array.getElem?_eq_some_iff.mp before).1
   -- Before Electra the cap of every validator is the maximum effective balance.
   have cap : effectiveAt y i.toNat ≤ preset.MAX_EFFECTIVE_BALANCE.toNat := by
