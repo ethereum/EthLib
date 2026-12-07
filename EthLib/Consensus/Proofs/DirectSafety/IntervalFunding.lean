@@ -2886,6 +2886,108 @@ private theorem coverage_block {fork : Fork} {s : BeaconState preset fork}
       · exact balanceChain_record requestedCover rest
       · cases rest; exact requestedCover
 
+/-- From Gloas, the replay of the payload of the parent extends a chain of events. -/
+private theorem parentBalanceReplay_chain {fork : Fork} {gloas : .glamsterdam ≤ fork}
+    {body : BeaconBlockBody preset fork} {start : BeaconState preset fork}
+    {pre post : BalanceReplay preset fork} (initial : ReplayChain start pre)
+    (ok : parentBalanceReplay (config := config) (checks := checks) gloas body pre = .ok post) :
+    ReplayChain start post := by
+  unfold parentBalanceReplay at ok
+  obtain ⟨parented, parentedOk, ok⟩ := bind_ok_iff.mp ok
+  dsimp only at ok
+  split at ok
+  · -- An empty parent keeps the state.
+    rename_i empty
+    cases ok
+    rcases processParentExecutionPayload_ok parentedOk with ⟨-, -, rfl⟩ | ⟨full, -⟩
+    · exact initial
+    · exact absurd full empty
+  obtain ⟨carried, carriedOk, rest⟩ := bind_ok_iff.mp ok
+  obtain ⟨recorded, recordedOk, last⟩ := bind_ok_iff.mp rest
+  -- The payment of the builder and the deposit and withdrawal requests keep the balances.
+  have carriedCover := balanceChain_carry (fun a b action => by
+    obtain ⟨settled, settledOk, action⟩ := bind_ok_iff.mp action
+    obtain ⟨deposited, depositedOk, withdrawnOk⟩ := bind_ok_iff.mp action
+    have settledSame : settled.balances = a.balances := by rw [settleParentPayment_eq settledOk]
+    rw [coverage_fold_keeps (fun _ _ _ => coverage_withdrawal_request) withdrawnOk,
+      coverage_fold_keeps (fun _ _ _ action => (processDepositRequest_ok action).2.2.1)
+        depositedOk, settledSame]) initial carriedOk
+  have recordedCover := foldlM_ok_invariant (ReplayChain start)
+    (fun _ _ _ h ok => balanceChain_record h ok) carriedCover recordedOk
+  -- The requests of builders change only their registry, and the record keeps the balances.
+  refine balanceChain_carry (fun a b action => ?_) recordedCover last
+  simp only [bind_ok_iff, pure, Except.pure, Except.ok.injEq] at action
+  obtain ⟨deposited, depositedOk, exited, exitedOk, _, -, rfl⟩ := action
+  have depositedSame := coverage_fold_keeps (fun _ _ _ action => by
+    obtain ⟨_, rfl⟩ := processBuilderDepositRequest_eq action
+    rfl) depositedOk
+  have exitedSame := coverage_fold_keeps (fun _ _ _ action => by
+    obtain ⟨_, rfl⟩ := processBuilderExitRequest_eq action
+    rfl) exitedOk
+  exact exitedSame.trans depositedSame
+
+/-- From Gloas, the events of a block replay run in order from its start. -/
+private theorem coverage_block_gloas {fork : Fork} {s : BeaconState preset fork}
+    (gloas : .glamsterdam ≤ fork) (engine : ExecutionEngine preset fork)
+    (block : BeaconBlock preset fork) {post : BalanceReplay preset fork}
+    (ok : gloasBlockBalanceReplay (config := config) (checks := checks)
+      gloas engine s block = .ok post) : ReplayChain s post := by
+  unfold gloasBlockBalanceReplay at ok
+  obtain ⟨parented, parentedOk, ok⟩ := bind_ok_iff.mp ok
+  have parentedCover := parentBalanceReplay_chain
+    (BalanceChain.refl ⟨fork, s⟩ : ReplayChain s (s, [])) parentedOk
+  obtain ⟨headed, headerOk, ok⟩ := bind_ok_iff.mp ok
+  have headedCover := balanceChain_carry (fun a b action => by
+    obtain ⟨_, _, rfl⟩ := processBlockHeader_eq action
+    rfl) parentedCover headerOk
+  obtain ⟨executed, executionOk, ok⟩ := bind_ok_iff.mp ok
+  have executedCover := balanceChain_record headedCover executionOk
+  obtain ⟨randao, randaoOk, ok⟩ := bind_ok_iff.mp ok
+  have randaoCover := balanceChain_carry (fun a b action => by
+    simp only [processRandao, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at action
+    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, rfl⟩ := action
+    rfl) executedCover randaoOk
+  obtain ⟨voted, votedOk, ok⟩ := bind_ok_iff.mp ok
+  -- The vote on the deposit contract runs only before Heze, and keeps the balances.
+  have votedCover : ReplayChain s voted := by
+    split at votedOk
+    · exact balanceChain_carry (fun a b action => by
+        simp only [processEth1Data] at action
+        split at action
+        · obtain ⟨_, _, action⟩ := bind_ok_iff.mp action
+          split at action <;> cases action <;> rfl
+        · cases action) randaoCover votedOk
+    · cases votedOk
+      exact randaoCover
+  obtain ⟨proposed, proposedOk, ok⟩ := bind_ok_iff.mp ok
+  have proposedCover := foldlM_ok_invariant (ReplayChain s)
+    (fun _ _ _ h ok => balanceChain_record h ok) votedCover proposedOk
+  obtain ⟨slashed, slashedOk, ok⟩ := bind_ok_iff.mp ok
+  have slashedCover := foldlM_ok_invariant (ReplayChain s)
+    (fun _ _ _ h ok => balanceChain_record h ok) proposedCover slashedOk
+  obtain ⟨attested, attestedOk, ok⟩ := bind_ok_iff.mp ok
+  have attestedCover := foldlM_ok_invariant (ReplayChain s)
+    (fun _ _ _ h ok => balanceChain_record h ok) slashedCover attestedOk
+  obtain ⟨exited, exitOk, ok⟩ := bind_ok_iff.mp ok
+  have exitedCover := balanceChain_carry (fun _ _ ok =>
+    coverage_fold_keeps (fun _ _ _ => coverage_voluntary)
+      (by simpa only [← Array.foldlM_toList] using ok)) attestedCover exitOk
+  obtain ⟨changed, changedOk, ok⟩ := bind_ok_iff.mp ok
+  have changedCover := balanceChain_carry (fun _ _ ok => by
+    unfold processBlsToExecutionChanges at ok
+    split at ok
+    · exact coverage_fold_keeps (fun _ _ _ => coverage_bls)
+        (by simpa only [← Array.foldlM_toList] using ok)
+    · cases ok; rfl) exitedCover changedOk
+  -- Payload attestations keep the state.
+  obtain ⟨attestedPayload, payloadOk, ok⟩ := bind_ok_iff.mp ok
+  have payloadCover := balanceChain_carry (fun _ _ ok =>
+    coverage_fold_keeps (fun _ _ _ action => by
+      obtain rfl := processPayloadAttestation_eq action
+      rfl)
+      (by simpa only [← Array.foldlM_toList] using ok)) changedCover payloadOk
+  exact balanceChain_record payloadCover ok
+
 private theorem coverage_upgrade_kept {s : ForkedBeaconState preset}
     {next : {t : ForkedBeaconState preset // s.fork < t.fork}}
     (ok : upgradeNext config checks s = .ok next)
@@ -2987,32 +3089,43 @@ theorem upgradeBalanceReplay_crossing {s : ForkedBeaconState preset}
     exact fun _ mem => by cases mem
 
 private theorem step_balanceChain {x y : ForkedBeaconState preset}
-    (step : Step config checks x y) (early : y.fork < .glamsterdam)
+    (step : Step config checks x y)
     {events : List (BalanceEvent preset)} (replayed : step.balanceEvents = .ok events) :
     ∃ p first second, (step.balancePath = [x, y] ∧ p = x ∨ step.balancePath = [x, p, y]) ∧
       events = first ++ second ∧ BalanceChain x p first ∧ BalanceChain p y second ∧
       (step.balancePath = [x, p, y] → ∀ e ∈ second, e.source = .crossing) := by
-  have before : x.fork < .glamsterdam := Nat.lt_of_le_of_lt step.chainStep.fork_le early
   cases step with
-  | block engine signed due ok =>
+  | @block fork _ _ engine signed due ok =>
     obtain ⟨run, rfl⟩ := applySignedBlock_steps ok
-    obtain ⟨recorded, replay⟩ := blockBalanceReplay_result _ _ before engine signed.message
-      run.processedOk
-    simp only [Step.balanceEvents, before, ↓reduceDIte, replay, bind, Except.bind,
-      pure, Except.pure, Except.ok.injEq] at replayed
-    subst events
-    exact ⟨_, [], _, .inl ⟨rfl, rfl⟩, rfl, .refl _,
-      coverage_block before engine signed.message replay, by simp [Step.balancePath]⟩
+    by_cases before : fork < .glamsterdam
+    · obtain ⟨recorded, replay⟩ := blockBalanceReplay_result _ _ before engine signed.message
+        run.processedOk
+      simp only [Step.balanceEvents, before, ↓reduceDIte, replay, bind, Except.bind,
+        pure, Except.pure, Except.ok.injEq] at replayed
+      subst events
+      exact ⟨_, [], _, .inl ⟨rfl, rfl⟩, rfl, .refl _,
+        coverage_block before engine signed.message replay, by simp [Step.balancePath]⟩
+    -- From Gloas the block replays its parent payload first.
+    · have gloas := Nat.le_of_not_lt before
+      obtain ⟨recorded, replay⟩ := gloasBlockBalanceReplay_result _ _ gloas engine
+        signed.message run.processedOk
+      simp only [Step.balanceEvents, before, ↓reduceDIte, replay, bind, Except.bind,
+        pure, Except.pure, Except.ok.injEq] at replayed
+      subst events
+      exact ⟨_, [], _, .inl ⟨rfl, rfl⟩, rfl, .refl _,
+        coverage_block_gloas gloas engine signed.message replay, by simp [Step.balancePath]⟩
   | slot ok =>
     obtain ⟨advanced, cached, crossings, advanceOk, upgrades, cachedOk, crossingOk, split⟩ :=
-      Step.balanceEvents_slot ok early replayed
+      Step.balanceEvents_slot_any_fork ok replayed
     obtain ⟨_, cachedEq⟩ := processSlot_ok cachedOk
     have path : (Step.slot ok).balancePath = [x, ⟨x.fork, advanced⟩, y] := by
       simp [Step.balancePath, advanceOk, Except.toOption]
     have crossed := coverage_upgrades upgrades crossingOk
-    rcases split with ⟨kept, rfl⟩ | ⟨middle, -, recorded, recordOk, -, -, balances, rfl, _⟩
+    rcases split with ⟨kept, rfl⟩ |
+      ⟨middle, -, -, recorded, recordOk, -, -, -, -, -, -, balances, rfl, -⟩
     · exact ⟨_, [], _, .inr path, rfl, balanceChain_same (by rw [kept, cachedEq]),
         crossed, fun _ => upgradeBalanceReplay_crossing crossingOk⟩
+    -- The builder payments after the replay keep the balances.
     · have cachedChain : BalanceChain x ⟨x.fork, cached⟩ [] :=
         balanceChain_same (by rw [cachedEq])
       refine ⟨_, recorded, crossings, .inr path, rfl, ?_, crossed,
@@ -3039,7 +3152,7 @@ private theorem BalanceChain.plain :
 
 /-- The events of a step in order, around the state at which effective balances update. -/
 theorem _root_.EthLib.Consensus.Step.balanceChain {x y : ForkedBeaconState preset}
-    (step : Step config checks x y) (early : y.fork < .glamsterdam)
+    (step : Step config checks x y)
     {events : List (BalanceEvent preset)} (replayed : step.balanceEvents = .ok events) :
     -- The events of a block run from its start to its end.
     --
@@ -3057,17 +3170,17 @@ theorem _root_.EthLib.Consensus.Step.balanceChain {x y : ForkedBeaconState prese
       (∀ e ∈ second.getLast?, ∀ i, actualBalanceAt e.after i = actualBalanceAt y i) ∧
       second.IsChain (fun e e' => ∀ i, actualBalanceAt e.after i = actualBalanceAt e'.before i) ∧
       (step.balancePath = [x, p, y] → ∀ e ∈ second, e.source = .crossing) :=
-  let ⟨p, first, second, path, split, one, two, crossings⟩ := step_balanceChain step early replayed
+  let ⟨p, first, second, path, split, one, two, crossings⟩ := step_balanceChain step replayed
   ⟨p, first, second, path, split, one.plain.1, one.plain.2.1, one.plain.2.2.1,
     one.plain.2.2.2, two.plain.1, two.plain.2.1, two.plain.2.2.1, two.plain.2.2.2, crossings⟩
 
 /-- The events of a replay cover the balance changes from its start. -/
 private theorem coverage_step {x y : ForkedBeaconState preset} (step : Step config checks x y)
-    (early : y.fork < .glamsterdam) {events : List (BalanceEvent preset)}
+    {events : List (BalanceEvent preset)}
     (replayed : step.balanceEvents = .ok events) :
     ∀ debit i, coveragePath debit i step.balancePath ≤
       (events.map fun e => coverageDelta debit e.before e.after i).sum := by
-  obtain ⟨p, first, second, path, rfl, one, two, _⟩ := step_balanceChain step early replayed
+  obtain ⟨p, first, second, path, rfl, one, two, _⟩ := step_balanceChain step replayed
   intro debit i
   rw [List.map_append, List.sum_append]
   rcases path with ⟨path, rfl⟩ | path <;> rw [path]
@@ -3091,7 +3204,7 @@ private theorem coverage_path_append (debit : Bool) (i : Nat)
       | cons second rest => simpa [pathCredits, pathDebits, Nat.add_assoc] using ih
 
 theorem coverage_run {x y : ForkedBeaconState preset} (run : Run config checks x y)
-    (early : y.fork < .glamsterdam) (high : Nat)
+    (high : Nat)
     (endEpoch : (getCurrentEpoch y.state).toNat ≤ high + 1)
     {events : List (BalanceEvent preset)} (replayed : run.balanceEvents high = .ok events) :
     ∀ debit i, coveragePath debit i run.balancePath ≤
@@ -3107,8 +3220,8 @@ theorem coverage_run {x y : ForkedBeaconState preset} (run : Run config checks x
     obtain ⟨prior, priorOk, rest⟩ := replayed
     simp only [selected, ↓reduceIte, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at rest
     obtain ⟨added, addedOk, rfl⟩ := rest
-    have priorCover := ih (Nat.lt_of_le_of_lt step.chainStep.fork_le early) selected priorOk
-    have addedCover := coverage_step step early addedOk
+    have priorCover := ih selected priorOk
+    have addedCover := coverage_step step addedOk
     obtain ⟨initialPath, prefixEq⟩ := Run.balancePath_last pre
     have stepStarts : ∃ rest, step.balancePath = middle :: rest :=
       List.head?_eq_some_iff.mp (Step.balancePath_ends step).1
@@ -3203,7 +3316,7 @@ private theorem BalanceChain.rise {x y : ForkedBeaconState preset}
     omega
 
 private theorem run_balanceChain_prefixes {x y : ForkedBeaconState preset}
-    (run : Run config checks x y) (early : y.fork < .glamsterdam) (high : Nat)
+    (run : Run config checks x y) (high : Nat)
     (endEpoch : (getCurrentEpoch y.state).toNat ≤ high + 1)
     {events : List (BalanceEvent preset)} (replayed : run.balanceEvents high = .ok events) :
     BalanceChain x y events ∧ ∀ p ∈ run.balancePath, ∃ first second,
@@ -3221,9 +3334,8 @@ private theorem run_balanceChain_prefixes {x y : ForkedBeaconState preset}
     obtain ⟨prior, priorOk, rest⟩ := replayed
     simp only [selected, ↓reduceIte, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at rest
     obtain ⟨added, addedOk, rfl⟩ := rest
-    obtain ⟨whole, prefixes⟩ := ih (Nat.lt_of_le_of_lt step.chainStep.fork_le early) selected
-      priorOk
-    obtain ⟨p, first, second, path, rfl, one, two, _⟩ := step_balanceChain step early addedOk
+    obtain ⟨whole, prefixes⟩ := ih selected priorOk
+    obtain ⟨p, first, second, path, rfl, one, two, _⟩ := step_balanceChain step addedOk
     have toMid := balanceChain_append whole one
     refine ⟨by simpa only [List.append_assoc] using balanceChain_append toMid two, ?_⟩
     intro q member
@@ -3252,14 +3364,14 @@ private theorem run_balanceChain_prefixes {x y : ForkedBeaconState preset}
 
 That is, it has fallen from its value at `x` by at most the running drop of the events. -/
 theorem balance_le_add_balanceDrop {x y : ForkedBeaconState preset}
-    (run : Run config checks x y) (early : y.fork < .glamsterdam) (high : Nat)
+    (run : Run config checks x y) (high : Nat)
     (endEpoch : (getCurrentEpoch y.state).toNat ≤ high + 1)
     {events : List (BalanceEvent preset)} (replayed : run.balanceEvents high = .ok events)
     (i : Nat) :
     ∀ p ∈ run.balancePath, actualBalanceAt x i ≤ actualBalanceAt p i + balanceDrop i events := by
   intro p member
   obtain ⟨first, second, split, chain⟩ :=
-    (run_balanceChain_prefixes run early high endEpoch replayed).2 p member
+    (run_balanceChain_prefixes run high endEpoch replayed).2 p member
   have bound := chain.drop second i
   rw [← split] at bound
   omega
@@ -3268,14 +3380,14 @@ theorem balance_le_add_balanceDrop {x y : ForkedBeaconState preset}
 
 That is, it has grown from its value at `x` by at most the running rise of the events. -/
 theorem balance_le_add_balanceRise {x y : ForkedBeaconState preset}
-    (run : Run config checks x y) (early : y.fork < .glamsterdam) (high : Nat)
+    (run : Run config checks x y) (high : Nat)
     (endEpoch : (getCurrentEpoch y.state).toNat ≤ high + 1)
     {events : List (BalanceEvent preset)} (replayed : run.balanceEvents high = .ok events)
     (i : Nat) :
     ∀ p ∈ run.balancePath, actualBalanceAt p i ≤ actualBalanceAt x i + balanceRise i events := by
   intro p member
   obtain ⟨first, second, split, chain⟩ :=
-    (run_balanceChain_prefixes run early high endEpoch replayed).2 p member
+    (run_balanceChain_prefixes run high endEpoch replayed).2 p member
   have bound := chain.rise second i
   rw [← split] at bound
   omega

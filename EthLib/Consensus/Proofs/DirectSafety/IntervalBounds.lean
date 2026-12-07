@@ -3728,16 +3728,25 @@ theorem Linked.of_chain (i : Nat) :
     · intro d member
       exact last d (by simpa [List.getLast?_cons_cons] using member)
 
-/-- The events of a step are linked from its start to its end, for each key. -/
-theorem step_linked {m n : ForkedBeaconState preset} (step : Step config checks m n)
-    (early : n.fork < .glamsterdam) {events : List (BalanceEvent preset)}
+/-- The events of a step are linked from its start to its end, for each key, at every fork. -/
+theorem step_linked_any_fork {m n : ForkedBeaconState preset} (step : Step config checks m n)
+    {events : List (BalanceEvent preset)}
     (replayed : step.balanceEvents = .ok events) (i : Nat) :
     Linked i (actualBalanceAt m i) (actualBalanceAt n i) events := by
   obtain ⟨p, first, second, -, rfl, nilOne, headOne, lastOne, chainOne, nilTwo, headTwo, lastTwo,
-    chainTwo, -⟩ := step.balanceChain early replayed
+    chainTwo, -⟩ := step.balanceChain replayed
   exact (Linked.of_chain i (fun h => nilOne h i) (fun e h => headOne e h i)
     (fun e h => lastOne e h i) chainOne).append (Linked.of_chain i (fun h => nilTwo h i)
       (fun e h => headTwo e h i) (fun e h => lastTwo e h i) chainTwo)
+
+/-- The events of a step are linked from its start to its end, for each key.
+
+The hypothesis on the fork is no longer needed. -/
+theorem step_linked {m n : ForkedBeaconState preset} (step : Step config checks m n)
+    (_early : n.fork < .glamsterdam) {events : List (BalanceEvent preset)}
+    (replayed : step.balanceEvents = .ok events) (i : Nat) :
+    Linked i (actualBalanceAt m i) (actualBalanceAt n i) events :=
+  step_linked_any_fork step replayed i
 
 /-- Over events linked from `b` to `c`, the start and the credits equal the end and the debits. -/
 theorem Linked.net {i : Nat} :
@@ -3781,7 +3790,7 @@ private theorem intervalLoss_CapsAfter.sub {i : Nat} {p : ForkedBeaconState pres
 
 Each withdrawal or consolidation request of the step reads a cap at least the one at its start. -/
 private theorem intervalLoss_step_split {m n : ForkedBeaconState preset}
-    (step : Step config checks m n) (early : n.fork < .glamsterdam) (holds : Invariant m.state)
+    (step : Step config checks m n) (holds : Invariant m.state)
     (caps : CapOrder preset) {events : List (BalanceEvent preset)}
     (replayed : step.balanceEvents = .ok events) (i : Nat) :
     ∃ p first second, (step.balancePath = [m, n] ∧ p = m ∨ step.balancePath = [m, p, n]) ∧
@@ -3791,7 +3800,7 @@ private theorem intervalLoss_step_split {m n : ForkedBeaconState preset}
       (step.balancePath = [m, p, n] → ∀ e ∈ second, e.source = .crossing) ∧
       intervalLoss_CapsAfter i m events := by
   obtain ⟨p, first, second, path, split, nilOne, headOne, lastOne, chainOne, nilTwo, headTwo,
-    lastTwo, chainTwo, crossings⟩ := step.balanceChain early replayed
+    lastTwo, chainTwo, crossings⟩ := step.balanceChain replayed
   refine ⟨p, first, second, path, split,
     Internal.Linked.of_chain i (fun h => nilOne h i) (fun e h => headOne e h i)
       (fun e h => lastOne e h i) chainOne,
@@ -3864,7 +3873,7 @@ private theorem intervalLoss_run_split {g x : ForkedBeaconState preset}
       priorOk
     have holds := (run_justified_separated (shared.append pre) genesis).1
     obtain ⟨p', first, second, path, rfl, one, two, crossings, capped⟩ :=
-      intervalLoss_step_split step early holds caps addedOk i
+      intervalLoss_step_split step holds caps addedOk i
     have stepNet := Internal.Linked.append one two
     -- Each withdrawal or request of the step reads a cap at least that of an earlier state.
     have lift : ∀ p ∈ pre.balancePath, ∀ b, intervalLoss_CapsAfter i p b →
@@ -3984,7 +3993,7 @@ private theorem intervalLoss_effective_loss {g x y : ForkedBeaconState preset}
   have tracked := intervalLoss_tracked supported slashings
   have covered : ∀ p ∈ tail.balancePath,
       actualBalanceAt x i ≤ actualBalanceAt p i + escapeDrop i events := fun p member =>
-    (balance_le_add_balanceDrop tail early high endEpoch replayed i p member).trans
+    (balance_le_add_balanceDrop tail high endEpoch replayed i p member).trans
       (Nat.add_le_add_left (runningDrop_mono fun e inside =>
         ⟨(tracked e inside).2.ge, (tracked e inside).1.le⟩) _)
   have first := reachable_effective_alignment shared genesis aligned v
@@ -4776,7 +4785,7 @@ private theorem intervalGain_replay_bound {g x y : ForkedBeaconState preset}
         (events.map fun e => actualBalanceAt e.after i - actualBalanceAt e.before i).sum := by
     apply Finset.sum_le_sum
     intro i _
-    exact coverage_run tail early high endEpoch replayed false i
+    exact coverage_run tail high endEpoch replayed false i
   have exchange : (∑ i ∈ intervalGain_indices y,
       (events.map fun e => actualBalanceAt e.after i - actualBalanceAt e.before i).sum) =
       (events.map fun e => ∑ i ∈ intervalGain_indices y,
@@ -5226,7 +5235,7 @@ theorem _root_.EthLib.Consensus.Run.consolidation_credits_le_pool
       consolidationPool x events := by
   refine DirectSafety.consolidation_credits_le_pool_of_conserved x events S (fun i => ?_)
     (tail.consolidation_credits_eq_debits early high replayed) ?_
-  · have conserved := tail.balanceEvents_conserved early high endEpoch replayed i
+  · have conserved := tail.balanceEvents_conserved high endEpoch replayed i
     omega
   intro e member source i inS
   by_contra lowered
@@ -5494,7 +5503,7 @@ private theorem intervalGain_active_residual {g x y : ForkedBeaconState preset}
             (events.map fun e => if deposit e then credit e i.toNat else 0).sum)
           (preset.MAX_EFFECTIVE_BALANCE.toNat - effectiveAt x i.toNat) := by
     intro i _
-    have covered := coverage_run tail gloas high endEpoch replayed false i.toNat
+    have covered := coverage_run tail high endEpoch replayed false i.toNat
     simp only [coveragePath, coverageDelta, Bool.false_eq_true, ↓reduceIte] at covered
     have split : (events.map fun e => credit e i.toNat).sum =
         (events.map fun e => if deposit e then 0 else credit e i.toNat).sum +

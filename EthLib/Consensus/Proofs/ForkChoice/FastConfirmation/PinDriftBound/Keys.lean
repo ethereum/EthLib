@@ -919,12 +919,12 @@ theorem epochRewards_le {m n : ForkedBeaconState preset}
 
 /-- A step raises the balance of a key by at most the credits of its events. -/
 theorem step_balance_le_events {m n : ForkedBeaconState preset}
-    (step : Step config checks m n) (early : n.fork < .glamsterdam) (i : ℕ)
+    (step : Step config checks m n) (_early : n.fork < .glamsterdam) (i : ℕ)
     {events : List (BalanceEvent preset)} (ok : step.balanceEvents = .ok events) :
     actualBalanceAt n i ≤ actualBalanceAt m i + (events.map (PinDrift.Internal.keyCredit i)).sum :=
       by
   have run := DirectSafety.Apriori.Internal.single_balanceEvents step ok
-  have cover := coverage_run (Run.nil.snoc step) early (getCurrentEpoch n.state).toNat
+  have cover := coverage_run (Run.nil.snoc step) (getCurrentEpoch n.state).toNat
     (Nat.le_succ _) run false i
   have ends := Run.balancePath_ends (Run.nil.snoc step)
   have rise := Apriori.Internal.balance_le_pathCredits i _ m n ends.1 ends.2

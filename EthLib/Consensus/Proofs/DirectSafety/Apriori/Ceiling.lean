@@ -1735,6 +1735,11 @@ private theorem FloorTrace.withdrawal_site {x y : ForkedBeaconState preset}
 From Gloas the registry must hold at most `2^40` validators. -/
 theorem FloorTrace.event_any_fork {x y : ForkedBeaconState preset}
     (step : Step config checks x y) (caps : CapOrder preset)
+    -- Assumed: the registry stays below this size.
+    --
+    -- Every new validator comes from the deposit contract that EIP-6110 names.
+    --
+    -- It accepts at most `2^32 - 1` deposits, a limit outside the state.
     (small : .glamsterdam ≤ y.fork → y.state.validators.data.size ≤ 2 ^ 40)
     (holds : Invariant x.state)
     {events : List (BalanceEvent preset)} (replayed : step.balanceEvents = .ok events)
@@ -1890,6 +1895,11 @@ private theorem FloorTrace.step_events_general {x y : ForkedBeaconState preset}
 From Gloas the registry must hold at most `2^40` validators. -/
 theorem FloorTrace.step_events {x y : ForkedBeaconState preset}
     (step : Step config checks x y) (caps : CapOrder preset)
+    -- Assumed: the registry stays below this size.
+    --
+    -- Every new validator comes from the deposit contract that EIP-6110 names.
+    --
+    -- It accepts at most `2^32 - 1` deposits, a limit outside the state.
     (small : .glamsterdam ≤ y.fork → y.state.validators.data.size ≤ 2 ^ 40)
     (holds : Invariant x.state)
     {events : List (BalanceEvent preset)} (replayed : step.balanceEvents = .ok events)
@@ -2037,7 +2047,8 @@ private theorem FloorTrace.block_step {fork : Fork} {s t : BeaconState preset fo
     {engine : ExecutionEngine preset fork} {signed : SignedBeaconBlock preset fork}
     {due : upgradeDue config ⟨fork, s⟩ = false}
     {ok : applySignedBlock config checks engine s signed true = .ok t}
-    (early : fork < .glamsterdam) (holds : Invariant s) (caps : CapOrder preset)
+    (small : .glamsterdam ≤ fork → t.validators.data.size ≤ 2 ^ 40)
+    (holds : Invariant s) (caps : CapOrder preset)
     {events : List (BalanceEvent preset)}
     (replayed : (Step.block engine signed due ok).balanceEvents = .ok events)
     (i : ValidatorIndex) (v w : Validator) (initial : s.validators.data[i.toNat]? = some v)
@@ -2061,7 +2072,7 @@ private theorem FloorTrace.block_step {fork : Fork} {s t : BeaconState preset fo
       ∀ h, last.slashedHigh = some h → b.slashedHigh = some h ∨ h = b.high := by
   let step := Step.block engine signed due ok
   obtain ⟨p, first, second, path, split, empty, start, finish, linked,
-    empty', start', finish', linked', _⟩ := step.balanceChain early replayed
+    empty', start', finish', linked', _⟩ := step.balanceChain replayed
   have point : p = ⟨fork, s⟩ := by
     simp only [step, Step.balancePath] at path
     rcases path with ⟨_, rfl⟩ | impossible
@@ -2090,10 +2101,9 @@ private theorem FloorTrace.block_step {fork : Fork} {s t : BeaconState preset fo
       actualBalanceAt ⟨fork, t⟩ i.toNat = actualBalanceAt ⟨fork, s⟩ i.toNat := by
     rw [nil, List.nil_eq_append_iff] at split
     exact (empty' split.2 i.toNat).trans (empty split.1 i.toNat)
-  have facts := step.balanceEvents_sites early holds caps.compounding replayed
+  have facts := step.balanceEvents_sites_any_fork holds caps.compounding replayed
   obtain ⟨last, done, nil, finish, debt, kept, used, marks⟩ :=
-    trace.step_events_general step caps
-      (fun gloas => absurd early (Nat.not_lt_of_le gloas)) holds
+    trace.step_events_general step caps small holds
     replayed i v w initial final high
     (fun e member => (facts e member).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1.trans endEpoch)
     (fun e member pending => by
@@ -2186,13 +2196,14 @@ private theorem FloorTrace.slot_transport {g x y : ForkedBeaconState preset}
 
 /-- A slot extends the trace across its events and bounds the final effective balance.
 
-Assume the step ends before Gloas.
+From Gloas the registry must hold at most `2^40` validators.
 
 Assume the key has an assigned activation, the step starts from Electra, or its fork is fixed. -/
 private theorem FloorTrace.slot_step {g x m y : ForkedBeaconState preset}
     (shared : Run config checks g x) (pre : Run config checks x m)
     (genesis : Genesis (config := config) (checks := checks) g) (caps : CapOrder preset)
-    (ok : advanceSlotAcross config checks m = .ok y) (early : y.fork < .glamsterdam)
+    (ok : advanceSlotAcross config checks m = .ok y)
+    (small : .glamsterdam ≤ y.fork → y.state.validators.data.size ≤ 2 ^ 40)
     (delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
     {events : List (BalanceEvent preset)} (replayed : (Step.slot ok).balanceEvents = .ok events)
     (i : ValidatorIndex) (v u w : Validator)
@@ -2236,7 +2247,7 @@ private theorem FloorTrace.slot_step {g x m y : ForkedBeaconState preset}
   have holds := (run_justified_separated (shared.append pre) genesis).1
   obtain ⟨advanced, advanceOk, upgrades⟩ := bind_ok_iff.mp ok
   obtain ⟨p, first, second, path, split, empty, start, ends, linked,
-    empty', _, _, _, crossed⟩ := step.balanceChain early replayed
+    empty', _, _, _, crossed⟩ := step.balanceChain replayed
   have pathEq : step.balancePath = [m, ⟨m.fork, advanced⟩, y] := by
     simp [step, Step.balancePath, advanceOk, Except.toOption]
   have point : p = ⟨m.fork, advanced⟩ := by
@@ -2250,12 +2261,11 @@ private theorem FloorTrace.slot_step {g x m y : ForkedBeaconState preset}
   subst second
   simp only [List.append_nil] at split
   subst first
-  have sites := step.balanceEvents_sites early holds caps.compounding replayed
+  have sites := step.balanceEvents_sites_any_fork holds caps.compounding replayed
   have slash := slot_delayed_slashing_nondebit_general pre ok caps holds delay replayed
     i v u initial middle assigned window
   obtain ⟨before, folded, nil, finish, debt, kept, used, marks⟩ :=
-    trace.step_events_general step caps
-      (fun gloas => absurd early (Nat.not_lt_of_le gloas))
+    trace.step_events_general step caps small
     holds replayed i u w middle final high
     (fun e member => (sites e member).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1.trans endEpoch)
     (fun e member pending => by
@@ -2298,13 +2308,19 @@ private theorem FloorTrace.slot_step {g x m y : ForkedBeaconState preset}
 
 /-- A step extends the floor trace and covers every state on its balance path.
 
-Assume the step ends before Gloas.
+From Gloas the registry must hold at most `2^40` validators.
 
 Assume the key has an assigned activation, the step starts from Electra, or its fork is fixed. -/
 theorem FloorTrace.step_general_of_route {g x m y : ForkedBeaconState preset}
     (shared : Run config checks g x) (pre : Run config checks x m)
     (genesis : Genesis (config := config) (checks := checks) g) (caps : CapOrder preset)
-    (step : Step config checks m y) (early : y.fork < .glamsterdam)
+    (step : Step config checks m y)
+    -- Assumed: the registry stays below this size.
+    --
+    -- Every new validator comes from the deposit contract that EIP-6110 names.
+    --
+    -- It accepts at most `2^32 - 1` deposits, a limit outside the state.
+    (small : .glamsterdam ≤ y.fork → y.state.validators.data.size ≤ 2 ^ 40)
     (delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
     {events : List (BalanceEvent preset)} (replayed : step.balanceEvents = .ok events)
     (i : ValidatorIndex) (v u w : Validator)
@@ -2347,7 +2363,7 @@ theorem FloorTrace.step_general_of_route {g x m y : ForkedBeaconState preset}
   have count := floorSlash_step_bound step caps holds replayed i.toNat u w middle final
   have noNew : u.slashed = true → events.countP (floorSlash i.toNat) = 0 := fun slashed =>
     List.countP_eq_zero.mpr fun e member => by
-      have sites := step.balanceEvents_sites early holds caps.compounding replayed e member
+      have sites := step.balanceEvents_sites_any_fork holds caps.compounding replayed e member
       obtain ⟨_, _, _, _, _, _, _, _, _, _, _, first, _⟩ := sites
       obtain ⟨z, atEvent, was⟩ := first i.toNat u middle slashed
       simp [floorSlash, atEvent, was]
@@ -2357,7 +2373,7 @@ theorem FloorTrace.step_general_of_route {g x m y : ForkedBeaconState preset}
     omega
   cases step with
   | @block fork s t engine signed due ok =>
-    obtain ⟨last, done, balance', debt, kept, used, marks⟩ := trace.block_step early holds caps
+    obtain ⟨last, done, balance', debt, kept, used, marks⟩ := trace.block_step small holds caps
       replayed i u w middle final high endEpoch
         (retained.imp_right (fun r => ⟨r, delay⟩)) balance budget capped effective
         positive quotient_le
@@ -2386,7 +2402,7 @@ theorem FloorTrace.step_general_of_route {g x m y : ForkedBeaconState preset}
   | slot ok =>
     obtain ⟨before, last, folded, done, ⟨advanced, advanceOk, atBefore⟩,
       balance', sameDebt, sameFlag, debt, effective, cap, used, raised, marks⟩ :=
-      trace.slot_step shared pre genesis caps ok early delay replayed i v u w initial middle
+      trace.slot_step shared pre genesis caps ok small delay replayed i v u w initial middle
         final assigned route window high endEpoch
         (retained.imp_right (fun r => ⟨r, delay⟩)) noCrossing balance budget capped
         effective
@@ -2404,11 +2420,14 @@ theorem FloorTrace.step_general_of_route {g x m y : ForkedBeaconState preset}
     · exact ⟨before, folded, atBefore, by omega, by rw [sameFlag]⟩
     · exact ⟨last, done, balance', le_rfl, le_rfl⟩
 
-/-- Concrete Steps preserve the carried account and cover each balance-path point. -/
+/-- Concrete Steps preserve the carried account and cover each balance-path point.
+
+From Gloas the registry must hold at most `2^40` validators. -/
 private theorem FloorTrace.step_general {g x m y : ForkedBeaconState preset}
     (shared : Run config checks g x) (pre : Run config checks x m)
     (genesis : Genesis (config := config) (checks := checks) g) (caps : CapOrder preset)
-    (step : Step config checks m y) (early : y.fork < .glamsterdam)
+    (step : Step config checks m y)
+    (small : .glamsterdam ≤ y.fork → y.state.validators.data.size ≤ 2 ^ 40)
     (delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
     {events : List (BalanceEvent preset)} (replayed : step.balanceEvents = .ok events)
     (i : ValidatorIndex) (v u w : Validator)
@@ -2451,17 +2470,25 @@ private theorem FloorTrace.step_general {g x m y : ForkedBeaconState preset}
       last.high ≤ max b.high (effectiveAt y i.toNat) ∧
       (∀ h, last.slashedHigh = some h → b.slashedHigh = some h ∨ h = b.high) ∧
       (u.slashed = true → b.slashedHigh = none → last.slashedHigh = none) :=
-  FloorTrace.step_general_of_route shared pre genesis caps step early delay replayed i v u w initial
+  FloorTrace.step_general_of_route shared pre genesis caps step small delay replayed i v u w initial
     middle final assigned (Or.inl (Or.inl activated)) window high endEpoch (Or.inl retained)
         noCrossing trace
     balance
     consumed capped effective positive quotient_le
 
-/-- Concrete Steps preserve the carried account and cover each balance-path point. -/
+/-- Concrete Steps preserve the carried account and cover each balance-path point.
+
+From Gloas the registry must hold at most `2^40` validators. -/
 theorem FloorTrace.step {g x m y : ForkedBeaconState preset}
     (shared : Run config checks g x) (pre : Run config checks x m)
     (genesis : Genesis (config := config) (checks := checks) g) (caps : CapOrder preset)
-    (step : Step config checks m y) (early : y.fork < .glamsterdam)
+    (step : Step config checks m y)
+    -- Assumed: the registry stays below this size.
+    --
+    -- Every new validator comes from the deposit contract that EIP-6110 names.
+    --
+    -- It accepts at most `2^32 - 1` deposits, a limit outside the state.
+    (small : .glamsterdam ≤ y.fork → y.state.validators.data.size ≤ 2 ^ 40)
     (delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
     {events : List (BalanceEvent preset)} (replayed : step.balanceEvents = .ok events)
     (i : ValidatorIndex) (v u w : Validator)
@@ -2493,7 +2520,7 @@ theorem FloorTrace.step {g x m y : ForkedBeaconState preset}
         c.balance = actualBalanceAt p i.toNat ∧ c.debt ≤ last.debt ∧
         (if c.slashedHigh.isSome then 1 else 0) ≤ (if last.slashedHigh.isSome then 1 else 0) := by
   obtain ⟨last, done, balance', debt, effective', cap, used, path, -, -, -⟩ :=
-    trace.step_general shared pre genesis caps step early delay replayed i v u w initial middle
+    trace.step_general shared pre genesis caps step small delay replayed i v u w initial middle
       final (fun slashed => absurd slashed (by simp [unslashed])) activated
       (.inl ⟨unslashed, short⟩) high endEpoch retained noCrossing balance consumed capped effective
       positive quotient_le
