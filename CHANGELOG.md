@@ -2196,6 +2196,10 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, `Run.withdrawnConsolidationCredit_eq_zero` and `Step.slot_deposit_site` (`Consensus/Proofs/DirectSafety/Apriori/Branch.lean`) and `otherCredit_sum_electra` (`Apriori/Ceiling.lean`) drop their hypothesis that the fork is before Gloas.
+  A block from Gloas records no deposit credit, as before Gloas from Electra.
+  `pre_current_ceiling` and `pre_increment_le_ceiling` (`Apriori/Penalties.lean`) become public, with their statements unchanged.
+
 - In Lean, the proposer and sync credits of one epoch (`epoch_credits_data`, `epoch_sync_data`, `epoch_total_transport`, `Consensus/Proofs/DirectSafety/Apriori/Credits.lean`) and `epoch_prefix_issuance_le` (`Apriori/Ceiling.lean`) drop their hypothesis that the fork is before Gloas.
   From Gloas the payload of the parent runs before the attestations of a block, and it keeps the effective balances and the active validators that the flag potential reads.
 

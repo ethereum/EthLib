@@ -401,11 +401,10 @@ private theorem epochBalanceReplay_deposits {checks : SignatureChecks}
     all_goals simp [EpochStage.prefixStages] at member
   exact ⟨done.2.1, fun matched ordered => (done.2.2 matched ordered).2.2⟩
 
-/-- The deposit events of one step before Gloas credit no withdrawable pending source. -/
+/-- The deposit events of one step credit no withdrawable pending source. -/
 private theorem stepBalanceEvents_deposits {checks : SignatureChecks}
     {g x y : ForkedBeaconState preset} (shared : Run config checks g x)
     (genesis : Genesis (config := config) (checks := checks) g) (step : Step config checks x y)
-    (early : y.fork < .glamsterdam)
     (delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
     {events : List (BalanceEvent preset)} (ok : step.balanceEvents = .ok events) :
     (EventsBounded events →
@@ -423,11 +422,15 @@ private theorem stepBalanceEvents_deposits {checks : SignatureChecks}
       ((∃ e ∈ events, e.source = .deposits) →
         (getCurrentEpoch y.state).toNat = (getCurrentEpoch x.state).toNat + 1) ∧
       (events.filter fun e => e.source = .deposits).length ≤ 1 := by
-  have sourceEarly := Nat.lt_of_le_of_lt step.chainStep.fork_le early
   cases step with
-  | block engine signed due blockOk =>
-    have quiet := funding_block_events sourceEarly engine signed.message
-      (Step.balanceEvents_block sourceEarly ok)
+  | @block fork _ _ engine signed due blockOk =>
+    -- A block records no deposit credit, before Gloas and from Gloas.
+    have quiet : funding_no_deposits events :=
+      if sourceEarly : fork < .glamsterdam then
+        funding_block_events sourceEarly engine signed.message
+          (Step.balanceEvents_block sourceEarly ok)
+      else funding_block_events_gloas (Nat.le_of_not_lt sourceEarly) engine signed.message
+        (Step.balanceEvents_block_gloas (Nat.le_of_not_lt sourceEarly) ok)
     refine ⟨fun bounded e mem deposit => ?_, fun across same => by cases same⟩
     -- From Electra, a block deposit only queues a pending deposit, so its event credits nothing.
     by_cases electra : .pectra ≤ e.before.fork
@@ -532,7 +535,7 @@ private theorem stepBalanceEvents_deposits {checks : SignatureChecks}
               (List.filter_eq_nil_iff.mpr fun e mem => by simpa using crossed e mem)))
               (Nat.zero_le _)⟩⟩
 
-/-- The deposit events of one step before Gloas credit no withdrawable pending source.
+/-- The deposit events of one step credit no withdrawable pending source.
 
 A block deposit has no credit limit from Electra, and its credits are within that limit.
 
@@ -540,19 +543,18 @@ A slot runs the epoch replay from an ordered state, and its upgrades record no d
 private theorem stepBalanceEvents_withdrawnConsolidationCredit {checks : SignatureChecks}
     {g x y : ForkedBeaconState preset} (shared : Run config checks g x)
     (genesis : Genesis (config := config) (checks := checks) g) (step : Step config checks x y)
-    (early : y.fork < .glamsterdam)
     (delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
     {events : List (BalanceEvent preset)} (ok : step.balanceEvents = .ok events)
     (bounded : EventsBounded events) :
     ∀ e ∈ events, e.source = .deposits → withdrawnConsolidationCredit e = 0 :=
-  (stepBalanceEvents_deposits shared genesis step early delay ok).1 bounded
+  (stepBalanceEvents_deposits shared genesis step delay ok).1 bounded
 
 /-- A slot step records at most one deposit event, a pending-deposit pass at an epoch's end.
 
 The pass starts at an ordered state, whose registry keeps its assigned epochs to the slot's end. -/
 theorem Step.slot_deposit_site {checks : SignatureChecks} {g x y : ForkedBeaconState preset}
     (shared : Run config checks g x) (genesis : Genesis (config := config) (checks := checks) g)
-    (across : advanceSlotAcross config checks x = .ok y) (early : y.fork < .glamsterdam)
+    (across : advanceSlotAcross config checks x = .ok y)
     (delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
     {events : List (BalanceEvent preset)} (ok : (Step.slot across).balanceEvents = .ok events) :
     (∀ e ∈ events, e.source = .deposits →
@@ -563,7 +565,7 @@ theorem Step.slot_deposit_site {checks : SignatureChecks} {g x y : ForkedBeaconS
     ((∃ e ∈ events, e.source = .deposits) →
       (getCurrentEpoch y.state).toNat = (getCurrentEpoch x.state).toNat + 1) ∧
     (events.filter fun e => e.source = .deposits).length ≤ 1 :=
-  (stepBalanceEvents_deposits shared genesis (Step.slot across) early delay ok).2 across rfl
+  (stepBalanceEvents_deposits shared genesis (Step.slot across) delay ok).2 across rfl
 
 /-- Lemma WC: on a run from genesis, no deposit event credits a withdrawable pending source.
 
@@ -576,7 +578,6 @@ theorem _root_.EthLib.Consensus.Run.withdrawnConsolidationCredit_eq_zero
     {checks : SignatureChecks} {g x y : ForkedBeaconState preset}
     (shared : Run config checks g x) (tail : Run config checks x y)
     (genesis : Genesis (config := config) (checks := checks) g)
-    (early : y.fork < .glamsterdam)
     (delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
     {high : Nat} {events : List (BalanceEvent preset)}
     (ok : tail.balanceEvents high = .ok events) :
@@ -587,11 +588,11 @@ theorem _root_.EthLib.Consensus.Run.withdrawnConsolidationCredit_eq_zero
       x.fork ≤ e.before.fork := by
   -- Every event of the run is within its own limits.
   obtain ⟨recorded, recordedOk, bounded⟩ :=
-    Run.balanceEvents_bounded shared tail genesis early high
+    Run.balanceEvents_bounded_any_fork shared tail genesis high
   rw [ok] at recordedOk
   cases recordedOk
   have key : ∀ {z : ForkedBeaconState preset} (part : Run config checks x z),
-      z.fork < .glamsterdam → ∀ {found : List (BalanceEvent preset)},
+      ∀ {found : List (BalanceEvent preset)},
         part.balanceEvents high = .ok found → EventsBounded found →
           ∀ e ∈ found,
             (e.source = .deposits → withdrawnConsolidationCredit e = 0) ∧
@@ -601,30 +602,29 @@ theorem _root_.EthLib.Consensus.Run.withdrawnConsolidationCredit_eq_zero
     intro z part
     induction part with
     | nil =>
-      intro _ found ok _
+      intro found ok _
       simp only [Run.balanceEvents, pure, Except.pure, Except.ok.injEq] at ok
       subst ok
       exact fun _ mem => by cases mem
     | snoc pre step ih =>
-      intro early found ok bounded
+      intro found ok bounded
       simp only [Run.balanceEvents, bind_ok_iff] at ok
       obtain ⟨prior, priorOk, rest⟩ := ok
-      have before := Nat.lt_of_le_of_lt step.chainStep.fork_le early
       split at rest
       · simp only [bind_ok_iff, pure, Except.pure, Except.ok.injEq] at rest
         obtain ⟨added, addedOk, rfl⟩ := rest
         intro e mem
         rcases List.mem_append.mp mem with mem | mem
-        · exact ih before priorOk (fun e member => bounded e (List.mem_append_left _ member))
+        · exact ih priorOk (fun e member => bounded e (List.mem_append_left _ member))
             e mem
-        · have sites := step.balanceEvents_credit_sources early
+        · have sites := step.balanceEvents_credit_sources_any_fork
             (run_justified_separated (shared.append pre) genesis).1 addedOk e mem
           exact ⟨stepBalanceEvents_withdrawnConsolidationCredit (shared.append pre) genesis step
-            early delay addedOk (fun e member => bounded e (List.mem_append_right _ member)) e mem,
+            delay addedOk (fun e member => bounded e (List.mem_append_right _ member)) e mem,
             sites.2, Nat.le_trans (fork_le_of_chainSteps pre.chainSteps) sites.1⟩
       · cases rest
-        exact ih before priorOk bounded
-  exact key tail early ok bounded
+        exact ih priorOk bounded
+  exact key tail ok bounded
 
 /-! ## The a priori branch drift
 

@@ -109,7 +109,7 @@ def processParentRequests (config : Config) (checks : SignatureChecks)
   let state ← requests.withdrawals.data.foldlM (processWithdrawalRequest config · electra ·) state
   let state ←
     requests.consolidations.data.foldlM (processConsolidationRequest config · electra ·) state
-  -- The builder deposit requests follow, then the builder exit requests, as EIP-7732 specifies.
+  -- The builder deposit requests follow, then the builder exit requests, as EIP-8282 specifies.
   let state ← (requests.builderDeposits gloas).data.foldlM
     (processBuilderDepositRequest config checks · gloas ·) state
   (requests.builderExits gloas).data.foldlM (processBuilderExitRequest config · gloas ·) state

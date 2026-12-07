@@ -1960,7 +1960,7 @@ private theorem step_deposit_keys {g : ForkedBeaconState preset}
         exact none' e mem (by simpa using test)
     by_cases any : ∃ e ∈ events, e.source = .deposits
     · obtain ⟨sites, ends, single⟩ :=
-        DirectSafety.Apriori.Internal.Step.slot_deposit_site shared genesis across early delay
+        DirectSafety.Apriori.Internal.Step.slot_deposit_site shared genesis across delay
           eventsOk
       have epochNext := ends any
       obtain ⟨e0, mem0, dep0⟩ := any
