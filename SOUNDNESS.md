@@ -3648,7 +3648,7 @@ The theorems in `Networking/Proofs/Gossip/Score.lean` state these properties.
 - A prune adds `P₃` at its time to the mesh failure penalty (`prune_meshFailurePenalty`), so it never lowers it (`le_prune_meshFailurePenalty`).
 - A delivery keeps each capped counter within its cap (`firstDelivery_le_cap`, `meshDelivery_le_cap`).
 - `ScoreParams.Valid` and `TopicScoreParams.Valid` take the constraints that the tables say "must" hold, and that the decay factors lie strictly between zero and one.
-  They also ask each topic to be configured once, as the source keys topics by their ID, and a positive quantum for `P₁`, which the pseudo-code divides by.
+  They also ask each topic to be configured once, as the source keys topics by their ID.
   With them, a peer alone on its IP address has no `P₆` (`p6_alone`).
   The weights that the tables say "should" have a sign, and the topic weights, which have no constraint, are hypotheses of the theorems that need them.
 - With valid thresholds, a score below the graylist threshold is below the publish threshold, then the gossip threshold, then zero (`standing_chain`).
@@ -3668,10 +3668,11 @@ The sources leave these points open, and EthLib takes one reading of each.
 - `ScoreThresholds.Valid` takes the constraints of the table: the gossip threshold below zero, the publish threshold at most the gossip one, the graylist threshold below the publish one, and the PX and opportunistic grafting thresholds at least zero.
   The text asks the opportunistic grafting threshold to be positive, a recommendation; the table, at least zero, is the constraint.
 
-Two open pull requests to the source state readings that EthLib follows: [libp2p/specs#764](https://github.com/libp2p/specs/pull/764) for the decay of `P₇` and [#765](https://github.com/libp2p/specs/pull/765) for the quantum of `P₁`.
+An open pull request, [libp2p/specs#764](https://github.com/libp2p/specs/pull/764), states the decay of `P₇` that EthLib follows.
 
 The text at the pin settles what earlier pull requests to it proposed, and EthLib follows it:
 
+- The [topic parameter table](https://github.com/libp2p/specs/blob/5f432e114507f910297e3c1093c0b9e0eed9a1f6/pubsub/gossipsub/gossipsub-v1.1.md#overview-of-new-parameters) requires a positive quantum for `P₁`.
 - A prune with an active deficit adds the square of the deficit to `P₃b`, as the pseudo-code does.
 - The threshold of `P₆` counts the peers that share an IP address.
 - PX is accepted from a peer whose score is at least `AcceptPXThreshold` (`ScoreThresholds.acceptsPX`).

@@ -194,7 +194,7 @@ commit = "dd184f1ce89c81808503bb719b5fcb13844d08f3"
 commit = "9a1fbe8edadebea223f47102f1913b8026c23a1c"
 
 [repositories."libp2p/specs"]
-commit = "dbb98ec63ed3e371e56151dfea694319ab65ed87"
+commit = "5f432e114507f910297e3c1093c0b9e0eed9a1f6"
 
 # The gossip RPC tests build their frames from the protobuf encoding guide at this commit.
 [repositories."protocolbuffers/protocolbuffers.github.io"]

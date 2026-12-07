@@ -7,7 +7,7 @@ from raising import raises
 
 # The rules come from "Message Flow" and "Flag Field" of yamux/README.md.
 # Repository: libp2p/specs.
-# Commit: dbb98ec63ed3e371e56151dfea694319ab65ed87.
+# Commit: 5f432e114507f910297e3c1093c0b9e0eed9a1f6.
 # The source publishes no vector.
 #
 # A header is version 0, type, flags, stream ID and length, big-endian on 1, 1, 2, 4 and 4 bytes.
