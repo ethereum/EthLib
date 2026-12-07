@@ -191,9 +191,11 @@ theorem funding_before_of {fork : Fork} {s t : BeaconState preset fork}
       potential b ≤ potential a)
     (slashings : ∀ {a b}, a.validators.data.size = s.validators.data.size →
       processSlashings a = .ok b → potential b ≤ potential a)
+    -- The pending bound may use the registry bound of its state when the input has it.
     (pendingBound : ∀ {a b} (electra : .pectra ≤ fork), a.slot = s.slot →
       s.validators.data.size ≤ a.validators.data.size → BalancesMatch a → ExitsOrdered a →
       ActivationExitOrder a → PendingConsolidationInvariant config a →
+      (s.RegistryIndexable → a.RegistryIndexable) →
       processPendingBalances config checks a = .ok b →
       ∃ deposited, processPendingDeposits config checks a electra = .ok deposited ∧
         processPendingConsolidations deposited electra = .ok b ∧
@@ -255,7 +257,7 @@ theorem funding_before_of {fork : Fork} {s t : BeaconState preset fork}
       (justifiedOk.records ⟨nofun, nofun, nofun, nofun, nofun, nofun⟩).2.2.2.2
     obtain ⟨deposited', depositedOk', _, pendingFunding⟩ := pendingBound electra resetSlot
       (justifiedSize.trans frame.registryGrows) resetMatch resetOrder resetActivation
-      resetPending pendingOk
+      resetPending (fun fits => kept (fun edge => edge.registryIndexable) fits) pendingOk
     rw [Except.ok.inj (depositedOk'.symm.trans depositedOk), carry] at pendingFunding
     simp only [electra, ↓reduceDIte, List.map_cons, List.map_nil, List.sum_cons, List.sum_nil,
       fundingCredit, fundingCarry, ↓reduceIte, Nat.add_zero]
@@ -290,7 +292,7 @@ private theorem funding_before {fork : Fork} {s t : BeaconState preset fork}
       change a.validators.data.size ≤ 2 ^ 64
       rw [size]
       exact indexable) ok)
-    (fun electra _ _ matched ordered activation pending ok =>
+    (fun electra _ _ matched ordered activation pending _ ok =>
       funding_pending_balances electra gloas flag delay matched ordered activation pending ok)
     matched ordered activation pending ok events replayed
 
