@@ -188,6 +188,34 @@ def test_one_full_node_per_block_before_gloas(fork: str, path: str) -> None:
     assert {_counts(node) for node in nodes} == {(0, 0, 0)}
 
 
+def test_one_full_node_per_block_before_the_gloas_fork_epoch() -> None:
+    # The same Gloas store, with its blocks in the epoch before the Gloas fork epoch.
+    fork, path = ENVELOPE
+    case, config = _store_case(fork, path)
+    assert config is not None
+    assert config["GLOAS_FORK_EPOCH"] == 0
+    later = {**config, "GLOAS_FORK_EPOCH": 1}
+    nodes = consensus.api_fork_choice(*case, optimistic_roots=(), config=later)["data"][
+        "fork_choice_nodes"
+    ]
+    # Each block shows a single node, which is full, whatever the fork of the store.
+    roots = [node["block_root"] for node in nodes]
+    assert sorted(roots) == sorted(_blocks(fork, path))
+    assert {node["payload_status"] for node in nodes} == {"full"}
+    assert {node["parent_payload_status"] for node in nodes} == {"full", None}
+    assert {_counts(node) for node in nodes} == {(0, 0, 0)}
+    # The full node of the head ends at the payload of its block, as from Gloas.
+    head = _last_check(fork, path, "head")["root"]
+    gloas = {_key(node): node for node in _fork_choice(fork, path)["fork_choice_nodes"]}
+    (view,) = (node for node in nodes if node["block_root"] == head)
+    assert view["execution_block_hash"] == gloas[head, "full"]["execution_block_hash"]
+    assert view["parent_root"] == gloas[head, "pending"]["parent_root"]
+    # The heads are the blocks that no block builds on.
+    heads = consensus.api_chain_heads(*case, optimistic_roots=(), config=later)["data"]
+    parents = {parent for _, parent in _blocks(fork, path).values()}
+    assert {entry["root"] for entry in heads} == set(_blocks(fork, path)) - parents
+
+
 @pytest.mark.parametrize(("fork", "path"), GLOAS)
 def test_nodes_of_a_gloas_block(fork: str, path: str) -> None:
     nodes = _fork_choice(fork, path)["fork_choice_nodes"]
