@@ -51,10 +51,10 @@ def apiForkChoiceExport (args : PyValue) : Result PyValue := pyExport apiForkCho
 /-- The JSON response of the heads endpoint. -/
 def apiChainHeadsOf (args : StoreCaseArgs (List Root × Option PyValue)) : Result PyValue := do
   let (name, fork, anchorState, anchorBlock, steps, verify, roots, replacements) := args
-  let ⟨_, _, _, store⟩ ←
+  let ⟨_, _, config, store⟩ ←
     storeOfCaseWith (name, fork, anchorState, anchorBlock, steps, verify) replacements
   let envelope ← toResult none
-    (BeaconApi.chainHeadsResponse store (optimisticWithBlocks store roots))
+    (BeaconApi.chainHeadsResponse config store (optimisticWithBlocks store roots))
   return PyValue.ofJson envelope.toJson
 
 /-- The JSON response of the heads endpoint, as a `dict`.

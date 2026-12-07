@@ -9,6 +9,13 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, before Electra the departure charges of a run number at most the count churn of a window (for [#2056](https://github.com/ethereum/EthLib/issues/2056)).
+  `pre_electra_charges_count_le_window` (new, `Consensus/Proofs/Transition/DepartureQueue/PreElectra.lean`) bounds the charges whose exit epoch is at most `high` by the epochs of the window times the larger of one and the count churn of `bound` keys; `pre_electra_charges_le_window` now reads its amount bound from the same count.
+
+- In Lean, the a priori drift bound holds at every fork, past Gloas (part of [#5627](https://github.com/ethereum/EthLib/issues/5627)).
+  `stateDrift_le_driftWith`, `derivedDrift_le_driftWith` and `AccountableOrHashEvidence.aprioriWith` (new, `Consensus/Proofs/DirectSafety/AprioriFork.lean`) state `stateDrift_le_drift`, `derivedDrift_le_drift` and `AccountableOrHashEvidence.apriori` with the Gloas flag `gloas`: each end before Gloas when the flag is off, and from Gloas at most `2^40` keys at each end; the drift and the guard are read with the flag.
+  `stateDrift_le_forkDrift`, `derivedDrift_le_forkDrift` and `AccountableOrHashEvidence.aprioriFork` (new) take the flag that the window sets, so they ask for no fork at all, only that registry room: the drifts are at most `forkDrift x high` under `forkGuardAt config x high`.
+
 - In Lean, the drift of a branch from genesis is at most the a priori drift with the Gloas flag, on a supported branch with that flag, so also past Gloas (part of [#5627](https://github.com/ethereum/EthLib/issues/5627)).
   `StateProducerWith` (new, `Consensus/Proofs/DirectSafety/Apriori/Contracts/Producers.lean`) states that on `SupportedWith gloas` the drift `stateDrift x y` is at most `driftWith gloas x high`, and `stateProducer_provedWith` (new, `Apriori/BlockFold.lean`) proves it for either flag; `gainWithoutPreviousOnly_le_gainBudgetWith` (new) bounds the gain by the flagged gain budget.
   `aprioriGuardAtWith_iff_false_of_pre`, `driftWith_eq_false_of_pre` and `gainBudgetWith_eq_false_of_pre` (new, `Apriori/PreElectraFlag.lean`) state that before Electra the guard, the drift and the gain budget do not depend on the flag, and `SupportedWith.toFalse_of_pre` (new, `Apriori/Assembly.lean`) turns a supported branch from before Electra into one with the flag off.
@@ -2316,6 +2323,29 @@ Not yet released.
 
 
 ### Changes that break callers
+
+- In Lean, the floor of a key that activates on the run, in the fast confirmation rule's pin drift, holds from Altair, no longer only from Electra (part of [#2056](https://github.com/ethereum/EthLib/issues/2056)).
+  `PinDrift.Internal.Run.new_key_effective_floor` (`Consensus/Proofs/ForkChoice/FastConfirmation/PinDriftBound/Keys.lean`) takes the pin's guard `pinGuardAt` and `fits : .pectra ≤ x.fork ∨ (.altair ≤ x.fork ∧ y.fork ≤ x.fork)` instead of `aprioriGuardAt` and `.pectra ≤ x.fork`, and reads the slashing quotient of `x.fork` instead of that of Fulu; `PinDrift.Internal.Run.funded_at_start` drops `.pectra ≤ x.fork`.
+  `PinDrift.Internal.first_floor_of_guard` (`PinDriftBound/Band.lean`) takes `pinGuardAt` and `caps : CapOrder preset` instead of `aprioriGuardAt` and `.pectra ≤ x.fork`, and reads the slashing quotient of `x.fork`.
+  `PinDrift.Internal.epochFloor` (`PinDriftBound/SlashFloor.lean`) takes `fits : .pectra ≤ m.fork ∨ (.altair ≤ m.fork ∧ n.fork ≤ m.fork)` instead of `.pectra ≤ m.fork`, and the slashing quotient it asks to be positive is that of `m.fork`.
+  `Step.slashed_activated` (`Consensus/Proofs/Transition/SlashedExit.lean`) takes `.altair ≤ a.fork` instead of `.pectra ≤ a.fork`.
+
+- In Lean, the debug view of the fork choice reads the payload status of each node from the fork of its block, no longer from the fork of the store.
+  The Beacon API gives each block before Gloas a single full node.
+  Before this fix, a block before the Gloas fork epoch in a Gloas store showed a pending, an empty and possibly a full node.
+  It now shows its pending node alone, as full, and its parent status, committee counts, execution block hash and validity follow the fork of the block too.
+  The heads endpoint lists the leaves of the tree that the view shows: a block before Gloas is a head when no block builds on it.
+  It reads the optimistic flag of a head at the status of the view, and the head event takes its payload status from the view.
+  In `Consensus/BeaconApi/Debug.lean`, `blockFork`, `isGloasBlock`, `viewStatus`, `isViewNode`, `viewNodes` and `viewParentStatus` are new, and `nodeViews` lists `viewNodes`.
+  `isViewLeaf` and `viewLeaves` are new and replace `treeLeaves`.
+  `nodeBlockHash` takes the status instead of the node, `ptcCounts`, `chainHeads` and `chainHeadsResponse` take the configuration, and `apiPayloadStatus` is removed in favour of `viewStatus`.
+  In `Consensus/Proofs/BeaconApi/Debug.lean`, `nodeViews_nodes` follows `viewNodes` with `viewStatus`, and `mem_chainHeads_iff` follows `viewNodes` and `isViewLeaf`.
+  `chainHeads_head` takes a store before Gloas, a head block from Gloas, or a head block that no block builds on.
+  `nodeView_parent` is split into `nodeView_parentStatus` and `nodeView_parentRoot`, which takes a shown node and the parent link.
+  `mem_viewNodes`, `viewParentStatus_preGloas`, `viewParentStatus_gloas`, `nodeView_execution`, `nodeViews_block`, `nodeViews_preGloas_block`, `nodeViews_gloas_block`, `chainHeads_preGloas_parent` and `ptcCounts_preGloas_block` are new.
+  `nodeViews_preGloas_block` shows that a block before Gloas has exactly one view, which is full, in a store of any fork.
+  In `Consensus/Proofs/BeaconApi/ChainEvents.lean`, `chainEvents_head` states the payload status as `viewStatus` of the head node.
+  Migration: pass a status to `nodeBlockHash` and the configuration to `ptcCounts` and `chainHeads`, use `viewStatus` for `apiPayloadStatus`, and `viewLeaves` for `treeLeaves`.
 
 - In Lean, a chain step assigns an exit only to a validator activated by the step's start epoch from Altair, no longer only from Electra (part of [#2056](https://github.com/ethereum/EthLib/issues/2056)).
   `ChainStep.exit_assigned_activated` (`Consensus/Proofs/Transition/ActiveKept.lean`) takes `.altair ≤ forked.fork` instead of `.pectra ≤ forked.fork`: before Electra the registry updates eject only active validators, and the upgrades from Altair keep every exit epoch.

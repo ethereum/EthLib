@@ -83,7 +83,7 @@ private theorem headEvent_spec {config : Config} {store : Store preset fork}
     (made : headEvent config store optimistic genesisRoot previous head = .ok event) :
     ∃ state, store.blockState head.root = .ok state ∧ event.block = head.root ∧
       event.fork = config.forkAtEpoch (computeEpochAtSlot preset event.slot) ∧
-      event.payloadStatus = apiPayloadStatus event.fork head.payloadStatus ∧
+      event.payloadStatus = viewStatus store config head ∧
       dependentRoot state 1 (computeEpochAtSlot preset event.slot) genesisRoot =
         .ok event.currentEpochDependentRoot ∧
       dependentRoot state 0 (computeEpochAtSlot preset event.slot) genesisRoot =
@@ -102,6 +102,24 @@ private theorem headEvent_spec {config : Config} {store : Store preset fork}
   subst made
   exact ⟨state, rfl, rfl, rfl, rfl, h3, h4, rfl⟩
 
+/-- A head event reads the slot of its head block, which the store holds. -/
+private theorem headEvent_block {config : Config} {store : Store preset fork}
+    {genesisRoot : Root} {previous : Slot} {head : ForkChoiceNode} {event : HeadEvent}
+    (made : headEvent config store optimistic genesisRoot previous head = .ok event) :
+    ∃ block, store.blocks[head.root]? = some block ∧ event.slot = block.slot := by
+  unfold headEvent at made
+  rcases h1 : store.block head.root with _ | block <;>
+    rcases h2 : store.blockState head.root with _ | state <;>
+    simp only [h1, h2, Except.mapError, bind, Except.bind, pure, Except.pure,
+      reduceCtorEq] at made
+  rcases h3 : dependentRoot state 1 (computeEpochAtSlot preset block.slot) genesisRoot
+    with _ | current <;>
+    rcases h4 : dependentRoot state 0 (computeEpochAtSlot preset block.slot) genesisRoot
+      with _ | next <;>
+    simp only [h3, h4, reduceCtorEq, Except.ok.injEq] at made
+  subst made
+  exact ⟨block, Store.block_ok_iff.mp h1, rfl⟩
+
 /-- A head event takes the fork of the epoch of its head block, whatever the fork of the store. -/
 theorem headEvent_fork {config : Config} {store : Store preset fork}
     {genesisRoot : Root} {previous : Slot} {head : ForkChoiceNode} {event : HeadEvent}
@@ -117,10 +135,12 @@ theorem headEvent_full_before_gloas {config : Config} {store : Store preset fork
     (made : headEvent config store optimistic genesisRoot previous head = .ok event)
     (early : config.forkAtEpoch (computeEpochAtSlot preset event.slot) < .glamsterdam) :
     event.payloadStatus = .full := by
-  obtain ⟨-, -, -, fork, status, -⟩ := headEvent_spec made
-  have late : ¬(.glamsterdam ≤ event.fork) := Nat.not_le.mpr (fork ▸ early)
-  rw [status, apiPayloadStatus, ite_eq_right_iff]
-  exact fun gloas => absurd gloas late
+  obtain ⟨-, -, -, -, status, -⟩ := headEvent_spec made
+  obtain ⟨block, found, slot⟩ := headEvent_block made
+  have late : ¬(.glamsterdam ≤ blockFork config block) := by
+    rw [blockFork, ← slot]
+    exact Nat.not_le.mpr early
+  simp [status, viewStatus, isGloasBlock, found, late]
 
 /-- A Fulu head block gives a head event that reads full, with version fulu.
 
@@ -159,7 +179,7 @@ theorem chainEvents_head {config : Config} {genesisRoot : Root}
     {event : HeadEvent} (listed : .head event ∈ events) :
     ∃ head, after.getHead config = .ok head ∧ event.block = head.root ∧
       event.fork = config.forkAtEpoch (computeEpochAtSlot preset event.slot) ∧
-      event.payloadStatus = apiPayloadStatus event.fork head.payloadStatus := by
+      event.payloadStatus = viewStatus after config head := by
   obtain ⟨head, previous, got, made⟩ := chainEvents_head_event made listed
   obtain ⟨-, -, block, fork, status, -⟩ := headEvent_spec made
   exact ⟨head, got, block, fork, status⟩
