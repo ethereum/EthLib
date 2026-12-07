@@ -143,7 +143,7 @@ private theorem floor_slot_before_update {g x m y : ForkedBeaconState preset}
   have holds := (run_justified_separated (shared.append pre) genesis).1
   obtain ⟨advanced, advanceOk, upgrades⟩ := bind_ok_iff.mp ok
   obtain ⟨p, first, second, path, split, empty, start, ends, linked,
-    _empty', _, _, _, crossed⟩ := step.balanceChain early replayed
+    _empty', _, _, _, crossed⟩ := step.balanceChain replayed
   have pathEq : step.balancePath = [m, ⟨m.fork, advanced⟩, y] := by
     simp [step, Step.balancePath, advanceOk, Except.toOption]
   have point : p = ⟨m.fork, advanced⟩ := by
@@ -827,7 +827,8 @@ private theorem FloorTrace.run_of_le_cap_with_potential
         (fun fixed => .inr (Nat.le_trans fixed (fork_le_of_chainSteps pre.chainSteps)))
     obtain ⟨last, done, atEnd, exactDebt, highBound, capBound, used, later, stepHigh, marks,
       stepNone⟩ :=
-      FloorTrace.step_general_of_route shared pre genesis caps step early delay addedOk i v u w
+      FloorTrace.step_general_of_route shared pre genesis caps step
+        (fun gloas => absurd early (Nat.not_lt_of_le gloas)) delay addedOk i v u w
         initial middle final assignedStart assigned
         (by
           cases flag : v.slashed
@@ -893,7 +894,8 @@ private theorem FloorTrace.run_of_le_cap_with_potential
         exact UInt64.le_iff_toNat_le.mp mono
       let fresh : FloorAccount := ⟨actualBalanceAt m i.toNat, 0, effectiveAt m i.toNat, none⟩
       obtain ⟨last2, done2, balance2, debt2, -, -, used2, -, -, marks2, none2⟩ :=
-        FloorTrace.step_general_of_route shared pre genesis caps step early delay addedOk i v u w
+        FloorTrace.step_general_of_route shared pre genesis caps step
+        (fun gloas => absurd early (Nat.not_lt_of_le gloas)) delay addedOk i v u w
           initial middle final assignedStart assigned
           (by
             cases flag : v.slashed

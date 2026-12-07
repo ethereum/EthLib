@@ -512,13 +512,13 @@ theorem single_balanceEvents {u v : ForkedBeaconState preset}
 A position new in the step starts from nothing. -/
 private theorem step_weight {g u v : ForkedBeaconState preset}
     (shared : Run config checks g u) (genesis : Genesis (config := config) (checks := checks) g)
-    (step : Step config checks u v) (early : v.fork < .glamsterdam)
+    (step : Step config checks u v)
     (delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
     {events : List (BalanceEvent preset)} (replayed : step.balanceEvents = .ok events) (i : Nat) :
     weight v i ≤
       (if i < u.state.validators.data.size then weight u i else 0) + creditOf events i := by
   let run : Run config checks u v := Run.nil.snoc step
-  have covered := coverage_run run early _ (Nat.le_succ _) (single_balanceEvents step replayed)
+  have covered := coverage_run run _ (Nat.le_succ _) (single_balanceEvents step replayed)
     false i
   simp only [coveragePath, coverageDelta, Bool.false_eq_true, ↓reduceIte] at covered
   change pathCredits i run.balancePath ≤ creditOf events i at covered
@@ -582,7 +582,7 @@ private theorem creditOf_exchange (events : List (BalanceEvent preset)) (s : Fin
 /-- Over one step, the slashable base falls by its keys that leave and rises by its credits. -/
 private theorem step_base_split {g u v : ForkedBeaconState preset}
     (shared : Run config checks g u) (genesis : Genesis (config := config) (checks := checks) g)
-    (step : Step config checks u v) (caps : CapOrder preset) (early : v.fork < .glamsterdam)
+    (step : Step config checks u v) (caps : CapOrder preset)
     (delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
     {events : List (BalanceEvent preset)} (replayed : step.balanceEvents = .ok events) :
     slashableBase v + (∑ i ∈ Finset.range u.state.validators.data.size,
@@ -599,7 +599,7 @@ private theorem step_base_split {g u v : ForkedBeaconState preset}
     intro i _
     cases member : pooled v i
     · simp
-    · have bound := step_weight shared genesis step early delay replayed i
+    · have bound := step_weight shared genesis step delay replayed i
       simp only [↓reduceIte]
       split
       · rename_i present
@@ -1235,7 +1235,7 @@ private theorem step_base_bound {g u v : ForkedBeaconState preset}
     {events : List (BalanceEvent preset)} (replayed : step.balanceEvents = .ok events) :
     preset.WHISTLEBLOWER_REWARD_QUOTIENT_ELECTRA.toNat * slashCredits events + slashableBase v ≤
       slashableBase u + (events.map fundCredit).sum + (events.map funding_deposit_credit).sum := by
-  have split := step_base_split shared genesis step caps early delay replayed
+  have split := step_base_split shared genesis step caps delay replayed
   rw [creditOf_exchange] at split
   change _ ≤ _ + (events.map (poolCredit v)).sum at split
   cases step with

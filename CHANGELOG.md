@@ -2217,6 +2217,12 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, `Step.balanceChain` (`Consensus/Proofs/DirectSafety/IntervalFunding.lean`) drops its hypothesis that the fork is before Gloas: from Gloas the events of a block run in order from the payload of the parent, and those of a slot pass the builder payments, which keep the balances.
+  `coverage_run`, `balance_le_add_balanceDrop` and `balance_le_add_balanceRise` (same file) and `Run.balanceEvents_conserved` (`ConsolidationPool.lean`) drop the same hypothesis.
+  `step_linked_any_fork` (new, `IntervalBounds.lean`) links the events of a step at every fork; `step_linked` keeps its statement and follows from it.
+  `FloorTrace.step_general_of_route` and `FloorTrace.step` (`Consensus/Proofs/DirectSafety/Apriori/Ceiling.lean`) take, in place of that hypothesis, the bound of `2^40` validators on the registry at the end of the step from Gloas.
+  A caller with `early : y.fork < .glamsterdam` passes `fun gloas => absurd early (Nat.not_lt_of_le gloas)`.
+
 - In Lean, `runDriftReserve_of_within` and `runDriftReserve_of_balances` (`Consensus/Proofs/ForkChoice/FastConfirmation/MarginDrift.lean`) take `indexable`: each state that the runs reach within four epochs has registry positions that fit 64-bit indices (`RegistryIndexable`).
   The premise was `within`, a registry within the preset's limit (`RegistryWithinLimit`), which the type gives only before Gloas.
   A caller with the old premise passes `fun s r g => (within s r g).indexable`.

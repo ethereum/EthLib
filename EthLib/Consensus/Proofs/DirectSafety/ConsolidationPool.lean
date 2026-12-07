@@ -213,7 +213,7 @@ theorem consolidation_credits_le_pool_of_conserved (x : ForkedBeaconState preset
 
 The events cover the run in order, and each one starts where the one before it ends. -/
 theorem _root_.EthLib.Consensus.Run.balanceEvents_conserved {x y : ForkedBeaconState preset}
-    (run : Run config checks x y) (early : y.fork < .glamsterdam) (high : Nat)
+    (run : Run config checks x y) (high : Nat)
     (endEpoch : (getCurrentEpoch y.state).toNat ≤ high + 1)
     {events : List (BalanceEvent preset)} (replayed : run.balanceEvents high = .ok events)
     (i : Nat) :
@@ -236,7 +236,7 @@ theorem _root_.EthLib.Consensus.Run.balanceEvents_conserved {x y : ForkedBeaconS
       have later := ih chain.2
       simp only [List.map_cons, List.sum_cons]
       omega
-  exact chained (run_balanceChain_prefixes run early high endEpoch replayed).1
+  exact chained (run_balanceChain_prefixes run high endEpoch replayed).1
 
 /-- A pass of pending consolidations keeps the size and the total of the balances. -/
 private theorem pass_total {fork : Fork} (epoch : Epoch) (n : Nat) :
