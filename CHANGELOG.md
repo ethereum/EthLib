@@ -9,6 +9,11 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, `slashedRiseCorrection_le_budget` and `slashedRiseCorrection_le_budget_of_guard` (`Consensus/Proofs/DirectSafety/SlashedRise.lean`) state that for a run from genesis that ends within the seed lookahead of `x`, the effective balances active and slashed at `y` rise over `x` by at most `slashedRiseBudget x high`, read at `x` alone.
+  The budget is the room below the largest effective balance of the fork of `x` (`drawCap`), over the validators of `x` that activate by epoch `high + 1` and have not exited.
+  It is crude: from Electra that room is below `MAX_EFFECTIVE_BALANCE_ELECTRA`, far above the active stake, so the reserve is useful only before Electra.
+  `runSlashedRiseWithin_of_room` (`Consensus/Proofs/ForkChoice/FastConfirmation/MarginSlashedRise.lean`) discharges the fast-confirmation assumption `RunSlashedRiseWithin` with it, and `runDriftReserve_of_guard_of_room` gives the margin drift reserve before Gloas with no assumption beyond the guard, a seed lookahead of at least four and the run from genesis.
+
 - In Lean, `departure_charges_le_window_from_cap` (`Consensus/Proofs/Transition/DepartureQueue/Window.lean`) states the bound of `departure_charges_le_window_from` at every fork, with the exit churn cap `exitCap` in place of `MAX_PER_EPOCH_ACTIVATION_EXIT_CHURN_LIMIT`.
   It assumes 64-bit registry positions where each step starts, and from Electra an exit churn of at most `exitCap` there.
   When the run crosses from before Electra into Gloas, it also assumes `GloasChurnOrder`, which orders the churn constants.
