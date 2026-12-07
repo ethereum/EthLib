@@ -9,6 +9,9 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, `AnchorAprioriEvidence` (`Consensus/Proofs/ForkChoice/FastConfirmation/AnchorApriori.lean`) is the a priori form of the fast-confirmation evidence alternatives: two runs from the anchor to held states bound the unslashed active stake `U` at the anchor by the stake `A` that the runs make accountable, `U ≤ 3 * A + 2 * drift anchor (max epoch (anchorEpoch - 1))` at the anchor, or hash evidence, with `epoch` an honest justified epoch (`HonestJustifiedEpoch`) at most the horizon; it is informative only when the guard of the drift holds at every such epoch.
+  `CrossStoreDirectSafetyEvidence.apriori`, `CrossStoreJustifiedEvidence.apriori`, `HistoricalDirectSafetyEvidence.apriori` and `HeldStateFinalityEvidence.apriori` derive it before Gloas, and `Execution.heldJustified_epoch_le_horizon` bounds a held state's justified epoch by the horizon (part of [#2059](https://github.com/ethereum/EthLib/issues/2059)).
+
 - In Lean, `AccountableOrHashEvidence.apriori_of_any` (`Consensus/Proofs/DirectSafety/Apriori.lean`) reads direct-safety evidence from any state `x` through the a priori drift, with no premise on the epoch of `x`: the drift is read at the later of the evidence's epoch and the epoch before that of `x`.
   It rests on `derivedDrift_mono` (`Consensus/Proofs/DirectSafety/Drift.lean`), by which the observed drift grows with the horizon, and `AccountableOrHashEvidence.mono` (`Consensus/Proofs/DirectSafety/Safety.lean`), by which the evidence up to an epoch holds up to any later epoch (part of [#2059](https://github.com/ethereum/EthLib/issues/2059)).
 
