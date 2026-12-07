@@ -20,15 +20,20 @@ noncomputable section
 
 abbrev ix (x u : ForkedBeaconState preset) :=
   (getCurrentEpoch u.state).toNat - (getCurrentEpoch x.state).toNat
-theorem penalties_monotone (x : ForkedBeaconState preset) (high : Nat) :
-    Monotone (windowPenalties (config := config) x high) := by
+/-- The window penalties grow with the number of epochs, with either value of the Gloas flag. -/
+theorem penalties_monotoneWith (gloas : Bool) (x : ForkedBeaconState preset) (high : Nat) :
+    Monotone (windowPenaltiesWith (config := config) gloas x high) := by
   intro a b less
-  unfold windowPenalties windowPenaltiesWith
+  unfold windowPenaltiesWith
   have included : List.range a <+: List.range b := by
     obtain ⟨d, rfl⟩ := Nat.exists_eq_add_of_le less
     rw [List.range_add]
     exact List.prefix_append _ _
   exact (included.sublist.map _).sum_le_sum (fun _ _ => Nat.zero_le _)
+
+theorem penalties_monotone (x : ForkedBeaconState preset) (high : Nat) :
+    Monotone (windowPenalties (config := config) x high) :=
+  penalties_monotoneWith false x high
 
 def commonSlashed (x y : ForkedBeaconState preset) (c : Finset BLSPubkey) :=
   Models.stake (effectiveWeight x.state) (c.filter (SlashedAt y.state ·))

@@ -1596,14 +1596,139 @@ private theorem blocksFrom_le {x y : ForkedBeaconState preset}
     exact bounded.trans ((suffix.blockCount_le_epochs positive).trans
       (Nat.mul_le_mul_right preset.SLOTS_PER_EPOCH.toNat span))
 
-/-- Every validator paid a partial withdrawal comes from an early removed entry or a late sweep. -/
+/-- From Electra and before Gloas, the debit of one key is a cost.
+
+It selects the queued entries of that key. -/
+theorem partialCost_key (v : ValidatorIndex) :
+    PartialCost (config := config) (checks := checks) (floorPartialDebit (preset := preset) v)
+      (fun entry => decide (entry.validatorIndex = v)) where
+  quiet e source := by simp [floorPartialDebit, source]
+  paid := by
+    intro fork _ _ electra _ _ _ _ _ early computed
+    have notGloas : ¬ .glamsterdam ≤ fork := Nat.not_le_of_lt early
+    simpa [floorPartialDebit, electra, notGloas, computed] using
+      (getPendingPartialWithdrawals_taken computed).2 v
+  slot ok _ _ replayed := List.sum_eq_zero fun _ member => by
+    obtain ⟨e, present, rfl⟩ := List.mem_map.mp member
+    simp [floorPartialDebit, slot_events_no_withdrawals_any_fork ok replayed e present]
+
+/-- A balance event pays partial withdrawals to the keys of at most one sweep. -/
+private theorem withdrawals_paid_card (e : BalanceEvent preset) :
+    ∃ paid : Finset ValidatorIndex,
+      paid.card ≤ preset.MAX_PENDING_PARTIALS_PER_WITHDRAWALS_SWEEP.toNat ∧
+      ∀ i : ValidatorIndex, 0 < floorPartialDebit i e → i ∈ paid := by
+  -- The keys of one pass over the queued partial withdrawals fit one sweep.
+  have sweep : ∀ {fork : Fork} {state : BeaconState preset fork} {electra : .pectra ≤ fork}
+      {start next : WithdrawalIndex} {prior partials : Array Withdrawal} {count : Nat},
+      getPendingPartialWithdrawals state electra start prior = .ok (partials, next, count) →
+      ∃ paid : Finset ValidatorIndex,
+        paid.card ≤ preset.MAX_PENDING_PARTIALS_PER_WITHDRAWALS_SWEEP.toNat ∧
+        ∀ i : ValidatorIndex, 0 < withdrawnFrom partials i → i ∈ paid := by
+    intro _ _ _ _ _ _ partials _ computed
+    refine ⟨(partials.toList.map (·.validatorIndex)).toFinset, ?_, ?_⟩
+    · calc
+        _ ≤ (partials.toList.map (·.validatorIndex)).length := List.toFinset_card_le _
+        _ = partials.size := by simp
+        _ ≤ _ := getPendingPartialWithdrawals_size_le computed
+    · intro i paid
+      by_contra absent
+      have apart : ∀ w ∈ partials.toList, w.validatorIndex ≠ i := fun w present same =>
+        absent (List.mem_toFinset.mpr (List.mem_map.mpr ⟨w, present, same⟩))
+      rw [withdrawnFrom_eq_zero apart] at paid
+      exact Nat.lt_irrefl 0 paid
+  have nothing : ∃ paid : Finset ValidatorIndex,
+      paid.card ≤ preset.MAX_PENDING_PARTIALS_PER_WITHDRAWALS_SWEEP.toNat ∧
+      ∀ i : ValidatorIndex, 0 < 0 → i ∈ paid := ⟨∅, by simp, fun _ zero => absurd zero (by omega)⟩
+  by_cases source : e.source = .withdrawals
+  swap
+  · simpa [floorPartialDebit, source] using nothing
+  by_cases electra : .pectra ≤ e.before.fork
+  swap
+  · simpa [floorPartialDebit, source, electra] using nothing
+  by_cases gloas : .glamsterdam ≤ e.before.fork
+  · by_cases full : isParentBlockFull e.before.state gloas = true
+    swap
+    · simpa [floorPartialDebit, source, electra, gloas, full] using nothing
+    -- After a full parent, the partials follow the queued builder withdrawals.
+    cases builders : getBuilderWithdrawals e.before.state gloas
+        (e.before.state.nextWithdrawalIndex (Nat.le_trans (by decide) electra)) #[] with
+    | error => simpa [floorPartialDebit, source, electra, gloas, full, builders] using nothing
+    | ok result =>
+      obtain ⟨prior, start, _⟩ := result
+      cases computed : getPendingPartialWithdrawals e.before.state electra start prior with
+      | error =>
+        simpa [floorPartialDebit, source, electra, gloas, full, builders, computed] using nothing
+      | ok pass =>
+        obtain ⟨partials, _, _⟩ := pass
+        simpa [floorPartialDebit, source, electra, gloas, full, builders, computed] using
+          sweep computed
+  · cases computed : getPendingPartialWithdrawals e.before.state electra
+        (e.before.state.nextWithdrawalIndex (Nat.le_trans (by decide) electra)) #[] with
+    | error => simpa [floorPartialDebit, source, electra, gloas, computed] using nothing
+    | ok pass =>
+      obtain ⟨partials, _, _⟩ := pass
+      simpa [floorPartialDebit, source, electra, gloas, computed] using sweep computed
+
+/-- From Electra, a block pays partial withdrawals to the keys of at most one sweep.
+
+Each key it pays has an entry that the block takes, due at its start. -/
+private theorem block_partial_paid {fork : Fork} {s finish : BeaconState preset fork}
+    {engine : ExecutionEngine preset fork} {signed : SignedBeaconBlock preset fork}
+    {due : upgradeDue config ⟨fork, s⟩ = false}
+    {applied : applySignedBlock config checks engine s signed true = .ok finish}
+    (electra : .pectra ≤ fork) (indexable : s.RegistryIndexable)
+    {events : List (BalanceEvent preset)}
+    (replayed : (Step.block engine signed due applied).balanceEvents = .ok events) :
+    ∃ paid : Finset ValidatorIndex,
+      paid.card ≤ preset.MAX_PENDING_PARTIALS_PER_WITHDRAWALS_SWEEP.toNat ∧
+      ∀ e ∈ events, ∀ i : ValidatorIndex, 0 < floorPartialDebit i e → i ∈ paid ∧
+        ∃ entry ∈ (Step.block engine signed due applied).partialsRemoved,
+          entry.validatorIndex = i ∧ entry.withdrawableEpoch ≤ getCurrentEpoch s := by
+  -- The block records one withdrawals event, before or after Gloas.
+  obtain ⟨single, filtered⟩ :
+      ∃ single, events.filter (fun e => e.source == .withdrawals) = [single] := by
+    by_cases gloas : .glamsterdam ≤ fork
+    · obtain ⟨_, _, _, _, _, _, _, _, filtered⟩ :=
+        gloas_block_withdrawal_filter gloas engine signed.message
+          (Step.balanceEvents_block_gloas gloas replayed)
+      exact ⟨_, filtered⟩
+    · obtain ⟨_, _, _, _, _, _, filtered⟩ :=
+        block_withdrawal_filter (Nat.lt_of_not_le gloas) engine signed.message electra
+          (Step.balanceEvents_block (Nat.lt_of_not_le gloas) replayed)
+      exact ⟨_, filtered⟩
+  obtain ⟨paid, card, cover⟩ := withdrawals_paid_card single
+  refine ⟨paid, card, fun e member i positive => ⟨?_, ?_⟩⟩
+  · have source : e.source = .withdrawals := by
+      by_contra different
+      simp [floorPartialDebit, different] at positive
+    have selected : e ∈ events.filter (fun e => e.source == .withdrawals) :=
+      List.mem_filter.mpr ⟨member, by simp [source]⟩
+    rw [filtered, List.mem_singleton] at selected
+    subst selected
+    exact cover i positive
+  · -- The key's debit fits the entries of the key that the block takes.
+    have bound := block_partial_sum_any_fork (partialCost_key i)
+      (fun _ => partialCostGloas_key i) electra indexable replayed
+    have sumPos : 0 < (((Step.block engine signed due applied).partialsRemoved.filter
+        (fun entry => decide (entry.validatorIndex = i))).map (·.amount.toNat)).sum :=
+      Nat.lt_of_lt_of_le (Nat.lt_of_lt_of_le positive
+        (List.le_sum_of_mem (List.mem_map_of_mem member))) bound.1
+    have nonempty : (Step.block engine signed due applied).partialsRemoved.filter
+        (fun entry => decide (entry.validatorIndex = i)) ≠ [] := by
+      intro empty
+      simp [empty] at sumPos
+    obtain ⟨entry, entryMem⟩ := List.exists_mem_of_ne_nil _ nonempty
+    obtain ⟨taken, same⟩ := List.mem_filter.mp entryMem
+    exact ⟨entry, taken, of_decide_eq_true same, bound.2 entry taken⟩
+
+/-- Every validator paid a partial withdrawal comes from an early removed entry or a late sweep.
+
+It holds at every fork when each step starts with 64-bit registry positions. -/
 private theorem run_partial_paid_split
-    (slot_no_withdrawals : ∀ {u v : ForkedBeaconState preset}
-      (ok : advanceSlotAcross config checks u = .ok v) (_early : v.fork < .glamsterdam)
-      {events : List (BalanceEvent preset)},
-      (Step.slot ok).balanceEvents = .ok events → ∀ e ∈ events, e.source ≠ .withdrawals)
     (high cutoff horizon : Nat) {x y : ForkedBeaconState preset}
-    (electra : .pectra ≤ x.fork) (tail : Run config checks x y) (early : y.fork < .glamsterdam)
+    (electra : .pectra ≤ x.fork) (tail : Run config checks x y)
+    (indexable : ∀ {u w : ForkedBeaconState preset} (step : Step config checks u w),
+      tail.Contains step → u.state.RegistryIndexable)
     {events : List (BalanceEvent preset)} (replayed : tail.balanceEvents high = .ok events)
     (endpoint : (getCurrentEpoch y.state).toNat ≤ horizon) :
     ∃ latePaid : Finset ValidatorIndex,
@@ -1620,12 +1745,12 @@ private theorem run_partial_paid_split
     exact ⟨∅, by exact Nat.zero_le _, by simp⟩
   | @snoc middle last pre step ih =>
     have middleElectra := Nat.le_trans electra (fork_le_of_chainSteps pre.chainSteps)
-    have middleEarly := Nat.lt_of_le_of_lt step.chainStep.fork_le early
     have middleEpoch : (getCurrentEpoch middle.state).toNat ≤ horizon :=
       (UInt64.le_iff_toNat_le.mp step.chainStep.currentEpoch_le).trans endpoint
     simp only [Run.balanceEvents, bind_ok_iff] at replayed
     obtain ⟨prior, priorOk, rest⟩ := replayed
-    obtain ⟨latePrior, cardPrior, coverPrior⟩ := ih middleEarly priorOk middleEpoch
+    obtain ⟨latePrior, cardPrior, coverPrior⟩ :=
+      ih (fun previous member => indexable previous (.earlier member _)) priorOk middleEpoch
     have coverPriorLift : ∀ e ∈ prior, ∀ i : ValidatorIndex, 0 < floorPartialDebit i e →
         (∃ entry ∈ (pre.snoc step).partialsRemoved,
           entry.withdrawableEpoch.toNat ≤ horizon ∧
@@ -1644,46 +1769,14 @@ private theorem run_partial_paid_split
         intro e member i positive
         rcases List.mem_append.mp member with old | fresh
         · exact coverPriorLift e old i positive
-        · have quiet := slot_no_withdrawals ok early addedOk e fresh
+        · have quiet := slot_events_no_withdrawals_any_fork ok addedOk e fresh
           simp [floorPartialDebit, quiet] at positive
       | @block fork before after engine signed due applied =>
-        obtain ⟨headed, executed, credit, debit, header, execution, filtered⟩ :=
-          block_withdrawal_filter early engine signed.message middleElectra
-            (Step.balanceEvents_block early addedOk)
-        obtain ⟨expected, expectedOk, _⟩ :=
-          ((blockExecution_departureQueues middleElectra execution).resolve_right
-            fun ⟨g, _⟩ => Nat.not_le_of_lt early g).2
-        obtain ⟨partials, next, partialsOk⟩ :=
-          expected_partial_pass (electra := middleElectra) early expectedOk
-        have removed := block_partial_removal (due := due) (applied := applied)
-          middleElectra early header expectedOk
-        have taken := getPendingPartialWithdrawals_taken partialsOk
-        have addedPositive : ∀ e ∈ added, ∀ i : ValidatorIndex, 0 < floorPartialDebit i e →
-            0 < withdrawnFrom partials i := by
-          intro e member i positive
-          have source : e.source = .withdrawals := by
-            by_contra different
-            simp [floorPartialDebit, different] at positive
-          have inFiltered : e ∈ added.filter (fun ev => ev.source == .withdrawals) :=
-            List.mem_filter.mpr ⟨member, by simp [source]⟩
-          rw [filtered, List.mem_singleton] at inFiltered
-          subst inFiltered
-          have electraFork : .pectra ≤ fork := middleElectra
-          have notGloas : ¬ .glamsterdam ≤ fork := Nat.not_le_of_lt early
-          simpa only [floorPartialDebit, electraFork, notGloas, ↓reduceIte, ↓reduceDIte,
-            partialsOk] using positive
+        obtain ⟨stepPaid, stepCard, stepCover⟩ :=
+          block_partial_paid middleElectra (indexable _ (.last _ _)) addedOk
         by_cases reached : cutoff ≤ (getCurrentEpoch before).toNat
-        · let stepPaid : Finset ValidatorIndex := (partials.toList.map (·.validatorIndex)).toFinset
-          refine ⟨latePrior ∪ stepPaid, ?_, ?_⟩
-          · have stepCard : stepPaid.card ≤
-                preset.MAX_PENDING_PARTIALS_PER_WITHDRAWALS_SWEEP.toNat := by
-              calc
-                stepPaid.card ≤ (partials.toList.map (·.validatorIndex)).length :=
-                  List.toFinset_card_le _
-                _ = partials.size := by simp
-                _ ≤ preset.MAX_PENDING_PARTIALS_PER_WITHDRAWALS_SWEEP.toNat :=
-                  getPendingPartialWithdrawals_size_le partialsOk
-            calc
+        · refine ⟨latePrior ∪ stepPaid, ?_, ?_⟩
+          · calc
               (latePrior ∪ stepPaid).card ≤ latePrior.card + stepPaid.card :=
                 Finset.card_union_le _ _
               _ ≤ blocksFrom cutoff pre *
@@ -1704,15 +1797,7 @@ private theorem run_partial_paid_split
             · rcases coverPriorLift e old i positive with earlyHit | lateHit
               · exact .inl earlyHit
               · exact .inr (Finset.mem_union_left _ lateHit)
-            · right
-              apply Finset.mem_union_right
-              have paid := addedPositive e fresh i positive
-              by_contra absent
-              have apart : ∀ w ∈ partials.toList, w.validatorIndex ≠ i := by
-                intro w wMem same
-                exact absent (List.mem_toFinset.mpr (List.mem_map.mpr ⟨w, wMem, same⟩))
-              have zero := withdrawnFrom_eq_zero apart
-              omega
+            · exact .inr (Finset.mem_union_right _ (stepCover e fresh i positive).1)
         · refine ⟨latePrior, ?_, ?_⟩
           · change latePrior.card ≤
               (blocksFrom cutoff pre +
@@ -1723,26 +1808,10 @@ private theorem run_partial_paid_split
           rcases List.mem_append.mp member with old | fresh
           · exact coverPriorLift e old i positive
           · left
-            have paid := addedPositive e fresh i positive
-            have sumPos : 0 <
-                (((Step.block engine signed due applied).partialsRemoved.filter
-                  (·.validatorIndex = i)).map (·.amount.toNat)).sum := by
-              rw [removed]
-              exact Nat.lt_of_lt_of_le paid (taken.2 i)
-            have nonempty :
-                ((Step.block engine signed due applied).partialsRemoved.filter
-                  (·.validatorIndex = i)) ≠ [] := by
-              intro empty
-              simp [empty] at sumPos
-            obtain ⟨entry, entryMem⟩ := List.exists_mem_of_ne_nil _ nonempty
-            obtain ⟨inStep, sameIndex⟩ := List.mem_filter.mp entryMem
-            have dueHead := taken.1 entry (removed ▸ inStep)
-            have sameEpoch : getCurrentEpoch headed = getCurrentEpoch before := by
-              obtain ⟨_, _, rfl⟩ := processBlockHeader_eq header
-              rfl
+            obtain ⟨entry, taken, same, dueStart⟩ := (stepCover e fresh i positive).2
             have dueMiddle : entry.withdrawableEpoch.toNat ≤ (getCurrentEpoch before).toNat :=
-              UInt64.le_iff_toNat_le.mp (sameEpoch ▸ dueHead)
-            refine ⟨entry, List.mem_append_right _ inStep, ?_, ?_, of_decide_eq_true sameIndex⟩
+              UInt64.le_iff_toNat_le.mp dueStart
+            refine ⟨entry, List.mem_append_right _ taken, ?_, ?_, same⟩
             · exact dueMiddle.trans middleEpoch
             · omega
     · cases rest
@@ -1757,15 +1826,15 @@ private theorem run_partial_paid_split
 
 The cutoff is the start of the exit queue plus the withdrawal delay, before any new request matures.
 
-From the cutoff through the horizon, each slot pays at most one sweep. -/
-theorem run_partial_paid_card_le
-    -- The slot fact of the a priori bound.
-    (slot_no_withdrawals : ∀ {u v : ForkedBeaconState preset}
-      (ok : advanceSlotAcross config checks u = .ok v) (_early : v.fork < .glamsterdam)
-      {events : List (BalanceEvent preset)},
-      (Step.slot ok).balanceEvents = .ok events → ∀ e ∈ events, e.source ≠ .withdrawals)
+From the cutoff through the horizon, each slot pays at most one sweep.
+
+It holds at every fork when each step starts with 64-bit registry positions. -/
+theorem run_partial_paid_card_le_any_fork
     (high horizon : Nat) {x y : ForkedBeaconState preset}
-    (electra : .pectra ≤ x.fork) (tail : Run config checks x y) (early : y.fork < .glamsterdam)
+    (electra : .pectra ≤ x.fork) (tail : Run config checks x y)
+    -- Each step starts with 64-bit registry positions.
+    (indexable : ∀ {u w : ForkedBeaconState preset} (step : Step config checks u w),
+      tail.Contains step → u.state.RegistryIndexable)
     {events : List (BalanceEvent preset)} (replayed : tail.balanceEvents high = .ok events)
     (endpoint : (getCurrentEpoch y.state).toNat ≤ horizon)
     (positive : 0 < preset.SLOTS_PER_EPOCH.toNat) :
@@ -1791,7 +1860,7 @@ theorem run_partial_paid_card_le
   let keep : PendingPartialWithdrawal → Bool := fun w =>
     decide (w.withdrawableEpoch.toNat ≤ horizon) && decide (w.withdrawableEpoch.toNat < cutoff)
   obtain ⟨latePaid, lateCard, cover⟩ := run_partial_paid_split
-    slot_no_withdrawals high cutoff horizon electra tail early replayed endpoint
+    high cutoff horizon electra tail indexable replayed endpoint
   let earlyPaid : Finset ValidatorIndex :=
     ((tail.partialsRemoved.filter keep).map (·.validatorIndex)).toFinset
   refine ⟨earlyPaid ∪ latePaid, ?_, ?_⟩
@@ -1804,7 +1873,8 @@ theorem run_partial_paid_card_le
     · exact Finset.mem_union_right _ late
   · have targetElectra := Nat.le_trans electra (fork_le_of_chainSteps tail.chainSteps)
     obtain ⟨exits, _, firsts, _, trace, _, _, _, _, _, _, queue⟩ :=
-      run_indexedTrace_sites tail electra early targetElectra (2 ^ 64)
+      run_indexedTrace_sites_cap tail electra targetElectra (2 ^ 64) (2 ^ 64) indexable
+        (fun _ _ rate _ => (UInt64.toNat_lt rate).le)
         (fun _ _ _ rate _ => (UInt64.toNat_lt rate).le)
     have addedAfter : ∀ entry ∈ exits.filterMap (·.entry), keep entry = false := by
       intro entry member
@@ -1841,6 +1911,39 @@ theorem run_partial_paid_card_le
       · simpa [reached] using scaled
       · simpa [reached] using scaled
     exact (Finset.card_union_le _ _).trans (Nat.add_le_add earlyCard lateBound)
+
+/-- Validators paid a pending partial withdrawal number at most early due entries plus late sweeps.
+
+The cutoff is the start of the exit queue plus the withdrawal delay, before any new request matures.
+
+From the cutoff through the horizon, each slot pays at most one sweep. -/
+theorem run_partial_paid_card_le
+    -- The slot fact of the a priori bound.
+    (_slot_no_withdrawals : ∀ {u v : ForkedBeaconState preset}
+      (ok : advanceSlotAcross config checks u = .ok v) (_early : v.fork < .glamsterdam)
+      {events : List (BalanceEvent preset)},
+      (Step.slot ok).balanceEvents = .ok events → ∀ e ∈ events, e.source ≠ .withdrawals)
+    (high horizon : Nat) {x y : ForkedBeaconState preset}
+    (electra : .pectra ≤ x.fork) (tail : Run config checks x y) (early : y.fork < .glamsterdam)
+    {events : List (BalanceEvent preset)} (replayed : tail.balanceEvents high = .ok events)
+    (endpoint : (getCurrentEpoch y.state).toNat ≤ horizon)
+    (positive : 0 < preset.SLOTS_PER_EPOCH.toNat) :
+    let cutoff :=
+      max ((getCurrentEpoch x.state).toNat + 1 + preset.MAX_SEED_LOOKAHEAD.toNat)
+        (x.state.earliestExitEpoch electra).toNat +
+      config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat
+    ∃ paid : Finset ValidatorIndex,
+      (∀ e ∈ events, ∀ i : ValidatorIndex, 0 < floorPartialDebit i e → i ∈ paid) ∧
+      paid.card ≤
+        (x.state.pendingPartialWithdrawals electra).data.toList.countP (fun w =>
+          decide (w.withdrawableEpoch.toNat ≤ horizon) &&
+            decide (w.withdrawableEpoch.toNat < cutoff)) +
+        if cutoff ≤ horizon then
+          (horizon + 1 - cutoff) * preset.SLOTS_PER_EPOCH.toNat *
+            preset.MAX_PENDING_PARTIALS_PER_WITHDRAWALS_SWEEP.toNat
+        else 0 :=
+  run_partial_paid_card_le_any_fork high horizon electra tail
+    (run_indexable_of_early tail early) replayed endpoint positive
 
 end
 
