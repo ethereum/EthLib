@@ -284,7 +284,9 @@ theorem processEffectiveBalanceUpdates_effectiveBalance
 
 /-! ## The update reads only the registry and the balances -/
 
-/-- The update of one effective balance reads and writes only the registry and the balances.
+/-- The update of one effective balance reads the registry and the balances.
+
+It writes only the registry.
 
 So it runs the same on any state that carries the same registry and balances. -/
 theorem updateEffectiveBalance_transplant {index : Nat} (other : BeaconState preset fork)
@@ -318,19 +320,21 @@ private theorem foldlM_updateEffectiveBalance_transplant (other : BeaconState pr
     rw [updateEffectiveBalance_transplant other step]
     exact ih folded
 
-/-- The update of the effective balances runs alike on two states with one registry and balances.
+/-- The update of the effective balances runs alike on states with equal registries and balances.
 
-The two results again share their registry and balances. -/
+On the second state it changes only the registry, to the registry of the first result. -/
 theorem processEffectiveBalanceUpdates_congr {other : BeaconState preset fork}
     (validators : other.validators = state.validators) (balances : other.balances = state.balances)
     (computed : processEffectiveBalanceUpdates state = .ok after) :
-    ∃ result, processEffectiveBalanceUpdates other = .ok result ∧
-      result.validators = after.validators ∧ result.balances = after.balances := by
-  have same : other = { other with validators := state.validators, balances := state.balances } := by
+    processEffectiveBalanceUpdates other = .ok { other with validators := after.validators } := by
+  have same : other =
+      { other with validators := state.validators, balances := state.balances } := by
     rw [← validators, ← balances]
-  refine ⟨{ other with validators := after.validators, balances := after.balances }, ?_, rfl, rfl⟩
+  have kept : { other with validators := after.validators } =
+      { other with validators := after.validators, balances := after.balances } := by
+    rw [processEffectiveBalanceUpdates_balances computed, ← balances]
   unfold processEffectiveBalanceUpdates at computed ⊢
-  rw [same]
+  rw [kept, same]
   exact foldlM_updateEffectiveBalance_transplant other computed
 
 end EthLib.Consensus

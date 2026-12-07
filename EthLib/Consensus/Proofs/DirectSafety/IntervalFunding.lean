@@ -677,11 +677,9 @@ theorem epochBalanceReplay_result_before {fork : Fork} (s t : BeaconState preset
   have updatedEdge := EpochStage.action_cases.mp updatedOk
   change processEffectiveBalanceUpdates ready = .ok updated at updatedEdge
   -- The update reads only the registry and the balances, so it runs alike from the replay end.
-  obtain ⟨result, resultOk, resultValidators, -⟩ :=
-    processEffectiveBalanceUpdates_congr validators.symm balances.symm updatedEdge
+  have resultOk := processEffectiveBalanceUpdates_congr validators.symm balances.symm updatedEdge
   have kept := balanceDrift_late rest
-  exact ⟨middle, result, events, EpochTrace.run_ok_iff.mpr replay, resultOk,
-    resultValidators.trans kept.1.symm,
+  exact ⟨middle, _, events, EpochTrace.run_ok_iff.mpr replay, resultOk, kept.1.symm,
     (balances.symm.trans (processEffectiveBalanceUpdates_balances updatedEdge).symm).trans
       kept.2.symm,
     (epochBeforePayments_eq_run config checks s).trans (EpochTrace.run_ok_iff.mpr head)⟩

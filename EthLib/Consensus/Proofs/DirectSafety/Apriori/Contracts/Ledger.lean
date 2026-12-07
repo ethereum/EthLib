@@ -104,7 +104,6 @@ theorem firstUpdate_of_slot_replay
     (capped : max low account.high ≤ (withdrawalMaxEffectiveBalance preset outer.fork u).toNat)
     (covered : effectiveAt outer i.toNat ≤ account.high) :
     Nonempty (FirstUpdate tail replayHigh i.toNat) := by
-  have outerEarly := Nat.lt_of_le_of_lt (Step.slot ok).chainStep.fork_le early
   obtain ⟨next, cached, epoched, checked, last, cachedOk, epochOk, _finalSlot⟩ :=
     advanceSlot_decrease_last advanceOk decreases
   obtain ⟨middle, updated, events, replay, update, validators, balances⟩ :=
