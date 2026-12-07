@@ -74,6 +74,7 @@ public import EthLib.Consensus.Proofs.DirectSafety.LeakFloor
 public import EthLib.Consensus.Proofs.DirectSafety.IntervalFunding
 public import EthLib.Consensus.Proofs.DirectSafety.DepositProofOfPossession
 public import EthLib.Consensus.Proofs.DirectSafety.RiseBudget
+public import EthLib.Consensus.Proofs.DirectSafety.SlashedRise
 public import EthLib.Consensus.Proofs.DirectSafety.Safety
 public import EthLib.Consensus.Proofs.DirectSafety.SignedAggregateForgery
 public import EthLib.Consensus.Proofs.DirectSafety.SignedForgery
