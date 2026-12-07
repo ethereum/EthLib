@@ -2345,6 +2345,9 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, two lemmas of the fast confirmation rule's pin drift hold at every fork of its setting, no longer only from Electra (part of [#2056](https://github.com/ethereum/EthLib/issues/2056)).
+  `PinDrift.Internal.passRate_le_leakAt` (`Consensus/Proofs/ForkChoice/FastConfirmation/PinDriftBound/ExitCharges.lean`), which bounds the inactivity penalty rate of a key by the reserve's leak, and `PinDrift.Internal.bands_seats` (`PinDriftBound/CreditBudgets.lean`), which fits the bands of the classes of keys into the seats and slots, drop `.pectra ≤ fork`; they used it only for Altair, or for a run that stays on one side of Electra.
+
 - In Lean, a key that is absent at the split and activated by C has a deposit credit on C's run at every fork of the setting of the fast confirmation rule's pin drift, no longer only from Electra; before Electra it can be a block deposit (part of [#2056](https://github.com/ethereum/EthLib/issues/2056)).
   `PinDrift.Internal.created_start` (`Consensus/Proofs/ForkChoice/FastConfirmation/PinDriftBound/CreditBudgets.lean`) and `PinDrift.Internal.created_deposit` (`PinDriftBound/Whistleblower.lean`) drop `.pectra ≤ fork`; the balance bound of `created_start` and the conclusion of `created_deposit` add the key's block deposits `topUpScan`, which is zero from Electra and before Gloas.
 
