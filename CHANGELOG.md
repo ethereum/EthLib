@@ -97,7 +97,11 @@ Not yet released.
   Each duty function signs the signing root of its object, under its domain, at the leaf given (`getBlockXmssSignature_signsAt` and the others).
   `XmssSignerRun.signs_ne` shows that the signatures at two places of a run of a signer are made at two different leaves, across crashes and restarts, whatever the duties.
   From PQ an honest attestation is signed at the leaf that its validator chooses for the target epoch: `getAttestationXmssSignature`, `constructSingleAttestation`, `honestCommitteeAggregate` and `honestAttestation` take that leaf, and there is no fixed attestation leaf.
-  `honestCommitteeAggregate_leaf_ne` (`Consensus/Proofs/HonestAttestations.lean`) shows that an honest validator that draws its attestation leaves in such a run signs its votes for two target epochs at two different leaves.
+  `XmssSignerRun.leaf_ne` shows that two different items whose leaves one run releases get two different leaves.
+  `xmssLeaf_ne_of_run` (`Consensus/Proofs/HonestAttestations.lean`) applies it to the attestation leaves of two target epochs.
+  `xmssSignature_of_honestCommitteeAggregate` and `signedAt_of_honestCommitteeAggregate` show that an honest single attestation is the vote of its attester, signed at its leaf for the target epoch.
+  `XmssDuty` names the duties that sign with a leanXMSS key: votes, blocks, aggregates and proofs, payload attestations and preferences.
+  `XmssDuty.signsAt_ne` shows that a validator that draws the leaves of all its duties from one run gives two different duties two different leaves, and that each signature, made by the signer of its duty, is at its leaf.
 
 - In Lean, `Consensus/HonestVrf.lean` derives the tree of secrets of a validator from its VRF seed, for the VRF root and the reveals that EIP-8530 adds: `computeVrfSecret`, `computeVrfNode`, `computeVrfRoot` and `computeVrfProof`.
   `isValidVrfProof_computeVrfProof` (`Consensus/Proofs/HonestVrf.lean`) shows that the honest reveal of a slot below `2^31` is valid under the VRF root of the seed.

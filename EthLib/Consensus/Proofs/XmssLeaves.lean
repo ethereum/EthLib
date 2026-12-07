@@ -358,6 +358,15 @@ theorem signs_ne {signer last : XmssSigner} {released : List UInt64}
     apart ((List.Nodup.getElem_inj_iff run.nodup).mp same), ⟨rootLeaf, atLeaf⟩,
     rootOther, atOther⟩
 
+/-- Two different items whose leaves a run releases, in order, get two different leaves.
+
+The items may be duties of any kind, so long as each draws its leaf from the one run. -/
+theorem leaf_ne {signer last : XmssSigner} {released : List UInt64}
+    (run : XmssSignerRun signer released last) {α : Type} {leafOf : α → UInt64} {items : List α}
+    (drawn : (items.map leafOf).Sublist released) {item other : α} (listed : item ∈ items)
+    (otherListed : other ∈ items) (apart : item ≠ other) : leafOf item ≠ leafOf other :=
+  fun same => apart (List.inj_on_of_nodup_map (run.nodup.sublist drawn) listed otherListed same)
+
 end XmssSignerRun
 
 /-! ## The duties sign at the leaves given -/
@@ -426,5 +435,93 @@ theorem getAttestationXmssSignature_signsAt {state : BeaconState preset fork}
         (some data.target.epoch) = .ok domain ∧
       computeSigningRoot data domain = .ok root ∧ signature = prover.sign key leaf root :=
   xmssSignAtEpoch_ok signed
+
+/-! ## One run for every duty -/
+
+/-- A duty for which a validator signs with its leanXMSS key, from PQ. -/
+inductive XmssDuty where
+  /-- A vote for a target epoch. -/
+  | attestation (target : Epoch)
+  /-- A block at a slot. -/
+  | proposal (slot : Slot)
+  /-- An aggregate and proof, for an aggregate at a slot. -/
+  | aggregate (slot : Slot)
+  /-- A payload attestation at a slot, as a member of its PTC. -/
+  | payloadAttestation (slot : Slot)
+  /-- The preferences of a proposer for a proposal slot. -/
+  | preferences (proposalSlot : Slot)
+  deriving DecidableEq
+
+/-- A signature made for a duty by the signer of that duty, with a key at a leaf.
+
+Each signer signs a message of the duty, for its target epoch or its slot. -/
+def XmssDuty.SignedAt (config : Config) (state : BeaconState preset fork) (prover : XMSSProver)
+    (key : Bytes32) (leaf : UInt64) (signature : XMSSSignature) : XmssDuty → Prop
+  | .attestation target => ∃ data : AttestationData, data.target.epoch = target ∧
+      getAttestationXmssSignature config state prover data key leaf = .ok signature
+  | .proposal slot => ∃ block : BeaconBlock preset fork, block.slot = slot ∧
+      getBlockXmssSignature config state prover block key leaf = .ok signature
+  | .aggregate slot => ∃ message : AggregateAndProof preset fork,
+      message.aggregate.data.slot = slot ∧
+      getAggregateAndProofXmssSignature config state prover message key leaf = .ok signature
+  | .payloadAttestation slot => ∃ message : PayloadAttestationMessage fork,
+      message.data.slot = slot ∧
+      getPayloadAttestationMessageXmssSignature config state prover message key leaf =
+        .ok signature
+  | .preferences proposalSlot => ∃ preferences : ProposerPreferences,
+      preferences.proposalSlot = proposalSlot ∧
+      getProposerPreferencesXmssSignature config state prover preferences key leaf = .ok signature
+
+/-- The signature of a duty is a signature of some root by the key, at its leaf. -/
+theorem XmssDuty.SignedAt.signs {state : BeaconState preset fork} {prover : XMSSProver}
+    {key : Bytes32} {leaf : UInt64} {signature : XMSSSignature} {duty : XmssDuty}
+    (signed : duty.SignedAt config state prover key leaf signature) :
+    ∃ root, signature = prover.sign key leaf root := by
+  cases duty with
+  | attestation =>
+    obtain ⟨_, -, made⟩ := signed
+    obtain ⟨-, root, -, -, signs⟩ := getAttestationXmssSignature_signsAt made
+    exact ⟨root, signs⟩
+  | proposal =>
+    obtain ⟨_, -, made⟩ := signed
+    obtain ⟨-, root, -, -, signs⟩ := getBlockXmssSignature_signsAt made
+    exact ⟨root, signs⟩
+  | aggregate =>
+    obtain ⟨_, -, made⟩ := signed
+    obtain ⟨-, root, -, -, signs⟩ := getAggregateAndProofXmssSignature_signsAt made
+    exact ⟨root, signs⟩
+  | payloadAttestation =>
+    obtain ⟨_, -, made⟩ := signed
+    obtain ⟨-, root, -, -, signs⟩ := getPayloadAttestationMessageXmssSignature_signsAt made
+    exact ⟨root, signs⟩
+  | preferences =>
+    obtain ⟨_, -, made⟩ := signed
+    obtain ⟨root, -, signs⟩ := getProposerPreferencesXmssSignature_signsAt made
+    exact ⟨root, signs⟩
+
+/-- From PQ, a validator that draws the leaves of all its duties from one signer reuses none.
+
+The duties are of every kind: votes, blocks, aggregates, payload attestations and preferences.
+
+The leaves of the duties, in the order of their draws, are among those that one run releases.
+
+The run may crash, restart and persist its counter between the draws.
+
+Each duty has its signature, made by its signer at its leaf, on a state of its own.
+
+Two different duties then get two different leaves, and each signature is made at its leaf. -/
+theorem XmssDuty.signsAt_ne {signer last : XmssSigner} {released : List UInt64}
+    (run : XmssSignerRun signer released last) {duties : List XmssDuty}
+    {leafOf : XmssDuty → UInt64} (drawn : (duties.map leafOf).Sublist released)
+    {stateOf : XmssDuty → BeaconState preset fork} {prover : XMSSProver} {key : Bytes32}
+    {signatureOf : XmssDuty → XMSSSignature}
+    (signed : ∀ duty ∈ duties,
+      duty.SignedAt config (stateOf duty) prover key (leafOf duty) (signatureOf duty))
+    {duty other : XmssDuty} (listed : duty ∈ duties) (otherListed : other ∈ duties)
+    (apart : duty ≠ other) :
+    leafOf duty ≠ leafOf other ∧ (∃ root, signatureOf duty = prover.sign key (leafOf duty) root) ∧
+      ∃ root, signatureOf other = prover.sign key (leafOf other) root :=
+  ⟨run.leaf_ne drawn listed otherListed apart, (signed duty listed).signs,
+    (signed other otherListed).signs⟩
 
 end EthLib.Consensus
