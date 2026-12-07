@@ -179,6 +179,8 @@ TRANSITION: dict[str, Kind] = {
     "wrongPayloadRequestsRoot": AssertionError,
     "wrongPayloadSlot": AssertionError,
     "preForkParentPqRegistrations": AssertionError,
+    "invalidStarkProof": AssertionError,
+    "preForkParentPqRequests": AssertionError,
 }
 
 # The constructor of each code of a fork choice error, and its exception.
