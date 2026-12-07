@@ -371,7 +371,7 @@ theorem ChainRoots.of_stateTransition
           hashTreeRoot state.latestBlockHeader = .ok root)))) post := by
   obtain ⟨run, rfl⟩ := stateTransition_steps computed
   have slotsOk := run.advancedOk
-  have blockOk := run.processedOk
+  have blockOk := run.block.processedOk
   simp only [processSlots, bind_ok_iff, ensure_ok_iff] at slotsOk
   obtain ⟨-, -, slotsOk⟩ := slotsOk
   have parent := (processBlock_parentRoot blockOk).2.2

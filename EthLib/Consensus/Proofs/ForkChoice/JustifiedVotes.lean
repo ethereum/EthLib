@@ -103,7 +103,7 @@ theorem Store.ForwardReachableWith.held_participation {store : Store preset fork
     obtain ⟨lowerSlot, atBlock⟩ := stateTransition_slot transition
     obtain ⟨run, rfl⟩ := stateTransition_steps transition
     have slotsOk := run.advancedOk
-    have blockOk := run.processedOk
+    have blockOk := run.block.processedOk
     rw [message] at slotsOk blockOk lowerSlot atBlock
     -- The parent state is earlier, so its participation is backed below the parent.
     obtain ⟨parentFlags, parentPending, parentEarly⟩ :=
@@ -256,7 +256,7 @@ private theorem Store.ForwardReachableWith.counted_of_blockState {store : Store 
   obtain ⟨parent, _, engine, signed, rfl, message, parentFound, transition⟩ := notAnchor anchored
   obtain ⟨run, rfl⟩ := stateTransition_steps transition
   -- The block keeps the checkpoint of the state at its slot.
-  have blockKeeps := (frame_processBlock run.processedOk).currentJustified
+  have blockKeeps := (frame_processBlock run.block.processedOk).currentJustified
   have slotsOk := run.advancedOk
   simp only [processSlots, bind_ok_iff, ensure_ok_iff] at slotsOk
   obtain ⟨-, -, advancedOk⟩ := slotsOk
@@ -490,7 +490,7 @@ private theorem keysKept_stateTransition {state after : BeaconState preset fork}
     KeysKept state after := by
   obtain ⟨run, rfl⟩ := stateTransition_steps computed
   exact (keysKept_processSlots run.advancedOk).trans
-    (.of_frame (frame_processBlock run.processedOk))
+    (.of_frame (frame_processBlock run.block.processedOk))
 
 /-- The state of a vote's target runs to the state before a held block that carries the vote.
 
@@ -622,11 +622,11 @@ theorem Execution.exists_sent_of_votesBelow {anchor : Store preset fork}
   subst preHeld
   obtain ⟨transitionRun, -⟩ := stateTransition_steps transitioned
   have slotsOk' := transitionRun.advancedOk
-  have blockOk := transitionRun.processedOk
+  have blockOk := transitionRun.block.processedOk
   rw [message] at slotsOk' blockOk
   rw [slotsOk, Except.ok.injEq] at slotsOk'
-  -- The block ran on the state at its slot, which the slots reach.
-  rw [← slotsOk'] at blockOk
+  -- Rewrite only the input; the result belongs to the run indexed by the advanced state.
+  conv at blockOk => lhs; rw [← slotsOk']
   -- The block checked the attestation, in a recent epoch and late enough.
   --
   -- It checked the signature on its own state.

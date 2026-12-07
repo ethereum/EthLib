@@ -315,11 +315,12 @@ theorem stateTransition_of_computeNewStateRoot {config : Config} {checks : Signa
     (signed := ⟨{ block with stateRoot := root }, signature⟩) (validateResult := true)
     { advanced := run.advanced
       advancedOk := run.advancedOk
-      signatureOk := fun _ => signed run.advanced run.advancedOk
-      processed := run.processed
-      processedOk :=
-        (processBlock_stateRoot config checks engine run.advanced block root).trans run.processedOk
-      rootOk := fun _ => rooted }, rooted⟩
+      block :=
+        { signatureOk := fun _ => signed run.advanced run.advancedOk
+          processed := run.result
+          processedOk := (processBlock_stateRoot config checks engine run.advanced block root).trans
+            run.block.processedOk
+          rootOk := fun _ => rooted } }, rooted⟩
 
 /-! ## The on-chain aggregate -/
 

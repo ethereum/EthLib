@@ -475,7 +475,7 @@ theorem JustifiedEarly.of_stateTransition {engine : ExecutionEngine preset fork}
   have slotsOk := run.advancedOk
   simp only [processSlots, bind_ok_iff, ensure_ok_iff] at slotsOk
   obtain ⟨_, -, slotsOk⟩ := slotsOk
-  exact (early.of_advanceSlots slotsOk).of_frame (frame_processBlock run.processedOk)
+  exact (early.of_advanceSlots slotsOk).of_frame (frame_processBlock run.block.processedOk)
 
 /-- A block that the transition accepts keeps the previous justified epoch below the previous one.
 
@@ -495,6 +495,6 @@ theorem JustifiedSeparated.of_stateTransition {engine : ExecutionEngine preset f
   simp only [processSlots, bind_ok_iff, ensure_ok_iff] at slotsOk
   obtain ⟨_, -, slotsOk⟩ := slotsOk
   exact (JustifiedSeparated.of_advanceSlots holds early separated slotsOk).of_frame
-    (frame_processBlock run.processedOk)
+    (frame_processBlock run.block.processedOk)
 
 end EthLib.Consensus

@@ -115,7 +115,7 @@ private theorem includedVotes_carry {config : Config} {checks : SignatureChecks}
   have slotBounds := stateTransition_slot transition
   have slotsOk := run.advancedOk
   have blockOk : processBlock config blockChecks engine run.advanced signed.message = .ok state :=
-    done ▸ run.processedOk
+    done ▸ run.block.processedOk
   rw [message] at slotsOk blockOk slotBounds
   have cjEq : state.currentJustifiedCheckpoint = run.advanced.currentJustifiedCheckpoint :=
     (frame_processBlock blockOk).currentJustified

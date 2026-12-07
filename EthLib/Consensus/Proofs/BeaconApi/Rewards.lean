@@ -2124,7 +2124,7 @@ theorem blockRewards_error_of_fromParents {config : Config}
   obtain ⟨run, -⟩ := stateTransition_steps transition
   exact ⟨parentState, checks, engine, run.advanced, state, signed, permitted, rfl, stateFound,
     parentFound, transition, run.advancedOk,
-    fun _ failed => blockRewards_error_of_processBlock run.processedOk failed⟩
+    fun _ failed => blockRewards_error_of_processBlock run.block.processedOk failed⟩
 
 /-- The block rewards of a block that a reachable store imported fail only by an overflow.
 

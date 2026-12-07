@@ -108,7 +108,7 @@ theorem runKept_stateTransition {signed : SignedBeaconBlock preset fork} {valida
     (computed : stateTransition config checks engine state signed validateResult = .ok after) :
     RunKept state after := by
   obtain ⟨run, rfl⟩ := stateTransition_steps computed
-  exact (runKept_processSlots run.advancedOk).trans (runKept_processBlock run.processedOk)
+  exact (runKept_processSlots run.advancedOk).trans (runKept_processBlock run.block.processedOk)
 
 /-- Advancing by a sum of slot counts advances by the first count, then by the second. -/
 private theorem advanceSlots_add :
@@ -159,14 +159,15 @@ theorem relation_of_processSlots_of_stateTransition
     R mid after := by
   obtain ⟨run, rfl⟩ := stateTransition_steps computed
   have slotsOk := run.advancedOk
-  have blockOk := run.processedOk
+  have blockOk := run.block.processedOk
   rcases UInt64.lt_or_eq_of_le atOrAfter with before | same
   · obtain ⟨mid', midOk', restOk⟩ :=
       processSlots_split (processSlots_slot midOk).1 before slotsOk
     rw [midOk'.symm.trans midOk |> Except.ok.inj] at restOk
     exact trans (slots restOk) (block blockOk)
   · rw [← same] at slotsOk
-    rw [Except.ok.inj (slotsOk.symm.trans midOk)] at blockOk
+    -- Rewrite only the input; the result belongs to the run indexed by the advanced state.
+    conv at blockOk => lhs; rw [Except.ok.inj (slotsOk.symm.trans midOk)]
     exact block blockOk
 
 /-- Take the state before a block, with its slots processed to a slot at or before the block.

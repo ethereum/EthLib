@@ -2174,15 +2174,14 @@ Not yet released.
   No existing statement changes.
 
 - In Lean, `StateTransitionRun` (`Consensus/Proofs/Transition/StateTransition.lean`) names the states of a successful transition of a signed block ([#5522](https://github.com/ethereum/EthLib/issues/5522)).
-  It holds the state at the slot of the block, `advanced`, and the state after the block, `processed`.
-  Each comes with the fact of the step that gives it, `advancedOk` and `processedOk`.
-  When the result is validated, `signatureOk` and `rootOk` state that the signature check and the state root check pass.
+  It holds the state at the slot of the block, `advanced`, with the fact `advancedOk`.
+  Its `block` is an `ApplySignedBlockRun` on that state.
   `StateTransitionRun.result` is the state after the block.
   `stateTransition_steps` gives a run, and `stateTransition_eq_result` takes a given run and states that the transition succeeds and returns `run.result`.
   `StateTransitionRun.advanced_slot` states that `advanced` is at the slot of the block.
   `StateTransitionRun.applied` states that the signed block applies to that state and returns `run.result`.
   40 proofs outside `Consensus/Proofs/Transition/StateTransition.lean` took `stateTransition_ok` apart by position, at 41 call sites, and 3 more unfolded the transition.
-  These 43 proofs now cite the new theorems, and `stateTransition_ok` is proved from the run.
+  These 43 proofs now cite the run theorems.
   In an experiment on commit `4021f2d4`, a fork adds a Heze check of the signed block after the signature check, as its own function.
   The run gains the fact of the check.
   The check then breaks 114 proofs outside `Consensus/Proofs/Transition/StateTransition.lean`, against 153 before.
@@ -2190,7 +2189,6 @@ Not yet released.
   A Heze step after the block that writes the historical roots breaks 144 proofs outside `Consensus/Proofs/Transition/StateTransition.lean`, against 152 before.
   The same step that can also fail breaks 145, against 152 before.
   Most of these proofs take the result to be the state after the block step, which the new step changes.
-  No existing statement changes.
 
 - In Lean, `applyPendingDeposit_known_increase` and `applyPendingDeposit_new_cases` (`Consensus/Proofs/Transition/Operations.lean`) state a successful pending deposit by whether a validator has its key ([#5522](https://github.com/ethereum/EthLib/issues/5522)).
   For a key that validators have, the deposit raises the balance of the first of them, at the index of its position.
@@ -2218,7 +2216,7 @@ Not yet released.
   25 more proofs outside it unfolded the step and read its body, at 25 call sites.
   One proof did both, so these are 99 proofs in 70 files.
   They now cite `advanceSlot_steps` or `advanceSlot_eq_result`, at 101 call sites.
-  `advanceSlot_ok` and `advanceSlot_slot` are now proved from the run.
+  `advanceSlot_slot` follows from the run.
   The experiments below ran on commit `fa61380a1`, which has the same 99 proofs.
   In an experiment, a fork adds a Heze check after the epoch step, which writes nothing.
   It fails unless the slot of the state is below the next slot.
@@ -2233,14 +2231,12 @@ Not yet released.
   Most of these proofs read the state after the epoch step, or the state with the slot cached, from the state before the slot.
   The new step sits between them.
   So the run does not help with a step that writes the state.
-  No existing statement changes.
 
 - In Lean, `ApplySignedBlockRun` (`Consensus/Proofs/Transition/StateTransition.lean`) names the state after a successful application of a signed block ([#5522](https://github.com/ethereum/EthLib/issues/5522)).
   It holds the state after the block, `processed`, with the fact of the block step, `processedOk`.
   When the result is validated, `signatureOk` and `rootOk` state that the signature check and the state root check pass.
   `ApplySignedBlockRun.result` is the state after the block.
   `applySignedBlock_steps` gives a run, and `applySignedBlock_eq_result` takes a given run and states that the signed block applies and returns `run.result`.
-  `applySignedBlock_ok` keeps its statement, and is now proved from the run.
   In `StateTransition.lean`, `stateTransition_steps` took `applySignedBlock_ok` apart by position, and `StateTransitionRun.applied` unfolded the application and read its body.
   Both now read the run.
   119 proofs outside `Consensus/Proofs/Transition/StateTransition.lean` took `applySignedBlock_ok` apart by position, at 132 call sites in 68 files.
@@ -2253,7 +2249,6 @@ Not yet released.
   Those 2 build a run or a signed block that applies, so each must show that the check passes.
   A Heze step after the block step and before the state root check, as its own function that can fail and returns the state with its historical roots written, breaks 141 proofs outside `Consensus/Proofs/Transition/StateTransition.lean`, against 152 before.
   Most of these proofs take the result to be the state after the block step, which the new step changes.
-  No existing statement changes.
 
 
 ### Changes that break callers
@@ -2281,6 +2276,12 @@ Not yet released.
   `Run.slashed_activated` (new, `ActivationExitOrder.lean`) gives a slashed validator an assigned activation epoch no later than the current epoch, at every fork.
   `newly_slashed_count_le` (`Consensus/Proofs/DirectSafety/Apriori/Ceiling.lean`) drops its aligned balances, pre-Gloas fork and finite epoch hypotheses.
   `Internal.assigned_of_slashable` moves from `ValidatorStep.lean` to `ActiveKept.lean` and is now public.
+
+- In Lean, `StateTransitionRun` (`Consensus/Proofs/Transition/StateTransition.lean`) holds an `ApplySignedBlockRun` in the new projection `StateTransitionRun.block` ([#5598](https://github.com/ethereum/EthLib/issues/5598)).
+  Construct and match `StateTransitionRun.mk` with three fields: `advanced`, `advancedOk`, and the block run.
+  Read `StateTransitionRun.signatureOk`, `StateTransitionRun.processed`, `StateTransitionRun.processedOk` and `StateTransitionRun.rootOk` through `run.block` instead.
+  `advanceSlot_ok`, `applySignedBlock_ok` and `stateTransition_ok` are removed; use `advanceSlot_steps`, `applySignedBlock_steps` and `stateTransition_steps` in their place.
+  Substitute the result equality from each theorem before reading the run's fields for the returned state.
 
 - In Lean, `Step.balanceChain` (`Consensus/Proofs/DirectSafety/IntervalFunding.lean`) drops its hypothesis that the fork is before Gloas: from Gloas the events of a block run in order from the payload of the parent, and those of a slot pass the builder payments, which keep the balances.
   `coverage_run`, `balance_le_add_balanceDrop` and `balance_le_add_balanceRise` (same file) and `Run.balanceEvents_conserved` (`ConsolidationPool.lean`) drop the same hypothesis.

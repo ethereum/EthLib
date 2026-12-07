@@ -250,12 +250,13 @@ theorem Execution.blockStates_eq (e : Execution (forkChoice config checks source
       obtain ⟨rightRun, rfl⟩ := stateTransition_steps rt
       have lslots := leftRun.advancedOk
       have rslots := rightRun.advancedOk
-      have lprocess := leftRun.processedOk
-      have rprocess := rightRun.processedOk
+      have lprocess := leftRun.block.processedOk
+      have rprocess := rightRun.block.processedOk
       rw [lmsg] at lslots
       rw [rmsg] at rslots
       have advanced := Except.ok.inj (lslots.symm.trans rslots)
-      rw [advanced, lmsg] at lprocess
+      -- Rewrite only the input; the result belongs to the run indexed by the advanced state.
+      conv at lprocess => lhs; rw [advanced, lmsg]
       rw [rmsg] at rprocess
       exact Except.ok.inj (lprocess.symm.trans rprocess)
 
