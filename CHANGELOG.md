@@ -2261,6 +2261,12 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, the sync committee bounds of the fast confirmation rule's pin drift hold from Altair, and the sync credits of a run at every fork before Gloas (part of [#2056](https://github.com/ethereum/EthLib/issues/2056)).
+  `PinDrift.Internal.Run.syncDebits_le` (`Consensus/Proofs/ForkChoice/FastConfirmation/PinDriftBound/SeatDebits.lean`) takes `altair : .altair ≤ x.fork` in place of `electra`.
+  `PinDrift.Internal.creditScan_bounds` (`Keys.lean`) bounds the credits of a source from any fork `lo`, given as the first argument of its second part, in place of Electra; a caller passes `.pectra` for the old statement.
+  `PinDrift.Internal.syncCr_gross`, `syncCr_gross_shared` and `syncDebits_window_le` (`CreditBudgets.lean`), `syncCredits_le` (`HeaderSupplies.lean`) and `flow_sync` (`Whistleblower.lean`) drop their `electra` argument.
+  A caller drops it, or passes Altair to `Run.syncDebits_le`.
+
 - In Lean, the fast confirmation rule's pin drift reads the due consolidation entries and the due partial withdrawals at every fork; there are none before Electra (part of [#2056](https://github.com/ethereum/EthLib/issues/2056)).
   `PinTerms.dueAmount` (`Consensus/Proofs/ForkChoice/FastConfirmation/QuorumReserve.lean`) and `PinDrift.Internal.dueList` (now in `PinDriftBound/Setting.lean`) drop their `electra` argument and are zero, or empty, before Electra; `pinTerms` reads `dueAmount` directly, with the same values at every fork.
   `PinDrift.Internal.dueAt` (`Setting.lean`) is now the length of `dueList`, with the same values.

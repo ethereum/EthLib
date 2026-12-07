@@ -2072,7 +2072,7 @@ private theorem whist_seat (h : Setting config checks g split fin pulled anc cou
         have credit : 0 < Internal.syncCr eventsF i := by
           by_contra none
           simp [none] at nonzero
-        have gross := Internal.syncCr_gross_shared h electra fromFin tail high replayedF i credit
+        have gross := Internal.syncCr_gross_shared h fromFin tail high replayedF i credit
         rcases hBS i gross with proposer | seat
         · exfalso
           obtain ⟨u, run, p, -, found, same⟩ := hProposer i proposer
@@ -2503,7 +2503,7 @@ theorem flow_split_of (h : Setting config checks g split fin pulled anc counted 
       ((voters_sum_le (fun i => Internal.syncCr eventsC i + Internal.syncD events i + Internal.syncD
         eventsF i)
         fun v member => Finset.mem_image_of_mem _ member).trans
-        (Internal.flow_sync h electra tail high replayed fromFin replayedF tailC highC replayedC _))
+        (Internal.flow_sync h tail high replayed fromFin replayedF tailC highC replayedC _))
   -- The credits of each class split by kind: the credit part, the consolidations, the rest.
   have split4 : ∀ (S : Finset ValidatorIndex) (r cr : ℕ → ℕ),
       (∀ v ∈ S, Internal.flowCredit t tailC highC eventsC events eventsF v.toNat (cr v.toNat) ≤

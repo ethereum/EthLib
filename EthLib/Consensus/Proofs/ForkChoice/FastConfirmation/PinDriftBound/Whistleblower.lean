@@ -1451,7 +1451,7 @@ private theorem credit_band_bounds (h : Setting config checks g split fin pulled
       fun s h => by simp at h; simp [h]
   · rcases Nat.eq_zero_or_pos (Internal.syncCr eventsC i) with none | positive
     · exact .inl none
-    · exact .inr (Internal.syncCr_gross electra h.early tailC highC
+    · exact .inr (Internal.syncCr_gross h.early tailC highC
       replayedC i
         positive)
   · unfold Internal.bandC
@@ -1584,7 +1584,7 @@ private theorem newlySlashed_key_round (h : Setting config checks g split fin pu
     credit_band_bounds h electra fromFin replayedF' tailC highC endEpochC replayedC small
   obtain ⟨-, credits⟩ := Internal.creditScan_bounds ∅ UInt64.toNat (fun _ => false)
     (fun s => decide (s = .deposits)) highC (fun _ => 0) tailC replayedC (fun e _ _ => by simp)
-  have dep := credits (fun s => decide (s = .deposits))
+  have dep := credits .pectra (fun s => decide (s = .deposits))
     (Or.inr fun electra early replayed i => Internal.block_deposit_zero electra early
       replayed i)
     (Or.inl fun _ covered => covered) electra h.early i
@@ -3276,7 +3276,7 @@ private theorem whistle_free (h : Setting config checks g split fin pulled anc c
   have seats : 2 * ∑ i ∈ FW, Internal.syncD eventsC i ≤ (pinTerms config pulled anc
     fin).seatShortfall := by
     have finSplit := UInt64.le_iff_toNat_le.mp h.finalized
-    have debits := (Internal.Run.syncDebits_le tailC electra
+    have debits := (Internal.Run.syncDebits_le tailC h.altair
       h.early highC replayedC
       pulledTotal.toNat
       (fun step member _ => Internal.step_band_of_tail h fromFin tailC h.near pulledOk step member)
@@ -3872,7 +3872,6 @@ The debits of the shared segment and of R's run take the epochs from the finaliz
 
 C's credit bound includes the seat rewards and the proposer's share. -/
 theorem flow_sync (h : Setting config checks g split fin pulled anc counted V)
-    (electra : .pectra ≤ fork)
     (tail : Run config checks ⟨fork, split⟩ ⟨fork, pulled⟩) (high : ℕ)
     {events : List (BalanceEvent preset)} (replayed : tail.balanceEvents high = .ok events)
     (fromFin : Run config checks ⟨fork, fin⟩ ⟨fork, split⟩)
@@ -3889,13 +3888,13 @@ theorem flow_sync (h : Setting config checks g split fin pulled anc counted V)
   obtain ⟨pulledTotal, pulledOk⟩ := h.pulledTotal
   have totalEq := Internal.getD_total_eq pulledOk
   have called := UInt64.le_iff_toNat_le.mp (Internal.Setting.called h)
-  have credits := Internal.syncCredits_le h electra tailC highC replayedC keys
-  have shared := (Internal.Run.syncDebits_le fromFin electra
+  have credits := Internal.syncCredits_le h tailC highC replayedC keys
+  have shared := (Internal.Run.syncDebits_le fromFin h.altair
     h.early high replayedF
     pulledTotal.toNat
     (fun step member _ => Internal.step_band_of_guard h fromFin (by omega) pulledOk step member)
     keys).1
-  have own := (Internal.Run.syncDebits_le tail electra
+  have own := (Internal.Run.syncDebits_le tail h.altair
     h.early high replayed pulledTotal.toNat
     (fun step member _ =>
       Internal.step_band_of_tail h fromFin tail (Nat.le_succ _) pulledOk step member) keys).1
@@ -4086,7 +4085,6 @@ private theorem whistleEnv_sum_le (h : Setting config checks g split fin pulled 
 
 /-- The sync flows of any keys on the three runs fit the sync part of the credit total. -/
 private theorem sync_flows_le (h : Setting config checks g split fin pulled anc counted V)
-    (electra : .pectra ≤ fork)
     (fromFin : Run config checks ⟨fork, fin⟩ ⟨fork, split⟩) (highF : ℕ)
     {eventsF : List (BalanceEvent preset)} (replayedF : fromFin.balanceEvents highF = .ok eventsF)
     (tail : Run config checks ⟨fork, split⟩ ⟨fork, pulled⟩) (high : ℕ)
@@ -4113,13 +4111,13 @@ private theorem sync_flows_le (h : Setting config checks g split fin pulled anc 
   obtain ⟨pulledTotal, pulledOk⟩ := h.pulledTotal
   have totalEq := Internal.getD_total_eq pulledOk
   have called := UInt64.le_iff_toNat_le.mp (Internal.Setting.called h)
-  have credits := Internal.syncCredits_le h electra tailC highC replayedC keys
-  have pair := (Internal.Run.syncDebits_le fromFin electra
+  have credits := Internal.syncCredits_le h tailC highC replayedC keys
+  have pair := (Internal.Run.syncDebits_le fromFin h.altair
     h.early highF replayedF
     pulledTotal.toNat
     (fun step member _ => Internal.step_band_of_guard h fromFin (by omega) pulledOk step member)
     keys).2.1
-  have own := (Internal.Run.syncDebits_le tail electra
+  have own := (Internal.Run.syncDebits_le tail h.altair
     h.early high replayed pulledTotal.toNat
     (fun step member _ =>
       Internal.step_band_of_tail h fromFin tail (Nat.le_succ _) pulledOk step member) keys).1
@@ -4321,7 +4319,7 @@ theorem slack_le (h : Setting config checks g split fin pulled anc counted V)
   have c1 := conv fun i => Internal.propN tailC highC i
   beta_reduce at c1
   rw [c1] at prop
-  have sync := sync_flows_le h electra fromFin high replayedF tail high replayed tailC highC
+  have sync := sync_flows_le h fromFin high replayedF tail high replayed tailC highC
       replayedC T
   simp only [Finset.sum_add_distrib] at sync
   obtain ⟨consSum, consBand⟩ := cons_slack_le h electra fromFin high endEpoch replayedF highLeR

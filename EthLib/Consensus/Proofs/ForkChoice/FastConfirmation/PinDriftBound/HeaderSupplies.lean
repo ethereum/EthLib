@@ -1679,7 +1679,6 @@ theorem syncF_eq (events : List (BalanceEvent preset)) (v : ℕ) :
 
 The envelope is the seats' one, read at the pulled state's total. -/
 private theorem syncF_run_le (h : Setting config checks g split fin pulled anc counted V)
-    (electra : .pectra ≤ fork)
     (pulledTotal : Gwei) (pulledOk : getTotalActiveBalance pulled = .ok pulledTotal)
     (fromFin : Run config checks ⟨fork, fin⟩ ⟨fork, split⟩)
     {b : BeaconState preset fork} (pre : Run config checks ⟨fork, b⟩ ⟨fork, split⟩)
@@ -1757,7 +1756,7 @@ private theorem syncF_run_le (h : Setting config checks g split fin pulled anc c
             h.early (by dsimp only; omega) okFin pulledOk).2
         · exact guarded step ((Run.contains_append _ _ _).mpr (.inl inFin)) T read
     · exact guarded step ((Run.contains_append _ _ _).mpr (.inr inTail)) T read
-  have moves := (Internal.Run.syncDebits_le (pre.append t) electra
+  have moves := (Internal.Run.syncDebits_le (pre.append t) h.altair
     h.early highE replayed
     pulledTotal.toNat (fun step member _ => band step member) keys).2.1
   refine (Finset.sum_le_sum fun i _ => (Internal.syncF_eq evs i).le).trans (moves.trans (le_of_eq
@@ -2093,7 +2092,7 @@ theorem budget_sync (h : Setting config checks g split fin pulled anc counted V)
       -- An exited key proposes no block of the run from the finalized state.
       exact Internal.exited_not_proposer h electra foundPulled exited _
         (pre.snoc (Step.block engine signed due ok)) p found same.symm
-  have sharedRun := (Internal.Run.syncDebits_le fromFin electra
+  have sharedRun := (Internal.Run.syncDebits_le fromFin h.altair
     h.early high replayedF
     pulledTotal.toNat (fun step member _ => band step member) ∅).2.2 PD PK dP
     fun step member _ => apartK step member
@@ -2127,10 +2126,10 @@ theorem budget_sync (h : Setting config checks g split fin pulled anc counted V)
     (Finset.sum_congr rfl fun v _ => by rw [hG, hg, syncAppend]; omega).le.trans
       (voters_sum_le (fun i => Internal.syncF (eventsP ++ events) i + Internal.syncF eventsC i)
         fun v member => Finset.mem_image_of_mem _ member)
-  have first := syncF_run_le h electra pulledTotal pulledOk fromFin pre sameEpoch shape tail
+  have first := syncF_run_le h pulledTotal pulledOk fromFin pre sameEpoch shape tail
     (Nat.le_succ _) high joined
     ((U ∪ Internal.cutKeys config pulled anc fin split).image fun v : ValidatorIndex => v.toNat)
-  have second := syncF_run_le h electra pulledTotal pulledOk fromFin Run.nil rfl
+  have second := syncF_run_le h pulledTotal pulledOk fromFin Run.nil rfl
       (.inl ⟨fromFin, rfl⟩) tailC
     near highC (by rw [Run.nil_append]; exact replayedC)
     ((U ∪ Internal.cutKeys config pulled anc fin split).image fun v : ValidatorIndex => v.toNat)
@@ -2251,7 +2250,6 @@ theorem budget_sync (h : Setting config checks g split fin pulled anc counted V)
 
 Both the seat rewards and the proposer's share are counted for each epoch of the window. -/
 theorem syncCredits_le (h : Setting config checks g split fin pulled anc counted V)
-    (electra : .pectra ≤ fork)
     (tailC : Run config checks ⟨fork, split⟩ ⟨fork, counted⟩) (highC : ℕ)
     {eventsC : List (BalanceEvent preset)} (replayedC : tailC.balanceEvents highC = .ok eventsC)
     (keys : Finset ℕ) :
@@ -2265,7 +2263,7 @@ theorem syncCredits_le (h : Setting config checks g split fin pulled anc counted
   have called := UInt64.le_iff_toNat_le.mp (Internal.Setting.called h)
   have near := h.near
   obtain ⟨fromFin⟩ := h.fromFin
-  have run := syncF_run_le h electra pulledTotal pulledOk fromFin Run.nil rfl
+  have run := syncF_run_le h pulledTotal pulledOk fromFin Run.nil rfl
     (.inl ⟨fromFin, rfl⟩) tailC near highC
     (by rw [Run.nil_append]; exact replayedC) keys
   have credits : ∑ i ∈ keys, (eventsC.map (Internal.syncCredit i)).sum ≤ ∑ i ∈ keys, Internal.syncF
