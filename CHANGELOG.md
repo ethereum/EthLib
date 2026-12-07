@@ -2261,6 +2261,13 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, the partial withdrawal debit of the a priori bound reads what a block pays from Gloas (part of [#5627](https://github.com/ethereum/EthLib/issues/5627)).
+  `DirectSafety.Apriori.Internal.floorPartialDebit` moves to `Consensus/Proofs/DirectSafety/DepartureQueue/PartialFunding.lean`, with the same value before Gloas.
+  From Gloas it is 0 after a parent without its payload, where the withdrawals pay nothing, and otherwise reads the queued partial withdrawals after the builder withdrawals, as the payload does.
+  `run_joint_partial_window`, `run_partial_queue_trace` and `run_partial_paid_card_le` (`PartialFunding.lean`) state their bound for that debit and drop the arguments `partialDebit` and `partialDebit_eq`, which copied its definition; each held only for that function.
+  `getExpectedWithdrawals_sweep_floor_builders` (new, `Consensus/Proofs/Transition/BalanceCappedWithdrawals.lean`) states the floor of the sweep from Gloas with the queued partial withdrawals read after the builder withdrawals.
+  `Step.balanceEvents_withdrawals_parentEmpty` (new, `Consensus/Proofs/DirectSafety/IntervalBounds.lean`) states that from Gloas a withdrawals event keeps every balance after a parent without its payload.
+
 - In Lean, at every fork before Gloas a step leaves the validators it appends with no assigned epoch, and the fast confirmation rule's pin drift charges each exit that a run assigns (part of [#2056](https://github.com/ethereum/EthLib/issues/2056)).
   `Step.new_validators_unassigned` (`Consensus/Proofs/Transition/RegistryLifecycle.lean`) drops its `electra` argument.
   The new `upgradeNext_rel` there carries any registry relation that three moves keep through an upgrade; `registryLifecycle_upgradeNext` and the new `UnassignedKept.upgradeNext` are its instances.

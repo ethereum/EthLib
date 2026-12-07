@@ -3266,6 +3266,43 @@ theorem _root_.EthLib.Consensus.Step.balanceEvents_withdrawals_any_fork
     exact intervalLoss_execution_balance executed
   · exact absurd source epoch.1
 
+/-- From Gloas, the execution stage keeps every balance after a parent without its payload. -/
+private theorem intervalLoss_execution_parentEmpty {fork : Fork} {s t : BeaconState preset fork}
+    {engine : ExecutionEngine preset fork} {body : BeaconBlockBody preset fork}
+    {bellatrix : .bellatrix ≤ fork}
+    (ok : processBlockExecution config checks engine s body bellatrix = .ok t)
+    (gloas : .glamsterdam ≤ fork) (empty : isParentBlockFull s gloas = false) (i : Nat) :
+    actualBalanceAt ⟨fork, t⟩ i = actualBalanceAt ⟨fork, s⟩ i := by
+  obtain ⟨run, rfl⟩ := processBlockExecution_ok ok
+  -- The fields written after the withdrawals keep the balances.
+  have written : actualBalanceAt ⟨fork, run.result⟩ i =
+      actualBalanceAt ⟨fork, run.withdrawn⟩ i := rfl
+  have capella : .shapella ≤ fork := Nat.le_trans (by decide) gloas
+  have withdrawnOk := run.withdrawnOk capella
+  have same : s = run.withdrawn :=
+    Except.ok.inj ((processWithdrawals_of_parentEmpty (capella := capella) _ gloas empty).symm.trans
+      withdrawnOk)
+  rw [written, ← same]
+
+/-- From Gloas, a withdrawals event keeps every balance after a parent without its payload. -/
+theorem _root_.EthLib.Consensus.Step.balanceEvents_withdrawals_parentEmpty
+    {x y : ForkedBeaconState preset} (step : Step config checks x y) (holds : Invariant x.state)
+    {events : List (BalanceEvent preset)} (replayed : step.balanceEvents = .ok events) :
+    ∀ e ∈ events, e.source = .withdrawals → ∀ gloas : .glamsterdam ≤ e.before.fork,
+      isParentBlockFull e.before.state gloas = false →
+        ∀ i, actualBalanceAt e.after i = actualBalanceAt e.before i := by
+  intro e member source gloas empty i
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, kind, _⟩ :=
+    (intervalLoss_step_sites step holds replayed).1 e member
+  rcases kind with crossing | ⟨s, t, atStart, atEnd, -, paid, -, -, -⟩ | epoch
+  · rw [crossing.1] at source; cases source
+  · obtain ⟨block, engine, bellatrix, header, executed⟩ := paid source
+    rcases e with ⟨tag, start, finish, debit, credit⟩
+    dsimp only at atStart atEnd gloas empty ⊢
+    subst atStart atEnd
+    exact intervalLoss_execution_parentEmpty executed gloas empty i
+  · exact absurd source epoch.1
+
 /-- The balance events of a step, read per key, at every fork. -/
 theorem _root_.EthLib.Consensus.Step.balanceEvents_sites_any_fork
     {x y : ForkedBeaconState preset}
