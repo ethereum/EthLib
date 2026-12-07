@@ -297,7 +297,8 @@ theorem departureCharges_epoch_ge {x y : ForkedBeaconState preset}
     have placed := called.call.epoch_ge.2
     have first := firsts called present
     omega
-  · exact departureCharges_epoch_ge_beforeElectra step (Nat.lt_of_not_ge electra) charge member
+  · have := departureCharges_epoch_ge_beforeElectra step (Nat.lt_of_not_ge electra) charge member
+    omega
 
 /-- The orders on the churn constants under which no churn of Electra exceeds its Gloas form.
 

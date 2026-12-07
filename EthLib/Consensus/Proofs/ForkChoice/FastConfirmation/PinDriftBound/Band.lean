@@ -382,8 +382,9 @@ private theorem partialCost_key (v : ValidatorIndex) :
       (fun entry => decide (entry.validatorIndex = v)) where
   quiet e source := by simp [floorPartialDebit, source]
   paid := by
-    intro _ _ _ electra _ _ _ _ _ _ computed
-    simpa [floorPartialDebit, electra, computed] using
+    intro fork _ _ electra _ _ _ _ _ early computed
+    have notGloas : ¬ .glamsterdam ≤ fork := Nat.not_le_of_lt early
+    simpa [floorPartialDebit, electra, notGloas, computed] using
       (getPendingPartialWithdrawals_taken computed).2 v
   slot ok early _ replayed := List.sum_eq_zero fun _ member => by
     obtain ⟨e, present, rfl⟩ := List.mem_map.mp member

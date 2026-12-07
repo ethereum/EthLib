@@ -1,4 +1,4 @@
-# Source: ethereum/beacon-APIs at 2178c8426a92d514d179a8c5ef7e00e948da3a50
+# Source: ethereum/beacon-APIs at 3551ad77e9fc4b3840039631ef13d5905e9eb9a3
 b2588e5088ab19a73485256b3c4fec82c4b62302efd2995c6c80aa435a32582f  apis/eventstream/index.yaml
 617035fd2a88cd7d59375b903a891012e1f1ccb3c0827ace4612a8a3c41c6abb  beacon-node-oapi.yaml
 f71b9a5ed11f9e2403bbf2ad177840167ac6870c1ab71b7c43cceab4f2c14558  types/altair/block.yaml

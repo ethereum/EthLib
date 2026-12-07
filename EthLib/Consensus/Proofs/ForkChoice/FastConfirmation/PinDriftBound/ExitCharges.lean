@@ -783,7 +783,6 @@ That value is the least of its effective balance and its cap at the finalized bl
 
 And of `floor` rounded down to an increment. -/
 private theorem cfloor_endpoint_of (h : Setting config checks g split fin pulled anc counted V)
-    (electra : .pectra ≤ fork)
     (e : BeaconState preset fork) (wholeRun : Run config checks ⟨fork, fin⟩ ⟨fork, e⟩)
     (i : ValidatorIndex) (val : Validator) (initial : fin.validators.data[i.toNat]? = some val)
     (floor : ℕ)
@@ -805,7 +804,9 @@ private theorem cfloor_endpoint_of (h : Setting config checks g split fin pulled
     obtain ⟨r1, r2, whole⟩ := Internal.balancePath_endpoint rp rest (Nat.le_refl _) member
     exact ⟨r1, r2, whole.trans cut⟩
   have inside : i.toNat < fin.validators.data.size := (Array.getElem?_eq_some_iff.mp initial).1
-  refine Internal.Run.effective_floor_rounded rp (forkEnd rest) electra i.toNat inside floor
+  refine Internal.Run.effective_floor_rounded rp (forkEnd rest)
+    (.inr ⟨h.altair, (fork_le_of_chainSteps rest.chainSteps : z.fork ≤ fork)⟩) i.toNat
+    inside floor
     (withdrawalMaxEffectiveBalance preset fork val).toNat ?_ ?_
   · intro p member
     obtain ⟨r1, r2, whole⟩ := pathEndpoint member
@@ -863,7 +864,7 @@ theorem cfloor_endpoint (h : Setting config checks g split fin pulled anc counte
           (floor - floor % preset.EFFECTIVE_BALANCE_INCREMENT.toNat)) ≤
       effectiveAt z i.toNat := by
   -- The key's actual balance stays at least `floor` at every prefix end.
-  exact cfloor_endpoint_of h electra e wholeRun i val initial floor
+  exact cfloor_endpoint_of h e wholeRun i val initial floor
     (fun r1 r2 whole => Internal.cfloor_balance h electra e wholeRun near replayed i val initial
         clean
       retained
@@ -916,7 +917,7 @@ theorem cfloor_endpoint_slash (h : Setting config checks g split fin pulled anc 
         (min (withdrawalMaxEffectiveBalance preset fork val).toNat
           ((floor - loss) - (floor - loss) % preset.EFFECTIVE_BALANCE_INCREMENT.toNat)) ≤
       effectiveAt z i.toNat := by
-  refine cfloor_endpoint_of h electra e wholeRun i val initial (floor - loss)
+  refine cfloor_endpoint_of h e wholeRun i val initial (floor - loss)
       (fun r1 r2 whole => ?_)
     rp rest cut
   have := cfloor_balance_slash h electra e wholeRun near replayed i val initial unslashed retained
@@ -1427,7 +1428,8 @@ theorem key_credit_ceiling {n y : ForkedBeaconState preset}
         Internal.creditBound post i high E P preset.MAX_EFFECTIVE_BALANCE_ELECTRA.toNat %
           preset.EFFECTIVE_BALANCE_INCREMENT.toNat)
       preset.MAX_EFFECTIVE_BALANCE_ELECTRA.toNat) := by
-  obtain ⟨-, -, third, fourth⟩ := Internal.Run.effective_floor_pair post early electra i inside 0 0
+  obtain ⟨-, -, third, fourth⟩ := Internal.Run.effective_floor_pair post early (.inl electra) i
+    inside 0 0
     preset.MAX_EFFECTIVE_BALANCE_ELECTRA.toNat high E P
   -- The starting balance, epoch rewards and other credits bound the actual balance at every state.
   have balances := fourth aligned startCap capCeil rate endEpoch fixpoint
@@ -1460,6 +1462,13 @@ theorem capAt_of_found {z : ForkedBeaconState preset} {i : ℕ} {v : Validator}
   rw [found]
   by_cases compounds : hasCompoundingWithdrawalCredential v = true <;>
     simp [withdrawalMaxEffectiveBalance, electra, getMaxEffectiveBalance, compounds]
+
+/-- Before Electra, the cap of a key in the registry is `MAX_EFFECTIVE_BALANCE`. -/
+theorem capAt_of_found_pre {z : ForkedBeaconState preset} {i : ℕ} {v : Validator}
+    (before : z.fork < .pectra) (found : z.state.validators.data[i]? = some v) :
+    PinTerms.capAt z i = preset.MAX_EFFECTIVE_BALANCE.toNat := by
+  have notElectra : ¬ Fork.pectra ≤ z.fork := Nat.not_le_of_lt before
+  simp [PinTerms.capAt, found, withdrawalMaxEffectiveBalance, notElectra]
 
 /-- The activation balance and the largest balance are whole numbers of increments. -/
 theorem cap_values_aligned (aligned : MaxEffectiveBalancesAligned preset) :
@@ -2047,7 +2056,7 @@ private theorem joinedKeys_exit_late {g : ForkedBeaconState preset}
 The charge would be on C's tail. -/
 theorem no_charge_of_settled {g : ForkedBeaconState preset}
     {split fin pulled anc counted : BeaconState preset fork} {V : Finset ValidatorIndex}
-    (h : Setting config checks g split fin pulled anc counted V) (electra : .pectra ≤ fork)
+    (h : Setting config checks g split fin pulled anc counted V)
     (tailC : Run config checks ⟨fork, split⟩ ⟨fork, counted⟩) {i : ℕ} {w : Validator}
     (inside : i < split.validators.data.size) (found : pulled.validators.data[i]? = some w)
     (settled : w.withdrawableEpoch.toNat ≤ anc.finalizedCheckpoint.epoch.toNat) :
@@ -2077,7 +2086,7 @@ theorem no_charge_of_settled {g : ForkedBeaconState preset}
     obtain ⟨c, member, -, epoch⟩ := rp.departure_charge_of_assigned i _ w oldFound found unset
       wAssigned
     have late : (getCurrentEpoch split).toNat + 1 + preset.MAX_SEED_LOOKAHEAD.toNat ≤ c.epoch :=
-      DirectSafety.Run.departureCharges_epoch_ge_start rp electra
+      DirectSafety.Run.departureCharges_epoch_ge_start_of_lt_glamsterdam rp
         h.early c member
     omega
   intro c member
@@ -2368,7 +2377,6 @@ The key is active at R's epoch or the one before it, if R's record has the exit 
 
 The charge is on C's run, if the exit is not inherited from the split. -/
 theorem exit_charged (h : Setting config checks g split fin pulled anc counted V)
-    (electra : .pectra ≤ fork)
     (tailC : Run config checks ⟨fork, split⟩ ⟨fork, counted⟩) {v : ValidatorIndex}
     {u : Validator} (foundU : counted.validators.data[v.toNat]? = some u)
     (assignedC : u.exitEpoch ≠ FAR_FUTURE_EPOCH)
@@ -2415,7 +2423,7 @@ theorem exit_charged (h : Setting config checks g split fin pulled anc counted V
           (show w.exitEpoch.toNat ≤ (getCurrentEpoch pulled).toNat + 1 by omega)
     rw [flag] at marked
     exact Bool.false_ne_true marked
-  · obtain ⟨c, member, index, -⟩ := Internal.Run.charge_of_exit tailC electra h.early v.toNat
+  · obtain ⟨c, member, index, -⟩ := Internal.Run.charge_of_exit tailC h.early v.toNat
       (fun w hw => by
         by_contra far
         exact inherited ⟨w, hw, far⟩) u foundU assignedC
@@ -2457,7 +2465,6 @@ theorem previousOnlyKeys_previous_only (h : Setting config checks g split fin pu
 /-- A previous-only key that R does not read as exiting has a departure charge on C's run.
 -/
 theorem previousOnlyKeys_charged (h : Setting config checks g split fin pulled anc counted V)
-    (electra : .pectra ≤ fork)
     (tailC : Run config checks ⟨fork, split⟩ ⟨fork, counted⟩) {v : ValidatorIndex}
     (member : v ∈ previousOnlyKeys counted V) (flag : (pinTerms config pulled anc fin).exitingB
         v.toNat =
@@ -2472,7 +2479,7 @@ theorem previousOnlyKeys_charged (h : Setting config checks g split fin pulled a
   have notFar := getCurrentEpoch_ne_farFuture h.twoSlots counted
   have assignedC : u.exitEpoch ≠ FAR_FUTURE_EPOCH := fun far =>
     notFar (UInt64.toNat_inj.mp (by rw [← exitC.2, far]))
-  refine Internal.exit_charged h electra tailC foundU assignedC (Nat.le_of_eq exitC.2) unslashedC
+  refine Internal.exit_charged h tailC foundU assignedC (Nat.le_of_eq exitC.2) unslashedC
     (fun w foundW sameExit => ?_) flag
   have gap := ((shared.append fromFin).append toPulled).exit_activation_gap h.genesis v.toNat w
     foundW (sameExit ▸ assignedC)
@@ -2496,20 +2503,19 @@ theorem previousOnlyKeys_charged (h : Setting config checks g split fin pulled a
 
 /-- A previous-only key without a departure charge on C's run is one whose exit R reads. -/
 theorem previousOnlyKeys_exiting_of_not_charged
-    (h : Setting config checks g split fin pulled anc counted V) (electra : .pectra ≤ fork)
+    (h : Setting config checks g split fin pulled anc counted V)
     (tailC : Run config checks ⟨fork, split⟩ ⟨fork, counted⟩) {v : ValidatorIndex}
     (member : v ∈ previousOnlyKeys counted V) (none : ¬ ∃ c ∈ tailC.departureCharges, c.index =
         v.toNat)
       :
     (pinTerms config pulled anc fin).exitingB v.toNat = true := by
   by_contra flag
-  exact none (previousOnlyKeys_charged h electra tailC member (by simpa using flag))
+  exact none (previousOnlyKeys_charged h tailC member (by simpa using flag))
 
 /-- The scheduled-exit budget covers the stake of keys whose exits R can see.
 
 The sum over previous-only keys takes only those without a departure charge on C's run. -/
 theorem budget_exiting (h : Setting config checks g split fin pulled anc counted V)
-    (electra : .pectra ≤ fork)
     (tailC : Run config checks ⟨fork, split⟩ ⟨fork, counted⟩) :
     (∑ v ∈ (countedInactiveVoters counted V) with
         (pinTerms config pulled anc fin).exitingB v.toNat = true,
@@ -2541,7 +2547,7 @@ theorem budget_exiting (h : Setting config checks g split fin pulled anc counted
     rcases Finset.mem_union.mp member with member | member
     · rcases Finset.mem_union.mp member with member | member
       · exact (Finset.mem_filter.mp member).2
-      · exact previousOnlyKeys_exiting_of_not_charged h electra tailC
+      · exact previousOnlyKeys_exiting_of_not_charged h tailC
           (Finset.mem_filter.mp member).1
           (Finset.mem_filter.mp member).2
     · exact (Finset.mem_filter.mp member).2
@@ -2833,7 +2839,6 @@ theorem card_big_charges_le (h : Setting config checks g split fin pulled anc co
 
 There are none in the tight window. -/
 theorem budget_queues (h : Setting config checks g split fin pulled anc counted V)
-    (electra : .pectra ≤ fork)
     (tailC : Run config checks ⟨fork, split⟩ ⟨fork, counted⟩) :
     3 * ((∑ v ∈ (countedInactiveVoters counted V), Internal.exitQ tailC v.toNat) +
       (∑ v ∈ (previousOnlyKeys counted V) with ∃ c ∈ tailC.departureCharges, c.index = v.toNat,
@@ -2868,7 +2873,7 @@ theorem budget_queues (h : Setting config checks g split fin pulled anc counted 
         rw [List.find?_eq_none]
         intro c member
         have far : (getCurrentEpoch split).toNat + 1 + preset.MAX_SEED_LOOKAHEAD.toNat ≤ c.epoch :=
-          DirectSafety.Run.departureCharges_epoch_ge_start tailC electra early c member
+          DirectSafety.Run.departureCharges_epoch_ge_start_of_lt_glamsterdam tailC early c member
         simp only [Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq, not_and]
         intro _
         omega
@@ -3133,8 +3138,8 @@ private theorem slashed_deposit_held (h : Setting config checks g split fin pull
       obtain ⟨charge, member, -, charged⟩ := Run.departure_charge_of_assigned
         ((Run.nil.snoc (Step.slot ok)).append post) i au later foundU readC unset
         (by rw [lifeL.exitEpoch assigned]; exact assigned)
-      have late := DirectSafety.Run.departureCharges_epoch_ge_start
-        ((Run.nil.snoc (Step.slot ok)).append post) electraU h.early charge
+      have late := DirectSafety.Run.departureCharges_epoch_ge_start_of_lt_glamsterdam
+        ((Run.nil.snoc (Step.slot ok)).append post) h.early charge
         member
       omega
   · have keptM := Run.registryKept (toU.invariant h.genesis.invariant) preR

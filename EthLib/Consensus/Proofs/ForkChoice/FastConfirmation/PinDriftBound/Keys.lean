@@ -979,21 +979,27 @@ end Rewards
 
 /-- The state inside a slot step has the registry and the balances of the state after its upgrades.
 
-The upgrades from Electra keep both. -/
+The upgrades from Electra keep both, and so do upgrades that leave the fork as it is. -/
 private theorem mid_data {s n : ForkedBeaconState preset}
-    (electra : .pectra ≤ s.fork)
+    (fits : .pectra ≤ s.fork ∨ n.fork ≤ s.fork)
     (upgrades : processUpgrades config checks s = .ok n) :
     n.state.validators.data = s.state.validators.data ∧
       n.state.balances.data = s.state.balances.data := by
-  have target : .pectra ≤ n.fork := Nat.le_trans electra (processUpgrades_fork_le upgrades)
-  obtain ⟨validators, balances, -⟩ := processUpgrades_retained_data electra upgrades target
-  exact ⟨validators, balances⟩
+  rcases fits with electra | stays
+  · have target : .pectra ≤ n.fork := Nat.le_trans electra (processUpgrades_fork_le upgrades)
+    obtain ⟨validators, balances, -⟩ := processUpgrades_retained_data electra upgrades target
+    exact ⟨validators, balances⟩
+  · rw [processUpgrades_eq_of_fork_le upgrades stays]
+    exact ⟨rfl, rfl⟩
 
 /-- A balance ceiling, an envelope or a floor on a key's balance bounds its effective balance.
 
-The run starts at or after Electra and ends before Gloas. -/
+The run ends before Gloas.
+
+It starts at or after Electra, or it stays in one fork from Altair. -/
 theorem Run.effective_floor_pair {x y : ForkedBeaconState preset}
-    (tail : Run config checks x y) (early : y.fork < .glamsterdam) (electra : .pectra ≤ x.fork)
+    (tail : Run config checks x y) (early : y.fork < .glamsterdam)
+    (fits : .pectra ≤ x.fork ∨ (.altair ≤ x.fork ∧ y.fork ≤ x.fork))
     (i : ℕ) (inside : i < x.state.validators.data.size)
     (floor capLow capHigh high E P : ℕ) :
     -- First, suppose a key's balance stays at least `floor` at every state of the run.
@@ -1098,13 +1104,18 @@ theorem Run.effective_floor_pair {x y : ForkedBeaconState preset}
           PinDrift.Internal.creditScan_nil]⟩
   | @snoc middle last pre step ih =>
     have middleEarly := Nat.lt_of_le_of_lt step.chainStep.fork_le early
-    obtain ⟨ihFloor, ihEnvelope, ihCeiling, ihCredit⟩ := ih middleEarly
+    have middleFits : .pectra ≤ x.fork ∨ (.altair ≤ x.fork ∧ middle.fork ≤ x.fork) :=
+      fits.imp_right fun ⟨altair, stays⟩ => ⟨altair, Nat.le_trans step.chainStep.fork_le stays⟩
+    obtain ⟨ihFloor, ihEnvelope, ihCeiling, ihCredit⟩ := ih middleEarly middleFits
     have room : i < middle.state.validators.data.size :=
       Nat.lt_of_lt_of_le inside pre.registryLifecycle.size_le
     have atMiddle : middle ∈ pre.balancePath :=
       List.mem_of_mem_getLast? (Run.balancePath_ends pre).2
-    have altair : .altair ≤ middle.fork :=
-      Nat.le_trans (by decide) (Nat.le_trans electra (fork_le_of_chainSteps pre.chainSteps))
+    have altair : .altair ≤ middle.fork := by
+      refine Nat.le_trans ?_ (fork_le_of_chainSteps pre.chainSteps)
+      rcases fits with electra | ⟨altair, -⟩
+      · exact Nat.le_trans (by decide) electra
+      · exact altair
     have key : capHigh % preset.EFFECTIVE_BALANCE_INCREMENT.toNat = 0 → effectiveAt x i ≤ capHigh →
         (∀ z ∈ (pre.snoc step).balancePath, PinTerms.capAt z i ≤ capHigh) →
         (∀ {z w} (st : Step config checks z w), (pre.snoc step).Contains st →
@@ -1218,9 +1229,11 @@ theorem Run.effective_floor_pair {x y : ForkedBeaconState preset}
       have onPath : (⟨middle.fork, next⟩ : ForkedBeaconState preset) ∈
           (Step.slot ok).balancePath := by
         simp [Step.balancePath, advanced, Except.toOption]
-      have electraM : .pectra ≤ middle.fork := Nat.le_trans electra
-        (fork_le_of_chainSteps pre.chainSteps)
-      obtain ⟨vr, br⟩ := mid_data (s := ⟨middle.fork, next⟩) electraM upgraded
+      have fitsM : .pectra ≤ middle.fork ∨ last.fork ≤ middle.fork := by
+        rcases fits with electra | ⟨-, stays⟩
+        · exact .inl (Nat.le_trans electra (fork_le_of_chainSteps pre.chainSteps))
+        · exact .inr (Nat.le_trans stays (fork_le_of_chainSteps pre.chainSteps))
+      obtain ⟨vr, br⟩ := mid_data (s := ⟨middle.fork, next⟩) fitsM upgraded
       have balance : actualBalanceAt last i = actualBalanceAt ⟨middle.fork, next⟩ i := by
         simp only [actualBalanceAt, br]
       have eff : effectiveAt last i = effectiveAt ⟨middle.fork, next⟩ i := by
@@ -1294,15 +1307,18 @@ Its effective balance at the end is at least the least of three values.
 
 They are its effective balance at the start, `capLow`, and `floor` rounded down to an increment.
 
-The run starts at or after Electra and ends before Gloas. -/
+The run ends before Gloas.
+
+It starts at or after Electra, or it stays in one fork from Altair. -/
 theorem Run.effective_floor_rounded {x y : ForkedBeaconState preset}
-    (tail : Run config checks x y) (early : y.fork < .glamsterdam) (electra : .pectra ≤ x.fork)
+    (tail : Run config checks x y) (early : y.fork < .glamsterdam)
+    (fits : .pectra ≤ x.fork ∨ (.altair ≤ x.fork ∧ y.fork ≤ x.fork))
     (i : ℕ) (inside : i < x.state.validators.data.size) (floor capLow : ℕ)
     (balanceFloor : ∀ z ∈ tail.balancePath, floor ≤ actualBalanceAt z i)
     (capFloor : ∀ z ∈ tail.balancePath, capLow ≤ PinTerms.capAt z i) :
     min (effectiveAt x i) (min capLow (floor - floor % preset.EFFECTIVE_BALANCE_INCREMENT.toNat)) ≤
       effectiveAt y i :=
-  (PinDrift.Internal.Run.effective_floor_pair tail early electra i inside floor capLow 0 0 0 0).1
+  (PinDrift.Internal.Run.effective_floor_pair tail early fits i inside floor capLow 0 0 0 0).1
     balanceFloor
     capFloor
 
@@ -1312,9 +1328,12 @@ The key's effective balance at the end is at least the least of three values.
 
 They are its starting effective balance, `capLow`, and `floor` less one increment of rounding.
 
-The run starts at or after Electra and ends before Gloas. -/
+The run ends before Gloas.
+
+It starts at or after Electra, or it stays in one fork from Altair. -/
 private theorem Run.effective_floor_of_balance_floor {x y : ForkedBeaconState preset}
-    (tail : Run config checks x y) (early : y.fork < .glamsterdam) (electra : .pectra ≤ x.fork)
+    (tail : Run config checks x y) (early : y.fork < .glamsterdam)
+    (fits : .pectra ≤ x.fork ∨ (.altair ≤ x.fork ∧ y.fork ≤ x.fork))
     (incPos : 0 < preset.EFFECTIVE_BALANCE_INCREMENT.toNat) (i : ℕ)
     (inside : i < x.state.validators.data.size) (floor capLow : ℕ)
     -- Suppose a key's balance stays at least `floor` at every state of a run.
@@ -1326,7 +1345,7 @@ private theorem Run.effective_floor_of_balance_floor {x y : ForkedBeaconState pr
   -- The floor rounded down to an increment is at least `floor + 1 - inc`.
   have remainder := Nat.mod_lt floor incPos
   refine Nat.le_trans ?_
-    (PinDrift.Internal.Run.effective_floor_rounded tail early electra i inside floor capLow
+    (PinDrift.Internal.Run.effective_floor_rounded tail early fits i inside floor capLow
       balanceFloor capFloor)
   omega
 
@@ -1336,9 +1355,12 @@ The key's effective balance at the end is at most the greater of two values.
 
 They are its effective balance at the start, and the ceiling rounded down, at most the cap.
 
-The run starts at or after Electra and ends before Gloas. -/
+The run ends before Gloas.
+
+It starts at or after Electra, or it stays in one fork from Altair. -/
 theorem Run.effective_ceiling_of_balance_ceiling {x y : ForkedBeaconState preset}
-    (tail : Run config checks x y) (early : y.fork < .glamsterdam) (electra : .pectra ≤ x.fork)
+    (tail : Run config checks x y) (early : y.fork < .glamsterdam)
+    (fits : .pectra ≤ x.fork ∨ (.altair ≤ x.fork ∧ y.fork ≤ x.fork))
     (i : ℕ) (inside : i < x.state.validators.data.size) (ceil capHigh : ℕ)
     -- The bound `capHigh` is a whole number of increments.
     (alignedHigh : capHigh % preset.EFFECTIVE_BALANCE_INCREMENT.toNat = 0)
@@ -1353,7 +1375,7 @@ theorem Run.effective_ceiling_of_balance_ceiling {x y : ForkedBeaconState preset
     -- If the run crosses an epoch boundary, it is at most `ceil` plus the downward band.
     ((getCurrentEpoch x.state).toNat < (getCurrentEpoch y.state).toNat →
       effectiveAt y i ≤ ceil + preset.downwardBand) :=
-  (PinDrift.Internal.Run.effective_floor_pair tail early electra i inside 0 0 capHigh 0 0 0).2.2.1
+  (PinDrift.Internal.Run.effective_floor_pair tail early fits i inside 0 0 capHigh 0 0 0).2.2.1
     ceil
     alignedHigh startCap balanceCeil capCeil
 
@@ -1562,7 +1584,7 @@ Every operation of a block records an event of its own source.
 The deposits of the block are the only events of the source `.deposits`.
 
 No operation of a block records the source `.consolidations`. -/
-private theorem blockReplay_invariant {f : Fork} (electra : .pectra ≤ f) (early : f < .glamsterdam)
+private theorem blockReplay_invariant {f : Fork} (early : f < .glamsterdam)
     (P : List (BalanceEvent preset) → Prop) (nil : P [])
     (ordinary : ∀ (l : List (BalanceEvent preset)) (e : BalanceEvent preset),
       e.source ≠ .deposits → e.source ≠ .consolidations → P l → P (l ++ [e]))
@@ -1588,48 +1610,64 @@ private theorem blockReplay_invariant {f : Fork} (electra : .pectra ≤ f) (earl
     obtain ⟨credit, debit, -, -, events⟩ := recordBalance_single ok
     rw [events]
     exact ordinary _ _ notDeposit notConsolidation initial
-  have altair : .altair ≤ f := Nat.le_trans (by decide) electra
-  have bellatrix : .bellatrix ≤ f := Nat.le_trans (by decide) electra
   unfold blockBalanceReplay at ok
   obtain ⟨headed, headedOk, rest⟩ := bind_ok_iff.mp ok
   have headedQuiet := carry nil headedOk
-  simp only [bellatrix, ↓reduceDIte] at rest
-  obtain ⟨executed, executedOk, rest⟩ := bind_ok_iff.mp rest
-  have executedQuiet := record (by decide : BalanceSource.withdrawals ≠ .deposits)
-    (by decide) headedQuiet executedOk
-  simp only [bind_ok_iff] at rest
-  obtain ⟨randao, randaoOk, voted, votedOk, expected, _, _, _,
-    proposed, proposedOk, attested, attestedOk, rewarded, rewardedOk, deposited, depositOk,
-    exited, exitOk, changed, changedOk, rest⟩ := rest
-  have randaoQuiet := carry executedQuiet randaoOk
-  have votedQuiet := carry randaoQuiet votedOk
-  have proposedQuiet := foldlM_ok_invariant (fun p => P p.2)
-    (fun _ _ _ h ok => record (by decide : BalanceSource.slashings ≠ .deposits) (by decide) h ok)
-    votedQuiet proposedOk
-  have attestedQuiet := foldlM_ok_invariant (fun p => P p.2)
-    (fun _ _ _ h ok => record (by decide : BalanceSource.slashings ≠ .deposits) (by decide) h ok)
-    proposedQuiet attestedOk
-  have rewardedQuiet := foldlM_ok_invariant (fun p => P p.2)
-    (fun _ _ _ h ok => record (by decide : BalanceSource.rewards ≠ .deposits) (by decide) h ok)
-    attestedQuiet rewardedOk
-  have depositedQuiet := foldlM_ok_invariant (fun p => P p.2)
-    (fun pre dep post h ok => by
-      obtain ⟨credit, debit, _, actionOk, events⟩ := recordBalance_single ok
-      rw [events]
-      exact deposit _ _ _ _ _ _ _ h actionOk)
-    rewardedQuiet depositOk
-  have exitedQuiet := carry depositedQuiet exitOk
-  have changedQuiet := carry exitedQuiet changedOk
-  simp only [electra, ↓reduceDIte, bind_ok_iff] at rest
-  obtain ⟨deposits, depositRequestOk, withdrawals, withdrawalOk,
-    requested, consolidations, rest⟩ := rest
-  have depositsQuiet := carry changedQuiet depositRequestOk
-  have withdrawalsQuiet := carry depositsQuiet withdrawalOk
-  have requestedQuiet := foldlM_ok_invariant (fun p => P p.2)
-    (fun _ _ _ h ok => record (by decide : BalanceSource.excess ≠ .deposits) (by decide) h ok)
-    withdrawalsQuiet consolidations
-  simp only [altair, ↓reduceDIte] at rest
-  exact record (by decide : BalanceSource.sync ≠ .deposits) (by decide) requestedQuiet rest
+  -- before Bellatrix no execution payload runs, and the replay keeps its events
+  by_cases bellatrix : .bellatrix ≤ f <;> simp only [bellatrix, ↓reduceDIte] at rest
+  on_goal 1 =>
+    obtain ⟨executed, executedOk, rest⟩ := bind_ok_iff.mp rest
+    have executedQuiet := record (by decide : BalanceSource.withdrawals ≠ .deposits)
+      (by decide) headedQuiet executedOk
+    clear headedQuiet executedOk
+    revert rest executedQuiet
+    generalize executed = headed
+    intro rest headedQuiet
+  all_goals
+    simp only [pure_bind, bind_ok_iff] at rest
+    obtain ⟨randao, randaoOk, voted, votedOk, expected, _, _, _,
+      proposed, proposedOk, attested, attestedOk, rewarded, rewardedOk, deposited, depositOk,
+      exited, exitOk, changed, changedOk, rest⟩ := rest
+    have randaoQuiet := carry headedQuiet randaoOk
+    have votedQuiet := carry randaoQuiet votedOk
+    have proposedQuiet := foldlM_ok_invariant (fun p => P p.2)
+      (fun _ _ _ h ok => record (by decide : BalanceSource.slashings ≠ .deposits) (by decide) h ok)
+      votedQuiet proposedOk
+    have attestedQuiet := foldlM_ok_invariant (fun p => P p.2)
+      (fun _ _ _ h ok => record (by decide : BalanceSource.slashings ≠ .deposits) (by decide) h ok)
+      proposedQuiet attestedOk
+    have rewardedQuiet := foldlM_ok_invariant (fun p => P p.2)
+      (fun _ _ _ h ok => record (by decide : BalanceSource.rewards ≠ .deposits) (by decide) h ok)
+      attestedQuiet rewardedOk
+    have depositedQuiet := foldlM_ok_invariant (fun p => P p.2)
+      (fun pre dep post h ok => by
+        obtain ⟨credit, debit, _, actionOk, events⟩ := recordBalance_single ok
+        rw [events]
+        exact deposit _ _ _ _ _ _ _ h actionOk)
+      rewardedQuiet depositOk
+    have exitedQuiet := carry depositedQuiet exitOk
+    have changedQuiet := carry exitedQuiet changedOk
+    -- before Electra no execution request runs, and the replay keeps its events
+    by_cases electra : .pectra ≤ f <;>
+      simp only [electra, ↓reduceDIte, bind_ok_iff] at rest
+    on_goal 1 =>
+      obtain ⟨deposits, depositRequestOk, withdrawals, withdrawalOk,
+        requested, consolidations, rest⟩ := rest
+      have depositsQuiet := carry changedQuiet depositRequestOk
+      have withdrawalsQuiet := carry depositsQuiet withdrawalOk
+      have requestedQuiet := foldlM_ok_invariant (fun p => P p.2)
+        (fun _ _ _ h ok => record (by decide : BalanceSource.excess ≠ .deposits) (by decide) h ok)
+        withdrawalsQuiet consolidations
+      clear changedQuiet
+      revert rest requestedQuiet
+      generalize requested = changed
+      intro rest changedQuiet
+    all_goals
+      -- before Altair no sync aggregate runs
+      by_cases altair : .altair ≤ f <;> simp only [altair, ↓reduceDIte] at rest
+      · exact record (by decide : BalanceSource.sync ≠ .deposits) (by decide) changedQuiet rest
+      · obtain rfl := Except.ok.inj rest
+        exact changedQuiet
 
 /-- From Electra, the deposit events of a block replay raise no balance. -/
 theorem blockReplay_unconditional {f : Fork} (electra : .pectra ≤ f)
@@ -1639,8 +1677,8 @@ theorem blockReplay_unconditional {f : Fork} (electra : .pectra ≤ f)
     (ok : blockBalanceReplay (config := config) (checks := checks)
       early engine s block = .ok post) :
     ∀ e ∈ post.2, e.source = .deposits → PinDrift.Internal.Unconditional e :=
-  blockReplay_invariant electra early (fun l => ∀ e ∈ l, e.source = .deposits →
-    PinDrift.Internal.Unconditional e)
+  blockReplay_invariant early
+    (fun l => ∀ e ∈ l, e.source = .deposits → PinDrift.Internal.Unconditional e)
     (fun _ h => by simp at h)
     (fun l e notDeposit _ held e' member sourceEq => by
       rcases List.mem_append.mp member with old | new
@@ -1654,12 +1692,12 @@ theorem blockReplay_unconditional {f : Fork} (electra : .pectra ≤ f)
     engine s block ok
 
 /-- No operation of a block records a consolidation event. -/
-theorem blockReplay_noConsolidations {f : Fork} (electra : .pectra ≤ f)
+theorem blockReplay_noConsolidations {f : Fork}
     (early : f < .glamsterdam) (engine : ExecutionEngine preset f) (s : BeaconState preset f)
     (block : BeaconBlock preset f) {post : BalanceReplay preset f}
     (ok : blockBalanceReplay (config := config) (checks := checks)
       early engine s block = .ok post) : ∀ e ∈ post.2, e.source ≠ .consolidations :=
-  blockReplay_invariant electra early (fun l => ∀ e ∈ l, e.source ≠ .consolidations)
+  blockReplay_invariant early (fun l => ∀ e ∈ l, e.source ≠ .consolidations)
     (fun _ h => by simp at h)
     (fun l e _ notConsolidation held e' member => by
       rcases List.mem_append.mp member with old | new
@@ -1801,7 +1839,7 @@ theorem run_located {x y : ForkedBeaconState preset} (tail : Run config checks x
         · exact liftSlot e (priorSlot e old sourceEq)
         · cases step with
           | block engine signed due ok =>
-            exact absurd sourceEq (PinDrift.Internal.blockReplay_noConsolidations inFork early
+            exact absurd sourceEq (PinDrift.Internal.blockReplay_noConsolidations early
               engine _ _
               (Step.balanceEvents_block early addedOk) e new)
           | slot ok => exact ⟨_, _, ok, added, .last pre _, addedOk, new⟩
@@ -2462,7 +2500,8 @@ private theorem run_credits_targets {g x y : ForkedBeaconState preset}
         refine ⟨0, block_step inFork (by omega) ok started shape, fun {added} addedOk T => ?_⟩
         have none : (added.filter (·.source = .consolidations)) = [] :=
           List.filter_eq_nil_iff.mpr fun e member => by
-            simpa using PinDrift.Internal.blockReplay_noConsolidations inFork early engine _ _
+            simpa using PinDrift.Internal.blockReplay_noConsolidations early
+              engine _ _
               (Step.balanceEvents_block early addedOk) e member
         simp [none]
       | slot ok =>
@@ -2723,177 +2762,13 @@ theorem Run.consolidation_credits_le_X_targets {g x y : ForkedBeaconState preset
   conv_rhs => rw [← split, List.filter_append, List.map_append, List.sum_append]
   exact Nat.le_add_right _ _
 
-/-! ## A validator created in a step has no exit assigned -/
+/-! ## An exit assigned along a run has a departure charge -/
 
-/-- Every validator from position `n` on has no exit epoch assigned. -/
-private def ExitFarFrom (n : ℕ) {f : Fork} (s : BeaconState preset f) : Prop :=
-  ∀ i v, n ≤ i → s.validators.data[i]? = some v → v.exitEpoch = FAR_FUTURE_EPOCH
-
-/-- A state with the same registry has no exit assigned from position `n` either. -/
-private theorem ExitFarFrom.of_data {n : ℕ} {f g : Fork} {s : BeaconState preset f}
-    {t : BeaconState preset g} (same : t.validators.data = s.validators.data)
-    (holds : ExitFarFrom n s) : ExitFarFrom n t := by
-  intro i v large found
-  rw [same] at found
-  exact holds i v large found
-
-/-- A registry that does not reach position `n` has no validator from there on. -/
-private theorem ExitFarFrom.of_size {n : ℕ} {f : Fork} {s : BeaconState preset f}
-    (small : s.validators.data.size ≤ n) : ExitFarFrom n s := by
-  intro i v large found
-  have := (Array.getElem?_eq_some_iff.mp found).1
-  omega
-
-/-- A write that keeps the exit epoch of its validator keeps the later validators unassigned. -/
-private theorem ExitFarFrom.of_set {n position : ℕ} {f : Fork} {s t : BeaconState preset f}
-    {old v : Validator} (found : getValidatorAt s position = .ok old)
-    (set : s.setValidatorAt position v = .ok t) (same : v.exitEpoch = old.exitEpoch)
-    (holds : ExitFarFrom n s) : ExitFarFrom n t := by
-  obtain ⟨inside, rfl⟩ := setValidatorAt_ok set
-  intro i w large got
-  simp only [BeaconState.putValidator, Serialization.Ssz.RootedForkList.data_set,
-    Array.getElem?_set] at got
-  split at got
-  · rename_i place
-    subst place
-    cases got
-    rw [same]
-    exact holds position old large (getValidatorAt_eq_ok_iff.mp found)
-  · exact holds i w large got
-
-/-- A pending deposit appends a validator with no exit epoch. -/
-private theorem ExitFarFrom.of_apply {n : ℕ} {f : Fork} {s t : BeaconState preset f}
-    {deposit : PendingDeposit}
-    (ok : Consensus.applyPendingDeposit config checks s deposit = .ok t) (holds : ExitFarFrom n s) :
-    ExitFarFrom n t := by
-  rcases applyPendingDeposit_cases ok with rfl | ⟨index, raised⟩ | ⟨_, added⟩
-  · exact holds
-  · exact holds.of_data (congrArg (·.data) (increaseBalance_validators raised))
-  · intro i v large found
-    rw [addValidatorToRegistry_validators_eq_push added, Array.getElem?_push] at found
-    split at found
-    · cases found
-      rfl
-    · exact holds i v large found
-
-/-- Applying the pending deposits assigns no exit from position `n` on. -/
-private theorem ExitFarFrom.of_deposits {n : ℕ} {f : Fork} {s t : BeaconState preset f}
-    {electra : .pectra ≤ f} (ok : Consensus.processPendingDeposits config checks s electra = .ok t)
-    (holds : ExitFarFrom n s) : ExitFarFrom n t := by
-  obtain ⟨run, rfl⟩ := processPendingDeposits_applied ok
-  have kept : ExitFarFrom n run.next :=
-    foldlM_ok_invariant (g := Consensus.applyPendingDeposit config checks)
-      (fun u : BeaconState preset f => ExitFarFrom n u)
-      (fun _ _ _ before step => ExitFarFrom.of_apply step before) holds run.applies
-  exact kept
-
-/-- The effective-balance updates write only effective balances. -/
-private theorem ExitFarFrom.of_updates {n : ℕ} {f : Fork}
-    {s t : BeaconState preset f} (ok : Consensus.processEffectiveBalanceUpdates s = .ok t)
-    (holds : ExitFarFrom n s) : ExitFarFrom n t := by
-  refine processEffectiveBalanceUpdates_induction (fun u : BeaconState preset f => ExitFarFrom n u)
-    (fun _ _ _ before step => ?_) holds ok
-  simp only [updateEffectiveBalance, bind_ok_iff, liftAccessor_ok] at step
-  obtain ⟨validator, found, _, _, _, _, set⟩ := step
-  exact before.of_set found set rfl
-
-/-- An epoch appends validators only in its pending deposits, after the registry updates.
-
-So a validator that the epoch creates has no exit epoch. -/
-private theorem ExitFarFrom.of_epoch {n : ℕ} {f : Fork} {s t : BeaconState preset f}
-    (electra : .pectra ≤ f) (ok : Consensus.processEpoch config checks s = .ok t)
-    (small : s.validators.data.size ≤ n) : ExitFarFrom n t := by
-  obtain ⟨run⟩ := EpochTrace.through_payments (processEpoch_trace ok)
-  match run with
-  | { justified, justifiedOk, scored, scoredOk, rewarded, rewardedOk, registered,
-      registeredOk, slashed, slashedOk, reset, resetOk, deposited, depositedOk, consolidated,
-      consolidatedOk, paid, paidOk, settled, settledOk := between, updated, updatedOk,
-      laterOk := rest, .. } => ?_
-  have keeps {k : EpochStage} {a b : BeaconState preset f}
-      (other : k ≠ .rewards ∧ k ≠ .registry ∧ k ≠ .slashings ∧ k ≠ .pendingDeposits ∧
-        k ≠ .pendingConsolidations ∧ k ≠ .effectiveBalances)
-      (computed : EpochStage.action config checks k a = .ok b) : b.validators = a.validators :=
-    (EpochStage.action_cases.mp computed).records other |>.1
-  -- The first six stages keep the size of the registry.
-  have size : reset.validators.data.size = s.validators.data.size := by
-    have one : justified.validators.data.size = s.validators.data.size :=
-      congrArg (·.data.size) (keeps (k := .justification) ⟨nofun, nofun, nofun, nofun, nofun, nofun⟩
-        justifiedOk)
-    have two : scored.validators.data.size = justified.validators.data.size :=
-      congrArg (·.data.size) (keeps (k := .inactivity) ⟨nofun, nofun, nofun, nofun, nofun, nofun⟩
-        scoredOk)
-    have three := (processRewardsAndPenalties_sameSizes
-      (EpochStage.action_cases.mp rewardedOk)).1
-    have four := (sameSizes_processRegistryUpdates (EpochStage.action_cases.mp registeredOk)).1
-    have five := (sameSizes_processSlashings (EpochStage.action_cases.mp slashedOk)).1
-    have six : reset.validators.data.size = slashed.validators.data.size :=
-      congrArg (·.data.size) (keeps (k := .eth1Reset) ⟨nofun, nofun, nofun, nofun, nofun, nofun⟩
-        resetOk)
-    omega
-  have atReset : ExitFarFrom n reset := .of_size (by omega)
-  -- Pending deposits append validators with no exit.
-  have atDeposited : ExitFarFrom n deposited := by
-    have edge := EpochStage.action_cases.mp depositedOk
-    simp only [EpochStage.Edge, electra, ↓reduceDIte] at edge
-    exact atReset.of_deposits edge
-  have atConsolidated : ExitFarFrom n consolidated :=
-    atDeposited.of_data (congrArg (·.data)
-      ((EpochStage.action_cases.mp consolidatedOk).validators_eq ⟨nofun, nofun, nofun⟩))
-  have atSettled : ExitFarFrom n settled :=
-    atConsolidated.of_data (congrArg (·.data) ((EpochTrace.records (by decide) between).1.trans
-      ((EpochStage.action_cases.mp paidOk).validators_eq ⟨nofun, nofun, nofun⟩)))
-  have atUpdated : ExitFarFrom n updated :=
-    atSettled.of_updates (EpochStage.action_cases.mp updatedOk)
-  -- The stages after the update keep the validators.
-  have same : t.validators = updated.validators := (EpochTrace.records (by decide) rest).1
-  exact atUpdated.of_data (congrArg (·.data) same)
-
-/-- From Electra, a step before Gloas leaves every validator that it creates with no exit epoch. -/
-private theorem ExitFarFrom.of_chainStep {a b : ForkedBeaconState preset}
-    (step : ChainStep config checks a b) (electra : .pectra ≤ a.fork)
-    (early : a.fork < .glamsterdam) : ExitFarFrom a.state.validators.data.size b.state := by
-  cases step with
-  | slot ok =>
-    obtain ⟨advanced, slotOk, upgrades⟩ := bind_ok_iff.mp ok
-    obtain ⟨run, rfl⟩ := advanceSlot_steps slotOk
-    obtain ⟨_, cachedEq⟩ := processSlot_ok run.cachedOk
-    have atEpoched : ExitFarFrom a.state.validators.data.size run.epoched := by
-      obtain ⟨_, epochedOk⟩ | ⟨_, same⟩ := epochIfLast_cases run.epochedOk
-      · exact ExitFarFrom.of_epoch electra epochedOk (by rw [cachedEq])
-      · rw [same]
-        exact .of_size (by rw [cachedEq])
-    have atAdvanced : ExitFarFrom a.state.validators.data.size run.result :=
-      atEpoched.of_data rfl
-    exact (processUpgrades_induction (config := config) (checks := checks)
-      (forked := ⟨a.fork, run.result⟩) (after := b)
-      (property := fun post => ExitFarFrom a.state.validators.data.size post.state ∧
-        .pectra ≤ post.fork)
-      (fun {pre post} kept ok =>
-        ⟨kept.1.of_data (upgradeNext_validators_of_electra kept.2 ok),
-          Nat.le_trans kept.2 (Nat.le_of_lt post.property)⟩)
-      ⟨atAdvanced, electra⟩ upgrades).1
-  | @block _ before after engine signed validate ok =>
-    -- The state after the block keeps its name, so the substitution below can replace it.
-    obtain ⟨blockRun, done⟩ := applySignedBlock_steps ok
-    have blockOk : processBlock config checks engine before signed.message = .ok after :=
-      done ▸ blockRun.processedOk
-    obtain ⟨input, last, started, operated, -, synced⟩ := processBlock_operationsInput blockOk
-    have same := OperationsInput.validators_eq early started
-    have fresh := processOperations_new_validator_epochs_unassigned operated
-    intro i v large found
-    have lastFound : last.validators.data[i]? = some v := by
-      split at synced
-      · obtain ⟨_, rfl⟩ := processSyncAggregate_eq synced
-        exact found
-      · cases synced
-        exact found
-    exact (fresh i v (by rw [same]; exact large) lastFound).2
-
-/-- Along a run from Electra, a validator can gain an exit epoch only through a departure charge.
+/-- Along a run before Gloas, a validator can gain an exit epoch only through a departure charge.
 
 The charge is at that exit epoch. -/
 theorem Run.charge_of_exit {x y : ForkedBeaconState preset}
-    (tail : Run config checks x y) (electra : .pectra ≤ x.fork) (early : y.fork < .glamsterdam)
+    (tail : Run config checks x y) (early : y.fork < .glamsterdam)
     (i : ℕ) (unset : ∀ v, x.state.validators.data[i]? = some v → v.exitEpoch = FAR_FUTURE_EPOCH)
     (v : Validator) (found : y.state.validators.data[i]? = some v)
     (assigned : v.exitEpoch ≠ FAR_FUTURE_EPOCH) :
@@ -2905,12 +2780,10 @@ theorem Run.charge_of_exit {x y : ForkedBeaconState preset}
       (fun z => i < z.state.validators.data.size)
       (Nat.not_lt.mpr (Array.getElem?_eq_none_iff.mp initial))
       (Array.getElem?_eq_some_iff.mp found).1
-    have electraM : .pectra ≤ m.fork := Nat.le_trans electra (fork_le_of_chainSteps pre.chainSteps)
-    have earlyM : m.fork < .glamsterdam := Nat.lt_of_le_of_lt step.chainStep.fork_le
-      (Nat.lt_of_le_of_lt (fork_le_of_chainSteps post.chainSteps) early)
+    have earlyN : n.fork < .glamsterdam :=
+      Nat.lt_of_le_of_lt (fork_le_of_chainSteps post.chainSteps) early
     have read := Array.getElem?_eq_getElem arrived
-    have pending := ExitFarFrom.of_chainStep step.chainStep electraM earlyM i _
-      (Nat.le_of_not_lt absent) read
+    have pending := (step.new_validators_unassigned earlyN i _ (Nat.le_of_not_lt absent) read).2
     obtain ⟨c, member, index, epoch⟩ :=
       post.departure_charge_of_assigned i _ v read found pending assigned
     exact ⟨c, by rw [Run.departureCharges_append]; exact List.mem_append_right _ member, index,
@@ -3975,7 +3848,7 @@ private theorem Ctx.inv_step {g x z y q p' m : ForkedBeaconState preset} {high :
     have same := processUpgrades_of_not_due (config := config) (checks := checks)
       (forked := ⟨q.fork, next⟩) (upgradeDue_of_not_first inside)
     exact fixed (by rw [Except.ok.inj (upgraded.symm.trans same)]; exact Nat.le_refl _)
-  obtain ⟨vr, br⟩ := mid_data (s := ⟨q.fork, next⟩) eQ upgraded
+  obtain ⟨vr, br⟩ := mid_data (s := ⟨q.fork, next⟩) (.inl eQ) upgraded
   have eN : .pectra ≤ p'.fork := Nat.le_trans eQ (Step.slot ok).chainStep.fork_le
   exact (hysteresis_of_advanceSlot c.bands advanced first).of_data vr br (fun v => by
     simp only [withdrawalMaxEffectiveBalance, eN, eQ, ite_true])
@@ -4300,7 +4173,7 @@ private theorem Ctx.floors {g x z y zz n : ForkedBeaconState preset} {high : ℕ
           (Nat.lt_of_le_of_lt (fork_le_of_chainSteps (Run.nil.snoc (Step.slot ok)).chainSteps)
             nEarly)
       have data := mid_data (config := config) (checks := checks) (s := ⟨q.fork, adv⟩)
-        (Nat.le_trans c.electra qFork) upgrades
+        (.inl (Nat.le_trans c.electra qFork)) upgrades
       subst hp
       obtain ⟨⟨val, found⟩, bound⟩ := step
       refine ⟨⟨val, ?_⟩, ?_⟩
@@ -4316,8 +4189,8 @@ private theorem Ctx.floors {g x z y zz n : ForkedBeaconState preset} {high : ℕ
     · exact runState _ pre0 .nil rfl
     · have zzFork : .pectra ≤ zz.fork := Nat.le_trans c.electra
         (Nat.le_trans (fork_le_of_chainSteps hz.chainSteps) (fork_le_of_chainSteps pre0.chainSteps))
-      have data := mid_data (config := config) (checks := checks) (s := ⟨zz.fork, adv⟩) zzFork
-        upgrades
+      have data := mid_data (config := config) (checks := checks) (s := ⟨zz.fork, adv⟩)
+        (.inl zzFork) upgrades
       obtain ⟨val, found, -⟩ := (pre0.snoc (Step.slot ok)).registryLifecycle.validators i v0 found0
       refine ⟨⟨val, ?_⟩, ?_⟩
       · simpa [data.1] using found
@@ -4505,7 +4378,8 @@ theorem Run.new_key_effective_floor {g x y : ForkedBeaconState preset}
     omega
   -- the balance floor along the climb, and the effective balance by hysteresis
   have nIn : i < z.state.validators.data.size := (Array.getElem?_eq_some_iff.mp found0).1
-  have hBal := Run.effective_floor_of_balance_floor (pre0.snoc (Step.slot ok)) nEarly electraZ
+  have hBal := Run.effective_floor_of_balance_floor (pre0.snoc (Step.slot ok)) nEarly
+    (.inl electraZ)
     (Nat.lt_of_lt_of_le (by norm_num) facts.incrementSize) i nIn
     (2 * preset.MAX_EFFECTIVE_BALANCE.toNat / 3 -
         preset.MAX_EFFECTIVE_BALANCE.toNat /

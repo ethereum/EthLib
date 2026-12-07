@@ -1269,17 +1269,6 @@ def floorPenaltyDebit (i : Nat) (event : BalanceEvent preset) : Nat :=
   penaltyDebit i event + if event.source = .sync then
     actualBalanceAt event.before i - actualBalanceAt event.after i else 0
 
-/-- Only payments from the pending-partial pass enter the withdrawal debit account. -/
-def floorPartialDebit (i : ValidatorIndex) (event : BalanceEvent preset) : Nat :=
-  if event.source = .withdrawals then
-    if electra : .pectra ≤ event.before.fork then
-      match getPendingPartialWithdrawals event.before.state electra
-          (event.before.state.nextWithdrawalIndex (Nat.le_trans (by decide) electra)) #[] with
-      | .ok (partials, _, _) => withdrawnFrom partials i
-      | .error _ => 0
-    else 0
-  else 0
-
 /-- Count recorded false-to-true changes, not a flag equivalence across unrecorded gaps. -/
 def floorSlash (i : Nat) (event : BalanceEvent preset) : Bool :=
   decide (event.source = .slashings) &&
@@ -1487,7 +1476,8 @@ private theorem floorPartialDebit_sweep {fork : Fork} {s : BeaconState preset fo
       withdrawnFrom partials i := by
     unfold floorPartialDebit
     dsimp only at source ⊢
-    simp only [source, ↓reduceIte]
+    have noGloas : ¬ .glamsterdam ≤ fork := Nat.not_le_of_lt early
+    simp only [source, noGloas, ↓reduceIte, ↓reduceDIte]
     by_cases electra : .pectra ≤ fork
     · simp only [electra, ↓reduceDIte] at partialOk ⊢
       rw [partialOk]
@@ -1496,11 +1486,12 @@ private theorem floorPartialDebit_sweep {fork : Fork} {s : BeaconState preset fo
   rw [paid, actual, partialPaid]
   exact floor
 
-/-- From Gloas, the mixed withdrawal event retains the same capped floor.
+/-- From Gloas, after a full parent, the mixed withdrawal event retains the same capped floor.
 
-The validator and every queued partial withdrawal lie in a registry of at most `2^40` entries. -/
+The validator lies in a registry of at most `2^40` entries. -/
 private theorem floorPartialDebit_sweep_gloas {fork : Fork} {s : BeaconState preset fork}
     (gloas : .glamsterdam ≤ fork) (capella : .shapella ≤ fork)
+    (full : isParentBlockFull s gloas = true)
     (expected : ExpectedWithdrawals) (computed : getExpectedWithdrawals s capella = .ok expected)
     (event : BalanceEvent preset) (source : event.source = .withdrawals)
     (before : event.before = ⟨fork, s⟩)
@@ -1522,9 +1513,8 @@ private theorem floorPartialDebit_sweep_gloas {fork : Fork} {s : BeaconState pre
   let balance := s.balances.data[i.toNat]
   have held : s.balances.data[i.toNat]? = some balance :=
     Array.getElem?_eq_some_iff.mpr ⟨insideBalance, rfl⟩
-  obtain ⟨partials, next, count, partialOk, floor⟩ :=
-    getExpectedWithdrawals_sweep_floor_gloas gloas computed matched
-      holds.partialWithdrawalsInside small found alive held
+  obtain ⟨builders, index, _, partials, _, _, buildersOk, partialOk, floor⟩ :=
+    getExpectedWithdrawals_sweep_floor_builders gloas computed small found alive held
   have actual : actualBalanceAt ⟨fork, s⟩ i.toNat = balance.toNat := by
     simp [actualBalanceAt, held]
   have partialPaid : floorPartialDebit i ⟨tag, ⟨fork, s⟩, finish, debit, credit⟩ =
@@ -1532,7 +1522,9 @@ private theorem floorPartialDebit_sweep_gloas {fork : Fork} {s : BeaconState pre
     have electra : .pectra ≤ fork := Nat.le_trans (by decide) gloas
     unfold floorPartialDebit
     dsimp only at source ⊢
-    simp only [source, electra, ↓reduceIte, ↓reduceDIte]
+    simp only [source, electra, gloas, full, ↓reduceIte, ↓reduceDIte]
+    rw [buildersOk]
+    dsimp only
     rw [partialOk]
   have notBuilder := isBuilderIndex_eq_false_of_lt (Nat.lt_of_lt_of_le inside small)
   rw [paid i notBuilder, actual, partialPaid]
@@ -1701,10 +1693,20 @@ private theorem withdrawal_site_floor {x y : ForkedBeaconState preset}
     dsimp only at before
     subst start
     by_cases gloas : .glamsterdam ≤ x.fork
-    · exact floorPartialDebit_sweep_gloas gloas capella expected computed
-        ⟨tag, ⟨x.fork, s⟩, finish, debit, credit⟩ source rfl (fun i named => paid i (.inr named))
-        i later foundAt waiting holdsAt
-        (Nat.le_trans sizeAt (small (Nat.le_trans gloas step.chainStep.fork_le)))
+    · cases full : isParentBlockFull s gloas
+      · -- After a parent without its payload, the event keeps every balance and debits nothing.
+        have kept := step.balanceEvents_withdrawals_parentEmpty holds replayed _ member source
+          gloas full i.toNat
+        have below := Nat.min_le_left
+          (actualBalanceAt ⟨x.fork, s⟩ i.toNat -
+            floorPartialDebit i ⟨tag, ⟨x.fork, s⟩, finish, debit, credit⟩)
+          (withdrawalMaxEffectiveBalance preset x.fork later).toNat
+        dsimp only at kept ⊢
+        omega
+      · exact floorPartialDebit_sweep_gloas gloas capella full expected computed
+          ⟨tag, ⟨x.fork, s⟩, finish, debit, credit⟩ source rfl
+          (fun i named => paid i (.inr named)) i later foundAt waiting holdsAt
+          (Nat.le_trans sizeAt (small (Nat.le_trans gloas step.chainStep.fork_le)))
     · exact floorPartialDebit_sweep (Nat.lt_of_not_le gloas) capella expected computed
         ⟨tag, ⟨x.fork, s⟩, finish, debit, credit⟩ source rfl
         (fun i => paid i (.inl (Nat.lt_of_not_le gloas))) i later foundAt waiting
