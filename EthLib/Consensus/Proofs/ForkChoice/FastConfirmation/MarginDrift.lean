@@ -447,12 +447,12 @@ private theorem score_sub_le {before after : BeaconState preset fork} {score sou
 
 The proposer score's rise follows from the active rise.
 
-Each state that the runs reach within four epochs keeps its registry within the preset's limit. -/
+Each position of each registry that the runs reach within four epochs fits a 64-bit index. -/
 theorem runDriftReserve_of_within {source : BeaconState preset fork} {fall rise : ℕ}
-    (within : ∀ state : BeaconState preset fork,
+    (indexable : ∀ state : BeaconState preset fork,
       Nonempty (Run config checks ⟨fork, source⟩ ⟨fork, state⟩) →
       (getCurrentEpoch state).toNat ≤ (getCurrentEpoch source).toNat + 4 →
-      state.RegistryWithinLimit)
+      state.RegistryIndexable)
     (falls : RunFallWithin (config := config) (checks := checks) (J := J) source fall)
     (rises : RunRiseWithin (config := config) (checks := checks) (J := J) source rise) :
     RunDriftReserve (config := config) (checks := checks) (J := J) source
@@ -461,8 +461,7 @@ theorem runDriftReserve_of_within {source : BeaconState preset fork} {fall rise 
   have fallLe := falls state run gap clean p honest
   have riseLe := rises state run gap clean
   have stakeLe := unslashedStake_le_add_activeRise
-    (BeaconState.RegistryWithinLimit.indexable (within source ⟨.nil⟩ (Nat.le_add_right _ _)))
-    (BeaconState.RegistryWithinLimit.indexable (within state run gap))
+    (indexable source ⟨.nil⟩ (Nat.le_add_right _ _)) (indexable state run gap)
     run.some.slashedPersistence
   have scoreLe := score_sub_le scoreOk sourceScoreOk (stakeLe.trans (Nat.add_le_add_left riseLe _))
   omega
@@ -660,22 +659,20 @@ theorem runRiseWithin_of_balanceRise {source : BeaconState preset fork} {rise : 
 
 The scheduled exits and activations are read from the source.
 
-Each state that the runs reach within four epochs keeps its registry within the preset's limit. -/
+Each position of each registry that the runs reach within four epochs fits a 64-bit index. -/
 theorem runDriftReserve_of_balances {source : BeaconState preset fork} {fall rise : ℕ}
     (lookahead : 4 ≤ preset.MAX_SEED_LOOKAHEAD.toNat)
-    (within : ∀ state : BeaconState preset fork,
+    (indexable : ∀ state : BeaconState preset fork,
       Nonempty (Run config checks ⟨fork, source⟩ ⟨fork, state⟩) →
       (getCurrentEpoch state).toNat ≤ (getCurrentEpoch source).toNat + 4 →
-      state.RegistryWithinLimit)
+      state.RegistryIndexable)
     (falls : RunBalanceFallWithin (config := config) (checks := checks) (J := J) source fall)
     (rises : RunBalanceRiseWithin (config := config) (checks := checks) (J := J) source rise) :
     RunDriftReserve (config := config) (checks := checks) (J := J) source
       (3 * (exitReserveWithin source 4 + fall) + (activationReserveWithin source 4 + rise) +
         scoreRiseBound preset config (activationReserveWithin source 4 + rise)) :=
-  runDriftReserve_of_within within
-    (runFallWithin_of_balanceFall lookahead
-      (BeaconState.RegistryWithinLimit.indexable (within source ⟨.nil⟩ (Nat.le_add_right _ _)))
-      falls)
+  runDriftReserve_of_within indexable
+    (runFallWithin_of_balanceFall lookahead (indexable source ⟨.nil⟩ (Nat.le_add_right _ _)) falls)
     (runRiseWithin_of_balanceRise lookahead rises)
 
 end EthLib.Consensus.Models.Network
