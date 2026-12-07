@@ -4,9 +4,9 @@ public import EthLib.Consensus.Proofs.Transition.PaymentReleaseRun
 public import EthLib.Consensus.Proofs.Transition.Trace
 
 /-!
-# Proofs: along a run from genesis, the debts of builders name builders of the registry
+# Proofs: along a run from genesis, each queued builder withdrawal names a builder
 
-From Gloas the facts on the payments hold at each step of a chain, across the upgrade to Heze.
+Each step of a chain keeps the facts on the payments, through the upgrades to Gloas and to Heze.
 
 So each queued builder withdrawal of a state of a run from genesis names a builder.
 
@@ -81,31 +81,13 @@ theorem ChainStep.buildersGrowAcross {forked after : ForkedBeaconState preset}
 def ForkedPaymentFacts (forked : ForkedBeaconState preset) : Prop :=
   ∀ gloas : .glamsterdam ≤ forked.fork, PaymentFacts forked.state gloas
 
-/-- An upgrade keeps the facts on the payments. -/
-private theorem ForkedPaymentFacts.upgradeNext {pre : ForkedBeaconState preset}
-    {post : {post : ForkedBeaconState preset // pre.fork < post.fork}}
-    (holds : ForkedPaymentFacts pre)
-    (computed : Consensus.upgradeNext config checks pre = .ok post) :
-    ForkedPaymentFacts post.val := by
-  obtain ⟨fork, state⟩ := pre
-  cases fork <;>
-    simp only [Consensus.upgradeNext, bind_ok_iff, pure, Except.pure, Except.ok.injEq, throw,
-      throwThe, MonadExceptOf.throw, reduceCtorEq] at computed
-  -- Only the upgrades to Gloas and to Heze reach a fork that has builders.
-  all_goals first
-    | (subst computed; intro gloas; dsimp only at gloas; exact absurd gloas (by decide))
-    | (obtain ⟨_, upgraded, rfl⟩ := computed
-       first
-        | (intro gloas; dsimp only at gloas; exact absurd gloas (by decide))
-        | exact fun _ => paymentFacts_upgradeToGloas upgraded
-        | exact fun _ => (holds (Nat.le_refl _)).upgradeToHeze upgraded)
-
 /-- The upgrades due at a slot keep the facts on the payments. -/
 theorem ForkedPaymentFacts.processUpgrades {forked after : ForkedBeaconState preset}
     (holds : ForkedPaymentFacts forked)
     (computed : Consensus.processUpgrades config checks forked = .ok after) :
     ForkedPaymentFacts after :=
-  processUpgrades_induction (fun held stepOk => held.upgradeNext stepOk) holds computed
+  processUpgrades_fromGloas (property := fun _ state gloas => PaymentFacts state gloas)
+    paymentFacts_upgradeToGloas (fun held upgraded => held.upgradeToHeze upgraded) holds computed
 
 /-- With a positive quorum, one slot keeps the facts on the payments, with its upgrades. -/
 theorem ForkedPaymentFacts.advanceSlotAcross (positive : preset.PaymentQuorumPositive)
@@ -134,7 +116,7 @@ theorem ForkedPaymentFacts.chainStep (positive : preset.PaymentQuorumPositive)
     exact fun gloas => (holds gloas).processBlock positive twoSlots (validatorsFit gloas)
       (buildersFit gloas) (applySignedBlock_ok applied).2.1
 
-/-- Along a run from genesis, each state from Gloas has the facts on the payments.
+/-- The last state of a run from genesis has the facts on the payments, from Gloas.
 
 The preset needs a positive payment quorum and at least two slots in an epoch.
 
@@ -164,14 +146,13 @@ theorem Run.paymentFacts (positive : preset.PaymentQuorumPositive)
 The preset needs a positive payment quorum and at least two slots in an epoch.
 
 Each registry of the state must hold at most 2^40 entries. -/
-theorem reachable_builderWithdrawal_lt (positive : preset.PaymentQuorumPositive)
+theorem reachable_builderWithdrawalsInside (positive : preset.PaymentQuorumPositive)
     (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat) {g x : ForkedBeaconState preset}
     (genesis : Genesis config checks g) (run : Run config checks g x)
     (gloas : .glamsterdam ≤ x.fork) (validatorsFit : x.state.validators.data.size ≤ 2 ^ 40)
     (buildersFit : (x.state.builders gloas).data.size ≤ 2 ^ 40) :
-    ∀ pending ∈ (x.state.builderPendingWithdrawals gloas).data,
-      pending.builderIndex.toNat < (x.state.builders gloas).data.size :=
+    BuilderWithdrawalsInside x.state gloas :=
   (run.paymentFacts positive twoSlots genesis (fun _ => validatorsFit) (fun _ => buildersFit)
-    gloas).withdrawal_builderIndex_lt
+    gloas).builderWithdrawalsInside
 
 end EthLib.Consensus

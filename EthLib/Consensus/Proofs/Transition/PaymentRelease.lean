@@ -120,25 +120,15 @@ theorem openWithdrawal_amount_pos {gloas : .glamsterdam ≤ fork} {slot : Slot}
     dsimp only
     rw [ite_eq_left_of_eq_true _ _ (eq_true valued)]
     exact valued
-  -- Off the window, or at a payment with no amount, the withdrawal is that of the latest bid.
+  -- On the late path, the withdrawal is that of the payment when it has an amount.
+  --
+  -- Otherwise it is that of the latest bid, whose value is positive.
   · split
     · dsimp only
       split
       · assumption
       · exact valued
     · exact valued
-
-/-- A release keeps each queued builder withdrawal funded. -/
-theorem PaymentRelease.queuedFunded {gloas : .glamsterdam ≤ fork} {released : List Slot}
-    (release : PaymentRelease state after gloas released)
-    (funded : QueuedWithdrawalsFunded state gloas) : QueuedWithdrawalsFunded after gloas := by
-  intro pending member
-  have listed := Array.mem_def.mp member
-  rw [release.queue] at listed
-  rcases List.mem_append.mp listed with old | new
-  · exact funded pending (Array.mem_def.mpr old)
-  · obtain ⟨slot, paid, rfl⟩ := List.mem_map.mp new
-    exact openWithdrawal_amount_pos (release.opened slot paid)
 
 /-- The withdrawal of the latest bid reads only the latest bid. -/
 theorem latestBidWithdrawal_congr {gloas : .glamsterdam ≤ fork}

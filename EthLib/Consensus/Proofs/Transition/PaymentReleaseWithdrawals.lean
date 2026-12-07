@@ -64,10 +64,9 @@ theorem PaymentStep.queuedFunded {gloas : .glamsterdam ≤ fork} {released : Lis
     (funded : QueuedWithdrawalsFunded state gloas) : QueuedWithdrawalsFunded after gloas := by
   intro pending member
   obtain ⟨count, queue⟩ := step.queue
-  have listed := Array.mem_def.mp member
-  rw [queue] at listed
-  rcases List.mem_append.mp (List.mem_of_mem_drop listed) with old | new
-  · exact funded pending (Array.mem_def.mpr old)
+  rw [queue] at member
+  rcases List.mem_append.mp (List.mem_of_mem_drop member) with old | new
+  · exact funded pending old
   · obtain ⟨slot, paid, rfl⟩ := List.mem_map.mp new
     exact openWithdrawal_amount_pos (step.opened slot paid)
 

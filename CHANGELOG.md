@@ -13,13 +13,15 @@ Not yet released.
   The payload of the parent runs first, and its switches only lower balances (`consolidationRequest_balance`, new and public, formerly a private lemma of `IntervalBounds.lean`).
   `funding_block_events_gloas` (`IntervalFunding.lean`) states that the deposit events of such a block carry no credit.
 
-- In Lean, `EthLib.Consensus.PaymentFacts.withdrawal_builderIndex_lt` (`Consensus/Proofs/Transition/PaymentReleaseRun.lean`) shows that each queued builder withdrawal names a builder of the registry, whatever its amount.
-  `QueuedWithdrawalsFunded` (`Consensus/Proofs/Transition/BuilderDebt.lean`) says that each queued builder withdrawal has an amount, and `PaymentFacts` holds it as the field `queued`.
-  `openWithdrawal_amount_pos`, `PaymentRelease.queuedFunded` and `PaymentStep.queuedFunded` show that each step queues only withdrawals with an amount.
-  `BuilderDebtCovered.lt_of_owed` shows that an index that owes an amount, or has a value reserved, names a builder of the registry.
-  `BuilderDebtCovered.withdrawal_builderIndex_lt` and `BuilderDebtCovered.withdrawals_builderIndex_lt` read it for a queued withdrawal.
-  In `Consensus/Proofs/Transition/PaymentFactsRun.lean`, `ForkedPaymentFacts.chainStep` carries the facts on the payments across one step of a chain, with the upgrades to Gloas and to Heze.
-  `Run.paymentFacts` gives them for each state of a run from genesis, and `reachable_builderWithdrawal_lt` states the bound on the builder index there.
+- In Lean, `PaymentFacts.builderWithdrawalsInside` (`Consensus/Proofs/Transition/PaymentReleaseRun.lean`) shows that each queued builder withdrawal names a builder of the registry.
+  `QueuedWithdrawalsFunded` (`Consensus/Proofs/Transition/BuilderDebt.lean`) says that each queued builder withdrawal has a positive amount, and `PaymentFacts` holds it as the field `queued`.
+  `openWithdrawal_amount_pos` and `PaymentStep.queuedFunded` show that each step queues only withdrawals of positive amounts.
+  `builderIndex_lt_of_balance_pos` shows that an index with a positive balance names a builder of the registry.
+  `withdrawal_builderIndex_lt_of_covered` reads it for a queued withdrawal of a positive amount, when each balance covers its debt, and `BuilderDebtCovered.builderWithdrawalsInside` for every queued withdrawal.
+  `processUpgrades_fromGloas` (`Consensus/Proofs/Transition/BuilderDebtBlock.lean`) shows that the upgrades due at a slot keep a property of the states from Gloas that the upgrades to Gloas and to Heze keep.
+  In `Consensus/Proofs/Transition/PaymentFactsRun.lean`, `ForkedPaymentFacts` states the facts on the payments for a state of any fork, and `ForkedPaymentFacts.processUpgrades` and `ForkedPaymentFacts.advanceSlotAcross` carry them across the upgrades due at a slot and across one slot.
+  `ForkedPaymentFacts.chainStep` carries them across one step of a chain, with the upgrades to Gloas and to Heze.
+  `Run.paymentFacts` gives them for the last state of a run from genesis, and `reachable_builderWithdrawalsInside` states the bound on the builder index there.
   `ChainStep.buildersGrowAcross` shows that a step of a chain never shrinks the registry of builders, across forks.
   The run-level theorems take a positive payment quorum and at least two slots in an epoch.
   Each registry of the last state must hold at most 2^40 entries.
@@ -2201,11 +2203,12 @@ Not yet released.
   `funding_slot_of`, `funding_epoch_of` and `funding_before_of` (`FundingSlot.lean`, `FundingEpoch.lean`) take any cap in place of the activation and exit cap and drop the hypothesis that the fork is before Gloas; the slashings bound of `funding_before_of` may also use that the registry keeps its size.
   `funding_epoch_prefix` drops the same hypothesis, and `funding_deposit_run_rate` and `funding_deposit_capacity_rate` drop it too, their churn bound taking that the step starts at a fork at most that of the end of the run.
 
-- In Lean, `PaymentFacts` (`Consensus/Proofs/Transition/PaymentReleaseRun.lean`) gains the field `queued`, that each queued builder withdrawal has an amount.
+- In Lean, `PaymentFacts` (`Consensus/Proofs/Transition/PaymentReleaseRun.lean`) gains the field `queued`, that each queued builder withdrawal has a positive amount.
   A caller that builds one with the anonymous constructor adds it as the last field.
-  `amount_le_owedBy` moves from `Consensus/Proofs/Transition/BuilderDebtWithdrawals.lean` to `Consensus/Proofs/Transition/BuilderDebt.lean`, which that module imports.
+  `amount_le_owedBy` moves from `Consensus/Proofs/Transition/BuilderDebtWithdrawals.lean` to `Consensus/Proofs/Builders.lean`, and `BuilderWithdrawalsInside` from `Consensus/Proofs/Transition/WithdrawalsPass.lean` to `Consensus/Proofs/Transition/BuilderDebt.lean`.
+  Both old modules import the new ones, so their importers still see the two declarations.
 
-- In Lean, `Invariant.withdrawalsReady` (`Consensus/Proofs/Transition/WithdrawalsPass.lean`) takes `QueuedWithdrawalsFunded`, that each queued builder withdrawal has an amount, in place of `BuilderWithdrawalsInside`.
+- In Lean, `Invariant.withdrawalsReady` (`Consensus/Proofs/Transition/WithdrawalsPass.lean`) takes `QueuedWithdrawalsFunded`, that each queued builder withdrawal has a positive amount, in place of `BuilderWithdrawalsInside`.
   It derives from that fact and `BuilderDebtCovered` that each queued builder withdrawal names a builder of the registry.
   Migration: a caller that holds `PaymentFacts` passes its field `queued`; a caller that holds only `BuilderWithdrawalsInside` builds `WithdrawalsReady` with the anonymous constructor.
 

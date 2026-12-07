@@ -67,9 +67,10 @@ private theorem BuilderDebtSettled.alias {gloas : .glamsterdam ≤ fork}
   by_cases inside : pending.builderIndex.toNat < 2 ^ 40
   · exact .inl ((convertBuilderIndexToValidatorIndex_inj inside small).mp same)
   · right
-    have none : builderBalance state gloas pending.builderIndex = 0 := by
-      simp [builderBalance, Array.getElem?_eq_none (by omega :
-        (state.builders gloas).data.size ≤ pending.builderIndex.toNat)]
+    have none : builderBalance state gloas pending.builderIndex = 0 :=
+      Nat.eq_zero_of_not_pos fun positive => by
+        have := builderIndex_lt_of_balance_pos positive
+        omega
     have covered := holds.covered pending.builderIndex
     have := amount_le_owedBy member
     unfold pendingBuilderTotal at covered

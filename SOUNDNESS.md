@@ -6285,7 +6285,7 @@ From Gloas it also needs the conditions of the honest block of Gloas.
 - The completed block must have a sized body, its withdrawals must pass after the parent payload and the header, and the state after it must be sized, so that the body and that state have roots; these are assumptions.
   `withdraws_of_ready` (`Consensus/Proofs/Transition/WithdrawalsPass.lean`) discharges the assumption on the withdrawals from conditions on the state before the block, when the parent payload carries no request, which the honest block already requires, and the registry is not empty, since it holds the proposer; without a full parent the withdrawal step does nothing.
   The invariant of the transition gives four of the conditions and `BuilderDebtCovered` one, and the preset must meet `Preset.WithdrawalsFit`, as mainnet and minimal do.
-  With `QueuedWithdrawalsFunded`, that each queued builder withdrawal has an amount, `BuilderDebtCovered` also gives that each names a builder of the registry.
+  With `QueuedWithdrawalsFunded`, that each queued builder withdrawal has a positive amount, `BuilderDebtCovered` also gives that each names a builder of the registry.
   `Run.paymentFacts` (`Consensus/Proofs/Transition/PaymentFactsRun.lean`) proves both facts along a run from genesis.
   It needs a positive payment quorum, at least two slots in an epoch and at most 2^40 entries in each registry of the last state.
   The others are assumptions with no proof of preservation yet: each registry has at most 2^40 entries, the next withdrawal index leaves room for one payload, and the queue of partial withdrawals has fewer than 2^64 entries.
@@ -9877,12 +9877,12 @@ The quorum is read on the state that the epoch transition reaches before its ste
 A bid whose payment a slashing cancels may still be paid by the late path of the bid, and then the run releases it once.
 
 The same facts bound the builder index of each queued withdrawal.
-A step queues only the withdrawal of an open payment, which has an amount, so each queued withdrawal of the builders has an amount (`QueuedWithdrawalsFunded`, the fifth fact of `PaymentFacts`).
+A step queues only the withdrawal of an open payment, which has a positive amount, so each queued withdrawal of the builders has one (`QueuedWithdrawalsFunded`, the fifth fact of `PaymentFacts`).
 The balance of its builder covers that amount, and an index past the registry has no balance.
-So the withdrawal names a builder of the registry (`PaymentFacts.withdrawal_builderIndex_lt`).
-`ForkedPaymentFacts.chainStep` (`Consensus/Proofs/Transition/PaymentFactsRun.lean`) carries the facts across one step of a chain, with the upgrades to Gloas and to Heze.
-`Run.paymentFacts` gives them for each state of a run from genesis, and `reachable_builderWithdrawal_lt` states the bound on the index there.
-These theorems take the same positive quorum and two slots in an epoch, and at most 2^40 entries in each registry of the last state.
+So the withdrawal names a builder of the registry (`PaymentFacts.builderWithdrawalsInside`).
+Unlike the runs of payment steps, the facts themselves cross forks: `ForkedPaymentFacts.chainStep` (`Consensus/Proofs/Transition/PaymentFactsRun.lean`) carries them across one step of a chain, with the upgrades to Gloas and to Heze.
+`Run.paymentFacts` gives them for the last state of a run from genesis, and `reachable_builderWithdrawalsInside` states the bound on the index there.
+These theorems take the same positive quorum and at least two slots in an epoch, and at most 2^40 entries in each registry of the last state.
 
 `processSlotsAcross_exists_ok_of_run` (`Proofs/Transition/Totality/Run.lean`) puts these steps together: from a bounded state, every slot advance within a horizon succeeds.
 The advance applies no block, so the theorem covers a run of empty slots, with the upgrades on the way.

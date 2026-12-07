@@ -47,7 +47,7 @@ structure PaymentFacts (state : BeaconState preset fork) (gloas : .glamsterdam �
   genesis : GenesisFirstHalfEmpty state gloas
   -- A latest bid with a value is at the slot of the latest block.
   bidAt : ValuedBidAtLatestBlock state gloas
-  -- Each queued builder withdrawal has an amount.
+  -- Each queued builder withdrawal has a positive amount.
   queued : QueuedWithdrawalsFunded state gloas
 
 /-- The upgrade to Gloas starts with the facts on the payments. -/
@@ -83,9 +83,9 @@ theorem PaymentFacts.advanceSlot (positive : preset.PaymentQuorumPositive)
     GenesisFirstHalfEmpty.advanceSlot holds.genesis computed,
     ValuedBidAtLatestBlock.advanceSlot holds.bidAt computed, by
       -- A slot queues only the withdrawals of open payments.
-      obtain ⟨_, release, -⟩ := advanceSlot_release positive holds.covered.parentFresh
+      obtain ⟨_, release, closes, -⟩ := advanceSlot_release positive holds.covered.parentFresh
         holds.funded holds.genesis computed
-      exact release.queuedFunded holds.queued⟩
+      exact (PaymentStep.of_release release closes).queuedFunded holds.queued⟩
 
 /-- From Gloas, a block keeps the facts on the payments.
 
@@ -110,13 +110,10 @@ theorem PaymentFacts.processBlock (positive : preset.PaymentQuorumPositive)
       exact step.queuedFunded holds.queued⟩
 
 /-- With the facts on the payments, each queued builder withdrawal names a builder of the registry.
-
-The amount of the withdrawal may be any amount. -/
-theorem PaymentFacts.withdrawal_builderIndex_lt {gloas : .glamsterdam ≤ fork}
-    (holds : PaymentFacts state gloas) :
-    ∀ pending ∈ (state.builderPendingWithdrawals gloas).data,
-      pending.builderIndex.toNat < (state.builders gloas).data.size :=
-  holds.covered.withdrawals_builderIndex_lt holds.queued
+-/
+theorem PaymentFacts.builderWithdrawalsInside {gloas : .glamsterdam ≤ fork}
+    (holds : PaymentFacts state gloas) : BuilderWithdrawalsInside state gloas :=
+  holds.covered.builderWithdrawalsInside holds.queued
 
 /-! ## Runs of steps -/
 
