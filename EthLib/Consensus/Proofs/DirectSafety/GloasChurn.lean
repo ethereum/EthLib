@@ -69,17 +69,6 @@ def consolidationChurnFor (preset : Preset) (config : Config) (gloas : Bool) (to
     max (consolidationChurn preset config total) (gloasConsolidationChurn preset config total)
   else consolidationChurn preset config total
 
-/-- The most that the pending deposits take in one epoch, with or without Gloas.
-
-Without Gloas it is the cap of the activation and exit churn.
-
-With Gloas it is also at least the cap of the activation churn of EIP-8061. -/
-def depositCapFor (config : Config) (gloas : Bool) : Nat :=
-  if gloas then
-    max config.MAX_PER_EPOCH_ACTIVATION_EXIT_CHURN_LIMIT.toNat
-      config.MAX_PER_EPOCH_ACTIVATION_CHURN_LIMIT_GLOAS.toNat
-  else config.MAX_PER_EPOCH_ACTIVATION_EXIT_CHURN_LIMIT.toNat
-
 /-- A cap on the exit churn at active stakes up to `T`, with or without Gloas.
 
 Without Gloas it is the cap of the activation and exit churn, whatever the stake.
@@ -98,10 +87,6 @@ def exitCapFor (preset : Preset) (config : Config) (gloas : Bool) (total : Nat) 
 @[simp] theorem consolidationChurnFor_false (total : Nat) :
     consolidationChurnFor preset config false total = consolidationChurn preset config total :=
   rfl
-
-/-- Without Gloas, the deposit cap is the cap of the activation and exit churn. -/
-@[simp] theorem depositCapFor_false :
-    depositCapFor config false = config.MAX_PER_EPOCH_ACTIVATION_EXIT_CHURN_LIMIT.toNat := rfl
 
 /-- Without Gloas, the exit cap is the cap of the activation and exit churn. -/
 @[simp] theorem exitCapFor_false (total : Nat) :
@@ -302,34 +287,6 @@ theorem consolidationChurnLimit_le_consolidationChurnFor {fork : Fork}
   · -- Before Gloas the churn is that of Electra, at most the envelope without the flag.
     exact (Internal.consolidationChurnLimit_le (Nat.lt_of_not_ge late) read computed).trans
       (consolidationChurnFor_false_le gloas _)
-
-/-- A state's deposit churn is at most the deposit cap.
-
-The flag must be set from Gloas on. -/
-theorem depositChurnLimit_le_depositCapFor {fork : Fork} {s : BeaconState preset fork}
-    {gloas : Bool} (flag : gloas = false → fork < .glamsterdam) {rate : Gwei}
-    (computed : depositChurnLimit config s = .ok rate) :
-    rate.toNat ≤ depositCapFor config gloas := by
-  by_cases late : .glamsterdam ≤ fork
-  · -- From Gloas the churn is capped by the activation cap of EIP-8061, and the flag is set.
-    cases gloas
-    · exact absurd (flag rfl) (Nat.not_lt_of_le late)
-    · rw [depositChurnLimit_of_gloas late] at computed
-      simp only [getActivationChurnLimit, bind_ok_iff, pure, Except.pure, Except.ok.injEq]
-        at computed
-      obtain ⟨_, -, rfl⟩ := computed
-      rw [UInt64.toNat_min]
-      exact (min_le_left _ _).trans (le_max_right _ _)
-  · -- Before Gloas it is capped by the activation and exit cap.
-    rw [depositChurnLimit_of_lt (Nat.lt_of_not_ge late)] at computed
-    simp only [getActivationExitChurnLimit, bind_ok_iff, pure, Except.pure, Except.ok.injEq]
-      at computed
-    obtain ⟨_, -, rfl⟩ := computed
-    rw [UInt64.toNat_min]
-    refine (min_le_left _ _).trans ?_
-    cases gloas
-    · exact Nat.le_refl _
-    · exact le_max_left _ _
 
 /-- A state's deposit churn is at most the exit churn envelope of its total active balance.
 

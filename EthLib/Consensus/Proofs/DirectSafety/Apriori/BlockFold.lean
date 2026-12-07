@@ -887,12 +887,12 @@ private theorem depositExits_proved {g x y : ForkedBeaconState preset}
           ((List.range (driftHorizon x high + 1)).map
             (exitFlowAt (config := config) x high)).sum := by
   obtain ⟨genesis, parameters, caps, aligned, early, endEpoch, guard⟩ := id supported
-  have bound := funding_deposit_run_rate shared tail genesis early high endEpoch events replayed
+  have bound := funding_deposit_run_rate shared tail genesis high endEpoch events replayed
     (fun e => exitFlowAt (config := config) x high (e - (getCurrentEpoch x.state).toNat))
-    (fun pre _ _ aEarly aEpoch cached reset churn validators slot trace churnOk =>
+    (fun pre _ _ aFork aEpoch cached reset churn validators slot trace churnOk =>
       deposit_churn_le_exits shared pre high
-        ⟨genesis, parameters, caps, aligned, aEarly, aEpoch, guard⟩ twoSlots electra cached reset
-        churn validators slot trace churnOk)
+        ⟨genesis, parameters, caps, aligned, Nat.lt_of_le_of_lt aFork early, aEpoch, guard⟩
+        twoSlots electra cached reset churn validators slot trace churnOk)
   simp only [Nat.add_sub_cancel_left] at bound
   have count : (getCurrentEpoch y.state).toNat - (getCurrentEpoch x.state).toNat ≤
       driftHorizon x high + 1 := by
