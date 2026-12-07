@@ -110,7 +110,7 @@ variable {store : Store preset fork} {first second : BeaconState preset fork}
 
 /-- A supporter is a validator of the registry that is active, not slashed and counted. -/
 private theorem mem_supportersOf_iff {state : BeaconState preset fork} {node : ForkChoiceNode}
-    {v : ValidatorIndex} (within : state.RegistryWithinLimit) :
+    {v : ValidatorIndex} (indexable : state.RegistryIndexable) :
     v ∈ store.supportersOf state node ↔
       ∃ validator, state.validators.data[v.toNat]? = some validator ∧
       isActiveValidator validator (getCurrentEpoch state) = true ∧ validator.slashed = false ∧
@@ -121,11 +121,11 @@ private theorem mem_supportersOf_iff {state : BeaconState preset fork} {node : F
     simp only [supportersOf, List.mem_toFinset, List.mem_map, List.mem_filter] at member
     obtain ⟨⟨index, gwei⟩, ⟨inside, -⟩, rfl⟩ := member
     obtain ⟨validator, found, active, slashed⟩ :=
-      (mem_unslashedActiveBalances_iff within).mp (List.mem_map.mpr ⟨_, inside, rfl⟩)
+      (mem_unslashedActiveBalances_iff indexable).mp (List.mem_map.mpr ⟨_, inside, rfl⟩)
     exact ⟨validator, found, active, slashed, counts⟩
   · rintro ⟨validator, found, active, slashed, counts⟩
     obtain ⟨⟨index, gwei⟩, inside, same⟩ := List.mem_map.mp
-      ((mem_unslashedActiveBalances_iff within).mpr ⟨validator, found, active, slashed⟩)
+      ((mem_unslashedActiveBalances_iff indexable).mpr ⟨validator, found, active, slashed⟩)
     simp only at same
     subst same
     simp only [supportersOf, List.mem_toFinset, List.mem_map, List.mem_filter]
@@ -133,9 +133,9 @@ private theorem mem_supportersOf_iff {state : BeaconState preset fork} {node : F
 
 /-- The honest supporters of a node weigh the same in two states that agree with one reference.
 
-The registries of both states must stay within the limit of the preset. -/
+Each position of both registries must fit a 64-bit index. -/
 theorem stake_honest_supportersOf_eq_of_staticPair [DecidablePred (· ∈ J)]
-    (withinFirst : first.RegistryWithinLimit) (withinSecond : second.RegistryWithinLimit)
+    (indexableFirst : first.RegistryIndexable) (indexableSecond : second.RegistryIndexable)
     (staticFirst : StaticPair J ref first) (staticSecond : StaticPair J ref second)
     (node : ForkChoiceNode) :
     stake (fun v => balanceAt first v.toNat) {v ∈ store.supportersOf first node | v ∈ J} =
@@ -147,7 +147,7 @@ theorem stake_honest_supportersOf_eq_of_staticPair [DecidablePred (· ∈ J)]
     intro hv
     obtain ⟨a, b, fa, fb, sa, sb, aa, ab, -⟩ := staticFirst.honest v hv
     obtain ⟨c, d, fc, fd, sc, sd, ac, ad, -⟩ := staticSecond.honest v hv
-    rw [mem_supportersOf_iff withinFirst, mem_supportersOf_iff withinSecond]
+    rw [mem_supportersOf_iff indexableFirst, mem_supportersOf_iff indexableSecond]
     simp only [fa, fc, Option.some.injEq, exists_eq_left', sa, aa, sc, ac]
   rw [same]
   exact (stake_eq_of_staticPair staticFirst _ fun v hv => (Finset.mem_filter.mp hv).2).trans
@@ -155,22 +155,22 @@ theorem stake_honest_supportersOf_eq_of_staticPair [DecidablePred (· ∈ J)]
 
 /-- The supporters of a node in a state weigh at most its supporters in the reference.
 
-The registries of both states must stay within the limit of the preset. -/
-theorem stake_supportersOf_le_of_staticPair (within : state.RegistryWithinLimit)
-    (withinRef : ref.RegistryWithinLimit) (static : StaticPair J ref state)
+Each position of both registries must fit a 64-bit index. -/
+theorem stake_supportersOf_le_of_staticPair (indexable : state.RegistryIndexable)
+    (indexableRef : ref.RegistryIndexable) (static : StaticPair J ref state)
     (node : ForkChoiceNode) :
     stake (fun v => balanceAt state v.toNat) (store.supportersOf state node) ≤
       stake (fun v => balanceAt ref v.toNat) (store.supportersOf ref node) := by
   have subset : store.supportersOf state node ⊆ store.supportersOf ref node := by
     intro v member
     obtain ⟨validator, found, active, slashed, counts⟩ :=
-      (mem_supportersOf_iff within).mp member
+      (mem_supportersOf_iff indexable).mp member
     by_cases hv : v ∈ J
     · obtain ⟨a, b, fa, fb, sa, sb, aa, ab, -⟩ := static.honest v hv
-      rw [mem_supportersOf_iff withinRef]
+      rw [mem_supportersOf_iff indexableRef]
       exact ⟨b, fb, ab, sb, counts⟩
     · obtain ⟨b, fb, sb, ab⟩ := static.byzantine v hv validator found slashed active
-      rw [mem_supportersOf_iff withinRef]
+      rw [mem_supportersOf_iff indexableRef]
       exact ⟨b, fb, ab, sb, counts⟩
   exact (show stake _ _ ≤ stake _ _ from
     Finset.sum_le_sum fun v _ => static.balance_le v.toNat).trans

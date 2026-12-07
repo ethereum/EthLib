@@ -546,7 +546,7 @@ private theorem caller_margin_sets {checks : SignatureChecks}
     (descends : store.isAncestor ⟨head, .pending⟩ ⟨root, .pending⟩ = .ok true)
     (near : (computeEpochAtSlot preset slot).toNat ≤
       (computeEpochAtSlot preset parent.slot).toNat + 1)
-    (registry : source.RegistryWithinLimit) (aligned : EffectiveBalancesAligned source)
+    (indexable : source.RegistryIndexable) (aligned : EffectiveBalancesAligned source)
     (increment : preset.EFFECTIVE_BALANCE_INCREMENT.toNat % 100 = 0)
     (supportOk : store.scoreFromTally (store.tallyVotes source) ⟨root, .pending⟩ = .ok support)
     (adversaryOk : store.getAdversarialWeight config head source root = .ok adversary) :
@@ -583,7 +583,7 @@ private theorem caller_margin_sets {checks : SignatureChecks}
       fun v member => Store.mem_activeMembers.mp member) whole
   rw [← equivocators] at cover
   refine ⟨start, participants, store.equivocatorsOf source participants, firstLe, ?_,
-    participantsOk, (Store.stake_supportersOf registry supportOk).symm, ?_,
+    participantsOk, (Store.stake_supportersOf indexable supportOk).symm, ?_,
     Store.equivocatorsOf_subset_activeMembers, ?_, Store.disjoint_supportersOf_equivocatorsOf,
     cover⟩
   · by_cases ordered : start ≤ last
@@ -598,7 +598,7 @@ private theorem caller_margin_sets {checks : SignatureChecks}
       simp [Store.activeMembers]
   · intro v supporter
     rw [Store.activeMembers, Finset.mem_filter, List.mem_toFinset, Std.TreeSet.mem_toList]
-    exact ⟨inRange v supporter, Store.isActiveAt_of_mem_supportersOf registry supporter⟩
+    exact ⟨inRange v supporter, Store.isActiveAt_of_mem_supportersOf indexable supporter⟩
   · intro v member
     exact (Finset.mem_filter.mp member).2
 
@@ -2420,7 +2420,7 @@ public theorem Execution.source_surplus_or_historical_evidence_with [DecidablePr
       .ok maximum)
     (parentParticipantsOk : ((e.world n).state u).getCommitteesBetweenSlots head first
       beforeBlock = .ok parentParticipants)
-    {shift : ℕ} {support discount adversary : Gwei} (registry : source.RegistryWithinLimit)
+    {shift : ℕ} {support discount adversary : Gwei} (registry : source.RegistryIndexable)
     (aligned : EffectiveBalancesAligned source)
     (increment : preset.EFFECTIVE_BALANCE_INCREMENT.toNat % 100 = 0)
     (supportOk : ((e.world n).state u).scoreFromTally (((e.world n).state u).tallyVotes source)
@@ -2849,7 +2849,7 @@ public theorem Execution.source_surplus_or_historical_evidence [DecidablePred (�
       .ok maximum)
     (parentParticipantsOk : ((e.world n).state u).getCommitteesBetweenSlots head first
       beforeBlock = .ok parentParticipants)
-    {shift : ℕ} {support discount adversary : Gwei} (registry : source.RegistryWithinLimit)
+    {shift : ℕ} {support discount adversary : Gwei} (registry : source.RegistryIndexable)
     (aligned : EffectiveBalancesAligned source)
     (increment : preset.EFFECTIVE_BALANCE_INCREMENT.toNat % 100 = 0)
     (supportOk : ((e.world n).state u).scoreFromTally (((e.world n).state u).tallyVotes source)
@@ -2964,7 +2964,7 @@ public theorem Execution.honest_vote_of_caller_margin [DecidablePred (· ∈ J)]
     (firstOk : addChecked parent.slot 1 = .ok first) (lastOk : subChecked slot 1 = .ok last)
     (maximumOk : ((e.world n).state u).computeCommitteeWeightBetweenSlots head source first last =
       .ok maximum)
-    {shift : ℕ} {support discount adversary : Gwei} (registry : source.RegistryWithinLimit)
+    {shift : ℕ} {support discount adversary : Gwei} (registry : source.RegistryIndexable)
     (aligned : EffectiveBalancesAligned source)
     (increment : preset.EFFECTIVE_BALANCE_INCREMENT.toNat % 100 = 0)
     (supportOk : ((e.world n).state u).scoreFromTally (((e.world n).state u).tallyVotes source)

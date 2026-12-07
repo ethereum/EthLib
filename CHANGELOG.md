@@ -2199,6 +2199,12 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, the supporter and vote lemmas of the fork choice take `RegistryIndexable` (each registry position fits a 64-bit index) instead of `RegistryWithinLimit` (the registry fits the preset's limit).
+  From Gloas the type of the registry gives no limit, but the indices of a reachable state still fit 64 bits.
+  In `Consensus/Proofs/ForkChoice/`: `mem_unslashedActiveBalances_iff`, `Store.stake_supportersOf_eq_sum`, `Store.stake_supportersOf` and `Store.isActiveAt_of_mem_supportersOf` (`Supporters.lean`), `stake_honest_supportersOf_eq_of_staticPair` and `stake_supportersOf_le_of_staticPair` (`StaticValidators.lean`), and the four sibling caps of `SiblingCap.lean`.
+  In `FastConfirmation/`: `Store.isAncestor_getHead_of_duty_support` (`Supporters.lean`), the three `lt_two_mul_honest_supportersOf_*` of `Sets.lean`, `Store.ForwardReachableWith.lt_two_mul_honest_supportersOf_of_partialRange` (`Committees.lean`), `Execution.lt_two_mul_honest_supportersOf_of_isOneConfirmed` (`ConfirmedCalls.lean`), `runFallWithin_of_balanceFall` (`MarginDrift.lean`), `active_at_slot_of_committeeWindow` (`HistoricalTransport.lean`), and the theorems of `SourceWindowMargin.lean`, `HistoricalCoverage.lean` and `HistoricalAnchor.lean` that take `registry`.
+  A caller with `within : s.RegistryWithinLimit` passes `within.indexable`.
+
 - In Lean, `slashing_step_count_le`, `floorSlash_step_bound`, `slot_delayed_slashing_nondebit` and `FloorTrace.excess` (`Consensus/Proofs/DirectSafety/Apriori/Ceiling.lean`) drop their hypothesis that the fork is before Gloas.
   A slashing debits only the key it slashes at every fork: from Gloas it also cancels the pending payments of a builder, which changes no balance.
   `FloorTrace.excess` reads the clause on consolidation requests, which holds at every fork.
