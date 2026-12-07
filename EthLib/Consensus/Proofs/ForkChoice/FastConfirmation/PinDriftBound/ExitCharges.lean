@@ -2368,7 +2368,6 @@ The key is active at R's epoch or the one before it, if R's record has the exit 
 
 The charge is on C's run, if the exit is not inherited from the split. -/
 theorem exit_charged (h : Setting config checks g split fin pulled anc counted V)
-    (electra : .pectra ≤ fork)
     (tailC : Run config checks ⟨fork, split⟩ ⟨fork, counted⟩) {v : ValidatorIndex}
     {u : Validator} (foundU : counted.validators.data[v.toNat]? = some u)
     (assignedC : u.exitEpoch ≠ FAR_FUTURE_EPOCH)
@@ -2415,7 +2414,7 @@ theorem exit_charged (h : Setting config checks g split fin pulled anc counted V
           (show w.exitEpoch.toNat ≤ (getCurrentEpoch pulled).toNat + 1 by omega)
     rw [flag] at marked
     exact Bool.false_ne_true marked
-  · obtain ⟨c, member, index, -⟩ := Internal.Run.charge_of_exit tailC electra h.early v.toNat
+  · obtain ⟨c, member, index, -⟩ := Internal.Run.charge_of_exit tailC h.early v.toNat
       (fun w hw => by
         by_contra far
         exact inherited ⟨w, hw, far⟩) u foundU assignedC
@@ -2457,7 +2456,6 @@ theorem previousOnlyKeys_previous_only (h : Setting config checks g split fin pu
 /-- A previous-only key that R does not read as exiting has a departure charge on C's run.
 -/
 theorem previousOnlyKeys_charged (h : Setting config checks g split fin pulled anc counted V)
-    (electra : .pectra ≤ fork)
     (tailC : Run config checks ⟨fork, split⟩ ⟨fork, counted⟩) {v : ValidatorIndex}
     (member : v ∈ previousOnlyKeys counted V) (flag : (pinTerms config pulled anc fin).exitingB
         v.toNat =
@@ -2472,7 +2470,7 @@ theorem previousOnlyKeys_charged (h : Setting config checks g split fin pulled a
   have notFar := getCurrentEpoch_ne_farFuture h.twoSlots counted
   have assignedC : u.exitEpoch ≠ FAR_FUTURE_EPOCH := fun far =>
     notFar (UInt64.toNat_inj.mp (by rw [← exitC.2, far]))
-  refine Internal.exit_charged h electra tailC foundU assignedC (Nat.le_of_eq exitC.2) unslashedC
+  refine Internal.exit_charged h tailC foundU assignedC (Nat.le_of_eq exitC.2) unslashedC
     (fun w foundW sameExit => ?_) flag
   have gap := ((shared.append fromFin).append toPulled).exit_activation_gap h.genesis v.toNat w
     foundW (sameExit ▸ assignedC)
@@ -2496,20 +2494,19 @@ theorem previousOnlyKeys_charged (h : Setting config checks g split fin pulled a
 
 /-- A previous-only key without a departure charge on C's run is one whose exit R reads. -/
 theorem previousOnlyKeys_exiting_of_not_charged
-    (h : Setting config checks g split fin pulled anc counted V) (electra : .pectra ≤ fork)
+    (h : Setting config checks g split fin pulled anc counted V)
     (tailC : Run config checks ⟨fork, split⟩ ⟨fork, counted⟩) {v : ValidatorIndex}
     (member : v ∈ previousOnlyKeys counted V) (none : ¬ ∃ c ∈ tailC.departureCharges, c.index =
         v.toNat)
       :
     (pinTerms config pulled anc fin).exitingB v.toNat = true := by
   by_contra flag
-  exact none (previousOnlyKeys_charged h electra tailC member (by simpa using flag))
+  exact none (previousOnlyKeys_charged h tailC member (by simpa using flag))
 
 /-- The scheduled-exit budget covers the stake of keys whose exits R can see.
 
 The sum over previous-only keys takes only those without a departure charge on C's run. -/
 theorem budget_exiting (h : Setting config checks g split fin pulled anc counted V)
-    (electra : .pectra ≤ fork)
     (tailC : Run config checks ⟨fork, split⟩ ⟨fork, counted⟩) :
     (∑ v ∈ (countedInactiveVoters counted V) with
         (pinTerms config pulled anc fin).exitingB v.toNat = true,
@@ -2541,7 +2538,7 @@ theorem budget_exiting (h : Setting config checks g split fin pulled anc counted
     rcases Finset.mem_union.mp member with member | member
     · rcases Finset.mem_union.mp member with member | member
       · exact (Finset.mem_filter.mp member).2
-      · exact previousOnlyKeys_exiting_of_not_charged h electra tailC
+      · exact previousOnlyKeys_exiting_of_not_charged h tailC
           (Finset.mem_filter.mp member).1
           (Finset.mem_filter.mp member).2
     · exact (Finset.mem_filter.mp member).2

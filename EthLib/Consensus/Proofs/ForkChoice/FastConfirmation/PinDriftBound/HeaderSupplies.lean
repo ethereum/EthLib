@@ -606,7 +606,6 @@ theorem rise_of_notKept (h : Setting config checks g split fin pulled anc counte
 open DirectSafety.Apriori DirectSafety.Apriori.Internal in
 /-- A key that a run from the finalized state creates has a first state on the run. -/
 theorem created_first_state (h : Setting config checks g split fin pulled anc counted V)
-    (electra : .pectra ≤ fork)
     {e : BeaconState preset fork} (run : Run config checks ⟨fork, fin⟩ ⟨fork, e⟩)
     {v : ValidatorIndex} (created : fin.validators.data.size ≤ v.toNat)
     (inside : v.toNat < e.validators.data.size) :
@@ -639,8 +638,6 @@ theorem created_first_state (h : Setting config checks g split fin pulled anc co
     (by simpa using created) inside
   have forkN : fork = n.fork := (Internal.fork_eq_of_run (pre0.snoc step) post0 (Nat.le_refl
     _)).symm
-  have electra : .pectra ≤ m.fork :=
-    Nat.le_trans electra (fork_le_of_chainSteps pre0.chainSteps)
   obtain ⟨fork, ns⟩ := n
   subst forkN
   simp only at presentN
@@ -648,7 +645,7 @@ theorem created_first_state (h : Setting config checks g split fin pulled anc co
   obtain ⟨vn, foundN⟩ : ∃ vn, ns.validators.data[v.toNat]? = some vn :=
     ⟨_, Array.getElem?_eq_getElem presentN⟩
   -- a step that appends the key leaves it unassigned, so it is funded and unslashed there
-  obtain ⟨far, -⟩ := Step.new_validators_unassigned step h.early electra v.toNat vn
+  obtain ⟨far, -⟩ := Step.new_validators_unassigned step h.early v.toNat vn
     (Nat.le_of_not_lt sizeM) foundN
   have finite : getCurrentEpoch ns < FAR_FUTURE_EPOCH :=
     UInt64.lt_iff_toNat_lt.mpr (by
@@ -1134,7 +1131,7 @@ private theorem cut_balance_le (h : Setting config checks g split fin pulled anc
             cases fu'
             simpa using sl) wP foundP slashedP rb r1 r2 ev
   · -- a key created after the finalized state is anchored at the first state that holds it
-    have first := Internal.created_first_state h electra fromFin (v := v) (by omega) (by
+    have first := Internal.created_first_state h fromFin (v := v) (by omega) (by
       cases f : split.validators.data[v.toNat]? with
       | none => simp [f] at flagS
       | some u => exact (Array.getElem?_eq_some_iff.mp f).1)
@@ -2396,7 +2393,7 @@ theorem earlier_charge (h : Setting config checks g split fin pulled anc counted
       some v → v.exitEpoch = FAR_FUTURE_EPOCH := fun v found =>
     absurd (Array.getElem?_eq_some_iff.mp found).1 (by simp only; omega)
   obtain ⟨c0, c0Mem, c0Index, -⟩ :=
-    Internal.Run.charge_of_exit pre electra aEarly i unset old foundA assigned
+    Internal.Run.charge_of_exit pre aEarly i unset old foundA assigned
   obtain ⟨p, q, pre', step', post', cut', v, w, foundP, foundQ, unsetP, setQ, actP, amount, -⟩ :=
     Internal.charge_activated (x := ⟨fork, split⟩) electra pre c0 (pre.departure_charge_site c0
       c0Mem)

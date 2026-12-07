@@ -223,7 +223,7 @@ theorem le_pinReserve (h : Setting config checks g split fin pulled anc counted 
       (Internal.budget_syncLeak (config := config) h electra tail high endEpoch replayed fromFin
     replayedF).1
   have cg := Internal.creditGain_split config pulled anc fin
-  have b1 := Internal.budget_exiting (config := config) h electra tailC
+  have b1 := Internal.budget_exiting (config := config) h tailC
   have b2 := Internal.budget_late (config := config) h
   have b3 := Internal.budget_queues (config := config) h electra tailC
   have b4 := Internal.budget_credits (config := config) h electra toB link pre sameEpoch tailC highC
@@ -244,7 +244,7 @@ theorem le_pinReserve (h : Setting config checks g split fin pulled anc counted 
   have b7 := Internal.budget_fall (config := config) h
   have b8 := Internal.budget_rise (config := config) h
   have b11 := Internal.budget_queueRise (config := config) h electra tailC highC
-  have b12 := Internal.budget_exitingRise (config := config) h electra tailC
+  have b12 := Internal.budget_exitingRise (config := config) h tailC
   have b13 := Internal.budget_exitingCredits (config := config) h electra toB link pre sameEpoch
       tailC highC
     replayedC

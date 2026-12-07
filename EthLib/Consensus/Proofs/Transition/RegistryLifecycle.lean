@@ -1066,44 +1066,72 @@ private theorem registryLifecycle_queuePreActivation {state after : BeaconState 
     ⟨fun _ => rfl, fun _ => rfl⟩
   exact RegistryLifecycle.trans (by exact .of_data rfl) (reset.trans (.of_data rfl))
 
-theorem registryLifecycle_upgradeNext {pre : ForkedBeaconState preset}
+/-- An upgrade keeps any relation of states that composes and that three moves keep.
+
+The moves are a write that keeps the validators, and two queue moves of the upgrade to Electra.
+
+The queue moves queue a validator not yet active, or the excess balance of a compounding one. -/
+theorem upgradeNext_rel
+    (R : ∀ {f g : Base.Fork}, BeaconState preset f → BeaconState preset g → Prop)
+    (trans : ∀ {f g h : Base.Fork} {s : BeaconState preset f} {t : BeaconState preset g}
+      {u : BeaconState preset h}, R s t → R t u → R s u)
+    (of_data : ∀ {f g : Base.Fork} {s : BeaconState preset f} {t : BeaconState preset g},
+      t.validators.data = s.validators.data → R s t)
+    (queued : ∀ {f : Base.Fork} {s t : BeaconState preset f} {electra : .pectra ≤ f}
+      {index : ValidatorIndex}, queuePreActivation s electra index = .ok t → R s t)
+    (excess : ∀ {f : Base.Fork} {s t : BeaconState preset f} {electra : .pectra ≤ f}
+      {index : ValidatorIndex}, queueExcessActiveBalance s electra index = .ok t → R s t)
+    {pre : ForkedBeaconState preset}
     {post : {post : ForkedBeaconState preset // pre.fork < post.fork}}
-    (computed : upgradeNext config checks pre = .ok post) :
-    RegistryLifecycle pre.state post.val.state := by
+    (computed : upgradeNext config checks pre = .ok post) : R pre.state post.val.state := by
+  have fold {f : Base.Fork} {α ε : Type} {step : BeaconState preset f → α → Except ε _}
+      (kept : ∀ s x s', step s x = .ok s' → R s s') {items : List α} {s t : BeaconState preset f}
+      (ok : items.foldlM step s = .ok t) : R s t :=
+    foldlM_ok_invariant (R s) (fun _ _ _ before ok => trans before (kept _ _ _ ok))
+      (of_data rfl) ok
   obtain ⟨fork, state⟩ := pre
   cases fork <;>
     simp only [upgradeNext, bind_ok_iff, pure, Except.pure, Except.ok.injEq, throw,
       throwThe, MonadExceptOf.throw, reduceCtorEq] at computed
   · obtain ⟨_, upgraded, rfl⟩ := computed
-    exact .of_data (upgradeToAltair_spec upgraded).1
+    exact of_data (upgradeToAltair_spec upgraded).1
   · subst computed
-    exact .of_data rfl
+    exact of_data rfl
   · subst computed
-    exact .of_data rfl
+    exact of_data rfl
   · subst computed
-    exact .of_data rfl
+    exact of_data rfl
   · obtain ⟨_, upgraded, rfl⟩ := computed
     simp only [upgradeToElectra, bind_ok_iff] at upgraded
-    obtain ⟨_, -, _, -, _, -, _, -, _, queued, compounded⟩ := upgraded
-    have compoundedKept := RegistryLifecycle.foldlM (fun _ _ _ ok => by
+    obtain ⟨_, -, _, -, _, -, _, -, _, queuedOk, compounded⟩ := upgraded
+    have compoundedKept := fold (fun _ _ _ ok => by
       unfold queueCompoundingExcess at ok
       split at ok
       · split at ok
-        · exact registryLifecycle_queueExcessActiveBalance (liftAccessor_ok.mp ok)
+        · exact excess (liftAccessor_ok.mp ok)
         · cases ok
-          exact .refl _
+          exact of_data rfl
       · cases ok
-        exact .refl _) compounded
-    have queuedKept := RegistryLifecycle.foldlM
-      (fun _ _ _ ok => registryLifecycle_queuePreActivation ok) queued
-    exact RegistryLifecycle.trans (by exact .of_data rfl) (queuedKept.trans compoundedKept)
+        exact of_data rfl) compounded
+    have queuedKept := fold (fun _ _ _ ok => queued ok) queuedOk
+    refine trans (of_data ?_) (trans queuedKept compoundedKept)
+    rfl
   · obtain ⟨_, upgraded, rfl⟩ := computed
-    exact .of_data (upgradeToFulu_spec upgraded).1
+    exact of_data (upgradeToFulu_spec upgraded).1
   · obtain ⟨_, upgraded, rfl⟩ := computed
-    exact .of_data (upgradeToGloas_spec upgraded).1
+    exact of_data (upgradeToGloas_spec upgraded).1
   · obtain ⟨_, upgraded, rfl⟩ := computed
     obtain rfl := upgradeToHeze_ok_iff.mp upgraded
-    exact .of_data (upgradeHezeFields_lists _).1
+    exact of_data (upgradeHezeFields_lists _).1
+
+/-- An upgrade keeps the lifecycle of the validators. -/
+theorem registryLifecycle_upgradeNext {pre : ForkedBeaconState preset}
+    {post : {post : ForkedBeaconState preset // pre.fork < post.fork}}
+    (computed : upgradeNext config checks pre = .ok post) :
+    RegistryLifecycle pre.state post.val.state :=
+  upgradeNext_rel RegistryLifecycle (fun one two => one.trans two)
+    (fun same => .of_data same) registryLifecycle_queuePreActivation
+    registryLifecycle_queueExcessActiveBalance computed
 
 /-- Every step of a chain keeps the lifecycle of the validators. -/
 theorem RegistryLifecycle.chainStep {first last : ForkedBeaconState preset}
@@ -1368,6 +1396,29 @@ private theorem edge {k : EpochStage} (edge : EpochStage.Edge config checks k st
   case effectiveBalances => exact processEffectiveBalanceUpdates edge
   all_goals exact of_data (congrArg (·.data) (edge.validators_eq ⟨nofun, nofun, nofun⟩))
 
+/-- Queueing a validator that is not yet active keeps its activation and exit epochs. -/
+private theorem queuePreActivation {electra : .pectra ≤ fork} {index : ValidatorIndex}
+    (computed : Consensus.queuePreActivation state electra index = .ok after) :
+    UnassignedKept state after := by
+  simp only [Consensus.queuePreActivation, bind_ok_iff, liftAccessor_ok, pure, Except.pure,
+    Except.ok.injEq] at computed
+  obtain ⟨validator, found, _, -, _, -, _, set₁, _, set₂, rfl⟩ := computed
+  obtain ⟨_, rfl⟩ := setBalance_ok set₁
+  exact trans (of_data rfl) ((setValidator (old := validator) (by exact found) set₂ id).trans
+    of_data)
+
+/-- An upgrade keeps the unassigned suffixes, at every fork.
+
+The upgrade to Electra rewrites validators that are not yet active.
+
+It writes neither their activation nor their exit epochs. -/
+theorem upgradeNext {pre : ForkedBeaconState preset}
+    {post : {post : ForkedBeaconState preset // pre.fork < post.fork}}
+    (computed : Consensus.upgradeNext config checks pre = .ok post) :
+    UnassignedKept pre.state post.val.state :=
+  upgradeNext_rel UnassignedKept (fun one two => one.trans two) (fun same => of_data same)
+    queuePreActivation queueExcessActiveBalance computed
+
 end UnassignedKept
 
 /-- Block operations append validators with no assigned epoch.
@@ -1485,7 +1536,7 @@ private theorem newUnassigned_processBlock {block : BeaconBlock preset fork}
   · cases synced
     exact kept
 
-/-- From Electra and before Gloas, a step leaves the validators it appends with no assigned epoch.
+/-- At every fork before Gloas, a step leaves the validators it appends with no assigned epoch.
 
 A block appends them in its operations.
 
@@ -1493,20 +1544,17 @@ A slot appends them in the pending deposits of its epoch step, after the registr
 
 The later stages of the epoch step and the upgrades keep them unassigned. -/
 theorem Step.new_validators_unassigned {m n : ForkedBeaconState preset}
-    (step : Step config checks m n) (early : n.fork < .glamsterdam)
-    (electra : .pectra ≤ m.fork) :
+    (step : Step config checks m n) (early : n.fork < .glamsterdam) :
     ∀ (i : Nat) (w : Validator), m.state.validators.data.size ≤ i →
       n.state.validators.data[i]? = some w →
       w.activationEpoch = FAR_FUTURE_EPOCH ∧ w.exitEpoch = FAR_FUTURE_EPOCH := by
   cases step with
   | slot ok =>
     obtain ⟨advanced, slotOk, upgrades⟩ := bind_ok_iff.mp ok
-    exact (processUpgrades_induction (forked := ⟨m.fork, advanced⟩)
-      (property := fun post => .pectra ≤ post.fork ∧
-        UnassignedFrom m.state.validators.data.size post.state)
-      (fun {pre post} held next => ⟨Nat.le_trans held.1 (Nat.le_of_lt post.2),
-        UnassignedKept.of_data (upgradeNext_validators_of_electra held.1 next) _ held.2⟩)
-      ⟨electra, newUnassigned_advanceSlot slotOk⟩ upgrades).2
+    exact processUpgrades_induction (forked := ⟨m.fork, advanced⟩)
+      (property := fun post => UnassignedFrom m.state.validators.data.size post.state)
+      (fun held next => UnassignedKept.upgradeNext next _ held)
+      (newUnassigned_advanceSlot slotOk) upgrades
   | block engine signed due ok =>
     obtain ⟨run, rfl⟩ := applySignedBlock_steps ok
     exact newUnassigned_processBlock early run.processedOk

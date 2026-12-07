@@ -186,7 +186,7 @@ private theorem charge_amount_le {g w x : ForkedBeaconState preset}
 
 Every exit assigned at `w` falls at or before that epoch. -/
 private theorem scheduled_charge {w x : ForkedBeaconState preset}
-    (suffix : Run config checks w x) (electra : .pectra ≤ w.fork) (early : x.fork < .glamsterdam)
+    (suffix : Run config checks w x) (early : x.fork < .glamsterdam)
     (settled : ∀ (i : Nat) (v : Validator), w.state.validators.data[i]? = some v →
       v.exitEpoch ≠ FAR_FUTURE_EPOCH → v.exitEpoch.toNat ≤ (getCurrentEpoch x.state).toNat)
     (i : Nat) (v : Validator) (found : x.state.validators.data[i]? = some v)
@@ -211,12 +211,10 @@ private theorem scheduled_charge {w x : ForkedBeaconState preset}
       (fun z => i < z.state.validators.data.size)
       (Nat.not_lt.mpr (Array.getElem?_eq_none_iff.mp initial))
       (Array.getElem?_eq_some_iff.mp found).1
-    have electraM : .pectra ≤ m.fork :=
-      Nat.le_trans electra (fork_le_of_chainSteps pre.chainSteps)
     have earlyN : n.fork < .glamsterdam :=
       Nat.lt_of_le_of_lt (fork_le_of_chainSteps post.chainSteps) early
     have read := Array.getElem?_eq_getElem arrived
-    have pending := (step.new_validators_unassigned earlyN electraM i _
+    have pending := (step.new_validators_unassigned earlyN i _
       (Nat.le_of_not_lt absent) read).2
     obtain ⟨c, member, index, epoch⟩ :=
       post.departure_charge_of_assigned i _ v read found pending assigned
@@ -239,7 +237,7 @@ def chargedRise {w x : ForkedBeaconState preset} (suffix : Run config checks w x
 
 Every exit assigned at `w` falls at or before the epoch of `x`. -/
 private theorem scheduled_le_charges {w x : ForkedBeaconState preset}
-    (suffix : Run config checks w x) (electra : .pectra ≤ w.fork) (early : x.fork < .glamsterdam)
+    (suffix : Run config checks w x) (early : x.fork < .glamsterdam)
     (settled : ∀ (i : Nat) (v : Validator), w.state.validators.data[i]? = some v →
       v.exitEpoch ≠ FAR_FUTURE_EPOCH → v.exitEpoch.toNat ≤ (getCurrentEpoch x.state).toNat)
     (high : Nat) :
@@ -284,7 +282,7 @@ private theorem scheduled_le_charges {w x : ForkedBeaconState preset}
         obtain ⟨⟨⟨_, late⟩, assigned⟩, bounded⟩ := chosen
         have late := UInt64.lt_iff_toNat_lt.mp late
         obtain ⟨c, member, index, epoch⟩ :=
-          scheduled_charge suffix electra early settled i v found assigned late
+          scheduled_charge suffix early settled i v found assigned late
         have inside : i ∈ indices := by
           refine List.mem_toFinset.mpr (List.mem_map.mpr ⟨c, ?_, index⟩)
           refine List.mem_filter.mpr ⟨member, ?_⟩
@@ -420,7 +418,7 @@ theorem exitCarryExcess_le_of_settled {g w x : ForkedBeaconState preset}
       intro called _ chosen
       simp only [Bool.and_eq_true, decide_eq_true_eq] at chosen ⊢
       omega)
-  have scheduled := scheduled_le_charges suffix electra early settled high
+  have scheduled := scheduled_le_charges suffix early settled high
   -- The queues left at `x`, from Electra.
   have carry : queueCarry x high =
       (if (x.state.earliestExitEpoch xElectra).toNat ≤ high + 1 then

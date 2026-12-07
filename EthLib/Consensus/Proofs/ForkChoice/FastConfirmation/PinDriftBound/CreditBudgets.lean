@@ -456,7 +456,7 @@ theorem budget_exitingBands (h : Setting config checks g split fin pulled anc co
     2 * (∑ v ∈ (previousOnlyKeys counted V), Internal.bandC tailC highC v.toNat) ≤
       (pinTerms config pulled anc fin).exitingBands :=
   Internal.two_bands_le_exitingBands config pulled anc fin counted V tailC highC
-    (fun _ member flag _ => previousOnlyKeys_charged h electra tailC member flag)
+    (fun _ member flag _ => previousOnlyKeys_charged h tailC member flag)
         (charged_count h electra tailC)
 
 /-- The queue budget covers the rise after departure charges on C's branch.
@@ -527,7 +527,6 @@ theorem budget_queueRise (h : Setting config checks g split fin pulled anc count
 
 The sum over previous-only keys takes only those without a departure charge on C's run. -/
 theorem budget_exitingRise (h : Setting config checks g split fin pulled anc counted V)
-    (electra : .pectra ≤ fork)
     (tailC : Run config checks ⟨fork, split⟩ ⟨fork, counted⟩) :
     (∑ v ∈ (previousOnlyKeys counted V) with ¬ ∃ c ∈ tailC.departureCharges, c.index = v.toNat,
         (pinTerms config pulled anc fin).rise v.toNat) +
@@ -553,7 +552,7 @@ theorem budget_exitingRise (h : Setting config checks g split fin pulled anc cou
   refine voters_sum_le (pinTerms config pulled anc fin).rise fun v selected => ?_
   have exiting : (pinTerms config pulled anc fin).exitingB v.toNat = true := by
     rcases Finset.mem_union.mp selected with chosen | chosen
-    · exact previousOnlyKeys_exiting_of_not_charged h electra tailC (Finset.mem_filter.mp chosen).1
+    · exact previousOnlyKeys_exiting_of_not_charged h tailC (Finset.mem_filter.mp chosen).1
         (Finset.mem_filter.mp chosen).2
     · exact (Finset.mem_filter.mp chosen).2
   have found : ∃ w, pulled.validators.data[v.toNat]? = some w := by
@@ -1846,7 +1845,7 @@ theorem card_previousOnlyKeys_le (h : Setting config checks g split fin pulled a
     · have flag : (pinTerms config pulled anc fin).exitingB v.toNat = false := by
         simpa using exiting
       exact Finset.mem_union_right _ (Finset.mem_filter.mpr
-        ⟨inK5, previousOnlyKeys_charged h electra tailC inK5 flag⟩)
+        ⟨inK5, previousOnlyKeys_charged h tailC inK5 flag⟩)
   have exitingLe := Internal.card_exitingB_le config pulled anc fin A fun v hv =>
     (Finset.mem_filter.mp hv).2
   have chargedLe := charged_count h electra tailC
