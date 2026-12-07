@@ -92,13 +92,14 @@ private theorem Run.steps_ordered {x y u₁ v₁ u₂ v₂ : ForkedBeaconState p
 
 /-- A vote of an honest run is an honest vote on the state before the block that carries it. -/
 private theorem Run.Honest.honestVote {x y : ForkedBeaconState preset}
-    {honest : Finset ValidatorIndex} {key : ValidatorIndex → Signatures.SecretKey}
+    {honest : Finset ValidatorIndex} {payloadVote : Slot → UInt64}
+    {key : ValidatorIndex → Signatures.SecretKey}
     {vrfSeed : ValidatorIndex → Bytes32}
-    {run : Run config checks x y} (honestRun : run.Honest config honest key vrfSeed)
+    {run : Run config checks x y} (honestRun : run.Honest config honest payloadVote key vrfSeed)
     {vote : ValidatorIndex × AttestationData} (member : vote ∈ run.votes) :
     ∃ (fork : Fork) (before : BeaconState preset fork) (after : ForkedBeaconState preset)
       (step : Step config checks ⟨fork, before⟩ after), run.Contains step ∧
-        HonestVote config honest before vote := by
+        HonestVote config honest payloadVote before vote := by
   obtain ⟨before, after, step, contained, voted⟩ := member
   have honestStep := honestRun step contained
   cases step with
@@ -441,7 +442,7 @@ private theorem insideKept_of_chainSteps
 The second state follows the first by steps of a chain.
 
 At the first state the active validators times the committees of the epoch fit in 64 bits. -/
-private theorem vote_eq_of_chainSteps {honest : Finset ValidatorIndex}
+private theorem vote_eq_of_chainSteps {honest : Finset ValidatorIndex} {payloadVote : Slot → UInt64}
     (apart : preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
     {fork₁ fork₂ : Fork} {s₁ : BeaconState preset fork₁} {s₂ : BeaconState preset fork₂}
     (steps : Relation.ReflTransGen (ChainStep config checks) ⟨fork₁, s₁⟩ ⟨fork₂, s₂⟩)
@@ -449,8 +450,8 @@ private theorem vote_eq_of_chainSteps {honest : Finset ValidatorIndex}
       ((getCommitteeCountPerSlot config s₁ (getCurrentEpoch s₁)).toNat *
         preset.SLOTS_PER_EPOCH.toNat) < 2 ^ 64)
     {validator : ValidatorIndex} {data₁ data₂ : AttestationData}
-    (vote₁ : HonestVote config honest s₁ (validator, data₁))
-    (vote₂ : HonestVote config honest s₂ (validator, data₂))
+    (vote₁ : HonestVote config honest payloadVote s₁ (validator, data₁))
+    (vote₂ : HonestVote config honest payloadVote s₂ (validator, data₂))
     (same : data₁.target.epoch = data₂.target.epoch) : data₁ = data₂ := by
   have epochs : getCurrentEpoch s₂ = getCurrentEpoch s₁ :=
     vote₂.target.symm.trans (same.symm.trans vote₁.target)
@@ -486,7 +487,7 @@ private theorem vote_eq_of_chainSteps {honest : Finset ValidatorIndex}
   subst startOk₂
   have targetRoot := read₁.symm.trans (roots _ _ (getBlockRootAtSlot_read read₁).1 read₂)
   have source := vote₁.source.trans (justified.symm.trans vote₂.source.symm)
-  have index : data₁.index = data₂.index := by rw [named₁, named₂, sameIndex]
+  have index : data₁.index = data₂.index := by rw [named₁, named₂, sameIndex, sameSlot]
   obtain ⟨_, _, _, _, ⟨_, _⟩⟩ := data₁
   obtain ⟨_, _, _, _, ⟨_, _⟩⟩ := data₂
   simp only [Except.ok.injEq] at head targetRoot
@@ -500,7 +501,7 @@ Before each step of the run, the active validators times the committees fit in 6
 theorem Run.Honest.vote_eq {x y : ForkedBeaconState preset} {honest : Finset ValidatorIndex}
     {key : ValidatorIndex → Signatures.SecretKey} {vrfSeed : ValidatorIndex → Bytes32}
     {run : Run config checks x y}
-    (honestRun : run.Honest config honest key vrfSeed)
+    (honestRun : run.Honest config honest payloadVote key vrfSeed)
     (apart : preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
     (shuffleRoom : ∀ (before after : ForkedBeaconState preset)
       (step : Step config checks before after), run.Contains step →
@@ -528,7 +529,7 @@ The run starts from a state that keeps the invariant of the state transition. -/
 theorem Run.Honest.source_le {x y : ForkedBeaconState preset} {honest : Finset ValidatorIndex}
     {key : ValidatorIndex → Signatures.SecretKey} {vrfSeed : ValidatorIndex → Bytes32}
     {run : Run config checks x y}
-    (honestRun : run.Honest config honest key vrfSeed) (invariant : Invariant x.state)
+    (honestRun : run.Honest config honest payloadVote key vrfSeed) (invariant : Invariant x.state)
     {validator1 validator2 : ValidatorIndex} {data1 data2 : AttestationData}
     (member1 : (validator1, data1) ∈ run.votes) (member2 : (validator2, data2) ∈ run.votes)
     (later : data1.target.epoch < data2.target.epoch) :
@@ -553,7 +554,7 @@ The run starts from a state that keeps the invariant of the state transition. -/
 theorem Run.Honest.vote_fresh {x y : ForkedBeaconState preset} {honest : Finset ValidatorIndex}
     {key : ValidatorIndex → Signatures.SecretKey} {vrfSeed : ValidatorIndex → Bytes32}
     {run : Run config checks x y}
-    (honestRun : run.Honest config honest key vrfSeed) (invariant : Invariant x.state)
+    (honestRun : run.Honest config honest payloadVote key vrfSeed) (invariant : Invariant x.state)
     {vote : ValidatorIndex × AttestationData}
     (member : vote ∈ run.votes) :
     vote.1 ∈ honest ∧
@@ -686,10 +687,11 @@ private theorem of_processBlock {fork : Fork} {state after : BeaconState preset 
     exact operatedBack
 
 /-- A step of an honest run sets no slashed flag. -/
-private theorem of_step {honest : Finset ValidatorIndex}
+private theorem of_step {honest : Finset ValidatorIndex} {payloadVote : Slot → UInt64}
     {key : ValidatorIndex → Signatures.SecretKey} {vrfSeed : ValidatorIndex → Bytes32}
     {x y : ForkedBeaconState preset}
-    (step : Step config checks x y) (honestStep : step.Honest config honest key vrfSeed) :
+    (step : Step config checks x y)
+    (honestStep : step.Honest config honest payloadVote key vrfSeed) :
     FlagsBack x.state y.state := by
   cases step with
   | slot ok =>
@@ -712,9 +714,10 @@ An honest block, as modelled, carries no slashing.
 
 A validator slashed at its end was already slashed at its start. -/
 theorem Run.Honest.slashed_of_slashed {x y : ForkedBeaconState preset}
-    {honest : Finset ValidatorIndex} {key : ValidatorIndex → Signatures.SecretKey}
+    {honest : Finset ValidatorIndex} {payloadVote : Slot → UInt64}
+    {key : ValidatorIndex → Signatures.SecretKey}
     {vrfSeed : ValidatorIndex → Bytes32}
-    {run : Run config checks x y} (honestRun : run.Honest config honest key vrfSeed)
+    {run : Run config checks x y} (honestRun : run.Honest config honest payloadVote key vrfSeed)
     (position : Nat)
     (slashed : (y.state.validators.data[position]?).map (·.slashed) = some true) :
     (x.state.validators.data[position]?).map (·.slashed) = some true := by
