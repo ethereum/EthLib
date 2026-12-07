@@ -90,7 +90,7 @@ def answerQuery {preset : Preset} {fork : Fork} (config : Config) (store : Store
         ⟨root, block.slot, BeaconApi.isFinalizedRoot store root, none⟩
   | .validator stateText validatorText =>
     let ids := do
-      return (← BeaconApi.parseStateId stateText, ← BeaconApi.parseValidatorId validatorText)
+      return (← BeaconApi.parseStateId stateText, ← BeaconApi.parseValidatorId fork validatorText)
     withParsed ids fun (stateId, validatorId) =>
       (stateRead config store stateId).bind fun (read, state) =>
         (BeaconApi.resolveValidatorId state validatorId).map fun index =>

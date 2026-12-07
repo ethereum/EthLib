@@ -25,9 +25,9 @@ The balances and identities answers follow the same rule, without a filter.
 
 The builders answer follows the same rule, with a filter on the status of a builder.
 
-From PQ a builder is named by its leanXMSS key, and a 48-byte key names no builder.
+From PQ a validator or a builder is named by its leanXMSS key, and a 48-byte key names none.
 
-Before PQ, a builder identifier reads and names as it did before PQ existed.
+Before PQ, an identifier reads and names as it did before PQ existed.
 -/
 
 @[expose] public section
@@ -38,11 +38,51 @@ open Base Cryptography.Bls Serialization.Ssz
 
 variable {preset : Preset} {fork : Fork}
 
+/-! ## Registry identifiers -/
+
+section Registry
+
+variable {α : Type} {registry : Array α} {pubkey : α → BLSPubkey} {xmssPubkey : α → XMSSPubkey}
+
+/-- The first position of a registry whose entry has a key, as a 64-bit index. -/
+private theorem findIdx_key_eq_some_iff {β : Type} [BEq β] [LawfulBEq β] {key : α → β}
+    {wanted : β} {index : UInt64} :
+    (registry.findIdx? (key · == wanted)).map UInt64.ofNat = some index ↔
+      ∃ position entry, registry[position]? = some entry ∧ key entry = wanted ∧
+        (∀ j < position, ∀ other, registry[j]? = some other → key other ≠ wanted) ∧
+        index = UInt64.ofNat position := by
+  simp only [Option.map_eq_some_iff, Array.findIdx?_eq_some_iff_getElem]
+  constructor
+  · rintro ⟨n, ⟨hn, hp, hbefore⟩, rfl⟩
+    refine ⟨n, _, Array.getElem?_eq_getElem hn, by simpa using hp, ?_, rfl⟩
+    intro j hj other hother
+    have hjn : j < registry.size := by omega
+    rw [Array.getElem?_eq_getElem hjn] at hother
+    cases hother
+    simpa using hbefore j hj
+  · rintro ⟨n, entry, hv, hp, hbefore, rfl⟩
+    have hn := (Array.getElem?_eq_some_iff.mp hv).1
+    refine ⟨n, ⟨hn, ?_, ?_⟩, rfl⟩
+    · have := (Array.getElem?_eq_some_iff.mp hv).2
+      simpa [this] using hp
+    · intro j hj
+      have := hbefore j hj _ (Array.getElem?_eq_getElem (by omega))
+      simpa using this
+
+/-- A key that an entry of a registry holds is found at some position. -/
+private theorem findIdx_key_isSome {β : Type} [BEq β] [LawfulBEq β] {key : α → β} {wanted : β}
+    (held : ∃ entry ∈ registry, key entry = wanted) :
+    ((registry.findIdx? (key · == wanted)).map UInt64.ofNat).isSome := by
+  obtain ⟨entry, inside, rfl⟩ := held
+  obtain ⟨i, lt, read⟩ := Array.mem_iff_getElem.mp inside
+  simp only [Option.isSome_map, Array.findIdx?_isSome]
+  exact Array.any_eq_true.mpr ⟨i, lt, by simp [read]⟩
+
 /-- An index names itself when it is below the size of the registry, and nothing otherwise. -/
-theorem resolveValidatorId_index {state : BeaconState preset fork} {i index : ValidatorIndex} :
-    resolveValidatorId state (.index i) = some index ↔
-      i = index ∧ index.toNat < state.validators.data.size := by
-  simp only [resolveValidatorId]
+theorem resolveRegistryId_index {i index : UInt64} :
+    resolveRegistryId fork registry pubkey xmssPubkey (.index i) = some index ↔
+      i = index ∧ index.toNat < registry.size := by
+  simp only [resolveRegistryId]
   split
   · constructor
     · intro h
@@ -53,41 +93,141 @@ theorem resolveValidatorId_index {state : BeaconState preset fork} {i index : Va
   · simp only [reduceCtorEq, false_iff, not_and]
     intro h; subst h; omega
 
-/-- A public key names the first position of the registry whose validator holds it. -/
-theorem resolveValidatorId_pubkey {state : BeaconState preset fork} {pubkey : BLSPubkey}
-    {index : ValidatorIndex} :
+/-- Before PQ, a public key names the first position of the registry whose entry holds it. -/
+theorem resolveRegistryId_pubkey (before : ¬.pq ≤ fork) {key : BLSPubkey} {index : UInt64} :
+    resolveRegistryId fork registry pubkey xmssPubkey (.pubkey key) = some index ↔
+      ∃ position entry, registry[position]? = some entry ∧ pubkey entry = key ∧
+        (∀ j < position, ∀ other, registry[j]? = some other → pubkey other ≠ key) ∧
+        index = UInt64.ofNat position := by
+  simp only [resolveRegistryId, before, ↓reduceIte]
+  exact findIdx_key_eq_some_iff
+
+/-- From PQ, a 48-byte public key names no entry. -/
+theorem resolveRegistryId_pubkey_pq (pq : .pq ≤ fork) (key : BLSPubkey) :
+    resolveRegistryId fork registry pubkey xmssPubkey (.pubkey key) = none := by
+  simp [resolveRegistryId, pq]
+
+/-- From PQ, a leanXMSS key names the first position of the registry whose entry holds it. -/
+theorem resolveRegistryId_xmssPubkey (pq : .pq ≤ fork) {key : XMSSPubkey} {index : UInt64} :
+    resolveRegistryId fork registry pubkey xmssPubkey (.xmssPubkey key) = some index ↔
+      ∃ position entry, registry[position]? = some entry ∧ xmssPubkey entry = key ∧
+        (∀ j < position, ∀ other, registry[j]? = some other → xmssPubkey other ≠ key) ∧
+        index = UInt64.ofNat position := by
+  simp only [resolveRegistryId, pq, ↓reduceIte]
+  exact findIdx_key_eq_some_iff
+
+/-- Before PQ, a leanXMSS key names no entry. -/
+theorem resolveRegistryId_xmssPubkey_before (before : ¬.pq ≤ fork) (key : XMSSPubkey) :
+    resolveRegistryId fork registry pubkey xmssPubkey (.xmssPubkey key) = none := by
+  simp [resolveRegistryId, before]
+
+/-- Before PQ, a public key that an entry of the registry holds names an entry. -/
+theorem resolveRegistryId_pubkey_isSome (before : ¬.pq ≤ fork) {key : BLSPubkey}
+    (held : ∃ entry ∈ registry, pubkey entry = key) :
+    (resolveRegistryId fork registry pubkey xmssPubkey (.pubkey key)).isSome := by
+  simp only [resolveRegistryId, before, ↓reduceIte]
+  exact findIdx_key_isSome held
+
+/-- From PQ, a leanXMSS key that an entry of the registry holds names an entry. -/
+theorem resolveRegistryId_xmssPubkey_isSome (pq : .pq ≤ fork) {key : XMSSPubkey}
+    (held : ∃ entry ∈ registry, xmssPubkey entry = key) :
+    (resolveRegistryId fork registry pubkey xmssPubkey (.xmssPubkey key)).isSome := by
+  simp only [resolveRegistryId, pq, ↓reduceIte]
+  exact findIdx_key_isSome held
+
+/-- Each index that an identifier names is below the size of the registry. -/
+theorem resolveRegistryId_lt {id : RegistryId} {index : UInt64}
+    (resolved : resolveRegistryId fork registry pubkey xmssPubkey id = some index) :
+    index.toNat < registry.size := by
+  -- A key names a position of the registry, which fits in 64 bits.
+  have ofPosition : ∀ {position : Nat} {entry : α}, registry[position]? = some entry →
+      (UInt64.ofNat position).toNat < registry.size := by
+    intro position entry found
+    have bound := (Array.getElem?_eq_some_iff.mp found).1
+    have := UInt64.toNat_ofNat_le (n := position)
+    omega
+  cases id with
+  | index i => exact (resolveRegistryId_index.mp resolved).2
+  | pubkey key =>
+    by_cases pq : .pq ≤ fork
+    · simp [resolveRegistryId_pubkey_pq pq] at resolved
+    · obtain ⟨_, _, found, _, _, rfl⟩ := (resolveRegistryId_pubkey pq).mp resolved
+      exact ofPosition found
+  | xmssPubkey key =>
+    by_cases pq : .pq ≤ fork
+    · obtain ⟨_, _, found, _, _, rfl⟩ := (resolveRegistryId_xmssPubkey pq).mp resolved
+      exact ofPosition found
+    · simp [resolveRegistryId_xmssPubkey_before pq] at resolved
+
+end Registry
+
+/-! ## Validator identifiers -/
+
+/-- An index names itself when it is below the size of the registry, and nothing otherwise. -/
+theorem resolveValidatorId_index {state : BeaconState preset fork} {i index : ValidatorIndex} :
+    resolveValidatorId state (.index i) = some index ↔
+      i = index ∧ index.toNat < state.validators.data.size :=
+  resolveRegistryId_index
+
+/-- Before PQ, a public key names the first position of the registry whose validator holds it. -/
+theorem resolveValidatorId_pubkey {state : BeaconState preset fork} (before : ¬.pq ≤ fork)
+    {pubkey : BLSPubkey} {index : ValidatorIndex} :
     resolveValidatorId state (.pubkey pubkey) = some index ↔
       ∃ position validator, state.validators.data[position]? = some validator ∧
         validator.pubkey = pubkey ∧
         (∀ j < position, ∀ other, state.validators.data[j]? = some other →
           other.pubkey ≠ pubkey) ∧
-        index = UInt64.ofNat position := by
-  simp only [resolveValidatorId, Option.map_eq_some_iff, Array.findIdx?_eq_some_iff_getElem]
-  constructor
-  · rintro ⟨n, ⟨hn, hp, hbefore⟩, rfl⟩
-    refine ⟨n, _, Array.getElem?_eq_getElem hn, by simpa using hp, ?_, rfl⟩
-    intro j hj other hother
-    have hjn : j < state.validators.data.size := by omega
-    rw [Array.getElem?_eq_getElem hjn] at hother
-    cases hother
-    simpa using hbefore j hj
-  · rintro ⟨n, validator, hv, hp, hbefore, rfl⟩
-    have hn := (Array.getElem?_eq_some_iff.mp hv).1
-    refine ⟨n, ⟨hn, ?_, ?_⟩, rfl⟩
-    · have := (Array.getElem?_eq_some_iff.mp hv).2
-      simpa [this] using hp
-    · intro j hj
-      have := hbefore j hj _ (Array.getElem?_eq_getElem (by omega))
-      simpa using this
+        index = UInt64.ofNat position :=
+  resolveRegistryId_pubkey before
 
-/-- A public key that some validator of the registry holds names a validator. -/
-theorem resolveValidatorId_pubkey_isSome {state : BeaconState preset fork} {pubkey : BLSPubkey}
+/-- From PQ, a 48-byte public key names no validator. -/
+theorem resolveValidatorId_pubkey_pq {state : BeaconState preset fork} (pq : .pq ≤ fork)
+    (pubkey : BLSPubkey) : resolveValidatorId state (.pubkey pubkey) = none :=
+  resolveRegistryId_pubkey_pq pq pubkey
+
+/-- From PQ, a leanXMSS key names the first position of the registry whose validator holds it. -/
+theorem resolveValidatorId_xmssPubkey {state : BeaconState preset fork} (pq : .pq ≤ fork)
+    {key : XMSSPubkey} {index : ValidatorIndex} :
+    resolveValidatorId state (.xmssPubkey key) = some index ↔
+      ∃ position validator, state.validators.data[position]? = some validator ∧
+        validator.xmssPubkey = key ∧
+        (∀ j < position, ∀ other, state.validators.data[j]? = some other →
+          other.xmssPubkey ≠ key) ∧
+        index = UInt64.ofNat position :=
+  resolveRegistryId_xmssPubkey pq
+
+/-- Before PQ, a leanXMSS key names no validator. -/
+theorem resolveValidatorId_xmssPubkey_before {state : BeaconState preset fork}
+    (before : ¬.pq ≤ fork) (key : XMSSPubkey) :
+    resolveValidatorId state (.xmssPubkey key) = none :=
+  resolveRegistryId_xmssPubkey_before before key
+
+/-- Before PQ, a public key that some validator of the registry holds names a validator. -/
+theorem resolveValidatorId_pubkey_isSome {state : BeaconState preset fork}
+    (before : ¬.pq ≤ fork) {pubkey : BLSPubkey}
     (held : ∃ validator ∈ state.validators.data, validator.pubkey = pubkey) :
-    (resolveValidatorId state (.pubkey pubkey)).isSome := by
-  obtain ⟨validator, inside, rfl⟩ := held
-  obtain ⟨i, lt, read⟩ := Array.mem_iff_getElem.mp inside
-  simp only [resolveValidatorId, Option.isSome_map, Array.findIdx?_isSome]
-  exact Array.any_eq_true.mpr ⟨i, lt, by simp [read]⟩
+    (resolveValidatorId state (.pubkey pubkey)).isSome :=
+  resolveRegistryId_pubkey_isSome before held
+
+/-- From PQ, a leanXMSS key that some validator of the registry holds names a validator. -/
+theorem resolveValidatorId_xmssPubkey_isSome {state : BeaconState preset fork}
+    (pq : .pq ≤ fork) {key : XMSSPubkey}
+    (held : ∃ validator ∈ state.validators.data, validator.xmssPubkey = key) :
+    (resolveValidatorId state (.xmssPubkey key)).isSome :=
+  resolveRegistryId_xmssPubkey_isSome pq held
+
+/-- From PQ, the hex text of a leanXMSS key names the first validator of the registry with it. -/
+theorem resolveValidatorId_parse_xmssPubkey {state : BeaconState preset fork} (pq : .pq ≤ fork)
+    {key : XMSSPubkey} {index : ValidatorIndex} :
+    ((parseValidatorId fork (toHex ⟨key.bytes.toArray⟩)).toOption.bind
+        (resolveValidatorId state) = some index) ↔
+      ∃ position validator, state.validators.data[position]? = some validator ∧
+        validator.xmssPubkey = key ∧
+        (∀ j < position, ∀ other, state.validators.data[j]? = some other →
+          other.xmssPubkey ≠ key) ∧
+        index = UInt64.ofNat position := by
+  rw [parseValidatorId_xmssPubkey pq]
+  exact resolveValidatorId_xmssPubkey pq
 
 /-- An empty request selects every index below the size, and any other request each named index. -/
 private theorem mem_selectIndices {Id : Type} {size : Nat} {resolve : Id → Option UInt64}
@@ -262,20 +402,21 @@ theorem stateBalances_mem {state : BeaconState preset fork} {ids : List Validato
 
 /-- The identities answer holds each requested index.
 
-Its entry has the public key and the activation epoch of its validator. -/
+Its entry has the keys and the activation epoch of its validator. -/
 theorem stateIdentities_mem {state : BeaconState preset fork} {ids : List ValidatorId}
     {entry : ValidatorIdentityResponse} :
     entry ∈ stateIdentities state ids ↔
       ((ids = [] ∧ entry.index.toNat < state.validators.data.size) ∨
           ∃ id ∈ ids, resolveValidatorId state id = some entry.index) ∧
         ∃ validator, state.validators.data[entry.index.toNat]? = some validator ∧
-          entry.pubkey = validator.pubkey ∧ entry.activationEpoch = validator.activationEpoch := by
+          entry.pubkey = validator.pubkey ∧ entry.xmssPubkey = validator.xmssPubkey ∧
+          entry.activationEpoch = validator.activationEpoch := by
   unfold stateIdentities
   simp only [List.mem_filterMap, mem_selectValidators, Option.map_eq_some_iff]
   constructor
   · rintro ⟨a, ha, validator, hv, rfl⟩
-    exact ⟨ha, validator, hv, rfl, rfl⟩
-  · rintro ⟨ha, validator, hv, hp, he⟩
+    exact ⟨ha, validator, hv, rfl, rfl, rfl⟩
+  · rintro ⟨ha, validator, hv, hp, hx, he⟩
     exact ⟨entry.index, ha, validator, hv, by cases entry; simp_all⟩
 
 /-- The endpoint for one validator fails only with code 404. -/
@@ -317,7 +458,7 @@ theorem StatusName.parse_group_name (group : CoarseStatus) :
 
 /-- More than 64 identifiers in a query string give the error with code 414. -/
 theorem readValidatorIds_too_many {texts : List String} (long : texts.length > MAX_QUERY_IDS) :
-    readValidatorIds true texts =
+    readValidatorIds fork true texts =
       .error { code := 414, message := "Too many validator IDs in request" } := by
   simp [readValidatorIds, long]
 
@@ -387,17 +528,8 @@ theorem stateBuilders_nodup (state : BeaconState preset fork) (gloas : .glamster
 theorem resolveBuilderId_index {state : BeaconState preset fork} {gloas : .glamsterdam ≤ fork}
     {i index : BuilderIndex} :
     resolveBuilderId state gloas (.index i) = some index ↔
-      i = index ∧ index.toNat < (state.builders gloas).data.size := by
-  simp only [resolveBuilderId]
-  split
-  · constructor
-    · intro h
-      cases h
-      exact ⟨rfl, by assumption⟩
-    · rintro ⟨rfl, _⟩
-      rfl
-  · simp only [reduceCtorEq, false_iff, not_and]
-    intro h; subst h; omega
+      i = index ∧ index.toNat < (state.builders gloas).data.size :=
+  resolveRegistryId_index
 
 /-- Before PQ, a public key names the first position of the registry whose builder holds it. -/
 theorem resolveBuilderId_pubkey {state : BeaconState preset fork} {gloas : .glamsterdam ≤ fork}
@@ -407,31 +539,14 @@ theorem resolveBuilderId_pubkey {state : BeaconState preset fork} {gloas : .glam
         builder.pubkey = pubkey ∧
         (∀ j < position, ∀ other, (state.builders gloas).data[j]? = some other →
           other.pubkey ≠ pubkey) ∧
-        index = UInt64.ofNat position := by
-  simp only [resolveBuilderId, before, ↓reduceIte, Option.map_eq_some_iff,
-    Array.findIdx?_eq_some_iff_getElem]
-  constructor
-  · rintro ⟨n, ⟨hn, hp, hbefore⟩, rfl⟩
-    refine ⟨n, _, Array.getElem?_eq_getElem hn, by simpa using hp, ?_, rfl⟩
-    intro j hj other hother
-    have hjn : j < (state.builders gloas).data.size := by omega
-    rw [Array.getElem?_eq_getElem hjn] at hother
-    cases hother
-    simpa using hbefore j hj
-  · rintro ⟨n, builder, hv, hp, hbefore, rfl⟩
-    have hn := (Array.getElem?_eq_some_iff.mp hv).1
-    refine ⟨n, ⟨hn, ?_, ?_⟩, rfl⟩
-    · have := (Array.getElem?_eq_some_iff.mp hv).2
-      simpa [this] using hp
-    · intro j hj
-      have := hbefore j hj _ (Array.getElem?_eq_getElem (by omega))
-      simpa using this
+        index = UInt64.ofNat position :=
+  resolveRegistryId_pubkey before
 
 /-- From PQ, a 48-byte public key names no builder. -/
 theorem resolveBuilderId_pubkey_pq {state : BeaconState preset fork} {gloas : .glamsterdam ≤ fork}
     (pq : .pq ≤ fork) (pubkey : BLSPubkey) :
-    resolveBuilderId state gloas (.pubkey pubkey) = none := by
-  simp [resolveBuilderId, pq]
+    resolveBuilderId state gloas (.pubkey pubkey) = none :=
+  resolveRegistryId_pubkey_pq pq pubkey
 
 /-- From PQ, a leanXMSS key names the first position of the registry whose builder holds it. -/
 theorem resolveBuilderId_xmssPubkey {state : BeaconState preset fork}
@@ -441,68 +556,14 @@ theorem resolveBuilderId_xmssPubkey {state : BeaconState preset fork}
         builder.xmssPubkey = key ∧
         (∀ j < position, ∀ other, (state.builders gloas).data[j]? = some other →
           other.xmssPubkey ≠ key) ∧
-        index = UInt64.ofNat position := by
-  simp only [resolveBuilderId, pq, ↓reduceIte, Option.map_eq_some_iff,
-    Array.findIdx?_eq_some_iff_getElem]
-  constructor
-  · rintro ⟨n, ⟨hn, hp, hbefore⟩, rfl⟩
-    refine ⟨n, _, Array.getElem?_eq_getElem hn, by simpa using hp, ?_, rfl⟩
-    intro j hj other hother
-    have hjn : j < (state.builders gloas).data.size := by omega
-    rw [Array.getElem?_eq_getElem hjn] at hother
-    cases hother
-    simpa using hbefore j hj
-  · rintro ⟨n, builder, hv, hp, hbefore, rfl⟩
-    have hn := (Array.getElem?_eq_some_iff.mp hv).1
-    refine ⟨n, ⟨hn, ?_, ?_⟩, rfl⟩
-    · have := (Array.getElem?_eq_some_iff.mp hv).2
-      simpa [this] using hp
-    · intro j hj
-      have := hbefore j hj _ (Array.getElem?_eq_getElem (by omega))
-      simpa using this
+        index = UInt64.ofNat position :=
+  resolveRegistryId_xmssPubkey pq
 
 /-- Before PQ, a leanXMSS key names no builder. -/
 theorem resolveBuilderId_xmssPubkey_before {state : BeaconState preset fork}
     {gloas : .glamsterdam ≤ fork} (before : ¬.pq ≤ fork) (key : XMSSPubkey) :
-    resolveBuilderId state gloas (.xmssPubkey key) = none := by
-  simp [resolveBuilderId, before]
-
-/-- At every fork, the hex text of 48 bytes reads as that public key, with no error. -/
-theorem parseBuilderId_pubkey (pubkey : BLSPubkey) :
-    parseBuilderId fork (toHex ⟨pubkey.bytes.toArray⟩) = .ok (.pubkey pubkey) := by
-  simp [parseBuilderId, parseUInt64_toHex, parseHexBytes_toHex]
-
-/-- From PQ, the hex text of a leanXMSS key reads as that key. -/
-theorem parseBuilderId_xmssPubkey (pq : .pq ≤ fork) (key : XMSSPubkey) :
-    parseBuilderId fork (toHex ⟨key.bytes.toArray⟩) = .ok (.xmssPubkey key) := by
-  simp only [parseBuilderId, parseUInt64_toHex,
-    parseHexBytes_toHex_of_ne (count := 48) key.bytes (by decide),
-    pq, ↓reduceIte, parseHexBytes_toHex]
-
-/-- Before PQ, the hex text of a leanXMSS key gives the error with code 400. -/
-theorem parseBuilderId_xmssPubkey_before (before : ¬.pq ≤ fork) (key : XMSSPubkey) :
-    parseBuilderId fork (toHex ⟨key.bytes.toArray⟩) =
-      .error (invalidId "builder" (toHex ⟨key.bytes.toArray⟩)) := by
-  simp only [parseBuilderId, parseUInt64_toHex,
-    parseHexBytes_toHex_of_ne (count := 48) key.bytes (by decide),
-    before, ↓reduceIte]
-
-/-- Before PQ, a builder identifier reads as a validator identifier, with the builder error. -/
-theorem parseBuilderId_before (before : ¬.pq ≤ fork) (text : String) :
-    parseBuilderId fork text =
-      match parseValidatorId text with
-      | .ok (.index index) => .ok (.index index)
-      | .ok (.pubkey pubkey) => .ok (.pubkey pubkey)
-      | .error _ => .error (invalidId "builder" text) := by
-  cases h : parseUInt64 text <;> cases h' : parseHexBytes 48 text <;>
-    simp [parseBuilderId, parseValidatorId, h, h', before]
-
-/-- A text that is no builder identifier gives an error with code 400. -/
-theorem parseBuilderId_error_code {text : String} {error : ErrorMessage}
-    (refused : parseBuilderId fork text = .error error) : error.code = 400 := by
-  unfold parseBuilderId at refused
-  repeat' split at refused
-  all_goals (cases refused; try rfl)
+    resolveBuilderId state gloas (.xmssPubkey key) = none :=
+  resolveRegistryId_xmssPubkey_before before key
 
 /-- From PQ, the hex text of a leanXMSS key names the first builder of the registry with it. -/
 theorem resolveBuilderId_parse_xmssPubkey {state : BeaconState preset fork}
@@ -540,14 +601,8 @@ theorem lt_of_mem_selectValidators {state : BeaconState preset fork} {ids : List
     {index : ValidatorIndex}
     (selected : index ∈ selectValidators state ids) :
     index.toNat < state.validators.data.size := by
-  rcases mem_selectValidators.mp selected with ⟨_, inside⟩ | ⟨id, _, resolved⟩
+  rcases mem_selectValidators.mp selected with ⟨_, inside⟩ | ⟨_, _, resolved⟩
   · exact inside
-  · cases id with
-    | index i => exact (resolveValidatorId_index.mp resolved).2
-    | pubkey pubkey =>
-      obtain ⟨position, validator, found, _, _, rfl⟩ := resolveValidatorId_pubkey.mp resolved
-      have bound := (Array.getElem?_eq_some_iff.mp found).1
-      have := UInt64.toNat_ofNat_le (n := position)
-      omega
+  · exact resolveRegistryId_lt resolved
 
 end EthLib.Consensus.BeaconApi

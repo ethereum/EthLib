@@ -15,7 +15,11 @@ The [validator] endpoint gives the entry of one validator.
 
 From Gloas, the [builders] endpoint gives the builders alike.
 
-From PQ a builder is named by its leanXMSS key, as [the PQ builder ID text] proposes.
+From PQ a validator may also be named by its leanXMSS key, as [the PQ validator ID text] adds.
+
+A builder is named alike, as [the PQ builder ID text] proposes.
+
+From PQ an identity holds the leanXMSS key, as [the PQ identity schema] has it.
 
 The source gives no order, so an answer is any permutation of the entries.
 
@@ -28,7 +32,9 @@ SOUNDNESS.md records the points that the source leaves open.
 [balances]: https://github.com/ethereum/beacon-APIs/blob/2178c8426a92d514d179a8c5ef7e00e948da3a50/apis/beacon/states/validator_balances.yaml
 [identities]: https://github.com/ethereum/beacon-APIs/blob/2178c8426a92d514d179a8c5ef7e00e948da3a50/apis/beacon/states/validator_identities.yaml
 [builders]: https://github.com/ethereum/beacon-APIs/blob/2178c8426a92d514d179a8c5ef7e00e948da3a50/apis/beacon/states/builders.yaml
+[the PQ validator ID text]: https://github.com/barnabasbusa/beacon-APIs/blob/e20171e840de95fe00df0964ade75c6da017d209/apis/beacon/states/validator.yaml
 [the PQ builder ID text]: https://github.com/tcoratger/beacon-APIs/blob/e04a462036fd969529b83eeaf112567d94d2b98e/apis/beacon/states/builders.yaml
+[the PQ identity schema]: https://github.com/barnabasbusa/beacon-APIs/blob/e20171e840de95fe00df0964ade75c6da017d209/types/api.yaml
 -/
 
 @[expose] public section
@@ -132,20 +138,41 @@ instance : SszType ValidatorBalanceResponse :=
 
 instance : ApiSpelling ValidatorBalanceResponse := .unmarked
 
-/-- An entry of the identities answer: the index, key and activation epoch of a validator. -/
+/-- An entry of the identities answer: the index, keys and activation epoch of a validator. -/
 structure ValidatorIdentityResponse where
   /-- The index in the registry. -/
   index : ValidatorIndex
-  /-- The public key. -/
+  /-- The 48-byte key of the record: before PQ, the BLS public key. -/
   pubkey : BLSPubkey
+  /-- From PQ: the leanXMSS public key of the record. -/
+  xmssPubkey : XMSSPubkey
   /-- The epoch of activation, or the far future epoch before it is set. -/
   activationEpoch : Epoch
   deriving DecidableEq, Repr
 
-instance : SszType ValidatorIdentityResponse :=
+namespace ValidatorIdentityResponse
+
+/-- Before PQ: the index, the BLS key and the epoch; the leanXMSS key reads back as zero. -/
+@[instance_reducible] def sszPhase0 : SszType ValidatorIdentityResponse :=
   .container ["index", "pubkey", "activation_epoch"]
     (fun r => (r.index, r.pubkey, r.activationEpoch))
-    (fun (index, pubkey, activationEpoch) => ⟨index, pubkey, activationEpoch⟩)
+    (fun (index, pubkey, activationEpoch) =>
+      ⟨index, pubkey, Validator.zeroXmssPubkey, activationEpoch⟩)
+
+/-- From PQ: the index, the leanXMSS key and the epoch, as the PQ identity schema has them.
+
+The 48-byte key reads back as the request form of the leanXMSS key. -/
+@[instance_reducible] def sszPq : SszType ValidatorIdentityResponse :=
+  .container ["index", "pubkey", "activation_epoch"]
+    (fun r => (r.index, r.xmssPubkey, r.activationEpoch))
+    (fun (index, xmssPubkey, activationEpoch) =>
+      ⟨index, requestPubkey xmssPubkey, xmssPubkey, activationEpoch⟩)
+
+/-- The layout of an entry of the identities answer: the PQ one from PQ, the first one before. -/
+@[instance_reducible] def sszAt (fork : Fork) : SszType ValidatorIdentityResponse :=
+  if .pq ≤ fork then sszPq else sszPhase0
+
+end ValidatorIdentityResponse
 
 instance : ApiSpelling ValidatorIdentityResponse := .unmarked
 
@@ -193,7 +220,8 @@ def stateIdentities (state : BeaconState preset fork) (ids : List ValidatorId) :
   (selectValidators state ids).filterMap fun index =>
     -- The index, the public key and the activation epoch of the record.
     (state.validators.data[index.toNat]?).map fun validator =>
-      { index, pubkey := validator.pubkey, activationEpoch := validator.activationEpoch }
+      { index, pubkey := validator.pubkey, xmssPubkey := validator.xmssPubkey,
+        activationEpoch := validator.activationEpoch }
 
 /-- Whether a list is an answer of the identities endpoint: the entries in any order. -/
 def IsIdentitiesAnswer (state : BeaconState preset fork) (ids : List ValidatorId)
@@ -218,8 +246,8 @@ def stateValidator (state : BeaconState preset fork) (id : ValidatorId) :
 The schema of the source allows at most 64 identifiers in the query string. -/
 def MAX_QUERY_IDS : Nat := 64
 
-/-- The identifiers of a request, or an error with code 400 for a text that is no identifier. -/
-def readValidatorIds (inQuery : Bool) (texts : List String) :
+/-- The identifiers of a request at a fork, or an error for a text that is no identifier. -/
+def readValidatorIds (fork : Fork) (inQuery : Bool) (texts : List String) :
     Except ErrorMessage (List ValidatorId) :=
   -- The GET endpoints: more than 64 identifiers get code 414, with the example message.
   --
@@ -228,37 +256,13 @@ def readValidatorIds (inQuery : Bool) (texts : List String) :
   -- The count comes before the texts are read, an order that the source does not fix.
   if inQuery && texts.length > MAX_QUERY_IDS then
     .error { code := 414, message := "Too many validator IDs in request" }
-  -- Each text is an index or a public key, else code 400.
-  else texts.mapM parseValidatorId
+  -- Each text is an index or a public key of the fork, else code 400.
+  else texts.mapM (parseValidatorId fork)
 
 /-- The status filter of a request, or an error with code 400 for a text that is no name. -/
 def readStatusFilter (texts : List String) : Except ErrorMessage StatusFilter :=
   -- Each text is a status or a group, else code 400.
   texts.mapM StatusName.parse
-
-/-- The name of a builder in a request: its index, or a public key. -/
-inductive BuilderId where
-  /-- The builder at an index of the registry. -/
-  | index (index : BuilderIndex)
-  /-- Before PQ, the first builder whose BLS public key is the given one; from PQ, none. -/
-  | pubkey (pubkey : BLSPubkey)
-  /-- From PQ, the first builder of the registry whose leanXMSS public key is the given one. -/
-  | xmssPubkey (pubkey : XMSSPubkey)
-  deriving DecidableEq, Repr
-
-/-- The builder identifier that a text writes at a fork, or an error with code 400. -/
-def parseBuilderId (fork : Fork) (text : String) : Except ErrorMessage BuilderId :=
-  -- The builders endpoint: a builder index.
-  match parseUInt64 text with
-  | some index => .ok (.index index)
-  -- Else a public key: any 48 bytes, hex encoded with the 0x prefix, at every fork.
-  | none => match parseHexBytes 48 text with
-    | some pubkey => .ok (.pubkey ⟨pubkey⟩)
-    -- The PQ builder ID text: from PQ, also any 32 bytes, hex encoded with the 0x prefix.
-    | none => match if .pq ≤ fork then parseHexBytes 32 text else none with
-      | some key => .ok (.xmssPubkey ⟨key⟩)
-      -- Else an invalid builder identifier: code 400.
-      | none => .error (invalidId "builder" text)
 
 /-- The builder identifiers of a request at a fork, or an error with code 400. -/
 def readBuilderIds (fork : Fork) (texts : List String) : Except ErrorMessage (List BuilderId) :=
@@ -297,7 +301,10 @@ def balancesSsz (state : BeaconState preset fork) (ids : List ValidatorId) :
 /-- The response of the identities endpoint, without the two flags that come from the store. -/
 def identitiesResponse (state : BeaconState preset fork) (ids : List ValidatorId) :
     Except ErrorMessage ApiEnvelope := do
-  return { data := .arr (← (stateIdentities state ids).mapM apiJsonOr500).toArray }
+  -- Each entry takes the layout of the fork.
+  let entries ← (stateIdentities state ids).mapM
+    (@apiJsonOr500 _ (ValidatorIdentityResponse.sszAt fork) _)
+  return { data := .arr entries.toArray }
 
 /-- The SSZ body of the identities answer. -/
 def identitiesSsz (state : BeaconState preset fork) (ids : List ValidatorId) :
@@ -305,7 +312,8 @@ def identitiesSsz (state : BeaconState preset fork) (ids : List ValidatorId) :
   let entries := (stateIdentities state ids).toArray
   -- The identities endpoint: a list of index, public key and activation epoch triples.
   --
-  -- The list is bounded by the registry limit.
+  -- Each triple takes the layout of the fork, and the list is bounded by the registry limit.
+  letI : SszType ValidatorIdentityResponse := ValidatorIdentityResponse.sszAt fork
   if bound : entries.size ≤ preset.VALIDATOR_REGISTRY_LIMIT.toNat then
     apiSszOr500 (SszList.mk entries bound)
   -- A longer answer has no SSZ form: code 500.
@@ -315,26 +323,9 @@ def identitiesSsz (state : BeaconState preset fork) (ids : List ValidatorId) :
 
 /-- From Gloas: the index of the builder that an identifier names in a state, or none. -/
 def resolveBuilderId (state : BeaconState preset fork) (gloas : .glamsterdam ≤ fork) :
-    BuilderId → Option BuilderIndex
-  -- The builders endpoint: an index names a builder when it is below the size of the registry.
-  | .index index => if index.toNat < (state.builders gloas).data.size then some index else none
-  -- Before PQ, a public key names the first builder of the registry that holds it.
-  --
-  -- The source does not say which builder a key held twice names: the first, EthLib's choice.
-  --
-  -- The PQ builder ID text: from PQ the keys of builders are 32 bytes.
-  --
-  -- So a 48-byte key names no builder, also in the form of 16 zero bytes then a leanXMSS key.
-  | .pubkey pubkey =>
-    if .pq ≤ fork then none
-    else ((state.builders gloas).data.findIdx? (·.pubkey == pubkey)).map UInt64.ofNat
-  -- From PQ, a leanXMSS key names the first builder of the registry that holds it.
-  --
-  -- Before PQ it names none: the parser gives no such identifier then.
-  | .xmssPubkey key =>
-    if .pq ≤ fork then
-      ((state.builders gloas).data.findIdx? (·.xmssPubkey == key)).map UInt64.ofNat
-    else none
+    BuilderId → Option BuilderIndex :=
+  -- The PQ builder ID text: a builder is named as a validator is, in the registry of builders.
+  resolveRegistryId fork (state.builders gloas).data (·.pubkey) (·.xmssPubkey)
 
 /-- The builder status that a text gives, as the API writes it, or an error with code 400. -/
 def BuilderStatus.parse (text : String) : Except ErrorMessage BuilderStatus :=

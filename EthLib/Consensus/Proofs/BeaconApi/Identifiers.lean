@@ -12,6 +12,8 @@ public import EthLib.Serialization.Proofs.Ssz.Codec.JsonLaws
 
 Each identifier reads back from its text, and a text that is no identifier gives code 400.
 
+A validator or builder identifier is read at a fork: from PQ it may be a leanXMSS key.
+
 The head that the API names is the head of the fork choice.
 
 A slot names the block at that slot on the chain of the head.
@@ -127,13 +129,69 @@ theorem parseBlockId_print (id : BlockId) : parseBlockId (printBlockId id) = .ok
     simp [printBlockId, parseBlockId, h1, h2, h3,
       parseUInt64_toHex, parseHexBytes_toHex]
 
-/-- A validator identifier reads back from its text. -/
-theorem parseValidatorId_print (id : ValidatorId) :
-    parseValidatorId (printValidatorId id) = .ok id := by
+/-! ## Registry identifiers -/
+
+section Registry
+
+variable {fork : Base.Fork}
+
+/-- At every fork, the hex text of 48 bytes reads as that public key, with no error. -/
+theorem parseRegistryId_pubkey (kind : String) (pubkey : Cryptography.Bls.BLSPubkey) :
+    parseRegistryId kind fork (toHex ⟨pubkey.bytes.toArray⟩) = .ok (.pubkey pubkey) := by
+  simp [parseRegistryId, parseUInt64_toHex, parseHexBytes_toHex]
+
+/-- From PQ, the hex text of a leanXMSS key reads as that key. -/
+theorem parseRegistryId_xmssPubkey (kind : String) (pq : .pq ≤ fork) (key : XMSSPubkey) :
+    parseRegistryId kind fork (toHex ⟨key.bytes.toArray⟩) = .ok (.xmssPubkey key) := by
+  simp only [parseRegistryId, parseUInt64_toHex,
+    parseHexBytes_toHex_of_ne (count := 48) key.bytes (by decide),
+    pq, ↓reduceIte, parseHexBytes_toHex]
+
+/-- Before PQ, the hex text of a leanXMSS key gives the error with code 400. -/
+theorem parseRegistryId_xmssPubkey_before (kind : String) (before : ¬.pq ≤ fork)
+    (key : XMSSPubkey) :
+    parseRegistryId kind fork (toHex ⟨key.bytes.toArray⟩) =
+      .error (invalidId kind (toHex ⟨key.bytes.toArray⟩)) := by
+  simp only [parseRegistryId, parseUInt64_toHex,
+    parseHexBytes_toHex_of_ne (count := 48) key.bytes (by decide),
+    before, ↓reduceIte]
+
+/-- Before PQ, an identifier is an index or any 48-byte key, else the error with code 400. -/
+theorem parseRegistryId_before (kind : String) (before : ¬.pq ≤ fork) (text : String) :
+    parseRegistryId kind fork text =
+      match parseUInt64 text with
+      | some index => .ok (.index index)
+      | none => match parseHexBytes 48 text with
+        | some pubkey => .ok (.pubkey ⟨pubkey⟩)
+        | none => .error (invalidId kind text) := by
+  cases h : parseUInt64 text <;> cases h' : parseHexBytes 48 text <;>
+    simp [parseRegistryId, h, h', before]
+
+/-- Two kinds read the same identifiers at a fork, and differ only in the message of the error. -/
+theorem parseRegistryId_kind (kind other : String) (text : String) :
+    parseRegistryId kind fork text =
+      (parseRegistryId other fork text).mapError fun _ => invalidId kind text := by
+  unfold parseRegistryId
+  repeat' split <;> try rfl
+  all_goals simp_all [Except.mapError]
+
+/-- An identifier reads back from its text, a leanXMSS key from PQ. -/
+theorem parseRegistryId_print (kind : String) (id : RegistryId)
+    (readable : ∀ key, id = .xmssPubkey key → .pq ≤ fork) :
+    parseRegistryId kind fork (printRegistryId id) = .ok id := by
   cases id with
-  | index index => simp only [printValidatorId, parseValidatorId, parseUInt64_print]
-  | pubkey pubkey =>
-    simp only [printValidatorId, parseValidatorId, parseUInt64_toHex, parseHexBytes_toHex]
+  | index index => simp only [printRegistryId, parseRegistryId, parseUInt64_print]
+  | pubkey pubkey => exact parseRegistryId_pubkey kind pubkey
+  | xmssPubkey key => exact parseRegistryId_xmssPubkey kind (readable key rfl) key
+
+/-- A text that is no identifier gives an error with code 400. -/
+theorem parseRegistryId_error_code {kind text : String} {error : ErrorMessage}
+    (refused : parseRegistryId kind fork text = .error error) : error.code = 400 := by
+  unfold parseRegistryId at refused
+  repeat' split at refused
+  all_goals (cases refused; try rfl)
+
+end Registry
 
 /-- A text that names no state gives an error with code 400. -/
 theorem parseStateId_error_code {text : String} {error : ErrorMessage}
@@ -149,12 +207,77 @@ theorem parseBlockId_error_code {text : String} {error : ErrorMessage}
   repeat' split at refused
   all_goals (cases refused; try rfl)
 
+/-! ## Validator and builder identifiers -/
+
+section Registry
+
+variable {fork : Base.Fork}
+
+/-- A validator identifier reads back from its text, a leanXMSS key from PQ. -/
+theorem parseValidatorId_print (id : ValidatorId)
+    (readable : ∀ key, id = .xmssPubkey key → .pq ≤ fork) :
+    parseValidatorId fork (printRegistryId id) = .ok id :=
+  parseRegistryId_print _ id readable
+
+/-- At every fork, the hex text of 48 bytes reads as that validator public key, with no error. -/
+theorem parseValidatorId_pubkey (pubkey : Cryptography.Bls.BLSPubkey) :
+    parseValidatorId fork (toHex ⟨pubkey.bytes.toArray⟩) = .ok (.pubkey pubkey) :=
+  parseRegistryId_pubkey _ pubkey
+
+/-- From PQ, the hex text of a leanXMSS key reads as that validator key. -/
+theorem parseValidatorId_xmssPubkey (pq : .pq ≤ fork) (key : XMSSPubkey) :
+    parseValidatorId fork (toHex ⟨key.bytes.toArray⟩) = .ok (.xmssPubkey key) :=
+  parseRegistryId_xmssPubkey _ pq key
+
+/-- Before PQ, the hex text of a leanXMSS key gives the validator error with code 400. -/
+theorem parseValidatorId_xmssPubkey_before (before : ¬.pq ≤ fork) (key : XMSSPubkey) :
+    parseValidatorId fork (toHex ⟨key.bytes.toArray⟩) =
+      .error (invalidId "validator" (toHex ⟨key.bytes.toArray⟩)) :=
+  parseRegistryId_xmssPubkey_before _ before key
+
+/-- Before PQ, a validator identifier is an index or any 48-byte key, else code 400. -/
+theorem parseValidatorId_before (before : ¬.pq ≤ fork) (text : String) :
+    parseValidatorId fork text =
+      match parseUInt64 text with
+      | some index => .ok (.index index)
+      | none => match parseHexBytes 48 text with
+        | some pubkey => .ok (.pubkey ⟨pubkey⟩)
+        | none => .error (invalidId "validator" text) :=
+  parseRegistryId_before _ before text
+
 /-- A text that names no validator gives an error with code 400. -/
 theorem parseValidatorId_error_code {text : String} {error : ErrorMessage}
-    (refused : parseValidatorId text = .error error) : error.code = 400 := by
-  unfold parseValidatorId at refused
-  repeat' split at refused
-  all_goals (cases refused; try rfl)
+    (refused : parseValidatorId fork text = .error error) : error.code = 400 :=
+  parseRegistryId_error_code refused
+
+/-- At every fork, a builder identifier reads as a validator identifier, with the builder error. -/
+theorem parseBuilderId_eq (text : String) :
+    parseBuilderId fork text =
+      (parseValidatorId fork text).mapError fun _ => invalidId "builder" text :=
+  parseRegistryId_kind _ _ text
+
+/-- At every fork, the hex text of 48 bytes reads as that builder public key, with no error. -/
+theorem parseBuilderId_pubkey (pubkey : Cryptography.Bls.BLSPubkey) :
+    parseBuilderId fork (toHex ⟨pubkey.bytes.toArray⟩) = .ok (.pubkey pubkey) :=
+  parseRegistryId_pubkey _ pubkey
+
+/-- From PQ, the hex text of a leanXMSS key reads as that builder key. -/
+theorem parseBuilderId_xmssPubkey (pq : .pq ≤ fork) (key : XMSSPubkey) :
+    parseBuilderId fork (toHex ⟨key.bytes.toArray⟩) = .ok (.xmssPubkey key) :=
+  parseRegistryId_xmssPubkey _ pq key
+
+/-- Before PQ, the hex text of a leanXMSS key gives the builder error with code 400. -/
+theorem parseBuilderId_xmssPubkey_before (before : ¬.pq ≤ fork) (key : XMSSPubkey) :
+    parseBuilderId fork (toHex ⟨key.bytes.toArray⟩) =
+      .error (invalidId "builder" (toHex ⟨key.bytes.toArray⟩)) :=
+  parseRegistryId_xmssPubkey_before _ before key
+
+/-- A text that is no builder identifier gives an error with code 400. -/
+theorem parseBuilderId_error_code {text : String} {error : ErrorMessage}
+    (refused : parseBuilderId fork text = .error error) : error.code = 400 :=
+  parseRegistryId_error_code refused
+
+end Registry
 
 variable {preset : Preset} {fork : Base.Fork}
 

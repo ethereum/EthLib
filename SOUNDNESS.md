@@ -7822,7 +7822,7 @@ It checks that each integer string is the plain decimal form of a value in range
 It checks values against an oracle written apart from EthLib: a Gloas payload written by hand in SSZ and in JSON, and chosen participation flags of an Altair state.
 
 A path names a state, a block or a validator by an identifier (`Consensus/BeaconApi/Identifiers.lean`).
-`parseStateId_print`, `parseBlockId_print` and `parseValidatorId_print` (`Consensus/Proofs/BeaconApi/Identifiers.lean`) show that each identifier reads back from its text.
+`parseStateId_print`, `parseBlockId_print` and `parseValidatorId_print` (`Consensus/Proofs/BeaconApi/Identifiers.lean`) show that each identifier reads back from its text, a leanXMSS key from PQ.
 `parseStateId_error_code`, `parseBlockId_error_code` and `parseValidatorId_error_code` show that a text that is no identifier gets code 400.
 `resolveBlockId_head` shows that the head of the API is the head of the fork choice, `getHead`.
 `resolveBlockId_slot` shows that a slot names a known block at that slot, the ancestor of that head at the slot.
@@ -7893,7 +7893,7 @@ The answers that read the registries of validators and builders are in `Consensu
 `stateValidators_mem` (`Consensus/Proofs/BeaconApi/Registries.lean`) says which entries the validators answer holds.
 An entry is there exactly when the request names its index and its record and balance are those of the state.
 Its status must also be the status at the current epoch, and pass the filter.
-`resolveValidatorId_index` and `resolveValidatorId_pubkey` show that an identifier names an index below the size of the registry, or the first validator that holds a public key.
+`resolveValidatorId_index` and `resolveValidatorId_pubkey` show that an identifier names an index below the size of the registry, or, before PQ, the first validator that holds a public key.
 `stateValidators_balance` restates the balance part, and `stateValidators_nodup` shows that each index appears at most once.
 `stateBalances_mem`, `stateIdentities_mem`, `stateBalances_nodup` and `stateIdentities_nodup` say the same of the two other answers, without the filter.
 An entry of the balances answer needs only a balance, and an entry of the identities answer only a record.
@@ -7906,19 +7906,23 @@ The reader of a request refuses more than 64 identifiers in a query string with 
 From Gloas, the builders answer follows the same rule, with the status that the state gives each builder.
 `stateBuilders_mem` says which entries it holds, and `stateBuilders_nodup` that each index appears at most once.
 `resolveBuilderId_index` and `resolveBuilderId_pubkey` say which builder an index or, before PQ, a 48-byte public key names.
-From PQ the keys of builders are 32-byte leanXMSS keys, and the pinned builders schema has no form for them.
-EthLib follows the reading proposed in [barnabasbusa/beacon-APIs#1](https://github.com/barnabasbusa/beacon-APIs/pull/1) (head [e04a462](https://github.com/tcoratger/beacon-APIs/blob/e04a462036fd969529b83eeaf112567d94d2b98e/apis/beacon/states/builders.yaml)), still open, on top of [ethereum/beacon-APIs#684](https://github.com/ethereum/beacon-APIs/pull/684).
-From PQ an identifier may also be any 32 bytes, and a 48-byte key names no builder.
-The 48-byte form of 16 zero bytes then a leanXMSS key, which execution requests use, names no builder either.
-The reader takes the fork of the state (`parseBuilderId`), so a 32-byte key before PQ gets code 400 (`parseBuilderId_xmssPubkey_before`).
-`parseBuilderId_before` shows that before PQ the reader is the one of a validator identifier, with the builder error.
-`resolveBuilderId_parse_xmssPubkey` shows that from PQ the hex text of a leanXMSS key names the first builder of the registry that holds it.
-`parseBuilderId_pubkey` and `resolveBuilderId_pubkey_pq` show that from PQ a 48-byte key reads with no error but names no builder, and `resolveBuilderId_xmssPubkey_before` that before PQ a leanXMSS key names none.
+From PQ the keys of validators and builders are 32-byte leanXMSS keys.
+For validators, [ethereum/beacon-APIs#684](https://github.com/ethereum/beacon-APIs/pull/684) (head [e20171e](https://github.com/barnabasbusa/beacon-APIs/blob/e20171e840de95fe00df0964ade75c6da017d209/apis/beacon/states/validator.yaml)), still open, adds any 32 bytes from PQ to the identifiers, and keeps any 48 bytes at every fork.
+For builders, the pinned schema has no form for such keys, and EthLib follows the reading proposed in [barnabasbusa/beacon-APIs#1](https://github.com/barnabasbusa/beacon-APIs/pull/1) (head [e04a462](https://github.com/tcoratger/beacon-APIs/blob/e04a462036fd969529b83eeaf112567d94d2b98e/apis/beacon/states/builders.yaml)), still open, on top of ethereum/beacon-APIs#684.
+Both registries read and resolve an identifier with one reader and one resolver (`parseRegistryId`, `resolveRegistryId`), at the fork of the state.
+From PQ an identifier may also be any 32 bytes, and a 48-byte key names no validator and no builder: the source says that a key that matches none gives no entry and no error.
+The 48-byte form of 16 zero bytes then a leanXMSS key, which execution requests use, names none either.
+Before PQ, a 32-byte key gets code 400 (`parseValidatorId_xmssPubkey_before`, `parseBuilderId_xmssPubkey_before`).
+`parseValidatorId_before` shows that before PQ a validator identifier is an index or any 48-byte key, so the reader is unchanged before PQ, and `parseBuilderId_eq` that a builder identifier reads as a validator identifier, with the builder error.
+`resolveValidatorId_parse_xmssPubkey` and `resolveBuilderId_parse_xmssPubkey` show that from PQ the hex text of a leanXMSS key names the first validator or builder of the registry that holds it.
+`parseValidatorId_pubkey` and `resolveValidatorId_pubkey_pq` show that from PQ a 48-byte key reads with no error but names no validator, and `resolveValidatorId_xmssPubkey_before` that before PQ a leanXMSS key names none; the builder theorems of the same names say the same of builders.
+An entry of the identities answer carries the leanXMSS key of its record (`stateIdentities_mem`), and from PQ its layout writes that key as `pubkey` (`ValidatorIdentityResponse.sszAt`), as the identity schema of ethereum/beacon-APIs#684 has it; the Python suite checks it.
 `buildersResponse_before_gloas` shows that a state before Gloas gets code 400, and `BuilderStatus.parse_name` that the reader takes the name of each builder status.
 The Python suite (`bindings/python/tests/consensus/test_beacon_api_registries.py`) checks each answer against a hand-made registry of the minimal preset.
 Its registry holds one validator of each of the nine statuses, and one builder of each of the three.
 It covers a filter on each status and each group, the errors with codes 400, 404 and 414, and the SSZ bodies of the balances and the identities.
-It also upgrades its Gloas state to PQ, and names each builder there by the leanXMSS key of the answer.
+It also upgrades its Gloas state to PQ, and names each validator and each builder there by the leanXMSS key of the answer.
+There it checks the identities, in JSON and in SSZ, with their 32-byte keys.
 
 The answers that list the committees of a state are in `Consensus/BeaconApi/Committees.lean`: the beacon committees of an epoch, the sync committee and, from Gloas, the payload timeliness committee (PTC) of a slot.
 `epochCommittees_mem` (`Consensus/Proofs/BeaconApi/Committees.lean`) says which committees the committees answer lists.

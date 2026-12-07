@@ -31,7 +31,7 @@ def apiAttestationRewardsOf (args : String × String × ByteArray × Option PyVa
   let (preset, fork) ← transitionPresetAndFork name.toUTF8 fork.toUTF8
   let config ← configWithValue name replacements
   let state ← decodeInput (BeaconState preset fork) state
-  let ids ← toResult none (BeaconApi.readValidatorIds false ids)
+  let ids ← toResult none (BeaconApi.readValidatorIds fork false ids)
   let envelope ← toResult none (BeaconApi.attestationRewardsResponse config state epoch ids)
   return PyValue.ofJson envelope.toJson
 
@@ -51,7 +51,7 @@ def apiSyncCommitteeRewardsOf (args : String × String × ByteArray × ByteArray
   let (preset, fork) ← transitionPresetAndFork name.toUTF8 fork.toUTF8
   let state ← decodeInput (BeaconState preset fork) state
   let aggregate ← decodeInput (SyncAggregate preset) aggregate
-  let ids ← toResult none (BeaconApi.readValidatorIds false ids)
+  let ids ← toResult none (BeaconApi.readValidatorIds fork false ids)
   let envelope ← toResult none (BeaconApi.syncCommitteeRewardsResponse state aggregate ids)
   return PyValue.ofJson envelope.toJson
 

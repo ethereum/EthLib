@@ -7,7 +7,7 @@ public import EthLib.Consensus.ForkChoice.OptimisticSync
 /-!
 # `Consensus.BeaconApi.Identifiers`
 
-The identifiers that name a state, a block or a validator in a path of the Beacon API.
+The identifiers that name a state, a block, a validator or a builder in the Beacon API.
 
 Each identifier is read from its text, and resolved against the store of the fork choice.
 
@@ -17,12 +17,15 @@ The finalized flag is read from the same store, and the optimistic flag from the
 
 [`validator.yaml`] defines the validator identifier.
 
+From PQ a validator is also named by its leanXMSS key, as [the PQ validator ID text] adds.
+
 [`types/primitive.yaml`] defines the two flags.
 
 SOUNDNESS.md records how this module reads the points that the source leaves open.
 
 [`params/index.yaml`]: https://github.com/ethereum/beacon-APIs/blob/2178c8426a92d514d179a8c5ef7e00e948da3a50/params/index.yaml
 [`validator.yaml`]: https://github.com/ethereum/beacon-APIs/blob/2178c8426a92d514d179a8c5ef7e00e948da3a50/apis/beacon/states/validator.yaml
+[the PQ validator ID text]: https://github.com/barnabasbusa/beacon-APIs/blob/e20171e840de95fe00df0964ade75c6da017d209/apis/beacon/states/validator.yaml
 [`types/primitive.yaml`]: https://github.com/ethereum/beacon-APIs/blob/2178c8426a92d514d179a8c5ef7e00e948da3a50/types/primitive.yaml
 -/
 
@@ -62,13 +65,21 @@ inductive BlockId where
   | root (root : Root)
   deriving DecidableEq, Repr
 
-/-- The name of a validator in a path: its index, or its public key. -/
-inductive ValidatorId where
-  /-- The validator at an index of the registry. -/
-  | index (index : ValidatorIndex)
-  /-- The first validator of the registry whose public key is the given one. -/
+/-- The name of an entry of a registry, of validators or of builders: its index, or a key. -/
+inductive RegistryId where
+  /-- The entry at an index of the registry. -/
+  | index (index : UInt64)
+  /-- Any 48-byte key: before PQ, the first entry whose BLS public key it is; from PQ, none. -/
   | pubkey (pubkey : BLSPubkey)
+  /-- From PQ, the first entry of the registry whose leanXMSS public key is the given one. -/
+  | xmssPubkey (pubkey : XMSSPubkey)
   deriving DecidableEq, Repr
+
+/-- The name of a validator in a request: its index, or a public key. -/
+abbrev ValidatorId := RegistryId
+
+/-- The name of a builder in a request: its index, or a public key. -/
+abbrev BuilderId := RegistryId
 
 /-- The number below 2^64 that a text writes in plain decimal, or none. -/
 def parseUInt64 (text : String) : Option UInt64 :=
@@ -116,16 +127,30 @@ def parseBlockId (text : String) : Except ErrorMessage BlockId :=
       -- Else an invalid block identifier: code 400.
       | none => .error (invalidId "block" text)
 
-/-- The validator identifier that a text writes, or an error with code 400. -/
-def parseValidatorId (text : String) : Except ErrorMessage ValidatorId :=
-  -- The validator endpoint and the lists of identifiers: a validator index.
+/-- The registry identifier that a text writes at a fork, or an error with code 400.
+
+The kind names the registry in the message of the error. -/
+def parseRegistryId (kind : String) (fork : Base.Fork) (text : String) :
+    Except ErrorMessage RegistryId :=
+  -- The source: an index of the registry.
   match parseUInt64 text with
   | some index => .ok (.index index)
-  -- Else a public key: any 48 bytes, hex encoded with the 0x prefix.
+  -- Else a public key: any 48 bytes, hex encoded with the 0x prefix, at every fork.
   | none => match parseHexBytes 48 text with
     | some pubkey => .ok (.pubkey ⟨pubkey⟩)
-    -- Else an invalid validator identifier: code 400.
-    | none => .error (invalidId "validator" text)
+    -- The PQ validator ID text: from PQ, also any 32 bytes, hex encoded with the 0x prefix.
+    | none => match if .pq ≤ fork then parseHexBytes 32 text else none with
+      | some key => .ok (.xmssPubkey ⟨key⟩)
+      -- Else an invalid identifier: code 400.
+      | none => .error (invalidId kind text)
+
+/-- The validator identifier that a text writes at a fork, or an error with code 400. -/
+def parseValidatorId (fork : Base.Fork) (text : String) : Except ErrorMessage ValidatorId :=
+  parseRegistryId "validator" fork text
+
+/-- The builder identifier that a text writes at a fork, or an error with code 400. -/
+def parseBuilderId (fork : Base.Fork) (text : String) : Except ErrorMessage BuilderId :=
+  parseRegistryId "builder" fork text
 
 /-- The text of a state identifier, with lowercase hex. -/
 def printStateId : StateId → String
@@ -144,10 +169,11 @@ def printBlockId : BlockId → String
   | .slot slot => toString slot.toNat
   | .root root => toHex ⟨root.toArray⟩
 
-/-- The text of a validator identifier, with lowercase hex. -/
-def printValidatorId : ValidatorId → String
+/-- The text of a registry identifier, with lowercase hex. -/
+def printRegistryId : RegistryId → String
   | .index index => toString index.toNat
   | .pubkey pubkey => toHex ⟨pubkey.bytes.toArray⟩
+  | .xmssPubkey key => toHex ⟨key.bytes.toArray⟩
 
 variable {preset : Preset} {fork : Base.Fork}
 
@@ -206,14 +232,31 @@ def resolveStateId (config : Config) (store : Store preset fork) :
   -- So the root of a state after empty slots names none.
   | .root root => (blockOfStateRoot store root).bind (stateAfter store)
 
-/-- The index of the validator that an identifier names in a state, or none. -/
-def resolveValidatorId (state : BeaconState preset fork) : ValidatorId → Option ValidatorIndex
-  -- An index names a validator when it is below the size of the registry.
-  | .index index => if index.toNat < state.validators.data.size then some index else none
-  -- A public key names the first validator of the registry that holds it, EthLib's choice.
+/-- The index of the entry that an identifier names in a registry at a fork, or none.
+
+The two functions read the BLS key and the leanXMSS key of an entry. -/
+def resolveRegistryId {α : Type} (fork : Base.Fork) (registry : Array α)
+    (pubkey : α → BLSPubkey) (xmssPubkey : α → XMSSPubkey) : RegistryId → Option UInt64
+  -- An index names an entry when it is below the size of the registry.
+  | .index index => if index.toNat < registry.size then some index else none
+  -- Before PQ, a public key names the first entry of the registry that holds it.
   --
-  -- The source does not say which validator a key held twice names.
-  | .pubkey pubkey => (state.validators.data.findIdx? (·.pubkey == pubkey)).map UInt64.ofNat
+  -- The source does not say which entry a key held twice names: the first, EthLib's choice.
+  --
+  -- The PQ validator ID text: from PQ, validators and builders hold 32-byte leanXMSS keys.
+  --
+  -- So a 48-byte key names no entry, also in the form of 16 zero bytes then a leanXMSS key.
+  | .pubkey key =>
+    if .pq ≤ fork then none else (registry.findIdx? (pubkey · == key)).map UInt64.ofNat
+  -- From PQ, a leanXMSS key names the first entry of the registry that holds it.
+  --
+  -- Before PQ it names none: the reader gives no such identifier then.
+  | .xmssPubkey key =>
+    if .pq ≤ fork then (registry.findIdx? (xmssPubkey · == key)).map UInt64.ofNat else none
+
+/-- The index of the validator that an identifier names in a state, or none. -/
+def resolveValidatorId (state : BeaconState preset fork) : ValidatorId → Option ValidatorIndex :=
+  resolveRegistryId fork state.validators.data (·.pubkey) (·.xmssPubkey)
 
 /-- Whether a block is the block of the finalized checkpoint or one of its ancestors.
 

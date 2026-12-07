@@ -390,8 +390,10 @@ theorem epochSyncCommittees_ok_of_keys {state : BeaconState preset fork}
   · rename_i message failed
     -- A failed lookup has a key that names no validator, against the hypothesis.
     obtain ⟨key, member, bad⟩ := exists_mem_of_mapM_error failed
-    obtain ⟨index, found⟩ :=
-      Option.isSome_iff_exists.mp (resolveValidatorId_pubkey_isSome (held key member))
+    -- A committee exists only before PQ, where a key names the first validator that holds it.
+    obtain ⟨early, -⟩ := syncCommitteeOf_ok committeeOk
+    obtain ⟨index, found⟩ := Option.isSome_iff_exists.mp
+      (resolveValidatorId_pubkey_isSome (Nat.not_le.mpr early) (held key member))
     simp only [found, reduceCtorEq] at bad
   · exact ⟨_, rfl⟩
 
