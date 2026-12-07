@@ -975,6 +975,8 @@ private theorem exists_mapM_map_toArray {α β γ ε : Type} {f : β → Except 
 
 The covered committees are the honest committees of the slot, each at its position.
 
+Each position is below the count of committees of the slot.
+
 Each statement holds the leanXMSS keys of the honest members of its committee, in committee order.
 
 Its message is the signing root of the data, under the attester domain at the target epoch.

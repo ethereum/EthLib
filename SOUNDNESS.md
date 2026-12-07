@@ -6197,7 +6197,7 @@ The aggregate assumes that the votes of the honest members reach the aggregator 
 Before PQ it also assumes that the signatures of the honest members on the data do not aggregate to the point at infinity, where the aggregator broadcasts nothing.
 From PQ each honest member signs at its leaf for the target epoch, a parameter that the honest validator chooses, as the PQ honest validator guide has it; an honest validator votes once for each target epoch.
 `xmssLeaf_ne_of_run` shows that a validator that draws those leaves from its counter, across crashes and restarts, gives two target epochs two different leaves.
-`XmssDuty.signsAt_ne` (`Consensus/Proofs/XmssLeaves.lean`) extends this to every duty that signs with the key: votes, blocks, aggregates and proofs, payload attestations and preferences, drawn from one run.
+`XmssDuty.leaf_ne` (`Consensus/Proofs/XmssLeaves.lean`) extends this to every duty that signs with the key, drawn from one run: votes, blocks, aggregates and proofs, payload attestations, preferences, and the envelope of a self-built payload.
 With the BLS checks, the signature verifies when the secret keys of the honest members do not sum to zero, and the block accepts the attestation from Altair; from PQ the attestation carries no signature.
 Each honest member of the committee then holds the timely target flag, under the same condition on the target root.
 If the secret keys summed to zero, the aggregate key would be the point at infinity, which key validation rejects.

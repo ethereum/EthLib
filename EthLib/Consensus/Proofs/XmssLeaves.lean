@@ -1,6 +1,7 @@
 module
 
 public import EthLib.Base.Proofs.Uint64
+public import EthLib.Consensus.HonestBuilder
 public import EthLib.Consensus.Proofs.HonestValidator
 
 /-!
@@ -438,7 +439,9 @@ theorem getAttestationXmssSignature_signsAt {state : BeaconState preset fork}
 
 /-! ## One run for every duty -/
 
-/-- A duty for which a validator signs with its leanXMSS key, from PQ. -/
+/-- A duty for which a validator signs with its leanXMSS key, from PQ.
+
+An honest validator signs one message for each duty. -/
 inductive XmssDuty where
   /-- A vote for a target epoch. -/
   | attestation (target : Epoch)
@@ -450,6 +453,8 @@ inductive XmssDuty where
   | payloadAttestation (slot : Slot)
   /-- The preferences of a proposer for a proposal slot. -/
   | preferences (proposalSlot : Slot)
+  /-- The envelope of the payload of a block that its proposer builds itself, by the block root. -/
+  | envelope (beaconBlockRoot : Root)
   deriving DecidableEq
 
 /-- A signature made for a duty by the signer of that duty, with a key at a leaf.
@@ -471,6 +476,11 @@ def XmssDuty.SignedAt (config : Config) (state : BeaconState preset fork) (prove
   | .preferences proposalSlot => ∃ preferences : ProposerPreferences,
       preferences.proposalSlot = proposalSlot ∧
       getProposerPreferencesXmssSignature config state prover preferences key leaf = .ok signature
+  | .envelope beaconBlockRoot => ∃ envelope : ExecutionPayloadEnvelope preset fork,
+      envelope.beaconBlockRoot = beaconBlockRoot ∧
+      envelope.builderIndex = BUILDER_INDEX_SELF_BUILD ∧
+      getExecutionPayloadEnvelopeXmssSignature config state prover envelope key leaf =
+        .ok signature
 
 /-- The signature of a duty is a signature of some root by the key, at its leaf. -/
 theorem XmssDuty.SignedAt.signs {state : BeaconState preset fork} {prover : XMSSProver}
@@ -498,18 +508,32 @@ theorem XmssDuty.SignedAt.signs {state : BeaconState preset fork} {prover : XMSS
     obtain ⟨_, -, made⟩ := signed
     obtain ⟨root, -, signs⟩ := getProposerPreferencesXmssSignature_signsAt made
     exact ⟨root, signs⟩
+  | envelope =>
+    obtain ⟨_, -, -, made⟩ := signed
+    unfold getExecutionPayloadEnvelopeXmssSignature at made
+    obtain ⟨root, -, made⟩ := bind_ok_iff.mp made
+    simp only [pure, Except.pure, Except.ok.injEq] at made
+    exact ⟨root, made.symm⟩
 
-/-- From PQ, a validator that draws the leaves of all its duties from one signer reuses none.
+/-- A validator that draws the leaves of all its duties from one signer run reuses none.
 
-The duties are of every kind: votes, blocks, aggregates, payload attestations and preferences.
+The duties may be of every kind, from votes and blocks to preferences and envelopes.
 
 The leaves of the duties, in the order of their draws, are among those that one run releases.
 
-The run may crash, restart and persist its counter between the draws.
+The run may crash, restart and persist its counter between the draws. -/
+theorem XmssDuty.leaf_ne {signer last : XmssSigner} {released : List UInt64}
+    (run : XmssSignerRun signer released last) {duties : List XmssDuty}
+    {leafOf : XmssDuty → UInt64} (drawn : (duties.map leafOf).Sublist released)
+    {duty other : XmssDuty} (listed : duty ∈ duties) (otherListed : other ∈ duties)
+    (apart : duty ≠ other) : leafOf duty ≠ leafOf other :=
+  run.leaf_ne drawn listed otherListed apart
+
+/-- Two different duties drawn from one signer run are signed by their signers at two leaves.
 
 Each duty has its signature, made by its signer at its leaf, on a state of its own.
 
-Two different duties then get two different leaves, and each signature is made at its leaf. -/
+All those states share one fork. -/
 theorem XmssDuty.signsAt_ne {signer last : XmssSigner} {released : List UInt64}
     (run : XmssSignerRun signer released last) {duties : List XmssDuty}
     {leafOf : XmssDuty → UInt64} (drawn : (duties.map leafOf).Sublist released)
@@ -519,9 +543,10 @@ theorem XmssDuty.signsAt_ne {signer last : XmssSigner} {released : List UInt64}
       duty.SignedAt config (stateOf duty) prover key (leafOf duty) (signatureOf duty))
     {duty other : XmssDuty} (listed : duty ∈ duties) (otherListed : other ∈ duties)
     (apart : duty ≠ other) :
-    leafOf duty ≠ leafOf other ∧ (∃ root, signatureOf duty = prover.sign key (leafOf duty) root) ∧
-      ∃ root, signatureOf other = prover.sign key (leafOf other) root :=
-  ⟨run.leaf_ne drawn listed otherListed apart, (signed duty listed).signs,
-    (signed other otherListed).signs⟩
+    leafOf duty ≠ leafOf other ∧
+      duty.SignedAt config (stateOf duty) prover key (leafOf duty) (signatureOf duty) ∧
+      other.SignedAt config (stateOf other) prover key (leafOf other) (signatureOf other) :=
+  ⟨XmssDuty.leaf_ne run drawn listed otherListed apart, signed duty listed,
+    signed other otherListed⟩
 
 end EthLib.Consensus

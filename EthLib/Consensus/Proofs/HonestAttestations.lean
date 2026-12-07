@@ -854,6 +854,33 @@ theorem honestAttestationProof_spec (pq : .pq ≤ fork) {honest : Finset Validat
 
 /-! ## The leaves of the honest signatures -/
 
+/-- From PQ, an honest single attestation is signed by the attester signer, at its leaf.
+
+The leaf is that of the attester for the target epoch of the data. -/
+theorem getAttestationXmssSignature_of_honestCommitteeAggregate (pq : .pq ≤ fork)
+    {honest : Finset ValidatorIndex} {key : ValidatorIndex → Signatures.SecretKey}
+    {prover : XMSSProver} {xmssKey : ValidatorIndex → Since .pq fork Bytes32}
+    {xmssLeaf : ValidatorIndex → Epoch → Since .pq fork UInt64} {data : AttestationData}
+    {committeeIndex : CommitteeIndex} {singles : List (SingleAttestation fork)}
+    {aggregate : Attestation preset fork} {single : SingleAttestation fork}
+    (built : honestCommitteeAggregate config state honest key prover xmssKey xmssLeaf data
+      committeeIndex = .ok (singles, aggregate))
+    (member : single ∈ singles) :
+    getAttestationXmssSignature config state prover data (xmssKey single.attesterIndex pq)
+      (xmssLeaf single.attesterIndex data.target.epoch pq) = .ok (single.xmssSignature pq) := by
+  unfold honestCommitteeAggregate at built
+  obtain ⟨committee, -, built⟩ := bind_ok_iff.mp built
+  obtain ⟨made, madeOk, built⟩ := bind_ok_iff.mp built
+  obtain ⟨other, -, built⟩ := bind_ok_iff.mp built
+  simp only [pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at built
+  obtain ⟨rfl, -⟩ := built
+  -- The single attestation is that of some honest member, who is its attester.
+  obtain ⟨index, -, singleMade⟩ :=
+    exists_mem_of_forall₂ (List.mapM_eq_ok_iff_forall₂.mp madeOk).flip member
+  obtain ⟨attester, -, -, -, signed⟩ := constructSingleAttestation_spec singleMade
+  rw [attester]
+  exact signed pq
+
 /-- From PQ, an honest single attestation is the vote of its attester, made at its leaf.
 
 The leaf is that of the attester for the target epoch of the data. -/
@@ -868,18 +895,8 @@ theorem signedAt_of_honestCommitteeAggregate (pq : .pq ≤ fork)
     (member : single ∈ singles) :
     (XmssDuty.attestation data.target.epoch).SignedAt config state prover
       (xmssKey single.attesterIndex pq) (xmssLeaf single.attesterIndex data.target.epoch pq)
-      (single.xmssSignature pq) := by
-  unfold honestCommitteeAggregate at built
-  obtain ⟨committee, -, built⟩ := bind_ok_iff.mp built
-  obtain ⟨made, madeOk, built⟩ := bind_ok_iff.mp built
-  obtain ⟨other, -, built⟩ := bind_ok_iff.mp built
-  simp only [pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at built
-  obtain ⟨rfl, -⟩ := built
-  -- The single attestation is that of some honest member, who is its attester.
-  obtain ⟨index, -, singleMade⟩ :=
-    exists_mem_of_forall₂ (List.mapM_eq_ok_iff_forall₂.mp madeOk).flip member
-  obtain ⟨attester, -, -, -, signed⟩ := constructSingleAttestation_spec singleMade
-  exact ⟨data, rfl, by rw [attester]; exact signed pq⟩
+      (single.xmssSignature pq) :=
+  ⟨data, rfl, getAttestationXmssSignature_of_honestCommitteeAggregate pq built member⟩
 
 /-- From PQ, an honest single attestation is the signature of its attester at its leaf.
 
