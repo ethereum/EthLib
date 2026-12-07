@@ -9,6 +9,9 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, the departure charges of a run exit at least the seed lookahead after the next epoch at every fork before Gloas, not only from Electra.
+  `DirectSafety.Run.departureCharges_epoch_ge_start_of_lt_glamsterdam` (new, `Consensus/Proofs/Transition/DepartureQueue/Sites.lean`) states it with no premise on the first fork; `Run.departureCharges_epoch_ge_start` keeps its statement, whose Electra premise is now unused, and follows from it.
+
 - In Lean, `Internal.otherCredit_le_allowanceAtWith_electra` (new, `Consensus/Proofs/DirectSafety/Apriori/Whistleblower.lean`) bounds the other funding credits by the allowance read at `x`, `whistleblowerAllowanceAtWith (config := config) gloas x high`, from Electra at every later fork.
   It takes a flag `gloas` with `gloas = false → y.fork < .glamsterdam`, and the guard, the issuance envelope and the exit flow with that flag.
   `Internal.otherCredit_le_allowanceAt_electra` keeps its statement, as the instance with `gloas = false`.
