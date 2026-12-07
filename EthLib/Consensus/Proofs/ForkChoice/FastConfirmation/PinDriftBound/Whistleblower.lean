@@ -400,7 +400,7 @@ theorem created_ceiling (h : Setting config checks g split fin pulled anc counte
   have alignedE0 : e0 % preset.EFFECTIVE_BALANCE_INCREMENT.toNat = 0 := by
     rw [he0]
     exact ((shared.append pre).invariant h.genesis.invariant).effective_aligned h.aligned v.toNat
-  have core := Internal.c_ceiling_abstract post h.early electraZ v.toNat inside highC P
+  have core := Internal.c_ceiling_abstract post h.early (.inl electraZ) v.toNat inside highC P
     preset.MAX_EFFECTIVE_BALANCE_ELECTRA.toNat alignedMax
     (Internal.effectiveAt_le_capMax (shared.append pre) h.genesis h.caps v.toNat)
     capCeil
@@ -455,8 +455,8 @@ theorem created_ceiling (h : Setting config checks g split fin pulled anc counte
     exact List.mem_append_left _ mem
   have pEarly : p.fork < .glamsterdam :=
     Nat.lt_of_le_of_lt (fork_le_of_chainSteps r2.chainSteps) h.early
-  have ceiling := Internal.Run.effective_ceiling_of_balance_ceiling r1 pEarly electraZ v.toNat
-    inside
+  have ceiling := Internal.Run.effective_ceiling_of_balance_ceiling r1 pEarly (.inl electraZ)
+    v.toNat inside
     (S + Cr + (D * (11 * (Cr + W + D * q + D) / (10 * preset.EFFECTIVE_BALANCE_INCREMENT.toNat) *
       P * (PARTICIPATION_FLAG_WEIGHTS.map (·.toNat)).sum / WEIGHT_DENOMINATOR.toNat) +
         (D * q + D)))

@@ -286,7 +286,6 @@ private theorem charge_epoch_start
 
 /-- The switch case of the start of the epoch. -/
 private theorem charge_flip (h : Setting config checks g split fin pulled anc counted V)
-    (electra : .pectra ≤ fork)
     (highC : ℕ) {c a : ForkedBeaconState preset}
     (toC : Run config checks g c) (r : Run config checks c a) (i : ℕ)
     (inside : i < c.state.validators.data.size)
@@ -317,9 +316,11 @@ private theorem charge_flip (h : Setting config checks g split fin pulled anc co
   -- the caps: the key's cap is the activation balance at C and the largest balance after
   have insideA : i < as.validators.data.size :=
     Nat.lt_of_lt_of_le inside (registryGrows_of_chainSteps r.chainSteps)
+  have capMono := Internal.cap_le_cap_of_run h.caps r i
+  -- a cap rises only from Electra
+  have electra := Internal.electra_of_cap_rise r i inside (Nat.lt_of_le_of_ne capMono flipped)
   obtain ⟨kindC, -, -⟩ := Internal.capAt_kind (z := cs) h electra i inside
   obtain ⟨kindA, -, -⟩ := Internal.capAt_kind (z := as) h electra i insideA
-  have capMono := Internal.cap_le_cap_of_run h.caps r i
   have minMax := UInt64.le_iff_toNat_le.mp h.caps.compounding
   have capC : PinTerms.capAt (⟨fork, cs⟩ : ForkedBeaconState preset) i =
       preset.MIN_ACTIVATION_BALANCE.toNat := by omega
@@ -773,7 +774,7 @@ private theorem charge_effective_bound_of
     · by_cases lt : effectiveAt c v.toNat < PinTerms.capAt c v.toNat
       · have := hystLt lt
         omega
-      · have := charge_flip h electra highC (toX.append before) r v.toNat hc same
+      · have := charge_flip h highC (toX.append before) r v.toNat hc same
           aFork cFork aEpoch capEq lt
         omega
   obtain ⟨capAll, capPost, ceilings, ceilingsPost⟩ :=
@@ -797,7 +798,7 @@ private theorem charge_effective_bound_of
         simpa [PinTerms.capAt, foundA] using capped
       have alignedCap := Internal.capAt_aligned h.aligned (z := a) v.toNat
       have ceil := Internal.Run.effective_ceiling_of_balance_ceiling
-        ((Run.nil.snoc step).append post) yEarly (aFork ▸ electra) v.toNat hin
+        ((Run.nil.snoc step).append post) yEarly (.inl (aFork ▸ electra)) v.toNat hin
         (effectiveAt a v.toNat + preset.upwardBand + (Internal.propC TC
           highC v.toNat + Internal.whistC TC highC v.toNat +
           Internal.syncCr eventsY v.toNat) +
@@ -837,7 +838,7 @@ private theorem charge_effective_bound_of
         simpa [PinTerms.capAt, foundB] using capped
       have alignedCap := Internal.capAt_aligned h.aligned (z := b) v.toNat
       have ceil := Internal.Run.effective_ceiling_of_balance_ceiling post yEarly
-        (bFork ▸ electra) v.toNat insideB
+        (.inl (bFork ▸ electra)) v.toNat insideB
         (effectiveAt a v.toNat + preset.upwardBand + (Internal.propC TC
           highC v.toNat + Internal.whistC TC highC v.toNat +
           Internal.syncCr eventsY v.toNat) +

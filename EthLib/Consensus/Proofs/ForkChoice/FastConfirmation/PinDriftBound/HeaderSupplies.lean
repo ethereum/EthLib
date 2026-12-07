@@ -887,7 +887,7 @@ private theorem cut_balance_core (h : Setting config checks g split fin pulled a
     intro z member
     obtain ⟨zs, rfl, -, ⟨r2⟩⟩ := Internal.balancePath_state fromC member
     exact Nat.le_trans (Internal.cap_le_cap_of_run h.caps r2 v.toNat) capSplit
-  obtain ⟨-, sameC, afterC, -⟩ := Internal.effective_ceiling_flip h electra fromC
+  obtain ⟨-, sameC, afterC, -⟩ := Internal.effective_ceiling_flip h fromC
     (Run.invariant h.genesis.invariant (toFin.append toC)) v.toNat insideC Bc
     (PinTerms.capAt (⟨fork, pulled⟩ : ForkedBeaconState preset) v.toNat) capped capCeil ceil
   -- the effective balance at the split is within a downward band of the ceiling
@@ -2341,7 +2341,7 @@ private theorem ceiling_run (h : Setting config checks g split fin pulled anc co
     exact rateAll z (toC.append r1) (Nat.le_trans (fork_le_of_chainSteps r2.chainSteps) aFork)
       (by omega)
   obtain ⟨-, -, third, fourth⟩ := Internal.Run.effective_floor_pair tail aEarly
-    (Nat.le_trans electra cFork) i inside 0 0 capHigh highC
+    (.inl (Nat.le_trans electra cFork)) i inside 0 0 capHigh highC
     preset.MAX_EFFECTIVE_BALANCE_ELECTRA.toNat P
   have balances := fourth alignedCap startCap capCeil
     (fun {z _} _ src => rate z (Run.source_mem_balancePath src)) endEpoch
