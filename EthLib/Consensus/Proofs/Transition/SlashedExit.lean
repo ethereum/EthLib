@@ -171,18 +171,12 @@ theorem run_slashed_exit_assigned {g x : ForkedBeaconState preset}
       (clean _ (Array.mem_of_getElem? before)) slashed).1
   · exact kept.appended delay i w (by omega) found slashed
 
-/-- Before the epoch sentinel, a slashed validator has an assigned activation epoch. -/
+/-- A slashed validator has an assigned activation epoch. -/
 theorem Run.slashed_activation_assigned {g x : ForkedBeaconState preset}
     (run : Run config checks g x) (genesis : Genesis (config := config) (checks := checks) g)
-    (caps : CapOrder preset)
-    (aligned : MaxEffectiveBalancesAligned preset) (early : x.fork < .glamsterdam)
-    (finite : getCurrentEpoch x.state < FAR_FUTURE_EPOCH)
     (i : Nat) (v : Validator) (found : x.state.validators.data[i]? = some v)
-    (slashed : v.slashed = true) : v.activationEpoch ≠ FAR_FUTURE_EPOCH := by
-  intro pending
-  have unslashed := ((run_unassigned_eligible_balance run genesis caps
-    aligned early finite) i v found pending).2.2
-  simp [slashed] at unslashed
+    (slashed : v.slashed = true) : v.activationEpoch ≠ FAR_FUTURE_EPOCH :=
+  (run.slashed_activated genesis i v found slashed).2
 
 /-- A newly slashed key that had exited at the start was not yet withdrawable there. -/
 theorem Run.newly_slashed_initial_exited_unwithdrawable {x y : ForkedBeaconState preset}

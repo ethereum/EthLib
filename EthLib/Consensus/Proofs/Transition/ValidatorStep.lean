@@ -1364,16 +1364,6 @@ private theorem assigned_and_le_of_active {v : Validator} {epoch : Epoch}
     v.activationEpoch ≠ FAR_FUTURE_EPOCH ∧ v.activationEpoch ≤ epoch :=
   ⟨assigned_of_active active, activationLe_of_active active⟩
 
-private theorem assigned_of_slashable {v : Validator} {epoch : Epoch}
-    (slashable : isSlashableValidator v epoch = true) : v.activationEpoch ≠ FAR_FUTURE_EPOCH := by
-  simp only [isSlashableValidator, Bool.and_eq_true, decide_eq_true_eq] at slashable
-  intro far
-  have less := UInt64.lt_iff_toNat_lt.mp (UInt64.lt_of_le_of_lt slashable.1.2 slashable.2)
-  rw [far] at less
-  have bound := v.withdrawableEpoch.toNat_lt
-  change (2 ^ 64 - 1 : Nat) < v.withdrawableEpoch.toNat at less
-  omega
-
 structure CapStep (config : Config) {f h : Fork} (s : BeaconState preset f)
     (t : BeaconState preset h) : Prop where
   capped : (∀ v ∈ s.validators.data,
