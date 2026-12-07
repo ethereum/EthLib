@@ -387,6 +387,21 @@ theorem topUpC_of_electra {x y : ForkedBeaconState preset} (tail : Run config ch
     Internal.topUpC tail high v = 0 := by
   rw [Internal.topUpC, Internal.topUpScan_of_electra tail electra early, Nat.zero_min]
 
+/-- The cut block deposits of a run that ends before Gloas are its uncut ones, or the cut is active.
+
+In the second case they are `MAX_EFFECTIVE_BALANCE` and the run starts before Electra.
+
+That cap bounds an effective balance at a state before Electra reached from genesis. -/
+theorem topUpC_eq_or_pre {x y : ForkedBeaconState preset} (tail : Run config checks x y)
+    (early : y.fork < .glamsterdam) (high v : ℕ) :
+    Internal.topUpC tail high v = Internal.topUpScan tail high v ∨
+      (x.fork < .pectra ∧ Internal.topUpC tail high v = preset.MAX_EFFECTIVE_BALANCE.toNat) := by
+  by_cases fits : Internal.topUpScan tail high v ≤ preset.MAX_EFFECTIVE_BALANCE.toNat
+  · exact .inl (Nat.min_eq_left fits)
+  · refine .inr ⟨Nat.lt_of_not_le fun electra => fits ?_, Nat.min_eq_right (by omega)⟩
+    rw [Internal.topUpScan_of_electra tail electra early]
+    exact Nat.zero_le _
+
 /-- Proposer and deposit credits to the key on C's branch since the split.
 
 Consolidation credits are excluded.
@@ -1259,7 +1274,7 @@ private theorem credits_le_scans {g x y : ForkedBeaconState preset}
 
 /-- The replay bounds credits by source, using gross credits for block steps.
 
-The cut block deposits in the proposer and deposit credits are slack in the first bound.
+The first bound adds the cut block deposits of the run on both sides.
 
 A block step's net rise is within its gross credits and its uncut block deposits.
 
@@ -1272,8 +1287,8 @@ theorem credits_le_sources {g x y : ForkedBeaconState preset}
     (i high : ℕ) {events : List (BalanceEvent preset)}
     (replayed : tail.balanceEvents high = .ok events) :
     Internal.grossScan i high tail + (Internal.creditScan (fun _ => false) (fun s => decide (s ≠
-      .rewards)) i high
-      tail) ≤ Internal.credC tail high i + Internal.whistC tail high i + (events.map
+      .rewards)) i high tail) + Internal.topUpC tail high i ≤
+      Internal.credC tail high i + Internal.whistC tail high i + (events.map
         (Internal.syncCredit i)).sum ∧
     Internal.netScan i high tail ≤ Internal.grossScan i high tail + Internal.topUpScan tail high i ∧
     (Internal.creditScan (fun _ => false) (fun s => decide (s ≠ .rewards)) i high tail) ≤

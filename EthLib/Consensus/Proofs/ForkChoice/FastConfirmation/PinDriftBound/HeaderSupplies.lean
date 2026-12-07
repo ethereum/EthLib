@@ -2490,7 +2490,18 @@ theorem earlier_charge (h : Setting config checks g split fin pulled anc counted
     split_ifs <;> omega
   have sources := Internal.credits_le_sources (shared.append fromFin) h.genesis tailC h.early i
     highC replayedC
-  rw [Internal.topUpScan_of_electra tailC electra h.early, Nat.add_zero] at sources
+  rcases Internal.topUpC_eq_or_pre tailC h.early highC i with fits | ⟨before, capped⟩
+  swap
+  · -- the cut is active only before Electra, where the cap bounds the effective balance
+    --
+    -- The Electra premise rules this case out until the other steps drop it.
+    have top := Internal.effective_le_max_pre (shared.append (fromFin.append pre)) h.genesis h.caps
+      (Nat.lt_of_le_of_lt aFork before) i
+    have cut : Internal.topUpC tailC highC i ≤ Internal.credC tailC highC i := by
+      unfold Internal.credC
+      omega
+    omega
+  rw [← fits] at sources
   have finalized := UInt64.le_iff_toNat_le.mp h.finalized
   have called := UInt64.le_iff_toNat_le.mp (Internal.Setting.called h)
   have ccLow : (getCurrentEpoch split).toNat ≤ (getCurrentEpoch cc.state).toNat :=

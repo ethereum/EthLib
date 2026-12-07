@@ -5089,6 +5089,9 @@ The credit scans of the call's branch read each key's block deposits cut at `MAX
 The cut holds for the rise of an effective balance from the start of a run to its end, which the cap bounds before Electra.
 It does not bound a rise of actual balances: one 64 ether top-up raises the balance by 64 ether, while the cut is 32.
 It is also not additive over parts of a run: the cut of the whole run can be smaller than the sum of the cuts of its parts, so a proof that charges the whole run's cut must bound the whole run's rise at once.
+The ceilings of a key that rises on C's run, of a key created there, and of a created key whose exit C's run starts read the block deposits through the cut: the uncut deposits when they fit under `MAX_EFFECTIVE_BALANCE`, and the cap otherwise (`topUpC_eq_or_pre`).
+They still take Electra as a premise for their other steps.
+The ceilings of a key that exited before the finalized state, and of a key of the split's registry whose exit C's run charges, leave the block deposits out, so they hold only from Electra.
 `topUpC_sum_le_window_pre` bounds the cut deposits of a run before Electra by `MAX_DEPOSITS` times `MAX_EFFECTIVE_BALANCE` for each slot of its epochs.
 For C's run from the split to the counted state, and for a run from the finalized state to the pulled or counted state, those epochs are at most `depthFin`, so each such bound fits the reserve's deposit budget on its own.
 No theorem yet joins the two before Electra: the setting of the proof holds from Altair, but the lemmas that would join them still take Electra as their own premise.
