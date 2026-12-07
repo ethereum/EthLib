@@ -73,7 +73,8 @@ theorem ChainStep.buildersGrowAcross {forked after : ForkedBeaconState preset}
       advanceSlot_builders early advancedOk]
     exact Nat.le_refl _
   | block engine signed validateResult applied =>
-    exact processBlock_buildersGrow early (applySignedBlock_ok applied).2.1
+    obtain ⟨run, rfl⟩ := applySignedBlock_steps applied
+    exact processBlock_buildersGrow early run.processedOk
 
 /-! ## The facts on the payments across forks -/
 
@@ -113,8 +114,9 @@ theorem ForkedPaymentFacts.chainStep (positive : preset.PaymentQuorumPositive)
   cases step with
   | slot computed => exact holds.advanceSlotAcross positive computed
   | block engine signed validateResult applied =>
+    obtain ⟨run, rfl⟩ := applySignedBlock_steps applied
     exact fun gloas => (holds gloas).processBlock positive twoSlots (validatorsFit gloas)
-      (buildersFit gloas) (applySignedBlock_ok applied).2.1
+      (buildersFit gloas) run.processedOk
 
 /-- The last state of a run from genesis has the facts on the payments, from Gloas.
 

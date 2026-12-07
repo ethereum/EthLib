@@ -3303,7 +3303,7 @@ theorem stateTransition_invariant
     Invariant after ∧ state.finalizedCheckpoint.epoch ≤ after.finalizedCheckpoint.epoch := by
   obtain ⟨run, rfl⟩ := stateTransition_steps computed
   obtain ⟨advancedHolds, finalized⟩ := processSlots_invariant holds run.advancedOk
-  have frame := frame_processBlock run.processedOk
+  have frame := frame_processBlock run.block.processedOk
   refine ⟨frame.invariant advancedHolds, ?_⟩
   rw [frame.finalized]
   exact finalized

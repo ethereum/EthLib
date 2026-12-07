@@ -50,7 +50,7 @@ theorem stateTransition_forkVersions {fork : Fork} {engine : ExecutionEngine pre
   have slotsOk := run.advancedOk
   simp only [processSlots, bind_ok_iff, ensure_ok_iff] at slotsOk
   obtain ⟨_, -, advancedOk⟩ := slotsOk
-  exact (frame_processBlock run.processedOk).forkVersions.trans
+  exact (frame_processBlock run.block.processedOk).forkVersions.trans
     (advanceSlots_forkVersions advancedOk)
 
 /-- One step of a chain keeps a property of the fork and of the fork versions.

@@ -330,7 +330,7 @@ theorem BuilderDebtCovered.stateTransition (positive : preset.PaymentQuorumPosit
     BuilderDebtCovered after gloas := by
   obtain ⟨run, rfl⟩ := stateTransition_steps computed
   exact (holds.processSlots positive run.advancedOk).processBlock positive twoSlots validatorsFit
-    buildersFit run.processedOk
+    buildersFit run.block.processedOk
 
 /-- A chain of valid blocks never shrinks the registry of validators. -/
 private theorem stateTransitions_registryGrows {validateResult : Bool} :
@@ -348,7 +348,8 @@ private theorem stateTransitions_registryGrows {validateResult : Bool} :
     obtain ⟨_, stepOk, restOk⟩ := bind_ok_iff.mp computed
     obtain ⟨run, rfl⟩ := stateTransition_steps stepOk
     exact Nat.le_trans (Nat.le_trans (processSlots_registryGrows run.advancedOk)
-      (frame_processBlock run.processedOk).registryGrows) (stateTransitions_registryGrows restOk)
+      (frame_processBlock run.block.processedOk).registryGrows)
+      (stateTransitions_registryGrows restOk)
 
 /-- From Gloas, a chain of valid blocks never shrinks the registry of builders. -/
 theorem stateTransitions_buildersGrow (gloas : .glamsterdam ≤ fork) {validateResult : Bool} :
@@ -366,7 +367,8 @@ theorem stateTransitions_buildersGrow (gloas : .glamsterdam ≤ fork) {validateR
     obtain ⟨_, stepOk, restOk⟩ := bind_ok_iff.mp computed
     obtain ⟨run, rfl⟩ := stateTransition_steps stepOk
     have builders := processSlots_builders gloas run.advancedOk
-    exact Nat.le_trans (by rw [← builders]; exact processBlock_buildersGrow gloas run.processedOk)
+    exact Nat.le_trans
+      (by rw [← builders]; exact processBlock_buildersGrow gloas run.block.processedOk)
       (stateTransitions_buildersGrow gloas restOk)
 
 /-- From Gloas, a chain of valid blocks keeps each builder's debt covered.

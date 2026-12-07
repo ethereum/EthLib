@@ -538,7 +538,8 @@ theorem Reachable.statesKeepBids (reachable : Reachable config anchorState ancho
       -- A block leaves its own bid as the latest bid of the state after it.
       exact ⟨_, rfl, fun gloas =>
         .inl (found ▸
-          congrArg (·.blockHash) (latestExecutionPayloadBid_processBlock gloas run.processedOk))⟩
+          congrArg (·.blockHash)
+            (latestExecutionPayloadBid_processBlock gloas run.block.processedOk))⟩
     · simp only [same, ↓reduceIte] at found ⊢
       exact holds found
 

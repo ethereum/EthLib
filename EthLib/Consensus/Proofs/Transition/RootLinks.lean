@@ -120,7 +120,7 @@ private theorem getBlockRootAtSlot_stateTransition {signed : SignedBeaconBlock p
         (hashTreeRoot state = .ok (Vector.replicate 32 0) ∧
           hashTreeRoot state.latestBlockHeader = .ok root))) := by
   obtain ⟨run, rfl⟩ := stateTransition_steps computed
-  have blockOk := run.processedOk
+  have blockOk := run.block.processedOk
   rw [getBlockRootAtSlot_congr (processBlock_slot blockOk) (processBlock_blockRoots blockOk)]
     at read
   have slotsOk := run.advancedOk

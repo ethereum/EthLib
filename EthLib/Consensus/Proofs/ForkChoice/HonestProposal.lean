@@ -1035,7 +1035,7 @@ private theorem exists_takes_execution {anchorState : BeaconState preset fork}
     simp [tickedBlocks]
   -- The transition goes through slot one, whose state names the validator as proposer.
   obtain ⟨run, -⟩ := stateTransition_steps transition
-  obtain ⟨headed, headedOk⟩ := processBlock_header_of_lt_gloas notGloas run.processedOk
+  obtain ⟨headed, headedOk⟩ := processBlock_header_of_lt_gloas notGloas run.block.processedOk
   obtain ⟨-, -, proposerOk, -⟩ := processBlockHeader_checks headedOk
   have slotsOk := run.advancedOk
   rw [slotOne] at slotsOk
