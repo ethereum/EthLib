@@ -2658,7 +2658,6 @@ Each such position holds a validator at C, so it is a validator index.
 Its charge is due by C's epoch, and it is activated by R's epoch.
 -/
 private theorem charged_window (h : Setting config checks g split fin pulled anc counted V)
-    (electra : .pectra ≤ fork)
     (tailC : Run config checks ⟨fork, split⟩ ⟨fork, counted⟩) (T : Finset ℕ)
     (keys : ∀ i ∈ T, ¬ isActiveAt counted (getCurrentEpoch counted) i = true ∧
       ∃ c ∈ tailC.departureCharges, c.index = i) :
@@ -2690,7 +2689,7 @@ private theorem charged_window (h : Setting config checks g split fin pulled anc
   · obtain ⟨-, inactive, c, inRun, index⟩ := back v member
     exact ⟨c, inRun, index, (charge_due h tailC inactive inRun index).2.1⟩
   · rw [← Finset.card_image_of_injOn injective]
-    refine Internal.charged_count_of h electra tailC _ fun v member => ?_
+    refine Internal.charged_count_of h tailC _ fun v member => ?_
     obtain ⟨-, inactive, c, inRun, index⟩ := back v member
     exact ⟨(charge_due h tailC inactive inRun index).2.2,
       fun d dRun dIndex => (charge_due h tailC inactive dRun dIndex).2.1, c, inRun, index⟩
@@ -2699,7 +2698,6 @@ private theorem charged_window (h : Setting config checks g split fin pulled anc
 
 Each key the queues can exit adds a rounding band and gains at the largest rate. -/
 private theorem whistle_exited (h : Setting config checks g split fin pulled anc counted V)
-    (electra : .pectra ≤ fork)
     (tailC : Run config checks ⟨fork, split⟩ ⟨fork, counted⟩) (highC : ℕ) :
     -- A key of the split's registry counts here if it is unslashed at R.
     --
@@ -2857,7 +2855,7 @@ private theorem whistle_exited (h : Setting config checks g split fin pulled anc
       have rises : ∀ i ∈ T2, Internal.riseQ tailC highC i ≤ G := fun i _ => by
         rw [hG]
         exact Internal.riseQ_le h tailC highC i
-      obtain ⟨window, count⟩ := charged_window h electra tailC (T2 ∪ S3) inT
+      obtain ⟨window, count⟩ := charged_window h tailC (T2 ∪ S3) inT
       rw [Finset.sum_union apart] at window
       rw [Finset.card_union_of_disjoint apart] at count
       have riseSum : ∑ i ∈ T2, Internal.riseQ tailC highC i ≤ T2.card * G := by
@@ -3602,7 +3600,7 @@ theorem budget_whistle_of (h : Setting config checks g split fin pulled anc coun
   have cs := whistle_slack_createdSlashed h electra tailC highC endEpochC replayedC
   have whistSplit := (Finset.sum_filter_add_sum_filter_not (Internal.slashedOnC split counted)
     (fun i => i < split.validators.data.size) (fun i => Internal.whistC tailC highC i)).symm
-  have exited := whistle_exited h electra tailC highC
+  have exited := whistle_exited h tailC highC
   have free := whistle_free h electra high endEpoch fromFin replayedF tailC highC endEpochC
       replayedC
   -- the keys that R slashes pay `branchR`'s claim

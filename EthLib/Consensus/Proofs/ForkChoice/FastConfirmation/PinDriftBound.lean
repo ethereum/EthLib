@@ -243,12 +243,12 @@ theorem le_pinReserve (h : Setting config checks g split fin pulled anc counted 
     tailC highC replayedC replayedPHigh
   have b7 := Internal.budget_fall (config := config) h
   have b8 := Internal.budget_rise (config := config) h
-  have b11 := Internal.budget_queueRise (config := config) h electra tailC highC
+  have b11 := Internal.budget_queueRise (config := config) h tailC highC
   have b12 := Internal.budget_exitingRise (config := config) h tailC
   have b13 := Internal.budget_exitingCredits (config := config) h electra toB link pre sameEpoch
       tailC highC
     replayedC
-  have b17 := Internal.budget_exitingBands (config := config) h electra tailC highC
+  have b17 := Internal.budget_exitingBands (config := config) h tailC highC
   have b18 := Internal.budget_pendingR (config := config) h
   have b15 := Internal.budget_consolidations (config := config) h electra fromFin tail high endEpoch
     replayed replayedF

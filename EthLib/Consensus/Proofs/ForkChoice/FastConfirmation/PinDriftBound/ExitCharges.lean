@@ -2664,6 +2664,32 @@ private theorem sum_exitQ_le {x y : ForkedBeaconState preset} (tail : Run config
   rw [← swap]
   exact List.sum_le_sum fun c _ => by split <;> simp
 
+/-- Before Electra, the active count where each step of a branch starts is within the pin's path.
+
+The path starts at the finalized block's state and runs two epochs past the call's epoch. -/
+private theorem branch_counts_pre {g : ForkedBeaconState preset}
+    {split fin pulled counted : BeaconState preset fork}
+    (genesis : Genesis config checks g) (shared : Run config checks g ⟨fork, fin⟩)
+    (fromFin : Run config checks ⟨fork, fin⟩ ⟨fork, split⟩)
+    (tailC : Run config checks ⟨fork, split⟩ ⟨fork, counted⟩) (early : fork < .glamsterdam)
+    (near : (getCurrentEpoch counted).toNat ≤ (getCurrentEpoch pulled).toNat + 1) :
+    ∀ {u w : ForkedBeaconState preset} (step : Step config checks u w),
+      tailC.Contains step → u.fork < .pectra → activeCount u.state ≤
+        Apriori.activeCountPath config (activeCount fin +
+          Apriori.scheduledActivationCount ⟨fork, fin⟩)
+          ((getCurrentEpoch pulled).toNat + 2 - (getCurrentEpoch fin).toNat) := by
+  intro u w step member uBefore
+  obtain ⟨pre, -, -, -, uEpoch⟩ :=
+    DirectSafety.Apriori.Internal.Run.contains_step_facts member early
+  have path := Apriori.Internal.activeCount_le_countPath shared genesis
+    (fromFin.append pre) uBefore
+  have uEpoch' : (getCurrentEpoch u.state).toNat ≤ (getCurrentEpoch counted).toNat := uEpoch
+  refine path.trans ((Apriori.Internal.countPath_start_mono config (Nat.add_le_add_right
+    (Apriori.Internal.referenceCount_le_activeCount _) _) _).trans
+      (Apriori.Internal.countPath_monotone _ _ ?_))
+  change (getCurrentEpoch u.state).toNat - (getCurrentEpoch fin).toNat ≤ _
+  omega
+
 /-- Before Electra, the departure charges of a branch fit the window's count churn.
 
 They are the charges with an epoch up to the run's last epoch.
@@ -2684,30 +2710,101 @@ theorem charges_le_queueWindow_pre {g : ForkedBeaconState preset}
         (pinTerms config pulled anc fin).queueWindow := by
   have early : fork < .glamsterdam := Nat.lt_trans before (by decide)
   -- Every state of the branch is within the depth from the finalized block's state.
-  have counts : ∀ {u w : ForkedBeaconState preset} (step : Step config checks u w),
-      tailC.Contains step → u.fork < .pectra → activeCount u.state ≤
-        Apriori.activeCountPath config (activeCount fin +
-          Apriori.scheduledActivationCount ⟨fork, fin⟩)
-          ((getCurrentEpoch pulled).toNat + 2 - (getCurrentEpoch fin).toNat) := by
-    intro u w step member uBefore
-    obtain ⟨pre, -, -, -, uEpoch⟩ :=
-      DirectSafety.Apriori.Internal.Run.contains_step_facts member early
-    have path := Apriori.Internal.activeCount_le_countPath shared genesis
-      (fromFin.append pre) uBefore
-    have uEpoch' : (getCurrentEpoch u.state).toNat ≤ (getCurrentEpoch counted).toNat := uEpoch
-    refine path.trans ((Apriori.Internal.countPath_start_mono config (Nat.add_le_add_right
-      (Apriori.Internal.referenceCount_le_activeCount _) _) _).trans
-        (Apriori.Internal.countPath_monotone _ _ ?_))
-    change (getCurrentEpoch u.state).toNat - (getCurrentEpoch fin).toNat ≤ _
-    omega
   have window := pre_electra_charges_le_window (shared.append fromFin) tailC genesis caps
-    before ((getCurrentEpoch counted).toNat - 1 + 1) _ counts
+    before ((getCurrentEpoch counted).toNat - 1 + 1) _
+    (branch_counts_pre genesis shared fromFin tailC early near)
   have depthEq : (pinTerms config pulled anc fin).depth =
       (getCurrentEpoch pulled).toNat + 2 - anc.finalizedCheckpoint.epoch.toNat := rfl
   rw [queueWindow_unfold_pre before, depthEq]
   refine window.trans (Nat.mul_le_mul_right _ ?_)
   change (getCurrentEpoch counted).toNat - 1 + 1 + 1 - (getCurrentEpoch split).toNat ≤ _
   omega
+
+/-- Before Electra, the window's count churn pays one cap for each departure charge of a branch.
+
+They are the charges with an epoch up to the run's last epoch, and at least up to epoch one. -/
+theorem charges_count_le_queueWindow_pre {g : ForkedBeaconState preset}
+    {split fin pulled anc counted : BeaconState preset fork} (before : fork < .pectra)
+    (genesis : Genesis config checks g) (caps : CapOrder preset)
+    (shared : Run config checks g ⟨fork, fin⟩)
+    (fromFin : Run config checks ⟨fork, fin⟩ ⟨fork, split⟩)
+    (tailC : Run config checks ⟨fork, split⟩ ⟨fork, counted⟩)
+    (finalized : anc.finalizedCheckpoint.epoch.toNat ≤ (getCurrentEpoch split).toNat)
+    (near : (getCurrentEpoch counted).toNat ≤ (getCurrentEpoch pulled).toNat + 1) :
+    (tailC.departureCharges.filter fun c =>
+      c.epoch ≤ (getCurrentEpoch counted).toNat - 1 + 1).length *
+        preset.MAX_EFFECTIVE_BALANCE.toNat ≤ (pinTerms config pulled anc fin).queueWindow := by
+  have early : fork < .glamsterdam := Nat.lt_trans before (by decide)
+  have window := pre_electra_charges_count_le_window (shared.append fromFin) tailC genesis caps
+    before ((getCurrentEpoch counted).toNat - 1 + 1) _
+    (branch_counts_pre genesis shared fromFin tailC early near)
+  have depthEq : (pinTerms config pulled anc fin).depth =
+      (getCurrentEpoch pulled).toNat + 2 - anc.finalizedCheckpoint.epoch.toNat := rfl
+  rw [queueWindow_unfold_pre before, depthEq, ← Nat.mul_assoc]
+  refine Nat.mul_le_mul_right _ (window.trans (Nat.mul_le_mul_right _ ?_))
+  change (getCurrentEpoch counted).toNat - 1 + 1 + 1 - (getCurrentEpoch split).toNat ≤ _
+  omega
+
+/-- Before Electra, the keys that C's branch charges by its last epoch are few.
+
+Each costs the budget one cap, and the minimum counted charge is at most the cap. -/
+theorem card_charged_le_pre (h : Setting config checks g split fin pulled anc counted V)
+    (before : fork < .pectra) (tailC : Run config checks ⟨fork, split⟩ ⟨fork, counted⟩)
+    (S : Finset ValidatorIndex)
+    (charged : ∀ v ∈ S, ∃ c ∈ tailC.departureCharges, c.index = v.toNat ∧
+      c.epoch ≤ (getCurrentEpoch counted).toNat) :
+    S.card ≤ (pinTerms config pulled anc fin).queueWindow /
+      (pinTerms config pulled anc fin).exitFloor := by
+  classical
+  obtain ⟨shared⟩ := h.toFin
+  obtain ⟨fromFin⟩ := h.fromFin
+  obtain ⟨finalized, -, -, near, -⟩ := Internal.setting_epochs h
+  have positive : 0 < (pinTerms config pulled anc fin).exitFloor := by
+    unfold pinTerms
+    exact lt_max_of_lt_left Nat.one_pos
+  -- The minimum counted charge is at most the new-key floor, which is below the cap.
+  have floorCap : (pinTerms config pulled anc fin).exitFloor ≤
+      preset.MAX_EFFECTIVE_BALANCE.toNat := by
+    have newKey := h.facts.newKey fork
+    have size := h.facts.incrementSize
+    have floorEq : (pinTerms config pulled anc fin).newKeyFloor =
+        2 * preset.MAX_EFFECTIVE_BALANCE.toNat / 3 -
+          preset.MAX_EFFECTIVE_BALANCE.toNat /
+            (EthLib.Consensus.parameters preset fork).MIN_SLASHING_PENALTY_QUOTIENT.toNat -
+          preset.downwardBand - preset.EFFECTIVE_BALANCE_INCREMENT.toNat := rfl
+    have exitEq : (pinTerms config pulled anc fin).exitFloor =
+        max 1 (min (config.EJECTION_BALANCE.toNat - preset.EFFECTIVE_BALANCE_INCREMENT.toNat)
+          (pinTerms config pulled anc fin).newKeyFloor) := rfl
+    have twoThirds : 2 * preset.MAX_EFFECTIVE_BALANCE.toNat / 3 ≤
+        preset.MAX_EFFECTIVE_BALANCE.toNat := by omega
+    have floorLe : (pinTerms config pulled anc fin).newKeyFloor ≤
+        preset.MAX_EFFECTIVE_BALANCE.toNat := by
+      rw [floorEq]
+      exact (Nat.sub_le _ _).trans ((Nat.sub_le _ _).trans ((Nat.sub_le _ _).trans twoThirds))
+    rw [← floorEq] at newKey
+    rw [exitEq]
+    exact max_le (by omega) ((min_le_right _ _).trans floorLe)
+  -- Each key names a charge of the window, so the keys are at most the charges.
+  set L := tailC.departureCharges.filter fun c =>
+    c.epoch ≤ (getCurrentEpoch counted).toNat - 1 + 1 with hL
+  have cover : S.image (fun v => v.toNat) ⊆ (L.map (·.index)).toFinset := by
+    intro n member
+    obtain ⟨v, inS, rfl⟩ := Finset.mem_image.mp member
+    obtain ⟨c, inRun, index, epoch⟩ := charged v inS
+    refine List.mem_toFinset.mpr (List.mem_map.mpr ⟨c, List.mem_filter.mpr ⟨inRun, ?_⟩, index⟩)
+    simp only [decide_eq_true_eq]
+    omega
+  have injective : Function.Injective (fun v : ValidatorIndex => v.toNat) :=
+    fun a b same => UInt64.toNat_inj.mp same
+  have card : S.card ≤ L.length := by
+    rw [← Finset.card_image_of_injective S injective]
+    exact (Finset.card_le_card cover).trans
+      ((List.toFinset_card_le _).trans (le_of_eq (List.length_map _)))
+  have window := charges_count_le_queueWindow_pre before h.genesis h.caps shared fromFin tailC
+    finalized near
+  rw [← hL] at window
+  rw [Nat.le_div_iff_mul_le positive]
+  exact (Nat.mul_le_mul card floorCap).trans window
 
 /-- The departure charges of C's branch fit the window's churn and carries.
 
