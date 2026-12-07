@@ -9,6 +9,12 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, the Beacon API events `light_client_finality_update` and `light_client_optimistic_update` have a content rule.
+  `finalityUpdateEvent` and `optimisticUpdateEvent` (new, `Consensus/BeaconApi/LightClient.lean`) compare the latest update that the node knows before and after a change, each of its own fork.
+  An event comes when the finality or the optimistic update of the latest update changes, and carries the answer of its endpoint.
+  `finalityUpdateEvent_eq_none_iff` and `optimisticUpdateEvent_eq_none_iff` (new, `Consensus/Proofs/BeaconApi/LightClient.lean`) state when no event comes.
+  `finalityUpdateEvent_spec` and `optimisticUpdateEvent_spec` (new) show that an event carries the update of the latest update, with the version of the fork of the epoch of its attested header.
+
 - In Lean, the guard of the a priori drift bound holds for every shorter window from the same state, and under the guard of the longer window the a priori drift grows with the end of the window (for [#2059](https://github.com/ethereum/EthLib/issues/2059)).
   `aprioriGuardAtWith_anti` and `driftWith_mono` (new, `Consensus/Proofs/DirectSafety/Apriori/BoundMono.lean`) state this for either value of the Gloas flag, and `aprioriGuardAt_anti` and `drift_mono` (new) without Gloas: for `high ≤ high'`, the guard at `high'` gives the guard at `high`, and then the drift at `high` is at most the drift at `high'`.
 

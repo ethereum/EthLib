@@ -86,15 +86,15 @@ The report itself also prints the number of rules at each fork.
 <!-- generated: proof-coverage -->
 | Fork | Rules touched | Rules characterized |
 |------|------|------|
-| phase0 | 1393 | 14 |
-| altair | 1411 | 14 |
-| bellatrix | 1422 | 14 |
-| shapella | 1432 | 14 |
-| dencun | 1445 | 14 |
-| pectra | 1469 | 14 |
-| fusaka | 1475 | 14 |
-| glamsterdam | 1588 | 16 |
-| hegota | 1575 | 16 |
+| phase0 | 1396 | 14 |
+| altair | 1414 | 14 |
+| bellatrix | 1425 | 14 |
+| shapella | 1435 | 14 |
+| dencun | 1448 | 14 |
+| pectra | 1472 | 14 |
+| fusaka | 1478 | 14 |
+| glamsterdam | 1591 | 16 |
+| hegota | 1578 | 16 |
 <!-- end generated -->
 
 ### Merkle trees
@@ -8516,6 +8516,16 @@ The files `finality_update.yaml` and `optimistic_update.yaml` of that release li
 `finalityUpdateResponse_eq_error_iff` and `optimisticUpdateResponse_eq_error_iff` show that each latest update answer refuses exactly when the node knows no update of its kind.
 Its error is then the one with code 404, so a known update never gets code 500.
 Both apply `versioned_eq_error_iff` (`Consensus/Proofs/BeaconApi/Responses.lean`) with `toApiJson_total` (`Consensus/Proofs/BeaconApi/Encoding.lean`), and assume a preset with a nonempty logs bloom and sync committee.
+The event stream sends a light client finality or optimistic update when "the node's latest known" one "has been updated".
+`finalityUpdateEvent` and `optimisticUpdateEvent` take the latest update that the node knows before and after a change, each of its own fork.
+An event comes when the update of its kind that the latest update gives changes, or appears; it carries the answer of the endpoint of that kind.
+`finalityUpdateEvent_eq_none_iff` and `optimisticUpdateEvent_eq_none_iff` state when no event comes.
+`finalityUpdateEvent_spec` and `optimisticUpdateEvent_spec` show that an event carries the update of the latest update, with the version of the fork of the epoch of its attested header when the update passes the check of its fork.
+The source leaves these points open, decided here:
+
+- The source gives the version of these events only by example; EthLib reads it as the fork of the update, as the endpoints do.
+- A node that no longer knows a latest update sends no event.
+- The latest update is an input, as for the endpoints: the source names the latest update that the node knows, not how the node chooses it.
 The JSON answer for a range of updates writes each update with the same writer.
 `updatesJson_exists_ok` shows that it never fails, so it never gets code 500, under the same assumption on the preset.
 The Python suite (`bindings/python/tests/consensus/test_beacon_api_light_client.py`) reads the pinned data collection cases of the light client.
