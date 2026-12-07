@@ -368,11 +368,13 @@ private theorem keys_stake_le_validators {x : ForkedBeaconState preset}
   rw [counted]
   exact Base.sum_map_filter_le
 
-/-- The slashed common stake is paid from the scheduled keys' common reserve. -/
-theorem commonSlashed_le_commonReserve {x y : ForkedBeaconState preset}
+/-- The slashed common stake is paid from the scheduled keys' common reserve.
+
+The registry at `x` must fit 64-bit indices. -/
+theorem commonSlashed_le_commonReserve_of_indexable {x y : ForkedBeaconState preset}
     {high cutoff : Nat} (allocation : ScheduledAllocation x y high)
     (unique : PubkeysDistinct x.state) (uniqueY : PubkeysDistinct y.state)
-    (early : x.fork < .glamsterdam) (within : cutoff ≤ high + 1)
+    (indexable : x.state.RegistryIndexable) (within : cutoff ≤ high + 1)
     (finite : cutoff ≤ FAR_FUTURE_EPOCH.toNat)
     (apart : exitedBefore x cutoff ∩ recentKeys y.state = ∅) :
     commonSlashed x y (exitedBefore x cutoff) ≤
@@ -400,7 +402,7 @@ theorem commonSlashed_le_commonReserve {x y : ForkedBeaconState preset}
     obtain ⟨unslashed, u, listed, key, exits⟩ := member
     have active : k ∈ activeKeys x.state := (Finset.mem_filter.mp unslashed).1
     have clean : ¬ SlashedAt x.state k := (Finset.mem_filter.mp unslashed).2
-    obtain ⟨i, w, found, wKey, wActive⟩ := (mem_keysAt_epoch early _ k).mp active
+    obtain ⟨i, w, found, wKey, wActive⟩ := (mem_keysAt_epoch_of_indexable indexable _ k).mp active
     have wListed : w ∈ x.state.validators.data.toList := by
       simpa using Array.mem_of_getElem? found
     have same : u = w := List.inj_on_of_nodup_map distinct listed wListed (key.trans wKey.symm)
@@ -479,6 +481,17 @@ theorem commonSlashed_le_commonReserve {x y : ForkedBeaconState preset}
           obtain ⟨k, inside, rfl⟩ := Finset.mem_image.mp member
           exact (reserved k inside).1)
 
+/-- The slashed common stake is paid from the scheduled keys' common reserve. -/
+theorem commonSlashed_le_commonReserve {x y : ForkedBeaconState preset}
+    {high cutoff : Nat} (allocation : ScheduledAllocation x y high)
+    (unique : PubkeysDistinct x.state) (uniqueY : PubkeysDistinct y.state)
+    (early : x.fork < .glamsterdam) (within : cutoff ≤ high + 1)
+    (finite : cutoff ≤ FAR_FUTURE_EPOCH.toNat)
+    (apart : exitedBefore x cutoff ∩ recentKeys y.state = ∅) :
+    commonSlashed x y (exitedBefore x cutoff) ≤
+      ∑ i ∈ allocation.scheduled, allocation.commonReserve i :=
+  commonSlashed_le_commonReserve_of_indexable allocation unique uniqueY
+    (BeaconState.RegistryWithinLimit.indexable (x.state.validators.bound early)) within finite apart
 end
 
 section
@@ -546,13 +559,11 @@ private theorem NewCohortCuts.boundary_keys {x y : ForkedBeaconState preset}
     {tail : Run config checks x y} {high : Nat} {ledger : LedgerCuts tail}
     (cuts : NewCohortCuts tail high ledger)
     (uniqueX : PubkeysDistinct x.state) (uniqueY : PubkeysDistinct y.state)
-    (early : y.fork < .glamsterdam) :
+    (indexable : x.state.RegistryIndexable) :
     ∃ keys : Finset BLSPubkey,
       keys ⊆ (recentKeys y.state \ previousOnly x) ∩ unslashedKeys x.state ∧
       ∑ i ∈ cuts.boundary, (effectiveAt y i - effectiveAt x i) =
         ∑ k ∈ keys, (effectiveWeight y.state k - effectiveWeight x.state k) := by
-  have xEarly : x.fork < .glamsterdam :=
-    Nat.lt_of_le_of_lt (fork_le_of_chainSteps tail.chainSteps) early
   have kept := (validatorKeys_prefix_and_distinct_of_chainSteps tail.chainSteps).1
   have reads (i : Nat) (member : i ∈ cuts.boundary) : ∃ v w,
       x.state.validators.data[i]? = some v ∧ y.state.validators.data[i]? = some w ∧
@@ -580,7 +591,7 @@ private theorem NewCohortCuts.boundary_keys {x y : ForkedBeaconState preset}
     rw [← named, keyed]
     have activeX : w.pubkey ∈ activeKeys x.state := by
       unfold activeKeys
-      exact (mem_keysAt_epoch xEarly _ _).mpr ⟨i, v, before, same.symm, active⟩
+      exact (mem_keysAt_epoch_of_indexable indexable _ _).mpr ⟨i, v, before, same.symm, active⟩
     have unslashed : w.pubkey ∈ unslashedKeys x.state := by
       unfold unslashedKeys
       refine Finset.mem_filter.mpr ⟨activeX, ?_⟩
@@ -605,6 +616,28 @@ private theorem NewCohortCuts.boundary_keys {x y : ForkedBeaconState preset}
 
 /-- Add twice the new nonreference boundary stake and twice the boundary gains of the new cohort.
 
+The sum is within twice the new-boundary term of the drift with the Gloas flag `gloas`.
+
+The registry at `x` must fit 64-bit indices. -/
+theorem nonreference_boundary_leWith {x y : ForkedBeaconState preset}
+    {tail : Run config checks x y} {high : Nat} {ledger : LedgerCuts tail}
+    (cuts : NewCohortCuts tail high ledger)
+    (uniqueX : PubkeysDistinct x.state) (uniqueY : PubkeysDistinct y.state)
+    (indexable : x.state.RegistryIndexable) (gloas : Bool)
+    (funded : gainWithoutPreviousOnly x y ≤ gainBudgetWith (config := config) gloas x high) :
+    2 * (Models.stake (effectiveWeight y.state) (newBoundary x y) +
+      ∑ i ∈ cuts.boundary, (effectiveAt y i - effectiveAt x i)) ≤
+    2 * max (windowEdgeLoadWith (config := config) gloas x high)
+      (gainBudgetWith (config := config) gloas x high) := by
+  obtain ⟨keys, inside, same⟩ := cuts.boundary_keys uniqueX uniqueY indexable
+  have gain := nonreference_boundary_gain_le keys inside
+  have right := le_max_right (windowEdgeLoadWith (config := config) gloas x high)
+    (gainBudgetWith (config := config) gloas x high)
+  rw [same]
+  omega
+
+/-- Add twice the new nonreference boundary stake and twice the boundary gains of the new cohort.
+
 The sum is within twice the new-boundary term of the drift. -/
 theorem nonreference_boundary_le {x y : ForkedBeaconState preset}
     {tail : Run config checks x y} {high : Nat} {ledger : LedgerCuts tail}
@@ -614,14 +647,10 @@ theorem nonreference_boundary_le {x y : ForkedBeaconState preset}
     (funded : gainWithoutPreviousOnly x y ≤ gainBudget (config := config) x high) :
     2 * (Models.stake (effectiveWeight y.state) (newBoundary x y) +
       ∑ i ∈ cuts.boundary, (effectiveAt y i - effectiveAt x i)) ≤
-    2 * max (windowEdgeLoad (config := config) x high) (gainBudget (config := config) x high) := by
-  obtain ⟨keys, inside, same⟩ := cuts.boundary_keys uniqueX uniqueY early
-  have gain := nonreference_boundary_gain_le keys inside
-  have right :=
-      le_max_right (windowEdgeLoad (config := config) x high) (gainBudget (config := config) x high)
-  rw [same]
-  omega
-
+    2 * max (windowEdgeLoad (config := config) x high) (gainBudget (config := config) x high) :=
+  nonreference_boundary_leWith cuts uniqueX uniqueY
+    (BeaconState.RegistryWithinLimit.indexable (x.state.validators.bound
+      (Nat.lt_of_le_of_lt (fork_le_of_chainSteps tail.chainSteps) early))) false funded
 end
 
 /-- Before Electra, this is the penalty bound of a branch with every floor proved.
@@ -667,11 +696,11 @@ The exit-cohort growth takes the largest of these sums. -/
 /-- On a supported branch, a key with an assigned exit at `x` stays within its cap at `x`. -/
 private theorem scheduled_effective_le_cap {g x y : ForkedBeaconState preset}
     (shared : Run config checks g x) (tail : Run config checks x y) (high : Nat)
-    (supported : Supported shared tail high)
+    {gloas : Bool} (supported : SupportedWith gloas shared tail high)
     (i : Nat) (v : Validator) (found : x.state.validators.data[i]? = some v)
     (assigned : v.exitEpoch ≠ FAR_FUTURE_EPOCH) :
     effectiveAt y i ≤ (withdrawalMaxEffectiveBalance preset x.fork v).toNat := by
-  obtain ⟨genesis, _, caps, _, early, endEpoch, guard⟩ := supported
+  obtain ⟨genesis, _, caps, _, _, endEpoch, guard, _⟩ := supported
   obtain ⟨w, read, credentials⟩ := tail.compounding_of_exit_assigned caps i v found assigned
   have cap := (shared.append tail).effectiveBalance_capped genesis caps w
       (Array.mem_of_getElem? read)
@@ -715,10 +744,10 @@ private theorem cohort_le_Rhat (x : ForkedBeaconState preset) (high j : Nat)
   apply Serialization.Ssz.member_le_foldl_max
   exact List.mem_map.mpr ⟨j, List.mem_range.mpr (Nat.lt_succ_of_le within), rfl⟩
 
-/-- Endpoint-epoch exits grow within the exit-cohort growth. -/
-theorem scheduledBoundaryProducer {g x y : ForkedBeaconState preset} :
-    ScheduledBoundaryProducer (config := config) (checks := checks) (g := g) (x := x)
-      (y := y) := by
+/-- Endpoint-epoch exits grow within the exit-cohort growth, with the Gloas flag `gloas`. -/
+theorem scheduledBoundaryProducerWith {g x y : ForkedBeaconState preset} (gloas : Bool) :
+    ScheduledBoundaryProducerWith (config := config) (checks := checks) (g := g) (x := x)
+      (y := y) gloas := by
   intro shared tail high supported twoSlots j _ within current
   let P : Validator → Bool := fun v =>
     isActiveValidator v (getCurrentEpoch x.state) && !v.slashed &&
@@ -757,6 +786,13 @@ theorem scheduledBoundaryProducer {g x y : ForkedBeaconState preset} :
         rw [← Array.length_toList]
         exact (list_map_sum_range _ F).symm
     _ ≤ exitCohortGrowth x high := cohort_le_Rhat x high j within
+
+/-- Endpoint-epoch exits grow within the exit-cohort growth. -/
+theorem scheduledBoundaryProducer {g x y : ForkedBeaconState preset} :
+    ScheduledBoundaryProducer (config := config) (checks := checks) (g := g) (x := x)
+      (y := y) :=
+  fun shared tail high supported => scheduledBoundaryProducerWith false shared tail high
+    supported.toWith
 
 section
 

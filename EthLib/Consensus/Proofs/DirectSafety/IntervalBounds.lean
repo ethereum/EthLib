@@ -4564,12 +4564,14 @@ private theorem intervalGain_index_bound {g x y : ForkedBeaconState preset}
         ↓reduceIte, Nat.sub_zero, selected]
         using intervalGain_existing_funding tail i present
 
-/-- With distinct keys, a registered key is active exactly when its validator is active. -/
-theorem intervalGain_active_key {fork : Fork} (s : BeaconState preset fork)
-    (early : fork < .glamsterdam) (unique : PubkeysDistinct s)
+/-- With distinct keys, a registered key is active exactly when its validator is active.
+
+Each position of the registry must fit 64 bits. -/
+theorem activeKey_iff_of_indexable {fork : Fork} (s : BeaconState preset fork)
+    (indexable : s.RegistryIndexable) (unique : PubkeysDistinct s)
     (i : Nat) (v : Validator) (found : s.validators.data[i]? = some v) :
     v.pubkey ∈ activeKeys s ↔ isActiveValidator v (getCurrentEpoch s) = true := by
-  rw [activeKeys, mem_keysAt_epoch early]
+  rw [activeKeys, mem_keysAt_epoch_of_indexable indexable]
   constructor
   · rintro ⟨j, w, read, sameKey, active⟩
     obtain ⟨hi, vi⟩ := Array.getElem?_eq_some_iff.mp found
@@ -4580,6 +4582,14 @@ theorem intervalGain_active_key {fork : Fork} (s : BeaconState preset fork)
     have equal : w = v := Option.some.inj ((same ▸ read).symm.trans found)
     simpa [equal] using active
   · exact fun active => ⟨i, v, found, rfl, active⟩
+
+/-- With distinct keys, a registered key is active exactly when its validator is active. -/
+theorem intervalGain_active_key {fork : Fork} (s : BeaconState preset fork)
+    (early : fork < .glamsterdam) (unique : PubkeysDistinct s)
+    (i : Nat) (v : Validator) (found : s.validators.data[i]? = some v) :
+    v.pubkey ∈ activeKeys s ↔ isActiveValidator v (getCurrentEpoch s) = true :=
+  activeKey_iff_of_indexable s
+    (BeaconState.RegistryWithinLimit.indexable (s.validators.bound early)) unique i v found
 
 private theorem intervalGain_reference_at {g x y : ForkedBeaconState preset}
     (shared : Run config checks g x) (tail : Run config checks x y)

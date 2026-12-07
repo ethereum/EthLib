@@ -425,12 +425,12 @@ private theorem NewCohortCuts.selected_of_terminal {g x y : ForkedBeaconState pr
     {tail : Run config checks x y} {ledger : LedgerCuts tail} {o : Ownership}
     {tokens : BLSPubkey → Finset TokenOrigin}
     (cohort : NewCohortCuts tail high ledger) (shared : Run config checks g x)
-    (genesis : Genesis (config := config) (checks := checks) g) (early : y.fork < .glamsterdam)
+    (genesis : Genesis (config := config) (checks := checks) g)
     (terminal : TerminalAllocation x y o tokens) :
     ∀ i ∈ cohort.boundary, ∃ v, y.state.validators.data[i]? = some v ∧
       tokens v.pubkey ⊆ held o i ∩ o.endpoint ∧
       (tokens v.pubkey).card = effectiveAt y i - effectiveAt x i := by
-  have xEarly := Nat.lt_of_le_of_lt (fork_le_of_chainSteps tail.chainSteps) early
+  have xIndexable := (run_justified_separated shared genesis).1.registryIndexable
   have uniqueX := shared.pubkeysDistinct genesis
   have uniqueY := (shared.append tail).pubkeysDistinct genesis
   intro i member
@@ -453,7 +453,7 @@ private theorem NewCohortCuts.selected_of_terminal {g x y : ForkedBeaconState pr
   have wListed : w ∈ x.state.validators.data.toList := by
     simpa using Array.mem_of_getElem? xFound
   have activeKey : later.pubkey ∈ activeKeys x.state :=
-    (mem_keysAt_epoch xEarly _ _).mpr ⟨i, w, xFound, sameKey.symm, active⟩
+    (mem_keysAt_epoch_of_indexable xIndexable _ _).mpr ⟨i, w, xFound, sameKey.symm, active⟩
   have reference : later.pubkey ∈ unslashedKeys x.state :=
     Finset.mem_filter.mpr ⟨activeKey, sameKey ▸ not_slashedAt uniqueX wListed clean⟩
   have keyIn : later.pubkey ∈ recentKeys y.state \ previousOnly x :=
@@ -477,6 +477,37 @@ private theorem NewCohortCuts.selected_of_terminal {g x y : ForkedBeaconState pr
   rw [supportedX, weightY, sameKey, weightX]
   simp [effectiveAt, xFound, yFound]
 
+/-- From Electra, the new cohort allocation for any terminal allocation, with the Gloas flag.
+
+Every producer premise here is proved. -/
+theorem newCohortAllocation_electraWith {g x y : ForkedBeaconState preset}
+    {o : Ownership} {tokens : BLSPubkey → Finset TokenOrigin}
+    (shared : Run config checks g x) (tail : Run config checks x y) (high : Nat) (gloas : Bool)
+    (supported : SupportedWith gloas shared tail high)
+    (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
+    (electra : .pectra ≤ x.fork) (events : List (BalanceEvent preset))
+    (replayed : tail.balanceEvents high = .ok events) (ledger : RoundLedgerWith gloas tail high)
+    (terminal : TerminalAllocation x y o tokens) :
+    Nonempty (NewCohortAllocationWith gloas tail high ledger o tokens) := by
+  have support := supported
+  obtain ⟨genesis, parameters, caps, aligned, _, endpoint, guard, small⟩ := supported
+  have uniqueY := (shared.append tail).pubkeysDistinct genesis
+  obtain ⟨cohort⟩ := NewCohortCuts.exists_of_indexable tail ledger.toLedgerCuts high uniqueY
+    (run_justified_separated (shared.append tail) genesis).1.registryIndexable twoSlots endpoint
+  have unit := ceiling_unit_of_guardWith shared genesis aligned electra guard
+  obtain ⟨_, _, allocation, _⟩ := cohort.allocation_electra_of_ceilingWith shared tail support
+    ledger uniqueY electra twoSlots unit
+    (fun head headFlag within found read => otherCredit_le_allowanceWith_electra shared genesis
+      head caps aligned electra gloas headFlag twoSlots high within guard read)
+    (fun head rest headFlag before total read => floor_all_runs_electraWith shared genesis
+      parameters caps aligned gloas guard electra twoSlots head headFlag
+      (fun later => (registryGrows_of_chainSteps rest.chainSteps).trans
+        (small (Nat.le_trans later (fork_le_of_chainSteps rest.chainSteps))))
+      (by omega) total read)
+    replayed (penaltyProducer_electraWith shared tail high gloas support twoSlots electra events
+      replayed) o tokens (cohort.selected_of_terminal shared genesis terminal)
+  exact ⟨allocation⟩
+
 /-- From Electra, the new cohort allocation for any terminal allocation.
 
 Every producer premise here is proved. -/
@@ -487,21 +518,10 @@ theorem newCohortAllocation_electra {g x y : ForkedBeaconState preset}
     (electra : .pectra ≤ x.fork) (events : List (BalanceEvent preset))
     (replayed : tail.balanceEvents high = .ok events) (ledger : RoundLedger tail high)
     (terminal : TerminalAllocation x y o tokens) :
-    Nonempty (NewCohortAllocation tail high ledger o tokens) := by
-  have support := supported
-  obtain ⟨genesis, parameters, caps, aligned, early, endpoint, guard⟩ := supported
-  have uniqueY := (shared.append tail).pubkeysDistinct genesis
-  obtain ⟨cohort⟩ := NewCohortCuts.exists tail ledger.toLedgerCuts high uniqueY early twoSlots
-    endpoint
-  have unit := ceiling_unit_of_guard shared genesis aligned electra guard
-  obtain ⟨_, _, allocation, _⟩ := cohort.allocation_electra_of_ceiling penaltyProducer_proved
-    shared tail support ledger uniqueY electra twoSlots unit
-    (fun head headEarly within found read => otherCredit_le_allowance_electra shared genesis
-      head caps aligned electra headEarly twoSlots high within guard read)
-    (fun head headEarly before total read => floor_all_runs_electra shared genesis parameters
-      caps aligned guard electra twoSlots head headEarly (by omega) total read)
-    replayed o tokens (cohort.selected_of_terminal shared genesis early terminal)
-  exact ⟨allocation⟩
+    Nonempty (NewCohortAllocation tail high ledger o tokens) :=
+  let ⟨allocation⟩ := newCohortAllocation_electraWith shared tail high false supported.toWith
+    twoSlots electra events replayed ledger terminal
+  ⟨allocation⟩
 
 /-- Releases of initial tags have baseline zero.
 
@@ -663,7 +683,7 @@ private def unslashedIndices {fork : Fork} (s : BeaconState preset fork) : Finse
 
 /-- With distinct keys, a sum over the unslashed keys is a sum over their positions. -/
 private theorem unslashed_sum_indices {fork : Fork} {s : BeaconState preset fork}
-    (unique : PubkeysDistinct s) (early : fork < .glamsterdam) (F : BLSPubkey → Nat) :
+    (unique : PubkeysDistinct s) (indexable : s.RegistryIndexable) (F : BLSPubkey → Nat) :
     ∑ k ∈ unslashedKeys s, F k = ∑ i ∈ unslashedIndices s, F (keyAt s i) := by
   have distinct : (s.validators.data.toList.map (·.pubkey)).Nodup := unique
   have image : unslashedKeys s = (unslashedIndices s).image (keyAt s) := by
@@ -672,7 +692,8 @@ private theorem unslashed_sum_indices {fork : Fork} {s : BeaconState preset fork
       Finset.mem_range, activeKeys]
     constructor
     · rintro ⟨active, clean⟩
-      obtain ⟨i, v, found, key, isActive⟩ := (mem_keysAt_epoch early _ k).mp active
+      obtain ⟨i, v, found, key, isActive⟩ :=
+        (mem_keysAt_epoch_of_indexable indexable _ k).mp active
       have unslashed : v.slashed = false := by
         cases flag : v.slashed
         · rfl
@@ -687,7 +708,8 @@ private theorem unslashed_sum_indices {fork : Fork} {s : BeaconState preset fork
         simp only [found, Option.any_some, Bool.and_eq_true, Bool.not_eq_true'] at within
         have key : keyAt s i = v.pubkey := by simp [keyAt, found]
         rw [key]
-        refine ⟨(mem_keysAt_epoch early _ _).mpr ⟨i, v, found, rfl, within.1⟩, ?_⟩
+        refine ⟨(mem_keysAt_epoch_of_indexable indexable _ _).mpr
+          ⟨i, v, found, rfl, within.1⟩, ?_⟩
         exact not_slashedAt unique (by simpa using Array.mem_of_getElem? found) within.2
   have injective : Set.InjOn (keyAt s) (unslashedIndices s) := by
     intro i member j other same
@@ -745,7 +767,7 @@ It is the key of a validator whose exit is the current epoch of `y`.
 
 It was active at the previous epoch and is not at the current one. -/
 private theorem boundary_exit {fork : Fork} {y : BeaconState preset fork}
-    (uniqueY : PubkeysDistinct y) (early : fork < .glamsterdam)
+    (uniqueY : PubkeysDistinct y) (indexable : y.RegistryIndexable)
     {i : Nat} {w : Validator} (located : y.validators.data[i]? = some w)
     (boundary : w.pubkey ∈ recentKeys y \ activeKeys y) :
     w.exitEpoch = getCurrentEpoch y := by
@@ -755,12 +777,14 @@ private theorem boundary_exit {fork : Fork} {y : BeaconState preset fork}
   have notNow : isActiveValidator w (getCurrentEpoch y) = false := by
     cases now : isActiveValidator w (getCurrentEpoch y)
     · rfl
-    · exact absurd ((mem_keysAt_epoch early _ _).mpr ⟨i, w, located, rfl, now⟩) notActive
+    · exact absurd ((mem_keysAt_epoch_of_indexable indexable _ _).mpr
+        ⟨i, w, located, rfl, now⟩) notActive
   have before : isActiveValidator w (getPreviousEpoch y) = true := by
     have inUnion := (Finset.mem_filter.mp recent).1
     rcases Finset.mem_union.mp inUnion with active | previous
     · exact absurd active notActive
-    · obtain ⟨j, u, uFound, uKey, uActive⟩ := (mem_keysAt_epoch early _ _).mp previous
+    · obtain ⟨j, u, uFound, uKey, uActive⟩ :=
+        (mem_keysAt_epoch_of_indexable indexable _ _).mp previous
       have uListed : u ∈ y.validators.data.toList := by
         simpa using Array.mem_of_getElem? uFound
       obtain rfl := List.inj_on_of_nodup_map distinctY uListed wListed uKey
@@ -774,22 +798,25 @@ private theorem boundary_exit {fork : Fork} {y : BeaconState preset fork}
 
 /-- This is the core of the a priori ledger.
 
-The state drift and twice the common reserve of the scheduled keys fit the drift. -/
+The state drift and twice the common reserve of the scheduled keys fit the drift.
+
+The budgets are those of the Gloas flag `gloas`, and the registry at `y` fits 64-bit indices. -/
 private theorem stateDrift_scheduledReserve_le {x y : ForkedBeaconState preset}
     {tail : Run config checks x y} {high : Nat} {ledger : LedgerCuts tail}
     (uniqueX : PubkeysDistinct x.state) (uniqueY : PubkeysDistinct y.state)
-    (early : y.fork < .glamsterdam) (guard : aprioriGuardAt config x high)
+    (indexable : y.state.RegistryIndexable) {gloas : Bool}
+    (guard : aprioriGuardAtWith config gloas x high)
     (cuts : NewCohortCuts tail high ledger)
     (lossBoundary : (∑ i ∈ cuts.cohort,
         (effectiveAt x i - if i ∈ cuts.supported then effectiveAt y i else 0)) +
       (∑ i ∈ cuts.boundary, effectiveAt y i) ≤
-      departureBudgetAt (config := config) x high + duePartialWithdrawals x (driftHorizon x high) +
-          startSlack x +
-        windowPenalties (config := config) x high (driftHorizon x high + 1) +
-            roundingBudget (config := config) x high +
+      departureBudgetAtWith (config := config) gloas x high +
+          duePartialWithdrawals x (driftHorizon x high) + startSlack x +
+        windowPenaltiesWith (config := config) gloas x high (driftHorizon x high + 1) +
+            roundingBudgetWith (config := config) gloas x high +
         (∑ i ∈ cuts.boundary, (effectiveAt y i - effectiveAt x i)))
     (sched : ScheduledAllocation x y high)
-    (funded : gainWithoutPreviousOnly x y ≤ gainBudget (config := config) x high)
+    (funded : gainWithoutPreviousOnly x y ≤ gainBudgetWith (config := config) gloas x high)
     (rhat : (∑ i ∈ Finset.range x.state.validators.data.size,
         if (x.state.validators.data[i]?).any (fun v =>
             isActiveValidator v (getCurrentEpoch x.state) && !v.slashed &&
@@ -803,7 +830,7 @@ private theorem stateDrift_scheduledReserve_le {x y : ForkedBeaconState preset}
         then effectiveAt x i else 0) ≤ previousOnlyStake x + 2 *
           adjacentExitStake x (driftHorizon x high)) :
     stateDrift x y + 2 * ∑ i ∈ sched.scheduled, sched.commonReserve i ≤
-      drift (config := config) x high := by
+      driftWith (config := config) gloas x high := by
   -- The reference loss splits into the scheduled keys' losses and the new cohort's.
   --
   -- The reference gain splits into the previous-only keys and the gain outside them.
@@ -823,8 +850,8 @@ private theorem stateDrift_scheduledReserve_le {x y : ForkedBeaconState preset}
   -- They include the scheduled growth of the exit cohorts as well.
   --
   -- The last two are the gain budget and the nonreference maximum.
-  have xEarly : x.fork < .glamsterdam :=
-    Nat.lt_of_le_of_lt (fork_le_of_chainSteps tail.chainSteps) early
+  have xIndexable : x.state.RegistryIndexable :=
+    Nat.le_trans (registryGrows_of_chainSteps tail.chainSteps) indexable
   have kept := (validatorKeys_prefix_and_distinct_of_chainSteps tail.chainSteps).1
   have life := tail.registryLifecycle
   let U := unslashedKeys x.state
@@ -877,7 +904,7 @@ private theorem stateDrift_scheduledReserve_le {x y : ForkedBeaconState preset}
   have loss : referenceLoss x y = (∑ i ∈ sched.scheduled, sched.loss i) +
       ∑ i ∈ cuts.cohort, (effectiveAt x i - if i ∈ cuts.supported then effectiveAt y i else 0) := by
     unfold referenceLoss
-    rw [Finset.sum_filter, unslashed_sum_indices uniqueX xEarly,
+    rw [Finset.sum_filter, unslashed_sum_indices uniqueX xIndexable,
       ← Finset.sum_filter_add_sum_filter_not I p, scheduledSplit]
     congr 1
     · refine Finset.sum_congr rfl fun i member => ?_
@@ -980,7 +1007,7 @@ private theorem stateDrift_scheduledReserve_le {x y : ForkedBeaconState preset}
           decide (v.exitEpoch.toNat = (getCurrentEpoch y.state).toNat))
         then effectiveAt y i - 2 * effectiveAt x i else 0) +
       ∑ i ∈ cuts.boundary, effectiveAt y i := by
-    rw [unslashed_sum_indices uniqueX xEarly, ← Finset.sum_filter_add_sum_filter_not I p,
+    rw [unslashed_sum_indices uniqueX xIndexable, ← Finset.sum_filter_add_sum_filter_not I p,
       scheduledSplit]
     -- A scheduled key at the boundary of `y` exits there, by its assigned exit.
     have scheduledPart : ∑ i ∈ sched.scheduled,
@@ -1010,7 +1037,7 @@ private theorem stateDrift_scheduledReserve_le {x y : ForkedBeaconState preset}
           exact scheduled.2.2.1
         obtain ⟨later, read, epochs⟩ := life.validators i v found
         obtain rfl := Option.some.inj (read.symm.trans located)
-        have exitNow := boundary_exit uniqueY early located (same ▸ boundary)
+        have exitNow := boundary_exit uniqueY indexable located (same ▸ boundary)
         have exitNat : v.exitEpoch.toNat = (getCurrentEpoch y.state).toNat := by
           rw [← epochs.exitEpoch assigned, exitNow]
         have guardTrue : (x.state.validators.data[i]?).any (fun v =>
@@ -1073,12 +1100,11 @@ private theorem stateDrift_scheduledReserve_le {x y : ForkedBeaconState preset}
             Finset.sum_le_sum_of_subset Finset.inter_subset_right
     omega
   have reservation := sched.reservation_bound
-  have nonreference := nonreference_boundary_le (config := config) cuts uniqueX uniqueY early funded
+  have nonreference := nonreference_boundary_leWith (config := config) cuts uniqueX uniqueY
+    xIndexable gloas funded
   unfold stateDrift
   rw [loss]
-  simp only [drift, driftWith, ← aprioriGuardAt_eq_aprioriGuardAtWith_false, guard, ↓reduceIte,
-    ← departureBudgetAt.eq_1, ← windowPenalties.eq_1, ← roundingBudget.eq_1, ← gainBudget.eq_1,
-    ← windowEdgeLoad.eq_1]
+  simp only [driftWith, guard, ↓reduceIte]
   omega
 
 /-- The boundary keys of the new cohort are recent at the end of the tail. -/
@@ -1102,7 +1128,8 @@ The guard keeps the horizon below half the slashings vector.
 
 An epoch is at most half the slots. -/
 private theorem cutoff_le_farFuture {x : ForkedBeaconState preset} {high cutoff : Nat}
-    (guard : aprioriGuardAt config x high) (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
+    {gloas : Bool} (guard : aprioriGuardAtWith config gloas x high)
+    (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
     (within : cutoff ≤ high + 1) : cutoff ≤ FAR_FUTURE_EPOCH.toNat := by
   obtain ⟨_, _, _, _, _, _, _, _, _, _, short, _⟩ := id guard
   change high + 2 - (getCurrentEpoch x.state).toNat + 2 <
@@ -1115,41 +1142,54 @@ private theorem cutoff_le_farFuture {x : ForkedBeaconState preset} {high cutoff 
   have farNat : FAR_FUTURE_EPOCH.toNat = 2 ^ 64 - 1 := rfl
   omega
 
-/-- The common ledger from the new cohort's loss and boundary bound and the gain funding. -/
+/-- The common ledger from the new cohort's loss and boundary bound and the gain funding.
+
+The budgets are those of the Gloas flag `gloas`.
+
+The old boundary bound is taken as a hypothesis. -/
 private theorem commonLedger_of_cuts {g x y : ForkedBeaconState preset}
-    (shared : Run config checks g x) (tail : Run config checks x y) (high : Nat)
-    (supported : Supported shared tail high) (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
+    (shared : Run config checks g x) (tail : Run config checks x y) (high : Nat) {gloas : Bool}
+    (supported : SupportedWith gloas shared tail high)
+    (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
     {ledger : LedgerCuts tail} (cuts : NewCohortCuts tail high ledger)
     (lossBoundary : (∑ i ∈ cuts.cohort,
         (effectiveAt x i - if i ∈ cuts.supported then effectiveAt y i else 0)) +
       (∑ i ∈ cuts.boundary, effectiveAt y i) ≤
-      departureBudgetAt (config := config) x high + duePartialWithdrawals x (driftHorizon x high) +
-          startSlack x +
-        windowPenalties (config := config) x high (driftHorizon x high + 1) +
-            roundingBudget (config := config) x high +
+      departureBudgetAtWith (config := config) gloas x high +
+          duePartialWithdrawals x (driftHorizon x high) + startSlack x +
+        windowPenaltiesWith (config := config) gloas x high (driftHorizon x high + 1) +
+            roundingBudgetWith (config := config) gloas x high +
         (∑ i ∈ cuts.boundary, (effectiveAt y i - effectiveAt x i)))
-    (funded : gainWithoutPreviousOnly x y ≤ gainBudget (config := config) x high)
+    (funded : gainWithoutPreviousOnly x y ≤ gainBudgetWith (config := config) gloas x high)
+    (old : 3 * Models.stake (effectiveWeight y.state) (recentKeys y.state ∩ previousOnly x) +
+      2 * (∑ i ∈ Finset.range x.state.validators.data.size,
+        if (x.state.validators.data[i]?).any (fun v =>
+            isActiveValidator v (getCurrentEpoch x.state) && !v.slashed &&
+            decide (v.exitEpoch.toNat = (getCurrentEpoch y.state).toNat))
+        then effectiveAt x i else 0) ≤ previousOnlyStake x + 2 *
+          adjacentExitStake x (driftHorizon x high))
     (cutoff : Nat) (apart : exitedBefore x cutoff ∩ recentKeys y.state = ∅)
     (within : cutoff ≤ high + 1) :
     stateDrift x y + 2 * commonSlashed x y (exitedBefore x cutoff) ≤
-      drift (config := config) x high := by
+      driftWith (config := config) gloas x high := by
   have support := supported
-  obtain ⟨genesis, _, _, _, early, endEpoch, guard⟩ := supported
-  have xEarly := Nat.lt_of_le_of_lt (fork_le_of_chainSteps tail.chainSteps) early
+  obtain ⟨genesis, _, _, _, _, endEpoch, guard, _⟩ := supported
+  have indexable := (run_justified_separated (shared.append tail) genesis).1.registryIndexable
   have uniqueX := shared.pubkeysDistinct genesis
   have uniqueY := (shared.append tail).pubkeysDistinct genesis
   have epochs := UInt64.le_iff_toNat_le.mp (currentEpoch_le_of_chainSteps tail.chainSteps)
   -- The scheduled allocation is read off the two ends.
   obtain ⟨sched⟩ := ScheduledAllocation.ofReads tail high
-  have core := stateDrift_scheduledReserve_le (config := config) uniqueX uniqueY early guard
+  have core := stateDrift_scheduledReserve_le (config := config) uniqueX uniqueY indexable guard
     cuts lossBoundary sched funded
     -- The scheduled boundary at the end of the tail is bounded by the exit-cohort growth.
-    (scheduledBoundaryProducer shared tail high support twoSlots _ epochs
+    (scheduledBoundaryProducerWith gloas shared tail high support twoSlots _ epochs
       (by unfold horizonEnd driftHorizon; omega) rfl)
     -- The old boundary is bounded by the previous-only stake plus twice `Bd`.
-    (oldBoundary_le shared tail high support twoSlots)
+    old
   -- The slashed common stake is paid from the common reserve of the scheduled keys.
-  have reserve := commonSlashed_le_commonReserve sched uniqueX uniqueY xEarly within
+  have reserve := commonSlashed_le_commonReserve_of_indexable sched uniqueX uniqueY
+    (run_justified_separated shared genesis).1.registryIndexable within
     -- The cutoff is below the far future.
     --
     -- That matters: past it the keys exited before the cutoff would admit keys with no exit.
@@ -1160,22 +1200,32 @@ private theorem commonLedger_of_cuts {g x y : ForkedBeaconState preset}
     (cutoff_le_farFuture guard twoSlots within) apart
   omega
 
-/-- The common ledger of a tail from Electra.
+/-- The common ledger of a tail from Electra, with the Gloas flag `gloas`.
 
-It comes from the new cohort's allocation and the gain funding. -/
+It comes from the new cohort's allocation and the gain funding.
+
+The old boundary bound is taken as a hypothesis. -/
 private theorem commonLedger_of_allocation {g x y : ForkedBeaconState preset}
-    (shared : Run config checks g x) (tail : Run config checks x y) (high : Nat)
-    (supported : Supported shared tail high) (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
-    {ledger : RoundLedger tail high} {owned : Ownership}
+    (shared : Run config checks g x) (tail : Run config checks x y) (high : Nat) {gloas : Bool}
+    (supported : SupportedWith gloas shared tail high)
+    (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
+    {ledger : RoundLedgerWith gloas tail high} {owned : Ownership}
     {tokens : BLSPubkey → Finset TokenOrigin}
-    (allocation : NewCohortAllocation tail high ledger owned tokens)
-    (funded : gainWithoutPreviousOnly x y ≤ gainBudget (config := config) x high)
+    (allocation : NewCohortAllocationWith gloas tail high ledger owned tokens)
+    (funded : gainWithoutPreviousOnly x y ≤ gainBudgetWith (config := config) gloas x high)
+    (old : 3 * Models.stake (effectiveWeight y.state) (recentKeys y.state ∩ previousOnly x) +
+      2 * (∑ i ∈ Finset.range x.state.validators.data.size,
+        if (x.state.validators.data[i]?).any (fun v =>
+            isActiveValidator v (getCurrentEpoch x.state) && !v.slashed &&
+            decide (v.exitEpoch.toNat = (getCurrentEpoch y.state).toNat))
+        then effectiveAt x i else 0) ≤ previousOnlyStake x + 2 *
+          adjacentExitStake x (driftHorizon x high))
     (cutoff : Nat) (apart : exitedBefore x cutoff ∩ recentKeys y.state = ∅)
     (within : cutoff ≤ high + 1) :
     stateDrift x y + 2 * commonSlashed x y (exitedBefore x cutoff) ≤
-      drift (config := config) x high :=
+      driftWith (config := config) gloas x high :=
   commonLedger_of_cuts shared tail high supported twoSlots allocation.toNewCohortCuts
-    (allocation.loss_boundary_bound allocation.toNewCohortCuts.boundary_supported) funded
+    (allocation.loss_boundary_bound allocation.toNewCohortCuts.boundary_supported) funded old
     cutoff apart within
 
 /-- The common ledger of a tail before Electra.
@@ -1203,9 +1253,10 @@ private theorem commonLedger_pre {g x y : ForkedBeaconState preset}
     endEpoch
   obtain ⟨events, replayed⟩ := tail.balanceEvents_ok early high
   have funded := gain_le_gainBudget_pre shared tail high supported twoSlots before
-  exact commonLedger_of_cuts shared tail high supported twoSlots cuts
+  exact commonLedger_of_cuts shared tail high supported.toWith twoSlots cuts
     (cuts.loss_boundary_pre shared tail supported ledger uniqueY before twoSlots replayed
-      cuts.boundary_supported) funded cutoff apart within
+      cuts.boundary_supported) funded (oldBoundary_le shared tail high supported twoSlots)
+    cutoff apart within
 
 end
 
@@ -1441,7 +1492,10 @@ theorem headline_ledger
       SelectedReleaseProducer (config := config) (checks := checks) (g := g) (x := x) (y := y)) :
     AccountableDriftBound (preset := preset) (config := config) (checks := checks) ∧
       AccountableWindowBound (preset := preset) (config := config) (checks := checks) :=
-  headline_staged hSelected hRelease (@commonLedger_of_allocation preset config checks)
+  headline_staged hSelected hRelease
+    (fun shared tail high supported twoSlots _ _ _ allocation funded =>
+      commonLedger_of_allocation shared tail high supported.toWith twoSlots allocation
+        funded (oldBoundary_le shared tail high supported twoSlots))
     (@commonLedger_pre preset config checks)
 
 /-- The drift of a supported branch is at most the a priori drift of its window.
@@ -1455,8 +1509,10 @@ theorem stateProducer_ledger
     (g x y : ForkedBeaconState preset) :
     StateProducer (config := config) (checks := checks) (g := g) (x := x) (y := y) :=
   stateProducer_of_ledger (commonLedger_proved hSelected hRelease
-    (@commonLedger_of_allocation preset config checks) (@commonLedger_pre preset config checks)
-    g x y)
+    (fun shared tail high supported twoSlots _ _ _ allocation funded =>
+      commonLedger_of_allocation shared tail high supported.toWith twoSlots allocation
+        funded (oldBoundary_le shared tail high supported twoSlots))
+    (@commonLedger_pre preset config checks) g x y)
 
 end
 
