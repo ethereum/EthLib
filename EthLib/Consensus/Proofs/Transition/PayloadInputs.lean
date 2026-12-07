@@ -269,7 +269,7 @@ theorem payloadInputs_settleParentPayment
 /-- The payment and the requests of a full parent keep the inputs of a payload.
 
 Only its last step records a latest block hash. -/
-private theorem payloadInputs_parentSteps {requests : ExecutionRequests preset fork}
+theorem payloadInputs_parentSteps {requests : ExecutionRequests preset fork}
     {settled deposited withdrawn consolidated builderDeposited exited : BeaconState preset fork}
     (settledOk : settleParentPayment state gloas = .ok settled)
     (depositsOk : requests.deposits.data.toList.foldlM

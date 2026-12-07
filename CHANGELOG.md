@@ -2196,6 +2196,11 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, the contract `BlockReplay` (`Consensus/Proofs/DirectSafety/Apriori/Assembly.lean`) drops its hypothesis that the fork is before Gloas, and `blockReplay_proved` (`BlockFold.lean`) proves it at every fork from Electra.
+  From Gloas the replay runs the payload of the parent first: its settlement, its deposit and withdrawal requests, then its consolidation requests, each at a site of the block (`Step.consolidationSites_of_parent_request`, new, `Consensus/Proofs/Transition/DepartureQueue/Sites.lean`), then the requests of builders and the record of the payload.
+  `FrameStep` (`Apriori/Ownership.lean`) gains the constructors `settle`, `builderDeposit`, `builderExit` and `payloadRecord`, one for each of these steps of the parent payload that leave the validator registry and the validator balances unchanged.
+  `queueConsolidation_call` (`Sites.lean`) and `payloadInputs_parentSteps` (`Consensus/Proofs/Transition/PayloadInputs.lean`) become public.
+
 - In Lean, the replay of a block from Gloas (`gloasBlockBalanceReplay`, `Consensus/Proofs/DirectSafety/IntervalFunding.lean`) records one `.excess` event for each consolidation request of the parent payload, with the limit of a request before Gloas: the balance of its source above `MIN_ACTIVATION_BALANCE`.
   It recorded one event for the whole payload, charged with the excess of its switches, and `parentSwitchLimits` is removed.
   So `Step.balanceEvents` changes value from Gloas.

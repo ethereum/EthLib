@@ -205,7 +205,7 @@ private theorem partialWithdrawal_call {fork : Fork} {s t : BeaconState preset f
     exact ⟨rfl, .inl rfl⟩
 
 /-- Scheduling a consolidation spends the source balance before changing its exit epoch. -/
-private theorem queueConsolidation_call {fork : Fork} {s t : BeaconState preset fork}
+theorem queueConsolidation_call {fork : Fork} {s t : BeaconState preset fork}
     (electra : .pectra ≤ fork) {sourceIndex targetIndex : ValidatorIndex} {source : Validator}
     (ok : queueConsolidation config s electra sourceIndex source targetIndex = .ok t) :
     ∃ call : DepartureQueueCall,
@@ -2176,6 +2176,54 @@ theorem Step.consolidationSites_of_request {fork : Fork} (electra : .pectra ≤ 
   rw [recorded]
   rw [split] at replayed
   exact consolidationRequestsSites_mem electra replayed reached stepped grows
+
+/-- From Gloas, a parent request that grows the pending consolidations runs at a site of its block.
+-/
+theorem Step.consolidationSites_of_parent_request {fork : Fork} (gloas : .glamsterdam ≤ fork)
+    {s t : BeaconState preset fork}
+    {engine : ExecutionEngine preset fork} {signed : SignedBeaconBlock preset fork}
+    {due : upgradeDue config ⟨fork, s⟩ = false}
+    {ok : applySignedBlock config checks engine s signed true = .ok t}
+    {settled deposited withdrawn consolidated mid next : BeaconState preset fork}
+    {pre rest : List ConsolidationRequest} {request : ConsolidationRequest}
+    -- The parent is full.
+    (full : (signed.message.body.signedExecutionPayloadBid gloas).message.parentBlockHash =
+      (s.latestExecutionPayloadBid gloas).blockHash)
+    -- The settlement, then the deposit and withdrawal requests, run from the block input.
+    (settledOk : settleParentPayment s gloas = .ok settled)
+    (depositedOk : (signed.message.body.parentExecutionRequests gloas).deposits.data.toList.foldlM
+      (processDepositRequest · (Nat.le_trans (by decide) gloas) ·) settled = .ok deposited)
+    (withdrawnOk :
+      (signed.message.body.parentExecutionRequests gloas).withdrawals.data.toList.foldlM
+        (processWithdrawalRequest config · (Nat.le_trans (by decide) gloas) ·) deposited =
+        .ok withdrawn)
+    -- The consolidation requests of the parent succeed, and the next premises locate this one.
+    (consolidatedOk :
+      (signed.message.body.parentExecutionRequests gloas).consolidations.data.toList.foldlM
+        (processConsolidationRequest config · (Nat.le_trans (by decide) gloas) ·) withdrawn =
+        .ok consolidated)
+    (split : (signed.message.body.parentExecutionRequests gloas).consolidations.data.toList =
+      pre ++ request :: rest)
+    (reached : pre.foldlM (processConsolidationRequest config · (Nat.le_trans (by decide) gloas) ·)
+      withdrawn = .ok mid)
+    (stepped : processConsolidationRequest config mid (Nat.le_trans (by decide) gloas) request =
+      .ok next)
+    (grows : (next.pendingConsolidations (Nat.le_trans (by decide) gloas)).data.size ≠
+      (mid.pendingConsolidations (Nat.le_trans (by decide) gloas)).data.size) :
+    (⟨fork, mid⟩ : ForkedBeaconState preset) ∈
+      (Step.block (checks := checks) engine signed due ok).consolidationSites := by
+  obtain ⟨sites, replayed⟩ := consolidationRequestsSites_result consolidatedOk
+  have notEarly : ¬ (.pectra ≤ fork ∧ fork < .glamsterdam) :=
+    fun early => absurd gloas (Nat.not_le_of_lt early.2)
+  -- From Gloas the sites are those of the parent payload, which is full.
+  have recorded : blockConsolidationSites config checks engine s signed.message = .ok sites := by
+    simp only [blockConsolidationSites, notEarly, gloas, ↓reduceDIte, parentConsolidationSites,
+      full, ne_eq, not_true_eq_false, ↓reduceIte, settledOk, depositedOk, withdrawnOk, replayed,
+      bind, Except.bind, pure, Except.pure]
+  change _ ∈ ((blockConsolidationSites config checks engine s signed.message).toOption).getD []
+  rw [recorded]
+  rw [split] at replayed
+  exact consolidationRequestsSites_mem _ replayed reached stepped grows
 
 /-- One step's indexed calls trace both departure queues with exit churn at most `exitCap`. -/
 private theorem step_indexedTrace_sites_cap {x y : ForkedBeaconState preset}
