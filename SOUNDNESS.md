@@ -6572,11 +6572,11 @@ Each tail must end before Gloas, `x` at most one epoch past the finalized epoch 
 The preset must meet the parameters of `accountable_safety`, have at least two slots per epoch, order its caps and keep its largest effective balances whole numbers of increments; both presets do.
 The envelope is an upper bound, and nothing says that a run attains it.
 A key whose balance the sweep has just brought down to its effective balance, and which then misses attestations, is charged nothing while it loses at most 0.25 ether.
-The rounding increment remains for a key that falls further than the downward threshold, or whose balance at some event rises above the upward threshold.
-On mainnet the increment is then less than four times the fall, or less than the credits of the key in the window plus its balance above its effective balance at `x`.
-`lossCorrection_le_leakBudget` (`DirectSafety/LeakBudget.lean`) bounds the sum of these charges by the leak budget `leakBudget`, on a branch that `aprioriGuardAt` covers through its end, before Gloas, with two slots per epoch and one increment within the upward band of hysteresis.
-The budget is a factor, 6 on mainnet, times the slack, the window penalties, the withdrawal budget and the credit limits of the slashing events, plus the balance above the effective balance at `x` and the credits of the keys active at `x`.
-The slack, penalty and withdrawal terms read only `x` and the window; the slashing limits and the credits still read the events.
+The rounding increment remains for a key that falls further than the downward threshold, or whose running value rises above the upward threshold and then falls below its effective balance at `x`, with a cap above that balance at each withdrawal or consolidation request in between.
+On mainnet the increment is then less than four times the fall, or less than the penalties and pending partial withdrawals of the key in the window.
+`lossCorrection_le_lossBudget` (`DirectSafety/LeakBudget.lean`) bounds the sum of these charges by the loss budget `lossBudget`, on a branch that `aprioriGuardAt` covers through its end, before Gloas, with two slots per epoch and one increment within the upward band of hysteresis.
+The budget is a factor, 6 on mainnet, times the slack, the window penalties and the withdrawal budget, plus the window penalties and the withdrawal budget once more, for the keys that escape inside the downward band.
+It reads only `x` and the window.
 The premise on the withdrawal delay comes from the proof, which reads the invariant of pending consolidations, not from the bound.
 `source_safety_of_weakSubjectivityPeriod` (`DirectSafety/WeakSubjectivity.lean`) puts the envelope into the weak subjectivity margin, from Electra and before Gloas.
 `sourceDrift_le_envelope` splits the envelope into three churns `c` per epoch of its window, with `c` the balance churn at `x`, and an excess, `envelopeExcess`.
@@ -6592,7 +6592,7 @@ Here `U` is the unslashed active stake at `x` and `A` the accountable stake.
 `T` is the total active balance of the period, and `E` the larger excess of the two runs.
 So the margin `1/3 - SAFETY_DECAY/100` holds less two thirds of the excess, and the excess is not bounded by the period.
 One part of it can be large: the losses include the inactivity leak, which no churn limits.
-`source_safety_of_weakSubjectivityPeriod_of_guard` (same file) puts the leak budget in place of the losses, under `aprioriGuardAt` at `high + 1`, the guard of the window through `high + 2`, where `high` is the later finalized epoch.
+`source_safety_of_weakSubjectivityPeriod_of_guard` (same file) puts the loss budget in place of the losses, under `aprioriGuardAt` at `high + 1`, the guard of the window through `high + 2`, where `high` is the later finalized epoch.
 The guard is one epoch longer than the events, because the last step that the events read may end in epoch `high + 2`: each run is cut after that step.
 `source_safety_of_weakSubjectivityPeriod_before_electra_of_guard` does the same before Electra.
 The envelope rate is the activation and exit churn plus the consolidation rate of the funded window, so its part above `c` is the growth of the balance churn over the window.
@@ -6610,7 +6610,7 @@ When the queues were filled at churns at most the rates of the envelope, that la
 If the stake fell before `x`, as in a leak, the caps exceed the rates, and the carry grows by the difference for each queued epoch.
 The rise is zero for a key whose effective balance does not grow after its exit is assigned; rewards of a compounding key and a pending consolidation into a key that later exits make it grow.
 No theorem bounds the rise.
-`source_safety_of_weakSubjectivityPeriod_of_settled` (same file) puts the leak budget and this bound in the excess of the margin.
+`source_safety_of_weakSubjectivityPeriod_of_settled` (same file) puts the loss budget and this bound in the excess of the margin.
 `source_safety_of_weakSubjectivityPeriod_before_electra` (`DirectSafety/WeakSubjectivity.lean`) gives the same bound from a state `x` before Electra, with the Phase 0 period.
 `sourceDrift_le_countEnvelope` splits the envelope into three churns `c` per epoch, with `c` the churn of validators at `x` times `MAX_EFFECTIVE_BALANCE`, and an excess, `countEnvelopeExcess`.
 Exits take two count churns per epoch, and activations the third.

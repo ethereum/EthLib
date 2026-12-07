@@ -2196,6 +2196,9 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, `source_safety_of_weakSubjectivityPeriod_of_guard`, `source_safety_of_weakSubjectivityPeriod_before_electra_of_guard` (`Consensus/Proofs/DirectSafety/WeakSubjectivity.lean`) and `source_safety_of_weakSubjectivityPeriod_of_settled` (`ExitCarry.lean`) charge the losses with `lossBudget x (high + 1)`, which reads only `x` and the window, instead of `leakBudget x (high + 1) events`.
+  `leakBudget`, `lossCorrection_le_leakBudget`, `lossCorrection_le_leakBudget_of_guard`, `referenceCredits` and `slashingCredits` (`LeakBudget.lean`) are removed; use `lossBudget`, `lossCorrection_le_lossBudget` and `lossCorrection_le_lossBudget_of_guard`.
+
 - In Lean, `Run.withdrawnConsolidationCredit_eq_zero` and `Step.slot_deposit_site` (`Consensus/Proofs/DirectSafety/Apriori/Branch.lean`) and `otherCredit_sum_electra` (`Apriori/Ceiling.lean`) drop their hypothesis that the fork is before Gloas.
   A block from Gloas records no deposit credit, as before Gloas from Electra.
   `pre_current_ceiling` and `pre_increment_le_ceiling` (`Apriori/Penalties.lean`) become public, with their statements unchanged.
