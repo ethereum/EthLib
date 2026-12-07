@@ -2320,7 +2320,6 @@ It is not withdrawable by the finalized epoch at R, since then it would be exite
 
 The split fixes its exit and withdrawable epochs. -/
 theorem activated_key_at_pulled (h : Setting config checks g split fin pulled anc counted V)
-    (electra : .pectra ≤ fork)
     (tailC : Run config checks ⟨fork, split⟩ ⟨fork, counted⟩) (v : ValidatorIndex)
     (activatedBy : ∀ c, counted.validators.data[v.toNat]? = some c →
       c.activationEpoch.toNat ≤ (getCurrentEpoch pulled).toNat) {w : Validator}
@@ -2350,7 +2349,7 @@ theorem activated_key_at_pulled (h : Setting config checks g split fin pulled an
   have settled : anc.finalizedCheckpoint.epoch.toNat < u.withdrawableEpoch.toNat := by
     by_contra not
     obtain ⟨d, member, index⟩ := charged
-    exact Internal.no_charge_of_settled h electra tailC
+    exact Internal.no_charge_of_settled h tailC
       (Array.getElem?_eq_some_iff.mp foundSplit).1 foundPulled (by omega) d member index
   simp [foundPulled, settled, atPulled]
 
@@ -3480,7 +3479,6 @@ An exit assigned after the finalized state is at least the seed lookahead past i
 
 An exit assigned before it is kept along the run. -/
 theorem exit_kept_of_le_fin (h : Setting config checks g split fin pulled anc counted V)
-    (electra : .pectra ≤ fork)
     {i : ℕ} {w : Validator} (foundPulled : pulled.validators.data[i]? = some w)
     (exited : w.exitEpoch.toNat ≤ (getCurrentEpoch fin).toNat) :
     ∃ u, fin.validators.data[i]? = some u ∧ u.exitEpoch = w.exitEpoch := by
@@ -3492,8 +3490,8 @@ theorem exit_kept_of_le_fin (h : Setting config checks g split fin pulled anc co
     omega
   have late : ∀ c ∈ (fromFin.append toPulled).departureCharges,
       (getCurrentEpoch fin).toNat + 1 + preset.MAX_SEED_LOOKAHEAD.toNat ≤ c.epoch :=
-    DirectSafety.Run.departureCharges_epoch_ge_start (fromFin.append toPulled)
-      electra h.early
+    DirectSafety.Run.departureCharges_epoch_ge_start_of_lt_glamsterdam (fromFin.append toPulled)
+      h.early
   cases foundFin : fin.validators.data[i]? with
   | none =>
     obtain ⟨charge, member, -, epoch⟩ := Internal.Run.charge_of_exit (fromFin.append toPulled)
@@ -3779,8 +3777,8 @@ private theorem V_left (h : Setting config checks g split fin pulled anc counted
         rw [idx'] at found
         obtain rfl : x = u := Option.some.inj (found.symm.trans foundU)
         exact epoch
-      have startC := DirectSafety.Run.departureCharges_epoch_ge_start tailC
-        electra h.early c mem
+      have startC := DirectSafety.Run.departureCharges_epoch_ge_start_of_lt_glamsterdam tailC
+        h.early c mem
       simp only at startC
       have exitC := exitOf c mem idx
       have shallow := h.shallow

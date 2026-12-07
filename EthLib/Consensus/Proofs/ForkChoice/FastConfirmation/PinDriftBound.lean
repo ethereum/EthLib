@@ -225,7 +225,7 @@ theorem le_pinReserve (h : Setting config checks g split fin pulled anc counted 
   have cg := Internal.creditGain_split config pulled anc fin
   have b1 := Internal.budget_exiting (config := config) h tailC
   have b2 := Internal.budget_late (config := config) h
-  have b3 := Internal.budget_queues (config := config) h electra tailC
+  have b3 := Internal.budget_queues (config := config) h tailC
   have b4 := Internal.budget_credits (config := config) h electra toB link pre sameEpoch tailC highC
     endEpochC replayedC
   have b5 := Internal.budget_branchR (config := config) h electra tail high endEpoch replayed
@@ -237,7 +237,7 @@ theorem le_pinReserve (h : Setting config checks g split fin pulled anc counted 
     rw [DirectSafety.Apriori.Internal.balanceEvents_eq_of_endpoint_le pre (localHigh := highC)
       (by simp only; omega) (by simp only; omega)]
     exact replayedP
-  have b6 := Internal.budget_sync (config := config) h electra tail high replayed fromFin pre
+  have b6 := Internal.budget_sync (config := config) h tail high replayed fromFin pre
       sameEpoch
     shape replayedF
     tailC highC replayedC replayedPHigh
@@ -275,7 +275,7 @@ theorem le_pinReserve (h : Setting config checks g split fin pulled anc counted 
     tailC highC endEpochC replayedC pre reg.1 reg.2
   simp only [Internal.whistleActiveRow] at b14
   have b19 := Internal.budget_joinRise (config := config) h
-  have b20 := Internal.newlySlashed_active_split (config := config) h electra
+  have b20 := Internal.newlySlashed_active_split (config := config) h
   have b21 := Internal.budget_capSlots (config := config) h electra
   have w4 : 0 ≤ ∑ v ∈ (Internal.stayingKeys pulled counted V),
       (Internal.whistC tailC highC v.toNat : ℤ) :=

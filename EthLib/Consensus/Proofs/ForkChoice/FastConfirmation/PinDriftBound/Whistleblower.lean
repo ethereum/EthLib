@@ -359,7 +359,7 @@ theorem created_ceiling (h : Setting config checks g split fin pulled anc counte
   have flows : Internal.grossScan v.toNat highC tailC +
       (Internal.creditScan (fun _ => false) (fun s => decide (s ≠ .rewards)) v.toNat highC tailC) ≤
         Z :=
-    (Internal.credits_le_sources shared h.genesis tailC h.early electra v.toNat highC replayedC).1
+    (Internal.credits_le_sources shared h.genesis tailC h.early v.toNat highC replayedC).1
   have alignedMax := (Internal.cap_values_aligned h.aligned).2
   have electraZ : .pectra ≤ z.fork := Nat.le_trans electra (fork_le_of_chainSteps pre.chainSteps)
   obtain ⟨P', hP', rate⟩ := Internal.key_rate_pre h tailC h.near
@@ -422,9 +422,9 @@ theorem created_ceiling (h : Setting config checks g split fin pulled anc counte
     .rewards))
     v.toNat highC pre post] at flows
   obtain ⟨e2, ok2⟩ := post.balanceEvents_ok h.early highC
-  have netLe := (Internal.credits_le_sources (shared.append pre) h.genesis post h.early electraZ
-    v.toNat
+  have netLe := (Internal.credits_le_sources (shared.append pre) h.genesis post h.early v.toNat
     highC ok2).2.1
+  rw [Internal.topUpScan_of_electra post electraZ h.early, Nat.add_zero] at netLe
   have credited : Cr + S ≤ Z := by omega
   -- the key's rate is low against an increment, so the depth is small
   have weights : (PARTICIPATION_FLAG_WEIGHTS.map (·.toNat)).sum = 54 := by decide
@@ -872,7 +872,6 @@ private theorem sum_newlySlashed_filter_positions
 
 /-- A key that C slashes after the split, and R neither slashes nor exits, keeps its exit late. -/
 private theorem slashedC_retained (h : Setting config checks g split fin pulled anc counted V)
-    (electra : .pectra ≤ fork)
     (fromFin : Run config checks ⟨fork, fin⟩ ⟨fork, split⟩)
     (tail : Run config checks ⟨fork, split⟩ ⟨fork, pulled⟩)
     (tailC : Run config checks ⟨fork, split⟩ ⟨fork, counted⟩) (i : ValidatorIndex)
@@ -923,7 +922,7 @@ private theorem slashedC_retained (h : Setting config checks g split fin pulled 
           rw [foundS] at found
           cases found
           exact unset) wC foundC slashC.1
-      have start := Run.departureCharges_epoch_ge_start tailC electra h.early c mem
+      have start := Run.departureCharges_epoch_ge_start_of_lt_glamsterdam tailC h.early c mem
       simp only at start
       omega
     · obtain ⟨wL, foundL, kept⟩ := tailC.registryLifecycle.validators i.toNat vS foundS
@@ -938,7 +937,7 @@ private theorem slashedC_retained (h : Setting config checks g split fin pulled 
         exact notR (Internal.slashedRB_of_newly_slashed h foundS foundR unslashedS (by simpa using
           marked))
       exfalso
-      refine activeNewlySlashed_unwithdrawn h electra foundS foundR foundC unslashedS slashedAtC
+      refine activeNewlySlashed_unwithdrawn h foundS foundR foundC unslashedS slashedAtC
           unslashedR
           ?_
       by_contra waiting
@@ -2211,7 +2210,8 @@ private theorem created_credC_le (h : Setting config checks g split fin pulled a
     h.caps (Internal.Setting.delay h) i wc foundC markedC
   obtain ⟨c, inRun, index, -⟩ := Internal.Run.charge_of_exit tailC h.early i
     (fun v found => absurd (Array.getElem?_eq_some_iff.mp found).1 created) wc foundC assignedC
-  have late := DirectSafety.Run.departureCharges_epoch_ge_start tailC electra h.early c inRun
+  have late := DirectSafety.Run.departureCharges_epoch_ge_start_of_lt_glamsterdam tailC h.early c
+    inRun
   simp only at late
   obtain ⟨a, b, pre, step, post, site, u, w, foundA, foundB, unset, set, -, epochW⟩ :=
     tailC.departure_charge_site c inRun
@@ -2595,7 +2595,8 @@ private theorem charge_due (h : Setting config checks g split fin pulled anc cou
   have activatedNat := UInt64.le_iff_toNat_le.mp activated
   have toCounted := UInt64.le_iff_toNat_le.mp (currentEpoch_le_of_chainSteps stop.post.chainSteps)
   simp only at toCounted
-  have stepLow := DirectSafety.Run.departureCharges_epoch_ge_start (Run.nil.snoc step) stopElectra
+  have stepLow := DirectSafety.Run.departureCharges_epoch_ge_start_of_lt_glamsterdam
+    (Run.nil.snoc step)
     (Nat.lt_of_le_of_lt (fork_le_of_chainSteps remaining.chainSteps) h.early) c
     (by simpa [Run.departureCharges] using inStep)
   obtain ⟨last, located, kept⟩ := stop.post.registryLifecycle.validators i v atStop
@@ -2617,7 +2618,8 @@ private theorem charge_due (h : Setting config checks g split fin pulled anc cou
     rcases notActive with late | exited
     · exact absurd (UInt64.le_iff_toNat_le.mpr (by rw [sameActivation]; omega)) late
     · exact Nat.le_of_not_lt fun lt => exited (UInt64.lt_iff_toNat_lt.mpr lt)
-  refine ⟨DirectSafety.Run.departureCharges_epoch_ge_start tailC electra h.early c member, due,
+  refine ⟨DirectSafety.Run.departureCharges_epoch_ge_start_of_lt_glamsterdam tailC h.early c member,
+    due,
     fun wC' found => ?_⟩
   obtain rfl : wC' = last := Option.some.inj (found.symm.trans located)
   have near := h.near
@@ -2864,7 +2866,6 @@ private theorem whistle_exited (h : Setting config checks g split fin pulled anc
 
 Such an exit is already set at the finalized state, which would leave the key inactive at C. -/
 private theorem bF_zero_of_active (h : Setting config checks g split fin pulled anc counted V)
-    (electra : .pectra ≤ fork)
     {i : ℕ} (active : isActiveAt counted (getCurrentEpoch counted) i = true) :
     (pinTerms config pulled anc fin).bF i = 0 := by
   obtain ⟨fromFin⟩ := h.fromFin
@@ -2877,7 +2878,7 @@ private theorem bF_zero_of_active (h : Setting config checks g split fin pulled 
     | some w =>
       simp only [Option.any_some, decide_eq_false_iff_not]
       intro exited
-      obtain ⟨w0, foundFin, kept⟩ := Internal.exit_kept_of_le_fin h electra found exited
+      obtain ⟨w0, foundFin, kept⟩ := Internal.exit_kept_of_le_fin h found exited
       have inactive := Internal.inactive_of_exited h.twoSlots (fromFin.append tailC) foundFin
         (by rw [kept]; exact exited)
       simp only at inactive
@@ -2944,7 +2945,6 @@ private theorem pulledBalance_rise_aligned
 
 A key outside those cases is charged as slashed, late or pending. -/
 private theorem free_slashable (h : Setting config checks g split fin pulled anc counted V)
-    (electra : .pectra ≤ fork)
     {i : ℕ} (inside : i < split.validators.data.size) (below : i < 2 ^ 64)
     (unslashedS : (split.validators.data[i]?.map (·.slashed)).getD false = false)
     (slashedC : (counted.validators.data[i]?.map (·.slashed)).getD false = true)
@@ -2991,7 +2991,7 @@ private theorem free_slashable (h : Setting config checks g split fin pulled anc
     | none => simp [foundC] at slashedC
     | some u =>
       simp only [foundC, Option.map_some, Option.getD_some] at slashedC
-      exact activeNewlySlashed_unwithdrawn h electra oldFound foundR foundC oldUnslashed slashedC
+      exact activeNewlySlashed_unwithdrawn h oldFound foundR foundC oldUnslashed slashedC
           unslashedR
         (by omega)
   exact ⟨w, foundR, unslashedR, activated, settled⟩
@@ -3045,10 +3045,10 @@ private theorem free_key (h : Setting config checks g split fin pulled anc count
         2 * Internal.syncD eventsF v.toNat + 2 * Internal.syncD eventsC v.toNat) := by
   classical
   have below : v.toNat < 2 ^ 64 := v.toNat_lt
-  obtain ⟨w, foundR, -, -, -⟩ := free_slashable h electra inside below unslashedS slashedC
+  obtain ⟨w, foundR, -, -, -⟩ := free_slashable h inside below unslashedS slashedC
       notSlashedR
     active notLate
-  have bound := bF_zero_of_active h electra active
+  have bound := bF_zero_of_active h active
   -- the bound of the key is `ebUp` or its balance and rise
   have env : Internal.whistleEnv (pinTerms config pulled anc fin) pulled anc fin v.toNat =
       max ((pinTerms config pulled anc fin).ebUp v.toNat)
@@ -3214,7 +3214,7 @@ private theorem whistle_free (h : Setting config checks g split fin pulled anc c
       obtain ⟨tail⟩ := h.toPulled
       obtain ⟨⟨⟨⟨onC, inside⟩, notR, notExit⟩, -⟩, -⟩ := by
         simpa only [hFW, Finset.mem_filter] using member
-      exact slashedC_retained h electra fromFin tail tailC v onC inside notR notExit
+      exact slashedC_retained h fromFin tail tailC v onC inside notR notExit
   -- each key is paid by `flagged`, its stake at C, its seat debits and its rise
   have key := fun i (member : i ∈ FW) => by
     obtain ⟨inside, below, unslashed, slashedC, notSlashed, notExited, active, notLate⟩ :=
@@ -3261,7 +3261,7 @@ private theorem whistle_free (h : Setting config checks g split fin pulled anc c
     obtain ⟨inFW, flag⟩ := Finset.mem_filter.mp member
     obtain ⟨inside, below, unslashed, slashedC, notSlashed, -, active, notLate⟩ :=
       facts i inFW
-    obtain ⟨w, found, unslashedR, activated, settled⟩ := free_slashable h electra inside below
+    obtain ⟨w, found, unslashedR, activated, settled⟩ := free_slashable h inside below
         unslashed
       slashedC notSlashed active notLate
     refine Finset.mem_filter.mpr ⟨Finset.mem_range.mpr (Array.getElem?_eq_some_iff.mp found).1,
@@ -3348,8 +3348,7 @@ def whistleActiveRow (config : Config) (pulled anc fin : BeaconState preset fork
       else 0)
 
 /-- A key of the split's registry that only C activates pays from its row of R. -/
-private theorem whistle_late (h : Setting config checks g split fin pulled anc counted V)
-    (electra : .pectra ≤ fork) :
+private theorem whistle_late (h : Setting config checks g split fin pulled anc counted V) :
     3 * (∑ i ∈ (((((Internal.slashedOnC split counted).filter (fun i => i <
         split.validators.data.size)).filter (fun i => ¬ (pinTerms config pulled anc fin).slashedRB i
         = true ∧ ¬ PinTerms.exitedSlashable anc pulled i = true)).filter (fun i => isActiveAt
@@ -3382,7 +3381,7 @@ private theorem whistle_late (h : Setting config checks g split fin pulled anc c
   simp only [Finset.mem_filter] at member
   obtain ⟨⟨⟨-, notRB⟩, active⟩, late⟩ := member
   -- the key is active at C, so its `bF` is zero
-  have noExit := bF_zero_of_active h electra active
+  have noExit := bF_zero_of_active h active
   rw [Internal.whistleEnv, ite_eq_right_of_eq_false _ _ (eq_false notRB.1),
     ite_eq_left_of_eq_true _ _ (eq_true (Or.inr late)), noExit, max_eq_right (Nat.zero_le _)]
   have quotient := h.facts.whistleblower fork
@@ -3629,7 +3628,7 @@ theorem budget_whistle_of (h : Setting config checks g split fin pulled anc coun
           true)
       (fun i => Internal.whistleActiveRow config pulled anc fin i (Internal.syncD eventsF i))]
     simp only [Finset.filter_filter, and_assoc]
-  have late := whistle_late h electra
+  have late := whistle_late h
   have partition := Finset.sum_filter_add_sum_filter_not ((((Internal.slashedOnC split
       counted).filter (fun i
       => i < split.validators.data.size)).filter (fun i => ¬ (pinTerms config pulled anc

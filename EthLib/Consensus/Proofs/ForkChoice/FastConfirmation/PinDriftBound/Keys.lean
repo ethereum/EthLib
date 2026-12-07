@@ -1584,7 +1584,7 @@ Every operation of a block records an event of its own source.
 The deposits of the block are the only events of the source `.deposits`.
 
 No operation of a block records the source `.consolidations`. -/
-private theorem blockReplay_invariant {f : Fork} (electra : .pectra ≤ f) (early : f < .glamsterdam)
+private theorem blockReplay_invariant {f : Fork} (early : f < .glamsterdam)
     (P : List (BalanceEvent preset) → Prop) (nil : P [])
     (ordinary : ∀ (l : List (BalanceEvent preset)) (e : BalanceEvent preset),
       e.source ≠ .deposits → e.source ≠ .consolidations → P l → P (l ++ [e]))
@@ -1610,48 +1610,64 @@ private theorem blockReplay_invariant {f : Fork} (electra : .pectra ≤ f) (earl
     obtain ⟨credit, debit, -, -, events⟩ := recordBalance_single ok
     rw [events]
     exact ordinary _ _ notDeposit notConsolidation initial
-  have altair : .altair ≤ f := Nat.le_trans (by decide) electra
-  have bellatrix : .bellatrix ≤ f := Nat.le_trans (by decide) electra
   unfold blockBalanceReplay at ok
   obtain ⟨headed, headedOk, rest⟩ := bind_ok_iff.mp ok
   have headedQuiet := carry nil headedOk
-  simp only [bellatrix, ↓reduceDIte] at rest
-  obtain ⟨executed, executedOk, rest⟩ := bind_ok_iff.mp rest
-  have executedQuiet := record (by decide : BalanceSource.withdrawals ≠ .deposits)
-    (by decide) headedQuiet executedOk
-  simp only [bind_ok_iff] at rest
-  obtain ⟨randao, randaoOk, voted, votedOk, expected, _, _, _,
-    proposed, proposedOk, attested, attestedOk, rewarded, rewardedOk, deposited, depositOk,
-    exited, exitOk, changed, changedOk, rest⟩ := rest
-  have randaoQuiet := carry executedQuiet randaoOk
-  have votedQuiet := carry randaoQuiet votedOk
-  have proposedQuiet := foldlM_ok_invariant (fun p => P p.2)
-    (fun _ _ _ h ok => record (by decide : BalanceSource.slashings ≠ .deposits) (by decide) h ok)
-    votedQuiet proposedOk
-  have attestedQuiet := foldlM_ok_invariant (fun p => P p.2)
-    (fun _ _ _ h ok => record (by decide : BalanceSource.slashings ≠ .deposits) (by decide) h ok)
-    proposedQuiet attestedOk
-  have rewardedQuiet := foldlM_ok_invariant (fun p => P p.2)
-    (fun _ _ _ h ok => record (by decide : BalanceSource.rewards ≠ .deposits) (by decide) h ok)
-    attestedQuiet rewardedOk
-  have depositedQuiet := foldlM_ok_invariant (fun p => P p.2)
-    (fun pre dep post h ok => by
-      obtain ⟨credit, debit, _, actionOk, events⟩ := recordBalance_single ok
-      rw [events]
-      exact deposit _ _ _ _ _ _ _ h actionOk)
-    rewardedQuiet depositOk
-  have exitedQuiet := carry depositedQuiet exitOk
-  have changedQuiet := carry exitedQuiet changedOk
-  simp only [electra, ↓reduceDIte, bind_ok_iff] at rest
-  obtain ⟨deposits, depositRequestOk, withdrawals, withdrawalOk,
-    requested, consolidations, rest⟩ := rest
-  have depositsQuiet := carry changedQuiet depositRequestOk
-  have withdrawalsQuiet := carry depositsQuiet withdrawalOk
-  have requestedQuiet := foldlM_ok_invariant (fun p => P p.2)
-    (fun _ _ _ h ok => record (by decide : BalanceSource.excess ≠ .deposits) (by decide) h ok)
-    withdrawalsQuiet consolidations
-  simp only [altair, ↓reduceDIte] at rest
-  exact record (by decide : BalanceSource.sync ≠ .deposits) (by decide) requestedQuiet rest
+  -- before Bellatrix no execution payload runs, and the replay keeps its events
+  by_cases bellatrix : .bellatrix ≤ f <;> simp only [bellatrix, ↓reduceDIte] at rest
+  on_goal 1 =>
+    obtain ⟨executed, executedOk, rest⟩ := bind_ok_iff.mp rest
+    have executedQuiet := record (by decide : BalanceSource.withdrawals ≠ .deposits)
+      (by decide) headedQuiet executedOk
+    clear headedQuiet executedOk
+    revert rest executedQuiet
+    generalize executed = headed
+    intro rest headedQuiet
+  all_goals
+    simp only [pure_bind, bind_ok_iff] at rest
+    obtain ⟨randao, randaoOk, voted, votedOk, expected, _, _, _,
+      proposed, proposedOk, attested, attestedOk, rewarded, rewardedOk, deposited, depositOk,
+      exited, exitOk, changed, changedOk, rest⟩ := rest
+    have randaoQuiet := carry headedQuiet randaoOk
+    have votedQuiet := carry randaoQuiet votedOk
+    have proposedQuiet := foldlM_ok_invariant (fun p => P p.2)
+      (fun _ _ _ h ok => record (by decide : BalanceSource.slashings ≠ .deposits) (by decide) h ok)
+      votedQuiet proposedOk
+    have attestedQuiet := foldlM_ok_invariant (fun p => P p.2)
+      (fun _ _ _ h ok => record (by decide : BalanceSource.slashings ≠ .deposits) (by decide) h ok)
+      proposedQuiet attestedOk
+    have rewardedQuiet := foldlM_ok_invariant (fun p => P p.2)
+      (fun _ _ _ h ok => record (by decide : BalanceSource.rewards ≠ .deposits) (by decide) h ok)
+      attestedQuiet rewardedOk
+    have depositedQuiet := foldlM_ok_invariant (fun p => P p.2)
+      (fun pre dep post h ok => by
+        obtain ⟨credit, debit, _, actionOk, events⟩ := recordBalance_single ok
+        rw [events]
+        exact deposit _ _ _ _ _ _ _ h actionOk)
+      rewardedQuiet depositOk
+    have exitedQuiet := carry depositedQuiet exitOk
+    have changedQuiet := carry exitedQuiet changedOk
+    -- before Electra no execution request runs, and the replay keeps its events
+    by_cases electra : .pectra ≤ f <;>
+      simp only [electra, ↓reduceDIte, bind_ok_iff] at rest
+    on_goal 1 =>
+      obtain ⟨deposits, depositRequestOk, withdrawals, withdrawalOk,
+        requested, consolidations, rest⟩ := rest
+      have depositsQuiet := carry changedQuiet depositRequestOk
+      have withdrawalsQuiet := carry depositsQuiet withdrawalOk
+      have requestedQuiet := foldlM_ok_invariant (fun p => P p.2)
+        (fun _ _ _ h ok => record (by decide : BalanceSource.excess ≠ .deposits) (by decide) h ok)
+        withdrawalsQuiet consolidations
+      clear changedQuiet
+      revert rest requestedQuiet
+      generalize requested = changed
+      intro rest changedQuiet
+    all_goals
+      -- before Altair no sync aggregate runs
+      by_cases altair : .altair ≤ f <;> simp only [altair, ↓reduceDIte] at rest
+      · exact record (by decide : BalanceSource.sync ≠ .deposits) (by decide) changedQuiet rest
+      · obtain rfl := Except.ok.inj rest
+        exact changedQuiet
 
 /-- From Electra, the deposit events of a block replay raise no balance. -/
 theorem blockReplay_unconditional {f : Fork} (electra : .pectra ≤ f)
@@ -1661,8 +1677,8 @@ theorem blockReplay_unconditional {f : Fork} (electra : .pectra ≤ f)
     (ok : blockBalanceReplay (config := config) (checks := checks)
       early engine s block = .ok post) :
     ∀ e ∈ post.2, e.source = .deposits → PinDrift.Internal.Unconditional e :=
-  blockReplay_invariant electra early (fun l => ∀ e ∈ l, e.source = .deposits →
-    PinDrift.Internal.Unconditional e)
+  blockReplay_invariant early
+    (fun l => ∀ e ∈ l, e.source = .deposits → PinDrift.Internal.Unconditional e)
     (fun _ h => by simp at h)
     (fun l e notDeposit _ held e' member sourceEq => by
       rcases List.mem_append.mp member with old | new
@@ -1676,12 +1692,12 @@ theorem blockReplay_unconditional {f : Fork} (electra : .pectra ≤ f)
     engine s block ok
 
 /-- No operation of a block records a consolidation event. -/
-theorem blockReplay_noConsolidations {f : Fork} (electra : .pectra ≤ f)
+theorem blockReplay_noConsolidations {f : Fork}
     (early : f < .glamsterdam) (engine : ExecutionEngine preset f) (s : BeaconState preset f)
     (block : BeaconBlock preset f) {post : BalanceReplay preset f}
     (ok : blockBalanceReplay (config := config) (checks := checks)
       early engine s block = .ok post) : ∀ e ∈ post.2, e.source ≠ .consolidations :=
-  blockReplay_invariant electra early (fun l => ∀ e ∈ l, e.source ≠ .consolidations)
+  blockReplay_invariant early (fun l => ∀ e ∈ l, e.source ≠ .consolidations)
     (fun _ h => by simp at h)
     (fun l e _ notConsolidation held e' member => by
       rcases List.mem_append.mp member with old | new
@@ -1823,7 +1839,7 @@ theorem run_located {x y : ForkedBeaconState preset} (tail : Run config checks x
         · exact liftSlot e (priorSlot e old sourceEq)
         · cases step with
           | block engine signed due ok =>
-            exact absurd sourceEq (PinDrift.Internal.blockReplay_noConsolidations inFork early
+            exact absurd sourceEq (PinDrift.Internal.blockReplay_noConsolidations early
               engine _ _
               (Step.balanceEvents_block early addedOk) e new)
           | slot ok => exact ⟨_, _, ok, added, .last pre _, addedOk, new⟩
@@ -2484,7 +2500,8 @@ private theorem run_credits_targets {g x y : ForkedBeaconState preset}
         refine ⟨0, block_step inFork (by omega) ok started shape, fun {added} addedOk T => ?_⟩
         have none : (added.filter (·.source = .consolidations)) = [] :=
           List.filter_eq_nil_iff.mpr fun e member => by
-            simpa using PinDrift.Internal.blockReplay_noConsolidations inFork early engine _ _
+            simpa using PinDrift.Internal.blockReplay_noConsolidations early
+              engine _ _
               (Step.balanceEvents_block early addedOk) e member
         simp [none]
       | slot ok =>

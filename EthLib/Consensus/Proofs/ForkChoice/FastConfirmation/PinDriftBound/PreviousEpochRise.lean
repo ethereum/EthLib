@@ -358,14 +358,17 @@ private theorem charge_flip (h : Setting config checks g split fin pulled anc co
         (Nat.lt_of_lt_of_le inside (registryGrows_of_chainSteps pre.chainSteps))
         (by omega) largeN ok)
     | block engine signed due ok =>
-      exact Internal.block_credit_le_gross (due := due) (ok := ok) (toC.append pre)
-        h.genesis h.early electra i
+      have gross := Internal.block_credit_le_gross (due := due) (ok := ok) (toC.append pre)
+        h.genesis h.early i
+      -- from Electra a block deposit credits nothing
+      rwa [Internal.step_topUp_of_electra _ electra h.early, Nat.add_zero] at gross
   -- after the switch the balance rises by the credits alone
   have after := same_epoch_balance_le i highC post (UInt64.toNat_inj.mp epochsEq.symm)
     endEpoch
   obtain ⟨eventsPost, replayedPost⟩ := post.balanceEvents_ok h.early highC
   have net := (Internal.credits_le_sources (toC.append (pre.snoc step)) h.genesis post
-    h.early electra i highC replayedPost).2.1
+    h.early i highC replayedPost).2.1
+  rw [Internal.topUpScan_of_electra post electra h.early, Nat.add_zero] at net
   subst cut
   have grossAll := Internal.grossScan_append i highC (pre.snoc step) post
   have grossStep := Internal.grossScan_snoc i highC pre step
@@ -684,9 +687,11 @@ private theorem charge_credits_to (h : Setting config checks g split fin pulled 
       v.toNat inside w foundB exited (held w foundB).le
   -- the credits of the run from the epoch's start, by source
   have gross := Internal.credits_le_sources (toX.append before) h.genesis
-    (r.append ((Run.nil.snoc step).append post)) yEarly cElectra v.toNat highC hX
+    (r.append ((Run.nil.snoc step).append post)) yEarly v.toNat highC hX
+  rw [Internal.topUpScan_of_electra _ cElectra yEarly, Nat.add_zero] at gross
   have netR := (Internal.credits_le_sources (toX.append (before.append r)) h.genesis
-    ((Run.nil.snoc step).append post) yEarly aElectra v.toNat highC hR).2.1
+    ((Run.nil.snoc step).append post) yEarly v.toNat highC hR).2.1
+  rw [Internal.topUpScan_of_electra _ aElectra yEarly, Nat.add_zero] at netR
   have split := Internal.credC_split (r.append ((Run.nil.snoc step).append post)) highC v.toNat
   have splitN := Internal.credN_split (r.append ((Run.nil.snoc step).append post)) highC v.toNat
   have splitP := Internal.propC_split (r.append ((Run.nil.snoc step).append post)) highC v.toNat
@@ -764,7 +769,8 @@ private theorem charge_effective_bound_of
     (r.append ((Run.nil.snoc step).append post)) yBack
   obtain ⟨er, hr⟩ := r.balanceEvents_ok (aFork ▸ h.early) highC
   have netLe := (Internal.credits_le_sources (toX.append before) h.genesis r
-    (aFork ▸ h.early) (cFork ▸ electra) v.toNat highC hr).2.1
+    (aFork ▸ h.early) v.toNat highC hr).2.1
+  rw [Internal.topUpScan_of_electra r (cFork ▸ electra) (aFork ▸ h.early), Nat.add_zero] at netLe
   have start : min (actualBalanceAt a v.toNat) (PinTerms.capAt a v.toNat) ≤
       effectiveAt a v.toNat + preset.upwardBand + (Internal.grossScan v.toNat highC r +
         (Internal.creditScan (fun _ => false) (fun s => decide (s ≠ .rewards)) v.toNat highC r)) :=
@@ -1393,7 +1399,7 @@ theorem registry_bounds (h : Setting config checks g split fin pulled anc counte
           endEpochC replayedC step member v.toNat toC fromC cutC insideC before (.inr floorStart)
           unslashed flag
           (fun w found _ => Internal.late_of_exitAfterFin h v.toNat (Internal.created_exitAfterFin
-              h electra
+              h
               beyond)
             w found)
           kept
@@ -2086,7 +2092,7 @@ private theorem whist_seat (h : Setting config checks g split fin pulled anc cou
             | some w =>
               rw [found] at flag
               exact ⟨w, rfl, of_decide_eq_true (by simpa using flag)⟩
-          exact Internal.exited_not_proposer h electra foundW exit u run p found same
+          exact Internal.exited_not_proposer h foundW exit u run p found same
         · exact seat
       · simp only [exited] at nonzero
         exact absurd rfl nonzero
