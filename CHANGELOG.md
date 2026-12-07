@@ -9,6 +9,9 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, the guard of the a priori drift bound holds for every shorter window from the same state, and under the guard of the longer window the a priori drift grows with the end of the window (for [#2059](https://github.com/ethereum/EthLib/issues/2059)).
+  `aprioriGuardAtWith_anti` and `driftWith_mono` (new, `Consensus/Proofs/DirectSafety/Apriori/BoundMono.lean`) state this for either value of the Gloas flag, and `aprioriGuardAt_anti` and `drift_mono` (new) without Gloas: for `high ≤ high'`, the guard at `high'` gives the guard at `high`, and then the drift at `high` is at most the drift at `high'`.
+
 - In Lean, the new-cohort allocation of a branch from Electra and the scheduled boundary of a branch hold on a supported branch with the Gloas flag, so also past Gloas (part of [#5627](https://github.com/ethereum/EthLib/issues/5627)).
   `NewCohortAllocationWith` (new, `Consensus/Proofs/DirectSafety/Apriori/Contracts/Cohorts.lean`) is the new-cohort allocation on `RoundLedgerWith gloas`, with the budgets read with the flag, and `newCohortAllocation_electraWith` (new, `Apriori/Assembly.lean`) builds it on `SupportedWith gloas`.
   `NewCohortCuts.retained_debit_regimeWith`, `NewCohortCuts.stopped_debit_regimeWith`, `NewCohortCuts.ledger_budget_of_ceilingWith` (new, `Apriori/Contracts/Cohorts.lean`), `NewCohortCuts.debit_budget_of_penaltiesWith`, `NewCohortCuts.allocation_electra_of_ceilingWith` (new, `Apriori/Contracts/Producers.lean`) and `NewCohortAllocationWith.loss_boundary_bound` (new) are its steps; `NewCohortCuts.debit_budget_of_penaltiesWith` and `NewCohortCuts.allocation_electra_of_ceilingWith` take the bound on the window penalties as a hypothesis, in place of a penalty producer.
