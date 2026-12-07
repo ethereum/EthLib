@@ -13,6 +13,16 @@ Not yet released.
   `source_safety_of_weakSubjectivityPeriod_gloas` (new, `Consensus/Proofs/DirectSafety/WeakSubjectivity.lean`) reads the a priori drift `forkDrift`, with the weighted churn of the period from Gloas and the balance churn before it; past Gloas it asks for at most `2^40` keys at the end of each run.
   `aprioriExcess` (new) is that drift less three churns per epoch of the window; while the guard holds it grows with the window, since the drift charges at least five exit churns and five consolidation churns per epoch, plus penalties and rounding.
 
+- In Lean, plausible liveness of the beacon chain holds from Altair at every fork, past Gloas (part of [#5627](https://github.com/ethereum/EthLib/issues/5627)).
+  `ForkContinuationConditions` (new, `Consensus/Proofs/PlausibleLiveness.lean`) are the conditions of the continuation without the premise that the state is before Gloas; from Gloas they ask that the registry has at most `2^40` keys. `ContinuationConditions.toFork` (new) turns the old conditions into them.
+  `plausible_liveness_beaconWith` (new) takes the Gloas flag: the guard `aprioriGuardAtWith` and the margin `stakeMarginWith` read it, with the flag off every state of the continuation through `e + 2` must be before Gloas, and with it on the preset keeps the block roots of two epochs (`2 * SLOTS_PER_EPOCH ≤ SLOTS_PER_HISTORICAL_ROOT`).
+  `plausible_liveness_beacon_fork` (new) takes the flag that the window sets, with the guard `forkGuardAt` and the margin `forkStakeMargin`, so it asks for no premise on the fork of the window; when the window reaches Gloas, the preset must keep the block roots of two epochs.
+  `plausible_liveness_beacon` keeps its statement and follows from `plausible_liveness_beaconWith` with the flag off.
+
+- In Lean, a window of empty slots through two epochs that stays before Gloas does not reach Gloas (part of [#5627](https://github.com/ethereum/EthLib/issues/5627)).
+  `reachesGloas_eq_false_of_slots` (new, `Consensus/Proofs/LivenessGloasReach.lean`) states that `reachesGloas config x (e + 1)` is false, for the epoch `e` of `x`, when the forks start in order, `x` is at the fork of its epoch with its latest block header at its slot or before, and every state that empty slots reach from `x` through epoch `e + 2` is before Gloas with a slot step that succeeds.
+  `reachesGloas_eq_false_of_genesis` (new) states the same for a state reached from a genesis state, when Altair does not start at epoch zero.
+
 - In Lean, the honest stake keeps two thirds through a window at every fork, past Gloas (part of [#5627](https://github.com/ethereum/EthLib/issues/5627)).
   `stakeMarginWith` (new, `Consensus/Proofs/StakeMovement.lean`) is twice the a priori drift with the Gloas flag plus twice the slashed headroom, and `forkStakeMargin` (new) takes the flag that the window sets; `stakeMargin` is the margin with the flag off (`stakeMargin_eq_stakeMarginWith_false`, new).
   `quorum_of_stakeMarginWith`, `quorum_without_slot_of_stakeMarginWith` (new, `Consensus/Proofs/SlotCommitteeStake.lean`) and `exists_counted_quorumWith` (new, `Consensus/Proofs/PlausibleLivenessSteps.lean`) state `quorum_of_stakeMargin`, `quorum_without_slot_of_stakeMargin` and `exists_counted_quorum` with the flag; with the flag off the state must be before Gloas, and from Gloas its registry must have at most `2^40` keys.
