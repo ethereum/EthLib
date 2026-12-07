@@ -457,6 +457,51 @@ private theorem exit_call_opened_rate (x : ForkedBeaconState preset) (high : Nat
   omega
 /-- Each step of a branch starts where the total active balance fits the ceiling of its epoch.
 
+The flag must be set if the branch reaches Gloas.
+
+The floor is read only at earlier states of the branch. -/
+theorem stepTotal_le_ceilingOn {g x y : ForkedBeaconState preset}
+    (shared : Run config checks g x) (genesis : Genesis (config := config) (checks := checks) g)
+    (tail : Run config checks x y) (electra : .pectra ≤ x.fork)
+    (gloas : Bool) (flag : gloas = false → y.fork < .glamsterdam) (high : Nat)
+    (endpoint : (getCurrentEpoch y.state).toNat ≤ high + 1)
+    (guard : aprioriGuardAtWith config gloas x high)
+    (maxAligned : MaxEffectiveBalancesAligned preset)
+    (unit : preset.EFFECTIVE_BALANCE_INCREMENT.toNat ≤ stakeCeilingAtWith config gloas x high 0)
+    (others : ∀ {u : ForkedBeaconState preset} (head : Run config checks x u),
+      (gloas = false → u.fork < .glamsterdam) → (getCurrentEpoch u.state).toNat ≤ high + 1 →
+        ∀ found, head.balanceEvents high = .ok found → (found.map otherCredit).sum ≤
+          whistleblowerAllowanceWith preset config gloas (referenceCount x)
+            (scheduledActivationCount x) (unassignedPreStake x) (fundingCarry x)
+            (exitedSlashableCount x) (driftHorizon x high) (preElectraEpochs config x high))
+    (floor : ∀ {u : ForkedBeaconState preset}, Run config checks x u → Run config checks u y →
+      (gloas = false → u.fork < .glamsterdam) →
+      (getCurrentEpoch u.state).toNat < (getCurrentEpoch y.state).toNat → ∀ total,
+        getTotalActiveBalance u.state = .ok total →
+        stakeFloorAtWith config gloas x high
+          ((getCurrentEpoch u.state).toNat - (getCurrentEpoch x.state).toNat) ≤ total.toNat)
+    {u v : ForkedBeaconState preset} (step : Step config checks u v) (member : tail.Contains step)
+    {total : Gwei} (read : getTotalActiveBalance u.state = .ok total) :
+    total.toNat ≤ stakeCeilingAtWith config gloas x high
+      ((getCurrentEpoch u.state).toNat - (getCurrentEpoch x.state).toNat) := by
+  obtain ⟨pre, post, -⟩ := tail.contains_split step member
+  -- The step starts on a prefix of the branch, so before Gloas when the branch ends before it.
+  have uFork : gloas = false → u.fork < .glamsterdam := fun unset => Nat.lt_of_le_of_lt
+    (Nat.le_trans step.chainStep.fork_le (fork_le_of_chainSteps post.chainSteps)) (flag unset)
+  have epochOrder : (getCurrentEpoch u.state).toNat ≤ (getCurrentEpoch y.state).toNat :=
+    UInt64.le_iff_toNat_le.mp (UInt64.le_trans step.chainStep.currentEpoch_le
+      (currentEpoch_le_of_chainSteps post.chainSteps))
+  have stake := (activeStake_le_ceilingOn shared genesis pre electra gloas uFork high
+    (epochOrder.trans endpoint) guard maxAligned unit
+    (fun head headFork => others head headFork)
+    (fun path reach pathFork earlier total read =>
+      floor path (reach.append ((Run.nil.snoc step).append post)) pathFork
+        (earlier.trans_le epochOrder) total read)).1
+  have value := (getTotalBalance_ok_iff_stake.mp (getTotalActiveBalance_ok read)).2.2
+  rw [value]
+  exact max_le (unit.trans (ceilingAtWith_mono electra gloas high (Nat.zero_le _))) stake
+/-- Each step of a branch starts where the total active balance fits the ceiling of its epoch.
+
 The flag must be set if the branch reaches Gloas. -/
 theorem stepTotal_le_ceiling {g x y : ForkedBeaconState preset}
     (shared : Run config checks g x) (genesis : Genesis (config := config) (checks := checks) g)
@@ -481,22 +526,9 @@ theorem stepTotal_le_ceiling {g x y : ForkedBeaconState preset}
     {u v : ForkedBeaconState preset} (step : Step config checks u v) (member : tail.Contains step)
     {total : Gwei} (read : getTotalActiveBalance u.state = .ok total) :
     total.toNat ≤ stakeCeilingAtWith config gloas x high
-      ((getCurrentEpoch u.state).toNat - (getCurrentEpoch x.state).toNat) := by
-  obtain ⟨pre, post, -⟩ := tail.contains_split step member
-  -- The step starts on a prefix of the branch, so before Gloas when the branch ends before it.
-  have uFork : gloas = false → u.fork < .glamsterdam := fun unset => Nat.lt_of_le_of_lt
-    (Nat.le_trans step.chainStep.fork_le (fork_le_of_chainSteps post.chainSteps)) (flag unset)
-  have epochOrder : (getCurrentEpoch u.state).toNat ≤ (getCurrentEpoch y.state).toNat :=
-    UInt64.le_iff_toNat_le.mp (UInt64.le_trans step.chainStep.currentEpoch_le
-      (currentEpoch_le_of_chainSteps post.chainSteps))
-  have stake := (activeStake_le_ceiling shared genesis pre electra gloas uFork high
-    (epochOrder.trans endpoint) guard maxAligned unit
-    (fun head headFork => others head headFork)
-    (fun path pathFork earlier total read =>
-      floor path pathFork (earlier.trans_le epochOrder) total read)).1
-  have value := (getTotalBalance_ok_iff_stake.mp (getTotalActiveBalance_ok read)).2.2
-  rw [value]
-  exact max_le (unit.trans (ceilingAtWith_mono electra gloas high (Nat.zero_le _))) stake
+      ((getCurrentEpoch u.state).toNat - (getCurrentEpoch x.state).toNat) :=
+  stepTotal_le_ceilingOn shared genesis tail electra gloas flag high endpoint guard maxAligned
+    unit others (fun path _ => floor path) step member read
 private theorem run_partials_le_paid (x : ForkedBeaconState preset) (high : Nat)
     (electra : .pectra ≤ x.fork) {y : ForkedBeaconState preset}
     (tail : Run config checks x y) (gloas : Bool) (flag : gloas = false → y.fork < .glamsterdam)
@@ -719,7 +751,7 @@ private theorem run_joint_departures_budget_of_ceiling {g x y : ForkedBeaconStat
           whistleblowerAllowanceWith preset config gloas (referenceCount x)
             (scheduledActivationCount x) (unassignedPreStake x) (fundingCarry x)
             (exitedSlashableCount x) (driftHorizon x high) (preElectraEpochs config x high))
-    (floor : ∀ {u : ForkedBeaconState preset}, Run config checks x u →
+    (floor : ∀ {u : ForkedBeaconState preset}, Run config checks x u → Run config checks u y →
       (gloas = false → u.fork < .glamsterdam) →
       (getCurrentEpoch u.state).toNat < (getCurrentEpoch y.state).toNat → ∀ total,
         getTotalActiveBalance u.state = .ok total →
@@ -733,7 +765,7 @@ private theorem run_joint_departures_budget_of_ceiling {g x y : ForkedBeaconStat
             duePartialWithdrawals x (driftHorizon x high) :=
   run_joint_departures_high_budget x high electra tail gloas flag
     (run_steps_indexable shared genesis tail) replayed endpoint
-    (fun step member _ read => stepTotal_le_ceiling shared genesis tail electra gloas flag high
+    (fun step member _ read => stepTotal_le_ceilingOn shared genesis tail electra gloas flag high
       endpoint guard maxAligned unit others floor step member read)
 theorem stopped_charges_le_run {x y : ForkedBeaconState preset}
     (tail : Run config checks x y) (stops : (i : Nat) → Stop tail i)
@@ -893,6 +925,46 @@ theorem stopped_partial_occurrences {g x y : ForkedBeaconState preset}
     prefixes
 /-- Departure charges and partial payments of a branch from Electra fit the departure budget.
 
+The flag must be set if the branch reaches Gloas.
+
+The floor is read only at earlier states of the branch. -/
+theorem stopped_joint_budget_of_ceilingOn {g x y : ForkedBeaconState preset}
+    (shared : Run config checks g x) (genesis : Genesis (config := config) (checks := checks) g)
+    (tail : Run config checks x y) (electra : .pectra ≤ x.fork)
+    (gloas : Bool) (flag : gloas = false → y.fork < .glamsterdam) (high : Nat)
+    (endpoint : (getCurrentEpoch y.state).toNat ≤ high + 1)
+    (guard : aprioriGuardAtWith config gloas x high)
+    (maxAligned : MaxEffectiveBalancesAligned preset)
+    (unit : preset.EFFECTIVE_BALANCE_INCREMENT.toNat ≤ stakeCeilingAtWith config gloas x high 0)
+    (others : ∀ {u : ForkedBeaconState preset} (head : Run config checks x u),
+      (gloas = false → u.fork < .glamsterdam) → (getCurrentEpoch u.state).toNat ≤ high + 1 →
+        ∀ found, head.balanceEvents high = .ok found → (found.map otherCredit).sum ≤
+          whistleblowerAllowanceWith preset config gloas (referenceCount x)
+            (scheduledActivationCount x) (unassignedPreStake x) (fundingCarry x)
+            (exitedSlashableCount x) (driftHorizon x high) (preElectraEpochs config x high))
+    (floor : ∀ {u : ForkedBeaconState preset}, Run config checks x u → Run config checks u y →
+      (gloas = false → u.fork < .glamsterdam) →
+      (getCurrentEpoch u.state).toNat < (getCurrentEpoch y.state).toNat → ∀ total,
+        getTotalActiveBalance u.state = .ok total →
+        stakeFloorAtWith config gloas x high
+          ((getCurrentEpoch u.state).toNat - (getCurrentEpoch x.state).toNat) ≤ total.toNat)
+    {events : List (BalanceEvent preset)} (replayed : tail.balanceEvents high = .ok events)
+    (stops : (i : Nat) → Stop tail i) (carrier : Finset Nat) (charge : Nat → Nat)
+    (selected : ∀ i ∈ carrier, ∃ c, (stops i).charge = some c ∧
+      charge i = c.amount ∧ c.epoch ≤ high + 1)
+    (partialTotal : Nat)
+    (partialBudget : partialTotal ≤ (events.map fun e =>
+      ∑ i ∈ Finset.range e.before.state.validators.data.size,
+        floorPartialDebit (UInt64.ofNat i) e).sum) :
+    (∑ i ∈ carrier, charge i) + partialTotal ≤
+      departureBudgetAtWith (config := config) gloas x high +
+        duePartialWithdrawals x (driftHorizon x high) := by
+  have selectedBound := stopped_charges_le_run tail stops carrier charge (high + 1) selected
+  have joint := run_joint_departures_budget_of_ceiling shared genesis tail electra gloas flag high
+    endpoint guard maxAligned unit others floor replayed
+  omega
+/-- Departure charges and partial payments of a branch from Electra fit the departure budget.
+
 The flag must be set if the branch reaches Gloas. -/
 theorem stopped_joint_budget_of_ceilingWith {g x y : ForkedBeaconState preset}
     (shared : Run config checks g x) (genesis : Genesis (config := config) (checks := checks) g)
@@ -924,11 +996,10 @@ theorem stopped_joint_budget_of_ceilingWith {g x y : ForkedBeaconState preset}
         floorPartialDebit (UInt64.ofNat i) e).sum) :
     (∑ i ∈ carrier, charge i) + partialTotal ≤
       departureBudgetAtWith (config := config) gloas x high +
-        duePartialWithdrawals x (driftHorizon x high) := by
-  have selectedBound := stopped_charges_le_run tail stops carrier charge (high + 1) selected
-  have joint := run_joint_departures_budget_of_ceiling shared genesis tail electra gloas flag high
-    endpoint guard maxAligned unit others floor replayed
-  omega
+        duePartialWithdrawals x (driftHorizon x high) :=
+  stopped_joint_budget_of_ceilingOn shared genesis tail electra gloas flag high endpoint guard
+    maxAligned unit others (fun path _ => floor path) replayed stops carrier charge selected
+    partialTotal partialBudget
 theorem stopped_joint_budget_of_ceiling {g x y : ForkedBeaconState preset}
     (shared : Run config checks g x) (genesis : Genesis (config := config) (checks := checks) g)
     (tail : Run config checks x y) (electra : .pectra ≤ x.fork)

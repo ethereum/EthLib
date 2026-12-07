@@ -955,6 +955,51 @@ Before the fork each step of the window starts with at most `A_{H+1}` active val
 From Electra each step of the window starts with a consolidation churn of at most `Cc`.
 -/
 
+/-- A tail splits after its last step that starts by epoch `bound`, at every fork.
+
+The second part starts after `bound`.
+
+When the second part has a step, its start is after `bound` too. -/
+theorem window_split {x y : ForkedBeaconState preset} (tail : Run config checks x y)
+    (bound : Nat) :
+    ∃ (m : ForkedBeaconState preset) (cut : Run config checks x m) (rest : Run config checks m y),
+      tail = cut.append rest ∧
+      (∀ {u w : ForkedBeaconState preset} (step : Step config checks u w), cut.Contains step →
+        (getCurrentEpoch u.state).toNat ≤ bound) ∧
+      (∀ {u w : ForkedBeaconState preset} (step : Step config checks u w), rest.Contains step →
+        bound < (getCurrentEpoch u.state).toNat) ∧
+      (bound < (getCurrentEpoch m.state).toNat ∨
+        ∀ {u w : ForkedBeaconState preset} (step : Step config checks u w),
+          ¬ rest.Contains step) := by
+  induction tail with
+  | nil => exact ⟨x, .nil, .nil, rfl, fun _ member => (by cases member),
+      fun _ member => (by cases member), .inr fun _ member => by cases member⟩
+  | @snoc b c pre step ih =>
+    obtain ⟨m, cut, rest, rfl, inside, outside, start⟩ := ih
+    by_cases within : (getCurrentEpoch b.state).toNat ≤ bound
+    · -- The tail so far starts by `bound` at its end, so its second part is empty.
+      cases rest with
+      | nil =>
+        refine ⟨c, cut.snoc step, .nil, rfl, fun later member => ?_,
+          fun _ member => (by cases member), .inr fun _ member => by cases member⟩
+        cases member with
+        | last => exact within
+        | earlier member => exact inside later member
+      | snoc rest last =>
+        have after := outside last (.last _ _)
+        have ordered := UInt64.le_iff_toNat_le.mp last.chainStep.currentEpoch_le
+        omega
+    · refine ⟨m, cut, rest.snoc step, rfl, inside, fun later member => ?_, ?_⟩
+      · cases member with
+        | last => omega
+        | earlier member => exact outside later member
+      · -- Without an earlier step, the second part starts where this step starts.
+        rcases start with after | empty
+        · exact .inl after
+        · cases rest with
+          | nil => exact .inl (by omega)
+          | snoc rest last => exact absurd (.last _ _) (empty last)
+
 /-- A tail splits after its last step that starts by epoch `bound`.
 
 The second part starts after `bound`, so it charges only exits after `bound`.
@@ -972,44 +1017,20 @@ theorem window_cut {x y : ForkedBeaconState preset} (tail : Run config checks x 
       (bound < (getCurrentEpoch m.state).toNat ∨
         ∀ {u w : ForkedBeaconState preset} (step : Step config checks u w),
           ¬ rest.Contains step) := by
-  induction tail with
-  | nil => exact ⟨x, .nil, .nil, rfl, fun _ member => (by cases member),
-      fun _ member => (by cases member),
-      fun _ member => by simp [Run.departureCharges] at member,
-      .inr fun _ member => by cases member⟩
+  obtain ⟨m, cut, rest, split, inside, outside, start⟩ := window_split tail bound
+  refine ⟨m, cut, rest, split, inside, outside, ?_, start⟩
+  -- Each charge of the second part is charged by one of its steps, at or after its start.
+  clear split inside start tail
+  induction rest with
+  | nil => simp [Run.departureCharges]
   | @snoc b c pre step ih =>
-    obtain ⟨m, cut, rest, rfl, inside, outside, later, start⟩ :=
-      ih (Nat.lt_of_le_of_lt step.chainStep.fork_le early)
-    by_cases within : (getCurrentEpoch b.state).toNat ≤ bound
-    · -- The tail so far starts by `bound` at its end, so its second part is empty.
-      cases rest with
-      | nil =>
-        refine ⟨c, cut.snoc step, .nil, rfl, fun later member => ?_,
-          fun _ member => (by cases member),
-          fun _ member => by simp [Run.departureCharges] at member,
-          .inr fun _ member => by cases member⟩
-        cases member with
-        | last => exact within
-        | earlier member => exact inside later member
-      | snoc rest last =>
-        have after := outside last (.last _ _)
-        have ordered := UInt64.le_iff_toNat_le.mp last.chainStep.currentEpoch_le
-        omega
-    · refine ⟨m, cut, rest.snoc step, rfl, inside, fun later member => ?_,
-        fun charge member => ?_, ?_⟩
-      · cases member with
-        | last => omega
-        | earlier member => exact outside later member
-      · rcases List.mem_append.mp member with old | latest
-        · exact later charge old
-        · have lower := departureCharges_epoch_ge step early charge latest
-          omega
-      · -- Without an earlier step, the second part starts where this step starts.
-        rcases start with after | empty
-        · exact .inl after
-        · cases rest with
-          | nil => exact .inl (by omega)
-          | snoc rest last => exact absurd (.last _ _) (empty last)
+    intro charge member
+    rcases List.mem_append.mp member with old | latest
+    · exact ih (Nat.lt_of_le_of_lt step.chainStep.fork_le early)
+        (fun later member => outside later (.earlier member step)) charge old
+    · have lower := departureCharges_epoch_ge step early charge latest
+      have after := outside step (.last _ _)
+      omega
 
 /-- The departures that a branch charges in its window fit the budget `Dnew`.
 

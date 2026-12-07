@@ -491,7 +491,9 @@ private theorem apriori_prefix_witness {g v y : ForkedBeaconState preset}
       (gloas = false → u.fork < .glamsterdam) → (getCurrentEpoch u.state).toNat ≤ high + 1 →
         ∀ found, head.balanceEvents high = .ok found → (found.map otherCredit).sum ≤ allowance)
     -- The ratio of the ceiling to the total active balance is read only before the epoch of `y`.
-    (ratio : ∀ {u : ForkedBeaconState preset}, Run config checks v u →
+    --
+    -- It is read only at states of the branch to `y`.
+    (ratio : ∀ {u : ForkedBeaconState preset}, Run config checks v u → Run config checks u y →
       (gloas = false → u.fork < .glamsterdam) →
       (getCurrentEpoch u.state).toNat < (getCurrentEpoch y.state).toNat → ∀ total,
         getTotalActiveBalance u.state = .ok total →
@@ -537,6 +539,7 @@ private theorem apriori_prefix_witness {g v y : ForkedBeaconState preset}
   have vUnique := shared.pubkeysDistinct genesis
   -- Each head ends inside an epoch that started at `r`, with the facts above at `r`.
   have key : ∀ {u : ForkedBeaconState preset} (head : Run config checks v u),
+      Run config checks u y →
       (gloas = false → u.fork < .glamsterdam) → (getCurrentEpoch u.state).toNat ≤ high + 1 →
       (getCurrentEpoch u.state).toNat ≤ (getCurrentEpoch y.state).toNat →
       ∃ (r : ForkedBeaconState preset) (pre : Run config checks v r)
@@ -549,7 +552,7 @@ private theorem apriori_prefix_witness {g v y : ForkedBeaconState preset}
     intro u head
     induction head with
     | nil =>
-      intro _ _ _
+      intro _ _ _ _
       refine ⟨v, .nil, .nil, [], [], rfl, rfl, rfl, rfl, ?_, ?_, by simp [sourceCredits]⟩
       · have funded : currentStake v ≤ fundedStake v :=
           activeEffective_le_funded v vIndexable vUnique
@@ -560,12 +563,13 @@ private theorem apriori_prefix_witness {g v y : ForkedBeaconState preset}
         have zero : ceiling 0 ≤ ceiling (index v) := mono (Nat.zero_le _)
         omega
     | @snoc u u' pre step ih =>
-      intro lFlag lEpoch lEnd
+      intro lReach lFlag lEpoch lEnd
+      have uReach : Run config checks u y := (Run.nil.snoc step).append lReach
       have uFlag : gloas = false → u.fork < .glamsterdam := fun unset =>
         Nat.lt_of_le_of_lt step.chainStep.fork_le (lFlag unset)
       have uEpoch := (UInt64.le_iff_toNat_le.mp step.chainStep.currentEpoch_le).trans lEpoch
       obtain ⟨r, toR, inner, before, during, split, beforeOk, duringOk, same, current, previous,
-        issuance⟩ := ih uFlag uEpoch
+        issuance⟩ := ih uReach uFlag uEpoch
         ((UInt64.le_iff_toNat_le.mp step.chainStep.currentEpoch_le).trans lEnd)
       obtain ⟨added, addedOk⟩ := step.balanceEvents_ok_any_fork
       have stepEvents : (inner.snoc step).balanceEvents high = .ok (during ++ added) := by
@@ -590,7 +594,7 @@ private theorem apriori_prefix_witness {g v y : ForkedBeaconState preset}
           epoch_issuance_actual inner same rElectra boundary crossing high duringOk addedOk
         (run_justified_separated (shared.append (toR.append inner)) genesis).1.registryIndexable
         aligned inc ((unit.trans (mono (Nat.zero_le _)))) previous current
-        (ratio toR (fun unset =>
+        (ratio toR (inner.append uReach) (fun unset =>
           Nat.lt_of_le_of_lt (fork_le_of_chainSteps inner.chainSteps) (uFlag unset)) (by
           have := UInt64.lt_iff_toNat_lt.mp crossing
           omega))
@@ -642,7 +646,7 @@ private theorem apriori_prefix_witness {g v y : ForkedBeaconState preset}
       · simp only [previousStake, nextIndex]
         omega
       · simpa only [issued, nextIndex] using nextIssued
-  exact key tail flag endEpoch (Nat.le_refl _)
+  exact key tail .nil flag endEpoch (Nat.le_refl _)
 
 /-- The effective balances active in an epoch sum the same at two states of one epoch of a run.
 
@@ -697,6 +701,75 @@ theorem ceilingAt_mono {x : ForkedBeaconState preset} (electra : .pectra ≤ x.f
 `T_plus` is read at the epoch of the state, and the stake is the effective stake of the active keys.
 
 Two hypotheses remain: a floor and the whistleblower allowance. -/
+theorem activeStake_prefix_witnessOn {g x y : ForkedBeaconState preset}
+    (shared : Run config checks g x) (genesis : Genesis (config := config) (checks := checks) g)
+    (tail : Run config checks x y) (electra : .pectra ≤ x.fork)
+    (gloas : Bool) (flag : gloas = false → y.fork < .glamsterdam)
+    (high : Nat) (endEpoch : (getCurrentEpoch y.state).toNat ≤ high + 1)
+    -- Four facts of the preset and the ceiling are hypotheses.
+    (guard : aprioriGuardAtWith config gloas x high)
+    (maxAligned : MaxEffectiveBalancesAligned preset)
+    (unit : preset.EFFECTIVE_BALANCE_INCREMENT.toNat ≤ stakeCeilingAtWith config gloas x high 0)
+    -- The credits other than rewards and sync credits fit the whistleblower allowance `Omega`.
+    (others : ∀ {u : ForkedBeaconState preset} (head : Run config checks x u),
+      (gloas = false → u.fork < .glamsterdam) → (getCurrentEpoch u.state).toNat ≤ high + 1 →
+        ∀ found, head.balanceEvents high = .ok found → (found.map otherCredit).sum ≤
+          whistleblowerAllowanceWith preset config gloas (referenceCount x)
+            (scheduledActivationCount x) (unassignedPreStake x) (fundingCarry x)
+            (exitedSlashableCount x)
+            (driftHorizon x high) (preElectraEpochs config x high))
+    -- The floor `T_minus` is a lower bound on the total active balance at each earlier epoch.
+    --
+    -- The floor is read only at earlier states of the branch, so a strong induction can supply it.
+    (floor : ∀ {u : ForkedBeaconState preset}, Run config checks x u → Run config checks u y →
+      (gloas = false → u.fork < .glamsterdam) →
+      (getCurrentEpoch u.state).toNat < (getCurrentEpoch y.state).toNat → ∀ total,
+        getTotalActiveBalance u.state = .ok total →
+        stakeFloorAtWith config gloas x high
+          ((getCurrentEpoch u.state).toNat - (getCurrentEpoch x.state).toNat) ≤ total.toNat) :
+    ∃ (r : ForkedBeaconState preset) (pre : Run config checks x r)
+      (inner : Run config checks r y) (before during : List (BalanceEvent preset)),
+      tail = pre.append inner ∧
+      pre.balanceEvents high = .ok before ∧ inner.balanceEvents high = .ok during ∧
+      getCurrentEpoch y.state = getCurrentEpoch r.state ∧
+      (∑ i ∈ (getActiveValidatorIndices r.state (getCurrentEpoch r.state)).toFinset,
+        effectiveAt r i.toNat) ≤ stakeCeilingAtWith config gloas x high
+          ((getCurrentEpoch r.state).toNat - (getCurrentEpoch x.state).toNat) ∧
+      -- The keys active at the previous epoch of the state weigh at most the same `T_plus`.
+      (∑ i ∈ (getActiveValidatorIndices r.state (getPreviousEpoch r.state)).toFinset,
+        effectiveAt r i.toNat) ≤ stakeCeilingAtWith config gloas x high
+          ((getCurrentEpoch r.state).toNat - (getCurrentEpoch x.state).toNat) ∧
+      sourceCredits .rewards before + sourceCredits .sync before ≤
+        ∑ s ∈ Finset.range ((getCurrentEpoch r.state).toNat - (getCurrentEpoch x.state).toNat),
+          2 * preset.epochIssuanceBeforeAltair (stakeCeilingAtWith config gloas x high s) := by
+  have notBefore : ¬ x.fork < .pectra := Nat.not_lt_of_ge electra
+  have zero : preElectraEpochs config x high = 0 := by simp [preElectraEpochs, notBefore]
+  obtain ⟨inc, -, -, -, -, -, -, -, -, delay, -, -, ratioGuard, -⟩ := guard
+  rw [zero] at ratioGuard
+  have grows (t : Nat) : stakeCeilingAtWith config gloas x high t +
+      2 * preset.epochIssuanceBeforeAltair (stakeCeilingAtWith config gloas x high t) +
+      depositCapFor config gloas ≤ stakeCeilingAtWith config gloas x high (t + 1) := by
+    simp [stakeCeilingAtWith, stakeCeilingWith, zero]
+  have base : fundedStake x + previousOnlyStake x + fundingCarry x +
+      whistleblowerAllowanceWith preset config gloas (referenceCount x)
+          (scheduledActivationCount x) (unassignedPreStake x)
+        (fundingCarry x) (exitedSlashableCount x) (driftHorizon x high) 0 ≤
+      stakeCeilingAtWith config gloas x high 0 := by
+    simp only [stakeCeilingAtWith, stakeCeilingWith, zero, Nat.lt_irrefl, ↓reduceIte,
+      Nat.le_refl]
+  refine apriori_prefix_witness shared genesis tail electra gloas flag delay maxAligned inc
+    high endEpoch (stakeCeilingAtWith config gloas x high) (Nat.le_refl _) base grows unit
+    (fun head early within found ok => by simpa only [zero] using others head early within found ok)
+    fun {u} head reach uEarly within total ok => by
+      have ratio := ratioGuard ((getCurrentEpoch u.state).toNat - (getCurrentEpoch x.state).toNat)
+        (Nat.zero_le _) (by unfold driftHorizon; omega)
+      have lower := floor head reach uEarly within total ok
+      simp only [stakeCeilingAtWith, stakeFloorAtWith, zero] at lower ⊢
+      omega
+
+/-- From an Electra start `x`, the stake active at each state of a branch is at most `T_plus`.
+
+The floor is given at every earlier state from `x`. -/
 theorem activeStake_prefix_witness {g x y : ForkedBeaconState preset}
     (shared : Run config checks g x) (genesis : Genesis (config := config) (checks := checks) g)
     (tail : Run config checks x y) (electra : .pectra ≤ x.fork)
@@ -737,32 +810,49 @@ theorem activeStake_prefix_witness {g x y : ForkedBeaconState preset}
           ((getCurrentEpoch r.state).toNat - (getCurrentEpoch x.state).toNat) ∧
       sourceCredits .rewards before + sourceCredits .sync before ≤
         ∑ s ∈ Finset.range ((getCurrentEpoch r.state).toNat - (getCurrentEpoch x.state).toNat),
-          2 * preset.epochIssuanceBeforeAltair (stakeCeilingAtWith config gloas x high s) := by
-  have notBefore : ¬ x.fork < .pectra := Nat.not_lt_of_ge electra
-  have zero : preElectraEpochs config x high = 0 := by simp [preElectraEpochs, notBefore]
-  obtain ⟨inc, -, -, -, -, -, -, -, -, delay, -, -, ratioGuard, -⟩ := guard
-  rw [zero] at ratioGuard
-  have grows (t : Nat) : stakeCeilingAtWith config gloas x high t +
-      2 * preset.epochIssuanceBeforeAltair (stakeCeilingAtWith config gloas x high t) +
-      depositCapFor config gloas ≤ stakeCeilingAtWith config gloas x high (t + 1) := by
-    simp [stakeCeilingAtWith, stakeCeilingWith, zero]
-  have base : fundedStake x + previousOnlyStake x + fundingCarry x +
-      whistleblowerAllowanceWith preset config gloas (referenceCount x)
-          (scheduledActivationCount x) (unassignedPreStake x)
-        (fundingCarry x) (exitedSlashableCount x) (driftHorizon x high) 0 ≤
-      stakeCeilingAtWith config gloas x high 0 := by
-    simp only [stakeCeilingAtWith, stakeCeilingWith, zero, Nat.lt_irrefl, ↓reduceIte,
-      Nat.le_refl]
-  refine apriori_prefix_witness shared genesis tail electra gloas flag delay maxAligned inc
-    high endEpoch (stakeCeilingAtWith config gloas x high) (Nat.le_refl _) base grows unit
-    (fun head early within found ok => by simpa only [zero] using others head early within found ok)
-    fun {u} head uEarly within total ok => by
-      have ratio := ratioGuard ((getCurrentEpoch u.state).toNat - (getCurrentEpoch x.state).toNat)
-        (Nat.zero_le _) (by unfold driftHorizon; omega)
-      have lower := floor head uEarly within total ok
-      simp only [stakeCeilingAtWith, stakeFloorAtWith, zero] at lower ⊢
-      omega
+          2 * preset.epochIssuanceBeforeAltair (stakeCeilingAtWith config gloas x high s) :=
+  activeStake_prefix_witnessOn shared genesis tail electra gloas flag high endEpoch guard
+    maxAligned unit others (fun head _ => floor head)
 
+/-- From an Electra start `x`, the stake active at the end of a branch is at most `T_plus`.
+
+The floor is read only at earlier states of the branch. -/
+theorem activeStake_le_ceilingOn {g x y : ForkedBeaconState preset}
+    (shared : Run config checks g x) (genesis : Genesis (config := config) (checks := checks) g)
+    (tail : Run config checks x y) (electra : .pectra ≤ x.fork)
+    (gloas : Bool) (flag : gloas = false → y.fork < .glamsterdam)
+    (high : Nat) (endEpoch : (getCurrentEpoch y.state).toNat ≤ high + 1)
+    (guard : aprioriGuardAtWith config gloas x high)
+    (maxAligned : MaxEffectiveBalancesAligned preset)
+    (unit : preset.EFFECTIVE_BALANCE_INCREMENT.toNat ≤ stakeCeilingAtWith config gloas x high 0)
+    (others : ∀ {u : ForkedBeaconState preset} (head : Run config checks x u),
+      (gloas = false → u.fork < .glamsterdam) → (getCurrentEpoch u.state).toNat ≤ high + 1 →
+        ∀ found, head.balanceEvents high = .ok found → (found.map otherCredit).sum ≤
+          whistleblowerAllowanceWith preset config gloas (referenceCount x)
+            (scheduledActivationCount x) (unassignedPreStake x) (fundingCarry x)
+            (exitedSlashableCount x)
+            (driftHorizon x high) (preElectraEpochs config x high))
+    (floor : ∀ {u : ForkedBeaconState preset}, Run config checks x u → Run config checks u y →
+      (gloas = false → u.fork < .glamsterdam) →
+      (getCurrentEpoch u.state).toNat < (getCurrentEpoch y.state).toNat → ∀ total,
+        getTotalActiveBalance u.state = .ok total →
+        stakeFloorAtWith config gloas x high
+          ((getCurrentEpoch u.state).toNat - (getCurrentEpoch x.state).toNat) ≤ total.toNat) :
+    ∑ i ∈ (getActiveValidatorIndices y.state (getCurrentEpoch y.state)).toFinset,
+        effectiveAt y i.toNat ≤
+      stakeCeilingAtWith config gloas x high
+        ((getCurrentEpoch y.state).toNat - (getCurrentEpoch x.state).toNat) ∧
+    ∑ i ∈ (getActiveValidatorIndices y.state (getPreviousEpoch y.state)).toFinset,
+        effectiveAt y i.toNat ≤
+      stakeCeilingAtWith config gloas x high
+        ((getCurrentEpoch y.state).toNat - (getCurrentEpoch x.state).toNat) := by
+  obtain ⟨r, pre, inner, _, _, _, _, _, same, current, previous, _⟩ :=
+    activeStake_prefix_witnessOn shared genesis tail electra gloas flag high endEpoch guard
+      maxAligned unit others floor
+  have rElectra : .pectra ≤ r.fork := Nat.le_trans electra (fork_le_of_chainSteps pre.chainSteps)
+  simpa only [same] using activeStake_same_epoch inner rElectra same current previous
+
+/-- From an Electra start `x`, the stake active at the end of a branch is at most `T_plus`. -/
 theorem activeStake_le_ceiling {g x y : ForkedBeaconState preset}
     (shared : Run config checks g x) (genesis : Genesis (config := config) (checks := checks) g)
     (tail : Run config checks x y) (electra : .pectra ≤ x.fork)
@@ -791,12 +881,9 @@ theorem activeStake_le_ceiling {g x y : ForkedBeaconState preset}
     ∑ i ∈ (getActiveValidatorIndices y.state (getPreviousEpoch y.state)).toFinset,
         effectiveAt y i.toNat ≤
       stakeCeilingAtWith config gloas x high
-        ((getCurrentEpoch y.state).toNat - (getCurrentEpoch x.state).toNat) := by
-  obtain ⟨r, pre, inner, _, _, _, _, _, same, current, previous, _⟩ :=
-    activeStake_prefix_witness shared genesis tail electra gloas flag high endEpoch guard maxAligned
-      unit others floor
-  have rElectra : .pectra ≤ r.fork := Nat.le_trans electra (fork_le_of_chainSteps pre.chainSteps)
-  simpa only [same] using activeStake_same_epoch inner rElectra same current previous
+        ((getCurrentEpoch y.state).toNat - (getCurrentEpoch x.state).toNat) :=
+  activeStake_le_ceilingOn shared genesis tail electra gloas flag high endEpoch guard maxAligned
+    unit others (fun head _ => floor head)
 
 /-- Before the epoch sentinel, the unassigned resource pot is exactly the stake `PreU`.
 
