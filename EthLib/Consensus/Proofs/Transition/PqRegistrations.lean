@@ -101,34 +101,15 @@ private theorem nodup_map_push {α β : Type} [BEq β] [LawfulBEq β] {keys : α
   simp only [List.map_cons, List.map_nil, List.mem_singleton] at named
   exact fun equal => key_not_mem fresh (named ▸ equal ▸ mem)
 
-/-- Writing a value at one position keeps a list distinct, when no other position holds it. -/
-private theorem nodup_set_of_ne {β : Type} {l : List β} {i : Nat} {a : β} (distinct : l.Nodup)
-    (fresh : ∀ (j : Nat) (inside : j < l.length), j ≠ i → l[j] ≠ a) : (l.set i a).Nodup := by
-  rw [List.nodup_iff_getElem?_ne_getElem?] at distinct ⊢
-  intro j k lt inside
-  simp only [List.length_set] at inside
-  have before : j < l.length := by omega
-  rw [List.getElem?_set, List.getElem?_set]
-  by_cases first : i = j <;> by_cases second : i = k
-  · omega
-  · subst first
-    simp only [before, ite_true, List.getElem?_eq_getElem inside, second, ite_false, ne_eq,
-      Option.some.injEq]
-    exact fun same => fresh k inside (Ne.symm second) same.symm
-  · subst second
-    simp only [inside, ite_true, List.getElem?_eq_getElem before, first, ite_false, ne_eq,
-      Option.some.injEq]
-    exact fresh j before (Ne.symm first)
-  · simp only [first, second, ite_false]
-    exact distinct j k lt inside
-
 /-- No registration of another validator has the key of a registration. -/
 private def KeyFree (list : Array ValidatorPQRegistration) (item : ValidatorPQRegistration) :
     Prop :=
   ¬(list.any fun registration => registration.validatorIndex != item.validatorIndex &&
     pqKey registration.pqData == pqKey item.pqData) = true
 
-/-- A registration at another position than that of the owner has a key other than the owner's. -/
+/-- A registration of another validator index than the owner's has a key other than the owner's.
+
+Two positions of the list can hold one owner, so the index, not the position, is compared. -/
 private theorem pqKey_ne_of_keyFree {list : Array ValidatorPQRegistration}
     {item : ValidatorPQRegistration} (fresh : KeyFree list item) {j : Nat} (inside : j < list.size)
     (other : list[j].validatorIndex ≠ item.validatorIndex) :
@@ -147,19 +128,35 @@ private theorem keys_nodup_set_found {list : Array ValidatorPQRegistration}
     ((list.set found item found.isLt).toList.map (pqKey ·.pqData)).Nodup := by
   have own : list[found].validatorIndex = item.validatorIndex := by
     simpa using (Array.findFinIdx?_eq_some_iff.mp hit).1
-  rw [Array.toList_set, List.map_set]
-  refine nodup_set_of_ne keys fun j inside other => ?_
-  simp only [List.length_map, Array.length_toList] at inside
-  simp only [List.getElem_map, Array.getElem_toList]
-  refine pqKey_ne_of_keyFree fresh inside fun same => other ?_
+  by_cases kept : pqKey list[found].pqData = pqKey item.pqData
+  -- The request keeps the key at that position, so the list of keys does not change.
+  · rw [Array.toList_set, List.map_set]
+    have unchanged : (list.toList.map (pqKey ·.pqData)).set found (pqKey item.pqData) =
+        list.toList.map (pqKey ·.pqData) := by
+      have inside : found.val < (list.toList.map (pqKey ·.pqData)).length := by simp
+      have read : (list.toList.map (pqKey ·.pqData))[found.val] = pqKey item.pqData := by
+        simpa using kept
+      rw [← read]
+      exact List.set_getElem_self inside
+    rw [unchanged]
+    exact keys
+  -- Otherwise no registration has the new key: another owner by `fresh`, the owner by `kept`.
+  refine nodup_map_set (keys := fun r : ValidatorPQRegistration => pqKey r.pqData) keys
+    fun hit => ?_
+  obtain ⟨j, inside, -, same⟩ := Array.any_iff_exists.mp hit
+  have same : pqKey list[j].pqData = pqKey item.pqData := by simpa using same.2
+  by_cases other : list[j].validatorIndex = item.validatorIndex
   -- Two positions with one owner are one position, since the owners are distinct.
-  have equal := (List.Nodup.getElem_inj_iff owners
-    (i := j) (j := found.val) (hi := by simpa using inside) (hj := by simp)).mp
-    (by simpa using same.trans own.symm)
-  exact equal
+  · have equal : j = found.val := (List.Nodup.getElem_inj_iff owners
+      (i := j) (j := found.val) (hi := by simpa using inside) (hj := by simp)).mp
+      (by simpa using other.trans own.symm)
+    subst equal
+    exact kept same
+  · exact pqKey_ne_of_keyFree fresh inside other same
 
-/-- Appending a registration whose owner has none keeps the keys distinct, when no other validator
-has its key. -/
+/-- Appending the registration of a validator that has none keeps the keys distinct.
+
+No other validator may have its key. -/
 private theorem keys_nodup_push_missing {list : Array ValidatorPQRegistration}
     {item : ValidatorPQRegistration} (keys : (list.toList.map (pqKey ·.pqData)).Nodup)
     (miss : list.findFinIdx? (·.validatorIndex == item.validatorIndex) = none)
@@ -175,8 +172,7 @@ private theorem keys_nodup_push_missing {list : Array ValidatorPQRegistration}
 
 /-- A validator PQ registration request keeps the first 32 bytes of the registered data distinct.
 
-So, from registrations with distinct keys and distinct owners, no two validators come to hold the
-same PQ key.
+So from distinct keys and distinct owners, no two validators come to hold one PQ key.
 
 A validator may send its own key again, so the owners must be distinct as well. -/
 theorem processValidatorPqRegistrationRequest_keys_nodup {heze : .hegota ≤ fork ∧ fork < .pq}

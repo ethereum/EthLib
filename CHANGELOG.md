@@ -2317,7 +2317,8 @@ Not yet released.
 ### Changes that break callers
 
 - In Lean, a validator can send again the PQ key it registered with a new second half of its PQ data, by consensus-specs [#5956](https://github.com/ethereum/consensus-specs/pull/5956) ([#5697](https://github.com/ethereum/EthLib/issues/5697)).
-  `processValidatorPqRegistrationRequest` (`Consensus/Transition/PqRegistrations.lean`) now ignores the request only when the first 32 bytes of its data are registered by another validator; the registration of the validator takes the new data.
+  In `processValidatorPqRegistrationRequest` (`Consensus/Transition/PqRegistrations.lean`), the duplicate-key check ignores a request when another validator has registered the same first 32 bytes.
+  The other conditions of the request still ignore it when they fail, and the registration of the validator takes the new data.
   `processValidatorPqRegistrationRequest_keys_nodup` now also asks that the owners of the registrations be distinct, which `PqRegistrationsDistinct` already holds.
   Without it a second registration of the same validator could keep the key that the request writes over the first.
   Builder registrations do not change.
@@ -2906,7 +2907,7 @@ Not yet released.
     `ofElements_map_of_mem`, `SszFields.ofValues_toValues_prod`, `ofValues_toValues_presentFieldsProd` and `SszType.forkContainer_ofValue_toValue` are the read-back lemmas the lawful instances now share.
 
 - In Lean and Python, Heze gains EIP-8483, the registration of post-quantum (PQ) data.
-  - A validator PQ registration request registers 64 bytes of PQ data for a validator that has not started to exit, has compounding credentials and sends it from its withdrawal address, unless the first 32 bytes are already registered.
+  - A validator PQ registration request registers 64 bytes of PQ data for a validator that has not started to exit, has compounding credentials and sends it from its withdrawal address, unless the first 32 bytes are already registered by another validator.
     A builder PQ registration request registers 32 bytes for a builder that has not started to exit and sends it from its execution address, unless the data is already registered.
     A new request of the same owner replaces its data (`processValidatorPqRegistrationRequest`, `processBuilderPqRegistrationRequest`, `Consensus/Transition/PqRegistrations.lean`).
   - From Heze, `initiateValidatorExit` and a consolidation remove the registration of the validator, and `initiateBuilderExit` removes the registration of the builder key (`removeValidatorPqRegistration`, `removeBuilderPqRegistration`).
