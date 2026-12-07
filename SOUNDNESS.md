@@ -5091,7 +5091,7 @@ It does not bound a rise of actual balances: one 64 ether top-up raises the bala
 It is also not additive over parts of a run: the cut of the whole run can be smaller than the sum of the cuts of its parts, so a proof that charges the whole run's cut must bound the whole run's rise at once.
 `topUpC_sum_le_window_pre` bounds the cut deposits of a run before Electra by `MAX_DEPOSITS` times `MAX_EFFECTIVE_BALANCE` for each slot of its epochs.
 For C's run from the split to the counted state, and for a run from the finalized state to the pulled or counted state, those epochs are at most `depthFin`, so each such bound fits the reserve's deposit budget on its own.
-No theorem yet joins the two before Electra, since the setting of the proof still assumes Electra.
+No theorem yet joins the two before Electra: the setting of the proof holds from Altair, but the lemmas that would join them still take Electra as their own premise.
 The reserve also charges each key whose exit the call reads, or that exits and can be slashed, at least its cap, since a deposit can top it up on another branch.
 No theorem yet shows that these charges bound the drift before Electra.
 The run needs the justified epoch before the next fork.
@@ -5133,7 +5133,9 @@ Twice the sum of the window's last ceiling and the stake active only at the prev
 Before Electra, the bound that `DirectSafety.ceilingFloor` gives on the previous-epoch stake of a later state adds that term to the ceiling.
 `total_within_guard` under the a priori guard, and `total_band_of_guard` and the previous-epoch band of `ExitCharges.lean` under `pinGuardAt`, hold at every fork before Gloas.
 Before Altair, and for a state before Electra whose epoch has reached the Electra fork epoch, the a priori guard never holds, so these lemmas say nothing there.
-`PinGuarded` and the setting still take the a priori guard and Electra; moving them to Altair needs the pre-Electra deposit and exit charges of the reserve, which no theorem proves yet.
+The setting (`PinDrift.Setting`) holds from Altair and takes `pinGuardAt` as its guard.
+Most lemmas under it still take Electra as their own premise, `PinDrift.le_pinReserve` among them, so the drift bound itself still needs Electra.
+`PinGuarded` still takes the a priori guard, and `justifiedPinned_of_setting` still takes Electra; moving them to Altair needs the pre-Electra deposit and exit charges of the reserve, which no theorem proves yet.
 
 `Execution.confirmedWalk_end_on_honest_heads` in `Consensus/Proofs/ForkChoice/FastConfirmationSafety.lean` gives a bounded form of the confirming walk of [#2056](https://github.com/ethereum/EthLib/issues/2056) at every fork before Gloas, Phase 0 included.
 It is conditional on the premises below, and #2056 stays open.

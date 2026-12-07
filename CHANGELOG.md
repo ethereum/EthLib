@@ -2261,6 +2261,15 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, the setting of the fast confirmation rule's pin drift holds from Altair (part of [#2056](https://github.com/ethereum/EthLib/issues/2056)).
+  `PinDrift.Setting` (`Consensus/Proofs/ForkChoice/FastConfirmation/PinDriftBound/Setting.lean`) takes `altair : .altair ≤ fork` in place of `electra`, and its guard is `pinGuardAt`, which adds the ratio of the stake ceiling to the floor before Electra.
+  `justifiedPinned_of_setting` builds it from the a priori guard with `pinGuardAt_of_electra`, so its statement is unchanged.
+  The lemmas under the setting that still read Electra take `electra : .pectra ≤ fork` as their own argument, right after the setting; `PinDrift.le_pinReserve` is one of them.
+  A caller passes that argument.
+  The others now hold from Altair: `PinDrift.Internal.total_band_of_setting` and `Internal.rate_of_guard` read the guard's ratio, and `Internal.pin_rate_exists`, `Internal.key_rate_forked`, `Internal.key_rate_pre` and `Internal.riseQ_le` follow from them.
+  `Internal.seat_union_card` reads Altair from the setting and drops its argument `altairF`.
+  `Internal.effective_fin_le_ebUp`, `Internal.finalized_start` and the private `short_end` drop the setting, which they did not read beyond Electra.
+
 - In Lean, the pending-deposits bound that `funding_before_of` (`Consensus/Proofs/DirectSafety/FundingEpoch.lean`) asks for may also use that the registry of its state fits 64-bit indices (`RegistryIndexable`) when the epoch input does.
   This only adds a hypothesis that the bound receives, so the statement is stronger; a caller that writes the bound as a lambda takes one more argument.
 

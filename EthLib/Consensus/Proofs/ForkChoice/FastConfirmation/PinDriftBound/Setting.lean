@@ -161,7 +161,7 @@ end Internal
 
 /-- The setting of the pin's drift bound for one call.
 
-It holds from Electra to before Gloas.
+It holds from Altair to before Gloas.
 
 The call's own-epoch runs are left out. -/
 structure Setting (config : Config) (checks : SignatureChecks) (g : ForkedBeaconState preset)
@@ -173,7 +173,7 @@ structure Setting (config : Config) (checks : SignatureChecks) (g : ForkedBeacon
   toPulled : Nonempty (Run config checks ⟨fork, split⟩ ⟨fork, pulled⟩)
   toCounted : Nonempty (Run config checks ⟨fork, split⟩ ⟨fork, counted⟩)
   early : fork < .glamsterdam
-  electra : .pectra ≤ fork
+  altair : .altair ≤ fork
   bands : preset.IncrementWithinUpwardBand
   caps : CapOrder preset
   window : preset.SeedLookaheadAtLeastThree
@@ -184,7 +184,7 @@ structure Setting (config : Config) (checks : SignatureChecks) (g : ForkedBeacon
     config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat
   pulledTotal : ∃ t, getTotalActiveBalance pulled = .ok t
   facts : PinPresetFacts preset
-  guard : DirectSafety.Apriori.aprioriGuardAt config ⟨fork, fin⟩ (getCurrentEpoch pulled).toNat
+  guard : pinGuardAt config ⟨fork, fin⟩ (getCurrentEpoch pulled).toNat
   finalized : anc.finalizedCheckpoint.epoch ≤ getCurrentEpoch split
   later : getCurrentEpoch pulled ≤ getCurrentEpoch counted
   near : (getCurrentEpoch counted).toNat ≤ (getCurrentEpoch pulled).toNat + 1
@@ -260,9 +260,8 @@ theorem total_band_of_setting (h : Setting config checks g split fin pulled anc 
   obtain ⟨shared⟩ := h.toFin
   obtain ⟨fromFin⟩ := h.fromFin
   obtain ⟨toPulled⟩ := h.toPulled
-  have electra : .pectra ≤ fork := h.electra
   have toP := fromFin.append toPulled
-  have guard := pinGuardAt_of_electra electra h.guard
+  have guard := h.guard
   exact ⟨Internal.total_band_of_guard shared h.genesis h.parameters h.caps h.aligned h.twoSlots
       guard toM early inside toP h.early (Nat.le_succ _) totalOk pulledOk,
     Internal.total_band_of_guard shared h.genesis h.parameters h.caps h.aligned h.twoSlots
@@ -1751,6 +1750,7 @@ A deposit event of a block raises no balance, so a deposit that credits a key is
 
 The scan counts the deposits of a slot step, and the run ends within the horizon. -/
 theorem depPre_pos_scan (h : Setting config checks g split fin pulled anc counted V)
+    (electra : .pectra ≤ fork)
     (tailC : Run config checks ⟨fork, split⟩ ⟨fork, counted⟩) (highC : ℕ)
     (endEpochC : (getCurrentEpoch counted).toNat ≤ highC + 1)
     {eventsC : List (BalanceEvent preset)} (replayedC : tailC.balanceEvents highC = .ok eventsC)
@@ -1770,7 +1770,6 @@ theorem depPre_pos_scan (h : Setting config checks g split fin pulled anc counte
       obtain ⟨inEvents, selected⟩ := List.mem_filter.mp filtered
       exact Nat.le_zero.mp (none' e inEvents (of_decide_eq_true selected).1)
     omega
-  have electra : .pectra ≤ fork := h.electra
   rcases (Internal.run_located tailC electra h.early highC replayedC).1 e member dep with
     unconditional | ⟨u, w, ok, es, contains, replayedEs, inEs, -⟩
   · exfalso
@@ -2673,6 +2672,7 @@ The keys of C's run from the finalized block are counted in its committees.
 
 The keys of R's run from the split hold a seat of its committees. -/
 theorem seat_union_card (h : Setting config checks g split fin pulled anc counted V)
+    (electra : .pectra ≤ fork)
     (fromFin : Run config checks ⟨fork, fin⟩ ⟨fork, split⟩)
     (tail : Run config checks ⟨fork, split⟩ ⟨fork, pulled⟩)
     (tailC : Run config checks ⟨fork, split⟩ ⟨fork, counted⟩) (high highC : ℕ)
@@ -2680,13 +2680,13 @@ theorem seat_union_card (h : Setting config checks g split fin pulled anc counte
     (replayed : tail.balanceEvents high = .ok events)
     (replayedF : fromFin.balanceEvents highC = .ok eventsF)
     (replayedC : tailC.balanceEvents highC = .ok eventsC)
-    (altairF : .altair ≤ fork) (AV AK : Finset ℕ)
+    (AV AK : Finset ℕ)
     (debitsC : ∀ i ∈ AV, 0 < ((eventsF ++ eventsC).map (Internal.syncDebit i)).sum ∨
       (0 < Internal.grossScan i highC (fromFin.append tailC) ∧
         ∀ (u : ForkedBeaconState preset) (_ : Run config checks ⟨fork, fin⟩ u) (p : ValidatorIndex),
           u.fork < .glamsterdam → getBeaconProposerIndex u.state = .ok p → p.toNat ≠ i) ∨
       ∃ w, split.validators.data[i]? = some w ∧
-        w.pubkey ∈ (split.currentSyncCommittee altairF).value.pubkeys.toList)
+        w.pubkey ∈ (split.currentSyncCommittee h.altair).value.pubkeys.toList)
     (debitsR : ∀ i ∈ AK, 0 < (events.map (Internal.syncDebit i)).sum) :
     (AV ∪ AK).card ≤ preset.SYNC_COMMITTEE_SIZE.toNat *
       (((getCurrentEpoch pulled).toNat + 1) /
@@ -2745,14 +2745,14 @@ theorem seat_union_card (h : Setting config checks g split fin pulled anc counte
       (Internal.Setting.delay h) high
       ((getCurrentEpoch pulled).toNat / max 1 preset.EPOCHS_PER_SYNC_COMMITTEE_PERIOD.toNat -
         (getCurrentEpoch split).toNat / max 1 preset.EPOCHS_PER_SYNC_COMMITTEE_PERIOD.toNat)
-      (toFin.append fromFin) tail h.electra
+      (toFin.append fromFin) tail electra
       (by rw [hP]; exact periodsR)
   obtain ⟨LsC, BC, SC, DC, -, -, -, -, -, grossC, propC, debitC, familyC⟩ :=
     Internal.credited_pieces_seated h.genesis apart (y := ⟨fork, counted⟩) h.early
       (Internal.Setting.delay h) highC
       ((getCurrentEpoch counted).toNat / max 1 preset.EPOCHS_PER_SYNC_COMMITTEE_PERIOD.toNat -
         (getCurrentEpoch fin).toNat / max 1 preset.EPOCHS_PER_SYNC_COMMITTEE_PERIOD.toNat)
-      toFin (fromFin.append tailC) h.electra
+      toFin (fromFin.append tailC) electra
       (by rw [hP]; exact periodsC)
   simp only [hP] at familyR familyC debitR debitC grossC
   have replayedRC : (fromFin.append tailC).balanceEvents highC = .ok (eventsF ++ eventsC) :=
@@ -2776,9 +2776,9 @@ theorem seat_union_card (h : Setting config checks g split fin pulled anc counte
   generalize hnC : (getCurrentEpoch counted).toNat / P - (getCurrentEpoch fin).toNat / P = nC
     at *
   -- the current and next committees at the split
-  have keysSplit := (toFin.append fromFin).syncCommittee_keys h.genesis altairF
-  generalize hLcur : (split.currentSyncCommittee altairF).value.pubkeys.toList = Lcur at *
-  generalize hLnext : (split.nextSyncCommittee altairF).value.pubkeys.toList = Lnext at *
+  have keysSplit := (toFin.append fromFin).syncCommittee_keys h.genesis h.altair
+  generalize hLcur : (split.currentSyncCommittee h.altair).value.pubkeys.toList = Lcur at *
+  generalize hLnext : (split.nextSyncCommittee h.altair).value.pubkeys.toList = Lnext at *
   have sizeOf : ∀ {f : Fork} (alt : .altair ≤ f) (b : BeaconState preset f),
       (b.currentSyncCommittee alt).value.pubkeys.toList.length =
         preset.SYNC_COMMITTEE_SIZE.toNat := fun _ _ => Vector.length_toList
@@ -2787,12 +2787,12 @@ theorem seat_union_card (h : Setting config checks g split fin pulled anc counte
     obtain ⟨z, r1, -, alt, -, per, hL⟩ := familyR 0 (Nat.zero_le _)
     rw [hL, ← hLcur]
     exact r1.currentSyncCommittee_eq_of_same_period (by rw [hP]; simpa using per) alt
-      altairF
+      h.altair
   have secondR : 1 ≤ nR → LsR 1 = Lnext := fun one => by
     obtain ⟨z, r1, -, alt, -, per, hL⟩ := familyR 1 one
     rw [hL, ← hLnext]
     exact r1.currentSyncCommittee_eq_nextSyncCommittee_of_next_period
-      h.facts.syncPeriod (by rw [hP]; simpa using per) alt altairF
+      h.facts.syncPeriod (by rw [hP]; simpa using per) alt h.altair
   -- C's committees hold them too
   have firstC : ∃ j ≤ nC, LsC j = Lcur := by
     refine ⟨(getCurrentEpoch split).toNat / P - (getCurrentEpoch fin).toNat / P, by omega, ?_⟩
@@ -2801,9 +2801,9 @@ theorem seat_union_card (h : Setting config checks g split fin pulled anc counte
     rw [hL, ← hLcur]
     rcases Run.prefix_total r1 r2 fromFin tailC cut rfl with ⟨r, -⟩ | ⟨r, -⟩
     · exact (r.currentSyncCommittee_eq_of_same_period
-        (by rw [hP]; simp only; omega) altairF alt).symm
+        (by rw [hP]; simp only; omega) h.altair alt).symm
     · exact r.currentSyncCommittee_eq_of_same_period
-        (by rw [hP]; simp only; omega) alt altairF
+        (by rw [hP]; simp only; omega) alt h.altair
   have secondC : 1 ≤ nR → ∃ j ≤ nC, LsC j = Lnext := fun one => by
     refine ⟨(getCurrentEpoch split).toNat / P - (getCurrentEpoch fin).toNat / P + 1,
       by omega, ?_⟩
@@ -2817,7 +2817,7 @@ theorem seat_union_card (h : Setting config checks g split fin pulled anc counte
       have := Nat.div_le_div_right (c := P) order
       omega
     · exact r.currentSyncCommittee_eq_nextSyncCommittee_of_next_period
-        h.facts.syncPeriod (by rw [hP]; simp only; omega) alt altairF
+        h.facts.syncPeriod (by rw [hP]; simp only; omega) alt h.altair
   -- the positions that hold a key of the committees of each run
   have distinctR : PubkeysDistinct pulled :=
     ((toFin.append fromFin).append tail).pubkeysDistinct h.genesis
@@ -2905,6 +2905,7 @@ theorem seat_union_card (h : Setting config checks g split fin pulled anc counte
 
 They are at most its proposers, its seat holders and its deposit recipients. -/
 private theorem banded_keys_le (h : Setting config checks g split fin pulled anc counted V)
+    (electra : .pectra ≤ fork)
     {x : BeaconState preset fork} (tail : Run config checks ⟨fork, split⟩ ⟨fork, x⟩) (high : ℕ)
     {events : List (BalanceEvent preset)} (replayed : tail.balanceEvents high = .ok events)
     -- A key counts if a block step of the run nets it a rise.
@@ -2946,7 +2947,7 @@ private theorem banded_keys_le (h : Setting config checks g split fin pulled anc
     (y := ⟨fork, x⟩) h.early (Internal.Setting.delay h) high
     ((getCurrentEpoch x).toNat / max 1 preset.EPOCHS_PER_SYNC_COMMITTEE_PERIOD.toNat -
       (getCurrentEpoch split).toNat / max 1 preset.EPOCHS_PER_SYNC_COMMITTEE_PERIOD.toNat)
-    shared tail h.electra periods
+    shared tail electra periods
   have cardD' : D.card ≤ preset.MAX_PENDING_DEPOSITS_PER_EPOCH.toNat *
       ((getCurrentEpoch x).toNat - (getCurrentEpoch split).toNat) := cardD
   have subset : keys ⊆ B ∪ S ∪ D := fun i member => by
@@ -2985,6 +2986,7 @@ private theorem banded_keys_le (h : Setting config checks g split fin pulled anc
 
 They are at most its proposers, its seat holders and its deposit recipients. -/
 theorem credited_keys_le (h : Setting config checks g split fin pulled anc counted V)
+    (electra : .pectra ≤ fork)
     {x : BeaconState preset fork} (tail : Run config checks ⟨fork, split⟩ ⟨fork, x⟩) (high : ℕ) :
     ((Finset.range x.validators.data.size).filter fun i =>
         0 < Internal.grossScan i high tail +
@@ -2997,7 +2999,7 @@ theorem credited_keys_le (h : Setting config checks g split fin pulled anc count
             (getCurrentEpoch split).toNat / max 1 preset.EPOCHS_PER_SYNC_COMMITTEE_PERIOD.toNat +
               1) := by
   obtain ⟨events, replayed⟩ := tail.balanceEvents_ok h.early high
-  exact banded_keys_le h tail high replayed _ fun i member => by
+  exact banded_keys_le h electra tail high replayed _ fun i member => by
     have pos := (Finset.mem_filter.mp member).2
     omega
 
