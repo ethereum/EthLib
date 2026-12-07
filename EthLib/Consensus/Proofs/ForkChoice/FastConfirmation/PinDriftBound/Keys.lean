@@ -919,7 +919,7 @@ theorem epochRewards_le {m n : ForkedBeaconState preset}
 
 /-- A step raises the balance of a key by at most the credits of its events. -/
 theorem step_balance_le_events {m n : ForkedBeaconState preset}
-    (step : Step config checks m n) (_early : n.fork < .glamsterdam) (i : ℕ)
+    (step : Step config checks m n) (i : ℕ)
     {events : List (BalanceEvent preset)} (ok : step.balanceEvents = .ok events) :
     actualBalanceAt n i ≤ actualBalanceAt m i + (events.map (PinDrift.Internal.keyCredit i)).sum :=
       by
@@ -948,7 +948,7 @@ theorem step_balance_le {m n : ForkedBeaconState preset} (step : Step config che
   | slot oks =>
     obtain ⟨events, ok⟩ := (Step.slot oks : Step config checks m n).balanceEvents_ok early
     have base := PinDrift.Internal.step_balance_le_events (Step.slot oks : Step config checks m n)
-      early i ok
+      i ok
     simp only [PinDrift.Internal.epochRewards, PinDrift.Internal.stepNet,
       PinDrift.Internal.stepCredit, ok, Except.toOption, Option.getD_some] at base ⊢
     have split := List.sum_map_filter_add_sum_map_filter_not
