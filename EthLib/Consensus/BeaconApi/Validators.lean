@@ -14,7 +14,9 @@ A builder has one of three statuses: pending, active, exited.
 
 The [API types] give each condition.
 
-Two conditions here are narrower, and SOUNDNESS.md records both.
+Two conditions here are narrower than those of the schema.
+
+SOUNDNESS.md records the conditions of the schema beside them.
 
 SOUNDNESS.md records the points that the source leaves open.
 
@@ -101,7 +103,9 @@ Each condition is the condition of its group, with the condition inside the grou
 def Holds (status : ValidatorStatus) (validator : Validator) (balance : Gwei) (epoch : Epoch) :
     Prop :=
   match status with
-  -- The schema gives each condition, and they are not disjoint.
+  -- The schema gives each condition.
+  --
+  -- The conditions of the schema are not disjoint.
   --
   -- Two are narrower here.
   --
