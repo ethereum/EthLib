@@ -17,6 +17,8 @@ A new validator has no exit epoch.
 
 An exit is only assigned to a validator whose activation epoch has passed.
 
+A slashed validator has an assigned activation epoch, and that epoch has passed.
+
 An activation is only assigned to a validator whose exit is not yet assigned.
 
 An activation is only assigned to a validator that is eligible by the finalized epoch.
@@ -90,11 +92,16 @@ After that, every validator that is not slashed meets the delay bound. -/
 private def ExitUpper (config : Config) (s : BeaconState preset fork) : Prop :=
   ∀ v ∈ s.validators.data, Upper config v
 
-/-- An assigned exit comes from a validator whose activation epoch the epoch has reached. -/
-private def Reached (epoch : Epoch) (v : Validator) : Prop :=
-  v.exitEpoch ≠ FAR_FUTURE_EPOCH → v.activationEpoch ≤ epoch
+/-- An assigned exit comes from a validator whose activation epoch the epoch has reached.
 
-/-- Every validator with an assigned exit has reached its activation epoch. -/
+A slashed validator has an assigned activation epoch that the epoch has reached. -/
+private def Reached (epoch : Epoch) (v : Validator) : Prop :=
+  (v.exitEpoch ≠ FAR_FUTURE_EPOCH → v.activationEpoch ≤ epoch) ∧
+    (v.slashed = true → v.activationEpoch ≤ epoch ∧ v.activationEpoch ≠ FAR_FUTURE_EPOCH)
+
+/-- Every validator with an assigned exit has reached its activation epoch.
+
+So has every slashed validator, whose activation epoch is assigned. -/
 private def Activated (s : BeaconState preset fork) : Prop :=
   ∀ v ∈ s.validators.data, Reached (getCurrentEpoch s) v
 
@@ -167,7 +174,9 @@ private theorem of_data_le {g : Fork} {t : BeaconState preset g}
     fun h v member => h v (same ▸ member), finalized,
     fun h v member assigned => UInt64.le_trans (h v (same ▸ member) assigned) finalized,
     fun h v member => h v (same ▸ member),
-    fun _ h v member assigned => UInt64.le_trans (h v (same ▸ member) assigned) epoch⟩
+    fun _ h v member => ⟨fun assigned => UInt64.le_trans ((h v (same ▸ member)).1 assigned) epoch,
+      fun slashed => ⟨UInt64.le_trans ((h v (same ▸ member)).2 slashed).1 epoch,
+        ((h v (same ▸ member)).2 slashed).2⟩⟩⟩
 
 private theorem of_data {g : Fork} {t : BeaconState preset g}
     (same : t.validators.data = state.validators.data := by rfl)
@@ -231,7 +240,8 @@ private theorem append {v : Validator}
     (pending : v.exitEpoch = FAR_FUTURE_EPOCH) (unassigned : v.activationEpoch = FAR_FUTURE_EPOCH)
     (finalized : after.finalizedCheckpoint = state.finalizedCheckpoint)
     (slot : after.slot = state.slot)
-    (unwithdrawable : v.withdrawableEpoch = FAR_FUTURE_EPOCH := by rfl) :
+    (unwithdrawable : v.withdrawableEpoch = FAR_FUTURE_EPOCH := by rfl)
+    (unslashed : v.slashed = false := by rfl) :
     Kept config state after := by
   refine ⟨fun h w member => ?_, fun h w member => ?_, fun h w member => ?_,
     by rw [finalized]; exact UInt64.le_refl _, fun h w member => ?_, fun h w member => ?_,
@@ -249,7 +259,7 @@ private theorem append {v : Validator}
   · exact ⟨fun _ => unwithdrawable, fun _ assigned => absurd pending assigned⟩
   · have : getCurrentEpoch after = getCurrentEpoch state := by simp only [getCurrentEpoch, slot]
     rw [this]; exact h w member
-  · exact fun assigned => absurd pending assigned
+  · exact ⟨fun assigned => absurd pending assigned, fun slashed => by simp [unslashed] at slashed⟩
 
 private theorem initiateValidatorExit {i : ValidatorIndex} {v : Validator}
     (found : getValidator state i = .ok v)
@@ -296,10 +306,10 @@ private theorem initiateValidatorExit {i : ValidatorIndex} {v : Validator}
           · dsimp only at *
             omega)
         -- The new exit starts from a validator that the epoch has reached.
-        (fun _ _ _ => by
+        (fun _ held => ⟨fun _ => by
           subst equal
           simp only [getCurrentEpoch, (frame_exitQueue queue).slot]
-          exact assigned)
+          exact assigned, held.2⟩)
 
 private theorem increaseBalance {i : ValidatorIndex} {amount : Gwei}
     (ok : Consensus.increaseBalance state i amount = .ok after) :
@@ -313,13 +323,31 @@ private theorem decreaseBalance {i : ValidatorIndex} {amount : Gwei}
   of_data (congrArg (·.data) (decreaseBalance_validators ok)) (frame_decreaseBalance ok).finalized
     (frame_decreaseBalance ok).slot
 
+/-- Starting an exit keeps the activation epoch of the exiting validator. -/
+private theorem initiateValidatorExit_activation {i : ValidatorIndex} {v w : Validator}
+    (found : getValidator state i = .ok v)
+    (ok : Consensus.initiateValidatorExit config state i = .ok after)
+    (read : getValidator after i = .ok w) : w.activationEpoch = v.activationEpoch := by
+  obtain ⟨old, first, ⟨_, rfl⟩ | ⟨_, _, _, _, _, _, set⟩⟩ := initiateValidatorExit_ok ok
+  · rw [found] at read
+    cases read
+    rfl
+  · obtain rfl := Except.ok.inj (first.symm.trans found)
+    obtain rfl := Except.ok.inj ((getValidator_setValidator_self set).symm.trans read)
+    rfl
+
 private theorem slashValidator {i : ValidatorIndex} {v : Validator}
     {whistleblower : Option ValidatorIndex}
     (found : getValidator state i = .ok v)
     (assigned : v.activationEpoch ≤ getCurrentEpoch state)
+    (finite : v.activationEpoch ≠ FAR_FUTURE_EPOCH)
     (ok : Consensus.slashValidator config state i whistleblower = .ok after) :
     Kept config state after := by
   obtain ⟨run, rfl⟩ := slashValidator_ok ok
+  -- The slashed validator keeps the activation epoch it had before its exit.
+  have same := initiateValidatorExit_activation found run.exitedOk run.validatorOk
+  have epoch : getCurrentEpoch run.exited = getCurrentEpoch state := by
+    simp only [getCurrentEpoch, (frame_initiateValidatorExit run.exitedOk).slot]
   have first := (initiateValidatorExit found assigned run.exitedOk).trans
     (setValidator (config := config) run.validatorOk run.markedOk (fun h => h) (fun h assigned => by
       -- Slashing only raises the withdrawable epoch.
@@ -335,7 +363,8 @@ private theorem slashValidator {i : ValidatorIndex} {v : Validator}
         · exact UInt64.le_antisymm (far_max _) (by assumption)
         · rfl,
         -- The slashed validator is out of reach of the bound.
-        fun unslashed => by simp at unslashed⟩))
+        fun unslashed => by simp at unslashed⟩)
+      (fun _ held => ⟨held.1, fun _ => ⟨by rw [epoch]; exact same ▸ assigned, same ▸ finite⟩⟩))
   have second := (of_data (config := config) (state := run.marked)
     (t := { run.marked with slashings := run.slashings })).trans
     ((decreaseBalance run.loweredOk).trans
@@ -349,17 +378,16 @@ private theorem processProposerSlashing {slashing : ProposerSlashing}
     Kept config state after := by
   obtain ⟨run, -⟩ := processProposerSlashing_steps ok
   exact slashValidator run.proposerOk (activationLe_of_slashable run.slashable)
-    (slashValidator_of_processProposerSlashing ok)
+    (Internal.assigned_of_slashable run.slashable) (slashValidator_of_processProposerSlashing ok)
 
 private theorem slashIfSlashable {step next : BeaconState preset fork × Bool}
     {index : ValidatorIndex} (ok : Consensus.slashIfSlashable config step index = .ok next) :
     Kept config step.1 next.1 := by
   obtain ⟨state, slashedAny⟩ := step
   obtain ⟨run, rfl⟩ := slashIfSlashable_steps ok
-  refine run.result_of slashedAny (refl _) fun _ slashable slashed => ?_
-  apply slashValidator run.validatorOk ?_ slashed
-  simp only [isSlashableValidator, Bool.and_eq_true, decide_eq_true_eq] at slashable
-  exact slashable.1.2
+  refine run.result_of slashedAny (refl _) fun _ slashable slashed =>
+    slashValidator run.validatorOk (activationLe_of_slashable slashable)
+      (Internal.assigned_of_slashable slashable) slashed
 
 private theorem processAttesterSlashing {slashing : AttesterSlashing preset fork}
     (ok : Consensus.processAttesterSlashing config checks state slashing = .ok after) :
@@ -481,7 +509,7 @@ private theorem queueConsolidation {electra : .pectra ≤ fork}
         · dsimp only at *
           omega)
       -- The source's new exit starts from a validator that the epoch has reached.
-      (fun _ _ _ => assigned)).trans of_data
+      (fun _ held => ⟨fun _ => assigned, held.2⟩)).trans of_data
 
 private theorem processConsolidationRequest {electra : .pectra ≤ fork}
     {request : ConsolidationRequest}
@@ -529,7 +557,9 @@ private theorem activateAtGenesis {index : Nat}
   apply setValidatorAt found set (uppers := by split <;> exact id)
     (reaches := by
       split
-      · intro _ _ _; change (0 : UInt64) ≤ _; exact UInt64.zero_le
+      · intro _ _
+        have zero : (0 : UInt64) ≤ getCurrentEpoch state := UInt64.zero_le
+        exact ⟨fun _ => zero, fun _ => ⟨zero, show GENESIS_EPOCH ≠ FAR_FUTURE_EPOCH by decide⟩⟩
       · exact fun _ => id)
   · split
     · intro _; change (0 : UInt64) ≤ _; exact UInt64.zero_le
@@ -574,7 +604,7 @@ private theorem updateRegistryEntry {index : Nat}
     (by simpa only [Delayed, epochs.2.1, epochs.2.2.1] using id)
     (by simpa only [Gap, epochs.1, epochs.2.1] using id) eligibles
     (by simpa only [Upper, epochs.2.1, epochs.2.2.1, epochs.2.2.2] using id)
-    (by simpa only [Reached, epochs.1, epochs.2.1] using fun _ => id)
+    (by simpa only [Reached, epochs.1, epochs.2.1, epochs.2.2.2] using fun _ => id)
   split at ok
   · rename_i active
     simp only [bind_ok_iff, liftAccessor_ok] at ok
@@ -609,8 +639,10 @@ private theorem updateRegistryEntryElectra {epoch : Epoch} {index : Nat}
     exact activationLe_of_active active.1
   split at ok
   · rename_i eligible
-    apply setValidatorAt found (liftAccessor_ok.mp ok) _ id _ _ (reaches := fun gap _ assigned =>
-      absurd (gap_far gap (activationEpoch_of_isEligibleForActivation eligible)) assigned)
+    have far := activationEpoch_of_isEligibleForActivation eligible
+    apply setValidatorAt found (liftAccessor_ok.mp ok) _ id _ _ (reaches := fun gap held =>
+      ⟨fun assigned => absurd (gap_far gap far) assigned,
+        fun slashed => absurd far (held.2 slashed).2⟩)
     · intro h
       change epoch ≤ v.exitEpoch
       rw [exit_pending h (activationEpoch_of_isEligibleForActivation eligible)]
@@ -644,7 +676,8 @@ private theorem foldActivateValidator :
       rw [exit_pending h farOld]
       exact far_max _) id (fun gap assigned =>
         absurd (gap_far gap farOld) assigned) (fun _ _ => by subst equal; exact low)
-      (reaches := fun gap _ assigned => absurd (gap_far gap farOld) assigned)
+      (reaches := fun gap held => ⟨fun assigned => absurd (gap_far gap farOld) assigned,
+        fun slashed => absurd farOld (held.2 slashed).2⟩)
     refine kept.trans (foldActivateValidator restUnique (fun other member => ?_) tail)
     have distinct : other ≠ index := fun same => absent (same ▸ member)
     obtain ⟨w, read, pending, lower⟩ := eligible other (List.mem_cons_of_mem _ member)
@@ -1071,7 +1104,16 @@ theorem Run.exit_activated {first last : ForkedBeaconState preset}
     ∀ (i : Nat) (v : Validator), last.state.validators.data[i]? = some v →
       v.exitEpoch ≠ FAR_FUTURE_EPOCH → v.activationEpoch ≤ getCurrentEpoch last.state := by
   intro i v found
-  exact (run.activationExitDelay genesis).2.2.2.2.2 v (Array.mem_of_getElem? found)
+  exact ((run.activationExitDelay genesis).2.2.2.2.2 v (Array.mem_of_getElem? found)).1
+
+/-- From genesis, a slashed validator has an assigned activation epoch at or before the epoch. -/
+theorem Run.slashed_activated {first last : ForkedBeaconState preset}
+    (run : Run config checks first last)
+    (genesis : Genesis (config := config) (checks := checks) first) :
+    ∀ (i : Nat) (v : Validator), last.state.validators.data[i]? = some v → v.slashed = true →
+      v.activationEpoch ≤ getCurrentEpoch last.state ∧ v.activationEpoch ≠ FAR_FUTURE_EPOCH := by
+  intro i v found
+  exact ((run.activationExitDelay genesis).2.2.2.2.2 v (Array.mem_of_getElem? found)).2
 
 /-- From genesis, a validator with an assigned activation was eligible by the finalized epoch. -/
 theorem Run.eligibility_le_finalized {first last : ForkedBeaconState preset}

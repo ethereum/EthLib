@@ -2217,6 +2217,12 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, `Run.slashed_activation_assigned` (`Consensus/Proofs/Transition/SlashedExit.lean`) keeps only the run, the genesis, the validator read and its slashed flag: a slashing requires a slashable validator, whose activation epoch is assigned, and no step unassigns it.
+  It drops its cap order, aligned balances, pre-Gloas fork and finite epoch hypotheses.
+  `Run.slashed_activated` (new, `ActivationExitOrder.lean`) gives a slashed validator an assigned activation epoch no later than the current epoch, at every fork.
+  `newly_slashed_count_le` (`Consensus/Proofs/DirectSafety/Apriori/Ceiling.lean`) drops its aligned balances, pre-Gloas fork and finite epoch hypotheses.
+  `Internal.assigned_of_slashable` moves from `ValidatorStep.lean` to `ActiveKept.lean` and is now public.
+
 - In Lean, `Step.balanceChain` (`Consensus/Proofs/DirectSafety/IntervalFunding.lean`) drops its hypothesis that the fork is before Gloas: from Gloas the events of a block run in order from the payload of the parent, and those of a slot pass the builder payments, which keep the balances.
   `coverage_run`, `balance_le_add_balanceDrop` and `balance_le_add_balanceRise` (same file) and `Run.balanceEvents_conserved` (`ConsolidationPool.lean`) drop the same hypothesis.
   `step_linked_any_fork` (new, `IntervalBounds.lean`) links the events of a step at every fork; `step_linked` keeps its statement and follows from it.

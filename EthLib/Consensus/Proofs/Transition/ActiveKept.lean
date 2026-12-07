@@ -146,6 +146,17 @@ theorem assigned_of_active {v : Validator} {epoch : Epoch}
   change (2 ^ 64 - 1 : Nat) < v.exitEpoch.toNat at less
   omega
 
+/-- A slashable validator's activation is before the far-future epoch. -/
+theorem assigned_of_slashable {v : Validator} {epoch : Epoch}
+    (slashable : isSlashableValidator v epoch = true) : v.activationEpoch ≠ FAR_FUTURE_EPOCH := by
+  simp only [isSlashableValidator, Bool.and_eq_true, decide_eq_true_eq] at slashable
+  intro far
+  have less := UInt64.lt_iff_toNat_lt.mp (UInt64.lt_of_le_of_lt slashable.1.2 slashable.2)
+  rw [far] at less
+  have bound := v.withdrawableEpoch.toNat_lt
+  change (2 ^ 64 - 1 : Nat) < v.withdrawableEpoch.toNat at less
+  omega
+
 end Internal
 
 /-- A slashable validator was activated at or before the epoch. -/
