@@ -259,6 +259,8 @@ The payload of the parent runs first, as one stage charged with the excess of it
 
 The withdrawals and the bid form one stage, whose withdrawals run only after a full parent.
 
+The vote on the deposit contract runs only before Heze.
+
 The operations follow the Gloas list.
 -/
 def gloasBlockBalanceReplay {fork : Fork} (gloas : .glamsterdam ≤ fork)
