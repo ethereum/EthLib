@@ -278,21 +278,9 @@ private theorem proveClaim_error_call {blockEnv : BlockEnvironment fork} {env : 
         message.blockEnv = blockEnv ∧ message.txEnv.gasPrice = gasPrice ∧
         processMessage fork message (run.state.recordAccountRead (env.tx.resolveTarget frame))
           substate meter held = .error e := by
-  unfold proveClaim at h
-  generalize frame.resolveClaim (Base.U256.fromBeBytes env.signatureHash) = claim at h
-  obtain ⟨key, msg, proof⟩ := claim
-  simp only [bind, Except.bind, pure, Except.pure] at h
-  repeat' split at h
-  all_goals try (cases h; done)
-  -- The code of the verifier is missing.
-  · next _ _ _ hget =>
-      cases h
-      obtain ⟨se, -, rfl⟩ := Base.mapError_eq_error_iff.mp hget
-      exact .inl ⟨se, rfl⟩
-  -- The call of the verifier aborts.
-  · next _ _ _ _ _ _ _ hrun =>
-      cases h
-      exact .inr ⟨_, _, _, _, rfl, rfl, hrun⟩
+  rcases proveClaim_error h with ⟨se, -, rfl⟩ | ⟨_, -, -, hrun⟩
+  · exact .inl ⟨se, rfl⟩
+  · exact .inr ⟨_, _, _, _, rfl, rfl, hrun⟩
 
 /-- A frame transaction aborts only with an error of the state.
 

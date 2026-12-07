@@ -6,7 +6,7 @@ public import EthLib.Execution.Proofs.Evm.Padding.State
 public import EthLib.Execution.Proofs.Evm.Padding.Messages
 
 /-!
-# Proofs: every instruction but CODESIZE runs the same on code with the same bytes
+# Proofs: every instruction but CODESIZE and SETCODEFROM runs the same on code with the same bytes
 
 An instruction that gives the next frame keeps the code, so its frame has the other code.
 
@@ -21,9 +21,16 @@ open EthLib.Base (Fork)
 
 variable {fork : Fork} {Meter : Type} [GasMeter Meter]
 
-/-- Each instruction that gives the next frame, but CODESIZE, runs the same on the same bytes. -/
+/-- Each instruction that gives the next frame runs the same on the same bytes.
+
+CODESIZE and SETCODEFROM are the exceptions.
+
+SETCODEFROM compares the hash of the code of the frame with the hash that its account owns.
+
+Zero bytes after the code change that hash, so the check may fail on the padded code only. -/
 theorem instruction_swapsCode {op : Op} {run : Evm fork Meter → Except EvmError (Evm fork Meter)}
-    (hrun : instruction fork op = some run) (hsize : op ≠ .codesize) : SwapsCode run := by
+    (hrun : instruction fork op = some run) (hsize : op ≠ .codesize)
+    (hcode : op ≠ .setcodefrom) : SwapsCode run := by
   unfold instruction at hrun
   rcases orElse_eq_some hrun with hf | hrun
   · exact stackOnlyStep_swapsCode hf
@@ -47,7 +54,8 @@ theorem instruction_swapsCode {op : Op} {run : Evm fork Meter → Except EvmErro
   · exact selfdestructOpStep_swapsCode hf
   rcases orElse_eq_some hrun with hf | hf
   · exact frameStep_swapsCode hf
-  · exact setcodefromOpStep_swapsCode hf
+  · cases op <;> simp only [setcodefromOpStep, Option.some.injEq, reduceCtorEq] at hf
+    exact absurd rfl hcode
 
 omit [GasMeter Meter] in
 /-- A run that swaps the code, run on its own code, keeps the code of each frame it gives. -/

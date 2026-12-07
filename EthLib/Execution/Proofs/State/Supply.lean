@@ -258,12 +258,36 @@ theorem supply_incrementNonce {fork : Fork} {tx tx' : TransactionState} {address
   supply_modifyState_of_balance_eq (fun _ hf => by cases hf; rfl) h
 
 /-- An adoption of code keeps the supply. -/
-theorem supply_adoptCode {fork : Fork} {tx tx' : TransactionState} {address : Address}
-    {codeHash : Hash32} (h : tx.adoptCode fork address codeHash = .ok tx') :
-    tx'.supply = tx.supply := by
-  obtain ⟨mid, hmid, rfl⟩ := adoptCode_eq_ok h
-  have := supply_modifyState_of_balance_eq (fun _ hf => by cases hf; rfl) hmid
-  exact this
+theorem supply_adoptCode (tx : TransactionState) (address : Address) (codeHash : Hash32) :
+    (tx.adoptCode address codeHash).supply = tx.supply := by
+  refine supply_eq_of_balanceOf fun other => ?_
+  unfold balanceOf
+  by_cases hne : other = address
+  · subst hne
+    unfold getAccount
+    rw [getAccountOptional_adoptCode_self]
+    cases tx.getAccountOptional other <;> rfl
+  · unfold getAccount
+    rw [getAccountOptional_adoptCode_of_ne tx codeHash hne]
+
+/-- A pending code hash keeps the supply. -/
+theorem supply_setPendingCode (tx : TransactionState) (address : Address) (codeHash : Hash32) :
+    (tx.setPendingCode address codeHash).supply = tx.supply := rfl
+
+/-- The write of the pending code hash of one address keeps the supply. -/
+theorem supply_writePendingCodeOf (tx : TransactionState) (address : Address) :
+    (tx.writePendingCodeOf address).supply = tx.supply := by
+  unfold writePendingCodeOf
+  split
+  · exact supply_adoptCode tx address _
+  · rfl
+
+/-- The write of every pending code hash keeps the supply. -/
+theorem supply_writePendingCode (fork : Fork) (tx : TransactionState) :
+    (tx.writePendingCode fork).supply = tx.supply :=
+  writePendingCode_induction (P := fun t => t.supply = tx.supply) fork rfl
+    (fun t address codeHash _ ht => (supply_adoptCode t address codeHash).trans ht)
+    (fun _ ht => ht)
 
 /-- A new code keeps the supply. -/
 theorem supply_setCode {fork : Fork} {tx tx' : TransactionState} {address : Address}

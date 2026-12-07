@@ -148,12 +148,12 @@ theorem spec_end {S : TransactionState} {ss : Substate} {M : ByteArray} {g : Nat
   have hscale := one_le_storageGasScale fork
   tail_step
   tail_step
-  refine sstore_then (Nat.le_trans (by decide) hfork) (by tail_code) (by tail_code) hstatic hacc
-    (by omega) fun S₁ hw₁ hacc₁ g₁ ss₁ hg₁ _ => ?_
+  refine sstore_then_pending (Nat.le_trans (by decide) hfork) (by tail_code) (by tail_code)
+    hstatic hacc (by omega) fun S₁ hw₁ hp₁ hacc₁ g₁ ss₁ hg₁ _ => ?_
   tail_step
   tail_step
-  refine sstore_then (Nat.le_trans (by decide) hfork) (by tail_code) (by tail_code) hstatic hacc₁
-    (by omega) fun S₂ hw₂ _ g₂ ss₂ hg₂ _ => ?_
+  refine sstore_then_pending (Nat.le_trans (by decide) hfork) (by tail_code) (by tail_code)
+    hstatic hacc₁ (by omega) fun S₂ hw₂ hp₂ _ g₂ ss₂ hg₂ _ => ?_
   tail_step
   tail_step
   tail_step
@@ -162,7 +162,7 @@ theorem spec_end {S : TransactionState} {ss : Substate} {M : ByteArray} {g : Nat
   refine Spec.consequence («return» (by tail_code) (by tail_code)
     (by rw [hle]; exact Nat.zero_le _)) (fun _ h => h) ?_
   rintro evm ⟨-, herr, hout, -, hst, -⟩
-  refine ⟨by simpa using herr, ?_, ?_⟩
+  refine ⟨by simpa using herr, ?_, ?_, fun _ => by rw [hst, hp₂, hp₁]⟩
   · rw [hout, hle]
     dsimp only
     rw [memoryExtend_zero]
@@ -224,8 +224,8 @@ theorem spec_count {S : TransactionState} {ss : Substate} {M : ByteArray} {g p :
       (S.recordStorageRead message.currentTarget (U256.toBeBytes 1#256)) evm →
       Returned message.currentTarget M (mul (BitVec.ofNat 256 size) x).toNat
         (setSlot (setSlot (storageOf S message.currentTarget) 0 v) 1 0) S evm :=
-    fun _ _ ⟨h1, h2, h3⟩ =>
-      ⟨h1, h2, WritesStorage.trans (WritesStorage.recordStorageRead _ _ _ _) h3⟩
+    fun _ _ ⟨h1, h2, h3, h4⟩ =>
+      ⟨h1, h2, WritesStorage.trans (WritesStorage.recordStorageRead _ _ _ _) h3, h4⟩
   by_cases hgt : p + n > target
   · have hz : greaterThan (BitVec.ofNat 256 (p + n)) (BitVec.ofNat 256 target) ≠ 0 := by
       simp [greaterThan, Nat.mod_eq_of_lt hp, Nat.mod_eq_of_lt (by omega : target < 2 ^ 256),
@@ -297,7 +297,8 @@ theorem spec_excess {S : TransactionState} {ss : Substate} {M : ByteArray} {g : 
         (setSlot (setSlot (storageOf S message.currentTarget) 0
           (BitVec.ofNat 256 (newExcess target (storageOf S message.currentTarget 0)
             (storageOf S message.currentTarget 1)))) 1 0) S evm :=
-    fun _ ⟨h1, h2, h3⟩ => ⟨h1, h2, WritesStorage.trans (WritesStorage.recordStorageRead _ _ _ _) h3⟩
+    fun _ ⟨h1, h2, h3, h4⟩ =>
+      ⟨h1, h2, WritesStorage.trans (WritesStorage.recordStorageRead _ _ _ _) h3, h4⟩
   have hw : BitVec.ofNat 256 (2 ^ 256 - 1) = EXCESS_INHIBITOR := rfl
   by_cases hinh : storageOf S message.currentTarget 0 = EXCESS_INHIBITOR
   · have hz : isZero (equal (BitVec.ofNat 256 (2 ^ 256 - 1))
@@ -422,20 +423,20 @@ theorem spec_head {S : TransactionState} {ss : Substate} {M : ByteArray} {g max 
     tail_step
     tail_step
     tail_step
-    refine sstore_then (Nat.le_trans (by decide) hfork) (by tail_code) (by tail_code) hstatic hacc
-      (by omega) fun S₁ hw₁ hacc₁ g₁ ss₁ hg₁ _ => ?_
+    refine sstore_then_pending (Nat.le_trans (by decide) hfork) (by tail_code) (by tail_code)
+      hstatic hacc (by omega) fun S₁ hw₁ hp₁ hacc₁ g₁ ss₁ hg₁ _ => ?_
     tail_step
     tail_step
-    refine sstore_then (Nat.le_trans (by decide) hfork) (by tail_code) (by tail_code) hstatic
-      hacc₁ (by omega) fun S₂ hw₂ hacc₂ g₂ ss₂ hg₂ _ => ?_
+    refine sstore_then_pending (Nat.le_trans (by decide) hfork) (by tail_code) (by tail_code)
+      hstatic hacc₁ (by omega) fun S₂ hw₂ hp₂ hacc₂ g₂ ss₂ hg₂ _ => ?_
     have eF : storageOf S₂ message.currentTarget = setSlot (setSlot r 2 0) 3 0 := by
       rw [funext hw₂.1, funext hw₁.1, hr]
       rfl
     refine Spec.consequence (hc.spec_excess hfork hstatic hpure hacc₂
       (hr0 _ (by rw [eF]; simp [setSlot]) (by rw [eF]; simp [setSlot])) hM (by omega))
       (fun _ h => h) fun evm h => ?_
-    obtain ⟨h1, h2, h3⟩ := h
-    refine ⟨h1, by rw [h2, hmul], ?_⟩
+    obtain ⟨h1, h2, h3, h4⟩ := h
+    refine ⟨h1, by rw [h2, hmul], ?_, fun hf => by rw [h4 hf, hp₂, hp₁]⟩
     have hw := WritesStorage.trans (WritesStorage.trans hw₁ hw₂) h3
     rw [eF, deq_store max target r (setSlot (setSlot r 2 0) 3 0)
       (by rw [hc', ite_eq_left hnt])] at hw
@@ -447,8 +448,8 @@ theorem spec_head {S : TransactionState} {ss : Substate} {M : ByteArray} {g max 
     tail_step
     tail_step
     tail_step
-    refine sstore_then (Nat.le_trans (by decide) hfork) (by tail_code) (by tail_code) hstatic hacc
-      (by omega) fun S₁ hw₁ hacc₁ g₁ ss₁ hg₁ _ => ?_
+    refine sstore_then_pending (Nat.le_trans (by decide) hfork) (by tail_code) (by tail_code)
+      hstatic hacc (by omega) fun S₁ hw₁ hp₁ hacc₁ g₁ ss₁ hg₁ _ => ?_
     tail_step
     refine Triple.seq (hc.jump_to (k := 29) (by decide) hc.dest29 (by tail_code)
       (by tail_code) (by omega)) ?_
@@ -459,8 +460,8 @@ theorem spec_head {S : TransactionState} {ss : Substate} {M : ByteArray} {g max 
     refine Spec.consequence (hc.spec_excess hfork hstatic hpure hacc₁
       (hr0 _ (by rw [eF]; simp [setSlot]) (by rw [eF]; simp [setSlot])) hM (by omega))
       (fun _ h => h) fun evm h => ?_
-    obtain ⟨h1, h2, h3⟩ := h
-    refine ⟨h1, by rw [h2, hmul], ?_⟩
+    obtain ⟨h1, h2, h3, h4⟩ := h
+    refine ⟨h1, by rw [h2, hmul], ?_, fun hf => by rw [h4 hf, hp₁]⟩
     have hw := WritesStorage.trans hw₁ h3
     rw [eF, deq_store max target r (setSlot r 2 (BitVec.ofNat 256 ((r 2).toNat + c)))
       (by rw [hc', ite_eq_right hnt])] at hw

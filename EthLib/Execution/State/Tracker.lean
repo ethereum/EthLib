@@ -141,14 +141,18 @@ structure TransactionState where
 
   A rollback keeps them. -/
   storageReads : Std.ExtTreeMap Address (Std.ExtTreeSet Bytes32)
-  /-- The addresses whose code hash SETCODEFROM set last, from Hegotá.
+  /-- The addresses whose code hash the write of a pending code hash set last, from Hegotá.
 
   A rollback restores them, with the code hashes. -/
   adoptedCode : Std.ExtTreeSet Address
+  /-- The code hash that SETCODEFROM recorded for each address, not yet written, from Hegotá.
+
+  A rollback restores them. -/
+  pendingCode : Std.ExtTreeMap Address Hash32
 
 /-- A transaction with no write yet, in a block. -/
 def TransactionState.ofBlock (block : BlockState) : TransactionState :=
-  ⟨block, ∅, ∅, ∅, ∅, ∅, ∅, ∅, ∅, ∅⟩
+  ⟨block, ∅, ∅, ∅, ∅, ∅, ∅, ∅, ∅, ∅, ∅⟩
 
 namespace TransactionState
 
@@ -428,19 +432,59 @@ def setCode (fork : Fork) (tx : TransactionState) (address : Address) (code : By
   -- `sigma'[a]_c = KEC(b)`.
   tx.modifyState fork address fun account => .ok { account with codeHash := codeHash }
 
+/-- Record a code hash as the pending code hash of an address, in place of any earlier one.
+
+From Hegotá, SETCODEFROM records it, and a later step writes it, by [EIP-8298][eip8298].
+
+[eip8298]: https://github.com/ethereum/EIPs/blob/06f4e92ed06a8a123e39df4e437119583b621e86/EIPS/eip-8298.md#setcodefrom
+-/
+def setPendingCode (tx : TransactionState) (address : Address) (codeHash : Hash32) :
+    TransactionState :=
+  { tx with pendingCode := tx.pendingCode.insert address codeHash }
+
 /-- Point an address to code that the state already holds, by its code hash.
 
-From Hegotá, SETCODEFROM writes only the code hash, and the address joins those that adopted code.
+The address joins those that adopted code, unless the hash is already its code hash.
 
-[EIP-8298][eip8298] adds the instruction.
+That write sets nothing, and no step writes the hash of an address with no account.
 
-[eip8298]: https://github.com/ethereum/EIPs/blob/f4a9f9655ee88ed923ceac6cb6271820477e11c5/EIPS/eip-8298.md#setcodefrom
+[EIP-8298][eip8298] writes a pending code hash so.
+
+[eip8298]: https://github.com/ethereum/EIPs/blob/06f4e92ed06a8a123e39df4e437119583b621e86/EIPS/eip-8298.md#deferred-effect
 -/
-def adoptCode (fork : Fork) (tx : TransactionState) (address : Address) (codeHash : Hash32) :
-    Except StateError TransactionState := do
-  -- `sigma'[a]_c = source.codeHash`, with no new code stored.
-  let tx ← tx.modifyState fork address fun account => .ok { account with codeHash }
-  return { tx with adoptedCode := tx.adoptedCode.insert address }
+def adoptCode (tx : TransactionState) (address : Address) (codeHash : Hash32) :
+    TransactionState :=
+  match tx.getAccountOptional address with
+  | some account =>
+    -- A hash equal to the code hash of the account writes nothing, and is no adoption.
+    if account.codeHash = codeHash then tx
+    -- `sigma'[a]_c = codeHash`, with no new code stored.
+    else { tx.setAccount address (some { account with codeHash }) with
+      adoptedCode := tx.adoptedCode.insert address }
+  -- The account of a pending code hash exists, so this case writes nothing.
+  | none => tx
+
+/-- Write the pending code hash of an address, if it has one, and clear it.
+
+A creation does this for the account it creates, when its init code succeeds. -/
+def writePendingCodeOf (tx : TransactionState) (address : Address) : TransactionState :=
+  match tx.pendingCode[address]? with
+  | some codeHash =>
+    { tx.adoptCode address codeHash with pendingCode := tx.pendingCode.erase address }
+  | none => tx
+
+/-- Write every pending code hash, then clear them all, from Hegotá.
+
+A top-level frame that succeeds does this when it ends.
+
+That is the frame of a transaction, a frame of a frame transaction, or a system call.
+
+The writes come before the deletions of the end of the transaction. -/
+def writePendingCode (fork : Fork) (tx : TransactionState) : TransactionState :=
+  -- Before Hegotá, no code hash is pending.
+  if fork < .hegota then tx else
+  { tx.pendingCode.foldl (fun tx address codeHash => tx.adoptCode address codeHash) tx with
+    pendingCode := ∅ }
 
 /-- Clear the nonce, the code and the storage of an address, and keep its balance.
 

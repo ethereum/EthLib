@@ -71,7 +71,7 @@ theorem stepRules_parent :
   log _ hs _ _ _ := by rw [hs]
   selfdestruct _ _ h := parent_finishSelfdestruct h
   incrementNonce _ _ _ h := TransactionState.parent_incrementNonce h
-  adoptCode _ _ _ _ _ _ h := TransactionState.parent_adoptCode h
+  setPendingCode _ _ _ _ _ := rfl
   incorporate h := by rw [state_incorporateChild]; exact h
 
 /-- A result of a step from `evm` that keeps the block of the state.
@@ -116,11 +116,13 @@ theorem parent_runFrame [LawfulGasMeter Meter] {bound : Nat}
 theorem parent_depositCode {snapshot : TransactionState} {evm after : Evm fork Meter}
     (h : depositCode fork snapshot evm = .ok after) :
     after.state.parent = evm.state.parent := by
-  rcases (depositCode_cases h).2.2 with hs | hs | hs
+  rcases (depositCode_cases h).2.2 with hs | hs | hs | hs
   · rw [hs]
     rfl
   · rw [hs]
   · exact TransactionState.parent_setCode hs
+  · rw [hs]
+    exact TransactionState.parent_writePendingCodeOf _ _
 
 /-- The state that a message starts its frame from has the block of the state it is sent from. -/
 theorem parent_startState (message : Message fork) (state : TransactionState) :

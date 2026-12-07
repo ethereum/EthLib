@@ -49,7 +49,7 @@ theorem stepRules_toDeleteLe : StepRules fork (ToDeleteLe (fork := fork) (Meter 
     · exact Std.ExtTreeSet.mem_insert.mpr (.inr hx)
     · exact hx
   incrementNonce _ _ _ _ _ hx := hx
-  adoptCode _ _ _ _ _ _ _ _ hx := hx
+  setPendingCode _ _ _ _ _ _ hx := hx
   incorporate _ _ hx := mem_accountsToDelete_incorporateChild.mpr (.inl hx)
 
 /-- A successful APPROVE keeps every account to delete. -/

@@ -234,6 +234,25 @@ theorem selfdestructStep_fails {evm : Evm fork Meter} {e : EvmError}
     (recordAccountRead_moves _ (Base.toAddressMasked word))
   exact .of_aborts m (by omega) (keepReads_eq_error.mp h).2
 
+omit [GasMeter Meter] [LawfulGasMeter Meter] in
+/-- A failed check of the own code aborts the whole execution. -/
+theorem runsOwnCode_error_aborts {evm : Evm fork Meter} {e : EvmError}
+    (h : runsOwnCode evm = .error e) : e.aborts = true := by
+  unfold runsOwnCode at h
+  dsimp only at h
+  split at h
+  · cases h
+  rcases Base.bind_eq_error h with h | ⟨_, -, h⟩
+  · cases hg : evm.state.getCode (evm.state.getAccount evm.message.currentTarget).codeHash with
+    | error e' =>
+      rw [hg] at h
+      cases h
+      rfl
+    | ok code =>
+      rw [hg] at h
+      cases h
+  · split at h <;> cases h
+
 /-- SETCODEFROM fails by its tables. -/
 theorem setcodefromStep_fails {evm : Evm fork Meter} {e : EvmError}
     (h : setcodefromStep fork evm = .error e) : FailsByTables 1 1 evm e := by
@@ -252,10 +271,26 @@ theorem setcodefromStep_fails {evm : Evm fork Meter} {e : EvmError}
   rcases Base.bind_eq_error h with h | ⟨⟨word, e1⟩, h1, h⟩
   · exact .pop (.refl _) h
   dsimp only at h
+  -- The own-code check reads the account after the pop; it halts the frame or aborts the run.
+  rcases Base.bind_eq_error h with h | ⟨⟨own, e1'⟩, h0, h⟩
+  · exact .of_aborts (popWord_moves h1) (by omega) (runsOwnCode_error_aborts h)
+  dsimp only at h
+  -- Only an abort escapes the halt that keeps the reads.
+  obtain ⟨h, ha⟩ := keepReads_eq_error.mp h
+  cases own
+  · simp [throw, throwThe, MonadExceptOf.throw, bind, Except.bind] at h
+    subst h
+    cases ha
   rcases Base.bind_eq_error h with h | ⟨_, h2, h⟩
   · rw [chargeGas_eq_error h]
     exact .outOfGas
-  have m := (((popWord_moves h1).trans (accessAddress_moves e1 (Base.toAddressMasked word))).trans
+  -- The check keeps everything but the account reads.
+  have mo : Moves 0 0 0 e1 e1' := by
+    rcases runsOwnCode_frame h0 with rfl | ⟨d, rfl⟩
+    · exact .of_eq rfl rfl rfl rfl
+    · exact recordAccountRead_moves _ d
+  have m := ((((popWord_moves h1).trans mo).trans
+    (accessAddress_moves e1' (Base.toAddressMasked word))).trans
     (chargeGas_moves h2)).trans (recordAccountRead_moves _ (Base.toAddressMasked word))
   exact .of_aborts m (by omega) (keepReads_eq_error.mp h).2
 

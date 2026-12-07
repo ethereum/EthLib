@@ -69,6 +69,49 @@ theorem sameOutside_setAccount (tx : TransactionState) (address : Address)
     ⟨getAccountOptional_setAccount_of_ne tx account (by simpa using hmem), fun _ => rfl,
       fun _ => rfl⟩
 
+/-- An adoption of code touches the address it names only. -/
+theorem sameOutside_adoptCode (tx : TransactionState) (address : Address) (codeHash : Hash32) :
+    SameOutside [address] tx (tx.adoptCode address codeHash) := by
+  rcases adoptCode_cases tx address codeHash with h | ⟨_, -, -, h⟩
+  · rw [h]
+    exact SameOutside.refl _ tx
+  · rw [h]
+    exact fun other hmem =>
+      ⟨getAccountOptional_setAccount_of_ne tx _ (by simpa using hmem), fun _ => rfl,
+        fun _ => rfl⟩
+
+/-- Recording a pending code hash touches no address. -/
+theorem sameOutside_setPendingCode (tx : TransactionState) (address : Address)
+    (codeHash : Hash32) : SameOutside [] tx (tx.setPendingCode address codeHash) :=
+  SameOutside.refl _ tx
+
+/-- Writing the pending code hash of an address touches that address only. -/
+theorem sameOutside_writePendingCodeOf (tx : TransactionState) (address : Address) :
+    SameOutside [address] tx (tx.writePendingCodeOf address) := by
+  unfold writePendingCodeOf
+  split
+  · exact fun other hmem => sameOutside_adoptCode tx address _ other hmem
+  · exact SameOutside.refl _ tx
+
+/-- Writing the pending code hashes touches the addresses that have one only. -/
+theorem sameOutside_writePendingCode (fork : Fork) (tx : TransactionState) :
+    SameOutside (tx.pendingCode.toList.map (·.1)) tx (tx.writePendingCode fork) := by
+  unfold writePendingCode
+  split
+  · exact SameOutside.refl _ tx
+  · rw [Std.ExtTreeMap.foldl_eq_foldl_toList]
+    suffices ∀ (l : List (Address × Hash32)) (t : TransactionState),
+        SameOutside (l.map (·.1)) t (l.foldl (fun t p => t.adoptCode p.1 p.2) t) by
+      intro other hmem
+      exact (this tx.pendingCode.toList tx other hmem)
+    intro l
+    induction l with
+    | nil => exact fun t => SameOutside.refl _ t
+    | cons p l ih =>
+      intro t
+      have := (sameOutside_adoptCode t p.1 p.2).trans (ih (t.adoptCode p.1 p.2))
+      exact this.mono (by intro x hx; simpa using hx)
+
 /-- A record of an account read touches no address. -/
 theorem sameOutside_recordAccountRead (tx : TransactionState) (address : Address) :
     SameOutside [] tx (tx.recordAccountRead address) :=
@@ -421,12 +464,24 @@ theorem parent_incrementNonce {fork : Fork} {tx tx' : TransactionState} {address
   parent_modifyState h
 
 /-- An adoption of code keeps the block of the state. -/
-theorem parent_adoptCode {fork : Fork} {tx tx' : TransactionState} {address : Address}
-    {codeHash : Hash32} (h : tx.adoptCode fork address codeHash = .ok tx') :
-    tx'.parent = tx.parent := by
-  obtain ⟨mid, hmid, rfl⟩ := adoptCode_eq_ok h
-  have := parent_modifyState hmid
-  exact this
+theorem parent_adoptCode (tx : TransactionState) (address : Address) (codeHash : Hash32) :
+    (tx.adoptCode address codeHash).parent = tx.parent :=
+  (adoptCode_fields tx address codeHash).1
+
+/-- Recording a pending code hash keeps the block of the state. -/
+theorem parent_setPendingCode (tx : TransactionState) (address : Address) (codeHash : Hash32) :
+    (tx.setPendingCode address codeHash).parent = tx.parent :=
+  rfl
+
+/-- Writing the pending code hash of an address keeps the block of the state. -/
+theorem parent_writePendingCodeOf (tx : TransactionState) (address : Address) :
+    (tx.writePendingCodeOf address).parent = tx.parent :=
+  (writePendingCodeOf_fields tx address).1
+
+/-- Writing the pending code hashes keeps the block of the state. -/
+theorem parent_writePendingCode (fork : Fork) (tx : TransactionState) :
+    (tx.writePendingCode fork).parent = tx.parent :=
+  (writePendingCode_fields fork tx).1
 
 /-- A successful write of the code of an address keeps the block of the state. -/
 theorem parent_setCode {fork : Fork} {tx tx' : TransactionState} {address : Address}

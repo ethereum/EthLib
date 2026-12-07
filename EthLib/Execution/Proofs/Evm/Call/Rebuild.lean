@@ -90,7 +90,7 @@ The code that it then holds does not start with 0xef, so it is no indicator.
 
 An authorization keeps the property from Hegotá when no stored code collides with its indicator.
 
-[eip8298]: https://github.com/ethereum/EIPs/blob/f4a9f9655ee88ed923ceac6cb6271820477e11c5/EIPS/eip-8298.md#setcodefrom
+[eip8298]: https://github.com/ethereum/EIPs/blob/06f4e92ed06a8a123e39df4e437119583b621e86/EIPS/eip-8298.md#setcodefrom
 -/
 def DelegationsHaveNonce (fork : Fork) (tx : TransactionState) : Prop :=
   (fork < .hegota → DelegationHashesHaveNonce tx) ∧ (.hegota ≤ fork → DelegationCodesHaveNonce tx)
@@ -936,30 +936,101 @@ theorem RebuildState.setCode {block : BlockState} {tx tx' : TransactionState}
       (fun account hf => by cases hf; exact .inl hnonce)
       (fun account hf h0 => by cases hf; exact absurd h0 (Nat.pos_iff_ne_zero.mp hnonce))
 
+/-- An adoption keeps the property, if the account keeps a nonce or code and holds no indicator.
+
+The adopted hash must rule out an indicator for an account with nonce 0. -/
+private theorem RebuildState.adoptCode_of {block : BlockState} {tx : TransactionState}
+    {address : Address} {codeHash : Hash32} (valid : RebuildState fork block tx)
+    (hkeeps : 1 ≤ (tx.getAccount address).nonce ∨ codeHash ≠ EMPTY_CODE_HASH)
+    (hcode : (tx.getAccount address).nonce = 0 →
+      (fork < .hegota → ∀ code, isValidDelegation code = true → keccak256 code ≠ codeHash) ∧
+      (.hegota ≤ fork →
+        ∃ code, tx.getCode codeHash = .ok code ∧ isValidDelegation code = false)) :
+    RebuildState fork block (tx.adoptCode address codeHash) := by
+  obtain ⟨hp, hsw, hcw, hcr, hcl, -, -, -, -⟩ :=
+    TransactionState.adoptCode_fields tx address codeHash
+  have hother : ∀ other, other ≠ address →
+      (tx.adoptCode address codeHash).getAccount other = tx.getAccount other := by
+    intro other hne
+    unfold TransactionState.getAccount
+    rw [TransactionState.getAccountOptional_adoptCode_of_ne tx codeHash hne]
+  -- The account keeps its nonce, and either keeps its account or takes the hash.
+  have hself : ((tx.adoptCode address codeHash).getAccount address).nonce =
+        (tx.getAccount address).nonce ∧
+      ((tx.adoptCode address codeHash).getAccount address = tx.getAccount address ∨
+        ((tx.adoptCode address codeHash).getAccount address).codeHash = codeHash) := by
+    unfold TransactionState.getAccount
+    rw [TransactionState.getAccountOptional_adoptCode_self]
+    cases tx.getAccountOptional address with
+    | none => exact ⟨rfl, .inl rfl⟩
+    | some account => exact ⟨rfl, .inr rfl⟩
+  -- An adoption stores no code.
+  have hget : ∀ hash, (tx.adoptCode address codeHash).getCode hash = tx.getCode hash := by
+    intro hash
+    simp only [TransactionState.getCode, hcw, hp]
+  refine ⟨⟨hp.trans valid.parent, fun hash code hread => valid.code hash code (hget hash ▸ hread),
+    fun other hnot => ?_, fun other hmem => valid.clears other (hcl ▸ hmem),
+    ⟨fun hfork other code hn hc hv => ?_, fun hfork other hn => ?_⟩⟩,
+    fun other hmem => valid.created other (hcr ▸ hmem)⟩
+  · have hnot' : ¬HasNonceOrCode tx other := by
+      by_cases hne : other = address
+      · subst hne
+        rcases hself.2 with heq | hhash
+        · exact fun hc => hnot ((HasNonceOrCode.congr heq).mpr hc)
+        · exact absurd (by unfold HasNonceOrCode; rw [hself.1, hhash]; exact hkeeps) hnot
+      · exact fun hc => hnot ((HasNonceOrCode.congr (hother other hne)).mpr hc)
+    obtain ⟨hb0, hslot⟩ := valid.plain other hnot'
+    exact ⟨hb0, fun key => hsw ▸ hslot key⟩
+  · by_cases hne : other = address
+    · subst hne
+      rcases hself.2 with heq | hhash
+      · rw [heq] at hn hc ⊢
+        exact valid.delegations.1 hfork other code hn hc hv
+      · rw [hhash]
+        exact (hcode (hself.1 ▸ hn)).1 hfork code hv
+    · rw [hother other hne] at hn hc ⊢
+      exact valid.delegations.1 hfork other code hn hc hv
+  · rw [hget]
+    by_cases hne : other = address
+    · subst hne
+      rcases hself.2 with heq | hhash
+      · rw [heq] at hn ⊢
+        exact valid.delegations.2 hfork other hn
+      · rw [hhash]
+        exact (hcode (hself.1 ▸ hn)).2 hfork
+    · rw [hother other hne] at hn ⊢
+      exact valid.delegations.2 hfork other hn
+
 /-- An account that adopts the code hash of a valid source keeps the property.
 
 The account then holds code, and the code of the source does not start with 0xef.
 
 So the account then holds no indicator. -/
-theorem RebuildState.adoptCode {block : BlockState} {tx tx' : TransactionState}
+theorem RebuildState.adoptCode {block : BlockState} {tx : TransactionState}
     {address : Address} {codeHash : Hash32} {code : ByteArray} (hfork : .hegota ≤ fork)
     (valid : RebuildState fork block tx) (hcode : tx.getCode codeHash = .ok code)
-    (hef : code[0]? ≠ some 0xef) (hne : codeHash ≠ EMPTY_CODE_HASH)
-    (h : tx.adoptCode fork address codeHash = .ok tx') :
-    RebuildState fork block tx' ∧ KeepsNonceOrCode tx tx' := by
-  refine ⟨?_, keepsNonceOrCode_adoptCode hne h⟩
-  obtain ⟨mid, hmid, rfl⟩ := TransactionState.adoptCode_eq_ok h
-  have vmid : RebuildState fork block mid := valid.modifyState_of_hasNonceOrCode hmid
-    (fun account hf => by cases hf; exact Nat.le_refl _)
-    (fun account hf => by cases hf; exact .inr hne)
-    (fun account hf _ => by
-      cases hf
-      refine .inr ⟨fun hlt => absurd hfork (Nat.not_le.mpr hlt), fun _ => ⟨code, hcode, ?_⟩⟩
-      cases hv : isValidDelegation code with
-      | false => rfl
-      | true => exact absurd (getElem?_zero_of_isValidDelegation hv) hef)
-  -- The record of the adoption changes no account, code or write.
-  exact vmid.of_sameWrites ⟨rfl, rfl, rfl, rfl, rfl⟩ rfl rfl
+    (hef : code[0]? ≠ some 0xef) (hne : codeHash ≠ EMPTY_CODE_HASH) :
+    RebuildState fork block (tx.adoptCode address codeHash) ∧
+      KeepsNonceOrCode tx (tx.adoptCode address codeHash) := by
+  refine ⟨valid.adoptCode_of (.inr hne) fun _ =>
+    ⟨fun hlt => absurd hfork (Nat.not_le.mpr hlt), fun _ => ⟨code, hcode, ?_⟩⟩,
+    keepsNonceOrCode_adoptCode hne⟩
+  cases hv : isValidDelegation code with
+  | false => rfl
+  | true => exact absurd (getElem?_zero_of_isValidDelegation hv) hef
+
+/-- The write of the pending code hash of an account with a nonce keeps the property. -/
+theorem RebuildState.writePendingCodeOf {block : BlockState} {tx : TransactionState}
+    {address : Address} (valid : RebuildState fork block tx)
+    (hnonce : 1 ≤ (tx.getAccount address).nonce) :
+    RebuildState fork block (tx.writePendingCodeOf address) := by
+  unfold TransactionState.writePendingCodeOf
+  split
+  · have v := valid.adoptCode_of (address := address) (codeHash := ‹_›) (.inl hnonce)
+      fun h0 => absurd h0 (Nat.pos_iff_ne_zero.mp hnonce)
+    -- Clearing the pending hash changes no account, code or write.
+    exact v.of_sameWrites ⟨rfl, rfl, rfl, rfl, rfl⟩ rfl rfl
+  · exact valid
 
 /-- Depositing code keeps the rebuild property.
 
@@ -971,11 +1042,15 @@ theorem RebuildState.depositCode {block : BlockState} {snapshot : TransactionSta
     (h : depositCode fork snapshot evm = .ok after) :
     RebuildState fork block after.state ∧ KeepsNonceOrCode snapshot after.state := by
   refine ⟨?_, keepsNonceOrCode_depositCode hk (vevm.parent.trans vsnap.parent.symm) hnonce h⟩
-  rcases depositCode_cases_rules h with hrest | hsame | ⟨hrules, hset⟩
+  rcases depositCode_cases_rules h with hrest | hsame | ⟨hrules, hset⟩ | hpend
   · rw [hrest]
     exact vsnap.restoreTxState vevm
   · rw [hsame]
     exact vevm
+  -- The adopted account has a nonce, so it holds no indicator to rule out.
+  rotate_left
+  · rw [hpend]
+    exact vevm.writePendingCodeOf hnonce
   -- From London, deployed code does not start with 0xef, so it is no indicator.
   · refine (vevm.setCode hnonce (fun hfork => .inl ?_) hset).1
     cases hv : isValidDelegation evm.output with
@@ -1284,7 +1359,7 @@ private theorem rebuildStep_selfdestructStep {block : BlockState} {evm after : E
 
 /-- SETCODEFROM, which exists from Hegotá, keeps the rebuild property. -/
 private theorem rebuildStep_setcodefromStep {block : BlockState} {evm after : Evm fork Meter}
-    (hfork : .hegota ≤ fork) (h : setcodefromStep fork evm = .ok after) :
+    (h : setcodefromStep fork evm = .ok after) :
     RebuildStep block evm after := by
   unfold setcodefromStep at h
   by_cases hs : evm.message.isStatic = true
@@ -1297,57 +1372,49 @@ private theorem rebuildStep_setcodefromStep {block : BlockState} {evm after : Ev
   rw [ite_eq_right_of_eq_false _ _ (eq_false hc)] at h
   obtain ⟨⟨w, e1⟩, h1, h⟩ := Base.bind_ok_iff.mp h
   dsimp only at h
+  obtain ⟨⟨own, e1'⟩, ho, h⟩ := Base.bind_ok_iff.mp h
+  dsimp only at h
+  -- The pop and the check of the own code record at most one read.
+  have p1 : RebuildStep block evm e1' := by
+    refine (RebuildStep.of_sameContext (popWord_sameContext h1)).trans ?_
+    rcases runsOwnCode_frame ho with rfl | ⟨d, rfl⟩
+    · exact .refl _
+    · exact rebuildStep_recordAccountRead _ d
+  rcases keepReads_eq_ok h with h | ⟨e, rfl⟩
+  rotate_left
+  · exact p1.trans (rebuildStep_exceptionalHalt _ _)
+  -- The refusal throws, which the halt above covers.
+  split at h
+  rotate_left
+  · simp [throw, throwThe, MonadExceptOf.throw, bind, Except.bind] at h
   obtain ⟨e2, h2, h⟩ := Base.bind_ok_iff.mp h
-  -- The pop, the access, the charge and the read keep the message and every account.
-  have c2 : e2.state = evm.state ∧ e2.message = evm.message := by
-    obtain ⟨_, hg⟩ := accessAddress_snd e1 (toAddressMasked w)
-    rw [(chargeGas_sameContext h2).state, (chargeGas_sameContext h2).message, hg]
-    exact ⟨(popWord_sameContext h1).state, (popWord_sameContext h1).message⟩
+  -- The access, the charge and the read keep every account.
   have pre : RebuildStep block evm (recordAccountRead e2 (toAddressMasked w)) :=
-    (((RebuildStep.of_sameContext (popWord_sameContext h1)).trans
-      (rebuildStep_accessAddress e1 _)).trans
+    ((p1.trans (rebuildStep_accessAddress e1' _)).trans
       (.of_sameContext (chargeGas_sameContext h2))).trans (rebuildStep_recordAccountRead _ _)
   rcases keepReads_eq_ok h with h | ⟨e, rfl⟩
-  · obtain ⟨valid, hvalid, h⟩ := Base.bind_ok_iff.mp h
+  · obtain ⟨valid, -, h⟩ := Base.bind_ok_iff.mp h
     split at h
     · obtain ⟨e3, h3, h⟩ := Base.bind_ok_iff.mp h
       cases h
       exact (pre.trans (.of_sameContext (pushWord_sameContext h3))).advance
-    rename_i hv
-    have hvt : valid = true := by simpa using hv
-    subst hvt
     obtain ⟨e4, h4, h⟩ := Base.bind_ok_iff.mp h
-    have c4 := chargeGas_sameContext h4
-    have p4 := (pre.trans (.of_sameContext c4)).trans
+    have p4 := (pre.trans (.of_sameContext (chargeGas_sameContext h4))).trans
       (rebuildStep_recordAccountRead _ e4.message.currentTarget)
+    -- The record of the pending code hash changes no account, code or write.
     split at h
     · obtain ⟨e7, h7, h⟩ := Base.bind_ok_iff.mp h
-      obtain ⟨st, hst, h⟩ := Base.bind_ok_iff.mp h
-      obtain ⟨e8, h8, h⟩ := Base.bind_ok_iff.mp h
-      cases h8
       obtain ⟨e6, h6, h⟩ := Base.bind_ok_iff.mp h
       cases h
-      have c7 := chargeGas_sameContext h7
-      have p7 := p4.trans (.of_sameContext c7)
       refine RebuildStep.advance (RebuildStep.trans ?_ (.of_sameContext (pushWord_sameContext h6)))
-      refine ⟨fun vevm => ?_, p7.2.1, p7.2.2⟩
-      -- The frame reads the state of `evm`, with two more reads.
-      obtain ⟨hne, -, code, hcode, hef⟩ := validSource_eq_true hvalid
-      have v7 := p7.1 vevm
-      simp only [recordAccountRead, c7.state, c4.state, c4.message, c2.1, c2.2,
-        TransactionState.getAccount_recordAccountRead] at v7 hst
-      simp only [recordAccountRead, c2.1, TransactionState.getAccount_recordAccountRead,
-        TransactionState.getCode_recordAccountRead] at hne hcode
-      have hcode' : ((evm.state.recordAccountRead (toAddressMasked w)).recordAccountRead
-          evm.message.currentTarget).getCode (evm.state.getAccount (toAddressMasked w)).codeHash =
-          .ok code := by
-        simpa only [TransactionState.getCode_recordAccountRead] using hcode
-      exact (v7.adoptCode hfork hcode' hef hne (Base.mapError_ok_iff.mp hst)).1
-    · obtain ⟨e8, h8, h⟩ := Base.bind_ok_iff.mp h
-      cases h8
+      exact (p4.trans (.of_sameContext (chargeGas_sameContext h7))).trans
+        (.of_sameWrites ⟨rfl, rfl, rfl, rfl, rfl⟩ rfl rfl rfl rfl)
+    · obtain ⟨e7, h7, h⟩ := Base.bind_ok_iff.mp h
+      cases h7
       obtain ⟨e6, h6, h⟩ := Base.bind_ok_iff.mp h
       cases h
-      exact (p4.trans (.of_sameContext (pushWord_sameContext h6))).advance
+      refine RebuildStep.advance (RebuildStep.trans ?_ (.of_sameContext (pushWord_sameContext h6)))
+      exact p4.trans (.of_sameWrites ⟨rfl, rfl, rfl, rfl, rfl⟩ rfl rfl rfl rfl)
   · exact pre.trans (rebuildStep_exceptionalHalt _ _)
 
 /-- APPROVE keeps the rebuild property, if keyed nonces find the nonce manager ready.
@@ -1374,7 +1441,6 @@ private theorem rebuildStep_approveStep {block : BlockState} {evm after : Evm fo
 
 private theorem rebuildStep_instruction {block : BlockState} {op : Op}
     {run : Evm fork Meter → Except EvmError (Evm fork Meter)} {evm after : Evm fork Meter}
-    (hsince : op.since ≤ fork)
     (hnc : RebuildState fork block evm.state → HasNonceOrCode evm.state evm.message.currentTarget)
     (approve : ∀ view, evm.message.txEnv.frame = some view →
         view.env.tx.nonceKeys = [] ∨ NonceManagerReady block)
@@ -1416,7 +1482,7 @@ private theorem rebuildStep_instruction {block : BlockState} {op : Op}
   rotate_left
   · cases op <;> simp only [setcodefromOpStep, Option.some.injEq, reduceCtorEq] at hf
     subst hf
-    exact rebuildStep_setcodefromStep hsince h
+    exact rebuildStep_setcodefromStep h
   -- APPROVE writes the state; every other instruction of a frame transaction only reads it.
   by_cases hop : op = .approve
   · subst hop
@@ -1651,8 +1717,7 @@ private theorem rebuildStep_step {block : BlockState} {evm : Evm fork Meter}
         | ok after =>
           simp only [hr, Functor.map, Except.map, Except.ok.injEq] at h
           subst h
-          exact ⟨rebuildStep_instruction (since_le_of_ofByte_eq_some ‹_›) (hinv hsize) approve hop
-              hr,
+          exact ⟨rebuildStep_instruction (hinv hsize) approve hop hr,
             fun _ _ _ hc => by cases hc⟩
       · split at h
         · rename_i hcall

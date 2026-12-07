@@ -361,10 +361,24 @@ theorem logs_setcodefromStep {evm after : Evm fork Meter}
   rw [ite_eq_right_of_eq_false _ _ (eq_false hc)] at h
   obtain ⟨⟨w, e1⟩, h1, h⟩ := Base.bind_ok_iff.mp h
   dsimp only at h
+  obtain ⟨⟨own, e1'⟩, ho, h⟩ := Base.bind_ok_iff.mp h
+  dsimp only at h
+  -- The check of the own code keeps the logs.
+  have l1 : e1'.substate.logs = evm.substate.logs := by
+    rcases runsOwnCode_frame ho with rfl | ⟨d, rfl⟩
+    · exact (popWord_sameContext h1).logs
+    · exact (popWord_sameContext h1).logs
+  -- A halt from here keeps the frame of the check.
+  rcases keepReads_eq_ok h with h | ⟨e, rfl⟩
+  rotate_left
+  · exact l1
+  cases own
+  · simp [throw, throwThe, MonadExceptOf.throw, bind, Except.bind] at h
+  simp only [↓reduceIte] at h
   obtain ⟨e2, h2, h⟩ := Base.bind_ok_iff.mp h
   have l2 : (recordAccountRead e2 (toAddressMasked w)).substate.logs = evm.substate.logs :=
     (chargeGas_sameContext h2).logs.trans
-      ((logs_accessAddress e1 (toAddressMasked w)).trans (popWord_sameContext h1).logs)
+      ((logs_accessAddress e1' (toAddressMasked w)).trans l1)
   rcases keepReads_eq_ok h with h | ⟨e, rfl⟩
   · obtain ⟨valid, -, h⟩ := Base.bind_ok_iff.mp h
     split at h
@@ -376,14 +390,11 @@ theorem logs_setcodefromStep {evm after : Evm fork Meter}
         evm.substate.logs := (chargeGas_sameContext h4).logs.trans l2
     split at h
     · obtain ⟨e7, h7, h⟩ := Base.bind_ok_iff.mp h
-      obtain ⟨st, -, h⟩ := Base.bind_ok_iff.mp h
-      obtain ⟨e8, h8, h⟩ := Base.bind_ok_iff.mp h
-      cases h8
       obtain ⟨e6, h6, h⟩ := Base.bind_ok_iff.mp h
       cases h
       exact (pushWord_sameContext h6).logs.trans ((chargeGas_sameContext h7).logs.trans l4)
-    · obtain ⟨e8, h8, h⟩ := Base.bind_ok_iff.mp h
-      cases h8
+    · obtain ⟨e7, h7, h⟩ := Base.bind_ok_iff.mp h
+      cases h7
       obtain ⟨e6, h6, h⟩ := Base.bind_ok_iff.mp h
       cases h
       exact (pushWord_sameContext h6).logs.trans l4

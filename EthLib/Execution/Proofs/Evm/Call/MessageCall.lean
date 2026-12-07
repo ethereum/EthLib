@@ -459,44 +459,78 @@ theorem aborts_of_process_eq_error [LawfulGasMeter Meter] (n : Nat) :
 
 /-! ## The deposit of code -/
 
-/-- From Hegotá, the deposit after an init code that adopted code keeps its frame.
+/-- From Hegotá, the deposit after an init code that recorded a pending code hash writes it.
 
-Its output becomes the adopted code, read under the code hash of the new account.
+Its output becomes the code behind the hash, read in the state after the write.
 
-The return data of the init code is treated as empty, by EIP-8298. -/
-theorem depositCode_of_adopted {snapshot : TransactionState} {evm : Evm fork Meter}
+The init code must return no data. -/
+theorem depositCode_of_pending {snapshot : TransactionState} {evm : Evm fork Meter}
     (herr : evm.error = none) (hfork : .hegota ≤ fork)
-    (hadopted : (evm.state.getAccount evm.message.currentTarget).codeHash ≠
-      State.EMPTY_CODE_HASH) :
+    (hpending : evm.message.currentTarget ∈ evm.state.pendingCode)
+    (hout : evm.output.size = 0) :
     depositCode fork snapshot evm =
-      (fun code => { evm with output := code }) <$>
-        (evm.state.getCode (evm.state.getAccount evm.message.currentTarget).codeHash).mapError
-          .state := by
+      (fun code => { evm with
+          state := evm.state.writePendingCodeOf evm.message.currentTarget, output := code }) <$>
+        ((evm.state.writePendingCodeOf evm.message.currentTarget).getCode
+          ((evm.state.writePendingCodeOf evm.message.currentTarget).getAccount
+            evm.message.currentTarget).codeHash).mapError .state := by
   unfold depositCode
   rw [ite_eq_right_of_eq_false _ _ (eq_false (by simp [herr])),
-    ite_eq_left_of_eq_true _ _ (eq_true ⟨hfork, hadopted⟩)]
-  cases evm.state.getCode (evm.state.getAccount evm.message.currentTarget).codeHash <;> rfl
+    ite_eq_left_of_eq_true _ _ (eq_true ⟨hfork, hpending⟩),
+    ite_eq_right_of_eq_false _ _ (eq_false (by simp [hout]))]
+  dsimp only
+  cases (evm.state.writePendingCodeOf evm.message.currentTarget).getCode
+    ((evm.state.writePendingCodeOf evm.message.currentTarget).getAccount
+      evm.message.currentTarget).codeHash <;> rfl
 
-/-- A successful deposit of code keeps the substate and the memory of the frame of the init code.
+/-- From Hegotá, a deposit fails the creation when its account has a pending code hash.
 
-Its state is the snapshot restored, the state of that frame, or that state with the code set.
+That holds when the init code returned data.
+
+The state is the snapshot restored, with no gas left and no output. -/
+theorem depositCode_of_pending_output {snapshot : TransactionState} {evm : Evm fork Meter}
+    (herr : evm.error = none) (hfork : .hegota ≤ fork)
+    (hpending : evm.message.currentTarget ∈ evm.state.pendingCode)
+    (hout : evm.output.size ≠ 0) :
+    depositCode fork snapshot evm = .ok { evm with
+      state := evm.state.restoreTxState snapshot
+      gas := GasMeter.exhaust evm.gas
+      output := .empty
+      error := some .codeAdoptionWithReturnData } := by
+  unfold depositCode
+  rw [ite_eq_right_of_eq_false _ _ (eq_false (by simp [herr])),
+    ite_eq_left_of_eq_true _ _ (eq_true ⟨hfork, hpending⟩),
+    ite_eq_left_of_eq_true _ _ (eq_true hout)]
+
+/-- A deposit of code that returns a frame keeps the substate and the memory of the init code.
+
+Its state is one of these:
+
+- the snapshot restored;
+- the state of that frame;
+- that state with the code set;
+- that state with its pending code hash written.
 
 The code is the output of the frame, at its current target. -/
 theorem depositCode_cases {snapshot : TransactionState} {evm after : Evm fork Meter}
     (h : depositCode fork snapshot evm = .ok after) :
     after.substate = evm.substate ∧ after.memory = evm.memory ∧
       (after.state = evm.state.restoreTxState snapshot ∨ after.state = evm.state ∨
-        evm.state.setCode fork evm.message.currentTarget evm.output = .ok after.state) := by
+        evm.state.setCode fork evm.message.currentTarget evm.output = .ok after.state ∨
+        after.state = evm.state.writePendingCodeOf evm.message.currentTarget) := by
   unfold depositCode at h
   dsimp only at h
   split at h
   · cases h
     exact ⟨rfl, rfl, .inl rfl⟩
-  -- From Hegotá, an account that adopted code keeps the state of its init code.
+  -- From Hegotá, a pending code hash is written, or the creation fails.
   split at h
-  · obtain ⟨_, -, h⟩ := Base.bind_ok_iff.mp h
-    cases h
-    exact ⟨rfl, rfl, .inr (.inl rfl)⟩
+  · split at h
+    · cases h
+      exact ⟨rfl, rfl, .inl rfl⟩
+    · obtain ⟨_, -, h⟩ := Base.bind_ok_iff.mp h
+      cases h
+      exact ⟨rfl, rfl, .inr (.inr (.inr rfl))⟩
   split at h
   · cases h
     exact ⟨rfl, rfl, .inl rfl⟩
@@ -513,7 +547,7 @@ theorem depositCode_cases {snapshot : TransactionState} {evm after : Evm fork Me
     exact ⟨rfl, rfl, .inl rfl⟩
   obtain ⟨st, hst, h⟩ := Base.bind_ok_iff.mp h
   cases h
-  exact ⟨rfl, rfl, .inr (.inr (Base.mapError_ok_iff.mp hst))⟩
+  exact ⟨rfl, rfl, .inr (.inr (.inl (Base.mapError_ok_iff.mp hst)))⟩
 
 /-- A code address that the transaction maps to a precompile of the fork names that precompile. -/
 theorem precompileAddress_of_precompiles {message : Message fork} {code precompile : Address}
@@ -545,5 +579,24 @@ theorem processMessage_of_disablePrecompiles [LawfulGasMeter Meter] {message : M
     · simp only [hpre] at hdo
       cases hdo
       simp [rollbackOnError, startFrame]
+
+/-- A message to a protocol verifier with precompiles off ends with no error, no output, its gas. -/
+theorem processMessage_of_verifierDelegate [LawfulGasMeter Meter] {message : Message fork}
+    {state : TransactionState} {substate : Substate} {meter : Meter}
+    {held : GasMeter.gasHeld meter ≤ message.gas}
+    {ended : { evm : Evm fork Meter // GasMeter.gasHeld evm.gas ≤ message.gas }} {address : Address}
+    (hcode : message.codeAddress = some address) (hv : isProtocolVerifier fork address = true)
+    (hoff : message.disablePrecompiles = true)
+    (h : processMessage fork message state substate meter held = .ok ended) :
+    ended.val.error = none ∧ ended.val.output = .empty ∧ ended.val.gas = meter := by
+  rw [processMessage_unfold] at h
+  unfold startState at h
+  obtain ⟨ended0, hdo, rfl⟩ := Base.map_ok_iff.mp h
+  split at hdo <;> (dsimp only at hdo; split at hdo)
+  all_goals
+    obtain ⟨state1, -, hdo⟩ := Base.bind_ok_iff.mp hdo
+    simp only [hcode, Option.filter, hv, ite_true] at hdo
+    cases hdo
+    simp [rollbackOnError, startFrame]
 
 end EthLib.Execution.Evm

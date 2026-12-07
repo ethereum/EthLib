@@ -87,6 +87,38 @@ theorem checkFrameInclusion_sameWrites {chainId : UInt64} {env : BlockEnvironmen
     exact ⟨hw.trans (SameWrites.recordAccountRead _ _), hp⟩
   · cases h
 
+/-- Recording the reads of a list of keys of the nonce manager keeps the pending code hashes. -/
+theorem pendingCode_recordNonceReads (state : TransactionState) (sender : Address) :
+    ∀ keys : List U256, (recordNonceReads state sender keys).pendingCode = state.pendingCode := by
+  intro keys
+  induction keys generalizing state with
+  | nil => rfl
+  | cons key keys ih => exact ih _
+
+/-- The checks of a frame transaction keep the pending code hashes. -/
+theorem checkFrameInclusion_pendingCode {chainId : UInt64} {env : BlockEnvironment fork}
+    {used : BlockGas} {state : TransactionState} {tx : FrameTransaction}
+    {included : FrameIncluded fork}
+    (h : checkFrameInclusion chainId env used state tx = .ok included) :
+    included.state.pendingCode = state.pendingCode := by
+  unfold checkFrameInclusion at h
+  split at h
+  · obtain ⟨validation, -, h⟩ := bind_ok_iff.mp h
+    obtain ⟨_, -, h⟩ := bind_ok_iff.mp h
+    obtain ⟨fees, -, h⟩ := bind_ok_iff.mp h
+    obtain ⟨checked, hcheck, h⟩ := bind_ok_iff.mp h
+    cases h
+    have hc := mapError_ok_iff.mp hcheck
+    unfold checkNonceSet at hc
+    split at hc
+    · obtain ⟨_, -, hc⟩ := bind_ok_iff.mp hc
+      cases hc
+      rfl
+    · obtain ⟨_, -, hc⟩ := bind_ok_iff.mp hc
+      cases hc
+      exact pendingCode_recordNonceReads _ _ _
+  · cases h
+
 /-- The checks of a frame transaction only add reads. -/
 theorem checkFrameInclusion_readsMore {chainId : UInt64} {env : BlockEnvironment fork}
     {used : BlockGas} {state : TransactionState} {tx : FrameTransaction}
@@ -227,6 +259,14 @@ structure FrameSteps (fork : Fork) (blockEnv : BlockEnvironment fork) (env : Fra
     processMessage fork first.message first.state first.substate first.meter first.held =
       .ok ended →
     P ended.val.state
+  /-- The write of the pending code hashes after a call of a frame that succeeds keeps it. -/
+  writePending : ∀ {index : Nat} {frame : Frame} {run : FrameRun} {state : TransactionState}
+    {first : FirstFrame fork FrameGasMeter} {ended}, P state →
+    framePrepare fork blockEnv env gasPrice precompiles index frame run state = .ok first →
+    processMessage fork first.message first.state first.substate first.meter first.held =
+      .ok ended →
+    ended.val.error = none → P ended.val.state →
+    P (ended.val.state.writePendingCode fork)
   /-- A rollback to an earlier state with the property, from a state with it, keeps it.
 
   The state holds every read of the earlier one. -/
@@ -246,6 +286,7 @@ theorem always : FrameSteps fork blockEnv env gasPrice precompiles fun _ => True
   claim _ _ := trivial
   approve _ _ _ := trivial
   call _ _ _ := trivial
+  writePending _ _ _ _ _ := trivial
   restore _ _ _ := trivial
 
 /-! ## One frame -/
@@ -300,7 +341,10 @@ theorem executeFrame (steps : FrameSteps fork blockEnv env gasPrice precompiles 
   · rename_i first hprep
     obtain ⟨⟨evm, used⟩, hrun, h⟩ := bind_ok_iff.mp h
     have v3 := steps.call v2 hprep hrun
-    split at h <;>
+    split at h
+    · rename_i hnone
+      cases h
+      exact steps.writePending v2 hprep hrun (Option.isNone_iff_eq_none.mp hnone) v3
     · cases h
       exact v3
 
@@ -320,6 +364,10 @@ theorem readsLe (base : TransactionState) :
     (fun hab hbc => hab.trans hbc)
     (fun _ _ => (TransactionState.ReadsMore.recordAccountRead _ _).readsLe) hprep).trans
     (readsLe_processMessage hrun))
+  writePending {_ _ _ _ _ ended} _ _ _ _ valid := by
+    obtain ⟨-, -, -, -, -, -, ha, hs⟩ :=
+      TransactionState.writePendingCode_fields fork ended.val.state
+    exact ⟨by rw [ha]; exact valid.accountReads, by rw [hs]; exact valid.storageReads⟩
   restore valid _ _ := ⟨valid.accountReads, valid.storageReads⟩
 
 /-- One frame holds every read of the loop state before it. -/

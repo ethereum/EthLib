@@ -588,7 +588,8 @@ private theorem deq_body {read : U256 → U256} {S : TransactionState} {ss : Sub
     (hread : storageOf S message.currentTarget = read) (hM : Holds M 0 (taken record read k))
     (hMs : M.size % 32 = 0) (hg : 9000 ≤ g)
     (next : ∀ M' S' g' ss', Holds M' 0 (taken record read (k + 1)) → M'.size % 32 = 0 →
-      WritesStorage message.currentTarget read S S' → g ≤ g' + 9000 →
+      WritesStorage message.currentTarget read S S' →
+      (.hegota ≤ fork → S'.pendingCode = S.pendingCode) → g ≤ g' + 9000 →
       Spec fork (At CODE message 225 [BitVec.ofNat 256 (k + 1), BitVec.ofNat 256 c, read 2, tail]
         M' g' S' ss' returnData) Q) :
     Spec fork (At CODE message 225 [BitVec.ofNat 256 k, BitVec.ofNat 256 c, read 2, tail] M g S
@@ -674,7 +675,7 @@ private theorem deq_body {read : U256 → U256} {S : TransactionState} {ss : Sub
   refine deq_amount hfork hR hRs (by omega) h52 (by omega) (by omega) fun M' g' hR' hs' hg' => ?_
   refine next M' _ g' _ ?_ (by rw [hs']; exact hm₃)
     ⟨fun _ => by simp [hread, storageOf_recordStorageRead], fun _ _ _ => rfl, fun _ => rfl,
-      fun _ => rfl⟩ (by omega)
+      fun _ => rfl⟩ (fun _ => rfl) (by omega)
   have e : record read (read 2 + BitVec.ofNat 256 k) = (wordBytes (read sl)).extract 12 32 ++
       wordBytes (read (add 1#256 sl)) ++ (wordBytes (read (add 2#256 sl))).extract 0 16 ++
       ⟨((wordBytes (read (add 2#256 sl))).extract 16 24).data.reverse⟩ := by
@@ -694,7 +695,8 @@ private theorem deq_loop {read : U256 → U256} {tail : U256} {c : Nat} {Q : Evm
     storageOf S message.currentTarget = read → Holds M 0 (taken record read k) →
     M.size % 32 = 0 → deqGas n ≤ g →
     (∀ M' S' g' ss', Holds M' 0 (taken record read c) →
-      WritesStorage message.currentTarget read S S' → g ≤ g' + deqGas n →
+      WritesStorage message.currentTarget read S S' →
+      (.hegota ≤ fork → S'.pendingCode = S.pendingCode) → g ≤ g' + deqGas n →
       Spec fork (At CODE message 387 [BitVec.ofNat 256 c, BitVec.ofNat 256 c, read 2, tail] M' g'
         S' ss' returnData) Q) →
     Spec fork (At CODE message 225 [BitVec.ofNat 256 k, BitVec.ofNat 256 c, read 2, tail] M g S
@@ -712,14 +714,15 @@ private theorem deq_loop {read : U256 → U256} {tail : U256} {c : Nat} {Q : Evm
     evm_step [CODE, CODE_NUMBER_eq]
     evm_step [CODE, CODE_NUMBER_eq]
     evm_step [CODE, CODE_NUMBER_eq]
-    exact next M S _ ss hM (hread ▸ WritesStorage.refl _ _) (by omega)
+    exact next M S _ ss hM (hread ▸ WritesStorage.refl _ _) (fun _ => rfl)
+      (by omega)
   | succ n ih =>
     intro S ss M g k hk hread hM hMs hg next
     simp only [deqGas] at hg next
     refine deq_body hfork hpure (by omega) hc hread hM hMs (by omega)
-      fun M₁ S₁ g₁ ss₁ hM₁ hM₁s hw₁ hg₁ =>
-      ih (by omega) (funext hw₁.1) hM₁ hM₁s (by omega) fun M' S' g' ss' hM' hw' hg' =>
-        next M' S' g' ss' hM' (WritesStorage.trans hw₁ hw')
+      fun M₁ S₁ g₁ ss₁ hM₁ hM₁s hw₁ hp₁ hg₁ =>
+      ih (by omega) (funext hw₁.1) hM₁ hM₁s (by omega) fun M' S' g' ss' hM' hw' hp' hg' =>
+        next M' S' g' ss' hM' (WritesStorage.trans hw₁ hw') (fun hf => (hp' hf).trans (hp₁ hf))
           (Nat.le_trans hg₁ (by rw [← Nat.add_assoc]; exact Nat.add_le_add_right hg' _))
 
 /-- At most 16 runs of the loop of the system call take at most 144,030 gas. -/
@@ -745,12 +748,13 @@ private theorem deq_rest {S : TransactionState} {ss : Substate} {g : Nat} {r : U
     Spec fork (At CODE message 225 [BitVec.ofNat 256 0, BitVec.ofNat 256 (numDequeued 16 r), r 2,
         r 3] .empty g S ss returnData) fun evm =>
       evm.error = none ∧ evm.output = taken record r (numDequeued 16 r) ∧
-      WritesStorage message.currentTarget (afterDequeue 16 2 r) S evm.state := by
+      WritesStorage message.currentTarget (afterDequeue 16 2 r) S evm.state ∧
+      (.hegota ≤ fork → evm.state.pendingCode = S.pendingCode) := by
   have hscale := one_le_storageGasScale fork
   have hc2 : numDequeued 16 r ≤ 16 := Nat.min_le_right _ _
   have hdg := deqGas_le hc2
   refine deq_loop hfork hpure hc2 (numDequeued 16 r) (by omega) hr (holds_empty (Nat.le_refl _)) rfl
-    (by omega) fun M' S' g' ss' hM' hw' hg' => ?_
+    (by omega) fun M' S' g' ss' hM' hw' hp' hg' => ?_
   have hacc' : (S'.getAccountOptional message.currentTarget).isSome = true := by
     rw [hw'.2.2.1]; exact hacc
   have hMs := hM'.1
@@ -758,7 +762,8 @@ private theorem deq_rest {S : TransactionState} {ss : Substate} {g : Nat} {r : U
   refine Spec.consequence (dequeueTailCode_CODE.spec_head hfork hstatic hpure hacc'
     (funext hw'.1) hb
     (by decide) hMs
-    (by omega)) (fun _ h => h) fun evm ⟨h1, h2, h3⟩ => ⟨h1, ?_, WritesStorage.trans hw' h3⟩
+    (by omega)) (fun _ h => h) fun evm ⟨h1, h2, h3, h4⟩ =>
+      ⟨h1, ?_, WritesStorage.trans hw' h3, fun hf => (h4 hf).trans (hp' hf)⟩
   rw [h2]
   have := hM'.2
   rw [size_taken size_record] at this
@@ -792,7 +797,9 @@ theorem spec_dequeue (hfork : .shapella ≤ fork)
       WritesStorage message.currentTarget
         (afterDequeue MAX_WITHDRAWAL_REQUESTS_PER_BLOCK TARGET_WITHDRAWAL_REQUESTS_PER_BLOCK
           (storageOf state message.currentTarget))
-        state evm.state := by
+        state evm.state ∧
+      -- From Hegotá, it keeps the pending code hashes.
+      (.hegota ≤ fork → evm.state.pendingCode = state.pendingCode) := by
   exact WITHDRAWAL_REQUEST.spec_dequeue (rest := 265000) feePathCode_CODE dequeueStartCode_CODE
     (fun _ _ _ _ hacc' hr hb hg => deq_rest hfork hstatic hpure hacc' hr hb hg) hfork hcaller
     hpure hacc

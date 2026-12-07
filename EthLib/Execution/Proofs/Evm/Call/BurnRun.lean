@@ -162,8 +162,10 @@ inductive RunBurns (fork : Fork) (Meter : Type) [GasMeter Meter] :
       (preparation : prepareCreation fork state message.currentTarget = .ok prepared)
       (run : RunBurns fork Meter (.call message prepared substate meter) evm log)
       (deposit : depositCode fork state evm = .ok after)
+      -- From Hegotá, the deposit may instead write the pending code hash of the new account.
       (kept : after.state = evm.state ∨
-        evm.state.setCode fork evm.message.currentTarget evm.output = .ok after.state) :
+        evm.state.setCode fork evm.message.currentTarget evm.output = .ok after.state ∨
+        after.state = evm.state.writePendingCodeOf evm.message.currentTarget) :
       RunBurns fork Meter (.create message state substate meter) after log
 
 /-- The frames that a run from `start` reaches, by the same steps as a certificate. -/
@@ -318,10 +320,12 @@ theorem RunBurns.supply {start : BurnStart fork Meter} {ended : Evm fork Meter} 
   | @createKeep message state preparedState substate meter evm after log prepared _ _ kept ih =>
     have startSupply := supply_prepareCreation prepared
     have ih := ih nopay
-    rcases kept with kept | coded
+    rcases kept with kept | coded | pending
     · rw [kept]
       exact ih.trans startSupply
     · rw [TransactionState.supply_setCode coded]
+      exact ih.trans startSupply
+    · rw [pending, TransactionState.supply_writePendingCodeOf]
       exact ih.trans startSupply
 
 /-- Two certified runs from the same start end in the same frame. -/

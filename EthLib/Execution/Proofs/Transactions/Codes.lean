@@ -122,11 +122,91 @@ private theorem allCodes_prepareFirstFrame {chainId : Nat} {message : Message fo
     · exact v2
     · exact v2.recordAccountRead _
 
-/-- The message of a transaction keeps every code. -/
+/-- One authorization keeps the pending code hashes valid. -/
+private theorem pendingCodesValid_applyAuthorization {chainId : Nat}
+    {done done' : Delegations Meter} {auth : Authorization}
+    (h : applyAuthorization fork chainId done auth = .ok done')
+    (valid : PendingCodesValid done.state) : PendingCodesValid done'.state := by
+  rcases applyAuthorization_cases h with rfl | ⟨authority, -, -, ⟨-, rfl⟩ |
+    ⟨-, paid, state, refund, hpay, hdelegate, rfl⟩⟩
+  · exact valid
+  · exact valid
+  · obtain ⟨hstate, -, -⟩ := state_payAuthorization hpay
+    -- The delegation writes code, then raises a nonce.
+    obtain ⟨coded, hset, h⟩ := Base.bind_ok_iff.mp hdelegate
+    obtain ⟨bumped, hnonce, h⟩ := Base.bind_ok_iff.mp h
+    cases h
+    exact pendingCodesValid_modifyState hnonce
+      (pendingCodesValid_setCode hset (by rw [hstate]; exact valid))
+
+/-- A list of authorizations keeps the pending code hashes valid. -/
+private theorem pendingCodesValid_foldlM_applyAuthorization {chainId : Nat} :
+    ∀ {auths : List Authorization} {start done : Delegations Meter},
+      auths.foldlM (applyAuthorization fork chainId) start = .ok done →
+      PendingCodesValid start.state → PendingCodesValid done.state
+  | [], _, _, h, valid => by
+    cases h
+    exact valid
+  | _ :: _, _, _, h, valid => by
+    obtain ⟨next, hnext, h⟩ := Base.bind_ok_iff.mp h
+    exact pendingCodesValid_foldlM_applyAuthorization h
+      (pendingCodesValid_applyAuthorization hnext valid)
+
+/-- Preparing the first frame of a message keeps the pending code hashes valid. -/
+private theorem pendingCodesValid_prepareFirstFrame {chainId : Nat} {message : Message fork}
+    {state : TransactionState} {substate : Substate} {auths : List Authorization}
+    {paid : Std.ExtTreeSet Address} {first : FirstFrame fork Meter}
+    (valid : PendingCodesValid state)
+    (h : prepareFirstFrame (Meter := Meter) chainId message state substate auths paid =
+      .ok first) :
+    PendingCodesValid first.state := by
+  -- A record of a read keeps the pending code hashes and every code.
+  have read : ∀ {s : TransactionState} (address : Address), PendingCodesValid s →
+      PendingCodesValid (s.recordAccountRead address) := fun _ v => v
+  cases htarget : message.target with
+  | none =>
+    obtain ⟨-, -, -, rfl⟩ := prepareFirstFrame_create_eq_ok htarget h
+    exact read _ valid
+  | some target =>
+    obtain ⟨done, hdone, s1, _, _, hs1, -, -, hframe⟩ := prepareFirstFrame_call_eq_ok htarget h
+    have vdone := pendingCodesValid_foldlM_applyAuthorization hdone valid
+    have v1 : PendingCodesValid s1 := by
+      rw [hs1]
+      split
+      · exact read _ vdone
+      · exact vdone
+    rcases hframe with ⟨-, rfl⟩ | ⟨_, _, _, -, -, -, rfl⟩
+    · exact read _ v1
+    · exact read _ (read _ v1)
+
+/-- A frame passes on its state, or that state with its pending code hashes written. -/
+private theorem state_ofFrame {evm : Evm fork Meter} {refund : Nat}
+    {touched : Std.ExtTreeSet Address} :
+    (CallOutput.ofFrame evm refund touched).state = evm.state ∨
+      (CallOutput.ofFrame evm refund touched).state = evm.state.writePendingCode fork := by
+  unfold CallOutput.ofFrame
+  dsimp only
+  split
+  · exact .inl rfl
+  · exact .inr rfl
+
+/-- The write of every pending code hash keeps every code, from valid pending code hashes. -/
+theorem allCodes_writePendingCode {state : TransactionState} (available : AllCodes state)
+    (pending : .hegota ≤ fork → PendingCodesValid state) :
+    AllCodes (state.writePendingCode fork) := by
+  refine ⟨?_, hasPreCodes_writePendingCode available.2⟩
+  by_cases hf : .hegota ≤ fork
+  · exact hasCodes_writePendingCode available.1 (pending hf).held
+  · rw [TransactionState.writePendingCode_of_lt state (Nat.lt_of_not_le hf)]
+    exact available.1
+
+/-- The message of a transaction keeps every code.
+
+From Hegotá, the pending code hashes of the state must be valid. -/
 private theorem allCodes_processMessageCall [LawfulGasMeter Meter] {chainId : Nat}
     {message : Message fork} {state : TransactionState} {substate : Substate}
     {auths : List Authorization} {paid : Std.ExtTreeSet Address} {output : CallOutput}
-    (available : AllCodes state)
+    (available : AllCodes state) (pending : .hegota ≤ fork → PendingCodesValid state)
     (h : processMessageCall (Meter := Meter) chainId message state substate auths paid =
       .ok output) :
     AllCodes output.state := by
@@ -142,22 +222,61 @@ private theorem allCodes_processMessageCall [LawfulGasMeter Meter] {chainId : Na
   · rw [hprep] at h
     dsimp only at h
     have vfirst := allCodes_prepareFirstFrame available hprep
-    have hframe : ∀ {evm : Evm fork Meter} {r : Nat} {t : Std.ExtTreeSet Address},
-        (CallOutput.ofFrame evm r t).state = evm.state := by
-      intro evm r t
-      unfold CallOutput.ofFrame
-      dsimp only
-      split <;> rfl
+    have pfirst : .hegota ≤ fork → PendingCodesValid first.state :=
+      fun hf => pendingCodesValid_prepareFirstFrame (pending hf) hprep
+    -- The frame ends with every code, and its state may then write its pending code hashes.
+    have ends : ∀ {evm : Evm fork Meter} {r : Nat} {t : Std.ExtTreeSet Address},
+        AllCodes evm.state → (.hegota ≤ fork → PendingCodesValid evm.state) →
+        AllCodes (CallOutput.ofFrame evm r t).state := by
+      intro evm r t hall hvalid
+      rcases state_ofFrame (evm := evm) (refund := r) (touched := t) with hs | hs <;> rw [hs]
+      · exact hall
+      · exact allCodes_writePendingCode hall hvalid
     split at h
     · obtain ⟨⟨evm, used⟩, hrun, h⟩ := Base.bind_ok_iff.mp h
       cases h
-      rw [hframe]
-      exact ⟨hasCodes_processCreateMessage hrun vfirst.1,
+      exact ends ⟨hasCodes_processCreateMessage hrun vfirst.1 pfirst,
         hasPreCodes_processCreateMessage hrun vfirst.2⟩
+        fun hf => pendingCodesValid_processCreateMessage hrun (pfirst hf)
     · obtain ⟨⟨evm, used⟩, hrun, h⟩ := Base.bind_ok_iff.mp h
       cases h
-      rw [hframe]
-      exact ⟨hasCodes_processMessage hrun vfirst.1, hasPreCodes_processMessage hrun vfirst.2⟩
+      exact ends ⟨hasCodes_processMessage hrun vfirst.1 pfirst,
+        hasPreCodes_processMessage hrun vfirst.2⟩
+        fun hf => pendingCodesValid_processMessage hrun (pfirst hf)
+
+/-- The message of a transaction keeps the pending code hashes valid. -/
+theorem pendingCodesValid_processMessageCall [LawfulGasMeter Meter] {chainId : Nat}
+    {message : Message fork} {state : TransactionState} {substate : Substate}
+    {auths : List Authorization} {paid : Std.ExtTreeSet Address} {output : CallOutput}
+    (h : processMessageCall (Meter := Meter) chainId message state substate auths paid =
+      .ok output)
+    (valid : PendingCodesValid state) : PendingCodesValid output.state := by
+  rw [processMessageCall_unfold] at h
+  rcases hprep : prepareFirstFrame (Meter := Meter) chainId message state substate auths paid
+    with ⟨e, read⟩ | first
+  · rw [hprep] at h
+    dsimp only at h
+    split at h
+    · cases h
+    · cases h
+      exact valid
+  · rw [hprep] at h
+    dsimp only at h
+    have vfirst := pendingCodesValid_prepareFirstFrame valid hprep
+    -- The frame ends with valid pending code hashes, and writing them keeps them valid.
+    have ends : ∀ {evm : Evm fork Meter} {r : Nat} {t : Std.ExtTreeSet Address},
+        PendingCodesValid evm.state → PendingCodesValid (CallOutput.ofFrame evm r t).state := by
+      intro evm r t hvalid
+      rcases state_ofFrame (evm := evm) (refund := r) (touched := t) with hs | hs <;> rw [hs]
+      · exact hvalid
+      · exact pendingCodesValid_writePendingCode hvalid
+    split at h
+    · obtain ⟨⟨evm, used⟩, hrun, h⟩ := Base.bind_ok_iff.mp h
+      cases h
+      exact ends (pendingCodesValid_processCreateMessage hrun vfirst)
+    · obtain ⟨⟨evm, used⟩, hrun, h⟩ := Base.bind_ok_iff.mp h
+      cases h
+      exact ends (pendingCodesValid_processMessage hrun vfirst)
 
 /-! ## The transaction -/
 
@@ -174,6 +293,21 @@ private theorem allCodes_buyGas {env : BlockEnvironment fork} {state state' : Tr
   · cases hupd
     rfl
   · cases hupd
+
+/-- Buying gas keeps the pending code hashes valid. -/
+private theorem pendingCodesValid_buyGas {env : BlockEnvironment fork}
+    {state state' : TransactionState} {sender : Address} {tx : Transaction}
+    (valid : PendingCodesValid state) (h : buyGas env state sender tx = .ok state') :
+    PendingCodesValid state' := by
+  unfold buyGas at h
+  rw [paidBaseFee_empty] at h
+  obtain ⟨mid, h1, h2⟩ := Base.bind_ok_iff.mp h
+  exact pendingCodesValid_modifyState h2 (pendingCodesValid_modifyState h1 valid)
+
+/-- A transaction starts with no pending code hash. -/
+theorem pendingCodesValid_ofBlock (block : BlockState) :
+    PendingCodesValid (TransactionState.ofBlock block) :=
+  pendingCodesValid_of_pendingCode_eq_empty rfl
 
 /-- A credit of ether keeps every code. -/
 private theorem allCodes_creditEther {tx tx' : TransactionState} {address : Address}
@@ -261,7 +395,8 @@ private theorem allCodes_runTransaction [LawfulGasMeter Meter] {env : BlockEnvir
   obtain ⟨target, bought, message, out, settled, -, hBought, -, hOutput, -,
     hSettle, hDeleted⟩ := runTransaction_eq_ok h
   have vb := allCodes_buyGas (allCodes_ofBlock available) hBought
-  have vout := allCodes_processMessageCall vb hOutput
+  have vout := allCodes_processMessageCall vb
+    (fun _ => pendingCodesValid_buyGas (pendingCodesValid_ofBlock block) hBought) hOutput
   exact allCodes_deleteAccounts (allCodes_settleGas vout hSettle) hDeleted
 
 /-! ## No missing code -/
@@ -416,10 +551,13 @@ theorem noMissRead_prepareFirstFrame [LawfulGasMeter Meter] {chainId : Nat}
             cases h
           · cases h
 
-/-- The message of a transaction on a state that holds every code has no missing code. -/
+/-- The message of a transaction on a state that holds every code has no missing code.
+
+From Hegotá, the pending code hashes of the state must be valid. -/
 private theorem noMiss_processMessageCall [LawfulGasMeter Meter] {chainId : Nat}
     {message : Message fork} {state : TransactionState} {substate : Substate}
-    {auths : List Authorization} {paid : Std.ExtTreeSet Address} (available : AllCodes state) :
+    {auths : List Authorization} {paid : Std.ExtTreeSet Address} (available : AllCodes state)
+    (pending : .hegota ≤ fork → PendingCodesValid state) :
     NoMiss (processMessageCall (Meter := Meter) chainId message state substate auths paid) := by
   rintro _ h c rfl
   rw [processMessageCall_unfold] at h
@@ -434,12 +572,14 @@ private theorem noMiss_processMessageCall [LawfulGasMeter Meter] {chainId : Nat}
   · rw [hprep] at h
     dsimp only at h
     have vfirst := allCodes_prepareFirstFrame available hprep
+    have pfirst : .hegota ≤ fork → PendingCodesValid first.state :=
+      fun hf => pendingCodesValid_prepareFirstFrame (pending hf) hprep
     split at h
     · rcases Base.bind_eq_error h with h | ⟨_, -, h⟩
-      · exact processCreateMessage_ne_missingCode vfirst.1 c h
+      · exact processCreateMessage_ne_missingCode vfirst.1 pfirst c h
       · cases h
     · rcases Base.bind_eq_error h with h | ⟨_, -, h⟩
-      · exact processMessage_ne_missingCode vfirst.1 c h
+      · exact processMessage_ne_missingCode vfirst.1 pfirst c h
       · cases h
 
 /-- A run of a transaction never aborts for a missing code, when its block holds every code. -/
@@ -469,7 +609,8 @@ private theorem noMiss_runTransaction [LawfulGasMeter Meter] {env : BlockEnviron
   · unfold transactionMessage at h
     split at h <;> cases h
   rcases Base.bind_eq_error h with h | ⟨output, hOutput, h⟩
-  · exact noMiss_processMessageCall vb _ h c rfl
+  · exact noMiss_processMessageCall vb (fun _ => pendingCodesValid_buyGas
+      (pendingCodesValid_ofBlock block) (Base.mapError_ok_iff.mp hBought)) _ h c rfl
   rcases Base.bind_eq_error h with h | ⟨⟨settled, used⟩, -, h⟩
   · obtain ⟨e, he, hee⟩ := Base.mapError_eq_error h
     cases hee
@@ -489,7 +630,8 @@ theorem processMessageCall_hasCodes [LawfulGasMeter Meter] {chainId : Nat}
     (h : processMessageCall (Meter := Meter) chainId message (.ofBlock block) substate auths
       paid = .ok output) :
     HasCodes output.state :=
-  (allCodes_processMessageCall (allCodes_ofBlock available) h).1
+  (allCodes_processMessageCall (allCodes_ofBlock available)
+    (fun _ => pendingCodesValid_ofBlock block) h).1
 
 /-- A call on a block that holds every code never aborts for a missing code. -/
 theorem processMessageCall_ne_missingCode [LawfulGasMeter Meter] {chainId : Nat}
@@ -498,7 +640,8 @@ theorem processMessageCall_ne_missingCode [LawfulGasMeter Meter] {chainId : Nat}
     (available : HasCodes (TransactionState.ofBlock block)) (codeHash : Hash32) :
     processMessageCall (Meter := Meter) chainId message (.ofBlock block) substate auths paid ≠
       .error (.state (.missingCode codeHash)) :=
-  fun h => noMiss_processMessageCall (allCodes_ofBlock available) _ h codeHash rfl
+  fun h => noMiss_processMessageCall (allCodes_ofBlock available)
+    (fun _ => pendingCodesValid_ofBlock block) _ h codeHash rfl
 
 end
 

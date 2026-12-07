@@ -410,6 +410,17 @@ theorem buyGas_sender {fork : Fork} {env : Evm.BlockEnvironment fork}
     · rw [hread]
   · cases hf
 
+/-- Buying the gas keeps the pending code hashes. -/
+theorem pendingCode_buyGas {fork : Fork} {env : Evm.BlockEnvironment fork}
+    {state state' : TransactionState} {sender : Address} {tx : Transaction}
+    {lifted : LiftedRules} (h : buyGas env state sender tx lifted = .ok state') :
+    state'.pendingCode = state.pendingCode := by
+  unfold buyGas at h
+  obtain ⟨mid, hmid⟩ := TransactionState.incrementNonce_isOk fork state sender
+  simp only [hmid, bind, Except.bind] at h
+  exact (TransactionState.pendingCode_modifyState h).trans
+    (TransactionState.pendingCode_modifyState hmid)
+
 /-- A sender that does not hold the fee cannot buy the gas. -/
 theorem buyGas_of_lt {fork : Fork} {env : Evm.BlockEnvironment fork}
     {state : TransactionState} {sender : Address} {tx : Transaction}

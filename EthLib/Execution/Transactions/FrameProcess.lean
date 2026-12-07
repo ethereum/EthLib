@@ -136,6 +136,37 @@ def frameCall (fork : Fork) (blockEnv : BlockEnvironment fork) (env : FrameTxEnv
 def proofFrameWarm (fork : Fork) : Std.ExtTreeSet Address :=
   (∅ : Std.ExtTreeSet Address).insertMany (precompileAddresses fork ++ protocolVerifierAddresses)
 
+/-- The message of the call to the contract verifier of the proof frame at `index`, with `code`.
+
+It sends the claim `key ‖ msg ‖ proof` from the entry point, with no value, as a static call.
+
+Its gas is the execution limit of the frame, less the access to the verifier. -/
+def proofMessage (fork : Fork) (blockEnv : BlockEnvironment fork) (env : FrameTxEnv)
+    (gasPrice : Nat) (precompiles : Address → Option Address) (index : Nat) (frame : Frame)
+    (run : FrameRun) (code : ByteArray) : Message fork :=
+  let target := env.tx.resolveTarget frame
+  -- EIP-8141, Proof Frames: the claim, with the canonical signature hash for a zero message.
+  let (key, msg, proof) := frame.resolveClaim (U256.fromBeBytes env.signatureHash)
+  -- The access to the verifier, against the own access sets of the frame.
+  let gas := frame.limits.execution.toNat - accountAccessCost fork (target ∉ proofFrameWarm fork)
+  -- A contract verifier runs in the pure context, on `key ‖ msg ‖ proof`, with no value.
+  let txEnv : TransactionEnvironment fork :=
+    { origin := ENTRY_POINT, gasPrice, blobVersionedHashes := fun _ => env.tx.blobVersionedHashes,
+      precompiles, frame := some ⟨env, index, run.receipts⟩ }
+  { blockEnv, txEnv, caller := ENTRY_POINT, target := some target, currentTarget := target, gas,
+    reservoir := 0, value := 0,
+    data := ⟨key.toBeBytes.toArray⟩ ++ ⟨msg.toBeBytes.toArray⟩ ++ proof,
+    codeAddress := some target, code, depth := 0, shouldTransferValue := false,
+    isStatic := true, disablePrecompiles := false }
+
+/-- The substate of the call to the contract verifier of a proof frame.
+
+Its accessed addresses are the own access sets of the frame and the verifier. -/
+def proofSubstate (fork : Fork) (env : FrameTxEnv) (frame : Frame) (run : FrameRun) : Substate :=
+  { Substate.empty with
+    accessedAddresses := (proofFrameWarm fork).insert (env.tx.resolveTarget frame)
+    frame := run.st }
+
 /-- Whether the claim of the proof frame at `index` holds, and the state with its reads.
 
 The frame uses its own access sets, so it warms nothing for the frames after it.
@@ -168,20 +199,12 @@ def proveClaim (fork : Fork) (blockEnv : BlockEnvironment fork) (env : FrameTxEn
   if account.codeHash = EMPTY_CODE_HASH then return (false, state)
   let code ← (state.getCode account.codeHash).mapError .state
   if isValidDelegation code then return (false, state)
-  -- A contract verifier runs in the pure context, on `key ‖ msg ‖ proof`, with no value.
+  -- A contract verifier runs on the claim, and the claim holds when the call succeeds.
   --
-  -- The claim holds when the call succeeds, whatever it returns.
-  let txEnv : TransactionEnvironment fork :=
-    { origin := ENTRY_POINT, gasPrice, blobVersionedHashes := fun _ => env.tx.blobVersionedHashes,
-      precompiles, frame := some ⟨env, index, run.receipts⟩ }
-  let message : Message fork :=
-    { blockEnv, txEnv, caller := ENTRY_POINT, target := some target, currentTarget := target, gas,
-      reservoir := 0, value := 0, data := ⟨key.toArray⟩ ++ ⟨msg.toArray⟩ ++ proof,
-      codeAddress := some target, code, depth := 0, shouldTransferValue := false,
-      isStatic := true, disablePrecompiles := false }
-  let substate : Substate :=
-    { Substate.empty with accessedAddresses := warm.insert target, frame := run.st }
-  let ⟨evm, _⟩ ← processMessage (Meter := FrameGasMeter) fork message state substate
+  -- What it returns does not matter.
+  let ⟨evm, _⟩ ← processMessage (Meter := FrameGasMeter) fork
+    (proofMessage fork blockEnv env gasPrice precompiles index frame run code) state
+    (proofSubstate fork env frame run)
   -- The reads of the call stay, and nothing else does.
   return (evm.error.isNone, state.withReadsOf evm.state)
 
@@ -247,10 +270,12 @@ def executeFrame (fork : Fork) (blockEnv : BlockEnvironment fork) (env : FrameTx
     let used := budget - GasMeter.gasLeft evm.gas
     if evm.error.isNone then
       -- A frame that succeeds keeps its logs, its refund, its approvals and its warm accesses.
+      --
+      -- It ends a top-level frame, so from Hegotá it writes the pending code hashes, by EIP-8298.
       let receipt : FrameReceipt :=
         ⟨.success, ⟨used, stateBudget - GasMeter.reservoir evm.gas⟩, evm.substate.logs.toList⟩
       return ⟨receipt, evm.substate.refundCounter, { run with
-        state := evm.state, st := evm.substate.frame,
+        state := evm.state.writePendingCode fork, st := evm.substate.frame,
         journal := { run.journal with
           warmAddresses := evm.substate.accessedAddresses,
           warmKeys := evm.substate.accessedStorageKeys } }⟩

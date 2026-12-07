@@ -89,11 +89,33 @@ theorem frame_prepareFirstFrame {chainId : Nat} {message : Message fork}
       prepareFirstFrame_call_eq_ok htarget h <;>
     rfl
 
-/-- The output of a frame has the state of that frame. -/
+/-- The output of a frame has the state of that frame.
+
+A frame that succeeds writes its pending code hashes first. -/
 theorem state_ofFrame (evm : Evm fork Meter) (refund : Nat) (touched : Std.ExtTreeSet Address) :
-    (CallOutput.ofFrame evm refund touched).state = evm.state := by
+    (CallOutput.ofFrame evm refund touched).state =
+      if evm.error.isSome then evm.state else evm.state.writePendingCode fork := by
   unfold CallOutput.ofFrame
   split <;> rfl
+
+/-- Before Hegotá, the output of a frame has the state of that frame. -/
+theorem state_ofFrame_of_lt (hfork : fork < .hegota) (evm : Evm fork Meter) (refund : Nat)
+    (touched : Std.ExtTreeSet Address) :
+    (CallOutput.ofFrame evm refund touched).state = evm.state := by
+  rw [state_ofFrame]
+  split
+  · rfl
+  · exact State.TransactionState.writePendingCode_of_lt _ hfork
+
+/-- The output of a frame has the created accounts of that frame. -/
+theorem createdAccounts_ofFrame (evm : Evm fork Meter) (refund : Nat)
+    (touched : Std.ExtTreeSet Address) :
+    (CallOutput.ofFrame evm refund touched).state.createdAccounts =
+      evm.state.createdAccounts := by
+  rw [state_ofFrame]
+  split
+  · rfl
+  · exact (State.TransactionState.writePendingCode_fields fork _).2.2.2.1
 
 /-- The output of a frame leaves to delete only accounts that the frame marks. -/
 theorem accountsToDelete_ofFrame_subset (evm : Evm fork Meter) (refund : Nat)
@@ -131,14 +153,16 @@ theorem accountsToDelete_processMessageCall [LawfulGasMeter Meter] (hfork : .den
     -- A message that fails passes on no account to delete.
     by_cases herr : evm.error.isSome = true
     · simp [CallOutput.ofFrame, herr] at mem
-    · simp only [CallOutput.ofFrame, herr] at mem ⊢
+    · simp only [CallOutput.ofFrame, herr] at mem
+      rw [createdAccounts_ofFrame]
       exact ((deletesCreated_processCreateMessage hfork hrun).2 address mem).resolve_left
         (start ▸ empty address)
   · obtain ⟨⟨evm, used⟩, hrun, h⟩ := bind_ok_iff.mp h
     cases h
     by_cases herr : evm.error.isSome = true
     · simp [CallOutput.ofFrame, herr] at mem
-    · simp only [CallOutput.ofFrame, herr] at mem ⊢
+    · simp only [CallOutput.ofFrame, herr] at mem
+      rw [createdAccounts_ofFrame]
       exact ((deletesCreated_processMessage hfork hrun).2 address mem).resolve_left
         (start ▸ empty address)
 

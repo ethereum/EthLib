@@ -96,9 +96,8 @@ theorem stepRules_keepsPlain : StepRules fork (KeepsPlain (fork := fork) (Meter 
   incrementNonce evm state hn h :=
     ⟨stepRules_keepsNonceOrCodeFrame.incrementNonce evm state hn h,
       createsPlain_of_eq (TransactionState.createdAccounts_modifyState h)⟩
-  adoptCode hf evm source state hv hr h :=
-    ⟨stepRules_keepsNonceOrCodeFrame.adoptCode hf evm source state hv hr h,
-      createsPlain_of_eq (TransactionState.createdAccounts_adoptCode h)⟩
+  setPendingCode hf evm source hv hr :=
+    ⟨stepRules_keepsNonceOrCodeFrame.setPendingCode hf evm source hv hr, createsPlain_of_eq rfl⟩
   incorporate h :=
     ⟨stepRules_keepsNonceOrCodeFrame.incorporate h.1, by rw [state_incorporateChild]; exact h.2⟩
 

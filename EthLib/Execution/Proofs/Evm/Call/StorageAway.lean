@@ -271,8 +271,7 @@ theorem stepRules_keptOrWipedEmpty (address : Address) :
   log _ hs _ hm _ := ⟨hm, fun _ => by rw [hs]; exact .refl _ _⟩
   selfdestruct _ _ h := ⟨message_finishSelfdestruct h, keptOrWipedEmpty_finishSelfdestruct h⟩
   incrementNonce _ _ _ h := ⟨rfl, fun _ => keptOrWipedEmpty_incrementNonce h⟩
-  adoptCode _ _ _ _ hv _ h :=
-    ⟨rfl, fun _ => keptOrWipedEmpty_adoptCode (validSource_eq_true hv).1 h⟩
+  setPendingCode _ _ _ _ _ := ⟨rfl, fun _ => .refl _ _⟩
   incorporate h := ⟨message_incorporateChild _ _, fun hne => by
     rw [state_incorporateChild]
     exact h.2 hne⟩
@@ -292,7 +291,7 @@ theorem stepRules_payerKept :
     obtain ⟨-, st, -, rfl⟩ := finishSelfdestruct_eq_ok h
     exact hp
   incrementNonce _ _ _ _ hp := hp
-  adoptCode _ _ _ _ _ _ _ hp := hp
+  setPendingCode _ _ _ _ _ hp := hp
   incorporate h hp := by
     rw [frame_incorporateChild]
     split
@@ -506,14 +505,16 @@ theorem RunBurns.keptOrWipedEmpty {start : BurnStart fork Meter} {ended : Evm fo
     rw [(createdAccounts_depositCode deposit).2]
     refine ⟨(KeptOrWipedEmpty.of_sameOutside (sameOutside_prepareCreation preparation)
       (by simpa using Ne.symm htarget)).trans (hrun.1.trans ?_), hrun.2⟩
-    rcases kept with hk | hk
+    -- The code goes to the new account, the current target of the frame that ends the run.
+    have hat : evm.message.currentTarget ≠ address := by
+      rw [run.message_eq]
+      exact htarget
+    rcases kept with hk | hk | hk
     · rw [hk]
       exact .refl _ _
-    · -- The code goes to the new account, the current target of the frame that ends the run.
-      have hat : evm.message.currentTarget ≠ address := by
-        rw [run.message_eq]
-        exact htarget
-      exact .of_sameOutside (sameOutside_setCode hk) (by simpa using Ne.symm hat)
+    · exact .of_sameOutside (sameOutside_setCode hk) (by simpa using Ne.symm hat)
+    · rw [hk]
+      exact .of_sameOutside (sameOutside_writePendingCodeOf _ _) (by simpa using Ne.symm hat)
 
 variable [LawfulGasMeter Meter]
 

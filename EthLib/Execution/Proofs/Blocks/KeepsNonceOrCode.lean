@@ -43,7 +43,7 @@ private theorem systemCall_hasNonceOrCode (hfork : .spuriousDragon ≤ fork)
   split at h <;>
   · obtain ⟨call, hcall, h⟩ := bind_ok_iff.mp h
     cases h
-    exact Transactions.processMessageCall_hasNonceOrCode hfork hcall hnc
+    exact Transactions.processMessageCall_hasNonceOrCode hfork hcall (fun _ => rfl) hnc
 
 /-- The nonces of EIP-8253 keep a nonce or code, since they set nonces to 1. -/
 private theorem bumpNonces_hasNonceOrCode {block : BlockState} {accounts : List Address}

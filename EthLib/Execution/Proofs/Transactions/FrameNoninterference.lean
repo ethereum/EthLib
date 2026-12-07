@@ -2,6 +2,7 @@ module
 
 public import EthLib.Execution.Proofs.Transactions.FrameSteps
 public import EthLib.Execution.Proofs.Transactions.CodeOrigin
+public import EthLib.Execution.Proofs.Evm.Call.PendingRead
 
 /-!
 # Proofs: a frame transaction depends only on what it records
@@ -200,6 +201,66 @@ theorem checkFrameInclusion_agrees {chainId : UInt64} {env : BlockEnvironment fo
 
 end Checks
 
+/-! ## The pending code hashes
+
+From Hegotá, SETCODEFROM records a pending code hash for the account of its frame.
+
+The end of a frame that succeeds adopts each one, so each such account must be in the sets.
+
+That account was read when its frame started. -/
+
+section Pending
+
+variable {Meter : Type} [GasMeter Meter]
+
+/-- More reads and the same pending code hashes keep the invariant, from Hegotá. -/
+private theorem pendingRead_of_readsMore {tx tx' : TransactionState} (h : tx.ReadsMore tx')
+    (hp : .hegota ≤ fork → PendingRead tx) : .hegota ≤ fork → PendingRead tx' :=
+  fun hf => PendingRead.of_readsLe h.readsLe (by rw [h.rest]; rfl) (hp hf)
+
+/-- The call of a frame keeps every address with a pending code hash among the reads. -/
+private theorem pendingRead_frameCall {blockEnv : BlockEnvironment fork} {env : FrameTxEnv}
+    {gasPrice : Nat} {precompiles : Address → Option Address} {index : Nat} {frame : Frame}
+    {run : FrameRun} {state : TransactionState} {first : FirstFrame fork FrameGasMeter} {ended}
+    (hprep : framePrepare fork blockEnv env gasPrice precompiles index frame run state = .ok first)
+    (hrun : processMessage fork first.message first.state first.substate first.meter first.held =
+      .ok ended)
+    (hp : PendingRead state) : PendingRead ended.val.state := by
+  have r := framePrepare_rel (R := fun a b => a.ReadsLe b ∧ b.pendingCode = a.pendingCode)
+    (fun _ => ⟨.refl _, rfl⟩) (fun hab hbc => ⟨hab.1.trans hbc.1, hbc.2.trans hab.2⟩)
+    (fun s a => ⟨(TransactionState.ReadsMore.recordAccountRead s a).readsLe, rfl⟩) hprep
+  have hcur : first.message.currentTarget ∈ first.state.accountReads := by
+    rw [currentTarget_prepareFirstFrame hprep]
+    exact currentRead_prepareFirstFrame (fun t ht => (Option.some.inj ht).symm) hprep
+  exact ((processMessage_pendingRead first.message.gas).1 _ _ _ _ _ rfl _ hrun).2 hcur
+    (PendingRead.of_readsLe r.1 r.2 hp)
+
+/-- The write of the pending code hashes keeps every read. -/
+private theorem readsLe_writePendingCode (tx : TransactionState) :
+    tx.ReadsLe (tx.writePendingCode fork) := by
+  obtain ⟨-, -, -, -, -, -, hr, hs⟩ := TransactionState.writePendingCode_fields fork tx
+  exact ⟨fun _ h => by rw [hr]; exact h, fun _ _ h => by rw [hs]; exact h⟩
+
+/-- The write of the pending code hashes keeps every write read, when each pending one is read. -/
+private theorem writesRead_writePendingCode {frame : Option FrameView} {tx : TransactionState}
+    (w : WritesRead fork frame tx) (hp : .hegota ≤ fork → PendingRead tx) :
+    WritesRead fork frame (tx.writePendingCode fork) := by
+  by_cases hfork : fork < .hegota
+  · rw [TransactionState.writePendingCode_of_lt _ hfork]
+    exact w
+  have hp := hp (Nat.le_of_not_lt hfork)
+  refine (TransactionState.writePendingCode_induction
+    (P := fun t => t.accountReads = tx.accountReads ∧ WritesRead fork frame t) fork ⟨rfl, w⟩
+    ?_ ?_).2
+  · intro t a h ha ⟨hr, wt⟩
+    refine ⟨(TransactionState.adoptCode_fields t a h).2.2.2.2.2.2.1.trans hr,
+      wt.adoptCode h fun _ => hr ▸ hp a ?_⟩
+    exact Std.ExtTreeMap.mem_iff_isSome_getElem?.mpr (by rw [ha]; rfl)
+  · intro t ⟨hr, wt⟩
+    exact ⟨hr, wt.account, wt.slot⟩
+
+end Pending
+
 /-! ## What the frames keep -/
 
 section Keeps
@@ -214,10 +275,13 @@ theorem _root_.EthLib.Execution.Evm.WritesRead.of_env {v v' : FrameView} {s : Tr
 
 /-- What the frames of a transaction with `env` keep of the state, from the block `block`.
 
-The block and the origin of the code hashes stay, and every write is read. -/
+The block and the origin of the code hashes stay, and every write is read.
+
+From Hegotá, every address with a pending code hash is read. -/
 def FrameKeeps (fork : Fork) (block : BlockState) (env : FrameTxEnv) (s : TransactionState) :
     Prop :=
-  KeepsCodeOrigin fork (.ofBlock block) s ∧ WritesRead fork (some ⟨env, 0, []⟩) s
+  KeepsCodeOrigin fork (.ofBlock block) s ∧ WritesRead fork (some ⟨env, 0, []⟩) s ∧
+    (.hegota ≤ fork → ∀ address ∈ s.pendingCode, address ∈ s.accountReads)
 
 /-- Each step of a frame transaction keeps the block and the origin of the code hashes.
 
@@ -226,23 +290,35 @@ theorem frameSteps_frameKeeps (block : BlockState) {blockEnv : BlockEnvironment 
     {env : FrameTxEnv} {gasPrice : Nat} {precompiles : Address → Option Address} :
     FrameSteps fork blockEnv env gasPrice precompiles (FrameKeeps fork block env) where
   read _ valid := ⟨valid.1.trans (.of_readsMore (.recordAccountRead _ _)),
-    valid.2.of_readsMore (.recordAccountRead _ _)⟩
+    valid.2.1.of_readsMore (.recordAccountRead _ _),
+    pendingRead_of_readsMore (.recordAccountRead _ _) valid.2.2⟩
   clearTransient valid := ⟨valid.1.trans ⟨⟨fun _ h => h, fun _ _ h => h⟩, rfl, fun _ h => h,
-    fun _ => .inr (.inr (.inl rfl)), .of_same fun _ => rfl⟩, ⟨valid.2.account, valid.2.slot⟩⟩
+    fun _ => .inr (.inr (.inl rfl)), .of_same fun _ => rfl, .of_sub fun _ _ h => h,
+    .of_sub fun _ _ h => h⟩, ⟨valid.2.1.account, valid.2.1.slot⟩, valid.2.2⟩
   withReads := fun {_ _ _ state read _} valid hprep => by
     have hr := readsLe_prepareFirstFrame_error hprep
     have hm : state.ReadsMore (state.withReadsOf read) := ⟨rfl, hr.accountReads, hr.storageReads⟩
-    exact ⟨valid.1.trans (.of_readsMore hm), valid.2.of_readsMore hm⟩
+    exact ⟨valid.1.trans (.of_readsMore hm), valid.2.1.of_readsMore hm,
+      pendingRead_of_readsMore hm valid.2.2⟩
   claim valid h := ⟨valid.1.trans (.of_readsMore (proveClaim_readsMore h)),
-    valid.2.of_readsMore (proveClaim_readsMore h)⟩
+    valid.2.1.of_readsMore (proveClaim_readsMore h),
+    pendingRead_of_readsMore (proveClaim_readsMore h) valid.2.2⟩
   approve henv valid h := by
     refine ⟨valid.1.trans (rel_of_approved (P := KeepsCodeOrigin fork) KeepsCodeOrigin.refl
       KeepsCodeOrigin.trans (fun h => .incrementNonce h) (fun h => .setAccountBalance h)
-      (fun h => .setStorage h) h), ?_⟩
-    rcases attemptApproval_approved h with rfl | ⟨mid, _, _, hc, hb, -, -⟩
-    · exact valid.2
-    · rw [henv] at hc
-      exact (valid.2.consumeNonceSet (view := ⟨env, 0, []⟩) rfl hc).modifyState hb
+      (fun h => .setStorage h) h), ?_, ?_⟩
+    · rcases attemptApproval_approved h with rfl | ⟨mid, _, _, hc, hb, -, -⟩
+      · exact valid.2.1
+      · rw [henv] at hc
+        exact (valid.2.1.consumeNonceSet (view := ⟨env, 0, []⟩) rfl hc).modifyState hb
+    -- An approval writes no pending code hash and keeps every read.
+    · have r := rel_of_approved
+        (P := fun a b : TransactionState => a.ReadsLe b ∧ b.pendingCode = a.pendingCode)
+        (fun _ => ⟨.refl _, rfl⟩) (fun hab hbc => ⟨hab.1.trans hbc.1, hbc.2.trans hab.2⟩)
+        (fun h => ⟨readsLe_modifyState h, TransactionState.pendingCode_modifyState h⟩)
+        (fun h => ⟨readsLe_modifyState h, TransactionState.pendingCode_modifyState h⟩)
+        (fun h => ⟨readsLe_setStorage h, TransactionState.pendingCode_setStorage h⟩) h
+      exact fun hf => PendingRead.of_readsLe r.1 r.2 (valid.2.2 hf)
   call valid hprep hrun := by
     have kfirst : KeepsCodeOrigin fork _ _ := framePrepare_rel (R := KeepsCodeOrigin fork)
       KeepsCodeOrigin.refl KeepsCodeOrigin.trans
@@ -251,17 +327,24 @@ theorem frameSteps_frameKeeps (block : BlockState) {blockEnv : BlockEnvironment 
       (R := fun a b => WritesRead fork (some ⟨env, 0, []⟩) a →
         WritesRead fork (some ⟨env, 0, []⟩) b)
       (fun _ w => w) (fun hab hbc w => hbc (hab w))
-      (fun _ _ w => w.of_readsMore (.recordAccountRead _ _)) hprep valid.2
+      (fun _ _ w => w.of_readsMore (.recordAccountRead _ _)) hprep valid.2.1
     have henv := txEnv_prepareFirstFrame hprep
-    refine ⟨(valid.1.trans kfirst).trans (keepsCodeOrigin_processMessage hrun), ?_⟩
+    refine ⟨(valid.1.trans kfirst).trans (keepsCodeOrigin_processMessage hrun), ?_,
+      fun hf => pendingRead_frameCall hprep hrun (valid.2.2 hf)⟩
     have w1 : WritesRead fork _ _ := writesRead_processMessage hrun
       (by rw [henv]; exact wfirst.of_env (by rfl))
     rw [henv] at w1
     change WritesRead fork (some (FrameView.mk env _ _)) _ at w1
     exact w1.of_env (by rfl)
+  -- The write empties the pending code hashes from Hegotá, and keeps every read.
+  writePending _ _ _ _ valid := ⟨valid.1.trans (keepsCodeOrigin_writePendingCode _),
+    writesRead_writePendingCode valid.2.1 valid.2.2, fun hf a ha => by
+      rw [TransactionState.writePendingCode,
+        ite_eq_right_of_eq_false _ _ (eq_false (Std.not_lt.mpr hf))] at ha
+      simp at ha⟩
   restore vrun vpoint hr := ⟨vpoint.1.trans
       (KeepsCodeOrigin.restoreTxState hr (vrun.1.parent.trans vpoint.1.parent.symm)),
-    vpoint.2.restoreTxState hr⟩
+    vpoint.2.1.restoreTxState hr, fun hf a ha => hr.accountReads a (vpoint.2.2 hf a ha)⟩
 
 end Keeps
 
@@ -276,21 +359,6 @@ theorem frameCall_state {blockEnv : BlockEnvironment fork} {env : FrameTxEnv} {g
     frameCall fork blockEnv env gasPrice precompiles index frame ⟨s, st, receipts, journal⟩ =
       frameCall fork blockEnv env gasPrice precompiles index frame ⟨s', st, receipts, journal⟩ :=
   rfl
-
-/-- The first frame runs at the same address as its message. -/
-private theorem currentTarget_prepareFirstFrame {Meter : Type} [GasMeter Meter] {chainId : Nat}
-    {message : Message fork} {state : TransactionState} {substate : Substate}
-    {auths : List Authorization} {paid : Std.ExtTreeSet Address} {first : FirstFrame fork Meter}
-    (h : prepareFirstFrame chainId message state substate auths paid = .ok first) :
-    first.message.currentTarget = message.currentTarget := by
-  cases htarget : message.target with
-  | none =>
-    obtain ⟨-, -, -, rfl⟩ := prepareFirstFrame_create_eq_ok htarget h
-    rfl
-  | some _ =>
-    obtain ⟨_, -, _, _, _, -, -, -, ⟨-, rfl⟩ | ⟨_, _, _, -, -, -, rfl⟩⟩ :=
-      prepareFirstFrame_call_eq_ok htarget h <;>
-    rfl
 
 /-- The default code of a `VERIFY` frame gives agreeing approvals on agreeing states.
 
@@ -399,13 +467,16 @@ theorem proveClaim_agrees {block : BlockState} (covers : CoversBlock block accou
         ((run.state.recordAccountRead (env.tx.resolveTarget frame)).getAccount
           (env.tx.resolveTarget frame)).codeHash := by
     refine hag1.getCode_eq ?_
-    rcases horigin1 (env.tx.resolveTarget frame) with he | hw | heq | ⟨-, source, hs, heq⟩
+    rcases horigin1.1 (env.tx.resolveTarget frame) with
+      he | hw | heq | ⟨-, source, hs, heq⟩ | ⟨-, _, hp⟩
     · exact .inl he
     · exact .inr (.inl hw)
     · rw [heq]
       exact .inr (.inr (covers.code (env.tx.resolveTarget frame) ht))
     · rw [heq]
       exact .inr (.inr (covers.code source (hin source hs)))
+    -- The fresh state of the block has no pending code hash.
+    · simp [TransactionState.ofBlock] at hp
   rw [hcode]
   generalize Except.mapError EvmError.state
     ((run.state.recordAccountRead (env.tx.resolveTarget frame)).getCode
@@ -438,7 +509,11 @@ theorem proveClaim_agrees {block : BlockState} (covers : CoversBlock block accou
       cases hm)
     hrun ⟨hreads.account, hreads.slot⟩
   dsimp only at hrest hstate
-  rw [hrun']
+  -- The message and the substate of the claim read no state.
+  split
+  · next heq => cases heq.symm.trans hrun'
+  next v heq =>
+  cases heq.symm.trans hrun'
   dsimp only
   generalize evm'.state = s' at hrest hstate
   subst hrest
@@ -464,6 +539,9 @@ theorem executeFrame_agrees {block : BlockState} (covers : CoversBlock block acc
     {other : TransactionState} (hagree : AgreesOn account slot code run.state other)
     (hparent : run.state.parent = block) (horigin : CodeOrigin fork block run.state)
     (hwrites : WritesRead fork (some ⟨env, index, run.receipts⟩) run.state)
+    -- From Hegotá, a frame that succeeds adopts each pending code hash at its account.
+    (hpending : .hegota ≤ fork →
+      ∀ address ∈ run.state.pendingCode, address ∈ run.state.accountReads)
     {outcome : FrameOutcome}
     (h : executeFrame fork blockEnv env gasPrice precompiles index frame run = .ok outcome)
     (hreads : ReadsIn account slot outcome.run.state) :
@@ -595,7 +673,9 @@ theorem executeFrame_agrees {block : BlockState} (covers : CoversBlock block acc
         (fun hab hbc => hab.trans hbc)
         (fun _ _ => (TransactionState.ReadsMore.recordAccountRead _ _).readsLe) hprep).trans
         (readsLe_processMessage hrun)
-      split at h' <;>
+      split at h'
+      · cases h'
+        exact hle.trans (readsLe_writePendingCode _)
       · cases h'
         exact hle
   have ht : account target := hreads.account _ (hgrow.accountReads _ ht2)
@@ -637,11 +717,13 @@ theorem executeFrame_agrees {block : BlockState} (covers : CoversBlock block acc
   -- The call starts, then runs.
   · rename_i first hprep
     obtain ⟨⟨evm, hheld⟩, hrun, h⟩ := bind_ok_iff.mp h
-    have hout : outcome.run.state = evm.state := by
-      split at h <;>
+    have hout : evm.state.ReadsLe outcome.run.state := by
+      split at h
       · cases h
-        rfl
-    have hreadsE : ReadsIn account slot evm.state := hout ▸ hreads
+        exact readsLe_writePendingCode _
+      · cases h
+        exact .refl _
+    have hreadsE : ReadsIn account slot evm.state := ReadsIn.of_readsLe hout hreads
     obtain ⟨first', h2, hsame, hfirst⟩ := prepareFirstFrame_agrees covers hag2 hparent2 horigin2
       hprep (ReadsIn.of_readsLe (readsLe_processMessage hrun) hreadsE)
     have hframe1 : FrameReadsIn account slot first.message.txEnv := by
@@ -677,7 +759,11 @@ theorem executeFrame_agrees {block : BlockState} (covers : CoversBlock block acc
     · rw [ite_eq_left_of_eq_true _ _ (eq_true he)] at h
       cases h
       rw [ite_eq_left_of_eq_true _ _ (eq_true he)]
-      exact ⟨_, rfl, rfl, hstate⟩
+      refine ⟨_, rfl, rfl, ?_⟩
+      dsimp only
+      -- From Hegotá, each pending code hash sits at an account that the frame read.
+      refine hstate.writePendingCode fork fun hf a ha => .inr (hreadsE.account a ?_)
+      exact pendingRead_frameCall hprep hrun (pendingRead_of_readsMore hm2 hpending hf) a ha
     · rw [ite_eq_right_of_eq_false _ _ (eq_false he)] at h
       cases h
       rw [ite_eq_right_of_eq_false _ _ (eq_false he)]
@@ -932,8 +1018,8 @@ theorem runFrames_agrees {block : BlockState} (covers : CoversBlock block accoun
       ⟨fun a ha => g.accountReads a ha, fun a k hk => g.storageReads a k hk⟩
     have hclear : AgreesOn account slot code { loop.run.state with transientStorage := ∅ }
         { s with transientStorage := ∅ } := by
-      obtain ⟨aw, sw, cw, ca, sc, -, ar, sr, ac⟩ := has.tracker
-      exact ⟨has.parent, ⟨aw, sw, cw, ca, sc, rfl, ar, sr, ac⟩⟩
+      obtain ⟨aw, sw, cw, ca, sc, -, ar, sr, ac, pc⟩ := has.tracker
+      exact ⟨has.parent, ⟨aw, sw, cw, ca, sc, rfl, ar, sr, ac, pc⟩⟩
     -- Every read of the frame stays to the end of the run.
     have hgrowO : outcome.run.state.ReadsLe run.state := by
       have h' := h
@@ -956,7 +1042,7 @@ theorem runFrames_agrees {block : BlockState} (covers : CoversBlock block accoun
     obtain ⟨outcome', hex', hsameO, hagO⟩ := executeFrame_agrees covers hframe hsender hslots hnm
       (run := { loop.run with state := { loop.run.state with transientStorage := ∅ } }) hclear
       vclear.1.parent ((CodeOrigin.ofBlock block).of_keepsCodeOrigin vclear.1)
-      (vclear.2.of_env (by rfl)) hex (ReadsIn.of_readsLe hgrowO hreads)
+      (vclear.2.1.of_env (by rfl)) vclear.2.2 hex (ReadsIn.of_readsLe hgrowO hreads)
     dsimp only at hex'
     rw [hex']
     dsimp only [Except.mapError, bind, Except.bind]
@@ -1044,8 +1130,14 @@ theorem processFrameTransaction_agrees {block : BlockState}
       out' = { out with state := out'.state } ∧
       AgreesOn account slot code out.state out'.state := by
   -- The checks only read, so the frames start with every write read.
-  have hkeeps : FrameKeeps fork block env state :=
-    ⟨.of_readsMore hstart, (WritesRead.ofBlock block).of_readsMore hstart⟩
+  have hkeeps : FrameKeeps fork block env state := by
+    refine ⟨.of_readsMore hstart, (WritesRead.ofBlock block).of_readsMore hstart, fun _ a ha => ?_⟩
+    -- The fresh state of the block has no pending code hash, and reads add none.
+    have hpc : state.pendingCode = (TransactionState.ofBlock block).pendingCode := by
+      rw [hstart.rest]
+      rfl
+    rw [hpc] at ha
+    simp [TransactionState.ofBlock] at ha
   unfold processFrameTransaction at h ⊢
   obtain ⟨run, hrun, h⟩ := bind_ok_iff.mp h
   split at h

@@ -247,10 +247,25 @@ theorem setcodefromStep_follows {evm after : Evm fork Meter}
   rw [ite_eq_right_of_eq_false _ _ (eq_false hc)] at h
   obtain ⟨⟨word, e1⟩, h1, h⟩ := Base.bind_ok_iff.mp h
   dsimp only at h
+  obtain ⟨⟨own, e1'⟩, h0, h⟩ := Base.bind_ok_iff.mp h
+  dsimp only at h
+  -- The check keeps everything but the account reads.
+  have mo : Moves 0 0 0 e1 e1' := by
+    rcases runsOwnCode_frame h0 with rfl | ⟨d, rfl⟩
+    · exact .of_eq rfl rfl rfl rfl
+    · exact recordAccountRead_moves _ d
+  -- A halt from here on keeps the state of the check, and aborts nothing.
+  have mc := (popWord_moves h1).trans mo
+  rcases keepReads_eq_ok_halt h with h | ⟨e, -, he, rfl⟩
+  rotate_left
+  · exact .halt mc (Nat.le_refl _) he
+  cases own
+  · simp [throw, throwThe, MonadExceptOf.throw, bind, Except.bind] at h
   obtain ⟨e2, h2, h⟩ := Base.bind_ok_iff.mp h
-  have m := (((popWord_moves h1).trans (accessAddress_moves e1 (Base.toAddressMasked word))).trans
-    (chargeGas_moves h2)).trans (recordAccountRead_moves _ (Base.toAddressMasked word))
-  have le := externalBaseCost_le fork (accessAddress e1 (Base.toAddressMasked word)).1
+  have m := (((mc.trans
+    (accessAddress_moves e1' (Base.toAddressMasked word))).trans
+    (chargeGas_moves h2)).trans (recordAccountRead_moves _ (Base.toAddressMasked word)))
+  have le := externalBaseCost_le fork (accessAddress e1' (Base.toAddressMasked word)).1
   rcases keepReads_eq_ok_halt h with h | ⟨e, -, he, rfl⟩
   · obtain ⟨valid, -, h⟩ := Base.bind_ok_iff.mp h
     split at h
@@ -263,22 +278,27 @@ theorem setcodefromStep_follows {evm after : Evm fork Meter}
       have m4 := (m.trans (chargeGas_moves h4)).trans
         (recordAccountRead_moves _ e4.message.currentTarget)
       split at h
-      · -- A new code hash is written once paid, and the stack does not see it.
+      · -- A new code hash is recorded once paid, and the stack does not see it.
         obtain ⟨e7, h7, h⟩ := Base.bind_ok_iff.mp h
-        obtain ⟨_, -, h⟩ := Base.bind_ok_iff.mp h
-        obtain ⟨e8, h8, h⟩ := Base.bind_ok_iff.mp h
-        have m8 : Moves 0 0 0 e7 e8 := by
-          cases h8
-          exact .of_eq rfl rfl rfl rfl
         obtain ⟨e6, h6, h⟩ := Base.bind_ok_iff.mp h
         cases h
+        have m8 : Moves 0 0 0 e7 { e7 with
+            state := (e7.state.setPendingCode e4.message.currentTarget
+              ((recordAccountRead e4 e4.message.currentTarget).state.getAccount
+                (Base.toAddressMasked word)).codeHash) } := .of_eq rfl rfl rfl rfl
         exact (((((m4.trans (chargeGas_moves h7)).trans m8).trans (pushWord_moves h6)).trans
           (advance_moves _ _)).weaken (hp := by omega)).toFollows
-      · obtain ⟨e8, h8, h⟩ := Base.bind_ok_iff.mp h
-        cases h8
+      · obtain ⟨e7, h7, h⟩ := Base.bind_ok_iff.mp h
+        cases h7
         obtain ⟨e6, h6, h⟩ := Base.bind_ok_iff.mp h
         cases h
-        exact (((m4.trans (pushWord_moves h6)).trans (advance_moves _ _)).weaken
+        have m8 : Moves 0 0 0 (recordAccountRead e4 e4.message.currentTarget)
+            { recordAccountRead e4 e4.message.currentTarget with
+              state := (recordAccountRead e4 e4.message.currentTarget).state.setPendingCode
+                e4.message.currentTarget
+                ((recordAccountRead e4 e4.message.currentTarget).state.getAccount
+                  (Base.toAddressMasked word)).codeHash } := .of_eq rfl rfl rfl rfl
+        exact ((((m4.trans m8).trans (pushWord_moves h6)).trans (advance_moves _ _)).weaken
           (hp := by omega)).toFollows
   · exact .halt m (Nat.le_refl _) he
 

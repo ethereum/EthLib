@@ -66,14 +66,16 @@ inductive FramesVisit (fork : Fork) (blockEnv : BlockEnvironment fork) (env : Fr
     FramesVisit fork blockEnv env gasPrice precompiles rest (index + 1) next pos visited run →
     FramesVisit fork blockEnv env gasPrice precompiles (frame :: rest) index loop pos visited run
 
-variable (code) in
+variable (address code) in
 /-- No frame of the call of a frame outputs a code that collides with `code`.
 
 It reads the call as the frame would send it, even when the frame stops before.
 
 The call starts from the loop state `run` with the reads of the frame.
 
-The frame reads its target, then its caller when it sends value. -/
+The frame reads its target, then its caller when it sends value.
+
+From Hegotá, its run keeps the pending code hash at `address`. -/
 def FrameCallApart (blockEnv : BlockEnvironment fork) (env : FrameTxEnv) (gasPrice : Nat)
     (precompiles : Address → Option Address) (index : Nat) (frame : Frame) (run : FrameRun) :
     Prop :=
@@ -86,17 +88,21 @@ def FrameCallApart (blockEnv : BlockEnvironment fork) (env : FrameTxEnv) (gasPri
       else run.state.recordAccountRead (env.tx.resolveTarget frame))
       (frameCall fork blockEnv env gasPrice precompiles index frame run).2 []
       ((∅ : Std.ExtTreeSet Address).insert env.tx.sender) = .ok first →
-    NoCollision code first.start
+    NoCollision code first.start ∧
+      (.hegota ≤ fork → ∀ ended, processMessage fork first.message first.state first.substate
+        first.meter first.held = .ok ended → PendingKeeps address code ended.val.state)
 
-variable (code) in
+variable (address code) in
 /-- No frame of a frame transaction outputs a code that collides with `code`.
 
-It reads the call of each frame that the loop reaches, from the state where the frames start. -/
+It reads the call of each frame that the loop reaches, from the state where the frames start.
+
+From Hegotá, each run keeps the pending code hash at `address`. -/
 def FrameTransactionApart (blockEnv : BlockEnvironment fork) (env : FrameTxEnv) (gasPrice : Nat)
     (precompiles : Address → Option Address) (state : TransactionState) : Prop :=
   ∀ index frame run, FramesVisit fork blockEnv env gasPrice precompiles env.tx.frames 0
       (.start env.tx state) index frame run →
-    FrameCallApart code blockEnv env gasPrice precompiles index frame run
+    FrameCallApart address code blockEnv env gasPrice precompiles index frame run
 
 /-! ## One frame -/
 
@@ -176,7 +182,7 @@ theorem executeFrame_goodAt (hyp : CodeHyp code)
     {precompiles : Address → Option Address} {index : Nat} {frame : Frame} {run : FrameRun}
     {outcome : FrameOutcome} {parent : BlockState}
     (safe : env.tx.nonceKeys = [] ∨ NonceSafe address Inv)
-    (apart : FrameCallApart code blockEnv env gasPrice precompiles index frame run)
+    (apart : FrameCallApart address code blockEnv env gasPrice precompiles index frame run)
     (good : FrameGood address code Inv parent run.state)
     (h : executeFrame fork blockEnv env gasPrice precompiles index frame run = .ok outcome) :
     FrameGood address code Inv parent outcome.run.state := by
@@ -234,8 +240,12 @@ theorem executeFrame_goodAt (hyp : CodeHyp code)
       exact g2.of_sameWrites (SameWrites.withReadsOf _ _) rfl
   · rename_i first hprep
     obtain ⟨⟨evm, used⟩, hrun, h⟩ := bind_ok_iff.mp h
-    have g3 := FrameGood.call hyp frames htarget safe1 hprep (apart first hprep) hrun g2
-    split at h <;>
+    have g3 := FrameGood.call hyp frames htarget safe1 hprep (apart first hprep).1 hrun g2
+    split at h
+    · -- A frame that succeeds writes the pending code hashes.
+      cases h
+      exact ⟨goodAt_writePendingCode g3.1 fun hf => (apart first hprep).2 hf _ hrun,
+        (TransactionState.parent_writePendingCode fork _).trans g3.2⟩
     · cases h
       exact g3
 
@@ -270,7 +280,7 @@ theorem runFrames_goodAt (hyp : CodeHyp code)
     ∀ (list : List Frame) (index : Nat) (loop : FrameLoop) (run : FrameRun),
       (∀ pos frame r,
         FramesVisit fork blockEnv env gasPrice precompiles list index loop pos frame r →
-        FrameCallApart code blockEnv env gasPrice precompiles pos frame r) →
+        FrameCallApart address code blockEnv env gasPrice precompiles pos frame r) →
       FrameLoopGood address code Inv parent loop →
       runFrames fork blockEnv env gasPrice precompiles list index loop = .ok run →
       FrameGood address code Inv parent run.state
@@ -381,7 +391,7 @@ theorem processFrameTransaction_goodAt (hyp : CodeHyp code)
     {fees : FrameFees} {baseFee blobBaseFee : Nat} {state : TransactionState}
     {precompiles : Address → Option Address} {out : FrameTxOutput}
     (safe : env.tx.nonceKeys = [] ∨ NonceSafe address Inv)
-    (apart : FrameTransactionApart code blockEnv env fees.gasPrice precompiles state)
+    (apart : FrameTransactionApart address code blockEnv env fees.gasPrice precompiles state)
     (good : GoodAt address code Inv state)
     (h : processFrameTransaction fork blockEnv validation env fees baseFee blobBaseFee state
       precompiles = .ok out) :

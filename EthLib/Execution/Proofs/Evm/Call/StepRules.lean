@@ -73,14 +73,16 @@ structure FrameStepRules (fork : Fork) (R : Evm fork Meter → Evm fork Meter �
   incrementNonce : ∀ (evm : Evm fork Meter) (state : TransactionState),
     (evm.state.getAccount evm.message.currentTarget).nonce ≠ MAX_NONCE →
     evm.state.incrementNonce fork evm.message.currentTarget = .ok state → R evm { evm with state }
-  /-- The adoption of the code hash of a valid source by the frame's account keeps the relation.
+  /-- Recording the code hash of a valid source as pending keeps the relation.
+
+  The hash is pending for the account of the frame.
 
   From Hegotá, SETCODEFROM makes this write, and no earlier fork has it. -/
-  adoptCode : .hegota ≤ fork →
-    ∀ (evm : Evm fork Meter) (source : Address) (state : TransactionState),
+  setPendingCode : .hegota ≤ fork →
+    ∀ (evm : Evm fork Meter) (source : Address),
     validSource evm source = .ok true → source ∈ evm.state.accountReads →
-    evm.state.adoptCode fork evm.message.currentTarget (evm.state.getAccount source).codeHash =
-      .ok state → R evm { evm with state }
+    R evm { evm with state := (evm.state.setPendingCode evm.message.currentTarget
+      (evm.state.getAccount source).codeHash) }
 
 /-- The rules for a relation `R` of two frames to hold of every step other than SELFDESTRUCT.
 
@@ -131,7 +133,7 @@ theorem stepRules_messageCode :
   log _ _ _ hm hc := ⟨hm, hc⟩
   selfdestruct _ _ h := ⟨message_finishSelfdestruct h, code_finishSelfdestruct h⟩
   incrementNonce _ _ _ _ := ⟨rfl, rfl⟩
-  adoptCode _ _ _ _ _ _ _ := ⟨rfl, rfl⟩
+  setPendingCode _ _ _ _ _ := ⟨rfl, rfl⟩
   incorporate _ := ⟨message_incorporateChild _ _, code_incorporateChild _ _⟩
 
 /-- APPROVE never succeeds in a frame of no frame transaction. -/
@@ -228,11 +230,26 @@ theorem setcodefromStep (rules : FrameStepRules fork R) {evm after : Evm fork Me
   rw [ite_eq_right_of_eq_false _ _ (eq_false hc)] at h
   obtain ⟨⟨w, e1⟩, h1, h⟩ := Base.bind_ok_iff.mp h
   dsimp only at h
+  obtain ⟨⟨own, e1'⟩, ho, h⟩ := Base.bind_ok_iff.mp h
+  dsimp only at h
+  -- The check of the own code adds at most the read of a delegate.
+  have c1 : StaticStep e1 e1' := by
+    rcases runsOwnCode_frame ho with rfl | ⟨d, rfl⟩
+    · exact StaticStep.refl _
+    · exact staticStep_recordAccountRead _ d
+  -- A halt from here keeps the frame of the check, which adds only reads.
+  rcases keepReads_eq_ok h with h | ⟨e, rfl⟩
+  rotate_left
+  · exact rules.static (((StaticStep.of_sameContext (popWord_sameContext h1)).trans c1).trans
+      (staticStep_exceptionalHalt _ _))
+  cases own
+  · simp [throw, throwThe, MonadExceptOf.throw, bind, Except.bind] at h
+  simp only [↓reduceIte] at h
   obtain ⟨e3, h3, h⟩ := Base.bind_ok_iff.mp h
   -- The pop, the access, the charge and the read of the source add only reads.
   have c3 : StaticStep evm (recordAccountRead e3 (toAddressMasked w)) :=
-    (((StaticStep.of_sameContext (popWord_sameContext h1)).trans
-      (staticStep_accessAddress e1 _)).trans
+    ((((StaticStep.of_sameContext (popWord_sameContext h1)).trans c1).trans
+      (staticStep_accessAddress e1' _)).trans
       (StaticStep.of_sameContext (chargeGas_sameContext h3))).trans
       (staticStep_recordAccountRead _ _)
   rcases keepReads_eq_ok h with h | ⟨e, rfl⟩
@@ -250,14 +267,10 @@ theorem setcodefromStep (rules : FrameStepRules fork R) {evm after : Evm fork Me
         (c3.trans (.of_sameContext (chargeGas_sameContext h5))).trans
           (staticStep_recordAccountRead _ _)
       split at h
-      · -- A new code hash is written once paid.
+      · -- A new code hash is recorded once paid.
         obtain ⟨e8, h8, h⟩ := Base.bind_ok_iff.mp h
-        obtain ⟨st, hst, h⟩ := Base.bind_ok_iff.mp h
-        obtain ⟨e9, h9, h⟩ := Base.bind_ok_iff.mp h
-        cases h9
         obtain ⟨e7, h7, h⟩ := Base.bind_ok_iff.mp h
         cases h
-        refine rules.trans ?_ (rules.static (.advance (.of_sameContext (pushWord_sameContext h7))))
         have c8 : StaticStep evm e8 := c5.trans (.of_sameContext (chargeGas_sameContext h8))
         -- The steps after the read of the source add only reads, so the source stays valid.
         have m8 : StaticStep (recordAccountRead e3 (toAddressMasked w)) e8 :=
@@ -266,21 +279,35 @@ theorem setcodefromStep (rules : FrameStepRules fork R) {evm after : Evm fork Me
             (.of_sameContext (chargeGas_sameContext h8))
         have m58 : StaticStep (recordAccountRead e5 e5.message.currentTarget) e8 :=
           .of_sameContext (chargeGas_sameContext h8)
-        refine rules.trans (rules.static c8)
-          (rules.adoptCode hfork e8 (toAddressMasked w) st ?_ ?_ ?_)
-        · rw [validSource_of_readsMore m8.tracker]
-          exact hv
-        · -- The source was read before the charges.
-          exact m8.tracker.accountReads _
-            ((TransactionState.mem_accountReads_recordAccountRead _ _ _).mpr (.inl rfl))
-        · rw [m58.message, m58.tracker.getAccount] at *
-          exact Base.mapError_ok_iff.mp hst
+        have key := rules.setPendingCode hfork e8 (toAddressMasked w)
+          (by rw [validSource_of_readsMore m8.tracker]; exact hv)
+          (m8.tracker.accountReads _
+            ((TransactionState.mem_accountReads_recordAccountRead _ _ _).mpr (.inl rfl)))
+        have hX : ({ e8 with state := (e8.state.setPendingCode e8.message.currentTarget
+            (e8.state.getAccount (toAddressMasked w)).codeHash) } : Evm fork Meter) =
+            { e8 with state := (e8.state.setPendingCode e5.message.currentTarget
+              ((recordAccountRead e5 e5.message.currentTarget).state.getAccount
+                (toAddressMasked w)).codeHash) } := by
+          rw [m58.message, m58.tracker.getAccount]
+          rfl
+        rw [hX] at key
+        exact rules.trans (rules.static c8) (rules.trans key
+          (rules.static (.advance (.of_sameContext (pushWord_sameContext h7)))))
       · obtain ⟨e9, h9, h⟩ := Base.bind_ok_iff.mp h
         cases h9
         obtain ⟨e7, h7, h⟩ := Base.bind_ok_iff.mp h
         cases h
-        exact rules.trans (rules.static c5)
-          (rules.static (.advance (.of_sameContext (pushWord_sameContext h7))))
+        have m5 : StaticStep (recordAccountRead e3 (toAddressMasked w))
+            (recordAccountRead e5 e5.message.currentTarget) :=
+          (StaticStep.of_sameContext (chargeGas_sameContext h5)).trans
+            (staticStep_recordAccountRead _ _)
+        have key := rules.setPendingCode hfork (recordAccountRead e5 e5.message.currentTarget)
+          (toAddressMasked w)
+          (by rw [validSource_of_readsMore m5.tracker]; exact hv)
+          (m5.tracker.accountReads _
+            ((TransactionState.mem_accountReads_recordAccountRead _ _ _).mpr (.inl rfl)))
+        exact rules.trans (rules.static c5) (rules.trans key
+          (rules.static (.advance (.of_sameContext (pushWord_sameContext h7)))))
   · exact rules.static (c3.trans (staticStep_exceptionalHalt _ _))
 
 /-- Each successful instruction that gives the next frame keeps the relation.
@@ -735,8 +762,8 @@ theorem and {S : Evm fork Meter → Evm fork Meter → Prop} (r : StepRules fork
     ⟨r.selfdestruct beneficiary refund h, s.selfdestruct beneficiary refund h⟩
   incrementNonce evm state hn h :=
     ⟨r.incrementNonce evm state hn h, s.incrementNonce evm state hn h⟩
-  adoptCode hf evm source state hv hr h :=
-    ⟨r.adoptCode hf evm source state hv hr h, s.adoptCode hf evm source state hv hr h⟩
+  setPendingCode hf evm source hv hr :=
+    ⟨r.setPendingCode hf evm source hv hr, s.setPendingCode hf evm source hv hr⟩
   incorporate h := ⟨r.incorporate h.1, s.incorporate h.2⟩
 
 /-- A successful SELFDESTRUCT keeps the relation. -/

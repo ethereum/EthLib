@@ -245,7 +245,9 @@ private theorem processSystemMessage_of_run (Meter : Type) [GasMeter Meter]
       message.gas = GasMeter.gasHeld meter →
       ∃ stopped, runFrame (step fork) (step_decreases fork) message.gas
         (processRunner fork message.gas) (startFrame message state substate meter) held =
-          .ok stopped ∧ stopped.error = none ∧ Q state stopped.state stopped.output) :
+          .ok stopped ∧ stopped.error = none ∧
+            -- A top-level success writes the pending code hashes.
+            Q state (stopped.state.writePendingCode fork) stopped.output) :
     ∃ out, (processMessageCall (Meter := Meter) env.chainId.toNat
       (systemMessage env target data) (.ofBlock block) (systemSubstate env target)).map
         (fun out => SystemCallOutput.mk out.state out.output out.error) = .ok out ∧
@@ -294,6 +296,20 @@ private theorem processSystemMessage_of_run (Meter : Type) [GasMeter Meter]
     subst hF
     exact ⟨trivial, hq⟩
 
+/-- A frame from the block that keeps the pending code hashes from Hegotá has none to write.
+
+So their write at the end of a top-level success changes nothing. -/
+private theorem writePendingCode_of_start {block : State.BlockState} {target : Address}
+    {state post : TransactionState}
+    (hstate : state = (TransactionState.ofBlock block).recordAccountRead target)
+    (hpending : .hegota ≤ fork → post.pendingCode = state.pendingCode) :
+    post.writePendingCode fork = post := by
+  by_cases hfork : fork < .hegota
+  · exact TransactionState.writePendingCode_of_lt post hfork
+  · refine TransactionState.writePendingCode_of_pendingCode_eq_empty fork ?_
+    rw [hpending (Nat.le_of_not_gt hfork), hstate]
+    rfl
+
 /-- From Paris, a system call to a contract with code runs that code to its end.
 
 It runs with the gas meter of each fork. -/
@@ -323,7 +339,9 @@ theorem systemCall_of_spec {env : BlockEnvironment fork} {block : State.BlockSta
       -- Such a frame counts its gas with one counter, at every fork.
       Spec fork (At code message 0 [] .empty message.gas state substate .empty)
         -- Its state and output must meet `Q`, with the state that the frame starts from.
-        fun evm => evm.error = none ∧ Q state evm.state evm.output) :
+        fun evm => evm.error = none ∧ Q state evm.state evm.output ∧
+          -- From Hegotá, it keeps the pending code hashes, so the call adopts no code.
+          (.hegota ≤ fork → evm.state.pendingCode = state.pendingCode)) :
     -- The system call then succeeds, and its state and output meet `Q`.
     ∃ out, systemCall env block target data = .ok out ∧ out.error = none ∧
       -- In the conclusion, `Q` gets that start state.
@@ -342,8 +360,10 @@ theorem systemCall_of_spec {env : BlockEnvironment fork} {block : State.BlockSta
     change message.gas = meter at hheld
     subst hheld
     have hgas : message.gas = SYSTEM_TRANSACTION_GAS := hmeter
-    exact (hspec message state substate hcaller htarget hstatic henv hdata hpure hgas
-      (hacc state hstate) hstate).runFrame (at_startFrame hcodeM state substate) held
+    obtain ⟨stopped, ran, herr, hq, hpending⟩ := (hspec message state substate hcaller htarget
+      hstatic henv hdata hpure hgas (hacc state hstate) hstate).runFrame
+      (at_startFrame hcodeM state substate) held
+    exact ⟨stopped, ran, herr, by rw [writePendingCode_of_start hstate hpending]; exact hq⟩
   · rw [systemCall_of_glamsterdam (Nat.le_of_not_gt hglam)]
     refine processSystemMessage_of_run StateGasMeter hparis hcode hpre hverifier hdelegate
       fun message state substate meter held hcaller htarget hstatic henv hdata hpure hcodeM
@@ -351,7 +371,7 @@ theorem systemCall_of_spec {env : BlockEnvironment fork} {block : State.BlockSta
     subst hmeter
     have hgas : message.gas = SYSTEM_TRANSACTION_GAS := hheld
     let low : Evm fork Nat := startFrame message state substate message.gas
-    obtain ⟨stopped, reached, halted, herr, hq⟩ := hspec message state substate hcaller
+    obtain ⟨stopped, reached, halted, herr, hq, hpending⟩ := hspec message state substate hcaller
       htarget hstatic henv hdata hpure hgas (hacc state hstate) hstate low
       (at_startFrame hcodeM _ _)
     have hbound : low.pc ∈ opcodePositions low.code :=
@@ -363,7 +383,10 @@ theorem systemCall_of_spec {env : BlockEnvironment fork} {block : State.BlockSta
     obtain ⟨after, _, highReached⟩ := reached.followsMeter hsupported rfl (.inr hbound)
       (fun _ h => absurd h (start_of_supportedCode hsupported)) herr halted (Nat.le_of_eq hheld)
       (Nat.lt_of_le_of_lt held (by rw [hgas]; decide))
-    exact ⟨_, runFrame_of_reaches highReached halted held, herr, hq⟩
+    refine ⟨_, runFrame_of_reaches highReached halted held, herr, ?_⟩
+    change Q state (stopped.state.writePendingCode fork) stopped.output
+    rw [writePendingCode_of_start hstate hpending]
+    exact hq
 
 /-- From Paris, a system call to a contract whose code writes its storage.
 
@@ -395,7 +418,9 @@ theorem systemCall_of_writesStorage {env : BlockEnvironment fork} {block : State
         -- It stops with no error, and returns `output` of that storage.
         evm.error = none ∧ evm.output = output (storageOf state target) ∧
         -- Its state holds `store` of that storage at the contract, and keeps the rest.
-        WritesStorage target (store (storageOf state target)) state evm.state) :
+        WritesStorage target (store (storageOf state target)) state evm.state ∧
+        -- From Hegotá, it keeps the pending code hashes, so the call adopts no code.
+        (.hegota ≤ fork → evm.state.pendingCode = state.pendingCode)) :
     -- The system call then succeeds and returns `output` of the storage in the block.
     ∃ out, systemCall env block target data = .ok out ∧ out.error = none ∧
       out.output = output (storageOf (.ofBlock block) target) ∧
@@ -406,8 +431,9 @@ theorem systemCall_of_writesStorage {env : BlockEnvironment fork} {block : State
       WritesStorage target (store (storageOf S target)) S post)
     hparis supported hcode hsize hpre hverifier hdelegate
     fun message state substate hcaller htarget hstatic henv hdata hpure hgas hacc hstate =>
-      hspec message state substate hcaller htarget hstatic henv hdata hpure hgas hacc
-        (by subst hstate; exact hread)
+      Spec.consequence (hspec message state substate hcaller htarget hstatic henv hdata hpure
+        hgas hacc (by subst hstate; exact hread)) (fun _ h => h)
+        fun _ ⟨herr, hout, hw, hpending⟩ => ⟨herr, ⟨hout, hw⟩, hpending⟩
 
 /-! ## The system contracts of a fork -/
 
@@ -468,7 +494,8 @@ theorem systemCall_of_mem_systemContracts {env : BlockEnvironment fork}
       (state.getAccountOptional contract.address).isSome = true →
       state = (TransactionState.ofBlock block).recordAccountRead contract.address →
       Spec fork (At code message 0 [] .empty message.gas state substate .empty)
-        fun evm => evm.error = none ∧ Q state evm.state evm.output) :
+        fun evm => evm.error = none ∧ Q state evm.state evm.output ∧
+          (.hegota ≤ fork → evm.state.pendingCode = state.pendingCode)) :
     -- The system call then succeeds, and its state and output meet `Q`.
     ∃ out, systemCall env block contract.address data = .ok out ∧ out.error = none ∧
       Q ((TransactionState.ofBlock block).recordAccountRead contract.address) out.state
@@ -490,8 +517,10 @@ private theorem processSystemMessage_empty (Meter : Type) [GasMeter Meter] [Lawf
       .ok ⟨(TransactionState.ofBlock block).recordAccountRead target, .empty, none⟩ := by
   obtain ⟨⟨_, _, _⟩, h, rfl, rfl, rfl⟩ := processSystemMessage_of_run Meter
     (Q := fun start post out => post = start ∧ out = .empty) hfork hcode hpre hverifier
-    delegatedAddress_empty fun _ _ _ _ _ _ _ _ _ _ _ hcodeM _ _ _ =>
-      ⟨_, runFrame_startFrame_of_code_empty hcodeM, rfl, rfl, rfl⟩
+    delegatedAddress_empty fun _ _ _ _ _ _ _ _ _ _ _ hcodeM hstate _ _ =>
+      ⟨_, runFrame_startFrame_of_code_empty hcodeM, rfl,
+        by subst hstate; exact TransactionState.writePendingCode_of_pendingCode_eq_empty _ rfl,
+        rfl⟩
   exact h
 
 /-- From Paris, an unchecked call to empty code outside the precompiles succeeds without writes.

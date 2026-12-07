@@ -139,6 +139,18 @@ theorem prepareFirstFrame_create_nonce {chainId : Nat} {message : Message fork}
 
 end Meter
 
+/-- The output state of a frame keeps every nonce within the bound. -/
+private theorem noncesFit_ofFrame {Meter : Type} [GasMeter Meter] (evm : Evm fork Meter)
+    (refund : Nat) (touched : Std.ExtTreeSet Address) (h : evm.state.NoncesFit) :
+    (CallOutput.ofFrame evm refund touched).state.NoncesFit := by
+  rw [state_ofFrame]
+  split
+  · exact h
+  · exact State.TransactionState.writePendingCode_induction
+      (P := State.TransactionState.NoncesFit) fork h
+      (fun t a c _ ht => NoncesFit.of_nonceLe (nonceLe_adoptCode_rev t a c) ht)
+      (fun t ht => ht)
+
 /-- The message of a transaction keeps every nonce within the bound, with any lawful meter.
 
 That holds whether or not the message ends with an error, or halts before its frame runs. -/
@@ -163,14 +175,12 @@ theorem noncesFit_processMessageCall {Meter : Type} [GasMeter Meter] [LawfulGasM
   · rename_i hnone
     obtain ⟨⟨evm, used⟩, hrun, h⟩ := bind_ok_iff.mp h
     cases h
-    rw [state_ofFrame]
-    refine noncesFit_processCreateMessage fit ?_ hrun
+    refine noncesFit_ofFrame _ _ _ (noncesFit_processCreateMessage fit ?_ hrun)
     rw [prepareFirstFrame_create_nonce hfirst hnone]
     decide
   · obtain ⟨⟨evm, used⟩, hrun, h⟩ := bind_ok_iff.mp h
     cases h
-    rw [state_ofFrame]
-    exact noncesFit_processMessage fit hrun
+    exact noncesFit_ofFrame _ _ _ (noncesFit_processMessage fit hrun)
 
 /-- The removal of the empty touched accounts raises no nonce. -/
 private theorem nonceLe_destroyTouchedEmptyAccounts (tx : TransactionState)

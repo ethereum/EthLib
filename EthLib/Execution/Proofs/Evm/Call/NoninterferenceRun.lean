@@ -428,13 +428,15 @@ private theorem codesIn_of_codeOrigin {block : BlockState}
     (covers : CoversBlock block account code) {tx : TransactionState}
     (h : CodeOrigin fork block tx) (hreads : ∀ a, a ∈ tx.accountReads → account a) :
     CodesIn account code tx := fun a ha => by
-  rcases h a with he | hw | heq | ⟨-, source, hs, heq⟩
+  rcases h.1 a with he | hw | heq | ⟨-, source, hs, heq⟩ | ⟨-, other, hp⟩
   · exact .inl he
   · exact .inr (.inl hw)
   · rw [heq]
     exact .inr (.inr (covers.code a ha))
   · rw [heq]
     exact .inr (.inr (covers.code source (hreads source hs)))
+  -- A fresh state from the block has no pending code hash.
+  · simp [TransactionState.ofBlock] at hp
 
 /-- Rollbacks to snapshots with the same tracker keep agreeing frames. -/
 private theorem rollbackOnError_agrees {state other : TransactionState}
@@ -485,13 +487,13 @@ private theorem prepareCreation_agrees {state other : TransactionState}
 
 /-- The deposits of code from agreeing frames agree, when the new address is in the sets.
 
-An adopted code hash of the new address must be in the sets too.
+The code hashes of the result must be in the sets too, for a written pending code hash.
 
 The deposit reads its code. -/
 private theorem depositCode_agrees {state other : TransactionState}
     (hs : SameTracker state other) {a b after : Evm fork Meter}
     (h : FrameAgrees account slot code a b) (ha : account a.message.currentTarget)
-    (hcodes : CodesIn account code a.state)
+    (hafter : CodesIn account code after.state)
     (hd : depositCode fork state a = .ok after) :
     ∃ after', depositCode fork other b = .ok after' ∧
       FrameAgrees account slot code after after' := by
@@ -504,29 +506,26 @@ private theorem depositCode_agrees {state other : TransactionState}
     rw [ite_eq_left_of_eq_true _ _ (eq_true ‹_›)]
     exact ⟨_, rfl, rfl, hst.restoreTxState hs⟩
   rw [ite_eq_right_of_eq_false _ _ (eq_false ‹_›)]
-  -- Both frames see the code hash of the new address, which is in the sets.
-  have hacc : s.getAccount a.message.currentTarget = a.state.getAccount a.message.currentTarget :=
-    hst.getAccount_eq (.inr ha)
-  -- An account whose init code adopted code keeps the state, by EIP-8298.
+  -- Both frames see the same pending code hashes, by EIP-8298.
+  rw [hst.tracker.pendingCode]
   split at hd
-  · rename_i hadopt
+  · rw [ite_eq_left_of_eq_true _ _ (eq_true ‹_›)]
+    split at hd
+    · cases hd
+      rw [ite_eq_left_of_eq_true _ _ (eq_true ‹_›)]
+      exact ⟨_, rfl, rfl, hst.restoreTxState hs⟩
+    rw [ite_eq_right_of_eq_false _ _ (eq_false ‹_›)]
+    -- The pending code hash is written in both states, and both read its code.
     obtain ⟨c, hc, hd⟩ := Base.bind_ok_iff.mp hd
     cases hd
-    rw [ite_eq_left_of_eq_true _ _ (eq_true (show fork ≥ .hegota ∧
-      (s.getAccount a.message.currentTarget).codeHash ≠ State.EMPTY_CODE_HASH by
-        rw [hacc]; exact hadopt))]
-    -- Both read the adopted code under one hash in the sets.
-    have hsame : s.getCode (s.getAccount a.message.currentTarget).codeHash =
-        a.state.getCode (a.state.getAccount a.message.currentTarget).codeHash := by
-      rw [hacc]
-      exact hst.getCode_eq (hcodes _ ha)
-    refine ⟨{ a with state := s, output := c }, ?_, rfl, hst⟩
-    rw [hsame, hc]
+    have hagW := hst.writePendingCodeOf (address := a.message.currentTarget) (.inr ha)
+    have hacc := hagW.getAccount_eq (.inr ha)
+    have hsame := hagW.getCode_eq (hafter _ ha)
+    refine ⟨{ a with state := s.writePendingCodeOf a.message.currentTarget, output := c }, ?_,
+      rfl, hagW⟩
+    simp only [hacc, hsame, hc]
     rfl
-  rename_i hadopt
-  rw [ite_eq_right_of_eq_false _ _ (eq_false (show ¬(fork ≥ .hegota ∧
-    (s.getAccount a.message.currentTarget).codeHash ≠ State.EMPTY_CODE_HASH) by
-      rw [hacc]; exact hadopt))]
+  rw [ite_eq_right_of_eq_false _ _ (eq_false ‹_›)]
   split at hd
   · cases hd
     rw [ite_eq_left_of_eq_true _ _ (eq_true ‹_›)]
@@ -1313,6 +1312,7 @@ private theorem agrees_induction [LawfulGasMeter Meter] {block : BlockState}
     try dsimp only at h ⊢
     have hacc : account message.currentTarget :=
       hreads.account _ ((readsLe_processCreateMessage h).accountReads _ hcurrent)
+    have h0 := h
     rw [processCreateMessage_unfold] at h ⊢
     obtain ⟨prepared, hp, h⟩ := Base.bind_ok_iff.mp h
     obtain ⟨⟨evm, used⟩, hrun, h⟩ := Base.bind_ok_iff.mp h
@@ -1336,12 +1336,10 @@ private theorem agrees_induction [LawfulGasMeter Meter] {block : BlockState}
         ((readsLe_prepareCreation hp).accountReads _ hcurrent)
         (fun ha => writesRead_prepareCreation hp (hwrites ha)) ⟨evm, used⟩ hrun
         (.of_readsLe (readsLe_depositCode hd) hreads)
-      -- The code hashes of the frame come from the block or its writes, and its reads are covered.
-      have horigin' : CodeOrigin fork block evm.state :=
-        (horigin.of_keepsCodeOrigin (keepsCodeOrigin_prepareCreation hp)).of_keepsCodeOrigin
-          (keepsCodeOrigin_processMessage hrun)
-      have hcodes := codesIn_of_codeOrigin covers horigin' fun a ha =>
-        hreads.account a ((readsLe_depositCode hd).accountReads a ha)
+      -- The code hashes of the result come from the block or its writes, and its reads are covered.
+      have hcodes : CodesIn account code after.state :=
+        codesIn_of_codeOrigin covers
+          (horigin.of_keepsCodeOrigin (keepsCodeOrigin_processCreateMessage h0)) hreads.account
       obtain ⟨after', hd', hfa'⟩ := depositCode_agrees hagree.tracker hfa
         (by rw [hmsg]; exact hacc) hcodes hd
       refine exists_bind_ok rfl (exists_bind_ok hrun' ?_)

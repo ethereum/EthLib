@@ -145,4 +145,18 @@ theorem txEnv_prepareFirstFrame
       prepareFirstFrame_call_eq_ok htarget h <;>
     rfl
 
+/-- The first frame of a message runs at the address of the message. -/
+theorem currentTarget_prepareFirstFrame
+    (h : prepareFirstFrame (Meter := Meter) chainId message state substate auths paid =
+      .ok first) :
+    first.message.currentTarget = message.currentTarget := by
+  cases htarget : message.target with
+  | none =>
+    obtain ⟨-, -, -, rfl⟩ := prepareFirstFrame_create_eq_ok htarget h
+    rfl
+  | some _ =>
+    obtain ⟨_, -, _, _, _, -, -, -, ⟨-, rfl⟩ | ⟨_, _, _, -, -, -, rfl⟩⟩ :=
+      prepareFirstFrame_call_eq_ok htarget h <;>
+    rfl
+
 end EthLib.Execution.Transactions

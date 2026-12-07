@@ -185,13 +185,17 @@ private theorem cls_incrementNonce (tx : TransactionState) (address : Address) :
   rw [h'] at h
   cases h
 
-/-- An adoption of code never fails. -/
-private theorem cls_adoptCode (tx : TransactionState) (address : Address) (codeHash : Hash32) :
-    Cls t o v p ((tx.adoptCode fork address codeHash).mapError EvmError.state) := by
-  refine Cls.mapError_state fun s h => ?_
-  obtain ⟨_, h'⟩ := State.TransactionState.adoptCode_isOk fork tx address codeHash
-  rw [h'] at h
-  cases h
+omit [GasMeter Meter] in
+/-- The check of the own code fails with an error of the state only for a missing code. -/
+private theorem cls_runsOwnCode (evm : Evm fork Meter) : Cls t o v p (runsOwnCode evm) := by
+  unfold runsOwnCode
+  dsimp only
+  split
+  · exact Cls.ok _
+  · refine Cls.bind (cls_getCode _ _) fun _ _ => ?_
+    split
+    · exact Cls.pure _
+    · exact Cls.pure _
 
 /-- A move of the balance of a destroyed account fails only when a balance would overflow.
 
@@ -283,7 +287,7 @@ local macro "cls" : tactic =>
     | exact cls_accountCode _ _
     | exact cls_getCode _ _
     | exact cls_incrementNonce _ _
-    | exact cls_adoptCode _ _ _
+    | exact cls_runsOwnCode _
     | exact cls_chargeSlotStateGas _ _ _ _
     | exact cls_available _
     | exact cls_assertView _

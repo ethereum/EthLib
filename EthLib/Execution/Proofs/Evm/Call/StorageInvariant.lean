@@ -175,14 +175,20 @@ theorem keepsAt_setStorage {other : Address} {key : Bytes32} {value : U256}
 
 /-- An adoption of code at another address keeps the account that holds `code`. -/
 theorem keepsAt_adoptCode {other : Address} {codeHash : EthLib.Base.Hash32}
-    (h : tx.adoptCode fork other codeHash = .ok tx') (hne : address ≠ other) :
-    KeepsAt address code tx tx' := by
-  obtain ⟨mid, hmid, rfl⟩ := adoptCode_eq_ok h
-  obtain ⟨account, -, -, hother⟩ := modifyState_eq_ok hmid
-  refine .of_eq (hother address hne) (fun _ => congrFun (getCode_modifyState hmid) _)
-    (funext fun key => ?_)
-  show mid.getStorage address key = _
-  rw [getStorage_modifyState hmid, ite_eq_right_of_eq_false _ _ (eq_false (fun h => hne h.1))]
+    (hne : address ≠ other) : KeepsAt address code tx (tx.adoptCode other codeHash) :=
+  .of_eq (by simp only [getAccount, getAccountOptional_adoptCode_of_ne tx codeHash hne])
+    (fun _ => by
+      obtain ⟨h1, -, h3, -⟩ := adoptCode_fields tx other codeHash
+      simp only [getCode, h1, h3])
+    (getStorage_adoptCode tx other codeHash address)
+
+/-- The write of the pending code hash of another address keeps the account that holds `code`. -/
+theorem keepsAt_writePendingCodeOf {other : Address} (hne : address ≠ other) :
+    KeepsAt address code tx (tx.writePendingCodeOf other) := by
+  unfold writePendingCodeOf
+  split
+  · exact keepsAt_adoptCode hne
+  · exact .refl _
 
 /-- New code at another address keeps the account that holds `code`, if they do not collide.
 
@@ -315,7 +321,7 @@ theorem stepRules_keepsAt (hyp : CodeHyp code) :
     obtain ⟨-, st, hst, rfl⟩ := finishSelfdestruct_eq_ok h
     exact keepsAt_selfdestructTransfer hyp hst⟩
   incrementNonce _ _ _ h := ⟨rfl, fun _ => keepsAt_incrementNonce hyp h⟩
-  adoptCode _ _ _ _ _ _ h := ⟨rfl, fun hne => keepsAt_adoptCode h (Ne.symm hne)⟩
+  setPendingCode _ _ _ _ _ := ⟨rfl, fun _ => .of_eq rfl (fun _ => rfl) rfl⟩
   incorporate h := ⟨message_incorporateChild _ _, fun hne => by
     rw [state_incorporateChild]
     exact h.2 hne⟩
@@ -558,7 +564,7 @@ theorem goodAt_runFrame (hyp : CodeHyp code) {bound : Nat}
       tstore := fun e a k v => conv (T.tstore e a k v)
       log := fun l hs hsub hm hc => conv (T.log l hs hsub hm hc)
       incrementNonce := fun e st hn h => conv (T.incrementNonce e st hn h)
-      adoptCode := fun hf e src st hv hr h => conv (T.adoptCode hf e src st hv hr h)
+      setPendingCode := fun hf e src hv hr => conv (T.setPendingCode hf e src hv hr)
       incorporate := fun h => ⟨message_incorporateChild _ _, fun hs hne g => by
         rw [state_incorporateChild]
         exact h.2 hs hne g⟩
@@ -648,7 +654,7 @@ theorem goodAt_depositCode (hyp : CodeHyp code) {message : Message fork}
     (hd : depositCode fork state evm = .ok after) : GoodAt address code Inv after.state := by
   -- A deposit after an error rolls the state back.
   by_cases herr : evm.error = none
-  · rcases (depositCode_cases hd).2.2 with hs | hs | hs
+  · rcases (depositCode_cases hd).2.2 with hs | hs | hs | hs
     · rw [hs]
       exact good.of_keepsAt (keepsAt_restoreTxState hparent)
     · rw [hs]
@@ -660,6 +666,8 @@ theorem goodAt_depositCode (hyp : CodeHyp code) {message : Message fork}
       have hout := apart evm (run.reaches_of_call selected plain herr)
       rw [hmessage] at hs
       exact hgood.of_keepsAt (keepsAt_setCode hyp hs (Ne.symm hne) hout)
+    · rw [hs, hmessage]
+      exact hgood.of_keepsAt (keepsAt_writePendingCodeOf (Ne.symm hne))
   · have hs : after.state = evm.state.restoreTxState state := by
       unfold depositCode at hd
       have hsome : evm.error.isSome = true := Option.isSome_iff_ne_none.mpr herr
@@ -749,10 +757,11 @@ theorem goodAt_processMessage_induction (hyp : CodeHyp code)
     obtain ⟨hmessage, hp', ⟨log, run⟩, hgood⟩ := hm
     have hparent : evm.state.parent = state.parent := hp'.trans (parent_prepareCreation hp)
     refine ⟨(parent_depositCode hd).trans hparent, ?_, fun hs apart hcode good hne => ?_⟩
-    · rcases (depositCode_cases hd).2.2 with rolled | kept | coded
+    · rcases (depositCode_cases hd).2.2 with rolled | kept | coded | pending
       · exact ⟨_, .createRollback hp run hd rolled hparent⟩
       · exact ⟨_, .createKeep hp run hd (.inl kept)⟩
-      · exact ⟨_, .createKeep hp run hd (.inr coded)⟩
+      · exact ⟨_, .createKeep hp run hd (.inr (.inl coded))⟩
+      · exact ⟨_, .createKeep hp run hd (.inr (.inr pending))⟩
     have runApart : NoCollision code (.call message prepared substate meter) :=
       fun r hr => apart r (.create hp hr)
     exact goodAt_depositCode hyp run hmessage hparent runApart hcode hne good

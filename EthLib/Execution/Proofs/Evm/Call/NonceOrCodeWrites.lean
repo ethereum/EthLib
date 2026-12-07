@@ -195,32 +195,46 @@ theorem keepsNonceOrCode_incrementNonce {tx tx' : TransactionState} {address : A
   · exact (HasNonceOrCode.congr (by unfold TransactionState.getAccount; rw [hother other hne])).mpr
       hnc
 
-/-- An adoption of a code hash that is not empty lowers no nonce and keeps each nonce or code. -/
-theorem keepsNonceOrCode_adoptCode {tx tx' : TransactionState} {address : Address}
-    {codeHash : EthLib.Base.Hash32} (hne : codeHash ≠ EMPTY_CODE_HASH)
-    (h : tx.adoptCode fork address codeHash = .ok tx') : KeepsNonceOrCode tx tx' := by
-  obtain ⟨mid, hmid, rfl⟩ := TransactionState.adoptCode_eq_ok h
-  obtain ⟨account, hf, hself, hother⟩ := TransactionState.modifyState_eq_ok hmid
-  cases hf
-  refine ⟨fun other => ?_, fun other hnc => ?_⟩
-  · by_cases ho : other = address
-    · subst ho
-      show (tx.getAccount other).nonce ≤ (mid.getAccount other).nonce
-      rw [hself]
-      exact Nat.le_refl _
-    · show (tx.getAccount other).nonce ≤ (mid.getAccount other).nonce
-      rw [hother other ho]
-      exact Nat.le_refl _
-  · by_cases ho : other = address
-    · subst ho
-      right
-      show (mid.getAccount other).codeHash ≠ EMPTY_CODE_HASH
-      rw [hself]
-      exact hne
-    · show HasNonceOrCode mid other
-      unfold HasNonceOrCode
-      rw [hother other ho]
+/-- An adoption of a nonempty code hash, or at an account with a nonce, keeps each nonce or code.
+
+It changes only the code hash of its account, which keeps its nonce. -/
+theorem keepsNonceOrCode_adoptCode_of {tx : TransactionState} {address : Address}
+    {codeHash : EthLib.Base.Hash32}
+    (h : codeHash ≠ EMPTY_CODE_HASH ∨ 1 ≤ (tx.getAccount address).nonce) :
+    KeepsNonceOrCode tx (tx.adoptCode address codeHash) := by
+  refine ⟨nonceLe_adoptCode tx address codeHash, fun other hnc => ?_⟩
+  by_cases ho : other = address
+  · subst ho
+    unfold HasNonceOrCode TransactionState.getAccount at hnc ⊢
+    unfold TransactionState.getAccount at h
+    rw [TransactionState.getAccountOptional_adoptCode_self]
+    cases hacc : tx.getAccountOptional other with
+    | none =>
+      rw [hacc] at hnc
       exact hnc
+    | some account =>
+      rw [hacc] at h
+      rcases h with hne | hn
+      · exact .inr hne
+      · exact .inl hn
+  · unfold HasNonceOrCode TransactionState.getAccount
+    rw [TransactionState.getAccountOptional_adoptCode_of_ne tx codeHash ho]
+    exact hnc
+
+/-- An adoption of a code hash that is not empty lowers no nonce and keeps each nonce or code. -/
+theorem keepsNonceOrCode_adoptCode {tx : TransactionState} {address : Address}
+    {codeHash : EthLib.Base.Hash32} (hne : codeHash ≠ EMPTY_CODE_HASH) :
+    KeepsNonceOrCode tx (tx.adoptCode address codeHash) :=
+  keepsNonceOrCode_adoptCode_of (.inl hne)
+
+/-- The write of the pending code hash of an account with a nonce keeps each nonce or code. -/
+theorem keepsNonceOrCode_writePendingCodeOf {tx : TransactionState} {address : Address}
+    (hnonce : 1 ≤ (tx.getAccount address).nonce) :
+    KeepsNonceOrCode tx (tx.writePendingCodeOf address) := by
+  unfold TransactionState.writePendingCodeOf
+  split
+  · exact keepsNonceOrCode_adoptCode_of (.inr hnonce)
+  · exact .refl _
 
 /-- New code at an account with a nonce keeps each nonce or code. -/
 theorem keepsNonceOrCode_setCode {tx tx' : TransactionState} {address : Address}
@@ -279,7 +293,7 @@ theorem keepsNonceOrCode_depositCode {snapshot : TransactionState} {evm after : 
     (hnonce : 1 ≤ (evm.state.getAccount evm.message.currentTarget).nonce)
     (h : depositCode fork snapshot evm = .ok after) :
     KeepsNonceOrCode snapshot after.state := by
-  rcases (depositCode_cases h).2.2 with hs | hs | hs
+  rcases (depositCode_cases h).2.2 with hs | hs | hs | hs
   · -- The restored state has the accounts of the snapshot.
     rw [hs]
     exact (sameWrites_restoreTxState evm.state snapshot).keepsNonceOrCode hp
@@ -287,6 +301,9 @@ theorem keepsNonceOrCode_depositCode {snapshot : TransactionState} {evm after : 
     exact hk
   · -- The code goes to the address of the creation, whose nonce is positive.
     exact hk.trans (keepsNonceOrCode_setCode hnonce hs)
+  · -- The pending code hash goes to the same address.
+    rw [hs]
+    exact hk.trans (keepsNonceOrCode_writePendingCodeOf hnonce)
 
 /-- The start state of a message keeps each nonce or code. -/
 theorem keepsNonceOrCode_startState (message : Message fork) (state : TransactionState) :

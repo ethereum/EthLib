@@ -74,6 +74,10 @@ inductive EvmError where
   | unavailable
   /-- SETCODEFROM runs as a system contract, whose code no instruction may change. -/
   | codeChangeInSystemContract
+  /-- SETCODEFROM runs in a frame that does not run the own code of its current account. -/
+  | codeChangeInDelegatedContext
+  /-- A creation whose init code recorded a pending code hash for its account returns data. -/
+  | codeAdoptionWithReturnData
   /-- A verifier in a proof frame runs an instruction that its pure context forbids. -/
   | impureInstruction (code : UInt8)
   /-- A message calls a protocol verifier, which only a proof frame evaluates. -/
@@ -113,6 +117,8 @@ def EvmError.reprPrec : EvmError → Nat → Std.Format
     evmErrorFormat "unknownBlockHash" [namedArg "number" number] p
   | .unavailable, p => evmErrorFormat "unavailable" [] p
   | .codeChangeInSystemContract, p => evmErrorFormat "codeChangeInSystemContract" [] p
+  | .codeChangeInDelegatedContext, p => evmErrorFormat "codeChangeInDelegatedContext" [] p
+  | .codeAdoptionWithReturnData, p => evmErrorFormat "codeAdoptionWithReturnData" [] p
   | .impureInstruction code, p => evmErrorFormat "impureInstruction" [namedArg "code" code] p
   | .protocolVerifierCall address, p =>
     evmErrorFormat "protocolVerifierCall" [namedArg "address" address] p

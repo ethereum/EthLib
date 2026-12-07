@@ -17,6 +17,8 @@ So the invariant holds in every state that a chain reaches through such blocks.
 
 No system call and no transaction may output or set another code with the hash of the given code.
 
+From Hegotá, no run leaves a pending code hash at the account other than the hash of its code.
+
 From Hegotá, a frame transaction with nonce keys writes slots of the nonce manager outside its code.
 
 So at the nonce manager, the invariant must survive those writes.
@@ -99,15 +101,17 @@ theorem keepsAt_applyDaoFork (hyp : CodeHyp code) {tx tx' : TransactionState}
 
 /-! ## The messages of a block -/
 
-variable (code) in
+variable (address code) in
 /-- A system call outputs or sets no code that collides with `code`.
 
-It runs with the gas meter of its fork. -/
+It runs with the gas meter of its fork.
+
+From Hegotá, its run leaves no pending code hash at `address` other than the hash of `code`. -/
 def SystemCallApart (env : BlockEnvironment fork) (block : BlockState) (target : Address)
     (data : ByteArray) : Prop :=
-  (fork < .glamsterdam → CallApart (Meter := Nat) code env.chainId.toNat
+  (fork < .glamsterdam → CallApart (Meter := Nat) address code env.chainId.toNat
     (systemMessage env target data) (.ofBlock block) (systemSubstate env target) [] ∅) ∧
-  (.glamsterdam ≤ fork → CallApart (Meter := StateGasMeter) code env.chainId.toNat
+  (.glamsterdam ≤ fork → CallApart (Meter := StateGasMeter) address code env.chainId.toNat
     (systemMessage env target data) (.ofBlock block) (systemSubstate env target) [] ∅)
 
 /-- A system call keeps the invariant and the account at `address`.
@@ -120,7 +124,7 @@ theorem goodAt_systemCall (hyp : CodeHyp code)
     (framesState : .glamsterdam ≤ fork → FramesKeepCode address code fork StateGasMeter Inv)
     {env : BlockEnvironment fork} {block : BlockState} {target : Address} {data : ByteArray}
     {out : SystemCallOutput} (h : systemCall env block target data = .ok out)
-    (apart : SystemCallApart code env block target data)
+    (apart : SystemCallApart address code env block target data)
     (good : GoodAt address code Inv (.ofBlock block)) : GoodAt address code Inv out.state := by
   -- The message of the call runs at its target.
   have recipient : ∀ to, (systemMessage env target data).target = some to →
@@ -146,17 +150,19 @@ theorem goodAt_systemCall (hyp : CodeHyp code)
     exact (goodAt_processMessageCall hyp (frames (Nat.lt_of_not_le hglam)) (.of_none rfl) recipient
       creates hcall (apart.1 (Nat.lt_of_not_le hglam)) good fresh).1
 
-variable (code) in
+variable (address code) in
 /-- Every system call and transaction of a body outputs or sets no code that collides with `code`.
 
-Each of them runs from the block state where the body runs it. -/
+Each of them runs from the block state where the body runs it.
+
+From Hegotá, none leaves a pending code hash at `address` other than the hash of `code`. -/
 def BodyApart (config : ChainConfig) (env : BlockEnvironment fork)
     (block : Block fork Transaction) (start : BlockState) : Prop :=
   ∀ state, daoTransfer config fork block.header.number start = .ok state →
     -- The calls run after the nonces of EIP-8253.
     ∀ bumped, bumpBody env (.init state) = .ok bumped →
     -- From Dencun, the call to the beacon roots contract.
-    (∀ hDencun : .dencun ≤ fork, SystemCallApart code env bumped.block BEACON_ROOTS_ADDRESS
+    (∀ hDencun : .dencun ≤ fork, SystemCallApart address code env bumped.block BEACON_ROOTS_ADDRESS
       ⟨(env.parentBeaconBlockRoot hDencun).toArray⟩) ∧
     -- From Pectra, the call to the history storage contract, from the body after the first call.
     (∀ mid : BodyState, (∀ hDencun : .dencun ≤ fork, ∃ out,
@@ -164,7 +170,7 @@ def BodyApart (config : ChainConfig) (env : BlockEnvironment fork)
           ⟨(env.parentBeaconBlockRoot hDencun).toArray⟩ = .ok out ∧
           bumped.join out.state = .ok mid) →
       (¬.dencun ≤ fork → mid = bumped) → .pectra ≤ fork →
-      SystemCallApart code env mid.block HISTORY_STORAGE_ADDRESS
+      SystemCallApart address code env mid.block HISTORY_STORAGE_ADDRESS
         ⟨block.header.parentHash.toArray⟩) ∧
     ∀ body, startSystemCalls env block.header.parentHash (.init state) = .ok body →
       -- Each transaction, from the body before it.
@@ -175,7 +181,7 @@ def BodyApart (config : ChainConfig) (env : BlockEnvironment fork)
           checkInclusion env.chainId env before.gas (.ofBlock before.block) item.1 =
             .ok included →
           processTransaction env before.block included item.1 = .ok out →
-          TransactionApart code env before.block included item.1 out) ∧
+          TransactionApart address code env before.block included item.1 out) ∧
       -- From Hegotá, each frame transaction, from the body before it.
       (∀ before item,
         FoldVisits (fun before (tx, index) => applyBodyTransaction env index before tx)
@@ -183,7 +189,7 @@ def BodyApart (config : ChainConfig) (env : BlockEnvironment fork)
         ∀ frame, item.1 = .frame frame → ∀ included,
           checkFrameInclusion env.chainId env before.gas (.ofBlock before.block) frame =
             .ok included →
-          FrameTransactionApart code env (included.env frame) included.fees.gasPrice some
+          FrameTransactionApart address code env (included.env frame) included.fees.gasPrice some
             included.state) ∧
       -- From Pectra, each call to a request contract, from the body before it.
       ∀ txs withdrawn, applyTransactions env body block.transactions = .ok txs →
@@ -193,15 +199,17 @@ def BodyApart (config : ChainConfig) (env : BlockEnvironment fork)
         (¬.shapella ≤ fork → withdrawn = txs.body.beginIndex (block.transactions.length + 1)) →
         .pectra ≤ fork → ∀ before contract,
           FoldVisits (readRequest env) (withdrawn, []) (requestContracts fork) before contract →
-          SystemCallApart code env before.1.block contract.2 .empty
+          SystemCallApart address code env before.1.block contract.2 .empty
 
-variable (code) in
+variable (address code) in
 /-- Every system call and transaction of a block outputs or sets no code that collides with `code`.
 
-Each of them runs where the block, on top of `chain`, runs it. -/
+Each of them runs where the block, on top of `chain`, runs it.
+
+From Hegotá, none leaves a pending code hash at `address` other than the hash of `code`. -/
 def BlockApart (chain : BlockChain) (block : Block fork Transaction) : Prop :=
   ∀ hashes, recentHashes chain.recent = .ok hashes →
-    BodyApart code chain.config (blockEnvironment chain.config hashes block.header
+    BodyApart address code chain.config (blockEnvironment chain.config hashes block.header
         chain.parentFork) block
       ⟨chain.state, ∅, ∅, ∅, ∅⟩
 
@@ -240,13 +248,13 @@ theorem goodAt_applyBody {config : ChainConfig} {env : BlockEnvironment fork}
       (∃ frame, .frame frame ∈ block.transactions ∧ frame.nonceKeys ≠ []) →
       NonceSafe address Inv)
     (h : applyBody config env block start = .ok output)
-    (apart : BodyApart code config env block start)
+    (apart : BodyApart address code config env block start)
     (good : GoodAt address code Inv (.ofBlock start)) :
     GoodAt address code Inv (.ofBlock output.block) := by
   let P : BlockState → Prop := fun b => GoodAt address code Inv (.ofBlock b)
   have call : ∀ {b : BlockState} {target : Address} {data : ByteArray} {out : SystemCallOutput},
-      P b → systemCall env b target data = .ok out → SystemCallApart code env b target data →
-        GoodAt address code Inv out.state :=
+      P b → systemCall env b target data = .ok out →
+        SystemCallApart address code env b target data → GoodAt address code Inv out.state :=
     fun hb hout hapart => goodAt_systemCall hyp frames framesState hout hapart hb
   obtain ⟨state, body, txs, withdrawn, requested, hState, hBody, hTxs, hW, hNotW, hRequests,
     hRewards, -⟩ := applyBody_eq_ok h
@@ -354,7 +362,7 @@ theorem goodAt_stateTransition {chain : BlockChain} {block : Block fork Transact
       (∃ frame, .frame frame ∈ block.transactions ∧ frame.nonceKeys ≠ []) →
       NonceSafe address Inv)
     {checkSeal : Bool} {post : State} (h : stateTransition chain block checkSeal = .ok post)
-    (apart : BlockApart code chain block)
+    (apart : BlockApart address code chain block)
     (good : GoodAt address code Inv (.ofBlock ⟨chain.state, ∅, ∅, ∅, ∅⟩)) :
     GoodAt address code Inv (.ofBlock ⟨post, ∅, ∅, ∅, ∅⟩) := by
   obtain ⟨-, -, hashes, output, _, hhashes, hbody, -, -, rfl⟩ := stateTransition_eq_ok h
@@ -404,7 +412,7 @@ theorem BlockChain.Reaches.goodAt (hyp : CodeHyp code)
       (∃ frame, .frame frame ∈ block.transactions) →
       FramesKeepCode address code fork FrameGasMeter Inv)
     -- No system call and no transaction of the block stores a code that collides with `code`.
-    (apart : ∀ chain fork block, allowed chain fork block → BlockApart code chain block)
+    (apart : ∀ chain fork block, allowed chain fork block → BlockApart address code chain block)
     -- From Hegotá, a frame transaction with nonce keys writes slots of the nonce manager.
     --
     -- It does so outside its code, by EIP-8250.

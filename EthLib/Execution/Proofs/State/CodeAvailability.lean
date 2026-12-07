@@ -144,24 +144,6 @@ theorem hasCodes_modifyState {fork : Fork} {state state' : TransactionState} {ad
   · rw [elsewhere other here]
     exact available other
 
-/-- An adoption of a code hash whose code the state holds keeps the code of each account. -/
-theorem hasCodes_adoptCode {fork : Fork} {state state' : TransactionState} {address : Address}
-    {codeHash : Hash32} (h : state.adoptCode fork address codeHash = .ok state')
-    (available : HasCodes state) (held : ∃ code, state.getCode codeHash = .ok code) :
-    HasCodes state' := by
-  obtain ⟨mid, hmid, rfl⟩ := adoptCode_eq_ok h
-  obtain ⟨account, changed, atAddress, elsewhere⟩ := modifyState_eq_ok hmid
-  cases changed
-  intro other
-  show ∃ code, mid.getCode (mid.getAccount other).codeHash = .ok code
-  rw [getCode_modifyState hmid]
-  by_cases here : other = address
-  · subst other
-    rw [atAddress]
-    exact held
-  · rw [elsewhere other here]
-    exact available other
-
 /-- An account change keeps availability for every pre-transaction account. -/
 theorem hasPreCodes_modifyState {fork : Fork} {state state' : TransactionState}
     {address : Address} {f : Account → Except State.StateError Account}
@@ -173,13 +155,105 @@ theorem hasPreCodes_modifyState {fork : Fork} {state state' : TransactionState}
   rw [account, getCode_modifyState h]
   exact available other
 
+/-- An adoption of code keeps every code. -/
+theorem getCode_adoptCode (state : TransactionState) (address : Address) (codeHash hash : Hash32) :
+    (state.adoptCode address codeHash).getCode hash = state.getCode hash := by
+  obtain ⟨h1, -, h3, -⟩ := adoptCode_fields state address codeHash
+  simp only [getCode, h1, h3]
+
+/-- An adoption of a code hash whose code the state holds keeps the code of each account. -/
+theorem hasCodes_adoptCode {state : TransactionState} {address : Address} {codeHash : Hash32}
+    (available : HasCodes state) (held : ∃ code, state.getCode codeHash = .ok code) :
+    HasCodes (state.adoptCode address codeHash) := by
+  intro other
+  rw [getCode_adoptCode]
+  by_cases here : other = address
+  · subst other
+    show ∃ code, state.getCode
+      ((state.adoptCode address codeHash).getAccountOptional address |>.getD _).codeHash = .ok code
+    rw [getAccountOptional_adoptCode_self]
+    cases hacc : state.getAccountOptional address with
+    | none => simpa [getAccount, hacc] using available address
+    | some account => simpa using held
+  · have account :
+        (state.adoptCode address codeHash).getAccount other = state.getAccount other := by
+      unfold getAccount
+      rw [getAccountOptional_adoptCode_of_ne state codeHash here]
+    rw [account]
+    exact available other
+
 /-- An adoption of code keeps availability for every pre-transaction account. -/
-theorem hasPreCodes_adoptCode {fork : Fork} {state state' : TransactionState}
-    {address : Address} {codeHash : Hash32} (h : state.adoptCode fork address codeHash = .ok state')
-    (available : HasPreCodes state) : HasPreCodes state' := by
-  obtain ⟨mid, hmid, rfl⟩ := adoptCode_eq_ok h
-  have := hasPreCodes_modifyState hmid available
-  exact this
+theorem hasPreCodes_adoptCode {state : TransactionState} {address : Address}
+    {codeHash : Hash32} (available : HasPreCodes state) :
+    HasPreCodes (state.adoptCode address codeHash) :=
+  hasPreCodes_of_getCode (getCode_adoptCode state address codeHash)
+    (adoptCode_fields state address codeHash).1 available
+
+/-- Each pending code hash names code that the state holds. -/
+abbrev PendingCodesHeld (state : TransactionState) : Prop :=
+  ∀ (address : Address) (codeHash : Hash32), state.pendingCode[address]? = some codeHash →
+    ∃ code, state.getCode codeHash = .ok code
+
+/-- A pending code hash keeps the code of every current account available. -/
+theorem hasCodes_setPendingCode {state : TransactionState} (address : Address) (codeHash : Hash32)
+    (available : HasCodes state) : HasCodes (state.setPendingCode address codeHash) :=
+  available
+
+/-- A pending code hash keeps the code of every pre-transaction account available. -/
+theorem hasPreCodes_setPendingCode {state : TransactionState} (address : Address)
+    (codeHash : Hash32) (available : HasPreCodes state) :
+    HasPreCodes (state.setPendingCode address codeHash) :=
+  available
+
+/-- A pending code hash whose code the state holds keeps the pending code hashes held. -/
+theorem pendingCodesHeld_setPendingCode {state : TransactionState} {address : Address}
+    {codeHash : Hash32} (held : ∃ code, state.getCode codeHash = .ok code)
+    (pending : PendingCodesHeld state) :
+    PendingCodesHeld (state.setPendingCode address codeHash) := by
+  intro other hash h
+  have code : (state.setPendingCode address codeHash).getCode = state.getCode := rfl
+  rw [code]
+  simp only [setPendingCode, Std.ExtTreeMap.getElem?_insert] at h
+  split at h
+  · cases h
+    exact held
+  · exact pending other hash h
+
+/-- The write of the pending code hash of one address keeps the code of every account available. -/
+theorem hasCodes_writePendingCodeOf {state : TransactionState} {address : Address}
+    (available : HasCodes state) (pending : PendingCodesHeld state) :
+    HasCodes (state.writePendingCodeOf address) := by
+  unfold writePendingCodeOf
+  split
+  · next codeHash hp => exact hasCodes_adoptCode available (pending address codeHash hp)
+  · exact available
+
+/-- The write of the pending code hash of one address keeps pre-transaction availability. -/
+theorem hasPreCodes_writePendingCodeOf {state : TransactionState} {address : Address}
+    (available : HasPreCodes state) : HasPreCodes (state.writePendingCodeOf address) := by
+  unfold writePendingCodeOf
+  split
+  · exact hasPreCodes_adoptCode available
+  · exact available
+
+/-- The write of every pending code hash keeps the code of every account available. -/
+theorem hasCodes_writePendingCode {fork : Fork} {state : TransactionState}
+    (available : HasCodes state) (pending : PendingCodesHeld state) :
+    HasCodes (state.writePendingCode fork) := by
+  have := writePendingCode_induction (tx := state) (fork := fork)
+    (P := fun t => HasCodes t ∧ ∀ hash, t.getCode hash = state.getCode hash)
+    ⟨available, fun _ => rfl⟩
+    (fun t address codeHash hp ⟨ht, hc⟩ => ⟨hasCodes_adoptCode ht
+      ((hc codeHash).symm ▸ pending address codeHash hp), fun hash => by
+        rw [getCode_adoptCode, hc]⟩)
+    (fun t ⟨ht, hc⟩ => ⟨ht, hc⟩)
+  exact this.1
+
+/-- The write of every pending code hash keeps pre-transaction availability. -/
+theorem hasPreCodes_writePendingCode {fork : Fork} {state : TransactionState}
+    (available : HasPreCodes state) : HasPreCodes (state.writePendingCode fork) :=
+  writePendingCode_induction (P := HasPreCodes) fork available
+    (fun _ _ _ _ ht => hasPreCodes_adoptCode ht) (fun _ ht => ht)
 
 /-- A move of ether keeps the code of every current account available. -/
 theorem hasCodes_moveEther {fork : Fork} {state state' : TransactionState}
@@ -304,5 +378,158 @@ theorem hasPreCodes_incorporateTxIntoBlock {state : TransactionState}
       getAccount, getAccountOptional, Std.ExtTreeMap.getElem?_empty]
   rw [account]
   exact hasCodes_incorporateTxIntoBlock available address
+
+
+/-! ## Pending code hashes -/
+
+/-- Each pending code hash is not the empty code hash, and names code that the state holds.
+
+SETCODEFROM records only the code hash of a valid source, whose code it has read. -/
+def PendingCodesValid (state : TransactionState) : Prop :=
+  ∀ (address : Address) (codeHash : Hash32), state.pendingCode[address]? = some codeHash →
+    codeHash ≠ EMPTY_CODE_HASH ∧ ∃ code, state.getCode codeHash = .ok code
+
+/-- Valid pending code hashes name code that the state holds. -/
+theorem PendingCodesValid.held {state : TransactionState} (valid : PendingCodesValid state) :
+    PendingCodesHeld state :=
+  fun address codeHash h => (valid address codeHash h).2
+
+/-- A state with no pending code hash has valid pending code hashes. -/
+theorem pendingCodesValid_of_pendingCode_eq_empty {state : TransactionState}
+    (h : state.pendingCode = ∅) : PendingCodesValid state := by
+  intro address codeHash hp
+  simp [h] at hp
+
+/-- A change that keeps the pending code hashes and every code keeps them valid. -/
+theorem pendingCodesValid_of_codes {state state' : TransactionState}
+    (pending : state'.pendingCode = state.pendingCode)
+    (codes : ∀ codeHash code, state.getCode codeHash = .ok code →
+      state'.getCode codeHash = .ok code)
+    (valid : PendingCodesValid state) : PendingCodesValid state' := by
+  intro address codeHash hp
+  rw [pending] at hp
+  obtain ⟨nonempty, code, read⟩ := valid address codeHash hp
+  exact ⟨nonempty, code, codes codeHash code read⟩
+
+/-- A pending code hash that is not empty, and whose code the state holds, keeps them valid. -/
+theorem pendingCodesValid_setPendingCode {state : TransactionState} {address : Address}
+    {codeHash : Hash32} (nonempty : codeHash ≠ EMPTY_CODE_HASH)
+    (held : ∃ code, state.getCode codeHash = .ok code) (valid : PendingCodesValid state) :
+    PendingCodesValid (state.setPendingCode address codeHash) := by
+  intro other hash h
+  have code : (state.setPendingCode address codeHash).getCode = state.getCode := rfl
+  rw [code]
+  simp only [setPendingCode, Std.ExtTreeMap.getElem?_insert] at h
+  split at h
+  · cases h
+    exact ⟨nonempty, held⟩
+  · exact valid other hash h
+
+/-- A rollback to a snapshot of the same block brings back its valid pending code hashes. -/
+theorem pendingCodesValid_restoreTxState {state snapshot : TransactionState}
+    (parent : state.parent = snapshot.parent) (valid : PendingCodesValid snapshot) :
+    PendingCodesValid (state.restoreTxState snapshot) :=
+  pendingCodesValid_of_codes (state := snapshot) rfl
+    (fun codeHash _ read => (getCode_restoreTxState parent codeHash).trans read) valid
+
+/-- The write of the pending code hash of one address keeps the others valid. -/
+theorem pendingCodesValid_writePendingCodeOf {state : TransactionState} {address : Address}
+    (valid : PendingCodesValid state) : PendingCodesValid (state.writePendingCodeOf address) := by
+  unfold writePendingCodeOf
+  split
+  · next codeHash _ =>
+      intro other hash h
+      obtain ⟨h1, -, h3, -⟩ := adoptCode_fields state address codeHash
+      have code : ({ state.adoptCode address codeHash with
+          pendingCode := state.pendingCode.erase address } : TransactionState).getCode =
+          state.getCode := by
+        funext hash
+        simp only [getCode, h1, h3]
+      rw [code]
+      simp only [Std.ExtTreeMap.getElem?_erase] at h
+      split at h
+      · cases h
+      · exact valid other hash h
+  · exact valid
+
+/-- The write of every pending code hash keeps them valid: from Hegotá, none is left. -/
+theorem pendingCodesValid_writePendingCode {fork : Fork} {state : TransactionState}
+    (valid : PendingCodesValid state) : PendingCodesValid (state.writePendingCode fork) := by
+  by_cases hfork : fork < .hegota
+  · rw [writePendingCode_of_lt state hfork]
+    exact valid
+  · apply pendingCodesValid_of_pendingCode_eq_empty
+    simp [writePendingCode, hfork]
+
+/-- Keeping the pending code hashes and some code under each held hash keeps them valid. -/
+theorem pendingCodesValid_of_held {state state' : TransactionState}
+    (pending : state'.pendingCode = state.pendingCode)
+    (held : ∀ codeHash, (∃ code, state.getCode codeHash = .ok code) →
+      ∃ code, state'.getCode codeHash = .ok code)
+    (valid : PendingCodesValid state) : PendingCodesValid state' := by
+  intro address codeHash hp
+  rw [pending] at hp
+  obtain ⟨nonempty, available⟩ := valid address codeHash hp
+  exact ⟨nonempty, held codeHash available⟩
+
+/-- A change of an account keeps the pending code hashes valid. -/
+theorem pendingCodesValid_modifyState {fork : Fork} {state state' : TransactionState}
+    {address : Address} {f : Account → Except State.StateError Account}
+    (h : state.modifyState fork address f = .ok state') (valid : PendingCodesValid state) :
+    PendingCodesValid state' :=
+  pendingCodesValid_of_codes (pendingCode_modifyState h)
+    (fun codeHash code read => by rw [getCode_modifyState h]; exact read) valid
+
+/-- A storage write keeps the pending code hashes valid. -/
+theorem pendingCodesValid_setStorage {state state' : TransactionState} {address : Address}
+    {key : Bytes32} {value : U256} (h : state.setStorage address key value = .ok state')
+    (valid : PendingCodesValid state) : PendingCodesValid state' := by
+  have pending : state'.pendingCode = state.pendingCode := by
+    unfold setStorage at h
+    split at h
+    · cases h
+    · cases h
+      rfl
+  exact pendingCodesValid_of_codes pending
+    (fun codeHash _ read => (getCode_setStorage h codeHash).trans read) valid
+
+/-- A move of ether keeps the pending code hashes valid. -/
+theorem pendingCodesValid_moveEther {fork : Fork} {state state' : TransactionState}
+    {sender recipient : Address} {amount : U256}
+    (h : state.moveEther fork sender recipient amount = .ok state')
+    (valid : PendingCodesValid state) : PendingCodesValid state' := by
+  unfold moveEther at h
+  cases debited : state.modifyState fork sender (Account.debit sender amount) with
+  | error e => simp [debited, bind, Except.bind] at h
+  | ok mid =>
+  simp only [debited, bind, Except.bind] at h
+  exact pendingCodesValid_modifyState h (pendingCodesValid_modifyState debited valid)
+
+/-- Writing code keeps the pending code hashes valid. -/
+theorem pendingCodesValid_setCode {fork : Fork} {state state' : TransactionState}
+    {address : Address} {code : ByteArray} (h : state.setCode fork address code = .ok state')
+    (valid : PendingCodesValid state) : PendingCodesValid state' := by
+  have pending : state'.pendingCode = state.pendingCode := by
+    unfold setCode at h
+    rw [pendingCode_modifyState h]
+    split <;> rfl
+  exact pendingCodesValid_of_held pending (fun _ available => exists_getCode_setCode h available)
+    valid
+
+/-- A touch of an account keeps the pending code hashes valid. -/
+theorem pendingCodesValid_touchAccount {state : TransactionState} (address : Address)
+    (valid : PendingCodesValid state) : PendingCodesValid (state.touchAccount address) := by
+  have pending : (state.touchAccount address).pendingCode = state.pendingCode := by
+    unfold touchAccount
+    split <;> rfl
+  exact pendingCodesValid_of_codes pending
+    (fun codeHash _ read => (getCode_touchAccount state address codeHash).trans read) valid
+
+/-- An adoption of code keeps the pending code hashes valid. -/
+theorem pendingCodesValid_adoptCode {state : TransactionState} {address : Address}
+    {codeHash : Hash32} (valid : PendingCodesValid state) :
+    PendingCodesValid (state.adoptCode address codeHash) :=
+  pendingCodesValid_of_codes (adoptCode_fields state address codeHash).2.2.2.2.2.2.2.2
+    (fun hash _ read => (getCode_adoptCode state address codeHash hash).trans read) valid
 
 end EthLib.Execution.Transactions

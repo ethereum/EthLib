@@ -6,7 +6,7 @@ public import EthLib.Execution.Proofs.Evm.Padding.Instructions
 public import EthLib.Execution.Proofs.Evm.Padding.JumpDest
 
 /-!
-# Proofs: zero bytes after the code change nothing but CODESIZE
+# Proofs: zero bytes after the code change nothing but CODESIZE and SETCODEFROM
 
 The scan of the padded code finds the same jump destinations, and adds none.
 
@@ -14,7 +14,7 @@ The immediate byte of DUPN, SWAPN and EXCHANGE stays the same.
 
 A padded frame holds the destinations of its padded code.
 
-Every step but CODESIZE gives the same result, with the padding in each frame.
+Every step but CODESIZE and SETCODEFROM gives the same result, with the padding in each frame.
 
 The frame must hold the destinations of its code.
 -/
@@ -26,6 +26,14 @@ namespace EthLib.Execution.Evm
 open EthLib.Base (Fork byteAtOrZero byteAtOrZero_append_zeros byteAtOrZero_of_size_le)
 
 variable {fork : Fork} {Meter : Type} [GasMeter Meter]
+
+/-- Before Hegotá, no byte decodes to SETCODEFROM. -/
+theorem ofByte_ne_setcodefrom_of_lt {fork : Fork} (h : fork < .hegota) (byte : UInt8) :
+    Op.ofByte fork byte ≠ some .setcodefrom := by
+  intro hb
+  have := (Op.ofByte_eq_some_iff.mp hb).2
+  have h2 : Op.since .setcodefrom ≤ fork := this
+  exact absurd (show fork.ctorIdx < Fork.hegota.ctorIdx from h) (Nat.not_lt.mpr h2)
 
 /-- The frame with `k` zero bytes after its code, and the jump destinations of the padded code. -/
 def Evm.padCode (evm : Evm fork Meter) (k : Nat) : Evm fork Meter :=
@@ -63,10 +71,15 @@ theorem immediateByte_append_zeros (code : ByteArray) (k pc : Nat) :
 
 The frame holds the destinations of its code.
 
-The opcode at the program counter must not be CODESIZE, which reads the size of the code. -/
+The opcode at the program counter must not be CODESIZE, which reads the size of the code.
+
+Nor SETCODEFROM, which reads the hash of the code, and that hash changes with the padding.
+
+Before Hegotá, no byte decodes to SETCODEFROM, so that exclusion holds there. -/
 theorem step_padCode {evm : Evm fork Meter} (k : Nat)
     (flags : HasDestinations evm)
-    (hsize : ∀ hlt : evm.pc < evm.code.size, Op.ofByte fork evm.code[evm.pc] ≠ some .codesize) :
+    (hsize : ∀ hlt : evm.pc < evm.code.size, Op.ofByte fork evm.code[evm.pc] ≠ some .codesize)
+    (hcode : ∀ hlt : evm.pc < evm.code.size, Op.ofByte fork evm.code[evm.pc] ≠ some .setcodefrom) :
     step fork (evm.padCode k) = StepResult.padCode k <$> step fork evm := by
   -- The padded code has the same bytes and the same destinations.
   have hb := byteAtOrZero_append_zeros evm.code k
@@ -102,6 +115,7 @@ theorem step_padCode {evm : Evm fork Meter} (k : Nat)
     rcases hop : Op.ofByte fork evm.code[evm.pc] with _ | op
     · rfl
     have hop' : op ≠ .codesize := fun h => hsize hlt (h ▸ hop)
+    have hop'' : op ≠ .setcodefrom := fun h => hcode hlt (h ▸ hop)
     dsimp only
     -- A pure context halts the same way on both frames, which share their message.
     by_cases hp : (evm.message.txEnv.pure && !op.pureAdmitted) = true
@@ -136,11 +150,11 @@ theorem step_padCode {evm : Evm fork Meter} (k : Nat)
               rw [hres] at hc
               exact congrArg Except.ok (pad after (congrArg Evm.code (Except.ok.inj hc)).symm)
     · dsimp only
-      rw [instruction_swapsCode hi hop' evm _ _ hb hj]
+      rw [instruction_swapsCode hi hop' hop'' evm _ _ hb hj]
       rcases hr : run evm with e | after
       · rfl
       · exact congrArg (Except.ok ∘ StepResult.next)
-          (pad after ((instruction_swapsCode hi hop').code_eq hr).1)
+          (pad after ((instruction_swapsCode hi hop' hop'').code_eq hr).1)
   · simp only [hlt, ↓reduceDIte]
     by_cases hlt' : evm.pc < (evm.code ++ ByteArray.mk (Array.replicate k 0)).size
     · -- Past the end of the code, the padded frame reads a zero byte, which is STOP.

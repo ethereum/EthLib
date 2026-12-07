@@ -238,10 +238,24 @@ theorem setcodefromOpStep_keeps (rules : MeterRules Q) {op : Op}
   rw [ite_eq_right_of_eq_false _ _ (eq_false hc)] at h
   obtain ⟨⟨w, e1⟩, h1, h⟩ := Base.bind_ok_iff.mp h
   dsimp only at h
+  obtain ⟨⟨own, e1'⟩, ho, h⟩ := Base.bind_ok_iff.mp h
+  dsimp only at h
+  -- The check of the own code keeps the meter.
+  have p1 : Q e1.gas e1'.gas := by
+    rcases runsOwnCode_frame ho with rfl | ⟨d, rfl⟩
+    · exact rules.refl _
+    · exact rules.refl _
+  -- A halt from here keeps the frame of the check.
+  rcases keepReads_eq_ok h with h | ⟨e, rfl⟩
+  rotate_left
+  · exact rules.trans (rules.popWord_keeps h1) (rules.trans p1 (rules.exhaust _))
+  cases own
+  · simp [throw, throwThe, MonadExceptOf.throw, bind, Except.bind] at h
+  simp only [↓reduceIte] at h
   obtain ⟨e2, h2, h⟩ := Base.bind_ok_iff.mp h
   have pre : Q evm.gas e2.gas :=
-    rules.trans (rules.trans (rules.popWord_keeps h1)
-      (rules.accessAddress_keeps e1 (toAddressMasked w))) (rules.chargeGas_keeps h2)
+    rules.trans (rules.trans (rules.trans (rules.popWord_keeps h1) p1)
+      (rules.accessAddress_keeps e1' (toAddressMasked w))) (rules.chargeGas_keeps h2)
   replace pre : Q evm.gas (recordAccountRead e2 (toAddressMasked w)).gas := pre
   rcases keepReads_eq_ok h with h | ⟨e, rfl⟩
   · obtain ⟨valid, -, h⟩ := Base.bind_ok_iff.mp h
@@ -254,20 +268,17 @@ theorem setcodefromOpStep_keeps (rules : MeterRules Q) {op : Op}
       replace p4 : Q evm.gas (recordAccountRead e4 e4.message.currentTarget).gas := p4
       split at h
       · obtain ⟨e7, h7, h⟩ := Base.bind_ok_iff.mp h
-        obtain ⟨_, -, h⟩ := Base.bind_ok_iff.mp h
-        obtain ⟨e8, h8, h⟩ := Base.bind_ok_iff.mp h
-        have g8 : e8.gas = e7.gas := by
-          cases h8
-          rfl
         obtain ⟨e6, h6, h⟩ := Base.bind_ok_iff.mp h
         cases h
-        have p7 : Q evm.gas e8.gas := g8 ▸ rules.trans p4 (rules.chargeGas_keeps h7)
-        exact (rules.trans p7 (rules.pushWord_keeps h6) :)
+        have p7 : Q evm.gas e7.gas := rules.trans p4 (rules.chargeGas_keeps h7)
+        have q := rules.pushWord_keeps h6
+        exact (rules.trans p7 q :)
       · obtain ⟨e8, h8, h⟩ := Base.bind_ok_iff.mp h
         cases h8
         obtain ⟨e6, h6, h⟩ := Base.bind_ok_iff.mp h
         cases h
-        exact (rules.trans p4 (rules.pushWord_keeps h6) :)
+        have q := rules.pushWord_keeps h6
+        exact (rules.trans p4 q :)
   · exact (rules.trans pre (rules.exhaust _) :)
 
 /-! ## The instructions of a frame transaction -/

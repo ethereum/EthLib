@@ -330,14 +330,11 @@ theorem stateGasUsed_chargeCodeDeposit (h : fork ≥ .glamsterdam) {meter after 
     simp only [StateGasMeter.stateGasUsed, CPSB]
     omega
 
-/-- From Glamsterdam, a creation that deploys its code deploys at most 65536 bytes.
-
-From Hegotá, a creation whose new account adopted code by SETCODEFROM deploys none, by EIP-8298. -/
+/-- From Glamsterdam, a creation that deploys its code deploys at most 65536 bytes. -/
 theorem depositCode_size_le (h : fork ≥ .glamsterdam) {snapshot : TransactionState}
     {evm after : Evm fork Meter} (hd : depositCode fork snapshot evm = .ok after)
     (ok : after.error = none) :
-    evm.output.size ≤ 65536 ∨ (fork ≥ .hegota ∧
-      (after.state.getAccount after.message.currentTarget).codeHash ≠ State.EMPTY_CODE_HASH) := by
+    evm.output.size ≤ 65536 := by
   have hm : maxCodeSize fork = some 65536 := by simp only [maxCodeSize, gasSchedule, h, ite_true]
   unfold depositCode at hd
   dsimp only at hd
@@ -346,11 +343,14 @@ theorem depositCode_size_le (h : fork ≥ .glamsterdam) {snapshot : TransactionS
     rename_i failed
     simp_all
   split at hd
-  · rename_i adopted
-    obtain ⟨_, -, hd⟩ := Base.bind_ok_iff.mp hd
-    cases hd
-    exact .inr adopted
-  left
+  · split at hd
+    · cases hd
+      simp at ok
+    · rename_i _ empty
+      obtain ⟨_, -, hd⟩ := Base.bind_ok_iff.mp hd
+      cases hd
+      have : evm.output.size = 0 := by simpa using empty
+      omega
   split at hd
   · cases hd
     simp at ok

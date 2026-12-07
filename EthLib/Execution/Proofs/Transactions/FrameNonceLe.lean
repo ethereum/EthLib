@@ -66,6 +66,11 @@ theorem frameSteps_nonceLe (start : TransactionState) {blockEnv : BlockEnvironme
       (fun _ _ => ⟨NonceLe.of_getAccountOptional fun _ => rfl, rfl⟩) hprep
     exact ⟨(valid.1.trans keeps.1).trans fun address => nonce_le_processMessage hrun address,
       (parent_processMessage hrun).trans (keeps.2.trans valid.2)⟩
+  writePending _ _ _ _ valid :=
+    -- The write of pending code only adopts code hashes.
+    ⟨(TransactionState.writePendingCode_induction (P := NonceLe start) fork valid.1
+      (fun t a c _ ht => ht.trans (nonceLe_adoptCode t a c)) (fun t ht => ht)),
+      (TransactionState.parent_writePendingCode fork _).trans valid.2⟩
   restore vrun vpoint _ :=
     -- The rollback reads every account of the earlier state.
     ⟨vpoint.1.trans (nonceLe_restoreTxState (vrun.2.trans vpoint.2.symm)),

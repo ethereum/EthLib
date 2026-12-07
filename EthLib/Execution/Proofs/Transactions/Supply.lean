@@ -101,6 +101,15 @@ theorem supply_prepareFirstFrame {chainId : Nat} {message : Message fork}
     · exact (read _ _).trans base
     · exact (read _ _).trans ((read _ _).trans base)
 
+/-- The output of a frame keeps or lowers the supply of the frame, and its created accounts. -/
+theorem supplyLe_ofFrame (evm : Evm fork Meter) (refund : Nat) (touched : Std.ExtTreeSet Address) :
+    SupplyLe fork evm.state (CallOutput.ofFrame evm refund touched).state := by
+  rw [state_ofFrame]
+  split
+  · exact SupplyLe.refl _
+  · exact SupplyLe.of_eq (State.TransactionState.supply_writePendingCode fork _)
+      (State.TransactionState.writePendingCode_fields fork _).2.2.2.1
+
 /-- The message of a transaction keeps or lowers the supply, at every fork.
 
 It keeps it from Glamsterdam, and from Cancun when the end state has no created account.
@@ -128,12 +137,10 @@ theorem supplyLe_processMessageCall [LawfulGasMeter Meter] {chainId : Nat}
   split at h
   · obtain ⟨⟨evm, used⟩, hrun, h⟩ := bind_ok_iff.mp h
     cases h
-    rw [state_ofFrame]
-    exact start.trans (supplyLe_processCreateMessage hrun hplain)
+    exact (start.trans (supplyLe_processCreateMessage hrun hplain)).trans (supplyLe_ofFrame _ _ _)
   · obtain ⟨⟨evm, used⟩, hrun, h⟩ := bind_ok_iff.mp h
     cases h
-    rw [state_ofFrame]
-    exact start.trans (supplyLe_processMessage hrun hplain)
+    exact (start.trans (supplyLe_processMessage hrun hplain)).trans (supplyLe_ofFrame _ _ _)
 
 end Meter
 

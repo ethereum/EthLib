@@ -211,10 +211,13 @@ private theorem messagePaid_create {message : Message fork} {state prepared : Tr
     have := Nat.min_le_right meter.pool meter.baseline
     omega
   split at h
-  · obtain ⟨_, -, h⟩ := Base.bind_ok_iff.mp h
-    cases h
-    exact ⟨rb, rg, by simp only [endedPayer, hn', ↓reduceIte]; exact rp,
-      by simp only [endedPayer, hn', ↓reduceIte]; exact rpaid⟩
+  · split at h
+    · cases h
+      exact failed _ hn
+    · obtain ⟨_, -, h⟩ := Base.bind_ok_iff.mp h
+      cases h
+      exact ⟨rb, rg, by simp only [endedPayer, hn', ↓reduceIte]; exact rp,
+        by simp only [endedPayer, hn', ↓reduceIte]; exact rpaid⟩
   split at h
   · cases h
     exact failed _ hn

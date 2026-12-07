@@ -183,7 +183,14 @@ variable {Meter : Type} [GasMeter Meter]
 
 /-- The output of a message that ends with the frame `evm`, with `refund` gas from before it.
 
-A message that fails keeps its gas left and the earlier refund, and nothing else. -/
+A message that fails keeps its gas left and the earlier refund, and nothing else.
+
+A message that succeeds ends a top-level frame, so from Hegotá it writes the pending code hashes.
+
+That is [EIP-8298][eip8298].
+
+[eip8298]: https://github.com/ethereum/EIPs/blob/06f4e92ed06a8a123e39df4e437119583b621e86/EIPS/eip-8298.md#deferred-effect
+-/
 def CallOutput.ofFrame {fork : Fork} (evm : Evm fork Meter) (refund : Nat)
     (touched : Std.ExtTreeSet Address) : CallOutput :=
   let gasLeft := GasMeter.gasLeft evm.gas
@@ -202,7 +209,8 @@ def CallOutput.ofFrame {fork : Fork} (evm : Evm fork Meter) (refund : Nat)
   --
   -- From any other state the counter can be negative, and the frame then passes on none of it.
   else
-    ⟨evm.state, gasLeft, reservoir, refund + evm.substate.refundCounter.toNat, evm.substate.logs,
+    ⟨evm.state.writePendingCode fork, gasLeft, reservoir, refund + evm.substate.refundCounter.toNat,
+      evm.substate.logs,
       evm.substate.simulatedLogs, evm.substate.accountsToDelete, touched, none, evm.output, used⟩
 
 /-- The output of a message whose first frame never runs, because of `error`.

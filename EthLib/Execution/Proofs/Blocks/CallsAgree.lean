@@ -90,7 +90,10 @@ private theorem mem_accountReads_processMessageCall {Meter : Type} [GasMeter Met
     cases h
     have hle := readsLe_processMessage hrun
     unfold CallOutput.ofFrame
-    split <;> exact hle.accountReads _ hcur
+    split
+    · exact hle.accountReads _ hcur
+    · rw [(TransactionState.writePendingCode_fields _ _).2.2.2.2.2.2.1]
+      exact hle.accountReads _ hcur
 
 /-- A system call that succeeds has read its contract. -/
 theorem mem_accountReads_systemCall {env : BlockEnvironment fork} {block : BlockState}
@@ -123,8 +126,10 @@ theorem systemCall_agrees {env : BlockEnvironment fork} {block other : BlockStat
     cases h
     -- A system call runs one message with no authorization, so the result for a message applies.
     obtain ⟨o', ho', hsame, hag⟩ := Transactions.processMessageCall_agrees covers
-      (AgreesOn.ofBlock hagree) rfl (CodeOrigin.ofBlock block) (fun _ ht => by cases ht; rfl)
-      (.of_none rfl) (fun ha => absurd ha (not_assertFrame_of_none rfl)) ho hreads
+      (AgreesOn.ofBlock hagree) rfl (CodeOrigin.ofBlock block)
+      (fun _ address hp => by simp [TransactionState.ofBlock] at hp)
+      (fun _ ht => by cases ht; rfl) (.of_none rfl)
+      (fun ha => absurd ha (not_assertFrame_of_none rfl)) ho hreads
     generalize o'.state = s' at hsame hag
     subst hsame
     exact ⟨_, by rw [ho']; rfl, rfl, hag⟩

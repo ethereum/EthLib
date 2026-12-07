@@ -56,19 +56,20 @@ theorem depositCode_of_ok (hfork : .berlin ≤ fork) (hglam : fork < .glamsterda
 
 /-- From London, an output that starts with `0xEF` fails to deposit.
 
-From Hegotá, the current account must not have adopted code, which the deposit would keep.
+From Hegotá, the current account must have no pending code hash.
+
+With one, this output fails with another error.
 
 The frame then has the state from before the creation, no gas, no output and that error. -/
 theorem depositCode_of_prefix (hfork : .london ≤ fork) {snapshot : TransactionState}
     {evm : Evm fork Nat} (herr : evm.error = none)
-    (hadopted : ¬(fork ≥ .hegota ∧
-      (evm.state.getAccount evm.message.currentTarget).codeHash ≠ State.EMPTY_CODE_HASH))
+    (hpending : ¬(fork ≥ .hegota ∧ evm.message.currentTarget ∈ evm.state.pendingCode))
     (hprefix : evm.output[0]? = some 0xef) :
     depositCode fork snapshot evm = .ok { evm with
       state := evm.state.restoreTxState snapshot, gas := 0, output := .empty,
       error := some .invalidContractPrefix } := by
   have hby : Fork.byzantium ≤ fork := Nat.le_trans (by decide) hfork
-  simp only [depositCode, herr, Option.isSome_none, Bool.false_eq_true, ↓reduceIte, hadopted]
+  simp only [depositCode, herr, Option.isSome_none, Bool.false_eq_true, ↓reduceIte, hpending]
   simp [hprefix, hfork, hby, GasMeter.exhaust]
 
 /-- From Berlin to before Glamsterdam, an output too long or too dear fails to deposit.

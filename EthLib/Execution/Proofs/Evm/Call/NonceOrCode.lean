@@ -45,8 +45,7 @@ theorem stepRules_keepsNonceOrCode :
     obtain ⟨-, st, hst, rfl⟩ := finishSelfdestruct_eq_ok h
     exact keepsNonceOrCode_selfdestructTransfer hst
   incrementNonce _ _ _ h := keepsNonceOrCode_incrementNonce h
-  adoptCode _ _ _ _ hv _ h :=
-    keepsNonceOrCode_adoptCode (validSource_eq_true hv).1 h
+  setPendingCode _ _ _ _ _ := keepsNonceOrCode_of_getAccountOptional fun _ => rfl
   incorporate h := by rw [state_incorporateChild]; exact h
 
 /-- A successful APPROVE keeps each nonce or code: it raises one nonce and sets one balance. -/

@@ -1,5 +1,6 @@
 module
 
+public import EthLib.Execution.Proofs.Evm.Call.Codes
 public import EthLib.Execution.Proofs.Evm.Call.StorageAt
 public import EthLib.Execution.Proofs.Evm.Call.StorageAway
 public import EthLib.Execution.Proofs.Transactions.Deletion
@@ -383,11 +384,17 @@ theorem keptOrRead_processMessageCall {chainId : Nat} {message : Message fork}
     (h : processMessageCall (Meter := Meter) chainId message state substate auths paid =
       .ok output) :
     KeptOrRead address state output.state := by
-  have ofFrame : ∀ (evm : Evm fork Meter) (refund : Nat) (touched : Std.ExtTreeSet Address),
-      (CallOutput.ofFrame evm refund touched).state = evm.state := by
-    intro evm refund touched
-    unfold CallOutput.ofFrame
-    split <;> rfl
+  -- The write of the pending code hashes keeps the storage, and every read.
+  have ofFrame : ∀ (evm : Evm fork Meter) (refund : Nat) (touched : Std.ExtTreeSet Address)
+      (t : State.TransactionState), KeptOrRead address t evm.state →
+      KeptOrRead address t (CallOutput.ofFrame evm refund touched).state := by
+    intro evm refund touched t k
+    rw [state_ofFrame]
+    split
+    · exact k
+    · rcases k with k | k
+      · exact .inl (k.trans keptOrWiped_writePendingCode)
+      · exact .inr (by rw [(writePendingCode_fields fork evm.state).2.2.2.2.2.2.1]; exact k)
   rw [processMessageCall_unfold] at h
   split at h
   · -- A halt before the first frame keeps the state, up to its reads.
@@ -406,12 +413,12 @@ theorem keptOrRead_processMessageCall {chainId : Nat} {message : Message fork}
     split at h
     · obtain ⟨⟨evm, _⟩, hrun, h⟩ := bind_ok_iff.mp h
       cases h
-      rw [ofFrame]
-      exact .of_keptOrWiped hstart (keptOrRead_processCreateMessage hrun hread)
+      exact ofFrame _ _ _ _
+        (.of_keptOrWiped hstart (keptOrRead_processCreateMessage hrun hread))
     · obtain ⟨⟨evm, _⟩, hrun, h⟩ := bind_ok_iff.mp h
       cases h
-      rw [ofFrame]
-      exact .of_keptOrWiped hstart (keptOrRead_processMessage hrun hread)
+      exact ofFrame _ _ _ _
+        (.of_keptOrWiped hstart (keptOrRead_processMessage hrun hread))
 
 /-- A transaction keeps or wipes the storage of `address`, unless it reads the account.
 
@@ -495,7 +502,9 @@ The message marks the account for deletion only if it was marked at the start.
 
 With nonce keys, `address` must not be the nonce manager, unless the run starts with a payer.
 
-There an approval with payment writes its slots by EIP-8250, though no frame runs there. -/
+There an approval with payment writes its slots by EIP-8250, though no frame runs there.
+
+From Hegotá, the run starts with no pending code hash. -/
 theorem keptOrWipedEmpty_processMessageCall_of_away {chainId : Nat} {message : Message fork}
     {state : State.TransactionState} {substate : Substate} {auths : List Authorization}
     {paid : Std.ExtTreeSet Address} {output : CallOutput}
@@ -505,7 +514,8 @@ theorem keptOrWipedEmpty_processMessageCall_of_away {chainId : Nat} {message : M
     (funded : SenderHasNonce address message state)
     (creates : message.target = none → message.codeAddress = none)
     (codeless : CodelessAtZero address state auths)
-    (keys : KeyedNoncesElsewhere address message.txEnv ∨ substate.frame.payer.isSome) :
+    (keys : KeyedNoncesElsewhere address message.txEnv ∨ substate.frame.payer.isSome)
+    (pending : .hegota ≤ fork → state.pendingCode = ∅) :
     KeptOrWipedEmpty address state output.state ∧
       (address ∉ substate.accountsToDelete → address ∉ output.accountsToDelete) := by
   rw [processMessageCall_unfold] at h
@@ -540,6 +550,20 @@ theorem keptOrWipedEmpty_processMessageCall_of_away {chainId : Nat} {message : M
     have hfar := away first hfirst
     unfold FirstFrame.start at hfar
     rw [htarget] at hfar
+    -- The pending code hashes of the first frame are valid: there are none.
+    have vfirst : .hegota ≤ fork → PendingCodesValid first.state := fun hf =>
+      pendingCodesValid_of_pendingCode_eq_empty
+        ((pendingCode_prepareFirstFrame hfirst).trans (pending hf))
+    -- The write of the pending code hashes of a frame that ends keeps the property.
+    have ofFrameEmpty : ∀ {evm : Evm fork Meter} {refund : Nat}
+        {touched : Std.ExtTreeSet Address} {t : State.TransactionState},
+        KeptOrWipedEmpty address t evm.state → (.hegota ≤ fork → PendingCodesValid evm.state) →
+        KeptOrWipedEmpty address t (CallOutput.ofFrame evm refund touched).state := by
+      intro evm refund touched t k valid
+      rw [state_ofFrame]
+      split
+      · exact k
+      · exact k.trans (keptOrWipedEmpty_writePendingCode fun hf o c hp => (valid hf o c hp).1)
     split at h
     · rename_i hnone
       rw [hnone] at hfar
@@ -548,16 +572,16 @@ theorem keptOrWipedEmpty_processMessageCall_of_away {chainId : Nat} {message : M
       have hcode : first.message.codeAddress = none := (hcreate hnone).trans (creates hnone)
       obtain ⟨k, u⟩ :=
         keptOrWipedEmpty_processCreateMessage_of_away hrun hfar hfunded hcode hkeys
-      rw [state_ofFrame]
-      exact ⟨hstart.trans k, fun hu hx =>
+      exact ⟨hstart.trans (ofFrameEmpty k fun hf =>
+        pendingCodesValid_processCreateMessage hrun (vfirst hf)), fun hu hx =>
         u (hunmarked hu) (accountsToDelete_ofFrame_subset _ _ _ _ hx)⟩
     · rename_i t hsome
       rw [hsome] at hfar
       obtain ⟨⟨evm, _⟩, hrun, h⟩ := bind_ok_iff.mp h
       cases h
       obtain ⟨k, u⟩ := keptOrWipedEmpty_processMessage_of_away hrun hfar hfunded hkeys
-      rw [state_ofFrame]
-      exact ⟨hstart.trans k, fun hu hx =>
+      exact ⟨hstart.trans (ofFrameEmpty k fun hf =>
+        pendingCodesValid_processMessage hrun (vfirst hf)), fun hu hx =>
         u (hunmarked hu) (accountsToDelete_ofFrame_subset _ _ _ _ hx)⟩
 
 variable (Meter) in
@@ -612,6 +636,7 @@ theorem keptOrWipedEmpty_runTransaction_of_away {env : BlockEnvironment fork}
   obtain ⟨km, unmarked⟩ := keptOrWipedEmpty_processMessageCall_of_away houtput far hfunded
     (fun hn => codeAddress_transactionMessage (message := message) hmessage hn) hcodeless
     (.inl (.of_none (by show message.txEnv.frame = none; rw [txEnv_transactionMessage hmessage])))
+    (fun _ => (pendingCode_buyGas hbought).trans rfl)
   -- The transaction starts with no account to delete.
   have hmarks := unmarked (by simp [startSubstate, Substate.empty])
   exact kb.trans (km.trans ((keptOrWipedEmpty_settleGas hsettle).trans

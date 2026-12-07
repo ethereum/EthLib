@@ -74,6 +74,11 @@ theorem frameSteps_noncesFit (parent : BlockState) {blockEnv : BlockEnvironment 
         rfl⟩) hprep
     exact ⟨noncesFit_processMessage (keeps.1 valid.1) hrun,
       (parent_processMessage hrun).trans (keeps.2.trans valid.2)⟩
+  writePending _ _ _ _ valid :=
+    -- The write of pending code only adopts code hashes.
+    ⟨TransactionState.writePendingCode_induction (P := TransactionState.NoncesFit) fork valid.1
+      (fun t a c _ ht => NoncesFit.of_nonceLe (nonceLe_adoptCode_rev t a c) ht) (fun t ht => ht),
+      (TransactionState.parent_writePendingCode fork _).trans valid.2⟩
   restore vrun vpoint _ := by
     -- The rollback reads every account of the earlier state.
     have hp : _ := vrun.2.trans vpoint.2.symm

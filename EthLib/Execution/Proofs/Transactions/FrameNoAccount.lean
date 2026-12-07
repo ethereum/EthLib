@@ -3,6 +3,7 @@ module
 public import EthLib.Execution.Proofs.Transactions.FrameSteps
 public import EthLib.Execution.Proofs.Transactions.ProofFrame
 public import EthLib.Execution.Proofs.Transactions.NoAccount
+public import EthLib.Execution.Proofs.Evm.Call.Codes
 public import EthLib.Execution.Proofs.Evm.Call.NonceOrCode
 
 /-!
@@ -33,58 +34,84 @@ open EthLib.Execution.State
 
 variable {fork : Fork}
 
-/-- The state has a nonce or code at `address`, and sits on the block `parent`. -/
-def FrameHasNonceOrCode (parent : BlockState) (address : Address) (state : TransactionState) :
-    Prop :=
-  HasNonceOrCode state address ∧ state.parent = parent
+/-- The state has valid pending code hashes and sits on the block `parent`.
 
-/-- A relation of states that keeps a nonce or code at `address`, and the block. -/
+It also has a nonce or code at `address`, unless `K` holds. -/
+def FrameHasNonceOrCode (K : Prop) (parent : BlockState) (address : Address)
+    (state : TransactionState) : Prop :=
+  PendingCodesValid state ∧ state.parent = parent ∧ (K ∨ HasNonceOrCode state address)
+
+/-- A relation of states that keeps valid pending code hashes, a nonce or code, the block. -/
 private def KeepsAt (address : Address) (a b : TransactionState) : Prop :=
-  (HasNonceOrCode a address → HasNonceOrCode b address) ∧ b.parent = a.parent
+  (PendingCodesValid a → PendingCodesValid b) ∧
+    (HasNonceOrCode a address → HasNonceOrCode b address) ∧ b.parent = a.parent
 
-/-- A record of a read keeps a nonce or code at every address, and the block. -/
+/-- A record of a read keeps valid pending code hashes, a nonce or code, and the block. -/
 private theorem keepsAt_read (address : Address) (state : TransactionState) (other : Address) :
     KeepsAt address state (state.recordAccountRead other) :=
-  ⟨((SameWrites.recordAccountRead _ _).keepsNonceOrCode rfl).2 address, rfl⟩
+  ⟨fun v => v, ((SameWrites.recordAccountRead _ _).keepsNonceOrCode rfl).2 address, rfl⟩
+
+private theorem KeepsAt.refl (address : Address) (a : TransactionState) : KeepsAt address a a :=
+  ⟨id, id, rfl⟩
+
+private theorem KeepsAt.trans {address : Address} {a b c : TransactionState}
+    (hab : KeepsAt address a b) (hbc : KeepsAt address b c) : KeepsAt address a c :=
+  ⟨fun v => hbc.1 (hab.1 v), fun v => hbc.2.1 (hab.2.1 v), hbc.2.2.trans hab.2.2⟩
 
 /-- From Spurious Dragon, each step of a frame transaction keeps a nonce or code at `address`.
 
-It keeps the block too. -/
-theorem frameSteps_hasNonceOrCode (hfork : .spuriousDragon ≤ fork) (parent : BlockState)
-    (address : Address) {blockEnv : BlockEnvironment fork} {env : FrameTxEnv} {gasPrice : Nat}
-    {precompiles : Address → Option Address} :
-    FrameSteps fork blockEnv env gasPrice precompiles (FrameHasNonceOrCode parent address) where
-  read other valid := ⟨(keepsAt_read address _ other).1 valid.1, valid.2⟩
+It keeps the block and the validity of the pending code hashes too. -/
+theorem frameSteps_hasNonceOrCode (hfork : .spuriousDragon ≤ fork) (K : Prop)
+    (parent : BlockState) (address : Address) {blockEnv : BlockEnvironment fork}
+    {env : FrameTxEnv} {gasPrice : Nat} {precompiles : Address → Option Address} :
+    FrameSteps fork blockEnv env gasPrice precompiles (FrameHasNonceOrCode K parent address) where
+  read other valid :=
+    ⟨valid.1, valid.2.1, valid.2.2.imp_right (keepsAt_read address _ other).2.1⟩
   clearTransient valid :=
-    ⟨(keepsNonceOrCode_of_getAccountOptional fun _ => rfl).2 address valid.1, valid.2⟩
+    ⟨valid.1, valid.2.1,
+      valid.2.2.imp_right ((keepsNonceOrCode_of_getAccountOptional fun _ => rfl).2 address)⟩
   withReads valid _ :=
-    ⟨(keepsNonceOrCode_of_getAccountOptional fun _ => rfl).2 address valid.1, valid.2⟩
+    ⟨valid.1, valid.2.1,
+      valid.2.2.imp_right ((keepsNonceOrCode_of_getAccountOptional fun _ => rfl).2 address)⟩
   claim valid h :=
     have hc := proveClaim_sameWrites h
-    ⟨(hc.1.keepsNonceOrCode hc.2.1).2 address valid.1, hc.2.1.trans valid.2⟩
+    ⟨pendingCodesValid_of_codes (proveClaim_pendingCode h)
+      (fun hash _ r => by rw [hc.1.getCode hc.2.1]; exact r) valid.1,
+      hc.2.1.trans valid.2.1, valid.2.2.imp_right ((hc.1.keepsNonceOrCode hc.2.1).2 address)⟩
   approve _ valid h := by
     -- An approval raises a nonce, sets a balance and writes slots of the nonce manager.
     have keeps : KeepsAt address _ _ := rel_of_approved (P := KeepsAt address)
-      (fun _ => ⟨id, rfl⟩) (fun hab hbc => ⟨fun v => hbc.1 (hab.1 v), hbc.2.trans hab.2⟩)
-      (fun h => ⟨(keepsNonceOrCode_incrementNonce h).2 address,
+      (KeepsAt.refl address) (fun hab hbc => hab.trans hbc)
+      (fun h => ⟨pendingCodesValid_modifyState h, (keepsNonceOrCode_incrementNonce h).2 address,
         TransactionState.parent_incrementNonce h⟩)
-      (fun h => ⟨(keepsNonceOrCode_setAccountBalance h).2 address,
+      (fun h => ⟨pendingCodesValid_modifyState h, (keepsNonceOrCode_setAccountBalance h).2 address,
         TransactionState.parent_setAccountBalance h⟩)
-      (fun h => ⟨(keepsNonceOrCode_setStorage h).2 address, TransactionState.parent_setStorage h⟩)
+      (fun h => ⟨pendingCodesValid_setStorage h, (keepsNonceOrCode_setStorage h).2 address,
+        TransactionState.parent_setStorage h⟩)
       h
-    exact ⟨keeps.1 valid.1, keeps.2.trans valid.2⟩
+    exact ⟨keeps.1 valid.1, keeps.2.2.trans valid.2.1, valid.2.2.imp_right keeps.2.1⟩
   call valid hprep hrun := by
     -- The first frame only records reads.
     have keeps : KeepsAt address _ _ := framePrepare_rel (R := KeepsAt address)
-      (fun _ => ⟨id, rfl⟩) (fun hab hbc => ⟨fun v => hbc.1 (hab.1 v), hbc.2.trans hab.2⟩)
-      (keepsAt_read address) hprep
-    exact ⟨(keepsNonceOrCode_processMessage hfork hrun).2 address (keeps.1 valid.1),
-      (parent_processMessage hrun).trans (keeps.2.trans valid.2)⟩
+      (KeepsAt.refl address) (fun hab hbc => hab.trans hbc) (keepsAt_read address) hprep
+    exact ⟨pendingCodesValid_processMessage hrun (keeps.1 valid.1),
+      (parent_processMessage hrun).trans (keeps.2.2.trans valid.2.1),
+      valid.2.2.imp_right fun v =>
+        (keepsNonceOrCode_processMessage hfork hrun).2 address (keeps.2.1 v)⟩
+  writePending _ _ _ _ valid :=
+    -- The write adopts pending code hashes, which are valid, so none is empty.
+    ⟨pendingCodesValid_writePendingCode valid.1,
+      (TransactionState.parent_writePendingCode fork _).trans valid.2.1,
+      valid.2.2.imp_right fun v => TransactionState.writePendingCode_induction
+        (P := fun t => HasNonceOrCode t address) fork v
+        (fun t a c hm ht => (keepsNonceOrCode_adoptCode (valid.1 a c hm).1).2 address ht)
+        (fun t ht => ht)⟩
   restore vrun vpoint _ := by
     -- The rollback reads every account of the earlier state.
-    have hp : _ := vrun.2.trans vpoint.2.symm
-    exact ⟨(keepsNonceOrCode_of_getAccountOptional
-      (TransactionState.getAccountOptional_restoreTxState hp)).2 address vpoint.1, vrun.2⟩
+    have hp : _ := vrun.2.1.trans vpoint.2.1.symm
+    exact ⟨pendingCodesValid_restoreTxState hp vpoint.1, vrun.2.1,
+      vpoint.2.2.imp_right fun v => (keepsNonceOrCode_of_getAccountOptional
+        (TransactionState.getAccountOptional_restoreTxState hp)).2 address v⟩
 
 /-- From Spurious Dragon, a frame transaction that passes its checks keeps a nonce or code.
 
@@ -100,12 +127,16 @@ theorem processFrameTransaction_hasNonceOrCode (hfork : .spuriousDragon ≤ fork
       included.state precompiles = .ok out) :
     HasNonceOrCode out.state address := by
   obtain ⟨hw, hp⟩ := checkFrameInclusion_sameWrites hcheck
-  have vin : FrameHasNonceOrCode block address included.state :=
-    ⟨(hw.keepsNonceOrCode hp).2 address hnc, hp⟩
+  have vin : FrameHasNonceOrCode False block address included.state :=
+    ⟨pendingCodesValid_of_pendingCode_eq_empty
+      ((checkFrameInclusion_pendingCode hcheck).trans rfl), hp,
+      .inr ((hw.keepsNonceOrCode hp).2 address hnc)⟩
   -- A credit keeps every nonce and code.
-  exact ((frameSteps_hasNonceOrCode hfork block address).processFrameTransaction (fun valid h =>
-    ⟨(keepsNonceOrCode_createEther h).2 address valid.1,
-      (TransactionState.parent_createEther h).trans valid.2⟩) h vin).1
+  have vout := (frameSteps_hasNonceOrCode hfork False block address).processFrameTransaction
+    (fun valid h => ⟨pendingCodesValid_modifyState h valid.1,
+      (TransactionState.parent_createEther h).trans valid.2.1,
+      valid.2.2.imp_right ((keepsNonceOrCode_createEther h).2 address)⟩) h vin
+  exact vout.2.2.resolve_left id
 
 /-- A frame transaction that passes its checks never fails for a storage write with no account.
 
@@ -129,56 +160,49 @@ theorem processFrameTransaction_ne_noAccount (hfork : .spuriousDragon ≤ fork)
   intro h
   obtain ⟨hw, hp⟩ := checkFrameInclusion_sameWrites hcheck
   -- With keys, the nonce manager keeps a nonce or code along the transaction.
-  let P := fun s => env.tx.nonceKeys = [] ∨ FrameHasNonceOrCode block NONCE_MANAGER s
-  have steps : FrameSteps fork blockEnv env fees.gasPrice precompiles P := by
-    have base := frameSteps_hasNonceOrCode hfork block NONCE_MANAGER (blockEnv := blockEnv)
-      (env := env) (gasPrice := fees.gasPrice) (precompiles := precompiles)
-    exact {
-      read := fun a v => v.imp_right (base.read a)
-      clearTransient := fun v => v.imp_right base.clearTransient
-      withReads := fun v hr => v.imp_right (base.withReads · hr)
-      claim := fun v hc => v.imp_right (base.claim · hc)
-      approve := fun he v ha => v.imp_right (base.approve he · ha)
-      call := fun v hprep hrun => v.imp_right (base.call · hprep hrun)
-      restore := fun vrun vpoint hle => vrun.elim .inl fun vr =>
-        vpoint.elim .inl fun vp => .inr (base.restore vr vp hle) }
+  let P := FrameHasNonceOrCode (env.tx.nonceKeys = []) block NONCE_MANAGER
+  have steps : FrameSteps fork blockEnv env fees.gasPrice precompiles P :=
+    frameSteps_hasNonceOrCode hfork _ block NONCE_MANAGER
   have vin : P included.state :=
-    ready.imp_right fun hnc => ⟨(hw.keepsNonceOrCode hp).2 _ hnc, hp⟩
+    ⟨pendingCodesValid_of_pendingCode_eq_empty
+      ((checkFrameInclusion_pendingCode hcheck).trans rfl), hp,
+      ready.imp_right fun hnc => (hw.keepsNonceOrCode hp).2 _ hnc⟩
   rcases steps.processFrameTransaction_error h vin with
     aborts | ⟨_, _, _, _, -, credited, he⟩
   · rcases aborts with ⟨-, keys, s, vs, absent⟩ | ⟨index, frame, run, s, vs, -,
       ⟨read, prepared, -⟩ | ⟨first, prepared, ran⟩⟩ | ⟨index, frame, run, vs, claimed⟩
     -- An approval aborts only for keyed nonces with no account at the nonce manager.
-    · have hnc := (vs.resolve_left keys).1
+    · have hnc := vs.2.2.resolve_left keys
       unfold HasNonceOrCode TransactionState.getAccount at hnc
       rw [absent] at hnc
       simp [EMPTY_ACCOUNT] at hnc
     · exact prepareFirstFrame_ne_state (fun _ h => by cases h) read prepared
     -- The call of the frame runs its code at its target, and keyed nonces find the manager.
     · have keeps : KeepsAt NONCE_MANAGER _ _ := framePrepare_rel (R := KeepsAt NONCE_MANAGER)
-        (fun _ => ⟨id, rfl⟩) (fun hab hbc => ⟨fun v => hbc.1 (hab.1 v), hbc.2.trans hab.2⟩)
+        (KeepsAt.refl NONCE_MANAGER) (fun hab hbc => hab.trans hbc)
         (keepsAt_read NONCE_MANAGER) prepared
       have approve : ApproveHosted fork first.message.txEnv first.state := by
         intro view hview
         rw [txEnv_prepareFirstFrame prepared] at hview
         cases hview
-        refine vs.imp id fun v => settled_of_getAccount ?_
-        rcases keeps.1 v.1 with hn | hc
+        refine vs.2.2.imp id fun v => settled_of_getAccount ?_
+        rcases keeps.2.1 v with hn | hc
         · exact .inl (Nat.pos_iff_ne_zero.mp hn)
         · exact .inr hc
       exact processMessage_ne_noAccount approve (hosts_prepareFirstFrame rfl prepared) address ran
     -- The claim reads code, or calls its verifier at an account with code, in the frame.
     · rcases proveClaim_error claimed with ⟨se, hse, he⟩ |
-        ⟨message, substate, meter, held, hframe, -, hcode, ran⟩
+        ⟨code, hcode, -, ran⟩
       · cases he
         exact getCode_ne_noAccount _ _ _ hse
-      · have approve : ApproveHosted fork message.txEnv
+      · have approve : ApproveHosted fork
+            (proofMessage fork blockEnv env fees.gasPrice precompiles index frame run code).txEnv
             (run.state.recordAccountRead (env.tx.resolveTarget frame)) := by
           intro view hview
-          rw [hframe] at hview
+          rw [(proofMessage_fields code).1] at hview
           cases hview
-          refine vs.imp id fun v => settled_of_getAccount ?_
-          rcases (keepsAt_read NONCE_MANAGER _ _).1 v.1 with hn | hc
+          refine vs.2.2.imp id fun v => settled_of_getAccount ?_
+          rcases (keepsAt_read NONCE_MANAGER _ _).2.1 v with hn | hc
           · exact .inl (Nat.pos_iff_ne_zero.mp hn)
           · exact .inr hc
         exact processMessage_ne_noAccount approve (fun _ => settled_of_getAccount (.inr hcode))

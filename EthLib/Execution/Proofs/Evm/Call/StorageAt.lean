@@ -91,7 +91,7 @@ theorem stepRules_keptOrWiped (address : Address) :
   log _ hs _ hm _ := ⟨hm, fun _ => by rw [hs]; exact .refl _ _⟩
   selfdestruct _ _ h := ⟨message_finishSelfdestruct h, fun _ => keptOrWiped_finishSelfdestruct h⟩
   incrementNonce _ _ _ h := ⟨rfl, fun _ => keptOrWiped_incrementNonce h⟩
-  adoptCode _ _ _ _ _ _ h := ⟨rfl, fun _ => keptOrWiped_adoptCode h⟩
+  setPendingCode _ _ _ _ _ := ⟨rfl, fun _ => keptOrWiped_setPendingCode _ _⟩
   incorporate h := ⟨message_incorporateChild _ _, fun hne => by
     rw [state_incorporateChild]
     exact h.2 hne⟩
@@ -208,8 +208,8 @@ theorem readRel_processMessage_induction (address : Address) (n : Nat) :
         by rw [hs]; exact .inl (.refl _ _)⟩
       incrementNonce := fun _ _ _ h => ⟨rfl, TransactionState.parent_incrementNonce h,
         readsLe_modifyState h, .inl (keptOrWiped_incrementNonce h)⟩
-      adoptCode := fun _ _ _ _ _ _ h => ⟨rfl, TransactionState.parent_adoptCode h,
-        readsLe_adoptCode h, .inl (keptOrWiped_adoptCode h)⟩
+      setPendingCode := fun _ _ _ _ _ => ⟨rfl, TransactionState.parent_setPendingCode _ _ _,
+        ⟨fun _ h => h, fun _ _ h => h⟩, .inl (keptOrWiped_setPendingCode _ _)⟩
       incorporate := fun h => ⟨message_incorporateChild _ _,
         by rw [state_incorporateChild]; exact h.2.1, by rw [state_incorporateChild]; exact h.2.2.1,
         by rw [state_incorporateChild]; exact h.2.2.2⟩
@@ -263,11 +263,12 @@ theorem readRel_processMessage_induction (address : Address) (n : Nat) :
       .of_keptOrWiped (keptOrWiped_prepareCreation hp) hkr
     have hdle := readsLe_depositCode hd
     refine ⟨(parent_depositCode hd).trans hparent, (hle.trans hrl).trans hdle, ?_⟩
-    rcases (depositCode_cases hd).2.2 with hs | hs | hs
+    rcases (depositCode_cases hd).2.2 with hs | hs | hs | hs
     · exact .inl (.of_eq fun key => by rw [hs, getStorage_restoreTxState hparent])
     · rw [hs]
       exact init
     · exact init.trans (.inl (keptOrWiped_setCode hs)) hdle
+    · exact init.trans (.inl (hs ▸ keptOrWiped_writePendingCodeOf _)) hdle
 
 /-- A successful call keeps or wipes the storage of `address`, unless it reads the account.
 

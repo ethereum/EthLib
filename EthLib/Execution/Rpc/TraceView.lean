@@ -113,6 +113,8 @@ def stepErrorText : EvmError → String
   | .unknownBlockHash _ => "block hash unknown"
   | .unavailable => "value unavailable"
   | .codeChangeInSystemContract => "code change in system contract"
+  | .codeChangeInDelegatedContext => "code change in delegated context"
+  | .codeAdoptionWithReturnData => "code adoption with return data"
   | .impureInstruction _ => "instruction outside the pure context"
   | .protocolVerifierCall _ => "call to a protocol verifier"
 

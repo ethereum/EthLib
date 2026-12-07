@@ -117,7 +117,7 @@ theorem stepRules_keepsCodeRules (P : ByteArray → Prop) :
     obtain ⟨-, st, hst, rfl⟩ := finishSelfdestruct_eq_ok h
     exact .of_codeWrites (codeWrites_selfdestructTransfer hst)
   incrementNonce _ _ _ h := .of_codeWrites (codeWrites_modifyState h)
-  adoptCode _ _ _ _ _ _ h := .of_codeWrites (codeWrites_adoptCode h)
+  setPendingCode _ _ _ _ _ := .of_codeWrites rfl
   incorporate h := by rw [state_incorporateChild]; exact h
 
 /-- A successful APPROVE writes no code, so it keeps the rules of the written codes. -/
@@ -170,22 +170,28 @@ private theorem codeWrites_prepareCreation {state prepared : TransactionState}
 
 /-- A deposit of code puts back the state before the creation, keeps the state, or writes code.
 
-It writes only an output that meets the rules of its fork. -/
+It writes only an output that meets the rules of its fork.
+
+From Hegotá, it can instead adopt the pending code of the created account. -/
 theorem depositCode_cases_rules {snapshot : TransactionState}
     {evm after : Evm fork Meter} (h : depositCode fork snapshot evm = .ok after) :
     after.state = evm.state.restoreTxState snapshot ∨ after.state = evm.state ∨
       (CodeRules fork evm.output ∧
-        evm.state.setCode fork evm.message.currentTarget evm.output = .ok after.state) := by
+        evm.state.setCode fork evm.message.currentTarget evm.output = .ok after.state) ∨
+      after.state = evm.state.writePendingCodeOf evm.message.currentTarget := by
   unfold depositCode at h
   dsimp only at h
   split at h
   · cases h
     exact .inl rfl
-  -- An account whose init code adopted code keeps the state, by EIP-8298.
+  -- From Hegotá, a pending code hash is written, or the creation fails, by EIP-8298.
   split at h
-  · obtain ⟨_, -, h⟩ := Base.bind_ok_iff.mp h
-    cases h
-    exact .inr (.inl rfl)
+  · split at h
+    · cases h
+      exact .inl rfl
+    · obtain ⟨_, -, h⟩ := Base.bind_ok_iff.mp h
+      cases h
+      exact .inr (.inr (.inr rfl))
   split at h
   · cases h
     exact .inl rfl
@@ -205,8 +211,8 @@ theorem depositCode_cases_rules {snapshot : TransactionState}
   rename_i hcap
   obtain ⟨st, hst, h⟩ := Base.bind_ok_iff.mp h
   cases h
-  refine .inr (.inr ⟨⟨fun cap hm => ?_, fun hl hb => hprefix ⟨hl, hb⟩⟩,
-    Base.mapError_ok_iff.mp hst⟩)
+  refine .inr (.inr (.inl ⟨⟨fun cap hm => ?_, fun hl hb => hprefix ⟨hl, hb⟩⟩,
+    Base.mapError_ok_iff.mp hst⟩))
   rw [hm] at hcap
   simpa using hcap
 
@@ -219,13 +225,17 @@ private theorem keepsCodeRules_depositCode {state prepared : TransactionState}
     KeepsCodeRules (CodeRules fork) state after.state := by
   have hprep : KeepsCodeRules (CodeRules fork) state prepared :=
     .of_codeWrites (codeWrites_prepareCreation hp)
-  rcases depositCode_cases_rules hd with hs | hs | ⟨hrules, hs⟩
+  rcases depositCode_cases_rules hd with hs | hs | ⟨hrules, hs⟩ | hs
   · rw [hs]
     exact .of_codeWrites (sameWrites_restoreTxState evm.state state).codeWrites
   · rw [hs]
     exact hprep.trans hk
   -- A message writes code only when a creation deploys it, and the deposit checks the rules first.
   · exact (hprep.trans hk).trans (.setCode hrules hs)
+  -- The adoption of a pending code hash writes no code.
+  · rw [hs]
+    exact (hprep.trans hk).trans
+      (.of_codeWrites (TransactionState.writePendingCodeOf_fields _ _).2.2.1)
 
 /-- By induction on gas, calls and creations keep the rules of the written codes. -/
 private theorem keepsCodeRules_induction [LawfulGasMeter Meter] (n : Nat) :

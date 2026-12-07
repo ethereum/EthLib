@@ -113,12 +113,36 @@ theorem nonceLe_incrementNonce {tx tx' : TransactionState} {address : Address}
   nonceLe_modifyState (fun _ _ hf => by cases hf; exact Nat.le_succ _) h
 
 /-- An adoption of code lowers no nonce. -/
-theorem nonceLe_adoptCode {tx tx' : TransactionState} {address : Address}
-    {codeHash : EthLib.Base.Hash32} (h : tx.adoptCode fork address codeHash = .ok tx') :
-    NonceLe tx tx' := by
-  obtain ⟨mid, hmid, rfl⟩ := TransactionState.adoptCode_eq_ok h
-  have := nonceLe_modifyState (fun _ _ hf => by cases hf; exact Nat.le_refl _) hmid
-  exact this
+theorem nonceLe_adoptCode (tx : TransactionState) (address : Address)
+    (codeHash : EthLib.Base.Hash32) : NonceLe tx (tx.adoptCode address codeHash) := by
+  intro other
+  unfold TransactionState.getAccount
+  by_cases hne : other = address
+  · subst hne
+    rw [TransactionState.getAccountOptional_adoptCode_self]
+    cases tx.getAccountOptional other <;> exact Nat.le_refl _
+  · rw [TransactionState.getAccountOptional_adoptCode_of_ne tx codeHash hne]
+    exact Nat.le_refl _
+
+/-- An adoption of code raises no nonce. -/
+theorem nonceLe_adoptCode_rev (tx : TransactionState) (address : Address)
+    (codeHash : EthLib.Base.Hash32) : NonceLe (tx.adoptCode address codeHash) tx := by
+  intro other
+  unfold TransactionState.getAccount
+  by_cases hne : other = address
+  · subst hne
+    rw [TransactionState.getAccountOptional_adoptCode_self]
+    cases tx.getAccountOptional other <;> exact Nat.le_refl _
+  · rw [TransactionState.getAccountOptional_adoptCode_of_ne tx codeHash hne]
+    exact Nat.le_refl _
+
+/-- The write of the pending code hash of one address lowers no nonce. -/
+theorem nonceLe_writePendingCodeOf (tx : TransactionState) (address : Address) :
+    NonceLe tx (tx.writePendingCodeOf address) := by
+  unfold TransactionState.writePendingCodeOf
+  split
+  · exact nonceLe_adoptCode tx address _
+  · exact NonceLe.refl _
 
 /-- A new code lowers no nonce. -/
 theorem nonceLe_setCode {tx tx' : TransactionState} {address : Address} {code : ByteArray}
@@ -196,7 +220,7 @@ theorem stepRules_nonceLe :
   selfdestruct _ _ h := nonceLe_finishSelfdestruct h
   -- A creation raises the nonce of the creator.
   incrementNonce _ _ _ h := nonceLe_incrementNonce h
-  adoptCode _ _ _ _ _ _ h := nonceLe_adoptCode h
+  setPendingCode _ _ _ _ _ := NonceLe.refl _
   incorporate h := by rw [state_incorporateChild]; exact h
 
 /-- A successful APPROVE keeps or raises every nonce: it consumes the nonce of the sender. -/
@@ -249,12 +273,14 @@ The frame that ends the init code must have those nonces and the block of that s
 theorem nonceLe_depositCode {snapshot : TransactionState} {evm after : Evm fork Meter}
     (hle : NonceLe snapshot evm.state) (hp : evm.state.parent = snapshot.parent)
     (h : depositCode fork snapshot evm = .ok after) : NonceLe snapshot after.state := by
-  rcases (depositCode_cases h).2.2 with hs | hs | hs
+  rcases (depositCode_cases h).2.2 with hs | hs | hs | hs
   · rw [hs]
     exact nonceLe_restoreTxState hp
   · rw [hs]
     exact hle
   · exact hle.trans (nonceLe_setCode hs)
+  · rw [hs]
+    exact hle.trans (nonceLe_writePendingCodeOf _ _)
 
 /-- The state that a message starts its frame from has every nonce of the state it is sent from. -/
 theorem nonceLe_startState (message : Message fork) (state : TransactionState) :

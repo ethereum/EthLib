@@ -1991,6 +1991,8 @@ theorem sstore_of_accountG_frame (hfork : .berlin ≤ fork)
       (∀ other, state'.getAccountOptional other = state.getAccountOptional other) ∧
       (∀ codeHash, state'.getCode codeHash = state.getCode codeHash) ∧
       state'.parent = state.parent ∧
+      -- It keeps the pending code hashes.
+      state'.pendingCode = state.pendingCode ∧
       HoareG fork (At code message pc (key :: new :: rest) memory gas state substate returnData)
         fun evm => ∃ frame, frame.payer = substate.frame.payer ∧
           frame.senderApproved = substate.frame.senderApproved ∧
@@ -2015,6 +2017,7 @@ theorem sstore_of_accountG_frame (hfork : .berlin ≤ fork)
   refine ⟨state', State.TransactionState.getStorage_setStorage_self hset, fun other slot hne => ?_,
     ?_, fun other => ?_, fun codeHash => ?_,
     by rw [State.TransactionState.parent_setStorage hset]; rfl,
+    (State.TransactionState.pendingCode_setStorage hset).trans rfl,
     sstoreG_frame hfork hlt hbyte hstatic hcold hstipend hgas hset⟩
   · rw [State.TransactionState.getStorage_setStorage_of_ne hset hne]
     exact (State.TransactionState.recordStorageRead_reads state _ other _ slot default).2.1
@@ -2103,6 +2106,8 @@ theorem sstore_of_account_frame (hfork : .berlin ≤ fork)
       (∀ other, state'.getAccountOptional other = state.getAccountOptional other) ∧
       (∀ codeHash, state'.getCode codeHash = state.getCode codeHash) ∧
       state'.parent = state.parent ∧
+      -- It keeps the pending code hashes.
+      state'.pendingCode = state.pendingCode ∧
       Hoare fork (At code message pc (key :: new :: rest) memory gas state substate returnData)
         fun evm => ∃ frame, frame.payer = substate.frame.payer ∧
           frame.senderApproved = substate.frame.senderApproved ∧
@@ -2119,9 +2124,9 @@ theorem sstore_of_account_frame (hfork : .berlin ≤ fork)
                 (state.getStorageOriginal message.currentTarget (U256.toBeBytes key))
                 (state.getStorage message.currentTarget (U256.toBeBytes key)) new
               frame } returnData evm := by
-  obtain ⟨state', h1, h2, h3, h4, h5, h6, h⟩ :=
+  obtain ⟨state', h1, h2, h3, h4, h5, h6, h7, h⟩ :=
     sstore_of_accountG_frame hfork hlt hbyte hstatic hcold hstipend hgas hacc
-  exact ⟨state', h1, h2, h3, h4, h5, h6, h.toHoare⟩
+  exact ⟨state', h1, h2, h3, h4, h5, h6, h7, h.toHoare⟩
 
 /-- Recording the access of a slot twice records it once. -/
 theorem insert_insert_getD_self (substate : Substate) (address : Address) (key : Bytes32) :

@@ -314,24 +314,38 @@ A creation that fails puts back the state `snapshot` from before it.
 
 A creation whose init code succeeds pays for the output and deploys it as code.
 
-From Hegotá, a creation whose init code adopted code by SETCODEFROM keeps it, and deploys nothing.
+When it cannot, it fails with no gas left, and from Byzantium with no output.
 
-Its output is then the adopted code, which the creation reports as the code it deploys.
+From Hegotá, a creation whose init code recorded a pending code hash for its account writes it.
 
-When it cannot, it fails with no gas left, and from Byzantium with no output. -/
+It then deploys nothing, and its output is the code behind that hash.
+
+It fails instead, with no gas left and no output, when its init code also returned data.
+
+That is [EIP-8298][eip8298].
+
+[eip8298]: https://github.com/ethereum/EIPs/blob/06f4e92ed06a8a123e39df4e437119583b621e86/EIPS/eip-8298.md#contract-creation
+-/
 def depositCode (fork : Fork) (snapshot : TransactionState) (evm : Evm fork Meter) :
     Except EvmError (Evm fork Meter) :=
   -- An init code that failed puts back the state from before the creation.
   if evm.error.isSome then .ok { evm with state := evm.state.restoreTxState snapshot }
-  -- EIP-8298, from Hegotá: an account whose init code adopted code keeps that code.
-  --
-  -- The return data of the init code is treated as empty: neither checked nor charged nor deployed.
-  else if fork ≥ .hegota ∧
-      (evm.state.getAccount evm.message.currentTarget).codeHash ≠ State.EMPTY_CODE_HASH then do
-    -- The creation reports the code behind the adopted code hash as the code it deploys.
-    let code ← (evm.state.getCode
-      (evm.state.getAccount evm.message.currentTarget).codeHash).mapError .state
-    return { evm with output := code }
+  -- EIP-8298, from Hegotá: a pending code hash of the account comes first.
+  else if fork ≥ .hegota ∧ evm.message.currentTarget ∈ evm.state.pendingCode then
+    -- Return data beside it fails the creation, as invalid code does; it is not checked.
+    if evm.output.size ≠ 0 then
+      .ok { evm with
+        state := evm.state.restoreTxState snapshot
+        gas := GasMeter.exhaust evm.gas
+        output := .empty
+        error := some .codeAdoptionWithReturnData }
+    else do
+      -- Else the pending code hash is written, with no code deposit.
+      let state := evm.state.writePendingCodeOf evm.message.currentTarget
+      -- The creation reports the code behind that hash as the code it deploys.
+      let code ← (state.getCode (state.getAccount evm.message.currentTarget).codeHash).mapError
+        .state
+      return { evm with state, output := code }
   else
     -- The code is the output of the init code.
     let code := evm.output
@@ -380,11 +394,15 @@ theorem gasHeld_depositCode_le [LawfulGasMeter Meter] {snapshot : TransactionSta
   split at h
   · cases h
     exact Nat.le_refl _
-  -- From Hegotá, an account that adopted code keeps the frame of its init code.
+  -- From Hegotá, a pending code hash keeps the gas of the init code, or fails with none.
   split at h
-  · obtain ⟨_, -, h⟩ := Base.bind_ok_iff.mp h
-    cases h
-    exact Nat.le_refl _
+  · split at h
+    · cases h
+      dsimp only
+      omega
+    · obtain ⟨_, -, h⟩ := Base.bind_ok_iff.mp h
+      cases h
+      exact Nat.le_refl _
   split at h
   · cases h
     dsimp only

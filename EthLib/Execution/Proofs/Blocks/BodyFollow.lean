@@ -57,7 +57,7 @@ It binds nothing before Hegotá.
 
 It is an assumption on Keccak-256: it fails only for an explicit collision.
 
-[eip8298]: https://github.com/ethereum/EIPs/blob/f4a9f9655ee88ed923ceac6cb6271820477e11c5/EIPS/eip-8298.md#setcodefrom
+[eip8298]: https://github.com/ethereum/EIPs/blob/06f4e92ed06a8a123e39df4e437119583b621e86/EIPS/eip-8298.md#setcodefrom
 -/
 def IndicatorsApartIn {fork : Fork} (chain : BlockChain) (block : Block fork Transaction) : Prop :=
   .hegota ≤ fork → ∀ hashes, recentHashes chain.recent = .ok hashes →
@@ -148,7 +148,9 @@ theorem keepsFollowable_rebuildReady {fork : Fork} (hfork : .dencun ≤ fork)
         (ready.plain _ hnot).1 (hnm included.since frame rfl hkeys)
     have valid := processFrameTransaction_rebuildState hsd
       (checkFrameInclusion_rebuildState
-        (RebuildState.ofBlock ready.code ready.delegations) hincluded) nm h
+        (RebuildState.ofBlock ready.code ready.delegations) hincluded)
+      -- The checks start from the block state, with no pending code hash, and keep them.
+      (fun _ => (checkFrameInclusion_pendingCode hincluded).trans rfl) nm h
     exact ⟨valid.parent, valid.rebuildReady ready, valid.followable ready.plain⟩
   · intro block withdrawals tx ready h
     have valid := withdrawalState_rebuildState ready.code ready.delegations h

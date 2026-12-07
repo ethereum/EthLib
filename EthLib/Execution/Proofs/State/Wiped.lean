@@ -83,12 +83,37 @@ theorem keptOrWiped_incrementNonce {other : Address}
     (h : tx.incrementNonce fork other = .ok tx') : KeptOrWiped address tx tx' :=
   keptOrWiped_modifyState h
 
-/-- An adoption of code keeps the storage of every address, or wipes it by a deletion. -/
-theorem keptOrWiped_adoptCode {other : Address} {codeHash : Hash32}
-    (h : tx.adoptCode fork other codeHash = .ok tx') : KeptOrWiped address tx tx' := by
-  obtain ⟨mid, hmid, rfl⟩ := adoptCode_eq_ok h
-  have := keptOrWiped_modifyState (address := address) hmid
-  exact this
+/-- An adoption of code keeps every word of every storage. -/
+theorem getStorage_adoptCode (tx : TransactionState) (other : Address) (codeHash : Hash32)
+    (address : Address) :
+    (tx.adoptCode other codeHash).getStorage address = tx.getStorage address := by
+  obtain ⟨h1, h2, -, -, h5, -⟩ := adoptCode_fields tx other codeHash
+  funext key
+  simp only [getStorage, h1, h2, h5]
+
+/-- An adoption of code keeps the storage of every address. -/
+theorem keptOrWiped_adoptCode (other : Address) (codeHash : Hash32) :
+    KeptOrWiped address tx (tx.adoptCode other codeHash) :=
+  .of_eq fun key => by rw [getStorage_adoptCode]
+
+/-- A pending code hash keeps the storage of every address. -/
+theorem keptOrWiped_setPendingCode (other : Address) (codeHash : Hash32) :
+    KeptOrWiped address tx (tx.setPendingCode other codeHash) :=
+  .refl _ _
+
+/-- The write of the pending code hash of one address keeps the storage of every address. -/
+theorem keptOrWiped_writePendingCodeOf (other : Address) :
+    KeptOrWiped address tx (tx.writePendingCodeOf other) := by
+  unfold writePendingCodeOf
+  split
+  · exact keptOrWiped_adoptCode _ _
+  · exact .refl _ _
+
+/-- The write of every pending code hash keeps the storage of every address. -/
+theorem keptOrWiped_writePendingCode : KeptOrWiped address tx (tx.writePendingCode fork) :=
+  writePendingCode_induction (P := KeptOrWiped address tx) fork (.refl _ _)
+    (fun _ other codeHash _ ht => ht.trans (keptOrWiped_adoptCode other codeHash))
+    (fun _ ht => ht)
 
 /-- A new balance keeps the storage of every address, or wipes it by a deletion. -/
 theorem keptOrWiped_setAccountBalance {other : Address} {amount : U256}
@@ -307,13 +332,54 @@ theorem keptOrWipedEmpty_incrementNonce {other : Address}
 
 /-- An adoption of a code hash that is not empty keeps the storage of `address`. -/
 theorem keptOrWipedEmpty_adoptCode {other : Address} {codeHash : Hash32}
-    (hne : codeHash ≠ EMPTY_CODE_HASH) (h : tx.adoptCode fork other codeHash = .ok tx') :
-    KeptOrWipedEmpty address tx tx' := by
-  obtain ⟨mid, hmid, rfl⟩ := adoptCode_eq_ok h
-  have := keptOrWipedEmpty_modifyState (address := address) hmid
-  exact this fun _ account hf _ hc _ => by
-    cases hf
-    exact absurd hc hne
+    (hne : codeHash ≠ EMPTY_CODE_HASH) :
+    KeptOrWipedEmpty address tx (tx.adoptCode other codeHash) := by
+  refine ⟨.inl (by rw [getStorage_adoptCode]), fun empty => ?_⟩
+  by_cases ho : other = address
+  · subst ho
+    -- The adopted account has the code hash, which is not empty.
+    have hacc := getAccountOptional_adoptCode_self tx other codeHash
+    unfold EmptyAt getAccount at empty ⊢
+    rw [hacc] at empty
+    cases hx : tx.getAccountOptional other with
+    | none => simpa [hx] using empty
+    | some account =>
+      rw [hx] at empty
+      exact absurd empty.2.1 hne
+  · unfold EmptyAt getAccount at empty ⊢
+    rwa [getAccountOptional_adoptCode_of_ne tx codeHash (Ne.symm ho)] at empty
+
+/-- A pending code hash keeps the storage of `address`. -/
+theorem keptOrWipedEmpty_setPendingCode (other : Address) (codeHash : Hash32) :
+    KeptOrWipedEmpty address tx (tx.setPendingCode other codeHash) :=
+  .refl _ _
+
+/-- The write of the pending code hash of one address keeps the storage of `address`.
+
+The pending code hash must not be empty. -/
+theorem keptOrWipedEmpty_writePendingCodeOf {other : Address}
+    (pending : ∀ codeHash : Hash32, tx.pendingCode[other]? = some codeHash →
+      codeHash ≠ EMPTY_CODE_HASH) :
+    KeptOrWipedEmpty address tx (tx.writePendingCodeOf other) := by
+  unfold writePendingCodeOf
+  split
+  · next codeHash hp => exact keptOrWipedEmpty_adoptCode (pending codeHash hp)
+  · exact .refl _ _
+
+/-- The write of every pending code hash keeps the storage of `address`.
+
+From Hegotá, each pending code hash must not be empty. -/
+theorem keptOrWipedEmpty_writePendingCode
+    (pending : .hegota ≤ fork → ∀ (other : Address) (codeHash : Hash32),
+      tx.pendingCode[other]? = some codeHash → codeHash ≠ EMPTY_CODE_HASH) :
+    KeptOrWipedEmpty address tx (tx.writePendingCode fork) := by
+  by_cases hfork : fork < .hegota
+  · rw [writePendingCode_of_lt _ hfork]
+    exact .refl _ _
+  · exact writePendingCode_induction (P := KeptOrWipedEmpty address tx) fork (.refl _ _)
+      (fun _ other codeHash hp ht =>
+        ht.trans (keptOrWipedEmpty_adoptCode (pending (Nat.le_of_not_lt hfork) other codeHash hp)))
+      (fun _ ht => ht)
 
 /-- New code keeps the storage of `address`, or wipes it from an empty account.
 

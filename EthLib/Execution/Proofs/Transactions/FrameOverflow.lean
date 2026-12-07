@@ -83,6 +83,11 @@ theorem frameSteps_supplyAtMost (parent : BlockState) (bound : Nat) :
       (fun _ _ => ⟨rfl, rfl⟩) hprep
     exact ⟨Nat.le_trans (supply_processMessage_le hrun) (hrel.1 ▸ valid.1),
       (parent_processMessage hrun).trans (hrel.2.trans valid.2)⟩
+  writePending _ _ _ _ valid := by
+    -- The write of the pending codes keeps the supply and the block.
+    rw [SupplyAtMost, TransactionState.supply_writePendingCode,
+      TransactionState.parent_writePendingCode]
+    exact valid
   restore vrun vpoint _ := ⟨by
     rw [TransactionState.supply_restoreTxState (vrun.2.trans vpoint.2.symm)]
     exact vpoint.1, vrun.2⟩
@@ -114,7 +119,7 @@ theorem processFrameTransaction_ne_balanceOverflow (hfork : .glamsterdam ≤ for
         (fun _ => rfl) (fun hab hbc => hbc.trans hab) (fun _ _ => rfl) prepared
       exact processMessage_ne_balanceOverflow (room.mono (hrel ▸ vs.1)) address ran
     -- A claim aborts only for a missing code, or in a call that starts with room.
-    · rcases proveClaim_error hclaim with ⟨se, hse, he⟩ | ⟨_, _, _, _, -, -, -, ran⟩
+    · rcases proveClaim_error hclaim with ⟨se, hse, he⟩ | ⟨_, -, -, ran⟩
       · cases he
         cases TransactionState.error_getCode hse
       · have hs : (loop.state.recordAccountRead (env.tx.resolveTarget frame)).supply ≤

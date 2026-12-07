@@ -64,16 +64,6 @@ theorem selfdestructOpStep_swapsCode {op : Op}
   simp only [selfdestructStep, finishSelfdestruct, selfdestructTransfer]
   swap_code
 
-/-- SETCODEFROM runs the same on code with the same bytes. -/
-theorem setcodefromOpStep_swapsCode {op : Op}
-    {run : Evm fork Meter → Except EvmError (Evm fork Meter)}
-    (hstep : setcodefromOpStep fork op = some run) : SwapsCode run := by
-  cases op <;> simp only [setcodefromOpStep, Option.some.injEq, reduceCtorEq] at hstep
-  subst hstep
-  intro evm code jumps _ _
-  simp only [setcodefromStep, validSource]
-  swap_code
-
 /-- Each instruction of a frame transaction runs the same on code with the same bytes. -/
 theorem frameStep_swapsCode {op : Op}
     {run : Evm fork Meter → Except EvmError (Evm fork Meter)}

@@ -144,20 +144,23 @@ theorem keepsCodeRules_processMessageCall [LawfulGasMeter Meter] {chainId : Nat}
     dsimp only at h
     have vfirst := keepsCodeRules_prepareFirstFrame hauth hprep
     have hframe : ∀ {evm : Evm fork Meter} {r : Nat} {t : Std.ExtTreeSet Address},
-        (CallOutput.ofFrame evm r t).state = evm.state := by
+        (CallOutput.ofFrame evm r t).state.codeWrites = evm.state.codeWrites := by
       intro evm r t
       unfold CallOutput.ofFrame
       dsimp only
-      split <;> rfl
+      split
+      · rfl
+      -- Writing the pending codes adopts code hashes and writes no code.
+      · exact (TransactionState.writePendingCode_fields fork evm.state).2.2.1
     split at h
     · obtain ⟨⟨evm, used⟩, hrun, h⟩ := Base.bind_ok_iff.mp h
       cases h
-      rw [hframe]
-      exact vfirst.trans ((keepsCodeRules_processCreateMessage hrun).mono hmono)
+      exact (vfirst.trans ((keepsCodeRules_processCreateMessage hrun).mono hmono)).trans
+        (.of_codeWrites hframe)
     · obtain ⟨⟨evm, used⟩, hrun, h⟩ := Base.bind_ok_iff.mp h
       cases h
-      rw [hframe]
-      exact vfirst.trans ((keepsCodeRules_processMessage hrun).mono hmono)
+      exact (vfirst.trans ((keepsCodeRules_processMessage hrun).mono hmono)).trans
+        (.of_codeWrites hframe)
 
 /-! ## The transaction -/
 

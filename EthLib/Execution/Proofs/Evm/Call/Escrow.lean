@@ -158,9 +158,7 @@ theorem frameStepRules_escrow (cost : Nat) :
   incrementNonce evm state hn h :=
     ⟨by rw [ordinaryStepRules_supply.incrementNonce evm state hn h],
       stepRules_parent.incrementNonce evm state hn h⟩
-  adoptCode hf evm source state hv hr h :=
-    ⟨by rw [ordinaryStepRules_supply.adoptCode hf evm source state hv hr h],
-      stepRules_parent.adoptCode hf evm source state hv hr h⟩
+  setPendingCode _ _ _ _ _ := ⟨rfl, rfl⟩
 
 /-! ## Messages -/
 
@@ -208,9 +206,12 @@ theorem depositCode_restores {snapshot : TransactionState} {evm after : Evm fork
     rename_i herr
     exact .inl ⟨rfl, by simpa [Option.isSome_iff_ne_none] using herr⟩
   split at h
-  · obtain ⟨_, -, h⟩ := Base.bind_ok_iff.mp h
-    cases h
-    exact .inr ⟨rfl, rfl⟩
+  · split at h
+    · cases h
+      exact .inl ⟨rfl, nofun⟩
+    · obtain ⟨_, -, h⟩ := Base.bind_ok_iff.mp h
+      cases h
+      exact .inr ⟨rfl, TransactionState.supply_writePendingCodeOf _ _⟩
   split at h
   · cases h
     exact .inl ⟨rfl, nofun⟩

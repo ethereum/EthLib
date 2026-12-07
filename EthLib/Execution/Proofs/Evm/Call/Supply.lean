@@ -280,13 +280,16 @@ The first case is a creation that fails, and rolls back to the snapshot. -/
 theorem supply_depositCode {snapshot : TransactionState} {evm after : Evm fork Meter}
     (hp : evm.state.parent = snapshot.parent) (h : depositCode fork snapshot evm = .ok after) :
     after.state.supply = snapshot.supply ∨ after.state.supply = evm.state.supply := by
-  rcases (depositCode_cases h).2.2 with hs | hs | hs
+  rcases (depositCode_cases h).2.2 with hs | hs | hs | hs
   · rw [hs]
     exact .inl (TransactionState.supply_restoreTxState hp)
   · rw [hs]
     exact .inr rfl
   -- A new code keeps the supply.
   · exact .inr (TransactionState.supply_setCode hs)
+  -- A pending code hash that the deposit writes keeps the supply.
+  · rw [hs]
+    exact .inr (TransactionState.supply_writePendingCodeOf _ _)
 
 /-- A successful deposit of code keeps or lowers the supply of the state before the creation.
 
@@ -320,10 +323,8 @@ theorem stepRules_supplyLe :
   incrementNonce _ _ _ h :=
     SupplyLe.of_eq (TransactionState.supply_incrementNonce h)
       (TransactionState.createdAccounts_modifyState h)
-  -- The adoption of a code hash keeps the supply.
-  adoptCode _ _ _ _ _ _ h :=
-    SupplyLe.of_eq (TransactionState.supply_adoptCode h)
-      (TransactionState.createdAccounts_adoptCode h)
+  -- A pending code hash keeps the supply.
+  setPendingCode _ _ _ _ _ := SupplyLe.of_eq (TransactionState.supply_setPendingCode _ _ _) rfl
   incorporate h := by rw [state_incorporateChild]; exact h
 
 /-- Each write of a step other than SELFDESTRUCT keeps the supply exactly. -/
@@ -335,7 +336,7 @@ theorem ordinaryStepRules_supply :
   tstore _ _ _ _ := rfl
   log _ hs _ _ _ := by rw [hs]
   incrementNonce _ _ _ h := TransactionState.supply_incrementNonce h
-  adoptCode _ _ _ _ _ _ h := TransactionState.supply_adoptCode h
+  setPendingCode _ _ _ _ _ := TransactionState.supply_setPendingCode _ _ _
   incorporate h := by rw [state_incorporateChild]; exact h
 
 /-- A consumption of the nonce domain keeps every balance. -/
@@ -383,8 +384,8 @@ theorem stepRules_supply_le :
   log log hs hsub hm hc := (stepRules_supplyLe.log log hs hsub hm hc).1
   selfdestruct beneficiary refund h := (stepRules_supplyLe.selfdestruct beneficiary refund h).1
   incrementNonce evm state hn h := (stepRules_supplyLe.incrementNonce evm state hn h).1
-  adoptCode hf evm source state hv hr h :=
-    (stepRules_supplyLe.adoptCode hf evm source state hv hr h).1
+  setPendingCode hf evm source hv hr :=
+    (stepRules_supplyLe.setPendingCode hf evm source hv hr).1
   incorporate h := by rw [state_incorporateChild]; exact h
 
 /-! ## Messages -/

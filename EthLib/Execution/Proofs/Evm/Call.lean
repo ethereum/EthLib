@@ -42,6 +42,7 @@ public import EthLib.Execution.Proofs.Evm.Call.Observe
 public import EthLib.Execution.Proofs.Evm.Call.ObserveMap
 public import EthLib.Execution.Proofs.Evm.Call.Overflow
 public import EthLib.Execution.Proofs.Evm.Call.Parent
+public import EthLib.Execution.Proofs.Evm.Call.PendingRead
 public import EthLib.Execution.Proofs.Evm.Call.Reads
 public import EthLib.Execution.Proofs.Evm.Call.Refund
 public import EthLib.Execution.Proofs.Evm.Call.ReadsGrow

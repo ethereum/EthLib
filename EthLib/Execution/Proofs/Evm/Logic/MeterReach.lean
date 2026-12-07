@@ -321,6 +321,47 @@ private theorem validSource_ne_revert {Meter : Type} [GasMeter Meter] (evm : Evm
     · simp [pure, Except.pure]
     · cases evm.state.getCode _ <;> simp [Except.mapError, bind, Except.bind, pure, Except.pure]
 
+/-- The check of the own code of a frame reads alike, and keeps the relation of the frames. -/
+private theorem runsOwnCode_sim {start low : Evm fork Nat} {meter : StateGasMeter}
+    {high : Evm fork StateGasMeter} (t : Tracks start meter low high) :
+    Sim (fun p q => p.1 = q.1 ∧ Tracks start meter p.2 q.2) (runsOwnCode low)
+      (runsOwnCode high) := by
+  obtain ⟨⟨m, below, rfl⟩, keeps, hc, hf, hp, he⟩ := t
+  have tr : ∀ e : Evm fork Nat, e.gas = low.gas → e.code = low.code →
+      e.validJumpDestinations = low.validJumpDestinations → e.pc = low.pc →
+      e.error = low.error → Tracks start meter e (withStateGas e m) := fun e hg hc' hf' hp' he' =>
+    ⟨⟨m, hg ▸ below, rfl⟩, by simpa [Keeps, hg] using keeps, hc'.trans hc, hf'.trans hf,
+      hp'.trans hp, he'.trans he⟩
+  have hrec : ∀ d, recordAccountRead (withStateGas low m) d =
+      withStateGas (recordAccountRead low d) m := fun _ => rfl
+  unfold runsOwnCode
+  simp only [state_withStateGas, message_withStateGas, code_withStateGas]
+  by_cases h0 : (low.state.getAccount low.message.currentTarget).codeHash = State.EMPTY_CODE_HASH
+  · simp only [h0, ↓reduceIte]
+    exact Sim.pure ⟨rfl, tr low rfl rfl rfl rfl rfl⟩
+  simp only [h0, ↓reduceIte]
+  cases hg : low.state.getCode (low.state.getAccount low.message.currentTarget).codeHash with
+  | error e =>
+    exact Sim.error (by simp)
+  | ok code =>
+    simp only [Except.mapError, bind, Except.bind]
+    cases hd : delegatedAddress code with
+    | none => exact Sim.pure ⟨rfl, tr low rfl rfl rfl rfl rfl⟩
+    | some d =>
+      simp only [hrec]
+      exact Sim.pure ⟨rfl, tr (recordAccountRead low d) rfl rfl rfl rfl rfl⟩
+
+/-- A write of the pending code hash of an address keeps the relation of the frames. -/
+private theorem tracks_setPendingCode {start low : Evm fork Nat} {meter m : StateGasMeter}
+    (t : Tracks start meter low (withStateGas low m)) (address : Base.Address)
+    (codeHash : Base.Hash32) :
+    Tracks start meter { low with state := low.state.setPendingCode address codeHash }
+      (withStateGas { low with state := low.state.setPendingCode address codeHash } m) := by
+  obtain ⟨⟨m', below, heq⟩, keeps, hc, hf, hp, he⟩ := t
+  have hm : m = m' := congrArg (fun e => e.gas) heq
+  subst hm
+  exact ⟨⟨m, below, rfl⟩, keeps, hc, hf, hp, he⟩
+
 /-- SETCODEFROM runs alike under the state gas meter.
 
 It pays only execution gas, and keeps its reads when it halts. -/
@@ -340,7 +381,20 @@ private theorem setcodefromStep_bridge :
   simp only [system, Bool.false_eq_true, ↓reduceIte]
   refine (Tracks.init below).popWord.bindKept ?_
   rintro ⟨w, _⟩ ⟨_, _⟩ ⟨rfl, t⟩
+  refine (runsOwnCode_sim t).bindKept ?_
+  rintro ⟨own, _⟩ ⟨_, _⟩ ⟨rfl, t⟩
+  dsimp only
+  -- A halt from here on keeps the reads, so the rest is the part that lifts.
   split_tracks t
+  refine Tracks.keepReadsKept (by keep) ?_
+  by_cases hown : own = true
+  case neg =>
+    -- A refusal throws an error that is not a revert.
+    simp only [Bool.not_eq_true] at hown
+    simp only [hown, Bool.false_eq_true, ↓reduceIte, throw, throwThe, MonadExceptOf.throw, bind,
+      Except.bind]
+    exact KeptLifts.error
+  simp only [hown, ↓reduceIte]
   by_cases hb : fork ≥ .berlin <;> simp only [accessAddress, hb, ↓reduceIte] <;>
   · refine (Tracks.chargeGas (by keep) _).bindKept fun _ _ t => ?_
     split_tracks t
@@ -355,16 +409,14 @@ private theorem setcodefromStep_bridge :
       split_tracks t
       simp only [message_withStateGas]
       refine Sim.ite (fun _ => ?_) fun _ => ?_
-      · -- The write of the code hash is the same change of the state in both frames.
+      · -- The write of the pending code hash is the same change of the state in both frames.
         refine (Tracks.chargeGas (by keep) _).bind fun _ _ t => ?_
         split_tracks t
-        refine Sim.ofState.bind ?_
-        rintro _ _ rfl
-        refine (Sim.pure (R := Tracks start startMeter) (by keep)).bind fun _ _ t => ?_
-        refine (t.pushWord _).bind fun _ _ t => ?_
+        refine ((tracks_setPendingCode (by keep) _ _).pushWord _).bind fun _ _ t => ?_
         exact Sim.pure (t.advance 1)
       · refine (Sim.pure (R := Tracks start startMeter) (by keep)).bind fun _ _ t => ?_
-        refine (t.pushWord _).bind fun _ _ t => ?_
+        split_tracks t
+        refine ((tracks_setPendingCode (by keep) _ _).pushWord _).bind fun _ _ t => ?_
         exact Sim.pure (t.advance 1)
 
 /-- An approval from an empty pool halts, or ends alike from any pool, which it then keeps. -/

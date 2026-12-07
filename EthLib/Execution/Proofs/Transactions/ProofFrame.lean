@@ -156,6 +156,18 @@ theorem proveClaim_sameWrites {holds : Bool} {state : State.TransactionState}
       | exact ⟨SameWrites.recordAccountRead _ _, rfl, rfl⟩
       | exact ⟨(SameWrites.withReadsOf _ _).trans (SameWrites.recordAccountRead _ _), rfl, rfl⟩
 
+/-- A claim keeps the pending code hashes. -/
+theorem proveClaim_pendingCode {holds : Bool} {state : State.TransactionState}
+    (h : proveClaim fork blockEnv env gasPrice precompiles index frame run = .ok (holds, state)) :
+    state.pendingCode = run.state.pendingCode := by
+  unfold proveClaim at h
+  generalize frame.resolveClaim (U256.fromBeBytes env.signatureHash) = claim at h
+  obtain ⟨key, msg, proof⟩ := claim
+  simp only [bind, Except.bind, pure, Except.pure] at h
+  -- Each branch keeps the state, records a read, or copies the reads of its run.
+  repeat' split at h
+  all_goals cases h <;> rfl
+
 /-- A proof frame is charged its whole execution limit, with no state gas and no logs.
 
 It succeeds exactly when its claim holds, and it keeps only the state of the claim. -/
@@ -192,20 +204,25 @@ theorem processFrameTransaction_of_runFrames_invalid {validation : FrameValidati
 
 /-- A claim aborts only when the code of its verifier is missing from the state, or its call aborts.
 
-The call runs in the frame, sends no value, and runs at an account with code. -/
+That call is the message of the proof frame, on the code of the verifier.
+
+It starts from the state with the read of the verifier.
+
+In that call, the verifier has code. -/
 theorem proveClaim_error {e : EvmError}
     (h : proveClaim fork blockEnv env gasPrice precompiles index frame run = .error e) :
     (∃ se, (run.state.recordAccountRead (env.tx.resolveTarget frame)).getCode
         ((run.state.recordAccountRead (env.tx.resolveTarget frame)).getAccount
           (env.tx.resolveTarget frame)).codeHash = .error se ∧ e = .state se) ∨
-      ∃ (message : Message fork) (substate : Substate) (meter : FrameGasMeter)
-        (held : GasMeter.gasHeld meter ≤ message.gas),
-        message.txEnv.frame = some ⟨env, index, run.receipts⟩ ∧
-        message.shouldTransferValue = false ∧
-        ((run.state.recordAccountRead (env.tx.resolveTarget frame)).getAccount
-          message.currentTarget).codeHash ≠ State.EMPTY_CODE_HASH ∧
-        processMessage fork message (run.state.recordAccountRead (env.tx.resolveTarget frame))
-          substate meter held = .error e := by
+      ∃ code, ((run.state.recordAccountRead (env.tx.resolveTarget frame)).getAccount
+            (env.tx.resolveTarget frame)).codeHash ≠ State.EMPTY_CODE_HASH ∧
+        (run.state.recordAccountRead (env.tx.resolveTarget frame)).getCode
+          ((run.state.recordAccountRead (env.tx.resolveTarget frame)).getAccount
+            (env.tx.resolveTarget frame)).codeHash = .ok code ∧
+        processMessage (Meter := FrameGasMeter) fork
+          (proofMessage fork blockEnv env gasPrice precompiles index frame run code)
+          (run.state.recordAccountRead (env.tx.resolveTarget frame))
+          (proofSubstate fork env frame run) = .error e := by
   unfold proveClaim at h
   generalize frame.resolveClaim (U256.fromBeBytes env.signatureHash) = claim at h
   obtain ⟨key, msg, proof⟩ := claim
@@ -218,9 +235,26 @@ theorem proveClaim_error {e : EvmError}
       obtain ⟨se, hse, rfl⟩ := mapError_eq_error_iff.mp hget
       exact .inl ⟨se, hse, rfl⟩
   -- The call of the verifier aborts.
-  · next hcode _ _ _ _ _ _ hrun =>
+  · next _ _ _ _ hcode _ _ _ hrun =>
       cases h
-      exact .inr ⟨_, _, _, _, rfl, rfl, hcode, hrun⟩
+      refine .inr ⟨_, by assumption, ?_, hrun⟩
+      revert hcode
+      generalize (run.state.recordAccountRead (env.tx.resolveTarget frame)).getCode
+        ((run.state.recordAccountRead (env.tx.resolveTarget frame)).getAccount
+          (env.tx.resolveTarget frame)).codeHash = r
+      cases r <;> simp [Except.mapError]
+
+/-- The message of a proof frame runs in the frame, sends no value, and calls the verifier. -/
+theorem proofMessage_fields (code : ByteArray) :
+    (proofMessage fork blockEnv env gasPrice precompiles index frame run code).txEnv.frame =
+        some ⟨env, index, run.receipts⟩ ∧
+      (proofMessage fork blockEnv env gasPrice precompiles index frame run code).shouldTransferValue
+        = false ∧
+      (proofMessage fork blockEnv env gasPrice precompiles index frame run code).isStatic = true ∧
+      (proofMessage fork blockEnv env gasPrice precompiles index frame run code).currentTarget =
+        env.tx.resolveTarget frame ∧
+      (proofMessage fork blockEnv env gasPrice precompiles index frame run code).code = code :=
+  ⟨rfl, rfl, rfl, rfl, rfl⟩
 
 end Transactions
 

@@ -1,6 +1,7 @@
 module
 
 public import EthLib.Execution.Proofs.Evm.Call.ReadsGrow
+public import EthLib.Execution.Proofs.Evm.Call.ToDelete
 
 /-!
 # Proofs: every write of a run is also a read
@@ -154,12 +155,27 @@ theorem setCode (w : WritesRead fork frame tx) {address : Address} {code : ByteA
   · exact (show WritesRead fork frame { tx with codeWrites := tx.codeWrites.insert _ code } from
       ⟨w.account, w.slot⟩).modifyState h
 
-/-- An adoption of code keeps every write read. -/
-theorem adoptCode (w : WritesRead fork frame tx) {address : Address} {codeHash : Base.Hash32}
-    (h : tx.adoptCode fork address codeHash = .ok tx') : WritesRead fork frame tx' := by
-  obtain ⟨mid, hmid, rfl⟩ := TransactionState.adoptCode_eq_ok h
-  have := w.modifyState hmid
-  exact ⟨this.account, this.slot⟩
+/-- An adoption of code at an account read from Paris keeps every write read. -/
+theorem adoptCode (w : WritesRead fork frame tx) {address : Address} (codeHash : Base.Hash32)
+    (ha : .paris ≤ fork → address ∈ tx.accountReads) :
+    WritesRead fork frame (tx.adoptCode address codeHash) := by
+  rcases TransactionState.adoptCode_cases tx address codeHash with h | ⟨account, -, -, h⟩
+  · rw [h]
+    exact w
+  · rw [h]
+    exact ⟨fun hp => (w.setAccount (ha hp) (some { account with codeHash })).account hp,
+      fun hp => (w.setAccount (ha hp) (some { account with codeHash })).slot hp⟩
+
+/-- The write of the pending code hash of an account read from Paris keeps every write read. -/
+theorem writePendingCodeOf (w : WritesRead fork frame tx) {address : Address}
+    (ha : .paris ≤ fork → address ∈ tx.accountReads) :
+    WritesRead fork frame (tx.writePendingCodeOf address) := by
+  unfold TransactionState.writePendingCodeOf
+  split
+  · next codeHash _ =>
+    have w' := w.adoptCode codeHash ha
+    exact ⟨w'.account, w'.slot⟩
+  · exact w
 
 /-- A move of ether keeps every write read. -/
 theorem moveEther (w : WritesRead fork frame tx) {sender recipient : Address} {amount : U256}
@@ -224,7 +240,7 @@ theorem stepRules_writesRead (frame : Option FrameView) :
     obtain ⟨-, st, hst, rfl⟩ := finishSelfdestruct_eq_ok h
     exact w.selfdestructTransfer hst
   incrementNonce _ _ _ h w := w.modifyState h
-  adoptCode _ _ _ _ _ _ h w := w.adoptCode h
+  setPendingCode _ _ _ _ _ w := ⟨w.account, w.slot⟩
   incorporate h w := by
     rw [state_incorporateChild]
     exact h w
@@ -284,6 +300,67 @@ theorem writesRead_prepareCreation {frame : Option FrameView} {state prepared : 
   · cases h
     exact wiped
 
+/-- From Paris, a preparation of a creation reads the account it creates. -/
+theorem mem_accountReads_prepareCreation {state prepared : TransactionState} {address : Address}
+    (hp : .paris ≤ fork) (h : prepareCreation fork state address = .ok prepared) :
+    address ∈ prepared.accountReads := by
+  unfold prepareCreation at h
+  have hsd : Fork.spuriousDragon ≤ fork := Nat.le_trans (by decide) hp
+  simp only [ge_iff_le, hsd, ite_true] at h
+  rw [(TransactionState.reads_incrementNonce (Base.mapError_ok_iff.mp h)).1]
+  exact Std.ExtTreeSet.mem_insert_self
+
+/-- By induction on gas, calls and creations keep every write read, every read and the message.
+
+The creation needs the message: the deposit of code writes the account of the creation. -/
+private theorem writesRead_message_induction [LawfulGasMeter Meter] (frame : Option FrameView)
+    (n : Nat) :
+    (∀ (message : Message fork) (state : TransactionState) (substate : Substate) (meter : Meter)
+      (held : GasMeter.gasHeld meter ≤ message.gas), message.gas = n →
+      ∀ ended, processMessage fork message state substate meter held = .ok ended →
+        message.txEnv.frame = frame → (state.ReadsLe ended.val.state ∧
+          (WritesRead fork frame state → WritesRead fork frame ended.val.state)) ∧
+          ended.val.message = message) ∧
+    (∀ (message : Message fork) (state : TransactionState) (substate : Substate) (meter : Meter)
+      (held : GasMeter.gasHeld meter ≤ message.gas), message.gas = n →
+      ∀ ended, processCreateMessage fork message state substate meter held = .ok ended →
+        message.txEnv.frame = frame → (state.ReadsLe ended.val.state ∧
+          (WritesRead fork frame state → WritesRead fork frame ended.val.state)) ∧
+          ended.val.message = message) :=
+  have rules := (stepRules_readsLe.and (stepRules_writesRead frame)).and stepRules_messageCode
+  rules.toFrameStepRules.processMessage_of_incorporate rules.selfdestruct
+    (Q := (· = frame))
+    (fun hq ha => ⟨⟨readsLe_approveStep ha, fun w => hq ▸ writesRead_approveStep ha (hq ▸ w)⟩,
+      (approveStep_eq_ok ha).2.1, (approveStep_eq_ok ha).2.2.1⟩)
+    (M := fun message state _ _ ended => (state.ReadsLe ended.state ∧
+      (WritesRead fork frame state → WritesRead fork frame ended.state)) ∧ ended.message = message)
+    (fun hentry hrun => by
+      have hle := (readsLe_entered hentry).trans hrun.1.1
+      refine ⟨⟨hle.trans (readsLe_rollbackOnError _ _), fun w => ?_⟩,
+        (message_rollbackOnError _ _).trans hrun.2.1⟩
+      have wend := hrun.1.2 (writesRead_entered hentry w)
+      unfold rollbackOnError
+      split
+      · exact w.restoreTxState hle
+      · exact wend)
+    (fun hp hm hd => by
+      have hprep := readsLe_prepareCreation hp
+      refine ⟨⟨(hprep.trans hm.1.1).trans (readsLe_depositCode hd), fun w => ?_⟩,
+        (message_depositCode hd).trans hm.2⟩
+      have wend := hm.1.2 (writesRead_prepareCreation hp w)
+      rcases (depositCode_cases hd).2.2 with hs | hs | hs | hs
+      · rw [hs]
+        exact w.restoreTxState (hprep.trans hm.1.1)
+      · rw [hs]
+        exact wend
+      · exact wend.setCode hs
+      -- The account of the creation is the one that the preparation read.
+      · rw [hs, hm.2]
+        exact wend.writePendingCodeOf fun hpa =>
+          hm.1.1.accountReads _ (mem_accountReads_prepareCreation hpa hp))
+    (fun h => ⟨by rw [state_incorporateChild]; exact h.1, message_incorporateChild _ _,
+      code_incorporateChild _ _⟩) n
+
 /-- By induction on gas, calls and creations keep every write read, and every read. -/
 private theorem writesRead_induction [LawfulGasMeter Meter] (frame : Option FrameView) (n : Nat) :
     (∀ (message : Message fork) (state : TransactionState) (substate : Substate) (meter : Meter)
@@ -296,30 +373,10 @@ private theorem writesRead_induction [LawfulGasMeter Meter] (frame : Option Fram
       ∀ ended, processCreateMessage fork message state substate meter held = .ok ended →
         message.txEnv.frame = frame → state.ReadsLe ended.val.state ∧
           (WritesRead fork frame state → WritesRead fork frame ended.val.state)) :=
-  (stepRules_readsLe.and (stepRules_writesRead frame)).processMessage_of_approveOn
-    (Q := (· = frame))
-    (fun hq ha => ⟨readsLe_approveStep ha, fun w => hq ▸ writesRead_approveStep ha (hq ▸ w)⟩)
-    (M := fun _ state _ _ ended => state.ReadsLe ended.state ∧
-      (WritesRead fork frame state → WritesRead fork frame ended.state))
-    (fun hentry hrun => by
-      have hle := (readsLe_entered hentry).trans hrun.1
-      refine ⟨hle.trans (readsLe_rollbackOnError _ _), fun w => ?_⟩
-      have wend := hrun.2 (writesRead_entered hentry w)
-      unfold rollbackOnError
-      split
-      · exact w.restoreTxState hle
-      · exact wend)
-    (fun hp hm hd => by
-      have hprep := readsLe_prepareCreation hp
-      refine ⟨(hprep.trans hm.1).trans (readsLe_depositCode hd), fun w => ?_⟩
-      have wend := hm.2 (writesRead_prepareCreation hp w)
-      rcases (depositCode_cases hd).2.2 with hs | hs | hs
-      · rw [hs]
-        exact w.restoreTxState (hprep.trans hm.1)
-      · rw [hs]
-        exact wend
-      · exact wend.setCode hs)
-    (fun h => h) n
+  ⟨fun message state substate meter held hn ended h hq =>
+      ((writesRead_message_induction frame n).1 message state substate meter held hn ended h hq).1,
+    fun message state substate meter held hn ended h hq =>
+      ((writesRead_message_induction frame n).2 message state substate meter held hn ended h hq).1⟩
 
 /-- A call keeps every write read, for the nonce domain of its own frame. -/
 theorem writesRead_processMessage [LawfulGasMeter Meter] {message : Message fork}

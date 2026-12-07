@@ -361,9 +361,23 @@ theorem stateRel_setcodefromStep {evm after : Evm fork FrameGasMeter} (he : evm.
   rw [ite_eq_right_of_eq_false _ _ (eq_false hc)] at h
   obtain ⟨⟨w, e1⟩, h1, h⟩ := Base.bind_ok_iff.mp h
   dsimp only at h
+  obtain ⟨⟨own, e1'⟩, ho, h⟩ := Base.bind_ok_iff.mp h
+  dsimp only at h
+  -- The check of the own code spends no gas.
+  have p1 : GasSpent e1 e1' := by
+    rcases runsOwnCode_frame ho with rfl | ⟨d, rfl⟩
+    · exact GasSpent.of_eq rfl rfl rfl rfl
+    · exact gasSpent_recordAccountRead _ d
+  -- A halt from here keeps the frame of the check.
+  rcases keepReads_eq_ok h with h | ⟨e, rfl⟩
+  rotate_left
+  · exact stateRel_exceptionalHalt ((gasSpent_popWord h1).trans p1) _
+  cases own
+  · simp [throw, throwThe, MonadExceptOf.throw, bind, Except.bind] at h
+  simp only [↓reduceIte] at h
   obtain ⟨e2, h2, h⟩ := Base.bind_ok_iff.mp h
   have pre : GasSpent evm e2 :=
-    ((gasSpent_popWord h1).trans (gasSpent_accessAddress e1 (toAddressMasked w))).trans
+    (((gasSpent_popWord h1).trans p1).trans (gasSpent_accessAddress e1' (toAddressMasked w))).trans
       (gasSpent_chargeGas h2)
   replace pre : GasSpent evm (recordAccountRead e2 (toAddressMasked w)) := pre
   rcases keepReads_eq_ok h with h | ⟨e, rfl⟩
@@ -378,20 +392,17 @@ theorem stateRel_setcodefromStep {evm after : Evm fork FrameGasMeter} (he : evm.
       replace p4 : GasSpent evm (recordAccountRead e4 e4.message.currentTarget) := p4
       split at h
       · obtain ⟨e7, h7, h⟩ := Base.bind_ok_iff.mp h
-        obtain ⟨_, -, h⟩ := Base.bind_ok_iff.mp h
-        obtain ⟨e8, h8, h⟩ := Base.bind_ok_iff.mp h
-        have p7 : GasSpent evm e7 := p4.trans (gasSpent_chargeGas h7)
-        have g8 : GasSpent e7 e8 := by
-          cases h8
-          exact gasSpent_refl _
         obtain ⟨e6, h6, h⟩ := Base.bind_ok_iff.mp h
         cases h
-        exact ((p7.trans g8).trans (gasSpent_pushWord h6) :)
+        have p7 : GasSpent evm e7 := p4.trans (gasSpent_chargeGas h7)
+        have q := gasSpent_pushWord h6
+        exact (p7.trans q :)
       · obtain ⟨e8, h8, h⟩ := Base.bind_ok_iff.mp h
         cases h8
         obtain ⟨e6, h6, h⟩ := Base.bind_ok_iff.mp h
         cases h
-        exact (p4.trans (gasSpent_pushWord h6) :)
+        have q := gasSpent_pushWord h6
+        exact (p4.trans q :)
   · exact stateRel_exceptionalHalt pre e
 
 /-! ## The instructions of a frame transaction -/

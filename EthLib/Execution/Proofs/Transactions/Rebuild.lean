@@ -1,8 +1,10 @@
 module
 
+public import EthLib.Execution.Proofs.Evm.Call.Codes
 public import EthLib.Execution.Proofs.Transactions.Unfold
 public import EthLib.Execution.Proofs.Transactions.Authorization
 public import EthLib.Execution.Proofs.Transactions.Deletion
+public import EthLib.Execution.Proofs.Transactions.FirstFrameRel
 public import EthLib.Execution.Proofs.Transactions.SettlementRebuild
 
 /-!
@@ -141,7 +143,7 @@ It can give an account with nonce 0 such a code.
 
 An authorization would then store the indicator under the hash of that account.
 
-[eip8298]: https://github.com/ethereum/EIPs/blob/f4a9f9655ee88ed923ceac6cb6271820477e11c5/EIPS/eip-8298.md#setcodefrom
+[eip8298]: https://github.com/ethereum/EIPs/blob/06f4e92ed06a8a123e39df4e437119583b621e86/EIPS/eip-8298.md#setcodefrom
 -/
 def IndicatorsApart (auths : List Authorization) (tx : TransactionState) : Prop :=
   ∀ auth ∈ auths, ∀ code, tx.getCode (keccak256 (delegationCode auth)) = .ok code →
@@ -473,19 +475,270 @@ theorem prepareFirstFrame_rebuildState {block : BlockState} {chainId : Nat}
   let ⟨v, k, hdep, hcode⟩ := prepareFirstFrame_rebuildState_of_caller apart valid htarget h
   ⟨v, k hcaller, hdep, hcode⟩
 
+/-! ## The pending code hashes
+
+From Hegotá, SETCODEFROM records the code hash of a valid source as pending.
+
+That code does not start with 0xef, so it is no delegation indicator.
+
+The end of the message adopts each pending code hash, at an account that may have nonce 0. -/
+
+section Pending
+
+/-- Each code read at a pending code hash does not start with 0xef. -/
+def PendingApart (tx : TransactionState) : Prop :=
+  ∀ (address : Address) (codeHash : Hash32), tx.pendingCode[address]? = some codeHash →
+    ∀ code, tx.getCode codeHash = .ok code → code[0]? ≠ some 0xef
+
+/-- The same pending code hashes and the same codes keep the invariant. -/
+theorem PendingApart.of_same {tx tx' : TransactionState}
+    (hp : tx'.pendingCode = tx.pendingCode) (hc : ∀ hash, tx'.getCode hash = tx.getCode hash)
+    (h : PendingApart tx) : PendingApart tx' := by
+  intro address codeHash hpend code hread
+  rw [hp] at hpend
+  rw [hc] at hread
+  exact h address codeHash hpend code hread
+
+/-- The second state has the block of the first, and from Hegotá keeps the invariant. -/
+private abbrev ApartKept (fork : Fork) (a b : TransactionState) : Prop :=
+  b.parent = a.parent ∧ (.hegota ≤ fork → PendingApart a → PendingApart b)
+
+/-- A change that keeps the block, the pending code hashes and every code keeps the relation. -/
+private theorem apartKept_of_same {a b : TransactionState} (hpar : b.parent = a.parent)
+    (hp : b.pendingCode = a.pendingCode) (hc : ∀ hash, b.getCode hash = a.getCode hash) :
+    ApartKept fork a b :=
+  ⟨hpar, fun _ => PendingApart.of_same hp hc⟩
+
+/-- The relation is transitive. -/
+private theorem ApartKept.trans {a b c : TransactionState} (hab : ApartKept fork a b)
+    (hbc : ApartKept fork b c) : ApartKept fork a c :=
+  ⟨hbc.1.trans hab.1, fun hf v => hbc.2 hf (hab.2 hf v)⟩
+
+/-- A move of the balance of a destroyed account keeps the pending code hashes and every code. -/
+private theorem same_selfdestructTransfer {tx tx' : TransactionState}
+    {originator beneficiary : Address}
+    (h : selfdestructTransfer fork tx originator beneficiary = .ok tx') :
+    tx'.pendingCode = tx.pendingCode ∧ tx'.getCode = tx.getCode := by
+  unfold selfdestructTransfer at h
+  split at h
+  · obtain ⟨mid, h1, h⟩ := bind_ok_iff.mp h
+    split at h
+    · exact ⟨(TransactionState.pendingCode_modifyState h).trans
+          (TransactionState.pendingCode_moveEther h1),
+        (TransactionState.getCode_modifyState h).trans (TransactionState.getCode_moveEther h1)⟩
+    · cases h
+      exact ⟨TransactionState.pendingCode_moveEther h1, TransactionState.getCode_moveEther h1⟩
+  · obtain ⟨mid, h1, h⟩ := bind_ok_iff.mp h
+    exact ⟨(TransactionState.pendingCode_modifyState h).trans
+        (TransactionState.pendingCode_modifyState h1),
+      (TransactionState.getCode_modifyState h).trans (TransactionState.getCode_modifyState h1)⟩
+
+/-- Each write of a step keeps the relation. -/
+private theorem stepRules_apartKept :
+    StepRules fork (fun a b : Evm fork Meter => ApartKept fork a.state b.state) where
+  trans hab hbc := hab.trans hbc
+  static h := apartKept_of_same h.tracker.parent
+    ((congrArg TransactionState.pendingCode h.tracker.rest).trans rfl) h.tracker.getCode
+  sstore _ _ _ _ h _ := apartKept_of_same (TransactionState.parent_setStorage h)
+    (TransactionState.pendingCode_setStorage h) (TransactionState.getCode_setStorage h)
+  tstore _ _ _ _ := ⟨rfl, fun _ v => v⟩
+  log _ hs _ _ _ := by
+    rw [hs]
+    exact ⟨rfl, fun _ v => v⟩
+  selfdestruct _ _ h := by
+    obtain ⟨-, st, hst, rfl⟩ := finishSelfdestruct_eq_ok h
+    obtain ⟨hp, hc⟩ := same_selfdestructTransfer hst
+    exact apartKept_of_same (parent_selfdestructTransfer hst) hp (congrFun hc)
+  incrementNonce _ _ _ h := apartKept_of_same (TransactionState.parent_incrementNonce h)
+    (TransactionState.pendingCode_modifyState h) (congrFun (TransactionState.getCode_modifyState h))
+  -- The new pending code hash is that of a valid source, whose code does not start with 0xef.
+  setPendingCode _ evm source hv _ := by
+    obtain ⟨-, -, code, hcode, hef⟩ := validSource_eq_true hv
+    refine ⟨rfl, fun _ v address codeHash hpend stored hread => ?_⟩
+    simp only [TransactionState.setPendingCode, Std.ExtTreeMap.getElem?_insert] at hpend
+    split at hpend
+    · cases hpend
+      have hsame : stored = code := by
+        have hread' : evm.state.getCode (evm.state.getAccount source).codeHash = .ok stored :=
+          hread
+        rw [hcode] at hread'
+        exact (Except.ok.inj hread').symm
+      rw [hsame]
+      exact hef
+    · exact v address codeHash hpend stored hread
+  incorporate h := by
+    rw [state_incorporateChild]
+    exact h
+
+/-- A successful APPROVE keeps the relation. -/
+private theorem apartKept_approveStep {evm after : Evm fork Meter}
+    (h : approveStep evm = .ok after) : ApartKept fork evm.state after.state :=
+  rel_approveStep (P := ApartKept fork) (fun _ => ⟨rfl, fun _ v => v⟩)
+    (fun hab hbc => hab.trans hbc)
+    (fun h => apartKept_of_same (TransactionState.parent_incrementNonce h)
+      (TransactionState.pendingCode_modifyState h)
+      (congrFun (TransactionState.getCode_modifyState h)))
+    (fun h => apartKept_of_same (TransactionState.parent_modifyState h)
+      (TransactionState.pendingCode_modifyState h)
+      (congrFun (TransactionState.getCode_modifyState h)))
+    (fun h => apartKept_of_same (TransactionState.parent_setStorage h)
+      (TransactionState.pendingCode_setStorage h) (TransactionState.getCode_setStorage h)) h
+
+/-- The state that a message enters keeps the relation with the state it is sent from. -/
+private theorem apartKept_entered {message : Message fork} {state entry : TransactionState}
+    {substate entrySubstate : Substate}
+    (h : Entered fork message state substate entry entrySubstate) : ApartKept fork state entry := by
+  have start : ApartKept fork state (startState fork message state) := by
+    unfold startState
+    split
+    · refine apartKept_of_same ?_ ?_ (TransactionState.getCode_touchAccount state _) <;>
+      · unfold TransactionState.touchAccount
+        split <;> rfl
+    · exact ⟨rfl, fun _ v => v⟩
+  rcases h with ⟨-, rfl, -⟩ | ⟨-, moved, -⟩
+  · exact start
+  · exact start.trans (apartKept_of_same (TransactionState.parent_moveEther moved)
+      (TransactionState.pendingCode_moveEther moved)
+      (congrFun (TransactionState.getCode_moveEther moved)))
+
+/-- The preparation of a creation keeps the relation. -/
+private theorem apartKept_prepareCreation {tx tx' : TransactionState} {address : Address}
+    (h : prepareCreation fork tx address = .ok tx') : ApartKept fork tx tx' := by
+  have marked : ApartKept fork tx ((tx.destroyStorage address).markAccountCreated address) :=
+    ⟨rfl, fun _ v => v⟩
+  unfold prepareCreation at h
+  split at h
+  · have hn := mapError_ok_iff.mp h
+    exact marked.trans (apartKept_of_same (TransactionState.parent_incrementNonce hn)
+      (TransactionState.pendingCode_modifyState hn)
+      (congrFun (TransactionState.getCode_modifyState hn)))
+  · cases h
+    exact marked
+
+/-- A rollback to a snapshot of the same block brings back its invariant. -/
+private theorem apartKept_restoreTxState {snapshot tx : TransactionState}
+    (hpar : tx.parent = snapshot.parent) : ApartKept fork snapshot (tx.restoreTxState snapshot) :=
+  apartKept_of_same hpar rfl (TransactionState.getCode_restoreTxState hpar)
+
+/-- A successful deposit of code keeps the relation from the state before the creation. -/
+private theorem apartKept_depositCode {state : TransactionState} {evm after : Evm fork Meter}
+    (kept : ApartKept fork state evm.state) (h : depositCode fork state evm = .ok after) :
+    ApartKept fork state after.state := by
+  rcases depositCode_cases_rules h with hs | hs | ⟨hrules, hs⟩ | hs
+  · rw [hs]
+    exact apartKept_restoreTxState kept.1
+  · rw [hs]
+    exact kept
+  -- From London, a deployed code does not start with 0xef.
+  · refine kept.trans ⟨TransactionState.parent_setCode hs, fun hf v => ?_⟩
+    intro address codeHash hpend code hread
+    rw [TransactionState.pendingCode_setCode hs] at hpend
+    rcases getCode_setCode_cases hs codeHash with heq | ⟨-, -, heq⟩
+    · rw [heq] at hread
+      exact v address codeHash hpend code hread
+    · rw [heq] at hread
+      cases hread
+      exact hrules.2 (Nat.le_trans (by decide) hf)
+  -- The write of one pending code hash drops it and keeps every code.
+  · rw [hs]
+    refine kept.trans ⟨(TransactionState.writePendingCodeOf_fields _ _).1, fun _ v => ?_⟩
+    unfold TransactionState.writePendingCodeOf
+    split
+    · next codeHash _ =>
+      intro other hash hpend code hread
+      rw [Std.ExtTreeMap.getElem?_erase] at hpend
+      split at hpend
+      · cases hpend
+      · have hc : ({ evm.state.adoptCode evm.message.currentTarget codeHash with
+            pendingCode := evm.state.pendingCode.erase evm.message.currentTarget } :
+              TransactionState).getCode hash = evm.state.getCode hash :=
+          getCode_adoptCode _ _ _ hash
+        rw [hc] at hread
+        exact v other hash hpend code hread
+    · exact v
+
+/-- Every successful call and creation keeps the relation from the state it starts from.
+
+The proof is by strong induction on the gas of the message, for calls and creations together. -/
+private theorem processMessage_apartKept [LawfulGasMeter Meter] (n : Nat) :
+    (∀ (message : Message fork) (state : TransactionState) (substate : Substate) (meter : Meter)
+      (held : GasMeter.gasHeld meter ≤ message.gas), message.gas = n →
+      ∀ ended, processMessage fork message state substate meter held = .ok ended →
+        ApartKept fork state ended.val.state) ∧
+    (∀ (message : Message fork) (state : TransactionState) (substate : Substate) (meter : Meter)
+      (held : GasMeter.gasHeld meter ≤ message.gas), message.gas = n →
+      ∀ ended, processCreateMessage fork message state substate meter held = .ok ended →
+        ApartKept fork state ended.val.state) :=
+  (stepRules_apartKept (fork := fork) (Meter := Meter)).processMessage_of_approve
+    apartKept_approveStep
+    (M := fun _ state _ _ ended => ApartKept fork state ended.state)
+    (fun {message state _ _ _ _ _} hentry hrun => by
+      have entered : ApartKept fork state _ := (apartKept_entered hentry).trans hrun
+      unfold rollbackOnError
+      split
+      · exact apartKept_restoreTxState entered.1
+      · exact entered)
+    (fun hp hm hd => apartKept_depositCode ((apartKept_prepareCreation hp).trans hm) hd)
+    (fun h => h) n
+
+/-- From Hegotá, a successful call keeps each pending code apart from the indicators. -/
+theorem PendingApart.processMessage [LawfulGasMeter Meter] (hfork : .hegota ≤ fork)
+    {message : Message fork} {state : TransactionState} {substate : Substate} {meter : Meter}
+    {held : GasMeter.gasHeld meter ≤ message.gas} {ended}
+    (h : Evm.processMessage fork message state substate meter held = .ok ended)
+    (apart : PendingApart state) : PendingApart ended.val.state :=
+  ((processMessage_apartKept _).1 _ _ _ _ _ rfl _ h).2 hfork apart
+
+/-- From Hegotá, a successful creation keeps each pending code apart from the indicators. -/
+theorem PendingApart.processCreateMessage [LawfulGasMeter Meter] (hfork : .hegota ≤ fork)
+    {message : Message fork} {state : TransactionState} {substate : Substate} {meter : Meter}
+    {held : GasMeter.gasHeld meter ≤ message.gas} {ended}
+    (h : Evm.processCreateMessage fork message state substate meter held = .ok ended)
+    (apart : PendingApart state) : PendingApart ended.val.state :=
+  ((processMessage_apartKept _).2 _ _ _ _ _ rfl _ h).2 hfork apart
+
+/-- From Hegotá, the write of the pending code hashes keeps the property.
+
+Each pending code hash names code that the state holds and that does not start with 0xef. -/
+theorem _root_.EthLib.Execution.Evm.RebuildState.writePendingCode_of
+    {block : BlockState} {tx : TransactionState} (valid : RebuildState fork block tx)
+    (pending : .hegota ≤ fork → PendingCodesValid tx ∧ PendingApart tx) :
+    RebuildState fork block (tx.writePendingCode fork) := by
+  by_cases hfork : fork < .hegota
+  · rw [TransactionState.writePendingCode_of_lt tx hfork]
+    exact valid
+  have hf : .hegota ≤ fork := Nat.le_of_not_lt hfork
+  obtain ⟨pv, pa⟩ := pending hf
+  refine (TransactionState.writePendingCode_induction
+    (P := fun t => RebuildState fork block t ∧ t.getCode = tx.getCode) fork ⟨valid, rfl⟩
+    ?_ ?_).1
+  · intro t address codeHash hp ⟨vt, ht⟩
+    obtain ⟨nonempty, code, hread⟩ := pv address codeHash hp
+    refine ⟨(vt.adoptCode hf (ht ▸ hread) (pa address codeHash hp code hread) nonempty).1, ?_⟩
+    funext hash
+    rw [getCode_adoptCode, ht]
+  -- Clearing the pending code hashes changes no account, code or write.
+  · intro t ⟨vt, ht⟩
+    exact ⟨vt.of_sameWrites ⟨rfl, rfl, rfl, rfl, rfl⟩ rfl rfl, ht⟩
+
+end Pending
+
 /-- From Spurious Dragon, the message of a transaction keeps the rebuild property.
 
 A call must run at its recipient, as the message of a transaction does.
 
 In a frame transaction, keyed nonces need a nonce or code at the nonce manager.
 
-From Hegotá, no code that the state returns may collide with an indicator of the list. -/
+From Hegotá, no code that the state returns may collide with an indicator of the list.
+
+From Hegotá, the state must hold no pending code hash. -/
 theorem processMessageCall_rebuildState [LawfulGasMeter Meter]
     (hfork : .spuriousDragon ≤ fork) {block : BlockState}
     {chainId : Nat}
     {message : Message fork} {state : TransactionState} {substate : Substate}
     {auths : List Authorization} {paid : Std.ExtTreeSet Address} {output : CallOutput}
     (apart : .hegota ≤ fork → IndicatorsApart auths state)
+    (hpending : .hegota ≤ fork → state.pendingCode = ∅)
     (valid : RebuildState fork block state)
     (htarget : ∀ target, message.target = some target → message.currentTarget = target)
     (approve : ∀ view, message.txEnv.frame = some view →
@@ -511,25 +764,36 @@ theorem processMessageCall_rebuildState [LawfulGasMeter Meter]
         view.env.tx.nonceKeys = [] ∨ NonceManagerReady block := by
       rw [txEnv_prepareFirstFrame hprep]
       exact approve
+    -- From Hegotá, the first frame holds no pending code hash.
+    have hempty : .hegota ≤ fork → first.state.pendingCode = ∅ := fun hf =>
+      (pendingCode_prepareFirstFrame hprep).trans (hpending hf)
+    have vpend : .hegota ≤ fork → PendingCodesValid first.state ∧ PendingApart first.state :=
+      fun hf => ⟨pendingCodesValid_of_pendingCode_eq_empty (hempty hf), fun _ _ hp => by
+        simp [hempty hf] at hp⟩
+    -- A successful end writes the pending code hashes.
     have hframe : ∀ {evm : Evm fork Meter} {r : Nat} {t : Std.ExtTreeSet Address},
-        (CallOutput.ofFrame evm r t).state = evm.state := by
-      intro evm r t
-      unfold CallOutput.ofFrame
-      dsimp only
-      split <;> rfl
+        RebuildState fork block evm.state →
+        (.hegota ≤ fork → PendingCodesValid evm.state ∧ PendingApart evm.state) →
+        RebuildState fork block (CallOutput.ofFrame evm r t).state := by
+      intro evm r t v p
+      rw [state_ofFrame]
+      split
+      · exact v
+      · exact v.writePendingCode_of p
     split at h
     · rename_i hnone
       obtain ⟨⟨evm, used⟩, hrun, h⟩ := bind_ok_iff.mp h
       cases h
-      rw [hframe]
-      exact (processCreateMessage_rebuildState hfork vfirst (hdep hnone) happrove
-        hrun).1
+      exact hframe (processCreateMessage_rebuildState hfork vfirst (hdep hnone) happrove
+        hrun).1 fun hf => ⟨pendingCodesValid_processCreateMessage hrun (vpend hf).1,
+          ((processMessage_apartKept _).2 _ _ _ _ _ rfl _ hrun).2 hf (vpend hf).2⟩
     · rename_i target hsome
       obtain ⟨⟨evm, used⟩, hrun, h⟩ := bind_ok_iff.mp h
       cases h
-      rw [hframe]
       have hne : message.target ≠ none := by rw [hsome]; exact Option.some_ne_none _
-      exact (processMessage_rebuildState hfork vfirst (hcode hne) happrove hrun).1
+      exact hframe (processMessage_rebuildState hfork vfirst (hcode hne) happrove hrun).1
+        fun hf => ⟨pendingCodesValid_processMessage hrun (vpend hf).1,
+          ((processMessage_apartKept _).1 _ _ _ _ _ rfl _ hrun).2 hf (vpend hf).2⟩
 
 /-! ## The deletions -/
 
@@ -772,6 +1036,7 @@ private theorem runTransaction_rebuildEnd [LawfulGasMeter Meter] (hfork : .dencu
   -- So do its authorizations and its message, on the codes of the block state.
   have vout := processMessageCall_rebuildState (Nat.le_trans (by decide) hfork)
     (fun hfork => (apart hfork).buyGas hBought)
+    (fun _ => pendingCode_buyGas hBought)
     (message := { message with reservoir := (allocateGas fork tx included.intrinsicGas).reservoir })
     vb htarget (fun _ hv => by simp_all) hOutput
   -- So does the settlement of the gas.

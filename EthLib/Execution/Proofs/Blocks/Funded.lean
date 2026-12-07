@@ -124,11 +124,11 @@ private theorem processFrameTransaction_ne_insufficientBalance {env : BlockEnvir
         (Transactions.funded_prepareFirstFrame funded prepared) address ran
     -- The claim reads code, or calls its verifier with no value.
     · rcases Transactions.proveClaim_error claimed with ⟨se, hse, he⟩ |
-        ⟨_, _, _, _, -, transfers, -, ran⟩
+        ⟨code, -, -, ran⟩
       · cases he
         exact getCode_ne_insufficientBalance _ _ _ hse
-      · exact processMessage_ne_insufficientBalance (fun h => by simp [transfers] at h) address
-          ran
+      · exact processMessage_ne_insufficientBalance (fun h => by
+          simp [(Transactions.proofMessage_fields code).2.1] at h) address ran
   · cases he
     cases TransactionState.error_createEther credited
 

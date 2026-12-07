@@ -143,6 +143,16 @@ private theorem fine_available {α : Type} (o : Option α) : Fine (available o) 
   subst he
   trivial
 
+omit [GasMeter Meter] in
+/-- The check of the own code fails only with an error of the state. -/
+private theorem fine_runsOwnCode (evm : Evm fork Meter) : Fine (runsOwnCode evm) := by
+  unfold runsOwnCode
+  dsimp only
+  split
+  · exact ErrorsMeet.pure _
+  · refine ErrorsMeet.bind (Fine.mapError_state _) fun _ _ => ?_
+    split <;> exact ErrorsMeet.pure _
+
 /-- Walk a sequence of fine parts. -/
 local macro "fine" : tactic =>
   `(tactic| repeat' (first
@@ -156,6 +166,7 @@ local macro "fine" : tactic =>
     | exact fine_checkGas _ _
     | exact fine_popTopics _ _
     | exact fine_available _
+    | exact fine_runsOwnCode _
     | exact Fine.mapError_state _
     | exact ErrorsMeet.throw trivial
     | exact ErrorsMeet.error trivial

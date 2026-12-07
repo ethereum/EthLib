@@ -43,6 +43,18 @@ section Meter
 
 variable {Meter : Type} [GasMeter Meter]
 
+/-- The output of a frame lowers no nonce of its frame, as the write of pending code keeps them. -/
+private theorem nonce_ofFrame (evm : Evm fork Meter) (refund : Nat)
+    (touched : Std.ExtTreeSet Address) (start : State.TransactionState) (address : Address)
+    (h : NonceLe start evm.state) :
+    (start.getAccount address).nonce ≤
+      ((CallOutput.ofFrame evm refund touched).state.getAccount address).nonce := by
+  rw [state_ofFrame]
+  split
+  · exact h address
+  · refine State.TransactionState.writePendingCode_induction (P := NonceLe start) fork h
+      (fun t a c _ ht => ht.trans (nonceLe_adoptCode t a c)) (fun t ht => ht) address
+
 /-- A creation of a transaction goes to an address with nonce 0.
 
 Before Pectra, a call runs the code of its target. -/
@@ -132,18 +144,17 @@ theorem processMessageCall_keeps {Meter : Type} [GasMeter Meter] [LawfulGasMeter
       omega
     have fr := createsFresh_processCreateMessage hrun
     refine ⟨?_, fun mem => ?_, fun hd => ?_⟩
-    · rw [state_ofFrame]
-      exact Nat.le_trans (hn address) (fr.nonce address)
+    · exact Nat.le_trans (hn address) (nonce_ofFrame _ _ _ first.state address fr.nonce)
     · by_cases hd : .dencun ≤ fork
       · have created := marks hd address mem
-        rw [state_ofFrame] at created
+        rw [createdAccounts_ofFrame] at created
         rcases fr.fresh address created fresh1 with h0 | h0
         · have := h0.1
           omega
         · exact ne h0.symm
       · exact unmarked_processCreateMessage hrun ne (plain (Nat.lt_of_not_le hd)) unmarked0
           (accountsToDelete_ofFrame_subset _ _ _ address mem)
-    · rw [state_ofFrame]
+    · rw [state_ofFrame_of_lt (Nat.lt_of_lt_of_le hd (by decide))]
       exact (PlainAccount.of_createsFresh fr (plain hd) ne.symm).2.2
   · rename_i t hsome
     obtain ⟨⟨evm, used⟩, hrun, h⟩ := bind_ok_iff.mp h
@@ -154,11 +165,10 @@ theorem processMessageCall_keeps {Meter : Type} [GasMeter Meter] [LawfulGasMeter
       .inl (codeHash_prepareFirstFrame (by rw [hsome, target t hsome]) hfirst hs)
     have fr := createsFresh_processMessage hrun home
     refine ⟨?_, fun mem => ?_, fun hd => ?_⟩
-    · rw [state_ofFrame]
-      exact Nat.le_trans (hn address) (fr.nonce address)
+    · exact Nat.le_trans (hn address) (nonce_ofFrame _ _ _ first.state address fr.nonce)
     · by_cases hd : .dencun ≤ fork
       · have created := marks hd address mem
-        rw [state_ofFrame] at created
+        rw [createdAccounts_ofFrame] at created
         rcases fr.fresh address created fresh1 with h0 | h0
         · have := h0.1
           omega
@@ -176,7 +186,7 @@ theorem processMessageCall_keeps {Meter : Type} [GasMeter Meter] [LawfulGasMeter
         simp [State.TransactionState.getCode] at hc
         rw [← hc]
         rfl
-    · rw [state_ofFrame]
+    · rw [state_ofFrame_of_lt (Nat.lt_of_lt_of_le hd (by decide))]
       exact (PlainAccount.of_createsFresh fr (plain hd) id).2.2
 
 end Meter

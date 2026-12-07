@@ -211,6 +211,25 @@ private theorem prepend_simulatedLogs (evm : Evm fork Meter) :
       logs ++ evm.substate.simulatedLogs := rfl
 
 omit [GasMeter Meter] in
+/-- The check of the own code keeps the logs in front. -/
+private theorem runsOwnCode_prepend (evm : Evm fork Meter) :
+    runsOwnCode (evm.prependSimulatedLogs logs) =
+      (fun p => (p.1, p.2.prependSimulatedLogs logs)) <$> runsOwnCode evm := by
+  unfold runsOwnCode
+  have hs : (evm.prependSimulatedLogs logs).state = evm.state := rfl
+  have hm : (evm.prependSimulatedLogs logs).message = evm.message := rfl
+  have hc : (evm.prependSimulatedLogs logs).code = evm.code := rfl
+  simp only [hs, hm, hc]
+  split
+  · rfl
+  · cases hg : Except.mapError EvmError.state
+        (evm.state.getCode (evm.state.getAccount evm.message.currentTarget).codeHash) with
+    | error e => rfl
+    | ok code =>
+      simp only [bind, Except.bind, Functor.map, Except.map]
+      split <;> rfl
+
+omit [GasMeter Meter] in
 /-- The code of an account reads the same. -/
 private theorem accountCode_prepend (evm : Evm fork Meter) (address : Address) :
     accountCode (evm.prependSimulatedLogs logs) address = accountCode evm address := rfl
@@ -282,7 +301,9 @@ macro_rules
                  accessAddress_prepend, accessStorageKey_prepend, recordAccountRead_prepend,
                  recordStorageRead_prepend, refillStateGas_prepend, refillSlotStateGas_prepend,
                  chargeSlotStateGas_prepend, assertView_prepend, advance_prepend,
-                 exceptionalHalt_prepend, accountCode_prepend, checkGas_prepend, prepend_proj,
+                 exceptionalHalt_prepend, accountCode_prepend, checkGas_prepend,
+                 runsOwnCode_prepend,
+                 prepend_proj,
                  prepend_simulatedLogs, prepend_mk, incorporateChild_prepend,
                  pushSimulatedTransferLog_append, bind_map_left, map_bind, map_pure, bind_assoc,
                  pure_bind, Functor.map_map, $extra,*]
@@ -295,7 +316,9 @@ macro_rules
                    accessAddress_prepend, accessStorageKey_prepend, recordAccountRead_prepend,
                    recordStorageRead_prepend, refillStateGas_prepend, refillSlotStateGas_prepend,
                  chargeSlotStateGas_prepend, assertView_prepend, advance_prepend,
-                   exceptionalHalt_prepend, accountCode_prepend, checkGas_prepend, prepend_proj,
+                   exceptionalHalt_prepend, accountCode_prepend, checkGas_prepend,
+                 runsOwnCode_prepend,
+                 prepend_proj,
                    prepend_simulatedLogs, prepend_mk, incorporateChild_prepend,
                    pushSimulatedTransferLog_append, bind_map_left, map_bind, map_pure, bind_assoc,
                    pure_bind, Functor.map_map, $extra,*]
@@ -685,6 +708,13 @@ private theorem setcodefromOpStep_keeps {op : Op}
   subst hstep
   intro logs evm
   simp only [setcodefromStep, validSource]
+  by_cases hs : evm.message.isStatic = true
+  · simp only [prepend_proj, hs, ite_true]
+    rfl
+  by_cases hc : Blocks.isSystemContract fork evm.message.currentTarget = true
+  · simp only [prepend_proj, hs, hc, ite_true, ite_false, Bool.false_eq_true]
+    rfl
+  simp only [prepend_proj, hs, hc, ite_false, Bool.false_eq_true]
   prepend_free
 
 /-- Each instruction of a frame transaction keeps the logs in front. -/

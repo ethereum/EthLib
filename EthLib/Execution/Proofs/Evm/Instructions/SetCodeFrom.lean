@@ -8,23 +8,35 @@ public import EthLib.Base.Proofs.MapM
 /-!
 # Proofs: `Evm.Instructions.SetCodeFrom`
 
-This file proves that SETCODEFROM halts in a static frame and in the frame of a system contract.
+This file proves that SETCODEFROM halts in three frames:
+
+- a static frame;
+- the frame of a system contract;
+- a frame that does not run the own code of its account.
+
+That last halt keeps the read of a delegate that the check made.
+
+Every frame that reaches the check already holds that read.
 
 It also proves that SETCODEFROM keeps memory.
 
-A valid source gives its code hash to the current account, and 1 is pushed.
+A valid source has its code hash recorded as pending for the current account, and 1 is pushed.
 
-Any other source pushes 0, and the state changes only by the read of the source.
+No account changes then: the hash waits for the end of the top-level frame or of the creation.
+
+Any other source pushes 0, and the state changes only by the reads of the check and of the source.
 
 The gas starts with an access to the source and a warm access for its code.
 
 A valid source then adds a warm access to the current account.
 
-A write follows when the code hash changes.
+A write follows when the hash differs from the pending one, or else from the code hash.
+
+The write of the pending hashes gives each account its hash, and clears them.
 
 [EIP-8298][eip8298] adds the instruction at Hegotá.
 
-[eip8298]: https://github.com/ethereum/EIPs/blob/f4a9f9655ee88ed923ceac6cb6271820477e11c5/EIPS/eip-8298.md#setcodefrom
+[eip8298]: https://github.com/ethereum/EIPs/blob/06f4e92ed06a8a123e39df4e437119583b621e86/EIPS/eip-8298.md#setcodefrom
 -/
 
 @[expose] public section
@@ -32,6 +44,7 @@ A write follows when the code hash changes.
 namespace EthLib.Execution.Evm
 
 open EthLib.Base (Fork U256 toAddressMasked)
+open EthLib.Execution.State (TransactionState)
 open GasCosts
 
 variable {fork : Fork} {Meter : Type} [GasMeter Meter]
@@ -55,6 +68,67 @@ theorem setcodefromStep_of_isSystemContract {evm : Evm fork Meter}
     ite_eq_left_of_eq_true _ _ (eq_true h)]
   rfl
 
+/-- SETCODEFROM in a frame that does not run the own code of its account halts after its pop.
+
+It halts before any charge, and keeps the read that the check made.
+
+That covers code that the account runs by DELEGATECALL or CALLCODE, such as a library. -/
+theorem setcodefromStep_of_not_runsOwnCode {evm popped checked : Evm fork Meter} {word : U256}
+    (hs : evm.message.isStatic = false)
+    (hc : Blocks.isSystemContract fork evm.message.currentTarget = false)
+    (hpop : popWord evm = .ok (word, popped)) (hown : runsOwnCode popped = .ok (false, checked)) :
+    setcodefromStep fork evm = .ok (exceptionalHalt checked .codeChangeInDelegatedContext) := by
+  unfold setcodefromStep
+  rw [ite_eq_right_of_eq_false _ _ (eq_false (by simp [hs])),
+    ite_eq_right_of_eq_false _ _ (eq_false (by simp [hc])), hpop]
+  simp only [bind, Except.bind, hown]
+  rfl
+
+/-- A record of the read of an account that the state already read changes nothing. -/
+theorem _root_.EthLib.Execution.State.TransactionState.recordAccountRead_of_mem
+    {tx : TransactionState} {address : Base.Address} (h : address ∈ tx.accountReads) :
+    tx.recordAccountRead address = tx := by
+  unfold TransactionState.recordAccountRead
+  congr 1
+  ext a
+  rw [Std.ExtTreeSet.mem_insert]
+  simp only [Std.compare_eq_iff_eq, or_iff_right_iff_imp]
+  rintro rfl
+  exact h
+
+omit [GasMeter Meter] in
+/-- The check of the own code keeps the frame when the delegate of the account is already read.
+
+That holds on every frame that reaches the check, by EIP-8298.
+
+Each frame of an account descends from the call that resolved its delegation.
+
+That call read the delegate.
+
+So the read that the check records changes nothing there. -/
+theorem runsOwnCode_frame_of_read {evm after : Evm fork Meter} {own : Bool}
+    (hread : ∀ code delegate,
+      evm.state.getCode (evm.state.getAccount evm.message.currentTarget).codeHash = .ok code →
+      delegatedAddress code = some delegate → delegate ∈ evm.state.accountReads)
+    (h : runsOwnCode evm = .ok (own, after)) : after = evm := by
+  unfold runsOwnCode at h
+  dsimp only at h
+  split at h
+  · cases h
+    rfl
+  obtain ⟨code, hcode, h⟩ := Base.bind_ok_iff.mp h
+  split at h
+  · next delegate hd =>
+      cases h
+      have hmem := hread code delegate ?_ hd
+      · unfold recordAccountRead
+        rw [TransactionState.recordAccountRead_of_mem hmem]
+      · revert hcode
+        cases evm.state.getCode (evm.state.getAccount evm.message.currentTarget).codeHash <;>
+          simp [Except.mapError]
+  · cases h
+    rfl
+
 /-- SETCODEFROM keeps memory. -/
 theorem memory_setcodefromOpStep {op : Op}
     {step : Evm fork Meter → Except EvmError (Evm fork Meter)}
@@ -73,10 +147,24 @@ theorem memory_setcodefromOpStep {op : Op}
   rw [ite_eq_right_of_eq_false _ _ (eq_false hc)] at h
   obtain ⟨⟨w, e1⟩, h1, h⟩ := Base.bind_ok_iff.mp h
   dsimp only at h
+  obtain ⟨⟨own, e1'⟩, ho, h⟩ := Base.bind_ok_iff.mp h
+  dsimp only at h
+  -- The pop and the check of the own code keep memory.
+  have m1 : e1'.memory = evm.memory := by
+    rcases runsOwnCode_frame ho with rfl | ⟨d, rfl⟩
+    · exact (popWord_eq_ok h1).2.1
+    · exact (popWord_eq_ok h1).2.1
+  -- A halt from here, the refusal among them, keeps the memory of the check.
+  rcases keepReads_eq_ok h with h | ⟨e, rfl⟩
+  rotate_left
+  · exact m1
+  split at h
+  rotate_left
+  · simp [throw, throwThe, MonadExceptOf.throw, bind, Except.bind] at h
   obtain ⟨e2, h2, h⟩ := Base.bind_ok_iff.mp h
-  -- The pop, the access, the charge and the read of the source keep memory.
+  -- The access, the charge and the read of the source keep memory.
   have m2 : e2.memory = evm.memory := (memory_chargeGas h2).trans
-    ((memory_accessAddress e1 (Base.toAddressMasked w)).trans (popWord_eq_ok h1).2.1)
+    ((memory_accessAddress e1' (Base.toAddressMasked w)).trans m1)
   rcases keepReads_eq_ok h with h | ⟨e, rfl⟩
   · obtain ⟨valid, -, h⟩ := Base.bind_ok_iff.mp h
     split at h
@@ -87,16 +175,11 @@ theorem memory_setcodefromOpStep {op : Op}
       have m4 : e4.memory = evm.memory := (memory_chargeGas h4).trans m2
       split at h
       · obtain ⟨e7, h7, h⟩ := Base.bind_ok_iff.mp h
-        obtain ⟨_, -, h⟩ := Base.bind_ok_iff.mp h
-        obtain ⟨e8, h8, h⟩ := Base.bind_ok_iff.mp h
-        have m8 : e8.memory = e7.memory := by
-          cases h8
-          rfl
         obtain ⟨e6, h6, h⟩ := Base.bind_ok_iff.mp h
         cases h
-        exact (memory_pushWord h6).trans (m8.trans ((memory_chargeGas h7).trans m4))
-      · obtain ⟨e8, h8, h⟩ := Base.bind_ok_iff.mp h
-        cases h8
+        exact (memory_pushWord h6).trans ((memory_chargeGas h7).trans m4)
+      · obtain ⟨e7, h7, h⟩ := Base.bind_ok_iff.mp h
+        cases h7
         obtain ⟨e6, h6, h⟩ := Base.bind_ok_iff.mp h
         cases h
         exact (memory_pushWord h6).trans m4
@@ -118,16 +201,23 @@ private theorem chargeGas_eq_ok' {evm after : Evm fork Meter} {amount : Nat}
   obtain ⟨gas, hg, rfl⟩ := chargeGas_eq_ok_iff_charge.mp h
   exact ⟨hg, rfl⟩
 
-/-- The frame of SETCODEFROM once it popped the source, accessed it and paid for it.
+/-- The frame of SETCODEFROM once it popped the source and checked the own code.
 
-Its state, message and stack are those of the start, less the source word. -/
-private theorem setcodefromStep_start {evm after : Evm fork Meter} {word : U256}
-    {rest : List U256} (hstack : evm.stack.val = word :: rest)
+The step halts on the frame of the check, or it accesses the source and pays for it.
+
+Either way the state is that of the start, or that state with the read of one account.
+
+The message is that of the start, and the stack lacks the source word. -/
+private theorem setcodefromStep_start {evm after : Evm fork Meter}
     (h : setcodefromStep fork evm = .ok after) :
-    ∃ e2 : Evm fork Meter,
+    (∃ (checked : Evm fork Meter) (e : EvmError),
+      (checked.state = evm.state ∨ ∃ d, checked.state = evm.state.recordAccountRead d) ∧
+      after = exceptionalHalt checked e) ∨
+    ∃ (word : U256) (e2 : Evm fork Meter),
       GasMeter.charge evm.gas (externalBaseCost fork (accessAddress evm (toAddressMasked word)).1) =
         .ok e2.gas ∧
-      e2.state = evm.state ∧ e2.message = evm.message ∧ e2.stack.val = rest ∧
+      (e2.state = evm.state ∨ ∃ d, e2.state = evm.state.recordAccountRead d) ∧
+      e2.message = evm.message ∧ evm.stack.val = word :: e2.stack.val ∧
       keepReads (recordAccountRead e2 (toAddressMasked word)) id (do
         if !(← validSource (recordAccountRead e2 (toAddressMasked word)) (toAddressMasked word))
         then
@@ -137,11 +227,9 @@ private theorem setcodefromStep_start {evm after : Evm fork Meter} {word : U256}
         let current := evm.message.currentTarget
         let evm := recordAccountRead evm current
         let codeHash := (evm.state.getAccount (toAddressMasked word)).codeHash
-        let evm ← if (evm.state.getAccount current).codeHash ≠ codeHash then do
-            let evm ← chargeGas evm ACCOUNT_WRITE
-            let state ← (evm.state.adoptCode fork current codeHash).mapError .state
-            pure { evm with state }
-          else pure evm
+        let replaced := evm.state.pendingCode.getD current (evm.state.getAccount current).codeHash
+        let evm ← if replaced ≠ codeHash then chargeGas evm ACCOUNT_WRITE else pure evm
+        let evm := { evm with state := evm.state.setPendingCode current codeHash }
         let evm ← pushWord evm 1
         return advance evm) = .ok after := by
   unfold setcodefromStep at h
@@ -153,121 +241,179 @@ private theorem setcodefromStep_start {evm after : Evm fork Meter} {word : U256}
   · rw [ite_eq_left_of_eq_true _ _ (eq_true hc)] at h
     cases h
   rw [ite_eq_right_of_eq_false _ _ (eq_false hc)] at h
-  obtain ⟨⟨w, e1⟩, h1, h⟩ := Base.bind_ok_iff.mp h
+  obtain ⟨⟨word, e1⟩, h1, h⟩ := Base.bind_ok_iff.mp h
   dsimp only at h
-  obtain ⟨e2, h2, h⟩ := Base.bind_ok_iff.mp h
+  obtain ⟨⟨own, e1'⟩, ho, h⟩ := Base.bind_ok_iff.mp h
+  dsimp only at h
   obtain ⟨hpop, -, -⟩ := popWord_eq_ok h1
-  rw [hstack] at hpop
-  obtain ⟨rfl, hrest⟩ := List.cons.inj hpop
-  -- The pop sets the stack only.
-  have he1 : e1 = { evm with stack := e1.stack } := by
+  -- The pop sets the stack only, and the check of the own code the reads only.
+  have he1 : e1' = { evm with stack := e1'.stack, state := e1'.state } ∧ e1'.stack = e1.stack ∧
+      (e1'.state = evm.state ∨ ∃ d, e1'.state = evm.state.recordAccountRead d) := by
     obtain ⟨⟨_, _⟩, -, h1⟩ := Base.bind_ok_iff.mp h1
     cases h1
-    rfl
-  obtain ⟨acc, hacc⟩ := accessAddress_snd e1 (toAddressMasked word)
+    rcases runsOwnCode_frame ho with rfl | ⟨d, rfl⟩
+    · exact ⟨rfl, rfl, .inl rfl⟩
+    · exact ⟨rfl, rfl, .inr ⟨d, rfl⟩⟩
+  -- The check of the own code passes, or the step halts on its frame.
+  rcases keepReads_eq_ok h with h | ⟨e, rfl⟩
+  rotate_left
+  · exact .inl ⟨e1', e, he1.2.2, rfl⟩
+  split at h
+  rotate_left
+  · simp [throw, throwThe, MonadExceptOf.throw, bind, Except.bind] at h
+  obtain ⟨e2, h2, h⟩ := Base.bind_ok_iff.mp h
+  obtain ⟨acc, hacc⟩ := accessAddress_snd e1' (toAddressMasked word)
   obtain ⟨hg2, he2⟩ := chargeGas_eq_ok' h2
-  have hcold : (accessAddress e1 (toAddressMasked word)).1 =
+  have hcold : (accessAddress e1' (toAddressMasked word)).1 =
       (accessAddress evm (toAddressMasked word)).1 := by
-    rw [he1]
+    rw [he1.1]
     unfold accessAddress
     split <;> rfl
-  refine ⟨e2, ?_, ?_, ?_, ?_, h⟩
-  · have hgas : (accessAddress e1 (toAddressMasked word)).2.gas = evm.gas := by
-      rw [hacc, he1]
+  refine .inr ⟨word, e2, ?_, ?_, ?_, ?_, h⟩
+  · have hgas : (accessAddress e1' (toAddressMasked word)).2.gas = evm.gas := by
+      rw [hacc, he1.1]
     rw [← hcold, ← hgas]
     exact hg2
-  · rw [he2, hacc, he1]
-  · rw [he2, hacc, he1]
-  · rw [he2, hacc, hrest]
+  · rw [he2, hacc]
+    exact he1.2.2
+  · rw [he2, hacc, he1.1]
+  · rw [he2, hacc, he1.2.1, hpop]
 
-/-- A SETCODEFROM that goes on with a valid source gives the current account its code hash.
+omit [GasMeter Meter] in
+/-- A frame whose state differs from another by at most one read agrees with it on accounts.
 
-It pushes 1 in place of the source. -/
+It also agrees on pending code hashes and on the validity of each source. -/
+private theorem readsAtMostOne {e2 evm : Evm fork Meter}
+    (h : e2.state = evm.state ∨ ∃ d, e2.state = evm.state.recordAccountRead d) :
+    (∀ a, e2.state.getAccount a = evm.state.getAccount a) ∧
+      (∀ a, e2.state.getAccountOptional a = evm.state.getAccountOptional a) ∧
+      e2.state.pendingCode = evm.state.pendingCode ∧
+      ∀ a, validSource e2 a = validSource evm a := by
+  rcases h with h | ⟨d, h⟩ <;> refine ⟨fun a => ?_, fun a => ?_, ?_, fun a => ?_⟩ <;>
+    (try unfold validSource) <;> rw [h] <;> rfl
+
+/-- A SETCODEFROM that goes on with a valid source records its code hash for the current account.
+
+It reads the source and the current account, writes no account, and pushes 1 in place of the source.
+
+The check of the own code may first read the delegate of the account.
+
+The recorded hash replaces any earlier one. -/
 theorem setcodefromStep_of_valid {evm after : Evm fork Meter} {word : U256} {rest : List U256}
     (hstack : evm.stack.val = word :: rest)
     (hvalid : validSource evm (toAddressMasked word) = .ok true)
     (h : setcodefromStep fork evm = .ok after) (hok : after.error = none) :
-    (after.state.getAccount evm.message.currentTarget).codeHash =
+    ∃ checked : TransactionState,
+      (checked = evm.state ∨ ∃ delegate, checked = evm.state.recordAccountRead delegate) ∧
+      after.state = ((checked.recordAccountRead (toAddressMasked word)).recordAccountRead
+        evm.message.currentTarget).setPendingCode evm.message.currentTarget
         (evm.state.getAccount (toAddressMasked word)).codeHash ∧
       after.stack.val = 1 :: rest := by
-  obtain ⟨e2, -, hs2, hm2, hk2, h⟩ := setcodefromStep_start hstack h
+  rcases setcodefromStep_start h with ⟨c, e, -, rfl⟩ | ⟨w, e2, -, hs2, hm2, hk2, h⟩
+  · simp [exceptionalHalt] at hok
+  obtain ⟨hacct, -, -, hvs⟩ := readsAtMostOne hs2
+  rw [hstack, List.cons.injEq] at hk2
+  obtain ⟨rfl, hk2⟩ := hk2
   rcases keepReads_eq_ok h with h | ⟨e, rfl⟩
   rotate_left
   · simp [exceptionalHalt] at hok
   obtain ⟨valid, hv, h⟩ := Base.bind_ok_iff.mp h
-  -- The read of the source keeps it valid.
-  --
   -- The check reads only the state, which the read of the source extends.
-  have hvs : validSource e2 (toAddressMasked word) = validSource evm (toAddressMasked word) := by
-    unfold validSource
-    rw [hs2]
-  rw [validSource_of_readsMore (staticStep_recordAccountRead e2 _).tracker, hvs] at hv
-  rw [hvalid, Except.ok.injEq] at hv
+  rw [validSource_of_readsMore (staticStep_recordAccountRead e2 _).tracker, hvs, hvalid,
+    Except.ok.injEq] at hv
   subst hv
   simp only [Bool.not_true, Bool.false_eq_true, ↓reduceIte] at h
   obtain ⟨e4, h4, h⟩ := Base.bind_ok_iff.mp h
   obtain ⟨-, he4⟩ := chargeGas_eq_ok' h4
+  -- The write charge, if any, sets the gas only.
+  obtain ⟨e7, he7, h⟩ : ∃ e7 : Evm fork Meter,
+      e7 = { recordAccountRead e4 e4.message.currentTarget with gas := e7.gas } ∧
+      pushWord { e7 with state := (e7.state.setPendingCode e4.message.currentTarget
+          ((recordAccountRead e4 e4.message.currentTarget).state.getAccount
+            (toAddressMasked word)).codeHash) } 1 >>= (fun evm => pure (advance evm)) =
+        .ok after := by
+    split at h
+    · obtain ⟨e7, h7, h⟩ := Base.bind_ok_iff.mp h
+      exact ⟨e7, (chargeGas_eq_ok' h7).2, h⟩
+    · obtain ⟨e7, h7, h⟩ := Base.bind_ok_iff.mp h
+      cases h7
+      exact ⟨_, rfl, h⟩
+  obtain ⟨e6, h6, h⟩ := Base.bind_ok_iff.mp h
+  cases h
+  obtain ⟨he6, hk6⟩ := pushWord_eq_ok' h6
+  refine ⟨e2.state, hs2, ?_, ?_⟩
+  · change e6.state = _
+    rw [he6, he7, he4]
+    show ((e2.state.recordAccountRead (toAddressMasked word)).recordAccountRead
+      e2.message.currentTarget).setPendingCode e2.message.currentTarget
+        (e2.state.getAccount (toAddressMasked word)).codeHash = _
+    rw [hm2, hacct]
+  · change e6.stack.val = _
+    rw [hk6, he7, he4]
+    exact congrArg _ hk2.symm
+
+/-- SETCODEFROM changes no account: a code hash that it records waits for a later write. -/
+theorem getAccountOptional_setcodefromStep {evm after : Evm fork Meter}
+    (h : setcodefromStep fork evm = .ok after) (address : Base.Address) :
+    after.state.getAccountOptional address = evm.state.getAccountOptional address := by
+  rcases setcodefromStep_start h with ⟨c, e, hc, rfl⟩ | ⟨w, e2, -, hs2, -, -, h⟩
+  · exact (readsAtMostOne hc).2.1 address
+  rw [← (readsAtMostOne hs2).2.1 address]
+  rcases keepReads_eq_ok h with h | ⟨e, rfl⟩
+  rotate_left
+  · rfl
+  obtain ⟨valid, -, h⟩ := Base.bind_ok_iff.mp h
   split at h
-  · obtain ⟨e7, h7, h⟩ := Base.bind_ok_iff.mp h
-    obtain ⟨-, he7⟩ := chargeGas_eq_ok' h7
-    obtain ⟨st, hst, h⟩ := Base.bind_ok_iff.mp h
-    obtain ⟨e8, h8, h⟩ := Base.bind_ok_iff.mp h
-    cases h8
+  · obtain ⟨e3, h3, h⟩ := Base.bind_ok_iff.mp h
+    cases h
+    obtain ⟨he3, -⟩ := pushWord_eq_ok' h3
+    change e3.state.getAccountOptional address = _
+    rw [he3]
+    rfl
+  · obtain ⟨e4, h4, h⟩ := Base.bind_ok_iff.mp h
+    obtain ⟨-, he4⟩ := chargeGas_eq_ok' h4
+    dsimp only at h
+    -- The write charge, if any, sets the gas only.
+    obtain ⟨e7, he7, h⟩ : ∃ e7 : Evm fork Meter,
+        e7 = { recordAccountRead e4 e4.message.currentTarget with gas := e7.gas } ∧
+        pushWord { e7 with state := (e7.state.setPendingCode e4.message.currentTarget
+            ((recordAccountRead e4 e4.message.currentTarget).state.getAccount
+              (toAddressMasked w)).codeHash) } 1 >>= (fun evm => pure (advance evm)) =
+          .ok after := by
+      split at h
+      · obtain ⟨e7, h7, h⟩ := Base.bind_ok_iff.mp h
+        exact ⟨e7, (chargeGas_eq_ok' h7).2, h⟩
+      · obtain ⟨e7, h7, h⟩ := Base.bind_ok_iff.mp h
+        cases h7
+        exact ⟨_, rfl, h⟩
     obtain ⟨e6, h6, h⟩ := Base.bind_ok_iff.mp h
     cases h
-    obtain ⟨he6, hk6⟩ := pushWord_eq_ok' h6
-    obtain ⟨mid, hmid, rfl⟩ := State.TransactionState.adoptCode_eq_ok (Base.mapError_ok_iff.mp hst)
-    obtain ⟨account, hf, hself, -⟩ := State.TransactionState.modifyState_eq_ok hmid
-    cases hf
-    refine ⟨?_, ?_⟩
-    · -- The written code hash is the one the source had.
-      change ((advance e6).state.getAccount evm.message.currentTarget).codeHash = _
-      rw [he6]
-      change (mid.getAccount evm.message.currentTarget).codeHash = _
-      rw [he7, he4] at hself
-      simp only [recordAccountRead, hm2, State.TransactionState.getAccount_recordAccountRead,
-        hs2] at hself
-      rw [hself]
-    · change e6.stack.val = _
-      rw [hk6, he7, he4]
-      exact congrArg _ hk2
-  · rename_i hsame
-    obtain ⟨e8, h8, h⟩ := Base.bind_ok_iff.mp h
-    cases h8
-    obtain ⟨e6, h6, h⟩ := Base.bind_ok_iff.mp h
-    cases h
-    obtain ⟨he6, hk6⟩ := pushWord_eq_ok' h6
-    refine ⟨?_, ?_⟩
-    · -- The code hash was already the one the source has.
-      change ((advance e6).state.getAccount evm.message.currentTarget).codeHash = _
-      rw [he6, he4]
-      rw [he4] at hsame
-      simp only [advance, recordAccountRead, hm2,
-        State.TransactionState.getAccount_recordAccountRead, hs2, ne_eq, Decidable.not_not]
-        at hsame ⊢
-      exact hsame
-    · change e6.stack.val = _
-      rw [hk6, he4]
-      exact congrArg _ hk2
+    obtain ⟨he6, -⟩ := pushWord_eq_ok' h6
+    change e6.state.getAccountOptional address = _
+    rw [he6, he7, he4]
+    rfl
 
 /-- A SETCODEFROM that goes on with an invalid source pushes 0 in place of the source.
 
-Its state changes only by the read of the source. -/
+Its state changes only by the read of the source, after any read of the delegate of the account. -/
 theorem setcodefromStep_of_invalid {evm after : Evm fork Meter} {word : U256}
     {rest : List U256} (hstack : evm.stack.val = word :: rest)
     (hinvalid : validSource evm (toAddressMasked word) = .ok false)
     (h : setcodefromStep fork evm = .ok after) (hok : after.error = none) :
-    after.state = evm.state.recordAccountRead (toAddressMasked word) ∧
+    ∃ checked : TransactionState,
+      (checked = evm.state ∨ ∃ delegate, checked = evm.state.recordAccountRead delegate) ∧
+      after.state = checked.recordAccountRead (toAddressMasked word) ∧
       after.stack.val = 0 :: rest := by
-  obtain ⟨e2, -, hs2, hm2, hk2, h⟩ := setcodefromStep_start hstack h
+  rcases setcodefromStep_start h with ⟨c, e, -, rfl⟩ | ⟨w, e2, -, hs2, -, hk2, h⟩
+  · simp [exceptionalHalt] at hok
+  obtain ⟨-, -, -, hvs⟩ := readsAtMostOne hs2
+  rw [hstack, List.cons.injEq] at hk2
+  obtain ⟨rfl, hk2⟩ := hk2
   rcases keepReads_eq_ok h with h | ⟨e, rfl⟩
   rotate_left
   · simp [exceptionalHalt] at hok
   obtain ⟨valid, hv, h⟩ := Base.bind_ok_iff.mp h
   -- The check reads only the state, which the read of the source extends.
-  have hvs : validSource e2 (toAddressMasked word) = validSource evm (toAddressMasked word) := by
-    unfold validSource
-    rw [hs2]
   rw [validSource_of_readsMore (staticStep_recordAccountRead e2 _).tracker, hvs] at hv
   rw [hinvalid, Except.ok.injEq] at hv
   subst hv
@@ -275,14 +421,13 @@ theorem setcodefromStep_of_invalid {evm after : Evm fork Meter} {word : U256}
   obtain ⟨e3, h3, h⟩ := Base.bind_ok_iff.mp h
   cases h
   obtain ⟨he3, hk3⟩ := pushWord_eq_ok' h3
-  refine ⟨?_, ?_⟩
+  refine ⟨e2.state, hs2, ?_, ?_⟩
   · change e3.state = _
     rw [he3]
-    change e2.state.recordAccountRead _ = _
-    rw [hs2]
+    rfl
   · change e3.stack.val = _
     rw [hk3]
-    exact congrArg _ hk2
+    exact congrArg _ hk2.symm
 
 /-- The gas that a SETCODEFROM which goes on charges, charge by charge.
 
@@ -290,7 +435,7 @@ It pays for the access to the source and a warm access to its code.
 
 A valid source adds a warm access to the current account.
 
-A write is added when the code hash changes. -/
+A write is added when the hash differs from the pending one, or else from the code hash. -/
 theorem setcodefromStep_charges {evm after : Evm fork Meter} {word : U256} {rest : List U256}
     (hstack : evm.stack.val = word :: rest) (h : setcodefromStep fork evm = .ok after)
     (hok : after.error = none) :
@@ -299,21 +444,24 @@ theorem setcodefromStep_charges {evm after : Evm fork Meter} {word : U256} {rest
       (validSource evm (toAddressMasked word) = .ok false → after.gas = gas) ∧
       (validSource evm (toAddressMasked word) = .ok true →
         ∃ gas', GasMeter.charge gas WARM_ACCESS = .ok gas' ∧
-          ((evm.state.getAccount evm.message.currentTarget).codeHash =
+          (evm.state.pendingCode.getD evm.message.currentTarget
+                (evm.state.getAccount evm.message.currentTarget).codeHash =
               (evm.state.getAccount (toAddressMasked word)).codeHash → after.gas = gas') ∧
-          ((evm.state.getAccount evm.message.currentTarget).codeHash ≠
+          (evm.state.pendingCode.getD evm.message.currentTarget
+                (evm.state.getAccount evm.message.currentTarget).codeHash ≠
               (evm.state.getAccount (toAddressMasked word)).codeHash →
             GasMeter.charge gas' ACCOUNT_WRITE = .ok after.gas)) := by
-  obtain ⟨e2, hg2, hs2, hm2, -, h⟩ := setcodefromStep_start hstack h
+  rcases setcodefromStep_start h with ⟨c, e, -, rfl⟩ | ⟨w, e2, hg2, hs2, hm2, hk2, h⟩
+  · simp [exceptionalHalt] at hok
+  obtain ⟨hacct, -, hpend, hvs⟩ := readsAtMostOne hs2
+  rw [hstack] at hk2
+  obtain ⟨rfl, -⟩ := List.cons.inj hk2
   refine ⟨e2.gas, hg2, ?_⟩
   rcases keepReads_eq_ok h with h | ⟨e, rfl⟩
   rotate_left
   · simp [exceptionalHalt] at hok
   obtain ⟨valid, hv, h⟩ := Base.bind_ok_iff.mp h
   -- The check reads only the state, which the read of the source extends.
-  have hvs : validSource e2 (toAddressMasked word) = validSource evm (toAddressMasked word) := by
-    unfold validSource
-    rw [hs2]
   rw [validSource_of_readsMore (staticStep_recordAccountRead e2 _).tracker, hvs] at hv
   rw [hv]
   cases valid with
@@ -337,23 +485,27 @@ theorem setcodefromStep_charges {evm after : Evm fork Meter} {word : U256} {rest
         (evm.state.getAccount evm.message.currentTarget).codeHash := by
       rw [he4]
       simp only [recordAccountRead, hm2, State.TransactionState.getAccount_recordAccountRead,
-        hs2]
+        hacct]
     have hsrc : (e4.state.getAccount (toAddressMasked word)).codeHash =
         (evm.state.getAccount (toAddressMasked word)).codeHash := by
       rw [he4]
-      simp only [recordAccountRead, State.TransactionState.getAccount_recordAccountRead, hs2]
+      simp only [recordAccountRead, State.TransactionState.getAccount_recordAccountRead, hacct]
+    have hpc : (e4.state.recordAccountRead e4.message.currentTarget).pendingCode.getD
+        e4.message.currentTarget = evm.state.pendingCode.getD evm.message.currentTarget := by
+      rw [he4]
+      show ((e2.state.recordAccountRead (toAddressMasked word)).recordAccountRead
+        e2.message.currentTarget).pendingCode.getD e2.message.currentTarget = _
+      rw [hm2]
+      exact congrArg (fun m => m.getD evm.message.currentTarget) hpend
     split at h
     · rename_i hne
       obtain ⟨e7, h7, h⟩ := Base.bind_ok_iff.mp h
       obtain ⟨hg7, -⟩ := chargeGas_eq_ok' h7
-      obtain ⟨st, -, h⟩ := Base.bind_ok_iff.mp h
-      obtain ⟨e8, h8, h⟩ := Base.bind_ok_iff.mp h
-      cases h8
       obtain ⟨e6, h6, h⟩ := Base.bind_ok_iff.mp h
       cases h
       obtain ⟨he6, -⟩ := pushWord_eq_ok' h6
       simp only [recordAccountRead, State.TransactionState.getAccount_recordAccountRead] at hne
-      rw [hcur, hsrc] at hne
+      rw [hcur, hsrc, hpc] at hne
       refine ⟨fun heq => absurd heq hne, fun _ => ?_⟩
       change GasMeter.charge e4.gas ACCOUNT_WRITE = .ok e6.gas
       rw [he6]
@@ -366,7 +518,7 @@ theorem setcodefromStep_charges {evm after : Evm fork Meter} {word : U256} {rest
       obtain ⟨he6, -⟩ := pushWord_eq_ok' h6
       simp only [recordAccountRead, State.TransactionState.getAccount_recordAccountRead, ne_eq,
         Decidable.not_not] at hsame
-      rw [hcur, hsrc] at hsame
+      rw [hcur, hsrc, hpc] at hsame
       refine ⟨fun _ => ?_, fun hne => absurd hsame hne⟩
       change e6.gas = _
       rw [he6]
@@ -382,5 +534,59 @@ theorem setcodefrom_gas_hegota :
       externalBaseCost .hegota true + WARM_ACCESS + ACCOUNT_WRITE = 12200 ∧
       externalBaseCost .hegota false + WARM_ACCESS + ACCOUNT_WRITE = 9300 := by
   decide
+
+/-! ## The deferred write -/
+
+/-- Adoptions at other addresses keep the account at an address. -/
+private theorem getAccountOptional_foldl_adoptCode_of_not_mem
+    (l : List (Base.Address × Base.Hash32)) (t : TransactionState) {address : Base.Address}
+    (h : ∀ p ∈ l, p.1 ≠ address) :
+    (l.foldl (fun t p => t.adoptCode p.1 p.2) t).getAccountOptional address =
+      t.getAccountOptional address := by
+  induction l generalizing t with
+  | nil => rfl
+  | cons p l ih =>
+    rw [List.foldl_cons, ih _ (fun q hq => h q (List.mem_cons_of_mem _ hq))]
+    exact TransactionState.getAccountOptional_adoptCode_of_ne _ _
+      (Ne.symm (h p List.mem_cons_self))
+
+/-- From Hegotá, the write gives each account with a pending code hash that hash.
+
+It keeps every other account. -/
+theorem getAccountOptional_writePendingCode (tx : TransactionState) (hfork : .hegota ≤ fork)
+    (address : Base.Address) :
+    (tx.writePendingCode fork).getAccountOptional address =
+      match tx.pendingCode[address]? with
+      | some codeHash => (tx.getAccountOptional address).map ({ · with codeHash })
+      | none => tx.getAccountOptional address := by
+  unfold TransactionState.writePendingCode
+  rw [ite_eq_right_of_eq_false _ _ (eq_false (Std.not_lt.mpr hfork))]
+  change (tx.pendingCode.foldl _ tx).getAccountOptional address = _
+  rw [Std.ExtTreeMap.foldl_eq_foldl_toList]
+  have distinct := Std.ExtTreeMap.distinct_keys_toList (t := tx.pendingCode)
+  split
+  · next codeHash hcode =>
+      obtain ⟨l₁, l₂, hl⟩ :=
+        List.append_of_mem (Std.ExtTreeMap.mem_toList_iff_getElem?_eq_some.mpr hcode)
+      rw [hl] at distinct ⊢
+      obtain ⟨-, d₂, d₁₂⟩ := List.pairwise_append.mp distinct
+      have ne : ∀ p q : Base.Address × Base.Hash32, ¬compare p.1 q.1 = .eq → p.1 ≠ q.1 :=
+        fun p q hpq heq => hpq (heq ▸ Std.ReflCmp.compare_self)
+      rw [List.foldl_append, List.foldl_cons,
+        getAccountOptional_foldl_adoptCode_of_not_mem l₂ _
+          (fun q hq => (ne _ _ (List.rel_of_pairwise_cons d₂ hq)).symm),
+        TransactionState.getAccountOptional_adoptCode_self,
+        getAccountOptional_foldl_adoptCode_of_not_mem l₁ _
+          (fun q hq => ne _ _ (d₁₂ q hq _ List.mem_cons_self))]
+  · next hcode =>
+      refine getAccountOptional_foldl_adoptCode_of_not_mem _ _ (fun p hp heq => ?_)
+      rw [← heq, Std.ExtTreeMap.mem_toList_iff_getElem?_eq_some.mp hp] at hcode
+      cases hcode
+
+/-- From Hegotá, the write clears every pending code hash. -/
+theorem pendingCode_writePendingCode (tx : TransactionState) (hfork : .hegota ≤ fork) :
+    (tx.writePendingCode fork).pendingCode = ∅ := by
+  unfold TransactionState.writePendingCode
+  rw [ite_eq_right_of_eq_false _ _ (eq_false (Std.not_lt.mpr hfork))]
 
 end EthLib.Execution.Evm

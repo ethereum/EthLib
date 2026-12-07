@@ -274,6 +274,14 @@ section Message
 
 variable {Meter : Type} [GasMeter Meter]
 
+/-- The write of the pending code hashes keeps every created account among the reads. -/
+private theorem createdRead_writePendingCode {tx : TransactionState} (h : CreatedRead tx) :
+    CreatedRead (tx.writePendingCode fork) := by
+  obtain ⟨-, -, -, hcreated, -, -, hreads, -⟩ := TransactionState.writePendingCode_fields fork tx
+  intro address hmem
+  rw [hreads]
+  exact h address (hcreated ▸ hmem)
+
 /-- The message of a transaction keeps every created account among the reads.
 
 It starts on a state that has created no account, and a call runs at its recipient. -/
@@ -297,14 +305,20 @@ private theorem createdRead_processMessageCall [LawfulGasMeter Meter] {chainId :
   split at h
   · obtain ⟨⟨evm, used⟩, hrun, h⟩ := bind_ok_iff.mp h
     cases h
+    have hrun := createdRead_processCreateMessage hstart (by
+      rw [(substate_prepareFirstFrame hfirst).2.2.2]
+      exact currentRead_prepareFirstFrame recipient hfirst) hrun
     rw [state_ofFrame]
-    refine createdRead_processCreateMessage hstart ?_ hrun
-    rw [(substate_prepareFirstFrame hfirst).2.2.2]
-    exact currentRead_prepareFirstFrame recipient hfirst
+    split
+    · exact hrun
+    · exact createdRead_writePendingCode hrun
   · obtain ⟨⟨evm, used⟩, hrun, h⟩ := bind_ok_iff.mp h
     cases h
+    have hrun := createdRead_processMessage hstart hrun
     rw [state_ofFrame]
-    exact createdRead_processMessage hstart hrun
+    split
+    · exact hrun
+    · exact createdRead_writePendingCode hrun
 
 end Message
 
@@ -382,6 +396,9 @@ theorem runTransaction_agrees {Meter : Type} [GasMeter Meter] [LawfulGasMeter Me
   obtain ⟨out', hout', hsame, hagreeO⟩ := processMessageCall_agrees covers hagreeB
     (by rw [hparent]; rfl) ((CodeOrigin.ofBlock block).of_keepsCodeOrigin
       (keepsCodeOrigin_buyGas hbought))
+    (fun _ a ha => by
+      rw [pendingCode_buyGas hbought] at ha
+      simp [TransactionState.ofBlock] at ha)
     hrecipient (.of_none hnone) (fun ha => absurd ha (not_assertFrame_of_none hnone))
     hout hreadsOut
   generalize out'.state = s' at hsame hagreeO

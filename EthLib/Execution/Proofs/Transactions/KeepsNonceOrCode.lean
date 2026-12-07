@@ -2,6 +2,8 @@ module
 
 public import EthLib.Execution.Proofs.Transactions.Deletion
 public import EthLib.Execution.Proofs.Transactions.NoncesFit
+public import EthLib.Execution.Proofs.Evm.Call.Codes
+public import EthLib.Execution.Proofs.Transactions.FirstFrameRel
 public import EthLib.Execution.Proofs.Evm.Call.NonceOrCode
 public import EthLib.Execution.Proofs.Evm.Call.ToDelete
 public import EthLib.Execution.Proofs.Transactions.StateGasUsed
@@ -26,13 +28,41 @@ open EthLib.Execution.State
 
 variable {fork : Fork}
 
-/-- From Spurious Dragon, the message of a transaction keeps a nonce or code at every address. -/
+/-- The write of the pending code hashes keeps each nonce or code when they are all nonempty. -/
+private theorem keepsNonceOrCode_writePendingCode {tx : TransactionState}
+    (valid : PendingCodesValid tx) :
+    KeepsNonceOrCode tx (tx.writePendingCode fork) :=
+  TransactionState.writePendingCode_induction (P := KeepsNonceOrCode tx) fork
+    (.refl _)
+    (fun _ address codeHash hp hk =>
+      hk.trans (keepsNonceOrCode_adoptCode (valid address codeHash hp).1))
+    (fun _ hk => hk.trans (keepsNonceOrCode_of_getAccountOptional fun _ => rfl))
+
+/-- The state of a finished frame keeps each nonce or code of the state before its run. -/
+private theorem keepsNonceOrCode_ofFrame [GasMeter Meter] {start : TransactionState}
+    {evm : Evm fork Meter}
+    {refund : Nat} {touched : Std.ExtTreeSet Address}
+    (hk : KeepsNonceOrCode start evm.state)
+    (valid : .hegota ≤ fork → PendingCodesValid evm.state) :
+    KeepsNonceOrCode start (CallOutput.ofFrame evm refund touched).state := by
+  rw [state_ofFrame]
+  split
+  · exact hk
+  · by_cases hlt : fork < .hegota
+    · rw [TransactionState.writePendingCode_of_lt _ hlt]
+      exact hk
+    · exact hk.trans (keepsNonceOrCode_writePendingCode (valid (Nat.not_lt.mp hlt)))
+
+/-- From Spurious Dragon, the message of a transaction keeps a nonce or code at every address.
+
+From Hegotá, the state must have no pending code hash, as at the start of a transaction. -/
 theorem processMessageCall_hasNonceOrCode {Meter : Type} [GasMeter Meter] [LawfulGasMeter Meter]
     (hfork : .spuriousDragon ≤ fork) {chainId : Nat} {message : Message fork}
     {state : TransactionState} {substate : Substate} {auths : List Authorization}
     {paid : Std.ExtTreeSet Address} {output : CallOutput}
     (h : processMessageCall (Meter := Meter) chainId message state substate auths paid =
       .ok output)
+    (hpending : .hegota ≤ fork → state.pendingCode = ∅)
     {address : Address} (hnc : HasNonceOrCode state address) :
     HasNonceOrCode output.state address := by
   rw [processMessageCall_unfold] at h
@@ -49,12 +79,16 @@ theorem processMessageCall_hasNonceOrCode {Meter : Type} [GasMeter Meter] [Lawfu
   split at h
   · obtain ⟨⟨evm, used⟩, hrun, h⟩ := bind_ok_iff.mp h
     cases h
-    rw [state_ofFrame]
-    exact (keepsNonceOrCode_processCreateMessage hfork hrun).2 address kept
+    refine (keepsNonceOrCode_ofFrame (keepsNonceOrCode_processCreateMessage hfork hrun)
+      fun hh => pendingCodesValid_processCreateMessage hrun ?_).2 address kept
+    exact pendingCodesValid_of_pendingCode_eq_empty
+      ((pendingCode_prepareFirstFrame hfirst).trans (hpending hh))
   · obtain ⟨⟨evm, used⟩, hrun, h⟩ := bind_ok_iff.mp h
     cases h
-    rw [state_ofFrame]
-    exact (keepsNonceOrCode_processMessage hfork hrun).2 address kept
+    refine (keepsNonceOrCode_ofFrame (keepsNonceOrCode_processMessage hfork hrun)
+      fun hh => pendingCodesValid_processMessage hrun ?_).2 address kept
+    exact pendingCodesValid_of_pendingCode_eq_empty
+      ((pendingCode_prepareFirstFrame hfirst).trans (hpending hh))
 
 /-- From Hegotá, the message of a transaction leaves no account to delete.
 
@@ -139,7 +173,8 @@ private theorem hasNonceOrCode_runTransaction {Meter : Type} [GasMeter Meter]
     · refine (HasNonceOrCode.congr ?_).mpr hnc
       unfold TransactionState.getAccount
       rw [(sameOutside_buyGas hbought address (by simpa using hs)).1]
-  have ho := processMessageCall_hasNonceOrCode (Nat.le_trans (by decide) hfork) houtput hb
+  have ho := processMessageCall_hasNonceOrCode (Nat.le_trans (by decide) hfork) houtput
+    (fun _ => (pendingCode_buyGas hbought).trans rfl) hb
   -- The settlement of gas keeps every nonce and every code.
   have hs : HasNonceOrCode settled address := by
     obtain ⟨-, hn, hc, -⟩ := settleGas_accounts hsettle address

@@ -20,7 +20,7 @@ The EIP is in Last Call, so its rules may still change.
 From Hegotá, [EIP-8298][eip8298] records code that SETCODEFROM adopted by its hash.
 
 [eip7928]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7928.md#rlp-encoding
-[eip8298]: https://github.com/ethereum/EIPs/blob/f4a9f9655ee88ed923ceac6cb6271820477e11c5/EIPS/eip-8298.md#block-level-access-lists
+[eip8298]: https://github.com/ethereum/EIPs/blob/06f4e92ed06a8a123e39df4e437119583b621e86/EIPS/eip-8298.md#block-level-access-lists
 -/
 
 @[expose] public section

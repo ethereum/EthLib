@@ -102,4 +102,15 @@ theorem rel_prepareFirstFrame (refl : ∀ s, R s s) (trans : ∀ {a b c}, R a b 
 
 end Rel
 
+/-- The preparation of the first frame keeps the pending code hashes. -/
+theorem pendingCode_prepareFirstFrame {chainId : Nat} {message : Message fork}
+    {state : State.TransactionState} {substate : Substate} {auths : List Authorization}
+    {paid : Std.ExtTreeSet Address} {first : FirstFrame fork Meter}
+    (h : prepareFirstFrame (Meter := Meter) chainId message state substate auths paid =
+      .ok first) :
+    first.state.pendingCode = state.pendingCode :=
+  rel_prepareFirstFrame (R := fun a b => b.pendingCode = a.pendingCode) (fun _ => rfl)
+    (fun hab hbc => hbc.trans hab) (fun _ _ => rfl) (fun h => pendingCode_modifyState h)
+    (fun h => pendingCode_setCode h) h
+
 end EthLib.Execution.Transactions

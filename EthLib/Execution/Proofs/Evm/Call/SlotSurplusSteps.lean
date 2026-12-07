@@ -120,11 +120,19 @@ theorem keepsStuck_setStorage {tx tx' : TransactionState} {address other : Addre
     rw [hso.1]
 
 /-- An adoption of code keeps every other account. -/
-theorem keepsStuck_adoptCode {tx tx' : TransactionState} {address other : Address}
-    {codeHash : Base.Hash32} (h : tx.adoptCode fork address codeHash = .ok tx')
-    (hne : other ≠ address) : KeepsStuck other tx tx' := by
-  obtain ⟨mid, hmid, rfl⟩ := TransactionState.adoptCode_eq_ok h
-  exact (keepsStuck_modifyState hmid fun ho => absurd ho hne : KeepsStuck other tx mid)
+theorem keepsStuck_adoptCode (tx : TransactionState) {address other : Address}
+    {codeHash : Base.Hash32} (hne : other ≠ address) :
+    KeepsStuck other tx (tx.adoptCode address codeHash) := by
+  have hso := TransactionState.sameOutside_adoptCode tx address codeHash other (by simpa using hne)
+  refine .of_eq ?_ ?_ hso.2.1 fun key => ?_
+  · unfold TransactionState.getAccount
+    rw [hso.1]
+  · unfold TransactionState.getAccount
+    rw [hso.1]
+  · -- The original word reads only the created accounts and the parent, which it keeps.
+    obtain ⟨hp, -, -, hc, -⟩ := TransactionState.adoptCode_fields tx address codeHash
+    unfold TransactionState.getStorageOriginal
+    rw [hp, hc]
 
 /-- A step in a frame at another address keeps the stuck slots, when it keeps the sender.
 
@@ -298,12 +306,10 @@ private theorem paysSlots_selfdestructStep {evm after : Evm fork StateGasMeter}
 
 /-- SETCODEFROM from a running frame pays for its slots.
 
-Its current account must have a nonce or code.
-
-The adopted code hash is that of a valid source, so it is not empty, and the account keeps code. -/
+It only records a pending code hash, which changes no account and no slot. -/
 private theorem paysSlots_setcodefromStep {evm after : Evm fork StateGasMeter}
-    (running : evm.running = true) (hcode : HasNonceOrCode evm.state evm.message.currentTarget)
-    (h : setcodefromStep fork evm = .ok after) : PaysSlots evm after := by
+    (running : evm.running = true) (h : setcodefromStep fork evm = .ok after) :
+    PaysSlots evm after := by
   unfold setcodefromStep at h
   by_cases hs : evm.message.isStatic = true
   · rw [ite_eq_left_of_eq_true _ _ (eq_true hs)] at h
@@ -315,62 +321,52 @@ private theorem paysSlots_setcodefromStep {evm after : Evm fork StateGasMeter}
   rw [ite_eq_right_of_eq_false _ _ (eq_false hc)] at h
   obtain ⟨⟨w, e1⟩, h1, h⟩ := Base.bind_ok_iff.mp h
   dsimp only at h
+  -- The check of the own code records at most one read.
+  obtain ⟨⟨own, e1'⟩, ho, h⟩ := Base.bind_ok_iff.mp h
+  dsimp only at h
+  have p1 : SurplusKept e1 e1' := by
+    rcases runsOwnCode_frame ho with rfl | ⟨d, rfl⟩
+    · exact ⟨rfl, le_rfl⟩
+    · exact surplusKept_recordAccountRead _ d
+  -- A halt from here on rolls the meter back.
+  rcases keepReads_eq_ok h with h | ⟨e, rfl⟩
+  rotate_left
+  · exact paysSlots_exceptionalHalt _ _ _
+  -- The refusal throws, which the halt above covers.
+  split at h
+  rotate_left
+  · simp [throw, throwThe, MonadExceptOf.throw, bind, Except.bind] at h
   obtain ⟨e2, h2, h⟩ := Base.bind_ok_iff.mp h
-  -- The pop, the access, the charge and the read keep the surplus, the message and the state.
-  have pre := (((surplusKept_popWord h1).trans
-    (surplusKept_accessAddress e1 (toAddressMasked w))).trans (surplusKept_chargeGas h2)).trans
+  -- The pop, the check, the access, the charge and the read keep the surplus.
+  have pre := ((((surplusKept_popWord h1).trans p1).trans
+    (surplusKept_accessAddress e1' (toAddressMasked w))).trans (surplusKept_chargeGas h2)).trans
       (surplusKept_recordAccountRead _ (toAddressMasked w))
-  have c2 : e2.state = evm.state ∧ e2.message = evm.message := by
-    obtain ⟨_, hg⟩ := accessAddress_snd e1 (toAddressMasked w)
-    rw [(chargeGas_sameContext h2).state, (chargeGas_sameContext h2).message, hg]
-    exact ⟨(popWord_sameContext h1).state, (popWord_sameContext h1).message⟩
   have kept : ∀ e : Evm fork StateGasMeter, SurplusKept e (advance e) := fun _ => ⟨rfl, le_rfl⟩
   rcases keepReads_eq_ok h with h | ⟨e, rfl⟩
-  · obtain ⟨valid, hvalid, h⟩ := Base.bind_ok_iff.mp h
+  · obtain ⟨valid, -, h⟩ := Base.bind_ok_iff.mp h
     split at h
     · obtain ⟨e3, h3, h⟩ := Base.bind_ok_iff.mp h
       cases h
       exact paysSlots_of_surplusKept running ((pre.trans (surplusKept_pushWord h3)).trans (kept _))
-    rename_i hv
-    have hvt : valid = true := by simpa using hv
-    subst hvt
     obtain ⟨e4, h4, h⟩ := Base.bind_ok_iff.mp h
-    have c4 := chargeGas_sameContext h4
     have p4 := (pre.trans (surplusKept_chargeGas h4)).trans
       (surplusKept_recordAccountRead _ e4.message.currentTarget)
+    -- The record of the pending code hash changes no account and no slot.
+    have pending : ∀ (e : Evm fork StateGasMeter) (a : Address) (codeHash : Base.Hash32),
+        SurplusKept e { e with state := e.state.setPendingCode a codeHash } :=
+      fun _ _ _ => ⟨rfl, le_of_eq rfl⟩
     split at h
     · obtain ⟨e7, h7, h⟩ := Base.bind_ok_iff.mp h
-      obtain ⟨st, hst, h⟩ := Base.bind_ok_iff.mp h
-      obtain ⟨e8, h8, h⟩ := Base.bind_ok_iff.mp h
-      cases h8
       obtain ⟨e6, h6, h⟩ := Base.bind_ok_iff.mp h
       cases h
-      have c7 := chargeGas_sameContext h7
-      have p7 := p4.trans (surplusKept_chargeGas h7)
-      -- The current account has a nonce or code, and the adopted code hash is not empty.
-      have hcode' : HasNonceOrCode e7.state e4.message.currentTarget := by
-        rw [c7.state]
-        simp only [recordAccountRead, c4.state, c4.message, c2.1, c2.2]
-        exact hcode
-      have hne := (validSource_eq_true hvalid).1
-      rw [← c4.state] at hne
-      refine paysSlots_of_surplusKept running
-        ((?_ : SurplusKept evm { e7 with state := st }).trans
-          ((surplusKept_pushWord h6).trans (kept _)))
-      have hst' := Base.mapError_ok_iff.mp hst
-      refine ⟨p7.1, p7.2.trans (slotSurplus_le_of rfl ?_
-        (stuckFreshSlots_subset_of_keeps fun _ _ hne' => keepsStuck_adoptCode hst' ?_))⟩
-      · dsimp only
-        rw [nonceOrCodeFreshSlots_adoptCode hcode' hne hst']
-      · intro heq
-        apply hne'
-        rw [c7.message, heq]
-        rfl
-    · obtain ⟨e8, h8, h⟩ := Base.bind_ok_iff.mp h
-      cases h8
+      exact paysSlots_of_surplusKept running ((((p4.trans (surplusKept_chargeGas h7)).trans
+        (pending _ _ _)).trans (surplusKept_pushWord h6)).trans (kept _))
+    · obtain ⟨e7, h7, h⟩ := Base.bind_ok_iff.mp h
+      cases h7
       obtain ⟨e6, h6, h⟩ := Base.bind_ok_iff.mp h
       cases h
-      exact paysSlots_of_surplusKept running ((p4.trans (surplusKept_pushWord h6)).trans (kept _))
+      exact paysSlots_of_surplusKept running
+        (((p4.trans (pending _ _ _)).trans (surplusKept_pushWord h6)).trans (kept _))
   · exact paysSlots_exceptionalHalt _ _ _
 
 /-! ## APPROVE -/
@@ -719,7 +715,7 @@ theorem paysSlots_instruction (hfork : .glamsterdam ≤ fork) {op : Op}
   rotate_left
   · cases op <;> simp only [setcodefromOpStep, Option.some.injEq, reduceCtorEq] at hf
     subst hf
-    exact paysSlots_setcodefromStep running hcode h
+    exact paysSlots_setcodefromStep running h
   -- APPROVE pays for the keyed-nonce slots that it writes.
   by_cases hop : op = .approve
   · subst hop

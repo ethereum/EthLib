@@ -115,10 +115,12 @@ theorem executeFrame_escrow (hfork : .glamsterdam ≤ fork) {index : Nat} {frame
     -- A frame that succeeds takes the approval context of its call.
     · rename_i hnone
       cases h
-      refine ⟨?_, by simp only at hpar ⊢; rw [hpar, hrel.2, v2.2]⟩
+      refine ⟨?_, by
+        simp only at hpar ⊢
+        rw [TransactionState.parent_writePendingCode, hpar, hrel.2, v2.2]⟩
       have h1 := hok (Option.isNone_iff_eq_none.mp hnone)
       dsimp only at h1 hst ⊢
-      rw [h1, hrel.1, hst, v2.1]
+      rw [TransactionState.supply_writePendingCode, h1, hrel.1, hst, v2.1]
     -- A frame that fails keeps the approval context of the loop.
     · rename_i hsome
       cases h

@@ -45,13 +45,15 @@ inductive MessageCallBurns [LawfulGasMeter Meter] (chainId : Nat) (message : Mes
         .ok first) (target : message.target = none)
       (run : RunBurns fork Meter (.create first.message first.state first.substate first.meter)
         evm log) :
-      MessageCallBurns chainId message state substate auths paid evm.state log
+      MessageCallBurns chainId message state substate auths paid
+        (if evm.error.isSome then evm.state else evm.state.writePendingCode fork) log
   | call {first : FirstFrame fork Meter} {evm : Evm fork Meter} {log : BurnLog} {target : Address}
       (preparation : prepareFirstFrame (Meter := Meter) chainId message state substate auths paid =
         .ok first) (selected : message.target = some target)
       (run : RunBurns fork Meter (.call first.message first.state first.substate first.meter)
         evm log) :
-      MessageCallBurns chainId message state substate auths paid evm.state log
+      MessageCallBurns chainId message state substate auths paid
+        (if evm.error.isSome then evm.state else evm.state.writePendingCode fork) log
 
 /-- The supply after a certified message call plus the total of its log is the supply before.
 
@@ -69,11 +71,19 @@ theorem MessageCallBurns.supply [LawfulGasMeter Meter] {chainId : Nat} {message 
   cases h with
   | halt => rfl
   | create preparation _ run =>
-    refine (run.supply ?_).trans (supply_prepareFirstFrame preparation)
-    simpa only [BurnStart.message, txEnv_prepareFirstFrame preparation] using hp
+    have hs := run.supply (by
+      simpa only [BurnStart.message, txEnv_prepareFirstFrame preparation] using hp)
+    refine Eq.trans ?_ (hs.trans (supply_prepareFirstFrame preparation))
+    split
+    · rfl
+    · rw [State.TransactionState.supply_writePendingCode]
   | call preparation _ run =>
-    refine (run.supply ?_).trans (supply_prepareFirstFrame preparation)
-    simpa only [BurnStart.message, txEnv_prepareFirstFrame preparation] using hp
+    have hs := run.supply (by
+      simpa only [BurnStart.message, txEnv_prepareFirstFrame preparation] using hp)
+    refine Eq.trans ?_ (hs.trans (supply_prepareFirstFrame preparation))
+    split
+    · rfl
+    · rw [State.TransactionState.supply_writePendingCode]
 
 /-- From Glamsterdam, a certified message call burns nothing. -/
 theorem MessageCallBurns.total_eq_zero_of_glamsterdam [LawfulGasMeter Meter] {chainId : Nat}

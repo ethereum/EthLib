@@ -120,7 +120,8 @@ private theorem set_tail (hfork : .shapella ≤ fork)
       (∀ other slot, other ≠ message.currentTarget ∨ slot ≠ U256.toBeBytes (add 8191#256 idx) →
         evm.state.getStorage other slot = state.getStorage other slot) ∧
       (∀ other, evm.state.getAccountOptional other = state.getAccountOptional other) ∧
-      (∀ codeHash, evm.state.getCode codeHash = state.getCode codeHash) := by
+      (∀ codeHash, evm.state.getCode codeHash = state.getCode codeHash) ∧
+      evm.state.pendingCode = state.pendingCode := by
   have hscale := one_le_storageGasScale fork
   evm_step [CODE, CODE_NUMBER]
   evm_step [CODE, CODE_NUMBER]
@@ -128,8 +129,9 @@ private theorem set_tail (hfork : .shapella ≤ fork)
   evm_step [CODE, CODE_NUMBER]
   evm_step [CODE, CODE_NUMBER]
   -- In a frame transaction, the write also records its frame, which the rest of the run ignores.
-  obtain ⟨s', hs', ho', -, ha', hc', -, h'⟩ := sstore_of_accountG_frame (code := CODE) (pc := 95)
-    (gas := gas - 14) (rest := []) (key := add 8191#256 idx) (new := loadWord message.data 0 32)
+  obtain ⟨s', hs', ho', -, ha', hc', -, hp', h'⟩ := sstore_of_accountG_frame (code := CODE)
+    (pc := 95) (gas := gas - 14) (rest := []) (key := add 8191#256 idx)
+    (new := loadWord message.data 0 32)
     (Nat.le_trans (by decide) hfork) (by evm_code [CODE, CODE_NUMBER])
     (by evm_code [CODE, CODE_NUMBER]) hstatic rfl (by simp only [CALL_STIPEND]; omega)
     (Nat.le_trans (sstoreTotalCost_le (Nat.le_trans (by decide) hfork) _ _ _ _)
@@ -140,7 +142,75 @@ private theorem set_tail (hfork : .shapella ≤ fork)
     (by evm_code [CODE, CODE_NUMBER])) (fun _ h => h) ?_
   rintro evm ⟨-, herr, hout, -, hst, -⟩
   exact ⟨by simpa using herr, hout, by rw [hst, hs']; rfl, fun o k h => by rw [hst, ho' o k h],
-    fun o => by rw [hst, ha'], fun c => by rw [hst, hc']⟩
+    fun o => by rw [hst, ha'], fun c => by rw [hst, hc'], by rw [hst, hp']⟩
+
+/-- A call from the system address sets a root, and keeps the pending code hashes. -/
+private theorem spec_set_pending (hfork : .shapella ≤ fork)
+    -- The frame may change the state.
+    (hcaller : message.caller = SYSTEM_ADDRESS) (hstatic : message.isStatic = false)
+    -- The frame is not pure: a proof frame halts on CALLER, by EIP-8141.
+    (hpure : message.txEnv.pure = false)
+    -- The account of the contract exists.
+    (hacc : (state.getAccountOptional message.currentTarget).isSome = true)
+    -- The conservative one-counter budget is 50,000 gas before Glamsterdam and 250,000 from it.
+    (hgas : 50000 * storageGasScale fork ≤ gas) :
+    -- From Glamsterdam, this one-counter frame is a model for the proof, not the meter of EIP-8037.
+    Spec fork (At CODE message 0 [] .empty gas state substate returnData) fun evm =>
+      -- The frame stops with no error and no output.
+      evm.error = none ∧ evm.output = .empty ∧
+      -- The storage of the contract is then the storage after the timestamp and the input are set.
+      --
+      -- It keeps the storage of every other account, the accounts and the codes.
+      WritesStorage message.currentTarget
+        (setRoot message.blockEnv.timestamp message.data (storageOf state message.currentTarget))
+        state evm.state ∧
+      evm.state.pendingCode = state.pendingCode := by
+  have hscale := one_le_storageGasScale fork
+  evm_step [CODE, CODE_NUMBER]
+  rw [hcaller, toU256_SYSTEM_ADDRESS]
+  evm_step [CODE, CODE_NUMBER]
+  evm_step [CODE, CODE_NUMBER]
+  evm_step [CODE, CODE_NUMBER]
+  evm_step [CODE, CODE_NUMBER]
+  evm_step [CODE, CODE_NUMBER]
+  evm_step [CODE, CODE_NUMBER]
+  evm_step [CODE, CODE_NUMBER]
+  evm_step [CODE, CODE_NUMBER]
+  evm_step [CODE, CODE_NUMBER]
+  evm_step [CODE, CODE_NUMBER]
+  have hberlin : Fork.berlin ≤ fork := Nat.le_trans (by decide) hfork
+  -- In a frame transaction, the write also records its frame, which the rest of the run ignores.
+  obtain ⟨s1, hs1, ho1, -, ha1, hc1, -, hp1, h1⟩ := sstore_of_accountG_frame (code := CODE)
+    (pc := 86) (gas := gas - 37) (rest := [mod message.blockEnv.timestamp 8191#256])
+    (key := mod message.blockEnv.timestamp 8191#256) (new := message.blockEnv.timestamp)
+    hberlin (by evm_code [CODE, CODE_NUMBER]) (by evm_code [CODE, CODE_NUMBER]) hstatic rfl
+    (by simp only [CALL_STIPEND]; omega)
+    (Nat.le_trans (sstoreTotalCost_le hberlin _ _ _ _)
+      (by omega)) hacc
+  refine Triple.seq h1.toHoare (Triple.exists_pre fun _ =>
+    Triple.pure_pre fun _ => Triple.pure_pre fun _ => ?_)
+  refine Spec.consequence (set_tail hfork hstatic (by rw [ha1]; exact hacc)
+    (Nat.le_trans (by omega)
+      (Nat.sub_le_sub_left (sstoreTotalCost_le hberlin _ _ _ _) _)) _) (fun _ h => h) ?_
+  rintro evm ⟨herr, hout, hs2, ho2, ha2, hc2, hp2⟩
+  rw [mod_eq_timestampSlot] at hs1 ho1 hs2 ho2
+  rw [add_timestampSlot] at hs2 ho2
+  refine ⟨herr, hout, show WritesStorage _ _ _ _ from ⟨fun slot => ?_,
+    fun o k h => by rw [ho2 o k (.inl h), ho1 o k (.inl h)], fun o => by rw [ha2, ha1],
+    fun c => by rw [hc2, hc1]⟩, by rw [hp2, hp1]⟩
+  unfold storageOf setRoot
+  by_cases h1 : slot = timestampSlot message.blockEnv.timestamp
+  · subst h1
+    simp only [eq_self, ite_true]
+    rw [ho2 _ _ (.inr fun e => timestampSlot_ne_rootSlot _ (U256.toBeBytes_inj e)), hs1]
+  · simp only [h1, ite_false]
+    by_cases h2 : slot = rootSlot message.blockEnv.timestamp
+    · subst h2
+      simp only [eq_self, ite_true]
+      exact hs2
+    · simp only [h2, ite_false]
+      rw [ho2 _ _ (.inr fun e => h2 (U256.toBeBytes_inj e)),
+        ho1 _ _ (.inr fun e => h1 (U256.toBeBytes_inj e))]
 
 /-- A call from the system address sets a root, as EIP-4788 describes.
 
@@ -163,53 +233,9 @@ theorem spec_set (hfork : .shapella ≤ fork)
       -- It keeps the storage of every other account, the accounts and the codes.
       WritesStorage message.currentTarget
         (setRoot message.blockEnv.timestamp message.data (storageOf state message.currentTarget))
-        state evm.state := by
-  have hscale := one_le_storageGasScale fork
-  evm_step [CODE, CODE_NUMBER]
-  rw [hcaller, toU256_SYSTEM_ADDRESS]
-  evm_step [CODE, CODE_NUMBER]
-  evm_step [CODE, CODE_NUMBER]
-  evm_step [CODE, CODE_NUMBER]
-  evm_step [CODE, CODE_NUMBER]
-  evm_step [CODE, CODE_NUMBER]
-  evm_step [CODE, CODE_NUMBER]
-  evm_step [CODE, CODE_NUMBER]
-  evm_step [CODE, CODE_NUMBER]
-  evm_step [CODE, CODE_NUMBER]
-  evm_step [CODE, CODE_NUMBER]
-  have hberlin : Fork.berlin ≤ fork := Nat.le_trans (by decide) hfork
-  -- In a frame transaction, the write also records its frame, which the rest of the run ignores.
-  obtain ⟨s1, hs1, ho1, -, ha1, hc1, -, h1⟩ := sstore_of_accountG_frame (code := CODE) (pc := 86)
-    (gas := gas - 37) (rest := [mod message.blockEnv.timestamp 8191#256])
-    (key := mod message.blockEnv.timestamp 8191#256) (new := message.blockEnv.timestamp)
-    hberlin (by evm_code [CODE, CODE_NUMBER]) (by evm_code [CODE, CODE_NUMBER]) hstatic rfl
-    (by simp only [CALL_STIPEND]; omega)
-    (Nat.le_trans (sstoreTotalCost_le hberlin _ _ _ _)
-      (by omega)) hacc
-  refine Triple.seq h1.toHoare (Triple.exists_pre fun _ =>
-    Triple.pure_pre fun _ => Triple.pure_pre fun _ => ?_)
-  refine Spec.consequence (set_tail hfork hstatic (by rw [ha1]; exact hacc)
-    (Nat.le_trans (by omega)
-      (Nat.sub_le_sub_left (sstoreTotalCost_le hberlin _ _ _ _) _)) _) (fun _ h => h) ?_
-  rintro evm ⟨herr, hout, hs2, ho2, ha2, hc2⟩
-  rw [mod_eq_timestampSlot] at hs1 ho1 hs2 ho2
-  rw [add_timestampSlot] at hs2 ho2
-  refine ⟨herr, hout, show WritesStorage _ _ _ _ from ⟨fun slot => ?_,
-    fun o k h => by rw [ho2 o k (.inl h), ho1 o k (.inl h)], fun o => by rw [ha2, ha1],
-    fun c => by rw [hc2, hc1]⟩⟩
-  unfold storageOf setRoot
-  by_cases h1 : slot = timestampSlot message.blockEnv.timestamp
-  · subst h1
-    simp only [eq_self, ite_true]
-    rw [ho2 _ _ (.inr fun e => timestampSlot_ne_rootSlot _ (U256.toBeBytes_inj e)), hs1]
-  · simp only [h1, ite_false]
-    by_cases h2 : slot = rootSlot message.blockEnv.timestamp
-    · subst h2
-      simp only [eq_self, ite_true]
-      exact hs2
-    · simp only [h2, ite_false]
-      rw [ho2 _ _ (.inr fun e => h2 (U256.toBeBytes_inj e)),
-        ho1 _ _ (.inr fun e => h1 (U256.toBeBytes_inj e))]
+        state evm.state :=
+  Spec.consequence (spec_set_pending hfork hcaller hstatic hpure hacc hgas) (fun _ h => h)
+    fun _ ⟨herr, hout, hw, _⟩ => ⟨herr, hout, hw⟩
 
 /-! ## A call that gets a root -/
 
@@ -432,8 +458,10 @@ theorem systemCall_set {env : BlockEnvironment fork} {block : State.BlockState} 
     fun message _ _ hcaller htarget hstatic henv hdata hpure hgas hacc _ => by
       subst henv hdata
       rw [← htarget]
-      exact spec_set (Nat.le_trans (by decide) hfork) hcaller hstatic hpure (htarget ▸ hacc)
-        (by rw [hgas]; have := storageGasScale_le fork; simp only [SYSTEM_TRANSACTION_GAS]; omega)
+      exact Spec.consequence (spec_set_pending (Nat.le_trans (by decide) hfork) hcaller hstatic
+        hpure (htarget ▸ hacc)
+        (by rw [hgas]; have := storageGasScale_le fork; simp only [SYSTEM_TRANSACTION_GAS]; omega))
+        (fun _ h => h) fun _ ⟨herr, hout, hw, hp⟩ => ⟨herr, hout, hw, fun _ => hp⟩
 
 /-- With no beacon roots code, the beacon roots call records its address and changes no block state.
 

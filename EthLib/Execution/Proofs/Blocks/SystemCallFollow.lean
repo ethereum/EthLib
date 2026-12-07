@@ -4,6 +4,7 @@ public import EthLib.Execution.Proofs.Transactions.Unfold
 public import EthLib.Execution.Proofs.Blocks.AccessListFollow
 public import EthLib.Execution.Proofs.Blocks.SystemCall.Contract
 public import EthLib.Execution.Proofs.Evm.Call.Rebuild
+public import EthLib.Execution.Proofs.Transactions.Rebuild
 public import EthLib.Execution.Proofs.Blocks.Unfold
 
 /-!
@@ -35,55 +36,6 @@ theorem _root_.EthLib.Execution.Evm.RebuildEnd.followable {pre : State} {block :
     fun _ _ hslot => valid.getStorage_of_slot_eq_none (valid.wipes_zero kept hwipes) hslot,
     fun _ _ code _ hread => valid.code _ code hread⟩
 
-/-- Preparing the first frame of a system message keeps the rebuild property and moves no value.
-
-If the frame runs code, its target has a nonce or code. -/
-private theorem prepareFirstFrame_systemMessage {fork : Fork} {Meter : Type} [GasMeter Meter]
-    {env : BlockEnvironment fork} {block : BlockState} {target : Address} {data : ByteArray}
-    {first : FirstFrame fork Meter} (valid : RebuildState fork block (.ofBlock block))
-    -- A system call runs one message with zero value and no authorization.
-    (h : prepareFirstFrame (Meter := Meter) env.chainId.toNat (systemMessage env target data)
-      (.ofBlock block) (systemSubstate env target) [] ∅ = .ok first) :
-    RebuildState fork block first.state ∧
-      first.message.shouldTransferValue = false ∧
-      (first.message.code.size ≠ 0 → HasNonceOrCode first.state first.message.currentTarget) := by
-  obtain ⟨done, hdone, s0, _, code, hread, -, hcode, hframe⟩ :=
-    prepareFirstFrame_call_eq_ok (target := target) rfl h
-  -- A system call applies no authorization and moves no ether, so it starts from the block.
-  have hs0 : s0 = .ofBlock block := by
-    simp only [systemMessage, applyAuthorizations, List.foldlM_nil] at hdone
-    cases hdone
-    simpa [systemMessage] using hread
-  subst hs0
-  let s1 := (TransactionState.ofBlock block).recordAccountRead target
-  have hs1_sw : SameWrites s1 (.ofBlock block) := SameWrites.recordAccountRead _ _
-  have hs1_p : s1.parent = (TransactionState.ofBlock block).parent := rfl
-  have vs1 : RebuildState fork block s1 := valid.of_sameWrites hs1_sw hs1_p rfl
-  have hhash_of_nonempty : code ≠ .empty → (s1.getAccount target).codeHash ≠ EMPTY_CODE_HASH := by
-    intro hne hh
-    rw [hh] at hcode
-    simp only [TransactionState.getCode, ↓reduceIte, Except.ok.injEq] at hcode
-    exact hne hcode.symm
-  rcases hframe with ⟨-, rfl⟩ | ⟨delegate, _, _, hdel, -, -, rfl⟩
-  · -- With no delegation, the target has code whenever the frame runs nonempty bytecode.
-    refine ⟨vs1, rfl, fun hsize => .inr (hhash_of_nonempty ?_)⟩
-    intro hempty
-    rw [hempty] at hsize
-    exact hsize rfl
-  · have hcode_ne : code ≠ .empty := by
-      intro hempty
-      rw [hempty, delegatedAddress_empty, ite_self] at hdel
-      cases hdel
-    -- When the frame follows a delegation indicator, its target has code.
-    have hs1_nc : HasNonceOrCode s1 target := .inr (hhash_of_nonempty hcode_ne)
-    let s2 := s1.recordAccountRead delegate
-    have hs2_sw : SameWrites s2 s1 := SameWrites.recordAccountRead _ _
-    have hs2_p : s2.parent = s1.parent := rfl
-    have vs2 : RebuildState fork block s2 := vs1.of_sameWrites hs2_sw hs2_p rfl
-    have hs2_nc : HasNonceOrCode s2 target :=
-      (SameWrites.keepsNonceOrCode hs2_sw hs2_p).2 target hs1_nc
-    exact ⟨vs2, rfl, fun _ => hs2_nc⟩
-
 /-- From Spurious Dragon, running a system message keeps the rebuild property. -/
 private theorem processMessageCall_systemMessage {fork : Fork} {Meter : Type} [GasMeter Meter]
     -- From Spurious Dragon, a created account starts at nonce 1, so it may hold storage.
@@ -95,34 +47,11 @@ private theorem processMessageCall_systemMessage {fork : Fork} {Meter : Type} [G
     (delegations : DelegationsHaveNonce fork (.ofBlock block))
     (h : processMessageCall (Meter := Meter) env.chainId.toNat (systemMessage env target data)
       (.ofBlock block) (systemSubstate env target) = .ok out) :
-    RebuildState fork block out.state := by
-  have v0 := RebuildState.ofBlock code delegations
-  rw [processMessageCall_unfold] at h
-  rcases hprep : prepareFirstFrame (Meter := Meter) env.chainId.toNat
-      (systemMessage env target data) (.ofBlock block) (systemSubstate env target) [] ∅
-    with ⟨e, read⟩ | first
-  · rw [hprep] at h
-    dsimp only at h
-    split at h
-    · cases h
-    · cases h
-      exact v0.of_sameWrites (SameWrites.withReadsOf _ _) rfl rfl
-  · rw [hprep] at h
-    obtain ⟨vfirst, -, hcode⟩ := prepareFirstFrame_systemMessage v0 hprep
-    have htarget : (systemMessage env target data).target = some target := rfl
-    rw [htarget] at h
-    dsimp only at h
-    obtain ⟨ended, hended, hpure⟩ := bind_ok_iff.mp h
-    cases hpure
-    obtain ⟨vended, -⟩ := processMessage_rebuildState hfork vfirst hcode
-      (fun _ hv => by rw [txEnv_prepareFirstFrame hprep] at hv; cases hv) hended
-    have hframe_state : ∀ {r t}, (CallOutput.ofFrame ended.val r t).state = ended.val.state := by
-      intro r t
-      unfold CallOutput.ofFrame
-      dsimp only
-      split <;> rfl
-    rw [hframe_state]
-    exact vended
+    RebuildState fork block out.state :=
+  -- A system message is a call to its target, with no authorization and no frame transaction.
+  processMessageCall_rebuildState hfork (fun _ _ hmem => absurd hmem List.not_mem_nil)
+    (fun _ => rfl) (RebuildState.ofBlock code delegations)
+    (fun _ h => by cases h; rfl) (fun _ h => by simp [systemMessage] at h) h
 
 /-- From Spurious Dragon, a system call keeps the rebuild property of its block state.
 
