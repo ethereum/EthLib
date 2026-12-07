@@ -3917,7 +3917,7 @@ private theorem intervalGain_index_bound {g x y : ForkedBeaconState preset}
     (shared : Run config checks g x) (tail : Run config checks x y)
     (genesis : Genesis (config := config) (checks := checks) g)
     (delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
-    (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat) (early : y.fork < .glamsterdam)
+    (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
     (i : Nat) (w : Validator) (after : y.state.validators.data[i]? = some w)
     (recent : isActiveValidator w (getCurrentEpoch y.state) = true ∨
       isActiveValidator w (getPreviousEpoch y.state) = true) :
@@ -3937,7 +3937,7 @@ private theorem intervalGain_index_bound {g x y : ForkedBeaconState preset}
   | none =>
     have absent : x.state.validators.data.size ≤ i := by
       simpa using (Array.getElem?_eq_none_iff.mp before)
-    have bound := joining_growth_from_admission shared tail genesis early delay i absent
+    have bound := joining_growth_from_admission shared tail genesis delay i absent
     simpa only [Option.map_none, Option.getD_none, Bool.false_eq_true, ↓reduceIte,
       Nat.sub_zero, Nat.zero_add] using bound
   | some v =>
@@ -4129,7 +4129,7 @@ private theorem intervalGain_path_bound {g x y : ForkedBeaconState preset}
   apply Finset.sum_le_sum
   intro i member
   obtain ⟨w, found, recent⟩ := (Finset.mem_filter.mp member).2
-  exact intervalGain_index_bound shared tail genesis delay twoSlots early i w found recent
+  exact intervalGain_index_bound shared tail genesis delay twoSlots i w found recent
 
 private theorem intervalGain_excess_sum (x : ForkedBeaconState preset)
     (indexable : x.state.RegistryIndexable) :

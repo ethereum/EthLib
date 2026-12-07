@@ -657,6 +657,41 @@ theorem foldlM_onboardDeposit {validatorKeys : List BLSPubkey} :
       simp only [builderBalanceSum] at bound ⊢
       omega
 
+/-- A fold of the onboarding keeps the queue it starts with, then a sublist of the deposits. -/
+theorem foldlM_onboardDeposit_sublist {validatorKeys : List BLSPubkey} :
+    ∀ {deposits : List PendingDeposit} {state after : BeaconState preset .glamsterdam}
+      {kept kept' : Array PendingDeposit},
+      deposits.foldlM (onboardDeposit config checks validatorKeys) (state, kept) =
+          .ok (after, kept') →
+      ∃ stayed, kept'.toList = kept.toList ++ stayed ∧ List.Sublist stayed deposits := by
+  intro deposits
+  induction deposits with
+  | nil =>
+    intro state after kept kept' folded
+    cases folded
+    exact ⟨[], by simp, List.Sublist.slnil⟩
+  | cons deposit rest ih =>
+    intro state after kept kept' folded
+    rw [List.foldlM_cons] at folded
+    obtain ⟨⟨middle, middleKept⟩, step, folded⟩ := bind_ok_iff.mp folded
+    obtain ⟨stayed, eq, sub⟩ := ih folded
+    -- A deposit either stays at the end of the queue or leaves it.
+    rcases onboardDeposit_cases step with ⟨-, rfl⟩ | ⟨rfl, -⟩ | ⟨-, rfl, -⟩
+    · exact ⟨deposit :: stayed, by simpa using eq, sub.cons_cons deposit⟩
+    all_goals exact ⟨stayed, eq, sub.cons deposit⟩
+
+/-- The onboarding keeps a sublist of the pending deposits, in their order. -/
+theorem onboardBuildersFromPendingDeposits_sublist {state after : BeaconState preset .glamsterdam}
+    (computed : onboardBuildersFromPendingDeposits config checks state = .ok after) :
+    List.Sublist (after.pendingDeposits (by decide)).data.toList
+      (state.pendingDeposits (by decide)).data.toList := by
+  unfold onboardBuildersFromPendingDeposits at computed
+  obtain ⟨⟨folded, kept⟩, foldedOk, rest⟩ := bind_ok_iff.mp computed
+  cases rest
+  rw [← Array.foldlM_toList] at foldedOk
+  obtain ⟨stayed, eq, sub⟩ := foldlM_onboardDeposit_sublist foldedOk
+  simpa [eq] using sub
+
 /-- The onboarding changes only the builders and the queue of pending deposits.
 
 The builder balances and the queue together hold at most the value they held before. -/
@@ -711,6 +746,35 @@ theorem upgradeToGloas_spec {pre : BeaconState preset .fusaka}
       after.forkVersions =
         ⟨pre.forkVersions.currentVersion, config.GLOAS_FORK_VERSION, getCurrentEpoch pre⟩ :=
   (upgradeToGloas_frame_spec computed).2
+
+/-- The upgrade of a Fulu state keeps its slot, its queue of consolidations and its deposit carry.
+
+Onboarding the builders changes only the builders and the queue of pending deposits. -/
+theorem upgradeToGloas_kept {pre : BeaconState preset .fusaka}
+    {after : BeaconState preset .glamsterdam}
+    (computed : upgradeToGloas config checks pre = .ok after) :
+    after.slot = pre.slot ∧
+      (after.pendingConsolidations (by decide)).data =
+        (pre.pendingConsolidations (by decide)).data ∧
+      after.depositBalanceToConsume (by decide) = pre.depositBalanceToConsume (by decide) := by
+  unfold upgradeToGloas at computed
+  obtain ⟨root, -, rest⟩ := bind_ok_iff.mp computed
+  obtain ⟨window, -, onboarded⟩ := bind_ok_iff.mp rest
+  obtain ⟨⟨builders, pending, rfl⟩, -⟩ := onboardBuildersFromPendingDeposits_spec onboarded
+  exact ⟨rfl, rfl, rfl⟩
+
+/-- The upgrade of a Fulu state keeps a sublist of its pending deposits, in their order.
+
+The deposits that leave the queue fund a builder, top one up, or are dropped. -/
+theorem upgradeToGloas_pendingDeposits_sublist {pre : BeaconState preset .fusaka}
+    {after : BeaconState preset .glamsterdam}
+    (computed : upgradeToGloas config checks pre = .ok after) :
+    List.Sublist (after.pendingDeposits (by decide)).data.toList
+      (pre.pendingDeposits (by decide)).data.toList := by
+  unfold upgradeToGloas at computed
+  obtain ⟨root, -, rest⟩ := bind_ok_iff.mp computed
+  obtain ⟨window, -, onboarded⟩ := bind_ok_iff.mp rest
+  exact onboardBuildersFromPendingDeposits_sublist onboarded
 
 /-- The upgrade to Gloas starts with no pending payment and no pending withdrawal of a builder.
 

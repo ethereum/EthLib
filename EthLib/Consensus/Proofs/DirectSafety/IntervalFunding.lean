@@ -2882,7 +2882,7 @@ private theorem coverage_block {fork : Fork} {s : BeaconState preset fork}
 
 private theorem coverage_upgrade_kept {s : ForkedBeaconState preset}
     {next : {t : ForkedBeaconState preset // s.fork < t.fork}}
-    (ok : upgradeNext config checks s = .ok next) (early : next.val.fork < .glamsterdam)
+    (ok : upgradeNext config checks s = .ok next)
     (notElectra : s.fork ≠ .dencun) : BalanceChain s next.val [] := by
   have same (s t : ForkedBeaconState preset) (h : t.state.balances.data = s.state.balances.data) :
       BalanceChain s t [] := by
@@ -2900,13 +2900,14 @@ private theorem coverage_upgrade_kept {s : ForkedBeaconState preset}
   · exact False.elim (notElectra rfl)
   · obtain ⟨_, upgraded, rfl⟩ := ok
     exact same _ _ (upgradeToFulu_spec upgraded).2.1
-  · obtain ⟨_, _, rfl⟩ := ok
-    exact False.elim (Nat.lt_irrefl _ early)
-  · obtain ⟨_, _, rfl⟩ := ok
-    exact False.elim ((by decide : ¬Fork.hegota < Fork.glamsterdam) early)
+  · obtain ⟨_, upgraded, rfl⟩ := ok
+    exact same _ _ (upgradeToGloas_spec upgraded).2.1
+  · obtain ⟨_, upgraded, rfl⟩ := ok
+    obtain rfl := upgradeToHeze_ok_iff.mp upgraded
+    exact same _ _ rfl
 
 private theorem coverage_upgrades {s t : ForkedBeaconState preset}
-    (ok : processUpgrades config checks s = .ok t) (early : t.fork < .glamsterdam)
+    (ok : processUpgrades config checks s = .ok t)
     {events : List (BalanceEvent preset)}
     (replayed : upgradeBalanceReplay (config := config) (checks := checks) s = .ok events) :
     BalanceChain s t events := by
@@ -2927,7 +2928,7 @@ private theorem coverage_upgrades {s t : ForkedBeaconState preset}
       else pure tail) = .ok events at replayed
     simp only [bind_ok_iff] at replayed
     obtain ⟨tail, tailOk, last⟩ := replayed
-    have covered := ih next rest early tailOk
+    have covered := ih next rest tailOk
     by_cases crossing : s.fork = .dencun
     · obtain ⟨fork, state⟩ := s
       dsimp only at crossing
@@ -2944,8 +2945,7 @@ private theorem coverage_upgrades {s t : ForkedBeaconState preset}
     · simp only [crossing, ↓reduceIte, pure, Except.pure, Except.ok.injEq] at last
       subst events
       simpa only [List.nil_append] using balanceChain_append
-        (coverage_upgrade_kept nextOk
-          (Nat.lt_of_le_of_lt (processUpgrades_fork_le rest) early) crossing) covered
+        (coverage_upgrade_kept nextOk crossing) covered
   | case2 s due =>
     cases ok
     rw [upgradeBalanceReplay] at replayed
@@ -3003,7 +3003,7 @@ private theorem step_balanceChain {x y : ForkedBeaconState preset}
     obtain ⟨_, cachedEq⟩ := processSlot_ok cachedOk
     have path : (Step.slot ok).balancePath = [x, ⟨x.fork, advanced⟩, y] := by
       simp [Step.balancePath, advanceOk, Except.toOption]
-    have crossed := coverage_upgrades upgrades early crossingOk
+    have crossed := coverage_upgrades upgrades crossingOk
     rcases split with ⟨kept, rfl⟩ | ⟨middle, -, recorded, recordOk, -, -, balances, rfl, _⟩
     · exact ⟨_, [], _, .inr path, rfl, balanceChain_same (by rw [kept, cachedEq]),
         crossed, fun _ => upgradeBalanceReplay_crossing crossingOk⟩
@@ -5013,7 +5013,7 @@ private theorem funding_step_capacity_rate {x y : ForkedBeaconState preset}
     obtain ⟨advanced, advanceOk, upgrades⟩ := bind_ok_iff.mp ok
     obtain ⟨crossings, crossingOk, _⟩ := upgradeBalanceReplay_bounded upgrades
     have crossingZero := funding_upgrade_credit crossingOk
-    have carryUpgrade := depositCarry_processUpgrades upgrades early
+    have carryUpgrade := depositCarry_processUpgrades upgrades
     have slotUpgrade := processUpgrades_slot upgrades
     obtain ⟨run, advancedEq⟩ := advanceSlot_steps advanceOk
     have nextOk := run.liftedNextOk

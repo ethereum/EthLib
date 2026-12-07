@@ -136,12 +136,14 @@ private theorem funding_upgradeToElectra {s : BeaconState preset .dencun}
   congr 1
   exact propext (or_congr_right decide_eq_true_iff.symm)
 
-/-- An upgrade before Gloas does not raise the funded stake.
+/-- An upgrade does not raise the funded stake.
 
-The other upgrades keep the registry, the balances and the slot. -/
+The other upgrades keep the registry, the balances and the slot.
+
+From Fulu on they also keep the queue of consolidations. -/
 private theorem funding_slot_upgrade {s : ForkedBeaconState preset}
     {t : {t : ForkedBeaconState preset // s.fork < t.fork}}
-    (ok : upgradeNext config checks s = .ok t) (early : t.val.fork < .glamsterdam) :
+    (ok : upgradeNext config checks s = .ok t) :
     fundedStake t.val ≤ fundedStake s := by
   have slot := (upgradeFrame_upgradeNext ok).slot
   obtain ⟨fork, state⟩ := s
@@ -173,19 +175,27 @@ private theorem funding_slot_upgrade {s : ForkedBeaconState preset}
       Except.ok.injEq] at upgraded
     obtain ⟨_, _, rfl⟩ := upgraded
     exact Nat.le_refl _
-  · obtain ⟨_, _, rfl⟩ := ok
-    exact False.elim (Nat.lt_irrefl _ early)
-  · obtain ⟨_, _, rfl⟩ := ok
-    exact False.elim ((by decide : ¬Fork.hegota < Fork.glamsterdam) early)
+  -- Onboarding the builders at Gloas changes only the builders and the pending deposits.
+  · obtain ⟨_, upgraded, rfl⟩ := ok
+    obtain ⟨validators, balances, -⟩ := upgradeToGloas_spec upgraded
+    obtain ⟨slotEq, consolidations, -⟩ := upgradeToGloas_kept upgraded
+    apply Nat.le_of_eq
+    simp [fundedStake, effectiveAt, actualBalanceAt, getCurrentEpoch, validators, balances,
+      slotEq, consolidations, (by decide : Fork.pectra ≤ Fork.glamsterdam),
+      (by decide : Fork.pectra ≤ Fork.fusaka)]
+    apply congrArg List.sum
+    apply List.map_congr_left
+    intro _ _
+    congr 1
+    exact propext (or_congr_left (or_congr_right decide_eq_true_iff.symm))
+  · obtain ⟨_, upgraded, rfl⟩ := ok
+    obtain rfl := upgradeToHeze_ok_iff.mp upgraded
+    exact Nat.le_refl _
 
 private theorem funding_slot_upgrades {s t : ForkedBeaconState preset}
-    (ok : processUpgrades config checks s = .ok t)
-    (early : t.fork < .glamsterdam) : fundedStake t ≤ fundedStake s :=
-  processUpgrades_induction (property := fun u => u.fork < .glamsterdam →
-      fundedStake u ≤ fundedStake s)
-    (fun {_ post} held nextOk later =>
-      (funding_slot_upgrade nextOk later).trans (held (Nat.lt_trans post.property later)))
-    (fun _ => Nat.le_refl _) ok early
+    (ok : processUpgrades config checks s = .ok t) : fundedStake t ≤ fundedStake s :=
+  processUpgrades_induction (property := fun u => fundedStake u ≤ fundedStake s)
+    (fun held nextOk => (funding_slot_upgrade nextOk).trans held) (Nat.le_refl _) ok
 
 /-- Bounds for caching, epochs and upgrades give the funding bound of a slot. -/
 theorem funding_slot_of {x y : ForkedBeaconState preset}
@@ -220,7 +230,7 @@ theorem funding_slot_of {x y : ForkedBeaconState preset}
   obtain ⟨advanced, advanceOk, upgrades⟩ := bind_ok_iff.mp ok
   obtain ⟨crossings, crossingOk, _⟩ := upgradeBalanceReplay_bounded upgrades
   have fundedUpgrade := upgradeBound upgrades
-  have carryUpgrade := depositCarry_processUpgrades upgrades early
+  have carryUpgrade := depositCarry_processUpgrades upgrades
   change fundingCarry y = fundingCarry ⟨x.fork, advanced⟩ at carryUpgrade
   rw [carryUpgrade]
   apply (Nat.add_le_add_right fundedUpgrade _).trans
@@ -290,7 +300,7 @@ theorem funding_slot {x y : ForkedBeaconState preset}
       (events.map fundingCredit).sum := by
   apply funding_slot_of fundedStake
     (fun cachedOk => by obtain ⟨_, eq⟩ := processSlot_ok cachedOk; rw [eq]; rfl)
-    funding_slot_increment (fun upgrades => funding_slot_upgrades upgrades early)
+    funding_slot_increment (fun upgrades => funding_slot_upgrades upgrades)
     (fun cachedOk _ epochOk middle added replay => ?_) early ok events replayed
   have before : x.fork < .glamsterdam :=
     Nat.lt_of_le_of_lt (Step.slot ok).chainStep.fork_le early
