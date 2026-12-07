@@ -171,7 +171,7 @@ theorem run_slashed_exit_assigned {g x : ForkedBeaconState preset}
       (clean _ (Array.mem_of_getElem? before)) slashed).1
   · exact kept.appended delay i w (by omega) found slashed
 
-/-- A slashed validator has an assigned activation epoch. -/
+/-- From genesis, a slashed validator has an assigned activation epoch. -/
 theorem Run.slashed_activation_assigned {g x : ForkedBeaconState preset}
     (run : Run config checks g x) (genesis : Genesis (config := config) (checks := checks) g)
     (i : Nat) (v : Validator) (found : x.state.validators.data[i]? = some v)

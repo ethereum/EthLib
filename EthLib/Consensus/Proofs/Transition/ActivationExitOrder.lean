@@ -1106,7 +1106,7 @@ theorem Run.exit_activated {first last : ForkedBeaconState preset}
   intro i v found
   exact ((run.activationExitDelay genesis).2.2.2.2.2 v (Array.mem_of_getElem? found)).1
 
-/-- From genesis, a slashed validator has an assigned activation epoch that it has reached. -/
+/-- From genesis, a slashed validator has an assigned activation epoch at or before the epoch. -/
 theorem Run.slashed_activated {first last : ForkedBeaconState preset}
     (run : Run config checks first last)
     (genesis : Genesis (config := config) (checks := checks) first) :
