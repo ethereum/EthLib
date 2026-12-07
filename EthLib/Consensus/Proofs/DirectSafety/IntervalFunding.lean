@@ -225,19 +225,42 @@ def blockBalanceReplay {fork : Fork} (early : fork < .glamsterdam)
       (processSyncAggregate config checks · altair (block.body.syncAggregate altair)) pre
   else pure pre
 
-/-- From Gloas: the limits of the payload of a parent, read at its input state.
-
-Only a switch moves the balance of a validator: its balance above `MIN_ACTIVATION_BALANCE`.
-
-A switch is a consolidation request whose source is its target.
+/-- From Gloas: the replay of the payload of the parent, with one event per consolidation request.
 -/
-def parentSwitchLimits {fork : Fork} (requests : ExecutionRequests preset fork)
-    (s : BeaconState preset fork) : Except TransitionError (Nat × Nat) :=
-  pure (0, ((requests.consolidations.data.toList.filter
-    fun request => request.sourcePubkey == request.targetPubkey).map fun request =>
+def parentBalanceReplay {fork : Fork} (gloas : .glamsterdam ≤ fork)
+    (body : BeaconBlockBody preset fork) (pre : BalanceReplay preset fork) :
+    Except TransitionError (BalanceReplay preset fork) := do
+  have electra : .pectra ≤ fork := Nat.le_trans (by decide) gloas
+  let parented ← processParentExecutionPayload config checks pre.1 gloas body
+  let requests := body.parentExecutionRequests gloas
+  let parentBid := pre.1.latestExecutionPayloadBid gloas
+  let parentSlot := pre.1.latestBlockHeader.slot
+  -- An empty parent leaves the state as it is.
+  if (body.signedExecutionPayloadBid gloas).message.parentBlockHash ≠ parentBid.blockHash then
+    return (parented, pre.2)
+  -- The payment of the builder, then the deposit and withdrawal requests, record nothing.
+  let pre ← carryBalance (fun s => do
+    let s ← settleParentPayment s gloas
+    let s ← requests.deposits.data.toList.foldlM (processDepositRequest · electra ·) s
+    requests.withdrawals.data.toList.foldlM (processWithdrawalRequest config · electra ·) s) pre
+  -- Each consolidation request records the balance above the floor of its source.
+  let pre ← requests.consolidations.data.toList.foldlM (fun pre request =>
+    recordBalance .excess (fun s => pure (0,
       match findValidatorByPubkey s request.sourcePubkey with
       | none => 0
-      | some i => actualBalanceAt ⟨fork, s⟩ i.val - preset.MIN_ACTIVATION_BALANCE.toNat).sum)
+      | some i => actualBalanceAt ⟨fork, s⟩ i.val - preset.MIN_ACTIVATION_BALANCE.toNat))
+      (processConsolidationRequest config · electra request) pre) pre
+  -- The requests of builders and the record of the payload change no balance.
+  carryBalance (fun s => do
+    let s ← (requests.builderDeposits gloas).data.toList.foldlM
+      (processBuilderDepositRequest config checks · gloas ·) s
+    let s ← (requests.builderExits gloas).data.toList.foldlM
+      (processBuilderExitRequest config · gloas ·) s
+    let bits ← liftAccessor
+      (writeCircular (s.executionPayloadAvailability gloas).bits parentSlot true)
+    return { s with
+      executionPayloadAvailability := fun _ => ⟨bits⟩
+      latestBlockHash := fun _ => parentBid.blockHash }) pre
 
 /-- From Gloas: the limits of the withdrawals of a block, read at their input state.
 
@@ -255,7 +278,7 @@ def gloasWithdrawalLimits {fork : Fork} (gloas : .glamsterdam ≤ fork)
 
 /-- Block replay from Gloas, with limits read at the input of each recorded stage.
 
-The payload of the parent runs first, as one stage charged with the excess of its switches.
+The payload of the parent runs first, with one event for each of its consolidation requests.
 
 The withdrawals and the bid form one stage, whose withdrawals run only after a full parent.
 
@@ -266,9 +289,8 @@ The operations follow the Gloas list.
 def gloasBlockBalanceReplay {fork : Fork} (gloas : .glamsterdam ≤ fork)
     (engine : ExecutionEngine preset fork) (s : BeaconState preset fork)
     (block : BeaconBlock preset fork) : Except TransitionError (BalanceReplay preset fork) := do
-  -- The payload of the parent moves only the balance above the floor of each switch it requests.
-  let pre ← recordBalance .excess (parentSwitchLimits (block.body.parentExecutionRequests gloas))
-      (processParentExecutionPayload config checks · gloas block.body) (s, [])
+  -- The payload of the parent records one event for each of its consolidation requests.
+  let pre ← parentBalanceReplay (config := config) (checks := checks) gloas block.body (s, [])
   let pre ← carryBalance (processBlockHeader · block) pre
   -- The withdrawals debit at most the expected withdrawals of validators, after a full parent.
   let pre ← recordBalance .withdrawals (gloasWithdrawalLimits gloas)
@@ -550,6 +572,112 @@ private theorem recordBalance_result {fork : Fork} {s t : BeaconState preset for
   obtain ⟨⟨credit, debit⟩, computed⟩ := bounded
   refine ⟨events ++ [⟨source, ⟨fork, s⟩, ⟨fork, t⟩, credit, debit⟩], ?_⟩
   simp only [recordBalance, computed, ok, bind, Except.bind, pure, Except.pure]
+
+/-- A fold of recorded stages ends at the state of the fold of their actions. -/
+private theorem record_fold_state {α : Type} {fork : Fork} (source : BalanceSource)
+    (limits : α → BeaconState preset fork → Except TransitionError (Nat × Nat))
+    (action : BeaconState preset fork → α → Except TransitionError (BeaconState preset fork))
+    (items : List α) (pre post : BalanceReplay preset fork)
+    (ok : items.foldlM (fun pre x => recordBalance source (limits x) (action · x) pre) pre =
+      .ok post) :
+    items.foldlM action pre.1 = .ok post.1 := by
+  induction items generalizing pre with
+  | nil =>
+    cases ok
+    rfl
+  | cons x xs ih =>
+    simp only [List.foldlM_cons, bind_ok_iff] at ok ⊢
+    obtain ⟨middle, first, rest⟩ := ok
+    simp only [recordBalance, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at first
+    obtain ⟨_, -, after, acted, rfl⟩ := first
+    exact ⟨after, acted, ih _ rest⟩
+
+/-- From Gloas, the replay of a parent payload ends at the state after the real step. -/
+theorem parentBalanceReplay_parent {fork : Fork} {gloas : .glamsterdam ≤ fork}
+    {body : BeaconBlockBody preset fork} {pre post : BalanceReplay preset fork}
+    (ok : parentBalanceReplay (config := config) (checks := checks) gloas body pre = .ok post) :
+    processParentExecutionPayload config checks pre.1 gloas body = .ok post.1 := by
+  unfold parentBalanceReplay at ok
+  obtain ⟨parented, parentedOk, ok⟩ := bind_ok_iff.mp ok
+  rw [parentedOk]
+  dsimp only at ok
+  split at ok
+  · cases ok
+    rfl
+  -- A full parent: the stages are the pieces of the real step.
+  rename_i full
+  obtain ⟨empty, -, -⟩ | ⟨-, settled, deposited, withdrawn, consolidated, builderDeposited,
+    exited, bits, settledOk, depositsOk, withdrawalsOk, consolidationsOk, buildersOk, exitsOk,
+    bitsOk, rfl⟩ := processParentExecutionPayload_ok parentedOk
+  · exact absurd empty full
+  obtain ⟨carried, carriedOk, rest⟩ := bind_ok_iff.mp ok
+  obtain ⟨recorded, recordedOk, last⟩ := bind_ok_iff.mp rest
+  simp only [carryBalance, settledOk, depositsOk, withdrawalsOk, bind, Except.bind, pure,
+    Except.pure, Except.ok.injEq] at carriedOk
+  subst carriedOk
+  have folded := record_fold_state _ _ _ _ _ _ recordedOk
+  rw [consolidationsOk, Except.ok.injEq] at folded
+  simp only [carryBalance, ← folded, buildersOk, exitsOk, liftAccessor, bitsOk, Except.mapError,
+    bind, Except.bind, pure, Except.pure, Except.ok.injEq] at last
+  subst last
+  rfl
+
+/-- From Gloas, a parent payload that the step accepts has a replay from any recorded events. -/
+theorem parentBalanceReplay_result {fork : Fork} {gloas : .glamsterdam ≤ fork}
+    {body : BeaconBlockBody preset fork} {s t : BeaconState preset fork}
+    (ok : processParentExecutionPayload config checks s gloas body = .ok t)
+    (prior : List (BalanceEvent preset)) :
+    ∃ events, parentBalanceReplay (config := config) (checks := checks) gloas body (s, prior) =
+      .ok (t, events) := by
+  obtain ⟨empty, -, rfl⟩ | ⟨full, settled, deposited, withdrawn, consolidated, builderDeposited,
+    exited, bits, settledOk, depositsOk, withdrawalsOk, consolidationsOk, buildersOk, exitsOk,
+    bitsOk, tEq⟩ := processParentExecutionPayload_ok ok
+  · refine ⟨prior, ?_⟩
+    simp only [parentBalanceReplay, ok, bind, Except.bind, empty, ne_eq, not_false_eq_true,
+      ↓reduceIte, pure, Except.pure]
+  -- A full parent: each consolidation request records a limit that is always computed.
+  obtain ⟨recorded, recordedOk⟩ := replay_fold_result
+    (processConsolidationRequest config · (Nat.le_trans (by decide) gloas) ·)
+    (fun pre request => recordBalance .excess (fun s => pure (0,
+      match findValidatorByPubkey s request.sourcePubkey with
+      | none => 0
+      | some i => actualBalanceAt ⟨fork, s⟩ i.val - preset.MIN_ACTIVATION_BALANCE.toNat))
+      (processConsolidationRequest config · (Nat.le_trans (by decide) gloas) request) pre)
+    (fun _ _ _ step events => recordBalance_result step ⟨_, rfl⟩ _ events)
+    _ withdrawn consolidated consolidationsOk prior
+  refine ⟨recorded, ?_⟩
+  simp only [pure, Except.pure] at recordedOk
+  simp only [parentBalanceReplay, ok, full, ne_eq, not_true_eq_false, ↓reduceIte, carryBalance,
+    settledOk, depositsOk, withdrawalsOk, recordedOk, buildersOk, exitsOk, liftAccessor, bitsOk,
+    Except.mapError, tEq, bind, Except.bind, pure, Except.pure]
+
+/-- From Gloas, the replay of a parent payload adds only events of the excess source. -/
+theorem parentBalanceReplay_sources {fork : Fork} {gloas : .glamsterdam ≤ fork}
+    {body : BeaconBlockBody preset fork} {pre post : BalanceReplay preset fork}
+    (ok : parentBalanceReplay (config := config) (checks := checks) gloas body pre = .ok post) :
+    ∀ event ∈ post.2, event ∈ pre.2 ∨ event.source = .excess := by
+  unfold parentBalanceReplay at ok
+  obtain ⟨parented, -, ok⟩ := bind_ok_iff.mp ok
+  dsimp only at ok
+  split at ok
+  · cases ok
+    exact fun event member => .inl member
+  -- The carries keep the events, and each request records one event of the excess source.
+  obtain ⟨carried, carriedOk, rest⟩ := bind_ok_iff.mp ok
+  obtain ⟨recorded, recordedOk, last⟩ := bind_ok_iff.mp rest
+  simp only [carryBalance, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at carriedOk last
+  obtain ⟨middle, -, rfl⟩ := carriedOk
+  obtain ⟨_, -, rfl⟩ := last
+  refine foldlM_ok_invariant (b := (middle, pre.2)) (b' := recorded)
+    (fun p : BalanceReplay preset fork => ∀ event ∈ p.2, event ∈ pre.2 ∨ event.source = .excess)
+    (fun _ request _ h step => ?_) (fun event member => .inl member) recordedOk
+  simp only [recordBalance, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at step
+  obtain ⟨_, -, _, -, rfl⟩ := step
+  intro event member
+  rcases List.mem_append.mp member with old | added
+  · exact h event old
+  · simp only [List.mem_singleton] at added
+    exact .inr (by rw [added])
 
 private theorem delayedSlashingLimit_result {fork : Fork} {s t : BeaconState preset fork}
     (ok : processSlashings s = .ok t) : ∃ limit, delayedSlashingLimit s = .ok limit := by
@@ -1029,11 +1157,9 @@ theorem gloasBlockBalanceReplay_result {fork : Fork} (s t : BeaconState preset f
   obtain ⟨_, -, _, -, _, -, _, -, _, -, _, -, _, -, proposed, proposedOk, attestedSlashes,
     attestedSlashesOk, attested, attestedOk, exited, exitedOk, changed, changedOk,
     payloadOk⟩ := operationsOk
-  -- The payload of the parent records a limit that is always computed.
-  obtain ⟨paidEvents, paidReplay⟩ := recordBalance_result
-    (limits := parentSwitchLimits (block.body.parentExecutionRequests gloas))
-    (action := (processParentExecutionPayload config checks · gloas block.body))
-    paidOk ⟨_, rfl⟩ .excess []
+  -- The payload of the parent records a limit for each consolidation request it carries.
+  obtain ⟨paidEvents, paidReplay⟩ := parentBalanceReplay_result (config := config)
+    (checks := checks) paidOk []
   have headerReplay := carryBalance_result (action := (processBlockHeader · block)) headerOk
     paidEvents
   -- The withdrawals read the expected withdrawals only after a full parent.
@@ -1783,158 +1909,6 @@ theorem coverage_withdrawal_request {fork : Fork} {s t : BeaconState preset fork
   · exact (initiateValidatorExit_balances_eq_and_pendingConsolidations_eq exited).1
   · exact (requestPartialWithdrawal_kept withdrawn).2.1
 
-/-- With the same keys, a key names the same position. -/
-private theorem findValidatorByPubkey_val_of_keys {fork : Fork} {s u : BeaconState preset fork}
-    (keys : validatorKeys u = validatorKeys s) (key : Cryptography.Bls.BLSPubkey) :
-    (findValidatorByPubkey u key).map Fin.val = (findValidatorByPubkey s key).map Fin.val := by
-  have found (t : BeaconState preset fork) : (findValidatorByPubkey t key).map Fin.val =
-      (validatorKeys t).findIdx? (· == key) := by
-    simp only [findValidatorByPubkey, Array.findFinIdx?_eq_pmap_findIdx?, Option.map_pmap,
-      validatorKeys, List.findIdx?_map]
-    obtain ⟨data⟩ := t.validators.data
-    simp
-    rfl
-  rw [found, found, keys]
-
-/-- With the same keys and no higher balance, a switch frees no more balance above the floor. -/
-private theorem switchExcess_le {fork : Fork} {s u : BeaconState preset fork}
-    (keys : validatorKeys u = validatorKeys s)
-    (down : ∀ i, actualBalanceAt ⟨fork, u⟩ i ≤ actualBalanceAt ⟨fork, s⟩ i)
-    (key : Cryptography.Bls.BLSPubkey) :
-    (match findValidatorByPubkey u key with
-      | none => 0
-      | some i => actualBalanceAt ⟨fork, u⟩ i.val - preset.MIN_ACTIVATION_BALANCE.toNat) ≤
-    (match findValidatorByPubkey s key with
-      | none => 0
-      | some i => actualBalanceAt ⟨fork, s⟩ i.val - preset.MIN_ACTIVATION_BALANCE.toNat) := by
-  have same := findValidatorByPubkey_val_of_keys keys key
-  cases hu : findValidatorByPubkey u key <;> cases hs : findValidatorByPubkey s key <;>
-    simp only [hu, hs, Option.map_none, Option.map_some, reduceCtorEq, Option.some.injEq] at same
-  · exact Nat.le_refl 0
-  · dsimp only
-    rw [same]
-    exact Nat.sub_le_sub_right (down _) _
-
-/-- A step that credits nothing raises no balance. -/
-private theorem balance_le_of_credits {fork : Fork} {s t : BeaconState preset fork}
-    (zero : balanceCredits s t = 0) (i : Nat) :
-    actualBalanceAt ⟨fork, t⟩ i ≤ actualBalanceAt ⟨fork, s⟩ i := by
-  by_cases inside : i < t.balances.data.size
-  · have term := Finset.sum_eq_zero_iff.mp zero i (Finset.mem_range.mpr inside)
-    omega
-  · simp [actualBalanceAt, Array.getElem?_eq_none (Nat.le_of_not_lt inside)]
-
-/-- Consolidation requests credit nothing.
-
-They debit at most, for each switch, the balance above the floor that a reference state reads. -/
-private theorem switch_fold_bounds {fork : Fork} {s : BeaconState preset fork}
-    (electra : .pectra ≤ fork) (requests : List ConsolidationRequest)
-    {u v : BeaconState preset fork}
-    (ok : requests.foldlM (processConsolidationRequest config · electra ·) u = .ok v)
-    (keys : validatorKeys u = validatorKeys s)
-    (down : ∀ i, actualBalanceAt ⟨fork, u⟩ i ≤ actualBalanceAt ⟨fork, s⟩ i) :
-    balanceCredits u v = 0 ∧
-      balanceDebits u v ≤ ((requests.filter fun request =>
-        request.sourcePubkey == request.targetPubkey).map fun request =>
-          match findValidatorByPubkey s request.sourcePubkey with
-          | none => 0
-          | some i => actualBalanceAt ⟨fork, s⟩ i.val - preset.MIN_ACTIVATION_BALANCE.toNat).sum ∧
-      v.balances.data.size = u.balances.data.size := by
-  induction requests generalizing u with
-  | nil =>
-    cases ok
-    simp [balanceCredits, balanceDebits]
-  | cons request rest ih =>
-    simp only [List.foldlM_cons, bind_ok_iff] at ok
-    obtain ⟨w, first, last⟩ := ok
-    have sizes := sameSizes_processConsolidationRequest first
-    have bounds := consolidation_request_bounds electra request first
-    have zero : balanceCredits u w = 0 := Nat.le_zero.mp bounds.1
-    have wKeys : validatorKeys w = validatorKeys u :=
-      validatorKeys_eq_of_prefix_size (frame_processConsolidationRequest first).pubkeysPrefix
-        sizes.1
-    have wDown (i : Nat) : actualBalanceAt ⟨fork, w⟩ i ≤ actualBalanceAt ⟨fork, s⟩ i :=
-      (balance_le_of_credits zero i).trans (down i)
-    obtain ⟨restZero, restDebits, restSize⟩ := ih last (wKeys.trans keys) wDown
-    have credits := credits_triangle u w v restSize
-    have debits := debits_triangle u w v sizes.2.symm
-    refine ⟨by omega, ?_, restSize.trans sizes.2⟩
-    rw [List.filter_cons]
-    by_cases same : request.sourcePubkey = request.targetPubkey
-    · have excess := switchExcess_le keys down request.sourcePubkey
-      simp only [same, beq_self_eq_true, ↓reduceIte, List.map_cons, List.sum_cons]
-      rw [same] at excess bounds
-      omega
-    · -- A request that is not a switch keeps the balances.
-      have kept : w.balances = u.balances := by
-        rcases eq_or_queueConsolidation_of_processConsolidationRequest same first with
-          rfl | ⟨_, _, _, _, _, queued⟩
-        · rfl
-        · exact queueConsolidation_balances queued
-      have none : balanceDebits u w = 0 := by
-        simp [balanceDebits, actualBalanceAt, kept]
-      simp only [beq_iff_eq, same, ↓reduceIte]
-      omega
-
-/-- From Gloas, the payload of a parent credits nothing and debits at most its switch limit. -/
-private theorem parent_switch_bounds {fork : Fork} {s t : BeaconState preset fork}
-    {gloas : .glamsterdam ≤ fork} {body : BeaconBlockBody preset fork}
-    (ok : processParentExecutionPayload config checks s gloas body = .ok t) :
-    ∃ debit, parentSwitchLimits (body.parentExecutionRequests gloas) s = .ok (0, debit) ∧
-      balanceCredits s t ≤ 0 ∧ balanceDebits s t ≤ debit := by
-  have electra : .pectra ≤ fork := Nat.le_trans (by decide) gloas
-  refine ⟨_, rfl, ?_⟩
-  rcases processParentExecutionPayload_ok ok with ⟨-, -, rfl⟩ |
-    ⟨-, settled, deposited, withdrawn, consolidated, builderDeposited, exited, bits, settledOk,
-      depositsOk, withdrawalsOk, consolidationsOk, buildersOk, exitsOk, -, rfl⟩
-  · simp [balanceCredits, balanceDebits]
-  -- Before the consolidations, the payload keeps the balances and the keys.
-  let Kept (a b : BeaconState preset fork) : Prop :=
-    b.balances = a.balances ∧ validatorKeys b = validatorKeys a
-  have refl (a : BeaconState preset fork) : Kept a a := ⟨rfl, rfl⟩
-  have trans {a b c : BeaconState preset fork} (one : Kept a b) (two : Kept b c) : Kept a c :=
-    ⟨two.1.trans one.1, two.2.trans one.2⟩
-  have settledKept : Kept s settled := by
-    have same := settleParentPayment_eq settledOk
-    refine ⟨congrArg (·.balances) same, ?_⟩
-    unfold validatorKeys
-    rw [same]
-  have depositedKept : Kept settled deposited := foldlM_ok_rel Kept refl trans
-    (fun _ _ _ ok => ⟨(processDepositRequest_ok ok).2.2.1, by
-      simp only [validatorKeys, (processDepositRequest_ok ok).2.1]⟩) depositsOk
-  have withdrawnKept : Kept deposited withdrawn := foldlM_ok_rel Kept refl trans
-    (fun _ _ _ ok => ⟨coverage_withdrawal_request ok,
-      validatorKeys_eq_of_prefix_size (frame_processWithdrawalRequest ok).pubkeysPrefix
-        (sameSizes_processWithdrawalRequest ok).1⟩) withdrawalsOk
-  have before := trans settledKept (trans depositedKept withdrawnKept)
-  obtain ⟨zero, debits, -⟩ := switch_fold_bounds electra _ consolidationsOk before.2
-    (fun i => by simp [actualBalanceAt, before.1])
-  -- After the consolidations, the payload keeps the balances.
-  have builders : builderDeposited.balances = consolidated.balances :=
-    foldlM_ok_rel (fun a b : BeaconState preset fork => b.balances = a.balances) (fun _ => rfl)
-      (fun one two => two.trans one)
-      (fun _ _ _ ok => by obtain ⟨_, rfl⟩ := processBuilderDepositRequest_builders ok; rfl)
-      buildersOk
-  have exitsKept : exited.balances = builderDeposited.balances :=
-    foldlM_ok_rel (fun a b : BeaconState preset fork => b.balances = a.balances) (fun _ => rfl)
-      (fun one two => two.trans one)
-      (fun _ _ _ ok => by obtain ⟨_, rfl⟩ := processBuilderExitRequest_builders ok; rfl)
-      exitsOk
-  have after : exited.balances = consolidated.balances := exitsKept.trans builders
-  constructor
-  · have same : balanceCredits s { exited with
-        executionPayloadAvailability := fun _ => ⟨bits⟩
-        latestBlockHash := fun _ => (s.latestExecutionPayloadBid gloas).blockHash } =
-        balanceCredits withdrawn consolidated := by
-      simp only [balanceCredits, actualBalanceAt, after, before.1]
-    omega
-  · have same : balanceDebits s { exited with
-        executionPayloadAvailability := fun _ => ⟨bits⟩
-        latestBlockHash := fun _ => (s.latestExecutionPayloadBid gloas).blockHash } =
-        balanceDebits withdrawn consolidated := by
-      simp only [balanceDebits, actualBalanceAt, after, before.1]
-    omega
-
 /-- From Gloas, the withdrawals and the bid credit nothing and debit at most their limit. -/
 private theorem gloas_execution_bounds {fork : Fork} {s t : BeaconState preset fork}
     (gloas : .glamsterdam ≤ fork) {engine : ExecutionEngine preset fork}
@@ -1995,6 +1969,40 @@ private theorem recordBalance_matched {fork : Fork} (source : BalanceSource)
   simp only [List.mem_singleton] at member
   subst event
   exact bound pre.1 after credit debit initial.1 limitOk actionOk
+
+/-- From Gloas, the replay of a parent payload keeps a bounded replay bounded.
+
+Each consolidation request credits nothing and debits at most the excess of its source. -/
+private theorem parentBalanceReplay_bounded {fork : Fork} {gloas : .glamsterdam ≤ fork}
+    {body : BeaconBlockBody preset fork} {pre post : BalanceReplay preset fork}
+    (initial : ReplayBounded pre)
+    (ok : parentBalanceReplay (config := config) (checks := checks) gloas body pre = .ok post) :
+    ReplayBounded post := by
+  refine ⟨(frame_processParentExecutionPayload (parentBalanceReplay_parent ok)).balancesMatch
+    initial.1, ?_⟩
+  unfold parentBalanceReplay at ok
+  obtain ⟨parented, -, ok⟩ := bind_ok_iff.mp ok
+  dsimp only at ok
+  split at ok
+  · cases ok
+    exact initial.2
+  -- The carries keep the events, and each request records one bounded event.
+  obtain ⟨carried, carriedOk, rest⟩ := bind_ok_iff.mp ok
+  obtain ⟨recorded, recordedOk, last⟩ := bind_ok_iff.mp rest
+  simp only [carryBalance, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at carriedOk last
+  obtain ⟨middle, -, rfl⟩ := carriedOk
+  obtain ⟨_, -, rfl⟩ := last
+  refine foldlM_ok_invariant (b := (middle, pre.2)) (b' := recorded)
+    (fun p : BalanceReplay preset fork => EventsBounded p.2)
+    (fun _ request _ h step => ?_) initial.2 recordedOk
+  simp only [recordBalance, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at step
+  obtain ⟨⟨credit, debit⟩, limitOk, after, actionOk, rfl⟩ := step
+  refine eventsBounded_append h ?_
+  intro event member
+  simp only [List.mem_singleton] at member
+  subst event
+  cases limitOk
+  exact consolidation_request_bounds _ request actionOk
 
 /-- A recorded proposer slashing keeps a bounded replay bounded. -/
 private theorem replayBounded_proposer {fork : Fork} {pre post : BalanceReplay preset fork}
@@ -2184,15 +2192,9 @@ theorem gloasBlockBalanceReplay_bounded {fork : Fork} {s : BeaconState preset fo
       ReplayBounded post := carryBalance_bounded _ preserves initial ok
   unfold gloasBlockBalanceReplay at ok
   obtain ⟨paid, paidOk, ok⟩ := bind_ok_iff.mp ok
-  -- The payload of the parent debits at most the excess of its switches.
-  have paidBound : ReplayBounded paid := by
-    apply recordBalance_matched _ _ _
-      (fun _ _ ok => (frame_processParentExecutionPayload ok).balancesMatch) _
-      ⟨matched, by simp [EventsBounded]⟩ paidOk
-    intro site t credit debit _ limits action
-    obtain ⟨debit', limits', bounds⟩ := parent_switch_bounds action
-    cases Except.ok.inj (limits.symm.trans limits')
-    exact bounds
+  -- Each consolidation request of the parent debits at most the excess of its source.
+  have paidBound : ReplayBounded paid :=
+    parentBalanceReplay_bounded ⟨matched, by simp [EventsBounded]⟩ paidOk
   obtain ⟨headed, headerOk, ok⟩ := bind_ok_iff.mp ok
   have headedBound := carry (fun _ _ ok => (frame_processBlockHeader ok).balancesMatch)
     paidBound headerOk
@@ -4776,8 +4778,10 @@ theorem funding_block_events_gloas {fork : Fork} {s : BeaconState preset fork}
   obtain ⟨paid, paidOk, headed, headedOk, executed, executedOk, randao, randaoOk, voted, votedOk,
     proposed, proposedOk, attested, attestedOk, rewarded, rewardedOk, exited, exitOk, changed,
     changedOk, witnessed, witnessedOk, ok⟩ := ok
-  have paidZero := ordinary (by decide : BalanceSource.excess ≠ .deposits)
-    (by simp [funding_no_deposits]) paidOk
+  -- The parent records only events of the excess source.
+  have paidZero : funding_no_deposits paid.2 := fun event member selected =>
+    ((parentBalanceReplay_sources paidOk event member).elim (by simp) fun excess =>
+      absurd (excess.symm.trans selected) (by decide))
   have headedZero := funding_carry_events paidZero headedOk
   have executedZero := ordinary (by decide : BalanceSource.withdrawals ≠ .deposits)
     headedZero executedOk
