@@ -1894,7 +1894,7 @@ The epoch rewards of such a key are 0, and the slot has no sync events. -/
 private theorem slot_idle_step {g m n : ForkedBeaconState preset}
     (shared : Run config checks g m) (genesis : Genesis config checks g)
     (ok : advanceSlotAcross config checks m = .ok n) (early : n.fork < .glamsterdam)
-    (electra : .pectra ≤ m.fork) (v : ℕ)
+    (altair : .altair ≤ m.fork) (v : ℕ)
     (known : v < m.state.validators.data.size ∨ BalancesMatch m.state)
     (idle : v.toUInt64 ∉ getActiveValidatorIndices m.state (getPreviousEpoch m.state)) :
     actualBalanceAt n v ≤ actualBalanceAt m v +
@@ -1902,7 +1902,6 @@ private theorem slot_idle_step {g m n : ForkedBeaconState preset}
         (Step.slot ok : Step config checks m n) +
       Internal.stepCredit (fun _ => false) (fun s => decide (s = .consolidations)) v
         (Step.slot ok : Step config checks m n) := by
-  have altair : .altair ≤ m.fork := Nat.le_trans (by decide) electra
   obtain ⟨events, replayed⟩ := (Step.slot ok : Step config checks m n).balanceEvents_ok early
   have base := Internal.step_balance_le (Step.slot ok : Step config checks m n) early v
   have rewards := Internal.epochRewards_le (Step.slot ok : Step config checks m n) altair early v
@@ -1931,7 +1930,7 @@ private theorem block_idle_step {g : ForkedBeaconState preset}
     {f : Fork} {s t : BeaconState preset f} {engine : ExecutionEngine preset f}
     {signed : SignedBeaconBlock preset f} {due : upgradeDue config ⟨f, s⟩ = false}
     {ok : applySignedBlock config checks engine s signed true = .ok t}
-    (shared : Run config checks g ⟨f, s⟩) (electra : .pectra ≤ f) (early : f < .glamsterdam) (v : ℕ)
+    (shared : Run config checks g ⟨f, s⟩) (altair : .altair ≤ f) (early : f < .glamsterdam) (v : ℕ)
     (notActive : ∀ w, s.validators.data[v]? = some w →
       isActiveValidator w (getCurrentEpoch s) = false)
     (notSeated : ∀ w, t.validators.data[v]? = some w → w.activationEpoch = FAR_FUTURE_EPOCH ∨
@@ -1939,8 +1938,7 @@ private theorem block_idle_step {g : ForkedBeaconState preset}
     Internal.stepCredit (fun s => decide (s = .rewards ∨ s = .slashings ∨ s = .sync)) (fun _ =>
       false) v
       (Step.block engine signed due ok) = 0 := by
-  obtain ⟨K, -, proposer, keys⟩ := Internal.block_step_gross_keys genesis apart shared
-    (Nat.le_trans (by decide) electra) early
+  obtain ⟨K, -, proposer, keys⟩ := Internal.block_step_gross_keys genesis apart shared altair early
     (engine := engine) (signed := signed) (due := due) (ok := ok)
   by_contra nonzero
   rcases keys v (Nat.pos_of_ne_zero nonzero) with member | ⟨altair, w, found, seat⟩
@@ -1960,9 +1958,10 @@ private theorem block_idle_step {g : ForkedBeaconState preset}
     · have bound : w.activationEpoch.toNat ≤ (getCurrentEpoch t).toNat + 1 := late
       omega
 
-/-- A key that is idle along a prefix of C's run has a balance at most its credits there. -/
+/-- A key that is idle along a prefix of C's run has a balance at most its credits there.
+
+Before Electra the credits include its block deposits. -/
 private theorem key_idle_walk (h : Setting config checks g split fin pulled anc counted V)
-    (electra : .pectra ≤ fork)
     {z : ForkedBeaconState preset} (v : ℕ) (small : v < 2 ^ 64) (highC : ℕ)
     (zEarly : z.fork < .glamsterdam)
     (zHigh : (getCurrentEpoch z.state).toNat ≤ highC + 1)
@@ -1977,8 +1976,9 @@ private theorem key_idle_walk (h : Setting config checks g split fin pulled anc 
       Run config checks m z → Internal.grossScan v highC pre = 0 ∧ actualBalanceAt m v ≤
         -- A slot step credits it the credits of deposits and consolidations, since it is idle.
         (Internal.creditScan (fun _ => false) (fun s => decide (s = .deposits)) v highC pre) +
-        (Internal.creditScan (fun _ => false) (fun s => decide (s = .consolidations)) v highC pre)
-          := by
+        (Internal.creditScan (fun _ => false) (fun s => decide (s = .consolidations)) v highC pre) +
+        -- A block step credits it its block deposits.
+        Internal.topUpScan pre highC v := by
   obtain ⟨toFin⟩ := h.toFin
   obtain ⟨fromFin⟩ := h.fromFin
   -- The key is not active at any epoch up to the current one, at a state of the rest of the run.
@@ -2005,6 +2005,8 @@ private theorem key_idle_walk (h : Setting config checks g split fin pulled anc 
     have lastFork := fork_le_of_chainSteps post.chainSteps
     have selected : (getCurrentEpoch middle.state).toNat ≤ highC + 1 := by omega
     rw [Internal.grossScan_snoc, Internal.creditScan_snoc, Internal.creditScan_snoc]
+    unfold Internal.topUpScan at ih ⊢
+    rw [Internal.creditScan_snoc]
     simp only [selected, ↓reduceIte]
     obtain ⟨noGross, before⟩ := ih afterStep
     have lastEarly : last.fork < .glamsterdam := Nat.lt_of_le_of_lt lastFork zEarly
@@ -2013,13 +2015,9 @@ private theorem key_idle_walk (h : Setting config checks g split fin pulled anc 
       have gross := Internal.block_balance_le_gross (engine := engine) (signed := signed) (due :=
         due)
         (ok := ok) shared h.genesis lastEarly v
-      -- from Electra a block deposit credits nothing
-      rw [Internal.step_topUp_of_electra _
-        (Nat.le_trans electra (fork_le_of_chainSteps pre.chainSteps)) lastEarly,
-        Nat.add_zero] at gross
       have zero := block_idle_step (engine := engine) (signed := signed) (due := due) (ok := ok)
         h.genesis h.parameters.lookahead h.facts.covers shared
-        (Nat.le_trans electra (fork_le_of_chainSteps pre.chainSteps)) lastEarly v
+        (Nat.le_trans h.altair (fork_le_of_chainSteps pre.chainSteps)) lastEarly v
         (fun w found => inactive _ afterStep w found _ (Nat.le_refl _))
         (fun w found => by
           by_cases assigned : w.activationEpoch = FAR_FUTURE_EPOCH
@@ -2027,8 +2025,8 @@ private theorem key_idle_walk (h : Setting config checks g split fin pulled anc 
           · exact .inr (ahead _ post w found assigned))
       exact ⟨by omega, by omega⟩
     | slot ok =>
-      have middleElectra : .pectra ≤ middle.fork :=
-        Nat.le_trans electra (fork_le_of_chainSteps pre.chainSteps)
+      have middleAltair : .altair ≤ middle.fork :=
+        Nat.le_trans h.altair (fork_le_of_chainSteps pre.chainSteps)
       have known : v < middle.state.validators.data.size ∨ BalancesMatch middle.state := by
         by_cases inside : v < middle.state.validators.data.size
         · exact .inl inside
@@ -2047,7 +2045,7 @@ private theorem key_idle_walk (h : Setting config checks g split fin pulled anc 
         .sync))
           (fun _ => false) v (Step.slot ok : Step config checks middle last) = 0 := by
         simp [Internal.stepCredit]
-      have step := slot_idle_step shared h.genesis ok lastEarly middleElectra v known idle
+      have step := slot_idle_step shared h.genesis ok lastEarly middleAltair v known idle
       exact ⟨by omega, by omega⟩
 
 /-- A voter that is active at a state has its activation assigned and reached. -/
@@ -2099,7 +2097,6 @@ private theorem activated_ordered (h : Setting config checks g split fin pulled 
 
 /-- A key activated by C and absent at the split holds the activation reserve on C's run. -/
 theorem created_start (h : Setting config checks g split fin pulled anc counted V)
-    (electra : .pectra ≤ fork)
     (tailC : Run config checks ⟨fork, split⟩ ⟨fork, counted⟩) (highC : ℕ)
     (endEpochC : (getCurrentEpoch counted).toNat ≤ highC + 1)
     -- The key is activated by C, before it exits, and absent at the split.
@@ -2119,11 +2116,11 @@ theorem created_start (h : Setting config checks g split fin pulled anc counted 
       preset.MAX_EFFECTIVE_BALANCE.toNat ≤ effectiveAt z v.toNat ∧
       -- The key is idle before that state.
       --
-      -- So its balance is at most the credits that the scans count.
+      -- So its balance is at most the credits that the scans count, block deposits among them.
       actualBalanceAt z v.toNat ≤ Internal.grossScan v.toNat highC pre +
         (Internal.creditScan (fun _ => false) (fun s => decide (s = .deposits)) v.toNat highC pre) +
         (Internal.creditScan (fun _ => false) (fun s => decide (s = .consolidations)) v.toNat highC
-          pre) ∧ Internal.grossScan v.toNat highC pre = 0 ∧
+          pre) + Internal.topUpScan pre highC v.toNat ∧ Internal.grossScan v.toNat highC pre = 0 ∧
       ∀ p ∈ pre.balancePath, ∀ w : Validator, p.state.validators.data[v.toNat]? = some w →
         w.activationEpoch ≠ FAR_FUTURE_EPOCH →
         (getCurrentEpoch p.state).toNat + 1 < w.activationEpoch.toNat := by
@@ -2176,7 +2173,7 @@ theorem created_start (h : Setting config checks g split fin pulled anc counted 
       have mZ := UInt64.le_iff_toNat_le.mp (currentEpoch_le_of_chainSteps run.chainSteps)
       rw [← act]
       omega
-  obtain ⟨noGross, walk⟩ := key_idle_walk h electra v.toNat v.toNat_lt highC zEarly (by omega) ahead
+  obtain ⟨noGross, walk⟩ := key_idle_walk h v.toNat v.toNat_lt highC zEarly (by omega) ahead
     startZero pre Run.nil
   refine ⟨z, pre, post, splitEq, zEarly, zFork, zCounted,
     (Array.getElem?_eq_some_iff.mp found0).1, funded, hysteresis, reserve, by omega, noGross,

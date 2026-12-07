@@ -357,7 +357,7 @@ theorem created_ceiling (h : Setting config checks g split fin pulled anc counte
   classical
   intro Z
   obtain ⟨z, pre, post, splitEq, zEarly, zFork, zCounted, inside, funded, hysteresis, reserve,
-    walk, -, ahead⟩ := Internal.created_start h electra tailC highC endEpochC
+    walk, -, ahead⟩ := Internal.created_start h tailC highC endEpochC
       activated absent
   obtain ⟨toFin⟩ := h.toFin
   obtain ⟨fromFin⟩ := h.fromFin
@@ -420,8 +420,9 @@ theorem created_ceiling (h : Setting config checks g split fin pulled anc counte
       (Internal.creditScan (fun _ => false) (fun s => decide (s = .deposits)) v.toNat highC pre) +
       (Internal.creditScan (fun _ => false) (fun s => decide (s = .consolidations)) v.toNat highC
         pre) := by
+    have noTopUp := Internal.topUpScan_of_electra pre electra zEarly highC v.toNat
     rw [hS]
-    exact walk
+    omega
   have splitScans := scan_deposits_consolidations_le v.toNat highC pre
   subst splitEq
   rw [Internal.grossScan_append, Internal.creditScan_append (fun _ => false) (fun s => decide (s ≠
@@ -1089,9 +1090,10 @@ It holds the activation reserve at its start.
 
 No gross block credit reaches it before its activation, so a deposit or a consolidation pays it.
 
-A consolidation needs an entry of the finalized queue, whose target is inside that registry. -/
+A consolidation needs an entry of the finalized queue, whose target is inside that registry.
+
+Before Electra the deposit can be a block deposit. -/
 theorem created_deposit (h : Setting config checks g split fin pulled anc counted V)
-    (electra : .pectra ≤ fork)
     (fromFin : Run config checks ⟨fork, fin⟩ ⟨fork, split⟩) {eventsF : List (BalanceEvent preset)}
     (replayedF : fromFin.balanceEvents (getCurrentEpoch pulled).toNat = .ok eventsF)
     (tailC : Run config checks ⟨fork, split⟩ ⟨fork, counted⟩) (highC : ℕ)
@@ -1101,7 +1103,7 @@ theorem created_deposit (h : Setting config checks g split fin pulled anc counte
       w.activationEpoch ≠ FAR_FUTURE_EPOCH ∧ w.activationEpoch ≤ getCurrentEpoch counted)
     (absent : split.validators.data.size ≤ v.toNat) :
     0 < (Internal.creditScan (fun _ => false) (fun s => decide (s = .deposits)) v.toNat highC tailC)
-      := by
+      + Internal.topUpScan tailC highC v.toNat := by
   classical
   obtain ⟨toFin⟩ := h.toFin
   by_contra none
@@ -1109,7 +1111,7 @@ theorem created_deposit (h : Setting config checks g split fin pulled anc counte
   have finGrows : fin.validators.data.size ≤ split.validators.data.size :=
     registryGrows_of_chainSteps fromFin.chainSteps
   obtain ⟨_, pre, post, splitEq, -, -, -, -, funded, -, -, walk, noGross, -⟩ :=
-    Internal.created_start h electra tailC highC endEpochC activated absent
+    Internal.created_start h tailC highC endEpochC activated absent
   have positive := Internal.maxEffectiveBalance_pos h
   have consScan : (Internal.creditScan (fun _ => false) (fun s => decide (s = .consolidations))
     v.toNat
@@ -1121,6 +1123,9 @@ theorem created_deposit (h : Setting config checks g split fin pulled anc counte
   have consSplit := Internal.creditScan_append (fun _ => false) (fun s => decide (s =
     .consolidations))
     v.toNat highC pre post
+  have topUpSplit := Internal.creditScan_append (fun s => decide (s = .deposits)) (fun _ => false)
+    v.toNat highC pre post
+  unfold Internal.topUpScan at walk depZero
   have noCons := Internal.consAmt_zero h fromFin replayedF (pre.append post) highC
       endEpochC h.near
     replayedC v (dueAt_eq_zero_of_targets fin highC (toFin.pendingConsolidation_targets
@@ -1147,8 +1152,9 @@ theorem created_band (h : Setting config checks g split fin pulled anc counted V
       h)
     replayedF
   have deposit :=
-    Internal.created_deposit h electra fromFin replayedF' tailC highC endEpochC replayedC activated
+    Internal.created_deposit h fromFin replayedF' tailC highC endEpochC replayedC activated
         absent
+  rw [Internal.topUpScan_of_electra tailC electra h.early, Nat.add_zero] at deposit
   have positive : 0 < Internal.grossScan v.toNat highC tailC +
       (Internal.creditScan (fun _ => false) (fun s => decide (s = .deposits)) v.toNat highC tailC)
         := by
