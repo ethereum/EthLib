@@ -688,6 +688,8 @@ private theorem charge_credits_to (h : Setting config checks g split fin pulled 
   have split := Internal.credC_split (r.append ((Run.nil.snoc step).append post)) highC v.toNat
   have splitN := Internal.credN_split (r.append ((Run.nil.snoc step).append post)) highC v.toNat
   have splitP := Internal.propC_split (r.append ((Run.nil.snoc step).append post)) highC v.toNat
+  have topUp := Internal.topUpC_of_electra (r.append ((Run.nil.snoc step).append post)) cElectra
+    yEarly highC v.toNat
   simp only [List.map_append, List.sum_append] at gross
   unfold Internal.propC Internal.whistC Internal.syncCr
   simp only [List.map_append, List.sum_append]
@@ -1576,6 +1578,7 @@ private theorem previousOnlyKeys_uncharged_key
     have split := Internal.credC_split tailC highC v.toNat
     have splitN := Internal.credN_split tailC highC v.toNat
     have splitP := Internal.propC_split tailC highC v.toNat
+    have topUp := Internal.topUpC_of_electra tailC h.electra h.early highC v.toNat
     omega
   have core := Internal.key_core h tail high endEpoch replayed fromFin replayedF tailC highC
       endEpochC

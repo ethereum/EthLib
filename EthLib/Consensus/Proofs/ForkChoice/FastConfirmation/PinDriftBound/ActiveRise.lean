@@ -43,6 +43,8 @@ private theorem credit_gate {x y : ForkedBeaconState preset} (tail : Run config 
   have cn := Internal.credN_split tail high v.toNat
   have cc := Internal.credC_split tail high v.toNat
   have pc := Internal.propC_split tail high v.toNat
+  have topUp : Internal.topUpC tail high v.toNat ≤ Internal.topUpScan tail high v.toNat :=
+    min_le_left _ _
   by_cases cons : 0 < (Internal.creditScan (fun s => decide (s = .consolidations))
       (fun s => decide (s = .consolidations)) v.toNat high tail)
   · exact .inr cons
@@ -222,6 +224,7 @@ private theorem exited_credit_ceiling
   obtain ⟨gross, netLe, -⟩ := cred
   have hN := Internal.credN_split (fromFin.append pre) highC i
   have hC := Internal.credC_split (fromFin.append pre) highC i
+  have topUp := Internal.topUpC_of_electra (fromFin.append pre) electra aEarly highC i
   have ceiling := Internal.exited_ceiling h (fromFin.append pre) highC epochA i foundFin exitedFin
     (Internal.consAmt (eF ++ eP) i + Internal.syncCr (eF ++ eP) i) (by
       unfold Internal.syncCr
@@ -1056,6 +1059,9 @@ private theorem credC_prefix_le (h : Setting config checks g split fin pulled an
     (fun s => decide (s = .consolidations)) v.toNat highC pre ((Run.nil.snoc step).append post)
   have split1 := Internal.credC_split pre highC v.toNat
   have split2 := Internal.credN_split pre highC v.toNat
+  have topUp := Internal.topUpC_of_electra pre h.electra
+    (Nat.lt_of_le_of_lt (fork_le_of_chainSteps ((Run.nil.snoc step).append post).chainSteps)
+      h.early) highC v.toNat
   have depMono : Internal.depPre e1 v.toNat ≤ Internal.depPre (e1 ++ t) v.toNat := by
     unfold Internal.depPre
     simp only [List.filter_append, List.map_append, List.sum_append]
@@ -1087,9 +1093,15 @@ private theorem prefix_credits_mono {a b : ForkedBeaconState preset}
   have deposits := Internal.creditScan_prefix_le (fun _ => false) (fun s => decide (s = .deposits))
       i highC
     pre step post
-  refine ⟨Internal.creditScan_prefix_le _ _ i highC pre step post,
-    Internal.creditScan_prefix_le _ _ i highC pre step post, ?_⟩
-  unfold Internal.bandC Internal.grossScan
+  have topUps := Internal.creditScan_prefix_le (fun s => decide (s = .deposits)) (fun _ => false)
+    i highC pre step post
+  refine ⟨?_, Internal.creditScan_prefix_le _ _ i highC pre step post, ?_⟩
+  · have credits := Internal.creditScan_prefix_le
+      (fun s => decide (s = .rewards ∨ s = .consolidations))
+      (fun s => decide (s = .consolidations ∨ s = .deposits)) i highC pre step post
+    unfold Internal.credC Internal.topUpC Internal.topUpScan
+    omega
+  unfold Internal.bandC Internal.grossScan Internal.topUpScan
   split_ifs <;> omega
 
 /-- The sync credits of the events of a prefix of C's run are within those of the whole run.
@@ -2004,7 +2016,8 @@ private theorem key_core_frozen_from (h : Setting config checks g split fin pull
     have noOwn : ¬ 0 < Internal.credC tailC highC v.toNat + Internal.whistC tailC highC v.toNat :=
       fun pos => by
       rcases credit_gate tailC highC v (Or.inl rfl) pos with credited | consolidated
-      · simp only [Internal.creditedKey, decide_eq_true_eq] at credited
+      · rw [Internal.creditedKey_of_electra tailC h.electra h.early] at credited
+        simp only [decide_eq_true_eq] at credited
         omega
       · omega
     have noSeat : ¬ 0 < Internal.syncCr eventsC v.toNat := fun pos => by

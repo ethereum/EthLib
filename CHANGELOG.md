@@ -2257,6 +2257,13 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, the C-side credit scans of the fast confirmation rule's pin drift read the block deposits, which credit a key at once before Electra (part of [#2056](https://github.com/ethereum/EthLib/issues/2056)).
+  `PinDrift.Internal.credC` and `PinDrift.Internal.credN` (`Consensus/Proofs/ForkChoice/FastConfirmation/PinDriftBound/Setting.lean`) add `topUpC`, the block deposits of the key cut at `MAX_EFFECTIVE_BALANCE`, and `credN_split` states that addend.
+  `PinDrift.Internal.bandC` (`Setting.lean`) and `PinDrift.Internal.creditedKey` (`CreditBudgets.lean`) count a key with a block deposit as credited.
+  From Electra and before Gloas a block deposit credits no key, so every value is unchanged there: `PinDrift.Internal.step_topUp_of_electra`, `topUpScan_of_electra` and `topUpC_of_electra` (`Setting.lean`) and `creditedKey_of_electra` (`CreditBudgets.lean`) state it.
+  The cut bounds only the rise of an effective balance from a run's start to its end; a bound on actual balances needs the uncut `topUpScan`.
+  `PinDrift.Internal.topUpC_sum_le_pre` and `topUpC_sum_le_window_pre` (`Setting.lean`) bound the cut block deposits of a run before Electra by `MAX_DEPOSITS` times `MAX_EFFECTIVE_BALANCE` for each block, or for each slot of its epochs.
+
 - In Lean, `Internal.guarded_fork_regime` (`Consensus/Proofs/DirectSafety/Apriori/Ceiling.lean`) takes the guard with or without Gloas, `aprioriGuardAtWith config gloas x high`, with `gloas` implicit.
   The bounds on the inactivity scores of a branch (`Internal.runScores_le`, `Internal.runScore_le_start`, `Internal.referenceScores_le`, `Internal.ScoresBelow.step`, `Branch.lean`) and `Internal.slashing_credits_le` (`Whistleblower.lean`) drop the premise that the fork is before Gloas: the upgrades to Gloas and Heze carry the scores.
   A caller drops that argument.

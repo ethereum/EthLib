@@ -2564,7 +2564,7 @@ theorem earlier_charge (h : Setting config checks g split fin pulled anc counted
       rw [eqC', joinedC] at replayedC
       obtain rfl := Except.ok.inj replayedC
       rw [eqC']
-      unfold Internal.credC Internal.whistC
+      unfold Internal.credC Internal.whistC Internal.topUpC Internal.topUpScan
       simp only [Internal.creditScan_append, List.map_append, List.sum_append]
       omega
     have around := Internal.flip_credits_le_sources (shared.append (fromFin.append toCC)) h.genesis

@@ -1439,6 +1439,7 @@ private theorem credit_band_bounds (h : Setting config checks g split fin pulled
       replayedC i
         positive)
   · unfold Internal.bandC
+    rw [Internal.topUpScan_of_electra tailC h.electra h.early]
     split_ifs <;> omega
   · rcases Nat.eq_zero_or_pos (Internal.consAmt eventsC i) with none | positive
     · exact .inl none
@@ -2263,7 +2264,7 @@ private theorem created_credC_le (h : Setting config checks g split fin pulled a
     simp only [List.filter_append, List.map_append, List.sum_append]
     omega
   beta_reduce at scanPre scanRest consAll
-  rw [Internal.credC_split, Internal.credN_split]
+  rw [Internal.credC_split, Internal.credN_split, Internal.topUpC_of_electra _ electra h.early]
   unfold Internal.consAmt
   omega
 
@@ -2319,6 +2320,7 @@ private theorem createdSlashed_key_round
     credit_band_bounds h fromFin replayedF tailC highC endEpochC replayedC small
   have splitC := Internal.credC_split tailC highC i
   have splitN := Internal.credN_split tailC highC i
+  have topUp := Internal.topUpC_of_electra tailC h.electra h.early highC i
   obtain ⟨v, rfl⟩ : ∃ v : ValidatorIndex, v.toNat = i :=
     ⟨UInt64.ofNat i, UInt64.toNat_ofNat_of_lt' small⟩
   have consScan := Internal.scan_le_events (fun s => decide (s = .consolidations))
