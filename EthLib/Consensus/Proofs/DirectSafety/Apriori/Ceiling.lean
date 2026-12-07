@@ -348,7 +348,7 @@ private theorem epoch_issuance_actual {r s w : ForkedBeaconState preset}
     Nat.lt_of_le_of_lt (fork_le_of_chainSteps inner.chainSteps) sEarly
   have sElectra : .pectra ≤ s.fork := Nat.le_trans electra (fork_le_of_chainSteps inner.chainSteps)
   have altair : .altair ≤ s.fork := Nat.le_trans (by decide) sElectra
-  obtain ⟨reads, creditBound⟩ := epoch_credits_data inner electra sEarly same high insideOk
+  obtain ⟨reads, creditBound⟩ := epoch_credits_data inner electra same high insideOk
   -- The slot from `s` runs the epoch transition, whose replay holds the rewards pass.
   obtain ⟨advanced, advanceOk, upgrades⟩ := bind_ok_iff.mp boundary
   obtain ⟨run, advancedEq⟩ := advanceSlot_steps advanceOk
@@ -428,7 +428,6 @@ private theorem epoch_issuance_actual {r s w : ForkedBeaconState preset}
 /-- Actual block reads bound a same-epoch prefix; a quiet prefix has zero issuance. -/
 theorem epoch_prefix_issuance_le {r s : ForkedBeaconState preset}
     (inner : Run config checks r s) (electra : .pectra ≤ r.fork)
-    (early : s.fork < .glamsterdam)
     (same : getCurrentEpoch s.state = getCurrentEpoch r.state)
     (aligned : EffectiveBalancesAligned r.state)
     (inc : 0 < preset.EFFECTIVE_BALANCE_INCREMENT.toNat)
@@ -443,7 +442,7 @@ theorem epoch_prefix_issuance_le {r s : ForkedBeaconState preset}
     (replayed : inner.balanceEvents high = .ok events) :
     sourceCredits .rewards events + sourceCredits .sync events ≤
       2 * preset.epochIssuanceBeforeAltair ceiling := by
-  obtain ⟨reads, credits⟩ := epoch_credits_data inner electra early same high replayed
+  obtain ⟨reads, credits⟩ := epoch_credits_data inner electra same high replayed
   rcases reads with ⟨total, perIncrement, totalOk, per⟩ | ⟨quietRewards, quietSync, _⟩
   swap
   · rw [quietRewards, quietSync]

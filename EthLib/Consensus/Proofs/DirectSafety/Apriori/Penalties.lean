@@ -265,7 +265,7 @@ private theorem segment_penalties_core {g x m n : ForkedBeaconState preset}
         getBaseRewardPerIncrement preset total = .ok perIncrement →
         sourceDebits .sync during * 28 ≤ preset.epochIssuanceBeforeAltair total.toNat := by
     obtain ⟨effective, free, reads, syncCredits⟩ :=
-      epoch_sync_data inner mAltair zEarly same high duringOk
+      epoch_sync_data inner mAltair same high duringOk
     refine ⟨effective, free, ?_, fun total _ totalOk _ => syncCredits total totalOk⟩
     rcases reads with ⟨total, perIncrement, totalOk, per⟩ | quiet
     · exact sync_penalty_envelope (syncCredits total totalOk) (totalBound total totalOk)
@@ -2305,7 +2305,7 @@ theorem floorProducer_proved {g x y : ForkedBeaconState preset} :
 private theorem prefix_witness_issuance_actual {v r y : ForkedBeaconState preset}
     (tail : Run config checks v y) (pre : Run config checks v r)
     (inner : Run config checks r y) (split : tail = pre.append inner)
-    (electra : .pectra ≤ r.fork) (early : y.fork < .glamsterdam)
+    (electra : .pectra ≤ r.fork)
     (same : getCurrentEpoch y.state = getCurrentEpoch r.state)
     (aligned : EffectiveBalancesAligned r.state)
     (inc : 0 < preset.EFFECTIVE_BALANCE_INCREMENT.toNat)
@@ -2334,7 +2334,7 @@ private theorem prefix_witness_issuance_actual {v r y : ForkedBeaconState preset
   have exactReplay := balanceEvents_append pre inner high beforeOk duringOk
   rw [← split] at exactReplay
   obtain rfl := Except.ok.inj (replayed.symm.trans exactReplay)
-  have insideBound := epoch_prefix_issuance_le inner electra early same aligned inc unit
+  have insideBound := epoch_prefix_issuance_le inner electra same aligned inc unit
     previousLe currentLe ratio high duringOk
   simp only [sourceCredits_append, same, Finset.sum_range_succ]
   omega
@@ -2375,7 +2375,7 @@ private theorem issuance_of_endpoint_floor {g x y : ForkedBeaconState preset}
     intro total totalOk
     have lower := floor pre rEarly (by rw [same]) total totalOk
     exact ratio.trans (Nat.mul_le_mul_left _ lower)
-  have all := prefix_witness_issuance_actual tail pre inner split rElectra early same
+  have all := prefix_witness_issuance_actual tail pre inner split rElectra same
     ((run_justified_separated (shared.append pre) genesis).1.aligned aligned) guard.1
     (stakeCeilingAt config x high) (unit.trans (mono (Nat.zero_le _))) previous current
     ratioActual high replayed beforeOk duringOk issued
@@ -2858,7 +2858,7 @@ private theorem pre_total_transport (shared : Run config checks g x)
   have altair := Nat.le_trans (pre_altair shared tail high supported early)
     (fork_le_of_chainSteps pre.chainSteps)
   obtain ⟨events, replayed⟩ := inner.balanceEvents_ok supported.2.2.2.2.1 high
-  exact epoch_total_transport inner altair supported.2.2.2.2.1 same high replayed computed
+  exact epoch_total_transport inner altair same high replayed computed
 
 end
 section

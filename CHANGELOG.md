@@ -2196,6 +2196,9 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, the proposer and sync credits of one epoch (`epoch_credits_data`, `epoch_sync_data`, `epoch_total_transport`, `Consensus/Proofs/DirectSafety/Apriori/Credits.lean`) and `epoch_prefix_issuance_le` (`Apriori/Ceiling.lean`) drop their hypothesis that the fork is before Gloas.
+  From Gloas the payload of the parent runs before the attestations of a block, and it keeps the effective balances and the active validators that the flag potential reads.
+
 - In Lean, the contract `SlotStepReplay` (`Consensus/Proofs/DirectSafety/Apriori/Assembly.lean`) drops its hypothesis that the fork is before Gloas.
   `reservedReplay_epochNext_lowered` (`Apriori/Baseline.lean`) takes a registry whose positions fit a 64-bit validator index (`RegistryIndexable`) instead of a fork before Gloas: from Gloas the payments of builders keep the validator registry and the validator balances, so the effective-balance update still reads the output of the pending consolidations.
 
