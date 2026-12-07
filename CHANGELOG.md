@@ -2279,6 +2279,12 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, three bounds of the fast confirmation rule's pin drift cut a key's block deposits once, over the whole run, and their block-deposit step no longer reads Electra; the bounds still take Electra as a premise for their other steps (part of [#2056](https://github.com/ethereum/EthLib/issues/2056)).
+  The first conjunct of `PinDrift.Internal.credits_le_sources` (`Consensus/Proofs/ForkChoice/FastConfirmation/PinDriftBound/Setting.lean`) adds the cut block deposits `topUpC` on its left side, since `credC` holds them on its right.
+  `PinDrift.Internal.topUpC_eq_or_pre` (new, same file) states that the cut block deposits of a run are its uncut ones, or `MAX_EFFECTIVE_BALANCE` on a run that starts before Electra.
+  In the second case, on a run that stays before Electra, the cap bounds the key's effective balance (`effective_le_max_pre`), so a bound that charges `topUpC` holds at once.
+  The ceiling of a key that rises on C's run, of a key created there, and of a created key whose exit C's run starts read the block deposits this way.
+
 - In Lean, `DirectSafety.Run.departureCharges_epoch_ge_start` (`Consensus/Proofs/Transition/DepartureQueue/Sites.lean`) is removed: `Run.departureCharges_epoch_ge_start_of_lt_glamsterdam` states it with no premise on the first fork, and every caller uses it.
 
 - In Lean, the block credits of the fast confirmation rule's pin drift are read at every fork before Gloas, with the block deposits apart, and its departure charge epochs drop Electra (part of [#2056](https://github.com/ethereum/EthLib/issues/2056)).

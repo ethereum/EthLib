@@ -1863,7 +1863,20 @@ private theorem key_core_frozen_from (h : Setting config checks g split fin pull
       else preset.EFFECTIVE_BALANCE_INCREMENT / 5)).toOption.getD 0).toNat := ⟨_, rfl⟩
   obtain ⟨credits, netLe, -⟩ := Internal.credits_le_sources (toFin.append fromFin) h.genesis tailC
     h.early v.toNat highC replayedC
-  rw [Internal.topUpScan_of_electra tailC electra h.early, Nat.add_zero] at netLe
+  rcases Internal.topUpC_eq_or_pre tailC h.early highC v.toNat with fits | ⟨before, capped⟩
+  swap
+  · -- the cut is active only before Electra, where the cap bounds the effective balance
+    --
+    -- The Electra premise rules this case out until the other steps drop it.
+    have top := Internal.effective_le_max_pre (toFin.append (fromFin.append tailC)) h.genesis
+      h.caps before v.toNat
+    have cut : Internal.topUpC tailC highC v.toNat ≤ Internal.credC tailC highC v.toNat := by
+      unfold Internal.credC
+      omega
+    change effectiveAt (⟨fork, ending⟩ : ForkedBeaconState preset) v.toNat ≤ _
+    omega
+  -- otherwise the cut block deposits are the uncut ones
+  rw [← fits] at netLe
   obtain ⟨Cr, hCr⟩ : ∃ Cr, Cr = Internal.credC tailC highC v.toNat + Internal.whistC tailC highC
     v.toNat +
     (eventsC.map (Internal.syncCredit v.toNat)).sum := ⟨_, rfl⟩
@@ -2010,8 +2023,7 @@ private theorem key_core_frozen_from (h : Setting config checks g split fin pull
       omega
     have scans : Internal.grossScan v.toNat highC tailC = 0 ∧
         (Internal.creditScan (fun _ => false) (fun s => decide (s = .deposits)) v.toNat highC tailC)
-          =
-          0 := by
+          = 0 ∧ Internal.topUpScan tailC highC v.toNat = 0 := by
       unfold Internal.bandC at hbC
       split_ifs at hbC <;> omega
     have hdue : Internal.dueAt fin highC {v} = 0 := by
@@ -2031,8 +2043,7 @@ private theorem key_core_frozen_from (h : Setting config checks g split fin pull
     have noOwn : ¬ 0 < Internal.credC tailC highC v.toNat + Internal.whistC tailC highC v.toNat :=
       fun pos => by
       rcases credit_gate tailC highC v (Or.inl rfl) pos with credited | consolidated
-      · rw [Internal.creditedKey_of_electra tailC electra h.early] at credited
-        simp only [decide_eq_true_eq] at credited
+      · simp only [Internal.creditedKey, decide_eq_true_eq] at credited
         omega
       · omega
     have noSeat : ¬ 0 < Internal.syncCr eventsC v.toNat := fun pos => by

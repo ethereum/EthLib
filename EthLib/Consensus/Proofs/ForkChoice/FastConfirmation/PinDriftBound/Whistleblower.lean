@@ -357,8 +357,8 @@ theorem created_ceiling (h : Setting config checks g split fin pulled anc counte
   obtain ⟨fromFin⟩ := h.fromFin
   have shared : Run config checks g ⟨fork, split⟩ := toFin.append fromFin
   have flows : Internal.grossScan v.toNat highC tailC +
-      (Internal.creditScan (fun _ => false) (fun s => decide (s ≠ .rewards)) v.toNat highC tailC) ≤
-        Z :=
+      (Internal.creditScan (fun _ => false) (fun s => decide (s ≠ .rewards)) v.toNat highC tailC) +
+        Internal.topUpC tailC highC v.toNat ≤ Z :=
     (Internal.credits_le_sources shared h.genesis tailC h.early v.toNat highC replayedC).1
   have alignedMax := (Internal.cap_values_aligned h.aligned).2
   have electraZ : .pectra ≤ z.fork := Nat.le_trans electra (fork_le_of_chainSteps pre.chainSteps)
@@ -424,7 +424,26 @@ theorem created_ceiling (h : Setting config checks g split fin pulled anc counte
   obtain ⟨e2, ok2⟩ := post.balanceEvents_ok h.early highC
   have netLe := (Internal.credits_le_sources (shared.append pre) h.genesis post h.early v.toNat
     highC ok2).2.1
-  rw [Internal.topUpScan_of_electra post electraZ h.early, Nat.add_zero] at netLe
+  have topUps : Internal.topUpScan post highC v.toNat ≤
+      Internal.topUpScan (pre.append post) highC v.toNat := by
+    unfold Internal.topUpScan
+    rw [Internal.creditScan_append]
+    omega
+  rcases Internal.topUpC_eq_or_pre (pre.append post) h.early highC v.toNat with
+    fits | ⟨before, capped⟩
+  swap
+  · -- the cut is active only before Electra, where the cap bounds the effective balance
+    --
+    -- The Electra premise rules this case out until the other steps drop it.
+    refine ⟨z, pre, post, rfl, ?_, ahead, fun p member => ?_⟩
+    · have := Internal.maxEffectiveBalance_pos h
+      omega
+    obtain ⟨r1, r2, -⟩ := Internal.balancePath_endpoint post
+      (Run.nil : Run config checks ⟨fork, counted⟩ ⟨fork, counted⟩) backZ member
+    have pFork : p.fork < .pectra := Nat.lt_of_le_of_lt (fork_le_of_chainSteps r2.chainSteps) before
+    have := Internal.effective_le_max_pre (shared.append (pre.append r1)) h.genesis h.caps pFork
+      v.toNat
+    omega
   have credited : Cr + S ≤ Z := by omega
   -- the key's rate is low against an increment, so the depth is small
   have weights : (PARTICIPATION_FLAG_WEIGHTS.map (·.toNat)).sum = 54 := by decide
