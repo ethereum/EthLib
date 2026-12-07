@@ -396,16 +396,4 @@ theorem getProposerPreferencesXmssSignature_signsAt {state : BeaconState preset 
   simp only [pure, Except.pure, Except.ok.injEq] at signed
   exact ⟨root, rooted, signed.symm⟩
 
-/-- From PQ an attestation signature signs the root of its data at the leaf given.
-
-The root is under the attester domain at the target epoch. -/
-theorem getAttestationXmssSignature_signsAt {state : BeaconState preset fork}
-    {prover : XMSSProver} {data : AttestationData} {key : Bytes32} {leaf : UInt64}
-    {signature : XMSSSignature}
-    (signed : getAttestationXmssSignature config state prover data key leaf = .ok signature) :
-    ∃ domain root, getDomain config state DOMAIN_BEACON_ATTESTER
-        (some data.target.epoch) = .ok domain ∧
-      computeSigningRoot data domain = .ok root ∧ signature = prover.sign key leaf root :=
-  xmssSignAtEpoch_ok signed
-
 end EthLib.Consensus

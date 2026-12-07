@@ -294,6 +294,10 @@ theorem exists_honestBlock_gathersVotes [LawfulSszType (BeaconBlockBody preset f
       (Step.block engine signed due ok).Honest config honest key vrfSeed ∧
         GathersVotes config honest gap state after := by
   classical
+  have notPq : ¬Fork.pq ≤ fork := Nat.not_le_of_lt (Nat.lt_trans beforeGloas (by decide))
+  -- Before PQ no leanXMSS key signs, so the honest attestations read none.
+  let prover : XMSSProver := .zero
+  let xmssKey : ValidatorIndex → Since .pq fork Bytes32 := fun _ pq => absurd pq notPq
   have positive : 0 < preset.SLOTS_PER_EPOCH.toNat := by
     have := roots.twoSlots
     omega
@@ -467,7 +471,8 @@ theorem exists_honestBlock_gathersVotes [LawfulSszType (BeaconBlockBody preset f
       toNat_getCommitteeCountPerSlot_le valid state _ (most ▸ committeesPositive)
     -- Each slot of the gap with an honest member has an honest aggregate.
     obtain ⟨attestations, attestationsOk⟩ := mapM_exists_ok
-        (f := honestSlotAggregate electra config state honest key) (xs := datas)
+        (f := honestSlotAggregate electra config state honest key prover xmssKey)
+        (xs := datas)
         fun data listed => by
       obtain ⟨slot, member, ⟨committeeIndex, members, index, below, committeeOk, seated,
         honestIndex⟩, rfl⟩ := (datasMem data).mp listed
@@ -528,11 +533,21 @@ theorem exists_honestBlock_gathersVotes [LawfulSszType (BeaconBlockBody preset f
       (paymentRoom := fun gloas => absurd gloas (Nat.not_le_of_lt beforeGloas))
       (counted := fun gloas => absurd gloas (Nat.not_le_of_lt beforeGloas))
       (bounded := fun gloas => absurd gloas (Nat.not_le_of_lt beforeGloas))
-      electra (Nat.lt_trans beforeGloas (by decide)) apart honestBlock'
-      (by rw [proposerIs]; exact registered)
+      (checks := .bls) (blsChecked := fun _ => ⟨rfl, rfl⟩)
+      (committed := fun pq => absurd pq notPq) (inTree := fun pq => absurd pq notPq)
+      (countedPq := fun pq => absurd pq notPq) (earlyPq := fun _ _ pq => absurd pq notPq)
+      (aggregator := .zero) (merger := .zero) (proofs := [])
+      (keyPairs := fun pq => absurd pq notPq) (proves := fun pq => absurd pq notPq)
+      (merges := fun pq => absurd pq notPq) (aggregated := fun pq => absurd pq notPq)
+      (merged := fun pq => absurd pq notPq)
+      electra apart honestBlock'
+      (by
+        rw [proposerIs]
+        exact fun index member => (registered index member).imp fun _ found =>
+          ⟨found.1, fun _ => found.2⟩)
       (by rw [proposerIs]; exact conditions.unslashed) fresh conditions.votesRoom periodFits proven
       registryRoom (fun before => pendingRoom electra before) conditions.scores (fun _ => executes)
-      (conditions.syncKeys _) roots conditions.slotRoom increment scaled incrementLe
+      conditions.syncKeys roots conditions.slotRoom increment scaled incrementLe
       conditions.holds conditions.participation (by omega)
       (fun data listed => by
         obtain ⟨slot, -, -, rfl⟩ := (datasMem data).mp listed
@@ -546,7 +561,7 @@ theorem exists_honestBlock_gathersVotes [LawfulSszType (BeaconBlockBody preset f
         obtain ⟨slot, member, -, rfl⟩ := (datasMem data).mp listed
         rw [voteDataEq]
         exact UInt64.lt_iff_toNat_lt.mp ((windowMem slot).mp member).2.1)
-      (fun data listed => by
+      (fun data listed _ => by
         obtain ⟨slot, member, -, rfl⟩ := (datasMem data).mp listed
         rw [voteDataEq]
         have := UInt64.lt_iff_toNat_lt.mp ((windowMem slot).mp member).2.1
@@ -565,7 +580,7 @@ theorem exists_honestBlock_gathersVotes [LawfulSszType (BeaconBlockBody preset f
         obtain ⟨slot, -, -, rfl⟩ := (datasMem data).mp listed
         rw [voteDataEq]
         simp)
-      (fun data listed committees listedOk => by
+      (fun data listed committees listedOk _ => by
         obtain ⟨slot, member, ⟨committeeIndex, members, index, below, committeeOk, seated,
           honestIndex⟩, rfl⟩ := (datasMem data).mp listed
         rw [voteDataEq] at listedOk
@@ -653,7 +668,8 @@ theorem exists_honestBlock_gathersVotes [LawfulSszType (BeaconBlockBody preset f
     -- Each vote has an honest attestation.
     obtain ⟨attestations, attestationsOk⟩ := mapM_exists_ok
         (f := fun vote : AttestationData × CommitteeIndex =>
-          honestAttestation config state honest key vote.1 vote.2) (xs := votes)
+          honestAttestation config state honest key prover xmssKey vote.1 vote.2)
+        (xs := votes)
         fun vote listed => by
       obtain ⟨slot, member, committeeIndex, members, below, committeeOk, someSigner, rfl⟩ :=
         (votesMem vote).mp listed
@@ -661,6 +677,7 @@ theorem exists_honestBlock_gathersVotes [LawfulSszType (BeaconBlockBody preset f
       refine honestAttestation_exists_ok (committee := members)
         (fun _ => by rw [voteDataEq]; simp [electra]) (by rw [voteDataEq]; exact committeeOk)
         (fun _ => ?_) (fun electra' => absurd electra' electra) someSigner
+        (fun pq => absurd pq notPq)
         (fun _ domain root domained rooted =>
           conditions.committeeKeys slot committeeIndex members sameEpoch before within below
             committeeOk someSigner root
@@ -682,17 +699,28 @@ theorem exists_honestBlock_gathersVotes [LawfulSszType (BeaconBlockBody preset f
     have scaledLe := Nat.mul_le_mul_right
       (state.validators.data.size * (64 * preset.baseRewardCeiling) / 448) lengthFits
     obtain ⟨after, processed, flagged⟩ := processBlock_honestBlock (votes := votes)
+      (someSigner := fun _ _ _ _ pq => absurd pq notPq)
       (sized := fun gloas => absurd gloas (Nat.not_le_of_lt beforeGloas))
       (withdraws := fun gloas => absurd gloas (Nat.not_le_of_lt beforeGloas))
       (gloasRoots := fun gloas => absurd gloas (Nat.not_le_of_lt beforeGloas))
       (paymentRoom := fun gloas => absurd gloas (Nat.not_le_of_lt beforeGloas))
       (counted := fun gloas => absurd gloas (Nat.not_le_of_lt beforeGloas))
       (bounded := fun gloas => absurd gloas (Nat.not_le_of_lt beforeGloas))
-      altair (Nat.lt_trans beforeGloas (by decide)) apart honestBlock'
-      (by rw [proposerIs]; exact registered)
+      (checks := .bls) (blsChecked := fun _ => ⟨rfl, rfl⟩)
+      (committed := fun pq => absurd pq notPq) (inTree := fun pq => absurd pq notPq)
+      (countedPq := fun pq => absurd pq notPq) (earlyPq := fun _ _ pq => absurd pq notPq)
+      (aggregator := .zero) (merger := .zero) (proofs := [])
+      (keyPairs := fun pq => absurd pq notPq) (proves := fun pq => absurd pq notPq)
+      (merges := fun pq => absurd pq notPq) (aggregated := fun pq => absurd pq notPq)
+      (merged := fun pq => absurd pq notPq)
+      altair apart honestBlock'
+      (by
+        rw [proposerIs]
+        exact fun index member => (registered index member).imp fun _ found =>
+          ⟨found.1, fun _ => found.2⟩)
       (by rw [proposerIs]; exact conditions.unslashed) fresh conditions.votesRoom periodFits proven
       registryRoom pendingRoom conditions.scores (fun _ => executes)
-      (conditions.syncKeys ⟨altair, Nat.lt_trans beforeGloas (by decide)⟩) roots
+      conditions.syncKeys roots
       conditions.slotRoom increment scaled incrementLe conditions.holds conditions.participation
       (by omega)
       (fun lt before => by have := depositRoom lt before; omega)
@@ -708,7 +736,7 @@ theorem exists_honestBlock_gathersVotes [LawfulSszType (BeaconBlockBody preset f
         obtain ⟨slot, member, committeeIndex, -, -, -, -, rfl⟩ := (votesMem vote).mp listed
         rw [voteDataEq]
         exact UInt64.lt_iff_toNat_lt.mp ((windowMem slot).mp member).2.1)
-      (fun vote listed => by
+      (fun vote listed _ => by
         obtain ⟨slot, member, committeeIndex, -, -, -, -, rfl⟩ := (votesMem vote).mp listed
         rw [voteDataEq]
         have := UInt64.lt_iff_toNat_lt.mp ((windowMem slot).mp member).2.1
@@ -732,7 +760,7 @@ theorem exists_honestBlock_gathersVotes [LawfulSszType (BeaconBlockBody preset f
         obtain ⟨slot, -, committeeIndex, -, -, -, -, rfl⟩ := (votesMem vote).mp listed
         rw [voteDataEq]
         simp)
-      (fun vote listed committee committeeOk => by
+      (fun vote listed committee committeeOk _ => by
         obtain ⟨slot, member, committeeIndex, members, below, membersOk, someSigner, rfl⟩ :=
           (votesMem vote).mp listed
         rw [voteDataEq] at committeeOk

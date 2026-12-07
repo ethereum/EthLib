@@ -425,12 +425,36 @@ def getAttestationSignature (config : Config) (state : BeaconState preset fork)
   -- The signature of the data under the attester domain at its target epoch.
   signAtEpoch config state DOMAIN_BEACON_ATTESTER attestationData.target.epoch attestationData key
 
+/-- From PQ: the number of leaves of a leanXMSS key before its attestation leaves.
+
+A message with no leaf of its own is signed at one of these reserved leaves. -/
+def XMSS_RESERVED_LEAVES : UInt64 := 2 ^ 15
+
+/-- From PQ: the leaf at which an attestation for a target epoch is signed.
+
+The attestation leaves follow the reserved leaves, one for each target epoch.
+
+A validator that attests twice for one target epoch is slashed, so a leaf signs one attestation.
+
+A leaf past the last 64-bit value is an error.
+
+[EIP-8530][eip-8530] derives the leaf of an attestation from its target epoch.
+
+[eip-8530]: https://github.com/ethereum/EIPs/blob/94433ac718cc93de3a0cc1ce674c019ccd4d1d5f/EIPS/eip-8530.md#keys-and-signatures
+-/
+def computeXmssAttestationLeafIndex (epoch : Epoch) : Except ArithError UInt64 :=
+  -- The leaf `XMSS_RESERVED_LEAVES + epoch`.
+  addChecked XMSS_RESERVED_LEAVES epoch
+
 /-- From PQ: the leanXMSS signature of attestation data, in its target epoch.
 
-It signs at the given leaf. -/
+It signs at the attestation leaf of the target epoch. -/
 def getAttestationXmssSignature (config : Config) (state : BeaconState preset fork)
-    (prover : XMSSProver) (attestationData : AttestationData) (key : Bytes32)
-    (leafIndex : UInt64) : Except ValidatorDutyError XMSSSignature :=
+    (prover : XMSSProver) (attestationData : AttestationData) (key : Bytes32) :
+    Except ValidatorDutyError XMSSSignature := do
+  -- The leaf of the target epoch.
+  let leafIndex ←
+    (computeXmssAttestationLeafIndex attestationData.target.epoch).mapError .arith
   -- The signature under the attester domain at the target epoch.
   xmssSignAtEpoch config state prover DOMAIN_BEACON_ATTESTER attestationData.target.epoch
     attestationData leafIndex key

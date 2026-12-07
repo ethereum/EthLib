@@ -8,16 +8,17 @@ import EthLib.Consensus.Proofs.Transition.BlockRewards
 /-!
 # Proofs: an attestation that meets its checks is accepted, and flags its attesters
 
-From Altair to Heze, an attestation in a block passes checks, then sets flags and pays the proposer.
+From Altair, an attestation in a block passes checks, then sets flags and pays the proposer.
 
 The checks are these:
 
 - Its target is the epoch of its slot, and the current or the previous epoch of the state.
-- It comes at least the least inclusion delay after its slot, and before Deneb within one epoch.
+- It comes at least the least inclusion delay of its fork after its slot.
+- Before Deneb it comes within one epoch of its slot.
 - Its bits fit its committees.
 - Its source is the current justified checkpoint when its target is the current epoch.
 - Otherwise its source is the previous justified checkpoint.
-- Its indexed form passes the signature check.
+- Before PQ its indexed form passes the signature check.
 
 The rest of the step reads the state and adds rewards with checked arithmetic.
 
@@ -280,28 +281,82 @@ theorem isAttestationSameSlot_congr {other : BeaconState preset fork}
     isAttestationSameSlot other data = isAttestationSameSlot state data := by
   simp only [isAttestationSameSlot, getBlockRootAtSlot_congr slot roots]
 
-/-- From Gloas to Heze, the payload vote of an attestation is read, when its own slot is known.
+/-- From PQ, the search back for the slot of a block has a value from any slot up to the state's.
+
+The slot of the state plus the buffer of roots must fit, and the buffer must not be empty. -/
+private theorem latestBlockSlotSearch_exists {blockRoot : Root}
+    (slotRoom : state.slot.toNat + preset.SLOTS_PER_HISTORICAL_ROOT.toNat < 2 ^ 64)
+    (nonempty : 0 < preset.SLOTS_PER_HISTORICAL_ROOT.toNat) :
+    ∀ (count : Nat) (slot : Slot), slot.toNat = count → slot.toNat ≤ state.slot.toNat →
+      ∃ found, latestBlockSlotSearch state blockRoot slot = .ok found := by
+  intro count
+  induction count using Nat.strong_induction_on with
+  | _ count ih =>
+    intro slot counted atMost
+    rw [latestBlockSlotSearch]
+    split
+    · rename_i inside
+      -- The slot before keeps a root, since it is before the slot of the state and in the buffer.
+      have previous : (slot - 1).toNat = slot.toNat - 1 :=
+        UInt64.toNat_sub_of_le _ _ (UInt64.le_iff_toNat_le.mpr (by simp; omega))
+      obtain ⟨root, rootOk⟩ := getBlockRootAtSlot_exists (state := state) (slot := slot - 1)
+        (by omega) (by omega) (by omega) nonempty
+      simp only [rootOk, bind, Except.bind]
+      split
+      · exact ih _ (by omega) (slot - 1) rfl (by omega)
+      · exact ⟨slot, rfl⟩
+    · exact ⟨slot, rfl⟩
+
+/-- From PQ, the slot of the latest block at or before the slot of a vote has a value.
+
+The vote must come after its slot, and the buffer of roots must reach that slot. -/
+private theorem getLatestBlockSlot_exists {data : AttestationData} {parentSlot : Slot}
+    (past : data.slot.toNat < state.slot.toNat)
+    (slotRoom : state.slot.toNat + preset.SLOTS_PER_HISTORICAL_ROOT.toNat < 2 ^ 64)
+    (reach : state.slot.toNat + 1 ≤ data.slot.toNat + preset.SLOTS_PER_HISTORICAL_ROOT.toNat)
+    (nonempty : 0 < preset.SLOTS_PER_HISTORICAL_ROOT.toNat) :
+    ∃ found, getLatestBlockSlot state data.slot parentSlot = .ok found := by
+  unfold getLatestBlockSlot
+  split
+  · exact ⟨parentSlot, rfl⟩
+  · obtain ⟨root, rootOk⟩ := getBlockRootAtSlot_exists (state := state) (slot := data.slot) past
+      (by omega) (by omega) nonempty
+    simp only [rootOk, bind, Except.bind]
+    exact latestBlockSlotSearch_exists slotRoom nonempty _ data.slot rfl (by omega)
+
+/-- From Gloas, the payload vote of an attestation is read, when its own slot is known.
 
 A vote for the block of its own slot must have index 0, and the buffer of roots must not be empty.
+
+From PQ the vote reads the slot of the latest block at or before its own.
+
+That needs the vote after its slot, and the buffer of roots to reach that slot.
 -/
-theorem payloadMatches_exists (gloas : .glamsterdam ≤ fork) (beforePq : fork < .pq)
-    {data : AttestationData}
+theorem payloadMatches_exists (gloas : .glamsterdam ≤ fork) {data : AttestationData}
     {parentSlot : Slot} {same : Bool} (sameOk : isAttestationSameSlot state data = .ok same)
     (zero : same = true → data.index = 0)
-    (nonempty : 0 < preset.SLOTS_PER_HISTORICAL_ROOT.toNat) :
+    (nonempty : 0 < preset.SLOTS_PER_HISTORICAL_ROOT.toNat)
+    (located : .pq ≤ fork → data.slot.toNat < state.slot.toNat ∧
+      state.slot.toNat + preset.SLOTS_PER_HISTORICAL_ROOT.toNat < 2 ^ 64 ∧
+      state.slot.toNat + 1 ≤ data.slot.toNat + preset.SLOTS_PER_HISTORICAL_ROOT.toNat) :
     ∃ matching, payloadMatches state gloas data parentSlot = .ok matching := by
-  unfold payloadMatches
-  have notPq : ¬.pq ≤ fork := Nat.not_le_of_lt beforePq
-  have below : (parentSlot % preset.SLOTS_PER_HISTORICAL_ROOT).toNat <
-      preset.SLOTS_PER_HISTORICAL_ROOT.toNat := by
+  have below : ∀ blockSlot : Slot, (blockSlot % preset.SLOTS_PER_HISTORICAL_ROOT).toNat <
+      preset.SLOTS_PER_HISTORICAL_ROOT.toNat := fun blockSlot => by
     rw [UInt64.toNat_mod]
     exact Nat.mod_lt _ nonempty
+  -- The slot of the block whose payload the vote reads has a value.
+  obtain ⟨blockSlot, blockOk⟩ : ∃ blockSlot, (if .pq ≤ fork then
+      getLatestBlockSlot state data.slot parentSlot else pure parentSlot) = .ok blockSlot := by
+    by_cases pq : .pq ≤ fork
+    · obtain ⟨past, slotRoom, reach⟩ := located pq
+      rw [ite_eq_left pq]
+      exact getLatestBlockSlot_exists past slotRoom reach nonempty
+    · rw [ite_eq_right pq]
+      exact ⟨parentSlot, rfl⟩
   cases same
-  · simp only [sameOk, bind, Except.bind, Bool.false_eq_true, ↓reduceIte, notPq,
-      Vector.getElem?_eq_getElem below, pure, Except.pure]
-    exact ⟨_, rfl⟩
-  · simp only [sameOk, bind, Except.bind, ↓reduceIte, zero rfl, pure, Except.pure]
-    exact ⟨_, rfl⟩
+  · exact ⟨_, payloadMatches_of_not_sameSlot sameOk blockOk
+      (Vector.getElem?_eq_getElem (below blockSlot))⟩
+  · exact ⟨true, by rw [payloadMatches_of_sameSlot sameOk, ite_eq_left (zero rfl)]⟩
 
 /-- The sum of the effective balances of the validators with no flag in a list of flags. -/
 def unflaggedBalance (state : BeaconState preset fork)
@@ -580,13 +635,21 @@ private theorem recordPaymentWeight_sameSlot {gloas : .glamsterdam ≤ fork}
   obtain ⟨same, sameOk, -⟩ := computed
   exact ⟨same, sameOk⟩
 
-/-- From Gloas to Heze, an attestation keeps the room of each pending payment.
+/-- Each signer of an attestation names a validator of the registry, since it is active. -/
+theorem lt_size_of_getAttestingIndices {attestation : Attestation preset fork}
+    {attesters : List ValidatorIndex}
+    (computed : getAttestingIndices config state attestation = .ok attesters) :
+    ∀ attester ∈ attesters, attester.toNat < state.validators.data.size := fun _ mem =>
+  lt_size_of_mem_getActiveValidatorIndices
+    (mem_getActiveValidatorIndices_of_getAttestingIndices computed mem)
+
+/-- From Gloas, an attestation keeps the room of each pending payment.
 
 The payment it weighs gains at most the balances of its new attesters, who leave the unflagged set.
 
 The epoch must have a slot, and twice its slots must fit in 64 bits. -/
 theorem processAttestation_paymentRoom {attestation : Attestation preset fork}
-    {parentSlot : Slot} {after : BeaconState preset fork} (beforePq : fork < .pq)
+    {parentSlot : Slot} {after : BeaconState preset fork}
     (positive : 0 < preset.SLOTS_PER_EPOCH.toNat)
     (fits : 2 * preset.SLOTS_PER_EPOCH.toNat ≤ 2 ^ 64)
     (computed : processAttestation config checks state parentSlot attestation = .ok after)
@@ -594,20 +657,13 @@ theorem processAttestation_paymentRoom {attestation : Attestation preset fork}
   intro gloas position inside
   have altair : .altair ≤ fork := Nat.le_trans (by decide) gloas
   rw [processAttestation_of_altair altair] at computed
-  obtain ⟨-, earned, total, attesters, updated, numerator, proposer, raised, -, signed, -,
+  obtain ⟨-, earned, total, attesters, updated, numerator, proposer, raised, -, -, -,
     attestersOk, folded, -, raisedOk, final⟩ := processAttestationAltair_eq_ok_iff.mp computed
-  -- Before PQ the indexed form passes its signature check.
-  obtain ⟨indexed, indexedOk, validOk⟩ := signed beforePq
   rw [dite_eq_left gloas] at final
   generalize (attestation.data.target.epoch == getCurrentEpoch state) = current
     at final folded raisedOk
-  obtain ⟨named, namedOk, indices⟩ := getAttestingIndices_of_getIndexedAttestation indexedOk
-  rw [attestersOk, Except.ok.injEq] at namedOk
-  subst namedOk
   -- The attesters are distinct validators of the registry, and no byte loses a flag.
-  have registered : ∀ attester ∈ attesters, attester.toNat < state.validators.data.size :=
-    fun attester member =>
-      isValidIndexedAttestation_lt_size validOk attester (by rw [indices]; simpa using member)
+  have registered := lt_size_of_getAttestingIndices attestersOk
   have distinct := getAttestingIndices_nodup attestersOk
   obtain ⟨-, kept⟩ := foldlM_addAttesterFlags_zero folded
   obtain ⟨raisedInside, -, raisedEq⟩ := increaseBalance_eq_ok_iff.mp raisedOk
@@ -704,16 +760,18 @@ private theorem putBalance_setEpochParticipation_fields (current : Bool)
         balance).blockRoots = state.blockRoots := by
   cases current <;> exact ⟨rfl, rfl, rfl, rfl⟩
 
-/-- From Altair to Heze, an attestation that meets the checks of its step is accepted.
+/-- From Altair, an attestation that meets the checks of its step is accepted.
 
 The state is within a budget with room for the rewards, and the preset fits its bounds.
 
 From Gloas the step also reads the payload vote and weighs a payment of the builder.
 
+From PQ the step checks no signature, and the inclusion delay is that of PQ.
+
 Each attester then holds the timely target flag in the epoch of the target, when the root matches.
 -/
 theorem processAttestation_exists_ok {budget scoreBound : Nat}
-    (altair : .altair ≤ fork) (beforePq : fork < .pq)
+    (altair : .altair ≤ fork)
     {attestation : Attestation preset fork} (parentSlot : Slot)
     -- The buffer of block roots must reach the previous epoch.
     (roots : preset.RootsReachPreviousEpoch)
@@ -741,9 +799,12 @@ theorem processAttestation_exists_ok {budget scoreBound : Nat}
     (slotEpoch : attestation.data.target.epoch = computeEpochAtSlot preset attestation.data.slot)
     -- The attestation comes after its slot.
     (past : attestation.data.slot.toNat < state.slot.toNat)
-    -- It comes at least the least inclusion delay after its slot.
-    (early : attestation.data.slot.toNat + preset.MIN_ATTESTATION_INCLUSION_DELAY.toNat ≤
-      state.slot.toNat)
+    -- Before PQ it comes at least the least inclusion delay after its slot.
+    (early : fork < .pq → attestation.data.slot.toNat +
+      preset.MIN_ATTESTATION_INCLUSION_DELAY.toNat ≤ state.slot.toNat)
+    -- From PQ it comes at least the least inclusion delay of PQ after its slot.
+    (earlyPq : .pq ≤ fork → attestation.data.slot.toNat +
+      preset.MIN_ATTESTATION_INCLUSION_DELAY_PQ.toNat ≤ state.slot.toNat)
     -- Before Deneb it also comes within one epoch of its slot.
     (deadline : fork < .dencun →
       state.slot.toNat ≤ attestation.data.slot.toNat + preset.SLOTS_PER_EPOCH.toNat)
@@ -759,10 +820,12 @@ theorem processAttestation_exists_ok {budget scoreBound : Nat}
       isAttestationSameSlot state attestation.data = .ok true → attestation.data.index = 0)
     -- From Gloas each pending payment has room for the validators that may still weigh it.
     (paid : PaymentRoom state)
-    -- The signature check is a hypothesis here: the indexed form passes it.
-    (valid : ∃ indexed, getIndexedAttestation config state attestation
-        (.absent beforePq) = .ok indexed ∧
+    -- Before PQ the signature check is a hypothesis here: the indexed form passes it.
+    (valid : ∀ before : fork < .pq, ∃ indexed, getIndexedAttestation config state attestation
+        (.absent before) = .ok indexed ∧
       isValidIndexedAttestation config checks state indexed = .ok true)
+    -- From PQ, with no indexed form, the attesters are read: an assumption here.
+    (named : .pq ≤ fork → ∃ attesters, getAttestingIndices config state attestation = .ok attesters)
     -- The proposer of the slot is a validator of the registry.
     (proposer : ∃ index, getBeaconProposerIndex state = .ok index ∧
       index.toNat < state.validators.data.size) :
@@ -814,20 +877,23 @@ theorem processAttestation_exists_ok {budget scoreBound : Nat}
     have wide := gloasRoots gloas
     obtain ⟨same, sameOk⟩ := isAttestationSameSlot_exists (state := state) (data := data) past
       slotRoom (by omega) (by omega)
-    exact payloadMatches_exists gloas beforePq sameOk (fun yes => payloadIndex gloas (yes ▸ sameOk))
-      (by omega)
+    exact payloadMatches_exists gloas sameOk (fun yes => payloadIndex gloas (yes ▸ sameOk))
+      (by omega) fun _ => ⟨past, slotRoom, by omega⟩
   obtain ⟨earned, earnedOk, targetEarned⟩ := getAttestationParticipationFlagIndices_target
     (inclusionDelay := state.slot - data.slot) (parentSlot := parentSlot) payload rootOk
     headOk source fun before => UInt64.le_iff_toNat_le.mpr (by
       have := deadline before
       omega)
-  obtain ⟨indexed, indexedOk, validOk⟩ := valid
-  obtain ⟨attesters, attestersOk, indices⟩ :=
-    getAttestingIndices_of_getIndexedAttestation indexedOk
+  -- The attesters are read: before PQ from the indexed form, from PQ by a hypothesis.
+  obtain ⟨attesters, attestersOk⟩ :
+      ∃ attesters, getAttestingIndices config state attestation = .ok attesters := by
+    by_cases before : fork < .pq
+    · obtain ⟨indexed, indexedOk, -⟩ := valid before
+      obtain ⟨attesters, attestersOk, -⟩ := getAttestingIndices_of_getIndexedAttestation indexedOk
+      exact ⟨attesters, attestersOk⟩
+    · exact named (Nat.le_of_not_lt before)
   -- The attesters are distinct validators of the registry, so there are at most that many.
-  have inside : ∀ attester ∈ attesters, attester.toNat < state.validators.data.size :=
-    fun attester member =>
-      isValidIndexedAttestation_lt_size validOk attester (by rw [indices]; simpa using member)
+  have inside := lt_size_of_getAttestingIndices attestersOk
   have distinct := getAttestingIndices_nodup attestersOk
   have counted := Nat.mul_le_mul_right (64 * preset.baseRewardCeiling)
     (length_le_of_toNat_nodup distinct inside)
@@ -932,9 +998,12 @@ theorem processAttestation_exists_ok {budget scoreBound : Nat}
   -- The rest of the step reads the state and adds rewards with checked arithmetic.
   · exact processAttestationAltair_eq_ok_iff.mpr
       ⟨⟨recent, slotEpoch, by
-          rw [minAttestationInclusionDelay_of_lt_pq beforePq]
-          exact early, deadlineOk, committees⟩, earned, total, attesters,
-        updated, numerator, proposerIndex, raised, earnedOk, fun _ => ⟨indexed, indexedOk, validOk⟩,
+          by_cases before : fork < .pq
+          · rw [minAttestationInclusionDelay_of_lt_pq before]
+            exact early before
+          · rw [minAttestationInclusionDelay_of_pq_le (Nat.le_of_not_lt before)]
+            exact earlyPq (Nat.le_of_not_lt before), deadlineOk, committees⟩, earned, total,
+        attesters, updated, numerator, proposerIndex, raised, earnedOk, valid,
         totalOk, attestersOk, folded, proposerOk, raisedOk, final⟩
   intro named namedOk matching attester member
   rw [attestersOk, Except.ok.injEq] at namedOk

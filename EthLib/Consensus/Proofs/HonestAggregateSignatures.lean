@@ -236,16 +236,16 @@ The signature is BLS before PQ, and leanXMSS from PQ. -/
 theorem constructSingleAttestation_spec {config : Config} {state : BeaconState preset fork}
     {prover : XMSSProver} {data : AttestationData} {committeeIndex : CommitteeIndex}
     {index : ValidatorIndex} {key : Until .pq fork Signatures.SecretKey}
-    {xmssKey : Since .pq fork Bytes32} {leafIndex : Since .pq fork UInt64}
+    {xmssKey : Since .pq fork Bytes32}
     {single : SingleAttestation fork}
-    (made : constructSingleAttestation config state prover data committeeIndex index key xmssKey
-      leafIndex = .ok single) :
+    (made : constructSingleAttestation config state prover data committeeIndex index key xmssKey =
+      .ok single) :
     single.attesterIndex = index ∧ single.data = data ∧
       single.committeeIndex = committeeIndex ∧
       (∀ before : fork < .pq,
         getAttestationSignature config state data (key before) = .ok (single.signature before)) ∧
-      ∀ pq : .pq ≤ fork, getAttestationXmssSignature config state prover data (xmssKey pq)
-        (leafIndex pq) = .ok (single.xmssSignature pq) := by
+      ∀ pq : .pq ≤ fork, getAttestationXmssSignature config state prover data (xmssKey pq) =
+        .ok (single.xmssSignature pq) := by
   unfold constructSingleAttestation at made
   split at made
   · rename_i before
@@ -261,22 +261,25 @@ theorem constructSingleAttestation_spec {config : Config} {state : BeaconState p
 
 /-- From PQ a single attestation that its attester makes passes the check of its signature.
 
-The attester's leanXMSS key must accept the signatures of the secret key at the leaf used. -/
+The attester's leanXMSS key must accept the signatures of the secret key at attestation leaves. -/
 theorem isValidForkSignatureAtEpoch_constructSingleAttestation_of_pq_le
     {state : BeaconState preset fork} {checks : SignatureChecks} {prover : XMSSProver}
     {data : AttestationData} {committeeIndex : CommitteeIndex} {index : ValidatorIndex}
     {key : Until .pq fork Signatures.SecretKey} {xmssKey : Since .pq fork Bytes32}
-    {leafIndex : Since .pq fork UInt64}
     {single : SingleAttestation fork} {pubkey : BLSPubkey} {xmssPubkey : XMSSPubkey}
     (pq : .pq ≤ fork)
-    (keyPair : ∀ root,
-      checks.xmss.verify xmssPubkey root (prover.sign (xmssKey pq) (leafIndex pq) root) = true)
-    (made : constructSingleAttestation config state prover data committeeIndex index key xmssKey
-      leafIndex = .ok single) :
+    (keyPair : ∀ leaf root, computeXmssAttestationLeafIndex data.target.epoch = .ok leaf →
+      checks.xmss.verify xmssPubkey root (prover.sign (xmssKey pq) leaf root) = true)
+    (made : constructSingleAttestation config state prover data committeeIndex index key xmssKey =
+      .ok single) :
     isValidForkSignatureAtEpoch config checks state DOMAIN_BEACON_ATTESTER data.target.epoch data
-      pubkey xmssPubkey single.signature single.xmssSignature = .ok true :=
-  isValidForkSignatureAtEpoch_of_xmssSignAtEpoch pq keyPair
-    ((constructSingleAttestation_spec made).2.2.2.2 pq)
+      pubkey xmssPubkey single.signature single.xmssSignature = .ok true := by
+  -- The signature is at the attestation leaf of the target epoch.
+  obtain ⟨leaf, leafOk, signed⟩ :=
+    xmssSignAtEpoch_of_getAttestationXmssSignature
+      ((constructSingleAttestation_spec made).2.2.2.2 pq)
+  exact isValidForkSignatureAtEpoch_of_xmssSignAtEpoch pq (fun root => keyPair leaf root leafOk)
+    signed
 
 /-- Before PQ a single attestation that its attester makes passes the BLS check of its signature.
 
@@ -285,10 +288,9 @@ theorem isValidForkSignatureAtEpoch_constructSingleAttestation_of_lt_pq
     {state : BeaconState preset fork} {prover : XMSSProver} {data : AttestationData}
     {committeeIndex : CommitteeIndex} {index : ValidatorIndex}
     {key : Until .pq fork Signatures.SecretKey} {xmssKey : Since .pq fork Bytes32}
-    {leafIndex : Since .pq fork UInt64}
     {single : SingleAttestation fork} {xmssPubkey : XMSSPubkey} (before : fork < .pq)
-    (made : constructSingleAttestation config state prover data committeeIndex index key xmssKey
-      leafIndex = .ok single) :
+    (made : constructSingleAttestation config state prover data committeeIndex index key xmssKey =
+      .ok single) :
     isValidForkSignatureAtEpoch config .bls state DOMAIN_BEACON_ATTESTER data.target.epoch data
       (Signatures.skToPk (key before)) xmssPubkey single.signature single.xmssSignature =
         .ok true := by
@@ -427,24 +429,23 @@ theorem getAggregateXmssSignatures_ok {state : BeaconState preset fork} {pq : .p
 
 /-- From PQ the STARK proof of an aggregate of honest single attesters passes its statement check.
 
-Each attester's leanXMSS key must accept the signatures of its secret key at the leaf used.
+Each attester's leanXMSS key must accept the signatures of its secret key at attestation leaves.
 
 The prover of the aggregator must prove the signatures it is given. -/
 theorem verifyAggregates_constructAggregateOfSingleAttestations {state : BeaconState preset fork}
     {data : AttestationData} {committeeIndex : CommitteeIndex} {signers : List ValidatorIndex}
     {key : ValidatorIndex → Signatures.SecretKey} {prover aggregator : XMSSProver}
     {checks : XMSSChecks} {xmssKey : ValidatorIndex → Since .pq fork Bytes32}
-    {leafIndex : ValidatorIndex → Since .pq fork UInt64}
     {singles : List (SingleAttestation fork)} {aggregate : Attestation preset fork}
     {signatures : Array XMSSSignature} {proof : AttestationProof preset} (pq : .pq ≤ fork)
     (honest : List.Forall₂ (fun index single =>
       constructSingleAttestation config state prover data committeeIndex index (fun _ => key index)
-        (xmssKey index) (leafIndex index) = .ok single)
+        (xmssKey index) = .ok single)
         signers (committeeSingles data committeeIndex singles))
     (keyPairs : ∀ index ∈ signers, ∃ validator, getValidator state index = .ok validator ∧
-      ∀ root,
-        checks.verify validator.xmssPubkey root
-          (prover.sign (xmssKey index pq) (leafIndex index pq) root) = true)
+      ∀ leaf root, computeXmssAttestationLeafIndex data.target.epoch = .ok leaf →
+        checks.verify validator.xmssPubkey root (prover.sign (xmssKey index pq) leaf root) =
+          true)
     (proves : aggregator.ProveCompleteOn checks)
     (built : constructAggregateOfSingleAttestations config state data committeeIndex singles =
       .ok aggregate)
@@ -492,13 +493,14 @@ theorem verifyAggregates_constructAggregateOfSingleAttestations {state : BeaconS
   rw [validatorOk, Except.ok.injEq] at ownerOk
   subst ownerOk
   -- It signs the signing root of the statement, at the leaf of the signer.
-  obtain ⟨domain', root', domained', rooted', signs⟩ := xmssSignAtEpoch_ok (xmss pq)
+  obtain ⟨leaf, domain', root', leafOk, domained', rooted', signs⟩ :=
+    getAttestationXmssSignature_signsAt (xmss pq)
   rw [domained, Except.ok.injEq] at domained'
   subst domained'
   rw [rooted, Except.ok.injEq] at rooted'
   subst rooted'
   rw [message, signs]
-  exact pairs root
+  exact pairs leaf root leafOk
 
 /-- From Electra, an aggregate of distinct honest single attesters passes the check of its fork.
 
@@ -512,7 +514,7 @@ From PQ its STARK proof passes the check of its statements, which gossip runs.
 
 Blocks check the same statements against the merged proof of the block.
 
-There each signer's leanXMSS key must accept the signatures of its secret key at the leaf used.
+There each signer's leanXMSS key must accept the signatures of its secret key at attestation leaves.
 
 The prover of the aggregator must then prove the signatures it is given. -/
 theorem isValidIndexedAttestation_constructAggregateOfSingleAttestations {config : Config}
@@ -520,12 +522,11 @@ theorem isValidIndexedAttestation_constructAggregateOfSingleAttestations {config
     {committeeIndex : CommitteeIndex} {signers : List ValidatorIndex}
     {key : ValidatorIndex → Signatures.SecretKey} {prover aggregator : XMSSProver}
     {checks : XMSSChecks} {xmssKey : ValidatorIndex → Since .pq fork Bytes32}
-    {leafIndex : ValidatorIndex → Since .pq fork UInt64}
     {singles : List (SingleAttestation fork)} {aggregate : Attestation preset fork}
     {proof : Since .pq fork (AttestationProof preset)}
     (honest : List.Forall₂ (fun index single =>
       constructSingleAttestation config state prover data committeeIndex index (fun _ => key index)
-        (xmssKey index) (leafIndex index) = .ok single)
+        (xmssKey index) = .ok single)
         signers (committeeSingles data committeeIndex singles))
     (distinct : fork < .pq → signers.Nodup)
     (registered : fork < .pq → ∀ index ∈ signers, ∃ validator,
@@ -534,9 +535,9 @@ theorem isValidIndexedAttestation_constructAggregateOfSingleAttestations {config
     (bounded : fork < .pq → .glamsterdam ≤ fork → signers.length ≤ maxAttesters preset fork)
     (keyPairs : ∀ pq : .pq ≤ fork, ∀ index ∈ signers, ∃ validator,
       getValidator state index = .ok validator ∧
-        ∀ root,
-          checks.verify validator.xmssPubkey root
-            (prover.sign (xmssKey index pq) (leafIndex index pq) root) = true)
+        ∀ leaf root, computeXmssAttestationLeafIndex data.target.epoch = .ok leaf →
+          checks.verify validator.xmssPubkey root (prover.sign (xmssKey index pq) leaf root) =
+            true)
     (proves : .pq ≤ fork → aggregator.ProveCompleteOn checks)
     (built : constructAggregateOfSingleAttestations config state data committeeIndex singles =
       .ok aggregate)
@@ -677,7 +678,7 @@ theorem validateAggregateInCommittee_constructAggregateOfSingleAttestations_eq_a
     {data : AttestationData} {committeeIndex : CommitteeIndex} {signers : List ValidatorIndex}
     {key : ValidatorIndex → Signatures.SecretKey} {prover : XMSSProver}
     {xmssKey : ValidatorIndex → Since .pq fork Bytes32}
-    {leafIndex : ValidatorIndex → Since .pq fork UInt64} {singles : List (SingleAttestation fork)}
+    {singles : List (SingleAttestation fork)}
     {seen : Seen} {store : Store preset fork} {statuses : PayloadStatuses}
     {signed : SignedAggregateAndProof preset fork} {index : CommitteeIndex}
     {currentTimeMs : UInt64} {root : Root} {committee : Array ValidatorIndex}
@@ -685,7 +686,7 @@ theorem validateAggregateInCommittee_constructAggregateOfSingleAttestations_eq_a
     {time ancestry : ValidationResult}
     (honest : List.Forall₂ (fun validatorIndex single =>
       constructSingleAttestation config state prover data committeeIndex validatorIndex
-        (fun _ => key validatorIndex) (xmssKey validatorIndex) (leafIndex validatorIndex) =
+        (fun _ => key validatorIndex) (xmssKey validatorIndex) =
           .ok single) signers
         (committeeSingles data committeeIndex singles))
     (distinct : signers.Nodup)
@@ -750,7 +751,7 @@ The aggregator is in the aggregation committee, and signs at the leaf it is give
 
 The target epoch of the data is the epoch of its slot.
 
-Each leanXMSS key must accept the signatures of its secret key at the leaf used.
+Each attester key accepts its signatures at attestation leaves, the aggregator key at its leaf.
 
 The prover of the aggregator must prove the signatures it is given.
 
@@ -760,7 +761,7 @@ theorem aggregateSignaturesOutcome_constructAggregateOfSingleAttestations
     {committeeIndex : CommitteeIndex} {signers : List ValidatorIndex}
     {key : ValidatorIndex → Signatures.SecretKey} {prover aggregator : XMSSProver}
     {xmssKey : ValidatorIndex → Since .pq fork Bytes32}
-    {leafIndex : ValidatorIndex → Since .pq fork UInt64} {singles : List (SingleAttestation fork)}
+    {singles : List (SingleAttestation fork)}
     {aggregate : Attestation preset fork} {signatures : Array XMSSSignature}
     {proof : AttestationProof preset} {aggregatorIndex : ValidatorIndex}
     {aggregatorKey : Signatures.SecretKey} {blsKey : Until .pq fork Signatures.SecretKey}
@@ -773,12 +774,12 @@ theorem aggregateSignaturesOutcome_constructAggregateOfSingleAttestations
     (pq : .pq ≤ fork)
     (honest : List.Forall₂ (fun index single =>
       constructSingleAttestation config state prover data committeeIndex index (fun _ => key index)
-        (xmssKey index) (leafIndex index) = .ok single)
+        (xmssKey index) = .ok single)
         signers (committeeSingles data committeeIndex singles))
     (keyPairs : ∀ index ∈ signers, ∃ validator, getValidator state index = .ok validator ∧
-      ∀ root,
-        checks.xmss.verify validator.xmssPubkey root
-          (prover.sign (xmssKey index pq) (leafIndex index pq) root) = true)
+      ∀ leaf root, computeXmssAttestationLeafIndex data.target.epoch = .ok leaf →
+        checks.xmss.verify validator.xmssPubkey root (prover.sign (xmssKey index pq) leaf root) =
+          true)
     (proves : aggregator.ProveCompleteOn checks.xmss)
     (built : constructAggregateOfSingleAttestations config state data committeeIndex singles =
       .ok aggregate)

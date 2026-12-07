@@ -165,11 +165,11 @@ It fails when the signature fails.
 
 The signature is BLS before PQ, by the BLS key, and leanXMSS from PQ, by the leanXMSS key.
 
-From PQ it signs at the given leaf. -/
+From PQ it signs at the attestation leaf of the target epoch. -/
 def constructSingleAttestation (config : Config) (state : BeaconState preset fork)
     (prover : XMSSProver) (data : AttestationData) (committeeIndex : CommitteeIndex)
     (validatorIndex : ValidatorIndex) (key : Until .pq fork Signatures.SecretKey)
-    (xmssKey : Since .pq fork Bytes32) (leafIndex : Since .pq fork UInt64) :
+    (xmssKey : Since .pq fork Bytes32) :
     Except ValidatorDutyError (SingleAttestation fork) :=
   if before : fork < .pq then do
     -- Before PQ: the BLS signature of the data at its target epoch, and no leanXMSS signature.
@@ -178,10 +178,9 @@ def constructSingleAttestation (config : Config) (state : BeaconState preset for
       committeeIndex, attesterIndex := validatorIndex, data, signature := fun _ => signature
       xmssSignature := fun pq => absurd before (Nat.not_lt_of_le pq) }
   else do
-    -- From PQ: the leanXMSS signature of the data at the leaf, and no BLS one.
+    -- From PQ: the leanXMSS signature of the data at its leaf, and no BLS one.
     let pq := Nat.le_of_not_lt before
-    let xmssSignature ←
-      getAttestationXmssSignature config state prover data (xmssKey pq) (leafIndex pq)
+    let xmssSignature ← getAttestationXmssSignature config state prover data (xmssKey pq)
     return {
       committeeIndex, attesterIndex := validatorIndex, data
       signature := fun early => absurd early before, xmssSignature := fun _ => xmssSignature }

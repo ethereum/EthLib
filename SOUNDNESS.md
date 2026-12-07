@@ -86,15 +86,15 @@ The report itself also prints the number of rules at each fork.
 <!-- generated: proof-coverage -->
 | Fork | Rules touched | Rules characterized |
 |------|------|------|
-| phase0 | 1461 | 15 |
-| altair | 1480 | 15 |
-| bellatrix | 1491 | 15 |
-| shapella | 1501 | 15 |
-| dencun | 1515 | 15 |
-| pectra | 1540 | 15 |
-| fusaka | 1545 | 15 |
-| glamsterdam | 1666 | 17 |
-| hegota | 1660 | 17 |
+| phase0 | 1463 | 15 |
+| altair | 1483 | 15 |
+| bellatrix | 1494 | 15 |
+| shapella | 1504 | 15 |
+| dencun | 1518 | 15 |
+| pectra | 1543 | 15 |
+| fusaka | 1548 | 15 |
+| glamsterdam | 1669 | 17 |
+| hegota | 1663 | 17 |
 <!-- end generated -->
 
 The table has no column for PQ.
@@ -6196,11 +6196,11 @@ The aggregate assumes that the votes of the honest members reach the aggregator 
 `honestAttestation_exists_ok` shows that it is built when the committee has an honest member and fits the bits of an attestation.
 Before PQ it also assumes that the signatures of the honest members on the data do not aggregate to the point at infinity, where the aggregator broadcasts nothing.
 From PQ it assumes instead that the target epoch of the data has a leanXMSS leaf.
-With the BLS checks, the signature verifies when the secret keys of the honest members do not sum to zero, and the block accepts the attestation from Altair until Gloas.
+With the BLS checks, the signature verifies when the secret keys of the honest members do not sum to zero, and the block accepts the attestation from Altair; from PQ the attestation carries no signature.
 Each honest member of the committee then holds the timely target flag, under the same condition on the target root.
 If the secret keys summed to zero, the aggregate key would be the point at infinity, which key validation rejects.
 
-`processAttestation_honestSlotAggregate` (`Consensus/Proofs/HonestSlotAggregate.lean`) covers a whole slot with one attestation, from Electra until Gloas.
+`processAttestation_honestSlotAggregate` (`Consensus/Proofs/HonestSlotAggregate.lean`) covers a whole slot with one attestation, from Electra, PQ included.
 From Electra a block holds at most 8 attestations on mainnet, so it carries one attestation over several committees, as EIP-7549 allows.
 The honest aggregate of a slot joins the honest attestation of each committee of the slot that has an honest member, as an honest proposer joins network aggregates.
 `honestSlotAggregate_exists_ok` shows that it is built when the committees of the slot have values and one of them has an honest member.
@@ -6222,7 +6222,7 @@ Before Deneb, each attestation of the list must be at most one epoch older than 
 The steps of a block before its attestations, and the capacity of a block, are not covered here.
 Satisfiability on a run from genesis is left to the assembled theorem.
 No theorem yet shows that the stake of those members reaches two thirds at the end of the epoch.
-`foldlM_processAttestation_honestSlotAggregate` runs a list of honest aggregates of slots in the same way, from Electra until Gloas.
+`foldlM_processAttestation_honestSlotAggregate` runs a list of honest aggregates of slots in the same way, from Electra, PQ included.
 It shares the proof of the list form, so the bookkeeping of the budget and of the flags is written once.
 Each aggregate asks the hypotheses of `processAttestation_honestSlotAggregate` for its slot, and the budget leaves room for one reward for each aggregate.
 Each honest member of each committee of each slot of the list then holds the timely target flag.
@@ -6243,7 +6243,7 @@ From Altair, that is everything the attestations read; before Altair they also r
 It has the same registry, checkpoints, block roots, flags, and committees of the previous and current epoch.
 Every budget of the state before the block bounds it too.
 
-`processBlock_honestBlock` (`Consensus/Proofs/HonestBlock.lean`) runs a whole honest block from Altair until Gloas, with honest attestations built on the state at its slot.
+`processBlock_honestBlock` (`Consensus/Proofs/HonestBlock.lean`) runs a whole honest block from Altair, Gloas, Heze and PQ included, with honest attestations built on the state at its slot.
 Those attestations are the same on the state before the operations.
 So the attestation steps accept them, under the hypotheses of `foldlM_processAttestation_honestAttestation` above.
 The honest block carries the deposits that are due, each with a Merkle proof to the deposit root of the state at its index.
@@ -6253,12 +6253,13 @@ That the tree holds the deposits of the deposit contract is outside EthLib.
 The registry, and from Electra the pending deposits, must have room for the deposits; before Electra the budget must also leave room for their amounts.
 From Altair the inactivity scores must hold one entry for each validator.
 The deposit steps then accept them and keep every flag that the attestations set.
-Each key of the current sync committee must be the key of a validator, and the empty sync aggregate then passes.
+From Altair to before PQ, each key of the current sync committee must be the key of a validator, and the empty sync aggregate then passes.
 The sync committee must not be empty, and one increment must be at most the largest effective balance, so that the sync reward fits in 64 bits.
 Each honest member of each committee then holds the timely target flag after the block, when the state holds the target root for the first slot of the target epoch.
 `applySignedBlock_of_processBlock` completes such a block with the root of the state after it and the proposer's signature, so it passes the block step of a run, which checks both.
 That needs the encoding of a beacon state to be lawful, so that the state has a root.
-`processBlock_honestBlock_honestSlotAggregate` runs the same block from Electra until Gloas, when it carries honest aggregates of slots instead.
+`processBlock_honestBlock_honestSlotAggregate` runs the same block from Electra, PQ included, when it carries honest aggregates of slots instead.
+From PQ the block carries no signature on its attestations: its STARK proof merges the proofs that honest aggregators build from the leanXMSS signatures of honest validators, under named assumptions on the aggregator, the merger and the ownership of the keys.
 The attestation steps then accept them under the hypotheses of `foldlM_processAttestation_honestSlotAggregate` above, instead of those of the list of single attestations, and no room for deposit amounts is needed.
 An aggregate built on the state at the slot is also the one built on the state before the operations.
 It reads only the committees, their count and the attester domain, which the steps before the operations keep.
