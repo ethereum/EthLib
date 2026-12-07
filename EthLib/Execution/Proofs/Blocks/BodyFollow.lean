@@ -6,6 +6,8 @@ public import EthLib.Execution.Proofs.Blocks.SystemCallFollow
 public import EthLib.Execution.Proofs.Blocks.WithdrawalFollow
 public import EthLib.Execution.Proofs.Transactions.FrameRebuild
 public import EthLib.Execution.Proofs.Transactions.Rebuild
+import EthLib.Execution.Proofs.Transactions.FrameInclusion
+import EthLib.Execution.Proofs.Transactions.FrameValidity
 
 /-!
 # Proofs: the access list of a block rebuilds the state after it
@@ -75,21 +77,21 @@ theorem IndicatorsApartIn.meet {fork : Fork} {chain : BlockChain} {block : Block
 
 /-- Each transaction of the block meets the indicator hypothesis and the nonce-manager hypothesis.
 
-Both bind only from Hegotá.
+The first binds from Hegotá, the second from the provisional fork.
 
-From Hegotá, a frame transaction with nonce keys needs a nonce or code at the nonce manager.
+From the provisional fork, a keyed frame transaction needs a nonce or code at the nonce manager.
 
 The state before the block must hold it. -/
 theorem IndicatorsApartIn.meet_nonceManager {fork : Fork} {chain : BlockChain}
     {block : Block fork Transaction} (apart : IndicatorsApartIn chain block)
-    (nonceManager : .hegota ≤ fork →
+    (nonceManager : .provisional ≤ fork →
       (∃ frame, .frame frame ∈ block.transactions ∧ frame.nonceKeys ≠ []) →
       NonceManagerReady ⟨chain.state, ∅, ∅, ∅, ∅⟩)
     (hashes : List Hash32) (hh : recentHashes chain.recent = .ok hashes) :
     TransactionsMeet (blockEnvironment chain.config hashes block.header chain.parentFork) block
       ⟨chain.state, ∅, ∅, ∅, ∅⟩
       fun before tx => (.hegota ≤ fork → IndicatorsApart tx.authorizations (.ofBlock before)) ∧
-        (.hegota ≤ fork → ∀ frame, tx = .frame frame → frame.nonceKeys ≠ [] →
+        (.provisional ≤ fork → ∀ frame, tx = .frame frame → frame.nonceKeys ≠ [] →
           NonceManagerReady ⟨chain.state, ∅, ∅, ∅, ∅⟩) :=
   fun body hbody before item hv => ⟨apart.meet hashes hh body hbody before item hv,
     fun hf frame hframe hkeys => nonceManager hf ⟨frame, hframe ▸ List.fst_mem_of_mem_zipIdx (by
@@ -116,7 +118,7 @@ The builder follows each call whose wipes are allowed on `pre`.
 
 That covers the nonces of EIP-8253, the system calls, each transaction and the withdrawals.
 
-From Hegotá, a frame transaction with nonce keys needs a nonce or code at the nonce manager.
+From the provisional fork, a keyed frame transaction needs a nonce or code at the nonce manager.
 
 The state before the block must hold it.
 
@@ -125,7 +127,7 @@ theorem keepsFollowable_rebuildReady {fork : Fork} (hfork : .dencun ≤ fork)
     (pre : State) (env : BlockEnvironment fork) :
     KeepsFollowable env (RebuildReady fork pre) (WipeAllowed pre)
       fun block tx => (.hegota ≤ fork → IndicatorsApart tx.authorizations (.ofBlock block)) ∧
-        (.hegota ≤ fork → ∀ frame, tx = .frame frame → frame.nonceKeys ≠ [] →
+        (.provisional ≤ fork → ∀ frame, tx = .frame frame → frame.nonceKeys ≠ [] →
           NonceManagerReady ⟨pre, ∅, ∅, ∅, ∅⟩) := by
   have hsd : .spuriousDragon ≤ fork := Nat.le_trans (by decide) hfork
   refine ⟨?_, ?_, ?_, ?_, ?_⟩
@@ -143,9 +145,13 @@ theorem keepsFollowable_rebuildReady {fork : Fork} (hfork : .dencun ≤ fork)
     exact ⟨valid.parent, valid.rebuildReady ready, valid.followable ready.plain⟩
   · rintro gas block frame included out ready ⟨-, hnm⟩ hincluded h
     -- An account with no nonce or code in the block state had none before the block.
-    have nm : frame.nonceKeys = [] ∨ NonceManagerReady block :=
-      or_iff_not_imp_left.mpr fun hkeys => Classical.byContradiction fun hnot =>
-        (ready.plain _ hnot).1 (hnm included.since frame rfl hkeys)
+    have nm : frame.nonceKeys = [] ∨ NonceManagerReady block := by
+      by_cases late : Fork.provisional ≤ fork
+      · exact or_iff_not_imp_left.mpr fun hkeys => Classical.byContradiction fun hnot =>
+          (ready.plain _ hnot).1 (hnm late frame rfl hkeys)
+      -- Before the provisional fork, the static rules leave the transaction no key.
+      · exact .inl (checkFrameTransaction_nonceKeys (checkFrameInclusion_ok hincluded).1
+          (Nat.lt_of_not_le late))
     have valid := processFrameTransaction_rebuildState hsd
       (checkFrameInclusion_rebuildState
         (RebuildState.ofBlock ready.code ready.delegations) hincluded)
@@ -158,7 +164,7 @@ theorem keepsFollowable_rebuildReady {fork : Fork} (hfork : .dencun ≤ fork)
 
 /-- From Glamsterdam, the list that the header commits to rebuilds the state after the block.
 
-From Hegotá, a frame transaction with nonce keys needs a nonce or code at the nonce manager.
+From the provisional fork, a keyed frame transaction needs a nonce or code at the nonce manager.
 
 The state before the block must hold it.
 
@@ -170,14 +176,14 @@ That is an assumption on the run: on mainnet, only a creation at one of 28 accou
 theorem stateTransition_rebuild_of_wipeAllowed {fork : Fork} {chain : BlockChain}
     {block : Block fork Transaction} {checkSeal : Bool} {post : State}
     (hFork : .glamsterdam ≤ fork)
-    -- From Hegotá, a frame transaction with nonce keys needs a nonce or code at the nonce manager.
+    -- From the provisional fork, a keyed frame transaction needs a nonce or code at the manager.
     --
     -- The state before the block must hold it.
     --
     -- Keyed nonces write its slots outside its code, by EIP-8250.
     --
     -- An approval of EIP-8141 triggers those writes.
-    (nonceManager : .hegota ≤ fork →
+    (nonceManager : .provisional ≤ fork →
       (∃ frame, .frame frame ∈ block.transactions ∧ frame.nonceKeys ≠ []) →
       NonceManagerReady ⟨chain.state, ∅, ∅, ∅, ∅⟩)
     -- From Hegotá, no code that a transaction finds collides with an indicator it lists.
@@ -230,7 +236,7 @@ theorem stateTransition_rebuild_of_wipeAllowed {fork : Fork} {chain : BlockChain
 
 /-- From Glamsterdam, the list that the header commits to rebuilds the state after the block.
 
-From Hegotá, a frame transaction with nonce keys needs a nonce or code at the nonce manager.
+From the provisional fork, a keyed frame transaction needs a nonce or code at the nonce manager.
 
 The state before the block must hold it.
 
@@ -240,14 +246,14 @@ Mainnet breaks its hypothesis with 28 accounts of nonce 0 and no code that hold 
 theorem stateTransition_rebuild_of_rebuildableBlock {fork : Fork} {chain : BlockChain}
     {block : Block fork Transaction} {checkSeal : Bool} {post : State}
     (hFork : .glamsterdam ≤ fork)
-    -- From Hegotá, a frame transaction with nonce keys needs a nonce or code at the nonce manager.
+    -- From the provisional fork, a keyed frame transaction needs a nonce or code at the manager.
     --
     -- The state before the block must hold it.
     --
     -- Keyed nonces write its slots outside its code, by EIP-8250.
     --
     -- An approval of EIP-8141 triggers those writes.
-    (nonceManager : .hegota ≤ fork →
+    (nonceManager : .provisional ≤ fork →
       (∃ frame, .frame frame ∈ block.transactions ∧ frame.nonceKeys ≠ []) →
       NonceManagerReady ⟨chain.state, ∅, ∅, ∅, ∅⟩)
     -- From Hegotá, no code that a transaction finds collides with an indicator it lists.
@@ -292,14 +298,14 @@ The state before the block must also hold every nonce at most 2^64 - 1. -/
 theorem stateTransition_rebuild_nonce_of_wipeAllowed {fork : Fork} {chain : BlockChain}
     {block : Block fork Transaction} {checkSeal : Bool} {post : State}
     (hFork : .glamsterdam ≤ fork)
-    -- From Hegotá, a frame transaction with nonce keys needs a nonce or code at the nonce manager.
+    -- From the provisional fork, a keyed frame transaction needs a nonce or code at the manager.
     --
     -- The state before the block must hold it.
     --
     -- Keyed nonces write its slots outside its code, by EIP-8250.
     --
     -- An approval of EIP-8141 triggers those writes.
-    (nonceManager : .hegota ≤ fork →
+    (nonceManager : .provisional ≤ fork →
       (∃ frame, .frame frame ∈ block.transactions ∧ frame.nonceKeys ≠ []) →
       NonceManagerReady ⟨chain.state, ∅, ∅, ∅, ∅⟩)
     -- From Hegotá, no code that a transaction finds collides with an indicator it lists.
@@ -339,7 +345,7 @@ No account with nonce 0 there holds a delegation indicator.
 
 The block has fewer than 2^32 - 1 transactions.
 
-From Hegotá, a frame transaction with nonce keys needs a nonce or code at the nonce manager.
+From the provisional fork, a keyed frame transaction needs a nonce or code at the nonce manager.
 
 The state before the block must hold it.
 
@@ -347,14 +353,14 @@ From Hegotá, no code that a transaction finds may collide with an indicator tha
 theorem stateTransition_rebuild_nonce_of_rebuildableBlock {fork : Fork} {chain : BlockChain}
     {block : Block fork Transaction} {checkSeal : Bool} {post : State}
     (hFork : .glamsterdam ≤ fork)
-    -- From Hegotá, a frame transaction with nonce keys needs a nonce or code at the nonce manager.
+    -- From the provisional fork, a keyed frame transaction needs a nonce or code at the manager.
     --
     -- The state before the block must hold it.
     --
     -- Keyed nonces write its slots outside its code, by EIP-8250.
     --
     -- An approval of EIP-8141 triggers those writes.
-    (nonceManager : .hegota ≤ fork →
+    (nonceManager : .provisional ≤ fork →
       (∃ frame, .frame frame ∈ block.transactions ∧ frame.nonceKeys ≠ []) →
       NonceManagerReady ⟨chain.state, ∅, ∅, ∅, ∅⟩)
     -- From Hegotá, no code that a transaction finds collides with an indicator it lists.

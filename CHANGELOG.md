@@ -2316,6 +2316,8 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, the theorems of `Blocks/BodyFollow.lean` and `Blocks/StorageInvariant.lean` ask for the nonce manager only from the provisional fork, as `Blocks/NoAccount.lean` does.
+  `checkFrameTransaction_nonceKeys` shows that a checked frame transaction has no nonce key before the provisional fork.
 - In Lean, a new fork `provisional` follows PQ on the timeline (`Base/Fork.lean`, [#5690](https://github.com/ethereum/EthLib/issues/5690), [#5691](https://github.com/ethereum/EthLib/issues/5691), [#5692](https://github.com/ethereum/EthLib/issues/5692)).
   It holds the execution EIPs that hegota-devnet-0 leaves out of Hegotá: EIP-4758, EIP-7906, EIP-8250, EIP-8253 and EIP-8272.
   Their scope is pending ACDE, so the name and the place of the fork are provisional; the consensus layer reads it as PQ.

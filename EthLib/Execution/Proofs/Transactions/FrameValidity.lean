@@ -108,6 +108,21 @@ theorem nonceKeys_eq_nil_of_fork_le {fork : Fork} {tx : FrameTransaction} (h : t
     simp only [hk, Option.isSome_some, Bool.true_or, ↓reduceIte] at h
     exact absurd h (Nat.not_le_of_lt early)
 
+/-- Before the provisional fork, a frame transaction that passes its checks has no nonce key. -/
+theorem checkFrameTransaction_nonceKeys {fork : Fork} {chainId : UInt64} {tx : FrameTransaction}
+    {v : FrameValidation} (h : checkFrameTransaction fork chainId tx = .ok v)
+    (early : fork < .provisional) : tx.nonceKeys = [] := by
+  unfold checkFrameTransaction at h
+  split at h
+  · have h := mapError_ok_iff.mp h
+    unfold validateFrameTransaction at h
+    rw [bind_unit_ok_iff, ensure_ok_iff] at h
+    -- The first rule leaves only the form of Hegotá before the provisional fork.
+    rcases h.1 with late | same
+    · exact absurd late (Nat.not_le_of_lt early)
+    · exact nonceKeys_eq_nil_of_fork_le (fork := .hegota) (by rw [same]; decide) (by decide)
+  · cases h
+
 /-- What a frame transaction that passes the static rules satisfies, and what they return. -/
 theorem validateFrameTransaction_ok {fork : Fork} {tx : FrameTransaction} {v : FrameValidation}
     (h : validateFrameTransaction fork tx = .ok v) :
