@@ -64,22 +64,16 @@ theorem Schedule.remainder_checksumInput_append (g : Hash32) (forks : List Activ
 theorem flatMap_toBE_inj :
     ∀ {l l' : List Nat}, (∀ v ∈ l, v < 2 ^ 64) → (∀ v ∈ l', v < 2 ^ 64) →
       l.flatMap (fun x => (ByteOrder.toBE 8 x).toList)
-        = l'.flatMap (fun x => (ByteOrder.toBE 8 x).toList) → l = l'
-  | [], [], _, _, _ => rfl
-  | [], v :: _, _, _, h => by
-    have := congrArg List.length h
-    simp at this <;> omega
-  | v :: _, [], _, _, h => by
-    have := congrArg List.length h
-    simp at this <;> omega
-  | v :: l, v' :: l', hl, hl', h => by
-    simp only [List.flatMap_cons] at h
-    obtain ⟨hv, hrest⟩ := List.append_inj h (by simp)
-    have h64 : (2 : Nat) ^ 64 = 256 ^ 8 := rfl
-    rw [ByteOrder.toBE_inj (h64 ▸ hl v (by simp)) (h64 ▸ hl' v' (by simp))
-        (Vector.toList_inj.mp hv),
-      flatMap_toBE_inj (fun x hx => hl x (by simp [hx])) (fun x hx => hl' x (by simp [hx]))
-        hrest]
+        = l'.flatMap (fun x => (ByteOrder.toBE 8 x).toList) → l = l' := by
+  intro l l' hl hl' h
+  -- Equal byte lengths give the same number of eight-byte blocks.
+  have hlen := congrArg List.length h
+  simp only [ByteOrder.length_flatMap_toBE] at hlen
+  have hcount : l.length = l'.length := by omega
+  -- Reading the same blocks gives both lists.
+  have readBack := ByteOrder.map_range_ofBE_flatMap_toBE (w := 8) hl
+  rw [hcount, h] at readBack
+  exact readBack.symm.trans (ByteOrder.map_range_ofBE_flatMap_toBE (w := 8) hl')
 
 namespace Schedule
 
