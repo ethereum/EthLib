@@ -8,7 +8,7 @@ from hypothesis import given, strategies as st
 from ethlib.networking.gossip import rpc
 from raising import raises
 
-# The schemas are in libp2p/specs at commit dbb98ec63ed3e371e56151dfea694319ab65ed87.
+# The schemas are in libp2p/specs at commit 5f432e114507f910297e3c1093c0b9e0eed9a1f6.
 # RPC and Message are in pubsub/README.md, sections "The RPC" and "The Message".
 # The control messages are in "Protobuf" of pubsub/gossipsub/gossipsub-v1.0.md and v1.1.md.
 # The IDONTWANT message is in "Protobuf Extension" of pubsub/gossipsub/gossipsub-v1.2.md.

@@ -5,7 +5,7 @@ import pytest
 from ethlib.networking.libp2p import mplex
 from raising import raises
 
-# The format is mplex/README.md of libp2p/specs at commit dbb98ec63ed3e371e56151dfea694319ab65ed87.
+# The format is mplex/README.md of libp2p/specs at commit 5f432e114507f910297e3c1093c0b9e0eed9a1f6.
 # Its sections are "Message format", "Flag Values" and "Writing to a stream".
 # The rules for an end of stream are in "Closing a stream" and "Resetting a stream".
 # The header is the unsigned varint of 8 * stream ID + flag; the length and the data follow.
