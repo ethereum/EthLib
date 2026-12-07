@@ -1890,8 +1890,9 @@ private theorem created_slots_le (h : Setting config checks g split fin pulled a
               isActiveAt counted (getCurrentEpoch counted) v.toNat = true)).card :=
     Finset.card_image_of_injOn fun a _ b _ same => UInt64.toNat_inj.mp same
   rw [← image]
+  rw [← Internal.depositRecipients_of_electra config pulled anc fin electra]
   refine Internal.deposit_scan_card_le h tailC (getCurrentEpoch counted).toNat _ fun i hi
-      => ?_
+      => Nat.lt_of_lt_of_le ?_ (Nat.le_add_right _ _)
   obtain ⟨v, hv, rfl⟩ := Finset.mem_image.mp hi
   rcases Finset.mem_union.mp hv with inK6 | inCS
   · obtain ⟨member, beyond⟩ := Finset.mem_filter.mp inK6
@@ -2327,8 +2328,10 @@ private theorem flow_whist (h : Setting config checks g split fin pulled anc cou
             (PARTICIPATION_FLAG_WEIGHTS.map (·.toNat)).sum / WEIGHT_DENOMINATOR.toNat ∧
       ∀ keys : Finset ValidatorIndex, ∑ v ∈ keys, Internal.whistC tailC highC v.toNat ≤ WB := by
   classical
-  have count := Internal.whist_count h electra tailC highC endEpochC replayedC
-    (whist_created h electra fromFin high endEpoch replayedF tailC highC endEpochC replayedC)
+  have count := Internal.whist_count h tailC highC replayedC fun i member =>
+    Nat.lt_of_lt_of_le
+      (whist_created h electra fromFin high endEpoch replayedF tailC highC endEpochC replayedC i
+        member) (Nat.le_add_right _ _)
   set t := pinTerms config pulled anc fin with ht
   have hdf : t.depthFin = (getCurrentEpoch pulled).toNat + 2 - (getCurrentEpoch fin).toNat := rfl
   have inc_pos := h.bands.1
@@ -2351,6 +2354,7 @@ private theorem flow_whist (h : Setting config checks g split fin pulled anc cou
   have hR : t.depositRecipients = MPD := by
     rw [ht]
     exact Internal.depositRecipients_of_electra config pulled anc fin electra
+  rw [hR] at count
   set Y := D0 + t.consolidationsX + t.depth * t.proposerCredit +
     t.depthFin * t.syncProposer + t.depth * slots * SCS * env + t.depthFin * slots * SCS * env
     with hY

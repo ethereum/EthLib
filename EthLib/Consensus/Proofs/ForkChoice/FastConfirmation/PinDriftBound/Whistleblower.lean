@@ -4394,19 +4394,22 @@ theorem slack_le (h : Setting config checks g split fin pulled anc counted V)
     linarith only [prop, sync]
   omega
 
-/-- The keys of a set that hold a deposit scan on C's run fit the pending-deposit passes.
+/-- The keys of a set that hold a deposit scan on C's run fit the deposit recipients.
 
-An epoch pass applies at most `MAX_PENDING_DEPOSITS_PER_EPOCH` deposits.
+The scans are those of the epoch passes and of the blocks.
 
-Before Electra no epoch pass applies a deposit, so there are none.
+From Electra an epoch pass applies at most `MAX_PENDING_DEPOSITS_PER_EPOCH` deposits.
+
+Before Electra a block applies at most `MAX_DEPOSITS`, and no epoch pass applies one.
 
 C's run has at most the epochs from the finalized state. -/
 theorem deposit_scan_card_le (h : Setting config checks g split fin pulled anc counted V)
     (tailC : Run config checks ⟨fork, split⟩ ⟨fork, counted⟩) (highC : ℕ) (T : Finset ℕ)
     (positive : ∀ i ∈ T,
-      0 < (Internal.creditScan (fun _ => false) (fun s => decide (s = .deposits)) i highC tailC)) :
+      0 < (Internal.creditScan (fun _ => false) (fun s => decide (s = .deposits)) i highC tailC) +
+        Internal.topUpScan tailC highC i) :
     T.card ≤ (pinTerms config pulled anc fin).depthFin *
-      preset.MAX_PENDING_DEPOSITS_PER_EPOCH.toNat := by
+      (pinTerms config pulled anc fin).depositRecipients := by
   classical
   obtain ⟨toFin⟩ := h.toFin
   obtain ⟨fromFin⟩ := h.fromFin
@@ -4416,41 +4419,77 @@ theorem deposit_scan_card_le (h : Setting config checks g split fin pulled anc c
   have finSplit : (getCurrentEpoch fin).toNat ≤ (getCurrentEpoch split).toNat :=
     UInt64.le_iff_toNat_le.mp (currentEpoch_le_of_chainSteps fromFin.chainSteps)
   have near := h.near
-  have periodLe := Nat.div_le_div_right
-    (c := max 1 preset.EPOCHS_PER_SYNC_COMMITTEE_PERIOD.toNat) low
-  have periods : (getCurrentEpoch counted).toNat /
-      max 1 preset.EPOCHS_PER_SYNC_COMMITTEE_PERIOD.toNat =
-      (getCurrentEpoch split).toNat / max 1 preset.EPOCHS_PER_SYNC_COMMITTEE_PERIOD.toNat +
-        ((getCurrentEpoch counted).toNat / max 1 preset.EPOCHS_PER_SYNC_COMMITTEE_PERIOD.toNat -
-          (getCurrentEpoch split).toNat /
-            max 1 preset.EPOCHS_PER_SYNC_COMMITTEE_PERIOD.toNat) := by omega
-  obtain ⟨B, S, D, -, -, cardD, -, hD, -⟩ := Internal.credited_pieces h.genesis
-    h.parameters.lookahead (y := ⟨fork, counted⟩) h.early (Internal.Setting.delay h) highC
-    ((getCurrentEpoch counted).toNat / max 1 preset.EPOCHS_PER_SYNC_COMMITTEE_PERIOD.toNat -
-      (getCurrentEpoch split).toNat / max 1 preset.EPOCHS_PER_SYNC_COMMITTEE_PERIOD.toNat)
-    shared tailC h.altair periods
-  have inD : T ⊆ D := fun i member => hD i (positive i member)
-  refine (Finset.card_le_card inD).trans (cardD.trans ?_)
-  have epochs : (getCurrentEpoch counted).toNat - (getCurrentEpoch split).toNat ≤
+  -- C's run spans at most the epochs from the finalized state.
+  have epochs : (getCurrentEpoch counted).toNat - (getCurrentEpoch split).toNat + 1 ≤
       (pinTerms config pulled anc fin).depthFin := by
     show _ ≤ (getCurrentEpoch pulled).toNat + 2 - (getCurrentEpoch fin).toNat
     omega
-  rw [Nat.mul_comm]
-  exact Nat.mul_le_mul_right _ epochs
+  by_cases electra : .pectra ≤ fork
+  · -- From Electra a block deposit credits nothing, and an epoch pass applies the deposits.
+    have periodLe := Nat.div_le_div_right
+      (c := max 1 preset.EPOCHS_PER_SYNC_COMMITTEE_PERIOD.toNat) low
+    have periods : (getCurrentEpoch counted).toNat /
+        max 1 preset.EPOCHS_PER_SYNC_COMMITTEE_PERIOD.toNat =
+        (getCurrentEpoch split).toNat / max 1 preset.EPOCHS_PER_SYNC_COMMITTEE_PERIOD.toNat +
+          ((getCurrentEpoch counted).toNat / max 1 preset.EPOCHS_PER_SYNC_COMMITTEE_PERIOD.toNat -
+            (getCurrentEpoch split).toNat /
+              max 1 preset.EPOCHS_PER_SYNC_COMMITTEE_PERIOD.toNat) := by omega
+    obtain ⟨B, S, D, -, -, cardD, -, hD, -⟩ := Internal.credited_pieces h.genesis
+      h.parameters.lookahead (y := ⟨fork, counted⟩) h.early (Internal.Setting.delay h) highC
+      ((getCurrentEpoch counted).toNat / max 1 preset.EPOCHS_PER_SYNC_COMMITTEE_PERIOD.toNat -
+        (getCurrentEpoch split).toNat / max 1 preset.EPOCHS_PER_SYNC_COMMITTEE_PERIOD.toNat)
+      shared tailC h.altair periods
+    have inD : T ⊆ D := fun i member => hD i (by
+      have := positive i member
+      rw [Internal.topUpScan_of_electra tailC electra h.early] at this
+      omega)
+    have cardD' : D.card ≤ preset.MAX_PENDING_DEPOSITS_PER_EPOCH.toNat *
+        ((getCurrentEpoch counted).toNat - (getCurrentEpoch split).toNat) := cardD
+    refine (Finset.card_le_card inD).trans (cardD'.trans ?_)
+    rw [Internal.depositRecipients_of_electra config pulled anc fin electra, Nat.mul_comm]
+    exact Nat.mul_le_mul_right _ (by omega)
+  · -- Before Electra no epoch pass applies a deposit, and a block applies `MAX_DEPOSITS`.
+    have before : fork < .pectra := Nat.lt_of_not_le electra
+    have slots := h.twoSlots
+    obtain ⟨E, cardE, hE⟩ := Internal.run_block_deposit_keys_pre tailC before highC
+    have inE : T ⊆ E := fun i member => hE i (by
+      have := positive i member
+      have zero := Internal.slotDeposit_zero_pre h.genesis shared tailC before
+        (Internal.Setting.delay h) i highC
+      unfold Internal.topUpScan at this
+      omega)
+    -- The blocks of the run are at most one for each slot of its epochs.
+    have blocks : tailC.blockCount ≤
+        ((getCurrentEpoch counted).toNat - (getCurrentEpoch split).toNat + 1) *
+          preset.SLOTS_PER_EPOCH.toNat := by
+      have count := tailC.blockCount_le_epochs (show 0 < preset.SLOTS_PER_EPOCH.toNat by omega)
+      have same : (getCurrentEpoch counted).toNat + 1 - (getCurrentEpoch split).toNat =
+          (getCurrentEpoch counted).toNat - (getCurrentEpoch split).toNat + 1 := by omega
+      rw [same] at count
+      exact count
+    refine (Finset.card_le_card inE).trans (cardE.trans ?_)
+    rw [Internal.depositRecipients_eq]
+    simp only [electra, ↓reduceIte]
+    calc preset.MAX_DEPOSITS.toNat * tailC.blockCount
+        ≤ preset.MAX_DEPOSITS.toNat * ((pinTerms config pulled anc fin).depthFin *
+            preset.SLOTS_PER_EPOCH.toNat) :=
+          Nat.mul_le_mul_left _ (blocks.trans (Nat.mul_le_mul_right _ epochs))
+      _ = _ := by ring
 
 /-- The deposited keys of R's registry and the created keys that C slashes fit the recipients.
+
+The recipients are those of the deposits of `depthFin` epochs, a block's before Electra.
 
 A key that a deposit credits before its slashing has a positive deposit scan.
 
 `created` is that scan for the keys created on C's branch and slashed there. -/
 theorem whist_count (h : Setting config checks g split fin pulled anc counted V)
-    (electra : .pectra ≤ fork)
     (tailC : Run config checks ⟨fork, split⟩ ⟨fork, counted⟩) (highC : ℕ)
-    (endEpochC : (getCurrentEpoch counted).toNat ≤ highC + 1)
     {eventsC : List (BalanceEvent preset)} (replayedC : tailC.balanceEvents highC = .ok eventsC)
     (created : ∀ i ∈ (Internal.slashedOnC split counted).filter
         (fun i => ¬ i < split.validators.data.size),
-      0 < (Internal.creditScan (fun _ => false) (fun s => decide (s = .deposits)) i highC tailC)) :
+      0 < (Internal.creditScan (fun _ => false) (fun s => decide (s = .deposits)) i highC tailC) +
+        Internal.topUpScan tailC highC i) :
     ((((Internal.slashedOnC split counted).filter
           (fun i => i < split.validators.data.size)).filter
             (fun i => 0 < Internal.depPre eventsC i)).card +
@@ -4461,7 +4500,7 @@ theorem whist_count (h : Setting config checks g split fin pulled anc counted V)
             split.validators.data.size)).filter
           (fun i => ¬ isActiveAt counted (getCurrentEpoch counted) i = true)).card) ≤
       (pinTerms config pulled anc fin).depthFin *
-        preset.MAX_PENDING_DEPOSITS_PER_EPOCH.toNat := by
+        (pinTerms config pulled anc fin).depositRecipients := by
   classical
   have apart : Disjoint
       (((Internal.slashedOnC split counted).filter (fun i => i < split.validators.data.size)).filter
@@ -4475,7 +4514,7 @@ theorem whist_count (h : Setting config checks g split fin pulled anc counted V)
       (Internal.slashedOnC split counted).filter (fun i => ¬ i < split.validators.data.size))
     fun i member => by
       rcases Finset.mem_union.mp member with deposited | beyond
-      · exact Internal.depPre_pos_scan h electra tailC highC endEpochC replayedC i
+      · exact Internal.depPre_pos_scan h.early tailC highC replayedC i
           (Finset.mem_filter.mp deposited).2
       · exact created i beyond
   rw [Finset.card_union_of_disjoint apart] at all
