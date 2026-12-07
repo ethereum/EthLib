@@ -65,7 +65,7 @@ private def DepartureCoverage {f h : Fork} (s : BeaconState preset f) (t : Beaco
     ∃ called ∈ calls, called.index = some i ∧ called.call.epoch = next.exitEpoch ∧
       called.call.amount = old.effectiveBalance
 
-/-- Accessor-level matching covers every existing index in a pre-Gloas registry. -/
+/-- Accessor-level matching covers every existing index of a registry with 64-bit positions. -/
 private theorem DepartureCoverage.of_accessor {f h : Fork} {s : BeaconState preset f}
     {t : BeaconState preset h} {calls : List (IndexedDepartureCall preset config)}
     (indexable : s.RegistryIndexable)

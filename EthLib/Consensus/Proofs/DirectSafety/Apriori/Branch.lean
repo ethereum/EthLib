@@ -1183,7 +1183,7 @@ private theorem participating_le_reference {f h : Fork} {u : BeaconState preset 
 
 /-- The effective balances of the active validators of a state sum to at most its funded stake.
 
-The keys of the registry must be distinct. -/
+The keys of the registry must be distinct, and each of its positions must fit 64 bits. -/
 theorem activeEffective_le_funded (x : ForkedBeaconState preset)
     (indexable : x.state.RegistryIndexable) (unique : PubkeysDistinct x.state) :
     ∑ i ∈ (getActiveValidatorIndices x.state (getCurrentEpoch x.state)).toFinset,
@@ -1364,7 +1364,7 @@ theorem participating_le_previous {r s : ForkedBeaconState preset}
 
 It is the funded stake of `x` and the stake at `x` of the keys active only at the epoch before.
 
-The keys of the registry must be distinct. -/
+The keys of the registry must be distinct, and each of its positions must fit 64 bits. -/
 theorem previousStake_le_start (x : ForkedBeaconState preset)
     (indexable : x.state.RegistryIndexable) (unique : PubkeysDistinct x.state) :
     -- For `t = 0`, `u` is the start `x` of the branch.

@@ -11588,6 +11588,8 @@ touched shapella EthLib.Consensus.preActivationIndices
 touched dencun EthLib.Consensus.preActivationIndices
 touched pectra EthLib.Consensus.preActivationIndices
 touched fusaka EthLib.Consensus.preActivationIndices
+touched glamsterdam EthLib.Consensus.preActivationIndices
+touched hegota EthLib.Consensus.preActivationIndices
 touched phase0 EthLib.Consensus.processAttestation
 touched altair EthLib.Consensus.processAttestation
 touched bellatrix EthLib.Consensus.processAttestation

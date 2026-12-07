@@ -2175,6 +2175,13 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, the proofs that read the active validators need only 64-bit registry positions (`RegistryIndexable`), not the registry limit of the preset, so they no longer depend on the bound that the registry type gives before Gloas.
+  `mem_getActiveValidatorIndices_of_indexable`, `getActiveValidatorIndices_sorted_of_indexable` and `toNat_toUInt64_of_indexable` (`Consensus/Proofs/Accessors.lean`) state the reads under `RegistryIndexable`; the forms that take `RegistryWithinLimit` remain.
+  These theorems take `RegistryIndexable` in place of `RegistryWithinLimit`: `markIndices_getD_iff`, `getFlagIndexDeltas_getD`, `getValidator_toUInt64`, `getInactivityPenaltyDeltas_getD_of_altair`, `getAttestationComponentDeltas_getD`, `getInactivityPenaltyDeltas_getD_of_lt_altair` and `penaltyEntries_le` (`Consensus/Proofs/Transition/RewardDeltas.lean`); `getFlagIndexDeltas_reward`, `getFlagIndexDeltas_rewards_le` and the `processRewardsAndPenalties_measure_le` and `processRewardsAndPenalties_balanceSum_le` families (`Consensus/Proofs/Transition/EpochRewards.lean`); `processSlashings_balances_of_electra` (`Consensus/Proofs/Transition/EpochUpdates.lean`).
+  `DirectSafety.mem_keysAt_epoch_of_within` is renamed `mem_keysAt_epoch_of_indexable` and takes `RegistryIndexable`.
+  `preActivation_waiting` (`Consensus/Proofs/Transition/RegistryLifecycle.lean`) and `funding_active_le` (`Consensus/Proofs/DirectSafety/IntervalFunding.lean`) take `RegistryIndexable` in place of their hypothesis `fork < .glamsterdam`, and `stake_le_add_referenceLoss` drops that hypothesis, since it holds a run from genesis.
+  Migration: a caller that holds `within : state.RegistryWithinLimit` passes `within.indexable`; a caller that held the fork bound passes `(state.validators.bound early).indexable`, or the `registryIndexable` field of the transition invariant of a run from genesis.
+
 - In Lean, the steps that charge only execution gas have one proof for every relation of frames: `ChargeRules` (`Execution/Proofs/Evm/Call/ChargeSteps.lean`) holds a transitive relation that every static step with the same meter and error, every charge of execution gas, every write of transient storage and every log keep.
   `ChargeRules.stackOnlyStep_keeps` and the other family theorems give it for each such instruction.
   `surplusKept_chargeRules` and `MeterRules.toChargeRules` are its two instances; the theorems that remain in `SlotSurplusParts.lean` and `MeterSteps.lean` keep their statements.

@@ -8,8 +8,9 @@ import EthLib.Base.Proofs.FilterM
 /-!
 # Proofs: the amount of each reward and penalty
 
-For each validator of a registry whose positions fit 64 bits, these proofs state its reward and
-penalty.
+These proofs state the reward and the penalty of each validator.
+
+Each position of the registry must fit a 64-bit validator index.
 
 They cover the flag and inactivity deltas from Altair, and the attestation deltas before Altair.
 

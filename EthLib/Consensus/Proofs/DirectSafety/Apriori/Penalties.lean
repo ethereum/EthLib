@@ -1470,7 +1470,7 @@ The retained potential uses the cutoff at that epoch. -/
 private theorem eligible_le_retained_anchor {g x r z y : ForkedBeaconState preset} {high : Nat}
     (shared : Run config checks g x) (genesis : Genesis (config := config) (checks := checks) g)
     (caps : CapOrder preset) (guard : aprioriGuardAt config x high) (_electra : .pectra ≤ x.fork)
-    (pre : Run config checks x r) (inner : Run config checks r z) (_post : Run config checks z y)
+    (pre : Run config checks x r) (inner : Run config checks r z)
     (same : getCurrentEpoch z.state = getCurrentEpoch r.state)
     (before : (getCurrentEpoch z.state).toNat < (getCurrentEpoch y.state).toNat)
     (endEpoch : (getCurrentEpoch y.state).toNat ≤ high + 1) :
@@ -2408,7 +2408,7 @@ private theorem eligible_le_ceiling_of_floor {g x z y : ForkedBeaconState preset
       (fun head early within events ok => otherCredit_le_allowance_electra shared genesis head
         caps aligned electra early twoSlots high within guard ok)
       (fun head headEarly earlier => floor head headEarly (by omega))
-  have retained := eligible_le_retained_anchor shared genesis caps guard electra pre inner post
+  have retained := eligible_le_retained_anchor shared genesis caps guard electra pre inner
     same before endEpoch
   have rEarly := Nat.lt_of_le_of_lt (fork_le_of_chainSteps inner.chainSteps) zEarly
   have bound := retained_anchor_le_ceiling shared genesis pre caps aligned electra rEarly

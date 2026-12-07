@@ -3419,6 +3419,8 @@ theorem funding_sum_zipIdx (vs : List Validator) (f : Validator → Nat → Nat)
 
 The keys of the registry must be distinct, so each active key weighs its own validator.
 
+Each position of the registry must fit 64 bits.
+
 That validator is active, and the funded stake counts it at its effective balance or more. -/
 theorem funding_active_le (x : ForkedBeaconState preset)
     (indexable : x.state.RegistryIndexable) (unique : PubkeysDistinct x.state) :
