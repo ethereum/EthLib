@@ -1,0 +1,6 @@
+preset: minimal
+fork: pq
+runner: fork
+handler: fork
+suite: pyspec_tests
+case: fork_registration_of_unregistered_validator_legacy_pubkey

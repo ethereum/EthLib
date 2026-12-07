@@ -684,6 +684,7 @@ uv run --no-project --python 3.12 python scripts/check_fixture_pins.py
 ```
 
 `tests/sources.toml` records one pinned commit for each repository that tests read from.
+A branch that no release holds yet, such as the `pq` branch of consensus-specs, has its own entry beside the release pin, keyed by the repository and the branch.
 The check fails when a test cites another commit, and when a directory with a `SHA256SUMS` file does not name its sources.
 The file also pins each release archive that is too large to vendor, by its URL, its size and its sha256.
 The check fails when no test names an archive.
