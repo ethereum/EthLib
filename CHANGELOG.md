@@ -9,6 +9,8 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, `Execution.segmentMembers_cover_of_run` (`Consensus/Proofs/ForkChoice/FastConfirmation/ConfirmedCallStep.lean`) states the cover of a one-confirmed segment of a call's head chain from the premises of the run of calls that `callInvariant_of_run` reads, without the calls' obligations, and the segment's premises, with `MemberObligations` for its members (part of [#2056](https://github.com/ethereum/EthLib/issues/2056)).
+
 - In Lean, `extcodesizeStep_of_gasLeft_lt`, `extcodesizeStep_paid`, `extcodecopyStep_of_gasLeft_lt` and `extcodecopyStep_paid` (`Execution/Proofs/Evm/ExternalCodeReads.lean`) state when EXTCODESIZE and EXTCODECOPY read their address from Glamsterdam.
   The price is the access plus a warm access, and for EXTCODECOPY also the copy and the growth of memory.
   Below that price, the step fails out of gas before the read, so the block access list does not gain the address.

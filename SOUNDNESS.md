@@ -5162,6 +5162,8 @@ The rise bound of a Phase 0 epoch needs two facts on the pending attestations th
 The segment is the blocks of the call's head chain above a base block `a`, up to a block `b`, and each passes the call's one-confirmation test with the call's balance source.
 Every up-to-date honest head then descends from each member from the call to the horizon, or one of the five alternatives of the call step holds.
 `ConfirmedCalls.walkMembers_cover` is that theorem for the call's walk, with the call's start as the base.
+`Execution.segmentMembers_cover_of_run` in `Consensus/Proofs/ForkChoice/FastConfirmation/ConfirmedCallStep.lean` states it from the premises of the run of calls that the call invariant reads, except the calls' obligations, and the segment's premises.
+Of obligations it reads only `MemberObligations` for the segment's members.
 The segment form assumes more than [#2056](https://github.com/ethereum/EthLib/issues/2056) states, since its induction step reads each of these premises:
 
 - The base covers honest heads from the start of the call's slot, not from the next slot, since the step of the first member reads the coverage of its parent from the call on.
