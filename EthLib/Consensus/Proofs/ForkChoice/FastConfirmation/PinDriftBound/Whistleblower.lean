@@ -918,7 +918,7 @@ private theorem slashedC_retained (h : Setting config checks g split fin pulled 
   have late : (getCurrentEpoch pulled).toNat + 1 <
       wC.exitEpoch.toNat + config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat := by
     by_cases unset : vS.exitEpoch = FAR_FUTURE_EPOCH
-    · obtain ⟨c, mem, -, epoch⟩ := Internal.Run.charge_of_exit tailC electra h.early i.toNat
+    · obtain ⟨c, mem, -, epoch⟩ := Internal.Run.charge_of_exit tailC h.early i.toNat
         (fun v found => by
           rw [foundS] at found
           cases found
@@ -1262,7 +1262,7 @@ theorem envelope_of_clean_fin (h : Setting config checks g split fin pulled anc 
       (Or.inl ⟨Internal.effective_fin_le_ebUp v.toNat, Nat.le_refl _⟩) (fun w fw clean' =>
         Internal.late_of_withdrawable h fromFin tail v.toNat w fw clean' (late w fw)) z inPath
   · obtain ⟨c, toC, fromC, cutC, insideC, clean, before, floorStart, firstAfter⟩ :=
-      Internal.created_first_state h electra (fromFin.append tail) (by omega) inside
+      Internal.created_first_state h (fromFin.append tail) (by omega) inside
     have slashedLate : ∀ w, pulled.validators.data[v.toNat]? = some w → w.slashed = true →
         anc.finalizedCheckpoint.epoch.toNat + preset.EPOCHS_PER_SLASHINGS_VECTOR.toNat ≤
           w.withdrawableEpoch.toNat := by
@@ -2209,7 +2209,7 @@ private theorem created_credC_le (h : Setting config checks g split fin pulled a
   have markedC : wc.slashed = true := by simpa [foundC] using slashedC
   have assignedC := run_slashed_exit_assigned ((shared.append fromFin).append tailC) h.genesis
     h.caps (Internal.Setting.delay h) i wc foundC markedC
-  obtain ⟨c, inRun, index, -⟩ := Internal.Run.charge_of_exit tailC electra h.early i
+  obtain ⟨c, inRun, index, -⟩ := Internal.Run.charge_of_exit tailC h.early i
     (fun v found => absurd (Array.getElem?_eq_some_iff.mp found).1 created) wc foundC assignedC
   have late := DirectSafety.Run.departureCharges_epoch_ge_start tailC electra h.early c inRun
   simp only at late
@@ -2772,7 +2772,7 @@ private theorem whistle_exited (h : Setting config checks g split fin pulled anc
       have marked : w.slashed = true := by simpa [foundC] using flags.2
       have assigned := (Internal.CapStep.run tailC h.caps).1.appended
         (Internal.Setting.delay h) i w (Nat.le_of_not_lt created) foundC marked
-      obtain ⟨c, inRun, index, -⟩ := Internal.Run.charge_of_exit tailC electra h.early i
+      obtain ⟨c, inRun, index, -⟩ := Internal.Run.charge_of_exit tailC h.early i
         (fun v found => absurd (Array.getElem?_eq_some_iff.mp found).1 created) w foundC assigned
       exact ⟨c, inRun, index⟩
   set T2 := S2.filter fun i => ∃ c ∈ tailC.departureCharges, c.index = i with hT2

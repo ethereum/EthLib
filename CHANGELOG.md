@@ -2261,6 +2261,14 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, at every fork before Gloas a step leaves the validators it appends with no assigned epoch, and the fast confirmation rule's pin drift charges each exit that a run assigns (part of [#2056](https://github.com/ethereum/EthLib/issues/2056)).
+  `Step.new_validators_unassigned` (`Consensus/Proofs/Transition/RegistryLifecycle.lean`) drops its `electra` argument.
+  The new `upgradeNext_rel` there carries any registry relation that three moves keep through an upgrade; `registryLifecycle_upgradeNext` and the new `UnassignedKept.upgradeNext` are its instances.
+  The upgrade to Electra rewrites validators that are not yet active, but not their activation or exit epochs, so every upgrade keeps the validators with no assigned epoch unassigned.
+  `PinDrift.Internal.Run.charge_of_exit` (`Consensus/Proofs/ForkChoice/FastConfirmation/PinDriftBound/Keys.lean`) drops its `electra` argument and reads `Step.new_validators_unassigned`, in place of a private copy of the same argument for exit epochs alone.
+  `PinDrift.Internal.created_first_state` (`HeaderSupplies.lean`), `exit_charged`, `previousOnlyKeys_charged`, `previousOnlyKeys_exiting_of_not_charged` and `budget_exiting` (`ExitCharges.lean`) and `budget_exitingRise` (`CreditBudgets.lean`) drop their `electra` argument too.
+  A caller drops it.
+
 - In Lean, `stepTotal_le_ceiling` (`Consensus/Proofs/DirectSafety/Apriori/Contracts/Ledger.lean`) takes the flag `gloas` and `gloas = false → y.fork < .glamsterdam` in place of the hypothesis that the fork is before Gloas, and reads the guard, the ceiling, the floor and the whistleblower allowance with that flag; its two bounds take `gloas = false → u.fork < .glamsterdam` in place of `u.fork < .glamsterdam`.
   With `gloas = false` it is the previous statement.
   `stopped_partial_occurrences_any_fork` (new) states `stopped_partial_occurrences` with no premise on the fork, and `stopped_partial_occurrences` keeps its statement and follows from it.

@@ -3446,7 +3446,7 @@ theorem exit_kept_of_le_fin (h : Setting config checks g split fin pulled anc co
   cases foundFin : fin.validators.data[i]? with
   | none =>
     obtain ⟨charge, member, -, epoch⟩ := Internal.Run.charge_of_exit (fromFin.append toPulled)
-      electra h.early i (fun v hv => nomatch hv.symm.trans foundFin) w
+      h.early i (fun v hv => nomatch hv.symm.trans foundFin) w
       foundPulled assigned
     have := late charge member
     omega
@@ -3716,7 +3716,7 @@ private theorem V_left (h : Setting config checks g split fin pulled anc counted
     by_cases ex : (pinTerms config pulled anc fin).exitingB v.toNat = true
     · simp only [ex, ↓reduceIte]
       omega
-    · obtain ⟨c, mem, idx⟩ := Internal.exit_charged h electra tailC foundU assigned exited unslashed
+    · obtain ⟨c, mem, idx⟩ := Internal.exit_charged h tailC foundU assigned exited unslashed
         (fun w' found _ => by
           obtain rfl : w' = w := Option.some.inj (found.symm.trans foundW)
           exact .inr (isActiveAt_eq_true_iff.mpr ⟨w', foundW, activeWb⟩))

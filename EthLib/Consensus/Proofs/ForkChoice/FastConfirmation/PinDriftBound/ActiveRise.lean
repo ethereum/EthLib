@@ -2476,7 +2476,7 @@ private theorem key_core_created (h : Setting config checks g split fin pulled a
   · -- the key is created on the shared segment, and its envelope starts at its first state
     have splitSize : v.toNat < split.validators.data.size := Nat.lt_of_not_le absent
     obtain ⟨c, toC, fromC, cutC, insideC, -, before, floorStart, -⟩ :=
-      Internal.created_first_state h electra fromFin created splitSize
+      Internal.created_first_state h fromFin created splitSize
     exact key_core_cap h electra tail replayed fromFin replayedF tailC highC endEpochC replayedC v
       (Internal.voter_unslashed h v voter) (created_late h electra created) toC fromC cutC insideC
           before
