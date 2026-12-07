@@ -5085,6 +5085,13 @@ The rise has several sources: deposits, pending consolidations, whistleblower re
 Before Electra a top-up deposit escapes the churn limit; only the deposits per block and the cap on each effective balance bound it.
 Before Electra the pin reserve charges the block deposits of the window as one budget: `MAX_DEPOSITS` deposits in each slot, from the finalized block's epoch through the epoch after the call's, each raising one key's effective balance by at most `MAX_EFFECTIVE_BALANCE`.
 A deposit's amount itself has no bound, so a proof must bound the rise of each recipient's effective balance, not the amounts.
+The credit scans of the call's branch read each key's block deposits cut at `MAX_EFFECTIVE_BALANCE` (`topUpC`, `PinDriftBound/Setting.lean`); from Electra and before Gloas a block deposit credits no key, so the cut is zero there.
+The cut holds for the rise of an effective balance from the start of a run to its end, which the cap bounds before Electra.
+It does not bound a rise of actual balances: one 64 ether top-up raises the balance by 64 ether, while the cut is 32.
+It is also not additive over parts of a run: the cut of the whole run can be smaller than the sum of the cuts of its parts, so a proof that charges the whole run's cut must bound the whole run's rise at once.
+`topUpC_sum_le_window_pre` bounds the cut deposits of a run before Electra by `MAX_DEPOSITS` times `MAX_EFFECTIVE_BALANCE` for each slot of its epochs.
+For C's run from the split to the counted state, and for a run from the finalized state to the pulled or counted state, those epochs are at most `depthFin`, so each such bound fits the reserve's deposit budget on its own.
+No theorem yet joins the two before Electra, since the setting of the proof still assumes Electra.
 The reserve also charges each key whose exit the call reads, or that exits and can be slashed, at least its cap, since a deposit can top it up on another branch.
 No theorem yet shows that these charges bound the drift before Electra.
 The run needs the justified epoch before the next fork.

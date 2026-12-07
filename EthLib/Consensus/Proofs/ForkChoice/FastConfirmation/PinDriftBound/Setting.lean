@@ -311,9 +311,88 @@ def propN {x y : ForkedBeaconState preset} (tail : Run config checks x y)
     (high v : ℕ) : ℕ :=
   (Internal.creditScan (fun s => decide (s = .rewards)) (fun _ => false) v high tail)
 
+/-- The block deposits credited to the key on a run, up to the epoch after `high`.
+
+Before Electra a block deposit credits its key at once, with no churn.
+
+A deposit that creates the key counts too.
+
+From Electra a block deposit only queues its amount.
+
+So from Electra and before Gloas this is zero. -/
+def topUpScan {x y : ForkedBeaconState preset} (tail : Run config checks x y)
+    (high v : ℕ) : ℕ :=
+  Internal.creditScan (fun s => decide (s = .deposits)) (fun _ => false) v high tail
+
+/-- The block deposits of the key, cut at the cap of every effective balance before Electra.
+
+A deposit's amount has no bound before Electra.
+
+It raises the key's effective balance by at most that cap, so the reserve charges no more.
+
+The cut bounds only the rise of an effective balance from the run's start to its end.
+
+A bound on actual balances needs the uncut deposits.
+
+The cut of a run is not the sum of the cuts of its parts.
+
+From Electra and before Gloas the term is zero; no theorem covers it from Gloas. -/
+def topUpC {x y : ForkedBeaconState preset} (tail : Run config checks x y)
+    (high v : ℕ) : ℕ :=
+  min (Internal.topUpScan tail high v) preset.MAX_EFFECTIVE_BALANCE.toNat
+
+/-- From Electra and before Gloas, a step credits no key by block deposits.
+
+A block deposit then only adds a pending deposit, and a slot step reads no block source. -/
+theorem step_topUp_of_electra {x y : ForkedBeaconState preset} (step : Step config checks x y)
+    (electra : .pectra ≤ x.fork) (early : y.fork < .glamsterdam) (v : ℕ) :
+    Internal.stepCredit (fun s => decide (s = .deposits)) (fun _ => false) v step = 0 := by
+  cases step with
+  | slot across =>
+    show ((((Step.slot (config := config) (checks := checks) across).balanceEvents.toOption.getD
+      []).filter ((fun _ => false) ·.source)).map (keyCredit v)).sum = 0
+    rw [List.filter_eq_nil_iff.mpr (fun a _ => by simp)]
+    rfl
+  | @block f s t engine signed due ok =>
+    show (((Except.toOption (Step.block (config := config) (checks := checks) engine
+      signed due ok).balanceEvents).getD []).filter _ |>.map _).sum = 0
+    cases replayed : (Step.block engine signed due ok : Step config checks _ _).balanceEvents with
+    | error => rfl
+    | ok events =>
+      have quiet := Internal.blockReplay_unconditional electra early engine _ _
+        (Step.balanceEvents_block early replayed)
+      simp only [Except.toOption, Option.getD_some]
+      refine List.sum_eq_zero fun n member => ?_
+      obtain ⟨e, inside, rfl⟩ := List.mem_map.mp member
+      obtain ⟨mem, test⟩ := List.mem_filter.mp inside
+      have := quiet e mem (by simpa using test) v
+      unfold keyCredit
+      omega
+
+/-- From Electra and before Gloas, the block deposits of a run credit no key. -/
+theorem topUpScan_of_electra {x y : ForkedBeaconState preset} (tail : Run config checks x y)
+    (electra : .pectra ≤ x.fork) (early : y.fork < .glamsterdam) (high v : ℕ) :
+    Internal.topUpScan tail high v = 0 := by
+  induction tail with
+  | nil => rfl
+  | @snoc m l pre step ih =>
+    unfold Internal.topUpScan at ih ⊢
+    rw [Internal.creditScan_snoc, ih (Nat.lt_of_le_of_lt step.chainStep.fork_le early),
+      Internal.step_topUp_of_electra step
+        (Nat.le_trans electra (fork_le_of_chainSteps pre.chainSteps)) early v]
+    split <;> rfl
+
+/-- From Electra and before Gloas, the cut block deposits of a run are zero. -/
+theorem topUpC_of_electra {x y : ForkedBeaconState preset} (tail : Run config checks x y)
+    (electra : .pectra ≤ x.fork) (early : y.fork < .glamsterdam) (high v : ℕ) :
+    Internal.topUpC tail high v = 0 := by
+  rw [Internal.topUpC, Internal.topUpScan_of_electra tail electra early, Nat.zero_min]
+
 /-- Proposer and deposit credits to the key on C's branch since the split.
 
 Consolidation credits are excluded.
+
+Before Electra, the block deposits count, cut at the cap.
 
 A credited stake compounds by at most a tenth.
 
@@ -321,7 +400,7 @@ The bounds of the terms charge an exact tenth of the keys' total, at ten times t
 def credN {x y : ForkedBeaconState preset} (tail : Run config checks x y)
     (high v : ℕ) : ℕ :=
   (Internal.creditScan (fun s => decide (s = .rewards)) (fun s => decide (s = .deposits)) v high
-    tail)
+    tail) + Internal.topUpC tail high v
 
 /-- The deposits credited to a key by events whose state before them does not hold it slashed.
 
@@ -340,11 +419,14 @@ Whistleblower and sync credits are excluded.
 
 The credits are the proposer's, deposits applied and consolidations.
 
+Before Electra, the block deposits count, cut at the cap.
+
 The reserve counts one rounding band per credited key. -/
 def credC {x y : ForkedBeaconState preset} (tail : Run config checks x y)
     (high v : ℕ) : ℕ :=
   (Internal.creditScan (fun s => decide (s = .rewards ∨ s = .consolidations))
-    (fun s => decide (s = .consolidations ∨ s = .deposits)) v high tail)
+    (fun s => decide (s = .consolidations ∨ s = .deposits)) v high tail) +
+    Internal.topUpC tail high v
 
 /-- Whistleblower credits to the key on C's branch since the split.
 
@@ -437,8 +519,11 @@ def bandC {x y : ForkedBeaconState preset} (tail : Run config checks x y)
   -- The credits are the gross credits of its block steps, and an applied deposit.
   --
   -- A proposer reward, a whistleblower reward and a sync reward are block credits.
+  --
+  -- Before Electra, a block deposit is a credit too.
   if 0 < Internal.grossScan v high tail +
-      (Internal.creditScan (fun _ => false) (fun s => decide (s = .deposits)) v high tail) then
+      (Internal.creditScan (fun _ => false) (fun s => decide (s = .deposits)) v high tail) +
+      Internal.topUpScan tail high v then
     -- The credit budget includes one upward rounding band per credited key.
     preset.upwardBand else 0
 
@@ -488,28 +573,35 @@ theorem creditScan_or (blockP slotP b₁ b₂ s₁ s₂ : BalanceSource → Bool
     rw [Internal.creditScan_snoc, Internal.creditScan_snoc, Internal.creditScan_snoc, split]
     split_ifs <;> omega
 
-/-- The credits of a key on C's branch are its proposer credits and the deposits it is credited. -/
+/-- The credits of a key on C's branch are its proposer credits and the deposits it is credited.
+
+The block deposits enter cut at the cap. -/
 theorem credN_split {x y : ForkedBeaconState preset} (tail : Run config checks x y)
     (high v : ℕ) :
     Internal.credN tail high v = Internal.propN tail high v +
-      (Internal.creditScan (fun _ => false) (fun s => decide (s = .deposits)) v high tail) :=
-  Internal.creditScan_or _ _ (fun s => decide (s = .rewards)) (fun _ => false) (fun _ => false)
-    (fun s => decide (s = .deposits)) (fun s => by cases s <;> decide)
+      (Internal.creditScan (fun _ => false) (fun s => decide (s = .deposits)) v high tail) +
+      Internal.topUpC tail high v := by
+  unfold Internal.credN
+  rw [Internal.creditScan_or _ _ (fun s => decide (s = .rewards)) (fun _ => false)
+    (fun _ => false) (fun s => decide (s = .deposits)) (fun s => by cases s <;> decide)
     (fun s => by cases s <;> decide)
-    (fun s h => by simp at h) (fun s h => by simp at h) v high tail
+    (fun s h => by simp at h) (fun s h => by simp at h) v high tail]
+  rfl
 
 /-- Adding consolidation credits completes the key's proposer and deposit credit total. -/
 theorem credC_split {x y : ForkedBeaconState preset} (tail : Run config checks x y)
     (high v : ℕ) :
     Internal.credC tail high v = Internal.credN tail high v +
       (Internal.creditScan (fun s => decide (s = .consolidations))
-        (fun s => decide (s = .consolidations)) v high tail) :=
-  Internal.creditScan_or _ _ (fun s => decide (s = .rewards)) (fun s => decide (s =
+        (fun s => decide (s = .consolidations)) v high tail) := by
+  unfold Internal.credC Internal.credN
+  rw [Internal.creditScan_or _ _ (fun s => decide (s = .rewards)) (fun s => decide (s =
     .consolidations))
     (fun s => decide (s = .deposits)) (fun s => decide (s = .consolidations))
     (fun s => by cases s <;> decide) (fun s => by cases s <;> decide)
     (fun s h => by simp at h; exact absurd (h.1.symm.trans h.2) (by decide))
-    (fun s h => by simp at h; exact absurd (h.1.symm.trans h.2) (by decide)) v high tail
+    (fun s h => by simp at h; exact absurd (h.1.symm.trans h.2) (by decide)) v high tail]
+  omega
 
 /-- The combined total adds consolidation credits to proposer credits. -/
 theorem propC_split {x y : ForkedBeaconState preset} (tail : Run config checks x y)
@@ -1109,8 +1201,8 @@ theorem credits_le_sources {g x y : ForkedBeaconState preset}
   | nil =>
     simp only [Run.balanceEvents, pure, Except.pure, Except.ok.injEq] at replayed
     subst replayed
-    simp [Internal.credC, Internal.whistC, Internal.grossScan, Internal.netScan_nil,
-      Internal.creditScan_nil]
+    simp [Internal.credC, Internal.topUpC, Internal.topUpScan, Internal.whistC,
+      Internal.grossScan, Internal.netScan_nil, Internal.creditScan_nil]
   | @snoc middle last pre step ih =>
     simp only [Run.balanceEvents, bind_ok_iff] at replayed
     obtain ⟨prior, priorOk, rest⟩ := replayed
@@ -1123,6 +1215,9 @@ theorem credits_le_sources {g x y : ForkedBeaconState preset}
         (Nat.le_trans electra (fork_le_of_chainSteps pre.chainSteps)) i addedOk
       unfold Internal.credC Internal.whistC Internal.grossScan at previous ⊢
       unfold Internal.grossScan at previousNet
+      rw [Internal.topUpC_of_electra pre electra
+        (Nat.lt_of_le_of_lt step.chainStep.fork_le early)] at previous
+      rw [Internal.topUpC_of_electra _ electra early]
       simp only [Internal.netScan_snoc, Internal.creditScan_snoc, selected, ↓reduceIte,
         List.map_append,
         List.sum_append]
@@ -1131,6 +1226,9 @@ theorem credits_le_sources {g x y : ForkedBeaconState preset}
       obtain rfl := rest
       unfold Internal.credC Internal.whistC Internal.grossScan at previous ⊢
       unfold Internal.grossScan at previousNet
+      rw [Internal.topUpC_of_electra pre electra
+        (Nat.lt_of_le_of_lt step.chainStep.fork_le early)] at previous
+      rw [Internal.topUpC_of_electra _ electra early]
       simp only [Internal.netScan_snoc, Internal.creditScan_snoc, selected, ↓reduceIte]
       exact ⟨previous, previousNet, previousSlot⟩
 
@@ -1179,10 +1277,14 @@ theorem flip_credits_le_sources {g x s s' y : ForkedBeaconState preset}
   have middle := block_credit_le_sources (shared.append pre) genesis step notSlot s'Early
     (Nat.le_trans electra (fork_le_of_chainSteps pre.chainSteps)) i replayedS
   unfold Internal.credC Internal.whistC
+  rw [Internal.topUpC_of_electra _ electra early]
   rw [Internal.creditScan_append, Internal.creditScan_append, Internal.creditScan_snoc,
     Internal.creditScan_snoc]
   simp only [inside, ↓reduceIte]
   unfold Internal.credC Internal.whistC at first last
+  rw [Internal.topUpC_of_electra pre electra sEarly] at first
+  rw [Internal.topUpC_of_electra post
+    (Nat.le_trans electra (fork_le_of_chainSteps (pre.snoc step).chainSteps)) early] at last
   simp only [List.map_append, List.sum_append] at first last ⊢
   exact ⟨by omega, by omega⟩
 
@@ -1916,6 +2018,54 @@ theorem run_block_deposit_keys_pre {x y : ForkedBeaconState preset}
       show (D ∪ Ds).card ≤ preset.MAX_DEPOSITS.toNat * (pre.blockCount + 1)
       rw [Nat.mul_succ]
       exact (Finset.card_union_le _ _).trans (Nat.add_le_add card cardDs)
+
+/-- Before Electra, the cut block deposits of a run add to at most `MAX_DEPOSITS` caps a block.
+
+A block credits at most `MAX_DEPOSITS` keys by deposits, and each key counts at most the cap. -/
+theorem topUpC_sum_le_pre {x y : ForkedBeaconState preset} (tail : Run config checks x y)
+    (before : y.fork < .pectra) (high : ℕ) (S : Finset ValidatorIndex) :
+    ∑ v ∈ S, Internal.topUpC tail high v.toNat ≤
+      preset.MAX_DEPOSITS.toNat * tail.blockCount * preset.MAX_EFFECTIVE_BALANCE.toNat := by
+  classical
+  obtain ⟨D, card, held⟩ := run_block_deposit_keys_pre tail before high
+  -- Only the keys that the blocks credit count, each at most the cap.
+  have only : ∑ v ∈ S with v.toNat ∈ D, Internal.topUpC tail high v.toNat =
+      ∑ v ∈ S, Internal.topUpC tail high v.toNat :=
+    Finset.sum_filter_of_ne fun v _ positive => held v.toNat
+      (Nat.pos_of_ne_zero fun zero => positive (by
+        rw [Internal.topUpC, Internal.topUpScan, zero, Nat.zero_min]))
+  -- The keys of `S` that the blocks credit are at most those of `D`.
+  have fit : (S.filter fun v => v.toNat ∈ D).card ≤ D.card :=
+    Finset.card_le_card_of_injOn (fun v : ValidatorIndex => v.toNat)
+      (fun v hv => (Finset.mem_filter.mp hv).2)
+      (fun a _ b _ same => UInt64.toNat_inj.mp same)
+  rw [← only]
+  calc ∑ v ∈ S with v.toNat ∈ D, Internal.topUpC tail high v.toNat
+      ≤ ∑ _v ∈ S.filter (fun v => v.toNat ∈ D), preset.MAX_EFFECTIVE_BALANCE.toNat :=
+        Finset.sum_le_sum fun _ _ => min_le_right _ _
+    _ = (S.filter fun v => v.toNat ∈ D).card * preset.MAX_EFFECTIVE_BALANCE.toNat := by
+        rw [Finset.sum_const, smul_eq_mul]
+    _ ≤ preset.MAX_DEPOSITS.toNat * tail.blockCount * preset.MAX_EFFECTIVE_BALANCE.toNat :=
+        Nat.mul_le_mul_right _ (fit.trans card)
+
+/-- Before Electra, the cut block deposits of a run fit one cap per deposit of each slot.
+
+The slots are those of the epochs from the run's start through its end. -/
+theorem topUpC_sum_le_window_pre {x y : ForkedBeaconState preset} (tail : Run config checks x y)
+    (before : y.fork < .pectra) (high : ℕ) (S : Finset ValidatorIndex)
+    (positive : 0 < preset.SLOTS_PER_EPOCH.toNat) :
+    ∑ v ∈ S, Internal.topUpC tail high v.toNat ≤
+      ((getCurrentEpoch y.state).toNat + 1 - (getCurrentEpoch x.state).toNat) *
+        preset.SLOTS_PER_EPOCH.toNat * preset.MAX_DEPOSITS.toNat *
+          preset.MAX_EFFECTIVE_BALANCE.toNat := by
+  refine (topUpC_sum_le_pre tail before high S).trans ?_
+  have blocks := tail.blockCount_le_epochs positive
+  calc preset.MAX_DEPOSITS.toNat * tail.blockCount * preset.MAX_EFFECTIVE_BALANCE.toNat
+      ≤ preset.MAX_DEPOSITS.toNat *
+          (((getCurrentEpoch y.state).toNat + 1 - (getCurrentEpoch x.state).toNat) *
+            preset.SLOTS_PER_EPOCH.toNat) * preset.MAX_EFFECTIVE_BALANCE.toNat :=
+        Nat.mul_le_mul_right _ (Nat.mul_le_mul_left _ blocks)
+    _ = _ := by ring
 
 /-- The keys that one step credits by a pending-deposit pass.
 

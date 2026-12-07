@@ -1187,11 +1187,23 @@ theorem createdSlashed_disjoint (h : Setting config checks g split fin pulled an
 
 /-- A key that a run credits.
 
-A block step credits it, or a pending-deposit pass does. -/
+A block step credits it, or a pending-deposit pass does.
+
+Before Electra, a block deposit credits it too. -/
 def creditedKey {x y : ForkedBeaconState preset} (tail : Run config checks x y)
     (high : ℕ) (v : ValidatorIndex) : Bool :=
   decide (0 < Internal.grossScan v.toNat high tail +
-    (Internal.creditScan (fun _ => false) (fun s => decide (s = .deposits)) v.toNat high tail))
+    (Internal.creditScan (fun _ => false) (fun s => decide (s = .deposits)) v.toNat high tail) +
+    Internal.topUpScan tail high v.toNat)
+
+/-- From Electra and before Gloas, a credited key has a block credit or an applied deposit. -/
+theorem creditedKey_of_electra {x y : ForkedBeaconState preset} (tail : Run config checks x y)
+    (electra : .pectra ≤ x.fork) (early : y.fork < .glamsterdam) (high : ℕ)
+    (v : ValidatorIndex) :
+    Internal.creditedKey tail high v = decide (0 < Internal.grossScan v.toNat high tail +
+      (Internal.creditScan (fun _ => false) (fun s => decide (s = .deposits)) v.toNat high
+        tail)) := by
+  rw [Internal.creditedKey, Internal.topUpScan_of_electra tail electra early, Nat.add_zero]
 
 /-- The gain budget counts one unit per credited-key slot and two more per exiting key.
 
@@ -1297,6 +1309,7 @@ theorem credited_slots_le (h : Setting config checks g split fin pulled anc coun
     refine Finset.card_le_card_of_injOn (fun v : ValidatorIndex => v.toNat) (fun v hv => ?_)
       (fun a _ b _ same => UInt64.toNat_inj.mp same)
     obtain ⟨member, flag⟩ := Finset.mem_filter.mp hv
+    rw [Internal.creditedKey_of_electra tailC h.electra h.early] at flag
     exact Finset.mem_filter.mpr ⟨Finset.mem_range.mpr (inside v member), of_decide_eq_true flag⟩
   have credited := Internal.credited_keys_le h tailC highC
   have depthEq : (pinTerms config pulled anc fin).depth =
@@ -1460,7 +1473,8 @@ theorem band_sum {x y : ForkedBeaconState preset} (tail : Run config checks x y)
   refine Finset.sum_congr rfl fun v _ => ?_
   unfold Internal.bandC Internal.creditedKey
   by_cases credited : 0 < Internal.grossScan v.toNat high tail +
-    (Internal.creditScan (fun _ => false) (fun s => decide (s = .deposits)) v.toNat high tail) <;>
+    (Internal.creditScan (fun _ => false) (fun s => decide (s = .deposits)) v.toNat high tail) +
+    Internal.topUpScan tail high v.toNat <;>
     simp [credited]
 
 /-- The credits that a scan reads for a key are at most the credits of its source's events.
@@ -1695,14 +1709,16 @@ private theorem budget_credits_of (h : Setting config checks g split fin pulled 
         (Internal.creditScan (fun _ => false) (fun s => decide (s = .deposits)) v.toNat highC tailC)
           := by
     rw [← Finset.sum_add_distrib]
-    exact Finset.sum_congr rfl fun v _ => Internal.credN_split tailC highC v.toNat
+    exact Finset.sum_congr rfl fun v _ => by
+      rw [Internal.credN_split, Internal.topUpC_of_electra tailC h.electra h.early, Nat.add_zero]
   have e6 : ∑ v ∈ joinedKeys pulled counted, Internal.credN tailC highC v.toNat =
       (∑ v ∈ joinedKeys pulled counted, Internal.propN tailC highC v.toNat) + ∑ v ∈ joinedKeys
         pulled counted,
         (Internal.creditScan (fun _ => false) (fun s => decide (s = .deposits)) v.toNat highC tailC)
           := by
     rw [← Finset.sum_add_distrib]
-    exact Finset.sum_congr rfl fun v _ => Internal.credN_split tailC highC v.toNat
+    exact Finset.sum_congr rfl fun v _ => by
+      rw [Internal.credN_split, Internal.topUpC_of_electra tailC h.electra h.early, Nat.add_zero]
   rw [Finset.sum_union d46, Finset.sum_union dSCCS] at deposits
   have w1 := Internal.wShare_le (fork := fork) h.facts ((∑ v ∈ newlySlashed pulled counted split,
     Internal.propN tailC highC v.toNat) + ∑ v ∈ newlySlashed pulled counted split, Internal.depPre
