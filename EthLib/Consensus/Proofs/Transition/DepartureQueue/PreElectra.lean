@@ -124,7 +124,7 @@ private structure CountCohortStep {f h : Fork} (config : Config) (bound : Nat)
   epochs : (getCurrentEpoch s).toNat ≤ (getCurrentEpoch t).toNat
   future : ∀ (i : Nat) (old next : Validator), s.validators.data[i]? = some old →
     t.validators.data[i]? = some next → next.exitEpoch = old.exitEpoch ∨
-      (getCurrentEpoch s).toNat ≤ next.exitEpoch.toNat
+      (getCurrentEpoch s).toNat + 1 + preset.MAX_SEED_LOOKAHEAD.toNat ≤ next.exitEpoch.toNat
 
 private theorem CountCohortStep.refl {f : Fork} (s : BeaconState preset f) (bound : Nat) :
     CountCohortStep config bound s s :=
@@ -147,7 +147,7 @@ private theorem CountCohortStep.trans {f h k : Fork} {s : BeaconState preset f}
   · rcases one.future i old _ before middleFound with earlier | later
     · exact .inl (same.trans earlier)
     · exact .inr (by rw [same]; exact later)
-  · exact .inr (one.epochs.trans later)
+  · exact .inr (by have := one.epochs; omega)
 
 private theorem CountCohortStep.data {f h : Fork} {s : BeaconState preset f}
     {t : BeaconState preset h} (bound : Nat)
@@ -214,7 +214,8 @@ private theorem CountCohortStep.setValidatorAt {f : Fork} {s t : BeaconState pre
       s.validators.data.toList.countP (·.exitEpoch == w.exitEpoch) <
         max 1 (cohortCap config bound))
     (ok : s.setValidatorAt i w = .ok t)
-    (placed : w.exitEpoch = v.exitEpoch ∨ (getCurrentEpoch s).toNat ≤ w.exitEpoch.toNat) :
+    (placed : w.exitEpoch = v.exitEpoch ∨
+      (getCurrentEpoch s).toNat + 1 + preset.MAX_SEED_LOOKAHEAD.toNat ≤ w.exitEpoch.toNat) :
     CountCohortStep config bound s t := by
   obtain ⟨inside, rfl⟩ := setValidatorAt_ok ok
   have read := getValidatorAt_eq_ok_iff.mp found
@@ -608,7 +609,7 @@ private theorem CountCohortStep.run {s t : ForkedBeaconState preset} (bound : Na
 private theorem departureCharges_epoch_ge_beforeElectra {x y : ForkedBeaconState preset}
     (step : Step config checks x y) (early : x.fork < .pectra)
     (charge : DepartureCharge) (member : charge ∈ step.departureCharges) :
-    (getCurrentEpoch x.state).toNat ≤ charge.epoch := by
+    (getCurrentEpoch x.state).toNat + 1 + preset.MAX_SEED_LOOKAHEAD.toNat ≤ charge.epoch := by
   obtain ⟨⟨old, i⟩, present, added⟩ := List.mem_filterMap.mp member
   have found : x.state.validators.data[i]? = some old := by
     simpa only [List.mem_zipIdx_iff_getElem?, Array.getElem?_toList] using present
@@ -648,7 +649,7 @@ private theorem pre_electra_charge_step_bounds {g x y : ForkedBeaconState preset
         old (Array.mem_of_getElem? found)
       have notElectra : ¬ .pectra ≤ x.fork := Nat.not_le_of_lt early
       simp only [withdrawalMaxEffectiveBalance, notElectra, ↓reduceIte] at capped
-      exact ⟨lower, UInt64.le_iff_toNat_le.mp capped⟩
+      exact ⟨by omega, UInt64.le_iff_toNat_le.mp capped⟩
     · cases added
 
 private theorem pre_electra_charge_bounds {g x y : ForkedBeaconState preset}

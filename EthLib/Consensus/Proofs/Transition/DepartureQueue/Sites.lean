@@ -6,6 +6,7 @@ public import EthLib.Consensus.Proofs.Transition.DepartureQueue.Trace
 import all EthLib.Consensus.Proofs.Transition.DepartureQueue.Trace
 -- The proofs use the private queue frames, including registry coverage and the site prefix.
 import all EthLib.Consensus.Proofs.Transition.DepartureQueue.Frames
+import all EthLib.Consensus.Proofs.Transition.DepartureQueue.PreElectra
 import EthLib.Consensus.Proofs.Transition.BalanceCappedWithdrawals
 import EthLib.Consensus.Proofs.Transition.PartialWithdrawalQueue
 import EthLib.Consensus.Proofs.Transition.BlockStep
@@ -2477,8 +2478,8 @@ private theorem run_indexedTrace_sites {x y : ForkedBeaconState preset}
       let ⟨_, _, _, uEarly, _⟩ := Apriori.Internal.Run.contains_step_facts contained early
       ExitRateBelow.of_max uEarly u.state) rates
 
-/-- Each departure charge of a run exits at least the seed lookahead after the next epoch. -/
-theorem Run.departureCharges_epoch_ge_start {x y : ForkedBeaconState preset}
+/-- From Electra, every departure charge of a run exits a seed lookahead after the next epoch. -/
+private theorem run_departureCharges_epoch_ge_start_electra {x y : ForkedBeaconState preset}
     (tail : Run config checks x y) (electra : .pectra ≤ x.fork)
     (early : y.fork < .glamsterdam) :
     ∀ c ∈ tail.departureCharges,
@@ -2492,6 +2493,38 @@ theorem Run.departureCharges_epoch_ge_start {x y : ForkedBeaconState preset}
   have placed := called.call.epoch_ge.2
   have first := firsts called present
   omega
+
+/-- Before Gloas, every departure charge of a run exits a seed lookahead after the next epoch.
+
+Each step charges at least that far after its own epoch, which only grows along the run. -/
+theorem Run.departureCharges_epoch_ge_start_of_lt_glamsterdam {x y : ForkedBeaconState preset}
+    (tail : Run config checks x y) (early : y.fork < .glamsterdam) :
+    ∀ c ∈ tail.departureCharges,
+      (getCurrentEpoch x.state).toNat + 1 + preset.MAX_SEED_LOOKAHEAD.toNat ≤ c.epoch := by
+  induction tail with
+  | nil => intro charge member; simp [Run.departureCharges] at member
+  | @snoc middle last pre step ih =>
+    intro charge member
+    simp only [Run.departureCharges, List.mem_append] at member
+    have middleEarly := Nat.lt_of_le_of_lt step.chainStep.fork_le early
+    rcases member with earlier | here
+    · exact ih middleEarly charge earlier
+    · have grows := UInt64.le_iff_toNat_le.mp (currentEpoch_le_of_chainSteps pre.chainSteps)
+      by_cases electra : .pectra ≤ middle.fork
+      · have one := run_departureCharges_epoch_ge_start_electra (Run.nil.snoc step) electra
+          early charge (by simpa [Run.departureCharges] using here)
+        omega
+      · have one := departureCharges_epoch_ge_beforeElectra step (Nat.lt_of_not_le electra)
+          charge here
+        omega
+
+/-- From Electra, every departure charge of a run exits a seed lookahead after the next epoch. -/
+theorem Run.departureCharges_epoch_ge_start {x y : ForkedBeaconState preset}
+    (tail : Run config checks x y) (_electra : .pectra ≤ x.fork)
+    (early : y.fork < .glamsterdam) :
+    ∀ c ∈ tail.departureCharges,
+      (getCurrentEpoch x.state).toNat + 1 + preset.MAX_SEED_LOOKAHEAD.toNat ≤ c.epoch :=
+  Run.departureCharges_epoch_ge_start_of_lt_glamsterdam tail early
 
 private theorem blockConsolidationSites_prefix {fork : Fork}
     {engine : ExecutionEngine preset fork} {s : BeaconState preset fork}
