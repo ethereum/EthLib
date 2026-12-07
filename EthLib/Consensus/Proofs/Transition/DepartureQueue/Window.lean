@@ -905,8 +905,7 @@ The bound covers the charges whose exit epoch is at most `high + 1`.
 
 It holds at every fork.
 
-It assumes the churn caps, 64-bit registry positions and, across Gloas, the order of the churn
-constants. -/
+It assumes the churn caps, 64-bit registry positions and, across Gloas, ordered constants. -/
 theorem departure_charges_le_window_from_cap {g x y : ForkedBeaconState preset}
     -- The run starts at a state `x` reached from genesis and ends at a state `y`.
     (shared : Run config checks g x) (tail : Run config checks x y)
@@ -929,8 +928,9 @@ theorem departure_charges_le_window_from_cap {g x y : ForkedBeaconState preset}
         getConsolidationChurnLimit config u.state = .ok rate → rate.toNat ≤ consolidationCap)
     -- If the run crosses from before Electra into Gloas, the churn constants are assumed ordered.
     --
-    -- If the Electra, Fulu and Gloas fork epochs are equal, one slot crosses from before Electra
-    -- into Gloas, and the queues then carry Electra churn.
+    -- With equal Electra, Fulu and Gloas fork epochs, one slot goes from before Electra to Gloas.
+    --
+    -- The queues then carry Electra churn.
     (order : x.fork < .pectra → .glamsterdam ≤ y.fork → GloasChurnOrder config) :
     ((tail.departureCharges.filter fun c => c.epoch ≤ high + 1).map (·.amount)).sum ≤
       -- The first summand is the unspent capacity of the two queues at `x`, their carry.
