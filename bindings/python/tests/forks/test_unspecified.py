@@ -83,6 +83,7 @@ EXPORTS = {
 # The exports whose rules hold at Glamsterdam:
 # - the forms of transactions, blocks and receipts
 # - the checks of a header and of a transaction
+# - the check of the network form of a transaction
 # - the check of a block body
 # - the blob schedule
 # - proof of work
@@ -119,11 +120,13 @@ AT_GLAMSTERDAM = {
     "api_json",
     "api_ssz",
     "check_body",
+    "network_check",
 }
 
 # The exports whose rules hold at Hegotá:
 # - the forms of transactions, blocks and receipts
 # - the checks of a header, of a transaction and of a block body
+# - the check of the network form of a transaction
 # - the check of ommers, and the state roots after withdrawals and rewards
 # - the blob schedule, which Hegotá keeps from BPO2
 # - the precompiles
@@ -158,6 +161,7 @@ AT_HEGOTA = {
     "ssz_static",
     "api_json",
     "api_ssz",
+    "network_check",
 }
 
 
