@@ -1736,7 +1736,9 @@ From Gloas the registry must hold at most `2^40` validators. -/
 theorem FloorTrace.event_any_fork {x y : ForkedBeaconState preset}
     (step : Step config checks x y) (caps : CapOrder preset)
     -- Assumed: the registry stays below this size.
+    --
     -- Every new validator comes from the deposit contract that EIP-6110 names.
+    --
     -- It accepts at most `2^32 - 1` deposits, a limit outside the state.
     (small : .glamsterdam ≤ y.fork → y.state.validators.data.size ≤ 2 ^ 40)
     (holds : Invariant x.state)
@@ -1894,7 +1896,9 @@ From Gloas the registry must hold at most `2^40` validators. -/
 theorem FloorTrace.step_events {x y : ForkedBeaconState preset}
     (step : Step config checks x y) (caps : CapOrder preset)
     -- Assumed: the registry stays below this size.
+    --
     -- Every new validator comes from the deposit contract that EIP-6110 names.
+    --
     -- It accepts at most `2^32 - 1` deposits, a limit outside the state.
     (small : .glamsterdam ≤ y.fork → y.state.validators.data.size ≤ 2 ^ 40)
     (holds : Invariant x.state)
@@ -2312,7 +2316,9 @@ theorem FloorTrace.step_general_of_route {g x m y : ForkedBeaconState preset}
     (genesis : Genesis (config := config) (checks := checks) g) (caps : CapOrder preset)
     (step : Step config checks m y)
     -- Assumed: the registry stays below this size.
+    --
     -- Every new validator comes from the deposit contract that EIP-6110 names.
+    --
     -- It accepts at most `2^32 - 1` deposits, a limit outside the state.
     (small : .glamsterdam ≤ y.fork → y.state.validators.data.size ≤ 2 ^ 40)
     (delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
@@ -2478,7 +2484,9 @@ theorem FloorTrace.step {g x m y : ForkedBeaconState preset}
     (genesis : Genesis (config := config) (checks := checks) g) (caps : CapOrder preset)
     (step : Step config checks m y)
     -- Assumed: the registry stays below this size.
+    --
     -- Every new validator comes from the deposit contract that EIP-6110 names.
+    --
     -- It accepts at most `2^32 - 1` deposits, a limit outside the state.
     (small : .glamsterdam ≤ y.fork → y.state.validators.data.size ≤ 2 ^ 40)
     (delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
