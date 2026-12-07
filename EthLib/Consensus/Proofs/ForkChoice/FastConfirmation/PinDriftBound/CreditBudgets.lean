@@ -2098,7 +2098,7 @@ theorem created_start (h : Setting config checks g split fin pulled anc counted 
     exact actEq
   -- At that state the key holds the activation reserve, which is positive.
   obtain ⟨-, funded, hysteresis, reserve⟩ :=
-    Internal.Run.funded_at_start shared h.genesis h.caps h.aligned electra pre zEarly v.toNat found0
+    Internal.Run.funded_at_start shared h.genesis h.caps h.aligned electra pre v.toNat found0
       actNeFar actZ
   have zCounted : (getCurrentEpoch z.state).toNat ≤ (getCurrentEpoch counted).toNat :=
     UInt64.le_iff_toNat_le.mp (currentEpoch_le_of_chainSteps post.chainSteps)

@@ -10,7 +10,7 @@ A validator not yet activated keeps a balance that funds its effective balance.
 
 Before Electra, a scheduled validator keeps the largest effective balance until it activates.
 
-Along a run from genesis before Gloas, every step keeps both facts.
+Along a run from genesis, every step keeps both facts.
 -/
 
 @[expose] public section
@@ -31,19 +31,18 @@ theorem Run.unassigned_assignment_resources_of_pending_law {g x u : ForkedBeacon
     (head : Run config checks x u)
     (caps : CapOrder preset)
     (aligned : MaxEffectiveBalancesAligned preset)
-    (electra : .pectra ≤ x.fork) (early : u.fork < .glamsterdam)
+    (electra : .pectra ≤ x.fork) (cap : Nat)
     (pendingLaw : ∀ {f : Fork} (a b : BeaconState preset f) (e : .pectra ≤ f),
-      f < .glamsterdam → processPendingDeposits config checks a e = .ok b → BalancesMatch a →
+      f ≤ u.fork → processPendingDeposits config checks a e = .ok b → BalancesMatch a →
       (∑ i ∈ Finset.range b.validators.data.size,
         if (a.validators.data[i]?.map (fun v =>
           decide (v.withdrawableEpoch.toNat ≤ (getCurrentEpoch a).toNat))).getD false then 0
         else ((b.balances.data[i]?.map UInt64.toNat).getD 0) -
           ((a.balances.data[i]?.map UInt64.toNat).getD 0)) +
-        (b.depositBalanceToConsume e).toNat ≤ (a.depositBalanceToConsume e).toNat +
-          config.MAX_PER_EPOCH_ACTIVATION_EXIT_CHURN_LIMIT.toNat)
+        (b.depositBalanceToConsume e).toNat ≤ (a.depositBalanceToConsume e).toNat + cap)
     (blockLaw : ∀ {f : Fork} (a b : BeaconState preset f)
       (engine : ExecutionEngine preset f) (block : BeaconBlock preset f),
-      f < .glamsterdam → processBlock config checks engine a block = .ok b →
+      f ≤ u.fork → processBlock config checks engine a block = .ok b →
       b.depositBalanceToConsume = a.depositBalanceToConsume) :
     let candidate := fun i : Nat =>
       (x.state.validators.data[i]?.map (·.activationEpoch)).getD FAR_FUTURE_EPOCH =
@@ -66,15 +65,14 @@ theorem Run.unassigned_assignment_resources_of_pending_law {g x u : ForkedBeacon
       (∑ i ∈ Finset.range x.state.validators.data.size,
         if candidate i then value x i else 0) +
       (x.state.depositBalanceToConsume electra).toNat +
-      config.MAX_PER_EPOCH_ACTIVATION_EXIT_CHURN_LIMIT.toNat *
-        ((getCurrentEpoch u.state).toNat - (getCurrentEpoch x.state).toNat + 1) := by
+      cap * ((getCurrentEpoch u.state).toNat - (getCurrentEpoch x.state).toNat + 1) := by
   classical
   dsimp only
   let candidate := fun i : Nat => decide
     ((x.state.validators.data[i]?.map (·.activationEpoch)).getD FAR_FUTURE_EPOCH =
       FAR_FUTURE_EPOCH)
   have bound := preKeyCharge_run shared genesis head caps aligned electra
-    early candidate pendingLaw blockLaw
+    candidate cap pendingLaw blockLaw
   have initial : (∑ i ∈ Finset.range x.state.validators.data.size,
       preKeyCharge candidate x.state i) =
       ∑ i ∈ Finset.range x.state.validators.data.size,
@@ -139,8 +137,7 @@ theorem Run.scheduled_activation_reserve {g x : ForkedBeaconState preset}
     change _ < 18446744073709551615
     change v.activationEpoch.toNat ≠ 18446744073709551615 at different
     omega
-  have reserve := (run_scheduled_reserve run genesis caps aligned
-    (Nat.lt_trans early (by decide)) epochFinite) early i v found
+  have reserve := (run_scheduled_reserve run genesis caps aligned epochFinite) early i v found
       (UInt64.lt_iff_toNat_lt.mp future) assigned
   exact reserve.1
 
