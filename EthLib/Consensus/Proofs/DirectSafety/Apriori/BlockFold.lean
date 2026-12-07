@@ -1270,10 +1270,13 @@ theorem blockReplay_proved :
 
 end
 
-/-- The pending deposits of an epoch read at most the exit flow of that epoch. -/
-private theorem deposit_churn_le_exits {g x a : ForkedBeaconState preset}
+/-- The pending deposits of an epoch read at most the exit flow of that epoch.
+
+The flow is that of the Gloas flag `gloas`. -/
+private theorem deposit_churn_le_exits {gloas : Bool} {g x a : ForkedBeaconState preset}
     (shared : Run config checks g x) (pre : Run config checks x a) (high : Nat)
-    (supported : Supported shared pre high) (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
+    (supported : SupportedWith gloas shared pre high)
+    (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
     (electra : .pectra ≤ x.fork) (cached reset : BeaconState preset a.fork) (churn : Gwei)
     -- The deposits read the churn after the six stages before them.
     --
@@ -1284,53 +1287,63 @@ private theorem deposit_churn_le_exits {g x a : ForkedBeaconState preset}
       [.justification, .inactivity, .rewards, .registry, .slashings, .eth1Reset] cached reset)
     -- So that churn reads the total active balance at `a`, which the ceiling bounds.
     (churnOk : depositChurnLimit config reset = .ok churn) :
-    -- From Electra the flow of an epoch is the activation and exit churn of the ceiling.
-    churn.toNat ≤ exitFlowAt (config := config) x high
+    -- From Electra the flow of an epoch is the exit churn envelope of the ceiling.
+    churn.toNat ≤ exitFlowAtWith (config := config) gloas x high
       ((getCurrentEpoch a.state).toNat - (getCurrentEpoch x.state).toNat) := by
-  obtain ⟨genesis, _, _, aligned, aEarly, _, guard⟩ := id supported
-  have unit := ceiling_unit_of_guard shared genesis aligned electra guard
-  have ceiling := (ceilingFloor_electra shared pre high supported twoSlots electra).1
-  -- The deposits read the activation and exit churn of the total at `a`.
+  obtain ⟨genesis, _, _, aligned, flag, _, guard, _⟩ := id supported
+  have unit := ceiling_unit_of_guardWith shared genesis aligned electra guard
+  have ceiling := (ceilingFloor_electraWith shared pre high gloas supported twoSlots electra).1
+  -- The deposits read at most the exit churn envelope of the total at `a`.
   obtain ⟨total, readA, rate⟩ :=
-    depositChurn_le_activationExitChurn aEarly cached reset validators slot trace churnOk
-  have bounded := total_le_ceiling_of_read (u := a) readA
-    (unit.trans (ceilingAt_mono electra high (Nat.zero_le _))) ceiling
+    depositChurn_le_exitChurnFor_of_stages flag cached reset validators slot trace churnOk
+  have bounded := total_le_of_read (u := a) readA
+    (unit.trans (ceilingAtWith_mono electra gloas high (Nat.zero_le _))) ceiling
   have notBefore : ¬ x.fork < .pectra := Nat.not_lt_of_ge electra
-  have flow : exitFlowAt (config := config) x high
+  have flow : exitFlowAtWith (config := config) gloas x high
       ((getCurrentEpoch a.state).toNat - (getCurrentEpoch x.state).toNat) =
-      activationExitChurn preset config (stakeCeilingAt config x high (ix x a)) := by
-    simp [exitFlowAt, exitFlowAtWith, exitFlowWith, stakeCeilingAt, preElectraEpochs, notBefore]
+      exitChurnFor preset config gloas (stakeCeilingAtWith config gloas x high (ix x a)) := by
+    simp [exitFlowAtWith, exitFlowWith, preElectraEpochs, notBefore]
   rw [flow]
-  exact rate.trans (exit_churn_mono bounded)
+  exact rate.trans (exitChurnFor_mono gloas bounded)
 
 /-- From Electra, take the deposit credits of a branch plus its final carry.
 
-They fit its starting carry and the exit flow of each epoch of the window. -/
-private theorem depositExits_proved {g x y : ForkedBeaconState preset}
+They fit its starting carry and the exit flow of each epoch of the window.
+
+The branch is supported with the Gloas flag `gloas`, and the flow is that of the flag. -/
+theorem depositExits_provedWith {gloas : Bool} {g x y : ForkedBeaconState preset}
     (shared : Run config checks g x) (tail : Run config checks x y) (high : Nat)
-    (supported : Supported shared tail high) (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
+    (supported : SupportedWith gloas shared tail high)
+    (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
     (electra : .pectra ≤ x.fork) (events : List (BalanceEvent preset))
     (replayed : tail.balanceEvents high = .ok events) :
     (events.map funding_deposit_credit).sum + fundingCarry y ≤
       fundingCarry x +
           ((List.range (driftHorizon x high + 1)).map
-            (exitFlowAt (config := config) x high)).sum := by
-  obtain ⟨genesis, parameters, caps, aligned, early, endEpoch, guard⟩ := id supported
+            (exitFlowAtWith (config := config) gloas x high)).sum := by
+  obtain ⟨genesis, parameters, caps, aligned, flag, endEpoch, guard, small⟩ := id supported
   have bound := funding_deposit_run_rate shared tail genesis high endEpoch events replayed
-    (fun e => exitFlowAt (config := config) x high (e - (getCurrentEpoch x.state).toNat))
-    (fun pre _ _ aFork aEpoch cached reset churn validators slot trace churnOk =>
-      deposit_churn_le_exits shared pre high
-        ⟨genesis, parameters, caps, aligned, Nat.lt_of_le_of_lt aFork early, aEpoch, guard⟩
+    (fun e => exitFlowAtWith (config := config) gloas x high (e - (getCurrentEpoch x.state).toNat))
+    (fun pre step member aFork aEpoch cached reset churn validators slot trace churnOk => by
+      -- The step and the rest of the branch lead from the epoch's input to the end.
+      obtain ⟨_, post, _⟩ := tail.contains_split step member
+      have reach := ((Run.nil.snoc step).append post).chainSteps
+      exact deposit_churn_le_exits shared pre high
+        ⟨genesis, parameters, caps, aligned, fun off => Nat.lt_of_le_of_lt aFork (flag off),
+          aEpoch, guard, fun later => (registryGrows_of_chainSteps reach).trans
+            (small (Nat.le_trans later aFork))⟩
         twoSlots electra cached reset churn validators slot trace churnOk)
   simp only [Nat.add_sub_cancel_left] at bound
   have count : (getCurrentEpoch y.state).toNat - (getCurrentEpoch x.state).toNat ≤
       driftHorizon x high + 1 := by
     unfold driftHorizon
     omega
-  have widen := Finset.sum_le_sum_of_subset (f := exitFlowAt (config := config) x high)
-    (Finset.range_mono count)
-  have list : ∑ k ∈ Finset.range (driftHorizon x high + 1), exitFlowAt (config := config) x high k =
-      ((List.range (driftHorizon x high + 1)).map (exitFlowAt (config := config) x high)).sum := by
+  have widen := Finset.sum_le_sum_of_subset
+    (f := exitFlowAtWith (config := config) gloas x high) (Finset.range_mono count)
+  have list : ∑ k ∈ Finset.range (driftHorizon x high + 1),
+        exitFlowAtWith (config := config) gloas x high k =
+      ((List.range (driftHorizon x high + 1)).map
+        (exitFlowAtWith (config := config) gloas x high)).sum := by
     simp [Finset.sum, Finset.range_val, Multiset.range]
   omega
 
@@ -1342,20 +1355,37 @@ theorem headline_of_block_deposits
     AccountableDriftBound (preset := preset) (config := config) (checks := checks) ∧
       AccountableWindowBound (preset := preset) (config := config) (checks := checks) :=
   headline_of_block block fun _ _ _ shared tail high supported twoSlots electra events replayed =>
-    depositExits_proved shared tail high supported twoSlots electra events replayed
+    depositExits_provedWith shared tail high supported.toWith twoSlots electra events replayed
+
+/-- The drift of every supported branch is at most the a priori drift of its window.
+
+The branch is supported with the Gloas flag `gloas`, and the drift is that of the flag. -/
+theorem stateProducer_provedWith (gloas : Bool) (g x y : ForkedBeaconState preset) :
+    StateProducerWith (config := config) (checks := checks) (g := g) (x := x) (y := y) gloas :=
+  stateProducer_of_blockWith blockReplay_proved (fun _ _ _ => depositExits_provedWith) g x y
 
 /-- The drift of every supported branch is at most the a priori drift of its window. -/
 theorem stateProducer_proved (g x y : ForkedBeaconState preset) :
     StateProducer (config := config) (checks := checks) (g := g) (x := x) (y := y) :=
-  stateProducer_of_block blockReplay_proved (fun _ _ _ => depositExits_proved) g x y
+  (stateProducer_provedWith false g x y).toStateProducer
+
+/-- On a supported branch, the gain outside the initial previous-only keys fits the gain budget.
+
+The branch is supported with the Gloas flag `gloas`, and the budget is that of the flag. -/
+theorem gainWithoutPreviousOnly_le_gainBudgetWith {gloas : Bool} {g x y : ForkedBeaconState preset}
+    (shared : Run config checks g x) (tail : Run config checks x y) (high : Nat)
+    (supported : SupportedWith gloas shared tail high)
+    (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat) :
+    gainWithoutPreviousOnly x y ≤ gainBudgetWith (config := config) gloas x high :=
+  gainWithoutPreviousOnly_le_gainBudgetWith_of_block blockReplay_proved
+    (fun _ _ _ => depositExits_provedWith) shared tail high supported twoSlots
 
 /-- On a supported branch, the gain outside the initial previous-only keys fits the gain budget. -/
 theorem gainWithoutPreviousOnly_le_gainBudget {g x y : ForkedBeaconState preset}
     (shared : Run config checks g x) (tail : Run config checks x y) (high : Nat)
     (supported : Supported shared tail high) (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat) :
     gainWithoutPreviousOnly x y ≤ gainBudget (config := config) x high :=
-  gainWithoutPreviousOnly_le_gainBudget_of_block blockReplay_proved
-    (fun _ _ _ => depositExits_proved) shared tail high supported twoSlots
+  gainWithoutPreviousOnly_le_gainBudgetWith shared tail high supported.toWith twoSlots
 
 end
 

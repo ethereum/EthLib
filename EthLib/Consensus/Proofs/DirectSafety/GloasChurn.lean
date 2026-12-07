@@ -312,6 +312,40 @@ theorem depositChurnLimit_le_exitChurnFor {fork : Fork} {s : BeaconState preset 
     exact exitChurnLimit_le_exitChurnFor flag read
       (by simpa only [exitChurnLimit, notGloas, ↓reduceIte] using computed)
 
+/-- The deposit churn of an epoch is at most the exit churn envelope of the total at `a`.
+
+The pending deposits read it after six stages of the epoch, from the validators and slot of `a`.
+
+The flag must be set from Gloas on. -/
+theorem depositChurn_le_exitChurnFor_of_stages {checks : SignatureChecks}
+    {a : ForkedBeaconState preset} {gloas : Bool}
+    (flag : gloas = false → a.fork < .glamsterdam) (cached reset : BeaconState preset a.fork)
+    {churn : Gwei}
+    (validators : cached.validators = a.state.validators) (slot : cached.slot = a.state.slot)
+    (trace : EpochTrace (EpochStage.action config checks)
+      [.justification, .inactivity, .rewards, .registry, .slashings, .eth1Reset] cached reset)
+    (churnOk : depositChurnLimit config reset = .ok churn) :
+    ∃ total, getTotalActiveBalance a.state = .ok total ∧
+      churn.toNat ≤ exitChurnFor preset config gloas total.toNat := by
+  -- The deposit churn reads the exit churn, and the exit churn reads a total active balance.
+  have exitRead : ∃ exit, exitChurnLimit config reset = .ok exit := by
+    by_cases late : .glamsterdam ≤ a.fork
+    · have computed := churnOk
+      rw [depositChurnLimit_of_gloas late] at computed
+      simp only [getActivationChurnLimit, bind_ok_iff, pure, Except.pure, Except.ok.injEq]
+        at computed
+      obtain ⟨exit, exitOk, -⟩ := computed
+      exact ⟨exit, by simpa only [exitChurnLimit, late, ↓reduceIte] using exitOk⟩
+    · have computed := churnOk
+      rw [depositChurnLimit_of_lt (Nat.lt_of_not_ge late)] at computed
+      exact ⟨churn, by simpa only [exitChurnLimit, late, ↓reduceIte] using computed⟩
+  obtain ⟨_, exitOk⟩ := exitRead
+  obtain ⟨total, read⟩ := exitChurnLimit_total_any_fork exitOk
+  refine ⟨total, ?_, depositChurnLimit_le_exitChurnFor flag read churnOk⟩
+  -- The six stages keep the total active balance of `a`.
+  rw [← depositStages_total_eq cached reset validators slot trace]
+  exact read
+
 end Apriori
 
 end EthLib.Consensus.DirectSafety

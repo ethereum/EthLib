@@ -2549,6 +2549,51 @@ private theorem blockConsolidationSites_prefix {fork : Fork}
     · exact parentConsolidationSites_prefix ok site member
     · cases ok; simp at member
 
+/-- A consolidation site of a run from Electra lies from Electra up to the run's last fork.
+
+It is no earlier than the run's first epoch.
+
+In that epoch it reads the total active balance of the run's first state. -/
+theorem consolidationSite_epoch_total_any_fork {x y : ForkedBeaconState preset}
+    (tail : Run config checks x y) (electra : .pectra ≤ x.fork)
+    (site : ForkedBeaconState preset) (member : site ∈ tail.consolidationSites) :
+    .pectra ≤ site.fork ∧ site.fork ≤ y.fork ∧
+      getCurrentEpoch x.state ≤ getCurrentEpoch site.state ∧
+      (getCurrentEpoch site.state = getCurrentEpoch x.state →
+        getTotalActiveBalance site.state = getTotalActiveBalance x.state) := by
+  induction tail with
+  | nil => simp [Run.consolidationSites] at member
+  | @snoc middle last pre step ih =>
+    have middleElectra := Nat.le_trans electra (fork_le_of_chainSteps pre.chainSteps)
+    have stepFork := step.chainStep.fork_le
+    rcases List.mem_append.mp member with previous | current
+    · obtain ⟨siteElectra, siteFork, rest⟩ := ih previous
+      exact ⟨siteElectra, Nat.le_trans siteFork stepFork, rest⟩
+    · cases step with
+      | slot ok => simp [Step.consolidationSites] at current
+      | @block fork before after engine signed due applied =>
+        unfold Step.consolidationSites at current
+        cases replay : blockConsolidationSites config checks engine before signed.message with
+        | error err => simp [replay, Except.toOption] at current
+        | ok sites =>
+          simp only [replay, Except.toOption, Option.getD_some] at current
+          obtain ⟨u, rfl, kept⟩ := blockConsolidationSites_prefix replay site current
+          have epoch : getCurrentEpoch u = getCurrentEpoch before := by
+            simp only [getCurrentEpoch, kept.active.1]
+          refine ⟨middleElectra, stepFork, ?_, ?_⟩
+          · rw [epoch]
+            exact currentEpoch_le_of_chainSteps pre.chainSteps
+          · intro same
+            have first := total_active_congr
+              ((activeKept_of_chainSteps pre.chainSteps).mono
+                (getCurrentEpoch_le_activityFixedEpoch x.state))
+              (epoch.symm.trans same)
+              (run_same_epoch_effective pre (epoch.symm.trans same))
+            have second := total_active_congr
+              (kept.active.2.mono (getCurrentEpoch_le_activityFixedEpoch before)) epoch
+              kept.effective
+            exact second.trans first
+
 /-- A consolidation site of a run from Electra lies between Electra and Gloas.
 
 It is no earlier than the run's first epoch.
@@ -2562,37 +2607,9 @@ theorem consolidationSite_epoch_total {x y : ForkedBeaconState preset}
       getCurrentEpoch x.state ≤ getCurrentEpoch site.state ∧
       (getCurrentEpoch site.state = getCurrentEpoch x.state →
         getTotalActiveBalance site.state = getTotalActiveBalance x.state) := by
-  induction tail with
-  | nil => simp [Run.consolidationSites] at member
-  | @snoc middle last pre step ih =>
-    have middleEarly := Nat.lt_of_le_of_lt step.chainStep.fork_le early
-    have middleElectra := Nat.le_trans electra (fork_le_of_chainSteps pre.chainSteps)
-    rcases List.mem_append.mp member with previous | current
-    · exact ih middleEarly previous
-    · cases step with
-      | slot ok => simp [Step.consolidationSites] at current
-      | @block fork before after engine signed due applied =>
-        unfold Step.consolidationSites at current
-        cases replay : blockConsolidationSites config checks engine before signed.message with
-        | error err => simp [replay, Except.toOption] at current
-        | ok sites =>
-          simp only [replay, Except.toOption, Option.getD_some] at current
-          obtain ⟨u, rfl, kept⟩ := blockConsolidationSites_prefix replay site current
-          have epoch : getCurrentEpoch u = getCurrentEpoch before := by
-            simp only [getCurrentEpoch, kept.active.1]
-          refine ⟨middleElectra, middleEarly, ?_, ?_⟩
-          · rw [epoch]
-            exact currentEpoch_le_of_chainSteps pre.chainSteps
-          · intro same
-            have first := total_active_congr
-              ((activeKept_of_chainSteps pre.chainSteps).mono
-                (getCurrentEpoch_le_activityFixedEpoch x.state))
-              (epoch.symm.trans same)
-              (run_same_epoch_effective pre (epoch.symm.trans same))
-            have second := total_active_congr
-              (kept.active.2.mono (getCurrentEpoch_le_activityFixedEpoch before)) epoch
-              kept.effective
-            exact second.trans first
+  obtain ⟨siteElectra, siteFork, rest⟩ :=
+    consolidationSite_epoch_total_any_fork tail electra site member
+  exact ⟨siteElectra, Nat.lt_of_le_of_lt siteFork early, rest⟩
 
 /-- A consolidation site reads the consolidation churn of the input state of a step of the run.
 

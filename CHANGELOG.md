@@ -9,6 +9,16 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, the drift of a branch from genesis is at most the a priori drift with the Gloas flag, on a supported branch with that flag, so also past Gloas (part of [#5627](https://github.com/ethereum/EthLib/issues/5627)).
+  `StateProducerWith` (new, `Consensus/Proofs/DirectSafety/Apriori/Contracts/Producers.lean`) states that on `SupportedWith gloas` the drift `stateDrift x y` is at most `driftWith gloas x high`, and `stateProducer_provedWith` (new, `Apriori/BlockFold.lean`) proves it for either flag; `gainWithoutPreviousOnly_le_gainBudgetWith` (new) bounds the gain by the flagged gain budget.
+  `aprioriGuardAtWith_iff_false_of_pre`, `driftWith_eq_false_of_pre` and `gainBudgetWith_eq_false_of_pre` (new, `Apriori/PreElectraFlag.lean`) state that before Electra the guard, the drift and the gain budget do not depend on the flag, and `SupportedWith.toFalse_of_pre` (new, `Apriori/Assembly.lean`) turns a supported branch from before Electra into one with the flag off.
+  `CommonLedgerWith`, `DerivedProducerWith`, `SelectedReleaseProducerWith` (new, `Apriori/Contracts/Producers.lean`), `SelectedInputsWith` (new, `Apriori/Assembly.lean`), `CumulativeFundingWith` and `SelectedCapacityWith` (new, `Apriori/Ownership.lean`) are the contracts on `SupportedWith gloas`; `StateProducerWith.toStateProducer`, `CommonLedgerWith.toCommonLedger`, `SelectedInputsWith.toSelectedInputs` and `SelectedReleaseProducerWith.toSelectedReleaseProducer` give the old contracts at `gloas = false`, and `SelectedInputs.toWith` and `SelectedReleaseProducer.toWith` the converse.
+  `commonLedger_provedWith`, `stateProducer_of_ledgerWith`, `gainWithoutPreviousOnly_le_gainBudgetWith_of`, `gainWithoutPreviousOnly_le_gainBudgetWith_of_block`, `stateProducer_of_blockWith`, `depositExits_provedWith`, `oldBoundary_leWith`, `selected_call_commonLedgerWith`, `derivedProducer_of_stateWith`, `selected_capacityWith`, `cumulativeFunding_boundWith`, `total_le_of_read`, `RoundLedgerWith.sourceFalling_of_firstDown`, `ReservedReplay.fresh_source_round_boundWith` and `ReservedReplay.release_roundingWith` (new) are its steps.
+  `recent_inactive_same_epoch_any_fork` (new, `DirectSafety/Cohorts.lean`), `run_queue_provenance_any_fork` (new, `Apriori/Reserved/Epoch.lean`), `consolidationSite_epoch_total_any_fork` (new, `Transition/DepartureQueue/Sites.lean`) and `endpointDemand_of_reserveCut_any_fork` (new) drop the premise that the branch ends before Gloas, and `mem_boundary_iff_of_indexable` (new, `DirectSafety/ChurnBounds.lean`) takes a registry with 64-bit positions in its place.
+  `depositStages_total_eq` (new, `DirectSafety/IntervalFunding.lean`) states that the deposit stages of an epoch keep the total active balance, and `depositChurn_le_exitChurnFor_of_stages` (new, `DirectSafety/GloasChurn.lean`) bounds the deposit churn by the exit churn with the flag.
+  The contracts, `stateProducer_provedWith` and their steps are in the namespace `DirectSafety.Apriori.Internal`; the public theorems of `DirectSafety/Apriori.lean` are unchanged.
+  Each previous name keeps its statement and follows from its new form.
+
 - In Lean, the Beacon API events `light_client_finality_update` and `light_client_optimistic_update` have a content rule.
   `finalityUpdateEvent` and `optimisticUpdateEvent` (new, `Consensus/BeaconApi/LightClient.lean`) compare the latest update that the node knows before and after a change, each of its own fork.
   An event comes when the finality or the optimistic update of the latest update changes, and carries the answer of its endpoint.
@@ -2347,6 +2357,10 @@ Not yet released.
   `PinDrift.Internal.topUpC_eq_or_pre` (new, same file) states that the cut block deposits of a run are its uncut ones, or `MAX_EFFECTIVE_BALANCE` on a run that starts before Electra.
   In the second case, on a run that stays before Electra, the cap bounds the key's effective balance (`effective_le_max_pre`), so a bound that charges `topUpC` holds at once.
   The ceiling of a key that rises on C's run, of a key created there, and of a created key whose exit C's run starts read the block deposits this way.
+
+- In Lean, `CumulativeFunding` and `SelectedCapacity` (`Consensus/Proofs/DirectSafety/Apriori/Ownership.lean`) are now abbreviations of `CumulativeFundingWith false` and `SelectedCapacityWith false`.
+
+- In Lean, the now-unused fork premise of `recent_inactive_same_epoch` (`Consensus/Proofs/DirectSafety/Cohorts.lean`), `run_queue_provenance` (`Apriori/Reserved/Epoch.lean`) and `endpointDemand_of_reserveCut` (`Apriori/Assembly.lean`) is named `_early`, so a caller that passes it by name must use the new name; its type is unchanged.
 
 - In Lean, `NewCohortAllocation` (`Consensus/Proofs/DirectSafety/Apriori/Contracts/Cohorts.lean`) is now an abbreviation of `NewCohortAllocationWith false`, so its constructor and fields are named `NewCohortAllocationWith.mk` and `NewCohortAllocationWith.<field>`; statements that mention `NewCohortAllocation` keep their text.
 
