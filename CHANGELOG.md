@@ -9,6 +9,15 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, `departure_charges_le_window_from_cap` (`Consensus/Proofs/Transition/DepartureQueue/Window.lean`) states the bound of `departure_charges_le_window_from` at every fork, with the exit churn cap `exitCap` in place of `MAX_PER_EPOCH_ACTIVATION_EXIT_CHURN_LIMIT`.
+  It assumes 64-bit registry positions where each step starts, and from Electra an exit churn of at most `exitCap` there.
+  When the run crosses from before Electra into Gloas, it also assumes `GloasChurnOrder`, which orders the churn constants.
+  If the Electra, Fulu and Gloas fork epochs are equal, one slot makes that crossing, and the queues then carry Electra churn.
+  `GloasChurnOrder.mainnet` and `GloasChurnOrder.minimal` give it for both configurations.
+  `departure_charges_le_window_from` is now its instance before Gloas.
+  `exitChurnLimit_le_of_forks` and `consolidationChurnLimit_le_of_forks` (same file) state that a churn of the same total does not drop at a later fork; across the Gloas fork they assume `GloasChurnOrder`.
+  `consolidationSite_rate_any_fork` (`Consensus/Proofs/Transition/DepartureQueue/Sites.lean`) states `consolidationSite_rate` with no premise on the fork.
+
 - In Lean, `pinGuardAt` (`Consensus/Proofs/ForkChoice/FastConfirmation/PinDriftBound/Band.lean`) is the a priori guard plus, before Electra, a ratio of the stake ceiling with the previous-only stake to the floor; `PinDrift.Internal.ratio_of_pinGuard` holds at every fork where the guard can hold, and `stakeCeilingAt_mono` now holds at every fork with no premise (part of [#2056](https://github.com/ethereum/EthLib/issues/2056)).
 
 - In Lean, `Execution.segmentMembers_cover_of_run` (`Consensus/Proofs/ForkChoice/FastConfirmation/ConfirmedCallStep.lean`) states the cover of a one-confirmed segment of a call's head chain from the premises of the run of calls that `callInvariant_of_run` reads, without the calls' obligations, and the segment's premises, with `MemberObligations` for its members (part of [#2056](https://github.com/ethereum/EthLib/issues/2056)).

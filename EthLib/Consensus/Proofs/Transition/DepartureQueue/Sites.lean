@@ -2569,9 +2569,11 @@ theorem consolidationSite_epoch_total {x y : ForkedBeaconState preset}
               kept.effective
             exact second.trans first
 
-/-- A consolidation site reads the consolidation churn of the input state of a step of the run. -/
-theorem consolidationSite_rate {x y : ForkedBeaconState preset}
-    (tail : Run config checks x y) (early : y.fork < .glamsterdam)
+/-- A consolidation site reads the consolidation churn of the input state of a step of the run.
+
+It holds at every fork. -/
+theorem consolidationSite_rate_any_fork {x y : ForkedBeaconState preset}
+    (tail : Run config checks x y)
     (site : ForkedBeaconState preset) (member : site ∈ tail.consolidationSites) :
     ∃ (u w : ForkedBeaconState preset) (step : Step config checks u w), tail.Contains step ∧
       (.pectra ≤ site.fork → .pectra ≤ u.fork) ∧
@@ -2580,9 +2582,8 @@ theorem consolidationSite_rate {x y : ForkedBeaconState preset}
   induction tail with
   | nil => simp [Run.consolidationSites] at member
   | @snoc middle last pre step ih =>
-    have middleEarly := Nat.lt_of_le_of_lt step.chainStep.fork_le early
     rcases List.mem_append.mp member with previous | current
-    · obtain ⟨u, w, found, contained, forks, rate⟩ := ih middleEarly previous
+    · obtain ⟨u, w, found, contained, forks, rate⟩ := ih previous
       exact ⟨u, w, found, .earlier contained step, forks, rate⟩
     · cases step with
       | slot ok => simp [Step.consolidationSites] at current
@@ -2600,10 +2601,20 @@ theorem consolidationSite_rate {x y : ForkedBeaconState preset}
             kept.effective
           refine ⟨_, _, _, .last pre (.block engine signed due applied), id, ?_⟩
           intro rate computed
-          have notGloas : ¬ .glamsterdam ≤ fork := Nat.not_le_of_lt middleEarly
           rw [← computed]
-          simp only [getConsolidationChurnLimit, notGloas, ↓reduceIte,
-            getActivationExitChurnLimit, getBalanceChurnLimit, total]
+          simp only [getConsolidationChurnLimit, getActivationExitChurnLimit,
+            getBalanceChurnLimit, total]
+
+/-- Before Gloas, a consolidation site reads the consolidation churn where a step of the run starts.
+-/
+theorem consolidationSite_rate {x y : ForkedBeaconState preset}
+    (tail : Run config checks x y) (_early : y.fork < .glamsterdam)
+    (site : ForkedBeaconState preset) (member : site ∈ tail.consolidationSites) :
+    ∃ (u w : ForkedBeaconState preset) (step : Step config checks u w), tail.Contains step ∧
+      (.pectra ≤ site.fork → .pectra ≤ u.fork) ∧
+      ∀ rate : Gwei, getConsolidationChurnLimit config site.state = .ok rate →
+        getConsolidationChurnLimit config u.state = .ok rate :=
+  consolidationSite_rate_any_fork tail site member
 
 private theorem exit_site_total_eq {fork : Fork} {s site : BeaconState preset fork}
     (kept : SitePrefix s site) :
