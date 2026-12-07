@@ -526,7 +526,7 @@ open Classical in
 
 The run from genesis passes a state `w` from Electra whose assigned exits are all due by `x`.
 
-In the excess, the leak budget bounds the losses, and a bound read from `w` bounds the exit carry.
+In the excess, the loss budget bounds the losses, and a bound read from `w` bounds the exit carry.
 
 Otherwise the hashes of the runs show evidence. -/
 theorem source_safety_of_weakSubjectivityPeriod_of_settled
@@ -580,15 +580,13 @@ theorem source_safety_of_weakSubjectivityPeriod_of_settled
           200 * max
             (envelopeExcess (config := config) x b.state.finalizedCheckpoint.epoch.toNat
               (boundaryWindow b.state.finalizedCheckpoint.epoch.toNat left) eventsA churn.toNat
-              (leakBudget (config := config) x (b.state.finalizedCheckpoint.epoch.toNat + 1)
-                eventsA)
+              (lossBudget (config := config) x (b.state.finalizedCheckpoint.epoch.toNat + 1))
               (exitCarryBound (config := config) suffix b.state.finalizedCheckpoint.epoch.toNat
                 exitCap consolidationCap eventsA)
               (consolidationCharge x eventsA))
             (envelopeExcess (config := config) x b.state.finalizedCheckpoint.epoch.toNat
               (boundaryWindow b.state.finalizedCheckpoint.epoch.toNat right) eventsB churn.toNat
-              (leakBudget (config := config) x (b.state.finalizedCheckpoint.epoch.toNat + 1)
-                eventsB)
+              (lossBudget (config := config) x (b.state.finalizedCheckpoint.epoch.toNat + 1))
               (exitCarryBound (config := config) suffix b.state.finalizedCheckpoint.epoch.toNat
                 exitCap consolidationCap eventsB)
               (consolidationCharge x eventsB)) ∨

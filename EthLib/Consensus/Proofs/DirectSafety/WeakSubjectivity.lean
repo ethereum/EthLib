@@ -284,7 +284,7 @@ theorem envelopeExcess_mono_transfer (x : ForkedBeaconState preset) (high bounda
 open Classical in
 /-- From Electra, under the guard, the margin of the period holds less an excess of budgets.
 
-In the excess, the leak budget through two epochs past the later finalized epoch bounds the losses.
+In the excess, the loss budget through two epochs past the later finalized epoch bounds the losses.
 
 Otherwise the hashes of the runs show evidence. -/
 theorem source_safety_of_weakSubjectivityPeriod_of_guard {g x a b : ForkedBeaconState preset}
@@ -320,15 +320,13 @@ theorem source_safety_of_weakSubjectivityPeriod_of_guard {g x a b : ForkedBeacon
           200 * max
             (envelopeExcess (config := config) x b.state.finalizedCheckpoint.epoch.toNat
               (boundaryWindow b.state.finalizedCheckpoint.epoch.toNat left) eventsA churn.toNat
-              (leakBudget (config := config) x (b.state.finalizedCheckpoint.epoch.toNat + 1)
-                eventsA)
+              (lossBudget (config := config) x (b.state.finalizedCheckpoint.epoch.toNat + 1))
               (exitCarryExcess (config := config) x
                 b.state.finalizedCheckpoint.epoch.toNat eventsA)
               (consolidationCharge x eventsA))
             (envelopeExcess (config := config) x b.state.finalizedCheckpoint.epoch.toNat
               (boundaryWindow b.state.finalizedCheckpoint.epoch.toNat right) eventsB churn.toNat
-              (leakBudget (config := config) x (b.state.finalizedCheckpoint.epoch.toNat + 1)
-                eventsB)
+              (lossBudget (config := config) x (b.state.finalizedCheckpoint.epoch.toNat + 1))
               (exitCarryExcess (config := config) x
                 b.state.finalizedCheckpoint.epoch.toNat eventsB)
               (consolidationCharge x eventsB)) ∨
@@ -338,9 +336,9 @@ theorem source_safety_of_weakSubjectivityPeriod_of_guard {g x a b : ForkedBeacon
     startEpoch enoughA enoughB ordered conflict periodOk totalOk churnOk within
   refine ⟨eventsA, eventsB, replayedA, replayedB, bound.imp_left fun margin => margin.trans ?_⟩
   -- Each run is cut after its last step from epoch `high + 1`, where its losses fit the budget.
-  have lossA := lossCorrection_le_leakBudget_of_guard shared left genesis parameters caps aligned
+  have lossA := lossCorrection_le_lossBudget_of_guard shared left genesis parameters caps aligned
     earlyA startEpoch guard twoSlots bands replayedA
-  have lossB := lossCorrection_le_leakBudget_of_guard shared right genesis parameters caps aligned
+  have lossB := lossCorrection_le_lossBudget_of_guard shared right genesis parameters caps aligned
     earlyB startEpoch guard twoSlots bands replayedB
   gcongr
   · exact envelopeExcess_mono_loss _ _ _ _ _ lossA
@@ -598,7 +596,7 @@ theorem countEnvelopeExcess_mono_loss (x : ForkedBeaconState preset) (high bound
 open Classical in
 /-- Before Electra, under the guard, the margin of the period holds less an excess of budgets.
 
-In the excess, the leak budget through two epochs past the later finalized epoch bounds the losses.
+In the excess, the loss budget through two epochs past the later finalized epoch bounds the losses.
 
 Otherwise the hashes of the runs show evidence. -/
 theorem source_safety_of_weakSubjectivityPeriod_before_electra_of_guard
@@ -640,13 +638,11 @@ theorem source_safety_of_weakSubjectivityPeriod_before_electra_of_guard
             (countEnvelopeExcess (config := config) x b.state.finalizedCheckpoint.epoch.toNat
               (boundaryWindow b.state.finalizedCheckpoint.epoch.toNat left) eventsA
               (delta.toNat * preset.MAX_EFFECTIVE_BALANCE.toNat)
-              (leakBudget (config := config) x (b.state.finalizedCheckpoint.epoch.toNat + 1)
-                eventsA))
+              (lossBudget (config := config) x (b.state.finalizedCheckpoint.epoch.toNat + 1)))
             (countEnvelopeExcess (config := config) x b.state.finalizedCheckpoint.epoch.toNat
               (boundaryWindow b.state.finalizedCheckpoint.epoch.toNat right) eventsB
               (delta.toNat * preset.MAX_EFFECTIVE_BALANCE.toNat)
-              (leakBudget (config := config) x (b.state.finalizedCheckpoint.epoch.toNat + 1)
-                eventsB)) ∨
+              (lossBudget (config := config) x (b.state.finalizedCheckpoint.epoch.toNat + 1))) ∨
         HashEvidence ((shared.append left).hashObjects ++ (shared.append right).hashObjects)) := by
   obtain ⟨eventsA, eventsB, replayedA, replayedB, bound⟩ :=
     source_safety_of_weakSubjectivityPeriod_before_electra shared left right parameters genesis
@@ -654,9 +650,9 @@ theorem source_safety_of_weakSubjectivityPeriod_before_electra_of_guard
       ordered conflict periodOk totalOk deltaOk largeBalances within
   refine ⟨eventsA, eventsB, replayedA, replayedB, bound.imp_left fun margin => margin.trans ?_⟩
   -- Each run is cut after its last step from epoch `high + 1`, where its losses fit the budget.
-  have lossA := lossCorrection_le_leakBudget_of_guard shared left genesis parameters caps aligned
+  have lossA := lossCorrection_le_lossBudget_of_guard shared left genesis parameters caps aligned
     earlyA startEpoch guard twoSlots bands replayedA
-  have lossB := lossCorrection_le_leakBudget_of_guard shared right genesis parameters caps aligned
+  have lossB := lossCorrection_le_lossBudget_of_guard shared right genesis parameters caps aligned
     earlyB startEpoch guard twoSlots bands replayedB
   gcongr
   · exact countEnvelopeExcess_mono_loss _ _ _ _ _ lossA
