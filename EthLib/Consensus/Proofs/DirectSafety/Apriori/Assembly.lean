@@ -1034,7 +1034,9 @@ private theorem stateDrift_scheduledReserve_le {x y : ForkedBeaconState preset}
   have nonreference := nonreference_boundary_le (config := config) cuts uniqueX uniqueY early funded
   unfold stateDrift
   rw [loss]
-  simp only [drift, guard, ↓reduceIte]
+  simp only [drift, driftWith, ← aprioriGuardAt_eq_aprioriGuardAtWith_false, guard, ↓reduceIte,
+    ← departureBudgetAt.eq_1, ← windowPenalties.eq_1, ← roundingBudget.eq_1, ← gainBudget.eq_1,
+    ← windowEdgeLoad.eq_1]
   omega
 
 /-- The boundary keys of the new cohort are recent at the end of the tail. -/
@@ -1162,7 +1164,8 @@ private theorem commonLedger_pre {g x y : ForkedBeaconState preset}
     obtain ⟨genesis, _, caps, aligned, _, within, guard⟩ := id supported
     have gain : gainWithoutPreviousOnly x y ≤ activationBudget (config := config) x high :=
       pre_gain_budget shared tail genesis caps aligned twoSlots yBefore high within guard
-    unfold gainBudget
+    unfold gainBudget gainBudgetWith
+    rw [← activationBudget.eq_1]
     omega
   exact commonLedger_of_cuts shared tail high supported twoSlots cuts
     (cuts.loss_boundary_pre shared tail supported ledger uniqueY before twoSlots replayed

@@ -681,7 +681,8 @@ theorem ceilingAt_mono {x : ForkedBeaconState preset} (electra : .pectra ≤ x.f
   have notBefore : ¬ x.fork < .pectra := Nat.not_lt_of_ge electra
   have zero : preElectraEpochs config x high = 0 := by simp [preElectraEpochs, notBefore]
   refine monotone_nat_of_le_succ fun t => ?_
-  simp only [stakeCeilingAt, stakeCeiling, zero, Nat.lt_irrefl, false_and, ↓reduceIte]
+  simp only [stakeCeilingAt, stakeCeilingAtWith, stakeCeilingWith, zero, Nat.lt_irrefl, false_and,
+    ↓reduceIte]
   omega
 
 /-- From an Electra start `x`, the stake active at each state of a branch is at most `T_plus`.
@@ -733,13 +734,14 @@ theorem activeStake_prefix_witness {g x y : ForkedBeaconState preset}
   have grows (t : Nat) : stakeCeilingAt config x high t + 2 * preset.epochIssuanceBeforeAltair
       (stakeCeilingAt config x high t) + config.MAX_PER_EPOCH_ACTIVATION_EXIT_CHURN_LIMIT.toNat ≤
       stakeCeilingAt config x high (t + 1) := by
-    simp [stakeCeilingAt, stakeCeiling, zero]
+    simp [stakeCeilingAt, stakeCeilingAtWith, stakeCeilingWith, zero]
   have base : fundedStake x + previousOnlyStake x + fundingCarry x +
       whistleblowerAllowance preset config (referenceCount x) (scheduledActivationCount x)
           (unassignedPreStake x)
         (fundingCarry x) (exitedSlashableCount x) (driftHorizon x high) 0 ≤
       stakeCeilingAt config x high 0 := by
-    simp only [stakeCeilingAt, stakeCeiling, zero, Nat.lt_irrefl, ↓reduceIte, Nat.le_refl]
+    simp only [stakeCeilingAt, stakeCeilingAtWith, stakeCeilingWith, whistleblowerAllowance, zero,
+      Nat.lt_irrefl, ↓reduceIte, Nat.le_refl]
   refine apriori_prefix_witness shared genesis tail electra early delay maxAligned inc
     high endEpoch (stakeCeilingAt config x high) (Nat.le_refl _) base grows unit
     (fun head early within found ok => by simpa only [zero] using others head early within found ok)
@@ -747,7 +749,8 @@ theorem activeStake_prefix_witness {g x y : ForkedBeaconState preset}
       have ratio := ratioGuard ((getCurrentEpoch u.state).toNat - (getCurrentEpoch x.state).toNat)
         (Nat.zero_le _) (by unfold driftHorizon; omega)
       have lower := floor head uEarly within total ok
-      simp only [stakeCeilingAt, stakeFloorAt, zero] at lower ⊢
+      simp only [stakeCeilingAt, stakeCeilingAtWith, stakeFloorAt, stakeFloorAtWith, zero]
+        at lower ⊢
       omega
 
 theorem activeStake_le_ceiling {g x y : ForkedBeaconState preset}
@@ -1029,14 +1032,6 @@ theorem consolidationChurnLimit_le {f : Fork} {s : BeaconState preset f}
       omega
     · rw [Nat.max_eq_left high]
       omega
-  unfold consolidationChurn activationExitChurn
-  omega
-
-/-- `C` does not decrease when the total active stake grows. -/
-theorem consolidationChurn_mono {low high : Nat} (le : low ≤ high) :
-    consolidationChurn preset config low ≤ consolidationChurn preset config high := by
-  have churns : balanceChurn preset config low ≤ balanceChurn preset config high :=
-    max_le_max_left _ (Nat.mul_le_mul_right _ (Nat.div_le_div_right (Nat.div_le_div_right le)))
   unfold consolidationChurn activationExitChurn
   omega
 

@@ -445,7 +445,8 @@ private theorem exit_site_opened_rate (x : ForkedBeaconState preset) (high : Nat
   have bound := rateBound.trans (exit_churn_mono (config := config) stake)
   have notBefore : ¬ x.fork < .pectra := Nat.not_lt_of_ge electra
   have zero : preElectraEpochs config x high = 0 := by simp [preElectraEpochs, notBefore]
-  simpa only [exitFlowAt, exitFlow, zero, Nat.not_lt_zero, ↓reduceIte] using bound
+  simpa only [exitFlowAt, exitFlowAtWith, exitFlowWith, exitChurnFor_false, stakeCeilingAt, zero,
+    Nat.not_lt_zero, ↓reduceIte] using bound
 private theorem exit_call_opened_rate (x : ForkedBeaconState preset) (high : Nat)
     (electra : .pectra ≤ x.fork) {fork : Fork} {s : BeaconState preset fork}
     (early : fork < .glamsterdam) (call : DepartureQueueCall)
@@ -501,7 +502,7 @@ private theorem run_partials_le_paid (x : ForkedBeaconState preset) (high : Nat)
   rw [start, carry, List.filter_map, List.map_map] at bound
   have notBefore : ¬ x.fork < .pectra := Nat.not_lt_of_ge electra
   have zero : preElectraEpochs config x high = 0 := by simp [preElectraEpochs, notBefore]
-  unfold withdrawalBudget
+  unfold withdrawalBudget withdrawalBudgetWith
   rw [zero, Nat.add_zero]
   by_cases due : exitQueueStart x + config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat ≤
       horizonEnd x high
@@ -613,7 +614,8 @@ private theorem run_joint_departures_high_scalar (x : ForkedBeaconState preset) 
       have bound := (consolidationChurnLimit_le sourceEarly read computed).trans
         (consolidationChurn_mono ((ceilings step member total read).trans
           (ceilingAt_mono electra high index)))
-      simpa only [consolidationFlowAt, consolidationFlow, zero, Nat.lt_irrefl, ↓reduceIte]
+      simpa only [consolidationFlowAt, consolidationFlowAtWith, consolidationFlowWith,
+          consolidationChurnFor_false, stakeCeilingAt, zero, Nat.lt_irrefl, ↓reduceIte]
           using bound)
   simp only [queueCarry, exitQueueStart, consolidationQueueStart, electra, ↓reduceDIte]
   omega
@@ -642,10 +644,11 @@ private theorem run_joint_departures_high_budget (x : ForkedBeaconState preset) 
     config.MAX_PER_EPOCH_ACTIVATION_EXIT_CHURN_LIMIT.toNat (from_ (exitQueueStart x))
   have consolidationTerm := Nat.mul_le_mul_right
     (consolidationFlowAt (config := config) x high 0) (from_ (consolidationQueueStart x))
-  simp only [departureBudgetAt, departureBudget, zero, lt_self_iff_false, ↓reduceIte]
-  simp only [consolidationFlowAt, consolidationFlow, zero, Nat.lt_irrefl, ↓reduceIte]
-    at bound consolidationTerm
-  simp only [stakeCeilingAt] at bound exitTerm consolidationTerm ⊢
+  simp only [departureBudgetAt, departureBudgetAtWith, departureBudgetWith, exitCapFor_false,
+    consolidationChurnFor_false, zero, lt_self_iff_false, ↓reduceIte]
+  simp only [consolidationFlowAt, consolidationFlowAtWith, consolidationFlowWith,
+    consolidationChurnFor_false, zero, Nat.lt_irrefl, ↓reduceIte] at bound consolidationTerm
+  simp only [stakeCeilingAtWith] at bound exitTerm consolidationTerm ⊢
   simp only [zero] at bound consolidationTerm
   omega
 /-- Each step of a branch starts where the total active balance fits the ceiling of its epoch. -/

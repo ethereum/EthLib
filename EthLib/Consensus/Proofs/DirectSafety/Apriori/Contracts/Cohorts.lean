@@ -988,7 +988,7 @@ private theorem source_rounding_of_resources
     carrier parts a p indices active included exactA exactP penaltyBound partialBound
   have guard := supported.2.2.2.2.2.2
   have positive : 0 < preset.downwardBand := by
-    unfold aprioriGuardAt aprioriGuard at guard
+    unfold aprioriGuardAt aprioriGuardAtWith aprioriGuardWith at guard
     exact guard.2.2.2.2.2.1
   have resource := carrier_resource_count_le carrier a p _ _ _ positive gap aBound pBound
   have finalCountBound : carrier.card ≤

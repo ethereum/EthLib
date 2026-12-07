@@ -871,7 +871,7 @@ private theorem deposit_churn_le_exits {g x a : ForkedBeaconState preset}
   have flow : exitFlowAt (config := config) x high
       ((getCurrentEpoch a.state).toNat - (getCurrentEpoch x.state).toNat) =
       activationExitChurn preset config (stakeCeilingAt config x high (ix x a)) := by
-    simp [exitFlowAt, exitFlow, preElectraEpochs, notBefore]
+    simp [exitFlowAt, exitFlowAtWith, exitFlowWith, stakeCeilingAt, preElectraEpochs, notBefore]
   rw [flow]
   exact rate.trans (exit_churn_mono bounded)
 
