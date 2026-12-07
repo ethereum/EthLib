@@ -1417,12 +1417,12 @@ private theorem selected_capacity_of_run
         driftHorizon x high + 1 := by
       unfold driftHorizon
       omega
-    have ceiling := (stepTotal_le_ceiling shared genesis tail electra early high endEpoch guard
-      aligned unit
+    have ceiling := (stepTotal_le_ceiling shared genesis tail electra false (fun _ => early) high
+      endEpoch guard aligned unit
       (fun head headEarly within found ok => otherCredit_le_allowance_electra shared genesis head
-        caps aligned electra headEarly twoSlots high within guard ok)
+        caps aligned electra (headEarly rfl) twoSlots high within guard ok)
       (fun head headEarly before total ok => floor_all_runs_electra shared genesis
-        supported.2.1 caps aligned guard electra twoSlots head headEarly (by omega) total ok)
+        supported.2.1 caps aligned guard electra twoSlots head (headEarly rfl) (by omega) total ok)
       step contained totalRead).trans (ceilingAt_mono electra high index)
     have bound := (consolidationChurnLimit_le uEarly totalRead read).trans
       (consolidationChurn_mono ceiling)
