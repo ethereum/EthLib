@@ -1812,7 +1812,6 @@ open DirectSafety.Apriori DirectSafety.Apriori.Internal in
 
 The replays are read at R's epoch. -/
 private theorem key_core_frozen_from (h : Setting config checks g split fin pulled anc counted V)
-    (electra : .pectra ≤ fork)
     (tail : Run config checks ⟨fork, split⟩ ⟨fork, pulled⟩)
     {events : List (BalanceEvent preset)}
     (replayed : tail.balanceEvents (getCurrentEpoch pulled).toNat = .ok events)
@@ -1913,7 +1912,7 @@ private theorem key_core_frozen_from (h : Setting config checks g split fin pull
     fun u foundU => Internal.unslashed_of_run fromC foundU cleanSplit
   have slashedLate := Internal.slashed_withdrawable_of_clean h tail v cleanSplit splitSize
     h.finalized
-  have envAll := Internal.envelope_of_voter h electra fromFin tail replayedF replayed v toC
+  have envAll := Internal.envelope_of_voter h fromFin tail replayedF replayed v toC
       (fromC.append
     tail)
     cutRest clean slashedLate inside start late
@@ -1924,7 +1923,7 @@ private theorem key_core_frozen_from (h : Setting config checks g split fin pull
         ((events.map (penaltyDebit v.toNat)).sum + (events.map (floorPartialDebit v)).sum) +
         (events.map (Internal.syncDebit v.toNat)).sum + Internal.slashW (pinTerms config pulled anc
           fin) v.toNat := by
-    have := Internal.voter_floorAt h electra fromFin tail v toC (fromC.append tail) cutRest clean
+    have := Internal.voter_floorAt h fromFin tail v toC (fromC.append tail) cutRest clean
       slashedLate inside
       late fromC tail rfl replayed
     omega
@@ -2002,7 +2001,7 @@ private theorem key_core_frozen_from (h : Setting config checks g split fin pull
       (fun pre post cut => hM ▸ Internal.effective_le_foldl_max (fromFin.append tail) v.toNat pre
           post cut)
       toC fromC cutC inside
-      (Internal.voter_floorAt h electra fromFin tail v toC (fromC.append tail) cutRest clean
+      (Internal.voter_floorAt h fromFin tail v toC (fromC.append tail) cutRest clean
           slashedLate
         inside
         late) z member
@@ -2211,7 +2210,6 @@ The bound is evaluated at the end of C's run.
 
 C's run ends at or after R's epoch, so `shortStart` holds vacuously. -/
 private theorem key_core_cap (h : Setting config checks g split fin pulled anc counted V)
-    (electra : .pectra ≤ fork)
     (tail : Run config checks ⟨fork, split⟩ ⟨fork, pulled⟩)
     {events : List (BalanceEvent preset)}
     (replayed : tail.balanceEvents (getCurrentEpoch pulled).toNat = .ok events)
@@ -2240,7 +2238,7 @@ private theorem key_core_cap (h : Setting config checks g split fin pulled anc c
     (kept : (pinTerms config pulled anc fin).keptArm v.toNat = true) :
     Internal.keyCeiling anc (fromFin.append tail) tailC highC eventsC events eventsF v.toNat :=
   keyCeiling_of_close anc (fromFin.append tail) tailC highC eventsC events eventsF v.toNat _
-    (key_core_frozen_from h electra tail replayed fromFin replayedF tailC highC endEpochC h.near
+    (key_core_frozen_from h tail replayed fromFin replayedF tailC highC endEpochC h.near
         replayedC
       v unslashed (fun w fw _ => late w fw) toC fromC cutC inside before start
       (fun lt => absurd lt (by
@@ -2324,7 +2322,7 @@ theorem registry_frozen (h : Setting config checks g split fin pulled anc counte
   obtain ⟨v, rfl⟩ := Uint64.exists_toNat_eq
     ((inside.trans_le (sizeC.trans sizeCounted)).trans
       (BeaconState.validators_size_lt_of_lt_glamsterdam h.early counted))
-  have core := key_core_frozen_from h electra tail replayed' fromFin replayedF' pre highC
+  have core := key_core_frozen_from h tail replayed' fromFin replayedF' pre highC
     (by omega) (by omega) replayedPre v unslashed late
     toC fromC cutC inside before start
     (fun lt le S U slack ceiling => by
@@ -2560,7 +2558,7 @@ private theorem key_core_created (h : Setting config checks g split fin pulled a
     have splitSize : v.toNat < split.validators.data.size := Nat.lt_of_not_le absent
     obtain ⟨c, toC, fromC, cutC, insideC, -, before, floorStart, -⟩ :=
       Internal.created_first_state h fromFin created splitSize
-    exact key_core_cap h electra tail replayed fromFin replayedF tailC highC endEpochC replayedC v
+    exact key_core_cap h tail replayed fromFin replayedF tailC highC endEpochC replayedC v
       (Internal.voter_unslashed h v voter) (created_late h created) toC fromC cutC insideC
           before
       (Or.inr floorStart) kept
@@ -2568,7 +2566,6 @@ private theorem key_core_created (h : Setting config checks g split fin pulled a
 open DirectSafety.Apriori DirectSafety.Apriori.Internal in
 /-- The leak that the counted keys' sync debits on R's branch induce, at their weights. -/
 theorem budget_syncLeak (h : Setting config checks g split fin pulled anc counted V)
-    (electra : .pectra ≤ fork)
     (tail : Run config checks ⟨fork, split⟩ ⟨fork, pulled⟩) (high : ℕ)
     (endEpoch : (getCurrentEpoch pulled).toNat ≤ high + 1)
     {events : List (BalanceEvent preset)} (replayed : tail.balanceEvents high = .ok events)
@@ -2686,7 +2683,7 @@ theorem budget_syncLeak (h : Setting config checks g split fin pulled anc counte
       exact Nat.zero_le _
     · by_cases inFin : v.toNat < fin.validators.data.size
       · by_cases inKc : v ∈ Kc
-        · exact Internal.kc_envelope h electra fromFin tail replayedF' replayed' v inFin
+        · exact Internal.kc_envelope h fromFin tail replayedF' replayed' v inFin
             (kcSlashed v inKc)
             (Finset.mem_filter.mp inKc).2.2.1 (kcFrozen v inKc) late z inPath
         · have notKc : v ∈ stayingKeys pulled counted V ∪ previousOnlyKeys counted V ∪
@@ -2697,7 +2694,7 @@ theorem budget_syncLeak (h : Setting config checks g split fin pulled anc counte
               u.slashed = false := fun u foundU => by
             rw [foundU] at unslashed
             simpa using unslashed
-          exact Internal.envelope_of_clean_fin h electra fromFin tail replayedF' replayed' v
+          exact Internal.envelope_of_clean_fin h fromFin tail replayedF' replayed' v
               (by omega)
             (fun u foundU => Internal.unslashed_of_run fromFin foundU cleanSplit)
             (fun splitSize => Internal.slashed_withdrawable_of_clean h tail v cleanSplit splitSize
@@ -2722,7 +2719,7 @@ theorem budget_syncLeak (h : Setting config checks g split fin pulled anc counte
             exact Internal.slashed_withdrawable_of_clean h tail v (fun u foundU => by
               rw [foundU] at unslashed
               simpa using unslashed) splitSize h.finalized
-        exact Internal.envelope_of_clean_fin h electra fromFin tail replayedF' replayed' v
+        exact Internal.envelope_of_clean_fin h fromFin tail replayedF' replayed' v
             (by omega)
           (fun u foundU => by
             rw [Array.getElem?_eq_none createdV] at foundU
@@ -2779,7 +2776,7 @@ theorem key_core (h : Setting config checks g split fin pulled anc counted V)
   subst hvi
   by_cases kept : (pinTerms config pulled anc fin).keptArm v.toNat = true
   · by_cases inFin : v.toNat < fin.validators.data.size
-    · exact key_core_cap h electra tail replayed' fromFin replayedF' tailC highC endEpochC
+    · exact key_core_cap h tail replayed' fromFin replayedF' tailC highC endEpochC
         replayedC v
         (Internal.voter_unslashed h v voter)
         (Internal.voter_late h fromFin v voter) Run.nil fromFin (Run.nil_append fromFin)
