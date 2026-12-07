@@ -2261,6 +2261,11 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, `stepTotal_le_ceiling` (`Consensus/Proofs/DirectSafety/Apriori/Contracts/Ledger.lean`) takes the flag `gloas` and `gloas = false → y.fork < .glamsterdam` in place of the hypothesis that the fork is before Gloas, and reads the guard, the ceiling, the floor and the whistleblower allowance with that flag; its two bounds take `gloas = false → u.fork < .glamsterdam` in place of `u.fork < .glamsterdam`.
+  With `gloas = false` it is the previous statement.
+  `stopped_partial_occurrences_any_fork` (new) states `stopped_partial_occurrences` with no premise on the fork, and `stopped_partial_occurrences` keeps its statement and follows from it.
+  `ceilingAtWith_mono` (new, `Apriori/Ceiling.lean`) states that the ceiling read with the flag grows with the epoch from Electra, and `ceilingAt_mono` is its instance with `gloas = false`.
+
 - In Lean, the caps, the slashing quotient and the exit queue budget of the fast confirmation rule's pin drift hold at every fork (part of [#2056](https://github.com/ethereum/EthLib/issues/2056)).
   `PinDrift.Internal.capAt_le_capMax` (`Consensus/Proofs/ForkChoice/FastConfirmation/PinDriftBound/BalanceBounds.lean`) drops its `electra` argument; before Electra a cap is `MAX_EFFECTIVE_BALANCE`, at most the largest cap.
   `PinDrift.Internal.capAt_aligned` (`ExitCharges.lean`) drops its `electra` and `found` arguments; a key outside the registry has cap zero.
