@@ -8675,10 +8675,15 @@ The event writes each name in snake case and each integer as decimal text, where
 `payloadAttributesEvent_prepareExecutionPayloadGloas` shows the same from Gloas, for the event of the state that the attributes read: it names the parent on which the proposer builds, the safe and finalized blocks given, the parent root of the attributes, and their slot number, which gives their timestamp.
 Until Gloas, the number of the parent execution block is that of the latest payload header of the state.
 Before the merge the parent is a block of proof of work, which the state does not describe, so the caller gives its number.
+The event of a head first advances the state of the head to the slot of the proposal, with the upgrades on the way.
+It fails when the fork reached is not the fork of the event, or is no consensus fork.
+It is then the event of the proposer on that state, with the attributes of the forkchoice update of the proposer.
+`payloadAttributesEventOfHead_withdrawals_of_last` shows that, from Capella to Fulu, on a head at the last slot of an epoch, the withdrawals of the event are those that the state expects after the epoch transition.
+`payloadAttributesEventOfHeadGloas_withdrawals` shows that from Gloas they are those expected after the payload of the parent on the full parent, and those that the state records on the empty parent.
 The event covers Bellatrix to Gloas (the forks before Heze), and these gaps remain:
 
 - From Heze, the pinned Beacon API names no consensus version, so the event is not defined there.
-- The parent root is the root of the latest block header of the state, which is right only for a state at the slot of the proposal, after its empty slots; the event takes that state as given.
+- At the first slot of Gloas the head block is of Fulu, and the guide of the Gloas proposer gives no rule for its parent payload, so the event follows the Gloas rule as written there.
 - How often the event is sent may depend on the node, so only its content is specified.
 
 The Python suite (`bindings/python/tests/consensus/test_beacon_api_chain_events.py`) compares the events between two checks of the head in five pinned fork choice cases, from Capella to Gloas, with the events that the checks call for.
@@ -8687,6 +8692,7 @@ It works out the dependent roots, the reorganization depth and the state roots f
 It also checks the event of each run of the fast confirmation rule in three pinned cases against the confirmed root and the clock of the checks, also when the clock moves on after the run.
 The Python suite (`bindings/python/tests/engine/test_payload_attributes_event.py`) checks the event of the payload attributes from Bellatrix to Fulu, before and after the merge, and at Gloas on the full and the empty parent of a pinned fork choice case.
 It compares each event with the forkchoice update of the same proposer, spelled again in Python with snake case keys and decimal integers, and with the proposer and the parent root that the state gives.
+It gives the state of the proposal slot, so it does not run the advance from the head.
 The light client events and the event of an available payload depend on what the node has received, and are not defined here.
 
 The events of received objects are in `Consensus/BeaconApi/ObjectEvents.lean` (#2090).

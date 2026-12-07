@@ -1,6 +1,7 @@
 module
 
 public import EthLib.Consensus.BeaconApi.ChainEvents
+public import EthLib.Consensus.Transition.ForkBoundary
 public import EthLib.Engine.PreparePayload
 
 /-!
@@ -193,6 +194,93 @@ def payloadAttributesEvent (state : BeaconState preset fork)
            -- From Gloas, the safe and the finalized block hashes that the update passes.
            safeBlockHash := fun _ => update.safeBlockHash
            finalizedBlockHash := fun _ => update.finalizedBlockHash, attributes }
+
+/-! ## The content of the event
+
+The attributes are those of the proposer, on the head advanced to the slot of the proposal.
+
+So when that slot starts an epoch, the epoch transition runs before the attributes are read.
+-/
+
+/-- From Bellatrix to Fulu: the event of a proposer, on the state at the slot of its proposal.
+
+Its attributes are those of the forkchoice update of the proposer, on that state.
+
+It has no value when the proposer asks for nothing, before the merge. -/
+def proposerPayloadAttributesEvent (config : Config) (state : BeaconState preset fork)
+    (bellatrix : .bellatrix ≤ fork ∧ fork < .glamsterdam)
+    (safeBlockHash finalizedBlockHash : Hash32)
+    (suggestedFeeRecipient : ExecutionAddress) (powChain : List PowBlock)
+    (terminalNumber : UInt64) : Except ProposerError (Option (PayloadAttributesEvent fork)) := do
+  -- The update and its attributes, as the proposer computes them.
+  let some (update, attributes) ← prepareExecutionPayload config state bellatrix safeBlockHash
+      finalizedBlockHash suggestedFeeRecipient powChain
+    | return none
+  -- The event names the update and its attributes, on the same state.
+  some <$> payloadAttributesEvent state ⟨bellatrix.1, Nat.lt_trans bellatrix.2 (by decide)⟩
+    update attributes terminalNumber
+
+/-- From Gloas, before Heze: the event of a proposer, on the state at the slot of its proposal.
+
+Its attributes are those of the forkchoice update of the proposer, on that state.
+
+The event reads the state on which the proposer builds, after the parent payload if it builds on it.
+-/
+def proposerPayloadAttributesEventGloas (config : Config) (checks : SignatureChecks)
+    (store : Store preset fork) (head : ForkChoiceNode) (state : BeaconState preset fork)
+    (forks : .glamsterdam ≤ fork ∧ fork < .hegota) (safeBlockHash finalizedBlockHash : Hash32)
+    (suggestedFeeRecipient : ExecutionAddress) (targetGasLimit : UInt64) :
+    Except ProposerError (PayloadAttributesEvent fork) := do
+  -- The update and its attributes, as the proposer computes them.
+  let (update, attributes) ← prepareExecutionPayloadGloas config checks store head state forks.1
+    safeBlockHash finalizedBlockHash suggestedFeeRecipient targetGasLimit
+  -- The state on which the proposer builds: the parent payload applies when it builds on it.
+  let (base, _, _) ← payloadParentGloas config checks store head state forks.1
+  -- No parent block number from Gloas, so the number of a terminal block is never read.
+  payloadAttributesEvent base ⟨Nat.le_trans (by decide) forks.1, forks.2⟩ update attributes 0
+
+/-- The state of the head, advanced to the slot of a proposal, with the upgrades on the way.
+
+Each empty slot runs, and the epoch transition runs when the slot reached starts an epoch.
+
+It fails when a slot fails, or when the slot is not after that of the head.
+
+It also fails when the state reached is of another fork than the one asked, or of no consensus fork.
+-/
+def proposalState (config : Config) (checks : SignatureChecks) (head : ForkedBeaconState preset)
+    (slot : Slot) : Except ProposerError (BeaconState preset fork) := do
+  -- The state of the head runs through the empty slots up to the slot of the proposal.
+  let advanced ← (processSlotsAcross config checks head slot).mapError .transition
+  -- The block of the proposal is of the fork of the state at its slot, a consensus fork.
+  if same : advanced.fork = fork ∧ fork.consensus = fork then return same.1 ▸ advanced.state
+  else throw (.transition (.blockForkMismatch fork advanced.fork))
+
+/-- From Bellatrix to Fulu: the event of the payload attributes of a slot, on a head.
+
+It is the event of the proposer on the state of the head, advanced to the slot.
+
+It has no value when the proposer asks for nothing, before the merge. -/
+def payloadAttributesEventOfHead (config : Config) (checks : SignatureChecks)
+    (head : ForkedBeaconState preset) (slot : Slot)
+    (bellatrix : .bellatrix ≤ fork ∧ fork < .glamsterdam)
+    (safeBlockHash finalizedBlockHash : Hash32)
+    (suggestedFeeRecipient : ExecutionAddress) (powChain : List PowBlock)
+    (terminalNumber : UInt64) : Except ProposerError (Option (PayloadAttributesEvent fork)) := do
+  let state ← proposalState config checks head slot
+  proposerPayloadAttributesEvent config state bellatrix safeBlockHash finalizedBlockHash
+    suggestedFeeRecipient powChain terminalNumber
+
+/-- From Gloas, before Heze: the event of the payload attributes of a slot, on a head.
+
+It is the event of the proposer on the state of the head, advanced to the slot. -/
+def payloadAttributesEventOfHeadGloas (config : Config) (checks : SignatureChecks)
+    (store : Store preset fork) (node : ForkChoiceNode) (head : ForkedBeaconState preset)
+    (slot : Slot) (forks : .glamsterdam ≤ fork ∧ fork < .hegota)
+    (safeBlockHash finalizedBlockHash : Hash32) (suggestedFeeRecipient : ExecutionAddress)
+    (targetGasLimit : UInt64) : Except ProposerError (PayloadAttributesEvent fork) := do
+  let state ← proposalState config checks head slot
+  proposerPayloadAttributesEventGloas config checks store node state forks safeBlockHash
+    finalizedBlockHash suggestedFeeRecipient targetGasLimit
 
 namespace PayloadAttributesEvent
 

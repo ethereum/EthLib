@@ -9,6 +9,9 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, `payloadAttributesEventOfHead` and `payloadAttributesEventOfHeadGloas` (`Engine/BeaconApiEvents.lean`) give the content of the `payload_attributes` event from the state of the head: `proposalState` advances it to the slot of the proposal, and the event is that of the proposer on the state reached (`proposerPayloadAttributesEvent`, `proposerPayloadAttributesEventGloas`, which the C exports now call).
+  `payloadAttributesEventOfHead_withdrawals_of_last` (`Engine/Proofs/BeaconApiEvents.lean`) shows that on a head at the last slot of an epoch the withdrawals of the event are read after the epoch transition, and `payloadAttributesEventOfHeadGloas_withdrawals` states them from Gloas, on the full and the empty parent.
+
 - In Lean, `Execution.finalized_ancestor_of_heads_or_apriori` and `Execution.observedRestart_covers_or_apriori` (`Consensus/Proofs/ForkChoice/FastConfirmation/AnchorApriori.lean`) state the safety of the finalized fallback and of the restart from the observed justified block before Gloas, with `AnchorAprioriEvidence` in place of the cross-store evidence: twice the a priori drift of the anchor stays explicit in the bound.
   They add `CapOrder`, `MaxEffectiveBalancesAligned`, two slots per epoch and a fork before Gloas, and the evidence is informative only where the guard of the drift holds (part of [#2059](https://github.com/ethereum/EthLib/issues/2059)).
 
