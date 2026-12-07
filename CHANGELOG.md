@@ -10,8 +10,7 @@ Not yet released.
 ### Proof additions
 
 - In Lean, `syncCommitteeRewardsResponse_of_not` (`Consensus/Proofs/BeaconApi/Rewards.lean`) shows that the sync committee rewards answer has code 400 outside Altair to Heze.
-  That is before Altair, and from PQ, whose state has no sync committee.
-  `syncCommitteeRewardsResponse_of_lt_altair` keeps its statement, and now follows from it.
+  Before Altair and from PQ a block has no sync aggregate, and from PQ a state has no sync committee either.
 
 - In Lean, `Consensus/Proofs/Xmss.lean` places each field of leanVM's leanXMSS key and signature at its offset in the bytes of the beacon chain, through leanVM's proofs of its codecs ([#5591](https://github.com/ethereum/EthLib/issues/5591)).
   The root is bytes 0 to 15 of a key and the public parameter bytes 16 to 31, little-endian.

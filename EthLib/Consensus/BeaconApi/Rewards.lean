@@ -436,9 +436,7 @@ def syncCommitteeRewardsResponse (state : BeaconState preset fork)
     -- No reward leaves that range, so this check never fails.
     ensure (entries.all (·.fits)) rewardOutOfRange
     return { data := .arr (entries.map (·.toJson)).toArray }
-  -- A state before Altair, whose block has no sync aggregate: code 400 with the source's example.
-  --
-  -- From PQ the state has no sync committee and the endpoint returns the same error.
+  -- Before Altair and from PQ a block has no sync aggregate: code 400 with the source's example.
   --
   -- EthLib's choice, since the source does not say what such a block gives.
   else throw invalidSyncRewardsRequest

@@ -1683,7 +1683,7 @@ Before Altair a block has no sync aggregate, and from PQ a state has no sync com
 theorem syncCommitteeRewardsResponse_of_not (outside : ¬(.altair ≤ fork ∧ fork < .pq))
     (aggregate : SyncAggregate preset) (ids : List ValidatorId) :
     syncCommitteeRewardsResponse state aggregate ids = .error invalidSyncRewardsRequest := by
-  simp [syncCommitteeRewardsResponse, outside]
+  simp only [syncCommitteeRewardsResponse, outside, ↓reduceDIte]
   rfl
 
 /-- Before Altair a block has no sync aggregate, and the answer is the error with code 400. -/
