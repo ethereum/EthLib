@@ -5102,6 +5102,7 @@ For C's run from the split to the counted state, and for a run from the finalize
 No theorem yet joins the two before Electra: the setting of the proof holds from Altair, but the lemmas that would join them still take Electra as their own premise.
 The count of the keys that C's run credits holds from Altair: it reads the reserve's deposit recipients per epoch, `MAX_PENDING_DEPOSITS_PER_EPOCH` from Electra and `MAX_DEPOSITS` for each slot before, and before Electra it counts the keys that a block deposit credits.
 The count of the keys that a deposit credits on C's run, which the whistleblower budget reads for the keys that C slashes, holds from Altair against the same deposit recipients.
+From Altair, a chain step assigns an exit only to a validator activated by the step's start epoch: a voluntary exit and an ejection need an active validator, a slashing a slashable one, and the upgrades keep every exit epoch; so a key whose exit C's run charges is activated at its charge at every fork of the setting.
 The reserve also charges each key whose exit the call reads, or that exits and can be slashed, at least its cap, since a deposit can top it up on another branch.
 No theorem yet shows that these charges bound the drift before Electra.
 The run needs the justified epoch before the next fork.

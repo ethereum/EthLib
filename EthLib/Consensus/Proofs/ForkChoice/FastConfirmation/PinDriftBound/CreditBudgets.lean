@@ -124,7 +124,7 @@ private theorem pending_key_claim (h : Setting config checks g split fin pulled 
   obtain ⟨toFin⟩ := h.toFin
   obtain ⟨c, cMember, cIndex⟩ := charged
   obtain ⟨a, b, pre, step, post, split', vv, w, found, foundB, unset, set, activated, amount,
-    epoch⟩ := Internal.charge_activated (x := ⟨fork, split⟩) electra tailC c
+    epoch⟩ := Internal.charge_activated (x := ⟨fork, split⟩) h.altair tailC c
     (tailC.departure_charge_site c cMember)
   rw [cIndex] at found foundB
   -- the charge counts, so `exitQ` is its amount

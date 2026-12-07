@@ -222,7 +222,7 @@ private theorem charge_start_at
   -- the key is active at the charge, so it is in the registry at the start of the epoch
   obtain ⟨v, w, found, later, unset, assigned⟩ := Internal.charge_exits step charged
   have far := unset v found
-  have activated := step.chainStep.exit_assigned_activated aElectra
+  have activated := step.chainStep.exit_assigned_activated (Nat.le_trans (by decide) aElectra)
     found later far assigned
   have activeA : isActiveAt a.state (getCurrentEpoch a.state) i = true := by
     refine isActiveAt_eq_true_iff.mpr ⟨v, found, ?_⟩
@@ -1982,7 +1982,7 @@ private theorem whist_created (h : Setting config checks g split fin pulled anc 
   obtain ⟨c, cMember, cIndex, -⟩ := Internal.Run.charge_of_exit tailC h.early i unset _
     foundC exitAssigned
   obtain ⟨a, b, pre, step, post, -, vv, ww, found, foundB, -, set, activated, -, -⟩ :=
-    Internal.charge_activated (x := ⟨fork, split⟩) electra tailC c (tailC.departure_charge_site c
+    Internal.charge_activated (x := ⟨fork, split⟩) h.altair tailC c (tailC.departure_charge_site c
       cMember)
   rw [cIndex] at found foundB
   obtain ⟨wc, foundWc, lifeB⟩ := post.registryLifecycle.validators i ww foundB
