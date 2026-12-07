@@ -2,8 +2,8 @@ module
 
 public import EthLib.Base.Except
 public import EthLib.Consensus.Mutators
-public import EthLib.Consensus.Xmss
 public import EthLib.Cryptography.Bls.Signatures
+public import EthLib.Cryptography.Xmss.Checks
 
 /-!
 # `Consensus.Transition.Basic`
@@ -19,7 +19,7 @@ The signature checks are an argument, so a test can run a step without checking 
 
 namespace EthLib.Consensus
 
-open Base Serialization.Ssz
+open Base Serialization.Ssz Cryptography.Xmss
 
 open scoped HexRepr
 

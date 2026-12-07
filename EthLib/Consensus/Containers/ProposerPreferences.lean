@@ -24,7 +24,7 @@ The preferences also name the block whose state fixes the proposer of the slot.
 
 namespace EthLib.Consensus
 
-open Base Cryptography.Bls Serialization.Ssz
+open Base Cryptography.Bls Serialization.Ssz Cryptography.Xmss
 
 /-- The fee recipient and the target gas limit that a proposer asks for at a slot. -/
 structure ProposerPreferences where

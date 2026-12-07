@@ -33,7 +33,7 @@ This module does not show that a block of either run could include a slashing of
 
 namespace EthLib.Consensus.DirectSafety
 
-open Base Cryptography.Bls Serialization.Ssz
+open Base Cryptography.Bls Serialization.Ssz Cryptography.Xmss
 
 variable {preset : Preset} {config : Config} {checks : SignatureChecks}
 

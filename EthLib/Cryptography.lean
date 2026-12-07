@@ -27,6 +27,8 @@ public import EthLib.Cryptography.ChaCha20Poly1305
 public import EthLib.Cryptography.Unicode
 public import EthLib.Cryptography.Keystore
 public import EthLib.Cryptography.Bip39
+public import EthLib.Cryptography.Vrf
+public import EthLib.Cryptography.Xmss
 
 /-!
 # `EthLib.Cryptography`

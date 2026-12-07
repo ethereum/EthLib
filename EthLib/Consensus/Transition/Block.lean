@@ -23,7 +23,7 @@ Gloas also rejects an indexed attestation with more indices than one slot can ho
 
 namespace EthLib.Consensus
 
-open Base Uint64 Cryptography.Bls Serialization.Ssz.SszType
+open Base Uint64 Cryptography.Bls Serialization.Ssz.SszType Cryptography.Xmss Cryptography.Vrf
 
 variable {preset : Preset} {fork : Base.Fork}
 

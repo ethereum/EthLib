@@ -22,7 +22,7 @@ Slashings and upgrades use the slashed flags that their shared results state at 
 
 namespace EthLib.Consensus.DirectSafety
 
-open Base Cryptography.Bls
+open Base Cryptography.Bls Cryptography.Xmss
 
 variable {preset : Preset} {config : Config} {checks : SignatureChecks}
 

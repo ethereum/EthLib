@@ -28,19 +28,13 @@ A header, a checkpoint or a vote has no list, so every variable-size count in it
 
 namespace EthLib.Consensus
 
-open Serialization.Ssz
+open Serialization.Ssz Cryptography.Xmss
 
 instance : NeZero Cryptography.Kzg.Constants.BYTES_PER_BLOB := ⟨by decide⟩
 
 instance : LawfulSszType ForkVersions := .container (by decide) (fun _ => rfl) (fun _ => rfl)
 
 instance : LawfulSszType Checkpoint := .container (by decide) (fun _ => rfl) (fun _ => rfl)
-
--- The laws of a leanXMSS key live here, since the proofs of its module import leanVM.
-
-/-- A leanXMSS key encodes, decodes and roots as its bytes. -/
-instance : LawfulSszType XMSSPubkey :=
-  .wrapper XMSSPubkey.mk XMSSPubkey.bytes (fun _ => rfl) (fun _ => rfl)
 
 namespace Validator
 

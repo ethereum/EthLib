@@ -1,0 +1,126 @@
+module
+
+public import EthLib.Cryptography.Xmss.Checks
+public import Mathlib.Data.List.Forall2
+
+/-!
+# Proofs: the assumptions on leanXMSS checks and provers
+
+A check of proofs accepts only signed statements, and a check of signatures only signed messages.
+
+A prover proves the signatures that it is given, and it merges proofs into a proof of their claims.
+
+Each assumption has content: checks that accept, or reject, everything fail it.
+-/
+
+@[expose] public section
+
+namespace EthLib.Cryptography.Xmss
+
+open Base
+
+/-! ## The assumption on the check of proofs -/
+
+/-- The assumption on a check of proofs, for a given set of calls only.
+
+If a call of the set accepts, each key of each statement signed the message of its statement.
+
+With the relation of leanVM's signatures, it says that no accepted call of the set is a forgery.
+
+A set of calls without keys makes it hold for any check, so a use names calls with keys. -/
+def XMSSChecks.AggregateSoundOn (checks : XMSSChecks)
+    -- Each call holds the statements and the bytes of the proof.
+    --
+    -- The set can be the calls that a run made.
+    (calls : Array XMSSAggregateStatement × ByteArray → Prop)
+    (signed : XMSSPubkey → Bytes32 → Prop) : Prop :=
+  ∀ statements proof, calls (statements, proof) →
+    checks.verifyAggregates statements proof = true →
+      ∀ statement ∈ statements, ∀ key ∈ statement.pubkeys, signed key statement.message
+
+/-- The assumption has content: the checks that accept every proof fail it.
+
+This holds for every relation under which some key did not sign some message. -/
+theorem XMSSChecks.not_aggregateSoundOn_acceptAll (signed : XMSSPubkey → Bytes32 → Prop)
+    (key : XMSSPubkey) (message : Bytes32) (unsigned : ¬signed key message) :
+    ¬XMSSChecks.acceptAll.AggregateSoundOn (fun _ => True) signed :=
+  -- The checks accept a proof of the one statement that this key signed this message.
+  fun sound =>
+    unsigned (sound #[⟨#[key], message⟩] .empty trivial rfl ⟨#[key], message⟩ (by simp) key
+      (by simp))
+
+/-! ## The assumption on the check of signatures -/
+
+/-- The assumption on the check of one leanXMSS signature, for a given set of calls only.
+
+If a call of the set accepts, its key signed its message.
+
+The relation must exclude forgeries, such as a log of the messages that a signing oracle signed.
+
+A relation that some signature verifies holds for every accepted call, so it says nothing.
+
+An empty set of calls makes it hold for any check, so a use names the calls that a run made. -/
+def XMSSChecks.VerifySoundOn (checks : XMSSChecks)
+    -- Each call holds the key, the message and the signature.
+    (calls : XMSSPubkey × Bytes32 × XMSSSignature → Prop)
+    (signed : XMSSPubkey → Bytes32 → Prop) : Prop :=
+  ∀ key message signature, calls (key, message, signature) →
+    checks.verify key message signature = true → signed key message
+
+/-- The assumption has content: the checks that accept every signature fail it.
+
+The set holds one call, and its key did not sign its message under the relation. -/
+theorem XMSSChecks.not_verifySoundOn_acceptAll (signed : XMSSPubkey → Bytes32 → Prop)
+    (key : XMSSPubkey) (message : Bytes32) (signature : XMSSSignature)
+    (unsigned : ¬signed key message) :
+    ¬XMSSChecks.acceptAll.VerifySoundOn (· = (key, message, signature)) signed :=
+  fun sound => unsigned (sound key message signature rfl rfl)
+
+/-- The checks that reject every signature meet the assumption, for any calls and relation. -/
+theorem XMSSChecks.rejectAll_verifySoundOn
+    (calls : XMSSPubkey × Bytes32 × XMSSSignature → Prop)
+    (signed : XMSSPubkey → Bytes32 → Prop) : XMSSChecks.rejectAll.VerifySoundOn calls signed :=
+  fun _ _ _ _ accepted => absurd accepted Bool.false_ne_true
+
+/-! ## The assumptions on a prover -/
+
+/-- The assumption on the proofs of a prover: it proves the signatures that it is given.
+
+The signatures of each statement are one for each key, in order, that the checks accept.
+
+The checks then accept the proof for the statements.
+
+The assumption is on the prover, not on the checks: it says the prover is complete. -/
+def XMSSProver.ProveCompleteOn (checks : XMSSChecks) (prover : XMSSProver) : Prop :=
+  ∀ statements signatures,
+    List.Forall₂ (fun statement signed => List.Forall₂
+        (fun pubkey signature => checks.verify pubkey statement.message signature = true)
+        statement.pubkeys.toList signed.toList) statements.toList signatures.toList →
+      checks.verifyAggregates statements (prover.proveAggregates statements signatures) = true
+
+/-- The assumption has content: checks that reject every proof fail it, even for no statement. -/
+theorem XMSSProver.not_proveCompleteOn_rejectAll (prover : XMSSProver) :
+    ¬prover.ProveCompleteOn .rejectAll :=
+  fun proves => Bool.false_ne_true (proves #[] #[] .nil)
+
+/-- The assumption on the merge of STARK proofs: the merge proves the claims of its parts.
+
+Each part pairs statements with a proof that the checks accept for them.
+
+The checks then accept the merged proof for the statements of the parts, one after another.
+
+The statements of the parts keep their order and repeats, and they hold the union of the claims.
+
+Checks that reject every proof fail it, even for no part. -/
+def XMSSProver.MergeSoundOn (checks : XMSSChecks) (prover : XMSSProver) : Prop :=
+  ∀ parts : Array (Array XMSSAggregateStatement × ByteArray),
+    (∀ part ∈ parts, checks.verifyAggregates part.1 part.2 = true) →
+      checks.verifyAggregates (parts.flatMap (·.1)) (prover.mergeProofs (parts.map (·.2))) = true
+
+/-- The assumption has content: checks that reject every proof fail it. -/
+theorem XMSSProver.not_mergeSoundOn_rejectAll (prover : XMSSProver) :
+    ¬prover.MergeSoundOn .rejectAll :=
+  -- With no part, the checks must accept the merge of no proof.
+  fun merges => Bool.false_ne_true (merges #[] (by simp))
+
+end EthLib.Cryptography.Xmss

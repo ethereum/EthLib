@@ -4,7 +4,7 @@ public import EthLib.Consensus.Proofs.DirectSafety.Safety
 public import EthLib.Consensus.Proofs.Transition.ForkVersions
 public import EthLib.Consensus.Proofs.Transition.RegisteredDeposits
 public import EthLib.Consensus.Proofs.SignatureChecks
-public import EthLib.Consensus.Proofs.Xmss
+public import EthLib.Cryptography.Proofs.Xmss.Checks
 import EthLib.Consensus.Proofs.Containers.Misc
 
 /-!
@@ -27,7 +27,7 @@ With a signature by the key alone on each data, a separate module shows when a s
 
 namespace EthLib.Consensus.DirectSafety
 
-open Base Cryptography.Bls Serialization.Ssz
+open Base Cryptography.Bls Serialization.Ssz Cryptography.Xmss
 
 variable {preset : Preset} {config : Config} {checks : SignatureChecks}
 

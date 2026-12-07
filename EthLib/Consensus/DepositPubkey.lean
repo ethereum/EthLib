@@ -2,9 +2,9 @@ module
 
 public import EthLib.Base.Bytes
 public import EthLib.Base.Fork
-public import EthLib.Consensus.Xmss
 public import EthLib.Cryptography.Bls.Types
 public import EthLib.Cryptography.Hash.Keccak
+public import EthLib.Cryptography.Xmss.Types
 
 /-!
 # `Consensus.DepositPubkey`
@@ -23,7 +23,7 @@ The input is 48 raw bytes, not a `BLSPubkey`: it can also name an XMSS key.
 
 namespace EthLib.Consensus
 
-open Base Cryptography.Hash.Keccak
+open Base Cryptography.Hash.Keccak Cryptography.Xmss
 
 /-- The 16 zero bytes before an XMSS key in a 48-byte key field. -/
 def XMSS_DEPOSIT_PREFIX : Vector UInt8 16 := Vector.replicate 16 0

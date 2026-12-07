@@ -21,7 +21,7 @@ A key of the prefix names one index there, unless two keys derive one legacy key
 
 namespace EthLib.Consensus.DirectSafety
 
-open Base Cryptography.Bls
+open Base Cryptography.Bls Cryptography.Xmss
 
 variable {preset : Preset} {config : Config} {checks : SignatureChecks}
 

@@ -30,7 +30,8 @@ From PQ its proof merges proofs of the signatures of its attestations, and no sy
 
 namespace EthLib.Consensus
 
-open Base Cryptography.Bls Serialization.Ssz Serialization.Ssz.SszType
+open Base Cryptography.Bls Serialization.Ssz Serialization.Ssz.SszType Cryptography.Xmss
+  Cryptography.Vrf
 
 variable {preset : Preset} {fork : Base.Fork} {config : Config}
 

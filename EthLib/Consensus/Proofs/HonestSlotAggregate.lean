@@ -20,7 +20,7 @@ From Electra, the attestation step of a block in the inclusion window accepts it
 
 namespace EthLib.Consensus
 
-open Base Cryptography.Bls
+open Base Cryptography.Bls Cryptography.Xmss
 
 variable {preset : Preset} {fork : Base.Fork} {config : Config} {state : BeaconState preset fork}
 

@@ -34,6 +34,8 @@ Each part names the EIPs that define it where they exist, and a later fork adds 
 - Merkle trees: the binary trees of SSZ, with their proofs.
 - Ethash: the proof of work of the execution layer before Paris.
 - leanXMSS and leanSPHINCS: post-quantum hash-based signatures, which leanVM's statement package defines and EthLib only names.
+  EthLib holds the bytes of leanXMSS keys and signatures, and takes their checks, the checks of their STARK proofs and their prover as arguments.
+- The VRF tree of EIP-8530: a Keccak Merkle tree of secrets, with the check of a reveal against its root.
 
 ### Serialization
 

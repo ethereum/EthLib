@@ -1,7 +1,9 @@
 module
 
-public import EthLib.Consensus.Proofs.HonestAggregation
-public import EthLib.Consensus.Proofs.HonestProposer
+public import EthLib.Cryptography.Proofs.Xmss.Checks
+public import Mathlib.Data.List.Basic
+public import Mathlib.Data.Nat.Basic
+public import Mathlib.Order.Basic
 
 /-!
 # Proofs: a claim-set model of the STARK proofs
@@ -20,7 +22,7 @@ This module gives such checks and such a prover, from any check and any signer o
 
 A proof here lists each claim with its signature, and a merge joins the lists.
 
-Each entry takes 1,620 bytes, so a proof of more than 647 signatures exceeds the limit of a proof.
+Each entry takes 1,620 bytes, so a beacon chain proof of more than 647 signatures exceeds its limit.
 
 The model meets the assumptions on the merge and on the proof of an aggregator.
 
@@ -31,9 +33,9 @@ So neither assumption is contradictory, and neither holds only for checks that a
 
 @[expose] public section
 
-namespace EthLib.Consensus
+namespace EthLib.Cryptography.Xmss
 
-open Base Serialization.Ssz
+open Base
 
 /-! ## Claims and their encoding -/
 
@@ -368,4 +370,4 @@ theorem XMSSProver.claimSet_proveCompleteOn
     rw [← claims] at member
     exact List.mem_map.mp member
 
-end EthLib.Consensus
+end EthLib.Cryptography.Xmss

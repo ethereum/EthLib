@@ -1,6 +1,8 @@
 module
 
-public import EthLib.Consensus.Xmss
+public import EthLib.Consensus.Types
+public import EthLib.Cryptography.Xmss.Types
+public import EthLib.Serialization.Ssz.Typed.Collections
 public import EthLib.Serialization.Ssz.Typed.Container
 
 /-!
@@ -26,7 +28,7 @@ A record keeps the binding until a deposit uses it, or until it expires.
 
 namespace EthLib.Consensus
 
-open Base Serialization.Ssz
+open Base Serialization.Ssz Cryptography.Xmss
 
 /-- From PQ: the request that binds a validator key to withdrawal credentials and a VRF root. -/
 structure ValidatorPreregistrationRequest where

@@ -24,7 +24,7 @@ Instance search finds the state type a lawful projection in the mainnet and the 
 
 namespace EthLib.Consensus
 
-open Base Serialization.Ssz
+open Base Serialization.Ssz Cryptography.Xmss
 
 variable {preset : Preset} {fork : Fork}
 

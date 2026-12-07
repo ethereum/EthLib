@@ -22,7 +22,7 @@ When each answer and its response refuse, and with which code.
 
 namespace EthLib.Consensus.BeaconApi
 
-open Base Cryptography.Bls
+open Base Cryptography.Bls Cryptography.Xmss
 
 variable {preset : Preset} {fork : Fork} {config : Config}
 

@@ -12,7 +12,7 @@ Not yet released.
 - In Lean, `syncCommitteeRewardsResponse_of_not` (`Consensus/Proofs/BeaconApi/Rewards.lean`) shows that the sync committee rewards answer has code 400 outside Altair to Heze.
   Before Altair and from PQ a block has no sync aggregate, and from PQ a state has no sync committee either.
 
-- In Lean, `Consensus/Proofs/Xmss.lean` places each field of leanVM's leanXMSS key and signature at its offset in the bytes of the beacon chain, through leanVM's proofs of its codecs ([#5591](https://github.com/ethereum/EthLib/issues/5591)).
+- In Lean, `Cryptography/Proofs/Xmss/LeanVM.lean` places each field of leanVM's leanXMSS key and signature at its offset in the bytes of the beacon chain, through leanVM's proofs of its codecs ([#5591](https://github.com/ethereum/EthLib/issues/5591)).
   The root is bytes 0 to 15 of a key and the public parameter bytes 16 to 31, little-endian.
   A signature holds the leaf index in bytes 0 to 3, the randomizer in bytes 4 to 19, the 64 chain values from byte 20, then the 32 path nodes from byte 1044.
   The `getElem?_*_toLeanVM` theorems give each byte as 8 bits of its field, so a change of byte order or of the order of the digests breaks them.
@@ -35,7 +35,7 @@ Not yet released.
   `ExitStep.refl` and `ExitStep.trans` compose it, and `CapStep.toExitStep`, `upgradeToPq_exitStep`, `upgradeNext_exitStep`, `processUpgrades_exitStep`, `Step.exitStep` and `Run.exitStep` give it.
 
 - In Lean, from PQ an honest builder signs a bid and an envelope with leanXMSS at the leaf given, as the honest builder of EIP-8530 does: `getExecutionPayloadBidXmssSignature` and `getExecutionPayloadEnvelopeXmssSignature` (`Consensus/HonestBuilder.lean`).
-  `getExecutionPayloadBidXmssSignature_signsAt` and `getExecutionPayloadEnvelopeXmssSignature_signsAt` give the root signed, so the leaf counter of `Consensus/Proofs/XmssLeaves.lean` applies to them.
+  `getExecutionPayloadBidXmssSignature_signsAt` and `getExecutionPayloadEnvelopeXmssSignature_signsAt` give the root signed, so the leaf counter of `Cryptography/Proofs/Xmss/Leaves.lean` applies to them.
   `verifyExecutionPayloadBidSignature_of_xmssSign` and `verifyExecutionPayloadEnvelopeSignature_of_xmssSign` show that such a signature passes its check when the signer's leanXMSS key accepts the signatures of its secret key at that leaf.
 
 - In Lean, `computeBalanceWeightedSelection_cutPtc` (`Consensus/Proofs/PayloadTimeliness.lean`) applies `computeBalanceWeightedSelection_take` to the payload committee: cut to its size at PQ, a committee is the selection that the same draw makes at that size, from the same state, fork, candidates and seed.
@@ -92,7 +92,7 @@ Not yet released.
   With distinct BLS keys at the last common state, `stake_unslashedKeys` weighs the unslashed active keys as their indices, with `indexWeight`, and `stake_accountableFrom_le_accountableIndices` bounds the keys accountable from the left finalized epoch by the accountable indices.
   `PqInSharedPrefix` names the hypothesis that the PQ upgrade lies in the shared prefix, so that the leanXMSS key of an index is the same on both branches.
 
-- In Lean, `Consensus/Proofs/XmssLeaves.lean` shows that an honest signer whose counter of leaves only moves forward never draws one leanXMSS leaf twice, so its signatures at two draws use two leaves.
+- In Lean, `Cryptography/Proofs/Xmss/Leaves.lean` shows that an honest signer whose counter of leaves only moves forward never draws one leanXMSS leaf twice, so its signatures at two draws use two leaves.
   `XmssLeafHistory` lists the leaves drawn with `getNextXmssLeafIndex`, where the counter may also move on between draws, never back, as after a restore.
   `XmssLeafHistory.increasing` shows that the leaves drawn strictly increase, `XmssLeafHistory.nodup` and `XmssLeafHistory.getElem_ne` that no leaf is drawn twice, `XmssLeafHistory.bounds` that each lies between the first counter and the last, and `XmssLeafHistory.append` joins two histories.
   `XmssLeafHistory.signs_ne` gives two signatures made at two draws two different leaves.
@@ -125,7 +125,7 @@ Not yet released.
   `getAttestationStatements_constructAggregateOfSingleAttestations` gives the one statement of such an aggregate: the leanXMSS keys of the members that attest, in committee order, on the signing root of the data.
   `getAttestationStatements_of_attesterShuffle` reads the statements from the shuffle of the epoch, as gossip does.
   `aggregateSignaturesOutcome_constructAggregateOfSingleAttestations` closes the loop on gossip: from PQ the topic of aggregates accepts the aggregator and the STARK proof of an honest aggregate, so that the checks after them decide the outcome.
-  `Consensus/Proofs/XmssClaimSet.lean` gives checks and a prover of the claim-set kind, from any check and signer of one signature, that meet both `XMSSProver.ProveCompleteOn` and `XMSSProver.MergeSoundOn` (`claimSet_proveCompleteOn`, `claimSet_mergeSoundOn`) and reject a proof with no entry.
+  `Cryptography/Proofs/Xmss/ClaimSet.lean` gives checks and a prover of the claim-set kind, from any check and signer of one signature, that meet both `XMSSProver.ProveCompleteOn` and `XMSSProver.MergeSoundOn` (`claimSet_proveCompleteOn`, `claimSet_mergeSoundOn`) and reject a proof with no entry.
 
 - In Lean, `upgradeToPq_builderPendingWithdrawals` and `upgradeToPq_builderPendingPayments` (`Consensus/Proofs/Transition/UpgradePq/BuilderPayments.lean`) state what a successful upgrade to PQ does to the builder payments, by the key migration rule of EIP-8530 (part of [#5566](https://github.com/ethereum/EthLib/issues/5566)).
   The withdrawals keep the existing ones in order.
@@ -2316,6 +2316,18 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, the leanXMSS and VRF primitives move from `Consensus/` to `Cryptography/`, as the BLS types live in `Cryptography/Bls/`, and their namespaces follow.
+  `XMSS_SIGNATURE_SIZE`, `XMSSPubkey` and `XMSSSignature` are in `Cryptography/Xmss/Types.lean`; `XMSSAggregateStatement`, `XMSSChecks` and `XMSSProver` in `Cryptography/Xmss/Checks.lean`; `XMSSLeafCounter` and `getNextXmssLeafIndex` in `Cryptography/Xmss/Leaves.lean`; all in the namespace `EthLib.Cryptography.Xmss`.
+  `VRF_TREE_DEPTH`, `VRF_LEAF_DOMAIN`, `VRFProof`, `computeVrfLeaf`, `hashVrfChildren` and `isValidVrfProof` are in `Cryptography/Vrf.lean`, in the namespace `EthLib.Cryptography.Vrf`.
+  The proofs move with them, into the namespace `EthLib.Cryptography.Xmss`: `Consensus/Proofs/Xmss.lean` becomes `Cryptography/Proofs/Xmss/LeanVM.lean`, and `Consensus/Proofs/XmssClaimSet.lean` becomes `Cryptography/Proofs/Xmss/ClaimSet.lean`.
+  The assumptions, which need no leanVM, move to `Cryptography/Proofs/Xmss/Checks.lean`: `XMSSChecks.AggregateSoundOn` and `XMSSChecks.VerifySoundOn` from `Consensus/Proofs/Xmss.lean`, `XMSSProver.ProveCompleteOn` from `Consensus/Proofs/HonestAggregation.lean` and `XMSSProver.MergeSoundOn` from `Consensus/Proofs/HonestProposer.lean`, each with its theorems on `XMSSChecks.acceptAll` or `XMSSChecks.rejectAll`.
+  So no consensus module imports leanVM any more.
+  The counter theorems, `XmssLeafHistory`, `XmssSigner`, `XmssSignerStep` and `XmssSignerRun` move to `Cryptography/Proofs/Xmss/Leaves.lean`; the duties stay in `Consensus/Proofs/XmssLeaves.lean`.
+  `AttestationProof` moves to `Consensus/Containers/Attestation.lean`, the SSZ form of a leanXMSS key to `Consensus/Types.lean` and its laws to `Consensus/Proofs/Types.lean`, beside those of a BLS key.
+  `Consensus/Xmss.lean` and `Consensus/Vrf.lean` are removed.
+  No statement or definition changes.
+  Migration: import the new module, and open `Cryptography.Xmss` or `Cryptography.Vrf`, or qualify the names.
+
 - In Lean, the steps that charge only execution gas have one proof for every relation of frames: `ChargeRules` (`Execution/Proofs/Evm/Call/ChargeSteps.lean`) holds a transitive relation that every static step with the same meter and error, every charge of execution gas, every write of transient storage and every log keep.
   `ChargeRules.stackOnlyStep_keeps` and the other family theorems give it for each such instruction.
   `surplusKept_chargeRules` and `MeterRules.toChargeRules` are its two instances; the theorems that remain in `SlotSurplusParts.lean` and `MeterSteps.lean` keep their statements.
@@ -2324,7 +2336,7 @@ Not yet released.
   Migration: apply the theorem of `ChargeRules` with the same instruction to the instance, as in `surplusKept_chargeRules.unaryOp_keeps` for `surplusKept_unaryOp` and `rules.toChargeRules.stackOnlyStep_keeps` for `rules.stackOnlyStep_keeps`; for `running_haltWithOutput h`, use `(haltWithOutput_stops h).2`; for `MeterRules.returnOpStep_keeps`, take the relation from either disjunct of `rules.toChargeRules.returnOpStep_keeps`.
 
 - In Lean, the leanVM pin moves to `7784c66c`, whose leanXMSS and leanSPHINCS take keys, messages and signatures as their bytes ([#5591](https://github.com/ethereum/EthLib/issues/5591)).
-  `XMSSPubkey.toLeanVM`, `XMSSSignature.toLeanVM` and `xmssMessageOf` (`Consensus/Proofs/Xmss.lean`) pass the same bytes to leanVM, which reads the fields itself.
+  `XMSSPubkey.toLeanVM`, `XMSSSignature.toLeanVM` and `xmssMessageOf` (`Cryptography/Proofs/Xmss/LeanVM.lean`) pass the same bytes to leanVM, which reads the fields itself.
   `xmssDigestAt`, `littleEndianBytes_ofLE`, `littleEndianBytes_xmssDigestAt` and `XMSSPubkey.toLeanVM_toBytes` are removed; `XMSSPubkey.toLeanVM_bytes`, `XMSSSignature.toLeanVM_bytes` and `xmssMessageOf_bytes` give the bytes, and `XMSSSignature.toLeanVM_injective` and `xmssMessageOf_injective` join `XMSSPubkey.toLeanVM_injective`.
   `XMSS_SIGNATURE_SIZE_toNat_eq_signatureByteCount` shows that the size of a signature is leanVM's.
   The decoders of `Cryptography/Proofs/LeanSphincs/Codec.lean` are removed, with the module: leanVM's `Sphincs.PublicKey.fields` and `Sphincs.Signature.fields` read the same layout; leanVM's `lean_sphincs` package proves them inverse to the encoders, outside the statement package that EthLib requires.
@@ -2808,7 +2820,7 @@ Not yet released.
   - `DirectSafety.HeaderCheck` records the leanXMSS key of the proposer; `verifyCalls` holds the BLS header calls before PQ, and `xmssVerifyCalls run` the leanXMSS header calls from PQ.
     `HeaderCheck.signedIn` concludes per fork: a BLS signature by the key before PQ, a leanXMSS signature by the leanXMSS key from PQ.
     `SignedConflict` and `signedConflictKeys` take a relation `xmssSigned` on leanXMSS keys, and their header evidence is two BLS signatures by the key or two leanXMSS signatures by one leanXMSS key.
-    `XMSSChecks.VerifySoundOn` (`Consensus/Proofs/Xmss.lean`) states the assumption on those leanXMSS calls, with `xmssSigned`.
+    `XMSSChecks.VerifySoundOn` (`Cryptography/Proofs/Xmss/Checks.lean`) states the assumption on those leanXMSS calls, with `xmssSigned`.
     The checks of the BLS scheme meet it (`XMSSChecks.rejectAll_verifySoundOn`), the checks that accept everything fail it (`XMSSChecks.not_verifySoundOn_acceptAll`), and two runs that end before PQ meet it (`xmssVerifySoundOn_of_lt_pq`).
     `Run.headerCheck_of_proposerSlashing` states the slashing of the check up to a proof that the two forks are equal.
   - `verifyBlockSignature_of_getBlockSignature` and `applySignedBlock_of_processBlock` hold before PQ, a hypothesis they now carry: their honest proposer signs with BLS, and from PQ `SignatureChecks.bls` rejects every block signature.

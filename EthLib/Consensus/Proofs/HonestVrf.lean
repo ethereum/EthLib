@@ -17,7 +17,7 @@ A later slot has a leaf that commits to the whole slot, which no leaf of the tre
 
 namespace EthLib.Consensus
 
-open Base Cryptography.Merkle
+open Base Cryptography.Merkle Cryptography.Vrf
 
 /-- The leaf at the index of a slot is the leaf of the secret of the slot, at the slot. -/
 private theorem vrfLeaves_toNat (vrfSeed : Bytes32) (slot : Slot) :

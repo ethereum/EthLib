@@ -25,7 +25,7 @@ Its withdrawable epoch is then capped at the current epoch of the state being up
 
 namespace EthLib.Consensus
 
-open Base Cryptography.Bls
+open Base Cryptography.Bls Cryptography.Xmss
 
 variable {preset : Preset}
 

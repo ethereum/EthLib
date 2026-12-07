@@ -34,7 +34,7 @@ Before PQ, an identifier reads and names as it did before PQ existed.
 
 namespace EthLib.Consensus.BeaconApi
 
-open Base Cryptography.Bls Serialization.Ssz
+open Base Cryptography.Bls Serialization.Ssz Cryptography.Xmss
 
 variable {preset : Preset} {fork : Fork}
 

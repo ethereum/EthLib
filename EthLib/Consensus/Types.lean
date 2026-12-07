@@ -5,6 +5,7 @@ public import EthLib.Base.Bytes
 public import EthLib.Base.Hex
 public import EthLib.Cryptography.Bls.Types
 public import EthLib.Cryptography.Kzg.Types
+public import EthLib.Cryptography.Xmss.Types
 public import EthLib.Serialization.Ssz.Typed.Basic
 
 /-!
@@ -75,6 +76,10 @@ abbrev BlobIndex := UInt64
 /-- A BLS public key is a `Bytes48` in SSZ. -/
 instance : Serialization.Ssz.SszType Cryptography.Bls.BLSPubkey :=
   .wrapper Cryptography.Bls.BLSPubkey.mk Cryptography.Bls.BLSPubkey.bytes
+
+/-- A leanXMSS public key is a `Bytes32` in SSZ. -/
+instance : Serialization.Ssz.SszType Cryptography.Xmss.XMSSPubkey :=
+  .wrapper Cryptography.Xmss.XMSSPubkey.mk Cryptography.Xmss.XMSSPubkey.bytes
 
 /-- From Deneb: the versioned hash of a KZG commitment, which names a blob.
 

@@ -46,7 +46,7 @@ The collection of the votes from the network is not specified here.
 
 namespace EthLib.Consensus
 
-open Base Cryptography.Bls Serialization.Ssz
+open Base Cryptography.Bls Serialization.Ssz Cryptography.Xmss
 
 variable {preset : Preset} {fork : Base.Fork}
 

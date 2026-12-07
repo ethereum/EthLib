@@ -33,7 +33,7 @@ SOUNDNESS.md records how this module reads the points that the source leaves ope
 
 namespace EthLib.Consensus.BeaconApi
 
-open Serialization.Ssz Cryptography.Bls
+open Serialization.Ssz Cryptography.Bls Cryptography.Xmss
 
 /-- The name of a state in a path: a word, a slot, or the root of the state. -/
 inductive StateId where

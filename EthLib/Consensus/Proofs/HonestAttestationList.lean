@@ -18,7 +18,7 @@ From Electra the same holds for a list of honest aggregates, each covering one s
 
 namespace EthLib.Consensus
 
-open Base Cryptography.Bls
+open Base Cryptography.Bls Cryptography.Xmss
 
 variable {preset : Preset} {fork : Base.Fork} {config : Config} {state : BeaconState preset fork}
 

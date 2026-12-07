@@ -6,22 +6,22 @@ public import EthLib.Cryptography.Hash.Keccak
 public import EthLib.Cryptography.Merkle.Tree
 
 /-!
-# `Consensus.Vrf`
+# `Cryptography.Vrf`
 
-From PQ, each validator commits to a Merkle tree of secrets, one leaf per slot, by its VRF root.
+A Merkle tree of secrets, one leaf per slot, commits to its secrets by its root, a VRF root.
 
-A proposer reveals the secret of its slot with the branch of its leaf, in place of a BLS reveal.
+A reveal is the secret of a slot with the branch of its leaf.
 
 Every hash of the tree is Keccak-256, and every index is 8 bytes, little-endian.
 
-[EIP-8530][eip-8530] specifies the change, and these definitions state the tree.
+[EIP-8530][eip-8530] specifies the tree, whose reveals replace the BLS reveals of the beacon chain.
 
 [eip-8530]: https://github.com/ethereum/EIPs/blob/94433ac718cc93de3a0cc1ce674c019ccd4d1d5f/EIPS/eip-8530.md#randao-reveals
 -/
 
 @[expose] public section
 
-namespace EthLib.Consensus
+namespace EthLib.Cryptography.Vrf
 
 open Base
 
@@ -61,4 +61,4 @@ def isValidVrfProof (vrfRoot : Bytes32) (slot : UInt64) (proof : VRFProof) : Boo
   -- The reveal is valid when the climb ends at the VRF root.
   rebuilt == vrfRoot
 
-end EthLib.Consensus
+end EthLib.Cryptography.Vrf

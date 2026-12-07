@@ -23,7 +23,7 @@ From PQ that holds for a leanXMSS signature at any leaf that the signer's key ac
 
 namespace EthLib.Consensus
 
-open Base Cryptography.Bls Serialization.Ssz
+open Base Cryptography.Bls Serialization.Ssz Cryptography.Xmss
 
 variable {preset : Preset} {fork : Base.Fork} {state : BeaconState preset fork}
 

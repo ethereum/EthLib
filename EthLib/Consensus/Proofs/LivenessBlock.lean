@@ -15,7 +15,7 @@ Those are the slots of the current epoch before its own, by at most a gap.
 
 namespace EthLib.Consensus
 
-open Base Cryptography.Bls Serialization.Ssz Serialization.Ssz.SszType
+open Base Cryptography.Bls Serialization.Ssz Serialization.Ssz.SszType Cryptography.Xmss
 
 variable {preset : Preset} {fork : Base.Fork} {config : Config}
 

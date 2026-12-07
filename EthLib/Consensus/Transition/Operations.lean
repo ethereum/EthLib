@@ -45,7 +45,7 @@ Where a later fork changes a rule, the step fails as not yet specified there.
 
 namespace EthLib.Consensus
 
-open Base Uint64 Cryptography.Bls Serialization.Ssz Serialization.Ssz.SszType
+open Base Uint64 Cryptography.Bls Serialization.Ssz Serialization.Ssz.SszType Cryptography.Xmss
 
 variable {preset : Preset} {fork : Base.Fork}
 

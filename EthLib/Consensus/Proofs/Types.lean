@@ -7,9 +7,9 @@ public import EthLib.Serialization.Proofs.Ssz.Typed.Root
 /-!
 # `Consensus.Proofs.Types`
 
-The SSZ forms of four structures around bytes keep the laws of those bytes.
+The SSZ forms of five structures around bytes keep the laws of those bytes.
 
-They are a BLS public key, a KZG commitment, a KZG proof and a versioned hash.
+They are a BLS public key, a KZG commitment, a KZG proof, a versioned hash and a leanXMSS key.
 
 Each encodes, decodes and roots as its bytes.
 -/
@@ -34,6 +34,11 @@ instance : LawfulSszType Cryptography.Kzg.KZGCommitment :=
 
 instance : LawfulSszType Cryptography.Kzg.KZGProof :=
   .wrapper Cryptography.Kzg.KZGProof.mk Cryptography.Kzg.KZGProof.bytes
+    (fun _ => rfl) (fun _ => rfl)
+
+/-- A leanXMSS key encodes, decodes and roots as its bytes. -/
+instance : LawfulSszType Cryptography.Xmss.XMSSPubkey :=
+  .wrapper Cryptography.Xmss.XMSSPubkey.mk Cryptography.Xmss.XMSSPubkey.bytes
     (fun _ => rfl) (fun _ => rfl)
 
 /-- A key, a hash, a commitment or a proof is a fixed number of bytes, so it is always sized. -/

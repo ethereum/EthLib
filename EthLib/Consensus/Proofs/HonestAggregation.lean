@@ -7,6 +7,7 @@ public import EthLib.Consensus.HonestAggregation
 public import EthLib.Consensus.Proofs.Accessors
 public import EthLib.Consensus.Proofs.Time
 public import EthLib.Cryptography.Proofs.Bls.SignaturesCorrect
+public import EthLib.Cryptography.Proofs.Xmss.Checks
 
 /-!
 # Proofs: the votes of an honest attester and their aggregates
@@ -22,7 +23,7 @@ It also covers the contribution of a sync subcommittee.
 
 namespace EthLib.Consensus
 
-open Base Uint64 Cryptography.Bls Serialization.Ssz
+open Base Uint64 Cryptography.Bls Serialization.Ssz Cryptography.Xmss
 
 variable {preset : Preset} {fork : Base.Fork} {config : Config}
 
@@ -968,25 +969,6 @@ theorem constructSyncCommitteeContribution_spec {state : BeaconState preset fork
   · simp [throw, throwThe, MonadExceptOf.throw] at built
 
 /-! ## The STARK proof of an aggregator -/
-
-/-- The assumption on the proofs of a prover: it proves the signatures that it is given.
-
-The signatures of each statement are one for each key, in order, that the checks accept.
-
-The checks then accept the proof for the statements.
-
-The assumption is on the prover, not on the checks: it says the prover is complete. -/
-def XMSSProver.ProveCompleteOn (checks : XMSSChecks) (prover : XMSSProver) : Prop :=
-  ∀ statements signatures,
-    List.Forall₂ (fun statement signed => List.Forall₂
-        (fun pubkey signature => checks.verify pubkey statement.message signature = true)
-        statement.pubkeys.toList signed.toList) statements.toList signatures.toList →
-      checks.verifyAggregates statements (prover.proveAggregates statements signatures) = true
-
-/-- The assumption has content: checks that reject every proof fail it, even for no statement. -/
-theorem XMSSProver.not_proveCompleteOn_rejectAll (prover : XMSSProver) :
-    ¬prover.ProveCompleteOn .rejectAll :=
-  fun proves => Bool.false_ne_true (proves #[] #[] .nil)
 
 /-- From PQ the STARK proof of an aggregator passes the check of the proof of its aggregate.
 

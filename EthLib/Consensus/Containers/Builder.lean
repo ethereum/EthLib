@@ -24,7 +24,7 @@ On 2026-11-03 both EIPs were in Last Call.
 
 namespace EthLib.Consensus
 
-open Base Cryptography.Bls Serialization.Ssz
+open Base Cryptography.Bls Serialization.Ssz Cryptography.Xmss
 
 /-- A builder in the registry of builders; its layout depends on the fork. -/
 structure Builder where

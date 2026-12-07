@@ -26,7 +26,7 @@ This holds under the assumption on the proof checks that the blocks of the run m
 
 namespace EthLib.Consensus.DirectSafety
 
-open Base Cryptography.Bls
+open Base Cryptography.Bls Cryptography.Xmss
 
 variable {preset : Preset} {config : Config} {checks : SignatureChecks}
 

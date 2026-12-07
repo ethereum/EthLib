@@ -16,7 +16,7 @@ No signature scheme meets it with certainty, so the theorems take a form of it a
 
 namespace EthLib.Consensus
 
-open Base Serialization.Ssz
+open Base Serialization.Ssz Cryptography.Xmss
 
 /-- The assumption on an aggregate signature check: it accepts only messages that all keys signed.
 

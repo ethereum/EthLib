@@ -28,7 +28,7 @@ From Altair, the state they reach agrees with the first on what the attestations
 
 namespace EthLib.Consensus
 
-open Base Cryptography.Bls Serialization.Ssz Serialization.Ssz.SszType
+open Base Cryptography.Bls Serialization.Ssz Serialization.Ssz.SszType Cryptography.Vrf
 
 variable {preset : Preset} {fork : Base.Fork} {config : Config}
 

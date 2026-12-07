@@ -8,6 +8,7 @@ public import EthLib.Consensus.DataAvailability.Blob
 public import EthLib.Consensus.HonestProposer
 public import EthLib.Consensus.Proofs.Enr
 public import EthLib.Consensus.Proofs.Containers.Requests
+public import EthLib.Cryptography.Proofs.Xmss.Checks
 import EthLib.Consensus.Proofs.HonestAggregation
 import EthLib.Consensus.Proofs.Transition.StateTransition
 
@@ -23,7 +24,7 @@ It also covers the on-chain and sync aggregates, the execution requests and the 
 
 namespace EthLib.Consensus
 
-open Base Uint64 Cryptography.Bls Serialization.Ssz
+open Base Uint64 Cryptography.Bls Serialization.Ssz Cryptography.Xmss
 
 variable {preset : Preset} {fork : Base.Fork}
 
@@ -1678,26 +1679,6 @@ theorem advertiseCustody_custodyGroupCount_le {metadata' : MetaData config fork}
 end Advertise
 
 /-! ## The proof of a block -/
-
-/-- The assumption on the merge of STARK proofs: the merge proves the claims of its parts.
-
-Each part pairs statements with a proof that the checks accept for them.
-
-The checks then accept the merged proof for the statements of the parts, one after another.
-
-The statements of the parts keep their order and repeats, and they hold the union of the claims.
-
-Checks that reject every proof fail it, even for no part. -/
-def XMSSProver.MergeSoundOn (checks : XMSSChecks) (prover : XMSSProver) : Prop :=
-  ∀ parts : Array (Array XMSSAggregateStatement × ByteArray),
-    (∀ part ∈ parts, checks.verifyAggregates part.1 part.2 = true) →
-      checks.verifyAggregates (parts.flatMap (·.1)) (prover.mergeProofs (parts.map (·.2))) = true
-
-/-- The assumption has content: checks that reject every proof fail it. -/
-theorem XMSSProver.not_mergeSoundOn_rejectAll (prover : XMSSProver) :
-    ¬prover.MergeSoundOn .rejectAll :=
-  -- With no part, the checks must accept the merge of no proof.
-  fun merges => Bool.false_ne_true (merges #[] (by simp))
 
 /-- From PQ a block whose proof merges proofs of its statements passes the check of its proof.
 

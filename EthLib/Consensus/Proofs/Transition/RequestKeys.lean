@@ -38,7 +38,7 @@ Two exits whose keys differ only in their first 16 bytes thus change the state a
 
 namespace EthLib.Consensus
 
-open Base Cryptography.Bls
+open Base Cryptography.Bls Cryptography.Xmss
 
 variable {preset : Preset} {fork : Base.Fork} {state : BeaconState preset fork}
 

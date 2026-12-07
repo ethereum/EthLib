@@ -24,7 +24,7 @@ A validator without one takes the keys derived from its BLS key, and exits by th
 
 namespace EthLib.Consensus
 
-open Base Uint64
+open Base Uint64 Cryptography.Xmss
 
 variable {preset : Preset}
 

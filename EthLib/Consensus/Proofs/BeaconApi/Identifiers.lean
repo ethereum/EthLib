@@ -25,7 +25,7 @@ On a chain that holds the finalized block, every block at or below it counts as 
 
 namespace EthLib.Consensus.BeaconApi
 
-open Serialization.Ssz
+open Serialization.Ssz Cryptography.Xmss
 
 /-- Each character of the decimal text of a number is a digit. -/
 private theorem isDigit_of_mem_toString {n : Nat} {c : Char} (h : c ∈ (toString n).toList) :

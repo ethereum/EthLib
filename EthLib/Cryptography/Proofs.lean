@@ -77,6 +77,7 @@ public import EthLib.Cryptography.Proofs.MillerAte
 public import EthLib.Cryptography.Proofs.ScaledCurve
 -- leanVM's signature schemes, named here since their definitions import Mathlib and VCVio.
 public import EthLib.Cryptography.Proofs.HashSignatures
+public import EthLib.Cryptography.Proofs.Xmss
 -- The Keccak-f[1600] permutations of a leanSPHINCS verification.
 public import EthLib.Cryptography.Proofs.LeanSphincs.Permutations
 

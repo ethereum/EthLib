@@ -1,8 +1,8 @@
 module
 
 public import EthLib.Consensus.Containers.Requests
-public import EthLib.Consensus.Xmss
 public import EthLib.Cryptography.Kzg.Core
+public import EthLib.Cryptography.Xmss.Types
 public import EthLib.Serialization.Ssz.Typed.Since
 
 /-!
@@ -25,7 +25,7 @@ The builder later reveals the payload and its requests in a signed envelope.
 
 namespace EthLib.Consensus
 
-open Base Cryptography.Bls Cryptography.Kzg Serialization.Ssz
+open Base Cryptography.Bls Cryptography.Kzg Serialization.Ssz Cryptography.Xmss
 
 /-- From Deneb: the commitments to the blobs of a block.
 

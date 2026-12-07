@@ -26,7 +26,7 @@ The upgrade drops a registration of the legacy key of a validator.
 
 namespace EthLib.Consensus
 
-open Base Cryptography.Bls
+open Base Cryptography.Bls Cryptography.Xmss
 
 variable {preset : Preset} {fork : Fork} {config : Config} {checks : SignatureChecks}
 

@@ -30,7 +30,10 @@ The other containers here only hold those two, so their own kind does not change
 
 namespace EthLib.Consensus
 
-open Base Cryptography.Bls Serialization.Ssz
+open Base Cryptography.Bls Serialization.Ssz Cryptography.Xmss
+
+/-- A STARK proof of the leanXMSS signatures of attestations, as its bytes. -/
+abbrev AttestationProof (preset : Preset) := SszList UInt8 preset.MAX_STARK_PROOF_SIZE.toNat
 
 /-- The most committees in one slot at a fork, which is the number of committee bits.
 

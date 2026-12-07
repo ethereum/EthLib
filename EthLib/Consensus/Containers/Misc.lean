@@ -4,8 +4,8 @@ public import EthLib.Base.Hash32
 public import EthLib.Consensus.Constants
 public import EthLib.Consensus.DepositPubkey
 public import EthLib.Consensus.Preset
-public import EthLib.Consensus.Xmss
 public import EthLib.Cryptography.Bls.Signatures
+public import EthLib.Cryptography.Xmss.Types
 public import EthLib.Serialization.Ssz.Typed.Basic
 public import EthLib.Serialization.Ssz.Typed.Collections
 public import EthLib.Serialization.Ssz.Typed.Container
@@ -30,7 +30,7 @@ A validator takes the layout of its fork, which [EIP-8530][eip-8530] changes at 
 
 namespace EthLib.Consensus
 
-open Base Cryptography.Bls Serialization.Ssz
+open Base Cryptography.Bls Serialization.Ssz Cryptography.Xmss
 
 /-- The current and previous versions of the fork of a state, and when the current one began. -/
 structure ForkVersions where

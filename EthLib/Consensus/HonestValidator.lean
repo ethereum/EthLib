@@ -7,6 +7,7 @@ public import EthLib.Consensus.Gossip.SyncCommittee
 public import EthLib.Consensus.Mutators
 public import EthLib.Consensus.PayloadTimeliness
 public import EthLib.Cryptography.Bls.Signatures
+public import EthLib.Cryptography.Xmss.Leaves
 
 /-!
 # `Consensus.HonestValidator`
@@ -57,7 +58,7 @@ The choice of a head is one of them.
 
 namespace EthLib.Consensus
 
-open Base Uint64 Cryptography.Bls Serialization.Ssz
+open Base Uint64 Cryptography.Bls Serialization.Ssz Cryptography.Xmss
 
 variable {preset : Preset} {fork : Base.Fork}
 
@@ -354,25 +355,6 @@ def signAtEpoch {α : Type} [SszType α] (config : Config) (state : BeaconState 
   -- The BLS signature of the signing root of the object under that domain.
   let signingRoot ← (computeSigningRoot object domain).mapError .ssz
   (Signatures.sign key (packBytes signingRoot)).mapError .bls
-
-/-- From PQ: a counter of the leaves of a leanXMSS key, above every leaf that the key signed at.
-
-A signer keeps it across restarts, and moves it with the key. -/
-structure XMSSLeafCounter where
-  /-- The next leaf to sign at; every leaf below it may be used. -/
-  nextLeafIndex : UInt64
-  deriving DecidableEq, Repr
-
-/-- From PQ: the next unused leaf of a leanXMSS key, and the counter moved past it.
-
-It is one way to choose leaves: a signer must never sign two messages at one leaf.
-
-The counter fails rather than wrap past the last 64-bit leaf. -/
-def getNextXmssLeafIndex (counter : XMSSLeafCounter) :
-    Except ArithError (UInt64 × XMSSLeafCounter) := do
-  -- The leaf is the counter, which moves on by one.
-  let next ← addChecked counter.nextLeafIndex 1
-  return (counter.nextLeafIndex, { nextLeafIndex := next })
 
 /-- From PQ: the leanXMSS signature of an object by a secret key, under a domain type at an epoch.
 

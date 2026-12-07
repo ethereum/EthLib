@@ -24,7 +24,7 @@ So both are inputs here, and the gossip of the bid and of the envelope is in oth
 
 namespace EthLib.Consensus
 
-open Base Cryptography.Bls Serialization.Ssz
+open Base Cryptography.Bls Serialization.Ssz Cryptography.Xmss
 
 variable {preset : Preset} {fork : Base.Fork}
 

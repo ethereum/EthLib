@@ -7,8 +7,8 @@ public import EthLib.Consensus.Containers.Operations
 public import EthLib.Consensus.Containers.PayloadAttestation
 public import EthLib.Consensus.Containers.Requests
 public import EthLib.Consensus.Containers.SyncCommittee
-public import EthLib.Consensus.Vrf
 public import EthLib.Cryptography.Kzg.Core
+public import EthLib.Cryptography.Vrf
 public import EthLib.Serialization.Ssz.Type.Default
 
 /-!
@@ -37,7 +37,7 @@ So the fields that remain keep their places in the tree, and their proofs stay v
 
 namespace EthLib.Consensus
 
-open Base Cryptography.Bls Cryptography.Kzg Serialization.Ssz
+open Base Cryptography.Bls Cryptography.Kzg Serialization.Ssz Cryptography.Xmss Cryptography.Vrf
 
 /-- The proposer slashings of a block. -/
 abbrev ProposerSlashings (preset : Preset) (fork : Fork) :=

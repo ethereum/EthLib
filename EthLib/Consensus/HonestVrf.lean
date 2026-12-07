@@ -2,7 +2,7 @@ module
 
 public import EthLib.Base.Uint64
 public import EthLib.Consensus.Types
-public import EthLib.Consensus.Vrf
+public import EthLib.Cryptography.Vrf
 
 /-!
 # `Consensus.HonestVrf`
@@ -22,7 +22,7 @@ The VRF root is the root of that tree, and the reveal of a slot is its secret wi
 
 namespace EthLib.Consensus
 
-open Base
+open Base Cryptography.Vrf
 
 /-- The bytes `VRF_SECRET` in ASCII, hashed before the seed of a secret. -/
 def VRF_SECRET_DOMAIN : ByteArray := "VRF_SECRET".toUTF8

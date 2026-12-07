@@ -23,7 +23,7 @@ The aggregate topic runs this same indexed attestation check.
 
 namespace EthLib.Consensus
 
-open Base Uint64 Cryptography.Bls Serialization.Ssz
+open Base Uint64 Cryptography.Bls Serialization.Ssz Cryptography.Xmss
 open Networking.Gossip Networking.Gossip.ValidationResult
 open scoped EthLib.Cryptography.Bls.Fr
 

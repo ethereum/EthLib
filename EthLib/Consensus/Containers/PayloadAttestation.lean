@@ -22,7 +22,7 @@ The state records, for each recent slot, whether its block has a payload.
 
 namespace EthLib.Consensus
 
-open Base Cryptography.Bls Serialization.Ssz
+open Base Cryptography.Bls Serialization.Ssz Cryptography.Xmss
 
 /-- What a member of the committee votes on: the payload of one block. -/
 structure PayloadAttestationData where

@@ -18,7 +18,7 @@ A deposit to a key with a record must match it, and uses it up; a record also ex
 
 namespace EthLib.Consensus
 
-open Base Uint64
+open Base Uint64 Cryptography.Xmss
 
 variable {preset : Preset} {fork : Base.Fork}
 

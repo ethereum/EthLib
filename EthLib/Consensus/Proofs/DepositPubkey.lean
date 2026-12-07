@@ -14,6 +14,8 @@ public import EthLib.Consensus.DepositPubkey
 
 namespace EthLib.Consensus
 
+open Cryptography.Xmss
+
 /-- A key field is legacy exactly when its 16-byte prefix is not the zero prefix. -/
 theorem isLegacyPubkey_append_iff (tag : Vector UInt8 16) (payload : Base.Bytes32) :
     isLegacyPubkey (tag ++ payload) = true ↔ tag ≠ XMSS_DEPOSIT_PREFIX := by

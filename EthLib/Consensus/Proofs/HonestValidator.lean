@@ -31,7 +31,7 @@ From Gloas, the module covers payload timeliness and proposer preferences.
 
 namespace EthLib.Consensus
 
-open Base Uint64 Cryptography.Bls Serialization.Ssz
+open Base Uint64 Cryptography.Bls Serialization.Ssz Cryptography.Xmss Cryptography.Vrf
 
 variable {preset : Preset} {fork : Base.Fork} {config : Config}
 

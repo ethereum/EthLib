@@ -39,7 +39,7 @@ A node checks an envelope against the state after its block, before it trusts th
 
 namespace EthLib.Consensus
 
-open Base Cryptography.Bls Serialization.Ssz.SszType
+open Base Cryptography.Bls Serialization.Ssz.SszType Cryptography.Xmss
 
 variable {preset : Preset} {fork : Base.Fork}
 

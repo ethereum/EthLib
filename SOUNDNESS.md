@@ -86,15 +86,15 @@ The report itself also prints the number of rules at each fork.
 <!-- generated: proof-coverage -->
 | Fork | Rules touched | Rules characterized |
 |------|------|------|
-| phase0 | 1461 | 15 |
-| altair | 1481 | 15 |
-| bellatrix | 1492 | 15 |
-| shapella | 1502 | 15 |
-| dencun | 1516 | 15 |
-| pectra | 1541 | 15 |
-| fusaka | 1546 | 15 |
-| glamsterdam | 1667 | 17 |
-| hegota | 1661 | 17 |
+| phase0 | 1451 | 15 |
+| altair | 1471 | 15 |
+| bellatrix | 1482 | 15 |
+| shapella | 1492 | 15 |
+| dencun | 1506 | 15 |
+| pectra | 1531 | 15 |
+| fusaka | 1536 | 15 |
+| glamsterdam | 1657 | 17 |
+| hegota | 1651 | 17 |
 <!-- end generated -->
 
 The table has no column for PQ.
@@ -10091,7 +10091,7 @@ The two theorems of Casper FFG share one bullet, as do the signature theorems of
   From PQ those header checks are leanXMSS checks under the leanXMSS key of the proposer, as EIP-8530 specifies.
   From PQ attestations and their slashings carry no BLS signature, so for runs that reach PQ the theorems take three leanXMSS assumptions under one relation `xmssSigned`.
   The accepted proof checks of blocks accept only if every key of each statement signed its message (`XMSSChecks.AggregateSoundOn` on `starkCalls`, `Consensus/Proofs/DirectSafety/StarkSite.lean`).
-  The accepted proof checks of attester slashings do the same (`XMSSChecks.AggregateSoundOn` on `xmssAggregateCalls`), and the accepted leanXMSS header checks accept only if the key signed the header (`XMSSChecks.VerifySoundOn` on `xmssVerifyCalls`, `Consensus/Proofs/Xmss.lean`).
+  The accepted proof checks of attester slashings do the same (`XMSSChecks.AggregateSoundOn` on `xmssAggregateCalls`), and the accepted leanXMSS header checks accept only if the key signed the header (`XMSSChecks.VerifySoundOn` on `xmssVerifyCalls`, `Cryptography/Proofs/Xmss/Checks.lean`).
   For runs that end before PQ the runs make none of those calls, so the assumptions hold for any relation (`xmssSoundOn_of_lt_pq`, `Consensus/Proofs/DirectSafety/SignedSafety.lean`).
   The checks of the BLS scheme meet the header assumption (`XMSSChecks.rejectAll_verifySoundOn`), and the checks that accept every signature fail it (`XMSSChecks.not_verifySoundOn_acceptAll`).
   `Security.byteForgeAdvantage_le_coCdhAdvantage_of_byteHashCallBound` (`Cryptography/Proofs/Bls/Security/Refinement.lean`) bounds a forger of one signature of one honest key on EthLib's bytes, under chosen messages, in the random oracle model.

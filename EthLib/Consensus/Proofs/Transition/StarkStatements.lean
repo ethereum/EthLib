@@ -21,7 +21,7 @@ Each attester of an attestation has its leanXMSS key in a statement of the attes
 
 namespace EthLib.Consensus
 
-open Base
+open Base Cryptography.Xmss
 
 variable {preset : Preset} {fork : Fork} {config : Config} {checks : SignatureChecks}
 

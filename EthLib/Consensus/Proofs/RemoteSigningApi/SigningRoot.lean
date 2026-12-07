@@ -22,7 +22,7 @@ So under the fork info of a state, a request has the root that its duty signs in
 
 namespace EthLib.Consensus.RemoteSigningApi
 
-open Base Cryptography.Bls Serialization.Ssz
+open Base Cryptography.Bls Serialization.Ssz Cryptography.Xmss
 
 variable {preset : Preset} {fork : Fork} {config : Config} {state : BeaconState preset fork}
   {key : Signatures.SecretKey} {root : Root} {signing : Signing}

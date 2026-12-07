@@ -41,7 +41,7 @@ SOUNDNESS.md records the points that the source leaves open.
 
 namespace EthLib.Consensus.BeaconApi
 
-open Lean Base Serialization.Ssz Cryptography.Bls
+open Lean Base Serialization.Ssz Cryptography.Bls Cryptography.Xmss
 
 variable {preset : Preset} {fork : Fork}
 

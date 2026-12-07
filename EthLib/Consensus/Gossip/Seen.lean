@@ -27,7 +27,7 @@ The checks that read the chain read the state after the head of the fork choice.
 
 namespace EthLib.Consensus
 
-open Base Base.Uint64
+open Base Base.Uint64 Cryptography.Xmss
 
 /-- The keys of the valid gossip messages that a node has seen, by topic.
 

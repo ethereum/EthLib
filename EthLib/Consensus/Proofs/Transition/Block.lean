@@ -27,7 +27,7 @@ The module also proves these checks:
 
 namespace EthLib.Consensus
 
-open Base Uint64 Cryptography.Bls Serialization.Ssz SszType
+open Base Uint64 Cryptography.Bls Serialization.Ssz SszType Cryptography.Xmss Cryptography.Vrf
 
 variable {preset : Preset} {fork : Base.Fork}
 
