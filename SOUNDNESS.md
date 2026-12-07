@@ -1913,6 +1913,13 @@ It proves that this sum is the write price when the last value differs from the 
 The theorems read the prices and refunds of single writes that stay, not a run of the interpreter.
 They do not cover a write that fails for lack of gas, nor the writes of a frame that reverts: the revert rolls back the value of the slot and the refunds, but not the gas spent.
 
+`Execution/Proofs/Evm/ExternalCodeReads.lean` proves when EXTCODESIZE and EXTCODECOPY add their address to the block access list of EIP-7928 from Glamsterdam.
+Their price is the access to the address and, by EIP-8038, a warm access more; EXTCODECOPY adds its copy and the growth of memory.
+`extcodesizeStep_of_gasLeft_lt` and `extcodecopyStep_of_gasLeft_lt` prove that with less gas left than that price, the step fails out of gas before its read.
+By `runFrame_of_step_eq_error`, the run then halts the frame as it was before the step, so the list does not gain the address.
+`extcodesizeStep_paid` and `extcodecopyStep_paid` prove that a step that completes has taken exactly that price from the gas left, and has added the address to the account reads.
+The theorems use the meter of Glamsterdam, with execution gas and state gas apart.
+
 A program logic over bytecode is in `Execution/Proofs/Evm/Logic/`.
 Its first relation covers frames that send no message.
 `Reaches S` is the chain of steps of a relation `S`.
