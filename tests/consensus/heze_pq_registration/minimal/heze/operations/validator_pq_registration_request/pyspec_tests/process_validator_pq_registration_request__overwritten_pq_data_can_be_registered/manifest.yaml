@@ -1,0 +1,6 @@
+preset: minimal
+fork: heze
+runner: operations
+handler: validator_pq_registration_request
+suite: pyspec_tests
+case: process_validator_pq_registration_request__overwritten_pq_data_can_be_registered

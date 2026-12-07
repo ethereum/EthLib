@@ -2316,6 +2316,11 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, a validator can send again the PQ key it registered with a new second half of its PQ data, by consensus-specs [#5956](https://github.com/ethereum/consensus-specs/pull/5956) ([#5697](https://github.com/ethereum/EthLib/issues/5697)).
+  `processValidatorPqRegistrationRequest` (`Consensus/Transition/PqRegistrations.lean`) now ignores the request only when the first 32 bytes of its data are registered by another validator; the registration of the validator takes the new data.
+  `processValidatorPqRegistrationRequest_keys_nodup` now also asks that the owners of the registrations be distinct, which `PqRegistrationsDistinct` already holds.
+  Without it a second registration of the same validator could keep the key that the request writes over the first.
+  Builder registrations do not change.
 - In Lean, the execution layer calls the two PQ registration contracts of EIP-8483 at the end of each block from Hegotá ([#5689](https://github.com/ethereum/EthLib/issues/5689)).
   `SYSTEM_CONTRACTS` (`Execution/SystemContracts.lean`) gains `PQ_VALIDATOR_REGISTRATION_CONTRACT` and `PQ_BUILDER_REGISTRATION_CONTRACT`, after the builder exit contract.
   Their requests have the types `0x05` and `0x06`, as in Heze, and a block with no code at either address is invalid.
