@@ -679,7 +679,8 @@ private theorem registry_fold_exit_rates
         n ≤ called.call.epoch.toNat → called.call.rate.toNat ≤
           exitEnvelope (n - (getCurrentEpoch x.state).toNat) := by
   obtain ⟨calls, trace, coverage, appended, sites⟩ :=
-    registry_fold_exit_sites electra early later ok
+    registry_fold_exit_sites electra
+      (BeaconState.RegistryWithinLimit.indexable (s.validators.bound early)) later ok
   refine ⟨calls, trace, coverage, appended, ?_, ?_⟩
   · exact (callsFrom_of_sites (s := s) (calls := calls) fun called member => by
       obtain ⟨site, _, slot, _, first⟩ := sites called member
@@ -759,7 +760,7 @@ private theorem registry_updates_exit_rates
       ∀ called ∈ calls, ∀ n, called.call.first.toNat ≤ n → called.call.earliest.toNat < n →
         n ≤ called.call.epoch.toNat → called.call.rate.toNat ≤
           exitEnvelope (n - (getCurrentEpoch x.state).toNat) := by
-  obtain ⟨activation, computed, entries⟩ := processRegistryUpdates_ok_of_electra electra early ok
+  obtain ⟨activation, computed, entries⟩ := processRegistryUpdates_ok_of_electra electra ok
   have exactEpoch := (computeActivationExitEpoch_ok_iff.mp computed).2
   have later : (getCurrentEpoch s).toNat + preset.MAX_SEED_LOOKAHEAD.toNat <
       activation.toNat := by omega
@@ -781,7 +782,7 @@ private theorem epoch_exit_rates
         n ≤ called.call.epoch.toNat → called.call.rate.toNat ≤
           exitEnvelope (n - (getCurrentEpoch x.state).toNat) := by
   obtain ⟨rewarded, registered, entriesOk, slot, validators, cut⟩ :=
-    epoch_registry_cut electra early ok
+    epoch_registry_cut electra ok
   have totalEq : getTotalActiveBalance rewarded = getTotalActiveBalance s := by
     simp only [getTotalActiveBalance, getActiveValidatorIndicesChecked, getCurrentEpoch,
       slot, validators, getTotalBalance]
@@ -855,7 +856,7 @@ private theorem step_exit_rates
   | slot ok =>
     obtain ⟨advanced, advancedOk, upgraded⟩ := bind_ok_iff.mp ok
     obtain ⟨frame, data⟩ := upgrades_departureQueues (s := ⟨u.fork, advanced⟩)
-      electra early upgraded targetElectra
+      electra upgraded targetElectra
     obtain ⟨calls, trace, covered, appended, firsts, rates⟩ :=
       slot_exit_rates (callRate := callRate)  electra sourceEarly advancedOk ceiling
     have epoch := congrArg Prod.fst frame
@@ -876,7 +877,7 @@ private theorem step_exit_rates
     · rw [queue, appended]
       rfl
     · have both := (congrArg (fun q => q.2.2) frame).trans
-        (slot_consolidationFrame electra sourceEarly advancedOk)
+        (slot_consolidationFrame electra advancedOk)
       have epoch := congrArg Prod.fst both
       have balance := congrArg (fun q => q.2.1) both
       change v.state.earliestConsolidationEpoch targetElectra =

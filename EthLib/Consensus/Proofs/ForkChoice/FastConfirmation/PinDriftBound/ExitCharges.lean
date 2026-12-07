@@ -1458,17 +1458,17 @@ theorem capAt_aligned (aligned : MaxEffectiveBalancesAligned preset)
   have values := Internal.cap_values_aligned aligned
   split <;> first | exact values.1 | exact values.2
 
-/-- From Electra, a slot before Gloas keeps whether each validator of its first state compounds.
+/-- From Electra, a slot keeps whether each validator of its first state compounds.
 
 It keeps the position of each such validator. -/
 private theorem slot_compounding_kept {m n : ForkedBeaconState preset}
     (ok : advanceSlotAcross config checks m = .ok n) (electra : .pectra ≤ m.fork)
-    (early : n.fork < .glamsterdam) {i : ℕ} {v : Validator}
+    {i : ℕ} {v : Validator}
     (found : m.state.validators.data[i]? = some v) :
     ∃ w, n.state.validators.data[i]? = some w ∧
       hasCompoundingWithdrawalCredential w = hasCompoundingWithdrawalCredential v := by
   obtain ⟨advanced, advancedOk, upgraded⟩ := bind_ok_iff.mp ok
-  rw [processUpgrades_validators_of_electra (s := ⟨m.fork, advanced⟩) electra early upgraded]
+  rw [processUpgrades_validators_of_electra (s := ⟨m.fork, advanced⟩) electra upgraded]
   obtain ⟨run, rfl⟩ := advanceSlot_steps advancedOk
   obtain ⟨_, cachedEq⟩ := processSlot_ok run.cachedOk
   rcases epochIfLast_cases run.epochedOk with ⟨_, epochOk⟩ | ⟨_, same⟩
@@ -1653,9 +1653,9 @@ private theorem block_flip_balance {engine : ExecutionEngine preset fork}
 
 A slot step keeps whether each validator of its first state compounds.
 
-The step starts at or after Electra and ends before Gloas. -/
+The step starts at or after Electra. -/
 theorem step_flip_not_slot {m n : ForkedBeaconState preset} (step : Step config checks m n)
-    (early : n.fork < .glamsterdam) (electra : .pectra ≤ m.fork)
+    (electra : .pectra ≤ m.fork)
     (i : ℕ) (inside : i < m.state.validators.data.size)
     (flat : ¬preset.MIN_ACTIVATION_BALANCE.toNat < PinTerms.capAt m i)
     (large : preset.MIN_ACTIVATION_BALANCE.toNat < PinTerms.capAt n i) :
@@ -1678,7 +1678,7 @@ theorem step_flip_not_slot {m n : ForkedBeaconState preset} (step : Step config 
     rw [Internal.capAt_of_found electraM found, yes] at flat
     simp at flat
     omega
-  obtain ⟨w', found', same⟩ := slot_compounding_kept ok electra early found
+  obtain ⟨w', found', same⟩ := slot_compounding_kept ok electra found
   have equal := Option.some.inj (found'.symm.trans foundN)
   subst equal
   simp [switched, plain] at same
@@ -1712,7 +1712,7 @@ private theorem step_flip_balance {m n : ForkedBeaconState preset} (step : Step 
     cases step with
     | slot ok =>
       have inside := (Array.getElem?_eq_some_iff.mp found).1
-      exact absurd rfl (Internal.step_flip_not_slot (Step.slot ok) early electra i inside flat large
+      exact absurd rfl (Internal.step_flip_not_slot (Step.slot ok) electra i inside flat large
         ok)
     | @block f s t engine signed due ok =>
       have electraF : .pectra ≤ f := electra
@@ -1772,7 +1772,7 @@ theorem step_flip_epoch {m n : ForkedBeaconState preset} (step : Step config che
   cases step with
   | slot ok =>
     exact absurd rfl
-      (Internal.step_flip_not_slot (Step.slot ok) early electra i inside flat large ok)
+      (Internal.step_flip_not_slot (Step.slot ok) electra i inside flat large ok)
   | @block f s t engine signed due ok =>
     obtain ⟨blockRun, rfl⟩ := applySignedBlock_steps ok
     have processed := blockRun.processedOk

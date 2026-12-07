@@ -1172,12 +1172,12 @@ private theorem retained_credits_le_allowance {g x y : ForkedBeaconState preset}
 
 private theorem retained_upgrades {s t : ForkedBeaconState preset}
     (x : ForkedBeaconState preset) (cutoff : Epoch)
-    (electra : .pectra ≤ s.fork) (early : t.fork < .glamsterdam)
+    (electra : .pectra ≤ s.fork)
     (ok : processUpgrades config checks s = .ok t) :
     retainedFundingPotential x t.state (fundingSources t.state) cutoff =
       retainedFundingPotential x s.state (fundingSources s.state) cutoff := by
   have target : .pectra ≤ t.fork := Nat.le_trans electra (processUpgrades_fork_le ok)
-  obtain ⟨registry, balances, pending⟩ := processUpgrades_retained_data electra early ok target
+  obtain ⟨registry, balances, pending⟩ := processUpgrades_retained_data electra ok target
   simp only [retainedFundingPotential, fundingSources, electra, target, ↓reduceDIte,
     registry, effectiveAt, actualBalanceAt, balances, pending, getCurrentEpoch,
     processUpgrades_slot ok]
@@ -1214,7 +1214,7 @@ private theorem retained_slot {a b : ForkedBeaconState preset}
       (fun cachedOk => by obtain ⟨_, eq⟩ := processSlot_ok cachedOk; rw [eq]; rfl)
       (fun s next later => ?_)
       (fun {advanced} upgrades =>
-        (retained_upgrades (s := ⟨a.fork, advanced⟩) x _ electra early upgrades).le)
+        (retained_upgrades (s := ⟨a.fork, advanced⟩) x _ electra upgrades).le)
       (fun {cached epoched} cachedOk nextEq epochOk middle added replay => ?_)
       early ok events replayed
     · exact retained_epoch_change x (fundingSources s) _ rfl rfl (by

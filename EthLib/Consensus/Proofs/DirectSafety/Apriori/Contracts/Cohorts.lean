@@ -537,7 +537,7 @@ private theorem firstUpdate_of_firstDown_regime
   obtain ⟨u, located, _life⟩ := pre.registryLifecycle.validators i.toNat v initial
   have nEarly := Nat.lt_of_le_of_lt (fork_le_of_chainSteps post.chainSteps) early
   obtain ⟨ok, same, advanced, advanceOk, _zero, atBefore, atAfter⟩ :=
-    step_decrease_of_regime step (step_regime regime pre post) nEarly
+    step_decrease_of_regime step (step_regime regime pre post)
       (Array.getElem?_eq_some_iff.mp located).1 left right decreases
   subst step
   have lower : effectiveAt ⟨m.fork, advanced⟩ i.toNat < effectiveAt m i.toNat := by
@@ -615,7 +615,7 @@ private theorem firstUpdate_of_retained_firstDown_regime
     obtain ⟨u, located, _life⟩ := pre.registryLifecycle.validators i.toNat v initial
     obtain ⟨ok, same, advanced, advanceOk, _zeroIndex, atBefore, atAfter⟩ :=
       step_decrease_of_regime step (step_regime regime pre post)
-        nEarly (Array.getElem?_eq_some_iff.mp located).1 left right decreases
+        (Array.getElem?_eq_some_iff.mp located).1 left right decreases
     subst step
     have order := UInt64.le_iff_toNat_le.mp (currentEpoch_le_of_chainSteps post.chainSteps)
     have nZero : (getCurrentEpoch n.state).toNat = 0 := by omega
@@ -630,7 +630,7 @@ private theorem firstUpdate_of_retained_firstDown_regime
     have frame : effectiveAt n i.toNat = effectiveAt ⟨m.fork, advanced⟩ i.toNat := by
       rcases step_regime regime pre post with later | preElectra
       · have kept := processUpgrades_retained_data (s := ⟨m.fork, advanced⟩)
-          later nEarly upgrades
+          later upgrades
           (Nat.le_trans later (processUpgrades_fork_le (forked := ⟨m.fork, advanced⟩) upgrades))
         simp only [effectiveAt, kept]
       · have kept := upgrades_validators upgrades preElectra

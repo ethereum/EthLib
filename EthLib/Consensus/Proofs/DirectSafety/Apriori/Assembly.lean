@@ -1284,7 +1284,7 @@ private theorem upgrades_framePath_electra {u v : ForkedBeaconState preset}
     cases ok
     exact .nil
 
-/-- From Electra and before Gloas the upgrades of a slot keep the reserve cut and the queue.
+/-- From Electra the upgrades of a slot keep the reserve cut and the queue.
 
 They also keep the retired activations and both covers.
 
@@ -1293,7 +1293,7 @@ They keep the registry, the balances, the pending consolidations and the slot.
 The cap of every validator is the Electra cap on both sides. -/
 private theorem upgrades_reserved_facts {x u v : ForkedBeaconState preset} {high : Nat}
     {queue : List TaggedEntry} {owned : Ownership}
-    (electra : .pectra ≤ u.fork) (early : v.fork < .glamsterdam)
+    (electra : .pectra ≤ u.fork)
     (ok : processUpgrades config checks u = .ok v)
     (reserve : ReserveCut x high u (getCurrentEpoch u.state) (queue.map (·.entry)) owned)
     (erasure : QueueErasure queue (pendingQueue u))
@@ -1304,7 +1304,7 @@ private theorem upgrades_reserved_facts {x u v : ForkedBeaconState preset} {high
       QueueErasure queue (pendingQueue v) ∧ RetiredActivated v.state owned.retired ∧
       EndpointCoverAll x v owned ∧ FutureEffectiveCover x v owned := by
   have target : .pectra ≤ v.fork := Nat.le_trans electra (processUpgrades_fork_le ok)
-  obtain ⟨registry, balances, pending⟩ := processUpgrades_retained_data electra early ok target
+  obtain ⟨registry, balances, pending⟩ := processUpgrades_retained_data electra ok target
   have slot := processUpgrades_slot ok
   obtain ⟨f, s⟩ := u
   obtain ⟨g, t⟩ := v
@@ -1324,13 +1324,13 @@ private theorem upgrades_reserved_facts {x u v : ForkedBeaconState preset} {high
   · simpa only [EndpointCoverAll, actualBalanceAt, registry, balances, cap, epoch] using cover
   · simpa only [FutureEffectiveCover, effectiveAt, registry, epoch] using future
 
-/-- From Electra and before Gloas, the upgrades of a slot record nothing and are one frame. -/
+/-- From Electra, the upgrades of a slot record nothing and are one frame. -/
 theorem reservedReplay_upgrades {x u v : ForkedBeaconState preset} {high : Nat}
     {rounding : Nat → Nat} {crossings : List (BalanceEvent preset)}
     {queue : List TaggedEntry} {owned : Ownership}
     {eventPosition paymentPosition callPosition : Nat}
     (ok : processUpgrades config checks u = .ok v)
-    (electra : .pectra ≤ u.fork) (early : v.fork < .glamsterdam)
+    (electra : .pectra ≤ u.fork)
     (replayed : upgradeBalanceReplay (config := config) (checks := checks) u = .ok crossings)
     (frame : ReservedFrame (config := config) (checks := checks) x high rounding
       u u (getCurrentEpoch u.state) (getCurrentEpoch u.state) queue owned owned)
@@ -1349,7 +1349,7 @@ theorem reservedReplay_upgrades {x u v : ForkedBeaconState preset} {high : Nat}
   obtain rfl := upgradeBalanceReplay_electra_nil electra replayed
   obtain ⟨_, _, _, assignment, _, erasure, _, reserve, _⟩ := frame
   obtain ⟨epoch, reserveV, erasureV, retiredV, coverV, futureV⟩ :=
-    upgrades_reserved_facts electra early ok reserve erasure retired cover future
+    upgrades_reserved_facts electra ok reserve erasure retired cover future
   have identity : OwnedFrame owned owned :=
     ⟨reserve.1, reserve.1, rfl, fun _ => Or.inl rfl, Finset.Subset.refl _, rfl,
       fun _ => Nat.le_refl _⟩

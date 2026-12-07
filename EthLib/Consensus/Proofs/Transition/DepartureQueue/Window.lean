@@ -340,7 +340,7 @@ private theorem initialized_upgrades {s t : ForkedBeaconState preset}
     (ok : processUpgrades config checks s = .ok t) (targetElectra : .pectra ≤ t.fork)
     (initial : InitializedDepartureQueues (config := config) s electra) :
     InitializedDepartureQueues (config := config) t targetElectra := by
-  obtain ⟨fields, data, _, _⟩ := upgrades_departureQueues electra early ok targetElectra
+  obtain ⟨fields, data, _, _⟩ := upgrades_departureQueues electra ok targetElectra
   have epoch : getCurrentEpoch t.state = getCurrentEpoch s.state := by
     simp only [getCurrentEpoch, processUpgrades_slot ok]
   have sourceEarly := Nat.lt_of_le_of_lt (processUpgrades_fork_le ok) early
