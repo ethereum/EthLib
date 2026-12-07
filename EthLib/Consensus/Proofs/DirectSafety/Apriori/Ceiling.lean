@@ -676,15 +676,21 @@ theorem activeStake_same_epoch {r y : ForkedBeaconState preset}
     activeStake_eq_of_same_epoch inner same _ (getPreviousEpoch_le _)]
   exact ⟨current, previous⟩
 
-/-- From Electra, the ceiling `T_plus` does not decrease from one epoch to the next. -/
-theorem ceilingAt_mono {x : ForkedBeaconState preset} (electra : .pectra ≤ x.fork)
-    (high : Nat) : Monotone (stakeCeilingAt config x high) := by
+/-- From Electra, the ceiling `T_plus` does not decrease from one epoch to the next.
+
+This holds with or without the Gloas flag. -/
+theorem ceilingAtWith_mono {x : ForkedBeaconState preset} (electra : .pectra ≤ x.fork)
+    (gloas : Bool) (high : Nat) : Monotone (stakeCeilingAtWith config gloas x high) := by
   have notBefore : ¬ x.fork < .pectra := Nat.not_lt_of_ge electra
   have zero : preElectraEpochs config x high = 0 := by simp [preElectraEpochs, notBefore]
   refine monotone_nat_of_le_succ fun t => ?_
-  simp only [stakeCeilingAt, stakeCeilingAtWith, stakeCeilingWith, zero, Nat.lt_irrefl, false_and,
-    ↓reduceIte]
+  simp only [stakeCeilingAtWith, stakeCeilingWith, zero, Nat.lt_irrefl, false_and, ↓reduceIte]
   omega
+
+/-- From Electra, the ceiling `T_plus` does not decrease from one epoch to the next. -/
+theorem ceilingAt_mono {x : ForkedBeaconState preset} (electra : .pectra ≤ x.fork)
+    (high : Nat) : Monotone (stakeCeilingAt config x high) :=
+  ceilingAtWith_mono electra false high
 
 /-- From an Electra start `x`, the stake active at each state of a branch is at most `T_plus`.
 
