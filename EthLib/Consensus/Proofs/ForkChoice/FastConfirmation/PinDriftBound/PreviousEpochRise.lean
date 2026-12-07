@@ -353,7 +353,7 @@ private theorem charge_flip (h : Setting config checks g split fin pulled anc co
         step := by
     cases step with
     | slot ok =>
-      exact absurd rfl (Internal.step_flip_not_slot (Step.slot ok) h.early h.electra i
+      exact absurd rfl (Internal.step_flip_not_slot (Step.slot ok) h.electra i
         (Nat.lt_of_lt_of_le inside (registryGrows_of_chainSteps pre.chainSteps))
         (by omega) largeN ok)
     | block engine signed due ok =>
@@ -821,7 +821,7 @@ private theorem charge_effective_bound_of
       have flat : ¬preset.MIN_ACTIVATION_BALANCE.toNat < PinTerms.capAt a v.toNat := by omega
       have epochEq := Internal.step_flip_epoch step (bFork ▸ h.early) (aFork ▸ h.electra)
         v.toNat hin flat large
-      have creditsFlip := creditsStep (Internal.step_flip_not_slot step (bFork ▸ h.early)
+      have creditsFlip := creditsStep (Internal.step_flip_not_slot step
         (aFork ▸ h.electra) v.toNat hin flat large)
       have effB := run_same_epoch_effective (Run.nil.snoc step : Run config checks a b)
         (UInt64.toNat_inj.mp (by omega)) v.toNat hin

@@ -2545,7 +2545,7 @@ theorem earlier_charge (h : Setting config checks g split fin pulled anc counted
       (Internal.capCeil_path post1 h.caps (Nat.le_trans aFork
         (fork_le_of_chainSteps (toCC.append (pre1.snoc step1)).chainSteps)) i)
     -- the credits of the three parts are at most the sources of C's run
-    have notSlot := Internal.step_flip_not_slot step1 s'Early
+    have notSlot := Internal.step_flip_not_slot step1
       (Nat.le_trans (Nat.le_trans h.electra cFork) (fork_le_of_chainSteps pre1.chainSteps)) i
       insideS (by omega) capS'
     obtain ⟨eT, replayedT⟩ := tail2.balanceEvents_ok aEarly highC

@@ -979,14 +979,14 @@ end Rewards
 
 /-- The state inside a slot step has the registry and the balances of the state after its upgrades.
 
-The upgrades from Electra to before Gloas keep both. -/
+The upgrades from Electra keep both. -/
 private theorem mid_data {s n : ForkedBeaconState preset}
-    (electra : .pectra ≤ s.fork) (early : n.fork < .glamsterdam)
+    (electra : .pectra ≤ s.fork)
     (upgrades : processUpgrades config checks s = .ok n) :
     n.state.validators.data = s.state.validators.data ∧
       n.state.balances.data = s.state.balances.data := by
   have target : .pectra ≤ n.fork := Nat.le_trans electra (processUpgrades_fork_le upgrades)
-  obtain ⟨validators, balances, -⟩ := processUpgrades_retained_data electra early upgrades target
+  obtain ⟨validators, balances, -⟩ := processUpgrades_retained_data electra upgrades target
   exact ⟨validators, balances⟩
 
 /-- A balance ceiling, an envelope or a floor on a key's balance bounds its effective balance.
@@ -1220,7 +1220,7 @@ theorem Run.effective_floor_pair {x y : ForkedBeaconState preset}
         simp [Step.balancePath, advanced, Except.toOption]
       have electraM : .pectra ≤ middle.fork := Nat.le_trans electra
         (fork_le_of_chainSteps pre.chainSteps)
-      obtain ⟨vr, br⟩ := mid_data (s := ⟨middle.fork, next⟩) electraM early upgraded
+      obtain ⟨vr, br⟩ := mid_data (s := ⟨middle.fork, next⟩) electraM upgraded
       have balance : actualBalanceAt last i = actualBalanceAt ⟨middle.fork, next⟩ i := by
         simp only [actualBalanceAt, br]
       have eff : effectiveAt last i = effectiveAt ⟨middle.fork, next⟩ i := by
@@ -3976,7 +3976,7 @@ private theorem Ctx.inv_step {g x z y q p' m : ForkedBeaconState preset} {high :
     have same := processUpgrades_of_not_due (config := config) (checks := checks)
       (forked := ⟨q.fork, next⟩) (upgradeDue_of_not_first inside)
     exact fixed (by rw [Except.ok.inj (upgraded.symm.trans same)]; exact Nat.le_refl _)
-  obtain ⟨vr, br⟩ := mid_data (s := ⟨q.fork, next⟩) eQ pEarly upgraded
+  obtain ⟨vr, br⟩ := mid_data (s := ⟨q.fork, next⟩) eQ upgraded
   have eN : .pectra ≤ p'.fork := Nat.le_trans eQ (Step.slot ok).chainStep.fork_le
   exact (hysteresis_of_advanceSlot c.bands advanced first).of_data vr br (fun v => by
     simp only [withdrawalMaxEffectiveBalance, eN, eQ, ite_true])
@@ -4301,7 +4301,7 @@ private theorem Ctx.floors {g x z y zz n : ForkedBeaconState preset} {high : ℕ
           (Nat.lt_of_le_of_lt (fork_le_of_chainSteps (Run.nil.snoc (Step.slot ok)).chainSteps)
             nEarly)
       have data := mid_data (config := config) (checks := checks) (s := ⟨q.fork, adv⟩)
-        (Nat.le_trans c.electra qFork) n'Early upgrades
+        (Nat.le_trans c.electra qFork) upgrades
       subst hp
       obtain ⟨⟨val, found⟩, bound⟩ := step
       refine ⟨⟨val, ?_⟩, ?_⟩
@@ -4318,7 +4318,7 @@ private theorem Ctx.floors {g x z y zz n : ForkedBeaconState preset} {high : ℕ
     · have zzFork : .pectra ≤ zz.fork := Nat.le_trans c.electra
         (Nat.le_trans (fork_le_of_chainSteps hz.chainSteps) (fork_le_of_chainSteps pre0.chainSteps))
       have data := mid_data (config := config) (checks := checks) (s := ⟨zz.fork, adv⟩) zzFork
-        nEarly upgrades
+        upgrades
       obtain ⟨val, found, -⟩ := (pre0.snoc (Step.slot ok)).registryLifecycle.validators i v0 found0
       refine ⟨⟨val, ?_⟩, ?_⟩
       · simpa [data.1] using found

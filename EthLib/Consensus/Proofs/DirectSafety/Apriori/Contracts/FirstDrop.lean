@@ -1594,7 +1594,7 @@ theorem adjacent_decrease_step
         rfl, by omega, latest.2.1, latest.2.2⟩
 theorem step_decrease_of_regime
     (step : Step config checks m n) (regime : .pectra ≤ m.fork ∨ n.fork < .pectra)
-    (early : n.fork < .glamsterdam) (inside : i < m.state.validators.data.size)
+    (inside : i < m.state.validators.data.size)
     (one : step.balancePath[k]? = some before)
     (two : step.balancePath[k + 1]? = some after)
     (decreases : effectiveAt after i < effectiveAt before i) :
@@ -1640,7 +1640,7 @@ theorem step_decrease_of_regime
         · have target : .pectra ≤ n.fork := Nat.le_trans electra
             (processUpgrades_fork_le (forked := ⟨m.fork, advanced⟩) upgraded)
           have data := processUpgrades_retained_data (s := ⟨m.fork, advanced⟩)
-            electra early upgraded target
+            electra upgraded target
           simp only [effectiveAt, data]
         · have data := upgrades_validators upgraded preElectra
           simp only [effectiveAt, data]

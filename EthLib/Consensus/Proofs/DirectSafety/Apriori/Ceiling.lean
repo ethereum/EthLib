@@ -1977,13 +1977,11 @@ private theorem FloorTrace.slot_update {fork : Fork} {s t : BeaconState preset f
 
 /-- A slot extends the trace through the effective-balance update and preserves its debt.
 
-Assume the step ends before Gloas.
-
 Assume the key has an assigned activation, the step starts from Electra, or its fork is fixed. -/
 private theorem FloorTrace.slot_transport {g x y : ForkedBeaconState preset}
     (shared : Run config checks g x) (genesis : Genesis (config := config) (checks := checks) g)
     (ok : advanceSlotAcross config checks x = .ok y) (caps : CapOrder preset)
-    (early : y.fork < .glamsterdam) {advanced : BeaconState preset x.fork}
+    {advanced : BeaconState preset x.fork}
     (advanceOk : advanceSlot config checks x.state = .ok advanced)
     (upgrades : processUpgrades config checks ⟨x.fork, advanced⟩ = .ok y)
     (i : Nat) (v w : Validator) (initial : x.state.validators.data[i]? = some v)
@@ -2005,7 +2003,7 @@ private theorem FloorTrace.slot_transport {g x y : ForkedBeaconState preset}
     · exact balanceDrift_upgrades_active upgrades i u found
         (by rwa [life.activationEpoch activated])
     · simp only [effectiveAt, processUpgrades_validators_of_electra (s := ⟨x.fork, advanced⟩)
-        electra early upgrades]
+        electra upgrades]
     · rw [processUpgrades_eq_of_fork_le upgrades fixed]
   obtain ⟨last, done, balance, debt, slashed, raised⟩ := trace.slot_update advanceOk i
     (Array.getElem?_eq_some_iff.mp initial).1 balance high
@@ -2121,14 +2119,14 @@ private theorem FloorTrace.slot_step {g x m y : ForkedBeaconState preset}
       have found := List.getLast?_eq_some_getLast (l := e :: rest) (by simp)
       exact (finish _ found).trans (ends _ found i.toNat)
   obtain ⟨last, done, atLast, lastDebt, flag, effective, cap, lastHigh⟩ := folded.slot_transport
-    (shared.append pre) genesis ok caps early advanceOk upgrades i.toNat u w middle final
+    (shared.append pre) genesis ok caps advanceOk upgrades i.toNat u w middle final
       route atBefore (by simpa only [kept] using effective)
       (by simpa only [kept] using capped)
   have endBalance : actualBalanceAt y i.toNat = actualBalanceAt ⟨m.fork, advanced⟩ i.toNat := by
     by_cases electra : .pectra ≤ m.fork
     · have target : .pectra ≤ y.fork := Nat.le_trans electra (processUpgrades_fork_le (forked :=
         ⟨m.fork, advanced⟩) upgrades)
-      have data := (processUpgrades_retained_data (s := ⟨m.fork, advanced⟩) electra early upgrades
+      have data := (processUpgrades_retained_data (s := ⟨m.fork, advanced⟩) electra upgrades
           target).2.1
       simp only [actualBalanceAt, data]
     · exact empty' rfl i.toNat

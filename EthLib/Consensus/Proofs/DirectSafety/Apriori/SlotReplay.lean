@@ -681,7 +681,7 @@ private theorem reservedReplay_slotStep :
         (v.state.consolidationBalanceToConsume target) := by
     intro target
     obtain ⟨epochEq, balanceEq⟩ := advanceSlotAcross_consolidationQueue (config := config)
-      (checks := checks) (u := ⟨fork, s⟩) electra target early ok
+      (checks := checks) (u := ⟨fork, s⟩) electra target ok
     rw [epochEq, balanceEq]
     exact .nil _ _
   obtain ⟨advanced, advanceOk, upgrades⟩ := bind_ok_iff.mp ok
@@ -714,7 +714,7 @@ private theorem reservedReplay_slotStep :
     obtain ⟨_, _, upgraded, upgradeReplay, _, upgradeRetired, upgradeCover, upgradeFuture⟩ :=
       reservedReplay_upgrades (eventPosition := eventPosition + events.length)
         (paymentPosition := paymentPosition + payments.length) (callPosition := callPosition)
-        upgrades electra early crossingOk epochFrame epochRetired epochCover
+        upgrades electra crossingOk epochFrame epochRetired epochCover
         epochFuture
     cases upgradeReplay with
     | nil upgradeFrame =>
@@ -733,7 +733,7 @@ private theorem reservedReplay_slotStep :
       · -- The upgrades keep the registry and only lower the originals.
         have upgradesData := processUpgrades_validators_of_electra (config := config)
           (checks := checks) (s := ⟨fork, run.result⟩) (t := v) electra
-          early upgrades
+          upgrades
         have sameV : effectiveAt v i = effectiveAt ⟨fork, run.result⟩ i := by
           simp only [effectiveAt, upgradesData]
         have lowered := upgradeOwned.2.2.2.2.2.2 i
