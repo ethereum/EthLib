@@ -5118,6 +5118,12 @@ The guard can fail where the pin holds, so the endpoints keep the pin as the oth
 On minimal, half the slashings vector is 32 epochs.
 So `PinGuarded` fails at a head whose pulled-up epoch is more than 27 epochs past its target's finalized state, within the withdrawal delay.
 There only the alternative with `JustifiedPinned` remains.
+Before Electra the a priori guard asks no ratio of the stake ceiling to the floor, so `pinGuardAt` in `Consensus/Proofs/ForkChoice/FastConfirmation/PinDriftBound/Band.lean` adds one.
+Twice the sum of the window's last ceiling and the stake active only at the previous epoch of the finalized state must be at most three times its last floor.
+Before Electra, the bound that `DirectSafety.ceilingFloor` gives on the previous-epoch stake of a later state adds that term to the ceiling.
+`total_within_guard` under the a priori guard, and `total_band_of_guard` and the previous-epoch band of `ExitCharges.lean` under `pinGuardAt`, hold at every fork before Gloas.
+Before Altair, and for a state before Electra whose epoch has reached the Electra fork epoch, the a priori guard never holds, so these lemmas say nothing there.
+`PinGuarded` and the setting still take the a priori guard and Electra; moving them to Altair needs the pre-Electra deposit and exit charges of the reserve, which no theorem proves yet.
 
 `Execution.confirmedWalk_end_on_honest_heads` in `Consensus/Proofs/ForkChoice/FastConfirmationSafety.lean` gives a bounded form of the confirming walk of [#2056](https://github.com/ethereum/EthLib/issues/2056) at every fork before Gloas, Phase 0 included.
 It is conditional on the premises below, and #2056 stays open.

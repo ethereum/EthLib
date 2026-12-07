@@ -262,10 +262,11 @@ theorem total_band_of_setting (h : Setting config checks g split fin pulled anc 
   obtain ⟨toPulled⟩ := h.toPulled
   have electra : .pectra ≤ fork := h.electra
   have toP := fromFin.append toPulled
+  have guard := pinGuardAt_of_electra electra h.guard
   exact ⟨Internal.total_band_of_guard shared h.genesis h.parameters h.caps h.aligned h.twoSlots
-      electra h.guard toM early inside toP h.early (Nat.le_succ _) totalOk pulledOk,
+      guard toM early inside toP h.early (Nat.le_succ _) totalOk pulledOk,
     Internal.total_band_of_guard shared h.genesis h.parameters h.caps h.aligned h.twoSlots
-      electra h.guard toP h.early (Nat.le_succ _) toM early inside pulledOk totalOk⟩
+      guard toP h.early (Nat.le_succ _) toM early inside pulledOk totalOk⟩
 
 end
 
