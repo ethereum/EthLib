@@ -1643,7 +1643,7 @@ def BlockAssigned (rounding : Nat → Nat) {f h : Fork} (m : BeaconState preset 
 /-- A proposer slashing records one slashings event with its limits read at `s`. -/
 def ProposerSlashingReplay : Prop :=
   ∀ (x : ForkedBeaconState preset) (high : Nat) (rounding : Nat → Nat) {fork : Fork}
-    (electra : .pectra ≤ fork) (_early : fork < .glamsterdam)
+    (electra : .pectra ≤ fork)
     (_delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
     {s t : BeaconState preset fork} (slashing : ProposerSlashing) {credit debit : Nat},
     slashingLimits [slashing.signedHeader1.message.proposerIndex] s = .ok (credit, debit) →
@@ -1654,7 +1654,7 @@ def ProposerSlashingReplay : Prop :=
 /-- An attester slashing records one slashings event with its limits read at `s`. -/
 def AttesterSlashingReplay : Prop :=
   ∀ (x : ForkedBeaconState preset) (high : Nat) (rounding : Nat → Nat) {fork : Fork}
-    (electra : .pectra ≤ fork) (_early : fork < .glamsterdam)
+    (electra : .pectra ≤ fork)
     (_delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
     {s t : BeaconState preset fork} (slashing : AttesterSlashing preset fork)
     {credit debit : Nat},
@@ -2117,7 +2117,6 @@ Its exit is assigned, or set after the current epoch.
 Its withdrawable epoch is after the current epoch by slashability, and only grows. -/
 private theorem SlashStep.slashValidator {fork : Fork} {electra : .pectra ≤ fork}
     {s t : BeaconState preset fork} {index : ValidatorIndex} {v : Validator}
-    (early : fork < .glamsterdam)
     (ok : slashValidator config s index none = .ok t)
     (found : getValidator s index = .ok v)
     (slashable : isSlashableValidator v (getCurrentEpoch s) = true)
@@ -2166,10 +2165,13 @@ private theorem SlashStep.slashValidator {fork : Fork} {electra : .pectra ≤ fo
   have raise : SlashStep electra run.lowered run.raised :=
     .setBalance raisedSet lower.1.2.2.2.2.2.2
   have pay : SlashStep electra run.raised run.last := .setBalance lastSet raise.1.2.2.2.2.2.2
-  have final : t = run.last := done.trans (run.result_eq_last_of_lt_gloas early)
+  -- From Gloas the slashing then cancels the builder payments of the slashed proposer.
+  have cancel : SlashStep electra run.last (run.writes.apply run.last) :=
+    ⟨.of_validators rfl rfl pay.1.2.2.2.2.2.2, rfl, rfl, rfl, rfl⟩
+  have final : t = run.writes.apply run.last := done.trans run.result_writes
   subst final
   exact (SlashStep.trans ⟨quiet.1, quiet.2.2.1, quiet.2.2.2.1, quiet.2.2.2.2.1,
-    by rw [quiet.2.1]⟩ mark).trans (slashed.trans (lower.trans (raise.trans pay)))
+    by rw [quiet.2.1]⟩ mark).trans (slashed.trans (lower.trans (raise.trans (pay.trans cancel))))
 
 /-- Take a slashing that records one slashings event, at most its credit limit.
 
@@ -2267,7 +2269,7 @@ private theorem operationReplay_slashing {x : ForkedBeaconState preset} {high : 
 /-- A proposer slashing records one slashings event with its limits read at `s`. -/
 theorem reservedReplay_proposerSlashing :
     ProposerSlashingReplay (preset := preset) (config := config) (checks := checks) := by
-  intro _ _ _ _ _ early delay s _ slashing _ _ limits ok
+  intro _ _ _ _ _ delay s _ slashing _ _ limits ok
   obtain ⟨credit', debit', limits', credits, _⟩ := proposer_slashing_bounds slashing ok
   obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Except.ok.inj (limits'.symm.trans limits))
   have held := fun prior : SlashedExitAssigned s =>
@@ -2276,7 +2278,7 @@ theorem reservedReplay_proposerSlashing :
   have slashed := slashValidator_of_processProposerSlashing ok
   exact operationReplay_slashing
     (fun ordered finite =>
-      .slashValidator early slashed run.proposerOk run.slashable ordered finite)
+      .slashValidator slashed run.proposerOk run.slashable ordered finite)
     credits held
 
 /-- Take the slashings of an attester slashing's indices.
@@ -2285,7 +2287,7 @@ Let each of them slash a slashable validator.
 
 Then they are a slashing step. -/
 private theorem SlashStep.foldlM_slashIfSlashable {fork : Fork} {electra : .pectra ≤ fork}
-    (early : fork < .glamsterdam) (indices : List ValidatorIndex)
+    (indices : List ValidatorIndex)
     {s t : BeaconState preset fork} {flag last : Bool}
     (ok : indices.foldlM (slashIfSlashable config) (s, flag) = .ok (t, last))
     (ordered : ExitsOrdered s) (finite : getCurrentEpoch s < FAR_FUTURE_EPOCH) :
@@ -2298,7 +2300,7 @@ private theorem SlashStep.foldlM_slashIfSlashable {fork : Fork} {electra : .pect
       have ordered := held.1.2.2.2.2.2.2
       have step : SlashStep electra u (run.result uFlag).1 :=
         run.result_of uFlag (.refl ordered) fun _ slashable slashed =>
-          .slashValidator early slashed run.validatorOk slashable ordered bounded
+          .slashValidator slashed run.validatorOk slashable ordered bounded
       have epoch : getCurrentEpoch (run.result uFlag).1 = getCurrentEpoch u := by
         simp only [getCurrentEpoch, step.1.2.2.2.1]
       exact ⟨held.trans step, epoch ▸ bounded⟩)
@@ -2307,14 +2309,14 @@ private theorem SlashStep.foldlM_slashIfSlashable {fork : Fork} {electra : .pect
 /-- An attester slashing records one slashings event with its limits read at `s`. -/
 theorem reservedReplay_attesterSlashing :
     AttesterSlashingReplay (preset := preset) (config := config) (checks := checks) := by
-  intro _ _ _ _ _ early delay s _ slashing _ _ limits ok
+  intro _ _ _ _ _ delay s _ slashing _ _ limits ok
   obtain ⟨credit', debit', limits', credits, _⟩ := attester_slashing_bounds slashing ok
   obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Except.ok.inj (limits'.symm.trans limits))
   have held := fun prior : SlashedExitAssigned s =>
     processSlashing_slashed_exit_assigned (.inr ⟨slashing, ok⟩) delay prior
   have folded := foldlM_slashIfSlashable_of_processAttesterSlashing ok
   exact operationReplay_slashing
-    (fun ordered finite => .foldlM_slashIfSlashable early _ folded ordered finite) credits held
+    (fun ordered finite => .foldlM_slashIfSlashable _ folded ordered finite) credits held
 
 end
 

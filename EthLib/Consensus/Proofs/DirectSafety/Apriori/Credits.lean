@@ -185,7 +185,7 @@ So they lie in the sets of keys, if those hold the active keys of the two epochs
 
 The raise is at least the numerator of the proposer credit, which is `448` times that credit. -/
 private theorem attestation_flagPotential {f : Fork} {u u' : BeaconState preset f}
-    (early : f < .glamsterdam) (altair : .altair ≤ f)
+    (altair : .altair ≤ f)
     {att : Attestation preset f} {parent : Slot} {credit : Nat}
     (ok : processAttestation config checks u parent att = .ok u')
     (credited : attestationCredit u att parent = .ok credit)
@@ -198,10 +198,11 @@ private theorem attestation_flagPotential {f : Fork} {u u' : BeaconState preset 
     flagPotential previous current base ⟨f, u⟩ + 448 * credit ≤
       flagPotential previous current base ⟨f, u'⟩ := by
   rw [processAttestation_of_altair altair] at ok
-  -- Before Gloas the step ends with the proposer reward.
+  -- The step ends with the proposer reward, then from Gloas writes only the builder payments.
   obtain ⟨⟨recent, slotEpoch, -⟩, earned, _, total, attesters, updated, numerator, proposer,
-    earnedOk, -, -, totalOk, attestersOk, flagsOk, -, raised⟩ :=
-    processAttestationAltair_reads_of_lt_gloas early ok
+    after, earnedOk, -, -, totalOk, attestersOk, flagsOk, -, raised, final⟩ :=
+    processAttestationAltair_reads ok
+  rw [final]
   -- The credit is the numerator over `448`, rounding down.
   have value : attestationCredit u att parent = .ok (numerator /
       ((WEIGHT_DENOMINATOR - PROPOSER_WEIGHT) * WEIGHT_DENOMINATOR / PROPOSER_WEIGHT)).toNat := by
@@ -750,7 +751,7 @@ private theorem step_credits_generic {r m l : ForkedBeaconState preset}
         (total_active_congr
           (siteActive.2.mono (getCurrentEpoch_le_activityFixedEpoch _))
           (by simp only [getCurrentEpoch, siteActive.1]) siteEffective).trans totalBefore
-      refine attestation_flagPotential mEarly altair attested credited
+      refine attestation_flagPotential altair attested credited
         (fun i member => by
           rw [previousSame, reads _ (getPreviousEpoch_le _)] at member
           exact previousEq ▸ List.mem_toFinset.mpr member)

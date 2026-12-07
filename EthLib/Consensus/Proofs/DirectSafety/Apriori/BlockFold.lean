@@ -410,8 +410,10 @@ private theorem GuardedReplay.recordFold {guard : Ownership → Prop}
       obtain ⟨matched₁, exits₁, life₁⟩ := facts₁ matched exits life
       exact facts matched₁ exits₁ life₁
 
-/-- Before Gloas an attestation changes only participation flags and the proposer's balance. -/
-private theorem processAttestation_kept {fork : Fork} (early : fork < .glamsterdam)
+/-- From Altair, an attestation keeps the registry, the slot and the consolidation queue and churn.
+
+It writes the flags, the proposer's balance and, from Gloas, the builder payments. -/
+private theorem processAttestation_kept {fork : Fork}
     {s t : BeaconState preset fork} {parentSlot : Slot} {attestation : Attestation preset fork}
     (altair : .altair ≤ fork)
     (ok : processAttestation config checks s parentSlot attestation = .ok t) :
@@ -420,9 +422,9 @@ private theorem processAttestation_kept {fork : Fork} (early : fork < .glamsterd
       t.earliestConsolidationEpoch = s.earliestConsolidationEpoch ∧
       t.consolidationBalanceToConsume = s.consolidationBalanceToConsume := by
   rw [processAttestation_of_altair altair] at ok
-  -- Before Gloas the step ends with the proposer reward.
-  obtain ⟨-, _, _, _, _, _, _, _, -, -, -, -, -, -, -, raisedOk⟩ :=
-    processAttestationAltair_reads_of_lt_gloas early ok
+  -- The step ends with the proposer reward, then the builder payments.
+  obtain ⟨_, _, _, raised, raisedOk, final⟩ := processAttestationAltair_writes ok
+  rw [final]
   obtain ⟨_, set⟩ := increaseBalance_ok raisedOk
   obtain ⟨_, rfl⟩ := setBalance_ok set
   unfold setEpochParticipation
@@ -432,7 +434,7 @@ private theorem processAttestation_kept {fork : Fork} (early : fork < .glamsterd
 private theorem guardedReplay_attestations {guard : Ownership → Prop}
     {x : ForkedBeaconState preset} {high : Nat}
     {rounding : Nat → Nat} {fork : Fork} (electra : .pectra ≤ fork)
-    (early : fork < .glamsterdam) (parentSlot : Slot) (credit : Attestation preset fork →
+    (parentSlot : Slot) (credit : Attestation preset fork →
       BeaconState preset fork → Except TransitionError (Nat × Nat))
     (lower : ∀ o o' : Ownership, guard o → (∀ i, o'.original i ≤ o.original i) → guard o') :
     ∀ (items : List (Attestation preset fork)) (s t : BeaconState preset fork)
@@ -450,7 +452,7 @@ private theorem guardedReplay_attestations {guard : Ownership → Prop}
   refine GuardedReplay.recordFold (all := items) (start := s) ?_ lower items [] s t prior events
     (by simp) rfl ok bounded
   intro _ _ item a b credit' debit _ _ _ ok bounded
-  obtain ⟨registry, slot, pending, earliest, consume⟩ := processAttestation_kept early altair ok
+  obtain ⟨registry, slot, pending, earliest, consume⟩ := processAttestation_kept altair ok
   have frame := frame_processAttestation ok
   refine ⟨(operationReplay_credit electra (fun same => by cases same)
       (fun same => by cases same) registry slot pending earliest consume frame.balancesMatch
@@ -736,7 +738,7 @@ theorem blockReplay_proved :
   rw [depEq] at bounded
   obtain ⟨addedA, attEq, replayA, epochA, factsA⟩ :=
     guardedReplay_attestations (guard := G) (x := x) (high := high) (rounding := rounding)
-      electra early s.latestBlockHeader.slot _ lower _ slashedS attested slashEvents attEvents
+      electra s.latestBlockHeader.slot _ lower _ slashedS attested slashEvents attEvents
       attestedRec (fun e member => bounded e
         (List.mem_append_left _ (List.mem_append_left _ (List.mem_append_left _ member))))
   rw [attEq] at bounded
@@ -745,7 +747,7 @@ theorem blockReplay_proved :
       (rounding := rounding) (guard := G) (wide := [])
       (all := signed.message.body.attesterSlashings.data.toList) (start := proposed)
       (fun _ _ item a b credit debit _ _ limitsOk actionOk _ =>
-        ⟨(reservedReplay_attesterSlashing x high rounding electra early delay item limitsOk
+        ⟨(reservedReplay_attesterSlashing x high rounding electra delay item limitsOk
           actionOk).guarded G, (runFacts_attesterSlashing (x := x) actionOk).1,
           (runFacts_attesterSlashing (x := x) actionOk).2⟩)
       lower _ [] proposed slashedS propEvents slashEvents (by simp) rfl slashedRec
@@ -757,7 +759,7 @@ theorem blockReplay_proved :
       (rounding := rounding) (guard := G) (wide := [])
       (all := signed.message.body.proposerSlashings.data.toList) (start := voted)
       (fun _ _ item a b credit debit _ _ limitsOk actionOk _ =>
-        ⟨(reservedReplay_proposerSlashing x high rounding electra early delay item limitsOk
+        ⟨(reservedReplay_proposerSlashing x high rounding electra delay item limitsOk
           actionOk).guarded G, (runFacts_proposerSlashing (x := x) actionOk).1,
           (runFacts_proposerSlashing (x := x) actionOk).2⟩)
       lower _ [] voted proposed execEvents propEvents (by simp) rfl proposedRec
