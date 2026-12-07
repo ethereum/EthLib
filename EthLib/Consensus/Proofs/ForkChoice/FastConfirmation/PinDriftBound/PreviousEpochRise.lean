@@ -1374,7 +1374,7 @@ theorem registry_bounds (h : Setting config checks g split fin pulled anc counte
               eventsC eventsF events fin i) := by
   classical
   have start := Internal.finalized_start (config := config) (checks := checks) (pulled := pulled)
-    (anc := anc) (fin := fin) electra
+    (anc := anc) (fin := fin)
   obtain ⟨toPulled⟩ := h.toPulled
   have grows : split.validators.data.size ≤ pulled.validators.data.size :=
     registryGrows_of_chainSteps toPulled.chainSteps

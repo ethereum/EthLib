@@ -2261,6 +2261,12 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, the fast confirmation rule's pin drift reads the due consolidation entries and the due partial withdrawals at every fork; there are none before Electra (part of [#2056](https://github.com/ethereum/EthLib/issues/2056)).
+  `PinTerms.dueAmount` (`Consensus/Proofs/ForkChoice/FastConfirmation/QuorumReserve.lean`) and `PinDrift.Internal.dueList` (now in `PinDriftBound/Setting.lean`) drop their `electra` argument and are zero, or empty, before Electra; `pinTerms` reads `dueAmount` directly, with the same values at every fork.
+  `PinDrift.Internal.dueAt` (`Setting.lean`) is now the length of `dueList`, with the same values.
+  `PinDrift.Internal.dueAt_eq`, `dueList_sum_mono`, `bandX_sum` and `effective_fin_le_ebUp` (`CreditBudgets.lean`), `ebUp_eq` (`BalanceBounds.lean`), `high_eq` (`HeaderSupplies.lean`), `finalized_start` (`ActiveRise.lean`) and `short_in_fin` (`Whistleblower.lean`) hold at every fork and drop that argument too.
+  A caller drops the argument.
+
 - In Lean, the setting of the fast confirmation rule's pin drift holds from Altair (part of [#2056](https://github.com/ethereum/EthLib/issues/2056)).
   `PinDrift.Setting` (`Consensus/Proofs/ForkChoice/FastConfirmation/PinDriftBound/Setting.lean`) takes `altair : .altair ≤ fork` in place of `electra`, and its guard is `pinGuardAt`, which adds the ratio of the stake ceiling to the floor before Electra.
   `justifiedPinned_of_setting` builds it from the a priori guard with `pinGuardAt_of_electra`, so its statement is unchanged.

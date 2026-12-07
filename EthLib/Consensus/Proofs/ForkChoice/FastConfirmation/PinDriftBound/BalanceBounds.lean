@@ -788,21 +788,19 @@ It takes the effective balance at R, the finalized one or the rounded top limite
 The top adds the leak at the cap, the net partials and a band to the balance at R.
 
 It accounts for the queued partial withdrawals due by the cutoff. -/
-theorem ebUp_eq (config : Config) (pulled anc fin : BeaconState preset fork)
-    (electra : .pectra ≤ fork) (i t : ℕ)
+theorem ebUp_eq (config : Config) (pulled anc fin : BeaconState preset fork) (i t : ℕ)
     (ht : t = actualBalanceAt (⟨fork, pulled⟩ : ForkedBeaconState preset) i +
       ((getCurrentEpoch pulled).toNat + 2 - (getCurrentEpoch fin).toNat) *
         (pinTerms config pulled anc fin).leakAt
           (PinTerms.capAt (⟨fork, pulled⟩ : ForkedBeaconState preset) i) i +
-      (PinTerms.dueAmount fin electra i ((getCurrentEpoch pulled).toNat + 1) -
-        PinTerms.dueAmount pulled electra i ((getCurrentEpoch pulled).toNat + 1)) +
+      (PinTerms.dueAmount fin i ((getCurrentEpoch pulled).toNat + 1) -
+        PinTerms.dueAmount pulled i ((getCurrentEpoch pulled).toNat + 1)) +
       preset.downwardBand + preset.EFFECTIVE_BALANCE_INCREMENT.toNat - 1) :
     (pinTerms config pulled anc fin).ebUp i =
       max (max (balanceAt pulled i) (balanceAt fin i))
         (min (PinTerms.capAt (⟨fork, pulled⟩ : ForkedBeaconState preset) i)
           (t - t % preset.EFFECTIVE_BALANCE_INCREMENT.toNat)) := by
   subst ht
-  simp only [pinTerms, PinTerms.dueAmount, electra, ↓reduceDIte]
   rfl
 
 /-- The least and the greatest of two whole numbers of increments are such numbers too. -/
@@ -835,7 +833,7 @@ theorem ebUp_aligned (h : Setting config checks g split fin pulled anc counted V
       max (max (balanceAt pulled i) (balanceAt fin i))
         (min (PinTerms.capAt (⟨fork, pulled⟩ : ForkedBeaconState preset) i)
           (t - t % preset.EFFECTIVE_BALANCE_INCREMENT.toNat)) :=
-    ⟨_, Internal.ebUp_eq config pulled anc fin electra i _ rfl⟩
+    ⟨_, Internal.ebUp_eq config pulled anc fin i _ rfl⟩
   have capAligned : PinTerms.capAt (⟨fork, pulled⟩ : ForkedBeaconState preset) i %
       preset.EFFECTIVE_BALANCE_INCREMENT.toNat = 0 := by
     cases found : pulled.validators.data[i]? with
@@ -857,12 +855,12 @@ theorem window_short (h : Setting config checks g split fin pulled anc counted V
 /-- The due amounts of a key are those of the entries that name it and are due, in two filters. -/
 private theorem dueAmount_eq (state : BeaconState preset fork) (electra : .pectra ≤ fork)
     (v : ValidatorIndex) (cutoff : ℕ) :
-    PinTerms.dueAmount state electra v.toNat cutoff =
+    PinTerms.dueAmount state v.toNat cutoff =
       ((((state.pendingPartialWithdrawals electra).data.toList.filter
         fun entry => decide (entry.validatorIndex = v)).filter
           (fun entry => entry.withdrawableEpoch.toNat ≤ cutoff)).map (·.amount.toNat)).sum := by
   unfold PinTerms.dueAmount
-  simp only [List.filter_filter]
+  simp only [electra, ↓reduceDIte, List.filter_filter]
   congr 3
   funext entry
   simp [Bool.decide_and, UInt64.toNat_inj, Bool.and_comm]
@@ -1471,9 +1469,9 @@ theorem c_ceiling (h : Setting config checks g split fin pulled anc counted V)
       ((getCurrentEpoch pulled).toNat + 2 - (getCurrentEpoch fin).toNat) *
           (pinTerms config pulled anc fin).leakAt
             (PinTerms.capAt (⟨fork, pulled⟩ : ForkedBeaconState preset) v.toNat) v.toNat +
-        (PinTerms.dueAmount fin electra v.toNat
+        (PinTerms.dueAmount fin v.toNat
             ((getCurrentEpoch pulled).toNat + 1) -
-          PinTerms.dueAmount pulled electra v.toNat
+          PinTerms.dueAmount pulled v.toNat
             ((getCurrentEpoch pulled).toNat + 1)))
     -- The gain is small enough to use the key's effective balance envelope to bound its rewards.
     (rateLow : 11 * (pinTerms config pulled anc fin).depth *
@@ -1517,15 +1515,15 @@ theorem c_ceiling (h : Setting config checks g split fin pulled anc counted V)
         ((getCurrentEpoch pulled).toNat + 2 - (getCurrentEpoch fin).toNat) *
           (pinTerms config pulled anc fin).leakAt
             (PinTerms.capAt (⟨fork, pulled⟩ : ForkedBeaconState preset) v.toNat) v.toNat +
-        (PinTerms.dueAmount fin electra v.toNat ((getCurrentEpoch pulled).toNat + 1) -
-          PinTerms.dueAmount pulled electra v.toNat ((getCurrentEpoch pulled).toNat + 1)) +
+        (PinTerms.dueAmount fin v.toNat ((getCurrentEpoch pulled).toNat + 1) -
+          PinTerms.dueAmount pulled v.toNat ((getCurrentEpoch pulled).toNat + 1)) +
         preset.downwardBand) ≤ (pinTerms config pulled anc fin).ebUp v.toNat := by
     have key : ∀ T : ℕ, T ≤ (T + preset.EFFECTIVE_BALANCE_INCREMENT.toNat - 1) -
         (T + preset.EFFECTIVE_BALANCE_INCREMENT.toNat - 1) %
           preset.EFFECTIVE_BALANCE_INCREMENT.toNat := fun T => by
       rw [← Nat.mul_div_self_eq_mod_sub_self]
       exact le_smul_ceilDiv (β := Nat) incPos
-    rw [Internal.ebUp_eq config pulled anc fin electra v.toNat _ rfl]
+    rw [Internal.ebUp_eq config pulled anc fin v.toNat _ rfl]
     exact le_trans (min_le_min le_rfl (key _)) (le_max_right _ _)
   obtain ⟨i, hi⟩ : ∃ i, i = v.toNat := ⟨_, rfl⟩
   rw [← hi] at inside startEff floorR debits rateLow top credits flipCover ⊢
@@ -1533,8 +1531,8 @@ theorem c_ceiling (h : Setting config checks g split fin pulled anc counted V)
       PinTerms.capAt (⟨fork, pulled⟩ : ForkedBeaconState preset) i := ⟨_, rfl⟩
   rw [← hcap0] at debits top
   obtain ⟨pd, hpd⟩ : ∃ pd,
-      pd = PinTerms.dueAmount fin electra i ((getCurrentEpoch pulled).toNat + 1) -
-      PinTerms.dueAmount pulled electra i ((getCurrentEpoch pulled).toNat + 1) := ⟨_, rfl⟩
+      pd = PinTerms.dueAmount fin i ((getCurrentEpoch pulled).toNat + 1) -
+      PinTerms.dueAmount pulled i ((getCurrentEpoch pulled).toNat + 1) := ⟨_, rfl⟩
   rw [← hpd] at debits top
   obtain ⟨Dp, hDp⟩ : ∃ Dp, Dp =
       (events.map (penaltyDebit i)).sum + (events.map (floorPartialDebit v)).sum := ⟨_, rfl⟩
@@ -1705,9 +1703,9 @@ theorem debits_le_top (h : Setting config checks g split fin pulled anc counted 
     (events.map (penaltyDebit v.toNat)).sum + (events.map (floorPartialDebit v)).sum ≤
       ((getCurrentEpoch pulled).toNat + 2 - (getCurrentEpoch fin).toNat) *
           (pinTerms config pulled anc fin).leakAt M v.toNat +
-        (PinTerms.dueAmount fin electra v.toNat
+        (PinTerms.dueAmount fin v.toNat
             ((getCurrentEpoch pulled).toNat + 1) -
-          PinTerms.dueAmount pulled electra v.toNat
+          PinTerms.dueAmount pulled v.toNat
             ((getCurrentEpoch pulled).toNat + 1)) := by
   have altair : .altair ≤ fork := h.altair
   have passes : (events.map (penaltyDebit v.toNat)).sum ≤
@@ -1741,9 +1739,9 @@ theorem debits_le_top (h : Setting config checks g split fin pulled anc counted 
     ((getCurrentEpoch pulled).toNat + 1) (Nat.le_succ _) (Internal.window_short h) v whole
   simp only [List.map_append, List.sum_append] at net
   have part : (events.map (floorPartialDebit v)).sum +
-      PinTerms.dueAmount pulled electra v.toNat ((getCurrentEpoch pulled).toNat + 1) ≤
-        PinTerms.dueAmount fin electra v.toNat ((getCurrentEpoch pulled).toNat + 1) := by
-    rw [dueAmount_eq, dueAmount_eq]
+      PinTerms.dueAmount pulled v.toNat ((getCurrentEpoch pulled).toNat + 1) ≤
+        PinTerms.dueAmount fin v.toNat ((getCurrentEpoch pulled).toNat + 1) := by
+    rw [dueAmount_eq pulled electra, dueAmount_eq fin electra]
     omega
   have := Nat.mul_le_mul_right ((pinTerms config pulled anc fin).leakAt M v.toNat) epochs
   omega
@@ -1780,9 +1778,9 @@ private theorem prefix_ceiling (h : Setting config checks g split fin pulled anc
         -- The ceiling is R's balance, the leak at `M` over the window and the net partials.
         (((getCurrentEpoch pulled).toNat + 2 - (getCurrentEpoch fin).toNat) *
             (pinTerms config pulled anc fin).leakAt M v.toNat +
-          (PinTerms.dueAmount fin electra v.toNat
+          (PinTerms.dueAmount fin v.toNat
               ((getCurrentEpoch pulled).toNat + 1) -
-            PinTerms.dueAmount pulled electra v.toNat
+            PinTerms.dueAmount pulled v.toNat
               ((getCurrentEpoch pulled).toNat + 1))) +
         -- It adds the sync debits of the two runs and the slack `W`.
         ((eventsF.map (Internal.syncDebit v.toNat)).sum + (events.map (Internal.syncDebit
@@ -1836,9 +1834,9 @@ theorem path_ceiling (h : Setting config checks g split fin pulled anc counted V
         actualBalanceAt (⟨fork, pulled⟩ : ForkedBeaconState preset) v.toNat +
           (((getCurrentEpoch pulled).toNat + 2 - (getCurrentEpoch fin).toNat) *
               (pinTerms config pulled anc fin).leakAt M v.toNat +
-            (PinTerms.dueAmount fin electra v.toNat
+            (PinTerms.dueAmount fin v.toNat
                 ((getCurrentEpoch pulled).toNat + 1) -
-              PinTerms.dueAmount pulled electra v.toNat
+              PinTerms.dueAmount pulled v.toNat
                 ((getCurrentEpoch pulled).toNat + 1))) +
           ((eventsF.map (Internal.syncDebit v.toNat)).sum + (events.map (Internal.syncDebit
             v.toNat)).sum + W) := by
@@ -1907,8 +1905,8 @@ theorem prefix_envelope (h : Setting config checks g split fin pulled anc counte
       ((getCurrentEpoch pulled).toNat + 2 - (getCurrentEpoch fin).toNat) *
           (pinTerms config pulled anc fin).leakAt
             (PinTerms.capAt (⟨fork, pulled⟩ : ForkedBeaconState preset) v.toNat) v.toNat +
-        (PinTerms.dueAmount fin electra v.toNat ((getCurrentEpoch pulled).toNat + 1) -
-          PinTerms.dueAmount pulled electra v.toNat ((getCurrentEpoch pulled).toNat + 1)) :=
+        (PinTerms.dueAmount fin v.toNat ((getCurrentEpoch pulled).toNat + 1) -
+          PinTerms.dueAmount pulled v.toNat ((getCurrentEpoch pulled).toNat + 1)) :=
       ⟨_, rfl⟩
   obtain ⟨B, hB⟩ : ∃ B, B = A +
       ((eventsF.map (Internal.syncDebit v.toNat)).sum + (events.map (Internal.syncDebit
@@ -1983,7 +1981,7 @@ theorem prefix_envelope (h : Setting config checks g split fin pulled anc counte
   -- the envelope `ebUp` and the rounding
   obtain ⟨t, ht⟩ :
       ∃ t, t = A + preset.downwardBand + preset.EFFECTIVE_BALANCE_INCREMENT.toNat - 1 := ⟨_, rfl⟩
-  have up := Internal.ebUp_eq config pulled anc fin electra v.toNat t (by omega)
+  have up := Internal.ebUp_eq config pulled anc fin v.toNat t (by omega)
   have floorRound := rounded_add_floor_le preset.EFFECTIVE_BALANCE_INCREMENT.toNat A
     ((eventsF.map (Internal.syncDebit v.toNat)).sum + (events.map (Internal.syncDebit v.toNat)).sum
       + W) incPos

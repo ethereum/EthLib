@@ -438,18 +438,24 @@ def whistC {x y : ForkedBeaconState preset} (tail : Run config checks x y)
     (high v : ℕ) : ℕ :=
   (Internal.creditScan (fun s => decide (s = .slashings)) (fun _ => false) v high tail)
 
-/-- The entries of X's queue of pending consolidations that name a target in `T`.
+/-- The sources of the due entries of X's consolidation queue that name a target in `T`.
 
-They are the ones that apply by `high + 1`.
+The due entries are the ones that apply by `high + 1`.
+
+Before Electra there is no such queue, so the list is empty. -/
+def dueList (X : BeaconState preset fork) (high : ℕ) (T : Finset ValidatorIndex) : List Validator :=
+  if electra : .pectra ≤ fork then
+    (((X.pendingConsolidations electra).data.toList.filter fun c =>
+        decide (c.targetIndex ∈ T)).filterMap fun c =>
+      X.validators.data[c.sourceIndex.toNat]?).filter fun v =>
+        !v.slashed && decide (v.withdrawableEpoch.toNat ≤ high + 1)
+  else []
+
+/-- The number of due entries of X's consolidation queue that name a target in `T`.
 
 This counts the entries rather than summing their amounts. -/
 def dueAt (X : BeaconState preset fork) (high : ℕ) (T : Finset ValidatorIndex) : ℕ :=
-  if electra : .pectra ≤ fork then
-    ((((X.pendingConsolidations electra).data.toList.filter fun c =>
-        decide (c.targetIndex ∈ T)).filterMap fun c =>
-      X.validators.data[c.sourceIndex.toNat]?).filter fun v =>
-        !v.slashed && decide (v.withdrawableEpoch.toNat ≤ high + 1)).length
-  else 0
+  (dueList X high T).length
 
 /-- The debit that one balance event takes from the key at position `i`. -/
 def keyDebit (i : ℕ) (e : BalanceEvent preset) : ℕ :=

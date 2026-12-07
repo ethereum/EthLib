@@ -958,26 +958,15 @@ theorem proposer_rewards_le (h : Setting config checks g split fin pulled anc co
       Nat.add_le_add_right (Nat.mul_le_mul_right _ depth) _
     _ ≤ _ := by rw [← Nat.mul_add]; exact Nat.mul_le_mul_left _ credit
 
-/-- The sources of the due entries of X's queue that name a target in `T`. -/
-def dueList (X : BeaconState preset fork) (electra : .pectra ≤ fork) (high : ℕ)
-    (T : Finset ValidatorIndex) : List Validator :=
-  (((X.pendingConsolidations electra).data.toList.filter fun c =>
-      decide (c.targetIndex ∈ T)).filterMap fun c =>
-    X.validators.data[c.sourceIndex.toNat]?).filter fun v =>
-      !v.slashed && decide (v.withdrawableEpoch.toNat ≤ high + 1)
-
 /-- Counting the due entries gives the consolidation queue's contribution. -/
-theorem dueAt_eq (X : BeaconState preset fork) (electra : .pectra ≤ fork) (high : ℕ)
-    (T : Finset ValidatorIndex) : Internal.dueAt X high T = (Internal.dueList X electra high
-      T).length := by
-  unfold Internal.dueAt Internal.dueList
-  simp only [electra, ↓reduceDIte]
+theorem dueAt_eq (X : BeaconState preset fork) (high : ℕ) (T : Finset ValidatorIndex) :
+    Internal.dueAt X high T = (Internal.dueList X high T).length := rfl
 
 /-- The caps of the due entries of two disjoint sets of targets add up. -/
-private theorem dueList_sum_union (X : BeaconState preset fork) (electra : .pectra ≤ fork)
+private theorem dueList_sum_union (X : BeaconState preset fork)
     (high : ℕ) {A B : Finset ValidatorIndex} (disjoint : Disjoint A B) (f : Validator → ℕ) :
-    ((Internal.dueList X electra high (A ∪ B)).map f).sum =
-      ((Internal.dueList X electra high A).map f).sum + ((Internal.dueList X electra high B).map
+    ((Internal.dueList X high (A ∪ B)).map f).sum =
+      ((Internal.dueList X high A).map f).sum + ((Internal.dueList X high B).map
         f).sum := by
   -- Each entry adds the value of its source when the source passes the test, else nothing.
   have perEntry : ∀ (M : List PendingConsolidation)
@@ -992,6 +981,10 @@ private theorem dueList_sum_union (X : BeaconState preset fork) (electra : .pect
       | none => simp [found, ih]
       | some w => by_cases keep : ok w = true <;> simp [found, keep, ih, Option.filter]
   unfold Internal.dueList
+  by_cases electra : .pectra ≤ fork
+  swap
+  · simp [electra]
+  simp only [electra, ↓reduceDIte]
   rw [perEntry, perEntry, perEntry]
   have := Internal.sum_filter_or (X.pendingConsolidations electra).data.toList
     (fun c => decide (c.targetIndex ∈ A)) (fun c => decide (c.targetIndex ∈ B))
@@ -1004,19 +997,23 @@ private theorem dueList_sum_union (X : BeaconState preset fork) (electra : .pect
   simpa [Finset.mem_union, Bool.decide_or] using this
 
 /-- The due entries of two disjoint sets of targets number as many as those of their union. -/
-private theorem dueList_length_union (X : BeaconState preset fork) (electra : .pectra ≤ fork)
+private theorem dueList_length_union (X : BeaconState preset fork)
     (high : ℕ) {A B : Finset ValidatorIndex} (disjoint : Disjoint A B) :
-    (Internal.dueList X electra high (A ∪ B)).length =
-      (Internal.dueList X electra high A).length + (Internal.dueList X electra high B).length := by
-  have := dueList_sum_union X electra high disjoint (fun _ => 1)
+    (Internal.dueList X high (A ∪ B)).length =
+      (Internal.dueList X high A).length + (Internal.dueList X high B).length := by
+  have := dueList_sum_union X high disjoint (fun _ => 1)
   simpa using this
 
 /-- A later horizon keeps at least the stake of an earlier one. -/
-theorem dueList_sum_mono (X : BeaconState preset fork) (electra : .pectra ≤ fork)
-    {high high' : ℕ} (later : high ≤ high') (T : Finset ValidatorIndex) (f : Validator → ℕ) :
-    ((Internal.dueList X electra high T).map f).sum ≤ ((Internal.dueList X electra high' T).map
+theorem dueList_sum_mono (X : BeaconState preset fork) {high high' : ℕ} (later : high ≤ high')
+    (T : Finset ValidatorIndex) (f : Validator → ℕ) :
+    ((Internal.dueList X high T).map f).sum ≤ ((Internal.dueList X high' T).map
       f).sum := by
   unfold Internal.dueList
+  by_cases electra : .pectra ≤ fork
+  swap
+  · simp [electra]
+  simp only [electra, ↓reduceDIte]
   have sub : List.Sublist
       ((((X.pendingConsolidations electra).data.toList.filter fun c =>
         decide (c.targetIndex ∈ T)).filterMap fun c =>
@@ -1032,16 +1029,20 @@ theorem dueList_sum_mono (X : BeaconState preset fork) (electra : .pectra ≤ fo
   exact (sub.map f).sum_le_sum fun _ _ => Nat.zero_le _
 
 /-- A later horizon keeps at least the entries of an earlier one. -/
-private theorem dueList_length_mono (X : BeaconState preset fork) (electra : .pectra ≤ fork)
+private theorem dueList_length_mono (X : BeaconState preset fork)
     {high high' : ℕ} (later : high ≤ high') (T : Finset ValidatorIndex) :
-    (Internal.dueList X electra high T).length ≤ (Internal.dueList X electra high' T).length := by
-  simpa using Internal.dueList_sum_mono X electra later T fun _ => 1
+    (Internal.dueList X high T).length ≤ (Internal.dueList X high' T).length := by
+  simpa using Internal.dueList_sum_mono X later T fun _ => 1
 
 /-- More targets keep at least the entries of fewer. -/
-private theorem dueList_length_subset (X : BeaconState preset fork) (electra : .pectra ≤ fork)
+private theorem dueList_length_subset (X : BeaconState preset fork)
     (high : ℕ) {A B : Finset ValidatorIndex} (sub : A ⊆ B) :
-    (Internal.dueList X electra high A).length ≤ (Internal.dueList X electra high B).length := by
+    (Internal.dueList X high A).length ≤ (Internal.dueList X high B).length := by
   unfold Internal.dueList
+  by_cases electra : .pectra ≤ fork
+  swap
+  · simp [electra]
+  simp only [electra, ↓reduceDIte]
   refine (((List.monotone_filter_right _ fun c hc => ?_).filterMap _).filter _).length_le
   simp only [decide_eq_true_eq] at hc ⊢
   exact sub hc
@@ -1049,11 +1050,12 @@ private theorem dueList_length_subset (X : BeaconState preset fork) (electra : .
 /-- The due entries of any targets have at most the stake of all entries read at that horizon. -/
 theorem dueList_sum_le_all (X : BeaconState preset fork) (electra : .pectra ≤ fork)
     (high : ℕ) (T : Finset ValidatorIndex) (f : Validator → ℕ) :
-    ((Internal.dueList X electra high T).map f).sum ≤
+    ((Internal.dueList X high T).map f).sum ≤
       ((((((X.pendingConsolidations electra).data.toList.filterMap fun c =>
         X.validators.data[c.sourceIndex.toNat]?).filter fun v =>
           !v.slashed && decide (v.withdrawableEpoch.toNat ≤ high + 1)).map f)).sum) := by
   unfold Internal.dueList
+  simp only [electra, ↓reduceDIte]
   refine (List.Sublist.map f ?_).sum_le_sum fun _ _ => Nat.zero_le _
   exact (List.filter_sublist.filterMap _).filter _
 
@@ -1074,23 +1076,22 @@ theorem wShare_le (facts : PinPresetFacts preset) (x : ℕ) : Internal.wShare pr
 /-- The due entries of a set of targets are those of its keys.
 
 Each entry names one target. -/
-private theorem dueAt_sum (X : BeaconState preset fork) (electra : .pectra ≤ fork) (high : ℕ)
+private theorem dueAt_sum (X : BeaconState preset fork) (high : ℕ)
     (T : Finset ValidatorIndex) : ∑ v ∈ T, Internal.dueAt X high {v} = Internal.dueAt X high T := by
   classical
   induction T using Finset.induction_on with
   | empty =>
-    rw [Internal.dueAt_eq X electra high]
+    rw [Internal.dueAt_eq X high]
     simp [Internal.dueList]
   | insert a s ha ih =>
-    rw [Finset.sum_insert ha, ih, Internal.dueAt_eq X electra high, Internal.dueAt_eq X electra
-      high,
-      Internal.dueAt_eq X electra high, show insert a s = {a} ∪ s from rfl,
-      dueList_length_union X electra high (Finset.disjoint_singleton_left.mpr ha)]
+    rw [Finset.sum_insert ha, ih, Internal.dueAt_eq X high, Internal.dueAt_eq X high,
+      Internal.dueAt_eq X high, show insert a s = {a} ∪ s from rfl,
+      dueList_length_union X high (Finset.disjoint_singleton_left.mpr ha)]
 
 /-- The band of a key is its upward band for each due entry that names it, and these add over keys.
 
 The due entries of a set of targets are the due entries of its keys. -/
-theorem bandX_sum (X : BeaconState preset fork) (electra : .pectra ≤ fork) (high : ℕ)
+theorem bandX_sum (X : BeaconState preset fork) (high : ℕ)
     (T : Finset ValidatorIndex) :
     ∑ v ∈ T, Internal.bandX X high v.toNat = preset.upwardBand * Internal.dueAt X high T := by
   classical
@@ -1098,7 +1099,7 @@ theorem bandX_sum (X : BeaconState preset fork) (electra : .pectra ≤ fork) (hi
       Internal.bandX X high v.toNat = preset.upwardBand * Internal.dueAt X high {v} := by
     simp [Internal.bandX]
   simp only [single]
-  rw [← Finset.mul_sum, dueAt_sum X electra high T]
+  rw [← Finset.mul_sum, dueAt_sum X high T]
 
 /-- No key is in two of the staying, the previous-only and the joined keys and `V`. -/
 theorem classes_disjoint (h : Setting config checks g split fin pulled anc counted V) :
@@ -2200,7 +2201,7 @@ theorem cons_due_bound (genesis : Genesis config checks g)
     (replayedF : fromFin.balanceEvents high = .ok eventsF)
     (replayed : tail.balanceEvents high = .ok events) (T : Finset ValidatorIndex) :
     ∑ v ∈ T, Internal.consAmt (eventsF ++ events) v.toNat ≤
-      ((Internal.dueList fin electra high T).map fun v =>
+      ((Internal.dueList fin high T).map fun v =>
         (withdrawalMaxEffectiveBalance preset fork v).toNat).sum := by
   classical
   have order := UInt64.le_iff_toNat_le.mp
@@ -2216,6 +2217,8 @@ theorem cons_due_bound (genesis : Genesis config checks g)
   simp only [injective.mem_finset_image] at bound
   rw [← Finset.sum_image (f := fun i => Internal.consAmt (eventsF ++ events) i)
     (fun _ _ _ _ e => UInt64.toNat_inj.mp e)]
+  unfold Internal.dueList
+  simp only [electra, ↓reduceDIte]
   exact bound
 
 /-- The keys that a consolidation of X's queue credits on C's run are at most its due entries.
@@ -2238,9 +2241,9 @@ theorem cons_keys_le (h : Setting config checks g split fin pulled anc counted V
   have each (v : ValidatorIndex) (hv : v ∈ T) : 1 ≤ Internal.dueAt fin highC {v} := by
     have bound := Internal.cons_due_bound h.genesis shared h.caps electra h.early
       fromFin tailC highC endEpochC (by omega) replayedF replayedC {v}
-    rw [Internal.dueAt_eq fin electra highC]
+    rw [Internal.dueAt_eq fin highC]
     by_contra none
-    have empty : Internal.dueList fin electra highC {v} = [] := List.length_eq_zero_iff.mp (by
+    have empty : Internal.dueList fin highC {v} = [] := List.length_eq_zero_iff.mp (by
       omega)
     simp only [Finset.sum_singleton, empty, List.map_nil, List.sum_nil] at bound
     have positive := credited v hv
@@ -2249,10 +2252,10 @@ theorem cons_keys_le (h : Setting config checks g split fin pulled anc counted V
     omega
   calc T.card = ∑ v ∈ T, 1 := by simp
     _ ≤ ∑ v ∈ T, Internal.dueAt fin highC {v} := Finset.sum_le_sum each
-    _ = Internal.dueAt fin highC T := dueAt_sum fin electra highC T
-    _ ≤ (Internal.dueList fin electra (getCurrentEpoch pulled).toNat T).length := by
-      rw [Internal.dueAt_eq fin electra highC]
-      exact dueList_length_mono fin electra highLe T
+    _ = Internal.dueAt fin highC T := dueAt_sum fin highC T
+    _ ≤ (Internal.dueList fin (getCurrentEpoch pulled).toNat T).length := by
+      rw [Internal.dueAt_eq fin highC]
+      exact dueList_length_mono fin highLe T
     _ ≤ _ := by
       unfold pinTerms
       dsimp only
@@ -2317,9 +2320,9 @@ theorem consAmt_zero (h : Setting config checks g split fin pulled anc counted V
   have bound := Internal.cons_due_bound h.genesis shared h.caps electra h.early
     fromFin tailC hc (by omega) (by have := h.shallow; omega)
     replayedF replayedC {v}
-  have empty : Internal.dueList fin electra hc {v} = [] := List.length_eq_zero_iff.mp (by
-    have := dueList_length_mono fin electra (show hc ≤ highC by omega) {v}
-    rw [Internal.dueAt_eq fin electra highC] at none
+  have empty : Internal.dueList fin hc {v} = [] := List.length_eq_zero_iff.mp (by
+    have := dueList_length_mono fin (show hc ≤ highC by omega) {v}
+    rw [Internal.dueAt_eq fin highC] at none
     omega)
   simp only [Finset.sum_singleton, empty, List.map_nil, List.sum_nil] at bound
   unfold Internal.consAmt at bound ⊢
@@ -2459,14 +2462,14 @@ theorem budget_consolidations_base
     exact Finset.mem_union_left _ (Finset.mem_union_right _ (Finset.mem_filter.mp hv).1)
   have amountC : (∑ v ∈ Kall, Internal.consAmt eventsC v.toNat) + (∑ v ∈ S', Internal.consAmt
     eventsFin v.toNat) ≤
-      ((Internal.dueList fin electra highC Kall).map fun v =>
+      ((Internal.dueList fin highC Kall).map fun v =>
         (withdrawalMaxEffectiveBalance preset fork v).toNat).sum := by
     rw [sum_eq_costKeys subS, ← Finset.sum_add_distrib]
     refine le_trans (Finset.sum_le_sum fun i _ => ?_) boundC
     simp only [Internal.consAmt, List.filter_append, List.map_append, List.sum_append]
     split_ifs <;> omega
   have amountR : (∑ v ∈ V, Internal.consAmt events v.toNat) ≤
-      ((Internal.dueList fin electra high V).map fun v =>
+      ((Internal.dueList fin high V).map fun v =>
         (withdrawalMaxEffectiveBalance preset fork v).toNat).sum := by
     refine le_trans (Finset.sum_le_sum fun i _ => ?_) boundR
     simp only [Internal.consAmt, List.filter_append, List.map_append, List.sum_append]
@@ -2501,34 +2504,34 @@ theorem budget_consolidations_base
         (∑ v ∈ createdSlashed counted split, Internal.consAmt eventsC v.toNat) := by
     rw [hKall, Finset.sum_union dC, Finset.sum_union dS, Finset.sum_union d456,
       Finset.sum_union d45]
-  have splitEntries (H : ℕ) : (Internal.dueList fin electra H Kall).length =
-      (Internal.dueList fin electra H (stayingKeys pulled counted V)).length +
-        (Internal.dueList fin electra H (previousOnlyKeys counted V)).length +
-        (Internal.dueList fin electra H (joinedKeys pulled counted)).length +
-        (Internal.dueList fin electra H (newlySlashed pulled counted split)).length +
-        (Internal.dueList fin electra H (createdSlashed counted split)).length := by
-    rw [hKall, dueList_length_union fin electra H dC, dueList_length_union fin electra H dS,
-      dueList_length_union fin electra H d456, dueList_length_union fin electra H d45]
+  have splitEntries (H : ℕ) : (Internal.dueList fin H Kall).length =
+      (Internal.dueList fin H (stayingKeys pulled counted V)).length +
+        (Internal.dueList fin H (previousOnlyKeys counted V)).length +
+        (Internal.dueList fin H (joinedKeys pulled counted)).length +
+        (Internal.dueList fin H (newlySlashed pulled counted split)).length +
+        (Internal.dueList fin H (createdSlashed counted split)).length := by
+    rw [hKall, dueList_length_union fin H dC, dueList_length_union fin H dS,
+      dueList_length_union fin H d456, dueList_length_union fin H d45]
   -- The caps of the due entries are at least `MAX_EFFECTIVE_BALANCE` each.
-  have floorC := Internal.cap_floor_sum h (Internal.dueList fin electra (getCurrentEpoch
+  have floorC := Internal.cap_floor_sum h (Internal.dueList fin (getCurrentEpoch
     pulled).toNat Kall)
-  have floorR := Internal.cap_floor_sum h (Internal.dueList fin electra high V)
+  have floorR := Internal.cap_floor_sum h (Internal.dueList fin high V)
   -- Both runs charge entries of X's queue, at most those that `consolidationsX` counts.
-  have total : ((Internal.dueList fin electra (getCurrentEpoch pulled).toNat Kall).map fun v =>
+  have total : ((Internal.dueList fin (getCurrentEpoch pulled).toNat Kall).map fun v =>
         (withdrawalMaxEffectiveBalance preset fork v).toNat).sum +
-      ((Internal.dueList fin electra high V).map fun v =>
+      ((Internal.dueList fin high V).map fun v =>
         (withdrawalMaxEffectiveBalance preset fork v).toNat).sum ≤
       (pinTerms config pulled anc fin).consolidationsX := by
     have hcX := Internal.consolidationsX_eq h electra
-    have laterR := Internal.dueList_sum_mono fin electra highLeR V
+    have laterR := Internal.dueList_sum_mono fin highLeR V
       (fun v => (withdrawalMaxEffectiveBalance preset fork v).toNat)
-    have union := dueList_sum_union fin electra (getCurrentEpoch pulled).toNat dKV
+    have union := dueList_sum_union fin (getCurrentEpoch pulled).toNat dKV
       (fun v => (withdrawalMaxEffectiveBalance preset fork v).toNat)
     have all := Internal.dueList_sum_le_all fin electra (getCurrentEpoch pulled).toNat (Kall ∪ V)
       (fun v => (withdrawalMaxEffectiveBalance preset fork v).toNat)
     rw [hcX]
     omega
-  have laterC := Internal.dueList_sum_mono fin electra highLe Kall
+  have laterC := Internal.dueList_sum_mono fin highLe Kall
     (fun v => (withdrawalMaxEffectiveBalance preset fork v).toNat)
   -- Whole, the due caps of C's keys fit `consolidationsX`, so the weighted amounts fit three of it.
   have whole : (∑ v ∈ (stayingKeys pulled counted V), Internal.consAmt eventsC v.toNat) +
@@ -2537,21 +2540,21 @@ theorem budget_consolidations_base
       3 * (pinTerms config pulled anc fin).consolidationsX := by
     omega
   refine ⟨?_, whole⟩
-  have bandLen : (Internal.dueList fin electra highC (newlySlashed pulled counted split)).length +
-      (Internal.dueList fin electra highC (createdSlashed counted split)).length +
-      (Internal.dueList fin electra highC (stayingKeys pulled counted V)).length +
-      (Internal.dueList fin electra highC (joinedKeys pulled counted)).length +
-      3 * (Internal.dueList fin electra highC (previousOnlyKeys counted V)).length +
-      (Internal.dueList fin electra high S').length ≤
-        3 * (Internal.dueList fin electra (getCurrentEpoch pulled).toNat Kall).length := by
+  have bandLen : (Internal.dueList fin highC (newlySlashed pulled counted split)).length +
+      (Internal.dueList fin highC (createdSlashed counted split)).length +
+      (Internal.dueList fin highC (stayingKeys pulled counted V)).length +
+      (Internal.dueList fin highC (joinedKeys pulled counted)).length +
+      3 * (Internal.dueList fin highC (previousOnlyKeys counted V)).length +
+      (Internal.dueList fin high S').length ≤
+        3 * (Internal.dueList fin (getCurrentEpoch pulled).toNat Kall).length := by
     have union := splitEntries (getCurrentEpoch pulled).toNat
-    have m4 := dueList_length_mono fin electra highLe (stayingKeys pulled counted V)
-    have m5 := dueList_length_mono fin electra highLe (previousOnlyKeys counted V)
-    have m6 := dueList_length_mono fin electra highLe (joinedKeys pulled counted)
-    have mS := dueList_length_mono fin electra highLe (newlySlashed pulled counted split)
-    have mC := dueList_length_mono fin electra highLe (createdSlashed counted split)
-    have mF := (dueList_length_mono fin electra highLeR S').trans
-      (dueList_length_subset fin electra (getCurrentEpoch pulled).toNat
+    have m4 := dueList_length_mono fin highLe (stayingKeys pulled counted V)
+    have m5 := dueList_length_mono fin highLe (previousOnlyKeys counted V)
+    have m6 := dueList_length_mono fin highLe (joinedKeys pulled counted)
+    have mS := dueList_length_mono fin highLe (newlySlashed pulled counted split)
+    have mC := dueList_length_mono fin highLe (createdSlashed counted split)
+    have mF := (dueList_length_mono fin highLeR S').trans
+      (dueList_length_subset fin (getCurrentEpoch pulled).toNat
         (Finset.filter_subset _ _ : S' ⊆ newlySlashed pulled counted split))
     omega
   have shareF := Internal.wShare_le (fork := fork) h.facts (∑ v ∈ S', Internal.consAmt eventsFin
@@ -2560,36 +2563,34 @@ theorem budget_consolidations_base
     (∑ v ∈ newlySlashed pulled counted split, Internal.consAmt eventsC v.toNat)
   have shareC := Internal.wShare_le (fork := fork) h.facts
     (∑ v ∈ createdSlashed counted split, Internal.consAmt eventsC v.toNat)
-  rw [Internal.bandX_sum fin electra highC (newlySlashed pulled counted split),
-    Internal.bandX_sum fin electra highC (createdSlashed counted split), Internal.bandX_sum fin
-        electra
+  rw [Internal.bandX_sum fin highC (newlySlashed pulled counted split),
+    Internal.bandX_sum fin highC (createdSlashed counted split), Internal.bandX_sum fin
       high S']
-  rw [Internal.dueAt_eq fin electra highC, Internal.dueAt_eq fin electra highC, Internal.dueAt_eq
-    fin electra highC,
-    Internal.dueAt_eq fin electra highC, Internal.dueAt_eq fin electra highC, Internal.dueAt_eq fin
-      electra high,
-    Internal.dueAt_eq fin electra high]
+  rw [Internal.dueAt_eq fin highC, Internal.dueAt_eq fin highC, Internal.dueAt_eq
+    fin highC,
+    Internal.dueAt_eq fin highC, Internal.dueAt_eq fin highC, Internal.dueAt_eq fin high,
+    Internal.dueAt_eq fin high]
   rw [Nat.le_div_iff_mul_le (by norm_num)]
-  generalize (Internal.dueList fin electra highC (stayingKeys pulled counted V)).length = d4 at *
-  generalize (Internal.dueList fin electra highC (previousOnlyKeys counted V)).length = d5 at *
-  generalize (Internal.dueList fin electra highC (joinedKeys pulled counted)).length = d6 at *
-  generalize (Internal.dueList fin electra highC (newlySlashed pulled counted split)).length =
+  generalize (Internal.dueList fin highC (stayingKeys pulled counted V)).length = d4 at *
+  generalize (Internal.dueList fin highC (previousOnlyKeys counted V)).length = d5 at *
+  generalize (Internal.dueList fin highC (joinedKeys pulled counted)).length = d6 at *
+  generalize (Internal.dueList fin highC (newlySlashed pulled counted split)).length =
       dS' at *
-  generalize (Internal.dueList fin electra highC (createdSlashed counted split)).length = dC' at *
+  generalize (Internal.dueList fin highC (createdSlashed counted split)).length = dC' at *
   generalize (∑ v ∈ newlySlashed pulled counted split, Internal.consAmt eventsC v.toNat) = aS at *
   generalize Internal.wShare preset fork aS = wS at *
   generalize (∑ v ∈ createdSlashed counted split, Internal.consAmt eventsC v.toNat) = aC at *
   generalize Internal.wShare preset fork aC = wC at *
-  generalize (Internal.dueList fin electra high S').length = dF at *
+  generalize (Internal.dueList fin high S').length = dF at *
   generalize (∑ v ∈ S', Internal.consAmt eventsFin v.toNat) = aF at *
   generalize Internal.wShare preset fork aF = wF at *
-  generalize (Internal.dueList fin electra (getCurrentEpoch pulled).toNat Kall).length = dK at *
-  generalize (Internal.dueList fin electra high V).length = dV at *
-  generalize ((Internal.dueList fin electra highC Kall).map fun v =>
+  generalize (Internal.dueList fin (getCurrentEpoch pulled).toNat Kall).length = dK at *
+  generalize (Internal.dueList fin high V).length = dV at *
+  generalize ((Internal.dueList fin highC Kall).map fun v =>
     (withdrawalMaxEffectiveBalance preset fork v).toNat).sum = PK' at *
-  generalize ((Internal.dueList fin electra (getCurrentEpoch pulled).toNat Kall).map fun v =>
+  generalize ((Internal.dueList fin (getCurrentEpoch pulled).toNat Kall).map fun v =>
     (withdrawalMaxEffectiveBalance preset fork v).toNat).sum = PK at *
-  generalize ((Internal.dueList fin electra high V).map fun v =>
+  generalize ((Internal.dueList fin high V).map fun v =>
     (withdrawalMaxEffectiveBalance preset fork v).toNat).sum = PV at *
   generalize (pinTerms config pulled anc fin).consolidationsX = cX at *
   have bandsK : preset.upwardBand * dS' + preset.upwardBand * dC' +
@@ -3244,10 +3245,10 @@ theorem voter_floorAt (h : Setting config checks g split fin pulled anc counted 
     omega
 
 /-- The effective-balance ceiling covers the key's finalized effective balance. -/
-theorem effective_fin_le_ebUp (electra : .pectra ≤ fork) (i : ℕ) :
+theorem effective_fin_le_ebUp (i : ℕ) :
     effectiveAt (⟨fork, fin⟩ : ForkedBeaconState preset) i ≤
       (pinTerms config pulled anc fin).ebUp i := by
-  rw [Internal.ebUp_eq config pulled anc fin electra i _ rfl]
+  rw [Internal.ebUp_eq config pulled anc fin i _ rfl]
   exact Nat.le_trans (Nat.le_max_right _ _) (Nat.le_max_left _ _)
 
 open DirectSafety.Apriori DirectSafety.Apriori.Internal in
@@ -3373,7 +3374,7 @@ theorem kc_envelope (h : Setting config checks g split fin pulled anc counted V)
     replayedF
     replayed v Run.nil (fromFin.append tail) (Run.nil_append (fromFin.append tail)) inFin
     (Internal.slashW (pinTerms config pulled anc fin) v.toNat)
-    (Or.inl ⟨Internal.effective_fin_le_ebUp electra v.toNat, Nat.le_refl _⟩) floorAt
+    (Or.inl ⟨Internal.effective_fin_le_ebUp v.toNat, Nat.le_refl _⟩) floorAt
 
 open DirectSafety.Apriori DirectSafety.Apriori.Internal in
 /-- The effective balance of a key unslashed at `c` at each state of R's run from `c`.

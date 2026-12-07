@@ -83,17 +83,16 @@ def whistleEnv (t : PinTerms preset) (pulled anc fin : BeaconState preset fork) 
 The slashed, exiting, late and pending cases include the finalized effective balance directly.
 
 The other cases include it through the general effective-balance ceiling. -/
-private theorem short_end (electra : .pectra ≤ fork) (i : ℕ)
+private theorem short_end (i : ℕ)
     {X : ℕ} (hfin : X ≤ balanceAt fin i) (slack : ℕ) :
     X ≤ Internal.whistleEnv (pinTerms config pulled anc fin) pulled anc fin i + slack := by
   have up : balanceAt fin i ≤ (pinTerms config pulled anc fin).ebUp i :=
-    Internal.effective_fin_le_ebUp electra i
+    Internal.effective_fin_le_ebUp i
   unfold Internal.whistleEnv
   split_ifs <;> omega
 
 /-- The reward stake bound applies on C's run within the epoch of the starting state `c`. -/
 theorem short_in_fin (h : Setting config checks g split fin pulled anc counted V)
-    (electra : .pectra ≤ fork)
     -- The finalized state is the case `c = fin`.
     {c : BeaconState preset fork}
     (fromC : Run config checks ⟨fork, c⟩ ⟨fork, split⟩)
@@ -118,7 +117,7 @@ theorem short_in_fin (h : Setting config checks g split fin pulled anc counted V
   have same : getCurrentEpoch a.state = getCurrentEpoch c :=
     UInt64.toNat_inj.mp (by omega)
   have kept := (fromC.append pre).effectiveKept_of_same_epoch same i inside
-  exact short_end electra i (by rw [kept]; exact left) slack
+  exact short_end i (by rw [kept]; exact left) slack
 
 /-- The credits that raise the effective balance of a key of R's registry on C's branch. -/
 def whistleSlackBase (t : PinTerms preset) {x y : ForkedBeaconState preset}
@@ -1050,7 +1049,7 @@ private theorem dueAt_eq_zero_of_targets (X : BeaconState preset fork) (high : �
     (inside : ∀ electra : .pectra ≤ fork, ∀ c ∈ (X.pendingConsolidations electra).data.toList,
       c.targetIndex.toNat < X.validators.data.size)
     (outside : X.validators.data.size ≤ v.toNat) : Internal.dueAt X high {v} = 0 := by
-  unfold Internal.dueAt
+  unfold Internal.dueAt Internal.dueList
   split
   · rename_i electra
     have none : (X.pendingConsolidations electra).data.toList.filter
@@ -1265,7 +1264,7 @@ theorem envelope_of_clean_fin (h : Setting config checks g split fin pulled anc 
     exact Internal.envelope_of_voter h electra fromFin tail replayedF replayed v
       (Run.nil : Run config checks ⟨fork, fin⟩ ⟨fork, fin⟩) (fromFin.append tail)
       (Run.nil_append (fromFin.append tail)) cleanFin (slashedLateSplit splitSize) inFin
-      (Or.inl ⟨Internal.effective_fin_le_ebUp electra v.toNat, Nat.le_refl _⟩) (fun w fw clean' =>
+      (Or.inl ⟨Internal.effective_fin_le_ebUp v.toNat, Nat.le_refl _⟩) (fun w fw clean' =>
         Internal.late_of_withdrawable h fromFin tail v.toNat w fw clean' (late w fw)) z inPath
   · obtain ⟨c, toC, fromC, cutC, insideC, clean, before, floorStart, firstAfter⟩ :=
       Internal.created_first_state h electra (fromFin.append tail) (by omega) inside
@@ -3073,7 +3072,7 @@ private theorem free_key (h : Setting config checks g split fin pulled anc count
           max (max (balanceAt pulled v.toNat) (balanceAt fin v.toNat))
             (min (PinTerms.capAt (⟨fork, pulled⟩ : ForkedBeaconState preset) v.toNat)
               (t - t % preset.EFFECTIVE_BALANCE_INCREMENT.toNat)) :=
-        ⟨_, Internal.ebUp_eq config pulled anc fin electra v.toNat _ rfl⟩
+        ⟨_, Internal.ebUp_eq config pulled anc fin v.toNat _ rfl⟩
       have := le_trans (le_max_left _ _) (le_max_left _ _) |>.trans ht.ge
       omega)
   rw [env]
@@ -3967,7 +3966,7 @@ Its top holds the leak of the cap over the window.
 
 That leak is positive since the cap is an increment or more and the rate is at least four. -/
 private theorem inc_le_ebUp (h : Setting config checks g split fin pulled anc counted V)
-    (electra : .pectra ≤ fork) {i : ℕ}
+    {i : ℕ}
     (inside : i < pulled.validators.data.size) :
     preset.EFFECTIVE_BALANCE_INCREMENT.toNat ≤ (pinTerms config pulled anc fin).ebUp i := by
   have incPos := h.bands.1
@@ -4011,7 +4010,7 @@ private theorem inc_le_ebUp (h : Setting config checks g split fin pulled anc co
     omega
   have window : 1 ≤ (getCurrentEpoch pulled).toNat + 2 - (getCurrentEpoch fin).toNat := by omega
   have product := Nat.mul_le_mul window leakPos
-  rw [Internal.ebUp_eq config pulled anc fin electra i _ rfl]
+  rw [Internal.ebUp_eq config pulled anc fin i _ rfl]
   refine le_max_of_le_right (le_min capLe (floor _ ?_))
   omega
 
@@ -4060,7 +4059,6 @@ private theorem whistleEnv_le (t : PinTerms preset) (pulled anc fin : BeaconStat
 
 It takes that bound once more for each increment that a slashing drops. -/
 private theorem whistleEnv_sum_le (h : Setting config checks g split fin pulled anc counted V)
-    (electra : .pectra ≤ fork)
     (T : Finset ℕ) (inside : ∀ i ∈ T, i < pulled.validators.data.size) :
     ∑ i ∈ T, Internal.whistleEnv (pinTerms config pulled anc fin) pulled anc fin i ≤
       ((pinTerms config pulled anc fin).slashUnits + 1) *
@@ -4077,8 +4075,8 @@ private theorem whistleEnv_sum_le (h : Setting config checks g split fin pulled 
             (balanceAt pulled i + (pinTerms config pulled anc fin).rise i))
             ((pinTerms config pulled anc fin).bF i) :=
         Finset.sum_le_sum fun i member =>
-          whistleEnv_le _ _ _ _ i (inc_le_ebUp h electra (inside i member))
-            (Internal.effective_fin_le_ebUp electra i) kPos
+          whistleEnv_le _ _ _ _ i (inc_le_ebUp h (inside i member))
+            (Internal.effective_fin_le_ebUp i) kPos
     _ = ((pinTerms config pulled anc fin).slashUnits + 1) *
           ∑ i ∈ T, max (max ((pinTerms config pulled anc fin).ebUp i)
             (balanceAt pulled i + (pinTerms config pulled anc fin).rise i))
@@ -4183,10 +4181,10 @@ private theorem cons_slack_le (h : Setting config checks g split fin pulled anc 
     fromFin tailC highC endEpochC (by have := h.shallow; omega)
     replayedFin replayedC T
   have caps : ∀ H, H ≤ (getCurrentEpoch pulled).toNat →
-      ((Internal.dueList fin electra H T).map fun v =>
+      ((Internal.dueList fin H T).map fun v =>
         (withdrawalMaxEffectiveBalance preset fork v).toNat).sum ≤
           (pinTerms config pulled anc fin).consolidationsX := fun H later =>
-    (Internal.dueList_sum_mono fin electra later T fun v =>
+    (Internal.dueList_sum_mono fin later T fun v =>
       (withdrawalMaxEffectiveBalance preset fork v).toNat).trans
         ((Internal.dueList_sum_le_all fin electra (getCurrentEpoch pulled).toNat T fun v =>
           (withdrawalMaxEffectiveBalance preset fork v).toNat).trans
@@ -4195,10 +4193,10 @@ private theorem cons_slack_le (h : Setting config checks g split fin pulled anc 
       10 * ∑ v ∈ T, Internal.bandX fin H v.toNat ≤ (pinTerms config pulled anc fin).consolidationsX
         :=
     fun H later => by
-      rw [Internal.bandX_sum fin electra H T, Internal.dueAt_eq fin electra H T]
-      calc 10 * (preset.upwardBand * (Internal.dueList fin electra H T).length)
-          = (10 * preset.upwardBand) * (Internal.dueList fin electra H T).length := by ring
-        _ ≤ preset.MAX_EFFECTIVE_BALANCE.toNat * (Internal.dueList fin electra H T).length :=
+      rw [Internal.bandX_sum fin H T, Internal.dueAt_eq fin H T]
+      calc 10 * (preset.upwardBand * (Internal.dueList fin H T).length)
+          = (10 * preset.upwardBand) * (Internal.dueList fin H T).length := by ring
+        _ ≤ preset.MAX_EFFECTIVE_BALANCE.toNat * (Internal.dueList fin H T).length :=
           Nat.mul_le_mul_right _ h.facts.band
         _ ≤ _ := Internal.cap_floor_sum h _
         _ ≤ _ := caps H later
@@ -4548,7 +4546,7 @@ theorem flow_whist_of (h : Setting config checks g split fin pulled anc counted 
   have insideT1 : ∀ i ∈ T1, i < pulled.validators.data.size := fun i member => by
     rw [hT1] at member
     exact Nat.lt_of_lt_of_le (Finset.mem_filter.mp member).2 grows
-  have envSum := whistleEnv_sum_le h electra T1 insideT1
+  have envSum := whistleEnv_sum_le h T1 insideT1
   rw [← hSx] at envSum
   have hW : 30 ≤ (parameters preset fork).WHISTLEBLOWER_REWARD_QUOTIENT.toNat :=
     h.facts.whistleblower fork

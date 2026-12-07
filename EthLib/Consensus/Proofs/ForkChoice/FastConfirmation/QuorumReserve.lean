@@ -171,11 +171,14 @@ def PinTerms.capAt (z : ForkedBeaconState preset) (i : ℕ) : ℕ :=
   ((z.state.validators.data[i]?).map fun v =>
     (withdrawalMaxEffectiveBalance preset z.fork v).toNat).getD 0
 
-/-- The amounts of the queued partial withdrawals of a key that are due by a cutoff epoch. -/
-def PinTerms.dueAmount (state : BeaconState preset fork) (electra : .pectra ≤ fork) (i : ℕ)
-    (cutoff : ℕ) : ℕ :=
-  (((state.pendingPartialWithdrawals electra).data.toList.filter fun w =>
-    w.validatorIndex.toNat = i ∧ w.withdrawableEpoch.toNat ≤ cutoff).map (·.amount.toNat)).sum
+/-- The amounts of the queued partial withdrawals of a key that are due by a cutoff epoch.
+
+Before Electra there is no queue, so the amount is zero. -/
+def PinTerms.dueAmount (state : BeaconState preset fork) (i : ℕ) (cutoff : ℕ) : ℕ :=
+  if electra : .pectra ≤ fork then
+    (((state.pendingPartialWithdrawals electra).data.toList.filter fun w =>
+      w.validatorIndex.toNat = i ∧ w.withdrawableEpoch.toNat ≤ cutoff).map (·.amount.toNat)).sum
+  else 0
 
 /-- The envelope of one sync seat's reward per slot, at three halves of a total.
 
@@ -469,10 +472,8 @@ def pinTerms (config : Config) (state ancestor finalizedState : BeaconState pres
   let syncDebitMax := depthFin * slots * preset.SYNC_COMMITTEE_SIZE.toNat * syncEnvelope
   let syncLeak := 3 * depthFin * (2 * perIncrement * (2 * syncDebitMax / (inc - 1) + 1) +
     leakMax (2 * syncDebitMax) + 1)
-  let partialsR (i : ℕ) := if electra : .pectra ≤ fork then
-      PinTerms.dueAmount state electra i (epoch.toNat + 1) else 0
-  let partialsX (i : ℕ) := if electra : .pectra ≤ fork then
-      PinTerms.dueAmount finalizedState electra i (epoch.toNat + 1) else 0
+  let partialsR (i : ℕ) := PinTerms.dueAmount state i (epoch.toNat + 1)
+  let partialsX (i : ℕ) := PinTerms.dueAmount finalizedState i (epoch.toNat + 1)
   -- The rates are read at a computed envelope of the key's effective balance on any branch.
   --
   -- That is at least its effective balance here and at the finalized block's state.
