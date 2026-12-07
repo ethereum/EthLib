@@ -272,15 +272,84 @@ private theorem bF_of_exit (config : Config) (pulled anc fin : BeaconState prese
   rfl
 
 open DirectSafety.Apriori DirectSafety.Apriori.Internal in
+/-- Before Electra, the whistleblower stake bound covers keys that exited before finality.
+
+Such a key that C slashes and R does not slash recently is exited and slashable at R.
+
+So its bound holds its cap, which holds its effective balance on C's branch. -/
+private theorem registry_exited_pre
+    (h : Setting config checks g split fin pulled anc counted V) (before : ¬ .pectra ≤ fork)
+    (fromFin : Run config checks ⟨fork, fin⟩ ⟨fork, split⟩)
+    (tail : Run config checks ⟨fork, split⟩ ⟨fork, pulled⟩)
+    (tailC : Run config checks ⟨fork, split⟩ ⟨fork, counted⟩)
+    {a b : ForkedBeaconState preset} (step : Step config checks a b) (member : tailC.Contains step)
+    (i : ℕ) (inside : i < split.validators.data.size) {w : Validator}
+    (foundPulled : pulled.validators.data[i]? = some w)
+    (exited : w.exitEpoch.toNat + 1 ≤ (getCurrentEpoch fin).toNat)
+    (flag : (!(a.state.validators.data[i]?.map (·.slashed)).getD false &&
+      (b.state.validators.data[i]?.map (·.slashed)).getD false) = true)
+    (slashed : ¬ (pinTerms config pulled anc fin).slashedRB i = true) (slack : ℕ) :
+    effectiveAt a i ≤ Internal.whistleEnv (pinTerms config pulled anc fin) pulled anc fin i + slack
+      := by
+  obtain ⟨shared⟩ := h.toFin
+  obtain ⟨pre, post, -, -, -⟩ := Run.contains_step_facts member h.early
+  have sameFork : a.fork = fork :=
+    Internal.fork_eq_of_run pre ((Run.nil.snoc step).append post) (Nat.le_refl _)
+  -- the key is unslashed at `a` and slashed at `b`, so unslashed at the split and slashed at C
+  obtain ⟨s, foundS⟩ : ∃ s, split.validators.data[i]? = some s :=
+    ⟨_, Array.getElem?_eq_getElem inside⟩
+  have cleanS : s.slashed = false := Internal.unslashed_of_run pre foundS fun v found => by
+    simp only [found, Option.map_some, Option.getD_some, Bool.and_eq_true, Bool.not_eq_true']
+      at flag
+    exact flag.1
+  obtain ⟨v, foundB⟩ : ∃ v, b.state.validators.data[i]? = some v := by
+    cases found : b.state.validators.data[i]? with
+    | none => simp [found] at flag
+    | some v => exact ⟨v, rfl⟩
+  obtain ⟨u, foundC, slashedC⟩ := post.slashedPersistence i v foundB (by
+    simp only [foundB, Option.map_some, Option.getD_some, Bool.and_eq_true] at flag
+    exact flag.2)
+  -- R does not slash it, since that slashing would be recent
+  have cleanP : w.slashed = false := by
+    cases marked : w.slashed
+    · rfl
+    · exact absurd (Internal.slashedRB_of_newly_slashed h foundS foundPulled cleanS marked) slashed
+  -- C slashes it, so it is not withdrawable by the finalized epoch at R
+  have unsettled : anc.finalizedCheckpoint.epoch.toNat < w.withdrawableEpoch.toNat := by
+    by_contra settled
+    exact activeNewlySlashed_unwithdrawn h foundS foundPulled foundC cleanS slashedC cleanP
+      (by omega)
+  have finPulled := UInt64.le_iff_toNat_le.mp
+    (currentEpoch_le_of_chainSteps (fromFin.append tail).chainSteps)
+  simp only at finPulled
+  have marked : PinTerms.exitedSlashable anc pulled i = true := by
+    simp [PinTerms.exitedSlashable, foundPulled, cleanP, unsettled, show w.exitEpoch.toNat ≤
+      (getCurrentEpoch pulled).toNat + 1 by omega]
+  -- before Electra, its effective balance is at most its cap at R
+  have capped := Internal.effective_le_max_pre ((shared.append fromFin).append pre) h.genesis
+    h.caps (by rw [sameFork]; exact Nat.lt_of_not_le before) i
+  have cap := Internal.capAt_of_found_pre (z := (⟨fork, pulled⟩ : ForkedBeaconState preset))
+    (Nat.lt_of_not_le before) foundPulled
+  have env : PinTerms.capAt ⟨fork, pulled⟩ i ≤
+      Internal.whistleEnv (pinTerms config pulled anc fin) pulled anc fin i := by
+    rw [Internal.whistleEnv, ite_eq_right_of_eq_false _ _ (eq_false slashed),
+      ite_eq_left_of_eq_true _ _ (eq_true marked), PinTerms.exitedCap]
+    simp only [before, marked, ↓reduceIte]
+    exact le_max_right _ _
+  omega
+
+open DirectSafety.Apriori DirectSafety.Apriori.Internal in
 /-- The whistleblower stake bound covers keys of the split's registry that exited before finality.
 
 Keys slashed on R's branch instead use the bound from the finalized state.
 
-Its balance at a state of C's branch is its finalized balance and its credits since.
+From Electra, its balance at a state of C's branch is its finalized balance and its credits since.
 
-Those credits are sync and consolidation credits, which the slack holds with one rounding band. -/
+Those credits are sync and consolidation credits, which the slack holds with one rounding band.
+
+Before Electra, a block deposit can top it up to its cap, which its bound holds. -/
 theorem registry_exited
-    (h : Setting config checks g split fin pulled anc counted V) (electra : .pectra ≤ fork)
+    (h : Setting config checks g split fin pulled anc counted V)
     (fromFin : Run config checks ⟨fork, fin⟩ ⟨fork, split⟩)
     (tail : Run config checks ⟨fork, split⟩ ⟨fork, pulled⟩)
     {eventsF events : List (BalanceEvent preset)} (high : ℕ)
@@ -305,6 +374,10 @@ theorem registry_exited
     ⟨_, Array.getElem?_eq_getElem (Nat.lt_of_lt_of_le inside
       (registryGrows_of_chainSteps toPulled.chainSteps))⟩
   have exitedW := exited w foundPulled
+  by_cases electra : .pectra ≤ fork
+  swap
+  · exact registry_exited_pre h electra fromFin tail tailC step member i inside foundPulled exitedW
+      flag slashed _
   have exit := exitBeforeFin_of_exit config pulled anc fin i foundPulled (by omega)
   obtain ⟨Cr, credits, positive, ceiling⟩ := exited_credit_ceiling h electra fromFin high endEpoch
     replayedF tailC highC endEpochC replayedC step member i w foundPulled exitedW flag
@@ -344,7 +417,7 @@ theorem registry_exited
         replayedF
       have due : 0 < Internal.dueAt fin highC {i.toUInt64} := by
         refine Nat.pos_of_ne_zero fun none => ?_
-        have zero := Internal.consAmt_zero h electra fromFin replayedF' tailC highC endEpochC h.near
+        have zero := Internal.consAmt_zero h fromFin replayedF' tailC highC endEpochC h.near
           replayedC
           i.toUInt64 none
         rw [index] at zero
@@ -2033,7 +2106,7 @@ private theorem key_core_frozen_from (h : Setting config checks g split fin pull
       · exact z
       · have := Nat.le_mul_of_pos_right preset.upwardBand p
         omega
-    have c0 := Internal.consAmt_zero h electra fromFin replayedF tailC highC endEpochC nearC
+    have c0 := Internal.consAmt_zero h fromFin replayedF tailC highC endEpochC nearC
         replayedC v
       hdue
     have consScan : (Internal.creditScan (fun s => decide (s = .consolidations))

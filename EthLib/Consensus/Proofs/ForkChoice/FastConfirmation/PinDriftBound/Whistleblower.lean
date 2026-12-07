@@ -63,7 +63,7 @@ def whistleEnv (t : PinTerms preset) (pulled anc fin : BeaconState preset fork) 
   if t.slashedRB i = true then
     max (balanceAt pulled i + t.rise i + t.slashUnits * preset.EFFECTIVE_BALANCE_INCREMENT.toNat)
       (balanceAt fin i)
-  -- For slashable exits and charged late or pending keys, start with the balance at R.
+  -- For slashable exits, start with the balance at R.
   --
   -- Add the key's rise to it.
   --
@@ -71,9 +71,15 @@ def whistleEnv (t : PinTerms preset) (pulled anc fin : BeaconState preset fork) 
   --
   -- The finalized side includes the rounded bound for early exits.
   --
-  -- These charges omit the general effective-balance ceiling, which can be higher.
-  else if PinTerms.exitedSlashable anc pulled i = true ∨
-      (t.tight = false ∧ (t.lateB i = true ∨ t.pendingRB i = true)) then
+  -- From Electra, this charge omits the general effective-balance ceiling, which can be higher.
+  else if PinTerms.exitedSlashable anc pulled i = true then
+    -- Before Electra, a block deposit can top up an exited key on C's branch, up to its cap.
+    max (max (balanceAt pulled i + t.rise i) (max (t.bF i) (balanceAt fin i)))
+      (PinTerms.exitedCap anc pulled i)
+  -- Charged late or pending keys use the same bound without the cap.
+  --
+  -- They omit the general effective-balance ceiling, which can be higher.
+  else if t.tight = false ∧ (t.lateB i = true ∨ t.pendingRB i = true) then
     max (balanceAt pulled i + t.rise i) (max (t.bF i) (balanceAt fin i))
   -- The remaining keys use that ceiling if it is higher.
   else max (max (t.ebUp i) (balanceAt pulled i + t.rise i)) (t.bF i)
@@ -1114,7 +1120,7 @@ theorem created_deposit (h : Setting config checks g split fin pulled anc counte
   have consSplit := Internal.creditScan_append (fun _ => false) (fun s => decide (s =
     .consolidations))
     v.toNat highC pre post
-  have noCons := Internal.consAmt_zero h electra fromFin replayedF (pre.append post) highC
+  have noCons := Internal.consAmt_zero h fromFin replayedF (pre.append post) highC
       endEpochC h.near
     replayedC v (dueAt_eq_zero_of_targets fin highC (toFin.pendingConsolidation_targets
       h.genesis (Internal.Setting.delay h)) (by omega))
@@ -1392,7 +1398,6 @@ open DirectSafety.Apriori DirectSafety.Apriori.Internal in
 
 The entry is in the queue of the finalized state, so the key has its band. -/
 private theorem band_of_consolidation (h : Setting config checks g split fin pulled anc counted V)
-    (electra : .pectra ≤ fork)
     (fromFin : Run config checks ⟨fork, fin⟩ ⟨fork, split⟩) {eventsF : List (BalanceEvent preset)}
     (replayedF : fromFin.balanceEvents (getCurrentEpoch pulled).toNat = .ok eventsF)
     {ending : BeaconState preset fork}
@@ -1408,7 +1413,7 @@ private theorem band_of_consolidation (h : Setting config checks g split fin pul
     unfold Internal.bandX at low
     by_contra pos
     exact low (Nat.le_mul_of_pos_right _ (Nat.pos_of_ne_zero pos))
-  have zero := Internal.consAmt_zero h electra fromFin replayedF run high endEpoch near replayed _
+  have zero := Internal.consAmt_zero h fromFin replayedF run high endEpoch near replayed _
       none
   rw [UInt64.toNat_ofNat_of_lt' small] at zero
   omega
@@ -1473,7 +1478,7 @@ private theorem credit_band_bounds (h : Setting config checks g split fin pulled
   · rcases Nat.eq_zero_or_pos (Internal.consAmt eventsC i) with none | positive
     · exact .inl none
     · exact .inr
-        (band_of_consolidation h electra fromFin replayedF tailC highC endEpochC h.near replayedC
+        (band_of_consolidation h fromFin replayedF tailC highC endEpochC h.near replayedC
         small (by omega))
 
 /-- The rounding bound of one newly slashed key, with each term a plain natural. -/
@@ -1622,7 +1627,7 @@ private theorem newlySlashed_key_round (h : Setting config checks g split fin pu
     rcases bandXZero high with zero | big
     · rcases Nat.eq_zero_or_pos (Internal.consAmt eventsF i) with none | pos
       · exact .inl ⟨zero, none⟩
-      · exact .inr (band_of_consolidation h electra fromFin replayedF' tail high endEpoch (by omega)
+      · exact .inr (band_of_consolidation h fromFin replayedF' tail high endEpoch (by omega)
           replayed small (by omega))
     · exact .inr big
   have hbR : (Internal.syncD eventsF i + Internal.syncD events i = 0 ∧ Internal.bandR (eventsF ++
@@ -2757,16 +2762,24 @@ private theorem whistle_exited (h : Setting config checks g split fin pulled anc
         (if (pinTerms config pulled anc fin).tight = true then 0 else
           (pinTerms config pulled anc fin).queueWindow +
             (pinTerms config pulled anc fin).queueKeys * G)) / W := rfl
-  simp only [ite_eq_left electra] at reserveEq
   -- the keys that `exitedSlashable` marks are its terms
   have group1 : ∑ i ∈ S1, Internal.whistleEnv (pinTerms config pulled anc fin) pulled anc fin i ≤
-      ∑ i ∈ P, max (balanceAt pulled i + (pinTerms config pulled anc fin).rise i)
-        (max ((pinTerms config pulled anc fin).bF i) (balanceAt fin i)) := by
+      ∑ i ∈ P, (if .pectra ≤ fork then
+          max (balanceAt pulled i + (pinTerms config pulled anc fin).rise i)
+            (max ((pinTerms config pulled anc fin).bF i) (balanceAt fin i))
+          else max (max (balanceAt pulled i + (pinTerms config pulled anc fin).rise i)
+            (max ((pinTerms config pulled anc fin).bF i) (balanceAt fin i)))
+              (PinTerms.capAt ⟨fork, pulled⟩ i)) := by
     have term : ∀ i ∈ S1, Internal.whistleEnv (pinTerms config pulled anc fin) pulled anc fin i =
-        max (balanceAt pulled i + (pinTerms config pulled anc fin).rise i)
-          (max ((pinTerms config pulled anc fin).bF i) (balanceAt fin i)) := by
+        if .pectra ≤ fork then
+          max (balanceAt pulled i + (pinTerms config pulled anc fin).rise i)
+            (max ((pinTerms config pulled anc fin).bF i) (balanceAt fin i))
+          else max (max (balanceAt pulled i + (pinTerms config pulled anc fin).rise i)
+            (max ((pinTerms config pulled anc fin).bF i) (balanceAt fin i)))
+              (PinTerms.capAt ⟨fork, pulled⟩ i) := by
       intro i member
-      have marked := of_decide_eq_true (Finset.mem_filter.mp member).2
+      have exited := (Finset.mem_filter.mp member).2
+      have marked := of_decide_eq_true exited
       have notRB : ¬ (pinTerms config pulled anc fin).slashedRB i = true := by
         rw [Internal.slashedRB_eq]
         simp only [decide_eq_true_eq, not_and]
@@ -2774,7 +2787,10 @@ private theorem whistle_exited (h : Setting config checks g split fin pulled anc
         rw [marked.1] at slashed
         exact absurd slashed Bool.false_ne_true
       rw [Internal.whistleEnv, ite_eq_right_of_eq_false _ _ (eq_false notRB),
-        ite_eq_left_of_eq_true _ _ (eq_true (Or.inl (Finset.mem_filter.mp member).2))]
+        ite_eq_left_of_eq_true _ _ (eq_true exited), PinTerms.exitedCap]
+      by_cases electra : .pectra ≤ fork
+      · simp only [electra, ↓reduceIte, Nat.max_zero]
+      · simp only [electra, exited, ↓reduceIte]
     rw [Finset.sum_congr rfl term]
     refine Finset.sum_le_sum_of_subset fun i member => ?_
     have marked := of_decide_eq_true (Finset.mem_filter.mp member).2
@@ -3074,7 +3090,8 @@ private theorem free_key (h : Setting config checks g split fin pulled anc count
         (balanceAt pulled v.toNat + (pinTerms config pulled anc fin).rise v.toNat) := by
     unfold Internal.whistleEnv
     rw [ite_eq_right_of_eq_false _ _ (eq_false notSlashedR),
-      ite_eq_right_of_eq_false _ _ (eq_false (not_or.mpr ⟨notExited, notLate⟩)), bound]
+      ite_eq_right_of_eq_false _ _ (eq_false notExited),
+      ite_eq_right_of_eq_false _ _ (eq_false notLate), bound]
     exact max_zero _
   have excess := floor_excess (r := (pinTerms config pulled anc fin).rise v.toNat)
     (h.facts.whistleblower fork) (by have := h.facts.incrementSize; omega)
@@ -3402,7 +3419,8 @@ private theorem whistle_late (h : Setting config checks g split fin pulled anc c
   -- the key is active at C, so its `bF` is zero
   have noExit := bF_zero_of_active h active
   rw [Internal.whistleEnv, ite_eq_right_of_eq_false _ _ (eq_false notRB.1),
-    ite_eq_left_of_eq_true _ _ (eq_true (Or.inr late)), noExit, max_eq_right (Nat.zero_le _)]
+    ite_eq_right_of_eq_false _ _ (eq_false notRB.2), ite_eq_left_of_eq_true _ _ (eq_true late),
+    noExit, max_eq_right (Nat.zero_le _)]
   have quotient := h.facts.whistleblower fork
   -- the larger of the two balances is the balance and rise at R, and the excess over them
   have floor : max (balanceAt pulled i + (pinTerms config pulled anc fin).rise i)
@@ -4047,18 +4065,23 @@ It takes that bound once more for each increment that a slashing drops.
 
 The effective-balance ceiling covers each such increment for a key slashed on R's branch.
 
-The other cases use its balance plus rise, its early-exit balance or its balance ceiling. -/
+The other cases use its balance plus rise, its early-exit balance or its balance ceiling.
+
+Before Electra, an exited key that C can slash also uses its cap. -/
 private theorem whistleEnv_le (t : PinTerms preset) (pulled anc fin : BeaconState preset fork)
     (i : ℕ) (inc : preset.EFFECTIVE_BALANCE_INCREMENT.toNat ≤ t.ebUp i)
     (finLe : balanceAt fin i ≤ t.ebUp i) (kPos : 1 ≤ t.slashUnits) :
     Internal.whistleEnv t pulled anc fin i ≤
-      (t.slashUnits + 1) * max (max (t.ebUp i) (balanceAt pulled i + t.rise i)) (t.bF i) := by
-  obtain ⟨Mx, hMx⟩ : ∃ Mx, Mx = max (max (t.ebUp i) (balanceAt pulled i + t.rise i)) (t.bF i) :=
+      (t.slashUnits + 1) * max (max (max (t.ebUp i) (balanceAt pulled i + t.rise i)) (t.bF i))
+        (PinTerms.exitedCap anc pulled i) := by
+  obtain ⟨Mx, hMx⟩ : ∃ Mx, Mx = max (max (max (t.ebUp i) (balanceAt pulled i + t.rise i))
+      (t.bF i)) (PinTerms.exitedCap anc pulled i) :=
     ⟨_, rfl⟩
   rw [← hMx]
   have ebUpLe : t.ebUp i ≤ Mx := by rw [hMx]; omega
   have riseLe : balanceAt pulled i + t.rise i ≤ Mx := by rw [hMx]; omega
   have bFLe : t.bF i ≤ Mx := by rw [hMx]; omega
+  have capLe : PinTerms.exitedCap anc pulled i ≤ Mx := by rw [hMx]; omega
   have units : t.slashUnits * preset.EFFECTIVE_BALANCE_INCREMENT.toNat ≤ t.slashUnits * Mx :=
     Nat.mul_le_mul_left _ (inc.trans ebUpLe)
   have once : Mx ≤ t.slashUnits * Mx := Nat.le_mul_of_pos_left Mx kPos
@@ -4074,24 +4097,25 @@ private theorem whistleEnv_sum_le (h : Setting config checks g split fin pulled 
     ∑ i ∈ T, Internal.whistleEnv (pinTerms config pulled anc fin) pulled anc fin i ≤
       ((pinTerms config pulled anc fin).slashUnits + 1) *
         ∑ i ∈ (pinTerms config pulled anc fin).positions,
-          max (max ((pinTerms config pulled anc fin).ebUp i)
+          max (max (max ((pinTerms config pulled anc fin).ebUp i)
             (balanceAt pulled i + (pinTerms config pulled anc fin).rise i))
-            ((pinTerms config pulled anc fin).bF i) := by
+            ((pinTerms config pulled anc fin).bF i)) (PinTerms.exitedCap anc pulled i) := by
   have kPos : 1 ≤ (pinTerms config pulled anc fin).slashUnits := by
     rw [Internal.slashUnits_eq]
     exact le_max_left _ _
   calc ∑ i ∈ T, Internal.whistleEnv (pinTerms config pulled anc fin) pulled anc fin i
       ≤ ∑ i ∈ T, ((pinTerms config pulled anc fin).slashUnits + 1) *
-          max (max ((pinTerms config pulled anc fin).ebUp i)
+          max (max (max ((pinTerms config pulled anc fin).ebUp i)
             (balanceAt pulled i + (pinTerms config pulled anc fin).rise i))
-            ((pinTerms config pulled anc fin).bF i) :=
+            ((pinTerms config pulled anc fin).bF i)) (PinTerms.exitedCap anc pulled i) :=
         Finset.sum_le_sum fun i member =>
           whistleEnv_le _ _ _ _ i (inc_le_ebUp h (inside i member))
             (Internal.effective_fin_le_ebUp i) kPos
     _ = ((pinTerms config pulled anc fin).slashUnits + 1) *
-          ∑ i ∈ T, max (max ((pinTerms config pulled anc fin).ebUp i)
+          ∑ i ∈ T, max (max (max ((pinTerms config pulled anc fin).ebUp i)
             (balanceAt pulled i + (pinTerms config pulled anc fin).rise i))
-            ((pinTerms config pulled anc fin).bF i) := (Finset.mul_sum _ _ _).symm
+            ((pinTerms config pulled anc fin).bF i)) (PinTerms.exitedCap anc pulled i) :=
+        (Finset.mul_sum _ _ _).symm
     _ ≤ _ := Nat.mul_le_mul_left _ (Finset.sum_le_sum_of_subset fun i member =>
         Finset.mem_range.mpr (inside i member))
 
@@ -4187,7 +4211,7 @@ private theorem cons_slack_le (h : Setting config checks g split fin pulled anc 
     exact (Except.ok.inj replayedFin).symm
   rw [sameF] at replayedFin
   obtain ⟨shared⟩ := h.toFin
-  have boundC := Internal.cons_due_bound h.genesis shared h.caps electra h.early
+  have boundC := Internal.cons_due_bound h.genesis shared h.caps h.early
     fromFin tailC highC endEpochC (by have := h.shallow; omega)
     replayedFin replayedC T
   have caps : ∀ H, H ≤ (getCurrentEpoch pulled).toNat →
@@ -4494,9 +4518,9 @@ theorem flow_whist_of (h : Setting config checks g split fin pulled anc counted 
               eventsC eventsF events fin i)
     (Sx Y Ck : ℕ)
     (hSx : Sx = ∑ i ∈ (pinTerms config pulled anc fin).positions,
-      max (max ((pinTerms config pulled anc fin).ebUp i)
+      max (max (max ((pinTerms config pulled anc fin).ebUp i)
         (balanceAt pulled i + (pinTerms config pulled anc fin).rise i))
-        ((pinTerms config pulled anc fin).bF i))
+        ((pinTerms config pulled anc fin).bF i)) (PinTerms.exitedCap anc pulled i))
     -- A key that received a deposit on C's branch is read at the largest cap.
     --
     -- So is a key that was created there.

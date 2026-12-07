@@ -2188,10 +2188,12 @@ The keys of a set are credited at most the caps of the due entries of X's queue 
 
 The run from X to the end is the shared segment and then the run from the split.
 
-The horizon plus two epochs is within the withdrawal delay of X. -/
+The horizon plus two epochs is within the withdrawal delay of X.
+
+Before Electra, a run has no consolidation event, so the credits are zero. -/
 theorem cons_due_bound (genesis : Genesis config checks g)
     (shared : Run config checks g ⟨fork, fin⟩) (caps : CapOrder preset)
-    (electra : .pectra ≤ fork) (early : fork < .glamsterdam)
+    (early : fork < .glamsterdam)
     (fromFin : Run config checks ⟨fork, fin⟩ ⟨fork, split⟩)
     {z : BeaconState preset fork} (tail : Run config checks ⟨fork, split⟩ ⟨fork, z⟩) (high : ℕ)
     (endEpoch : (getCurrentEpoch z).toNat ≤ high + 1)
@@ -2204,6 +2206,15 @@ theorem cons_due_bound (genesis : Genesis config checks g)
       ((Internal.dueList fin high T).map fun v =>
         (withdrawalMaxEffectiveBalance preset fork v).toNat).sum := by
   classical
+  have whole := Apriori.Internal.balanceEvents_append fromFin tail high replayedF replayed
+  by_cases electra : .pectra ≤ fork
+  swap
+  · -- before Electra, no event of the run from the finalized state is a consolidation
+    have none := Run.no_consolidation_event_before_electra shared (fromFin.append tail) genesis
+      (Nat.lt_of_not_le electra) high endEpoch whole
+    refine (Finset.sum_eq_zero fun v _ => ?_).trans_le (Nat.zero_le _)
+    rw [Internal.consAmt, List.filter_eq_nil_iff.mpr fun e member => by simpa using none e member]
+    rfl
   have order := UInt64.le_iff_toNat_le.mp
     (currentEpoch_le_of_chainSteps (fromFin.append tail).chainSteps)
   have delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat := by
@@ -2211,8 +2222,7 @@ theorem cons_due_bound (genesis : Genesis config checks g)
     omega
   have bound := Internal.Run.consolidation_credits_le_X_targets (config := config)
     (checks := checks) shared genesis caps (fromFin.append tail) electra early high
-    (Apriori.Internal.balanceEvents_append fromFin tail high replayedF replayed) endEpoch
-    withinDelay delay (T.image UInt64.toNat)
+    whole endEpoch withinDelay delay (T.image UInt64.toNat)
   have injective : Function.Injective UInt64.toNat := fun _ _ same => UInt64.toNat_inj.mp same
   simp only [injective.mem_finset_image] at bound
   rw [← Finset.sum_image (f := fun i => Internal.consAmt (eventsF ++ events) i)
@@ -2239,7 +2249,7 @@ theorem cons_keys_le (h : Setting config checks g split fin pulled anc counted V
   have shallow := h.shallow
   obtain ⟨shared⟩ := h.toFin
   have each (v : ValidatorIndex) (hv : v ∈ T) : 1 ≤ Internal.dueAt fin highC {v} := by
-    have bound := Internal.cons_due_bound h.genesis shared h.caps electra h.early
+    have bound := Internal.cons_due_bound h.genesis shared h.caps h.early
       fromFin tailC highC endEpochC (by omega) replayedF replayedC {v}
     rw [Internal.dueAt_eq fin highC]
     by_contra none
@@ -2296,7 +2306,6 @@ open DirectSafety.Apriori DirectSafety.Apriori.Internal in
 
 The horizon of the due entries is cut to R's epoch, which C's replay does not read. -/
 theorem consAmt_zero (h : Setting config checks g split fin pulled anc counted V)
-    (electra : .pectra ≤ fork)
     (fromFin : Run config checks ⟨fork, fin⟩ ⟨fork, split⟩) {eventsF : List (BalanceEvent preset)}
     (replayedF : fromFin.balanceEvents (getCurrentEpoch pulled).toNat = .ok eventsF)
     {ending : BeaconState preset fork}
@@ -2317,7 +2326,7 @@ theorem consAmt_zero (h : Setting config checks g split fin pulled anc counted V
   rw [balanceEvents_eq_of_endpoint_le tailC (localHigh := hc) (by simp only; omega)
     (by simp only; omega)] at replayedC
   obtain ⟨shared⟩ := h.toFin
-  have bound := Internal.cons_due_bound h.genesis shared h.caps electra h.early
+  have bound := Internal.cons_due_bound h.genesis shared h.caps h.early
     fromFin tailC hc (by omega) (by have := h.shallow; omega)
     replayedF replayedC {v}
   have empty : Internal.dueList fin hc {v} = [] := List.length_eq_zero_iff.mp (by
@@ -2450,9 +2459,9 @@ theorem budget_consolidations_base
         newlySlashed pulled counted split ∪
         createdSlashed counted split := ⟨_, rfl⟩
   obtain ⟨shared⟩ := h.toFin
-  have boundC := Internal.cons_due_bound h.genesis shared h.caps electra h.early
+  have boundC := Internal.cons_due_bound h.genesis shared h.caps h.early
     fromFin tailC highC endEpochC (by omega) replayedFin replayedC Kall
-  have boundR := Internal.cons_due_bound h.genesis shared h.caps electra h.early
+  have boundR := Internal.cons_due_bound h.genesis shared h.caps h.early
     fromFin tail high endEpoch (by omega) replayedF replayed V
   -- The shared segment's amounts of the newly slashed keys that exited before the finalized epoch.
   set S' := (newlySlashed pulled counted split).filter fun v =>

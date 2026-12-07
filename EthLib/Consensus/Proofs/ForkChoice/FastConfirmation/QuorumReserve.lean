@@ -204,6 +204,16 @@ def PinTerms.exitedSlashable (anc pulled : BeaconState preset fork) (i : ℕ) : 
     ((pulled.validators.data[i]?).any fun v =>
       decide (anc.finalizedCheckpoint.epoch.toNat < v.withdrawableEpoch.toNat)) = true)
 
+/-- The cap of an exited, slashable key before Electra, and zero from Electra or for another key.
+
+Before Electra, a block deposit can top up such a key on another branch, up to this cap.
+
+From Electra, a deposit to an exited key waits in the queue. -/
+def PinTerms.exitedCap (anc pulled : BeaconState preset fork) (i : ℕ) : ℕ :=
+  if .pectra ≤ fork then 0
+  else if PinTerms.exitedSlashable anc pulled i = true then PinTerms.capAt ⟨fork, pulled⟩ i
+  else 0
+
 /-- The largest initial slashing penalty at a fork.
 
 It is the largest effective balance of the fork over its slashing quotient. -/
@@ -897,6 +907,8 @@ def pinTerms (config : Config) (state ancestor finalizedState : BeaconState pres
   --
   -- A key's whistleblower base is the larger of its envelope and its effective balance plus rise.
   --
+  -- Before Electra, an exited key that another branch can slash is read at its cap too.
+  --
   -- A slashing here adds its increments to the envelope.
   --
   -- So the base counts once more for each of them.
@@ -921,7 +933,8 @@ def pinTerms (config : Config) (state ancestor finalizedState : BeaconState pres
   -- The leak of one increment over the window, at the largest score of the finalized state.
   let slashLeak := depthFin * (2 * perIncrement + leakMax inc + 1)
   let otherCredits := 3 * ((slashUnits + 1) * ((∑ i ∈ positions,
-          max (max (ebUp i) (effective i + rise i)) (bF i)) +
+          max (max (max (ebUp i) (effective i + rise i)) (bF i))
+            (PinTerms.exitedCap ancestor state i)) +
         (11 * (depositCap +
           consolidationsX + depth * proposerCredit +
           -- The proposer share of the shared segment's seat rewards.
