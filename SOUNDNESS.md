@@ -5251,6 +5251,15 @@ It also assumes that honest stores agree on blocks and read each other's finalit
 
 For `Execution.observedRestart_covers_or_evidence` and `Execution.finalized_ancestor_of_heads_or_evidence`, the evidence counts drift from the anchor, so on a long execution with enough churn since the anchor it holds with no accountable key.
 Neither theorem shows that the evidence is one third of slashable stake, and neither covers honest stores that hold states past the next scheduled fork.
+Before Gloas, `Execution.finalized_ancestor_of_heads_or_apriori` and `Execution.observedRestart_covers_or_apriori` in `Consensus/Proofs/ForkChoice/FastConfirmation/AnchorApriori.lean` end instead in a collision or `AnchorAprioriEvidence`.
+They add `CapOrder`, `MaxEffectiveBalancesAligned` and a fork before Gloas.
+The first also adds two slots per epoch; the second states its `1 < SLOTS_PER_EPOCH` as `2 <= SLOTS_PER_EPOCH.toNat`.
+That form reads `U <= 3 * A + 2 * drift anchor (max epoch (anchorEpoch - 1))` at the anchor, with its limits stated below.
+The drift term stays explicit by decision on [#2059](https://github.com/ethereum/EthLib/issues/2059).
+"At least one third of the stake is slashable", with no drift term, is not proved.
+The mainnet partition of the weak subjectivity section finalizes conflicting checkpoints with only 22% slashable.
+These theorems assume synchrony among the honest stores, so that example does not refute them; it shows that churn bounds alone do not give one third.
+With empty runs, `AnchorAprioriEvidence` itself has no accountable key, so its drift-free form fails whenever `U > 0`.
 The fact-form core has no evidence alternative and no fork-boundary hypothesis.
 
 `Consensus/Proofs/ForkChoice/FastConfirmation/AnchorApriori.lean` reads each of the four evidence alternatives through the a priori drift of the anchor, before Gloas.

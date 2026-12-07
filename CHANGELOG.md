@@ -9,6 +9,9 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, `Execution.finalized_ancestor_of_heads_or_apriori` and `Execution.observedRestart_covers_or_apriori` (`Consensus/Proofs/ForkChoice/FastConfirmation/AnchorApriori.lean`) state the safety of the finalized fallback and of the restart from the observed justified block before Gloas, with `AnchorAprioriEvidence` in place of the cross-store evidence: twice the a priori drift of the anchor stays explicit in the bound.
+  They add `CapOrder`, `MaxEffectiveBalancesAligned`, two slots per epoch and a fork before Gloas, and the evidence is informative only where the guard of the drift holds (part of [#2059](https://github.com/ethereum/EthLib/issues/2059)).
+
 - In Lean, `AnchorAprioriEvidence` (`Consensus/Proofs/ForkChoice/FastConfirmation/AnchorApriori.lean`) is the a priori form of the fast-confirmation evidence alternatives: two runs from the anchor to held states bound the unslashed active stake `U` at the anchor by the stake `A` that the runs make accountable, `U ≤ 3 * A + 2 * drift anchor (max epoch (anchorEpoch - 1))` at the anchor, or hash evidence, with `epoch` an honest justified epoch (`HonestJustifiedEpoch`) at most the horizon; it is informative only when the guard of the drift holds at every such epoch.
   `CrossStoreDirectSafetyEvidence.apriori`, `CrossStoreJustifiedEvidence.apriori`, `HistoricalDirectSafetyEvidence.apriori` and `HeldStateFinalityEvidence.apriori` derive it before Gloas, and `Execution.heldJustified_epoch_le_horizon` bounds a held state's justified epoch by the horizon (part of [#2059](https://github.com/ethereum/EthLib/issues/2059)).
 
