@@ -2288,6 +2288,14 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, a lemma of the fast confirmation rule's pin drift bounds a key that exited before the finalized state, and that C slashes and R does not slash recently, at every fork; its callers still take Electra as a premise for their other steps (part of [#2056](https://github.com/ethereum/EthLib/issues/2056)).
+  `PinDrift.Internal.registry_exited` (`Consensus/Proofs/ForkChoice/FastConfirmation/PinDriftBound/ActiveRise.lean`) drops its premise `.pectra ≤ fork`; before Electra the key is exited and slashable at R, and its bound holds its cap.
+  `PinTerms.exitedCap` (new, `Consensus/Proofs/ForkChoice/FastConfirmation/QuorumReserve.lean`) is a key's cap before Electra when `PinTerms.exitedSlashable` holds, and zero otherwise and from Electra.
+  The pin reserve changes before Electra: the whistleblower base of `otherCredits` in `pinTerms` reads each key at least at `PinTerms.exitedCap`, so a reserve before Electra can grow; from Electra it is unchanged.
+  `PinDrift.Internal.whistleEnv` (`PinDriftBound/Whistleblower.lean`) reads an exited, slashable key at least at `PinTerms.exitedCap`.
+  `PinDrift.Internal.flow_whist_of` (same file) reads its premise `Sx` with `PinTerms.exitedCap`, as `otherCredits` does; it still takes Electra, where that term is zero.
+  `PinDrift.Internal.cons_due_bound` and `PinDrift.Internal.consAmt_zero` (`PinDriftBound/CreditBudgets.lean`) drop their premise `.pectra ≤ fork`: before Electra a run has no consolidation event (`Run.no_consolidation_event_before_electra`), so the consolidation credits are zero.
+
 - In Lean, three bounds of the fast confirmation rule's pin drift cut a key's block deposits once, over the whole run, and their block-deposit step no longer reads Electra; the bounds still take Electra as a premise for their other steps (part of [#2056](https://github.com/ethereum/EthLib/issues/2056)).
   The first conjunct of `PinDrift.Internal.credits_le_sources` (`Consensus/Proofs/ForkChoice/FastConfirmation/PinDriftBound/Setting.lean`) adds the cut block deposits `topUpC` on its left side, since `credC` holds them on its right.
   `PinDrift.Internal.topUpC_eq_or_pre` (new, same file) states that the cut block deposits of a run are its uncut ones, or `MAX_EFFECTIVE_BALANCE` on a run that starts before Electra.

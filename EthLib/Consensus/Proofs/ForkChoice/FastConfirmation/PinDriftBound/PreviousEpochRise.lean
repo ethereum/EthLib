@@ -1424,7 +1424,7 @@ theorem registry_bounds (h : Setting config checks g split fin pulled anc counte
             rw [this] at unslashedR
             exact absurd unslashedR (by decide)
           · exact Internal.registry_headroom (config := config) h tailC step member i kept _
-        · exact Internal.registry_exited h electra fromFin tail high endEpoch replayedF tailC highC
+        · exact Internal.registry_exited h fromFin tail high endEpoch replayedF tailC highC
               endEpochC
             replayedC step member i inside
             (fun w' found' => by
@@ -2343,8 +2343,8 @@ private theorem flow_whist (h : Setting config checks g split fin pulled anc cou
     ((getTotalActiveBalance pulled).toOption.getD 0).toNat
     with henv
   set W := (parameters preset fork).WHISTLEBLOWER_REWARD_QUOTIENT.toNat with hW
-  set Sx := ∑ i ∈ t.positions, max (max (t.ebUp i) (balanceAt pulled i + t.rise i)) (t.bF i)
-    with hSx
+  set Sx := ∑ i ∈ t.positions, max (max (max (t.ebUp i) (balanceAt pulled i + t.rise i)) (t.bF i))
+    (PinTerms.exitedCap anc pulled i) with hSx
   -- From Electra, the deposits charged at the cap are the new keys' deposits of the window.
   set D0 := if .pectra ≤ fork then t.depthFin * MPD * M else
     t.depthFin * slots * preset.MAX_DEPOSITS.toNat * preset.MAX_EFFECTIVE_BALANCE.toNat with hD0
