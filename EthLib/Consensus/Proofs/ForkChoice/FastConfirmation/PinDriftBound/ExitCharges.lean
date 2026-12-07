@@ -55,7 +55,7 @@ theorem activation_le_of_active {g : ForkedBeaconState preset}
     (found : pulled.validators.data[v.toNat]? = some w) :
     w.activationEpoch.toNat ≤ (getCurrentEpoch counted).toNat := by
   have finalized := UInt64.le_iff_toNat_le.mp h.finalized
-  obtain ⟨u, foundU, activeU⟩ := Internal.active_of_activeVoters h.early member
+  obtain ⟨u, foundU, activeU⟩ := Internal.active_of_activeVoters h.countedIndexable member
   have activeAtC : isActiveAt counted (getCurrentEpoch counted) v.toNat = true :=
     isActiveAt_eq_true_iff.mpr ⟨u, foundU, activeU⟩
   have activeAtR : isActiveAt pulled (getCurrentEpoch counted) v.toNat = true := by
@@ -2120,7 +2120,7 @@ theorem joinedKeys_class {g : ForkedBeaconState preset}
   obtain ⟨finSplit, -, later, near, below, farNat, succNat, -⟩ := Internal.setting_epochs
     h
   -- The records of the key at R and at C, and the activity they give.
-  obtain ⟨u, foundU, activeU⟩ := Internal.active_of_activeVoters h.early memberAC
+  obtain ⟨u, foundU, activeU⟩ := Internal.active_of_activeVoters h.countedIndexable memberAC
   simp only [isActiveValidator, Bool.and_eq_true, decide_eq_true_eq] at activeU
   have uAct := UInt64.le_iff_toNat_le.mp activeU.1
   have uExit := UInt64.lt_iff_toNat_lt.mp activeU.2

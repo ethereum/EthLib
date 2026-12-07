@@ -195,23 +195,21 @@ private theorem epochReplay_rewards {f : Fork} (altair : .altair ≤ f)
 
 It is that stake, or one increment if the stake is smaller. -/
 theorem totalActive_exists {f : Fork} {s : BeaconState preset f}
-    (early : f < .glamsterdam)
+    (indexable : s.RegistryIndexable)
     (fits : ∑ i ∈ (getActiveValidatorIndices s (getCurrentEpoch s)).toFinset,
       effectiveAt ⟨f, s⟩ i.toNat < 2 ^ 64) :
     ∃ total, getTotalActiveBalance s = .ok total ∧
       total.toNat = max preset.EFFECTIVE_BALANCE_INCREMENT.toNat
         (∑ i ∈ (getActiveValidatorIndices s (getCurrentEpoch s)).toFinset,
           effectiveAt ⟨f, s⟩ i.toNat) := by
-  have within := s.validators.bound early
   have inside : ∀ i ∈ getActiveValidatorIndices s (getCurrentEpoch s),
-      i.toNat < s.validators.data.size := fun i member => by
-    obtain ⟨v, found, _⟩ := (mem_getActiveValidatorIndices within).mp member
-    exact (Array.getElem?_eq_some_iff.mp found).1
+      i.toNat < s.validators.data.size := fun _ member =>
+    lt_size_of_mem_getActiveValidatorIndices member
   have stakeEq := sumMarked_markIndices_eq_stake s (getActiveValidatorIndices s (getCurrentEpoch s))
   have totalOk := getTotalBalance_ok_iff.mpr ⟨inside, by rw [stakeEq]; exact fits, rfl⟩
   refine ⟨_, ?_, (getTotalBalance_ok_iff_stake.mp totalOk).2.2⟩
   unfold getTotalActiveBalance
-  rw [getActiveValidatorIndicesChecked_of_within within]
+  rw [getActiveValidatorIndicesChecked_of_size_le indexable]
   exact totalOk
 
 /-- With aligned effective balances, the total active balance is a whole number of increments. -/
@@ -289,7 +287,7 @@ private theorem epoch_issuance_certificate {r : ForkedBeaconState preset}
 /-- An overflowing reward factor leaves every flag reward zero in a successful replay. -/
 private theorem replayRewards_unscaled_credits_zero
     {fork : Fork} {state after : BeaconState preset fork} {events : List (BalanceEvent preset)}
-    (altair : .altair ≤ fork) (within : state.RegistryWithinLimit)
+    (altair : .altair ≤ fork) (indexable : state.RegistryIndexable)
     (replayed : replayRewards (config := config) (state, []) = .ok (after, events))
     (unscaled : ¬ preset.EFFECTIVE_BALANCE_INCREMENT.toNat *
       preset.BASE_REWARD_FACTOR.toNat < 2 ^ 64) :
@@ -300,7 +298,7 @@ private theorem replayRewards_unscaled_credits_zero
   have zero {index : Fin PARTICIPATION_FLAG_WEIGHTS.length} {deltas : Array Gwei × Array Gwei}
       (computed : getFlagIndexDeltas state altair index = .ok deltas) :
       ((List.range state.validators.data.size).map fun i => (deltas.1.getD i 0).toNat).sum = 0 := by
-    obtain ⟨_, _, _, _, _, _, each⟩ := getFlagIndexDeltas_getD within computed
+    obtain ⟨_, _, _, _, _, _, each⟩ := getFlagIndexDeltas_getD indexable computed
     apply List.sum_eq_zero
     intro value member
     obtain ⟨j, rangeMember, rfl⟩ := List.mem_map.mp member
@@ -378,6 +376,8 @@ private theorem epoch_issuance_actual {r s w : ForkedBeaconState preset}
     justified scored
   have totalSame := total_active_congr
     (activeKept.mono (getCurrentEpoch_le_activityFixedEpoch _)) passEpoch effectiveKept
+  have passIndexable : pass.RegistryIndexable :=
+    BeaconState.RegistryWithinLimit.indexable (pass.validators.bound sEarly)
   have cases : (∃ total perIncrement, getTotalActiveBalance r.state = .ok total ∧
       getBaseRewardPerIncrement preset total = .ok perIncrement) ∨
       (sourceCredits .rewards inside = 0 ∧ sourceCredits .sync inside = 0 ∧
@@ -399,7 +399,7 @@ private theorem epoch_issuance_actual {r s w : ForkedBeaconState preset}
       obtain ⟨perIncrement, per⟩ := perIncrement_exists positive scaled
       exact .inl ⟨total, perIncrement, totalOk, per⟩
     exact .inr ⟨quiet.1, quiet.2.1, replayRewards_unscaled_credits_zero altair
-      (pass.validators.bound sEarly) rewarded scaled⟩
+      passIndexable rewarded scaled⟩
   rcases cases with ⟨total, perIncrement, totalOk, per⟩ | ⟨quietRewards, quietSync, quietPass⟩
   swap
   · have zero : sourceCredits .rewards rewardEvents = 0 := by
@@ -413,9 +413,9 @@ private theorem epoch_issuance_actual {r s w : ForkedBeaconState preset}
       exact epochs
   obtain ⟨proposers, sync, _⟩ := creditBound total perIncrement totalOk per
   have passTotal : getTotalActiveBalance pass = .ok total := totalSame.trans totalOk
-  have flags := replayRewards_credits_le altair (pass.validators.bound sEarly) rewarded passTotal
+  have flags := replayRewards_credits_le altair passIndexable rewarded passTotal
     per ceiling fun _ _ _ flagged weighed =>
-      (participating_le_previous inner same electra sEarly run.cachedOk justified scored altair
+      (participating_le_previous inner same electra run.cachedOk justified scored altair
         flagged weighed).trans (max_le unit previousLe)
   have bound := epoch_issuance_certificate aligned inc totalOk per unit previousLe currentLe
     (ratio total totalOk) flags proposers sync
@@ -530,8 +530,7 @@ private theorem apriori_prefix_witness {g v y : ForkedBeaconState preset}
   let currentStake (r : ForkedBeaconState preset) :=
     ∑ i ∈ (getActiveValidatorIndices r.state (getCurrentEpoch r.state)).toFinset,
       effectiveAt r i.toNat
-  have vEarly : v.fork < .glamsterdam :=
-    Nat.lt_of_le_of_lt (fork_le_of_chainSteps tail.chainSteps) early
+  have vIndexable := (run_justified_separated shared genesis).1.registryIndexable
   have vUnique := shared.pubkeysDistinct genesis
   -- Each head ends inside an epoch that started at `r`, with the facts above at `r`.
   have key : ∀ {u : ForkedBeaconState preset} (head : Run config checks v u),
@@ -549,11 +548,12 @@ private theorem apriori_prefix_witness {g v y : ForkedBeaconState preset}
     | nil =>
       intro _ _ _
       refine ⟨v, .nil, .nil, [], [], rfl, rfl, rfl, rfl, ?_, ?_, by simp [sourceCredits]⟩
-      · have funded : currentStake v ≤ fundedStake v := activeEffective_le_funded v vEarly vUnique
+      · have funded : currentStake v ≤ fundedStake v :=
+          activeEffective_le_funded v vIndexable vUnique
         have zero : ceiling 0 ≤ ceiling (index v) := mono (Nat.zero_le _)
         omega
       · have previous : previousStake v ≤ fundedStake v + previousOnlyStake v :=
-          previousStake_le_start v vEarly vUnique
+          previousStake_le_start v vIndexable vUnique
         have zero : ceiling 0 ≤ ceiling (index v) := mono (Nat.zero_le _)
         omega
     | @snoc u u' pre step ih =>
@@ -617,7 +617,8 @@ private theorem apriori_prefix_witness {g v y : ForkedBeaconState preset}
         uEpoch _ middleOk (start := start) (by omega)
       have previousNext := previousStake_le_ceiling (shared.append (toR.append inner)) genesis
         boundary crossing uElectra lEarly delay addedOk
-      have currentNext := activeEffective_le_funded u' lEarly
+      have currentNext := activeEffective_le_funded u'
+        (run_justified_separated (shared.append toNext) genesis).1.registryIndexable
         ((shared.append toNext).pubkeysDistinct genesis)
       have epochNext : (getCurrentEpoch u'.state).toNat - (getCurrentEpoch v.state).toNat =
           index r + 1 := nextIndex
@@ -643,23 +644,19 @@ private theorem apriori_prefix_witness {g v y : ForkedBeaconState preset}
 
 The epoch is at most the epoch of the first state. -/
 theorem activeStake_eq_of_same_epoch {r y : ForkedBeaconState preset}
-    (inner : Run config checks r y) (early : y.fork < .glamsterdam)
+    (inner : Run config checks r y)
     (same : getCurrentEpoch y.state = getCurrentEpoch r.state) (epoch : Epoch)
     (low : epoch ≤ getCurrentEpoch r.state) :
     ∑ i ∈ (getActiveValidatorIndices y.state epoch).toFinset, effectiveAt y i.toNat =
       ∑ i ∈ (getActiveValidatorIndices r.state epoch).toFinset, effectiveAt r i.toNat := by
-  have rEarly := Nat.lt_of_le_of_lt (fork_le_of_chainSteps inner.chainSteps) early
   have weights := run_same_epoch_effective inner same
   rw [(activeKept_of_chainSteps inner.chainSteps).getActiveValidatorIndices_eq
     (UInt64.le_trans low (getCurrentEpoch_le_activityFixedEpoch _))]
-  refine Finset.sum_congr rfl fun i member => weights i.toNat ?_
-  obtain ⟨_, found, _⟩ := (mem_getActiveValidatorIndices (r.state.validators.bound rEarly)).mp
-    (List.mem_toFinset.mp member)
-  exact (Array.getElem?_eq_some_iff.mp found).1
+  exact Finset.sum_congr rfl fun i member => weights i.toNat
+    (lt_size_of_mem_getActiveValidatorIndices (List.mem_toFinset.mp member))
 
 theorem activeStake_same_epoch {r y : ForkedBeaconState preset}
     (inner : Run config checks r y) (_electra : .pectra ≤ r.fork)
-    (early : y.fork < .glamsterdam)
     (same : getCurrentEpoch y.state = getCurrentEpoch r.state) {bound : Nat}
     (current : (∑ i ∈ (getActiveValidatorIndices r.state (getCurrentEpoch r.state)).toFinset,
       effectiveAt r i.toNat) ≤ bound)
@@ -671,8 +668,8 @@ theorem activeStake_same_epoch {r y : ForkedBeaconState preset}
       effectiveAt y i.toNat) ≤ bound := by
   have previousSame : getPreviousEpoch y.state = getPreviousEpoch r.state := by
     simp only [getPreviousEpoch, same]
-  rw [same, activeStake_eq_of_same_epoch inner early same _ (UInt64.le_refl _), previousSame,
-    activeStake_eq_of_same_epoch inner early same _ (getPreviousEpoch_le _)]
+  rw [same, activeStake_eq_of_same_epoch inner same _ (UInt64.le_refl _), previousSame,
+    activeStake_eq_of_same_epoch inner same _ (getPreviousEpoch_le _)]
   exact ⟨current, previous⟩
 
 /-- From Electra, the ceiling `T_plus` does not decrease from one epoch to the next. -/
@@ -782,7 +779,7 @@ theorem activeStake_le_ceiling {g x y : ForkedBeaconState preset}
     activeStake_prefix_witness shared genesis tail electra early high endEpoch guard maxAligned
       unit others floor
   have rElectra : .pectra ≤ r.fork := Nat.le_trans electra (fork_le_of_chainSteps pre.chainSteps)
-  simpa only [same] using activeStake_same_epoch inner rElectra early same current previous
+  simpa only [same] using activeStake_same_epoch inner rElectra same current previous
 
 /-- Before the epoch sentinel, the unassigned resource pot is exactly the stake `PreU`.
 
@@ -897,8 +894,7 @@ theorem windowAssignments_le_budget {g x u : ForkedBeaconState preset}
             ((getCurrentEpoch u.state).toNat - (getCurrentEpoch x.state).toNat + 1)) /
           preset.MAX_EFFECTIVE_BALANCE.toNat := by
   exact head.windowAssignments_le_initial_add_new.trans
-    (Nat.add_le_add (Nat.add_le_add_right (activeCount_le_refCount shared genesis
-      (Nat.lt_of_le_of_lt (fork_le_of_chainSteps head.chainSteps) early)) _)
+    (Nat.add_le_add (Nat.add_le_add_right (activeCount_le_refCount shared genesis) _)
       (unassigned_assignment_count shared genesis head caps aligned electra early finite positive))
 
 /-- A newly slashed assigned key is a window assignment or an initially slashable exited key. -/

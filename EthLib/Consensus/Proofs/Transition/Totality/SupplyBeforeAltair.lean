@@ -96,7 +96,7 @@ private theorem four_mul_componentReward_le (before : fork < .altair)
         (·.effectiveBalance.toNat)).getD 0 * preset.BASE_REWARD_FACTOR.toNat /
           Nat.sqrt total.toNat else 0 := by
   obtain ⟨total', attesters', attestingBalance', active', listed', weighed', entries⟩ :=
-    getAttestationComponentDeltas_getD within computed
+    getAttestationComponentDeltas_getD within.indexable computed
   obtain rfl : total = total' := Except.ok.inj (active.symm.trans active')
   obtain rfl : attesters = attesters' := Except.ok.inj (listed.symm.trans listed')
   obtain rfl : attestingBalance = attestingBalance' :=
@@ -299,7 +299,7 @@ private theorem sum_range_weights_le (within : state.RegistryWithinLimit)
     (if ((markIndices state.validators.data.size attesters)[j]?).getD false then
       ((state.validators.data[j]?).map (·.effectiveBalance.toNat)).getD 0 else 0) *
         preset.BASE_REWARD_FACTOR.toNat / root) fun j member => ?_) ?_
-  · have marked := markIndices_getD_iff within (List.mem_range.mp member) attesters
+  · have marked := markIndices_getD_iff within.indexable (List.mem_range.mp member) attesters
     rw [Array.getD_eq_getD_getElem?] at marked
     by_cases listed : j.toUInt64 ∈ attesters
     · simp [listed, marked.mpr listed]
@@ -376,7 +376,7 @@ private theorem four_mul_componentReward_le_of_subset (before : fork < .altair)
         (·.effectiveBalance.toNat)).getD 0 * preset.BASE_REWARD_FACTOR.toNat /
           Nat.sqrt total.toNat else 0 := by
   obtain ⟨-, few, fewBalance, -, fewListed, fewWeighed, -⟩ :=
-    getAttestationComponentDeltas_getD within computed
+    getAttestationComponentDeltas_getD within.indexable computed
   have among := mem_getUnslashedAttestingIndices_of_subset sub fewListed listed
   have lighter := getTotalBalance_le_of_subset among fewWeighed weighed
   refine Nat.le_trans (four_mul_componentReward_le before within computed active fewListed

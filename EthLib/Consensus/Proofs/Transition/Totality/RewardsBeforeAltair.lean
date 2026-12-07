@@ -387,7 +387,7 @@ private theorem getAttestationComponentDeltas_exists_le {budget ceiling : Nat}
       exact zeroPenalties'
   refine ⟨rewards, penalties, computed, fun j inside => ?_⟩
   obtain ⟨total', attesters', attestingBalance', totalOk', attestersOk', balanceOk', entries⟩ :=
-    getAttestationComponentDeltas_getD within computed
+    getAttestationComponentDeltas_getD within.indexable computed
   obtain rfl : total = total' := Except.ok.inj (totalOk.symm.trans totalOk')
   obtain rfl : attesters = attesters' := Except.ok.inj (attestersOk.symm.trans attestersOk')
   obtain rfl : attestingBalance = attestingBalance' :=
@@ -753,7 +753,7 @@ private theorem getInactivityPenaltyDeltas_exists_le {config : Config} {ceiling 
     · exact ⟨_, rfl⟩
   refine ⟨rewards, penalties, computed, fun j inside => ?_⟩
   obtain ⟨-, leak, leakOk', outside, leaking⟩ :=
-    getInactivityPenaltyDeltas_getD_of_lt_altair before within computed
+    getInactivityPenaltyDeltas_getD_of_lt_altair before within.indexable computed
   cases leak
   · rw [outside rfl j]
     simp

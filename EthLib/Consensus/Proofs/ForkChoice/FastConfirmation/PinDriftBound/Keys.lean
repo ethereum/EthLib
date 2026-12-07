@@ -516,7 +516,7 @@ def epochRewards (v : ℕ) {x y : ForkedBeaconState preset}
 
 /-- A flag pays a key at most its base reward times the flag's weight, over the active stake. -/
 private theorem flagReward_le {f : Fork} (altair : .altair ≤ f) {state : BeaconState preset f}
-    (within : state.RegistryWithinLimit) {flag : Fin PARTICIPATION_FLAG_WEIGHTS.length}
+    (indexable : state.RegistryIndexable) {flag : Fin PARTICIPATION_FLAG_WEIGHTS.length}
     {rewards penalties : Array Gwei}
     (computed : getFlagIndexDeltas state altair flag = .ok (rewards, penalties))
     {total : Gwei} (active : getTotalActiveBalance state = .ok total) (P v : ℕ)
@@ -542,7 +542,7 @@ private theorem flagReward_le {f : Fork} (altair : .altair ≤ f) {state : Beaco
       (rewards.getD v 0).toNat = 0) := by
   -- The increments that set the flag in the previous epoch are at most those active then.
   obtain ⟨participating, participatingBalance, total', flaggedOk, weighed, totalOk, perKey⟩ :=
-    getFlagIndexDeltas_getD within computed
+    getFlagIndexDeltas_getD indexable computed
   obtain rfl : total = total' := Except.ok.inj (active.symm.trans totalOk)
   obtain ⟨eligible, -, notEligible, eligibleCase⟩ := perKey v inside
   have zero (h : (rewards.getD v 0).toNat = 0) :
@@ -571,7 +571,7 @@ private theorem flagReward_le {f : Fork} (altair : .altair ≤ f) {state : Beaco
   · simp only [↓reduceIte] at formula
     exact zero formula
   simp only [Bool.false_eq_true, ↓reduceIte] at formula
-  have index : v.toUInt64.toNat = v := toNat_toUInt64_of_lt within inside
+  have index : v.toUInt64.toNat = v := toNat_toUInt64_of_indexable indexable inside
   obtain ⟨per, perOk⟩ : ∃ per, getBaseRewardPerIncrement preset total = .ok per := by
     simp only [getBaseReward, altair, ↓reduceIte, bind_ok_iff] at baseOk
     obtain ⟨_, -, per, perOk, -⟩ := baseOk
@@ -647,7 +647,7 @@ private theorem flagReward_le {f : Fork} (altair : .altair ≤ f) {state : Beaco
 
 /-- The three flags pay a key, in a rewards replay of a state, at most its stake times `P`. -/
 private theorem replayRewards_credit_le {f : Fork} (altair : .altair ≤ f)
-    {pass : BeaconState preset f} (within : pass.RegistryWithinLimit)
+    {pass : BeaconState preset f} (indexable : pass.RegistryIndexable)
     {rewarded : BalanceReplay preset f}
     (replayed : replayRewards (config := config) (pass, []) = .ok rewarded) (P v : ℕ)
     (inside : v < pass.validators.data.size)
@@ -680,11 +680,11 @@ private theorem replayRewards_credit_le {f : Fork} (altair : .altair ≤ f)
   obtain ⟨source, target, head, inactivity, first, second, third, sourceOk, targetOk, headOk,
     inactivityOk, firstOk, secondOk, thirdOk, last⟩ :=
     DirectSafety.Apriori.Internal.replayRewards_passes altair genesis replayed
-  obtain ⟨-, -, total, -, -, active, -⟩ := getFlagIndexDeltas_getD within sourceOk
+  obtain ⟨-, -, total, -, -, active, -⟩ := getFlagIndexDeltas_getD indexable sourceOk
   have wd : WEIGHT_DENOMINATOR.toNat = 64 := by decide
   have flagBound (flag : Fin PARTICIPATION_FLAG_WEIGHTS.length) {deltas : Array Gwei × Array Gwei}
       (computed : getFlagIndexDeltas pass altair flag = .ok deltas) :=
-    flagReward_le altair within (flag := flag) (rewards := deltas.1) (penalties := deltas.2)
+    flagReward_le altair indexable (flag := flag) (rewards := deltas.1) (penalties := deltas.2)
       computed active P v inside (rate.imp_right fun rate per perOk => rate total per active perOk)
   have one := flagBound ⟨0, by decide⟩ sourceOk
   have two := flagBound ⟨1, by decide⟩ targetOk
@@ -870,7 +870,8 @@ theorem epochRewards_le {m n : ForkedBeaconState preset}
           rw [passBalances, validatorsEq]
           exact matched) (by rw [validatorsEq]; omega)]
         exact Nat.zero_le _
-      have within : pass.RegistryWithinLimit := pass.validators.bound mEarly
+      have indexable : pass.RegistryIndexable :=
+        BeaconState.RegistryWithinLimit.indexable (pass.validators.bound mEarly)
       have insidePass : v < pass.validators.data.size := by
         rw [validatorsEq]
         exact inside
@@ -902,7 +903,7 @@ theorem epochRewards_le {m n : ForkedBeaconState preset}
           Finset.sum_congr rfl fun i _ => balanceAtEq i.toNat
         rw [sums]
         exact rate total perIncrement (totalEq.symm.trans totalOk) perOk
-      have bound := replayRewards_credit_le altair within rewardedOk P v insidePass ratePass
+      have bound := replayRewards_credit_le altair indexable rewardedOk P v insidePass ratePass
       have flagSum : (PARTICIPATION_FLAG_WEIGHTS.map (·.toNat)).sum = 54 := rfl
       have wd : WEIGHT_DENOMINATOR.toNat = 64 := by decide
       rw [flagSum, wd]
@@ -3407,13 +3408,14 @@ The funded stake is below the first ceiling, which is below the last.
 
 The guard asks that twice the last ceiling be at most three times the last floor. -/
 private theorem Ctx.ratio {g x : ForkedBeaconState preset} {high : ℕ}
-    (c : Ctx config checks g x high) (early : x.fork < .glamsterdam) {s : ℕ}
+    (c : Ctx config checks g x high) {s : ℕ}
     (inside : s ≤ high + 1 - (getCurrentEpoch x.state).toNat) :
     2 * stakeFloorAt config x high 0 ≤ 3 * stakeFloorAt config x high s := by
   have ratio := PinDrift.Internal.ratio_of_guard c.electra c.guard
   have first : stakeFloorAt config x high 0 ≤ stakeCeilingAt config x high 0 :=
     (floor_initial_le_reference x high).trans
-      ((funding_active_le x early (c.shared.pubkeysDistinct c.genesis)).trans
+      ((funding_active_le x (run_justified_separated c.shared c.genesis).1.registryIndexable
+        (c.shared.pubkeysDistinct c.genesis)).trans
         (funded_le_ceiling_initial c.electra))
   have anti : stakeFloorAt config x high (high + 1 - (getCurrentEpoch x.state).toNat) ≤
       stakeFloorAt config x high s := PinDrift.Internal.stakeFloorAt_anti inside
@@ -3632,9 +3634,7 @@ private theorem Ctx.cross {g x m n z : ForkedBeaconState preset} {high : ℕ}
     PinDrift.Internal.stakeFloorAt_anti (Nat.zero_le t)
   have nWithin := step
   have cxIn : (getCurrentEpoch x.state).toNat ≤ high + 1 := by omega
-  have xEarly : x.fork < .glamsterdam :=
-    Nat.lt_of_le_of_lt (Nat.le_trans hxm (Nat.le_trans mz zn)) early
-  have ratio := c.ratio xEarly (s := t + 1) (by omega)
+  have ratio := c.ratio (s := t + 1) (by omega)
   have roomT := c.room
   have hφ : 6 * Q ≤ stakeFloorAt config x high (t + 1) := by
     have := c.big
@@ -3856,9 +3856,6 @@ private theorem Ctx.advance {g x z m p n : ForkedBeaconState preset} {high : ℕ
   have crossed := Ctx.cross c hm ins ok early within same step i val found activated exit
     slashedCond hyst local_
   have charge := slashedCharge_run (ins.snoc (Step.slot ok)) i val found
-  have xEarly : x.fork < .glamsterdam :=
-    Nat.lt_of_le_of_lt (Nat.le_trans (fork_le_of_chainSteps hm.chainSteps) (Nat.le_trans mp pn))
-      early
   have cxIn : (getCurrentEpoch x.state).toNat ≤ high + 1 := by omega
   have pos : 0 < stakeFloorAt config x high
       ((getCurrentEpoch m.state).toNat - (getCurrentEpoch x.state).toNat) :=
@@ -3871,7 +3868,7 @@ private theorem Ctx.advance {g x z m p n : ForkedBeaconState preset} {high : ℕ
   have hzero : stakeFloorAt config x high
       ((getCurrentEpoch z.state).toNat - (getCurrentEpoch x.state).toNat) ≤
         stakeFloorAt config x high 0 := PinDrift.Internal.stakeFloorAt_anti (Nat.zero_le _)
-  have ratio := c.ratio xEarly (s := (getCurrentEpoch m.state).toNat -
+  have ratio := c.ratio (s := (getCurrentEpoch m.state).toNat -
     (getCurrentEpoch x.state).toNat) (by omega)
   have band : 2 * stakeFloorAt config x high
       ((getCurrentEpoch z.state).toNat - (getCurrentEpoch x.state).toNat) ≤
@@ -4047,7 +4044,7 @@ private theorem Ctx.inv {g x z y : ForkedBeaconState preset} {high : ℕ}
 
 The claim starts at the epoch `cz` and ends at the epoch `ck`, within the window. -/
 private theorem Ctx.arith {g x : ForkedBeaconState preset} {high : ℕ}
-    (c : Ctx config checks g x high) (xEarly : x.fork < .glamsterdam) (cz ck : ℕ)
+    (c : Ctx config checks g x high) (cz ck : ℕ)
     (xz : (getCurrentEpoch x.state).toNat ≤ cz) (zk : cz ≤ ck) (inside : ck ≤ high + 1)
     (B kd sc : ℕ) (hsc : sc ≤ newBq preset)
     (claim : 2 * (preset.MAX_EFFECTIVE_BALANCE.toNat + preset.downwardBand) *
@@ -4060,8 +4057,8 @@ private theorem Ctx.arith {g x : ForkedBeaconState preset} {high : ℕ}
           (EthLib.Consensus.parameters preset .fusaka).MIN_SLASHING_PENALTY_QUOTIENT.toNat -
         preset.downwardBand - 1 ≤ B + kd := by
   have cxIn : (getCurrentEpoch x.state).toNat ≤ high + 1 := by omega
-  have ratio0 := c.ratio xEarly (s := cz - (getCurrentEpoch x.state).toNat) (by omega)
-  have ratioK := c.ratio xEarly (s := ck - (getCurrentEpoch x.state).toNat) (by omega)
+  have ratio0 := c.ratio (s := cz - (getCurrentEpoch x.state).toNat) (by omega)
+  have ratioK := c.ratio (s := ck - (getCurrentEpoch x.state).toNat) (by omega)
   have hzero : stakeFloorAt config x high (cz - (getCurrentEpoch x.state).toNat) ≤
       stakeFloorAt config x high 0 := PinDrift.Internal.stakeFloorAt_anti (Nat.zero_le _)
   have roomT := c.room
@@ -4129,10 +4126,6 @@ private theorem Ctx.claimAt {g x z y p : ForkedBeaconState preset} {high : ℕ}
   -- the arithmetic of the climb
   have xz := UInt64.le_iff_toNat_le.mp (currentEpoch_le_of_chainSteps hz.chainSteps)
   have zm := UInt64.le_iff_toNat_le.mp (currentEpoch_le_of_chainSteps rm.chainSteps)
-  have xEarly : x.fork < .glamsterdam :=
-    Nat.lt_of_le_of_lt (Nat.le_trans (fork_le_of_chainSteps hz.chainSteps)
-      (Nat.le_trans (fork_le_of_chainSteps rm.chainSteps) (fork_le_of_chainSteps ins.chainSteps)))
-      pEarly
   have e2 : min (actualBalanceAt m i) preset.MAX_EFFECTIVE_BALANCE.toNat ≤ actualBalanceAt p i +
       (keyDebits i eins + (if val.slashed = false ∧ ∃ w, p.state.validators.data[i]? = some w ∧
         w.slashed = true then newBq preset else 0)) := by
@@ -4168,7 +4161,7 @@ private theorem Ctx.claimAt {g x z y p : ForkedBeaconState preset} {high : ℕ}
           (keyDebits i (events ++ eins) + slashedCharge preset p i) := by omega
     rw [e] at this
     omega
-  exact c.arith xEarly (getCurrentEpoch z.state).toNat (getCurrentEpoch p.state).toNat xz
+  exact c.arith (getCurrentEpoch z.state).toNat (getCurrentEpoch p.state).toNat xz
     (by omega) (by omega) _ _ _ chargeLe h1
 
 /-- A prefix of a list of events debits a key at most as much as the list. -/
@@ -4234,19 +4227,14 @@ private theorem Ctx.claimEnd {g x z y zz n : ForkedBeaconState preset} {high : �
     rfl
   rw [same, replay] at hEf
   cases hEf
-  have nEarly : n.fork < .glamsterdam :=
-    Nat.lt_of_le_of_lt (fork_le_of_chainSteps rest0.chainSteps) early
   have xz := UInt64.le_iff_toNat_le.mp (currentEpoch_le_of_chainSteps hz.chainSteps)
   have zk := UInt64.le_iff_toNat_le.mp (currentEpoch_le_of_chainSteps
     (pre0.snoc (Step.slot ok)).chainSteps)
-  have xEarly : x.fork < .glamsterdam :=
-    Nat.lt_of_le_of_lt (Nat.le_trans (fork_le_of_chainSteps hz.chainSteps)
-      (fork_le_of_chainSteps (pre0.snoc (Step.slot ok)).chainSteps)) nEarly
   have restEpoch := UInt64.le_iff_toNat_le.mp (currentEpoch_le_of_chainSteps rest0.chainSteps)
   have chargeLe : slashedCharge preset n i ≤ newBq preset := by
     unfold slashedCharge
     split <;> omega
-  have := c.arith xEarly (getCurrentEpoch z.state).toNat (getCurrentEpoch n.state).toNat xz zk
+  have := c.arith (getCurrentEpoch z.state).toNat (getCurrentEpoch n.state).toNat xz zk
     (by omega) (min (actualBalanceAt n i) preset.MAX_EFFECTIVE_BALANCE.toNat) (keyDebits i Ef) _
     chargeLe
     (by
@@ -4486,8 +4474,7 @@ theorem Run.new_key_effective_floor {g x y : ForkedBeaconState preset}
     · rw [← life.exitEpoch assigned]
       exact exitGt
   obtain ⟨room, big⟩ := PinDrift.Internal.first_floor_of_guard shared genesis aligned
-    (Nat.lt_of_le_of_lt
-    (fork_le_of_chainSteps tail.chainSteps) early) electra guard facts
+    electra guard facts
   have c : Ctx config checks g x high :=
     { shared := shared, genesis := genesis, parameters := parameters, caps := caps,
       aligned := aligned, twoSlots := twoSlots, electra := electra, guard := guard,

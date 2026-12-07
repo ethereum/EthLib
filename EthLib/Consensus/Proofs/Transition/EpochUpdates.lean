@@ -1160,9 +1160,9 @@ theorem processSlashings_balances_of_lt_electra (before : fork < .pectra)
 
 /-- From Electra, the slashings lower the balance of each validator by its penalty when it is due.
 
-This holds when the step succeeds on a registry within its limit. -/
+This holds when the step succeeds on a registry whose positions fit 64 bits. -/
 theorem processSlashings_balances_of_electra (electra : .pectra ≤ fork)
-    (within : state.RegistryWithinLimit) (computed : processSlashings state = .ok after) :
+    (indexable : state.RegistryIndexable) (computed : processSlashings state = .ok after) :
     -- The penalty uses the active balance and the sum of the recent slashed balances.
     ∃ total sum, getTotalActiveBalance state = .ok total ∧ slashingsSum state = .ok sum ∧
       -- The sum is scaled by the multiplier of the fork, then capped by the active balance.
@@ -1197,7 +1197,7 @@ theorem processSlashings_balances_of_electra (electra : .pectra ≤ fork)
     exact (divChecked_ok_iff.mp divided).2
   subst product counted divided
   exact ⟨total, sum, totalOk, sumOk,
-    foldlM_slashingSteps_balances (LosesPenalty preset _) within.indexable
+    foldlM_slashingSteps_balances (LosesPenalty preset _) indexable
       applySlashingPenaltyElectra_balances applied⟩
 
 /-- Before Electra, the slashings lower each balance by its penalty in natural numbers.

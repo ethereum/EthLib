@@ -202,15 +202,15 @@ theorem processRewardsAndPenalties_of_leak {config : Config} (altair : .altair �
     (processRewardsAndPenalties_frame computed)) altair
   have present := balances_present_of_altair altair (by exact later) computed
   obtain ⟨source, _, total, sourceOk', -, totalOk, sourceFacts⟩ :=
-    getFlagIndexDeltas_getD (by exact within) sourceOk
+    getFlagIndexDeltas_getD (by exact within.indexable) sourceOk
   obtain ⟨target, _, total', targetOk', -, totalOk', targetFacts⟩ :=
-    getFlagIndexDeltas_getD (by exact within) targetOk
+    getFlagIndexDeltas_getD (by exact within.indexable) targetOk
   obtain ⟨head, _, total'', -, -, totalOk'', headFacts⟩ :=
-    getFlagIndexDeltas_getD (by exact within) headOk
+    getFlagIndexDeltas_getD (by exact within.indexable) headOk
   obtain rfl : total = total' := Except.ok.inj (totalOk.symm.trans totalOk')
   obtain rfl : total = total'' := Except.ok.inj (totalOk.symm.trans totalOk'')
   obtain ⟨matching, matchingOk, inactivityFacts⟩ :=
-    getInactivityPenaltyDeltas_getD_of_altair altair (by exact within) penalized
+    getInactivityPenaltyDeltas_getD_of_altair altair (by exact within.indexable) penalized
   obtain rfl : target = matching :=
     (Except.ok.inj (matchingOk.symm.trans (by exact targetOk'))).symm
   obtain ⟨eligibleList, eligibleOk, unlisted, listed⟩ := scoresOf

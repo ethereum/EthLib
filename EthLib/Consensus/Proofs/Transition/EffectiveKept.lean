@@ -1236,12 +1236,12 @@ private theorem balanceDrift_reference_slot {f : Fork} {s t : BeaconState preset
     exact previous
 
 private theorem balanceDrift_preActivation_excludes {f : Fork} {s : BeaconState preset f}
-    (early : f < .glamsterdam) (i : Nat) (v : Validator)
+    (indexable : s.RegistryIndexable) (i : Nat) (v : Validator)
     (found : s.validators.data[i]? = some v)
     (activated : v.activationEpoch ≠ FAR_FUTURE_EPOCH) :
     ∀ index ∈ preActivationIndices s, index.toNat ≠ i := by
   intro index member equal
-  obtain ⟨w, read, waiting⟩ := preActivation_waiting early member
+  obtain ⟨w, read, waiting⟩ := preActivation_waiting indexable member
   rw [equal, found, Option.some.injEq] at read
   subst w
   exact activated waiting
@@ -1288,7 +1288,8 @@ private theorem balanceDrift_upgrade_active {s : ForkedBeaconState preset}
         exact (ih (fun k member => different k (List.mem_cons_of_mem j member)) rest).trans
           (reset (different j List.mem_cons_self) first)
     have excluded := balanceDrift_preActivation_excludes
-      (s := state) (by decide) i v found activated
+      (BeaconState.RegistryWithinLimit.indexable (state.validators.bound (by decide))) i v found
+      activated
     have one := pass _ (by exact excluded) queued
     have second := foldlM_ok_invariant
         (fun t => effectiveAt ⟨.pectra, t⟩ i = effectiveAt ⟨.dencun, state⟩ i)

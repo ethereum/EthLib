@@ -141,11 +141,10 @@ theorem epochFloor {g m n : ForkedBeaconState preset} (shared : Run config check
           then effectiveAt m i /
             (EthLib.Consensus.parameters preset m.fork).MIN_SLASHING_PENALTY_QUOTIENT.toNat
           else 0) := by
-  have mEarly : m.fork < .glamsterdam :=
-    Nat.lt_of_le_of_lt (fork_le_of_chainSteps r.chainSteps) hn
   have inside : i < m.state.validators.data.size := (Array.getElem?_eq_some_iff.mp hval).1
   obtain ⟨iv, rfl⟩ : ∃ iv : ValidatorIndex, iv.toNat = i :=
-    ⟨i.toUInt64, toNat_toUInt64_of_lt (m.state.validators.bound mEarly) inside⟩
+    ⟨i.toUInt64, toNat_toUInt64_of_indexable
+      (run_justified_separated shared genesis).1.registryIndexable inside⟩
   have altair : .altair ≤ m.fork := Nat.le_trans (by decide) hm
   have mn : (getCurrentEpoch m.state).toNat ≤ (getCurrentEpoch n.state).toNat :=
     UInt64.le_iff_toNat_le.mp (currentEpoch_le_of_chainSteps r.chainSteps)

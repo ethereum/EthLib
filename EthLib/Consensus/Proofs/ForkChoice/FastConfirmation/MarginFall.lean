@@ -64,7 +64,7 @@ private theorem fall_at_le {source state : BeaconState preset fork}
   have before : unslashedActiveBalanceAt source v = balanceAt source v.toNat := by
     simp only [unslashedActiveBalanceAt, member, ↓reduceIte]
   refine ⟨a, found, Finset.mem_filter.mpr ⟨Finset.mem_filter.mpr ⟨?_, ?_⟩, ?_⟩, ?_⟩
-  · exact (DirectSafety.mem_keysAt_epoch_of_within within _ _).mpr
+  · exact (DirectSafety.mem_keysAt_epoch_of_indexable within.indexable _ _).mpr
       ⟨v.toNat, a, found, rfl, active⟩
   · exact DirectSafety.not_slashedAt sourceKeys memberA unslashed
   · exact key ▸ DirectSafety.not_slashedAt stateKeys memberW cleanW
@@ -83,7 +83,7 @@ private theorem fall_at_le {source state : BeaconState preset fork}
     have absent : a.pubkey ∉ DirectSafety.activeKeys state := by
       intro present
       obtain ⟨i, u, foundU, keyU, activeU⟩ :=
-        (DirectSafety.mem_keysAt_epoch_of_within withinState _ _).mp present
+        (DirectSafety.mem_keysAt_epoch_of_indexable withinState.indexable _ _).mp present
       have same := stateKeys.index_eq foundU foundW (keyU.trans key.symm)
       rw [same, foundW] at foundU
       cases foundU

@@ -626,7 +626,7 @@ private theorem UnassignedEligibleBalance.ineligible {f : Fork} {s : BeaconState
   simp [isEligibleValidator, inactive, unslashed, pure, Except.pure]
 
 private theorem rewardsAltair_ineligible_balance {f : Fork}
-    {s t : BeaconState preset f} (altair : .altair ≤ f) (early : f < .glamsterdam)
+    {s t : BeaconState preset f} (altair : .altair ≤ f) (indexable : s.RegistryIndexable)
     (ok : processRewardsAndPenalties config s = .ok t) {i : Nat} {v : Validator} {b : Gwei}
     (found : s.validators.data[i]? = some v)
     (ineligible : isEligibleValidator (getPreviousEpoch s) v = .ok false)
@@ -643,13 +643,13 @@ private theorem rewardsAltair_ineligible_balance {f : Fork}
     rcases List.mem_append.mp member with flag | last
     · obtain ⟨j, _, computed⟩ := mapM_ok_mem flagged _ flag
       obtain ⟨_, _, _, _, _, _, entries⟩ :=
-        getFlagIndexDeltas_getD (s.validators.bound early) computed
+        getFlagIndexDeltas_getD indexable computed
       obtain ⟨eligible, tested, empty, _⟩ := entries i inside
       rw [equal, ineligible, Except.ok.injEq] at tested
       exact empty tested.symm
     · obtain rfl := List.mem_singleton.mp last
-      obtain ⟨_, _, entries⟩ := getInactivityPenaltyDeltas_getD_of_altair altair
-        (s.validators.bound early) penalized
+      obtain ⟨_, _, entries⟩ := getInactivityPenaltyDeltas_getD_of_altair altair indexable
+        penalized
       obtain ⟨eligible, tested, reward, penalty, _⟩ := entries i inside
       rw [equal, ineligible, Except.ok.injEq] at tested
       exact ⟨reward, penalty (.inl tested.symm)⟩
@@ -680,12 +680,12 @@ private theorem rewardsAltair_ineligible_balance {f : Fork}
   exact value
 
 private theorem UnassignedEligibleBalance.rewardsAltair_balance {f : Fork}
-    {s t : BeaconState preset f} (altair : .altair ≤ f) (early : f < .glamsterdam)
+    {s t : BeaconState preset f} (altair : .altair ≤ f) (indexable : s.RegistryIndexable)
     (held : UnassignedEligibleBalance s)
     (ok : processRewardsAndPenalties config s = .ok t) {i : Nat} {v : Validator} {b : Gwei}
     (found : s.validators.data[i]? = some v) (pending : v.activationEpoch = FAR_FUTURE_EPOCH)
     (read : s.balances.data[i]? = some b) : t.balances.data[i]? = some b :=
-  rewardsAltair_ineligible_balance altair early ok found (held.ineligible found pending) read
+  rewardsAltair_ineligible_balance altair indexable ok found (held.ineligible found pending) read
 
 private theorem ScheduledFree.ineligible {f : Fork} {s : BeaconState preset f}
     (held : ScheduledFree s)
@@ -702,7 +702,7 @@ private theorem ScheduledFree.ineligible {f : Fork} {s : BeaconState preset f}
   simp [isEligibleValidator, inactive, unslashed, pure, Except.pure]
 
 private theorem ScheduledFree.rewardsAltair {f : Fork}
-    {s t : BeaconState preset f} (altair : .altair ≤ f) (early : f < .glamsterdam)
+    {s t : BeaconState preset f} (altair : .altair ≤ f) (indexable : s.RegistryIndexable)
     (held : ScheduledFree s)
     (ok : processRewardsAndPenalties config s = .ok t) : ScheduledFree t := by
   have same : t.validators.data = s.validators.data := by
@@ -712,19 +712,19 @@ private theorem ScheduledFree.rewardsAltair {f : Fork}
     (by simp only [getCurrentEpoch, slot, UInt64.le_refl])
     same _
   intro i v b found future assigned read low
-  exact ⟨b, rewardsAltair_ineligible_balance altair early ok found
+  exact ⟨b, rewardsAltair_ineligible_balance altair indexable ok found
     (held.ineligible found (UInt64.lt_iff_toNat_lt.mpr (by omega)) assigned) read, low⟩
 
 private theorem UnassignedEligibleBalance.rewardsAltair {f : Fork}
-    {s t : BeaconState preset f} (altair : .altair ≤ f) (early : f < .glamsterdam)
+    {s t : BeaconState preset f} (altair : .altair ≤ f) (indexable : s.RegistryIndexable)
     (held : UnassignedEligibleBalance s)
     (ok : processRewardsAndPenalties config s = .ok t) : UnassignedEligibleBalance t := by
   apply held.transfer (by rw [processRewardsAndPenalties_frame ok])
   intro i v b found pending read low
-  exact ⟨b, held.rewardsAltair_balance altair early ok found pending read, low⟩
+  exact ⟨b, held.rewardsAltair_balance altair indexable ok found pending read, low⟩
 
 private theorem preKeyCharge_rewardsAltair {f : Fork} {s t : BeaconState preset f}
-    (candidate : Nat → Bool) (altair : .altair ≤ f) (early : f < .glamsterdam)
+    (candidate : Nat → Bool) (altair : .altair ≤ f) (indexable : s.RegistryIndexable)
     (held : UnassignedEligibleBalance s)
     (ok : processRewardsAndPenalties config s = .ok t) :
     ∀ i, preKeyCharge candidate t i = preKeyCharge candidate s i := by
@@ -736,7 +736,7 @@ private theorem preKeyCharge_rewardsAltair {f : Fork} {s t : BeaconState preset 
   | some v =>
     by_cases pending : v.activationEpoch = FAR_FUTURE_EPOCH
     · obtain ⟨⟨b, read, _⟩, _⟩ := held i v found pending
-      have same := held.rewardsAltair_balance altair early ok found pending read
+      have same := held.rewardsAltair_balance altair indexable ok found pending read
       simp only [preKeyCharge, registry, found, read, same]
     · simp only [preKeyCharge, registry, found, Option.map_some, pending, ↓reduceIte]
 
@@ -768,7 +768,8 @@ private theorem rewardsPhase0_ineligible_balance {f : Fork}
       (computed : getAttestationComponentDeltas s attestations = .ok deltas) :
       deltas.2.getD i 0 = 0 := by
     obtain ⟨_, _, _, _, _, _, entries⟩ :=
-      getAttestationComponentDeltas_getD (s.validators.bound early) computed
+      getAttestationComponentDeltas_getD
+        (BeaconState.RegistryWithinLimit.indexable (s.validators.bound early)) computed
     obtain ⟨eligible, tested, empty, _⟩ := entries i inside
     rw [equal, ineligible, Except.ok.injEq] at tested
     exact (empty tested.symm).2
@@ -783,7 +784,7 @@ private theorem rewardsPhase0_ineligible_balance {f : Fork}
     exact component computed
   have inactivityZero : inactivity.2.getD i 0 = 0 := by
     obtain ⟨_, leak, _, quiet, leaking⟩ := getInactivityPenaltyDeltas_getD_of_lt_altair
-      before (s.validators.bound early) penalized
+      before (BeaconState.RegistryWithinLimit.indexable (s.validators.bound early)) penalized
     cases leak with
     | false => exact quiet rfl i
     | true =>
@@ -806,11 +807,11 @@ private theorem rewardsPhase0_ineligible_balance {f : Fork}
     omega
 
 private theorem UnassignedEligibleBalance.rewards {f : Fork}
-    {s t : BeaconState preset f} (early : f < .glamsterdam)
+    {s t : BeaconState preset f} (indexable : s.RegistryIndexable)
     (held : UnassignedEligibleBalance s)
     (ok : processRewardsAndPenalties config s = .ok t) : UnassignedEligibleBalance t := by
   by_cases altair : .altair ≤ f
-  · exact held.rewardsAltair altair early ok
+  · exact held.rewardsAltair altair indexable ok
   apply held.transfer (by rw [processRewardsAndPenalties_frame ok])
   intro i v b found pending read low
   obtain ⟨c, located, raised⟩ := rewardsPhase0_ineligible_balance (Nat.lt_of_not_le altair)
@@ -818,11 +819,11 @@ private theorem UnassignedEligibleBalance.rewards {f : Fork}
   exact ⟨c, located, UInt64.le_trans low raised⟩
 
 private theorem ScheduledFree.rewards {f : Fork}
-    {s t : BeaconState preset f} (early : f < .glamsterdam)
+    {s t : BeaconState preset f} (indexable : s.RegistryIndexable)
     (held : ScheduledFree s)
     (ok : processRewardsAndPenalties config s = .ok t) : ScheduledFree t := by
   by_cases altair : .altair ≤ f
-  · exact held.rewardsAltair altair early ok
+  · exact held.rewardsAltair altair indexable ok
   have same : t.validators.data = s.validators.data := by
     rw [processRewardsAndPenalties_frame ok]
   have slot : t.slot = s.slot := by rw [processRewardsAndPenalties_frame ok]
@@ -835,7 +836,7 @@ private theorem ScheduledFree.rewards {f : Fork}
   exact ⟨c, located, UInt64.le_trans low raised⟩
 
 private theorem slashings_unslashed_balance {f : Fork}
-    {s t : BeaconState preset f} (early : f < .glamsterdam)
+    {s t : BeaconState preset f} (indexable : s.RegistryIndexable)
     (ok : processSlashings s = .ok t) {i : Nat} {v : Validator} {b : Gwei}
     (found : s.validators.data[i]? = some v) (unslashed : v.slashed = false)
     (read : s.balances.data[i]? = some b) : t.balances.data[i]? = some b := by
@@ -844,7 +845,7 @@ private theorem slashings_unslashed_balance {f : Fork}
     simp [SlashingPenaltyDue, unslashed] at due
   by_cases electra : .pectra ≤ f
   · obtain ⟨_, _, _, _, balances⟩ := processSlashings_balances_of_electra electra
-      (s.validators.bound early) ok
+      indexable ok
     obtain ⟨w, located, value⟩ := (balances i).1 (Array.getElem?_eq_some_iff.mp found).1
     obtain rfl := Option.some.inj (found.symm.trans located)
     simpa [read, notDue] using value
@@ -855,15 +856,15 @@ private theorem slashings_unslashed_balance {f : Fork}
     simpa [read, notDue] using value
 
 private theorem UnassignedEligibleBalance.slashings {f : Fork}
-    {s t : BeaconState preset f} (early : f < .glamsterdam)
+    {s t : BeaconState preset f} (indexable : s.RegistryIndexable)
     (held : UnassignedEligibleBalance s) (ok : processSlashings s = .ok t) :
     UnassignedEligibleBalance t := by
   apply held.transfer (by rw [processSlashings_frame ok])
   intro i v b found pending read low
-  exact ⟨b, slashings_unslashed_balance early ok found (held i v found pending).2.2 read, low⟩
+  exact ⟨b, slashings_unslashed_balance indexable ok found (held i v found pending).2.2 read, low⟩
 
 private theorem ScheduledFree.slashings {f : Fork}
-    {s t : BeaconState preset f} (early : f < .glamsterdam)
+    {s t : BeaconState preset f} (indexable : s.RegistryIndexable)
     (held : ScheduledFree s) (ok : processSlashings s = .ok t) :
     ScheduledFree t := by
   have same : t.validators.data = s.validators.data := by rw [processSlashings_frame ok]
@@ -871,7 +872,7 @@ private theorem ScheduledFree.slashings {f : Fork}
   apply held.transfer (t := t)
     (by simp only [getCurrentEpoch, slot, UInt64.le_refl]) same _
   intro i v b found future assigned read low
-  exact ⟨b, slashings_unslashed_balance early ok found
+  exact ⟨b, slashings_unslashed_balance indexable ok found
     (held i v found (by omega) assigned).2.2 read, low⟩
 
 private theorem attestation_balance_not_lowered {f : Fork}
@@ -3826,7 +3827,7 @@ private theorem epoch_schedule_step {f : Fork} {s a b : BeaconState preset f}
 
 private theorem preKeyCharge_epochEdge {f : Fork} {a b : BeaconState preset f} {k : EpochStage}
     (edge : EpochStage.Edge config checks k a b) (other : k ≠ .pendingDeposits)
-    (electra : .pectra ≤ f) (early : f < .glamsterdam)
+    (electra : .pectra ≤ f) (indexable : a.RegistryIndexable)
     (activation : preset.MAX_EFFECTIVE_BALANCE ≤ preset.MIN_ACTIVATION_BALANCE)
     (held : UnassignedEligibleBalance a) (targets : AssignedTargets a)
     (finite : a.finalizedCheckpoint.epoch < FAR_FUTURE_EPOCH)
@@ -3837,7 +3838,7 @@ private theorem preKeyCharge_epochEdge {f : Fork} {a b : BeaconState preset f} {
   case effectiveBalances => exact (CapStep.effective (config := config) edge).2.2.2.1 candidate
   case rewards =>
     exact fun i => Nat.le_of_eq (preKeyCharge_rewardsAltair candidate
-      (Nat.le_trans (by decide) electra) early held edge i)
+      (Nat.le_trans (by decide) electra) indexable held edge i)
   case slashings => exact preKeyCharge_slashings candidate edge
   case pendingDeposits => exact (other rfl).elim
   case pendingConsolidations =>
@@ -4046,10 +4047,12 @@ private theorem CapStep.epoch_of {f : Fork} {s t : BeaconState preset f}
           simpa only [BalancesMatch, validators, balances] using (id : BalancesMatch a → _)
         · exact (EpochStage.Edge.frame edge justification).balancesMatch
       · intro early activation aligned caps matched targets held
+        have indexable : a.RegistryIndexable :=
+          BeaconState.RegistryWithinLimit.indexable (a.validators.bound early)
         cases k
         case registry => exact (CapStepR.registry edge).2.1 activation held
-        case rewards => exact held.rewards early edge
-        case slashings => exact held.slashings early edge
+        case rewards => exact held.rewards indexable edge
+        case slashings => exact held.slashings indexable edge
         case effectiveBalances =>
           exact (CapStep.effective (config := config) edge).2.1 aligned caps held
         case pendingDeposits | pendingConsolidations =>
@@ -4123,6 +4126,8 @@ private theorem CapStepR.epoch {f : Fork} {s t : BeaconState preset f}
       · have input : ScheduledFree a := by
           simpa only [List.mem_cons, before, or_true, ↓reduceIte, Nat.add_zero,
             getCurrentEpoch, slot] using reserve
+        have indexable : a.RegistryIndexable :=
+          BeaconState.RegistryWithinLimit.indexable (a.validators.bound early)
         have output : ScheduledFree b := by
           cases k
           case registry =>
@@ -4131,9 +4136,9 @@ private theorem CapStepR.epoch {f : Fork} {s t : BeaconState preset f}
               (funded early activation aligned.1
                 caps valid.balancesMatch targets.old unassigned) input
           case rewards =>
-            exact input.rewards early edge
+            exact input.rewards indexable edge
           case slashings =>
-            exact input.slashings early edge
+            exact input.slashings indexable edge
           case effectiveBalances =>
             simp only [EpochStage.epochStages, EpochStage.prefixStages,
               EpochStage.middleStages, EpochStage.tailStages, List.cons_append,
@@ -5086,7 +5091,9 @@ private theorem preKeyCharge_epoch {f : Fork} {s t : BeaconState preset f}
         have paid' : total b ≤ total a + cap := by
           simpa only [total, cap, Nat.add_assoc] using paid
         omega
-      · have keywise := preKeyCharge_epochEdge edge pending electra early activation
+      · have indexable : a.RegistryIndexable :=
+          BeaconState.RegistryWithinLimit.indexable (a.validators.bound early)
+        have keywise := preKeyCharge_epochEdge edge pending electra indexable activation
           (funded early activation aligned.1 minimum valid.balancesMatch targets held)
           (previous.targets early targets) (UInt64.lt_of_le_of_lt checkpoint finite)
           candidate

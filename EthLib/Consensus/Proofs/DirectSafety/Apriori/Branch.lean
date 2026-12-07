@@ -1149,7 +1149,7 @@ That stake is read at an earlier state `u`.
 
 The pass must keep the activity of `u` at that epoch, and its effective balances. -/
 private theorem participating_le_reference {f h : Fork} {u : BeaconState preset f}
-    {pass : BeaconState preset h} (early : f < .glamsterdam) (altair : .altair ≤ h)
+    {pass : BeaconState preset h} (altair : .altair ≤ h)
     -- Each participant is active at `t - 1`.
     --
     -- Its effective balance has not changed since the earlier state `u`.
@@ -1177,24 +1177,21 @@ private theorem participating_le_reference {f h : Fork} {u : BeaconState preset 
   calc Models.stake (fun i => balanceAt pass i.toNat) participating.toFinset
       = ∑ i ∈ participating.toFinset, effectiveAt ⟨f, u⟩ i.toNat := by
         refine Finset.sum_congr rfl fun i member => ?_
-        obtain ⟨v, found, _⟩ := (mem_getActiveValidatorIndices (u.validators.bound early)).mp
-          (List.mem_toFinset.mp (among i member))
-        exact effective i.toNat (Array.getElem?_eq_some_iff.mp found).1
+        exact effective i.toNat
+          (lt_size_of_mem_getActiveValidatorIndices (List.mem_toFinset.mp (among i member)))
     _ ≤ _ := Finset.sum_le_sum_of_subset among
 
 /-- The effective balances of the active validators of a state sum to at most its funded stake.
 
 The keys of the registry must be distinct. -/
 theorem activeEffective_le_funded (x : ForkedBeaconState preset)
-    (early : x.fork < .glamsterdam) (unique : PubkeysDistinct x.state) :
+    (indexable : x.state.RegistryIndexable) (unique : PubkeysDistinct x.state) :
     ∑ i ∈ (getActiveValidatorIndices x.state (getCurrentEpoch x.state)).toFinset,
       effectiveAt x i.toNat ≤ fundedStake x := by
   have inside : ∀ i ∈ getActiveValidatorIndices x.state (getCurrentEpoch x.state),
-      i.toNat < x.state.validators.data.size := fun i member => by
-    obtain ⟨v, found, _⟩ := (mem_getActiveValidatorIndices (x.state.validators.bound early)).mp
-      member
-    exact (Array.getElem?_eq_some_iff.mp found).1
-  have bound := funding_active_le x early unique
+      i.toNat < x.state.validators.data.size := fun _ member =>
+    lt_size_of_mem_getActiveValidatorIndices member
+  have bound := funding_active_le x indexable unique
   rw [activeKeys, keys_weight _ _ unique inside] at bound
   exact bound
 
@@ -1309,7 +1306,9 @@ theorem previousStake_le_ceiling {g z w : ForkedBeaconState preset}
   have active :
       ∑ i ∈ (getActiveValidatorIndices run.epoched (getCurrentEpoch run.epoched)).toFinset,
         effectiveAt ⟨z.fork, run.epoched⟩ i.toNat ≤ fundedStake ⟨z.fork, run.epoched⟩ :=
-    activeEffective_le_funded ⟨z.fork, run.epoched⟩ zEarly unique
+    activeEffective_le_funded ⟨z.fork, run.epoched⟩ (processEpoch_registryIndexable
+      (by rw [cachedZEq]; exact (run_justified_separated shared genesis).1.registryIndexable)
+      epochOk) unique
   -- The epoch transition raises the funding by one epoch of churn and its credits.
   have holds := (run_justified_separated shared genesis).1
   obtain ⟨middle, -, epochEvents, epochReplay, -⟩ :=
@@ -1338,8 +1337,8 @@ It is the effective stake at the start `r` of the run of the keys active at its 
 The pass follows the stages of the next slot from `s` before the rewards. -/
 theorem participating_le_previous {r s : ForkedBeaconState preset}
     (inner : Run config checks r s) (same : getCurrentEpoch s.state = getCurrentEpoch r.state)
-    (electra : .pectra ≤ r.fork) (early : s.fork < .glamsterdam)
-    {cached just pass : BeaconState preset s.fork} (cachedOk : processSlot s.state = .ok cached)
+    (electra : .pectra ≤ r.fork) {cached just pass : BeaconState preset s.fork}
+    (cachedOk : processSlot s.state = .ok cached)
     (justified : EpochStage.Edge config checks .justification cached just)
     (scored : EpochStage.Edge config checks .inactivity just pass) (altair : .altair ≤ s.fork)
     {flag : UInt64} {participating : List ValidatorIndex} {balance : Gwei}
@@ -1349,8 +1348,6 @@ theorem participating_le_previous {r s : ForkedBeaconState preset}
     balance.toNat ≤ max preset.EFFECTIVE_BALANCE_INCREMENT.toNat
       (∑ i ∈ (getActiveValidatorIndices r.state (getPreviousEpoch r.state)).toFinset,
         effectiveAt r i.toNat) := by
-  have rEarly : r.fork < .glamsterdam :=
-    Nat.lt_of_le_of_lt (fork_le_of_chainSteps inner.chainSteps) early
   obtain ⟨activeKept, effectiveKept, passEpoch⟩ := pass_kept inner electra same cachedOk
     justified scored
   have previous : getPreviousEpoch pass = getPreviousEpoch r.state := by
@@ -1359,7 +1356,7 @@ theorem participating_le_previous {r s : ForkedBeaconState preset}
   have kept : ActiveKept (getPreviousEpoch pass) r.state pass :=
     activeKept.mono (UInt64.le_trans (passEpoch ▸ getPreviousEpoch_le pass)
       (getCurrentEpoch_le_activityFixedEpoch _))
-  have bound := participating_le_reference rEarly altair kept effectiveKept flagged weighed
+  have bound := participating_le_reference altair kept effectiveKept flagged weighed
   rw [previous] at bound
   exact bound
 
@@ -1369,13 +1366,12 @@ It is the funded stake of `x` and the stake at `x` of the keys active only at th
 
 The keys of the registry must be distinct. -/
 theorem previousStake_le_start (x : ForkedBeaconState preset)
-    (xEarly : x.fork < .glamsterdam) (unique : PubkeysDistinct x.state) :
+    (indexable : x.state.RegistryIndexable) (unique : PubkeysDistinct x.state) :
     -- For `t = 0`, `u` is the start `x` of the branch.
     --
     -- The keys active at the epoch before `x` but not at `x` are then counted by their stake there.
     ∑ i ∈ (getActiveValidatorIndices x.state (getPreviousEpoch x.state)).toFinset,
       effectiveAt x i.toNat ≤ fundedStake x + previousOnlyStake x := by
-  have within := x.state.validators.bound xEarly
   -- Split the keys of the previous epoch by whether they are still active at `x`.
   set current := (getActiveValidatorIndices x.state (getCurrentEpoch x.state)).toFinset
   set before := (getActiveValidatorIndices x.state (getPreviousEpoch x.state)).toFinset
@@ -1384,7 +1380,7 @@ theorem previousStake_le_start (x : ForkedBeaconState preset)
       ∑ i ∈ current, effectiveAt x i.toNat :=
     Finset.sum_le_sum_of_subset fun i member => (Finset.mem_filter.mp member).2
   have funded : ∑ i ∈ current, effectiveAt x i.toNat ≤ fundedStake x :=
-    activeEffective_le_funded x xEarly unique
+    activeEffective_le_funded x indexable unique
   -- The others are the keys active only at the previous epoch.
   have leaving : ∑ i ∈ before.filter (· ∉ current), effectiveAt x i.toNat ≤
       previousOnlyStake x := by
@@ -1409,17 +1405,18 @@ theorem previousStake_le_start (x : ForkedBeaconState preset)
       exact UInt64.toNat_inj.mp eq
     · intro i member
       obtain ⟨j, chosen, rfl⟩ := Finset.mem_image.mp member
-      obtain ⟨v, found, _⟩ := (mem_getActiveValidatorIndices within).mp
+      obtain ⟨v, found, _⟩ := (mem_getActiveValidatorIndices_of_indexable indexable).mp
         (List.mem_toFinset.mp (Finset.mem_filter.mp chosen).1)
       exact Finset.mem_range.mpr (Array.getElem?_eq_some_iff.mp found).1
     · intro i member
       obtain ⟨inPrevious, notCurrent⟩ := Finset.mem_filter.mp member
-      obtain ⟨v, found, activePrevious⟩ := (mem_getActiveValidatorIndices within).mp
+      obtain ⟨v, found, activePrevious⟩ := (mem_getActiveValidatorIndices_of_indexable indexable).mp
         (List.mem_toFinset.mp inPrevious)
       have inactive : isActiveValidator v (getCurrentEpoch x.state) = false := by
         by_contra activeNow
-        exact notCurrent (List.mem_toFinset.mpr ((mem_getActiveValidatorIndices within).mpr
-          ⟨v, found, by simpa using activeNow⟩))
+        exact notCurrent (List.mem_toFinset.mpr
+          ((mem_getActiveValidatorIndices_of_indexable indexable).mpr
+            ⟨v, found, by simpa using activeNow⟩))
       simp [weight, found, effectiveAt, activePrevious, inactive]
     · intro _ _ _
       exact Nat.zero_le _

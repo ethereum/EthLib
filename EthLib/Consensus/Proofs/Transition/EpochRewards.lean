@@ -522,10 +522,10 @@ theorem mem_getEligibleValidatorIndices_of_active {eligible : List ValidatorInde
 
 It earns nothing for the flag in a leak.
 
-That needs a registry within its limit. -/
+That needs each position of the registry to fit 64 bits. -/
 theorem getFlagIndexDeltas_reward {altair : .altair ≤ fork}
     {flagIndex : Fin PARTICIPATION_FLAG_WEIGHTS.length} {rewards penalties : Array Gwei}
-    (within : state.RegistryWithinLimit)
+    (indexable : state.RegistryIndexable)
     (computed : getFlagIndexDeltas state altair flagIndex = .ok (rewards, penalties))
     {participating : List ValidatorIndex}
     (flagged : getUnslashedParticipatingIndices state altair flagIndex.val.toUInt64
@@ -550,7 +550,8 @@ theorem getFlagIndexDeltas_reward {altair : .altair ≤ fork}
   obtain rfl : sum = total := Except.ok.inj (summed.symm.trans active)
   -- The validator is active in the previous epoch, so the fold reaches it once.
   obtain ⟨activeBefore, -, -⟩ := mem_getUnslashedParticipatingIndices flagged index present
-  obtain ⟨validator, read, isActive⟩ := (mem_getActiveValidatorIndices within).mp activeBefore
+  obtain ⟨validator, read, isActive⟩ :=
+    (mem_getActiveValidatorIndices_of_indexable indexable).mp activeBefore
   have inside : index.toNat < state.validators.data.size := (Array.getElem?_eq_some_iff.mp read).1
   have sorted := getEligibleValidatorIndices_sorted listed
   obtain ⟨first, last, rfl⟩ :=
@@ -1017,10 +1018,10 @@ private theorem sum_map_mul_le {n scale factor divisor : Nat} {f g : Nat → Nat
 
 In all they are at most the weight of the flag in the base reward per increment.
 
-That needs a registry within its limit. -/
+That needs each position of the registry to fit 64 bits. -/
 theorem getFlagIndexDeltas_rewards_le {altair : .altair ≤ fork}
     {flagIndex : Fin PARTICIPATION_FLAG_WEIGHTS.length} {rewards penalties : Array Gwei}
-    (within : state.RegistryWithinLimit)
+    (indexable : state.RegistryIndexable)
     (computed : getFlagIndexDeltas state altair flagIndex = .ok (rewards, penalties))
     {participating : List ValidatorIndex}
     (flagged : getUnslashedParticipatingIndices state altair flagIndex.val.toUInt64
@@ -1054,7 +1055,7 @@ theorem getFlagIndexDeltas_rewards_le {altair : .altair ≤ fork}
     by_cases present : ∃ participant ∈ participating, participant.toNat = j
     · obtain ⟨participant, member, rfl⟩ := present
       obtain ⟨base, leak, based, -, reward⟩ :=
-        getFlagIndexDeltas_reward within computed flagged weighed active member
+        getFlagIndexDeltas_reward indexable computed flagged weighed active member
       obtain ⟨validator, found, value⟩ := getBaseReward_eq_mul_of_altair altair per based
       have mark :
           ((markIndices state.validators.data.size participating)[participant.toNat]?).getD false =
@@ -1168,10 +1169,10 @@ private theorem DeltasRaise.foldlM_applyAllDeltas_le {measure : BeaconState pres
 
 Each bound is the weight of its flag in the base reward per increment.
 
-That needs a registry within its limit. -/
+That needs each position of the registry to fit 64 bits. -/
 theorem processRewardsAndPenalties_measure_le {config : Config}
     {measure : BeaconState preset fork → Nat} (raise : DeltasRaise measure)
-    (altair : .altair ≤ fork) (within : state.RegistryWithinLimit)
+    (altair : .altair ≤ fork) (indexable : state.RegistryIndexable)
     (computed : processRewardsAndPenalties config state = .ok after)
     {total perIncrement : Gwei} (active : getTotalActiveBalance state = .ok total)
     (per : getBaseRewardPerIncrement preset total = .ok perIncrement)
@@ -1216,7 +1217,7 @@ theorem processRewardsAndPenalties_measure_le {config : Config}
     refine sum_map_le_sum_map_of_mapM_ok ?_ flagged
     rintro flagIndex ⟨rewards, penalties⟩ step
     obtain ⟨indices, listed, weighs⟩ := weighed flagIndex
-    exact getFlagIndexDeltas_rewards_le within step listed weighs active per
+    exact getFlagIndexDeltas_rewards_le indexable step listed weighs active per
   have scaled := Nat.mul_le_mul_right
     (total.toNat / preset.EFFECTIVE_BALANCE_INCREMENT.toNat * WEIGHT_DENOMINATOR.toNat) raised
   rw [Nat.add_mul, ← sum_map_mul_right _ _ flagDeltas] at scaled
@@ -1226,9 +1227,9 @@ theorem processRewardsAndPenalties_measure_le {config : Config}
 
 Each bound is the weight of its flag in the base reward per increment.
 
-That needs a registry within its limit. -/
+That needs each position of the registry to fit 64 bits. -/
 theorem processRewardsAndPenalties_balanceSum_le {config : Config}
-    (altair : .altair ≤ fork) (within : state.RegistryWithinLimit)
+    (altair : .altair ≤ fork) (indexable : state.RegistryIndexable)
     (computed : processRewardsAndPenalties config state = .ok after)
     {total perIncrement : Gwei} (active : getTotalActiveBalance state = .ok total)
     (per : getBaseRewardPerIncrement preset total = .ok perIncrement)
@@ -1249,8 +1250,8 @@ theorem processRewardsAndPenalties_balanceSum_le {config : Config}
           PARTICIPATION_FLAG_WEIGHTS[flagIndex].toNat * perIncrement.toNat *
             ((participatingBalance flagIndex).toNat /
               preset.EFFECTIVE_BALANCE_INCREMENT.toNat) ^ 2).sum :=
-  processRewardsAndPenalties_measure_le deltasRaise_balanceSum altair within computed active per
-    weighed
+  processRewardsAndPenalties_measure_le deltasRaise_balanceSum altair indexable computed active
+    per weighed
 
 /-- The weights of the three flags add up to 54. -/
 private theorem sum_flag_weights :
@@ -1266,10 +1267,10 @@ Then the step raises such a measure by at most 54/64 of the base reward per incr
 
 It counts once for each active increment.
 
-That needs a registry within its limit, and an increment above zero. -/
+That needs each position of the registry to fit 64 bits, and an increment above zero. -/
 theorem processRewardsAndPenalties_measure_le_of_participating_le {config : Config}
     {measure : BeaconState preset fork → Nat} (raise : DeltasRaise measure)
-    (altair : .altair ≤ fork) (within : state.RegistryWithinLimit)
+    (altair : .altair ≤ fork) (indexable : state.RegistryIndexable)
     (computed : processRewardsAndPenalties config state = .ok after)
     {total perIncrement : Gwei} (active : getTotalActiveBalance state = .ok total)
     (per : getBaseRewardPerIncrement preset total = .ok perIncrement)
@@ -1283,7 +1284,7 @@ theorem processRewardsAndPenalties_measure_le_of_participating_le {config : Conf
     measure after ≤ measure state +
       total.toNat / preset.EFFECTIVE_BALANCE_INCREMENT.toNat * perIncrement.toNat * 54 / 64 := by
   have bound :=
-    processRewardsAndPenalties_measure_le raise altair within computed active per weighed
+    processRewardsAndPenalties_measure_le raise altair indexable computed active per weighed
   have denominator : WEIGHT_DENOMINATOR.toNat = 64 := by decide
   rw [denominator] at bound
   have positive : 0 < total.toNat / preset.EFFECTIVE_BALANCE_INCREMENT.toNat :=
@@ -1328,9 +1329,9 @@ Then the step raises the sum of the balances by at most 54/64 of the base reward
 
 It counts once for each active increment.
 
-That needs a registry within its limit, and an increment above zero. -/
+That needs each position of the registry to fit 64 bits, and an increment above zero. -/
 theorem processRewardsAndPenalties_balanceSum_le_of_participating_le {config : Config}
-    (altair : .altair ≤ fork) (within : state.RegistryWithinLimit)
+    (altair : .altair ≤ fork) (indexable : state.RegistryIndexable)
     (computed : processRewardsAndPenalties config state = .ok after)
     {total perIncrement : Gwei} (active : getTotalActiveBalance state = .ok total)
     (per : getBaseRewardPerIncrement preset total = .ok perIncrement)
@@ -1343,7 +1344,7 @@ theorem processRewardsAndPenalties_balanceSum_le_of_participating_le {config : C
     (increment : 0 < preset.EFFECTIVE_BALANCE_INCREMENT.toNat) :
     balanceSum after ≤ balanceSum state +
       total.toNat / preset.EFFECTIVE_BALANCE_INCREMENT.toNat * perIncrement.toNat * 54 / 64 :=
-  processRewardsAndPenalties_measure_le_of_participating_le deltasRaise_balanceSum altair within
-    computed active per weighed kept increment
+  processRewardsAndPenalties_measure_le_of_participating_le deltasRaise_balanceSum altair
+    indexable computed active per weighed kept increment
 
 end EthLib.Consensus

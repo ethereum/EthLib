@@ -3421,12 +3421,11 @@ The keys of the registry must be distinct, so each active key weighs its own val
 
 That validator is active, and the funded stake counts it at its effective balance or more. -/
 theorem funding_active_le (x : ForkedBeaconState preset)
-    (early : x.fork < .glamsterdam) (unique : PubkeysDistinct x.state) :
+    (indexable : x.state.RegistryIndexable) (unique : PubkeysDistinct x.state) :
     Models.stake (effectiveWeight x.state) (activeKeys x.state) ≤ fundedStake x := by
-  have within : x.state.RegistryWithinLimit := x.state.validators.bound early
   have foundActive {i : ValidatorIndex}
       (member : i ∈ getActiveValidatorIndices x.state (getCurrentEpoch x.state)) :=
-    (mem_getActiveValidatorIndices within).mp member
+    (mem_getActiveValidatorIndices_of_indexable indexable).mp member
   have inside : ∀ i ∈ getActiveValidatorIndices x.state (getCurrentEpoch x.state),
       i.toNat < x.state.validators.data.size := by
     intro i member
@@ -5185,7 +5184,8 @@ theorem funding_window_of_steps {x y : ForkedBeaconState preset}
       simpa using stepBound pre step early added ok)
   rw [show ∀ l : List (BalanceEvent preset), (l.map fun _ => 0).sum = 0 by simp,
     Nat.add_zero] at bound
-  have active := funding_active_le y early unique
+  have active := funding_active_le y
+    (BeaconState.RegistryWithinLimit.indexable (y.state.validators.bound early)) unique
   have count : (getCurrentEpoch y.state).toNat - (getCurrentEpoch x.state).toNat ≤
       driftHorizon x high := by unfold driftHorizon; omega
   have larger := Nat.mul_le_mul_right

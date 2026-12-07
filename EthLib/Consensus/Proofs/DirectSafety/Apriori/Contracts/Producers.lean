@@ -95,10 +95,10 @@ theorem funded_le_ceiling_initial {x : ForkedBeaconState preset} {high : Nat}
   omega
 private theorem reference_le_ceiling_initial
     (shared : Run config checks g x)
-    (genesis : Genesis (config := config) (checks := checks) g)
-    (early : x.fork < .glamsterdam) (electra : .pectra ≤ x.fork) :
+    (genesis : Genesis (config := config) (checks := checks) g) (electra : .pectra ≤ x.fork) :
     referenceStake x ≤ stakeCeilingAt config x high 0 :=
-  (funding_active_le x early (shared.pubkeysDistinct genesis)).trans
+  (funding_active_le x (run_justified_separated shared genesis).1.registryIndexable
+    (shared.pubkeysDistinct genesis)).trans
     (funded_le_ceiling_initial electra)
 theorem floor_le_initial (x : ForkedBeaconState preset) (high t : Nat) :
     stakeFloorAt config x high t ≤ stakeFloorAt config x high 0 := by
@@ -108,19 +108,18 @@ theorem floor_le_initial (x : ForkedBeaconState preset) (high t : Nat) :
     exact (Nat.sub_le _ _).trans ((Nat.sub_le _ _).trans ih)
 theorem floor_le_ceiling
     (shared : Run config checks g x)
-    (genesis : Genesis (config := config) (checks := checks) g)
-    (early : x.fork < .glamsterdam) (electra : .pectra ≤ x.fork) (t : Nat) :
+    (genesis : Genesis (config := config) (checks := checks) g) (electra : .pectra ≤ x.fork)
+    (t : Nat) :
     stakeFloorAt config x high t ≤ stakeCeilingAt config x high t :=
   (floor_le_initial x high t).trans ((floor_initial_le_reference x high).trans
-    ((reference_le_ceiling_initial shared genesis early electra).trans
+    ((reference_le_ceiling_initial shared genesis electra).trans
       (ceilingAt_mono electra high (Nat.zero_le t))))
 theorem total_same_epoch {x y : ForkedBeaconState preset}
     (tail : Run config checks x y) (_electra : .pectra ≤ x.fork)
-    (early : y.fork < .glamsterdam)
+    (indexable : x.state.RegistryIndexable)
     (same : getCurrentEpoch y.state = getCurrentEpoch x.state) {total : Gwei}
     (computed : getTotalActiveBalance y.state = .ok total) :
     getTotalActiveBalance x.state = .ok total := by
-  have startEarly := Nat.lt_of_le_of_lt (fork_le_of_chainSteps tail.chainSteps) early
   have inside : ∀ i ∈ getActiveValidatorIndices x.state (getCurrentEpoch x.state),
       i.toNat < x.state.validators.data.size := fun i member =>
     lt_size_of_mem_getActiveValidatorIndices member
@@ -138,7 +137,7 @@ theorem total_same_epoch {x y : ForkedBeaconState preset}
     (∑ i ∈ (getActiveValidatorIndices x.state (getCurrentEpoch x.state)).toFinset,
       effectiveAt y i.toNat) at totalValue
   rw [equal] at totalValue
-  obtain ⟨initial, initialOk, initialValue⟩ := totalActive_exists (s := x.state) startEarly
+  obtain ⟨initial, initialOk, initialValue⟩ := totalActive_exists (s := x.state) indexable
     ((Nat.le_max_right _ _).trans_lt (totalValue ▸ UInt64.toNat_lt total))
   have values : total.toNat = initial.toNat := totalValue.trans initialValue.symm
   have amounts : total = initial := UInt64.toNat_inj.mp values
@@ -148,7 +147,6 @@ theorem increment_le_reference
     (shared : Run config checks g x)
     (genesis : Genesis (config := config) (checks := checks) g)
     (aligned : MaxEffectiveBalancesAligned preset)
-    (early : x.fork < .glamsterdam)
     (guard : aprioriGuardAt config x high) :
     preset.EFFECTIVE_BALANCE_INCREMENT.toNat ≤ referenceStake x := by
   have positiveFloor : 0 < stakeFloorAt config x high 0 := by
@@ -169,8 +167,8 @@ theorem increment_le_reference
     rw [value]
     apply Finset.dvd_sum
     intro i member
-    obtain ⟨v, found, _⟩ := (mem_getActiveValidatorIndices (x.state.validators.bound early)).mp
-      (List.mem_toFinset.mp member)
+    obtain ⟨v, found, _⟩ := (mem_getActiveValidatorIndices_of_indexable
+      (run_justified_separated shared genesis).1.registryIndexable).mp (List.mem_toFinset.mp member)
     have whole := reachable_effective_alignment shared genesis aligned v
       (Array.mem_toList_iff.mpr (Array.mem_of_getElem? found))
     simpa only [effectiveAt, found, Option.map_some, Option.getD_some] using
@@ -180,12 +178,11 @@ theorem increment_le_reference
 theorem ceiling_unit_of_guard
     (shared : Run config checks g x)
     (genesis : Genesis (config := config) (checks := checks) g)
-    (aligned : MaxEffectiveBalancesAligned preset)
-    (early : x.fork < .glamsterdam) (electra : .pectra ≤ x.fork)
+    (aligned : MaxEffectiveBalancesAligned preset) (electra : .pectra ≤ x.fork)
     (guard : aprioriGuardAt config x high) :
     preset.EFFECTIVE_BALANCE_INCREMENT.toNat ≤ stakeCeilingAt config x high 0 :=
-  (increment_le_reference shared genesis aligned early guard).trans
-    (reference_le_ceiling_initial shared genesis early electra)
+  (increment_le_reference shared genesis aligned guard).trans
+    (reference_le_ceiling_initial shared genesis electra)
 def retainedFundingPotential {fork : Fork} (x : ForkedBeaconState preset)
     (s : BeaconState preset fork) (queue : List PendingConsolidation) (cutoff : Epoch) : Nat :=
   ∑ i ∈ Finset.range s.validators.data.size,
@@ -436,8 +433,6 @@ theorem NewCohortCuts.debit_budget_of_penaltyProducer
         ((parts i).map (floorPartialDebit (UInt64.ofNat i))).sum) + startSlack x +
         windowPenalties (config := config) x high (driftHorizon x high + 1) +
             roundingBudget (config := config) x high := by
-  have early := supported.2.2.2.2.1
-  have startEarly := Nat.lt_of_le_of_lt (fork_le_of_chainSteps tail.chainSteps) early
   have included (i : Nat) : parts i <+: events := by
     have replay := replayed
     rw [← ledger.split i] at replay
@@ -445,7 +440,9 @@ theorem NewCohortCuts.debit_budget_of_penaltyProducer
       (ledger.headRun i).balanceEvents_prefix (ledger.suffix i) high events replay
     have same := Except.ok.inj ((reads i).symm.trans read)
     simpa only [same] using initial
-  have bounds := cohort.slack_penalty_bounds startEarly parts events (fun i _ => included i)
+  have bounds := cohort.slack_penalty_bounds
+    (run_justified_separated shared supported.1).1.registryIndexable parts events
+    (fun i _ => included i)
   have numeric := producer shared tail high supported twoSlots events replayed
   have horizon : ix x y + 1 ≤ driftHorizon x high + 1 := by
     have endpoint := supported.2.2.2.2.2.1
@@ -500,8 +497,6 @@ private theorem NewCohortCuts.allocation_of_replay
         ((parts i).map (floorPartialDebit (UInt64.ofNat i))).sum) := by
   dsimp only
   intro stopped retained selected
-  have early := supported.2.2.2.2.1
-  have startEarly := Nat.lt_of_le_of_lt (fork_le_of_chainSteps tail.chainSteps) early
   have included (i : Nat) : parts i <+: events := by
     have replay := replayed
     rw [← ledger.split i] at replay
@@ -509,7 +504,9 @@ private theorem NewCohortCuts.allocation_of_replay
       (ledger.headRun i).balanceEvents_prefix (ledger.suffix i) high events replay
     have same := Except.ok.inj ((reads i).symm.trans read)
     simpa only [same] using initial
-  have bounds := cohort.slack_penalty_bounds startEarly parts events (fun i _ => included i)
+  have bounds := cohort.slack_penalty_bounds
+    (run_justified_separated shared supported.1).1.registryIndexable parts events
+    (fun i _ => included i)
   have numeric := producer shared tail high supported twoSlots events replayed
   have horizon : ix x y + 1 ≤ driftHorizon x high + 1 := by
     have endpoint := supported.2.2.2.2.2.1
@@ -721,7 +718,7 @@ private theorem penaltyParts_le {first sync factor weight root : Nat}
 /-- The penalties of one rewards pass and the sync debits of its epoch fit `lambda_t`. -/
 theorem epoch_penalty_envelope
     {fork : Fork} {state : BeaconState preset fork} {total : Gwei} {x : ForkedBeaconState preset}
-    {high t : Nat} (altair : .altair ≤ fork) (within : state.RegistryWithinLimit)
+    {high t : Nat} (altair : .altair ≤ fork) (indexable : state.RegistryIndexable)
     {rewarded : BalanceReplay preset fork}
     -- The pass is replayed from `state`, after the update of the scores, over a set `S` of keys.
     (replayed : replayRewards (config := config) (state, []) = .ok rewarded)
@@ -747,7 +744,7 @@ theorem epoch_penalty_envelope
       epochPenalty preset config (startInactivityScore config x)
         (stakeCeilingAt config x high t + slashedUnwithdrawnStake x) (stakeFloorAt config x high t)
             t := by
-  have bound := passPenalties_le altair within replayed active S inside scores
+  have bound := passPenalties_le altair indexable replayed active S inside scores
   generalize stakeCeilingAt config x high t + slashedUnwithdrawnStake x = cap at *
   generalize stakeFloorAt config x high t = lower at *
   have rootPositive : 0 < lower.sqrt := Nat.sqrt_pos.mpr positive

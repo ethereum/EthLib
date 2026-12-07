@@ -68,7 +68,7 @@ private def DepartureCoverage {f h : Fork} (s : BeaconState preset f) (t : Beaco
 /-- Accessor-level matching covers every existing index in a pre-Gloas registry. -/
 private theorem DepartureCoverage.of_accessor {f h : Fork} {s : BeaconState preset f}
     {t : BeaconState preset h} {calls : List (IndexedDepartureCall preset config)}
-    (early : f < .glamsterdam)
+    (indexable : s.RegistryIndexable)
     (covered : ∀ other old next, getValidator s other = .ok old →
       getValidator t other = .ok next → old.exitEpoch = FAR_FUTURE_EPOCH →
       next.exitEpoch ≠ FAR_FUTURE_EPOCH → ∃ called ∈ calls,
@@ -76,8 +76,7 @@ private theorem DepartureCoverage.of_accessor {f h : Fork} {s : BeaconState pres
           called.call.amount = old.effectiveBalance) : DepartureCoverage s t calls := by
   intro i old next before after unset assigned
   have inside := (Array.getElem?_eq_some_iff.mp before).1
-  have small : i < 2 ^ 64 := Nat.lt_trans inside
-    (Nat.lt_of_le_of_lt (s.validators.bound early) (UInt64.toNat_lt _))
+  have small : i < 2 ^ 64 := Nat.lt_of_lt_of_le inside indexable
   have converted : i.toUInt64.toNat = i := by
     rw [Nat.toUInt64_eq, UInt64.toNat_ofNat_of_lt' small]
   have found : getValidator s i.toUInt64 = .ok old := by

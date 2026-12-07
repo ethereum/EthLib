@@ -545,7 +545,10 @@ private theorem reservedReplay_slot_last {g x : ForkedBeaconState preset} {fork 
   obtain ⟨_, _, _, _, _, _, _, _, _, _, depositedLife, _, depositedDelay, _⟩ :=
     reservedReplay_epochPrefixDeposits_facts (x := x) (high := high) (rounding := rounding)
       (eventPosition := eventPosition) (paymentPosition := paymentPosition)
-      (callPosition := callPosition) electra early matched epoch deposits cachedReserve assignment
+      (callPosition := callPosition) electra
+      ((frame_processSlot cachedOk).registryIndexable
+        (run_justified_separated (shared.append pre) genesis).1.registryIndexable)
+      matched epoch deposits cachedReserve assignment
       cachedErasure prior cachedRetired startLife (UInt64.lt_of_le_of_lt startCurrent finite)
       ordered exits finite delayed delayTwo
   have freshDeposited : FreshExits deposited queue :=
@@ -954,11 +957,9 @@ private theorem reservedReplay_run {g x y : ForkedBeaconState preset}
   have increment : 0 < preset.EFFECTIVE_BALANCE_INCREMENT.toNat := by
     obtain ⟨increment, _⟩ := id guard
     exact increment
-  have xEarly : x.fork < .glamsterdam :=
-    Nat.lt_of_le_of_lt (fork_le_of_chainSteps tail.chainSteps) early
   -- The replay starts at `x` with the initial ownership and its initial reserved frame.
   obtain ⟨initialOwned, initial, frame, cover, future⟩ :=
-    reservedFrame_initial shared genesis xEarly high electraX rounding
+    reservedFrame_initial shared genesis high electraX rounding
   -- The sources of the queue at `x` have their exits assigned there.
   have initialSources := (shared.pendingConsolidation_invariant genesis electraX delay).2
   revert early endEpoch roundingAt
@@ -1366,8 +1367,6 @@ private theorem selected_capacity_of_run
   have delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat := by
     obtain ⟨_, _, _, _, _, _, _, _, _, delayTwo, _⟩ := id guard
     omega
-  have xEarly : x.fork < .glamsterdam :=
-    Nat.lt_of_le_of_lt (fork_le_of_chainSteps tail.chainSteps) early
   have electraY : .pectra ≤ y.fork := Nat.le_trans electra (fork_le_of_chainSteps tail.chainSteps)
   obtain ⟨ledger, -⟩ := (LedgerCuts.ofStops tail fun i => Classical.choice
     (Stop.exists tail i)).roundLedger_closed_electra shared supported electra twoSlots
@@ -1397,7 +1396,7 @@ private theorem selected_capacity_of_run
     | fresh n => exact ⟨n, rfl⟩
     | initial p => simp [isFresh, kind] at picked
   -- Each call starts at or after `x` and reads a consolidation churn within the moved flow.
-  have unit := ceiling_unit_of_guard shared genesis aligned xEarly electra guard
+  have unit := ceiling_unit_of_guard shared genesis aligned electra guard
   have notBefore : ¬ x.fork < .pectra := Nat.not_lt_of_ge electra
   have zero : preElectraEpochs config x high = 0 := by simp [preElectraEpochs, notBefore]
   have firsts : DepartureCallsFrom (getCurrentEpoch x.state).toNat calls := by

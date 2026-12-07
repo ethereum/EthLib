@@ -505,7 +505,7 @@ There `w` is its weight, `p` its increments and `n` the active increments.
 
 The weights sum to `54`, and `P` bounds the balance that sets each flag. -/
 theorem replayRewards_credits_le (altair : .altair ≤ fork)
-    (within : state.RegistryWithinLimit) {events : List (BalanceEvent preset)}
+    (indexable : state.RegistryIndexable) {events : List (BalanceEvent preset)}
     (replayed : replayRewards (config := config) (state, []) = .ok (after, events))
     (active : getTotalActiveBalance state = .ok total) {perIncrement : Gwei}
     (per : getBaseRewardPerIncrement preset total = .ok perIncrement) (P : Nat)
@@ -529,9 +529,9 @@ theorem replayRewards_credits_le (altair : .altair ≤ fork)
           (P / preset.EFFECTIVE_BALANCE_INCREMENT.toNat) ^ 2 := by
     obtain ⟨rewards, penalties⟩ := deltas
     obtain ⟨flagged, balance, total', flaggedOk, weighed, totalOk, -⟩ :=
-      getFlagIndexDeltas_getD within computed
+      getFlagIndexDeltas_getD indexable computed
     obtain rfl : total' = total := Except.ok.inj (totalOk.symm.trans active)
-    have bound := getFlagIndexDeltas_rewards_le within computed flaggedOk weighed active per
+    have bound := getFlagIndexDeltas_rewards_le indexable computed flaggedOk weighed active per
     have balanceLe := participating _ _ _ flaggedOk weighed
     exact bound.trans (Nat.mul_le_mul_left _ (Nat.pow_le_pow_left
       (Nat.div_le_div_right balanceLe) 2))
@@ -589,7 +589,7 @@ private theorem replayRewards_penalty_entries (altair : .altair ≤ fork)
 
 /-- Nonzero penalty debits supply actual total and per-increment reads. -/
 theorem replayRewards_penalty_scalar_cases (altair : .altair ≤ fork)
-    (within : state.RegistryWithinLimit) {post : BalanceReplay preset fork}
+    (indexable : state.RegistryIndexable) {post : BalanceReplay preset fork}
     (replayed : replayRewards (config := config) (state, []) = .ok post)
     (S : Finset Nat) (inside : ∀ j ∈ S, j < state.validators.data.size) :
     (∃ total perIncrement, getTotalActiveBalance state = .ok total ∧
@@ -605,7 +605,7 @@ theorem replayRewards_penalty_scalar_cases (altair : .altair ≤ fork)
   right
   apply Finset.sum_eq_zero
   intro j member
-  rcases penaltyEntries_le altair within totalOk sourceOk targetOk headOk inactivityOk
+  rcases penaltyEntries_le altair indexable totalOk sourceOk targetOk headOk inactivityOk
     (inside j member) with zero | ⟨base, _, baseOk, _⟩
   · exact Nat.eq_zero_of_le_zero (zero ▸ entries j)
   · simp only [getBaseReward, altair, ↓reduceIte, bind_ok_iff] at baseOk
@@ -623,7 +623,7 @@ debits of S <= (W_source + W_target) * BASE_REWARD_FACTOR * E / (WEIGHT_DENOMINA
                + E * maxScore / (INACTIVITY_SCORE_BIAS * INACTIVITY_PENALTY_QUOTIENT)
 ```
 -/
-theorem passPenalties_le (altair : .altair ≤ fork) (within : state.RegistryWithinLimit)
+theorem passPenalties_le (altair : .altair ≤ fork) (indexable : state.RegistryIndexable)
     {rewarded : BalanceReplay preset fork}
     -- The pass is replayed from `state`, after the update of the inactivity scores.
     (replayed : replayRewards (config := config) (state, []) = .ok rewarded)
@@ -681,11 +681,13 @@ theorem passPenalties_le (altair : .altair ≤ fork) (within : state.RegistryWit
         weight j * maxScore / quotient := by
     intro j member
     have position := inside j member
-    rcases penaltyEntries_le altair within active sourceOk targetOk headOk inactivityOk
+    rcases penaltyEntries_le altair indexable active sourceOk targetOk headOk inactivityOk
       position with zero | ⟨base, eligible, baseOk, bound⟩
     · exact (entries j).trans ((Nat.le_of_eq zero).trans (Nat.zero_le _))
     · have baseLe := toNat_getBaseReward_le altair baseOk
-        (by rw [toNat_toUInt64_of_lt within position]; exact Array.getElem?_eq_getElem position)
+        (by
+          rw [toNat_toUInt64_of_indexable indexable position]
+          exact Array.getElem?_eq_getElem position)
       have scoreLe : ((state.inactivityScores altair).data[j]?.map UInt64.toNat).getD 0 ≤
           maxScore := by
         rcases found : (state.inactivityScores altair).data[j]? with _ | score

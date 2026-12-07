@@ -108,13 +108,12 @@ private theorem sum_map_sum_comm {α β : Type} (l : List α) (m : List β) (f :
   | cons b rest ih => simp only [List.map_cons, List.sum_cons, List.sum_map_add, ih]
 
 /-- A sum over the indices active at `x` is a sum over their positions. -/
-private theorem active_sum_eq (x : ForkedBeaconState preset) (early : x.fork < .glamsterdam)
+private theorem active_sum_eq (x : ForkedBeaconState preset) (indexable : x.state.RegistryIndexable)
     (f : Nat → Nat) :
     ((getActiveValidatorIndices x.state (getCurrentEpoch x.state)).map fun i => f i.toNat).sum =
       ∑ n ∈ ((getActiveValidatorIndices x.state (getCurrentEpoch x.state)).map
         UInt64.toNat).toFinset, f n := by
-  have sorted := getActiveValidatorIndices_sorted (x.state.validators.bound early)
-    (getCurrentEpoch x.state)
+  have sorted := getActiveValidatorIndices_sorted_of_indexable indexable (getCurrentEpoch x.state)
   -- Strictly increasing positions are distinct.
   have unique : ((getActiveValidatorIndices x.state (getCurrentEpoch x.state)).map
       UInt64.toNat).Nodup :=
@@ -124,13 +123,14 @@ private theorem active_sum_eq (x : ForkedBeaconState preset) (early : x.fork < .
   rfl
 
 /-- A position of an index active at `x` holds a validator active at `x`. -/
-private theorem active_position (x : ForkedBeaconState preset) (early : x.fork < .glamsterdam)
+private theorem active_position (x : ForkedBeaconState preset)
+    (indexable : x.state.RegistryIndexable)
     {n : Nat} (member : n ∈ ((getActiveValidatorIndices x.state (getCurrentEpoch x.state)).map
       UInt64.toNat).toFinset) :
     ∃ v, x.state.validators.data[n]? = some v ∧
       isActiveValidator v (getCurrentEpoch x.state) = true := by
   obtain ⟨i, inside, rfl⟩ := List.mem_map.mp (List.mem_toFinset.mp member)
-  exact (mem_getActiveValidatorIndices (x.state.validators.bound early)).mp inside
+  exact (mem_getActiveValidatorIndices_of_indexable indexable).mp inside
 
 /-- The charge of an unslashed active key: a multiple of its slack and debits, plus the rest. -/
 private theorem keyLoss_le_budget {g x y : ForkedBeaconState preset}
@@ -186,7 +186,7 @@ theorem lossCorrection_le_leakBudget {g x y : ForkedBeaconState preset}
     {events : List (BalanceEvent preset)} (replayed : tail.balanceEvents high = .ok events) :
     lossCorrection x events ≤ leakBudget (config := config) x high events := by
   obtain ⟨genesis, -, -, -, early, endEpoch, -⟩ := id supported
-  have xEarly := Nat.lt_of_le_of_lt (fork_le_of_chainSteps tail.chainSteps) early
+  have xIndexable := (run_justified_separated shared genesis).1.registryIndexable
   -- The per-key budgets, in the form of the producers.
   let unslashed : Nat → BalanceEvent preset → Nat := fun n e =>
     if (x.state.validators.data[n]?.map (·.slashed)).getD true then 0
@@ -205,7 +205,7 @@ theorem lossCorrection_le_leakBudget {g x y : ForkedBeaconState preset}
         (events.map fun e => coverageDelta false e.before e.after i.toNat).sum := by
     intro i member
     obtain ⟨v, found, active⟩ :=
-      (mem_getActiveValidatorIndices (x.state.validators.bound xEarly)).mp member
+      (mem_getActiveValidatorIndices_of_indexable xIndexable).mp member
     cases slashed : v.slashed
     · have bound := keyLoss_le_budget shared tail supported twoSlots bands replayed i.toNat v found
         active
@@ -226,14 +226,14 @@ theorem lossCorrection_le_leakBudget {g x y : ForkedBeaconState preset}
   -- The partial withdrawals fit the withdrawal budget.
   have partials : ((getActiveValidatorIndices x.state (getCurrentEpoch x.state)).map fun i =>
       paid i.toNat).sum ≤ Apriori.withdrawalBudget (config := config) x high := by
-    rw [active_sum_eq x xEarly paid]
+    rw [active_sum_eq x xIndexable paid]
     refine (Apriori.Internal.stopped_partial_occurrences shared genesis tail early endEpoch
       replayed _ (fun _ => events) (fun n member => ?_) fun _ _ => List.prefix_refl _).trans ?_
-    · obtain ⟨v, found, _⟩ := active_position x xEarly member
+    · obtain ⟨v, found, _⟩ := active_position x xIndexable member
       exact (Array.getElem?_eq_some_iff.mp found).1
     rcases Apriori.Internal.regime_of_supported shared tail supported with electra | before
     · obtain ⟨-, parameters, caps, aligned, -, -, guard⟩ := id supported
-      have unit := Apriori.Internal.ceiling_unit_of_guard shared genesis aligned xEarly electra
+      have unit := Apriori.Internal.ceiling_unit_of_guard shared genesis aligned electra
         guard
       exact Apriori.Internal.run_partials_le_paid_of_endpoint_floor shared genesis tail electra
         early high endEpoch guard aligned unit
@@ -254,13 +254,13 @@ theorem lossCorrection_le_leakBudget {g x y : ForkedBeaconState preset}
     cases Except.ok.inj (foundOk.symm.trans replayed)
     unfold slashingCredits
     refine List.sum_le_sum fun e member => ?_
-    rw [active_sum_eq x xEarly fun n => slashingCredit n e]
+    rw [active_sum_eq x xIndexable fun n => slashingCredit n e]
     by_cases source : e.source = .slashings
     · -- The positions of the active indices lie inside the registry.
       have inside : ((getActiveValidatorIndices x.state (getCurrentEpoch x.state)).map
           UInt64.toNat).toFinset ⊆ Finset.range x.state.validators.data.size := by
         intro n member
-        obtain ⟨v, found, _⟩ := active_position x xEarly member
+        obtain ⟨v, found, _⟩ := active_position x xIndexable member
         exact Finset.mem_range.mpr (Array.getElem?_eq_some_iff.mp found).1
       have total := coverage_event_sum e x.state.validators.data.size false
       simp only [slashingCredit, source, ↓reduceIte, Bool.false_eq_true] at total ⊢

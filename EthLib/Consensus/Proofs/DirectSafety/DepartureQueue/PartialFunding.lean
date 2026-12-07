@@ -70,7 +70,7 @@ private theorem indexed_partial_amounts_le (entries : List PendingPartialWithdra
         by_cases member : entry.validatorIndex.toNat ∈ indices <;> simp [member]
 private theorem partial_withdrawals_total_le {fork : Fork} {state : BeaconState preset fork}
     {electra : .pectra ≤ fork} {start next : WithdrawalIndex} {partials : Array Withdrawal}
-    {count : Nat} (early : fork < .glamsterdam)
+    {count : Nat} (indexable : state.RegistryIndexable)
     (computed : getPendingPartialWithdrawals state electra start #[] =
       .ok (partials, next, count)) :
     (∑ i ∈ Finset.range state.validators.data.size, withdrawnFrom partials (UInt64.ofNat i)) ≤
@@ -80,8 +80,7 @@ private theorem partial_withdrawals_total_le {fork : Fork} {state : BeaconState 
   apply (Finset.sum_le_sum (fun i _ => point (UInt64.ofNat i))).trans
   apply indexed_partial_amounts_le
   intro i member
-  have bound := state.validators.bound early
-  have size := preset.VALIDATOR_REGISTRY_LIMIT.toNat_lt
+  have bound : state.validators.data.size ≤ 2 ^ 64 := indexable
   have inside := Finset.mem_range.mp member
   omega
 private theorem partial_queue_telescope_due
@@ -488,9 +487,10 @@ private theorem partialCost_all
         partialDebit (UInt64.ofNat i) e) (fun _ => true) where
   quiet e source := by simp [partialDebit_eq, source]
   paid := by
-    intro _ _ _ electra _ _ _ _ _ early computed
+    intro _ state _ electra _ _ _ _ _ early computed
     simpa only [partialDebit_eq, electra, ↓reduceIte, ↓reduceDIte, computed, List.filter_true]
-      using partial_withdrawals_total_le early computed
+      using partial_withdrawals_total_le
+        (BeaconState.RegistryWithinLimit.indexable (state.validators.bound early)) computed
   slot ok early _ replayed := slot_zero ok early replayed
 include slot_zero in
 private theorem run_partial_queue_due

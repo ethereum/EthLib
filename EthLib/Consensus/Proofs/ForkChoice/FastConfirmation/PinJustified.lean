@@ -122,7 +122,7 @@ def PinGuarded (last : ℕ) : Prop :=
 
 /-- Past the withdrawal delay the reserve covers three times the stake of any active voters. -/
 private theorem voterStake_le_deepReserve {pulled anc fin : BeaconState preset fork}
-    {voters : Finset ValidatorIndex} (early : fork < .glamsterdam)
+    {voters : Finset ValidatorIndex} (indexable : pulled.RegistryIndexable)
     (active : voters ⊆ activeVoters pulled)
     (deep : ¬ (getCurrentEpoch pulled).toNat + 2 - (getCurrentEpoch fin).toNat ≤
       config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat) :
@@ -134,7 +134,7 @@ private theorem voterStake_le_deepReserve {pulled anc fin : BeaconState preset f
   have sumLe := voters_sum_le (voters := voters) (positions := t.positions.filter
     fun i => t.current i = true) (balanceAt pulled) fun v hv => by
       obtain ⟨w, found, enabled⟩ :=
-        (mem_getActiveValidatorIndices (pulled.validators.bound early)).mp
+        (mem_getActiveValidatorIndices_of_indexable indexable).mp
           (List.mem_toFinset.mp (active hv))
       exact Finset.mem_filter.mpr ⟨Finset.mem_range.mpr (Array.getElem?_eq_some_iff.mp found).1,
         isActiveAt_eq_true_iff.mpr ⟨w, found, enabled⟩⟩
@@ -213,7 +213,8 @@ theorem justifiedPinned_of_setting [DecidablePred (· ∈ J)] {anchor : Store pr
   by_cases lag : (getCurrentEpoch pulled).toNat + 2 - (getCurrentEpoch fin).toNat ≤
       config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat
   swap
-  · have bound := voterStake_le_deepReserve (anc := anc) preGloas
+  · have bound := voterStake_le_deepReserve (anc := anc)
+      (BeaconState.RegistryWithinLimit.indexable (pulled.validators.bound preGloas))
       (fun {_} hv => (votersOk _ hv).2) lag
     omega
   obtain ⟨anchorRoot, -, -, -, anchorJustified, -⟩ := getForkchoiceStore_anchor anchored
