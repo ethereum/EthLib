@@ -103,7 +103,7 @@ Not yet released.
   `XmssDuty` names the duties that sign with a leanXMSS key: votes, blocks, aggregates and proofs, payload attestations, preferences, and the envelope of a self-built payload.
   `XmssDuty.SignedAt` ties a signature to the signer function of its duty, and `XmssDuty.SignedAt.signs` gives it as a signature at its leaf.
   `XmssDuty.leaf_ne` shows that a validator that draws the leaves of all its duties from one run gives two different duties two different leaves; `XmssDuty.signsAt_ne` adds that each signature, made by the signer of its duty, is at its leaf.
-  These theorems assume that an honest validator signs at most one message for each duty; they do not prove it.
+  A leaf then signs one message only if an honest validator signs at most one message for each duty, which these theorems do not prove.
   `leaf_ne_of_honestCommitteeAggregate` (`Consensus/Proofs/HonestAttestations.lean`) shows that an honest vote and any other duty drawn from the same run use two different leaves.
 
 - In Lean, `Consensus/HonestVrf.lean` derives the tree of secrets of a validator from its VRF seed, for the VRF root and the reveals that EIP-8530 adds: `computeVrfSecret`, `computeVrfNode`, `computeVrfRoot` and `computeVrfProof`.

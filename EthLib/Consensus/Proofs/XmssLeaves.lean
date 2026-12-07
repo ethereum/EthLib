@@ -441,9 +441,9 @@ theorem getAttestationXmssSignature_signsAt {state : BeaconState preset fork}
 
 /-- A duty for which a validator signs with its leanXMSS key, from PQ.
 
-The theorems below assume that an honest validator signs at most one message for each duty.
+The theorems below give each duty its own leaf.
 
-They do not prove it. -/
+A leaf then signs one message only if the validator signs one message per duty, not proved here. -/
 inductive XmssDuty where
   /-- A vote for a target epoch. -/
   | attestation (target : Epoch)
@@ -527,7 +527,7 @@ The leaves of the duties, in the order of their draws, are among those that one 
 
 The run may crash, restart and persist its counter between the draws.
 
-It assumes that the validator signs at most one message for each duty; it does not prove it. -/
+A leaf then signs one message only if the validator signs one message per duty, not proved here. -/
 theorem XmssDuty.leaf_ne {signer last : XmssSigner} {released : List UInt64}
     (run : XmssSignerRun signer released last) {duties : List XmssDuty}
     {leafOf : XmssDuty → UInt64} (drawn : (duties.map leafOf).Sublist released)
@@ -541,7 +541,7 @@ Each duty has its signature, made by its signer at its leaf, on a state of its o
 
 This covers only signatures made at one fork.
 
-It assumes that the validator signs at most one message for each duty; it does not prove it. -/
+A leaf then signs one message only if the validator signs one message per duty, not proved here. -/
 theorem XmssDuty.signsAt_ne {signer last : XmssSigner} {released : List UInt64}
     (run : XmssSignerRun signer released last) {duties : List XmssDuty}
     {leafOf : XmssDuty → UInt64} (drawn : (duties.map leafOf).Sublist released)

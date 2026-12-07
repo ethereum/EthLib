@@ -928,13 +928,13 @@ theorem xmssLeaf_ne_of_run (pq : .pq ≤ fork)
     (apart : epoch ≠ other) : xmssLeaf index epoch pq ≠ xmssLeaf index other pq :=
   run.leaf_ne drawn listed otherListed apart
 
-/-- From PQ, an honest vote and any other duty drawn from one signer run use two leaves.
+/-- From PQ, an honest vote and any other duty drawn from one signer run use two different leaves.
 
 The leaf of a vote for a target epoch is the attestation leaf of the validator for that epoch.
 
 The vote is an honest single attestation of the validator, which its signer makes at that leaf.
 
-It assumes that the validator signs at most one message for each duty; it does not prove it. -/
+A leaf then signs one message only if the validator signs one message per duty, not proved here. -/
 theorem leaf_ne_of_honestCommitteeAggregate (pq : .pq ≤ fork)
     {honest : Finset ValidatorIndex} {key : ValidatorIndex → Signatures.SecretKey}
     {prover : XMSSProver} {xmssKey : ValidatorIndex → Since .pq fork Bytes32}
