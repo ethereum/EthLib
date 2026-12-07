@@ -264,8 +264,8 @@ theorem le_pinReserve (h : Setting config checks g split fin pulled anc counted 
         Internal.dueAt fin highC (Internal.joinedKeys pulled counted) + 3 * Internal.dueAt fin highC
           (Internal.previousOnlyKeys counted V) +
         3 * Internal.dueAt fin high V) := by
-    rw [Internal.bandX_sum fin electra highC, Internal.bandX_sum fin electra highC,
-      Internal.bandX_sum fin electra highC]
+    rw [Internal.bandX_sum fin highC, Internal.bandX_sum fin highC,
+      Internal.bandX_sum fin highC]
     ring
   have b15' := Nat.le_trans (Nat.add_le_add_left (Nat.le_of_eq bandV) _) b15
   have qs := Internal.queues_split config pulled anc fin

@@ -755,17 +755,14 @@ theorem replay_at_pulled (pulled : BeaconState preset fork)
   exact replayed
 
 /-- The pin's `high` of a key, with its depth and its due partials read out. -/
-theorem high_eq (config : Config) (pulled anc fin : BeaconState preset fork)
-    (electra : .pectra ≤ fork) (i : ℕ) :
+theorem high_eq (config : Config) (pulled anc fin : BeaconState preset fork) (i : ℕ) :
     (pinTerms config pulled anc fin).high i =
       actualBalanceAt (⟨fork, pulled⟩ : ForkedBeaconState preset) i +
         ((getCurrentEpoch pulled).toNat + 2 - (getCurrentEpoch fin).toNat) *
           ((11 * (pinTerms config pulled anc fin).gainRate i + 9) / 10 + 3 +
             (pinTerms config pulled anc fin).leak i) +
-        (PinTerms.dueAmount fin electra i ((getCurrentEpoch pulled).toNat + 1) -
-          PinTerms.dueAmount pulled electra i ((getCurrentEpoch pulled).toNat + 1)) := by
-  dsimp only [pinTerms]
-  simp only [electra, ↓reduceDIte]
+        (PinTerms.dueAmount fin i ((getCurrentEpoch pulled).toNat + 1) -
+          PinTerms.dueAmount pulled i ((getCurrentEpoch pulled).toNat + 1)) := by
   rfl
 
 /-- The leak at a key's largest effective balance on a run is the pin's leak and its induced leak.
@@ -861,8 +858,8 @@ private theorem cut_balance_core (h : Setting config checks g split fin pulled a
   -- the ceiling on the balance at each state of the run from the anchor
   obtain ⟨Bc, hBc⟩ : ∃ Bc, Bc = actualBalanceAt (⟨fork, pulled⟩ : ForkedBeaconState preset)
         v.toNat + (Df * (pinTerms config pulled anc fin).leakAt M v.toNat +
-          (PinTerms.dueAmount fin electra v.toNat ((getCurrentEpoch pulled).toNat + 1) -
-            PinTerms.dueAmount pulled electra v.toNat ((getCurrentEpoch pulled).toNat + 1))) +
+          (PinTerms.dueAmount fin v.toNat ((getCurrentEpoch pulled).toNat + 1) -
+            PinTerms.dueAmount pulled v.toNat ((getCurrentEpoch pulled).toNat + 1))) +
       ((eventsF.map (Internal.syncDebit v.toNat)).sum + (events.map (Internal.syncDebit
         v.toNat)).sum + W) :=
     ⟨_, rfl⟩
@@ -916,10 +913,10 @@ private theorem cut_balance_core (h : Setting config checks g split fin pulled a
   obtain ⟨q, hq⟩ : ∃ q, q = (pinTerms config pulled anc fin).gainRate v.toNat := ⟨_, rfl⟩
   have hHeq : H = actualBalanceAt (⟨fork, pulled⟩ : ForkedBeaconState preset) v.toNat +
       Df * ((11 * q + 9) / 10 + 3 + (pinTerms config pulled anc fin).leak v.toNat) +
-        (PinTerms.dueAmount fin electra v.toNat ((getCurrentEpoch pulled).toNat + 1) -
-          PinTerms.dueAmount pulled electra v.toNat ((getCurrentEpoch pulled).toNat + 1)) := by
+        (PinTerms.dueAmount fin v.toNat ((getCurrentEpoch pulled).toNat + 1) -
+          PinTerms.dueAmount pulled v.toNat ((getCurrentEpoch pulled).toNat + 1)) := by
     rw [hH, hq, hDf]
-    exact Internal.high_eq config pulled anc fin electra v.toNat
+    exact Internal.high_eq config pulled anc fin v.toNat
   obtain ⟨ind, hind⟩ : ∃ ind, ind =
       Internal.inducedR (pinTerms config pulled anc fin) (fromFin.append tail) v.toNat := ⟨_, rfl⟩
   have induced : Df * (pinTerms config pulled anc fin).leakAt M v.toNat ≤
@@ -1114,7 +1111,7 @@ private theorem cut_balance_le (h : Setting config checks g split fin pulled anc
         (cut_balance_core h electra fromFin tail high endEpoch replayedF replayed
         v hW (Run.nil : Run config checks ⟨fork, fin⟩ ⟨fork, fin⟩) fromFin
         (Run.nil_append fromFin) inFin ?_ (fun hle => absurd hle flat)
-        (Or.inl ⟨Internal.effective_fin_le_ebUp electra v.toNat, Nat.le_refl _⟩)
+        (Or.inl ⟨Internal.effective_fin_le_ebUp v.toNat, Nat.le_refl _⟩)
         (fun p hp ne => by
           have : p = ⟨fork, fin⟩ := by simpa [Run.balancePath] using hp
           exact absurd this ne) notWithdrawn)

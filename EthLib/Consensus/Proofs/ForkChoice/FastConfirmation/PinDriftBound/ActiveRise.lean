@@ -1354,9 +1354,9 @@ private theorem key_close (h : Setting config checks g split fin pulled anc coun
     -- It adds the debits and slack on R's runs, and the credits and gains of C's run.
     (hBc : Bc = actualBalanceAt (⟨fork, pulled⟩ : ForkedBeaconState preset) v.toNat +
         (Df * (pinTerms config pulled anc fin).leakAt M v.toNat +
-          (PinTerms.dueAmount fin electra v.toNat
+          (PinTerms.dueAmount fin v.toNat
               ((getCurrentEpoch pulled).toNat + 1) -
-            PinTerms.dueAmount pulled electra v.toNat
+            PinTerms.dueAmount pulled v.toNat
               ((getCurrentEpoch pulled).toNat + 1))) +
       ((eventsF.map (Internal.syncDebit v.toNat)).sum + (events.map (Internal.syncDebit
         v.toNat)).sum +
@@ -1470,10 +1470,10 @@ private theorem key_close (h : Setting config checks g split fin pulled anc coun
     exact Internal.leakAt_foldl_le config pulled anc fin (fromFin.append tail) v.toNat notWithdrawn
   have hHeq : H = actualBalanceAt (⟨fork, pulled⟩ : ForkedBeaconState preset) v.toNat +
       Df * ((11 * q + 9) / 10 + 3 + (pinTerms config pulled anc fin).leak v.toNat) +
-        (PinTerms.dueAmount fin electra v.toNat ((getCurrentEpoch pulled).toNat + 1) -
-          PinTerms.dueAmount pulled electra v.toNat ((getCurrentEpoch pulled).toNat + 1)) := by
+        (PinTerms.dueAmount fin v.toNat ((getCurrentEpoch pulled).toNat + 1) -
+          PinTerms.dueAmount pulled v.toNat ((getCurrentEpoch pulled).toNat + 1)) := by
     rw [hH, hq, hDf]
-    exact Internal.high_eq config pulled anc fin electra v.toNat
+    exact Internal.high_eq config pulled anc fin v.toNat
   have gap : Bc ≤ H + (Internal.syncD eventsF v.toNat + Internal.syncD events v.toNat +
       Internal.slashW (pinTerms config pulled anc fin) v.toNat + Cr +
       Internal.inducedR (pinTerms config pulled anc fin) (fromFin.append tail) v.toNat +
@@ -1906,8 +1906,8 @@ private theorem key_core_frozen_from (h : Setting config checks g split fin pull
       min (actualBalanceAt z v.toNat) (PinTerms.capAt z v.toNat) ≤
         actualBalanceAt (⟨fork, pulled⟩ : ForkedBeaconState preset) v.toNat +
           (Df * (pinTerms config pulled anc fin).leakAt M v.toNat +
-            (PinTerms.dueAmount fin electra v.toNat ((getCurrentEpoch pulled).toNat + 1) -
-              PinTerms.dueAmount pulled electra v.toNat ((getCurrentEpoch pulled).toNat + 1))) +
+            (PinTerms.dueAmount fin v.toNat ((getCurrentEpoch pulled).toNat + 1) -
+              PinTerms.dueAmount pulled v.toNat ((getCurrentEpoch pulled).toNat + 1))) +
           ((eventsF.map (Internal.syncDebit v.toNat)).sum + (events.map (Internal.syncDebit
             v.toNat)).sum +
             Internal.slashW (pinTerms config pulled anc fin) v.toNat) := by
@@ -1927,8 +1927,8 @@ private theorem key_core_frozen_from (h : Setting config checks g split fin pull
     omega
   obtain ⟨Bc, hBc⟩ : ∃ Bc, Bc = actualBalanceAt (⟨fork, pulled⟩ : ForkedBeaconState preset)
         v.toNat + (Df * (pinTerms config pulled anc fin).leakAt M v.toNat +
-          (PinTerms.dueAmount fin electra v.toNat ((getCurrentEpoch pulled).toNat + 1) -
-            PinTerms.dueAmount pulled electra v.toNat ((getCurrentEpoch pulled).toNat + 1))) +
+          (PinTerms.dueAmount fin v.toNat ((getCurrentEpoch pulled).toNat + 1) -
+            PinTerms.dueAmount pulled v.toNat ((getCurrentEpoch pulled).toNat + 1))) +
       ((eventsF.map (Internal.syncDebit v.toNat)).sum + (events.map (Internal.syncDebit
         v.toNat)).sum +
         Internal.slashW (pinTerms config pulled anc fin) v.toNat) + (Cr + (gc + (D * q + D))) :=
@@ -2229,7 +2229,7 @@ theorem registry_frozen (h : Setting config checks g split fin pulled anc counte
       (effectiveAt (⟨fork, c⟩ : ForkedBeaconState preset) i ≤
           (pinTerms config pulled anc fin).ebUp i ∧
         effectiveAt (⟨fork, c⟩ : ForkedBeaconState preset) i ≤ balanceAt fin i)
-  · have bound := Internal.short_in_fin h electra fromC tailC step member i inside leftShort.2.2
+  · have bound := Internal.short_in_fin h fromC tailC step member i inside leftShort.2.2
       (Internal.whistleSlack (pinTerms config pulled anc fin) tailC (fromFin.append tail) highC high
         eventsC eventsF events fin i) leftShort.1.2
     omega
@@ -2277,14 +2277,14 @@ theorem registry_frozen (h : Setting config checks g split fin pulled anc counte
     (balanceAt as v.toNat) core (by omega) p2.1 p1 p2.2.1 p3 p2.2.2 kept
 
 /-- At the finalized state there is no earlier balance path, and the effective balance fits. -/
-theorem finalized_start (electra : .pectra ≤ fork) (i : ℕ) :
+theorem finalized_start (i : ℕ) :
     (∀ p ∈ (Run.nil : Run config checks ⟨fork, fin⟩ ⟨fork, fin⟩).balancePath,
       p = ⟨fork, fin⟩ ∨ effectiveAt p i = 0) ∧
     (effectiveAt (⟨fork, fin⟩ : ForkedBeaconState preset) i ≤
         (pinTerms config pulled anc fin).ebUp i ∧
       effectiveAt (⟨fork, fin⟩ : ForkedBeaconState preset) i ≤ balanceAt fin i) :=
   ⟨fun _ mem => Or.inl (by simpa [Run.balancePath] using mem),
-    Internal.effective_fin_le_ebUp electra i, Nat.le_refl _⟩
+    Internal.effective_fin_le_ebUp i, Nat.le_refl _⟩
 
 open DirectSafety.Apriori DirectSafety.Apriori.Internal in
 /-- A key of the split's registry that is off the kept arm is bounded by the largest cap.
@@ -2692,7 +2692,7 @@ theorem key_core (h : Setting config checks g split fin pulled anc counted V)
     Internal.keyCeiling anc (fromFin.append tail) tailC highC eventsC events eventsF i := by
   classical
   have start := Internal.finalized_start (config := config) (checks := checks) (pulled := pulled)
-    (anc := anc) (fin := fin) electra
+    (anc := anc) (fin := fin)
   -- the replays are read at R's epoch
   obtain ⟨replayedF', replayed'⟩ :=
     Internal.replays_at_pulled tail high endEpoch replayed fromFin replayedF
