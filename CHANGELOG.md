@@ -26,6 +26,10 @@ Not yet released.
   `activeStake_le_add_referenceGain_any_fork` (new) states `activeStake_le_add_referenceGain` without its fork premise, which it never needed.
   Each previous name keeps its statement and follows from its new form.
 
+- In Lean, a window of empty slots through two epochs that stays before Gloas does not reach Gloas (part of [#5627](https://github.com/ethereum/EthLib/issues/5627)).
+  `reachesGloas_eq_false_of_slots` (new, `Consensus/Proofs/LivenessGloasReach.lean`) states that `reachesGloas config x (e + 1)` is false, for the epoch `e` of `x`, when the forks start in order, `x` is at the fork of its epoch with its latest block header at its slot or before, and every state that empty slots reach from `x` through epoch `e + 2` is before Gloas with a slot step that succeeds.
+  `reachesGloas_eq_false_of_genesis` (new) states the same for a state reached from a genesis state, when Altair does not start at epoch zero.
+
 - In Lean, before Electra the departure charges of a run number at most the count churn of a window (for [#2056](https://github.com/ethereum/EthLib/issues/2056)).
   `pre_electra_charges_count_le_window` (new, `Consensus/Proofs/Transition/DepartureQueue/PreElectra.lean`) bounds the charges whose exit epoch is at most `high` by the epochs of the window times the larger of one and the count churn of `bound` keys; `pre_electra_charges_le_window` now reads its amount bound from the same count.
 
