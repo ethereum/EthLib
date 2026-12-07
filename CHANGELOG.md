@@ -9,6 +9,10 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, `riseCorrection_le_gainBudget` and `riseCorrection_le_gainBudget_of_guard` (`Consensus/Proofs/DirectSafety/RiseBudget.lean`) state that on a supported branch the effective balances active and unslashed at `y` rise over `x` by at most the a priori gain budget `gainBudget x high`, read at `x` alone.
+  `riseCorrection x y` sums that rise position by position, a fall counting zero, with joiners included.
+  Positions slashed at `y` are not counted: the gain budget does not cover them.
+
 - In Lean, `ceilingFloor` (`Consensus/Proofs/DirectSafety/CeilingFloor.lean`) states the stake ceiling and floor of a supported branch at every fork before Gloas, without the Electra premise of `ceilingFloor_electra`.
   The stake active at the previous epoch of `y` is bounded by the ceiling plus `previousOnlyStake x`: before Electra, keys active at the epoch before `x` that exit at the epoch of `x` lie outside the count path.
   `pre_previous_ceiling` states that bound before Electra.
