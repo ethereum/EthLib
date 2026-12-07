@@ -1659,7 +1659,7 @@ theorem syncCommitteeRewards_balance_of_proposer {config : Config} {checks : Sig
       simpa using fun flag => signed ⟨seat, mem, flag⟩
     simp [none]
 
-/-- An answer comes only from Altair, and lists the sync committee rewards of the request.
+/-- An answer comes only from Altair to Heze, and lists the sync committee rewards of the request.
 
 Each reward fits 64 bits, as the response types require. -/
 theorem syncCommitteeRewardsResponse_ok {aggregate : SyncAggregate preset}
@@ -1677,13 +1677,20 @@ theorem syncCommitteeRewardsResponse_ok {aggregate : SyncAggregate preset}
     exact ⟨altair, entries, entriesOk, ensure_ok_iff.mp fits, rfl⟩
   · simp [altair] at answered
 
+/-- Outside Altair to Heze the answer is the error with code 400.
+
+Before Altair a block has no sync aggregate, and from PQ a state has no sync committee. -/
+theorem syncCommitteeRewardsResponse_of_not (outside : ¬(.altair ≤ fork ∧ fork < .pq))
+    (aggregate : SyncAggregate preset) (ids : List ValidatorId) :
+    syncCommitteeRewardsResponse state aggregate ids = .error invalidSyncRewardsRequest := by
+  simp [syncCommitteeRewardsResponse, outside]
+  rfl
+
 /-- Before Altair a block has no sync aggregate, and the answer is the error with code 400. -/
 theorem syncCommitteeRewardsResponse_of_lt_altair (before : fork < .altair)
     (aggregate : SyncAggregate preset) (ids : List ValidatorId) :
-    syncCommitteeRewardsResponse state aggregate ids = .error invalidSyncRewardsRequest := by
-  have not : ¬(.altair ≤ fork ∧ fork < .pq) := fun h => Nat.not_le_of_lt before h.1
-  simp [syncCommitteeRewardsResponse, not]
-  rfl
+    syncCommitteeRewardsResponse state aggregate ids = .error invalidSyncRewardsRequest :=
+  syncCommitteeRewardsResponse_of_not (fun h => Nat.not_le_of_lt before h.1) aggregate ids
 
 /-- The sync committee has at most as many seats as the committee size. -/
 private theorem syncRewardSeats_length_le {altair : .altair ≤ fork ∧ fork < .pq}
@@ -1764,8 +1771,8 @@ theorem syncCommitteeRewardsResponse_ne_rewardOutOfRange (aggregate : SyncAggreg
       simp [syncCommitteeRewardsResponse, altair, computed, Except.mapError, bind, Except.bind,
         rewardOutOfRange, internalError, toString]
   -- Before Altair and from PQ the answer is the error with code 400.
-  · simp [syncCommitteeRewardsResponse, altair, invalidSyncRewardsRequest, rewardOutOfRange,
-      internalError, throw, throwThe, MonadExceptOf.throw]
+  · simp [syncCommitteeRewardsResponse_of_not altair, invalidSyncRewardsRequest, rewardOutOfRange,
+      internalError]
 
 /-! ## Block rewards
 
