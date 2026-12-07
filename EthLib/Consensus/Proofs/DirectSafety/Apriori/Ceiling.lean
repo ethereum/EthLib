@@ -846,7 +846,7 @@ private theorem unassigned_assignment_budget {g x u : ForkedBeaconState preset}
     (shared : Run config checks g x) (genesis : Genesis (config := config) (checks := checks) g)
     (head : Run config checks x u) (caps : CapOrder preset)
     (aligned : MaxEffectiveBalancesAligned preset)
-    (electra : .pectra ≤ x.fork) (early : u.fork < .glamsterdam)
+    (electra : .pectra ≤ x.fork) (gloas : Bool) (flag : gloas = false → u.fork < .glamsterdam)
     (finite : getCurrentEpoch x.state < FAR_FUTURE_EPOCH) :
     preset.MAX_EFFECTIVE_BALANCE.toNat *
       ((Finset.range u.state.validators.data.size).filter fun i =>
@@ -855,9 +855,9 @@ private theorem unassigned_assignment_budget {g x u : ForkedBeaconState preset}
           (u.state.validators.data[i]?.map (·.activationEpoch)).getD FAR_FUTURE_EPOCH ≠
             FAR_FUTURE_EPOCH).card ≤
       unassignedPreStake x + fundingCarry x +
-        config.MAX_PER_EPOCH_ACTIVATION_EXIT_CHURN_LIMIT.toNat *
+        depositCapFor config gloas *
           ((getCurrentEpoch u.state).toNat - (getCurrentEpoch x.state).toNat + 1) := by
-  have bound := shared.unassigned_assignment_resources genesis head caps aligned electra early
+  have bound := shared.unassigned_assignment_resources genesis head caps aligned electra gloas flag
   dsimp only at bound
   change _ ≤ _ at bound
   have initial := unassigned_resources_eq_pre shared genesis finite
@@ -871,7 +871,7 @@ private theorem unassigned_assignment_count {g x u : ForkedBeaconState preset}
     (shared : Run config checks g x) (genesis : Genesis (config := config) (checks := checks) g)
     (head : Run config checks x u) (caps : CapOrder preset)
     (aligned : MaxEffectiveBalancesAligned preset)
-    (electra : .pectra ≤ x.fork) (early : u.fork < .glamsterdam)
+    (electra : .pectra ≤ x.fork) (gloas : Bool) (flag : gloas = false → u.fork < .glamsterdam)
     (finite : getCurrentEpoch x.state < FAR_FUTURE_EPOCH)
     (positive : 0 < preset.MAX_EFFECTIVE_BALANCE.toNat) :
     ((Finset.range u.state.validators.data.size).filter fun i =>
@@ -880,19 +880,23 @@ private theorem unassigned_assignment_count {g x u : ForkedBeaconState preset}
         (u.state.validators.data[i]?.map (·.activationEpoch)).getD FAR_FUTURE_EPOCH ≠
           FAR_FUTURE_EPOCH).card ≤
       (unassignedPreStake x + fundingCarry x +
-        config.MAX_PER_EPOCH_ACTIVATION_EXIT_CHURN_LIMIT.toNat *
+        depositCapFor config gloas *
           ((getCurrentEpoch u.state).toNat - (getCurrentEpoch x.state).toNat + 1)) /
         preset.MAX_EFFECTIVE_BALANCE.toNat := by
   apply (Nat.le_div_iff_mul_le positive).mpr
   rw [Nat.mul_comm]
-  exact unassigned_assignment_budget shared genesis head caps aligned electra early finite
+  exact unassigned_assignment_budget shared genesis head caps aligned electra gloas flag finite
 
-/-- Initial active and scheduled keys plus the assignment budget cover window assignments. -/
+/-- Initial active and scheduled keys plus the assignment budget cover window assignments.
+
+The flag must be set when the window reaches Gloas.
+
+The deposit cap then also covers the activation cap of Gloas. -/
 theorem windowAssignments_le_budget {g x u : ForkedBeaconState preset}
     (shared : Run config checks g x) (genesis : Genesis (config := config) (checks := checks) g)
     (head : Run config checks x u) (caps : CapOrder preset)
     (aligned : MaxEffectiveBalancesAligned preset)
-    (electra : .pectra ≤ x.fork) (early : u.fork < .glamsterdam)
+    (electra : .pectra ≤ x.fork) (gloas : Bool) (flag : gloas = false → u.fork < .glamsterdam)
     (finite : getCurrentEpoch x.state < FAR_FUTURE_EPOCH)
     (positive : 0 < preset.MAX_EFFECTIVE_BALANCE.toNat) :
     ((Finset.range u.state.validators.data.size).filter fun i =>
@@ -901,12 +905,13 @@ theorem windowAssignments_le_budget {g x u : ForkedBeaconState preset}
           decide (getCurrentEpoch x.state < w.exitEpoch)).card ≤
       referenceCount x + scheduledActivationCount x +
         (unassignedPreStake x + fundingCarry x +
-          config.MAX_PER_EPOCH_ACTIVATION_EXIT_CHURN_LIMIT.toNat *
+          depositCapFor config gloas *
             ((getCurrentEpoch u.state).toNat - (getCurrentEpoch x.state).toNat + 1)) /
           preset.MAX_EFFECTIVE_BALANCE.toNat := by
   exact head.windowAssignments_le_initial_add_new.trans
     (Nat.add_le_add (Nat.add_le_add_right (activeCount_le_refCount shared genesis) _)
-      (unassigned_assignment_count shared genesis head caps aligned electra early finite positive))
+      (unassigned_assignment_count shared genesis head caps aligned electra gloas flag finite
+        positive))
 
 /-- A newly slashed assigned key is a window assignment or an initially slashable exited key. -/
 private theorem newly_slashed_initial_classification {g x y : ForkedBeaconState preset}

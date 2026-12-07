@@ -4356,7 +4356,7 @@ Its effective balance is at most its balance and the downward band, and it is un
 theorem Run.funded_at_start {g x z : ForkedBeaconState preset}
     (shared : Run config checks g x) (genesis : Genesis (config := config) (checks := checks) g)
     (caps : CapOrder preset) (aligned : MaxEffectiveBalancesAligned preset)
-    (electra : .pectra ≤ x.fork) (pre : Run config checks x z) (zEarly : z.fork < .glamsterdam)
+    (electra : .pectra ≤ x.fork) (pre : Run config checks x z)
     (i : ℕ) {v0 : Validator} (found0 : z.state.validators.data[i]? = some v0)
     (actNeFar : v0.activationEpoch ≠ FAR_FUTURE_EPOCH)
     (act : (getCurrentEpoch z.state).toNat + 2 = v0.activationEpoch.toNat) :
@@ -4378,7 +4378,7 @@ theorem Run.funded_at_start {g x z : ForkedBeaconState preset}
   have lessAct : getCurrentEpoch z.state + 1 < v0.activationEpoch :=
     UInt64.lt_iff_toNat_lt.mpr (by rw [plusOne]; omega)
   obtain ⟨funded, maxLe, unslashed⟩ := (Internal.run_eligible_balance (shared.append pre) genesis
-    caps aligned zEarly finite).2 electraZ i v0 found0
+    caps aligned finite).2 electraZ i v0 found0
     (Or.inl actNeFar)
     (UInt64.lt_iff_toNat_lt.mpr (by have := UInt64.lt_iff_toNat_lt.mp lessAct; omega))
   obtain ⟨bal, hbal, effLe⟩ := funded (by
@@ -4446,8 +4446,6 @@ theorem Run.new_key_effective_floor {g x y : ForkedBeaconState preset}
   have exitBound := vy.exitEpoch.toNat_lt
   have xz := UInt64.le_iff_toNat_le.mp (currentEpoch_le_of_chainSteps pre.chainSteps)
   have zy := UInt64.le_iff_toNat_le.mp (currentEpoch_le_of_chainSteps post.chainSteps)
-  have zEarly : z.fork < .glamsterdam :=
-    Nat.lt_of_le_of_lt (fork_le_of_chainSteps post.chainSteps) early
   have electraZ : .pectra ≤ z.fork := Nat.le_trans electra (fork_le_of_chainSteps pre.chainSteps)
   have actNeFar : v0.activationEpoch ≠ FAR_FUTURE_EPOCH := by
     intro h
@@ -4458,7 +4456,7 @@ theorem Run.new_key_effective_floor {g x y : ForkedBeaconState preset}
     rw [sameAct]
     exact actEq
   obtain ⟨unslashed, bal0, hystZ, effZ⟩ :=
-    PinDrift.Internal.Run.funded_at_start shared genesis caps aligned electra pre zEarly i found0
+    PinDrift.Internal.Run.funded_at_start shared genesis caps aligned electra pre i found0
       actNeFar actZ
   have exitLate : ∀ (n : ForkedBeaconState preset) (_rest : Run config checks n y)
       (w : Validator), n.state.validators.data[i]? = some w →

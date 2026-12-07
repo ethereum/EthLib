@@ -360,8 +360,9 @@ private theorem slashing_credits_le_allowance {g x y : ForkedBeaconState preset}
     by_cases electra : .pectra ≤ x.fork
     · have firstFinite := UInt64.lt_of_le_of_lt
         (currentEpoch_le_of_chainSteps tail.chainSteps) finite
-      have budget := windowAssignments_le_budget shared genesis tail caps aligned electra early
-        firstFinite positive
+      have budget := windowAssignments_le_budget shared genesis tail caps aligned electra false
+        (fun _ => early) firstFinite positive
+      rw [depositCapFor_false] at budget
       have deposit := Nat.mul_le_mul_left
         config.MAX_PER_EPOCH_ACTIVATION_EXIT_CHURN_LIMIT.toNat (Nat.add_le_add_right index 1)
       have divided := Nat.div_le_div_right (c := preset.MAX_EFFECTIVE_BALANCE.toNat)

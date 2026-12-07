@@ -331,6 +331,16 @@ theorem EpochStage.Edge.validators_eq {stage : EpochStage} {s t : BeaconState pr
   case registry | pendingDeposits | effectiveBalances => simp at other
   all_goals exact (edge.records ⟨nofun, nofun, nofun, nofun, nofun, nofun⟩).1
 
+/-- Every epoch stage keeps each position of the registry a 64-bit index. -/
+theorem EpochStage.Edge.registryIndexable {stage : EpochStage} {s t : BeaconState preset fork}
+    (edge : EpochStage.Edge config checks stage s t) (holds : s.RegistryIndexable) :
+    t.RegistryIndexable := by
+  by_cases justification : stage = .justification
+  · subst justification
+    have same := congrArg (·.data) (edge.validators_eq ⟨nofun, nofun, nofun⟩)
+    simpa only [BeaconState.RegistryIndexable, same] using holds
+  · exact (edge.frame justification).registryIndexable holds
+
 /-- Every epoch stage other than the registry updates keeps the end of the exit queue.
 
 It also keeps the balance left to consume in that last exit epoch. -/

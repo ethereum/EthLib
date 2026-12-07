@@ -4704,7 +4704,7 @@ private theorem funding_pending_capacity_le {fork : Fork} {s t : BeaconState pre
   simpa only [selected, Finset.sum_filter, ite_not] using bound
 
 private theorem funding_pending_capacity {fork : Fork} {s t : BeaconState preset fork}
-    (electra : .pectra ≤ fork) (early : fork < .glamsterdam)
+    (electra : .pectra ≤ fork) {gloas : Bool} (flag : gloas = false → fork < .glamsterdam)
     (ok : processPendingDeposits config checks s electra = .ok t)
     (matched : BalancesMatch s) :
     (∑ i ∈ Finset.range t.validators.data.size,
@@ -4712,12 +4712,15 @@ private theorem funding_pending_capacity {fork : Fork} {s t : BeaconState preset
           decide (v.withdrawableEpoch.toNat ≤ (getCurrentEpoch s).toNat))).getD false then 0
       else actualBalanceAt ⟨fork, t⟩ i - actualBalanceAt ⟨fork, s⟩ i) +
       (t.depositBalanceToConsume electra).toNat ≤
-        (s.depositBalanceToConsume electra).toNat +
-          config.MAX_PER_EPOCH_ACTIVATION_EXIT_CHURN_LIMIT.toNat :=
+        (s.depositBalanceToConsume electra).toNat + Apriori.depositCapFor config gloas :=
   funding_pending_capacity_le electra ok matched _
-    (fun _ churnOk => depositChurnLimit_le_max early churnOk)
+    (fun _ churnOk => Apriori.depositChurnLimit_le_depositCapFor flag churnOk)
 
-/-- Assignment charges and remaining resources consume one initial pot and deposit allowance. -/
+/-- Assignment charges and remaining resources consume one initial pot and deposit allowance.
+
+The flag must be set when the window reaches Gloas.
+
+The deposit cap then also covers the activation cap of Gloas. -/
 theorem _root_.EthLib.Consensus.Run.unassigned_assignment_resources
     {g x u : ForkedBeaconState preset}
     (shared : Run config checks g x)
@@ -4725,7 +4728,7 @@ theorem _root_.EthLib.Consensus.Run.unassigned_assignment_resources
     (head : Run config checks x u)
     (caps : CapOrder preset)
     (aligned : MaxEffectiveBalancesAligned preset)
-    (electra : .pectra ≤ x.fork) (early : u.fork < .glamsterdam) :
+    (electra : .pectra ≤ x.fork) (gloas : Bool) (flag : gloas = false → u.fork < .glamsterdam) :
     let candidate := fun i : Nat =>
       (x.state.validators.data[i]?.map (·.activationEpoch)).getD FAR_FUTURE_EPOCH =
         FAR_FUTURE_EPOCH
@@ -4747,12 +4750,12 @@ theorem _root_.EthLib.Consensus.Run.unassigned_assignment_resources
       (∑ i ∈ Finset.range x.state.validators.data.size,
         if candidate i then value x i else 0) +
       (x.state.depositBalanceToConsume electra).toNat +
-      config.MAX_PER_EPOCH_ACTIVATION_EXIT_CHURN_LIMIT.toNat *
+      Apriori.depositCapFor config gloas *
         ((getCurrentEpoch u.state).toNat - (getCurrentEpoch x.state).toNat + 1) := by
   apply shared.unassigned_assignment_resources_of_pending_law genesis head caps aligned electra
-    early
-  · intro f a b e before ok matched
-    simpa only [actualBalanceAt] using funding_pending_capacity e before ok matched
+  · intro f a b e within ok matched
+    simpa only [actualBalanceAt] using funding_pending_capacity e
+      (fun unflagged => Nat.lt_of_le_of_lt within (flag unflagged)) ok matched
   · intro f a b engine block before ok
     exact depositCarry_processBlock ok
 

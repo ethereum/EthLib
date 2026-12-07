@@ -2254,6 +2254,14 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, `windowAssignments_le_budget` (`Consensus/Proofs/DirectSafety/Apriori/Ceiling.lean`) and `Run.unassigned_assignment_resources` (`IntervalFunding.lean`) hold at every fork.
+  They take a flag `gloas` with `gloas = false → u.fork < .glamsterdam` in place of the premise that the fork is before Gloas, and the deposit cap `depositCapFor config gloas` in place of `MAX_PER_EPOCH_ACTIVATION_EXIT_CHURN_LIMIT`.
+  With `gloas = false` the cap is that constant by `depositCapFor_false`, so a caller with `early` passes `false` and `fun _ => early`.
+  `Run.unassigned_assignment_resources_of_pending_law` (`ActivationReserve.lean`) and `Internal.preKeyCharge_run` (`ValidatorStep.lean`) take any cap `cap`, and laws for the forks up to that of `u`, in place of the pre-Gloas premise and laws.
+  `Internal.run_eligible_balance`, `Internal.run_unassigned_eligible_balance` and `Internal.run_scheduled_reserve` (`ValidatorStep.lean`), and `PinDrift.Internal.Run.funded_at_start` (`Keys.lean`), drop the premise that the fork is before Gloas, and so does the last conjunct of `Internal.CapStep.run`.
+  `Internal.CapStep.epoch` and `Internal.CapStep.slot` take, for their fact on unassigned keys, 64-bit registry positions (`RegistryIndexable`) in place of the premise that the fork is before Gloas.
+  `EpochStage.Edge.registryIndexable` (new, `RegistryLifecycle.lean`) states that every epoch stage keeps the registry positions 64-bit indices.
+
 - In Lean, the cap steps of `Transition/ValidatorStep.lean` keep the queues of the validators assigned at every fork.
   The `proposers` and `targets` fields of `Internal.CapStep` drop their premise that the later state is before Gloas.
   From Gloas the upgrade carries the lookahead and both queues, and the payload of the parent runs the requests of the execution layer, as the operations did before.
