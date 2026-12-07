@@ -780,7 +780,6 @@ open DirectSafety.Apriori DirectSafety.Apriori.Internal in
 
 The key is slashed on R's branch. -/
 private theorem cut_balance_core (h : Setting config checks g split fin pulled anc counted V)
-    (electra : .pectra ≤ fork)
     (fromFin : Run config checks ⟨fork, fin⟩ ⟨fork, split⟩)
     (tail : Run config checks ⟨fork, split⟩ ⟨fork, pulled⟩) (high : ℕ)
     (endEpoch : (getCurrentEpoch pulled).toNat ≤ high + 1)
@@ -864,7 +863,7 @@ private theorem cut_balance_core (h : Setting config checks g split fin pulled a
     have inFull : z ∈ (fromC.append tail).balancePath := by
       rw [Run.balancePath_append]
       exact List.mem_append_left _ member
-    have := Internal.path_ceiling h electra fromFin tail high endEpoch replayedF replayed v W M
+    have := Internal.path_ceiling h fromFin tail high endEpoch replayedF replayed v W M
       (fun pre post cut => hM ▸ Internal.effective_le_foldl_max (fromFin.append tail) v.toNat pre
           post cut)
       toC fromC cutC insideC
@@ -980,7 +979,7 @@ private theorem cut_balance_core (h : Setting config checks g split fin pulled a
         unfold Internal.syncD at hs
         omega
       -- with no sync debit the effective balances stay within `ebUp`, so nothing is induced
-      have env := Internal.prefix_envelope h electra fromFin tail high endEpoch replayedF replayed
+      have env := Internal.prefix_envelope h fromFin tail high endEpoch replayedF replayed
           v toC
         (fromC.append tail) (by rw [Run.append_assoc, cutC]) insideC W startEnv
         (fun {zs} pre after cutR {evs} ev => by
@@ -1103,7 +1102,7 @@ private theorem cut_balance_le (h : Setting config checks g split fin pulled anc
       exact le_max_of_le_left
         (run_same_epoch_effective fromFin sameE v.toNat inFin).le
     · refine le_max_of_le_right
-        (cut_balance_core h electra fromFin tail high endEpoch replayedF replayed
+        (cut_balance_core h fromFin tail high endEpoch replayedF replayed
         v hW (Run.nil : Run config checks ⟨fork, fin⟩ ⟨fork, fin⟩) fromFin
         (Run.nil_append fromFin) inFin ?_ (fun hle => absurd hle flat)
         (Or.inl ⟨Internal.effective_fin_le_ebUp v.toNat, Nat.le_refl _⟩)
@@ -1138,7 +1137,7 @@ private theorem cut_balance_le (h : Setting config checks g split fin pulled anc
     have remainder := Nat.mod_le (actualBalanceAt (⟨fork, c⟩ : ForkedBeaconState preset) v.toNat)
       preset.EFFECTIVE_BALANCE_INCREMENT.toNat
     refine le_max_of_le_right
-        (cut_balance_core h electra fromFin tail high endEpoch replayedF replayed v hW
+        (cut_balance_core h fromFin tail high endEpoch replayedF replayed v hW
       toC fromC cutC insideC ?_ (fun _ => by omega) (Or.inr startEB)
       (fun p hp ne => by
         rcases before p hp with eq | zero

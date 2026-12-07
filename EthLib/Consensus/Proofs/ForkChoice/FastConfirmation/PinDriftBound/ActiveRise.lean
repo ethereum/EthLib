@@ -498,7 +498,6 @@ theorem sum_unitK (t : PinTerms preset) {x y : ForkedBeaconState preset}
 
 /-- The reserve covers the rounding units of the counted keys at their respective weights. -/
 theorem budget_units (h : Setting config checks g split fin pulled anc counted V)
-    (electra : .pectra ≤ fork)
     (tail : Run config checks ⟨fork, split⟩ ⟨fork, pulled⟩) (high : ℕ)
     {events : List (BalanceEvent preset)} (replayed : tail.balanceEvents high = .ok events)
     (fromFin : Run config checks ⟨fork, fin⟩ ⟨fork, split⟩)
@@ -695,7 +694,7 @@ theorem budget_units (h : Setting config checks g split fin pulled anc counted V
   have union6 := Finset.card_union_le (Co ∪ (A ∪ B)) Sl
   have union7 := Finset.card_union_le Co (A ∪ B)
   -- The counts of the credited keys, the consolidations, the seat debits and the slashings.
-  have consolidations := Internal.cons_keys_le h electra fromFin tailC
+  have consolidations := Internal.cons_keys_le h fromFin tailC
       (getCurrentEpoch pulled).toNat h.near
     (Nat.le_refl _) replayedF' replayedC' Co fun v hv => (Finset.mem_filter.mp hv).2
   have seats := Internal.debit_keys_le h fromFin tail tailC high replayed replayedF A B
@@ -1888,11 +1887,11 @@ private theorem key_core_frozen_from (h : Setting config checks g split fin pull
       fun z => effectiveAt z v.toNat).foldl max 0 := ⟨_, rfl⟩
   -- the credit ceiling of C's run, from the floor and the debits of R's
   have splitSize : v.toNat < split.validators.data.size := Nat.lt_of_lt_of_le inside sizeC
-  have debitsM := Internal.debits_le_top h electra fromFin tail (getCurrentEpoch pulled).toNat
+  have debitsM := Internal.debits_le_top h fromFin tail (getCurrentEpoch pulled).toNat
     (Nat.le_succ _) replayed v splitSize M
     (fun pre post same => hM ▸ Internal.effective_le_foldl_max (fromFin.append tail) v.toNat
       (fromFin.append pre) post (by rw [← Run.append_assoc, ← same]))
-  have debitsCap := Internal.debits_le_top h electra fromFin tail (getCurrentEpoch pulled).toNat
+  have debitsCap := Internal.debits_le_top h fromFin tail (getCurrentEpoch pulled).toNat
     (Nat.le_succ _) replayed v splitSize
     (PinTerms.capAt (⟨fork, pulled⟩ : ForkedBeaconState preset) v.toNat)
     (fun pre post _ => Internal.effective_le_cap_pulled h (fromFin.append pre) post v.toNat)
@@ -1996,7 +1995,7 @@ private theorem key_core_frozen_from (h : Setting config checks g split fin pull
             v.toNat)).sum +
             Internal.slashW (pinTerms config pulled anc fin) v.toNat) := by
     intro z member
-    have := Internal.path_ceiling h electra fromFin tail (getCurrentEpoch pulled).toNat
+    have := Internal.path_ceiling h fromFin tail (getCurrentEpoch pulled).toNat
         (Nat.le_succ _)
       replayedF
       replayed v (Internal.slashW (pinTerms config pulled anc fin) v.toNat) M
