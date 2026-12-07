@@ -1903,6 +1903,16 @@ They are in `Execution/Evm/Instructions/StackOnly.lean` and `Execution/Evm/Instr
 From Tangerine Whistle, that beneficiary adds what a CALL of the balance to it pays for the account.
 Before Tangerine Whistle, it adds nothing, since EIP-150 introduced that price together with the base price of SELFDESTRUCT.
 
+`Execution/Proofs/Evm/Instructions/StorageNetMetering.lean` proves the net metering of SSTORE that EIP-8038 claims from Glamsterdam.
+It takes any list of writes of one transaction to one slot, each with whether its access is cold, starting from the original value.
+`sstore_write_net` counts the price of each write beyond its access, less the write price that a write restoring the original value gets back as a refund.
+It proves that this sum is the write price when the last value differs from the original value, and nothing otherwise.
+`sstore_clear_net` proves that the refund to clear a slot nets to one refund when a nonzero slot ends at zero, and to nothing otherwise; it holds from Istanbul.
+`sstore_net` combines both over the price and the refund that SSTORE uses.
+`sstore_state_net` proves that the state gas of EIP-8037, net of its refills, is that of one new slot when a zero slot ends nonzero.
+The theorems read the prices and refunds of single writes that stay, not a run of the interpreter.
+They do not cover a write that fails for lack of gas, nor the writes of a frame that reverts: the revert rolls back the value of the slot and the refunds, but not the gas spent.
+
 A program logic over bytecode is in `Execution/Proofs/Evm/Logic/`.
 Its first relation covers frames that send no message.
 `Reaches S` is the chain of steps of a relation `S`.
