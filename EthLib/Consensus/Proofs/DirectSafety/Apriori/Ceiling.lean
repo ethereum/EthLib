@@ -54,14 +54,13 @@ theorem fundingCredit_sum (events : List (BalanceEvent preset)) :
 private theorem otherCredit_sum {g x y : ForkedBeaconState preset}
     (shared : Run config checks g x) (tail : Run config checks x y)
     (genesis : Genesis (config := config) (checks := checks) g)
-    (early : y.fork < .glamsterdam)
     (delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
     {high : Nat} {events : List (BalanceEvent preset)}
     (replayed : tail.balanceEvents high = .ok events) :
     (events.map otherCredit).sum = (events.map fun e =>
       (if e.source = .slashings then e.creditLimit else 0) +
         (if e.source = .deposits ∧ e.before.fork < .pectra then e.creditLimit else 0)).sum := by
-  have sites := shared.withdrawnConsolidationCredit_eq_zero tail genesis early delay replayed
+  have sites := shared.withdrawnConsolidationCredit_eq_zero tail genesis delay replayed
   apply congrArg List.sum
   apply List.map_congr_left
   intro e member
@@ -83,17 +82,17 @@ private theorem otherCredit_sum {g x y : ForkedBeaconState preset}
 theorem otherCredit_sum_electra {g x y : ForkedBeaconState preset}
     (shared : Run config checks g x) (tail : Run config checks x y)
     (genesis : Genesis (config := config) (checks := checks) g)
-    (electra : .pectra ≤ x.fork) (early : y.fork < .glamsterdam)
+    (electra : .pectra ≤ x.fork)
     (delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
     {high : Nat} {events : List (BalanceEvent preset)}
     (replayed : tail.balanceEvents high = .ok events) :
     (events.map otherCredit).sum =
       (events.map fun e => if e.source = .slashings then e.creditLimit else 0).sum := by
-  rw [otherCredit_sum shared tail genesis early delay replayed]
+  rw [otherCredit_sum shared tail genesis delay replayed]
   apply congrArg List.sum
   apply List.map_congr_left
   intro e member
-  have fork := (shared.withdrawnConsolidationCredit_eq_zero tail genesis early delay
+  have fork := (shared.withdrawnConsolidationCredit_eq_zero tail genesis delay
     replayed e member).2.2
   have before : ¬ e.before.fork < .pectra := Nat.not_lt_of_ge (Nat.le_trans electra fork)
   simp [before]

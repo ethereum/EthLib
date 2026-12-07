@@ -440,7 +440,7 @@ theorem otherCredit_le_allowance_electra {g x y : ForkedBeaconState preset}
   have allowance := slashing_credits_le_allowance_of_guard shared genesis tail caps aligned
     early twoSlots high endEpoch guard replayed
   obtain ⟨-, -, -, -, -, -, -, -, -, delay, -, -, -, -⟩ := guard
-  rw [otherCredit_sum_electra shared tail genesis electra early (by omega) replayed]
+  rw [otherCredit_sum_electra shared tail genesis electra (by omega) replayed]
   exact allowance
 
 /-! ## The slashable base along a branch -/
@@ -1335,7 +1335,7 @@ theorem otherCredit_le_allowanceAt_electra {g x y : ForkedBeaconState preset}
     obtain ⟨-, -, -, -, -, -, -, -, -, delay, -, -, -, -⟩ := guard
     have base := slashingCredits_le_base shared genesis tail caps electra early (by omega) high
       endEpoch replayed
-    rw [otherCredit_sum_electra shared tail genesis electra early (by omega) replayed]
+    rw [otherCredit_sum_electra shared tail genesis electra (by omega) replayed]
     apply (Nat.le_div_iff_mul_le (by omega)).mpr
     rw [Nat.mul_comm]
     omega

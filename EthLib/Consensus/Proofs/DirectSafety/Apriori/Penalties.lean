@@ -2673,7 +2673,7 @@ private theorem pre_validator_cap (shared : Run config checks g x)
     UInt64.le_iff_toNat_le.mp bound
 
 /-- The current active stake is bounded independently of the endpoint floor. -/
-private theorem pre_current_ceiling (shared : Run config checks g x)
+theorem pre_current_ceiling (shared : Run config checks g x)
     (tail : Run config checks x y) (high : Nat) (supported : Supported shared tail high)
     (early : y.fork < .pectra) :
     (∑ i ∈ (getActiveValidatorIndices y.state (getCurrentEpoch y.state)).toFinset,
@@ -2876,7 +2876,7 @@ private theorem pre_reference_le_ceiling (shared : Run config checks g x)
     (pre_refCount_le_path config x t))
 
 /-- The pre count ceiling bounds one increment without assuming a numerical unit bound. -/
-private theorem pre_increment_le_ceiling (shared : Run config checks g x)
+theorem pre_increment_le_ceiling (shared : Run config checks g x)
     (tail : Run config checks x y) (high : Nat) (supported : Supported shared tail high)
     (early : y.fork < .pectra) {t : Nat} (within : t ≤ driftHorizon x high + 1) :
     preset.EFFECTIVE_BALANCE_INCREMENT.toNat ≤ stakeCeilingAt config x high t := by

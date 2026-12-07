@@ -3146,7 +3146,7 @@ theorem deposits_active_le (h : Setting config checks g split fin pulled anc cou
       omega
     simp [zero]
   have forkLe := ((toFin.append fromFin).withdrawnConsolidationCredit_eq_zero tailC h.genesis
-    h.early (Internal.Setting.delay h) replayedC e member).2.2
+    (Internal.Setting.delay h) replayedC e member).2.2
   obtain ⟨-, life, life', ordered, matched, -, epoch⟩ := replay_event_provenance
     (toFin.append fromFin) tailC h.genesis h.early highC endEpochC _ replayedC e member
   have union := deposit_each_le e
