@@ -10,7 +10,7 @@ import EthLib.Consensus.Proofs.Transition.RegistryLifecycle
 
 The epoch operations other than pending deposits keep the carry.
 
-The Electra upgrade initializes it to zero, and later upgrades before Gloas keep it.
+The Electra upgrade initializes it to zero, and every later upgrade keeps it.
 -/
 
 @[expose] public section
@@ -157,7 +157,7 @@ private theorem kept_upgradeNext {s : ForkedBeaconState preset}
   · obtain ⟨_, upgraded, rfl⟩ := ok
     simp only [show Fork.pectra ≤ .glamsterdam from by decide,
       show Fork.pectra ≤ .fusaka from by decide, ↓reduceDIte]
-    rw [(upgradeToGloas_queues upgraded).2.2]
+    rw [(upgradeToGloas_kept upgraded).2.2]
   · obtain ⟨_, upgraded, rfl⟩ := ok
     obtain rfl := upgradeToHeze_ok_iff.mp upgraded
     rfl

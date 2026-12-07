@@ -2075,7 +2075,9 @@ private theorem admissionFunded_operations {f : Fork} {s t : BeaconState preset 
 
 /-- A block funds every validator that it admits.
 
-The steps before the operations keep the validators, the current sync committee and the keys.
+The steps before the operations keep the size of the registry and the keys.
+
+They also keep the current sync committee.
 
 The sync aggregate then pays only validators whose keys were in the registry before the block. -/
 private theorem admissionFunded_block {f : Fork} {s t : BeaconState preset f}

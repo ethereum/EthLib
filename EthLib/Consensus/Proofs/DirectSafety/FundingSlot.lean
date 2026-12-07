@@ -138,9 +138,7 @@ private theorem funding_upgradeToElectra {s : BeaconState preset .dencun}
 
 /-- An upgrade does not raise the funded stake.
 
-The other upgrades keep the registry, the balances and the slot.
-
-From Gloas they also keep the queue of consolidations. -/
+The other upgrades keep the registry, the balances, the slot and the queue of consolidations. -/
 private theorem funding_slot_upgrade {s : ForkedBeaconState preset}
     {t : {t : ForkedBeaconState preset // s.fork < t.fork}}
     (ok : upgradeNext config checks s = .ok t) :
@@ -178,7 +176,7 @@ private theorem funding_slot_upgrade {s : ForkedBeaconState preset}
   -- Onboarding the builders at Gloas changes only the builders and the pending deposits.
   · obtain ⟨_, upgraded, rfl⟩ := ok
     obtain ⟨validators, balances, -⟩ := upgradeToGloas_spec upgraded
-    obtain ⟨slotEq, consolidations, -⟩ := upgradeToGloas_queues upgraded
+    obtain ⟨slotEq, consolidations, -⟩ := upgradeToGloas_kept upgraded
     apply Nat.le_of_eq
     simp [fundedStake, effectiveAt, actualBalanceAt, getCurrentEpoch, validators, balances,
       slotEq, consolidations, (by decide : Fork.pectra ≤ Fork.glamsterdam),
