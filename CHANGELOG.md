@@ -9,6 +9,11 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, `extcodesizeStep_of_gasLeft_lt`, `extcodesizeStep_paid`, `extcodecopyStep_of_gasLeft_lt` and `extcodecopyStep_paid` (`Execution/Proofs/Evm/ExternalCodeReads.lean`) state when EXTCODESIZE and EXTCODECOPY read their address from Glamsterdam.
+  The price is the access plus a warm access, and for EXTCODECOPY also the copy and the growth of memory.
+  Below that price, the step fails out of gas before the read, so the block access list does not gain the address.
+  A step that completes has taken exactly that price from the execution gas left, and has recorded the read.
+
 - In Lean, `sstore_write_net`, `sstore_clear_net`, `sstore_net` and `sstore_state_net` (`Execution/Proofs/Evm/Instructions/StorageNetMetering.lean`) state the net metering of SSTORE by EIP-8038, over any list of writes of one transaction to one slot.
   From Glamsterdam, net of their accesses and of the refunds of restoring writes, the writes pay the write price once when the last value differs from the original value.
   The state gas nets to one new slot when a zero slot ends nonzero.
