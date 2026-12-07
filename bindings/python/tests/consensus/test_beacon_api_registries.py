@@ -7,6 +7,7 @@ from typing import Any
 import pytest
 
 from ethlib import consensus
+from ethlib.cryptography import keccak
 from ethlib.networking import snappy
 from raising import raises
 
@@ -326,3 +327,69 @@ def test_unknown_query() -> None:
     with raises(consensus.ConsensusError, "no registry query is named committees") as error:
         _query("committees")
     assert error.value.code == 0
+
+
+@cache
+def _pq_state() -> bytes:
+    """The Gloas state above, upgraded through Heze to PQ."""
+    heze = consensus.upgrade_state("minimal", "hegota", _state("gloas"))
+    return consensus.upgrade_state("minimal", "pq", heze)
+
+
+def _pq_query(ids: list[str] | None = None) -> dict[str, Any]:
+    return consensus.api_registry_query("minimal", "pq", _pq_state(), "builders", ids=ids)
+
+
+def test_pq_builder_by_leanxmss_key() -> None:
+    """From PQ a 32-byte leanXMSS key names its builder, and a 48-byte key names none."""
+    entries = _pq_query()["data"]
+    assert [entry["index"] for entry in entries] == ["0", "1", "2"]
+    keys = [entry["builder"]["pubkey"] for entry in entries]
+    # No builder registered a key at Heze, so each takes the key derived from its BLS key.
+    # That is Keccak-256 of the 48-byte BLS key followed by the byte 0x00 (EIP-8530).
+    for (builder, _), key in zip(BUILDERS, keys, strict=True):
+        bls = bytes.fromhex(builder["pubkey"].removeprefix("0x"))
+        assert key == "0x" + keccak.keccak256(bls + b"\x00").hex()
+    for i, key in enumerate(keys):
+        assert _pq_query([key]) == {"data": [entries[i]]}
+        assert _pq_query([key.upper().replace("0X", "0x")]) == {"data": [entries[i]]}
+    assert _pq_query([keys[2], "0", keys[2]]) == {"data": [entries[0], entries[2]]}
+    # The BLS key of a builder, and the 48-byte form of 16 zero bytes then its key, name none.
+    request_form = "0x" + "00" * 16 + keys[1].removeprefix("0x")
+    assert _pq_query([BUILDERS[1][0]["pubkey"], request_form]) == {"data": []}
+    # An unknown 32-byte key names none either, with no error.
+    assert _pq_query(["0x" + "ee" * 32]) == {"data": []}
+
+
+@pytest.mark.parametrize("text", ["0x" + "ee" * 32, "0x" + "ee" * 31, "0x" + "ee" * 33])
+def test_leanxmss_key_before_pq(text: str) -> None:
+    """Before PQ a 32-byte key is no builder ID, nor is a key of another length."""
+    with raises(consensus.ConsensusError, f"Invalid builder ID: {text}") as error:
+        _query("builders", [text])
+    assert error.value.code == 400
+
+
+@pytest.mark.parametrize("text", ["0x" + "ee" * 31, "0x" + "ee" * 33, "0x" + "ee" * 47, "foo"])
+def test_bad_builder_id_at_pq(text: str) -> None:
+    with raises(consensus.ConsensusError, f"Invalid builder ID: {text}") as error:
+        _pq_query([text])
+    assert error.value.code == 400
+
+
+def test_validator_queries_not_at_pq() -> None:
+    """At PQ only the builders query reads its identifiers."""
+    with raises(consensus.ConsensusError, "fork pq not yet specified") as error:
+        consensus.api_registry_query("minimal", "pq", _pq_state(), "validators")
+    assert error.value.code == 0
+
+
+def test_builder_ids_at_heze() -> None:
+    """At Heze, the last fork before PQ, a builder ID reads as it does at Gloas."""
+    heze = consensus.upgrade_state("minimal", "hegota", _state("gloas"))
+    key = BUILDERS[2][0]["pubkey"]
+    answer = consensus.api_registry_query("minimal", "hegota", heze, "builders", ids=[key, "1"])
+    assert [entry["index"] for entry in answer["data"]] == ["1", "2"]
+    text = "0x" + "ee" * 32
+    with raises(consensus.ConsensusError, f"Invalid builder ID: {text}") as error:
+        consensus.api_registry_query("minimal", "hegota", heze, "builders", ids=[text])
+    assert error.value.code == 400

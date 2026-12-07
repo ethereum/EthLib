@@ -62,7 +62,7 @@ theorem parseUInt64_print_of_some {text : String} {n : UInt64}
   · cases parsed
 
 /-- The hex text of bytes is no decimal number. -/
-private theorem parseUInt64_toHex (data : Bytes) : parseUInt64 (toHex data) = none := by
+theorem parseUInt64_toHex (data : Bytes) : parseUInt64 (toHex data) = none := by
   have mem : 'x' ∈ (toHex data).toList := by
     unfold toHex; rw [Base.toList_hexString]; simp
   unfold parseUInt64

@@ -2,6 +2,7 @@ module
 
 public import EthLib.Base.Proofs.List
 public import EthLib.Consensus.BeaconApi.Registries
+public import EthLib.Consensus.Proofs.BeaconApi.Identifiers
 
 /-!
 # Proofs: the registry answers of the Beacon API
@@ -23,13 +24,17 @@ Each index appears at most once, so the entries of an answer fix it up to order.
 The balances and identities answers follow the same rule, without a filter.
 
 The builders answer follows the same rule, with a filter on the status of a builder.
+
+From PQ a builder is named by its leanXMSS key, and a 48-byte key names no builder.
+
+Before PQ, a builder identifier reads and names as it did before PQ existed.
 -/
 
 @[expose] public section
 
 namespace EthLib.Consensus.BeaconApi
 
-open Base Cryptography.Bls
+open Base Cryptography.Bls Serialization.Ssz
 
 variable {preset : Preset} {fork : Fork}
 
@@ -85,8 +90,8 @@ theorem resolveValidatorId_pubkey_isSome {state : BeaconState preset fork} {pubk
   exact Array.any_eq_true.mpr ⟨i, lt, by simp [read]⟩
 
 /-- An empty request selects every index below the size, and any other request each named index. -/
-private theorem mem_selectIndices {size : Nat} {resolve : ValidatorId → Option UInt64}
-    {ids : List ValidatorId} {index : UInt64} :
+private theorem mem_selectIndices {Id : Type} {size : Nat} {resolve : Id → Option UInt64}
+    {ids : List Id} {index : UInt64} :
     index ∈ selectIndices size resolve ids ↔
       (ids = [] ∧ index.toNat < size) ∨ ∃ id ∈ ids, resolve id = some index := by
   unfold selectIndices
@@ -105,8 +110,8 @@ private theorem mem_selectIndices {size : Nat} {resolve : ValidatorId → Option
     simp [this, hids, List.mem_mergeSort, List.mem_eraseDups, List.mem_filterMap]
 
 /-- A selection holds each index at most once. -/
-private theorem selectIndices_nodup (size : Nat) (resolve : ValidatorId → Option UInt64)
-    (ids : List ValidatorId) : (selectIndices size resolve ids).Nodup := by
+private theorem selectIndices_nodup {Id : Type} (size : Nat) (resolve : Id → Option UInt64)
+    (ids : List Id) : (selectIndices size resolve ids).Nodup := by
   unfold selectIndices
   split
   · rw [List.Nodup, List.pairwise_map]
@@ -120,8 +125,8 @@ private theorem selectIndices_nodup (size : Nat) (resolve : ValidatorId → Opti
   · exact (List.mergeSort_perm _ _).nodup_iff.mpr (nodup_eraseDups _)
 
 /-- The selection of one identifier is the index that it names, or nothing. -/
-private theorem selectIndices_single (size : Nat) (resolve : ValidatorId → Option UInt64)
-    (id : ValidatorId) : selectIndices size resolve [id] = (resolve id).toList := by
+private theorem selectIndices_single {Id : Type} (size : Nat) (resolve : Id → Option UInt64)
+    (id : Id) : selectIndices size resolve [id] = (resolve id).toList := by
   unfold selectIndices
   cases h : resolve id <;> simp [h, List.eraseDups_cons, List.eraseDups_nil]
 
@@ -341,7 +346,7 @@ theorem IsIdentitiesAnswer.mem_iff {state : BeaconState preset fork} {ids : List
 
 Its entry has the record of the state, and the status that the state gives it. -/
 theorem stateBuilders_mem {state : BeaconState preset fork} {gloas : .glamsterdam ≤ fork}
-    {ids : List ValidatorId} {filter : List BuilderStatus} {entry : BuilderResponse} :
+    {ids : List BuilderId} {filter : List BuilderStatus} {entry : BuilderResponse} :
     entry ∈ stateBuilders state gloas ids filter ↔
       ((ids = [] ∧ entry.index.toNat < (state.builders gloas).data.size) ∨
           ∃ id ∈ ids, resolveBuilderId state gloas id = some entry.index) ∧
@@ -368,7 +373,7 @@ theorem stateBuilders_mem {state : BeaconState preset fork} {gloas : .glamsterda
 
 /-- The builders answer has each index at most once. -/
 theorem stateBuilders_nodup (state : BeaconState preset fork) (gloas : .glamsterdam ≤ fork)
-    (ids : List ValidatorId) (filter : List BuilderStatus) :
+    (ids : List BuilderId) (filter : List BuilderStatus) :
     ((stateBuilders state gloas ids filter).map (·.index)).Nodup := by
   unfold stateBuilders
   refine (responseIndices_sublist ?_).nodup (selectIndices_nodup _ _ _)
@@ -394,16 +399,17 @@ theorem resolveBuilderId_index {state : BeaconState preset fork} {gloas : .glams
   · simp only [reduceCtorEq, false_iff, not_and]
     intro h; subst h; omega
 
-/-- A public key names the first position of the registry whose builder holds it. -/
+/-- Before PQ, a public key names the first position of the registry whose builder holds it. -/
 theorem resolveBuilderId_pubkey {state : BeaconState preset fork} {gloas : .glamsterdam ≤ fork}
-    {pubkey : BLSPubkey} {index : BuilderIndex} :
+    (before : ¬.pq ≤ fork) {pubkey : BLSPubkey} {index : BuilderIndex} :
     resolveBuilderId state gloas (.pubkey pubkey) = some index ↔
       ∃ position builder, (state.builders gloas).data[position]? = some builder ∧
         builder.pubkey = pubkey ∧
         (∀ j < position, ∀ other, (state.builders gloas).data[j]? = some other →
           other.pubkey ≠ pubkey) ∧
         index = UInt64.ofNat position := by
-  simp only [resolveBuilderId, Option.map_eq_some_iff, Array.findIdx?_eq_some_iff_getElem]
+  simp only [resolveBuilderId, before, ↓reduceIte, Option.map_eq_some_iff,
+    Array.findIdx?_eq_some_iff_getElem]
   constructor
   · rintro ⟨n, ⟨hn, hp, hbefore⟩, rfl⟩
     refine ⟨n, _, Array.getElem?_eq_getElem hn, by simpa using hp, ?_, rfl⟩
@@ -421,6 +427,96 @@ theorem resolveBuilderId_pubkey {state : BeaconState preset fork} {gloas : .glam
       have := hbefore j hj _ (Array.getElem?_eq_getElem (by omega))
       simpa using this
 
+/-- From PQ, a 48-byte public key names no builder. -/
+theorem resolveBuilderId_pubkey_pq {state : BeaconState preset fork} {gloas : .glamsterdam ≤ fork}
+    (pq : .pq ≤ fork) (pubkey : BLSPubkey) :
+    resolveBuilderId state gloas (.pubkey pubkey) = none := by
+  simp [resolveBuilderId, pq]
+
+/-- From PQ, a leanXMSS key names the first position of the registry whose builder holds it. -/
+theorem resolveBuilderId_xmssPubkey {state : BeaconState preset fork}
+    {gloas : .glamsterdam ≤ fork} (pq : .pq ≤ fork) {key : XMSSPubkey} {index : BuilderIndex} :
+    resolveBuilderId state gloas (.xmssPubkey key) = some index ↔
+      ∃ position builder, (state.builders gloas).data[position]? = some builder ∧
+        builder.xmssPubkey = key ∧
+        (∀ j < position, ∀ other, (state.builders gloas).data[j]? = some other →
+          other.xmssPubkey ≠ key) ∧
+        index = UInt64.ofNat position := by
+  simp only [resolveBuilderId, pq, ↓reduceIte, Option.map_eq_some_iff,
+    Array.findIdx?_eq_some_iff_getElem]
+  constructor
+  · rintro ⟨n, ⟨hn, hp, hbefore⟩, rfl⟩
+    refine ⟨n, _, Array.getElem?_eq_getElem hn, by simpa using hp, ?_, rfl⟩
+    intro j hj other hother
+    have hjn : j < (state.builders gloas).data.size := by omega
+    rw [Array.getElem?_eq_getElem hjn] at hother
+    cases hother
+    simpa using hbefore j hj
+  · rintro ⟨n, builder, hv, hp, hbefore, rfl⟩
+    have hn := (Array.getElem?_eq_some_iff.mp hv).1
+    refine ⟨n, ⟨hn, ?_, ?_⟩, rfl⟩
+    · have := (Array.getElem?_eq_some_iff.mp hv).2
+      simpa [this] using hp
+    · intro j hj
+      have := hbefore j hj _ (Array.getElem?_eq_getElem (by omega))
+      simpa using this
+
+/-- Before PQ, a leanXMSS key names no builder. -/
+theorem resolveBuilderId_xmssPubkey_before {state : BeaconState preset fork}
+    {gloas : .glamsterdam ≤ fork} (before : ¬.pq ≤ fork) (key : XMSSPubkey) :
+    resolveBuilderId state gloas (.xmssPubkey key) = none := by
+  simp [resolveBuilderId, before]
+
+/-- At every fork, the hex text of 48 bytes reads as that public key, with no error. -/
+theorem parseBuilderId_pubkey (pubkey : BLSPubkey) :
+    parseBuilderId fork (toHex ⟨pubkey.bytes.toArray⟩) = .ok (.pubkey pubkey) := by
+  simp [parseBuilderId, parseUInt64_toHex, parseHexBytes_toHex]
+
+/-- From PQ, the hex text of a leanXMSS key reads as that key. -/
+theorem parseBuilderId_xmssPubkey (pq : .pq ≤ fork) (key : XMSSPubkey) :
+    parseBuilderId fork (toHex ⟨key.bytes.toArray⟩) = .ok (.xmssPubkey key) := by
+  simp only [parseBuilderId, parseUInt64_toHex,
+    parseHexBytes_toHex_of_ne (count := 48) key.bytes (by decide),
+    pq, ↓reduceIte, parseHexBytes_toHex]
+
+/-- Before PQ, the hex text of a leanXMSS key gives the error with code 400. -/
+theorem parseBuilderId_xmssPubkey_before (before : ¬.pq ≤ fork) (key : XMSSPubkey) :
+    parseBuilderId fork (toHex ⟨key.bytes.toArray⟩) =
+      .error (invalidId "builder" (toHex ⟨key.bytes.toArray⟩)) := by
+  simp only [parseBuilderId, parseUInt64_toHex,
+    parseHexBytes_toHex_of_ne (count := 48) key.bytes (by decide),
+    before, ↓reduceIte]
+
+/-- Before PQ, a builder identifier reads as a validator identifier, with the builder error. -/
+theorem parseBuilderId_before (before : ¬.pq ≤ fork) (text : String) :
+    parseBuilderId fork text =
+      match parseValidatorId text with
+      | .ok (.index index) => .ok (.index index)
+      | .ok (.pubkey pubkey) => .ok (.pubkey pubkey)
+      | .error _ => .error (invalidId "builder" text) := by
+  cases h : parseUInt64 text <;> cases h' : parseHexBytes 48 text <;>
+    simp [parseBuilderId, parseValidatorId, h, h', before]
+
+/-- A text that is no builder identifier gives an error with code 400. -/
+theorem parseBuilderId_error_code {text : String} {error : ErrorMessage}
+    (refused : parseBuilderId fork text = .error error) : error.code = 400 := by
+  unfold parseBuilderId at refused
+  repeat' split at refused
+  all_goals (cases refused; try rfl)
+
+/-- From PQ, the hex text of a leanXMSS key names the first builder of the registry with it. -/
+theorem resolveBuilderId_parse_xmssPubkey {state : BeaconState preset fork}
+    {gloas : .glamsterdam ≤ fork} (pq : .pq ≤ fork) {key : XMSSPubkey} {index : BuilderIndex} :
+    ((parseBuilderId fork (toHex ⟨key.bytes.toArray⟩)).toOption.bind
+        (resolveBuilderId state gloas) = some index) ↔
+      ∃ position builder, (state.builders gloas).data[position]? = some builder ∧
+        builder.xmssPubkey = key ∧
+        (∀ j < position, ∀ other, (state.builders gloas).data[j]? = some other →
+          other.xmssPubkey ≠ key) ∧
+        index = UInt64.ofNat position := by
+  rw [parseBuilderId_xmssPubkey pq]
+  exact resolveBuilderId_xmssPubkey pq
+
 /-- The reader of a filter takes the name of each builder status. -/
 theorem BuilderStatus.parse_name (status : BuilderStatus) :
     BuilderStatus.parse status.name = .ok status := by
@@ -428,13 +524,13 @@ theorem BuilderStatus.parse_name (status : BuilderStatus) :
 
 /-- A state before Gloas gives the error with code 400 to the builders endpoint. -/
 theorem buildersResponse_before_gloas {state : BeaconState preset fork}
-    (before : ¬.glamsterdam ≤ fork) (ids : List ValidatorId) (filter : List BuilderStatus) :
+    (before : ¬.glamsterdam ≤ fork) (ids : List BuilderId) (filter : List BuilderStatus) :
     buildersResponse state ids filter = .error (beforeFork "builders" .glamsterdam) := by
   simp [buildersResponse, before]
 
 /-- An answer of the builders endpoint holds the same entries as the reference list. -/
 theorem IsBuildersAnswer.mem_iff {state : BeaconState preset fork} {gloas : .glamsterdam ≤ fork}
-    {ids : List ValidatorId} {filter : List BuilderStatus} {answer : List BuilderResponse}
+    {ids : List BuilderId} {filter : List BuilderStatus} {answer : List BuilderResponse}
     (h : IsBuildersAnswer state gloas ids filter answer) {entry : BuilderResponse} :
     entry ∈ answer ↔ entry ∈ stateBuilders state gloas ids filter :=
   List.Perm.mem_iff h

@@ -7905,11 +7905,20 @@ The reader of a request refuses more than 64 identifiers in a query string with 
 `StatusName.parse_status_name` and `StatusName.parse_group_name` show that the reader of a filter takes the name of each status and of each group.
 From Gloas, the builders answer follows the same rule, with the status that the state gives each builder.
 `stateBuilders_mem` says which entries it holds, and `stateBuilders_nodup` that each index appears at most once.
-`resolveBuilderId_index` and `resolveBuilderId_pubkey` say which builder an index or a public key names.
+`resolveBuilderId_index` and `resolveBuilderId_pubkey` say which builder an index or, before PQ, a 48-byte public key names.
+From PQ the keys of builders are 32-byte leanXMSS keys, and the pinned builders schema has no form for them.
+EthLib follows the reading proposed in [barnabasbusa/beacon-APIs#1](https://github.com/barnabasbusa/beacon-APIs/pull/1) (head [e04a462](https://github.com/tcoratger/beacon-APIs/blob/e04a462036fd969529b83eeaf112567d94d2b98e/apis/beacon/states/builders.yaml)), still open, on top of [ethereum/beacon-APIs#684](https://github.com/ethereum/beacon-APIs/pull/684).
+From PQ an identifier may also be any 32 bytes, and a 48-byte key names no builder.
+The 48-byte form of 16 zero bytes then a leanXMSS key, which execution requests use, names no builder either.
+The reader takes the fork of the state (`parseBuilderId`), so a 32-byte key before PQ gets code 400 (`parseBuilderId_xmssPubkey_before`).
+`parseBuilderId_before` shows that before PQ the reader is the one of a validator identifier, with the builder error.
+`resolveBuilderId_parse_xmssPubkey` shows that from PQ the hex text of a leanXMSS key names the first builder of the registry that holds it.
+`parseBuilderId_pubkey` and `resolveBuilderId_pubkey_pq` show that from PQ a 48-byte key reads with no error but names no builder, and `resolveBuilderId_xmssPubkey_before` that before PQ a leanXMSS key names none.
 `buildersResponse_before_gloas` shows that a state before Gloas gets code 400, and `BuilderStatus.parse_name` that the reader takes the name of each builder status.
 The Python suite (`bindings/python/tests/consensus/test_beacon_api_registries.py`) checks each answer against a hand-made registry of the minimal preset.
 Its registry holds one validator of each of the nine statuses, and one builder of each of the three.
 It covers a filter on each status and each group, the errors with codes 400, 404 and 414, and the SSZ bodies of the balances and the identities.
+It also upgrades its Gloas state to PQ, and names each builder there by the leanXMSS key of the answer.
 
 The answers that list the committees of a state are in `Consensus/BeaconApi/Committees.lean`: the beacon committees of an epoch, the sync committee and, from Gloas, the payload timeliness committee (PTC) of a slot.
 `epochCommittees_mem` (`Consensus/Proofs/BeaconApi/Committees.lean`) says which committees the committees answer lists.

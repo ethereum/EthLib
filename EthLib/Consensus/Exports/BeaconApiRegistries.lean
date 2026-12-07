@@ -72,7 +72,8 @@ def registryQuery {preset : Preset} {fork : Fork} (state : BeaconState preset fo
     if inQuery then refuseArgument query "query string"
     -- A state before Gloas gets its error before the identifiers and statuses are read.
     else if .glamsterdam ≤ fork then
-      let ids ← toResult none (BeaconApi.readBuilderIds ids)
+      -- The identifiers are read at the fork of the state: from PQ a key may be 32 bytes.
+      let ids ← toResult none (BeaconApi.readBuilderIds fork ids)
       let filter ← toResult none (statuses.mapM BeaconApi.BuilderStatus.parse)
       toResult none (BeaconApi.buildersResponse state ids filter)
     else toResult none (BeaconApi.buildersResponse state [] [])
@@ -83,7 +84,11 @@ def apiRegistryQueryOf
     (args : String × String × ByteArray × String × Option (List String) ×
       Option (List String) × Bool) : Result PyValue := do
   let (name, fork, state, query, ids, statuses, inQuery) := args
-  let (preset, fork) ← transitionPresetAndFork name.toUTF8 fork.toUTF8
+  -- Only the builders query reads its identifiers at PQ, where a builder has a leanXMSS key.
+  --
+  -- EthLib reads a validator identifier only as an index or a 48-byte key, so those stop at Heze.
+  let last := if query == "builders" then Fork.pq else .hegota
+  let (preset, fork) ← transitionPresetAndFork name.toUTF8 fork.toUTF8 last
   let state ← decodeInput (BeaconState preset fork) state
   let envelope ← registryQuery state query (ids.getD []) (statuses.getD []) inQuery
   return PyValue.ofJson envelope.toJson

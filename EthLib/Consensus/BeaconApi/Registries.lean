@@ -15,6 +15,8 @@ The [validator] endpoint gives the entry of one validator.
 
 From Gloas, the [builders] endpoint gives the builders alike.
 
+From PQ a builder is named by its leanXMSS key, as [the PQ builder ID text] proposes.
+
 The source gives no order, so an answer is any permutation of the entries.
 
 The flags `execution_optimistic` and `finalized` come from the store, not from the state.
@@ -26,6 +28,7 @@ SOUNDNESS.md records the points that the source leaves open.
 [balances]: https://github.com/ethereum/beacon-APIs/blob/2178c8426a92d514d179a8c5ef7e00e948da3a50/apis/beacon/states/validator_balances.yaml
 [identities]: https://github.com/ethereum/beacon-APIs/blob/2178c8426a92d514d179a8c5ef7e00e948da3a50/apis/beacon/states/validator_identities.yaml
 [builders]: https://github.com/ethereum/beacon-APIs/blob/2178c8426a92d514d179a8c5ef7e00e948da3a50/apis/beacon/states/builders.yaml
+[the PQ builder ID text]: https://github.com/tcoratger/beacon-APIs/blob/e04a462036fd969529b83eeaf112567d94d2b98e/apis/beacon/states/builders.yaml
 -/
 
 @[expose] public section
@@ -39,8 +42,8 @@ variable {preset : Preset} {fork : Fork}
 /-! ## Selection -/
 
 /-- The indices that a list of identifiers names in a registry of a given size, once each. -/
-def selectIndices (size : Nat) (resolve : ValidatorId → Option UInt64)
-    (ids : List ValidatorId) : List UInt64 :=
+def selectIndices {Id : Type} (size : Nat) (resolve : Id → Option UInt64) (ids : List Id) :
+    List UInt64 :=
   -- The source: an empty or omitted list names them all.
   --
   -- Here that is every index of the registry that fits in 64 bits.
@@ -233,12 +236,36 @@ def readStatusFilter (texts : List String) : Except ErrorMessage StatusFilter :=
   -- Each text is a status or a group, else code 400.
   texts.mapM StatusName.parse
 
-/-- The builder identifiers of a request, or an error with code 400 for a text that is none. -/
-def readBuilderIds (texts : List String) : Except ErrorMessage (List ValidatorId) :=
+/-- The name of a builder in a request: its index, or a public key. -/
+inductive BuilderId where
+  /-- The builder at an index of the registry. -/
+  | index (index : BuilderIndex)
+  /-- Before PQ, the first builder whose BLS public key is the given one; from PQ, none. -/
+  | pubkey (pubkey : BLSPubkey)
+  /-- From PQ, the first builder of the registry whose leanXMSS public key is the given one. -/
+  | xmssPubkey (pubkey : XMSSPubkey)
+  deriving DecidableEq, Repr
+
+/-- The builder identifier that a text writes at a fork, or an error with code 400. -/
+def parseBuilderId (fork : Fork) (text : String) : Except ErrorMessage BuilderId :=
+  -- The builders endpoint: a builder index.
+  match parseUInt64 text with
+  | some index => .ok (.index index)
+  -- Else a public key: any 48 bytes, hex encoded with the 0x prefix, at every fork.
+  | none => match parseHexBytes 48 text with
+    | some pubkey => .ok (.pubkey ⟨pubkey⟩)
+    -- The PQ builder ID text: from PQ, also any 32 bytes, hex encoded with the 0x prefix.
+    | none => match if .pq ≤ fork then parseHexBytes 32 text else none with
+      | some key => .ok (.xmssPubkey ⟨key⟩)
+      -- Else an invalid builder identifier: code 400.
+      | none => .error (invalidId "builder" text)
+
+/-- The builder identifiers of a request at a fork, or an error with code 400. -/
+def readBuilderIds (fork : Fork) (texts : List String) : Except ErrorMessage (List BuilderId) :=
   -- The builders endpoint: a body with any number of identifiers.
   --
-  -- Each is a builder index or a public key, as a validator identifier is, else code 400.
-  texts.mapM fun text => (parseValidatorId text).mapError fun _ => invalidId "builder" text
+  -- Each is a builder index or a public key of the fork, else code 400.
+  texts.mapM (parseBuilderId fork)
 
 /-! ## Responses -/
 
@@ -288,17 +315,26 @@ def identitiesSsz (state : BeaconState preset fork) (ids : List ValidatorId) :
 
 /-- From Gloas: the index of the builder that an identifier names in a state, or none. -/
 def resolveBuilderId (state : BeaconState preset fork) (gloas : .glamsterdam ≤ fork) :
-    ValidatorId → Option BuilderIndex
+    BuilderId → Option BuilderIndex
   -- The builders endpoint: an index names a builder when it is below the size of the registry.
   | .index index => if index.toNat < (state.builders gloas).data.size then some index else none
-  -- A public key names the first builder of the registry that holds it, EthLib's choice.
+  -- Before PQ, a public key names the first builder of the registry that holds it.
   --
-  -- From PQ the registry holds the 48-byte form of a leanXMSS key, 16 zero bytes then the key.
+  -- The source does not say which builder a key held twice names: the first, EthLib's choice.
   --
-  -- So a key in that form, the form that requests name a builder by, names its builder.
+  -- The PQ builder ID text: from PQ the keys of builders are 32 bytes.
   --
-  -- The source does not say which builder a key held twice names.
-  | .pubkey pubkey => ((state.builders gloas).data.findIdx? (·.pubkey == pubkey)).map UInt64.ofNat
+  -- So a 48-byte key names no builder, also in the form of 16 zero bytes then a leanXMSS key.
+  | .pubkey pubkey =>
+    if .pq ≤ fork then none
+    else ((state.builders gloas).data.findIdx? (·.pubkey == pubkey)).map UInt64.ofNat
+  -- From PQ, a leanXMSS key names the first builder of the registry that holds it.
+  --
+  -- Before PQ it names none: the parser gives no such identifier then.
+  | .xmssPubkey key =>
+    if .pq ≤ fork then
+      ((state.builders gloas).data.findIdx? (·.xmssPubkey == key)).map UInt64.ofNat
+    else none
 
 /-- The builder status that a text gives, as the API writes it, or an error with code 400. -/
 def BuilderStatus.parse (text : String) : Except ErrorMessage BuilderStatus :=
@@ -332,7 +368,7 @@ def BuilderResponse.toJson (fork : Fork) (entry : BuilderResponse) : Except Err 
 
 /-- From Gloas: the entries of the builders answer, for the requested builders. -/
 def stateBuilders (state : BeaconState preset fork) (gloas : .glamsterdam ≤ fork)
-    (ids : List ValidatorId) (filter : List BuilderStatus) : List BuilderResponse :=
+    (ids : List BuilderId) (filter : List BuilderStatus) : List BuilderResponse :=
   -- The builders that the identifiers name, as for validators.
   (selectIndices (state.builders gloas).data.size (resolveBuilderId state gloas) ids).filterMap
     fun index => do
@@ -344,14 +380,14 @@ def stateBuilders (state : BeaconState preset fork) (gloas : .glamsterdam ≤ fo
 
 /-- Whether a list is an answer of the builders endpoint: the entries in any order. -/
 def IsBuildersAnswer (state : BeaconState preset fork) (gloas : .glamsterdam ≤ fork)
-    (ids : List ValidatorId) (filter : List BuilderStatus) (answer : List BuilderResponse) :
+    (ids : List BuilderId) (filter : List BuilderStatus) (answer : List BuilderResponse) :
     Prop :=
   answer.Perm (stateBuilders state gloas ids filter)
 
 /-- The response of the builders endpoint, without the two flags that come from the store.
 
 A state before Gloas gives the error with code 400. -/
-def buildersResponse (state : BeaconState preset fork) (ids : List ValidatorId)
+def buildersResponse (state : BeaconState preset fork) (ids : List BuilderId)
     (filter : List BuilderStatus) : Except ErrorMessage ApiEnvelope := do
   if gloas : .glamsterdam ≤ fork then
     -- An entry with no JSON gives code 500.
