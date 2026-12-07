@@ -14,7 +14,9 @@ It counts only the positions unslashed in the later state.
 
 With the honest fall from the a priori drift, it gives the reserve.
 
-Only the rise of the positions slashed later stays an assumption.
+The rise of the positions slashed later stays an assumption here.
+
+Another module pays it from the room at the source.
 -/
 
 @[expose] public section

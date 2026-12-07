@@ -583,6 +583,7 @@ theorem source_safety_of_weakSubjectivityPeriod_of_settled
               (lossBudget (config := config) x (b.state.finalizedCheckpoint.epoch.toNat + 1))
               (exitCarryBound (config := config) suffix b.state.finalizedCheckpoint.epoch.toNat
                 exitCap consolidationCap eventsA)
+              -- Both runs keep the consolidation charge of the events; no bound from `x` is proved.
               (consolidationCharge x eventsA))
             (envelopeExcess (config := config) x b.state.finalizedCheckpoint.epoch.toNat
               (boundaryWindow b.state.finalizedCheckpoint.epoch.toNat right) eventsB churn.toNat

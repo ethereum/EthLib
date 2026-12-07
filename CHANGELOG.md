@@ -48,7 +48,7 @@ Not yet released.
   The writes are those that stay: the writes of a frame that reverts are out of scope.
 
 - In Lean, `runBalanceRiseWithin_of_gainBudget` (`Consensus/Proofs/ForkChoice/FastConfirmation/MarginRise.lean`) states that before Gloas, under the direct-safety guard at the source, the unslashed effective rise of every run within four epochs is at most `gainBudget` read at the source, for the window through four epochs after it.
-  `runDriftReserve_of_guard` (same file) gives the margin drift reserve from the guard, with `runFallWithin_of_drift` for the fall; only the new assumption `RunSlashedRiseWithin` remains.
+  `runDriftReserve_of_guard` (same file) gives the margin drift reserve from the guard, with `runFallWithin_of_drift` for the fall; it keeps the new assumption `RunSlashedRiseWithin`, which `runSlashedRiseWithin_of_room` discharges.
 
 - In Lean, `riseCorrection_le_gainBudget` and `riseCorrection_le_gainBudget_of_guard` (`Consensus/Proofs/DirectSafety/RiseBudget.lean`) state that on a supported branch the effective balances active and unslashed at `y` rise over `x` by at most the a priori gain budget `gainBudget x high`, read at `x` alone.
   `riseCorrection x y` sums that rise position by position, a fall counting zero, with joiners included.
