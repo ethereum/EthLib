@@ -2264,6 +2264,14 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, the block credits of the fast confirmation rule's pin drift are read at every fork before Gloas, with the block deposits apart, and its departure charge epochs drop Electra (part of [#2056](https://github.com/ethereum/EthLib/issues/2056)).
+  Before Electra a block deposit credits its key at once; from Electra it only queues.
+  `PinDrift.Internal.block_credit_le_gross` and `block_balance_le_gross` (`Consensus/Proofs/ForkChoice/FastConfirmation/PinDriftBound/Setting.lean`) drop their `electra` argument and add the block deposits of the step to their bound, and `step_credit_le_sources` does the same.
+  `PinDrift.Internal.credits_le_sources` drops its `electra` argument, and its second conjunct reads `netScan ≤ grossScan + topUpScan`: the block deposits enter uncut, since the cut at `MAX_EFFECTIVE_BALANCE` bounds only effective balances.
+  A caller from Electra rewrites the deposit term to zero with `topUpScan_of_electra` or `step_topUp_of_electra`.
+  `PinDrift.Internal.blockReplay_noConsolidations` (`Keys.lean`) drops its `electra` argument.
+  The pin drift reads `Run.departureCharges_epoch_ge_start_of_lt_glamsterdam` in place of the Electra form, and 17 lemmas that read Electra only through these drop their `electra` argument.
+
 - In Lean, the effective-balance bounds of the fast confirmation rule's pin drift hold from Altair, where a key's cap does not rise (part of [#2056](https://github.com/ethereum/EthLib/issues/2056)).
   Before Electra the cap of a key in the registry is `MAX_EFFECTIVE_BALANCE` (`PinDrift.Internal.capAt_of_found_pre`, new, `Consensus/Proofs/ForkChoice/FastConfirmation/PinDriftBound/ExitCharges.lean`), so a cap rises on a run within one fork only from Electra (`PinDrift.Internal.electra_of_cap_rise`, new, `BalanceBounds.lean`).
   `PinDrift.Internal.Run.effective_floor_pair`, `Run.effective_floor_rounded` and `Run.effective_ceiling_of_balance_ceiling` (`Keys.lean`) and `c_ceiling_abstract` (`BalanceBounds.lean`) take `fits : .pectra ≤ x.fork ∨ (.altair ≤ x.fork ∧ y.fork ≤ x.fork)` in place of `electra : .pectra ≤ x.fork`: the run starts from Electra, or stays in one fork from Altair, where every upgrade it meets keeps the registry and the balances.

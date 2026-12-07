@@ -258,7 +258,7 @@ private theorem small_charge_claim (h : Setting config checks g split fin pulled
       (events.map (Internal.syncDebit v.toNat)).sum
   · exact .inr rich
   refine .inl (Internal.lowB_intro config pulled anc fin
-    (Internal.activated_key_at_pulled h electra tailC v activatedBy charged found activated) ?_)
+    (Internal.activated_key_at_pulled h tailC v activatedBy charged found activated) ?_)
   have floor := existing_low_le_charge h electra fromFin tailC replayed v epochLe w found charged
   have order := exitFloor_add_slack h
   omega
@@ -490,7 +490,7 @@ theorem budget_queueRise (h : Setting config checks g split fin pulled anc count
       have inside := charge_epoch_le_of_previousOnlyKeys h tailC (Finset.mem_filter.mp member).1 c
         charged same
       have far : (getCurrentEpoch split).toNat + 1 + preset.MAX_SEED_LOOKAHEAD.toNat ≤ c.epoch :=
-        DirectSafety.Run.departureCharges_epoch_ge_start tailC electra h.early c charged
+        DirectSafety.Run.departureCharges_epoch_ge_start_of_lt_glamsterdam tailC h.early c charged
       omega
     rw [Finset.sum_eq_zero none]
     simp
@@ -1897,7 +1897,7 @@ private theorem slot_idle_step {g m n : ForkedBeaconState preset}
     simpa using rewards
   have sources := Internal.step_credit_le_sources shared genesis (Step.slot ok : Step config checks
     m n)
-    early electra v replayed
+    early v replayed
   have syncZero := (Internal.slot_syncDebit_zero ok early replayed v).2
   have split := sum_filter_cons_dep_le events (Internal.keyCredit v)
   simp only [Internal.stepCredit, Internal.stepNet, replayed, Except.toOption, Option.getD_some,
@@ -1997,8 +1997,11 @@ private theorem key_idle_walk (h : Setting config checks g split fin pulled anc 
     | block engine signed due ok =>
       have gross := Internal.block_balance_le_gross (engine := engine) (signed := signed) (due :=
         due)
-        (ok := ok) shared h.genesis lastEarly
-        (Nat.le_trans electra (fork_le_of_chainSteps pre.chainSteps)) v
+        (ok := ok) shared h.genesis lastEarly v
+      -- from Electra a block deposit credits nothing
+      rw [Internal.step_topUp_of_electra _
+        (Nat.le_trans electra (fork_le_of_chainSteps pre.chainSteps)) lastEarly,
+        Nat.add_zero] at gross
       have zero := block_idle_step (engine := engine) (signed := signed) (due := due) (ok := ok)
         h.genesis h.parameters.lookahead h.facts.covers shared
         (Nat.le_trans electra (fork_le_of_chainSteps pre.chainSteps)) lastEarly v
@@ -2744,7 +2747,6 @@ The voter is not active at `counted` since an exit before the finalized epoch is
 
 Its exit at R is then at least the finalized epoch, so it is late for the whole run. -/
 theorem voter_late (h : Setting config checks g split fin pulled anc counted V)
-    (electra : .pectra ≤ fork)
     (fromFin : Run config checks ⟨fork, fin⟩ ⟨fork, split⟩)
     (v : ValidatorIndex) (voter : v ∈ countedQuorum counted) :
     ∀ w, pulled.validators.data[v.toNat]? = some w →
@@ -2774,7 +2776,7 @@ theorem voter_late (h : Setting config checks g split fin pulled anc counted V)
   have short := Internal.window_short h
   by_cases exitedFin : wP.exitEpoch.toNat < (getCurrentEpoch fin).toNat
   · exfalso
-    obtain ⟨uF', foundF', sameExit⟩ := Internal.exit_kept_of_le_fin h electra foundP (Nat.le_of_lt
+    obtain ⟨uF', foundF', sameExit⟩ := Internal.exit_kept_of_le_fin h foundP (Nat.le_of_lt
       exitedFin)
     have exitNat : uF'.exitEpoch.toNat = wP.exitEpoch.toNat := congrArg UInt64.toNat sameExit
     have assigned : uF'.exitEpoch ≠ FAR_FUTURE_EPOCH := fun far => by
@@ -3495,14 +3497,13 @@ The key's exit is already assigned at the finalized state, so it is inactive on 
 
 A proposer is active, which the lookahead of the run gives. -/
 theorem exited_not_proposer (h : Setting config checks g split fin pulled anc counted V)
-    (electra : .pectra ≤ fork)
     {i : ℕ} {w : Validator} (foundPulled : pulled.validators.data[i]? = some w)
     (exited : w.exitEpoch.toNat ≤ (getCurrentEpoch fin).toNat)
     (u : ForkedBeaconState preset) (run : Run config checks ⟨fork, fin⟩ u) (p : ValidatorIndex) :
     getBeaconProposerIndex u.state = .ok p → p.toNat ≠ i := by
   intro proposer same
   obtain ⟨toFin⟩ := h.toFin
-  obtain ⟨w0, foundFin, kept⟩ := Internal.exit_kept_of_le_fin h electra foundPulled exited
+  obtain ⟨w0, foundFin, kept⟩ := Internal.exit_kept_of_le_fin h foundPulled exited
   have inactive := Internal.inactive_of_exited h.twoSlots run foundFin (by rw [kept]; exact exited)
   have look := Run.lookaheadActive h.facts.covers h.genesis (toFin.append run)
   have active := look.proposer_active proposer
@@ -3629,7 +3630,7 @@ Its exit is assigned at the finalized state, so it is assigned at the start of C
 
 The charge is of a step that starts with the exit unassigned. -/
 private theorem chargedNewlySlashed_not_exited
-    (h : Setting config checks g split fin pulled anc counted V) (electra : .pectra ≤ fork)
+    (h : Setting config checks g split fin pulled anc counted V)
     (tailC : Run config checks ⟨fork, split⟩ ⟨fork, counted⟩) {v : ValidatorIndex}
     (member : v ∈ chargedNewlySlashed pulled counted split tailC) :
     (pinTerms config pulled anc fin).exitBeforeFin v.toNat ≠ true := by
@@ -3637,7 +3638,7 @@ private theorem chargedNewlySlashed_not_exited
   obtain ⟨fromFin⟩ := h.fromFin
   obtain ⟨-, c, cMember, cIndex⟩ := Finset.mem_filter.mp member
   obtain ⟨w, foundPulled, exited⟩ := exited_of_exitBeforeFin exit
-  obtain ⟨u, foundFin, kept⟩ := Internal.exit_kept_of_le_fin h electra foundPulled exited
+  obtain ⟨u, foundFin, kept⟩ := Internal.exit_kept_of_le_fin h foundPulled exited
   have assigned : u.exitEpoch ≠ FAR_FUTURE_EPOCH := fun far => by
     have := getCurrentEpoch_succ_lt_farFuture h.twoSlots fin
     have := congrArg UInt64.toNat (kept.symm.trans far)
@@ -3950,7 +3951,7 @@ theorem bands_seats (h : Setting config checks g split fin pulled anc counted V)
       (Finset.filter_subset _ _)) subQ
   -- the charged newly slashed keys are not exited by the finalized state
   have dEQ : Disjoint fE fQ := Finset.disjoint_left.mpr fun v hE hQ =>
-    chargedNewlySlashed_not_exited h electra tailC
+    chargedNewlySlashed_not_exited h tailC
       (Finset.mem_filter.mp (Finset.mem_filter.mp hQ).1).1 (Finset.mem_filter.mp hE).2.1
   have dKf : Disjoint fV fK := dKV.symm.mono (Finset.filter_subset _ _) (Finset.filter_subset _ _)
   have dK456 : Disjoint (f4 ∪ f5 ∪ f6) fK := dKK.symm.mono
@@ -3996,7 +3997,7 @@ theorem bands_seats (h : Setting config checks g split fin pulled anc counted V)
         exact .inr
             (.inl ⟨Internal.syncCr_gross_shared h fromFin tailC highC replayedFC v.toNat
           credit,
-          fun u run p _ proposer => Internal.exited_not_proposer h electra found exited u run p
+          fun u run p _ proposer => Internal.exited_not_proposer h found exited u run p
               proposer⟩)
       · exact .inr (.inr (seatQ v seat)))
     (fun i hi => by

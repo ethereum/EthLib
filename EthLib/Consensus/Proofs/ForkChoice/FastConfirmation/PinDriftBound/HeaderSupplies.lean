@@ -362,7 +362,6 @@ theorem budget_pendingR (h : Setting config checks g split fin pulled anc counte
 
 Here withdrawable means by the finalized epoch. -/
 theorem activeNewlySlashed_unwithdrawn (h : Setting config checks g split fin pulled anc counted V)
-    (electra : .pectra ≤ fork)
     {i : ℕ} {s w u : Validator} (foundS : split.validators.data[i]? = some s)
     (foundP : pulled.validators.data[i]? = some w)
     (foundC : counted.validators.data[i]? = some u)
@@ -382,7 +381,7 @@ theorem activeNewlySlashed_unwithdrawn (h : Setting config checks g split fin pu
   by_cases unset : s.exitEpoch = FAR_FUTURE_EPOCH
   · obtain ⟨c, member, index, -⟩ := tailC.departure_charge_of_assigned i s u foundS foundC unset
       uAssigned
-    exact Internal.no_charge_of_settled h electra tailC (Array.getElem?_eq_some_iff.mp foundS).1
+    exact Internal.no_charge_of_settled h tailC (Array.getElem?_eq_some_iff.mp foundS).1
         foundP
       settled c
       member index
@@ -406,7 +405,7 @@ theorem activeNewlySlashed_unwithdrawn (h : Setting config checks g split fin pu
 
 This excludes keys charged for a slashing on R's branch or a slashable exit. -/
 private theorem activeNewlySlashed_class
-    (h : Setting config checks g split fin pulled anc counted V) (electra : .pectra ≤ fork)
+    (h : Setting config checks g split fin pulled anc counted V)
     {v : ValidatorIndex} (member : v ∈ activeNewlySlashed config pulled anc fin counted split) :
     isActiveAt pulled (getCurrentEpoch pulled) v.toNat = true ∨
       -- The active case includes R's next epoch.
@@ -476,7 +475,7 @@ private theorem activeNewlySlashed_class
             Option.any_some]
           simp
           omega
-        exact activeNewlySlashed_unwithdrawn h electra foundS found foundU cleanS slashedU cleanW
+        exact activeNewlySlashed_unwithdrawn h foundS found foundU cleanS slashedU cleanW
             settled
     -- A key that exits after R's next epoch activates after it.
     --
@@ -490,8 +489,7 @@ private theorem activeNewlySlashed_class
       exact Internal.late_or_pending h found bound afterA
 
 /-- Charged newly slashed keys are current, upcoming-only, late or pending, and pay that entry. -/
-theorem newlySlashed_active_split (h : Setting config checks g split fin pulled anc counted V)
-    (electra : .pectra ≤ fork) :
+theorem newlySlashed_active_split (h : Setting config checks g split fin pulled anc counted V) :
     ∑ v ∈ activeNewlySlashed config pulled anc fin counted split,
         ((pinTerms config pulled anc fin).rise v.toNat +
           -- Outside the tight window, a late or pending newly slashed key pays its stake and rise.
@@ -542,7 +540,7 @@ theorem newlySlashed_active_split (h : Setting config checks g split fin pulled 
   classical
   simp only [Finset.sum_filter, ← Finset.sum_add_distrib]
   refine Finset.sum_le_sum fun v member => ?_
-  have cls := activeNewlySlashed_class h electra member
+  have cls := activeNewlySlashed_class h member
   have current : (pinTerms config pulled anc fin).current v.toNat =
       isActiveAt pulled (getCurrentEpoch pulled) v.toNat := rfl
   rw [current]
@@ -1802,7 +1800,6 @@ theorem pin_epochs (h : Setting config checks g split fin pulled anc counted V)
 
 /-- The sync seats, in the third window: the base bound with the shared segment's K debits. -/
 theorem budget_sync (h : Setting config checks g split fin pulled anc counted V)
-    (electra : .pectra ≤ fork)
     (tail : Run config checks ⟨fork, split⟩ ⟨fork, pulled⟩) (high : ℕ)
     {events : List (BalanceEvent preset)} (replayed : tail.balanceEvents high = .ok events)
     (fromFin : Run config checks ⟨fork, fin⟩ ⟨fork, split⟩)
@@ -2087,7 +2084,7 @@ theorem budget_sync (h : Setting config checks g split fin pulled anc counted V)
           simp [found0] at flag
           exact ⟨w0, rfl, flag⟩
       -- An exited key proposes no block of the run from the finalized state.
-      exact Internal.exited_not_proposer h electra foundPulled exited _
+      exact Internal.exited_not_proposer h foundPulled exited _
         (pre.snoc (Step.block engine signed due ok)) p found same.symm
   have sharedRun := (Internal.Run.syncDebits_le fromFin h.altair
     h.early high replayedF
@@ -2491,9 +2488,9 @@ theorem earlier_charge (h : Setting config checks g split fin pulled anc counted
     simp only [Internal.netScan_append, Internal.creditScan_append, Internal.netScan_snoc,
       Internal.creditScan_snoc]
     split_ifs <;> omega
-  have sources := Internal.credits_le_sources (shared.append fromFin) h.genesis tailC h.early
-    electra i highC
-    replayedC
+  have sources := Internal.credits_le_sources (shared.append fromFin) h.genesis tailC h.early i
+    highC replayedC
+  rw [Internal.topUpScan_of_electra tailC electra h.early, Nat.add_zero] at sources
   have finalized := UInt64.le_iff_toNat_le.mp h.finalized
   have called := UInt64.le_iff_toNat_le.mp (Internal.Setting.called h)
   have ccLow : (getCurrentEpoch split).toNat ≤ (getCurrentEpoch cc.state).toNat :=
