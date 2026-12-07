@@ -2247,7 +2247,6 @@ theorem cons_due_bound (genesis : Genesis config checks g)
 
 Each such key is the target of a due entry, and each entry names one target. -/
 theorem cons_keys_le (h : Setting config checks g split fin pulled anc counted V)
-    (electra : .pectra ≤ fork)
     (fromFin : Run config checks ⟨fork, fin⟩ ⟨fork, split⟩)
     (tailC : Run config checks ⟨fork, split⟩ ⟨fork, counted⟩) (highC : ℕ)
     (endEpochC : (getCurrentEpoch counted).toNat ≤ highC + 1)
@@ -2281,9 +2280,12 @@ theorem cons_keys_le (h : Setting config checks g split fin pulled anc counted V
     _ ≤ _ := by
       unfold pinTerms
       dsimp only
-      simp only [shallow, electra, ↓reduceIte, ↓reduceDIte]
-      simpa using Internal.dueList_sum_le_all fin electra (getCurrentEpoch pulled).toNat T fun _ =>
-        1
+      -- Before Electra there is no queue, so there are no due entries.
+      by_cases electra : .pectra ≤ fork
+      · simp only [shallow, electra, ↓reduceIte, ↓reduceDIte]
+        simpa using Internal.dueList_sum_le_all fin electra (getCurrentEpoch pulled).toNat T
+          fun _ => 1
+      · simp [Internal.dueList, electra]
 
 /-- The consolidation budget sums the source caps of due entries in X's queue.
 
@@ -2301,17 +2303,42 @@ theorem consolidationsX_eq (h : Setting config checks g split fin pulled anc cou
   dsimp only
   simp only [shallow, electra, ↓reduceIte, ↓reduceDIte]
 
+/-- Before Electra there is no consolidation queue, so the consolidation budget is zero. -/
+theorem consolidationsX_of_pre (before : ¬ .pectra ≤ fork) :
+    (pinTerms config pulled anc fin).consolidationsX = 0 := by
+  unfold pinTerms
+  dsimp only
+  simp [before]
+
 /-- The source caps are whole increments, so their sum is too. -/
 theorem consolidationsX_aligned
-    (h : Setting config checks g split fin pulled anc counted V) (electra : .pectra ≤ fork) :
+    (h : Setting config checks g split fin pulled anc counted V) :
     (pinTerms config pulled anc fin).consolidationsX % preset.EFFECTIVE_BALANCE_INCREMENT.toNat =
       0 := by
+  by_cases electra : .pectra ≤ fork
+  swap
+  · rw [Internal.consolidationsX_of_pre electra]
+    exact Nat.zero_mod _
   rw [Internal.consolidationsX_eq h electra]
   apply Nat.mod_eq_zero_of_dvd
   refine List.dvd_sum fun x hx => ?_
   obtain ⟨v, -, rfl⟩ := List.mem_map.mp hx
   have := congrArg UInt64.toNat (withdrawalMaxEffectiveBalance_aligned (fork := fork) h.aligned v)
   exact Nat.dvd_of_mod_eq_zero (by simpa [UInt64.toNat_mod] using this)
+
+/-- The caps of the due entries of any targets, read at the call, fit the consolidation budget.
+
+Before Electra there are no due entries. -/
+theorem dueList_caps_le (h : Setting config checks g split fin pulled anc counted V)
+    (T : Finset ValidatorIndex) :
+    ((Internal.dueList fin (getCurrentEpoch pulled).toNat T).map fun v =>
+        (withdrawalMaxEffectiveBalance preset fork v).toNat).sum ≤
+      (pinTerms config pulled anc fin).consolidationsX := by
+  by_cases electra : .pectra ≤ fork
+  · exact (Internal.dueList_sum_le_all fin electra (getCurrentEpoch pulled).toNat T fun v =>
+      (withdrawalMaxEffectiveBalance preset fork v).toNat).trans
+        (Internal.consolidationsX_eq h electra).symm.le
+  · simp [Internal.dueList, electra]
 
 open DirectSafety.Apriori DirectSafety.Apriori.Internal in
 /-- A key with no due consolidation entry takes no consolidation credit on C's run or before it.
@@ -2374,7 +2401,7 @@ theorem sum_eq_costKeys {M : Type*} [AddCommMonoid M] {S W : Finset ValidatorInd
 
 The consolidation charge is zero beyond the withdrawal delay, so this bound needs a shallow call. -/
 theorem budget_consolidations_base
-    (h : Setting config checks g split fin pulled anc counted V) (electra : .pectra ≤ fork)
+    (h : Setting config checks g split fin pulled anc counted V)
     (fromFin : Run config checks ⟨fork, fin⟩ ⟨fork, split⟩)
     (tail : Run config checks ⟨fork, split⟩ ⟨fork, pulled⟩) (high : ℕ)
     (endEpoch : (getCurrentEpoch pulled).toNat ≤ high + 1)
@@ -2543,14 +2570,11 @@ theorem budget_consolidations_base
       ((Internal.dueList fin high V).map fun v =>
         (withdrawalMaxEffectiveBalance preset fork v).toNat).sum ≤
       (pinTerms config pulled anc fin).consolidationsX := by
-    have hcX := Internal.consolidationsX_eq h electra
     have laterR := Internal.dueList_sum_mono fin highLeR V
       (fun v => (withdrawalMaxEffectiveBalance preset fork v).toNat)
     have union := dueList_sum_union fin (getCurrentEpoch pulled).toNat dKV
       (fun v => (withdrawalMaxEffectiveBalance preset fork v).toNat)
-    have all := Internal.dueList_sum_le_all fin electra (getCurrentEpoch pulled).toNat (Kall ∪ V)
-      (fun v => (withdrawalMaxEffectiveBalance preset fork v).toNat)
-    rw [hcX]
+    have all := Internal.dueList_caps_le h (Kall ∪ V)
     omega
   have laterC := Internal.dueList_sum_mono fin highLe Kall
     (fun v => (withdrawalMaxEffectiveBalance preset fork v).toNat)
@@ -2636,7 +2660,6 @@ theorem budget_consolidations_base
 
 The shared segment's shares are those of newly slashed keys exited before the finalized epoch. -/
 theorem budget_consolidations (h : Setting config checks g split fin pulled anc counted V)
-    (electra : .pectra ≤ fork)
     (fromFin : Run config checks ⟨fork, fin⟩ ⟨fork, split⟩)
     (tail : Run config checks ⟨fork, split⟩ ⟨fork, pulled⟩) (high : ℕ)
     (endEpoch : (getCurrentEpoch pulled).toNat ≤ high + 1)
@@ -2669,7 +2692,7 @@ theorem budget_consolidations (h : Setting config checks g split fin pulled anc 
         3 * Internal.dueAt fin high V) ≤
         (33 * (pinTerms config pulled anc fin).consolidationsX + 9) / 10 := by
   exact
-      (Internal.budget_consolidations_base h electra fromFin tail high endEpoch replayed replayedF
+      (Internal.budget_consolidations_base h fromFin tail high endEpoch replayed replayedF
           highLeR
     tailC highC
     endEpochC replayedC highLe).1
@@ -3389,7 +3412,7 @@ theorem kc_envelope (h : Setting config checks g split fin pulled anc counted V)
         rw [← Option.some.inj (foundF.symm.trans fu)]
         exact slashedF) wP foundP (frozen wP foundP) (late wP foundP) pre rest ev
       omega
-  exact Internal.prefix_envelope h electra fromFin tail (getCurrentEpoch pulled).toNat
+  exact Internal.prefix_envelope h fromFin tail (getCurrentEpoch pulled).toNat
       (Nat.le_succ _)
     replayedF
     replayed v Run.nil (fromFin.append tail) (Run.nil_append (fromFin.append tail)) inFin
@@ -3440,7 +3463,7 @@ theorem envelope_of_voter (h : Setting config checks g split fin pulled anc coun
   -- The actual-balance floor holds at each state of that run.
   --
   -- It gives a lower bound on effective balance.
-  exact Internal.prefix_envelope h electra fromFin tail (getCurrentEpoch pulled).toNat
+  exact Internal.prefix_envelope h fromFin tail (getCurrentEpoch pulled).toNat
       (Nat.le_succ _)
     replayedF
     replayed v toC rest cutC inside (Internal.slashW (pinTerms config pulled anc fin) v.toNat) start

@@ -212,7 +212,7 @@ theorem le_pinReserve (h : Setting config checks g split fin pulled anc counted 
     replayedF
     tailC highC endEpochC replayedC highLeR highLe pre reg.1 reg.2
   have u1 :=
-      (Internal.budget_units (config := config) h electra tail high replayed fromFin replayedF tailC
+      (Internal.budget_units (config := config) h tail high replayed fromFin replayedF tailC
     highC
     endEpochC replayedC).1
   have u2 := Internal.budget_csUnits (config := config) (events := events) (eventsF := eventsF) h
@@ -250,7 +250,7 @@ theorem le_pinReserve (h : Setting config checks g split fin pulled anc counted 
     replayedC
   have b17 := Internal.budget_exitingBands (config := config) h tailC highC
   have b18 := Internal.budget_pendingR (config := config) h
-  have b15 := Internal.budget_consolidations (config := config) h electra fromFin tail high endEpoch
+  have b15 := Internal.budget_consolidations (config := config) h fromFin tail high endEpoch
     replayed replayedF
     highLeR tailC highC endEpochC replayedC highLe
   have b16 := Internal.budget_exitedR (config := config) (pulled := pulled) (anc := anc)

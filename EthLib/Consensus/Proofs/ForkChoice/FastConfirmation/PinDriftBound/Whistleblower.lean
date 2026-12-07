@@ -4186,7 +4186,6 @@ A due entry's cap is at least ten bands, so the bands of both runs are at most a
 
 The consolidation reserve bounds the sum of those caps. -/
 private theorem cons_slack_le (h : Setting config checks g split fin pulled anc counted V)
-    (electra : .pectra ≤ fork)
     (fromFin : Run config checks ⟨fork, fin⟩ ⟨fork, split⟩)
     (high : ℕ) (endEpoch : (getCurrentEpoch pulled).toNat ≤ high + 1)
     {eventsF : List (BalanceEvent preset)} (replayedF : fromFin.balanceEvents high = .ok eventsF)
@@ -4223,10 +4222,7 @@ private theorem cons_slack_le (h : Setting config checks g split fin pulled anc 
         (withdrawalMaxEffectiveBalance preset fork v).toNat).sum ≤
           (pinTerms config pulled anc fin).consolidationsX := fun H later =>
     (Internal.dueList_sum_mono fin later T fun v =>
-      (withdrawalMaxEffectiveBalance preset fork v).toNat).trans
-        ((Internal.dueList_sum_le_all fin electra (getCurrentEpoch pulled).toNat T fun v =>
-          (withdrawalMaxEffectiveBalance preset fork v).toNat).trans
-            (le_of_eq (Internal.consolidationsX_eq h electra).symm))
+      (withdrawalMaxEffectiveBalance preset fork v).toNat).trans (Internal.dueList_caps_le h T)
   have bands : ∀ H, H ≤ (getCurrentEpoch pulled).toNat →
       10 * ∑ v ∈ T, Internal.bandX fin H v.toNat ≤ (pinTerms config pulled anc fin).consolidationsX
         :=
@@ -4363,7 +4359,7 @@ theorem slack_le (h : Setting config checks g split fin pulled anc counted V)
   have sync := sync_flows_le h fromFin high replayedF tail high replayed tailC highC
       replayedC T
   simp only [Finset.sum_add_distrib] at sync
-  obtain ⟨consSum, consBand⟩ := cons_slack_le h electra fromFin high endEpoch replayedF highLeR
+  obtain ⟨consSum, consBand⟩ := cons_slack_le h fromFin high endEpoch replayedF highLeR
       tailC highC
     endEpochC replayedC highLe (T.image UInt64.ofNat)
   have c2 := conv fun i => Internal.consAmt eventsC i + Internal.consAmt eventsF i

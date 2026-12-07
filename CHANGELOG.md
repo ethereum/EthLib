@@ -2345,6 +2345,11 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, the fast confirmation rule's pin drift sums its consolidation credits against the reserve's consolidation charge, and bounds a key's queued partial withdrawals, at every fork of its setting, no longer only from Electra; before Electra there is no queue, so the due entries, the consolidation charge and the queued payments are zero (part of [#2056](https://github.com/ethereum/EthLib/issues/2056)).
+  `le_pinReserve` still takes Electra as a premise.
+  `PinDrift.Internal.budget_consolidations_base`, `budget_consolidations`, `cons_keys_le` and `consolidationsX_aligned` (`Consensus/Proofs/ForkChoice/FastConfirmation/PinDriftBound/CreditBudgets.lean`), `debits_le_top`, `path_ceiling` and `prefix_envelope` (`PinDriftBound/BalanceBounds.lean`), and `budget_units` (`PinDriftBound/ActiveRise.lean`), which uses them, drop `.pectra ≤ fork`.
+  New: `consolidationsX_of_pre` and `dueList_caps_le` (`PinDriftBound/CreditBudgets.lean`), and `partials_zero_of_pre` (`PinDriftBound/BalanceBounds.lean`).
+
 - In Lean, two lemmas of the fast confirmation rule's pin drift hold at every fork of its setting, no longer only from Electra (part of [#2056](https://github.com/ethereum/EthLib/issues/2056)).
   `PinDrift.Internal.passRate_le_leakAt` (`Consensus/Proofs/ForkChoice/FastConfirmation/PinDriftBound/ExitCharges.lean`), which bounds the inactivity penalty rate of a key by the reserve's leak, and `PinDrift.Internal.bands_seats` (`PinDriftBound/CreditBudgets.lean`), which fits the bands of the classes of keys into the seats and slots, drop `.pectra ≤ fork`; they used it only for Altair, or for a run that stays on one side of Electra.
 

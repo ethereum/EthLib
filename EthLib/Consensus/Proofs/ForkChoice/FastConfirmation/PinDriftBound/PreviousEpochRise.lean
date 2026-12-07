@@ -2197,7 +2197,7 @@ private theorem whist_units (h : Setting config checks g split fin pulled anc co
   classical
   obtain ⟨toPulled⟩ := h.toPulled
   have units :=
-      (Internal.budget_units h electra tail high replayed fromFin replayedF tailC highC endEpochC
+      (Internal.budget_units h tail high replayed fromFin replayedF tailC highC endEpochC
     replayedC).2
   have leak := (Internal.budget_syncLeak h electra tail high endEpoch replayed fromFin replayedF).2
   have grows : split.validators.data.size ≤ pulled.validators.data.size :=
@@ -2520,7 +2520,7 @@ theorem flow_split_of (h : Setting config checks g split fin pulled anc counted 
       (high := highC) (localHigh := (getCurrentEpoch pulled).toNat) endEpochC
       (by simp only; omega)).symm.trans replayedC
     exact
-        (Internal.budget_consolidations_base h electra fromFin tail _ (by omega) onR onF le_rfl
+        (Internal.budget_consolidations_base h fromFin tail _ (by omega) onR onF le_rfl
             tailC _
         (by
       omega)
@@ -2598,7 +2598,7 @@ theorem flow_split_of (h : Setting config checks g split fin pulled anc counted 
     (fun i => Internal.credC tailC highC i)
   beta_reduce at z4 z5 z6 weightOther weightSlash lin
   have aligned : t.consolidationsX % preset.EFFECTIVE_BALANCE_INCREMENT.toNat = 0 :=
-    Internal.consolidationsX_aligned h electra
+    Internal.consolidationsX_aligned h
   have key : 0 < (∑ v ∈ stayingKeys pulled counted V, Internal.flowK t tailC highC eventsC events
     eventsF v.toNat) +
       3 * (∑ v ∈ previousOnlyKeys counted V,
