@@ -7,9 +7,9 @@ public import EthLib.Consensus.Proofs.DirectSafety.Apriori.Common
 
 A key active at `x` has a floor: the smaller of its balance and its effective balance at `x`.
 
-Its reference fall goes below that floor by at most its penalties and pending partial withdrawals.
+Its running value falls below that floor by at most its penalties and pending partial withdrawals.
 
-Its slashing rewards are added, since the reference fall leaves slashing events out.
+An escape of the key costs those debits more than one increment.
 -/
 
 @[expose] public section
@@ -358,6 +358,115 @@ private theorem step_floor {g x m n : ForkedBeaconState preset}
   rw [index] at floor
   omega
 
+/-- An event in the recent support of a key keeps any floor at most the caps of its sweeps. -/
+private theorem step_floor_capped {g x m n : ForkedBeaconState preset}
+    (shared : Run config checks g x) (pre : Run config checks x m)
+    (genesis : Genesis (config := config) (checks := checks) g) (caps : CapOrder preset)
+    (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
+    (delay : 2 ≤ config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
+    (step : Step config checks m n) (early : n.fork < .glamsterdam)
+    (regime : .pectra ≤ m.fork ∨ n.fork < .pectra)
+    {events : List (BalanceEvent preset)} (replayed : step.balanceEvents = .ok events)
+    (i : Nat) (v : Validator) (found : x.state.validators.data[i]? = some v)
+    (active : isActiveValidator v (getCurrentEpoch x.state) = true) (low : Nat) :
+    ∀ e ∈ events, e.source ≠ .slashings → Recent i e.before →
+      ((e.source = .withdrawals ∨ e.source = .excess) →
+        ∀ w, e.before.state.validators.data[i]? = some w →
+          low ≤ (withdrawalMaxEffectiveBalance preset e.before.fork w).toNat) →
+      min low (actualBalanceAt e.before i) ≤ actualBalanceAt e.after i +
+        Apriori.Internal.floorPenaltyDebit i e +
+          Apriori.Internal.floorPartialDebit (UInt64.ofNat i) e := by
+  intro e member ordinary recent lowCap
+  have reached := shared.append pre
+  have holds := (run_justified_separated reached genesis).1
+  have plain := Apriori.Internal.no_crossing_of_regime shared pre genesis caps step early regime
+    replayed e member
+  have epoch := step_event_epoch reached genesis step early replayed e member plain
+  obtain ⟨u, atM, recentM⟩ :=
+    (step_recent shared pre genesis caps step early regime replayed i v found active e member).mp
+      recent
+  obtain ⟨z, atN, -⟩ := (RegistryLifecycle.chainStep step.chainStep).validators i u atM
+  -- The key is a validator index of the registry.
+  have index : (UInt64.ofNat i).toNat = i :=
+    toNat_toUInt64_of_indexable (run_justified_separated shared genesis).1.registryIndexable
+      (Array.getElem?_eq_some_iff.mp found).1
+  -- Recent at the start, the key cannot withdraw before the epoch after next.
+  have retained : (getCurrentEpoch m.state).toNat + 1 < u.withdrawableEpoch.toNat := by
+    by_cases unset : u.exitEpoch = FAR_FUTURE_EPOCH
+    · have order := reached.exitWithdrawableOrder genesis u (Array.mem_of_getElem? atM)
+      rw [unset] at order
+      have far := UInt64.le_iff_toNat_le.mp order
+      have bound := getCurrentEpoch_succ_lt_farFuture twoSlots m.state
+      omega
+    · have wait := reached.exit_withdrawable_delay genesis i u atM unset
+      simp only [isActiveValidator, Bool.and_eq_true, decide_eq_true_eq, UInt64.le_iff_toNat_le,
+        UInt64.lt_iff_toNat_lt, getPreviousEpoch_toNat] at recentM
+      omega
+  have sites := step.balanceEvents_sites early holds caps.compounding replayed e member
+  have inside := (Array.getElem?_eq_some_iff.mp atM).1
+  have floorLe := Nat.min_le_right low (actualBalanceAt e.before i)
+  cases source : e.source with
+  | slashings => exact absurd source ordinary
+  | crossing => exact absurd source plain
+  | withdrawals =>
+    -- The sweep reads the registry of the step start, so its cap is the cap there.
+    obtain ⟨block, s, before, header, -⟩ := sites.2.1 source
+    obtain ⟨_, _, same⟩ := processBlockHeader_eq header
+    have read : e.before.state.validators.data[i]? = some u := by
+      rw [before, same]
+      exact atM
+    have lowM : low ≤ (withdrawalMaxEffectiveBalance preset m.fork u).toNat := by
+      have bound := lowCap (.inl source) u read
+      rwa [before] at bound
+    have capped : max (min low (actualBalanceAt e.before (UInt64.ofNat i).toNat)) 0 ≤
+        (withdrawalMaxEffectiveBalance preset m.fork u).toNat :=
+      Nat.max_le.mpr ⟨(Nat.min_le_left _ _).trans lowM, Nat.zero_le _⟩
+    have start : Apriori.Internal.FloorTrace
+        (min low (actualBalanceAt e.before (UInt64.ofNat i).toNat)) 0 1
+        ⟨actualBalanceAt e.before (UInt64.ofNat i).toNat, 0, 0, none⟩
+        ⟨actualBalanceAt e.before (UInt64.ofNat i).toNat, 0, 0, none⟩ := .nil
+    have trace := Apriori.Internal.FloorTrace.event step caps early holds replayed e member
+      ordinary plain (UInt64.ofNat i) u z (by rw [index]; exact atM) (by rw [index]; exact atN)
+      (getCurrentEpoch m.state).toNat (by rw [epoch]; omega) (fun _ => by rw [epoch])
+      (.inr ⟨retained, by omega⟩) start rfl capped
+    have floor := trace.balance_floor_general (Nat.le_add_right_of_le (Nat.min_le_right _ _))
+    simp only [Option.elim] at floor
+    rw [index] at floor
+    omega
+  | excess =>
+    -- A capped request stops at the activation balance, at least the cap of the key.
+    rcases step.balanceEvents_excess_cap holds replayed e member source i with
+      unchanged | ⟨capped, bound⟩
+    · omega
+    · obtain ⟨w, read, -⟩ := recent
+      have top := UInt64.le_iff_toNat_le.mp (bound w read)
+      have lowW := lowCap (.inr source) w read
+      rw [capped]
+      omega
+  | penalties | inactivity | sync =>
+    -- The penalty debit pays the whole loss.
+    simp only [Apriori.Internal.floorPenaltyDebit, Apriori.Internal.penaltyDebit, source]
+    simp
+    omega
+  | rewards | deposits =>
+    have rise := sites.2.2.2.1 (by simp [source]) i inside
+    omega
+  | consolidations =>
+    -- A key that cannot withdraw next epoch keeps its balance through pending consolidations.
+    obtain ⟨w, read, arm⟩ := step.consolidation_withdrawable early holds (by omega) replayed member
+      source i u atM
+    have waiting : getCurrentEpoch e.before.state + 1 < w.withdrawableEpoch := by
+      apply UInt64.lt_iff_toNat_lt.mpr
+      rw [UInt64.toNat_add]
+      simp only [UInt64.reduceToNat]
+      refine (Nat.mod_le _ _).trans_lt ?_
+      rcases arm with same | late
+      · rw [same, epoch]
+        omega
+      · omega
+    have rise := sites.2.2.2.2.1 source i w read (.inr waiting)
+    omega
+
 /-- A key recent at the end of a step was recent at its start. -/
 private theorem run_recent_back {x m n : ForkedBeaconState preset}
     (pre : Run config checks x m) (step : Step config checks m n)
@@ -386,8 +495,16 @@ private theorem run_walk {g x : ForkedBeaconState preset} (shared : Run config c
         Linked i (actualBalanceAt x i) (actualBalanceAt y i) events ∧
         events.Pairwise (fun a d => ¬ Recent i a.before → ¬ Recent i d.before) ∧
         (∀ e ∈ events, ¬ Recent i e.before → ¬ Recent i y) ∧
-        ∀ e ∈ events, e.source ≠ .slashings → Recent i e.before →
+        (∀ e ∈ events, e.source ≠ .slashings → Recent i e.before →
           min low (actualBalanceAt e.before i) ≤ actualBalanceAt e.after i +
+            Apriori.Internal.floorPenaltyDebit i e +
+              Apriori.Internal.floorPartialDebit (UInt64.ofNat i) e) ∧
+        -- A floor below the cap of each sweep at its start is kept too.
+        ∀ low', ∀ e ∈ events, e.source ≠ .slashings → Recent i e.before →
+          ((e.source = .withdrawals ∨ e.source = .excess) →
+            ∀ w, e.before.state.validators.data[i]? = some w →
+              low' ≤ (withdrawalMaxEffectiveBalance preset e.before.fork w).toNat) →
+          min low' (actualBalanceAt e.before i) ≤ actualBalanceAt e.after i +
             Apriori.Internal.floorPenaltyDebit i e +
               Apriori.Internal.floorPartialDebit (UInt64.ofNat i) e := by
   intro y tail
@@ -395,7 +512,7 @@ private theorem run_walk {g x : ForkedBeaconState preset} (shared : Run config c
   | nil =>
     intro _ _ _ events replayed
     cases replayed
-    exact ⟨rfl, .nil, by simp, by simp⟩
+    exact ⟨rfl, .nil, by simp, by simp, by simp⟩
   | @snoc m n pre step ih =>
     intro early regime endEpoch events replayed
     have selected := (UInt64.le_iff_toNat_le.mp step.chainStep.currentEpoch_le).trans endEpoch
@@ -404,14 +521,14 @@ private theorem run_walk {g x : ForkedBeaconState preset} (shared : Run config c
     simp only [selected, ↓reduceIte, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at rest
     obtain ⟨added, addedOk, rfl⟩ := rest
     have mEarly := Nat.lt_of_le_of_lt step.chainStep.fork_le early
-    obtain ⟨linked, order, gone, floors⟩ := ih mEarly
+    obtain ⟨linked, order, gone, floors, capped⟩ := ih mEarly
       (regime.imp_right (Nat.lt_of_le_of_lt step.chainStep.fork_le)) selected priorOk
     have stepRegime : .pectra ≤ m.fork ∨ n.fork < .pectra :=
       regime.imp_left fun electra => Nat.le_trans electra (fork_le_of_chainSteps pre.chainSteps)
     have recent := step_recent shared pre genesis caps step early stepRegime addedOk i v found
       active
     have back := run_recent_back pre step i v found active
-    refine ⟨linked.append (step_linked step early addedOk i), ?_, ?_, ?_⟩
+    refine ⟨linked.append (step_linked step early addedOk i), ?_, ?_, ?_, ?_⟩
     · refine List.pairwise_append.mpr ⟨order, pairwise_of_mem fun a one d two out => ?_,
         fun a one d two out => ?_⟩
       · exact fun later => out ((recent a one).mpr ((recent d two).mp later))
@@ -425,6 +542,67 @@ private theorem run_walk {g x : ForkedBeaconState preset} (shared : Run config c
       · exact floors e old
       · exact step_floor shared pre genesis caps twoSlots delay step early stepRegime addedOk i v
           found active low lowCap e new
+    · intro low' e member
+      rcases List.mem_append.mp member with old | new
+      · exact capped low' e old
+      · exact step_floor_capped shared pre genesis caps twoSlots delay step early stepRegime addedOk
+          i v found active low' e new
+
+/-- Events linked over two lists are linked over each, through a common balance. -/
+private theorem linked_split {i : Nat} :
+    ∀ {b c : Nat} (first : List (BalanceEvent preset)) {second : List (BalanceEvent preset)},
+      Linked i b c (first ++ second) → ∃ mid, Linked i b mid first ∧ Linked i mid c second
+  | b, _, [], _, linked => ⟨b, rfl, linked⟩
+  | _, _, _ :: rest, _, linked => by
+    obtain ⟨mid, one, two⟩ := linked_split rest linked.2
+    exact ⟨mid, ⟨linked.1, one⟩, two⟩
+
+/-- Over linked events in the recent support, the running value stays at least the balance. -/
+private theorem linked_value {i : Nat} :
+    ∀ {b c : Nat} {events : List (BalanceEvent preset)}, Linked i b c events →
+      (∀ e ∈ events, Recent i e.before) →
+      c + (events.map (referenceDebit i)).sum ≤ b + (events.map (escapeCredit i)).sum
+  | _, _, [], linked, _ => by
+    change _ = _ at linked
+    simp [linked]
+  | _, _, e :: rest, linked, recent => by
+    obtain ⟨start, linkedRest⟩ := linked
+    have later := linked_value linkedRest fun d member => recent d (List.mem_cons_of_mem _ member)
+    simp only [List.map_cons, List.sum_cons]
+    by_cases slash : e.source = .slashings
+    · -- A slashing credits the rise of the balance and debits nothing.
+      obtain ⟨debit, credit⟩ := reference_zero i e (.inl slash)
+      have paid : escapeCredit i e = actualBalanceAt e.after i - actualBalanceAt e.before i := by
+        simp [escapeCredit, slashingCredit, slash, coverageDelta, credit]
+      omega
+    · -- Another event moves the running value with the balance.
+      obtain ⟨debit, credit⟩ := reference_live i e slash (recent e List.mem_cons_self)
+      have escape : escapeCredit i e = referenceCredit i e := by
+        simp [escapeCredit, slashingCredit, slash]
+      omega
+
+/-- The net fall over a list is at most its running drop. -/
+private theorem sum_le_runningDrop {debit credit : BalanceEvent preset → Nat} :
+    ∀ events : List (BalanceEvent preset),
+      (events.map debit).sum ≤ runningDrop debit credit events + (events.map credit).sum
+  | [] => Nat.zero_le _
+  | e :: rest => by
+    have later := sum_le_runningDrop (debit := debit) (credit := credit) rest
+    simp only [List.map_cons, List.sum_cons, runningDrop]
+    omega
+
+/-- Each cap of a key is a whole number of increments. -/
+private theorem cap_aligned (aligned : MaxEffectiveBalancesAligned preset) (fork : Fork)
+    (w : Validator) :
+    (withdrawalMaxEffectiveBalance preset fork w).toNat %
+      preset.EFFECTIVE_BALANCE_INCREMENT.toNat = 0 := by
+  obtain ⟨one, two, three⟩ := aligned
+  unfold withdrawalMaxEffectiveBalance getMaxEffectiveBalance
+  split
+  · split
+    · simpa [UInt64.toNat_mod] using congrArg UInt64.toNat three
+    · simpa [UInt64.toNat_mod] using congrArg UInt64.toNat two
+  · simpa [UInt64.toNat_mod] using congrArg UInt64.toNat one
 
 /-- On a supported branch, the escape drop of a key active at `x` fits its debits.
 
@@ -451,10 +629,121 @@ theorem escapeDrop_le_floor {g x y : ForkedBeaconState preset}
       (withdrawalMaxEffectiveBalance preset x.fork v).toNat :=
     (Nat.min_le_left _ _).trans
       (Apriori.Internal.effectiveAt_le_withdrawalMax shared genesis caps found)
-  obtain ⟨linked, order, -, floors⟩ := run_walk shared genesis caps twoSlots delay high i v found
+  obtain ⟨linked, order, -, floors, -⟩ := run_walk shared genesis caps twoSlots delay high i v found
     active _ lowCap tail early regime endEpoch replayed
   simpa using walk i _ events (actualBalanceAt x i) (actualBalanceAt y i) 0
     (Nat.min_le_right _ _) linked order floors
+
+/-- On a supported branch, an escape of a key active at `x` costs more than one increment.
+
+Its running value falls from above the upward threshold to below its effective balance at `x`.
+
+In between, a sweep stops at a cap above that balance.
+
+So its penalties and pending partials pay more than one increment. -/
+theorem increment_lt_debits_of_escapes {g x y : ForkedBeaconState preset}
+    (shared : Run config checks g x) (tail : Run config checks x y) {high : Nat}
+    (supported : Apriori.Internal.Supported shared tail high)
+    -- An epoch has at least two slots, so no epoch of the window reaches the far future.
+    (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
+    -- The preset keeps one increment within the upward band of hysteresis.
+    (bands : preset.IncrementWithinUpwardBand)
+    {events : List (BalanceEvent preset)} (replayed : tail.balanceEvents high = .ok events)
+    (i : Nat) (v : Validator) (found : x.state.validators.data[i]? = some v)
+    (active : isActiveValidator v (getCurrentEpoch x.state) = true)
+    (escaped : Escapes x i events) :
+    preset.EFFECTIVE_BALANCE_INCREMENT.toNat <
+      (events.map (Apriori.Internal.floorPenaltyDebit i)).sum +
+        (events.map (Apriori.Internal.floorPartialDebit (UInt64.ofNat i))).sum := by
+  have regime := Apriori.Internal.regime_of_supported shared tail supported
+  obtain ⟨genesis, -, caps, aligned, early, endEpoch, guard⟩ := supported
+  obtain ⟨_, _, _, _, _, _, _, _, _, delay, _⟩ := guard
+  obtain ⟨positive, within⟩ := bands
+  have lowCap : min (effectiveAt x i) (actualBalanceAt x i) ≤
+      (withdrawalMaxEffectiveBalance preset x.fork v).toNat :=
+    (Nat.min_le_left _ _).trans
+      (Apriori.Internal.effectiveAt_le_withdrawalMax shared genesis caps found)
+  obtain ⟨linked, order, -, -, capped⟩ := run_walk shared genesis caps twoSlots delay high i v
+    found active _ lowCap tail early regime endEpoch replayed
+  obtain ⟨peak, trough, ordered, inside, top, bottom, sweeps⟩ := escaped
+  -- The effective balance at `x` is a whole number of increments.
+  have alignedE : effectiveAt x i % preset.EFFECTIVE_BALANCE_INCREMENT.toNat = 0 := by
+    have whole := reachable_effective_alignment shared genesis aligned v
+      (by simpa using Array.mem_of_getElem? found)
+    simpa [effectiveAt, found] using whole
+  -- The segment from the peak to the trough.
+  let seg := (events.drop peak).take (trough + 1 - peak)
+  have whole : events.take (trough + 1) = events.take peak ++ seg := by
+    have split := List.take_add (l := events) (i := peak) (j := trough + 1 - peak)
+    rwa [Nat.add_sub_cancel' (by omega)] at split
+  have shape : events = events.take peak ++ (seg ++ events.drop (trough + 1)) := by
+    rw [← List.append_assoc, ← whole, List.take_append_drop]
+  have sub : seg.Sublist events := (List.take_sublist _ _).trans (List.drop_sublist _ _)
+  have segIndex : ∀ e ∈ seg, ∃ n, peak ≤ n ∧ n ≤ trough ∧ events[n]? = some e := by
+    intro e member
+    obtain ⟨k, bound, rfl⟩ := List.getElem_of_mem member
+    simp only [seg, List.length_take, List.length_drop] at bound
+    exact ⟨peak + k, by omega, by omega, by simp [seg]⟩
+  -- The sums over the events split at the peak and after the trough.
+  have sums (f : BalanceEvent preset → Nat) : (events.map f).sum =
+      ((events.take peak).map f).sum + ((seg.map f).sum +
+        ((events.drop (trough + 1)).map f).sum) := by
+    conv_lhs => rw [shape]
+    simp only [List.map_append, List.sum_append]
+  have segSums (f : BalanceEvent preset → Nat) : ((events.take (trough + 1)).map f).sum =
+      ((events.take peak).map f).sum + (seg.map f).sum := by
+    rw [whole, List.map_append, List.sum_append]
+  rw [segSums, segSums] at bottom
+  rw [sums, sums]
+  by_cases recent : Recent i events[peak].before
+  · -- In the support at the peak, the key was in it before, so its value is at least its balance.
+    have before : ∀ e ∈ events.take peak, Recent i e.before := by
+      intro e member
+      obtain ⟨k, bound, rfl⟩ := List.getElem_of_mem member
+      simp only [List.length_take] at bound
+      simp only [List.getElem_take]
+      by_contra out
+      exact List.pairwise_iff_getElem.mp order k peak (by omega) (by omega) (by omega) out recent
+    rw [shape] at linked
+    obtain ⟨mid, first, rest⟩ := linked_split _ linked
+    obtain ⟨_, middle, -⟩ := linked_split seg rest
+    have value := linked_value first before
+    -- Each sweep of the segment stops at a cap at least one increment above the floor.
+    have floors : ∀ e ∈ seg, e.source ≠ .slashings → Recent i e.before →
+        min (effectiveAt x i + preset.EFFECTIVE_BALANCE_INCREMENT.toNat)
+          (actualBalanceAt e.before i) ≤ actualBalanceAt e.after i +
+            Apriori.Internal.floorPenaltyDebit i e +
+              Apriori.Internal.floorPartialDebit (UInt64.ofNat i) e := by
+      intro e member ordinary live
+      obtain ⟨n, lo, hi, read⟩ := segIndex e member
+      refine capped _ e (List.mem_of_getElem? read) ordinary live fun kind w atW => ?_
+      have above := sweeps n e lo hi read kind w atW
+      have alignedCap := cap_aligned aligned e.before.fork w
+      obtain ⟨a, ha⟩ := Nat.dvd_of_mod_eq_zero alignedE
+      obtain ⟨b, hb⟩ := Nat.dvd_of_mod_eq_zero alignedCap
+      rw [ha, hb] at above ⊢
+      have lt := Nat.lt_of_mul_lt_mul_left above
+      calc _ = preset.EFFECTIVE_BALANCE_INCREMENT.toNat * (a + 1) := by ring
+        _ ≤ _ := Nat.mul_le_mul_left _ lt
+    have walked := walk i (effectiveAt x i + preset.EFFECTIVE_BALANCE_INCREMENT.toNat) seg mid _
+      (effectiveAt x i + preset.EFFECTIVE_BALANCE_INCREMENT.toNat - mid) (by omega) middle
+      (order.sublist sub) floors
+    have lower : (seg.map (referenceDebit i)).sum ≤ escapeDrop i seg +
+        (seg.map (escapeCredit i)).sum := sum_le_runningDrop seg
+    generalize preset.EFFECTIVE_BALANCE_INCREMENT.toNat = inc at *
+    omega
+  · -- Out of the support at the peak, the segment debits nothing, so the value cannot fall.
+    have none : (seg.map (referenceDebit i)).sum = 0 := by
+      refine List.sum_eq_zero fun d member => ?_
+      obtain ⟨e, kept, rfl⟩ := List.mem_map.mp member
+      obtain ⟨n, lo, hi, read⟩ := segIndex e kept
+      have bound : n < events.length := by omega
+      obtain rfl : events[n] = e := by simpa [bound] using read
+      refine (reference_zero i _ (.inr ?_)).1
+      rcases Nat.lt_or_eq_of_le lo with later | rfl
+      · exact List.pairwise_iff_getElem.mp order peak n (by omega) bound later recent
+      · exact recent
+    omega
 
 end
 
