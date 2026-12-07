@@ -688,6 +688,7 @@ It needs these facts:
   Its lists have no limit in their type, so the size is not automatic.
 - From Gloas the withdrawals must pass after the parent payload and the header, an assumption.
   A parent with no payload skips them, so only a full parent can fail them.
+  Conditions on the state before the block give it, by a proved lemma; some are assumptions.
 - Each key of the current sync committee must be the key of a validator.
 - The attestations are built on the state at the slot, with the checks of the attestation step.
 - From Gloas the index of each vote is its payload vote, below 2.

@@ -6283,6 +6283,9 @@ From Gloas it also needs the conditions of the honest block of Gloas.
 - Each pending payment of the builders plus the budget must fit in 64 bits, since the votes add their stake to it.
 - The payload vote of each slot of the gap must be below 2, and 0 when the vote is on the block of its own slot, read on the state of the proposal.
 - The completed block must have a sized body, its withdrawals must pass after the parent payload and the header, and the state after it must be sized, so that the body and that state have roots; these are assumptions.
+  `withdraws_of_ready` (`Consensus/Proofs/Transition/WithdrawalsPass.lean`) discharges the assumption on the withdrawals from conditions on the state before the block, when the parent payload carries no request, which the honest block already requires, and the registry is not empty, since it holds the proposer; without a full parent the withdrawal step does nothing.
+  The invariant of the transition gives four of the conditions and `BuilderDebtCovered` one, and the preset must meet `Preset.WithdrawalsFit`, as mainnet and minimal do.
+  The others are assumptions with no proof of preservation yet: each registry has at most 2^40 entries, each queued builder withdrawal names a builder of the registry, the next withdrawal index leaves room for one payload, and the queue of partial withdrawals has fewer than 2^64 entries.
 Its execution part is then not assumed to pass, since from Gloas the payload runs outside the block.
 The number of aggregates and the attesters of each meet the other Gloas conditions of the honest block by construction, and the payload votes give the index condition.
 Then the block, signed by the proposer, passes the block step of a run with the signature and state-root checks, it is an honest step, and it gives the flag to every honest member of those slots.
