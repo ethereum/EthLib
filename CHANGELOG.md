@@ -9,6 +9,9 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, `increment_le_ceiling_of_guard` (`Consensus/Proofs/DirectSafety/CeilingFloor.lean`) states that under the a priori guard one effective-balance increment is at most the first stake ceiling of the window, with no premise on the fork.
+  It joins `ceiling_unit_of_guard`, which needs Electra, and the pre-Electra case of `pre_increment_le_ceiling`, which needs a supported branch.
+
 - In Lean, `funding_block_gloas` and `funding_block_extra_gloas` (`Consensus/Proofs/DirectSafety/FundingBlock.lean`) state that a block from Gloas raises the funded stake plus the deposit carry by at most the funding credits of its replay.
   The payload of the parent runs first, and its switches only lower balances (`consolidationRequest_balance`, new and public, formerly a private lemma of `IntervalBounds.lean`).
   `funding_block_events_gloas` (`IntervalFunding.lean`) states that the deposit events of such a block carry no credit.

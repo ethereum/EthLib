@@ -6668,6 +6668,7 @@ It asks for `H + 2 < EPOCHS_PER_SLASHINGS_VECTOR / 2`.
 It asks that the floor `T_minus`, `stakeFloorAt`, stay positive in every epoch.
 From Electra on, it asks for `2 * T_plus <= 3 * T_minus`, where `T_plus` is the ceiling `stakeCeilingAt`.
 It asks that the window not cross Electra.
+Under the guard, one effective-balance increment is at most the first ceiling, with no premise on the fork (`increment_le_ceiling_of_guard`, `DirectSafety/CeilingFloor.lean`).
 
 Fourth, when the guard holds, `drift x high` is:
 
