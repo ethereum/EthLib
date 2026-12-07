@@ -16,7 +16,7 @@ Not yet released.
 - In Lean, plausible liveness of the beacon chain holds from Altair at every fork, past Gloas (part of [#5627](https://github.com/ethereum/EthLib/issues/5627)).
   `ForkContinuationConditions` (new, `Consensus/Proofs/PlausibleLiveness.lean`) are the conditions of the continuation without the premise that the state is before Gloas; from Gloas they ask that the registry has at most `2^40` keys. `ContinuationConditions.toFork` (new) turns the old conditions into them.
   `plausible_liveness_beaconWith` (new) takes the Gloas flag: the guard `aprioriGuardAtWith` and the margin `stakeMarginWith` read it, with the flag off every state of the continuation through `e + 2` must be before Gloas, and with it on the preset keeps the block roots of two epochs (`2 * SLOTS_PER_EPOCH ≤ SLOTS_PER_HISTORICAL_ROOT`).
-  `plausible_liveness_beacon_fork` (new) takes the flag that the window sets, with the guard `forkGuardAt` and the margin `forkStakeMargin`, so it asks for no fork at all.
+  `plausible_liveness_beacon_fork` (new) takes the flag that the window sets, with the guard `forkGuardAt` and the margin `forkStakeMargin`, so it asks for no premise on the fork of the window; when the window reaches Gloas, the preset must keep the block roots of two epochs.
   `plausible_liveness_beacon` keeps its statement and follows from `plausible_liveness_beaconWith` with the flag off.
 
 - In Lean, the honest stake keeps two thirds through a window at every fork, past Gloas (part of [#5627](https://github.com/ethereum/EthLib/issues/5627)).

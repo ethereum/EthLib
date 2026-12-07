@@ -61,7 +61,9 @@ structure ForkContinuationConditions (config : Config) (honest : Finset Validato
     (payloadVote : Slot → UInt64)
     (key : ValidatorIndex → Signatures.SecretKey) (proposals : Set Slot) (gap : Nat)
     (w : ForkedBeaconState preset) : Prop where
-  /-- From Gloas the registry has at most `2^40` keys, so no index carries the builder flag. -/
+  /-- Assume that from Gloas the registry has at most `2^40` keys.
+
+  Then no index carries the flag of a builder index. -/
   room : .glamsterdam ≤ w.fork → w.state.validators.data.size ≤ 2 ^ 40
   /-- The slot step from the state succeeds. -/
   slot : ∃ next, advanceSlotAcross config .bls w = .ok next
@@ -231,7 +233,7 @@ theorem plausible_liveness_beaconWith
           stakeMarginWith config gloas x ((getCurrentEpoch x.state).toNat + 1) ≤
         3 * stake (fun i => balanceAt x.state i.toNat) (honest \ excluded))
     {old : Set (ValidatorIndex × AttestationData)}
-    -- Each of them signed no slashable pair among old votes.
+    -- Each honest validator signed no slashable pair among old votes.
     --
     -- Each old vote has a source at most the justified epoch at `x`, a target at most `e`.
     (safe : ∀ i ∈ honest, ¬SlashableIn old i)
@@ -252,6 +254,8 @@ theorem plausible_liveness_beaconWith
     -- Each state of an honest run from `x` up to `e + 2` meets the conditions of the continuation.
     --
     -- The run has blocks only at the slots of proposals.
+    --
+    -- Its honest votes take the payload vote of their slot.
     (continuation : ∀ (w : ForkedBeaconState preset) (run : Run config .bls x w),
       run.Honest config honest payloadVote key → run.BlocksAt proposals →
       (getCurrentEpoch w.state).toNat ≤ (getCurrentEpoch x.state).toNat + 2 →
@@ -422,7 +426,6 @@ theorem plausible_liveness_beaconWith
     · exact honest3.vote_eq parameters.lookahead room (votesOf one).1 (votesOf two).1 same
     · exact honest3.source_le invariantX (votesOf one).1 (votesOf two).1 before
 
-
 /-- Plausible liveness of the beacon chain, from Altair until Gloas.
 
 A run from a genesis state `g` reaches `x`, from Altair, in an epoch `e` past the first.
@@ -573,7 +576,7 @@ theorem plausible_liveness_beacon_fork
           forkStakeMargin config x ((getCurrentEpoch x.state).toNat + 1) ≤
         3 * stake (fun i => balanceAt x.state i.toNat) (honest \ excluded))
     {old : Set (ValidatorIndex × AttestationData)}
-    -- Each of them signed no slashable pair among old votes.
+    -- Each honest validator signed no slashable pair among old votes.
     --
     -- Each old vote has a source at most the justified epoch at `x`, a target at most `e`.
     (safe : ∀ i ∈ honest, ¬SlashableIn old i)
@@ -594,6 +597,8 @@ theorem plausible_liveness_beacon_fork
     -- Each state of an honest run from `x` up to `e + 2` meets the conditions of the continuation.
     --
     -- The run has blocks only at the slots of proposals.
+    --
+    -- Its honest votes take the payload vote of their slot.
     (continuation : ∀ (w : ForkedBeaconState preset) (run : Run config .bls x w),
       run.Honest config honest payloadVote key → run.BlocksAt proposals →
       (getCurrentEpoch w.state).toNat ≤ (getCurrentEpoch x.state).toNat + 2 →
