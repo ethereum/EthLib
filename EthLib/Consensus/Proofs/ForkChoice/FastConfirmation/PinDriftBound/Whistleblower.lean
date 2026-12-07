@@ -374,12 +374,8 @@ theorem created_ceiling (h : Setting config checks g split fin pulled anc counte
     have := fork_le_of_chainSteps pre.chainSteps
     exact this
   have capCeil : ∀ p ∈ post.balancePath, PinTerms.capAt p v.toNat ≤
-      preset.MAX_EFFECTIVE_BALANCE_ELECTRA.toNat := fun p member => by
-    obtain ⟨r1, -, -⟩ := Internal.balancePath_endpoint post
-      (Run.nil : Run config checks ⟨fork, counted⟩ ⟨fork, counted⟩) backZ member
-    exact Internal.capAt_le_capMax h.caps (Nat.le_trans electraZ (fork_le_of_chainSteps
-      r1.chainSteps))
-      v.toNat
+      preset.MAX_EFFECTIVE_BALANCE_ELECTRA.toNat := fun _ _ =>
+    Internal.capAt_le_capMax h.caps v.toNat
   have splitZ := UInt64.le_iff_toNat_le.mp (currentEpoch_le_of_chainSteps pre.chainSteps)
   have near := h.near
   have finalized := UInt64.le_iff_toNat_le.mp h.finalized
@@ -525,14 +521,13 @@ theorem keptArm_eq (i : ℕ)
 
 /-- The kept arm bounds the gain per increment up to the full depth. -/
 theorem key_of_kept (h : Setting config checks g split fin pulled anc counted V)
-    (electra : .pectra ≤ fork)
     (i D : ℕ) (depth : D ≤ (pinTerms config pulled anc fin).depth)
     (kept : (pinTerms config pulled anc fin).keptArm i = true) :
     11 * D * ((pinTerms config pulled anc fin).perIncrement *
         (PARTICIPATION_FLAG_WEIGHTS.map (·.toNat)).sum) <
       WEIGHT_DENOMINATOR.toNat * preset.EFFECTIVE_BALANCE_INCREMENT.toNat := by
   exact Internal.rate_per_increment _ _ _ _ _ _ h.bands.1 (by decide)
-      (Internal.ebUp_aligned h electra i)
+      (Internal.ebUp_aligned h i)
     (Nat.le_trans (Nat.mul_le_mul_right _ (Nat.mul_le_mul_left 11 depth)) (Internal.keptArm_eq i
         kept))
 
@@ -2665,7 +2660,7 @@ private theorem charged_window (h : Setting config checks g split fin pulled anc
   have image : ∑ v ∈ T.image (fun i => (UInt64.ofNat i : ValidatorIndex)),
       Internal.chargeAmt tailC v.toNat = ∑ i ∈ T, Internal.chargeAmt tailC i :=
     Internal.sum_image_ofNat T small (Internal.chargeAmt tailC)
-  refine ⟨image ▸ Internal.charge_amounts_le_queueWindow h electra tailC _ fun v member => ?_, ?_⟩
+  refine ⟨image ▸ Internal.charge_amounts_le_queueWindow h tailC _ fun v member => ?_, ?_⟩
   · obtain ⟨-, inactive, c, inRun, index⟩ := back v member
     exact ⟨c, inRun, index, (charge_due h electra tailC inactive inRun index).2.1⟩
   · rw [← Finset.card_image_of_injOn injective]
@@ -3064,7 +3059,7 @@ private theorem free_key (h : Setting config checks g split fin pulled anc count
     exact max_zero _
   have excess := floor_excess (r := (pinTerms config pulled anc fin).rise v.toNat)
     (h.facts.whistleblower fork) (by have := h.facts.incrementSize; omega)
-    (Internal.ebUp_aligned h electra v.toNat)
+    (Internal.ebUp_aligned h v.toNat)
         (pulledBalance_rise_aligned h electra (Array.getElem?_eq_some_iff.mp
         foundR).1)
     (by
@@ -3927,7 +3922,6 @@ theorem flow_pos (t : PinTerms preset) {x y : ForkedBeaconState preset}
 
 Either way its rate per increment is below an eleventh, so the credit part pays below its worth. -/
 theorem flow_key (h : Setting config checks g split fin pulled anc counted V)
-    (electra : .pectra ≤ fork)
     {x y : ForkedBeaconState preset} (tailC : Run config checks x y) (high : ℕ)
     (eventsC events eventsF : List (BalanceEvent preset)) (i c : ℕ)
     (pos : 0 < Internal.flowK (pinTerms config pulled anc fin) tailC high eventsC events eventsF i
@@ -3944,7 +3938,7 @@ theorem flow_key (h : Setting config checks g split fin pulled anc counted V)
     rw [ite_eq_right_iff.mpr (fun c => absurd c none)] at pos
     exact Nat.lt_irrefl 0 pos
   rcases arm with kept | ⟨-, low⟩
-  · exact Internal.key_of_kept h electra i _ (Nat.le_refl _) kept
+  · exact Internal.key_of_kept h i _ (Nat.le_refl _) kept
   · exact wide_of_lowGain h low
 
 /-- The rate of one increment, at the pin's base reward, is at least two.

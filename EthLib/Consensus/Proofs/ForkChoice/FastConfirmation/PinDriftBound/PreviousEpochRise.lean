@@ -795,7 +795,7 @@ private theorem charge_effective_bound_of
         (toX.append (before.append r)) h.genesis h.caps foundA
       have startCap : effectiveAt a v.toNat ≤ PinTerms.capAt a v.toNat := by
         simpa [PinTerms.capAt, foundA] using capped
-      have alignedCap := Internal.capAt_aligned h.aligned (aFork ▸ electra) foundA
+      have alignedCap := Internal.capAt_aligned h.aligned (z := a) v.toNat
       have ceil := Internal.Run.effective_ceiling_of_balance_ceiling
         ((Run.nil.snoc step).append post) yEarly (aFork ▸ electra) v.toNat hin
         (effectiveAt a v.toNat + preset.upwardBand + (Internal.propC TC
@@ -835,7 +835,7 @@ private theorem charge_effective_bound_of
         (toX.append ((before.append r).snoc step)) h.genesis h.caps foundB
       have startCap : effectiveAt b v.toNat ≤ PinTerms.capAt b v.toNat := by
         simpa [PinTerms.capAt, foundB] using capped
-      have alignedCap := Internal.capAt_aligned h.aligned (bFork ▸ electra) foundB
+      have alignedCap := Internal.capAt_aligned h.aligned (z := b) v.toNat
       have ceil := Internal.Run.effective_ceiling_of_balance_ceiling post yEarly
         (bFork ▸ electra) v.toNat insideB
         (effectiveAt a v.toNat + preset.upwardBand + (Internal.propC TC
@@ -2575,7 +2575,7 @@ theorem flow_split_of (h : Setting config checks g split fin pulled anc counted 
       (fun i => Internal.credC tailC highC i) (fun i => Internal.propC tailC highC i)
       (fun i => Internal.credC tailC highC i) pos
     exact lt_of_le_of_lt (Nat.mul_le_mul_right _ (Nat.mul_le_mul_left 11 (min_le_left _ _)))
-      (Internal.flow_key h electra tailC highC eventsC events eventsF i c found)
+      (Internal.flow_key h tailC highC eventsC events eventsF i c found)
   have rate : 0 < (∑ v ∈ stayingKeys pulled counted V, Internal.flowK t tailC highC eventsC events
     eventsF v.toNat) +
       3 * (∑ v ∈ previousOnlyKeys counted V,
