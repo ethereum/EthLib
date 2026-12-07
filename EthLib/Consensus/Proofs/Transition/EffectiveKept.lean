@@ -2080,7 +2080,7 @@ The steps before the operations keep the validators, the current sync committee 
 The sync aggregate then pays only validators whose keys were in the registry before the block. -/
 private theorem admissionFunded_block {f : Fork} {s t : BeaconState preset f}
     {engine : ExecutionEngine preset f} {block : BeaconBlock preset f}
-    (early : f < .glamsterdam) (matched : BalancesMatch s)
+    (matched : BalancesMatch s)
     (keys : ∀ altair : .altair ≤ f,
       ∀ key ∈ (s.currentSyncCommittee altair).value.pubkeys.toList, key ∈ validatorKeys s)
     (ok : processBlock config checks engine s block = .ok t) :
@@ -2091,7 +2091,7 @@ private theorem admissionFunded_block {f : Fork} {s t : BeaconState preset f}
     OperationsInput.step_of (fun a b : BeaconState preset f =>
         b.currentSyncCommittee altair = a.currentSyncCommittee altair) (fun _ => rfl)
       (fun one two => two.trans one)
-      (fun gloas _ => absurd gloas (Nat.not_le_of_lt early))
+      (fun _ paid => processParentExecutionPayload_currentSyncCommittee altair paid)
       (fun headed => by obtain ⟨_, _, rfl⟩ := processBlockHeader_eq headed; rfl)
       (fun _ executed => processBlockExecution_currentSyncCommittee altair executed)
       (fun revealed => by
@@ -2101,7 +2101,7 @@ private theorem admissionFunded_block {f : Fork} {s t : BeaconState preset f}
       started
   have frame := frame_operationsInput started
   have funded := admissionFunded_operations (frame.balancesMatch matched) operated
-  rw [OperationsInput.validators_eq early started] at funded
+  rw [started.validators_size_eq] at funded
   split at synced
   · rename_i altair
     apply admissionFunded_sync funded ?_ synced
@@ -2263,13 +2263,11 @@ private theorem admissionFunded_slot {f : Fork} {s t : BeaconState preset f}
     exact admissionFunded_empty s
 
 private theorem balanceDrift_join_of_admission {g x y : ForkedBeaconState preset}
-    (shared : Run config checks g x) (tail : Run config checks x y)
-    (early : y.fork < .glamsterdam) (i : Nat)
+    (shared : Run config checks g x) (tail : Run config checks x y) (i : Nat)
     (newKey : x.state.validators.data.size ≤ i)
     (matched : BalancesMatch x.state)
     (admitted : ∀ {a b : ForkedBeaconState preset}, Run config checks g a →
-      (step : Step config checks a b) → b.fork < .glamsterdam →
-      a.state.validators.data.size ≤ i →
+      (step : Step config checks a b) → a.state.validators.data.size ≤ i →
       max (effectiveAt b i) (actualBalanceAt b i) ≤ pathCredits i step.balancePath) :
     max (effectiveAt y i) (actualBalanceAt y i) ≤ pathCredits i tail.balancePath := by
   induction tail with
@@ -2279,8 +2277,7 @@ private theorem balanceDrift_join_of_admission {g x y : ForkedBeaconState preset
     simp [Run.balancePath, pathCredits, effectiveAt, actualBalanceAt, absent,
       Array.getElem?_eq_none newKey]
   | @snoc middle last pre step ih =>
-    have middleEarly := Nat.lt_of_le_of_lt step.chainStep.fork_le early
-    have prior := ih middleEarly
+    have prior := ih
     have credits : pathCredits i (pre.snoc step).balancePath =
         pathCredits i pre.balancePath + pathCredits i step.balancePath := by
       obtain ⟨initial, path⟩ := Run.balancePath_last pre
@@ -2308,12 +2305,12 @@ private theorem balanceDrift_join_of_admission {g x y : ForkedBeaconState preset
           simp [Run.balancePath, Step.balancePath, advanced, Except.toOption, pathCredits]
       rw [single] at gained
       omega
-    · exact (admitted (shared.append pre) step early (by omega)).trans (Nat.le_add_left _ _)
+    · exact (admitted (shared.append pre) step (by omega)).trans (Nat.le_add_left _ _)
 
 private theorem balanceDrift_admission_step {g x y : ForkedBeaconState preset}
     (run : Run config checks g x) (genesis : Genesis (config := config) (checks := checks) g)
     (sources : PendingSources x.state) (step : Step config checks x y)
-    (early : y.fork < .glamsterdam) (i : Nat) (absent : x.state.validators.data.size ≤ i) :
+    (i : Nat) (absent : x.state.validators.data.size ≤ i) :
     max (effectiveAt y i) (actualBalanceAt y i) ≤ pathCredits i step.balancePath := by
   have matched := reachable_balancesMatch run genesis
   change x.state.balances.data.size = x.state.validators.data.size at matched
@@ -2324,7 +2321,7 @@ private theorem balanceDrift_admission_step {g x y : ForkedBeaconState preset}
   cases step with
   | block engine signed due ok =>
     obtain ⟨blockRun, rfl⟩ := applySignedBlock_steps ok
-    have funded := admissionFunded_block early matched
+    have funded := admissionFunded_block matched
       (fun altair => (run.syncCommittee_keys genesis altair).1)
       blockRun.processedOk i absent
     simp only [Step.balancePath, pathCredits, zero, Nat.sub_zero, Nat.add_zero]
@@ -2340,30 +2337,28 @@ private theorem balanceDrift_admission_step {g x y : ForkedBeaconState preset}
 
 private theorem balanceDrift_join_of_sources {g x y : ForkedBeaconState preset}
     (shared : Run config checks g x) (tail : Run config checks x y)
-    (genesis : Genesis (config := config) (checks := checks) g) (early : y.fork < .glamsterdam)
-    (sources : ∀ {a : ForkedBeaconState preset}, Run config checks g a →
-      a.fork < .glamsterdam → PendingSources a.state)
+    (genesis : Genesis (config := config) (checks := checks) g)
+    (sources : ∀ {a : ForkedBeaconState preset}, Run config checks g a → PendingSources a.state)
     (i : Nat) (newKey : x.state.validators.data.size ≤ i) :
     effectiveAt y i ≤ pathCredits i tail.balancePath := by
   apply (Nat.le_max_left _ _).trans
-  apply balanceDrift_join_of_admission shared tail early i newKey
+  apply balanceDrift_join_of_admission shared tail i newKey
     (reachable_balancesMatch shared genesis)
-  intro a b run step early absent
-  exact balanceDrift_admission_step run genesis
-    (sources run (Nat.lt_of_le_of_lt step.chainStep.fork_le early)) step early i absent
+  intro a b run step absent
+  exact balanceDrift_admission_step run genesis (sources run) step i absent
 
 /-- New keys are bounded from their actual admission balance, not a fictitious zero receipt.
 
 The withdrawal delay is positive. -/
 theorem joining_growth_from_admission {g x y : ForkedBeaconState preset}
     (shared : Run config checks g x) (tail : Run config checks x y)
-    (genesis : Genesis (config := config) (checks := checks) g) (early : y.fork < .glamsterdam)
+    (genesis : Genesis (config := config) (checks := checks) g)
     (delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
     (i : Nat) (newKey : x.state.validators.data.size ≤ i) :
     effectiveAt y i ≤ pathCredits i tail.balancePath :=
   -- A validator admitted along a run starts with an effective balance funded by its own balance.
-  balanceDrift_join_of_sources shared tail genesis early
-    (fun run _ => run.pendingConsolidation_sources genesis delay) i newKey
+  balanceDrift_join_of_sources shared tail genesis
+    (fun run => run.pendingConsolidation_sources genesis delay) i newKey
 
 /-! ## The proposer across the steps of a slashing -/
 

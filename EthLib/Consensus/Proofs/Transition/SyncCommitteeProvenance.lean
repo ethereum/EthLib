@@ -1137,6 +1137,13 @@ theorem processBlockExecution_currentSyncCommittee {body : BeaconBlockBody prese
     after.currentSyncCommittee altair = state.currentSyncCommittee altair :=
   congrFun (SameSyncCommittees.processBlockExecution ok).1 altair
 
+/-- The payload of the parent retains the current sync committee, including its requests. -/
+theorem processParentExecutionPayload_currentSyncCommittee {body : BeaconBlockBody preset fork}
+    {gloas : .glamsterdam ≤ fork} (altair : .altair ≤ fork)
+    (ok : processParentExecutionPayload config checks state gloas body = .ok after) :
+    after.currentSyncCommittee altair = state.currentSyncCommittee altair :=
+  congrFun (SameSyncCommittees.processParentExecutionPayload ok).1 altair
+
 /-- A block retains the current sync committee. -/
 theorem processBlock_currentSyncCommittee {block : BeaconBlock preset fork}
     {engine : ExecutionEngine preset fork} (altair : .altair ≤ fork)

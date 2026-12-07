@@ -530,7 +530,7 @@ private theorem step_weight {g u v : ForkedBeaconState preset}
     have gain := effective_gain_from_balance run i present
     omega
   · rename_i absent
-    have join := joining_growth_from_admission shared run genesis early delay i (by omega)
+    have join := joining_growth_from_admission shared run genesis delay i (by omega)
     have matched := (run_justified_separated shared genesis).1.balancesMatch
     have none : actualBalanceAt u i = 0 := by
       have outside : u.state.balances.data[i]? = none :=

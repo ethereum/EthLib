@@ -5160,7 +5160,7 @@ private theorem preKeyCharge_slot {f : Fork} {s t : BeaconState preset f}
       Nat.add_zero, fields.1, fields.2.1, fields.2.2, Nat.le_refl]
 
 private theorem preKeyCharge_upgrades {s t : ForkedBeaconState preset}
-    (electra : .pectra ≤ s.fork) (early : t.fork < .glamsterdam)
+    (electra : .pectra ≤ s.fork)
     (candidate : Nat → Bool)
     (charge : ∀ i, preKeyCharge candidate t.state i = preKeyCharge candidate s.state i)
     (ok : processUpgrades config checks s = .ok t) :
@@ -5176,7 +5176,7 @@ private theorem preKeyCharge_upgrades {s t : ForkedBeaconState preset}
       (Nat.le_max_right s.state.validators.data.size t.state.validators.data.size),
       ← preKeyCharge_sum_range candidate s.state (Nat.le_max_left _ _)]
     exact Finset.sum_congr rfl (fun i _ => charge i)
-  have carry := depositCarry_processUpgrades ok early
+  have carry := depositCarry_processUpgrades ok
   have later : .pectra ≤ t.fork := Nat.le_trans electra (processUpgrades_fork_le ok)
   simp only [electra, later, ↓reduceDIte] at carry
   rw [total, carry]
@@ -5222,7 +5222,7 @@ private theorem preKeyCharge_step {s t : ForkedBeaconState preset}
     obtain ⟨advanced, slotOk, upgrades⟩ := bind_ok_iff.mp ok
     have bound := preKeyCharge_slot electra candidate epochs slotOk
     have up := CapStep.upgrades caps upgrades
-    have unchanged := preKeyCharge_upgrades (s := ⟨s.fork, advanced⟩) electra early candidate
+    have unchanged := preKeyCharge_upgrades (s := ⟨s.fork, advanced⟩) electra candidate
       (up.2.2.2.1 electra early candidate) upgrades
     have slot := processUpgrades_slot upgrades
     have later : Fork.pectra ≤ t.fork :=
