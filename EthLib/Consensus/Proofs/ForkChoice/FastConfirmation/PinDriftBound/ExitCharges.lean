@@ -620,10 +620,7 @@ private theorem segment_potential_slash (h : Setting config checks g split fin p
     Nat.lt_of_le_of_lt (fork_le_of_chainSteps rest.chainSteps) h.early
   obtain ⟨endEpoch, quotient, -, same, guards⟩ :=
     segment_guards h electra near i pre seg rest retained
-  have two : 2 ≤ quotient := by
-    rw [same, minSlashingPenaltyQuotient_of_electra electra]
-    simpa only [minSlashingPenaltyQuotient_of_electra (by decide : Fork.pectra ≤ .fusaka)]
-      using h.facts.quotient .fusaka
+  have two : 2 ≤ quotient := same ▸ h.facts.quotient fork
   rw [← same]
   exact FloorTrace.run_potential_floor_slash (toFin.append pre) seg h.genesis h.caps
     (Internal.Setting.delay h) early
@@ -1471,14 +1468,16 @@ theorem cap_values_aligned (aligned : MaxEffectiveBalancesAligned preset) :
   ⟨by simpa [UInt64.toNat_mod] using congrArg UInt64.toNat aligned.2.1,
     by simpa [UInt64.toNat_mod] using congrArg UInt64.toNat aligned.2.2⟩
 
-/-- A key's cap is a whole number of increments. -/
+/-- A key's cap is a whole number of increments, at every fork. -/
 theorem capAt_aligned (aligned : MaxEffectiveBalancesAligned preset)
-    {z : ForkedBeaconState preset} (electra : .pectra ≤ z.fork) {i : ℕ} {w : Validator}
-    (found : z.state.validators.data[i]? = some w) :
+    {z : ForkedBeaconState preset} (i : ℕ) :
     PinTerms.capAt z i % preset.EFFECTIVE_BALANCE_INCREMENT.toNat = 0 := by
-  rw [Internal.capAt_of_found electra found]
-  have values := Internal.cap_values_aligned aligned
-  split <;> first | exact values.1 | exact values.2
+  unfold PinTerms.capAt
+  cases z.state.validators.data[i]? with
+  | none => simp
+  | some w =>
+    simpa [UInt64.toNat_mod] using
+      congrArg UInt64.toNat (withdrawalMaxEffectiveBalance_aligned (fork := z.fork) aligned w)
 
 /-- From Electra, a slot keeps whether each validator of its first state compounds.
 
@@ -2708,9 +2707,10 @@ theorem charges_le_queueWindow_pre {g : ForkedBeaconState preset}
 
 They are the charges with an epoch up to the run's last epoch.
 
-The bound is the churn of the window and the two carries. -/
+From Electra the bound is the churn of the window and the two carries.
+
+Before Electra it is the count churn of the window, each exit at the cap. -/
 private theorem charges_le_queueWindow (h : Setting config checks g split fin pulled anc counted V)
-    (electra : .pectra ≤ fork)
     (tailC : Run config checks ⟨fork, split⟩ ⟨fork, counted⟩) :
     ((tailC.departureCharges.filter fun c =>
       c.epoch ≤ (getCurrentEpoch counted).toNat - 1 + 1).map (·.amount)).sum ≤
@@ -2720,6 +2720,10 @@ private theorem charges_le_queueWindow (h : Setting config checks g split fin pu
   obtain ⟨fromFin⟩ := h.fromFin
   obtain ⟨_, pulledOk⟩ := h.pulledTotal
   obtain ⟨finalized, called, later, near, -⟩ := Internal.setting_epochs h
+  by_cases electra : .pectra ≤ fork
+  swap
+  · exact charges_le_queueWindow_pre (Nat.lt_of_not_le electra) h.genesis h.caps shared fromFin
+      tailC finalized near
   -- the exit and consolidation churn of every state on the runs from the finalized state
   have band : ∀ (u : ForkedBeaconState preset) (run : Run config checks ⟨fork, fin⟩ u),
       u.fork < .glamsterdam →
@@ -2802,7 +2806,6 @@ private theorem charges_le_queueWindow (h : Setting config checks g split fin pu
 
 /-- Divide the queue budget by the minimum counted charge to bound the number of large exits. -/
 theorem card_big_charges_le (h : Setting config checks g split fin pulled anc counted V)
-    (electra : .pectra ≤ fork)
     (tailC : Run config checks ⟨fork, split⟩ ⟨fork, counted⟩) (S : Finset ValidatorIndex) :
     (S.filter fun v => (pinTerms config pulled anc fin).exitFloor ≤ Internal.exitQ tailC
       v.toNat).card ≤
@@ -2822,7 +2825,7 @@ theorem card_big_charges_le (h : Setting config checks g split fin pulled anc co
       Internal.exitQ tailC v.toNat) S)
   have kept := sum_exitQ_le tailC ((getCurrentEpoch counted).toNat - 1 + 1)
     (by simp only; omega) S
-  have window := charges_le_queueWindow h electra tailC
+  have window := charges_le_queueWindow h tailC
   simp only [smul_eq_mul] at each
   omega
 
@@ -2872,7 +2875,7 @@ theorem budget_queues (h : Setting config checks g split fin pulled anc counted 
       simp [Internal.exitQ, missing]
     simp [none]
   · simp only [tight, Bool.false_eq_true, ↓reduceIte]
-    have window := charges_le_queueWindow h electra tailC
+    have window := charges_le_queueWindow h tailC
     have kept := sum_exitQ_le tailC ((getCurrentEpoch counted).toNat - 1 + 1)
       (by simp only; omega) ((countedInactiveVoters counted V) ∪
         ((previousOnlyKeys counted V).filter fun v => ∃ c ∈ tailC.departureCharges, c.index =
@@ -3372,7 +3375,7 @@ theorem created_charge (h : Setting config checks g split fin pulled anc counted
 
 For such a key the charge due by the end of the run is its full departure charge. -/
 theorem charge_amounts_le_queueWindow
-    (h : Setting config checks g split fin pulled anc counted V) (electra : .pectra ≤ fork)
+    (h : Setting config checks g split fin pulled anc counted V)
     (tailC : Run config checks ⟨fork, split⟩ ⟨fork, counted⟩) (S : Finset ValidatorIndex)
     (charged : ∀ v ∈ S, ∃ c ∈ tailC.departureCharges,
       c.index = v.toNat ∧ c.epoch ≤ (getCurrentEpoch counted).toNat) :
@@ -3391,7 +3394,7 @@ theorem charge_amounts_le_queueWindow
   rw [Finset.sum_congr rfl same]
   refine (sum_exitQ_le tailC ((getCurrentEpoch counted).toNat - 1 + 1)
     (by simp only; omega) S).trans ?_
-  exact charges_le_queueWindow h electra tailC
+  exact charges_le_queueWindow h tailC
 
 /-- The departure charge is zero if the run has no charge for the key due by its last epoch.
 

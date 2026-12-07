@@ -382,7 +382,7 @@ theorem charged_count_of (h : Setting config checks g split fin pulled anc count
   obtain ⟨fromFin⟩ := h.fromFin
   obtain ⟨events, replayed⟩ := (fromFin.append tailC).balanceEvents_ok h.early
     (getCurrentEpoch pulled).toNat
-  have big := Internal.card_big_charges_le h electra tailC S
+  have big := Internal.card_big_charges_le h tailC S
   set small := S.filter fun v => ¬ (pinTerms config pulled anc fin).exitFloor ≤
     Internal.exitQ tailC v.toNat with hSmall
   have claim : ∀ v ∈ small, (pinTerms config pulled anc fin).lowB v.toNat = true ∨
@@ -2987,7 +2987,7 @@ theorem slash_floor_across (h : Setting config checks g split fin pulled anc cou
           (parameters preset fork).MIN_SLASHING_PENALTY_QUOTIENT.toNat := by
       simp [Internal.slashW, rb, Internal.slashPenalty_eq, PinTerms.slashPenaltyAt, electra]
     rw [hW]
-    exact Nat.div_le_div_right (Internal.capAt_le_capMax h.caps electra v.toNat)
+    exact Nat.div_le_div_right (Internal.capAt_le_capMax h.caps v.toNat)
   -- the floor of a slashed key from a state to R
   have slashedTail : ∀ {a : BeaconState preset fork}
       (runA : Run config checks ⟨fork, c⟩ ⟨fork, a⟩)

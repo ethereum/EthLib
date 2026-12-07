@@ -934,7 +934,7 @@ private theorem cut_balance_core (h : Setting config checks g split fin pulled a
       (pinTerms config pulled anc fin).capFor v.toNat :=
     Nat.le_trans (Internal.effective_le_cap_pulled h fromFin tail v.toNat)
       (Internal.capAt_le_capFor config pulled anc fin v.toNat (Internal.capAt_le_capMax h.caps
-        electra v.toNat))
+        v.toNat))
   have incPos : 1 < preset.EFFECTIVE_BALANCE_INCREMENT.toNat := by
     have := h.facts.incrementSize
     omega
@@ -2469,8 +2469,7 @@ theorem earlier_charge (h : Setting config checks g split fin pulled anc counted
   have whole : pre = (pre0.snoc (Step.slot ok)).append tail2 := by
     rw [← cut', h2, Run.append_assoc]
     rfl
-  have aElectra : .pectra ≤ a.fork := Nat.le_trans electra (fork_le_of_chainSteps pre.chainSteps)
-  have capEnd := Internal.capAt_le_capMax h.caps aElectra i
+  have capEnd := Internal.capAt_le_capMax (z := a) h.caps i
   have toCC : Run config checks ⟨fork, split⟩ cc := pre0.snoc (Step.slot ok)
   have cFork : fork ≤ cc.fork := fork_le_of_chainSteps toCC.chainSteps
   have startEff : effectiveAt cc i ≤ PinTerms.capAt cc i :=

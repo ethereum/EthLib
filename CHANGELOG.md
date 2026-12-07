@@ -2261,6 +2261,13 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, the caps, the slashing quotient and the exit queue budget of the fast confirmation rule's pin drift hold at every fork (part of [#2056](https://github.com/ethereum/EthLib/issues/2056)).
+  `PinDrift.Internal.capAt_le_capMax` (`Consensus/Proofs/ForkChoice/FastConfirmation/PinDriftBound/BalanceBounds.lean`) drops its `electra` argument; before Electra a cap is `MAX_EFFECTIVE_BALANCE`, at most the largest cap.
+  `PinDrift.Internal.capAt_aligned` (`ExitCharges.lean`) drops its `electra` and `found` arguments; a key outside the registry has cap zero.
+  `PinDrift.Internal.card_big_charges_le` and `charge_amounts_le_queueWindow` (`ExitCharges.lean`) bound the exit charges before Electra too, through the count churn of the window.
+  They, `PinDrift.Internal.ebUp_aligned` (`BalanceBounds.lean`), `key_of_kept` and `flow_key` (`Whistleblower.lean`) drop their `electra` argument.
+  A caller drops it.
+
 - In Lean, the sync committee bounds of the fast confirmation rule's pin drift hold from Altair, and the sync credits of a run at every fork before Gloas (part of [#2056](https://github.com/ethereum/EthLib/issues/2056)).
   `PinDrift.Internal.Run.syncDebits_le` (`Consensus/Proofs/ForkChoice/FastConfirmation/PinDriftBound/SeatDebits.lean`) takes `altair : .altair ≤ x.fork` in place of `electra`.
   `PinDrift.Internal.creditScan_bounds` (`Keys.lean`) bounds the credits of a source from any fork `lo`, given as the first argument of its second part, in place of Electra; a caller passes `.pectra` for the old statement.
