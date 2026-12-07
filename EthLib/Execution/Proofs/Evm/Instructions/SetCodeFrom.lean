@@ -218,6 +218,8 @@ private theorem setcodefromStep_start {evm after : Evm fork Meter}
         .ok e2.gas ∧
       (e2.state = evm.state ∨ ∃ d, e2.state = evm.state.recordAccountRead d) ∧
       e2.message = evm.message ∧ evm.stack.val = word :: e2.stack.val ∧
+      (∃ (popped checked : Evm fork Meter) (own : Bool), popWord evm = .ok (word, popped) ∧
+        runsOwnCode popped = .ok (own, checked) ∧ e2.state = checked.state) ∧
       keepReads (recordAccountRead e2 (toAddressMasked word)) id (do
         if !(← validSource (recordAccountRead e2 (toAddressMasked word)) (toAddressMasked word))
         then
@@ -269,7 +271,7 @@ private theorem setcodefromStep_start {evm after : Evm fork Meter}
     rw [he1.1]
     unfold accessAddress
     split <;> rfl
-  refine .inr ⟨word, e2, ?_, ?_, ?_, ?_, h⟩
+  refine .inr ⟨word, e2, ?_, ?_, ?_, ?_, ⟨e1, e1', own, h1, ho, by rw [he2, hacc]⟩, h⟩
   · have hgas : (accessAddress e1' (toAddressMasked word)).2.gas = evm.gas := by
       rw [hacc, he1.1]
     rw [← hcold, ← hgas]
@@ -294,26 +296,33 @@ private theorem readsAtMostOne {e2 evm : Evm fork Meter}
 
 /-- A SETCODEFROM that goes on with a valid source records its code hash for the current account.
 
-It reads the source and the current account, writes no account, and pushes 1 in place of the source.
+The frame `checked` is the one that the check of the own code gives after the pop.
 
-The check of the own code may first read the delegate of the account.
+That check may read the delegate of the account, and else leaves the state as it was.
 
-The recorded hash replaces any earlier one. -/
-theorem setcodefromStep_of_valid {evm after : Evm fork Meter} {word : U256} {rest : List U256}
-    (hstack : evm.stack.val = word :: rest)
+The step then reads the source and the current account, and writes no account.
+
+It pushes 1 in place of the source, and the recorded hash replaces any earlier one. -/
+theorem setcodefromStep_of_valid {evm popped checked after : Evm fork Meter} {word : U256}
+    {own : Bool} (hpop : popWord evm = .ok (word, popped))
+    (hcheck : runsOwnCode popped = .ok (own, checked))
     (hvalid : validSource evm (toAddressMasked word) = .ok true)
     (h : setcodefromStep fork evm = .ok after) (hok : after.error = none) :
-    ∃ checked : TransactionState,
-      (checked = evm.state ∨ ∃ delegate, checked = evm.state.recordAccountRead delegate) ∧
-      after.state = ((checked.recordAccountRead (toAddressMasked word)).recordAccountRead
+    after.state = ((checked.state.recordAccountRead (toAddressMasked word)).recordAccountRead
         evm.message.currentTarget).setPendingCode evm.message.currentTarget
         (evm.state.getAccount (toAddressMasked word)).codeHash ∧
-      after.stack.val = 1 :: rest := by
-  rcases setcodefromStep_start h with ⟨c, e, -, rfl⟩ | ⟨w, e2, -, hs2, hm2, hk2, h⟩
+      after.stack.val = 1 :: popped.stack.val := by
+  rcases setcodefromStep_start h with ⟨c, e, -, rfl⟩ | ⟨w, e2, -, hs2, hm2, hk2, hpc, h⟩
   · simp [exceptionalHalt] at hok
+  obtain ⟨popped', checked', own', hp', hc', hst⟩ := hpc
+  rw [hpop, Except.ok.injEq, Prod.mk.injEq] at hp'
+  obtain ⟨rfl, rfl⟩ := hp'
+  rw [hcheck, Except.ok.injEq, Prod.mk.injEq] at hc'
+  obtain ⟨-, rfl⟩ := hc'
   obtain ⟨hacct, -, -, hvs⟩ := readsAtMostOne hs2
-  rw [hstack, List.cons.injEq] at hk2
-  obtain ⟨rfl, hk2⟩ := hk2
+  -- The pop leaves the stack that the step goes on with.
+  have hk2 : popped.stack.val = e2.stack.val :=
+    (List.cons.inj ((popWord_eq_ok hpop).1.symm.trans hk2)).2
   rcases keepReads_eq_ok h with h | ⟨e, rfl⟩
   rotate_left
   · simp [exceptionalHalt] at hok
@@ -341,13 +350,13 @@ theorem setcodefromStep_of_valid {evm after : Evm fork Meter} {word : U256} {res
   obtain ⟨e6, h6, h⟩ := Base.bind_ok_iff.mp h
   cases h
   obtain ⟨he6, hk6⟩ := pushWord_eq_ok' h6
-  refine ⟨e2.state, hs2, ?_, ?_⟩
+  refine ⟨?_, ?_⟩
   · change e6.state = _
     rw [he6, he7, he4]
     show ((e2.state.recordAccountRead (toAddressMasked word)).recordAccountRead
       e2.message.currentTarget).setPendingCode e2.message.currentTarget
         (e2.state.getAccount (toAddressMasked word)).codeHash = _
-    rw [hm2, hacct]
+    rw [hm2, hacct, hst]
   · change e6.stack.val = _
     rw [hk6, he7, he4]
     exact congrArg _ hk2.symm
@@ -356,7 +365,7 @@ theorem setcodefromStep_of_valid {evm after : Evm fork Meter} {word : U256} {res
 theorem getAccountOptional_setcodefromStep {evm after : Evm fork Meter}
     (h : setcodefromStep fork evm = .ok after) (address : Base.Address) :
     after.state.getAccountOptional address = evm.state.getAccountOptional address := by
-  rcases setcodefromStep_start h with ⟨c, e, hc, rfl⟩ | ⟨w, e2, -, hs2, -, -, h⟩
+  rcases setcodefromStep_start h with ⟨c, e, hc, rfl⟩ | ⟨w, e2, -, hs2, -, -, -, h⟩
   · exact (readsAtMostOne hc).2.1 address
   rw [← (readsAtMostOne hs2).2.1 address]
   rcases keepReads_eq_ok h with h | ⟨e, rfl⟩
@@ -395,20 +404,27 @@ theorem getAccountOptional_setcodefromStep {evm after : Evm fork Meter}
 
 /-- A SETCODEFROM that goes on with an invalid source pushes 0 in place of the source.
 
-Its state changes only by the read of the source, after any read of the delegate of the account. -/
-theorem setcodefromStep_of_invalid {evm after : Evm fork Meter} {word : U256}
-    {rest : List U256} (hstack : evm.stack.val = word :: rest)
+The frame `checked` is the one that the check of the own code gives after the pop.
+
+The step changes the state of that frame only by the read of the source. -/
+theorem setcodefromStep_of_invalid {evm popped checked after : Evm fork Meter} {word : U256}
+    {own : Bool} (hpop : popWord evm = .ok (word, popped))
+    (hcheck : runsOwnCode popped = .ok (own, checked))
     (hinvalid : validSource evm (toAddressMasked word) = .ok false)
     (h : setcodefromStep fork evm = .ok after) (hok : after.error = none) :
-    ∃ checked : TransactionState,
-      (checked = evm.state ∨ ∃ delegate, checked = evm.state.recordAccountRead delegate) ∧
-      after.state = checked.recordAccountRead (toAddressMasked word) ∧
-      after.stack.val = 0 :: rest := by
-  rcases setcodefromStep_start h with ⟨c, e, -, rfl⟩ | ⟨w, e2, -, hs2, -, hk2, h⟩
+    after.state = checked.state.recordAccountRead (toAddressMasked word) ∧
+      after.stack.val = 0 :: popped.stack.val := by
+  rcases setcodefromStep_start h with ⟨c, e, -, rfl⟩ | ⟨w, e2, -, hs2, -, hk2, hpc, h⟩
   · simp [exceptionalHalt] at hok
+  obtain ⟨popped', checked', own', hp', hc', hst⟩ := hpc
+  rw [hpop, Except.ok.injEq, Prod.mk.injEq] at hp'
+  obtain ⟨rfl, rfl⟩ := hp'
+  rw [hcheck, Except.ok.injEq, Prod.mk.injEq] at hc'
+  obtain ⟨-, rfl⟩ := hc'
   obtain ⟨-, -, -, hvs⟩ := readsAtMostOne hs2
-  rw [hstack, List.cons.injEq] at hk2
-  obtain ⟨rfl, hk2⟩ := hk2
+  -- The pop leaves the stack that the step goes on with.
+  have hk2 : popped.stack.val = e2.stack.val :=
+    (List.cons.inj ((popWord_eq_ok hpop).1.symm.trans hk2)).2
   rcases keepReads_eq_ok h with h | ⟨e, rfl⟩
   rotate_left
   · simp [exceptionalHalt] at hok
@@ -421,9 +437,9 @@ theorem setcodefromStep_of_invalid {evm after : Evm fork Meter} {word : U256}
   obtain ⟨e3, h3, h⟩ := Base.bind_ok_iff.mp h
   cases h
   obtain ⟨he3, hk3⟩ := pushWord_eq_ok' h3
-  refine ⟨e2.state, hs2, ?_, ?_⟩
+  refine ⟨?_, ?_⟩
   · change e3.state = _
-    rw [he3]
+    rw [he3, ← hst]
     rfl
   · change e3.stack.val = _
     rw [hk3]
@@ -451,7 +467,7 @@ theorem setcodefromStep_charges {evm after : Evm fork Meter} {word : U256} {rest
                 (evm.state.getAccount evm.message.currentTarget).codeHash ≠
               (evm.state.getAccount (toAddressMasked word)).codeHash →
             GasMeter.charge gas' ACCOUNT_WRITE = .ok after.gas)) := by
-  rcases setcodefromStep_start h with ⟨c, e, -, rfl⟩ | ⟨w, e2, hg2, hs2, hm2, hk2, h⟩
+  rcases setcodefromStep_start h with ⟨c, e, -, rfl⟩ | ⟨w, e2, hg2, hs2, hm2, hk2, -, h⟩
   · simp [exceptionalHalt] at hok
   obtain ⟨hacct, -, hpend, hvs⟩ := readsAtMostOne hs2
   rw [hstack] at hk2
