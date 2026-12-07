@@ -1029,16 +1029,10 @@ private def intervalLoss_WithdrawalSite {fork : Fork} (start s t : BeaconState p
           processBlockHeader parented block = .ok s) ∧
       processBlockExecution config checks engine s block.body bellatrix = .ok t
 
-/-- An `.excess` event of a block from `start` runs from `s` to `t`.
-
-Before Gloas it is one consolidation request.
-
-From Gloas it is the payload of the parent, from the start of the block. -/
-private def intervalLoss_ExcessSite {fork : Fork} (start s t : BeaconState preset fork) : Prop :=
-  (fork < .glamsterdam ∧ ∃ (electra : .pectra ≤ fork) (request : ConsolidationRequest),
-      processConsolidationRequest config s electra request = .ok t) ∨
-    ∃ (gloas : .glamsterdam ≤ fork) (block : BeaconBlock preset fork), s = start ∧
-      processParentExecutionPayload config checks s gloas block.body = .ok t
+/-- An `.excess` event of a block runs from `s` to `t`, as one consolidation request. -/
+private def intervalLoss_ExcessSite {fork : Fork} (s t : BeaconState preset fork) : Prop :=
+  ∃ (electra : .pectra ≤ fork) (request : ConsolidationRequest),
+    processConsolidationRequest config s electra request = .ok t
 
 /-- An event of a block, from the start `start` of the block.
 
@@ -1050,7 +1044,7 @@ private def intervalLoss_BlockEvent {fork : Fork} (start : BeaconState preset fo
     (e.source = .withdrawals →
       intervalLoss_WithdrawalSite (config := config) (checks := checks) start s t) ∧
     (e.source = .excess →
-      intervalLoss_ExcessSite (config := config) (checks := checks) start s t) ∧
+      intervalLoss_ExcessSite (config := config) s t) ∧
     intervalLoss_Plain e ∧
     (e.source = .slashings → s.validators.data.size = start.validators.data.size ∧
       ((∃ sl, processProposerSlashing config checks s sl = .ok t) ∨
@@ -1182,7 +1176,7 @@ private theorem intervalLoss_block_record {fork : Fork} {start : BeaconState pre
       (source = .withdrawals →
         intervalLoss_WithdrawalSite (config := config) (checks := checks) start pre.1 t) ∧
       (source = .excess →
-        intervalLoss_ExcessSite (config := config) (checks := checks) start pre.1 t) ∧
+        intervalLoss_ExcessSite (config := config) pre.1 t) ∧
       ∀ credit debit, intervalLoss_Plain ⟨source, ⟨fork, pre.1⟩, ⟨fork, t⟩, credit, debit⟩)
     (ok : recordBalance source limits action pre = .ok post)
     (sized : source = .slashings → pre.1.validators.data.size = start.validators.data.size ∧
@@ -1688,7 +1682,7 @@ private theorem intervalLoss_sites_block {fork : Fork} {s : BeaconState preset f
           (fun _ _ ok => ⟨effectiveKept_consolidationRequest ok,
             fun compounding => processConsolidationRequest_validatorCap_mono compounding ok⟩)
           (fun _ _ _ _ _ _ h => by cases h) h
-          (fun _ ok => by exact ⟨nofun, fun _ => .inl ⟨early, electra, request, ok⟩,
+          (fun _ ok => by exact ⟨nofun, fun _ => ⟨electra, request, ok⟩,
             fun _ _ => ⟨nofun, nofun, nofun, nofun⟩⟩) ok
           (zeroCredit := by
             intro credit debit limited _
@@ -1731,6 +1725,79 @@ private theorem intervalLoss_parent_step {fork : Fork} {s t : BeaconState preset
       fun compounding => processConsolidationRequest_validatorCap_mono compounding ok⟩,
       (sameSizes_processConsolidationRequest ok).1⟩) ok
 
+/-- From Gloas, the replay of the payload of the parent keeps the sites of a block.
+
+Each consolidation request of the parent records its own event. -/
+private theorem intervalLoss_sites_parent {fork : Fork} {start : BeaconState preset fork}
+    {gloas : .glamsterdam ≤ fork} {body : BeaconBlockBody preset fork}
+    {pre post : BalanceReplay preset fork}
+    (prior : intervalLoss_BlockSites (config := config) (checks := checks) start pre)
+    (ok : parentBalanceReplay (config := config) (checks := checks) gloas body pre = .ok post) :
+    intervalLoss_BlockSites (config := config) (checks := checks) start post := by
+  -- A step that keeps the registry and forms a block frame keeps the sites.
+  have keep {a b : BeaconState preset fork} (frame : BlockFrame a b)
+      (same : b.validators = a.validators) :
+      intervalLoss_SiteStep ⟨fork, a⟩ ⟨fork, b⟩ ∧ intervalLoss_KeepStep a b :=
+    ⟨.of_frame (.of_data (congrArg (·.data) same)) frame.toFrame,
+      .of_data (congrArg (·.data) same)⟩
+  unfold parentBalanceReplay at ok
+  obtain ⟨parented, parentedOk, ok⟩ := bind_ok_iff.mp ok
+  dsimp only at ok
+  split at ok
+  · cases ok
+    exact intervalLoss_block_carry
+      (action := (processParentExecutionPayload config checks · gloas body))
+      (fun _ _ ok => (intervalLoss_parent_step ok).1) prior
+      (by simp only [carryBalance, parentedOk, bind, Except.bind, pure, Except.pure])
+  obtain ⟨carried, carriedOk, rest⟩ := bind_ok_iff.mp ok
+  obtain ⟨recorded, recordedOk, last⟩ := bind_ok_iff.mp rest
+  -- The payment of the builder, the deposit requests and the withdrawal requests record nothing.
+  have carriedSites := intervalLoss_block_carry (fun a b step => by
+      simp only [bind_ok_iff] at step
+      obtain ⟨settled, settledOk, deposited, depositsOk, withdrawalsOk⟩ := step
+      have one := keep (frame_settleParentPayment settledOk)
+        (by rw [settleParentPayment_eq settledOk])
+      have two := intervalLoss_sites_fold _ (fun _ _ _ ok =>
+        keep (frame_processDepositRequest ok) (processDepositRequest_ok ok).2.1) _ depositsOk
+      have three := intervalLoss_sites_fold _ (fun _ _ _ ok => ⟨.of_frame
+          (registryLifecycle_processWithdrawalRequest ok)
+          (frame_processWithdrawalRequest ok).toFrame,
+          effectiveKept_withdrawalRequest ok,
+          fun _ => processWithdrawalRequest_validatorCap_mono ok⟩) _ withdrawalsOk
+      exact ⟨one.1.trans (two.1.trans three.1),
+        one.2.trans (two.2.trans three.2 two.1.lifecycle.size_le) one.1.lifecycle.size_le⟩)
+    prior carriedOk
+  -- Each consolidation request records its own event.
+  have recordedSites := foldlM_ok_invariant (b := carried) (b' := recorded)
+    (intervalLoss_BlockSites (config := config) (checks := checks) start)
+    (fun _ request _ h ok => intervalLoss_block_record (fun _ _ ok => .of_frame
+      (registryLifecycle_processConsolidationRequest ok)
+      (frame_processConsolidationRequest ok).toFrame)
+      (fun _ _ ok => ⟨effectiveKept_consolidationRequest ok,
+        fun compounding => processConsolidationRequest_validatorCap_mono compounding ok⟩)
+      (fun _ _ _ _ _ _ h => by cases h) h
+      (fun _ ok => by exact ⟨nofun, fun _ => ⟨_, request, ok⟩,
+        fun _ _ => ⟨nofun, nofun, nofun, nofun⟩⟩) ok
+      (zeroCredit := by
+        intro credit debit limited _
+        exact (Prod.mk.inj (Except.ok.inj limited)).1.symm))
+    carriedSites recordedOk
+  -- The requests of builders and the record of the payload keep the registry.
+  refine intervalLoss_block_carry (fun a b step => ?_) recordedSites last
+  simp only [bind_ok_iff, pure, Except.pure, Except.ok.injEq] at step
+  obtain ⟨builderDeposited, buildersOk, exited, exitsOk, bits, -, recordedState⟩ := step
+  have one := intervalLoss_sites_fold _ (fun _ _ _ ok => keep
+    (frame_processBuilderDepositRequest ok)
+    (by obtain ⟨_, rfl⟩ := processBuilderDepositRequest_builders ok; rfl)) _ buildersOk
+  have two := intervalLoss_sites_fold _ (fun _ _ _ ok => keep
+    (frame_processBuilderExitRequest ok)
+    (by obtain ⟨_, rfl⟩ := processBuilderExitRequest_builders ok; rfl)) _ exitsOk
+  have three := keep (a := exited) (b := b)
+    (by subst recordedState; exact BlockFrame.of_validators ⟨rfl, rfl⟩)
+    (by subst recordedState; rfl)
+  exact ⟨one.1.trans (two.1.trans three.1),
+    one.2.trans (two.2.trans three.2 two.1.lifecycle.size_le) one.1.lifecycle.size_le⟩
+
 private theorem intervalLoss_sites_block_gloas {fork : Fork} {s : BeaconState preset fork}
     (gloas : .glamsterdam ≤ fork) (engine : ExecutionEngine preset fork)
     (block : BeaconBlock preset fork) {post : BalanceReplay preset fork}
@@ -1743,19 +1810,9 @@ private theorem intervalLoss_sites_block_gloas {fork : Fork} {s : BeaconState pr
     changed, changedOk, witnessed, witnessedOk, syncOk⟩ := ok
   have initial : intervalLoss_BlockSites (config := config) (checks := checks) s (s, []) :=
     ⟨⟨.refl _, by simp, by simp⟩, .of_data rfl, by simp⟩
-  have parent : processParentExecutionPayload config checks s gloas block.body = .ok paid.1 := by
-    have copy := paidOk
-    simp only [recordBalance, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at copy
-    obtain ⟨_, _, _, computed, rfl⟩ := copy
-    exact computed
-  have paidSites := intervalLoss_block_record (fun _ _ ok => (intervalLoss_parent_step ok).1.1)
-    (fun _ _ ok => (intervalLoss_parent_step ok).1.2)
-    (fun _ _ _ _ _ _ h => by cases h) initial
-    (fun _ ok => by exact ⟨nofun, fun _ => .inr ⟨gloas, block, rfl, ok⟩,
-      fun _ _ => ⟨nofun, nofun, nofun, nofun⟩⟩) paidOk
-    (zeroCredit := by
-      intro credit debit limited _
-      exact (Prod.mk.inj (Except.ok.inj limited)).1.symm)
+  have parent : processParentExecutionPayload config checks s gloas block.body = .ok paid.1 :=
+    parentBalanceReplay_parent paidOk
+  have paidSites := intervalLoss_sites_parent initial paidOk
   have header : processBlockHeader paid.1 block = .ok headed.1 := by
     have copy := headedOk
     simp only [carryBalance, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at copy
@@ -3013,7 +3070,13 @@ private theorem gloasBlockBalanceReplay_no_penalties {fork : Fork}
       (fun _ _ _ prior ok => record kept prior ok) prior ok
   have start : ∀ e ∈ (s, ([] : List (BalanceEvent preset))).2, P e := by simp
   -- The passes run in the order of the replay.
-  have one := intervalLoss_carry_event P (record (by decide) start paidOk) headedOk
+  --
+  -- The payload of the parent records only events of the excess source.
+  have paidFree : ∀ e ∈ paid.2, P e := fun e member =>
+    (parentBalanceReplay_sources paidOk e member).elim (by simp) fun excess => by
+      simp only [P, excess]
+      decide
+  have one := intervalLoss_carry_event P paidFree headedOk
   have two := intervalLoss_carry_event P (record (by decide) one executedOk) revealedOk
   -- The vote runs only before Heze.
   have votedFree : ∀ e ∈ voted.2, P e := by
@@ -3344,8 +3407,7 @@ theorem _root_.EthLib.Consensus.Step.balanceEvents_sites {x y : ForkedBeaconStat
     · exact absurd gloas (Nat.not_le_of_lt before)
   · rcases kind with crossing | ⟨s, t, atStart, atEnd, keep, -, request, -, -⟩ | epoch
     · rw [crossing.1] at source; cases source
-    · obtain ⟨-, electra, request, ok⟩ | ⟨gloas, -⟩ := request source
-      on_goal 2 => exact absurd gloas (Nat.not_le_of_lt before)
+    · obtain ⟨electra, request, ok⟩ := request source
       rw [atStart, atEnd]
       rcases consolidationRequest_balance ok i with same | ⟨capped, v, found, eth1⟩
       · exact .inl same

@@ -11,7 +11,9 @@ A block conserves the funded stake and the deposit carry.
 
 The exception is the credits recorded by its replay.
 
-From Gloas the payload of the parent runs first, and its switches only lower balances.
+From Gloas the payload of the parent runs first.
+
+Its consolidation requests only lower balances.
 -/
 
 @[expose] public section
@@ -569,61 +571,80 @@ private theorem funding_consolidation_request {fork : Fork} {a b : BeaconState p
       exact Nat.sub_eq_zero_of_le (min_le_left _ _)
   exact ⟨matchedB, by omega⟩
 
-/-- From Gloas, the payload of the parent does not raise the potential.
+/-- From Gloas, the replay of the payload of the parent does not raise the potential.
 
-Only its switches move balances, and they only lower them. -/
-private theorem funding_parent_payload {fork : Fork} {s t : BeaconState preset fork}
+Its consolidation requests only lower balances, and its other stages keep them. -/
+private theorem funding_parent_replay {fork : Fork} {s : BeaconState preset fork}
     {gloas : .glamsterdam ≤ fork} {body : BeaconBlockBody preset fork}
-    (matched : BalancesMatch s)
-    (ok : processParentExecutionPayload config checks s gloas body = .ok t) :
-    BalancesMatch t ∧ fundingPotential t (fundingSources t ++ extra) ≤
-      fundingPotential s (fundingSources s ++ extra) := by
-  rcases processParentExecutionPayload_ok ok with ⟨-, -, rfl⟩ |
-    ⟨-, settled, deposited, withdrawn, consolidated, builderDeposited, exited, bits, settledOk,
-      depositsOk, withdrawalsOk, consolidationsOk, buildersOk, exitsOk, -, rfl⟩
-  · exact ⟨matched, Nat.le_refl _⟩
-  -- The payment of the builder writes only the queues of builders.
-  have settledEq := settleParentPayment_eq settledOk
-  have settledBound : BalancesMatch settled ∧ fundingPotential settled
-      (fundingSources settled ++ extra) ≤ fundingPotential s (fundingSources s ++ extra) := by
-    rw [settledEq]
-    exact ⟨matched, (fundingPotential_same rfl rfl rfl rfl).le⟩
-  -- The deposit requests only queue.
-  have depositsBound := funding_block_fold (extra := extra) (fun a _ b h ok =>
-      ⟨(frame_processDepositRequest ok).balancesMatch h,
-        funding_block_same ((frame_processDepositRequest ok).balancesMatch h)
-          (registryLifecycle_processDepositRequest ok)
-          (congrArg (·.data.size) (processDepositRequest_ok ok).2.1)
-          (frame_processDepositRequest ok).slot
-          (effectiveKept_data (congrArg (·.data) (processDepositRequest_ok ok).2.1))
-          (fun _ => SamePendingQueue.depositRequest ok) (processDepositRequest_ok ok).2.2.1⟩)
-    settledBound.1 depositsOk
-  -- The withdrawal requests keep the balances.
-  have withdrawalsBound := funding_block_fold (extra := extra) (fun a _ b h ok =>
-      ⟨(frame_processWithdrawalRequest ok).balancesMatch h,
-        funding_block_same ((frame_processWithdrawalRequest ok).balancesMatch h)
-          (registryLifecycle_processWithdrawalRequest ok)
-          (sameSizes_processWithdrawalRequest ok).1
-          (frame_processWithdrawalRequest ok).slot (effectiveKept_withdrawalRequest ok)
-          (fun _ => SamePendingQueue.withdrawalRequest ok)
-          (coverage_withdrawal_request ok)⟩)
-    depositsBound.1 withdrawalsOk
-  have consolidationsBound := funding_block_fold (extra := extra)
-    (fun _ _ _ h ok => funding_consolidation_request h ok) withdrawalsBound.1 consolidationsOk
+    {pre post : BalanceReplay preset fork} (initial : FundingReplay extra s pre)
+    (ok : parentBalanceReplay (config := config) (checks := checks) gloas body pre = .ok post) :
+    FundingReplay extra s post := by
+  unfold parentBalanceReplay at ok
+  obtain ⟨parented, parentedOk, ok⟩ := bind_ok_iff.mp ok
+  dsimp only at ok
+  split at ok
+  · rename_i empty
+    cases ok
+    rcases processParentExecutionPayload_ok parentedOk with ⟨-, -, rfl⟩ | ⟨full, -⟩
+    · exact initial
+    · exact absurd full empty
+  obtain ⟨carried, carriedOk, rest⟩ := bind_ok_iff.mp ok
+  obtain ⟨recorded, recordedOk, last⟩ := bind_ok_iff.mp rest
+  have carriedBound : FundingReplay extra s carried := by
+    apply funding_block_carry _ initial carriedOk
+    intro a b matched step
+    simp only [bind_ok_iff] at step
+    obtain ⟨settled, settledOk, deposited, depositsOk, withdrawalsOk⟩ := step
+    -- The payment of the builder writes only the queues of builders.
+    have settledBound : BalancesMatch settled ∧ fundingPotential settled
+        (fundingSources settled ++ extra) ≤ fundingPotential a (fundingSources a ++ extra) := by
+      rw [settleParentPayment_eq settledOk]
+      exact ⟨matched, (fundingPotential_same rfl rfl rfl rfl).le⟩
+    -- The deposit requests only queue.
+    have depositsBound := funding_block_fold (extra := extra) (fun a _ b h ok =>
+        ⟨(frame_processDepositRequest ok).balancesMatch h,
+          funding_block_same ((frame_processDepositRequest ok).balancesMatch h)
+            (registryLifecycle_processDepositRequest ok)
+            (congrArg (·.data.size) (processDepositRequest_ok ok).2.1)
+            (frame_processDepositRequest ok).slot
+            (effectiveKept_data (congrArg (·.data) (processDepositRequest_ok ok).2.1))
+            (fun _ => SamePendingQueue.depositRequest ok) (processDepositRequest_ok ok).2.2.1⟩)
+      settledBound.1 depositsOk
+    -- The withdrawal requests keep the balances.
+    have withdrawalsBound := funding_block_fold (extra := extra) (fun a _ b h ok =>
+        ⟨(frame_processWithdrawalRequest ok).balancesMatch h,
+          funding_block_same ((frame_processWithdrawalRequest ok).balancesMatch h)
+            (registryLifecycle_processWithdrawalRequest ok)
+            (sameSizes_processWithdrawalRequest ok).1
+            (frame_processWithdrawalRequest ok).slot (effectiveKept_withdrawalRequest ok)
+            (fun _ => SamePendingQueue.withdrawalRequest ok)
+            (coverage_withdrawal_request ok)⟩)
+      depositsBound.1 withdrawalsOk
+    exact ⟨withdrawalsBound.1, withdrawalsBound.2.trans (depositsBound.2.trans settledBound.2)⟩
+  -- Each consolidation request is charged with the excess of its source, and raises nothing.
+  have recordedBound : FundingReplay extra s recorded :=
+    foldlM_ok_invariant (b := carried) (b' := recorded) (fun p => FundingReplay extra s p)
+      (fun _ _ _ h step => by
+        apply funding_block_record
+          (fun a b ok h => (funding_consolidation_request (extra := extra) h ok).1) _ h step
+        intro a b h ok
+        simp only [reduceCtorEq, false_and, or_self, ↓reduceIte]
+        exact (funding_consolidation_request h ok).2.trans (Nat.le_add_right _ _))
+      carriedBound recordedOk
+  apply funding_block_carry _ recordedBound last
+  intro a b matched step
+  simp only [bind_ok_iff, pure, Except.pure, Except.ok.injEq] at step
+  obtain ⟨builderDeposited, buildersOk, exited, exitsOk, bits, -, rfl⟩ := step
   -- The requests of builders write only the registry of builders.
   have buildersBound := funding_block_fold (extra := extra) (fun a _ b h ok => by
       obtain ⟨_, rfl⟩ := processBuilderDepositRequest_builders ok
-      exact ⟨h, (fundingPotential_same rfl rfl rfl rfl).le⟩) consolidationsBound.1 buildersOk
+      exact ⟨h, (fundingPotential_same rfl rfl rfl rfl).le⟩) matched buildersOk
   have exitsBound := funding_block_fold (extra := extra) (fun a _ b h ok => by
       obtain ⟨_, rfl⟩ := processBuilderExitRequest_builders ok
       exact ⟨h, (fundingPotential_same rfl rfl rfl rfl).le⟩) buildersBound.1 exitsOk
   -- The record of the payload writes only its bit and the latest block hash.
-  refine ⟨exitsBound.1, ?_⟩
-  rw [fundingPotential_same (b := { exited with
-    executionPayloadAvailability := fun _ => ⟨bits⟩
-    latestBlockHash := fun _ => (s.latestExecutionPayloadBid gloas).blockHash }) rfl rfl rfl rfl]
-  exact exitsBound.2.trans <| buildersBound.2.trans <| consolidationsBound.2.trans <|
-    withdrawalsBound.2.trans <| depositsBound.2.trans settledBound.2
+  exact ⟨exitsBound.1, (fundingPotential_same rfl rfl rfl rfl).le.trans
+    (exitsBound.2.trans buildersBound.2)⟩
 
 /-- From Gloas, the funding replay of a block, stage by stage. -/
 private theorem funding_block_replay_gloas {fork : Fork} {s : BeaconState preset fork}
@@ -634,13 +655,9 @@ private theorem funding_block_replay_gloas {fork : Fork} {s : BeaconState preset
       gloas engine s block = .ok post) : FundingReplay extra s post := by
   unfold gloasBlockBalanceReplay at ok
   obtain ⟨paid, paidOk, ok⟩ := bind_ok_iff.mp ok
-  -- The payload of the parent is charged with the excess of its switches, and raises nothing.
-  have paidBound : FundingReplay extra s paid := by
-    apply funding_block_record (fun a b ok h => (funding_parent_payload (extra := extra) h ok).1)
-      _ ⟨matched, by simp⟩ paidOk
-    intro a b h ok
-    simp only [reduceCtorEq, false_and, or_self, ↓reduceIte]
-    exact (funding_parent_payload h ok).2.trans (Nat.le_add_right _ _)
+  -- Each consolidation request of the parent is charged with the excess of its source.
+  have paidBound : FundingReplay extra s paid :=
+    funding_parent_replay ⟨matched, by simp⟩ paidOk
   obtain ⟨headed, headerOk, ok⟩ := bind_ok_iff.mp ok
   have headedBound : FundingReplay extra s headed := by
     apply funding_block_carry_same (fun _ _ ok => (frame_processBlockHeader ok).toFrame)

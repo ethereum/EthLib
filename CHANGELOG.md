@@ -2196,6 +2196,13 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, the replay of a block from Gloas (`gloasBlockBalanceReplay`, `Consensus/Proofs/DirectSafety/IntervalFunding.lean`) records one `.excess` event for each consolidation request of the parent payload, with the limit of a request before Gloas: the balance of its source above `MIN_ACTIVATION_BALANCE`.
+  It recorded one event for the whole payload, charged with the excess of its switches, and `parentSwitchLimits` is removed.
+  So `Step.balanceEvents` changes value from Gloas.
+  `parentBalanceReplay` is the new replay of the parent payload; `parentBalanceReplay_parent` states that it ends at the state after the real step, and `parentBalanceReplay_result` that a step the transition accepts has a replay.
+  `parentBalanceReplay_sources` states that each event it adds is an `.excess` event.
+  The reason is that the replay of the pending consolidations lets one event queue at most one consolidation, and a payload can queue several.
+
 - In Lean, the contracts `ProposerSlashingReplay` and `AttesterSlashingReplay` (`Consensus/Proofs/DirectSafety/Apriori/Assembly.lean`) drop their hypothesis that the fork is before Gloas, and `reservedReplay_proposerSlashing` and `reservedReplay_attesterSlashing` prove them at every fork from Electra.
   From Gloas a slashing also cancels the builder payments of the slashed proposer, which neither the slashing step nor the operation replay reads.
 
