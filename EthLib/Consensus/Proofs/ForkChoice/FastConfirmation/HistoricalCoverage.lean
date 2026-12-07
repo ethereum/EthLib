@@ -545,7 +545,7 @@ public theorem Execution.honestHeadsCover_of_viableAt [DecidablePred (· ∈ J)]
       .ok maximum)
     (parentParticipantsOk : ((e.world n).state u).getCommitteesBetweenSlots head first
       beforeBlock = .ok parentParticipants)
-    {shift : ℕ} {support discount adversary : Gwei} (registry : source.RegistryWithinLimit)
+    {shift : ℕ} {support discount adversary : Gwei} (registry : source.RegistryIndexable)
     (aligned : EffectiveBalancesAligned source)
     (increment : preset.EFFECTIVE_BALANCE_INCREMENT.toNat % 100 = 0)
     (supportOk : ((e.world n).state u).scoreFromTally (((e.world n).state u).tallyVotes source)
@@ -869,7 +869,7 @@ public theorem Execution.honestHeadsCover_of_historical_anchor [DecidablePred (�
       .ok maximum)
     (parentParticipantsOk : ((e.world n).state u).getCommitteesBetweenSlots head first
       beforeBlock = .ok parentParticipants)
-    {shift : ℕ} {support discount adversary : Gwei} (registry : source.RegistryWithinLimit)
+    {shift : ℕ} {support discount adversary : Gwei} (registry : source.RegistryIndexable)
     (aligned : EffectiveBalancesAligned source)
     (increment : preset.EFFECTIVE_BALANCE_INCREMENT.toNat % 100 = 0)
     (supportOk : ((e.world n).state u).scoreFromTally (((e.world n).state u).tallyVotes source)
@@ -1023,7 +1023,7 @@ public theorem Execution.honestHeadsCover_of_signed_justification [DecidablePred
       .ok maximum)
     (parentParticipantsOk : ((e.world n).state u).getCommitteesBetweenSlots head first
       beforeBlock = .ok parentParticipants)
-    {shift : ℕ} {support discount adversary : Gwei} (registry : source.RegistryWithinLimit)
+    {shift : ℕ} {support discount adversary : Gwei} (registry : source.RegistryIndexable)
     (aligned : EffectiveBalancesAligned source)
     (increment : preset.EFFECTIVE_BALANCE_INCREMENT.toNat % 100 = 0)
     (supportOk : ((e.world n).state u).scoreFromTally (((e.world n).state u).tallyVotes source)
@@ -1189,7 +1189,7 @@ public theorem Execution.honestHeadsCover_of_byzantine_bound [DecidablePred (· 
       .ok maximum)
     (parentParticipantsOk : ((e.world n).state u).getCommitteesBetweenSlots head first
       beforeBlock = .ok parentParticipants)
-    {shift : ℕ} {support discount adversary : Gwei} (registry : source.RegistryWithinLimit)
+    {shift : ℕ} {support discount adversary : Gwei} (registry : source.RegistryIndexable)
     (aligned : EffectiveBalancesAligned source)
     (increment : preset.EFFECTIVE_BALANCE_INCREMENT.toNat % 100 = 0)
     (supportOk : ((e.world n).state u).scoreFromTally (((e.world n).state u).tallyVotes source)
@@ -1315,7 +1315,7 @@ private theorem viableAt_or_alternative_of_checked_call [DecidablePred (· ∈ J
     {head : ForkChoiceNode}
     (maximumOk : ((e.world n).state u).computeCommitteeWeightBetweenSlots head.root source first
       last = .ok maximum)
-    {shift : ℕ} {support discount adversary : Gwei} (registry : source.RegistryWithinLimit)
+    {shift : ℕ} {support discount adversary : Gwei} (registry : source.RegistryIndexable)
     (aligned : EffectiveBalancesAligned source)
     (increment : preset.EFFECTIVE_BALANCE_INCREMENT.toNat % 100 = 0)
     (supportOk : ((e.world n).state u).scoreFromTally (((e.world n).state u).tallyVotes source)
@@ -1504,7 +1504,7 @@ public theorem Execution.honestHeadsCover_of_checked_call [DecidablePred (· ∈
       .ok maximum)
     (parentParticipantsOk : ((e.world n).state u).getCommitteesBetweenSlots head first
       beforeBlock = .ok parentParticipants)
-    {shift : ℕ} {support discount adversary : Gwei} (registry : source.RegistryWithinLimit)
+    {shift : ℕ} {support discount adversary : Gwei} (registry : source.RegistryIndexable)
     (aligned : EffectiveBalancesAligned source)
     (increment : preset.EFFECTIVE_BALANCE_INCREMENT.toNat % 100 = 0)
     (supportOk : ((e.world n).state u).scoreFromTally (((e.world n).state u).tallyVotes source)
@@ -1670,7 +1670,7 @@ public theorem Execution.rootViable_of_checked_call [DecidablePred (· ∈ J)] {
       .ok maximum)
     (parentParticipantsOk : ((e.world n).state u).getCommitteesBetweenSlots head first
       beforeBlock = .ok parentParticipants)
-    {shift : ℕ} {support discount adversary : Gwei} (registry : source.RegistryWithinLimit)
+    {shift : ℕ} {support discount adversary : Gwei} (registry : source.RegistryIndexable)
     (aligned : EffectiveBalancesAligned source)
     (increment : preset.EFFECTIVE_BALANCE_INCREMENT.toNat % 100 = 0)
     (supportOk : ((e.world n).state u).scoreFromTally (((e.world n).state u).tallyVotes source)

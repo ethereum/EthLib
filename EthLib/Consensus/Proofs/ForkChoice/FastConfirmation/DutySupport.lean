@@ -1026,9 +1026,9 @@ private theorem Execution.isAncestor_getHead_of_duty_epoch_core {Δ : ℕ} (sync
       ((e.world k).state w))
     (known : ((e.world k).state w).blocks[root]? = some block)
     {state : BeaconState preset fork} {nodes : List ForkChoiceNode} {head : ForkChoiceNode}
-    -- The registry of the justified state must be within the limit.
+    -- Each position of the justified state's registry must fit a 64-bit index.
     (stateOk : ((e.world k).state w).checkpointState ((e.world k).state w).justifiedCheckpoint =
-      .ok state) (within : state.RegistryWithinLimit)
+      .ok state) (indexable : state.RegistryIndexable)
     (tree : ((e.world k).state w).getFilteredNodeTree config = .ok nodes)
     (coverage : ((e.world k).state w).isAncestor
       ⟨((e.world k).state w).justifiedCheckpoint.root, .pending⟩ ⟨root, .pending⟩ = .ok true ∨
@@ -1091,7 +1091,7 @@ private theorem Execution.isAncestor_getHead_of_duty_epoch_core {Δ : ℕ} (sync
   apply Store.isAncestor_getHead_of_duty_support
     (fun v => ∃ slot committeeIndex, begin ≤ slot ∧ slot < next ∧
       assignment.committee v slot = some committeeIndex)
-    within lower stateOk tree (coverage.resolve_left covered) known ?_
+    indexable lower stateOk tree (coverage.resolve_left covered) known ?_
     (Store.block_ok_iff.mp parentOk) parentAbove supported majority headOk
   -- A duty voter with stake supports the block, so its counted vote dates the block.
   intro _
@@ -1197,8 +1197,9 @@ theorem Execution.isAncestor_getHead_of_duty_epoch {Δ : ℕ} (sync : e.Synchron
     anchored anchorSlot anchorBoundary start started
     (finalized_prefix_of_chain anchored sound start slots anchorSlot chain inHorizon)
     nonzero anchorParent safe parentSafe receiver atTime upToDate known stateOk
-    (justified_registry_within_limit anchored start sound slots anchorSlot inHorizon room receiver
-      (by omega) stateOk)
+    (BeaconState.RegistryWithinLimit.indexable <|
+      justified_registry_within_limit anchored start sound slots anchorSlot inHorizon room
+        receiver (by omega) stateOk)
     tree coverage margin headOk
 
 private theorem duty_prefix_bounds {anchor : Store preset fork} {time : ℕ} {horizon : Epoch}
@@ -1452,8 +1453,9 @@ theorem Execution.isAncestor_getHead_of_duty_epoch_or_accountable {Δ : ℕ} (sy
   · exact .inl (e.isAncestor_getHead_of_duty_epoch_core sync slots admitted fits prompt
       anchored anchorSlot anchorBoundary start started chain nonzero anchorParent safe parentSafe
       receiver atTime upToDate known stateOk
-      (justified_registry_within_limit anchored start sound slots anchorSlot inHorizon room
-        receiver (by omega) stateOk)
+      (BeaconState.RegistryWithinLimit.indexable <|
+        justified_registry_within_limit anchored start sound slots anchorSlot inHorizon room
+          receiver (by omega) stateOk)
       tree coverage margin headOk)
   · exact .inr evidence
 

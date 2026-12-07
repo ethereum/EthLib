@@ -12,7 +12,7 @@ They are active and not slashed in that state.
 
 Their stake, by effective balance, is the store's votes for the node, at every fork.
 
-That needs the registry of the state within the limit of the preset, so that indices stay apart.
+That needs each position of the state's registry to fit a 64-bit index, so that indices stay apart.
 -/
 
 @[expose] public section
@@ -37,9 +37,9 @@ theorem mem_unslashedActiveBalances_of_found {state : BeaconState preset fork} {
 
 /-- An index is in the unslashed active list when it names a validator active and not slashed.
 
-The registry must stay within the limit of the preset, so that indices keep their value. -/
+Each position of the registry must fit a 64-bit index, so that indices keep their value. -/
 theorem mem_unslashedActiveBalances_iff {state : BeaconState preset fork}
-    (within : state.RegistryWithinLimit) {v : ValidatorIndex} :
+    (indexable : state.RegistryIndexable) {v : ValidatorIndex} :
     v ∈ (unslashedActiveBalances state).map (·.1) ↔
       ∃ validator, state.validators.data[v.toNat]? = some validator ∧
         isActiveValidator validator (getCurrentEpoch state) = true ∧ validator.slashed = false := by
@@ -54,7 +54,7 @@ theorem mem_unslashedActiveBalances_iff {state : BeaconState preset fork}
     simpa using (List.getElem?_eq_some_iff.mp found).1
   simp only [Bool.and_eq_true, Bool.not_eq_true'] at flags
   refine ⟨validator, ?_, flags.1, flags.2⟩
-  rw [toNat_toUInt64_of_lt within lt]
+  rw [toNat_toUInt64_of_indexable indexable lt]
   simpa using found
 
 namespace Store
@@ -74,9 +74,9 @@ variable {store}
 
 A validator weighs its effective balance in the state.
 
-The registry of the state must stay within the limit of the preset. -/
+Each position of the state's registry must fit a 64-bit index. -/
 theorem stake_supportersOf_eq_sum {node : ForkChoiceNode} {state : BeaconState preset fork}
-    (within : state.RegistryWithinLimit) :
+    (indexable : state.RegistryIndexable) :
     stake (fun v => balanceAt state v.toNat) (store.supportersOf state node) =
       ((unslashedActiveBalances state).map fun entry =>
         if store.voteCountsFor node entry.1 then entry.2.toNat else 0).sum := by
@@ -90,12 +90,14 @@ theorem stake_supportersOf_eq_sum {node : ForkChoiceNode} {state : BeaconState p
     have found := (List.mem_zipIdx_iff_getElem?.mp inZip)
     have lt : i < state.validators.data.size := by
       simpa using (List.getElem?_eq_some_iff.mp found).1
-    rw [toNat_toUInt64_of_lt within lt]
+    rw [toNat_toUInt64_of_indexable indexable lt]
     simp [balanceAt, by simpa using found]
   -- The positions are distinct.
   have distinct : (entries.map (·.1)).Nodup := by
-    have sorted := validatorPositions_sorted within
-      fun validator => isActiveValidator validator (getCurrentEpoch state) && !validator.slashed
+    have sorted := validatorPositions_sorted_of_fits
+      (fun validator => isActiveValidator validator (getCurrentEpoch state) && !validator.slashed)
+      fun entry member _ =>
+        Nat.lt_of_lt_of_le (by simpa using (List.mem_zipIdx' member).1) indexable
     have same : entries.map (·.1) = state.validators.data.toList.zipIdx.filterMap
         fun (validator, index) =>
           if isActiveValidator validator (getCurrentEpoch state) && !validator.slashed then
@@ -119,12 +121,12 @@ theorem stake_supportersOf_eq_sum {node : ForkChoiceNode} {state : BeaconState p
 
 A validator weighs its effective balance in the state.
 
-The registry of the state must stay within the limit of the preset. -/
+Each position of the state's registry must fit a 64-bit index. -/
 theorem stake_supportersOf {node : ForkChoiceNode} {state : BeaconState preset fork}
-    {score : Gwei} (within : state.RegistryWithinLimit)
+    {score : Gwei} (indexable : state.RegistryIndexable)
     (computed : store.getAttestationScore node state = .ok score) :
     stake (fun v => balanceAt state v.toNat) (store.supportersOf state node) = score.toNat := by
-  rw [stake_supportersOf_eq_sum within, store.getAttestationScore_toNat_eq_sum computed]
+  rw [stake_supportersOf_eq_sum indexable, store.getAttestationScore_toNat_eq_sum computed]
 
 /-- The vote of each supporter of a node counts for that node. -/
 theorem voteCountsFor_of_mem_supportersOf {state : BeaconState preset fork}
@@ -136,15 +138,15 @@ theorem voteCountsFor_of_mem_supportersOf {state : BeaconState preset fork}
 
 /-- A supporter is active in the state that it counts in.
 
-The registry of the state must stay within the limit of the preset. -/
+Each position of the state's registry must fit a 64-bit index. -/
 theorem isActiveAt_of_mem_supportersOf {state : BeaconState preset fork} {node : ForkChoiceNode}
-    {v : ValidatorIndex} (within : state.RegistryWithinLimit)
+    {v : ValidatorIndex} (indexable : state.RegistryIndexable)
     (member : v ∈ store.supportersOf state node) :
     isActiveAt state (getCurrentEpoch state) v.toNat = true := by
   simp only [supportersOf, List.mem_toFinset, List.mem_map, List.mem_filter] at member
   obtain ⟨⟨index, gwei⟩, ⟨inside, -⟩, rfl⟩ := member
   obtain ⟨validator, found, active, -⟩ :=
-    (mem_unslashedActiveBalances_iff within).mp (List.mem_map.mpr ⟨_, inside, rfl⟩)
+    (mem_unslashedActiveBalances_iff indexable).mp (List.mem_map.mpr ⟨_, inside, rfl⟩)
   simp [isActiveAt, found, active]
 
 end Store

@@ -292,7 +292,7 @@ public theorem Store.computeCommitteeWeightBetweenSlots_exists_of_read
 /-- Every member of a successful slot committee is active at that slot in the head state. -/
 private theorem active_of_slotCommittee {store : Store preset fork} {head : Root} {slot : Slot}
     {state : BeaconState preset fork} {members : Std.TreeSet ValidatorIndex}
-    (within : state.RegistryWithinLimit) (held : store.blockState head = .ok state)
+    (indexable : state.RegistryIndexable) (held : store.blockState head = .ok state)
     (read : store.getSlotCommittee head slot = .ok members) :
     ∀ v ∈ members, isActiveAt state (computeEpochAtSlot preset slot) v.toNat = true := by
   simp only [Store.getSlotCommittee, held, bind, Except.bind] at read
@@ -306,13 +306,13 @@ private theorem active_of_slotCommittee {store : Store preset fork} {head : Root
   rcases mem_array_foldl_insert.mp member with previous | seated
   · exact old v previous
   · exact isActiveAt_eq_true_iff.mpr
-      ((mem_getActiveValidatorIndices within).mp
+      ((mem_getActiveValidatorIndices_of_indexable indexable).mp
         (mem_getActiveValidatorIndices_of_getBeaconCommittee (mapError_ok_iff.mp computed) seated))
 
 /-- A window member is active in the held head state at the epoch of one of the window's slots. -/
 public theorem active_at_slot_of_committeeWindow {store : Store preset fork} {head : Root}
     {first last : Slot} {state : BeaconState preset fork} {members : Std.TreeSet ValidatorIndex}
-    (within : state.RegistryWithinLimit) (held : store.blockState head = .ok state)
+    (indexable : state.RegistryIndexable) (held : store.blockState head = .ok state)
     (read : store.getCommitteesBetweenSlots head first last = .ok members) :
     ∀ v ∈ members, ∃ slot, first ≤ slot ∧ slot ≤ last ∧
       isActiveAt state (computeEpochAtSlot preset slot) v.toNat = true := by
@@ -323,16 +323,16 @@ public theorem active_at_slot_of_committeeWindow {store : Store preset fork} {he
     empty | ⟨offset, range, set, read, inside⟩
   · simp at empty
   · obtain ⟨low, high⟩ := (exists_offset_eq_iff afterOk).mp ⟨offset, range, rfl⟩
-    exact ⟨_, low, high, active_of_slotCommittee within held read v inside⟩
+    exact ⟨_, low, high, active_of_slotCommittee indexable held read v inside⟩
 
 /-- A window member is active at a queried epoch of the held head state. -/
 private theorem active_of_committeeWindow {store : Store preset fork} {head : Root}
     {first last : Slot} {state : BeaconState preset fork} {members : Std.TreeSet ValidatorIndex}
-    (within : state.RegistryWithinLimit) (held : store.blockState head = .ok state)
+    (indexable : state.RegistryIndexable) (held : store.blockState head = .ok state)
     (read : store.getCommitteesBetweenSlots head first last = .ok members) :
     ∀ v ∈ members, ∃ epoch, isActiveAt state epoch v.toNat = true := by
   intro v member
-  obtain ⟨_, -, -, active⟩ := active_at_slot_of_committeeWindow within held read v member
+  obtain ⟨_, -, -, active⟩ := active_at_slot_of_committeeWindow indexable held read v member
   exact ⟨_, active⟩
 
 /-- Lookahead preserves unslashedness without a committee, chain or honest-set premise. -/
@@ -654,7 +654,7 @@ open Models.ForkChoice in
 private theorem honest_supporters_le_weight [DecidablePred (· ∈ J)]
     {store : Store preset fork} {state : BeaconState preset fork} {root : Root}
     {block : BeaconBlock preset fork} (lower : store.ParentsBelow)
-    (within : state.RegistryWithinLimit)
+    (indexable : state.RegistryIndexable)
     (found : store.blocks[root]? = some block) (nodes : List ForkChoiceNode) :
     stake (fun v => balanceAt state v.toNat)
         {v ∈ store.supportersOf state ⟨root, .pending⟩ | v ∈ J} ≤
@@ -676,7 +676,7 @@ private theorem honest_supporters_le_weight [DecidablePred (· ∈ J)]
     simp only at same
     subst index
     obtain ⟨validator, found, active, unslashed⟩ :=
-      (mem_unslashedActiveBalances_iff within).mp (List.mem_map.mpr ⟨_, entry, rfl⟩)
+      (mem_unslashedActiveBalances_iff indexable).mp (List.mem_map.mpr ⟨_, entry, rfl⟩)
     have voter : v.toNat ∈ Store.voters state := by
       simp only [Store.voters, Finset.mem_filter, Finset.mem_range]
       exact ⟨(Array.getElem?_eq_some_iff.mp found).1, by
@@ -825,7 +825,7 @@ open Models.ForkChoice in
 /-- From Gloas, a receiver margin makes the path child below the parent outweigh each rival. -/
 private theorem sibling_bound_of_window_margin [DecidablePred (· ∈ J)]
     {store : Store preset fork} (lower : store.ParentsBelow) (gloas : .glamsterdam ≤ fork)
-    {state : BeaconState preset fork} (within : state.RegistryWithinLimit)
+    {state : BeaconState preset fork} (indexable : state.RegistryIndexable)
     {nodes : List ForkChoiceNode} {root : Root} {block parent : BeaconBlock preset fork}
     {members participants : Std.TreeSet ValidatorIndex} {score : Nat}
     (found : store.blocks[root]? = some block)
@@ -936,7 +936,7 @@ private theorem sibling_bound_of_window_margin [DecidablePred (· ∈ J)]
     obtain ⟨message, node, latest, clean, supportedOk, descends⟩ :=
       store.exists_of_voteCountsFor (Store.voteCountsFor_of_mem_supportersOf supported)
     obtain ⟨validator, atIndex, active, unslashed⟩ :=
-      (mem_unslashedActiveBalances_iff within).mp
+      (mem_unslashedActiveBalances_iff indexable).mp
         (List.mem_map.mpr (by
           simp only [Store.supportersOf, List.mem_toFinset, List.mem_map,
             List.mem_filter] at supported
@@ -948,7 +948,7 @@ private theorem sibling_bound_of_window_margin [DecidablePred (· ∈ J)]
   have activeOf : ∀ i ∈ Store.voters state, i.toUInt64 ∈ members → i.toUInt64 ∈ W := by
     intro i voter member
     obtain ⟨small, validator, atIndex, active⟩ := Store.active_of_mem_voters voter
-    have back := toNat_toUInt64_of_lt within small
+    have back := toNat_toUInt64_of_indexable indexable small
     exact Store.mem_activeMembers.mpr ⟨member, validator, by simpa only [back] using atIndex,
       active⟩
   have strictInside : ∀ x, (Store.nodeTree lower).Ancestor start x → x ≠ start →
@@ -975,7 +975,7 @@ private theorem sibling_bound_of_window_margin [DecidablePred (· ∈ J)]
     intro x
     simp only [wb, weight_withBoost]
     omega
-  have totalBound := Store.weight_add_weight_add_stake_le_stake_withBoost_of_isChild G within
+  have totalBound := Store.weight_add_weight_add_stake_le_stake_withBoost_of_isChild G indexable
   -- The parent node is the parent's pending node or `mid`.
   have pAbove : (Store.nodeTree lower).Ancestor p target := isChild.ancestor.trans onPath
   have pNotTarget : p ≠ target := fun same => by
@@ -1071,7 +1071,7 @@ private theorem sibling_weight_lt_of_window_margin [DecidablePred (· ∈ J)]
       ((e.world n).state u))
     (lower : ((e.world n).state u).ParentsBelow)
     {head : ForkChoiceNode} {state : BeaconState preset fork}
-    (within : state.RegistryWithinLimit)
+    (indexable : state.RegistryIndexable)
     (nodes : List ForkChoiceNode) (boosted : Option (Option Root)) (score : Nat)
     {sibling : Option Root}
     {current first finish shortLast : Slot} {epoch : Epoch}
@@ -1103,7 +1103,7 @@ private theorem sibling_weight_lt_of_window_margin [DecidablePred (· ∈ J)]
       weight (Store.voters state).insertNone (boostStake (balanceAt state) score)
         ((Store.view lower nodes).withBoost boosted) (some root) := by
   classical
-  have bound := Store.weight_add_weight_add_stake_le_stake_withBoost lower within nodes boosted
+  have bound := Store.weight_add_weight_add_stake_le_stake_withBoost lower indexable nodes boosted
     score found rfl siblingChild distinct (window := Store.activeMembers state members)
     (fun i member => by
       have child : ∃ c, (Store.blockTree lower).IsChild c (some block.parentRoot) ∧
@@ -1117,7 +1117,7 @@ private theorem sibling_weight_lt_of_window_margin [DecidablePred (· ∈ J)]
         isChild supporter
       obtain ⟨below, validator, atIndex, active⟩ :=
         Store.active_of_mem_voters (Finset.mem_of_mem_filter _ supporter)
-      have back := toNat_toUInt64_of_lt within below
+      have back := toNat_toUInt64_of_indexable indexable below
       exact Store.mem_activeMembers.mpr ⟨member, validator, by simpa only [back] using atIndex,
         active⟩)
     (N := {v ∈ ((e.world n).state u).parentVotersOf state participants block parent | v ∈ J})
@@ -1196,7 +1196,7 @@ private theorem guarded_supporters_le [DecidablePred (· ∈ J)]
 private theorem guarded_parentVoters_le [DecidablePred (· ∈ J)]
     {store : Store preset fork} {state source : BeaconState preset fork}
     {participants : Std.TreeSet ValidatorIndex} {block parent : BeaconBlock preset fork}
-    (within : state.RegistryWithinLimit) :
+    (indexable : state.RegistryIndexable) :
     stake (fun v => if v ∈ ((unslashedActiveBalances state).map (·.1)).toFinset
       then balanceAt state v.toNat else 0)
       {v ∈ store.parentVotersOf source participants block parent | v ∈ J} ≤
@@ -1209,7 +1209,7 @@ private theorem guarded_parentVoters_le [DecidablePred (· ∈ J)]
   obtain ⟨member, honest⟩ := Finset.mem_filter.mp member
   obtain ⟨inCommittee, _, clean, vote⟩ := Store.mem_parentVotersOf.mp member
   obtain ⟨validator, found, isActive, unslashed⟩ :=
-    (mem_unslashedActiveBalances_iff within).mp (List.mem_toFinset.mp active)
+    (mem_unslashedActiveBalances_iff indexable).mp (List.mem_toFinset.mp active)
   exact Finset.mem_filter.mpr ⟨Store.mem_parentVotersOf.mpr
     ⟨inCommittee, ⟨validator, found, unslashed, isActive⟩, clean, vote⟩, honest⟩
 
@@ -1322,15 +1322,17 @@ public theorem ancestor_head_of_window_margin [DecidablePred (· ∈ J)]
     {v ∈ store.parentVotersOf source participants block parent | v ∈ J}
     (fun _ member => (Finset.mem_filter.mp member).2)
     (fun _ member => (Finset.mem_filter.mp member).2)
-  -- The justified state's registry is within the limit: by its type before Gloas.
-  have within : state.RegistryWithinLimit := by
+  -- The justified state's registry fits 64-bit indices: by its type before Gloas.
+  have indexable : state.RegistryIndexable := by
     by_cases gloas : .glamsterdam ≤ fork
-    · exact registries gloas u honest n time state stateRead
-    · exact BeaconState.registryWithinLimit_of_lt (Nat.lt_of_not_le gloas) state
+    · exact BeaconState.RegistryWithinLimit.indexable
+        (registries gloas u honest n time state stateRead)
+    · exact BeaconState.RegistryWithinLimit.indexable
+        (BeaconState.registryWithinLimit_of_lt (Nat.lt_of_not_le gloas) state)
   have supportTransport := guarded_supporters_le (J := J) (store := store)
     (state := state) (source := source) (node := ⟨root, .pending⟩)
   have parentTransport := guarded_parentVoters_le (J := J) (store := store)
-    (source := source) (participants := participants) (block := block) (parent := parent) within
+    (source := source) (participants := participants) (block := block) (parent := parent) indexable
   have windowBound := Store.stake_le_computeCommitteeWeightBetweenSlots window maximumOk
     (fun _ member => Store.mem_activeMembers.mp member)
   have margin : Models.stake (fun v => balanceAt state v.toNat)
@@ -1361,7 +1363,7 @@ public theorem ancestor_head_of_window_margin [DecidablePred (· ∈ J)]
         .ok true := by
       rw [← Store.isAncestor_getHead_root headRead]
       exact descends
-    obtain ⟨positiveS, bound⟩ := sibling_bound_of_window_margin (J := J) lower gloas within
+    obtain ⟨positiveS, bound⟩ := sibling_bound_of_window_margin (J := J) lower gloas indexable
       (nodes := nodes) found parentFound
       (fun c low ne i member => mem_window_of_mem_nodeSupporters membership honest later time
         reached lower gloas headRead parentFound headDescends slotRead epochRead horizon firstOk
@@ -1445,7 +1447,7 @@ public theorem ancestor_head_of_window_margin [DecidablePred (· ∈ J)]
   rw [← pendingHead] at descends
   -- The visited parent makes the head known.
   obtain ⟨headBlock, headKnown, _⟩ := Store.slot_le_of_isAncestor parentFound descends
-  have supportBound := honest_supporters_le_weight (J := J) lower within found nodes
+  have supportBound := honest_supporters_le_weight (J := J) lower indexable found nodes
   have boostedBound := Models.ForkChoice.weight_withBoost
     (V := Store.voters state) (w := balanceAt state) (G := Store.view lower nodes)
     store.boostedRoot (store.boostScore config) (some root)
@@ -1491,7 +1493,7 @@ public theorem ancestor_head_of_window_margin [DecidablePred (· ∈ J)]
         (ghostEq ▸ visited)
       intro sibling member distinct
       exact sibling_weight_lt_of_window_margin membership honest later time reached
-        lower within nodes store.boostedRoot
+        lower indexable nodes store.boostedRoot
         (store.boostScore config) headRead found parentFound descends slotRead
         epochRead horizon firstOk lastOk window shortWindow shortBefore member distinct modelMargin
   have answer := Store.isAncestor_of_blockTree_ancestor (lower := lower) headKnown
@@ -1701,8 +1703,9 @@ private theorem registry_of_justified_window {anchor : Store preset fork}
   have held : ((e.world n).state u).blockState head.root = .ok base :=
     Store.blockState_ok_iff.mpr (same ▸ baseFound)
   intro v member
-  obtain ⟨epoch, active⟩ := active_of_committeeWindow (heldWithin _ _ (same ▸ baseFound)) held
-    window v member
+  obtain ⟨epoch, active⟩ := active_of_committeeWindow
+    (BeaconState.RegistryWithinLimit.indexable (heldWithin _ _ (same ▸ baseFound))) held window v
+    member
   obtain ⟨validator, found⟩ := registry_of_runKept (runKept_lookahead advanced) active
   exact ⟨validator, validatorAt_ok_iff.mpr found⟩
 
@@ -1749,7 +1752,8 @@ private theorem registry_of_genesis_window {anchor : Store preset fork}
     UInt64.zero_le baseFound advanced headWalk headFound headStateFound
     UInt64.zero_le (by rw [genesis]; decide)
   intro v member
-  obtain ⟨epoch, active⟩ := active_of_committeeWindow (heldWithin _ _ headStateFound)
+  obtain ⟨epoch, active⟩ := active_of_committeeWindow
+    (BeaconState.RegistryWithinLimit.indexable (heldWithin _ _ headStateFound))
     (Store.blockState_ok_iff.mpr headStateFound) window v member
   obtain ⟨validator, found⟩ := inside epoch v.toNat active
   exact ⟨validator, validatorAt_ok_iff.mpr found⟩
@@ -1819,7 +1823,7 @@ private theorem registry_of_nongenesis_window {anchor : Store preset fork}
       startOk bound boundaryBaseFound baseFound advanced
     intro v member
     obtain ⟨epoch, active⟩ := active_of_committeeWindow
-      (heldWithin _ _ (same ▸ boundaryBaseFound))
+      (BeaconState.RegistryWithinLimit.indexable (heldWithin _ _ (same ▸ boundaryBaseFound)))
       (Store.blockState_ok_iff.mpr (same ▸ boundaryBaseFound)) window v member
     obtain ⟨validator, held⟩ := registry_of_runKept
       ((runKept_lookahead boundaryRun).trans run) active
@@ -1837,7 +1841,8 @@ private theorem registry_of_nongenesis_window {anchor : Store preset fork}
     (UInt64.le_of_eq anchorSlot) positive startOk walk found
     bound baseFound advanced headWalk headFound headStateFound headBound finite
   intro v member
-  obtain ⟨epoch, active⟩ := active_of_committeeWindow (heldWithin _ _ headStateFound)
+  obtain ⟨epoch, active⟩ := active_of_committeeWindow
+    (BeaconState.RegistryWithinLimit.indexable (heldWithin _ _ headStateFound))
     (Store.blockState_ok_iff.mpr headStateFound) window v member
   obtain ⟨validator, held⟩ := inside epoch v.toNat active
   exact ⟨validator, validatorAt_ok_iff.mpr held⟩

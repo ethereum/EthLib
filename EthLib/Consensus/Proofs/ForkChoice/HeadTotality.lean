@@ -111,9 +111,10 @@ private theorem getAttestationScore_exists
       if store.voteCountsFor node entry.1 then entry.2.toNat else 0).sum ≤
       stake (fun v => balanceAt state v.toNat)
         (getActiveValidatorIndices state (getCurrentEpoch state)).toFinset := by
-    rw [← stake_supportersOf_eq_sum within]
+    rw [← stake_supportersOf_eq_sum within.indexable]
     exact stake_mono fun v member => List.mem_toFinset.mpr
-      (mem_getActiveValidatorIndices_of_isActiveAt (isActiveAt_of_mem_supportersOf within member))
+      (mem_getActiveValidatorIndices_of_isActiveAt
+        (isActiveAt_of_mem_supportersOf within.indexable member))
   rw [store.getAttestationScore_eq_of_checked checked]
   dsimp only
   have fits : ¬ 2 ^ 64 ≤ ((unslashedActiveBalances state).map fun entry =>
@@ -122,7 +123,8 @@ private theorem getAttestationScore_exists
   have scoreEq := UInt64.toNat_ofNat_of_lt' (n := ((unslashedActiveBalances state).map fun entry =>
       if store.voteCountsFor node entry.1 then entry.2.toNat else 0).sum)
     (by simp only [UInt64.size]; omega)
-  exact ⟨_, rfl, by rw [scoreEq]; exact bound, by rw [scoreEq, stake_supportersOf_eq_sum within]⟩
+  exact ⟨_, rfl, by rw [scoreEq]; exact bound,
+    by rw [scoreEq, stake_supportersOf_eq_sum within.indexable]⟩
 
 /-- The walk from a held node can be computed when every held node weighs and has a tiebreaker. -/
 private theorem getHeadFrom_exists (lower : store.ParentsBelow)
@@ -767,7 +769,7 @@ private theorem isHeadWeak_exists {anchorState : BeaconState preset fork}
     rcases Finset.mem_union.mp member with supporter | equivocator
     · left
       obtain ⟨validator, atIndex, active⟩ := isActiveAt_eq_true_iff.mp
-        (isActiveAt_of_mem_supportersOf within supporter)
+        (isActiveAt_of_mem_supportersOf within.indexable supporter)
       exact List.mem_toFinset.mpr ((mem_getActiveValidatorIndices within).mpr
         ⟨validator, atIndex, active⟩)
     · exact .inr (List.elem_iff.mp (List.mem_filter.mp (List.mem_toFinset.mp equivocator)).2)

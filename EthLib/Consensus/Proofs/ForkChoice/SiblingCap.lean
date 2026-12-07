@@ -338,8 +338,8 @@ It needs no committee read or history of the store.
 -/
 theorem Store.weight_add_weight_add_stake_le_stake_withBoost_of_isChild {β : Type}
     {T : BlockTree β} (G : View ℕ β T) {state : BeaconState preset fork}
-    -- The registry limit makes the conversion of supporter indices to validator indices injective.
-    (within : state.RegistryWithinLimit) (boosted : Option β) (score : ℕ)
+    -- Positions that fit 64 bits keep their value as validator indices.
+    (indexable : state.RegistryIndexable) (boosted : Option β) (score : ℕ)
     {parent child sibling : β} {N window : Finset ValidatorIndex}
     -- The siblings are children of one node in any tree, with the votes of any view of it.
     (isChild : T.IsChild child parent) (siblingIsChild : T.IsChild sibling parent)
@@ -373,7 +373,7 @@ theorem Store.weight_add_weight_add_stake_le_stake_withBoost_of_isChild {β : Ty
     intro i member
     have member : i ∈ Store.voters state := by
       rcases Finset.mem_union.mp member with h | h <;> exact Finset.mem_of_mem_filter _ h
-    exact toNat_toUInt64_of_lt within (Store.active_of_mem_voters member).1
+    exact toNat_toUInt64_of_indexable indexable (Store.active_of_mem_voters member).1
   -- A latest vote cannot lie in the subtrees of two distinct children.
   --
   -- So the supporters of the two siblings are disjoint.
@@ -417,7 +417,7 @@ theorem Store.weight_add_weight_add_stake_le_stake_withBoost_of_isChild {β : Ty
 The window contains every supporter index and every member of the additional set. -/
 theorem Store.weight_add_weight_add_stake_le_stake_withBoost
     (lower : store.ParentsBelow) {state : BeaconState preset fork}
-    (within : state.RegistryWithinLimit)
+    (indexable : state.RegistryIndexable)
     (nodes : List ForkChoiceNode) (boosted : Option (Option Root)) (score : ℕ)
     {root parent : Root} {sibling : Option Root} {block : BeaconBlock preset fork}
     {N window : Finset ValidatorIndex}
@@ -435,7 +435,7 @@ theorem Store.weight_add_weight_add_stake_le_stake_withBoost
         ((view lower nodes).withBoost boosted) sibling +
       stake (fun v => balanceAt state v.toNat) N ≤
     stake (fun v => balanceAt state v.toNat) window + score :=
-  weight_add_weight_add_stake_le_stake_withBoost_of_isChild (view lower nodes) within boosted
+  weight_add_weight_add_stake_le_stake_withBoost_of_isChild (view lower nodes) indexable boosted
     score (Store.blockTree_isChild_iff.mpr ⟨block, found, parentRoot⟩)
     (mem_children.mp siblingChild).2 distinct supportersInside inside neither
 
@@ -463,8 +463,8 @@ theorem Store.ForwardReachableWith.weight_add_weight_add_stake_le_withBoost
     --
     -- That state is also the source of balances of the count.
     --
-    -- The registry of the state must hold at most the validators that the preset allows.
-    {state : BeaconState preset fork} (within : state.RegistryWithinLimit)
+    -- Each position of the state's registry must fit a 64-bit index.
+    {state : BeaconState preset fork} (indexable : state.RegistryIndexable)
     -- The weights are those of the model of the store with the boost.
     --
     -- They hold for any boosted block and score.
@@ -507,7 +507,7 @@ theorem Store.ForwardReachableWith.weight_add_weight_add_stake_le_withBoost
   set S' := supporters (Store.voters state) (Store.view lower nodes) sibling with hS'
   -- The finite window holds both supporter images and the validators supporting neither child.
   set window := (S ∪ S').image Nat.toUInt64 ∪ N with hWindow
-  have cap := Store.weight_add_weight_add_stake_le_stake_withBoost lower within nodes boosted
+  have cap := Store.weight_add_weight_add_stake_le_stake_withBoost lower indexable nodes boosted
     score found rfl siblingChild distinct
     (window := window) (fun i hi => Finset.mem_union_left _ (Finset.mem_image.mpr ⟨i, hi, rfl⟩))
     (fun _ member => Finset.mem_union_right _ member) neither
@@ -521,7 +521,7 @@ theorem Store.ForwardReachableWith.weight_add_weight_add_stake_le_withBoost
     apply Store.active_of_mem_voters
     rcases Finset.mem_union.mp member with h | h <;> exact Finset.mem_of_mem_filter _ h
   have back : ∀ i ∈ S ∪ S', i.toUInt64.toNat = i := fun i member =>
-    toNat_toUInt64_of_lt within (voter i member).1
+    toNat_toUInt64_of_indexable indexable (voter i member).1
   refine stake_le_of_active_of_reads maximumOk (fun v member => ?_) (fun whole v member => ?_)
   · rcases Finset.mem_union.mp member with image | hN
     · obtain ⟨i, hi, rfl⟩ := Finset.mem_image.mp image
@@ -577,8 +577,8 @@ theorem Store.ForwardReachableWith.weight_add_weight_le_withBoost
     --
     -- That state is also the source of balances of the rule.
     --
-    -- The registry of the state must hold at most the validators that the preset allows.
-    {state : BeaconState preset fork} (within : state.RegistryWithinLimit)
+    -- Each position of the state's registry must fit a 64-bit index.
+    {state : BeaconState preset fork} (indexable : state.RegistryIndexable)
     -- The weights are those of the model of the store with the boost.
     --
     -- They hold for any boosted block and score.
@@ -617,7 +617,7 @@ theorem Store.ForwardReachableWith.weight_add_weight_le_withBoost
     rw [UInt64.le_iff_toNat_le] at blockLe stateLe ⊢
     omega
   have bound := reached.weight_add_weight_add_stake_le_withBoost lower anchorSlot
-    minLookahead maxLookahead ring within nodes boosted score found parentFound siblingChild
+    minLookahead maxLookahead ring indexable nodes boosted score found parentFound siblingChild
     distinct descends slotOk firstOk lastOk maximumOk
     -- The votes for the parent from the empty slots before the block support neither child.
     --
