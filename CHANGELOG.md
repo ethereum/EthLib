@@ -9,6 +9,10 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, the a priori drift bound holds at every fork, past Gloas (part of [#5627](https://github.com/ethereum/EthLib/issues/5627)).
+  `stateDrift_le_driftWith`, `derivedDrift_le_driftWith` and `AccountableOrHashEvidence.aprioriWith` (new, `Consensus/Proofs/DirectSafety/AprioriFork.lean`) state `stateDrift_le_drift`, `derivedDrift_le_drift` and `AccountableOrHashEvidence.apriori` with the Gloas flag `gloas`: each end before Gloas when the flag is off, and from Gloas at most `2^40` keys at each end; the drift and the guard are read with the flag.
+  `stateDrift_le_forkDrift`, `derivedDrift_le_forkDrift` and `AccountableOrHashEvidence.aprioriFork` (new) take the flag that the window sets, so they ask for no fork at all, only that registry room: the drifts are at most `forkDrift x high` under `forkGuardAt config x high`.
+
 - In Lean, the drift of a branch from genesis is at most the a priori drift with the Gloas flag, on a supported branch with that flag, so also past Gloas (part of [#5627](https://github.com/ethereum/EthLib/issues/5627)).
   `StateProducerWith` (new, `Consensus/Proofs/DirectSafety/Apriori/Contracts/Producers.lean`) states that on `SupportedWith gloas` the drift `stateDrift x y` is at most `driftWith gloas x high`, and `stateProducer_provedWith` (new, `Apriori/BlockFold.lean`) proves it for either flag; `gainWithoutPreviousOnly_le_gainBudgetWith` (new) bounds the gain by the flagged gain budget.
   `aprioriGuardAtWith_iff_false_of_pre`, `driftWith_eq_false_of_pre` and `gainBudgetWith_eq_false_of_pre` (new, `Apriori/PreElectraFlag.lean`) state that before Electra the guard, the drift and the gain budget do not depend on the flag, and `SupportedWith.toFalse_of_pre` (new, `Apriori/Assembly.lean`) turns a supported branch from before Electra into one with the flag off.
