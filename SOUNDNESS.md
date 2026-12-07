@@ -6286,7 +6286,7 @@ From Gloas it also needs the conditions of the honest block of Gloas.
   `withdraws_of_ready` (`Consensus/Proofs/Transition/WithdrawalsPass.lean`) discharges the assumption on the withdrawals from conditions on the state before the block, when the parent payload carries no request, which the honest block already requires, and the registry is not empty, since it holds the proposer; without a full parent the withdrawal step does nothing.
   The invariant of the transition gives four of the conditions and `BuilderDebtCovered` one, and the preset must meet `Preset.WithdrawalsFit`, as mainnet and minimal do.
   With `QueuedWithdrawalsFunded`, that each queued builder withdrawal has a positive amount, `BuilderDebtCovered` also gives that each names a builder of the registry.
-  `Run.paymentFacts` (`Consensus/Proofs/Transition/PaymentFactsRun.lean`) proves both facts along a run from genesis.
+  `Run.paymentFacts` (`Consensus/Proofs/Transition/PaymentFactsRun.lean`) proves `QueuedWithdrawalsFunded` and `BuilderDebtCovered` along a run from genesis, so `reachable_builderWithdrawalsInside` gives the bound on the builder index.
   It needs a positive payment quorum, at least two slots in an epoch and at most 2^40 entries in each registry of the last state.
   The others are assumptions with no proof of preservation yet: each registry has at most 2^40 entries, the next withdrawal index leaves room for one payload, and the queue of partial withdrawals has fewer than 2^64 entries.
 Its execution part is then not assumed to pass, since from Gloas the payload runs outside the block.

@@ -404,8 +404,9 @@ theorem BuilderDebtCovered.stateTransitions (positive : preset.PaymentQuorumPosi
 def ForkedBuilderDebtCovered (forked : ForkedBeaconState preset) : Prop :=
   ∀ gloas : .glamsterdam ≤ forked.fork, BuilderDebtCovered forked.state gloas
 
-/-- An upgrade keeps a property of the states from Gloas that the upgrades to Gloas and Heze keep.
--/
+/-- An upgrade keeps a property of the states from Gloas that the upgrade to Heze keeps.
+
+The upgrade to Gloas must establish it. -/
 private theorem upgradeNext_fromGloas
     {property : (fork : Base.Fork) → BeaconState preset fork → .glamsterdam ≤ fork → Prop}
     (toGloas : ∀ {pre : BeaconState preset .fusaka} {post : BeaconState preset .glamsterdam},
@@ -433,7 +434,7 @@ private theorem upgradeNext_fromGloas
 
 /-- The upgrades due at a slot keep a property of the states from Gloas.
 
-The upgrades to Gloas and to Heze must keep it. -/
+The upgrade to Gloas must establish it, and the upgrade to Heze keep it. -/
 theorem processUpgrades_fromGloas
     {property : (fork : Base.Fork) → BeaconState preset fork → .glamsterdam ≤ fork → Prop}
     (toGloas : ∀ {pre : BeaconState preset .fusaka} {post : BeaconState preset .glamsterdam},
