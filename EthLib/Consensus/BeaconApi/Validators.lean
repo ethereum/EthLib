@@ -12,11 +12,11 @@ A validator has one of nine statuses, in four coarse groups: pending, active, ex
 
 A builder has one of three statuses: pending, active, exited.
 
-The [API types] name both statuses; SOUNDNESS.md records where their conditions come from.
+The [API types] give each condition; two here are narrower, and SOUNDNESS.md records both.
 
 SOUNDNESS.md records the points that the source leaves open.
 
-[API types]: https://github.com/ethereum/beacon-APIs/blob/2178c8426a92d514d179a8c5ef7e00e948da3a50/types/api.yaml
+[API types]: https://github.com/ethereum/beacon-APIs/blob/3551ad77e9fc4b3840039631ef13d5905e9eb9a3/types/api.yaml
 -/
 
 @[expose] public section
@@ -93,15 +93,19 @@ def name : ValidatorStatus → String
   | .withdrawalPossible => "withdrawal_possible"
   | .withdrawalDone => "withdrawal_done"
 
-/-- The condition of the source for a status, on a validator, its balance and an epoch.
+/-- The condition for a status, on a validator, its balance and an epoch.
 
 Each condition is the condition of its group, with the condition inside the group. -/
 def Holds (status : ValidatorStatus) (validator : Validator) (balance : Gwei) (epoch : Epoch) :
     Prop :=
   match status with
-  -- The status document that the schema links gives each condition.
+  -- The schema gives each condition, and they are not disjoint.
+  --
+  -- Two are narrower here; with ordered epochs at most one holds (`validatorStatus_unique`).
   --
   -- Pending: epoch < activation epoch, with an eligibility epoch at the far future epoch.
+  --
+  -- The schema asks only the eligibility epoch, so this condition is narrower.
   | .pendingInitialized =>
     epoch < validator.activationEpoch ∧
       validator.activationEligibilityEpoch = FAR_FUTURE_EPOCH
@@ -110,6 +114,8 @@ def Holds (status : ValidatorStatus) (validator : Validator) (balance : Gwei) (e
     epoch < validator.activationEpoch ∧
       validator.activationEligibilityEpoch < FAR_FUTURE_EPOCH
   -- Active: activation epoch <= epoch < exit epoch, with an exit epoch at the far future epoch.
+  --
+  -- The schema does not ask `epoch < exit epoch`, which differs only at the epoch 2^64 - 1.
   | .activeOngoing =>
     validator.activationEpoch ≤ epoch ∧ epoch < validator.exitEpoch ∧
       validator.exitEpoch = FAR_FUTURE_EPOCH

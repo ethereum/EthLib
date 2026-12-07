@@ -7865,7 +7865,7 @@ That chain mines its blocks before the merge with a zero mix hash and a zero non
 
 ### Beacon API
 
-The Beacon API is the HTTP interface of a consensus client, as commit `2178c84` of `ethereum/beacon-APIs` defines it.
+The Beacon API is the HTTP interface of a consensus client, as commit `3551ad7` of `ethereum/beacon-APIs` defines it.
 EthLib specifies the consensus version that its responses carry and their JSON encodings; it leaves out the transport.
 
 A response names the fork of its data by a consensus version, one name for each fork of the consensus layer.
@@ -7978,12 +7978,16 @@ The Python suite (`bindings/python/tests/consensus/test_beacon_api_state_queries
 It checks each other answer against the JSON of the whole state, on one state of the minimal preset per fork, with a distinct value in each field that a query reads.
 
 The statuses of validators and builders are in `Consensus/BeaconApi/Validators.lean`.
-`validatorStatus_holds` (`Consensus/Proofs/BeaconApi/Validators.lean`) shows that the status of a validator meets the condition that the source gives for it.
-`validatorStatus_unique` shows that it is the only status that does, when the activation, exit and withdrawable epochs of the validator do not decrease.
+`validatorStatus_holds` (`Consensus/Proofs/BeaconApi/Validators.lean`) shows that the status of a validator meets the condition that `ValidatorStatus.Holds` gives for it.
+For seven statuses that is the condition of the [schema](https://github.com/ethereum/beacon-APIs/blob/3551ad77e9fc4b3840039631ef13d5905e9eb9a3/types/api.yaml#L55-L68), and for two it is narrower, so the status also meets the condition of the schema.
+`pending_initialized` adds `epoch < activationEpoch`, and `active_ongoing` adds `epoch < exitEpoch`, which differs only at the epoch 2^64 - 1.
+`validatorStatus_unique` shows that it is the only status whose condition in `Holds` holds, when the epochs of the validator are in order.
+The order is an activation epoch at most the exit epoch, and an exit epoch at most the withdrawable epoch.
+The conditions of the schema are not disjoint, so this uniqueness holds for `Holds` and not for the schema.
 Each order is needed: `validatorStatus_order_needed` gives a validator with its exit before its activation that meets two conditions at once.
 `validatorStatus_exit_order_needed` does the same with its withdrawable epoch before its exit.
-On a state that a run from genesis reaches, every validator meets both orders (`Run.activationExitOrder`, `Run.exitWithdrawableOrder`).
-So the status of each validator is the only one that holds (`validatorStatus_unique_of_run`, `Consensus/Proofs/BeaconApi/ValidatorsReachable.lean`).
+On a state that a run reaches from a genesis built from deposits, every validator of the state meets both orders (`Run.activationExitOrder`, `Run.exitWithdrawableOrder`).
+So for each validator of that state, at every epoch and for every balance, its status is the only one whose condition in `Holds` holds (`validatorStatus_unique_of_run`, `Consensus/Proofs/BeaconApi/ValidatorsReachable.lean`).
 The validators answer gives each entry that status (`stateValidators_status_unique_of_run`).
 `validatorStatus_active_iff` shows, with no hypothesis, that the group of the status is active exactly when the validator is active.
 `builderStatus_unique` shows that the status of a builder of the state is the only one whose condition holds.
@@ -8110,7 +8114,7 @@ So its dependent root is the block root at the last slot before the fork epoch, 
 The upgrade to Fulu computes the proposers of the Fulu fork epoch in the same way, after the epoch processing of the epoch before.
 So up to the Fulu fork epoch, the second proposer answer gives the block root at the last slot before the epoch (`dutiesResponse_proposerV2_of_le_fulu`).
 After it, the root keeps a lag of one epoch (`dutiesResponse_proposerV2_of_fulu_lt`).
-The pinned [`proposer.v2.yaml`](https://github.com/ethereum/beacon-APIs/blob/2178c8426a92d514d179a8c5ef7e00e948da3a50/apis/validator/duties/proposer.v2.yaml) asks for the lag of one at every epoch, which is wrong at the fork epoch; [beacon-APIs#687](https://github.com/ethereum/beacon-APIs/pull/687) proposes the fix.
+The pinned [`proposer.v2.yaml`](https://github.com/ethereum/beacon-APIs/blob/3551ad77e9fc4b3840039631ef13d5905e9eb9a3/apis/validator/duties/proposer.v2.yaml) asks for the lag of one at every epoch, which is wrong at the fork epoch; [beacon-APIs#687](https://github.com/ethereum/beacon-APIs/pull/687) proposes the fix.
 `proposerDuties_beaconProposer` shows that in the current epoch each proposer duty names the proposer of the state advanced to its slot.
 `proposerDuties_current_slot` shows the same at the slot of the state itself.
 `syncDuties_seats` shows that each seat of a sync duty holds the key of the validator, in the committee of the period, and that a duty has a seat.
@@ -8764,7 +8768,7 @@ The head slot is the slot of the head block, and the distance runs from it to th
 The optimistic flag is that of the head node, with its payload status from Gloas, and the two other flags are those that the caller gives.
 `toNat_syncDistance` states the distance as the current slot minus the head slot, and `syncDistance_eq_zero_iff` that it is 0 exactly when the head is at or past the current slot.
 `syncingStatus_of_getHead_error`, `syncingStatus_of_unknown_head` and `syncingStatus_of_getCurrentSlot_error` show that the answer fails with code 500 in each of the three other cases, and `syncingResponse_eq` that the response holds the data alone and fails as the data does.
-The pinned [`syncing.yaml`](https://github.com/ethereum/beacon-APIs/blob/2178c8426a92d514d179a8c5ef7e00e948da3a50/apis/node/syncing.yaml#L22-L36) leaves four points open, and EthLib reads them as follows.
+The pinned [`syncing.yaml`](https://github.com/ethereum/beacon-APIs/blob/3551ad77e9fc4b3840039631ef13d5905e9eb9a3/apis/node/syncing.yaml#L22-L36) leaves four points open, and EthLib reads them as follows.
 - The head slot is "the head slot node is trying to reach", and the distance is the number of slots that the node needs to process to reach the head.
   EthLib reads the head slot as the slot of the head block that the node has reached, and the distance as the current slot minus that slot.
   So both fields come from the store, and the distance is 0 exactly when the head block is at the current slot or past it.
@@ -8810,14 +8814,14 @@ A slot filter matches the slot of its data, and a committee filter one of the co
 `mem_selectPoolPayloadAttestations` shows the same for the payload attestations answer and its slot filter.
 `selectPoolAttestations_sublist` and `selectPoolPayloadAttestations_sublist` show that both answers keep the order of the pool, and `selectPoolAttestations_none` and `selectPoolPayloadAttestations_none` that with no filter they list the whole pool.
 `poolAttestationsResponse_eq` and `poolPayloadAttestationsResponse_of_gloas` state each response as the version of the fork and the JSON of the listed objects, and `poolPayloadAttestationsResponse_of_lt` gives code 400 before Gloas.
-The pinned [`attestations.v2.yaml`](https://github.com/ethereum/beacon-APIs/blob/2178c8426a92d514d179a8c5ef7e00e948da3a50/apis/beacon/pool/attestations.v2.yaml#L5-L15) names the two filters but does not define them, and EthLib reads them as follows.
+The pinned [`attestations.v2.yaml`](https://github.com/ethereum/beacon-APIs/blob/3551ad77e9fc4b3840039631ef13d5905e9eb9a3/apis/beacon/pool/attestations.v2.yaml#L5-L15) names the two filters but does not define them, and EthLib reads them as follows.
 - The slot filter keeps the attestations whose data has that slot.
 - Before Electra, the committee filter keeps the attestations whose data has that index.
 - From Electra, the index of the data is 0, and from Gloas it signals the payload, so it names no committee.
   The committee filter then keeps the attestations whose committee bits include the index.
   An aggregate that names several committees matches each of them.
 - With both filters, an attestation must match both.
-The pinned [`payload_attestations.yaml`](https://github.com/ethereum/beacon-APIs/blob/2178c8426a92d514d179a8c5ef7e00e948da3a50/apis/beacon/pool/payload_attestations.yaml#L1-L47) names only the version `gloas` and no error for an earlier fork, so EthLib gives code 400 before Gloas.
+The pinned [`payload_attestations.yaml`](https://github.com/ethereum/beacon-APIs/blob/3551ad77e9fc4b3840039631ef13d5905e9eb9a3/apis/beacon/pool/payload_attestations.yaml#L1-L47) names only the version `gloas` and no error for an earlier fork, so EthLib gives code 400 before Gloas.
 Its SSZ body is not modelled.
 The endpoints of attester slashings, proposer slashings, voluntary exits and credential changes take no filter, so their answers list the whole pool, in its order; only the attester slashings answer names a version.
 The source names no version from Hegota yet, so from Hegota the versioned answers have none, as the other versioned answers of EthLib do.
@@ -8918,8 +8922,10 @@ Points that remain open:
   No theorem yet ties the states that a store keeps, from any anchor, to such a chain, so the answers of the API are not covered.
 - The source puts the `Eth-Consensus-Version` header on the SSZ answers too; the SSZ export gives the bytes only, and the version is the one of the JSON answer.
 - The source fixes the proposer lookahead at 64 items, the mainnet value; EthLib follows the preset, as the SSZ type of the source does, so the minimal preset gives 16.
-- The schema describes the nine validator statuses in words only.
-  EthLib takes their conditions from the validator status document that the schema links, which is not a pinned file.
+- The schema gives the condition of each of the nine validator statuses, and its conditions are not disjoint.
+  Take a validator whose eligibility epoch is the far future epoch, with no exit, at an epoch at or after its activation epoch.
+  It meets both `pending_initialized` and `active_ongoing`.
+  EthLib narrows two of the conditions in `ValidatorStatus.Holds`, and `validatorStatus_unique` and `validatorStatus_unique_of_run` hold for its conditions, not for those of the schema.
 - The source asks for updates "in consecutive order (by period)", which may mean increasing periods or periods with no gap.
   EthLib reads it as periods with no gap, in `IsUpdatesAnswer` and in `isValidLightClientUpdatesByRangeResponse` (`Consensus/ReqResp/Validity.lean`).
   The [sync protocol](https://github.com/ethereum/consensus-specs/blob/aa16bb4c156184e9548a997d53efaf2a228a6304/specs/altair/light-client/sync-protocol.md#validate_light_client_update) rejects an update whose signature period is more than one period after the period of the finalized header of the store.
