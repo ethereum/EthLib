@@ -2653,7 +2653,9 @@ private theorem pre_refCount_le_path (config : Config) (x : ForkedBeaconState pr
     referenceCount x ≤ activeCountPath config (referenceCount x + scheduledActivationCount x) t :=
   (Nat.le_add_right _ _).trans (countPath_monotone config _ (Nat.zero_le t))
 
-private theorem pre_meb_count_le_ceiling (shared : Run config checks g x)
+/-- Before Electra, a count within the count path of the horizon fits the ceiling at the top cap.
+-/
+theorem pre_meb_count_le_ceiling (shared : Run config checks g x)
     (tail : Run config checks x y) (high : Nat) (supported : Supported shared tail high)
     (early : y.fork < .pectra) {t k : Nat} (within : t ≤ driftHorizon x high + 1)
     (count : k ≤ activeCountPath config (referenceCount x + scheduledActivationCount x) t) :
@@ -2662,7 +2664,9 @@ private theorem pre_meb_count_le_ceiling (shared : Run config checks g x)
   exact (Nat.mul_le_mul_left _ count).trans
     (Nat.mul_le_mul_right _ (UInt64.le_iff_toNat_le.mp supported.2.2.1.activation))
 
-private theorem pre_validator_cap (shared : Run config checks g x)
+/-- Before Electra, each validator at the end of a supported branch has at most the largest cap.
+-/
+theorem pre_validator_cap (shared : Run config checks g x)
     (tail : Run config checks x y) (high : Nat) (supported : Supported shared tail high)
     (early : y.fork < .pectra) (v : Validator) (member : v ∈ y.state.validators.data) :
     v.effectiveBalance.toNat ≤ preset.MAX_EFFECTIVE_BALANCE.toNat := by

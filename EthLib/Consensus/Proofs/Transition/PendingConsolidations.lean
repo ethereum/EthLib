@@ -1002,6 +1002,125 @@ theorem queueConsolidation_queued {electra : .pectra ≤ fork}
   · show run.pending.data.toList = _
     rw [appendWithinLimit_data run.pendingOk, queueEq, Array.toList_push]
 
+/-- A later state keeps each withdrawable epoch, or sets it after the current epoch of `s`. -/
+private def WithdrawableLate {f g : Fork} (s : BeaconState preset f)
+    (t : BeaconState preset g) : Prop :=
+  ∀ (i : Nat) (v : Validator), s.validators.data[i]? = some v →
+    ∃ w : Validator, t.validators.data[i]? = some w ∧
+      (w.withdrawableEpoch = v.withdrawableEpoch ∨ getCurrentEpoch s < w.withdrawableEpoch)
+
+namespace WithdrawableLate
+
+private theorem of_data {f g : Fork} {s : BeaconState preset f} {t : BeaconState preset g}
+    (same : t.validators.data = s.validators.data) : WithdrawableLate s t :=
+  fun _ v found => ⟨v, by rw [same]; exact found, .inl rfl⟩
+
+private theorem trans {s t u : BeaconState preset fork} (one : WithdrawableLate s t)
+    (two : WithdrawableLate t u) (slot : t.slot = s.slot) : WithdrawableLate s u := by
+  intro i v found
+  obtain ⟨w, middle, first⟩ := one i v found
+  obtain ⟨z, last, second⟩ := two i w middle
+  refine ⟨z, last, ?_⟩
+  rcases second with same | late
+  · rw [same]
+    exact first
+  · have epoch : getCurrentEpoch t = getCurrentEpoch s := by
+      unfold getCurrentEpoch
+      rw [slot]
+    exact .inr (epoch ▸ late)
+
+/-- A write that keeps the withdrawable epoch, or sets it after the current epoch, keeps it so. -/
+private theorem setAt {s t : BeaconState preset fork} {epoch : Epoch} {i : Nat} {old v : Validator}
+    (found : getValidatorAt s i = .ok old) (set : s.setValidatorAt i v = .ok t)
+    (kept : v.withdrawableEpoch = old.withdrawableEpoch ∨ epoch < v.withdrawableEpoch) :
+    ∀ (j : Nat) (w : Validator), s.validators.data[j]? = some w →
+      ∃ z : Validator, t.validators.data[j]? = some z ∧
+        (z.withdrawableEpoch = w.withdrawableEpoch ∨ epoch < z.withdrawableEpoch) := by
+  exact WithdrawalKept.setAt_transport
+    (fun a b => b.withdrawableEpoch = a.withdrawableEpoch ∨ epoch < b.withdrawableEpoch)
+    (fun _ => .inl rfl) found set kept
+
+/-- Starting an exit sets the withdrawable epoch after the current epoch. -/
+private theorem exit {s t : BeaconState preset fork} {i : ValidatorIndex}
+    (ok : initiateValidatorExit config s i = .ok t) : WithdrawableLate s t := by
+  obtain ⟨v, found, ⟨_, rfl⟩ | ⟨_, queued, exitEpoch, withdrawable, queue, summed, written⟩⟩ :=
+    initiateValidatorExit_ok ok
+  · exact of_data rfl
+  · have same := (exitQueue_validators queue).1
+    have read : getValidatorAt queued i.toNat = .ok v := by
+      rw [← getValidator_eq_getValidatorAt]
+      exact (getValidator_of_validators_eq same i).trans found
+    rw [setValidator_eq_setValidatorAt] at written
+    have late : getCurrentEpoch s < withdrawable := by
+      apply UInt64.lt_iff_toNat_lt.mpr
+      have after := exitQueue_lt queue
+      have sum := (Uint64.addChecked_ok_iff.mp summed).2
+      omega
+    intro j w found'
+    exact setAt read written (.inr late) j w (by rw [same]; exact found')
+
+/-- A withdrawal request keeps each withdrawable epoch, or sets it after the current epoch. -/
+private theorem withdrawalRequest {s t : BeaconState preset fork} {electra : .pectra ≤ fork}
+    {request : WithdrawalRequest}
+    (ok : processWithdrawalRequest config s electra request = .ok t) : WithdrawableLate s t := by
+  rcases withdrawalRequest_cases ok with rfl | ⟨_, _, _, exited⟩ | ⟨_, _, _, _, withdrawn⟩
+  · exact of_data rfl
+  · exact exit exited
+  · exact of_data (congrArg (·.data) (requestPartialWithdrawal_kept withdrawn).1)
+
+/-- A consolidation request keeps each withdrawable epoch, or sets it after the current epoch.
+
+A switch to compounding credentials keeps them all; a queued source gets one after its exit. -/
+private theorem consolidationRequest {s t : BeaconState preset fork} {electra : .pectra ≤ fork}
+    {request : ConsolidationRequest}
+    (ok : processConsolidationRequest config s electra request = .ok t) :
+    WithdrawableLate s t := by
+  rcases consolidationRequest_cases ok with rfl | ⟨index, _, _, switched⟩ |
+    ⟨sourceIndex, source, _, _, accepted, queued⟩
+  · exact of_data rfl
+  · obtain ⟨run, rfl⟩ := switchToCompoundingValidator_steps switched
+    have read : getValidatorAt s index.toNat = .ok run.validator := by
+      rw [← getValidator_eq_getValidatorAt]
+      exact run.validatorOk
+    have switchedAt := run.switchedOk
+    rw [setValidator_eq_setValidatorAt] at switchedAt
+    intro j w found
+    obtain ⟨z, located, kept⟩ := setAt (epoch := getCurrentEpoch s) read switchedAt (.inl rfl) j w
+      found
+    exact ⟨z, by rw [queueExcessActiveBalance_validators run.queuedOk]; exact located, kept⟩
+  · obtain ⟨run, rfl⟩ := queueConsolidation_steps queued
+    have churnOk := run.churned
+    have sum := (Uint64.addChecked_ok_iff.mp run.withdrawalOk).2
+    have later : getCurrentEpoch s < run.withdrawal := by
+      apply UInt64.lt_iff_toNat_lt.mpr
+      have early := (computeConsolidationEpochAndUpdateChurn_first churnOk).1
+      omega
+    have written := run.writtenOk
+    rw [setValidator_eq_setValidatorAt] at written
+    have read : getValidatorAt run.churn.result.1 sourceIndex.toNat = .ok source := by
+      rw [← getValidator_eq_getValidatorAt]
+      exact getValidator_eq_ok_iff.mpr accepted.sourceAt
+    intro j w found
+    exact setAt read written (.inr later) j w found
+
+end WithdrawableLate
+
+/-- From Gloas, the parent payload keeps each withdrawable epoch or sets one after this epoch.
+
+An exit or a queued consolidation sets it so. -/
+theorem processParentExecutionPayload_withdrawableLate {gloas : .glamsterdam ≤ fork}
+    {body : BeaconBlockBody preset fork}
+    (ok : processParentExecutionPayload config checks state gloas body = .ok after) :
+    ∀ (i : Nat) (v : Validator), state.validators.data[i]? = some v →
+      ∃ w : Validator, after.validators.data[i]? = some w ∧
+        (w.withdrawableEpoch = v.withdrawableEpoch ∨ getCurrentEpoch state < w.withdrawableEpoch) :=
+  (processParentExecutionPayload_step_of (fun a b => WithdrawableLate a b ∧ b.slot = a.slot)
+    (fun _ => ⟨WithdrawableLate.of_data rfl, rfl⟩)
+    (fun one two => ⟨one.1.trans two.1 one.2, two.2.trans one.2⟩)
+    (fun frame same => ⟨.of_data (congrArg (·.data) same), frame.slot⟩)
+    (fun ok => ⟨.withdrawalRequest ok, (frame_processWithdrawalRequest ok).slot⟩)
+    (fun ok => ⟨.consolidationRequest ok, (frame_processConsolidationRequest ok).slot⟩) ok).1
+
 /-- The steps of an epoch keep the earliest consolidation epoch.
 
 Only a consolidation request writes it, and no epoch stage makes one. -/

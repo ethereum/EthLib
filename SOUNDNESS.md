@@ -6697,6 +6697,19 @@ The per-epoch ceilings come from `stakeCeiling`, which gives `T_plus`, and `stak
 They follow the churn limits, the issuance bound `Preset.epochIssuanceBeforeAltair` and the penalty `epochPenalty` epoch by epoch.
 Each of these is a function of plain numbers, and its `At` form reads those numbers at `x`.
 
+From Gloas, the floor account of a key at a withdrawal event, `FloorTrace.event_any_fork` (`DirectSafety/Apriori/Ceiling.lean`), assumes that the registry at the end of the step holds at most `2^40` validators.
+From Gloas the registry is a progressive list, as [EIP-7688](https://eips.ethereum.org/EIPS/eip-7688) specifies, so its type has no limit, and no rule refuses a new validator past `VALIDATOR_REGISTRY_LIMIT`.
+A validator index from `2^40` on carries the builder flag `BUILDER_INDEX_FLAG`, so the withdrawals read it as a builder.
+The premise cannot come from the transition: exited validators stay in the registry, and the same ether can be withdrawn and deposited again under new keys, so enough epochs of deposits reach a registry of more than `2^40` validators.
+Without it the floor fails.
+Take a key at index `i`, with a balance below its cap and at least `MAX_PENDING_PARTIALS_PER_WITHDRAWALS_SWEEP` withdrawable queued partial withdrawals.
+Let a key at index `2^40 + k` have one queued partial withdrawal before them.
+Let builder `k` have one queued withdrawal, at most the balance of that key, that leaves it at no more than the activation balance in the payload's reading.
+The builder withdrawals must be few enough that the payload's room does not bind; on mainnet at most 7.
+The payload then skips the entry of that key and reads one more entry of `i` than the floor debit, which reads the queue with no prior withdrawal.
+The key `i` then ends below the floor, by the amount of that entry.
+On mainnet at most 16 pending deposits apply in an epoch, so such a registry takes about `2^36` epochs, over 800,000 years.
+
 ### Engine API
 
 The Engine API is the interface through which the consensus layer drives the execution layer.

@@ -46,6 +46,48 @@ def SelectedInputs {g x y : ForkedBeaconState preset} : Prop :=
     paidTags.Sublist consumed ∧ SelectedPayments selected payments paidTags ∧
     ActualPaymentCoverage events payments (x.state.pendingConsolidations electra).data.toList
 
+/-- Before Electra, the gain outside the previous-only keys fits the activation budget.
+
+The gain budget contains the activation budget. -/
+private theorem gain_le_gainBudget_pre {g x y : ForkedBeaconState preset}
+    (shared : Run config checks g x) (tail : Run config checks x y) (high : Nat)
+    (supported : Supported shared tail high) (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
+    (before : x.fork < .pectra) :
+    gainWithoutPreviousOnly x y ≤ gainBudget (config := config) x high := by
+  have yBefore := (regime_of_supported shared tail supported).resolve_left
+    (Nat.not_le_of_gt before)
+  obtain ⟨genesis, _, caps, aligned, _, within, guard⟩ := id supported
+  have gain : gainWithoutPreviousOnly x y ≤ activationBudget (config := config) x high :=
+    pre_gain_budget shared tail genesis caps aligned twoSlots yBefore high within guard
+  unfold gainBudget gainBudgetWith
+  rw [← activationBudget.eq_1]
+  omega
+
+/-- On a supported branch, the gain outside the initial previous-only keys fits the gain budget.
+
+After Electra the selected payments and the release give it; before Electra the activations do. -/
+theorem gainWithoutPreviousOnly_le_gainBudget_of
+    (hSelected : ∀ g x y : ForkedBeaconState preset,
+      SelectedInputs (config := config) (checks := checks) (g := g) (x := x) (y := y))
+    (hRelease : ∀ g x y : ForkedBeaconState preset,
+      SelectedReleaseProducer (config := config) (checks := checks) (g := g) (x := x) (y := y))
+    {g x y : ForkedBeaconState preset}
+    (shared : Run config checks g x) (tail : Run config checks x y) (high : Nat)
+    (supported : Supported shared tail high) (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat) :
+    gainWithoutPreviousOnly x y ≤ gainBudget (config := config) x high := by
+  by_cases electra : .pectra ≤ x.fork
+  · obtain ⟨genesis, _, _, _, early, _, _⟩ := id supported
+    obtain ⟨events, replayed, -⟩ := shared.balanceEvents_bounded tail genesis early high
+    obtain ⟨calls, final, consumed, paidTags, selected, payments, fresh, tags, _, chosen,
+      actual⟩ := hSelected g x y shared tail high supported twoSlots events replayed electra
+    obtain ⟨ledger, -⟩ := (LedgerCuts.ofStops tail fun i => Classical.choice
+      (Stop.exists tail i)).roundLedger_closed_electra shared supported electra twoSlots
+    obtain ⟨_, _, _, _, _, _, _, terminal, _, _, _, issued, _⟩ :=
+      hRelease g x y shared tail high supported twoSlots events replayed electra selected
+        payments paidTags actual chosen final consumed calls fresh tags ledger
+    exact (gainWithoutPreviousOnly_le_issued terminal).trans issued
+  · exact gain_le_gainBudget_pre shared tail high supported twoSlots (Nat.lt_of_not_le electra)
+
 /-- After Electra the selected payments feed the release.
 
 The allocation and issued tokens of the release feed the common ledger. -/
@@ -73,11 +115,12 @@ private theorem commonLedger_electra
     hSelected g x y shared tail high supported twoSlots events replayed electra
   obtain ⟨ledger, -⟩ := (LedgerCuts.ofStops tail fun i => Classical.choice
     (Stop.exists tail i)).roundLedger_closed_electra shared supported electra twoSlots
-  obtain ⟨_, _, after, tokens, _, _, _, terminal, ⟨allocation⟩, _, _, issued, _⟩ :=
+  obtain ⟨_, _, after, tokens, _, _, _, _, ⟨allocation⟩, _⟩ :=
     hRelease g x y shared tail high supported twoSlots events replayed electra selected payments
       paidTags actual chosen final consumed calls fresh tags ledger
   exact hLedgerElectra shared tail high supported twoSlots allocation
-    ((gainWithoutPreviousOnly_le_issued terminal).trans issued) cutoff apart within
+    (gainWithoutPreviousOnly_le_gainBudget_of hSelected hRelease shared tail high supported
+      twoSlots) cutoff apart within
 
 /-- The common ledger at every fork. -/
 private theorem commonLedger_proved
@@ -1159,13 +1202,7 @@ private theorem commonLedger_pre {g x y : ForkedBeaconState preset}
   obtain ⟨cuts⟩ := NewCohortCuts.exists tail ledger.toLedgerCuts high uniqueY early twoSlots
     endEpoch
   obtain ⟨events, replayed⟩ := tail.balanceEvents_ok early high
-  have funded : gainWithoutPreviousOnly x y ≤ gainBudget (config := config) x high := by
-    obtain ⟨genesis, _, caps, aligned, _, within, guard⟩ := id supported
-    have gain : gainWithoutPreviousOnly x y ≤ activationBudget (config := config) x high :=
-      pre_gain_budget shared tail genesis caps aligned twoSlots yBefore high within guard
-    unfold gainBudget gainBudgetWith
-    rw [← activationBudget.eq_1]
-    omega
+  have funded := gain_le_gainBudget_pre shared tail high supported twoSlots before
   exact commonLedger_of_cuts shared tail high supported twoSlots cuts
     (cuts.loss_boundary_pre shared tail supported ledger uniqueY before twoSlots replayed
       cuts.boundary_supported) funded cutoff apart within

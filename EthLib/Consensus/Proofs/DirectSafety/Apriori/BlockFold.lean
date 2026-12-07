@@ -1349,6 +1349,14 @@ theorem stateProducer_proved (g x y : ForkedBeaconState preset) :
     StateProducer (config := config) (checks := checks) (g := g) (x := x) (y := y) :=
   stateProducer_of_block blockReplay_proved (fun _ _ _ => depositExits_proved) g x y
 
+/-- On a supported branch, the gain outside the initial previous-only keys fits the gain budget. -/
+theorem gainWithoutPreviousOnly_le_gainBudget {g x y : ForkedBeaconState preset}
+    (shared : Run config checks g x) (tail : Run config checks x y) (high : Nat)
+    (supported : Supported shared tail high) (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat) :
+    gainWithoutPreviousOnly x y ≤ gainBudget (config := config) x high :=
+  gainWithoutPreviousOnly_le_gainBudget_of_block blockReplay_proved
+    (fun _ _ _ => depositExits_proved) shared tail high supported twoSlots
+
 end
 
 end EthLib.Consensus.DirectSafety.Apriori.Internal
