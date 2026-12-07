@@ -2605,7 +2605,8 @@ theorem consolidationSite_rate_any_fork {x y : ForkedBeaconState preset}
           simp only [getConsolidationChurnLimit, getActivationExitChurnLimit,
             getBalanceChurnLimit, total]
 
-/-- A consolidation site reads the consolidation churn of the input state of a step of the run. -/
+/-- Before Gloas, a consolidation site reads the consolidation churn where a step of the run starts.
+-/
 theorem consolidationSite_rate {x y : ForkedBeaconState preset}
     (tail : Run config checks x y) (_early : y.fork < .glamsterdam)
     (site : ForkedBeaconState preset) (member : site ∈ tail.consolidationSites) :

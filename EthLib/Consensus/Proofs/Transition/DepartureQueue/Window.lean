@@ -346,7 +346,7 @@ private theorem toNat_pos_of_ne {quotient : UInt64} (nonzero : quotient ≠ 0) :
 Across the Gloas fork it needs the order on the churn constants. -/
 theorem exitChurnLimit_le_of_forks {f h : Fork} {s : BeaconState preset f}
     {t : BeaconState preset h} (forks : f ≤ h)
-    (order : .glamsterdam ≤ h → GloasChurnOrder config)
+    (order : f < .glamsterdam → .glamsterdam ≤ h → GloasChurnOrder config)
     (total : getTotalActiveBalance t = getTotalActiveBalance s) {rate : Gwei}
     (computed : exitChurnLimit config s = .ok rate) :
     ∃ later : Gwei, exitChurnLimit config t = .ok later ∧ rate.toNat ≤ later.toNat := by
@@ -358,7 +358,7 @@ theorem exitChurnLimit_le_of_forks {f h : Fork} {s : BeaconState preset f}
     simp only [exitChurnLimit, late, targetLate, ↓reduceIte, getExitChurnLimit, total]
   by_cases targetLate : .glamsterdam ≤ h
   · -- The Electra churn is at most its uncapped form, whose quotient is the larger one.
-    have ordered := order targetLate
+    have ordered := order (Nat.lt_of_not_ge late) targetLate
     simp only [exitChurnLimit, late, ↓reduceIte, getActivationExitChurnLimit, bind_ok_iff,
       pure, Except.pure, Except.ok.injEq] at computed
     obtain ⟨whole, wholeOk, rfl⟩ := computed
@@ -383,7 +383,7 @@ theorem exitChurnLimit_le_of_forks {f h : Fork} {s : BeaconState preset f}
 Across the Gloas fork it needs the order on the churn constants. -/
 theorem consolidationChurnLimit_le_of_forks {f h : Fork} {s : BeaconState preset f}
     {t : BeaconState preset h} (forks : f ≤ h)
-    (order : .glamsterdam ≤ h → GloasChurnOrder config)
+    (order : f < .glamsterdam → .glamsterdam ≤ h → GloasChurnOrder config)
     (total : getTotalActiveBalance t = getTotalActiveBalance s) {rate : Gwei}
     (computed : getConsolidationChurnLimit config s = .ok rate) :
     ∃ later : Gwei, getConsolidationChurnLimit config t = .ok later ∧
@@ -395,7 +395,7 @@ theorem consolidationChurnLimit_le_of_forks {f h : Fork} {s : BeaconState preset
     rw [← computed]
     simp only [getConsolidationChurnLimit, late, targetLate, ↓reduceIte, total]
   by_cases targetLate : .glamsterdam ≤ h
-  · have ordered := order targetLate
+  · have ordered := order (Nat.lt_of_not_ge late) targetLate
     have wholeOk : ∃ whole, getBalanceChurnLimit config s = .ok whole := by
       simp only [getConsolidationChurnLimit, late, ↓reduceIte, bind_ok_iff] at computed
       obtain ⟨whole, wholeOk, -⟩ := computed
@@ -458,9 +458,9 @@ private theorem Run.first_step {v y : ForkedBeaconState preset} (post : Run conf
       | nil => exact .inl ⟨_, step, .last .nil step⟩
       | snoc pre last => exact absurd (.last pre last) (none last)
 
-/-- A queue that opens after the epoch `e` and carries at most `r` spends at most `r` per epoch.
+/-- A queue that opens after `epoch` and carries at most `rate` spends at most `rate` per epoch.
 
-The epochs count from `e` to `high + 1`. -/
+The epochs count from `epoch` to `high + 1`. -/
 private theorem carry_window_le {epoch start carry rate : Nat} (high : Nat)
     (later : epoch < start) (fits : carry ≤ rate) :
     (if start ≤ high + 1 then carry else 0) + (high + 2 - max epoch start) * rate ≤
@@ -523,10 +523,10 @@ private theorem initialized_upgrades {s t : ForkedBeaconState preset}
   -- The churns read the same total, and do not drop at the later fork.
   obtain ⟨exitRate, exitOk, exitFits⟩ := initial.exitCarry
   obtain ⟨exitLater, exitLaterOk, exitGrows⟩ :=
-    exitChurnLimit_le_of_forks forks order total exitOk
+    exitChurnLimit_le_of_forks forks (fun _ gloas => order gloas) total exitOk
   obtain ⟨consolidationRate, consolidationOk, consolidationFits⟩ := initial.consolidationCarry
   obtain ⟨consolidationLater, consolidationLaterOk, consolidationGrows⟩ :=
-    consolidationChurnLimit_le_of_forks forks order total consolidationOk
+    consolidationChurnLimit_le_of_forks forks (fun _ gloas => order gloas) total consolidationOk
   refine ⟨?_, ⟨exitLater, exitLaterOk, ?_⟩, ?_, ⟨consolidationLater, consolidationLaterOk, ?_⟩⟩
   · simpa only [epoch, exitEpoch] using initial.exitLater
   · rw [exitBalance]
@@ -851,7 +851,7 @@ private theorem crossing_charges_split {g x y : ForkedBeaconState preset}
     (rates : ∀ {u w : ForkedBeaconState preset} (step : Step config checks u w),
       tail.Contains step → .pectra ≤ u.fork → ∀ rate : Gwei,
         getConsolidationChurnLimit config u.state = .ok rate → rate.toNat ≤ cap)
-    (order : .glamsterdam ≤ y.fork → GloasChurnOrder config)
+    (order : x.fork < .pectra → .glamsterdam ≤ y.fork → GloasChurnOrder config)
     (before : x.fork < .pectra) (targetElectra : .pectra ≤ y.fork) :
     ∃ v : ForkedBeaconState preset, Nonempty (Run config checks g v) ∧ .pectra ≤ v.fork ∧
       (getCurrentEpoch x.state).toNat ≤ (getCurrentEpoch v.state).toNat ∧
@@ -874,7 +874,7 @@ private theorem crossing_charges_split {g x y : ForkedBeaconState preset}
     Nat.le_trans vElectra (Run.contains_fork_ge member)
   have balance := initialized_charges_le_window post vElectra high exitCap cap
     (crossing_initialized crossing uBefore vElectra
-      (fun gloas => order (Nat.le_trans gloas (fork_le_of_chainSteps post.chainSteps))))
+      (fun gloas => order before (Nat.le_trans gloas (fork_le_of_chainSteps post.chainSteps))))
     (fun step member => indexable step (later member))
     (fun step member => exitRates step (later member) (electra member))
     (fun step member => rates step (later member) (electra member))
@@ -903,7 +903,10 @@ def consolidationQueueStart (x : ForkedBeaconState preset) : Nat :=
 
 The bound covers the charges whose exit epoch is at most `high + 1`.
 
-It holds at every fork, with the caps of the churns as assumptions. -/
+It holds at every fork.
+
+It assumes the churn caps, 64-bit registry positions and, across Gloas, the order of the churn
+constants. -/
 theorem departure_charges_le_window_from_cap {g x y : ForkedBeaconState preset}
     -- The run starts at a state `x` reached from genesis and ends at a state `y`.
     (shared : Run config checks g x) (tail : Run config checks x y)
@@ -924,10 +927,11 @@ theorem departure_charges_le_window_from_cap {g x y : ForkedBeaconState preset}
     (rates : ∀ {u w : ForkedBeaconState preset} (step : Step config checks u w),
       tail.Contains step → .pectra ≤ u.fork → ∀ rate : Gwei,
         getConsolidationChurnLimit config u.state = .ok rate → rate.toNat ≤ consolidationCap)
-    -- At Gloas, the churn constants are ordered.
+    -- If the run crosses from before Electra into Gloas, the churn constants are assumed ordered.
     --
-    -- One slot can cross from before Electra into Gloas, and the queues then carry Electra churn.
-    (order : .glamsterdam ≤ y.fork → GloasChurnOrder config) :
+    -- If the Electra, Fulu and Gloas fork epochs are equal, one slot crosses from before Electra
+    -- into Gloas, and the queues then carry Electra churn.
+    (order : x.fork < .pectra → .glamsterdam ≤ y.fork → GloasChurnOrder config) :
     ((tail.departureCharges.filter fun c => c.epoch ≤ high + 1).map (·.amount)).sum ≤
       -- The first summand is the unspent capacity of the two queues at `x`, their carry.
       (if electra : .pectra ≤ x.fork then
@@ -1054,7 +1058,7 @@ theorem departure_charges_le_window_from {g x y : ForkedBeaconState preset}
     (fun {_ _} _ contained _ _ computed =>
       let ⟨_, _, _, uEarly, _⟩ := Apriori.Internal.Run.contains_step_facts contained early
       exitChurnLimit_le_cap uEarly computed)
-    rates (fun gloas => absurd early (Nat.not_lt_of_le gloas))
+    rates (fun _ gloas => absurd early (Nat.not_lt_of_le gloas))
 
 /-- Before Gloas, the departure charges of a run fit the queue capacity of a window of epochs.
 
