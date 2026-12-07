@@ -979,7 +979,7 @@ Each statement holds the leanXMSS keys of the honest members of its committee, i
 
 Its message is the signing root of the data, under the attester domain at the target epoch.
 
-The registry must hold each honest validator. -/
+The registry must hold each honest member of a committee of the slot. -/
 theorem getAttestationStatements_honestSlotAggregate (electra : .pectra ≤ fork)
     (pq : .pq ≤ fork) {honest : Finset ValidatorIndex}
     {key : ValidatorIndex → Signatures.SecretKey} {prover : XMSSProver}
@@ -987,13 +987,19 @@ theorem getAttestationStatements_honestSlotAggregate (electra : .pectra ≤ fork
     {xmssLeaf : ValidatorIndex → Epoch → Since .pq fork UInt64}
     {data : AttestationData}
     {attestation : Attestation preset fork}
-    (registered : ∀ index ∈ honest, ∃ validator, getValidator state index = .ok validator)
+    (registered : ∀ committeeIndex committee,
+      committeeIndex < getCommitteeCountPerSlot config state (computeEpochAtSlot preset data.slot) →
+      getBeaconCommittee config state data.slot committeeIndex = .ok committee →
+      ∀ index ∈ committee, index ∈ honest → ∃ validator, getValidator state index = .ok validator)
     (built : honestSlotAggregate electra config state honest key prover xmssKey xmssLeaf data
       = .ok attestation) :
     ∃ (selected : List (Nat × Array ValidatorIndex)) (domain : Domain) (root : Root)
       (statements : List XMSSAggregateStatement),
       honestCommittees config state honest data.slot = .ok (selected.map (·.1.toUInt64)) ∧
-      (∀ pair ∈ selected, getBeaconCommittee config state data.slot pair.1.toUInt64 = .ok pair.2) ∧
+      (∀ pair ∈ selected,
+        pair.1 <
+          (getCommitteeCountPerSlot config state (computeEpochAtSlot preset data.slot)).toNat ∧
+        getBeaconCommittee config state data.slot pair.1.toUInt64 = .ok pair.2) ∧
       getDomain config state DOMAIN_BEACON_ATTESTER (some data.target.epoch) = .ok domain ∧
       computeSigningRoot data domain = .ok root ∧
       getAttestationStatements config state pq attestation = .ok statements.toArray ∧
@@ -1020,13 +1026,17 @@ theorem getAttestationStatements_honestSlotAggregate (electra : .pectra ≤ fork
   simp only [List.length_nil] at groups
   simp only [liftAccessor, liftSsz, domained, rooted, groups, Except.mapError, bind, Except.bind]
   refine (exists_mapM_map_toArray ?_).elim fun statements ⟨statementsOk, related⟩ =>
-    ⟨first :: rest, domain, root, statements, covered, fun pair member => (good pair member).2.1,
-      rfl, rooted, statementsOk, related⟩
+    ⟨first :: rest, domain, root, statements, covered,
+      fun pair member => ⟨(good pair member).1, (good pair member).2.1⟩, rfl, rooted, statementsOk,
+      related⟩
   -- Each honest member of a committee is in the registry, so its leanXMSS key is read.
   intro pair member
   have each : ∀ index ∈ pair.2.toList.filter (· ∈ honest), ∃ validator,
       getValidator state index = .ok validator :=
-    fun index listed => registered index (by simpa using (List.mem_filter.mp listed).2)
+    fun index listed => registered pair.1.toUInt64 pair.2
+      (Uint64.toUInt64_lt_of_lt (good pair member).1) (good pair member).2.1 index
+      (Array.mem_toList_iff.mp (List.mem_filter.mp listed).1)
+      (by simpa using (List.mem_filter.mp listed).2)
   split
   · rename_i failed
     exact (mapM_toArray_ne_error (fun index listed => by
@@ -1088,15 +1098,21 @@ private theorem exists_parts_of_honestAttestationProof (pq : .pq ≤ fork)
     {xmssLeaf : ValidatorIndex → Epoch → Since .pq fork UInt64}
     {checks : XMSSChecks}
     {data : AttestationData} {domain : Domain} {root : Root}
-    (keyPairs : ∀ index ∈ honest, ∃ validator, getValidator state index = .ok validator ∧
-      ∀ root, checks.verify validator.xmssPubkey root
-        (prover.sign (xmssKey index pq) (xmssLeaf index data.target.epoch pq) root) = true)
+    (keyPairs : ∀ committeeIndex committee,
+      committeeIndex < getCommitteeCountPerSlot config state (computeEpochAtSlot preset data.slot) →
+      getBeaconCommittee config state data.slot committeeIndex = .ok committee →
+      ∀ index ∈ committee, index ∈ honest → ∃ validator,
+        getValidator state index = .ok validator ∧ ∀ root, checks.verify validator.xmssPubkey root
+          (prover.sign (xmssKey index pq) (xmssLeaf index data.target.epoch pq) root) = true)
     (proves : aggregator.ProveCompleteOn checks)
     (domained : getDomain config state DOMAIN_BEACON_ATTESTER (some data.target.epoch) = .ok domain)
     (rooted : computeSigningRoot data domain = .ok root) :
     ∀ {selected : List (Nat × Array ValidatorIndex)} {statements : List XMSSAggregateStatement}
       {proofs : List (AttestationProof preset)},
-      (∀ pair ∈ selected, getBeaconCommittee config state data.slot pair.1.toUInt64 = .ok pair.2) →
+      (∀ pair ∈ selected,
+        pair.1 <
+          (getCommitteeCountPerSlot config state (computeEpochAtSlot preset data.slot)).toNat ∧
+        getBeaconCommittee config state data.slot pair.1.toUInt64 = .ok pair.2) →
       List.Forall₂ (fun pair statement => statement.message = root ∧
           List.Forall₂ (fun index pubkey => ∃ validator,
               getValidator state index = .ok validator ∧ validator.xmssPubkey = pubkey)
@@ -1117,8 +1133,10 @@ private theorem exists_parts_of_honestAttestationProof (pq : .pq ≤ fork)
       stated proven
     -- The proof of the committee proves a statement, which is the statement of the committee.
     obtain ⟨committee, domain', root', statement', committeeOk, domained', rooted', message',
-      keys', verifies, -⟩ := honestAttestationProof_spec pq keyPairs proves made
-    rw [good pair List.mem_cons_self, Except.ok.injEq] at committeeOk
+      keys', verifies, -⟩ := honestAttestationProof_spec pq
+        (fun committee => keyPairs _ committee
+          (Uint64.toUInt64_lt_of_lt (good pair List.mem_cons_self).1)) proves made
+    rw [(good pair List.mem_cons_self).2, Except.ok.injEq] at committeeOk
     subst committeeOk
     rw [domained, Except.ok.injEq] at domained'
     subst domained'
@@ -1143,7 +1161,9 @@ There is one part for each committee that the aggregate covers, with its stateme
 
 The statements of the aggregate are those of the parts, one after another.
 
-Each honest validator must own its leanXMSS key, and the aggregators must prove their signatures. -/
+Each honest member of a committee of the slot must own its leanXMSS key.
+
+The aggregators must prove their signatures. -/
 theorem honestSlotProofs_spec (pq : .pq ≤ fork)
     {honest : Finset ValidatorIndex} {key : ValidatorIndex → Signatures.SecretKey}
     {prover aggregator : XMSSProver} {xmssKey : ValidatorIndex → Since .pq fork Bytes32}
@@ -1151,9 +1171,12 @@ theorem honestSlotProofs_spec (pq : .pq ≤ fork)
     {checks : XMSSChecks}
     {data : AttestationData} {attestation : Attestation preset fork}
     {proofs : List (AttestationProof preset)}
-    (keyPairs : ∀ index ∈ honest, ∃ validator, getValidator state index = .ok validator ∧
-      ∀ root, checks.verify validator.xmssPubkey root
-        (prover.sign (xmssKey index pq) (xmssLeaf index data.target.epoch pq) root) = true)
+    (keyPairs : ∀ committeeIndex committee,
+      committeeIndex < getCommitteeCountPerSlot config state (computeEpochAtSlot preset data.slot) →
+      getBeaconCommittee config state data.slot committeeIndex = .ok committee →
+      ∀ index ∈ committee, index ∈ honest → ∃ validator,
+        getValidator state index = .ok validator ∧ ∀ root, checks.verify validator.xmssPubkey root
+          (prover.sign (xmssKey index pq) (xmssLeaf index data.target.epoch pq) root) = true)
     (proves : aggregator.ProveCompleteOn checks)
     (built : honestSlotAggregate (Nat.le_trans (by decide) pq) config state honest key prover
       xmssKey xmssLeaf data = .ok attestation)
@@ -1166,7 +1189,9 @@ theorem honestSlotProofs_spec (pq : .pq ≤ fork)
       parts.map (·.2) = proofs := by
   obtain ⟨selected, domain, root, statements, covered, good, domained, rooted, stated, related⟩ :=
     getAttestationStatements_honestSlotAggregate (Nat.le_trans (by decide) pq) pq
-      (fun index member => (keyPairs index member).imp fun _ found => found.1) built
+      (fun committeeIndex committee below committeeOk index member honestIndex =>
+        (keyPairs committeeIndex committee below committeeOk index member honestIndex).imp
+          fun _ found => found.1) built
   unfold honestSlotProofs at proven
   rw [covered, mapError_ok_bind, mapError_ok_iff] at proven
   have made := List.forall₂_map_left_iff.mp (List.mapM_eq_ok_iff_forall₂.mp proven)
