@@ -50,7 +50,7 @@ private theorem paidUnder_eq_owedBy {index : BuilderIndex} :
       · simp [same, named]
 
 /-- A queued withdrawal is part of what its builder owes. -/
-private theorem amount_le_owedBy : ∀ {queue : List BuilderPendingWithdrawal}
+theorem amount_le_owedBy : ∀ {queue : List BuilderPendingWithdrawal}
     {pending : BuilderPendingWithdrawal}, pending ∈ queue →
     pending.amount.toNat ≤ owedBy pending.builderIndex queue
   | [], _, member => absurd member List.not_mem_nil

@@ -3,6 +3,7 @@ module
 public import EthLib.Consensus.Proofs.HonestValidator
 public import EthLib.Consensus.Proofs.Transition.Committees
 public import EthLib.Consensus.Proofs.Transition.Totality.Bound
+public import EthLib.Consensus.Proofs.Transition.WithdrawalsPass
 public import EthLib.Consensus.Transition.StateTransition
 public import EthLib.Serialization.Proofs.Ssz.Typed.Root
 import EthLib.Consensus.Proofs.Containers.Block
@@ -502,7 +503,7 @@ They need these facts:
 - Before Gloas the execution part of the block must pass after its header, an assumption.
 - From Gloas the body must be sized, so that it has a root.
 - From Gloas the parent payload carries no request, a restriction of the model.
-- From Gloas the withdrawals must pass after the parent payload and the header, an assumption.
+- From Gloas, after a full parent, the state must meet the conditions of the withdrawals.
 - The mixes must span more than the seed lookahead plus two epochs.
 - The encoding of a block body must be lawful, so that the body has a root.
 
@@ -529,11 +530,11 @@ theorem stateBeforeOperations_honestBlock_deposits [LawfulSszType (BeaconBlockBo
     (executes : fork < .glamsterdam → ∀ headed, processBlockHeader state block = .ok headed →
       ∀ bellatrix : .bellatrix ≤ fork, ∃ executed,
         processBlockExecution config .bls engine headed block.body bellatrix = .ok executed)
-    (withdraws : ∀ (gloas : .glamsterdam ≤ fork) (parented headed : BeaconState preset fork),
-      processParentExecutionPayload config .bls state gloas block.body = .ok parented →
-      processBlockHeader parented block = .ok headed → ∃ withdrawn,
-        processWithdrawals headed (Nat.le_trans (by decide) gloas)
-          (fun before => absurd gloas (Nat.not_le_of_lt before)) = .ok withdrawn) :
+    (withdrawalsReady : ∀ gloas : .glamsterdam ≤ fork,
+      (block.body.signedExecutionPayloadBid gloas).message.parentBlockHash =
+          (state.latestExecutionPayloadBid gloas).blockHash ∨
+        isParentBlockFull state gloas = true →
+      preset.WithdrawalsFit ∧ WithdrawalsReady state gloas) :
     ∃ input, stateBeforeOperations config .bls engine state block = .ok input ∧
       getBeaconProposerIndex input = .ok block.proposerIndex ∧
       AttestationReadsKept state input ∧
@@ -606,7 +607,7 @@ theorem stateBeforeOperations_honestBlock_deposits [LawfulSszType (BeaconBlockBo
   --
   -- Before Gloas it passes by assumption.
   --
-  -- From Gloas the withdrawals pass by assumption, and the bid of the block passes.
+  -- From Gloas the withdrawals pass on the conditions of the state, and the bid passes.
   have executedExists : ∃ executed, (if bellatrix : .bellatrix ≤ fork then
         processBlockExecution config .bls engine headed block.body bellatrix
       else pure headed) = .ok executed ∧ keptOf executed = keptOf state ∧
@@ -618,8 +619,24 @@ theorem stateBeforeOperations_honestBlock_deposits [LawfulSszType (BeaconBlockBo
           ∀ gloas : .glamsterdam ≤ fork,
             executed.builderPendingPayments gloas = headed.builderPendingPayments gloas := by
         by_cases gloas : .glamsterdam ≤ fork
-        · obtain ⟨withdrawn, withdrawnOk⟩ := withdraws gloas parented headed
-            (by simpa only [gloas, ↓reduceDIte] using parentedOk) headerOk
+        · -- The withdrawals do work only after a full parent.
+          --
+          -- There the state meets their conditions.
+          have nonempty : 0 < state.validators.data.size :=
+            Nat.lt_of_le_of_lt (Nat.zero_le _)
+              (Array.getElem?_eq_some_iff.mp (getValidator_eq_ok_iff.mp found)).1
+          have parentedOk' : processParentExecutionPayload config .bls state gloas block.body =
+              .ok parented := by
+            simpa only [gloas, ↓reduceDIte] using parentedOk
+          obtain ⟨withdrawn, withdrawnOk⟩ : ∃ withdrawn,
+              processWithdrawals headed (Nat.le_trans (by decide) gloas)
+                (fun before => absurd gloas (Nat.not_le_of_lt before)) = .ok withdrawn := by
+            cases full : isParentBlockFull headed gloas
+            · exact ⟨_, processWithdrawals_of_parentEmpty _ gloas full⟩
+            · obtain ⟨fits, ready⟩ :=
+                withdrawalsReady gloas (isParentBlockFull_of_headed parentedOk' headerOk full)
+              exact (ready.headed nonempty (honest.parentRequests gloas) parentedOk'
+                headerOk).processWithdrawals_ok fits _ _
           -- The header and the withdrawals keep what the bid reads.
           have header := payloadInputs_processBlockHeader headerOk
           have withdrawals := payloadInputs_processWithdrawals withdrawnOk
@@ -776,8 +793,12 @@ They need these facts:
 - From Gloas the body must be sized, so that it has a root.
   Its lists have no limit in their type, so the size is not automatic.
 - From Gloas the parent payload carries no request, a restriction of the model.
-- From Gloas the withdrawals must pass after the parent payload and the header, an assumption.
-  A parent with no payload skips them, so the assumption holds then.
+- From Gloas, after a full parent, the state must meet the conditions of the withdrawals.
+  The invariant of the transition gives four of them and the builder debt one.
+  The sizes of the registries and of the partial queue are assumptions.
+  So are the room of the withdrawal index and the builders that the queue names.
+  The preset must leave room for the withdrawals of one payload.
+  Without a full parent the withdrawals do nothing, so nothing is asked then.
 - The mixes must span more than the seed lookahead plus two epochs.
 - The encoding of a block body must be lawful, so that the body has a root.
   It is lawful for every preset whose sizes of lists and vectors are not zero.
@@ -802,16 +823,16 @@ theorem stateBeforeOperations_honestBlock [LawfulSszType (BeaconBlockBody preset
     (executes : fork < .glamsterdam → ∀ headed, processBlockHeader state block = .ok headed →
       ∀ bellatrix : .bellatrix ≤ fork, ∃ executed,
         processBlockExecution config .bls engine headed block.body bellatrix = .ok executed)
-    (withdraws : ∀ (gloas : .glamsterdam ≤ fork) (parented headed : BeaconState preset fork),
-      processParentExecutionPayload config .bls state gloas block.body = .ok parented →
-      processBlockHeader parented block = .ok headed → ∃ withdrawn,
-        processWithdrawals headed (Nat.le_trans (by decide) gloas)
-          (fun before => absurd gloas (Nat.not_le_of_lt before)) = .ok withdrawn) :
+    (withdrawalsReady : ∀ gloas : .glamsterdam ≤ fork,
+      (block.body.signedExecutionPayloadBid gloas).message.parentBlockHash =
+          (state.latestExecutionPayloadBid gloas).blockHash ∨
+        isParentBlockFull state gloas = true →
+      preset.WithdrawalsFit ∧ WithdrawalsReady state gloas) :
     ∃ input, stateBeforeOperations config .bls engine state block = .ok input ∧
       getBeaconProposerIndex input = .ok block.proposerIndex ∧
       AttestationReadsKept state input := by
   obtain ⟨input, computed, proposer, kept, -⟩ := stateBeforeOperations_honestBlock_deposits
-    apart honest owned fresh votesRoom periodFits sized executes withdraws
+    apart honest owned fresh votesRoom periodFits sized executes withdrawalsReady
   exact ⟨input, computed, proposer, kept⟩
 
 end EthLib.Consensus
