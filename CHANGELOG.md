@@ -2324,6 +2324,10 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, the count of the keys that C's run charges, in the fast confirmation rule's pin drift, holds from Altair, no longer only from Electra (part of [#2056](https://github.com/ethereum/EthLib/issues/2056)).
+  `PinDrift.Internal.charges_count_le_queueWindow_pre` and `PinDrift.Internal.card_charged_le_pre` (new, `Consensus/Proofs/ForkChoice/FastConfirmation/PinDriftBound/ExitCharges.lean`) state that before Electra the window's count churn pays one `MAX_EFFECTIVE_BALANCE` for each departure charge of C's run, so the charged keys are at most `queueWindow / exitFloor`.
+  `PinDrift.Internal.charged_count_of` (`PinDriftBound/CreditBudgets.lean`) drops `.pectra ≤ fork`, and so do `PinDrift.Internal.budget_exitingBands`, `PinDrift.Internal.budget_queueRise` and `PinDrift.Internal.card_previousOnlyKeys_le`.
+
 - In Lean, the floor of a key that activates on the run, in the fast confirmation rule's pin drift, holds from Altair, no longer only from Electra (part of [#2056](https://github.com/ethereum/EthLib/issues/2056)).
   `PinDrift.Internal.Run.new_key_effective_floor` (`Consensus/Proofs/ForkChoice/FastConfirmation/PinDriftBound/Keys.lean`) takes the pin's guard `pinGuardAt` and `fits : .pectra ≤ x.fork ∨ (.altair ≤ x.fork ∧ y.fork ≤ x.fork)` instead of `aprioriGuardAt` and `.pectra ≤ x.fork`, and reads the slashing quotient of `x.fork` instead of that of Fulu; `PinDrift.Internal.Run.funded_at_start` drops `.pectra ≤ x.fork`.
   `PinDrift.Internal.first_floor_of_guard` (`PinDriftBound/Band.lean`) takes `pinGuardAt` and `caps : CapOrder preset` instead of `aprioriGuardAt` and `.pectra ≤ x.fork`, and reads the slashing quotient of `x.fork`.

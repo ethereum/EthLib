@@ -374,7 +374,6 @@ private theorem card_seat_keys_le (h : Setting config checks g split fin pulled 
 
 /-- The keys that C's branch charges are few, if each is activated by R's epoch and exits by C. -/
 theorem charged_count_of (h : Setting config checks g split fin pulled anc counted V)
-    (electra : .pectra ≤ fork)
     (tailC : Run config checks ⟨fork, split⟩ ⟨fork, counted⟩) (S : Finset ValidatorIndex)
     -- A key is charged if the run has a departure charge at its position.
     (keys : ∀ v ∈ S, (∀ c, counted.validators.data[v.toNat]? = some c →
@@ -389,7 +388,17 @@ theorem charged_count_of (h : Setting config checks g split fin pulled anc count
   -- Large charges spend at least the minimum departure charge per key.
   --
   -- Small charges can be counted without reading R's exit flag.
+  --
+  -- Before Electra the budget pays a cap for each charge, so the charges alone bound the keys.
   classical
+  by_cases electra : .pectra ≤ fork
+  swap
+  · have few := Internal.card_charged_le_pre h (Nat.lt_of_not_le electra) tailC S
+      fun v member => by
+        obtain ⟨-, epochLe, c, inRun, index⟩ := keys v member
+        exact ⟨c, inRun, index, epochLe c inRun index⟩
+    rw [Internal.queueKeys_unfold]
+    omega
   obtain ⟨fromFin⟩ := h.fromFin
   obtain ⟨events, replayed⟩ := (fromFin.append tailC).balanceEvents_ok h.early
     (getCurrentEpoch pulled).toNat
@@ -442,12 +451,11 @@ theorem charged_count_of (h : Setting config checks g split fin pulled anc count
 
 Each is activated by R's epoch, since it is active in the epoch before C's. -/
 private theorem charged_count (h : Setting config checks g split fin pulled anc counted V)
-    (electra : .pectra ≤ fork)
     (tailC : Run config checks ⟨fork, split⟩ ⟨fork, counted⟩) :
     ((previousOnlyKeys counted V).filter fun v => ∃ c ∈ tailC.departureCharges, c.index =
         v.toNat).card ≤
       (pinTerms config pulled anc fin).queueKeys := by
-  refine Internal.charged_count_of h electra tailC _ fun v member => ?_
+  refine Internal.charged_count_of h tailC _ fun v member => ?_
   obtain ⟨inK5, charged⟩ := Finset.mem_filter.mp member
   refine ⟨fun c foundC => ?_, charge_epoch_le_of_previousOnlyKeys h tailC inK5, charged⟩
   obtain ⟨u, foundU, activeBefore, -⟩ := previousOnlyKeys_previous_only h inK5
@@ -462,19 +470,17 @@ private theorem charged_count (h : Setting config checks g split fin pulled anc 
 
 The bound separates scheduled exits seen by R from exits that start on C's branch. -/
 theorem budget_exitingBands (h : Setting config checks g split fin pulled anc counted V)
-    (electra : .pectra ≤ fork)
     (tailC : Run config checks ⟨fork, split⟩ ⟨fork, counted⟩) (highC : ℕ) :
     2 * (∑ v ∈ (previousOnlyKeys counted V), Internal.bandC tailC highC v.toNat) ≤
       (pinTerms config pulled anc fin).exitingBands :=
   Internal.two_bands_le_exitingBands config pulled anc fin counted V tailC highC
     (fun _ member flag _ => previousOnlyKeys_charged h tailC member flag)
-        (charged_count h electra tailC)
+        (charged_count h tailC)
 
 /-- The queue budget covers the rise after departure charges on C's branch.
 
 It covers keys counted in C's quorum but inactive at C and outside the voter set. -/
 theorem budget_queueRise (h : Setting config checks g split fin pulled anc counted V)
-    (electra : .pectra ≤ fork)
     (tailC : Run config checks ⟨fork, split⟩ ⟨fork, counted⟩) (highC : ℕ) :
     3 * (∑ v ∈ (previousOnlyKeys counted V) with ∃ c ∈ tailC.departureCharges, c.index = v.toNat,
         Internal.riseQ tailC highC v.toNat) ≤
@@ -522,7 +528,7 @@ theorem budget_queueRise (h : Setting config checks g split fin pulled anc count
       (fun v : ValidatorIndex => Internal.riseQ tailC highC v.toNat ≠ 0)
       ((previousOnlyKeys counted V).filter fun v => ∃ c ∈ tailC.departureCharges, c.index =
         v.toNat))).trans
-      (charged_count h electra tailC)
+      (charged_count h tailC)
     rw [smul_eq_mul] at each
     rw [← sumEq]
     calc _ ≤ 3 * ((((previousOnlyKeys counted V).filter fun v =>
@@ -1830,7 +1836,6 @@ theorem budget_credits (h : Setting config checks g split fin pulled anc counted
 
 A previous-only key is read as exiting at R, or has a departure charge on C's run. -/
 theorem card_previousOnlyKeys_le (h : Setting config checks g split fin pulled anc counted V)
-    (electra : .pectra ≤ fork)
     (tailC : Run config checks ⟨fork, split⟩ ⟨fork, counted⟩) :
     (previousOnlyKeys counted V).card ≤ ((pinTerms config pulled anc fin).positions.filter fun i =>
         (pinTerms config pulled anc fin).exitingB i = true).card +
@@ -1850,7 +1855,7 @@ theorem card_previousOnlyKeys_le (h : Setting config checks g split fin pulled a
         ⟨inK5, previousOnlyKeys_charged h tailC inK5 flag⟩)
   have exitingLe := Internal.card_exitingB_le config pulled anc fin A fun v hv =>
     (Finset.mem_filter.mp hv).2
-  have chargedLe := charged_count h electra tailC
+  have chargedLe := charged_count h tailC
   exact (Finset.card_le_card cover).trans ((Finset.card_union_le _ _).trans
     (Nat.add_le_add exitingLe chargedLe))
 

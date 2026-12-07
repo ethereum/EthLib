@@ -5105,6 +5105,7 @@ The count of the keys that a deposit credits on C's run, which the whistleblower
 From Altair, a chain step assigns an exit only to a validator activated by the step's start epoch: a voluntary exit and an ejection need an active validator, a slashing a slashable one, and the upgrades keep every exit epoch; so a key whose exit C's run charges is activated at its charge at every fork of the setting.
 A key that is not yet activated at the finalized state and activates on C's run keeps at least its new-key floor, two thirds of `MAX_EFFECTIVE_BALANCE` less the initial slashing penalty of the fork, the downward band and an increment, less its sync debits; this holds from Altair, since before Electra the run stays in one fork, no queued partial withdrawal pays it, and an eligible key keeps `MAX_EFFECTIVE_BALANCE` until it activates.
 The reserve also charges each key whose exit the call reads, or that exits and can be slashed, at least its cap, since a deposit can top it up on another branch.
+Before Electra the window's count churn bounds the departure charges of C's run, so it pays one cap for each, and the keys that C's run charges are at most the queue budget over the minimum counted charge, at every fork of the setting.
 No theorem yet shows that these charges bound the drift before Electra.
 The run needs the justified epoch before the next fork.
 The theorem derives it from `HonestStoreEpochsBounded` and the premise that the horizon precedes the next fork, which the walk's endpoints already take, since a justified epoch is at most its store's epoch.
