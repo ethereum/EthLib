@@ -92,6 +92,97 @@ theorem accessDelegation_halt {evm : Evm fork Meter} {address : Address} {known 
         cases keep
       · cases h
 
+/-! ## The delegated branch -/
+
+-- The callee and frame of a call to a delegated account, from the definition.
+private theorem accessDelegation_of_delegate {evm after : Evm fork Meter} {address : Address}
+    {known : Nat} {callee : Callee}
+    (h : accessDelegation evm address known = .ok (callee, after)) (pectra : fork ≥ .pectra)
+    {code : ByteArray} (hc : evm.state.getCode (evm.state.getAccount address).codeHash = .ok code)
+    {delegate : Address} (hd : delegatedAddress code = some delegate) :
+    ∃ delegateCode, accountCode evm delegate = .ok delegateCode ∧
+      callee = ⟨delegate, delegateCode, true,
+        accountAccessCost fork (accessAddress evm delegate).1⟩ ∧
+      after = recordAccountRead (accessAddress evm delegate).2 delegate := by
+  unfold accessDelegation at h
+  obtain ⟨read, hread, h⟩ := Base.bind_ok_iff.mp h
+  have hsame : read = code := by
+    unfold accountCode at hread
+    rw [hc] at hread
+    exact (Except.ok.inj hread).symm
+  subst hsame
+  dsimp only at h
+  simp only [pectra, ite_true, hd] at h
+  obtain ⟨_, -, h⟩ := Base.bind_ok_iff.mp h
+  obtain ⟨delegateCode, hdc, h⟩ := Base.bind_ok_iff.mp h
+  cases h
+  refine ⟨delegateCode, ?_, rfl, rfl⟩
+  rw [← hdc]
+  unfold accountCode recordAccountRead
+  rw [state_accessAddress]
+  rfl
+
+/-- From Pectra, a call to an account whose code delegates runs the code at the delegate. -/
+theorem accessDelegation_codeAddress_of_delegate {evm after : Evm fork Meter}
+    {address : Address} {known : Nat} {callee : Callee}
+    (h : accessDelegation evm address known = .ok (callee, after)) (pectra : fork ≥ .pectra)
+    {code : ByteArray} (hc : evm.state.getCode (evm.state.getAccount address).codeHash = .ok code)
+    {delegate : Address} (hd : delegatedAddress code = some delegate) :
+    callee.codeAddress = delegate := by
+  obtain ⟨_, -, rfl, -⟩ := accessDelegation_of_delegate h pectra hc hd
+  rfl
+
+/-- From Pectra, a call to an account whose code delegates is marked delegated.
+
+So a precompile at the delegate does not run. -/
+theorem accessDelegation_delegated_of_delegate {evm after : Evm fork Meter}
+    {address : Address} {known : Nat} {callee : Callee}
+    (h : accessDelegation evm address known = .ok (callee, after)) (pectra : fork ≥ .pectra)
+    {code : ByteArray} (hc : evm.state.getCode (evm.state.getAccount address).codeHash = .ok code)
+    {delegate : Address} (hd : delegatedAddress code = some delegate) :
+    callee.delegated = true := by
+  obtain ⟨_, -, rfl, -⟩ := accessDelegation_of_delegate h pectra hc hd
+  rfl
+
+/-- From Pectra, a call to an account whose code delegates runs the code that the delegate holds.
+
+That code is read one level deep: when it is a delegation indicator too, it is not followed. -/
+theorem accessDelegation_code_of_delegate {evm after : Evm fork Meter}
+    {address : Address} {known : Nat} {callee : Callee}
+    (h : accessDelegation evm address known = .ok (callee, after)) (pectra : fork ≥ .pectra)
+    {code : ByteArray} (hc : evm.state.getCode (evm.state.getAccount address).codeHash = .ok code)
+    {delegate : Address} (hd : delegatedAddress code = some delegate) {delegateCode : ByteArray}
+    (hdc : evm.state.getCode (evm.state.getAccount delegate).codeHash = .ok delegateCode) :
+    callee.code = delegateCode := by
+  obtain ⟨read, hread, rfl, -⟩ := accessDelegation_of_delegate h pectra hc hd
+  unfold accountCode at hread
+  rw [hdc] at hread
+  exact (Except.ok.inj hread).symm
+
+/-- From Pectra, a call to an account whose code delegates prices the access to the delegate.
+
+It is the warm price when the delegate is in the accessed addresses, else the cold price. -/
+theorem accessDelegation_accessCost_of_delegate {evm after : Evm fork Meter}
+    {address : Address} {known : Nat} {callee : Callee}
+    (h : accessDelegation evm address known = .ok (callee, after)) (pectra : fork ≥ .pectra)
+    {code : ByteArray} (hc : evm.state.getCode (evm.state.getAccount address).codeHash = .ok code)
+    {delegate : Address} (hd : delegatedAddress code = some delegate) :
+    callee.accessCost =
+      accountAccessCost fork (decide (delegate ∉ evm.substate.accessedAddresses)) := by
+  obtain ⟨_, -, rfl, -⟩ := accessDelegation_of_delegate h pectra hc hd
+  rw [← accessAddress_fst (Nat.le_trans (by decide) pectra)]
+
+/-- From Pectra, a call to an account whose code delegates adds the delegate to the accessed set.
+-/
+theorem mem_accessedAddresses_accessDelegation_of_delegate {evm after : Evm fork Meter}
+    {address : Address} {known : Nat} {callee : Callee}
+    (h : accessDelegation evm address known = .ok (callee, after)) (pectra : fork ≥ .pectra)
+    {code : ByteArray} (hc : evm.state.getCode (evm.state.getAccount address).codeHash = .ok code)
+    {delegate : Address} (hd : delegatedAddress code = some delegate) :
+    delegate ∈ after.substate.accessedAddresses := by
+  obtain ⟨_, -, -, rfl⟩ := accessDelegation_of_delegate h pectra hc hd
+  exact mem_accessAddress (Nat.le_trans (by decide) pectra) evm delegate
+
 /-- Paying for a call keeps the whole transaction state, including every read. -/
 theorem state_payCall {kind : CallKind} {call : CallOperands}
     {memoryCost extraGas newAccount subCall : Nat} {evm after : Evm fork Meter}
