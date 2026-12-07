@@ -1833,64 +1833,37 @@ private theorem list_eq_of_length_le_one {α : Type} {L : List α} (short : L.le
       rw [ha, hb]
     | cons d rest => exact absurd short (by simp)
 
-/-- The scan of a run reads the credit of each step that the run contains.
-
-The run must end within the horizon, so that every step of it is selected. -/
-private theorem stepCredit_le_creditScan (blockP slotP : BalanceSource → Bool) (v high : ℕ)
-    {x y : ForkedBeaconState preset} (tail : Run config checks x y)
-    (within : (getCurrentEpoch y.state).toNat ≤ high + 1)
-    {a b : ForkedBeaconState preset} (step : Step config checks a b) (member : tail.Contains step) :
-    Internal.stepCredit blockP slotP v step ≤ (Internal.creditScan blockP slotP v high tail) := by
-  obtain ⟨pre, post, same⟩ := tail.contains_split step member
-  subst same
-  have selected : (getCurrentEpoch a.state).toNat ≤ high + 1 :=
-    Nat.le_trans (UInt64.le_iff_toNat_le.mp (currentEpoch_le_of_chainSteps
-      (Relation.ReflTransGen.head step.chainStep post.chainSteps))) within
-  rw [Internal.creditScan_append, Internal.creditScan_snoc]
-  simp only [selected, ↓reduceIte]
-  omega
-
 /-- A key that a deposit credits on C's run has a positive deposit scan.
 
-A deposit event of a block raises no balance, so a deposit that credits a key is an epoch's.
+The deposit is a block's, read by the block-deposit scan, or an epoch pass's, read by the slot scan.
 
-The scan counts the deposits of a slot step, and the run ends within the horizon. -/
-theorem depPre_pos_scan (h : Setting config checks g split fin pulled anc counted V)
-    (electra : .pectra ≤ fork)
+The scans read the deposit events of the replay, which reads the same steps. -/
+theorem depPre_pos_scan (early : fork < .glamsterdam)
     (tailC : Run config checks ⟨fork, split⟩ ⟨fork, counted⟩) (highC : ℕ)
-    (endEpochC : (getCurrentEpoch counted).toNat ≤ highC + 1)
     {eventsC : List (BalanceEvent preset)} (replayedC : tailC.balanceEvents highC = .ok eventsC)
     (i : ℕ) (pos : 0 < Internal.depPre eventsC i) :
-    0 < (Internal.creditScan (fun _ => false) (fun s => decide (s = .deposits)) i highC tailC) := by
-  classical
-  obtain ⟨e, member, dep, credited⟩ : ∃ e ∈ eventsC, e.source = .deposits ∧ 0 < Internal.keyCredit i
-    e := by
-    by_contra none
-    have none' : ∀ e ∈ eventsC, e.source = .deposits → Internal.keyCredit i e ≤ 0 := fun e member
-      dep =>
-      Nat.le_of_not_lt fun positive => none ⟨e, member, dep, positive⟩
-    have zero : Internal.depPre eventsC i = 0 := by
-      unfold Internal.depPre
-      refine List.sum_eq_zero fun x mem => ?_
-      obtain ⟨e, filtered, rfl⟩ := List.mem_map.mp mem
-      obtain ⟨inEvents, selected⟩ := List.mem_filter.mp filtered
-      exact Nat.le_zero.mp (none' e inEvents (of_decide_eq_true selected).1)
-    omega
-  rcases (Internal.run_located tailC electra h.early highC replayedC).1 e member dep with
-    unconditional | ⟨u, w, ok, es, contains, replayedEs, inEs, -⟩
-  · exfalso
-    have := unconditional i
-    unfold Internal.keyCredit at credited
-    omega
-  · have step : Internal.keyCredit i e ≤ Internal.stepCredit (fun _ => false) (fun s => decide (s =
-    .deposits)) i
-        (Step.slot ok : Step config checks u w) := by
-      simp only [Internal.stepCredit, replayedEs, Except.toOption, Option.getD_some]
-      exact List.le_sum_of_mem (List.mem_map.mpr
-        ⟨e, List.mem_filter.mpr ⟨inEs, by simpa using dep⟩, rfl⟩)
-    have scan := stepCredit_le_creditScan (fun _ => false) (fun s => decide (s = .deposits)) i highC
-      tailC endEpochC (Step.slot ok) contains
-    omega
+    0 < (Internal.creditScan (fun _ => false) (fun s => decide (s = .deposits)) i highC tailC) +
+      Internal.topUpScan tailC highC i := by
+  -- The credits of the deposit events of the replay are at most the scan of both kinds of step.
+  obtain ⟨-, reads⟩ := Internal.creditScan_bounds (∅ : Finset ℕ) id
+    (fun s => decide (s = .deposits)) (fun s => decide (s = .deposits)) highC (fun _ => 0) tailC
+    replayedC (fun _ _ _ => by simp)
+  have all := reads fork (fun s => decide (s = .deposits)) (.inl fun _ h => h) (.inl fun _ h => h)
+    (Nat.le_refl _) early i
+  -- That scan splits into the block deposits and the deposits of the epoch passes.
+  have split := Internal.creditScan_or (fun s => decide (s = .deposits))
+    (fun s => decide (s = .deposits)) (fun s => decide (s = .deposits)) (fun _ => false)
+    (fun _ => false) (fun s => decide (s = .deposits)) (fun s => by simp) (fun s => by simp)
+    (fun s => by simp) (fun s => by simp) i highC tailC
+  -- The deposits that `depPre` reads are some of the deposit events.
+  have le : Internal.depPre eventsC i ≤
+      ((eventsC.filter fun e => decide (e.source = .deposits)).map (Internal.keyCredit i)).sum :=
+    (((List.monotone_filter_right eventsC fun e chosen => by
+      simp only [decide_eq_true_eq] at chosen ⊢
+      exact chosen.1).map (Internal.keyCredit i)).sum_le_sum fun _ _ => Nat.zero_le _)
+  beta_reduce at all
+  unfold Internal.topUpScan
+  omega
 
 /-- A new validator changes the balance at one position at most. -/
 private theorem addValidatorToRegistry_one_key {f : Fork} {s t : BeaconState preset f}

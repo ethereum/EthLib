@@ -2298,6 +2298,10 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, the count of the keys that a deposit credits on C's run, in the fast confirmation rule's pin drift, holds from Altair to before Gloas, and before Electra it counts the block deposits (part of [#2056](https://github.com/ethereum/EthLib/issues/2056)).
+  `PinDrift.Internal.depPre_pos_scan` (`Consensus/Proofs/ForkChoice/FastConfirmation/PinDriftBound/Setting.lean`) takes `fork < .glamsterdam` in place of the pin drift's setting, drops its premises `.pectra ≤ fork` and on the run's last epoch, and concludes that the deposit scan of the epoch passes plus the block-deposit scan `topUpScan` is positive.
+  `PinDrift.Internal.deposit_scan_card_le` and `PinDrift.Internal.whist_count` (`PinDriftBound/Whistleblower.lean`) read that sum of scans for their keys and bound them by `depthFin` times the pin's `depositRecipients`, instead of `MAX_PENDING_DEPOSITS_PER_EPOCH`; `whist_count` drops its premises `.pectra ≤ fork` and on the run's last epoch.
+
 - In Lean, the count of the keys that the fast confirmation rule's pin drift credits holds from Altair, and before Electra it counts the keys that a block deposit credits (part of [#2056](https://github.com/ethereum/EthLib/issues/2056)).
   `PinDrift.Internal.block_gross_keys`, `PinDrift.Internal.block_step_gross_keys`, `PinDrift.Internal.credited_piece`, `PinDrift.Internal.credited_pieces_seated` and `PinDrift.Internal.credited_pieces` (`Consensus/Proofs/ForkChoice/FastConfirmation/PinDriftBound/Setting.lean`) take `.altair ≤ fork` instead of `.pectra ≤ fork`; the conclusion of `block_gross_keys` leaves deposit events out.
   `PinDrift.Internal.credited_keys_le` (same file) and `PinDrift.Internal.credited_slots_le` (`PinDriftBound/CreditBudgets.lean`) drop their premise `.pectra ≤ fork`, add the block-deposit scan `topUpScan` to the keys they count, and read the pin's `depositRecipients` instead of `MAX_PENDING_DEPOSITS_PER_EPOCH`.
