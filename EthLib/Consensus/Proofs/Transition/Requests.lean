@@ -113,11 +113,11 @@ theorem passPendingConsolidations_kept {nextEpoch : Epoch} :
   intro _ _ _ computed
   exact (passPendingConsolidations_kept_cache computed).1
 
-/-- From Electra, a successful step of the pending consolidations runs one pass, and nothing else.
+/-- From Electra, a successful step of the pending consolidations runs one pass and trims the queue.
 
 The next epoch fits in 64 bits.
 
-The pass runs against the next epoch over the whole queue, and the queue keeps what it did not read.
+The pass runs at the next epoch over the whole queue; the queue keeps what the pass did not read.
 
 The state after is the state of the pass with that queue. -/
 theorem processPendingConsolidations_eq {electra : .pectra ≤ fork}
