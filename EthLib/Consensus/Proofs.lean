@@ -8,6 +8,7 @@ public import EthLib.Consensus.Proofs.Accessors.DrawProbability
 public import EthLib.Consensus.Proofs.Accessors.DrawRandomOracle
 public import EthLib.Consensus.Proofs.Accessors.SearchRandomOracle
 public import EthLib.Consensus.Proofs.Accessors.ProposerRandomOracle
+public import EthLib.Consensus.Proofs.AccountablePq.IndexDrift
 public import EthLib.Consensus.Proofs.AccountablePq.QuorumIndices
 public import EthLib.Consensus.Proofs.AggregationCommittee
 public import EthLib.Consensus.Proofs.AggregationCommitteeBias
