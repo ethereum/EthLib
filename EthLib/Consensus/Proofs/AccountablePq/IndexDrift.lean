@@ -132,7 +132,7 @@ theorem stake_recentIndices_sdiff_le (y : ForkedBeaconState preset) :
   · rfl
   · exact absurd ⟨_, Array.getElem?_eq_getElem small, flag⟩ fresh
 
-/-- Two votes at an index that the slashing rule matches from an epoch on are two such votes. -/
+/-- Two matching votes at an index that target an epoch or later are two matching votes there. -/
 theorem SlashableAtFrom.slashableAt {g a b : ForkedBeaconState preset}
     {left : Run config checks g a} {right : Run config checks g b} {epoch : Nat}
     {i : ValidatorIndex} (slashable : SlashableAtFrom left right epoch i) :
@@ -150,9 +150,12 @@ Otherwise a block of a tail carries a slashing that names it, with no restrictio
 
 An index past the registry of `x` is never accountable, since it can name two validators.
 
-The votes are read by index, so they need not be slashable in protocol.
+The index is attributable, but the pair need not be slashable in protocol.
 
-These votes name the validator only when the signature checks are sound. -/
+A pair across PQ, or under keys that differ between the branches, is not.
+
+The votes name one validator only if the BLS checks before PQ and its STARK checks are sound.
+-/
 def AccountableAtFrom {g x a b : ForkedBeaconState preset} (shared : Run config checks g x)
     (left : Run config checks x a) (right : Run config checks x b) (epoch : Nat)
     (i : ValidatorIndex) : Prop :=
