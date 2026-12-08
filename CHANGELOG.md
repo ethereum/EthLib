@@ -2370,7 +2370,7 @@ Not yet released.
 
 ### Changes that break callers
 
-- In Lean, the fast confirmation rule's pin drift bounds the whistleblower credits of every set of keys by its whistleblower budget at every fork of its setting, no longer only from Electra (part of [#2056](https://github.com/ethereum/EthLib/issues/2056)).
+- In Lean, the fast confirmation rule's pin drift bounds the whistleblower credits of every set of keys by its whistleblower budget at every fork of its setting, given the bounds of R's registry keys, which still take Electra (part of [#2056](https://github.com/ethereum/EthLib/issues/2056)).
   The keys that a deposit credits on C's branch and the created keys that C slashes are now read at `drawCap preset fork`, the largest effective balance of the fork, instead of `MAX_EFFECTIVE_BALANCE_ELECTRA`, and counted against `depthFin * depositRecipients`.
   `PinDrift.Internal.flow_whist_of` (`Consensus/Proofs/ForkChoice/FastConfirmation/PinDriftBound/Whistleblower.lean`) takes its `count` and `slack` premises in those terms, and `PinDrift.Internal.flow_split_of` (`PinDriftBound/PreviousEpochRise.lean`) drops `.pectra ≤ fork`.
 

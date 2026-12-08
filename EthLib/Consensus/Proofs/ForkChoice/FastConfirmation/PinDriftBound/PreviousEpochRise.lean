@@ -2335,7 +2335,7 @@ private theorem whist_slack_arith (S Yp Y X0 Wc u SB SU slotsInc B F cu sl e1 e2
 
 The base reads each key of R's registry at its bound, once more for each slashing increment.
 
-It reads each deposited or created key at the largest cap.
+It reads each deposited or created key at the largest cap of the fork.
 
 The reserve includes both the balance at the slashing and the slack in that bound. -/
 private theorem flow_whist (h : Setting config checks g split fin pulled anc counted V)

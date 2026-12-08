@@ -681,7 +681,7 @@ private theorem whistle_core (h : Setting config checks g split fin pulled anc c
             (fromFin.append tail) pre highC high eventsC eventsF events eventsP fin i)
           (drawCap preset fork) /
             (parameters preset fork).WHISTLEBLOWER_REWARD_QUOTIENT.toNat) +
-      -- A new key active at C is bounded by the largest cap.
+      -- A new key active at C is bounded by the largest cap of the fork.
       --
       -- Or it is bounded by its credits, gains and rounding band.
       --
@@ -721,7 +721,7 @@ private theorem whistle_core (h : Setting config checks g split fin pulled anc c
           whistleExtra (pinTerms config pulled anc fin) tailC highC eventsC i)
           (drawCap preset fork) /
         (parameters preset fork).WHISTLEBLOWER_REWARD_QUOTIENT.toNat := ⟨_, fun _ => rfl⟩
-  -- the keys of R's registry are read at `registry`, or at the largest cap if slashed at the split
+  -- a key of R's registry is read at `registry`, or at the fork's cap if slashed at the split
   have regE : ∀ {a b : ForkedBeaconState preset} (step : Step config checks a b),
       tailC.Contains step → ∀ i, i < split.validators.data.size →
         (!(a.state.validators.data[i]?.map (·.slashed)).getD false &&
@@ -4587,7 +4587,7 @@ theorem flow_whist_of (h : Setting config checks g split fin pulled anc counted 
       max (max (max ((pinTerms config pulled anc fin).ebUp i)
         (balanceAt pulled i + (pinTerms config pulled anc fin).rise i))
         ((pinTerms config pulled anc fin).bF i)) (PinTerms.exitedCap anc pulled i))
-    -- A key that received a deposit on C's branch is read at the largest cap.
+    -- A key that received a deposit on C's branch is read at the largest cap of the fork.
     --
     -- So is a key that was created there.
     --
@@ -4601,7 +4601,8 @@ theorem flow_whist_of (h : Setting config checks g split fin pulled anc counted 
         (((Internal.slashedOnC split counted).filter (fun i => ¬ i <
             split.validators.data.size)).filter
           (fun i => ¬ isActiveAt counted (getCurrentEpoch counted) i = true)).card) ≤
-      (pinTerms config pulled anc fin).depthFin * (pinTerms config pulled anc fin).depositRecipients)
+      (pinTerms config pulled anc fin).depthFin *
+        (pinTerms config pulled anc fin).depositRecipients)
     -- This bounds the credits that the other keys of R's registry gain on C's branch.
     --
     -- It holds their whistleblower credits twice, because their rounding is at most their double.
