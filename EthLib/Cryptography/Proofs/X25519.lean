@@ -199,6 +199,17 @@ theorem val_decodeUCoordinate (u : Key) :
   rw [val_decodeUCoordinate, encodeUCoordinate, ByteOrder.ofLE_toLE, Nat.mod_eq_of_lt h32,
     Nat.mod_eq_of_lt (show u.val < 2 ^ 255 by omega), Nat.mod_eq_of_lt u.isLt]
 
+/-- X25519 reads its coordinate only through the decoding, RFC 7748 §5.
+
+So a noncanonical encoding gives the output of the canonical encoding of its reduced value. -/
+theorem x25519_encodeUCoordinate_decodeUCoordinate (key u : Key) :
+    x25519 key (encodeUCoordinate (decodeUCoordinate u)) = x25519 key u := by
+  simp only [x25519, decodeUCoordinate_encodeUCoordinate]
+
+/-- The encoding of `0` is 32 zero bytes, the all-zero value that RFC 7748 §6.1 checks for. -/
+theorem encodeUCoordinate_zero : encodeUCoordinate 0 = Vector.replicate 32 0 := by
+  decide
+
 /-! ## The bits that the ladder reads -/
 
 /-- The ladder reads bit 0 last, so bit 0 of the scalar is the swap that it leaves pending. -/

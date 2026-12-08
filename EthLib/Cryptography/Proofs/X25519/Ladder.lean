@@ -7,17 +7,9 @@ public import EthLib.Cryptography.Proofs.MontgomeryCurve
 /-!
 # Proofs: the X25519 ladder computes a scalar multiple
 
-Curve25519 is the curve `v^2 = u^3 + 486662 u^2 + u` over the integers modulo `2^255 - 19`.
+It proves that the ladder of [RFC 7748 §5][rfc] computes the u-coordinate of `[k] P` on Curve25519.
 
-Let `P` be a point on it whose u-coordinate is not `0`, and `k` a scalar below `2^255`.
-
-The ladder of [RFC 7748 §5][rfc] reads the bits of `k`.
-
-After the pending swap, its first pair is a projective u-coordinate of `[k] P`.
-
-So X25519 of the encoded u-coordinate of `P` encodes that of `[k] P`, for the clamped scalar `k`.
-
-It returns `0` when `[k] P` is the point at infinity.
+It also proves what X25519 returns for the input u-coordinate `0`.
 
 [rfc]: https://www.rfc-editor.org/rfc/rfc7748#section-5
 -/
@@ -196,5 +188,91 @@ theorem x25519_encodeUCoordinate (key : Key) (P : curve25519.Point) (hP : uCoord
   obtain ⟨h, -⟩ := ladder_represents (decodeScalar key) (decodeScalar_lt key) P hP
   rw [h.uCoord_eq, ← toZMod_div, RingEquiv.symm_apply_apply]
   simp only [x25519, decodeUCoordinate_encodeUCoordinate]
+
+/-! ## The input coordinate `0`
+
+`ladder_represents` excludes it, so these proofs follow the ladder and not the group law.
+-/
+
+/-- Each pair of the state has a coordinate equal to `0`. -/
+private def HasZeroCoords (s : LadderState) : Prop :=
+  (s.x2 = 0 ∨ s.z2 = 0) ∧ (s.x3 = 0 ∨ s.z3 = 0)
+
+/-- A swap keeps a zero coordinate in each pair. -/
+private theorem hasZeroCoords_conditionalSwap {s : LadderState} (h : HasZeroCoords s)
+    (b : Bool) : HasZeroCoords (conditionalSwap b s) := by
+  cases b
+  · exact h
+  · exact ⟨h.2, h.1⟩
+
+/-- With `u = 0`, a step sets both second coordinates to `0`.
+
+Each pair of the state before the step must have a coordinate equal to `0`. -/
+private theorem ladderStep_zero_z_eq_zero {s : LadderState} (h : HasZeroCoords s) (bit : Bool) :
+    (ladderStep 0 bit s).z2 = 0 ∧ (ladderStep 0 bit s).z3 = 0 := by
+  have ht := hasZeroCoords_conditionalSwap h (s.swap != bit)
+  dsimp only [ladderStep]
+  -- The step reads only the swapped state, which keeps a zero coordinate in each pair.
+  generalize conditionalSwap (s.swap != bit) s = t at ht ⊢
+  -- The factor `e` of the doubling is `4 x z`, and `x` or `z` is `0`.
+  have he : (t.x2 + t.z2) * (t.x2 + t.z2) - (t.x2 - t.z2) * (t.x2 - t.z2) = 0 := by
+    apply toZMod.injective
+    rw [map_sub, map_mul, map_mul, map_add, map_sub, map_zero]
+    rcases ht.1 with hx | hz
+    · rw [hx, map_zero]; ring
+    · rw [hz, map_zero]; ring
+  refine ⟨?_, ?_⟩
+  · -- The second coordinate of the doubling is `e * (aa + 121665 * e)`, with `e = 0`.
+    rw [he]
+    apply toZMod.injective
+    rw [map_mul, map_zero, zero_mul]
+  · -- The differential addition multiplies its second coordinate by `u = 0`.
+    apply toZMod.injective
+    rw [map_mul, map_zero, zero_mul]
+
+/-- With `u = 0`, every state of the ladder keeps a zero coordinate in each pair. -/
+private theorem hasZeroCoords_foldl (f : Nat → Bool) (l : List Nat) {s : LadderState}
+    (h : HasZeroCoords s) :
+    HasZeroCoords (l.foldl (fun s i => ladderStep 0 (f i) s) s) := by
+  induction l generalizing s with
+  | nil => exact h
+  | cons i t ih =>
+    obtain ⟨h2, h3⟩ := ladderStep_zero_z_eq_zero h (f i)
+    exact ih ⟨Or.inr h2, Or.inr h3⟩
+
+/-- X25519 of a coordinate that decodes to `0` is the encoding of `0`, for every key.
+
+The hypothesis covers the noncanonical encodings of `0`, and the proof does not use the clamp. -/
+theorem x25519_eq_encodeUCoordinate_zero_of_decodeUCoordinate_eq_zero (key u : Key)
+    (hu : decodeUCoordinate u = 0) : x25519 key u = encodeUCoordinate 0 := by
+  -- The initial pairs `(1, 0)` and `(u, 1)`, with `u = 0`, each have a zero coordinate.
+  have hinit : HasZeroCoords ⟨1, 0, 0, 1, false⟩ := ⟨Or.inr rfl, Or.inl rfl⟩
+  -- Split off the last of the 255 steps, which gives both second coordinates `0`.
+  have hz : (ladder (decodeScalar key) 0).z2 = 0 ∧ (ladder (decodeScalar key) 0).z3 = 0 := by
+    rw [ladder, show (255 : Nat) = 254 + 1 from rfl, List.range_succ, List.foldl_append,
+      List.foldl_cons, List.foldl_nil]
+    exact ladderStep_zero_z_eq_zero (hasZeroCoords_foldl _ _ hinit) _
+  unfold x25519
+  rw [hu]
+  generalize ladder (decodeScalar key) 0 = st at hz ⊢
+  -- Either result of the pending swap has the second coordinate `0`.
+  have hs : (conditionalSwap st.swap st).z2 = 0 := by
+    unfold conditionalSwap
+    split
+    · exact hz.2
+    · exact hz.1
+  -- The division by `0` gives `0`.
+  have h0 : Fin.ofNat modulus ((conditionalSwap st.swap st).x2.val *
+      Nat.powMod (0 : Fp).val (modulus - 2) modulus) = 0 := by
+    apply toZMod.injective
+    rw [toZMod_div, map_zero, inv_zero, mul_zero]
+  dsimp only
+  rw [hs, h0]
+
+/-- X25519 of the encoding of `0` is the encoding of `0`, for every key. -/
+theorem x25519_encodeUCoordinate_zero (key : Key) :
+    x25519 key (encodeUCoordinate 0) = encodeUCoordinate 0 :=
+  x25519_eq_encodeUCoordinate_zero_of_decodeUCoordinate_eq_zero key _
+    (decodeUCoordinate_encodeUCoordinate 0)
 
 end EthLib.Cryptography.X25519
