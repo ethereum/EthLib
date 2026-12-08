@@ -6,7 +6,7 @@ public import EthLib.Consensus.Proofs.Transition.AttesterSlashingEpoch
 /-!
 # Proofs: the checks of an attester slashing, cheapest first
 
-Before PQ, the topic of attester slashings checks the first attestation before cheaper checks.
+Before PQ, the topic checks the validity of the first attestation before cheaper checks.
 
 Those cheaper checks are the range of the second attestation and the slashable validator.
 

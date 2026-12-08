@@ -296,7 +296,7 @@ theorem validateAttesterSlashing_eq (before : fork < .pq)
 
 /-- The checks of the indices of an attestation pass exactly when the indices are well shaped.
 
-The indices are nonempty, strictly increasing and at most `maxAttesters` in number.
+The indices are nonempty, strictly increasing and no more than one slot can hold.
 
 Before Gloas the type of the list already bounds their number. -/
 theorem checkAttestingIndices_eq_accept_iff {number : Nat}

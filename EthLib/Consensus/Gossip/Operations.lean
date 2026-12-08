@@ -115,7 +115,7 @@ From PQ each validity check verifies a STARK proof, so the cheaper checks run fi
 
 They are the range of the second attestation, the indices of both, and the slashable validator.
 
-Compared with the proof-side cheapest-first order, only the reason of a rejection can differ. -/
+Run cheapest first, the checks give the same outcome; only the reason of a rejection can differ. -/
 def validateAttesterSlashing (config : Config) (checks : SignatureChecks) (seen : Seen)
     (store : Store preset fork) (slashing : AttesterSlashing preset fork) :
     Except ForkChoiceError ValidationResult :=
