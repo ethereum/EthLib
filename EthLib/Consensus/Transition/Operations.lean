@@ -536,7 +536,7 @@ It is not refunded, as [EIP-8365] specifies.
 
 From PQ a deposit names a leanXMSS key and carries no signature, as [EIP-8530] specifies.
 
-[EIP-8365]: https://eips.ethereum.org/EIPS/eip-8365#deposit-processing
+[EIP-8365]: https://github.com/ethereum/EIPs/blob/718595d75a86eafcf6f005c2b79e23ef941381e5/EIPS/eip-8365.md#deposit-processing
 [EIP-8530]: https://github.com/ethereum/EIPs/blob/94433ac718cc93de3a0cc1ce674c019ccd4d1d5f/EIPS/eip-8530.md#execution-requests
 -/
 def applyPendingDeposit (config : Config) (checks : SignatureChecks)
