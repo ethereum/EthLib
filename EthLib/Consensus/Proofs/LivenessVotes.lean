@@ -6,6 +6,7 @@ public import EthLib.Consensus.Proofs.Transition.EpochJustification
 public import EthLib.Consensus.Proofs.Transition.FfgFreshVotes
 import EthLib.Consensus.Proofs.ForkChoice.RealizedJustification
 import EthLib.Consensus.Proofs.Transition.SlashedFlags
+import EthLib.Consensus.Proofs.Transition.SlashedFlagsBlock
 
 /-!
 # Proofs: the votes of an honest continuation count for the target and add no slashable pair
@@ -702,140 +703,22 @@ theorem Run.Honest.built {x y : ForkedBeaconState preset} {honest : Finset Valid
   | slot _ => trivial
   | block _ signed _ _ => exact ⟨_, _, honestStep.2.1⟩
 
-/-- Each slashed flag of the second state was already set at its position in the first. -/
-private def FlagsBack {f g : Fork} (s : BeaconState preset f) (t : BeaconState preset g) : Prop :=
-  ∀ position, slashedFlagAt t position = some true → slashedFlagAt s position = some true
-
-namespace FlagsBack
-
-/-- A state sets no slashed flag over itself. -/
-private theorem refl {f : Fork} (s : BeaconState preset f) : FlagsBack s s :=
-  fun _ => id
-
-/-- Two steps that set no slashed flag make one. -/
-private theorem trans {f g h : Fork} {s : BeaconState preset f} {t : BeaconState preset g}
-    {u : BeaconState preset h} (one : FlagsBack s t) (two : FlagsBack t u) : FlagsBack s u :=
-  fun position marked => one position (two position marked)
-
-/-- A step that keeps every slashed flag sets none. -/
-private theorem of_flags {f g : Fork} {s : BeaconState preset f} {t : BeaconState preset g}
-    (flags : ∀ position, slashedFlagAt t position = slashedFlagAt s position) :
-    FlagsBack s t :=
-  fun position marked => flags position ▸ marked
-
-/-- A step that keeps the registry sets no slashed flag. -/
-private theorem of_validators {f g : Fork} {s : BeaconState preset f} {t : BeaconState preset g}
-    (same : t.validators.data = s.validators.data := by rfl) : FlagsBack s t :=
-  of_flags fun position => by simp only [slashedFlagAt, same]
-
-/-- A step that appends a validator that is not slashed sets no slashed flag. -/
-private theorem of_push {fork : Fork} {s t : BeaconState preset fork} {v : Validator}
-    (added : t.validators.data = s.validators.data.push v) (flag : v.slashed = false) :
-    FlagsBack s t := by
-  intro position marked
-  simp only [slashedFlagAt, added, Array.getElem?_push] at marked ⊢
-  split at marked
-  · simp [flag] at marked
-  · exact marked
-
-/-- A slot sets no slashed flag. -/
-private theorem of_advanceSlot {fork : Fork} {s t : BeaconState preset fork}
-    (ok : advanceSlot config checks s = .ok t) : FlagsBack s t := by
-  intro position marked
-  have same := slashedFlagAt_advanceSlot ok position
-  rw [marked] at same
-  revert same
-  cases slashedFlagAt s position with
-  | none => simp
-  | some flag => simp_all
-
-/-- Each step of an epoch, a deposit and the other writes of a block set no slashed flag. -/
-private theorem laws {fork : Fork} :
-    EpochFrameLaws (preset := preset) (fork := fork) fun s t => FlagsBack s t where
-  refl := refl
-  trans := trans
-  setValidatorAt set found _ flag _ _ := of_flags (slashedFlagAt_setValidatorAt found set flag)
-  increaseBalance ok := of_validators (congrArg (·.data) (increaseBalance_validators ok))
-  decreaseBalance ok := of_validators (congrArg (·.data) (decreaseBalance_validators ok))
-  initiateValidatorExit ok := of_flags (slashedFlagAt_initiateValidatorExit ok)
-  addValidatorToRegistry added _ := of_push (addValidatorToRegistry_validators_eq_push added) rfl
-  eth1DataVotes _ _ := of_validators
-  inactivityScores _ _ := of_validators
-  slashings _ _ := of_validators
-  randaoMixes _ _ := of_validators
-  historicalRoots _ _ := of_validators
-  historicalSummaries _ _ := of_validators
-  participationRecords _ := of_validators
-  pendingDeposits _ _ _ := of_validators
-  pendingConsolidations _ _ := of_validators
-  syncCommittees _ _ _ := of_validators
-  proposerLookahead _ _ := of_validators
-  ptcWindow _ _ := of_validators
-  aggregationWindow _ _ := of_validators
-  preregistrations _ _ _ := of_validators
-
-/-- A block with no proposer slashing and no attester slashing sets no slashed flag. -/
-private theorem of_processBlock {fork : Fork} {state after : BeaconState preset fork}
-    {engine : ExecutionEngine preset fork} {block : BeaconBlock preset fork}
-    (ok : processBlock config checks engine state block = .ok after)
-    (noProposer : block.body.proposerSlashings.data = #[])
-    (noAttester : block.body.attesterSlashings.data = #[]) : FlagsBack state after := by
-  have keep {s t : BeaconState preset fork} (_ : BlockFrame s t)
-      (same : t.validators = s.validators) : FlagsBack s t :=
-    of_validators (congrArg (·.data) same)
-  obtain ⟨input, last, started, operated, -, synced⟩ := processBlock_operationsInput ok
-  -- The steps before the operations set no slashed flag.
-  have first : FlagsBack state input := by
-    refine started.step_of (fun s t => FlagsBack s t) refl (fun one two => one.trans two)
-      (fun _ ok => processParentExecutionPayload_step_of _ refl (fun one two => one.trans two)
-        keep (laws.processWithdrawalRequest keep) (laws.processConsolidationRequest keep)
-        laws.processVoluntaryExitRequest ok)
-      (fun ok => ?_)
-      (fun _ ok => processBlockExecution_step_of _ refl (fun one two => one.trans two) keep
-        (fun ok => laws.processWithdrawals keep ok) ok)
-      (fun ok => ?_) (fun _ ok => ?_)
-    · obtain ⟨_, _, rfl⟩ := processBlockHeader_eq ok
-      exact of_validators
-    · obtain ⟨_, rfl⟩ := processRandao_eq ok
-      exact of_validators
-    · obtain ⟨_, _, rest⟩ := processEth1Data_eq ok
-      exact of_validators (by rw [← rest])
-  -- The block carries no slashing, and the other operations set no slashed flag.
-  obtain ⟨proposed, slashed, attested, proposersOk, attestersOk, attestations, tail⟩ :=
-    processOperations_folds_of (fun s t => FlagsBack s t) refl (fun one two => one.trans two)
-      (laws.processDeposit keep) laws.processVoluntaryExit laws.processBlsToExecutionChange
-      (laws.processExecutionRequests keep) operated
-  rw [noProposer] at proposersOk
-  rw [noAttester] at attestersOk
-  cases proposersOk
-  cases attestersOk
-  have attestedBack : FlagsBack input attested := laws.foldlM
-    (fun _ _ _ ok => of_validators (by rw [(processAttestation_registry ok).1])) attestations
-  have operatedBack := first.trans (attestedBack.trans tail)
-  -- From Altair to Heze the sync aggregate follows, and it sets no slashed flag.
-  split at synced
-  · exact operatedBack.trans (laws.processSyncAggregate synced)
-  · cases synced
-    exact operatedBack
-
 /-- A step whose block, if any, is one an honest proposer may build, sets no slashed flag. -/
-private theorem of_step {x y : ForkedBeaconState preset}
+private theorem slashedFlagsBack_of_step {x y : ForkedBeaconState preset}
     (step : Step config checks x y) (built : step.HonestlyBuilt config) :
-    FlagsBack x.state y.state := by
+    SlashedFlagsBack x.state y.state := by
   cases step with
-  | slot ok =>
-    obtain ⟨advanced, advancedOk, upgraded⟩ := bind_ok_iff.mp ok
-    exact (of_advanceSlot advancedOk).trans <|
-      processUpgrades_induction (property := fun z => FlagsBack advanced z.state)
-        (fun held ok => held.trans (of_flags (upgradeFrame_upgradeNext ok).slashed))
-        (refl _) upgraded
+  | slot ok => exact SlashedFlagsBack.of_advanceSlotAcross ok
   | block engine signed due ok =>
     obtain ⟨_, _, honestBlock⟩ := built
     obtain ⟨blockRun, rfl⟩ := applySignedBlock_steps ok
-    exact of_processBlock blockRun.processedOk honestBlock.proposerSlashings
-      honestBlock.attesterSlashings
-
-end FlagsBack
+    -- The block carries no slashing, so no position is named.
+    intro position marked
+    rcases slashedFlagAt_processBlock blockRun.processedOk position marked with
+      before | ⟨_, member, -⟩ | ⟨_, member, -⟩
+    · exact before
+    · simp [honestBlock.proposerSlashings] at member
+    · simp [honestBlock.attesterSlashings] at member
 
 /-- A run whose blocks an honest proposer may build slashes no validator.
 
@@ -847,13 +730,13 @@ theorem Run.slashed_of_slashed_of_built {x y : ForkedBeaconState preset}
     (position : Nat)
     (slashed : (y.state.validators.data[position]?).map (·.slashed) = some true) :
     (x.state.validators.data[position]?).map (·.slashed) = some true := by
-  have back : FlagsBack x.state y.state := by
+  have back : SlashedFlagsBack x.state y.state := by
     clear slashed
     induction run with
     | nil => exact .refl _
     | snoc pre step ih =>
       exact (ih fun other member => built other (.earlier member step)).trans
-        (FlagsBack.of_step step (built step (.last pre step)))
+        (slashedFlagsBack_of_step step (built step (.last pre step)))
   exact back position slashed
 
 /-- An honest run slashes no validator.

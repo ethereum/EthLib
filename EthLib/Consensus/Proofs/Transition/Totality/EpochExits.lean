@@ -163,23 +163,35 @@ theorem processEpoch_earliestConsolidationEpoch {config : Config} {checks : Sign
     · exact edge ▸ rfl
   all_goals exact absurd ⟨nofun, nofun, nofun, nofun⟩ ordinary
 
-/-- Each exit epoch that a later state sets is one set before. -/
+/-- A later state keeps the slot, and each exit epoch that it sets is one set before.
+
+From PQ a legacy deposit sets the current epoch as the exit epoch, which is also allowed. -/
 private def ExitEpochsKept (state after : BeaconState preset fork) : Prop :=
-  ∀ validator ∈ after.validators.data, validator.exitEpoch ≠ FAR_FUTURE_EPOCH →
-    ∃ old ∈ state.validators.data, old.exitEpoch = validator.exitEpoch
+  after.slot = state.slot ∧
+    ∀ validator ∈ after.validators.data, validator.exitEpoch ≠ FAR_FUTURE_EPOCH →
+      (∃ old ∈ state.validators.data, old.exitEpoch = validator.exitEpoch) ∨
+        validator.exitEpoch = getCurrentEpoch state
 
 private theorem ExitEpochsKept.refl (state : BeaconState preset fork) :
     ExitEpochsKept state state :=
-  fun validator member _ => ⟨validator, member, rfl⟩
+  ⟨rfl, fun validator member _ => .inl ⟨validator, member, rfl⟩⟩
 
 private theorem ExitEpochsKept.trans {first second third : BeaconState preset fork}
     (one : ExitEpochsKept first second) (two : ExitEpochsKept second third) :
-    ExitEpochsKept first third := fun validator member set => by
-  obtain ⟨middle, middleMember, same⟩ := two validator member set
-  obtain ⟨old, oldMember, same'⟩ := one middle middleMember (same ▸ set)
-  exact ⟨old, oldMember, same'.trans same⟩
+    ExitEpochsKept first third := by
+  -- The three states share the slot, so they share the current epoch.
+  have epoch : getCurrentEpoch second = getCurrentEpoch first := by
+    simp only [getCurrentEpoch, one.1]
+  refine ⟨two.1.trans one.1, fun validator member set => ?_⟩
+  rcases two.2 validator member set with ⟨middle, middleMember, same⟩ | current
+  · rcases one.2 middle middleMember (same ▸ set) with ⟨old, oldMember, same'⟩ | current
+    · exact .inl ⟨old, oldMember, same'.trans same⟩
+    · exact .inr (same ▸ current)
+  · exact .inr (current.trans epoch)
 
-/-- A later state keeps the exit queue, and each exit epoch that it sets is one set before. -/
+/-- A later state keeps the exit queue.
+
+Each exit epoch that it sets is one set before, or the current epoch. -/
 private def ExitsKept (state after : BeaconState preset fork) : Prop :=
   after.earliestExitEpoch = state.earliestExitEpoch ∧
     after.exitBalanceToConsume = state.exitBalanceToConsume ∧ ExitEpochsKept state after
@@ -191,30 +203,39 @@ private theorem ExitsKept.trans {first second third : BeaconState preset fork}
     (one : ExitsKept first second) (two : ExitsKept second third) : ExitsKept first third :=
   ⟨two.1.trans one.1, two.2.1.trans one.2.1, one.2.2.trans two.2.2⟩
 
-/-- A ceiling on the exit queue carries over to a later state that keeps the relation. -/
+/-- A ceiling on the exit queue carries over to a later state that keeps the relation.
+
+The ceiling must be at least the current epoch. -/
 private theorem ExitsAtMost.of_kept {electra : .pectra ≤ fork} {bound : Nat}
-    (kept : ExitsKept state after) (bounded : ExitsAtMost electra bound state) :
+    (kept : ExitsKept state after) (bounded : ExitsAtMost electra bound state)
+    (current : (getCurrentEpoch state).toNat ≤ bound) :
     ExitsAtMost electra bound after := by
   refine ⟨by rw [kept.1]; exact bounded.1, fun validator member set => ?_⟩
-  obtain ⟨old, oldMember, same⟩ := kept.2.2 validator member set
-  rw [← same] at set ⊢
-  exact bounded.2 old oldMember set
+  rcases kept.2.2.2 validator member set with ⟨old, oldMember, same⟩ | same
+  · rw [← same] at set ⊢
+    exact bounded.2 old oldMember set
+  · rw [same]
+    exact current
 
-/-- A validator that a pending deposit adds has no exit epoch. -/
+/-- A validator that a pending deposit adds has no exit epoch, or exits at the current epoch.
+
+The second case is a legacy deposit from PQ. -/
 private theorem ExitEpochsKept.of_applyPendingDeposit {config : Config}
-    {checks : SignatureChecks} {deposit : PendingDeposit} (early : fork < .pq)
+    {checks : SignatureChecks} {deposit : PendingDeposit}
     (computed : applyPendingDeposit config checks state deposit = .ok after) :
     ExitEpochsKept state after := by
   rcases applyPendingDeposit_cases computed with rfl | ⟨_, raised⟩ | ⟨_, added⟩
   · exact .refl _
   · obtain ⟨_, _, rfl⟩ := increaseBalance_eq_ok_iff.mp raised
-    exact .refl _
-  · intro validator member set
-    rw [depositExtras_of_lt_pq early] at added
+    exact ⟨rfl, fun validator member _ => .inl ⟨validator, member, rfl⟩⟩
+  · refine ⟨addValidatorToRegistry_slot added, fun validator member set => ?_⟩
     rw [addValidatorToRegistry_validators_eq_push added, Array.mem_push] at member
     rcases member with old | rfl
-    · exact ⟨validator, old, rfl⟩
-    · exact absurd rfl set
+    · exact .inl ⟨validator, old, rfl⟩
+    · rcases depositExtras_cases (config := config) (state := state) deposit with
+        ⟨far, -⟩ | ⟨-, -, current, -⟩
+      · exact absurd far set
+      · exact .inr current
 
 /-- An update of one effective balance keeps every exit epoch. -/
 private theorem ExitEpochsKept.of_updateEffectiveBalance {index : Nat}
@@ -224,23 +245,23 @@ private theorem ExitEpochsKept.of_updateEffectiveBalance {index : Nat}
   obtain ⟨inside, rfl⟩ := setValidatorAt_ok set
   have read : state.validators.data[index] = old := by
     simpa [getValidatorAt, inside] using found
-  intro validator member _
+  refine ⟨rfl, fun validator member _ => ?_⟩
   simp only [BeaconState.putValidator, Serialization.Ssz.RootedForkList.data_set] at member
   rcases Array.mem_or_eq_of_mem_set member with kept | rfl
-  · exact ⟨validator, kept, rfl⟩
-  · exact ⟨old, read ▸ Array.getElem_mem inside, rfl⟩
+  · exact .inl ⟨validator, kept, rfl⟩
+  · exact .inl ⟨old, read ▸ Array.getElem_mem inside, rfl⟩
 
 /-- Every epoch stage other than the registry updates keeps the exit queue.
 
-Each exit epoch it sets was set before. -/
+Each exit epoch it sets was set before, or is the current epoch. -/
 private theorem ExitsKept.of_edge {config : Config} {checks : SignatureChecks}
-    {stage : EpochStage} {s t : BeaconState preset fork} (early : fork < .pq)
+    {stage : EpochStage} {s t : BeaconState preset fork}
     (edge : Edge config checks stage s t) (other : stage ≠ .registry) : ExitsKept s t := by
   obtain ⟨epoch, carry⟩ := edge.exitQueue other
   refine ⟨epoch, carry, ?_⟩
   by_cases plain : stage ≠ .pendingDeposits ∧ stage ≠ .effectiveBalances
-  · rw [ExitEpochsKept, edge.validators_eq ⟨other, plain⟩]
-    exact ExitEpochsKept.refl s
+  · refine ⟨edge.slot_eq, fun validator member _ => .inl ⟨validator, ?_, rfl⟩⟩
+    rwa [edge.validators_eq ⟨other, plain⟩] at member
   cases stage
   case pendingDeposits =>
     simp only [Edge] at edge
@@ -248,7 +269,7 @@ private theorem ExitsKept.of_edge {config : Config} {checks : SignatureChecks}
     · obtain ⟨run, rfl⟩ := processPendingDeposits_applied edge
       have kept := foldlM_ok_rel (g := applyPendingDeposit config checks) ExitEpochsKept
         ExitEpochsKept.refl ExitEpochsKept.trans
-        (fun _ _ _ step => .of_applyPendingDeposit early step) run.applies
+        (fun _ _ _ step => .of_applyPendingDeposit step) run.applies
       exact kept
     · subst edge
       exact .refl _
@@ -266,8 +287,8 @@ That sum is the ceiling plus the cost of the exits not yet started before the ep
 
 To apply this again at the next epoch, the ceiling must grow by one more epoch. -/
 theorem processEpoch_exits_of_electra {config : Config} {checks : SignatureChecks}
-    -- The epoch must succeed, before PQ.
-    (electra : .pectra ≤ fork) (early : fork < .pq)
+    -- The epoch must succeed, at any fork from Electra.
+    (electra : .pectra ≤ fork)
     (computed : processEpoch config checks state = .ok after)
     -- The registry stays within its limit, and its effective balances sum below 2^64.
     (within : state.RegistryWithinLimit) (summed : effectiveBalanceSum state < 2 ^ 64)
@@ -359,14 +380,23 @@ theorem processEpoch_exits_of_electra {config : Config} {checks : SignatureCheck
   rw [churnSame, carry] at carried'
   have middle : ExitsAtMost electra (ceiling + exitCost preset state) registered :=
     ⟨by omega, fun validator member set => by have := exits validator member set; omega⟩
-  -- The steps after the registry updates keep the exit queue and each exit epoch that is set.
+  -- The steps after the registry updates keep the exit queue.
   --
-  -- A deposit adds a validator with no exit epoch, so it raises only the cost owed.
+  -- Each exit epoch they set was set before, or is the current epoch.
+  --
+  -- A deposit raises only the cost owed; from PQ a legacy deposit also exits at the current epoch.
   have kept := tail.transport ExitsKept ExitsKept.refl (fun one two => one.trans two)
     fun stage member _ _ ok =>
-      ExitsKept.of_edge early (action_cases.mp ok)
+      ExitsKept.of_edge (action_cases.mp ok)
           (by rintro rfl; simp [middleStages, tailStages] at member)
-  refine ⟨middle.of_kept kept, ?_⟩
+  -- From PQ a legacy deposit exits at the current epoch, which is below the ceiling.
+  have current : (getCurrentEpoch registered).toNat ≤ ceiling + exitCost preset state := by
+    have same : getCurrentEpoch registered = getCurrentEpoch state := by
+      rw [← epochSame]
+      simp only [getCurrentEpoch, (frame_processRegistryUpdates registryOk).slot]
+    rw [same]
+    omega
+  refine ⟨middle.of_kept kept current, ?_⟩
   rw [kept.2.1]
   exact carried'
 
@@ -428,11 +458,17 @@ theorem processEpoch_exits_of_lt_electra {config : Config} {checks : SignatureCh
   -- So the ceiling rises by at most the registry size.
   have kept := tail.transport ExitsKept ExitsKept.refl (fun one two => one.trans two)
     fun stage member _ _ ok =>
-      ExitsKept.of_edge (Nat.lt_trans before (by decide)) (action_cases.mp ok)
+      ExitsKept.of_edge (action_cases.mp ok)
           (by rintro rfl; simp [middleStages, tailStages] at member)
   intro validator member set
-  obtain ⟨old, oldMember, same⟩ := kept.2.2 validator member set
-  rw [← same] at set ⊢
-  exact bounded old oldMember set
+  rcases kept.2.2.2 validator member set with ⟨old, oldMember, same⟩ | current
+  · rw [← same] at set ⊢
+    exact bounded old oldMember set
+  · -- Only a legacy deposit from PQ sets the current epoch, but the bound holds for it anyway.
+    have same : getCurrentEpoch registered = getCurrentEpoch state := by
+      rw [← epochSame]
+      simp only [getCurrentEpoch, (frame_processRegistryUpdates registryOk).slot]
+    rw [current, same]
+    omega
 
 end EthLib.Consensus
