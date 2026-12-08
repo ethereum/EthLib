@@ -87,18 +87,22 @@ def isSlashableIndex (state : BeaconState preset fork) (index : ValidatorIndex) 
   -- An index that names no validator is not slashable.
   | none => false
 
-/-- From PQ, the checks of the indices of one attestation of a slashing, numbered `number`.
+/-- The checks of the indices of one attestation of a slashing, at position 1 or 2.
+
+The topic runs them from PQ.
 
 They reject an attestation with no index, too many indices, or indices not sorted and unique.
 
-Each reason names the attestation. -/
+From Gloas the list type carries no limit, so the bound on the count stands for that limit.
+
+Each reason names the attestation by its position. -/
 def checkAttestingIndices (number : Nat) (attestation : IndexedAttestation preset fork) :
     ValidationResult :=
   let indices := attestation.attestingIndices.data.toList
   -- REJECT unless the attestation has at least one index.
   (rejectUnless (!indices.isEmpty) s!"indexed attestation {number} has no indices").andThen
     fun _ =>
-  -- REJECT unless it has at most `MAX_VALIDATORS_PER_COMMITTEE * MAX_COMMITTEES_PER_SLOT_PQ`.
+  -- REJECT unless it has no more indices than one slot can hold.
   (rejectUnless (decide (indices.length ≤ maxAttesters preset fork))
     s!"indexed attestation {number} has too many indices").andThen fun _ =>
   -- REJECT unless its indices are sorted, each once.
