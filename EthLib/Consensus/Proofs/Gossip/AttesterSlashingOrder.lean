@@ -95,11 +95,10 @@ private theorem checkAttestingIndices_accept_or_reject {number : Nat}
     have notAccept : checkAttestingIndices number attestation ≠ accept := fun accepted => by
       rw [checkAttestingIndices_eq_accept_iff.mp accepted] at shaped
       cases shaped
-    revert notAccept
-    unfold checkAttestingIndices
-    simp only [rejectUnless, andThen]
-    repeat' split
-    all_goals simp_all
+    rcases checkAttestingIndices_cases (number := number) (attestation := attestation) with
+      accepted | rejected
+    · exact absurd accepted notAccept
+    · exact rejected
   · exact .inl ⟨checkAttestingIndices_eq_accept_iff.mpr shaped, rfl⟩
 
 /-- The range check holds exactly when each index names a validator of the state. -/

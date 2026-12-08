@@ -2728,10 +2728,12 @@ Not yet released.
   In `validateAttesterSlashing` (`Consensus/Gossip/Operations.lean`), after the range of the first attestation come the range of the second, the indices of each attestation, the slashable validator, then the proof of each attestation.
   The new `checkAttestingIndices` rejects an attestation with no index, with more than `maxAttesters` indices, or with indices that are not sorted and unique, each with its own reason.
   A failed proof rejects with `invalid indexed attestation 1 stark` or `invalid indexed attestation 2 stark`.
-  Each message gets the outcome of the inherited order, and only the reason of a rejection can differ (`validateAttesterSlashingCheapFirst_withoutReason`).
+  From PQ the topic accepts, ignores and rejects the same messages as `validateAttesterSlashingCheapFirst`, the checks before PQ in the cheapest order.
+  Only the reason of a rejection can differ (`validateAttesterSlashingCheapFirst_withoutReason`).
   No released vector covers the rule yet.
   `validateAttesterSlashing_eq` (`Consensus/Proofs/Gossip/Operations.lean`) takes `before : fork < .pq`; from PQ, use the new `validateAttesterSlashing_eq_of_pq`.
   The new `checkAttestingIndices_eq_accept_iff` states that the checks of the indices pass exactly when `indicesWellShaped` holds, at every fork.
+  The new `checkAttestingIndices_cases` states that they never ignore.
 
 - In Lean on the PQ branch, the part `exitedClear` of `BuilderDebtCovered` and of `BuilderDebtSettled` reads `ExitedClear` (`Consensus/Proofs/Transition/BuilderDebt.lean`) ([#5627](https://github.com/ethereum/EthLib/issues/5627)).
   Before PQ a builder that has started to exit still owes nothing, with no reserve; `BuilderDebtCovered.exitedClear_iff_of_lt_pq` and `BuilderDebtSettled.exitedClear_iff_of_lt_pq` state that the new part is the old one there.

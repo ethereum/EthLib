@@ -265,7 +265,7 @@ theorem validateAttesterSlashing_recordAttesterSlashing :
   validateAttesterSlashing_of_seen fun index mem => by
     simp [Seen.recordAttesterSlashing, mem]
 
-/-- The outcome of an attester slashing is its chain of checks, in order.
+/-- Before PQ, the outcome of an attester slashing is its chain of checks, in order.
 
 This holds once the head state and the validity of both attestations are computed. -/
 theorem validateAttesterSlashing_eq (before : fork < .pq)
@@ -322,7 +322,7 @@ theorem checkAttestingIndices_eq_accept_iff {number : Nat}
       simp [rejectUnless, andThen, empty, sorted, fits]
 
 /-- The checks of the indices of an attestation accept or reject; they never ignore. -/
-private theorem checkAttestingIndices_cases {number : Nat}
+theorem checkAttestingIndices_cases {number : Nat}
     {attestation : IndexedAttestation preset fork} :
     checkAttestingIndices number attestation = accept ∨
       ∃ reason, checkAttestingIndices number attestation = reject reason := by
@@ -331,7 +331,7 @@ private theorem checkAttestingIndices_cases {number : Nat}
   repeat' split
   all_goals simp_all
 
-/-- From PQ, a valid attestation passes the checks of its indices. -/
+/-- A valid attestation passes the checks of its indices. -/
 private theorem checkAttestingIndices_of_valid {number : Nat}
     {attestation : IndexedAttestation preset fork} {valid : Bool}
     (computed : isValidIndexedAttestation config checks state attestation = .ok valid)

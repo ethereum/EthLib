@@ -89,7 +89,7 @@ def isSlashableIndex (state : BeaconState preset fork) (index : ValidatorIndex) 
 
 /-- From PQ, the checks of the indices of one attestation of a slashing, numbered `number`.
 
-They reject an attestation with no index, more than `maxAttesters` indices, or unsorted indices.
+They reject an attestation with no index, too many indices, or indices not sorted and unique.
 
 Each reason names the attestation. -/
 def checkAttestingIndices (number : Nat) (attestation : IndexedAttestation preset fork) :
@@ -111,7 +111,7 @@ From PQ each validity check verifies a STARK proof, so the cheaper checks run fi
 
 They are the range of the second attestation, the indices of both, and the slashable validator.
 
-The outcome is then the same, and only the reason of a rejection can differ. -/
+Compared with the proof-side cheapest-first order, only the reason of a rejection can differ. -/
 def validateAttesterSlashing (config : Config) (checks : SignatureChecks) (seen : Seen)
     (store : Store preset fork) (slashing : AttesterSlashing preset fork) :
     Except ForkChoiceError ValidationResult :=
