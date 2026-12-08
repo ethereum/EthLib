@@ -2642,11 +2642,11 @@ private theorem run_departureCharges_epoch_ge_start_electra {x y : ForkedBeaconS
   have first := firsts called present
   omega
 
-/-- At every fork, every departure charge of a run exits a seed lookahead after the next epoch.
+/-- At every fork, a departure charge of a run that stays on one side of PQ exits a lookahead late.
+
+That is, it exits a seed lookahead after the next epoch of the start.
 
 It holds when each step starts with 64-bit registry positions.
-
-The run must not cross into PQ.
 
 Each step charges at least that far after its own epoch, which only grows along the run. -/
 theorem Run.departureCharges_epoch_ge_start_of_indexable {x y : ForkedBeaconState preset}
