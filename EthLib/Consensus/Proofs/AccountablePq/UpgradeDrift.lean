@@ -15,11 +15,7 @@ A validator without a PQ registration exits by the fork epoch, and leaves the cu
 
 From any state, the drift by index then grows by at most twice the stake of those exits.
 
-The growth can be smaller: a validator activated at the fork epoch leaves the recent set.
-
-It then counts less if it lies outside the reference set or weighs less at the start.
-
-The stake of the exits is at most their stake at the start, plus the drift to the upgrade.
+The stake of the exits is at most their stake at the start inside the reference set, plus a drift.
 -/
 
 @[expose] public section
@@ -199,7 +195,9 @@ The exits are the unslashed active validators of the Heze state without a PQ reg
 
 Each one stays recent and joins the boundary, or leaves the recent set for the loss.
 
-Outside the reference set, leaving only removes its gain. -/
+Outside the reference set, leaving only removes its gain.
+
+So the growth can be smaller, for a validator not active at the previous epoch. -/
 theorem indexDriftOn_upgradeToPq_le {pre : BeaconState preset .hegota}
     {after : BeaconState preset .pq} (computed : upgradeToPq config pre = .ok after)
     (reference : Finset ValidatorIndex) (x : ForkedBeaconState preset) :
@@ -318,7 +316,7 @@ theorem upgradeExitStake_le (pre : BeaconState preset .hegota) (reference : Fins
 
 /-- A slot that enters PQ ends with the upgrade to PQ of a Heze state.
 
-The upgrades due before PQ lead to that state from the state after the slot, one after another.
+Upgrades one fork after another lead to that state from the state after the slot.
 -/
 theorem advanceSlotAcross_upgradeToPq {s t : ForkedBeaconState preset}
     (ok : advanceSlotAcross config checks s = .ok t) (before : s.fork < .pq)
