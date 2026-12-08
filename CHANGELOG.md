@@ -16,14 +16,17 @@ Not yet released.
   From PQ that delay is `MIN_ATTESTATION_INCLUSION_DELAY_PQ`, 2 slots on the mainnet and minimal presets.
   At the genesis epoch the previous epoch is the current one, so a vote has a strictly previous target only after it.
   `exists_honestBlock_gathersIncludedVotes` concludes `ProposesIncluded` for one block at one state.
-  A block of the proposer passes the step of a run, as a `Step.HonestRecent` whose votes are `HonestRecentVote`s.
+  A block of the proposer, signed with leanXMSS, passes the step of a run, as a `Step.HonestRecent` whose votes are `HonestRecentVote`s.
   It meets `GathersIncludedVotes`: each honest member of a committee of such a slot holds the timely target flag.
   The theorem reads the conditions of a proposal and the leanXMSS key pairs of the honest members and of the proposer.
   It also reads the STARK assumptions on the aggregator and the merger.
+  It asks that the proposer commits to its VRF seed, that the slot is in the VRF tree, and that the proofs of the selected slots build and merge.
   The conditions state the payload votes, the room of the shuffle and the sizes of the committees for the current epoch only.
   So the theorem also asks for them at the slots of the previous epoch.
   It says nothing about a run of several blocks or about crossing an epoch.
-  `committees_exists_ok` (`Consensus/Proofs/LivenessBlock.lean`) is now public, for this reader.
+  `IncludableSlot.minAttestationInclusionDelay_le_gap` shows that a window holds a slot only when the gap is at least the delay.
+  `HonestVote.toRecent` and `Step.Honest.toRecent` show that an honest vote of the current epoch, and an honest step, are recent ones for any selector.
+  `committees_exists_ok` (`Consensus/Proofs/LivenessBlock.lean`) is now public, so the window proof can read it.
 
 - In Lean, from PQ an honest proposer's block passes the step of a run, and the honest aggregate of a slot is built (`Consensus/Proofs/HonestBlock.lean`, `Consensus/Proofs/HonestSlotAggregate.lean`, [#5627](https://github.com/ethereum/EthLib/issues/5627)).
   `applySignedBlock_of_processBlock_of_pq_le` sets the state root of a block that passes its steps, and signs it with leanXMSS at a leaf.
@@ -2562,7 +2565,6 @@ Not yet released.
   `ContinuationConditions.propose` and `ForkContinuationConditions.propose` read `ProposalConditions config .bls`, which before PQ is equivalent to the old conditions.
   `exists_honestBlock_gathersVotes` and `applySignedBlock_of_processBlock` still stop before PQ.
   They take the signature checks of the run, with the hypothesis that before PQ its signature check is BLS verification and, for gathering, that its aggregate check is BLS aggregate verification.
-  From PQ, `exists_honestBlock_gathersIncludedVotes` reads the conditions, with the extra assumptions that its entry lists.
 
 - In Lean, on the PQ branch, the drift, replay and liveness results that hold at every fork up to Heze hold at every fork before PQ ([#5627](https://github.com/ethereum/EthLib/issues/5627)).
   Theorems whose run could reach PQ take a guard: `beforePq : y.fork < .pq`, an `early : _ < .pq` or a `PqUncrossed` argument.
