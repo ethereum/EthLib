@@ -238,7 +238,6 @@ theorem exists_honestBlock_gathersIncludedVotes [LawfulSszType (BeaconBlockBody 
     {state : BeaconState preset fork} {honest : Finset ValidatorIndex} {payloadVote : Slot → UInt64}
     {key : ValidatorIndex → Signatures.SecretKey} {vrfSeed : ValidatorIndex → Bytes32}
     {aggregator merger : XMSSProver}
-    {xmssLeaf : ValidatorIndex → Epoch → Since .pq fork UInt64}
     {proposer : ValidatorIndex} {late : Slot → Prop}
     (proposed : getBeaconProposerIndex state = .ok proposer) (honestProposer : proposer ∈ honest)
     (fresh : state.latestBlockHeader.slot < state.slot)
@@ -249,7 +248,9 @@ theorem exists_honestBlock_gathersIncludedVotes [LawfulSszType (BeaconBlockBody 
     (committed : ∀ validator, getValidator state proposer = .ok validator →
       validator.vrfRoot = computeVrfRoot (vrfSeed proposer))
     (inTree : state.slot.toNat < 2 ^ VRF_TREE_DEPTH.toNat)
-    -- An assumption: each honest voter of the window owns its leanXMSS key at its leaf.
+    -- An assumption: each honest voter of the window owns its leanXMSS key at its vote's leaf.
+    --
+    -- The leaf is the one that its signer draws for its vote.
     (keyPairs : ∀ slot : Slot, IncludableSlot late gap state slot →
       ∀ (committeeIndex : CommitteeIndex) (committee : Array ValidatorIndex),
         committeeIndex < getCommitteeCountPerSlot config state (computeEpochAtSlot preset slot) →
@@ -258,7 +259,8 @@ theorem exists_honestBlock_gathersIncludedVotes [LawfulSszType (BeaconBlockBody 
           getValidator state index = .ok validator ∧ ∀ root,
             checks.xmss.verify validator.xmssPubkey root
               (signing.prover.sign (signing.sinceKey index pq)
-                (xmssLeaf index (computeEpochAtSlot preset slot) pq) root) = true)
+                (drawnAttestationLeaf signing index (computeEpochAtSlot preset slot) pq)
+                root) = true)
     -- An assumption: the proposer owns its leanXMSS key at the leaf of the block.
     (blockKeyPair : ∃ validator, getValidator state proposer = .ok validator ∧
       ∀ root, checks.xmss.verify validator.xmssPubkey root
@@ -279,11 +281,9 @@ theorem exists_honestBlock_gathersIncludedVotes [LawfulSszType (BeaconBlockBody 
     -- An assumption: the aggregator's proofs of each selected slot build.
     (aggregated : ∀ data attestation, IncludableSlot late gap state data.slot →
       honestSlotAggregate (Nat.le_trans (by decide) pq) config state honest key signing.prover
-        signing.sinceKey
-        xmssLeaf data = .ok attestation →
+        signing.sinceKey (drawnAttestationLeaf signing) data = .ok attestation →
       ∃ slotProofs, honestSlotProofs pq config state honest key signing.prover signing.sinceKey
-        xmssLeaf
-        aggregator data = .ok slotProofs)
+        (drawnAttestationLeaf signing) aggregator data = .ok slotProofs)
     -- The merge of the proofs of a selected list, ordered by slot, fits in a proof.
     --
     -- At the empty list it holds, since a block without attestations keeps the empty proof.
@@ -294,8 +294,8 @@ theorem exists_honestBlock_gathersIncludedVotes [LawfulSszType (BeaconBlockBody 
       datas.Pairwise (fun one two => one.slot < two.slot) →
       datas.length ≤ preset.MAX_ATTESTATIONS_PQ.toNat →
       List.Forall₂ (fun data slotProofs => honestSlotProofs pq config state honest key
-        signing.prover
-        signing.sinceKey xmssLeaf aggregator data = .ok slotProofs) datas proofs →
+        signing.prover signing.sinceKey (drawnAttestationLeaf signing) aggregator data =
+          .ok slotProofs) datas proofs →
       ∃ proof, getBlockProof merger proofs.flatten.toArray = .ok proof)
     -- The facts that the conditions state for the current epoch, for the previous-epoch slots.
     --
@@ -446,7 +446,7 @@ theorem exists_honestBlock_gathersIncludedVotes [LawfulSszType (BeaconBlockBody 
   -- Each slot of the window with an honest member has an honest aggregate.
   obtain ⟨attestations, attestationsOk⟩ := mapM_exists_ok
       (f := honestSlotAggregate electra config state honest key signing.prover signing.sinceKey
-          xmssLeaf)
+          (drawnAttestationLeaf signing))
       (xs := datas)
       fun data listed => by
     obtain ⟨slot, includable, ⟨committeeIndex, members, index, below, committeeOk, seated,
@@ -468,8 +468,8 @@ theorem exists_honestBlock_gathersIncludedVotes [LawfulSszType (BeaconBlockBody 
     exact lengthFits
   -- The aggregator proves the signatures of each slot, and the proposer merges the proofs.
   obtain ⟨proofs, proofsOk⟩ := mapM_exists_ok
-      (f := honestSlotProofs pq config state honest key signing.prover signing.sinceKey xmssLeaf
-          aggregator)
+      (f := honestSlotProofs pq config state honest key signing.prover signing.sinceKey
+          (drawnAttestationLeaf signing) aggregator)
       (xs := datas)
       fun data listed => by
     obtain ⟨attestation, -, built⟩ := exists_mem_of_forall₂ made listed

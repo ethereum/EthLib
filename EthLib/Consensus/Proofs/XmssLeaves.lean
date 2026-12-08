@@ -352,6 +352,12 @@ structure XmssSigning where
   /-- The duties of each validator, in the order in which its signer draws their leaves. -/
   duties : ValidatorIndex → List XmssDuty
 
+/-- A signing with the zero prover and no duties.
+
+A statement that reads no leanXMSS signature, such as one before PQ, may take it. -/
+instance : Inhabited XmssSigning where
+  default := ⟨.zero, fun _ => default, fun _ => ⟨0⟩, fun _ => []⟩
+
 /-- The key of each validator, as the duty functions of a fork from PQ read it. -/
 def XmssSigning.sinceKey (signing : XmssSigning) {fork : Fork} (index : ValidatorIndex) :
     Since .pq fork Bytes32 :=
@@ -360,6 +366,11 @@ def XmssSigning.sinceKey (signing : XmssSigning) {fork : Fork} (index : Validato
 /-- The leaf at which a validator signs for a duty. -/
 def XmssSigning.leaf (signing : XmssSigning) (index : ValidatorIndex) (duty : XmssDuty) : UInt64 :=
   XmssDuty.drawnLeaf (signing.counter index) (signing.duties index) duty
+
+/-- The leaf of the vote of a validator for an epoch, as its signer draws it from its counter. -/
+def drawnAttestationLeaf {fork : Fork} (signing : XmssSigning) (index : ValidatorIndex)
+    (epoch : Epoch) : Since .pq fork UInt64 :=
+  fun _ => signing.leaf index (.attestation epoch)
 
 /-- The signers of a set of validators have room for their duties.
 

@@ -50,7 +50,7 @@ private theorem exists_emptyContinuation {s : ForkedBeaconState preset}
   obtain ⟨z, run, -, none, epoch, -, fresh⟩ :=
     exists_slotsContinuation (honest := ∅) (payloadVote := fun _ => 0)
       (key := fun _ => ⟨1, by decide⟩) (vrfSeed := fun _ => default)
-      (signing := ⟨.zero, fun _ => default, fun _ => ⟨0⟩, fun _ => []⟩) positive behind slots
+      (signing := default) positive behind slots
   exact ⟨z, run, none, epoch, fresh⟩
 
 /-- A window of empty slots through two epochs that stays before Gloas does not reach Gloas. -/

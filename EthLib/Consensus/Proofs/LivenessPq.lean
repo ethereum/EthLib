@@ -112,11 +112,6 @@ theorem GathersIncludedVotes.toGathersVotesWith {honest : Finset ValidatorIndex}
 
 /-! ## The PQ conditions of a proposal -/
 
-/-- The leaf of the vote of a validator for an epoch, as its signer draws it from its counter. -/
-def drawnAttestationLeaf {fork : Fork} (signing : XmssSigning) (index : ValidatorIndex)
-    (epoch : Epoch) : Since .pq fork UInt64 :=
-  fun _ => signing.leaf index (.attestation epoch)
-
 /-- The PQ conditions on a state for its honest proposer, beside the conditions of its proposal.
 
 They name the STARK provers, which the conditions of a proposal do not.

@@ -242,6 +242,41 @@ theorem Run.Honest.blockLeaf_ne {honest : Finset ValidatorIndex} {payloadVote : 
   exact signersRoom.leaf_ne honestStep.1 (honestStep.2.2.2 pq).1 listed'
     (fun same => apart (XmssDuty.proposal.inj same))
 
+/-- From PQ, with room in the signers, a validator signs its block and its vote at two leaves.
+
+The block and the vote are in blocks of one honest run, the same block or two.
+
+The validator proposes the first block, and its vote is carried by the second block.
+
+It signs the block at the leaf that its signer draws for the block of its slot.
+
+It signs the vote at the leaf that its signer draws for the vote of its target epoch. -/
+theorem Run.Honest.blockLeaf_ne_voteLeaf {honest : Finset ValidatorIndex}
+    {payloadVote : Slot → UInt64} {key : ValidatorIndex → Signatures.SecretKey}
+    {vrfSeed : ValidatorIndex → Bytes32} {first last : ForkedBeaconState preset}
+    {run : Run config checks first last}
+    (honestRun : run.Honest config honest payloadVote key vrfSeed signing)
+    (signersRoom : signing.Room honest)
+    {fork : Fork} {before after : BeaconState preset fork} {engine : ExecutionEngine preset fork}
+    {signed : SignedBeaconBlock preset fork} {due : upgradeDue config ⟨fork, before⟩ = false}
+    {ok : applySignedBlock config checks engine before signed true = .ok after}
+    (contained : run.Contains (Step.block engine signed due ok))
+    {fork' : Fork} {before' after' : BeaconState preset fork'}
+    {engine' : ExecutionEngine preset fork'} {signed' : SignedBeaconBlock preset fork'}
+    {due' : upgradeDue config ⟨fork', before'⟩ = false}
+    {ok' : applySignedBlock config checks engine' before' signed' true = .ok after'}
+    (contained' : run.Contains (Step.block engine' signed' due' ok'))
+    (pq : .pq ≤ fork) (pq' : .pq ≤ fork') {vote : ValidatorIndex × AttestationData}
+    (carried : vote ∈ blockVotes config before' signed'.message)
+    (sameValidator : vote.1 = signed.message.proposerIndex) :
+    signing.leaf signed.message.proposerIndex (.proposal before.slot) ≠
+      signing.leaf signed.message.proposerIndex (.attestation vote.2.target.epoch) := by
+  have honestStep := honestRun _ contained
+  have voteListed := (honestRun _ contained').2.2.2 pq' |>.2.2 vote carried
+  rw [sameValidator] at voteListed
+  exact signersRoom.leaf_ne honestStep.1 (honestStep.2.2.2 pq).1 voteListed
+    (by simp)
+
 /-! ## The votes that blocks gather -/
 
 /-- From Altair, the flags that a step from a state gives to the slots shortly before it.
