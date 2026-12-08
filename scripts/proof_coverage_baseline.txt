@@ -10407,6 +10407,7 @@ touched hegota EthLib.Consensus.getBeaconProposerIndices
 touched dencun EthLib.Consensus.getBlobSidecars
 touched pectra EthLib.Consensus.getBlobSidecars
 touched fusaka EthLib.Consensus.getBlobSidecars
+touched phase0 EthLib.Consensus.getBlockProof
 touched altair EthLib.Consensus.getBlockProof
 touched bellatrix EthLib.Consensus.getBlockProof
 touched shapella EthLib.Consensus.getBlockProof
