@@ -12,7 +12,7 @@ Not yet released.
 - In Lean, `Evm.createStepUsing_steps` (new, `Execution/Evm/Call/Create.lean`) states that a successful step of CREATE or CREATE2, with any handler, pops its operands, charges and runs the paid creation (part of [#3635](https://github.com/ethereum/EthLib/issues/3635)).
   It charges at least the base price of a creation and extends memory if needed.
   `Evm.genericCreateUsing_eq_ok` moves from `Execution/Proofs/Evm/Call/Create.lean` to `Execution/Evm/Call/Create.lean`, with an unchanged full name and statement, since the library proof `Evm.genericCreate_decreases` reads it.
-  `Evm.createStep_decreases` (`Execution/Evm/Call/Create.lean`) reads the new lemma in place of unfolding the creation.
+  `Evm.createStep_decreases` (`Execution/Evm/Call/Create.lean`) reads the new lemma in place of unfolding the step.
   `Evm.createStepUsing_eq_ok` (`Execution/Proofs/Evm/Call/Create.lean`), `Evm.MeterRules.createStep_keeps` (`Execution/Proofs/Evm/Call/MeterSteps.lean`), `Evm.createStep_covers` (`Execution/Proofs/Evm/OpTables/Covers.lean`) and `Evm.createStep_follows` (`Execution/Proofs/Evm/OpTables/Messages.lean`) read it in the same way.
   Five private proofs in `Execution/Proofs/Evm/Call/` (`ChildGas`, `Halts`, `LogsPaid`, `NoninterferenceRun`, `SlotSurplusCalls`) read it too.
   Six of the ten proofs that unfolded the step split `genericCreateUsing` by hand, and now read the moved lemma in place of that split.
