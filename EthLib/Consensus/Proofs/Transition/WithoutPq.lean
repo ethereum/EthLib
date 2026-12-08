@@ -1,5 +1,6 @@
 module
 
+public import EthLib.Consensus.Proofs.ForkSchedule
 public import EthLib.Consensus.Proofs.Transition.ForkBoundary
 public import EthLib.Consensus.Proofs.Transition.Trace
 
@@ -24,10 +25,6 @@ namespace EthLib.Consensus
 open Base
 
 variable {preset : Preset} {config : Config} {checks : SignatureChecks}
-
-/-- The configuration with the upgrade to PQ at the far future epoch, and every other field kept. -/
-def Config.withoutPq (config : Config) : Config :=
-  { config with PQ_FORK_EPOCH := FAR_FUTURE_EPOCH }
 
 /-! ## The steps of an epoch -/
 
@@ -105,13 +102,17 @@ theorem upgradeNext_withoutPq (forked : ForkedBeaconState preset) :
   obtain ⟨fork, state⟩ := forked
   cases fork <;> rfl
 
-/-- Before Heze, an upgrade is due without PQ exactly when it is due with the configuration. -/
+/-- A fork before Heze is not Heze. -/
+private theorem ne_hegota_of_lt {fork : Fork} (below : fork < .hegota) : fork ≠ .hegota :=
+  fun same => Nat.ne_of_lt below (congrArg Fork.ctorIdx same)
+
+/-- Away from Heze, an upgrade is due without PQ exactly when it is due with the configuration. -/
 theorem upgradeDue_withoutPq {forked : ForkedBeaconState preset}
-    (before : forked.fork < .hegota) :
+    (other : forked.fork ≠ .hegota) :
     upgradeDue config.withoutPq forked = upgradeDue config forked := by
   obtain ⟨fork, state⟩ := forked
-  dsimp only at before
-  cases fork <;> first | rfl | exact absurd before (by decide)
+  dsimp only at other
+  cases fork <;> first | rfl | exact absurd rfl other
 
 /-- From Heze, with at least two slots per epoch, no upgrade is due without PQ. -/
 theorem upgradeDue_withoutPq_eq_false {forked : ForkedBeaconState preset}
@@ -167,13 +168,14 @@ theorem processUpgrades_withoutPq (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat
       have adjacent : Fork.hegota.ctorIdx + 1 = Fork.pq.ctorIdx := by decide
       show forked.fork.ctorIdx < Fork.hegota.ctorIdx
       omega
-    rw [processUpgrades, upgradeDue_withoutPq below]
+    rw [processUpgrades, upgradeDue_withoutPq (ne_hegota_of_lt below)]
     simp only [due, ↓reduceIte, upgradeNext_withoutPq, nextOk]
     exact more next rest early
   | case2 forked notDue =>
     cases computed
     by_cases below : forked.fork < .hegota
-    · exact processUpgrades_of_not_due (by rw [upgradeDue_withoutPq below]; simpa using notDue)
+    · exact processUpgrades_of_not_due
+        (by rw [upgradeDue_withoutPq (ne_hegota_of_lt below)]; simpa using notDue)
     · exact processUpgrades_of_not_due
         (upgradeDue_withoutPq_eq_false twoSlots (Nat.le_of_not_lt below))
 
@@ -195,7 +197,7 @@ theorem processUpgrades_withoutPq_of_pq (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH
       obtain ⟨pre, without, post, upgraded, rfl⟩ :=
         more next rest (upgradeNext_lt_pq nextOk below) entered
       refine ⟨pre, ?_, post, upgraded, rfl⟩
-      rw [processUpgrades, upgradeDue_withoutPq below]
+      rw [processUpgrades, upgradeDue_withoutPq (ne_hegota_of_lt below)]
       simp only [due, ↓reduceIte, upgradeNext_withoutPq, nextOk]
       exact without
     · -- At Heze the upgrade is to PQ, after which none is due; without PQ none is due at Heze.
@@ -249,7 +251,8 @@ def Step.withoutPq (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
   | _, _, .slot ok => .slot (advanceSlotAcross_withoutPq twoSlots ok early)
   | ⟨fork, _⟩, ⟨_, _⟩, .block engine signed due ok =>
     .block engine signed
-      (if below : fork < .hegota then by rw [upgradeDue_withoutPq below]; exact due
+      (if below : fork < .hegota then by
+          rw [upgradeDue_withoutPq (ne_hegota_of_lt below)]; exact due
         else upgradeDue_withoutPq_eq_false twoSlots (Nat.le_of_not_lt below))
       (by rw [applySignedBlock_withoutPq early]; exact ok)
 

@@ -367,14 +367,18 @@ theorem forkAtEpoch_eq_pq_iff (epoch : Epoch) :
   repeat' split
   all_goals simp_all
 
+/-- The configuration with the upgrade to PQ at the far future epoch, and every other field kept. -/
+def withoutPq (config : Config) : Config :=
+  { config with PQ_FORK_EPOCH := FAR_FUTURE_EPOCH }
+
 /-- Before the first epoch of PQ, the fork is the one of a configuration where PQ never starts.
 
 So adding PQ changes no fork before it. -/
 theorem forkAtEpoch_of_lt_pq {epoch : Epoch} (before : epoch < config.PQ_FORK_EPOCH) :
-    config.forkAtEpoch epoch =
-      { config with PQ_FORK_EPOCH := FAR_FUTURE_EPOCH }.forkAtEpoch epoch := by
+    config.forkAtEpoch epoch = config.withoutPq.forkAtEpoch epoch := by
   -- No epoch is below the first epoch of PQ and at the largest epoch.
   have never := not_farFuture_le_of_lt before
+  unfold withoutPq
   simp only [forkAtEpoch, UInt64.not_le.mpr before, never, ite_false]
 
 /-- Before the first epoch of Heze, the fork is the one of a configuration where Heze never starts.

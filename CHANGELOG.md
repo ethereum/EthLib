@@ -10,9 +10,11 @@ Not yet released.
 ### Proof additions
 
 - In Lean on the PQ branch, the state transition before PQ does not read the PQ fork epoch ([#5627](https://github.com/ethereum/EthLib/issues/5627)).
-  `Config.withoutPq` (new, `Consensus/Proofs/Transition/WithoutPq.lean`) is the configuration with the upgrade to PQ at the far future epoch.
-  The processing of a slot before its upgrades (`advanceSlot`), a block before PQ and every upgrade run the same under it; before Heze an upgrade is due under it exactly when it is due, and from Heze, with at least two slots per epoch, none is.
+  `Config.withoutPq` (new, `Consensus/Proofs/ForkSchedule.lean`) is the configuration with the upgrade to PQ at the far future epoch; `forkAtEpoch_of_lt_pq` now states its configuration through it.
+  The processing of a slot before its upgrades (`advanceSlot`), a block before PQ and every upgrade run the same under it (`Consensus/Proofs/Transition/WithoutPq.lean`); away from Heze an upgrade is due under it exactly when it is due, and from Heze, with at least two slots per epoch, none is.
   So `Run.withoutPq` turns a run that ends before PQ into a run under it, and `advanceSlotAcross_withoutPq_of_pq` makes the slot that enters PQ end, under it, at the Heze state that `upgradeToPq` reads.
+  The a priori drift and its guard read no PQ fork epoch (`forkDrift_withoutPq`, `forkGuardAt_withoutPq`, new, `Consensus/Proofs/DirectSafety/AprioriSlotPrefix.lean`).
+  So `stateDrift_le_forkDrift_of_enterPq` bounds the drift of that Heze state by the a priori drift of the window, with the registry room and the window read at the PQ state after the slot.
 - In Lean on the PQ branch, a chain of slots and blocks, and a run of slots, may cross the upgrade to PQ ([#5627](https://github.com/ethereum/EthLib/issues/5627)).
   `ChainConditions` drops `beforePq`, `ChainHolds` and `RunHolds` (`Consensus/Proofs/Transition/Totality/`) drop their field `beforePq`, and `RunConditions.toChain`, `RunHolds.advanceSlotAcross_exists_ok`, `RunHolds.of_advanceSlotAcross`, `advanceSlotsAcross_exists_ok_of_run` and `processSlotsAcross_exists_ok_of_run` drop `beforePq`.
   `RunConditions` gains `delays` (the delay for unregistered validators is at least the least withdrawal delay), and `ptcCut` becomes a function too; each is asked only when the run reaches PQ (`PQ_FORK_EPOCH ≤ lastEpoch`).
