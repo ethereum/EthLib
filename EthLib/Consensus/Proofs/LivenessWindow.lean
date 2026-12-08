@@ -44,6 +44,17 @@ def IncludableSlot (late : Slot → Prop) (gap : Nat) {fork : Fork}
     slot.toNat + (minAttestationInclusionDelay preset fork).toNat ≤ state.slot.toNat ∧
     state.slot.toNat ≤ slot.toNat + gap
 
+/-- A window holds a slot only when the gap is at least the least inclusion delay.
+
+From PQ a gap below 2 slots leaves the window empty. -/
+theorem IncludableSlot.minAttestationInclusionDelay_le_gap {late : Slot → Prop} {gap : Nat}
+    {fork : Fork} {state : BeaconState preset fork} {slot : Slot}
+    (includable : IncludableSlot late gap state slot) :
+    (minAttestationInclusionDelay preset fork).toNat ≤ gap := by
+  have delayed := includable.2.2.1
+  have within := includable.2.2.2
+  omega
+
 /-! ## Honest votes of the current or the previous epoch -/
 
 /-- The vote of an honest validator, as a block carries it, for the current or the previous epoch.
@@ -95,6 +106,39 @@ def Step.HonestRecent (config : Config) (honest : Finset ValidatorIndex)
         (vrfSeed signed.message.proposerIndex) signed.message ∧
       ∀ vote ∈ blockVotes config before.state signed.message,
         HonestRecentVote config honest payloadVote late before.state vote
+
+/-- An honest vote of the current epoch is an honest recent vote, for any selector. -/
+theorem HonestVote.toRecent {honest : Finset ValidatorIndex} {payloadVote : Slot → UInt64}
+    {late : Slot → Prop} {fork : Fork} {state : BeaconState preset fork}
+    {vote : ValidatorIndex × AttestationData}
+    (honestVote : HonestVote config honest payloadVote state vote) :
+    HonestRecentVote config honest payloadVote late state vote where
+  honest := honestVote.honest
+  slot := honestVote.slot.trans honestVote.target.symm
+  recent := .inl honestVote.target
+  head := honestVote.head
+  source := by
+    rw [ite_eq_left honestVote.target]
+    exact honestVote.source
+  targetRoot := by
+    rw [honestVote.target]
+    exact honestVote.targetRoot
+  committee := by
+    rw [honestVote.target]
+    exact honestVote.committee
+
+/-- A step of an honest continuation is a step whose votes are honest recent votes. -/
+theorem Step.Honest.toRecent {honest : Finset ValidatorIndex} {payloadVote : Slot → UInt64}
+    {late : Slot → Prop} {key : ValidatorIndex → Signatures.SecretKey}
+    {vrfSeed : ValidatorIndex → Bytes32} {before after : ForkedBeaconState preset}
+    {step : Step config checks before after}
+    (honestStep : step.Honest config honest payloadVote key vrfSeed) :
+    step.HonestRecent config honest payloadVote late key vrfSeed := by
+  cases step with
+  | slot _ => trivial
+  | block _ _ _ _ =>
+    obtain ⟨proposer, block, votes⟩ := honestStep
+    exact ⟨proposer, block, fun vote listed => (votes vote listed).toRecent⟩
 
 /-! ## The votes that a block gathers -/
 
