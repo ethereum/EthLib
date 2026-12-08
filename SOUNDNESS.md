@@ -6671,6 +6671,7 @@ A key whose balance the sweep has just brought down to its effective balance, an
 The rounding increment remains for a key that falls further than the downward threshold, or whose running value rises above the upward threshold and then falls below its effective balance at `x`, with a cap above that balance at each withdrawal or consolidation request in between.
 On mainnet the increment is then less than four times the fall, or less than the penalties and pending partial withdrawals of the key in the window.
 `lossCorrection_le_lossBudget` (`DirectSafety/LeakBudget.lean`) bounds the sum of these charges by the loss budget `lossBudget`, on a branch that `aprioriGuardAt` covers through its end, before Gloas, with two slots per epoch and one increment within the upward band of hysteresis.
+`lossCorrection_le_lossBudgetWith` (`DirectSafety/LossBudgetFork.lean`) gives the same bound at every fork, also past Gloas, with the flagged budget `lossBudgetWith` and the guard `aprioriGuardAtWith`, on a branch that ends before Gloas when the flag is off, and whose registry holds at most `2^40` keys at its end once it reaches Gloas.
 The budget is a factor, 6 on mainnet, times the slack, the window penalties and the withdrawal budget, plus the window penalties and the withdrawal budget once more, for the keys that escape inside the downward band.
 It reads only `x` and the window.
 The premise on the withdrawal delay comes from the proof, which reads the invariant of pending consolidations, not from the bound.
