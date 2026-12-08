@@ -2552,7 +2552,7 @@ Not yet released.
   `FutureEffectiveCoverWithStranded` (new) keeps the former guard.
   `futureEffectiveCover_iff_withStranded` and `Run.futureEffectiveCover_iff_withStranded` (new) show that both agree when every validator activates no later than it exits, so along any run from genesis before PQ.
   `reservedReplay_epochNext` (`Consensus/Proofs/DirectSafety/Apriori/Reserved/Epoch.lean`) and `reservedReplay_epochNext_lowered` (`Consensus/Proofs/DirectSafety/Apriori/Baseline.lean`) drop their premise that every validator activates no later than it exits.
-  `reservedReplay_epochPrefixDeposits_facts` (`Reserved/Epoch.lean`) no longer concludes that the epoch prefix keeps that order.
+  `reservedReplay_epochPrefixDeposits_facts` (`Consensus/Proofs/DirectSafety/Apriori/Reserved/Epoch.lean`) no longer concludes that the epoch prefix keeps that order.
 
 - In Lean on the PQ branch, the funded stake of the drift bound counts a validator still to activate only while its exit is ahead too ([#5627](https://github.com/ethereum/EthLib/issues/5627)).
   At PQ a validator can exit before it activates, and a deposit to it once withdrawn skips the churn, so the former count broke the bound.

@@ -613,7 +613,7 @@ private theorem reservedEvent_consolidations {x : ForkedBeaconState preset} {hig
       finalFuture⟩ :=
     processPendingConsolidations_reserved (eventPosition := eventPosition) ok incoming reserve
       assignment counters nextOk (nextEpoch_lt_farFuture twoSlots nextOk) twoSlots exits
-       delay caps unique apart initialZero cover future retired sources
+      delay caps unique apart initialZero cover future retired sources
   have slotEq : t.slot = u.slot := (frame_processPendingConsolidations ok).slot.trans slot.symm
   have retiredT : RetiredActivated t after.retired := by
     simpa only [RetiredActivated, validators] using activated
@@ -1695,7 +1695,7 @@ private theorem reservedReplay_epochReserved {fork : Fork}
       epoch
       depositsOk consolidationsOk
       trace reserve assignment erasure prior retired startCover startFuture startLife startFinite
-      startCurrent ordered exits finite delayed delayTwo  nextOk twoSlots capsD
+      startCurrent ordered exits finite delayed delayTwo nextOk twoSlots capsD
       unique apart sources
   refine ⟨after, history, counters, current, futureD, exitsD, slotD, startLife.trans lifeD,
     delayedD, slashedSpan, fun reserveNext => ?_⟩
@@ -2037,7 +2037,7 @@ theorem reservedReplay_epochNext {fork : Fork}
       epoch
       depositsOk consolidationsOk
         trace reserve assignment erasure prior retired startCover startFuture startLife startFinite
-        startCurrent ordered exits finite delayed delayTwo  nextOk twoSlots caps
+        startCurrent ordered exits finite delayed delayTwo nextOk twoSlots caps
         unique apart sources initialZero slashedSpan
   -- The consolidation input is in the epoch of `s`.
   have epochD : getCurrentEpoch deposited = getCurrentEpoch s := by
