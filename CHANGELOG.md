@@ -9,6 +9,11 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, the source envelope of the drift has a flagged form whose churns hold at every fork from Electra, also past Gloas, a first step of the event route through Gloas (part of [#5627](https://github.com/ethereum/EthLib/issues/5627)).
+  `sourceDriftWith`, `exitWindowWith`, `activationWindowWith`, `depositChurnWindowWith`, `activeStakeWindowWith`, `depositWindowWith`, `exitRateWith`, `exitChurnRateWith`, `activationRateWith` and `consolidationRateWith` (new, `Consensus/Proofs/DirectSafety/SourceWindows.lean` and `IntervalBounds.lean`) take a flag; with it each churn is the larger of its Electra and Gloas envelopes (a window that starts before Electra charges the exit cap envelope `Apriori.exitCapFor`), and deposits read the activation churn of EIP-8061. Each has a `_false` bridge to the unflagged definition, which is unchanged; `activeStakeWindowWith_le_append` and `consolidationRateWith_mono` (new) give their monotonicity.
+  `Apriori.activationChurnFor` (with `_false`, `_mono`, `_le_exitChurnFor`, `_false_le`), `depositChurnLimit_le_activationChurnFor` and `depositChurn_le_activationChurnFor_of_stages` (new, `GloasChurn.lean`) bound the deposit churn by the activation envelope; `funding_window_of_stepsWith` (new) bounds the active stake by the flagged window, and `funding_window_of_steps` moves to `SourceWindows.lean` with its statement unchanged.
+  `Apriori.epoch_credits_data_of_altair` (new, `Apriori/Credits.lean`) states the epoch credit bounds of `epoch_credits_data` from Altair.
+
 - In Lean, two conflicting finalized checkpoints keep the margin of the weak subjectivity period from Electra at every fork, also past Gloas, less two thirds of an a priori excess (for [#1451](https://github.com/ethereum/EthLib/issues/1451)).
   `source_safety_of_weakSubjectivityPeriod_gloas` (new, `Consensus/Proofs/DirectSafety/WeakSubjectivity.lean`) reads the a priori drift `forkDrift`, with the weighted churn of the period from Gloas and the balance churn before it; past Gloas it asks for at most `2^40` keys at the end of each run.
   `aprioriExcess` (new) is that drift less three churns per epoch of the window; while the guard holds it grows with the window, since the drift charges at least five exit churns and five consolidation churns per epoch, plus penalties and rounding.
