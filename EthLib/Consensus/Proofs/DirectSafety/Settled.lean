@@ -225,7 +225,7 @@ theorem _root_.EthLib.Consensus.Run.not_legacyKeyCollision_of_lt_pq
   rintro ⟨_, member, -⟩
   cases member
 
-/-- A run has no collision among its legacy keys when it has none if it ends at PQ or later. -/
+/-- A run has no collision among its legacy keys if it has none whenever it ends at PQ or later. -/
 theorem _root_.EthLib.Consensus.Run.not_legacyKeyCollision_of_pq
     {first last : ForkedBeaconState preset} (run : Run config checks first last)
     (keys : .pq ≤ last.fork → ¬ LegacyKeyCollision run.legacyKeys) :

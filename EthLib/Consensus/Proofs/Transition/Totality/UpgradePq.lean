@@ -16,7 +16,7 @@ The upgrade to PQ does five things that can fail:
 - It cuts each payload committee of the window to the size of PQ.
 - It draws the first window of aggregation committees, on the new state.
 
-Each succeeds under a bound on the state or the preset.
+Each succeeds under a bound on the state, the preset or the configuration.
 
 The draws are the exception: their end stays an assumption.
 -/
@@ -143,7 +143,7 @@ def PqWindowDrawsEnd (config : Config) (pre : BeaconState preset .hegota) : Prop
 
 /-- The conditions under which the upgrade of a Heze state to PQ succeeds.
 
-They are bounds on the state and conditions on the preset.
+They are bounds on the state and conditions on the preset and the configuration.
 
 The exception is the end of the draws of the first window.
 
