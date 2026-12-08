@@ -25,6 +25,8 @@ open Base Cryptography.Bls Serialization.Ssz Serialization.Ssz.SszType Cryptogra
 
 variable {preset : Preset} {config : Config} {checks : SignatureChecks}
 
+variable {signing : XmssSigning}
+
 /-! ## The window -/
 
 /-- A slot whose votes a block at the slot of a state may carry, from Deneb.
@@ -95,17 +97,21 @@ structure HonestRecentVote (config : Config) (honest : Finset ValidatorIndex)
 
 /-- A step of an honest continuation whose blocks carry votes of the current epoch or `late` slots.
 
-It is a slot, or the block of an honest proposer whose votes are honest recent votes. -/
+It is a slot, or the block of an honest proposer whose votes are honest recent votes.
+
+From PQ the proposer signs it with leanXMSS, at the leaf that its signer draws for it. -/
 def Step.HonestRecent (config : Config) (honest : Finset ValidatorIndex)
     (payloadVote : Slot → UInt64) (late : Slot → Prop)
     (key : ValidatorIndex → Signatures.SecretKey) (vrfSeed : ValidatorIndex → Bytes32)
-    {before after : ForkedBeaconState preset} : Step config checks before after → Prop
+    (signing : XmssSigning) {before after : ForkedBeaconState preset} :
+    Step config checks before after → Prop
   | .slot _ => True
   | .block _ signed _ _ => signed.message.proposerIndex ∈ honest ∧
       HonestBlock config before.state (key signed.message.proposerIndex)
         (vrfSeed signed.message.proposerIndex) signed.message ∧
-      ∀ vote ∈ blockVotes config before.state signed.message,
-        HonestRecentVote config honest payloadVote late before.state vote
+      (∀ vote ∈ blockVotes config before.state signed.message,
+        HonestRecentVote config honest payloadVote late before.state vote) ∧
+      HonestXmssBlock config honest key signing before.state signed
 
 /-- An honest vote of the current epoch is an honest recent vote, for any selector. -/
 theorem HonestVote.toRecent {honest : Finset ValidatorIndex} {payloadVote : Slot → UInt64}
@@ -132,13 +138,13 @@ theorem Step.Honest.toRecent {honest : Finset ValidatorIndex} {payloadVote : Slo
     {late : Slot → Prop} {key : ValidatorIndex → Signatures.SecretKey}
     {vrfSeed : ValidatorIndex → Bytes32} {before after : ForkedBeaconState preset}
     {step : Step config checks before after}
-    (honestStep : step.Honest config honest payloadVote key vrfSeed) :
-    step.HonestRecent config honest payloadVote late key vrfSeed := by
+    (honestStep : step.Honest config honest payloadVote key vrfSeed signing) :
+    step.HonestRecent config honest payloadVote late key vrfSeed signing := by
   cases step with
   | slot _ => trivial
   | block _ _ _ _ =>
-    obtain ⟨proposer, block, votes⟩ := honestStep
-    exact ⟨proposer, block, fun vote listed => (votes vote listed).toRecent⟩
+    obtain ⟨proposer, block, votes, xmss⟩ := honestStep
+    exact ⟨proposer, block, fun vote listed => (votes vote listed).toRecent, xmss⟩
 
 /-! ## The votes that a block gathers -/
 
@@ -160,12 +166,13 @@ def GathersIncludedVotes (config : Config) (honest : Finset ValidatorIndex) (lat
 /-- An honest block passes at a state and gathers its window. -/
 def ProposesIncluded (config : Config) (checks : SignatureChecks) (honest : Finset ValidatorIndex)
     (payloadVote : Slot → UInt64) (key : ValidatorIndex → Signatures.SecretKey)
-    (vrfSeed : ValidatorIndex → Bytes32) (late : Slot → Prop) (gap : Nat) {fork : Fork}
-    (state : BeaconState preset fork) : Prop :=
+    (vrfSeed : ValidatorIndex → Bytes32) (signing : XmssSigning) (late : Slot → Prop) (gap : Nat)
+    {fork : Fork} (state : BeaconState preset fork) : Prop :=
   ∃ (after : BeaconState preset fork) (engine : ExecutionEngine preset fork)
     (signed : SignedBeaconBlock preset fork) (due : upgradeDue config ⟨fork, state⟩ = false)
     (ok : applySignedBlock config checks engine state signed true = .ok after),
-    (Step.block engine signed due ok).HonestRecent config honest payloadVote late key vrfSeed ∧
+    (Step.block engine signed due ok).HonestRecent config honest payloadVote late key vrfSeed
+        signing ∧
       GathersIncludedVotes config honest late gap state after
 
 /-! ## The slots of the window -/
@@ -230,10 +237,7 @@ theorem exists_honestBlock_gathersIncludedVotes [LawfulSszType (BeaconBlockBody 
     {checks : SignatureChecks}
     {state : BeaconState preset fork} {honest : Finset ValidatorIndex} {payloadVote : Slot → UInt64}
     {key : ValidatorIndex → Signatures.SecretKey} {vrfSeed : ValidatorIndex → Bytes32}
-    {prover aggregator merger : XMSSProver}
-    {xmssKey : ValidatorIndex → Since .pq fork Bytes32}
-    {xmssLeaf : ValidatorIndex → Epoch → Since .pq fork UInt64}
-    {proposer : ValidatorIndex} {blockLeaf : UInt64} {late : Slot → Prop}
+    {proposer : ValidatorIndex} {late : Slot → Prop}
     (proposed : getBeaconProposerIndex state = .ok proposer) (honestProposer : proposer ∈ honest)
     (fresh : state.latestBlockHeader.slot < state.slot)
     (notDue : upgradeDue config ⟨fork, state⟩ = false)
@@ -243,7 +247,9 @@ theorem exists_honestBlock_gathersIncludedVotes [LawfulSszType (BeaconBlockBody 
     (committed : ∀ validator, getValidator state proposer = .ok validator →
       validator.vrfRoot = computeVrfRoot (vrfSeed proposer))
     (inTree : state.slot.toNat < 2 ^ VRF_TREE_DEPTH.toNat)
-    -- An assumption: each honest voter of the window owns its leanXMSS key at its leaf.
+    -- An assumption: each honest voter of the window owns its leanXMSS key at its vote's leaf.
+    --
+    -- The leaf is the one that its signer draws for its vote.
     (keyPairs : ∀ slot : Slot, IncludableSlot late gap state slot →
       ∀ (committeeIndex : CommitteeIndex) (committee : Array ValidatorIndex),
         committeeIndex < getCommitteeCountPerSlot config state (computeEpochAtSlot preset slot) →
@@ -251,21 +257,32 @@ theorem exists_honestBlock_gathersIncludedVotes [LawfulSszType (BeaconBlockBody 
         ∀ index ∈ committee, index ∈ honest → ∃ validator,
           getValidator state index = .ok validator ∧ ∀ root,
             checks.xmss.verify validator.xmssPubkey root
-              (prover.sign (xmssKey index pq)
-                (xmssLeaf index (computeEpochAtSlot preset slot) pq) root) = true)
+              (signing.prover.sign (signing.sinceKey index pq)
+                (drawnAttestationLeaf signing index (computeEpochAtSlot preset slot) pq)
+                root) = true)
     -- An assumption: the proposer owns its leanXMSS key at the leaf of the block.
     (blockKeyPair : ∃ validator, getValidator state proposer = .ok validator ∧
       ∀ root, checks.xmss.verify validator.xmssPubkey root
-        (prover.sign (xmssKey proposer pq) blockLeaf root) = true)
+        (signing.prover.sign (signing.key proposer)
+          (signing.leaf proposer (.proposal state.slot)) root) = true)
+    -- The duties of the proposer take the block of the slot.
+    (proposalListed : .proposal state.slot ∈ signing.duties proposer)
+    -- The duties of each honest voter of the window take its vote, for the epoch of its slot.
+    (votesListed : ∀ slot : Slot, IncludableSlot late gap state slot →
+      ∀ (committeeIndex : CommitteeIndex) (committee : Array ValidatorIndex),
+        committeeIndex < getCommitteeCountPerSlot config state (computeEpochAtSlot preset slot) →
+        getBeaconCommittee config state slot committeeIndex = .ok committee →
+        ∀ index ∈ committee, index ∈ honest →
+          .attestation (computeEpochAtSlot preset slot) ∈ signing.duties index)
     -- Assumptions on the provers: the aggregator is complete and the merger keeps proofs valid.
-    (proves : aggregator.ProveCompleteOn checks.xmss)
-    (merges : merger.MergeSoundOn checks.xmss)
+    (proves : signing.aggregator.ProveCompleteOn checks.xmss)
+    (merges : signing.merger.MergeSoundOn checks.xmss)
     -- An assumption: the aggregator's proofs of each selected slot build.
     (aggregated : ∀ data attestation, IncludableSlot late gap state data.slot →
-      honestSlotAggregate (Nat.le_trans (by decide) pq) config state honest key prover xmssKey
-        xmssLeaf data = .ok attestation →
-      ∃ slotProofs, honestSlotProofs pq config state honest key prover xmssKey xmssLeaf
-        aggregator data = .ok slotProofs)
+      honestSlotAggregate (Nat.le_trans (by decide) pq) config state honest key signing.prover
+        signing.sinceKey (drawnAttestationLeaf signing) data = .ok attestation →
+      ∃ slotProofs, honestSlotProofs pq config state honest key signing.prover signing.sinceKey
+        (drawnAttestationLeaf signing) signing.aggregator data = .ok slotProofs)
     -- The merge of the proofs of a selected list, ordered by slot, fits in a proof.
     --
     -- At the empty list it holds, since a block without attestations keeps the empty proof.
@@ -275,9 +292,10 @@ theorem exists_honestBlock_gathersIncludedVotes [LawfulSszType (BeaconBlockBody 
       (∀ data ∈ datas, IncludableSlot late gap state data.slot) →
       datas.Pairwise (fun one two => one.slot < two.slot) →
       datas.length ≤ preset.MAX_ATTESTATIONS_PQ.toNat →
-      List.Forall₂ (fun data slotProofs => honestSlotProofs pq config state honest key prover
-        xmssKey xmssLeaf aggregator data = .ok slotProofs) datas proofs →
-      ∃ proof, getBlockProof merger proofs.flatten.toArray = .ok proof)
+      List.Forall₂ (fun data slotProofs => honestSlotProofs pq config state honest key
+        signing.prover signing.sinceKey (drawnAttestationLeaf signing) signing.aggregator data =
+          .ok slotProofs) datas proofs →
+      ∃ proof, getBlockProof signing.merger proofs.flatten.toArray = .ok proof)
     -- The facts that the conditions state for the current epoch, for the previous-epoch slots.
     --
     -- These are assumptions, as the conditions are for the current epoch.
@@ -297,7 +315,7 @@ theorem exists_honestBlock_gathersIncludedVotes [LawfulSszType (BeaconBlockBody 
       index < getCommitteeCountPerSlot config state (getPreviousEpoch state) →
       getBeaconCommittee config state slot index = .ok committee →
         committee.size ≤ preset.MAX_VALIDATORS_PER_COMMITTEE.toNat) :
-    ProposesIncluded config checks honest payloadVote key vrfSeed late gap state := by
+    ProposesIncluded config checks honest payloadVote key vrfSeed signing late gap state := by
   classical
   have gloas : .glamsterdam ≤ fork := Nat.le_trans (by decide) pq
   have electra : .pectra ≤ fork := Nat.le_trans (by decide) pq
@@ -426,7 +444,8 @@ theorem exists_honestBlock_gathersIncludedVotes [LawfulSszType (BeaconBlockBody 
     exact includable
   -- Each slot of the window with an honest member has an honest aggregate.
   obtain ⟨attestations, attestationsOk⟩ := mapM_exists_ok
-      (f := honestSlotAggregate electra config state honest key prover xmssKey xmssLeaf)
+      (f := honestSlotAggregate electra config state honest key signing.prover signing.sinceKey
+          (drawnAttestationLeaf signing))
       (xs := datas)
       fun data listed => by
     obtain ⟨slot, includable, ⟨committeeIndex, members, index, below, committeeOk, seated,
@@ -448,7 +467,8 @@ theorem exists_honestBlock_gathersIncludedVotes [LawfulSszType (BeaconBlockBody 
     exact lengthFits
   -- The aggregator proves the signatures of each slot, and the proposer merges the proofs.
   obtain ⟨proofs, proofsOk⟩ := mapM_exists_ok
-      (f := honestSlotProofs pq config state honest key prover xmssKey xmssLeaf aggregator)
+      (f := honestSlotProofs pq config state honest key signing.prover signing.sinceKey
+          (drawnAttestationLeaf signing) signing.aggregator)
       (xs := datas)
       fun data listed => by
     obtain ⟨attestation, -, built⟩ := exists_mem_of_forall₂ made listed
@@ -494,7 +514,7 @@ theorem exists_honestBlock_gathersIncludedVotes [LawfulSszType (BeaconBlockBody 
       have delayed := (datasIncludable data listed).2.2.1
       rw [minAttestationInclusionDelay_of_pq_le pq] at delayed
       exact delayed)
-    (aggregator := aggregator) (merger := merger) (proofs := proofs)
+    (aggregator := signing.aggregator) (merger := signing.merger) (proofs := proofs)
     (keyPairs := fun _ data listed committeeIndex committee below committeeOk index seated
       honestIndex => by
       obtain ⟨slot, includable, -, rfl⟩ := (datasMem data).mp listed
@@ -541,10 +561,12 @@ theorem exists_honestBlock_gathersIncludedVotes [LawfulSszType (BeaconBlockBody 
     (fun _ _ _ _ before => absurd before notBefore)
     (by rw [carried]; exact made)
   -- The proposer signs the block with leanXMSS, and the step of the run passes.
-  obtain ⟨root, signature, -, -, applied⟩ := applySignedBlock_of_processBlock_of_pq_le
-    (prover := prover) (key := xmssKey proposer pq) (leaf := blockLeaf) pq honestBlock'.slot
+  obtain ⟨root, signature, -, signatureOk, applied⟩ := applySignedBlock_of_processBlock_of_pq_le
+    (prover := signing.prover) (key := signing.key proposer)
+    (leaf := signing.leaf proposer (.proposal state.slot)) pq honestBlock'.slot
     (by rw [proposerIs]; exact blockKeyPair) processed (afterSized gloas after processed)
-  refine ⟨after, engine, _, notDue, applied, ⟨?_, ?_, ?_⟩, ?_⟩
+  refine ⟨after, engine, _, notDue, applied,
+    ⟨?_, ?_, ?_, fun _ => ⟨?_, ?_, ?_, datas, proofs, ?_, proven, ?_⟩⟩, ?_⟩
   · show block.proposerIndex ∈ honest
     rw [proposerIs]
     exact honestProposer
@@ -567,6 +589,39 @@ theorem exists_honestBlock_gathersIncludedVotes [LawfulSszType (BeaconBlockBody 
     refine ⟨honestIndex, rfl, includable.1, headOk slot includable, rfl,
       targetOk slot includable, ⟨committeeIndex, committee, below, committeeOk, seated, ?_⟩⟩
     simp only [gloas, ↓reduceIte]
+  · -- The duties of the proposer take the block.
+    change .proposal state.slot ∈ signing.duties block.proposerIndex
+    rw [proposerIs]
+    exact proposalListed
+  · -- The proposer signs the block at the leaf of that duty.
+    change getBlockXmssSignature config state signing.prover { block with stateRoot := root }
+      (signing.key block.proposerIndex) (signing.leaf block.proposerIndex (.proposal state.slot)) =
+        .ok signature
+    rw [← proposerIs] at signatureOk
+    exact signatureOk
+  · -- The duties of each voter of the block take its vote.
+    rintro ⟨index, data⟩ ⟨attestation, listed, sameData, indices, indicesOk, attesting⟩
+    have listed' : attestation ∈ attestations := by
+      rw [← carried]
+      exact Array.mem_toList_iff.mpr listed
+    obtain ⟨vote, voteListed, built⟩ := exists_mem_of_forall₂ made.flip listed'
+    obtain ⟨slot, includable, -, rfl⟩ := (datasMem vote).mp voteListed
+    obtain ⟨dataEq, signers⟩ := honestSlotAggregate_signers electra built
+    obtain ⟨honestIndex, committeeIndex, committee, below, committeeOk, seated⟩ :=
+      signers indices indicesOk index attesting
+    dsimp only at sameData
+    rw [sameData, dataEq]
+    rw [voteDataEq] at below committeeOk ⊢
+    exact votesListed slot includable committeeIndex committee below committeeOk index seated
+      honestIndex
+  · -- Each attestation of the block is the honest aggregate of a slot of the window.
+    change List.Forall₂ _ datas block.body.attestations.data.toList
+    rw [carried]
+    exact made
+  · -- The proof of the block merges the proofs of those slots.
+    change getBlockProof signing.merger proofs.flatten.toArray = .ok (block.body.proof _)
+    rw [proofEq]
+    exact proofOk
   · -- Each honest member of a committee of the window has the flag.
     intro altair slot includable committeeIndex members below committeeOk member seated
       honestMember

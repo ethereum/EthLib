@@ -19,6 +19,8 @@ open Base Cryptography.Bls Serialization.Ssz Serialization.Ssz.SszType Cryptogra
 
 variable {preset : Preset} {fork : Base.Fork} {config : Config}
 
+variable {signing : XmssSigning}
+
 /-- The signing root of the honest vote at a slot, targeting the current epoch, for a committee. -/
 def IsVoteRoot (config : Config) (payloadVote : Slot → UInt64) (state : BeaconState preset fork)
     (slot : Slot) (index : CommitteeIndex) (root : Root) : Prop :=
@@ -289,7 +291,7 @@ private theorem exists_signed_of_processBlock [LawfulSszProjection (BeaconState 
     ∃ (after : BeaconState preset fork) (engine : ExecutionEngine preset fork)
       (signed : SignedBeaconBlock preset fork) (due : upgradeDue config ⟨fork, state⟩ = false)
       (ok : applySignedBlock config checks engine state signed true = .ok after),
-      (Step.block engine signed due ok).Honest config honest payloadVote key vrfSeed ∧
+      (Step.block engine signed due ok).Honest config honest payloadVote key vrfSeed signing ∧
         GathersVotes config honest gap state after := by
   obtain ⟨root, signature, -, -, applied⟩ :=
     applySignedBlock_of_processBlock blsChecked before honestBlock.slot owned processed sized
@@ -298,7 +300,8 @@ private theorem exists_signed_of_processBlock [LawfulSszProjection (BeaconState 
       (vrfSeed block.proposerIndex) { block with stateRoot := root } := by
     cases honestBlock
     constructor <;> assumption
-  exact ⟨after, engine, _, notDue, applied, ⟨honestProposer, signedHonest, votes⟩, gathers⟩
+  exact ⟨after, engine, _, notDue, applied,
+    ⟨honestProposer, signedHonest, votes, HonestXmssBlock.of_lt_pq before⟩, gathers⟩
 
 /-- From Altair until PQ, an honest proposer gathers the votes of the gap before its slot.
 
@@ -367,7 +370,7 @@ theorem exists_honestBlock_gathersVotes [LawfulSszType (BeaconBlockBody preset f
     ∃ (after : BeaconState preset fork) (engine : ExecutionEngine preset fork)
       (signed : SignedBeaconBlock preset fork) (due : upgradeDue config ⟨fork, state⟩ = false)
       (ok : applySignedBlock config checks engine state signed true = .ok after),
-      (Step.block engine signed due ok).Honest config honest payloadVote key vrfSeed ∧
+      (Step.block engine signed due ok).Honest config honest payloadVote key vrfSeed signing ∧
         GathersVotes config honest gap state after := by
   classical
   have notPq : ¬Fork.pq ≤ fork := Nat.not_le_of_lt beforePq

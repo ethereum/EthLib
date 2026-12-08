@@ -30,6 +30,8 @@ open Base Cryptography.Bls Models DirectSafety DirectSafety.Apriori
 
 variable {preset : Preset} {config : Config} {checks : SignatureChecks}
 
+variable {signing : XmssSigning}
+
 /-! ## The latest block header -/
 
 /-- A block step leaves the latest block header at the slot of the state it reaches. -/
@@ -142,9 +144,10 @@ theorem Run.honest_of_blockCount {first last : ForkedBeaconState preset}
     {key : ValidatorIndex → Signatures.SecretKey}
     {vrfSeed : ValidatorIndex → Bytes32}
     (run : Run config checks first last) (none : run.blockCount = 0) :
-    run.Honest config honest payloadVote key vrfSeed :=
+    run.Honest config honest payloadVote key vrfSeed signing :=
   fun _ member =>
-    run.slotStep_of_blockCount (fun step => step.Honest config honest payloadVote key vrfSeed)
+    run.slotStep_of_blockCount (fun step => step.Honest config honest payloadVote key vrfSeed
+        signing)
       (fun _ => by simp only [Step.Honest]) none member
 
 /-- A run without blocks applies blocks only at the proposals. -/
@@ -265,7 +268,7 @@ theorem unslashed_of_builtRun {x w : ForkedBeaconState preset} {run : Run config
 theorem unslashed_of_honestRun {x w : ForkedBeaconState preset} {honest : Finset ValidatorIndex}
     {key : ValidatorIndex → Signatures.SecretKey} {vrfSeed : ValidatorIndex → Bytes32}
     {run : Run config checks x w}
-    (honestRun : run.Honest config honest payloadVote key vrfSeed)
+    (honestRun : run.Honest config honest payloadVote key vrfSeed signing)
     {i : ValidatorIndex} {epoch : Epoch}
     (active : i ∈ getActiveValidatorIndices w.state epoch)
     (unslashed : (x.state.validators.data[i.toNat]?).map (·.slashed) = some false) :
@@ -306,7 +309,7 @@ theorem exists_counted_quorumWith (valid : config.CommitteeCountsValid preset)
     {honest : Finset ValidatorIndex} {payloadVote : Slot → UInt64}
     {key : ValidatorIndex → Signatures.SecretKey}
     {vrfSeed : ValidatorIndex → Bytes32}
-    (honestTail : tail.Honest config honest payloadVote key vrfSeed)
+    (honestTail : tail.Honest config honest payloadVote key vrfSeed signing)
     (active : ∀ i ∈ honest, ∀ epoch : Epoch,
       epoch.toNat ≤ (getCurrentEpoch x.state).toNat + 2 →
       (getCurrentEpoch x.state).toNat ≤ epoch.toNat →
@@ -389,7 +392,7 @@ theorem exists_counted_quorum (valid : config.CommitteeCountsValid preset)
     {honest : Finset ValidatorIndex} {payloadVote : Slot → UInt64}
     {key : ValidatorIndex → Signatures.SecretKey}
     {vrfSeed : ValidatorIndex → Bytes32}
-    (honestTail : tail.Honest config honest payloadVote key vrfSeed)
+    (honestTail : tail.Honest config honest payloadVote key vrfSeed signing)
     (active : ∀ i ∈ honest, ∀ epoch : Epoch,
       epoch.toNat ≤ (getCurrentEpoch x.state).toNat + 2 →
       (getCurrentEpoch x.state).toNat ≤ epoch.toNat →
@@ -456,7 +459,7 @@ theorem exists_counted_quorum_fork (valid : config.CommitteeCountsValid preset)
     {honest : Finset ValidatorIndex} {payloadVote : Slot → UInt64}
     {key : ValidatorIndex → Signatures.SecretKey}
     {vrfSeed : ValidatorIndex → Bytes32}
-    (honestTail : tail.Honest config honest payloadVote key vrfSeed)
+    (honestTail : tail.Honest config honest payloadVote key vrfSeed signing)
     (active : ∀ i ∈ honest, ∀ epoch : Epoch,
       epoch.toNat ≤ (getCurrentEpoch x.state).toNat + 2 →
       (getCurrentEpoch x.state).toNat ≤ epoch.toNat →

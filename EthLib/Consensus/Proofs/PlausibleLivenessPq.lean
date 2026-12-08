@@ -34,6 +34,8 @@ open Base Cryptography.Bls Models Serialization.Ssz DirectSafety DirectSafety.Ap
 
 variable {preset : Preset} {config : Config} {checks : SignatureChecks}
 
+variable {signing : XmssSigning}
+
 /-! ## One epoch of the continuation -/
 
 /-- From PQ, an honest continuation through a later epoch, from its first state, reaches its end.
@@ -63,8 +65,7 @@ private theorem exists_epochStagePq
     {x s : ForkedBeaconState preset} (pq : .pq ≤ x.fork)
     {honest : Finset ValidatorIndex} {payloadVote : Slot → UInt64}
     {key : ValidatorIndex → Signatures.SecretKey} {vrfSeed : ValidatorIndex → Bytes32}
-    {counter : ValidatorIndex → Cryptography.Xmss.XMSSLeafCounter}
-    {duties : ValidatorIndex → List XmssDuty} {proposals : Set Slot} {gap : Nat}
+    {proposals : Set Slot} {gap : Nat}
     (covered : ∀ slot : Slot,
       (getCurrentEpoch x.state).toNat < (computeEpochAtSlot preset slot).toNat →
       (computeEpochAtSlot preset slot).toNat ≤ (getCurrentEpoch x.state).toNat + 2 →
@@ -75,13 +76,14 @@ private theorem exists_epochStagePq
         computeEpochAtSlot preset proposal = computeEpochAtSlot preset slot ∧
         proposal.toNat ≤ slot.toNat + gap)
     (continuation : ∀ (w : ForkedBeaconState preset) (run : Run config checks x w),
-      run.Honest config honest payloadVote key vrfSeed → run.BlocksAt proposals →
+      run.Honest config honest payloadVote key vrfSeed signing → run.BlocksAt proposals →
       (getCurrentEpoch w.state).toNat ≤ (getCurrentEpoch x.state).toNat + 2 →
-        PqContinuationConditions config checks honest payloadVote key vrfSeed counter
-          duties proposals gap w)
+        PqContinuationConditions config checks honest payloadVote key vrfSeed signing proposals gap
+          w)
     -- The signer of each honest validator has room for its duties, from its counter at the start.
-    (signersRoom : XmssSignersRoom honest counter duties)
-    (pre : Run config checks x s) (honestPre : pre.Honest config honest payloadVote key vrfSeed)
+    (signersRoom : signing.Room honest)
+    (pre : Run config checks x s) (honestPre : pre.Honest config honest payloadVote key vrfSeed
+        signing)
     (blocksPre : pre.BlocksAt proposals)
     (low : (getCurrentEpoch x.state).toNat < (getCurrentEpoch s.state).toNat)
     (high : (getCurrentEpoch s.state).toNat ≤ (getCurrentEpoch x.state).toNat + 2)
@@ -89,7 +91,8 @@ private theorem exists_epochStagePq
     (fresh : s.state.latestBlockHeader.slot < s.state.slot)
     (notDue : upgradeDue config s = false) :
     ∃ (z : ForkedBeaconState preset) (run : Run config checks s z),
-      run.Honest config honest payloadVote key vrfSeed ∧ run.BlocksAt proposals ∧ z.fork = s.fork ∧
+      run.Honest config honest payloadVote key vrfSeed signing ∧ run.BlocksAt proposals ∧
+      z.fork = s.fork ∧
       getCurrentEpoch z.state = getCurrentEpoch s.state ∧
       (z.state.slot.toNat + 1) % preset.SLOTS_PER_EPOCH.toNat = 0 ∧
       z.state.latestBlockHeader.slot ≤ z.state.slot ∧
@@ -127,7 +130,7 @@ theorem exists_counted_quorumPq (valid : config.CommitteeCountsValid preset)
     (lookahead : 2 ≤ preset.MAX_SEED_LOOKAHEAD.toNat)
     {honest : Finset ValidatorIndex} {payloadVote : Slot → UInt64}
     {key : ValidatorIndex → Signatures.SecretKey} {vrfSeed : ValidatorIndex → Bytes32}
-    (honestTail : tail.Honest config honest payloadVote key vrfSeed)
+    (honestTail : tail.Honest config honest payloadVote key vrfSeed signing)
     -- The honest validators are active at `x` in `e`, `e + 1` and `e + 2`, and not slashed.
     (active : ∀ i ∈ honest, ∀ epoch : Epoch,
       epoch.toNat ≤ (getCurrentEpoch x.state).toNat + 2 →
@@ -263,8 +266,7 @@ theorem plausible_liveness_beacon_pq_of_quorum
     (fresh : ∀ i ∈ honest, ∀ data, (i, data) ∈ old →
       data.source.epoch ≤ x.state.currentJustifiedCheckpoint.epoch ∧
         data.target.epoch ≤ getCurrentEpoch x.state)
-    {counter : ValidatorIndex → Cryptography.Xmss.XMSSLeafCounter}
-    {duties : ValidatorIndex → List XmssDuty} {proposals : Set Slot} {gap : Nat}
+    {proposals : Set Slot} {gap : Nat}
     -- Take a slot of `e + 1` or `e + 2`, but not one of its last few.
     --
     -- It has a proposal at least the delay after it, in its epoch and within the gap.
@@ -281,17 +283,17 @@ theorem plausible_liveness_beacon_pq_of_quorum
     --
     -- The run has blocks only at the slots of proposals.
     (continuation : ∀ (w : ForkedBeaconState preset) (run : Run config checks x w),
-      run.Honest config honest payloadVote key vrfSeed → run.BlocksAt proposals →
+      run.Honest config honest payloadVote key vrfSeed signing → run.BlocksAt proposals →
       (getCurrentEpoch w.state).toNat ≤ (getCurrentEpoch x.state).toNat + 2 →
-        PqContinuationConditions config checks honest payloadVote key vrfSeed counter
-          duties proposals gap w)
+        PqContinuationConditions config checks honest payloadVote key vrfSeed signing proposals gap
+          w)
     -- The signer of each honest validator has room for its duties, from its counter at the start.
-    (signersRoom : XmssSignersRoom honest counter duties)
+    (signersRoom : signing.Room honest)
     -- At each state of such a run up to `e + 2` and at the end of an epoch, the quorum step holds.
     --
     -- It holds for each honest part.
     (quorum : ∀ (w : ForkedBeaconState preset) (run : Run config checks x w),
-      run.Honest config honest payloadVote key vrfSeed → run.BlocksAt proposals →
+      run.Honest config honest payloadVote key vrfSeed signing → run.BlocksAt proposals →
       (getCurrentEpoch w.state).toNat ≤ (getCurrentEpoch x.state).toNat + 2 →
       (w.state.slot.toNat + 1) % preset.SLOTS_PER_EPOCH.toNat = 0 →
       ∀ part ⊆ honest,
@@ -305,7 +307,8 @@ theorem plausible_liveness_beacon_pq_of_quorum
     --
     -- Its votes are votes of honest validators, and no honest validator becomes slashable.
     ∃ (y : ForkedBeaconState preset) (run : Run config checks x y),
-      run.Honest config honest payloadVote key vrfSeed ∧ (∀ vote ∈ run.votes, vote.1 ∈ honest) ∧
+      run.Honest config honest payloadVote key vrfSeed signing ∧ (∀ vote ∈ run.votes, vote.1 ∈
+        honest) ∧
       y.state.finalizedCheckpoint.epoch.toNat = (getCurrentEpoch x.state).toNat + 1 ∧
       x.state.currentJustifiedCheckpoint.epoch < y.state.finalizedCheckpoint.epoch ∧
       ∀ i ∈ honest, ¬SlashableIn (old ∪ run.votes) i := by
@@ -352,7 +355,8 @@ theorem plausible_liveness_beacon_pq_of_quorum
   have epoch2 : (getCurrentEpoch s2.state).toNat = (getCurrentEpoch x.state).toNat + 2 := by
     rw [getCurrentEpoch_toNat, moved2, Nat.succ_div_of_dvd (Nat.dvd_of_mod_eq_zero lastZ1),
       ← getCurrentEpoch_toNat, epochZ1Nat]
-  have honest2 : (r1.append (q1.snoc (.slot ok1))).Honest config honest payloadVote key vrfSeed :=
+  have honest2 : (r1.append (q1.snoc (.slot ok1))).Honest config honest payloadVote key vrfSeed
+      signing :=
     honest1.append (Run.Honest.snoc (step := .slot ok1) honestQ1 trivial)
   have blocks2 : (r1.append (q1.snoc (.slot ok1))).BlocksAt proposals :=
     blocks1.append (blocksQ1.snoc (step := .slot ok1) trivial)
@@ -365,9 +369,9 @@ theorem plausible_liveness_beacon_pq_of_quorum
   have epochZ2Nat : (getCurrentEpoch z2.state).toNat = (getCurrentEpoch x.state).toNat + 2 := by
     rw [epochZ2, epoch2]
   let tail := (q1.snoc (.slot ok1)).append q2
-  have honestTail : tail.Honest config honest payloadVote key vrfSeed :=
+  have honestTail : tail.Honest config honest payloadVote key vrfSeed signing :=
     Run.Honest.append (Run.Honest.snoc (step := .slot ok1) honestQ1 trivial) honestQ2
-  have honest3 : (r1.append tail).Honest config honest payloadVote key vrfSeed :=
+  have honest3 : (r1.append tail).Honest config honest payloadVote key vrfSeed signing :=
     honest1.append honestTail
   have blocks3 : (r1.append tail).BlocksAt proposals :=
     blocks1.append (Run.BlocksAt.append (blocksQ1.snoc (step := .slot ok1) trivial) blocksQ2)
@@ -535,8 +539,7 @@ theorem plausible_liveness_beacon_pq
     (fresh : ∀ i ∈ honest, ∀ data, (i, data) ∈ old →
       data.source.epoch ≤ x.state.currentJustifiedCheckpoint.epoch ∧
         data.target.epoch ≤ getCurrentEpoch x.state)
-    {counter : ValidatorIndex → Cryptography.Xmss.XMSSLeafCounter}
-    {duties : ValidatorIndex → List XmssDuty} {proposals : Set Slot} {gap : Nat}
+    {proposals : Set Slot} {gap : Nat}
     -- Take a slot of `e + 1` or `e + 2`, but not one of its last few.
     --
     -- It has a proposal at least the delay after it, in its epoch and within the gap.
@@ -553,17 +556,18 @@ theorem plausible_liveness_beacon_pq
     --
     -- The run has blocks only at the slots of proposals.
     (continuation : ∀ (w : ForkedBeaconState preset) (run : Run config checks x w),
-      run.Honest config honest payloadVote key vrfSeed → run.BlocksAt proposals →
+      run.Honest config honest payloadVote key vrfSeed signing → run.BlocksAt proposals →
       (getCurrentEpoch w.state).toNat ≤ (getCurrentEpoch x.state).toNat + 2 →
-        PqContinuationConditions config checks honest payloadVote key vrfSeed counter
-          duties proposals gap w)
+        PqContinuationConditions config checks honest payloadVote key vrfSeed signing proposals gap
+          w)
     -- The signer of each honest validator has room for its duties, from its counter at the start.
-    (signersRoom : XmssSignersRoom honest counter duties) :
+    (signersRoom : signing.Room honest) :
     -- Then a run from `x` by honest steps finalizes `e + 1`, above the justified epoch at `x`.
     --
     -- Its votes are votes of honest validators, and no honest validator becomes slashable.
     ∃ (y : ForkedBeaconState preset) (run : Run config checks x y),
-      run.Honest config honest payloadVote key vrfSeed ∧ (∀ vote ∈ run.votes, vote.1 ∈ honest) ∧
+      run.Honest config honest payloadVote key vrfSeed signing ∧ (∀ vote ∈ run.votes, vote.1 ∈
+        honest) ∧
       y.state.finalizedCheckpoint.epoch.toNat = (getCurrentEpoch x.state).toNat + 1 ∧
       x.state.currentJustifiedCheckpoint.epoch < y.state.finalizedCheckpoint.epoch ∧
       ∀ i ∈ honest, ¬SlashableIn (old ∪ run.votes) i := by
@@ -666,8 +670,7 @@ theorem plausible_liveness_beacon_pq_of_share
     (fresh : ∀ i ∈ honest, ∀ data, (i, data) ∈ old →
       data.source.epoch ≤ x.state.currentJustifiedCheckpoint.epoch ∧
         data.target.epoch ≤ getCurrentEpoch x.state)
-    {counter : ValidatorIndex → Cryptography.Xmss.XMSSLeafCounter}
-    {duties : ValidatorIndex → List XmssDuty} {proposals : Set Slot} {gap : Nat}
+    {proposals : Set Slot} {gap : Nat}
     -- Take a slot of `e + 1` or `e + 2`, but not one of its last few.
     --
     -- It has a proposal at least the delay after it, in its epoch and within the gap.
@@ -684,17 +687,18 @@ theorem plausible_liveness_beacon_pq_of_share
     --
     -- The run has blocks only at the slots of proposals.
     (continuation : ∀ (w : ForkedBeaconState preset) (run : Run config checks x w),
-      run.Honest config honest payloadVote key vrfSeed → run.BlocksAt proposals →
+      run.Honest config honest payloadVote key vrfSeed signing → run.BlocksAt proposals →
       (getCurrentEpoch w.state).toNat ≤ (getCurrentEpoch x.state).toNat + 2 →
-        PqContinuationConditions config checks honest payloadVote key vrfSeed counter
-          duties proposals gap w)
+        PqContinuationConditions config checks honest payloadVote key vrfSeed signing proposals gap
+          w)
     -- The signer of each honest validator has room for its duties, from its counter at the start.
-    (signersRoom : XmssSignersRoom honest counter duties) :
+    (signersRoom : signing.Room honest) :
     -- Then a run from `x` by honest steps finalizes `e + 1`, above the justified epoch at `x`.
     --
     -- Its votes are votes of honest validators, and no honest validator becomes slashable.
     ∃ (y : ForkedBeaconState preset) (run : Run config checks x y),
-      run.Honest config honest payloadVote key vrfSeed ∧ (∀ vote ∈ run.votes, vote.1 ∈ honest) ∧
+      run.Honest config honest payloadVote key vrfSeed signing ∧ (∀ vote ∈ run.votes, vote.1 ∈
+        honest) ∧
       y.state.finalizedCheckpoint.epoch.toNat = (getCurrentEpoch x.state).toNat + 1 ∧
       x.state.currentJustifiedCheckpoint.epoch < y.state.finalizedCheckpoint.epoch ∧
       ∀ i ∈ honest, ¬SlashableIn (old ∪ run.votes) i :=

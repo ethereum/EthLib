@@ -1,9 +1,11 @@
 module
 
 public import EthLib.Consensus.Proofs.HonestBlockInput
+public import EthLib.Consensus.Proofs.HonestSlotAggregate
 public import EthLib.Consensus.Proofs.Transition.TargetVotes
 public import EthLib.Consensus.Proofs.Transition.RunKept
 public import EthLib.Consensus.Proofs.Transition.Trace
+public import EthLib.Consensus.Proofs.XmssLeaves
 import EthLib.Consensus.Proofs.Transition.ParticipationFlagsKept
 import EthLib.Consensus.Proofs.Transition.RootLinks
 
@@ -24,6 +26,8 @@ namespace EthLib.Consensus
 open Base Cryptography.Bls
 
 variable {preset : Preset} {config : Config} {checks : SignatureChecks}
+
+variable {signing : XmssSigning}
 
 /-! ## Honest votes and honest runs -/
 
@@ -98,36 +102,81 @@ theorem Run.Meets.append
   · exact one step member
   · exact two step member
 
+/-- From PQ, the leanXMSS signature of an honest block, its votes and its proof.
+
+- The duties of the proposer take the block of the slot of the state.
+- The proposer signs the block at the leaf of that duty.
+- The duties of each voter take its vote, for its target epoch.
+- Each attestation of the block is the honest aggregate of the committees of a slot.
+- The aggregator proves, for each committee, the signatures of its honest members.
+- It proves each at the leaf of the member's vote.
+- The proof of the block merges those proofs, in the order of the attestations.
+
+The provers are those of the signing, and the checks of their proofs stay abstract.
+
+Before PQ it says nothing. -/
+def HonestXmssBlock (config : Config) (honest : Finset ValidatorIndex)
+    (key : ValidatorIndex → Signatures.SecretKey) (signing : XmssSigning) {fork : Fork}
+    (state : BeaconState preset fork) (signed : SignedBeaconBlock preset fork) : Prop :=
+  ∀ pq : .pq ≤ fork, .proposal state.slot ∈ signing.duties signed.message.proposerIndex ∧
+    getBlockXmssSignature config state signing.prover signed.message
+        (signing.key signed.message.proposerIndex)
+        (signing.leaf signed.message.proposerIndex (.proposal state.slot)) =
+      .ok (signed.xmssSignature pq) ∧
+    (∀ vote ∈ blockVotes config state signed.message,
+      .attestation vote.2.target.epoch ∈ signing.duties vote.1) ∧
+    ∃ (datas : List AttestationData) (proofs : List (List (AttestationProof preset))),
+      List.Forall₂ (fun data attestation =>
+          honestSlotAggregate (Nat.le_trans (by decide) pq) config state honest key
+            signing.prover signing.sinceKey (drawnAttestationLeaf signing) data = .ok attestation)
+        datas signed.message.body.attestations.data.toList ∧
+      List.Forall₂ (fun data slotProofs =>
+          honestSlotProofs pq config state honest key signing.prover signing.sinceKey
+            (drawnAttestationLeaf signing) signing.aggregator data = .ok slotProofs)
+        datas proofs ∧
+      getBlockProof signing.merger proofs.flatten.toArray = .ok (signed.message.body.proof pq)
+
+/-- Before PQ, every block meets the leanXMSS facts of an honest block. -/
+theorem HonestXmssBlock.of_lt_pq {honest : Finset ValidatorIndex}
+    {key : ValidatorIndex → Signatures.SecretKey} {signing : XmssSigning} {fork : Fork}
+    {state : BeaconState preset fork} {signed : SignedBeaconBlock preset fork}
+    (before : fork < .pq) : HonestXmssBlock config honest key signing state signed :=
+  fun pq => absurd pq (Nat.not_le_of_lt before)
+
 /-- A step of an honest continuation: a slot, or the block of an honest proposer.
 
 The block is one that an honest proposer may build, with the secrets of its proposer.
+
+From PQ the proposer signs it with leanXMSS, at the leaf that its signer draws for it.
 
 Each vote that it carries is an honest vote on the state before it.
 
 It carries only honest votes of the epoch of the block, a restriction of the model. -/
 def Step.Honest (config : Config) (honest : Finset ValidatorIndex) (payloadVote : Slot → UInt64)
     (key : ValidatorIndex → Signatures.SecretKey) (vrfSeed : ValidatorIndex → Bytes32)
-    {before after : ForkedBeaconState preset} :
+    (signing : XmssSigning) {before after : ForkedBeaconState preset} :
     Step config checks before after → Prop
   | .slot _ => True
   | .block _ signed _ _ => signed.message.proposerIndex ∈ honest ∧
       HonestBlock config before.state (key signed.message.proposerIndex)
         (vrfSeed signed.message.proposerIndex) signed.message ∧
-      ∀ vote ∈ blockVotes config before.state signed.message,
-        HonestVote config honest payloadVote before.state vote
+      (∀ vote ∈ blockVotes config before.state signed.message,
+        HonestVote config honest payloadVote before.state vote) ∧
+      HonestXmssBlock config honest key signing before.state signed
 
 /-- A run whose steps are all steps of an honest continuation. -/
 abbrev Run.Honest (config : Config) (honest : Finset ValidatorIndex) (payloadVote : Slot → UInt64)
     (key : ValidatorIndex → Signatures.SecretKey) (vrfSeed : ValidatorIndex → Bytes32)
-    {first last : ForkedBeaconState preset}
+    (signing : XmssSigning) {first last : ForkedBeaconState preset}
     (run : Run config checks first last) : Prop :=
-  run.Meets (·.Honest config honest payloadVote key vrfSeed)
+  run.Meets (·.Honest config honest payloadVote key vrfSeed signing)
 
 /-- The empty run is honest. -/
 theorem Run.Honest.nil {honest : Finset ValidatorIndex} {payloadVote : Slot → UInt64}
     {key : ValidatorIndex → Signatures.SecretKey} {vrfSeed : ValidatorIndex → Bytes32}
     {first : ForkedBeaconState preset} :
-    (Run.nil : Run config checks first first).Honest config honest payloadVote key vrfSeed :=
+    (Run.nil : Run config checks first first).Honest config honest payloadVote key vrfSeed
+      signing :=
   Run.Meets.nil
 
 /-- A step that applies a block only at a slot of a set: a slot, or a block at such a slot. -/
@@ -146,9 +195,9 @@ theorem Run.Honest.snoc {honest : Finset ValidatorIndex} {payloadVote : Slot →
     {key : ValidatorIndex → Signatures.SecretKey} {vrfSeed : ValidatorIndex → Bytes32}
     {first middle last : ForkedBeaconState preset}
     {run : Run config checks first middle} {step : Step config checks middle last}
-    (honestRun : run.Honest config honest payloadVote key vrfSeed)
-    (honestStep : step.Honest config honest payloadVote key vrfSeed) :
-    (run.snoc step).Honest config honest payloadVote key vrfSeed :=
+    (honestRun : run.Honest config honest payloadVote key vrfSeed signing)
+    (honestStep : step.Honest config honest payloadVote key vrfSeed signing) :
+    (run.snoc step).Honest config honest payloadVote key vrfSeed signing :=
   Run.Meets.snoc honestRun honestStep
 
 /-- Two honest runs in sequence form an honest run. -/
@@ -156,10 +205,94 @@ theorem Run.Honest.append {honest : Finset ValidatorIndex} {payloadVote : Slot �
     {key : ValidatorIndex → Signatures.SecretKey} {vrfSeed : ValidatorIndex → Bytes32}
     {first middle last : ForkedBeaconState preset}
     {pre : Run config checks first middle} {tail : Run config checks middle last}
-    (honestPre : pre.Honest config honest payloadVote key vrfSeed)
-    (honestTail : tail.Honest config honest payloadVote key vrfSeed) :
-    (pre.append tail).Honest config honest payloadVote key vrfSeed :=
+    (honestPre : pre.Honest config honest payloadVote key vrfSeed signing)
+    (honestTail : tail.Honest config honest payloadVote key vrfSeed signing) :
+    (pre.append tail).Honest config honest payloadVote key vrfSeed signing :=
   Run.Meets.append honestPre honestTail
+
+/-! ## The leanXMSS leaves of an honest run -/
+
+/-- From PQ, with room in the signers, an honest block is signed at a leaf of its proposer's key.
+
+The leaf is the one that the signer of the proposer draws for the block of the slot. -/
+theorem Step.Honest.blockLeaf_lt_keyLeaves {honest : Finset ValidatorIndex}
+    {payloadVote : Slot → UInt64} {key : ValidatorIndex → Signatures.SecretKey}
+    {vrfSeed : ValidatorIndex → Bytes32} {fork : Fork} {before after : BeaconState preset fork}
+    {engine : ExecutionEngine preset fork} {signed : SignedBeaconBlock preset fork}
+    {due : upgradeDue config ⟨fork, before⟩ = false}
+    {ok : applySignedBlock config checks engine before signed true = .ok after}
+    (honestStep : (Step.block engine signed due ok).Honest config honest payloadVote key vrfSeed
+      signing)
+    (signersRoom : signing.Room honest) (pq : .pq ≤ fork) :
+    signing.leaf signed.message.proposerIndex (.proposal before.slot) <
+      Cryptography.Xmss.XMSS_KEY_LEAVES :=
+  signersRoom.leaf_lt_keyLeaves honestStep.1 (honestStep.2.2.2 pq).1
+
+/-- From PQ, with room in the signers, two honest blocks of one proposer use two leaves.
+
+The blocks are steps of one honest run, at two slots.
+
+The proposer signs each at the leaf that its signer draws for the block of its slot. -/
+theorem Run.Honest.blockLeaf_ne {honest : Finset ValidatorIndex} {payloadVote : Slot → UInt64}
+    {key : ValidatorIndex → Signatures.SecretKey} {vrfSeed : ValidatorIndex → Bytes32}
+    {first last : ForkedBeaconState preset} {run : Run config checks first last}
+    (honestRun : run.Honest config honest payloadVote key vrfSeed signing)
+    (signersRoom : signing.Room honest)
+    {fork : Fork} {before after : BeaconState preset fork} {engine : ExecutionEngine preset fork}
+    {signed : SignedBeaconBlock preset fork} {due : upgradeDue config ⟨fork, before⟩ = false}
+    {ok : applySignedBlock config checks engine before signed true = .ok after}
+    (contained : run.Contains (Step.block engine signed due ok))
+    {fork' : Fork} {before' after' : BeaconState preset fork'}
+    {engine' : ExecutionEngine preset fork'} {signed' : SignedBeaconBlock preset fork'}
+    {due' : upgradeDue config ⟨fork', before'⟩ = false}
+    {ok' : applySignedBlock config checks engine' before' signed' true = .ok after'}
+    (contained' : run.Contains (Step.block engine' signed' due' ok'))
+    (pq : .pq ≤ fork) (pq' : .pq ≤ fork')
+    (sameProposer : signed.message.proposerIndex = signed'.message.proposerIndex)
+    (apart : before.slot ≠ before'.slot) :
+    signing.leaf signed.message.proposerIndex (.proposal before.slot) ≠
+      signing.leaf signed.message.proposerIndex (.proposal before'.slot) := by
+  have honestStep := honestRun _ contained
+  have honestStep' := honestRun _ contained'
+  have listed' := (honestStep'.2.2.2 pq').1
+  rw [← sameProposer] at listed'
+  exact signersRoom.leaf_ne honestStep.1 (honestStep.2.2.2 pq).1 listed'
+    (fun same => apart (XmssDuty.proposal.inj same))
+
+/-- From PQ, with room in the signers, a validator signs its block and its vote at two leaves.
+
+The block and the vote are in blocks of one honest run, the same block or two.
+
+The validator proposes the first block, and its vote is carried by the second block.
+
+It signs the block at the leaf that its signer draws for the block of its slot.
+
+It signs the vote at the leaf that its signer draws for the vote of its target epoch. -/
+theorem Run.Honest.blockLeaf_ne_voteLeaf {honest : Finset ValidatorIndex}
+    {payloadVote : Slot → UInt64} {key : ValidatorIndex → Signatures.SecretKey}
+    {vrfSeed : ValidatorIndex → Bytes32} {first last : ForkedBeaconState preset}
+    {run : Run config checks first last}
+    (honestRun : run.Honest config honest payloadVote key vrfSeed signing)
+    (signersRoom : signing.Room honest)
+    {fork : Fork} {before after : BeaconState preset fork} {engine : ExecutionEngine preset fork}
+    {signed : SignedBeaconBlock preset fork} {due : upgradeDue config ⟨fork, before⟩ = false}
+    {ok : applySignedBlock config checks engine before signed true = .ok after}
+    (contained : run.Contains (Step.block engine signed due ok))
+    {fork' : Fork} {before' after' : BeaconState preset fork'}
+    {engine' : ExecutionEngine preset fork'} {signed' : SignedBeaconBlock preset fork'}
+    {due' : upgradeDue config ⟨fork', before'⟩ = false}
+    {ok' : applySignedBlock config checks engine' before' signed' true = .ok after'}
+    (contained' : run.Contains (Step.block engine' signed' due' ok'))
+    (pq : .pq ≤ fork) (pq' : .pq ≤ fork') {vote : ValidatorIndex × AttestationData}
+    (carried : vote ∈ blockVotes config before' signed'.message)
+    (sameValidator : vote.1 = signed.message.proposerIndex) :
+    signing.leaf signed.message.proposerIndex (.proposal before.slot) ≠
+      signing.leaf signed.message.proposerIndex (.attestation vote.2.target.epoch) := by
+  have honestStep := honestRun _ contained
+  have voteListed := (honestRun _ contained').2.2.2 pq' |>.2.2.1 vote carried
+  rw [sameValidator] at voteListed
+  exact signersRoom.leaf_ne honestStep.1 (honestStep.2.2.2 pq).1 voteListed
+    (by simp)
 
 /-! ## The votes that blocks gather -/
 
@@ -336,13 +469,13 @@ private theorem exists_slotsWalk {s : ForkedBeaconState preset}
       run.blockCount = 0 → getCurrentEpoch w.state = getCurrentEpoch s.state →
         ∃ next, advanceSlotAcross config checks w = .ok next) (n : Nat) :
     ∀ (w : ForkedBeaconState preset) (run : Run config checks s w),
-      run.Honest config honest payloadVote key vrfSeed → run.blockCount = 0 →
+      run.Honest config honest payloadVote key vrfSeed signing → run.blockCount = 0 →
       getCurrentEpoch w.state = getCurrentEpoch s.state →
       w.state.latestBlockHeader.slot ≤ w.state.slot →
       ((getCurrentEpoch s.state).toNat + 1) * preset.SLOTS_PER_EPOCH.toNat -
         w.state.slot.toNat = n →
     ∃ (z : ForkedBeaconState preset) (run : Run config checks s z),
-      run.Honest config honest payloadVote key vrfSeed ∧ run.blockCount = 0 ∧
+      run.Honest config honest payloadVote key vrfSeed signing ∧ run.blockCount = 0 ∧
       (getCurrentEpoch z.state).toNat = (getCurrentEpoch s.state).toNat + 1 ∧
       z.state.slot.toNat % preset.SLOTS_PER_EPOCH.toNat = 0 ∧
       z.state.latestBlockHeader.slot < z.state.slot := by
@@ -365,7 +498,7 @@ private theorem exists_slotsWalk {s : ForkedBeaconState preset}
       split <;> rfl
     have epochNat := congrArg UInt64.toNat same
     rw [getCurrentEpoch_toNat] at epochNat
-    have stepped : (run.snoc (.slot ok)).Honest config honest payloadVote key vrfSeed :=
+    have stepped : (run.snoc (.slot ok)).Honest config honest payloadVote key vrfSeed signing :=
       honestRun.snoc (step := .slot ok) trivial
     have fresh : next.state.latestBlockHeader.slot < next.state.slot := by
       rw [headerSlot, UInt64.lt_iff_toNat_lt, moved]
@@ -871,7 +1004,7 @@ theorem exists_slotsContinuation {s : ForkedBeaconState preset}
       run.blockCount = 0 → getCurrentEpoch w.state = getCurrentEpoch s.state →
         ∃ next, advanceSlotAcross config checks w = .ok next) :
     ∃ (z : ForkedBeaconState preset) (run : Run config checks s z),
-      run.Honest config honest payloadVote key vrfSeed ∧ run.blockCount = 0 ∧
+      run.Honest config honest payloadVote key vrfSeed signing ∧ run.blockCount = 0 ∧
       (getCurrentEpoch z.state).toNat = (getCurrentEpoch s.state).toNat + 1 ∧
       z.state.slot.toNat % preset.SLOTS_PER_EPOCH.toNat = 0 ∧
       z.state.latestBlockHeader.slot < z.state.slot :=
@@ -1036,7 +1169,7 @@ theorem exists_epochContinuationWith {s : ForkedBeaconState preset}
     (first : s.state.slot.toNat % preset.SLOTS_PER_EPOCH.toNat = 0)
     (fresh : s.state.latestBlockHeader.slot < s.state.slot)
     (slots : ∀ (w : ForkedBeaconState preset) (run : Run config checks s w),
-      run.Honest config honest payloadVote key vrfSeed → run.BlocksAt proposals →
+      run.Honest config honest payloadVote key vrfSeed signing → run.BlocksAt proposals →
       getCurrentEpoch w.state = getCurrentEpoch s.state →
         ∃ next, advanceSlotAcross config checks w = .ok next)
     (covered : ∀ slot : Slot, computeEpochAtSlot preset slot = getCurrentEpoch s.state →
@@ -1045,16 +1178,17 @@ theorem exists_epochContinuationWith {s : ForkedBeaconState preset}
         computeEpochAtSlot preset proposal = getCurrentEpoch s.state ∧
         proposal.toNat ≤ slot.toNat + gap)
     (propose : ∀ {fork : Fork} (w : BeaconState preset fork) (run : Run config checks s ⟨fork, w⟩),
-      run.Honest config honest payloadVote key vrfSeed → run.BlocksAt proposals →
+      run.Honest config honest payloadVote key vrfSeed signing → run.BlocksAt proposals →
       getCurrentEpoch w = getCurrentEpoch s.state →
       w.slot ∈ proposals → w.latestBlockHeader.slot < w.slot →
       ∃ (after : BeaconState preset fork) (engine : ExecutionEngine preset fork)
         (signed : SignedBeaconBlock preset fork) (due : upgradeDue config ⟨fork, w⟩ = false)
         (ok : applySignedBlock config checks engine w signed true = .ok after),
-        (Step.block engine signed due ok).Honest config honest payloadVote key vrfSeed ∧
+        (Step.block engine signed due ok).Honest config honest payloadVote key vrfSeed signing ∧
           GathersVotesWith config honest delay gap w after) :
     ∃ (z : ForkedBeaconState preset) (run : Run config checks s z),
-      run.Honest config honest payloadVote key vrfSeed ∧ run.BlocksAt proposals ∧ z.fork = s.fork ∧
+      run.Honest config honest payloadVote key vrfSeed signing ∧ run.BlocksAt proposals ∧
+      z.fork = s.fork ∧
       getCurrentEpoch z.state = getCurrentEpoch s.state ∧
       (z.state.slot.toNat + 1) % preset.SLOTS_PER_EPOCH.toNat = 0 ∧
       z.state.latestBlockHeader.slot ≤ z.state.slot ∧
@@ -1110,7 +1244,7 @@ theorem exists_epochContinuation {s : ForkedBeaconState preset}
     (first : s.state.slot.toNat % preset.SLOTS_PER_EPOCH.toNat = 0)
     (fresh : s.state.latestBlockHeader.slot < s.state.slot)
     (slots : ∀ (w : ForkedBeaconState preset) (run : Run config checks s w),
-      run.Honest config honest payloadVote key vrfSeed → run.BlocksAt proposals →
+      run.Honest config honest payloadVote key vrfSeed signing → run.BlocksAt proposals →
       getCurrentEpoch w.state = getCurrentEpoch s.state →
         ∃ next, advanceSlotAcross config checks w = .ok next)
     -- With two slots or more in an epoch, this makes the last slot a slot of a proposal.
@@ -1120,16 +1254,17 @@ theorem exists_epochContinuation {s : ForkedBeaconState preset}
         computeEpochAtSlot preset proposal = getCurrentEpoch s.state ∧
         proposal.toNat ≤ slot.toNat + gap)
     (propose : ∀ {fork : Fork} (w : BeaconState preset fork) (run : Run config checks s ⟨fork, w⟩),
-      run.Honest config honest payloadVote key vrfSeed → run.BlocksAt proposals →
+      run.Honest config honest payloadVote key vrfSeed signing → run.BlocksAt proposals →
       getCurrentEpoch w = getCurrentEpoch s.state →
       w.slot ∈ proposals → w.latestBlockHeader.slot < w.slot →
       ∃ (after : BeaconState preset fork) (engine : ExecutionEngine preset fork)
         (signed : SignedBeaconBlock preset fork) (due : upgradeDue config ⟨fork, w⟩ = false)
         (ok : applySignedBlock config checks engine w signed true = .ok after),
-        (Step.block engine signed due ok).Honest config honest payloadVote key vrfSeed ∧
+        (Step.block engine signed due ok).Honest config honest payloadVote key vrfSeed signing ∧
           GathersVotes config honest gap w after) :
     ∃ (z : ForkedBeaconState preset) (run : Run config checks s z),
-      run.Honest config honest payloadVote key vrfSeed ∧ run.BlocksAt proposals ∧ z.fork = s.fork ∧
+      run.Honest config honest payloadVote key vrfSeed signing ∧ run.BlocksAt proposals ∧
+      z.fork = s.fork ∧
       getCurrentEpoch z.state = getCurrentEpoch s.state ∧
       (z.state.slot.toNat + 1) % preset.SLOTS_PER_EPOCH.toNat = 0 ∧
       z.state.latestBlockHeader.slot ≤ z.state.slot ∧

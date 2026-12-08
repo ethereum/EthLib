@@ -295,28 +295,134 @@ theorem XmssDuty.exists_run_of_room {signer : XmssSigner} {counter : XMSSLeafCou
     simp [XmssDuty.drawnLeaf, nodup.idxOf_getElem]
   exact ⟨last, same ▸ run⟩
 
-/-- When a counter has room for a list of different duties, each duty gets a fresh leaf of the key.
-
-No other duty of the list gets it.
-
-Under a key pair, the checks accept what the key signs at that leaf, for every root. -/
-theorem XmssDuty.drawnLeaf_fresh {counter : XMSSLeafCounter} {duties : List XmssDuty}
+/-- With room in a counter for a list of different duties, each duty gets a leaf of the key. -/
+theorem XmssDuty.drawnLeaf_lt_keyLeaves {counter : XMSSLeafCounter} {duties : List XmssDuty}
     (nodup : duties.Nodup)
     (room : counter.nextLeafIndex.toNat + duties.length ≤ XMSS_KEY_LEAVES.toNat)
     {duty : XmssDuty} (listed : duty ∈ duties) :
-    XmssDuty.drawnLeaf counter duties duty < XMSS_KEY_LEAVES ∧
-      (∀ other ∈ duties, other ≠ duty →
-        XmssDuty.drawnLeaf counter duties other ≠ XmssDuty.drawnLeaf counter duties duty) ∧
-      ∀ {checks : XMSSChecks} {prover : XMSSProver} {key : Bytes32} {pubkey : XMSSPubkey},
-        checks.KeyPairOn prover key pubkey → ∀ root,
-          checks.verify pubkey root
-            (prover.sign key (XmssDuty.drawnLeaf counter duties duty) root) = true := by
+    XmssDuty.drawnLeaf counter duties duty < XMSS_KEY_LEAVES := by
   -- A signer with that counter in memory draws the leaves in one run.
   obtain ⟨_, run⟩ :=
     XmssDuty.exists_run_of_room (signer := ⟨counter, some counter⟩) rfl nodup room
-  have inKey := XmssDuty.lt_keyLeaves_of_run run (.refl _) listed
-  exact ⟨inKey, fun _ otherListed apart => XmssDuty.leaf_ne run (.refl _) otherListed listed apart,
-    fun pair root => pair _ root inKey⟩
+  exact XmssDuty.lt_keyLeaves_of_run run (.refl _) listed
+
+/-- With room in a counter for a list of different duties, two duties get two leaves. -/
+theorem XmssDuty.drawnLeaf_ne {counter : XMSSLeafCounter} {duties : List XmssDuty}
+    (nodup : duties.Nodup)
+    (room : counter.nextLeafIndex.toNat + duties.length ≤ XMSS_KEY_LEAVES.toNat)
+    {duty other : XmssDuty} (listed : duty ∈ duties) (otherListed : other ∈ duties)
+    (apart : duty ≠ other) :
+    XmssDuty.drawnLeaf counter duties duty ≠ XmssDuty.drawnLeaf counter duties other := by
+  -- A signer with that counter in memory draws the leaves in one run.
+  obtain ⟨_, run⟩ :=
+    XmssDuty.exists_run_of_room (signer := ⟨counter, some counter⟩) rfl nodup room
+  exact XmssDuty.leaf_ne run (.refl _) listed otherListed apart
+
+/-- With room in a counter for a list of different duties, a key pair accepts each duty's leaf.
+
+It accepts what the key signs at the leaf of a duty of the list, for every root. -/
+theorem XmssDuty.verify_drawnLeaf {counter : XMSSLeafCounter} {duties : List XmssDuty}
+    (nodup : duties.Nodup)
+    (room : counter.nextLeafIndex.toNat + duties.length ≤ XMSS_KEY_LEAVES.toNat)
+    {duty : XmssDuty} (listed : duty ∈ duties) {checks : XMSSChecks} {prover : XMSSProver}
+    {key : Bytes32} {pubkey : XMSSPubkey} (pair : checks.KeyPairOn prover key pubkey)
+    (root : Bytes32) :
+    checks.verify pubkey root (prover.sign key (XmssDuty.drawnLeaf counter duties duty) root) =
+      true :=
+  pair _ root (XmssDuty.drawnLeaf_lt_keyLeaves nodup room listed)
+
+/-! ## The leanXMSS signing of the validators -/
+
+/-- How the validators sign with leanXMSS from PQ, and how their signatures are proved and merged.
+
+One aggregator and one merger serve every committee and every block.
+
+Each validator has one key and one signer.
+
+The signer starts with a counter in its memory, and draws its leaves for a list of duties.
+
+It draws them in the order of the list, from the counter. -/
+structure XmssSigning where
+  /-- The algorithm that signs at a leaf with a key. -/
+  prover : XMSSProver
+  /-- The algorithm that proves the signatures of the honest members of a committee. -/
+  aggregator : XMSSProver
+  /-- The algorithm that merges the proofs of the attestations of a block into one proof. -/
+  merger : XMSSProver
+  /-- The secret leanXMSS key of each validator. -/
+  key : ValidatorIndex → Bytes32
+  /-- The counter in the memory of each validator's signer, before its first draw.
+
+  The state holds no counter, so nothing ties it to the signatures made before. -/
+  counter : ValidatorIndex → XMSSLeafCounter
+  /-- The duties of each validator, in the order in which its signer draws their leaves. -/
+  duties : ValidatorIndex → List XmssDuty
+
+/-- A signing with the zero provers and no duties.
+
+A statement that reads no leanXMSS signature, such as one before PQ, may take it.
+
+From PQ no block step is honest for it, since it lists no duty. -/
+instance : Inhabited XmssSigning where
+  default := ⟨.zero, .zero, .zero, fun _ => default, fun _ => ⟨0⟩, fun _ => []⟩
+
+/-- The key of each validator, as the duty functions of a fork from PQ read it. -/
+def XmssSigning.sinceKey (signing : XmssSigning) {fork : Fork} (index : ValidatorIndex) :
+    Since .pq fork Bytes32 :=
+  fun _ => signing.key index
+
+/-- The leaf at which a validator signs for a duty. -/
+def XmssSigning.leaf (signing : XmssSigning) (index : ValidatorIndex) (duty : XmssDuty) : UInt64 :=
+  XmssDuty.drawnLeaf (signing.counter index) (signing.duties index) duty
+
+/-- The leaf of the vote of a validator for an epoch, as its signer draws it from its counter. -/
+def drawnAttestationLeaf {fork : Fork} (signing : XmssSigning) (index : ValidatorIndex)
+    (epoch : Epoch) : Since .pq fork UInt64 :=
+  fun _ => signing.leaf index (.attestation epoch)
+
+/-- The signers of a set of validators have room for their duties.
+
+Each one has a list of different duties.
+
+Its counter plus the number of its duties is at most `XMSS_KEY_LEAVES`. -/
+def XmssSigning.Room (signing : XmssSigning) (validators : Finset ValidatorIndex) : Prop :=
+  ∀ index ∈ validators, (signing.duties index).Nodup ∧
+    (signing.counter index).nextLeafIndex.toNat + (signing.duties index).length ≤
+      XMSS_KEY_LEAVES.toNat
+
+/-- With room, the signer of a validator draws the leaves of all its duties in one run.
+
+The run starts from the counter in its memory. -/
+theorem XmssSigning.Room.exists_run {signing : XmssSigning} {validators : Finset ValidatorIndex}
+    (room : signing.Room validators) {index : ValidatorIndex} (member : index ∈ validators) :
+    ∃ last, XmssSignerRun ⟨signing.counter index, some (signing.counter index)⟩
+      ((signing.duties index).map (signing.leaf index)) last :=
+  XmssDuty.exists_run_of_room rfl (room index member).1 (room index member).2
+
+/-- With room, a validator signs for a duty of its list at a leaf of its key. -/
+theorem XmssSigning.Room.leaf_lt_keyLeaves {signing : XmssSigning}
+    {validators : Finset ValidatorIndex} (room : signing.Room validators) {index : ValidatorIndex}
+    (member : index ∈ validators) {duty : XmssDuty} (listed : duty ∈ signing.duties index) :
+    signing.leaf index duty < XMSS_KEY_LEAVES :=
+  XmssDuty.drawnLeaf_lt_keyLeaves (room index member).1 (room index member).2 listed
+
+/-- With room, a validator signs for two different duties of its list at two leaves. -/
+theorem XmssSigning.Room.leaf_ne {signing : XmssSigning} {validators : Finset ValidatorIndex}
+    (room : signing.Room validators) {index : ValidatorIndex} (member : index ∈ validators)
+    {duty other : XmssDuty} (listed : duty ∈ signing.duties index)
+    (otherListed : other ∈ signing.duties index) (apart : duty ≠ other) :
+    signing.leaf index duty ≠ signing.leaf index other :=
+  XmssDuty.drawnLeaf_ne (room index member).1 (room index member).2 listed otherListed apart
+
+/-- With room, a key pair accepts what a validator signs for a duty of its list, for every root. -/
+theorem XmssSigning.Room.verify {signing : XmssSigning} {validators : Finset ValidatorIndex}
+    (room : signing.Room validators) {index : ValidatorIndex} (member : index ∈ validators)
+    {duty : XmssDuty} (listed : duty ∈ signing.duties index) {checks : XMSSChecks}
+    {pubkey : XMSSPubkey} (pair : checks.KeyPairOn signing.prover (signing.key index) pubkey)
+    (root : Bytes32) :
+    checks.verify pubkey root
+      (signing.prover.sign (signing.key index) (signing.leaf index duty) root) = true :=
+  XmssDuty.verify_drawnLeaf (room index member).1 (room index member).2 listed pair root
 
 /-! ## Duties of two kinds sign two roots -/
 

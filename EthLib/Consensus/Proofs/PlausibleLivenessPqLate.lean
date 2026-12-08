@@ -33,6 +33,8 @@ open Base Cryptography.Bls Models Serialization.Ssz DirectSafety DirectSafety.Ap
 
 variable {preset : Preset} {config : Config} {checks : SignatureChecks}
 
+variable {signing : XmssSigning}
+
 /-! ## The previous epoch along a run -/
 
 /-- From PQ, a state of a run from `x` reads its previous epoch as a state of that epoch did.
@@ -49,16 +51,15 @@ private theorem previousEpoch_of_run
     {x w : ForkedBeaconState preset} (pq : .pq ≤ x.fork)
     {honest : Finset ValidatorIndex} {payloadVote : Slot → UInt64}
     {key : ValidatorIndex → Signatures.SecretKey} {vrfSeed : ValidatorIndex → Bytes32}
-    {counter : ValidatorIndex → Cryptography.Xmss.XMSSLeafCounter}
-    {duties : ValidatorIndex → List XmssDuty} {late : Slot → Prop} {proposals : Set Slot}
+    {late : Slot → Prop} {proposals : Set Slot}
     {gap : Nat}
     (continuation : ∀ (u : ForkedBeaconState preset) (run : Run config checks x u),
-      run.HonestRecent config honest payloadVote late key vrfSeed → run.BlocksAt proposals →
+      run.HonestRecent config honest payloadVote late key vrfSeed signing → run.BlocksAt proposals →
       (getCurrentEpoch u.state).toNat ≤ (getCurrentEpoch x.state).toNat + 4 →
-        PqLateContinuationConditions config checks honest payloadVote key vrfSeed counter
-          duties late proposals gap u)
+        PqLateContinuationConditions config checks honest payloadVote key vrfSeed signing late
+          proposals gap u)
     (run : Run config checks x w)
-    (honestRun : run.HonestRecent config honest payloadVote late key vrfSeed)
+    (honestRun : run.HonestRecent config honest payloadVote late key vrfSeed signing)
     (blocksRun : run.BlocksAt proposals)
     (high : (getCurrentEpoch w.state).toNat ≤ (getCurrentEpoch x.state).toNat + 4)
     (low : (getCurrentEpoch x.state).toNat ≤ (getPreviousEpoch w.state).toNat)
@@ -145,8 +146,7 @@ private theorem exists_epochStagePqLate
     (pq : .pq ≤ fork)
     {honest : Finset ValidatorIndex} {payloadVote : Slot → UInt64}
     {key : ValidatorIndex → Signatures.SecretKey} {vrfSeed : ValidatorIndex → Bytes32}
-    {counter : ValidatorIndex → Cryptography.Xmss.XMSSLeafCounter}
-    {duties : ValidatorIndex → List XmssDuty} {late : Slot → Prop} {proposals : Set Slot}
+    {late : Slot → Prop} {proposals : Set Slot}
     {gap : Nat}
     (covered : ∀ slot : Slot,
       (getCurrentEpoch x.state).toNat < (computeEpochAtSlot preset slot).toNat →
@@ -167,14 +167,14 @@ private theorem exists_epochStagePqLate
         (computeEpochAtSlot preset proposal).toNat = (computeEpochAtSlot preset slot).toNat + 1 ∧
         proposal.toNat ≤ slot.toNat + gap)
     (continuation : ∀ (w : ForkedBeaconState preset) (run : Run config checks x w),
-      run.HonestRecent config honest payloadVote late key vrfSeed → run.BlocksAt proposals →
+      run.HonestRecent config honest payloadVote late key vrfSeed signing → run.BlocksAt proposals →
       (getCurrentEpoch w.state).toNat ≤ (getCurrentEpoch x.state).toNat + 4 →
-        PqLateContinuationConditions config checks honest payloadVote key vrfSeed counter
-          duties late proposals gap w)
+        PqLateContinuationConditions config checks honest payloadVote key vrfSeed signing late
+          proposals gap w)
     -- The signer of each honest validator has room for its duties, from its counter at the start.
-    (signersRoom : XmssSignersRoom honest counter duties)
+    (signersRoom : signing.Room honest)
     (pre : Run config checks x ⟨fork, z⟩)
-    (honestPre : pre.HonestRecent config honest payloadVote late key vrfSeed)
+    (honestPre : pre.HonestRecent config honest payloadVote late key vrfSeed signing)
     (blocksPre : pre.BlocksAt proposals)
     (low : (getCurrentEpoch x.state).toNat < (getCurrentEpoch z).toNat)
     (high : (getCurrentEpoch z).toNat + 1 ≤ (getCurrentEpoch x.state).toNat + 4)
@@ -183,7 +183,7 @@ private theorem exists_epochStagePqLate
     (ok : advanceSlotAcross config checks ⟨fork, z⟩ = .ok ⟨fork, n⟩)
     (gathered : VotesGatheredWith config honest preset.MIN_ATTESTATION_INCLUSION_DELAY_PQ.toNat z) :
     ∃ (z' : BeaconState preset fork) (run : Run config checks ⟨fork, n⟩ ⟨fork, z'⟩),
-      run.HonestRecent config honest payloadVote late key vrfSeed ∧ run.BlocksAt proposals ∧
+      run.HonestRecent config honest payloadVote late key vrfSeed signing ∧ run.BlocksAt proposals ∧
       (getCurrentEpoch z').toNat = (getCurrentEpoch z).toNat + 1 ∧
       (z'.slot.toNat + 1) % preset.SLOTS_PER_EPOCH.toNat = 0 ∧
       z'.latestBlockHeader.slot ≤ z'.slot ∧
@@ -211,7 +211,8 @@ private theorem exists_epochStagePqLate
     .single (.slot ok)
   obtain ⟨previousRoom, previousSizes⟩ := previousCommittees_of_chainSteps apart stepZ nextEpoch
     conditionsZ.shuffleRoom conditionsZ.committeeSizes
-  have honestPre' : (pre.snoc (.slot ok)).HonestRecent config honest payloadVote late key vrfSeed :=
+  have honestPre' : (pre.snoc (.slot ok)).HonestRecent config honest payloadVote late key vrfSeed
+      signing :=
     honestPre.snoc (step := .slot ok) trivial
   have blocksPre' : (pre.snoc (.slot ok)).BlocksAt proposals :=
     blocksPre.snoc (step := .slot ok) trivial
@@ -262,8 +263,7 @@ private theorem counted_quorumPqLate (valid : config.CommitteeCountsValid preset
     (guard : aprioriGuardAtWith config true x ((getCurrentEpoch x.state).toNat + 3))
     {honest : Finset ValidatorIndex} {payloadVote : Slot → UInt64}
     {key : ValidatorIndex → Signatures.SecretKey} {vrfSeed : ValidatorIndex → Bytes32}
-    {counter : ValidatorIndex → Cryptography.Xmss.XMSSLeafCounter}
-    {duties : ValidatorIndex → List XmssDuty} {late : Slot → Prop} {proposals : Set Slot}
+    {late : Slot → Prop} {proposals : Set Slot}
     {gap : Nat}
     (active : ∀ i ∈ honest, ∀ epoch : Epoch,
       epoch.toNat ≤ (getCurrentEpoch x.state).toNat + 4 →
@@ -276,12 +276,12 @@ private theorem counted_quorumPqLate (valid : config.CommitteeCountsValid preset
         stakeMarginWith config true x ((getCurrentEpoch x.state).toNat + 3) ≤
       3 * stake (fun i => balanceAt x.state i.toNat) honest)
     (continuation : ∀ (w : ForkedBeaconState preset) (run : Run config checks x w),
-      run.HonestRecent config honest payloadVote late key vrfSeed → run.BlocksAt proposals →
+      run.HonestRecent config honest payloadVote late key vrfSeed signing → run.BlocksAt proposals →
       (getCurrentEpoch w.state).toNat ≤ (getCurrentEpoch x.state).toNat + 4 →
-        PqLateContinuationConditions config checks honest payloadVote key vrfSeed counter
-          duties late proposals gap w)
+        PqLateContinuationConditions config checks honest payloadVote key vrfSeed signing late
+          proposals gap w)
     (run : Run config checks x z)
-    (honestRun : run.HonestRecent config honest payloadVote late key vrfSeed)
+    (honestRun : run.HonestRecent config honest payloadVote late key vrfSeed signing)
     (blocksRun : run.BlocksAt proposals)
     (low : (getCurrentEpoch x.state).toNat + 2 ≤ (getCurrentEpoch z.state).toNat)
     (high : (getCurrentEpoch z.state).toNat ≤ (getCurrentEpoch x.state).toNat + 4)
@@ -395,8 +395,7 @@ theorem plausible_liveness_beacon_pq_late
     (fresh : ∀ i ∈ honest, ∀ data, (i, data) ∈ old →
       data.source.epoch ≤ x.state.currentJustifiedCheckpoint.epoch ∧
         data.target.epoch ≤ getCurrentEpoch x.state)
-    {counter : ValidatorIndex → Cryptography.Xmss.XMSSLeafCounter}
-    {duties : ValidatorIndex → List XmssDuty} {late : Slot → Prop} {proposals : Set Slot}
+    {late : Slot → Prop} {proposals : Set Slot}
     {gap : Nat}
     -- Each slot that `late` takes is in an epoch after `e`.
     (lateFrom : ∀ slot : Slot, late slot →
@@ -429,19 +428,19 @@ theorem plausible_liveness_beacon_pq_late
     --
     -- The run has blocks only at the slots of proposals.
     (continuation : ∀ (w : ForkedBeaconState preset) (run : Run config checks x w),
-      run.HonestRecent config honest payloadVote late key vrfSeed → run.BlocksAt proposals →
+      run.HonestRecent config honest payloadVote late key vrfSeed signing → run.BlocksAt proposals →
       (getCurrentEpoch w.state).toNat ≤ (getCurrentEpoch x.state).toNat + 4 →
-        PqLateContinuationConditions config checks honest payloadVote key vrfSeed counter
-          duties late proposals gap w)
+        PqLateContinuationConditions config checks honest payloadVote key vrfSeed signing late
+          proposals gap w)
     -- The signer of each honest validator has room for its duties, from its counter at the start.
-    (signersRoom : XmssSignersRoom honest counter duties) :
+    (signersRoom : signing.Room honest) :
     -- Then a run from `x` by honest steps finalizes `e + 1` or later, above the justified epoch.
     --
     -- It ends in `e + 5` or before.
     --
     -- Its votes are votes of honest validators, and no honest validator becomes slashable.
     ∃ (y : ForkedBeaconState preset) (run : Run config checks x y),
-      run.HonestRecent config honest payloadVote late key vrfSeed ∧
+      run.HonestRecent config honest payloadVote late key vrfSeed signing ∧
       (∀ vote ∈ run.votes, vote.1 ∈ honest) ∧
       (getCurrentEpoch x.state).toNat + 1 ≤ y.state.finalizedCheckpoint.epoch.toNat ∧
       x.state.currentJustifiedCheckpoint.epoch < y.state.finalizedCheckpoint.epoch ∧
@@ -456,7 +455,7 @@ theorem plausible_liveness_beacon_pq_late
   have invariantX := Run.invariant (Genesis.invariant genesis) shared
   -- The slot step out of each state of the continuation stays in the fork of `x`.
   have nextOf : ∀ {z : BeaconState preset x.fork} (run : Run config checks x ⟨x.fork, z⟩),
-      run.HonestRecent config honest payloadVote late key vrfSeed → run.BlocksAt proposals →
+      run.HonestRecent config honest payloadVote late key vrfSeed signing → run.BlocksAt proposals →
       (getCurrentEpoch z).toNat ≤ (getCurrentEpoch x.state).toNat + 4 →
       ∃ n : BeaconState preset x.fork,
         advanceSlotAcross config checks ⟨x.fork, z⟩ = .ok ⟨x.fork, n⟩ := by
@@ -472,7 +471,8 @@ theorem plausible_liveness_beacon_pq_late
         (continuation w run (Run.Honest.toRecent (run.honest_of_blockCount (honest := honest)
             (payloadVote := payloadVote) (key := key) (vrfSeed := vrfSeed) none))
           (run.blocksAt_of_blockCount none) (by rw [same]; omega)).slot
-  have honestR1 : r1.HonestRecent config honest payloadVote late key vrfSeed := honest1.toRecent
+  have honestR1 : r1.HonestRecent config honest payloadVote late key vrfSeed signing :=
+      honest1.toRecent
   have blocks1 : r1.BlocksAt proposals := r1.blocksAt_of_blockCount none1
   obtain ⟨fork1, s1⟩ := s1
   obtain rfl : fork1 = x.fork := fork_eq_of_chainSteps_of_pq r1.chainSteps pq
@@ -503,7 +503,7 @@ theorem plausible_liveness_beacon_pq_late
         continuation w (r1.append run) (honestR1.append honestRun) (blocks1.append blocksRun)
           (by rw [same]; dsimp only; omega)) signersRoom
   dsimp only at same1
-  have honestP1 : (r1.append q1).HonestRecent config honest payloadVote late key vrfSeed :=
+  have honestP1 : (r1.append q1).HonestRecent config honest payloadVote late key vrfSeed signing :=
     honestR1.append honestQ1
   have blocksP1 : (r1.append q1).BlocksAt proposals := blocks1.append blocksQ1
   obtain ⟨n1, ok1⟩ := nextOf (r1.append q1) honestP1 blocksP1 (by rw [same1]; omega)
@@ -515,7 +515,7 @@ theorem plausible_liveness_beacon_pq_late
       blocksP1
       (by rw [same1]; omega) (by rw [same1]; omega) lastZ1 behindZ1 ok1 gatheredZ1
   let t2 := (q1.snoc (.slot ok1)).append q2
-  have honestT2 : t2.HonestRecent config honest payloadVote late key vrfSeed :=
+  have honestT2 : t2.HonestRecent config honest payloadVote late key vrfSeed signing :=
     Run.HonestRecent.append (honestQ1.snoc (step := .slot ok1) trivial) honestQ2
   have blocksT2 : t2.BlocksAt proposals :=
     Run.BlocksAt.append (blocksQ1.snoc (step := .slot ok1) trivial) blocksQ2
@@ -530,7 +530,7 @@ theorem plausible_liveness_beacon_pq_late
       (honestR1.append honestT2) (blocks1.append blocksT2) (by omega) (by omega) lastZ2 behindZ2
       ok2 gatheredZ2
   let t3 := (t2.snoc (.slot ok2)).append q3
-  have honestT3 : t3.HonestRecent config honest payloadVote late key vrfSeed :=
+  have honestT3 : t3.HonestRecent config honest payloadVote late key vrfSeed signing :=
     Run.HonestRecent.append (honestT2.snoc (step := .slot ok2) trivial) honestQ3
   have blocksT3 : t3.BlocksAt proposals :=
     Run.BlocksAt.append (blocksT2.snoc (step := .slot ok2) trivial) blocksQ3
@@ -545,13 +545,13 @@ theorem plausible_liveness_beacon_pq_late
       (honestR1.append honestT3) (blocks1.append blocksT3) (by omega) (by omega) lastZ3 behindZ3
       ok3 gatheredZ3
   let t4 := (t3.snoc (.slot ok3)).append q4
-  have honestT4 : t4.HonestRecent config honest payloadVote late key vrfSeed :=
+  have honestT4 : t4.HonestRecent config honest payloadVote late key vrfSeed signing :=
     Run.HonestRecent.append (honestT3.snoc (step := .slot ok3) trivial) honestQ4
   have blocksT4 : t4.BlocksAt proposals :=
     Run.BlocksAt.append (blocksT3.snoc (step := .slot ok3) trivial) blocksQ4
   have epochZ4Nat : (getCurrentEpoch z4).toNat = (getCurrentEpoch x.state).toNat + 4 := by
     rw [epochZ4, epochZ3Nat]
-  have honestR4 : (r1.append t4).HonestRecent config honest payloadVote late key vrfSeed :=
+  have honestR4 : (r1.append t4).HonestRecent config honest payloadVote late key vrfSeed signing :=
     honestR1.append honestT4
   have blocksR4 : (r1.append t4).BlocksAt proposals := blocks1.append blocksT4
   obtain ⟨n4, ok4⟩ := nextOf (r1.append t4) honestR4 blocksR4 (by omega)
@@ -604,7 +604,7 @@ theorem plausible_liveness_beacon_pq_late
       intro _ _ other contained
       rw [split]
       exact (Run.contains_append _ post other).mpr (.inl (.earlier contained step))
-    have honestPre : pre.HonestRecent config honest payloadVote late key vrfSeed :=
+    have honestPre : pre.HonestRecent config honest payloadVote late key vrfSeed signing :=
       fun other contained => honestR4 other (inside contained)
     have blocksPre : pre.BlocksAt proposals :=
       fun other contained => blocksR4 other (inside contained)
