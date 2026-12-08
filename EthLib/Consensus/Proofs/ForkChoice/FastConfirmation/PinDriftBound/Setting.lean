@@ -3200,6 +3200,25 @@ def countedBalance (v : ValidatorIndex) : ℕ :=
 def pulledBalance (v : ValidatorIndex) : ℕ :=
   balanceAt pulled v.toNat
 
+/-- The balance at R that the scheduled-exit charge reads for a key whose exit R reads.
+
+From Electra it is the key's balance at R.
+
+Before Electra a block deposit can top the key up on another branch.
+
+So it is the larger of its balance and its cap. -/
+def exitingBalance (v : ValidatorIndex) : ℕ :=
+  if .pectra ≤ fork then pulledBalance pulled v
+  else max (pulledBalance pulled v) (PinTerms.capAt ⟨fork, pulled⟩ v.toNat)
+
+/-- A key's balance at R is at most what the scheduled-exit charge reads for it. -/
+theorem pulledBalance_le_exitingBalance (v : ValidatorIndex) :
+    pulledBalance pulled v ≤ exitingBalance pulled v := by
+  unfold exitingBalance
+  split
+  · exact le_rfl
+  · exact le_max_left _ _
+
 /-- The fall from R to C of the keys of `V` active at C. -/
 def voterFallCost : ℤ := ∑ v ∈ costKeys pulled counted,
   if v ∈ V ∧ v ∈ countedActiveVoters counted then

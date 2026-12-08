@@ -2408,7 +2408,6 @@ open DirectSafety.Apriori DirectSafety.Apriori.Internal in
 
 The key's stake is its credits on C's branch. -/
 theorem created_key_ceiling (h : Setting config checks g split fin pulled anc counted V)
-    (electra : .pectra ≤ fork)
     (tail : Run config checks ⟨fork, split⟩ ⟨fork, pulled⟩)
     {events : List (BalanceEvent preset)}
     (fromFin : Run config checks ⟨fork, fin⟩ ⟨fork, split⟩)
@@ -2445,7 +2444,7 @@ theorem created_key_ceiling (h : Setting config checks g split fin pulled anc co
   --
   -- Its flows hold the credits, and the key's gain over the depth of the window is the flow gain.
   classical
-  obtain ⟨z, pre, post, -, positive, -, bound⟩ := Internal.created_ceiling h electra tailC highC
+  obtain ⟨z, pre, post, -, positive, -, bound⟩ := Internal.created_ceiling h tailC highC
       endEpochC
       replayedC
     activated absent (pinTerms config pulled anc fin).perIncrement rfl key
@@ -2522,7 +2521,6 @@ private theorem created_late (h : Setting config checks g split fin pulled anc c
 
 The replays are read at R's epoch. -/
 private theorem key_core_created (h : Setting config checks g split fin pulled anc counted V)
-    (electra : .pectra ≤ fork)
     (tail : Run config checks ⟨fork, split⟩ ⟨fork, pulled⟩)
     {events : List (BalanceEvent preset)}
     (replayed : tail.balanceEvents (getCurrentEpoch pulled).toNat = .ok events)
@@ -2543,12 +2541,12 @@ private theorem key_core_created (h : Setting config checks g split fin pulled a
   classical
   by_cases absent : split.validators.data.size ≤ v.toNat
   · have activated := Internal.activated_of_quorum h.countedIndexable voter
-    have core := Internal.created_key_ceiling (events := events) (eventsF := eventsF) h electra
+    have core := Internal.created_key_ceiling (events := events) (eventsF := eventsF) h
         tail fromFin
         tailC
       highC endEpochC replayedC activated absent
       (Internal.key_of_kept h v.toNat _ (Nat.min_le_left _ _) kept) (Or.inl kept)
-      (Internal.created_band h electra fromFin (getCurrentEpoch pulled).toNat (Nat.le_succ _)
+      (Internal.created_band h fromFin (getCurrentEpoch pulled).toNat (Nat.le_succ _)
           replayedF
           tailC highC
         endEpochC replayedC activated absent)
@@ -2749,7 +2747,6 @@ A key of R's registry rises from R to C by at most its rise term.
 
 It also rises by credits and rounding allowances not included in the rise bound. -/
 theorem key_core (h : Setting config checks g split fin pulled anc counted V)
-    (electra : .pectra ≤ fork)
     (tail : Run config checks ⟨fork, split⟩ ⟨fork, pulled⟩) (high : ℕ)
     (endEpoch : (getCurrentEpoch pulled).toNat ≤ high + 1)
     {events : List (BalanceEvent preset)} (replayed : tail.balanceEvents high = .ok events)
@@ -2782,14 +2779,13 @@ theorem key_core (h : Setting config checks g split fin pulled anc counted V)
         (Internal.voter_late h fromFin v voter) Run.nil fromFin (Run.nil_append fromFin)
             inFin
         (start v.toNat).1 (.inl (start v.toNat).2) kept
-    · exact key_core_created h electra tail replayed' fromFin replayedF' tailC highC endEpochC
+    · exact key_core_created h tail replayed' fromFin replayedF' tailC highC endEpochC
         replayedC
         v voter (Nat.le_of_not_lt inFin) kept
   · exact key_core_headroom h tail fromFin tailC highC v kept
 
 /-- The rise of the other keys, which are active in both. -/
 theorem stayingRiseCost_le (h : Setting config checks g split fin pulled anc counted V)
-    (electra : .pectra ≤ fork)
     (tail : Run config checks ⟨fork, split⟩ ⟨fork, pulled⟩) (high : ℕ)
     (endEpoch : (getCurrentEpoch pulled).toNat ≤ high + 1)
     {events : List (BalanceEvent preset)} (replayed : tail.balanceEvents high = .ok events)
@@ -2824,7 +2820,7 @@ theorem stayingRiseCost_le (h : Setting config checks g split fin pulled anc cou
     intro v member
     have active : v ∈ pulledActiveVoters pulled := (Finset.mem_filter.mp member).2.1
     obtain ⟨w, found, -⟩ := Internal.active_of_activeVoters h.pulledIndexable (s := pulled) active
-    have core := Internal.key_core h electra tail high endEpoch replayed fromFin replayedF tailC
+    have core := Internal.key_core h tail high endEpoch replayed fromFin replayedF tailC
         highC
         endEpochC
       replayedC v.toNat (Array.getElem?_eq_some_iff.mp found).1

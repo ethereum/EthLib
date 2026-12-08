@@ -5103,6 +5103,8 @@ The pin drift's sums of those credits against the reserve's consolidation charge
 The pin drift's balance floors of a key by its debits and one slashing penalty, on R's run and on C's, hold at every fork of the setting too: they read the slashing quotient of the setting's fork, which is at least the guard's, and a run of the setting stays at one fork, so it records no crossing event.
 The floor of a key charged an exit (`existing_low_explicit`) still takes Electra, since it reads the charge as the key's effective balance.
 A key of `V` that left C's active set with a charge on C's run is bounded at every fork of the setting: from Electra by its floor at the charge, and before Electra by the charge's price, the cap, which bounds its effective balance at R.
+A previous-only key with no departure charge on C's run is bounded at every fork of the setting: before Electra a block deposit can top it up, so it is read at its cap, which the reserve's scheduled-exit charge already holds for every key whose exit R reads.
+A key created on C's branch is bounded by its credits and their gains at every fork of the setting, block deposits included before Electra, so the staying and joined keys' bounds hold at every fork too.
 R's credits to the voters since the split, counted against the branch budget, hold at every fork of the setting: their rounding bands read the reserve's deposit recipients per epoch, which the budget itself holds.
 `topUpC_sum_le_window_pre` bounds the cut deposits of a run before Electra by `MAX_DEPOSITS` times `MAX_EFFECTIVE_BALANCE` for each slot of its epochs.
 For C's run from the split to the counted state, and for a run from the finalized state to the pulled or counted state, those epochs are at most `depthFin`, so each such bound fits the reserve's deposit budget on its own.
@@ -5115,7 +5117,7 @@ A key that is not yet activated at the finalized state and activates on C's run 
 The reserve also charges each key whose exit the call reads, or that exits and can be slashed, at least its cap, since a deposit can top it up on another branch.
 Before Electra the window's count churn bounds the departure charges of C's run, so it pays one cap for each, and the keys that C's run charges are at most the queue budget over the minimum counted charge, at every fork of the setting.
 No theorem yet shows that these charges bound the drift before Electra.
-The bound of each charged key by its price holds at every fork of the setting, but the lemmas that sum these bounds over the previous-only keys and the keys that C slashes still take Electra as a premise for their other steps.
+The bound of each charged key by its price holds at every fork of the setting, and so does their sum over the previous-only keys; the sum over the keys that C slashes (`budget_whistle_of`) still takes Electra as a premise for its other steps.
 The run needs the justified epoch before the next fork.
 The theorem derives it from `HonestStoreEpochsBounded` and the premise that the horizon precedes the next fork, which the walk's endpoints already take, since a justified epoch is at most its store's epoch.
 So `MemberObligations` includes `RunDriftReserve` for the member's source in place of the drift bound.

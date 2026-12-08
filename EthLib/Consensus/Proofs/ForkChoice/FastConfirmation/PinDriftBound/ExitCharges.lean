@@ -2269,21 +2269,25 @@ theorem pendingR_eq (config : Config) (pulled anc fin : BeaconState preset fork)
               ((parameters preset fork).WHISTLEBLOWER_REWARD_QUOTIENT.toNat - 1)) /
               (parameters preset fork).WHISTLEBLOWER_REWARD_QUOTIENT.toNat)) := rfl
 
-/-- The scheduled-exit charge covers the effective balance of keys marked as exiting. -/
+/-- The scheduled-exit charge covers what it reads for the keys marked as exiting.
+
+Before Electra it reads each at the larger of its effective balance and its cap. -/
 private theorem sum_le_exiting (config : Config)
     (state ancestor finalizedState : BeaconState preset fork) (S : Finset ValidatorIndex)
     (member : ∀ v ∈ S, (pinTerms config state ancestor finalizedState).exitingB v.toNat = true) :
-    ∑ v ∈ S, balanceAt state v.toNat ≤ (pinTerms config state ancestor finalizedState).exiting := by
-  dsimp only [pinTerms]
-  -- Before Electra the charge is the larger of each key's effective balance and its cap.
-  refine le_trans ?_ (show _ ≤ ite _ _ _ from by
-    split
-    · exact le_rfl
-    · exact Finset.sum_le_sum fun i _ => le_max_left _ _)
-  refine voters_sum_le (fun i => balanceAt state i) fun v hv => ?_
-  have mark := of_decide_eq_true (member v hv)
-  obtain ⟨w, found⟩ := Internal.validator_of_flag (state := state) (Or.inr mark.2.2)
-  exact Internal.mem_positions_filter config state ancestor finalizedState found (member v hv)
+    ∑ v ∈ S, exitingBalance state v ≤ (pinTerms config state ancestor finalizedState).exiting := by
+  have inside : ∀ v ∈ S, v.toNat ∈ (pinTerms config state ancestor finalizedState).positions.filter
+      fun i => (pinTerms config state ancestor finalizedState).exitingB i = true := fun v hv => by
+    have mark := of_decide_eq_true (member v hv)
+    obtain ⟨w, found⟩ := Internal.validator_of_flag (state := state) (Or.inr mark.2.2)
+    exact Internal.mem_positions_filter config state ancestor finalizedState found (member v hv)
+  unfold exitingBalance pulledBalance
+  dsimp only [pinTerms] at inside ⊢
+  by_cases electra : .pectra ≤ fork
+  · simp only [electra, ↓reduceIte]
+    exact voters_sum_le (fun i => balanceAt state i) inside
+  · simp only [electra, ↓reduceIte]
+    exact voters_sum_le (fun i => max (balanceAt state i) (PinTerms.capAt ⟨fork, state⟩ i)) inside
 
 /-- The exit budget adds two bands for each scheduled exit and each key the queues can exit. -/
 private theorem exitingBands_eq (config : Config)
@@ -2514,17 +2518,22 @@ theorem previousOnlyKeys_exiting_of_not_charged
 
 /-- The scheduled-exit budget covers the stake of keys whose exits R can see.
 
-The sum over previous-only keys takes only those without a departure charge on C's run. -/
+The sum over previous-only keys takes only those without a departure charge on C's run.
+
+It reads them as the charge does, at least at their cap before Electra. -/
 theorem budget_exiting (h : Setting config checks g split fin pulled anc counted V)
     (tailC : Run config checks ⟨fork, split⟩ ⟨fork, counted⟩) :
     (∑ v ∈ (countedInactiveVoters counted V) with
         (pinTerms config pulled anc fin).exitingB v.toNat = true,
       pulledBalance pulled v) +
       (∑ v ∈ (previousOnlyKeys counted V) with ¬ ∃ c ∈ tailC.departureCharges, c.index = v.toNat,
-        pulledBalance pulled v) +
+        exitingBalance pulled v) +
       (∑ v ∈ (joinedKeys pulled counted) with
           (pinTerms config pulled anc fin).exitingB v.toNat = true,
         pulledBalance pulled v) ≤ (pinTerms config pulled anc fin).exiting := by
+  refine le_trans (Nat.add_le_add (Nat.add_le_add_right (Finset.sum_le_sum fun v _ =>
+    pulledBalance_le_exitingBalance pulled v) _) (Finset.sum_le_sum fun v _ =>
+      pulledBalance_le_exitingBalance pulled v)) ?_
   have apartVK5 : Disjoint (countedInactiveVoters counted V) (previousOnlyKeys counted V) := by
     rw [Finset.disjoint_left]
     intro v inV inK5
