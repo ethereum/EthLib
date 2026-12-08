@@ -269,12 +269,8 @@ theorem unslashed_of_honestRun {x w : ForkedBeaconState preset} {honest : Finset
     {i : ValidatorIndex} {epoch : Epoch}
     (active : i ∈ getActiveValidatorIndices w.state epoch)
     (unslashed : (x.state.validators.data[i.toNat]?).map (·.slashed) = some false) :
-    (w.state.validators.data[i.toNat]?).map (·.slashed) = some false := by
-  refine unslashed_of_builtRun (run := run) (fun step member => ?_) active unslashed
-  have honestStep := honestRun step member
-  cases step with
-  | slot _ => trivial
-  | block _ signed _ _ => exact ⟨_, _, honestStep.2.1⟩
+    (w.state.validators.data[i.toNat]?).map (·.slashed) = some false :=
+  unslashed_of_builtRun honestRun.built active unslashed
 
 /-! ## The justification test at the end of an epoch -/
 

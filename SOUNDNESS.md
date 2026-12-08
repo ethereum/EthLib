@@ -88,13 +88,13 @@ The report itself also prints the number of rules at each fork.
 <!-- generated: proof-coverage -->
 | Fork | Rules touched | Rules characterized |
 |------|------|------|
-| phase0 | 1474 | 15 |
-| altair | 1493 | 15 |
-| bellatrix | 1504 | 15 |
-| shapella | 1514 | 15 |
-| dencun | 1528 | 15 |
-| pectra | 1553 | 15 |
-| fusaka | 1558 | 15 |
+| phase0 | 1475 | 15 |
+| altair | 1494 | 15 |
+| bellatrix | 1505 | 15 |
+| shapella | 1515 | 15 |
+| dencun | 1529 | 15 |
+| pectra | 1554 | 15 |
+| fusaka | 1559 | 15 |
 | glamsterdam | 1680 | 17 |
 | hegota | 1674 | 17 |
 <!-- end generated -->
@@ -6394,6 +6394,15 @@ It reads only the committees, their count and the attester domain, which the ste
 A block holds at most 128 attestations before Electra and 8 from Electra on mainnet; which honest blocks carry which attestations is left to the assembled theorem.
 Satisfiability of the state hypotheses on a run from genesis is also left to the assembled theorem.
 
+`processExecutionPayloadBid_exists_ok_of_xmssSign` (`Consensus/Proofs/HonestBlockInput.lean`) runs the bid of an external builder from PQ, whose index is not that of a self-built bid.
+The builder signs the bid with its leanXMSS key at a chosen leaf, from a state with the same genesis validators root, and the run's leanXMSS verifier must accept the signatures of that key at that leaf for every root.
+That is an assumption on the scheme and on the key pair, not a theorem.
+The builder must be active, of the payload builder version, and able to cover the value of the bid.
+The bid must be for the slot of the state, after genesis, and match the state on its parent hash, parent root, RANDAO mix and blob limit, and its block hash must differ from its parent hash.
+The fork version of the state must be the one scheduled for the epoch of the bid, and the epoch must have at least one slot.
+The state after the bid then keeps what the attestations of a block read: a bid with a value records a pending payment of weight zero, so no pending payment gains weight.
+No honest block carries such a bid yet, since an honest block is self-built; joining the two is left to the assembled theorem.
+
 `exists_epochContinuation` (`Consensus/Proofs/LivenessContinuation.lean`) builds the continuation of one epoch, from Altair.
 Its run starts at the first slot of the epoch and walks it slot by slot to the last slot.
 At a slot of a proposal it applies an honest block, and it takes a slot step after each slot but the last.
@@ -6580,6 +6589,7 @@ The room in 64 bits and the committee sizes of the previous epoch are premises a
 
 `plausible_liveness_beacon_pq_late` (`Consensus/Proofs/PlausibleLivenessPqLate.lean`) is the endpoint with these votes.
 From a state `x` at PQ in an epoch `e` past the first, an honest run with recent votes finalizes an epoch of at least `e + 1`, above the justified epoch at `x`.
+The run ends in `e + 5` or before.
 Its votes are votes of honest validators, and no honest validator becomes slashable.
 The run goes through `e + 1` to `e + 4`; at the ends of `e + 2`, `e + 3` and `e + 4` the test of the previous epoch counts every honest validator, and `advanceSlotAcross_finalizesPreviousPq` finalizes.
 The finalized checkpoint is the current justified checkpoint after the end of `e + 2` or after that of `e + 3`, so the theorem states only its lower bound.

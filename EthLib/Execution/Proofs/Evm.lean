@@ -9,6 +9,7 @@ public import EthLib.Execution.Proofs.Evm.ProtocolVerifiers
 public import EthLib.Execution.Proofs.Evm.Machine.Memory
 public import EthLib.Execution.Proofs.Evm.Reads
 public import EthLib.Execution.Proofs.Evm.FrameAgreement
+public import EthLib.Execution.Proofs.Evm.FrameApproval
 public import EthLib.Execution.Proofs.Evm.ExternalCodeReads
 public import EthLib.Execution.Proofs.Evm.Noninterference
 public import EthLib.Execution.Proofs.Evm.Words
