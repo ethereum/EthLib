@@ -2552,6 +2552,14 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean on the PQ branch, the future cover of the drift bound guards a validator still to activate only while its exit is ahead too ([#5627](https://github.com/ethereum/EthLib/issues/5627)).
+  At PQ a validator can exit before it activates, so keeping the former guard needed the activation order, which fails there.
+  `FutureEffectiveCover` (`Consensus/Proofs/DirectSafety/Apriori/Reserved/Operations.lean`) gains that premise, and `futureCover_mono` reads and gives it.
+  `FutureEffectiveCoverWithStranded` (new) keeps the former guard.
+  `futureEffectiveCover_iff_withStranded` and `Run.futureEffectiveCover_iff_withStranded` (new) show that both agree when every validator activates no later than it exits, so along any run from genesis before PQ.
+  `reservedReplay_epochNext` (`Consensus/Proofs/DirectSafety/Apriori/Reserved/Epoch.lean`) and `reservedReplay_epochNext_lowered` (`Consensus/Proofs/DirectSafety/Apriori/Baseline.lean`) drop their premise that every validator activates no later than it exits.
+  `reservedReplay_epochPrefixDeposits_facts` (`Consensus/Proofs/DirectSafety/Apriori/Reserved/Epoch.lean`) no longer concludes that the epoch prefix keeps that order.
+
 - In Lean on the PQ branch, the funded stake of the drift bound counts a validator still to activate only while its exit is ahead too ([#5627](https://github.com/ethereum/EthLib/issues/5627)).
   At PQ a validator can exit before it activates, and a deposit to it once withdrawn skips the churn, so the former count broke the bound.
   `fundedStake` and `fundingPotential` (`Consensus/Proofs/DirectSafety/IntervalFunding.lean`) and `retainedFundingPotential` (`Consensus/Proofs/DirectSafety/Apriori/Contracts/Producers.lean`) change in this way.

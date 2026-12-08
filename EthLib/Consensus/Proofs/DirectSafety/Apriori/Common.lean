@@ -1023,7 +1023,7 @@ private theorem futureCover_queueConsolidation {x : ForkedBeaconState preset} {f
   obtain ⟨_, slot, _, _, _, _, atSource, others⟩ := queueConsolidation_facts found ok
   have epoch : getCurrentEpoch t = getCurrentEpoch s := by simp only [getCurrentEpoch, slot]
   refine futureCover_mono (u := ⟨fork, s⟩) ?_ (fun _ => Nat.le_refl _) future
-  intro k w read waiting clean notExited
+  intro k w read waiting ahead clean notExited
   by_cases same : k = sourceIndex.toNat
   · -- The source activated by the current epoch, so it is not waiting.
     subst same
@@ -1032,7 +1032,7 @@ private theorem futureCover_queueConsolidation {x : ForkedBeaconState preset} {f
     simp only [epoch] at waiting
     exact absurd active.1 (UInt64.not_le.mpr waiting)
   · have before : s.validators.data[k]? = some w := (others k same) ▸ read
-    refine ⟨w, before, epoch ▸ waiting, clean, notExited, rfl, ?_⟩
+    refine ⟨w, before, epoch ▸ waiting, epoch ▸ ahead, clean, notExited, rfl, ?_⟩
     simp [effectiveAt, read, before]
 
 /-- The reserved replay of one consolidation request of a block.
