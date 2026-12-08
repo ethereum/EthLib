@@ -2362,11 +2362,10 @@ private theorem whist_slack_arith (S Yp Y X0 Wc u SB SU slotsInc B F cu sl e1 e2
 
 The base reads each key of R's registry at its bound, once more for each slashing increment.
 
-It reads each deposited or created key at the largest cap.
+It reads each deposited or created key at the largest cap of the fork.
 
 The reserve includes both the balance at the slashing and the slack in that bound. -/
 private theorem flow_whist (h : Setting config checks g split fin pulled anc counted V)
-    (electra : .pectra ≤ fork)
     (tail : Run config checks ⟨fork, split⟩ ⟨fork, pulled⟩) (high : ℕ)
     (endEpoch : (getCurrentEpoch pulled).toNat ≤ high + 1)
     {events : List (BalanceEvent preset)} (replayed : tail.balanceEvents high = .ok events)
@@ -2417,8 +2416,8 @@ private theorem flow_whist (h : Setting config checks g split fin pulled anc cou
   have hdf : t.depthFin = (getCurrentEpoch pulled).toNat + 2 - (getCurrentEpoch fin).toNat := rfl
   have inc_pos := h.bands.1
   set inc := preset.EFFECTIVE_BALANCE_INCREMENT.toNat with hinc
-  set M := preset.MAX_EFFECTIVE_BALANCE_ELECTRA.toNat with hM
-  set MPD := preset.MAX_PENDING_DEPOSITS_PER_EPOCH.toNat with hMPD
+  set M := drawCap preset fork with hM
+  set MPD := t.depositRecipients with hMPD
   set SCS := preset.SYNC_COMMITTEE_SIZE.toNat with hSCS
   set slots := preset.SLOTS_PER_EPOCH.toNat with hslots
   set P := max 1 preset.EPOCHS_PER_SYNC_COMMITTEE_PERIOD.toNat with hP
@@ -2428,14 +2427,17 @@ private theorem flow_whist (h : Setting config checks g split fin pulled anc cou
   set W := (parameters preset fork).WHISTLEBLOWER_REWARD_QUOTIENT.toNat with hW
   set Sx := ∑ i ∈ t.positions, max (max (max (t.ebUp i) (balanceAt pulled i + t.rise i)) (t.bF i))
     (PinTerms.exitedCap anc pulled i) with hSx
-  -- From Electra, the deposits charged at the cap are the new keys' deposits of the window.
-  set D0 := if .pectra ≤ fork then t.depthFin * MPD * M else
+  -- The deposits charged at the cap are the deposit recipients of the window at the fork's cap.
+  set D0 := if .pectra ≤ fork then t.depthFin * preset.MAX_PENDING_DEPOSITS_PER_EPOCH.toNat *
+      preset.MAX_EFFECTIVE_BALANCE_ELECTRA.toNat else
     t.depthFin * slots * preset.MAX_DEPOSITS.toNat * preset.MAX_EFFECTIVE_BALANCE.toNat with hD0
-  have hD0e : D0 = t.depthFin * MPD * M := by rw [hD0, ite_eq_left electra]
-  have hR : t.depositRecipients = MPD := by
-    rw [ht]
-    exact Internal.depositRecipients_of_electra config pulled anc fin electra
-  rw [hR] at count
+  have hD0e : D0 = t.depthFin * MPD * M := by
+    rw [hD0, hMPD, hM, ht, Internal.depositRecipients_eq]
+    unfold drawCap
+    by_cases electra : .pectra ≤ fork
+    · simp only [electra, ↓reduceIte]
+    · simp only [electra, ↓reduceIte]
+      ring
   set Y := D0 + t.consolidationsX + t.depth * t.proposerCredit +
     t.depthFin * t.syncProposer + t.depth * slots * SCS * env + t.depthFin * slots * SCS * env
     with hY
@@ -2449,7 +2451,6 @@ private theorem flow_whist (h : Setting config checks g split fin pulled anc cou
         env + t.depth * t.syncProposer)) / inc * t.perIncrement *
           (PARTICIPATION_FLAG_WEIGHTS.map (·.toNat)).sum / WEIGHT_DENOMINATOR.toNat :=
     ⟨_, rfl⟩
-  rw [hR] at hX
   set slots' := t.depth * slots + (t.depth / P + 2) * SCS + t.depth * MPD with hslots'
   refine ⟨(t.slashUnits + 1) * (Sx + (11 * Y + 9) / 10 + (slots' + L) * inc + F + t.creditUnits +
     t.syncLeak + e1 + e2) / (W - 2), ?_, fun keys => ?_⟩
@@ -2474,7 +2475,6 @@ private theorem flow_whist (h : Setting config checks g split fin pulled anc cou
     (whist_units h fromFin tail high endEpoch replayed replayedF tailC highC endEpochC
         replayedC _
       subT)
-  rw [hR] at slackT
   have ub : preset.upwardBand * slots' ≤ 2 * (slots' * inc) := by
     have up := h.facts.upward
     have quarter := h.facts.quarterBand
@@ -2504,7 +2504,6 @@ They take a tenth of the keys' credits too.
 
 The bound is scaled by ten, so the tenth is exact. -/
 theorem flow_split_of (h : Setting config checks g split fin pulled anc counted V)
-    (electra : .pectra ≤ fork)
     (tail : Run config checks ⟨fork, split⟩ ⟨fork, pulled⟩) (high : ℕ)
     (endEpoch : (getCurrentEpoch pulled).toNat ≤ high + 1)
     {events : List (BalanceEvent preset)} (replayed : tail.balanceEvents high = .ok events)
@@ -2586,7 +2585,7 @@ theorem flow_split_of (h : Setting config checks g split fin pulled anc counted 
       ∀ keys : Finset ValidatorIndex, ∑ v ∈ keys, (Internal.whistC tailC highC v.toNat +
         (Internal.syncCr eventsC v.toNat + Internal.syncD events v.toNat + Internal.syncD eventsF
           v.toNat)) ≤ B := by
-    obtain ⟨WB, hOther, hWhist⟩ := flow_whist h electra tail high endEpoch replayed fromFin
+    obtain ⟨WB, hOther, hWhist⟩ := flow_whist h tail high endEpoch replayed fromFin
         replayedF tailC
       highC endEpochC replayedC highLeR highLe pre registry registryCharge
     refine ⟨WB + _, hOther, fun keys => ?_⟩
