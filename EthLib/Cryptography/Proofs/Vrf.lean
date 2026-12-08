@@ -8,11 +8,11 @@ import EthLib.Base.Proofs.Bytes
 /-!
 # Proofs: leaf and reveal binding for the post-quantum RANDAO VRF
 
-Each leaf hashes a fixed prefix, a 32-byte secret and an 8-byte little-endian slot index.
+Each leaf hashes an 8-byte ASCII prefix, a 32-byte secret and an 8-byte little-endian slot index.
 
-Two distinct secret-and-index pairs give distinct 48-byte inputs, so equal leaves collide.
+Distinct secret-and-index pairs give distinct 48-byte inputs, so equal leaves expose a collision.
 
-Two distinct child pairs give distinct 64-byte inputs, so equal parent nodes collide.
+Distinct child pairs give distinct 64-byte inputs, so equal parent nodes expose a collision.
 
 Two reveals valid under one root and slot are equal, or expose a leaf or node collision.
 
