@@ -22,7 +22,7 @@ Not yet released.
 - In Lean, plausible liveness of the beacon chain holds from PQ, for blocks that carry votes of the current epoch only (`plausible_liveness_beacon_pq`, `Consensus/Proofs/PlausibleLivenessPq.lean`, [#5627](https://github.com/ethereum/EthLib/issues/5627)).
   A run from a state `x` at PQ by honest steps finalizes the next epoch, and no honest validator becomes slashable.
   The honest stake without any set of at most the missed slots' share of the active validators, plus one each, must cover two thirds and the stake margin with the churns of Gloas; the missed slots are the last `MIN_ATTESTATION_INCLUSION_DELAY_PQ` of each tested epoch.
-  `stateDrift_le_driftWith` bounds the drift of each branch from PQ under three assumptions: no two keys of the run derive one legacy key, the withdrawal delays are ordered (`Config.WithdrawalDelaysOrdered`), and before PQ each consolidation backlog of the run fits the delay for unregistered validators (`Run.ConsolidationBacklogsBounded`).
+  `stateDrift_le_driftWith` bounds the drift of each branch from PQ; beyond the conditions on the preset and the guard, it assumes that no two keys of the run derive one legacy key, the withdrawal delays are ordered (`Config.WithdrawalDelaysOrdered`), and before PQ each consolidation backlog of the run fits the delay for unregistered validators (`Run.ConsolidationBacklogsBounded`).
   `plausible_liveness_beacon_pq_of_share` takes instead a cap on the active balances and room in the honest stake for those committees at the cap; with equal balances at the cap, the same active set over the window and the margin set aside, that is the honest share threshold plus two validators for the rounding.
   `plausible_liveness_beacon_pq_of_quorum` takes the step that carries two thirds, at the states at the end of an epoch only, and a margin with any extra term, in place of the drift assumptions, the guard and the stake margin.
 
@@ -2610,9 +2610,7 @@ Not yet released.
 
 - In Lean on the PQ branch, `plausible_liveness_beacon_pq`, `plausible_liveness_beacon_pq_of_share` (`Consensus/Proofs/PlausibleLivenessPq.lean`) and `plausible_liveness_beacon_pq_late` (`Consensus/Proofs/PlausibleLivenessPqLate.lean`) no longer take the drift premise ([#5627](https://github.com/ethereum/EthLib/issues/5627)).
   `quorum_of_stakeMarginWith` bounds the drift through `stateDrift_le_driftWith`.
-  They take instead `aligned` (`MaxEffectiveBalancesAligned`), `delays` (`Config.WithdrawalDelaysOrdered`) and `backlog` (`Run.ConsolidationBacklogsBounded` of the run to `x`).
-  `fourRoots`, a buffer of block roots of four epochs, replaces `gloasRoots`, which asked for two.
-  `quorum_of_stakeMarginWith_of_drift` stays, with the drift as a premise: `quorum_of_stakeMarginWith` is its case.
+  They take instead `parameters` (`DirectSafety.Parameters`, in place of `apart` and `gloasRoots`), `aligned` (`MaxEffectiveBalancesAligned`), `delays` (`Config.WithdrawalDelaysOrdered`) and `backlog` (`Run.ConsolidationBacklogsBounded` of the run to `x`).
 
 - In Lean on the PQ branch, the a priori drift bound and the quorum it keeps hold for a window at PQ ([#5627](https://github.com/ethereum/EthLib/issues/5627)).
   `stateDrift_le_driftWith`, `stateDrift_le_forkDrift`, `derivedDrift_le_driftWith`, `derivedDrift_le_forkDrift` (`Consensus/Proofs/DirectSafety/AprioriFork.lean`), `quorum_of_stakeMarginWith` and `quorum_of_forkStakeMargin` (`Consensus/Proofs/StakeMovement.lean`) take, in place of `beforePq`, that the branch does not cross into PQ (`within`), that no two keys of the run to `x` derive one legacy key (`keys`), and, from PQ at `x`, `Config.WithdrawalDelaysOrdered` (`delays`) and `Run.ConsolidationBacklogsBounded` (`backlog`).

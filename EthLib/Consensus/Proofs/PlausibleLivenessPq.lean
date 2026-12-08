@@ -458,23 +458,23 @@ The a priori drift bounds each branch of the continuation, under its assumptions
 
 No two keys of the run may derive one legacy key at the upgrade to PQ.
 
-The withdrawal delays are ordered, and before PQ the consolidation backlogs of the run fit them.
+The withdrawal delays are ordered, and before PQ each consolidation backlog of the run to `x` fits
+the delay for unregistered validators.
 
 The committee counts of the configuration must be valid. -/
 theorem plausible_liveness_beacon_pq
     [∀ fork, LawfulSszProjection (BeaconState preset fork)]
     [∀ fork, LawfulSszType (BeaconBlockBody preset fork)]
     [NeZero preset.SYNC_COMMITTEE_SIZE.toNat] (valid : config.CommitteeCountsValid preset)
-    -- The preset orders its caps and meets the bounds of the honest block.
+    -- The preset meets the parameters of accountable safety, orders its caps, and meets the bounds
+    -- of the honest block.
     --
     -- Its largest effective balances are whole numbers of increments.
-    (caps : CapOrder preset) (aligned : MaxEffectiveBalancesAligned preset)
-    (apart : preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
+    (parameters : DirectSafety.Parameters preset) (caps : CapOrder preset)
+    (aligned : MaxEffectiveBalancesAligned preset)
     (periodFits :
       preset.EPOCHS_PER_ETH1_VOTING_PERIOD.toNat * preset.SLOTS_PER_EPOCH.toNat < 2 ^ 64)
     (roots : preset.RootsReachPreviousEpoch)
-    -- The buffer of block roots covers four epochs, as the a priori drift asks.
-    (fourRoots : 4 * preset.SLOTS_PER_EPOCH.toNat ≤ preset.SLOTS_PER_HISTORICAL_ROOT.toNat)
     (increment : preset.EFFECTIVE_BALANCE_INCREMENT ≠ 0)
     (scaled : preset.EFFECTIVE_BALANCE_INCREMENT.toNat * preset.BASE_REWARD_FACTOR.toNat < 2 ^ 64)
     (incrementLe : preset.EFFECTIVE_BALANCE_INCREMENT.toNat ≤ preset.largestEffectiveBalance)
@@ -491,7 +491,7 @@ theorem plausible_liveness_beacon_pq
     (keys : ¬ LegacyKeyCollision shared.legacyKeys)
     -- Assume the delay for unregistered validators is at least the least withdrawal delay.
     (delays : config.WithdrawalDelaysOrdered)
-    -- Assume that before PQ each consolidation backlog of the run fits that delay.
+    -- Assume that before PQ each consolidation backlog of the run to `x` fits that delay.
     --
     -- The states of the run from PQ on meet it vacuously.
     (backlog : shared.ConsolidationBacklogsBounded)
@@ -557,10 +557,10 @@ theorem plausible_liveness_beacon_pq
       x.state.currentJustifiedCheckpoint.epoch < y.state.finalizedCheckpoint.epoch ∧
       ∀ i ∈ honest, ¬SlashableIn (old ∪ run.votes) i := by
   have twoSlots := roots.twoSlots
-  have parameters : DirectSafety.Parameters preset := ⟨by omega, fourRoots, apart⟩
-  refine plausible_liveness_beacon_pq_of_quorum valid apart periodFits roots (by omega) increment
-    scaled incrementLe committeesPositive lookahead shared genesis pq late active unslashed margin
-    safe fresh covered continuation ?_
+  have fourRoots := parameters.roots
+  refine plausible_liveness_beacon_pq_of_quorum valid parameters.lookahead periodFits roots
+    (by omega) increment scaled incrementLe committeesPositive lookahead shared genesis pq late
+    active unslashed margin safe fresh covered continuation ?_
   -- The a priori drift of the run carries two thirds from `x` to each state of the continuation.
   intro w run honestRun blocksRun within _ part inside enough
   obtain ⟨-, activeW⟩ := active_of_run lookahead run (.inr pq) within active
@@ -590,16 +590,15 @@ theorem plausible_liveness_beacon_pq_of_share
     [∀ fork, LawfulSszProjection (BeaconState preset fork)]
     [∀ fork, LawfulSszType (BeaconBlockBody preset fork)]
     [NeZero preset.SYNC_COMMITTEE_SIZE.toNat] (valid : config.CommitteeCountsValid preset)
-    -- The preset orders its caps and meets the bounds of the honest block.
+    -- The preset meets the parameters of accountable safety, orders its caps, and meets the bounds
+    -- of the honest block.
     --
     -- Its largest effective balances are whole numbers of increments.
-    (caps : CapOrder preset) (aligned : MaxEffectiveBalancesAligned preset)
-    (apart : preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
+    (parameters : DirectSafety.Parameters preset) (caps : CapOrder preset)
+    (aligned : MaxEffectiveBalancesAligned preset)
     (periodFits :
       preset.EPOCHS_PER_ETH1_VOTING_PERIOD.toNat * preset.SLOTS_PER_EPOCH.toNat < 2 ^ 64)
     (roots : preset.RootsReachPreviousEpoch)
-    -- The buffer of block roots covers four epochs, as the a priori drift asks.
-    (fourRoots : 4 * preset.SLOTS_PER_EPOCH.toNat ≤ preset.SLOTS_PER_HISTORICAL_ROOT.toNat)
     (increment : preset.EFFECTIVE_BALANCE_INCREMENT ≠ 0)
     (scaled : preset.EFFECTIVE_BALANCE_INCREMENT.toNat * preset.BASE_REWARD_FACTOR.toNat < 2 ^ 64)
     (incrementLe : preset.EFFECTIVE_BALANCE_INCREMENT.toNat ≤ preset.largestEffectiveBalance)
@@ -616,7 +615,7 @@ theorem plausible_liveness_beacon_pq_of_share
     (keys : ¬ LegacyKeyCollision shared.legacyKeys)
     -- Assume the delay for unregistered validators is at least the least withdrawal delay.
     (delays : config.WithdrawalDelaysOrdered)
-    -- Assume that before PQ each consolidation backlog of the run fits that delay.
+    -- Assume that before PQ each consolidation backlog of the run to `x` fits that delay.
     --
     -- The states of the run from PQ on meet it vacuously.
     (backlog : shared.ConsolidationBacklogsBounded)
@@ -686,7 +685,7 @@ theorem plausible_liveness_beacon_pq_of_share
       y.state.finalizedCheckpoint.epoch.toNat = (getCurrentEpoch x.state).toNat + 1 ∧
       x.state.currentJustifiedCheckpoint.epoch < y.state.finalizedCheckpoint.epoch ∧
       ∀ i ∈ honest, ¬SlashableIn (old ∪ run.votes) i :=
-  plausible_liveness_beacon_pq valid caps aligned apart periodFits roots fourRoots increment scaled
+  plausible_liveness_beacon_pq valid parameters caps aligned periodFits roots increment scaled
     incrementLe committeesPositive lookahead shared genesis pq late keys delays backlog guard active
     unslashed (fun epoch low high => margin_without_of_honestStake (capped epoch low high)
       (share epoch low high))

@@ -248,7 +248,6 @@ The test of the previous epoch counts every honest validator, with two thirds of
 private theorem counted_quorumPqLate (valid : config.CommitteeCountsValid preset)
     (parameters : DirectSafety.Parameters preset) (caps : CapOrder preset)
     (aligned : MaxEffectiveBalancesAligned preset) (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
-    (apart : preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
     (lookahead : 4 ≤ preset.MAX_SEED_LOOKAHEAD.toNat)
     {g x z : ForkedBeaconState preset} (shared : Run config checks g x)
     (genesis : Genesis (config := config) (checks := checks) g) (pq : .pq ≤ x.fork)
@@ -297,7 +296,8 @@ private theorem counted_quorumPqLate (valid : config.CommitteeCountsValid preset
     have := congrArg UInt64.toNat equal
     omega
   obtain ⟨room, slot, slotEpoch, committees, committeesOk⟩ :=
-    previousEpoch_of_run apart pq continuation run honestRun blocksRun high (by omega) started
+    previousEpoch_of_run parameters.lookahead pq continuation run honestRun blocksRun high (by omega)
+      started
   have altair : .altair ≤ z.fork :=
     Nat.le_trans (by decide) (Nat.le_trans pq (fork_le_of_chainSteps run.chainSteps))
   refine ⟨targetIndices_previous_of_gathered valid altair last started room gathered
@@ -325,23 +325,23 @@ The a priori drift bounds each branch of the continuation, under its assumptions
 
 No two keys of the run may derive one legacy key at the upgrade to PQ.
 
-The withdrawal delays are ordered, and before PQ the consolidation backlogs of the run fit them.
+The withdrawal delays are ordered, and before PQ each consolidation backlog of the run to `x` fits
+the delay for unregistered validators.
 
 The committee counts of the configuration must be valid. -/
 theorem plausible_liveness_beacon_pq_late
     [∀ fork, LawfulSszProjection (BeaconState preset fork)]
     [∀ fork, LawfulSszType (BeaconBlockBody preset fork)]
     [NeZero preset.SYNC_COMMITTEE_SIZE.toNat] (valid : config.CommitteeCountsValid preset)
-    -- The preset orders its caps and meets the bounds of the honest block.
+    -- The preset meets the parameters of accountable safety, orders its caps, and meets the bounds
+    -- of the honest block.
     --
     -- Its largest effective balances are whole numbers of increments.
-    (caps : CapOrder preset) (aligned : MaxEffectiveBalancesAligned preset)
-    (apart : preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
+    (parameters : DirectSafety.Parameters preset) (caps : CapOrder preset)
+    (aligned : MaxEffectiveBalancesAligned preset)
     (periodFits :
       preset.EPOCHS_PER_ETH1_VOTING_PERIOD.toNat * preset.SLOTS_PER_EPOCH.toNat < 2 ^ 64)
     (roots : preset.RootsReachPreviousEpoch)
-    -- The buffer of block roots covers four epochs, as the a priori drift asks.
-    (fourRoots : 4 * preset.SLOTS_PER_EPOCH.toNat ≤ preset.SLOTS_PER_HISTORICAL_ROOT.toNat)
     (increment : preset.EFFECTIVE_BALANCE_INCREMENT ≠ 0)
     (scaled : preset.EFFECTIVE_BALANCE_INCREMENT.toNat * preset.BASE_REWARD_FACTOR.toNat < 2 ^ 64)
     (incrementLe : preset.EFFECTIVE_BALANCE_INCREMENT.toNat ≤ preset.largestEffectiveBalance)
@@ -360,7 +360,7 @@ theorem plausible_liveness_beacon_pq_late
     (keys : ¬ LegacyKeyCollision shared.legacyKeys)
     -- Assume the delay for unregistered validators is at least the least withdrawal delay.
     (delays : config.WithdrawalDelaysOrdered)
-    -- Assume that before PQ each consolidation backlog of the run fits that delay.
+    -- Assume that before PQ each consolidation backlog of the run to `x` fits that delay.
     --
     -- The states of the run from PQ on meet it vacuously.
     (backlog : shared.ConsolidationBacklogsBounded)
@@ -438,9 +438,10 @@ theorem plausible_liveness_beacon_pq_late
       ∀ i ∈ honest, ¬SlashableIn (old ∪ run.votes) i := by
   have twoSlots := roots.twoSlots
   have positive : 0 < preset.SLOTS_PER_EPOCH.toNat := by omega
+  have apart := parameters.lookahead
+  have fourRoots := parameters.roots
   have gloasRoots : 2 * preset.SLOTS_PER_EPOCH.toNat ≤ preset.SLOTS_PER_HISTORICAL_ROOT.toNat := by
     omega
-  have parameters : DirectSafety.Parameters preset := ⟨by omega, fourRoots, apart⟩
   have invariantX := Run.invariant (Genesis.invariant genesis) shared
   -- The slot step out of each state of the continuation stays in the fork of `x`.
   have nextOf : ∀ {z : BeaconState preset x.fork} (run : Run config checks x ⟨x.fork, z⟩),
@@ -543,17 +544,17 @@ theorem plausible_liveness_beacon_pq_late
   have blocksR4 : (r1.append t4).BlocksAt proposals := blocks1.append blocksT4
   obtain ⟨n4, ok4⟩ := nextOf (r1.append t4) honestR4 blocksR4 (by omega)
   -- At the ends of `e + 2`, `e + 3` and `e + 4` honest validators justify the previous epoch.
-  obtain ⟨counted2, quorum2⟩ := counted_quorumPqLate valid parameters caps aligned twoSlots apart
+  obtain ⟨counted2, quorum2⟩ := counted_quorumPqLate valid parameters caps aligned twoSlots
     lookahead shared genesis pq keys delays backlog guard active unslashed margin continuation
     (r1.append t2) (honestR1.append honestT2)
     (blocks1.append blocksT2) (by dsimp only; omega) (by dsimp only; omega) lastZ2
     previousGatheredZ2
-  obtain ⟨counted3, quorum3⟩ := counted_quorumPqLate valid parameters caps aligned twoSlots apart
+  obtain ⟨counted3, quorum3⟩ := counted_quorumPqLate valid parameters caps aligned twoSlots
     lookahead shared genesis pq keys delays backlog guard active unslashed margin continuation
     (r1.append t3) (honestR1.append honestT3)
     (blocks1.append blocksT3) (by dsimp only; omega) (by dsimp only; omega) lastZ3
     previousGatheredZ3
-  obtain ⟨counted4, quorum4⟩ := counted_quorumPqLate valid parameters caps aligned twoSlots apart
+  obtain ⟨counted4, quorum4⟩ := counted_quorumPqLate valid parameters caps aligned twoSlots
     lookahead shared genesis pq keys delays backlog guard active unslashed margin continuation
     (r1.append t4) honestR4 blocksR4
     (by dsimp only; omega) (by dsimp only; omega) lastZ4 previousGatheredZ4

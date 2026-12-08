@@ -6566,17 +6566,15 @@ Its hypotheses differ from those of `plausible_liveness_beacon` in these points.
 - Assume that no two keys of the run derive one legacy key at the upgrade to PQ (`LegacyKeyCollision`); such a pair would be a collision of Keccak-256.
 - Assume that the delay for unregistered validators is at least the least withdrawal delay (`Config.WithdrawalDelaysOrdered`).
   Mainnet and minimal meet it (`Config.withdrawalDelaysOrdered_mainnet`, `Config.withdrawalDelaysOrdered_minimal`).
-- Assume that each state of the run from genesis to `x` has a consolidation backlog that fits (`Run.ConsolidationBacklogsBounded`).
+- Assume that each state of the run from genesis to `x` has a consolidation backlog that fits the delay for unregistered validators (`Run.ConsolidationBacklogsBounded`).
   A state from PQ on meets it vacuously, so it is an assumption about the states between Electra and PQ.
   There the earliest consolidation epoch plus the least withdrawal delay must be at most the fork epoch of PQ plus the delay for unregistered validators.
   No theorem derives it: a consolidation queue that is long enough at the upgrade breaks it.
 - The guard of the a priori drift with the churns of Gloas holds at `x` through `e + 2`.
-- The preset meets the parameters of accountable safety, its largest effective balances are whole numbers of increments, and its buffer of block roots covers four epochs.
-The drift of each honest run from `x` up to `e + 2` is no longer a premise.
-`quorum_of_stakeMarginWith` bounds it by the a priori drift with the churns of Gloas, through `stateDrift_le_driftWith`, under the assumptions above and the registry bound of `PqContinuationConditions`.
+The drift of each honest run from `x` up to `e + 2` is derived: `quorum_of_stakeMarginWith` bounds it by the a priori drift with the churns of Gloas, through `stateDrift_le_driftWith`, under the assumptions above and the registry bound of `PqContinuationConditions`.
 `plausible_liveness_beacon_pq_of_quorum` states the same result with the step that carries two thirds as a premise, at the states at the end of an epoch only, in place of the drift assumptions, the guard and the key assumption; its margin takes any extra term in place of the stake margin, without the order of the caps.
 With a delay of two slots, the third-last slot of each tested epoch is covered only by a proposal at its last slot, so the last proposer of both epochs must be honest, as before PQ.
-The named premises left on the drift side are the key assumption, the ordered delays, the backlogs before PQ, and the guard; the honest share enters through the margin.
+The premises left on the drift side are the key assumption, the ordered delays, the backlogs before PQ, the guard, the registry bound of the continuation, and the conditions on the preset that `plausible_liveness_beacon` also takes; the honest share enters through the margin.
 
 `exists_epochContinuationPqLate` (`Consensus/Proofs/LivenessPqLate.lean`) is the epoch continuation from PQ for blocks that also carry late votes.
 Those are the votes of the previous epoch at the slots that a selector `late` takes.
