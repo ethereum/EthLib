@@ -7022,6 +7022,12 @@ They are departures, partial withdrawals, scheduled exits, slack below the effec
 `gainBudget` is stake that can join or grow: `activationBudget`, `creditBudget` and `pendingSourceExcess`.
 From Electra it also includes `roundingBudget` and `dueConsolidationCarry`.
 `creditBudget` is the capped excess at `x`, due consolidation credits, the whistleblower allowance, issuance and consolidation transfers.
+From PQ the window assignment count, which the whistleblower allowance reads, also counts a slashed key that exits before it activates.
+A legacy deposit at PQ creates such a key: it gets its exit at once, and later it can still get an activation epoch.
+It is then slashable from that activation until its withdrawable epoch, although it is never active.
+Slashing it needs a valid signature under its legacy leanXMSS key, which Keccak-256 derives from its BLS key, so no one knows a secret key for it.
+The model does not use that fact and counts the key conservatively, as a window assignment paid by the deposit churn (`windowAssignments_le_budget`).
+The activation ledger charges such a key like any other until it can withdraw, and nothing after, unless it is slashed (`Internal.preKeyCharge`).
 The remaining terms cover the edges of the window.
 They are two adjacent exit epochs, the stake active only at the previous epoch, and the growth room of an exit cohort.
 

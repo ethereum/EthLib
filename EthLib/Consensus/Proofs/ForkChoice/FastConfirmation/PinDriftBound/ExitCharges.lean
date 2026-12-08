@@ -3457,7 +3457,7 @@ theorem slashing_charge (h : Setting config checks g split fin pulled anc counte
   classical
   obtain ⟨shared⟩ := h.toFin
   refine slashing_credits_le (shared.append fromFin) tailC h.genesis h.caps.compounding
-    highC endEpochC (Internal.Setting.beforePq h) _ _ ?_ replayedC
+    highC endEpochC (.inl (Internal.Setting.beforePq h)) _ _ ?_ replayedC
   intro a b step member i inside flag
   obtain ⟨pre, post, -, -⟩ :=
     DirectSafety.Apriori.Internal.Run.contains_step_split_epoch member

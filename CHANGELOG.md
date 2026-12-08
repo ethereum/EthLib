@@ -2603,6 +2603,14 @@ Not yet released.
 
 - In Lean on the PQ branch, `plausible_liveness_beacon_pq_late` (`Consensus/Proofs/PlausibleLivenessPqLate.lean`) also states that its run ends in `e + 5` or before, as a new conjunct before the one on slashing ([#5627](https://github.com/ethereum/EthLib/issues/5627)).
 - In Lean on the PQ branch, `Run.Honest`, `Run.BlocksAt` and `Run.HonestRecent` are abbreviations of `Run.Meets` of their step property, with the same meaning ([#5627](https://github.com/ethereum/EthLib/issues/5627)).
+- In Lean on the PQ branch, the slashing count and the window assignment budget hold at PQ, and the activation ledger charges a validator that exits before it activates until it can withdraw ([#5627](https://github.com/ethereum/EthLib/issues/5627)).
+  The whistleblower allowance itself still asks that the window end before PQ; a later change extends it.
+  `preKeyCharge` (`Consensus/Proofs/Transition/ValidatorStep.lean`) charges nothing only to a validator that exits before it activates, is not slashed and can withdraw at the current epoch (`StrandedWithdrawable`); before, it charged nothing to every validator that exits before it activates.
+  A legacy deposit at PQ makes such a validator, which can still get an activation epoch and be slashed before it can withdraw.
+  `UnassignedEligibleBalance` states that every unassigned validator is unslashed, and keeps the funding and eligibility facts for each one without an exit or not yet withdrawable.
+  `Run.unassigned_assignment_resources(_of_pending_law)`, `windowAssignments_le_budget` and `Run.windowAssignments_ordered_eq` count at the end the assignments that activate no later than they exit or are slashed, and `newly_slashed_count_le` bounds the newly slashed keys by those.
+  `windowAssignments_le_budget` takes `keys : ¬ LegacyKeyCollision` of the shared run in place of the premise that the window starts before PQ.
+  `slashing_credits_le` (`Apriori/Whistleblower.lean`) takes `PqUncrossed` of the ends of the run in place of the premise that it ends before PQ.
 - In Lean on the PQ branch, the departure sites and the partial withdrawal funding hold at PQ, where the parent payload also runs the voluntary exit requests, and the credit bounds of an epoch read the totals of a PQ block from a premise ([#5627](https://github.com/ethereum/EthLib/issues/5627)).
   The exit calls of a parent payload at PQ are those of the withdrawal requests and then those of the voluntary exit requests, in queue order.
   In `Consensus/Proofs/Transition/DepartureQueue/Window.lean`, `departure_charges_le_window_electra_cap`, `queueCarry_le_of_tail` and `departure_charges_le_window_from_cap` take `PqUncrossed` of the ends of the run in place of the premise that it ends before PQ.
