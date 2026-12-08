@@ -483,30 +483,28 @@ theorem ptcRoom_presets {size : Nat} (few : size ≤ 2 ^ 40) :
   rw [mainPtc, mainCommittees, mainSlots, miniPtc, miniCommittees, miniSlots]
   omega
 
-/-- The first window of payload timeliness committees succeeds under bounds.
+/-- The entries of a first window of committees succeed when each slot it draws has its entry.
 
-The upgrade to Gloas computes it.
+The entries of the previous epoch are the empty entry, and need nothing.
 
-The committees of the previous epoch hold only index zero, and need no bound.
-
-The window then covers the current epoch and each epoch of the seed lookahead after it.
-
-Each of these epochs meets the assumptions of the draw. -/
-theorem initializePtcWindow_ok {state : BeaconState preset fork}
-    -- The last epoch drawn plus the length of the history of mixes stays below `2^64`.
-    (seedRoom : (getCurrentEpoch state).toNat + preset.MIN_SEED_LOOKAHEAD.toNat +
-      preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat < 2 ^ 64)
-    -- The seed lookahead is shorter than that history.
-    (lookahead : preset.MIN_SEED_LOOKAHEAD.toNat < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
+The window then covers the current epoch and each epoch of the seed lookahead after it. -/
+theorem committeeWindowEntries_exists_ok {α : Type} {state : BeaconState preset fork}
+    (empty : α) (direct : Slot → Except AccessorError α)
     -- The first slot of the epoch after the last one drawn is at most `2^64`.
     --
     -- So every slot drawn fits in 64 bits.
     (slotRoom : ((getCurrentEpoch state).toNat + preset.MIN_SEED_LOOKAHEAD.toNat + 1) *
       preset.SLOTS_PER_EPOCH.toNat ≤ 2 ^ 64)
     (perEpoch : preset.SLOTS_PER_EPOCH ≠ 0)
-    (drawable : ∀ offset ≤ preset.MIN_SEED_LOOKAHEAD.toNat,
-      PtcDrawable config state (getCurrentEpoch state + offset.toUInt64)) :
-    ∃ window, initializePtcWindow config state = .ok window := by
+    (each : ∀ offset ≤ preset.MIN_SEED_LOOKAHEAD.toNat, ∀ slot,
+      computeEpochAtSlot preset slot = getCurrentEpoch state + offset.toUInt64 →
+        ∃ entry, direct slot = .ok entry) :
+    ∃ entries, (Vector.range ((preset.MIN_SEED_LOOKAHEAD.toNat + 2) *
+        preset.SLOTS_PER_EPOCH.toNat)).mapM (fun position => do
+          if position < preset.SLOTS_PER_EPOCH.toNat then return empty
+          direct (← committeeWindowSlot preset (getCurrentEpoch state)
+            (position - preset.SLOTS_PER_EPOCH.toNat)) : Nat → Except AccessorError α) =
+      .ok entries := by
   have slotsSmall := preset.SLOTS_PER_EPOCH.toNat_lt
   -- An epoch has at least one slot.
   have epochPos : 0 < preset.SLOTS_PER_EPOCH.toNat := by
@@ -517,6 +515,8 @@ theorem initializePtcWindow_ok {state : BeaconState preset fork}
   have slotOk : ∀ rest < (preset.MIN_SEED_LOOKAHEAD.toNat + 1) * preset.SLOTS_PER_EPOCH.toNat,
       ∃ slot, committeeWindowSlot preset (getCurrentEpoch state) rest = .ok slot := by
     intro rest lt
+    have seedRoom : (getCurrentEpoch state).toNat + preset.MIN_SEED_LOOKAHEAD.toNat + 1 ≤ 2 ^ 64 :=
+      Nat.le_trans (Nat.le_mul_of_pos_right _ epochPos) slotRoom
     have quotLe : rest / preset.SLOTS_PER_EPOCH.toNat ≤ preset.MIN_SEED_LOOKAHEAD.toNat :=
       Nat.lt_succ_iff.mp ((Nat.div_lt_iff_lt_mul epochPos).mpr lt)
     have quotNat : (rest / preset.SLOTS_PER_EPOCH.toNat).toUInt64.toNat =
@@ -556,19 +556,17 @@ theorem initializePtcWindow_ok {state : BeaconState preset fork}
     simp only [committeeWindowSlot, liftArith, Base.Uint64.addChecked_of_lt epochFits,
       computeStartSlotAtEpoch, Base.Uint64.mulChecked_of_lt productFits, bind, Except.bind,
       Except.mapError, Base.Uint64.addChecked_of_lt sumFits]
-  rw [initializePtcWindow_eq]
-  have each : ∀ position ∈ (Vector.range ((preset.MIN_SEED_LOOKAHEAD.toNat + 2) *
+  have each' : ∀ position ∈ (Vector.range ((preset.MIN_SEED_LOOKAHEAD.toNat + 2) *
       preset.SLOTS_PER_EPOCH.toNat)).toList, ∃ y,
       (do
-        if position < preset.SLOTS_PER_EPOCH.toNat then return Vector.replicate _ 0
-        computePtc config state (← committeeWindowSlot preset (getCurrentEpoch state)
-          (position - preset.SLOTS_PER_EPOCH.toNat)) :
-        Except AccessorError (PayloadTimelinessCommittee preset fork)) = .ok y := by
+        if position < preset.SLOTS_PER_EPOCH.toNat then return empty
+        direct (← committeeWindowSlot preset (getCurrentEpoch state)
+          (position - preset.SLOTS_PER_EPOCH.toNat)) : Except AccessorError α) = .ok y := by
     intro position member
     have lt : position < (preset.MIN_SEED_LOOKAHEAD.toNat + 2) * preset.SLOTS_PER_EPOCH.toNat :=
       by simpa using member
     by_cases before : position < preset.SLOTS_PER_EPOCH.toNat
-    -- The committees of the previous epoch hold only index zero, and need no bound.
+    -- The entries of the previous epoch are the empty entry.
     · exact ⟨_, by simp only [before, ↓reduceIte]; rfl⟩
     have sizes : (preset.MIN_SEED_LOOKAHEAD.toNat + 2) * preset.SLOTS_PER_EPOCH.toNat =
         (preset.MIN_SEED_LOOKAHEAD.toNat + 1) * preset.SLOTS_PER_EPOCH.toNat +
@@ -580,21 +578,51 @@ theorem initializePtcWindow_ok {state : BeaconState preset fork}
     have quotLe : (position - preset.SLOTS_PER_EPOCH.toNat) / preset.SLOTS_PER_EPOCH.toNat ≤
         preset.MIN_SEED_LOOKAHEAD.toNat :=
       Nat.lt_succ_iff.mp ((Nat.div_lt_iff_lt_mul epochPos).mpr restLt)
-    have quotNat : ((position - preset.SLOTS_PER_EPOCH.toNat) /
-        preset.SLOTS_PER_EPOCH.toNat).toUInt64.toNat =
-        (position - preset.SLOTS_PER_EPOCH.toNat) / preset.SLOTS_PER_EPOCH.toNat := by
-      rw [Nat.toUInt64_eq, UInt64.toNat_ofNat_of_lt' (by
-        have := preset.MIN_SEED_LOOKAHEAD.toNat_lt
-        omega)]
-    have drawn := drawable _ quotLe
-    rw [← epochEq] at drawn
-    obtain ⟨committee, ok⟩ := computePtc_ok drawn.valid (state := state) (slot := slot)
-      (by rw [epochEq, Base.Uint64.toNat_add_of_lt (by rw [quotNat]; omega), quotNat]; omega)
-      lookahead perEpoch drawn.ends drawn.few drawn.committeeRoom
-    exact ⟨committee, by simp only [before, ↓reduceIte, slotEq, bind, Except.bind, ok]⟩
-  choose! out outOk using each
-  refine ⟨_, congrArg (Serialization.Ssz.RootedVector.ofVector <$> ·) (vector_mapM_eq_ok_iff
-    (ys := Vector.ofFn fun i => out i.val) |>.mpr fun i hi => ?_)⟩
-  simpa using outOk i (by simpa using hi)
+    obtain ⟨entry, ok⟩ := each _ quotLe slot epochEq
+    exact ⟨entry, by simp only [before, ↓reduceIte, slotEq, bind, Except.bind, ok]⟩
+  have : Inhabited α := ⟨empty⟩
+  choose! out outOk using each'
+  exact ⟨Vector.ofFn fun i => out i.val, vector_mapM_eq_ok_iff.mpr fun i hi => by
+    simpa using outOk i (by simpa using hi)⟩
+
+/-- The first window of payload timeliness committees succeeds under bounds.
+
+The upgrade to Gloas computes it.
+
+The committees of the previous epoch hold only index zero, and need no bound.
+
+The window then covers the current epoch and each epoch of the seed lookahead after it.
+
+Each of these epochs meets the assumptions of the draw. -/
+theorem initializePtcWindow_ok {state : BeaconState preset fork}
+    -- The last epoch drawn plus the length of the history of mixes stays below `2^64`.
+    (seedRoom : (getCurrentEpoch state).toNat + preset.MIN_SEED_LOOKAHEAD.toNat +
+      preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat < 2 ^ 64)
+    -- The seed lookahead is shorter than that history.
+    (lookahead : preset.MIN_SEED_LOOKAHEAD.toNat < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
+    -- The first slot of the epoch after the last one drawn is at most `2^64`.
+    --
+    -- So every slot drawn fits in 64 bits.
+    (slotRoom : ((getCurrentEpoch state).toNat + preset.MIN_SEED_LOOKAHEAD.toNat + 1) *
+      preset.SLOTS_PER_EPOCH.toNat ≤ 2 ^ 64)
+    (perEpoch : preset.SLOTS_PER_EPOCH ≠ 0)
+    (drawable : ∀ offset ≤ preset.MIN_SEED_LOOKAHEAD.toNat,
+      PtcDrawable config state (getCurrentEpoch state + offset.toUInt64)) :
+    ∃ window, initializePtcWindow config state = .ok window := by
+  obtain ⟨entries, ok⟩ := committeeWindowEntries_exists_ok (state := state)
+    (Vector.replicate _ 0) (computePtc config state) slotRoom perEpoch
+    fun offset le slot epochEq => by
+      have size : UInt64.size = 2 ^ 64 := rfl
+      have offsetNat : offset.toUInt64.toNat = offset := by
+        rw [Nat.toUInt64_eq, UInt64.toNat_ofNat_of_lt' (by
+          have := preset.MIN_SEED_LOOKAHEAD.toNat_lt
+          omega)]
+      have drawn := drawable offset le
+      rw [← epochEq] at drawn
+      exact computePtc_ok drawn.valid (state := state) (slot := slot)
+        (by rw [epochEq, Base.Uint64.toNat_add_of_lt (by rw [offsetNat]; omega), offsetNat]; omega)
+        lookahead perEpoch drawn.ends drawn.few drawn.committeeRoom
+  rw [initializePtcWindow_eq, ok]
+  exact ⟨_, rfl⟩
 
 end EthLib.Consensus

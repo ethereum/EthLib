@@ -117,9 +117,10 @@ theorem processEpoch_total_of_electra {config : Config} {checks : SignatureCheck
     (fit : RewardsFit preset config budget (scoreBound + config.INACTIVITY_SCORE_BIAS.toNat))
     -- The ceiling on the balances after the rewards is below `2^63`.
     (half : preset.rewardsCeiling budget < 2 ^ 63)
-    -- The seed lookahead is shorter than the history of mixes, and a sync committee is not empty.
+    -- The seed lookahead is shorter than the history of mixes.
     (lookahead : preset.MIN_SEED_LOOKAHEAD.toNat < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
-    (members : preset.SYNC_COMMITTEE_SIZE ≠ 0)
+    -- Before PQ, a sync committee is not empty; PQ has no sync committee.
+    (members : fork < .pq → preset.SYNC_COMMITTEE_SIZE ≠ 0)
     -- The step runs at the last slot of an epoch.
     (last : (state.slot.toNat + 1) % preset.SLOTS_PER_EPOCH.toNat = 0)
     -- The slot plus the slots of the history of roots fits in 64 bits.
@@ -206,8 +207,8 @@ theorem processEpoch_total_of_electra {config : Config} {checks : SignatureCheck
     (activationCap : preset.MIN_ACTIVATION_BALANCE ≤ preset.MAX_EFFECTIVE_BALANCE_ELECTRA)
     -- The validators plus the pending deposits number at most `2^40`.
     (few : registryLoad state ≤ 2 ^ 40)
-    -- That number times the size of a sync committee fits in 64 bits.
-    (syncRoom : preset.SYNC_COMMITTEE_SIZE.toNat * registryLoad state < 2 ^ 64)
+    -- Before PQ, that number times the size of a sync committee fits in 64 bits.
+    (syncRoom : fork < .pq → preset.SYNC_COMMITTEE_SIZE.toNat * registryLoad state < 2 ^ 64)
     -- From Gloas, so does that number times the size of a payload committee.
     --
     -- From Gloas, so does `(n + 1) * (c + 1) * SLOTS_PER_EPOCH`, for that number `n`.
@@ -619,7 +620,7 @@ theorem processEpoch_total_of_electra {config : Config} {checks : SignatureCheck
         synced.validators = updated.validators ∧ synced.slot = flagged.slot := by
     by_cases during : .altair ≤ fork ∧ fork < .pq
     · obtain ⟨synced, syncedOk⟩ := processSyncCommitteeUpdates_ok during
-        (by rw [currentEpochFlagged]; omega) lookahead members
+        (by rw [currentEpochFlagged]; omega) lookahead (members during.2)
         (fun boundary => by
           have boundary :
               (getCurrentEpoch state + 1) % preset.EPOCHS_PER_SYNC_COMMITTEE_PERIOD = 0 :=
@@ -635,7 +636,7 @@ theorem processEpoch_total_of_electra {config : Config} {checks : SignatureCheck
             fewFlagged
             (by
               rw [validatorsFlagged]
-              exact Nat.lt_of_le_of_lt (Nat.mul_le_mul_left _ size10) syncRoom))
+              exact Nat.lt_of_le_of_lt (Nat.mul_le_mul_left _ size10) (syncRoom during.2)))
       have validatorsSynced : synced.validators = updated.validators := by
         rw [← validatorsFlagged]
         unfold processSyncCommitteeUpdates at syncedOk
