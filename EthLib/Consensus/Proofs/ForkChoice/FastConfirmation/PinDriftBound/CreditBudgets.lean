@@ -410,7 +410,7 @@ theorem charged_count_of (h : Setting config checks g split fin pulled anc count
     rw [Internal.queueKeys_unfold]
     omega
   obtain ⟨fromFin⟩ := h.fromFin
-  obtain ⟨events, replayed⟩ := (fromFin.append tailC).balanceEvents_ok h.early
+  obtain ⟨events, replayed⟩ := (fromFin.append tailC).balanceEvents_ok_any_fork
     (getCurrentEpoch pulled).toNat
   have big := Internal.card_big_charges_le h tailC S
   set small := S.filter fun v => ¬ (pinTerms config pulled anc fin).exitFloor ≤
@@ -1277,7 +1277,7 @@ theorem debit_keys_le (h : Setting config checks g split fin pulled anc counted 
           max 1 preset.EPOCHS_PER_SYNC_COMMITTEE_PERIOD.toNat + 2)) *
       preset.SYNC_COMMITTEE_SIZE.toNat := by
   classical
-  obtain ⟨eventsC, replayedC⟩ := tailC.balanceEvents_ok h.early high
+  obtain ⟨eventsC, replayedC⟩ := tailC.balanceEvents_ok_any_fork high
   have inj : Function.Injective fun v : ValidatorIndex => v.toNat := fun a b same =>
     UInt64.toNat_inj.mp same
   have union := Internal.seat_union_card h fromFin tail tailC high high replayed replayedF
@@ -1937,8 +1937,8 @@ private theorem slot_idle_step {g m n : ForkedBeaconState preset}
         (Step.slot ok : Step config checks m n) +
       Internal.stepCredit (fun _ => false) (fun s => decide (s = .consolidations)) v
         (Step.slot ok : Step config checks m n) := by
-  obtain ⟨events, replayed⟩ := (Step.slot ok : Step config checks m n).balanceEvents_ok early
-  have base := Internal.step_balance_le (Step.slot ok : Step config checks m n) early v
+  obtain ⟨events, replayed⟩ := (Step.slot ok : Step config checks m n).balanceEvents_ok_any_fork
+  have base := Internal.step_balance_le (Step.slot ok : Step config checks m n) v
   have rewards := Internal.epochRewards_le (Step.slot ok : Step config checks m n) altair early v
     known 0 0 (.inl idle) (.inl idle)
   have rewardsZero : Internal.epochRewards v (Step.slot ok : Step config checks m n) = 0 := by
@@ -2518,12 +2518,11 @@ theorem budget_consolidations_base
   -- The run from the finalized block's state X to C's state has the run from the split as its tail.
   classical
   have shallow := h.shallow
-  have early := h.early
   have finEpoch : (getCurrentEpoch fin).toNat ≤ (getCurrentEpoch split).toNat :=
     UInt64.le_iff_toNat_le.mp (currentEpoch_le_of_chainSteps fromFin.chainSteps)
   have splitPulled : (getCurrentEpoch split).toNat ≤ (getCurrentEpoch pulled).toNat :=
     UInt64.le_iff_toNat_le.mp (Internal.Setting.called h)
-  obtain ⟨eventsFin, replayedFin⟩ := fromFin.balanceEvents_ok early highC
+  obtain ⟨eventsFin, replayedFin⟩ := fromFin.balanceEvents_ok_any_fork highC
   have sameF : eventsFin = eventsF := by
     have splitC := UInt64.le_iff_toNat_le.mp (currentEpoch_le_of_chainSteps tailC.chainSteps)
     simp only at splitC
@@ -3206,9 +3205,9 @@ theorem slash_floor_across (h : Setting config checks g split fin pulled anc cou
               rw [exM] at exactM
               omega
     -- the floor of the run up to the slashed state
-    obtain ⟨evs1, ok1⟩ := (pre'.snoc step).balanceEvents_ok h.early
+    obtain ⟨evs1, ok1⟩ := (pre'.snoc step).balanceEvents_ok_any_fork
       ((getCurrentEpoch mS).toNat - 1)
-    obtain ⟨evs2, ok2⟩ := post.balanceEvents_ok h.early (getCurrentEpoch pulled).toNat
+    obtain ⟨evs2, ok2⟩ := post.balanceEvents_ok_any_fork (getCurrentEpoch pulled).toNat
     have ok1' : (pre'.snoc step).balanceEvents (getCurrentEpoch pulled).toNat = .ok evs1 := by
       rw [balanceEvents_eq_of_endpoint_le (pre'.snoc step)
         (localHigh := (getCurrentEpoch mS).toNat - 1) (by simp only; omega)

@@ -1139,7 +1139,7 @@ theorem block_credit_le_gross {g : ForkedBeaconState preset} {f : Fork}
       Internal.stepCredit (fun s => decide (s = .deposits)) (fun _ => false) i
         (Step.block engine signed due ok) := by
   obtain ⟨events, replayed⟩ := (Step.block engine signed due ok :
-    Step config checks ⟨f, s⟩ ⟨f, t⟩).balanceEvents_ok early
+    Step config checks ⟨f, s⟩ ⟨f, t⟩).balanceEvents_ok_any_fork
   have bounded := step_events_bounded shared genesis (Step.block engine signed due ok) early
     replayed
   have noCons := Internal.blockReplay_noConsolidations early engine s signed.message
@@ -1175,7 +1175,7 @@ theorem block_balance_le_gross {g : ForkedBeaconState preset} {f : Fork}
       Internal.stepCredit (fun s => decide (s = .deposits)) (fun _ => false) i
         (Step.block engine signed due ok) := by
   obtain ⟨events, replayed⟩ := (Step.block engine signed due ok :
-    Step config checks ⟨f, s⟩ ⟨f, t⟩).balanceEvents_ok early
+    Step config checks ⟨f, s⟩ ⟨f, t⟩).balanceEvents_ok_any_fork
   have base := Internal.step_balance_le_events (Step.block engine signed due ok :
     Step config checks ⟨f, s⟩ ⟨f, t⟩) i replayed
   have credit := Internal.block_credit_le_gross (due := due) (ok := ok) shared genesis early i
@@ -1360,9 +1360,9 @@ theorem flip_credits_le_sources {g x s s' y : ForkedBeaconState preset}
   have s'Early : s'.fork < .glamsterdam :=
     Nat.lt_of_le_of_lt (fork_le_of_chainSteps post.chainSteps) early
   have sEarly : s.fork < .glamsterdam := Nat.lt_of_le_of_lt step.chainStep.fork_le s'Early
-  obtain ⟨e1, replayed1⟩ := pre.balanceEvents_ok sEarly high
+  obtain ⟨e1, replayed1⟩ := pre.balanceEvents_ok_any_fork high
   obtain ⟨es, replayedS⟩ := step.balanceEvents_ok s'Early
-  obtain ⟨e2, replayed2⟩ := post.balanceEvents_ok early high
+  obtain ⟨e2, replayed2⟩ := post.balanceEvents_ok_any_fork high
   have snoc : (pre.snoc step).balanceEvents high = .ok (e1 ++ es) := by
     simp [Run.balanceEvents, replayed1, replayedS, inside]
     rfl
@@ -2263,7 +2263,6 @@ So the keys are at most that many for each epoch that the step leaves. -/
 private theorem step_deposit_keys {g : ForkedBeaconState preset}
     (genesis : Genesis config checks g) {x y : ForkedBeaconState preset}
     (shared : Run config checks g x) (step : Step config checks x y)
-    (early : y.fork < .glamsterdam)
     (delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat) :
     ∃ D : Finset ℕ, D.card ≤ preset.MAX_PENDING_DEPOSITS_PER_EPOCH.toNat *
         ((getCurrentEpoch y.state).toNat - (getCurrentEpoch x.state).toNat) ∧
@@ -2284,7 +2283,7 @@ private theorem step_deposit_keys {g : ForkedBeaconState preset}
     omega
   | slot across =>
     obtain ⟨events, eventsOk⟩ :=
-      (Step.slot across : Step config checks x y).balanceEvents_ok early
+      (Step.slot across : Step config checks x y).balanceEvents_ok_any_fork
     -- A slot step credits a key by deposits only if one of its deposit events does.
     have quiet : ∀ i, (∀ e ∈ events, e.source = .deposits → Internal.keyCredit i e = 0) →
         Internal.stepCredit (fun _ => false) (fun s => decide (s = .deposits)) i
@@ -2407,7 +2406,7 @@ theorem credited_piece {g : ForkedBeaconState preset}
         (c := max 1 preset.EPOCHS_PER_SYNC_COMMITTEE_PERIOD.toNat) low
       omega
     obtain ⟨B, D, cardB, cardD, hB, hDep, hS, hP⟩ := ih uEarly uSame
-    obtain ⟨Ds, cardDs, hDs⟩ := step_deposit_keys genesis (shared.append pre) step early delay
+    obtain ⟨Ds, cardDs, hDs⟩ := step_deposit_keys genesis (shared.append pre) step delay
     have cardUnion : (D ∪ Ds).card ≤ preset.MAX_PENDING_DEPOSITS_PER_EPOCH.toNat *
         ((getCurrentEpoch l.state).toNat - (getCurrentEpoch x.state).toNat) := by
       have joined := Nat.mul_le_mul_left preset.MAX_PENDING_DEPOSITS_PER_EPOCH.toNat
@@ -2706,7 +2705,7 @@ theorem credited_pieces_seated {g : ForkedBeaconState preset}
     have vEarly : v.fork < .glamsterdam :=
       Nat.lt_of_le_of_lt (fork_le_of_chainSteps post.chainSteps) early
     obtain ⟨Ds, cardDs, hDs⟩ := step_deposit_keys genesis (shared.append pre) (Step.slot ok)
-      vEarly delay
+      delay
     have stepUp := UInt64.le_iff_toNat_le.mp
       (Step.slot ok : Step config checks m v).chainStep.currentEpoch_le
     have postUp := UInt64.le_iff_toNat_le.mp (currentEpoch_le_of_chainSteps post.chainSteps)
@@ -2768,8 +2767,8 @@ theorem credited_pieces_seated {g : ForkedBeaconState preset}
       · obtain ⟨u, q, p, early', found, same⟩ := hP₂ i later
         exact ⟨u, (pre.snoc (Step.slot ok)).append q, p, early', found, same⟩
     · intro events replayed i pos
-      obtain ⟨e1, ok1⟩ := (pre.snoc (Step.slot ok)).balanceEvents_ok vEarly high
-      obtain ⟨e2, ok2⟩ := post.balanceEvents_ok early high
+      obtain ⟨e1, ok1⟩ := (pre.snoc (Step.slot ok)).balanceEvents_ok_any_fork high
+      obtain ⟨e2, ok2⟩ := post.balanceEvents_ok_any_fork high
       rw [DirectSafety.Apriori.Internal.balanceEvents_append _ _ high ok1 ok2] at replayed
       have joined := Except.ok.inj replayed
       subst joined
@@ -3235,7 +3234,7 @@ theorem credited_keys_le (h : Setting config checks g split fin pulled anc count
           ((getCurrentEpoch x).toNat / max 1 preset.EPOCHS_PER_SYNC_COMMITTEE_PERIOD.toNat -
             (getCurrentEpoch split).toNat / max 1 preset.EPOCHS_PER_SYNC_COMMITTEE_PERIOD.toNat +
               1) := by
-  obtain ⟨events, replayed⟩ := tail.balanceEvents_ok h.early high
+  obtain ⟨events, replayed⟩ := tail.balanceEvents_ok_any_fork high
   exact banded_keys_le h tail high replayed _ fun i member => by
     have pos := (Finset.mem_filter.mp member).2
     omega

@@ -937,7 +937,7 @@ A block step counts the rise of the key's balance across the whole step.
 
 A slot step counts the credits of its events from the sources other than the epoch rewards. -/
 theorem step_balance_le {m n : ForkedBeaconState preset} (step : Step config checks m n)
-    (early : n.fork < .glamsterdam) (i : ℕ) :
+    (i : ℕ) :
     actualBalanceAt n i ≤ actualBalanceAt m i + PinDrift.Internal.epochRewards i step +
       PinDrift.Internal.stepNet i step + PinDrift.Internal.stepCredit (fun _ => false) (fun s =>
         decide (s ≠ .rewards)) i step := by
@@ -946,7 +946,7 @@ theorem step_balance_le {m n : ForkedBeaconState preset} (step : Step config che
     simp only [PinDrift.Internal.epochRewards, PinDrift.Internal.stepNet]
     omega
   | slot oks =>
-    obtain ⟨events, ok⟩ := (Step.slot oks : Step config checks m n).balanceEvents_ok early
+    obtain ⟨events, ok⟩ := (Step.slot oks : Step config checks m n).balanceEvents_ok_any_fork
     have base := PinDrift.Internal.step_balance_le_events (Step.slot oks : Step config checks m n)
       i ok
     simp only [PinDrift.Internal.epochRewards, PinDrift.Internal.stepNet,
@@ -1194,7 +1194,7 @@ theorem Run.effective_floor_pair {x y : ForkedBeaconState preset}
           have rewards := PinDrift.Internal.epochRewards_le step altair early i (Or.inl room) E P
             (.inr envelope)
             (rate step (.last pre step))
-          have stepBound := PinDrift.Internal.step_balance_le step early i
+          have stepBound := PinDrift.Internal.step_balance_le step i
           have mid := ihPre _ atMiddle
           rw [tailEq]
           omega
@@ -2715,8 +2715,8 @@ theorem Run.charge_deposit_credit_zero {a b y : ForkedBeaconState preset}
     ((events.filter (·.source = .deposits)).map (PinDrift.Internal.keyCredit i)).sum = 0 := by
   have bEarly : b.fork < .glamsterdam :=
     Nat.lt_of_le_of_lt (fork_le_of_chainSteps post.chainSteps) early
-  obtain ⟨es, replayedS⟩ := step.balanceEvents_ok bEarly
-  obtain ⟨later, replayedP⟩ := post.balanceEvents_ok early high
+  obtain ⟨es, replayedS⟩ := step.balanceEvents_ok_any_fork
+  obtain ⟨later, replayedP⟩ := post.balanceEvents_ok_any_fork high
   -- The rest of the run credits nothing, from the record at the first step's end.
   --
   -- The invariant crosses the first step.
@@ -3811,12 +3811,11 @@ private theorem Ctx.advance {g x z m p n : ForkedBeaconState preset} {high : ℕ
   have mp := fork_le_of_chainSteps ins.chainSteps
   have pn : p.fork ≤ n.fork := (Step.slot ok).chainStep.fork_le
   have hm : Run config checks x m := hz.append rm
-  have early : n.fork < .glamsterdam := Nat.lt_of_le_of_lt below c.topEarly
   have xm := UInt64.le_iff_toNat_le.mp (currentEpoch_le_of_chainSteps hm.chainSteps)
   have zm := UInt64.le_iff_toNat_le.mp (currentEpoch_le_of_chainSteps rm.chainSteps)
   have xz := UInt64.le_iff_toNat_le.mp (currentEpoch_le_of_chainSteps hz.chainSteps)
   -- the events of the segment
-  obtain ⟨eseg, hseg⟩ := (ins.snoc (Step.slot ok)).balanceEvents_ok early high
+  obtain ⟨eseg, hseg⟩ := (ins.snoc (Step.slot ok)).balanceEvents_ok_any_fork high
   have local_ : (ins.snoc (Step.slot ok)).balanceEvents (getCurrentEpoch m.state).toNat =
       .ok eseg := by
     rw [← balanceEvents_eq_of_endpoint_le (ins.snoc (Step.slot ok)) within (by omega)]
@@ -4085,7 +4084,7 @@ private theorem Ctx.claimAt {g x z y p : ForkedBeaconState preset} {high : ℕ}
   have cmN : (getCurrentEpoch m.state).toNat = (getCurrentEpoch p.state).toNat :=
     congrArg UInt64.toNat cm
   have restEpoch := UInt64.le_iff_toNat_le.mp (currentEpoch_le_of_chainSteps rest.chainSteps)
-  obtain ⟨eins, hins⟩ := ins.balanceEvents_ok pEarly high
+  obtain ⟨eins, hins⟩ := ins.balanceEvents_ok_any_fork high
   have local_ : ins.balanceEvents (getCurrentEpoch m.state).toNat = .ok eins := by
     rw [← balanceEvents_eq_of_endpoint_le (high := high)
       (localHigh := (getCurrentEpoch m.state).toNat) ins (by omega) (by omega)]
@@ -4499,7 +4498,7 @@ theorem Run.new_key_effective_floor {g x y : ForkedBeaconState preset}
   have nY := UInt64.le_iff_toNat_le.mp (currentEpoch_le_of_chainSteps rest0.chainSteps)
   have nEarly : n.fork < .glamsterdam :=
     Nat.lt_of_le_of_lt (fork_le_of_chainSteps rest0.chainSteps) early
-  obtain ⟨Ef, hEf⟩ := (pre0.snoc (Step.slot ok)).balanceEvents_ok nEarly high
+  obtain ⟨Ef, hEf⟩ := (pre0.snoc (Step.slot ok)).balanceEvents_ok_any_fork high
   have floors := c.floors pre (show y.fork ≤ y.fork from Nat.le_refl _) within i v0 found0
     unslashed actNeFar bal0 hystZ exitLate pre0 ok rest0 (by omega) hEf
   -- the debits of the climb are debits of the run

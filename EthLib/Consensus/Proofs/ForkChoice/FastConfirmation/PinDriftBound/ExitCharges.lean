@@ -1730,7 +1730,7 @@ private theorem step_flip_balance {m n : ForkedBeaconState preset} (step : Step 
     (large : preset.MIN_ACTIVATION_BALANCE.toNat < PinTerms.capAt n i) :
     actualBalanceAt n i ≤ preset.MIN_ACTIVATION_BALANCE.toNat +
       Internal.stepCredit (fun _ => true) (fun _ => true) i step := by
-  obtain ⟨events, replayed⟩ := step.balanceEvents_ok early
+  obtain ⟨events, replayed⟩ := step.balanceEvents_ok_any_fork
   have base := Internal.step_balance_le_events step i replayed
   have credit : Internal.stepCredit (fun _ => true) (fun _ => true) i step =
       (events.map (Internal.keyCredit i)).sum := by
@@ -1785,7 +1785,7 @@ theorem step_flip_min {m n : ForkedBeaconState preset} (step : Step config check
     (large : preset.MIN_ACTIVATION_BALANCE.toNat < PinTerms.capAt n i) :
     actualBalanceAt n i ≤ min (actualBalanceAt m i) preset.MIN_ACTIVATION_BALANCE.toNat +
       Internal.stepCredit (fun _ => true) (fun _ => true) i step := by
-  obtain ⟨events, replayed⟩ := step.balanceEvents_ok early
+  obtain ⟨events, replayed⟩ := step.balanceEvents_ok_any_fork
   have base := Internal.step_balance_le_events step i replayed
   have credit : Internal.stepCredit (fun _ => true) (fun _ => true) i step =
       (events.map (Internal.keyCredit i)).sum := by
@@ -1798,9 +1798,9 @@ theorem step_flip_min {m n : ForkedBeaconState preset} (step : Step config check
 
 It is a block step, and a block keeps the slot.
 
-The step starts at or after Electra and ends before Gloas. -/
+The step starts at or after Electra. -/
 theorem step_flip_epoch {m n : ForkedBeaconState preset} (step : Step config checks m n)
-    (early : n.fork < .glamsterdam) (electra : .pectra ≤ m.fork)
+    (electra : .pectra ≤ m.fork)
     (i : ℕ) (inside : i < m.state.validators.data.size)
     (flat : ¬preset.MIN_ACTIVATION_BALANCE.toNat < PinTerms.capAt m i)
     (large : preset.MIN_ACTIVATION_BALANCE.toNat < PinTerms.capAt n i) :
@@ -1848,7 +1848,7 @@ theorem Run.flip_split {x y : ForkedBeaconState preset} (tail : Run config check
     Nat.lt_of_le_of_lt (fork_le_of_chainSteps post.chainSteps) early
   exact ⟨m, n, pre, step, post, split.symm, Nat.le_of_not_lt before, after,
     step_flip_min step earlyN electraM (Run.invariant invariant pre).balancesMatch i before after,
-    fun inside => Internal.step_flip_epoch step earlyN electraM i
+    fun inside => Internal.step_flip_epoch step electraM i
       (Nat.lt_of_lt_of_le inside (registryGrows_of_chainSteps pre.chainSteps)) before after⟩
 
 /-- The penalty rate of a rewards pass at a state of a run from the finalized state is bounded.
@@ -2631,7 +2631,7 @@ private theorem exitRate_le {fork' : Fork} {s : BeaconState preset fork'}
     (band : ∀ t : Gwei, getTotalActiveBalance s = .ok t → t.toNat ≤ wide)
     (computed : exitChurnLimit config s = .ok rate) :
     rate.toNat ≤ Apriori.activationExitChurn preset config wide := by
-  obtain ⟨total, read⟩ := DirectSafety.exitChurnLimit_total early computed
+  obtain ⟨total, read⟩ := DirectSafety.exitChurnLimit_total_any_fork computed
   exact (Apriori.Internal.exit_rate_le_churn early read computed).trans
     (Apriori.Internal.exit_churn_mono (band total read))
 
@@ -2897,7 +2897,7 @@ private theorem charges_le_queueWindow (h : Setting config checks g split fin pu
       getConsolidationChurnLimit config site.state = .ok rate →
         rate.toNat ≤ Apriori.consolidationChurn preset config (PinTerms.wide pulled) := by
     intro site member _ rate computed
-    obtain ⟨u, w, step, contained, _, same⟩ := consolidationSite_rate tailC h.early site member
+    obtain ⟨u, w, step, contained, _, same⟩ := consolidationSite_rate_any_fork tailC site member
     obtain ⟨pre, post, _, uEarly, uEpoch⟩ :=
       DirectSafety.Apriori.Internal.Run.contains_step_facts contained h.early
     have uEpoch' : (getCurrentEpoch u.state).toNat ≤ (getCurrentEpoch counted).toNat := uEpoch
@@ -2907,7 +2907,7 @@ private theorem charges_le_queueWindow (h : Setting config checks g split fin pu
       getConsolidationChurnLimit config site.state = .ok rate →
         rate.toNat ≤ Apriori.consolidationChurn preset config (PinTerms.wide pulled) := by
     intro site member _ rate computed
-    obtain ⟨u, w, step, contained, _, same⟩ := consolidationSite_rate fromFin h.early site member
+    obtain ⟨u, w, step, contained, _, same⟩ := consolidationSite_rate_any_fork fromFin site member
     obtain ⟨pre, post, _, uEarly, uEpoch⟩ :=
       DirectSafety.Apriori.Internal.Run.contains_step_facts contained h.early
     have uEpoch' : (getCurrentEpoch u.state).toNat ≤ (getCurrentEpoch split).toNat := uEpoch
@@ -3113,16 +3113,17 @@ private theorem deposits_sum_le (V : Finset ValidatorIndex) (events : List (Bala
       simp only [List.map_cons, List.sum_cons]
       omega
 
-/-- From Electra, the deposit budget counts the window's deposit churn and carry at weight three.
--/
+/-- From Electra, before Gloas, the deposit budget counts the window's churn and carry thrice. -/
 private theorem queueDep_eq (config : Config)
-    (state ancestor finalizedState : BeaconState preset fork) (electra : .pectra ≤ fork) :
+    (state ancestor finalizedState : BeaconState preset fork) (electra : .pectra ≤ fork)
+    (early : fork < .glamsterdam) :
     (pinTerms config state ancestor finalizedState).queueDep =
       3 * (((getCurrentEpoch state).toNat + 2 - (getCurrentEpoch finalizedState).toNat) *
           config.MAX_PER_EPOCH_ACTIVATION_EXIT_CHURN_LIMIT.toNat +
         (finalizedState.depositBalanceToConsume electra).toNat) := by
+  have notGloas : ¬ .glamsterdam ≤ fork := Nat.not_le_of_lt early
   dsimp only [pinTerms]
-  simp only [electra, ↓reduceIte, ↓reduceDIte]
+  simp only [electra, notGloas, ↓reduceIte, ↓reduceDIte]
 
 /-- The funding credits of the deposit events of a run from the split fit the deposit churn.
 
@@ -3144,7 +3145,7 @@ private theorem deposit_events_le (h : Setting config checks g split fin pulled 
   have tailOk : tail.balanceEvents (getCurrentEpoch pulled).toNat = .ok events := by
     rw [← same]
     exact replayed
-  obtain ⟨ef, efOk⟩ := fromFin.balanceEvents_ok h.early (getCurrentEpoch pulled).toNat
+  obtain ⟨ef, efOk⟩ := fromFin.balanceEvents_ok_any_fork (getCurrentEpoch pulled).toNat
   have fullOk := DirectSafety.Apriori.Internal.balanceEvents_append fromFin tail
     (getCurrentEpoch pulled).toNat efOk tailOk
   have capacity := DirectSafety.funding_deposit_capacity toFin (fromFin.append tail) h.genesis
@@ -3155,7 +3156,7 @@ private theorem deposit_events_le (h : Setting config checks g split fin pulled 
           config.MAX_PER_EPOCH_ACTIVATION_EXIT_CHURN_LIMIT.toNat := capacity
   rw [List.map_append, List.sum_append] at bound
   simp only [electra, ↓reduceDIte] at bound
-  rw [queueDep_eq config pulled anc fin electra]
+  rw [queueDep_eq config pulled anc fin electra h.early]
   omega
 
 /-- A deposit event credits a set of keys at most its funding credit, when none is withdrawable.
