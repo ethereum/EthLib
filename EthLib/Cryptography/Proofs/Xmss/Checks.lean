@@ -89,7 +89,7 @@ theorem XMSSChecks.rejectAll_verifySoundOn
 
 The prover signs, and the checks verify under the public key.
 
-The secret key is a seed, from which the leaves of the key and its public key derive.
+The secret key is a seed; the assumption is the only link between it and the public key.
 
 The assumption holds for one key pair, so it says nothing of a public key that an attacker chose. -/
 def XMSSChecks.KeyPairOn (checks : XMSSChecks) (prover : XMSSProver) (key : Bytes32)

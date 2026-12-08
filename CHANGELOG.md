@@ -9,7 +9,7 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean on the PQ branch, an honest leanXMSS signer signs each duty at a fresh leaf of its key, and the signature verifies under a key pair ([#5627](https://github.com/ethereum/EthLib/issues/5627)).
+- In Lean on the PQ branch, the duties whose leaves an honest leanXMSS signer run draws each sign at a fresh leaf of its key, and each signature verifies under a key pair ([#5627](https://github.com/ethereum/EthLib/issues/5627)).
   `XmssDuty.verify_of_run` (`Consensus/Proofs/XmssLeaves.lean`) takes the duties whose leaves one signer run draws: the leaf of each is below `XMSS_KEY_LEAVES`, no other duty has it, and the checks accept its signature for the root that it signs.
   `XMSSChecks.KeyPairOn` (`Cryptography/Proofs/Xmss/Checks.lean`) is the assumption on a key pair: the checks accept what the secret key signs at any leaf of the key; `XMSSChecks.not_keyPairOn_rejectAll` shows it has content, and `XMSSChecks.acceptAll_keyPairOn` that it can hold.
   `XmssDuty.verify_of_run` joins `XmssDuty.lt_keyLeaves_of_run`, `XmssDuty.leaf_ne` and `XmssDuty.SignedAt.verify_of_keyPair`.

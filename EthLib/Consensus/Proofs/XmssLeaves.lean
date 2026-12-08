@@ -217,7 +217,7 @@ theorem XmssDuty.signsAt_ne {signer last : XmssSigner} {released : List UInt64}
   ⟨XmssDuty.leaf_ne run drawn listed otherListed apart, (signed duty listed).signs,
     (signed other otherListed).signs⟩
 
-/-- From PQ, the leaf that a signer run draws for a duty is a leaf of the key.
+/-- The leaf that a signer run draws for a duty is a leaf of the key.
 
 The leaves of the duties, in the order of their draws, are among those that one run releases. -/
 theorem XmssDuty.lt_keyLeaves_of_run {signer last : XmssSigner} {released : List UInt64}
