@@ -208,9 +208,9 @@ open Classical in
 
 A finalized checkpoint of the left run conflicts with a right field at its epoch or later.
 
-Then a quorum call of each run, between the two epochs, bounds a set of indices of `x`.
+Then a quorum call of each run, between the two epochs, bounds every set of indices of `x`.
 
-The set is chosen from the two target epochs, and holds unslashed indices active at `x`.
+The set holds unslashed indices active at `x`, and may depend on the two calls.
 
 The bound is three times the stake of its accountable indices, plus the drift at each call.
 
@@ -239,17 +239,15 @@ theorem accountable_safety_across_pq {g x a b : ForkedBeaconState preset}
     (field : j = b.state.previousJustifiedCheckpoint ∨ j = b.state.currentJustifiedCheckpoint ∨
       j = b.state.finalizedCheckpoint)
     (ordered : a.state.finalizedCheckpoint.epoch ≤ j.epoch)
-    (conflict : Conflict (shared.append left) (shared.append right) a.state.finalizedCheckpoint j)
-    -- The reference set of each pair of target epochs holds unslashed indices active at `x`.
-    (reference : Nat → Nat → Finset ValidatorIndex)
-    (referenceSubset : ∀ e f, reference e f ⊆ unslashedIndices x.state) :
+    (conflict : Conflict (shared.append left) (shared.append right) a.state.finalizedCheckpoint j) :
     -- A quorum call of the left run and one of the right run target epochs between the two.
     (∃ (one : QuorumCall (shared.append left)) (two : QuorumCall (shared.append right)),
       a.state.finalizedCheckpoint.epoch.toNat ≤ one.target.epoch.toNat ∧
       one.target.epoch.toNat ≤ j.epoch.toNat ∧
       a.state.finalizedCheckpoint.epoch.toNat ≤ two.target.epoch.toNat ∧
       two.target.epoch.toNat ≤ j.epoch.toNat ∧
-      let r := reference one.target.epoch.toNat two.target.epoch.toNat
+      -- Each set of unslashed indices active at `x` is bounded.
+      ∀ r ⊆ unslashedIndices x.state,
       -- An accountable index has matching votes from the left finalized epoch on.
       --
       -- Otherwise a tail slashes it.
@@ -264,8 +262,7 @@ theorem accountable_safety_across_pq {g x a b : ForkedBeaconState preset}
     ⟨one, two, lowerOne, upperOne, lowerTwo, upperTwo, overlap⟩ | hashes
   · have bound := view_pair_index_bound shared left right parameters genesis starts enoughA
       enoughB (va := .realized) (vb := .realized) trivial trivial one two lowerOne lowerTwo
-      upperOne upperTwo overlap (reference one.target.epoch.toNat two.target.epoch.toNat)
-      (referenceSubset _ _)
+      upperOne upperTwo overlap
     obtain ⟨one, rfl⟩ := one.eq_inl_of_realized
     obtain ⟨two, rfl⟩ := two.eq_inl_of_realized
     exact .inl ⟨one, two, lowerOne, upperOne, lowerTwo, upperTwo, bound⟩

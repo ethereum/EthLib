@@ -13,7 +13,7 @@ Shrinking the reference set of indices costs its missing stake at `x`, once in e
 
 The drift from `x` passes through any later state of the branch, as a sum of two drifts.
 
-On a branch that does not cross PQ, the drift by index is the a priori drift read at `x`.
+On a branch that does not cross PQ, the drift by index is at most the a priori drift read at `x`.
 
 The gap of the reference set is added.
 
@@ -112,7 +112,7 @@ private theorem not_active_of_recent {fork : Fork} {s : BeaconState preset fork}
   · exact absurd ⟨_, Array.getElem?_eq_getElem small, flag⟩ fresh
 
 open Classical in
-/-- The drift from `x` to `y` is at most the drift from `x` to a state `u` of the branch.
+/-- The drift from `x` to `y` is at most the drift from `x` to any state `u` with a run to `y`.
 
 The drift from `u` to `y` is added, against the unslashed active indices at `u`.
 
@@ -266,8 +266,9 @@ theorem QuorumCall.indexDriftOn_state {g y : ForkedBeaconState preset}
   rw [Finset.filter_congr (q := fun i => ¬ SlashedIndex call.before.state i)
     fun i _ => by rw [slashed]]
 
-/-- A quorum call of a tail from `x`, inside a window that does not cross PQ, drifts by index
-at most the a priori drift read at `x`, plus the gap of the reference set.
+/-- A quorum call of a tail from `x`, in a window that does not cross PQ, drifts within the bound.
+
+The bound is the a priori drift read at `x`, plus the gap of the reference set.
 
 The call targets an epoch from `low` to `high`, and `x` is no later than the first slot of `low`.
 -/
@@ -309,15 +310,15 @@ The window of the conflict, through one epoch past the right field, does not cro
 
 The tails may cross it later.
 
-Then a quorum call of each run bounds a set of indices of `x`, chosen from their target epochs.
+Then the unslashed active stake at `x` is at most three times its accountable stake.
 
-The bound is three times the stake of its accountable indices, plus twice two terms read at `x`.
+The bound adds twice the a priori drift of the window, read at `x`.
 
-They are the a priori drift of the window and the gap of the set.
+When the guard of the window fails at `x`, that drift is the whole stake and the bound says nothing.
 
 Otherwise SHA-256 collides in a root of the runs, or a root is zero.
 
-Accountable means attributable, as in the bound by index without an a priori drift. -/
+A smaller reference set is never stronger here, since its gap is charged in full. -/
 theorem accountable_safety_across_pq_apriori {g x a b : ForkedBeaconState preset}
     -- The runs start at one genesis built from deposits, and the preset meets the parameters.
     (shared : Run config checks g x) (left : Run config checks x a) (right : Run config checks x b)
@@ -350,44 +351,36 @@ theorem accountable_safety_across_pq_apriori {g x a b : ForkedBeaconState preset
     (field : j = b.state.previousJustifiedCheckpoint ∨ j = b.state.currentJustifiedCheckpoint ∨
       j = b.state.finalizedCheckpoint)
     (ordered : a.state.finalizedCheckpoint.epoch ≤ j.epoch)
-    (conflict : Conflict (shared.append left) (shared.append right) a.state.finalizedCheckpoint j)
-    -- The reference set of each pair of target epochs holds unslashed indices active at `x`.
-    (reference : Nat → Nat → Finset ValidatorIndex)
-    (referenceSubset : ∀ e f, reference e f ⊆ unslashedIndices x.state) :
-    -- A quorum call of the left run and one of the right run target epochs between the two.
-    (∃ (one : QuorumCall (shared.append left)) (two : QuorumCall (shared.append right)),
-      a.state.finalizedCheckpoint.epoch.toNat ≤ one.target.epoch.toNat ∧
-      one.target.epoch.toNat ≤ j.epoch.toNat ∧
-      a.state.finalizedCheckpoint.epoch.toNat ≤ two.target.epoch.toNat ∧
-      two.target.epoch.toNat ≤ j.epoch.toNat ∧
-      let r := reference one.target.epoch.toNat two.target.epoch.toNat
-      Models.stake (indexWeight x.state) r ≤
-        3 * Models.stake (indexWeight x.state) (r.filter
+    (conflict : Conflict (shared.append left) (shared.append right) a.state.finalizedCheckpoint j) :
+    -- An accountable index has matching votes from the left finalized epoch on.
+    --
+    -- Otherwise a tail slashes it.
+    Models.stake (indexWeight x.state) (unslashedIndices x.state) ≤
+        3 * Models.stake (indexWeight x.state) ((unslashedIndices x.state).filter
           (AccountableAtFrom shared left right a.state.finalizedCheckpoint.epoch.toNat)) +
-          2 * (forkDrift (config := config) x j.epoch.toNat + referenceGap r x)) ∨
+          2 * forkDrift (config := config) x j.epoch.toNat ∨
       HashEvidence ((shared.append left).hashObjects ++ (shared.append right).hashObjects) := by
   rcases accountable_safety_across_pq shared left right parameters genesis j enoughA enoughB
-      field ordered conflict reference referenceSubset with
+      field ordered conflict with
     ⟨one, two, lowerOne, upperOne, lowerTwo, upperTwo, bound⟩ | hashes
-  · refine .inl ⟨one, two, lowerOne, upperOne, lowerTwo, upperTwo, ?_⟩
-    dsimp only at bound ⊢
+  · refine .inl ?_
+    have whole := bound _ (Finset.Subset.refl _)
     by_cases guard : forkGuardAt config x j.epoch.toNat
     · have starts := conflict_starts shared left right _ j ordered conflict
       have driftOne := call_indexDrift_le shared left genesis parameters caps aligned twoSlots
         roomA keys delays backlog starts uncrossed guard one lowerOne upperOne
-        (referenceSubset one.target.epoch.toNat two.target.epoch.toNat)
+        (Finset.Subset.refl _)
       have driftTwo := call_indexDrift_le shared right genesis parameters caps aligned twoSlots
         roomB keys delays backlog starts uncrossed guard two lowerTwo upperTwo
-        (referenceSubset one.target.epoch.toNat two.target.epoch.toNat)
+        (Finset.Subset.refl _)
+      rw [referenceGap_unslashedIndices] at driftOne driftTwo
       omega
     · -- The a priori drift is then the whole unslashed active stake at `x`.
       have uniqueX := shared.pubkeysDistinct_of_keys genesis keys
-      have whole := stake_eq_driftWith_of_not_guard (config := config)
+      have total := stake_eq_driftWith_of_not_guard (config := config)
         (reachesGloas config x j.epoch.toNat) x j.epoch.toNat guard
       rw [unslashedKeys_eq_image uniqueX, stake_image_keyAt uniqueX _ fun i member =>
-        lt_size_of_mem_recentIndices (unslashedIndices_subset_recentIndices _ member)] at whole
-      have inside := Models.stake_mono (w := indexWeight x.state)
-        (referenceSubset one.target.epoch.toNat two.target.epoch.toNat)
+        lt_size_of_mem_recentIndices (unslashedIndices_subset_recentIndices _ member)] at total
       unfold forkDrift
       omega
   · exact .inr hashes
