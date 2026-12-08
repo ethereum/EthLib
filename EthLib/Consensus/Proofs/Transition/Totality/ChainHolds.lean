@@ -335,6 +335,8 @@ structure ChainConditions (preset : Preset) (config : Config) (start : RunStart)
   run : RunConditions preset config (start.chainTop preset step epochs) budget epochs lastEpoch
   /-- The exit ceiling at the start covers the first epoch, plus one and the longest lookahead. -/
   firstStart : lastEpoch - epochs + 1 + preset.MAX_SEED_LOOKAHEAD.toNat ≤ start.ceiling
+  /-- The last epoch is before the first epoch of PQ, so the chain stays before PQ. -/
+  beforePq : lastEpoch < config.PQ_FORK_EPOCH.toNat
 
 /-- The conditions of a chain still hold after its blocks spent part of the allowance. -/
 theorem ChainConditions.spend {start : RunStart} {step : BlockStep}
@@ -343,7 +345,8 @@ theorem ChainConditions.spend {start : RunStart} {step : BlockStep}
     {spent : ChainSpend} (within : spent ≤ step.allowance) :
     ChainConditions preset config (start.spend spent) (step.spend spent) budget epochs
       lastEpoch :=
-  ⟨(start.chainTop_spend preset step epochs within).symm ▸ conditions.run, conditions.firstStart⟩
+  ⟨(start.chainTop_spend preset step epochs within).symm ▸ conditions.run, conditions.firstStart,
+    conditions.beforePq⟩
 
 /-- The conditions of a chain hold for its start raised by blocks, rewards and some spending.
 
@@ -419,11 +422,13 @@ theorem ChainConditions.at {start : RunStart} {step : BlockStep}
   have run := conditions.atSpend within early (spent := 0) ⟨Nat.zero_le _, Nat.zero_le _⟩
   rwa [RunStart.spend_zero] at run
 
-/-- The conditions of a run are those of a chain whose blocks raise no bound. -/
+/-- The conditions of a run that ends before PQ are those of a chain whose blocks raise no bound.
+-/
 theorem RunConditions.toChain {start : RunStart} {budget epochs lastEpoch : Nat}
-    (conditions : RunConditions preset config start budget epochs lastEpoch) :
+    (conditions : RunConditions preset config start budget epochs lastEpoch)
+    (beforePq : lastEpoch < config.PQ_FORK_EPOCH.toNat) :
     ChainConditions preset config start BlockStep.zero budget epochs lastEpoch := by
-  refine ⟨?_, conditions.firstStart⟩
+  refine ⟨?_, conditions.firstStart, beforePq⟩
   have zero : BlockStep.zero.allowance + BlockStep.zero.reserve = 0 := rfl
   rw [RunStart.chainTop, zero, RunStart.spend_zero, RunStart.afterChain_zero]
   exact conditions
@@ -1008,7 +1013,7 @@ private theorem ChainHolds.of_processUpgrades {start : RunStart} {step : BlockSt
       fun late => ?_
     have reached : config.PQ_FORK_EPOCH.toNat ≤ (getCurrentEpoch forked.state).toNat := by
       simpa only [getCurrentEpoch, slotEq] using late
-    have := conditions.run.beforePq
+    have := conditions.beforePq
     omega
   have potentialLe := processUpgrades_sharedPotential_le (budget := budget) run.caps holds.shaped
     (by omega) computed (getCurrentEpoch forked.state).toNat
@@ -1166,7 +1171,9 @@ theorem ChainHolds.advanceSlotAcross_exists_ok
         omega
       have ready := UpgradeReady.of_run advancedRun bounded shaped resolved (by omega)
         (by rw [epochEq]; omega) (upgradeDraws advanced advancedOk reached passes due) due voted
-        fun _ => nonzero
+        (fun _ => nonzero) (.of_lt_pq due (by
+          have := conditions.beforePq
+          rw [epochEq]; omega))
       obtain ⟨next, nextOk⟩ := upgradeNext_exists_ok (config := config) (checks := checks)
         (fun _ => advancedRun.configPositive.churn) ready
       have altair := (upgradeNext_altair nextOk).1

@@ -209,7 +209,7 @@ theorem CrossStoreDirectSafetyEvidence.apriori {anchor : Store preset fork}
       (e.heldState_registry_small anchorStore anchored anchorSlot slots bounded room small honestB
         timeB heldB right)
       (Nat.lt_or_ge _ _) (Nat.lt_or_ge _ _)
-      (pre.not_legacyKeyCollision_of_pq keys) delays backlog⟩
+      (pre.not_legacyKeyCollision_of_pq_le keys) delays backlog⟩
 
 /-- Cross-store justified evidence gives the a priori bound from the anchor, at every fork. -/
 theorem CrossStoreJustifiedEvidence.apriori {anchor : Store preset fork}
@@ -269,7 +269,7 @@ theorem CrossStoreJustifiedEvidence.apriori {anchor : Store preset fork}
       (e.heldState_registry_small anchorStore anchored anchorSlot slots bounded room small honestB
         timeB heldB right)
       (Nat.lt_or_ge _ _) (Nat.lt_or_ge _ _)
-      (pre.not_legacyKeyCollision_of_pq keys) delays backlog⟩
+      (pre.not_legacyKeyCollision_of_pq_le keys) delays backlog⟩
 
 /-- Historical direct-safety evidence gives the a priori bound from the anchor, at every fork. -/
 theorem HistoricalDirectSafetyEvidence.apriori {anchor : Store preset fork}
@@ -321,7 +321,7 @@ theorem HistoricalDirectSafetyEvidence.apriori {anchor : Store preset fork}
       (e.heldState_registry_small anchorStore anchored anchorSlot slots bounded room small honest
         timeK heldB right)
       (Nat.lt_or_ge _ _) (Nat.lt_or_ge _ _)
-      (pre.not_legacyKeyCollision_of_pq keys) delays backlog⟩
+      (pre.not_legacyKeyCollision_of_pq_le keys) delays backlog⟩
 
 /-- Held-state finality evidence gives the a priori bound from the anchor, at every fork. -/
 theorem HeldStateFinalityEvidence.apriori {anchor : Store preset fork}
@@ -373,7 +373,7 @@ theorem HeldStateFinalityEvidence.apriori {anchor : Store preset fork}
       (e.heldState_registry_small anchorStore anchored anchorSlot slots bounded room small honestB
         timeB ⟨root, held⟩ right)
       (Nat.lt_or_ge _ _) (Nat.lt_or_ge _ _)
-      (pre.not_legacyKeyCollision_of_pq keys) delays backlog⟩
+      (pre.not_legacyKeyCollision_of_pq_le keys) delays backlog⟩
 
 /-- From the next slot, up-to-date honest heads descend from an honest caller's finalized root.
 
@@ -436,7 +436,7 @@ theorem Execution.finalized_ancestor_of_heads_or_apriori
         ⟨((e.world n).state u).finalizedCheckpoint.root, .pending⟩ = .ok true ∨
       HonestCollision (e := e) last ∨ AnchorAprioriEvidence (e := e) pre horizon last := by
   rcases e.finalized_ancestor_of_heads_or_evidence pre
-      (pre.not_legacyKeyCollision_of_pq keys) genesis
+      (pre.not_legacyKeyCollision_of_pq_le keys) genesis
       parameters sync admitted fits anchored start anchorSlot boundary
       slots bounded roots absent early enough terminal caller
       receiver beginOk atStart nextOk followingOk afterNext byLast ready headOk with
@@ -511,7 +511,7 @@ theorem Execution.observedRestart_covers_or_apriori
     HonestCollision (e := e) limit ∨ AnchorAprioriEvidence (e := e) pre horizon limit := by
   have long : 1 < preset.SLOTS_PER_EPOCH := UInt64.lt_iff_toNat_lt.mpr (by simp; omega)
   rcases e.observedRestart_covers_or_evidence pre
-      (pre.not_legacyKeyCollision_of_pq keys) genesis
+      (pre.not_legacyKeyCollision_of_pq_le keys) genesis
       parameters sync admitted fits anchored start anchorSlot anchorBoundary
       slots long roots absent bounded heldEarly enough terminal
       signedAll caller anchorBefore atSlots calls nBound slotOk replaces with
