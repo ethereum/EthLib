@@ -7,11 +7,12 @@ public import EthLib.Consensus.Proofs.DirectSafety.IndexSafety
 
 Two branches that split before PQ and both cross it can name one validator by two keys.
 
-The upgrade writes on each branch the leanXMSS key that the branch registered for the validator.
-
-The index in the registry of the shared prefix names the validator on both branches.
+The upgrade writes the leanXMSS key that the branch registered for the validator, or else its
+legacy key.
 
 So a quorum is read as a set of indices.
+
+A test of justification that passes gives its indices two thirds of the active stake by index.
 
 With distinct keys at the state of a quorum, its keys and its indices weigh the same.
 -/
@@ -54,7 +55,47 @@ theorem stake_keysAt {fork : Fork} {s : BeaconState preset fork} (unique : Pubke
   rw [keysAt_eq_image]
   exact stake_image_keyAt unique _ fun i member => (Finset.mem_filter.mp member).2
 
-/-- The indices that the quorum counted. -/
+/-- A test of justification that passes gives its indices two thirds of the active stake.
+
+Both sides are weighed by index, and the active stake must be above one and a half increments.
+
+No key is read. -/
+theorem JustificationPasses.stake_le_indices {fork : Fork} {state : BeaconState preset fork}
+    {indices : List ValidatorIndex} (passes : JustificationPasses state indices)
+    (floor : 3 * preset.EFFECTIVE_BALANCE_INCREMENT.toNat <
+      2 * Models.stake (indexWeight state)
+        (getActiveValidatorIndices state (getCurrentEpoch state)).toFinset) :
+    2 * Models.stake (indexWeight state)
+        (getActiveValidatorIndices state (getCurrentEpoch state)).toFinset ≤
+      3 * Models.stake (indexWeight state) indices.toFinset := by
+  obtain ⟨_, _, _, _, totalOk, partOk, thresholdOk, weightedOk, passes⟩ := passes
+  have active := getTotalActiveBalance_ok totalOk
+  exact (justificationTest_iff_stake active partOk thresholdOk weightedOk floor).mp passes
+
+/-- The indices of the registry among the active indices are all of them. -/
+theorem registryIndices_active {fork : Fork} (s : BeaconState preset fork) :
+    registryIndices s (getActiveValidatorIndices s (getCurrentEpoch s)) =
+      (getActiveValidatorIndices s (getCurrentEpoch s)).toFinset := by
+  classical
+  unfold registryIndices
+  rw [Finset.filter_true_of_mem]
+  intro i member
+  exact lt_size_of_mem_getActiveValidatorIndices (List.mem_toFinset.mp member)
+
+/-- An index past the registry weighs nothing, so the registry indices of a list weigh as much. -/
+theorem stake_registryIndices {fork : Fork} (s : BeaconState preset fork)
+    (indices : List ValidatorIndex) :
+    Models.stake (indexWeight s) (registryIndices s indices) =
+      Models.stake (indexWeight s) indices.toFinset := by
+  classical
+  unfold registryIndices Models.stake
+  rw [Finset.sum_filter_of_ne]
+  intro i _ weight
+  by_contra outside
+  apply weight
+  simp [indexWeight, Array.getElem?_eq_none (Nat.le_of_not_lt outside)]
+
+/-- The indices that a quorum counted. -/
 def ViewQuorum.indices {g a : ForkedBeaconState preset} {run : Run config checks g a}
     {view : TerminalView config a} (call : ViewQuorum run view) : List ValidatorIndex :=
   match call with
@@ -84,7 +125,8 @@ theorem ViewQuorum.pubkeysDistinct {g a : ForkedBeaconState preset}
 
 The weight of an index is the effective balance of its validator.
 
-The stake floors cover the epoch calls and the final step up to one epoch past `high`.
+The stake floors, weighed by key, cover the epoch calls and the final step up to one epoch past
+`high`.
 
 The target of the quorum is at most `high`.
 
@@ -92,20 +134,21 @@ The run starts at a genesis built from deposits.
 
 It assumes that no two keys of the run derive one legacy key at the upgrade to PQ.
 
+The start and that assumption only turn the floors into index weight.
+
 No hypothesis keeps the run on one side of PQ. -/
 theorem view_quorum_count_indices {g a : ForkedBeaconState preset} (run : Run config checks g a)
     (genesis : Genesis config checks g)
     {high : Nat} (enough : EnoughStake run high) {view : TerminalView config a}
     (terminal : view.enough high) (call : ViewQuorum run view)
     (within : call.target.epoch.toNat ≤ high) (keys : ¬ LegacyKeyCollision run.legacyKeys) :
-    2 * Models.stake (indexWeight call.state.state) (registryIndices call.state.state
-        (getActiveValidatorIndices call.state.state (getCurrentEpoch call.state.state))) ≤
-      3 * Models.stake (indexWeight call.state.state)
-        (registryIndices call.state.state call.indices) := by
+    2 * Models.stake (indexWeight call.state.state)
+        (getActiveValidatorIndices call.state.state (getCurrentEpoch call.state.state)).toFinset ≤
+      3 * Models.stake (indexWeight call.state.state) call.indices.toFinset := by
   have unique := call.pubkeysDistinct genesis keys
   have count := view_quorum_count run genesis enough terminal call within keys
   rw [call.voters_eq_keysAt, stake_keysAt unique] at count
   unfold activeKeys at count
-  rwa [stake_keysAt unique] at count
+  rwa [stake_keysAt unique, registryIndices_active, stake_registryIndices] at count
 
 end EthLib.Consensus.DirectSafety
