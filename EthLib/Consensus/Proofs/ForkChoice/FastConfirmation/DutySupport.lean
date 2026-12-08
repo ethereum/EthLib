@@ -1,6 +1,7 @@
 module
 
 public import EthLib.Consensus.Proofs.ForkChoice.FastConfirmation.Supporters
+public import EthLib.Consensus.Proofs.ForkChoice.FastConfirmation.Contexts
 public import EthLib.Consensus.Proofs.ForkChoice.VoteDelivery
 public import EthLib.Consensus.Proofs.ForkChoice.CheckpointAncestry
 import EthLib.Consensus.Proofs.ForkChoice.HonestVotes
@@ -266,15 +267,8 @@ private theorem blocks_or_justified_covers {Δ : ℕ} (sync : e.Synchronous Δ) 
 /-- An honest vote whose head supports a root is recorded by an up-to-date receiver.
 
 Otherwise its justified checkpoint descends from the root, or bounded honest stores collide. -/
-theorem Execution.latest_rank_of_voteAt {Δ : ℕ} (sync : e.Synchronous Δ)
-    (slots : 0 < config.SLOT_DURATION_MS)
-    {time : ℕ} (admitted : BlocksAdmitted e 0 Δ time)
-    (fits : DelayFits fork config genesisTimeMs Δ) (prompt : Prompt e time)
-    {anchor : Store preset fork}
-    (anchored : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
-    (anchorSlot : anchorBlock.slot = anchorState.slot)
-    (anchorBoundary : isStartSlotAtEpoch preset anchorBlock.slot = .ok true)
-    (start : ∀ w ∈ J, e.start w = anchor)
+theorem Execution.latest_rank_of_voteAt {Δ time : ℕ} (dutyCtx : DutyCtx (e := e) Δ time)
+    {anchor : Store preset fork} (anchorCtx : AnchorCtx (e := e) anchor)
     (chain : ∀ w ∈ J, ∀ i k, i ≤ k → (e.world k).time ≤ time →
       ((e.world k).state w).getCheckpointBlock ((e.world k).state w).justifiedCheckpoint.root
         ((e.world i).state w).finalizedCheckpoint.epoch =
@@ -345,6 +339,8 @@ theorem Execution.latest_rank_of_voteAt {Δ : ℕ} (sync : e.Synchronous Δ)
     ∃ u ∈ J, ∃ v ∈ J, ∃ n m, (e.world n).time ≤ time ∧ (e.world m).time ≤ time ∧
       ∃ root collision, Store.findBlockCollision ((e.world n).state u)
         ((e.world m).state v) [root] = some collision := by
+  have ⟨sync, slots, admitted, fits, prompt⟩ := dutyCtx
+  have ⟨anchored, anchorSlot, anchorBoundary, start⟩ := anchorCtx
   rcases Store.blocks_agree_or_collision
       (fun i : ValidatorIndex × ℕ => (e.world i.2).state i.1)
       (fun i => i.1 ∈ J ∧ (e.world i.2).time ≤ time) with agree | collision
@@ -442,15 +438,10 @@ theorem Execution.latest_rank_of_voteAt {Δ : ℕ} (sync : e.Synchronous Δ)
 A compatible finalized checkpoint gives the finality check of block validation.
 
 The hypothesis on delayed blocks gives the rest of the block handler. -/
-theorem Execution.mem_supportersOf_of_duty_interval_core {Δ : ℕ} (sync : e.Synchronous Δ)
-    (slots : 0 < config.SLOT_DURATION_MS)
-    {first time : ℕ} (admitted : BlocksAdmitted e 0 Δ time)
-    (fits : DelayFits fork config genesisTimeMs Δ) (prompt : Prompt e time)
-    {anchor : Store preset fork}
-    (anchored : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
-    (anchorSlot : anchorBlock.slot = anchorState.slot)
-    (anchorBoundary : isStartSlotAtEpoch preset anchorBlock.slot = .ok true)
-    (start : ∀ w ∈ J, e.start w = anchor) (started : e.startTime ≤ first)
+theorem Execution.mem_supportersOf_of_duty_interval_core {Δ first time : ℕ}
+    (dutyCtx : DutyCtx (e := e) Δ time)
+    {anchor : Store preset fork} (anchorCtx : AnchorCtx (e := e) anchor)
+    (started : e.startTime ≤ first)
     -- Finalized-prefix compatibility is assumed.
     (chain : ∀ w ∈ J, ∀ i k, i ≤ k → (e.world k).time ≤ time →
       ((e.world k).state w).getCheckpointBlock ((e.world k).state w).justifiedCheckpoint.root
@@ -502,6 +493,8 @@ theorem Execution.mem_supportersOf_of_duty_interval_core {Δ : ℕ} (sync : e.Sy
     ∃ u ∈ J, ∃ v ∈ J, ∃ n m, (e.world n).time ≤ time ∧ (e.world m).time ≤ time ∧
       ∃ root collision, Store.findBlockCollision ((e.world n).state u)
         ((e.world m).state v) [root] = some collision := by
+  have ⟨sync, slots, admitted, fits, prompt⟩ := dutyCtx
+  have ⟨anchored, anchorSlot, anchorBoundary, start⟩ := anchorCtx
   have forward := fun u hu j => e.forwardReachable
     (fun u hu => (start u hu) ▸ Store.ForwardReachable.anchor anchored) j u hu
   have rootAbove := (forward w receiver k).reachable.anchorSlot_le
@@ -515,8 +508,8 @@ theorem Execution.mem_supportersOf_of_duty_interval_core {Δ : ℕ} (sync : e.Sy
   have dueLt := fits.due_lt_slot nextSlotOk slotTimeOk followingTimeOk dueOk
   obtain ⟨dataSlot, dataEpoch, -⟩ :=
     vote.data_head anchored (UInt64.le_of_eq anchorSlot) start honest deadlineOk dueOk dueLt
-  rcases e.latest_rank_of_voteAt sync slots admitted fits prompt anchored anchorSlot
-      anchorBoundary start chain nonzero honest receiver vote committees nextSlotOk slotTimeOk
+  rcases e.latest_rank_of_voteAt dutyCtx anchorCtx chain nonzero honest receiver vote committees
+      nextSlotOk slotTimeOk
       followingTimeOk deadlineOk (started.trans firstLe) (by omega) atTime upToDate known
       (fun head headOk => safe deadline firstLe (by omega) v honest n head vote.atTime
         (vote.atTime.symm ▸ vote.upToDate) headOk)
@@ -550,15 +543,10 @@ theorem Execution.mem_supportersOf_of_duty_interval_core {Δ : ℕ} (sync : e.Sy
 A compatible finalized checkpoint gives the finality check of block validation.
 
 The hypothesis on delayed blocks gives the rest of the block handler. -/
-private theorem Execution.mem_supportersOf_of_duty_epoch_core {Δ : ℕ} (sync : e.Synchronous Δ)
-    (slots : 0 < config.SLOT_DURATION_MS)
-    {first time : ℕ} (admitted : BlocksAdmitted e 0 Δ time)
-    (fits : DelayFits fork config genesisTimeMs Δ) (prompt : Prompt e time)
-    {anchor : Store preset fork}
-    (anchored : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
-    (anchorSlot : anchorBlock.slot = anchorState.slot)
-    (anchorBoundary : isStartSlotAtEpoch preset anchorBlock.slot = .ok true)
-    (start : ∀ w ∈ J, e.start w = anchor) (started : e.startTime ≤ first)
+private theorem Execution.mem_supportersOf_of_duty_epoch_core {Δ first time : ℕ}
+    (dutyCtx : DutyCtx (e := e) Δ time)
+    {anchor : Store preset fork} (anchorCtx : AnchorCtx (e := e) anchor)
+    (started : e.startTime ≤ first)
     -- Finalized-prefix compatibility is assumed.
     (chain : ∀ w ∈ J, ∀ i k, i ≤ k → (e.world k).time ≤ time →
       ((e.world k).state w).getCheckpointBlock ((e.world k).state w).justifiedCheckpoint.root
@@ -610,8 +598,8 @@ private theorem Execution.mem_supportersOf_of_duty_epoch_core {Δ : ℕ} (sync :
     ∃ u ∈ J, ∃ v ∈ J, ∃ n m, (e.world n).time ≤ time ∧ (e.world m).time ≤ time ∧
       ∃ root collision, Store.findBlockCollision ((e.world n).state u)
         ((e.world m).state v) [root] = some collision :=
-  e.mem_supportersOf_of_duty_interval_core sync slots admitted fits prompt
-    anchored anchorSlot anchorBoundary start started chain nonzero votes beginTimeOk endTimeOk fresh
+  e.mem_supportersOf_of_duty_interval_core dutyCtx anchorCtx started chain nonzero votes beginTimeOk
+    endTimeOk fresh
     complete safe receiver atTime upToDate known rootFinal honest active duty
 
 /-- An honest store within the bound reads a current epoch, at most the horizon. -/
@@ -707,15 +695,10 @@ private theorem finalized_prefix_of_chain {anchor : Store preset fork} {time : �
 A compatible finalized checkpoint gives the finality check of block validation.
 
 The hypothesis on delayed blocks gives the rest of the block handler. -/
-theorem Execution.mem_supportersOf_of_duty_epoch {Δ : ℕ} (sync : e.Synchronous Δ)
-    (slots : 0 < config.SLOT_DURATION_MS)
-    {first time : ℕ} (admitted : BlocksAdmitted e 0 Δ time)
-    (fits : DelayFits fork config genesisTimeMs Δ) (prompt : Prompt e time)
-    {anchor : Store preset fork}
-    (anchored : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
-    (sound : Invariant anchorState) (anchorSlot : anchorBlock.slot = anchorState.slot)
-    (anchorBoundary : isStartSlotAtEpoch preset anchorBlock.slot = .ok true)
-    (start : ∀ w ∈ J, e.start w = anchor) (started : e.startTime ≤ first)
+theorem Execution.mem_supportersOf_of_duty_epoch {Δ first time : ℕ}
+    (dutyCtx : DutyCtx (e := e) Δ time)
+    {anchor : Store preset fork} (anchorCtx : AnchorCtx (e := e) anchor)
+    (sound : Invariant anchorState) (started : e.startTime ≤ first)
     {horizon : Epoch}
     -- Finalized-prefix compatibility is assumed.
     (chain : ∀ u ∈ J, ∀ w ∈ J, ∀ n k, (e.world n).time ≤ time → (e.world k).time ≤ time →
@@ -775,8 +758,9 @@ theorem Execution.mem_supportersOf_of_duty_epoch {Δ : ℕ} (sync : e.Synchronou
     ∃ u ∈ J, ∃ v ∈ J, ∃ n m, (e.world n).time ≤ time ∧ (e.world m).time ≤ time ∧
       ∃ root collision, Store.findBlockCollision ((e.world n).state u)
         ((e.world m).state v) [root] = some collision := by
-  exact e.mem_supportersOf_of_duty_epoch_core sync slots admitted fits prompt
-    anchored anchorSlot anchorBoundary start started
+  have ⟨sync, slots, admitted, fits, prompt⟩ := dutyCtx
+  have ⟨anchored, anchorSlot, anchorBoundary, start⟩ := anchorCtx
+  exact e.mem_supportersOf_of_duty_epoch_core dutyCtx anchorCtx started
     (finalized_prefix_of_chain anchored sound start slots anchorSlot chain inHorizon)
     nonzero votes beginOk nextOk beginTimeOk endTimeOk fresh complete safe receiver atTime
     upToDate known rootFinal honest active duty
@@ -987,15 +971,10 @@ open scoped Classical in
 A compatible finalized checkpoint gives the finality check of block validation.
 
 The hypothesis on delayed blocks gives the rest of the block handler. -/
-private theorem Execution.isAncestor_getHead_of_duty_epoch_core {Δ : ℕ} (sync : e.Synchronous Δ)
-    (slots : 0 < config.SLOT_DURATION_MS)
-    {first time : ℕ} (admitted : BlocksAdmitted e 0 Δ time)
-    (fits : DelayFits fork config genesisTimeMs Δ) (prompt : Prompt e time)
-    {anchor : Store preset fork}
-    (anchored : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
-    (anchorSlot : anchorBlock.slot = anchorState.slot)
-    (anchorBoundary : isStartSlotAtEpoch preset anchorBlock.slot = .ok true)
-    (start : ∀ w ∈ J, e.start w = anchor) (started : e.startTime ≤ first)
+private theorem Execution.isAncestor_getHead_of_duty_epoch_core {Δ first time : ℕ}
+    (dutyCtx : DutyCtx (e := e) Δ time)
+    {anchor : Store preset fork} (anchorCtx : AnchorCtx (e := e) anchor)
+    (started : e.startTime ≤ first)
     -- Finalized-prefix compatibility is assumed.
     (chain : ∀ w ∈ J, ∀ i k, i ≤ k → (e.world k).time ≤ time →
       ((e.world k).state w).getCheckpointBlock ((e.world k).state w).justifiedCheckpoint.root
@@ -1053,6 +1032,8 @@ private theorem Execution.isAncestor_getHead_of_duty_epoch_core {Δ : ℕ} (sync
     ∃ u ∈ J, ∃ v ∈ J, ∃ n m, (e.world n).time ≤ time ∧ (e.world m).time ≤ time ∧
       ∃ root collision, Store.findBlockCollision ((e.world n).state u)
         ((e.world m).state v) [root] = some collision := by
+  have ⟨sync, slots, admitted, fits, prompt⟩ := dutyCtx
+  have ⟨anchored, anchorSlot, anchorBoundary, start⟩ := anchorCtx
   classical
   by_cases collision : ∃ u ∈ J, ∃ v ∈ J, ∃ n m,
       (e.world n).time ≤ time ∧ (e.world m).time ≤ time ∧
@@ -1082,8 +1063,8 @@ private theorem Execution.isAncestor_getHead_of_duty_epoch_core {Δ : ℕ} (sync
         assignment.committee v slot = some committeeIndex) →
       v ∈ ((e.world k).state w).supportersOf state ⟨root, .pending⟩ := by
     intro v active honest duty
-    rcases e.mem_supportersOf_of_duty_epoch_core sync slots admitted fits prompt
-      anchored anchorSlot anchorBoundary start started chain nonzero votes beginOk nextOk
+    rcases e.mem_supportersOf_of_duty_epoch_core dutyCtx anchorCtx started
+      chain nonzero votes beginOk nextOk
       beginTimeOk endTimeOk fresh complete safe receiver atTime upToDate known
       (fun j le _ _ => Or.inl (rootFinal j le)) honest active duty with support | found
     · exact support.resolve_right covered
@@ -1115,15 +1096,10 @@ open scoped Classical in
 A compatible finalized checkpoint gives the finality check of block validation.
 
 The hypothesis on delayed blocks gives the rest of the block handler. -/
-theorem Execution.isAncestor_getHead_of_duty_epoch {Δ : ℕ} (sync : e.Synchronous Δ)
-    (slots : 0 < config.SLOT_DURATION_MS)
-    {first time : ℕ} (admitted : BlocksAdmitted e 0 Δ time)
-    (fits : DelayFits fork config genesisTimeMs Δ) (prompt : Prompt e time)
-    {anchor : Store preset fork}
-    (anchored : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
-    (sound : Invariant anchorState) (anchorSlot : anchorBlock.slot = anchorState.slot)
-    (anchorBoundary : isStartSlotAtEpoch preset anchorBlock.slot = .ok true)
-    (start : ∀ w ∈ J, e.start w = anchor) (started : e.startTime ≤ first)
+theorem Execution.isAncestor_getHead_of_duty_epoch {Δ first time : ℕ}
+    (dutyCtx : DutyCtx (e := e) Δ time)
+    {anchor : Store preset fork} (anchorCtx : AnchorCtx (e := e) anchor)
+    (sound : Invariant anchorState) (started : e.startTime ≤ first)
     {horizon : Epoch}
     -- Finalized-prefix compatibility is assumed.
     (chain : ∀ u ∈ J, ∀ w ∈ J, ∀ n k, (e.world n).time ≤ time → (e.world k).time ≤ time →
@@ -1192,9 +1168,10 @@ theorem Execution.isAncestor_getHead_of_duty_epoch {Δ : ℕ} (sync : e.Synchron
     ∃ u ∈ J, ∃ v ∈ J, ∃ n m, (e.world n).time ≤ time ∧ (e.world m).time ≤ time ∧
       ∃ root collision, Store.findBlockCollision ((e.world n).state u)
         ((e.world m).state v) [root] = some collision := by
+  have ⟨sync, slots, admitted, fits, prompt⟩ := dutyCtx
+  have ⟨anchored, anchorSlot, anchorBoundary, start⟩ := anchorCtx
   classical
-  exact e.isAncestor_getHead_of_duty_epoch_core sync slots admitted fits prompt
-    anchored anchorSlot anchorBoundary start started
+  exact e.isAncestor_getHead_of_duty_epoch_core dutyCtx anchorCtx started
     (finalized_prefix_of_chain anchored sound start slots anchorSlot chain inHorizon)
     nonzero anchorParent safe parentSafe receiver atTime upToDate known stateOk
     (BeaconState.RegistryWithinLimit.indexable <|
@@ -1225,15 +1202,10 @@ private theorem duty_prefix_bounds {anchor : Store preset fork} {time : ℕ} {ho
 /-- Honest duties give support or coverage, a store collision, or accountable safety evidence.
 
 The evidence is relative to the anchor. -/
-theorem Execution.mem_supportersOf_of_duty_epoch_or_accountable {Δ : ℕ} (sync : e.Synchronous Δ)
-    (slots : 0 < config.SLOT_DURATION_MS)
-    {first time : ℕ} (admitted : BlocksAdmitted e 0 Δ time)
-    (fits : DelayFits fork config genesisTimeMs Δ) (prompt : Prompt e time)
-    {anchor : Store preset fork}
-    (anchored : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
-    (sound : Invariant anchorState) (anchorSlot : anchorBlock.slot = anchorState.slot)
-    (anchorBoundary : isStartSlotAtEpoch preset anchorBlock.slot = .ok true)
-    (start : ∀ w ∈ J, e.start w = anchor) (started : e.startTime ≤ first)
+theorem Execution.mem_supportersOf_of_duty_epoch_or_accountable {Δ first time : ℕ}
+    (dutyCtx : DutyCtx (e := e) Δ time)
+    {anchor : Store preset fork} (anchorCtx : AnchorCtx (e := e) anchor)
+    (sound : Invariant anchorState) (started : e.startTime ≤ first)
     {horizon : Epoch}
     (parameters : DirectSafety.Parameters preset)
     {g : ForkedBeaconState preset} (genesis : Genesis config checks g)
@@ -1323,13 +1295,15 @@ theorem Execution.mem_supportersOf_of_duty_epoch_or_accountable {Δ : ℕ} (sync
         -- With enough churn since the anchor, the evidence holds with no accountable key.
         DirectSafety.AccountableOrHashEvidence pre left right
           ((e.world k).state w).justifiedCheckpoint.epoch.toNat := by
+  have ⟨sync, slots, admitted, fits, prompt⟩ := dutyCtx
+  have ⟨anchored, anchorSlot, anchorBoundary, start⟩ := anchorCtx
   obtain ⟨anchorNonzero, bounded⟩ := duty_prefix_bounds anchored start sound slots anchorSlot
     inHorizon nonzero receiver atTime
   rcases e.finalized_prefix_or_accountable anchored start parameters genesis pre anchorSlot
       anchorBoundary anchorNonzero anchorParent bounded early enough heldEnough with
     chain | evidence
-  · exact .inl (e.mem_supportersOf_of_duty_epoch_core sync slots admitted fits prompt
-      anchored anchorSlot anchorBoundary start started chain nonzero votes beginOk nextOk
+  · exact .inl (e.mem_supportersOf_of_duty_epoch_core dutyCtx anchorCtx started
+      chain nonzero votes beginOk nextOk
       beginTimeOk endTimeOk fresh complete safe receiver atTime upToDate known rootFinal
       honest active duty)
   · exact .inr evidence
@@ -1338,15 +1312,10 @@ open scoped Classical in
 /-- An honest-duty margin gives head ancestry, a store collision, or accountable safety evidence.
 
 The evidence is relative to the anchor. -/
-theorem Execution.isAncestor_getHead_of_duty_epoch_or_accountable {Δ : ℕ} (sync : e.Synchronous Δ)
-    (slots : 0 < config.SLOT_DURATION_MS)
-    {first time : ℕ} (admitted : BlocksAdmitted e 0 Δ time)
-    (fits : DelayFits fork config genesisTimeMs Δ) (prompt : Prompt e time)
-    {anchor : Store preset fork}
-    (anchored : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
-    (sound : Invariant anchorState) (anchorSlot : anchorBlock.slot = anchorState.slot)
-    (anchorBoundary : isStartSlotAtEpoch preset anchorBlock.slot = .ok true)
-    (start : ∀ w ∈ J, e.start w = anchor) (started : e.startTime ≤ first)
+theorem Execution.isAncestor_getHead_of_duty_epoch_or_accountable {Δ first time : ℕ}
+    (dutyCtx : DutyCtx (e := e) Δ time)
+    {anchor : Store preset fork} (anchorCtx : AnchorCtx (e := e) anchor)
+    (sound : Invariant anchorState) (started : e.startTime ≤ first)
     {horizon : Epoch}
     (parameters : DirectSafety.Parameters preset)
     {g : ForkedBeaconState preset} (genesis : Genesis config checks g)
@@ -1444,14 +1413,16 @@ theorem Execution.isAncestor_getHead_of_duty_epoch_or_accountable {Δ : ℕ} (sy
         -- With enough churn since the anchor, the evidence holds with no accountable key.
         DirectSafety.AccountableOrHashEvidence pre left right
           ((e.world k).state w).justifiedCheckpoint.epoch.toNat := by
+  have ⟨sync, slots, admitted, fits, prompt⟩ := dutyCtx
+  have ⟨anchored, anchorSlot, anchorBoundary, start⟩ := anchorCtx
   classical
   obtain ⟨anchorNonzero, bounded⟩ := duty_prefix_bounds anchored start sound slots anchorSlot
     inHorizon nonzero receiver atTime
   rcases e.finalized_prefix_or_accountable anchored start parameters genesis pre anchorSlot
       anchorBoundary anchorNonzero anchorParent bounded early enough heldEnough with
     chain | evidence
-  · exact .inl (e.isAncestor_getHead_of_duty_epoch_core sync slots admitted fits prompt
-      anchored anchorSlot anchorBoundary start started chain nonzero anchorParent safe parentSafe
+  · exact .inl (e.isAncestor_getHead_of_duty_epoch_core dutyCtx anchorCtx started
+      chain nonzero anchorParent safe parentSafe
       receiver atTime upToDate known stateOk
       (BeaconState.RegistryWithinLimit.indexable <|
         justified_registry_within_limit anchored start sound slots anchorSlot inHorizon room

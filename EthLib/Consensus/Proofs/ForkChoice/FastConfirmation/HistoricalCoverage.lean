@@ -222,9 +222,7 @@ Otherwise two honest stores collide on a block. -/
 private theorem justified_descends_of_signer {anchor : Store preset fork} {Δ time T : ℕ}
     {root : Root} {callEpoch : Epoch} {callSlot : Slot} {callStart : UInt64}
     {u : ValidatorIndex} {n : ℕ} {block : BeaconBlock preset fork}
-    (anchored : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
-    (start : ∀ w ∈ J, e.start w = anchor) (anchorSlot : anchorBlock.slot = anchorState.slot)
-    (anchorBoundary : isStartSlotAtEpoch preset anchorBlock.slot = .ok true)
+    (anchorCtx : AnchorCtx (e := e) anchor)
     (positive : 0 < preset.SLOTS_PER_EPOCH.toNat)
     (fits : DelayFits fork config genesisTimeMs Δ)
     (roots : HeldBlockStateRootsNonzero (e := e) time)
@@ -247,6 +245,7 @@ private theorem justified_descends_of_signer {anchor : Store preset fork} {Δ ti
     ((e.world k).state w).isAncestor
       ⟨((e.world k).state w).justifiedCheckpoint.root, .pending⟩ ⟨root, .pending⟩ = .ok true ∨
       HonestCollision (e := e) time := by
+  have ⟨anchored, anchorSlot, anchorBoundary, start⟩ := anchorCtx
   obtain ⟨v, honest, i, -, m, sent, data, member, target, before⟩ := signer
   have laterData : callEpoch < data.target.epoch := target ▸ later
   -- The signer voted for the checkpoint at its duty, after the call and before the store's time.
@@ -312,17 +311,13 @@ From Gloas, the anchor's registry must leave room up to the horizon. -/
 public theorem Execution.rootViableAt_of_checked [DecidablePred (· ∈ J)]
     {anchor : Store preset fork} {Δ time : ℕ} {anchorEpoch horizon : Epoch} {margin : ℕ}
     {g : ForkedBeaconState preset} (pre : Run config checks g ⟨fork, anchorState⟩)
-    (sync : e.Synchronous Δ) (slots : 0 < config.SLOT_DURATION_MS)
-    (admitted : BlocksAdmitted e 0 Δ time) (fits : DelayFits fork config genesisTimeMs Δ)
-    (prompt : Prompt e time) (votes : ValidatedDutyVotes (e := e) time)
+    (dutyCtx : DutyCtx (e := e) Δ time) (votes : ValidatedDutyVotes (e := e) time)
     (windows : AssignmentWindowAgreement (e := e) time)
     (fit : config.CommitteeWindowsFit preset)
     (ring : preset.MIN_SEED_LOOKAHEAD.toNat + 3 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
     (incrementPositive : 0 < preset.EFFECTIVE_BALANCE_INCREMENT.toNat)
-    (anchored : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
-    (sound : Invariant anchorState) (anchorSlot : anchorBlock.slot = anchorState.slot)
-    (anchorBoundary : isStartSlotAtEpoch preset anchorBlock.slot = .ok true)
-    (start : ∀ w ∈ J, e.start w = anchor)
+    (anchorCtx : AnchorCtx (e := e) anchor)
+    (sound : Invariant anchorState)
     (anchorEpochOk : anchor.justifiedCheckpoint.epoch = anchorEpoch)
     (bounded : HonestStoreEpochsBounded (e := e) horizon time)
     (roots : HeldBlockStateRootsNonzero (e := e) time) (absent : AnchorParentAbsent (e := e) time)
@@ -361,6 +356,8 @@ public theorem Execution.rootViableAt_of_checked [DecidablePred (· ∈ J)]
       HonestCollision (e := e) time ∨
       HeldStateFinalityEvidence (e := e) pre time ∨
         CrossStoreJustifiedEvidence (e := e) pre time := by
+  have ⟨sync, slots, admitted, fits, prompt⟩ := dutyCtx
+  have ⟨anchored, anchorSlot, anchorBoundary, start⟩ := anchorCtx
   by_cases collide : HonestCollision (e := e) time
   · exact .inr (.inl collide)
   by_cases evidence : HeldStateFinalityEvidence (e := e) pre time
@@ -383,8 +380,8 @@ public theorem Execution.rootViableAt_of_checked [DecidablePred (· ∈ J)]
       headOk callerEpochOk inputs low high startCovers covers holds receiver atTime upToDate hdOk
       early).resolve_right (not_or.mpr ⟨collide, cross⟩)
     refine (route_of_split route fun above different => ?_).imp_right fun inTree => ⟨inTree, early⟩
-    exact (e.rootInFilteredTree_of_checked pre sync slots admitted fits prompt votes
-        windows fit ring anchored sound anchorSlot anchorBoundary start anchorEpochOk bounded
+    exact (e.rootInFilteredTree_of_checked pre ⟨sync, slots, admitted, fits, prompt⟩ votes
+        windows fit ring ⟨anchored, anchorSlot, anchorBoundary, start⟩ sound anchorEpochOk bounded
         room roots
         absent pinned signedAll quorumDrift unslashed terminal anchorGenesis
         parameters genesis heldEarly enough included caller callerUpToDate atSlot headOk
@@ -412,7 +409,7 @@ public theorem Execution.rootViableAt_of_checked [DecidablePred (· ∈ J)]
       (forward n u caller).slots_le_current slots (UInt64.le_of_eq anchorSlot)
     rw [slotOk, Except.ok.injEq] at callerCurrentOk
     subst callerCurrentOk
-    exact .inl ((justified_descends_of_signer anchored start anchorSlot anchorBoundary fit.positive
+    exact .inl ((justified_descends_of_signer anchorCtx fit.positive
       fits roots caller callerHeld (low.trans high) beginOk timeEq
       (callerBlocks root block callerHeld) rfl covers high receiver atTime upToDate hdOk
       currentOk late signer).resolve_right collide)
@@ -431,17 +428,12 @@ From Gloas, the anchor's registry must leave room up to the horizon. -/
 public theorem Execution.rootViableAt_of_checked_or_evidence [DecidablePred (· ∈ J)]
     {anchor : Store preset fork} {Δ time : ℕ} {anchorEpoch horizon : Epoch} {margin : ℕ}
     {g : ForkedBeaconState preset} (pre : Run config checks g ⟨fork, anchorState⟩)
-    (sync : e.Synchronous Δ) (slots : 0 < config.SLOT_DURATION_MS)
-    (admitted : BlocksAdmitted e 0 Δ time) (fits : DelayFits fork config genesisTimeMs Δ)
-    (prompt : Prompt e time) (votes : ValidatedDutyVotes (e := e) time)
+    (dutyCtx : DutyCtx (e := e) Δ time) (votes : ValidatedDutyVotes (e := e) time)
     (windows : AssignmentWindowAgreement (e := e) time)
     (fit : config.CommitteeWindowsFit preset)
     (ring : preset.MIN_SEED_LOOKAHEAD.toNat + 3 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
     (incrementPositive : 0 < preset.EFFECTIVE_BALANCE_INCREMENT.toNat)
-    (anchored : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
-    (anchorSlot : anchorBlock.slot = anchorState.slot)
-    (anchorBoundary : isStartSlotAtEpoch preset anchorBlock.slot = .ok true)
-    (start : ∀ w ∈ J, e.start w = anchor)
+    (anchorCtx : AnchorCtx (e := e) anchor)
     (anchorEpochOk : anchor.justifiedCheckpoint.epoch = anchorEpoch)
     (bounded : HonestStoreEpochsBounded (e := e) horizon time)
     (roots : HeldBlockStateRootsNonzero (e := e) time) (absent : AnchorParentAbsent (e := e) time)
@@ -488,13 +480,15 @@ public theorem Execution.rootViableAt_of_checked_or_evidence [DecidablePred (· 
       HistoricalDirectSafetyEvidence (e := e) pre time ∨
         HeldStateFinalityEvidence (e := e) pre time ∨
           CrossStoreJustifiedEvidence (e := e) pre time := by
+  have ⟨sync, slots, admitted, fits, prompt⟩ := dutyCtx
+  have ⟨anchored, anchorSlot, anchorBoundary, start⟩ := anchorCtx
   have sound := (DirectSafety.run_justified_separated pre genesis).1
   rcases e.callRolloverRead_or_evidence sync slots admitted fits prompt votes anchored start
       anchorSlot anchorBoundary (anchorEpochOk ▸ signedAll) roots absent bounded parameters genesis
       pre heldEarly enough terminal ceiling scoreFits fit.seeds caller n head.root room weights
       supply (fun _ => fit) with rollover | collision | historical
-  · rcases e.rootViableAt_of_checked pre sync slots admitted fits prompt votes windows fit ring
-        incrementPositive anchored sound anchorSlot anchorBoundary start anchorEpochOk bounded
+  · rcases e.rootViableAt_of_checked pre dutyCtx votes windows fit ring
+        incrementPositive anchorCtx sound anchorEpochOk bounded
         roots absent pinned signedAll quorumDrift unslashed terminal anchorGenesis parameters
         genesis heldEarly enough included caller callerUpToDate slotOk beginOk timeEq headOk
         rollover inputs walked realized realizedHead startCovers holds T low high covers room with
@@ -510,21 +504,18 @@ public theorem Execution.rootViableAt_of_checked_or_evidence [DecidablePred (· 
 
 The alternatives are a block collision of honest stores and historical direct-safety evidence. -/
 public theorem Execution.honestHeadsCover_of_viableAt [DecidablePred (· ∈ J)] {Δ : ℕ}
-    (sync : e.Synchronous Δ) (slots : 0 < config.SLOT_DURATION_MS)
     (minLookahead : 1 ≤ preset.MIN_SEED_LOOKAHEAD.toNat)
     (maxLookahead : 1 ≤ preset.MAX_SEED_LOOKAHEAD.toNat)
     (ring : preset.MIN_SEED_LOOKAHEAD.toNat + 3 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
-    {time : ℕ} (admitted : BlocksAdmitted e 0 Δ time)
+    {time : ℕ}
     (half : 2 * config.CONFIRMATION_BYZANTINE_THRESHOLD.toNat ≤ 100)
-    (votes : ValidatedDutyVotes (e := e) time) (fits : DelayFits fork config genesisTimeMs Δ)
-    (prompt : Prompt e time) (windows : AssignmentWindowAgreement (e := e) time)
+    (votes : ValidatedDutyVotes (e := e) time)
+    (dutyCtx : DutyCtx (e := e) Δ time) (windows : AssignmentWindowAgreement (e := e) time)
     {n : ℕ} {block : BeaconBlock preset fork}
     (membership : VotersInHeadWindow (e := e) block.parentRoot (e.world n).time time)
     {anchor : Store preset fork}
-    (anchored : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
-    (sound : Invariant anchorState) (anchorSlot : anchorBlock.slot = anchorState.slot)
-    (anchorBoundary : isStartSlotAtEpoch preset anchorBlock.slot = .ok true)
-    (start : ∀ w ∈ J, e.start w = anchor) {u : ValidatorIndex} (caller : u ∈ J)
+    (anchorCtx : AnchorCtx (e := e) anchor)
+    (sound : Invariant anchorState) {u : ValidatorIndex} (caller : u ∈ J)
     (callerUpToDate : UpToDate config checks sources (e.world n).time ((e.world n).view u)
       ((e.world n).state u))
     {head root : Root} {source : BeaconState preset fork}
@@ -610,6 +601,8 @@ public theorem Execution.honestHeadsCover_of_viableAt [DecidablePred (· ∈ J)]
     HonestHeadsCover (e := e) root (e.world n).time (time + 1) ∨
       HonestCollision (e := e) time ∨
       HistoricalDirectSafetyEvidence (e := e) pre time := by
+  have ⟨sync, slots, admitted, fits, prompt⟩ := dutyCtx
+  have ⟨anchored, anchorSlot, anchorBoundary, start⟩ := anchorCtx
   classical
   have positive := fit.positive
   by_cases clear : HonestCollision (e := e) time
@@ -801,10 +794,11 @@ public theorem Execution.honestHeadsCover_of_viableAt [DecidablePred (· ∈ J)]
           endTimeOk, fresh, complete, majority⟩ :=
           late w receiver k receiverEpoch state lowK highK upToDate receiverEpochOk (by omega)
             stateOk
-        have step := e.isAncestor_getHead_of_duty_epoch_or_accountable sync slots
+        have step := e.isAncestor_getHead_of_duty_epoch_or_accountable
           (first := (e.world n).time) (time := T)
-          (fun v hv w hw i j hj => admitted v hv w hw i j (by omega))
-          fits (prompt.of_le high) anchored sound anchorSlot anchorBoundary start started
+          ⟨sync, slots, fun v hv w hw i j hj => admitted v hv w hw i j (by omega), fits,
+            prompt.of_le high⟩
+          ⟨anchored, anchorSlot, anchorBoundary, start⟩ sound started
           parameters genesis pre
           (fun w hw j hj => heldEarly w hw j (by omega))
           (fun w hw j hj => enough w hw j (by omega))
@@ -833,22 +827,19 @@ Otherwise two honest stores hold different blocks at one root, or direct-safety 
 
 A safety threshold subtracting the exit reserve would make the reserve and exits fixed bounds. -/
 public theorem Execution.honestHeadsCover_of_historical_anchor [DecidablePred (· ∈ J)] {Δ : ℕ}
-    (sync : e.Synchronous Δ) (slots : 0 < config.SLOT_DURATION_MS)
     (minLookahead : 1 ≤ preset.MIN_SEED_LOOKAHEAD.toNat)
     (maxLookahead : 1 ≤ preset.MAX_SEED_LOOKAHEAD.toNat)
     (ring : preset.MIN_SEED_LOOKAHEAD.toNat + 3 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
-    (preGloas : fork < .glamsterdam) {time : ℕ} (admitted : BlocksAdmitted e 0 Δ time)
+    (preGloas : fork < .glamsterdam) {time : ℕ}
     (half : 2 * config.CONFIRMATION_BYZANTINE_THRESHOLD.toNat ≤ 100)
-    (votes : ValidatedDutyVotes (e := e) time) (fits : DelayFits fork config genesisTimeMs Δ)
-    (prompt : Prompt e time) (windows : AssignmentWindowAgreement (e := e) time)
+    (votes : ValidatedDutyVotes (e := e) time)
+    (dutyCtx : DutyCtx (e := e) Δ time) (windows : AssignmentWindowAgreement (e := e) time)
     {n : ℕ} {block : BeaconBlock preset fork}
     -- A voter activated at its vote's target two epochs after the parent is assumed in the window.
     (newVoters : NewlyActiveVotersInHeadWindow (e := e) block.parentRoot (e.world n).time time)
     {anchor : Store preset fork}
-    (anchored : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
-    (sound : Invariant anchorState) (anchorSlot : anchorBlock.slot = anchorState.slot)
-    (anchorBoundary : isStartSlotAtEpoch preset anchorBlock.slot = .ok true)
-    (start : ∀ w ∈ J, e.start w = anchor) {u : ValidatorIndex} (caller : u ∈ J)
+    (anchorCtx : AnchorCtx (e := e) anchor)
+    (sound : Invariant anchorState) {u : ValidatorIndex} (caller : u ∈ J)
     (callerUpToDate : UpToDate config checks sources (e.world n).time ((e.world n).view u)
       ((e.world n).state u))
     {head root : Root} {source : BeaconState preset fork}
@@ -953,7 +944,8 @@ public theorem Execution.honestHeadsCover_of_historical_anchor [DecidablePred (�
       -- That evidence is relative to the anchor, and its drift counts from the anchor.
       --
       -- With enough churn since the anchor, it holds with no accountable key.
-      HistoricalDirectSafetyEvidence (e := e) pre time :=
+      HistoricalDirectSafetyEvidence (e := e) pre time := by
+  have ⟨anchored, anchorSlot, anchorBoundary, start⟩ := anchorCtx
   -- The induction on time replaces the earlier coverage of the root that each step assumes.
   --
   -- Until two epochs after the parent's epoch, each step is the historical-anchor step.
@@ -961,14 +953,14 @@ public theorem Execution.honestHeadsCover_of_historical_anchor [DecidablePred (�
   -- After that, each step is the duty-epoch step, which needs a late duty majority at the receiver.
   --
   -- Both steps read finality only within one store, so no finality across stores is assumed.
-  Execution.honestHeadsCover_of_viableAt
-    (room := fun gloas => absurd gloas (Nat.not_le_of_lt preGloas)) sync slots minLookahead
+  exact Execution.honestHeadsCover_of_viableAt
+    (room := fun gloas => absurd gloas (Nat.not_le_of_lt preGloas)) minLookahead
     maxLookahead ring
-    admitted half votes fits prompt windows
+    half votes dutyCtx windows
     (Execution.votersInHeadWindow_of_newlyActive anchored start (UInt64.le_of_eq anchorSlot)
       fit.positive minLookahead maxLookahead ring newVoters)
-    anchored sound anchorSlot anchorBoundary
-    start caller callerUpToDate headNode slotOk beginOk timeEq blockOk parentOk sourceOk boostOk
+    anchorCtx sound caller callerUpToDate headNode slotOk beginOk timeEq blockOk parentOk sourceOk
+    boostOk
     firstOk lastOk beforeOk maximumOk parentParticipantsOk registry aligned increment supportOk
     discountOk adversaryOk margin callerTime sourceReads drift reserve reference referenceTime
     referenceUpToDate referenceSlotOk finishOk bounded roots unslashed ceiling scoreFits
@@ -987,22 +979,19 @@ It is the historical-anchor headline with the root's viability replaced by three
 
 The other premises and the conclusion are those of the historical-anchor headline. -/
 public theorem Execution.honestHeadsCover_of_signed_justification [DecidablePred (· ∈ J)] {Δ : ℕ}
-    (sync : e.Synchronous Δ) (slots : 0 < config.SLOT_DURATION_MS)
     (minLookahead : 1 ≤ preset.MIN_SEED_LOOKAHEAD.toNat)
     (maxLookahead : 1 ≤ preset.MAX_SEED_LOOKAHEAD.toNat)
     (ring : preset.MIN_SEED_LOOKAHEAD.toNat + 3 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
-    (preGloas : fork < .glamsterdam) {time : ℕ} (admitted : BlocksAdmitted e 0 Δ time)
+    (preGloas : fork < .glamsterdam) {time : ℕ}
     (half : 2 * config.CONFIRMATION_BYZANTINE_THRESHOLD.toNat ≤ 100)
-    (votes : ValidatedDutyVotes (e := e) time) (fits : DelayFits fork config genesisTimeMs Δ)
-    (prompt : Prompt e time) (windows : AssignmentWindowAgreement (e := e) time)
+    (votes : ValidatedDutyVotes (e := e) time)
+    (dutyCtx : DutyCtx (e := e) Δ time) (windows : AssignmentWindowAgreement (e := e) time)
     {n : ℕ} {block : BeaconBlock preset fork}
     -- A voter activated at its vote's target two epochs after the parent is assumed in the window.
     (newVoters : NewlyActiveVotersInHeadWindow (e := e) block.parentRoot (e.world n).time time)
     {anchor : Store preset fork}
-    (anchored : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
-    (sound : Invariant anchorState) (anchorSlot : anchorBlock.slot = anchorState.slot)
-    (anchorBoundary : isStartSlotAtEpoch preset anchorBlock.slot = .ok true)
-    (start : ∀ w ∈ J, e.start w = anchor) {u : ValidatorIndex} (caller : u ∈ J)
+    (anchorCtx : AnchorCtx (e := e) anchor)
+    (sound : Invariant anchorState) {u : ValidatorIndex} (caller : u ∈ J)
     (callerUpToDate : UpToDate config checks sources (e.world n).time ((e.world n).view u)
       ((e.world n).state u))
     {head root : Root} {source : BeaconState preset fork}
@@ -1091,6 +1080,8 @@ public theorem Execution.honestHeadsCover_of_signed_justification [DecidablePred
       --
       -- With enough churn since the anchor, it holds with no accountable key.
       HistoricalDirectSafetyEvidence (e := e) pre time := by
+  have ⟨sync, slots, admitted, fits, prompt⟩ := dutyCtx
+  have ⟨anchored, anchorSlot, anchorBoundary, start⟩ := anchorCtx
   have positive := fit.positive
   classical
   -- Two honest stores up to the horizon collide, or no step below meets a collision.
@@ -1113,13 +1104,13 @@ public theorem Execution.honestHeadsCover_of_signed_justification [DecidablePred
       Except.ok.injEq] at read
     exact read
   exact Execution.honestHeadsCover_of_viableAt
-    (room := fun gloas => absurd gloas (Nat.not_le_of_lt preGloas)) sync slots minLookahead
+    (room := fun gloas => absurd gloas (Nat.not_le_of_lt preGloas)) minLookahead
     maxLookahead ring
-    admitted half votes fits prompt windows
+    half votes dutyCtx windows
     (Execution.votersInHeadWindow_of_newlyActive anchored start (UInt64.le_of_eq anchorSlot)
       positive minLookahead maxLookahead ring newVoters)
-    anchored sound anchorSlot anchorBoundary
-    start caller callerUpToDate headNode slotOk beginOk timeEq blockOk parentOk sourceOk boostOk
+    anchorCtx sound caller callerUpToDate headNode slotOk beginOk timeEq blockOk parentOk sourceOk
+    boostOk
     firstOk lastOk beforeOk maximumOk parentParticipantsOk registry aligned increment supportOk
     discountOk adversaryOk margin callerTime sourceReads drift reserve reference referenceTime
     referenceUpToDate referenceSlotOk finishOk bounded roots unslashed ceiling scoreFits
@@ -1134,7 +1125,7 @@ public theorem Execution.honestHeadsCover_of_signed_justification [DecidablePred
         -- That validator signed its vote after the call, from a head that the induction covers.
         obtain ⟨current, currentOk, _, _⟩ :=
           (forward k w receiver).slots_le_current slots (UInt64.le_of_eq anchorSlot)
-        exact .inl ((justified_descends_of_signer anchored start anchorSlot anchorBoundary
+        exact .inl ((justified_descends_of_signer anchorCtx
           positive fits roots caller callerHeld callerTime beginOk timeEq blockLe
           callEpochEq covers high receiver atTime upToDate headOk currentOk later
           (signed w receiver k current lowK highK upToDate currentOk later)).resolve_right collide)
@@ -1154,21 +1145,18 @@ So the late half of the root's viability needs no honest signer as a premise.
 
 It rests on the Byzantine bound, the stake floors, the inclusion delay and anchor conditions. -/
 public theorem Execution.honestHeadsCover_of_byzantine_bound [DecidablePred (· ∈ J)] {Δ : ℕ}
-    (sync : e.Synchronous Δ) (slots : 0 < config.SLOT_DURATION_MS)
     (minLookahead : 1 ≤ preset.MIN_SEED_LOOKAHEAD.toNat)
     (maxLookahead : 1 ≤ preset.MAX_SEED_LOOKAHEAD.toNat)
     (ring : preset.MIN_SEED_LOOKAHEAD.toNat + 3 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
-    (preGloas : fork < .glamsterdam) {time : ℕ} (admitted : BlocksAdmitted e 0 Δ time)
+    (preGloas : fork < .glamsterdam) {time : ℕ}
     (half : 2 * config.CONFIRMATION_BYZANTINE_THRESHOLD.toNat ≤ 100)
-    (votes : ValidatedDutyVotes (e := e) time) (fits : DelayFits fork config genesisTimeMs Δ)
-    (prompt : Prompt e time) (windows : AssignmentWindowAgreement (e := e) time)
+    (votes : ValidatedDutyVotes (e := e) time)
+    (dutyCtx : DutyCtx (e := e) Δ time) (windows : AssignmentWindowAgreement (e := e) time)
     {n : ℕ} {block : BeaconBlock preset fork}
     (newVoters : NewlyActiveVotersInHeadWindow (e := e) block.parentRoot (e.world n).time time)
     {anchor : Store preset fork}
-    (anchored : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
-    (sound : Invariant anchorState) (anchorSlot : anchorBlock.slot = anchorState.slot)
-    (anchorBoundary : isStartSlotAtEpoch preset anchorBlock.slot = .ok true)
-    (start : ∀ w ∈ J, e.start w = anchor) {u : ValidatorIndex} (caller : u ∈ J)
+    (anchorCtx : AnchorCtx (e := e) anchor)
+    (sound : Invariant anchorState) {u : ValidatorIndex} (caller : u ∈ J)
     (callerUpToDate : UpToDate config checks sources (e.world n).time ((e.world n).view u)
       ((e.world n).state u))
     {head root : Root} {source : BeaconState preset fork}
@@ -1259,6 +1247,8 @@ public theorem Execution.honestHeadsCover_of_byzantine_bound [DecidablePred (· 
     HonestHeadsCover (e := e) root (e.world n).time (time + 1) ∨
       HonestCollision (e := e) time ∨
       HistoricalDirectSafetyEvidence (e := e) pre time := by
+  have ⟨sync, slots, admitted, fits, prompt⟩ := dutyCtx
+  have ⟨anchored, anchorSlot, anchorBoundary, start⟩ := anchorCtx
   -- The anchor state is held at the caller, so the caller's epoch is not before the anchor's.
   have reached := e.forwardReachableWith
     (fun a ha => (start a ha) ▸ Store.ForwardReachableWith.anchor anchored) n u caller
@@ -1269,8 +1259,8 @@ public theorem Execution.honestHeadsCover_of_byzantine_bound [DecidablePred (· 
   have afterAnchor := reached.forwardReachable.blockState_epoch_le_current slots
     (UInt64.le_of_eq anchorSlot) callerEpochOk anchorRoot anchorState stateHeld
   exact Execution.honestHeadsCover_of_signed_justification
-    sync slots minLookahead maxLookahead ring preGloas admitted half votes fits prompt
-    windows newVoters anchored sound anchorSlot anchorBoundary start caller callerUpToDate headNode
+    minLookahead maxLookahead ring preGloas half votes dutyCtx
+    windows newVoters anchorCtx sound caller callerUpToDate headNode
     slotOk beginOk timeEq blockOk parentOk sourceOk boostOk firstOk lastOk beforeOk maximumOk
     parentParticipantsOk registry aligned increment supportOk discountOk adversaryOk margin
     callerTime sourceReads drift reserve reference referenceTime referenceUpToDate
@@ -1289,19 +1279,16 @@ The viability at a time `T` reads the root's coverage before `T`.
 
 A store with the root in its filtered tree is justified at most at the call's epoch. -/
 private theorem viableAt_or_alternative_of_checked_call [DecidablePred (· ∈ J)] {Δ : ℕ}
-    (sync : e.Synchronous Δ) (slots : 0 < config.SLOT_DURATION_MS)
     (minLookahead : 1 ≤ preset.MIN_SEED_LOOKAHEAD.toNat)
     (maxLookahead : 1 ≤ preset.MAX_SEED_LOOKAHEAD.toNat)
     (ring : preset.MIN_SEED_LOOKAHEAD.toNat + 3 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
-    {time : ℕ} (admitted : BlocksAdmitted e 0 Δ time)
-    (votes : ValidatedDutyVotes (e := e) time) (fits : DelayFits fork config genesisTimeMs Δ)
-    (prompt : Prompt e time) (windows : AssignmentWindowAgreement (e := e) time)
+    {time : ℕ}
+    (votes : ValidatedDutyVotes (e := e) time)
+    (dutyCtx : DutyCtx (e := e) Δ time) (windows : AssignmentWindowAgreement (e := e) time)
     (fit : config.CommitteeWindowsFit preset)
     {anchor : Store preset fork}
-    (anchored : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
-    (sound : Invariant anchorState) (anchorSlot : anchorBlock.slot = anchorState.slot)
-    (anchorBoundary : isStartSlotAtEpoch preset anchorBlock.slot = .ok true)
-    (start : ∀ w ∈ J, e.start w = anchor) {u : ValidatorIndex} (caller : u ∈ J) {n : ℕ}
+    (anchorCtx : AnchorCtx (e := e) anchor)
+    (sound : Invariant anchorState) {u : ValidatorIndex} (caller : u ∈ J) {n : ℕ}
     (callerUpToDate : UpToDate config checks sources (e.world n).time ((e.world n).view u)
       ((e.world n).state u))
     {root : Root} {source : BeaconState preset fork}
@@ -1389,6 +1376,8 @@ private theorem viableAt_or_alternative_of_checked_call [DecidablePred (· ∈ J
       HonestCollision (e := e) time ∨ HistoricalDirectSafetyEvidence (e := e) pre time ∨
       CrossStoreJustifiedEvidence (e := e) pre time ∨
         HeldStateFinalityEvidence (e := e) pre time := by
+  have ⟨sync, slots, admitted, fits, prompt⟩ := dutyCtx
+  have ⟨anchored, anchorSlot, anchorBoundary, start⟩ := anchorCtx
   have window : 2 * preset.SLOTS_PER_EPOCH.toNat ≤ preset.SLOTS_PER_HISTORICAL_ROOT.toNat := by
     have := parameters.roots
     omega
@@ -1456,8 +1445,8 @@ private theorem viableAt_or_alternative_of_checked_call [DecidablePred (· ∈ J
   by_cases heldEvidence : HeldStateFinalityEvidence (e := e) pre time
   · exact .inr (.inr (.inr (.inr heldEvidence)))
   refine .inl ⟨fun T low high covers => ?_, exist⟩
-  exact (e.rootViableAt_of_checked_or_evidence pre sync slots admitted fits prompt votes
-      windows fit ring incrementPositive anchored anchorSlot anchorBoundary start anchorEpochOk
+  exact (e.rootViableAt_of_checked_or_evidence pre dutyCtx votes
+      windows fit ring incrementPositive anchorCtx anchorEpochOk
       bounded roots absent pinned signedAll quorumDrift unslashed terminal anchorGenesis
       parameters genesis heldEarly enough included ceiling scoreFits weights supply caller
       callerUpToDate slotOk beginOk timeEq headOk inputs walked realized realizedHead startCovers
@@ -1470,21 +1459,18 @@ Otherwise two honest stores collide, or historical, cross-store or held-state ev
 
 The checks of the call replace the consistency and the leaf premises. -/
 public theorem Execution.honestHeadsCover_of_checked_call [DecidablePred (· ∈ J)] {Δ : ℕ}
-    (sync : e.Synchronous Δ) (slots : 0 < config.SLOT_DURATION_MS)
     (minLookahead : 1 ≤ preset.MIN_SEED_LOOKAHEAD.toNat)
     (maxLookahead : 1 ≤ preset.MAX_SEED_LOOKAHEAD.toNat)
     (ring : preset.MIN_SEED_LOOKAHEAD.toNat + 3 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
-    {time : ℕ} (admitted : BlocksAdmitted e 0 Δ time)
+    {time : ℕ}
     (half : 2 * config.CONFIRMATION_BYZANTINE_THRESHOLD.toNat ≤ 100)
-    (votes : ValidatedDutyVotes (e := e) time) (fits : DelayFits fork config genesisTimeMs Δ)
-    (prompt : Prompt e time) (windows : AssignmentWindowAgreement (e := e) time)
+    (votes : ValidatedDutyVotes (e := e) time)
+    (dutyCtx : DutyCtx (e := e) Δ time) (windows : AssignmentWindowAgreement (e := e) time)
     {n : ℕ} {block : BeaconBlock preset fork}
     (newVoters : NewlyActiveVotersInHeadWindow (e := e) block.parentRoot (e.world n).time time)
     {anchor : Store preset fork}
-    (anchored : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
-    (sound : Invariant anchorState) (anchorSlot : anchorBlock.slot = anchorState.slot)
-    (anchorBoundary : isStartSlotAtEpoch preset anchorBlock.slot = .ok true)
-    (start : ∀ w ∈ J, e.start w = anchor) {u : ValidatorIndex} (caller : u ∈ J)
+    (anchorCtx : AnchorCtx (e := e) anchor)
+    (sound : Invariant anchorState) {u : ValidatorIndex} (caller : u ∈ J)
     (callerUpToDate : UpToDate config checks sources (e.world n).time ((e.world n).view u)
       ((e.world n).state u))
     {head root : Root} {source : BeaconState preset fork}
@@ -1597,10 +1583,12 @@ public theorem Execution.honestHeadsCover_of_checked_call [DecidablePred (· ∈
       HistoricalDirectSafetyEvidence (e := e) pre time ∨
       CrossStoreJustifiedEvidence (e := e) pre time ∨
         HeldStateFinalityEvidence (e := e) pre time := by
+  have ⟨sync, slots, admitted, fits, prompt⟩ := dutyCtx
+  have ⟨anchored, anchorSlot, anchorBoundary, start⟩ := anchorCtx
   subst headEq
   rcases viableAt_or_alternative_of_checked_call (room := room) (weights := weights)
-      (supply := supply) sync slots minLookahead maxLookahead ring admitted votes fits prompt
-      windows fit anchored sound anchorSlot anchorBoundary start
+      (supply := supply) minLookahead maxLookahead ring votes dutyCtx
+      windows fit anchorCtx sound
       caller callerUpToDate slotOk beginOk timeEq blockOk parentOk firstOk lastOk maximumOk
       registry aligned increment supportOk discountOk adversaryOk marginLt callerTime reserve
       reference referenceTime referenceUpToDate referenceSlotOk finishOk bounded roots unslashed
@@ -1612,12 +1600,12 @@ public theorem Execution.honestHeadsCover_of_checked_call [DecidablePred (· ∈
   swap
   · exact .inr alternatives
   rcases Execution.honestHeadsCover_of_viableAt
-    (room := room) sync slots minLookahead
+    (room := room) minLookahead
       maxLookahead ring
-      admitted half votes fits prompt windows
+      half votes dutyCtx windows
       (Execution.votersInHeadWindow_of_newlyActive anchored start (UInt64.le_of_eq anchorSlot)
         fit.positive minLookahead maxLookahead ring newVoters)
-      anchored sound anchorSlot anchorBoundary start caller callerUpToDate ⟨_, headOk, rfl⟩ slotOk
+      anchorCtx sound caller callerUpToDate ⟨_, headOk, rfl⟩ slotOk
       beginOk timeEq blockOk parentOk sourceOk boostOk firstOk lastOk beforeOk maximumOk
       parentParticipantsOk registry aligned increment supportOk discountOk adversaryOk marginLt
       callerTime sourceReads drift reserve reference referenceTime referenceUpToDate
@@ -1636,21 +1624,18 @@ Otherwise two honest stores collide, or historical, cross-store or held-state ev
 
 The checks of the call replace the consistency and the leaf premises. -/
 public theorem Execution.rootViable_of_checked_call [DecidablePred (· ∈ J)] {Δ : ℕ}
-    (sync : e.Synchronous Δ) (slots : 0 < config.SLOT_DURATION_MS)
     (minLookahead : 1 ≤ preset.MIN_SEED_LOOKAHEAD.toNat)
     (maxLookahead : 1 ≤ preset.MAX_SEED_LOOKAHEAD.toNat)
     (ring : preset.MIN_SEED_LOOKAHEAD.toNat + 3 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
-    {time : ℕ} (admitted : BlocksAdmitted e 0 Δ time)
+    {time : ℕ}
     (half : 2 * config.CONFIRMATION_BYZANTINE_THRESHOLD.toNat ≤ 100)
-    (votes : ValidatedDutyVotes (e := e) time) (fits : DelayFits fork config genesisTimeMs Δ)
-    (prompt : Prompt e time) (windows : AssignmentWindowAgreement (e := e) time)
+    (votes : ValidatedDutyVotes (e := e) time)
+    (dutyCtx : DutyCtx (e := e) Δ time) (windows : AssignmentWindowAgreement (e := e) time)
     {n : ℕ} {block : BeaconBlock preset fork}
     (newVoters : NewlyActiveVotersInHeadWindow (e := e) block.parentRoot (e.world n).time time)
     {anchor : Store preset fork}
-    (anchored : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
-    (sound : Invariant anchorState) (anchorSlot : anchorBlock.slot = anchorState.slot)
-    (anchorBoundary : isStartSlotAtEpoch preset anchorBlock.slot = .ok true)
-    (start : ∀ w ∈ J, e.start w = anchor) {u : ValidatorIndex} (caller : u ∈ J)
+    (anchorCtx : AnchorCtx (e := e) anchor)
+    (sound : Invariant anchorState) {u : ValidatorIndex} (caller : u ∈ J)
     (callerUpToDate : UpToDate config checks sources (e.world n).time ((e.world n).view u)
       ((e.world n).state u))
     {head root : Root} {source : BeaconState preset fork}
@@ -1763,10 +1748,11 @@ public theorem Execution.rootViable_of_checked_call [DecidablePred (· ∈ J)] {
       HistoricalDirectSafetyEvidence (e := e) pre time ∨
       CrossStoreJustifiedEvidence (e := e) pre time ∨
         HeldStateFinalityEvidence (e := e) pre time := by
+  have ⟨sync, slots, admitted, fits, prompt⟩ := dutyCtx
+  have ⟨anchored, anchorSlot, anchorBoundary, start⟩ := anchorCtx
   rcases e.honestHeadsCover_of_checked_call (room := room) (weights := weights) (supply := supply)
-      sync slots minLookahead maxLookahead ring admitted half votes fits prompt windows newVoters
-      anchored sound anchorSlot
-      anchorBoundary start caller callerUpToDate slotOk beginOk timeEq blockOk parentOk
+      minLookahead maxLookahead ring half votes dutyCtx windows newVoters
+      anchorCtx sound caller callerUpToDate slotOk beginOk timeEq blockOk parentOk
       sourceOk boostOk firstOk lastOk beforeOk maximumOk parentParticipantsOk registry aligned
       increment supportOk discountOk adversaryOk marginLt callerTime sourceReads drift reserve
       reference referenceTime referenceUpToDate referenceSlotOk finishOk bounded roots unslashed
@@ -1780,8 +1766,8 @@ public theorem Execution.rootViable_of_checked_call [DecidablePred (· ∈ J)] {
   · exact .inr alternatives
   subst headEq
   rcases viableAt_or_alternative_of_checked_call (room := room) (weights := weights)
-      (supply := supply) sync slots minLookahead maxLookahead ring admitted votes fits prompt
-      windows fit anchored sound anchorSlot anchorBoundary start
+      (supply := supply) minLookahead maxLookahead ring votes dutyCtx
+      windows fit anchorCtx sound
       caller callerUpToDate slotOk beginOk timeEq blockOk parentOk firstOk lastOk maximumOk
       registry aligned increment supportOk discountOk adversaryOk marginLt callerTime reserve
       reference referenceTime referenceUpToDate referenceSlotOk finishOk bounded roots unslashed

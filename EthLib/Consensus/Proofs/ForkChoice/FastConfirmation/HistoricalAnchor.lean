@@ -140,9 +140,10 @@ public theorem Execution.isAncestor_getHead_of_historical_anchor_with [Decidable
     (registries : .glamsterdam ≤ fork → HonestRegistriesWithinLimit (e := e) time) :
     (((e.world k).state w).isAncestor receiverHead ⟨root, .pending⟩ = .ok true ∨
       HonestCollision (e := e) time) ∨ HistoricalDirectSafetyEvidence (e := e) pre time := by
-  have sourceResult := e.source_surplus_or_historical_evidence_with sync slots positive
-    minLookahead maxLookahead ring admitted half votes fits prompt windows anchored sound
-    anchorSlot anchorBoundary start caller callerUpToDate headNode slotOk beginOk timeEq blockOk
+  have sourceResult := e.source_surplus_or_historical_evidence_with positive
+    minLookahead maxLookahead ring half votes ⟨sync, slots, admitted, fits, prompt⟩ windows
+    ⟨anchored, anchorSlot, anchorBoundary, start⟩ sound caller callerUpToDate headNode slotOk
+    beginOk timeEq blockOk
     parentOk sourceOk boostOk firstOk lastOk beforeOk maximumOk parentParticipantsOk registry
     aligned increment supportOk discountOk adversaryOk margin callerTime sourceReads reserve
     bounded roots unslashed ceiling parameters genesis pre heldEarly enough terminal

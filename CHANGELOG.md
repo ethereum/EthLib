@@ -2406,6 +2406,14 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, the fast confirmation proofs take the anchor facts and the network timing facts as two contexts (part of [#3602](https://github.com/ethereum/EthLib/issues/3602)).
+  `AnchorCtx` (new, `Consensus/Proofs/ForkChoice/FastConfirmation/Contexts.lean`) bundles that the anchor state and block initialize the anchor store, the anchor block's slot is the anchor state's and starts an epoch, and every honest store starts at the anchor store.
+  `DutyCtx` (new) bundles synchrony with delay `Δ`, a positive slot duration and `DelayFits`, with `BlocksAdmitted` and `Prompt` up to a time.
+  The theorems of `DutySupport.lean`, `SourceWindowMargin.lean`, `RootViability.lean` and `HistoricalCoverage.lean` (`Consensus/Proofs/ForkChoice/FastConfirmation/`) take `AnchorCtx` where they took all four anchor facts and `DutyCtx` where they took all five timing facts; no theorem gains or loses a hypothesis.
+  `CallsCtx` now extends `AnchorCtx`, and `StepCtx` also extends `DutyCtx`, with unchanged field names.
+  Migration: pass `⟨sync, slots, admitted, fits, prompt⟩` where `prompt` was and `⟨anchored, anchorSlot, anchorBoundary, start⟩` where the start premise was, drop the other seven arguments, and pass `sound`, when the theorem takes it, right after the anchor context.
+  Build `CallsCtx` as `⟨⟨anchored, anchorSlot, anchorBoundary, start⟩, sound, …⟩`; `StepCtx` takes `sync`, `admitted`, `fits` and `prompt` through its `DutyCtx` parent.
+
 - In Lean, the fast confirmation rule's quorum drift bound holds before Altair too, so its endpoints no longer assume it (part of [#2056](https://github.com/ethereum/EthLib/issues/2056)).
   `effectiveRise_le` (`Consensus/Proofs/Transition/EffectiveRise.lean`), `quorumDrift_le_quorumReserve` and `Execution.quorumDriftWithin` (`Consensus/Proofs/ForkChoice/FastConfirmation/`) drop `.altair ≤ fork` and take a positive least inclusion delay; `Execution.quorumDriftWithin` takes it as `InclusionDelayPositive`.
   Before Altair, `quorumReserve` (`QuorumReserve.lean`) counts `3 * SLOTS_PER_EPOCH` proposers in place of `2 * SLOTS_PER_EPOCH`, and its transfers add `includerCredit`: the proposer share of the base rewards of the validators active in the previous epoch, which the end of a Phase 0 epoch pays to includers; from Altair it is unchanged.
