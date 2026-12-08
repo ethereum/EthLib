@@ -125,11 +125,7 @@ theorem forkGuardAt_withoutPq (x : ForkedBeaconState preset) (high : Nat) :
 
 /-! ## The Heze state inside the slot that enters PQ -/
 
-/-- The Heze state that the upgrade to PQ reads has a drift within the a priori drift.
-
-That state is inside the slot that enters PQ, after its epoch transition.
-
-Without PQ, the same slot ends at that state. -/
+/-- The Heze state that the upgrade to PQ reads has a drift within the a priori drift. -/
 theorem stateDrift_le_forkDrift_of_enterPq {g x s t : ForkedBeaconState preset}
     -- A run from a genesis state `g` reaches `x`, and a branch continues it to `s`.
     (shared : Run config checks g x) (tail : Run config checks x s)
@@ -142,6 +138,8 @@ theorem stateDrift_le_forkDrift_of_enterPq {g x s t : ForkedBeaconState preset}
     (parameters : Parameters preset) (caps : CapOrder preset)
     (aligned : MaxEffectiveBalancesAligned preset) (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
     -- The slot after `s` enters PQ at `t`.
+    --
+    -- The Heze state that its upgrade to PQ reads is after its epoch transition.
     (crossing : advanceSlotAcross config checks s = .ok t) (early : s.fork < .pq)
     (entered : .pq ≤ t.fork)
     -- Assume that the registry at `t` has at most `2^40` keys.
@@ -152,10 +150,24 @@ theorem stateDrift_le_forkDrift_of_enterPq {g x s t : ForkedBeaconState preset}
     ∃ pre : BeaconState preset .hegota, ∃ post : BeaconState preset .pq,
       advanceSlotAcross config.withoutPq checks s = .ok ⟨.hegota, pre⟩ ∧
         upgradeToPq config pre = .ok post ∧ t = ⟨.pq, post⟩ ∧
+        (∃ advanced, advanceSlot config checks s.state = .ok advanced ∧
+          Relation.ReflTransGen (fun u v => ∃ h, upgradeNext config checks u = .ok ⟨v, h⟩)
+            ⟨s.fork, advanced⟩ ⟨.hegota, pre⟩) ∧
         stateDrift x ⟨.hegota, pre⟩ ≤ forkDrift (config := config) x high := by
+  -- Without PQ, the same slot ends at the Heze state.
   obtain ⟨pre, slot, post, upgraded, rfl⟩ :=
     advanceSlotAcross_withoutPq_of_pq twoSlots crossing early entered
-  refine ⟨pre, post, slot, upgraded, rfl, ?_⟩
+  refine ⟨pre, post, slot, upgraded, rfl, ?_, ?_⟩
+  · -- Its upgrades are those of the configuration, one fork after another.
+    obtain ⟨advanced, slotted, upgrades⟩ := bind_ok_iff.mp slot
+    refine ⟨advanced, by rw [← advanceSlot_withoutPq]; exact slotted, ?_⟩
+    exact processUpgrades_induction (config := config.withoutPq) (checks := checks)
+      (property := Relation.ReflTransGen
+        (fun u v => ∃ h, upgradeNext config checks u = .ok ⟨v, h⟩) ⟨s.fork, advanced⟩)
+      (fun {_} {post} path computed => by
+        rw [upgradeNext_withoutPq] at computed
+        exact path.tail ⟨post.property, computed⟩)
+      .refl upgrades
   have before : x.fork < .pq := Nat.lt_of_le_of_lt (fork_le_of_chainSteps tail.chainSteps) early
   -- Without PQ, the run to `x` and the branch through the slot stay before PQ.
   have bounded := stateDrift_le_forkDrift (config := config.withoutPq)
