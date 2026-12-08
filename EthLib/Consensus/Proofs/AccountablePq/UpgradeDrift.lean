@@ -15,7 +15,9 @@ A validator without a PQ registration exits by the fork epoch, and leaves the cu
 
 From any state, the drift by index then grows by at most twice the stake of those exits.
 
-The growth can be smaller: a validator activated at the fork epoch also leaves the recent set.
+The growth can be smaller: a validator activated at the fork epoch leaves the recent set.
+
+It then counts less if it lies outside the reference set or weighs less at the start.
 
 The stake of the exits is at most their stake at the start, plus the drift to the upgrade.
 -/
@@ -52,7 +54,7 @@ Both states give every index the same weight and the same slashed flag.
 
 Each index recent at `a` is recent at `p`, and each recent index that `a` drops lies in `E`.
 
-Each boundary index of `a` that is active at `p` lies in `E`. -/
+Each boundary index of `a` that is active at the current epoch of `p` lies in `E`. -/
 theorem indexDriftOn_le_of_shrink (reference : Finset ValidatorIndex)
     (x : ForkedBeaconState preset) {p a : ForkedBeaconState preset} (E : Finset ValidatorIndex)
     (weight : indexWeight a.state = indexWeight p.state)
@@ -118,14 +120,14 @@ theorem indexDriftOn_le_of_shrink (reference : Finset ValidatorIndex)
     Finset.sum_inter_add_sum_sdiff _ _ _
   omega
 
-/-- The index names a validator that holds a PQ registration in a Heze state.
+/-- A PQ registration of a Heze state names the index.
 
 A registration of a legacy key is dropped, so it does not count. -/
 def PqRegistered (pre : BeaconState preset .hegota) (i : ValidatorIndex) : Prop :=
   (getValidatorPqRegistrations pre).any (·.validatorIndex == i) = true
 
 open Classical in
-/-- The stake of a Heze state that the upgrade to PQ makes exit at once.
+/-- The unslashed stake of a Heze state that the upgrade to PQ makes exit at once.
 
 It is the stake of the unslashed validators active at the current epoch without a PQ registration.
 -/
@@ -195,7 +197,9 @@ open Classical in
 
 The exits are the unslashed active validators of the Heze state without a PQ registration.
 
-Each one stays recent and joins the boundary, or leaves the recent set and joins the loss. -/
+Each one stays recent and joins the boundary, or leaves the recent set for the loss.
+
+Outside the reference set, leaving only removes its gain. -/
 theorem indexDriftOn_upgradeToPq_le {pre : BeaconState preset .hegota}
     {after : BeaconState preset .pq} (computed : upgradeToPq config pre = .ok after)
     (reference : Finset ValidatorIndex) (x : ForkedBeaconState preset) :
@@ -314,34 +318,46 @@ theorem upgradeExitStake_le (pre : BeaconState preset .hegota) (reference : Fins
 
 /-- A slot that enters PQ ends with the upgrade to PQ of a Heze state.
 
-Any earlier upgrade due at the same slot runs before it. -/
+The upgrades due before PQ lead to that state from the state after the slot, one after another.
+-/
 theorem advanceSlotAcross_upgradeToPq {s t : ForkedBeaconState preset}
     (ok : advanceSlotAcross config checks s = .ok t) (before : s.fork < .pq)
     (entered : .pq ≤ t.fork) :
-    ∃ pre : BeaconState preset .hegota, ∃ post : BeaconState preset .pq,
-      upgradeToPq config pre = .ok post ∧ t = ⟨.pq, post⟩ := by
-  obtain ⟨advanced, -, upgrades⟩ := bind_ok_iff.mp ok
-  -- Each state of the upgrades is before PQ, or the upgrade to PQ of a Heze state.
+    ∃ advanced, advanceSlot config checks s.state = .ok advanced ∧
+      ∃ pre : BeaconState preset .hegota, ∃ post : BeaconState preset .pq,
+        Relation.ReflTransGen (fun u v => ∃ h, upgradeNext config checks u = .ok ⟨v, h⟩)
+            ⟨s.fork, advanced⟩ ⟨.hegota, pre⟩ ∧
+          upgradeToPq config pre = .ok post ∧ t = ⟨.pq, post⟩ := by
+  obtain ⟨advanced, slotted, upgrades⟩ := bind_ok_iff.mp ok
+  refine ⟨advanced, slotted, ?_⟩
+  -- Each state of the upgrades is before PQ and reached by them, or the upgrade to PQ of one.
   have reached := processUpgrades_induction (config := config) (checks := checks)
-    (property := fun u => u.fork < .pq ∨ ∃ pre : BeaconState preset .hegota,
-      ∃ post : BeaconState preset .pq, upgradeToPq config pre = .ok post ∧ u = ⟨.pq, post⟩)
+    (forked := ⟨s.fork, advanced⟩)
+    (property := fun u => (u.fork < .pq ∧ Relation.ReflTransGen
+        (fun u v => ∃ h, upgradeNext config checks u = .ok ⟨v, h⟩) ⟨s.fork, advanced⟩ u) ∨
+      ∃ pre : BeaconState preset .hegota, ∃ post : BeaconState preset .pq,
+        Relation.ReflTransGen (fun u v => ∃ h, upgradeNext config checks u = .ok ⟨v, h⟩)
+            ⟨s.fork, advanced⟩ ⟨.hegota, pre⟩ ∧
+          upgradeToPq config pre = .ok post ∧ u = ⟨.pq, post⟩)
     (fun {pre} {post} holds computed => by
-      obtain ⟨fork, state⟩ := pre
-      by_cases early : post.val.fork < .pq
-      · exact .inl early
-      cases fork
-      case hegota =>
-        simp only [upgradeNext, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at computed
-        obtain ⟨_, upgraded, rfl⟩ := computed
-        exact .inr ⟨state, _, upgraded, rfl⟩
-      all_goals
-        simp only [upgradeNext, bind_ok_iff, pure, Except.pure, Except.ok.injEq, throw,
-          throwThe, MonadExceptOf.throw, reduceCtorEq] at computed
-      all_goals
-        obtain ⟨_, _, rfl⟩ := computed
-        exact (early (by dsimp only; decide)).elim)
-    (forked := ⟨s.fork, advanced⟩) (.inl before) upgrades
-  rcases reached with early | crossed
+      rcases holds with ⟨early, path⟩ | ⟨_, _, _, _, rfl⟩
+      · by_cases later : post.val.fork < .pq
+        · exact .inl ⟨later, path.tail ⟨post.property, computed⟩⟩
+        obtain ⟨fork, state⟩ := pre
+        cases fork
+        case hegota =>
+          simp only [upgradeNext, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at computed
+          obtain ⟨_, upgraded, rfl⟩ := computed
+          exact .inr ⟨state, _, path, upgraded, rfl⟩
+        all_goals
+          simp only [upgradeNext, bind_ok_iff, pure, Except.pure, Except.ok.injEq, throw,
+            throwThe, MonadExceptOf.throw, reduceCtorEq] at computed
+        all_goals
+          obtain ⟨_, _, rfl⟩ := computed
+          exact (later (by dsimp only; decide)).elim
+      · simp only [upgradeNext, throw, throwThe, MonadExceptOf.throw, reduceCtorEq] at computed)
+    (.inl ⟨before, .refl⟩) upgrades
+  rcases reached with ⟨early, -⟩ | crossed
   · exact absurd entered (Nat.not_le_of_lt early)
   · exact crossed
 
