@@ -49,7 +49,11 @@ variable {preset : Preset} {fork : Base.Fork} {config : Config} {checks : Signat
 
 /-- The draws of an epoch transition stop at a validator at the cap, at the states they read.
 
-Each draw reads the state that the stages before it reach. -/
+Each draw reads the state that the stages before it reach.
+
+From PQ the draws of the aggregation committees are assumed to end, in the form the epoch reads.
+
+No fact at the cap makes them end. -/
 structure EpochDraws (config : Config) (checks : SignatureChecks)
     (state : BeaconState preset fork) : Prop where
   /-- From Altair, at a sync committee period, every key that the draw reads is valid. -/
@@ -86,7 +90,7 @@ structure EpochDraws (config : Config) (checks : SignatureChecks)
         ∀ members, slotCommitteeMembers config moved slot = .ok members →
           ∃ index ∈ members, ∃ validator, getValidator moved index = .ok validator ∧
             validator.effectiveBalance.toNat = drawCap preset fork
-  /-- From PQ, the draws of the aggregation committees of that epoch end.
+  /-- From PQ, the draws of the aggregation committees of that epoch are assumed to end.
 
   They read the state after the payload committee window moves. -/
   aggregation : .pq ≤ fork → ∀ windowed,
@@ -215,7 +219,7 @@ structure EpochDrawsEnd (config : Config) (checks : SignatureChecks)
       moved.validators.data.size ≤ 2 ^ 40 →
       (ptcSize preset fork).toNat * moved.validators.data.size < 2 ^ 64 →
       PtcDrawsEnd config moved (getCurrentEpoch state + preset.MIN_SEED_LOOKAHEAD + 1)
-  /-- From PQ, the draws of the aggregation committees of that epoch end.
+  /-- From PQ, the draws of the aggregation committees of that epoch are assumed to end.
 
   They read the state after the payload committee window moves. -/
   aggregation : .pq ≤ fork → ∀ windowed,

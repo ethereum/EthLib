@@ -2704,7 +2704,8 @@ Not yet released.
   `EpochDraws` and `EpochDrawsEnd` (`RunHypotheses.lean`) gain `aggregation`: from PQ, the draws of the aggregation committees of the epoch after the seed lookahead end, in the form that the epoch transition reads.
   `RunConditions.loadRoom` bounds the larger of `PTC_SIZE` and `PTC_SIZE_PQ` times the registry load, in place of `PTC_SIZE`; `ptcSize_toNat_le_max` (new) bounds the size of a payload committee by it.
   `RunConditions.beforePq` stays, until the upgrade to PQ is shown to succeed.
-  Migration: drop `early`; give `aggregation` as a function that is absurd before PQ.
+  From PQ that end is an assumption, as for the epoch transition itself.
+  Migration: drop `early`; give `aggregation` as a function that is absurd before PQ, and prove `loadRoom` for the larger of `PTC_SIZE` and `PTC_SIZE_PQ`.
 
 - In Lean on the PQ branch, the epoch transition succeeds at PQ too ([#5627](https://github.com/ethereum/EthLib/issues/5627)).
   `processEpoch_total_of_electra` (`Consensus/Proofs/Transition/Totality/EpochElectra.lean`) drops `fork < .pq` and takes `aggregationEnd`: from PQ, the draws of the aggregation committees of the epoch after the seed lookahead end.

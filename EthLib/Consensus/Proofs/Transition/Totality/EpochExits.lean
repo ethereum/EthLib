@@ -189,7 +189,9 @@ private theorem ExitEpochsKept.trans {first second third : BeaconState preset fo
     · exact .inr (same ▸ current)
   · exact .inr (current.trans epoch)
 
-/-- A later state keeps the exit queue, and each exit epoch that it sets is one set before. -/
+/-- A later state keeps the exit queue.
+
+Each exit epoch that it sets is one set before, or the current epoch. -/
 private def ExitsKept (state after : BeaconState preset fork) : Prop :=
   after.earliestExitEpoch = state.earliestExitEpoch ∧
     after.exitBalanceToConsume = state.exitBalanceToConsume ∧ ExitEpochsKept state after
@@ -378,9 +380,11 @@ theorem processEpoch_exits_of_electra {config : Config} {checks : SignatureCheck
   rw [churnSame, carry] at carried'
   have middle : ExitsAtMost electra (ceiling + exitCost preset state) registered :=
     ⟨by omega, fun validator member set => by have := exits validator member set; omega⟩
-  -- The steps after the registry updates keep the exit queue and each exit epoch that is set.
+  -- The steps after the registry updates keep the exit queue.
   --
-  -- A deposit adds a validator with no exit epoch, so it raises only the cost owed.
+  -- Each exit epoch they set was set before, or is the current epoch.
+  --
+  -- A deposit raises only the cost owed; from PQ a legacy deposit also exits at the current epoch.
   have kept := tail.transport ExitsKept ExitsKept.refl (fun one two => one.trans two)
     fun stage member _ _ ok =>
       ExitsKept.of_edge (action_cases.mp ok)
