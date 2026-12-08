@@ -1653,7 +1653,8 @@ theorem processBlock_honestBlock_honestSlotAggregate [LawfulSszType (BeaconBlock
 /-- A block that passes its steps has a signing root once its state root is that of the state after.
 
 The state after it must be sized, so that it has a root. -/
-private theorem signingRoot_of_processBlock [LawfulSszProjection (BeaconState preset fork)]
+private theorem exists_signingRoot_of_processBlock
+    [LawfulSszProjection (BeaconState preset fork)]
     {checks : SignatureChecks}
     {state after : BeaconState preset fork} {block : BeaconBlock preset fork}
     {engine : ExecutionEngine preset fork}
@@ -1717,7 +1718,7 @@ theorem applySignedBlock_of_processBlock [LawfulSszProjection (BeaconState prese
     if before : fork < .glamsterdam then BeaconState.sized_of_lt before after
     else sized (Nat.le_of_not_lt before)
   obtain ⟨root, domain, signingRoot, rooted, domained, signingOk⟩ :=
-    signingRoot_of_processBlock processed afterSized
+    exists_signingRoot_of_processBlock processed afterSized
   obtain ⟨signature, made⟩ := Signatures.sign_ok key (packBytes signingRoot)
   have signatureOk : getBlockSignature config state { block with stateRoot := root } key =
       .ok signature := by
@@ -1767,7 +1768,7 @@ theorem applySignedBlock_of_processBlock_of_pq_le [LawfulSszProjection (BeaconSt
           fun _ => signature⟩ true = .ok after := by
   obtain ⟨validator, found, keyPair⟩ := owned
   obtain ⟨root, domain, signingRoot, rooted, domained, signingOk⟩ :=
-    signingRoot_of_processBlock processed sized
+    exists_signingRoot_of_processBlock processed sized
   -- The proposer signs that root with leanXMSS at the leaf.
   have signatureOk : getBlockXmssSignature config state prover { block with stateRoot := root }
       key leaf = .ok (prover.sign key leaf signingRoot) := by
