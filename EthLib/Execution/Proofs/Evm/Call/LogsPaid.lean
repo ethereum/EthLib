@@ -252,30 +252,9 @@ private theorem keeps_messageInstruction [LawfulGasMeter Meter] {op : Op}
     {run : Evm fork Meter → Except EvmError (StepResult fork Meter)} {evm : Evm fork Meter}
     {result : StepResult fork Meter} (hrun : messageInstruction fork op = some run)
     (h : run evm = .ok result) : StepResult.Keeps LogsRel ChildPaid evm result := by
-  unfold messageInstruction at hrun
-  cases hc : callInstruction (Meter := Meter) fork op with
-  | some call =>
-    simp only [hc, HOrElse.hOrElse, OrElse.orElse, Option.orElse, Option.some.injEq] at hrun
-    subst hrun
-    cases op <;> simp only [callInstruction, callInstructionFor,
-      Option.some.injEq, reduceCtorEq] at hc
-    all_goals first
-      | (subst hc; exact keeps_callStep h)
-      | (split at hc
-         · simp only [Option.some.injEq] at hc
-           subst hc
-           exact keeps_callStep h
-         · cases hc)
-  | none =>
-    simp only [hc, HOrElse.hOrElse, OrElse.orElse, Option.orElse] at hrun
-    cases op <;> simp only [createInstruction, Option.some.injEq, reduceCtorEq] at hrun
-    all_goals first
-      | (subst hrun; exact keeps_createStep h)
-      | (split at hrun
-         · simp only [Option.some.injEq] at hrun
-           subst hrun
-           exact keeps_createStep h
-         · cases hrun)
+  rcases messageInstruction_eq_some hrun with ⟨_, rfl⟩ | ⟨_, rfl⟩
+  · exact keeps_callStep h
+  · exact keeps_createStep h
 
 /-- Each step of a running frame raises no potential.
 

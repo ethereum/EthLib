@@ -51,14 +51,9 @@ private theorem step_child {evm caller : Evm fork Meter} {message : Message fork
           have hstep : stepOp evm = some op := by simp [stepOp, hpc, hop]
           rw [hstep]
           refine ⟨?_, by omega, ?_⟩
-          · cases op <;> simp [messageInstruction, callInstruction, callInstructionFor,
-              createInstruction, HOrElse.hOrElse, OrElse.orElse, Option.orElse] at hrun
-            all_goals first
-              | (subst hrun; first | exact callStep_child_depth h | exact createStep_child_depth h)
-              | (obtain ⟨-, rfl⟩ := hrun; exact createStep_child_depth h)
-              | (split at hrun <;> rename_i heq <;> split at heq <;> simp at heq hrun
-                 subst heq hrun
-                 exact callStep_child_depth h)
+          · rcases messageInstruction_eq_some hrun with ⟨_, rfl⟩ | ⟨_, rfl⟩
+            · exact callStep_child_depth h
+            · exact createStep_child_depth h
           · intro byte
             cases op <;> simp [messageInstruction, callInstruction, callInstructionFor,
               createInstruction, HOrElse.hOrElse, OrElse.orElse, Option.orElse, mnemonicOf,

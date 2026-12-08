@@ -407,19 +407,6 @@ theorem memoryAligned_createStep {create2 : Bool} {evm : Evm fork Meter}
   obtain ⟨_, start, size, _, _, paid, -, -, hmem, -, -, hlaunch⟩ := createStep_eq_ok h
   exact memoryAligned_launchCreate (hmem ▸ size_memoryExtend_mod hmod [(start, size)]) hlaunch
 
-/-- Each creation keeps the size of memory a multiple of 32, and so does the creator after it. -/
-theorem memoryAligned_createInstruction {op : Op}
-    {step : Evm fork Meter → Except EvmError (StepResult fork Meter)}
-    (hstep : createInstruction fork op = some step) {evm : Evm fork Meter}
-    {result : StepResult fork Meter} (hmod : evm.memory.size % 32 = 0)
-    (h : step evm = .ok result) : result.MemoryAligned := by
-  cases op <;> simp only [createInstruction, Option.some.injEq, reduceCtorEq] at hstep
-  all_goals (try split at hstep) <;> (try simp only [Option.some.injEq, reduceCtorEq] at hstep)
-  all_goals first
-    | exact memoryAligned_createStep hmod h
-    | (subst hstep; exact memoryAligned_createStep hmod h)
-    | cases hstep
-
 /-- Each instruction that may send a message keeps the size of memory a multiple of 32.
 
 So does the frame that sends it, once the message ends. -/
@@ -428,14 +415,8 @@ theorem memoryAligned_messageInstruction {op : Op}
     (hstep : messageInstruction fork op = some step) {evm : Evm fork Meter}
     {result : StepResult fork Meter} (hmod : evm.memory.size % 32 = 0)
     (h : step evm = .ok result) : result.MemoryAligned := by
-  unfold messageInstruction at hstep
-  cases hc : callInstruction (Meter := Meter) fork op with
-  | some call =>
-    rw [hc] at hstep
-    cases hstep
-    exact memoryAligned_callInstruction hc hmod h
-  | none =>
-    rw [hc] at hstep
-    exact memoryAligned_createInstruction hstep hmod h
+  rcases messageInstruction_eq_some hstep with ⟨_, rfl⟩ | ⟨_, rfl⟩
+  · exact memoryAligned_callStep hmod h
+  · exact memoryAligned_createStep hmod h
 
 end EthLib.Execution.Evm

@@ -1150,30 +1150,9 @@ private theorem rebuildStep_messageInstruction {block : BlockState} {op : Op}
     {run : Evm fork Meter → Except EvmError (StepResult fork Meter)} {evm : Evm fork Meter}
     {result : StepResult fork Meter} (hrun : messageInstruction fork op = some run)
     (h : run evm = .ok result) : result.Keeps (RebuildStep block) (RebuildChild block) evm := by
-  unfold Evm.messageInstruction at hrun
-  cases hc : callInstruction (Meter := Meter) fork op with
-  | some call =>
-    simp only [hc, HOrElse.hOrElse, OrElse.orElse, Option.orElse, Option.some.injEq] at hrun
-    subst hrun
-    cases op <;> simp only [callInstruction, callInstructionFor,
-      Option.some.injEq, reduceCtorEq] at hc
-    all_goals first
-      | (subst hc; exact rebuildStep_callStep h)
-      | (split at hc
-         · simp only [Option.some.injEq] at hc
-           subst hc
-           exact rebuildStep_callStep h
-         · cases hc)
-  | none =>
-    simp only [hc, HOrElse.hOrElse, OrElse.orElse, Option.orElse] at hrun
-    cases op <;> simp only [createInstruction, Option.some.injEq, reduceCtorEq] at hrun
-    all_goals first
-      | (subst hrun; exact rebuildStep_createStep h)
-      | (split at hrun
-         · simp only [Option.some.injEq] at hrun
-           subst hrun
-           exact rebuildStep_createStep h
-         · cases hrun)
+  rcases messageInstruction_eq_some hrun with ⟨_, rfl⟩ | ⟨_, rfl⟩
+  · exact rebuildStep_callStep h
+  · exact rebuildStep_createStep h
 
 private theorem rebuildStep_step {block : BlockState} {evm : Evm fork Meter}
     {result : StepResult fork Meter}
@@ -1235,35 +1214,9 @@ theorem accountDeployable_of_create_step {evm caller : Evm fork Meter}
           simp [hr, Functor.map, Except.map] at h
       · split at h
         · rename_i run hm
-          unfold Evm.messageInstruction at hm
-          cases hc : callInstruction (Meter := Meter) fork op with
-          | some call =>
-            simp only [hc, HOrElse.hOrElse, OrElse.orElse, Option.orElse, Option.some.injEq] at hm
-            subst hm
-            have hcall_some : message.target ≠ none := by
-              cases op <;> simp only [callInstruction, callInstructionFor,
-                Option.some.injEq, reduceCtorEq] at hc
-              all_goals first
-                | (subst hc; exact absurd ht (callStep_target_ne h))
-                | (split at hc
-                   · simp only [Option.some.injEq] at hc
-                     subst hc
-                     exact absurd ht (callStep_target_ne h)
-                   · cases hc)
-            exact absurd ht hcall_some
-          | none =>
-            simp only [hc, HOrElse.hOrElse, OrElse.orElse, Option.orElse] at hm
-            have hcreate : ∃ b, run = createStep b := by
-              cases op <;> simp only [createInstruction, Option.some.injEq, reduceCtorEq] at hm
-              all_goals first
-                | (subst hm; exact ⟨_, rfl⟩)
-                | (split at hm
-                   · simp only [Option.some.injEq] at hm
-                     subst hm
-                     exact ⟨_, rfl⟩
-                   · cases hm)
-            obtain ⟨b, rfl⟩ := hcreate
-            obtain ⟨_, _, _, _, _, paid, -, sc, -, -, -, launched⟩ := createStep_eq_ok h
+          rcases messageInstruction_eq_some hm with ⟨_, rfl⟩ | ⟨_, rfl⟩
+          · exact absurd ht (callStep_target_ne h)
+          · obtain ⟨_, _, _, _, _, paid, -, sc, -, -, -, launched⟩ := createStep_eq_ok h
             unfold Evm.launchCreate launchCreateUsing at launched
             dsimp only at launched
             split at launched

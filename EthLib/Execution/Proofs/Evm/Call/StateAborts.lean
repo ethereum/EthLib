@@ -356,21 +356,9 @@ private theorem fine_messageInstruction [LawfulGasMeter Meter] {op : Op}
     {run : Evm fork Meter → Except EvmError (StepResult fork Meter)}
     (hrun : messageInstruction fork op = some run) {evm : Evm fork Meter}
     (hfit : evm.state.NoncesFit) : Fine (run evm) := by
-  unfold Evm.messageInstruction at hrun
-  rcases orElse_eq_some hrun with hc | hc
-  · cases op <;> simp only [callInstruction, callInstructionFor,
-    Option.some.injEq, reduceCtorEq] at hc
-    all_goals (try split at hc) <;> (try simp only [Option.some.injEq, reduceCtorEq] at hc) <;>
-      (try subst hc)
-    all_goals first
-      | cases hc
-      | exact fine_callStep evm
-  · cases op <;> simp only [createInstruction, Option.some.injEq, reduceCtorEq] at hc
-    all_goals (try split at hc) <;> (try simp only [Option.some.injEq, reduceCtorEq] at hc) <;>
-      (try subst hc)
-    all_goals first
-      | cases hc
-      | exact fine_createStep hfit
+  rcases messageInstruction_eq_some hrun with ⟨_, rfl⟩ | ⟨_, rfl⟩
+  · exact fine_callStep evm
+  · exact fine_createStep hfit
 
 /-- A step from a frame whose nonces fit is fine when the numbers it pushes fit a word. -/
 private theorem fine_step [LawfulGasMeter Meter] {evm : Evm fork Meter}
