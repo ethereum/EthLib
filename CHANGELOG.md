@@ -9,6 +9,13 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean on the PQ branch, the proof of an honest PQ block passes its check on a state with the same block statements, and a leaf of an honest validator signs one vote along an honest run ([#5627](https://github.com/ethereum/EthLib/issues/5627)).
+  `HonestXmssBlock.processStark_ok` (`Consensus/Proofs/LivenessBlock.lean`) shows that `processStark` accepts the block on any state that reads its statements as the state before it; the transition reads them after the slashings and the attestations of the block.
+  It takes a key pair (`XMSSChecks.KeyPairOn`) for each honest member of each committee of the slot of each attestation, room in the signers, and the laws of the prover of the signing for proofs and merges.
+  `processStark_of_honestSlotAggregates` (`Consensus/Proofs/HonestBlock.lean`) is the step it shares with `processBlock_honestBlock_honestSlotAggregate`, and `honestSlotAggregate_attests` (`Consensus/Proofs/HonestSlotAggregate.lean`) shows that each honest member of a committee of the slot is an attesting index of the honest aggregate.
+  `Run.Honest.voteLeaf_ne` (`Consensus/Proofs/LivenessContinuation.lean`) shows that a validator signs its votes for two target epochs, carried by blocks of one honest run from PQ, at two leaves.
+  `Run.Honest.voteData_eq_of_leaf_eq` (`Consensus/Proofs/LivenessVotes.lean`) joins it with `Run.Honest.vote_eq`: two votes of one validator at one leaf are the same data.
+
 - In Lean on the PQ branch, the facts on the builder payments hold along a run from genesis at every fork, also from PQ ([#5627](https://github.com/ethereum/EthLib/issues/5627)).
   `PaymentFacts.upgradeToPq` and `BuilderDebtCovered.upgradeToPq` (`Consensus/Proofs/Transition/PaymentFactsPq.lean`) show that the upgrade to PQ keeps them, with a positive payment quorum.
   The upgrade clears each pending payment of a builder that did not register, queues it if it reached the quorum, and makes the builder withdrawable.
@@ -84,7 +91,7 @@ Not yet released.
   A block of the proposer, signed with leanXMSS, passes the step of a run, as a `Step.HonestRecent` whose votes are `HonestRecentVote`s.
   It meets `GathersIncludedVotes`: each honest member of a committee of such a slot holds the timely target flag.
   The theorem reads the conditions of a proposal and the leanXMSS key pairs of the honest members and of the proposer.
-  It also reads the STARK assumptions on the aggregator and the merger.
+  It also reads the STARK assumptions on the prover that proves and merges.
   It asks that the proposer commits to its VRF seed, that the slot is in the VRF tree, and that the proofs of the selected slots build and merge.
   The conditions state the payload votes, the room of the shuffle and the sizes of the committees for the current epoch only.
   So the theorem also asks for them at the slots of the previous epoch.
@@ -2648,15 +2655,15 @@ Not yet released.
 
 - In Lean on the PQ branch, an honest step signs its block with leanXMSS at the leaf that its proposer's signer draws, and `PqProposalConditions` (`Consensus/Proofs/LivenessPq.lean`) takes leanXMSS key pairs at those leaves, in place of a valid signature at a leaf of each honest voter and of the proposer ([#5627](https://github.com/ethereum/EthLib/issues/5627)).
   The old field put no bound on the leaf, so it could assume a signature at a leaf that the key does not have.
-  `XmssSigning` (`Consensus/Proofs/XmssLeaves.lean`) names the provers that sign, aggregate and merge, and for each validator one key, the counter in its signer's memory at the start, and its list of duties; `XmssSigning.leaf` is the leaf that the signer draws for a duty, in the order of the list from the counter.
+  `XmssSigning` (`Consensus/Proofs/XmssLeaves.lean`) names the prover that signs, proves the signatures of a committee and merges proofs, and for each validator one key, the counter in its signer's memory at the start, and its list of duties; `XmssSigning.leaf` is the leaf that the signer draws for a duty, in the order of the list from the counter.
   `Step.Honest`, `Step.HonestRecent`, `Run.Honest`, `Run.HonestRecent` and `ProposesIncluded` take an `XmssSigning`.
   From PQ, an honest block step meets `HonestXmssBlock`: the duties of the proposer take the block of the slot, its signature is `getBlockXmssSignature` at the leaf of that duty, and the duties of each voter take its vote; before PQ it says nothing (`HonestXmssBlock.of_lt_pq`).
-  Each attestation of the block is then `honestSlotAggregate` of a slot, and its proof is `getBlockProof` by the merger of the signing over the proofs `honestSlotProofs` by its aggregator, which prove each voter's signature at the leaf of its vote (`drawnAttestationLeaf`); so `HonestXmssBlock` also takes the honest set and the BLS secret keys.
+  Each attestation of the block is then `honestSlotAggregate` of a slot, and its proof is `getBlockProof` by the prover of the signing over the proofs `honestSlotProofs` by the same prover, which prove each voter's signature at the leaf of its vote (`drawnAttestationLeaf`); so `HonestXmssBlock` also takes the honest set and the BLS secret keys.
   The checks of the STARK proofs stay abstract.
   `PqProposalConditions`, `PqContinuationConditions` and `PqLateContinuationConditions` take the same `XmssSigning` in place of a prover, keys, an aggregator and a merger at each state; each honest voter and the proposer own their key pairs (`XMSSChecks.KeyPairOn`), and their vote and block are among their duties.
   `plausible_liveness_beacon_pq`, `plausible_liveness_beacon_pq_of_quorum`, `plausible_liveness_beacon_pq_of_share`, `plausible_liveness_beacon_pq_late`, `exists_epochContinuationPq`, `exists_epochContinuationPqLate` and `exists_honestBlock_gathersCurrentVotes` take the new premise `signersRoom` (`XmssSigning.Room`): the duties of each honest validator are all different, and its counter plus their number is at most `XMSS_KEY_LEAVES`.
   The state holds no counter, so a counter of zero meets the premise for any list of at most `2^32` different duties; the theorems do not model signatures made before the run.
-  `exists_honestBlock_gathersIncludedVotes` (`Consensus/Proofs/LivenessWindow.lean`) signs with the provers and keys of the `XmssSigning`, at the leaf of the block's duty and at the leaves of the votes' duties, in place of a free leaf for each vote, and takes that the block and the votes are among the duties.
+  `exists_honestBlock_gathersIncludedVotes` (`Consensus/Proofs/LivenessWindow.lean`) signs with the prover and keys of the `XmssSigning`, at the leaf of the block's duty and at the leaves of the votes' duties, in place of a free leaf for each vote, and takes that the block and the votes are among the duties.
   `PqProposalConditions.voters_verify` and `PqProposalConditions.proposer_verify` give the per-leaf acceptance at the named leaves; `Step.Honest.blockLeaf_lt_keyLeaves` and `Run.Honest.blockLeaf_ne` (`Consensus/Proofs/LivenessContinuation.lean`) show that an honest run signs each block at a leaf of the key, and two blocks of one proposer at two slots at two leaves; `Run.Honest.blockLeaf_ne_voteLeaf` shows that a validator signs a block it proposes and a vote that a block of the run carries at two leaves.
   `XmssSignerRun.exists_of_room` (`Cryptography/Proofs/Xmss/Leaves.lean`) builds the run of a signer whose counter has room, `XmssDuty.exists_run_of_room` and `XmssSigning.Room.exists_run` draw a list of duties in it, and `XmssDuty.drawnLeaf_lt_keyLeaves`, `XmssDuty.drawnLeaf_ne` and `XmssDuty.verify_drawnLeaf` show that each duty gets its own leaf of the key, which a key pair accepts.
   Migration: pass an `XmssSigning` to the honest steps and runs and to the PQ conditions, and `signersRoom`; a statement that reads no leanXMSS signature may pass `default`; before PQ, close the new clause of an honest block step with `HonestXmssBlock.of_lt_pq`.

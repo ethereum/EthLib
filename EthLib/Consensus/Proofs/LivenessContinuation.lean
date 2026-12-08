@@ -108,11 +108,11 @@ theorem Run.Meets.append
 - The proposer signs the block at the leaf of that duty.
 - The duties of each voter take its vote, for its target epoch.
 - Each attestation of the block is the honest aggregate of the committees of a slot.
-- The aggregator proves, for each committee, the signatures of its honest members.
+- The prover of the signing proves, for each committee, the signatures of its honest members.
 - It proves each at the leaf of the member's vote.
 - The proof of the block merges those proofs, in the order of the attestations.
 
-The provers are those of the signing, and the checks of their proofs stay abstract.
+The prover is that of the signing, and the checks of its proofs stay abstract.
 
 Before PQ it says nothing. -/
 def HonestXmssBlock (config : Config) (honest : Finset ValidatorIndex)
@@ -132,9 +132,9 @@ def HonestXmssBlock (config : Config) (honest : Finset ValidatorIndex)
         datas signed.message.body.attestations.data.toList ∧
       List.Forall₂ (fun data slotProofs =>
           honestSlotProofs pq config state honest key signing.prover signing.sinceKey
-            (drawnAttestationLeaf signing) signing.aggregator data = .ok slotProofs)
+            (drawnAttestationLeaf signing) signing.prover data = .ok slotProofs)
         datas proofs ∧
-      getBlockProof signing.merger proofs.flatten.toArray = .ok (signed.message.body.proof pq)
+      getBlockProof signing.prover proofs.flatten.toArray = .ok (signed.message.body.proof pq)
 
 /-- Before PQ, every block meets the leanXMSS facts of an honest block. -/
 theorem HonestXmssBlock.of_lt_pq {honest : Finset ValidatorIndex}
@@ -293,6 +293,38 @@ theorem Run.Honest.blockLeaf_ne_voteLeaf {honest : Finset ValidatorIndex}
   rw [sameValidator] at voteListed
   exact signersRoom.leaf_ne honestStep.1 (honestStep.2.2.2 pq).1 voteListed
     (by simp)
+
+/-- From PQ, with room in the signers, a validator signs its votes for two epochs at two leaves.
+
+The votes are carried by blocks of one honest run, the same block or two.
+
+It signs each vote at the leaf that its signer draws for the vote of its target epoch. -/
+theorem Run.Honest.voteLeaf_ne {honest : Finset ValidatorIndex} {payloadVote : Slot → UInt64}
+    {key : ValidatorIndex → Signatures.SecretKey} {vrfSeed : ValidatorIndex → Bytes32}
+    {first last : ForkedBeaconState preset} {run : Run config checks first last}
+    (honestRun : run.Honest config honest payloadVote key vrfSeed signing)
+    (signersRoom : signing.Room honest)
+    {fork : Fork} {before after : BeaconState preset fork} {engine : ExecutionEngine preset fork}
+    {signed : SignedBeaconBlock preset fork} {due : upgradeDue config ⟨fork, before⟩ = false}
+    {ok : applySignedBlock config checks engine before signed true = .ok after}
+    (contained : run.Contains (Step.block engine signed due ok))
+    {fork' : Fork} {before' after' : BeaconState preset fork'}
+    {engine' : ExecutionEngine preset fork'} {signed' : SignedBeaconBlock preset fork'}
+    {due' : upgradeDue config ⟨fork', before'⟩ = false}
+    {ok' : applySignedBlock config checks engine' before' signed' true = .ok after'}
+    (contained' : run.Contains (Step.block engine' signed' due' ok'))
+    (pq : .pq ≤ fork) (pq' : .pq ≤ fork') {vote other : ValidatorIndex × AttestationData}
+    (carried : vote ∈ blockVotes config before signed.message)
+    (carried' : other ∈ blockVotes config before' signed'.message)
+    (sameValidator : vote.1 = other.1) (apart : vote.2.target.epoch ≠ other.2.target.epoch) :
+    signing.leaf vote.1 (.attestation vote.2.target.epoch) ≠
+      signing.leaf vote.1 (.attestation other.2.target.epoch) := by
+  have honestStep := honestRun _ contained
+  have listed := (honestStep.2.2.2 pq).2.2.1 vote carried
+  have listed' := ((honestRun _ contained').2.2.2 pq').2.2.1 other carried'
+  rw [← sameValidator] at listed'
+  exact signersRoom.leaf_ne (honestStep.2.2.1 vote carried).honest listed listed'
+    (fun same => apart (XmssDuty.attestation.inj same))
 
 /-! ## The votes that blocks gather -/
 

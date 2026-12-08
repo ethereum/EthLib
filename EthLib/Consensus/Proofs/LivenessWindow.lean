@@ -216,7 +216,7 @@ variable {fork : Base.Fork}
 
 It reads the conditions of a proposal, and the PQ conditions of the honest block.
 
-It also takes assumptions on the leanXMSS keys and on the STARK provers.
+It also takes assumptions on the leanXMSS keys and on the STARK prover.
 
 The window reaches the previous epoch at the slots that `late` takes.
 
@@ -274,15 +274,15 @@ theorem exists_honestBlock_gathersIncludedVotes [LawfulSszType (BeaconBlockBody 
         getBeaconCommittee config state slot committeeIndex = .ok committee →
         ∀ index ∈ committee, index ∈ honest →
           .attestation (computeEpochAtSlot preset slot) ∈ signing.duties index)
-    -- Assumptions on the provers: the aggregator is complete and the merger keeps proofs valid.
-    (proves : signing.aggregator.ProveCompleteOn checks.xmss)
-    (merges : signing.merger.MergeSoundOn checks.xmss)
-    -- An assumption: the aggregator's proofs of each selected slot build.
+    -- Assumptions on the prover: it proves the signatures and keeps proofs valid in a merge.
+    (proves : signing.prover.ProveCompleteOn checks.xmss)
+    (merges : signing.prover.MergeSoundOn checks.xmss)
+    -- An assumption: the proofs of each selected slot build.
     (aggregated : ∀ data attestation, IncludableSlot late gap state data.slot →
       honestSlotAggregate (Nat.le_trans (by decide) pq) config state honest key signing.prover
         signing.sinceKey (drawnAttestationLeaf signing) data = .ok attestation →
       ∃ slotProofs, honestSlotProofs pq config state honest key signing.prover signing.sinceKey
-        (drawnAttestationLeaf signing) signing.aggregator data = .ok slotProofs)
+        (drawnAttestationLeaf signing) signing.prover data = .ok slotProofs)
     -- The merge of the proofs of a selected list, ordered by slot, fits in a proof.
     --
     -- At the empty list it holds, since a block without attestations keeps the empty proof.
@@ -293,9 +293,9 @@ theorem exists_honestBlock_gathersIncludedVotes [LawfulSszType (BeaconBlockBody 
       datas.Pairwise (fun one two => one.slot < two.slot) →
       datas.length ≤ preset.MAX_ATTESTATIONS_PQ.toNat →
       List.Forall₂ (fun data slotProofs => honestSlotProofs pq config state honest key
-        signing.prover signing.sinceKey (drawnAttestationLeaf signing) signing.aggregator data =
+        signing.prover signing.sinceKey (drawnAttestationLeaf signing) signing.prover data =
           .ok slotProofs) datas proofs →
-      ∃ proof, getBlockProof signing.merger proofs.flatten.toArray = .ok proof)
+      ∃ proof, getBlockProof signing.prover proofs.flatten.toArray = .ok proof)
     -- The facts that the conditions state for the current epoch, for the previous-epoch slots.
     --
     -- These are assumptions, as the conditions are for the current epoch.
@@ -465,10 +465,10 @@ theorem exists_honestBlock_gathersIncludedVotes [LawfulSszType (BeaconBlockBody 
   have countedPq : datas.length ≤ preset.MAX_ATTESTATIONS_PQ.toNat := by
     rw [← attestationsEq]
     exact lengthFits
-  -- The aggregator proves the signatures of each slot, and the proposer merges the proofs.
+  -- The prover of the signing proves the signatures of each slot and merges the proofs.
   obtain ⟨proofs, proofsOk⟩ := mapM_exists_ok
       (f := honestSlotProofs pq config state honest key signing.prover signing.sinceKey
-          (drawnAttestationLeaf signing) signing.aggregator)
+          (drawnAttestationLeaf signing) signing.prover)
       (xs := datas)
       fun data listed => by
     obtain ⟨attestation, -, built⟩ := exists_mem_of_forall₂ made listed
@@ -514,7 +514,7 @@ theorem exists_honestBlock_gathersIncludedVotes [LawfulSszType (BeaconBlockBody 
       have delayed := (datasIncludable data listed).2.2.1
       rw [minAttestationInclusionDelay_of_pq_le pq] at delayed
       exact delayed)
-    (aggregator := signing.aggregator) (merger := signing.merger) (proofs := proofs)
+    (aggregator := signing.prover) (merger := signing.prover) (proofs := proofs)
     (keyPairs := fun _ data listed committeeIndex committee below committeeOk index seated
       honestIndex => by
       obtain ⟨slot, includable, -, rfl⟩ := (datasMem data).mp listed
@@ -619,7 +619,7 @@ theorem exists_honestBlock_gathersIncludedVotes [LawfulSszType (BeaconBlockBody 
     rw [carried]
     exact made
   · -- The proof of the block merges the proofs of those slots.
-    change getBlockProof signing.merger proofs.flatten.toArray = .ok (block.body.proof _)
+    change getBlockProof signing.prover proofs.flatten.toArray = .ok (block.body.proof _)
     rw [proofEq]
     exact proofOk
   · -- Each honest member of a committee of the window has the flag.

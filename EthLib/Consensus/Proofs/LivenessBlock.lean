@@ -912,4 +912,53 @@ theorem exists_honestBlock_gathersVotes [LawfulSszType (BeaconBlockBody preset f
       rw [voteDataEq] at flag
       simpa [recentParticipation] using flag
 
+/-! ## The proof of an honest block -/
+
+/-- From PQ, the proof of an honest block passes its check.
+
+The check runs on a state that reads the statements of the block as the state before it.
+
+The transition reads them after the slashings and the attestations of the block.
+
+Each honest member of each committee of the slot of each attestation holds a key pair.
+
+That is an assumption: the checks accept what its key signs, under its key in the registry.
+
+The signers of the honest validators must have room for their duties.
+
+The prover of the signing must prove the signatures, and keep proofs valid when it merges them. -/
+theorem HonestXmssBlock.processStark_ok (pq : .pq ≤ fork) {checks : SignatureChecks}
+    {honest : Finset ValidatorIndex} {key : ValidatorIndex → Signatures.SecretKey}
+    {state other : BeaconState preset fork} {signed : SignedBeaconBlock preset fork}
+    (honestXmss : HonestXmssBlock config honest key signing state signed)
+    (signersRoom : signing.Room honest)
+    (keyPairs : ∀ attestation ∈ signed.message.body.attestations.data.toList,
+      ∀ committeeIndex committee, committeeIndex <
+          getCommitteeCountPerSlot config state (computeEpochAtSlot preset attestation.data.slot) →
+        getBeaconCommittee config state attestation.data.slot committeeIndex = .ok committee →
+        ∀ index ∈ committee, index ∈ honest → ∃ validator,
+          getValidator state index = .ok validator ∧
+          checks.xmss.KeyPairOn signing.prover (signing.key index) validator.xmssPubkey)
+    (proves : signing.prover.ProveCompleteOn checks.xmss)
+    (merges : signing.prover.MergeSoundOn checks.xmss)
+    (same : getBlockStatements config other signed.message.body pq =
+      getBlockStatements config state signed.message.body pq) :
+    processStark config checks other signed.message.body pq = .ok () := by
+  have electra : .pectra ≤ fork := Nat.le_trans (by decide) pq
+  obtain ⟨-, -, votesListed, datas, proofs, built, aggregated, merged⟩ := honestXmss pq
+  refine processStark_of_honestSlotAggregates electra pq proves merges
+    (fun data member committeeIndex committee below committeeOk index seated honestMember => ?_)
+    built aggregated same merged
+  -- The attestation of the data holds it, and the member attests it, so its vote is listed.
+  obtain ⟨attestation, included, made⟩ := exists_mem_of_forall₂ built member
+  have sameData := (honestSlotAggregate_signers electra made).1
+  obtain ⟨validator, found, pair⟩ := keyPairs attestation included committeeIndex committee
+    (by rw [sameData]; exact below) (by rw [sameData]; exact committeeOk) index seated
+    honestMember
+  obtain ⟨indices, indicesOk, signer⟩ :=
+    honestSlotAggregate_attests electra made below committeeOk seated honestMember
+  have listed := votesListed (index, data)
+    ⟨attestation, Array.mem_toList_iff.mp included, sameData.symm, indices, indicesOk, signer⟩
+  exact ⟨validator, found, signersRoom.verify honestMember listed pair⟩
+
 end EthLib.Consensus
