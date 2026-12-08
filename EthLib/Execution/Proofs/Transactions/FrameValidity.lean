@@ -16,7 +16,9 @@ Its gas limits sum below `2^64`.
 
 The intrinsic gas and the floor never fall below the gas that every frame transaction pays.
 
-Proof frames lead, assertion frames trail, nonce keys increase, and batches and expiry hold.
+Proof frames come first, assertion frames come last, and the nonce keys increase strictly.
+
+At most one frame checks expiry, and an atomic batch holds no verify or assertion frame.
 -/
 
 @[expose] public section
@@ -350,7 +352,7 @@ theorem validateFrameTransaction_nonceKeys {fork : Fork} {tx : FrameTransaction}
   rw [bind_unit_ok_iff, ensure_ok_iff] at keysOk
   exact ⟨ensure_ok_iff.mp noOverflow, checkKeysIncreasing_pairwise tx.nonceKeys 0 keysOk.2⟩
 
-/-! ## The assertion, expiry and batch rules -/
+/-! ## The assertion, expiry, batch and approval rules -/
 
 /-- What a single checked frame satisfies beyond the rules of a proof frame. -/
 private theorem validateFrame_rules {tx : FrameTransaction} {index : Nat} {frame : Frame}
@@ -558,11 +560,13 @@ theorem validateFrameTransaction_expiryFrames {fork : Fork} {tx : FrameTransacti
   (validateFrames_rules tx tx.frames 0 0 false false
     (validateFrameTransaction_frames_ok h)).2.2.2.1
 
-/-- In a frame transaction that passes the static rules, batches and execution approvals hold.
+/-- In a frame transaction that passes the static rules, atomic batches and approvals are valid.
 
 Each frame with the atomic-batch flag has a next frame, and neither is a verify or assertion frame.
 
-No frame in an atomic batch sets an approval scope, and execution approval targets the sender. -/
+No frame in an atomic batch sets an approval scope.
+
+A frame that may approve execution has no target or targets the sender. -/
 theorem validateFrameTransaction_batchesAndApprovals {fork : Fork} {tx : FrameTransaction}
     {v : FrameValidation} (h : validateFrameTransaction fork tx = .ok v) :
     ∀ (i : Nat) (hi : i < tx.frames.length),
