@@ -9,7 +9,7 @@ import EthLib.Base.Proofs.Bytes
 /-!
 # Proofs: the secp256k1 protocol verifier of EIP-8141
 
-It accepts a 65-byte proof `v ‖ r ‖ s` when ECDSA verifies `(r, s)` under a key of address `key`.
+It accepts a 65-byte proof `v ‖ r ‖ s` when ECDSA verifies `(r, s)` under a point of address `key`.
 
 It also asks that `s` be low, and that `v` name the point `R` that verification rebuilds.
 
@@ -68,12 +68,15 @@ private theorem parity_iff {a v : Nat} (hv : v ≤ 1) :
 
 /-! ## Characterization of the secp256k1 verifier -/
 
-/-- The secp256k1 verifier accepts a 65-byte proof `v ‖ r ‖ s` under four conditions:
+/-- The secp256k1 verifier accepts a proof `v ‖ r ‖ s` of 65 bytes under five conditions:
 
 - `v` is 0 or 1, and `s` is at most half the curve order;
-- the key is the left-padded address of a point `Q`, and ECDSA verifies `(r, s)` under `Q`;
+- the key is the left-padded address of a point `Q = (qx, qy)`;
+- ECDSA verifies `(r, s)` under `Q`;
 - the point `(r, y)` lies on the curve, with `y` of parity `v`;
-- that point is `(e / s) G + (r / s) Q`, the point `R` that verification rebuilds. -/
+- that point is `(e / s) G + (r / s) Q`, the point `R` that verification rebuilds.
+
+Here `e` is the message read as a number, and `G` the base point. -/
 theorem secp256k1Verifier_eq_true_iff (key msg : Bytes32) (proof : ByteArray) :
     secp256k1Verifier key msg proof = true ↔
       ∃ hsize : proof.size = 65,

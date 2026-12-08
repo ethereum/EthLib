@@ -422,7 +422,8 @@ theorem recover_eq_ok_iff {hash : Vector UInt8 32} {r s : Nat} {id : Fin 2} {q :
     rw [h1, h2, hq]
 
 /-- A natural number in `[1, n - 1]` is nonzero in `ZMod n`. -/
-private theorem natCast_ne_zero {a : Nat} (h : 0 < a ∧ a < Fn.modulus) : (a : ZMod Fn.modulus) ≠ 0 := by
+private theorem natCast_ne_zero {a : Nat} (h : 0 < a ∧ a < Fn.modulus) :
+    (a : ZMod Fn.modulus) ≠ 0 := by
   rw [← toZMod_ofNat]
   refine toZMod_ne_zero fun h0 => ?_
   have h1 := congrArg Fin.val h0

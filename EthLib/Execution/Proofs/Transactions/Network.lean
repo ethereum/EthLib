@@ -90,7 +90,8 @@ theorem BlobCarrier.toItem_of_ofItem {fork : Fork} {type : UInt8} {item : Item} 
 /-- A frame transaction that a payload body reads to passes the form check of a block. -/
 theorem BlobCarrier.checkFrameForm_of_ofItem {fork : Fork} {type : UInt8} {item : Item}
     {tx : FrameTransactions.FrameTransaction}
-    (h : BlobCarrier.ofItem fork type item = .ok (.frame tx)) : checkFrameForm fork tx = .ok () := by
+    (h : BlobCarrier.ofItem fork type item = .ok (.frame tx)) :
+    checkFrameForm fork tx = .ok () := by
   unfold BlobCarrier.ofItem at h
   split at h
   · obtain ⟨tx', -, h⟩ := map_ok_iff.mp (mapError_ok_iff.mp h)
@@ -276,7 +277,8 @@ theorem fork_le_of_decodeNetwork {fork : Fork} {bytes : ByteArray}
       · exact nomatch h
       split at h
       · obtain ⟨item, -, h⟩ := bind_ok_iff.mp h
-        exact (checkFrameForm_eq_ok_iff hh).mp (NetworkBlobTransaction.checkFrameForm_of_ofItem h hw)
+        exact (checkFrameForm_eq_ok_iff hh).mp
+          (NetworkBlobTransaction.checkFrameForm_of_ofItem h hw)
       · exact nomatch h
 
 /-- Bytes decode to a network form exactly when they encode it, at a fork that has its transaction.
