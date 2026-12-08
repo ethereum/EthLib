@@ -262,14 +262,19 @@ This applies to precompiles, accounts without code, and EIP-7702 delegations. -/
 theorem proveClaim_false_of_nonVerifier
     (hnotProto : isProtocolVerifier fork (env.tx.resolveTarget frame) = false)
     (hnone : env.tx.resolveTarget frame ∈ precompileAddresses fork ∨
+      (run.state.getAccount (env.tx.resolveTarget frame)).codeHash = State.EMPTY_CODE_HASH ∨
+      ∃ code, run.state.getCode (run.state.getAccount (env.tx.resolveTarget frame)).codeHash
+          = .ok code ∧ isValidDelegation code = true) :
+    ∃ state, proveClaim fork blockEnv env gasPrice precompiles index frame run =
+      .ok (false, state) := by
+  -- Recording the read of the target changes no account and no code.
+  replace hnone : env.tx.resolveTarget frame ∈ precompileAddresses fork ∨
       ((run.state.recordAccountRead (env.tx.resolveTarget frame)).getAccount
         (env.tx.resolveTarget frame)).codeHash = State.EMPTY_CODE_HASH ∨
       ∃ code, (run.state.recordAccountRead (env.tx.resolveTarget frame)).getCode
           ((run.state.recordAccountRead (env.tx.resolveTarget frame)).getAccount
             (env.tx.resolveTarget frame)).codeHash = .ok code ∧
-        isValidDelegation code = true) :
-    ∃ state, proveClaim fork blockEnv env gasPrice precompiles index frame run =
-      .ok (false, state) := by
+        isValidDelegation code = true := hnone
   unfold proveClaim
   generalize frame.resolveClaim (U256.fromBeBytes env.signatureHash) = claim
   obtain ⟨key, msg, proof⟩ := claim
@@ -304,15 +309,9 @@ theorem processFrameTransaction_invalid_of_nonVerifier_proofFrame
     (hframes : env.tx.frames = frame :: rest) (hmode : frame.mode = .proof)
     (hnotProto : isProtocolVerifier fork (env.tx.resolveTarget frame) = false)
     (hnone : env.tx.resolveTarget frame ∈ precompileAddresses fork ∨
-      (({ state with transientStorage := ∅ }.recordAccountRead
-          (env.tx.resolveTarget frame)).getAccount (env.tx.resolveTarget frame)).codeHash =
-        State.EMPTY_CODE_HASH ∨
-      ∃ code, ({ state with transientStorage := ∅ }.recordAccountRead
-          (env.tx.resolveTarget frame)).getCode
-          (({ state with transientStorage := ∅ }.recordAccountRead
-            (env.tx.resolveTarget frame)).getAccount (env.tx.resolveTarget frame)).codeHash =
-          .ok code ∧
-        isValidDelegation code = true) :
+      (state.getAccount (env.tx.resolveTarget frame)).codeHash = State.EMPTY_CODE_HASH ∨
+      ∃ code, state.getCode (state.getAccount (env.tx.resolveTarget frame)).codeHash =
+          .ok code ∧ isValidDelegation code = true) :
     processFrameTransaction fork blockEnv validation env fees baseFee blobBaseFee state
       precompiles = .error (.invalid (.claimFailed 0)) := by
   apply processFrameTransaction_of_runFrames_invalid
