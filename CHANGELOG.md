@@ -14,7 +14,8 @@ Not yet released.
   `exists_epochContinuationWith` and `targetIndices_of_votesGatheredWith` take that delay; the former forms are their cases with a delay of one slot.
   `PqProposalConditions` and `PqContinuationConditions` state the leanXMSS and STARK conditions of a state of the continuation.
   `HonestRecentVote.toHonest` turns a vote of the current epoch back into an honest vote.
-  The honest share that this needs is two thirds plus the share of the missed slots, in the worst case: `35 / 48` on mainnet and `11 / 12` on minimal from PQ, against `67 / 96` on mainnet before PQ.
+  With equal balances and the margin set aside, the honest share threshold is two thirds plus the share of the missed slots: `35 / 48` on mainnet and `11 / 12` on minimal from PQ, against `67 / 96` on mainnet before PQ.
+  `margin_without_of_honestStake` and `enough_of_honestShare` give the margin from an honest count above it, when the excluded set has at most the missed slots' share plus one each; the bound on the committees of the last slots is not proved yet.
   The shares `32 / 45` and `8 / 9` hold only on average under a uniform shuffle, and no theorem guarantees them.
 
 - In Lean, from PQ an honest proposer gathers the votes that its block may carry (`Consensus/Proofs/LivenessWindow.lean`, [#5627](https://github.com/ethereum/EthLib/issues/5627)).
