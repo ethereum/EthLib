@@ -493,8 +493,9 @@ private theorem approveStep_bridge : Bridge (fork := fork) 1 approveStep approve
       fun h => by simp at h⟩
 
 /-- A TXPARAM of a parameter other than 0x0B does not read the pool. -/
-theorem txParam_pool (view : FrameView) {param : U256} (pool pool' : Nat) (other : param ≠ 11) :
-    FrameTxEnv.txParam view pool param = FrameTxEnv.txParam view pool' param := by
+theorem txParam_pool (fork : Fork) (view : FrameView) {param : U256} (pool pool' : Nat)
+    (other : param ≠ 11) :
+    FrameTxEnv.txParam fork view pool param = FrameTxEnv.txParam fork view pool' param := by
   have other : param.toNat ≠ 0x0B := fun h => other (BitVec.eq_of_toNat_eq (by simpa using h))
   unfold FrameTxEnv.txParam
   split <;> simp_all
@@ -522,7 +523,7 @@ private theorem txparamStep_sim {evm : Evm fork Nat} {startMeter : StateGasMeter
   simp only [message_withStateGas]
   refine (available_sim _).bind ?_
   rintro view _ rfl
-  rw [txParam_pool view (GasMeter.reservoir (withStateGas low meter).gas)
+  rw [txParam_pool fork view (GasMeter.reservoir (withStateGas low meter).gas)
     (GasMeter.reservoir low.gas) other]
   refine (available_sim _).bind ?_
   rintro _ _ rfl

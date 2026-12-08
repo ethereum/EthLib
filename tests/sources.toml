@@ -128,10 +128,11 @@ commit = "e1fd7a77bb0ca87fb4726fb1fd4f424f30a04db9"
 directories = ["bindings/python/tests/secp256k1/tiny_secp256k1"]
 
 [repositories."ethereum/EIPs"]
-commit = "edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d"
+commit = "d44d2fd4d748a6b5620529e377349d865e9fc7f0"
 directories = [
   "bindings/python/tests/chain/eip8253",
   "bindings/python/tests/consensus/deposit_tree",
+  "bindings/python/tests/eth/frame_hashes",
   "bindings/python/tests/precompile/eips",
   "bindings/python/tests/state/dao",
 ]
@@ -261,6 +262,9 @@ url = "https://github.com/ethereum/execution-specs/releases/download/tests-heze-
 size = 1362887469
 sha256 = "dec34d67d34a0b51bfb0a2b82305aec9935188263d9b87fe386fa2f5dca91386"
 
+# Its frame transactions are superseded: they carry the signature list that EIP-8141 dropped before
+# its payload reserved the nonce keys, and EthLib decodes only the seven fields of EIPs d44d2fd4.
+# The hash vectors of the EIPs in bindings/python/tests/eth/frame_hashes cover that payload instead.
 [archives."execution-specs/tests-bogota-devnet@v2.0.0/fixtures"]
 repository = "ethereum/execution-specs"
 release = "tests-bogota-devnet@v2.0.0"

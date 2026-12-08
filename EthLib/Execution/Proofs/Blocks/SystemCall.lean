@@ -439,10 +439,10 @@ theorem requestContracts_of_pectra (h : .pectra ≤ fork) :
               (BUILDER_EXIT_REQUEST_TYPE, BUILDER_EXIT_CONTRACT_ADDRESS)]
           else []) ++
           if .hegota ≤ fork then
-            [(PQ_VALIDATOR_REGISTRATION_REQUEST_TYPE,
-                PQ_VALIDATOR_REGISTRATION_REQUEST_PREDEPLOY_ADDRESS),
-              (PQ_BUILDER_REGISTRATION_REQUEST_TYPE,
-                PQ_BUILDER_REGISTRATION_REQUEST_PREDEPLOY_ADDRESS)]
+            [(VALIDATOR_PQ_REGISTRATION_REQUEST_TYPE,
+                VALIDATOR_PQ_REGISTRATION_REQUEST_PREDEPLOY_ADDRESS),
+              (BUILDER_PQ_REGISTRATION_REQUEST_TYPE,
+                BUILDER_PQ_REGISTRATION_REQUEST_PREDEPLOY_ADDRESS)]
           else []) := by
   cases fork <;> first | rfl | exact absurd h (by decide)
 

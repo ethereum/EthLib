@@ -72,7 +72,8 @@ _RULES = {
     # A frame transaction that breaks a static rule of EIP-8141.
     # The fixtures also give this name to some faults of a signature, such as an arbitrary signer.
     "TYPE_6_INVALID_FRAME_FORMAT": r"frameDecoding|FrameError\.",
-    "TYPE_6_INVALID_SIGNATURE": r"FrameError\.invalidSignature",
+    # A signature lives in a proof frame of EIP-8141, so a bad one is a claim that fails.
+    "TYPE_6_INVALID_SIGNATURE": r"frameExecution .*FrameInvalidity\.claimFailed",
     # A fee of a frame transaction of 2^256 or more.
     "GASPRICE_OVERFLOW": r"FrameError\.maxFeeOverflow",
     "PRIORITY_OVERFLOW": r"FrameError\.priorityFeeOverflow",

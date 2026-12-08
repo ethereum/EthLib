@@ -349,7 +349,7 @@ CODE_CHANGE: dict[str, object] = {
 
 
 def test_code_change_encoding() -> None:
-    # Source: ethereum/EIPs edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d, EIP-7928, RLP Encoding.
+    # Source: ethereum/EIPs d44d2fd4d748a6b5620529e377349d865e9fc7f0, EIP-7928, RLP Encoding.
     # One account changes only its code to 0x6000 at index 0.
     # The change is c4 80 82 60 00; its list is c5 ..., the account df ..., the outer list e0 ... .
     expected = bytes.fromhex("e0df94" + "00" * 20 + "c0c0c0c0c5c480826000")
@@ -357,7 +357,7 @@ def test_code_change_encoding() -> None:
 
 
 def test_scalar_limits_and_bytecode_encoding() -> None:
-    # EIP-7928 at EIPs edba685d, RLP Encoding: integers are minimal; bytecode keeps its bytes.
+    # EIP-7928 at EIPs d44d2fd4, RLP Encoding: integers are minimal; bytecode keeps its bytes.
     # One account changes slot 1 to zero and reads slot 2; indexes, balance and nonce are maximal.
     # Account contents are 101 bytes (f8 65); the outer contents are 103 bytes (f8 67).
     account = {

@@ -247,7 +247,7 @@ private theorem keepsCodeOrigin_deleteAccounts {state state' : TransactionState}
           (fun _ hupd _ _ hempty => by cases hupd; exact absurd rfl hempty) hmid)
       · cases hmid
         exact keepsCodeOrigin_destroyAccount _ _
-  unfold Transactions.deleteAccounts at h
+  unfold Transactions.deleteAccounts Transactions.deleteMarkedAccounts at h
   obtain ⟨deleted, hdeleted, h⟩ := Base.bind_ok_iff.mp h
   cases h
   rw [Std.ExtTreeSet.foldlM_eq_foldlM_toList] at hdeleted
@@ -256,6 +256,27 @@ private theorem keepsCodeOrigin_deleteAccounts {state state' : TransactionState}
   split
   · exact .refl _
   · exact touched _ _
+
+/-- The deletion of the marked accounts keeps the origin of the code hashes and the code rules.
+
+From Glamsterdam, a deletion clears the code of an account and keeps its balance. -/
+private theorem keeps_deleteMarkedAccounts {state state' : TransactionState}
+    {marked : Std.ExtTreeSet Address}
+    (h : Transactions.deleteMarkedAccounts fork state marked = .ok state') :
+    Keeps fork state state' :=
+  Transactions.deleteMarkedAccounts_rel (R := Keeps fork) Keeps.refl
+    (fun hab hbc => hab.trans hbc)
+    (fun {s _} address _ _ hmid => by
+      -- The wipe of the storage keeps every account, and the clear empties the code.
+      have hwipe : KeepsCodeOrigin fork s (s.destroyStorage address) :=
+        ⟨⟨fun _ h => h, fun _ _ h => TransactionState.mem_storageReads_destroyStorage_of_mem h⟩,
+          rfl, fun _ h => h, fun _ => .inr (.inr (.inl rfl)), .of_same fun _ => rfl,
+          .of_sub fun _ _ h => h, .of_sub fun _ _ h => h⟩
+      refine ⟨hwipe.trans (.modifyState (fun _ hupd => by cases hupd; exact .inl rfl)
+        (fun _ hupd _ _ hempty => by cases hupd; exact absurd rfl hempty) hmid), ?_⟩
+      dsimp only [TransactionState.clearAccountPreservingBalance] at hmid
+      exact .of_codeWrites ((codeWrites_modifyState hmid).trans rfl))
+    (fun _ _ _ _ => ⟨keepsCodeOrigin_destroyAccount _ _, .of_codeWrites rfl⟩) h
 
 /-- A run of a transaction keeps the origin of the code hashes of its block. -/
 private theorem keepsCodeOrigin_runTransaction {Meter : Type} [GasMeter Meter]
@@ -573,7 +594,8 @@ private theorem Carried.applyFrameTransaction {pre : State} {env : BlockEnvironm
     ⟨.of_readsMore hrm, .of_codeWrites (by rw [hrm.rest]; rfl)⟩
   exact Carried.join (body := before.body.beginIndex (index + 1)) carried
     ((frameSteps_keeps before.block).processFrameTransaction
-      (fun valid h => valid.trans (keeps_createEther h)) hout kin) hjoin
+      (fun valid h => valid.trans (keeps_createEther h))
+      (fun valid h => valid.trans (keeps_deleteMarkedAccounts h)) hout kin) hjoin
 
 /-- The transactions of a block carry the codes. -/
 private theorem Carried.applyTransactions {pre : State} {env : BlockEnvironment fork}

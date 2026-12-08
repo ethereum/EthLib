@@ -14,7 +14,7 @@ At the provisional fork, [EIP-8250][eip-8250] prices the nonce fields too.
 
 Both read the transaction alone, and both are execution gas.
 
-[eip-8141]: https://github.com/ethereum/EIPs/blob/7188434ff8a816c192663fb8b150ae344ad52fa3/EIPS/eip-8141.md#gas-accounting
+[eip-8141]: https://github.com/ethereum/EIPs/blob/d44d2fd4d748a6b5620529e377349d865e9fc7f0/EIPS/eip-8141.md#gas-accounting
 [eip-8250]: https://github.com/ethereum/EIPs/blob/75fa26cc90d42dbb34e34fa69e7363ae7cc4c7e0/EIPS/eip-8250.md#transaction-payload
 -/
 
@@ -43,20 +43,20 @@ def KEYED_NONCE_ACCESS_COST : Nat := COLD_STORAGE_ACCESS + STORAGE_WRITE
 
 /-! ## The priced bytes -/
 
-/-- The nonce fields as priced call data: the encoded keys, then the encoded sequence.
+/-- The nonce fields as priced call data at `fork`: the encoded keys, then the encoded sequence.
 
-The nonce of EIP-8141, without keys, is not priced.
+Before the provisional fork they are not priced.
 
 A single-use sequence with keys is signed but not priced.
 
 It fails only when an encoding has `2^64` bytes or more. -/
-def nonceCalldata (tx : FrameTransaction) : Except RlpError ByteArray := do
-  -- EIP-8141, Gas Accounting: the intrinsic gas prices the frames and not the nonce.
-  let some nonceKeys := tx.nonceKeys? | return .empty
+def nonceCalldata (fork : Fork) (tx : FrameTransaction) : Except RlpError ByteArray := do
+  -- EIP-8141, Gas Accounting: the intrinsic gas prices the frames and not the nonce fields.
+  if fork < .provisional then return .empty
   -- EIP-8250, Transaction payload: the RLP of the keys, then the RLP of the sequence.
-  let keys ← encode (Codec.toItem nonceKeys)
+  let keys ← encode (Codec.toItem tx.nonceKeys)
   -- With keys, the single-use sequence is signed but not priced.
-  if !nonceKeys.isEmpty && tx.nonceSeq.toNat = MAX_NONCE_SEQ then return keys
+  if !tx.nonceKeys.isEmpty && tx.nonceSeq.toNat = MAX_NONCE_SEQ then return keys
   -- Any other sequence is priced.
   else return keys ++ (← encode (Codec.toItem tx.nonceSeq))
 
@@ -92,7 +92,9 @@ structure FrameIntrinsicGas where
 
 /-- The gas that a frame transaction pays whatever its bytes.
 
-It covers the base, the frames, the transfers and the nonce keys. -/
+It covers the base, the frames, the transfers and the nonce keys.
+
+Before the provisional fork the static rules leave no nonce key, so their term is 0 there. -/
 def frameBaseGas (tx : FrameTransaction) : Nat :=
   -- EIP-8141, Gas Accounting: the base price, plus the price of each frame.
   FRAME_TX_INTRINSIC_COST + FRAME_TX_PER_FRAME_COST * tx.frames.length
@@ -106,7 +108,7 @@ def frameBaseGas (tx : FrameTransaction) : Nat :=
 It fails only when the nonce fields have no encoding. -/
 def frameIntrinsicGas (fork : Fork) (tx : FrameTransaction) :
     Except RlpError FrameIntrinsicGas := do
-  let nonceData ← nonceCalldata tx
+  let nonceData ← nonceCalldata fork tx
   -- The tokens priced by the intrinsic gas: the frame data and the nonce fields.
   let standardTokens := (tx.frames.map frameDataTokens).sum + tokens nonceData
   -- EIP-7976: the floor counts 4 tokens for every priced byte.

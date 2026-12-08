@@ -159,7 +159,7 @@ source = "https://github.com/ethereum/execution-specs/blob/391d8a05d5cb182542ac7
 [generators."Wycheproof P-256, converted for EIP-7951"]
 computes = "the ECDSA P-256 vectors of Wycheproof, turned into precompile calls in ethereum/EIPs#9833, which names no program"
 version = "the Wycheproof commit not recorded"
-source = "https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/assets/eip-7951/test-vectors.json"
+source = "https://github.com/ethereum/EIPs/blob/d44d2fd4d748a6b5620529e377349d865e9fc7f0/assets/eip-7951/test-vectors.json"
 
 [generators."BLAKE2 genkat-json"]
 computes = "genkat-json.c of the BLAKE2 reference package, linked with its own BLAKE2 code"
@@ -286,12 +286,12 @@ source = "https://github.com/ethereum/execution-apis/tree/ea956d3f4e433b6896d5d7
 
 [generators."EIP-8253 asset"]
 computes = "nothing: the accounts that EIP-8253 targets, listed by its authors"
-version = "EIP-8253 at EIPs edba685d"
+version = "EIP-8253 at EIPs d44d2fd4"
 source = "bindings/python/tests/chain/eip8253/targeted-accounts.json"
 
 [generators."EIP-779 text"]
 computes = "nothing: the list of accounts in the text of EIP-779, copied by its author"
-version = "EIP-779 at EIPs edba685d"
+version = "EIP-779 at EIPs d44d2fd4"
 source = "bindings/python/tests/state/dao/eip-779.md.txt"
 
 # The consensus layer.
@@ -729,6 +729,11 @@ checked = "the Name of each case, and ethereum/EIPs#9833, which adds the asset w
 [[directories."bindings/python/tests/chain/eip8253"]]
 cases = ["**"]
 generator = "EIP-8253 asset"
+
+[[directories."bindings/python/tests/eth/frame_hashes"]]
+cases = ["**"]
+generator = "not established"
+checked = "the Test Cases sections of EIP-8141 and EIP-8250, which describe the vectors but name no program, and ethereum/EIPs#12852, which regenerates them with no script"
 
 [[directories."bindings/python/tests/state/dao"]]
 cases = ["**"]

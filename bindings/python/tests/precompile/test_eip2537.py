@@ -19,7 +19,7 @@ FORKS = ends("pectra")
 #
 # Directory: assets/eip-2537
 # Repository: ethereum/EIPs
-# Commit: edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d
+# Commit: d44d2fd4d748a6b5620529e377349d865e9fc7f0
 # Licence: CC0-1.0
 CASES = as_object(load(Path(__file__).parent / "eips" / "eip2537_cases.json"))
 

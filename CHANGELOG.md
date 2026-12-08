@@ -9,6 +9,15 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean on the PQ branch, a frame transaction and a transaction delete their marked accounts by one rule ([#5604](https://github.com/ethereum/EthLib/issues/5604)).
+  `Execution/Proofs/Transactions/FrameMarks.lean` (new): `processFrameTransaction_deletesMarked` (from Glamsterdam, every marked account was created in the transaction and ends with nonce 0, no code and no storage, keeping the balance it has after the two credits of the fees, `FramePaid`; every other account reads as after those credits), `processFrameTransaction_deletesNone` (from the provisional fork, the state at the end is the state after the credits), and the loop facts `executeFrame_marked`, `markSteps_created`, `markSteps_none` and `processFrameTransaction_eq_ok`.
+  `Execution/Proofs/Transactions/Deletion.lean`: `deleteAccounts_eq_deleteMarkedAccounts`, `runTransaction_deleteMarkedAccounts`, `sameOutside_deleteMarkedAccounts` and `deleteMarkedAccounts_clears`.
+  `FrameMarks.lean` also holds `FramePaid` and `FramePaid.facts`, `MarkSteps`, `LoopMarks`, `loopMarks_start`, `frameSteps_createdLe` and `executeFrame_createdLe`.
+  `DeleteMarked.lean` (new) holds `deleteMarkedAccounts_rel` and `deleteMarkedAccounts_ne_error`; `Deletion.lean` also holds `nonce_deleteMarkedAccounts_le` and `parent_createdAccounts_deleteMarkedAccounts`.
+  `NoninterferenceRun.lean`: `readsLe_deleteMarkedAccounts`, `mem_accountReads_deleteMarkedAccounts`, and `deleteMarkedAccounts_agrees`, which was the private `deleteAccounts_agrees`.
+  `Codes.lean`: `allCodes_deleteMarkedAccounts`; `StorageInvariant.lean`: `getCode_deleteMarkedAccounts`; `Rebuild.lean`: `deleteMarkedAccounts_rebuildEnd`.
+  `FrameNoAccount.lean`: `frameSteps_hasNonceOrCode_fresh`; `FrameNonceLe.lean`: `FrameCreatedFresh` and `frameSteps_createdFresh`; `FrameSteps.lean`: `checkFrameInclusion_createdAccounts`.
+
 - In Lean on the PQ branch, the state transition before PQ does not read the PQ fork epoch ([#5627](https://github.com/ethereum/EthLib/issues/5627)).
   `Config.withoutPq` (new, `Consensus/Proofs/ForkSchedule.lean`) is the configuration with the upgrade to PQ at the far future epoch; `forkAtEpoch_of_lt_pq` now states its configuration through it.
   The processing of a slot before its upgrades (`advanceSlot`), a block before PQ and every upgrade run the same under it (`Consensus/Proofs/Transition/WithoutPq.lean`); away from Heze an upgrade is due under it exactly when it is due, and from Heze, with at least two slots per epoch, none is.
@@ -2724,6 +2733,27 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean on the PQ branch, the constants of the PQ registration contracts that EIP-8483 names take the names of [EIP-8483 at 430e1563](https://github.com/ethereum/EIPs/blob/430e1563bfa9825a9b0d724d15a557196815e255/EIPS/eip-8483.md#execution-layer), and the contracts move to the addresses that hegota-devnet-0 deploys (part of [#5604](https://github.com/ethereum/EthLib/issues/5604)).
+  `PQ_VALIDATOR_…` and `PQ_BUILDER_…` become `VALIDATOR_PQ_…` and `BUILDER_PQ_…`, and `MAX_PQ_VALIDATOR_…`/`MAX_PQ_BUILDER_…` become `MAX_VALIDATOR_PQ_…`/`MAX_BUILDER_PQ_…` (`Execution/SystemContracts.lean`); the system contracts carry the new names.
+  `VALIDATOR_PQ_REGISTRATION_REQUEST_PREDEPLOY_ADDRESS` is `0x0000cb477fCdAFcE22307A89f990BFF8f87795Aa` and `BUILDER_PQ_REGISTRATION_REQUEST_PREDEPLOY_ADDRESS` is `0x000018973c6adDcd2AbdDE521F97BC7Bc5F4B9a3`; both change again with the code of the contracts.
+  `VALIDATOR_PQ_DATA_SIZE` (new, 64) holds the PQ data of a validator; the input, request and record sizes read it and the leanXMSS key size `XMSS_PUBKEY_SIZE` (`Cryptography/Xmss/Types.lean`) beside the leanXMSS signature size, with unchanged values.
+  Migration: rename the constants.
+- In Lean and Python on the PQ branch, a frame transaction has the seven payload fields of EIP-8141 at every fork, the nonce keys second, as [EIPs d44d2fd4](https://github.com/ethereum/EIPs/blob/d44d2fd4d748a6b5620529e377349d865e9fc7f0/EIPS/eip-8141.md#reserved-nonce-keys) asks (part of [#5604](https://github.com/ethereum/EthLib/issues/5604)).
+  `FrameTransaction.nonceKeys` is now a field of type `List U256`, in place of `nonceKeys? : Option (List U256)`; the codec reads and writes seven fields only, and a six-field payload fails with `wrongFieldCount 7 6`.
+  Before the provisional fork, the static rules reject a non-empty list with `FrameError.reservedNonceKeys` (new); `FrameError.missingNonceKeys` is gone, and `FrameError.formAfterFork` now names only an `ASSERT` frame.
+  `FrameTransaction.fork` reads only the `ASSERT` frames, so nonce keys decode at Hegotá, and `checkFrameForm` checks only the modes.
+  `nonceCalldata` takes the fork and prices the nonce fields only from the provisional fork, and `FrameTxEnv.txParam` takes the fork and defines the parameters 0x0C to 0x0F only from it (`txParam_nonce_eq_none`, `txParam_nonce_isSome`, new, `Execution/Proofs/Evm/FrameContext.lean`).
+  `nonceKeys_eq_nil_of_fork_le` is removed: use `checkFrameTransaction_nonceKeys` or `validateFrameTransaction_nonceKeys_eq_nil` (new).
+  `frameIntrinsicGas_execution_eq` and `frameIntrinsicGas_calldataFloor_mono` take two forks on the same side of the provisional fork; `nonceCalldata_congr` and `nonceCalldata_of_lt` are new.
+  The JSON-RPC object of a frame transaction shows `nonceKeys` only when the list is not empty.
+  The signature hash and the transaction hash of each EIP-8141 and EIP-8250 hash vector, read at EIPs d44d2fd4, match at Hegotá and at the provisional fork (`bindings/python/tests/eth/test_frame_hashes.py`); the pin of `ethereum/EIPs` moves from edba685d to d44d2fd4, which changes none of the files read before.
+  Migration: build a frame transaction with `nonceKeys := []` where it had `nonceKeys? := none`, and pass the fork to `nonceCalldata` and `FrameTxEnv.txParam`.
+- In Lean on the PQ branch, a frame transaction of EIP-8141 deletes the accounts that SELFDESTRUCT marked, once, after its last frame ([#5604](https://github.com/ethereum/EthLib/issues/5604)).
+  Before, `processFrameTransaction` (`Execution/Transactions/FrameProcess.lean`) dropped the marks, so at Hegotá and PQ a contract that a frame transaction created and destroyed kept its nonce, code and storage.
+  `FrameJournal` gains `marked`, the accounts that the frames that succeeded marked; a rollback restores the marks of its point.
+  `deleteMarkedAccounts` (new, `Execution/Transactions/Process.lean`) is the deletion of the marked accounts, and `deleteAccounts` now calls it before the deletion of the touched empty accounts.
+  `FrameSteps.processFrameTransaction` takes `delete`, that the deletion keeps the property; `processFrameTransaction_hasNonceOrCode` and `applyFrameTransaction_hasNonceOrCode` no longer take a fork, since the inclusion check gives Hegotá; `FrameGood.of_sameWrites` takes that the created accounts are kept; `processFrameTransaction_rebuildState` takes `.dencun ≤ fork`; `processFrameTransaction_goodAt` takes `.dencun ≤ fork` and that the state has not created the account, and `FrameGood` adds that conjunct.
+  Migration: pass the deletion step to `FrameSteps.processFrameTransaction` (`deleteMarkedAccounts_rel` builds it from one step); drop the fork argument of the two nonce-or-code theorems; pass Cancun where the rebuild and storage theorems now ask for it.
 - In Lean on the PQ branch, the part `exitedClear` of `BuilderDebtCovered` and of `BuilderDebtSettled` reads `ExitedClear` (`Consensus/Proofs/Transition/BuilderDebt.lean`) ([#5627](https://github.com/ethereum/EthLib/issues/5627)).
   Before PQ a builder that has started to exit still owes nothing, with no reserve; `BuilderDebtCovered.exitedClear_iff_of_lt_pq` and `BuilderDebtSettled.exitedClear_iff_of_lt_pq` state that the new part is the old one there.
   From PQ it owes no pending payment, but it may still owe queued withdrawals and the reserve of the late path, which the upgrade to PQ leaves to a builder that did not register.
