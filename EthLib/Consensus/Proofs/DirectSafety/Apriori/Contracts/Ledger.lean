@@ -607,7 +607,8 @@ private theorem run_partials_le_paid (x : ForkedBeaconState preset) (high : Nat)
     (ceilingValue := stakeCeilingAtWith config gloas x high)
     (exitEnvelope := exitFlowAtWith (config := config) gloas x high)
     gloas (fun flag => exit_call_opened_rate x high electra gloas flag)
-    high (horizonEnd x high) electra tail flag beforePq indexable replayed endpoint ceilings
+    high (horizonEnd x high) electra tail flag (.of_lt_pq beforePq) indexable replayed endpoint
+    ceilings
   rw [initial_partials_at_L x high electra] at partials
   have selected := partial_calls_le_window calls (horizonEnd x high)
   -- The calls withdrawable by the window's end are at most a delay before it.
@@ -781,7 +782,7 @@ private theorem run_joint_departures_high_scalar (x : ForkedBeaconState preset) 
       omega
     exact (ceilings step member total read).trans (ceilingAtWith_mono electra gloas high index)
   have bound :=
-    run_joint_partial_window_cap tail electra beforePq replayed endpoint
+    run_joint_partial_window_cap tail electra (.of_lt_pq beforePq) replayed endpoint
       (consolidationFlowAtWith (config := config) gloas x high 0)
       (exitCapFor preset config gloas
         (stakeCeilingAtWith config gloas x high (driftHorizon x high + 1)))

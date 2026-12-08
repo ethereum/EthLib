@@ -1130,7 +1130,7 @@ private theorem source_rounding_of_resources
     · have endpoint : (getCurrentEpoch y.state).toNat ≤ horizonEnd x high :=
         supported.2.2.2.2.2.1.trans (by unfold horizonEnd driftHorizon; omega)
       obtain ⟨paid, paidCover, paidCard⟩ := run_partial_paid_card_le_any_fork
-        high (horizonEnd x high) electra tail supported.2.2.2.2.2.2.2.2
+        high (horizonEnd x high) electra tail (.of_lt_pq supported.2.2.2.2.2.2.2.2)
         (run_steps_indexable shared supported.1 tail) replayed endpoint (by omega)
       have countSweep := carrier_sweep_count_le carrier a p preset.downwardBand _ paid
         positive numeric gap aBound fun i member pos => by
