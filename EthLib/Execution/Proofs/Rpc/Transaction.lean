@@ -224,11 +224,10 @@ private theorem transactionOfJson_extra (extra : List (String × Lean.Json)) (g 
   have ty2 : UInt8.toNat 2 = 2 := rfl
   have ty3 : UInt8.toNat 3 = 3 := rfl
   have ty4 : UInt8.toNat 4 = 4 := rfl
-  cases tx with
-  | legacy t =>
-    obtain rfl := hg0 t rfl
-    obtain ⟨fs, hfs, hl, rd⟩ := fields_transaction extra t.gasPrice.toNat (.legacy t) hx hdis
-    have rto := recipient_of (fs := fs) t.to (by rw [hl "to" (by simp [txNames])]; rfl)
+  obtain ⟨fs, hfs, hl, rd⟩ := fields_transaction extra g tx hx hdis
+  cases tx
+  -- Every kind reads these seven fields with the same lemmas.
+  all_goals
     have r1 := rd "type" _ rfl (isNull_quantityJson _)
     have r2 := rd "nonce" _ rfl (isNull_quantityJson _)
     have r3 := rd "gas" _ rfl (isNull_quantityJson _)
@@ -236,6 +235,9 @@ private theorem transactionOfJson_extra (extra : List (String × Lean.Json)) (g 
     have r5 := rd "input" _ rfl (isNull_dataJson _)
     have r6 := rd "r" _ rfl (isNull_quantityJson _)
     have r7 := rd "s" _ rfl (isNull_quantityJson _)
+  case legacy t =>
+    obtain rfl := hg0 t rfl
+    have rto := recipient_of (fs := fs) t.to (by rw [hl "to" (by simp [txNames])]; rfl)
     have r8 := rd "gasPrice" _ rfl (isNull_quantityJson _)
     have r9 := rd "v" _ rfl (isNull_quantityJson _)
     unfold transactionOfJson
@@ -243,18 +245,10 @@ private theorem transactionOfJson_extra (extra : List (String × Lean.Json)) (g 
       uint_quantityJson, uint256_quantityJson, bytes_dataJson,
       ty0, Nat.reduceLT, ↓reduceIte]
     rfl
-  | accessList t =>
+  case accessList t =>
     obtain rfl := hg1 t rfl
-    obtain ⟨fs, hfs, hl, rd⟩ := fields_transaction extra t.gasPrice.toNat (.accessList t) hx hdis
     have hy : t.yParity.toNat < 256 := h
     have rto := recipient_of (fs := fs) t.to (by rw [hl "to" (by simp [txNames])]; rfl)
-    have r1 := rd "type" _ rfl (isNull_quantityJson _)
-    have r2 := rd "nonce" _ rfl (isNull_quantityJson _)
-    have r3 := rd "gas" _ rfl (isNull_quantityJson _)
-    have r4 := rd "value" _ rfl (isNull_quantityJson _)
-    have r5 := rd "input" _ rfl (isNull_dataJson _)
-    have r6 := rd "r" _ rfl (isNull_quantityJson _)
-    have r7 := rd "s" _ rfl (isNull_quantityJson _)
     have r8 := rd "chainId" _ rfl (isNull_quantityJson _)
     have r9 := rd "accessList" _ rfl (isNull_listJson _ _)
     have r10 := rd "yParity" _ rfl (isNull_quantityJson _)
@@ -266,17 +260,9 @@ private theorem transactionOfJson_extra (extra : List (String × Lean.Json)) (g 
       array_of_items _ access accessJson _ (fun a _ => access_accessJson a),
       ty1, Nat.reduceLT, ↓reduceIte, Nat.reduceEqDiff]
     rfl
-  | feeMarket t =>
-    obtain ⟨fs, hfs, hl, rd⟩ := fields_transaction extra g (.feeMarket t) hx hdis
+  case feeMarket t =>
     have hy : t.yParity.toNat < 256 := h
     have rto := recipient_of (fs := fs) t.to (by rw [hl "to" (by simp [txNames])]; rfl)
-    have r1 := rd "type" _ rfl (isNull_quantityJson _)
-    have r2 := rd "nonce" _ rfl (isNull_quantityJson _)
-    have r3 := rd "gas" _ rfl (isNull_quantityJson _)
-    have r4 := rd "value" _ rfl (isNull_quantityJson _)
-    have r5 := rd "input" _ rfl (isNull_dataJson _)
-    have r6 := rd "r" _ rfl (isNull_quantityJson _)
-    have r7 := rd "s" _ rfl (isNull_quantityJson _)
     have r8 := rd "chainId" _ rfl (isNull_quantityJson _)
     have r9 := rd "accessList" _ rfl (isNull_listJson _ _)
     have r10 := rd "yParity" _ rfl (isNull_quantityJson _)
@@ -291,17 +277,9 @@ private theorem transactionOfJson_extra (extra : List (String × Lean.Json)) (g 
       array_of_items _ access accessJson _ (fun a _ => access_accessJson a),
       ty2, Nat.reduceLT, ↓reduceIte, Nat.reduceEqDiff]
     rfl
-  | blob t =>
-    obtain ⟨fs, hfs, hl, rd⟩ := fields_transaction extra g (.blob t) hx hdis
+  case blob t =>
     have hy : t.yParity.toNat < 256 := h
     have rto := rd "to" _ rfl (isNull_dataJson _)
-    have r1 := rd "type" _ rfl (isNull_quantityJson _)
-    have r2 := rd "nonce" _ rfl (isNull_quantityJson _)
-    have r3 := rd "gas" _ rfl (isNull_quantityJson _)
-    have r4 := rd "value" _ rfl (isNull_quantityJson _)
-    have r5 := rd "input" _ rfl (isNull_dataJson _)
-    have r6 := rd "r" _ rfl (isNull_quantityJson _)
-    have r7 := rd "s" _ rfl (isNull_quantityJson _)
     have r8 := rd "chainId" _ rfl (isNull_quantityJson _)
     have r9 := rd "accessList" _ rfl (isNull_listJson _ _)
     have r10 := rd "yParity" _ rfl (isNull_quantityJson _)
@@ -321,17 +299,9 @@ private theorem transactionOfJson_extra (extra : List (String × Lean.Json)) (g 
       array_of_items _ access accessJson _ (fun a _ => access_accessJson a),
       ty3, Nat.reduceLT, ↓reduceIte, Nat.reduceEqDiff]
     rfl
-  | setCode t =>
-    obtain ⟨fs, hfs, hl, rd⟩ := fields_transaction extra g (.setCode t) hx hdis
+  case setCode t =>
     have hy : t.yParity.toNat < 256 := h
     have rto := rd "to" _ rfl (isNull_dataJson _)
-    have r1 := rd "type" _ rfl (isNull_quantityJson _)
-    have r2 := rd "nonce" _ rfl (isNull_quantityJson _)
-    have r3 := rd "gas" _ rfl (isNull_quantityJson _)
-    have r4 := rd "value" _ rfl (isNull_quantityJson _)
-    have r5 := rd "input" _ rfl (isNull_dataJson _)
-    have r6 := rd "r" _ rfl (isNull_quantityJson _)
-    have r7 := rd "s" _ rfl (isNull_quantityJson _)
     have r8 := rd "chainId" _ rfl (isNull_quantityJson _)
     have r9 := rd "accessList" _ rfl (isNull_listJson _ _)
     have r10 := rd "yParity" _ rfl (isNull_quantityJson _)
