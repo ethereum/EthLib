@@ -27,7 +27,7 @@ The pending-deposit and block-carry laws are discharged by the funding layer.
 
 The terms at `u` count only the validators that do not exit before they activate.
 
-The run must end before PQ.
+It holds at every fork.
 -/
 theorem Run.unassigned_assignment_resources_of_pending_law {g x u : ForkedBeaconState preset}
     (shared : Run config checks g x)
@@ -35,7 +35,7 @@ theorem Run.unassigned_assignment_resources_of_pending_law {g x u : ForkedBeacon
     (head : Run config checks x u)
     (caps : CapOrder preset)
     (aligned : MaxEffectiveBalancesAligned preset)
-    (electra : .pectra ≤ x.fork) (beforePq : u.fork < .pq) (cap : Nat)
+    (electra : .pectra ≤ x.fork) (cap : Nat)
     (pendingLaw : ∀ {f : Fork} (a b : BeaconState preset f) (e : .pectra ≤ f),
       f ≤ u.fork → processPendingDeposits config checks a e = .ok b → BalancesMatch a →
       (∑ i ∈ Finset.range b.validators.data.size,
@@ -77,7 +77,7 @@ theorem Run.unassigned_assignment_resources_of_pending_law {g x u : ForkedBeacon
   let candidate := fun i : Nat => decide
     ((x.state.validators.data[i]?.map (·.activationEpoch)).getD FAR_FUTURE_EPOCH =
       FAR_FUTURE_EPOCH)
-  have bound := preKeyCharge_run shared genesis head caps aligned electra beforePq
+  have bound := preKeyCharge_run shared genesis head caps aligned electra
     candidate cap pendingLaw blockLaw
   have initial : (∑ i ∈ Finset.range x.state.validators.data.size,
       preKeyCharge candidate x.state i) ≤
@@ -159,8 +159,7 @@ theorem Run.scheduled_activation_reserve {g x : ForkedBeaconState preset}
     intro exited
     have reached := run.exit_activated genesis (Nat.lt_trans early (by decide)) i v found exited
     exact absurd (UInt64.lt_of_lt_of_le future reached) (UInt64.lt_irrefl _)
-  have reserve := (run_scheduled_reserve run genesis caps aligned
-    (Nat.lt_trans early (by decide)) epochFinite) early i v found noExit
+  have reserve := (run_scheduled_reserve run genesis caps aligned epochFinite) early i v found noExit
       (UInt64.lt_iff_toNat_lt.mp future) assigned
   exact reserve.1
 

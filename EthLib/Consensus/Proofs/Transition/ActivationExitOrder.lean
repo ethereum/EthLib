@@ -1489,6 +1489,18 @@ theorem _root_.EthLib.Consensus.EpochStage.Edge.activationExitOrder {k : EpochSt
   · exact (Kept.edge (full := True) (delayed := False) (fun _ => early) justification edge).1
       trivial holds
 
+/-- Every epoch stage keeps the order or the passed exit, at every fork. -/
+theorem _root_.EthLib.Consensus.EpochStage.Edge.activationExitOrPassed {k : EpochStage}
+    {s t : BeaconState preset fork}
+    (edge : EpochStage.Edge config checks k s t)
+    (holds : ActivationExitOrPassed s) : ActivationExitOrPassed t := by
+  by_cases justification : k = .justification
+  · subst justification
+    intro v member
+    rw [getCurrentEpoch, edge.slot_eq]
+    exact holds v ((congrArg (·.data) (edge.validators_eq ⟨nofun, nofun, nofun⟩)) ▸ member)
+  · exact (Kept.edge (full := False) (delayed := False) nofun justification edge).orPassed holds
+
 /-- An epoch stage preserves the withdrawal delay of every assigned exit, at every fork. -/
 theorem _root_.EthLib.Consensus.EpochStage.Edge.exit_withdrawable_delay {k : EpochStage}
     {s t : BeaconState preset fork}

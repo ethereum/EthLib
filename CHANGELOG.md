@@ -2546,6 +2546,15 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, the reserves of the validators not yet active and the activation charge hold along any run from genesis, also at PQ ([#5627](https://github.com/ethereum/EthLib/issues/5627)).
+  `run_scheduled_reserve`, `run_eligible_balance`, `run_unassigned_eligible_balance` and `preKeyCharge_run` (`Consensus/Proofs/Transition/ValidatorStep.lean`) and `Run.unassigned_assignment_resources_of_pending_law` (`ActivationReserve.lean`) drop their premise that the run ends before PQ.
+  `CapStep.run` drops its `PqUncrossed` premise.
+  `Run.unassigned_assignment_resources` (`Consensus/Proofs/DirectSafety/IntervalFunding.lean`) replaces that premise by a positive withdrawal delay from PQ.
+  `windowAssignments_le_budget` (`Apriori/Ceiling.lean`) takes that delay too, and asks only that the window start before PQ, since it counts the initial keys by their BLS keys.
+  In `CapStep.block` the reserves no longer read the order of activations and exits, and the keys need to be distinct only before PQ.
+  A validator without an exit cannot withdraw, which is all the reserves need.
+  `EpochStage.Edge.activationExitOrPassed` (new, `Transition/ActivationExitOrder.lean`) keeps the order or the passed exit through each epoch stage, at every fork.
+
 - In Lean, `gloasBlockBalanceReplay_result` (`Consensus/Proofs/DirectSafety/IntervalFunding.lean`) drops its premise that the fork is before PQ ([#5627](https://github.com/ethereum/EthLib/issues/5627)).
   From PQ a block that the transition accepts also replays to the state after it: its proof changes no state, and no sync aggregate follows.
   Callers drop the `beforePq` argument.

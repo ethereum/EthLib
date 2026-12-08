@@ -2344,7 +2344,7 @@ private theorem slot_step_targets {g x m last : ForkedBeaconState preset}
       Nat.lt_of_le_of_lt (fork_le_of_chainSteps pre.chainSteps) beforeFork
     have mPq : m.fork < .pq := Nat.lt_trans beforeFork (by decide)
     have lifeXM : RegistryLifecycle x.state m.state := pre.registryLifecycle (.inl mPq)
-    have capXM := (Internal.CapStep.run pre caps (.inl mPq)).1
+    have capXM := (Internal.CapStep.run pre caps).1
     have orderedM : OrderedAt config m.state :=
       (shared.append pre).pendingConsolidationsOrdered genesis delay mPq
     have orderedX := shared.pendingConsolidationsOrdered genesis delay
@@ -4373,12 +4373,12 @@ theorem Run.funded_at_start {g x z : ForkedBeaconState preset}
           v0.effectiveBalance ≤ balance) ∧
       preset.MAX_EFFECTIVE_BALANCE ≤ v0.effectiveBalance ∧ v0.slashed = false := by
     by_cases electraZ : .pectra ≤ z.fork
-    · exact (Internal.run_eligible_balance (shared.append pre) genesis caps aligned beforePq
+    · exact (Internal.run_eligible_balance (shared.append pre) genesis caps aligned
         finite).2
         electraZ i v0 found0 noExit (Or.inl actNeFar)
         (UInt64.lt_iff_toNat_lt.mpr (by have := UInt64.lt_iff_toNat_lt.mp lessAct; omega))
     · obtain ⟨maxLe, funded, unslashed⟩ := Internal.run_scheduled_reserve (shared.append pre)
-        genesis caps aligned beforePq finite (Nat.lt_of_not_le electraZ) i v0 found0 noExit
+        genesis caps aligned finite (Nat.lt_of_not_le electraZ) i v0 found0 noExit
         (by omega) actNeFar
       exact ⟨funded, maxLe, unslashed⟩
   obtain ⟨bal, hbal, effLe⟩ := funded (by
