@@ -20,6 +20,8 @@ Before Electra each effective balance is at most that least balance, so no share
 A slashed validator has no share, so what the upgrade queues for it is new to the potential, once.
 
 The upgrade to Gloas can only remove pending deposits, when it funds builders from them.
+
+The upgrade to PQ only lowers exit and withdrawable epochs, so no share grows.
 -/
 
 @[expose] public section
@@ -391,18 +393,54 @@ private theorem upgradeToElectra_supplyPotential_le {pre : BeaconState preset .d
     (supplyPotential_le_of_kept rfl rfl rfl ?_ epoch) (slashedExcess_eq_of_kept rfl rfl).le)))
   exact Nat.le_of_eq rfl
 
+/-- The upgrade to PQ does not raise the share of a validator.
+
+A registered validator keeps its epochs.
+
+Another one only lowers its exit epoch, and its withdrawable epoch unless slashed. -/
+private theorem potentialShare_le_of_pqMigrated {pre : BeaconState preset .hegota}
+    {index : ValidatorIndex} {validator migrated : Validator}
+    (holds : PqMigrated config pre index validator migrated) (balance epoch : Nat) :
+    potentialShare migrated balance epoch ≤ potentialShare validator balance epoch := by
+  unfold PqMigrated at holds
+  split at holds
+  · rw [holds]
+    simp only [potentialShare, Nat.le_refl]
+  · obtain ⟨-, rfl⟩ := holds
+    -- The lower exit epoch is unset only if the old one was, and the withdrawable one only falls.
+    have exitFar : min validator.exitEpoch (getCurrentEpoch pre) = FAR_FUTURE_EPOCH →
+        validator.exitEpoch = FAR_FUTURE_EPOCH := fun far =>
+      UInt64.le_antisymm (UInt64.le_iff_toNat_le.mpr (by
+        have := validator.exitEpoch.toNat_lt
+        change validator.exitEpoch.toNat ≤ 2 ^ 64 - 1
+        omega)) (far ▸ (Std.min_le_left : min validator.exitEpoch (getCurrentEpoch pre) ≤
+          validator.exitEpoch))
+    unfold potentialShare
+    dsimp only
+    by_cases slashed : validator.slashed
+    · simp [slashed]
+    · have lower := UInt64.le_iff_toNat_le.mp (Std.min_le_left : min validator.withdrawableEpoch
+        (getCurrentEpoch pre + config.UNREGISTERED_VALIDATOR_WITHDRAWABILITY_DELAY) ≤
+          validator.withdrawableEpoch)
+      simp only [slashed, Bool.false_eq_true, ↓reduceIte]
+      by_cases old : validator.exitEpoch ≠ FAR_FUTURE_EPOCH ∧
+          validator.withdrawableEpoch.toNat ≤ epoch
+      · -- The old share is the balance, and so is the new one.
+        rw [ite_eq_left old, ite_eq_left ⟨fun far => old.1 (exitFar far), by omega⟩]
+      · rw [ite_eq_right old]
+        split
+        · exact Nat.le_max_left _ _
+        · exact Nat.le_refl _
+
 /-- The upgrade to the next fork raises the supply potential at any epoch by at most one amount.
 
 That amount is what the upgrade to Electra queues for slashed validators, and zero otherwise.
 
-The state is assumed shaped, and the caps of the preset in order.
-
-The upgrade must end before PQ, whose upgrade moves the withdrawable epochs. -/
+The state is assumed shaped, and the caps of the preset in order. -/
 theorem upgradeNext_supplyPotential_le {pre : ForkedBeaconState preset}
     {next : {post : ForkedBeaconState preset // pre.fork < post.fork}}
     (caps : CapOrder preset) (shaped : Shaped pre.state)
-    (computed : upgradeNext config checks pre = .ok next) (epoch : Nat)
-    (early : next.val.fork < .pq) :
+    (computed : upgradeNext config checks pre = .ok next) (epoch : Nat) :
     supplyPotential next.val.state epoch ≤ supplyPotential pre.state epoch +
       if pre.fork = .dencun then slashedExcess pre.state else 0 := by
   obtain ⟨fork, state⟩ := pre
@@ -461,10 +499,47 @@ theorem upgradeNext_supplyPotential_le {pre : ForkedBeaconState preset}
     obtain ⟨validators, balances, -⟩ := upgradeHezeFields_lists (config := config) state
     exact (supplyPotential_le_of_kept validators balances rfl (Nat.le_of_eq rfl) epoch).trans
       (Nat.le_add_right _ _)
+  -- The upgrade to PQ carries the balances, the pending deposits and the slashings.
+  --
+  -- It only lowers the exit and withdrawable epochs of a validator, so no share grows.
   case hegota =>
     simp only [upgradeNext, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at computed
-    obtain ⟨_, -, rfl⟩ := computed
-    exact absurd early (Nat.lt_irrefl _)
+    obtain ⟨after, upgraded, rfl⟩ := computed
+    refine Nat.le_trans ?_ (Nat.le_add_right _ _)
+    have size := upgradeToPq_validators_size upgraded
+    have shares : ∀ j : Nat, ((after.validators.data[j]?).map fun validator =>
+        potentialShare validator ((after.balances.data[j]?).map UInt64.toNat |>.getD 0) epoch).getD
+          0 ≤ ((state.validators.data[j]?).map fun validator =>
+        potentialShare validator ((state.balances.data[j]?).map UInt64.toNat |>.getD 0) epoch).getD
+          0 := by
+      intro j
+      have balances : after.balances.data = state.balances.data := by
+        obtain ⟨_, _, _, _, _, -, -, -, -, -, rfl⟩ := upgradeToPq_ok_iff.mp upgraded
+        rfl
+      rw [balances]
+      cases found : state.validators.data[j]? with
+      | none =>
+        have missing : after.validators.data[j]? = none :=
+          Array.getElem?_eq_none (by have := Array.getElem?_eq_none_iff.mp found; omega)
+        simp [missing]
+      | some validator =>
+        obtain ⟨migrated, found', holds⟩ := upgradeToPq_validator upgraded found
+        rw [found']
+        exact potentialShare_le_of_pqMigrated holds _ _
+    obtain ⟨_, _, _, _, _, -, -, -, -, -, rfl⟩ := upgradeToPq_ok_iff.mp upgraded
+    unfold supplyPotential
+    refine Nat.add_le_add (Nat.add_le_add (Nat.le_of_eq rfl) (Nat.le_of_eq ?_)) ?_
+    · rw [pendingDepositSum_of_electra (show Fork.pectra ≤ .pq by decide),
+        pendingDepositSum_of_electra (show Fork.pectra ≤ .hegota by decide)]
+      simp only [upgradePqFields, computePendingDeposits, pendingAmount, Array.toList_map,
+        List.map_map]
+      congr 1
+      apply List.map_congr_left
+      intro deposit _
+      simp only [Function.comp_apply]
+      split <;> rfl
+    · rw [size]
+      exact sum_map_le_sum_map fun j _ => shares j
   all_goals simp only [upgradeNext] at computed; cases computed
 
 /-- An upgrade before Deneb keeps the balances that the upgrade to Electra would queue. -/
@@ -496,25 +571,22 @@ From Electra it is zero.
 
 The upgrades before Electra keep the registry and the balances, so they keep that amount.
 
-The state is assumed shaped, and the caps of the preset in order.
-
-The upgrades must not cross into PQ, whose upgrade moves the withdrawable epochs. -/
+The state is assumed shaped, and the caps of the preset in order. -/
 theorem processUpgrades_supplyPotential_le {forked after : ForkedBeaconState preset}
     (caps : CapOrder preset) (shaped : Shaped forked.state)
-    (computed : processUpgrades config checks forked = .ok after) (epoch : Nat)
-    (within : PqUncrossed forked.fork after.fork) :
+    (computed : processUpgrades config checks forked = .ok after) (epoch : Nat) :
     supplyPotential after.state epoch ≤ supplyPotential forked.state epoch +
       if forked.fork < .pectra then slashedExcess forked.state else 0 := by
   -- Before Electra the bound also counts the balances that the upgrade to Electra would queue.
-  have bounded := processUpgrades_induction_within
+  have bounded := processUpgrades_induction
     (property := fun state => Shaped state.state ∧
       supplyPotential state.state epoch +
           (if state.fork < .pectra then slashedExcess state.state else 0) ≤
         supplyPotential forked.state epoch +
           if forked.fork < .pectra then slashedExcess forked.state else 0)
-    (fun {pre post} ⟨held, bound⟩ stepOk later => by
+    (fun {pre post} ⟨held, bound⟩ stepOk => by
       refine ⟨upgradeNext_shaped caps stepOk held, Nat.le_trans ?_ bound⟩
-      have rise := upgradeNext_supplyPotential_le caps held stepOk epoch later
+      have rise := upgradeNext_supplyPotential_le caps held stepOk epoch
       have forward := post.property
       by_cases dencun : pre.fork = .dencun
       -- The upgrade to Electra queues those balances, and none is counted after it.
@@ -542,7 +614,7 @@ theorem processUpgrades_supplyPotential_le {forked after : ForkedBeaconState pre
           have later : ¬post.val.fork < .pectra := fun lt => electra (Nat.lt_trans forward lt)
           rw [ite_eq_right electra, ite_eq_right later]
           omega)
-    ⟨shaped, le_rfl⟩ computed within
+    ⟨shaped, le_rfl⟩ computed
   exact (Nat.le_add_right _ _).trans bounded.2
 
 /-- What the upgrade to Electra would queue for the slashed validators is at most the balances.
