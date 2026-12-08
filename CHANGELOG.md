@@ -2371,9 +2371,9 @@ Not yet released.
 ### Changes that break callers
 
 - In Lean, the fast confirmation rule's pin drift charges the new keys of its cap budget at every fork of its setting, no longer only from Electra (part of [#2056](https://github.com/ethereum/EthLib/issues/2056)).
-  At a high gain rate each joined key beyond R's registry and each created key that C slashes is now read at `drawCap preset fork`, the largest effective balance of the fork, instead of `MAX_EFFECTIVE_BALANCE_ELECTRA`; before Electra that is `MAX_EFFECTIVE_BALANCE`.
-  The reserve's cap budget is the deposit recipients of the window at that cap at every fork, so `PinDrift.Internal.budget_capSlots` and `budget_csUnits` (`Consensus/Proofs/ForkChoice/FastConfirmation/PinDriftBound/PreviousEpochRise.lean`) drop `.pectra ≤ fork`.
-  `PinDrift.Internal.capUse` (`PinDriftBound/CreditBudgets.lean`) and the created-slashed terms of `budget_whistle_of` (`PinDriftBound/Whistleblower.lean`) read `drawCap`; the new `PinDrift.Internal.effectiveAt_le_drawCap` bounds every effective balance on a run from genesis by it.
+  At a high gain rate each joined key beyond R's registry and each created key that C slashes and that is active at C is now read at `drawCap preset fork`, the largest effective balance of the fork, instead of `MAX_EFFECTIVE_BALANCE_ELECTRA`; before Electra that is `MAX_EFFECTIVE_BALANCE`.
+  At a high gain rate the reserve's cap budget is the deposit recipients of the window at that cap at every fork, so `PinDrift.Internal.budget_capSlots` and `budget_csUnits` (`Consensus/Proofs/ForkChoice/FastConfirmation/PinDriftBound/PreviousEpochRise.lean`) drop `.pectra ≤ fork`.
+  `PinDrift.Internal.capUse` (`PinDriftBound/CreditBudgets.lean`) and the created-slashed terms of `budget_whistle_of` (`PinDriftBound/Whistleblower.lean`) read `drawCap`; the new `PinDrift.Internal.effectiveAt_le_drawCap` bounds every effective balance on a run from genesis by it, and `PinDrift.Internal.drawCap_le_of_le` says it grows with the fork.
 
 - In Lean, the fast confirmation rule's pin drift bounds C's proposer credits at every fork of its setting, no longer only from Electra (part of [#2056](https://github.com/ethereum/EthLib/issues/2056)).
   It reads the epoch credit bound through `DirectSafety.Apriori.epoch_credits_data_of_altair`, which takes Altair.

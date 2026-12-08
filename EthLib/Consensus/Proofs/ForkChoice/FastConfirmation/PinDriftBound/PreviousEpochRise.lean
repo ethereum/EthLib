@@ -1903,13 +1903,15 @@ theorem budget_csUnits (h : Setting config checks g split fin pulled anc counted
   unfold Internal.flowCredit
   omega
 
-/-- Joined keys beyond R's registry and the active created slashed keys fit the deposit slots.
+/-- Joined keys beyond R's registry and the active created slashed keys fit the deposit recipients.
 
 Each is created after the split and activated by C, so a deposit of C's run credits it.
 
 The two sets are apart, since joined keys are unslashed at C and created slashed keys slashed.
 
-The deposits of C's run credit at most the deposit recipients of each epoch since the split. -/
+C's run spans at most `depthFin` epochs, from the finalized state's to the epoch after R's.
+
+Its deposits credit at most the deposit recipients of each. -/
 private theorem created_slots_le (h : Setting config checks g split fin pulled anc counted V) :
     ((joinedKeys pulled counted).filter fun v => pulled.validators.data.size ≤ v.toNat).card +
       ((createdSlashed counted split).filter fun v =>
@@ -1958,7 +1960,7 @@ private theorem created_slots_le (h : Setting config checks g split fin pulled a
       ⟨w, found, Consensus.Internal.assigned_of_active isActive, activationLe_of_active isActive⟩
       (Finset.mem_filter.mp member).2.1
 
-/-- The created slashed keys active at C fit the deposit slots that the keys beyond R leave.
+/-- The created slashed keys active at C fit the deposit recipients that the keys beyond R leave.
 
 At a high gain rate each deposit recipient is charged at the largest cap of the fork.
 
