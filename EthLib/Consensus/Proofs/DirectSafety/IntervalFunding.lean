@@ -1247,7 +1247,7 @@ def _root_.EthLib.Consensus.Step.balanceEvents {x y : ForkedBeaconState preset}
     else if _beforePq : x.fork < .pq then
       return (← gloasBlockBalanceReplay (config := config) (checks := checks)
         (Nat.le_of_not_lt early) engine x.state signed.message).2
-    -- From PQ the replay of a block is not specified.
+    -- From PQ the events of a block step are not specified.
     else throw (.accessor (.forkNotYetSpecified x.fork))
   | .slot _ =>
     if _beforePq : y.fork < .pq then do
@@ -1411,7 +1411,7 @@ theorem gloasBlockBalanceReplay_result {fork : Fork} (s t : BeaconState preset f
       payloadReplay, beforePq, ↓reduceDIte, bind, Except.bind]
     rfl
 
-/-- A block step with a replay is before PQ, where the replay of a block is not specified. -/
+/-- A block step with a replay is before PQ, where the events of a block step are not specified. -/
 theorem _root_.EthLib.Consensus.Step.block_balanceEvents_beforePq {fork : Fork}
     {s t : BeaconState preset fork} {engine : ExecutionEngine preset fork}
     {signed : SignedBeaconBlock preset fork} {due : upgradeDue config ⟨fork, s⟩ = false}
