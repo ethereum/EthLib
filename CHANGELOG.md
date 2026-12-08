@@ -2525,7 +2525,7 @@ Not yet released.
   The 8 proofs that the check breaks are `prepareFirstFrame_of_applyAuthorizations` and 7 that unfold the preparation.
   Those 7 state how it fails, or equate it with another form of it.
   The 6 proofs that the charge breaks are 4 of those 7, `prepareFirstFrame_of_applyAuthorizations` and `meter_prepareFirstFrame`.
-  The experiments ran before `FirstFrameCallRun.read_of` and `FirstFrameCallRun.result_of` existed, and neither lemma reads a field that either plant changes.
+  The experiments ran before `FirstFrameCallRun.read_of` and `FirstFrameCallRun.result_of` existed, and neither lemma reads a field that either experiment changes.
   No existing statement changes.
 
 ### Changes that break callers
