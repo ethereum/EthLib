@@ -96,13 +96,6 @@ theorem stake_registryIndices {fork : Fork} (s : BeaconState preset fork)
   apply weight
   simp [indexWeight, Array.getElem?_eq_none (Nat.le_of_not_lt outside)]
 
-/-- The indices that a quorum counted. -/
-def ViewQuorum.indices {g a : ForkedBeaconState preset} {run : Run config checks g a}
-    {view : TerminalView config a} (call : ViewQuorum run view) : List ValidatorIndex :=
-  match call with
-  | .inl c => c.indices
-  | .inr c => c.indices
-
 /-- The keys that a quorum counted are the keys at its indices, at the state of the quorum. -/
 theorem ViewQuorum.voters_eq_keysAt {g a : ForkedBeaconState preset}
     {run : Run config checks g a} {view : TerminalView config a} (call : ViewQuorum run view) :
