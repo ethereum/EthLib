@@ -66,6 +66,7 @@ Some of them state a security property.
 The unforgeability of BLS signatures holds for a scheme that EthLib's signing and verification compute.
 The accountable safety and the plausible liveness of Casper FFG hold for an abstract model of votes.
 Plausible liveness also holds on the beacon chain from Altair to Fulu, outside the epochs just before the Electra upgrade, under conditions on the states of the continuation.
+From PQ it holds with votes of the current epoch only, under two more assumptions: a bound on the drift of the stake, and no collision of Keccak-256 among the legacy keys.
 The evaluation binding of single KZG proofs reduces to the strong Diffie–Hellman problem.
 The binding of the batch check of KZG openings reduces to the same problem, or to a challenge that is a root of a nonzero polynomial.
 The binding of the batch check of KZG cells reduces to the bilinear variant of that problem, or to such a root.
@@ -6475,7 +6476,8 @@ A window holds a slot only when the gap is at least the least inclusion delay (`
 `targetIndices_of_votesGathered` (`Consensus/Proofs/LivenessVotes.lean`) reads the flags of `VotesGathered` in the justification test, from Altair.
 `VotesGathered` is an input at the last slot of an epoch, which the epoch continuation gives from the blocks of the whole epoch.
 The single-block result `exists_honestBlock_gathersIncludedVotes` gives `GathersIncludedVotes` for one block only.
-No theorem yet assembles it into `VotesGathered` or into a form of it for PQ.
+`exists_epochContinuationPq` (`Consensus/Proofs/LivenessPq.lean`) assembles it into `VotesGatheredWith` from PQ, for blocks that carry votes of the current epoch only.
+Those gather every slot of the epoch but the last `MIN_ATTESTATION_INCLUSION_DELAY_PQ`.
 The committees of an epoch hold each of its active validators, so an active honest validator sits in a committee of some slot of the epoch.
 At the last slot, with the votes of the other slots gathered, every active and unslashed honest validator outside the committees of that slot is a target index of the epoch.
 That needs the active validators times the committees of the epoch to fit in 64 bits.
@@ -6515,6 +6517,23 @@ Take a state of a run from such a genesis state, where the active set is the sam
 Then every proposer is honest, and every slot can be a proposal with a gap of one, since a slot has at most 64 committees and a block holds 128 attestations before Electra, or 8 aggregates from Electra.
 The stake outside one slot is then about 31/32 of the active stake on mainnet before Electra, so the margin hypothesis holds when the stake margin is at most about 0.9 of the active stake; no theorem here bounds it numerically.
 The other conditions are the bounds of the honest block and of totality on bounded states, which mainnet-sized states are expected to meet.
+
+`plausible_liveness_beacon_pq` (`Consensus/Proofs/PlausibleLivenessPq.lean`) is the same theorem from PQ, for blocks that carry votes of the current epoch only.
+Its conclusion is that of `plausible_liveness_beacon`, for a state `x` at PQ, under the run's signature checks.
+From PQ a block carries a vote at least `MIN_ATTESTATION_INCLUSION_DELAY_PQ` slots after its slot, so the test at the end of each epoch misses the votes of its last slots.
+The theorem leaves out every member of the committees of those slots (`lastSlotsMembers`, `Consensus/Proofs/LivenessPqQuorum.lean`).
+`card_lastSlotsMembers_le` bounds that set by the missed slots' share of the active validators, plus one each.
+Its hypotheses differ from those of `plausible_liveness_beacon` in these points.
+- Each state of the continuation meets `PqContinuationConditions`: the state is at PQ, the registry has at most 2^40 keys, and at a proposal the state meets both the conditions of the proposal and `PqProposalConditions` (VRF commitment, leanXMSS key pairs, provers).
+- Every slot of `e + 1` and `e + 2` but the last `MIN_ATTESTATION_INCLUSION_DELAY_PQ` has a proposal at least that delay after it, in its epoch and within the gap.
+- The honest share: for `e + 1` and `e + 2`, three times the honest stake at `x` covers twice the active stake, the stake margin, and the missed slots' share of the active validators plus one each, at the largest effective balance.
+  With equal balances and the margin set aside, that is the honest share threshold `35 / 48` on mainnet and `11 / 12` on minimal (`enough_of_honestShare`).
+- Assume that no two keys of the run derive one legacy key at the upgrade to PQ (`LegacyKeyCollision`); such a pair would be a collision of Keccak-256.
+- The drift bound: the drift of each honest run from `x` up to `e + 2` is at most the a priori drift with the Gloas flag.
+  This premise is discharged only before PQ, by `stateDrift_le_driftWith`, until the DirectSafety PQ work lands.
+  From PQ it is an assumption.
+`plausible_liveness_beacon_pq_of_quorum` states the same result with the step that carries two thirds as a premise, in place of the drift bound.
+The parameters of accountable safety are not hypotheses: the drift premise replaces the bound that they give before PQ.
 
 `processJustificationAndFinalization_slackJustifiedCheckpoints` (`Consensus/Proofs/Transition/FfgSlack.lean`) turns one step into a slack link of the model.
 If the two justified checkpoints of the state before the step are slack-justified, so are those of the state after it.

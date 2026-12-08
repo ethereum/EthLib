@@ -9,13 +9,20 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, plausible liveness of the beacon chain holds from PQ, for blocks that carry votes of the current epoch only (`plausible_liveness_beacon_pq`, `Consensus/Proofs/PlausibleLivenessPq.lean`, [#5627](https://github.com/ethereum/EthLib/issues/5627)).
+  A run from a state `x` at PQ by honest steps finalizes the next epoch, and no honest validator becomes slashable.
+  The honest stake must cover two thirds, the stake margin and the committees of the last `MIN_ATTESTATION_INCLUSION_DELAY_PQ` slots of each tested epoch.
+  Two premises are assumptions from PQ: the drift of each branch is at most the a priori drift, and no two keys of the run derive one legacy key.
+  `plausible_liveness_beacon_pq_of_quorum` takes the step that carries two thirds as a premise instead of the drift bound.
+
 - In Lean, from PQ an honest continuation through an epoch gathers the votes of all its slots but the last `MIN_ATTESTATION_INCLUSION_DELAY_PQ` (`Consensus/Proofs/LivenessPq.lean`, [#5627](https://github.com/ethereum/EthLib/issues/5627)).
   Its blocks carry votes of the current epoch only, so the votes of the last slots never count for the epoch.
   `exists_epochContinuationWith` and `targetIndices_of_votesGatheredWith` take that delay; the former forms are their cases with a delay of one slot.
   `PqProposalConditions` and `PqContinuationConditions` state the leanXMSS and STARK conditions of a state of the continuation.
   `HonestRecentVote.toHonest` turns a vote of the current epoch back into an honest vote.
   With equal balances and the margin set aside, the honest share threshold is two thirds plus the share of the missed slots: `35 / 48` on mainnet and `11 / 12` on minimal from PQ, against `67 / 96` on mainnet before PQ.
-  `margin_without_of_honestStake` and `enough_of_honestShare` give the margin from an honest count above it, when the excluded set has at most the missed slots' share plus one each; the bound on the committees of the last slots is not proved yet.
+  `margin_without_of_honestStake` and `enough_of_honestShare` give the margin from an honest count above it, when the excluded set has at most the missed slots' share plus one each.
+  `card_lastSlotsMembers_le` proves that bound for the committees of the last slots (`Consensus/Proofs/LivenessPqQuorum.lean`).
   The shares `32 / 45` and `8 / 9` hold only on average under a uniform shuffle, and no theorem guarantees them.
 
 - In Lean, from PQ an honest proposer gathers the votes that its block may carry (`Consensus/Proofs/LivenessWindow.lean`, [#5627](https://github.com/ethereum/EthLib/issues/5627)).
