@@ -6568,16 +6568,19 @@ The theorem leaves out every member of the committees of those slots (`lastSlots
 Its hypotheses differ from those of `plausible_liveness_beacon` in these points.
 - Each state of the continuation meets `PqContinuationConditions`: the state is at PQ, the registry has at most 2^40 keys, and at a proposal the state meets both the conditions of the proposal and `PqProposalConditions` (VRF commitment, leanXMSS key pairs, provers).
   `PqProposalConditions` takes a key pair (`KeyPairOn`) for each honest voter of the window and for the proposer, not a valid signature at one leaf.
-  Its leaves are those that the signer of each validator draws in order from a counter for a list of duties (`XmssDuty.drawnLeaf`).
-  The counters and the lists are parameters of the theorem, the same at every state of the run.
+  The keys and leaves are those of one `XmssSigning`, a parameter of the theorem, the same at every state of the run: one prover, and for each validator one key, a counter and a list of duties.
+  The leaf of a duty is the one that the validator's signer draws in order from the counter for the list (`XmssSigning.leaf`).
   At each proposal, the vote of each honest voter for the epoch of its slot and the block of the proposer must be among those duties.
+  The run that the theorem gives is honest for that signing: from PQ each of its blocks carries the signature of its proposer at the leaf of its block (`HonestXmssBlock`).
+  The proofs of the votes in a block are not tied to the voters' leaves in the conclusion.
   With `signersRoom` (below), every leaf that the theorem reads is a leaf of the key, below `2^32`, where the key pair accepts what the key signs.
-- The signers of the honest validators have room for their duties (`signersRoom`, `XmssSignersRoom`): the duties of each are all different, and its counter plus their number is at most `XMSS_KEY_LEAVES`, `2^32`.
-  The counter is an argument of the theorem, not read from the state, which holds no counter.
-  So a counter of zero meets the premise for any list of at most `2^32` different duties, and the theorem does not model a key without room for its duties: from PQ a draw fails at `2^32`, and a key with no leaf left signs nothing.
-  That the honest signers can still draw the leaves of their duties is an assumption outside the statement; the premise states it when the counter is the one in the signer's memory at the start of the run and the list holds every duty that the signer draws in the run.
+- The signers of the honest validators have room for their duties (`signersRoom`, `XmssSigning.Room`): the duties of each are all different, and its counter plus their number is at most `XMSS_KEY_LEAVES`, `2^32`.
+  The counter is an argument of the theorem, not read from the state, which holds no counter; the consensus specification leaves the counter to the validator client (`get_next_xmss_leaf_index` is a minimal example there).
+  So a counter of zero meets the premise for any list of at most `2^32` different duties, and the theorem does not model signatures made before the run: from PQ a draw fails at `2^32`, and a key with no leaf left signs nothing.
+  That the honest signers can still draw the leaves of their duties is an assumption outside the statement; the premise states it when the counter is the one in the signer's memory at the start of the run.
+  Within the run the link is proved: each honest block is signed at the leaf drawn for it, which is a leaf of the key (`Step.Honest.blockLeaf_lt_keyLeaves`), and two blocks of one proposer at two slots use two leaves (`Run.Honest.blockLeaf_ne`).
   Over the run the conditions require of a validator its vote for each epoch from `e` to `e + 2` (to `e + 4` for the late form) and its block at each slot where it proposes, a handful of leaves against `2^32`.
-  `XmssDuty.exists_run_of_room` builds one signer run that releases the leaves, and `XmssDuty.drawnLeaf_fresh` shows that each is a leaf of the key that no other duty of the list has, so the key pair accepts what the key signs there.
+  `XmssSigning.Room.exists_run` builds one signer run that releases the leaves, and `XmssDuty.drawnLeaf_lt_keyLeaves` and `XmssDuty.drawnLeaf_ne` show that each is a leaf of the key that no other duty of the list has, so the key pair accepts what the key signs there.
 - Every slot of `e + 1` and `e + 2` but the last `MIN_ATTESTATION_INCLUSION_DELAY_PQ` has a proposal at least that delay after it, in its epoch and within the gap.
 - For `e + 1` and `e + 2`, three times the honest stake outside any set of at most the missed slots' share of the active validators, plus one each, covers twice the active stake plus the stake margin at `x`, with the churns of Gloas.
   `plausible_liveness_beacon_pq_of_share` derives that from a cap on the active balances and room in the honest stake for those validators at the cap.

@@ -26,22 +26,25 @@ open Base Cryptography.Bls
 
 variable {preset : Preset} {config : Config} {checks : SignatureChecks}
 
+variable {signing : XmssSigning}
+
 /-! ## Honest runs with recent votes -/
 
 /-- A run whose steps are all honest steps with votes of the current epoch or of `late` slots. -/
 abbrev Run.HonestRecent (config : Config) (honest : Finset ValidatorIndex)
     (payloadVote : Slot → UInt64) (late : Slot → Prop)
     (key : ValidatorIndex → Signatures.SecretKey) (vrfSeed : ValidatorIndex → Bytes32)
-    {first last : ForkedBeaconState preset} (run : Run config checks first last) : Prop :=
-  run.Meets (·.HonestRecent config honest payloadVote late key vrfSeed)
+    (signing : XmssSigning) {first last : ForkedBeaconState preset}
+    (run : Run config checks first last) : Prop :=
+  run.Meets (·.HonestRecent config honest payloadVote late key vrfSeed signing)
 
 /-- An honest run is an honest run with recent votes, for any selector. -/
 theorem Run.Honest.toRecent {honest : Finset ValidatorIndex} {payloadVote : Slot → UInt64}
     {late : Slot → Prop} {key : ValidatorIndex → Signatures.SecretKey}
     {vrfSeed : ValidatorIndex → Bytes32} {first last : ForkedBeaconState preset}
     {run : Run config checks first last}
-    (honestRun : run.Honest config honest payloadVote key vrfSeed) :
-    run.HonestRecent config honest payloadVote late key vrfSeed :=
+    (honestRun : run.Honest config honest payloadVote key vrfSeed signing) :
+    run.HonestRecent config honest payloadVote late key vrfSeed signing :=
   fun step member => (honestRun step member).toRecent
 
 /-- An honest run with recent votes followed by such a step is such a run. -/
@@ -49,9 +52,9 @@ theorem Run.HonestRecent.snoc {honest : Finset ValidatorIndex} {payloadVote : Sl
     {late : Slot → Prop} {key : ValidatorIndex → Signatures.SecretKey}
     {vrfSeed : ValidatorIndex → Bytes32} {first middle last : ForkedBeaconState preset}
     {run : Run config checks first middle} {step : Step config checks middle last}
-    (honestRun : run.HonestRecent config honest payloadVote late key vrfSeed)
-    (honestStep : step.HonestRecent config honest payloadVote late key vrfSeed) :
-    (run.snoc step).HonestRecent config honest payloadVote late key vrfSeed :=
+    (honestRun : run.HonestRecent config honest payloadVote late key vrfSeed signing)
+    (honestStep : step.HonestRecent config honest payloadVote late key vrfSeed signing) :
+    (run.snoc step).HonestRecent config honest payloadVote late key vrfSeed signing :=
   Run.Meets.snoc honestRun honestStep
 
 /-- Two honest runs with recent votes in sequence form one. -/
@@ -59,9 +62,9 @@ theorem Run.HonestRecent.append {honest : Finset ValidatorIndex} {payloadVote : 
     {late : Slot → Prop} {key : ValidatorIndex → Signatures.SecretKey}
     {vrfSeed : ValidatorIndex → Bytes32} {first middle last : ForkedBeaconState preset}
     {pre : Run config checks first middle} {tail : Run config checks middle last}
-    (honestPre : pre.HonestRecent config honest payloadVote late key vrfSeed)
-    (honestTail : tail.HonestRecent config honest payloadVote late key vrfSeed) :
-    (pre.append tail).HonestRecent config honest payloadVote late key vrfSeed :=
+    (honestPre : pre.HonestRecent config honest payloadVote late key vrfSeed signing)
+    (honestTail : tail.HonestRecent config honest payloadVote late key vrfSeed signing) :
+    (pre.append tail).HonestRecent config honest payloadVote late key vrfSeed signing :=
   Run.Meets.append honestPre honestTail
 
 /-- A vote of an honest run with recent votes is such a vote on the state before its block. -/
@@ -69,7 +72,7 @@ private theorem Run.HonestRecent.honestRecentVote {x y : ForkedBeaconState prese
     {honest : Finset ValidatorIndex} {payloadVote : Slot → UInt64} {late : Slot → Prop}
     {key : ValidatorIndex → Signatures.SecretKey} {vrfSeed : ValidatorIndex → Bytes32}
     {run : Run config checks x y}
-    (honestRun : run.HonestRecent config honest payloadVote late key vrfSeed)
+    (honestRun : run.HonestRecent config honest payloadVote late key vrfSeed signing)
     {vote : ValidatorIndex × AttestationData} (member : vote ∈ run.votes) :
     ∃ (fork : Fork) (before : BeaconState preset fork) (after : ForkedBeaconState preset)
       (step : Step config checks ⟨fork, before⟩ after), run.Contains step ∧
@@ -79,7 +82,7 @@ private theorem Run.HonestRecent.honestRecentVote {x y : ForkedBeaconState prese
   cases step with
   | slot _ => exact absurd voted (Set.notMem_empty _)
   | block engine signed due ok =>
-    exact ⟨_, _, _, _, contained, honestStep.2.2 vote voted⟩
+    exact ⟨_, _, _, _, contained, honestStep.2.2.1 vote voted⟩
 
 /-- A recent vote is for the current epoch with the current justified source.
 
@@ -389,7 +392,7 @@ theorem Run.HonestRecent.vote_fresh {x y : ForkedBeaconState preset}
     {honest : Finset ValidatorIndex} {payloadVote : Slot → UInt64} {late : Slot → Prop}
     {key : ValidatorIndex → Signatures.SecretKey} {vrfSeed : ValidatorIndex → Bytes32}
     {run : Run config checks x y}
-    (honestRun : run.HonestRecent config honest payloadVote late key vrfSeed)
+    (honestRun : run.HonestRecent config honest payloadVote late key vrfSeed signing)
     (invariant : Invariant x.state)
     (lateFrom : ∀ slot, late slot → getCurrentEpoch x.state ≤ computeEpochAtSlot preset slot)
     {vote : ValidatorIndex × AttestationData} (member : vote ∈ run.votes) :
@@ -420,7 +423,7 @@ theorem Run.HonestRecent.source_le {x y : ForkedBeaconState preset}
     {honest : Finset ValidatorIndex} {payloadVote : Slot → UInt64} {late : Slot → Prop}
     {key : ValidatorIndex → Signatures.SecretKey} {vrfSeed : ValidatorIndex → Bytes32}
     {run : Run config checks x y}
-    (honestRun : run.HonestRecent config honest payloadVote late key vrfSeed)
+    (honestRun : run.HonestRecent config honest payloadVote late key vrfSeed signing)
     (invariant : Invariant x.state)
     {validator1 validator2 : ValidatorIndex} {data1 data2 : AttestationData}
     (member1 : (validator1, data1) ∈ run.votes) (member2 : (validator2, data2) ∈ run.votes)
@@ -664,7 +667,7 @@ theorem Run.HonestRecent.vote_eq {x y : ForkedBeaconState preset}
     {honest : Finset ValidatorIndex} {payloadVote : Slot → UInt64} {late : Slot → Prop}
     {key : ValidatorIndex → Signatures.SecretKey} {vrfSeed : ValidatorIndex → Bytes32}
     {run : Run config checks x y}
-    (honestRun : run.HonestRecent config honest payloadVote late key vrfSeed)
+    (honestRun : run.HonestRecent config honest payloadVote late key vrfSeed signing)
     (oneFork : y.fork = x.fork)
     (apart : preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
     (lateStarted : ∀ slot, late slot → 2 ≤ (computeEpochAtSlot preset slot).toNat)
@@ -708,7 +711,7 @@ theorem Run.HonestRecent.built {x y : ForkedBeaconState preset} {honest : Finset
     {payloadVote : Slot → UInt64} {late : Slot → Prop}
     {key : ValidatorIndex → Signatures.SecretKey} {vrfSeed : ValidatorIndex → Bytes32}
     {run : Run config checks x y}
-    (honestRun : run.HonestRecent config honest payloadVote late key vrfSeed) :
+    (honestRun : run.HonestRecent config honest payloadVote late key vrfSeed signing) :
     run.Meets (·.HonestlyBuilt config) := by
   intro _ _ step member
   have honestStep := honestRun step member
@@ -723,7 +726,7 @@ theorem Run.HonestRecent.slashed_of_slashed {x y : ForkedBeaconState preset}
     {honest : Finset ValidatorIndex} {payloadVote : Slot → UInt64} {late : Slot → Prop}
     {key : ValidatorIndex → Signatures.SecretKey} {vrfSeed : ValidatorIndex → Bytes32}
     {run : Run config checks x y}
-    (honestRun : run.HonestRecent config honest payloadVote late key vrfSeed)
+    (honestRun : run.HonestRecent config honest payloadVote late key vrfSeed signing)
     (position : Nat)
     (slashed : (y.state.validators.data[position]?).map (·.slashed) = some true) :
     (x.state.validators.data[position]?).map (·.slashed) = some true := by
