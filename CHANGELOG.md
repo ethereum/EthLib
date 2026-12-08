@@ -2570,13 +2570,14 @@ Not yet released.
   In `Consensus/Proofs/DirectSafety/Apriori/Contracts/FirstDrop.lean`: `slot_update_deficit_resources`, `step_decrease_of_regime`, `FloorTrace.run_of_le_cap_general_any_fork`, `FloorTrace.run_of_le_cap_of_route_any_fork`, `FloorTrace.run_potential_floor_once_any_fork`, `FloorTrace.run_potential_floor_slash_any_fork`, `FloorTrace.run`, `unslashed_floor_run` and `Stop.selected_charge_loss_of_small`.
   In `Consensus/Proofs/DirectSafety/Apriori/Contracts/Ledger.lean`: `firstUpdate_of_slot_replay_any_fork` and `stopped_partial_occurrences_any_fork`.
   Also `nonreference_boundary_leWith` (`Apriori/Common.lean`), `run_queue_provenance_any_fork` (`Apriori/Reserved/Epoch.lean`) and `reservedReplay_upgrades` (`Apriori/Assembly.lean`).
+  `Run.balanceEvents_bounded_any_fork` (`Consensus/Proofs/DirectSafety/IntervalFunding.lean`) drops the premise, which it did not use.
 - In Lean on the PQ branch, the theorems of the drift bound that read the fork only to know that the registry keys are distinct take the premise that no two keys of the run derive one legacy key ([#5627](https://github.com/ethereum/EthLib/issues/5627)).
-  That premise, `¬ LegacyKeyCollision` of the legacy keys of the run, replaces the premise that the run ends before PQ; a theorem with a branch also takes `PqUncrossed` of its two ends.
+  That premise, `¬ LegacyKeyCollision` of the legacy keys of the run, replaces the premise that the run ends before PQ; the contract `CachedAbsenceProducer`, whose runs branch, also takes `PqUncrossed` of the ends of each branch.
+  The premise fails only on a collision of Keccak-256.
   A caller before PQ passes `not_legacyKeyCollision_of_lt_pq`.
   In `Consensus/Proofs/DirectSafety/Apriori/Contracts/Producers.lean`: `ceiling_unit_of_guardWith`, `floor_le_ceilingWith`, `increment_le_referenceWith` and the contract `CachedAbsenceProducer`.
   In `Consensus/Proofs/DirectSafety/Apriori/Reserved/Operations.lean`: `initialOwnership_exists` and `initialOwnership_endpointCover`.
   Also `activeCount_le_refCount` (`CountPath.lean`), `endpointDemand_of_reserveCut_any_fork` (`Apriori/Assembly.lean`) and `reservedFrame_initial` (`Apriori/Common.lean`).
-  `Run.balanceEvents_bounded_any_fork` (`Consensus/Proofs/DirectSafety/IntervalFunding.lean`) drops the premise, which it did not use.
 
 - In Lean on the PQ branch, the two stake-movement bounds behind the honest quorum hold on any branch that does not cross the upgrade to PQ ([#5627](https://github.com/ethereum/EthLib/issues/5627)).
   `stake_le_add_referenceLoss` and `activeStake_le_add_referenceGain_any_fork` (`Consensus/Proofs/StakeMovement.lean`) replace their premise that the branch ends before PQ by two premises.

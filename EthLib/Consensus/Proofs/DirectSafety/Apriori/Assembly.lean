@@ -283,7 +283,9 @@ Each recent key that is not previous-only names one supported validator at `y`.
 
 Its gain over the reference weight is paid by its held endpoint tokens.
 
-No two keys of the run may derive one legacy key at the upgrade to PQ. -/
+It assumes that no two keys of the run derive one legacy key at the upgrade to PQ.
+
+Such a pair would be a collision of Keccak-256. -/
 theorem endpointDemand_of_reserveCut_any_fork {g x y : ForkedBeaconState preset} {high : Nat}
     {suffix : List PendingConsolidation} {o : Ownership}
     (reached : Run config checks g y) (genesis : Genesis (config := config) (checks := checks) g)

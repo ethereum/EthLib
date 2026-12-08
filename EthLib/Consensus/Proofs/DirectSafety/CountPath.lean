@@ -68,7 +68,11 @@ theorem referenceCount_le_activeCount (x : ForkedBeaconState preset) :
   unfold referenceCount activeKeys keysAt activeCount
   exact (List.toFinset_card_le _).trans (List.length_filterMap_le _ _)
 
-/-- The active validators at `x` are at most its active keys, since registry keys are distinct. -/
+/-- The active validators at `x` are at most its active keys, since registry keys are distinct.
+
+It assumes that no two keys of the run derive one legacy key at the upgrade to PQ.
+
+Such a pair would be a collision of Keccak-256. -/
 theorem activeCount_le_refCount {g x : ForkedBeaconState preset}
     (shared : Run config checks g x) (genesis : Genesis (config := config) (checks := checks) g)
     (keys : ¬ LegacyKeyCollision shared.legacyKeys) :
@@ -103,9 +107,9 @@ theorem windowActivations_le_countPath {g x z : ForkedBeaconState preset}
       activeCountPath config (referenceCount x + scheduledActivationCount x)
         ((getCurrentEpoch z.state).toNat - (getCurrentEpoch x.state).toNat) :=
   windowActivations_le tail early _
-    (Nat.add_le_add_right (activeCount_le_refCount shared genesis (shared.not_legacyKeyCollision_of_lt_pq
-      (Nat.lt_of_le_of_lt (fork_le_of_chainSteps tail.chainSteps)
-        (Nat.lt_trans early (by decide))))) _)
+    (Nat.add_le_add_right (activeCount_le_refCount shared genesis
+      (shared.not_legacyKeyCollision_of_lt_pq (Nat.lt_of_le_of_lt
+        (fork_le_of_chainSteps tail.chainSteps) (Nat.lt_trans early (by decide))))) _)
     fun _ => Nat.le_refl _
 
 /-- Before Electra, the active validators at each state of a branch from `x` follow `A_t`.

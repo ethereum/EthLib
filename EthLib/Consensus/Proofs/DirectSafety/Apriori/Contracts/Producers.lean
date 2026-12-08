@@ -186,7 +186,9 @@ theorem floor_le_initial (x : ForkedBeaconState preset) (high t : Nat) :
   floor_le_initialWith false x high t
 /-- From Electra, the floor is at most the ceiling at each epoch, with or without Gloas.
 
-No two keys of the run may derive one legacy key at the upgrade to PQ. -/
+It assumes that no two keys of the run derive one legacy key at the upgrade to PQ.
+
+Such a pair would be a collision of Keccak-256. -/
 theorem floor_le_ceilingWith
     (shared : Run config checks g x)
     (genesis : Genesis (config := config) (checks := checks) g)
@@ -233,7 +235,11 @@ theorem total_same_epoch {x y : ForkedBeaconState preset}
   have amounts : total = initial := UInt64.toNat_inj.mp values
   simpa only [amounts] using initialOk
 
-/-- The increment is at most the active stake at a guarded start, with or without Gloas. -/
+/-- The increment is at most the active stake at a guarded start, with or without Gloas.
+
+It assumes that no two keys of the run derive one legacy key at the upgrade to PQ.
+
+Such a pair would be a collision of Keccak-256. -/
 theorem increment_le_referenceWith
     (shared : Run config checks g x)
     (genesis : Genesis (config := config) (checks := checks) g)
@@ -278,7 +284,9 @@ theorem increment_le_reference
 
 /-- From Electra, the increment is at most the first ceiling, with or without Gloas.
 
-No two keys of the run may derive one legacy key at the upgrade to PQ. -/
+It assumes that no two keys of the run derive one legacy key at the upgrade to PQ.
+
+Such a pair would be a collision of Keccak-256. -/
 theorem ceiling_unit_of_guardWith
     (shared : Run config checks g x)
     (genesis : Genesis (config := config) (checks := checks) g)

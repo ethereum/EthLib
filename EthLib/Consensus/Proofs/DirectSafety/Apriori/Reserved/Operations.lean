@@ -335,7 +335,11 @@ private theorem initialOwnership_weight {g x : ForkedBeaconState preset}
 
 /-- The initial ownership of a window: the four initial pots, each unit owned by its key.
 
-It meets the initial ownership facts and the reserve cut at `x` itself. -/
+It meets the initial ownership facts and the reserve cut at `x` itself.
+
+It assumes that no two keys of the run derive one legacy key at the upgrade to PQ.
+
+Such a pair would be a collision of Keccak-256. -/
 theorem initialOwnership_exists {g x : ForkedBeaconState preset}
     (shared : Run config checks g x) (genesis : Genesis (config := config) (checks := checks) g)
     (keys : ¬ LegacyKeyCollision shared.legacyKeys) (high : Nat) :
@@ -2105,7 +2109,11 @@ def EndpointCoverAll (x u : ForkedBeaconState preset) (o : Ownership) : Prop :=
 
 An active key is supported at its effective balance and holds its capped excess at the endpoint.
 
-A key still to activate holds its potential at the endpoint. -/
+A key still to activate holds its potential at the endpoint.
+
+It assumes that no two keys of the run derive one legacy key at the upgrade to PQ.
+
+Such a pair would be a collision of Keccak-256. -/
 theorem initialOwnership_endpointCover {g x : ForkedBeaconState preset}
     (shared : Run config checks g x) (genesis : Genesis (config := config) (checks := checks) g)
     (keys : ¬ LegacyKeyCollision shared.legacyKeys) (high : Nat) :

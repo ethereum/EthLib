@@ -210,8 +210,8 @@ private theorem selected_call_absence {g x y : ForkedBeaconState preset}
     (call_after_reference shared tail parameters cutoff starts call lower)
   have unique := call.toEpochCall.pubkeysDistinct_of_keys genesis
     (shared.not_legacyKeyCollision_append tail keys within)
-  have within : PqUncrossed x.fork call.before.fork := within.prefix
-    (Nat.le_trans (Step.slot call.advanced).chainStep.fork_le (fork_le_of_chainSteps post.chainSteps))
+  have within : PqUncrossed x.fork call.before.fork := within.prefix (Nat.le_trans
+    (Step.slot call.advanced).chainStep.fork_le (fork_le_of_chainSteps post.chainSteps))
   obtain ⟨_, _, _, _, validators, _⟩ := call.toEpochCall.selected_prefix
   have epochLower : cutoff ≤ (getCurrentEpoch call.cached).toNat := by
     have target := call.targetEpoch
@@ -1893,10 +1893,13 @@ No initial tag is fresh, so the assignment cut holds for any rounding.
 
 The initial ownership covers the endpoint and the future effective balances at `x`.
 
-No two keys of the run may derive one legacy key at the upgrade to PQ. -/
+It assumes that no two keys of the run derive one legacy key at the upgrade to PQ.
+
+Such a pair would be a collision of Keccak-256. -/
 theorem reservedFrame_initial {g x : ForkedBeaconState preset}
     (shared : Run config checks g x) (genesis : Genesis (config := config) (checks := checks) g)
-    (keys : ¬ LegacyKeyCollision shared.legacyKeys) (high : Nat) (electraX : .pectra ≤ x.fork) (rounding : Nat → Nat) :
+    (keys : ¬ LegacyKeyCollision shared.legacyKeys) (high : Nat) (electraX : .pectra ≤ x.fork)
+    (rounding : Nat → Nat) :
     ∃ owned : Ownership, OwnedInitial x high owned ∧
       ReservedFrame (config := config) (checks := checks) x high rounding x x
         (getCurrentEpoch x.state) (getCurrentEpoch x.state)
