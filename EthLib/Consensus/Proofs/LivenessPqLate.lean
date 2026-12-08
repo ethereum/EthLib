@@ -256,7 +256,10 @@ theorem previousVotesGathered_of_rotation {fork : Fork} {z : BeaconState preset 
 
 A selector `late` takes the slots of the previous epoch whose votes the blocks may carry.
 
-The room of the registry and the committees serve the justification tests. -/
+The room of the registry and the committees serve the justification tests.
+
+The leaves of the honest signatures come from a counter and a list of duties for each validator.
+-/
 structure PqLateContinuationConditions (config : Config) (checks : SignatureChecks)
     (honest : Finset ValidatorIndex) (payloadVote : Slot → UInt64)
     (key : ValidatorIndex → Signatures.SecretKey) (vrfSeed : ValidatorIndex → Bytes32)
@@ -378,7 +381,7 @@ theorem exists_epochContinuationPqLate
         PqLateContinuationConditions config checks honest payloadVote key vrfSeed counter duties
           late proposals gap w)
     -- The signer of each honest validator has room for its duties, from its counter at the start.
-    (room : XmssSignersRoom honest counter duties) :
+    (signersRoom : XmssSignersRoom honest counter duties) :
     -- Then a run reaches the last slot of the epoch, in the same fork, with the early votes.
     --
     -- Its latest block header is at that slot or before.
@@ -437,7 +440,7 @@ theorem exists_epochContinuationPqLate
   obtain ⟨budget, scoreBound, proposer, proposerOk, honestProposer, proposal, pqProposal,
     previousPayload⟩ := conditions.propose proposed fresh'
   obtain ⟨prover, aggregator, merger, xmssKey, xmssLeaf, blockLeaf, keyPairs, blockKeyPair, proves,
-    merges, aggregated, merged⟩ := pqProposal.exists_leafKeyPairs room honestProposer
+    merges, aggregated, merged⟩ := pqProposal.exists_leafKeyPairs signersRoom honestProposer
   obtain ⟨after, engine, signed, due, ok, recentStep, gathers⟩ :=
     exists_honestBlock_gathersIncludedVotes valid pqProposal.pq apart periodFits roots
       gloasRoots increment scaled incrementLe committeesPositive proposerOk honestProposer fresh'

@@ -6571,12 +6571,11 @@ Its hypotheses differ from those of `plausible_liveness_beacon` in these points.
   Its leaves are those that the signer of each validator draws in order from a counter for a list of duties (`XmssDuty.drawnLeaf`).
   The counters and the lists are parameters of the theorem, the same at every state of the run.
   At each proposal, the vote of each honest voter for the epoch of its slot and the block of the proposer must be among those duties.
-  So two duties of a validator in the run, such as its votes for two epochs, get two different leaves.
-  A leaf is one per duty, not one per message: that a vote signs one root rests on the assumption that the honest voters of a slot vote for the same data, and the prover and the keys are chosen at each state.
-- The signers of the honest validators have room for their duties (`XmssSignersRoom`): the duties of each are all different, and its counter plus their number is at most `XMSS_KEY_LEAVES`, `2^32`.
-  This is an assumption on the operation of the signers: from PQ a draw fails at `2^32`, so a key with no leaf left signs nothing.
-  The counter is an argument of the theorem, not read from the state, since the state holds no counter.
-  So the theorem does not check it against the signatures that the validator made before the run: the premise speaks of the real signer only when the counter is the one in its memory at the start of the run, and the list holds every duty that the signer draws in the run.
+  So every leaf that the theorem reads is a leaf of the key, below `2^32`, where the key pair accepts what the key signs.
+- The signers of the honest validators have room for their duties (`signersRoom`, `XmssSignersRoom`): the duties of each are all different, and its counter plus their number is at most `XMSS_KEY_LEAVES`, `2^32`.
+  The counter is an argument of the theorem, not read from the state, which holds no counter.
+  So a counter of zero always meets the premise, and the theorem does not model a key with no leaf left: from PQ a draw fails at `2^32`, and such a key signs nothing.
+  That the honest signers can still draw the leaves of their duties is an assumption outside the statement; the premise states it when the counter is the one in the signer's memory at the start of the run and the list holds every duty that the signer draws in the run.
   Over the run the conditions require of a validator its vote for each epoch from `e` to `e + 2` (to `e + 4` for the late form) and its block at each slot where it proposes, a handful of leaves against `2^32`.
   `XmssDuty.exists_run_of_room` builds one signer run that releases the leaves, and `XmssDuty.drawnLeaf_fresh` shows that each is a leaf of the key that no other duty of the list has, so the key pair accepts what the key signs there.
 - Every slot of `e + 1` and `e + 2` but the last `MIN_ATTESTATION_INCLUSION_DELAY_PQ` has a proposal at least that delay after it, in its epoch and within the gap.
