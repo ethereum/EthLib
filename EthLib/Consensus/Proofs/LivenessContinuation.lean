@@ -62,52 +62,6 @@ structure HonestVote (config : Config) (honest : Finset ValidatorIndex)
       vote.2.index = if .glamsterdam ≤ fork then payloadVote vote.2.slot
         else if .pectra ≤ fork then 0 else index
 
-/-- A step of an honest continuation: a slot, or the block of an honest proposer.
-
-The block is one that an honest proposer may build, with the secrets of its proposer.
-
-Each vote that it carries is an honest vote on the state before it.
-
-It carries only honest votes of the epoch of the block, a restriction of the model. -/
-def Step.Honest (config : Config) (honest : Finset ValidatorIndex) (payloadVote : Slot → UInt64)
-    (key : ValidatorIndex → Signatures.SecretKey) (vrfSeed : ValidatorIndex → Bytes32)
-    {before after : ForkedBeaconState preset} :
-    Step config checks before after → Prop
-  | .slot _ => True
-  | .block _ signed _ _ => signed.message.proposerIndex ∈ honest ∧
-      HonestBlock config before.state (key signed.message.proposerIndex)
-        (vrfSeed signed.message.proposerIndex) signed.message ∧
-      ∀ vote ∈ blockVotes config before.state signed.message,
-        HonestVote config honest payloadVote before.state vote
-
-/-- A run whose steps are all steps of an honest continuation. -/
-def Run.Honest (config : Config) (honest : Finset ValidatorIndex) (payloadVote : Slot → UInt64)
-    (key : ValidatorIndex → Signatures.SecretKey) (vrfSeed : ValidatorIndex → Bytes32)
-    {first last : ForkedBeaconState preset}
-    (run : Run config checks first last) : Prop :=
-  ∀ {before after : ForkedBeaconState preset} (step : Step config checks before after),
-    run.Contains step → step.Honest config honest payloadVote key vrfSeed
-
-/-- The empty run is honest. -/
-theorem Run.Honest.nil {honest : Finset ValidatorIndex} {payloadVote : Slot → UInt64}
-    {key : ValidatorIndex → Signatures.SecretKey} {vrfSeed : ValidatorIndex → Bytes32}
-    {first : ForkedBeaconState preset} :
-    (Run.nil : Run config checks first first).Honest config honest payloadVote key vrfSeed := by
-  intro _ _ step member
-  cases member
-
-/-- A step that applies a block only at a slot of a set: a slot, or a block at such a slot. -/
-def Step.BlockAt (proposals : Set Slot) {before after : ForkedBeaconState preset} :
-    Step config checks before after → Prop
-  | .slot _ => True
-  | .block .. => before.state.slot ∈ proposals
-
-/-- A run that applies blocks only at the slots of a set. -/
-def Run.BlocksAt (proposals : Set Slot) {first last : ForkedBeaconState preset}
-    (run : Run config checks first last) : Prop :=
-  ∀ {before after : ForkedBeaconState preset} (step : Step config checks before after),
-    run.Contains step → step.BlockAt proposals
-
 /-- A run whose steps all meet a property of steps. -/
 def Run.Meets (good : ∀ {before after : ForkedBeaconState preset},
       Step config checks before after → Prop)
@@ -133,6 +87,60 @@ theorem Run.Meets.snoc
   | last => exact stepGood
   | earlier member => exact meets other member
 
+/-- Two runs that meet a property of steps, joined, meet it. -/
+theorem Run.Meets.append
+    {good : ∀ {before after : ForkedBeaconState preset}, Step config checks before after → Prop}
+    {first middle last : ForkedBeaconState preset}
+    {pre : Run config checks first middle} {tail : Run config checks middle last}
+    (one : pre.Meets good) (two : tail.Meets good) : (pre.append tail).Meets good := by
+  intro _ _ step member
+  rcases (Run.contains_append pre tail step).mp member with member | member
+  · exact one step member
+  · exact two step member
+
+/-- A step of an honest continuation: a slot, or the block of an honest proposer.
+
+The block is one that an honest proposer may build, with the secrets of its proposer.
+
+Each vote that it carries is an honest vote on the state before it.
+
+It carries only honest votes of the epoch of the block, a restriction of the model. -/
+def Step.Honest (config : Config) (honest : Finset ValidatorIndex) (payloadVote : Slot → UInt64)
+    (key : ValidatorIndex → Signatures.SecretKey) (vrfSeed : ValidatorIndex → Bytes32)
+    {before after : ForkedBeaconState preset} :
+    Step config checks before after → Prop
+  | .slot _ => True
+  | .block _ signed _ _ => signed.message.proposerIndex ∈ honest ∧
+      HonestBlock config before.state (key signed.message.proposerIndex)
+        (vrfSeed signed.message.proposerIndex) signed.message ∧
+      ∀ vote ∈ blockVotes config before.state signed.message,
+        HonestVote config honest payloadVote before.state vote
+
+/-- A run whose steps are all steps of an honest continuation. -/
+abbrev Run.Honest (config : Config) (honest : Finset ValidatorIndex) (payloadVote : Slot → UInt64)
+    (key : ValidatorIndex → Signatures.SecretKey) (vrfSeed : ValidatorIndex → Bytes32)
+    {first last : ForkedBeaconState preset}
+    (run : Run config checks first last) : Prop :=
+  run.Meets (·.Honest config honest payloadVote key vrfSeed)
+
+/-- The empty run is honest. -/
+theorem Run.Honest.nil {honest : Finset ValidatorIndex} {payloadVote : Slot → UInt64}
+    {key : ValidatorIndex → Signatures.SecretKey} {vrfSeed : ValidatorIndex → Bytes32}
+    {first : ForkedBeaconState preset} :
+    (Run.nil : Run config checks first first).Honest config honest payloadVote key vrfSeed :=
+  Run.Meets.nil
+
+/-- A step that applies a block only at a slot of a set: a slot, or a block at such a slot. -/
+def Step.BlockAt (proposals : Set Slot) {before after : ForkedBeaconState preset} :
+    Step config checks before after → Prop
+  | .slot _ => True
+  | .block .. => before.state.slot ∈ proposals
+
+/-- A run that applies blocks only at the slots of a set. -/
+abbrev Run.BlocksAt (proposals : Set Slot) {first last : ForkedBeaconState preset}
+    (run : Run config checks first last) : Prop :=
+  run.Meets (·.BlockAt proposals)
+
 /-- An honest run followed by an honest step is honest. -/
 theorem Run.Honest.snoc {honest : Finset ValidatorIndex} {payloadVote : Slot → UInt64}
     {key : ValidatorIndex → Signatures.SecretKey} {vrfSeed : ValidatorIndex → Bytes32}
@@ -140,11 +148,8 @@ theorem Run.Honest.snoc {honest : Finset ValidatorIndex} {payloadVote : Slot →
     {run : Run config checks first middle} {step : Step config checks middle last}
     (honestRun : run.Honest config honest payloadVote key vrfSeed)
     (honestStep : step.Honest config honest payloadVote key vrfSeed) :
-    (run.snoc step).Honest config honest payloadVote key vrfSeed := by
-  intro _ _ other member
-  cases member with
-  | last => exact honestStep
-  | earlier member => exact honestRun other member
+    (run.snoc step).Honest config honest payloadVote key vrfSeed :=
+  Run.Meets.snoc honestRun honestStep
 
 /-- Two honest runs in sequence form an honest run. -/
 theorem Run.Honest.append {honest : Finset ValidatorIndex} {payloadVote : Slot → UInt64}
@@ -153,11 +158,8 @@ theorem Run.Honest.append {honest : Finset ValidatorIndex} {payloadVote : Slot �
     {pre : Run config checks first middle} {tail : Run config checks middle last}
     (honestPre : pre.Honest config honest payloadVote key vrfSeed)
     (honestTail : tail.Honest config honest payloadVote key vrfSeed) :
-    (pre.append tail).Honest config honest payloadVote key vrfSeed := by
-  intro _ _ step member
-  rcases (Run.contains_append pre tail step).mp member with member | member
-  · exact honestPre step member
-  · exact honestTail step member
+    (pre.append tail).Honest config honest payloadVote key vrfSeed :=
+  Run.Meets.append honestPre honestTail
 
 /-! ## The votes that blocks gather -/
 
@@ -293,30 +295,23 @@ theorem VotesGatheredWith.toVotesGathered {honest : Finset ValidatorIndex} {fork
 
 /-- The empty run applies no block. -/
 private theorem Run.BlocksAt.nil {proposals : Set Slot} {first : ForkedBeaconState preset} :
-    (Run.nil : Run config checks first first).BlocksAt proposals := by
-  intro _ _ step member
-  cases member
+    (Run.nil : Run config checks first first).BlocksAt proposals :=
+  Run.Meets.nil
 
 /-- A run with blocks only at the proposals, then a step with that property, keeps it. -/
 theorem Run.BlocksAt.snoc {proposals : Set Slot}
     {first middle last : ForkedBeaconState preset}
     {run : Run config checks first middle} {step : Step config checks middle last}
     (blocks : run.BlocksAt proposals) (blockAt : step.BlockAt proposals) :
-    (run.snoc step).BlocksAt proposals := by
-  intro _ _ other member
-  cases member with
-  | last => exact blockAt
-  | earlier member => exact blocks other member
+    (run.snoc step).BlocksAt proposals :=
+  Run.Meets.snoc blocks blockAt
 
 /-- Two runs with blocks only at the proposals, joined, have blocks only there too. -/
 theorem Run.BlocksAt.append {proposals : Set Slot} {first middle last : ForkedBeaconState preset}
     {pre : Run config checks first middle} {tail : Run config checks middle last}
     (one : pre.BlocksAt proposals) (two : tail.BlocksAt proposals) :
-    (pre.append tail).BlocksAt proposals := by
-  intro _ _ step member
-  rcases (Run.contains_append pre tail step).mp member with member | member
-  · exact one step member
-  · exact two step member
+    (pre.append tail).BlocksAt proposals :=
+  Run.Meets.append one two
 
 /-- The slot after a slot starts the next epoch when it is a multiple of the epoch length.
 
@@ -901,61 +896,44 @@ private theorem first_le_of_same_epoch {slot first : Slot}
 
 Its steps meet a property that every slot step meets, such as the honesty of the steps.
 
-The delay sets how many slots it leaves out at the end of the epoch.
-
-A selector `late` takes slots of the previous epoch whose votes the blocks of the epoch carry.
-
-The continuation starts at the first slot of the epoch, from Altair.
-
-The ring of RANDAO mixes spans more than the seed lookahead plus two epochs.
-
-Its first state has a slot after its latest block header.
-
-The conditions below read the states that runs from the first state with that property reach.
-
-Those runs apply blocks only at the slots of the proposals, and stay in the epoch.
-
-Each slot step from such a state must succeed, also the step out of the last slot.
-
-Each slot of the epoch but the last few must have a slot of a proposal at least the delay after it.
-
-That proposal must be in the epoch and within the gap.
-
-At each slot of a proposal, a block with the property must pass from such a state.
-
-That block must gather the votes of the slots at least the delay before it, within the gap.
-
-It must also gather the late votes of the previous epoch a delay or more before it, within the gap.
-
-The run then reaches the last slot of the epoch, at the same fork, with the early votes gathered.
-
-Its latest block header is at that slot or before.
-
-It keeps the current justified checkpoint and the bits of justification.
-
-It keeps each flag of the previous epoch that the first state holds.
-
-It holds the previous flags of each late slot with a proposal of the epoch in reach. -/
+The selector `late` takes slots of the previous epoch whose votes the blocks of the epoch carry. -/
 theorem exists_epochContinuationLate {s : ForkedBeaconState preset}
     {good : ∀ {before after : ForkedBeaconState preset}, Step config checks before after → Prop}
     {honest : Finset ValidatorIndex} {late : Slot → Prop}
     {proposals : Set Slot} {delay gap : Nat}
     (positive : 0 < preset.SLOTS_PER_EPOCH.toNat)
+    -- The ring of RANDAO mixes spans more than the seed lookahead plus two epochs.
     (apart : preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
+    -- The continuation starts at the first slot of the epoch, from Altair.
+    --
+    -- Its first state has a slot after its latest block header.
     (altair : .altair ≤ s.fork)
     (first : s.state.slot.toNat % preset.SLOTS_PER_EPOCH.toNat = 0)
     (fresh : s.state.latestBlockHeader.slot < s.state.slot)
     (slotGood : ∀ {before after : ForkedBeaconState preset}
       (ok : advanceSlotAcross config checks before = .ok after), good (Step.slot ok))
+    -- Take a state that a run from the first state reaches in the epoch with the property.
+    --
+    -- The run applies blocks only at the slots of the proposals.
+    --
+    -- Each slot step from that state succeeds, also the step out of the last slot.
     (slots : ∀ (w : ForkedBeaconState preset) (run : Run config checks s w),
       run.Meets good → run.BlocksAt proposals →
       getCurrentEpoch w.state = getCurrentEpoch s.state →
         ∃ next, advanceSlotAcross config checks w = .ok next)
+    -- Each slot of the epoch but the last `delay` has a proposal at least the delay after it.
+    --
+    -- That proposal is in the epoch and within the gap.
     (covered : ∀ slot : Slot, computeEpochAtSlot preset slot = getCurrentEpoch s.state →
       slot.toNat % preset.SLOTS_PER_EPOCH.toNat + delay < preset.SLOTS_PER_EPOCH.toNat →
       ∃ proposal ∈ proposals, slot < proposal ∧ slot.toNat + delay ≤ proposal.toNat ∧
         computeEpochAtSlot preset proposal = getCurrentEpoch s.state ∧
         proposal.toNat ≤ slot.toNat + gap)
+    -- At each slot of a proposal, a block with the property passes from a state reached as above.
+    --
+    -- It gathers the votes of the slots at least the delay before it, within the gap.
+    --
+    -- It also gathers the late votes of the epoch before, a delay or more before it, in the gap.
     (propose : ∀ {fork : Fork} (w : BeaconState preset fork) (run : Run config checks s ⟨fork, w⟩),
       run.Meets good → run.BlocksAt proposals →
       getCurrentEpoch w = getCurrentEpoch s.state →
@@ -966,6 +944,11 @@ theorem exists_epochContinuationLate {s : ForkedBeaconState preset}
         good (Step.block engine signed due ok) ∧
           GathersVotesWith config honest delay gap w after ∧
           GathersLateVotes config honest late delay gap w after) :
+    -- Then a run reaches the last slot of the epoch, in the same fork, with the early votes.
+    --
+    -- Its latest block header is at that slot or before.
+    --
+    -- It keeps the current justified checkpoint and the bits of justification.
     ∃ (v : BeaconState preset s.fork) (run : Run config checks s ⟨s.fork, v⟩),
       run.Meets good ∧ run.BlocksAt proposals ∧
       getCurrentEpoch v = getCurrentEpoch s.state ∧

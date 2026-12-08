@@ -51,7 +51,8 @@ The pass is a debit only when it reads a total active balance at `z`.
 Otherwise it records no penalty. -/
 private theorem lastPass_debit_le {m z n : ForkedBeaconState preset} (pre : Run config checks m z)
     (ok : advanceSlotAcross config checks z = .ok n) (altair : .altair ≤ m.fork)
-    (early : n.fork < .glamsterdam) (same : getCurrentEpoch z.state = getCurrentEpoch m.state)
+    (indexable : n.state.RegistryIndexable)
+    (same : getCurrentEpoch z.state = getCurrentEpoch m.state)
     (crossed : (getCurrentEpoch z.state).toNat < (getCurrentEpoch n.state).toNat)
     (endEpoch : (getCurrentEpoch n.state).toNat ≤ (getCurrentEpoch m.state).toNat + 1)
     {i : ℕ} (inside : i < m.state.validators.data.size) {events : List (BalanceEvent preset)}
@@ -61,7 +62,8 @@ private theorem lastPass_debit_le {m z n : ForkedBeaconState preset} (pre : Run 
       if ∃ total, getTotalActiveBalance z.state = .ok total then PinDrift.Internal.passPenaltyRate
         config z i
       else 0 := by
-  have bound := PinDrift.Internal.segment_passDebit_le_guarded (pre.snoc (Step.slot ok)) early
+  have bound := PinDrift.Internal.segment_passDebit_le_guarded (pre.snoc (Step.slot ok))
+    indexable
     altair
     (getCurrentEpoch m.state).toNat endEpoch
     (snoc_step_start_epoch_eq pre (Step.slot ok) same) inside
@@ -199,7 +201,8 @@ theorem epochFloor {g m n : ForkedBeaconState preset} (shared : Run config check
           PinDrift.Internal.passPenaltyRate config z iv.toNat else 0) := by
     rcases shape with same | ⟨z, pre, ok, req, hz, h1⟩
     · refine ⟨n, r, .nil, rfl, same, ?_⟩
-      have free := (epoch_sync_data r altair same (Nat.lt_trans hn (by decide)) _ replayed).2.1
+      have free := (epoch_sync_data r altair same
+        (fun late => absurd late (Nat.not_le_of_lt (Nat.lt_trans hn (by decide)))) _ replayed).2.1
       have quiet : ¬ (getCurrentEpoch m.state < getCurrentEpoch n.state ∧
           ∃ total, getTotalActiveBalance n.state = .ok total) := fun h =>
         absurd h.1 (by simp [same])
@@ -212,7 +215,9 @@ theorem epochFloor {g m n : ForkedBeaconState preset} (shared : Run config check
       have crossed : getCurrentEpoch m.state < getCurrentEpoch n.state :=
         UInt64.lt_iff_toNat_lt.mpr (by omega)
       have hzn : (getCurrentEpoch z.state).toNat = (getCurrentEpoch m.state).toNat := by rw [hz]
-      have bound := lastPass_debit_le pre ok altair hn hz (by omega) endEpoch inside replayed
+      have bound := lastPass_debit_le pre ok altair
+        ((shared.append (pre.snoc (Step.slot ok))).invariant genesis.invariant).registryIndexable
+        hz (by omega) endEpoch inside replayed
       by_cases found : ∃ total, getTotalActiveBalance z.state = .ok total
       · simpa [crossed, found] using bound
       · simpa [found] using bound

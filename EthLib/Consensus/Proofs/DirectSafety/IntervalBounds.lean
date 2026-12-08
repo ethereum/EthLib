@@ -664,7 +664,8 @@ private theorem departure_charges_le_funded_window_of_slots {g x y : ForkedBeaco
       activeCount_le_countWindow shared tail genesis slots high endEpoch step contained
         before
   -- Each queue charges its churn from where it opens at `x`, not from the epoch of `x`.
-  have charges := departure_charges_le_window_from_cap shared tail genesis beforePq caps high
+  have charges := departure_charges_le_window_from_cap shared tail genesis (.of_lt_pq beforePq)
+    caps high
     (countWindow (config := config) x high) (exitRateWith (config := config) gloas x high events)
     (consolidationRateWith (preset := preset) (config := config) gloas
       (activeStakeWindowWith (config := config) gloas x high events))

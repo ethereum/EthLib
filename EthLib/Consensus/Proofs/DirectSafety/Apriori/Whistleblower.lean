@@ -238,8 +238,7 @@ theorem slashing_credits_le {config : Config} {checks : SignatureChecks}
     (tail : Run config checks x y) (genesis : Genesis (config := config) (checks := checks) g)
     (compounding : preset.MIN_ACTIVATION_BALANCE ≤ preset.MAX_EFFECTIVE_BALANCE_ELECTRA)
     (high : Nat) (endEpoch : (getCurrentEpoch y.state).toNat ≤ high + 1)
-    -- The run ends before PQ.
-    (beforePq : y.fork < .pq)
+    (within : PqUncrossed x.fork y.fork)
     (keys : Finset Nat) (charge : Nat → Nat)
     (bounded : ∀ {a b} (step : Step config checks a b), tail.Contains step →
       ∀ i ∈ Finset.range b.state.validators.data.size,
@@ -252,9 +251,9 @@ theorem slashing_credits_le {config : Config} {checks : SignatureChecks}
     {events : List (BalanceEvent preset)} (replayed : tail.balanceEvents high = .ok events) :
     (events.map fun e => if e.source = .slashings then e.creditLimit else 0).sum ≤
       ∑ i ∈ keys, charge i :=
-  slashing_run_charge_le shared tail genesis compounding (.inl beforePq) high endEpoch replayed keys
+  slashing_run_charge_le shared tail genesis compounding within high endEpoch replayed keys
     charge
-    (slashing_run_support shared tail genesis compounding (.inl beforePq) high keys charge bounded
+    (slashing_run_support shared tail genesis compounding within high keys charge bounded
       replayed)
 
 /-- Within either cap regime, newly slashed indices pay the slashing credits once. -/
@@ -262,8 +261,7 @@ private theorem slashing_credits_le_newly_slashed {config : Config} {checks : Si
     {g x y : ForkedBeaconState preset} (shared : Run config checks g x)
     (tail : Run config checks x y) (genesis : Genesis (config := config) (checks := checks) g)
     (regime : .pectra ≤ x.fork ∨ y.fork < .pectra)
-    -- The run ends before PQ.
-    (beforePq : y.fork < .pq)
+    (within : PqUncrossed x.fork y.fork)
     (caps : CapOrder preset)
     (high : Nat) (endEpoch : (getCurrentEpoch y.state).toNat ≤ high + 1)
     {events : List (BalanceEvent preset)} (replayed : tail.balanceEvents high = .ok events) :
@@ -278,7 +276,7 @@ private theorem slashing_credits_le_newly_slashed {config : Config} {checks : Si
   let keys := (Finset.range y.state.validators.data.size).filter fun i =>
     !(x.state.validators.data[i]?.map (·.slashed)).getD false &&
       (y.state.validators.data[i]?.map (·.slashed)).getD false
-  apply le_trans (slashing_credits_le shared tail genesis caps.compounding high endEpoch beforePq
+  apply le_trans (slashing_credits_le shared tail genesis caps.compounding high endEpoch within
     keys (fun _ => (if .pectra ≤ x.fork then preset.MAX_EFFECTIVE_BALANCE_ELECTRA.toNat
         else preset.MAX_EFFECTIVE_BALANCE.toNat) /
       (if .pectra ≤ x.fork then preset.WHISTLEBLOWER_REWARD_QUOTIENT_ELECTRA.toNat
@@ -343,12 +341,20 @@ private theorem slashing_credits_le_newly_slashed {config : Config} {checks : Si
 
 /-- A fixed window key budget pays every slashing credit at the window cap, once.
 
-The Gloas flag must be set when `y` is from Gloas. -/
+The Gloas flag must be set when `y` is from Gloas.
+
+The window does not cross the upgrade to PQ, and at PQ the withdrawal delay must be positive.
+
+It assumes that no two keys of the run to `x` derive one legacy key at the upgrade to PQ.
+
+At PQ a key that exits before it activates may still be slashed, and it is counted too. -/
 private theorem slashing_credits_le_allowance {g x y : ForkedBeaconState preset}
     (shared : Run config checks g x) (genesis : Genesis (config := config) (checks := checks) g)
     (tail : Run config checks x y) (caps : CapOrder preset)
     (aligned : MaxEffectiveBalancesAligned preset)
-    (gloas : Bool) (flag : gloas = false → y.fork < .glamsterdam) (beforePq : y.fork < .pq)
+    (gloas : Bool) (flag : gloas = false → y.fork < .glamsterdam)
+    (within : PqUncrossed x.fork y.fork) (keys : ¬ LegacyKeyCollision shared.legacyKeys)
+    (delay : .pq ≤ y.fork → config.WithdrawalDelayPositive)
     (regime : .pectra ≤ x.fork ∨ y.fork < .pectra)
     (positive : 0 < preset.MAX_EFFECTIVE_BALANCE.toNat)
     (high : Nat) (endEpoch : (getCurrentEpoch y.state).toNat ≤ high + 1)
@@ -359,7 +365,7 @@ private theorem slashing_credits_le_allowance {g x y : ForkedBeaconState preset}
         (scheduledActivationCount x) (unassignedPreStake x) (fundingCarry x)
         (exitedSlashableCount x) (driftHorizon x high) (preElectraEpochs config x high) := by
   have charged := slashing_credits_le_newly_slashed shared tail genesis regime
-    beforePq caps high endEpoch replayed
+    within caps high endEpoch replayed
   have classified := newly_slashed_count_le shared genesis tail caps
   have index : (getCurrentEpoch y.state).toNat - (getCurrentEpoch x.state).toNat ≤
       driftHorizon x high + 1 := by unfold driftHorizon; omega
@@ -372,8 +378,7 @@ private theorem slashing_credits_le_allowance {g x y : ForkedBeaconState preset}
         (preElectraEpochs config x high) + exitedSlashableCount x := by
     by_cases electra : .pectra ≤ x.fork
     · have budget := windowAssignments_le_budget shared genesis tail caps aligned electra gloas
-        flag (Nat.lt_of_le_of_lt (fork_le_of_chainSteps tail.chainSteps) beforePq)
-        (absurd · (Nat.not_le_of_lt beforePq)) positive
+        flag keys delay positive
       have deposit := Nat.mul_le_mul_left
         (depositCapFor config gloas) (Nat.add_le_add_right index 1)
       have divided := Nat.div_le_div_right (c := preset.MAX_EFFECTIVE_BALANCE.toNat)
@@ -381,12 +386,15 @@ private theorem slashing_credits_le_allowance {g x y : ForkedBeaconState preset}
       have notBefore : ¬ 0 < preElectraEpochs config x high :=
           mt forks.mp (Nat.not_lt_of_ge electra)
       simp only [windowActivationsWith, notBefore, ↓reduceIte]
-      -- Before PQ, no key exits before it activates.
-      have same := (shared.append tail).windowAssignments_ordered_eq (x := x) genesis beforePq
-      have total := (same ▸ classified).trans (Nat.add_le_add_right
+      -- A newly slashed key that exits before it activates is still counted, since it is slashed.
+      have total := classified.trans (Nat.add_le_add_right
         (budget.trans (Nat.add_le_add_left divided _)) _)
       simpa only [Nat.add_assoc] using total
     · have before := regime.resolve_left electra
+      -- Before PQ, no key exits before it activates.
+      have same := (shared.append tail).windowAssignments_ordered_eq (x := x) genesis
+        (Nat.lt_trans before (by decide))
+      rw [same] at classified
       have budget := windowActivations_le_countPath shared genesis tail before
       have mono : Monotone
           (activeCountPath config (referenceCount x + scheduledActivationCount x)) :=
@@ -429,8 +437,10 @@ private theorem slashing_credits_le_allowance_of_guard {g x y : ForkedBeaconStat
   obtain ⟨forks, regime⟩ :=
     guarded_fork_regime (shared.append tail) genesis high endEpoch guard
   obtain ⟨-, -, -, positive, -, -, -, -, -, -, -, -, -, -⟩ := guard
-  exact slashing_credits_le_allowance shared genesis tail caps aligned gloas flag beforePq regime
-    positive high endEpoch forks replayed
+  exact slashing_credits_le_allowance shared genesis tail caps aligned gloas flag (.inl beforePq)
+    (shared.not_legacyKeyCollision_of_lt_pq
+      (Nat.lt_of_le_of_lt (fork_le_of_chainSteps tail.chainSteps) beforePq))
+    (absurd · (Nat.not_le_of_lt beforePq)) regime positive high endEpoch forks replayed
 
 /-- From Electra, the guarded whistleblower allowance pays every other funding credit.
 

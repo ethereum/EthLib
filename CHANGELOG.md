@@ -9,6 +9,16 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, plausible liveness of the beacon chain holds from PQ for blocks that also carry the late votes of the epoch before (`plausible_liveness_beacon_pq_late`, `Consensus/Proofs/PlausibleLivenessPqLate.lean`, [#5627](https://github.com/ethereum/EthLib/issues/5627)).
+  A run from a state `x` at PQ in an epoch `e` past the first, by honest steps with recent votes, finalizes an epoch of at least `e + 1`, above the justified epoch at `x`, and no honest validator becomes slashable.
+  The run ends in `e + 5` or before.
+  `Run.Meets.append` joins two runs that meet a property of steps; `Run.Honest.built` and `Run.HonestRecent.built` show that an honest proposer may build each block of such a run.
+  The honest stake must cover two thirds of the active stake and the stake margin, with no set left out; the window, the guard and the drift premise reach `e + 4`, and the seed lookahead four epochs.
+  The drift bound and the absence of a legacy key collision are assumptions from PQ, as for `plausible_liveness_beacon_pq`.
+  `Run.HonestRecent.slashed_of_slashed` (`Consensus/Proofs/LivenessRecentVotes.lean`) shows that such a run slashes no validator; `Run.slashed_of_slashed_of_built` (`Consensus/Proofs/LivenessVotes.lean`) does so for any run whose blocks meet `Step.HonestlyBuilt`, and `unslashed_of_builtRun` (`Consensus/Proofs/PlausibleLivenessSteps.lean`) shows that a validator active at the end of such a run and unslashed at its start stays unslashed.
+  `advanceSlotAcross_finalizesPreviousPq` now also names the finalized checkpoint, the current justified checkpoint after the first or the second end.
+  `exists_epochContinuationPqLate` no longer asks for the previous-epoch room and committee sizes at a late slot of the genesis epoch, and `active_of_runWith` asks for the activity at `x` only up to the epoch of the later state.
+
 - In Lean, plausible liveness of the beacon chain holds from PQ, for blocks that carry votes of the current epoch only (`plausible_liveness_beacon_pq`, `Consensus/Proofs/PlausibleLivenessPq.lean`, [#5627](https://github.com/ethereum/EthLib/issues/5627)).
   A run from a state `x` at PQ by honest steps finalizes the next epoch, and no honest validator becomes slashable.
   The honest stake without any set of at most the missed slots' share of the active validators, plus one each, must cover two thirds and the stake margin with the churns of Gloas; the missed slots are the last `MIN_ATTESTATION_INCLUSION_DELAY_PQ` of each tested epoch.
@@ -86,6 +96,8 @@ Not yet released.
   `FrameHashCollision` (new) names these collisions, and `not_frameHashCollision_self` (new) shows that no transaction collides with itself.
   `typedBytes_injective` (new, `Execution/Proofs/Transactions/Envelope.lean`) shows that the type byte, then a payload, determines the payload.
   No rule of validity is needed, since the witness hash binds the proofs that the signature hash elides.
+- In Lean, `DirectSafety.Apriori.Internal.Run.contains_step_split_epoch` (new, `Consensus/Proofs/Transition/Trace.lean`) splits a run at one of its steps and bounds the step's input epoch by the run's end epoch, at every fork; the existing `Run.contains_step_facts` also bounds the step's fork before Gloas (part of [#2056](https://github.com/ethereum/EthLib/issues/2056)).
+  The pin drift reads it at each place that needs no fork bound.
 
 - In Lean, from Gloas, under the flagged guard, the margin of the weak subjectivity period reads the flagged loss budget in place of the losses of the events (for [#1451](https://github.com/ethereum/EthLib/issues/1451)).
   `source_safety_of_weakSubjectivityPeriod_gloasEnvelope_of_guard` and `source_safety_of_weakSubjectivityPeriod_gloasEnvelope_mainnet_of_guard` (new, `Consensus/Proofs/DirectSafety/WeakSubjectivity.lean`) put `lossBudgetWith true` in the excess, with `gloasEnvelopeExcess_mono_loss` (new); the consolidation charge stays read from the events.
@@ -2589,6 +2601,22 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean on the PQ branch, `plausible_liveness_beacon_pq_late` (`Consensus/Proofs/PlausibleLivenessPqLate.lean`) also states that its run ends in `e + 5` or before, as a new conjunct before the one on slashing ([#5627](https://github.com/ethereum/EthLib/issues/5627)).
+- In Lean on the PQ branch, `Run.Honest`, `Run.BlocksAt` and `Run.HonestRecent` are abbreviations of `Run.Meets` of their step property, with the same meaning ([#5627](https://github.com/ethereum/EthLib/issues/5627)).
+- In Lean on the PQ branch, the slashing count and the window assignment budget hold at PQ, and the activation ledger charges a validator that exits before it activates until it can withdraw ([#5627](https://github.com/ethereum/EthLib/issues/5627)).
+  The whistleblower allowance itself still asks that the window end before PQ; a later change extends it.
+  `preKeyCharge` (`Consensus/Proofs/Transition/ValidatorStep.lean`) charges nothing only to a validator that exits before it activates, is not slashed and can withdraw at the current epoch (`StrandedWithdrawable`); before, it charged nothing to every validator that exits before it activates.
+  A legacy deposit at PQ makes such a validator, which can still get an activation epoch and be slashed before it can withdraw.
+  `UnassignedEligibleBalance` states that every unassigned validator is unslashed, and keeps the funding and eligibility facts for each one without an exit or not yet withdrawable.
+  `Run.unassigned_assignment_resources(_of_pending_law)`, `windowAssignments_le_budget` and `Run.windowAssignments_ordered_eq` count at the end the assignments that activate no later than they exit or are slashed, and `newly_slashed_count_le` bounds the newly slashed keys by those.
+  `windowAssignments_le_budget` takes `keys : ¬ LegacyKeyCollision` of the shared run in place of the premise that the window starts before PQ.
+  `slashing_credits_le` (`Apriori/Whistleblower.lean`) takes `PqUncrossed` of the ends of the run in place of the premise that it ends before PQ.
+- In Lean on the PQ branch, the departure sites and the partial withdrawal funding hold at PQ, where the parent payload also runs the voluntary exit requests, and the credit bounds of an epoch read the totals of a PQ block from a premise ([#5627](https://github.com/ethereum/EthLib/issues/5627)).
+  The exit calls of a parent payload at PQ are those of the withdrawal requests and then those of the voluntary exit requests, in queue order.
+  In `Consensus/Proofs/Transition/DepartureQueue/Window.lean`, `departure_charges_le_window_electra_cap`, `queueCarry_le_of_tail` and `departure_charges_le_window_from_cap` take `PqUncrossed` of the ends of the run in place of the premise that it ends before PQ.
+  So do `run_joint_partial_window_cap`, `run_partial_queue_trace_any_fork`, `run_partial_queue_net_any_fork` and `run_partial_paid_card_le_any_fork` (`Consensus/Proofs/DirectSafety/DepartureQueue/PartialFunding.lean`); a caller before PQ passes `.of_lt_pq`.
+  From PQ a block has no sync aggregate, so `epoch_credits_data_of_altair`, `epoch_credits_data` and `epoch_sync_data` (`Apriori/Credits.lean`) take, from PQ, the assumption that the total active balance and the base reward per increment of the first state can be read, in place of the premise that the run is before PQ.
+  `epoch_total_transport` holds at every fork and takes only the run, the epoch equality and the read at the end.
 - In Lean on the PQ branch, the order of the pending consolidations reads withdrawable epochs only, so that it holds at PQ ([#5627](https://github.com/ethereum/EthLib/issues/5627)).
   `PendingConsolidationsOrdered` (`Consensus/Proofs/Transition/PendingConsolidations.lean`) now states that an unslashed source withdraws no later than each source behind it, and by the earliest consolidation epoch plus the minimum withdrawal delay; every source still withdraws after the bound.
   The former order of exits and the delay after each exit do not hold after the upgrade to PQ, which lowers the exit and the withdrawable epoch of each source without a PQ registration.
@@ -2758,6 +2786,8 @@ Not yet released.
   `Consensus/Xmss.lean` and `Consensus/Vrf.lean` are removed.
   No statement or definition changes.
   Migration: import the new module, and open `Cryptography.Xmss` or `Cryptography.Vrf`, or qualify the names.
+- In Lean, `PinDrift.Internal.segment_passDebit_le_guarded` and `PinDrift.Internal.Run.passDebit_le` (`Consensus/Proofs/ForkChoice/FastConfirmation/PinDriftBound/Band.lean`) take the end state's `RegistryIndexable` in place of the premise that the run ends before Gloas (part of [#2056](https://github.com/ethereum/EthLib/issues/2056)).
+  The pin drift reads the registry bound of its states from runs from genesis instead of from the fork, and adds `Setting.splitIndexable`; the drift bound itself still holds only before Gloas.
 
 - In Lean, `PinDrift.Internal.step_balance_le` (`Consensus/Proofs/ForkChoice/FastConfirmation/PinDriftBound/Keys.lean`) and `PinDrift.Internal.step_flip_epoch` (`PinDriftBound/ExitCharges.lean`) drop the premise that the step ends before Gloas, which they did not read (part of [#2056](https://github.com/ethereum/EthLib/issues/2056)).
   The pin drift reads its replays through the any-fork forms.
