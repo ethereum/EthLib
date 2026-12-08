@@ -507,8 +507,7 @@ theorem owedBy_le_of_forall {index : BuilderIndex} :
       List.getElem_cons_zero] at head tail ⊢
     omega
 
-/-- A step that keeps each pending payment, or leaves it with no amount, does not raise what they
-owe to each builder.
+/-- A step that keeps each pending payment, or clears its amount, does not raise a builder's debt.
 
 The step may change the fork, as an upgrade does. -/
 theorem pendingPaymentsOwed_le_of_read {gloas : .glamsterdam ≤ fork} {later : Base.Fork}

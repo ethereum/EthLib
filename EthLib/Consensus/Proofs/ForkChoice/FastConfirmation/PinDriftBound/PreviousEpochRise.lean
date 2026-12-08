@@ -2145,7 +2145,8 @@ private theorem whist_seat (h : Setting config checks g split fin pulled anc cou
     DirectSafety.Apriori.Internal.balanceEvents_append fromFin tail high replayedF replayed
   obtain ⟨Ls, B, S, D, -, cardS, -, hBS, -, -, hProposer, hDebit, -⟩ :=
     Internal.credited_pieces_seated h.genesis h.parameters.lookahead (y := ⟨fork, pulled⟩)
-      (Internal.Setting.beforePq h) (Internal.Setting.delay h) high ((getCurrentEpoch pulled).toNat /
+      (Internal.Setting.beforePq h) (Internal.Setting.delay h) high
+      ((getCurrentEpoch pulled).toNat /
           max 1 preset.EPOCHS_PER_SYNC_COMMITTEE_PERIOD.toNat -
         (getCurrentEpoch fin).toNat / max 1 preset.EPOCHS_PER_SYNC_COMMITTEE_PERIOD.toNat)
       toFin (fromFin.append tail) h.altair
