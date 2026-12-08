@@ -5,9 +5,11 @@ public import EthLib.Cryptography.Proofs.X25519.Field
 public import EthLib.Cryptography.Proofs.MontgomeryCurve
 
 /-!
-# Proofs: the X25519 ladder computes a scalar multiple
+# Proofs: what the X25519 ladder computes
 
 It proves that the ladder of [RFC 7748 §5][rfc] computes the u-coordinate of `[k] P` on Curve25519.
+
+This holds for a scalar `k` below `2^255` and a point `P` whose u-coordinate is not `0`.
 
 It also proves what X25519 returns for the input u-coordinate `0`.
 
