@@ -2320,6 +2320,7 @@ Not yet released.
   From PQ, `complete` takes a STARK proof and returns a block that carries it, without assuming that it verifies.
   The BLS key equation and the non-cancellation conditions apply only before PQ; the registry lookup still applies at every fork.
   Before PQ, pass `Since.absent beforePq` to `complete`.
+  A proof of `complete` takes the STARK proof after the length bound and shows that the block carries it, which before PQ holds by `absurd`; `registered`, `committeeKeys` and `slotKeys` take `fork < .pq` as their first premise.
   `ContinuationConditions.propose` reads `ProposalConditions config .bls`, which before PQ is equivalent to the old conditions.
   `exists_honestBlock_gathersVotes` and `applySignedBlock_of_processBlock` still stop before PQ.
   They take the signature checks of the run, with the hypothesis that before PQ its signature check is BLS verification and, for gathering, that its aggregate check is BLS aggregate verification.
