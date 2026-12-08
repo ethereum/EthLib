@@ -465,15 +465,6 @@ private theorem operationsInput_parented {block : BeaconBlock preset fork}
         processParentExecutionPayload config checks state gloas block.body
       else pure state) = .ok parented ∧ LoadKept parented input := by
   obtain ⟨run, rfl⟩ := started.exists_run
-  -- Before Gloas no parent payload runs, so the state after it is the state itself.
-  have paidOk : (if gloas : .glamsterdam ≤ fork then
-      processParentExecutionPayload config checks state gloas block.body
-    else pure state) = .ok run.parented := by
-    split
-    · exact run.parentedOk _
-    · rename_i gloas
-      rw [run.parentedBefore (Nat.lt_of_not_le gloas)]
-      rfl
   have header : LoadKept run.parented run.headed := by
     obtain ⟨_, _, same⟩ := processBlockHeader_eq run.headedOk
     rw [same]
@@ -494,7 +485,7 @@ private theorem operationsInput_parented {block : BeaconBlock preset fork}
       exact LoadKept.of_validators
     · rw [run.votedSkipped (Nat.le_of_not_lt early)]
       exact LoadKept.refl _
-  exact ⟨run.parented, paidOk, header.trans (execution.trans (randao.trans eth1))⟩
+  exact ⟨run.parented, run.parentedStepOk, header.trans (execution.trans (randao.trans eth1))⟩
 
 /-- From Gloas the steps before the operations raise the count by at most the parent requests.
 
