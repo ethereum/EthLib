@@ -299,11 +299,10 @@ theorem step_band_of_guard (h : Setting config checks g split fin pulled anc cou
   intro u w step member T read
   obtain ⟨pre, post, _, _⟩ :=
     DirectSafety.Apriori.Internal.Run.contains_step_split_epoch member
-  have wEarly : w.fork < .glamsterdam :=
-    Nat.lt_of_le_of_lt (fork_le_of_chainSteps post.chainSteps) h.early
   have wEpoch : (getCurrentEpoch w.state).toNat ≤ (getCurrentEpoch e).toNat :=
     UInt64.le_iff_toNat_le.mp (currentEpoch_le_of_chainSteps post.chainSteps)
-  exact (total_band_of_setting h (pre.snoc step) wEarly (by omega) read pulledOk).2
+  exact (total_band_of_setting h (pre.snoc step) (fun _ => fork_le_of_chainSteps post.chainSteps)
+    (by omega) read pulledOk).2
 
 /-- The sync debits of any keys over a run from the finalized block fit the window's envelope.
 
@@ -656,7 +655,7 @@ private theorem start_rates (h : Setting config checks g split fin pulled anc co
   · obtain ⟨toM⟩ := toMne
     exact ⟨Internal.rate_of_guard h toM within (Or.inl rfl) pqOk total perIncrement totalOk per,
       Internal.rate_of_guard h toM within (Or.inr rfl) pqOk total perIncrement totalOk per,
-      (total_band_of_setting h toM h.early within totalOk pulledOk).2⟩
+      (total_band_of_setting h toM (fun _ => Nat.le_refl _) within totalOk pulledOk).2⟩
   · have current := activeStake_eq_of_same_epoch back same (getCurrentEpoch m)
       (UInt64.le_refl _)
     have previous := activeStake_eq_of_same_epoch back same (getPreviousEpoch m)
@@ -683,7 +682,7 @@ private theorem start_rates (h : Setting config checks g split fin pulled anc co
       inside
       (Or.inr rfl) pqOk atFin perIncrement atFinOk per
     refine ⟨?_, ?_, (total_band_of_setting h (Run.nil : Run config checks ⟨fork, fin⟩ ⟨fork, fin⟩)
-      h.early inside atFinOk pulledOk).2⟩
+      (fun _ => Nat.le_refl _) inside atFinOk pulledOk).2⟩
     · rw [previousSame, previous] at first
       exact first
     · rw [same, current] at second
