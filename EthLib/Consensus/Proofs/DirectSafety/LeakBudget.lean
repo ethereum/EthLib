@@ -20,15 +20,17 @@ variable {preset : Preset} {config : Config} {checks : SignatureChecks}
 
 noncomputable section
 
+namespace Internal
+
 /-- Two sums over lists commute. -/
-private theorem sum_map_sum_comm {α β : Type} (l : List α) (m : List β) (f : α → β → Nat) :
+theorem sum_map_sum_comm {α β : Type} (l : List α) (m : List β) (f : α → β → Nat) :
     (l.map fun a => (m.map (f a)).sum).sum = (m.map fun b => (l.map fun a => f a b).sum).sum := by
   induction m with
   | nil => simp
   | cons b rest ih => simp only [List.map_cons, List.sum_cons, List.sum_map_add, ih]
 
 /-- A sum over the indices active at `x` is a sum over their positions. -/
-private theorem active_sum_eq (x : ForkedBeaconState preset) (indexable : x.state.RegistryIndexable)
+theorem active_sum_eq (x : ForkedBeaconState preset) (indexable : x.state.RegistryIndexable)
     (f : Nat → Nat) :
     ((getActiveValidatorIndices x.state (getCurrentEpoch x.state)).map fun i => f i.toNat).sum =
       ∑ n ∈ ((getActiveValidatorIndices x.state (getCurrentEpoch x.state)).map
@@ -43,7 +45,7 @@ private theorem active_sum_eq (x : ForkedBeaconState preset) (indexable : x.stat
   rfl
 
 /-- A position of an index active at `x` holds a validator active at `x`. -/
-private theorem active_position (x : ForkedBeaconState preset)
+theorem active_position (x : ForkedBeaconState preset)
     (indexable : x.state.RegistryIndexable)
     {n : Nat} (member : n ∈ ((getActiveValidatorIndices x.state (getCurrentEpoch x.state)).map
       UInt64.toNat).toFinset) :
@@ -52,12 +54,25 @@ private theorem active_position (x : ForkedBeaconState preset)
   obtain ⟨i, inside, rfl⟩ := List.mem_map.mp (List.mem_toFinset.mp member)
   exact (mem_getActiveValidatorIndices_of_indexable indexable).mp inside
 
+/-- The penalty debit of a key that is unslashed at `x`, and zero for any other key. -/
+def unslashedPenaltyDebit (x : ForkedBeaconState preset) (n : Nat) :
+    BalanceEvent preset → Nat := fun e =>
+  if (x.state.validators.data[n]?.map (·.slashed)).getD true then 0
+    else Apriori.Internal.floorPenaltyDebit n e
+
+/-- For a key unslashed at `x`, it is the penalty debit. -/
+private theorem unslashedPenaltyDebit_eq {x : ForkedBeaconState preset} {n : Nat} {v : Validator}
+    (found : x.state.validators.data[n]? = some v) (unslashed : v.slashed = false) :
+    unslashedPenaltyDebit x n = Apriori.Internal.floorPenaltyDebit n := by
+  funext e
+  simp [unslashedPenaltyDebit, found, unslashed]
+
 /-- The charge of an active key: a multiple of its slack and debits, plus its debits.
 
 An escape inside the downward band pays its increment from the debits. -/
-private theorem keyLoss_le_debits {g x y : ForkedBeaconState preset}
+private theorem keyLoss_le_debits {gloas : Bool} {g x y : ForkedBeaconState preset}
     (shared : Run config checks g x) (tail : Run config checks x y) {high : Nat}
-    (supported : Apriori.Internal.Supported shared tail high)
+    (supported : Apriori.Internal.SupportedWith gloas shared tail high)
     (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat) (bands : preset.IncrementWithinUpwardBand)
     {events : List (BalanceEvent preset)} (replayed : tail.balanceEvents high = .ok events)
     (i : Nat) (v : Validator) (found : x.state.validators.data[i]? = some v)
@@ -69,10 +84,11 @@ private theorem keyLoss_le_debits {g x y : ForkedBeaconState preset}
             (events.map (Apriori.Internal.floorPartialDebit (UInt64.ofNat i))).sum) +
         ((events.map (Apriori.Internal.floorPenaltyDebit i)).sum +
           (events.map (Apriori.Internal.floorPartialDebit (UInt64.ofNat i))).sum) := by
-  have positive : 0 < preset.downwardBand := supported.2.2.2.2.2.2.2.2.2.2.2.1
-  have floor := escapeDrop_le_floor shared tail supported twoSlots replayed i v found active
-  have paid := increment_lt_debits_of_escapes shared tail supported twoSlots bands replayed i v
-    found active
+  obtain ⟨-, -, -, -, -, -, guard, -⟩ := id supported
+  have positive : 0 < preset.downwardBand := guard.2.2.2.2.2.1
+  have floor := escapeDrop_le_floorWith shared tail supported twoSlots replayed i v found active
+  have paid := increment_lt_debits_of_escapesWith shared tail supported twoSlots bands replayed i
+    v found active
   -- One increment is less than the multiple of the band above it.
   have above := Nat.lt_mul_div_succ preset.EFFECTIVE_BALANCE_INCREMENT.toNat positive
   generalize preset.EFFECTIVE_BALANCE_INCREMENT.toNat / preset.downwardBand = q at above ⊢
@@ -103,18 +119,60 @@ private theorem keyLoss_le_debits {g x y : ForkedBeaconState preset}
         exact Nat.mul_le_mul_left _ (by omega)
       omega
 
-/-- The penalty debit of a key that is unslashed at `x`, and zero for any other key. -/
-private def unslashedPenaltyDebit (x : ForkedBeaconState preset) (n : Nat) :
-    BalanceEvent preset → Nat := fun e =>
-  if (x.state.validators.data[n]?.map (·.slashed)).getD true then 0
-    else Apriori.Internal.floorPenaltyDebit n e
+/-- With the Gloas flag, the losses of the unslashed keys active at `x` fit bounds on their sums.
 
-/-- For a key unslashed at `x`, it is the penalty debit. -/
-private theorem unslashedPenaltyDebit_eq {x : ForkedBeaconState preset} {n : Nat} {v : Validator}
-    (found : x.state.validators.data[n]? = some v) (unslashed : v.slashed = false) :
-    unslashedPenaltyDebit x n = Apriori.Internal.floorPenaltyDebit n := by
-  funext e
-  simp [unslashedPenaltyDebit, found, unslashed]
+A factor multiplies the slack and the two bounds, and the two bounds count once more. -/
+theorem lossCorrection_le_of_activeWith {gloas : Bool} {g x y : ForkedBeaconState preset}
+    (shared : Run config checks g x) (tail : Run config checks x y) {high : Nat}
+    (supported : Apriori.Internal.SupportedWith gloas shared tail high)
+    (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat) (bands : preset.IncrementWithinUpwardBand)
+    {events : List (BalanceEvent preset)} (replayed : tail.balanceEvents high = .ok events)
+    {penaltyBound partialBound : Nat}
+    -- The penalties of the unslashed keys active at `x`.
+    (penalties : ((getActiveValidatorIndices x.state (getCurrentEpoch x.state)).map fun i =>
+      (events.map (unslashedPenaltyDebit x i.toNat)).sum).sum ≤ penaltyBound)
+    -- The pending partials of the keys active at `x`.
+    (partials : ((getActiveValidatorIndices x.state (getCurrentEpoch x.state)).map fun i =>
+      (events.map (Apriori.Internal.floorPartialDebit (UInt64.ofNat i.toNat))).sum).sum ≤
+        partialBound) :
+    lossCorrection x events ≤
+      (preset.EFFECTIVE_BALANCE_INCREMENT.toNat / preset.downwardBand + 2) *
+          (Apriori.startSlack x + penaltyBound + partialBound) +
+        (penaltyBound + partialBound) := by
+  obtain ⟨genesis, -, -, -, -, -, -, -⟩ := id supported
+  have xIndexable := (run_justified_separated shared genesis).1.registryIndexable
+  let paid : Nat → Nat := fun n =>
+    (events.map (Apriori.Internal.floorPartialDebit (UInt64.ofNat n))).sum
+  -- Each charge fits the slack and debits of its key.
+  have each : ∀ i ∈ getActiveValidatorIndices x.state (getCurrentEpoch x.state),
+      (match x.state.validators.data[i.toNat]? with
+        | none => 0
+        | some v => if v.slashed then 0 else keyLoss x i.toNat events) ≤
+      (preset.EFFECTIVE_BALANCE_INCREMENT.toNat / preset.downwardBand + 2) *
+          ((effectiveAt x i.toNat - actualBalanceAt x i.toNat) +
+            (events.map (unslashedPenaltyDebit x i.toNat)).sum + paid i.toNat) +
+        ((events.map (unslashedPenaltyDebit x i.toNat)).sum + paid i.toNat) := by
+    intro i member
+    obtain ⟨v, found, active⟩ :=
+      (mem_getActiveValidatorIndices_of_indexable xIndexable).mp member
+    cases slashed : v.slashed
+    · have bound := keyLoss_le_debits shared tail supported twoSlots bands replayed i.toNat v
+        found active
+      rw [unslashedPenaltyDebit_eq found slashed]
+      simpa only [paid, found, slashed, Option.map_some, Option.getD_some,
+        Bool.false_eq_true, ↓reduceIte] using bound
+    · simp only [found, slashed, ↓reduceIte]
+      exact Nat.zero_le _
+  -- Sum the charges of the keys and split the sum by bound.
+  unfold lossCorrection
+  refine (List.sum_le_sum each).trans ?_
+  simp only [List.sum_map_add, List.sum_map_mul_left]
+  unfold Apriori.startSlack
+  gcongr
+
+end Internal
+
+open EthLib.Consensus.DirectSafety.Internal
 
 /-- On a supported branch, the penalties of the unslashed keys active at `x` fit the window. -/
 private theorem active_penalties_le {g x y : ForkedBeaconState preset}
@@ -216,38 +274,10 @@ theorem lossCorrection_le_lossBudget {g x y : ForkedBeaconState preset}
     (bands : preset.IncrementWithinUpwardBand)
     {events : List (BalanceEvent preset)} (replayed : tail.balanceEvents high = .ok events) :
     lossCorrection x events ≤ lossBudget (config := config) x high := by
-  obtain ⟨genesis, -, -, -, -, -, -⟩ := id supported
-  have xIndexable := (run_justified_separated shared genesis).1.registryIndexable
-  let paid : Nat → Nat := fun n =>
-    (events.map (Apriori.Internal.floorPartialDebit (UInt64.ofNat n))).sum
-  -- Each charge fits the slack and debits of its key.
-  have each : ∀ i ∈ getActiveValidatorIndices x.state (getCurrentEpoch x.state),
-      (match x.state.validators.data[i.toNat]? with
-        | none => 0
-        | some v => if v.slashed then 0 else keyLoss x i.toNat events) ≤
-      (preset.EFFECTIVE_BALANCE_INCREMENT.toNat / preset.downwardBand + 2) *
-          ((effectiveAt x i.toNat - actualBalanceAt x i.toNat) +
-            (events.map (unslashedPenaltyDebit x i.toNat)).sum + paid i.toNat) +
-        ((events.map (unslashedPenaltyDebit x i.toNat)).sum + paid i.toNat) := by
-    intro i member
-    obtain ⟨v, found, active⟩ :=
-      (mem_getActiveValidatorIndices_of_indexable xIndexable).mp member
-    cases slashed : v.slashed
-    · have bound := keyLoss_le_debits shared tail supported twoSlots bands replayed i.toNat v
-        found active
-      rw [unslashedPenaltyDebit_eq found slashed]
-      simpa only [paid, found, slashed, Option.map_some, Option.getD_some,
-        Bool.false_eq_true, ↓reduceIte] using bound
-    · simp only [found, slashed, ↓reduceIte]
-      exact Nat.zero_le _
-  have penalties := active_penalties_le shared tail supported twoSlots replayed
-  have partials := active_partials_le shared tail supported twoSlots replayed
-  -- Sum the charges of the keys and split the sum by budget.
-  unfold lossCorrection
-  refine (List.sum_le_sum each).trans ?_
-  simp only [List.sum_map_add, List.sum_map_mul_left]
-  unfold lossBudget Apriori.startSlack
-  gcongr
+  unfold lossBudget
+  exact lossCorrection_le_of_activeWith shared tail supported.toWith twoSlots bands replayed
+    (active_penalties_le shared tail supported twoSlots replayed)
+    (active_partials_le shared tail supported twoSlots replayed)
 
 /-- Under the guard through `high + 2`, the losses read up to `high` fit the budget there. -/
 theorem lossCorrection_le_lossBudget_of_guard {g x y : ForkedBeaconState preset}

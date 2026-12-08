@@ -1699,7 +1699,7 @@ theorem floor_exit_le {v w : Validator} (kept : ValidatorLifecycle v w) :
 From Gloas the payload of the parent may raise the cap of the validator, never lower it.
 
 From Gloas the registry must hold at most `2^40` validators, so that none names a builder. -/
-private theorem withdrawal_site_floor {x y : ForkedBeaconState preset}
+theorem withdrawal_site_floor {x y : ForkedBeaconState preset}
     (step : Step config checks x y) (caps : CapOrder preset)
     (small : .glamsterdam ≤ y.fork → y.state.validators.data.size ≤ 2 ^ 40)
     -- The step ends before PQ.

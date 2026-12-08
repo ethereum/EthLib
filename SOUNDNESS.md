@@ -6715,6 +6715,7 @@ A key whose balance the sweep has just brought down to its effective balance, an
 The rounding increment remains for a key that falls further than the downward threshold, or whose running value rises above the upward threshold and then falls below its effective balance at `x`, with a cap above that balance at each withdrawal or consolidation request in between.
 On mainnet the increment is then less than four times the fall, or less than the penalties and pending partial withdrawals of the key in the window.
 `lossCorrection_le_lossBudget` (`DirectSafety/LeakBudget.lean`) bounds the sum of these charges by the loss budget `lossBudget`, on a branch that `aprioriGuardAt` covers through its end, before Gloas, with two slots per epoch and one increment within the upward band of hysteresis.
+`lossCorrection_le_lossBudgetWith` (`DirectSafety/LossBudgetFork.lean`) gives the same bound at every fork before PQ, also past Gloas, with the flagged budget `lossBudgetWith` and the guard `aprioriGuardAtWith`, on a branch that ends before Gloas when the flag is off, and whose registry holds at most `2^40` keys at its end once it reaches Gloas.
 The budget is a factor, 6 on mainnet, times the slack, the window penalties and the withdrawal budget, plus the window penalties and the withdrawal budget once more, for the keys that escape inside the downward band.
 It reads only `x` and the window.
 The premise on the withdrawal delay comes from the proof, which reads the invariant of pending consolidations, not from the bound.
@@ -6786,7 +6787,31 @@ The drift also charges window penalties and rounding, which grow faster than the
 So, while the guard holds, the excess grows with the window.
 At 34 million ether on mainnet, an estimate outside Lean gives a linear charge of 7846 ether per epoch against 3884 for three weighted churns.
 With the penalties and the rounding of the formula, the drift reaches `3 SAFETY_DECAY / 200` of the stake after about 300 epochs, against about 1313 epochs of churn in the period.
-A sharper margin past Gloas needs the balance replay through Gloas, so that the source envelope of the events reaches it.
+The source envelope of the events gives a sharper margin from Gloas, below.
+`source_safety_of_weakSubjectivityPeriod_gloasEnvelope` (`DirectSafety/WeakSubjectivity.lean`) gives the margin from a state `x` at Gloas or later, at every later fork before PQ, with the flagged source envelope of `source_safetyWith`.
+Both runs must end before PQ, in this theorem and in the three below.
+`sourceDriftWith_le_gloasEnvelope` splits the envelope into three churns `c` per epoch of its window, with `c` the weighted churn of the period at `x`, and an excess, `gloasEnvelopeExcess`.
+Exits take two exit churns per epoch, deposits one activation churn, and consolidations three consolidation churns: two as departures and one as the consolidation charge.
+Each churn is the larger of its Electra and Gloas envelopes at the funded window, so the rate per epoch, `gloasEnvelopeRate`, is `2E + A + 3C` of that window.
+The excess holds the same carries, losses, credits, consolidation charge beyond its rate and twice the largest exit cohort as from Electra, with the carry net of the flagged rates (`gloasExitCarryExcess`).
+Last, it adds once per epoch the rate above `3 c`, which it takes as an argument; `gloasEnvelopeExcess_mono_rate` replaces it by a bound.
+The theorem keeps the consolidation charge of the events and the losses of the events, which include the inactivity leak.
+`source_safety_of_weakSubjectivityPeriod_gloasEnvelope_of_guard` (same file) puts the flagged loss budget `lossBudgetWith true` in place of the losses, through `lossCorrection_le_lossBudgetWith_of_guard`.
+It asks for the guard `aprioriGuardAtWith` with the flag set, at `high + 1`, one increment within the upward band of hysteresis, and a registry of at most `2^40` keys at the end of each run.
+The consolidation charge stays read from the events, for the reason given above.
+`gloasEnvelopeRate_sub_le_mainnet` bounds the rate above `3 c` on mainnet by `9 (S - T) / 65536` plus six ether and 4 Gwei.
+Here `S` is the funded window, `T` the total active balance at `x`, and `9/65536` the shares of two exit churns, one activation churn and three consolidation churns.
+Each of the six churns adds at most one increment of rounding, and `3 c` is at most 4 Gwei below `2E + A + 3C` at `x`.
+On mainnet the Gloas envelopes bound the Electra ones, so the Electra churns add nothing.
+`source_safety_of_weakSubjectivityPeriod_gloasEnvelope_mainnet` (same file) is the margin on mainnet with this bound in the excess; it keeps the losses, the carries, the credits and the consolidation charge of the events.
+`source_safety_of_weakSubjectivityPeriod_gloasEnvelope_mainnet_of_guard` (same file) also puts the flagged loss budget in place of the losses, under the same flagged guard and registry bound.
+The funded window adds the deposit cap with the flag, 256 ether on mainnet, of deposits per epoch to the stake at `x`, so the rate term grows with the square of the window.
+An estimate outside Lean at 34 million ether, with a period of 1569 epochs and 1313 epochs of churn, takes every term of the excess.
+It assumes no inactivity leak, a balance above the effective balance of 0.1% of the stake, 2500 ether of pending activations, 12 ether of rewards per epoch and one churn of each queue in the carries and the exit cohort.
+Then, from the drift bound rather than the period theorem, which always takes off two thirds of the excess, the drift stays within `3 SAFETY_DECAY / 200` of the stake for about 1278 of the 1313 epochs of churn, and the excess at the end of the period is about 0.40% of the stake.
+With a saturated consolidation queue, 0.5% of balance above the effective balance and a third of the stake offline without a leak, about 1231 epochs, and an excess of about 0.97%.
+So the margin holds for most of the period, but not all of it: at its end, two thirds of the excess, about 0.3% to 0.65% of the stake, come off the margin.
+A reference state before Gloas keeps the a priori form above: at 34 million ether its period budgets three balance churns, 1554 ether per epoch, while the envelope past Gloas charges about 3884, so the excess would grow with the window.
 
 `accountable_safety_apriori` (`DirectSafety/Apriori.lean`) replaces the observed drift by `drift x high`.
 Its definitions are in the namespace `DirectSafety.Apriori`.

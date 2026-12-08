@@ -9,6 +9,18 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, from Gloas, under the flagged guard, the margin of the weak subjectivity period reads the flagged loss budget in place of the losses of the events (for [#1451](https://github.com/ethereum/EthLib/issues/1451)).
+  `source_safety_of_weakSubjectivityPeriod_gloasEnvelope_of_guard` and `source_safety_of_weakSubjectivityPeriod_gloasEnvelope_mainnet_of_guard` (new, `Consensus/Proofs/DirectSafety/WeakSubjectivity.lean`) put `lossBudgetWith true` in the excess, with `gloasEnvelopeExcess_mono_loss` (new); the consolidation charge stays read from the events.
+
+- In Lean, the losses that the source envelope charges to the unslashed keys active at the reference state fit the loss budget at every fork, also past Gloas, with the flagged budget (for [#1451](https://github.com/ethereum/EthLib/issues/1451), part of [#5627](https://github.com/ethereum/EthLib/issues/5627)).
+  `lossCorrection_le_lossBudgetWith` and `lossCorrection_le_lossBudgetWith_of_guard` (new, `Consensus/Proofs/DirectSafety/LossBudgetFork.lean`) take a branch supported with the Gloas flag; `lossBudgetWith` (new) reads the flagged penalties and withdrawal budget, and `lossBudget_eq_lossBudgetWith_false` (new) equates the old budget with the flag off.
+  `escapeDrop_le_floorWith` and `increment_lt_debits_of_escapesWith` (new, `LeakFloor.lean`) bound the escape drop of a key and the cost of an escape at every fork.
+  `withdrawal_site_floor` (`Apriori/Ceiling.lean`) is now public; `windowPenaltiesWith_eq_false_of_pre` and `withdrawalBudgetWith_eq_false_of_pre` (new, `Apriori/PreElectraFlag.lean`) drop the flag before Electra.
+
+- In Lean, from Gloas, two conflicting finalized checkpoints keep the margin of the weak subjectivity period less two thirds of an excess of the source envelope, at every later fork (for [#1451](https://github.com/ethereum/EthLib/issues/1451)).
+  `source_safety_of_weakSubjectivityPeriod_gloasEnvelope` (new, `Consensus/Proofs/DirectSafety/WeakSubjectivity.lean`) reads the flagged source envelope of `source_safetyWith`; `sourceDriftWith_le_gloasEnvelope` (new) splits it into three weighted churns per epoch and `gloasEnvelopeExcess` (new), which charges the rate `gloasEnvelopeRate` (new, `2E + A + 3C` of the funded window) beyond them once per epoch, with the carries, the losses, the consolidation charge and the exit cohort as from Electra. `gloasExitCarryExcess` and `gloasEnvelopeExcess_mono_rate` (new) complete it.
+  `gloasEnvelopeRate_sub_le_mainnet` (new) bounds that rate on mainnet by `9/65536` of the growth of the funded window over the total at `x`, plus six ether and 4 Gwei of rounding per epoch, and `source_safety_of_weakSubjectivityPeriod_gloasEnvelope_mainnet` (new) is the margin on mainnet with that bound. The a priori form `source_safety_of_weakSubjectivityPeriod_gloas` is unchanged.
+
 - In Lean, `syncCommitteeRewardsResponse_of_not` (`Consensus/Proofs/BeaconApi/Rewards.lean`) shows that the sync committee rewards answer has code 400 outside Altair to Heze.
   Before Altair and from PQ a block has no sync aggregate, and from PQ a state has no sync committee either.
 
@@ -2528,6 +2540,7 @@ Not yet released.
   New: `crossesPq` with `pqUncrossed_of_not_crossesPq`, `depositExtras_cases` and `Run.Contains.fork_lt_pq`.
   `SupportedWith` gains a last conjunct `y.fork < .pq`, `DerivedProducerWith` assumes an end before PQ, `SlotStepReplay` takes `_beforePq`, and `ForkContinuationConditions` gains the field `beforePq`.
   `FrameStep` gains the constructor `pqRegistrations`.
+  `lossCorrection_le_lossBudgetWith_of_guard` takes `beforePq : y.fork < .pq` after `room`, and the four `source_safety_of_weakSubjectivityPeriod_gloasEnvelope*` theorems take `beforePqA : a.fork < .pq` and `beforePqB : b.fork < .pq` after `gloas`.
   `step_weight`, `step_base_split`, the `intervalGain_*` theorems and `joining_growth_from_admission` no longer take `delay`.
   The delegated-branch lemmas of `Execution/Proofs/Evm/Call/Reads.lean` take `isProtocolVerifier fork address = false`.
 - In Lean, the execution layer calls the two PQ registration contracts of EIP-8483 at the end of each block from Hegotá ([#5689](https://github.com/ethereum/EthLib/issues/5689)).
