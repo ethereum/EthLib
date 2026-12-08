@@ -31,25 +31,6 @@ variable {preset : Preset} {fork : Base.Fork} {config : Config} {checks : Signat
 
 /-! ## The signers -/
 
-/-- Each signer of a pending attestation is active at the epoch of its slot, in the same state.
-
-The signers are members of the attestation's committee, drawn from the active validators. -/
-private theorem isActiveAt_of_pendingSigner {attestation : PendingAttestation preset}
-    {attesters : List ValidatorIndex}
-    (computed : getPendingAttestingIndices state attestation = .ok attesters)
-    {attester : ValidatorIndex} (signer : attester ∈ attesters) :
-    isActiveAt state (computeEpochAtSlot preset attestation.data.slot) attester.toNat = true := by
-  simp only [getPendingAttestingIndices, bind_ok_iff] at computed
-  obtain ⟨_, committeeOk, listedOk⟩ := computed
-  have member := mem_of_committeeAttesters listedOk signer
-  obtain ⟨_, _, shuffleOk⟩ := attesterShuffle_ok_of_getBeaconCommittee committeeOk
-  simp only [attesterShuffle, bind_ok_iff] at shuffleOk
-  obtain ⟨_, _, indices, indicesOk, _⟩ := shuffleOk
-  have listed := mem_getActiveValidatorIndices_of_getBeaconCommittee committeeOk member
-  rw [← getActiveValidatorIndicesChecked_ok indicesOk] at listed
-  exact isActiveAt_eq_true_iff.mpr
-    ((mem_iff_of_getActiveValidatorIndicesChecked_ok indicesOk).mp listed)
-
 /-- Before Altair, each signer of a recent pending attestation is active in the epoch of its list.
 
 The list of the current epoch is read at the current epoch, the other at the previous epoch. -/
@@ -61,7 +42,7 @@ theorem PendingWellFormed.signer_active (wellFormed : PendingWellFormed state)
     {attester : ValidatorIndex} (signer : attester ∈ attesters) :
     isActiveAt state (if current then getCurrentEpoch state else getPreviousEpoch state)
       attester.toNat = true := by
-  have active := isActiveAt_of_pendingSigner computed signer
+  have active := isActiveAt_of_getPendingAttestingIndices computed signer
   obtain ⟨previous, recent⟩ := wellFormed before
   cases current
   · rw [← (previous attestation member).1]
