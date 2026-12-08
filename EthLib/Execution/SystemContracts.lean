@@ -74,7 +74,7 @@ Each PQ registration contract keeps a queue of records in its storage.
 
 A request carries a key, PQ data and a leanXMSS proof of possession.
 
-The contract queues the caller, the key and the PQ data, and drops the proof.
+The contract queues the caller, the BLS key and the PQ data, and drops the proof.
 
 A system call at the end of a block takes at most 1024 records from the queue.
 
