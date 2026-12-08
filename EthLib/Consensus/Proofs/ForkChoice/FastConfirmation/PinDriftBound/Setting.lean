@@ -161,7 +161,9 @@ end Internal
 
 /-- The setting of the pin's drift bound for one call.
 
-It holds from Altair to before Gloas.
+It is stated from Altair, at every fork.
+
+From Gloas it asks that the finalized registry leave room for the window's deposits.
 
 The call's own-epoch runs are left out. -/
 structure Setting (config : Config) (checks : SignatureChecks) (g : ForkedBeaconState preset)
@@ -172,8 +174,10 @@ structure Setting (config : Config) (checks : SignatureChecks) (g : ForkedBeacon
   fromFin : Nonempty (Run config checks ⟨fork, fin⟩ ⟨fork, split⟩)
   toPulled : Nonempty (Run config checks ⟨fork, split⟩ ⟨fork, pulled⟩)
   toCounted : Nonempty (Run config checks ⟨fork, split⟩ ⟨fork, counted⟩)
-  early : fork < .glamsterdam
   altair : .altair ≤ fork
+  -- An assumption from Gloas: the finalized registry has room for a full deposit pass each epoch.
+  --
+  -- With those keys it stays within `2^40` through the epoch after the call.
   room : .glamsterdam ≤ fork → fin.validators.data.size +
     preset.MAX_PENDING_DEPOSITS_PER_EPOCH.toNat *
       ((getCurrentEpoch pulled).toNat + 1 - (getCurrentEpoch fin).toNat) ≤ 2 ^ 40

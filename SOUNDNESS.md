@@ -5183,9 +5183,9 @@ From Gloas `pinGuardAt` reads the a priori guard with the churns of Gloas (`apri
 They take a run from a state before Gloas to end before Gloas, so a window that crosses the Gloas fork epoch is not covered, unlike the a priori guard, which reads such a window through `reachesGloas`.
 The previous-epoch band of `ExitCharges.lean` holds at every fork before Gloas.
 Before Altair, and for a state before Electra whose epoch has reached the Electra fork epoch, the a priori guard never holds, so these lemmas say nothing there.
-The setting (`PinDrift.Setting`) holds from Altair and takes `pinGuardAt` as its guard, which `PinGuarded` gives.
-The drift bound `PinDrift.le_pinReserve` holds under it at every fork of the setting; the lemmas that it calls with an Electra premise are used only after a case split on the fork.
-So `justifiedPinned_of_setting` holds from Altair.
+The setting (`PinDrift.Setting`) holds from Altair at every fork and takes `pinGuardAt` as its guard, which `PinGuarded` gives.
+The drift bound `PinDrift.le_pinReserve` holds under it at every fork from Altair, Gloas included; the lemmas that it calls with an Electra premise are used only after a case split on the fork.
+`justifiedPinned_of_setting` still takes `fork < .glamsterdam`: it fills the setting's `room` vacuously and reads 64-bit positions of the pulled-up state from that premise.
 From Gloas the pin reserve reads the deposit churn at `MAX_PER_EPOCH_ACTIVATION_CHURN_LIMIT_GLOAS`, the cap of the activation churn of EIP-8061.
 The Gloas exit churn has no cap, so the reserve reads the exit carry at the larger of the finalized state's carry and the window's exit churn, as it reads the consolidation carry.
 From Gloas the setting also assumes that the finalized state's registry plus the preset's most pending deposits for each epoch of the window has at most `2^40` keys (`room`); before Gloas the field holds vacuously.
@@ -5204,8 +5204,8 @@ The partial payments of the window fit the due entries of the finalized state's 
 The credited keys of the window fit its proposers, sync seats and deposit passes at every fork (`credited_piece` and its period sums `credited_pieces_seated`), and the cut of its proposer credits reads `run_cuts_of_additive_any_fork`.
 The deposit events of the window fit the reserve's deposit term at every fork: from Gloas each epoch's deposit churn is the exit churn capped at `MAX_PER_EPOCH_ACTIVATION_CHURN_LIMIT_GLOAS`, the cap that the term reads.
 A window that starts before Gloas must end before Gloas, so one that crosses the Gloas fork epoch is not covered.
-No proof of the pin's drift bound reads the setting's `fork < .glamsterdam` any more: a key that a step of the window newly slashes was activated by the epoch at the step's start, at every fork from Altair (`Step.slashed_activated_any_fork`).
-No theorem bounds the drift from Gloas yet: the setting takes `fork < .glamsterdam`.
+No proof of the pin's drift bound reads `fork < .glamsterdam`, and the setting no longer takes it: a key that a step of the window newly slashes was activated by the epoch at the step's start, at every fork from Altair (`Step.slashed_activated_any_fork`).
+So `PinDrift.le_pinReserve` bounds the drift from Gloas too, under the setting's `room`.
 
 `Execution.confirmedWalk_end_on_honest_heads` in `Consensus/Proofs/ForkChoice/FastConfirmationSafety.lean` gives a bounded form of the confirming walk of [#2056](https://github.com/ethereum/EthLib/issues/2056) at every fork before Gloas, Phase 0 included.
 It is conditional on the premises below, and #2056 stays open.
