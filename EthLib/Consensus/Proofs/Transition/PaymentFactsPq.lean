@@ -94,7 +94,8 @@ private theorem paymentAt_upgradeToPq {pre : BeaconState preset .hegota}
   · left
     simp [paymentAt, Nat.not_lt.mp inside]
 
-/-- At the upgrade to PQ, a payment that settles has an amount, the quorum and a new builder.
+/-- At the upgrade to PQ, a payment that settles has an amount, the quorum and a builder of the
+registry.
 
 Its builder did not register. -/
 private theorem settlesAtPq_spec {pre : BeaconState preset .hegota}

@@ -72,7 +72,8 @@ theorem BuilderDebtSettled.of_eq {gloas : .glamsterdam ≤ fork} (slot : after.s
   · simpa only [paymentAt, payments] using holds.laterEmpty k (by rwa [slot] at later)
 
 /-- Before PQ, the form inside a block says that a builder that has started to exit owes nothing.
--/
+
+That is the form of the part before PQ, with no queued withdrawal left. -/
 theorem BuilderDebtSettled.exitedClear_iff_of_lt_pq {gloas : .glamsterdam ≤ fork}
     (beforePq : fork < .pq) :
     (∀ index builder, (state.builders gloas).data[index.toNat]? = some builder →
