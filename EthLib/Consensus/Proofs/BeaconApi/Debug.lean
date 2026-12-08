@@ -574,6 +574,21 @@ theorem chainHeads_ne_pending {heads : List ChainHead}
   -- The API names the node of a block before Gloas full.
   · simp [viewStatus, gloasBlock] at pending
 
+/-- The optimistic flag of a chain head reads the validity of its own node alone. -/
+theorem chainHeads_flag {heads : List ChainHead}
+    (listed : chainHeads config store optimistic = .ok heads) {chainHead : ChainHead}
+    (mem : chainHead ∈ heads) :
+    ∃ validity, nodeValidity optimistic ⟨chainHead.root, chainHead.payloadStatus⟩ = .ok validity ∧
+      chainHead.executionOptimistic = (validity == .optimistic) := by
+  unfold chainHeads at listed
+  rw [bind_ok_iff] at listed
+  obtain ⟨_, -, listed⟩ := listed
+  obtain ⟨leaf, -, step⟩ := mapM_ok_mem listed chainHead mem
+  -- The row takes the status of its leaf and the validity of that same node.
+  simp only [bind_ok_iff, pure, Except.pure, Except.ok.injEq] at step
+  obtain ⟨_, -, validity, validityOk, rfl⟩ := step
+  exact ⟨validity, validityOk, rfl⟩
+
 /-- The views follow the nodes that the API shows, by root and by the status that it names. -/
 theorem nodeViews_nodes {views : List ForkChoiceNodeView}
     (made : nodeViews config store optimistic = .ok views) :

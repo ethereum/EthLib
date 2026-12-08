@@ -8895,7 +8895,7 @@ The API shows every node of a block from Gloas, and only the pending node of a b
 The counts of the payload committee, the execution block hash and the validity of a view also follow the fork of its block.
 `nodeView_execution` shows that the block hash and the validity of a view read the status that the API names.
 So the full view of a block before Gloas ends at the payload of the block.
-The heads endpoint reads the optimistic flag of a leaf at that status too.
+The heads endpoint reads the optimistic flag of a leaf at that status too: `chainHeads_flag` shows that the flag of a chain head is the validity of its own node.
 In a store from Gloas, EthLib reads that payload hash from the bid of the block, since the store holds every block in the Gloas form.
 The heads endpoint lists the leaves of the tree that the view shows, one entry per node, with the status that the API names.
 A node of a block from Gloas is a leaf when it has no child in the tree; the single node of a block before Gloas is a leaf when no block builds on that block.

@@ -12,6 +12,7 @@ Not yet released.
 - In Lean, the payload status of each chain head of the Beacon API is the one that the source allows (part of [#3619](https://github.com/ethereum/EthLib/issues/3619)).
   `chainHeads_preGloas_full` (new, `Consensus/Proofs/BeaconApi/Debug.lean`) states that a chain head whose block is before Gloas is full, in a store of any fork.
   `chainHeads_ne_pending` (new) states that no chain head is pending.
+  `chainHeads_flag` (new) states that the optimistic flag of a chain head is the validity of its own node.
 
 - In Lean, `PinDrift.Internal.indexable_of_early` (new, `Consensus/Proofs/ForkChoice/FastConfirmation/PinDriftBound/Keys.lean`) gives 64-bit registry positions before Gloas (part of [#2056](https://github.com/ethereum/EthLib/issues/2056)).
 
