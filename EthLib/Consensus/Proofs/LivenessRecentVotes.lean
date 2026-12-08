@@ -501,13 +501,43 @@ theorem runKept_of_chainSteps {fork : Fork} {a b : BeaconState preset fork}
     · exact runKept_advanceSlot advanced
     · exact runKept_processBlock processed
 
+/-- The previous epoch of a state in the epoch after another state is the epoch of that state. -/
+theorem getPreviousEpoch_eq_of_next {fork fork' : Fork} {u : BeaconState preset fork}
+    {w : BeaconState preset fork'}
+    (next : (getCurrentEpoch w).toNat = (getCurrentEpoch u).toNat + 1) :
+    getPreviousEpoch w = getCurrentEpoch u := by
+  apply UInt64.toNat_inj.mp
+  rw [getPreviousEpoch_toNat]
+  omega
+
+/-- Steps of a chain into the next epoch, inside one fork, keep the committees of the first epoch.
+
+The ring of RANDAO mixes spans more than the seed lookahead plus two epochs.
+
+They also keep the count of those committees per slot, and the active validators of that epoch. -/
+theorem committeesKept_of_chainSteps
+    (apart : preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
+    {fork : Fork} {u w : BeaconState preset fork}
+    (steps : Relation.ReflTransGen (ChainStep config checks) ⟨fork, u⟩ ⟨fork, w⟩)
+    (next : (getCurrentEpoch w).toNat = (getCurrentEpoch u).toNat + 1) :
+    CommitteesKept config (getCurrentEpoch u) u w ∧
+      getCommitteeCountPerSlot config w (getCurrentEpoch u) =
+        getCommitteeCountPerSlot config u (getCurrentEpoch u) ∧
+      getActiveValidatorIndices w (getCurrentEpoch u) =
+        getActiveValidatorIndices u (getCurrentEpoch u) := by
+  have run := runKept_of_chainSteps steps
+  have fixed := getCurrentEpoch_le_activityFixedEpoch u
+  obtain ⟨kept, count⟩ := run.committees_count (config := config) (epoch := getCurrentEpoch u)
+    (by omega) fixed (by omega)
+  exact ⟨kept, count, run.active.getActiveValidatorIndices_eq fixed⟩
+
 /-- Steps of a chain into the next epoch, inside one fork, carry the room and the committee sizes.
 
 The ring of RANDAO mixes spans more than the seed lookahead plus two epochs.
 
-The previous epoch of the last state is the current epoch of the first state.
+The room in 64 bits and the committee sizes of the epoch of the first state hold there.
 
-There the room in 64 bits and the committee sizes of that epoch hold as at the first state. -/
+They then hold at the last state for its previous epoch. -/
 theorem previousCommittees_of_chainSteps
     (apart : preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
     {fork : Fork} {u w : BeaconState preset fork}
@@ -521,8 +551,7 @@ theorem previousCommittees_of_chainSteps
       index < getCommitteeCountPerSlot config u (getCurrentEpoch u) →
       getBeaconCommittee config u slot index = .ok committee →
         committee.size ≤ preset.MAX_VALIDATORS_PER_COMMITTEE.toNat) :
-    getPreviousEpoch w = getCurrentEpoch u ∧
-      (getActiveValidatorIndices w (getPreviousEpoch w)).length *
+    (getActiveValidatorIndices w (getPreviousEpoch w)).length *
           ((getCommitteeCountPerSlot config w (getPreviousEpoch w)).toNat *
             preset.SLOTS_PER_EPOCH.toNat) < 2 ^ 64 ∧
       ∀ (slot : Slot) (index : CommitteeIndex) committee,
@@ -530,16 +559,9 @@ theorem previousCommittees_of_chainSteps
         index < getCommitteeCountPerSlot config w (getPreviousEpoch w) →
         getBeaconCommittee config w slot index = .ok committee →
           committee.size ≤ preset.MAX_VALIDATORS_PER_COMMITTEE.toNat := by
-  have previous : getPreviousEpoch w = getCurrentEpoch u := by
-    apply UInt64.toNat_inj.mp
-    rw [getPreviousEpoch_toNat]
-    omega
-  have run := runKept_of_chainSteps steps
-  have fixed := getCurrentEpoch_le_activityFixedEpoch u
-  obtain ⟨kept, count⟩ := run.committees_count (config := config) (epoch := getCurrentEpoch u)
-    (by omega) fixed (by omega)
-  rw [previous, count, run.active.getActiveValidatorIndices_eq fixed]
-  refine ⟨rfl, shuffleRoom, fun slot index committee inside below read => ?_⟩
+  obtain ⟨kept, count, active⟩ := committeesKept_of_chainSteps apart steps next
+  rw [getPreviousEpoch_eq_of_next next, count, active]
+  refine ⟨shuffleRoom, fun slot index committee inside below read => ?_⟩
   rw [kept slot index inside] at read
   exact committeeSizes slot index committee inside below read
 
