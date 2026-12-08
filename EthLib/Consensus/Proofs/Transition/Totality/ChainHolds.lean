@@ -1028,7 +1028,7 @@ private theorem ChainHolds.of_processUpgrades {start : RunStart} {step : BlockSt
     holds.wellFormed.of_processUpgrades computed, holds.resolved.of_processUpgrades computed,
     holds.early.of_processUpgrades computed, holds.voted.of_processUpgrades computed,
     by rw [slotEq]; exact holds.counted, ?_, ⟨whistled, raised, fresh.charge⟩,
-    (Internal.CapStep.processUpgrades run.caps computed (.inl beforePq)).slashed_exit_assigned
+    (Internal.CapStep.processUpgrades run.caps computed).slashed_exit_assigned
       run.withdrawable holds.exiting, holds.queued.processUpgrades computed (.inl beforePq),
     holds.flagged.of_processUpgrades holds.wellFormed computed
       fun _ late => absurd late (Nat.not_le_of_lt beforePq)⟩

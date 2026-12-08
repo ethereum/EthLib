@@ -2119,7 +2119,7 @@ private theorem old_entry_bound {x : ForkedBeaconState preset} {high : ℕ} {f :
     have capped : w.effectiveBalance ≤ withdrawalMaxEffectiveBalance preset f w :=
       facts.cap.capped facts.cappedX w (Array.mem_of_getElem? foundP)
     have bounded := withdrawalMax_le facts.electraP facts.electraX facts.caps
-      ((facts.cap.frozen _ v w foundX foundP assignedX).2)
+      ((facts.cap.frozen _ v w foundX foundP assignedX).2.2)
     exact UInt64.le_iff_toNat_le.mp (UInt64.le_trans capped bounded)
   · exact Nat.zero_le _
 
