@@ -2389,6 +2389,10 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, the keys that the fast confirmation rule's pin credits fit its proposer, seat and deposit sets at every fork (part of [#2056](https://github.com/ethereum/EthLib/issues/2056)).
+  `PinDrift.Internal.credited_piece`, `credited_pieces_seated` and `credited_pieces` (`Consensus/Proofs/ForkChoice/FastConfirmation/PinDriftBound/Setting.lean`) drop the premise that the run ends before Gloas, and their proposer witnesses drop the conjunct `u.fork < .glamsterdam`.
+  `PinDrift.Internal.seat_union_card` takes the proposer exclusion of a key at every state reached from the finalized state, at every fork, not only before Gloas.
+
 - In Lean, the partial payments that the fast confirmation rule's pin reads fit the due entries of the queue at every fork (part of [#2056](https://github.com/ethereum/EthLib/issues/2056)).
   `PinDrift.Internal.Run.partialDebit_net` and `Run.partialDebit_le` (`Consensus/Proofs/ForkChoice/FastConfirmation/PinDriftBound/Band.lean`) take that the registry at the end of the run fits 64-bit indices in place of `y.fork < .glamsterdam`; they read `run_partial_queue_net_any_fork` with `partialCostGloas_key`.
   `PinDrift.Setting.indexable_of_fin` (new, `Setting.lean`) gives 64-bit registry positions to every state reached from the finalized state; `PinDrift.Internal.Run.steps_indexable` moves from `Setting.lean` to `Band.lean`, with its statement unchanged.

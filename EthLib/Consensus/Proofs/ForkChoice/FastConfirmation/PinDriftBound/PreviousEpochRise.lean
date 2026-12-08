@@ -2104,7 +2104,7 @@ private theorem whist_seat (h : Setting config checks g split fin pulled anc cou
   have replayedR : (fromFin.append tail).balanceEvents high = .ok (eventsF ++ events) :=
     DirectSafety.Apriori.Internal.balanceEvents_append fromFin tail high replayedF replayed
   obtain ⟨Ls, B, S, D, -, cardS, -, hBS, -, -, hProposer, hDebit, -⟩ :=
-    Internal.credited_pieces_seated h.genesis h.parameters.lookahead (y := ⟨fork, pulled⟩) h.early
+    Internal.credited_pieces_seated h.genesis h.parameters.lookahead (y := ⟨fork, pulled⟩)
       (Internal.Setting.delay h) high ((getCurrentEpoch pulled).toNat /
           max 1 preset.EPOCHS_PER_SYNC_COMMITTEE_PERIOD.toNat -
         (getCurrentEpoch fin).toNat / max 1 preset.EPOCHS_PER_SYNC_COMMITTEE_PERIOD.toNat)
@@ -2129,7 +2129,7 @@ private theorem whist_seat (h : Setting config checks g split fin pulled anc cou
         have gross := Internal.syncCr_gross_shared fromFin tail high replayedF i credit
         rcases hBS i gross with proposer | seat
         · exfalso
-          obtain ⟨u, run, p, -, found, same⟩ := hProposer i proposer
+          obtain ⟨u, run, p, found, same⟩ := hProposer i proposer
           obtain ⟨w, foundW, exit⟩ : ∃ w, pulled.validators.data[i]? = some w ∧
               w.exitEpoch.toNat ≤ (getCurrentEpoch fin).toNat := by
             have flag : ((pulled.validators.data[i]?).any fun v =>
