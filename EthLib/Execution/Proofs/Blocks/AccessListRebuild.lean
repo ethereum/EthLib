@@ -371,7 +371,7 @@ theorem stateTransition_rebuild {chain : BlockChain} {block : Block fork Transac
   rw [accessListHash_of_outputChecks hFork run.outputChecksOk] at hValue
   -- The state after the block is the state that the output of its body gives.
   dsimp only [StateTransitionRun.result, BodyResult.post]
-  -- The steps below give the output of the body a short name.
+  -- Name the output of the body, as the rest of the proof reads it.
   generalize run.body.output = output at hOutput hHash ⊢
   cases hValue
   have hT := applyBody_tracks (Nat.le_trans (by decide) hFork) (hkeep hashes hHashes) hstart

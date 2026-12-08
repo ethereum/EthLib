@@ -807,12 +807,13 @@ theorem stateTransition_of_hegota_le {chain : BlockChain} {block : Block fork Tr
   simp only [stateTransition_unfold, h, ↓reduceIte]
   rfl
 
-/-- What a block that passes the execution state transition gives, with the fact of each step.
+/-- What a block that passes the execution state transition gives: the result of its body,
+with the fact of each step.
 
 The facts come in the order that the transition takes the steps. -/
 structure StateTransitionRun (chain : BlockChain) (block : Block fork Transaction)
     (checkSeal : Bool) where
-  /-- The fork of the block is before Hegotá, since the rules of that fork are not here yet. -/
+  /-- The fork of the block is before Hegotá, since the rules of that fork are not yet specified. -/
   beforeHegota : ¬.hegota ≤ fork
   /-- The chain activates the fork of the block at the number and the time of the block. -/
   activeOk : chain.config.activeFork block.header.number block.header.timestamp.toNat = some fork
@@ -1000,7 +1001,7 @@ theorem of_stateTransition {chain : BlockChain} {block : Block fork Transaction}
   obtain ⟨_, -, -, hRoots⟩ := runBody_eq_ok.mp run.bodyOk
   refine ⟨run.activeOk, ?_⟩
   rw [← (of_outputChecks run.outputChecksOk).2.1]
-  -- The state after the block is the state that the output of its body gives.
+  -- The roots that the body gives hold the root of the state after the block.
   exact outputRoots_state hRoots
 
 /-- A header filled from a body passes every check against what that body gave.
