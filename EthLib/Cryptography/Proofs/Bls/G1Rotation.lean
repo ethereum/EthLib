@@ -103,15 +103,11 @@ theorem not_dvd_of_nonresidue {q : Nat} (hq : q.Prime) (h3 : 3 < q) (hodd : q % 
     rw [hneg3]
     push_cast
     linear_combination 4 * h0
-  have hz0 : ((2 * i + 1 : Nat) : ZMod q) ≠ 0 := by
-    intro h
-    rw [h, hneg3] at hz
-    have h3' : ((3 : Nat) : ZMod q) = 0 := by push_cast; linear_combination hz
-    have := (ZMod.natCast_eq_zero_iff _ _).mp h3'
-    exact absurd (Nat.le_of_dvd (by decide) this) (by omega)
-  apply PowMod.natCast_pow_div_ne_one q (q - 3) 2 hne
-  rw [← hz, ← pow_mul, Nat.mul_div_cancel' (by omega)]
-  exact ZMod.pow_card_sub_one_eq_one hz0
+  -- `q - 3` is nonzero modulo `q`, since `0 < q - 3 < q`.
+  have hb : ((q - 3 : Nat) : ZMod q) ≠ 0 := by
+    rw [ne_eq, ZMod.natCast_eq_zero_iff]
+    exact Nat.not_dvd_of_pos_of_lt (by omega) (by omega)
+  exact PowMod.pow_ne_natCast 2 (q - 3) (by omega) hb hne _ hz
 
 /-- If `l1` and `l2` are roots of `1 + i + i^2` modulo the prime `q`, there is no other root. -/
 theorem eq_root_of_dvd {q l1 l2 : Nat} (hq : q.Prime) (hsum : (l1 + l2 + 1) % q = 0)

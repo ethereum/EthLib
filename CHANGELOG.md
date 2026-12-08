@@ -9,6 +9,14 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, `PowMod.pow_ne_natCast` (new, `Cryptography/Proofs/PowMod.lean`) states that `b` has no `k`-th root modulo a prime `p`, by the easy half of Euler's criterion (part of [#3635](https://github.com/ethereum/EthLib/issues/3635)).
+  If `k` divides `p - 1`, `b` is nonzero modulo `p` and `b^((p - 1) / k) mod p` is not 1, then no `z` has `z^k = b`.
+  `AltBn128.cube_ne_neg_three` (`Cryptography/Proofs/AltBn128/Order.lean`), `Secp256k1.cube_ne_neg_seven` (`Cryptography/Proofs/Secp256k1/Order.lean`) and `Bls.G1Rotation.not_dvd_of_nonresidue` (`Cryptography/Proofs/Bls/G1Rotation.lean`) read it in place of their own copy of the argument.
+  Three private proofs in `Cryptography/Proofs/Bls/` (`Compress`, `Fp6`, `G2Validity`) read it too.
+  `Bls.Fp.sq_ne_two` (new, `Cryptography/Proofs/Bls/FpZMod.lean`) reads it to state that 2 is not a square modulo the BLS prime.
+  It replaces the private copies of that fact in `Fp12` and `Isogeny`.
+  The statements of the other theorems do not change.
+
 - In Lean, `Evm.createStepUsing_steps` (new, `Execution/Evm/Call/Create.lean`) states that a successful step of CREATE or CREATE2, with any handler, pops its operands, charges and runs the paid creation (part of [#3635](https://github.com/ethereum/EthLib/issues/3635)).
   It charges at least the base price of a creation and extends memory if needed.
   `Evm.genericCreateUsing_eq_ok` moves from `Execution/Proofs/Evm/Call/Create.lean` to `Execution/Evm/Call/Create.lean`, with an unchanged full name and statement, since the library proof `Evm.genericCreate_decreases` reads it.

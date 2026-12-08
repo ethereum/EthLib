@@ -115,21 +115,6 @@ private theorem yNum_eq (x : Fp2) :
 
 open scoped EthLib.Cryptography.Bls.Fp
 
-/-- `2` is not a square modulo `Fp.modulus`, checked via Euler's criterion. -/
-private theorem sq_ne_two (z : ZMod Fp.modulus) : z * z ≠ 2 := by
-  intro h
-  have h2 : z ^ 2 = ((2 : Nat) : ZMod Fp.modulus) := by
-    linear_combination h
-  have hz : z ≠ 0 := by
-    intro hz0
-    rw [hz0] at h
-    revert h; decide
-  have hfermat : z ^ (Fp.modulus - 1) = 1 := ZMod.pow_card_sub_one_eq_one hz
-  rw [show Fp.modulus - 1 = 2 * ((Fp.modulus - 1) / 2) by decide,
-    pow_mul, h2] at hfermat
-  exact PowMod.natCast_pow_div_ne_one Fp.modulus 2 2
-    (by decide +kernel) hfermat
-
 /-- `4 + 4*i` has norm `32 = 16 * 2`, so it has no square root in `Fp2`. -/
 private theorem pole_not_on_curve (y : Fp2) : y * y ≠ 4 + 4 * I := by
   intro hy
@@ -139,7 +124,7 @@ private theorem pole_not_on_curve (y : Fp2) : y * y ≠ 4 + 4 * I := by
       Fp2.i_c1]] at hn
   have hz := congrArg Fp.toZMod hn
   push_toZMod at hz
-  apply sq_ne_two (Fp.toZMod (Fp2.norm y) / 4)
+  apply Fp.sq_ne_two (Fp.toZMod (Fp2.norm y) / 4)
   have h4 : (4 : ZMod Fp.modulus) ≠ 0 := by decide
   field_simp [h4]
   linear_combination hz

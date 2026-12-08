@@ -83,20 +83,11 @@ theorem card_point_le : Nat.card curve.Point ≤ 2 * Fp.modulus + 1 :=
 /-- `-3` is not a cube mod `p`, so `x^3 + 3` has no root in `Fp`. -/
 theorem cube_ne_neg_three (x : ZMod Fp.modulus) : x * x * x ≠ -3 := by
   intro h
-  have hx : x ≠ 0 := by
-    rintro rfl
-    exact absurd h (by decide)
-  -- Euler's criterion rules out a cube: `(-3)^((p - 1) / 3)` is not 1, since `p = 1 mod 3`.
-  --
-  -- A cube `-3 = x^3` gives `(-3)^((p - 1) / 3) = x^(p - 1) = 1`.
-  have hpow : ((Fp.modulus - 3 : Nat) : ZMod Fp.modulus) ^ ((Fp.modulus - 1) / 3) = 1 := by
-    rw [show ((Fp.modulus - 3 : Nat) : ZMod Fp.modulus) = -3 by decide, ← h, show x * x * x = x ^ 3 by ring,
-      ← pow_mul,
-      show 3 * ((Fp.modulus - 1) / 3) = Fp.modulus - 1 by decide]
-    exact ZMod.pow_card_sub_one_eq_one hx
-  -- The kernel computes that power, and it is not `1`.
-  rw [PowMod.natCast_pow_eq_one_iff] at hpow
-  exact absurd hpow (by decide)
+  -- `-3` is the natural number `p - 3` modulo `p`.
+  have h3 : ((Fp.modulus - 3 : Nat) : ZMod Fp.modulus) = -3 := by decide
+  -- Since `3` divides `p - 1`, the kernel's power `(-3)^((p - 1) / 3) ≠ 1` rules out a cube.
+  exact PowMod.pow_ne_natCast 3 (Fp.modulus - 3) (by decide) (by rw [h3]; decide) (by decide) x
+    (by rw [h3, ← h]; ring)
 
 /-- No point has order 2. -/
 theorem addOrderOf_ne_two (X : curve.Point) : addOrderOf X ≠ 2 := by

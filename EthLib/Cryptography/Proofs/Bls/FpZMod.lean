@@ -208,6 +208,12 @@ instance : Fact (Nat.Prime params.p) := ⟨modulus_prime⟩
 
 instance : Fact (1 < params.p) := ⟨by decide⟩
 
+/-- `2` is not a square modulo `p`. -/
+theorem sq_ne_two (z : ZMod modulus) : z * z ≠ 2 := fun h =>
+  -- The kernel computes `2^((p - 1) / 2) ≠ 1`, so `2` is not a square.
+  PowMod.pow_ne_natCast 2 2 (by decide) (by decide) (by decide +kernel) z
+    (by rw [Nat.cast_ofNat, ← h]; ring)
+
 /-! ## The map to `ZMod p` -/
 
 /-- `Fp` and Mathlib's `ZMod p` are isomorphic rings.
