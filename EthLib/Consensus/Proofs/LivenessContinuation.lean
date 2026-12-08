@@ -294,6 +294,76 @@ theorem Run.Honest.blockLeaf_ne_voteLeaf {honest : Finset ValidatorIndex}
   exact signersRoom.leaf_ne honestStep.1 (honestStep.2.2.2 pq).1 voteListed
     (by simp)
 
+/-- From PQ, with room in the signers, a validator signs its votes for two epochs at two leaves.
+
+The votes are carried by blocks of one honest run, the same block or two.
+
+It signs each vote at the leaf that its signer draws for the vote of its target epoch. -/
+theorem Run.Honest.voteLeaf_ne {honest : Finset ValidatorIndex} {payloadVote : Slot → UInt64}
+    {key : ValidatorIndex → Signatures.SecretKey} {vrfSeed : ValidatorIndex → Bytes32}
+    {first last : ForkedBeaconState preset} {run : Run config checks first last}
+    (honestRun : run.Honest config honest payloadVote key vrfSeed signing)
+    (signersRoom : signing.Room honest)
+    {fork : Fork} {before after : BeaconState preset fork} {engine : ExecutionEngine preset fork}
+    {signed : SignedBeaconBlock preset fork} {due : upgradeDue config ⟨fork, before⟩ = false}
+    {ok : applySignedBlock config checks engine before signed true = .ok after}
+    (contained : run.Contains (Step.block engine signed due ok))
+    {fork' : Fork} {before' after' : BeaconState preset fork'}
+    {engine' : ExecutionEngine preset fork'} {signed' : SignedBeaconBlock preset fork'}
+    {due' : upgradeDue config ⟨fork', before'⟩ = false}
+    {ok' : applySignedBlock config checks engine' before' signed' true = .ok after'}
+    (contained' : run.Contains (Step.block engine' signed' due' ok'))
+    (pq : .pq ≤ fork) (pq' : .pq ≤ fork') {vote other : ValidatorIndex × AttestationData}
+    (carried : vote ∈ blockVotes config before signed.message)
+    (carried' : other ∈ blockVotes config before' signed'.message)
+    (sameValidator : vote.1 = other.1) (apart : vote.2.target.epoch ≠ other.2.target.epoch) :
+    signing.leaf vote.1 (.attestation vote.2.target.epoch) ≠
+      signing.leaf vote.1 (.attestation other.2.target.epoch) := by
+  have honestStep := honestRun _ contained
+  have listed := (honestStep.2.2.2 pq).2.2.1 vote carried
+  have listed' := ((honestRun _ contained').2.2.2 pq').2.2.1 other carried'
+  rw [← sameValidator] at listed'
+  exact signersRoom.leaf_ne (honestStep.2.2.1 vote carried).honest listed listed'
+    (fun same => apart (XmssDuty.attestation.inj same))
+
+/-- Two honest votes of one validator on a state are one vote: an honest validator votes once.
+
+So it signs one message for the vote of the epoch, at the leaf of that duty.
+
+The validator sits in one committee of the epoch, so the two votes share their slot.
+
+The registry must stay within its limit.
+
+The active validators times the committees of the current epoch must fit in 64 bits. -/
+theorem HonestVote.data_eq {honest : Finset ValidatorIndex} {payloadVote : Slot → UInt64}
+    {fork : Fork} {state : BeaconState preset fork} (within : state.RegistryWithinLimit)
+    (fits : (getActiveValidatorIndices state (getCurrentEpoch state)).length *
+      ((getCommitteeCountPerSlot config state (getCurrentEpoch state)).toNat *
+        preset.SLOTS_PER_EPOCH.toNat) < 2 ^ 64)
+    {vote other : ValidatorIndex × AttestationData}
+    (honestVote : HonestVote config honest payloadVote state vote)
+    (otherHonest : HonestVote config honest payloadVote state other)
+    (sameValidator : vote.1 = other.1) : vote.2 = other.2 := by
+  obtain ⟨validator, slot, dataIndex, root, source, targetEpoch, targetRoot⟩ := vote
+  obtain ⟨validator', slot', dataIndex', root', source', targetEpoch', targetRoot'⟩ := other
+  dsimp only at sameValidator ⊢
+  subst sameValidator
+  obtain ⟨-, slotE, head, sourceE, targetE, targetRootE, index, members, below, committeeOk,
+    seated, indexE⟩ := honestVote
+  obtain ⟨-, slotE', head', sourceE', targetE', targetRootE', index', members', below',
+    committeeOk', seated', indexE'⟩ := otherHonest
+  dsimp only at *
+  -- The validator sits in one committee of the epoch, so the two votes share their slot.
+  rw [← slotE] at below fits
+  rw [← slotE'] at below'
+  obtain ⟨rfl, rfl⟩ := eq_of_mem_getBeaconCommittee within (slotE.trans slotE'.symm) below
+    below' fits committeeOk committeeOk' seated seated'
+  -- The other fields are read on the state at that slot and epoch.
+  rw [head, Except.ok.injEq] at head'
+  rw [targetRootE, Except.ok.injEq] at targetRootE'
+  subst head' targetRootE'
+  rw [indexE, indexE', sourceE, sourceE', targetE, targetE']
+
 /-! ## The votes that blocks gather -/
 
 /-- From Altair, the flags that a step from a state gives to the slots shortly before it.

@@ -1491,4 +1491,30 @@ theorem honestSlotAggregate_signers (electra : .pectra ≤ fork)
   obtain ⟨seated, honestMember⟩ := mem_honestSigners.mp signer
   exact ⟨honestMember, pair.1.toUInt64, pair.2, Uint64.toUInt64_lt_of_lt below, committeeOk, seated⟩
 
+/-- From Electra, each honest member of a committee of the slot signs the honest aggregate.
+
+The committee is read below the count of the slot. -/
+theorem honestSlotAggregate_attests (electra : .pectra ≤ fork)
+    {honest : Finset ValidatorIndex}
+    {key : ValidatorIndex → Signatures.SecretKey}
+    {prover : XMSSProver}
+    {xmssKey : ValidatorIndex → Since .pq fork Bytes32}
+    {xmssLeaf : ValidatorIndex → Epoch → Since .pq fork UInt64}
+    {data : AttestationData}
+    {attestation : Attestation preset fork}
+    (built : honestSlotAggregate electra config state honest key prover xmssKey xmssLeaf data
+      = .ok attestation)
+    {committeeIndex : CommitteeIndex} {committee : Array ValidatorIndex}
+    (below : committeeIndex <
+      getCommitteeCountPerSlot config state (computeEpochAtSlot preset data.slot))
+    (committeeOk : getBeaconCommittee config state data.slot committeeIndex = .ok committee)
+    {index : ValidatorIndex} (seated : index ∈ committee) (honestMember : index ∈ honest) :
+    ∃ indices, getAttestingIndices config state attestation = .ok indices ∧ index ∈ indices := by
+  obtain ⟨committees, committeesOk⟩ := committees_of_honestSlotAggregate electra built
+  obtain ⟨-, -, -, -, -, -, ⟨indices, computed, membersAll⟩, -⟩ :=
+    honestSlotAggregate_spec electra committeesOk built
+  refine ⟨indices, computed, (membersAll index).mpr (List.mem_flatMap.mpr ⟨committee, ?_,
+    mem_honestSigners.mpr ⟨seated, honestMember⟩⟩)⟩
+  exact mem_of_mapM_getBeaconCommittee committeesOk (UInt64.lt_iff_toNat_lt.mp below) committeeOk
+
 end EthLib.Consensus

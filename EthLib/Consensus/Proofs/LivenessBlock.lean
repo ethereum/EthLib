@@ -912,4 +912,47 @@ theorem exists_honestBlock_gathersVotes [LawfulSszType (BeaconBlockBody preset f
       rw [voteDataEq] at flag
       simpa [recentParticipation] using flag
 
+/-! ## The proof of an honest block -/
+
+/-- From PQ, the proof of an honest block passes its check on the state before it.
+
+This is the PQ twin of the BLS checks of the votes of a block.
+
+Each honest member of each committee of the slot of each attestation must own its leanXMSS key.
+
+The signers of the honest validators must have room for their duties.
+
+The aggregator of the signing must prove its signatures, and its merger must keep proofs valid. -/
+theorem HonestXmssBlock.processStark_ok (pq : .pq ≤ fork) {checks : SignatureChecks}
+    {honest : Finset ValidatorIndex} {key : ValidatorIndex → Signatures.SecretKey}
+    {state : BeaconState preset fork} {signed : SignedBeaconBlock preset fork}
+    (honestXmss : HonestXmssBlock config honest key signing state signed)
+    (signersRoom : signing.Room honest)
+    (keyPairs : ∀ attestation ∈ signed.message.body.attestations.data.toList,
+      ∀ committeeIndex committee, committeeIndex <
+          getCommitteeCountPerSlot config state (computeEpochAtSlot preset attestation.data.slot) →
+        getBeaconCommittee config state attestation.data.slot committeeIndex = .ok committee →
+        ∀ index ∈ committee, index ∈ honest → ∃ validator,
+          getValidator state index = .ok validator ∧
+          checks.xmss.KeyPairOn signing.prover (signing.key index) validator.xmssPubkey)
+    (proves : signing.aggregator.ProveCompleteOn checks.xmss)
+    (merges : signing.merger.MergeSoundOn checks.xmss) :
+    processStark config checks state signed.message.body pq = .ok () := by
+  have electra : .pectra ≤ fork := Nat.le_trans (by decide) pq
+  obtain ⟨-, -, votesListed, datas, proofs, built, aggregated, merged⟩ := honestXmss pq
+  refine processStark_of_honestSlotAggregates electra pq proves merges
+    (fun data member committeeIndex committee below committeeOk index seated honestMember => ?_)
+    built aggregated rfl merged
+  -- The attestation of the data holds it, and the member signs it, so its vote is listed.
+  obtain ⟨attestation, included, made⟩ := exists_mem_of_forall₂ built member
+  have sameData := (honestSlotAggregate_signers electra made).1
+  obtain ⟨validator, found, pair⟩ := keyPairs attestation included committeeIndex committee
+    (by rw [sameData]; exact below) (by rw [sameData]; exact committeeOk) index seated
+    honestMember
+  obtain ⟨indices, indicesOk, signer⟩ :=
+    honestSlotAggregate_attests electra made below committeeOk seated honestMember
+  have listed := votesListed (index, data)
+    ⟨attestation, Array.mem_toList_iff.mp included, sameData.symm, indices, indicesOk, signer⟩
+  exact ⟨validator, found, signersRoom.verify honestMember listed pair⟩
+
 end EthLib.Consensus

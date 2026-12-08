@@ -613,6 +613,44 @@ private theorem groups_of_honestSlotAggregates (electra : .pectra ≤ fork) (pq 
         exact honestSlotProofs_ne_nil electra pq made proofsMade (by simpa using partsProofs.symm)
       · exact filled group member
 
+/-- From PQ, a block of honest aggregates of slots passes the check of its proof.
+
+The proof of the block merges the proofs of the committees of each slot, in turn.
+
+Each honest member of a committee of the slot of each aggregate must own its leanXMSS key.
+
+The aggregator must prove its signatures, and the merge must keep the proofs valid.
+
+The check runs on a state that reads the statements of the block as the state of the aggregates. -/
+theorem processStark_of_honestSlotAggregates (electra : .pectra ≤ fork) (pq : .pq ≤ fork)
+    {checks : SignatureChecks} {state other : BeaconState preset fork}
+    {honest : Finset ValidatorIndex} {key : ValidatorIndex → Signatures.SecretKey}
+    {prover aggregator merger : XMSSProver}
+    {xmssKey : ValidatorIndex → Since .pq fork Bytes32}
+    {xmssLeaf : ValidatorIndex → Epoch → Since .pq fork UInt64}
+    {body : BeaconBlockBody preset fork} {datas : List AttestationData}
+    {proofs : List (List (AttestationProof preset))}
+    (proves : aggregator.ProveCompleteOn checks.xmss) (merges : merger.MergeSoundOn checks.xmss)
+    (keyPairs : ∀ data ∈ datas, ∀ committeeIndex committee, committeeIndex <
+        getCommitteeCountPerSlot config state (computeEpochAtSlot preset data.slot) →
+      getBeaconCommittee config state data.slot committeeIndex = .ok committee →
+      ∀ index ∈ committee, index ∈ honest → ∃ validator,
+        getValidator state index = .ok validator ∧ ∀ root,
+          checks.xmss.verify validator.xmssPubkey root
+            (prover.sign (xmssKey index pq) (xmssLeaf index data.target.epoch pq) root) = true)
+    (built : List.Forall₂ (fun data attestation => honestSlotAggregate electra config state honest
+      key prover xmssKey xmssLeaf data = .ok attestation) datas body.attestations.data.toList)
+    (aggregated : List.Forall₂ (fun data slotProofs => honestSlotProofs pq config state honest key
+      prover xmssKey xmssLeaf aggregator data = .ok slotProofs) datas proofs)
+    (same : getBlockStatements config other body pq = getBlockStatements config state body pq)
+    (merged : getBlockProof merger proofs.flatten.toArray = .ok (body.proof pq)) :
+    processStark config checks other body pq = .ok () := by
+  obtain ⟨groups, stated, proved, filled, proofsOf⟩ :=
+    groups_of_honestSlotAggregates electra pq proves keyPairs built aggregated
+  refine processStark_of_groups pq merges stated proved filled same ?_
+  rw [proofsOf]
+  exact merged
+
 /-! ## The operations of an honest block -/
 
 /-- From Altair, an attestation step changes only balances, flags and pending payments. -/
@@ -1579,15 +1617,10 @@ theorem processBlock_honestBlock_honestSlotAggregate [LawfulSszType (BeaconBlock
     (countedGloas_of_counted lengths counted countedPq)
     -- From PQ the proof merges the proofs of the parts, whose statements are those of the block.
     (fun pq other validatorsO slotO versionsO genesisO mixesO => by
-      obtain ⟨groups, stated, proved, filled, proofsOf⟩ :=
-        groups_of_honestSlotAggregates electra pq (proves pq)
-          (keyPairs pq)
-          built (aggregated pq)
-      refine processStark_of_groups pq (merges pq) stated proved filled
+      exact processStark_of_honestSlotAggregates electra pq (proves pq) (merges pq) (keyPairs pq)
+        built (aggregated pq)
         (getBlockStatements_eq_of_kept apart pq validatorsO slotO versionsO genesisO mixesO
-          (recentB pq)) ?_
-      rw [proofsOf]
-      exact merged pq)
+          (recentB pq)) (merged pq))
     (fun attested => ∀ data ∈ datas,
       getBlockRoot state data.target.epoch = .ok data.target.root →
         ∀ committeeIndex committee,
