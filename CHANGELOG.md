@@ -2322,7 +2322,7 @@ Not yet released.
   Before PQ, pass `Since.absent beforePq` to `complete`.
   `ContinuationConditions.propose` reads `ProposalConditions config .bls`, which before PQ is equivalent to the old conditions.
   `exists_honestBlock_gathersVotes` and `applySignedBlock_of_processBlock` still stop before PQ.
-  They take the same checks as the run, with proof that the BLS verifier agrees and, for gathering, that the BLS aggregate verifier agrees too.
+  They take the signature checks of the run, with the hypothesis that before PQ its signature check is BLS verification and, for gathering, that its aggregate check is BLS aggregate verification.
 
 - In Lean, the execution layer calls the two PQ registration contracts of EIP-8483 at the end of each block from Hegotá ([#5689](https://github.com/ethereum/EthLib/issues/5689)).
   `SYSTEM_CONTRACTS` (`Execution/SystemContracts.lean`) gains `PQ_VALIDATOR_REGISTRATION_CONTRACT` and `PQ_BUILDER_REGISTRATION_CONTRACT`, after the builder exit contract.
