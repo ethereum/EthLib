@@ -13,7 +13,9 @@ From PQ a block may carry votes of the previous epoch, from the previous justifi
 
 The votes of an honest run then keep fresh sources, in the order of their target epochs.
 
-Each validator still casts one vote for each target epoch, when the run stays in one fork.
+Each validator casts at most one vote for each target epoch.
+
+That needs a run in one fork, and a selector that skips the first two epochs.
 -/
 
 @[expose] public section
@@ -379,7 +381,7 @@ private theorem advanceSlot_justified_frame {fork : Fork} {state after : BeaconS
 
 /-- One step of a chain acts on the justified checkpoints as one slot does.
 
-It also does not lower the slot, and a root that it reads below the first slot was read there. -/
+It also does not lower the slot, and each root below the first slot reads the same before it. -/
 private theorem ChainStep.boundaryFrame {a b : ForkedBeaconState preset}
     (step : ChainStep config checks a b) :
     (getCurrentEpoch b.state = getCurrentEpoch a.state →
@@ -497,6 +499,46 @@ theorem runKept_of_chainSteps {fork : Fork} {a b : BeaconState preset fork}
     · exact runKept_advanceSlot advanced
     · exact runKept_processBlock processed
 
+/-- Steps of a chain into the next epoch, inside one fork, keep the committees of the epoch left.
+
+The room in 64 bits and the committee sizes of the current epoch at the first state carry over.
+
+They hold at the last state for its previous epoch. -/
+theorem previousCommittees_of_chainSteps
+    (apart : preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
+    {fork : Fork} {u w : BeaconState preset fork}
+    (steps : Relation.ReflTransGen (ChainStep config checks) ⟨fork, u⟩ ⟨fork, w⟩)
+    (next : (getCurrentEpoch w).toNat = (getCurrentEpoch u).toNat + 1)
+    (shuffleRoom : (getActiveValidatorIndices u (getCurrentEpoch u)).length *
+      ((getCommitteeCountPerSlot config u (getCurrentEpoch u)).toNat *
+        preset.SLOTS_PER_EPOCH.toNat) < 2 ^ 64)
+    (committeeSizes : ∀ (slot : Slot) (index : CommitteeIndex) committee,
+      computeEpochAtSlot preset slot = getCurrentEpoch u →
+      index < getCommitteeCountPerSlot config u (getCurrentEpoch u) →
+      getBeaconCommittee config u slot index = .ok committee →
+        committee.size ≤ preset.MAX_VALIDATORS_PER_COMMITTEE.toNat) :
+    getPreviousEpoch w = getCurrentEpoch u ∧
+      (getActiveValidatorIndices w (getPreviousEpoch w)).length *
+          ((getCommitteeCountPerSlot config w (getPreviousEpoch w)).toNat *
+            preset.SLOTS_PER_EPOCH.toNat) < 2 ^ 64 ∧
+      ∀ (slot : Slot) (index : CommitteeIndex) committee,
+        computeEpochAtSlot preset slot = getPreviousEpoch w →
+        index < getCommitteeCountPerSlot config w (getPreviousEpoch w) →
+        getBeaconCommittee config w slot index = .ok committee →
+          committee.size ≤ preset.MAX_VALIDATORS_PER_COMMITTEE.toNat := by
+  have previous : getPreviousEpoch w = getCurrentEpoch u := by
+    apply UInt64.toNat_inj.mp
+    rw [getPreviousEpoch_toNat]
+    omega
+  have run := runKept_of_chainSteps steps
+  have fixed := getCurrentEpoch_le_activityFixedEpoch u
+  obtain ⟨kept, count⟩ := run.committees_count (config := config) (epoch := getCurrentEpoch u)
+    (by omega) fixed (by omega)
+  rw [previous, count, run.active.getActiveValidatorIndices_eq fixed]
+  refine ⟨rfl, shuffleRoom, fun slot index committee inside below read => ?_⟩
+  rw [kept slot index inside] at read
+  exact committeeSizes slot index committee inside below read
+
 /-! ## One recent vote for each validator and epoch -/
 
 /-- Two honest recent votes of one validator for one target epoch are the same data.
@@ -597,8 +639,10 @@ The ring of RANDAO mixes spans more than the seed lookahead plus two epochs.
 
 The selector takes slots only of epochs past the first two.
 
-Before each step, the active validators of the current and the previous epoch times their
-committees fit in 64 bits. -/
+Before each step, the active validators times the committees fit in 64 bits.
+
+That holds for the current epoch, and for the previous one when the selector takes a slot of it.
+-/
 theorem Run.HonestRecent.vote_eq {x y : ForkedBeaconState preset}
     {honest : Finset ValidatorIndex} {payloadVote : Slot → UInt64} {late : Slot → Prop}
     {key : ValidatorIndex → Signatures.SecretKey} {vrfSeed : ValidatorIndex → Bytes32}
@@ -609,7 +653,8 @@ theorem Run.HonestRecent.vote_eq {x y : ForkedBeaconState preset}
     (lateStarted : ∀ slot, late slot → 2 ≤ (computeEpochAtSlot preset slot).toNat)
     (shuffleRoom : ∀ (before after : ForkedBeaconState preset)
       (step : Step config checks before after), run.Contains step → ∀ epoch : Epoch,
-      epoch = getCurrentEpoch before.state ∨ epoch = getPreviousEpoch before.state →
+      epoch = getCurrentEpoch before.state ∨ (epoch = getPreviousEpoch before.state ∧
+        ∃ slot, late slot ∧ computeEpochAtSlot preset slot = epoch) →
       (getActiveValidatorIndices before.state epoch).length *
         ((getCommitteeCountPerSlot config before.state epoch).toNat *
           preset.SLOTS_PER_EPOCH.toNat) < 2 ^ 64)
@@ -629,8 +674,10 @@ theorem Run.HonestRecent.vote_eq {x y : ForkedBeaconState preset}
     exact Fork.ctorIdx_injective (Nat.le_antisymm high low)
   obtain rfl := inFork first
   obtain rfl := inFork second
-  have room₁ := shuffleRoom _ _ one first _ (vote₁.recent.imp id fun previous => previous.1)
-  have room₂ := shuffleRoom _ _ two second _ (vote₂.recent.imp id fun previous => previous.1)
+  have room₁ := shuffleRoom _ _ one first _
+    (vote₁.recent.imp id fun previous => ⟨previous.1, _, previous.2, vote₁.slot⟩)
+  have room₂ := shuffleRoom _ _ two second _
+    (vote₂.recent.imp id fun previous => ⟨previous.1, _, previous.2, vote₂.slot⟩)
   rcases Run.steps_ordered first second with forward | backward
   · exact recentVote_eq_of_chainSteps apart lateStarted forward vote₁ vote₂ room₁ same
   · -- The second vote comes first: its step leads on to the state of the first vote.

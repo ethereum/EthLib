@@ -23,9 +23,10 @@ Not yet released.
   `previousJustified_of_chainSteps` shows that steps of a chain never lower the previous justified epoch, lift it to at least the old current justified epoch when they enter a later epoch, and keep it inside one epoch.
   `justified_le_of_chainSteps`, `Run.reach_of_contains` and `Run.steps_ordered` are now public.
   `Run.HonestRecent.vote_eq` shows that two votes of one validator for one target epoch are the same data, when the run stays in one fork and the selector takes slots only of epochs past the first two.
-  It reads the committees of the previous epoch, so before each step it asks room in 64 bits for the current and the previous epoch.
+  It reads the committees of the previous epoch, so before each step it asks room in 64 bits for the current epoch, and for the previous one when the selector takes a slot of it.
   `justified_frame_of_chainSteps` shows that steps of a chain keep both justified checkpoints inside one epoch, and that entering the next epoch from one past the first two makes the old current justified checkpoint the previous one.
-  `blockRoot_of_chainSteps` and `runKept_of_chainSteps` read roots and committees back across steps of a chain; `eq_of_mem_committees` is now public.
+  `blockRoot_of_chainSteps` reads roots back across steps of a chain, and `runKept_of_chainSteps` turns steps of a chain inside one fork into a run that keeps the committees; `eq_of_mem_committees` is now public.
+  `previousCommittees_of_chainSteps` carries the room in 64 bits and the committee sizes of an epoch, stated at a state of it, to a state of the next epoch inside one fork, where they are the facts for the previous epoch.
 
 - In Lean, from PQ an honest continuation through an epoch gathers the votes of all its slots but the last `MIN_ATTESTATION_INCLUSION_DELAY_PQ` (`Consensus/Proofs/LivenessPq.lean`, [#5627](https://github.com/ethereum/EthLib/issues/5627)).
   Its blocks carry votes of the current epoch only, so the votes of the last slots never count for the epoch.

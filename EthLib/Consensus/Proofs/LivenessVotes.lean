@@ -312,7 +312,7 @@ theorem targetIndices_of_votesGathered (valid : config.CommitteeCountsValid pres
 
 /-! ## One vote for each validator and epoch -/
 
-/-- No validator is in two committees of one epoch, when a committee of the epoch has a value.
+/-- No validator is in two different committees of one epoch, when a committee of it has a value.
 
 The two committees have slots of one epoch and indices below the committees of a slot.
 
