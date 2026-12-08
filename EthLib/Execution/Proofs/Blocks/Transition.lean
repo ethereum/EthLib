@@ -618,7 +618,7 @@ structure ApplyBodyRun (config : ChainConfig) (env : BlockEnvironment fork)
     -- Before Pectra, the body is kept and there is no request.
     blockRequests config.depositContractAddress env withdrawn txs.logs =
     .ok (requested, requests)
-  /-- The block state after the rewards of the beneficiary and the ommers, before Paris. -/
+  /-- The block state after the rewards of the beneficiary and the ommers, paid before Paris. -/
   rewarded : BlockState
   /-- The rewards succeed from the block state after the requests. -/
   rewardedOk : onBlock requested.block (fun tx => payRewards fork tx block.header.coinbase
@@ -630,7 +630,7 @@ structure ApplyBodyRun (config : ChainConfig) (env : BlockEnvironment fork)
   accessListHashOk :
     -- From Glamsterdam, the list of EIP-7928 fits the gas limit, unless the overrides lift it.
     --
-    -- Its hash is then the hash of the run, and before Glamsterdam there is none.
+    -- Its hash is then the hash that the run holds, and before Glamsterdam there is none.
     accessListHashOf fork requested block.header.gasLimit overrides.itemCap = .ok accessListHash
 
 /-- The output of a run: that of its transactions, with the steps after them. -/
