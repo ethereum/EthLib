@@ -236,7 +236,7 @@ theorem codeWrites_deleteAccounts {state state' : TransactionState} {output : Ca
         exact hw
       · cases hmid
         rfl
-  unfold deleteAccounts at h
+  unfold deleteAccounts deleteMarkedAccounts at h
   obtain ⟨deleted, hdeleted, h⟩ := Base.bind_ok_iff.mp h
   cases h
   rw [Std.ExtTreeSet.foldlM_eq_foldlM_toList] at hdeleted

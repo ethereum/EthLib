@@ -304,15 +304,22 @@ theorem processFrameTransaction_supply (hfork : .glamsterdam ≤ fork)
   · rename_i payer hpayer
     obtain ⟨paid, hpaid, h⟩ := bind_ok_iff.mp h
     obtain ⟨tipped, htipped, h⟩ := bind_ok_iff.mp h
+    obtain ⟨deleted, hdeleted, h⟩ := bind_ok_iff.mp h
     generalize settleFrameGas _ _ _ _ _ = settlement at hpaid htipped h
     cases h
     -- The payer gets the rest of the escrow, then the coinbase gets the tip.
     have s1 := TransactionState.supply_createEther (mapError_ok_iff.mp hpaid)
     have s2 := TransactionState.supply_createEther (mapError_ok_iff.mp htipped)
+    -- From Glamsterdam, the deletion of the marked accounts keeps every balance.
+    have s3 : deleted.supply = tipped.supply :=
+      deleteMarkedAccounts_rel (R := fun a b => b.supply = a.supply) (fun _ => rfl)
+        (fun hab hbc => hbc.trans hab)
+        (fun _ _ _ h => TransactionState.supply_clearAccountPreservingBalance h)
+        (fun _ _ _ hlt => absurd hfork (Nat.not_le.mpr hlt)) (mapError_ok_iff.mp hdeleted)
     dsimp only at hburn ⊢
     have hsum := frameDisbursement_sum_of_burned_le hburn
     have hesc : escrowOf env.maxCost run.st = env.maxCost := by simp [escrowOf, hpayer]
-    rw [s2, s1, BitVec.toNat_ofNat, BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega),
+    rw [s3, s2, s1, BitVec.toNat_ofNat, BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega),
       Nat.mod_eq_of_lt (by omega)]
     omega
   · cases h

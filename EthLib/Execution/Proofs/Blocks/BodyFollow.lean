@@ -152,7 +152,7 @@ theorem keepsFollowable_rebuildReady {fork : Fork} (hfork : .dencun ≤ fork)
       -- Before the provisional fork, the static rules leave the transaction no key.
       · exact .inl (checkFrameTransaction_nonceKeys (checkFrameInclusion_ok hincluded).1
           (Nat.lt_of_not_le late))
-    have valid := processFrameTransaction_rebuildState hsd
+    have valid := processFrameTransaction_rebuildState hfork
       (checkFrameInclusion_rebuildState
         (RebuildState.ofBlock ready.code ready.delegations) hincluded)
       -- The checks start from the block state, with no pending code hash, and keep them.

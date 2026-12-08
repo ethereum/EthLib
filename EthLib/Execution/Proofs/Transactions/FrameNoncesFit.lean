@@ -108,8 +108,12 @@ theorem processFrameTransaction_noncesFit {blockEnv : BlockEnvironment fork}
   have vin : FrameNoncesFit block included.state :=
     FrameNoncesFit.of_sameWrites hw hp ⟨hfit, rfl⟩
   -- A credit changes only a balance.
+  --
+  -- The deletion of the marked accounts lowers nonces only.
   refine ((frameSteps_noncesFit block).processFrameTransaction (fun valid h => ⟨fun address => ?_,
-    (TransactionState.parent_createEther h).trans valid.2⟩) h vin).1
+    (TransactionState.parent_createEther h).trans valid.2⟩)
+    (fun valid h => ⟨NoncesFit.of_nonceLe (nonce_deleteMarkedAccounts_le h) valid.1,
+      (parent_createdAccounts_deleteMarkedAccounts h).1.trans valid.2⟩) h vin).1
   rw [(TransactionState.getAccount_createEther h address).2.1]
   exact valid.1 address
 

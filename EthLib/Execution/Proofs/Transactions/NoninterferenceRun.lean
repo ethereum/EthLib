@@ -102,38 +102,64 @@ theorem readsLe_destroyTouchedEmptyAccounts (tx : TransactionState)
       · exact (readsLe_destroyAccount tx address).trans (ih _)
       · exact ih tx
 
-/-- The deletions at the end of a transaction keep every read. -/
-theorem readsLe_deleteAccounts {tx tx' : TransactionState} {output : CallOutput}
-    (h : deleteAccounts fork tx output = .ok tx') : tx.ReadsLe tx' := by
-  have step : ∀ (init mid : TransactionState) (address : Address),
-      (if fork ≥ .glamsterdam then init.clearAccountPreservingBalance fork address
-        else pure (init.destroyAccount address)) = .ok mid → init.ReadsLe mid := by
-    intro init mid address hmid
-    split at hmid
-    · unfold TransactionState.clearAccountPreservingBalance at hmid
-      exact TransactionState.ReadsLe.trans (readsLe_destroyStorage init address)
-        (readsLe_modifyState hmid)
-    · cases hmid
-      exact readsLe_destroyAccount _ _
+/-- The deletion of the marked accounts keeps every read. -/
+theorem readsLe_deleteMarkedAccounts {tx tx' : TransactionState}
+    {marked : Std.ExtTreeSet Address} (h : deleteMarkedAccounts fork tx marked = .ok tx') :
+    tx.ReadsLe tx' :=
+  deleteMarkedAccounts_rel (R := fun a b => a.ReadsLe b) (fun _ => .refl _)
+    (fun hab hbc => hab.trans hbc)
+    (fun address _ _ hmid => by
+      unfold TransactionState.clearAccountPreservingBalance at hmid
+      exact TransactionState.ReadsLe.trans (readsLe_destroyStorage _ address)
+        (readsLe_modifyState hmid))
+    (fun _ _ _ _ => readsLe_destroyAccount _ _) h
+
+/-- From Glamsterdam, the deletion of the marked accounts reads each one. -/
+theorem mem_accountReads_deleteMarkedAccounts (hfork : .glamsterdam ≤ fork)
+    {tx tx' : TransactionState} {marked : Std.ExtTreeSet Address}
+    (h : deleteMarkedAccounts fork tx marked = .ok tx') {address : Address}
+    (mem : address ∈ marked) : address ∈ tx'.accountReads := by
   have fold : ∀ (l : List Address) (init final : TransactionState),
       l.foldlM (fun state address =>
         if fork ≥ .glamsterdam then state.clearAccountPreservingBalance fork address
-        else pure (state.destroyAccount address)) init = .ok final → init.ReadsLe final := by
+        else pure (state.destroyAccount address)) init = .ok final →
+      address ∈ l ∨ address ∈ init.accountReads → address ∈ final.accountReads := by
     intro l
     induction l with
     | nil =>
-      intro init final h
+      intro init final h hin
       cases h
-      exact .refl _
-    | cons address rest ih =>
-      intro init final h
+      exact hin.resolve_left List.not_mem_nil
+    | cons first rest ih =>
+      intro init final h hin
       obtain ⟨mid, hmid, h⟩ := bind_ok_iff.mp h
-      exact (step init mid address hmid).trans (ih mid final h)
+      split at hmid
+      rotate_left
+      · exact absurd hfork ‹_›
+      refine ih mid final h ?_
+      have grows : init.ReadsLe mid := by
+        unfold TransactionState.clearAccountPreservingBalance at hmid
+        exact TransactionState.ReadsLe.trans (readsLe_destroyStorage _ first)
+          (readsLe_modifyState hmid)
+      by_cases heq : address = first
+      · subst heq
+        right
+        rw [(TransactionState.reads_clearAccountPreservingBalance hmid).1]
+        exact Std.ExtTreeSet.mem_insert_self
+      · rcases hin with hl | hr
+        · exact .inl ((List.mem_cons.mp hl).resolve_left heq)
+        · exact .inr (grows.accountReads _ hr)
+  unfold deleteMarkedAccounts at h
+  rw [Std.ExtTreeSet.foldlM_eq_foldlM_toList] at h
+  exact fold _ _ _ h (.inl (Std.ExtTreeSet.mem_toList.mpr mem))
+
+/-- The deletions at the end of a transaction keep every read. -/
+theorem readsLe_deleteAccounts {tx tx' : TransactionState} {output : CallOutput}
+    (h : deleteAccounts fork tx output = .ok tx') : tx.ReadsLe tx' := by
   unfold deleteAccounts at h
   obtain ⟨deleted, hdeleted, h⟩ := bind_ok_iff.mp h
   cases h
-  rw [Std.ExtTreeSet.foldlM_eq_foldlM_toList] at hdeleted
-  exact (fold _ _ _ hdeleted).trans (readsLe_destroyTouchedEmptyAccounts _ _)
+  exact (readsLe_deleteMarkedAccounts hdeleted).trans (readsLe_destroyTouchedEmptyAccounts _ _)
 
 end Reads
 
@@ -206,15 +232,15 @@ private theorem settleGas_agrees (hfork : .paris ≤ fork) {env : BlockEnvironme
   rw [payBeneficiary_of_paris hfork, hpay']
   rfl
 
-/-- The deletions at the end of a transaction succeed alike on an agreeing state.
+/-- The deletion of the marked accounts succeeds alike on an agreeing state.
 
-Each account to delete and each touched account must be agreed. -/
-private theorem deleteAccounts_agrees {tx other tx' : TransactionState} {output : CallOutput}
+From Glamsterdam, each marked account must be agreed. -/
+theorem deleteMarkedAccounts_agrees {tx other tx' : TransactionState}
+    {marked : Std.ExtTreeSet Address}
     (hagree : AgreesOn account slot code tx other)
-    (hdel : fork ≥ .glamsterdam → ∀ address ∈ output.accountsToDelete, account address)
-    (htouched : ∀ address ∈ output.touchedAccounts, account address)
-    (h : deleteAccounts fork tx output = .ok tx') :
-    ∃ other', deleteAccounts fork other output = .ok other' ∧
+    (hdel : fork ≥ .glamsterdam → ∀ address ∈ marked, account address)
+    (h : deleteMarkedAccounts fork tx marked = .ok tx') :
+    ∃ other', deleteMarkedAccounts fork other marked = .ok other' ∧
       AgreesOn account slot code tx' other' := by
   have step : ∀ (init init' mid : TransactionState) (address : Address),
       (fork ≥ .glamsterdam → account address) →
@@ -257,12 +283,24 @@ private theorem deleteAccounts_agrees {tx other tx' : TransactionState} {output 
       obtain ⟨final', hfinal', hagreeF⟩ := ih mid mid' final
         (fun hg x hx => hl hg x (List.mem_cons_of_mem _ hx)) hagreeM h
       exact ⟨final', bind_ok_iff.mpr ⟨mid', hmid', hfinal'⟩, hagreeF⟩
+  unfold deleteMarkedAccounts at h ⊢
+  rw [Std.ExtTreeSet.foldlM_eq_foldlM_toList] at h ⊢
+  exact fold _ _ _ _ (fun hg x hx => hdel hg x (Std.ExtTreeSet.mem_toList.mp hx)) hagree h
+
+/-- The deletions at the end of a transaction succeed alike on an agreeing state.
+
+Each account to delete and each touched account must be agreed. -/
+private theorem deleteAccounts_agrees {tx other tx' : TransactionState} {output : CallOutput}
+    (hagree : AgreesOn account slot code tx other)
+    (hdel : fork ≥ .glamsterdam → ∀ address ∈ output.accountsToDelete, account address)
+    (htouched : ∀ address ∈ output.touchedAccounts, account address)
+    (h : deleteAccounts fork tx output = .ok tx') :
+    ∃ other', deleteAccounts fork other output = .ok other' ∧
+      AgreesOn account slot code tx' other' := by
   unfold deleteAccounts at h ⊢
   obtain ⟨deleted, hdeleted, h⟩ := bind_ok_iff.mp h
   cases h
-  rw [Std.ExtTreeSet.foldlM_eq_foldlM_toList] at hdeleted ⊢
-  obtain ⟨deleted', hdeleted', hagreeD⟩ := fold _ _ _ _
-    (fun hg x hx => hdel hg x (Std.ExtTreeSet.mem_toList.mp hx)) hagree hdeleted
+  obtain ⟨deleted', hdeleted', hagreeD⟩ := deleteMarkedAccounts_agrees hagree hdel hdeleted
   refine ⟨_, by rw [hdeleted']; rfl, hagreeD.destroyTouchedEmptyAccounts fork fun x hx =>
     .inr (htouched x (Std.ExtTreeSet.mem_toList.mp hx))⟩
 

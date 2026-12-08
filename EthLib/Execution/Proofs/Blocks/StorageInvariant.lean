@@ -329,9 +329,13 @@ theorem goodAt_applyBody {config : ChainConfig} {env : BlockEnvironment fork}
         -- Before the provisional fork, the static rules leave the transaction no key.
         · exact absurd (Transactions.checkFrameTransaction_nonceKeys
             (Transactions.checkFrameInclusion_ok hi).1 (Nat.lt_of_not_le late)) hk
-      exact goodAt_join (processFrameTransaction_goodAt hyp (framesFrame hf ⟨frame, hmem⟩) safe
-        (hFrameApart before (Transaction.frame frame, index) visits frame rfl included hi)
-        (hb.of_keepsAt (KeepsAt.of_sameWrites hw hp)) ho) hJoin
+      -- A frame transaction starts with no created account.
+      have fresh : address ∉ included.state.createdAccounts := by
+        rw [Transactions.checkFrameInclusion_createdAccounts hi]
+        simp [TransactionState.ofBlock]
+      exact goodAt_join (processFrameTransaction_goodAt hyp (framesFrame hf ⟨frame, hmem⟩) hfork
+        safe (hFrameApart before (Transaction.frame frame, index) visits frame rfl included hi)
+        (hb.of_keepsAt (KeepsAt.of_sameWrites hw hp)) fresh ho) hJoin
   -- The withdrawals.
   have h₃ : P withdrawn.block := by
     by_cases hShapella : .shapella ≤ fork
