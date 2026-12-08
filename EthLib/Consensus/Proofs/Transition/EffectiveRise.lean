@@ -16,6 +16,7 @@ public import EthLib.Consensus.Proofs.Transition.BranchLedger
 import EthLib.Consensus.Proofs.Transition.BalanceNotRaised
 import EthLib.Consensus.Proofs.Transition.ActiveKept
 import EthLib.Consensus.Proofs.Transition.ChainRoots
+import EthLib.Consensus.Proofs.Transition.RiseBeforeAltair
 public import EthLib.Consensus.Proofs.Transition.Committees
 import EthLib.Consensus.Proofs.Transition.DepositCarry
 import EthLib.Consensus.Proofs.Transition.EpochDecomposition
@@ -500,7 +501,7 @@ private theorem isActiveAt_eq_of_others {f g : Fork} {a : BeaconState preset f}
   simp only [withoutEffective] at activation exit
   simp only [Option.getD_some, isActiveValidator, activation, exit]
 
-/-- From Altair, the steps of an epoch transition up to the pending balances.
+/-- The steps of an epoch transition up to the pending balances.
 
 Up to the pending balances the steps keep the slot, the queue, the churn left and activity.
 
@@ -509,11 +510,13 @@ They also keep effective balances, credentials and slashes.
 They keep assigned exits.
 
 The total active balance reads without error after them, since the slashings read it. -/
-private theorem rise_epoch {f : Fork} {c t : BeaconState preset f} (altair : .altair ≤ f)
+private theorem rise_epoch {f : Fork} {c t : BeaconState preset f}
     (ok : processEpoch config checks c = .ok t) :
     ∃ justified scored rewarded reset before after : BeaconState preset f,
       processJustificationAndFinalization c = .ok justified ∧
-      processInactivityUpdates config justified altair = .ok scored ∧
+      (∀ altair : .altair ≤ f, processInactivityUpdates config justified altair = .ok scored) ∧
+      -- Before Altair the inactivity stage keeps the state.
+      (f < .altair → scored = justified) ∧
       -- The rewards read the state after the inactivity update, which follows justification.
       processRewardsAndPenalties config scored = .ok rewarded ∧
       -- The registry updates, the slashings and the reset after the rewards only lower balances.
@@ -561,8 +564,15 @@ private theorem rise_epoch {f : Fork} {c t : BeaconState preset f} (altair : .al
   have pE := EpochStage.action_cases.mp pA
   have uE := EpochStage.action_cases.mp uA
   have jOk : processJustificationAndFinalization c = .ok justified := jE
-  have sOk : processInactivityUpdates config justified altair = .ok scored := by
-    simpa only [EpochStage.Edge, altair, ↓reduceDIte] using sE
+  have sOk :
+      ∀ altair : .altair ≤ f, processInactivityUpdates config justified altair = .ok scored :=
+    fun altair => by simpa only [EpochStage.Edge, altair, ↓reduceDIte] using sE
+  have sEarly : f < .altair → scored = justified := by
+    intro early
+    have notAltair : ¬ .altair ≤ f := Nat.not_le_of_lt early
+    have same := sE
+    simp only [EpochStage.Edge, notAltair, ↓reduceDIte] at same
+    exact same.symm
   have rOk : processRewardsAndPenalties config scored = .ok rewarded := rE
   have gOk : processRegistryUpdates config rewarded = .ok registered := gE
   have lOk : processSlashings registered = .ok slashed := lE
@@ -669,7 +679,7 @@ private theorem rise_epoch {f : Fork} {c t : BeaconState preset f} (altair : .al
     cases h : getTotalActiveBalance registered with
     | error err => simp [h, bind, Except.bind, liftAccessor, Except.mapError] at lOk
     | ok total => exact ⟨total, rfl⟩
-  refine ⟨justified, scored, rewarded, reset, before, after, jOk, sOk, rOk, fun i => ?_,
+  refine ⟨justified, scored, rewarded, reset, before, after, jOk, sOk, sEarly, rOk, fun i => ?_,
     pendingOk, ⟨paid, pE, uOk⟩, last, ?_, growsReset, activeReset, keptReset, lifeReset, wdReset,
     totalReset, slashedReset,
     credReset, fun h => ?_,
@@ -697,15 +707,17 @@ private theorem rise_epoch {f : Fork} {c t : BeaconState preset f} (altair : .al
   · rw [eE.depositCarry nofun, lE.depositCarry nofun, gE.depositCarry nofun,
       rE.depositCarry nofun, sE.depositCarry nofun, jE.depositCarry nofun]
 
-/-- From Altair, the slot that ends an epoch, read from its last state. -/
+/-- The slot that ends an epoch, read from its last state. -/
 private theorem rise_edge {z z' : ForkedBeaconState preset}
     (ok : advanceSlotAcross config checks z = .ok z')
-    (altair : .altair ≤ z.fork)
     (next : (getCurrentEpoch z'.state).toNat = (getCurrentEpoch z.state).toNat + 1) :
     ∃ cached justified scored rewarded reset before : BeaconState preset z.fork,
       processSlot z.state = .ok cached ∧
       processJustificationAndFinalization cached = .ok justified ∧
-      processInactivityUpdates config justified altair = .ok scored ∧
+      (∀ altair : .altair ≤ z.fork,
+        processInactivityUpdates config justified altair = .ok scored) ∧
+      -- Before Altair the inactivity stage keeps the state.
+      (z.fork < .altair → scored = justified) ∧
       -- The rewards read the state after the inactivity update, which follows justification.
       processRewardsAndPenalties config scored = .ok rewarded ∧
       -- The steps after them up to the pending balances only lower balances, and keep the reads.
@@ -745,11 +757,11 @@ private theorem rise_edge {z z' : ForkedBeaconState preset}
   · have same := nextSlot_epoch_of_inside run.next_toNat inside
     rw [getCurrentEpoch_toNat, getCurrentEpoch_toNat, slotAfter] at next
     omega
-  obtain ⟨justified, scored, rewarded, reset, before, after, justifiedOk, scoredOk, rewardedOk,
-    lower, pendingOk, ⟨paid, paidEdge, updated⟩, validators, slot, size, active, kept, life, wd,
-    total, persist, cred, exits, matched, holds, queue, carry⟩ := rise_epoch altair epochedOk
+  obtain ⟨justified, scored, rewarded, reset, before, after, justifiedOk, scoredOk, scoredEarly,
+    rewardedOk, lower, pendingOk, ⟨paid, paidEdge, updated⟩, validators, slot, size, active, kept,
+    life, wd, total, persist, cred, exits, matched, holds, queue, carry⟩ := rise_epoch epochedOk
   refine ⟨_, justified, scored, rewarded, reset, before, cachedOk, justifiedOk, scoredOk,
-    rewardedOk, lower, pendingOk, slot, size, active, kept,
+    scoredEarly, rewardedOk, lower, pendingOk, slot, size, active, kept,
     RegistryLifecycle.trans (RegistryLifecycle.of_data (by rfl)) life,
     wd, total, persist, exits,
     matched, holds, queue,
@@ -904,9 +916,25 @@ private theorem gain_sum_le {list due : List PendingConsolidation}
     exact Finset.card_le_card sub
 
 
+/-- The caching of a slot and the justification keep the pending attestations and the registry.
+
+They also keep the slot. -/
+private theorem pending_slotJustification {f : Fork} {s c j : BeaconState preset f}
+    (cachedOk : processSlot s = .ok c)
+    (justifiedOk : processJustificationAndFinalization c = .ok j) :
+    j.previousEpochAttestations = s.previousEpochAttestations ∧
+      j.currentEpochAttestations = s.currentEpochAttestations ∧ j.slot = s.slot ∧
+      j.validators = s.validators := by
+  obtain ⟨_, rfl⟩ := processSlot_ok cachedOk
+  rcases processJustificationAndFinalization_ok justifiedOk with rfl | ⟨_, _, _, weighed⟩
+  · exact ⟨rfl, rfl, rfl, rfl⟩
+  · obtain ⟨_, _, _, rest⟩ := weighJustificationAndFinalization_checkpoints weighed
+    exact ⟨congrArg (·.previousEpochAttestations) rest, congrArg (·.currentEpochAttestations) rest,
+      congrArg (·.slot) rest, congrArg (·.validators) rest⟩
+
 /-- The effective balances of the validators active in the next epoch rise by at most the gain. -/
 theorem effectiveRise_le
-  -- The epoch starts at `R`, right after its epoch transition.
+  -- The epoch starts at `R`: genesis, or right after its epoch transition.
   --
   -- One branch leads from `R` to the call's state `P`, inside the epoch.
   --
@@ -921,8 +949,8 @@ theorem effectiveRise_le
     --
     -- The registry at `y` is within its limit.
     (hysteresis : Hysteresis R.state) (within : y.state.RegistryWithinLimit)
-    -- The fork at `P` is Altair or later.
-    (altair : .altair ≤ P.fork)
+    -- The least inclusion delay is positive, as on mainnet and minimal.
+    (inclusionDelay : 0 < preset.MIN_ATTESTATION_INCLUSION_DELAY.toNat)
     (callEpoch : getCurrentEpoch P.state = getCurrentEpoch R.state)
     (next : (getCurrentEpoch y.state).toNat = (getCurrentEpoch R.state).toNat + 1)
     -- The premises read a block count `n` through the debited set and the sync amounts.
@@ -968,6 +996,11 @@ theorem effectiveRise_le
           ((syncProposerReward (UInt64.ofNat seatReward)).toOption.getD 0).toNat
       else 0
     let proposerCredit := (∑ i ∈ positions with recent i, base i) + syncProposer
+    -- Before Altair the end of the epoch also pays the includers of the previous epoch's votes.
+    --
+    -- Each vote of a validator active in the previous epoch pays a share of its base reward.
+    let includerCredit := if .altair ≤ P.fork then 0 else
+      ∑ i ∈ positions with before i, base i / preset.PROPOSER_REWARD_QUOTIENT.toNat
     let whistleblower := (∑ i ∈ positions with (validator i).any (fun v =>
         v.activationEpoch ≤ epoch && epoch < v.withdrawableEpoch), effective i) /
       p.WHISTLEBLOWER_REWARD_QUOTIENT.toNat
@@ -979,7 +1012,8 @@ theorem effectiveRise_le
             v.slashed || decide (v.withdrawableEpoch ≤ epoch + 1)).getD false
       else []
     let dueStake := (due.map fun c => effective c.sourceIndex.toNat).sum
-    let proposers := if .altair ≤ P.fork then slots else 2 * slots
+    -- The proposers of the epoch's blocks, and before Altair the includers of two epochs.
+    let proposers := if .altair ≤ P.fork then slots else 3 * slots
     let depositRecipients := if .pectra ≤ P.fork then preset.MAX_PENDING_DEPOSITS_PER_EPOCH.toNat
       else slots * preset.MAX_DEPOSITS.toNat
     let recipients := (if .pectra ≤ P.fork then depositRecipients else 0) + due.length + proposers
@@ -991,8 +1025,10 @@ theorem effectiveRise_le
     --
     -- They are also proposer credits and whistleblower rewards.
     --
+    -- Before Altair they are also the includer credits.
+    --
     -- Each recipient adds at most the upward band.
-    let transfers := depositCredit + dueStake + proposerCredit + whistleblower
+    let transfers := depositCredit + dueStake + proposerCredit + includerCredit + whistleblower
     -- From Electra a block deposit only queues, so it credits no balance inside the epoch.
     --
     -- Before Electra a block deposit credits a balance, so its recipient may rise to the cap.
@@ -1034,9 +1070,9 @@ theorem effectiveRise_le
   subst fR
   intro state epoch inc slots p positions validator effective actual cap capMax current upcoming
     before recent slashed totalGwei total base num den flagWeight seatReward seats sync
-    depositChurn credit syncProposer proposerCredit whistleblower depositCredit due dueStake
-    proposers depositRecipients recipients debited transfers depositGain slashBack syncP creditMax
-    crossing headroom debitedCard offDebited capsKept
+    depositChurn credit syncProposer proposerCredit includerCredit whistleblower depositCredit due
+    dueStake proposers depositRecipients recipients debited transfers depositGain slashBack syncP
+    creditMax crossing headroom debitedCard offDebited capsKept
   -- The branch of `y` leaves the epoch at one slot, from its last state `z` in the epoch.
   obtain ⟨z, z', toZ, edge, fromZ', zEpoch, z'Epoch⟩ := Run.split_next tailS next
   have zFork : z.fork = F := Run.fork_eq_of_same_epoch toZ zEpoch
@@ -1092,18 +1128,21 @@ theorem effectiveRise_le
       PendingConsolidationInvariant config w.state :=
     fun pre electra =>
       (history.append pre).pendingConsolidation_invariant genesis electra withdrawDelay
-  have queueP := run_queueFrom tailP altair callEpoch withdrawDelay reachable
-  have queueZ := run_queueFrom toZ altair zEpoch withdrawDelay reachable
+  have queueP := fun electra : .pectra ≤ F =>
+    run_queueFrom tailP (Nat.le_trans (by decide) electra) callEpoch withdrawDelay reachable
+  have queueZ := fun electra : .pectra ≤ F =>
+    run_queueFrom toZ (Nat.le_trans (by decide) electra) zEpoch withdrawDelay reachable
   have wdP := Run.withdrawableKept_of_same_epoch tailP callEpoch invR.balancesMatch
   have wdZ := Run.withdrawableKept_of_same_epoch toZ zEpoch invR.balancesMatch
   -- The slot that ends the epoch.
   have nextZ : (getCurrentEpoch z'.state).toNat = (getCurrentEpoch zs).toNat + 1 := by
     rw [z'Epoch, epochZ]; exact nextR
   obtain ⟨cached, justified, scored, rewarded, reset, beforeState, cachedOk, justifiedOk,
-    scoredOk, rewardedOk, lower, pendingOk, resetSlot, resetSize, resetActive, resetKept,
+    scoredOk, scoredEarly, rewardedOk, lower, pendingOk, resetSlot, resetSize, resetActive,
+    resetKept,
     resetLife, resetWd, resetTotal, resetSlashed, resetExits, resetMatch, resetHolds, resetQueue,
     resetCarry, updateBound⟩ :=
-    rise_edge edge altair nextZ
+    rise_edge edge nextZ
   -- The sums of effective balances active in an epoch up to the fixed one read the same.
   have sumPR : ∀ ep ≤ activityFixedEpoch r,
       ∑ i ∈ (Finset.range q.validators.data.size).filter (fun i => isActiveAt q ep i = true),
@@ -1248,18 +1287,6 @@ theorem effectiveRise_le
     rw [← getBaseReward_congr insideP mapEq] at read
     simp only [base, totalGweiEq, state, ← Nat.toUInt64_eq, read, Except.toOption,
       Option.getD_some, le_refl]
-  have rewardBound : ∀ i < r.validators.data.size, actualBalanceAt ⟨F, rewarded⟩ i ≤
-      actualBalanceAt ⟨F, zs⟩ i + flagP i := by
-    intro i inside
-    have insideJ : i < justified.validators.data.size := by
-      rw [Jvalidators]; exact Nat.lt_of_lt_of_le inside growsZ
-    have bound := (processRewardsAndPenalties_balance_le_of_inactivityUpdates altair
-      withinJ scoredOk rewardedOk i insideJ (base := base i)
-      (baseRead i inside)).1
-    dsimp only at bound
-    rw [totalJ, numJ, balJ] at bound
-    simp only [flagEq, altair, ↓reduceIte, den, flagWeight]
-    exact bound
   -- The validators of `P` active in the next epoch are old, and active then at `R`, `z` and later.
   have fixedZ : activityFixedEpoch zs = activityFixedEpoch r := by
     simp only [activityFixedEpoch, epochZ, he]
@@ -1277,6 +1304,109 @@ theorem effectiveRise_le
     rw [upcomingR] at up
     obtain ⟨v, found, -⟩ := isActiveAt_eq_true_iff.mp up
     exact (Array.getElem?_eq_some_iff.mp found).1
+  -- Before Altair the rewards also pay includer shares, to the includers of the previous epoch.
+  obtain ⟨ir, irKeys, rewardBound, irCard, irOff, irSum⟩ : ∃ (ir : ℕ → ℕ) (irKeys : Finset ℕ),
+      (∀ i < r.validators.data.size, actualBalanceAt ⟨F, rewarded⟩ i ≤
+        actualBalanceAt ⟨F, zs⟩ i + flagP i + ir i) ∧
+      irKeys.card ≤ (if .altair ≤ F then 0 else 2 * slots) ∧ (∀ i ∉ irKeys, ir i = 0) ∧
+      ∑ i ∈ positions with upcoming i, ir i ≤ includerCredit := by
+    by_cases altair : .altair ≤ F
+    · -- From Altair the flag rewards bound the credit, and no includer share is paid.
+      refine ⟨fun _ => 0, ∅, fun i inside => ?_, by simp, fun _ _ => rfl, by simp⟩
+      have insideJ : i < justified.validators.data.size := by
+        rw [Jvalidators]; exact Nat.lt_of_lt_of_le inside growsZ
+      have bound := (processRewardsAndPenalties_balance_le_of_inactivityUpdates altair
+        withinJ (scoredOk altair) rewardedOk i insideJ (base := base i)
+        (baseRead i inside)).1
+      dsimp only at bound
+      rw [totalJ, numJ, balJ] at bound
+      simp only [flagEq, altair, ↓reduceIte, den, flagWeight, Nat.add_zero]
+      exact bound
+    · have early : F < .altair := Nat.lt_of_not_le altair
+      rw [scoredEarly early] at rewardedOk
+      -- The pending attestations of the state that the rewards read are those of `z`.
+      --
+      -- They are well formed along the run.
+      obtain ⟨wfJ, listsJ⟩ : PendingWellFormed justified ∧
+          justified.previousEpochAttestations early = zs.previousEpochAttestations early := by
+        have wfZ : PendingWellFormed zs :=
+          pendingWellFormed_of_chainSteps inclusionDelay histZ.chainSteps genesis.pendingWellFormed
+        obtain ⟨previousSame, currentSame, slotSame, validatorsSame⟩ :=
+          pending_slotJustification cachedOk justifiedOk
+        refine ⟨fun early' => ?_, by rw [previousSame]⟩
+        obtain ⟨previous, current⟩ := wfZ early'
+        have previousEq : getPreviousEpoch justified = getPreviousEpoch zs := by
+          unfold getPreviousEpoch getCurrentEpoch; rw [slotSame]
+        have currentEq : getCurrentEpoch justified = getCurrentEpoch zs := by
+          unfold getCurrentEpoch; rw [slotSame]
+        rw [previousSame, currentSame, previousEq, currentEq, validatorsSame]
+        exact ⟨previous, current⟩
+      -- A base reward that reads `P` at the old positions and the epoch end elsewhere.
+      let base' (j : ℕ) := if j < r.validators.data.size then base j else
+        ((getBaseReward justified T j.toUInt64).toOption.getD 0).toNat
+      have based : ∀ j < justified.validators.data.size, ∀ t reward,
+          getTotalActiveBalance justified = .ok t →
+          getBaseReward justified t j.toUInt64 = .ok reward → reward.toNat ≤ base' j := by
+        intro j _ t reward tOk read
+        by_cases old : j < r.validators.data.size
+        · simp only [base', old, ↓reduceIte]
+          exact baseRead j old t reward tOk read
+        · rw [totalJZ, totalZR, ← totalPR, totalOk, Except.ok.injEq] at tOk
+          subst tOk
+          simp only [base', old, ↓reduceIte, read, Except.toOption, Option.getD_some, le_refl]
+      obtain ⟨includer, perKey, named, summed⟩ :=
+        processRewardsAndPenalties_credit_le_of_lt_altair early withinJ wfJ rewardedOk based
+      refine ⟨includer, (((zs.previousEpochAttestations early).data.toList.map
+        (·.proposerIndex)).toFinset).image UInt64.toNat, fun i inside => ?_, ?_,
+        fun i absent => ?_, ?_⟩
+      · -- The per-key credit, read at `P`.
+        have insideJ : i < justified.validators.data.size := by
+          rw [Jvalidators]; exact Nat.lt_of_lt_of_le inside growsZ
+        have bound := perKey i insideJ
+        dsimp only at bound
+        rw [totalJ, numJ, balJ] at bound
+        have baseEq : base' i = base i := by simp only [base', inside, ↓reduceIte]
+        rw [baseEq] at bound
+        simp only [flagEq, altair, ↓reduceIte, den]
+        exact bound
+      · -- The includers of the previous epoch number at most two epochs of slots.
+        simp only [altair, ↓reduceIte]
+        refine Finset.card_image_le.trans ?_
+        have card := Run.includers_card_le inclusionDelay genesis histZ early false
+        simpa only [recentPending, Bool.false_eq_true, ↓reduceIte] using card
+      · -- Only an includer of the previous epoch has a share.
+        by_contra nonzero
+        obtain ⟨attestation, member, named'⟩ := named i nonzero
+        rw [listsJ] at member
+        exact absent (Finset.mem_image.mpr ⟨attestation.proposerIndex, List.mem_toFinset.mpr
+          (List.mem_map.mpr ⟨attestation, Array.mem_toList_iff.mpr member, rfl⟩), named'⟩)
+      · -- The shares sum to at most the proposer share of the previous epoch's base rewards.
+        have sub : positions.filter (fun i => upcoming i = true) ⊆
+            Finset.range justified.validators.data.size := by
+          intro i member
+          have old := insideU i (Finset.mem_filter.mp member).2
+          rw [Finset.mem_range, Jvalidators]
+          exact Nat.lt_of_lt_of_le old growsZ
+        refine (Finset.sum_le_sum_of_subset sub).trans (summed.trans (le_of_eq ?_))
+        simp only [includerCredit, altair, ↓reduceIte]
+        have setJ : (Finset.range justified.validators.data.size).filter
+            (fun i => isActiveAt justified (getPreviousEpoch justified) i = true) =
+            (Finset.range r.validators.data.size).filter
+              (fun i => isActiveAt r (getPreviousEpoch r) i = true) := by
+          have same : ∀ i, isActiveAt justified (getPreviousEpoch r) i =
+              isActiveAt zs (getPreviousEpoch r) i := fun i => by
+            simp only [isActiveAt, Jvalidators]
+          rw [JPrev, ← filterZ _ fixedBefore, Jvalidators]
+          simp only [same]
+        have setQ : positions.filter (fun i => before i = true) =
+            (Finset.range r.validators.data.size).filter
+              (fun i => isActiveAt r (getPreviousEpoch r) i = true) := by
+          simp only [positions, before, state, prevP]
+          exact filterP _ fixedBefore
+        rw [setJ, ← setQ]
+        refine Finset.sum_congr rfl fun i member => ?_
+        rw [setQ, Finset.mem_filter, Finset.mem_range] at member
+        simp only [base', member.1, ↓reduceIte]
   -- The pending balances credit at most the churn and the due consolidations.
   obtain ⟨pd, cs, pdKeys, csKeys, pendingBound, pdCard, pdOff, csCard, csOff, pdSum, csSum⟩ :
       ∃ (pd cs : ℕ → ℕ) (pdKeys csKeys : Finset ℕ),
@@ -1340,7 +1470,7 @@ theorem effectiveRise_le
       obtain ⟨vZ, readZ, -, -, assignedZ⟩ := (holdsZ electra).2 c memberZ
       -- The entry was already queued at `R`.
       have inR : c ∈ (r.pendingConsolidations electra).data.toList := by
-        have queued := (queueZ (r.pendingConsolidations electra).data.toList
+        have queued := (queueZ electra (r.pendingConsolidations electra).data.toList
           (fun _ => ⟨fun _ h => h, fun _ h => .inl h⟩)) electra
         rcases queued.2 c memberZ with listed | ⟨w, readW, later⟩
         · exact listed
@@ -1371,7 +1501,7 @@ theorem effectiveRise_le
       -- At `P` the source is slashed or due.
       obtain ⟨wQ, readQ, -⟩ := tailP.registryLifecycle.validators _ vR readR
       obtain ⟨-, movedQ⟩ := wdP _ vR wQ readR readQ assignedR
-      have inQ := ((queueP (r.pendingConsolidations electra).data.toList
+      have inQ := ((queueP electra (r.pendingConsolidations electra).data.toList
         (fun _ => ⟨fun _ h => h, fun _ h => .inl h⟩)) electra).1 c inR
       have insideR := (Array.getElem?_eq_some_iff.mp readR).1
       refine ⟨?_, ?_⟩
@@ -1459,6 +1589,26 @@ theorem effectiveRise_le
           split <;> omega
       refine (swap _).trans (gainSum.trans (le_of_eq ?_))
       rfl
+  -- The includer shares join the pending balances: both credit a bounded set of keys.
+  obtain ⟨pd, pdKeys, pendingBound, pdCard, pdOff, pdSum⟩ : ∃ (pd : ℕ → ℕ) (pdKeys : Finset ℕ),
+      (∀ i < r.validators.data.size, actualBalanceAt ⟨F, beforeState⟩ i ≤
+        actualBalanceAt ⟨F, zs⟩ i + flagP i + (0 + pd i + cs i)) ∧
+      pdKeys.card ≤ (if .altair ≤ F then 0 else 2 * slots) +
+        (if .pectra ≤ F then depositRecipients else 0) ∧
+      (∀ i ∉ pdKeys, pd i = 0) ∧
+      ∑ i ∈ positions with upcoming i, pd i ≤ includerCredit + depositCredit := by
+    refine ⟨fun i => ir i + pd i, irKeys ∪ pdKeys, fun i inside => ?_,
+      (Finset.card_union_le _ _).trans (Nat.add_le_add irCard pdCard), fun i absent => ?_, ?_⟩
+    · have a := pendingBound i inside
+      have b := lower i
+      have c := rewardBound i inside
+      dsimp only at a b c ⊢
+      omega
+    · simp only [Finset.mem_union, not_or] at absent
+      beta_reduce
+      rw [irOff i absent.1, pdOff i absent.2]
+    · simp only [Finset.sum_add_distrib]
+      exact Nat.add_le_add irSum pdSum
   -- The corrections of the branch of `y` inside the epoch.
   have bc := Run.balanceCorrections_of_same_epoch toZ zEpoch invR.balancesMatch
     invR.exitsOrdered
@@ -1491,9 +1641,11 @@ theorem effectiveRise_le
     simp only [syncZ, sync, seatRewardZeq]
     congr 1
     simp only [seatsZ, seats]
-    rw [dite_eq_left_of_eq_true (eq_true altair), dite_eq_left_of_eq_true (eq_true altair)]
-    refine seats_eq altair altair ?_ (pubkeyZP i inside)
-    rw [committeeZ altair altair, committeeP altair altair]
+    by_cases altair : .altair ≤ F
+    · rw [dite_eq_left_of_eq_true (eq_true altair), dite_eq_left_of_eq_true (eq_true altair)]
+      refine seats_eq altair altair ?_ (pubkeyZP i inside)
+      rw [committeeZ altair altair, committeeP altair altair]
+    · rw [dite_eq_right_of_eq_false (eq_false altair), dite_eq_right_of_eq_false (eq_false altair)]
   have baseZeq : ∀ i < r.validators.data.size, baseZ i = base i := by
     intro i inside
     have small : (UInt64.ofNat i).toNat = i := by
@@ -1594,12 +1746,7 @@ theorem effectiveRise_le
     rw [← yEff, effZ, ← effR] at upd
     -- The balance at the update.
     have balChain : actualBalanceAt ⟨F, beforeState⟩ i ≤
-        actualBalanceAt ⟨F, zs⟩ i + flagP i + (0 + pd i + cs i) := by
-      have a := pendingBound i inside
-      have b := lower i
-      have c := rewardBound i inside
-      dsimp only at a b c ⊢
-      omega
+        actualBalanceAt ⟨F, zs⟩ i + flagP i + (0 + pd i + cs i) := pendingBound i inside
     -- The branch of `y` inside the epoch.
     have upI := upS (UInt64.ofNat i)
     rw [idx, syncZeq i inside] at upI
@@ -1684,10 +1831,9 @@ theorem effectiveRise_le
     by_contra absent
     rw [pcOff _ absent] at positive
     exact Nat.lt_irrefl 0 positive
-  have recipsCard : (proposerKeys.image UInt64.toNat).card ≤ proposers := by
+  have recipsCard : (proposerKeys.image UInt64.toNat).card ≤ slots := by
     have card := Finset.card_image_le (s := proposerKeys) (f := UInt64.toNat)
     have blocksBound : proposerKeys.card ≤ blocksZ := propCard.trans (by split <;> omega)
-    simp only [proposers, altair, ↓reduceIte]
     simp only [blocksZ] at blocksBound
     omega
   -- The validators slashed on the branch of `y` are among those that `P` can slash.
@@ -1831,8 +1977,9 @@ theorem effectiveRise_le
     refine (Finset.card_le_card sub).trans ?_
     have union := Finset.card_union_le (proposerKeys.image UInt64.toNat ∪ pdKeys) csKeys
     have union' := Finset.card_union_le (proposerKeys.image UInt64.toNat) pdKeys
-    simp only [recipients]
-    omega
+    -- The proposers cover the blocks of the epoch, and before Altair the includers.
+    by_cases altair : .altair ≤ F <;>
+      simp only [recipients, proposers, altair, ↓reduceIte] at pdCard ⊢ <;> omega
   have cardD : (positions.filter (fun i => upcoming i = true) ∩
       debitedKeys.image UInt64.toNat).card ≤ debited :=
     (Finset.card_le_card Finset.inter_subset_right).trans (Finset.card_image_le.trans debitedCard)

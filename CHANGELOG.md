@@ -2413,6 +2413,23 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, the fast confirmation proofs take the anchor facts and the network timing facts as two contexts (part of [#3602](https://github.com/ethereum/EthLib/issues/3602)).
+  `AnchorCtx` (new, `Consensus/Proofs/ForkChoice/FastConfirmation/Contexts.lean`) bundles that the anchor state and block initialize the anchor store, the anchor block's slot is the anchor state's and starts an epoch, and every honest store starts at the anchor store.
+  `DutyCtx` (new) bundles synchrony with delay `Δ`, a positive slot duration and `DelayFits`, with `BlocksAdmitted` and `Prompt` up to a time.
+  The theorems of `DutySupport.lean`, `SourceWindowMargin.lean`, `RootViability.lean` and `HistoricalCoverage.lean` (`Consensus/Proofs/ForkChoice/FastConfirmation/`) take `AnchorCtx` where they took all four anchor facts and `DutyCtx` where they took all five timing facts; no theorem gains or loses a hypothesis.
+  `CallsCtx` now extends `AnchorCtx`, and `StepCtx` also extends `DutyCtx`, with unchanged field names.
+  The intermediate theorems of `HonestHeads.lean` and `HistoricalAnchor.lean` and `sourceOnParentChain_of_walk` (`ConfirmedCalls.lean`) take the contexts by the same rule, whatever the name of their time bound; the end theorems of `ConfirmedCallStep.lean` and `FastConfirmationSafety.lean` keep their separate premises.
+  Migration: pass `⟨sync, slots, admitted, fits, prompt⟩` where `prompt` was and `⟨anchored, anchorSlot, anchorBoundary, start⟩` where the start premise was, drop the other seven arguments, and pass `sound`, when the theorem takes it, right after the anchor context.
+  Build `CallsCtx` as `⟨⟨anchored, anchorSlot, anchorBoundary, start⟩, sound, …⟩`; `StepCtx` takes `sync`, `admitted`, `fits` and `prompt` through its `DutyCtx` parent.
+
+- In Lean, the fast confirmation rule's quorum drift bound holds before Altair too, so its endpoints no longer assume it (part of [#2056](https://github.com/ethereum/EthLib/issues/2056)).
+  `effectiveRise_le` (`Consensus/Proofs/Transition/EffectiveRise.lean`), `quorumDrift_le_quorumReserve` and `Execution.quorumDriftWithin` (`Consensus/Proofs/ForkChoice/FastConfirmation/`) drop `.altair ≤ fork` and take a positive least inclusion delay; `Execution.quorumDriftWithin` takes it as `InclusionDelayPositive`.
+  Before Altair, `quorumReserve` (`QuorumReserve.lean`) counts `3 * SLOTS_PER_EPOCH` proposers in place of `2 * SLOTS_PER_EPOCH`, and its transfers add `includerCredit`: the proposer share of the base rewards of the validators active in the previous epoch, which the end of a Phase 0 epoch pays to includers; from Altair it is unchanged.
+  `Execution.callInvariant_of_run`, `Execution.segmentMembers_cover_of_run`, `Execution.confirmedRoot_covers` (`ConfirmedCallStep.lean`) and `Execution.confirmedWalk_end_on_honest_heads` (`Consensus/Proofs/ForkChoice/FastConfirmationSafety.lean`) drop their premise `fork < .altair → QuorumDriftWithin`.
+  `Genesis.hysteresis` and `processRewardsAndPenalties_credit_le_of_lt_altair` (new, `Consensus/Proofs/Transition/RiseBeforeAltair.lean`) state that a genesis state built from deposits is within the bands of hysteresis, and bound the gain of one balance at the end of a Phase 0 epoch with the includer shares that the reserve counts.
+  They read `getTotalBalance_increments_le` (`Consensus/Proofs/Transition/EpochReads.lean`), `mem_of_getMatchingTargetAttestations` and `mem_of_getMatchingHeadAttestations` (`Consensus/Proofs/Transition/Totality/SupplyBeforeAltair.lean`), which are now public with unchanged statements.
+  Migration: in place of the Altair argument, pass a positive least inclusion delay to `effectiveRise_le` and `quorumDrift_le_quorumReserve` (`delay.delay` from `InclusionDelayPositive`) and `delay` to `Execution.quorumDriftWithin`; drop the drift premise of the four endpoints.
+
 - In Lean, the a priori evidence of the fast confirmation rule's start theorems holds at every fork, Gloas included (part of [#2056](https://github.com/ethereum/EthLib/issues/2056)).
   `AnchorAprioriBound` (`Consensus/Proofs/ForkChoice/FastConfirmation/AnchorApriori.lean`) reads the drift with the churns of Gloas exactly when the anchor's fork is Gloas or later; before Gloas it is unchanged.
   `CrossStoreDirectSafetyEvidence.apriori`, `CrossStoreJustifiedEvidence.apriori`, `HistoricalDirectSafetyEvidence.apriori`, `HeldStateFinalityEvidence.apriori`, `Execution.finalized_ancestor_of_heads_or_apriori` and `Execution.observedRestart_covers_or_apriori` drop `fork < .glamsterdam` and take, from Gloas, `AnchorRegistryRoom` at the horizon and `VALIDATOR_REGISTRY_LIMIT ≤ 2^40`.
