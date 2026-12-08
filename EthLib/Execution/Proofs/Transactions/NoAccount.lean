@@ -47,19 +47,20 @@ private theorem hosts_prepareFirstFrame {chainId : Nat} {message : Message fork}
     (h : prepareFirstFrame (Meter := Meter) chainId message state substate auths paid =
       .ok first) :
     Hosts fork first.message first.state := by
-  obtain ⟨_, -, _, _, code, -, -, hcode, hframe⟩ := prepareFirstFrame_call_eq_ok target h
+  obtain ⟨run, rfl⟩ := prepareFirstFrame_call_steps target h
   -- The first message of a call runs the code of its target, or of the delegate of its target.
   --
   -- When that code is not empty, the target holds code: its own, or a delegation indicator.
   --
   -- So the target is settled.
-  rcases hframe with ⟨-, rfl⟩ | ⟨_, _, _, hd, -, -, rfl⟩
-  · exact fun size => settled_of_getAccount (.inr (codeHash_ne_of_getCode hcode size))
-  · have size : code.size ≠ 0 := by
+  refine run.result_of (fun _ => ?_) fun delegate _ hd => ?_
+  · exact fun size => settled_of_getAccount (.inr (codeHash_ne_of_getCode run.codeOk size))
+  · -- The code of the recipient names the delegate, so it is a delegation indicator.
+    have size : run.code.size ≠ 0 := by
       split at hd
       · exact size_ne_zero_of_delegatedAddress hd
       · cases hd
-    exact fun _ => settled_of_getAccount (.inr (codeHash_ne_of_getCode hcode size))
+    exact fun _ => settled_of_getAccount (.inr (codeHash_ne_of_getCode run.codeOk size))
 
 /-- A message that runs at the address it calls never fails for a storage write with no account.
 

@@ -89,17 +89,14 @@ theorem supply_prepareFirstFrame {chainId : Nat} {message : Message fork}
     obtain ⟨-, -, -, rfl⟩ := prepareFirstFrame_create_eq_ok htarget h
     exact read _ _
   | some target =>
-    obtain ⟨done, hdone, read0, _, _, hread, -, -, hframe⟩ := prepareFirstFrame_call_eq_ok htarget h
-    have hauth : done.state.supply = state.supply := supply_foldlM_applyAuthorization hdone
+    obtain ⟨run, rfl⟩ := prepareFirstFrame_call_steps htarget h
+    have hauth : run.done.state.supply = state.supply := supply_foldlM_applyAuthorization run.doneOk
     -- After the authorizations, the first frame only records reads.
-    have base : read0.supply = state.supply := by
-      rw [hread]
-      split
-      · exact (read _ _).trans hauth
-      · exact hauth
-    rcases hframe with ⟨-, rfl⟩ | ⟨_, _, _, -, -, -, rfl⟩
-    · exact (read _ _).trans base
-    · exact (read _ _).trans ((read _ _).trans base)
+    have base : run.read.supply = state.supply :=
+      run.read_of ((read _ _).trans hauth) hauth
+    -- The frame starts from the read of its code: of the recipient, or also of the delegate.
+    exact run.result_of (fun _ => (read _ _).trans base)
+      fun _ _ _ => (read _ _).trans ((read _ _).trans base)
 
 /-- The message of a transaction keeps or lowers the supply, at every fork.
 

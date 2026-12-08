@@ -282,30 +282,30 @@ theorem prepareFirstFrame_rebuildState {block : BlockState} {chainId : Nat}
       fun _ => hdeploy, fun hne => absurd rfl hne⟩
   | some target =>
     have hcur : message.currentTarget = target := htarget target htgt
-    obtain ⟨done, hdone, s1, _, code, hs1, -, hread, hframe⟩ :=
-      prepareFirstFrame_call_eq_ok htgt h
-    obtain ⟨vdone, kdone⟩ := applyAuthorizations_rebuildState valid hdone
-    have hsw1 : SameWrites s1 done.state ∧ s1.parent = done.state.parent ∧
-        s1.createdAccounts = done.state.createdAccounts := by
-      rw [hs1]
-      split
-      · exact ⟨SameWrites.recordAccountRead _ _, rfl, rfl⟩
-      · exact ⟨SameWrites.refl _, rfl, rfl⟩
-    have v1 : RebuildState block s1 := vdone.of_sameWrites hsw1.1 hsw1.2.1 hsw1.2.2
-    have k1 : KeepsNonceOrCode state s1 :=
+    obtain ⟨run, rfl⟩ := prepareFirstFrame_call_steps htgt h
+    -- Name the read of the code of the recipient, as the rest of the proof rewrites it.
+    have hread := run.codeOk
+    obtain ⟨vdone, kdone⟩ := applyAuthorizations_rebuildState valid run.doneOk
+    -- The read of the recipient, if the call makes one, keeps writes, parent and created accounts.
+    have hsw1 : SameWrites run.read run.done.state ∧ run.read.parent = run.done.state.parent ∧
+        run.read.createdAccounts = run.done.state.createdAccounts :=
+      run.read_of ⟨SameWrites.recordAccountRead _ _, rfl, rfl⟩ ⟨SameWrites.refl _, rfl, rfl⟩
+    have v1 : RebuildState block run.read := vdone.of_sameWrites hsw1.1 hsw1.2.1 hsw1.2.2
+    have k1 : KeepsNonceOrCode state run.read :=
       kdone.trans (hsw1.1.keepsNonceOrCode hsw1.2.1)
-    have v2 : RebuildState block (s1.recordAccountRead target) :=
+    have v2 : RebuildState block (run.read.recordAccountRead target) :=
       v1.of_sameWrites (SameWrites.recordAccountRead _ _) rfl rfl
-    have k2 : KeepsNonceOrCode state (s1.recordAccountRead target) :=
+    have k2 : KeepsNonceOrCode state (run.read.recordAccountRead target) :=
       k1.trans ((SameWrites.recordAccountRead _ _).keepsNonceOrCode rfl)
-    have hhash : code ≠ .empty →
-        HasNonceOrCode (s1.recordAccountRead target) target := by
+    have hhash : run.code ≠ .empty →
+        HasNonceOrCode (run.read.recordAccountRead target) target := by
       intro hne
       refine .inr fun hh => hne ?_
       rw [hh] at hread
       simp only [TransactionState.getCode, ↓reduceIte, Except.ok.injEq] at hread
       exact hread.symm
-    rcases hframe with ⟨-, rfl⟩ | ⟨delegate, _, _, hdel, -, -, rfl⟩
+    -- The frame starts from the read of its code: of the recipient, or also of the delegate.
+    refine run.result_of (fun _ => ?_) fun delegate _ hdel => ?_
     · refine ⟨v2, k2.2 _ hcaller, nofun, fun _ hsize => ?_⟩
       dsimp only [FirstFrame.ofMeter]
       rw [hcur]
@@ -313,14 +313,16 @@ theorem prepareFirstFrame_rebuildState {block : BlockState} {chainId : Nat}
       dsimp only [FirstFrame.ofMeter] at hsize ⊢
       rw [hempty]
       rfl
-    · have hcode_ne : code ≠ .empty := by
+    · -- The code of the recipient names the delegate, so it is not empty.
+      have hcode_ne : run.code ≠ .empty := by
         intro hempty
         rw [hempty, delegatedAddress_empty, ite_self] at hdel
         cases hdel
-      have v3 : RebuildState block ((s1.recordAccountRead target).recordAccountRead delegate) :=
+      have v3 :
+          RebuildState block ((run.read.recordAccountRead target).recordAccountRead delegate) :=
         v2.of_sameWrites (SameWrites.recordAccountRead _ _) rfl rfl
-      have k3 : KeepsNonceOrCode (s1.recordAccountRead target)
-          ((s1.recordAccountRead target).recordAccountRead delegate) :=
+      have k3 : KeepsNonceOrCode (run.read.recordAccountRead target)
+          ((run.read.recordAccountRead target).recordAccountRead delegate) :=
         (SameWrites.recordAccountRead _ _).keepsNonceOrCode rfl
       refine ⟨v3, k3.2 _ (k2.2 _ hcaller), nofun, fun _ _ => ?_⟩
       dsimp only [FirstFrame.ofMeter]

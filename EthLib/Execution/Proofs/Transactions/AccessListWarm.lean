@@ -43,12 +43,13 @@ theorem accessesLe_prepareFirstFrame {chainId : Nat} {message : Message fork}
     exact .refl _
   -- A call takes the accessed addresses after the authorizations, with its delegate if any.
   | some _ =>
-    obtain ⟨done, hdone, _, _, _, -, -, -, hframe⟩ := prepareFirstFrame_call_eq_ok htarget h
-    have grow : ∀ address, address ∈ substate.accessedAddresses → address ∈ done.accessed :=
-      fun _ mem => mem_accessed_foldlM_applyAuthorization hdone mem
-    rcases hframe with ⟨-, rfl⟩ | ⟨_, _, _, -, -, -, rfl⟩
-    · exact ⟨grow, fun _ _ mem => mem⟩
-    · exact ⟨fun a mem => Std.ExtTreeSet.mem_insert.mpr (.inr (grow a mem)), fun _ _ mem => mem⟩
+    obtain ⟨run, rfl⟩ := prepareFirstFrame_call_steps htarget h
+    have grow : ∀ address, address ∈ substate.accessedAddresses → address ∈ run.done.accessed :=
+      fun _ mem => mem_accessed_foldlM_applyAuthorization run.doneOk mem
+    -- The frame takes those addresses, with the delegate if there is one.
+    exact run.result_of (fun _ => ⟨grow, fun _ _ mem => mem⟩)
+      fun _ _ _ =>
+        ⟨fun a mem => Std.ExtTreeSet.mem_insert.mpr (.inr (grow a mem)), fun _ _ mem => mem⟩
 
 /-- Every frame that the message of a transaction reaches holds every access of a substate.
 
