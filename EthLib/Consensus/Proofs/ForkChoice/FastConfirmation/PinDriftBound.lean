@@ -225,7 +225,7 @@ theorem le_pinReserve (h : Setting config checks g split fin pulled anc counted 
   have b1 := Internal.budget_exiting (config := config) h tailC
   have b2 := Internal.budget_late (config := config) h
   have b3 := Internal.budget_queues (config := config) h tailC
-  have b4 := Internal.budget_credits (config := config) h electra toB link pre sameEpoch tailC highC
+  have b4 := Internal.budget_credits (config := config) h toB link pre sameEpoch tailC highC
     endEpochC replayedC
   have b5 := Internal.budget_branchR (config := config) h tail high endEpoch replayed
       fromFin toB
@@ -273,14 +273,6 @@ theorem le_pinReserve (h : Setting config checks g split fin pulled anc counted 
     replayedF
     tailC highC endEpochC replayedC pre reg.1 reg.2
   simp only [Internal.whistleActiveRow] at b14
-  -- From Electra no block deposit credits a key, so the created slashed keys' top-ups are zero.
-  have topUpCS : Internal.wShare preset fork (∑ v ∈ Internal.createdSlashed counted split,
-      Internal.topUpC tailC highC v.toNat) = 0 := by
-    rw [Finset.sum_eq_zero fun v _ => Internal.topUpC_of_electra tailC electra h.early highC
-      v.toNat]
-    have quotient := h.facts.whistleblower fork
-    unfold Internal.wShare
-    exact Nat.div_eq_of_lt (by omega)
   have b19 := Internal.budget_joinRise (config := config) h
   have b20 := Internal.newlySlashed_active_split (config := config) h
   have b21 := Internal.budget_capSlots (config := config) h
