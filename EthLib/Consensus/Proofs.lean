@@ -13,6 +13,7 @@ public import EthLib.Consensus.Proofs.AccountablePq.DriftBridge
 public import EthLib.Consensus.Proofs.AccountablePq.IndexApriori
 public import EthLib.Consensus.Proofs.AccountablePq.IndexDrift
 public import EthLib.Consensus.Proofs.AccountablePq.QuorumIndices
+public import EthLib.Consensus.Proofs.AccountablePq.UpgradeDrift
 public import EthLib.Consensus.Proofs.AggregationCommittee
 public import EthLib.Consensus.Proofs.AggregationCommitteeBias
 public import EthLib.Consensus.Proofs.BeaconApi.Blocks
