@@ -342,14 +342,17 @@ def syncCredit (v : ℕ) (event : BalanceEvent preset) : ℕ :=
 
 /-- The final balance plus debits covers the capped starting balance of a key that stays unslashed.
 
-Assume the run ends before Gloas.
+From Gloas, assume the registry at the end has at most `2^40` keys.
 
 Assume the key has an assigned activation, the run starts from Electra, or its fork is fixed. -/
 theorem Run.balanceFloor_events_of_route {g x y : ForkedBeaconState preset}
     (shared : Run config checks g x) (tail : Run config checks x y)
     (genesis : Genesis (config := config) (checks := checks) g) (caps : CapOrder preset)
     (delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
-    (early : y.fork < .glamsterdam) (high : ℕ)
+    -- From Gloas the registry at the end has at most `2^40` keys.
+    (small : .glamsterdam ≤ y.fork → y.state.validators.data.size ≤ 2 ^ 40)
+    -- The run does not cross into PQ.
+    (within : PqUncrossed x.fork y.fork) (high : ℕ)
     (endEpoch : (getCurrentEpoch y.state).toNat ≤ high + 1)
     (v : ValidatorIndex) (val : Validator) (initial : x.state.validators.data[v.toNat]? = some val)
     -- A key without an assigned activation is allowed from Electra or on a fixed fork.
@@ -381,7 +384,9 @@ theorem Run.balanceFloor_events_of_route {g x y : ForkedBeaconState preset}
     · obtain ⟨w, read, marked⟩ := tail.slashedPersistence v.toNat val initial flag
       simp [stays w read] at marked
   obtain ⟨last, trace, balance, debt, -, w, final, -, used, -⟩ :=
-    FloorTrace.run_of_le_cap_of_route shared tail genesis caps delay early high endEpoch v val
+    FloorTrace.run_of_le_cap_of_route_any_fork shared tail genesis caps delay small within high
+      endEpoch v
+      val
       initial
       unslashed
       route (min (actualBalanceAt x v.toNat)
@@ -400,12 +405,26 @@ theorem Run.balanceFloor_events_of_route {g x y : ForkedBeaconState preset}
   rw [balance, debt, split] at floor
   omega
 
+/-- Each step of a run starts with 64-bit registry positions when the run ends with them.
+
+The registry only grows along a run. -/
+theorem Run.steps_indexable {x y : ForkedBeaconState preset} (tail : Run config checks x y)
+    (indexable : y.state.RegistryIndexable) :
+    ∀ {u w : ForkedBeaconState preset} (step : Step config checks u w), tail.Contains step →
+      u.state.RegistryIndexable := fun step member =>
+  let ⟨_, post, _⟩ := tail.contains_split step member
+  (registryGrows_of_chainSteps (.head step.chainStep post.chainSteps)).trans indexable
+
 /-- The partial payments to one key, plus its entries left queued, fit its entries at the start.
 
 The entries counted are those due by the cutoff. -/
 theorem Run.partialDebit_net {x y : ForkedBeaconState preset}
     -- The branch is from Electra.
-    (tail : Run config checks x y) (electra : .pectra ≤ x.fork) (early : y.fork < .glamsterdam)
+    (tail : Run config checks x y) (electra : .pectra ≤ x.fork)
+    -- Each position of the registry at the end fits a 64-bit index.
+    (indexable : y.state.RegistryIndexable)
+    -- The run does not cross into PQ.
+    (within : PqUncrossed x.fork y.fork)
     (high cutoff : ℕ) (endpoint : (getCurrentEpoch y.state).toNat ≤ cutoff)
     -- The cutoff is less than the start epoch plus the minimum withdrawability delay.
     --
@@ -425,7 +444,10 @@ theorem Run.partialDebit_net {x y : ForkedBeaconState preset}
         fun entry => decide (entry.validatorIndex = v)).filter
           (fun entry => entry.withdrawableEpoch.toNat ≤ cutoff)).map (·.amount.toNat)).sum := by
   obtain ⟨added, late, bound⟩ :=
-    run_partial_queue_net (partialCost_key v) high cutoff electra tail early replayed endpoint
+    run_partial_queue_net_any_fork (partialCost_key v) high cutoff electra tail within
+      (fun _ => partialCostGloas_key v)
+      (Run.steps_indexable tail indexable)
+      replayed endpoint
   have none : ((added.filter fun entry => decide (entry.validatorIndex = v)).filter
       (fun entry => entry.withdrawableEpoch.toNat ≤ cutoff)) = [] := by
     apply List.filter_eq_nil_iff.mpr
@@ -444,7 +466,11 @@ The cutoff is within the withdrawal delay of the start.
 
 An entry appended along the branch is due no earlier than the delay after the start. -/
 theorem Run.partialDebit_le {x y : ForkedBeaconState preset}
-    (tail : Run config checks x y) (electra : .pectra ≤ x.fork) (early : y.fork < .glamsterdam)
+    (tail : Run config checks x y) (electra : .pectra ≤ x.fork)
+    -- Each position of the registry at the end fits a 64-bit index.
+    (indexable : y.state.RegistryIndexable)
+    -- The run does not cross into PQ.
+    (within : PqUncrossed x.fork y.fork)
     (high cutoff : ℕ) (endpoint : (getCurrentEpoch y.state).toNat ≤ cutoff)
     (short : cutoff < (getCurrentEpoch x.state).toNat +
       config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
@@ -454,7 +480,8 @@ theorem Run.partialDebit_le {x y : ForkedBeaconState preset}
       ((((x.state.pendingPartialWithdrawals electra).data.toList.filter
         fun entry => decide (entry.validatorIndex = v)).filter
           (fun entry => entry.withdrawableEpoch.toNat ≤ cutoff)).map (·.amount.toNat)).sum :=
-  Nat.le_of_add_right_le (PinDrift.Internal.Run.partialDebit_net tail electra early high cutoff
+  Nat.le_of_add_right_le (PinDrift.Internal.Run.partialDebit_net tail electra indexable within high
+    cutoff
     endpoint short v
     replayed)
 

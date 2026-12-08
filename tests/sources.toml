@@ -57,7 +57,7 @@ commit = "5b3e787519c0e1a6a09219bd3c4d47bd75874547"
 directories = ["tests/consensus/heze_pq_registration"]
 
 [repositories."ethereum/beacon-APIs"]
-commit = "3551ad77e9fc4b3840039631ef13d5905e9eb9a3"
+commit = "9341b5ce809aeff0d62ca3bbdd3f591fe020238a"
 directories = ["tests/consensus/beacon_api"]
 
 [repositories."ethereum/builder-specs"]

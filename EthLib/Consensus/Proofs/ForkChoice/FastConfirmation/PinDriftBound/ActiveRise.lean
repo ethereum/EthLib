@@ -1088,9 +1088,6 @@ private theorem prefix_prologue (h : Setting config checks g split fin pulled an
       ∃ e1 t : List (BalanceEvent preset), pre.balanceEvents highC = .ok e1 ∧
         eventsC = e1 ++ t ∧ (.pectra ≤ fork → ∀ e ∈ e1, e.source = .deposits →
           Internal.keyCredit i e = 0 ∨ ¬ slashedFlagAt e.before.state i = some true) := by
-  have bEarly : b.fork < .glamsterdam :=
-    Nat.lt_of_le_of_lt (fork_le_of_chainSteps post.chainSteps) h.early
-  have aEarly : a.fork < .glamsterdam := Nat.lt_of_le_of_lt step.chainStep.fork_le bEarly
   -- The key is in the registry at `b`, so its position is an index.
   have inside : i < b.state.validators.data.size := by
     cases found : b.state.validators.data[i]? with
@@ -1101,7 +1098,10 @@ private theorem prefix_prologue (h : Setting config checks g split fin pulled an
   rw [Run.snoc_append_eq] at replayedC
   obtain ⟨e1, replayed1, t, rfl⟩ := Run.balanceEvents_prefix pre _ highC _ replayedC
   exact ⟨v, rfl, e1, t, replayed1, rfl, fun electra => Internal.prefix_deposits_clean h electra pre
-    aEarly highC replayed1 v (by simpa using (Bool.and_eq_true_iff.mp flag).1)⟩
+    (Nat.lt_of_le_of_lt
+      (Nat.le_trans step.chainStep.fork_le (fork_le_of_chainSteps post.chainSteps))
+      (Internal.Setting.beforePq h))
+    highC replayed1 v (by simpa using (Bool.and_eq_true_iff.mp flag).1)⟩
 
 /-- The credits of a key over the run before a step are at most those over the whole run. -/
 theorem creditScan_prefix_le (blockP slotP : BalanceSource → Bool) (v high : ℕ)

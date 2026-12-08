@@ -109,6 +109,15 @@ Not yet released.
   `typedBytes_injective` (new, `Execution/Proofs/Transactions/Envelope.lean`) shows that the type byte, then a payload, determines the payload.
   No rule of validity is needed, since the witness hash binds the proofs that the signature hash elides.
 
+- In Lean, `PinDrift.Internal.Step.slashed_activated_any_fork` (new, `Consensus/Proofs/ForkChoice/FastConfirmation/PinDriftBound/HeaderSupplies.lean`) states that a key a step newly slashes was activated by the epoch of its start, at every fork from Altair, since a step appends no key with an assigned exit (part of [#2056](https://github.com/ethereum/EthLib/issues/2056)).
+  With it no proof of the fast confirmation rule's pin drift bound reads the setting's premise `fork < .glamsterdam`.
+  On the PQ branch it takes `beforePq : b.fork < .pq`, since from PQ a step can append a key with an exit, and the proofs of the pin read `Setting.beforePq`.
+
+- In Lean, each chain head of the Beacon API has the payload status that the source allows, and its optimistic flag reads its own node (part of [#3619](https://github.com/ethereum/EthLib/issues/3619)).
+  `chainHeads_preGloas_full` (new, `Consensus/Proofs/BeaconApi/Debug.lean`) states that a chain head whose block is before Gloas is full, in a store of any fork.
+  `chainHeads_ne_pending` (new) states that no chain head is pending.
+  `chainHeads_flag` (new) states that the optimistic flag of a chain head is set exactly when its own node is optimistic.
+
 - In Lean, `PinDrift.Internal.indexable_of_early` (new, `Consensus/Proofs/ForkChoice/FastConfirmation/PinDriftBound/Keys.lean`) gives 64-bit registry positions before Gloas (part of [#2056](https://github.com/ethereum/EthLib/issues/2056)).
 
 - In Lean, a step leaves the validators it appends with no assigned epoch at every fork before PQ (part of [#2056](https://github.com/ethereum/EthLib/issues/2056)).
@@ -2657,6 +2666,42 @@ Not yet released.
   A legacy deposit at PQ reads that sum as the withdrawable epoch of the validator it makes; from PQ no deposit signature is checked, and a legacy top-up reads the validator it finds.
   `applyPendingDeposit_exists_ok_any_fork` (new) states one deposit at every fork, and `applyPendingDeposit_exists_ok` is its case before PQ.
   Migration: pass the absurd function of the old premise.
+
+- In Lean, the heads endpoint of the Beacon API lists each leaf node of the shown tree with its payload status, as ethereum/beacon-APIs#673 asks (part of [#3619](https://github.com/ethereum/EthLib/issues/3619)).
+  From Gloas a block can be listed twice, as its empty node and as its full node.
+  The optimistic flag of each row reads its own node, and a leaf before Gloas is listed as full.
+  `BeaconApi.ChainHead` (`Consensus/BeaconApi/Debug.lean`) has the new field `payloadStatus`, so its constructor changes, and `ChainHead.toJson` adds the key `payload_status`.
+  `chainHeads` gives one row per leaf node, in place of one row per block root, and `chainHeadsResponse` gives those rows as its JSON list.
+  In `Consensus/Proofs/BeaconApi/Debug.lean`, `mem_chainHeads_iff` takes a status after the root and states `(root, status) ∈ heads.map (fun head => (head.root, head.payloadStatus)) ↔ ∃ node ∈ viewNodes store config, node.root = root ∧ viewStatus store config node = status ∧ isViewLeaf store config node = .ok true`.
+  `chainHeads_nodup` states `(heads.map fun head => (head.root, head.payloadStatus)).Nodup`, in place of `(heads.map (·.root)).Nodup`.
+  `chainHeads_head` also states that the chain head has the status that `viewStatus` names for the head, and `chainHeads_preGloas_parent` keeps its statement.
+  In Python, each row of `consensus.api_chain_heads` gains the key `payload_status`, and from Gloas a root can appear in two rows.
+  Migration: give `payloadStatus` when building a `ChainHead`, and allow the same root twice when both of its nodes are leaves.
+  A caller of `chainHeads_nodup` that needs distinct roots gets them only for blocks before Gloas.
+
+- In Lean, more of the fast confirmation rule's pin reads hold at every fork (part of [#2056](https://github.com/ethereum/EthLib/issues/2056)).
+  `PinDrift.Internal.created_start` (`Consensus/Proofs/ForkChoice/FastConfirmation/PinDriftBound/CreditBudgets.lean`) drops the conjunct `z.fork < .glamsterdam` from its conclusion, and `prefix_deposits_clean` (`Whistleblower.lean`) drops its argument `aEarly`, and its proof no longer reads `fork < .glamsterdam`; the setting still takes that premise.
+  On the PQ branch `prefix_deposits_clean` takes `beforePq : a.fork < .pq` in place of `aEarly`.
+  The deposit events of the window fit the pin's deposit term from Gloas too: from Gloas each epoch's deposit churn is at most `MAX_PER_EPOCH_ACTIVATION_CHURN_LIMIT_GLOAS`, the cap that the term reads.
+
+- In Lean, the keys that the fast confirmation rule's pin credits fit its proposer, seat and deposit sets at every fork (part of [#2056](https://github.com/ethereum/EthLib/issues/2056)).
+  `PinDrift.Internal.credited_piece`, `credited_pieces_seated` and `credited_pieces` (`Consensus/Proofs/ForkChoice/FastConfirmation/PinDriftBound/Setting.lean`) drop the premise that the run ends before Gloas, and their proposer witnesses drop the conjunct `u.fork < .glamsterdam`.
+  `PinDrift.Internal.seat_union_card` takes the proposer exclusion of a key at every state reached from the finalized state, at every fork, not only before Gloas.
+  On the PQ branch these three take `beforePq : y.fork < .pq` in place of the old premise, their proposer witnesses keep `u.fork < .pq`, and `seat_union_card` takes the proposer exclusion at the states before PQ.
+
+- In Lean, the partial payments that the fast confirmation rule's pin reads fit the due entries of the queue at every fork (part of [#2056](https://github.com/ethereum/EthLib/issues/2056)).
+  `PinDrift.Internal.Run.partialDebit_net` and `Run.partialDebit_le` (`Consensus/Proofs/ForkChoice/FastConfirmation/PinDriftBound/Band.lean`) take that the registry at the end of the run fits 64-bit indices in place of `y.fork < .glamsterdam`; they read `run_partial_queue_net_any_fork` with `partialCostGloas_key`.
+  `PinDrift.Setting.indexable_of_fin` (new, `Setting.lean`) gives 64-bit registry positions to every state reached from the finalized state; `PinDrift.Internal.Run.steps_indexable` moves from `Setting.lean` to `Band.lean`, with its statement unchanged.
+  On the PQ branch `Run.partialDebit_net` and `Run.partialDebit_le` also take `within : PqUncrossed x.fork y.fork`, which the queue reads of the a priori bound take there.
+
+- In Lean, `PinDrift.Internal.Run.balanceFloor_events_of_route` (`Consensus/Proofs/ForkChoice/FastConfirmation/PinDriftBound/Band.lean`) takes that from Gloas the registry at the end of the run has at most `2^40` keys, in place of `y.fork < .glamsterdam`; it reads `FloorTrace.run_of_le_cap_of_route_any_fork` (part of [#2056](https://github.com/ethereum/EthLib/issues/2056)).
+  The balance floors of the fast confirmation rule's pin read the any-fork floor traces of the a priori bound with the `2^40` bound of `Setting.small`.
+  On the PQ branch it also takes `within : PqUncrossed x.fork y.fork`, for the any-fork floor traces.
+
+- In Lean, more of the fast confirmation rule's pin reads hold at every fork (part of [#2056](https://github.com/ethereum/EthLib/issues/2056)).
+  `PinDrift.Internal.Run.syncDebits_le` (`Consensus/Proofs/ForkChoice/FastConfirmation/PinDriftBound/SeatDebits.lean`) drops the premise that the run ends before Gloas, which it never read.
+  `PinDrift.Internal.c_ceiling_abstract` (`BalanceBounds.lean`) and `key_credit_ceiling` (`ExitCharges.lean`) take that the registry at the end of the run fits 64-bit indices in place of `y.fork < .glamsterdam`; a caller before Gloas passes `indexable_of_early early`, and a run from genesis gives it through `run_justified_separated`.
+  On the PQ branch `Run.syncDebits_le`, `c_ceiling_abstract` and `key_credit_ceiling` take `beforePq : y.fork < .pq`: before PQ a block's sync aggregate reads the sync committee, which PQ does not have.
 
 - In Lean, the consolidation credits that the fast confirmation rule's pin reads fit the due entries of the finalized state's queue at every fork (part of [#2056](https://github.com/ethereum/EthLib/issues/2056)).
   `PinDrift.Internal.Run.consolidation_credits_le_X_targets` (`Consensus/Proofs/ForkChoice/FastConfirmation/PinDriftBound/Keys.lean`) takes that the run ends before Gloas or stays in the fork of its start, in place of `y.fork < .glamsterdam`.

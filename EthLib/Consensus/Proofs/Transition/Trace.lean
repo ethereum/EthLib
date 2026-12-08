@@ -170,6 +170,11 @@ theorem Run.fork_lt_pq_of_lt_gloas {x y : ForkedBeaconState preset} (run : Run c
     (early : y.fork < .glamsterdam) : x.fork < .pq :=
   Nat.lt_of_le_of_lt (fork_le_of_chainSteps run.chainSteps) (Nat.lt_trans early (by decide))
 
+/-- The first state of a run is before PQ when its last state is. -/
+theorem Run.fork_lt_pq_of_lt_pq {x y : ForkedBeaconState preset} (run : Run config checks x y)
+    (beforePq : y.fork < .pq) : x.fork < .pq :=
+  Nat.lt_of_le_of_lt (fork_le_of_chainSteps run.chainSteps) beforePq
+
 /-- Prepending the empty run leaves a run unchanged. -/
 theorem Run.nil_append {x y : ForkedBeaconState preset} (r : Run config checks x y) :
     Run.nil.append r = r := by

@@ -596,7 +596,7 @@ def stepApart (keys : Finset ℕ) :
 
 The credits and debits together fit one envelope and proposer share for each seat and block. -/
 private theorem run_syncDebits_le {x y : ForkedBeaconState preset} (tail : Run config checks x y)
-    (altair : .altair ≤ x.fork) (early : y.fork < .glamsterdam) (high : ℕ)
+    (altair : .altair ≤ x.fork) (beforePq : y.fork < .pq) (high : ℕ)
     {events : List (BalanceEvent preset)} (replayed : tail.balanceEvents high = .ok events)
     (total : ℕ)
     (band : ∀ {u w : ForkedBeaconState preset} (step : Step config checks u w),
@@ -629,8 +629,7 @@ private theorem run_syncDebits_le {x y : ForkedBeaconState preset} (tail : Run c
     exact ⟨by simp [Run.blockCount], by simp [Run.blockCount],
       fun _ _ _ _ => by simp [Run.blockCount, PinDrift.Internal.syncSeatMoves]⟩
   | @snoc middle last pre step ih =>
-    have earlyMiddle : middle.fork < .glamsterdam :=
-      Nat.lt_of_le_of_lt step.chainStep.fork_le early
+    have earlyMiddle : middle.fork < .pq := Nat.lt_of_le_of_lt step.chainStep.fork_le beforePq
     have altairMiddle : .altair ≤ middle.fork :=
       Nat.le_trans altair (fork_le_of_chainSteps pre.chainSteps)
     simp only [Run.balanceEvents, bind_ok_iff] at replayed
@@ -671,7 +670,7 @@ private theorem run_syncDebits_le {x y : ForkedBeaconState preset} (tail : Run c
           exact prior
       | @block fork before after engine signed due ok =>
         obtain ⟨bound, boundMoves, boundApart⟩ := block_syncDebits_le altairMiddle
-          (Nat.lt_trans earlyMiddle (by decide)) addedOk
+          earlyMiddle addedOk
           total (fun T hT => band _ (Run.Contains.last pre _) selected T hT) keys
         have count : (pre.snoc (Step.block engine signed due ok)).blockCount =
             pre.blockCount + 1 := rfl
@@ -724,11 +723,11 @@ A block is selected when the replay keeps it, and a slot step is never selected.
 
 The budgets count the slots of all epochs touched by the run.
 
-The run starts at or after Altair and ends before Gloas.
+The run starts at or after Altair and ends before PQ.
 
 Only selected blocks need the three-halves total bound at their post-state. -/
 theorem Run.syncDebits_le {x y : ForkedBeaconState preset} (tail : Run config checks x y)
-    (altair : .altair ≤ x.fork) (early : y.fork < .glamsterdam) (high : ℕ)
+    (altair : .altair ≤ x.fork) (beforePq : y.fork < .pq) (high : ℕ)
     {events : List (BalanceEvent preset)} (replayed : tail.balanceEvents high = .ok events)
     (total : ℕ)
     -- At each selected block's end, every successful total read is at most three halves of `total`.
@@ -768,7 +767,7 @@ theorem Run.syncDebits_le {x y : ForkedBeaconState preset} (tail : Run config ch
     unfold PinTerms.syncEnvelope
     rw [empty]
     simp
-  have bounds := run_syncDebits_le tail altair early high replayed total band keys
+  have bounds := run_syncDebits_le tail altair beforePq high replayed total band keys
   exact ⟨bounds.1.trans (Run.blockCount_mul_le tail _ empty),
     bounds.2.1.trans (Run.blockCount_mul_le tail _ fun e => by
       unfold PinDrift.Internal.syncSeatEnvelope
