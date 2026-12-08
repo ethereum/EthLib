@@ -653,7 +653,8 @@ theorem created_first_state (h : Setting config checks g split fin pulled anc co
       omega)
   obtain ⟨unassigned, -⟩ := EthLib.Consensus.Internal.run_eligible_balance
     (toFin.append (pre0.snoc step)) h.genesis h.caps h.aligned finite
-  obtain ⟨⟨b, foundB, le⟩, -, clean⟩ := unassigned v.toNat vn foundN noExit far
+  obtain ⟨clean, reserve⟩ := unassigned v.toNat vn foundN far
+  obtain ⟨⟨b, foundB, le⟩, -⟩ := reserve (.inl noExit)
   -- the key is absent at each state of the path before the first state
   have before : ∀ p ∈ (pre0.snoc step).balancePath, p = ⟨fork, ns⟩ ∨ effectiveAt p v.toNat = 0 := by
     intro p member
@@ -1218,7 +1219,7 @@ private theorem cut_whistle (h : Setting config checks g split fin pulled anc co
   --
   -- It changes only at an epoch update, and `pre` is in one epoch.
   refine (slashing_credits_le toB pre h.genesis h.caps.compounding high endEpoch
-    (Internal.Setting.beforePq h) (Finset.range pulled.validators.data.size)
+    (.inl (Internal.Setting.beforePq h)) (Finset.range pulled.validators.data.size)
     (fun j => if P j then balanceAt split j / quotient else 0) ?_ replayed).trans ?_
   · intro a a' step contained j inside flip
     obtain ⟨before, after, -⟩ := pre.contains_split step contained

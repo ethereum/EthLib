@@ -990,7 +990,7 @@ private theorem unassigned_assignment_budget {g x u : ForkedBeaconState preset}
           (u.state.validators.data[i]?.map (·.activationEpoch)).getD FAR_FUTURE_EPOCH ≠
             FAR_FUTURE_EPOCH ∧
           ((u.state.validators.data[i]?).all fun v =>
-            decide (v.activationEpoch ≤ v.exitEpoch)) = true).card ≤
+            decide (v.activationEpoch ≤ v.exitEpoch) || v.slashed) = true).card ≤
       unassignedPreStake x + fundingCarry x +
         depositCapFor config gloas *
           ((getCurrentEpoch u.state).toNat - (getCurrentEpoch x.state).toNat + 1) := by
@@ -1018,7 +1018,7 @@ private theorem unassigned_assignment_count {g x u : ForkedBeaconState preset}
         (u.state.validators.data[i]?.map (·.activationEpoch)).getD FAR_FUTURE_EPOCH ≠
           FAR_FUTURE_EPOCH ∧
         ((u.state.validators.data[i]?).all fun v =>
-          decide (v.activationEpoch ≤ v.exitEpoch)) = true).card ≤
+          decide (v.activationEpoch ≤ v.exitEpoch) || v.slashed) = true).card ≤
       (unassignedPreStake x + fundingCarry x +
         depositCapFor config gloas *
           ((getCurrentEpoch u.state).toNat - (getCurrentEpoch x.state).toNat + 1)) /
@@ -1029,27 +1029,28 @@ private theorem unassigned_assignment_count {g x u : ForkedBeaconState preset}
 
 /-- Initial active and scheduled keys plus the assignment budget cover window assignments.
 
-It counts only the keys at `u` that do not exit before they activate.
+It counts only the keys at `u` that do not exit before they activate, or are slashed.
 
 The flag must be set when the window reaches Gloas.
 
 The deposit cap then also covers the activation cap of Gloas.
 
-The window starts before PQ, where the BLS keys of the registry are distinct.
+The initial keys are counted by their distinct keys.
 
-The initial keys are counted by them.
+It assumes that no two keys of the run derive one legacy key at the upgrade to PQ.
 
-It may end at PQ when the withdrawal delay is positive. -/
+At PQ the withdrawal delay must be positive. -/
 theorem windowAssignments_le_budget {g x u : ForkedBeaconState preset}
     (shared : Run config checks g x) (genesis : Genesis (config := config) (checks := checks) g)
     (head : Run config checks x u) (caps : CapOrder preset)
     (aligned : MaxEffectiveBalancesAligned preset)
     (electra : .pectra ≤ x.fork) (gloas : Bool) (flag : gloas = false → u.fork < .glamsterdam)
-    (early : x.fork < .pq) (delay : .pq ≤ u.fork → config.WithdrawalDelayPositive)
+    (keys : ¬ LegacyKeyCollision shared.legacyKeys)
+    (delay : .pq ≤ u.fork → config.WithdrawalDelayPositive)
     (positive : 0 < preset.MAX_EFFECTIVE_BALANCE.toNat) :
     ((Finset.range u.state.validators.data.size).filter fun i =>
       (u.state.validators.data[i]?).any (fun v => v.activationEpoch != FAR_FUTURE_EPOCH &&
-          decide (v.activationEpoch ≤ v.exitEpoch)) &&
+          (decide (v.activationEpoch ≤ v.exitEpoch) || v.slashed)) &&
         (x.state.validators.data[i]?).all fun w => w.activationEpoch == FAR_FUTURE_EPOCH ||
           decide (getCurrentEpoch x.state < w.exitEpoch)).card ≤
       referenceCount x + scheduledActivationCount x +
@@ -1058,9 +1059,8 @@ theorem windowAssignments_le_budget {g x u : ForkedBeaconState preset}
             ((getCurrentEpoch u.state).toNat - (getCurrentEpoch x.state).toNat + 1)) /
           preset.MAX_EFFECTIVE_BALANCE.toNat := by
   exact (head.windowAssignments_le_initial_add_new
-      fun v => decide (v.activationEpoch ≤ v.exitEpoch)).trans
-    (Nat.add_le_add (Nat.add_le_add_right (activeCount_le_refCount shared genesis
-      (shared.not_legacyKeyCollision_of_lt_pq early)) _)
+      fun v => decide (v.activationEpoch ≤ v.exitEpoch) || v.slashed).trans
+    (Nat.add_le_add (Nat.add_le_add_right (activeCount_le_refCount shared genesis keys) _)
       (unassigned_assignment_count shared genesis head caps aligned electra gloas flag delay
         positive))
 
@@ -1070,7 +1070,7 @@ theorem _root_.EthLib.Consensus.Run.windowAssignments_ordered_eq
     (genesis : Genesis (config := config) (checks := checks) g) (beforePq : y.fork < .pq) :
     ((Finset.range y.state.validators.data.size).filter fun i =>
       (y.state.validators.data[i]?).any (fun v => v.activationEpoch != FAR_FUTURE_EPOCH &&
-          decide (v.activationEpoch ≤ v.exitEpoch)) &&
+          (decide (v.activationEpoch ≤ v.exitEpoch) || v.slashed)) &&
         (x.state.validators.data[i]?).all fun v => v.activationEpoch == FAR_FUTURE_EPOCH ||
           decide (getCurrentEpoch x.state < v.exitEpoch)) =
       (Finset.range y.state.validators.data.size).filter fun i =>
@@ -1138,7 +1138,10 @@ private theorem slashableInactiveCount_eq_card (x : ForkedBeaconState preset) :
   | none => simp [Array.getElem?_toList, found]
   | some v => simp [Array.getElem?_toList, found, p]
 
-/-- Newly slashed keys belong to the window assignments or to the initial exited cohort. -/
+/-- Newly slashed keys belong to the window assignments or to the initial exited cohort.
+
+They are slashed at `y`, so the assignments may be counted with any test that a slashed key passes.
+-/
 theorem newly_slashed_count_le {g x y : ForkedBeaconState preset}
     (shared : Run config checks g x) (genesis : Genesis (config := config) (checks := checks) g)
     (tail : Run config checks x y) (caps : CapOrder preset) :
@@ -1146,7 +1149,8 @@ theorem newly_slashed_count_le {g x y : ForkedBeaconState preset}
       !(x.state.validators.data[i]?.map (·.slashed)).getD false &&
         (y.state.validators.data[i]?.map (·.slashed)).getD false).card ≤
       ((Finset.range y.state.validators.data.size).filter fun i =>
-        (y.state.validators.data[i]?).any (·.activationEpoch != FAR_FUTURE_EPOCH) &&
+        (y.state.validators.data[i]?).any (fun v => v.activationEpoch != FAR_FUTURE_EPOCH &&
+            (decide (v.activationEpoch ≤ v.exitEpoch) || v.slashed)) &&
           (x.state.validators.data[i]?).all fun v => v.activationEpoch == FAR_FUTURE_EPOCH ||
             decide (getCurrentEpoch x.state < v.exitEpoch)).card + exitedSlashableCount x := by
   rw [slashableInactiveCount_eq_card]
@@ -1163,7 +1167,8 @@ theorem newly_slashed_count_le {g x y : ForkedBeaconState preset}
     rcases newly_slashed_initial_classification shared genesis tail caps i w found flags.1
       slashed
         with assigned | ⟨v, before, unslashed, exited, withdrawn⟩
-    · exact Finset.mem_union_left _ (Finset.mem_filter.mpr ⟨inside, assigned⟩)
+    · refine Finset.mem_union_left _ (Finset.mem_filter.mpr ⟨inside, ?_⟩)
+      simpa [found, slashed] using assigned
     · exact Finset.mem_union_right _ (Finset.mem_filter.mpr
         ⟨Finset.mem_range.mpr (Array.getElem?_eq_some_iff.mp before).1,
           by simp [before, unslashed, exited, withdrawn]⟩)

@@ -2575,6 +2575,13 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean on the PQ branch, the whistleblower allowance pays the slashings of a window that reaches PQ, and the activation ledger charges a validator that exits before it activates until it can withdraw ([#5627](https://github.com/ethereum/EthLib/issues/5627)).
+  `preKeyCharge` (`Consensus/Proofs/Transition/ValidatorStep.lean`) charges nothing only to a validator that exits before it activates, is not slashed and can withdraw at the current epoch (`StrandedWithdrawable`); before, it charged nothing to every validator that exits before it activates.
+  A legacy deposit at PQ makes such a validator, which can still get an activation epoch and be slashed before it can withdraw.
+  `UnassignedEligibleBalance` states that every unassigned validator is unslashed, and keeps the funding and eligibility facts for each one without an exit or not yet withdrawable.
+  `Run.unassigned_assignment_resources(_of_pending_law)`, `windowAssignments_le_budget` and `Run.windowAssignments_ordered_eq` count at the end the assignments that activate no later than they exit or are slashed, and `newly_slashed_count_le` bounds the newly slashed keys by those.
+  `windowAssignments_le_budget` takes `keys : ¬ LegacyKeyCollision` of the shared run in place of the premise that the window starts before PQ.
+  `slashing_credits_le` (`Apriori/Whistleblower.lean`) takes `PqUncrossed` of the ends of the run in place of the premise that it ends before PQ.
 - In Lean on the PQ branch, the order of the pending consolidations reads withdrawable epochs only, so that it holds at PQ ([#5627](https://github.com/ethereum/EthLib/issues/5627)).
   `PendingConsolidationsOrdered` (`Consensus/Proofs/Transition/PendingConsolidations.lean`) now states that an unslashed source withdraws no later than each source behind it, and by the earliest consolidation epoch plus the minimum withdrawal delay; every source still withdraws after the bound.
   The former order of exits and the delay after each exit do not hold after the upgrade to PQ, which lowers the exit and the withdrawable epoch of each source without a PQ registration.
