@@ -2741,6 +2741,7 @@ Not yet released.
 - In Lean and Python on the PQ branch, from PQ a node subscribes to `SUBNETS_PER_NODE_PQ` attestation subnets, as consensus-specs `pq` at [780d3d1f](https://github.com/ethereum/consensus-specs/blob/780d3d1f6f2d70e54adf277ae124a53b95011bc2/specs/_features/pq/p2p-interface.md#modified-compute_subscribed_subnets) specifies (part of [#5755](https://github.com/ethereum/EthLib/issues/5755)).
   `Config.SUBNETS_PER_NODE_PQ` (new) is 1 on mainnet and minimal, and the spec map of the Beacon API writes it.
   `Config.subnetsPerNode` (new) gives the count of a fork: `SUBNETS_PER_NODE_PQ` from PQ and `SUBNETS_PER_NODE` before.
+  `Config.subnetParametersAt` sets the subnets per node to `config.subnetsPerNode (config.forkAtEpoch epoch)`, where it kept `SUBNETS_PER_NODE`.
   `computeSubscribedSubnets` and the binding `compute_subscribed_subnets` of `ethlib.consensus` return `SUBNETS_PER_NODE_PQ` subnets from PQ, once a configuration schedules PQ.
   `computeSubscribedSubnets_ok` (`Consensus/Proofs/Gossip/Topics.lean`) reads `config.subnetsPerNode (config.forkAtEpoch epoch)` in place of `config.SUBNETS_PER_NODE`, in its `perNode` premise and in the length of the subnets.
   Callers prove the bound for the count selected at that epoch, which before PQ is `SUBNETS_PER_NODE`.
