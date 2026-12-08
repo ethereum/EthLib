@@ -6261,7 +6261,7 @@ The sync committee must not be empty, and one increment must be at most the larg
 Each honest member of each committee then holds the timely target flag after the block, when the state holds the target root for the first slot of the target epoch.
 Before PQ, `applySignedBlock_of_processBlock` fills in the state root and signs the block with the proposer's key.
 The signed block then passes the run's block step, which checks the signature and the state root.
-The run's `verify` must agree with `Signatures.verify`.
+Before PQ, the run's `verify` must be `Signatures.verify`.
 The beacon state encoding must be lawful so that the state has a root.
 `processBlock_honestBlock_honestSlotAggregate` runs the same block from Electra, PQ included, when it carries honest aggregates of slots instead.
 From PQ the block carries no signature on its attestations: its STARK proof merges the proofs that honest aggregators build from the leanXMSS signatures of honest validators, under named assumptions on the aggregator, the merger and the ownership of the keys.
@@ -6296,7 +6296,7 @@ The epoch continuation asks the slot of its first state to be after its latest b
 `plausible_liveness_beacon` assembles the continuation, below.
 
 `exists_honestBlock_gathersVotes` (`Consensus/Proofs/LivenessBlock.lean`) reduces that block condition to conditions on each state of a proposal, from Altair until PQ.
-It requires the run's `verify` to agree with `Signatures.verify` and its `fastAggregateVerify` to agree with `Signatures.fastAggregateVerify`.
+Before PQ, it requires the run's `verify` to be `Signatures.verify` and its `fastAggregateVerify` to be `Signatures.fastAggregateVerify`.
 At a slot of a proposal with an honest proposer, the block carries the honest votes of the slots of the epoch before it, within the gap.
 Before Electra it carries one attestation for each committee of those slots with an honest member; from Electra one aggregate for each such slot.
 Each vote heads the latest block at its slot or before, targets the root of the latest block at the first slot of the epoch or before, and has the current justified checkpoint as source.

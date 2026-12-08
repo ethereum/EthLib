@@ -301,7 +301,7 @@ The proposer of the slot of the state is honest, and the slot is after the lates
 
 No upgrade is due at the state, and it meets the conditions of a proposal.
 
-Both signature verifiers must agree with the BLS verifiers before PQ.
+Before PQ, the single and aggregate signature checks of the run must be those of BLS.
 
 The ring of mixes spans more than the seed lookahead plus two epochs.
 

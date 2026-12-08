@@ -1653,9 +1653,9 @@ theorem processBlock_honestBlock_honestSlotAggregate [LawfulSszType (BeaconBlock
 
 The proposer sets its state root to the root of the state after it, then signs it with BLS.
 
-The signature verifier must agree with the BLS verifier before PQ.
-
 The block then passes the step of a run, which checks the signature and the state root.
+
+The signature check of the run must be BLS verification.
 
 The proposer must hold the public key of the secret key that signs.
 
