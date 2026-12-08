@@ -112,7 +112,9 @@ Both votes target `epoch` or later, and each may come from either run.
 
 No key is read, so one vote may be before PQ and the other after it.
 
-These votes name the validator only when the signature checks are sound. -/
+The votes name one validator only if the checks of signatures and of key registrations are sound.
+
+They name it only if the index also lies in the registry where the runs split. -/
 def SlashableAtFrom {g a b : ForkedBeaconState preset} (left : Run config checks g a)
     (right : Run config checks g b) (epoch : Nat) (i : ValidatorIndex) : Prop :=
   ∃ d₁ d₂, ((i, d₁) ∈ left.votes ∨ (i, d₁) ∈ right.votes) ∧
@@ -185,11 +187,13 @@ theorem view_overlap_slashableFrom {g a b : ForkedBeaconState preset}
 
 Both of the two votes of each common index target an epoch from `low` on.
 
-The votes are read by index, so they need not be slashable in protocol.
+The index is attributable, but the pair need not be slashable in protocol.
 
-These votes name the validator only when the signature checks are sound.
+A pair across PQ, or under keys that differ between the runs, is not.
 
-Past the registry at the split, an index can name a different validator on each run.
+The votes name one validator only if the checks of signatures and of key registrations are sound.
+
+An index can name a different validator on each run unless it lies in the registry at the split.
 
 The runs start at one genesis built from deposits, and the preset meets the parameters.
 
@@ -424,11 +428,13 @@ Otherwise the hashes of the runs show evidence.
 
 Both of the two votes of each common index target the left finalized epoch or later.
 
-The votes are read by index, so they need not be slashable in protocol.
+The index is attributable, but the pair need not be slashable in protocol.
 
-These votes name the validator only when the signature checks are sound.
+A pair across PQ, or under keys that differ between the runs, is not.
 
-Past the registry at the split, an index can name a different validator on each run.
+The votes name one validator only if the checks of signatures and of key registrations are sound.
+
+An index can name a different validator on each run unless it lies in the registry at the split.
 
 No key is read, so the runs may cross the upgrade to PQ. -/
 theorem view_conflicting_fields_quorum_indices {g a b : ForkedBeaconState preset}
