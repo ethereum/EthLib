@@ -8,6 +8,8 @@ public import EthLib.Execution.Transactions.Process
 
 A creation and a call each have one lemma that inverts a successful preparation of the frame.
 
+A call also has a run, which holds the value of each step of its preparation with its fact.
+
 Proofs about the first frame start from them instead of the steps of the preparation.
 -/
 
@@ -38,6 +40,20 @@ private theorem ite_mapError_bind_eq_ok {c : Prop} [Decidable c] {α β ε ε' :
   · rename_i hc
     exact ⟨a, by simp only [hc, ↓reduceIte], h⟩
 
+/-- A charge that runs only when `c` holds, under an error map, then the rest of the preparation.
+
+Given the meter after the charge, stated on the charge itself, the rest runs from that meter. -/
+private theorem ite_mapError_bind_of_ok {c : Prop} [Decidable c] {α β ε ε' : Type} {f : ε → ε'}
+    {x : Except ε α} {a b : α} {k : α → Except ε' β} (h : if c then x = .ok b else b = a) :
+    (if c then x.mapError f >>= k else pure a >>= k) = k b := by
+  split at h
+  · rename_i hc
+    simp only [hc, ↓reduceIte, h]
+    rfl
+  · rename_i hc
+    simp only [hc, ↓reduceIte, h]
+    rfl
+
 /-- A creation that starts its first frame reads its address, which holds no code and no nonce.
 
 The frame runs the message with the substate given and no refund. -/
@@ -65,6 +81,207 @@ theorem prepareFirstFrame_create_eq_ok (htarget : message.target = none)
     cases h
     exact ⟨deployable, meter, hmeter, rfl⟩
   · cases h
+
+/-- The fact that the message is a call, then each value that prepares its frame with its fact. -/
+structure FirstFrameCallRun (chainId : Nat) (message : Message fork) (state : TransactionState)
+    (substate : Substate) (auths : List Authorization) (paid : Std.ExtTreeSet Address)
+    (target : Address) where
+  /-- The message is a call to the recipient. -/
+  targetOk : message.target = some target
+  /-- What the authorizations leave. -/
+  done : Delegations Meter
+  /-- At every fork, the authorizations succeed from the state before the call. -/
+  doneOk :
+    -- From Pectra a set code transaction carries them, by EIP-7702.
+    --
+    -- Without any, the fold keeps all as it was.
+    --
+    -- They start from the accessed addresses of the substate.
+    --
+    -- The meter starts from the gas and the reservoir of the message.
+    applyAuthorizations fork chainId state substate.accessedAddresses
+      (GasMeter.start message.gas message.reservoir) paid auths = .ok done
+  /-- The state after the authorizations, and the read of the recipient if the call moves ether. -/
+  read : TransactionState
+  /-- At every fork, a call that moves ether reads its recipient after the authorizations. -/
+  readOk :
+    -- Any other call keeps the state after the authorizations.
+    read = if message.value ≠ 0 then done.state.recordAccountRead target else done.state
+  /-- The meter after the authorizations are committed and the state gas, if any, is charged. -/
+  meter : Meter
+  /-- From Glamsterdam, the state gas of a new account is charged from the committed meter. -/
+  meterOk :
+    -- By EIP-2780, a call that moves ether pays it when its recipient is not alive in that state.
+    --
+    -- Otherwise, and before Glamsterdam, the meter is the committed meter of the authorizations.
+    if fork ≥ .glamsterdam ∧ message.value ≠ 0 ∧ !read.isAccountAlive target then
+      GasMeter.chargeState (GasMeter.commit done.meter) NEW_ACCOUNT_STATE_GAS = .ok meter
+    else meter = GasMeter.commit done.meter
+  /-- The code of the recipient. -/
+  code : ByteArray
+  /-- At every fork, the read of the code of the recipient succeeds. -/
+  codeOk :
+    -- It records a read of the recipient after the authorizations, even for a call without value.
+    --
+    -- It then reads the code that the account of the recipient names.
+    (read.recordAccountRead target).getCode
+      ((read.recordAccountRead target).getAccount target).codeHash = .ok code
+  /-- The delegate that the code of the recipient names, if any. -/
+  delegate : Option Address
+  /-- From Pectra, a code that is a delegation indicator of EIP-7702 names a delegate. -/
+  delegateOk :
+    -- Before Pectra no code names one.
+    (if fork ≥ .pectra then delegatedAddress code else none) = delegate
+  /-- The meter after the access to the delegate, unconstrained without a delegate. -/
+  charged : Meter
+  /-- From Glamsterdam, the access to a named delegate is charged. -/
+  chargedOk : ∀ address, delegate = some address →
+    -- The charge starts from the meter after the state gas, which follows the authorizations.
+    --
+    -- By EIP-2780 it is cold unless the delegate is among the accessed addresses after them.
+    --
+    -- Those are the substate's accessed addresses and each authority whose signature was recovered.
+    --
+    -- Before Glamsterdam the access is free, so the meter stays the meter after the state gas.
+    if fork ≥ .glamsterdam then
+      GasMeter.charge meter (accountAccessCost fork (address ∉ done.accessed)) = .ok charged
+    else charged = meter
+  /-- The code of the delegate, unconstrained without a delegate. -/
+  delegateCode : ByteArray
+  /-- From Pectra, the read of the code of a named delegate succeeds. -/
+  delegateCodeOk : ∀ address, delegate = some address →
+    -- It records the delegate in the state of the read of the code of the recipient, then reads.
+    ((read.recordAccountRead target).recordAccountRead address).getCode
+      (((read.recordAccountRead target).recordAccountRead address).getAccount address).codeHash =
+      .ok delegateCode
+
+/-- The first frame of a call, from the recipient or from its delegate. -/
+abbrev FirstFrameCallRun.result {chainId : Nat} {message : Message fork}
+    {state : TransactionState} {substate : Substate} {auths : List Authorization}
+    {paid : Std.ExtTreeSet Address} {target : Address}
+    (run : FirstFrameCallRun (Meter := Meter) chainId message state substate auths paid target) :
+    FirstFrame fork Meter :=
+  match run.delegate with
+  | none =>
+    -- The frame runs the code of the recipient, from the state of the read of that code.
+    --
+    -- It takes the accessed addresses and the refund of the authorizations.
+    .ofMeter { message with code := run.code } (run.read.recordAccountRead target)
+      { substate with accessedAddresses := run.done.accessed } run.done.refund run.meter
+  | some address =>
+    -- The frame runs the code of the delegate with no precompile, from the meter after its access.
+    --
+    -- It starts from the state of the read of that code, and the delegate joins the addresses.
+    .ofMeter
+      { message with
+        code := run.delegateCode, codeAddress := some address, disablePrecompiles := true }
+      ((run.read.recordAccountRead target).recordAccountRead address)
+      { substate with accessedAddresses := run.done.accessed.insert address } run.done.refund
+      run.charged
+
+/-- A property holds after the read of the recipient if it holds after the authorizations.
+
+It must also hold after them with a read of the recipient. -/
+@[elab_as_elim]
+theorem FirstFrameCallRun.read_of {chainId : Nat} {message : Message fork}
+    {state : TransactionState} {substate : Substate} {auths : List Authorization}
+    {paid : Std.ExtTreeSet Address} {target : Address} {P : TransactionState → Prop}
+    (run : FirstFrameCallRun (Meter := Meter) chainId message state substate auths paid target)
+    (recorded : P (run.done.state.recordAccountRead target)) (kept : P run.done.state) :
+    P run.read := by
+  rw [run.readOk]
+  split
+  · exact recorded
+  · exact kept
+
+/-- A property holds for the first frame of a run if it holds for the frame of the recipient.
+
+It must also hold for the frame of each delegate that the code of the recipient names. -/
+@[elab_as_elim]
+theorem FirstFrameCallRun.result_of {chainId : Nat} {message : Message fork}
+    {state : TransactionState} {substate : Substate} {auths : List Authorization}
+    {paid : Std.ExtTreeSet Address} {target : Address} {P : FirstFrame fork Meter → Prop}
+    (run : FirstFrameCallRun (Meter := Meter) chainId message state substate auths paid target)
+    (recipient : (if fork ≥ .pectra then delegatedAddress run.code else none) = none →
+      P (.ofMeter { message with code := run.code } (run.read.recordAccountRead target)
+        { substate with accessedAddresses := run.done.accessed } run.done.refund run.meter))
+    (delegated : ∀ address, run.delegate = some address →
+      (if fork ≥ .pectra then delegatedAddress run.code else none) = some address →
+      P (.ofMeter
+        { message with
+          code := run.delegateCode, codeAddress := some address, disablePrecompiles := true }
+        ((run.read.recordAccountRead target).recordAccountRead address)
+        { substate with accessedAddresses := run.done.accessed.insert address } run.done.refund
+        run.charged)) :
+    P run.result := by
+  unfold FirstFrameCallRun.result
+  -- The fact of the delegate gives what the code of the recipient names.
+  cases named : run.delegate with
+  | none => exact recipient (run.delegateOk.trans named)
+  | some address => exact delegated address named (run.delegateOk.trans named)
+
+/-- A call that starts its first frame gives a run whose result is the frame it returns. -/
+theorem prepareFirstFrame_call_steps {target : Address} (htarget : message.target = some target)
+    (h : prepareFirstFrame (Meter := Meter) chainId message state substate auths paid =
+      .ok first) :
+    ∃ run : FirstFrameCallRun chainId message state substate auths paid target,
+      first = run.result := by
+  unfold prepareFirstFrame at h
+  split at h
+  · rename_i hnone
+    cases htarget.symm.trans hnone
+  rename_i target' htarget'
+  obtain rfl : target' = target := Option.some.inj (htarget'.symm.trans htarget)
+  -- The local definitions of the preparation unfold, so each step is one bind.
+  dsimp only at h
+  obtain ⟨done, doneOk, h⟩ := bind_ok_iff.mp h
+  obtain ⟨meter, meterOk, h⟩ := ite_mapError_bind_eq_ok h
+  obtain ⟨code, codeOk, h⟩ := bind_ok_iff.mp h
+  generalize delegateOk : (if fork ≥ .pectra then delegatedAddress code else none) = delegate
+    at h
+  rcases delegate with _ | delegate
+  · cases h
+    -- Without a delegate, the meter and the code of the recipient stand in for those of a delegate.
+    exact ⟨⟨htarget, done, doneOk, _, rfl, meter, meterOk, code, mapError_ok_iff.mp codeOk, none,
+      delegateOk, meter, nofun, code, nofun⟩, rfl⟩
+  · dsimp only at h
+    obtain ⟨charged, chargedOk, h⟩ := ite_mapError_bind_eq_ok h
+    obtain ⟨delegateCode, delegateCodeOk, h⟩ := bind_ok_iff.mp h
+    cases h
+    exact ⟨⟨htarget, done, doneOk, _, rfl, meter, meterOk, code, mapError_ok_iff.mp codeOk,
+      some delegate, delegateOk, charged, fun _ named => by cases named; exact chargedOk,
+      delegateCode, fun _ named => by cases named; exact mapError_ok_iff.mp delegateCodeOk⟩, rfl⟩
+
+/-- Given a run, the preparation of the call succeeds and returns its result. -/
+theorem prepareFirstFrame_call_eq_result {target : Address}
+    (run : FirstFrameCallRun (Meter := Meter) chainId message state substate auths paid target) :
+    prepareFirstFrame (Meter := Meter) chainId message state substate auths paid =
+      .ok run.result := by
+  obtain ⟨htarget, done, doneOk, read, readOk, meter, meterOk, code, codeOk, delegate, delegateOk,
+    charged, chargedOk, delegateCode, delegateCodeOk⟩ := run
+  unfold prepareFirstFrame
+  split
+  · rename_i hnone
+    cases htarget.symm.trans hnone
+  rename_i target' htarget'
+  obtain rfl : target' = target := Option.some.inj (htarget'.symm.trans htarget)
+  -- The local definitions of the preparation unfold.
+  dsimp only
+  -- The authorizations give the delegations of the run, and the read gives its state.
+  rw [doneOk, ok_bind, ← readOk]
+  -- The charge of the state gas, if it runs, gives the meter of the run.
+  rw [ite_mapError_bind_of_ok meterOk]
+  -- The code of the recipient names the delegate of the run.
+  rw [codeOk, mapError_ok_bind, delegateOk]
+  cases delegate with
+  | none => rfl
+  | some address =>
+    -- The match on the delegate takes its branch.
+    dsimp only
+    -- The charge of the access, if it runs, gives the meter after the access.
+    rw [ite_mapError_bind_of_ok (chargedOk address rfl), delegateCodeOk address rfl,
+      mapError_ok_bind]
+    rfl
 
 /-- A call that starts its first frame applies its authorizations, then reads its recipient.
 
@@ -105,25 +322,12 @@ theorem prepareFirstFrame_call_eq_ok {target : Address} (htarget : message.targe
           ((read.recordAccountRead target).recordAccountRead delegate)
           { substate with accessedAddresses := done.accessed.insert delegate } done.refund
           meter') := by
-  unfold prepareFirstFrame at h
-  split at h
-  · rename_i hnone
-    cases htarget.symm.trans hnone
-  rename_i target' htarget'
-  obtain rfl : target' = target := Option.some.inj (htarget'.symm.trans htarget)
-  dsimp only at h
-  obtain ⟨done, hdone, h⟩ := bind_ok_iff.mp h
-  obtain ⟨meter, hmeter, h⟩ := ite_mapError_bind_eq_ok h
-  obtain ⟨code, hcode, h⟩ := bind_ok_iff.mp h
-  refine ⟨done, hdone, _, meter, code, rfl, hmeter, mapError_ok_iff.mp hcode, ?_⟩
-  generalize (if fork ≥ .pectra then delegatedAddress code else none) = delegate at h ⊢
-  rcases delegate with _ | delegate
-  · cases h
-    exact .inl ⟨rfl, rfl⟩
-  · dsimp only at h
-    obtain ⟨meter', hmeter', h⟩ := ite_mapError_bind_eq_ok h
-    obtain ⟨code', hcode', h⟩ := bind_ok_iff.mp h
-    cases h
-    exact .inr ⟨delegate, meter', code', rfl, hmeter', mapError_ok_iff.mp hcode', rfl⟩
+  obtain ⟨run, rfl⟩ := prepareFirstFrame_call_steps htarget h
+  refine ⟨run.done, run.doneOk, run.read, run.meter, run.code, run.readOk, run.meterOk, run.codeOk,
+    ?_⟩
+  -- The delegate of the run decides which of the two frames the call starts.
+  exact run.result_of (fun none => .inl ⟨none, rfl⟩) fun delegate named names =>
+    .inr ⟨delegate, run.charged, run.delegateCode, names, run.chargedOk delegate named,
+      run.delegateCodeOk delegate named, rfl⟩
 
 end EthLib.Execution.Transactions

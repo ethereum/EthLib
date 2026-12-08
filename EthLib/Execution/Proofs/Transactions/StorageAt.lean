@@ -90,18 +90,15 @@ theorem rel_prepareFirstFrame (refl : ∀ s, R s s) (trans : ∀ {a b c}, R a b 
     obtain ⟨-, -, -, rfl⟩ := prepareFirstFrame_create_eq_ok htarget h
     exact read _ _
   | some target =>
-    obtain ⟨done, hdone, read0, _, _, hread, -, -, hframe⟩ := prepareFirstFrame_call_eq_ok htarget h
-    have hauth : R state done.state :=
-      rel_foldlM_applyAuthorization refl trans read modify code hdone
+    obtain ⟨run, rfl⟩ := prepareFirstFrame_call_steps htarget h
+    have hauth : R state run.done.state :=
+      rel_foldlM_applyAuthorization refl trans read modify code run.doneOk
     -- After the authorizations, the first frame only records reads.
-    have base : R state read0 := by
-      rw [hread]
-      split
-      · exact trans hauth (read _ _)
-      · exact hauth
-    rcases hframe with ⟨-, rfl⟩ | ⟨_, _, _, -, -, -, rfl⟩
-    · exact trans base (read _ _)
-    · exact trans (trans base (read _ _)) (read _ _)
+    have base : R state run.read :=
+      run.read_of (trans hauth (read _ _)) hauth
+    -- The frame starts from the read of its code: of the recipient, or also of the delegate.
+    exact run.result_of (fun _ => trans base (read _ _))
+      fun _ _ _ => trans (trans base (read _ _)) (read _ _)
 
 end Rel
 
@@ -442,9 +439,9 @@ theorem transfer_prepareFirstFrame {chainId : Nat} {message : Message fork}
     obtain ⟨-, -, -, rfl⟩ := prepareFirstFrame_create_eq_ok htarget h
     exact ⟨rfl, rfl, rfl, fun _ => rfl⟩
   | some _ =>
-    obtain ⟨_, -, _, _, _, -, -, -, ⟨-, rfl⟩ | ⟨_, _, _, -, -, -, rfl⟩⟩ :=
-      prepareFirstFrame_call_eq_ok htarget h <;>
-    exact ⟨rfl, rfl, rfl, nofun⟩
+    obtain ⟨run, rfl⟩ := prepareFirstFrame_call_steps htarget h
+    -- With or without a delegate, the frame keeps the caller, the value and the transfer.
+    exact run.result_of (fun _ => ⟨rfl, rfl, rfl, nofun⟩) fun _ _ _ => ⟨rfl, rfl, rfl, nofun⟩
 
 /-! ## The message and the transaction -/
 

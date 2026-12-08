@@ -656,9 +656,9 @@ private theorem currentTarget_prepareFirstFrame {chainId : Nat} {message : Messa
     obtain ⟨-, -, -, rfl⟩ := prepareFirstFrame_create_eq_ok htarget h
     rfl
   | some _ =>
-    obtain ⟨_, -, _, _, _, -, -, -, ⟨-, rfl⟩ | ⟨_, _, _, -, -, -, rfl⟩⟩ :=
-      prepareFirstFrame_call_eq_ok htarget h <;>
-    rfl
+    obtain ⟨run, rfl⟩ := prepareFirstFrame_call_steps htarget h
+    -- With or without a delegate, the frame runs at the address of the message.
+    exact run.result_of (fun _ => rfl) fun _ _ _ => rfl
 
 /-- The output of a frame with another state is the output with that state. -/
 private theorem ofFrame_withState (evm : Evm fork Meter) (state : TransactionState)

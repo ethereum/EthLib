@@ -211,18 +211,14 @@ theorem prepareFirstFrame_sameOutside {chainId : Nat} {message : Message fork}
       fun address hs =>
         (hs.trans (State.TransactionState.sameOutside_recordAccountRead _ address)).mono
           (by simp)
-    obtain ⟨done, hdone, read0, _, _, hread, -, -, hframe⟩ := prepareFirstFrame_call_eq_ok htarget h
-    have hauth : SameOutside (auths.filterMap recoverAuthority) state done.state :=
-      sameOutside_foldlM_applyAuthorization hdone
+    obtain ⟨run, rfl⟩ := prepareFirstFrame_call_steps htarget h
+    have hauth : SameOutside (auths.filterMap recoverAuthority) state run.done.state :=
+      sameOutside_foldlM_applyAuthorization run.doneOk
     -- After the authorizations, the first frame only records reads.
-    have base : SameOutside (auths.filterMap recoverAuthority) state read0 := by
-      rw [hread]
-      split
-      · exact read _ hauth
-      · exact hauth
-    rcases hframe with ⟨-, rfl⟩ | ⟨_, _, _, -, -, -, rfl⟩
-    · exact read _ base
-    · exact read _ (read _ base)
+    have base : SameOutside (auths.filterMap recoverAuthority) state run.read :=
+      run.read_of (read _ hauth) hauth
+    -- The frame starts from the read of its code: of the recipient, or also of the delegate.
+    exact run.result_of (fun _ => read _ base) fun _ _ _ => read _ (read _ base)
 
 /-- The state after a message that fails reads as the state before it, but at the authorities.
 
@@ -581,19 +577,19 @@ theorem prepareFirstFrame_reads {chainId : Nat} {message : Message fork}
     obtain ⟨-, -, -, rfl⟩ := prepareFirstFrame_create_eq_ok htarget h
     exact ⟨sameOutside_recordAccountRead _ _, fun _ => rfl⟩
   | some target =>
-    obtain ⟨done, hdone, read0, _, _, hread, -, -, hframe⟩ := prepareFirstFrame_call_eq_ok htarget h
+    obtain ⟨run, rfl⟩ := prepareFirstFrame_call_steps htarget h
     have read : ∀ {s : State.TransactionState} (address : Address),
-        SameOutside [] done.state s → SameOutside [] done.state (s.recordAccountRead address) :=
+        SameOutside [] run.done.state s →
+          SameOutside [] run.done.state (s.recordAccountRead address) :=
       fun address hs => (hs.trans (sameOutside_recordAccountRead _ address)).mono (by simp)
-    have base : SameOutside [] done.state read0 ∧
-        ∀ codeHash, read0.getCode codeHash = done.state.getCode codeHash := by
-      rw [hread]
-      split
-      · exact ⟨sameOutside_recordAccountRead _ _, fun _ => rfl⟩
-      · exact ⟨SameOutside.refl _ _, fun _ => rfl⟩
-    rcases hframe with ⟨-, rfl⟩ | ⟨_, _, _, -, -, -, rfl⟩
-    · exact ⟨done, hdone, rfl, read _ base.1, base.2⟩
-    · exact ⟨done, hdone, rfl, read _ (read _ base.1), base.2⟩
+    -- The read of the recipient, if the call makes one, only records a read and keeps every code.
+    have base : SameOutside [] run.done.state run.read ∧
+        ∀ codeHash, run.read.getCode codeHash = run.done.state.getCode codeHash :=
+      run.read_of ⟨sameOutside_recordAccountRead _ _, fun _ => rfl⟩
+        ⟨SameOutside.refl _ _, fun _ => rfl⟩
+    -- The frame starts from the read of its code: of the recipient, or also of the delegate.
+    exact run.result_of (fun _ => ⟨run.done, run.doneOk, rfl, read _ base.1, base.2⟩)
+      fun _ _ _ => ⟨run.done, run.doneOk, rfl, read _ (read _ base.1), base.2⟩
 
 /-- The first frame of a transaction lowers no nonce. -/
 theorem nonceLe_prepareFirstFrame {chainId : Nat} {message : Message fork}
@@ -624,13 +620,12 @@ theorem createdAccounts_prepareFirstFrame {chainId : Nat} {message : Message for
     obtain ⟨-, -, -, rfl⟩ := prepareFirstFrame_create_eq_ok htarget h
     rfl
   | some target =>
-    obtain ⟨done, hdone, read0, _, _, hread, -, -, hframe⟩ := prepareFirstFrame_call_eq_ok htarget h
-    have hcreated := createdAccounts_foldlM_applyAuthorization hdone
-    have base : read0.createdAccounts = state.createdAccounts := by
-      rw [hread]
-      split <;> exact hcreated
-    rcases hframe with ⟨-, rfl⟩ | ⟨_, _, _, -, -, -, rfl⟩ <;>
-    exact base
+    obtain ⟨run, rfl⟩ := prepareFirstFrame_call_steps htarget h
+    have hcreated := createdAccounts_foldlM_applyAuthorization run.doneOk
+    -- The read of the recipient, if the call makes one, keeps the created accounts.
+    have base : run.read.createdAccounts = state.createdAccounts := run.read_of hcreated hcreated
+    -- A read keeps the created accounts, with or without a delegate.
+    exact run.result_of (fun _ => base) fun _ _ _ => base
 
 end Meter
 
