@@ -458,23 +458,22 @@ The a priori drift bounds each branch of the continuation, under its assumptions
 
 No two keys of the run may derive one legacy key at the upgrade to PQ.
 
-The withdrawal delays are ordered, and before PQ each consolidation backlog of the run to `x` fits
-the delay for unregistered validators.
+The withdrawal delays are ordered.
+
+Before PQ each consolidation backlog of the run to `x` fits the delay for unregistered validators.
 
 The committee counts of the configuration must be valid. -/
 theorem plausible_liveness_beacon_pq
     [∀ fork, LawfulSszProjection (BeaconState preset fork)]
     [∀ fork, LawfulSszType (BeaconBlockBody preset fork)]
     [NeZero preset.SYNC_COMMITTEE_SIZE.toNat] (valid : config.CommitteeCountsValid preset)
-    -- The preset meets the parameters of accountable safety, orders its caps, and meets the bounds
-    -- of the honest block.
+    -- The preset meets the parameters of accountable safety and the bounds of the honest block.
     --
-    -- Its largest effective balances are whole numbers of increments.
+    -- It orders its caps, and its largest effective balances are whole numbers of increments.
     (parameters : DirectSafety.Parameters preset) (caps : CapOrder preset)
-    (aligned : MaxEffectiveBalancesAligned preset)
+    (aligned : MaxEffectiveBalancesAligned preset) (roots : preset.RootsReachPreviousEpoch)
     (periodFits :
       preset.EPOCHS_PER_ETH1_VOTING_PERIOD.toNat * preset.SLOTS_PER_EPOCH.toNat < 2 ^ 64)
-    (roots : preset.RootsReachPreviousEpoch)
     (increment : preset.EFFECTIVE_BALANCE_INCREMENT ≠ 0)
     (scaled : preset.EFFECTIVE_BALANCE_INCREMENT.toNat * preset.BASE_REWARD_FACTOR.toNat < 2 ^ 64)
     (incrementLe : preset.EFFECTIVE_BALANCE_INCREMENT.toNat ≤ preset.largestEffectiveBalance)
@@ -590,15 +589,13 @@ theorem plausible_liveness_beacon_pq_of_share
     [∀ fork, LawfulSszProjection (BeaconState preset fork)]
     [∀ fork, LawfulSszType (BeaconBlockBody preset fork)]
     [NeZero preset.SYNC_COMMITTEE_SIZE.toNat] (valid : config.CommitteeCountsValid preset)
-    -- The preset meets the parameters of accountable safety, orders its caps, and meets the bounds
-    -- of the honest block.
+    -- The preset meets the parameters of accountable safety and the bounds of the honest block.
     --
-    -- Its largest effective balances are whole numbers of increments.
+    -- It orders its caps, and its largest effective balances are whole numbers of increments.
     (parameters : DirectSafety.Parameters preset) (caps : CapOrder preset)
-    (aligned : MaxEffectiveBalancesAligned preset)
+    (aligned : MaxEffectiveBalancesAligned preset) (roots : preset.RootsReachPreviousEpoch)
     (periodFits :
       preset.EPOCHS_PER_ETH1_VOTING_PERIOD.toNat * preset.SLOTS_PER_EPOCH.toNat < 2 ^ 64)
-    (roots : preset.RootsReachPreviousEpoch)
     (increment : preset.EFFECTIVE_BALANCE_INCREMENT ≠ 0)
     (scaled : preset.EFFECTIVE_BALANCE_INCREMENT.toNat * preset.BASE_REWARD_FACTOR.toNat < 2 ^ 64)
     (incrementLe : preset.EFFECTIVE_BALANCE_INCREMENT.toNat ≤ preset.largestEffectiveBalance)
@@ -685,7 +682,7 @@ theorem plausible_liveness_beacon_pq_of_share
       y.state.finalizedCheckpoint.epoch.toNat = (getCurrentEpoch x.state).toNat + 1 ∧
       x.state.currentJustifiedCheckpoint.epoch < y.state.finalizedCheckpoint.epoch ∧
       ∀ i ∈ honest, ¬SlashableIn (old ∪ run.votes) i :=
-  plausible_liveness_beacon_pq valid parameters caps aligned periodFits roots increment scaled
+  plausible_liveness_beacon_pq valid parameters caps aligned roots periodFits increment scaled
     incrementLe committeesPositive lookahead shared genesis pq late keys delays backlog guard active
     unslashed (fun epoch low high => margin_without_of_honestStake (capped epoch low high)
       (share epoch low high))

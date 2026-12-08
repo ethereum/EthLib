@@ -2611,6 +2611,8 @@ Not yet released.
 - In Lean on the PQ branch, `plausible_liveness_beacon_pq`, `plausible_liveness_beacon_pq_of_share` (`Consensus/Proofs/PlausibleLivenessPq.lean`) and `plausible_liveness_beacon_pq_late` (`Consensus/Proofs/PlausibleLivenessPqLate.lean`) no longer take the drift premise ([#5627](https://github.com/ethereum/EthLib/issues/5627)).
   `quorum_of_stakeMarginWith` bounds the drift through `stateDrift_le_driftWith`.
   They take instead `parameters` (`DirectSafety.Parameters`, in place of `apart` and `gloasRoots`), `aligned` (`MaxEffectiveBalancesAligned`), `delays` (`Config.WithdrawalDelaysOrdered`) and `backlog` (`Run.ConsolidationBacklogsBounded` of the run to `x`).
+  `DirectSafety.Parameters` asks for a buffer of block roots of four epochs, where `gloasRoots` asked for two, and for at least one slot an epoch.
+  The preset premises come in the order of `plausible_liveness_beacon`: `parameters caps aligned roots periodFits`.
 
 - In Lean on the PQ branch, the a priori drift bound and the quorum it keeps hold for a window at PQ ([#5627](https://github.com/ethereum/EthLib/issues/5627)).
   `stateDrift_le_driftWith`, `stateDrift_le_forkDrift`, `derivedDrift_le_driftWith`, `derivedDrift_le_forkDrift` (`Consensus/Proofs/DirectSafety/AprioriFork.lean`), `quorum_of_stakeMarginWith` and `quorum_of_forkStakeMargin` (`Consensus/Proofs/StakeMovement.lean`) take, in place of `beforePq`, that the branch does not cross into PQ (`within`), that no two keys of the run to `x` derive one legacy key (`keys`), and, from PQ at `x`, `Config.WithdrawalDelaysOrdered` (`delays`) and `Run.ConsolidationBacklogsBounded` (`backlog`).

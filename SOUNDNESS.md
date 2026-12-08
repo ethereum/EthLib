@@ -6572,7 +6572,9 @@ Its hypotheses differ from those of `plausible_liveness_beacon` in these points.
   No theorem derives it: a consolidation queue that is long enough at the upgrade breaks it.
 - The guard of the a priori drift with the churns of Gloas holds at `x` through `e + 2`.
 The drift of each honest run from `x` up to `e + 2` is derived: `quorum_of_stakeMarginWith` bounds it by the a priori drift with the churns of Gloas, through `stateDrift_le_driftWith`, under the assumptions above and the registry bound of `PqContinuationConditions`.
-`plausible_liveness_beacon_pq_of_quorum` states the same result with the step that carries two thirds as a premise, at the states at the end of an epoch only, in place of the drift assumptions, the guard and the key assumption; its margin takes any extra term in place of the stake margin, without the order of the caps.
+`plausible_liveness_beacon_pq_of_quorum` states the same result with the step that carries two thirds as a premise, at the states at the end of an epoch only, in place of the drift assumptions (the key assumption, the ordered delays, the backlogs before PQ), the guard and the stake margin.
+Its margin takes any extra term in place of the stake margin.
+It takes neither the order of the caps, nor the parameters of accountable safety (it takes `apart` and `gloasRoots` instead), nor the aligned largest balances.
 With a delay of two slots, the third-last slot of each tested epoch is covered only by a proposal at its last slot, so the last proposer of both epochs must be honest, as before PQ.
 The premises left on the drift side are the key assumption, the ordered delays, the backlogs before PQ, the guard, the registry bound of the continuation, and the conditions on the preset that `plausible_liveness_beacon` also takes; the honest share enters through the margin.
 
@@ -6606,8 +6608,7 @@ Its hypotheses differ from those of `plausible_liveness_beacon_pq` in these poin
 - Each state of the continuation meets `PqLateContinuationConditions` for a selector `late`, whose slots are all in epochs after `e`.
 - Each of the last `MIN_ATTESTATION_INCLUSION_DELAY_PQ` slots of `e + 1` to `e + 3` is one that `late` takes, with a proposal at least that delay after it, in the next epoch and within the gap.
   The other slots of `e + 1` to `e + 4` are covered as before.
-- The drift of each honest run from `x` with recent votes up to `e + 4` is bounded by the a priori drift with the churns of Gloas, read at `e + 3`, as for `plausible_liveness_beacon_pq`.
-  The endpoint takes the same drift assumptions: no collision of legacy keys, ordered withdrawal delays, and consolidation backlogs before PQ that fit.
+- The drift of each honest run from `x` with recent votes is bounded up to `e + 4`, by the a priori drift read at `e + 3`; the drift assumptions are those of `plausible_liveness_beacon_pq`.
 The previous-epoch room and committee sizes that `exists_epochContinuationPqLate` asks for come from the end of the epoch before, by `previousCommittees_of_chainSteps`; they are not premises of the endpoint.
 In `e + 1` no slot of `e` is late, so they hold there without a premise.
 `Run.HonestRecent.vote_fresh`, `Run.HonestRecent.vote_eq` and `Run.HonestRecent.source_le` show that the new votes make no honest validator slashable, and `Run.HonestRecent.slashed_of_slashed` that the run slashes no validator.
