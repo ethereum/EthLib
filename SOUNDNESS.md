@@ -6530,14 +6530,15 @@ Its hypotheses differ from those of `plausible_liveness_beacon` in these points.
 - Every slot of `e + 1` and `e + 2` but the last `MIN_ATTESTATION_INCLUSION_DELAY_PQ` has a proposal at least that delay after it, in its epoch and within the gap.
 - For `e + 1` and `e + 2`, three times the honest stake outside any set of at most the missed slots' share of the active validators, plus one each, covers twice the active stake plus the stake margin at `x`, with the churns of Gloas.
   `plausible_liveness_beacon_pq_of_share` derives that from a cap on the active balances and room in the honest stake for those validators at the cap.
-  With all balances equal to the cap and the margin set aside, that room is the honest share threshold `35 / 48` on mainnet and `11 / 12` on minimal (`enough_of_honestShare`).
+  With equal balances at the cap, the same active set over the window and the margin set aside, that room is the honest share threshold, plus two validators for the rounding: `35 / 48` on mainnet and `11 / 12` on minimal (`enough_of_honestShare`).
   With unequal balances the cap is the largest balance, so the room grows with it.
 - Assume that no two keys of the run derive one legacy key at the upgrade to PQ (`LegacyKeyCollision`); such a pair would be a collision of Keccak-256.
 - The guard of the a priori drift with the churns of Gloas holds at `x` through `e + 2`.
 - The drift bound: the drift of each honest run from `x` up to `e + 2` is at most the a priori drift with the churns of Gloas.
   This premise is discharged only before PQ, by `stateDrift_le_driftWith`, until the DirectSafety PQ work lands.
   From PQ it is an assumption.
-`plausible_liveness_beacon_pq_of_quorum` states the same result with the step that carries two thirds as a premise, in place of the drift bound, the guard and the key assumption.
+`plausible_liveness_beacon_pq_of_quorum` states the same result with the step that carries two thirds as a premise, in place of the drift bound, the guard and the key assumption; its margin takes any extra term in place of the stake margin, without the order of the caps.
+With a delay of two slots, the third-last slot of each tested epoch is covered only by a proposal at its last slot, so the last proposer of both epochs must be honest, as before PQ.
 The parameters of accountable safety are not hypotheses: the drift premise replaces the bound that they give before PQ.
 
 `processJustificationAndFinalization_slackJustifiedCheckpoints` (`Consensus/Proofs/Transition/FfgSlack.lean`) turns one step into a slack link of the model.

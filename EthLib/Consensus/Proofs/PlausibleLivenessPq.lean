@@ -438,7 +438,9 @@ The blocks carry votes of the current epoch only, so each epoch misses its last 
 
 Those are the last `MIN_ATTESTATION_INCLUSION_DELAY_PQ` slots.
 
-The honest stake without the committees of those slots must cover two thirds and the margin.
+The honest stake without any small set must cover two thirds and the margin.
+
+The set holds at most the missed slots' share of the active validators, plus one each.
 
 The drift of each branch of the continuation is a premise: no theorem bounds it at PQ yet.
 
@@ -561,7 +563,9 @@ The active validators of `e + 1` and `e + 2` at `x` have balances at most a cap.
 
 The honest stake covers two thirds, the margin, and the committees of the missed slots at the cap.
 
-With all balances equal to the cap and the margin set aside, that is the honest share threshold.
+Take equal balances at the cap, the same active set over the window, and the margin set aside.
+
+Then that room is the honest share threshold, plus two validators for the rounding.
 
 It is `35 / 48` on mainnet and `11 / 12` on minimal (`enough_of_honestShare`). -/
 theorem plausible_liveness_beacon_pq_of_share
