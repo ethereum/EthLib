@@ -2729,7 +2729,7 @@ Not yet released.
   `RunConditions` keeps `members` and the sync part of `loadRoom` unguarded, since one run can start before PQ.
   Migration: pass `members` and `syncRoom` as functions of `fork < .pq`.
 
-- In Lean on the PQ branch, `Run.not_legacyKeyCollision_of_pq` (new, `Consensus/Proofs/DirectSafety/Settled.lean`) discharges a premise on legacy keys that is guarded from PQ ([#5627](https://github.com/ethereum/EthLib/issues/5627)).
+- In Lean on the PQ branch, `Run.not_legacyKeyCollision_of_pq_le` (new, `Consensus/Proofs/DirectSafety/Settled.lean`) discharges a premise on legacy keys that is guarded from PQ ([#5627](https://github.com/ethereum/EthLib/issues/5627)).
   The a priori anchor theorems use it; their statements do not change.
 
 - In Lean on the PQ branch, the upgrade to PQ succeeds under bounds and the end of the draws of its first window ([#5627](https://github.com/ethereum/EthLib/issues/5627)).
