@@ -216,7 +216,6 @@ theorem le_pinReserve (h : Setting config checks g split fin pulled anc counted 
     highC
     endEpochC replayedC).1
   have u2 := Internal.budget_csUnits (config := config) (events := events) (eventsF := eventsF) h
-      electra
     fromFin
     tailC highC endEpochC replayedC
   have l1 :=
@@ -276,7 +275,7 @@ theorem le_pinReserve (h : Setting config checks g split fin pulled anc counted 
   simp only [Internal.whistleActiveRow] at b14
   have b19 := Internal.budget_joinRise (config := config) h
   have b20 := Internal.newlySlashed_active_split (config := config) h
-  have b21 := Internal.budget_capSlots (config := config) h electra
+  have b21 := Internal.budget_capSlots (config := config) h
   have w4 : 0 ≤ ∑ v ∈ (Internal.stayingKeys pulled counted V),
       (Internal.whistC tailC highC v.toNat : ℤ) :=
     nn _ _

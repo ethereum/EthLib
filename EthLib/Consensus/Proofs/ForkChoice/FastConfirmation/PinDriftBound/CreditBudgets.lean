@@ -8,6 +8,7 @@ import Mathlib.Data.Nat.ModEq
 import EthLib.Consensus.Proofs.DirectSafety.Apriori.BlockFold
 import Mathlib.Algebra.Order.Floor.Div
 public import EthLib.Consensus.Proofs.ForkChoice.FastConfirmation.PinDriftBound.BalanceBounds
+public import EthLib.Consensus.Proofs.Accessors.DrawBounds
 
 @[expose] public section
 
@@ -4307,13 +4308,34 @@ def activeNewlySlashed (config : Config) (pulled anc fin counted split : BeaconS
       ¬ PinTerms.exitedSlashable anc pulled v.toNat = true) ∧
     isActiveAt counted (getCurrentEpoch counted) v.toNat = true
 
+/-- The largest cap of a fork is at most that of a later fork. -/
+theorem drawCap_le_of_le {f1 f2 : Fork} (later : f1 ≤ f2) (caps : CapOrder preset) :
+    drawCap preset f1 ≤ drawCap preset f2 := by
+  unfold drawCap
+  by_cases e1 : .pectra ≤ f1
+  · simp only [e1, ↓reduceIte, show .pectra ≤ f2 from Nat.le_trans e1 later, le_refl]
+  by_cases e2 : .pectra ≤ f2
+  · simp only [e1, e2, ↓reduceIte]
+    exact UInt64.le_iff_toNat_le.mp (UInt64.le_trans caps.activation caps.compounding)
+  · simp [e1, e2]
+
+/-- On a state reached from genesis, an effective balance is at most the largest cap of its fork. -/
+theorem effectiveAt_le_drawCap {g0 x : ForkedBeaconState preset} (shared : Run config checks g0 x)
+    (genesis : Genesis (config := config) (checks := checks) g0) (caps : CapOrder preset)
+    (i : ℕ) :
+    effectiveAt x i ≤ drawCap preset x.fork := by
+  unfold drawCap
+  split_ifs with electra
+  · exact effectiveAt_le_capMax shared genesis caps i
+  · exact effectiveAt_le_cap_pre shared genesis caps electra i
+
 /-- The share of the cap budget for joined keys outside R's registry.
 
-At a high gain rate each takes the largest cap. -/
+At a high gain rate each takes the largest cap of the fork. -/
 def capUse (config : Config) (pulled anc fin counted : BeaconState preset fork) : ℕ :=
   if (pinTerms config pulled anc fin).gainHigh = true then
     ((joinedKeys pulled counted).filter fun v => pulled.validators.data.size ≤ v.toNat).card *
-      preset.MAX_EFFECTIVE_BALANCE_ELECTRA.toNat
+      drawCap preset fork
   else 0
 
 end Internal

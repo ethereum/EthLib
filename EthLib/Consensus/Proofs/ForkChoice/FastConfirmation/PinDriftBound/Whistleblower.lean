@@ -206,7 +206,7 @@ private def whistleRead (t : PinTerms preset) (pulled anc counted : BeaconState 
 
 The key is active at C.
 
-At a high gain rate it is the largest cap.
+At a high gain rate it is the largest cap of the fork.
 
 Otherwise it is the key's credits, their gains over the window, and a band. -/
 private def createdCeil (t : PinTerms preset) {x y : ForkedBeaconState preset}
@@ -215,7 +215,7 @@ private def createdCeil (t : PinTerms preset) {x y : ForkedBeaconState preset}
   let credits := Internal.credC tail high i + Internal.whistC tail high i + Internal.syncCr eventsC
     i
   let rate := t.perIncrement * (PARTICIPATION_FLAG_WEIGHTS.map (·.toNat)).sum
-  if t.gainHigh = true then preset.MAX_EFFECTIVE_BALANCE_ELECTRA.toNat
+  if t.gainHigh = true then drawCap preset y.fork
   else
     credits + t.depth * (11 * credits / (10 * preset.EFFECTIVE_BALANCE_INCREMENT.toNat) * rate /
       WEIGHT_DENOMINATOR.toNat) + t.depth * (rate / WEIGHT_DENOMINATOR.toNat + 2) +
@@ -577,8 +577,10 @@ private theorem created_active (h : Setting config checks g split fin pulled anc
     DirectSafety.Apriori.Internal.Run.contains_step_facts member h.early
   by_cases high : (pinTerms config pulled anc fin).gainHigh = true
   · simp only [createdCeil, high, ↓reduceIte]
-    exact Internal.effectiveAt_le_capMax ((shared.append fromFin).append pre') h.genesis h.caps
-      i
+    have aFork : a.fork ≤ fork :=
+      Nat.le_trans step.chainStep.fork_le (fork_le_of_chainSteps post'.chainSteps)
+    exact (Internal.effectiveAt_le_drawCap ((shared.append fromFin).append pre') h.genesis h.caps
+      i).trans (Internal.drawCap_le_of_le aFork h.caps)
   have lowGain : (pinTerms config pulled anc fin).gainHigh = false := by simpa using high
   -- the key as a validator index
   obtain ⟨w, found, -⟩ := isActiveAt_eq_true_iff.mp active
@@ -2346,8 +2348,7 @@ private theorem createdSlashed_key_round
         33 * Internal.consAmt eventsC i + 30 * (Q * Internal.whistC tailC highC i) +
         10 * (Q * Internal.bandC tailC highC i) + 10 * (Q * Internal.bandX fin highC i) +
         10 * (Q * (if isActiveAt counted (getCurrentEpoch counted) i = true then
-          (if (pinTerms config pulled anc fin).gainHigh = true then
-            preset.MAX_EFFECTIVE_BALANCE_ELECTRA.toNat
+          (if (pinTerms config pulled anc fin).gainHigh = true then drawCap preset fork
           else (pinTerms config pulled anc fin).unitGain) else 0)) := by
   obtain ⟨fromFin⟩ := h.fromFin
   have quotient : 30 ≤ Q := hQ ▸ h.facts.whistleblower fork
@@ -2408,8 +2409,10 @@ private theorem createdSlashed_key_round
     rw [e]
     by_cases high : (pinTerms config pulled anc fin).gainHigh = true
     · rw [ite_eq_left high]
-      have pM := Nat.mul_le_mul_right preset.MAX_EFFECTIVE_BALANCE_ELECTRA.toNat
-        (show 3 ≤ Q by omega)
+      have ceilHigh : createdCeil (pinTerms config pulled anc fin) tailC highC eventsC v.toNat =
+          drawCap preset fork := by
+        simp only [createdCeil, high, ↓reduceIte]
+      have pM := Nat.mul_le_mul_right (drawCap preset fork) (show 3 ≤ Q by omega)
       omega
     · rw [ite_eq_right high]
       have lowGain : (pinTerms config pulled anc fin).gainHigh = false := by simpa using high
@@ -2534,8 +2537,7 @@ private theorem whistle_slack_createdSlashed
         -- Its unit, or its largest cap at a high rate, is paid for each active key.
         ((createdSlashed counted split).filter fun v => isActiveAt counted (getCurrentEpoch counted)
           v.toNat =
-          true).card * (if (pinTerms config pulled anc fin).gainHigh = true then
-              preset.MAX_EFFECTIVE_BALANCE_ELECTRA.toNat
+          true).card * (if (pinTerms config pulled anc fin).gainHigh = true then drawCap preset fork
             else (pinTerms config pulled anc fin).unitGain) := by
   -- The credits of a slashed created key are its proposer credits.
   --
@@ -2569,13 +2571,11 @@ private theorem whistle_slack_createdSlashed
   have units : ∑ i ∈ ((Internal.slashedOnC split counted).filter
       (fun i => ¬ i < split.validators.data.size)).filter
         (fun i => isActiveAt counted (getCurrentEpoch counted) i = true),
-        (if (pinTerms config pulled anc fin).gainHigh = true then
-          preset.MAX_EFFECTIVE_BALANCE_ELECTRA.toNat
+        (if (pinTerms config pulled anc fin).gainHigh = true then drawCap preset fork
         else (pinTerms config pulled anc fin).unitGain) =
       ((createdSlashed counted split).filter fun v => isActiveAt counted (getCurrentEpoch counted)
         v.toNat =
-        true).card * (if (pinTerms config pulled anc fin).gainHigh = true then
-          preset.MAX_EFFECTIVE_BALANCE_ELECTRA.toNat
+        true).card * (if (pinTerms config pulled anc fin).gainHigh = true then drawCap preset fork
         else (pinTerms config pulled anc fin).unitGain) := by
     rw [Finset.sum_const, smul_eq_mul, cap]
   rw [units] at rounds
@@ -3590,8 +3590,7 @@ theorem budget_whistle_of (h : Setting config checks g split fin pulled anc coun
         (((createdSlashed counted split).filter fun v => isActiveAt counted (getCurrentEpoch
             counted)
           v.toNat =
-          true).card * (if (pinTerms config pulled anc fin).gainHigh = true then
-              preset.MAX_EFFECTIVE_BALANCE_ELECTRA.toNat
+          true).card * (if (pinTerms config pulled anc fin).gainHigh = true then drawCap preset fork
             else (pinTerms config pulled anc fin).unitGain) : ℕ) := by
   classical
   have quotient := h.facts.whistleblower fork
