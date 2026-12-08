@@ -278,7 +278,7 @@ theorem Run.passDebit_le {x y : ForkedBeaconState preset} (tail : Run config che
     {events : List (BalanceEvent preset)} (replayed : tail.balanceEvents high = .ok events) :
     (events.map (penaltyDebit v)).sum ≤
       ((getCurrentEpoch y.state).toNat - (getCurrentEpoch x.state).toNat) * pen := by
-  have total := run_cuts_le high tail early
+  have total := run_cuts_le_any_fork high tail
     (fun z => (∃ total perIncrement, getTotalActiveBalance z.state = .ok total ∧
         getBaseRewardPerIncrement preset total = .ok perIncrement) →
       PinDrift.Internal.passPenaltyRate config z v ≤ pen)

@@ -1802,7 +1802,7 @@ theorem debits_le_top (h : Setting config checks g split fin pulled anc counted 
       rw [Internal.partials_zero_of_pre (toFin.append fromFin) tail h.genesis electra high
         endEpoch replayed v]
       simp [PinTerms.dueAmount, electra]
-    obtain ⟨_, replayedF⟩ := fromFin.balanceEvents_ok h.early high
+    obtain ⟨_, replayedF⟩ := fromFin.balanceEvents_ok_any_fork high
     have whole := Apriori.Internal.balanceEvents_append fromFin tail high replayedF replayed
     have net := Internal.Run.partialDebit_net (fromFin.append tail) electra h.early high
       ((getCurrentEpoch pulled).toNat + 1) (Nat.le_succ _) (Internal.window_short h) v whole
@@ -1851,8 +1851,8 @@ private theorem prefix_ceiling (h : Setting config checks g split fin pulled anc
         ((eventsF.map (Internal.syncDebit v.toNat)).sum + (events.map (Internal.syncDebit
           v.toNat)).sum + W) := by
   have whole := Apriori.Internal.balanceEvents_append fromFin tail high replayedF replayed
-  obtain ⟨e1, ok1⟩ := r1.balanceEvents_ok h.early high
-  obtain ⟨e2, ok2⟩ := r2.balanceEvents_ok h.early high
+  obtain ⟨e1, ok1⟩ := r1.balanceEvents_ok_any_fork high
+  obtain ⟨e2, ok2⟩ := r2.balanceEvents_ok_any_fork high
   have app := Apriori.Internal.balanceEvents_append r1 r2 high ok1 ok2
   rw [cut, whole] at app
   have eq : eventsF ++ events = e1 ++ e2 := Except.ok.inj app
