@@ -101,28 +101,6 @@ theorem popSalt_eq_ok {create2 : Bool} {evm after : Evm fork Meter} {salt : Opti
     obtain ⟨hst, hmem, -⟩ := popWord_eq_ok hp
     exact ⟨⟨word, rfl, hst⟩, popWord_sameContext hp, hmem⟩
 
-/-- A creation after payment, with any handler, succeeds only in a frame that is not static.
-
-From Shanghai, its init code must also fit the limit.
-
-It then gives the result of the launch that follows those two checks. -/
-theorem genericCreateUsing_eq_ok {α : Type}
-    {finish : StepResult fork Meter → Option (Address × Nat) → α} {evm : Evm fork Meter}
-    {value : U256} {initCode : ByteArray} {salt : Option U256} {r : α}
-    (h : genericCreateUsing finish evm value initCode salt = .ok r) :
-    (fork ≥ .shapella → initCode.size ≤ maxInitCodeSize fork) ∧
-      evm.message.isStatic = false ∧
-      launchCreateUsing finish evm value initCode salt = .ok r := by
-  unfold genericCreateUsing at h
-  split at h
-  · cases h
-  split at h
-  · cases h
-  rename_i hlim hstatic
-  refine ⟨fun hs => Nat.not_lt.mp fun hlt => hlim ⟨hs, hlt⟩, ?_, h⟩
-  revert hstatic
-  cases evm.message.isStatic <;> simp
-
 /-- A creation after payment succeeds only in a frame that is not static.
 
 From Shanghai, its init code must also fit the limit.
@@ -156,15 +134,8 @@ theorem createStepUsing_eq_ok {α : Type}
         (memoryReadBytes paid.memory start.toNat size.toNat).size ≤ maxInitCodeSize fork) ∧
       launchCreateUsing finish paid value (memoryReadBytes paid.memory start.toNat size.toNat)
         (if create2 then some salt else none) = .ok r := by
-  unfold createStepUsing at h
-  by_cases hs : fork ≥ .glamsterdam ∧ evm.message.isStatic = true
-  · simp [hs, bind, Except.bind, throw, throwThe, MonadExceptOf.throw] at h
-  rw [ite_eq_right_of_eq_false _ _ (eq_false hs)] at h
-  obtain ⟨⟨value, e1⟩, h1, h⟩ := Base.bind_ok_iff.mp h
-  obtain ⟨⟨start, e2⟩, h2, h⟩ := Base.bind_ok_iff.mp h
-  obtain ⟨⟨size, e3⟩, h3, h⟩ := Base.bind_ok_iff.mp h
-  obtain ⟨⟨salt, e4⟩, h4, h⟩ := Base.bind_ok_iff.mp h
-  obtain ⟨paid, h5, h⟩ := Base.bind_ok_iff.mp h
+  obtain ⟨value, start, size, salt, e1, e2, e3, e4, paid, _, h1, h2, h3, h4, h5, h⟩ :=
+    createStepUsing_steps h
   obtain ⟨⟨word, hsalt, s4⟩, sc4, m4⟩ := popSalt_eq_ok h4
   obtain ⟨hlim, hstatic, hlaunch⟩ := genericCreateUsing_eq_ok h
   obtain ⟨s1, m1, -⟩ := popWord_eq_ok h1

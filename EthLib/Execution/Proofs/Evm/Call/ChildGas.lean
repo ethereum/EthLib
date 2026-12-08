@@ -255,16 +255,7 @@ private theorem createStep_child_gas (hfork : .berlin ≤ fork) {create2 : Bool}
     (h : createStep create2 evm = .ok (.child caller message resume)) :
     100 ≤ GasMeter.gasHeld evm.gas ∧
       message.gas ≤ maxMessageCallGas (GasMeter.gasHeld evm.gas - 100) := by
-  unfold createStep createStepUsing at h
-  by_cases hs : fork ≥ .glamsterdam ∧ evm.message.isStatic = true
-  · simp only [hs, and_self, ↓reduceIte] at h
-    cases h
-  simp only [hs, ↓reduceIte] at h
-  obtain ⟨⟨_, e1⟩, h1, h⟩ := Base.bind_ok_iff.mp h
-  obtain ⟨⟨_, e2⟩, h2, h⟩ := Base.bind_ok_iff.mp h
-  obtain ⟨⟨_, e3⟩, h3, h⟩ := Base.bind_ok_iff.mp h
-  obtain ⟨⟨_, e4⟩, h4, h⟩ := Base.bind_ok_iff.mp h
-  obtain ⟨e5, h5, h⟩ := Base.bind_ok_iff.mp h
+  obtain ⟨_, _, _, _, _, _, _, _, e5, _, h1, h2, h3, h4, h5, h⟩ := createStepUsing_steps h
   have paid := (((((popWord_pays h1).trans (popWord_pays h2)).trans (popWord_pays h3)).trans
     (popSalt_pays h4)).trans (chargeGasAndMemory_pays h5)).mono (m := createBaseCost fork)
     (by omega)
@@ -273,11 +264,7 @@ private theorem createStep_child_gas (hfork : .berlin ≤ fork) {create2 : Bool}
     dsimp only [gasSchedule]
     repeat' split
     all_goals decide
-  unfold genericCreateUsing at h
-  split at h
-  · cases h
-  split at h
-  · cases h
+  replace h := (genericCreateUsing_eq_ok h).2.2
   unfold launchCreateUsing at h
   dsimp only at h
   have start : Pays (createBaseCost fork) evm

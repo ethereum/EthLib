@@ -370,16 +370,7 @@ private theorem createStep_paysSlots {create2 : Bool} {evm : Evm fork StateGasMe
     (hcode : HasNonceOrCode evm.state evm.message.currentTarget)
     (h : createStep create2 evm = .ok result) :
     StepResult.Keeps PaysSlots (ChildRel MessagePays) evm result := by
-  unfold createStep createStepUsing at h
-  by_cases hs : fork ≥ .glamsterdam ∧ evm.message.isStatic = true
-  · simp only [hs, and_self, ↓reduceIte] at h
-    cases h
-  simp only [hs, ↓reduceIte] at h
-  obtain ⟨⟨_, e1⟩, h1, h⟩ := Base.bind_ok_iff.mp h
-  obtain ⟨⟨_, e2⟩, h2, h⟩ := Base.bind_ok_iff.mp h
-  obtain ⟨⟨_, e3⟩, h3, h⟩ := Base.bind_ok_iff.mp h
-  obtain ⟨⟨salt, e4⟩, h4, h⟩ := Base.bind_ok_iff.mp h
-  obtain ⟨e5, h5, h⟩ := Base.bind_ok_iff.mp h
+  obtain ⟨_, _, _, _, _, _, e3, e4, e5, _, h1, h2, h3, h4, h5, h⟩ := createStepUsing_steps h
   -- The pop of the salt keeps the surplus and the context.
   have m4 : SurplusKept e3 e4 ∧ SameContext e3 e4 := by
     unfold popSalt at h4
@@ -397,12 +388,7 @@ private theorem createStep_paysSlots {create2 : Bool} {evm : Evm fork StateGasMe
   have hcode5 : HasNonceOrCode e5.state e5.message.currentTarget := by
     rw [c5.state, c5.message]
     exact hcode
-  unfold genericCreateUsing at h
-  split at h
-  · cases h
-  split at h
-  · cases h
-  exact launchCreate_paysSlots running k5 hcode5 h
+  exact launchCreate_paysSlots running k5 hcode5 (genericCreateUsing_eq_ok h).2.2
 
 /-- From Glamsterdam, each call and creation pays for its slots, given what its messages pay.
 

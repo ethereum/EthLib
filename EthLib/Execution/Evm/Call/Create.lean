@@ -391,18 +391,35 @@ theorem launchCreate_decreases [LawfulGasMeter Meter] {before evm : Evm fork Met
       rw [measure_exceptionalHalt]
       simp [measure, running]
 
+/-- A creation after payment, with any handler, succeeds only in a frame that is not static.
+
+From Shanghai, its init code must also fit the limit.
+
+It then gives the result of the launch that follows those two checks. -/
+theorem genericCreateUsing_eq_ok {α : Type}
+    {finish : StepResult fork Meter → Option (Address × Nat) → α} {evm : Evm fork Meter}
+    {value : U256} {initCode : ByteArray} {salt : Option U256} {r : α}
+    (h : genericCreateUsing finish evm value initCode salt = .ok r) :
+    (fork ≥ .shapella → initCode.size ≤ maxInitCodeSize fork) ∧
+      evm.message.isStatic = false ∧
+      launchCreateUsing finish evm value initCode salt = .ok r := by
+  unfold genericCreateUsing at h
+  split at h
+  · cases h
+  split at h
+  · cases h
+  rename_i hlim hstatic
+  refine ⟨fun hs => Nat.not_lt.mp fun hlt => hlim ⟨hs, hlt⟩, ?_, h⟩
+  revert hstatic
+  cases evm.message.isStatic <;> simp
+
 /-- A creation that paid at least 1 gas lowers the measure. -/
 theorem genericCreate_decreases [LawfulGasMeter Meter] {before evm : Evm fork Meter}
     {cost : Nat} {value : U256} {initCode : ByteArray} {salt : Option U256}
     {result : StepResult fork Meter} (paid : Pays cost before evm) (pos : 0 < cost)
     (running : before.running = true)
     (h : genericCreate evm value initCode salt = .ok result) : result.Decreases before := by
-  unfold genericCreate genericCreateUsing at h
-  split at h
-  · cases h
-  · split at h
-    · cases h
-    · exact launchCreate_decreases paid pos running h
+  exact launchCreate_decreases paid pos running (genericCreateUsing_eq_ok h).2.2
 
 /-- The pop of the salt pays nothing. -/
 theorem popSalt_pays {create2 : Bool} {evm after : Evm fork Meter} {salt : Option U256}
@@ -415,20 +432,36 @@ theorem popSalt_pays {create2 : Bool} {evm after : Evm fork Meter} {salt : Optio
   · cases h
     exact .of_eq rfl rfl
 
+/-- A successful step of CREATE or CREATE2 pops its operands, charges and runs the paid creation.
+
+It pops the value, the start and the size, and the salt of CREATE2 only.
+
+It charges at least the base price of a creation and extends memory if needed. -/
+theorem createStepUsing_steps {α : Type}
+    {finish : StepResult fork Meter → Option (Address × Nat) → α} {create2 : Bool}
+    {evm : Evm fork Meter} {r : α} (h : createStepUsing finish create2 evm = .ok r) :
+    ∃ value start size salt e1 e2 e3 e4 paid extra,
+      popWord evm = .ok (value, e1) ∧ popWord e1 = .ok (start, e2) ∧
+      popWord e2 = .ok (size, e3) ∧ popSalt create2 e3 = .ok (salt, e4) ∧
+      chargeGasAndMemory e4 (createBaseCost fork + extra) [(start, size)] = .ok paid ∧
+      genericCreateUsing finish paid value (memoryReadBytes paid.memory start.toNat size.toNat)
+        salt = .ok r := by
+  unfold createStepUsing at h
+  by_cases hs : fork ≥ .glamsterdam ∧ evm.message.isStatic = true
+  · simp [hs, bind, Except.bind, throw, throwThe, MonadExceptOf.throw] at h
+  rw [ite_eq_right_of_eq_false _ _ (eq_false hs)] at h
+  obtain ⟨⟨value, e1⟩, h1, h⟩ := Base.bind_ok_iff.mp h
+  obtain ⟨⟨start, e2⟩, h2, h⟩ := Base.bind_ok_iff.mp h
+  obtain ⟨⟨size, e3⟩, h3, h⟩ := Base.bind_ok_iff.mp h
+  obtain ⟨⟨salt, e4⟩, h4, h⟩ := Base.bind_ok_iff.mp h
+  obtain ⟨paid, h5, h⟩ := Base.bind_ok_iff.mp h
+  exact ⟨_, _, _, _, _, _, _, _, _, _, h1, h2, h3, h4, by simpa only [Nat.add_assoc] using h5, h⟩
+
 /-- Each creation lowers the measure of a running frame. -/
 theorem createStep_decreases [LawfulGasMeter Meter] {create2 : Bool} {evm : Evm fork Meter}
     {result : StepResult fork Meter} (running : evm.running = true)
     (h : createStep create2 evm = .ok result) : result.Decreases evm := by
-  unfold createStep createStepUsing at h
-  by_cases hs : fork ≥ .glamsterdam ∧ evm.message.isStatic = true
-  · simp only [hs, and_self, ↓reduceIte] at h
-    cases h
-  simp only [hs, ↓reduceIte] at h
-  obtain ⟨⟨_, e1⟩, h1, h⟩ := Base.bind_ok_iff.mp h
-  obtain ⟨⟨_, e2⟩, h2, h⟩ := Base.bind_ok_iff.mp h
-  obtain ⟨⟨_, e3⟩, h3, h⟩ := Base.bind_ok_iff.mp h
-  obtain ⟨⟨_, e4⟩, h4, h⟩ := Base.bind_ok_iff.mp h
-  obtain ⟨e5, h5, h⟩ := Base.bind_ok_iff.mp h
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, h1, h2, h3, h4, h5, h⟩ := createStepUsing_steps h
   have paid := ((((popWord_pays h1).trans (popWord_pays h2)).trans (popWord_pays h3)).trans
     (popSalt_pays h4)).trans (chargeGasAndMemory_pays h5)
   refine genericCreate_decreases paid ?_ running h

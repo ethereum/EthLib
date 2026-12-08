@@ -9,6 +9,16 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, `Evm.createStepUsing_steps` (new, `Execution/Evm/Call/Create.lean`) states that a successful step of CREATE or CREATE2, with any handler, pops its operands, charges and runs the paid creation (part of [#3635](https://github.com/ethereum/EthLib/issues/3635)).
+  It charges at least the base price of a creation and extends memory if needed.
+  `Evm.genericCreateUsing_eq_ok` moves from `Execution/Proofs/Evm/Call/Create.lean` to `Execution/Evm/Call/Create.lean`, with an unchanged full name and statement, since the library proof `Evm.genericCreate_decreases` reads it.
+  `Evm.createStep_decreases` (`Execution/Evm/Call/Create.lean`) reads the new lemma in place of unfolding the step.
+  `Evm.createStepUsing_eq_ok` (`Execution/Proofs/Evm/Call/Create.lean`), `Evm.MeterRules.createStep_keeps` (`Execution/Proofs/Evm/Call/MeterSteps.lean`), `Evm.createStep_covers` (`Execution/Proofs/Evm/OpTables/Covers.lean`) and `Evm.createStep_follows` (`Execution/Proofs/Evm/OpTables/Messages.lean`) read it in the same way.
+  Five private proofs in `Execution/Proofs/Evm/Call/` (`ChildGas`, `Halts`, `LogsPaid`, `NoninterferenceRun`, `SlotSurplusCalls`) read it too.
+  Six of the ten proofs that unfolded the step split `genericCreateUsing` by hand, and now read the moved lemma in place of that split.
+  They are `Evm.MeterRules.createStep_keeps`, `Evm.createStep_follows` and the private proofs of `ChildGas`, `Halts`, `LogsPaid` and `SlotSurplusCalls`.
+  The statements of the theorems that contain them do not change.
+
 - In Lean, `isActiveAt_of_getPendingAttestingIndices` (`Consensus/Proofs/Transition/Totality/FlagsActive.lean`) is now public, with an unchanged statement (part of [#2056](https://github.com/ethereum/EthLib/issues/2056)).
   It states that each signer of a pending attestation is active at the epoch of its slot.
   `PendingWellFormed.signer_active` reads it in place of a private copy of the same fact, which is removed.
@@ -3069,7 +3079,7 @@ Not yet released.
   It also states that the address has code or a nonce.
   `stepWithCharges_collision` (`Execution/Proofs/Evm/Interpreter.lean`) states that a step that gives a collision ran CREATE or CREATE2.
   `skippedCreateFrame_of_collision` (`Execution/Proofs/Rpc/CallTracer.lean`) states the whole frame, with that address.
-  `createStepUsing_eq_ok` and `genericCreateUsing_eq_ok` (`Execution/Proofs/Evm/Call/Create.lean`) state `createStep_eq_ok` and `genericCreate_eq_ok` for any handler.
+  `createStepUsing_eq_ok` (`Execution/Proofs/Evm/Call/Create.lean`) and `genericCreateUsing_eq_ok` (`Execution/Evm/Call/Create.lean`) state `createStep_eq_ok` and `genericCreate_eq_ok` for any handler.
   Migration: match `.collision address burned` where you matched `.collision burned`, and give a handler of a creation a pair `(address, burned)`.
 
 - In Lean, the balances of a block and of a branch inside one epoch are read at every fork, not only from Electra.

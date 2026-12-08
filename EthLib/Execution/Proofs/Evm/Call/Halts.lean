@@ -356,24 +356,10 @@ private theorem error_chargeGasAndMemory {evm after : Evm fork Meter} {cost : Na
 private theorem resultKept_createStep {create2 : Bool} {evm : Evm fork Meter}
     {result : StepResult fork Meter} (h : createStep create2 evm = .ok result) :
     ResultKept evm result := by
-  unfold createStep createStepUsing at h
-  dsimp only at h
-  split at h
-  · obtain ⟨_, h, -⟩ := Base.bind_ok_iff.mp h
-    cases h
-  obtain ⟨p1, h1, h⟩ := Base.bind_ok_iff.mp h
-  obtain ⟨p2, h2, h⟩ := Base.bind_ok_iff.mp h
-  obtain ⟨p3, h3, h⟩ := Base.bind_ok_iff.mp h
-  obtain ⟨p4, h4, h⟩ := Base.bind_ok_iff.mp h
-  obtain ⟨e5, h5, h⟩ := Base.bind_ok_iff.mp h
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, h1, h2, h3, h4, h5, h⟩ := createStepUsing_steps h
   have err := (error_chargeGasAndMemory h5).trans ((error_popSalt h4).trans
     ((error_popWord h3).trans ((error_popWord h2).trans (error_popWord h1))))
-  unfold genericCreateUsing at h
-  split at h
-  · cases h
-  split at h
-  · cases h
-  exact (resultKept_launchCreate h).of_error_eq err
+  exact (resultKept_launchCreate (genericCreateUsing_eq_ok h).2.2).of_error_eq err
 
 /-- Each instruction that may send a message keeps the error, or halts without abort. -/
 private theorem resultKept_messageInstruction {op : Op}
