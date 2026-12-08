@@ -357,11 +357,10 @@ theorem executeFrame_contract_proofFrame_isolation_of_frame {code : ByteArray}
     (hbudget : accountAccessCost fork
       (env.tx.resolveTarget frame ∉ proofFrameWarm fork) ≤
         frame.limits.execution.toNat)
-    (hnonempty : ((run.state.recordAccountRead (env.tx.resolveTarget frame)).getAccount
-      (env.tx.resolveTarget frame)).codeHash ≠ State.EMPTY_CODE_HASH)
-    (hcode : (run.state.recordAccountRead (env.tx.resolveTarget frame)).getCode
-      ((run.state.recordAccountRead (env.tx.resolveTarget frame)).getAccount
-        (env.tx.resolveTarget frame)).codeHash = .ok code)
+    (hnonempty : (run.state.getAccount (env.tx.resolveTarget frame)).codeHash ≠
+      State.EMPTY_CODE_HASH)
+    (hcode : run.state.getCode (run.state.getAccount (env.tx.resolveTarget frame)).codeHash =
+      .ok code)
     (hnotDel : isDelegation fork code = false)
     (hmsg : processMessage (Meter := FrameGasMeter) fork
       (proofMessage fork blockEnv env gasPrice precompiles index frame run code)
@@ -401,6 +400,12 @@ theorem executeFrame_contract_proofFrame_isolation_of_frame {code : ByteArray}
     obtain ⟨key, msg, proof⟩ := claim
     rfl
   refine ⟨hpure, rfl, hdata, ?_⟩
+  -- Recording the read of the target changes no account and no code.
+  replace hnonempty : ((run.state.recordAccountRead (env.tx.resolveTarget frame)).getAccount
+      (env.tx.resolveTarget frame)).codeHash ≠ State.EMPTY_CODE_HASH := hnonempty
+  replace hcode : (run.state.recordAccountRead (env.tx.resolveTarget frame)).getCode
+      ((run.state.recordAccountRead (env.tx.resolveTarget frame)).getAccount
+        (env.tx.resolveTarget frame)).codeHash = .ok code := hcode
   rw [executeFrame_of_proof hmode]
   unfold proveClaim
   generalize frame.resolveClaim (U256.fromBeBytes env.signatureHash) = claim
