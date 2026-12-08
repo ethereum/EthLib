@@ -485,7 +485,7 @@ private theorem operationsInput_parented {block : BeaconBlock preset fork}
       exact LoadKept.of_validators
     · rw [run.votedSkipped (Nat.le_of_not_lt early)]
       exact LoadKept.refl _
-  exact ⟨run.parented, run.parentedStep, header.trans (execution.trans (randao.trans eth1))⟩
+  exact ⟨run.parented, run.parentedStepOk, header.trans (execution.trans (randao.trans eth1))⟩
 
 /-- From Gloas the steps before the operations raise the count by at most the parent requests.
 

@@ -460,7 +460,7 @@ abbrev StateBeforeOperationsRun.result {block : BeaconBlock preset fork}
   run.voted
 
 /-- At every fork, the parent payload step of a block returns the state that its run records. -/
-theorem StateBeforeOperationsRun.parentedStep {block : BeaconBlock preset fork}
+theorem StateBeforeOperationsRun.parentedStepOk {block : BeaconBlock preset fork}
     (run : StateBeforeOperationsRun config checks engine state block) :
     (if gloas : .glamsterdam ≤ fork then
       processParentExecutionPayload config checks state gloas block.body
@@ -521,7 +521,7 @@ theorem stateBeforeOperations_eq_result {block : BeaconBlock preset fork}
       rw [run.votedSkipped (Nat.le_of_not_lt early)]
       rfl
   simp only [stateBeforeOperations, bind_ok_iff]
-  exact ⟨_, run.parentedStep, _, run.headedOk, _, executed, _, run.revealedOk, voted⟩
+  exact ⟨_, run.parentedStepOk, _, run.headedOk, _, executed, _, run.revealedOk, voted⟩
 
 /-- The state after a valid signed block, with the step that gives it.
 

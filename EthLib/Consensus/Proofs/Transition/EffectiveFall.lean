@@ -1009,7 +1009,7 @@ private theorem block_floor {f : Fork}
   obtain ⟨run, rfl⟩ := started.exists_run
   have stateOk :
       withdrawalState (config := config) (checks := checks) s block = .ok run.headed := by
-    simp only [withdrawalState, run.parentedStep, bind, Except.bind, run.headedOk]
+    simp only [withdrawalState, run.parentedStepOk, bind, Except.bind, run.headedOk]
   -- The sync aggregate, from Altair, keeps the registry.
   have syncedValidators : t.validators = last.validators := by
     split at synced
@@ -1575,7 +1575,7 @@ private theorem block_partialLedger {fork : Fork} {s t : BeaconState preset fork
   have revealedOk := run.revealedOk
   have stateOk :
       withdrawalState (config := config) (checks := checks) s block = .ok run.headed := by
-    simp only [withdrawalState, run.parentedStep, bind, Except.bind, run.headedOk]
+    simp only [withdrawalState, run.parentedStepOk, bind, Except.bind, run.headedOk]
   simp only [altair, ↓reduceDIte] at synced
   -- The payload of the parent appends entries not yet withdrawable, and keeps the slot.
   obtain ⟨parentAppend, parentSlot⟩ :

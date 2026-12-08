@@ -9,7 +9,7 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, `StateBeforeOperationsRun.parentedStep` (new, `Consensus/Proofs/Transition/StateTransition.lean`) gives the state after the parent payload step of a block from its run.
+- In Lean, `StateBeforeOperationsRun.parentedStepOk` (new, `Consensus/Proofs/Transition/StateTransition.lean`) gives the state after the parent payload step of a block from its run.
   Before Gloas the step returns the input state; from Gloas it processes the parent payload.
   `stateBeforeOperations_eq_result`, the private proofs `block_floor` and `block_partialLedger` (`EffectiveFall.lean`), and `operationsInput_parented` (`Totality/RegistryLoadBlock.lean`) read it with no change to their statements.
 
