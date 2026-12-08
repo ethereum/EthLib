@@ -1372,7 +1372,6 @@ A key that C's branch charges to depart is also read at its charge.
 
 A charge in the split's own epoch also reads the credits of `pre`. -/
 theorem registry_bounds (h : Setting config checks g split fin pulled anc counted V)
-    (electra : .pectra ≤ fork)
     (tail : Run config checks ⟨fork, split⟩ ⟨fork, pulled⟩) (high : ℕ)
     (endEpoch : (getCurrentEpoch pulled).toNat ≤ high + 1)
     {events : List (BalanceEvent preset)} (replayed : tail.balanceEvents high = .ok events)
@@ -1422,7 +1421,7 @@ theorem registry_bounds (h : Setting config checks g split fin pulled anc counte
           (inside.trans (BeaconState.validators_size_lt_of_lt_glamsterdam h.early split))
         obtain ⟨c, toC, fromC, cutC, insideC, -, before, floorStart, -⟩ :=
           Internal.created_first_state h fromFin beyond inside
-        exact Internal.registry_frozen h electra tail high endEpoch replayed fromFin replayedF
+        exact Internal.registry_frozen h tail high endEpoch replayed fromFin replayedF
             tailC highC
           endEpochC replayedC step member v.toNat toC fromC cutC insideC before (.inr floorStart)
           unslashed flag
@@ -1438,7 +1437,7 @@ theorem registry_bounds (h : Setting config checks g split fin pulled anc counte
       by_cases exited : w.exitEpoch.toNat + 1 ≤ (getCurrentEpoch fin).toNat
       · by_cases slashedR : (pinTerms config pulled anc fin).slashedRB i = true
         · by_cases kept : (pinTerms config pulled anc fin).keptArm i = true
-          · refine Internal.registry_frozen h electra tail high endEpoch replayed fromFin replayedF
+          · refine Internal.registry_frozen h tail high endEpoch replayed fromFin replayedF
               tailC
                 highC
               endEpochC replayedC step member i Run.nil fromFin (Run.nil_append fromFin) inFin
@@ -1460,7 +1459,7 @@ theorem registry_bounds (h : Setting config checks g split fin pulled anc counte
               exact exited) flag slashedR
       · -- A finalized key that exits at or after the finalized epoch.
         by_cases kept : (pinTerms config pulled anc fin).keptArm i = true
-        · exact Internal.registry_frozen h electra tail high endEpoch replayed fromFin replayedF
+        · exact Internal.registry_frozen h tail high endEpoch replayed fromFin replayedF
             tailC highC
             endEpochC replayedC step member i Run.nil fromFin (Run.nil_append fromFin) inFin
             (start i).1 (.inl (start i).2) unslashed flag

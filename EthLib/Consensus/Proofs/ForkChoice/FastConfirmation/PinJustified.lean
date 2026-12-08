@@ -287,7 +287,7 @@ theorem justifiedPinned_of_setting [DecidablePred (· ∈ J)] {anchor : Store pr
         nearPulled,
         fun v member => ⟨(votersOk v member).2,
           unslashed w receiver k state high counts v (votersOk v member).1⟩⟩
-    have pin := PinDrift.le_pinReserve setting electra totalOkC totalOk
+    have pin := PinDrift.le_pinReserve setting totalOkC totalOk
     have splitStake := Finset.sum_filter_add_sum_filter_not (quorumVoters state) (· ∈ voters)
       (fun v => balanceAt state v.toNat)
     unfold Models.stake at pin quorum ⊢
