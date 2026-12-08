@@ -104,7 +104,11 @@ structure EpochDraws (config : Config) (checks : SignatureChecks)
       windowed.validators.data.size ≤ 2 ^ 40 →
       AggregationDrawsEnd config windowed (getCurrentEpoch state + preset.MIN_SEED_LOOKAHEAD + 1)
 
-/-- The draws of the upgrade from the fork of a state stop at a validator at the cap. -/
+/-- The facts that make the draws of the upgrade from the fork of a state end.
+
+Before PQ, each draw meets a validator at the cap, and the upgrade to Altair also needs valid keys.
+
+The end of the draws of the upgrade to PQ is assumed. -/
 def UpgradeDraws (config : Config) (forked : ForkedBeaconState preset) : Prop :=
   match forked with
   -- The upgrade to Altair draws a sync committee.
@@ -133,6 +137,10 @@ def UpgradeDraws (config : Config) (forked : ForkedBeaconState preset) : Prop :=
       ∀ members, slotCommitteeMembers config pre slot = .ok members →
         ∃ index ∈ members, ∃ validator, getValidator pre index = .ok validator ∧
           validator.effectiveBalance.toNat = drawCap preset .fusaka
+  -- The upgrade to PQ draws the aggregation committees of those epochs, on the new state.
+  --
+  -- No fact at the cap makes them end, so their end is assumed.
+  | ⟨.hegota, pre⟩ => PqWindowDrawsEnd config pre
   | _ => True
 
 /-- The states that the upgrades due at a slot pass through, from a given state.
@@ -277,6 +285,8 @@ def UpgradeDrawsEnd (config : Config) (forked : ForkedBeaconState preset) : Prop
       pre.validators.data.size ≤ 2 ^ 40 →
       preset.PTC_SIZE.toNat * pre.validators.data.size < 2 ^ 64 →
       PtcDrawsEnd config pre (getCurrentEpoch pre + offset.toUInt64)
+  -- The upgrade to PQ draws the aggregation committees of those epochs, on the new state.
+  | ⟨.hegota, pre⟩ => PqWindowDrawsEnd config pre
   | _ => True
 
 /-- The draws of a run of slots end, at each state they read.
@@ -360,6 +370,8 @@ theorem UpgradeDraws.drawsEnd {forked : ForkedBeaconState preset}
     exact fun offset le capped few room =>
       PtcDrawsEnd.of_atCap (fits _) capped (draws offset le) few room
   | glamsterdam => exact draws
+  -- The draws of the upgrade to PQ are assumed to end in both forms.
+  | hegota => exact draws
   | _ => trivial
 
 /-- The draws of a run end when each meets a validator at the cap of its fork.

@@ -10,6 +10,7 @@ public import EthLib.Consensus.Proofs.Accessors.SearchRandomOracle
 public import EthLib.Consensus.Proofs.Accessors.ProposerRandomOracle
 public import EthLib.Consensus.Proofs.AccountablePq.AcrossPq
 public import EthLib.Consensus.Proofs.AccountablePq.DriftBridge
+public import EthLib.Consensus.Proofs.AccountablePq.IndexApriori
 public import EthLib.Consensus.Proofs.AccountablePq.IndexDrift
 public import EthLib.Consensus.Proofs.AccountablePq.QuorumIndices
 public import EthLib.Consensus.Proofs.AggregationCommittee
@@ -447,6 +448,7 @@ public import EthLib.Consensus.Proofs.Transition.Totality.SupplyBlock
 public import EthLib.Consensus.Proofs.Transition.Totality.SyncCommittee
 public import EthLib.Consensus.Proofs.Transition.Totality.UpgradeNext
 public import EthLib.Consensus.Proofs.Transition.Totality.Upgrades
+public import EthLib.Consensus.Proofs.Transition.Totality.UpgradePq
 public import EthLib.Consensus.Proofs.Transition.Upgrade
 public import EthLib.Consensus.Proofs.Transition.UpgradeHysteresis
 public import EthLib.Consensus.Proofs.Transition.UpgradePq
