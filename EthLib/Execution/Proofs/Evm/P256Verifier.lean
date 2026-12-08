@@ -149,7 +149,7 @@ theorem p256Verifier_eq_true_iff (key msg : Bytes32) (proof : ByteArray) :
 /-! ## Completeness from ECDSA verification and signing -/
 
 /-- A verified low-`s` P-256 signature proves its claim once the gas covers the verifier price. -/
-private theorem proveWithProtocolVerifier_p256_of_verify {verifiers : ProofVerifiers}
+theorem proveWithProtocolVerifier_p256_of_verify {verifiers : ProofVerifiers}
     {qx qy : Fp} {msg : Bytes32} {r s gas : Nat}
     (hv : verify (.affine qx qy) (ByteOrder.ofBE msg.toList) r s = true)
     (hlow : s ≤ Fn.modulus / 2) (hgas : P256_VERIFIER_GAS ≤ gas) :
