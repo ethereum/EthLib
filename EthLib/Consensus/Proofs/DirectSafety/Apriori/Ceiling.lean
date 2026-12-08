@@ -1029,7 +1029,7 @@ theorem windowAssignments_le_budget {g x u : ForkedBeaconState preset}
 /-- A newly slashed assigned key is a window assignment or an initially slashable exited key. -/
 private theorem newly_slashed_initial_classification {g x y : ForkedBeaconState preset}
     (shared : Run config checks g x) (genesis : Genesis (config := config) (checks := checks) g)
-    (tail : Run config checks x y) (caps : CapOrder preset) (beforePq : y.fork < .pq)
+    (tail : Run config checks x y) (caps : CapOrder preset)
     (i : Nat) (w : Validator) (after : y.state.validators.data[i]? = some w)
     (initialFlag : (x.state.validators.data[i]?.map (·.slashed)).getD false = false)
     (slashed : w.slashed = true) :
@@ -1038,7 +1038,7 @@ private theorem newly_slashed_initial_classification {g x y : ForkedBeaconState 
         decide (getCurrentEpoch x.state < v.exitEpoch)) = true ∨
     ∃ v, x.state.validators.data[i]? = some v ∧ v.slashed = false ∧
       v.exitEpoch ≤ getCurrentEpoch x.state ∧ getCurrentEpoch x.state < v.withdrawableEpoch := by
-  have assigned := (shared.append tail).slashed_activation_assigned genesis beforePq i w after
+  have assigned := (shared.append tail).slashed_activation_assigned genesis i w after
     slashed
   cases before : x.state.validators.data[i]? with
   | none => exact .inl (by simp [after, assigned])
@@ -1083,7 +1083,7 @@ private theorem slashableInactiveCount_eq_card (x : ForkedBeaconState preset) :
 /-- Newly slashed keys belong to the window assignments or to the initial exited cohort. -/
 theorem newly_slashed_count_le {g x y : ForkedBeaconState preset}
     (shared : Run config checks g x) (genesis : Genesis (config := config) (checks := checks) g)
-    (tail : Run config checks x y) (caps : CapOrder preset) (beforePq : y.fork < .pq) :
+    (tail : Run config checks x y) (caps : CapOrder preset) :
     ((Finset.range y.state.validators.data.size).filter fun i =>
       !(x.state.validators.data[i]?.map (·.slashed)).getD false &&
         (y.state.validators.data[i]?.map (·.slashed)).getD false).card ≤
@@ -1102,7 +1102,7 @@ theorem newly_slashed_count_le {g x y : ForkedBeaconState preset}
   | none => simp [found] at flags
   | some w =>
     have slashed : w.slashed = true := by simpa [found] using flags.2
-    rcases newly_slashed_initial_classification shared genesis tail caps beforePq i w found flags.1
+    rcases newly_slashed_initial_classification shared genesis tail caps i w found flags.1
       slashed
         with assigned | ⟨v, before, unslashed, exited, withdrawn⟩
     · exact Finset.mem_union_left _ (Finset.mem_filter.mpr ⟨inside, assigned⟩)

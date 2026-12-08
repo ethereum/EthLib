@@ -357,7 +357,7 @@ private theorem slashing_credits_le_allowance {g x y : ForkedBeaconState preset}
         (exitedSlashableCount x) (driftHorizon x high) (preElectraEpochs config x high) := by
   have charged := slashing_credits_le_newly_slashed shared tail genesis regime
     beforePq caps high endEpoch replayed
-  have classified := newly_slashed_count_le shared genesis tail caps beforePq
+  have classified := newly_slashed_count_le shared genesis tail caps
   have index : (getCurrentEpoch y.state).toNat - (getCurrentEpoch x.state).toNat ≤
       driftHorizon x high + 1 := by unfold driftHorizon; omega
   have count : ((Finset.range y.state.validators.data.size).filter fun i =>

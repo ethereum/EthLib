@@ -169,7 +169,8 @@ private theorem appliedDeposits_balances {f : Fork} {s : BeaconState preset f} (
         obtain ⟨⟨balance, raised, before, after, value⟩, others⟩ :=
           applyPendingDeposit_known_balances early known step
         have validators : u1.validators = u.validators :=
-          (applyPendingDeposit_known early known step).2
+          (applyPendingDeposit_known_registry
+            (by rwa [depositRegistryKey_of_lt_pq early]) step).1
         refine ⟨⟨by rw [validators]; exact grows, fun j lt => by rw [validators]; exact same j lt⟩,
           ?_⟩
         by_cases here : k = i
@@ -313,7 +314,7 @@ private theorem rise_pendingDeposits {f : Fork} {s t : BeaconState preset f}
         intro d member both
         simp only [Bool.and_eq_true] at both
         obtain ⟨inside, applies⟩ := both
-        obtain ⟨status, statusOk⟩ := facts.statusOk early d member
+        obtain ⟨status, statusOk⟩ := facts.statusOk d member
         cases hd : tgt d with
         | none => simp [inU, hd] at inside
         | some j =>

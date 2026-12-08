@@ -932,13 +932,11 @@ theorem potentialRise_parentPayload {epoch : Nat} {s t : BeaconState preset fork
     PotentialRise epoch (((body.parentExecutionRequests gloas).deposits.data.toList.map
       (·.amount.toNat)).sum) s t := by
   rcases processParentExecutionPayload_ok ok with ⟨-, -, rfl⟩ |
-    ⟨-, settled, validatorRecords, builderRecords, _, _, _, _, exited, validatorRegistrations,
-      builderRegistrations, _, _, settledOk, -, depositsOk, withdrawalsOk, consolidationsOk,
-      buildersOk, exitsOk, -, requestedOk, -, rfl⟩
+    ⟨-, settled, _, _, _, _, exited, validatorRegistrations, builderRegistrations,
+      validatorRecords, builderRecords, _, _, settledOk, depositsOk, withdrawalsOk,
+      consolidationsOk, buildersOk, exitsOk, -, -, requestedOk, -, rfl⟩
   · exact (PotentialRiseOn.refl epoch _).mono (Nat.zero_le _)
-  have settle : PotentialRise epoch 0 s { settled with
-      validatorPreregistrations := validatorRecords
-      builderPreregistrations := builderRecords } := by
+  have settle : PotentialRise epoch 0 s settled := by
     rw [settleParentPayment_eq settledOk]
     exact PotentialRise.of_same rfl rfl rfl rfl rfl
   have deposits := PotentialRiseOn.foldlM
@@ -957,10 +955,12 @@ theorem potentialRise_parentPayload {epoch : Nat} {s t : BeaconState preset fork
     (fun _ _ _ ok => by
       obtain ⟨_, _, rfl⟩ := processBuilderExitRequest_builders ok
       exact PotentialRise.of_same rfl rfl rfl rfl rfl) exitsOk
-  -- From PQ the voluntary exits of validators follow the PQ registrations.
+  -- From PQ the voluntary exits of validators follow the PQ registrations and preregistrations.
   have registered : PotentialRise epoch 0 exited { exited with
       validatorPqRegistrations := validatorRegistrations
-      builderPqRegistrations := builderRegistrations } :=
+      builderPqRegistrations := builderRegistrations
+      validatorPreregistrations := validatorRecords
+      builderPreregistrations := builderRecords } :=
     PotentialRise.of_same rfl rfl rfl rfl rfl
   have voluntary := processParentVoluntaryExits_rel (PotentialRise epoch 0)
     (PotentialRiseOn.refl epoch) (fun one two => (one.trans two).mono (by simp))

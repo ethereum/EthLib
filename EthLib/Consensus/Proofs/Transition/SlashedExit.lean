@@ -172,13 +172,12 @@ theorem run_slashed_exit_assigned {g x : ForkedBeaconState preset}
       (clean _ (Array.mem_of_getElem? before)) slashed).1
   · exact kept.appended delay i w (by omega) found slashed
 
-/-- From genesis to a state before PQ, a slashed validator has an assigned activation epoch. -/
+/-- From genesis, at every fork, a slashed validator has an assigned activation epoch. -/
 theorem Run.slashed_activation_assigned {g x : ForkedBeaconState preset}
     (run : Run config checks g x) (genesis : Genesis (config := config) (checks := checks) g)
-    (beforePq : x.fork < .pq)
     (i : Nat) (v : Validator) (found : x.state.validators.data[i]? = some v)
     (slashed : v.slashed = true) : v.activationEpoch ≠ FAR_FUTURE_EPOCH :=
-  (run.slashed_activated genesis beforePq i v found slashed).2
+  (run.slashed_activated genesis i v found slashed).2
 
 /-- A newly slashed key that had exited at the start was not yet withdrawable there. -/
 theorem Run.newly_slashed_initial_exited_unwithdrawable {x y : ForkedBeaconState preset}

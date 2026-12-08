@@ -224,19 +224,12 @@ theorem processParentVoluntaryExits_rel
 The checks of the counts of the requests come before, and are left out here. -/
 theorem applyParentExecutionPayload_ok {requests : ExecutionRequests preset fork}
     (computed : applyParentExecutionPayload config checks state gloas requests = .ok after) :
-    ∃ settled validatorRecords builderRecords deposited withdrawn consolidated builderDeposited
-      exited validatorRegistrations builderRegistrations requested bits,
+    ∃ settled deposited withdrawn consolidated builderDeposited exited validatorRegistrations
+      builderRegistrations validatorRecords builderRecords requested bits,
       settleParentPayment state gloas = .ok settled ∧
-      -- From PQ the preregistrations run first, and change only their records.
-      processParentPreregistrations settled requests = .ok { settled with
-        validatorPreregistrations := validatorRecords
-        builderPreregistrations := builderRecords } ∧
-      -- The deposits run next, then the withdrawals and the consolidations.
+      -- The deposits run first, then the withdrawals and the consolidations.
       requests.deposits.data.toList.foldlM
-        (processDepositRequest · (Nat.le_trans (by decide) gloas) ·)
-        { settled with
-          validatorPreregistrations := validatorRecords
-          builderPreregistrations := builderRecords } = .ok deposited ∧
+        (processDepositRequest · (Nat.le_trans (by decide) gloas) ·) settled = .ok deposited ∧
       requests.withdrawals.data.toList.foldlM
         (processWithdrawalRequest config · (Nat.le_trans (by decide) gloas) ·) deposited =
         .ok withdrawn ∧
@@ -253,10 +246,21 @@ theorem applyParentExecutionPayload_ok {requests : ExecutionRequests preset fork
       processParentPqRegistrations exited requests = .ok { exited with
         validatorPqRegistrations := validatorRegistrations
         builderPqRegistrations := builderRegistrations } ∧
+      -- From PQ the preregistrations follow, and change only their records.
+      processParentPreregistrations { exited with
+          validatorPqRegistrations := validatorRegistrations
+          builderPqRegistrations := builderRegistrations } requests =
+        .ok { exited with
+          validatorPqRegistrations := validatorRegistrations
+          builderPqRegistrations := builderRegistrations
+          validatorPreregistrations := validatorRecords
+          builderPreregistrations := builderRecords } ∧
       -- From PQ the voluntary exits run last.
       processParentVoluntaryExits config { exited with
-        validatorPqRegistrations := validatorRegistrations
-        builderPqRegistrations := builderRegistrations } requests = .ok requested ∧
+          validatorPqRegistrations := validatorRegistrations
+          builderPqRegistrations := builderRegistrations
+          validatorPreregistrations := validatorRecords
+          builderPreregistrations := builderRecords } requests = .ok requested ∧
       -- It then marks the slot of the parent as having a payload.
       writeCircular (requested.executionPayloadAvailability gloas).bits
         state.latestBlockHeader.slot true = .ok bits ∧
@@ -266,18 +270,18 @@ theorem applyParentExecutionPayload_ok {requests : ExecutionRequests preset fork
         latestBlockHash := fun _ => (state.latestExecutionPayloadBid gloas).blockHash } := by
   simp only [bind_ok_iff, applyParentExecutionPayload, processParentRequests, pure, Except.pure,
     Except.ok.injEq, ← Array.foldlM_toList] at computed
-  obtain ⟨_, -, _, -, _, -, _, -, _, -, _, -, settled, settledOk, _, ⟨preregistered,
-    preregisteredOk, deposited, depositsOk, withdrawn, withdrawalsOk, consolidated,
-    consolidationsOk, builderDeposited, buildersOk, exited, exitsOk, registeredState, registered,
-    requestedOk⟩, bits, written, rfl⟩ := computed
-  obtain ⟨validatorRecords, builderRecords, rfl⟩ :=
-    processParentPreregistrations_eq preregisteredOk
+  obtain ⟨_, -, _, -, _, -, _, -, _, -, _, -, settled, settledOk, _, ⟨deposited, depositsOk,
+    withdrawn, withdrawalsOk, consolidated, consolidationsOk, builderDeposited, buildersOk, exited,
+    exitsOk, registeredState, registered, preregisteredState, preregisteredOk, requestedOk⟩, bits,
+    written, rfl⟩ := computed
   obtain ⟨validatorRegistrations, builderRegistrations, rfl⟩ :=
     processParentPqRegistrations_eq registered
-  exact ⟨settled, validatorRecords, builderRecords, deposited, withdrawn, consolidated,
-    builderDeposited, exited, validatorRegistrations, builderRegistrations, _, bits, settledOk,
-    preregisteredOk, depositsOk, withdrawalsOk, consolidationsOk, buildersOk, exitsOk, registered,
-    requestedOk, liftAccessor_ok.mp written, rfl⟩
+  obtain ⟨validatorRecords, builderRecords, rfl⟩ :=
+    processParentPreregistrations_eq preregisteredOk
+  exact ⟨settled, deposited, withdrawn, consolidated, builderDeposited, exited,
+    validatorRegistrations, builderRegistrations, validatorRecords, builderRecords, _, bits,
+    settledOk, depositsOk, withdrawalsOk, consolidationsOk, buildersOk, exitsOk, registered,
+    preregisteredOk, requestedOk, liftAccessor_ok.mp written, rfl⟩
 
 /-- A parent payload step that succeeds finds the parent empty or full.
 
@@ -293,20 +297,12 @@ theorem processParentExecutionPayload_ok {body : BeaconBlockBody preset fork}
       (body.parentExecutionRequests gloas).isEmpty gloas = true ∧ after = state) ∨
     ((body.signedExecutionPayloadBid gloas).message.parentBlockHash =
         (state.latestExecutionPayloadBid gloas).blockHash ∧
-      ∃ settled validatorRecords builderRecords deposited withdrawn consolidated builderDeposited
-        exited validatorRegistrations builderRegistrations requested bits,
+      ∃ settled deposited withdrawn consolidated builderDeposited exited validatorRegistrations
+        builderRegistrations validatorRecords builderRecords requested bits,
         settleParentPayment state gloas = .ok settled ∧
-        -- From PQ the preregistrations run first, and change only their records.
-        processParentPreregistrations settled (body.parentExecutionRequests gloas) =
-          .ok { settled with
-            validatorPreregistrations := validatorRecords
-            builderPreregistrations := builderRecords } ∧
-        -- The deposits run next, then the withdrawals and the consolidations.
+        -- The deposits run first, then the withdrawals and the consolidations.
         (body.parentExecutionRequests gloas).deposits.data.toList.foldlM
-          (processDepositRequest · (Nat.le_trans (by decide) gloas) ·)
-          { settled with
-            validatorPreregistrations := validatorRecords
-            builderPreregistrations := builderRecords } = .ok deposited ∧
+          (processDepositRequest · (Nat.le_trans (by decide) gloas) ·) settled = .ok deposited ∧
         (body.parentExecutionRequests gloas).withdrawals.data.toList.foldlM
           (processWithdrawalRequest config · (Nat.le_trans (by decide) gloas) ·) deposited =
           .ok withdrawn ∧
@@ -323,10 +319,21 @@ theorem processParentExecutionPayload_ok {body : BeaconBlockBody preset fork}
         processParentPqRegistrations exited (body.parentExecutionRequests gloas) = .ok { exited with
           validatorPqRegistrations := validatorRegistrations
           builderPqRegistrations := builderRegistrations } ∧
+        -- From PQ the preregistrations follow, and change only their records.
+        processParentPreregistrations { exited with
+            validatorPqRegistrations := validatorRegistrations
+            builderPqRegistrations := builderRegistrations } (body.parentExecutionRequests gloas) =
+          .ok { exited with
+            validatorPqRegistrations := validatorRegistrations
+            builderPqRegistrations := builderRegistrations
+            validatorPreregistrations := validatorRecords
+            builderPreregistrations := builderRecords } ∧
         -- From PQ the voluntary exits run last.
         processParentVoluntaryExits config { exited with
-          validatorPqRegistrations := validatorRegistrations
-          builderPqRegistrations := builderRegistrations } (body.parentExecutionRequests gloas) =
+            validatorPqRegistrations := validatorRegistrations
+            builderPqRegistrations := builderRegistrations
+            validatorPreregistrations := validatorRecords
+            builderPreregistrations := builderRecords } (body.parentExecutionRequests gloas) =
           .ok requested ∧
         -- It then marks the slot of the parent as having a payload.
         writeCircular (requested.executionPayloadAvailability gloas).bits

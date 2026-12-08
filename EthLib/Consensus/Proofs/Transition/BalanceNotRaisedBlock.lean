@@ -1084,8 +1084,8 @@ private theorem fixedZ_processParentExecutionPayload {gloas : .glamsterdam ≤ f
     (BalanceDown index state after ∧ BlockFixed state after) ∧ ScoreZero state after := by
   rcases processParentExecutionPayload_ok computed with ⟨-, -, rfl⟩ |
     ⟨-, _, _, _, _, _, _, _, _, _, _, _, _,
-      settledOk, -, depositsOk, withdrawalsOk, consolidationsOk, buildersOk,
-      exitsOk, -, requestedOk, -, rfl⟩
+      settledOk, depositsOk, withdrawalsOk, consolidationsOk, buildersOk,
+      exitsOk, -, -, requestedOk, -, rfl⟩
   · exact ⟨⟨BalanceDown.refl _ _, BlockFixed.refl _⟩, ScoreZero.refl _⟩
   have settled := settleParentPayment_eq settledOk
   have builders {s t : BeaconState preset fork} {request : BuilderDepositRequest}

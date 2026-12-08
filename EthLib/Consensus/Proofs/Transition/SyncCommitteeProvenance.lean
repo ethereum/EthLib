@@ -132,17 +132,14 @@ private theorem processParentExecutionPayload {gloas : .glamsterdam ≤ fork}
     (ok : Consensus.processParentExecutionPayload config checks state gloas body = .ok after) :
     SameSyncCommittees state after := by
   rcases processParentExecutionPayload_ok ok with ⟨-, -, rfl⟩ |
-    ⟨-, settled, validatorRecords, builderRecords, _, _, _, _, exited, validatorRegistrations,
-      builderRegistrations, _, _, settledOk, -, depositsOk, withdrawalsOk, consolidationsOk,
-      buildersOk, exitsOk, -, requestedOk, -, rfl⟩
+    ⟨-, settled, _, _, _, _, exited, validatorRegistrations, builderRegistrations,
+      validatorRecords, builderRecords, _, _, settledOk, depositsOk, withdrawalsOk,
+      consolidationsOk, buildersOk, exitsOk, -, -, requestedOk, -, rfl⟩
   · exact .refl _
   · have first : SameSyncCommittees state settled := by
       rw [settleParentPayment_eq settledOk]
       exact ⟨rfl, rfl, rfl⟩
     have kept := first.trans <|
-      (show SameSyncCommittees settled { settled with
-        validatorPreregistrations := validatorRecords
-        builderPreregistrations := builderRecords } from ⟨rfl, rfl, rfl⟩).trans <|
       (of_writes <| (WritesRegistry.laws.foldlM
         (fun _ _ _ ok => writesRegistry_processDepositRequest ok) depositsOk).trans <|
         (WritesRegistry.laws.foldlM
@@ -153,7 +150,9 @@ private theorem processParentExecutionPayload {gloas : .glamsterdam ≤ fork}
       (foldlM (fun _ _ _ ok => processBuilderExitRequest ok) exitsOk).trans <|
       (show SameSyncCommittees exited { exited with
         validatorPqRegistrations := validatorRegistrations
-        builderPqRegistrations := builderRegistrations } from ⟨rfl, rfl, rfl⟩).trans <|
+        builderPqRegistrations := builderRegistrations
+        validatorPreregistrations := validatorRecords
+        builderPreregistrations := builderRecords } from ⟨rfl, rfl, rfl⟩).trans <|
       processParentVoluntaryExits_rel SameSyncCommittees .refl (fun one two => one.trans two)
         (fun ok => of_writes (writesRegistry_processVoluntaryExitRequest ok)) requestedOk
     exact kept
