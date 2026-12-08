@@ -1,11 +1,13 @@
 module
 
+public import EthLib.Consensus.HonestBuilder
 public import EthLib.Consensus.Proofs.HonestValidator
 public import EthLib.Consensus.Proofs.Transition.Committees
 public import EthLib.Consensus.Proofs.Transition.Totality.Bound
 public import EthLib.Consensus.Transition.StateTransition
 public import EthLib.Serialization.Proofs.Ssz.Typed.Root
 import EthLib.Consensus.Proofs.Containers.Block
+import EthLib.Consensus.Proofs.HonestBuilder
 import EthLib.Consensus.Proofs.Transition.ActiveKept
 import EthLib.Consensus.Proofs.Transition.BalanceNotRaisedBlock
 import EthLib.Consensus.Proofs.Transition.Block
@@ -22,6 +24,8 @@ The steps of a block that an honest proposer may build pass, up to its operation
 From Gloas they include the parent payload and the bid of the block.
 
 From Altair, the state they reach agrees with the first on what the attestations read.
+
+From PQ, the bid of another builder signed with leanXMSS passes and keeps those reads too.
 -/
 
 @[expose] public section
@@ -946,5 +950,129 @@ theorem stateBeforeOperations_honestBlock [LawfulSszType (BeaconBlockBody preset
     apart blsChecked honest owned committed inTree fresh votesRoom periodFits sized executes
     withdraws
   exact ⟨input, computed, proposer, kept⟩
+
+/-! ## The bid of another builder from PQ -/
+
+/-- A checked bid with a positive value passes its step and writes the payment and the bid. -/
+private theorem processExecutionPayloadBid_ok_of_pos
+    {checks : SignatureChecks} {state : BeaconState preset fork}
+    {signed : SignedExecutionPayloadBid preset fork} {gloas : .glamsterdam ≤ fork}
+    {proposer : ValidatorIndex} {position : Fin (2 * preset.SLOTS_PER_EPOCH.toNat)}
+    (checked : checkExecutionPayloadBid config checks state gloas signed = .ok ())
+    (paid : 0 < signed.message.value)
+    (proposerOk : getBeaconProposerIndex state = .ok proposer)
+    (positionOk : bidPaymentPosition preset signed.message.slot = .ok position) :
+    processExecutionPayloadBid config checks state gloas signed = .ok { state with
+      builderPendingPayments := fun _ => (state.builderPendingPayments gloas).set
+        (position : Nat) (bidPayment signed.message proposer) position.isLt
+      latestExecutionPayloadBid := fun _ => signed.message } := by
+  have recordOk : recordBidPayment state gloas signed.message = .ok { state with
+      builderPendingPayments := fun _ => (state.builderPendingPayments gloas).set
+        (position : Nat) (bidPayment signed.message proposer) } := by
+    simp only [recordBidPayment, paid, ↓reduceIte, proposerOk, liftAccessor, Except.mapError,
+      positionOk, bind, Except.bind, pure, Except.pure]
+  unfold processExecutionPayloadBid
+  rw [checked, ok_bind, recordOk, ok_bind]
+  rfl
+
+/-- A checked bid with no value passes its step and writes only the latest bid. -/
+private theorem processExecutionPayloadBid_ok_of_not_pos
+    {checks : SignatureChecks} {state : BeaconState preset fork}
+    {signed : SignedExecutionPayloadBid preset fork} {gloas : .glamsterdam ≤ fork}
+    (checked : checkExecutionPayloadBid config checks state gloas signed = .ok ())
+    (notPaid : ¬0 < signed.message.value) :
+    processExecutionPayloadBid config checks state gloas signed =
+      .ok { state with latestExecutionPayloadBid := fun _ => signed.message } := by
+  have recordOk : recordBidPayment state gloas signed.message = .ok state := by
+    simp only [recordBidPayment, notPaid, ↓reduceIte, pure, Except.pure]
+  unfold processExecutionPayloadBid
+  rw [checked, ok_bind, recordOk, ok_bind]
+  rfl
+
+open Cryptography.Xmss in
+/-- From PQ, a bid of another builder signed with leanXMSS passes its step.
+
+The state after the bid keeps what the attestations of a block read.
+
+A positive bid records a pending payment of weight zero, so no pending payment gains weight. -/
+theorem processExecutionPayloadBid_exists_ok_of_xmssSign
+    {checks : SignatureChecks} {prover : XMSSProver}
+    (gloas : .glamsterdam ≤ fork) (pq : .pq ≤ fork)
+    {signerFork : Base.Fork} {signer : BeaconState preset signerFork}
+    {state : BeaconState preset fork} {signed : SignedExecutionPayloadBid preset fork}
+    {xmssKey : Bytes32} {leaf : UInt64} {builder : Builder} {proposer : ValidatorIndex}
+    (notSelf : signed.message.builderIndex ≠ BUILDER_INDEX_SELF_BUILD)
+    (nonzeroSlots : preset.SLOTS_PER_EPOCH ≠ 0)
+    (proposerOk : getBeaconProposerIndex state = .ok proposer)
+    (registered : getBuilder state gloas signed.message.builderIndex = .ok builder)
+    (active : isActiveBuilder state gloas signed.message.builderIndex = .ok true)
+    (version : builder.version = PAYLOAD_BUILDER_VERSION)
+    (covered :
+      canBuilderCoverBid state gloas signed.message.builderIndex signed.message.value = .ok true)
+    (keyPair : ∀ root,
+      checks.xmss.verify builder.xmssPubkey root (prover.sign xmssKey leaf root) = true)
+    (chain : signer.genesisValidatorsRoot = state.genesisValidatorsRoot)
+    (scheduled : state.forkVersions.versionAt (getCurrentEpoch state) =
+      config.computeForkVersion (computeEpochAtSlot preset signed.message.slot))
+    (signedBy : getExecutionPayloadBidXmssSignature config signer prover signed.message
+      xmssKey leaf = .ok (signed.xmssSignature pq))
+    (blobs : signed.message.blobKzgCommitments.data.size ≤
+      (config.getBlobParameters (getCurrentEpoch state)).maxBlobsPerBlock.toNat)
+    (slotEq : signed.message.slot = state.slot)
+    (afterGenesis : GENESIS_SLOT < state.slot)
+    (parentHash : signed.message.parentBlockHash = state.latestBlockHash gloas)
+    (freshHash : signed.message.blockHash ≠ signed.message.parentBlockHash)
+    (parentRoot : getBlockRootAtSlot state (state.slot - 1) = .ok signed.message.parentBlockRoot)
+    (randao : getRandaoMix state (getCurrentEpoch state) = .ok signed.message.prevRandao) :
+    ∃ after, processExecutionPayloadBid config checks state gloas signed = .ok after ∧
+      AttestationReadsKept config state after := by
+  -- The builder signs the bid with its leanXMSS key at the given leaf.
+  have verified : verifyExecutionPayloadBidSignature config checks state gloas signed = .ok true :=
+    verifyExecutionPayloadBidSignature_of_xmssSign gloas pq registered keyPair chain scheduled
+      signedBy
+  -- Its builder is not the self-build index, so every check of an external builder holds.
+  have checked : checkExecutionPayloadBid config checks state gloas signed = .ok () := by
+    rw [checkExecutionPayloadBid_ok_iff]
+    refine ⟨?_, blobs, slotEq, afterGenesis, parentHash, freshHash, parentRoot, randao⟩
+    unfold checkBidBuilder
+    simp only [notSelf, ↓reduceIte, bind_ok_iff, ensure_ok_iff, liftAccessor_ok, exists_const]
+    exact ⟨true, active, rfl, builder, registered, version, true, covered, rfl, true, verified,
+      rfl⟩
+  by_cases paid : 0 < signed.message.value
+  · -- A positive bid records a pending payment of weight zero at the position of the slot.
+    have positionExists : ∃ position : Fin (2 * preset.SLOTS_PER_EPOCH.toNat),
+        bidPaymentPosition preset signed.message.slot = .ok position := by
+      unfold bidPaymentPosition
+      rw [dite_eq_right nonzeroSlots]
+      exact ⟨_, rfl⟩
+    obtain ⟨position, positionOk⟩ := positionExists
+    refine ⟨{ state with
+      builderPendingPayments := fun _ => (state.builderPendingPayments gloas).set
+        (position : Nat) (bidPayment signed.message proposer) position.isLt,
+      latestExecutionPayloadBid := fun _ => signed.message },
+      processExecutionPayloadBid_ok_of_pos checked paid proposerOk positionOk, ?_⟩
+    -- Only the pending payments and the latest bid change, and the new payment has weight zero.
+    refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+      fun epoch _ _ => CommitteesKept.of_eq Iff.rfl rfl rfl epoch,
+      fun _ => rfl, rfl, fun _ _ holds => ⟨by
+        unfold BeaconState.RegistryWithinLimit
+        exact holds.within,
+        holds.matched, holds.capped, holds.funded, holds.slashed, holds.scored, holds.carried⟩,
+      fun _ index inside => ?_⟩
+    by_cases same : (position : Nat) = index
+    · subst same
+      rw [RootedVector.getElem_set_self, (bidPayment_withdrawal signed.message proposer).2.1]
+      exact Nat.zero_le _
+    · simp only [RootedVector.getElem_set_ne _ (bidPayment signed.message proposer)
+        position.isLt inside same, Nat.le_refl]
+  · -- A bid with no value leaves the pending payments unchanged.
+    refine ⟨{ state with latestExecutionPayloadBid := fun _ => signed.message },
+      processExecutionPayloadBid_ok_of_not_pos checked paid, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+      rfl, rfl, fun epoch _ _ => CommitteesKept.of_eq Iff.rfl rfl rfl epoch,
+      fun _ => rfl, rfl, fun _ _ holds => ⟨by
+        unfold BeaconState.RegistryWithinLimit
+        exact holds.within,
+        holds.matched, holds.capped, holds.funded, holds.slashed, holds.scored, holds.carried⟩,
+      fun _ _ _ => Nat.le_refl _⟩
 
 end EthLib.Consensus
