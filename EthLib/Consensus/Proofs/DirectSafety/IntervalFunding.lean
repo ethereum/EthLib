@@ -2720,7 +2720,7 @@ theorem _root_.EthLib.Consensus.Run.balanceEvents_bounded_any_fork
 
 /-- Before Heze, the replay of a run from genesis succeeds, and every event stays within its limits.
 
-The fork bound is no longer needed: the replay succeeds at every fork.
+The fork bound is not used: the replay succeeds at every fork.
 
 No caller supplies a credit or a debit cap. -/
 theorem _root_.EthLib.Consensus.Run.balanceEvents_bounded_of_lt_hegota

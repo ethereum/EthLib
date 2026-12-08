@@ -2556,10 +2556,10 @@ Not yet released.
 ### Changes that break callers
 
 - In Lean on the PQ branch, the theorems of the drift bound that read the fork only to keep a run on one side of the upgrade to PQ hold on any branch that does not cross it ([#5627](https://github.com/ethereum/EthLib/issues/5627)).
-  Their premise that the branch ends before PQ becomes `PqUncrossed` of the two ends of the branch; a caller before PQ passes `.inl`.
+  Their premise that the branch ends before PQ becomes `PqUncrossed` of the two ends of the branch, or of the step for the step lemmas; a caller before PQ passes `.inl`.
   In `Consensus/Proofs/DirectSafety/IntervalBounds.lean`: `replay_event_provenance_any_fork`, `Run.consolidation_event_electra`, `Run.deposit_credit_le_funding_any_fork` and `effectiveFall_le_keyLoss_any_fork`.
   In `Consensus/Proofs/DirectSafety/Apriori/Contracts/Cohorts.lean`: `no_crossing_of_regime_any_fork`, `NewCohortCuts.exists_of_indexable` and `NewCohortCuts.charged_cohort_of_indexable`.
-  In `Consensus/Proofs/DirectSafety/Apriori/Contracts/FirstDrop.lean`: `slot_update_deficit_resources`, `step_decrease_of_regime`, `FloorTrace.run_of_le_cap_general_any_fork`, `FloorTrace.run_of_route_any_fork`, `run_potential_floor_once_any_fork`, `run_potential_floor_slash_any_fork`, `FloorTrace.run`, `unslashed_floor_run` and `Stop.selected_charge_loss_of_small`.
+  In `Consensus/Proofs/DirectSafety/Apriori/Contracts/FirstDrop.lean`: `slot_update_deficit_resources`, `step_decrease_of_regime`, `FloorTrace.run_of_le_cap_general_any_fork`, `FloorTrace.run_of_le_cap_of_route_any_fork`, `FloorTrace.run_potential_floor_once_any_fork`, `FloorTrace.run_potential_floor_slash_any_fork`, `FloorTrace.run`, `unslashed_floor_run` and `Stop.selected_charge_loss_of_small`.
   In `Consensus/Proofs/DirectSafety/Apriori/Contracts/Ledger.lean`: `firstUpdate_of_slot_replay_any_fork` and `stopped_partial_occurrences_any_fork`.
   Also `nonreference_boundary_leWith` (`Apriori/Common.lean`), `run_queue_provenance_any_fork` (`Apriori/Reserved/Epoch.lean`) and `reservedReplay_upgrades` (`Apriori/Assembly.lean`).
   `Run.balanceEvents_bounded_any_fork` (`Consensus/Proofs/DirectSafety/IntervalFunding.lean`) drops the premise, which it did not use.

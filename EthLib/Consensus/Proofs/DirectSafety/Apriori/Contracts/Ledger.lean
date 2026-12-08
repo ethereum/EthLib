@@ -66,9 +66,11 @@ structure FirstUpdate {x y : ForkedBeaconState preset}
     (effectiveAt x i - actualBalanceAt x i) +
       ((prefixEvents ++ events).map (floorPenaltyDebit i)).sum +
       ((prefixEvents ++ events).map (floorPartialDebit (UInt64.ofNat i))).sum
-/-- A first drop at a slot step yields the first update of the key, at every fork.
+/-- A first drop at a slot step yields the first update of the key.
 
-From Gloas the registry after the slot must have at most `2^40` keys. -/
+From Gloas the registry after the slot must have at most `2^40` keys.
+
+The step does not cross the upgrade to PQ. -/
 theorem firstUpdate_of_slot_replay_any_fork
     {g x outer after y : ForkedBeaconState preset} {tail : Run config checks x y}
     (shared : Run config checks g x) (pre : Run config checks x outer)

@@ -127,7 +127,9 @@ abbrev NewCohortAllocation {x y : ForkedBeaconState preset}
     (tail : Run config checks x y) (high : Nat) (ledger : RoundLedger tail high)
     (owned : Ownership) (tokens : BLSPubkey → Finset TokenOrigin) :=
   NewCohortAllocationWith false tail high ledger owned tokens
-/-- The new cohort cuts of a branch exist when the registry at its end fits 64-bit indices. -/
+/-- The new cohort cuts of a branch exist when the registry at its end fits 64-bit indices.
+
+The run does not cross the upgrade to PQ. -/
 theorem NewCohortCuts.exists_of_indexable {x y : ForkedBeaconState preset}
     (tail : Run config checks x y) (ledger : LedgerCuts tail) (high : Nat)
     (unique : PubkeysDistinct y.state) (indexable : y.state.RegistryIndexable)
@@ -248,7 +250,9 @@ theorem NewCohortCuts.exists {x y : ForkedBeaconState preset}
     (.inl (Nat.lt_trans early (by decide))) twoSlots endpoint
 /-- A charged key of the new cohort is active at `x` and leaves the active set by `y`.
 
-The registry at the end of the branch must fit 64-bit indices. -/
+The registry at the end of the branch must fit 64-bit indices.
+
+The run does not cross the upgrade to PQ. -/
 theorem NewCohortCuts.charged_cohort_of_indexable
     {x y : ForkedBeaconState preset} {tail : Run config checks x y}
     {ledger : LedgerCuts tail}

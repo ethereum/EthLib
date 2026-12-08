@@ -1166,7 +1166,9 @@ private theorem FloorTrace.run_of_le_cap_with_potential
 
 From Gloas, assume the registry at the end has at most `2^40` keys.
 
-Assume the key has an assigned activation, the run starts from Electra, or its fork is fixed. -/
+Assume the key has an assigned activation, the run starts from Electra, or its fork is fixed.
+
+The run does not cross the upgrade to PQ. -/
 theorem FloorTrace.run_of_le_cap_general_any_fork
     (shared : Run config checks g x) (tail : Run config checks x y)
     (genesis : Genesis (config := config) (checks := checks) g) (caps : CapOrder preset)
@@ -1304,7 +1306,9 @@ theorem FloorTrace.run_of_le_cap_general
 
 From Gloas, assume the registry at the end has at most `2^40` keys.
 
-Assume the key has an assigned activation, the run starts from Electra, or its fork is fixed. -/
+Assume the key has an assigned activation, the run starts from Electra, or its fork is fixed.
+
+The run does not cross the upgrade to PQ. -/
 theorem FloorTrace.run_of_le_cap_of_route_any_fork
     (shared : Run config checks g x) (tail : Run config checks x y)
     (genesis : Genesis (config := config) (checks := checks) g) (caps : CapOrder preset)
@@ -1403,7 +1407,9 @@ theorem FloorTrace.run_of_le_cap_of_route
 
 Assume the run either starts from Fulu or stays on one fork.
 
-From Gloas, assume the registry at the end has at most `2^40` keys. -/
+From Gloas, assume the registry at the end has at most `2^40` keys.
+
+The run does not cross the upgrade to PQ. -/
 theorem FloorTrace.run_potential_floor_once_any_fork
     (shared : Run config checks g x) (tail : Run config checks x y)
     (genesis : Genesis (config := config) (checks := checks) g) (caps : CapOrder preset)
@@ -1527,7 +1533,9 @@ theorem FloorTrace.run_potential_floor_once
 
 Assume the run either starts from Fulu or stays on one fork.
 
-From Gloas, assume the registry at the end has at most `2^40` keys. -/
+From Gloas, assume the registry at the end has at most `2^40` keys.
+
+The run does not cross the upgrade to PQ. -/
 theorem FloorTrace.run_potential_floor_slash_any_fork
     (shared : Run config checks g x) (tail : Run config checks x y)
     (genesis : Genesis (config := config) (checks := checks) g) (caps : CapOrder preset)
@@ -1710,7 +1718,9 @@ Each step extends the trace, keeping the carried account.
 
 The trace is marked slashed only if the key ends the branch slashed.
 
-From Gloas, assume the registry at the end has at most `2^40` keys. -/
+From Gloas, assume the registry at the end has at most `2^40` keys.
+
+The run does not cross the upgrade to PQ. -/
 theorem FloorTrace.run
     (shared : Run config checks g x) (tail : Run config checks x y)
     (genesis : Genesis (config := config) (checks := checks) g) (caps : CapOrder preset)
@@ -2343,7 +2353,9 @@ theorem Stop.clean_read_of_endpoint
     simp [clean] at marked
 /-- A stopped key loses at most its selected charge and debits.
 
-From Gloas, the registry at the stop must have at most `2^40` keys. -/
+From Gloas, the registry at the stop must have at most `2^40` keys.
+
+The run does not cross the upgrade to PQ. -/
 theorem Stop.selected_charge_loss_of_small
     {tail : Run config checks x y} (stop : Stop tail i.toNat)
     (chosen : stop.charge = some c) (shared : Run config checks g x)

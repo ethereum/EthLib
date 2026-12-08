@@ -780,10 +780,12 @@ private theorem kept_credits_le_fund (e : BalanceEvent preset) (n : Nat)
     omega
   · omega
 
-/-- The events of one step are within their limits, and their credits have five sources. -/
+/-- The events of one step are within their limits, and their credits have five sources.
+
+The step does not cross the upgrade to PQ. -/
 private theorem step_event_limits {g u v : ForkedBeaconState preset}
     (shared : Run config checks g u) (genesis : Genesis (config := config) (checks := checks) g)
-    (step : Step config checks u v) (beforePq : v.fork < .pq)
+    (step : Step config checks u v) (within : PqUncrossed u.fork v.fork)
     {events : List (BalanceEvent preset)} (replayed : step.balanceEvents = .ok events) :
     ∀ e ∈ events, e.credits ≤ e.creditLimit ∧ u.fork ≤ e.before.fork ∧
       (0 < e.creditLimit → e.source = .rewards ∨ e.source = .sync ∨
@@ -793,7 +795,7 @@ private theorem step_event_limits {g u v : ForkedBeaconState preset}
   rw [single_balanceEvents step replayed, Except.ok.injEq] at foundOk
   subst foundOk
   intro e member
-  have sources := step.balanceEvents_credit_sources_any_fork (.inl beforePq)
+  have sources := step.balanceEvents_credit_sources_any_fork within
     (run_justified_separated shared genesis).1 replayed e member
   exact ⟨(bounded e member).1, sources.1, sources.2⟩
 
@@ -816,7 +818,7 @@ private theorem block_credits_le {g : ForkedBeaconState preset} {fork : Fork}
       if keep i then actualBalanceAt e.after i - actualBalanceAt e.before i else 0) ≤
         fundCredit e := by
   let step : Step config checks ⟨fork, s⟩ ⟨fork, t⟩ := .block engine signed due ok
-  have limits := step_event_limits shared genesis step beforePq replayed
+  have limits := step_event_limits shared genesis step (.inl beforePq) replayed
   have noDeposits : funding_no_deposits events := by
     by_cases early : fork < .glamsterdam
     · exact funding_block_events early engine signed.message
@@ -1148,7 +1150,7 @@ private theorem slot_credits_le {g u v : ForkedBeaconState preset}
         if pooled u i && !pooled v i then weight u i else 0) +
         (events.map fundCredit).sum + (events.map funding_deposit_credit).sum := by
   let step : Step config checks u v := .slot ok
-  have limits := step_event_limits shared genesis step beforePq replayed
+  have limits := step_event_limits shared genesis step (.inl beforePq) replayed
   have ordinary (e : BalanceEvent preset) (member : e ∈ events)
       (notDeposit : e.source ≠ .deposits) (notTransfer : e.source ≠ .consolidations) :
       poolCredit v e ≤ fundCredit e :=
