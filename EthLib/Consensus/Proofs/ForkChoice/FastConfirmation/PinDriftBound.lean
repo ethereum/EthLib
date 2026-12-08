@@ -192,16 +192,16 @@ theorem le_pinReserve (h : Setting config checks g split fin pulled anc counted 
   obtain ⟨b, toB, pre, sameEpoch, link, earlier, shape⟩ := split_epoch_start toFin fromFin
   obtain ⟨eventsF, replayedF⟩ := fromFin.balanceEvents_ok h.early high
   obtain ⟨eventsP, replayedP⟩ := pre.balanceEvents_ok h.early highC
-  have sV := two_le_three (Internal.cV_le (config := config) h electra high endEpoch events fromFin
+  have sV := two_le_three (Internal.cV_le (config := config) h high endEpoch events fromFin
     replayedF
     tailC highC endEpochC replayedC)
-  have sN := Internal.stayingRiseCost_le (config := config) h electra tail high endEpoch replayed
+  have sN := Internal.stayingRiseCost_le (config := config) h tail high endEpoch replayed
       fromFin
     replayedF tailC highC endEpochC replayedC
-  have sP := Internal.previousOnlyCost_le (config := config) h electra tail high endEpoch replayed
+  have sP := Internal.previousOnlyCost_le (config := config) h tail high endEpoch replayed
       fromFin
     toB pre sameEpoch earlier replayedF tailC highC endEpochC replayedC replayedP
-  have sJ := Internal.joinedCost_le (config := config) h electra tail high endEpoch replayed fromFin
+  have sJ := Internal.joinedCost_le (config := config) h tail high endEpoch replayed fromFin
     replayedF tailC highC endEpochC replayedC
   -- The terms that `keyExtra` adds are paid by the flow split, the units and the induced leak.
   have reg := Internal.registry_bounds (config := config) h electra tail high endEpoch replayed
@@ -212,7 +212,7 @@ theorem le_pinReserve (h : Setting config checks g split fin pulled anc counted 
     replayedF
     tailC highC endEpochC replayedC highLeR highLe pre reg.1 reg.2
   have u1 :=
-      (Internal.budget_units (config := config) h electra tail high replayed fromFin replayedF tailC
+      (Internal.budget_units (config := config) h tail high replayed fromFin replayedF tailC
     highC
     endEpochC replayedC).1
   have u2 := Internal.budget_csUnits (config := config) (events := events) (eventsF := eventsF) h
@@ -220,7 +220,7 @@ theorem le_pinReserve (h : Setting config checks g split fin pulled anc counted 
     fromFin
     tailC highC endEpochC replayedC
   have l1 :=
-      (Internal.budget_syncLeak (config := config) h electra tail high endEpoch replayed fromFin
+      (Internal.budget_syncLeak (config := config) h tail high endEpoch replayed fromFin
     replayedF).1
   have cg := Internal.creditGain_split config pulled anc fin
   have b1 := Internal.budget_exiting (config := config) h tailC
@@ -228,7 +228,7 @@ theorem le_pinReserve (h : Setting config checks g split fin pulled anc counted 
   have b3 := Internal.budget_queues (config := config) h tailC
   have b4 := Internal.budget_credits (config := config) h electra toB link pre sameEpoch tailC highC
     endEpochC replayedC
-  have b5 := Internal.budget_branchR (config := config) h electra tail high endEpoch replayed
+  have b5 := Internal.budget_branchR (config := config) h tail high endEpoch replayed
       fromFin toB
     pre sameEpoch replayedF tailC highC endEpochC replayedC replayedP
   have replayedPHigh : pre.balanceEvents high = .ok eventsP := by
@@ -243,14 +243,14 @@ theorem le_pinReserve (h : Setting config checks g split fin pulled anc counted 
     tailC highC replayedC replayedPHigh
   have b7 := Internal.budget_fall (config := config) h
   have b8 := Internal.budget_rise (config := config) h
-  have b11 := Internal.budget_queueRise (config := config) h electra tailC highC
+  have b11 := Internal.budget_queueRise (config := config) h tailC highC
   have b12 := Internal.budget_exitingRise (config := config) h tailC
   have b13 := Internal.budget_exitingCredits (config := config) h electra toB link pre sameEpoch
       tailC highC
     replayedC
-  have b17 := Internal.budget_exitingBands (config := config) h electra tailC highC
+  have b17 := Internal.budget_exitingBands (config := config) h tailC highC
   have b18 := Internal.budget_pendingR (config := config) h
-  have b15 := Internal.budget_consolidations (config := config) h electra fromFin tail high endEpoch
+  have b15 := Internal.budget_consolidations (config := config) h fromFin tail high endEpoch
     replayed replayedF
     highLeR tailC highC endEpochC replayedC highLe
   have b16 := Internal.budget_exitedR (config := config) (pulled := pulled) (anc := anc)

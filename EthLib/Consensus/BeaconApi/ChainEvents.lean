@@ -195,9 +195,7 @@ def headEvent (config : Config) (store : Store preset fork)
   -- The source: epoch is the epoch of the slot of the head block.
   let epoch := computeEpochAtSlot preset block.slot
   -- The fork of the head block, by its epoch.
-  --
-  -- It can be older than the fork of the store, whose clock may already be past the next fork.
-  let headFork := config.forkAtEpoch epoch
+  let headFork := blockFork config block
   -- The source: the current epoch dependent root is the root at slot start(epoch - 1) - 1.
   --
   -- Here start(e) is the first slot of epoch e.
@@ -212,8 +210,8 @@ def headEvent (config : Config) (store : Store preset fork)
   return { slot := block.slot, fork := headFork, block := head.root, state := block.stateRoot,
            -- The source: full for every head block before Gloas.
            --
-           -- The fork of the head block decides it, not the fork of the store.
-           payloadStatus := apiPayloadStatus headFork head.payloadStatus,
+           -- It is the status that the view of the fork choice gives the head node.
+           payloadStatus := viewStatus store config head,
            -- The source does not define the epoch transition.
            --
            -- EthLib reads it as an epoch of the head other than the epoch of the old head.

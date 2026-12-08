@@ -82,6 +82,7 @@ public import EthLib.Consensus.Proofs.DirectSafety.SignedAggregateForgery
 public import EthLib.Consensus.Proofs.DirectSafety.SignedForgery
 public import EthLib.Consensus.Proofs.DirectSafety.Signatures
 public import EthLib.Consensus.Proofs.DirectSafety.SourceSafety
+public import EthLib.Consensus.Proofs.DirectSafety.SourceWindows
 public import EthLib.Consensus.Proofs.DirectSafety.WeakSubjectivity
 public import EthLib.Consensus.Proofs.KeymanagerApi.BuilderConfig
 public import EthLib.Consensus.Proofs.KeymanagerApi.DeleteKeys
@@ -225,6 +226,7 @@ public import EthLib.Consensus.Proofs.LightClient.Unforgeable
 public import EthLib.Consensus.Proofs.LightClient.Upgrade
 public import EthLib.Consensus.Proofs.LivenessBlock
 public import EthLib.Consensus.Proofs.LivenessContinuation
+public import EthLib.Consensus.Proofs.LivenessGloasReach
 public import EthLib.Consensus.Proofs.LivenessVotes
 public import EthLib.Consensus.Proofs.Models.Ffg.AccountableSafety
 public import EthLib.Consensus.Proofs.Models.Ffg.Monotonicity

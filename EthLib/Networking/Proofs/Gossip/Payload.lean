@@ -6,6 +6,7 @@ public import EthLib.Networking.Gossip.Payload
 public import EthLib.Networking.Proofs.Snappy.Block
 public import EthLib.Networking.Proofs.Snappy.CompressSize
 import EthLib.Base.Proofs.CodeInjective
+import EthLib.Networking.Proofs.ReqResp.Encoding
 import Batteries.Data.UInt
 
 /-!
@@ -38,22 +39,10 @@ theorem maxCompressedLen_maxPayloadSize {maxPayloadSize : UInt64}
       .ok (UInt64.ofNat (32 + maxPayloadSize.toNat + maxPayloadSize.toNat / 6)) := by
   have value := toNat_ofNat_compressed hcap (k := 0) (Nat.zero_le _)
   unfold Snappy.maxUncompressedLength at hcap
-  have hadd : (32 + maxPayloadSize).toNat = 32 + maxPayloadSize.toNat := by
-    rw [UInt64.toNat_add]; simp; omega
-  simp only [maxCompressedLen, Base.Uint64.addChecked, Base.Uint64.divChecked, bind,
-    Except.bind]
-  rw [ite_eq_left (by simp; omega)]
-  dsimp only
-  rw [ite_eq_right (by decide)]
-  dsimp only
-  rw [ite_eq_left (by rw [hadd, UInt64.toNat_div]; simp; omega)]
-  congr 1
-  apply UInt64.toNat_inj.mp
-  rw [UInt64.toNat_add, hadd, UInt64.toNat_div]
-  simp only [Nat.add_zero] at value
-  rw [value]
-  simp
-  omega
+  obtain ⟨b, hb, hbv⟩ :=
+    Proofs.ReqResp.Encoding.maxCompressedLen_eq (n := maxPayloadSize) (by omega)
+  rw [hb, UInt64.toNat_inj.mp (hbv.trans value.symm)]
+  rfl
 
 /-- The largest gossip message is the worst-case compression of the payload cap plus 1024 bytes.
 

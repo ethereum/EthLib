@@ -52,13 +52,7 @@ theorem parseUInt64_print_of_some {text : String} {n : UInt64}
   unfold parseUInt64 at parsed
   split at parsed
   · rename_i m read
-    simp only [readNat] at read
-    split at read
-    · rename_i same
-      cases read
-      rw [← Base.Uint64.ofNat?_eq_some_iff.mp parsed]
-      simpa using same
-    · cases read
+    rw [readNat_str_eq_ok_iff.mp read, Base.Uint64.ofNat?_eq_some_iff.mp parsed]
   · cases parsed
 
 /-- The hex text of bytes is no decimal number. -/
@@ -67,12 +61,8 @@ private theorem parseUInt64_toHex (data : Bytes) : parseUInt64 (toHex data) = no
     unfold toHex; rw [Base.toList_hexString]; simp
   unfold parseUInt64
   split
-  · rename_i n h
-    simp only [readNat] at h
-    split at h
-    · rename_i eq
-      exact absurd (by simpa using eq) (toString_ne_of_mem mem (by decide))
-    · cases h
+  · rename_i n read
+    exact absurd (readNat_str_eq_ok_iff.mp read).symm (toString_ne_of_mem mem (by decide))
   · rfl
 
 /-- The hex text of bytes is none of the words, which start with a letter. -/

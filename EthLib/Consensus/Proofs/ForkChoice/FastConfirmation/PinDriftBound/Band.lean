@@ -738,35 +738,36 @@ theorem PinPresetFacts.minimal : PinPresetFacts Preset.minimal :=
 
 namespace PinDrift.Internal
 
-/-- From Electra, the floor of the window at its start leaves room for the window.
+/-- Under the pin's guard, the floor of the window at its start leaves room for the window.
 
-The first floor is at least two thirds of an increment. -/
+The first floor is at least two thirds of an increment.
+
+It holds at every fork from Altair. -/
 theorem first_floor_of_guard {g x : ForkedBeaconState preset} {high : ℕ}
     (shared : Run config checks g x) (genesis : Genesis (config := config) (checks := checks) g)
-    (aligned : MaxEffectiveBalancesAligned preset)
-    (electra : .pectra ≤ x.fork) (guard : aprioriGuardAt config x high)
+    (caps : CapOrder preset) (aligned : MaxEffectiveBalancesAligned preset)
+    (guard : pinGuardAt config x high)
     (facts : PinPresetFacts preset) :
     -- The window is shorter than the slashings vector, and an increment is at least 900 vectors.
     600 * (high + 2 - (getCurrentEpoch x.state).toNat) ≤ stakeFloorAt config x high 0 ∧
-      -- An increment is also at least 14 slashing quotients.
+      -- An increment is also at least 14 slashing quotients of the fork of `x`.
       --
       -- So the first floor is at least 9 quotients.
-      9 * (EthLib.Consensus.parameters preset .fusaka).MIN_SLASHING_PENALTY_QUOTIENT.toNat ≤
+      9 * (EthLib.Consensus.parameters preset x.fork).MIN_SLASHING_PENALTY_QUOTIENT.toNat ≤
         stakeFloorAt config x high 0 := by
-  have notBefore : ¬ x.fork < .pectra := Nat.not_lt_of_ge electra
-  have zero : preElectraEpochs config x high = 0 := by simp [preElectraEpochs, notBefore]
-  obtain ⟨-, -, -, -, -, -, -, -, -, -, window, -⟩ := id guard
+  obtain ⟨-, -, -, -, -, -, -, -, -, -, window, -⟩ := id guard.1
   -- The guard asks that twice the last ceiling be at most three times the last floor.
-  have ratio := PinDrift.Internal.ratio_of_guard electra guard
+  have ratio := PinDrift.Internal.ratio_of_pinGuard guard
   -- The ceiling is at least an increment, and the floor falls with the epoch of the window.
-  have unit := (ceiling_unit_of_guard shared genesis aligned electra guard).trans
+  have unit := (DirectSafety.increment_le_ceiling_of_guard shared genesis caps aligned
+    guard.1).trans
     (PinDrift.Internal.stakeCeilingAt_mono (Nat.zero_le (high + 1 - (getCurrentEpoch
       x.state).toNat)))
   have anti := PinDrift.Internal.stakeFloorAt_anti (config := config) (x := x) (high := high)
     (Nat.zero_le (high + 1 - (getCurrentEpoch x.state).toNat))
   have rounding := facts.rounding
-  have slash := facts.slash .fusaka
-  simp only [stakeCeilingAt, stakeCeilingAtWith, stakeFloorAt, stakeFloorAtWith, zero]
+  have slash := facts.slash x.fork
+  simp only [stakeCeilingAt, stakeCeilingAtWith, stakeFloorAt, stakeFloorAtWith]
     at unit anti ratio ⊢
   unfold driftHorizon at window
   constructor <;> omega

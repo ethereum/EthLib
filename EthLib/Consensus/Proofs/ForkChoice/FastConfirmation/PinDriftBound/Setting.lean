@@ -1361,16 +1361,39 @@ theorem flip_credits_le_sources {g x s s' y : ForkedBeaconState preset}
   simp only [List.map_append, List.sum_append] at first last ⊢
   exact ⟨by omega, by omega⟩
 
-/-- The key's effective balance when its exit starts on a run, or 0.
+/-- The churn that the queue window pays for a departure charge at a fork.
 
-It is the amount of the key's departure charge, which reads the effective balance at the exit call.
+From Electra it is the charge's amount, the effective balance at the exit call.
+
+Before Electra the churn counts exits, and the window pays one cap for each. -/
+def chargePrice (preset : Preset) (fork : Fork) (c : DepartureCharge) : ℕ :=
+  if .pectra ≤ fork then c.amount else preset.MAX_EFFECTIVE_BALANCE.toNat
+
+/-- The price of the key's departure charge on a run, or 0.
+
+From Electra it is the charge's amount, the effective balance at the exit call.
+
+Before Electra it is the cap.
+
+The price is read at the fork of the run's start, so the pin drift reads it on runs in one fork.
 
 A key has a charge only if its exit was not assigned at the run's start.
 
 Only a charge whose exit epoch is at most the run's last epoch counts. -/
 def exitQ {x y : ForkedBeaconState preset} (tail : Run config checks x y) (v : ℕ) : ℕ :=
   ((tail.departureCharges.find? fun c =>
-      c.index == v && decide (c.epoch ≤ (getCurrentEpoch y.state).toNat)).map (·.amount)).getD 0
+      c.index == v && decide (c.epoch ≤ (getCurrentEpoch y.state).toNat)).map
+        (Internal.chargePrice preset x.fork)).getD 0
+
+/-- From Electra, the price of a departure charge is its amount. -/
+theorem chargePrice_of_electra {f : Fork} (electra : .pectra ≤ f) (c : DepartureCharge) :
+    Internal.chargePrice preset f c = c.amount := by
+  simp [Internal.chargePrice, electra]
+
+/-- Before Electra, the price of a departure charge is the cap. -/
+theorem chargePrice_of_pre {f : Fork} (before : ¬ .pectra ≤ f) (c : DepartureCharge) :
+    Internal.chargePrice preset f c = preset.MAX_EFFECTIVE_BALANCE.toNat := by
+  simp [Internal.chargePrice, before]
 
 /-- Whether a run has the key's departure charge, and the epoch rewards of the steps from it on.
 
@@ -3176,6 +3199,25 @@ def countedBalance (v : ValidatorIndex) : ℕ :=
 /-- The balance of a key at R. -/
 def pulledBalance (v : ValidatorIndex) : ℕ :=
   balanceAt pulled v.toNat
+
+/-- The balance at R that the scheduled-exit charge reads for a key whose exit R reads.
+
+From Electra it is the key's balance at R.
+
+Before Electra a block deposit can top the key up on another branch.
+
+So it is the larger of its balance and its cap. -/
+def exitingBalance (v : ValidatorIndex) : ℕ :=
+  if .pectra ≤ fork then pulledBalance pulled v
+  else max (pulledBalance pulled v) (PinTerms.capAt ⟨fork, pulled⟩ v.toNat)
+
+/-- A key's balance at R is at most what the scheduled-exit charge reads for it. -/
+theorem pulledBalance_le_exitingBalance (v : ValidatorIndex) :
+    pulledBalance pulled v ≤ exitingBalance pulled v := by
+  unfold exitingBalance
+  split
+  · exact le_rfl
+  · exact le_max_left _ _
 
 /-- The fall from R to C of the keys of `V` active at C. -/
 def voterFallCost : ℤ := ∑ v ∈ costKeys pulled counted,

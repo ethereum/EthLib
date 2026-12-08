@@ -1164,6 +1164,29 @@ private theorem epoch_credits_generic {r s : ForkedBeaconState preset}
   rw [Nat.mul_assoc]
   omega
 
+/-- From Altair, the credits of the blocks of a run inside one epoch meet the generic bounds. -/
+theorem epoch_credits_data_of_altair {r s : ForkedBeaconState preset}
+    (inner : Run config checks r s)
+    (altair : .altair ≤ r.fork)
+    (same : getCurrentEpoch s.state = getCurrentEpoch r.state)
+    (high : Nat) {events : List (BalanceEvent preset)}
+    (replayed : inner.balanceEvents high = .ok events) :
+    ((∃ total perIncrement, getTotalActiveBalance r.state = .ok total ∧
+      getBaseRewardPerIncrement preset total = .ok perIncrement) ∨
+      (sourceCredits .rewards events = 0 ∧ sourceCredits .sync events = 0 ∧
+        sourceDebits .sync events = 0 ∧ PenaltyFree events)) ∧
+    ∀ (total perIncrement : Gwei) (_totalOk : getTotalActiveBalance r.state = .ok total)
+      (_per : getBaseRewardPerIncrement preset total = .ok perIncrement),
+    sourceCredits .rewards events * 448 ≤ 54 * perIncrement.toNat *
+      ((∑ i ∈ (getActiveValidatorIndices r.state (getPreviousEpoch r.state)).toFinset,
+          effectiveAt r i.toNat) / preset.EFFECTIVE_BALANCE_INCREMENT.toNat +
+        (∑ i ∈ (getActiveValidatorIndices r.state (getCurrentEpoch r.state)).toFinset,
+          effectiveAt r i.toNat) / preset.EFFECTIVE_BALANCE_INCREMENT.toNat) ∧
+      sourceCredits .sync events * 28 ≤ preset.epochIssuanceBeforeAltair total.toNat ∧
+      sourceDebits .sync events * 28 ≤ preset.epochIssuanceBeforeAltair total.toNat ∧
+      PenaltyFree events :=
+  (epoch_credits_generic inner altair same high replayed).2
+
 /-- The Electra credit interface projects the generic epoch certificate. -/
 theorem epoch_credits_data {r s : ForkedBeaconState preset} (inner : Run config checks r s)
     (electra : .pectra ≤ r.fork)
@@ -1184,7 +1207,7 @@ theorem epoch_credits_data {r s : ForkedBeaconState preset} (inner : Run config 
       sourceCredits .sync events * 28 ≤ preset.epochIssuanceBeforeAltair total.toNat ∧
       sourceDebits .sync events * 28 ≤ preset.epochIssuanceBeforeAltair total.toNat ∧
       PenaltyFree events :=
-  (epoch_credits_generic inner (Nat.le_trans (by decide) electra) same high replayed).2
+  epoch_credits_data_of_altair inner (Nat.le_trans (by decide) electra) same high replayed
 
 /-- The generic epoch certificate supplies sync bounds without a supplied per-increment read. -/
 theorem epoch_sync_data {r s : ForkedBeaconState preset} (inner : Run config checks r s)
