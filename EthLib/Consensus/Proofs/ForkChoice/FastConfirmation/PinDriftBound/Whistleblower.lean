@@ -353,7 +353,7 @@ theorem created_ceiling (h : Setting config checks g split fin pulled anc counte
         preset.downwardBand := by
   classical
   intro Z
-  obtain ⟨z, pre, post, splitEq, zEarly, zFork, zCounted, inside, funded, hysteresis, reserve,
+  obtain ⟨z, pre, post, splitEq, zFork, zCounted, inside, funded, hysteresis, reserve,
     walk, -, ahead⟩ := Internal.created_start h tailC highC endEpochC
       activated absent
   obtain ⟨toFin⟩ := h.toFin
@@ -1006,7 +1006,7 @@ theorem deposits_le_depPre (L : List (BalanceEvent preset)) (i : ℕ)
 theorem prefix_deposits_clean (h : Setting config checks g split fin pulled anc counted V)
     (electra : .pectra ≤ fork)
     {a : ForkedBeaconState preset} (pre : Run config checks ⟨fork, split⟩ a)
-    (aEarly : a.fork < .glamsterdam) (highC : ℕ) {e1 : List (BalanceEvent preset)}
+    (highC : ℕ) {e1 : List (BalanceEvent preset)}
     (replayed1 : pre.balanceEvents highC = .ok e1) (v : ValidatorIndex)
     -- The run ends with the key unslashed.
     (unslashedA : (a.state.validators.data[v.toNat]?.map (·.slashed)).getD false = false) :
@@ -1028,11 +1028,9 @@ theorem prefix_deposits_clean (h : Setting config checks g split fin pulled anc 
   · right
     intro slashed
     obtain ⟨p1, p2, -⟩ := pre.contains_split (Step.slot ok) contains
-    have wEarly : w.fork < .glamsterdam :=
-      Nat.lt_of_le_of_lt (fork_le_of_chainSteps p2.chainSteps) aEarly
     have holds := Run.invariant h.genesis.invariant ((toFin.append fromFin).append p1)
     obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, one, two, -⟩ :=
-      (Step.balanceEvents_sites (Step.slot ok) wEarly holds h.caps.compounding replayedEs) e inEs
+      (Step.balanceEvents_sites_any_fork (Step.slot ok) holds h.caps.compounding replayedEs) e inEs
     obtain ⟨x, found, flagged⟩ : ∃ x, e.before.state.validators.data[v.toNat]? = some x ∧
         x.slashed = true := by
       unfold slashedFlagAt at slashed
@@ -1107,7 +1105,7 @@ theorem created_deposit (h : Setting config checks g split fin pulled anc counte
   have depZero := Nat.eq_zero_of_not_pos none
   have finGrows : fin.validators.data.size ≤ split.validators.data.size :=
     registryGrows_of_chainSteps fromFin.chainSteps
-  obtain ⟨_, pre, post, splitEq, -, -, -, -, funded, -, -, walk, noGross, -⟩ :=
+  obtain ⟨_, pre, post, splitEq, -, -, -, funded, -, -, walk, noGross, -⟩ :=
     Internal.created_start h tailC highC endEpochC activated absent
   have positive := Internal.maxEffectiveBalance_pos h
   have consScan : (Internal.creditScan (fun _ => false) (fun s => decide (s = .consolidations))
@@ -2263,7 +2261,6 @@ private theorem created_credC_le (h : Setting config checks g split fin pulled a
   subst site
   have aFork : a.fork = fork :=
     Internal.fork_eq_of_run pre ((Run.nil.snoc step).append post) (Nat.le_refl _)
-  have aEarly : a.fork < .glamsterdam := by rw [aFork]; exact h.early
   have aElectra : .pectra ≤ a.fork := by rw [aFork]; exact electra
   have aEpoch : (getCurrentEpoch a.state).toNat ≤ highC + 1 :=
     Nat.le_trans (UInt64.le_iff_toNat_le.mp (currentEpoch_le_of_chainSteps
@@ -2302,7 +2299,7 @@ private theorem created_credC_le (h : Setting config checks g split fin pulled a
     ((shared.append (fromFin.append pre)).invariant h.genesis.invariant) step post
     aElectra highC replayedS v.toNat insideA w
     foundB exited held.le
-  have cleanPre := Internal.prefix_deposits_clean h electra pre aEarly highC replayed1 v
+  have cleanPre := Internal.prefix_deposits_clean h electra pre highC replayed1 v
       (by simp [foundA,
       cleanA])
   have depFirst := Internal.deposits_le_depPre e1 v.toNat cleanPre
@@ -4444,7 +4441,7 @@ theorem deposit_scan_card_le (h : Setting config checks g split fin pulled anc c
             (getCurrentEpoch split).toNat /
               max 1 preset.EPOCHS_PER_SYNC_COMMITTEE_PERIOD.toNat) := by omega
     obtain ⟨B, S, D, -, -, cardD, -, hD, -⟩ := Internal.credited_pieces h.genesis
-      h.parameters.lookahead (y := ⟨fork, counted⟩) h.early (Internal.Setting.delay h) highC
+      h.parameters.lookahead (y := ⟨fork, counted⟩) (Internal.Setting.delay h) highC
       ((getCurrentEpoch counted).toNat / max 1 preset.EPOCHS_PER_SYNC_COMMITTEE_PERIOD.toNat -
         (getCurrentEpoch split).toNat / max 1 preset.EPOCHS_PER_SYNC_COMMITTEE_PERIOD.toNat)
       shared tailC h.altair periods

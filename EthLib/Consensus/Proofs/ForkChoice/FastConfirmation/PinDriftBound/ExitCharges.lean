@@ -3469,17 +3469,36 @@ private theorem deposits_sum_le (V : Finset ValidatorIndex) (events : List (Bala
       simp only [List.map_cons, List.sum_cons]
       omega
 
-/-- From Electra, before Gloas, the deposit budget counts the window's churn and carry thrice. -/
+/-- From Electra, the deposit budget counts the window's churn and carry thrice.
+
+It reads the deposit cap of the fork. -/
 private theorem queueDep_eq (config : Config)
-    (state ancestor finalizedState : BeaconState preset fork) (electra : .pectra ≤ fork)
-    (early : fork < .glamsterdam) :
+    (state ancestor finalizedState : BeaconState preset fork) (electra : .pectra ≤ fork) :
     (pinTerms config state ancestor finalizedState).queueDep =
       3 * (((getCurrentEpoch state).toNat + 2 - (getCurrentEpoch finalizedState).toNat) *
-          config.MAX_PER_EPOCH_ACTIVATION_EXIT_CHURN_LIMIT.toNat +
+          (if .glamsterdam ≤ fork then config.MAX_PER_EPOCH_ACTIVATION_CHURN_LIMIT_GLOAS.toNat
+            else config.MAX_PER_EPOCH_ACTIVATION_EXIT_CHURN_LIMIT.toNat) +
         (finalizedState.depositBalanceToConsume electra).toNat) := by
-  have notGloas : ¬ .glamsterdam ≤ fork := Nat.not_le_of_lt early
   dsimp only [pinTerms]
-  simp only [electra, notGloas, ↓reduceIte, ↓reduceDIte]
+  simp only [electra, ↓reduceIte, ↓reduceDIte]
+
+/-- The deposit churn of a state is at most the cap that the pin's deposit term reads.
+
+From Gloas it is the activation cap of EIP-8061, and before it the cap of Electra. -/
+private theorem depositChurnLimit_le_pinCap {f : Fork} {s : BeaconState preset f} {churn : Gwei}
+    (computed : depositChurnLimit config s = .ok churn) :
+    churn.toNat ≤ if .glamsterdam ≤ f then config.MAX_PER_EPOCH_ACTIVATION_CHURN_LIMIT_GLOAS.toNat
+      else config.MAX_PER_EPOCH_ACTIVATION_EXIT_CHURN_LIMIT.toNat := by
+  by_cases gloas : .glamsterdam ≤ f
+  · rw [depositChurnLimit_of_gloas gloas] at computed
+    simp only [getActivationChurnLimit, bind_ok_iff, pure, Except.pure, Except.ok.injEq]
+      at computed
+    obtain ⟨exit, -, rfl⟩ := computed
+    rw [ite_eq_left gloas, UInt64.toNat_min]
+    exact Nat.min_le_left _ _
+  · rw [ite_eq_right gloas]
+    exact DirectSafety.Apriori.depositChurnLimit_le_depositCapFor (gloas := false)
+      (fun _ => Nat.lt_of_not_le gloas) computed
 
 /-- The funding credits of the deposit events of a run from the split fit the deposit churn.
 
@@ -3504,15 +3523,26 @@ private theorem deposit_events_le (h : Setting config checks g split fin pulled 
   obtain ⟨ef, efOk⟩ := fromFin.balanceEvents_ok_any_fork (getCurrentEpoch pulled).toNat
   have fullOk := DirectSafety.Apriori.Internal.balanceEvents_append fromFin tail
     (getCurrentEpoch pulled).toNat efOk tailOk
-  have capacity := DirectSafety.funding_deposit_capacity toFin (fromFin.append tail) h.genesis
-    h.early (getCurrentEpoch pulled).toNat within (ef ++ events) fullOk
+  -- Each step of the run is at the setting's fork, so it reads the pin's deposit cap.
+  have capacity := DirectSafety.funding_deposit_capacity_rate toFin (fromFin.append tail)
+    h.genesis (getCurrentEpoch pulled).toNat within (ef ++ events) fullOk
+    (if .glamsterdam ≤ fork then config.MAX_PER_EPOCH_ACTIVATION_CHURN_LIMIT_GLOAS.toNat
+      else config.MAX_PER_EPOCH_ACTIVATION_EXIT_CHURN_LIMIT.toNat)
+    (fun {a _} toA _ _ aFork _ _ _ _ _ _ _ churnOk => by
+      have same : a.fork = fork := Fork.ctorIdx_injective (Nat.le_antisymm
+        (show a.fork ≤ fork from aFork)
+        (show fork ≤ a.fork from fork_le_of_chainSteps toA.chainSteps))
+      have := depositChurnLimit_le_pinCap churnOk
+      rw [same] at this
+      exact this)
   have bound : ((ef ++ events).map DirectSafety.funding_deposit_credit).sum ≤
       (if electra : .pectra ≤ fork then (fin.depositBalanceToConsume electra).toNat else 0) +
         ((getCurrentEpoch pulled).toNat + 2 - (getCurrentEpoch fin).toNat) *
-          config.MAX_PER_EPOCH_ACTIVATION_EXIT_CHURN_LIMIT.toNat := capacity
+          (if .glamsterdam ≤ fork then config.MAX_PER_EPOCH_ACTIVATION_CHURN_LIMIT_GLOAS.toNat
+            else config.MAX_PER_EPOCH_ACTIVATION_EXIT_CHURN_LIMIT.toNat) := capacity
   rw [List.map_append, List.sum_append] at bound
   simp only [electra, ↓reduceDIte] at bound
-  rw [queueDep_eq config pulled anc fin electra h.early]
+  rw [queueDep_eq config pulled anc fin electra]
   omega
 
 /-- A deposit event credits a set of keys at most its funding credit, when none is withdrawable.
@@ -3728,8 +3758,8 @@ theorem deposits_active_le (h : Setting config checks g split fin pulled anc cou
     simp [zero]
   have forkLe := ((toFin.append fromFin).withdrawnConsolidationCredit_eq_zero tailC h.genesis
     (Internal.Setting.delay h) replayedC e member).2.2
-  obtain ⟨-, life, life', ordered, matched, -, epoch⟩ := replay_event_provenance
-    (toFin.append fromFin) tailC h.genesis h.early highC endEpochC _ replayedC e member
+  obtain ⟨-, life, life', ordered, matched, -, epoch⟩ := replay_event_provenance_any_fork
+    (toFin.append fromFin) tailC h.genesis highC endEpochC _ replayedC e member
   have union := deposit_each_le e
     (S ∪ P.filter fun v => ¬ slashedFlagAt e.before.state v.toNat = some true) dep
     (Nat.le_trans electra forkLe) matched fun v inUnion a found => ?_

@@ -870,7 +870,7 @@ theorem proposer_rewards_le (h : Setting config checks g split fin pulled anc co
     refine (Nat.le_div_iff_mul_le (by norm_num)).mpr (Nat.le_trans ?_ one)
     simp only [Internal.creditScan_nil, Finset.sum_const_zero, Nat.add_zero]
     exact Nat.le_refl _
-  have cut := run_cuts_of_additive tailC h.early (fun _ => True)
+  have cut := run_cuts_of_additive_any_fork tailC (fun _ => True)
     (fun r => ∑ v ∈ S, (Internal.creditScan (fun s => decide (s = .rewards)) (fun _ => false)
       v.toNat highC
       r)) (fun i => if i = 0 then B - P else B)
@@ -2139,7 +2139,7 @@ theorem created_start (h : Setting config checks g split fin pulled anc counted 
     -- The run from the split reaches that state first, and then C.
     ∃ (z : ForkedBeaconState preset) (pre : Run config checks ⟨fork, split⟩ z)
       (post : Run config checks z ⟨fork, counted⟩), tailC = pre.append post ∧
-      z.fork < .glamsterdam ∧ z.fork ≤ fork ∧
+      z.fork ≤ fork ∧
       (getCurrentEpoch z.state).toNat ≤ (getCurrentEpoch counted).toNat ∧
       v.toNat < z.state.validators.data.size ∧
       -- At that state the key's balance is at least `MAX_EFFECTIVE_BALANCE`.
@@ -2177,7 +2177,6 @@ theorem created_start (h : Setting config checks g split fin pulled anc counted 
   have actNeFar : v0.activationEpoch ≠ FAR_FUTURE_EPOCH := fun same =>
     neFar (sameAct.symm.trans same)
   have zFork : z.fork ≤ fork := fork_le_of_chainSteps post.chainSteps
-  have zEarly : z.fork < .glamsterdam := Nat.lt_of_le_of_lt zFork h.early
   have actZ : (getCurrentEpoch z.state).toNat + 2 = v0.activationEpoch.toNat := by
     rw [sameAct]
     exact actEq
@@ -2208,7 +2207,7 @@ theorem created_start (h : Setting config checks g split fin pulled anc counted 
       omega
   obtain ⟨noGross, walk⟩ := key_idle_walk h v.toNat v.toNat_lt highC (by omega) ahead
     startZero pre Run.nil
-  refine ⟨z, pre, post, splitEq, zEarly, zFork, zCounted,
+  refine ⟨z, pre, post, splitEq, zFork, zCounted,
     (Array.getElem?_eq_some_iff.mp found0).1, funded, hysteresis, reserve, by omega, noGross,
     fun p member => ?_⟩
   obtain ⟨-, r2, -⟩ := Internal.balancePath_endpoint pre (Run.nil : Run config checks z z) zFork
@@ -3095,8 +3094,6 @@ theorem slash_floor_across (h : Setting config checks g split fin pulled anc cou
       (fun before step after _ _ _ => .inr fun u foundU => by
         obtain ⟨w', foundW', flagW'⟩ := before.slashedPersistence v.toNat ua foundA flagA
         have same := Option.some.inj (foundW'.symm.trans foundU)
-        have low := Nat.lt_of_le_of_lt
-          (fork_le_of_chainSteps ((Run.nil.snoc step).append after).chainSteps) h.early
         exact slashed_beyond_horizon h v toC inside clean (runA.append before) u foundU
           (same ▸ flagW'))
     have capEq : PinTerms.capAt (⟨fork, a⟩ : ForkedBeaconState preset) v.toNat =
@@ -3156,8 +3153,6 @@ theorem slash_floor_across (h : Setting config checks g split fin pulled anc cou
         m1.state.validators.data[v.toNat]? = some u →
         (getCurrentEpoch mS).toNat - 1 + 1 < u.withdrawableEpoch.toNat := by
       intro m1 toM1 toM u foundU
-      have low : m1.fork < .glamsterdam :=
-        Nat.lt_of_le_of_lt (fork_le_of_chainSteps toM.chainSteps) h.early
       have reach : (getCurrentEpoch mS).toNat ≤ (getCurrentEpoch pulled).toNat := by omega
       by_cases flag : u.slashed = true
       · have := slashed_beyond_horizon h v toC inside clean toM1 u foundU flag
@@ -3381,8 +3376,6 @@ theorem slash_floor_from_slashed
     (PinTerms.capAt (⟨fork, pulled⟩ : ForkedBeaconState preset) v.toNat)
     (Internal.path_le_cap_pulled h r1 r2 .nil v.toNat)
     (fun before step after _ _ _ => .inr fun u foundU => by
-      have low := Nat.lt_of_le_of_lt
-        (fork_le_of_chainSteps ((Run.nil.snoc step).append after).chainSteps) h.early
       have keptU := before.slashed_withdrawable_eq h.caps
         v.toNat val u foundZ foundU slashedZ assigned
       have lateW := late
@@ -3763,7 +3756,7 @@ The run `pre` leads from `b` to the split, and both are in the same epoch.
 At most one block of `pre` is proposed in each of the epoch's slots. -/
 private theorem pre_credit_seat (genesis : Genesis config checks g)
     (apart : preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
-    (altair : .altair ≤ fork) (early : fork < .glamsterdam)
+    (altair : .altair ≤ fork)
     (delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
     (positive : 0 < preset.SLOTS_PER_EPOCH.toNat)
     {b : BeaconState preset fork} (toB : Run config checks g ⟨fork, b⟩)
@@ -3778,7 +3771,7 @@ private theorem pre_credit_seat (genesis : Genesis config checks g)
       (getCurrentEpoch b).toNat / max 1 preset.EPOCHS_PER_SYNC_COMMITTEE_PERIOD.toNat := by
     rw [sameEpoch]
   obtain ⟨B, D, cardB, -, gross, -, -, -⟩ := Internal.credited_piece genesis apart toB
-    pre altair early delay highC samePeriod
+    pre altair delay highC samePeriod
   refine ⟨B, ?_, fun i pos => ?_⟩
   · -- the blocks of `pre` are at most one in each slot of the epoch
     have count : pre.blockCount ≤
@@ -3926,7 +3919,7 @@ theorem bands_seats (h : Setting config checks g split fin pulled anc counted V)
   have dKS : Disjoint (Internal.cutKeys config pulled anc fin split) (newlySlashed pulled counted
     split) :=
     Finset.disjoint_of_subset_right (fun v hv => by simp [Finset.mem_union, hv]) cutApart
-  obtain ⟨B, cardB, creditB⟩ := pre_credit_seat h.genesis h.parameters.lookahead h.altair h.early
+  obtain ⟨B, cardB, creditB⟩ := pre_credit_seat h.genesis h.parameters.lookahead h.altair
     (Internal.Setting.delay h) (by have := h.twoSlots; omega) toB pre sameEpoch highC
   have altairF : .altair ≤ fork := h.altair
   have whistleblower := h.facts.whistleblower fork
@@ -4077,7 +4070,7 @@ theorem bands_seats (h : Setting config checks g split fin pulled anc counted V)
         exact .inr
             (.inl ⟨Internal.syncCr_gross_shared fromFin tailC highC replayedFC v.toNat
           credit,
-          fun u run p _ proposer => Internal.exited_not_proposer h found exited u run p
+          fun u run p proposer => Internal.exited_not_proposer h found exited u run p
               proposer⟩)
       · exact .inr (.inr (seatQ v seat)))
     (fun i hi => by
