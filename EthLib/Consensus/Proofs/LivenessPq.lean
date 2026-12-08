@@ -114,7 +114,7 @@ theorem GathersIncludedVotes.toGathersVotesWith {honest : Finset ValidatorIndex}
 
 /-- The PQ conditions on a state for its honest proposer, beside the conditions of its proposal.
 
-They name the STARK provers, which the conditions of a proposal do not.
+They state what the STARK provers of the signing do, which the conditions of a proposal do not.
 
 The leanXMSS keys and leaves are those of the signing of the validators.
 
@@ -131,7 +131,7 @@ structure PqProposalConditions (config : Config) (checks : SignatureChecks)
     validator.vrfRoot = computeVrfRoot (vrfSeed proposer)
   /-- The slot fits in the VRF tree. -/
   inTree : state.slot.toNat < 2 ^ VRF_TREE_DEPTH.toNat
-  /-- There are provers for the honest block, and the honest signers own their keys.
+  /-- The provers of the signing serve the honest block, and the honest signers own their keys.
 
   - Each honest voter of the window owns its leanXMSS key pair.
   - Its duties take its vote for the epoch of its slot.
@@ -141,7 +141,7 @@ structure PqProposalConditions (config : Config) (checks : SignatureChecks)
   - The merge of the proofs of a list of slots of the window, in slot order, fits in a proof.
 
   These are assumptions. -/
-  provers : ∃ (aggregator merger : XMSSProver),
+  provers :
     (∀ slot : Slot, IncludableSlot late gap state slot →
       ∀ (committeeIndex : CommitteeIndex) (committee : Array ValidatorIndex),
         committeeIndex < getCommitteeCountPerSlot config state (computeEpochAtSlot preset slot) →
@@ -153,20 +153,20 @@ structure PqProposalConditions (config : Config) (checks : SignatureChecks)
     (.proposal state.slot ∈ signing.duties proposer ∧ ∃ validator,
       getValidator state proposer = .ok validator ∧
         checks.xmss.KeyPairOn signing.prover (signing.key proposer) validator.xmssPubkey) ∧
-    aggregator.ProveCompleteOn checks.xmss ∧ merger.MergeSoundOn checks.xmss ∧
+    signing.aggregator.ProveCompleteOn checks.xmss ∧ signing.merger.MergeSoundOn checks.xmss ∧
     (∀ data attestation, IncludableSlot late gap state data.slot →
       honestSlotAggregate (Nat.le_trans (by decide) pq) config state honest key signing.prover
         signing.sinceKey (drawnAttestationLeaf signing) data = .ok attestation →
       ∃ slotProofs, honestSlotProofs pq config state honest key signing.prover signing.sinceKey
-        (drawnAttestationLeaf signing) aggregator data = .ok slotProofs) ∧
+        (drawnAttestationLeaf signing) signing.aggregator data = .ok slotProofs) ∧
     (∀ (datas : List AttestationData) (proofs : List (List (AttestationProof preset))),
       (∀ data ∈ datas, IncludableSlot late gap state data.slot) →
       datas.Pairwise (fun one two => one.slot < two.slot) →
       datas.length ≤ preset.MAX_ATTESTATIONS_PQ.toNat →
       List.Forall₂ (fun data slotProofs => honestSlotProofs pq config state honest key
-        signing.prover signing.sinceKey (drawnAttestationLeaf signing) aggregator data =
+        signing.prover signing.sinceKey (drawnAttestationLeaf signing) signing.aggregator data =
           .ok slotProofs) datas proofs →
-      ∃ proof, getBlockProof merger proofs.flatten.toArray = .ok proof)
+      ∃ proof, getBlockProof signing.merger proofs.flatten.toArray = .ok proof)
 
 /-- With room in the signers, the checks accept what an honest voter signs at its vote's leaf.
 
@@ -189,7 +189,7 @@ theorem PqProposalConditions.voters_verify {honest : Finset ValidatorIndex}
               (signing.prover.sign (signing.sinceKey index pqConditions.pq)
                 (drawnAttestationLeaf signing index (computeEpochAtSlot preset slot)
                   pqConditions.pq) root) = true := by
-  obtain ⟨-, -, voters, -⟩ := pqConditions.provers
+  obtain ⟨voters, -⟩ := pqConditions.provers
   intro slot includable committeeIndex committee below read index member honestMember
   obtain ⟨listed, validator, found, pair⟩ :=
     voters slot includable committeeIndex committee below read index member honestMember
@@ -211,7 +211,7 @@ theorem PqProposalConditions.proposer_verify {honest : Finset ValidatorIndex}
       ∀ root, checks.xmss.verify validator.xmssPubkey root
         (signing.prover.sign (signing.key proposer)
           (signing.leaf proposer (.proposal state.slot)) root) = true := by
-  obtain ⟨-, -, -, ⟨listed, validator, found, pair⟩, -⟩ := pqConditions.provers
+  obtain ⟨-, ⟨listed, validator, found, pair⟩, -⟩ := pqConditions.provers
   exact ⟨validator, found, signersRoom.verify honestProposer listed pair⟩
 
 /-- From PQ, an honest proposer gathers the votes of the current epoch that its block may carry.
@@ -245,7 +245,7 @@ theorem exists_honestBlock_gathersCurrentVotes {fork : Fork}
     (pqConditions : PqProposalConditions config checks honest key vrfSeed signing noLateSlot
       gap state proposer) :
     ProposesIncluded config checks honest payloadVote key vrfSeed signing noLateSlot gap state := by
-  obtain ⟨aggregator, merger, voters, ⟨proposalListed, -⟩, proves, merges, aggregated, merged⟩ :=
+  obtain ⟨voters, ⟨proposalListed, -⟩, proves, merges, aggregated, merged⟩ :=
     pqConditions.provers
   -- A slot of the window is in the current epoch.
   --

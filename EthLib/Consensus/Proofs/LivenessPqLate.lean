@@ -440,7 +440,7 @@ theorem exists_epochContinuationPqLate
   have conditions := continuation ⟨fork, w⟩ run honestRun blocksRun same
   obtain ⟨budget, scoreBound, proposer, proposerOk, honestProposer, proposal, pqProposal,
     previousPayload⟩ := conditions.propose proposed fresh'
-  obtain ⟨aggregator, merger, voters, ⟨proposalListed, -⟩, proves, merges, aggregated, merged⟩ :=
+  obtain ⟨voters, ⟨proposalListed, -⟩, proves, merges, aggregated, merged⟩ :=
     pqProposal.provers
   obtain ⟨after, engine, signed, due, ok, recentStep, gathers⟩ :=
     exists_honestBlock_gathersIncludedVotes valid pqProposal.pq apart periodFits roots

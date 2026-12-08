@@ -6573,18 +6573,20 @@ The theorem leaves out every member of the committees of those slots (`lastSlots
 Its hypotheses differ from those of `plausible_liveness_beacon` in these points.
 - Each state of the continuation meets `PqContinuationConditions`: the state is at PQ, the registry has at most 2^40 keys, and at a proposal the state meets both the conditions of the proposal and `PqProposalConditions` (VRF commitment, leanXMSS key pairs, provers).
   `PqProposalConditions` takes a key pair (`KeyPairOn`) for each honest voter of the window and for the proposer, not a valid signature at one leaf.
-  The keys and leaves are those of one `XmssSigning`, a parameter of the theorem, the same at every state of the run: one prover, and for each validator one key, a counter and a list of duties.
+  The keys and leaves are those of one `XmssSigning`, a parameter of the theorem, the same at every state of the run: the provers that sign, aggregate and merge, and for each validator one key, a counter and a list of duties.
   The leaf of a duty is the one that the validator's signer draws in order from the counter for the list (`XmssSigning.leaf`).
   At each proposal, the vote of each honest voter for the epoch of its slot and the block of the proposer must be among those duties.
   The run that the theorem gives is honest for that signing: from PQ each of its blocks carries the signature of its proposer at the leaf of its block (`HonestXmssBlock`).
-  The proofs of the votes in a block are not tied to the voters' leaves in the conclusion.
+  Its attestations are the honest aggregates of slots, and its proof is the merge, by the merger of the signing, of the proofs of its aggregator, which prove each voter's signature at the leaf of its vote.
+  The checks of those proofs stay an abstract relation, so the conclusion says how the proof is built, not what the checks accept beyond the step that passed.
   With `signersRoom` (below), every leaf that the theorem reads is a leaf of the key, below `2^32`, where the key pair accepts what the key signs.
 - The signers of the honest validators have room for their duties (`signersRoom`, `XmssSigning.Room`): the duties of each are all different, and its counter plus their number is at most `XMSS_KEY_LEAVES`, `2^32`.
   The counter is an argument of the theorem, not read from the state, which holds no counter; the consensus specification leaves the counter to the validator client (`get_next_xmss_leaf_index` is a minimal example there).
   So a counter of zero meets the premise for any list of at most `2^32` different duties, and the theorem does not model signatures made before the run: from PQ a draw fails at `2^32`, and a key with no leaf left signs nothing.
   That the honest signers can still draw the leaves of their duties is an assumption outside the statement; the premise states it when the counter is the one in the signer's memory at the start of the run.
   The run in the conclusion is honest for the signing, so each honest block is signed at the leaf drawn for it; that leaf is a leaf of the key (`Step.Honest.blockLeaf_lt_keyLeaves`), and two blocks of one proposer at two slots use two leaves (`Run.Honest.blockLeaf_ne`).
-  Only blocks against blocks are stated at the run level; a leaf belongs to a duty, not to a message, and one run holds at most one block per slot.
+  A block that a validator proposes and a vote of it that a block of the run carries also use two leaves (`Run.Honest.blockLeaf_ne_voteLeaf`).
+  A leaf belongs to a duty, not to a message, and one run holds at most one block per slot.
   Over the run the conditions require of a validator its vote for each epoch from `e` to `e + 2` (to `e + 4` for the late form) and its block at each slot where it proposes, a handful of leaves against `2^32`.
   `XmssSigning.Room.exists_run` builds one signer run that releases the leaves, and `XmssDuty.drawnLeaf_lt_keyLeaves` and `XmssDuty.drawnLeaf_ne` show that each is a leaf of the key that no other duty of the list has, so the key pair accepts what the key signs there.
 - Every slot of `e + 1` and `e + 2` but the last `MIN_ATTESTATION_INCLUSION_DELAY_PQ` has a proposal at least that delay after it, in its epoch and within the gap.

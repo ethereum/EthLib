@@ -1,6 +1,7 @@
 module
 
 public import EthLib.Consensus.Proofs.HonestBlockInput
+public import EthLib.Consensus.Proofs.HonestSlotAggregate
 public import EthLib.Consensus.Proofs.Transition.TargetVotes
 public import EthLib.Consensus.Proofs.Transition.RunKept
 public import EthLib.Consensus.Proofs.Transition.Trace
@@ -101,29 +102,44 @@ theorem Run.Meets.append
   · exact one step member
   · exact two step member
 
-/-- From PQ, the leanXMSS signature of an honest block, and the leaves of its votes.
+/-- From PQ, the leanXMSS signature of an honest block, its votes and its proof.
 
 - The duties of the proposer take the block of the slot of the state.
 - The proposer signs the block at the leaf of that duty.
 - The duties of each voter take its vote, for its target epoch.
+- Each attestation of the block is the honest aggregate of the committees of a slot.
+- Its aggregators prove the signatures of its honest members, each at the leaf of its vote.
+- The proof of the block merges those proofs, in the order of the attestations.
 
-The proofs of the votes in the block are not tied to those leaves here.
+The provers are those of the signing, and the checks of their proofs stay abstract.
 
 Before PQ it says nothing. -/
-def HonestXmssBlock (config : Config) (signing : XmssSigning) {fork : Fork}
+def HonestXmssBlock (config : Config) (honest : Finset ValidatorIndex)
+    (key : ValidatorIndex → Signatures.SecretKey) (signing : XmssSigning) {fork : Fork}
     (state : BeaconState preset fork) (signed : SignedBeaconBlock preset fork) : Prop :=
   ∀ pq : .pq ≤ fork, .proposal state.slot ∈ signing.duties signed.message.proposerIndex ∧
     getBlockXmssSignature config state signing.prover signed.message
         (signing.key signed.message.proposerIndex)
         (signing.leaf signed.message.proposerIndex (.proposal state.slot)) =
       .ok (signed.xmssSignature pq) ∧
-    ∀ vote ∈ blockVotes config state signed.message,
-      .attestation vote.2.target.epoch ∈ signing.duties vote.1
+    (∀ vote ∈ blockVotes config state signed.message,
+      .attestation vote.2.target.epoch ∈ signing.duties vote.1) ∧
+    ∃ (datas : List AttestationData) (proofs : List (List (AttestationProof preset))),
+      List.Forall₂ (fun data attestation =>
+          honestSlotAggregate (Nat.le_trans (by decide) pq) config state honest key
+            signing.prover signing.sinceKey (drawnAttestationLeaf signing) data = .ok attestation)
+        datas signed.message.body.attestations.data.toList ∧
+      List.Forall₂ (fun data slotProofs =>
+          honestSlotProofs pq config state honest key signing.prover signing.sinceKey
+            (drawnAttestationLeaf signing) signing.aggregator data = .ok slotProofs)
+        datas proofs ∧
+      getBlockProof signing.merger proofs.flatten.toArray = .ok (signed.message.body.proof pq)
 
 /-- Before PQ, every block meets the leanXMSS facts of an honest block. -/
-theorem HonestXmssBlock.of_lt_pq {signing : XmssSigning} {fork : Fork}
+theorem HonestXmssBlock.of_lt_pq {honest : Finset ValidatorIndex}
+    {key : ValidatorIndex → Signatures.SecretKey} {signing : XmssSigning} {fork : Fork}
     {state : BeaconState preset fork} {signed : SignedBeaconBlock preset fork}
-    (before : fork < .pq) : HonestXmssBlock config signing state signed :=
+    (before : fork < .pq) : HonestXmssBlock config honest key signing state signed :=
   fun pq => absurd pq (Nat.not_le_of_lt before)
 
 /-- A step of an honest continuation: a slot, or the block of an honest proposer.
@@ -145,7 +161,7 @@ def Step.Honest (config : Config) (honest : Finset ValidatorIndex) (payloadVote 
         (vrfSeed signed.message.proposerIndex) signed.message ∧
       (∀ vote ∈ blockVotes config before.state signed.message,
         HonestVote config honest payloadVote before.state vote) ∧
-      HonestXmssBlock config signing before.state signed
+      HonestXmssBlock config honest key signing before.state signed
 
 /-- A run whose steps are all steps of an honest continuation. -/
 abbrev Run.Honest (config : Config) (honest : Finset ValidatorIndex) (payloadVote : Slot → UInt64)
@@ -272,7 +288,7 @@ theorem Run.Honest.blockLeaf_ne_voteLeaf {honest : Finset ValidatorIndex}
     signing.leaf signed.message.proposerIndex (.proposal before.slot) ≠
       signing.leaf signed.message.proposerIndex (.attestation vote.2.target.epoch) := by
   have honestStep := honestRun _ contained
-  have voteListed := (honestRun _ contained').2.2.2 pq' |>.2.2 vote carried
+  have voteListed := (honestRun _ contained').2.2.2 pq' |>.2.2.1 vote carried
   rw [sameValidator] at voteListed
   exact signersRoom.leaf_ne honestStep.1 (honestStep.2.2.2 pq).1 voteListed
     (by simp)

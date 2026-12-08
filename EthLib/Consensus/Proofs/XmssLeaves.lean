@@ -343,6 +343,10 @@ It draws them in the order of the list, from the counter. -/
 structure XmssSigning where
   /-- The algorithm that signs at a leaf with a key. -/
   prover : XMSSProver
+  /-- The algorithm that proves the signatures of the honest members of a committee. -/
+  aggregator : XMSSProver
+  /-- The algorithm that merges the proofs of the attestations of a block into one proof. -/
+  merger : XMSSProver
   /-- The secret leanXMSS key of each validator. -/
   key : ValidatorIndex → Bytes32
   /-- The counter in the memory of each validator's signer, before its first draw.
@@ -352,11 +356,11 @@ structure XmssSigning where
   /-- The duties of each validator, in the order in which its signer draws their leaves. -/
   duties : ValidatorIndex → List XmssDuty
 
-/-- A signing with the zero prover and no duties.
+/-- A signing with the zero provers and no duties.
 
 A statement that reads no leanXMSS signature, such as one before PQ, may take it. -/
 instance : Inhabited XmssSigning where
-  default := ⟨.zero, fun _ => default, fun _ => ⟨0⟩, fun _ => []⟩
+  default := ⟨.zero, .zero, .zero, fun _ => default, fun _ => ⟨0⟩, fun _ => []⟩
 
 /-- The key of each validator, as the duty functions of a fork from PQ read it. -/
 def XmssSigning.sinceKey (signing : XmssSigning) {fork : Fork} (index : ValidatorIndex) :
