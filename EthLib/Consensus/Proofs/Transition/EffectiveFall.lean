@@ -1007,18 +1007,9 @@ private theorem block_floor {f : Fork}
   obtain ⟨_, last, started, operatedOk, -, synced⟩ := processBlock_operationsInput computed
   have startedFrame := frame_operationsInput started
   obtain ⟨run, rfl⟩ := started.exists_run
-  -- Before Gloas no parent payload runs, so the state after it is the state itself.
-  have paidOk : (if gloas : .glamsterdam ≤ f then
-      processParentExecutionPayload config checks s gloas block.body
-    else pure s) = .ok run.parented := by
-    split
-    · exact run.parentedOk _
-    · rename_i gloas
-      rw [run.parentedBefore (Nat.lt_of_not_le gloas)]
-      rfl
   have stateOk :
       withdrawalState (config := config) (checks := checks) s block = .ok run.headed := by
-    simp only [withdrawalState, paidOk, bind, Except.bind, run.headedOk]
+    simp only [withdrawalState, run.parentedStep, bind, Except.bind, run.headedOk]
   -- The sync aggregate, from Altair, keeps the registry.
   have syncedValidators : t.validators = last.validators := by
     split at synced
@@ -1579,21 +1570,12 @@ private theorem block_partialLedger {fork : Fork} {s t : BeaconState preset fork
   obtain ⟨_, operated, started, operatedOk, -, synced⟩ := processBlock_operationsInput ok
   have slot := (frame_operationsInput started).slot
   obtain ⟨run, rfl⟩ := started.exists_run
-  -- Before Gloas no parent payload runs, so the state after it is the state itself.
-  have paid : (if gloas : .glamsterdam ≤ fork then
-      processParentExecutionPayload config checks s gloas block.body
-    else pure s) = .ok run.parented := by
-    split
-    · exact run.parentedOk _
-    · rename_i gloas
-      rw [run.parentedBefore (Nat.lt_of_not_le gloas)]
-      rfl
   have headedOk := run.headedOk
   have executedOk := run.executedOk bellatrix
   have revealedOk := run.revealedOk
   have stateOk :
       withdrawalState (config := config) (checks := checks) s block = .ok run.headed := by
-    simp only [withdrawalState, paid, bind, Except.bind, headedOk]
+    simp only [withdrawalState, run.parentedStep, bind, Except.bind, run.headedOk]
   simp only [altair, ↓reduceDIte] at synced
   -- The payload of the parent appends entries not yet withdrawable, and keeps the slot.
   obtain ⟨parentAppend, parentSlot⟩ :

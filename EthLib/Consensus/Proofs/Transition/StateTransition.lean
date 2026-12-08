@@ -459,6 +459,25 @@ abbrev StateBeforeOperationsRun.result {block : BeaconBlock preset fork}
     (run : StateBeforeOperationsRun config checks engine state block) : BeaconState preset fork :=
   run.voted
 
+/-- The parent step of a block returns the state recorded in its run.
+
+The equation holds at every fork.
+
+Before Gloas the step returns the input state.
+
+From Gloas it processes the parent payload. -/
+theorem StateBeforeOperationsRun.parentedStep {block : BeaconBlock preset fork}
+    (run : StateBeforeOperationsRun config checks engine state block) :
+    (if gloas : .glamsterdam ≤ fork then
+      processParentExecutionPayload config checks state gloas block.body
+    else pure state) = .ok run.parented := by
+  -- Before Gloas no parent payload runs, so the state after it is the state itself.
+  split
+  · exact run.parentedOk _
+  · rename_i gloas
+    rw [run.parentedBefore (Nat.lt_of_not_le gloas)]
+    rfl
+
 /-- When the steps of a block before its operations succeed, a run of them gives the same state.
 
 The parent payload runs from Gloas, the execution part from Bellatrix, and the vote before Heze.
@@ -490,15 +509,6 @@ theorem stateBeforeOperations_ok {block : BeaconBlock preset fork}
 theorem stateBeforeOperations_eq_result {block : BeaconBlock preset fork}
     (run : StateBeforeOperationsRun config checks engine state block) :
     stateBeforeOperations config checks engine state block = .ok run.result := by
-  -- Before Gloas the parent step returns the state, which the run names.
-  have parented : (if gloas : .glamsterdam ≤ fork then
-      processParentExecutionPayload config checks state gloas block.body
-    else pure state) = .ok run.parented := by
-    split
-    · exact run.parentedOk _
-    · rename_i gloas
-      rw [run.parentedBefore (Nat.lt_of_not_le gloas)]
-      rfl
   -- Before Bellatrix the execution part returns the state after the header.
   have executed : (if bellatrix : .bellatrix ≤ fork then
       processBlockExecution config checks engine run.headed block.body bellatrix
@@ -517,7 +527,7 @@ theorem stateBeforeOperations_eq_result {block : BeaconBlock preset fork}
       rw [run.votedSkipped (Nat.le_of_not_lt early)]
       rfl
   simp only [stateBeforeOperations, bind_ok_iff]
-  exact ⟨_, parented, _, run.headedOk, _, executed, _, run.revealedOk, voted⟩
+  exact ⟨_, run.parentedStep, _, run.headedOk, _, executed, _, run.revealedOk, voted⟩
 
 /-- The state after a valid signed block, with the step that gives it.
 
