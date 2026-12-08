@@ -9,6 +9,9 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, `PinDrift.Internal.Step.slashed_activated_any_fork` (new, `Consensus/Proofs/ForkChoice/FastConfirmation/PinDriftBound/HeaderSupplies.lean`) states that a key a step newly slashes was activated by the epoch of its start, at every fork from Altair, since a step appends no key with an assigned exit (part of [#2056](https://github.com/ethereum/EthLib/issues/2056)).
+  With it no proof of the fast confirmation rule's pin drift bound reads the setting's premise `fork < .glamsterdam`.
+
 - In Lean, each chain head of the Beacon API has the payload status that the source allows, and its optimistic flag reads its own node (part of [#3619](https://github.com/ethereum/EthLib/issues/3619)).
   `chainHeads_preGloas_full` (new, `Consensus/Proofs/BeaconApi/Debug.lean`) states that a chain head whose block is before Gloas is full, in a store of any fork.
   `chainHeads_ne_pending` (new) states that no chain head is pending.

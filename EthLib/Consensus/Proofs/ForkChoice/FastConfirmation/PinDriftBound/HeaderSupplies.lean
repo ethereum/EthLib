@@ -24,6 +24,55 @@ variable {g : ForkedBeaconState preset} {split fin pulled anc counted : BeaconSt
 
 namespace Internal
 
+/-- From Altair, a key that a step newly slashes was activated by the epoch of its start.
+
+It holds at every fork, since a step appends no key with an assigned exit.
+
+The key is unslashed at the start, or absent from the registry there. -/
+theorem Step.slashed_activated_any_fork {a b : ForkedBeaconState preset}
+    (step : Step config checks a b) (altair : .altair ≤ a.fork) (caps : CapOrder preset)
+    (delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
+    (finite : getCurrentEpoch a.state < FAR_FUTURE_EPOCH) (i : Nat)
+    -- A key that has begun to exit at the start is activated there.
+    (exited : ∀ v, a.state.validators.data[i]? = some v → v.exitEpoch ≠ FAR_FUTURE_EPOCH →
+      v.activationEpoch ≤ getCurrentEpoch a.state)
+    (flip : (!(a.state.validators.data[i]?.map (·.slashed)).getD false &&
+      (b.state.validators.data[i]?.map (·.slashed)).getD false) = true) :
+    ∃ v, a.state.validators.data[i]? = some v ∧ v.activationEpoch ≠ FAR_FUTURE_EPOCH ∧
+      v.activationEpoch.toNat ≤ (getCurrentEpoch a.state).toNat := by
+  have capped := (EthLib.Consensus.Internal.CapStep.run (Run.nil.snoc step) caps).1
+  obtain ⟨before, after⟩ : (a.state.validators.data[i]?.map (·.slashed)).getD false = false ∧
+      (b.state.validators.data[i]?.map (·.slashed)).getD false = true := by
+    simpa only [Bool.and_eq_true, Bool.not_eq_true'] using flip
+  obtain ⟨w, later, slashed⟩ : ∃ w, b.state.validators.data[i]? = some w ∧ w.slashed = true := by
+    cases found : b.state.validators.data[i]? with
+    | none => simp [found] at after
+    | some w => exact ⟨w, rfl, by simpa [found] using after⟩
+  cases found : a.state.validators.data[i]? with
+  -- A step appends its new keys unassigned, so it does not append a slashed key.
+  | none =>
+    have outside := Array.getElem?_eq_none_iff.mp found
+    exact absurd (step.new_validators_unassigned_any_fork i w outside later).2
+      (capped.appended delay i w outside later slashed)
+  -- A key unslashed at the start gets an exit with its flag, so it was activated by then.
+  | some v =>
+    have unslashed : v.slashed = false := by simpa [found] using before
+    have set := ((capped.withdrawal i v w found later).2 delay unslashed slashed).1
+    have reached : v.activationEpoch ≤ getCurrentEpoch a.state := by
+      by_cases unset : v.exitEpoch = FAR_FUTURE_EPOCH
+      -- The step assigns the exit, so the key is activated at its start.
+      · exact step.chainStep.exit_assigned_activated altair found later unset set
+      -- A key that has begun to exit at the start is activated there, by the hypothesis.
+      · exact exited v found unset
+    have bound : (getCurrentEpoch a.state).toNat < FAR_FUTURE_EPOCH.toNat :=
+      UInt64.lt_iff_toNat_lt.mp finite
+    refine ⟨v, rfl, fun far => ?_, UInt64.le_iff_toNat_le.mp reached⟩
+    have := UInt64.le_iff_toNat_le.mp reached
+    rw [far] at this
+    change 18446744073709551615 ≤ _ at this
+    change _ < 18446744073709551615 at bound
+    omega
+
 /-! ### The supplies of the header terms for the newly slashed and the created slashed keys
 
 The quorum classes and the keys slashed on C can draw on the same reserve terms.
@@ -1573,9 +1622,8 @@ theorem budget_branchR (h : Setting config checks g split fin pulled anc counted
           have := (getCurrentEpoch m.state).toNat_lt
           have far : FAR_FUTURE_EPOCH.toNat = 2 ^ 64 - 1 := rfl
           omega
-        obtain ⟨_, recorded, -⟩ := step.slashed_activated
+        obtain ⟨_, recorded, -⟩ := Step.slashed_activated_any_fork step
           (by rw [mFork]; exact h.altair)
-          (Nat.lt_of_le_of_lt (fork_le_of_chainSteps after.chainSteps) h.early)
           h.caps (Internal.Setting.delay h) finite v.toNat
           (fun u read => by simp [found] at read) (by simp [found, foundN, slashedN])
         simp [found] at recorded
