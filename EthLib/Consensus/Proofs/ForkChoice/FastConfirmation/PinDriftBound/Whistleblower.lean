@@ -2218,7 +2218,7 @@ open DirectSafety.Apriori DirectSafety.Apriori.Internal in
 
 It is also credited its deposits before its exit, and its block deposits.
 
-Before Electra a block deposit credits a key even after its slashing, so they are read whole. -/
+Before Electra a block deposit credits a key even after its slashing, so all of them count, cut. -/
 private theorem created_credC_le (h : Setting config checks g split fin pulled anc counted V)
     (tailC : Run config checks ⟨fork, split⟩ ⟨fork, counted⟩) (highC : ℕ)
     (endEpochC : (getCurrentEpoch counted).toNat ≤ highC + 1)
@@ -2240,7 +2240,9 @@ private theorem created_credC_le (h : Setting config checks g split fin pulled a
     | some w => exact ⟨w, rfl⟩
   by_cases electra : .pectra ≤ fork
   swap
-  · -- Before Electra no epoch pass credits a deposit, so the credits are read whole.
+  · -- Before Electra no epoch pass credits a deposit.
+    --
+    -- So the credits are the proposer credits, the cut block deposits and the consolidations.
     have zero := Internal.slotDeposit_zero_pre h.genesis (shared.append fromFin) tailC
       (Nat.lt_of_not_le electra) (Internal.Setting.delay h) i highC
     have below := (Array.getElem?_eq_some_iff.mp foundC).1.trans
@@ -2336,7 +2338,9 @@ open DirectSafety.Apriori DirectSafety.Apriori.Internal in
 
 The active key uses the cap or credit bound, and the exited key uses its charge and credits.
 
-The credits of a slashed created key are its proposer credits, deposits and consolidations. -/
+The credits of a slashed created key are its proposer credits, deposits and consolidations.
+
+Before Electra they also hold its cut block deposits. -/
 private theorem createdSlashed_key_round
     (h : Setting config checks g split fin pulled anc counted V)
     (tailC : Run config checks ⟨fork, split⟩ ⟨fork, counted⟩) (highC : ℕ)

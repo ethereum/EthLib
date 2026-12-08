@@ -5120,7 +5120,7 @@ A key that is not yet activated at the finalized state and activates on C's run 
 The reserve also charges each key whose exit the call reads, or that exits and can be slashed, at least its cap, since a deposit can top it up on another branch.
 Before Electra the window's count churn bounds the departure charges of C's run, so it pays one cap for each, and the keys that C's run charges are at most the queue budget over the minimum counted charge, at every fork of the setting.
 No theorem yet shows that these charges bound the drift before Electra.
-The bound of each charged key by its price holds at every fork of the setting, and so does their sum over the previous-only keys; so does the sum over the keys that C slashes (`budget_whistle_of`): before Electra a block deposit credits a created key even after its slashing, so that sum also reads the shares of the created slashed keys' cut block deposits, which are zero from Electra.
+The bound of each charged key by its price holds at every fork of the setting, and so does their sum over the previous-only keys; so does the sum over the keys that C slashes (`budget_whistle_of`): before Electra a block deposit credits a created key even after its slashing, so that sum also reads the shares of the created slashed keys' cut block deposits, which are zero from Electra; before Electra no theorem yet pays that share.
 The run needs the justified epoch before the next fork.
 The theorem derives it from `HonestStoreEpochsBounded` and the premise that the horizon precedes the next fork, which the walk's endpoints already take, since a justified epoch is at most its store's epoch.
 So `MemberObligations` includes `RunDriftReserve` for the member's source in place of the drift bound.
