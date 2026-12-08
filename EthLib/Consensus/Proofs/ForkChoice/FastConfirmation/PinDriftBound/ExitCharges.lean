@@ -3094,16 +3094,17 @@ private theorem deposits_sum_le (V : Finset ValidatorIndex) (events : List (Bala
       simp only [List.map_cons, List.sum_cons]
       omega
 
-/-- From Electra, the deposit budget counts the window's deposit churn and carry at weight three.
--/
+/-- From Electra, before Gloas, the deposit budget counts the window's churn and carry thrice. -/
 private theorem queueDep_eq (config : Config)
-    (state ancestor finalizedState : BeaconState preset fork) (electra : .pectra ≤ fork) :
+    (state ancestor finalizedState : BeaconState preset fork) (electra : .pectra ≤ fork)
+    (early : fork < .glamsterdam) :
     (pinTerms config state ancestor finalizedState).queueDep =
       3 * (((getCurrentEpoch state).toNat + 2 - (getCurrentEpoch finalizedState).toNat) *
           config.MAX_PER_EPOCH_ACTIVATION_EXIT_CHURN_LIMIT.toNat +
         (finalizedState.depositBalanceToConsume electra).toNat) := by
+  have notGloas : ¬ .glamsterdam ≤ fork := Nat.not_le_of_lt early
   dsimp only [pinTerms]
-  simp only [electra, ↓reduceIte, ↓reduceDIte]
+  simp only [electra, notGloas, ↓reduceIte, ↓reduceDIte]
 
 /-- The funding credits of the deposit events of a run from the split fit the deposit churn.
 
@@ -3136,7 +3137,7 @@ private theorem deposit_events_le (h : Setting config checks g split fin pulled 
           config.MAX_PER_EPOCH_ACTIVATION_EXIT_CHURN_LIMIT.toNat := capacity
   rw [List.map_append, List.sum_append] at bound
   simp only [electra, ↓reduceDIte] at bound
-  rw [queueDep_eq config pulled anc fin electra]
+  rw [queueDep_eq config pulled anc fin electra h.early]
   omega
 
 /-- A deposit event credits a set of keys at most its funding credit, when none is withdrawable.
