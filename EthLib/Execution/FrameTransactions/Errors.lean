@@ -10,7 +10,7 @@ Why a frame transaction fails: at decoding, the static rules, the nonce check or
 
 [EIP-8141][eip-8141] gives the rules, with the nonce rules of [EIP-8250][eip-8250].
 
-[eip-8141]: https://github.com/ethereum/EIPs/blob/6eb8de5011/EIPS/eip-8141.md#constraints
+[eip-8141]: https://github.com/ethereum/EIPs/blob/d44d2fd4d748a6b5620529e377349d865e9fc7f0/EIPS/eip-8141.md#constraints
 [eip-8250]: https://github.com/ethereum/EIPs/blob/75fa26cc90d42dbb34e34fa69e7363ae7cc4c7e0/EIPS/eip-8250.md#stateful-validity
 -/
 
@@ -76,10 +76,10 @@ inductive FrameRule where
 
 /-- Why a frame transaction fails its static rules. -/
 inductive FrameError where
-  /-- Before the provisional fork, the transaction has nonce keys or an `ASSERT` frame. -/
+  /-- Before the provisional fork, the transaction has nonce keys, which EIP-8141 reserves. -/
+  | reservedNonceKeys
+  /-- Before the provisional fork, the transaction has an `ASSERT` frame. -/
   | formAfterFork
-  /-- From the provisional fork, the transaction has the nonce of EIP-8141 and no nonce keys. -/
-  | missingNonceKeys
   /-- The transaction selects the account nonce at the single-use sequence `2^64 - 1`. -/
   | nonceOverflow
   /-- The transaction has `count` nonce keys, more than 16. -/

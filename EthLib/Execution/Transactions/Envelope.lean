@@ -240,12 +240,12 @@ def bodyItem : Transaction → Except RlpError Item
 
 /-- Check that a frame transaction has a form that `fork` has.
 
-Before the provisional fork, nonce keys and `ASSERT` frames do not decode. -/
+Before the provisional fork, `ASSERT` frames do not decode.
+
+Nonce keys decode at every fork, and the static rules reject them before the provisional fork. -/
 def checkFrameForm (fork : Fork) (tx : FrameTransactions.FrameTransaction) :
     Except FrameTransactions.FrameDecodeError Unit := do
   if fork < .provisional then
-    -- EIP-8141, Payload Encoding: six fields, so the seven of EIP-8250 do not decode.
-    if tx.nonceKeys?.isSome then throw (.rlp (.wrongFieldCount 6 7))
     -- EIP-8141, Mode: modes 0 to 3, so the mode 4 of EIP-7906 does not decode.
     if tx.frames.any (·.mode == .assert) then
       throw (.unknownMode FrameTransactions.FrameMode.assert.code)
