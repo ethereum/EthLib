@@ -138,8 +138,6 @@ theorem stateDrift_le_forkDrift_of_enterPq {g x s t : ForkedBeaconState preset}
     (parameters : Parameters preset) (caps : CapOrder preset)
     (aligned : MaxEffectiveBalancesAligned preset) (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
     -- The slot after `s` enters PQ at `t`.
-    --
-    -- The Heze state that its upgrade to PQ reads is after its epoch transition.
     (crossing : advanceSlotAcross config checks s = .ok t) (early : s.fork < .pq)
     (entered : .pq ≤ t.fork)
     -- Assume that the registry at `t` has at most `2^40` keys.
@@ -147,6 +145,13 @@ theorem stateDrift_le_forkDrift_of_enterPq {g x s t : ForkedBeaconState preset}
     -- The epoch of `t` is at most `high + 1`, and the guard of the window holds at `x` and `high`.
     (window : (getCurrentEpoch t.state).toNat ≤ high + 1)
     (guard : forkGuardAt config x high) :
+    -- Without PQ, the slot ends at the Heze state that the upgrade to PQ reads.
+    --
+    -- That upgrade gives `t`.
+    --
+    -- That state is reached from the processed slot by the upgrades of the configuration.
+    --
+    -- Its drift is within the a priori drift.
     ∃ pre : BeaconState preset .hegota, ∃ post : BeaconState preset .pq,
       advanceSlotAcross config.withoutPq checks s = .ok ⟨.hegota, pre⟩ ∧
         upgradeToPq config pre = .ok post ∧ t = ⟨.pq, post⟩ ∧
