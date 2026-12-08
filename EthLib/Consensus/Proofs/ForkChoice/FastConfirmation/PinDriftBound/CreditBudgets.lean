@@ -2006,7 +2006,9 @@ private theorem block_idle_step {g : ForkedBeaconState preset}
 
 /-- A key that is idle along a prefix of C's run has a balance at most its credits there.
 
-Before Electra the credits include its block deposits. -/
+Before Electra the credits include its block deposits.
+
+The run ends before PQ. -/
 private theorem key_idle_walk (h : Setting config checks g split fin pulled anc counted V)
     {z : ForkedBeaconState preset} (v : ℕ) (small : v < 2 ^ 64) (highC : ℕ)
     (zHigh : (getCurrentEpoch z.state).toNat ≤ highC + 1) (zPq : z.fork < .pq)

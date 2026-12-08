@@ -1001,7 +1001,9 @@ theorem indexable_of_early {x : ForkedBeaconState preset} (early : x.fork < .gla
 
 /-- A balance ceiling, an envelope or a floor on a key's balance bounds its effective balance.
 
-Each position of the registry at the end fits a 64-bit index, and it ends before PQ.
+Each position of the registry at the end fits a 64-bit index.
+
+The run ends before PQ.
 
 It starts at or after Electra, or it stays in one fork from Altair. -/
 theorem Run.effective_floor_pair {x y : ForkedBeaconState preset}
@@ -1318,7 +1320,9 @@ Its effective balance at the end is at least the least of three values.
 
 They are its effective balance at the start, `capLow`, and `floor` rounded down to an increment.
 
-Each position of the registry at the end fits a 64-bit index, and it ends before PQ.
+Each position of the registry at the end fits a 64-bit index.
+
+The run ends before PQ.
 
 It starts at or after Electra, or it stays in one fork from Altair. -/
 theorem Run.effective_floor_rounded {x y : ForkedBeaconState preset}
@@ -1340,7 +1344,9 @@ The key's effective balance at the end is at least the least of three values.
 
 They are its starting effective balance, `capLow`, and `floor` less one increment of rounding.
 
-Each position of the registry at the end fits a 64-bit index, and it ends before PQ.
+Each position of the registry at the end fits a 64-bit index.
+
+The run ends before PQ.
 
 It starts at or after Electra, or it stays in one fork from Altair. -/
 private theorem Run.effective_floor_of_balance_floor {x y : ForkedBeaconState preset}
@@ -1367,7 +1373,9 @@ The key's effective balance at the end is at most the greater of two values.
 
 They are its effective balance at the start, and the ceiling rounded down, at most the cap.
 
-Each position of the registry at the end fits a 64-bit index, and it ends before PQ.
+Each position of the registry at the end fits a 64-bit index.
+
+The run ends before PQ.
 
 It starts at or after Electra, or it stays in one fork from Altair. -/
 theorem Run.effective_ceiling_of_balance_ceiling {x y : ForkedBeaconState preset}
@@ -3404,8 +3412,7 @@ private def newBq (preset : Preset) (fork : Fork) : ℕ :=
     (EthLib.Consensus.parameters preset fork).MIN_SLASHING_PENALTY_QUOTIENT.toNat - 1) /
       (EthLib.Consensus.parameters preset fork).MIN_SLASHING_PENALTY_QUOTIENT.toNat
 
-/-- At every fork before PQ, the reference stake of a state reached from genesis fits the first
-ceiling.
+/-- Before PQ, the reference stake of a state reached from genesis fits the first ceiling.
 
 Before Electra each active key holds at most the activation balance.
 

@@ -990,7 +990,7 @@ private theorem no_prefix_charge_of_unset {x m y : ForkedBeaconState preset}
 
 /-- The credits and the rise of the shared run `pre` add to those of the run `rest` after it.
 
-The run `pre` is inside one epoch, so it holds no consolidation or deposit credit.
+The run `pre` is inside one epoch before PQ, so it holds no consolidation or deposit credit.
 
 The key has no charge on `pre`. -/
 private theorem prefix_append_credits (v : ValidatorIndex) (highC : ℕ)

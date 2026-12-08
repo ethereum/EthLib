@@ -5242,9 +5242,10 @@ It is read from the finalized and pulled-up states alone, and a deployed registr
 The proof of the bound of the departure charges of the counting branch by the reserve's queue window does not read `fork < .glamsterdam`: from Gloas it reads the exit and consolidation churns of EIP-8061 at the band's total (`PinTerms.exitChurnGloas`, `DirectSafety.Apriori.gloasConsolidationChurn`) and the exit carry with no cap.
 The floor of a key that the window activates (`Run.new_key_effective_floor`) does not read `fork < .glamsterdam` either: from Gloas it reads the guard's floor with the Gloas churns and the `2^40` bound of `Setting.small`.
 The pin's bound of the reward per increment (`rate_of_guard`) reads the previous-epoch stake under the flagged guard from Gloas, with the `2^40` bound of `Setting.small`.
-The deposit events of a slot keep the facts that the pin reads at every fork (`Step.deposit_input`, `Run.events_kept`): from Gloas the builder payments of the epoch keep the validators (`Step.balanceEvents_slot_any_fork`).
-The consolidation credits of the window fit the due entries of the finalized state's queue at every fork (`cons_due_bound`): from Gloas the window stays in one fork, so no upgrade moves the queue.
+The deposit events of a slot keep the facts that the pin reads at every fork before PQ (`Step.deposit_input`, `Run.events_kept`): from Gloas the builder payments of the epoch keep the validators (`Step.balanceEvents_slot_any_fork`).
+The consolidation credits of the window fit the due entries of the finalized state's queue at every fork before PQ (`cons_due_bound`): from Gloas the window stays in one fork, so no upgrade moves the queue.
 A window that starts before Gloas must end before Gloas, so one that crosses the Gloas fork epoch is not covered.
+On the PQ branch the pin's statements take that the run ends before PQ, whose upgrade rewrites the keys and makes each unregistered validator exit.
 No theorem bounds the drift from Gloas yet: the setting takes `fork < .glamsterdam`.
 
 `Execution.confirmedWalk_end_on_honest_heads` in `Consensus/Proofs/ForkChoice/FastConfirmationSafety.lean` gives a bounded form of the confirming walk of [#2056](https://github.com/ethereum/EthLib/issues/2056) at every fork before Gloas, Phase 0 included.
