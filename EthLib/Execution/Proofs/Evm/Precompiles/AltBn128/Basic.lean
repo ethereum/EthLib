@@ -45,29 +45,6 @@ theorem length_g1ToBytes : (point : Point) → (g1ToBytes point).length = 64
   | .infinity => by simp [g1ToBytes]
   | .affine _ _ => by simp [g1ToBytes]
 
-/-- Every output of ECADD has 64 bytes. -/
-theorem ecadd_size {fork : Fork} {data : ByteArray} {gas : Nat} {out : ByteArray}
-    (h : ecadd fork data gas = .ok out) :
-    out.size = 64 := by
-  simp only [ecadd, bind, throw, throwThe, MonadExceptOf.throw] at h
-  split at h
-  · cases h
-  obtain ⟨_, _, h⟩ := bind_ok_iff.mp h
-  obtain ⟨_, _, h⟩ := bind_ok_iff.mp h
-  cases h
-  simp [ByteArray.size, length_g1ToBytes]
-
-/-- Every output of ECMUL has 64 bytes. -/
-theorem ecmul_size {fork : Fork} {data : ByteArray} {gas : Nat} {out : ByteArray}
-    (h : ecmul fork data gas = .ok out) :
-    out.size = 64 := by
-  simp only [ecmul, bind, throw, throwThe, MonadExceptOf.throw] at h
-  split at h
-  · cases h
-  obtain ⟨_, _, h⟩ := bind_ok_iff.mp h
-  rw [← Except.ok.inj h]
-  simp [ByteArray.size, length_g1ToBytes]
-
 /-- A first coordinate at or above `p` is rejected, and the error holds it. -/
 theorem bytesToG1_invalidFieldElement {raw : List UInt8}
     (hx : Fp.modulus ≤ EthLib.Base.ByteOrder.ofBE (raw.take 32)) :
@@ -122,6 +99,13 @@ theorem ecadd_eq_ok_iff (fork : Fork) (data : ByteArray) (gas : Nat) (out : Byte
     cases h0 : bytesToG1 (bufferRead data 0 64) <;>
       cases h1 : bytesToG1 (bufferRead data 64 64) <;> simp [Nat.not_lt.mp hgas, eq_comm]
 
+/-- Every output of ECADD has 64 bytes. -/
+theorem ecadd_size {fork : Fork} {data : ByteArray} {gas : Nat} {out : ByteArray}
+    (h : ecadd fork data gas = .ok out) :
+    out.size = 64 := by
+  obtain ⟨-, _, _, -, -, rfl⟩ := (ecadd_eq_ok_iff fork data gas out).mp h
+  simp [ByteArray.size, length_g1ToBytes]
+
 /-- ECMUL succeeds exactly when the gas covers the price and the point decodes.
 
 So it fails exactly when the gas is below the price or the point is invalid. -/
@@ -135,6 +119,13 @@ theorem ecmul_eq_ok_iff (fork : Fork) (data : ByteArray) (gas : Nat) (out : Byte
   · simp only [ecmul, hgas, bind, Except.bind, pure, Except.pure, throw, throwThe,
       MonadExceptOf.throw]
     cases h0 : bytesToG1 (bufferRead data 0 64) <;> simp [Nat.not_lt.mp hgas, eq_comm]
+
+/-- Every output of ECMUL has 64 bytes. -/
+theorem ecmul_size {fork : Fork} {data : ByteArray} {gas : Nat} {out : ByteArray}
+    (h : ecmul fork data gas = .ok out) :
+    out.size = 64 := by
+  obtain ⟨-, _, -, rfl⟩ := (ecmul_eq_ok_iff fork data gas out).mp h
+  simp [ByteArray.size, length_g1ToBytes]
 
 /-! ## ECPAIRING -/
 
@@ -153,19 +144,6 @@ theorem ecpairing_invalidInputLength {fork : Fork} {data : ByteArray} {gas : Nat
     ecpairing fork data gas = .error (.invalidInputLength data.size) := by
   simp [ecpairing, Nat.not_lt.mpr hgas, hsize, bind, Except.bind, throw, throwThe,
     MonadExceptOf.throw]
-
-/-- Every output of ECPAIRING is the word 0 or 1. -/
-theorem ecpairing_ok {fork : Fork} {data : ByteArray} {gas : Nat} {out : ByteArray}
-    (h : ecpairing fork data gas = .ok out) :
-    ∃ result : Bool, out = ⟨(ecpairingWord result).toArray⟩ := by
-  simp only [ecpairing, bind, throw, throwThe, MonadExceptOf.throw] at h
-  split at h
-  · cases h
-  split at h
-  · cases h
-  obtain ⟨_, _, h⟩ := bind_ok_iff.mp h
-  cases h
-  exact ⟨_, rfl⟩
 
 /-- ECPAIRING succeeds exactly when the gas covers the price and every pair decodes.
 
@@ -195,6 +173,13 @@ theorem ecpairing_eq_ok_iff (fork : Fork) (data : ByteArray) (gas : Nat) (out : 
       · rintro ⟨_, _, _, hpairs, rfl⟩
         cases hpairs
         rfl
+
+/-- Every output of ECPAIRING is the word 0 or 1. -/
+theorem ecpairing_ok {fork : Fork} {data : ByteArray} {gas : Nat} {out : ByteArray}
+    (h : ecpairing fork data gas = .ok out) :
+    ∃ result : Bool, out = ⟨(ecpairingWord result).toArray⟩ := by
+  obtain ⟨-, -, _, -, rfl⟩ := (ecpairing_eq_ok_iff fork data gas out).mp h
+  exact ⟨_, rfl⟩
 
 /-- Two errors with one code come from one constructor. -/
 theorem AltBn128Error.code_injective (e₁ e₂ : AltBn128Error) (h : e₁.code = e₂.code) :

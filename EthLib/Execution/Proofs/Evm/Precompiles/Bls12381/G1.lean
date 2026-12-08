@@ -142,14 +142,7 @@ theorem bls12G1Msm_eq_ok_iff (data : ByteArray) (gas : Nat) (out : ByteArray) :
 /-- Every output of G1MSM has 128 bytes. -/
 theorem bls12G1Msm_size {data : ByteArray} {gas : Nat} {out : ByteArray} (h : bls12G1Msm data gas = .ok out) :
     out.size = 128 := by
-  simp only [bls12G1Msm, bind, throw, throwThe, MonadExceptOf.throw] at h
-  split at h
-  · cases h
-  split at h
-  · cases h
-  obtain ⟨_, _, h⟩ := bind_ok_iff.mp h
-  obtain ⟨_, _, h⟩ := bind_ok_iff.mp h
-  cases h
+  obtain ⟨-, -, _, _, -, -, rfl⟩ := (bls12G1Msm_eq_ok_iff data gas out).mp h
   simp [ByteArray.size, length_padG1_g1ToBytes]
 
 /-- Every entry of the discount table is at most 1000 thousandths. -/
@@ -217,13 +210,7 @@ theorem bls12MapFpToG1_eq_ok_iff (data : ByteArray) (gas : Nat) (out : ByteArray
 /-- Every output of MAP_FP_TO_G1 has 128 bytes. -/
 theorem bls12MapFpToG1_size {data : ByteArray} {gas : Nat} {out : ByteArray} (h : bls12MapFpToG1 data gas = .ok out) :
     out.size = 128 := by
-  simp only [bls12MapFpToG1, bind, throw, throwThe, MonadExceptOf.throw] at h
-  split at h
-  · cases h
-  split at h
-  · cases h
-  repeat obtain ⟨_, _, h⟩ := bind_ok_iff.mp h
-  cases h
+  obtain ⟨-, -, _, _, _, -, -, -, rfl⟩ := (bls12MapFpToG1_eq_ok_iff data gas out).mp h
   simp [ByteArray.size, length_padG1_g1ToBytes]
 
 end EthLib.Execution.Evm.Precompiles.Bls12381
