@@ -323,7 +323,7 @@ private theorem counted_quorumPqLate (valid : config.CommitteeCountsValid preset
 
 The blocks of each epoch carry the votes of the last slots of the epoch before.
 
-So at the end of each epoch from `e + 2` to `e + 4`, the test of the previous epoch counts them all.
+So at the end of each of three epochs, the test of the previous epoch counts every honest validator.
 
 The honest stake must cover two thirds of the active stake and the margin, with no other room.
 

@@ -244,8 +244,7 @@ theorem Preset.seedLookaheadAtLeastFour_minimal :
     4 ≤ Preset.minimal.MAX_SEED_LOOKAHEAD.toNat := by
   decide
 
-/-- After a run whose blocks an honest proposer may build, a validator active at its end and
-unslashed at its start is unslashed. -/
+/-- A run whose blocks an honest proposer may build slashes no validator active at its end. -/
 theorem unslashed_of_builtRun {x w : ForkedBeaconState preset} {run : Run config checks x w}
     (built : run.Meets (·.HonestlyBuilt config))
     {i : ValidatorIndex} {epoch : Epoch}
