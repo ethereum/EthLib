@@ -20,7 +20,6 @@ Every output is the 32-byte word 0 or 1.
 
 namespace EthLib.Execution.Evm.Precompiles.Bls12381
 
-open EthLib.Base (bind_ok_iff)
 open EthLib.Cryptography.Bls (pairingCheck)
 
 /-- The pairing check rejects an empty input or a length that is not a whole number of pairs, whatever the gas. -/
@@ -99,14 +98,7 @@ theorem boolWord_injective : Function.Injective boolWord := by
 /-- Every output is the 32-byte word 0 or 1. -/
 theorem bls12Pairing_ok {data : ByteArray} {gas : Nat} {out : ByteArray} (h : bls12Pairing data gas = .ok out) :
     ∃ result, out = ⟨(boolWord result).toArray⟩ := by
-  simp only [bls12Pairing, bind, throw, throwThe, MonadExceptOf.throw] at h
-  split at h
-  · cases h
-  split at h
-  · cases h
-  obtain ⟨_, _, h⟩ := bind_ok_iff.mp h
-  obtain ⟨_, _, h⟩ := bind_ok_iff.mp h
-  cases h
+  obtain ⟨-, -, _, _, -, -, rfl⟩ := (bls12Pairing_eq_ok_iff data gas out).mp h
   exact ⟨_, rfl⟩
 
 /-- The word of a boolean has 32 bytes. -/
