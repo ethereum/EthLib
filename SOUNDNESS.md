@@ -5197,6 +5197,8 @@ The floor of a key that the window activates (`Run.new_key_effective_floor`) doe
 The pin's bound of the reward per increment (`rate_of_guard`) reads the previous-epoch stake under the flagged guard from Gloas, with the `2^40` bound of `Setting.small`.
 The deposit events of a slot keep the facts that the pin reads at every fork (`Step.deposit_input`, `Run.events_kept`): from Gloas the builder payments of the epoch keep the validators (`Step.balanceEvents_slot_any_fork`).
 The consolidation credits of the window fit the due entries of the finalized state's queue at every fork (`cons_due_bound`): from Gloas the window stays in one fork, so no upgrade moves the queue.
+The sync debits of the window (`Run.syncDebits_le`) hold at every fork, since the Gloas block replay splits its sync events as before Gloas (`blockStep_sync_split`).
+The balance ceilings of its keys (`c_ceiling_abstract`, `key_credit_ceiling`) hold at every fork for a registry that fits 64-bit indices, which every run from genesis gives (`run_justified_separated`).
 A window that starts before Gloas must end before Gloas, so one that crosses the Gloas fork epoch is not covered.
 No theorem bounds the drift from Gloas yet: the setting takes `fork < .glamsterdam`.
 

@@ -764,7 +764,7 @@ private theorem charge_effective_bound_of
   subst cut
   have cFork : c.fork = fork := Internal.fork_eq_of_run before
     (r.append ((Run.nil.snoc step).append post)) yBack
-  obtain ⟨er, hr⟩ := r.balanceEvents_ok (aFork ▸ h.early) highC
+  obtain ⟨er, hr⟩ := r.balanceEvents_ok_any_fork highC
   have netLe := (Internal.credits_le_sources (toX.append before) h.genesis r
     v.toNat highC hr).2.1
   rw [Internal.topUpScan_of_electra r (cFork ▸ electra), Nat.add_zero] at netLe

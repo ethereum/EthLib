@@ -403,7 +403,8 @@ theorem created_ceiling (h : Setting config checks g split fin pulled anc counte
     rw [he0]
     exact ((shared.append pre).invariant h.genesis.invariant).effective_aligned h.aligned v.toNat
   -- C's run stays at one fork from Altair, so the ceiling holds at every fork of the setting.
-  have core := Internal.c_ceiling_abstract post h.early (.inr ⟨Nat.le_trans h.altair backZ, backZ⟩)
+  have core := Internal.c_ceiling_abstract post h.countedIndexable
+    (.inr ⟨Nat.le_trans h.altair backZ, backZ⟩)
     v.toNat inside highC P
     preset.MAX_EFFECTIVE_BALANCE_ELECTRA.toNat alignedMax
     (Internal.effectiveAt_le_capMax (shared.append pre) h.genesis h.caps v.toNat)
@@ -3324,7 +3325,7 @@ private theorem whistle_free (h : Setting config checks g split fin pulled anc c
     fin).seatShortfall := by
     have finSplit := UInt64.le_iff_toNat_le.mp h.finalized
     have debits := (Internal.Run.syncDebits_le tailC h.altair
-      h.early highC replayedC
+      highC replayedC
       pulledTotal.toNat
       (fun step member _ => Internal.step_band_of_tail h fromFin tailC h.near pulledOk step member)
       FW).1
@@ -3936,12 +3937,12 @@ theorem flow_sync (h : Setting config checks g split fin pulled anc counted V)
   have called := UInt64.le_iff_toNat_le.mp (Internal.Setting.called h)
   have credits := Internal.syncCredits_le h tailC highC replayedC keys
   have shared := (Internal.Run.syncDebits_le fromFin h.altair
-    h.early high replayedF
+    high replayedF
     pulledTotal.toNat
     (fun step member _ => Internal.step_band_of_guard h fromFin (by omega) pulledOk step member)
     keys).1
   have own := (Internal.Run.syncDebits_le tail h.altair
-    h.early high replayed pulledTotal.toNat
+    high replayed pulledTotal.toNat
     (fun step member _ =>
       Internal.step_band_of_tail h fromFin tail (Nat.le_succ _) pulledOk step member) keys).1
   have epochs := Internal.pin_epochs h fromFin
@@ -4164,12 +4165,12 @@ private theorem sync_flows_le (h : Setting config checks g split fin pulled anc 
   have called := UInt64.le_iff_toNat_le.mp (Internal.Setting.called h)
   have credits := Internal.syncCredits_le h tailC highC replayedC keys
   have pair := (Internal.Run.syncDebits_le fromFin h.altair
-    h.early highF replayedF
+    highF replayedF
     pulledTotal.toNat
     (fun step member _ => Internal.step_band_of_guard h fromFin (by omega) pulledOk step member)
     keys).2.1
   have own := (Internal.Run.syncDebits_le tail h.altair
-    h.early high replayed pulledTotal.toNat
+    high replayed pulledTotal.toNat
     (fun step member _ =>
       Internal.step_band_of_tail h fromFin tail (Nat.le_succ _) pulledOk step member) keys).1
   have epochs := Internal.pin_epochs h fromFin

@@ -1423,9 +1423,12 @@ theorem rise_arith {inc band capFor high finEB start eR eC Bc capHigh S U : Nat}
 
 They are its starting effective balance and the rounded balance bound, within the largest cap.
 
-The run starts at or after Electra and ends before Gloas. -/
+The run starts at or after Electra.
+
+Each position of the registry at the end fits a 64-bit index. -/
 theorem key_credit_ceiling {n y : ForkedBeaconState preset}
-    (post : Run config checks n y) (early : y.fork < .glamsterdam) (electra : .pectra ≤ n.fork)
+    (post : Run config checks n y) (indexable : y.state.RegistryIndexable)
+    (electra : .pectra ≤ n.fork)
     (i : ℕ) (inside : i < n.state.validators.data.size) (high P E : ℕ)
     (aligned : preset.MAX_EFFECTIVE_BALANCE_ELECTRA.toNat %
       preset.EFFECTIVE_BALANCE_INCREMENT.toNat = 0)
@@ -1456,7 +1459,7 @@ theorem key_credit_ceiling {n y : ForkedBeaconState preset}
           preset.EFFECTIVE_BALANCE_INCREMENT.toNat)
       preset.MAX_EFFECTIVE_BALANCE_ELECTRA.toNat) := by
   obtain ⟨-, -, third, fourth⟩ := Internal.Run.effective_floor_pair post
-    (Internal.indexable_of_early early) (.inl electra) i
+    indexable (.inl electra) i
     inside 0 0
     preset.MAX_EFFECTIVE_BALANCE_ELECTRA.toNat high E P
   -- The starting balance, epoch rewards and other credits bound the actual balance at every state.
