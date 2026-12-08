@@ -115,11 +115,6 @@ private theorem yNum_eq (x : Fp2) :
 
 open scoped EthLib.Cryptography.Bls.Fp
 
-/-- `2` is not a square modulo `Fp.modulus`, checked via Euler's criterion. -/
-private theorem sq_ne_two (z : ZMod Fp.modulus) : z * z ≠ 2 := fun h =>
-  PowMod.pow_ne_natCast 2 2 (by decide) (by decide) (by decide +kernel) z
-    (by rw [Nat.cast_ofNat, ← h]; ring)
-
 /-- `4 + 4*i` has norm `32 = 16 * 2`, so it has no square root in `Fp2`. -/
 private theorem pole_not_on_curve (y : Fp2) : y * y ≠ 4 + 4 * I := by
   intro hy
@@ -129,7 +124,7 @@ private theorem pole_not_on_curve (y : Fp2) : y * y ≠ 4 + 4 * I := by
       Fp2.i_c1]] at hn
   have hz := congrArg Fp.toZMod hn
   push_toZMod at hz
-  apply sq_ne_two (Fp.toZMod (Fp2.norm y) / 4)
+  apply Fp.sq_ne_two (Fp.toZMod (Fp2.norm y) / 4)
   have h4 : (4 : ZMod Fp.modulus) ≠ 0 := by decide
   field_simp [h4]
   linear_combination hz
