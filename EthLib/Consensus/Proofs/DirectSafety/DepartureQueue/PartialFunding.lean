@@ -1249,7 +1249,7 @@ private theorem step_exit_rates
   | slot ok =>
     obtain ⟨advanced, advancedOk, upgraded⟩ := bind_ok_iff.mp ok
     obtain ⟨frame, data⟩ := upgrades_departureQueues (s := ⟨u.fork, advanced⟩)
-      electra beforePq upgraded targetElectra
+      electra (.inl beforePq) upgraded targetElectra
     obtain ⟨calls, trace, covered, appended, firsts, rates⟩ :=
       slot_exit_rates gloas callRate electra sourceFlag indexable advancedOk ceiling
     have epoch := congrArg Prod.fst frame

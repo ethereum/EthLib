@@ -366,7 +366,7 @@ private theorem step_floor {g x m n : ForkedBeaconState preset}
       (min low (actualBalanceAt e.before (UInt64.ofNat i).toNat)) 0 1
       ⟨actualBalanceAt e.before (UInt64.ofNat i).toNat, 0, 0, none⟩
       ⟨actualBalanceAt e.before (UInt64.ofNat i).toNat, 0, 0, none⟩ := .nil
-  have trace := Apriori.Internal.FloorTrace.event_any_fork step caps small beforePq holds replayed e
+  have trace := Apriori.Internal.FloorTrace.event_any_fork step caps small (.inl beforePq) holds replayed e
     member ordinary plain (UInt64.ofNat i) u z (by rw [index]; exact atM)
     (by rw [index]; exact atN) (getCurrentEpoch m.state).toNat (by rw [epoch]; omega)
     (fun _ => by rw [epoch]) (.inr ⟨retained, by omega⟩) start rfl capped
@@ -425,7 +425,7 @@ private theorem step_floor_capped {g x m n : ForkedBeaconState preset}
   | crossing => exact absurd source plain
   | withdrawals =>
     -- The sweep pays at most down to the cap of the key at the sweep.
-    obtain ⟨w, read, -, floor⟩ := Apriori.Internal.withdrawal_site_floor step caps small beforePq
+    obtain ⟨w, read, -, floor⟩ := Apriori.Internal.withdrawal_site_floor step caps small (.inl beforePq)
       holds replayed e member source (UInt64.ofNat i) u z (by rw [index]; exact atM)
       (by rw [index]; exact atN) (getCurrentEpoch m.state).toNat (by rw [epoch]; omega)
       (.inr ⟨retained, by omega⟩)

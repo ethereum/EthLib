@@ -988,7 +988,7 @@ private theorem mid_data {s n : ForkedBeaconState preset}
   rcases fits with electra | stays
   · have target : .pectra ≤ n.fork := Nat.le_trans electra (processUpgrades_fork_le upgrades)
     obtain ⟨validators, balances, -⟩ :=
-      processUpgrades_retained_data electra beforePq upgrades target
+      processUpgrades_retained_data electra (.inl beforePq) upgrades target
     exact ⟨validators, balances⟩
   · rw [processUpgrades_eq_of_fork_le upgrades stays]
     exact ⟨rfl, rfl⟩

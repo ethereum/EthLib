@@ -721,7 +721,7 @@ private theorem firstUpdate_of_retained_firstDown_regime
     have frame : effectiveAt n i.toNat = effectiveAt ⟨m.fork, advanced⟩ i.toNat := by
       rcases step_regime regime pre post with later | preElectra
       · have kept := processUpgrades_retained_data (s := ⟨m.fork, advanced⟩)
-          later nPq upgrades
+          later (.inl nPq) upgrades
           (Nat.le_trans later (processUpgrades_fork_le (forked := ⟨m.fork, advanced⟩) upgrades))
         simp only [effectiveAt, kept]
       · have kept := upgrades_validators upgrades preElectra
