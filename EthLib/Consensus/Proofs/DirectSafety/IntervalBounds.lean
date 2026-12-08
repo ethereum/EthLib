@@ -2508,7 +2508,7 @@ private theorem intervalLoss_event_slashed {g x y : ForkedBeaconState preset}
 
 /-- The fork before a replay event is no later than the run's endpoint fork.
 
-The run does not cross into PQ. -/
+The tail run ends before PQ or starts from it. -/
 theorem replay_event_fork_le_any_fork {g x y : ForkedBeaconState preset}
     (shared : Run config checks g x) (tail : Run config checks x y)
     (genesis : Genesis (config := config) (checks := checks) g)
