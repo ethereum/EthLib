@@ -124,8 +124,9 @@ theorem ChainHolds.of_chainReaches {start : RunStart} {step : BlockStep} {limits
 
 The epoch of its last slot is at most the first epoch of the chain plus the number of epochs.
 
-It takes the hypotheses on the signers, the draws, the payments, the backlogs, the sizes and the
-epoch limit. -/
+It takes the hypotheses on the signers, the draws, the payments and the backlogs.
+
+It also takes those on the sizes and the epoch limit. -/
 private theorem advanceSlotsAcross_chain
     [∀ fork, Serialization.Ssz.LawfulSszProjection (BeaconState preset fork)]
     [NeZero preset.SLOTS_PER_HISTORICAL_ROOT.toNat]

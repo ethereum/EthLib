@@ -2013,7 +2013,8 @@ private theorem advanceSlot_earliest (ok : advanceSlot config checks state = .ok
   exact kept.trans (by rw [cacheEq])
 
 /-- A slot keeps a backlog that fits, since it keeps the earliest consolidation epoch. -/
-theorem ConsolidationBacklogBounded.of_advanceSlot (holds : ConsolidationBacklogBounded config state)
+theorem ConsolidationBacklogBounded.of_advanceSlot
+    (holds : ConsolidationBacklogBounded config state)
     (ok : advanceSlot config checks state = .ok after) : ConsolidationBacklogBounded config after :=
   fun electra early => by
     rw [advanceSlot_earliest ok]

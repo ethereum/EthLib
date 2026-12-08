@@ -1174,9 +1174,9 @@ theorem UpgradesPaid.of_run (positive : preset.PaymentQuorumPositive)
 
 /-- At each slot of a run of slots whose upgrades reach PQ, the consolidation backlog fits.
 
-The backlog is read at the state before the slot, which is before PQ.
+The backlog is read at the state before the slot; it binds only at the slot that enters PQ.
 
-The bounds do not give it: they bound the end of the queue only by the exit ceiling.
+The bounds give it only while the exit ceiling stays small, so not at a mainnet budget.
 
 A run whose last slot is before the first epoch of PQ has it by itself.
 -/
@@ -1208,7 +1208,7 @@ theorem SlotBacklogsBounded.of_lt_pq {forked : ForkedBeaconState preset} {count 
     (by omega : forked.state.slot.toNat + steps + 1 ≤ forked.state.slot.toNat + count)
   omega
 
-/-- On mainnet, every run of slots has its backlogs fit, since PQ has no epoch set there. -/
+/-- On mainnet, every run of slots has its backlogs fit, since the fork epoch of PQ is far. -/
 theorem SlotBacklogsBounded.mainnet {preset : Preset} {forked : ForkedBeaconState preset}
     {count : Nat} : SlotBacklogsBounded Config.mainnet checks forked count := by
   intro _ _ reached _ _ _ _ electra _

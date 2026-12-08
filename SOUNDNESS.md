@@ -10293,9 +10293,9 @@ At the slot whose upgrades reach PQ, they take a consolidation backlog that fits
 That is, at the state before that slot, the earliest consolidation epoch plus the least delay is at most the PQ fork epoch plus the delay for unregistered validators.
 That bounds the end of the consolidation queue, so the upgrade keeps the order of the pending consolidations; without such a bound the upgrade can break that order.
 The bounds of a run do not give it: they bound the end of the queue only by the exit ceiling, which grows with the budget.
-The hypothesis reads the queue of that one state, so it does not depend on the budget or on the length of the run.
-[EIP-7251](https://eips.ethereum.org/EIPS/eip-7251#specification) moves the earliest consolidation epoch to at least the activation exit epoch, and beyond it by the balance of each consolidation over the consolidation churn of an epoch.
-With the mainnet delays of 256 and `2^14` epochs, the backlog then fits unless the consolidations queued at the crossing take more than about 16,000 epochs of that churn, about 71 days.
+The hypothesis reads the earliest consolidation epoch of that one state, so it does not depend on the budget or on the length of the run.
+[EIP-7251](https://eips.ethereum.org/EIPS/eip-7251#specification) moves the earliest consolidation epoch to at least the activation exit epoch, and beyond it by the balance of each consolidation over the consolidation churn of an epoch at that fork.
+With the mainnet delays of 256 and `2^14` epochs, the backlog then fits unless the consolidations queued at the crossing reach more than 16,124 epochs past the activation exit epoch of the state before it, about 72 days.
 `SlotBacklogsBounded.of_lt_pq` gives it for a run whose last slot is before PQ, `SlotBacklogsBounded.of_fork_lt_pq` for a run that ends before PQ, and `SlotBacklogsBounded.mainnet` for the mainnet configuration, which sets no PQ fork epoch.
 No theorem derives it for a run that crosses PQ; it stays a hypothesis.
 Justification and finalization need two slots an epoch and a buffer of block roots that reaches the epoch before (`Preset.RootsReachPreviousEpoch`).
