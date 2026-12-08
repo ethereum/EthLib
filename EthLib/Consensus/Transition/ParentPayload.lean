@@ -32,7 +32,9 @@ The block carries the requests of the parent payload, which must match the root 
 
 [EIP-8282] adds the requests of builders, and [EIP-8483] the PQ registrations at Heze.
 
-They run at Heze only: [EIP-8530] drops them at PQ, since they only take effect at the fork.
+From PQ the PQ registrations no longer run, as [EIP-8530] removes them.
+
+They only take effect at the fork.
 
 The first block of Heze may build on a full parent of Gloas, whose bid commits to Gloas requests.
 

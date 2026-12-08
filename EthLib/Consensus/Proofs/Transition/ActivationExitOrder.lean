@@ -14,11 +14,11 @@ Every validator in a reachable state before PQ activates no later than it exits.
 
 It also exits no later than it can withdraw.
 
-A new validator has no exit epoch.
+Before PQ, a new validator has no exit epoch.
 
-An exit is only assigned to a validator whose activation epoch has passed.
+Before PQ, an exit is only assigned to a validator whose activation epoch has passed.
 
-An activation is only assigned to a validator whose exit is not yet assigned.
+Before PQ, an activation is only assigned to a validator whose exit is not yet assigned.
 
 At every fork, each validator activates no later than it exits, or its exit has passed.
 
@@ -136,7 +136,7 @@ So has every slashed validator, whose activation epoch is assigned. -/
 private def Activated (s : BeaconState preset fork) : Prop :=
   ∀ v ∈ s.validators.data, Reached (getCurrentEpoch s) v
 
-/-- An exit still to come comes from a validator whose activation epoch the epoch has reached.
+/-- A validator with an exit still to come has reached its activation epoch.
 
 A slashed validator has an assigned activation epoch that the epoch has reached. -/
 private def ReachedOrPassed (epoch : Epoch) (v : Validator) : Prop :=
@@ -159,7 +159,7 @@ private abbrev EligibleStep (bound : Epoch) (old v : Validator) : Prop :=
   (old.activationEpoch ≠ FAR_FUTURE_EPOCH → old.activationEligibilityEpoch ≤ bound) →
     v.activationEpoch ≠ FAR_FUTURE_EPOCH → v.activationEligibilityEpoch ≤ bound
 
-/-- A step after which the seven properties hold.
+/-- A step after which the nine properties hold.
 
 Each holds after it whenever it held before, and the step never lowers the finalized epoch.
 
@@ -169,7 +169,7 @@ When the second guard holds, the withdrawal delay needs two facts before the ste
 
 They are the ordered delays and the unassigned withdrawals.
 
-The rest needs the first guard.
+The rest, except the last two, needs the first guard.
 
 The first guard is false at PQ, where a validator without a PQ registration exits at the fork.
 
@@ -1199,7 +1199,8 @@ private theorem upgradeNext {pre : ForkedBeaconState preset}
     -- A migrated validator keeps its activation and its flag, and its exit or one that has passed.
     have migrated {w : Validator} (member : w ∈ upgradedState.validators.data) :
         ∃ v ∈ state.validators.data, w.activationEpoch = v.activationEpoch ∧
-          w.slashed = v.slashed ∧ (w.exitEpoch = v.exitEpoch ∨ w.exitEpoch ≤ getCurrentEpoch state) := by
+          w.slashed = v.slashed ∧
+            (w.exitEpoch = v.exitEpoch ∨ w.exitEpoch ≤ getCurrentEpoch state) := by
       obtain ⟨position, inside, moved⟩ := moved' member
       refine ⟨_, Array.getElem_mem inside, ?_⟩
       unfold PqMigrated at moved
@@ -1664,7 +1665,6 @@ theorem Run.exit_activated {first last : ForkedBeaconState preset}
       v.exitEpoch ≠ FAR_FUTURE_EPOCH → v.activationEpoch ≤ getCurrentEpoch last.state := by
   intro i v found
   exact ((run.activationExitDelay genesis early).2.2.2.2.2 v (Array.mem_of_getElem? found)).1
-
 
 /-- From genesis, at every fork, each validator activates no later than it exits, or has exited.
 

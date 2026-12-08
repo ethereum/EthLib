@@ -151,7 +151,7 @@ theorem depositTargetStatus_applyPendingDeposit_of_ne_or_held {deposit : Pending
 
 /-- At every fork, the tests at a key succeed before a deposit when they succeed after it.
 
-They give the same result, or both fail at a key that no validator had. -/
+They give the same result, or both tests are negative before it. -/
 theorem depositTargetStatus_ok_of_applyPendingDeposit {deposit : PendingDeposit}
     {nextEpoch : Epoch} {pubkey : Cryptography.Bls.BLSPubkey} {status : Bool × Bool}
     (computed : applyPendingDeposit config checks state deposit = .ok after)
