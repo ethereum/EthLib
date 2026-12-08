@@ -9195,7 +9195,8 @@ Points that remain open:
 - The chain heads are the nodes without a child.
   From Gloas a block is listed once for each of its empty and full nodes that is a leaf.
   So from Gloas a block with children is still listed through each of those nodes that no child builds on.
-  The source says a node should give its payload status, and EthLib always gives it, so a leaf before Gloas is listed as full.
+  The source says a beacon node should give the payload status, and that it must be full for a leaf before Gloas.
+  EthLib always gives it, so a leaf before Gloas is listed as full.
   The flag of a head is set when its node ends at an optimistic payload, as in the fork choice answer.
 - The execution block hash is zero before Bellatrix, where a block has no payload.
 - The fork choice answer fails with code 500 when the store lacks a state after a block, the justified checkpoint state, or another input of the weights of the head computation.

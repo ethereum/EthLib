@@ -309,14 +309,14 @@ def nodeViews (config : Config) (store : Store preset fork)
 
 /-- The leaves of the tree that the API shows, one per node, with the status that the API names.
 
-The source says a leaf should give its payload status, which must be full before Gloas. -/
+The source says a beacon node should give the status, which must be full before Gloas. -/
 def chainHeads (config : Config) (store : Store preset fork)
     (optimistic : OptimisticStore preset fork) : Except ForkChoiceError (List ChainHead) := do
   let leaves ← viewLeaves store config
   -- The source: from Gloas a leaf is a node, so a block can be listed as empty and as full.
   leaves.mapM fun leaf => do
     let block ← store.block leaf.root
-    -- The source: the status of a leaf before Gloas is full.
+    -- The status that the API names, which the source requires to be full before Gloas.
     let status := viewStatus store config leaf
     -- The flag reads the execution chain that this node ends at.
     let validity ← nodeValidity optimistic ⟨leaf.root, status⟩
@@ -355,7 +355,7 @@ def ForkChoiceNodeView.toJson (view : ForkChoiceNodeView) : Json :=
 /-- The JSON object of a leaf. -/
 def ChainHead.toJson (head : ChainHead) : Json :=
   Json.mkObj [("root", .str (toHex ⟨head.root.toArray⟩)), ("slot", uintJson head.slot),
-    -- The source makes the status optional, but says a node should give it, so EthLib always does.
+    -- The source makes the status optional, but a beacon node should give it, so EthLib does.
     ("payload_status", .str (payloadStatusName head.payloadStatus)),
     ("execution_optimistic", .bool head.executionOptimistic)]
 
