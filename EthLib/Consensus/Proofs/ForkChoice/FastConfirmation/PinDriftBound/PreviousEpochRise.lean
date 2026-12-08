@@ -395,7 +395,7 @@ It also adds its net block credits and the credits of its slot steps other than 
 The cumulative rewards do not decrease along the run. -/
 private theorem rise_fold (i high : ℕ) {x m : ForkedBeaconState preset}
     (pre : Run config checks x m) (seen : (Internal.riseScan i high pre).1 = true) :
-    ∀ {y : ForkedBeaconState preset} (t : Run config checks m y), y.fork < .glamsterdam →
+    ∀ {y : ForkedBeaconState preset} (t : Run config checks m y),
       (getCurrentEpoch y.state).toNat ≤ high + 1 →
       (Internal.riseScan i high (pre.append t)).1 = true ∧
       (Internal.riseScan i high pre).2 ≤ (Internal.riseScan i high (pre.append t)).2 ∧
@@ -405,16 +405,15 @@ private theorem rise_fold (i high : ℕ) {x m : ForkedBeaconState preset}
   intro y t
   induction t with
   | nil =>
-    intro _ _
+    intro _
     refine ⟨seen, Nat.le_refl _, ?_⟩
     show actualBalanceAt m i + (Internal.riseScan i high pre).2 ≤
       actualBalanceAt m i + (Internal.riseScan i high pre).2 + 0 + 0
     omega
   | @snoc n y t step ih =>
-    intro early endEpoch
-    have nEarly := Nat.lt_of_le_of_lt step.chainStep.fork_le early
+    intro endEpoch
     have ny := UInt64.le_iff_toNat_le.mp step.chainStep.currentEpoch_le
-    obtain ⟨flag, mono, fold⟩ := ih nEarly (by omega)
+    obtain ⟨flag, mono, fold⟩ := ih (by omega)
     have within : (getCurrentEpoch n.state).toNat ≤ high + 1 := by omega
     have bound := Internal.step_balance_le step i
     have net := Internal.netScan_snoc i high t step
@@ -477,7 +476,6 @@ private theorem charge_rise_fold (h : Setting config checks g split fin pulled a
         Internal.netScan i highC post +
         (Internal.creditScan (fun _ => false) (fun s => decide (s ≠ .rewards)) i highC post) := by
   have yBack : y.fork ≤ fork := by rw [yFork]; exact Nat.le_refl _
-  have yEarly : y.fork < .glamsterdam := by rw [yFork]; exact h.early
   have aFork : a.fork = fork := Internal.fork_eq_of_run pre ((Run.nil.snoc step).append post) yBack
   have bFork : b.fork = fork := Internal.fork_eq_of_run (pre.snoc step) post yBack
   have stepPath : ∀ p ∈ step.balancePath, p = a ∨ p = b := by
@@ -537,11 +535,9 @@ private theorem charge_rise_fold (h : Setting config checks g split fin pulled a
         (Internal.creditScan (fun _ => false) (fun s => decide (s ≠ .rewards)) i highC post) := by
     intro z hz
     obtain ⟨r1, r2, eq⟩ := splitPost z hz
-    have zEarly : z.fork < .glamsterdam :=
-      Nat.lt_of_le_of_lt (fork_le_of_chainSteps r2.chainSteps) yEarly
     have zCounted := UInt64.le_iff_toNat_le.mp (currentEpoch_le_of_chainSteps r2.chainSteps)
-    obtain ⟨flag, -, fold⟩ := rise_fold i highC (pre.snoc step) seen r1 zEarly (by omega)
-    obtain ⟨-, mono, -⟩ := rise_fold i highC ((pre.snoc step).append r1) flag r2 yEarly endEpochC
+    obtain ⟨flag, -, fold⟩ := rise_fold i highC (pre.snoc step) seen r1 (by omega)
+    obtain ⟨-, mono, -⟩ := rise_fold i highC ((pre.snoc step).append r1) flag r2 endEpochC
     rw [← Run.append_assoc, eq] at mono
     have net := Internal.netScan_append i highC r1 r2
     have credit := Internal.creditScan_append (fun _ => false) (fun s => decide (s ≠ .rewards)) i
@@ -559,7 +555,7 @@ private theorem charge_rise_fold (h : Setting config checks g split fin pulled a
         · exact capA
         · exact Nat.le_refl _
     · exact capPost z (List.mem_of_mem_tail tail)
-  · have riseLe := (rise_fold i highC (pre.snoc step) seen post yEarly endEpochC).2.1
+  · have riseLe := (rise_fold i highC (pre.snoc step) seen post endEpochC).2.1
     rw [Run.balancePath_append] at hz
     rcases List.mem_append.mp hz with head | tail
     · simp only [Run.balancePath, List.mem_append, List.mem_singleton] at head
@@ -754,7 +750,9 @@ private theorem charge_effective_bound_of
   have hin : v.toNat < a.state.validators.data.size := (Array.getElem?_eq_some_iff.mp foundA0).1
   subst site
   have yBack : y.fork ≤ fork := by rw [yFork]; exact Nat.le_refl _
-  have yEarly : y.fork < .glamsterdam := by rw [yFork]; exact h.early
+  have yIndexable : y.state.RegistryIndexable :=
+    (run_justified_separated (toX.append ((pre.snoc step).append post)) h.genesis).1
+      |>.registryIndexable
   have aFork : a.fork = fork := Internal.fork_eq_of_run pre ((Run.nil.snoc step).append post) yBack
   have bFork : b.fork = fork := Internal.fork_eq_of_run (pre.snoc step) post yBack
   have aEpoch : (getCurrentEpoch a.state).toNat ≤ highC + 1 :=
@@ -801,7 +799,7 @@ private theorem charge_effective_bound_of
         simpa [PinTerms.capAt, foundA] using capped
       have alignedCap := Internal.capAt_aligned h.aligned (z := a) v.toNat
       have ceil := Internal.Run.effective_ceiling_of_balance_ceiling
-        ((Run.nil.snoc step).append post) (Internal.indexable_of_early yEarly)
+        ((Run.nil.snoc step).append post) yIndexable
         (.inl (aFork ▸ electra)) v.toNat hin
         (effectiveAt a v.toNat + preset.upwardBand + (Internal.propC TC
           highC v.toNat + Internal.whistC TC highC v.toNat +
@@ -844,7 +842,7 @@ private theorem charge_effective_bound_of
         simpa [PinTerms.capAt, foundB] using capped
       have alignedCap := Internal.capAt_aligned h.aligned (z := b) v.toNat
       have ceil := Internal.Run.effective_ceiling_of_balance_ceiling post
-        (Internal.indexable_of_early yEarly)
+        yIndexable
         (.inl (bFork ▸ electra)) v.toNat insideB
         (effectiveAt a v.toNat + preset.upwardBand + (Internal.propC TC
           highC v.toNat + Internal.whistC TC highC v.toNat +
@@ -1210,7 +1208,7 @@ private theorem registry_charge_of (h : Setting config checks g split fin pulled
   -- the rise of the whole run is at least the rise before the slashing
   obtain ⟨seenC, riseMono, -⟩ := rise_fold v.toNat highC (front.snoc step)
     ((Internal.riseScan_fst _ _ _).mpr ⟨c0, by simp [Run.departureCharges, c0Member], c0Index⟩) post
-    h.early endEpochC
+    endEpochC
   have riseSnoc : (Internal.riseScan v.toNat highC front).2 ≤
       (Internal.riseScan v.toNat highC (front.snoc step)).2 := by
     simp only [Internal.riseScan]

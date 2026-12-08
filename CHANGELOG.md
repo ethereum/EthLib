@@ -2389,6 +2389,10 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, the partial payments that the fast confirmation rule's pin reads fit the due entries of the queue at every fork (part of [#2056](https://github.com/ethereum/EthLib/issues/2056)).
+  `PinDrift.Internal.Run.partialDebit_net` and `Run.partialDebit_le` (`Consensus/Proofs/ForkChoice/FastConfirmation/PinDriftBound/Band.lean`) take that the registry at the end of the run fits 64-bit indices in place of `y.fork < .glamsterdam`; they read `run_partial_queue_net_any_fork` with `partialCostGloas_key`.
+  `PinDrift.Setting.indexable_of_fin` (new, `Setting.lean`) gives 64-bit registry positions to every state reached from the finalized state; `PinDrift.Internal.Run.steps_indexable` moves from `Setting.lean` to `Band.lean`, with its statement unchanged.
+
 - In Lean, `PinDrift.Internal.Run.balanceFloor_events_of_route` (`Consensus/Proofs/ForkChoice/FastConfirmation/PinDriftBound/Band.lean`) takes that from Gloas the registry at the end of the run has at most `2^40` keys, in place of `y.fork < .glamsterdam`; it reads `FloorTrace.run_of_le_cap_of_route_any_fork` (part of [#2056](https://github.com/ethereum/EthLib/issues/2056)).
   The balance floors of the fast confirmation rule's pin read the any-fork floor traces of the a priori bound with the `2^40` bound of `Setting.small`.
 

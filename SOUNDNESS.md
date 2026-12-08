@@ -5200,6 +5200,7 @@ The consolidation credits of the window fit the due entries of the finalized sta
 The sync debits of the window (`Run.syncDebits_le`) hold at every fork, since the Gloas block replay splits its sync events as before Gloas (`blockStep_sync_split`).
 The balance ceilings of its keys (`c_ceiling_abstract`, `key_credit_ceiling`) hold at every fork for a registry that fits 64-bit indices, which every run from genesis gives (`run_justified_separated`).
 The balance floors of the window's keys read the any-fork floor traces of the a priori bound (`FloorTrace.run_of_le_cap_of_route_any_fork`, `FloorTrace.run_of_le_cap_general_any_fork`, `run_potential_floor_once_any_fork`, `run_potential_floor_slash_any_fork`) with the `2^40` registry bound that `Setting.small` derives from the setting's `room` from Gloas.
+The partial payments of the window fit the due entries of the finalized state's queue at every fork (`Run.partialDebit_le`): from Gloas the withdrawals after a full parent read the queued partials after the builder withdrawals (`partialCostGloas_key`).
 A window that starts before Gloas must end before Gloas, so one that crosses the Gloas fork epoch is not covered.
 No theorem bounds the drift from Gloas yet: the setting takes `fork < .glamsterdam`.
 

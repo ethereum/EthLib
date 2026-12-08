@@ -228,17 +228,15 @@ theorem Setting.countedIndexable {g : ForkedBeaconState preset}
   exact (run_justified_separated ((toFin.append fromFin).append toCounted)
     h.genesis).1.registryIndexable
 
+/-- Each state reached from the finalized state has 64-bit registry positions. -/
+theorem Setting.indexable_of_fin {g : ForkedBeaconState preset}
+    {split fin pulled anc counted : BeaconState preset fork} {V : Finset ValidatorIndex}
+    (h : Setting config checks g split fin pulled anc counted V) {m : ForkedBeaconState preset}
+    (run : Run config checks ⟨fork, fin⟩ m) : m.state.RegistryIndexable := by
+  obtain ⟨toFin⟩ := h.toFin
+  exact (run_justified_separated (toFin.append run) h.genesis).1.registryIndexable
+
 namespace Internal
-
-/-- Each step of a run starts with 64-bit registry positions when the run ends with them.
-
-The registry only grows along a run. -/
-theorem Run.steps_indexable {x y : ForkedBeaconState preset} (tail : Run config checks x y)
-    (indexable : y.state.RegistryIndexable) :
-    ∀ {u w : ForkedBeaconState preset} (step : Step config checks u w), tail.Contains step →
-      u.state.RegistryIndexable := fun step member =>
-  let ⟨_, post, _⟩ := tail.contains_split step member
-  (registryGrows_of_chainSteps (.head step.chainStep post.chainSteps)).trans indexable
 
 /-- The call's epoch is at or after the split's, since a run leads from one to the other. -/
 theorem Setting.called {g : ForkedBeaconState preset}

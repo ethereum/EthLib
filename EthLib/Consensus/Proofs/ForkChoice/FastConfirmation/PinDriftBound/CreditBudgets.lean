@@ -156,7 +156,6 @@ private theorem pending_key_claim (h : Setting config checks g split fin pulled 
     omega
   -- The run stays in the fork of the finalized state.
   have aFork : a.fork ≤ fork := fork_le_of_chainSteps ((Run.nil.snoc step).append post).chainSteps
-  have aEarly : a.fork < .glamsterdam := Nat.lt_of_le_of_lt aFork h.early
   have finite : (getCurrentEpoch a.state).toNat < FAR_FUTURE_EPOCH.toNat := by
     have ne := getCurrentEpoch_ne_farFuture h.twoSlots a.state
     have := (getCurrentEpoch a.state).toNat_lt
@@ -223,7 +222,8 @@ private theorem pending_key_claim (h : Setting config checks g split fin pulled 
           exact assignedU far
       rw [none]
       rfl
-    have debits := Internal.Run.partialDebit_le (fromFin.append pre) electra aEarly
+    have debits := Internal.Run.partialDebit_le (fromFin.append pre) electra
+      (h.indexable_of_fin (fromFin.append pre))
       (getCurrentEpoch pulled).toNat ((getCurrentEpoch pulled).toNat + 1) aInside
       (Internal.window_short h) v priorOk
     exact Nat.le_zero.mp (noEntry ▸ debits)
