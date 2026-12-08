@@ -85,13 +85,19 @@ theorem BeaconState.RegistryWithinLimit.indexable {state : BeaconState preset fo
 
 /-- A position of the validator registry, as a validator index, keeps its value.
 
+Each position must fit 64 bits, which every reachable state guarantees. -/
+theorem toNat_toUInt64_of_indexable {state : BeaconState preset fork}
+    (indexable : state.RegistryIndexable) {i : Nat} (lt : i < state.validators.data.size) :
+    i.toUInt64.toNat = i := by
+  exact Uint64.toNat_toUInt64 (Nat.lt_of_lt_of_le lt indexable)
+
+/-- A position of the validator registry, as a validator index, keeps its value.
+
 The registry must stay within the limit of the preset, which its type says before Gloas. -/
 theorem toNat_toUInt64_of_lt {state : BeaconState preset fork}
     (within : state.RegistryWithinLimit) {i : Nat} (lt : i < state.validators.data.size) :
-    i.toUInt64.toNat = i := by
-  have bound : state.validators.data.size ≤ _ := within
-  have limit := preset.VALIDATOR_REGISTRY_LIMIT.toNat_lt
-  exact Uint64.toNat_toUInt64 (by omega)
+    i.toUInt64.toNat = i :=
+  toNat_toUInt64_of_indexable within.indexable lt
 
 /-- An index whose position holds a validator active in an epoch is active in that epoch. -/
 theorem mem_getActiveValidatorIndices_of_isActiveAt {state : BeaconState preset fork}
@@ -228,14 +234,24 @@ theorem mem_iff_of_getActiveValidatorIndicesChecked_ok {state : BeaconState pres
   rw [fits]
   exact ⟨_, by simp [inside], active⟩
 
+/-- An index is active exactly when it names a validator that is active in the epoch.
+
+Each position of the registry must fit 64 bits. -/
+theorem mem_getActiveValidatorIndices_of_indexable {state : BeaconState preset fork}
+    (indexable : state.RegistryIndexable) {epoch : Epoch} {index : ValidatorIndex} :
+    index ∈ getActiveValidatorIndices state epoch ↔
+      ∃ validator, state.validators.data[index.toNat]? = some validator ∧
+        isActiveValidator validator epoch = true :=
+  mem_iff_of_getActiveValidatorIndicesChecked_ok
+    (getActiveValidatorIndicesChecked_of_size_le indexable epoch)
+
 /-- An index is active exactly when it names a validator that is active in the epoch. -/
 theorem mem_getActiveValidatorIndices {state : BeaconState preset fork}
     (within : state.RegistryWithinLimit) {epoch : Epoch} {index : ValidatorIndex} :
     index ∈ getActiveValidatorIndices state epoch ↔
       ∃ validator, state.validators.data[index.toNat]? = some validator ∧
         isActiveValidator validator epoch = true :=
-  mem_iff_of_getActiveValidatorIndicesChecked_ok
-    (getActiveValidatorIndicesChecked_of_within within epoch)
+  mem_getActiveValidatorIndices_of_indexable within.indexable
 
 /-- Each active index names a position of the registry.
 
@@ -299,12 +315,18 @@ theorem sorted_of_getActiveValidatorIndicesChecked_ok {state : BeaconState prese
     (by simpa using List.mem_zipIdx_iff_getElem?.mp member)
   exact getActiveValidatorIndicesChecked_eq_ok_iff.mp computed entry.2 inside (read ▸ active)
 
+/-- The active indices increase strictly, when each position of the registry fits 64 bits. -/
+theorem getActiveValidatorIndices_sorted_of_indexable {state : BeaconState preset fork}
+    (indexable : state.RegistryIndexable) (epoch : Epoch) :
+    (getActiveValidatorIndices state epoch).Pairwise (· < ·) :=
+  sorted_of_getActiveValidatorIndicesChecked_ok
+    (getActiveValidatorIndicesChecked_of_size_le indexable epoch)
+
 /-- The active indices increase strictly. -/
 theorem getActiveValidatorIndices_sorted {state : BeaconState preset fork}
     (within : state.RegistryWithinLimit) (epoch : Epoch) :
     (getActiveValidatorIndices state epoch).Pairwise (· < ·) :=
-  sorted_of_getActiveValidatorIndicesChecked_ok
-    (getActiveValidatorIndicesChecked_of_within within epoch)
+  getActiveValidatorIndices_sorted_of_indexable within.indexable epoch
 
 /-- Marking indices one after the other sets exactly the entries that some index names. -/
 theorem getElem?_foldl_mark (indices : List ValidatorIndex) (init : Array Bool) (j : Nat) :

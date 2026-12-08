@@ -119,15 +119,14 @@ private theorem effective_drop_balance_lt {fork : Fork} {s t : BeaconState prese
         · rw [ite_eq_right small] at drop
           omega
 
-/-- The epoch suffix after the pending consolidations, before Gloas.
+/-- The epoch suffix after the pending consolidations.
 
-Its payments stage keeps the state.
+Its payments stage keeps the validators and the balances.
 
-Its effective-balance update reads the consolidation output.
+Its effective-balance update gives the same result when it runs on the consolidation output.
 
 Its later stages keep the validators and the balances. -/
 private theorem epochSuffix_effective {fork : Fork} {consolidated z : BeaconState preset fork}
-    (early : fork < .glamsterdam)
     (trace : EpochTrace (EpochStage.action config checks)
       (EpochStage.middleStages ++ EpochStage.tailStages) consolidated z) :
     ∃ after, processEffectiveBalanceUpdates consolidated = .ok after ∧
@@ -139,19 +138,20 @@ private theorem epochSuffix_effective {fork : Fork} {consolidated z : BeaconStat
   cases empty
   obtain ⟨ready, _, between, updated, rest⟩ :=
     trace.cut_after (last := .effectiveBalances) (by decide)
+  -- The payments and the stages up to the update keep the registry and the balances.
   have payEdge := EpochStage.action_cases.mp payOk
-  simp only [EpochStage.Edge] at payEdge
-  split at payEdge
-  · rename_i late
-    exact absurd (Nat.lt_of_le_of_lt late early) (Nat.lt_irrefl _)
-  -- Before Gloas, the payments and the stages between them and the update keep the state.
-  have readyEq : ready = consolidated :=
-    (between.eq_of_lt_startsAt early (by decide)).trans payEdge.symm
-  rw [readyEq] at updated
+  have betweenSame := sameBalancesRegistryScores_between between
+  have validators : ready.validators = consolidated.validators :=
+    betweenSame.2.1.trans (payEdge.validators_eq ⟨nofun, nofun, nofun⟩)
+  have balances : ready.balances = consolidated.balances :=
+    betweenSame.1.trans (payEdge.balances_eq ⟨nofun, nofun, nofun, nofun, nofun, nofun⟩)
   have updatedOk : processEffectiveBalanceUpdates _ = .ok _ :=
     EpochStage.action_cases.mp updated
+  -- The update reads only the registry and the balances.
+  have resultOk := processEffectiveBalanceUpdates_congr validators.symm balances.symm updatedOk
   have late := balanceDrift_late rest
-  exact ⟨_, updatedOk, late.1, late.2.trans (processEffectiveBalanceUpdates_balances updatedOk)⟩
+  exact ⟨_, resultOk, late.1,
+    late.2.trans ((processEffectiveBalanceUpdates_balances updatedOk).trans balances)⟩
 
 /-- The whole-epoch reserved replay, followed by the lowering at its end state `z`.
 
@@ -159,7 +159,8 @@ It takes the same hypotheses as the whole-epoch reserved replay. -/
 theorem reservedReplay_epochNext_lowered {fork : Fork}
     {s reset deposited consolidated z : BeaconState preset fork}
     {next : Epoch}
-    (electra : .pectra ≤ fork) (early : fork < .glamsterdam) (matched : BalancesMatch s)
+    (electra : .pectra ≤ fork) (indexable : s.RegistryIndexable) (beforePq : fork < .pq)
+    (matched : BalancesMatch s)
     (epoch : ReplayedPrefix config checks s reset)
     (depositsOk : EpochStage.Edge config checks .pendingDeposits reset deposited)
     (consolidationsOk : EpochStage.Edge config checks .pendingConsolidations deposited consolidated)
@@ -244,7 +245,8 @@ theorem reservedReplay_epochNext_lowered {fork : Fork}
                 preset.EFFECTIVE_BALANCE_INCREMENT.toNat else 0)) := by
   obtain ⟨u, suffix, consumed, payments, allocations, final, pass, validators, balances, history,
       frame, counted, retiredZ, coverZ, futureZ⟩ :=
-    reservedReplay_epochNext (callPosition := callPosition) electra early matched epoch
+    reservedReplay_epochNext (callPosition := callPosition) electra indexable beforePq matched
+      epoch
       depositsOk consolidationsOk
       trace reserve assignment erasure prior retired startCover startFuture startLife startFinite
       startCurrent ordered exits finite delayed delayTwo activationOrder nextOk twoSlots caps
@@ -260,7 +262,7 @@ theorem reservedReplay_epochNext_lowered {fork : Fork}
     have prefixOk := epoch.epochBeforePayments depositsOk consolidationsOk
     have kept := effectiveKept_epochBeforePayments prefixOk
     have capsC := capped_epochBeforePayments prefixOk caps
-    obtain ⟨q, updated, zValidators, zBalances⟩ := epochSuffix_effective early trace
+    obtain ⟨q, updated, zValidators, zBalances⟩ := epochSuffix_effective trace
     have lowered : final.original i ≤ owned.original i := history.counters_original.2.2.1 i
     have zEffective : effectiveAt ⟨fork, z⟩ i = effectiveAt ⟨fork, q⟩ i := by
       simp only [effectiveAt, zValidators]
@@ -429,10 +431,10 @@ theorem originalDown_slot {x m n : ForkedBeaconState preset}
     omega
 
 /-- A key whose exit a step assigns, after a first drop, is a source-falling key. -/
-theorem RoundLedger.sourceFalling_of_firstDown
+theorem RoundLedgerWith.sourceFalling_of_firstDown {gloas : Bool}
     {g x y m n : ForkedBeaconState preset} {high : Nat} {tail : Run config checks x y}
-    (ledger : RoundLedger tail high) (shared : Run config checks g x)
-    (supported : Supported shared tail high)
+    (ledger : RoundLedgerWith gloas tail high) (shared : Run config checks g x)
+    (supported : SupportedWith gloas shared tail high)
     (delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
     (pre : Run config checks x m) (step : Step config checks m n)
     (rest : Run config checks n y) (split : (pre.snoc step).append rest = tail)
@@ -448,9 +450,8 @@ theorem RoundLedger.sourceFalling_of_firstDown
     | some u =>
       simp only [h, Option.any_some, Bool.and_eq_true, beq_iff_eq] at reference
       exact ⟨u, rfl, reference.2⟩
-  have early := supported.2.2.2.2.1
   obtain ⟨final, finalFound, finalLife⟩ :=
-    (rest.registryLifecycle (.inl (Nat.lt_trans early (by decide)))).validators i w after
+    (rest.registryLifecycle (.inl supported.2.2.2.2.2.2.2.2)).validators i w after
   have finalAssigned : final.exitEpoch ≠ FAR_FUTURE_EPOCH := by
     rw [finalLife.exitEpoch assigned]
     exact assigned
@@ -463,9 +464,6 @@ theorem RoundLedger.sourceFalling_of_firstDown
   obtain ⟨_, _, _, next, assigning, remaining, split₂, _, v', w', atStop, atNext, unset',
     assigned', _⟩ := selected
   have caps := supported.2.2.1
-  have early : (ledger.stops i).state.fork < .glamsterdam :=
-    Nat.lt_of_le_of_lt (fork_le_of_chainSteps (ledger.stops i).post.chainSteps)
-      supported.2.2.2.2.1
   -- The key is unslashed at its stop state, since its exit is still FAR there.
   have clean : v'.slashed = false := by
     cases flag : v'.slashed
@@ -488,15 +486,30 @@ theorem RoundLedger.sourceFalling_of_firstDown
         exact absurd unset assigned'
       · rw [← earlier]
         exact firstDown_append pre r' i drop
-    · obtain ⟨later, laterFound, life⟩ := (r.registryLifecycle (.inl (Nat.lt_trans
+    · obtain ⟨later, laterFound, life⟩ := (r.registryLifecycle (.inl
         (Nat.lt_of_le_of_lt (Nat.le_trans step.chainStep.fork_le
-          (fork_le_of_chainSteps rest.chainSteps)) supported.2.2.2.2.1) (by decide)))).validators
+          (fork_le_of_chainSteps rest.chainSteps)) supported.2.2.2.2.2.2.2.2))).validators
         i w' atNext
       obtain rfl := Option.some.inj (laterFound.symm.trans before)
       exact absurd ((life.exitEpoch assigned').symm.trans unset) assigned'
   refine (ledger.exactSourceCarrier i).mpr ⟨(Array.getElem?_eq_some_iff.mp initialFound).1,
     reference, ?_, firstDown⟩
   simp [atStop, clean]
+
+/-- A key whose exit a step assigns, after a first drop, is a source-falling key. -/
+theorem RoundLedger.sourceFalling_of_firstDown
+    {g x y m n : ForkedBeaconState preset} {high : Nat} {tail : Run config checks x y}
+    (ledger : RoundLedger tail high) (shared : Run config checks g x)
+    (supported : Supported shared tail high)
+    (delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
+    (pre : Run config checks x m) (step : Step config checks m n)
+    (rest : Run config checks n y) (split : (pre.snoc step).append rest = tail)
+    (i : Nat) (v w : Validator) (before : m.state.validators.data[i]? = some v)
+    (after : n.state.validators.data[i]? = some w)
+    (unset : v.exitEpoch = FAR_FUTURE_EPOCH) (assigned : w.exitEpoch ≠ FAR_FUTURE_EPOCH)
+    (reference : NewReference x i) (drop : FirstDown pre i) : i ∈ ledger.sourceFalling :=
+  RoundLedgerWith.sourceFalling_of_firstDown ledger shared supported.toWith delay pre step rest
+    split i v w before after unset assigned reference drop
 
 /-- This is the assignment premise of the reserved replay of one consolidation request.
 

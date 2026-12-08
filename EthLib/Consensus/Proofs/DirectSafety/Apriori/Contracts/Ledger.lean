@@ -2,6 +2,7 @@ module
 
 public import EthLib.Consensus.Proofs.DirectSafety.Apriori.Contracts.FirstDrop
 import EthLib.Consensus.Proofs.Transition.ActiveKept
+import EthLib.Consensus.Proofs.Transition.ChainRoots
 import Batteries.Data.UInt
 
 /-!
@@ -65,6 +66,84 @@ structure FirstUpdate {x y : ForkedBeaconState preset}
     (effectiveAt x i - actualBalanceAt x i) +
       ((prefixEvents ++ events).map (floorPenaltyDebit i)).sum +
       ((prefixEvents ++ events).map (floorPartialDebit (UInt64.ofNat i))).sum
+/-- A first drop at a slot step yields the first update of the key, at every fork.
+
+From Gloas the registry after the slot must have at most `2^40` keys. -/
+theorem firstUpdate_of_slot_replay_any_fork
+    {g x outer after y : ForkedBeaconState preset} {tail : Run config checks x y}
+    (shared : Run config checks g x) (pre : Run config checks x outer)
+    (post : Run config checks after y)
+    (ok : advanceSlotAcross config checks outer = .ok after)
+    (split : (pre.snoc (.slot ok)).append post = tail)
+    (genesis : Genesis (config := config) (checks := checks) g)
+    (caps : CapOrder preset) (aligned : MaxEffectiveBalancesAligned preset)
+    (small : .glamsterdam ≤ after.fork → after.state.validators.data.size ≤ 2 ^ 40)
+    (beforePq : after.fork < .pq)
+    (delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
+    (i : ValidatorIndex) (v u w : Validator)
+    (initial : x.state.validators.data[i.toNat]? = some v)
+    (located : outer.state.validators.data[i.toNat]? = some u)
+    (final : after.state.validators.data[i.toNat]? = some w)
+    (unslashed : v.slashed = false) (clean : w.slashed = false)
+    {advanced : BeaconState preset outer.fork}
+    (advanceOk : advanceSlot config checks outer.state = .ok advanced)
+    (decreases : effectiveAt ⟨outer.fork, advanced⟩ i.toNat < effectiveAt outer i.toNat)
+    (ordered : ∀ j a b, pre.balancePath[j]? = some a →
+      pre.balancePath[j + 1]? = some b → effectiveAt a i.toNat ≤ effectiveAt b i.toNat)
+    {prefixEvents : List (BalanceEvent preset)}
+    (prefixReplay : pre.balanceEvents replayHigh = .ok prefixEvents)
+    (short : (getCurrentEpoch outer.state).toNat < (getCurrentEpoch x.state).toNat +
+      preset.EPOCHS_PER_SLASHINGS_VECTOR.toNat -
+        (preset.EPOCHS_PER_SLASHINGS_VECTOR / 2).toNat)
+    (endEpoch : (getCurrentEpoch after.state).toNat ≤ high + 1)
+    (retained : high + 1 < w.exitEpoch.toNat)
+    (noCrossing : ∀ found, (Step.slot ok).balanceEvents = .ok found →
+      ∀ e ∈ found, e.source ≠ .crossing)
+    {low base quotient : Nat} {account : FloorAccount}
+    (trace : FloorTrace low base quotient
+      ⟨actualBalanceAt x i.toNat, 0, effectiveAt x i.toNat, none⟩ account)
+    (balance : account.balance = actualBalanceAt outer i.toNat)
+    (unmarked : account.slashedHigh = none)
+    (debt : account.debt = (prefixEvents.map (floorPenaltyDebit i.toNat)).sum +
+      (prefixEvents.map (floorPartialDebit i)).sum)
+    (capped : max low account.high ≤ (withdrawalMaxEffectiveBalance preset outer.fork u).toNat)
+    (covered : effectiveAt outer i.toNat ≤ account.high) :
+    Nonempty (FirstUpdate tail replayHigh i.toNat) := by
+  obtain ⟨next, cached, epoched, checked, last, cachedOk, epochOk, _finalSlot⟩ :=
+    advanceSlot_decrease_last advanceOk decreases
+  obtain ⟨middle, updated, events, replay, update, validators, balances⟩ :=
+    epochBalanceReplay_result cached epoched epochOk
+  have finalValidators : advanced.validators = updated.validators := by
+    rw [_finalSlot]
+    exact validators.symm
+  have finalBalances : advanced.balances = middle.balances := by
+    rw [_finalSlot]
+    exact balances.symm
+  have lower : effectiveAt ⟨outer.fork, updated⟩ i.toNat < effectiveAt outer i.toNat := by
+    simpa only [effectiveAt, finalValidators] using decreases
+  obtain ⟨before, amount, effective, found, owned, afterRead, scalar, smaller, frame, gap⟩ :=
+    reachable_update_decrease_gap (shared.append pre) genesis caps aligned cachedOk
+      epochOk replay update (Array.getElem?_eq_some_iff.mp located).1 lower
+  have stepReplay := slot_epoch_events_eq ok beforePq cachedOk checked last replay advanceOk
+    noCrossing
+  have resource := slot_update_deficit_resources shared pre genesis caps ok
+    small beforePq delay
+    stepReplay i v u w initial located final unslashed clean short high endEpoch retained
+    (noCrossing _ stepReplay) trace balance unmarked debt capped covered advanceOk finalBalances
+  refine ⟨{
+    outer := outer, after := after, pre := pre, post := post,
+    advanced := advanced, cached := cached, middle := middle, updated := updated,
+    next := next, stepOk := ok, split := split, nextOk := checked, last := last,
+    advancedOk := advanceOk, cachedOk := cachedOk, events := events, replay := replay,
+    updateOk := update, finalValidators := finalValidators, beforeValidator := before,
+    afterValidator := { before with effectiveBalance := effective }, foundBefore := found,
+    foundAfter := afterRead, actualUpdate := ?_, decreases := smaller, noEarlier := ordered,
+    beforeFrame := frame, prefixEvents := prefixEvents, prefixReplay := prefixReplay,
+    gap := ?_, resources := ?_ }⟩
+  · simpa only [owned, Option.getD_some] using scalar
+  · simpa only [owned, Option.map_some, Option.getD_some] using gap
+  · simpa only [actualBalanceAt, owned, Option.map_some, Option.getD_some, ← frame,
+      UInt64.ofNat_toNat] using resource
 theorem firstUpdate_of_slot_replay
     {g x outer after y : ForkedBeaconState preset} {tail : Run config checks x y}
     (shared : Run config checks g x) (pre : Run config checks x outer)
@@ -103,45 +182,16 @@ theorem firstUpdate_of_slot_replay
       (prefixEvents.map (floorPartialDebit i)).sum)
     (capped : max low account.high ≤ (withdrawalMaxEffectiveBalance preset outer.fork u).toNat)
     (covered : effectiveAt outer i.toNat ≤ account.high) :
-    Nonempty (FirstUpdate tail replayHigh i.toNat) := by
-  have outerEarly := Nat.lt_of_le_of_lt (Step.slot ok).chainStep.fork_le early
-  obtain ⟨next, cached, epoched, checked, last, cachedOk, epochOk, _finalSlot⟩ :=
-    advanceSlot_decrease_last advanceOk decreases
-  obtain ⟨middle, updated, events, replay, update, validators, balances⟩ :=
-    epochBalanceReplay_result cached epoched outerEarly epochOk
-  have finalValidators : advanced.validators = updated.validators := by
-    rw [_finalSlot]
-    exact validators.symm
-  have finalBalances : advanced.balances = middle.balances := by
-    rw [_finalSlot]
-    exact balances.symm
-  have lower : effectiveAt ⟨outer.fork, updated⟩ i.toNat < effectiveAt outer i.toNat := by
-    simpa only [effectiveAt, finalValidators] using decreases
-  obtain ⟨before, amount, effective, found, owned, afterRead, scalar, smaller, frame, gap⟩ :=
-    reachable_update_decrease_gap (shared.append pre) genesis caps aligned outerEarly cachedOk
-      epochOk replay update (Array.getElem?_eq_some_iff.mp located).1 lower
-  have stepReplay := slot_epoch_events_eq ok cachedOk checked last replay advanceOk noCrossing
-  have resource := slot_update_deficit_resources shared pre genesis caps ok early delay
-    stepReplay i v u w initial located final unslashed clean short high endEpoch retained
-    (noCrossing _ stepReplay) trace balance unmarked debt capped covered advanceOk finalBalances
-  refine ⟨{
-    outer := outer, after := after, pre := pre, post := post,
-    advanced := advanced, cached := cached, middle := middle, updated := updated,
-    next := next, stepOk := ok, split := split, nextOk := checked, last := last,
-    advancedOk := advanceOk, cachedOk := cachedOk, events := events, replay := replay,
-    updateOk := update, finalValidators := finalValidators, beforeValidator := before,
-    afterValidator := { before with effectiveBalance := effective }, foundBefore := found,
-    foundAfter := afterRead, actualUpdate := ?_, decreases := smaller, noEarlier := ordered,
-    beforeFrame := frame, prefixEvents := prefixEvents, prefixReplay := prefixReplay,
-    gap := ?_, resources := ?_ }⟩
-  · simpa only [owned, Option.getD_some] using scalar
-  · simpa only [owned, Option.map_some, Option.getD_some] using gap
-  · simpa only [actualBalanceAt, owned, Option.map_some, Option.getD_some, ← frame,
-      UInt64.ofNat_toNat] using resource
+    Nonempty (FirstUpdate tail replayHigh i.toNat) :=
+  firstUpdate_of_slot_replay_any_fork shared pre post ok split genesis caps aligned
+    (registry_small_of_early early) (Nat.lt_trans early (by decide)) delay i v u w initial located
+    final unslashed clean advanceOk decreases ordered prefixReplay short endEpoch retained
+      noCrossing trace balance unmarked debt
+    capped covered
 theorem FirstUpdate.events_prefix
     {x y : ForkedBeaconState preset} {tail : Run config checks x y}
     {events : List (BalanceEvent preset)}
-    (first : FirstUpdate tail high i)
+    (first : FirstUpdate tail high i) (beforePq : y.fork < .pq)
     (endEpoch : (getCurrentEpoch y.state).toNat ≤ high + 1)
     (replayed : tail.balanceEvents high = .ok events) :
     (first.prefixEvents ++ first.events) <+: events := by
@@ -152,7 +202,9 @@ theorem FirstUpdate.events_prefix
   have checked : liftAccessor (liftArith (Uint64.addChecked first.outer.state.slot 1)) =
       (Except.ok first.next : Except TransitionError Slot) := by
     simp [first.nextOk, liftArith, liftAccessor, Except.mapError]
-  have stepEvents := Step.balanceEvents_epoch_slot first.stepOk first.cachedOk checked
+  have stepEvents := Step.balanceEvents_epoch_slot first.stepOk
+    (Nat.lt_of_le_of_lt (fork_le_of_chainSteps first.post.chainSteps) beforePq) first.cachedOk
+    checked
     first.last first.replay first.advancedOk crossingOk
   have outerEpoch : (getCurrentEpoch first.outer.state).toNat ≤ high + 1 :=
     (UInt64.le_iff_toNat_le.mp (currentEpoch_le_of_chainSteps
@@ -218,7 +270,8 @@ def LedgerCuts.ofStops {x y : ForkedBeaconState preset}
       dsimp only [cuts]
       rw [ite_eq_right inactive]
       exact ⟨rfl, HEq.rfl⟩ }
-structure RoundLedger {x y : ForkedBeaconState preset}
+/-- The round ledger of a branch, with the budgets of the Gloas flag `gloas`. -/
+structure RoundLedgerWith (gloas : Bool) {x y : ForkedBeaconState preset}
     (tail : Run config checks x y) (high : Nat) extends LedgerCuts tail where
   falling : Finset Nat
   exactCarrier : ∀ i, i ∈ falling ↔ i < x.state.validators.data.size ∧
@@ -236,13 +289,13 @@ structure RoundLedger {x y : ForkedBeaconState preset}
     (((first i member).prefixEvents ++ (first i member).events).map
       (floorPartialDebit (UInt64.ofNat i))).sum
   aBound : (∑ i ∈ falling, a i) ≤
-    startSlack x + windowPenalties (config := config) x high (driftHorizon x high + 1)
-  pBound : (∑ i ∈ falling, p i) ≤ withdrawalBudget (config := config) x high
+    startSlack x + windowPenaltiesWith (config := config) gloas x high (driftHorizon x high + 1)
+  pBound : (∑ i ∈ falling, p i) ≤ withdrawalBudgetWith (config := config) gloas x high
   countBound : falling.card ≤
     finalKeyCount preset (referenceStake x) (referenceCount x)
-        (stakeCeilingAt config x high (driftHorizon x high + 1))
+        (stakeCeilingAtWith config gloas x high (driftHorizon x high + 1))
   roundBound : preset.EFFECTIVE_BALANCE_INCREMENT.toNat * falling.card ≤
-    roundingBudget (config := config) x high
+    roundingBudgetWith (config := config) gloas x high
   sourceFalling : Finset Nat
   exactSourceCarrier : ∀ i, i ∈ sourceFalling ↔ i < x.state.validators.data.size ∧
     NewReference x i ∧
@@ -259,36 +312,41 @@ structure RoundLedger {x y : ForkedBeaconState preset}
     (((sourceFirst i member).prefixEvents ++ (sourceFirst i member).events).map
       (floorPartialDebit (UInt64.ofNat i))).sum
   sourceABound : (∑ i ∈ sourceFalling, sourceA i) ≤
-    startSlack x + windowPenalties (config := config) x high (driftHorizon x high + 1)
-  sourcePBound : (∑ i ∈ sourceFalling, sourceP i) ≤ withdrawalBudget (config := config) x high
+    startSlack x + windowPenaltiesWith (config := config) gloas x high (driftHorizon x high + 1)
+  sourcePBound : (∑ i ∈ sourceFalling, sourceP i) ≤
+    withdrawalBudgetWith (config := config) gloas x high
   sourceCountBound : sourceFalling.card ≤
     finalKeyCount preset (referenceStake x) (referenceCount x)
-        (stakeCeilingAt config x high (driftHorizon x high + 1))
+        (stakeCeilingAtWith config gloas x high (driftHorizon x high + 1))
   sourceRoundBound : preset.EFFECTIVE_BALANCE_INCREMENT.toNat * sourceFalling.card ≤
-    roundingBudget (config := config) x high
+    roundingBudgetWith (config := config) gloas x high
+/-- The round ledger of a branch, with the budgets read without Gloas. -/
+abbrev RoundLedger {x y : ForkedBeaconState preset} (tail : Run config checks x y) (high : Nat) :=
+  RoundLedgerWith false tail high
 /-- A sum over keys active at `x` is at most the sum over the active indices. -/
 theorem initial_active_sum_le
-    {x : ForkedBeaconState preset} (carrier : Finset Nat) (early : x.fork < .glamsterdam)
+    {x : ForkedBeaconState preset} (carrier : Finset Nat)
+    (indexable : x.state.RegistryIndexable)
     (active : ∀ i ∈ carrier, ∃ v, x.state.validators.data[i]? = some v ∧
       isActiveValidator v (getCurrentEpoch x.state) = true) (f : Nat → Nat) :
     (∑ i ∈ carrier, f i) ≤
       ((getActiveValidatorIndices x.state (getCurrentEpoch x.state)).map fun i =>
         f i.toNat).sum := by
-  have within := x.state.validators.bound early
   have numeric : ∀ i ∈ carrier, (UInt64.ofNat i).toNat = i := by
     intro i member
     obtain ⟨v, found, _⟩ := active i member
-    exact toNat_toUInt64_of_lt within (Array.getElem?_eq_some_iff.mp found).1
+    exact toNat_toUInt64_of_indexable indexable (Array.getElem?_eq_some_iff.mp found).1
   have subset : carrier.image UInt64.ofNat ⊆
       (getActiveValidatorIndices x.state (getCurrentEpoch x.state)).toFinset := by
     intro index member
     obtain ⟨i, inside, rfl⟩ := Finset.mem_image.mp member
     obtain ⟨v, found, enabled⟩ := active i inside
     apply List.mem_toFinset.mpr
-    exact (mem_getActiveValidatorIndices within).mpr
+    exact (mem_getActiveValidatorIndices_of_indexable indexable).mpr
       ⟨v, by simpa only [numeric i inside] using found, enabled⟩
-  have unique := (getActiveValidatorIndices_sorted within (getCurrentEpoch x.state)).imp
-    (fun {a b} less (same : a = b) => by subst same; exact UInt64.lt_irrefl _ less)
+  have unique :=
+    (getActiveValidatorIndices_sorted_of_indexable indexable (getCurrentEpoch x.state)).imp
+      (fun {a b} less (same : a = b) => by subst same; exact UInt64.lt_irrefl _ less)
   rw [← List.sum_toFinset _ unique]
   have sumImage : (carrier.image UInt64.ofNat).sum (fun idx => f idx.toNat) =
       ∑ i ∈ carrier, f i := by
@@ -302,13 +360,15 @@ theorem initial_active_sum_le
   rw [← sumImage]
   exact Finset.sum_le_sum_of_subset subset
 theorem initial_active_slack_le
-    {x : ForkedBeaconState preset} (carrier : Finset Nat) (early : x.fork < .glamsterdam)
+    {x : ForkedBeaconState preset} (carrier : Finset Nat)
+    (indexable : x.state.RegistryIndexable)
     (active : ∀ i ∈ carrier, ∃ v, x.state.validators.data[i]? = some v ∧
       isActiveValidator v (getCurrentEpoch x.state) = true) :
     (∑ i ∈ carrier, (effectiveAt x i - actualBalanceAt x i)) ≤ startSlack x :=
-  initial_active_sum_le carrier early active fun i => effectiveAt x i - actualBalanceAt x i
+  initial_active_sum_le carrier indexable active fun i => effectiveAt x i - actualBalanceAt x i
 theorem initial_unslashed_debit_le
-    {x : ForkedBeaconState preset} (carrier : Finset Nat) (early : x.fork < .glamsterdam)
+    {x : ForkedBeaconState preset} (carrier : Finset Nat)
+    (indexable : x.state.RegistryIndexable)
     (active : ∀ i ∈ carrier, ∃ v, x.state.validators.data[i]? = some v ∧
       isActiveValidator v (getCurrentEpoch x.state) = true ∧ v.slashed = false)
     (debit : Nat → Nat) :
@@ -316,21 +376,21 @@ theorem initial_unslashed_debit_le
       ((getActiveValidatorIndices x.state (getCurrentEpoch x.state)).map fun i =>
         if (x.state.validators.data[i.toNat]?.map (·.slashed)).getD true then 0
           else debit i.toNat).sum := by
-  have within := x.state.validators.bound early
   have numeric : ∀ i ∈ carrier, (UInt64.ofNat i).toNat = i := by
     intro i member
     obtain ⟨v, found, _⟩ := active i member
-    exact toNat_toUInt64_of_lt within (Array.getElem?_eq_some_iff.mp found).1
+    exact toNat_toUInt64_of_indexable indexable (Array.getElem?_eq_some_iff.mp found).1
   have subset : carrier.image UInt64.ofNat ⊆
       (getActiveValidatorIndices x.state (getCurrentEpoch x.state)).toFinset := by
     intro index member
     obtain ⟨i, inside, rfl⟩ := Finset.mem_image.mp member
     obtain ⟨v, found, enabled, _⟩ := active i inside
     apply List.mem_toFinset.mpr
-    exact (mem_getActiveValidatorIndices within).mpr
+    exact (mem_getActiveValidatorIndices_of_indexable indexable).mpr
       ⟨v, by simpa only [numeric i inside] using found, enabled⟩
-  have unique := (getActiveValidatorIndices_sorted within (getCurrentEpoch x.state)).imp
-    (fun {a b} less (same : a = b) => by subst same; exact UInt64.lt_irrefl _ less)
+  have unique :=
+    (getActiveValidatorIndices_sorted_of_indexable indexable (getCurrentEpoch x.state)).imp
+      (fun {a b} less (same : a = b) => by subst same; exact UInt64.lt_irrefl _ less)
   rw [← List.sum_toFinset _ unique]
   have sumImage : (carrier.image UInt64.ofNat).sum (fun idx =>
       if (x.state.validators.data[idx.toNat]?.map (·.slashed)).getD true then 0
@@ -347,41 +407,30 @@ theorem initial_unslashed_debit_le
   exact Finset.sum_le_sum_of_subset subset
 /-- A slot records no withdrawal event: its epoch passes and fork crossings pay no withdrawal. -/
 theorem slot_events_no_withdrawals {x y : ForkedBeaconState preset}
-    (ok : advanceSlotAcross config checks x = .ok y) (early : y.fork < .glamsterdam)
+    (ok : advanceSlotAcross config checks x = .ok y) (_early : y.fork < .glamsterdam)
     {events : List (BalanceEvent preset)}
     (replayed : (Step.slot ok).balanceEvents = .ok events) :
-    ∀ e ∈ events, e.source ≠ .withdrawals := by
-  obtain ⟨advanced, cached, crossings, _, _, _, crossingOk, split⟩ :=
-    Step.balanceEvents_slot ok early replayed
-  rcases split with ⟨_, rfl⟩ |
-    ⟨middle, _, recorded, recordedOk, _, _, _, shape, _, _, _, _, _⟩
-  · intro e member source
-    have crossed := upgradeBalanceReplay_crossing crossingOk e member
-    rw [crossed] at source
-    cases source
-  · intro e member source
-    rw [shape] at member
-    rcases List.mem_append.mp member with recordedMember | crossingMember
-    · exact epochBalanceReplay_no_withdrawals recordedOk e recordedMember source
-    · have crossed := upgradeBalanceReplay_crossing crossingOk e crossingMember
-      rw [crossed] at source
-      cases source
-private theorem slot_partial_sum {x y : ForkedBeaconState preset}
-    (ok : advanceSlotAcross config checks x = .ok y) (early : y.fork < .glamsterdam)
-    {events : List (BalanceEvent preset)}
-    (replayed : (Step.slot ok).balanceEvents = .ok events) :
-    (events.map fun e => ∑ i ∈ Finset.range e.before.state.validators.data.size,
-      floorPartialDebit (UInt64.ofNat i) e).sum = 0 := by
-  have absent := slot_events_no_withdrawals ok early replayed
-  have each : ∀ e ∈ events,
-      (∑ i ∈ Finset.range e.before.state.validators.data.size,
-        floorPartialDebit (UInt64.ofNat i) e) = 0 := by
-    intro e member
-    simp [floorPartialDebit, absent e member]
-  exact List.sum_eq_zero (by
-    intro n member
-    obtain ⟨e, present, rfl⟩ := List.mem_map.mp member
-    exact each e present)
+    ∀ e ∈ events, e.source ≠ .withdrawals :=
+  slot_events_no_withdrawals_any_fork ok replayed
+/-- Each step of a branch from a reachable start begins with 64-bit registry positions. -/
+theorem run_steps_indexable {g x y : ForkedBeaconState preset}
+    (shared : Run config checks g x) (genesis : Genesis (config := config) (checks := checks) g)
+    (tail : Run config checks x y) :
+    ∀ {u w : ForkedBeaconState preset} (step : Step config checks u w), tail.Contains step →
+      u.state.RegistryIndexable := fun step member =>
+  let ⟨pre, _, _⟩ := tail.contains_split step member
+  (Run.invariant (Genesis.invariant genesis) (shared.append pre)).registryIndexable
+/-- A step of a branch starts before Gloas when the flag is unset, and no later than the end. -/
+private theorem contains_step_flagged {x y u v : ForkedBeaconState preset}
+    {tail : Run config checks x y} {step : Step config checks u v} (member : tail.Contains step)
+    {gloas : Bool} (flag : gloas = false → y.fork < .glamsterdam) :
+    (gloas = false → u.fork < .glamsterdam) ∧
+      (getCurrentEpoch u.state).toNat ≤ (getCurrentEpoch y.state).toNat := by
+  obtain ⟨pre, post, -⟩ := tail.contains_split step member
+  exact ⟨fun unset => Nat.lt_of_le_of_lt
+      (Nat.le_trans step.chainStep.fork_le (fork_le_of_chainSteps post.chainSteps)) (flag unset),
+    UInt64.le_iff_toNat_le.mp (UInt64.le_trans step.chainStep.currentEpoch_le
+      (currentEpoch_le_of_chainSteps post.chainSteps))⟩
 private theorem partial_calls_le_window (calls : List (IndexedDepartureCall preset config))
     (cutoff : Nat) :
     ((calls.filter fun called => called.index.isNone &&
@@ -433,57 +482,136 @@ private theorem initial_partials_le_Pp (x : ForkedBeaconState preset) (high : Na
         horizonEnd x high <;> simp [due, later] <;> omega
 private theorem exit_site_opened_rate (x : ForkedBeaconState preset) (high : Nat)
     (electra : .pectra ≤ x.fork) {fork : Fork} {s : BeaconState preset fork}
-    (early : fork < .glamsterdam) {total rate : Gwei}
+    (gloas : Bool) (flag : gloas = false → fork < .glamsterdam) {total rate : Gwei}
     (read : getTotalActiveBalance s = .ok total)
     (computed : exitChurnLimit config s = .ok rate) (atEpoch : Nat)
-    (ceiling : total.toNat ≤ stakeCeilingAt config x high atEpoch) :
+    (ceiling : total.toNat ≤ stakeCeilingAtWith config gloas x high atEpoch) :
     ∀ n, atEpoch ≤ n - (getCurrentEpoch x.state).toNat →
-      rate.toNat ≤ exitFlowAt (config := config) x high (n - (getCurrentEpoch x.state).toNat) := by
+      rate.toNat ≤ exitFlowAtWith (config := config) gloas x high
+        (n - (getCurrentEpoch x.state).toNat) := by
   intro n later
-  have rateBound := exit_rate_le_churn early read computed
-  have stake := ceiling.trans (ceilingAt_mono (config := config) electra high later)
-  have bound := rateBound.trans (exit_churn_mono (config := config) stake)
+  have rateBound := exitChurnLimit_le_exitChurnFor flag read computed
+  have stake := ceiling.trans (ceilingAtWith_mono (config := config) electra gloas high later)
+  have bound := rateBound.trans (exitChurnFor_mono gloas stake)
   have notBefore : ¬ x.fork < .pectra := Nat.not_lt_of_ge electra
   have zero : preElectraEpochs config x high = 0 := by simp [preElectraEpochs, notBefore]
-  simpa only [exitFlowAt, exitFlow, zero, Nat.not_lt_zero, ↓reduceIte] using bound
+  simpa only [exitFlowAtWith, exitFlowWith, zero, Nat.not_lt_zero, ↓reduceIte] using bound
 private theorem exit_call_opened_rate (x : ForkedBeaconState preset) (high : Nat)
     (electra : .pectra ≤ x.fork) {fork : Fork} {s : BeaconState preset fork}
-    (early : fork < .glamsterdam) (call : DepartureQueueCall)
+    (gloas : Bool) (flag : gloas = false → fork < .glamsterdam) (call : DepartureQueueCall)
     (first : computeActivationExitEpoch preset (getCurrentEpoch s) = .ok call.first)
     (computed : exitChurnLimit config s = .ok call.rate) {total : Gwei}
     (read : getTotalActiveBalance s = .ok total)
-    (ceiling : total.toNat ≤ stakeCeilingAt config x high
+    (ceiling : total.toNat ≤ stakeCeilingAtWith config gloas x high
       ((getCurrentEpoch s).toNat - (getCurrentEpoch x.state).toNat)) :
     ∀ n, call.first.toNat ≤ n → call.earliest.toNat < n → n ≤ call.epoch.toNat →
-      call.rate.toNat ≤ exitFlowAt (config := config) x high
+      call.rate.toNat ≤ exitFlowAtWith (config := config) gloas x high
         (n - (getCurrentEpoch x.state).toNat) := by
   intro n opened _ _
   have firstEpoch := (computeActivationExitEpoch_ok_iff.mp first).2
-  apply exit_site_opened_rate x high electra early read computed _ ceiling n
+  apply exit_site_opened_rate x high electra gloas flag read computed _ ceiling n
   omega
+/-- Each step of a branch starts where the total active balance fits the ceiling of its epoch.
+
+The flag must be set if the branch reaches Gloas.
+
+The floor is read only at earlier states of the branch. -/
+theorem stepTotal_le_ceilingOn {g x y : ForkedBeaconState preset}
+    (shared : Run config checks g x) (genesis : Genesis (config := config) (checks := checks) g)
+    (tail : Run config checks x y) (electra : .pectra ≤ x.fork)
+    (gloas : Bool) (flag : gloas = false → y.fork < .glamsterdam) (high : Nat)
+    (endpoint : (getCurrentEpoch y.state).toNat ≤ high + 1)
+    (guard : aprioriGuardAtWith config gloas x high)
+    (maxAligned : MaxEffectiveBalancesAligned preset)
+    (unit : preset.EFFECTIVE_BALANCE_INCREMENT.toNat ≤ stakeCeilingAtWith config gloas x high 0)
+    (others : ∀ {u : ForkedBeaconState preset} (head : Run config checks x u),
+      (gloas = false → u.fork < .glamsterdam) → (getCurrentEpoch u.state).toNat ≤ high + 1 →
+        ∀ found, head.balanceEvents high = .ok found → (found.map otherCredit).sum ≤
+          whistleblowerAllowanceWith preset config gloas (referenceCount x)
+            (scheduledActivationCount x) (unassignedPreStake x) (fundingCarry x)
+            (exitedSlashableCount x) (driftHorizon x high) (preElectraEpochs config x high))
+    (floor : ∀ {u : ForkedBeaconState preset}, Run config checks x u → Run config checks u y →
+      (gloas = false → u.fork < .glamsterdam) →
+      (getCurrentEpoch u.state).toNat < (getCurrentEpoch y.state).toNat → ∀ total,
+        getTotalActiveBalance u.state = .ok total →
+        stakeFloorAtWith config gloas x high
+          ((getCurrentEpoch u.state).toNat - (getCurrentEpoch x.state).toNat) ≤ total.toNat)
+    {u v : ForkedBeaconState preset} (step : Step config checks u v) (member : tail.Contains step)
+    (beforePq : v.fork < .pq) {total : Gwei} (read : getTotalActiveBalance u.state = .ok total) :
+    total.toNat ≤ stakeCeilingAtWith config gloas x high
+      ((getCurrentEpoch u.state).toNat - (getCurrentEpoch x.state).toNat) := by
+  obtain ⟨pre, post, -⟩ := tail.contains_split step member
+  -- The step starts on a prefix of the branch, so before Gloas when the branch ends before it.
+  have uFork : gloas = false → u.fork < .glamsterdam := fun unset => Nat.lt_of_le_of_lt
+    (Nat.le_trans step.chainStep.fork_le (fork_le_of_chainSteps post.chainSteps)) (flag unset)
+  have uPq : u.fork < .pq := Nat.lt_of_le_of_lt step.chainStep.fork_le beforePq
+  have epochOrder : (getCurrentEpoch u.state).toNat ≤ (getCurrentEpoch y.state).toNat :=
+    UInt64.le_iff_toNat_le.mp (UInt64.le_trans step.chainStep.currentEpoch_le
+      (currentEpoch_le_of_chainSteps post.chainSteps))
+  have stake := (activeStake_le_ceilingOn shared genesis pre electra gloas uFork uPq high
+    (epochOrder.trans endpoint) guard maxAligned unit
+    (fun head headFork => others head headFork)
+    (fun path reach pathFork earlier total read =>
+      floor path (reach.append ((Run.nil.snoc step).append post)) pathFork
+        (earlier.trans_le epochOrder) total read)).1
+  have value := (getTotalBalance_ok_iff_stake.mp (getTotalActiveBalance_ok read)).2.2
+  rw [value]
+  exact max_le (unit.trans (ceilingAtWith_mono electra gloas high (Nat.zero_le _))) stake
+/-- Each step of a branch starts where the total active balance fits the ceiling of its epoch.
+
+The flag must be set if the branch reaches Gloas. -/
+theorem stepTotal_le_ceiling {g x y : ForkedBeaconState preset}
+    (shared : Run config checks g x) (genesis : Genesis (config := config) (checks := checks) g)
+    (tail : Run config checks x y) (electra : .pectra ≤ x.fork)
+    (gloas : Bool) (flag : gloas = false → y.fork < .glamsterdam) (high : Nat)
+    (endpoint : (getCurrentEpoch y.state).toNat ≤ high + 1)
+    (guard : aprioriGuardAtWith config gloas x high)
+    (maxAligned : MaxEffectiveBalancesAligned preset)
+    (unit : preset.EFFECTIVE_BALANCE_INCREMENT.toNat ≤ stakeCeilingAtWith config gloas x high 0)
+    (others : ∀ {u : ForkedBeaconState preset} (head : Run config checks x u),
+      (gloas = false → u.fork < .glamsterdam) → (getCurrentEpoch u.state).toNat ≤ high + 1 →
+        ∀ found, head.balanceEvents high = .ok found → (found.map otherCredit).sum ≤
+          whistleblowerAllowanceWith preset config gloas (referenceCount x)
+            (scheduledActivationCount x) (unassignedPreStake x) (fundingCarry x)
+            (exitedSlashableCount x) (driftHorizon x high) (preElectraEpochs config x high))
+    (floor : ∀ {u : ForkedBeaconState preset}, Run config checks x u →
+      (gloas = false → u.fork < .glamsterdam) →
+      (getCurrentEpoch u.state).toNat < (getCurrentEpoch y.state).toNat → ∀ total,
+        getTotalActiveBalance u.state = .ok total →
+        stakeFloorAtWith config gloas x high
+          ((getCurrentEpoch u.state).toNat - (getCurrentEpoch x.state).toNat) ≤ total.toNat)
+    {u v : ForkedBeaconState preset} (step : Step config checks u v) (member : tail.Contains step)
+    (beforePq : v.fork < .pq) {total : Gwei} (read : getTotalActiveBalance u.state = .ok total) :
+    total.toNat ≤ stakeCeilingAtWith config gloas x high
+      ((getCurrentEpoch u.state).toNat - (getCurrentEpoch x.state).toNat) :=
+  stepTotal_le_ceilingOn shared genesis tail electra gloas flag high endpoint guard maxAligned
+    unit others (fun path _ => floor path) step member beforePq read
 private theorem run_partials_le_paid (x : ForkedBeaconState preset) (high : Nat)
     (electra : .pectra ≤ x.fork) {y : ForkedBeaconState preset}
-    (tail : Run config checks x y) (early : y.fork < .glamsterdam)
+    (tail : Run config checks x y) (gloas : Bool) (flag : gloas = false → y.fork < .glamsterdam)
+    (beforePq : y.fork < .pq)
+    (indexable : ∀ {u w : ForkedBeaconState preset} (step : Step config checks u w),
+      tail.Contains step → u.state.RegistryIndexable)
     {events : List (BalanceEvent preset)} (replayed : tail.balanceEvents high = .ok events)
     (endpoint : (getCurrentEpoch y.state).toNat ≤ horizonEnd x high)
     (ceilings : ∀ {u v} (step : Step config checks u v), tail.Contains step →
       ∀ total, getTotalActiveBalance u.state = .ok total → total.toNat ≤
-        stakeCeilingAt config x high
+        stakeCeilingAtWith config gloas x high
           ((getCurrentEpoch u.state).toNat - (getCurrentEpoch x.state).toNat)) :
     (events.map fun e => ∑ i ∈ Finset.range e.before.state.validators.data.size,
-      floorPartialDebit (UInt64.ofNat i) e).sum ≤ withdrawalBudget (config := config) x high := by
-  obtain ⟨calls, trace, firsts, rates, partials⟩ := run_partial_queue_trace
-    (partialDebit := floorPartialDebit)
-    (ceilingValue := stakeCeilingAt config x high)
-    (exitEnvelope := exitFlowAt (config := config) x high)
-    (callRate := exit_call_opened_rate x high electra)
-    (partialDebit_eq := rfl) (slot_zero := slot_partial_sum)
-    high (horizonEnd x high) electra tail early replayed endpoint ceilings
+      floorPartialDebit (UInt64.ofNat i) e).sum ≤
+        withdrawalBudgetWith (config := config) gloas x high := by
+  obtain ⟨calls, trace, firsts, rates, partials⟩ := run_partial_queue_trace_any_fork
+    (ceilingValue := stakeCeilingAtWith config gloas x high)
+    (exitEnvelope := exitFlowAtWith (config := config) gloas x high)
+    gloas (fun flag => exit_call_opened_rate x high electra gloas flag)
+    high (horizonEnd x high) electra tail flag beforePq indexable replayed endpoint ceilings
   rw [initial_partials_at_L x high electra] at partials
   have selected := partial_calls_le_window calls (horizonEnd x high)
   -- The calls withdrawable by the window's end are at most a delay before it.
   have bound := trace_window_envelope_from trace
-    (fun n => exitFlowAt (config := config) x high (n - (getCurrentEpoch x.state).toNat))
+    (fun n => exitFlowAtWith (config := config) gloas x high
+      (n - (getCurrentEpoch x.state).toNat))
     (getCurrentEpoch x.state).toNat
     (horizonEnd x high - config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
     (by
@@ -501,7 +629,7 @@ private theorem run_partials_le_paid (x : ForkedBeaconState preset) (high : Nat)
   rw [start, carry, List.filter_map, List.map_map] at bound
   have notBefore : ¬ x.fork < .pectra := Nat.not_lt_of_ge electra
   have zero : preElectraEpochs config x high = 0 := by simp [preElectraEpochs, notBefore]
-  unfold withdrawalBudget
+  unfold withdrawalBudgetWith
   rw [zero, Nat.add_zero]
   by_cases due : exitQueueStart x + config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat ≤
       horizonEnd x high
@@ -520,25 +648,74 @@ private theorem run_partials_le_paid (x : ForkedBeaconState preset) (high : Nat)
         List.filter_eq_nil_iff.mpr fun called _ => by simp; omega
       rw [none] at partials
       simpa using partials
-private theorem run_partials_le_paid_of_stake (x : ForkedBeaconState preset) (high : Nat)
-    (electra : .pectra ≤ x.fork) {y : ForkedBeaconState preset}
-    (tail : Run config checks x y) (early : y.fork < .glamsterdam)
-    {events : List (BalanceEvent preset)} (replayed : tail.balanceEvents high = .ok events)
-    (endpoint : (getCurrentEpoch y.state).toNat ≤ horizonEnd x high)
-    (stake : ∀ {u v} (step : Step config checks u v), tail.Contains step →
-      ∑ i ∈ (getActiveValidatorIndices u.state (getCurrentEpoch u.state)).toFinset,
-        effectiveAt u i.toNat ≤ stakeCeilingAt config x high
-          ((getCurrentEpoch u.state).toNat - (getCurrentEpoch x.state).toNat))
-    (unit : ∀ {u v} (step : Step config checks u v), tail.Contains step →
-      preset.EFFECTIVE_BALANCE_INCREMENT.toNat ≤ stakeCeilingAt config x high
-        ((getCurrentEpoch u.state).toNat - (getCurrentEpoch x.state).toNat)) :
+/-- Partial withdrawals paid in a branch from Electra fit the withdrawal budget.
+
+The flag must be set if the branch reaches Gloas.
+
+The floor is read only at earlier states of the branch. -/
+theorem run_partials_le_paid_of_endpoint_floorOn
+    (shared : Run config checks g x) (genesis : Genesis (config := config) (checks := checks) g)
+    (tail : Run config checks x y) (electra : .pectra ≤ x.fork)
+    (gloas : Bool) (flag : gloas = false → y.fork < .glamsterdam) (high : Nat)
+    (endpoint : (getCurrentEpoch y.state).toNat ≤ high + 1)
+    (guard : aprioriGuardAtWith config gloas x high)
+    (maxAligned : MaxEffectiveBalancesAligned preset)
+    (unit : preset.EFFECTIVE_BALANCE_INCREMENT.toNat ≤ stakeCeilingAtWith config gloas x high 0)
+    (others : ∀ {u : ForkedBeaconState preset} (head : Run config checks x u),
+      (gloas = false → u.fork < .glamsterdam) → (getCurrentEpoch u.state).toNat ≤ high + 1 →
+        ∀ found, head.balanceEvents high = .ok found → (found.map otherCredit).sum ≤
+          whistleblowerAllowanceWith preset config gloas (referenceCount x)
+            (scheduledActivationCount x) (unassignedPreStake x) (fundingCarry x)
+            (exitedSlashableCount x) (driftHorizon x high) (preElectraEpochs config x high))
+    (floor : ∀ {u : ForkedBeaconState preset}, Run config checks x u → Run config checks u y →
+      (gloas = false → u.fork < .glamsterdam) →
+      (getCurrentEpoch u.state).toNat < (getCurrentEpoch y.state).toNat → ∀ total,
+        getTotalActiveBalance u.state = .ok total →
+        stakeFloorAtWith config gloas x high
+          ((getCurrentEpoch u.state).toNat - (getCurrentEpoch x.state).toNat) ≤ total.toNat)
+    (replayed : tail.balanceEvents high = .ok events) :
     (events.map fun e => ∑ i ∈ Finset.range e.before.state.validators.data.size,
-      floorPartialDebit (UInt64.ofNat i) e).sum ≤ withdrawalBudget (config := config) x high := by
-  apply run_partials_le_paid x high electra tail early replayed endpoint
-  intro u v step member total read
-  have value := (getTotalBalance_ok_iff_stake.mp (getTotalActiveBalance_ok read)).2.2
-  rw [value]
-  exact max_le (unit step member) (stake step member)
+      floorPartialDebit (UInt64.ofNat i) e).sum ≤
+        withdrawalBudgetWith (config := config) gloas x high := by
+  -- A branch past PQ has no replayed step, so it records no event.
+  rcases tail.balanceEvents_beforePq_or_nil endpoint replayed with beforePq | rfl
+  swap
+  · exact Nat.zero_le _
+  exact run_partials_le_paid x high electra tail gloas flag beforePq
+    (run_steps_indexable shared genesis tail)
+    replayed (endpoint.trans (by unfold horizonEnd driftHorizon; omega))
+    (fun step member _ read => stepTotal_le_ceilingOn shared genesis tail electra gloas flag high
+      endpoint guard maxAligned unit others floor step member
+      (member.balanceEvents_beforePq endpoint replayed) read)
+/-- Partial withdrawals paid in a branch from Electra fit the withdrawal budget.
+
+The flag must be set if the branch reaches Gloas. -/
+theorem run_partials_le_paid_of_endpoint_floorWith
+    (shared : Run config checks g x) (genesis : Genesis (config := config) (checks := checks) g)
+    (tail : Run config checks x y) (electra : .pectra ≤ x.fork)
+    (gloas : Bool) (flag : gloas = false → y.fork < .glamsterdam) (high : Nat)
+    (endpoint : (getCurrentEpoch y.state).toNat ≤ high + 1)
+    (guard : aprioriGuardAtWith config gloas x high)
+    (maxAligned : MaxEffectiveBalancesAligned preset)
+    (unit : preset.EFFECTIVE_BALANCE_INCREMENT.toNat ≤ stakeCeilingAtWith config gloas x high 0)
+    (others : ∀ {u : ForkedBeaconState preset} (head : Run config checks x u),
+      (gloas = false → u.fork < .glamsterdam) → (getCurrentEpoch u.state).toNat ≤ high + 1 →
+        ∀ found, head.balanceEvents high = .ok found → (found.map otherCredit).sum ≤
+          whistleblowerAllowanceWith preset config gloas (referenceCount x)
+            (scheduledActivationCount x) (unassignedPreStake x) (fundingCarry x)
+            (exitedSlashableCount x) (driftHorizon x high) (preElectraEpochs config x high))
+    (floor : ∀ {u : ForkedBeaconState preset}, Run config checks x u →
+      (gloas = false → u.fork < .glamsterdam) →
+      (getCurrentEpoch u.state).toNat < (getCurrentEpoch y.state).toNat → ∀ total,
+        getTotalActiveBalance u.state = .ok total →
+        stakeFloorAtWith config gloas x high
+          ((getCurrentEpoch u.state).toNat - (getCurrentEpoch x.state).toNat) ≤ total.toNat)
+    (replayed : tail.balanceEvents high = .ok events) :
+    (events.map fun e => ∑ i ∈ Finset.range e.before.state.validators.data.size,
+      floorPartialDebit (UInt64.ofNat i) e).sum ≤
+        withdrawalBudgetWith (config := config) gloas x high :=
+  run_partials_le_paid_of_endpoint_floorOn shared genesis tail electra gloas flag high endpoint
+    guard maxAligned unit others (fun path _ => floor path) replayed
 theorem run_partials_le_paid_of_endpoint_floor
     (shared : Run config checks g x) (genesis : Genesis (config := config) (checks := checks) g)
     (tail : Run config checks x y) (electra : .pectra ≤ x.fork)
@@ -559,79 +736,93 @@ theorem run_partials_le_paid_of_endpoint_floor
           ((getCurrentEpoch u.state).toNat - (getCurrentEpoch x.state).toNat) ≤ total.toNat)
     (replayed : tail.balanceEvents high = .ok events) :
     (events.map fun e => ∑ i ∈ Finset.range e.before.state.validators.data.size,
-      floorPartialDebit (UInt64.ofNat i) e).sum ≤ withdrawalBudget (config := config) x high := by
-  have contained {u v} (step : Step config checks u v) (member : tail.Contains step) :
-      u.fork < .glamsterdam ∧
-      (getCurrentEpoch u.state).toNat ≤ (getCurrentEpoch y.state).toNat ∧
-      (getCurrentEpoch u.state).toNat - (getCurrentEpoch x.state).toNat ≤
-        driftHorizon x high + 1 := by
-    obtain ⟨_, _, _, uEarly, order⟩ := Run.contains_step_facts member early
-    refine ⟨uEarly, order, ?_⟩
-    unfold driftHorizon
-    omega
-  apply run_partials_le_paid_of_stake x high electra tail early replayed
-    (endpoint.trans (by unfold horizonEnd driftHorizon; omega))
-  · intro u v step member
-    obtain ⟨pre, _, _⟩ := tail.contains_split step member
-    have bounds := contained step member
-    exact (activeStake_le_ceiling shared genesis pre electra bounds.1 high
-      (bounds.2.1.trans endpoint) guard maxAligned unit others
-      (fun path pathEarly earlier total read => floor path pathEarly
-        (earlier.trans_le bounds.2.1) total read)).1
-  · intro u v step member
-    exact unit.trans (ceilingAt_mono electra high (Nat.zero_le _))
+      floorPartialDebit (UInt64.ofNat i) e).sum ≤ withdrawalBudget (config := config) x high :=
+  run_partials_le_paid_of_endpoint_floorWith shared genesis tail electra false (fun _ => early)
+    high endpoint guard maxAligned unit (fun head headFork => others head (headFork rfl))
+    (fun path pathFork => floor path (pathFork rfl)) replayed
 private theorem run_joint_departures_high_scalar (x : ForkedBeaconState preset) (high : Nat)
     (electra : .pectra ≤ x.fork) {y : ForkedBeaconState preset}
-    (tail : Run config checks x y) (early : y.fork < .glamsterdam)
+    (tail : Run config checks x y) (gloas : Bool) (flag : gloas = false → y.fork < .glamsterdam)
+    (indexable : ∀ {u w : ForkedBeaconState preset} (step : Step config checks u w),
+      tail.Contains step → u.state.RegistryIndexable)
     {events : List (BalanceEvent preset)} (replayed : tail.balanceEvents high = .ok events)
     (endpoint : (getCurrentEpoch y.state).toNat ≤ high + 1)
     (ceilings : ∀ {u v} (step : Step config checks u v), tail.Contains step →
       ∀ total, getTotalActiveBalance u.state = .ok total → total.toNat ≤
-        stakeCeilingAt config x high
+        stakeCeilingAtWith config gloas x high
           ((getCurrentEpoch u.state).toNat - (getCurrentEpoch x.state).toNat)) :
     ((tail.departureCharges.filter fun charge => charge.epoch ≤ high + 1).map (·.amount)).sum +
       (events.map fun e => ∑ i ∈ Finset.range e.before.state.validators.data.size,
         floorPartialDebit (UInt64.ofNat i) e).sum ≤ duePartialWithdrawals x (driftHorizon x high) +
           queueCarry x high +
       (high + 2 - max (getCurrentEpoch x.state).toNat (exitQueueStart x)) *
-        config.MAX_PER_EPOCH_ACTIVATION_EXIT_CHURN_LIMIT.toNat +
+        exitCapFor preset config gloas
+          (stakeCeilingAtWith config gloas x high (driftHorizon x high + 1)) +
       (high + 2 - max (getCurrentEpoch x.state).toNat (consolidationQueueStart x)) *
-        consolidationFlowAt (config := config) x high 0 := by
+        consolidationFlowAtWith (config := config) gloas x high 0 := by
+  -- A branch past PQ has no replayed step, so it is empty.
+  by_cases beforePq : y.fork < .pq
+  swap
+  · cases tail with
+    | nil =>
+      simp only [Run.balanceEvents, pure, Except.pure, Except.ok.injEq] at replayed
+      subst replayed
+      simp [Run.departureCharges]
+    | snoc pre step =>
+      exact absurd ((Run.Contains.last pre step).balanceEvents_beforePq endpoint replayed) beforePq
   have initial := initial_partials_le_Pp x high electra
   have notBefore : ¬ x.fork < .pectra := Nat.not_lt_of_ge electra
   have zero : preElectraEpochs config x high = 0 := by simp [preElectraEpochs, notBefore]
+  -- Each step starts at an epoch of the window, so its stake fits the last ceiling.
+  have lastCeiling {u v : ForkedBeaconState preset} (step : Step config checks u v)
+      (member : tail.Contains step) {total : Gwei}
+      (read : getTotalActiveBalance u.state = .ok total) :
+      total.toNat ≤ stakeCeilingAtWith config gloas x high (driftHorizon x high + 1) := by
+    have index : (getCurrentEpoch u.state).toNat - (getCurrentEpoch x.state).toNat ≤
+        driftHorizon x high + 1 := by
+      have order := (contains_step_flagged member flag).2
+      unfold driftHorizon
+      omega
+    exact (ceilings step member total read).trans (ceilingAtWith_mono electra gloas high index)
   have bound :=
-      run_joint_partial_window (partialDebit := floorPartialDebit) (partialDebit_eq := rfl)
-    (slot_zero := slot_partial_sum) tail electra early replayed endpoint
-    (consolidationFlowAt (config := config) x high 0) (by
-      intro u v step member _ total read rate computed
-      obtain ⟨_, _, _, sourceEarly, epochOrder⟩ := Run.contains_step_facts member early
-      have index : (getCurrentEpoch u.state).toNat - (getCurrentEpoch x.state).toNat ≤
-          driftHorizon x high + 1 := by
-        unfold driftHorizon
-        omega
-      have bound := (consolidationChurnLimit_le sourceEarly read computed).trans
-        (consolidationChurn_mono ((ceilings step member total read).trans
-          (ceilingAt_mono electra high index)))
-      simpa only [consolidationFlowAt, consolidationFlow, zero, Nat.lt_irrefl, ↓reduceIte]
-          using bound)
+    run_joint_partial_window_cap tail electra beforePq replayed endpoint
+      (consolidationFlowAtWith (config := config) gloas x high 0)
+      (exitCapFor preset config gloas
+        (stakeCeilingAtWith config gloas x high (driftHorizon x high + 1)))
+      indexable
+      (by
+        intro u v step member rate computed
+        obtain ⟨total, read⟩ := exitChurnLimit_total_any_fork computed
+        exact (exitChurnLimit_le_exitChurnFor (contains_step_flagged member flag).1 read
+          computed).trans ((exitChurnFor_le_exitCapFor gloas _).trans
+            (exitCapFor_mono gloas (lastCeiling step member read))))
+      (by
+        intro u v step member _ total read rate computed
+        have bound := (consolidationChurnLimit_le_consolidationChurnFor
+          (contains_step_flagged member flag).1 read computed).trans
+          (consolidationChurnFor_mono gloas (lastCeiling step member read))
+        simpa only [consolidationFlowAtWith, consolidationFlowWith, zero, Nat.lt_irrefl,
+          ↓reduceIte] using bound)
   simp only [queueCarry, exitQueueStart, consolidationQueueStart, electra, ↓reduceDIte]
   omega
 private theorem run_joint_departures_high_budget (x : ForkedBeaconState preset) (high : Nat)
     (electra : .pectra ≤ x.fork) {y : ForkedBeaconState preset}
-    (tail : Run config checks x y) (early : y.fork < .glamsterdam)
+    (tail : Run config checks x y) (gloas : Bool) (flag : gloas = false → y.fork < .glamsterdam)
+    (indexable : ∀ {u w : ForkedBeaconState preset} (step : Step config checks u w),
+      tail.Contains step → u.state.RegistryIndexable)
     {events : List (BalanceEvent preset)} (replayed : tail.balanceEvents high = .ok events)
     (endpoint : (getCurrentEpoch y.state).toNat ≤ high + 1)
     (ceilings : ∀ {u v} (step : Step config checks u v), tail.Contains step →
       ∀ total, getTotalActiveBalance u.state = .ok total → total.toNat ≤
-        stakeCeilingAt config x high
+        stakeCeilingAtWith config gloas x high
           ((getCurrentEpoch u.state).toNat - (getCurrentEpoch x.state).toNat)) :
     ((tail.departureCharges.filter fun charge => charge.epoch ≤ high + 1).map (·.amount)).sum +
       (events.map fun e => ∑ i ∈ Finset.range e.before.state.validators.data.size,
-        floorPartialDebit (UInt64.ofNat i) e).sum ≤ departureBudgetAt (config := config) x high +
-          duePartialWithdrawals x (driftHorizon x high) := by
-  have bound :=
-      run_joint_departures_high_scalar x high electra tail early replayed endpoint ceilings
+        floorPartialDebit (UInt64.ofNat i) e).sum ≤
+          departureBudgetAtWith (config := config) gloas x high +
+            duePartialWithdrawals x (driftHorizon x high) := by
+  have bound := run_joint_departures_high_scalar x high electra tail gloas flag indexable
+    replayed endpoint ceilings
   have notBefore : ¬ x.fork < .pectra := Nat.not_lt_of_ge electra
   have zero : preElectraEpochs config x high = 0 := by simp [preElectraEpochs, notBefore]
   have from_ (start : Nat) : high + 2 - max (getCurrentEpoch x.state).toNat start ≤
@@ -639,73 +830,49 @@ private theorem run_joint_departures_high_budget (x : ForkedBeaconState preset) 
     unfold driftHorizon
     omega
   have exitTerm := Nat.mul_le_mul_right
-    config.MAX_PER_EPOCH_ACTIVATION_EXIT_CHURN_LIMIT.toNat (from_ (exitQueueStart x))
+    (exitCapFor preset config gloas
+      (stakeCeilingAtWith config gloas x high (driftHorizon x high + 1)))
+    (from_ (exitQueueStart x))
   have consolidationTerm := Nat.mul_le_mul_right
-    (consolidationFlowAt (config := config) x high 0) (from_ (consolidationQueueStart x))
-  simp only [departureBudgetAt, departureBudget, zero, lt_self_iff_false, ↓reduceIte]
-  simp only [consolidationFlowAt, consolidationFlow, zero, Nat.lt_irrefl, ↓reduceIte]
-    at bound consolidationTerm
-  simp only [stakeCeilingAt] at bound exitTerm consolidationTerm ⊢
-  simp only [zero] at bound consolidationTerm
+    (consolidationFlowAtWith (config := config) gloas x high 0)
+    (from_ (consolidationQueueStart x))
+  simp only [departureBudgetAtWith, departureBudgetWith, zero, lt_self_iff_false, ↓reduceIte]
+  simp only [consolidationFlowAtWith, consolidationFlowWith, zero, Nat.lt_irrefl,
+    ↓reduceIte] at bound consolidationTerm
+  simp only [stakeCeilingAtWith] at bound exitTerm consolidationTerm ⊢
+  simp only [zero] at bound exitTerm consolidationTerm
   omega
-/-- Each step of a branch starts where the total active balance fits the ceiling of its epoch. -/
-theorem stepTotal_le_ceiling {g x y : ForkedBeaconState preset}
-    (shared : Run config checks g x) (genesis : Genesis (config := config) (checks := checks) g)
-    (tail : Run config checks x y) (electra : .pectra ≤ x.fork)
-    (early : y.fork < .glamsterdam) (high : Nat)
-    (endpoint : (getCurrentEpoch y.state).toNat ≤ high + 1)
-    (guard : aprioriGuardAt config x high) (maxAligned : MaxEffectiveBalancesAligned preset)
-    (unit : preset.EFFECTIVE_BALANCE_INCREMENT.toNat ≤ stakeCeilingAt config x high 0)
-    (others : ∀ {u : ForkedBeaconState preset} (head : Run config checks x u),
-      u.fork < .glamsterdam → (getCurrentEpoch u.state).toNat ≤ high + 1 → ∀ found,
-        head.balanceEvents high = .ok found → (found.map otherCredit).sum ≤
-          whistleblowerAllowance preset config (referenceCount x) (scheduledActivationCount x)
-            (unassignedPreStake x) (fundingCarry x) (exitedSlashableCount x)
-            (driftHorizon x high) (preElectraEpochs config x high))
-    (floor : ∀ {u : ForkedBeaconState preset}, Run config checks x u → u.fork < .glamsterdam →
-      (getCurrentEpoch u.state).toNat < (getCurrentEpoch y.state).toNat → ∀ total,
-        getTotalActiveBalance u.state = .ok total →
-        stakeFloorAt config x high
-          ((getCurrentEpoch u.state).toNat - (getCurrentEpoch x.state).toNat) ≤ total.toNat)
-    {u v : ForkedBeaconState preset} (step : Step config checks u v) (member : tail.Contains step)
-    {total : Gwei} (read : getTotalActiveBalance u.state = .ok total) :
-    total.toNat ≤ stakeCeilingAt config x high
-      ((getCurrentEpoch u.state).toNat - (getCurrentEpoch x.state).toNat) := by
-  obtain ⟨pre, _, _, uEarly, epochOrder⟩ := Run.contains_step_facts member early
-  have stake := (activeStake_le_ceiling shared genesis pre electra uEarly high
-    (epochOrder.trans endpoint) guard maxAligned unit others
-    (fun path pathEarly earlier total read =>
-      floor path pathEarly (earlier.trans_le epochOrder) total read)).1
-  have value := (getTotalBalance_ok_iff_stake.mp (getTotalActiveBalance_ok read)).2.2
-  rw [value]
-  exact max_le (unit.trans (ceilingAt_mono electra high (Nat.zero_le _))) stake
-
 private theorem run_joint_departures_budget_of_ceiling {g x y : ForkedBeaconState preset}
     (shared : Run config checks g x) (genesis : Genesis (config := config) (checks := checks) g)
     (tail : Run config checks x y) (electra : .pectra ≤ x.fork)
-    (early : y.fork < .glamsterdam) (high : Nat)
+    (gloas : Bool) (flag : gloas = false → y.fork < .glamsterdam) (high : Nat)
     (endpoint : (getCurrentEpoch y.state).toNat ≤ high + 1)
-    (guard : aprioriGuardAt config x high) (maxAligned : MaxEffectiveBalancesAligned preset)
-    (unit : preset.EFFECTIVE_BALANCE_INCREMENT.toNat ≤ stakeCeilingAt config x high 0)
+    (guard : aprioriGuardAtWith config gloas x high)
+    (maxAligned : MaxEffectiveBalancesAligned preset)
+    (unit : preset.EFFECTIVE_BALANCE_INCREMENT.toNat ≤ stakeCeilingAtWith config gloas x high 0)
     (others : ∀ {u : ForkedBeaconState preset} (head : Run config checks x u),
-      u.fork < .glamsterdam → (getCurrentEpoch u.state).toNat ≤ high + 1 → ∀ found,
-        head.balanceEvents high = .ok found → (found.map otherCredit).sum ≤
-          whistleblowerAllowance preset config (referenceCount x) (scheduledActivationCount x)
-            (unassignedPreStake x) (fundingCarry x) (exitedSlashableCount x)
-            (driftHorizon x high) (preElectraEpochs config x high))
-    (floor : ∀ {u : ForkedBeaconState preset}, Run config checks x u → u.fork < .glamsterdam →
+      (gloas = false → u.fork < .glamsterdam) → (getCurrentEpoch u.state).toNat ≤ high + 1 →
+        ∀ found, head.balanceEvents high = .ok found → (found.map otherCredit).sum ≤
+          whistleblowerAllowanceWith preset config gloas (referenceCount x)
+            (scheduledActivationCount x) (unassignedPreStake x) (fundingCarry x)
+            (exitedSlashableCount x) (driftHorizon x high) (preElectraEpochs config x high))
+    (floor : ∀ {u : ForkedBeaconState preset}, Run config checks x u → Run config checks u y →
+      (gloas = false → u.fork < .glamsterdam) →
       (getCurrentEpoch u.state).toNat < (getCurrentEpoch y.state).toNat → ∀ total,
         getTotalActiveBalance u.state = .ok total →
-        stakeFloorAt config x high
+        stakeFloorAtWith config gloas x high
           ((getCurrentEpoch u.state).toNat - (getCurrentEpoch x.state).toNat) ≤ total.toNat)
     {events : List (BalanceEvent preset)} (replayed : tail.balanceEvents high = .ok events) :
     ((tail.departureCharges.filter fun charge => charge.epoch ≤ high + 1).map (·.amount)).sum +
       (events.map fun e => ∑ i ∈ Finset.range e.before.state.validators.data.size,
-        floorPartialDebit (UInt64.ofNat i) e).sum ≤ departureBudgetAt (config := config) x high +
-          duePartialWithdrawals x (driftHorizon x high) := by
-  exact run_joint_departures_high_budget x high electra tail early replayed endpoint
-    (fun step member _ read => stepTotal_le_ceiling shared genesis tail electra early high endpoint
-      guard maxAligned unit others floor step member read)
+        floorPartialDebit (UInt64.ofNat i) e).sum ≤
+          departureBudgetAtWith (config := config) gloas x high +
+            duePartialWithdrawals x (driftHorizon x high) :=
+  run_joint_departures_high_budget x high electra tail gloas flag
+    (run_steps_indexable shared genesis tail) replayed endpoint
+    (fun step member _ read => stepTotal_le_ceilingOn shared genesis tail electra gloas flag high
+      endpoint guard maxAligned unit others floor step member
+      (member.balanceEvents_beforePq endpoint replayed) read)
 theorem stopped_charges_le_run {x y : ForkedBeaconState preset}
     (tail : Run config checks x y) (stops : (i : Nat) → Stop tail i)
     (carrier : Finset Nat) (charge : Nat → Nat) (cutoff : Nat)
@@ -839,9 +1006,10 @@ theorem Stop.inactive_charge_cutoff {x y : ForkedBeaconState preset}
     simpa only [found, Option.any_some] using inactive
   exact stop.charge_cutoff selected within _ ⟨w, found,
     initial_active_exit_cutoff tail before active found noActive⟩
-theorem stopped_partial_occurrences {g x y : ForkedBeaconState preset}
+/-- A prefix of the events per key debits no more partials than the whole branch, at every fork. -/
+theorem stopped_partial_occurrences_any_fork {g x y : ForkedBeaconState preset}
     (shared : Run config checks g x) (genesis : Genesis config checks g)
-    (tail : Run config checks x y) (early : y.fork < .glamsterdam)
+    (tail : Run config checks x y)
     (endEpoch : (getCurrentEpoch y.state).toNat ≤ high + 1)
     (replayed : tail.balanceEvents high = .ok events)
     (carrier : Finset Nat) (parts : Nat → List (BalanceEvent preset))
@@ -854,7 +1022,12 @@ theorem stopped_partial_occurrences {g x y : ForkedBeaconState preset}
     (fun i => floorPartialDebit (UInt64.ofNat i)) prefixes
   have subset (e : BalanceEvent preset) (member : e ∈ events) :
       carrier ⊆ Finset.range e.before.state.validators.data.size := by
-    have life := (replay_event_provenance shared tail genesis early high endEpoch
+    -- A recorded event shows that the branch ends before PQ.
+    have beforePq : y.fork < .pq := by
+      rcases tail.balanceEvents_beforePq_or_nil endEpoch replayed with beforePq | empty
+      · exact beforePq
+      · simp [empty] at member
+    have life := (replay_event_provenance_any_fork shared tail genesis beforePq high endEpoch
       events replayed e member).1
     intro i inside
     exact Finset.mem_range.mpr ((indices i inside).trans_le life.size_le)
@@ -870,6 +1043,97 @@ theorem stopped_partial_occurrences {g x y : ForkedBeaconState preset}
       exact Nat.add_le_add (Finset.sum_le_sum_of_subset (subset e (by simp)))
         (ih (fun e member => subset e (by simp [member])))
   exact prefixBound.trans bound
+/-- A prefix of the events per key debits no more partials than the whole branch, before Gloas. -/
+theorem stopped_partial_occurrences {g x y : ForkedBeaconState preset}
+    (shared : Run config checks g x) (genesis : Genesis config checks g)
+    (tail : Run config checks x y) (_early : y.fork < .glamsterdam)
+    (endEpoch : (getCurrentEpoch y.state).toNat ≤ high + 1)
+    (replayed : tail.balanceEvents high = .ok events)
+    (carrier : Finset Nat) (parts : Nat → List (BalanceEvent preset))
+    (indices : ∀ i ∈ carrier, i < x.state.validators.data.size)
+    (prefixes : ∀ i ∈ carrier, parts i <+: events) :
+    (∑ i ∈ carrier, ((parts i).map (floorPartialDebit (UInt64.ofNat i))).sum) ≤
+      (events.map fun e => ∑ i ∈ Finset.range e.before.state.validators.data.size,
+        floorPartialDebit (UInt64.ofNat i) e).sum :=
+  stopped_partial_occurrences_any_fork shared genesis tail endEpoch replayed carrier parts indices
+    prefixes
+/-- Departure charges and partial payments of a branch from Electra fit the departure budget.
+
+The flag must be set if the branch reaches Gloas.
+
+The floor is read only at earlier states of the branch. -/
+theorem stopped_joint_budget_of_ceilingOn {g x y : ForkedBeaconState preset}
+    (shared : Run config checks g x) (genesis : Genesis (config := config) (checks := checks) g)
+    (tail : Run config checks x y) (electra : .pectra ≤ x.fork)
+    (gloas : Bool) (flag : gloas = false → y.fork < .glamsterdam) (high : Nat)
+    (endpoint : (getCurrentEpoch y.state).toNat ≤ high + 1)
+    (guard : aprioriGuardAtWith config gloas x high)
+    (maxAligned : MaxEffectiveBalancesAligned preset)
+    (unit : preset.EFFECTIVE_BALANCE_INCREMENT.toNat ≤ stakeCeilingAtWith config gloas x high 0)
+    (others : ∀ {u : ForkedBeaconState preset} (head : Run config checks x u),
+      (gloas = false → u.fork < .glamsterdam) → (getCurrentEpoch u.state).toNat ≤ high + 1 →
+        ∀ found, head.balanceEvents high = .ok found → (found.map otherCredit).sum ≤
+          whistleblowerAllowanceWith preset config gloas (referenceCount x)
+            (scheduledActivationCount x) (unassignedPreStake x) (fundingCarry x)
+            (exitedSlashableCount x) (driftHorizon x high) (preElectraEpochs config x high))
+    (floor : ∀ {u : ForkedBeaconState preset}, Run config checks x u → Run config checks u y →
+      (gloas = false → u.fork < .glamsterdam) →
+      (getCurrentEpoch u.state).toNat < (getCurrentEpoch y.state).toNat → ∀ total,
+        getTotalActiveBalance u.state = .ok total →
+        stakeFloorAtWith config gloas x high
+          ((getCurrentEpoch u.state).toNat - (getCurrentEpoch x.state).toNat) ≤ total.toNat)
+    {events : List (BalanceEvent preset)} (replayed : tail.balanceEvents high = .ok events)
+    (stops : (i : Nat) → Stop tail i) (carrier : Finset Nat) (charge : Nat → Nat)
+    (selected : ∀ i ∈ carrier, ∃ c, (stops i).charge = some c ∧
+      charge i = c.amount ∧ c.epoch ≤ high + 1)
+    (partialTotal : Nat)
+    (partialBudget : partialTotal ≤ (events.map fun e =>
+      ∑ i ∈ Finset.range e.before.state.validators.data.size,
+        floorPartialDebit (UInt64.ofNat i) e).sum) :
+    (∑ i ∈ carrier, charge i) + partialTotal ≤
+      departureBudgetAtWith (config := config) gloas x high +
+        duePartialWithdrawals x (driftHorizon x high) := by
+  have selectedBound := stopped_charges_le_run tail stops carrier charge (high + 1) selected
+  have joint := run_joint_departures_budget_of_ceiling shared genesis tail electra gloas flag high
+    endpoint guard maxAligned unit others floor replayed
+  omega
+/-- Departure charges and partial payments of a branch from Electra fit the departure budget.
+
+The flag must be set if the branch reaches Gloas. -/
+theorem stopped_joint_budget_of_ceilingWith {g x y : ForkedBeaconState preset}
+    (shared : Run config checks g x) (genesis : Genesis (config := config) (checks := checks) g)
+    (tail : Run config checks x y) (electra : .pectra ≤ x.fork)
+    (gloas : Bool) (flag : gloas = false → y.fork < .glamsterdam) (high : Nat)
+    (endpoint : (getCurrentEpoch y.state).toNat ≤ high + 1)
+    (guard : aprioriGuardAtWith config gloas x high)
+    (maxAligned : MaxEffectiveBalancesAligned preset)
+    (unit : preset.EFFECTIVE_BALANCE_INCREMENT.toNat ≤ stakeCeilingAtWith config gloas x high 0)
+    (others : ∀ {u : ForkedBeaconState preset} (head : Run config checks x u),
+      (gloas = false → u.fork < .glamsterdam) → (getCurrentEpoch u.state).toNat ≤ high + 1 →
+        ∀ found, head.balanceEvents high = .ok found → (found.map otherCredit).sum ≤
+          whistleblowerAllowanceWith preset config gloas (referenceCount x)
+            (scheduledActivationCount x) (unassignedPreStake x) (fundingCarry x)
+            (exitedSlashableCount x) (driftHorizon x high) (preElectraEpochs config x high))
+    (floor : ∀ {u : ForkedBeaconState preset}, Run config checks x u →
+      (gloas = false → u.fork < .glamsterdam) →
+      (getCurrentEpoch u.state).toNat < (getCurrentEpoch y.state).toNat → ∀ total,
+        getTotalActiveBalance u.state = .ok total →
+        stakeFloorAtWith config gloas x high
+          ((getCurrentEpoch u.state).toNat - (getCurrentEpoch x.state).toNat) ≤ total.toNat)
+    {events : List (BalanceEvent preset)} (replayed : tail.balanceEvents high = .ok events)
+    (stops : (i : Nat) → Stop tail i) (carrier : Finset Nat) (charge : Nat → Nat)
+    (selected : ∀ i ∈ carrier, ∃ c, (stops i).charge = some c ∧
+      charge i = c.amount ∧ c.epoch ≤ high + 1)
+    (partialTotal : Nat)
+    (partialBudget : partialTotal ≤ (events.map fun e =>
+      ∑ i ∈ Finset.range e.before.state.validators.data.size,
+        floorPartialDebit (UInt64.ofNat i) e).sum) :
+    (∑ i ∈ carrier, charge i) + partialTotal ≤
+      departureBudgetAtWith (config := config) gloas x high +
+        duePartialWithdrawals x (driftHorizon x high) :=
+  stopped_joint_budget_of_ceilingOn shared genesis tail electra gloas flag high endpoint guard
+    maxAligned unit others (fun path _ => floor path) replayed stops carrier charge selected
+    partialTotal partialBudget
 theorem stopped_joint_budget_of_ceiling {g x y : ForkedBeaconState preset}
     (shared : Run config checks g x) (genesis : Genesis (config := config) (checks := checks) g)
     (tail : Run config checks x y) (electra : .pectra ≤ x.fork)
@@ -898,10 +1162,10 @@ theorem stopped_joint_budget_of_ceiling {g x y : ForkedBeaconState preset}
         floorPartialDebit (UInt64.ofNat i) e).sum) :
     (∑ i ∈ carrier, charge i) + partialTotal ≤ departureBudgetAt (config := config) x high +
         duePartialWithdrawals x (driftHorizon x high) := by
-  have selectedBound := stopped_charges_le_run tail stops carrier charge (high + 1) selected
-  have joint := run_joint_departures_budget_of_ceiling shared genesis tail electra early high
-    endpoint guard maxAligned unit others floor replayed
-  omega
+  exact stopped_joint_budget_of_ceilingWith shared genesis tail electra false (fun _ => early)
+    high endpoint guard maxAligned unit (fun head headFork => others head (headFork rfl))
+    (fun path pathFork => floor path (pathFork rfl)) replayed stops carrier charge selected
+    partialTotal partialBudget
 /-- A key whose exit becomes assigned over a run has a charge selected at its stop.
 
 It holds at every fork: the upgrade to PQ is part of a step, which charges the exits it assigns.
@@ -923,9 +1187,12 @@ theorem Stop.charge_of_new_exit {x y : ForkedBeaconState preset}
     have selected := stop.selected
     rw [chosen] at selected
     exact ⟨c, rfl, selected.2.2.1⟩
-theorem initial_active_carrier_card_le
+/-- Indices active at `x` number at most the reference count, at every fork.
+
+The keys at `x` must be distinct, and the registry at `x` must have 64-bit positions. -/
+theorem initial_active_carrier_card_le_any_fork
     {x : ForkedBeaconState preset} (carrier : Finset Nat)
-    (unique : PubkeysDistinct x.state) (early : x.fork < .glamsterdam)
+    (unique : PubkeysDistinct x.state) (indexable : x.state.RegistryIndexable)
     (active : ∀ i ∈ carrier, ∃ v, x.state.validators.data[i]? = some v ∧
       isActiveValidator v (getCurrentEpoch x.state) = true) :
     carrier.card ≤ referenceCount x := by
@@ -933,12 +1200,20 @@ theorem initial_active_carrier_card_le
   apply Finset.card_le_card_of_injOn key
   · intro i member
     obtain ⟨v, found, enabled⟩ := active i member
-    apply (mem_keysAt_epoch early _ _).mpr
+    apply (mem_keysAt_epoch_of_indexable indexable _ _).mpr
     exact ⟨i, v, found, by simp [key, keyAt, found], enabled⟩
   · intro i hi j hj same
     obtain ⟨v, found, _⟩ := active i hi
     obtain ⟨w, read, _⟩ := active j hj
     exact unique.index_eq found read (by simpa [key, keyAt, found, read] using same)
+theorem initial_active_carrier_card_le
+    {x : ForkedBeaconState preset} (carrier : Finset Nat)
+    (unique : PubkeysDistinct x.state) (early : x.fork < .glamsterdam)
+    (active : ∀ i ∈ carrier, ∃ v, x.state.validators.data[i]? = some v ∧
+      isActiveValidator v (getCurrentEpoch x.state) = true) :
+    carrier.card ≤ referenceCount x :=
+  initial_active_carrier_card_le_any_fork carrier unique
+    (BeaconState.RegistryWithinLimit.indexable (x.state.validators.bound early)) active
 theorem carrier_resource_count_le (carrier : Finset Nat) (a p : Nat → Nat)
     (band budgetA budgetP : Nat) (positive : 0 < band)
     (gap : ∀ i ∈ carrier, band < a i + p i)
@@ -988,10 +1263,10 @@ theorem carrier_sweep_count_le (carrier : Finset Nat) (a p : Nat → Nat)
       simpa only [numeric i (Finset.mem_filter.mp hi).1,
         numeric j (Finset.mem_filter.mp hj).1] using eqNat
   omega
-private theorem ReservedReplay.selected_source_round_bound
+private theorem ReservedReplay.selected_source_round_bound {gloas : Bool}
     {tagged : List (TaggedEntry × Payment preset)}
     {tail : Run config checks x y}
-    (ledger : RoundLedger (config := config) (checks := checks) tail high)
+    (ledger : RoundLedgerWith (config := config) (checks := checks) gloas tail high)
     (history : ReservedReplay (config := config) (checks := checks) x high
       (fun i => if i ∈ ledger.sourceFalling then preset.EFFECTIVE_BALANCE_INCREMENT.toNat else 0)
       start startEpoch finish finishEpoch eventPosition paymentPosition callPosition
@@ -999,10 +1274,27 @@ private theorem ReservedReplay.selected_source_round_bound
     (select : (TaggedEntry × Payment preset) × OwnedRelease → Bool) :
     tagged.length = allocations.length ∧
       (((tagged.zip allocations).filter select).map fun pair => pair.2.sourceRound).sum ≤
-        roundingBudget (config := config) x high := by
+        roundingBudgetWith (config := config) gloas x high := by
   have bound := history.selected_round_sum_le ledger.sourceFalling
     preset.EFFECTIVE_BALANCE_INCREMENT.toNat select
   exact ⟨bound.1, bound.2.trans ledger.sourceRoundBound⟩
+/-- The source rounds of the fresh allocations fit the rounding budget of the Gloas flag `gloas`. -/
+theorem ReservedReplay.fresh_source_round_boundWith {gloas : Bool}
+    {tagged : List (TaggedEntry × Payment preset)}
+    {tail : Run config checks x y}
+    (ledger : RoundLedgerWith (config := config) (checks := checks) gloas tail high)
+    (history : ReservedReplay (config := config) (checks := checks) x high
+      (fun i => if i ∈ ledger.sourceFalling then preset.EFFECTIVE_BALANCE_INCREMENT.toNat else 0)
+      x (getCurrentEpoch x.state) y (getCurrentEpoch y.state) 0 0 0
+      events queue final tagged allocations calls before after)
+    (freshAllocations : List OwnedRelease)
+    (projection : freshAllocations = ((tagged.zip allocations).filter fun pair =>
+      pair.1.1.tag.isFresh).map Prod.snd) :
+    (freshAllocations.map (·.sourceRound)).sum ≤
+      roundingBudgetWith (config := config) gloas x high := by
+  rw [projection, List.map_map]
+  exact (history.selected_source_round_bound ledger
+    (fun pair => pair.1.1.tag.isFresh)).2
 theorem ReservedReplay.fresh_source_round_bound
     {tagged : List (TaggedEntry × Payment preset)}
     {tail : Run config checks x y}
@@ -1014,10 +1306,8 @@ theorem ReservedReplay.fresh_source_round_bound
     (freshAllocations : List OwnedRelease)
     (projection : freshAllocations = ((tagged.zip allocations).filter fun pair =>
       pair.1.1.tag.isFresh).map Prod.snd) :
-    (freshAllocations.map (·.sourceRound)).sum ≤ roundingBudget (config := config) x high := by
-  rw [projection, List.map_map]
-  exact (history.selected_source_round_bound ledger
-    (fun pair => pair.1.1.tag.isFresh)).2
+    (freshAllocations.map (·.sourceRound)).sum ≤ roundingBudget (config := config) x high :=
+  history.fresh_source_round_boundWith ledger freshAllocations projection
 theorem ReservedReplay.fresh_baseline_sum_le
     {tagged : List (TaggedEntry × Payment preset)}
     (history : ReservedReplay (config := config) (checks := checks) x high rounding

@@ -1,0 +1,387 @@
+module
+
+public import EthLib.Consensus.Proofs.ForkChoice.FastConfirmation.ConfirmedCallStep
+public import EthLib.Consensus.Proofs.ForkChoice.FastConfirmation.HistoricalReads
+public import EthLib.Consensus.Proofs.DirectSafety.Apriori
+
+/-!
+# Evidence from the anchor through the a priori drift
+
+The evidence alternatives of the historical statements count drift along two runs from the anchor.
+
+Before Gloas, this module reads each of them through the a priori drift of the anchor.
+
+That drift reads only the anchor state and an honest justified epoch within the horizon.
+
+It keeps the runs and the held states, and drops the conflict between the checkpoints.
+
+The two start theorems of the rule then end in that form.
+-/
+
+@[expose] public section
+
+namespace EthLib.Consensus.Models.Network
+
+open Base Uint64 Models
+
+variable {preset : Preset} {fork : Fork} {config : Config} {checks : SignatureChecks}
+  {sources : BlockSources preset fork} {anchorState : BeaconState preset fork}
+  {anchorBlock : BeaconBlock preset fork} {assignment : Assignment preset}
+  {genesisTimeMs : UInt64} {J : Set ValidatorIndex}
+
+/-- The direct-safety bound on two runs from the anchor with the a priori drift, or hash evidence.
+
+The drift is read at the anchor, at the later of `epoch` and the epoch before the anchor's. -/
+def AnchorAprioriBound {g a b : ForkedBeaconState preset}
+    (pre : Run config checks g ⟨fork, anchorState⟩)
+    (left : Run config checks ⟨fork, anchorState⟩ a)
+    (right : Run config checks ⟨fork, anchorState⟩ b) (epoch : Nat) : Prop :=
+  -- The unslashed stake at the anchor is at most three times the accountable stake.
+  stake (DirectSafety.effectiveWeight anchorState) (DirectSafety.unslashedKeys anchorState) ≤
+      3 * stake (DirectSafety.effectiveWeight anchorState)
+        (DirectSafety.accountableKeys pre left right) +
+      -- The bound adds twice the a priori drift, which reads only the anchor state and the epoch.
+      --
+      -- When the guard of the drift fails at that epoch, the drift is the unslashed stake.
+      --
+      -- The bound then says nothing.
+      2 * DirectSafety.Apriori.drift (config := config) ⟨fork, anchorState⟩
+        (max epoch ((getCurrentEpoch anchorState).toNat - 1)) ∨
+    -- Otherwise SHA-256 collides in the root of a header of the runs, or a root is zero.
+    DirectSafety.HashEvidence ((pre.append left).hashObjects ++ (pre.append right).hashObjects)
+
+variable {e : Execution (honestForkChoice config checks sources anchorState anchorBlock
+  assignment genesisTimeMs) J}
+
+/-- The epoch is an honest store's justified or unrealized justified epoch, at an event by the time.
+
+Or it is the current justified epoch of a state that the store holds then. -/
+def HonestJustifiedEpoch (epoch : Epoch) (time : Nat) : Prop :=
+  ∃ w ∈ J, ∃ k, (e.world k).time ≤ time ∧
+    (epoch = ((e.world k).state w).justifiedCheckpoint.epoch ∨
+      epoch = ((e.world k).state w).unrealizedJustifiedCheckpoint.epoch ∨
+      ∃ (r : Root) (state : BeaconState preset fork),
+        ((e.world k).state w).blockStates[r]? = some state ∧
+        epoch = state.currentJustifiedCheckpoint.epoch)
+
+/-- Two runs from the anchor to states held by honest stores give the a priori bound.
+
+The stores are at events by the time.
+
+The epoch of the bound is an honest justified epoch by the time, at most the horizon. -/
+def AnchorAprioriEvidence {g : ForkedBeaconState preset}
+    (pre : Run config checks g ⟨fork, anchorState⟩) (horizon : Epoch) (time : Nat) : Prop :=
+  ∃ a ∈ J, ∃ b ∈ J, ∃ i j, (e.world i).time ≤ time ∧ (e.world j).time ≤ time ∧
+    ∃ (stateA stateB : BeaconState preset fork)
+      (left : Run config checks ⟨fork, anchorState⟩ ⟨fork, stateA⟩)
+      (right : Run config checks ⟨fork, anchorState⟩ ⟨fork, stateB⟩),
+      (∃ r : Root, ((e.world i).state a).blockStates[r]? = some stateA) ∧
+      (∃ r : Root, ((e.world j).state b).blockStates[r]? = some stateB) ∧
+      -- The conversions take the epoch of the conflicting justified checkpoint.
+      --
+      -- The definition does not tie the epoch to the conflict.
+      --
+      -- It constrains the runs only when the guard holds at each such epoch up to the horizon.
+      ∃ epoch : Epoch, HonestJustifiedEpoch (e := e) epoch time ∧ epoch ≤ horizon ∧
+        AnchorAprioriBound pre left right epoch.toNat
+
+/-- The justified epoch of a state that an honest store holds by `last` is within the horizon. -/
+theorem Execution.heldJustified_epoch_le_horizon {anchor : Store preset fork}
+    (anchorStore : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
+    (anchored : ∀ w ∈ J, e.start w = anchor)
+    (sound : Invariant anchorState) (anchorSlot : anchorBlock.slot = anchorState.slot)
+    (slots : 0 < config.SLOT_DURATION_MS) {horizon : Epoch} {last : Nat}
+    (bounded : HonestStoreEpochsBounded (e := e) horizon last)
+    {w : ValidatorIndex} (member : w ∈ J) {k : Nat} (time : (e.world k).time ≤ last)
+    {root : Root} {state : BeaconState preset fork}
+    (held : ((e.world k).state w).blockStates[root]? = some state) :
+    state.currentJustifiedCheckpoint.epoch ≤ horizon := by
+  have forward := e.forwardReachableWith
+    (fun a ha => (anchored a ha) ▸ Store.ForwardReachableWith.anchor anchorStore) k w member
+  obtain ⟨current, currentOk, _, _⟩ := forward.forwardReachable.slots_le_current
+    slots (UInt64.le_of_eq anchorSlot)
+  have epochOk : ((e.world k).state w).getCurrentStoreEpoch config =
+      .ok (computeEpochAtSlot preset current) := by
+    simp [Store.getCurrentStoreEpoch, currentOk, bind, Except.bind, pure, Except.pure]
+  -- The justified epoch is at most the previous epoch of the state, below the store's epoch.
+  have settled := ((forward.forwardReachable.reachable.ordered sound).2 held).settled
+  have stateLe := forward.forwardReachable.blockState_epoch_le_current slots
+    (UInt64.le_of_eq anchorSlot) epochOk root state held
+  exact UInt64.le_trans (UInt64.le_trans settled (getPreviousEpoch_le _))
+    (UInt64.le_trans stateLe (bounded w member k _ time epochOk))
+
+/-- Cross-store direct-safety evidence gives the a priori bound from the anchor, before Gloas. -/
+theorem CrossStoreDirectSafetyEvidence.apriori {anchor : Store preset fork}
+    {g : ForkedBeaconState preset} {pre : Run config checks g ⟨fork, anchorState⟩} {last : Nat}
+    (evidence : CrossStoreDirectSafetyEvidence (e := e) pre last)
+    -- Honest stores start from the anchor, whose block and state share a slot.
+    (anchorStore : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
+    (anchored : ∀ w ∈ J, e.start w = anchor) (anchorSlot : anchorBlock.slot = anchorState.slot)
+    (slots : 0 < config.SLOT_DURATION_MS)
+    -- Through `last`, honest stores read epochs within the horizon.
+    {horizon : Epoch} (bounded : HonestStoreEpochsBounded (e := e) horizon last)
+    -- The run to the anchor starts at a genesis state.
+    (genesis : Genesis config checks g)
+    -- The preset meets the parameters of the bound and orders its caps.
+    --
+    -- Its largest effective balances are whole numbers of increments.
+    --
+    -- It has at least two slots per epoch.
+    (parameters : DirectSafety.Parameters preset) (caps : CapOrder preset)
+    (aligned : MaxEffectiveBalancesAligned preset) (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
+    -- The fork of the stores is before Gloas.
+    (early : fork < .glamsterdam) :
+    AnchorAprioriEvidence (e := e) pre horizon last := by
+  obtain ⟨a, honestA, b, honestB, i, j, timeA, timeB, second, selected, -, -, stateA, stateB,
+    left, right, -, -, heldA, heldB, -, -, bound⟩ := evidence
+  have sound : Invariant anchorState := (DirectSafety.run_justified_separated pre genesis).1
+  -- The second checkpoint is justified or unrealized justified, so within the horizon.
+  have inHorizon : second.epoch ≤ horizon := by
+    have within := e.justified_epoch_le_horizon anchorStore anchored sound anchorSlot slots
+      bounded b honestB j timeB
+    rcases selected with rfl | rfl
+    · exact within.1
+    · exact within.2
+  -- The second checkpoint is justified in the view of the second store.
+  have justified : HonestJustifiedEpoch (e := e) second.epoch last := by
+    rcases selected with rfl | rfl
+    · exact ⟨b, honestB, j, timeB, .inl rfl⟩
+    · exact ⟨b, honestB, j, timeB, .inr (.inl rfl)⟩
+  exact ⟨a, honestA, b, honestB, i, j, timeA, timeB, stateA, stateB, left, right, heldA, heldB,
+    second.epoch, justified, inHorizon,
+    bound.apriori_of_any genesis parameters caps aligned twoSlots early early⟩
+
+/-- Cross-store justified evidence gives the a priori bound from the anchor, before Gloas. -/
+theorem CrossStoreJustifiedEvidence.apriori {anchor : Store preset fork}
+    {g : ForkedBeaconState preset} {pre : Run config checks g ⟨fork, anchorState⟩} {last : Nat}
+    (evidence : CrossStoreJustifiedEvidence (e := e) pre last)
+    -- Honest stores start from the anchor, whose block and state share a slot.
+    (anchorStore : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
+    (anchored : ∀ w ∈ J, e.start w = anchor) (anchorSlot : anchorBlock.slot = anchorState.slot)
+    (slots : 0 < config.SLOT_DURATION_MS)
+    -- Through `last`, honest stores read epochs within the horizon.
+    {horizon : Epoch} (bounded : HonestStoreEpochsBounded (e := e) horizon last)
+    -- The run to the anchor starts at a genesis state.
+    (genesis : Genesis config checks g)
+    -- The preset meets the parameters of the bound and orders its caps.
+    --
+    -- Its largest effective balances are whole numbers of increments.
+    --
+    -- It has at least two slots per epoch.
+    (parameters : DirectSafety.Parameters preset) (caps : CapOrder preset)
+    (aligned : MaxEffectiveBalancesAligned preset) (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
+    -- The fork of the stores is before Gloas.
+    (early : fork < .glamsterdam) :
+    AnchorAprioriEvidence (e := e) pre horizon last := by
+  obtain ⟨a, honestA, b, honestB, i, j, timeA, timeB, first, second, selected, -, -, -,
+    stateA, stateB, left, right, -, -, heldA, heldB, -, -, bound⟩ := evidence
+  have sound : Invariant anchorState := (DirectSafety.run_justified_separated pre genesis).1
+  -- The first checkpoint is justified or unrealized justified, so within the horizon.
+  have inHorizon : first.epoch ≤ horizon := by
+    have within := e.justified_epoch_le_horizon anchorStore anchored sound anchorSlot slots
+      bounded a honestA i timeA
+    rcases selected with rfl | rfl
+    · exact within.1
+    · exact within.2
+  -- The first checkpoint is justified in the view of the first store.
+  have justified : HonestJustifiedEpoch (e := e) first.epoch last := by
+    rcases selected with rfl | rfl
+    · exact ⟨a, honestA, i, timeA, .inl rfl⟩
+    · exact ⟨a, honestA, i, timeA, .inr (.inl rfl)⟩
+  exact ⟨a, honestA, b, honestB, i, j, timeA, timeB, stateA, stateB, left, right, heldA, heldB,
+    first.epoch, justified, inHorizon,
+    bound.apriori_of_any genesis parameters caps aligned twoSlots early early⟩
+
+/-- Historical direct-safety evidence gives the a priori bound from the anchor, before Gloas. -/
+theorem HistoricalDirectSafetyEvidence.apriori {anchor : Store preset fork}
+    {g : ForkedBeaconState preset} {pre : Run config checks g ⟨fork, anchorState⟩} {last : Nat}
+    (evidence : HistoricalDirectSafetyEvidence (e := e) pre last)
+    -- Honest stores start from the anchor, whose block and state share a slot.
+    (anchorStore : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
+    (anchored : ∀ w ∈ J, e.start w = anchor) (anchorSlot : anchorBlock.slot = anchorState.slot)
+    (slots : 0 < config.SLOT_DURATION_MS)
+    -- Through `last`, honest stores read epochs within the horizon.
+    {horizon : Epoch} (bounded : HonestStoreEpochsBounded (e := e) horizon last)
+    -- The run to the anchor starts at a genesis state.
+    (genesis : Genesis config checks g)
+    -- The preset meets the parameters of the bound and orders its caps.
+    --
+    -- Its largest effective balances are whole numbers of increments.
+    --
+    -- It has at least two slots per epoch.
+    (parameters : DirectSafety.Parameters preset) (caps : CapOrder preset)
+    (aligned : MaxEffectiveBalancesAligned preset) (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
+    -- The fork of the stores is before Gloas.
+    (early : fork < .glamsterdam) :
+    AnchorAprioriEvidence (e := e) pre horizon last := by
+  obtain ⟨w, honest, i, k, ordered, timeK, -, -, stateA, stateB, left, right, -, -, heldA, heldB,
+    -, -, bound⟩ := evidence
+  have sound : Invariant anchorState := (DirectSafety.run_justified_separated pre genesis).1
+  -- The earlier event is also by the time.
+  have timeI : (e.world i).time ≤ last := (e.monotone_time ordered).trans timeK
+  have inHorizon := (e.justified_epoch_le_horizon anchorStore anchored sound anchorSlot slots
+    bounded w honest k timeK).1
+  exact ⟨w, honest, w, honest, i, k, timeI, timeK, stateA, stateB, left, right, heldA, heldB,
+    _, ⟨w, honest, k, timeK, .inl rfl⟩, inHorizon,
+    bound.apriori_of_any genesis parameters caps aligned twoSlots early early⟩
+
+/-- Held-state finality evidence gives the a priori bound from the anchor, before Gloas. -/
+theorem HeldStateFinalityEvidence.apriori {anchor : Store preset fork}
+    {g : ForkedBeaconState preset} {pre : Run config checks g ⟨fork, anchorState⟩} {last : Nat}
+    (evidence : HeldStateFinalityEvidence (e := e) pre last)
+    -- Honest stores start from the anchor, whose block and state share a slot.
+    (anchorStore : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
+    (anchored : ∀ w ∈ J, e.start w = anchor) (anchorSlot : anchorBlock.slot = anchorState.slot)
+    (slots : 0 < config.SLOT_DURATION_MS)
+    -- Through `last`, honest stores read epochs within the horizon.
+    {horizon : Epoch} (bounded : HonestStoreEpochsBounded (e := e) horizon last)
+    -- The run to the anchor starts at a genesis state.
+    (genesis : Genesis config checks g)
+    -- The preset meets the parameters of the bound and orders its caps.
+    --
+    -- Its largest effective balances are whole numbers of increments.
+    --
+    -- It has at least two slots per epoch.
+    (parameters : DirectSafety.Parameters preset) (caps : CapOrder preset)
+    (aligned : MaxEffectiveBalancesAligned preset) (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
+    -- The fork of the stores is before Gloas.
+    (early : fork < .glamsterdam) :
+    AnchorAprioriEvidence (e := e) pre horizon last := by
+  obtain ⟨a, honestA, b, honestB, i, j, timeA, timeB, stateA, stateB, left, right, -, -, heldA,
+    heldB, -, -, -, -, bound⟩ := evidence
+  have sound : Invariant anchorState := (DirectSafety.run_justified_separated pre genesis).1
+  -- The held state's justified epoch is within the horizon.
+  obtain ⟨root, held⟩ := heldB
+  have inHorizon := e.heldJustified_epoch_le_horizon anchorStore anchored sound anchorSlot slots
+    bounded honestB timeB held
+  exact ⟨a, honestA, b, honestB, i, j, timeA, timeB, stateA, stateB, left, right, heldA,
+    ⟨root, held⟩, _, ⟨b, honestB, j, timeB, .inr (.inr ⟨root, stateB, held, rfl⟩)⟩, inHorizon,
+    bound.apriori_of_any genesis parameters caps aligned twoSlots early early⟩
+
+/-- From the next slot, up-to-date honest heads descend from an honest caller's finalized root.
+
+Otherwise two honest stores collide, or the a priori evidence from the anchor holds, before Gloas.
+
+That is the bound with twice the anchor's drift, or hash evidence.
+
+It says nothing where the guard of the drift fails. -/
+theorem Execution.finalized_ancestor_of_heads_or_apriori
+    {Δ last : ℕ} {anchor : Store preset fork} {horizon : Epoch} {g : ForkedBeaconState preset}
+    -- The anchor state is reached by a run from genesis.
+    (pre : Run config checks g ⟨fork, anchorState⟩) (genesis : Genesis config checks g)
+    -- The preset meets the parameters of the bound and orders its caps.
+    --
+    -- Its largest effective balances are whole numbers of increments.
+    --
+    -- It has at least two slots per epoch.
+    (parameters : DirectSafety.Parameters preset) (caps : CapOrder preset)
+    (aligned : MaxEffectiveBalancesAligned preset) (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
+    -- The fork of the stores is before Gloas.
+    (beforeGloas : fork < .glamsterdam)
+    (sync : e.Synchronous Δ)
+    (admitted : BlocksAdmitted e 0 Δ last) (fits : DelayFits fork config genesisTimeMs Δ)
+    -- Honest stores start from the anchor, whose block and state share a slot that starts an epoch.
+    (anchored : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
+    (start : ∀ w ∈ J, e.start w = anchor) (anchorSlot : anchorBlock.slot = anchorState.slot)
+    (boundary : isStartSlotAtEpoch preset anchorBlock.slot = .ok true)
+    (slots : 0 < config.SLOT_DURATION_MS)
+    -- Through `last`, honest stores read epochs within the horizon and hold nonzero state roots.
+    --
+    -- They lack the anchor's parent, hold states before the next fork and meet both stake floors.
+    (bounded : HonestStoreEpochsBounded (e := e) horizon last)
+    (roots : HeldBlockStateRootsNonzero (e := e) last) (absent : AnchorParentAbsent (e := e) last)
+    (early : HeldStatesBeforeUpgrade (e := e) last)
+    (enough : HeldRunStakeFloor (e := e) pre horizon last)
+    (terminal : HeldTerminalStakeFloor (e := e) horizon last)
+    {u w : ValidatorIndex} (caller : u ∈ J) (receiver : w ∈ J) {n k : ℕ}
+    {s next : Slot} {begin following : UInt64}
+    -- The caller's event is at the computed start of slot `s`.
+    (beginOk : computeTimeAtSlotMs config genesisTimeMs s = .ok begin)
+    (atStart : (e.world n).time = begin.toNat) (nextOk : addChecked s 1 = .ok next)
+    -- The receiver's event is from the start of the next slot through `last`.
+    (followingOk : computeTimeAtSlotMs config genesisTimeMs next = .ok following)
+    (afterNext : following.toNat ≤ (e.world k).time) (byLast : (e.world k).time ≤ last)
+    (ready : UpToDate config checks sources (e.world k).time ((e.world k).view w)
+      ((e.world k).state w))
+    {head : ForkChoiceNode} (headOk : ((e.world k).state w).getHead config = .ok head) :
+    ((e.world k).state w).isAncestor head
+        ⟨((e.world n).state u).finalizedCheckpoint.root, .pending⟩ = .ok true ∨
+      HonestCollision (e := e) last ∨ AnchorAprioriEvidence (e := e) pre horizon last := by
+  rcases e.finalized_ancestor_of_heads_or_evidence pre
+      (pre.not_legacyKeyCollision_of_lt_pq (Nat.lt_trans beforeGloas (by decide))) genesis
+      parameters sync admitted fits anchored start anchorSlot boundary
+      slots bounded roots absent early enough terminal caller
+      receiver beginOk atStart nextOk followingOk afterNext byLast ready headOk with
+    descends | collision | direct
+  · exact .inl descends
+  · exact .inr (.inl collision)
+  · exact .inr (.inr (direct.apriori anchored start anchorSlot slots bounded genesis parameters
+      caps aligned twoSlots beforeGloas))
+
+/-- From the restart through the limit, up-to-date honest heads descend from the observed root.
+
+Otherwise two honest stores collide, or the a priori evidence from the anchor holds, before Gloas.
+
+That is the bound with twice the anchor's drift, or hash evidence.
+
+It says nothing where the guard of the drift fails. -/
+theorem Execution.observedRestart_covers_or_apriori
+    {Δ limit : ℕ} {anchor : Store preset fork} {horizon : Epoch} {g : ForkedBeaconState preset}
+    -- The anchor state is reached by a run from genesis.
+    (pre : Run config checks g ⟨fork, anchorState⟩) (genesis : Genesis config checks g)
+    -- The preset meets the parameters of the bound and orders its caps.
+    --
+    -- Its largest effective balances are whole numbers of increments.
+    --
+    -- It has at least two slots per epoch.
+    (parameters : DirectSafety.Parameters preset) (caps : CapOrder preset)
+    (aligned : MaxEffectiveBalancesAligned preset) (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
+    -- The fork of the stores is before Gloas.
+    (beforeGloas : fork < .glamsterdam)
+    (sync : e.Synchronous Δ)
+    (admitted : BlocksAdmitted e 0 Δ limit) (fits : DelayFits fork config genesisTimeMs Δ)
+    -- Honest stores start from the anchor, whose block and state share a slot that starts an epoch.
+    (anchored : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
+    (start : ∀ w ∈ J, e.start w = anchor) (anchorSlot : anchorBlock.slot = anchorState.slot)
+    (anchorBoundary : isStartSlotAtEpoch preset anchorBlock.slot = .ok true)
+    (slots : 0 < config.SLOT_DURATION_MS)
+    -- Through the limit, honest stores hold nonzero state roots and lack the anchor's parent.
+    --
+    -- They read epochs within the horizon, hold states before the next fork and meet both floors.
+    (roots : HeldBlockStateRootsNonzero (e := e) limit) (absent : AnchorParentAbsent (e := e) limit)
+    (bounded : HonestStoreEpochsBounded (e := e) horizon limit)
+    (heldEarly : HeldStatesBeforeUpgrade (e := e) limit)
+    (enough : HeldRunStakeFloor (e := e) pre horizon limit)
+    (terminal : HeldTerminalStakeFloor (e := e) horizon limit)
+    -- Each justified checkpoint past the anchor's has a vote signed by an honest validator.
+    (signedAll : JustifiedHonestlySigned (e := e) anchor.justifiedCheckpoint.epoch 0 limit)
+    -- The caller calls at the start of each slot from a first slot after the anchor's epoch.
+    {u : ValidatorIndex} (caller : u ∈ J) {events : List ℕ} {firstSlot : Slot}
+    (anchorBefore : getCurrentEpoch anchorState < computeEpochAtSlot preset firstSlot)
+    (atSlots : ∀ i n, events[i]? = some n → ∃ slot begin,
+      ((e.world n).state u).getCurrentSlot config = .ok slot ∧ slot.toNat = firstSlot.toNat + i ∧
+      computeTimeAtSlotMs config genesisTimeMs slot = .ok begin ∧ (e.world n).time = begin.toNat)
+    -- At the selected call by the limit, the caller replaces its base with the observed block.
+    {i n : ℕ} {fcr after : FastConfirmationStore}
+    (calls : CallAt (e := e) u optimistic events (getFastConfirmationStore anchor) i n fcr after)
+    (nBound : (e.world n).time ≤ limit) {head base : Root} {slot : Slot}
+    (slotOk : ((e.world n).state u).getCurrentSlot config = .ok slot)
+    (replaces : ((e.world n).state u).ReplacesBase config after head base slot) :
+    HonestHeadsCover (e := e) after.currentEpochObservedJustifiedCheckpoint.root (e.world n).time
+      (limit + 1) ∨
+    HonestCollision (e := e) limit ∨ AnchorAprioriEvidence (e := e) pre horizon limit := by
+  have long : 1 < preset.SLOTS_PER_EPOCH := UInt64.lt_iff_toNat_lt.mpr (by simp; omega)
+  rcases e.observedRestart_covers_or_evidence pre
+      (pre.not_legacyKeyCollision_of_lt_pq (Nat.lt_trans beforeGloas (by decide))) genesis
+      parameters sync admitted fits anchored start anchorSlot anchorBoundary
+      slots long roots absent bounded heldEarly enough terminal
+      signedAll caller anchorBefore atSlots calls nBound slotOk replaces with
+    cover | collision | direct | justified
+  · exact .inl cover
+  · exact .inr (.inl collision)
+  · exact .inr (.inr (direct.apriori anchored start anchorSlot slots bounded genesis parameters
+      caps aligned twoSlots beforeGloas))
+  · exact .inr (.inr (justified.apriori anchored start anchorSlot slots bounded genesis
+      parameters caps aligned twoSlots beforeGloas))
+
+end EthLib.Consensus.Models.Network

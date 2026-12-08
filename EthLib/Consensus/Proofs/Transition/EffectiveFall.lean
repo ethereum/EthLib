@@ -175,7 +175,7 @@ private theorem epoch_fall {f : Fork} {c t : BeaconState preset f}
       exact Bool.false_ne_true charged
     by_cases electra : .pectra ≤ f
     · obtain ⟨_, _, _, _, each⟩ :=
-        processSlashings_balances_of_electra electra withinRegistered slashedEq
+        processSlashings_balances_of_electra electra withinRegistered.indexable slashedEq
       obtain ⟨charged, atCharged, balanceEq⟩ := (each i).1 insideRegistered
       rw [foundRegistered, Option.some.injEq] at atCharged
       subst atCharged
@@ -2215,7 +2215,7 @@ private theorem rewards_fall_of_lt_altair {f : Fork} {s after : BeaconState pres
       (penalties.getD j 0).toNat ≤ base := by
     intro attestations rewards penalties ok
     obtain ⟨total, attesters, attesting, totalOk, -, -, facts⟩ :=
-      getAttestationComponentDeltas_getD within ok
+      getAttestationComponentDeltas_getD within.indexable ok
     obtain ⟨eligible, -, no, yes⟩ := facts j inside
     cases eligible with
     | false => simp [(no rfl).2]
@@ -2256,7 +2256,7 @@ private theorem rewards_fall_of_lt_altair {f : Fork} {s after : BeaconState pres
     omega
   -- The inactivity penalty is zero outside a leak.
   obtain ⟨-, leak, leakOk, calm, leaking⟩ :=
-    getInactivityPenaltyDeltas_getD_of_lt_altair before within inactivityOk
+    getInactivityPenaltyDeltas_getD_of_lt_altair before within.indexable inactivityOk
   cases leak with
   | false => exact .inl (by rw [calm rfl j]; rfl)
   | true =>

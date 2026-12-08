@@ -172,11 +172,14 @@ def PinTerms.capAt (z : ForkedBeaconState preset) (i : ℕ) : ℕ :=
   ((z.state.validators.data[i]?).map fun v =>
     (withdrawalMaxEffectiveBalance preset z.fork v).toNat).getD 0
 
-/-- The amounts of the queued partial withdrawals of a key that are due by a cutoff epoch. -/
-def PinTerms.dueAmount (state : BeaconState preset fork) (electra : .pectra ≤ fork) (i : ℕ)
-    (cutoff : ℕ) : ℕ :=
-  (((state.pendingPartialWithdrawals electra).data.toList.filter fun w =>
-    w.validatorIndex.toNat = i ∧ w.withdrawableEpoch.toNat ≤ cutoff).map (·.amount.toNat)).sum
+/-- The amounts of the queued partial withdrawals of a key that are due by a cutoff epoch.
+
+Before Electra there is no queue, so the amount is zero. -/
+def PinTerms.dueAmount (state : BeaconState preset fork) (i : ℕ) (cutoff : ℕ) : ℕ :=
+  if electra : .pectra ≤ fork then
+    (((state.pendingPartialWithdrawals electra).data.toList.filter fun w =>
+      w.validatorIndex.toNat = i ∧ w.withdrawableEpoch.toNat ≤ cutoff).map (·.amount.toNat)).sum
+  else 0
 
 /-- The envelope of one sync seat's reward per slot, at three halves of a total.
 
@@ -201,6 +204,16 @@ def PinTerms.exitedSlashable (anc pulled : BeaconState preset fork) (i : ℕ) : 
       decide (v.exitEpoch.toNat ≤ (getCurrentEpoch pulled).toNat + 1)).getD false = true ∧
     ((pulled.validators.data[i]?).any fun v =>
       decide (anc.finalizedCheckpoint.epoch.toNat < v.withdrawableEpoch.toNat)) = true)
+
+/-- The cap of an exited, slashable key before Electra, and zero from Electra or for another key.
+
+Before Electra, a block deposit can top up such a key on another branch, up to this cap.
+
+From Electra, a deposit to an exited key waits in the queue. -/
+def PinTerms.exitedCap (anc pulled : BeaconState preset fork) (i : ℕ) : ℕ :=
+  if .pectra ≤ fork then 0
+  else if PinTerms.exitedSlashable anc pulled i = true then PinTerms.capAt ⟨fork, pulled⟩ i
+  else 0
 
 /-- The largest initial slashing penalty at a fork.
 
@@ -470,10 +483,8 @@ def pinTerms (config : Config) (state ancestor finalizedState : BeaconState pres
   let syncDebitMax := depthFin * slots * preset.SYNC_COMMITTEE_SIZE.toNat * syncEnvelope
   let syncLeak := 3 * depthFin * (2 * perIncrement * (2 * syncDebitMax / (inc - 1) + 1) +
     leakMax (2 * syncDebitMax) + 1)
-  let partialsR (i : ℕ) := if electra : .pectra ≤ fork then
-      PinTerms.dueAmount state electra i (epoch.toNat + 1) else 0
-  let partialsX (i : ℕ) := if electra : .pectra ≤ fork then
-      PinTerms.dueAmount finalizedState electra i (epoch.toNat + 1) else 0
+  let partialsR (i : ℕ) := PinTerms.dueAmount state i (epoch.toNat + 1)
+  let partialsX (i : ℕ) := PinTerms.dueAmount finalizedState i (epoch.toNat + 1)
   -- The rates are read at a computed envelope of the key's effective balance on any branch.
   --
   -- That is at least its effective balance here and at the finalized block's state.
@@ -897,6 +908,8 @@ def pinTerms (config : Config) (state ancestor finalizedState : BeaconState pres
   --
   -- A key's whistleblower base is the larger of its envelope and its effective balance plus rise.
   --
+  -- Before Electra, an exited key that another branch can slash is read at its cap too.
+  --
   -- A slashing here adds its increments to the envelope.
   --
   -- So the base counts once more for each of them.
@@ -921,7 +934,8 @@ def pinTerms (config : Config) (state ancestor finalizedState : BeaconState pres
   -- The leak of one increment over the window, at the largest score of the finalized state.
   let slashLeak := depthFin * (2 * perIncrement + leakMax inc + 1)
   let otherCredits := 3 * ((slashUnits + 1) * ((∑ i ∈ positions,
-          max (max (ebUp i) (effective i + rise i)) (bF i)) +
+          max (max (max (ebUp i) (effective i + rise i)) (bF i))
+            (PinTerms.exitedCap ancestor state i)) +
         (11 * (depositCap +
           consolidationsX + depth * proposerCredit +
           -- The proposer share of the shared segment's seat rewards.

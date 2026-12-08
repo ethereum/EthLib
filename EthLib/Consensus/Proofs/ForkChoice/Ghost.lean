@@ -69,7 +69,8 @@ theorem computeProposerScore_exists {config : Config} {cap : ℕ}
   have subset : ∀ v ∈ (unslashedActiveBalances state).map (·.1),
       v ∈ getActiveValidatorIndices state (getCurrentEpoch state) := by
     intro v member
-    obtain ⟨validator, found, isActive, -⟩ := (mem_unslashedActiveBalances_iff within).mp member
+    obtain ⟨validator, found, isActive, -⟩ :=
+      (mem_unslashedActiveBalances_iff within.indexable).mp member
     exact (mem_getActiveValidatorIndices within).mpr ⟨validator, found, isActive⟩
   obtain ⟨total, totalOk⟩ :=
     getTotalBalance_exists_of_subset (getTotalActiveBalance_ok activeOk) subset

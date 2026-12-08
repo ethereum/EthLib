@@ -340,7 +340,8 @@ theorem Step.loweredLifecycle {x y : ForkedBeaconState preset} (step : Step conf
         (fun held stepOk => held.trans (upgradeNext_loweredLifecycle stepOk))
         (RegistryLifecycle.refl _).toLowered upgraded)
   | block engine signed due ok =>
-    exact (registryLifecycle_processBlock (applySignedBlock_ok ok).2.1).toLowered
+    obtain ⟨blockRun, rfl⟩ := applySignedBlock_steps ok
+    exact (registryLifecycle_processBlock blockRun.processedOk).toLowered
 
 /-- A run keeps the lowered lifecycle of the validators, at every fork. -/
 theorem Run.loweredLifecycle {x y : ForkedBeaconState preset} (run : Run config checks x y) :

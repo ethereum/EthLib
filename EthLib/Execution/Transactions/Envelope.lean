@@ -322,20 +322,13 @@ open FrameTransactions
 
 /-- The item of a frame as the signature hash covers it.
 
-The proof of a proof frame gives way to:
-
-- its length;
-- its digest, under the committed proof flag. -/
+The proof of a proof frame gives way to its length. -/
 def elidedFrameItem (f : Frame) : Item :=
   if f.mode = .proof then
     -- EIP-8141, Signature Hash: the claim, then the length of the proof as an RLP integer.
     let proof := f.data.extract PROOF_CLAIM_LENGTH f.data.size
     let claim : Item := Codec.toItem (f.data.extract 0 PROOF_CLAIM_LENGTH)
-    -- Under the committed proof flag, the Keccak-256 digest of the proof follows.
-    let digest : List Item :=
-      if f.flags.proofCommit then [Codec.toItem (Cryptography.Hash.Keccak.keccak256 proof)]
-      else []
-    f.itemWith (.list ([claim, .scalar proof.size] ++ digest))
+    f.itemWith (.list [claim, .scalar proof.size])
   else f.toItem
 
 /-- The canonical signature hash of a frame transaction, with the proofs elided.

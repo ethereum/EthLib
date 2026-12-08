@@ -207,6 +207,24 @@ theorem upgradeNext_validatorCap_mono {s : ForkedBeaconState preset}
     exact UInt64.le_refl _
   all_goals (obtain ⟨_, _, rfl⟩ := ok; exact absurd (by dsimp only; decide) beforePq)
 
+/-- The fork upgrades of a slot lower no cap of an existing validator. -/
+theorem processUpgrades_validatorCap_mono {s t : ForkedBeaconState preset}
+    (caps : CapOrder preset)
+    (ok : processUpgrades config checks s = .ok t)
+    (i : Nat) (u : Validator)
+    (found : s.state.validators.data[i]? = some u) :
+    ∃ w, t.state.validators.data[i]? = some w ∧
+      withdrawalMaxEffectiveBalance preset s.fork u ≤
+        withdrawalMaxEffectiveBalance preset t.fork w :=
+  processUpgrades_induction (property := fun r => ∃ w, r.state.validators.data[i]? = some w ∧
+      withdrawalMaxEffectiveBalance preset s.fork u ≤
+        withdrawalMaxEffectiveBalance preset r.fork w)
+    (fun held stepOk => by
+      obtain ⟨w, read, le⟩ := held
+      obtain ⟨z, read', le'⟩ := upgradeNext_validatorCap_mono caps stepOk i w read
+      exact ⟨z, read', UInt64.le_trans le le'⟩)
+    ⟨u, found, UInt64.le_refl _⟩ ok
+
 /-- An existing validator's cap cannot decrease along a run. -/
 theorem Run.validatorCap_mono {x y : ForkedBeaconState preset}
     (run : Run config checks x y)
@@ -222,8 +240,9 @@ theorem Run.validatorCap_mono {x y : ForkedBeaconState preset}
     obtain ⟨u, read, first⟩ := ih
     cases step with
     | block engine signed due ok =>
+      obtain ⟨blockRun, rfl⟩ := applySignedBlock_steps ok
       obtain ⟨w, read', second⟩ :=
-        (CapStep.processBlock caps (applySignedBlock_ok ok).2.1).monotone i u read
+        (CapStep.processBlock caps blockRun.processedOk).monotone i u read
       exact ⟨w, read', UInt64.le_trans first second⟩
     | slot ok =>
       obtain ⟨advanced, slotOk, upgrades⟩ := bind_ok_iff.mp ok
@@ -256,7 +275,8 @@ theorem Run.effectiveBalance_capped {g x : ForkedBeaconState preset}
   | snoc pre step ih =>
     cases step with
     | block engine signed due ok =>
-      exact processBlock_capped caps.compounding (applySignedBlock_ok ok).2.1 ih
+      obtain ⟨blockRun, rfl⟩ := applySignedBlock_steps ok
+      exact processBlock_capped caps.compounding blockRun.processedOk ih
     | slot ok =>
       obtain ⟨advanced, slotOk, upgrades⟩ := bind_ok_iff.mp ok
       exact processUpgrades_induction (forked := ⟨_, advanced⟩)

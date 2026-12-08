@@ -457,7 +457,7 @@ theorem voterEpoch_processEpoch (altair : .altair ≤ fork)
         rw [(sameSizes_processRegistryUpdates registeredEq).1, rewardedValidators]
         exact within
       obtain ⟨_, _, _, _, each⟩ :=
-        processSlashings_balances_of_electra electra withinRegistered slashedEq
+        processSlashings_balances_of_electra electra withinRegistered.indexable slashedEq
       obtain ⟨charged, atCharged, balanceEq⟩ := (each index).1 insideRegistered
       rw [foundRegistered, Option.some.injEq] at atCharged
       subst atCharged

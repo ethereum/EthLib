@@ -308,17 +308,24 @@ private theorem encodeUpdateChunk_ok {config : Config} {genesisValidatorsRoot : 
         Except.bind] at encoded
   · simp [encodeUpdateChunk, checkUpdateFork, eq_false altair, bind, Except.bind] at encoded
 
+/-- An update that passes the check of its fork is of the fork of the epoch of its attested header.
+-/
+theorem checkUpdateFork_fork {config : Config} {fork : Fork}
+    {update : LightClientUpdate preset fork} (checked : checkUpdateFork config update = .ok ()) :
+    fork = config.forkAtEpoch (contextEpoch update) := by
+  by_cases same : fork = config.forkAtEpoch (contextEpoch update)
+  · exact same
+  · by_cases altair : .altair ≤ fork <;>
+      simp [checkUpdateFork, altair, same, bind, Except.bind] at checked
+
 /-- An update that passes the check of its fork is of a consensus fork, so never of BPO1 to BPO5.
 
 The check compares the fork with the fork at the context epoch, which is a consensus fork. -/
 theorem checkUpdateFork_consensus {config : Config} {fork : Fork}
     {update : LightClientUpdate preset fork} (checked : checkUpdateFork config update = .ok ()) :
     fork.consensus = fork := by
-  by_cases same : fork = config.forkAtEpoch (contextEpoch update)
-  · rw [same]
-    exact Config.forkAtEpoch_consensus _
-  · by_cases altair : .altair ≤ fork <;>
-      simp [checkUpdateFork, altair, same, bind, Except.bind] at checked
+  rw [checkUpdateFork_fork checked]
+  exact Config.forkAtEpoch_consensus _
 
 /-- A byte read inside a piece of bytes gives the byte of that piece. -/
 private theorem getElem_append_vector {n : Nat} (pre tail : ByteArray) (piece : Vector UInt8 n)
@@ -684,6 +691,190 @@ theorem optimisticUpdateResponse_eq_error_iff [NeZero preset.BYTES_PER_LOGS_BLOO
     rw [optimisticUpdateResponse, versioned_eq_error_iff
       fun (optimistic : LightClientOptimisticUpdate preset fork) _ => toApiJson_total optimistic]
     simp
+
+/-- No latest update event comes exactly when no new view of the latest update appears.
+
+That is, the node knows no latest update after the change, or one with no new view.
+
+A view is new unless the latest update before the change had it, at the same fork. -/
+theorem latestUpdateEvent_eq_none_iff {View : Fork → Type} [∀ fork, DecidableEq (View fork)]
+    {topic : EventTopic} {view : {fork : Fork} → LightClientUpdate preset fork → View fork}
+    {answer : {fork : Fork} → Option (LightClientUpdate preset fork) →
+      Except ErrorMessage ApiEnvelope}
+    {before after : Option (AnyLightClientUpdate preset)} :
+    latestUpdateEvent topic view answer before after = .ok none ↔
+      ∀ latest ∈ after, ∃ earlier ∈ before,
+        (⟨earlier.1, view earlier.2⟩ : (fork : Fork) × View fork) = ⟨latest.1, view latest.2⟩ := by
+  unfold latestUpdateEvent
+  cases after with
+  | none => simp [pure, Except.pure]
+  | some latest =>
+    simp only [Option.mem_def, Option.some.injEq, forall_eq']
+    by_cases same : Option.map (fun update : AnyLightClientUpdate preset =>
+        (⟨update.1, view update.2⟩ : (fork : Fork) × View fork)) before =
+        some ⟨latest.1, view latest.2⟩
+    · simp only [same, ↓reduceIte]
+      obtain ⟨earlier, held, seen⟩ := Option.map_eq_some_iff.mp same
+      exact iff_of_true rfl ⟨earlier, held, seen⟩
+    · simp only [same, ↓reduceIte]
+      refine iff_of_false ?_ fun ⟨earlier, held, seen⟩ => same ?_
+      · cases answer (some latest.2) <;> simp [bind, Except.bind, pure, Except.pure]
+      · rw [held]
+        exact congrArg some seen
+
+/-- A latest update event carries the answer for the latest update after the change. -/
+theorem latestUpdateEvent_some {View : Fork → Type} [∀ fork, DecidableEq (View fork)]
+    {topic : EventTopic} {view : {fork : Fork} → LightClientUpdate preset fork → View fork}
+    {answer : {fork : Fork} → Option (LightClientUpdate preset fork) →
+      Except ErrorMessage ApiEnvelope}
+    {before after : Option (AnyLightClientUpdate preset)} {event : ApiEvent}
+    (made : latestUpdateEvent topic view answer before after = .ok (some event)) :
+    event.topic = topic ∧ ∃ latest ∈ after, ∃ envelope,
+      answer (some latest.2) = .ok envelope ∧ event.data = envelope.toJson := by
+  unfold latestUpdateEvent at made
+  cases after with
+  | none => simp [pure, Except.pure] at made
+  | some latest =>
+    simp only at made
+    split at made
+    · simp [pure, Except.pure] at made
+    · rcases given : answer (some latest.2) with _ | envelope <;>
+        simp only [given, bind, Except.bind, pure, Except.pure, reduceCtorEq,
+          Except.ok.injEq, Option.some.injEq] at made
+      subst made
+      exact ⟨rfl, latest, rfl, envelope, given, rfl⟩
+
+/-- A latest update event never fails when the answer for a known update never fails. -/
+theorem latestUpdateEvent_ne_error {View : Fork → Type} [∀ fork, DecidableEq (View fork)]
+    {topic : EventTopic} {view : {fork : Fork} → LightClientUpdate preset fork → View fork}
+    {answer : {fork : Fork} → Option (LightClientUpdate preset fork) →
+      Except ErrorMessage ApiEnvelope}
+    (answered : ∀ {fork : Fork} (update : LightClientUpdate preset fork) error,
+      answer (some update) ≠ .error error)
+    {before after : Option (AnyLightClientUpdate preset)} {error : ErrorMessage} :
+    latestUpdateEvent topic view answer before after ≠ .error error := by
+  unfold latestUpdateEvent
+  cases after with
+  | none => simp [pure, Except.pure]
+  | some latest =>
+    simp only
+    split
+    · simp [pure, Except.pure]
+    · rcases given : answer (some latest.2) with fault | envelope
+      · exact absurd given (answered _ fault)
+      · simp [bind, Except.bind, pure, Except.pure]
+
+/-- No finality update event comes exactly when no new finality update appears.
+
+That is, the node knows no latest update after the change, or one with no new finality update.
+
+An update is new unless the latest update before the change gave it, at the same fork. -/
+theorem finalityUpdateEvent_eq_none_iff {before after : Option (AnyLightClientUpdate preset)} :
+    finalityUpdateEvent before after = .ok none ↔
+      ∀ latest ∈ after, ∃ earlier ∈ before,
+        (⟨earlier.1, createLightClientFinalityUpdate earlier.2⟩ :
+          (fork : Fork) × LightClientFinalityUpdate preset fork) =
+        ⟨latest.1, createLightClientFinalityUpdate latest.2⟩ :=
+  latestUpdateEvent_eq_none_iff
+
+/-- No optimistic update event comes exactly when no new optimistic update appears.
+
+That is, the node knows no latest update after the change, or one with no new optimistic update.
+
+An update is new unless the latest update before the change gave it, at the same fork. -/
+theorem optimisticUpdateEvent_eq_none_iff {before after : Option (AnyLightClientUpdate preset)} :
+    optimisticUpdateEvent before after = .ok none ↔
+      ∀ latest ∈ after, ∃ earlier ∈ before,
+        (⟨earlier.1, createLightClientOptimisticUpdate earlier.2⟩ :
+          (fork : Fork) × LightClientOptimisticUpdate preset fork) =
+        ⟨latest.1, createLightClientOptimisticUpdate latest.2⟩ :=
+  latestUpdateEvent_eq_none_iff
+
+/-- A finality update event carries the finality update of the latest update, with its version.
+
+The version is that of the fork of the update. -/
+theorem finalityUpdateEvent_spec {before : Option (AnyLightClientUpdate preset)}
+    {fork : Fork} {update : LightClientUpdate preset fork} {event : ApiEvent}
+    (made : finalityUpdateEvent before (some ⟨fork, update⟩) = .ok (some event)) :
+    event.topic = .lightClientFinalityUpdate ∧
+      ∃ document, toApiJson (createLightClientFinalityUpdate update) = .ok document ∧
+        event.data =
+          { version := fork.consensusVersion?, data := document : ApiEnvelope }.toJson := by
+  obtain ⟨topic, latest, held, envelope, answered, data⟩ := latestUpdateEvent_some made
+  obtain rfl := Option.some.inj held.symm
+  refine ⟨topic, ?_⟩
+  simp only [finalityUpdateResponse, versioned, apiJsonOr500, Except.mapError, bind,
+    Except.bind, pure, Except.pure] at answered
+  rcases wrote : toApiJson (createLightClientFinalityUpdate update) with _ | document <;>
+    simp only [wrote, reduceCtorEq, Except.ok.injEq] at answered
+  exact ⟨document, rfl, by rw [data, ← answered]⟩
+
+/-- A finality update event has the version of the fork of the epoch of its attested header.
+
+It needs the update to pass the check of its fork. -/
+theorem finalityUpdateEvent_version {config : Config}
+    {before : Option (AnyLightClientUpdate preset)}
+    {fork : Fork} {update : LightClientUpdate preset fork} {event : ApiEvent}
+    (made : finalityUpdateEvent before (some ⟨fork, update⟩) = .ok (some event))
+    (checked : checkUpdateFork config update = .ok ()) :
+    ∃ document, toApiJson (createLightClientFinalityUpdate update) = .ok document ∧
+      event.data =
+        { version := Fork.consensusVersion? (config.forkAtEpoch (contextEpoch update)),
+          data := document : ApiEnvelope }.toJson := by
+  obtain ⟨-, document, wrote, data⟩ := finalityUpdateEvent_spec made
+  exact ⟨document, wrote, by rw [data, ← checkUpdateFork_fork checked]⟩
+
+/-- A finality update event never fails.
+
+It needs a preset with a nonempty logs bloom and sync committee. -/
+theorem finalityUpdateEvent_ne_error [NeZero preset.BYTES_PER_LOGS_BLOOM.toNat]
+    [NeZero preset.SYNC_COMMITTEE_SIZE.toNat] (before after : Option (AnyLightClientUpdate preset))
+    (error : ErrorMessage) : finalityUpdateEvent before after ≠ .error error :=
+  latestUpdateEvent_ne_error fun _ _ refused =>
+    Option.some_ne_none _ (finalityUpdateResponse_eq_error_iff.mp refused).1
+
+/-- A optimistic update event carries the optimistic update of the latest update, with its version.
+
+The version is that of the fork of the update. -/
+theorem optimisticUpdateEvent_spec {before : Option (AnyLightClientUpdate preset)}
+    {fork : Fork} {update : LightClientUpdate preset fork} {event : ApiEvent}
+    (made : optimisticUpdateEvent before (some ⟨fork, update⟩) = .ok (some event)) :
+    event.topic = .lightClientOptimisticUpdate ∧
+      ∃ document, toApiJson (createLightClientOptimisticUpdate update) = .ok document ∧
+        event.data =
+          { version := fork.consensusVersion?, data := document : ApiEnvelope }.toJson := by
+  obtain ⟨topic, latest, held, envelope, answered, data⟩ := latestUpdateEvent_some made
+  obtain rfl := Option.some.inj held.symm
+  refine ⟨topic, ?_⟩
+  simp only [optimisticUpdateResponse, versioned, apiJsonOr500, Except.mapError, bind,
+    Except.bind, pure, Except.pure] at answered
+  rcases wrote : toApiJson (createLightClientOptimisticUpdate update) with _ | document <;>
+    simp only [wrote, reduceCtorEq, Except.ok.injEq] at answered
+  exact ⟨document, rfl, by rw [data, ← answered]⟩
+
+/-- An optimistic update event has the version of the fork of the epoch of its attested header.
+
+It needs the update to pass the check of its fork. -/
+theorem optimisticUpdateEvent_version {config : Config}
+    {before : Option (AnyLightClientUpdate preset)}
+    {fork : Fork} {update : LightClientUpdate preset fork} {event : ApiEvent}
+    (made : optimisticUpdateEvent before (some ⟨fork, update⟩) = .ok (some event))
+    (checked : checkUpdateFork config update = .ok ()) :
+    ∃ document, toApiJson (createLightClientOptimisticUpdate update) = .ok document ∧
+      event.data =
+        { version := Fork.consensusVersion? (config.forkAtEpoch (contextEpoch update)),
+          data := document : ApiEnvelope }.toJson := by
+  obtain ⟨-, document, wrote, data⟩ := optimisticUpdateEvent_spec made
+  exact ⟨document, wrote, by rw [data, ← checkUpdateFork_fork checked]⟩
+
+/-- A optimistic update event never fails.
+
+It needs a preset with a nonempty logs bloom and sync committee. -/
+theorem optimisticUpdateEvent_ne_error [NeZero preset.BYTES_PER_LOGS_BLOOM.toNat]
+    [NeZero preset.SYNC_COMMITTEE_SIZE.toNat] (before after : Option (AnyLightClientUpdate preset))
+    (error : ErrorMessage) : optimisticUpdateEvent before after ≠ .error error :=
+  latestUpdateEvent_ne_error fun _ _ refused =>
+    Option.some_ne_none _ (optimisticUpdateResponse_eq_error_iff.mp refused).1
 
 /-- The JSON answer for a range of updates never fails, so it never gets code 500.
 

@@ -36,13 +36,13 @@ end FrameMode
 
 namespace FrameFlags
 
-/-- The flags are a number below 16. -/
-theorem toNat_lt (f : FrameFlags) : f.toNat < 16 := by
-  rcases f with ⟨_ | _, _ | _, _ | _, _ | _⟩ <;> decide
+/-- The flags are a number below 8. -/
+theorem toNat_lt (f : FrameFlags) : f.toNat < 8 := by
+  rcases f with ⟨_ | _, _ | _, _ | _⟩ <;> decide
 
 /-- The flags read back from their number. -/
 theorem ofNat?_toNat (f : FrameFlags) : ofNat? f.toNat = some f := by
-  rcases f with ⟨_ | _, _ | _, _ | _, _ | _⟩ <;> decide
+  rcases f with ⟨_ | _, _ | _, _ | _⟩ <;> decide
 
 /-- The number of flags read from a number is that number. -/
 theorem toNat_of_ofNat? {n : Nat} {f : FrameFlags} (h : ofNat? n = some f) : f.toNat = n := by
@@ -51,9 +51,8 @@ theorem toNat_of_ofNat? {n : Nat} {f : FrameFlags} (h : ofNat? n = some f) : f.t
   · cases h
     rename_i hn
     match n, hn with
-    | 0, _ | 1, _ | 2, _ | 3, _ | 4, _ | 5, _ | 6, _ | 7, _ | 8, _ | 9, _ | 10, _ | 11, _
-    | 12, _ | 13, _ | 14, _ | 15, _ => decide
-    | _ + 16, hn => omega
+    | 0, _ | 1, _ | 2, _ | 3, _ | 4, _ | 5, _ | 6, _ | 7, _ => decide
+    | _ + 8, hn => omega
   · cases h
 
 end FrameFlags

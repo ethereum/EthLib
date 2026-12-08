@@ -659,8 +659,13 @@ theorem sameSizes_updateRegistryEntryElectra {config : Config} {activationEpoch 
   · simp only [pure, Except.pure, Except.ok.injEq] at computed
     exact computed ▸ SameSizes.refl _
 
-/-- From Electra, the registry updates are a pass over the validators. -/
-private theorem registryUpdates_ok_of_electra {config : Config} (electra : .pectra ≤ fork)
+/-- From Electra, the registry updates are a pass over the validators.
+
+The pass activates at the first epoch an activation may take, as [EIP-7251] specifies.
+
+[EIP-7251]: https://eips.ethereum.org/EIPS/eip-7251#consensus-layer-1
+-/
+theorem processRegistryUpdates_ok_of_electra {config : Config} (electra : .pectra ≤ fork)
     (computed : processRegistryUpdates config state = .ok after) :
     ∃ activationEpoch,
       computeActivationExitEpoch preset (getCurrentEpoch state) = .ok activationEpoch ∧
@@ -669,22 +674,6 @@ private theorem registryUpdates_ok_of_electra {config : Config} (electra : .pect
   simp only [processRegistryUpdates, electra, ↓reduceIte, bind_ok_iff, liftAccessor_ok,
     liftArith, mapError_ok_iff] at computed
   exact computed
-
-/-- From Electra and before Gloas, the registry updates are a pass over the validators.
-
-The pass activates at the first epoch an activation may take, as [EIP-7251] specifies.
-
-[EIP-7251]: https://eips.ethereum.org/EIPS/eip-7251#consensus-layer-1
--/
-theorem processRegistryUpdates_ok_of_electra {config : Config} (electra : .pectra ≤ fork)
-    -- A step that a later fork adds to the update does not run before Gloas.
-    (_early : fork < .glamsterdam)
-    (computed : processRegistryUpdates config state = .ok after) :
-    ∃ activationEpoch,
-      computeActivationExitEpoch preset (getCurrentEpoch state) = .ok activationEpoch ∧
-      (List.range state.validators.data.size).foldlM
-        (updateRegistryEntryElectra config activationEpoch) state = .ok after :=
-  registryUpdates_ok_of_electra electra computed
 
 /-- From Electra, the registry updates keep each property that every update of one entry keeps.
 
@@ -696,7 +685,7 @@ theorem processRegistryUpdates_invariant_of_electra {config : Config} (electra :
       ∀ current index next, P current →
         updateRegistryEntryElectra config activationEpoch current index = .ok next → P next)
     (holds : P state) (computed : processRegistryUpdates config state = .ok after) : P after := by
-  obtain ⟨activationEpoch, epochOk, folded⟩ := registryUpdates_ok_of_electra electra computed
+  obtain ⟨activationEpoch, epochOk, folded⟩ := processRegistryUpdates_ok_of_electra electra computed
   exact foldlM_ok_invariant P (step activationEpoch epochOk) holds folded
 
 /-- The registry updates keep the sizes. -/
@@ -1160,9 +1149,9 @@ theorem processSlashings_balances_of_lt_electra (before : fork < .pectra)
 
 /-- From Electra, the slashings lower the balance of each validator by its penalty when it is due.
 
-This holds when the step succeeds on a registry within its limit. -/
+This holds when the step succeeds on a registry whose positions fit 64 bits. -/
 theorem processSlashings_balances_of_electra (electra : .pectra ≤ fork)
-    (within : state.RegistryWithinLimit) (computed : processSlashings state = .ok after) :
+    (indexable : state.RegistryIndexable) (computed : processSlashings state = .ok after) :
     -- The penalty uses the active balance and the sum of the recent slashed balances.
     ∃ total sum, getTotalActiveBalance state = .ok total ∧ slashingsSum state = .ok sum ∧
       -- The sum is scaled by the multiplier of the fork, then capped by the active balance.
@@ -1197,7 +1186,7 @@ theorem processSlashings_balances_of_electra (electra : .pectra ≤ fork)
     exact (divChecked_ok_iff.mp divided).2
   subst product counted divided
   exact ⟨total, sum, totalOk, sumOk,
-    foldlM_slashingSteps_balances (LosesPenalty preset _) within.indexable
+    foldlM_slashingSteps_balances (LosesPenalty preset _) indexable
       applySlashingPenaltyElectra_balances applied⟩
 
 /-- Before Electra, the slashings lower each balance by its penalty in natural numbers.

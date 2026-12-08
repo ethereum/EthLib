@@ -86,15 +86,15 @@ The report itself also prints the number of rules at each fork.
 <!-- generated: proof-coverage -->
 | Fork | Rules touched | Rules characterized |
 |------|------|------|
-| phase0 | 1457 | 15 |
-| altair | 1477 | 15 |
-| bellatrix | 1488 | 15 |
-| shapella | 1498 | 15 |
-| dencun | 1512 | 15 |
-| pectra | 1537 | 15 |
-| fusaka | 1542 | 15 |
-| glamsterdam | 1663 | 17 |
-| hegota | 1657 | 17 |
+| phase0 | 1473 | 15 |
+| altair | 1493 | 15 |
+| bellatrix | 1504 | 15 |
+| shapella | 1514 | 15 |
+| dencun | 1528 | 15 |
+| pectra | 1553 | 15 |
+| fusaka | 1558 | 15 |
+| glamsterdam | 1680 | 17 |
+| hegota | 1674 | 17 |
 <!-- end generated -->
 
 The table has no column for PQ.
@@ -1915,6 +1915,23 @@ They are in `Execution/Evm/Instructions/StackOnly.lean` and `Execution/Evm/Instr
 From Tangerine Whistle, that beneficiary adds what a CALL of the balance to it pays for the account.
 Before Tangerine Whistle, it adds nothing, since EIP-150 introduced that price together with the base price of SELFDESTRUCT.
 
+`Execution/Proofs/Evm/Instructions/StorageNetMetering.lean` proves the net metering of SSTORE that EIP-8038 claims from Glamsterdam.
+It takes any list of writes of one transaction to one slot, each with whether its access is cold, starting from the original value.
+`sstore_write_net` counts the price of each write beyond its access, less the write price that a write restoring the original value gets back as a refund.
+It proves that this sum is the write price when the last value differs from the original value, and nothing otherwise.
+`sstore_clear_net` proves that the refund to clear a slot nets to one refund when a nonzero slot ends at zero, and to nothing otherwise; it holds from Istanbul.
+`sstore_net` combines both over the price and the refund that SSTORE uses.
+`sstore_state_net` proves that the state gas of EIP-8037, net of its refills, is that of one new slot when a zero slot ends nonzero.
+The theorems read the prices and refunds of single writes that stay, not a run of the interpreter.
+They do not cover a write that fails for lack of gas, nor the writes of a frame that reverts: the revert rolls back the value of the slot and the refunds, but not the gas spent.
+
+`Execution/Proofs/Evm/ExternalCodeReads.lean` proves when EXTCODESIZE and EXTCODECOPY add their address to the block access list of EIP-7928 from Glamsterdam.
+Their price is the access to the address and, by EIP-8038, a warm access more; EXTCODECOPY adds its copy and the growth of memory.
+`extcodesizeStep_of_gasLeft_lt` and `extcodecopyStep_of_gasLeft_lt` prove that with less gas left than that price, the step fails out of gas before its read.
+By `runFrame_of_step_eq_error`, the run then halts the frame as it was before the step, so the list does not gain the address.
+`extcodesizeStep_paid` and `extcodecopyStep_paid` prove that a step that completes has taken exactly that price from the gas left, and has added the address to the account reads.
+The theorems use the meter of Glamsterdam, with execution gas and state gas apart.
+
 A program logic over bytecode is in `Execution/Proofs/Evm/Logic/`.
 Its first relation covers frames that send no message.
 `Reaches S` is the chain of steps of a relation `S`.
@@ -3658,9 +3675,9 @@ The sources leave these points open, and EthLib takes one reading of each.
 
 ### The score of a gossipsub peer
 
-`ScoreParams.score` (`Networking/Gossip/Score.lean`) is the score of a peer by [gossipsub v1.1, "The Score Function"](https://github.com/libp2p/specs/blob/dbb98ec63ed3e371e56151dfea694319ab65ed87/pubsub/gossipsub/gossipsub-v1.1.md#the-score-function), from the counters of the peer and the score parameters.
-The counters and their decay follow ["Topic Parameter Calculation and Decay"](https://github.com/libp2p/specs/blob/dbb98ec63ed3e371e56151dfea694319ab65ed87/pubsub/gossipsub/gossipsub-v1.1.md#topic-parameter-calculation-and-decay) and its pseudo-code.
-`ScoreThresholds.standing` turns a score into the four flags that the router reads, by ["Score Thresholds"](https://github.com/libp2p/specs/blob/dbb98ec63ed3e371e56151dfea694319ab65ed87/pubsub/gossipsub/gossipsub-v1.1.md#score-thresholds).
+`ScoreParams.score` (`Networking/Gossip/Score.lean`) is the score of a peer by [gossipsub v1.1, "The Score Function"](https://github.com/libp2p/specs/blob/5f432e114507f910297e3c1093c0b9e0eed9a1f6/pubsub/gossipsub/gossipsub-v1.1.md#the-score-function), from the counters of the peer and the score parameters.
+The counters and their decay follow ["Topic Parameter Calculation and Decay"](https://github.com/libp2p/specs/blob/5f432e114507f910297e3c1093c0b9e0eed9a1f6/pubsub/gossipsub/gossipsub-v1.1.md#topic-parameter-calculation-and-decay) and its pseudo-code.
+`ScoreThresholds.standing` turns a score into the four flags that the router reads, by ["Score Thresholds"](https://github.com/libp2p/specs/blob/5f432e114507f910297e3c1093c0b9e0eed9a1f6/pubsub/gossipsub/gossipsub-v1.1.md#score-thresholds).
 So every theorem on the router, which holds for every standing, holds for the standing of a score.
 The theorems in `Networking/Proofs/Gossip/Score.lean` state these properties.
 
@@ -3678,7 +3695,7 @@ The theorems in `Networking/Proofs/Gossip/Score.lean` state these properties.
 - A prune adds `P₃` at its time to the mesh failure penalty (`prune_meshFailurePenalty`), so it never lowers it (`le_prune_meshFailurePenalty`).
 - A delivery keeps each capped counter within its cap (`firstDelivery_le_cap`, `meshDelivery_le_cap`).
 - `ScoreParams.Valid` and `TopicScoreParams.Valid` take the constraints that the tables say "must" hold, and that the decay factors lie strictly between zero and one.
-  They also ask each topic to be configured once, as the source keys topics by their ID, and a positive quantum for `P₁`, which the pseudo-code divides by.
+  They also ask each topic to be configured once, as the source keys topics by their ID.
   With them, a peer alone on its IP address has no `P₆` (`p6_alone`).
   The weights that the tables say "should" have a sign, and the topic weights, which have no constraint, are hypotheses of the theorems that need them.
 - With valid thresholds, a score below the graylist threshold is below the publish threshold, then the gossip threshold, then zero (`standing_chain`).
@@ -3698,10 +3715,11 @@ The sources leave these points open, and EthLib takes one reading of each.
 - `ScoreThresholds.Valid` takes the constraints of the table: the gossip threshold below zero, the publish threshold at most the gossip one, the graylist threshold below the publish one, and the PX and opportunistic grafting thresholds at least zero.
   The text asks the opportunistic grafting threshold to be positive, a recommendation; the table, at least zero, is the constraint.
 
-Two open pull requests to the source state readings that EthLib follows: [libp2p/specs#764](https://github.com/libp2p/specs/pull/764) for the decay of `P₇` and [#765](https://github.com/libp2p/specs/pull/765) for the quantum of `P₁`.
+An open pull request, [libp2p/specs#764](https://github.com/libp2p/specs/pull/764), states the decay of `P₇` that EthLib follows.
 
 The text at the pin settles what earlier pull requests to it proposed, and EthLib follows it:
 
+- The [topic parameter table](https://github.com/libp2p/specs/blob/5f432e114507f910297e3c1093c0b9e0eed9a1f6/pubsub/gossipsub/gossipsub-v1.1.md#overview-of-new-parameters) requires a positive quantum for `P₁`.
 - A prune with an active deficit adds the square of the deficit to `P₃b`, as the pseudo-code does.
 - The threshold of `P₆` counts the peers that share an IP address.
 - PX is accepted from a peer whose score is at least `AcceptPXThreshold` (`ScoreThresholds.acceptsPX`).
@@ -5075,7 +5093,7 @@ The second is the rise of the active stake, summed position by position over the
 The third is the rise of the proposer score.
 A window weighs at most its source weight plus that rise, whether it covers a whole epoch or reads its committees, and the two honest sets of the margin fall by at most the fall of their union.
 The falls count honest validators only, since Byzantine validators can slash themselves and drop any amount of stake in one epoch.
-No theorem derives `RunDriftReserve` from the source state yet.
+Before Gloas, `runDriftReserve_of_guard` derives `RunDriftReserve` from the direct-safety guard at the source, apart from one assumption described below.
 `runDriftReserve_of_within` in the same file splits it into two assumptions on the same runs.
 `RunFallWithin` bounds the falls of the unslashed active balances of any set of honest validators, each counted alone.
 Those falls come from exits already scheduled, consolidations of honest sources, inactivity penalties and downward hysteresis.
@@ -5096,16 +5114,56 @@ Every activation or exit that a run sets lands after the source's epoch plus `MA
 A validator that leaves is charged its source balance in `exitReserveWithin source 4`, the active stake already scheduled to exit within four epochs.
 A position that joins is charged its source balance in `activationReserveWithin source 4`, the stake already scheduled to activate within four epochs.
 `RunBalanceFallWithin` then bounds the effective fall of honest validators unslashed and active at the source and active in the later state, each counted alone.
-`RunBalanceRiseWithin` bounds the effective rise of the positions active in the later state, over their source balances.
+`RunBalanceRiseWithin` bounds the effective rise of the positions active and unslashed in the later state, over their source balances.
+`RunSlashedRiseWithin` bounds the same rise at the positions active and slashed in the later state.
+The window weights count both kinds of position, so the reserve needs both bounds.
 The lookahead condition holds on mainnet and minimal, where `MAX_SEED_LOOKAHEAD` is four.
-No theorem derives either effective-balance bound from the source state yet.
-The drift's gain counts only unslashed keys, so slashed validators that stay active need their own charge.
+`runBalanceRiseWithin_of_gainBudget` in `Consensus/Proofs/ForkChoice/FastConfirmation/MarginRise.lean` derives the unslashed rise bound before Gloas, as the a priori gain budget of the direct-safety bound read at the source, for the window through four epochs after it.
+It assumes the same guard and run from genesis as `runFallWithin_of_drift`.
+The gain budget also counts the activations of the window, which `activationReserveWithin source 4` charges again, so joins are paid twice.
+`runDriftReserve_of_guard` in the same file joins it with `runFallWithin_of_drift`, so `RunSlashedRiseWithin` is the only assumption left in the reserve before Gloas.
+`runSlashedRiseWithin_of_room` in `Consensus/Proofs/ForkChoice/FastConfirmation/MarginSlashedRise.lean` derives that assumption from a run from genesis, the cap order of the preset and a seed lookahead of at least four epochs.
+It charges `slashedRiseBudget` (`DirectSafety/SlashedRise.lean`), the room below the largest effective balance of the source's fork, for each validator not exited at the source that activates within four epochs of it.
+`runDriftReserve_of_guard_of_room` in the same file then gives the reserve before Gloas with no assumption on the run beyond the premises of `runDriftReserve_of_guard`.
+From Electra that room is nearly the compounding cap per validator, far above the active stake, so the reserve is useful only before Electra.
+The gain budget counts only unslashed keys, so slashed validators that stay active need their own charge.
 The rise has several sources: deposits, pending consolidations, whistleblower rewards to proposers and hysteresis.
 Before Electra a top-up deposit escapes the churn limit; only the deposits per block and the cap on each effective balance bound it.
 Before Electra the pin reserve charges the block deposits of the window as one budget: `MAX_DEPOSITS` deposits in each slot, from the finalized block's epoch through the epoch after the call's, each raising one key's effective balance by at most `MAX_EFFECTIVE_BALANCE`.
 A deposit's amount itself has no bound, so a proof must bound the rise of each recipient's effective balance, not the amounts.
+The credit scans of the call's branch read each key's block deposits cut at `MAX_EFFECTIVE_BALANCE` (`topUpC`, `PinDriftBound/Setting.lean`); from Electra and before Gloas a block deposit credits no key, so the cut is zero there.
+The cut holds for the rise of an effective balance from the start of a run to its end, which the cap bounds before Electra.
+It does not bound a rise of actual balances: one 64 ether top-up raises the balance by 64 ether, while the cut is 32.
+It is also not additive over parts of a run: the cut of the whole run can be smaller than the sum of the cuts of its parts, so a proof that charges the whole run's cut must bound the whole run's rise at once.
+The ceilings of a key that rises on C's run, of a key created there, and of a created key whose exit C's run starts read the block deposits through the cut: the uncut deposits when they fit under `MAX_EFFECTIVE_BALANCE`, and the cap otherwise (`topUpC_eq_or_pre`).
+They still take Electra as a premise for their other steps.
+The ceiling of a key of the split's registry whose exit C's run charges leaves the block deposits out, so it holds only from Electra.
+The pin drift reads a departure charge at its price, what the queue window pays for it (`chargePrice`): its amount from Electra, and before Electra the cap, since the count churn pays one cap for each exit.
+Before Electra the cap also bounds the charged key's effective balance, so a charged key needs no ceiling there, and the pin reserve is the same at every fork.
+A key that exited before the finalized state, and that C slashes and R does not slash recently, is exited and slashable at R.
+From Electra its ceiling reads its finalized balance and its credits since; before Electra a deposit can top it up, so its ceiling is its cap, and the reward reserve's term for such keys already charges that cap, although `whistle_exited`, which covers these keys with that term, still takes Electra as a premise.
+The whistleblower base of the reserve's credit gains (`otherCredits`) reads each such key at its cap before Electra too (`PinTerms.exitedCap`), so the reserve can charge the gains of that reward once a proof joins the case before Electra; from Electra `PinTerms.exitedCap` is zero, so the reserve is unchanged.
+The pin drift's bound on the consolidation credits of a run from the finalized state by the due entries of that state's queue holds at every fork: before Electra a run has no consolidation event, so those credits are zero.
+The pin drift's sums of those credits against the reserve's consolidation charge, and its bound on a key's queued partial withdrawals, also hold at every fork of the setting: before Electra there is no queue, so the due entries, the charge and the payments are all zero.
+The pin drift's balance floors of a key by its debits and one slashing penalty, on R's run and on C's, hold at every fork of the setting too: they read the slashing quotient of the setting's fork, which is at least the guard's, and a run of the setting stays at one fork, so it records no crossing event.
+The floor of a key charged an exit (`existing_low_explicit`) still takes Electra, since it reads the charge as the key's effective balance.
+A key of `V` that left C's active set with a charge on C's run is bounded at every fork of the setting: from Electra by its floor at the charge, and before Electra by the charge's price, the cap, which bounds its effective balance at R.
+A previous-only key with no departure charge on C's run is bounded at every fork of the setting: before Electra a block deposit can top it up, so it is read at its cap, which the reserve's scheduled-exit charge already holds for every key whose exit R reads.
+A key created on C's branch is bounded by its credits and their gains at every fork of the setting, block deposits included before Electra, so the staying and joined keys' bounds hold at every fork too.
+C's proposer credits fit the pin's per-epoch rate at every fork of the setting, since the epoch credit bound they read holds from Altair.
+R's credits to the voters since the split, counted against the branch budget, hold at every fork of the setting: their rounding bands read the reserve's deposit recipients per epoch, which the budget itself holds.
+`topUpC_sum_le_window_pre` bounds the cut deposits of a run before Electra by `MAX_DEPOSITS` times `MAX_EFFECTIVE_BALANCE` for each slot of its epochs.
+For C's run from the split to the counted state, and for a run from the finalized state to the pulled or counted state, those epochs are at most `depthFin`, so each such bound fits the reserve's deposit budget on its own.
+No theorem yet joins the two before Electra: the setting of the proof holds from Altair, but the lemmas that would join them still take Electra as their own premise.
+The count of the keys that C's run credits holds from Altair: it reads the reserve's deposit recipients per epoch, `MAX_PENDING_DEPOSITS_PER_EPOCH` from Electra and `MAX_DEPOSITS` for each slot before, and before Electra it counts the keys that a block deposit credits.
+The count of the keys that a deposit credits on C's run, which the whistleblower budget reads for the keys that C slashes, holds from Altair against the same deposit recipients.
+A key created on C's run and activated by C has a deposit credit on that run at every fork of the setting: before its activation it is idle, so only a deposit or a consolidation pays it; a consolidation's target is inside the finalized registry, so the payment is a deposit, and before Electra it can be a block deposit.
+From Altair, a chain step assigns an exit only to a validator activated by the step's start epoch: a voluntary exit and an ejection need an active validator, a slashing a slashable one, and the upgrades keep every exit epoch; so a key whose exit C's run charges is activated at its charge at every fork of the setting.
+A key that is not yet activated at the finalized state and activates on C's run keeps at least its new-key floor, two thirds of `MAX_EFFECTIVE_BALANCE` less the initial slashing penalty of the fork, the downward band and an increment, less its sync debits; this holds from Altair, since before Electra the run stays in one fork, no queued partial withdrawal pays it, and an eligible key keeps `MAX_EFFECTIVE_BALANCE` until it activates.
 The reserve also charges each key whose exit the call reads, or that exits and can be slashed, at least its cap, since a deposit can top it up on another branch.
+Before Electra the window's count churn bounds the departure charges of C's run, so it pays one cap for each, and the keys that C's run charges are at most the queue budget over the minimum counted charge, at every fork of the setting.
 No theorem yet shows that these charges bound the drift before Electra.
+The bound of each charged key by its price holds at every fork of the setting, and so does their sum over the previous-only keys; the sum over the keys that C slashes (`budget_whistle_of`) still takes Electra as a premise for its other steps.
 The run needs the justified epoch before the next fork.
 The theorem derives it from `HonestStoreEpochsBounded` and the premise that the horizon precedes the next fork, which the walk's endpoints already take, since a justified epoch is at most its store's epoch.
 So `MemberObligations` includes `RunDriftReserve` for the member's source in place of the drift bound.
@@ -5140,6 +5198,14 @@ The guard can fail where the pin holds, so the endpoints keep the pin as the oth
 On minimal, half the slashings vector is 32 epochs.
 So `PinGuarded` fails at a head whose pulled-up epoch is more than 27 epochs past its target's finalized state, within the withdrawal delay.
 There only the alternative with `JustifiedPinned` remains.
+Before Electra the a priori guard asks no ratio of the stake ceiling to the floor, so `pinGuardAt` in `Consensus/Proofs/ForkChoice/FastConfirmation/PinDriftBound/Band.lean` adds one.
+Twice the sum of the window's last ceiling and the stake active only at the previous epoch of the finalized state must be at most three times its last floor.
+Before Electra, the bound that `DirectSafety.ceilingFloor` gives on the previous-epoch stake of a later state adds that term to the ceiling.
+`total_within_guard` under the a priori guard, and `total_band_of_guard` and the previous-epoch band of `ExitCharges.lean` under `pinGuardAt`, hold at every fork before Gloas.
+Before Altair, and for a state before Electra whose epoch has reached the Electra fork epoch, the a priori guard never holds, so these lemmas say nothing there.
+The setting (`PinDrift.Setting`) holds from Altair and takes `pinGuardAt` as its guard.
+Most lemmas under it still take Electra as their own premise, `PinDrift.le_pinReserve` among them, so the drift bound itself still needs Electra.
+`PinGuarded` still takes the a priori guard, and `justifiedPinned_of_setting` still takes Electra; moving them to Altair needs the pre-Electra deposit and exit charges of the reserve, which no theorem proves yet.
 
 `Execution.confirmedWalk_end_on_honest_heads` in `Consensus/Proofs/ForkChoice/FastConfirmationSafety.lean` gives a bounded form of the confirming walk of [#2056](https://github.com/ethereum/EthLib/issues/2056) at every fork before Gloas, Phase 0 included.
 It is conditional on the premises below, and #2056 stays open.
@@ -5184,6 +5250,8 @@ The rise bound of a Phase 0 epoch needs two facts on the pending attestations th
 The segment is the blocks of the call's head chain above a base block `a`, up to a block `b`, and each passes the call's one-confirmation test with the call's balance source.
 Every up-to-date honest head then descends from each member from the call to the horizon, or one of the five alternatives of the call step holds.
 `ConfirmedCalls.walkMembers_cover` is that theorem for the call's walk, with the call's start as the base.
+`Execution.segmentMembers_cover_of_run` in `Consensus/Proofs/ForkChoice/FastConfirmation/ConfirmedCallStep.lean` states it from the premises of the run of calls that the call invariant reads, except the calls' obligations, and the segment's premises.
+Of obligations it reads only `MemberObligations` for the segment's members.
 The segment form assumes more than [#2056](https://github.com/ethereum/EthLib/issues/2056) states, since its induction step reads each of these premises:
 
 - The base covers honest heads from the start of the call's slot, not from the next slot, since the step of the first member reads the coverage of its parent from the call on.
@@ -5265,7 +5333,35 @@ It also assumes that honest stores agree on blocks and read each other's finalit
 
 For `Execution.observedRestart_covers_or_evidence` and `Execution.finalized_ancestor_of_heads_or_evidence`, the evidence counts drift from the anchor, so on a long execution with enough churn since the anchor it holds with no accountable key.
 Neither theorem shows that the evidence is one third of slashable stake, and neither covers honest stores that hold states past the next scheduled fork.
+Before Gloas, `Execution.finalized_ancestor_of_heads_or_apriori` and `Execution.observedRestart_covers_or_apriori` in `Consensus/Proofs/ForkChoice/FastConfirmation/AnchorApriori.lean` end instead in a collision or `AnchorAprioriEvidence`.
+They add `CapOrder`, `MaxEffectiveBalancesAligned` and a fork before Gloas.
+The first also adds two slots per epoch; the second states its `1 < SLOTS_PER_EPOCH` as `2 <= SLOTS_PER_EPOCH.toNat`.
+That form reads `U <= 3 * A + 2 * drift anchor (max epoch (anchorEpoch - 1))` at the anchor, with its limits stated below.
+The drift term stays explicit by decision on [#2059](https://github.com/ethereum/EthLib/issues/2059).
+"At least one third of the stake is slashable", with no drift term, is not proved.
+The mainnet partition of the weak subjectivity section finalizes conflicting checkpoints with only 22% slashable.
+These theorems assume synchrony among the honest stores, so that example does not refute them; it shows that churn bounds alone do not give one third.
+With empty runs, `AnchorAprioriEvidence` itself has no accountable key, so its drift-free form fails whenever `U > 0`.
 The fact-form core has no evidence alternative and no fork-boundary hypothesis.
+
+`Consensus/Proofs/ForkChoice/FastConfirmation/AnchorApriori.lean` reads each of the four evidence alternatives through the a priori drift of the anchor, before Gloas.
+`CrossStoreDirectSafetyEvidence.apriori`, `CrossStoreJustifiedEvidence.apriori`, `HistoricalDirectSafetyEvidence.apriori` and `HeldStateFinalityEvidence.apriori` each give `AnchorAprioriEvidence`.
+`AnchorAprioriEvidence` keeps the two runs from the anchor to states held by honest stores by the time.
+Write `U` for the unslashed active stake at the anchor and `A` for the stake of the keys that the runs make accountable.
+It states `U <= 3 * A + 2 * drift anchor (max epoch (anchorEpoch - 1))`, or hash evidence on the runs.
+Here `anchorEpoch` is the anchor state's epoch.
+`epoch` is an honest justified epoch by the time (`HonestJustifiedEpoch`), at most the horizon.
+The conversions take the epoch of the conflicting justified checkpoint, but the definition does not tie the epoch to the conflict.
+The conversions also drop the conflict between the checkpoints and keep the runs and the held states.
+The drift term stays explicit: nothing assumes it small against `U`.
+When the guard of the drift fails at an epoch, the drift is `U` and the inequality holds with no accountable key, even with empty runs.
+So the alternative is informative only when the guard holds at the later of `anchorEpoch - 1` and each honest justified epoch up to the horizon.
+Even then, it is informative only when `2 * drift < U` at that epoch.
+No theorem shows that the a priori drift grows with the epoch; one would let the epoch be the horizon itself.
+No theorem shows that the guard fails only from some epoch on; one would reduce the condition to the guard at the horizon.
+The conversions assume the run from genesis to the anchor, the anchor store, a slot shared by the anchor block and state, and a positive slot duration.
+They also assume the direct-safety parameters, `CapOrder`, `MaxEffectiveBalancesAligned`, two slots per epoch and a fork before Gloas.
+`Execution.heldJustified_epoch_le_horizon` in the same file bounds the current justified epoch of a held state by the horizon.
 
 `Execution.carrier_delivered` in the same file delivers a held block and its state; a private lemma orders the epochs for the fallback.
 Both assume synchrony, delayed block admission from time zero through the limit, nonempty epochs and at least two epochs of block-root history.
@@ -6315,6 +6411,12 @@ From Gloas it also needs the conditions of the honest block of Gloas.
 - Each pending payment of the builders plus the budget must fit in 64 bits, since the votes add their stake to it.
 - The payload vote of each slot of the gap must be below 2, and 0 when the vote is on the block of its own slot, read on the state of the proposal.
 - The completed block must have a sized body, its withdrawals must pass after the parent payload and the header, and the state after it must be sized, so that the body and that state have roots; these are assumptions.
+  `withdraws_of_ready` (`Consensus/Proofs/Transition/WithdrawalsPass.lean`) discharges the assumption on the withdrawals from conditions on the state before the block, when the parent payload carries no request, which the honest block already requires, and the registry is not empty, since it holds the proposer; without a full parent the withdrawal step does nothing.
+  The invariant of the transition gives four of the conditions and `BuilderDebtCovered` one, and the preset must meet `Preset.WithdrawalsFit`, as mainnet and minimal do.
+  With `QueuedWithdrawalsFunded`, that each queued builder withdrawal has a positive amount, `BuilderDebtCovered` also gives that each names a builder of the registry.
+  `Run.paymentFacts` (`Consensus/Proofs/Transition/PaymentFactsRun.lean`) proves `QueuedWithdrawalsFunded` and `BuilderDebtCovered` along a run from genesis, so `reachable_builderWithdrawalsInside` gives the bound on the builder index.
+  It needs a positive payment quorum, at least two slots in an epoch and at most 2^40 entries in each registry of the last state.
+  The others are assumptions with no proof of preservation yet: each registry has at most 2^40 entries, the next withdrawal index leaves room for one payload, and the queue of partial withdrawals has fewer than 2^64 entries.
 Its execution part is then not assumed to pass, since from Gloas the payload runs outside the block.
 The number of aggregates and the attesters of each meet the other Gloas conditions of the honest block by construction, and the payload votes give the index condition.
 Then the block, signed by the proposer, passes the block step of a run with the signature and state-root checks, it is an honest step, and it gives the flag to every honest member of those slots.
@@ -6607,11 +6709,11 @@ Each tail must end before Gloas, `x` at most one epoch past the finalized epoch 
 The preset must meet the parameters of `accountable_safety`, have at least two slots per epoch, order its caps and keep its largest effective balances whole numbers of increments; both presets do.
 The envelope is an upper bound, and nothing says that a run attains it.
 A key whose balance the sweep has just brought down to its effective balance, and which then misses attestations, is charged nothing while it loses at most 0.25 ether.
-The rounding increment remains for a key that falls further than the downward threshold, or whose balance at some event rises above the upward threshold.
-On mainnet the increment is then less than four times the fall, or less than the credits of the key in the window plus its balance above its effective balance at `x`.
-`lossCorrection_le_leakBudget` (`DirectSafety/LeakBudget.lean`) bounds the sum of these charges by the leak budget `leakBudget`, on a branch that `aprioriGuardAt` covers through its end, before Gloas, with two slots per epoch and one increment within the upward band of hysteresis.
-The budget is a factor, 6 on mainnet, times the slack, the window penalties, the withdrawal budget and the credit limits of the slashing events, plus the balance above the effective balance at `x` and the credits of the keys active at `x`.
-The slack, penalty and withdrawal terms read only `x` and the window; the slashing limits and the credits still read the events.
+The rounding increment remains for a key that falls further than the downward threshold, or whose running value rises above the upward threshold and then falls below its effective balance at `x`, with a cap above that balance at each withdrawal or consolidation request in between.
+On mainnet the increment is then less than four times the fall, or less than the penalties and pending partial withdrawals of the key in the window.
+`lossCorrection_le_lossBudget` (`DirectSafety/LeakBudget.lean`) bounds the sum of these charges by the loss budget `lossBudget`, on a branch that `aprioriGuardAt` covers through its end, before Gloas, with two slots per epoch and one increment within the upward band of hysteresis.
+The budget is a factor, 6 on mainnet, times the slack, the window penalties and the withdrawal budget, plus the window penalties and the withdrawal budget once more, for the keys that escape inside the downward band.
+It reads only `x` and the window.
 The premise on the withdrawal delay comes from the proof, which reads the invariant of pending consolidations, not from the bound.
 `source_safety_of_weakSubjectivityPeriod` (`DirectSafety/WeakSubjectivity.lean`) puts the envelope into the weak subjectivity margin, from Electra and before Gloas.
 `sourceDrift_le_envelope` splits the envelope into three churns `c` per epoch of its window, with `c` the balance churn at `x`, and an excess, `envelopeExcess`.
@@ -6621,13 +6723,19 @@ It holds the validators waiting for activation, the deposit balance left and the
 It also holds the non-slashing losses beyond their headroom and the credits of other sources, such as rewards.
 It adds the consolidation charge beyond the consolidation rate of each epoch, and twice the largest exit cohort.
 The excess takes that charge as an argument, as it takes the losses and the exit carry.
+No theorem bounds the consolidation charge from `x` alone, so every margin below still reads it from the events.
+A bound of the pool read at `x` would charge each source its whole balance at `x`, plus its other credits, which can be far above what the consolidations move.
+For example, take a compounding source of 2048 ether at `x` and its only consolidation.
+After `x` it drains to 32 ether through partial withdrawals, which spend the exit churn, and then consolidates.
+The pool counts its 2048 ether, while the charge is only its effective balance of 32 ether, which bounds what the consolidation moves.
+Such a bound was judged too costly for the margin, so the theorems keep the charge of the events.
 Last, it adds three times, per epoch, the envelope rate above `c`.
 When the window from `x` to one epoch past the later finalized epoch fits in the period less the withdrawal delay, the theorem gives `100 U <= 300 A + 3 SAFETY_DECAY T + 200 E`.
 Here `U` is the unslashed active stake at `x` and `A` the accountable stake.
 `T` is the total active balance of the period, and `E` the larger excess of the two runs.
 So the margin `1/3 - SAFETY_DECAY/100` holds less two thirds of the excess, and the excess is not bounded by the period.
 One part of it can be large: the losses include the inactivity leak, which no churn limits.
-`source_safety_of_weakSubjectivityPeriod_of_guard` (same file) puts the leak budget in place of the losses, under `aprioriGuardAt` at `high + 1`, the guard of the window through `high + 2`, where `high` is the later finalized epoch.
+`source_safety_of_weakSubjectivityPeriod_of_guard` (same file) puts the loss budget in place of the losses, under `aprioriGuardAt` at `high + 1`, the guard of the window through `high + 2`, where `high` is the later finalized epoch.
 The guard is one epoch longer than the events, because the last step that the events read may end in epoch `high + 2`: each run is cut after that step.
 `source_safety_of_weakSubjectivityPeriod_before_electra_of_guard` does the same before Electra.
 The envelope rate is the activation and exit churn plus the consolidation rate of the funded window, so its part above `c` is the growth of the balance churn over the window.
@@ -6645,7 +6753,7 @@ When the queues were filled at churns at most the rates of the envelope, that la
 If the stake fell before `x`, as in a leak, the caps exceed the rates, and the carry grows by the difference for each queued epoch.
 The rise is zero for a key whose effective balance does not grow after its exit is assigned; rewards of a compounding key and a pending consolidation into a key that later exits make it grow.
 No theorem bounds the rise.
-`source_safety_of_weakSubjectivityPeriod_of_settled` (same file) puts the leak budget and this bound in the excess of the margin.
+`source_safety_of_weakSubjectivityPeriod_of_settled` (same file) puts the loss budget and this bound in the excess of the margin.
 `source_safety_of_weakSubjectivityPeriod_before_electra` (`DirectSafety/WeakSubjectivity.lean`) gives the same bound from a state `x` before Electra, with the Phase 0 period.
 `sourceDrift_le_countEnvelope` splits the envelope into three churns `c` per epoch, with `c` the churn of validators at `x` times `MAX_EFFECTIVE_BALANCE`, and an excess, `countEnvelopeExcess`.
 Exits take two count churns per epoch, and activations the third.
@@ -6660,6 +6768,22 @@ There EthLib's Phase 0 period counts the churn of validators alone; with small b
 The source takes the longer of the churn and the top-up epochs (see the Phase 0 period above), so the theorem does not cover the extra epochs of the source's period.
 It also assumes that `MAX_EFFECTIVE_BALANCE` is a whole number of ether, as on both presets.
 `churn_le_of_computeWeakSubjectivityPeriod_lt_electra` (`Proofs/WeakSubjectivity.lean`) gives the arithmetic: the epochs of churn move at most a twentieth of the total.
+`source_safety_of_weakSubjectivityPeriod_gloas` (`DirectSafety/WeakSubjectivity.lean`) gives the margin from Electra at every fork before PQ, also past Gloas, where the balance replay stops.
+It reads the a priori drift `forkDrift x high` of `AccountableOrHashEvidence.aprioriFork` in place of the source envelope.
+From Gloas, its churn `c` is the weighted churn of the period, and before Gloas the balance churn.
+Its only premise specific to Gloas is a registry of at most `2^40` keys at the end of each run; unlike the Electra form, it does not ask the runs to end before Gloas.
+Both runs must end before PQ.
+It gives `100 U <= 300 A + 3 SAFETY_DECAY T + 200 E`, where `E`, `aprioriExcess`, is the a priori drift less three churns `c` per epoch of the window.
+It is `AccountableOrHashEvidence.aprioriFork` with three churns per epoch charged to the budget of the period, so the margin is whole only when the excess is zero.
+When the a priori guard fails, the excess is the unslashed stake less the churns, and the bound says nothing.
+The excess is large.
+The a priori drift charges departures twice and gains three times, each at the churns of the stake ceiling, so from Gloas at least five exit churns and five consolidation churns per epoch.
+Three weighted churns are about two exit churns, one activation churn and three consolidation churns.
+The drift also charges window penalties and rounding, which grow faster than the window.
+So, while the guard holds, the excess grows with the window.
+At 34 million ether on mainnet, an estimate outside Lean gives a linear charge of 7846 ether per epoch against 3884 for three weighted churns.
+With the penalties and the rounding of the formula, the drift reaches `3 SAFETY_DECAY / 200` of the stake after about 300 epochs, against about 1313 epochs of churn in the period.
+A sharper margin past Gloas needs the balance replay through Gloas, so that the source envelope of the events reaches it.
 
 `accountable_safety_apriori` (`DirectSafety/Apriori.lean`) replaces the observed drift by `drift x high`.
 Its definitions are in the namespace `DirectSafety.Apriori`.
@@ -6682,6 +6806,10 @@ Like the envelope, `drift` is an upper bound, and nothing says that a run attain
 `AccountableOrHashEvidence.apriori` reads direct-safety evidence from `x` up to any epoch `high` through that bound.
 So evidence measured from an anchor gets a drift computed from the anchor and `high` alone.
 It takes no guard, since the bound is trivial when the guard fails.
+It needs the epoch of `x` to be at most `high + 1`.
+`AccountableOrHashEvidence.apriori_of_any` drops that premise: it reads the drift at the later of `high` and the epoch before that of `x` (zero at epoch zero).
+That is `high` itself whenever the premise holds.
+It rests on `derivedDrift_mono`: a later horizon reads more states of a tail, so the observed drift grows with it.
 
 To check what `accountable_safety_apriori` says, read four layers in `DirectSafety/Apriori/Bound.lean`, each in terms of the next.
 
@@ -6703,6 +6831,7 @@ It asks for `H + 2 < EPOCHS_PER_SLASHINGS_VECTOR / 2`.
 It asks that the floor `T_minus`, `stakeFloorAt`, stay positive in every epoch.
 From Electra on, it asks for `2 * T_plus <= 3 * T_minus`, where `T_plus` is the ceiling `stakeCeilingAt`.
 It asks that the window not cross Electra.
+Under the guard, one effective-balance increment is at most the first ceiling, with no premise on the fork (`increment_le_ceiling_of_guard`, `DirectSafety/CeilingFloor.lean`).
 
 Fourth, when the guard holds, `drift x high` is:
 
@@ -6730,6 +6859,24 @@ Others are maxima, such as `adjacentExitStake`, `exitCohortGrowth` and `windowEd
 The per-epoch ceilings come from `stakeCeiling`, which gives `T_plus`, and `stakeFloor`, which gives `T_minus`.
 They follow the churn limits, the issuance bound `Preset.epochIssuanceBeforeAltair` and the penalty `epochPenalty` epoch by epoch.
 Each of these is a function of plain numbers, and its `At` form reads those numbers at `x`.
+
+From Gloas, the floor account of a key at a withdrawal event, `FloorTrace.event_any_fork` (`DirectSafety/Apriori/Ceiling.lean`), and the floor trace of a step, `FloorTrace.step_general_of_route` and `FloorTrace.step`, assume that the registry at the end of the step holds at most `2^40` validators.
+From Gloas the registry is a progressive list, as [EIP-7688](https://eips.ethereum.org/EIPS/eip-7688) specifies, so its type has no limit, and no rule refuses a new validator past `VALIDATOR_REGISTRY_LIMIT`.
+A validator index from `2^40` on carries the builder flag `BUILDER_INDEX_FLAG`, so the withdrawals read it as a builder.
+The premise reflects a bound that lies outside the beacon state.
+On a network whose genesis validators came from the deposit contract, as on mainnet, every validator comes from a deposit.
+The deposit contract, at the address that [EIP-6110](https://eips.ethereum.org/EIPS/eip-6110) names for mainnet, accepts at most `2^32 - 1` deposits in total, `MAX_DEPOSIT_COUNT`.
+A second deposit to a known key also takes one of these slots, so the registry stays below `2^32` validators.
+The consensus specifications rely on this limit on purpose: [consensus-specs#5402](https://github.com/ethereum/consensus-specs/pull/5402) proposed to raise `BUILDER_INDEX_FLAG` to `2^63`, and was closed unmerged on 2026-06-30, with the deposit limit keeping `2^40` out of reach.
+The model does not carry the deposit contract, so the transition alone does not prove the premise: exited validators stay in the registry, and the same ether can be withdrawn and deposited again under new keys, so enough epochs of deposits reach a registry of more than `2^40` validators.
+Without it the floor fails.
+Take a key at index `i`, with a balance below its cap and at least `MAX_PENDING_PARTIALS_PER_WITHDRAWALS_SWEEP` withdrawable queued partial withdrawals.
+Let a key at index `2^40 + k` have one queued partial withdrawal before them.
+Let builder `k` have one queued withdrawal, at most the balance of that key, that leaves it at no more than the activation balance in the payload's reading.
+The builder withdrawals must be few enough that the payload's room does not bind; on mainnet at most 7.
+The payload then skips the entry of that key and reads one more entry of `i` than the floor debit, which reads the queue with no prior withdrawal.
+The key `i` then ends below the floor, by the amount of that entry.
+A possible strengthening is to carry the bound in the state, for example as a limit on the index of each deposit request, and to derive the premise from it.
 
 ### Engine API
 
@@ -7765,7 +7912,7 @@ That chain mines its blocks before the merge with a zero mix hash and a zero non
 
 ### Beacon API
 
-The Beacon API is the HTTP interface of a consensus client, as commit `2178c84` of `ethereum/beacon-APIs` defines it.
+The Beacon API is the HTTP interface of a consensus client, as commit `3551ad7` of `ethereum/beacon-APIs` defines it.
 EthLib specifies the consensus version that its responses carry and their JSON encodings; it leaves out the transport.
 
 A response names the fork of its data by a consensus version, one name for each fork of the consensus layer.
@@ -7878,12 +8025,17 @@ The Python suite (`bindings/python/tests/consensus/test_beacon_api_state_queries
 It checks each other answer against the JSON of the whole state, on one state of the minimal preset per fork, with a distinct value in each field that a query reads.
 
 The statuses of validators and builders are in `Consensus/BeaconApi/Validators.lean`.
-`validatorStatus_holds` (`Consensus/Proofs/BeaconApi/Validators.lean`) shows that the status of a validator meets the condition that the source gives for it.
-`validatorStatus_unique` shows that it is the only status that does, when the activation, exit and withdrawable epochs of the validator do not decrease.
+`validatorStatus_holds` (`Consensus/Proofs/BeaconApi/Validators.lean`) shows that the status of a validator meets the condition that `ValidatorStatus.Holds` gives for it.
+For seven statuses that is the condition of the [schema](https://github.com/ethereum/beacon-APIs/blob/3551ad77e9fc4b3840039631ef13d5905e9eb9a3/types/api.yaml#L55-L68), and for two it is narrower, so by inspection the status also meets the condition of the schema.
+For `pending_initialized`, EthLib adds `epoch < activationEpoch`.
+For `active_ongoing`, it adds `epoch < exitEpoch`, which fails only at the epoch 2^64 - 1, since the exit epoch is the far future epoch.
+`validatorStatus_unique` shows that it is the only status whose condition in `Holds` is met, when the epochs of the validator are in order.
+The order is an activation epoch at most the exit epoch, and an exit epoch at most the withdrawable epoch.
+The conditions of the schema are not disjoint, so this uniqueness holds for `Holds` and not for the schema.
 Each order is needed: `validatorStatus_order_needed` gives a validator with its exit before its activation that meets two conditions at once.
 `validatorStatus_exit_order_needed` does the same with its withdrawable epoch before its exit.
-On a state that a run from genesis reaches, every validator meets both orders (`Run.activationExitOrder`, `Run.exitWithdrawableOrder`).
-So the status of each validator is the only one that holds (`validatorStatus_unique_of_run`, `Consensus/Proofs/BeaconApi/ValidatorsReachable.lean`).
+On a state that a run reaches from a genesis built from deposits, every validator of the state meets both orders (`Run.activationExitOrder`, `Run.exitWithdrawableOrder`).
+So for each validator of that state, at every epoch and for every balance, its status is the only one whose condition in `Holds` holds (`validatorStatus_unique_of_run`, `Consensus/Proofs/BeaconApi/ValidatorsReachable.lean`).
 The validators answer gives each entry that status (`stateValidators_status_unique_of_run`).
 `validatorStatus_active_iff` shows, with no hypothesis, that the group of the status is active exactly when the validator is active.
 `builderStatus_unique` shows that the status of a builder of the state is the only one whose condition holds.
@@ -7990,7 +8142,7 @@ The same module gives the headers, the data column sidecars and the payload enve
 The Python suite builds the store of a Gloas fork choice case with one block and its envelope.
 It checks the header and headers answers of that block and of the anchor, with each filter, against headers that it builds from the JSON of the blocks.
 It checks the envelope answer against the pinned envelope, and code 404 for the anchor and for another message.
-The [endpoint that gives a proposer its envelope](https://github.com/ethereum/beacon-APIs/blob/2178c8426a92d514d179a8c5ef7e00e948da3a50/apis/validator/execution_payload_envelope.yaml) reads the envelope that the node built for the current slot.
+The [endpoint that gives a proposer its envelope](https://github.com/ethereum/beacon-APIs/blob/3551ad77e9fc4b3840039631ef13d5905e9eb9a3/apis/validator/execution_payload_envelope.yaml) reads the envelope that the node built for the current slot.
 That cache is an input of at most one entry, since the source says the node keeps only that one.
 `cachedEnvelopeOf_ok` shows that an answer is the cached envelope, cached for the slot of the request and naming its block root.
 So a client never gets an envelope of another slot, or one committed to a block that a reorg replaced.
@@ -8019,11 +8171,12 @@ The mixes must also still hold the seed of the epoch.
 In the window a repeated index gets code 400.
 Distinct indices run the duty of each requested validator in turn, in request order, and the first index that fails ends the answer.
 The PTC of the Gloas fork epoch is computed at the fork, from balances of the epoch before, so blocks of the epoch before the fork can still change it.
-So its dependent root is the block root at the last slot before the fork epoch, and every later epoch keeps a lag of one epoch, as [`ptc.yaml`](https://github.com/ethereum/beacon-APIs/blob/2178c8426a92d514d179a8c5ef7e00e948da3a50/apis/validator/duties/ptc.yaml#L19-L27) requires (`dutiesResponse_ptc_root`).
+So its dependent root is the block root at the last slot before the fork epoch, and every later epoch keeps a lag of one epoch, as [`ptc.yaml`](https://github.com/ethereum/beacon-APIs/blob/3551ad77e9fc4b3840039631ef13d5905e9eb9a3/apis/validator/duties/ptc.yaml#L19-L27) requires (`dutiesResponse_ptc_root`).
 The upgrade to Fulu computes the proposers of the Fulu fork epoch in the same way, after the epoch processing of the epoch before.
 So up to the Fulu fork epoch, the second proposer answer gives the block root at the last slot before the epoch (`dutiesResponse_proposerV2_of_le_fulu`).
 After it, the root keeps a lag of one epoch (`dutiesResponse_proposerV2_of_fulu_lt`).
-The pinned [`proposer.v2.yaml`](https://github.com/ethereum/beacon-APIs/blob/2178c8426a92d514d179a8c5ef7e00e948da3a50/apis/validator/duties/proposer.v2.yaml) asks for the lag of one at every epoch, which is wrong at the fork epoch; [beacon-APIs#687](https://github.com/ethereum/beacon-APIs/pull/687) proposes the fix.
+The pinned [`proposer.v2.yaml`](https://github.com/ethereum/beacon-APIs/blob/3551ad77e9fc4b3840039631ef13d5905e9eb9a3/apis/validator/duties/proposer.v2.yaml) asks for the lag of one at every epoch, which is wrong at the fork epoch.
+The endpoint came after the Fulu fork, and [beacon-APIs#687](https://github.com/ethereum/beacon-APIs/pull/687), which defined that epoch, was closed unmerged.
 `proposerDuties_beaconProposer` shows that in the current epoch each proposer duty names the proposer of the state advanced to its slot.
 `proposerDuties_current_slot` shows the same at the slot of the state itself.
 `syncDuties_seats` shows that each seat of a sync duty holds the key of the validator, in the committee of the period, and that a duty has a seat.
@@ -8411,6 +8564,25 @@ The files `finality_update.yaml` and `optimistic_update.yaml` of that release li
 `finalityUpdateResponse_eq_error_iff` and `optimisticUpdateResponse_eq_error_iff` show that each latest update answer refuses exactly when the node knows no update of its kind.
 Its error is then the one with code 404, so a known update never gets code 500.
 Both apply `versioned_eq_error_iff` (`Consensus/Proofs/BeaconApi/Responses.lean`) with `toApiJson_total` (`Consensus/Proofs/BeaconApi/Encoding.lean`), and assume a preset with a nonempty logs bloom and sync committee.
+The event stream sends a light client finality or optimistic update when "the node's latest known" one "has been updated".
+`finalityUpdateEvent` and `optimisticUpdateEvent` take the latest update that the node knows before and after a change, each of its own fork.
+An event comes when the update of its kind that the latest update gives changes, or appears; it carries the answer of the endpoint of that kind.
+`finalityUpdateEvent_eq_none_iff` and `optimisticUpdateEvent_eq_none_iff` state when no event comes.
+`finalityUpdateEvent_spec` and `optimisticUpdateEvent_spec` show that an event carries the update of the latest update, with the version of its fork.
+`finalityUpdateEvent_version` and `optimisticUpdateEvent_version` show that this is the fork of the epoch of its attested header, when the update passes the check of its fork.
+`finalityUpdateEvent_ne_error` and `optimisticUpdateEvent_ne_error` show that the events never fail, on a preset with a nonempty logs bloom and sync committee.
+The source leaves these points open, decided here:
+
+- The source gives the version of these events only by example; EthLib reads it as the fork of the update, as the endpoints do.
+- Any change of the update of its kind gives an event, as "has been updated" reads.
+  So a finality event comes for a new attested header with the same finalized header, and an optimistic event for a new signature slot with the same attested header.
+  EthLib does not narrow the events to a new finalized or attested header.
+- The events compare updates, not their order: a move to an older latest update gives an event too.
+- An update of the same content at a new fork is a new update, so it gives an event; updates that pass the check of their fork have the fork of their attested header, so this needs a new header.
+- At Heze, which has no consensus version, the event has no version, as the endpoints do.
+- A node that no longer knows a latest update sends no event.
+- The latest update is an input, as for the endpoints: the source names the latest update that the node knows, not how the node chooses it.
+
 The JSON answer for a range of updates writes each update with the same writer.
 `updatesJson_exists_ok` shows that it never fails, so it never gets code 500, under the same assumption on the preset.
 The Python suite (`bindings/python/tests/consensus/test_beacon_api_light_client.py`) reads the pinned data collection cases of the light client.
@@ -8455,8 +8627,8 @@ Both assume that the balance covers the participant reward once per seat of the 
 The Python suite (`bindings/python/tests/consensus/test_beacon_api_sync_rewards.py`) checks each reward against the balances of the pinned sync aggregate vectors, the proposer with its share.
 It checks the selection of named members once each, by index or key, and code 400 for an invalid identifier and for a state before Altair.
 
-The [response types](https://github.com/ethereum/beacon-APIs/blob/2178c8426a92d514d179a8c5ef7e00e948da3a50/types/rewards.yaml) give each signed amount of the attestation and sync committee rewards the type `Int64`.
-The [schema of `Int64`](https://github.com/ethereum/beacon-APIs/blob/2178c8426a92d514d179a8c5ef7e00e948da3a50/types/primitive.yaml) is a decimal string with no stated range, and EthLib reads its name as the signed 64-bit range, from `-2^63` to `2^63 - 1`.
+The [response types](https://github.com/ethereum/beacon-APIs/blob/3551ad77e9fc4b3840039631ef13d5905e9eb9a3/types/rewards.yaml) give each signed amount of the attestation and sync committee rewards the type `Int64`.
+The [schema of `Int64`](https://github.com/ethereum/beacon-APIs/blob/3551ad77e9fc4b3840039631ef13d5905e9eb9a3/types/primitive.yaml) is a decimal string with no stated range, and EthLib reads its name as the signed 64-bit range, from `-2^63` to `2^63 - 1`.
 EthLib computes these amounts as unbounded integers.
 Before Altair, the reward of a matched vote can fall outside that range.
 Rather than a 64-bit signed field, which would wrap or need a check at each part, the response checks every amount once, before it writes the answer.
@@ -8561,8 +8733,15 @@ The topics and the messages of the event stream are in `Consensus/BeaconApi/Even
 The events of the fork choice are in `Consensus/BeaconApi/ChainEvents.lean` (#2091).
 `chainEvents` compares two stores: a head event comes when the head block changes, or when it stays and its payload moves from empty to full; a reorganization comes when the old head block is not an ancestor of the new head; a finalized event comes when the finalized checkpoint changes.
 `chainEvents_head_iff` and `chainEvents_reorg_iff` (`Consensus/Proofs/BeaconApi/ChainEvents.lean`) show when a head event and a reorganization come.
-`chainEvents_head` shows that a head event names the head of the later store, and `chainEvents_dependent_roots_duties` that its two dependent roots are those of the attester duties of its epoch and of the next one, read from the head state; the second needs the next epoch to fit in 64 bits.
+`chainEvents_head` shows that a head event names the head of the later store and the fork of the epoch of its block, and `chainEvents_dependent_roots_duties` that its two dependent roots are those of the attester duties of its epoch and of the next one, read from the head state; the second needs the next epoch to fit in 64 bits.
 `computeEpochAtSlot_succ_lt` shows that it does for every slot when an epoch has at least two slots.
+The payload status and the version of a head event follow the fork of the head block, not that of the store, whose clock may be past it.
+The payload status is the one that the debug view gives the head node.
+`headEvent_fork` shows that a head event takes the fork of the epoch of its head block.
+`headEvent_full_before_gloas` shows that a head block before Gloas reads `full`, and `headEvent_fulu_head` that a Fulu head block reads `full` with the version `fulu`, also in a Gloas store.
+The source does not name the version of a head event; EthLib reads it as the fork of the head block.
+In a Gloas store, the nodes of a head block before Gloas can still move from empty to full.
+EthLib then sends a second head event that reads `full` again; the source neither asks for it nor forbids it.
 `chainEvents_ptc_root_at_fork` shows that, for a head in the Gloas fork epoch, the PTC duties of that epoch carry the next-epoch root of the head event, as the source says.
 `chainEvents_finalized_iff` shows that a finalized event comes exactly when the finalized checkpoint changes, and `chainEvents_finalized` that it names the block and the epoch of the new checkpoint.
 `chainEvents_finalized_epoch` shows that the epoch of a finalized event is above the finalized epoch of the earlier store, when the finalized checkpoint advances from one store to the other.
@@ -8595,10 +8774,15 @@ The event writes each name in snake case and each integer as decimal text, where
 `payloadAttributesEvent_prepareExecutionPayloadGloas` shows the same from Gloas, for the event of the state that the attributes read: it names the parent on which the proposer builds, the safe and finalized blocks given, the parent root of the attributes, and their slot number, which gives their timestamp.
 Until Gloas, the number of the parent execution block is that of the latest payload header of the state.
 Before the merge the parent is a block of proof of work, which the state does not describe, so the caller gives its number.
+The event of a head first advances the state of the head to the slot of the proposal, with the upgrades on the way.
+It fails when the fork reached is not the fork of the event, or is no consensus fork.
+It is then the event of the proposer on that state, with the attributes of the forkchoice update of the proposer.
+`payloadAttributesEventOfHead_withdrawals_of_last` shows that, from Capella to Fulu, on a head at the last slot of an epoch, the withdrawals of the event are those that the state expects after the epoch transition.
+`payloadAttributesEventOfHeadGloas_withdrawals` shows that from Gloas they are those expected after the payload of the parent on the full parent, and those that the state records on the empty parent.
 The event covers Bellatrix to Gloas (the forks before Heze), and these gaps remain:
 
 - From Heze, the pinned Beacon API names no consensus version, so the event is not defined there.
-- The parent root is the root of the latest block header of the state, which is right only for a state at the slot of the proposal, after its empty slots; the event takes that state as given.
+- At the first slot of Gloas the head block is of Fulu, and the guide of the Gloas proposer gives no rule for its parent payload, so the event follows the Gloas rule as written there.
 - How often the event is sent may depend on the node, so only its content is specified.
 
 The Python suite (`bindings/python/tests/consensus/test_beacon_api_chain_events.py`) compares the events between two checks of the head in five pinned fork choice cases, from Capella to Gloas, with the events that the checks call for.
@@ -8607,6 +8791,7 @@ It works out the dependent roots, the reorganization depth and the state roots f
 It also checks the event of each run of the fast confirmation rule in three pinned cases against the confirmed root and the clock of the checks, also when the clock moves on after the run.
 The Python suite (`bindings/python/tests/engine/test_payload_attributes_event.py`) checks the event of the payload attributes from Bellatrix to Fulu, before and after the merge, and at Gloas on the full and the empty parent of a pinned fork choice case.
 It compares each event with the forkchoice update of the same proposer, spelled again in Python with snake case keys and decimal integers, and with the proposer and the parent root that the state gives.
+It gives the state of the proposal slot, so it does not run the advance from the head.
 The light client events and the event of an available payload depend on what the node has received, and are not defined here.
 
 The events of received objects are in `Consensus/BeaconApi/ObjectEvents.lean` (#2090).
@@ -8641,14 +8826,35 @@ The execution layer of the export accepts every payload, so no event there is op
 The `attestation` example is checked without its committee bits, before Electra.
 
 The debug answers show the tree of the fork choice and its leaves (`Consensus/BeaconApi/Debug.lean`).
-`mem_treeNodes` (`Consensus/Proofs/BeaconApi/Debug.lean`) shows that the listed nodes are exactly the nodes of the tree, and `nodeViews_nodes` shows that the views follow that list, by root and status as the API names them: one per block before Gloas, and from Gloas the pending and empty nodes of each block, with the full node once its payload is verified.
+`mem_treeNodes` (`Consensus/Proofs/BeaconApi/Debug.lean`) shows that the listed nodes are exactly the nodes of the tree.
+The view decides each node by the fork of its block, which is the fork of the epoch of its slot.
+The fork of the store does not decide it, since the clock of the store may be past that fork.
+The API shows every node of a block from Gloas, and only the pending node of a block before Gloas, which it calls full; `mem_viewNodes` states it.
+`nodeViews_nodes` shows that the views follow those nodes, by root and by status as the API names them.
+`nodeViews_block` gives the statuses of the views of one block.
+`nodeViews_preGloas_block` shows that a block before Gloas has exactly one view, and that it is full, in a store of any fork, as the source says.
+`nodeViews_gloas_block` shows that a block from Gloas, in a store from Gloas, has its pending and empty views, and its full view once its payload is verified.
 `treeParent_eq_some_iff` shows that a node of the tree names another as its parent exactly when that node is in the tree and the store gives the first as one of its children.
-`nodeView_parent` shows that a view reports that parent, by root and by status.
-`nodeViews_preGloas_full` shows that before Gloas the views are one per block, and that each has the status full, as the source says.
-`chainHeads_head` shows that when some leaf below the justified block is viable, the block of the head is among the chain heads.
-`mem_chainHeads_iff` describes the list exactly: a root is listed exactly when one of its nodes is a leaf of the tree, and `chainHeads_nodup` that each root is listed once.
-`nodeView_ptcCounts` shows that the three counts of the payload committee in a view are those of its block, so every node of one block has the same counts.
-`ptcCounts_le` bounds each count by the size of the committee, and puts the votes for on time among the recorded votes; `ptcCounts_preGloas` gives zero before Gloas.
+`nodeView_parentStatus` shows that a view reports the status of its parent as the API names it.
+`viewParentStatus_preGloas` shows that a parent block before Gloas is its single full node.
+`viewParentStatus_gloas` shows that from Gloas the status is that of the parent node in the tree, or null when the tree lacks it.
+`nodeView_parentRoot` shows that a shown view gives the root of the block of its parent node.
+`nodeViews_preGloas_full` shows that in a store before Gloas the views are one per block, and that each has the status full.
+The counts of the payload committee, the execution block hash and the validity of a view also follow the fork of its block.
+`nodeView_execution` shows that the block hash and the validity of a view read the status that the API names.
+So the full view of a block before Gloas ends at the payload of the block.
+The heads endpoint reads the optimistic flag of a head at that status too.
+In a store from Gloas, EthLib reads that payload hash from the bid of the block, since the store holds every block in the Gloas form.
+The heads endpoint lists the leaves of the tree that the view shows.
+A node of a block from Gloas is a leaf when it has no child in the tree; the single node of a block before Gloas is a leaf when no block builds on that block.
+`mem_chainHeads_iff` describes the list exactly: a root is listed exactly when one of its shown nodes is such a leaf, and `chainHeads_nodup` that each root is listed once.
+`chainHeads_preGloas_parent` shows that a block before Gloas that another block builds on is no chain head, in a store of any fork.
+`chainHeads_head` shows that when some leaf below the justified block is viable, the block of the head is among the chain heads, in a store before Gloas, for a head block from Gloas, or for a head block that no block builds on.
+At the Gloas fork, a block of Gloas can build on the full node of a block before Gloas, which the tree of the store never holds.
+The head of the store can then be the empty node of that earlier block, while the view shows the later block as its child; that block is then the chain head instead.
+`nodeView_ptcCounts` shows that the three counts of the payload committee in a view are those of its block, zero for a block before Gloas, so every node of one block has the same counts.
+`ptcCounts_le` bounds each count by the size of the committee, and puts the votes for on time among the recorded votes.
+`ptcCounts_preGloas` gives zero in a store before Gloas, and `ptcCounts_preGloas_block` for a block before Gloas in a store of any fork.
 `forkChoiceResponse_exists_ok` (`Consensus/Proofs/BeaconApi/DebugReachable.lean`) shows that before Gloas the fork choice answer never gets code 500 on a store that the handlers build with a forward clock.
 It takes the hypotheses of `getHead_exists` except the viable nodes.
 They are the state of the justified checkpoint, the bounds on its stake and on the boost, an epoch of at least one slot, and the two facts on the anchor block and the blocks of the store.
@@ -8661,6 +8867,7 @@ By their definitions, the weights of the head computation then fail, and so does
 The source has the same gap, reported as [consensus-specs#5865](https://github.com/ethereum/consensus-specs/issues/5865); EthLib keeps the reading of the source until it is settled.
 The Python suite (`bindings/python/tests/consensus/test_beacon_api_debug.py`) builds the stores of pinned fork choice cases of Capella, Deneb and Gloas.
 It checks the blocks, slots and parent roots against the bytes of the cases, the checkpoints, the full nodes and the committee counts against their steps and checks, the heads before Gloas against the blocks without children, and the validity of an optimistic block.
+It also replays a Gloas case with the Gloas fork one epoch later, and checks that each of its blocks then has a single full view.
 It checks that the weights before Gloas lead from the justified block to the head of the case.
 
 The syncing answer reads the head of the fork choice and the clock of the store (`Consensus/BeaconApi/Syncing.lean`).
@@ -8669,7 +8876,7 @@ The head slot is the slot of the head block, and the distance runs from it to th
 The optimistic flag is that of the head node, with its payload status from Gloas, and the two other flags are those that the caller gives.
 `toNat_syncDistance` states the distance as the current slot minus the head slot, and `syncDistance_eq_zero_iff` that it is 0 exactly when the head is at or past the current slot.
 `syncingStatus_of_getHead_error`, `syncingStatus_of_unknown_head` and `syncingStatus_of_getCurrentSlot_error` show that the answer fails with code 500 in each of the three other cases, and `syncingResponse_eq` that the response holds the data alone and fails as the data does.
-The pinned [`syncing.yaml`](https://github.com/ethereum/beacon-APIs/blob/2178c8426a92d514d179a8c5ef7e00e948da3a50/apis/node/syncing.yaml#L22-L36) leaves four points open, and EthLib reads them as follows.
+The pinned [`syncing.yaml`](https://github.com/ethereum/beacon-APIs/blob/3551ad77e9fc4b3840039631ef13d5905e9eb9a3/apis/node/syncing.yaml#L22-L36) leaves four points open, and EthLib reads them as follows.
 - The head slot is "the head slot node is trying to reach", and the distance is the number of slots that the node needs to process to reach the head.
   EthLib reads the head slot as the slot of the head block that the node has reached, and the distance as the current slot minus that slot.
   So both fields come from the store, and the distance is 0 exactly when the head block is at the current slot or past it.
@@ -8715,14 +8922,14 @@ A slot filter matches the slot of its data, and a committee filter one of the co
 `mem_selectPoolPayloadAttestations` shows the same for the payload attestations answer and its slot filter.
 `selectPoolAttestations_sublist` and `selectPoolPayloadAttestations_sublist` show that both answers keep the order of the pool, and `selectPoolAttestations_none` and `selectPoolPayloadAttestations_none` that with no filter they list the whole pool.
 `poolAttestationsResponse_eq` and `poolPayloadAttestationsResponse_of_gloas` state each response as the version of the fork and the JSON of the listed objects, and `poolPayloadAttestationsResponse_of_lt` gives code 400 before Gloas.
-The pinned [`attestations.v2.yaml`](https://github.com/ethereum/beacon-APIs/blob/2178c8426a92d514d179a8c5ef7e00e948da3a50/apis/beacon/pool/attestations.v2.yaml#L5-L15) names the two filters but does not define them, and EthLib reads them as follows.
+The pinned [`attestations.v2.yaml`](https://github.com/ethereum/beacon-APIs/blob/3551ad77e9fc4b3840039631ef13d5905e9eb9a3/apis/beacon/pool/attestations.v2.yaml#L5-L15) names the two filters but does not define them, and EthLib reads them as follows.
 - The slot filter keeps the attestations whose data has that slot.
 - Before Electra, the committee filter keeps the attestations whose data has that index.
 - From Electra, the index of the data is 0, and from Gloas it signals the payload, so it names no committee.
   The committee filter then keeps the attestations whose committee bits include the index.
   An aggregate that names several committees matches each of them.
 - With both filters, an attestation must match both.
-The pinned [`payload_attestations.yaml`](https://github.com/ethereum/beacon-APIs/blob/2178c8426a92d514d179a8c5ef7e00e948da3a50/apis/beacon/pool/payload_attestations.yaml#L1-L47) names only the version `gloas` and no error for an earlier fork, so EthLib gives code 400 before Gloas.
+The pinned [`payload_attestations.yaml`](https://github.com/ethereum/beacon-APIs/blob/3551ad77e9fc4b3840039631ef13d5905e9eb9a3/apis/beacon/pool/payload_attestations.yaml#L1-L47) names only the version `gloas` and no error for an earlier fork, so EthLib gives code 400 before Gloas.
 Its SSZ body is not modelled.
 The endpoints of attester slashings, proposer slashings, voluntary exits and credential changes take no filter, so their answers list the whole pool, in its order; only the attester slashings answer names a version.
 The source names no version from Hegota yet, so from Hegota the versioned answers have none, as the other versioned answers of EthLib do.
@@ -8822,8 +9029,10 @@ Points that remain open:
   No theorem yet ties the states that a store keeps, from any anchor, to such a chain, so the answers of the API are not covered.
 - The source puts the `Eth-Consensus-Version` header on the SSZ answers too; the SSZ export gives the bytes only, and the version is the one of the JSON answer.
 - The source fixes the proposer lookahead at 64 items, the mainnet value; EthLib follows the preset, as the SSZ type of the source does, so the minimal preset gives 16.
-- The schema describes the nine validator statuses in words only.
-  EthLib takes their conditions from the validator status document that the schema links, which is not a pinned file.
+- The schema gives the condition of each of the nine validator statuses, and its conditions are not disjoint.
+  Take a validator whose eligibility epoch is the far future epoch, with no exit, at an epoch at or after its activation epoch.
+  It meets both `pending_initialized` and `active_ongoing`.
+  EthLib narrows two of the conditions in `ValidatorStatus.Holds`, and `validatorStatus_unique` and `validatorStatus_unique_of_run` hold for its conditions, not for those of the schema.
 - The source asks for updates "in consecutive order (by period)", which may mean increasing periods or periods with no gap.
   EthLib reads it as periods with no gap, in `IsUpdatesAnswer` and in `isValidLightClientUpdatesByRangeResponse` (`Consensus/ReqResp/Validity.lean`).
   The [sync protocol](https://github.com/ethereum/consensus-specs/blob/aa16bb4c156184e9548a997d53efaf2a228a6304/specs/altair/light-client/sync-protocol.md#validate_light_client_update) rejects an update whose signature period is more than one period after the period of the finalized header of the store.
@@ -9881,10 +10090,18 @@ The registry of the builders has no limit in the specification, so for it the bo
 No theorem proves either bound along a chain.
 The chain must stay inside one fork, from Gloas on, so a chain across the upgrade to Heze is not covered.
 A run of payment steps relates two states of one fork, and carrying open payments through that upgrade needs a run across forks.
-The four facts that the runs assume do hold through that upgrade, by `PaymentFacts.upgradeToHeze`.
+The five facts that the runs assume do hold through that upgrade, by `PaymentFacts.upgradeToHeze`.
 The "at least once" half is stated for a chain split at the epoch step, which fixes the step that pays.
 The quorum is read on the state that the epoch transition reaches before its step of the payments.
 A bid whose payment a slashing cancels may still be paid by the late path of the bid, and then the run releases it once.
+
+The same facts bound the builder index of each queued withdrawal.
+A step queues only the withdrawal of an open payment, which has a positive amount, so each queued withdrawal of the builders has one (`QueuedWithdrawalsFunded`, the fifth fact of `PaymentFacts`).
+The balance of its builder covers that amount, and an index past the registry has no balance.
+So the withdrawal names a builder of the registry (`PaymentFacts.builderWithdrawalsInside`).
+Unlike the runs of payment steps, the facts themselves cross forks: `ForkedPaymentFacts.chainStep` (`Consensus/Proofs/Transition/PaymentFactsRun.lean`) carries them across one step of a chain, with the upgrades to Gloas and to Heze.
+`Run.paymentFacts` gives them for the last state of a run from genesis, and `reachable_builderWithdrawalsInside` states the bound on the index there.
+These theorems take the same positive quorum and at least two slots in an epoch, and at most 2^40 entries in each registry of the last state.
 
 `processSlotsAcross_exists_ok_of_run` (`Proofs/Transition/Totality/Run.lean`) puts these steps together: from a bounded state, every slot advance within a horizon succeeds.
 The advance applies no block, so the theorem covers a run of empty slots, with the upgrades on the way.

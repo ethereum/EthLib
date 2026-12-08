@@ -151,6 +151,193 @@ Not yet released.
   `computeDepositPubkey_prefixed` recovers an XMSS key after that prefix.
   `computeDepositPubkey_legacy` gives the derived key for any other prefix.
 
+- In Lean, the event route of the drift and accountable safety with the source envelope hold at every fork, also past Gloas, with the flagged envelope (part of [#5627](https://github.com/ethereum/EthLib/issues/5627)).
+  `derivedDrift_le_sourcesWith` (new, `Consensus/Proofs/DirectSafety/IntervalBounds.lean`) bounds the drift of a run by `sourceDriftWith gloas`, and `source_safetyWith` (new, `SourceSafety.lean`) reads both runs' envelopes there; the flag must be set from Gloas on, and a run from before Electra into Gloas assumes `GloasChurnOrder`. With the flag, each churn of the envelope is the larger of its Electra and Gloas envelopes, and the pending deposits are charged at `Apriori.activationChurnFor`, which bounds the activation churn of EIP-8061. `derivedDrift_le_sources` and `source_safety` are their wrappers with the flag off.
+  `Run.deposit_credit_le_funding_any_fork` (new) drops the premise that the run ends before Gloas; `Run.deposit_credit_le_funding` is its wrapper, with that premise renamed `_early`. `blockBalanceReplay_no_consolidations`, `gloasBlockBalanceReplay_no_consolidations` and `Step.block_balanceEvents_no_consolidations` (new, `IntervalFunding.lean`) state that a block records no consolidation event.
+
+- In Lean, the loss side of the event route of the drift holds at every fork, also past Gloas, a second step toward the source envelope past Gloas (part of [#5627](https://github.com/ethereum/EthLib/issues/5627)).
+  `departure_charges_le_funded_windowWith` (new, `Consensus/Proofs/DirectSafety/IntervalBounds.lean`) bounds the departure charges of a run by the flagged exit window; with the flag off it is `departure_charges_le_funded_window`, and a run that crosses from before Electra into Gloas assumes `GloasChurnOrder`.
+  `effectiveFall_le_keyLoss_any_fork`, `Run.consolidation_credits_le_pool_any_fork` and `Run.consolidation_credits_eq_debits_any_fork` (new, `IntervalBounds.lean` and `ConsolidationPool.lean`) drop the premise that the run ends before Gloas; the old theorems are their wrappers, with that premise renamed `_early`.
+
+- In Lean, the source envelope of the drift has a flagged form whose churns hold at every fork from Electra, also past Gloas, a first step of the event route through Gloas (part of [#5627](https://github.com/ethereum/EthLib/issues/5627)).
+  `sourceDriftWith`, `exitWindowWith`, `activationWindowWith`, `depositChurnWindowWith`, `activeStakeWindowWith`, `depositWindowWith`, `exitRateWith`, `exitChurnRateWith`, `activationRateWith` and `consolidationRateWith` (new, `Consensus/Proofs/DirectSafety/SourceWindows.lean` and `IntervalBounds.lean`) take a flag; with it each churn is the larger of its Electra and Gloas envelopes (a window that starts before Electra charges the exit cap envelope `Apriori.exitCapFor`), and deposits read the activation churn of EIP-8061. Each has a `_false` bridge to the unflagged definition, which is unchanged; `activeStakeWindowWith_le_append` and `consolidationRateWith_mono` (new) give their monotonicity.
+  `Apriori.activationChurnFor` (with `_false`, `_mono`, `_le_exitChurnFor`, `_false_le`), `depositChurnLimit_le_activationChurnFor` and `depositChurn_le_activationChurnFor_of_stages` (new, `GloasChurn.lean`) bound the deposit churn by the activation envelope; `funding_window_of_stepsWith` (new) bounds the active stake by the flagged window, and `funding_window_of_steps` moves to `SourceWindows.lean` with its statement unchanged.
+  `Apriori.epoch_credits_data_of_altair` (new, `Apriori/Credits.lean`) states the epoch credit bounds of `epoch_credits_data` from Altair.
+
+- In Lean, two conflicting finalized checkpoints keep the margin of the weak subjectivity period from Electra at every fork, also past Gloas, less two thirds of an a priori excess (for [#1451](https://github.com/ethereum/EthLib/issues/1451)).
+  `source_safety_of_weakSubjectivityPeriod_gloas` (new, `Consensus/Proofs/DirectSafety/WeakSubjectivity.lean`) reads the a priori drift `forkDrift`, with the weighted churn of the period from Gloas and the balance churn before it; past Gloas it asks for at most `2^40` keys at the end of each run.
+  `aprioriExcess` (new) is that drift less three churns per epoch of the window; while the guard holds it grows with the window, since the drift charges at least five exit churns and five consolidation churns per epoch, plus penalties and rounding.
+
+- In Lean, plausible liveness of the beacon chain holds from Altair at every fork, past Gloas (part of [#5627](https://github.com/ethereum/EthLib/issues/5627)).
+  `ForkContinuationConditions` (new, `Consensus/Proofs/PlausibleLiveness.lean`) are the conditions of the continuation without the premise that the state is before Gloas; from Gloas they ask that the registry has at most `2^40` keys. `ContinuationConditions.toFork` (new) turns the old conditions into them.
+  `plausible_liveness_beaconWith` (new) takes the Gloas flag: the guard `aprioriGuardAtWith` and the margin `stakeMarginWith` read it, with the flag off every state of the continuation through `e + 2` must be before Gloas, and with it on the preset keeps the block roots of two epochs (`2 * SLOTS_PER_EPOCH ≤ SLOTS_PER_HISTORICAL_ROOT`).
+  `plausible_liveness_beacon_fork` (new) takes the flag that the window sets, with the guard `forkGuardAt` and the margin `forkStakeMargin`, so it asks for no premise on the fork of the window; when the window reaches Gloas, the preset must keep the block roots of two epochs.
+  `plausible_liveness_beacon` keeps its statement and follows from `plausible_liveness_beaconWith` with the flag off.
+
+- In Lean, a window of empty slots through two epochs that stays before Gloas does not reach Gloas (part of [#5627](https://github.com/ethereum/EthLib/issues/5627)).
+  `reachesGloas_eq_false_of_slots` (new, `Consensus/Proofs/LivenessGloasReach.lean`) states that `reachesGloas config x (e + 1)` is false, for the epoch `e` of `x`, when the forks start in order, `x` is at the fork of its epoch with its latest block header at its slot or before, and every state that empty slots reach from `x` through epoch `e + 2` is before Gloas with a slot step that succeeds.
+  `reachesGloas_eq_false_of_genesis` (new) states the same for a state reached from a genesis state, when Altair does not start at epoch zero.
+
+- In Lean, the honest stake keeps two thirds through a window at every fork, past Gloas (part of [#5627](https://github.com/ethereum/EthLib/issues/5627)).
+  `stakeMarginWith` (new, `Consensus/Proofs/StakeMovement.lean`) is twice the a priori drift with the Gloas flag plus twice the slashed headroom, and `forkStakeMargin` (new) takes the flag that the window sets; `stakeMargin` is the margin with the flag off (`stakeMargin_eq_stakeMarginWith_false`, new).
+  `quorum_of_stakeMarginWith`, `quorum_without_slot_of_stakeMarginWith` (new, `Consensus/Proofs/SlotCommitteeStake.lean`) and `exists_counted_quorumWith` (new, `Consensus/Proofs/PlausibleLivenessSteps.lean`) state `quorum_of_stakeMargin`, `quorum_without_slot_of_stakeMargin` and `exists_counted_quorum` with the flag; with the flag off the state must be before Gloas, and from Gloas its registry must have at most `2^40` keys.
+  `quorum_of_forkStakeMargin`, `quorum_without_slot_of_forkStakeMargin` and `exists_counted_quorum_fork` (new) take the guard `forkGuardAt` and the margin `forkStakeMargin`, so they ask for no fork, only that registry room.
+  `activeStake_le_add_referenceGain_any_fork` (new) states `activeStake_le_add_referenceGain` without its fork premise, which it never needed.
+  Each previous name keeps its statement and follows from its new form.
+
+- In Lean, before Electra the departure charges of a run number at most the count churn of a window (for [#2056](https://github.com/ethereum/EthLib/issues/2056)).
+  `pre_electra_charges_count_le_window` (new, `Consensus/Proofs/Transition/DepartureQueue/PreElectra.lean`) bounds the charges whose exit epoch is at most `high` by the epochs of the window times the larger of one and the count churn of `bound` keys; `pre_electra_charges_le_window` now reads its amount bound from the same count.
+
+- In Lean, the a priori drift bound holds at every fork, past Gloas (part of [#5627](https://github.com/ethereum/EthLib/issues/5627)).
+  `stateDrift_le_driftWith`, `derivedDrift_le_driftWith` and `AccountableOrHashEvidence.aprioriWith` (new, `Consensus/Proofs/DirectSafety/AprioriFork.lean`) state `stateDrift_le_drift`, `derivedDrift_le_drift` and `AccountableOrHashEvidence.apriori` with the Gloas flag `gloas`: each end before Gloas when the flag is off, and from Gloas at most `2^40` keys at each end; the drift and the guard are read with the flag.
+  `stateDrift_le_forkDrift`, `derivedDrift_le_forkDrift` and `AccountableOrHashEvidence.aprioriFork` (new) take the flag that the window sets, so they ask for no fork at all, only that registry room: the drifts are at most `forkDrift x high` under `forkGuardAt config x high`.
+
+- In Lean, the drift of a branch from genesis is at most the a priori drift with the Gloas flag, on a supported branch with that flag, so also past Gloas (part of [#5627](https://github.com/ethereum/EthLib/issues/5627)).
+  `StateProducerWith` (new, `Consensus/Proofs/DirectSafety/Apriori/Contracts/Producers.lean`) states that on `SupportedWith gloas` the drift `stateDrift x y` is at most `driftWith gloas x high`, and `stateProducer_provedWith` (new, `Apriori/BlockFold.lean`) proves it for either flag; `gainWithoutPreviousOnly_le_gainBudgetWith` (new) bounds the gain by the flagged gain budget.
+  `aprioriGuardAtWith_iff_false_of_pre`, `driftWith_eq_false_of_pre` and `gainBudgetWith_eq_false_of_pre` (new, `Apriori/PreElectraFlag.lean`) state that before Electra the guard, the drift and the gain budget do not depend on the flag, and `SupportedWith.toFalse_of_pre` (new, `Apriori/Assembly.lean`) turns a supported branch from before Electra into one with the flag off.
+  `CommonLedgerWith`, `DerivedProducerWith`, `SelectedReleaseProducerWith` (new, `Apriori/Contracts/Producers.lean`), `SelectedInputsWith` (new, `Apriori/Assembly.lean`), `CumulativeFundingWith` and `SelectedCapacityWith` (new, `Apriori/Ownership.lean`) are the contracts on `SupportedWith gloas`; `StateProducerWith.toStateProducer`, `CommonLedgerWith.toCommonLedger`, `SelectedInputsWith.toSelectedInputs` and `SelectedReleaseProducerWith.toSelectedReleaseProducer` give the old contracts at `gloas = false`, and `SelectedInputs.toWith` and `SelectedReleaseProducer.toWith` the converse.
+  `commonLedger_provedWith`, `stateProducer_of_ledgerWith`, `gainWithoutPreviousOnly_le_gainBudgetWith_of`, `gainWithoutPreviousOnly_le_gainBudgetWith_of_block`, `stateProducer_of_blockWith`, `depositExits_provedWith`, `oldBoundary_leWith`, `selected_call_commonLedgerWith`, `derivedProducer_of_stateWith`, `selected_capacityWith`, `cumulativeFunding_boundWith`, `total_le_of_read`, `RoundLedgerWith.sourceFalling_of_firstDown`, `ReservedReplay.fresh_source_round_boundWith` and `ReservedReplay.release_roundingWith` (new) are its steps.
+  `recent_inactive_same_epoch_any_fork` (new, `DirectSafety/Cohorts.lean`), `run_queue_provenance_any_fork` (new, `Apriori/Reserved/Epoch.lean`), `consolidationSite_epoch_total_any_fork` (new, `Transition/DepartureQueue/Sites.lean`) and `endpointDemand_of_reserveCut_any_fork` (new) drop the premise that the branch ends before Gloas, and `mem_boundary_iff_of_indexable` (new, `DirectSafety/ChurnBounds.lean`) takes a registry with 64-bit positions in its place.
+  `depositStages_total_eq` (new, `DirectSafety/IntervalFunding.lean`) states that the deposit stages of an epoch keep the total active balance, and `depositChurn_le_exitChurnFor_of_stages` (new, `DirectSafety/GloasChurn.lean`) bounds the deposit churn by the exit churn with the flag.
+  The contracts, `stateProducer_provedWith` and their steps are in the namespace `DirectSafety.Apriori.Internal`; the public theorems of `DirectSafety/Apriori.lean` are unchanged.
+  Each previous name keeps its statement and follows from its new form.
+
+- In Lean, the Beacon API events `light_client_finality_update` and `light_client_optimistic_update` have a content rule.
+  `finalityUpdateEvent` and `optimisticUpdateEvent` (new, `Consensus/BeaconApi/LightClient.lean`) compare the latest update that the node knows before and after a change, each of its own fork.
+  An event comes when the finality or the optimistic update of the latest update changes, and carries the answer of its endpoint.
+  `finalityUpdateEvent_eq_none_iff` and `optimisticUpdateEvent_eq_none_iff` (new, `Consensus/Proofs/BeaconApi/LightClient.lean`) state when no event comes.
+  `finalityUpdateEvent_spec` and `optimisticUpdateEvent_spec` (new) show that an event carries the update of the latest update, with the version of its fork.
+  `finalityUpdateEvent_version` and `optimisticUpdateEvent_version` (new) show that this is the fork of the epoch of its attested header, when the update passes the check of its fork.
+  `finalityUpdateEvent_ne_error` and `optimisticUpdateEvent_ne_error` (new) show that the events never fail.
+  `checkUpdateFork_fork` (new) states that an update that passes the check of its fork has the fork of the epoch of its attested header.
+
+- In Lean, the guard of the a priori drift bound holds for every shorter window from the same state, and under the guard of the longer window the a priori drift grows with the end of the window (for [#2059](https://github.com/ethereum/EthLib/issues/2059)).
+  `aprioriGuardAtWith_anti` and `driftWith_mono` (new, `Consensus/Proofs/DirectSafety/Apriori/BoundMono.lean`) state this for either value of the Gloas flag, and `aprioriGuardAt_anti` and `drift_mono` (new) without Gloas: for `high ≤ high'`, the guard at `high'` gives the guard at `high`, and then the drift at `high` is at most the drift at `high'`.
+
+- In Lean, the new-cohort allocation of a branch from Electra and the scheduled boundary of a branch hold on a supported branch with the Gloas flag, so also past Gloas (part of [#5627](https://github.com/ethereum/EthLib/issues/5627)).
+  `NewCohortAllocationWith` (new, `Consensus/Proofs/DirectSafety/Apriori/Contracts/Cohorts.lean`) is the new-cohort allocation on `RoundLedgerWith gloas`, with the budgets read with the flag, and `newCohortAllocation_electraWith` (new, `Apriori/Assembly.lean`) builds it on `SupportedWith gloas`.
+  `NewCohortCuts.retained_debit_regimeWith`, `NewCohortCuts.stopped_debit_regimeWith`, `NewCohortCuts.ledger_budget_of_ceilingWith` (new, `Apriori/Contracts/Cohorts.lean`), `NewCohortCuts.debit_budget_of_penaltiesWith`, `NewCohortCuts.allocation_electra_of_ceilingWith` (new, `Apriori/Contracts/Producers.lean`) and `NewCohortAllocationWith.loss_boundary_bound` (new) are its steps; `NewCohortCuts.debit_budget_of_penaltiesWith` and `NewCohortCuts.allocation_electra_of_ceilingWith` take the bound on the window penalties as a hypothesis, in place of a penalty producer.
+  `ScheduledBoundaryProducerWith` (new, `Apriori/Contracts/Producers.lean`) is the scheduled-boundary contract on `SupportedWith gloas`, and `scheduledBoundaryProducerWith` (new, `Apriori/Common.lean`) proves it; `nonreference_boundary_leWith` (new) bounds the boundary gain by the flagged edge load and gain budget.
+  `activeKey_iff_of_indexable` (new, `DirectSafety/IntervalBounds.lean`), `NewCohortCuts.exists_of_indexable`, `NewCohortCuts.charged_cohort_of_indexable`, `commonSlashed_le_commonReserve_of_indexable` and `Stop.selected_charge_loss_of_small` (new) replace the premise that a state is before Gloas by a registry with 64-bit positions, or from Gloas at most `2^40` keys.
+  Each previous name keeps its statement and follows from its new form.
+
+- In Lean, the round ledger of a branch from Electra holds on a supported branch with the Gloas flag, so also past Gloas (part of [#5627](https://github.com/ethereum/EthLib/issues/5627)).
+  `RoundLedgerWith` (new, `Consensus/Proofs/DirectSafety/Apriori/Contracts/Ledger.lean`) is the round ledger with every budget read with the flag `gloas`, and `LedgerCuts.roundLedger_closed_electraWith` (new, `Apriori/Penalties.lean`) builds it on `SupportedWith gloas`; `LedgerCuts.roundLedger_regimeWith`, `LedgerCuts.roundLedger_electraWith` and `regime_of_supportedWith` (new, `Apriori/Contracts/Cohorts.lean`) are its steps.
+  `run_partial_paid_card_le_any_fork` (new, `DepartureQueue/PartialFunding.lean`) counts the keys paid a partial withdrawal at every fork from Electra, given a registry that each step can index; from Gloas a block pays at most one sweep, and nothing after a parent without its payload. `partialCost_key` (new) is the partial cost of one key before Gloas, which the fast confirmation rule's pin drift now reads in place of its own copy.
+  `run_partials_le_paid_of_endpoint_floorOn`, `firstUpdate_of_slot_replay_any_fork`, `initial_active_carrier_card_le_any_fork` and `penalties_monotoneWith` (new) are the forms these steps read; `run_steps_indexable` is now public.
+  Each previous name keeps its statement and follows from its new form.
+
+- In Lean, a run has no consolidation event before Electra.
+  `Run.consolidation_event_electra` (new, `Consensus/Proofs/DirectSafety/IntervalBounds.lean`) states that a consolidation event of a run starts at Electra or later, and `Run.no_consolidation_event_before_electra` (new) that a run that ends before Electra has none.
+
+- In Lean, the stake floor of a branch from Electra holds on a supported branch with the Gloas flag, so also past Gloas (part of [#5627](https://github.com/ethereum/EthLib/issues/5627)).
+  `floor_all_runs_electraWith` (new, `Consensus/Proofs/DirectSafety/Apriori/Penalties.lean`) takes the flag `gloas` and the guard read with it; at every state `u` of the window with `gloas = false → u.fork < .glamsterdam` and, from Gloas, at most `2^40` keys, the total active balance is at least `stakeFloorAtWith config gloas x high` at its epoch.
+  `floorProducer_provedWith`, `penaltyProducer_electraWith`, `issuance_electraWith` and `ceilingFloor_electraWith` (new) state the producers on `SupportedWith gloas`, and `floor_by_epoch_inductionWith` (new) is the epoch induction of the floor for any condition on states and either flag; `FloorProducerWith` (new, `Apriori/Contracts/Producers.lean`) is `FloorProducer` on `SupportedWith gloas`, and `FloorProducerWith.toFloorProducer` gives the old one with the flag off.
+  `activeStake_le_ceilingOn`, `activeStake_prefix_witnessOn` (new, `Apriori/Ceiling.lean`), `stepTotal_le_ceilingOn` and `stopped_joint_budget_of_ceilingOn` (new, `Apriori/Contracts/Ledger.lean`) ask for the floor only at the states `u` that lead to the end `y` of the branch: the floor callback also receives a run from `u` to `y`.
+  `segment_events_cases_any_fork`, `run_cuts_of_additive_any_fork`, `run_cuts_le_any_fork`, `no_crossing_of_regime_any_fork` and `window_split` (new) drop the premise that the branch ends before Gloas.
+  Also, `segment_events_cases_any_fork` drops the conjunct `u.fork < .glamsterdam` from its conclusion, `run_cuts_of_additive_any_fork` asks the cost to add only on runs that reach the end of the branch, and `window_split` drops the bound on the departure charges of the rest, which `window_cut` still states.
+  Each previous name keeps its statement and follows from its new form.
+
+- In Lean, the partial withdrawal funding and the joint departure budget of a branch hold at every fork from Electra (part of [#5627](https://github.com/ethereum/EthLib/issues/5627)).
+  `PartialCostGloas` (new, `Consensus/Proofs/DirectSafety/DepartureQueue/PartialFunding.lean`) is what a cost of balance events pays from Gloas: nothing after a parent without its payload, and at most the selected entries read after the builders after a full parent; `partialCostGloas_all` and `partialCostGloas_key` prove it for the partial debits of all keys and of one key.
+  `run_partial_queue_net_any_fork`, `run_partial_queue_trace_any_fork` and `run_joint_partial_window_cap` (new) state `run_partial_queue_net`, `run_partial_queue_trace` and `run_joint_partial_window` at every fork: the net form given `PartialCostGloas` from Gloas, the trace with the flag `gloas` set, and the window with an exit cap that each step's exit churn stays within; each takes a registry that each step can index.
+  `exitChurnLimit_total_any_fork` (new, `DirectSafety/IntervalFunding.lean`), `consolidationChurnLimit_total_any_fork` and `slot_events_no_withdrawals_any_fork` (new, `PartialFunding.lean`) drop the premise that the fork is before Gloas.
+  `Apriori.Internal.run_partials_le_paid_of_endpoint_floorWith` and `Apriori.Internal.stopped_joint_budget_of_ceilingWith` (new, `Apriori/Contracts/Ledger.lean`) take the flag `gloas` with `gloas = false → y.fork < .glamsterdam`, and read the guard, the ceiling, the floor, the allowance and the budgets with that flag.
+  Each previous name keeps its statement and follows from its new form.
+
+- In Lean, the departure charges of a run exit at least the seed lookahead after the next epoch at every fork before Gloas, not only from Electra.
+  `DirectSafety.Run.departureCharges_epoch_ge_start_of_lt_glamsterdam` (new, `Consensus/Proofs/Transition/DepartureQueue/Sites.lean`) states it with no premise on the first fork; `Run.departureCharges_epoch_ge_start` keeps its statement, whose Electra premise is now unused, and follows from it.
+
+- In Lean, `Internal.otherCredit_le_allowanceAtWith_electra` (new, `Consensus/Proofs/DirectSafety/Apriori/Whistleblower.lean`) bounds the other funding credits by the allowance read at `x`, `whistleblowerAllowanceAtWith (config := config) gloas x high`, from Electra at every later fork.
+  It takes a flag `gloas` with `gloas = false → y.fork < .glamsterdam`, and the guard, the issuance envelope and the exit flow with that flag.
+  `Internal.otherCredit_le_allowanceAt_electra` keeps its statement, as the instance with `gloas = false`.
+
+- In Lean, `payloadAttributesEventOfHead` and `payloadAttributesEventOfHeadGloas` (`Engine/BeaconApiEvents.lean`) give the content of the `payload_attributes` event from the state of the head: `proposalState` advances it to the slot of the proposal, and the event is that of the proposer on the state reached (`proposerPayloadAttributesEvent`, `proposerPayloadAttributesEventGloas`, which the C exports now call).
+  `payloadAttributesEventOfHead_withdrawals_of_last` (`Engine/Proofs/BeaconApiEvents.lean`) shows that on a head at the last slot of an epoch the withdrawals of the event are read after the epoch transition, and `payloadAttributesEventOfHeadGloas_withdrawals` states them from Gloas, on the full and the empty parent.
+
+- In Lean, `Execution.finalized_ancestor_of_heads_or_apriori` and `Execution.observedRestart_covers_or_apriori` (`Consensus/Proofs/ForkChoice/FastConfirmation/AnchorApriori.lean`) state the safety of the finalized fallback and of the restart from the observed justified block before Gloas, with `AnchorAprioriEvidence` in place of the cross-store evidence: twice the a priori drift of the anchor stays explicit in the bound.
+  They add `CapOrder`, `MaxEffectiveBalancesAligned`, two slots per epoch and a fork before Gloas, and the evidence is informative only where the guard of the drift holds (part of [#2059](https://github.com/ethereum/EthLib/issues/2059)).
+
+- In Lean, `AnchorAprioriEvidence` (`Consensus/Proofs/ForkChoice/FastConfirmation/AnchorApriori.lean`) is the a priori form of the fast-confirmation evidence alternatives: two runs from the anchor to held states bound the unslashed active stake `U` at the anchor by the stake `A` that the runs make accountable, `U ≤ 3 * A + 2 * drift anchor (max epoch (anchorEpoch - 1))` at the anchor, or hash evidence, with `epoch` an honest justified epoch (`HonestJustifiedEpoch`) at most the horizon; it is informative only when the guard of the drift holds at every such epoch.
+  `CrossStoreDirectSafetyEvidence.apriori`, `CrossStoreJustifiedEvidence.apriori`, `HistoricalDirectSafetyEvidence.apriori` and `HeldStateFinalityEvidence.apriori` derive it before Gloas, and `Execution.heldJustified_epoch_le_horizon` bounds a held state's justified epoch by the horizon (part of [#2059](https://github.com/ethereum/EthLib/issues/2059)).
+
+- In Lean, `AccountableOrHashEvidence.apriori_of_any` (`Consensus/Proofs/DirectSafety/Apriori.lean`) reads direct-safety evidence from any state `x` through the a priori drift, with no premise on the epoch of `x`: the drift is read at the later of the evidence's epoch and the epoch before that of `x`.
+  It rests on `derivedDrift_mono` (`Consensus/Proofs/DirectSafety/Drift.lean`), by which the observed drift grows with the horizon, and `AccountableOrHashEvidence.mono` (`Consensus/Proofs/DirectSafety/Safety.lean`), by which the evidence up to an epoch holds up to any later epoch (part of [#2059](https://github.com/ethereum/EthLib/issues/2059)).
+
+- In Lean, `slashedRiseCorrection_le_budget` and `slashedRiseCorrection_le_budget_of_guard` (`Consensus/Proofs/DirectSafety/SlashedRise.lean`) state that for a run from genesis that ends within the seed lookahead of `x`, the effective balances active and slashed at `y` rise over `x` by at most `slashedRiseBudget x high`, read at `x` alone.
+  The budget is the room below the largest effective balance of the fork of `x` (`drawCap`), over the validators of `x` that activate by epoch `high + 1` and have not exited.
+  It is crude: from Electra that room is below `MAX_EFFECTIVE_BALANCE_ELECTRA`, far above the active stake, so the reserve is useful only before Electra.
+  `runSlashedRiseWithin_of_room` (`Consensus/Proofs/ForkChoice/FastConfirmation/MarginSlashedRise.lean`) discharges the fast-confirmation assumption `RunSlashedRiseWithin` with it, and `runDriftReserve_of_guard_of_room` gives the margin drift reserve before Gloas with no assumption beyond the guard, a seed lookahead of at least four and the run from genesis.
+
+- In Lean, `departure_charges_le_window_from_cap` (`Consensus/Proofs/Transition/DepartureQueue/Window.lean`) states the bound of `departure_charges_le_window_from` at every fork, with the exit churn cap `exitCap` in place of `MAX_PER_EPOCH_ACTIVATION_EXIT_CHURN_LIMIT`.
+  It assumes 64-bit registry positions where each step starts, and from Electra an exit churn of at most `exitCap` there.
+  When the run crosses from before Electra into Gloas, it also assumes `GloasChurnOrder`, which orders the churn constants.
+  If the Electra, Fulu and Gloas fork epochs are equal, one slot makes that crossing, and the queues then carry Electra churn.
+  `GloasChurnOrder.mainnet` and `GloasChurnOrder.minimal` give it for both configurations.
+  `departure_charges_le_window_from` is now its instance before Gloas.
+  `exitChurnLimit_le_of_forks` and `consolidationChurnLimit_le_of_forks` (same file) state that a churn of the same total does not drop at a later fork; across the Gloas fork they assume `GloasChurnOrder`.
+  `consolidationSite_rate_any_fork` (`Consensus/Proofs/Transition/DepartureQueue/Sites.lean`) states `consolidationSite_rate` with no premise on the fork.
+
+- In Lean, `pinGuardAt` (`Consensus/Proofs/ForkChoice/FastConfirmation/PinDriftBound/Band.lean`) is the a priori guard plus, before Electra, a ratio of the stake ceiling with the previous-only stake to the floor; `PinDrift.Internal.ratio_of_pinGuard` holds at every fork where the guard can hold, and `stakeCeilingAt_mono` now holds at every fork with no premise (part of [#2056](https://github.com/ethereum/EthLib/issues/2056)).
+
+- In Lean, `Execution.segmentMembers_cover_of_run` (`Consensus/Proofs/ForkChoice/FastConfirmation/ConfirmedCallStep.lean`) states the cover of a one-confirmed segment of a call's head chain from the premises of the run of calls that `callInvariant_of_run` reads, without the calls' obligations, and the segment's premises, with `MemberObligations` for its members (part of [#2056](https://github.com/ethereum/EthLib/issues/2056)).
+
+- In Lean, `extcodesizeStep_of_gasLeft_lt`, `extcodesizeStep_paid`, `extcodecopyStep_of_gasLeft_lt` and `extcodecopyStep_paid` (`Execution/Proofs/Evm/ExternalCodeReads.lean`) state when EXTCODESIZE and EXTCODECOPY read their address from Glamsterdam.
+  The price is the access plus a warm access, and for EXTCODECOPY also the copy and the growth of memory.
+  Below that price, the step fails out of gas before the read, so the block access list does not gain the address.
+  A step that completes has taken exactly that price from the execution gas left, and has recorded the read.
+
+- In Lean, `sstore_write_net`, `sstore_clear_net`, `sstore_net` and `sstore_state_net` (`Execution/Proofs/Evm/Instructions/StorageNetMetering.lean`) state the net metering of SSTORE by EIP-8038, over any list of writes of one transaction to one slot.
+  From Glamsterdam, net of their accesses and of the refunds of restoring writes, the writes pay the write price once when the last value differs from the original value.
+  The state gas nets to one new slot when a zero slot ends nonzero.
+  From Istanbul, the refund to clear a slot nets to one refund when a nonzero slot ends at zero.
+  The writes are those that stay: the writes of a frame that reverts are out of scope.
+
+- In Lean, `runBalanceRiseWithin_of_gainBudget` (`Consensus/Proofs/ForkChoice/FastConfirmation/MarginRise.lean`) states that before Gloas, under the direct-safety guard at the source, the unslashed effective rise of every run within four epochs is at most `gainBudget` read at the source, for the window through four epochs after it.
+  `runDriftReserve_of_guard` (same file) gives the margin drift reserve from the guard, with `runFallWithin_of_drift` for the fall; it keeps the new assumption `RunSlashedRiseWithin`, which `runSlashedRiseWithin_of_room` discharges.
+
+- In Lean, `riseCorrection_le_gainBudget` and `riseCorrection_le_gainBudget_of_guard` (`Consensus/Proofs/DirectSafety/RiseBudget.lean`) state that on a supported branch the effective balances active and unslashed at `y` rise over `x` by at most the a priori gain budget `gainBudget x high`, read at `x` alone.
+  `riseCorrection x y` sums that rise position by position, a fall counting zero, with joiners included.
+  Positions slashed at `y` are not counted: the gain budget does not cover them.
+
+- In Lean, `ceilingFloor` (`Consensus/Proofs/DirectSafety/CeilingFloor.lean`) states the stake ceiling and floor of a supported branch at every fork before Gloas, without the Electra premise of `ceilingFloor_electra`.
+  The stake active at the previous epoch of `y` is bounded by the ceiling plus `previousOnlyStake x`: before Electra, keys active at the epoch before `x` that exit at the epoch of `x` lie outside the count path.
+  `pre_previous_ceiling` states that bound before Electra.
+
+- In Lean, `increment_le_ceiling_of_guard` (`Consensus/Proofs/DirectSafety/CeilingFloor.lean`) states that under the a priori guard one effective-balance increment is at most the first stake ceiling of the window, with no premise on the fork.
+  It joins `ceiling_unit_of_guard`, which needs Electra, and the pre-Electra case of `pre_increment_le_ceiling`, which needs a supported branch.
+
+- In Lean, `gainWithoutPreviousOnly_le_gainBudget` (`Consensus/Proofs/DirectSafety/Apriori/BlockFold.lean`) states that on a supported branch the gain outside the initial previous-only keys fits `gainBudget x high`.
+  `gainWithoutPreviousOnly_le_gainBudget_of` (`Assembly.lean`) and `gainWithoutPreviousOnly_le_gainBudget_of_block` (`SlotReplay.lean`) state it from the inputs of the release and from the block replay.
+  `pre_meb_count_le_ceiling` and `pre_validator_cap` (`Penalties.lean`) become public, with their statements unchanged.
+
+- In Lean, `FloorTrace.event_any_fork` (`Consensus/Proofs/DirectSafety/Apriori/Ceiling.lean`) charges a non-slashing event of a step to the floor account of a key at every fork.
+  From Gloas it assumes that the registry at the end of the step holds at most `2^40` validators, so that no validator index carries the builder flag; `SOUNDNESS.md` shows why.
+  `FloorTrace.event` keeps its statement and follows from it before Gloas.
+  `getExpectedWithdrawals_sweep_floor_gloas` (`Consensus/Proofs/Transition/BalanceCappedWithdrawals.lean`) gives the floor of the withdrawals from Gloas, with the queued partial withdrawals read as with no prior withdrawals.
+  `processParentExecutionPayload_withdrawableLate` (`Consensus/Proofs/Transition/PendingConsolidations.lean`) states that the payload of the parent keeps each withdrawable epoch or sets it after the current epoch.
+
+- In Lean, `funding_block_gloas` and `funding_block_extra_gloas` (`Consensus/Proofs/DirectSafety/FundingBlock.lean`) state that a block from Gloas raises the funded stake plus the deposit carry by at most the funding credits of its replay.
+  The payload of the parent runs first, and its switches only lower balances (`consolidationRequest_balance`, new and public, formerly a private lemma of `IntervalBounds.lean`).
+  `funding_block_events_gloas` (`IntervalFunding.lean`) states that the deposit events of such a block carry no credit.
+
+- In Lean, `PaymentFacts.builderWithdrawalsInside` (`Consensus/Proofs/Transition/PaymentReleaseRun.lean`) shows that each queued builder withdrawal names a builder of the registry.
+  `QueuedWithdrawalsFunded` (`Consensus/Proofs/Transition/BuilderDebt.lean`) says that each queued builder withdrawal has a positive amount, and `PaymentFacts` holds it as the field `queued`.
+  `openWithdrawal_amount_pos` and `PaymentStep.queuedFunded` show that each step queues only withdrawals of positive amounts.
+  `builderIndex_lt_of_balance_pos` shows that an index with a positive balance names a builder of the registry.
+  `withdrawal_builderIndex_lt_of_covered` reads it for a queued withdrawal of a positive amount, when each balance covers its debt, and `BuilderDebtCovered.builderWithdrawalsInside` for every queued withdrawal.
+  `processUpgrades_fromGloas` (`Consensus/Proofs/Transition/BuilderDebtBlock.lean`) shows that the upgrades due at a slot keep a property of the states from Gloas that the upgrades to Gloas and to Heze keep.
+  In `Consensus/Proofs/Transition/PaymentFactsRun.lean`, `ForkedPaymentFacts` states the facts on the payments for a state of any fork, and `ForkedPaymentFacts.processUpgrades` and `ForkedPaymentFacts.advanceSlotAcross` carry them across the upgrades due at a slot and across one slot.
+  `ForkedPaymentFacts.chainStep` carries them across one step of a chain, with the upgrades to Gloas and to Heze.
+  `Run.paymentFacts` gives them for the last state of a run from genesis, and `reachable_builderWithdrawalsInside` states the bound on the builder index there.
+  `ChainStep.buildersGrowAcross` shows that a step of a chain never shrinks the registry of builders, across forks.
+  The run-level theorems take a positive payment quorum and at least two slots in an epoch.
+  Each registry of the last state must hold at most 2^40 entries.
+
+- In Lean, `epoch_lt_gloas_of_run` (`Consensus/Proofs/Transition/DepartureQueue/Window.lean`) states that a run from before Gloas that reaches Gloas starts before the Gloas fork epoch and ends at or after it.
+  `fork_lt_glamsterdam_of_not_reachesGloas` (`Consensus/Proofs/DirectSafety/Apriori/Bound.lean`) follows: a run from `x` whose end lies in the window through `high + 1` ends before Gloas when `reachesGloas config x high` is false.
+  `queueCarry_le_of_tail` (`Window.lean`) bounds the capacity left in each departure queue at the end of a run from Electra, at every fork, by the larger of its capacity at the start and a cap on the churn of the run.
+
 - In Lean, `Consensus/Proofs/PayloadTimeliness.lean` shows that when a balance-weighted selection succeeds, a selection of fewer validators from the same state, candidates, seed and shuffle flag draws its first ones: `balanceWeightedSearch_take` and `computeBalanceWeightedSelection_take`.
 
 - In Lean, `isValidIndexedAttestation_total` (`Consensus/Proofs/Transition/AttesterSlashingEpoch.lean`) states that an indexed attestation whose indices each name a validator is checked without error, at every fork and for every target epoch.
@@ -2233,23 +2420,22 @@ Not yet released.
   No existing statement changes.
 
 - In Lean, `StateTransitionRun` (`Consensus/Proofs/Transition/StateTransition.lean`) names the states of a successful transition of a signed block ([#5522](https://github.com/ethereum/EthLib/issues/5522)).
-  It holds the state at the slot of the block, `advanced`, and the state after the block, `processed`.
-  Each comes with the fact of the step that gives it, `advancedOk` and `processedOk`.
-  When the result is validated, `signatureOk` and `rootOk` state that the signature check and the state root check pass.
+  It holds the state at the slot of the block, `advanced`, with the fact `advancedOk`.
+  Its `block` is an `ApplySignedBlockRun` on that state.
   `StateTransitionRun.result` is the state after the block.
   `stateTransition_steps` gives a run, and `stateTransition_eq_result` takes a given run and states that the transition succeeds and returns `run.result`.
   `StateTransitionRun.advanced_slot` states that `advanced` is at the slot of the block.
   `StateTransitionRun.applied` states that the signed block applies to that state and returns `run.result`.
   40 proofs outside `Consensus/Proofs/Transition/StateTransition.lean` took `stateTransition_ok` apart by position, at 41 call sites, and 3 more unfolded the transition.
-  These 43 proofs now cite the new theorems, and `stateTransition_ok` is proved from the run.
+  These 43 proofs now cite the run theorems.
   In an experiment on commit `4021f2d4`, a fork adds a Heze check of the signed block after the signature check, as its own function.
+  That experiment used the run before its block facts moved into `block`, while `applySignedBlock_ok` still existed.
   The run gains the fact of the check.
   The check then breaks 114 proofs outside `Consensus/Proofs/Transition/StateTransition.lean`, against 153 before.
   112 of the 114 cite `applySignedBlock_ok`, whose statement the check also changes.
   A Heze step after the block that writes the historical roots breaks 144 proofs outside `Consensus/Proofs/Transition/StateTransition.lean`, against 152 before.
   The same step that can also fail breaks 145, against 152 before.
   Most of these proofs take the result to be the state after the block step, which the new step changes.
-  No existing statement changes.
 
 - In Lean, `applyPendingDeposit_known_increase` and `applyPendingDeposit_new_cases` (`Consensus/Proofs/Transition/Operations.lean`) state a successful pending deposit by whether a validator has its key ([#5522](https://github.com/ethereum/EthLib/issues/5522)).
   For a key that validators have, the deposit raises the balance of the first of them, at the index of its position.
@@ -2277,7 +2463,7 @@ Not yet released.
   25 more proofs outside it unfolded the step and read its body, at 25 call sites.
   One proof did both, so these are 99 proofs in 70 files.
   They now cite `advanceSlot_steps` or `advanceSlot_eq_result`, at 101 call sites.
-  `advanceSlot_ok` and `advanceSlot_slot` are now proved from the run.
+  `advanceSlot_slot` follows from the run.
   The experiments below ran on commit `fa61380a1`, which has the same 99 proofs.
   In an experiment, a fork adds a Heze check after the epoch step, which writes nothing.
   It fails unless the slot of the state is below the next slot.
@@ -2292,14 +2478,12 @@ Not yet released.
   Most of these proofs read the state after the epoch step, or the state with the slot cached, from the state before the slot.
   The new step sits between them.
   So the run does not help with a step that writes the state.
-  No existing statement changes.
 
 - In Lean, `ApplySignedBlockRun` (`Consensus/Proofs/Transition/StateTransition.lean`) names the state after a successful application of a signed block ([#5522](https://github.com/ethereum/EthLib/issues/5522)).
   It holds the state after the block, `processed`, with the fact of the block step, `processedOk`.
   When the result is validated, `signatureOk` and `rootOk` state that the signature check and the state root check pass.
   `ApplySignedBlockRun.result` is the state after the block.
   `applySignedBlock_steps` gives a run, and `applySignedBlock_eq_result` takes a given run and states that the signed block applies and returns `run.result`.
-  `applySignedBlock_ok` keeps its statement, and is now proved from the run.
   In `StateTransition.lean`, `stateTransition_steps` took `applySignedBlock_ok` apart by position, and `StateTransitionRun.applied` unfolded the application and read its body.
   Both now read the run.
   119 proofs outside `Consensus/Proofs/Transition/StateTransition.lean` took `applySignedBlock_ok` apart by position, at 132 call sites in 68 files.
@@ -2312,7 +2496,6 @@ Not yet released.
   Those 2 build a run or a signed block that applies, so each must show that the check passes.
   A Heze step after the block step and before the state root check, as its own function that can fail and returns the state with its historical roots written, breaks 141 proofs outside `Consensus/Proofs/Transition/StateTransition.lean`, against 152 before.
   Most of these proofs take the result to be the state after the block step, which the new step changes.
-  No existing statement changes.
 
 ### Changes that break callers
 
@@ -2323,6 +2506,13 @@ Not yet released.
   `processValidatorPqRegistrationRequest_keys_nodup` now also asks that the owners of the registrations be distinct, which `PqRegistrationsDistinct` already holds.
   Without it a second registration of the same validator could keep the key that the request writes over the first.
   Builder registrations do not change.
+- In Lean, on the PQ branch, the drift, replay and liveness results that hold at every fork up to Heze hold at every fork before PQ ([#5627](https://github.com/ethereum/EthLib/issues/5627)).
+  Theorems whose run could reach PQ take a guard: `beforePq : y.fork < .pq`, an `early : _ < .pq` or a `PqUncrossed` argument.
+  `Step.balanceEvents` (`DirectSafety/IntervalFunding.lean`) fails for a block at PQ and for a slot that reaches PQ, so a successful replay ends before PQ (`Step.balanceEvents_beforePq`, `Run.balanceEvents_beforePq`).
+  `SupportedWith` gains a last conjunct `y.fork < .pq`, `DerivedProducerWith` assumes an end before PQ, `SlotStepReplay` takes `_beforePq`, and `ForkContinuationConditions` gains the field `beforePq`.
+  `FrameStep` gains the constructor `pqRegistrations`.
+  `step_weight`, `step_base_split`, the `intervalGain_*` theorems and `joining_growth_from_admission` no longer take `delay`.
+  The delegated-branch lemmas of `Execution/Proofs/Evm/Call/Reads.lean` take `isProtocolVerifier fork address = false`.
 - In Lean, the execution layer calls the two PQ registration contracts of EIP-8483 at the end of each block from Hegotá ([#5689](https://github.com/ethereum/EthLib/issues/5689)).
   `SYSTEM_CONTRACTS` (`Execution/SystemContracts.lean`) gains `PQ_VALIDATOR_REGISTRATION_CONTRACT` and `PQ_BUILDER_REGISTRATION_CONTRACT`, after the builder exit contract.
   Their requests have the types `0x05` and `0x06`, as in Heze, and a block with no code at either address is invalid.
@@ -2364,6 +2554,331 @@ Not yet released.
   `Consensus/Xmss.lean` and `Consensus/Vrf.lean` are removed.
   No statement or definition changes.
   Migration: import the new module, and open `Cryptography.Xmss` or `Cryptography.Vrf`, or qualify the names.
+
+- In Lean, the fast confirmation rule's pin drift bounds C's proposer credits at every fork of its setting, no longer only from Electra (part of [#2056](https://github.com/ethereum/EthLib/issues/2056)).
+  It reads the epoch credit bound through `DirectSafety.Apriori.epoch_credits_data_of_altair`, which takes Altair.
+  `PinDrift.Internal.proposer_rewards_le`, `budget_exitingCredits` (`Consensus/Proofs/ForkChoice/FastConfirmation/PinDriftBound/CreditBudgets.lean`) and `slack_le` (`PinDriftBound/Whistleblower.lean`) drop `.pectra ≤ fork`; `le_pinReserve` and `budget_credits` still take Electra as a premise.
+
+- In Lean, the fast confirmation rule's pin drift bounds its previous-only, staying and joined keys at every fork of its setting, no longer only from Electra (part of [#2056](https://github.com/ethereum/EthLib/issues/2056)).
+  `PinDrift.Internal.previousOnlyCost_le` (`Consensus/Proofs/ForkChoice/FastConfirmation/PinDriftBound/PreviousEpochRise.lean`) reads a previous-only key with no departure charge on C's run at the new `PinDrift.Internal.exitingBalance`, what the reserve's scheduled-exit charge reads for it: its balance at R from Electra, and the larger of that balance and its cap before.
+  Before Electra a block deposit can top such a key up on C's run, and the cap bounds its effective balance there; `PinDrift.Internal.budget_exiting` (`PinDriftBound/ExitCharges.lean`) reads the same term.
+  The created-key ceiling `PinDrift.Internal.created_ceiling` and `created_band` (`PinDriftBound/Whistleblower.lean`) count the block deposits before Electra, so `stayingRiseCost_le` (`PinDriftBound/ActiveRise.lean`), `joinedCost_le` and the lemmas between them drop `.pectra ≤ fork`.
+  The reserve does not change; `le_pinReserve` still takes Electra as a premise.
+
+- In Lean, two budgets of the fast confirmation rule's pin drift hold at every fork of its setting, no longer only from Electra (part of [#2056](https://github.com/ethereum/EthLib/issues/2056)).
+  `PinDrift.Internal.cV_le` (`Consensus/Proofs/ForkChoice/FastConfirmation/PinDriftBound/BalanceBounds.lean`), the fall of the keys of `V` and the stake of those that left C's active set, reads a leaving key charged on C's run at its charge's price; before Electra that price is `MAX_EFFECTIVE_BALANCE`, which bounds the key's effective balance at R.
+  `PinDrift.Internal.budget_branchR` (`PinDriftBound/HeaderSupplies.lean`), R's credits to the voters, reads the reserve's deposit recipients per epoch at every fork in place of `MAX_PENDING_DEPOSITS_PER_EPOCH`.
+  Both drop `.pectra ≤ fork`; `le_pinReserve` still takes Electra as a premise.
+
+- In Lean, the balance floors of the fast confirmation rule's pin drift that bound a key's balance by its debits and one slashing penalty read the slashing quotient of the setting's fork, so they hold at every fork of its setting, no longer only from Electra (part of [#2056](https://github.com/ethereum/EthLib/issues/2056)).
+  Before Electra the a priori guard reads the least quotient of the forks before Electra, which is at most the fork's, and the run stays at one fork, so it records no crossing event; the slashing charge of a key at R is the fork's largest effective balance over its quotient, which bounds the key's cap over that quotient, since before Electra every cap is `MAX_EFFECTIVE_BALANCE`.
+  `le_pinReserve` still takes Electra as a premise, and so does the floor of a key charged an exit, `existing_low_explicit`.
+  `PinDrift.Internal.key_floorR_from`, `slashed_floor`, `segment_potential`, `cfloor_balance`, `cfloor_endpoint`, `cfloor_endpoint_slash` and `floorC_at` (`Consensus/Proofs/ForkChoice/FastConfirmation/PinDriftBound/ExitCharges.lean`), `slash_floor_across`, `slash_floor_from_slashed`, `voter_floorAt`, `kc_envelope` and `envelope_of_voter` (`PinDriftBound/CreditBudgets.lean`), `lowEB_slashed` (`PinDriftBound/BalanceBounds.lean`), `envelope_of_clean_fin` (`PinDriftBound/Whistleblower.lean`) and `budget_syncLeak` (`PinDriftBound/ActiveRise.lean`) drop `.pectra ≤ fork`.
+  New: `quotient_le_fork` (`PinDriftBound/ExitCharges.lean`).
+
+- In Lean, the fast confirmation rule's pin drift sums its consolidation credits against the reserve's consolidation charge, and bounds a key's queued partial withdrawals, at every fork of its setting, no longer only from Electra; before Electra there is no queue, so the due entries, the consolidation charge and the queued payments are zero (part of [#2056](https://github.com/ethereum/EthLib/issues/2056)).
+  `le_pinReserve` still takes Electra as a premise.
+  `PinDrift.Internal.budget_consolidations_base`, `budget_consolidations`, `cons_keys_le` and `consolidationsX_aligned` (`Consensus/Proofs/ForkChoice/FastConfirmation/PinDriftBound/CreditBudgets.lean`), `debits_le_top`, `path_ceiling` and `prefix_envelope` (`PinDriftBound/BalanceBounds.lean`), and `budget_units` (`PinDriftBound/ActiveRise.lean`), which uses them, drop `.pectra ≤ fork`.
+  New: `consolidationsX_of_pre` and `dueList_caps_le` (`PinDriftBound/CreditBudgets.lean`), and `partials_zero_of_pre` (`PinDriftBound/BalanceBounds.lean`).
+
+- In Lean, two lemmas of the fast confirmation rule's pin drift hold at every fork of its setting, no longer only from Electra (part of [#2056](https://github.com/ethereum/EthLib/issues/2056)).
+  `PinDrift.Internal.passRate_le_leakAt` (`Consensus/Proofs/ForkChoice/FastConfirmation/PinDriftBound/ExitCharges.lean`), which bounds the inactivity penalty rate of a key by the reserve's leak, and `PinDrift.Internal.bands_seats` (`PinDriftBound/CreditBudgets.lean`), which fits the bands of the classes of keys into the seats and slots, drop `.pectra ≤ fork`; they used it only for Altair, or for a run that stays on one side of Electra.
+
+- In Lean, a key that is absent at the split and activated by C has a deposit credit on C's run at every fork of the setting of the fast confirmation rule's pin drift, no longer only from Electra; before Electra it can be a block deposit (part of [#2056](https://github.com/ethereum/EthLib/issues/2056)).
+  `PinDrift.Internal.created_start` (`Consensus/Proofs/ForkChoice/FastConfirmation/PinDriftBound/CreditBudgets.lean`) and `PinDrift.Internal.created_deposit` (`PinDriftBound/Whistleblower.lean`) drop `.pectra ≤ fork`; the balance bound of `created_start` and the conclusion of `created_deposit` add the key's block deposits `topUpScan`, which is zero from Electra and before Gloas.
+
+- In Lean, the fast confirmation rule's pin drift reads a departure charge at its price, so the bound of each charged key holds at every fork of its setting, no longer only from Electra; the lemmas that sum these bounds still take Electra (part of [#2056](https://github.com/ethereum/EthLib/issues/2056)).
+  `PinDrift.Internal.chargePrice` (new, `Consensus/Proofs/ForkChoice/FastConfirmation/PinDriftBound/Setting.lean`) is a charge's amount from Electra and `MAX_EFFECTIVE_BALANCE` before it, with `PinDrift.Internal.chargePrice_of_electra` and `PinDrift.Internal.chargePrice_of_pre` (new); `PinDrift.Internal.exitQ` (`Setting.lean`) and `PinDrift.Internal.chargeAmt` (`PinDriftBound/ExitCharges.lean`) read the charge at that price, at the fork of the run's start, so `PinDrift.Internal.slash_exit_charge` bounds the key by the price and `PinDrift.Internal.exitQ_cases` concludes with the price instead of the amount.
+  `PinDrift.Internal.sum_exitQ_le_queueWindow`, `PinDrift.Internal.card_charged_mul_le_pre`, `PinDrift.Internal.exitFloor_le_cap`, `PinDrift.Internal.effectiveAt_le_cap_pre` and `PinDrift.Internal.chargeAmt_of_pre` (new, `ExitCharges.lean`) state that the window of the queues pays these prices at every fork and that the cap bounds a key before Electra; `PinDrift.Internal.earlier_charge` (`PinDriftBound/HeaderSupplies.lean`) drops `.pectra ≤ fork`.
+  The pin reserve is unchanged.
+
+- In Lean, the count of the keys that C's run charges, in the fast confirmation rule's pin drift, holds from Altair, no longer only from Electra (part of [#2056](https://github.com/ethereum/EthLib/issues/2056)).
+  `PinDrift.Internal.charges_count_le_queueWindow_pre` and `PinDrift.Internal.card_charged_le_pre` (new, `Consensus/Proofs/ForkChoice/FastConfirmation/PinDriftBound/ExitCharges.lean`) state that before Electra the window's count churn pays one `MAX_EFFECTIVE_BALANCE` for each departure charge of C's run, so the charged keys are at most `queueWindow / exitFloor`.
+  `PinDrift.Internal.charged_count_of` (`PinDriftBound/CreditBudgets.lean`) drops `.pectra ≤ fork`, and so do `PinDrift.Internal.budget_exitingBands`, `PinDrift.Internal.budget_queueRise` and `PinDrift.Internal.card_previousOnlyKeys_le`.
+
+- In Lean, the floor of a key that activates on the run, in the fast confirmation rule's pin drift, holds from Altair, no longer only from Electra (part of [#2056](https://github.com/ethereum/EthLib/issues/2056)).
+  `PinDrift.Internal.Run.new_key_effective_floor` (`Consensus/Proofs/ForkChoice/FastConfirmation/PinDriftBound/Keys.lean`) takes the pin's guard `pinGuardAt` and `fits : .pectra ≤ x.fork ∨ (.altair ≤ x.fork ∧ y.fork ≤ x.fork)` instead of `aprioriGuardAt` and `.pectra ≤ x.fork`, and reads the slashing quotient of `x.fork` instead of that of Fulu; `PinDrift.Internal.Run.funded_at_start` drops `.pectra ≤ x.fork`.
+  `PinDrift.Internal.first_floor_of_guard` (`PinDriftBound/Band.lean`) takes `pinGuardAt` and `caps : CapOrder preset` instead of `aprioriGuardAt` and `.pectra ≤ x.fork`, and reads the slashing quotient of `x.fork`.
+  `PinDrift.Internal.epochFloor` (`PinDriftBound/SlashFloor.lean`) takes `fits : .pectra ≤ m.fork ∨ (.altair ≤ m.fork ∧ n.fork ≤ m.fork)` instead of `.pectra ≤ m.fork`, and the slashing quotient it asks to be positive is that of `m.fork`.
+  `Step.slashed_activated` (`Consensus/Proofs/Transition/SlashedExit.lean`) takes `.altair ≤ a.fork` instead of `.pectra ≤ a.fork`.
+
+- In Lean, the debug view of the fork choice reads the payload status of each node from the fork of its block, no longer from the fork of the store.
+  The Beacon API gives each block before Gloas a single full node.
+  Before this fix, a block before the Gloas fork epoch in a Gloas store showed a pending, an empty and possibly a full node.
+  It now shows its pending node alone, as full, and its parent status, committee counts, execution block hash and validity follow the fork of the block too.
+  The heads endpoint lists the leaves of the tree that the view shows: a block before Gloas is a head when no block builds on it.
+  It reads the optimistic flag of a head at the status of the view, and the head event takes its payload status from the view.
+  In `Consensus/BeaconApi/Debug.lean`, `blockFork`, `isGloasBlock`, `viewStatus`, `isViewNode`, `viewNodes` and `viewParentStatus` are new, and `nodeViews` lists `viewNodes`.
+  `isViewLeaf` and `viewLeaves` are new and replace `treeLeaves`.
+  `nodeBlockHash` takes the status instead of the node, `ptcCounts`, `chainHeads` and `chainHeadsResponse` take the configuration, and `apiPayloadStatus` is removed in favour of `viewStatus`.
+  In `Consensus/Proofs/BeaconApi/Debug.lean`, `nodeViews_nodes` follows `viewNodes` with `viewStatus`, and `mem_chainHeads_iff` follows `viewNodes` and `isViewLeaf`.
+  `chainHeads_head` takes a store before Gloas, a head block from Gloas, or a head block that no block builds on.
+  `nodeView_parent` is split into `nodeView_parentStatus` and `nodeView_parentRoot`, which takes a shown node and the parent link.
+  `mem_viewNodes`, `viewParentStatus_preGloas`, `viewParentStatus_gloas`, `nodeView_execution`, `nodeViews_block`, `nodeViews_preGloas_block`, `nodeViews_gloas_block`, `chainHeads_preGloas_parent` and `ptcCounts_preGloas_block` are new.
+  `nodeViews_preGloas_block` shows that a block before Gloas has exactly one view, which is full, in a store of any fork.
+  In `Consensus/Proofs/BeaconApi/ChainEvents.lean`, `chainEvents_head` states the payload status as `viewStatus` of the head node.
+  Migration: pass a status to `nodeBlockHash` and the configuration to `ptcCounts` and `chainHeads`, use `viewStatus` for `apiPayloadStatus`, and `viewLeaves` for `treeLeaves`.
+
+- In Lean, a chain step assigns an exit only to a validator activated by the step's start epoch from Altair, no longer only from Electra (part of [#2056](https://github.com/ethereum/EthLib/issues/2056)).
+  `ChainStep.exit_assigned_activated` (`Consensus/Proofs/Transition/ActiveKept.lean`) takes `.altair ≤ forked.fork` instead of `.pectra ≤ forked.fork`: before Electra the registry updates eject only active validators, and the upgrades from Altair keep every exit epoch.
+  `PinDrift.Internal.charge_activated` (`Consensus/Proofs/ForkChoice/FastConfirmation/PinDriftBound/BalanceBounds.lean`) takes `.altair ≤ x.fork` instead of `.pectra ≤ x.fork`.
+
+- In Lean, the count of the keys that a deposit credits on C's run, in the fast confirmation rule's pin drift, holds from Altair to before Gloas, and before Electra it counts the block deposits (part of [#2056](https://github.com/ethereum/EthLib/issues/2056)).
+  `PinDrift.Internal.depPre_pos_scan` (`Consensus/Proofs/ForkChoice/FastConfirmation/PinDriftBound/Setting.lean`) takes `fork < .glamsterdam` in place of the pin drift's setting, drops its premises `.pectra ≤ fork` and on the run's last epoch, and concludes that the deposit scan of the epoch passes plus the block-deposit scan `topUpScan` is positive.
+  `PinDrift.Internal.deposit_scan_card_le` and `PinDrift.Internal.whist_count` (`PinDriftBound/Whistleblower.lean`) read that sum of scans for their keys and bound them by `depthFin` times the pin's `depositRecipients`, instead of `MAX_PENDING_DEPOSITS_PER_EPOCH`; `whist_count` drops its premises `.pectra ≤ fork` and on the run's last epoch.
+
+- In Lean, the count of the keys that the fast confirmation rule's pin drift credits holds from Altair, and before Electra it counts the keys that a block deposit credits (part of [#2056](https://github.com/ethereum/EthLib/issues/2056)).
+  `PinDrift.Internal.block_gross_keys`, `PinDrift.Internal.block_step_gross_keys`, `PinDrift.Internal.credited_piece`, `PinDrift.Internal.credited_pieces_seated` and `PinDrift.Internal.credited_pieces` (`Consensus/Proofs/ForkChoice/FastConfirmation/PinDriftBound/Setting.lean`) take `.altair ≤ fork` instead of `.pectra ≤ fork`; the conclusion of `block_gross_keys` leaves deposit events out.
+  `PinDrift.Internal.credited_keys_le` (same file) and `PinDrift.Internal.credited_slots_le` (`PinDriftBound/CreditBudgets.lean`) drop their premise `.pectra ≤ fork`, add the block-deposit scan `topUpScan` to the keys they count, and read the pin's `depositRecipients` instead of `MAX_PENDING_DEPOSITS_PER_EPOCH`.
+  `PinDrift.Internal.credited_classes_le` (same file), which drops `.pectra ≤ fork` too, and `PinDrift.Internal.slack_le` (`PinDriftBound/Whistleblower.lean`) read `depositRecipients` likewise.
+  `PinDrift.Internal.slotDeposit_zero_pre` (new, `Setting.lean`) states that no pending-deposit pass of a run before Electra credits a key.
+  `PinDrift.Internal.creditedKey_of_electra` (`PinDriftBound/CreditBudgets.lean`) is removed; `PinDrift.Internal.seat_union_card`, `PinDrift.Internal.debit_keys_le` and `PinDrift.Internal.deposit_scan_card_le` drop their unused premise `.pectra ≤ fork`.
+
+- In Lean, the head event reads its payload status and its version from the fork of its head block, no longer from the fork of the store.
+  The Beacon API asks a head block before Gloas to read `full`.
+  Before this fix, a Fulu head in a Gloas store could read `empty` or `pending`.
+  Its version, which the source leaves open, now follows the head block too.
+  `HeadEvent` (`Consensus/BeaconApi/ChainEvents.lean`) gains the field `fork`, the fork of the epoch of the head block, and `headEvent` takes the configuration as its first argument.
+  `ChainEvent.data` and `ChainEvent.toApiEvent` drop their fork argument, since only the head event wrote it, and `ChainEvent.headFields` (new) gives the fields of a head event.
+  `chainEvents_head` (`Consensus/Proofs/BeaconApi/ChainEvents.lean`) also states the fork of the event.
+  `headEvent_fork` (new) shows that the event takes the fork of the epoch of its head block.
+  `headEvent_full_before_gloas` (new) shows that a head block before Gloas reads `full`, whatever the fork of the store.
+  `headEvent_fulu_head` (new) shows that a Fulu head block reads `full` with the version `fulu`, so also in a Gloas store.
+  Migration: pass the configuration to `headEvent`, and call `toApiEvent` and `data` with no fork.
+
+- In Lean, a lemma of the fast confirmation rule's pin drift bounds a key that exited before the finalized state, and that C slashes and R does not slash recently, at every fork; its callers still take Electra as a premise for their other steps (part of [#2056](https://github.com/ethereum/EthLib/issues/2056)).
+  `PinDrift.Internal.registry_exited` (`Consensus/Proofs/ForkChoice/FastConfirmation/PinDriftBound/ActiveRise.lean`) drops its premise `.pectra ≤ fork`; before Electra the key is exited and slashable at R, and its bound holds its cap.
+  `PinTerms.exitedCap` (new, `Consensus/Proofs/ForkChoice/FastConfirmation/QuorumReserve.lean`) is a key's cap before Electra when `PinTerms.exitedSlashable` holds, and zero otherwise and from Electra.
+  The pin reserve changes before Electra: the whistleblower base of `otherCredits` in `pinTerms` reads each key at least at `PinTerms.exitedCap`, so a reserve before Electra can grow; from Electra it is unchanged.
+  `PinDrift.Internal.whistleEnv` (`PinDriftBound/Whistleblower.lean`) reads an exited, slashable key at least at `PinTerms.exitedCap`.
+  `PinDrift.Internal.flow_whist_of` (same file) reads its premise `Sx` with `PinTerms.exitedCap`, as `otherCredits` does; it still takes Electra, where that term is zero.
+  `PinDrift.Internal.cons_due_bound` and `PinDrift.Internal.consAmt_zero` (`PinDriftBound/CreditBudgets.lean`) drop their premise `.pectra ≤ fork`: before Electra a run has no consolidation event (`Run.no_consolidation_event_before_electra`), so the consolidation credits are zero.
+
+- In Lean, three bounds of the fast confirmation rule's pin drift cut a key's block deposits once, over the whole run, and their block-deposit step no longer reads Electra; the bounds still take Electra as a premise for their other steps (part of [#2056](https://github.com/ethereum/EthLib/issues/2056)).
+  The first conjunct of `PinDrift.Internal.credits_le_sources` (`Consensus/Proofs/ForkChoice/FastConfirmation/PinDriftBound/Setting.lean`) adds the cut block deposits `topUpC` on its left side, since `credC` holds them on its right.
+  `PinDrift.Internal.topUpC_eq_or_pre` (new, same file) states that the cut block deposits of a run are its uncut ones, or `MAX_EFFECTIVE_BALANCE` on a run that starts before Electra.
+  In the second case, on a run that stays before Electra, the cap bounds the key's effective balance (`effective_le_max_pre`), so a bound that charges `topUpC` holds at once.
+  The ceiling of a key that rises on C's run, of a key created there, and of a created key whose exit C's run starts read the block deposits this way.
+
+- In Lean, `CumulativeFunding` and `SelectedCapacity` (`Consensus/Proofs/DirectSafety/Apriori/Ownership.lean`) are now abbreviations of `CumulativeFundingWith false` and `SelectedCapacityWith false`.
+
+- In Lean, the now-unused fork premise of `recent_inactive_same_epoch` (`Consensus/Proofs/DirectSafety/Cohorts.lean`), `run_queue_provenance` (`Apriori/Reserved/Epoch.lean`) and `endpointDemand_of_reserveCut` (`Apriori/Assembly.lean`) is named `_early`, so a caller that passes it by name must use the new name; its type is unchanged.
+
+- In Lean, `NewCohortAllocation` (`Consensus/Proofs/DirectSafety/Apriori/Contracts/Cohorts.lean`) is now an abbreviation of `NewCohortAllocationWith false`, so its constructor and fields are named `NewCohortAllocationWith.mk` and `NewCohortAllocationWith.<field>`; statements that mention `NewCohortAllocation` keep their text.
+
+- In Lean, `RoundLedger` (`Consensus/Proofs/DirectSafety/Apriori/Contracts/Ledger.lean`) is now an abbreviation of `RoundLedgerWith false`, so its constructor and fields are named `RoundLedgerWith.mk` and `RoundLedgerWith.<field>`; statements that mention `RoundLedger` keep their text.
+  The slot hypothesis of `run_partial_paid_card_le` (`DepartureQueue/PartialFunding.lean`) is now unused and named `_slot_no_withdrawals`, so a caller that passes it by name must use the new name; its type is unchanged.
+
+- In Lean, `DirectSafety.Run.departureCharges_epoch_ge_start` (`Consensus/Proofs/Transition/DepartureQueue/Sites.lean`) is removed: `Run.departureCharges_epoch_ge_start_of_lt_glamsterdam` states it with no premise on the first fork, and every caller uses it.
+
+- In Lean, the block credits of the fast confirmation rule's pin drift are read at every fork before Gloas, with the block deposits apart, and its departure charge epochs drop Electra (part of [#2056](https://github.com/ethereum/EthLib/issues/2056)).
+  Before Electra a block deposit credits its key at once; from Electra it only queues.
+  `PinDrift.Internal.block_credit_le_gross` and `block_balance_le_gross` (`Consensus/Proofs/ForkChoice/FastConfirmation/PinDriftBound/Setting.lean`) drop their `electra` argument and add the block deposits of the step to their bound, and `step_credit_le_sources` does the same.
+  `PinDrift.Internal.credits_le_sources` drops its `electra` argument, and its second conjunct reads `netScan ≤ grossScan + topUpScan`: the block deposits enter uncut, since the cut at `MAX_EFFECTIVE_BALANCE` bounds only effective balances.
+  A caller from Electra rewrites the deposit term to zero with `topUpScan_of_electra` or `step_topUp_of_electra`.
+  `PinDrift.Internal.blockReplay_noConsolidations` (`Keys.lean`) drops its `electra` argument.
+  The pin drift reads `Run.departureCharges_epoch_ge_start_of_lt_glamsterdam` in place of the Electra form, and 17 lemmas that read Electra only through these drop their `electra` argument.
+
+- In Lean, the effective-balance bounds of the fast confirmation rule's pin drift hold from Altair, where a key's cap does not rise (part of [#2056](https://github.com/ethereum/EthLib/issues/2056)).
+  Before Electra the cap of a key in the registry is `MAX_EFFECTIVE_BALANCE` (`PinDrift.Internal.capAt_of_found_pre`, new, `Consensus/Proofs/ForkChoice/FastConfirmation/PinDriftBound/ExitCharges.lean`), so a cap rises on a run within one fork only from Electra (`PinDrift.Internal.electra_of_cap_rise`, new, `BalanceBounds.lean`).
+  `PinDrift.Internal.Run.effective_floor_pair`, `Run.effective_floor_rounded` and `Run.effective_ceiling_of_balance_ceiling` (`Keys.lean`) and `c_ceiling_abstract` (`BalanceBounds.lean`) take `fits : .pectra ≤ x.fork ∨ (.altair ≤ x.fork ∧ y.fork ≤ x.fork)` in place of `electra : .pectra ≤ x.fork`: the run starts from Electra, or stays in one fork from Altair, where every upgrade it meets keeps the registry and the balances.
+  A caller with Electra passes `.inl electra`.
+  `effective_ceiling_flip`, `key_stay_to` and `c_ceiling` (`BalanceBounds.lean`) drop their `electra` argument.
+
+- In Lean, the partial withdrawal debit of the a priori bound reads what a block pays from Gloas (part of [#5627](https://github.com/ethereum/EthLib/issues/5627)).
+  `DirectSafety.Apriori.Internal.floorPartialDebit` moves to `Consensus/Proofs/DirectSafety/DepartureQueue/PartialFunding.lean`, with the same value before Gloas.
+  From Gloas it is 0 after a parent without its payload, where the withdrawals pay nothing, and otherwise reads the queued partial withdrawals after the builder withdrawals, as the payload does.
+  `run_joint_partial_window`, `run_partial_queue_trace` and `run_partial_paid_card_le` (`PartialFunding.lean`) state their bound for that debit and drop the arguments `partialDebit` and `partialDebit_eq`, which copied its definition; each held only for that function.
+  `getExpectedWithdrawals_sweep_floor_builders` (new, `Consensus/Proofs/Transition/BalanceCappedWithdrawals.lean`) states the floor of the sweep from Gloas with the queued partial withdrawals read after the builder withdrawals.
+  `Step.balanceEvents_withdrawals_parentEmpty` (new, `Consensus/Proofs/DirectSafety/IntervalBounds.lean`) states that from Gloas a withdrawals event keeps every balance after a parent without its payload.
+
+- In Lean, at every fork before Gloas a step leaves the validators it appends with no assigned epoch, and the fast confirmation rule's pin drift charges each exit that a run assigns (part of [#2056](https://github.com/ethereum/EthLib/issues/2056)).
+  `Step.new_validators_unassigned` (`Consensus/Proofs/Transition/RegistryLifecycle.lean`) drops its `electra` argument.
+  The new `upgradeNext_rel` there carries any registry relation that three moves keep through an upgrade; `registryLifecycle_upgradeNext` and the new `UnassignedKept.upgradeNext` are its instances.
+  The upgrade to Electra rewrites validators that are not yet active, but not their activation or exit epochs, so every upgrade keeps the validators with no assigned epoch unassigned.
+  `PinDrift.Internal.Run.charge_of_exit` (`Consensus/Proofs/ForkChoice/FastConfirmation/PinDriftBound/Keys.lean`) drops its `electra` argument and reads `Step.new_validators_unassigned`, in place of a private copy of the same argument for exit epochs alone.
+  `PinDrift.Internal.created_first_state` (`HeaderSupplies.lean`), `exit_charged`, `previousOnlyKeys_charged`, `previousOnlyKeys_exiting_of_not_charged` and `budget_exiting` (`ExitCharges.lean`) and `budget_exitingRise` (`CreditBudgets.lean`) drop their `electra` argument too.
+  A caller drops it.
+
+- In Lean, `stepTotal_le_ceiling` (`Consensus/Proofs/DirectSafety/Apriori/Contracts/Ledger.lean`) takes the flag `gloas` and `gloas = false → y.fork < .glamsterdam` in place of the hypothesis that the fork is before Gloas, and reads the guard, the ceiling, the floor and the whistleblower allowance with that flag; its two bounds take `gloas = false → u.fork < .glamsterdam` in place of `u.fork < .glamsterdam`.
+  With `gloas = false` it is the previous statement.
+  `stopped_partial_occurrences_any_fork` (new) states `stopped_partial_occurrences` with no premise on the fork, and `stopped_partial_occurrences` keeps its statement and follows from it.
+  `ceilingAtWith_mono` (new, `Apriori/Ceiling.lean`) states that the ceiling read with the flag grows with the epoch from Electra, and `ceilingAt_mono` is its instance with `gloas = false`.
+
+- In Lean, the caps, the slashing quotient and the exit queue budget of the fast confirmation rule's pin drift hold at every fork (part of [#2056](https://github.com/ethereum/EthLib/issues/2056)).
+  `PinDrift.Internal.capAt_le_capMax` (`Consensus/Proofs/ForkChoice/FastConfirmation/PinDriftBound/BalanceBounds.lean`) drops its `electra` argument; before Electra a cap is `MAX_EFFECTIVE_BALANCE`, at most the largest cap.
+  `PinDrift.Internal.capAt_aligned` (`ExitCharges.lean`) drops its `electra` and `found` arguments; a key outside the registry has cap zero.
+  `PinDrift.Internal.card_big_charges_le` and `charge_amounts_le_queueWindow` (`ExitCharges.lean`) bound the exit charges before Electra too, through the count churn of the window.
+  They, `PinDrift.Internal.ebUp_aligned` (`BalanceBounds.lean`), `key_of_kept` and `flow_key` (`Whistleblower.lean`) drop their `electra` argument.
+  A caller drops it.
+
+- In Lean, the sync committee bounds of the fast confirmation rule's pin drift hold from Altair, and the sync credits of a run at every fork before Gloas (part of [#2056](https://github.com/ethereum/EthLib/issues/2056)).
+  `PinDrift.Internal.Run.syncDebits_le` (`Consensus/Proofs/ForkChoice/FastConfirmation/PinDriftBound/SeatDebits.lean`) takes `altair : .altair ≤ x.fork` in place of `electra`.
+  `PinDrift.Internal.creditScan_bounds` (`Keys.lean`) bounds the credits of a source from any fork `lo`, given as the first argument of its second part, in place of Electra; a caller passes `.pectra` for the old statement.
+  `PinDrift.Internal.syncCr_gross`, `syncCr_gross_shared` and `syncDebits_window_le` (`CreditBudgets.lean`), `syncCredits_le` (`HeaderSupplies.lean`) and `flow_sync` (`Whistleblower.lean`) drop their `electra` argument.
+  A caller drops it, or passes Altair to `Run.syncDebits_le`.
+
+- In Lean, the fast confirmation rule's pin drift reads the due consolidation entries and the due partial withdrawals at every fork; there are none before Electra (part of [#2056](https://github.com/ethereum/EthLib/issues/2056)).
+  `PinTerms.dueAmount` (`Consensus/Proofs/ForkChoice/FastConfirmation/QuorumReserve.lean`) and `PinDrift.Internal.dueList` (now in `PinDriftBound/Setting.lean`) drop their `electra` argument and are zero, or empty, before Electra; `pinTerms` reads `dueAmount` directly, with the same values at every fork.
+  `PinDrift.Internal.dueAt` (`Setting.lean`) is now the length of `dueList`, with the same values.
+  `PinDrift.Internal.dueAt_eq`, `dueList_sum_mono`, `bandX_sum` and `effective_fin_le_ebUp` (`CreditBudgets.lean`), `ebUp_eq` (`BalanceBounds.lean`), `high_eq` (`HeaderSupplies.lean`), `finalized_start` (`ActiveRise.lean`) and `short_in_fin` (`Whistleblower.lean`) hold at every fork and drop that argument too.
+  A caller drops the argument.
+
+- In Lean, the setting of the fast confirmation rule's pin drift holds from Altair (part of [#2056](https://github.com/ethereum/EthLib/issues/2056)).
+  `PinDrift.Setting` (`Consensus/Proofs/ForkChoice/FastConfirmation/PinDriftBound/Setting.lean`) takes `altair : .altair ≤ fork` in place of `electra`, and its guard is `pinGuardAt`, which adds the ratio of the stake ceiling to the floor before Electra.
+  `justifiedPinned_of_setting` builds it from the a priori guard with `pinGuardAt_of_electra`, so its statement is unchanged.
+  The lemmas under the setting that still read Electra take `electra : .pectra ≤ fork` as their own argument, right after the setting; `PinDrift.le_pinReserve` is one of them.
+  A caller passes that argument.
+  The others now hold from Altair: `PinDrift.Internal.total_band_of_setting` and `Internal.rate_of_guard` read the guard's ratio, and `Internal.pin_rate_exists`, `Internal.key_rate_forked`, `Internal.key_rate_pre` and `Internal.riseQ_le` follow from them.
+  `Internal.seat_union_card` reads Altair from the setting and drops its argument `altairF`.
+  `Internal.effective_fin_le_ebUp`, `Internal.finalized_start` and the private `short_end` drop the setting, which they did not read beyond Electra.
+
+- In Lean, the pending-deposits bound that `funding_before_of` (`Consensus/Proofs/DirectSafety/FundingEpoch.lean`) asks for may also use that the registry of its state fits 64-bit indices (`RegistryIndexable`) when the epoch input does.
+  This only adds a hypothesis that the bound receives, so the statement is stronger; a caller that writes the bound as a lambda takes one more argument.
+
+- In Lean, the C-side credit scans of the fast confirmation rule's pin drift read the block deposits, which credit a key at once before Electra (part of [#2056](https://github.com/ethereum/EthLib/issues/2056)).
+  `PinDrift.Internal.credC` and `PinDrift.Internal.credN` (`Consensus/Proofs/ForkChoice/FastConfirmation/PinDriftBound/Setting.lean`) add `topUpC`, the block deposits of the key cut at `MAX_EFFECTIVE_BALANCE`, and `credN_split` states that addend.
+  `PinDrift.Internal.bandC` (`Setting.lean`) and `PinDrift.Internal.creditedKey` (`CreditBudgets.lean`) count a key with a block deposit as credited.
+  From Electra and before Gloas a block deposit credits no key, so every value is unchanged there: `PinDrift.Internal.step_topUp_of_electra`, `topUpScan_of_electra` and `topUpC_of_electra` (`Setting.lean`) and `creditedKey_of_electra` (`CreditBudgets.lean`) state it.
+  The cut bounds only the rise of an effective balance from a run's start to its end; a bound on actual balances needs the uncut `topUpScan`.
+  `PinDrift.Internal.topUpC_sum_le_pre` and `topUpC_sum_le_window_pre` (`Setting.lean`) bound the cut block deposits of a run before Electra by `MAX_DEPOSITS` times `MAX_EFFECTIVE_BALANCE` for each block, or for each slot of its epochs.
+
+- In Lean, `Internal.guarded_fork_regime` (`Consensus/Proofs/DirectSafety/Apriori/Ceiling.lean`) takes the guard with or without Gloas, `aprioriGuardAtWith config gloas x high`, with `gloas` implicit.
+  The bounds on the inactivity scores of a branch (`Internal.runScores_le`, `Internal.runScore_le_start`, `Internal.referenceScores_le`, `Internal.ScoresBelow.step`, `Branch.lean`) and `Internal.slashing_credits_le` (`Whistleblower.lean`) drop the premise that the fork is before Gloas: the upgrades to Gloas and Heze carry the scores.
+  A caller drops that argument.
+  `Internal.otherCredit_le_allowanceWith_electra` (new, `Whistleblower.lean`) bounds the other funding credits by `whistleblowerAllowanceWith preset config gloas …`, for a flag `gloas` with `gloas = false → y.fork < .glamsterdam` and the guard with that flag.
+  `Internal.otherCredit_le_allowance_electra` keeps its statement, as the instance with `gloas = false`.
+
+- In Lean, `windowAssignments_le_budget` (`Consensus/Proofs/DirectSafety/Apriori/Ceiling.lean`) and `Run.unassigned_assignment_resources` (`IntervalFunding.lean`) hold at every fork.
+  They take a flag `gloas` with `gloas = false → u.fork < .glamsterdam` in place of the premise that the fork is before Gloas, and the deposit cap `depositCapFor config gloas` in place of `MAX_PER_EPOCH_ACTIVATION_EXIT_CHURN_LIMIT`.
+  With `gloas = false` the cap is that constant by `depositCapFor_false`, so a caller with `early` passes `false` and `fun _ => early`.
+  `Run.unassigned_assignment_resources_of_pending_law` (`ActivationReserve.lean`) and `Internal.preKeyCharge_run` (`ValidatorStep.lean`) take any cap `cap`, and laws for the forks up to that of `u`, in place of the pre-Gloas premise and laws.
+  `Internal.run_eligible_balance`, `Internal.run_unassigned_eligible_balance` and `Internal.run_scheduled_reserve` (`ValidatorStep.lean`), and `PinDrift.Internal.Run.funded_at_start` (`Keys.lean`), drop the premise that the fork is before Gloas, and so does the last conjunct of `Internal.CapStep.run`.
+  `Internal.CapStep.epoch` and `Internal.CapStep.slot` take, for their fact on unassigned keys, 64-bit registry positions (`RegistryIndexable`) in place of the premise that the fork is before Gloas.
+  `EpochStage.Edge.registryIndexable` (new, `RegistryLifecycle.lean`) states that every epoch stage keeps the registry positions 64-bit indices.
+
+- In Lean, the cap steps of `Transition/ValidatorStep.lean` keep the queues of the validators assigned at every fork.
+  The `proposers` and `targets` fields of `Internal.CapStep` drop their premise that the later state is before Gloas.
+  From Gloas the upgrade carries the lookahead and both queues, and the payload of the parent runs the requests of the execution layer, as the operations did before.
+  `Internal.CapStep.block` drops its premise that the fork is before Gloas from all four of its block facts: the partial withdrawals stay assigned, an unassigned key keeps its funded effective balance, the charge of the keys not yet active does not grow, and a scheduled key keeps its reserve.
+  `Internal.CapStep.upgrade` drops the premise from its facts on queued partial withdrawals and on unassigned keys, and `Internal.CapStep.run` from the one on queued partial withdrawals.
+  `Internal.CapStep.proposerSlashing` and `Internal.CapStep.attesterSlashing` drop it from the charge.
+  A caller that passed `early` there drops that argument.
+  `Internal.CapStep.slashed_exit_assigned`, `PotentialShape.of_capStep` and `PotentialRise.of_capStep` take the stronger cap step; every cap step that the library builds provides it.
+  `ActivationExitOrder.processParentExecutionPayload` (new, `ActivationExitOrder.lean`) keeps the order of activations and exits across the payload of the parent, and `upgradeToGloas_proposerLookahead` and `upgradeToGloas_pendingPartialWithdrawals` (new, `Upgrade.lean`) state that the Gloas upgrade keeps the lookahead and the queued partial withdrawals.
+
+- In Lean, `PinDrift.Internal.stakeCeilingAt_mono` and `total_within_guard` no longer take `electra`, and `total_band_of_guard` takes `pinGuardAt` in place of `electra` and the a priori guard; `pinGuardAt_of_electra` gives it from Electra.
+
+- In Lean, `step_balance_le_events` (`Consensus/Proofs/ForkChoice/FastConfirmation/PinDriftBound/Keys.lean`) drops its unused hypothesis that the fork is before Gloas: the balance events of a step chain at every fork since `Step.balanceChain` lost that hypothesis.
+
+- In Lean, `RunBalanceRiseWithin` (`Consensus/Proofs/ForkChoice/FastConfirmation/MarginDrift.lean`) counts only the positions unslashed in the later state.
+  The new `RunSlashedRiseWithin` counts the slashed ones, and `runRiseWithin_of_balanceRise` and `runDriftReserve_of_balances` take it and add its bound to the rise.
+  The direct-safety gain budget does not cover positions slashed in the later state, while the window weights still count them.
+
+- In Lean, `Run.slashed_activation_assigned` (`Consensus/Proofs/Transition/SlashedExit.lean`) keeps only the run, the genesis, the validator read and its slashed flag: a slashing requires a slashable validator, whose activation epoch is assigned, and no step unassigns it.
+  It drops its cap order, aligned balances, pre-Gloas fork and finite epoch hypotheses.
+  `Run.slashed_activated` (new, `ActivationExitOrder.lean`) gives a slashed validator an assigned activation epoch no later than the current epoch, at every fork.
+  `newly_slashed_count_le` (`Consensus/Proofs/DirectSafety/Apriori/Ceiling.lean`) drops its aligned balances, pre-Gloas fork and finite epoch hypotheses.
+  `Internal.assigned_of_slashable` moves from `ValidatorStep.lean` to `ActiveKept.lean` and is now public.
+
+- In Lean, `advanceSlot_ok`, `applySignedBlock_ok` and `stateTransition_ok` (`Consensus/Proofs/Transition/StateTransition.lean`) are removed ([#5598](https://github.com/ethereum/EthLib/issues/5598)).
+  Use `advanceSlot_steps`, `applySignedBlock_steps` and `stateTransition_steps` in their place.
+  Each gives a run and the equation `after = run.result`; substitute it with `obtain ⟨run, rfl⟩ := stateTransition_steps computed`.
+  The `advanced.slot` conjunct of `stateTransition_ok` is now `run.advanced_slot`, and its block facts are the fields of `run.block`.
+  The `next.toNat` conjunct of `advanceSlot_ok` is now `run.next_toNat`.
+  `StateTransitionRun`, unreleased, now keeps its block facts in the field `block`, an `ApplySignedBlockRun` on the state at the slot.
+  To rewrite that state in `run.block.processedOk`, rewrite only its left side, because the type of `run.block` names that state.
+
+- In Lean, `Step.balanceChain` (`Consensus/Proofs/DirectSafety/IntervalFunding.lean`) drops its hypothesis that the fork is before Gloas: from Gloas the events of a block run in order from the payload of the parent, and those of a slot pass the builder payments, which keep the balances.
+  `coverage_run`, `balance_le_add_balanceDrop` and `balance_le_add_balanceRise` (same file) and `Run.balanceEvents_conserved` (`ConsolidationPool.lean`) drop the same hypothesis.
+  `step_linked_any_fork` (new, `IntervalBounds.lean`) links the events of a step at every fork; `step_linked` keeps its statement and follows from it.
+  `FloorTrace.step_general_of_route` and `FloorTrace.step` (`Consensus/Proofs/DirectSafety/Apriori/Ceiling.lean`) take, in place of that hypothesis, the bound of `2^40` validators on the registry at the end of the step from Gloas.
+  A caller with `early : y.fork < .glamsterdam` passes `fun gloas => absurd early (Nat.not_lt_of_le gloas)`.
+
+- In Lean, `runDriftReserve_of_within` and `runDriftReserve_of_balances` (`Consensus/Proofs/ForkChoice/FastConfirmation/MarginDrift.lean`) take `indexable`: each state that the runs reach within four epochs has registry positions that fit 64-bit indices (`RegistryIndexable`).
+  The premise was `within`, a registry within the preset's limit (`RegistryWithinLimit`), which the type gives only before Gloas.
+  A caller with the old premise passes `fun s r g => (within s r g).indexable`.
+
+- In Lean, the supporter and vote lemmas of the fork choice take `RegistryIndexable` (each registry position fits a 64-bit index) instead of `RegistryWithinLimit` (the registry fits the preset's limit).
+  From Gloas the type of the registry gives no limit, but the indices of a reachable state still fit 64 bits.
+  In `Consensus/Proofs/ForkChoice/`: `mem_unslashedActiveBalances_iff`, `Store.stake_supportersOf_eq_sum`, `Store.stake_supportersOf` and `Store.isActiveAt_of_mem_supportersOf` (`Supporters.lean`), `stake_honest_supportersOf_eq_of_staticPair` and `stake_supportersOf_le_of_staticPair` (`StaticValidators.lean`), and the four sibling caps of `SiblingCap.lean`.
+  In `FastConfirmation/`: `Store.isAncestor_getHead_of_duty_support` (`Supporters.lean`), the three `lt_two_mul_honest_supportersOf_*` of `Sets.lean`, `Store.ForwardReachableWith.lt_two_mul_honest_supportersOf_of_partialRange` (`Committees.lean`), `Execution.lt_two_mul_honest_supportersOf_of_isOneConfirmed` (`ConfirmedCalls.lean`), `runFallWithin_of_balanceFall` (`MarginDrift.lean`), `active_at_slot_of_committeeWindow` (`HistoricalTransport.lean`), and the theorems of `SourceWindowMargin.lean`, `HistoricalCoverage.lean` and `HistoricalAnchor.lean` that take `registry`.
+  A caller with `within : s.RegistryWithinLimit` passes `within.indexable`.
+
+- In Lean, `Step.consolidation_withdrawable` and `Step.block_balanceEvents_slashed_nondebit` (`Consensus/Proofs/DirectSafety/IntervalBounds.lean`) drop their hypothesis that the fork is before Gloas; the first never used it.
+  `FloorTrace.step_events` (`Consensus/Proofs/DirectSafety/Apriori/Ceiling.lean`) takes, in place of that hypothesis, the bound of `2^40` validators on the registry at the end of the step from Gloas.
+
+- In Lean, `slashing_step_count_le`, `floorSlash_step_bound`, `slot_delayed_slashing_nondebit` and `FloorTrace.excess` (`Consensus/Proofs/DirectSafety/Apriori/Ceiling.lean`) drop their hypothesis that the fork is before Gloas.
+  A slashing debits only the key it slashes at every fork: from Gloas it also cancels the pending payments of a builder, which changes no balance.
+  `FloorTrace.excess` reads the clause on consolidation requests, which holds at every fork.
+  `Step.balanceEvents_sites_any_fork` (new, `Consensus/Proofs/DirectSafety/IntervalBounds.lean`) reads the balance events of a step per key at every fork; its withdrawals clause lets the payload of the parent run before the header from Gloas.
+  `Step.balanceEvents_sites` keeps its statement and follows from it before Gloas.
+
+- In Lean, `source_safety_of_weakSubjectivityPeriod_of_guard`, `source_safety_of_weakSubjectivityPeriod_before_electra_of_guard` (`Consensus/Proofs/DirectSafety/WeakSubjectivity.lean`) and `source_safety_of_weakSubjectivityPeriod_of_settled` (`ExitCarry.lean`) charge the losses with `lossBudget x (high + 1)`, which reads only `x` and the window, instead of `leakBudget x (high + 1) events`.
+  `leakBudget`, `lossCorrection_le_leakBudget`, `lossCorrection_le_leakBudget_of_guard`, `referenceCredits` and `slashingCredits` (`LeakBudget.lean`) are removed; use `lossBudget`, `lossCorrection_le_lossBudget` and `lossCorrection_le_lossBudget_of_guard`.
+
+- In Lean, `Run.withdrawnConsolidationCredit_eq_zero` and `Step.slot_deposit_site` (`Consensus/Proofs/DirectSafety/Apriori/Branch.lean`) and `otherCredit_sum_electra` (`Apriori/Ceiling.lean`) drop their hypothesis that the fork is before Gloas.
+  A block from Gloas records no deposit credit, as before Gloas from Electra.
+  `pre_current_ceiling` and `pre_increment_le_ceiling` (`Apriori/Penalties.lean`) become public, with their statements unchanged.
+
+- In Lean, the proposer and sync credits of one epoch (`epoch_credits_data`, `epoch_sync_data`, `epoch_total_transport`, `Consensus/Proofs/DirectSafety/Apriori/Credits.lean`) and `epoch_prefix_issuance_le` (`Apriori/Ceiling.lean`) drop their hypothesis that the fork is before Gloas.
+  From Gloas the payload of the parent runs before the attestations of a block, and it keeps the effective balances and the active validators that the flag potential reads.
+
+- In Lean, `activeStake_prefix_witness` and `activeStake_le_ceiling` (`Consensus/Proofs/DirectSafety/Apriori/Ceiling.lean`) take a flag `gloas` and the hypothesis `gloas = false → y.fork < .glamsterdam` instead of a fork before Gloas, and read the guard, the ceiling, the floor and the whistleblower allowance with that flag (`aprioriGuardAtWith`, `stakeCeilingAtWith`, `stakeFloorAtWith`, `whistleblowerAllowanceWith`).
+  Their premises on the other credits and on the floor take `gloas = false → u.fork < .glamsterdam` instead of a fork before Gloas.
+  With the flag unset they are the previous statements.
+  `previousStake_le_ceiling` (`Apriori/Branch.lean`) takes the same flag and charges the deposit cap of the flag (`depositCapFor`), and `ceiling_ge` takes any rate per epoch instead of `MAX_PER_EPOCH_ACTIVATION_EXIT_CHURN_LIMIT`.
+
+- In Lean, the contract `SlotStepReplay` (`Consensus/Proofs/DirectSafety/Apriori/Assembly.lean`) drops its hypothesis that the fork is before Gloas.
+  `reservedReplay_epochNext_lowered` (`Apriori/Baseline.lean`) takes a registry whose positions fit a 64-bit validator index (`RegistryIndexable`) instead of a fork before Gloas: from Gloas the payments of builders keep the validator registry and the validator balances, so the effective-balance update still reads the output of the pending consolidations.
+
+- In Lean, the contract `BlockReplay` (`Consensus/Proofs/DirectSafety/Apriori/Assembly.lean`) drops its hypothesis that the fork is before Gloas, and `blockReplay_proved` (`BlockFold.lean`) proves it at every fork from Electra.
+  From Gloas the replay runs the payload of the parent first: its settlement, its deposit and withdrawal requests, then its consolidation requests, each at a site of the block (`Step.consolidationSites_of_parent_request`, new, `Consensus/Proofs/Transition/DepartureQueue/Sites.lean`), then the requests of builders and the record of the payload.
+  `FrameStep` (`Apriori/Ownership.lean`) gains the constructors `settle`, `builderDeposit`, `builderExit` and `payloadRecord`, one for each of these steps of the parent payload that leave the validator registry and the validator balances unchanged.
+  `queueConsolidation_call` (`Sites.lean`) and `payloadInputs_parentSteps` (`Consensus/Proofs/Transition/PayloadInputs.lean`) become public.
+
+- In Lean, the replay of a block from Gloas (`gloasBlockBalanceReplay`, `Consensus/Proofs/DirectSafety/IntervalFunding.lean`) records one `.excess` event for each consolidation request of the parent payload, with the limit of a request before Gloas: the balance of its source above `MIN_ACTIVATION_BALANCE`.
+  It recorded one event for the whole payload, charged with the excess of its switches, and `parentSwitchLimits` is removed.
+  So `Step.balanceEvents` changes value from Gloas.
+  `parentBalanceReplay` is the new replay of the parent payload; `parentBalanceReplay_parent` states that it ends at the state after the real step, and `parentBalanceReplay_result` that a step the transition accepts has a replay.
+  `parentBalanceReplay_sources` states that each event it adds is an `.excess` event.
+  The reason is that the replay of the pending consolidations lets one event queue at most one consolidation, and a payload can queue several.
+
+- In Lean, the contracts `ProposerSlashingReplay` and `AttesterSlashingReplay` (`Consensus/Proofs/DirectSafety/Apriori/Assembly.lean`) drop their hypothesis that the fork is before Gloas, and `reservedReplay_proposerSlashing` and `reservedReplay_attesterSlashing` prove them at every fork from Electra.
+  From Gloas a slashing also cancels the builder payments of the slashed proposer, which neither the slashing step nor the operation replay reads.
+
+- In Lean, the funding bounds hold at every fork: the churn of each epoch is at most the deposit cap `depositCapFor config gloas`, whose flag must be set from Gloas on.
+  `depositCapFor` and `depositChurnLimit_le_depositCapFor` move from `GloasChurn.lean` to `Consensus/Proofs/DirectSafety/ChurnBounds.lean`, under the same names.
+  `funding_step_of_run` (`IntervalBounds.lean`), `funding_slot` (`FundingSlot.lean`), `funding_epoch` (`FundingEpoch.lean`), `funding_pending_balances`, `funding_pending_funded_extra`, `funding_run_bound` and `funding_run_bound_of` (`IntervalFunding.lean`) and `funding_le_ceiling` (`Apriori/Branch.lean`) take the flag `gloas` and `gloas = false → … < .glamsterdam` in place of the hypothesis that the fork is before Gloas, and charge `depositCapFor config gloas` per epoch.
+  With `gloas = false` each is the previous statement; `funding_slot` and `funding_epoch` also take that the registry positions fit 64-bit indices (`RegistryIndexable`), which every reachable state meets, and every state before Gloas by its registry limit, so with `gloas = false` the previous statement still follows.
+  `funding_slot_of`, `funding_epoch_of` and `funding_before_of` (`FundingSlot.lean`, `FundingEpoch.lean`) take any cap in place of the activation and exit cap and drop the hypothesis that the fork is before Gloas; the slashings bound of `funding_before_of` may also use that the registry keeps its size.
+  `funding_epoch_prefix` drops the same hypothesis, and `funding_deposit_run_rate` and `funding_deposit_capacity_rate` drop it too, their churn bound taking that the step starts at a fork at most that of the end of the run.
+
+- In Lean, `PaymentFacts` (`Consensus/Proofs/Transition/PaymentReleaseRun.lean`) gains the field `queued`, that each queued builder withdrawal has a positive amount.
+  A caller that builds one with the anonymous constructor adds it as the last field.
+  `amount_le_owedBy` moves from `Consensus/Proofs/Transition/BuilderDebtWithdrawals.lean` to `Consensus/Proofs/Builders.lean`, and `BuilderWithdrawalsInside` from `Consensus/Proofs/Transition/WithdrawalsPass.lean` to `Consensus/Proofs/Transition/BuilderDebt.lean`.
+  Both old modules import the new ones, so their importers still see the two declarations.
+
+- In Lean, `Invariant.withdrawalsReady` (`Consensus/Proofs/Transition/WithdrawalsPass.lean`) takes `QueuedWithdrawalsFunded`, that each queued builder withdrawal has a positive amount, in place of `BuilderWithdrawalsInside`.
+  It derives from that fact and `BuilderDebtCovered` that each queued builder withdrawal names a builder of the registry.
+  Migration: a caller that holds `PaymentFacts` passes its field `queued`; a caller that holds only `BuilderWithdrawalsInside` builds `WithdrawalsReady` with the anonymous constructor.
+
+- In Lean, `departure_charges_le_window_electra_cap` (`Consensus/Proofs/Transition/DepartureQueue/Window.lean`) holds at every fork from Electra: it takes, for each step of the run, that the registry positions where the step starts fit 64-bit indices (`RegistryIndexable`), in place of the hypothesis that the run ends before Gloas.
+  The contracts `VoluntaryExitsReplay` and `WithdrawalRequestsReplay` (`Consensus/Proofs/DirectSafety/Apriori/Assembly.lean`) drop their unused hypothesis that the fork is before Gloas.
+
+- In Lean, `Step.consolidationSites` and `Run.consolidationSites` (`Consensus/Proofs/Transition/DepartureQueue/Sites.lean`) also list, from Gloas, the states at which the consolidation requests of a full parent payload run.
+  Before Gloas they are unchanged.
+  `departure_charges_le_window_electra_cap` and `queueCarry_le_of_tail` read them at every fork from Electra; every other public theorem that reads them still assumes a fork before Gloas.
+
+- In Lean, the departure-queue frames hold at every fork from Electra, so these theorems drop their hypothesis that the fork is before Gloas (`… < .glamsterdam`): `processUpgrades_validators_of_electra` and `processUpgrades_retained_data` (`Consensus/Proofs/Transition/DepartureQueue/Frames.lean`), `advanceSlotAcross_consolidationQueue` (`Consensus/Proofs/Transition/DepartureQueue/Sites.lean`), `processRegistryUpdates_ok_of_electra` (`Consensus/Proofs/Transition/EpochUpdates.lean`), `step_decrease_of_regime` (`Consensus/Proofs/DirectSafety/Apriori/Contracts/FirstDrop.lean`), `reservedReplay_upgrades` (`Consensus/Proofs/DirectSafety/Apriori/Assembly.lean`) and `step_flip_not_slot` (`Consensus/Proofs/ForkChoice/FastConfirmation/PinDriftBound/ExitCharges.lean`).
+  The upgrades to Gloas and Heze carry both departure queues, the registry, the balances and the pending consolidations.
+
+- In Lean, the proofs that read the active validators need only 64-bit registry positions (`RegistryIndexable`), not the registry limit of the preset, so they no longer depend on the bound that the registry type gives before Gloas.
+  `mem_getActiveValidatorIndices_of_indexable`, `getActiveValidatorIndices_sorted_of_indexable` and `toNat_toUInt64_of_indexable` (`Consensus/Proofs/Accessors.lean`) state the reads under `RegistryIndexable`; the forms that take `RegistryWithinLimit` remain.
+  These theorems take `RegistryIndexable` in place of `RegistryWithinLimit`: `markIndices_getD_iff`, `getFlagIndexDeltas_getD`, `getValidator_toUInt64`, `getInactivityPenaltyDeltas_getD_of_altair`, `getAttestationComponentDeltas_getD`, `getInactivityPenaltyDeltas_getD_of_lt_altair` and `penaltyEntries_le` (`Consensus/Proofs/Transition/RewardDeltas.lean`); `getFlagIndexDeltas_reward`, `getFlagIndexDeltas_rewards_le` and the `processRewardsAndPenalties_measure_le` and `processRewardsAndPenalties_balanceSum_le` families (`Consensus/Proofs/Transition/EpochRewards.lean`); `processSlashings_balances_of_electra` (`Consensus/Proofs/Transition/EpochUpdates.lean`).
+  `DirectSafety.mem_keysAt_epoch_of_within` is renamed `mem_keysAt_epoch_of_indexable` and takes `RegistryIndexable`.
+  `preActivation_waiting` (`Consensus/Proofs/Transition/RegistryLifecycle.lean`) and `funding_active_le` (`Consensus/Proofs/DirectSafety/IntervalFunding.lean`) take `RegistryIndexable` in place of their hypothesis `fork < .glamsterdam`, and `stake_le_add_referenceLoss` drops that hypothesis, since it holds a run from genesis.
+  Migration: a caller that holds `within : state.RegistryWithinLimit` passes `within.indexable`; a caller that held the fork bound passes `(state.validators.bound early).indexable`, or the `registryIndexable` field of the transition invariant of a run from genesis.
 
 - In Lean, the steps that charge only execution gas have one proof for every relation of frames: `ChargeRules` (`Execution/Proofs/Evm/Call/ChargeSteps.lean`) holds a transitive relation that every static step with the same meter and error, every charge of execution gas, every write of transient storage and every log keep.
   `ChargeRules.stackOnlyStep_keeps` and the other family theorems give it for each such instruction.

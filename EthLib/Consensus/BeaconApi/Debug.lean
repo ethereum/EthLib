@@ -13,7 +13,7 @@ The [fork choice endpoint] gives one view per node of the tree, with its parent 
 
 The [node type] fixes the fields of a view.
 
-Before Gloas each block has one node, which the source calls full.
+Each block before Gloas has one node, which the source calls full, whatever the fork of the store.
 
 The [heads endpoint] gives the leaves of the tree.
 
@@ -60,7 +60,7 @@ structure ForkChoiceNodeView where
   slot : Slot
   /-- The root of the block. -/
   blockRoot : Root
-  /-- The status of the payload of the node, full for every node before Gloas. -/
+  /-- The status of the payload of the node, full for every node of a block before Gloas. -/
   payloadStatus : PayloadStatus
   /-- The root of the block of the parent node. -/
   parentRoot : Root
@@ -143,42 +143,96 @@ def treeParent (node : ForkChoiceNode) : Option ForkChoiceNode :=
   -- The source: null when the parent is not retained in the tree.
   (parentLink store node).filter (isTreeNode store)
 
-/-- The leaves of the tree: its nodes without a child. -/
-def treeLeaves : Except ForkChoiceError (List ForkChoiceNode) :=
+/-- The fork of a block: the fork of the epoch of its slot. -/
+def blockFork (config : Config) (block : BeaconBlock preset fork) : Fork :=
+  -- It can be older than the fork of the store, whose clock may already be past the next fork.
+  config.forkAtEpoch (computeEpochAtSlot preset block.slot)
+
+/-- Whether the block with a root is a block of the store from Gloas.
+
+The store must be from Gloas, and so must the fork of the block. -/
+def isGloasBlock (config : Config) (root : Root) : Bool :=
+  .glamsterdam ≤ fork &&
+    (store.blocks[root]?).any fun block => .glamsterdam ≤ blockFork config block
+
+/-- The status of a node, as the API names it. -/
+def viewStatus (config : Config) (node : ForkChoiceNode) : PayloadStatus :=
+  -- The source: each block before Gloas has a single full node.
+  --
+  -- The fork of the block decides it, not the fork of the store.
+  if isGloasBlock store config node.root then node.payloadStatus else .full
+
+/-- Whether the API shows a node of the tree. -/
+def isViewNode (config : Config) (node : ForkChoiceNode) : Bool :=
+  -- From Gloas, every node of the block.
+  isGloasBlock store config node.root ||
+    -- The source: a block before Gloas has a single node, which the API calls full.
+    --
+    -- EthLib shows its pending node, which stands for the block with its payload.
+    node.payloadStatus == .pending
+
+/-- The nodes that the API shows, block by block in the order of roots. -/
+def viewNodes (config : Config) : List ForkChoiceNode :=
+  (treeNodes store).filter (isViewNode store config)
+
+/-- The status of the parent of a node, as the API names it, or none when the tree lacks it. -/
+def viewParentStatus (config : Config) (node : ForkChoiceNode) : Option PayloadStatus := do
+  let parent ← parentLink store node
+  -- From Gloas the parent node must belong to the tree.
+  if isGloasBlock store config parent.root then
+    if isTreeNode store parent then some parent.payloadStatus else none
+  -- The source: a parent block before Gloas has a single node, which is full.
+  else some .full
+
+/-- Whether a node that the API shows has no child in the tree that it shows. -/
+def isViewLeaf (config : Config) (node : ForkChoiceNode) : Except ForkChoiceError Bool :=
+  -- From Gloas, a node without a child in the tree of the fork choice.
+  if isGloasBlock store config node.root then return (← store.getNodeChildren node).isEmpty
+  -- The single node of a block before Gloas has a child when some block builds on that block.
+  else return !store.blocks.toList.any fun (_, block) => block.parentRoot = node.root
+
+/-- The leaves of the tree that the API shows. -/
+def viewLeaves (config : Config) : Except ForkChoiceError (List ForkChoiceNode) :=
   -- The source: the leaves of the tree of the fork choice, read as the nodes without a child.
-  (treeNodes store).filterM fun node => return (← store.getNodeChildren node).isEmpty
+  (viewNodes store config).filterM (isViewLeaf store config)
 
 /-- The three counts of the votes of the payload committee for a block. -/
-def ptcCounts (root : Root) : UInt64 × UInt64 × UInt64 :=
+def ptcCounts (config : Config) (root : Root) : UInt64 × UInt64 × UInt64 :=
   -- The source: counts per position of the committee, so a member with two seats counts twice.
   --
   -- The source: the counts are the same for all nodes of a block.
   if gloas : .glamsterdam ≤ fork then
-    -- A block without recorded votes has no vote at any position.
-    let noVotes := Vector.replicate (ptcSize preset fork).toNat (none : Option Bool)
-    let timely := ((store.payloadTimelinessVote gloas)[root]?).getD noVotes
-    let available := ((store.payloadDataAvailabilityVote gloas)[root]?).getD noVotes
-    -- The positions with a recorded vote.
-    --
-    -- A vote records both of its answers, so the positions of the timeliness votes are those.
-    (UInt64.ofNat (timely.toList.countP (·.isSome)),
-      -- The positions that vote that the payload came on time.
-      UInt64.ofNat (timely.toList.countP (· == some true)),
-      -- The positions that vote that the blob data is available.
-      UInt64.ofNat (available.toList.countP (· == some true)))
+    -- The source: zero for a block before Gloas, whatever the fork of the store.
+    if isGloasBlock store config root then
+      -- A block without recorded votes has no vote at any position.
+      let noVotes := Vector.replicate (ptcSize preset fork).toNat (none : Option Bool)
+      let timely := ((store.payloadTimelinessVote gloas)[root]?).getD noVotes
+      let available := ((store.payloadDataAvailabilityVote gloas)[root]?).getD noVotes
+      -- The positions with a recorded vote.
+      --
+      -- A vote records both of its answers, so the positions of the timeliness votes are those.
+      (UInt64.ofNat (timely.toList.countP (·.isSome)),
+        -- The positions that vote that the payload came on time.
+        UInt64.ofNat (timely.toList.countP (· == some true)),
+        -- The positions that vote that the blob data is available.
+        UInt64.ofNat (available.toList.countP (· == some true)))
+    -- A root that the store lacks also gets zero.
+    else (0, 0, 0)
   -- The source: zero for a block before Gloas.
   else (0, 0, 0)
 
-/-- The block hash of the execution block that a node ends at. -/
-def nodeBlockHash (node : ForkChoiceNode) (block : BeaconBlock preset fork) : Hash32 :=
+/-- The block hash of the execution block that a node of a block ends at, by its status. -/
+def nodeBlockHash (status : PayloadStatus) (block : BeaconBlock preset fork) : Hash32 :=
   if gloas : .glamsterdam ≤ fork then
     let bid := (block.body.signedExecutionPayloadBid gloas).message
     -- The source: a full node gives the hash of the execution payload of its block.
     --
     -- From Gloas, EthLib reads that hash from the bid of the block.
     --
+    -- A store from Gloas holds its blocks before Gloas in the same form, so they read it too.
+    --
     -- The source: a pending or empty node from Gloas gives the parent block hash of the bid.
-    if node.payloadStatus = .full then bid.blockHash else bid.parentBlockHash
+    if status = .full then bid.blockHash else bid.parentBlockHash
   -- The source: before Gloas every node is full, and gives the block hash of its payload.
   else if range : .bellatrix ≤ fork then
     (block.body.executionPayload ⟨range, Nat.lt_of_not_le gloas⟩).blockHash
@@ -206,11 +260,6 @@ def nodeValidity (optimistic : OptimisticStore preset fork) (node : ForkChoiceNo
   -- EthLib never gives invalid, since the store drops the blocks on an invalid payload.
   return if ends.any optimistic.isOptimistic then .optimistic else .valid
 
-/-- The status of a node in the API: before Gloas every node is full. -/
-def apiPayloadStatus (fork : Fork) (status : PayloadStatus) : PayloadStatus :=
-  -- The source: each block before Gloas has a single full node.
-  if .glamsterdam ≤ fork then status else .full
-
 /-- The view of a node of the tree, with the votes of the given tally. -/
 def nodeView (config : Config) (store : Store preset fork)
     (optimistic : OptimisticStore preset fork) (tally : Except ForkChoiceError VoteTally)
@@ -218,20 +267,22 @@ def nodeView (config : Config) (store : Store preset fork)
     Except ForkChoiceError ForkChoiceNodeView := do
   let block ← store.block node.root
   let state ← store.blockState node.root
+  let status := viewStatus store config node
   -- The source: for an empty or a full node from Gloas, the parent root is the block root.
   --
   -- Otherwise it is the parent root of the block.
   let parentRoot :=
-    if .glamsterdam ≤ fork ∧ node.payloadStatus ≠ .pending then node.root else block.parentRoot
-  let (attesters, timely, available) := ptcCounts store node.root
+    if isGloasBlock store config node.root && node.payloadStatus != .pending then node.root
+    else block.parentRoot
+  let (attesters, timely, available) := ptcCounts store config node.root
   -- The fields that the node type of the source lists.
   return {
     slot := block.slot
     blockRoot := node.root
-    payloadStatus := apiPayloadStatus fork node.payloadStatus
+    payloadStatus := status
     parentRoot
     -- The source: null when the parent node is not in the tree.
-    parentPayloadStatus := (treeParent store node).map (apiPayloadStatus fork ·.payloadStatus)
+    parentPayloadStatus := viewParentStatus store config node
     -- The source: the checkpoints recorded for the node.
     --
     -- EthLib reads them as those of the state after the block.
@@ -241,29 +292,33 @@ def nodeView (config : Config) (store : Store preset fork)
     --
     -- EthLib gives the weight of the head computation, from the votes of the tally.
     weight := ← store.getWeight config tally node
-    validity := ← nodeValidity optimistic node
-    executionBlockHash := nodeBlockHash node block
+    -- The execution block that the node ends at follows the status that the API names.
+    validity := ← nodeValidity optimistic ⟨node.root, status⟩
+    executionBlockHash := nodeBlockHash status block
     payloadAttesterCount := attesters
     payloadAvailabilityYesCount := timely
     payloadDataAvailabilityYesCount := available }
 
-/-- The views of the nodes of the tree, block by block in the order of roots. -/
+/-- The views of the nodes that the API shows, block by block in the order of roots. -/
 def nodeViews (config : Config) (store : Store preset fork)
     (optimistic : OptimisticStore preset fork) : Except ForkChoiceError (List ForkChoiceNodeView) :=
   -- The weights read the votes of the justified state, tallied once and shared by every node.
-  (treeNodes store).mapM (nodeView config store optimistic store.justifiedTally)
+  (viewNodes store config).mapM (nodeView config store optimistic store.justifiedTally)
 
-/-- The leaves of the tree by the roots of their blocks, each once, in the order of roots. -/
-def chainHeads (store : Store preset fork) (optimistic : OptimisticStore preset fork) :
-    Except ForkChoiceError (List ChainHead) := do
-  let leaves ← treeLeaves store
+/-- The leaves of the tree that the API shows, by the roots of their blocks, each once. -/
+def chainHeads (config : Config) (store : Store preset fork)
+    (optimistic : OptimisticStore preset fork) : Except ForkChoiceError (List ChainHead) := do
+  let leaves ← viewLeaves store config
   -- The source gives a root per head and no payload status; EthLib lists each block once.
   --
-  -- From Gloas a block is listed when its empty or its full node is a leaf.
+  -- A block of Gloas is listed when its empty or its full node is a leaf.
   (leaves.map (·.root)).eraseDups.mapM fun root => do
     let block ← store.block root
     -- The flag is set when the chain that one of its leaves ends at is optimistic.
-    let validities ← (leaves.filter (·.root = root)).mapM (nodeValidity optimistic)
+    --
+    -- The chain ends where the node that the API names ends: a block before Gloas is full.
+    let validities ← (leaves.filter (·.root = root)).mapM fun leaf =>
+      nodeValidity optimistic ⟨leaf.root, viewStatus store config leaf⟩
     -- The source: the root, the slot and the optimistic flag of the head.
     return { root, slot := block.slot, executionOptimistic := validities.contains .optimistic }
 
@@ -315,10 +370,10 @@ def forkChoiceResponse (config : Config) (store : Store preset fork)
     ("extra_data", Json.mkObj [])] }
 
 /-- The response of the heads endpoint, or the error with code 500. -/
-def chainHeadsResponse (store : Store preset fork) (optimistic : OptimisticStore preset fork) :
-    Except ErrorMessage ApiEnvelope := do
+def chainHeadsResponse (config : Config) (store : Store preset fork)
+    (optimistic : OptimisticStore preset fork) : Except ErrorMessage ApiEnvelope := do
   -- Any failed read of the store gives code 500, the internal error that the source lists.
-  let heads ← (chainHeads store optimistic).mapError fun _ => internalError "no chain heads"
+  let heads ← (chainHeads config store optimistic).mapError fun _ => internalError "no chain heads"
   -- The source: the array of the heads under the data key.
   return { data := .arr (heads.map (·.toJson)).toArray }
 

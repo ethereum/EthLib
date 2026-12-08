@@ -29,7 +29,7 @@ from ethlib.networking.gossip.rpc import (
 )
 from raising import raises
 
-# The rules are in libp2p/specs at commit dbb98ec63ed3e371e56151dfea694319ab65ed87.
+# The rules are in libp2p/specs at commit 5f432e114507f910297e3c1093c0b9e0eed9a1f6.
 # Message handling is "Message Processing" of pubsub/gossipsub/gossipsub-v1.0.md.
 # The v1.1 rules are six sections of pubsub/gossipsub/gossipsub-v1.1.md.
 # The first two are "Extended Validators" and "PRUNE Backoff and Peer Exchange".

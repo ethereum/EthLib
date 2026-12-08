@@ -13,6 +13,8 @@ import Batteries.Data.UInt
 # Voting support at the epoch boundary
 
 The boundary stake is bounded by the effective balances of validators exiting in that epoch.
+
+The deposit churn of an epoch is bounded by a cap that holds at every fork.
 -/
 
 @[expose] public section
@@ -56,21 +58,23 @@ theorem slashedAt_forward {x y : ForkedBeaconState preset}
   have same : u = w := Option.some.inj (uFound.symm.trans wFound)
   exact ⟨w, by simpa using Array.mem_of_getElem? wFound, same ▸ uKey.trans keyEq, wFlag⟩
 
-/-- Within the registry limit, a key of an epoch is the key of a validator active at that epoch. -/
-theorem mem_keysAt_epoch_of_within {fork : Fork} {state : BeaconState preset fork}
-    (within : state.RegistryWithinLimit) (epoch : Epoch) (key : Cryptography.Bls.BLSPubkey) :
+/-- A key of an epoch is the key of a validator active at that epoch.
+
+Each position of the registry must fit 64 bits. -/
+theorem mem_keysAt_epoch_of_indexable {fork : Fork} {state : BeaconState preset fork}
+    (indexable : state.RegistryIndexable) (epoch : Epoch) (key : Cryptography.Bls.BLSPubkey) :
     key ∈ keysAt state (getActiveValidatorIndices state epoch) ↔
       ∃ (i : Nat) (v : Validator), state.validators.data[i]? = some v ∧ v.pubkey = key ∧
         isActiveValidator v epoch = true := by
   simp only [keysAt, List.mem_toFinset, List.mem_filterMap]
   constructor
   · rintro ⟨index, active, read⟩
-    obtain ⟨v, found, active⟩ := (mem_getActiveValidatorIndices within).mp active
+    obtain ⟨v, found, active⟩ := (mem_getActiveValidatorIndices_of_indexable indexable).mp active
     exact ⟨index.toNat, v, found, by simpa [found] using read, active⟩
   · rintro ⟨i, v, found, same, active⟩
     have inside := (Array.getElem?_eq_some_iff.mp found).1
-    have numeric := toNat_toUInt64_of_lt within inside
-    refine ⟨i.toUInt64, (mem_getActiveValidatorIndices within).mpr
+    have numeric := toNat_toUInt64_of_indexable indexable inside
+    refine ⟨i.toUInt64, (mem_getActiveValidatorIndices_of_indexable indexable).mpr
       ⟨v, by simpa [numeric] using found, active⟩, ?_⟩
     simp [numeric, found, same]
 
@@ -80,13 +84,16 @@ theorem mem_keysAt_epoch {fork : Fork} {state : BeaconState preset fork}
     key ∈ keysAt state (getActiveValidatorIndices state epoch) ↔
       ∃ (i : Nat) (v : Validator), state.validators.data[i]? = some v ∧ v.pubkey = key ∧
         isActiveValidator v epoch = true :=
-  mem_keysAt_epoch_of_within (state.validators.bound early) epoch key
+  mem_keysAt_epoch_of_indexable
+    (BeaconState.RegistryWithinLimit.indexable (state.validators.bound early)) epoch key
 
 /-- Distinct registry keys identify the boundary support with this epoch's exiting cohort.
 
-The boundary support is unslashed, so the exiting validator is unslashed too. -/
-theorem mem_boundary_iff {fork : Fork} (state : BeaconState preset fork)
-    (early : fork < .glamsterdam) (unique : PubkeysDistinct state)
+The boundary support is unslashed, so the exiting validator is unslashed too.
+
+Each position of the registry must fit 64 bits. -/
+theorem mem_boundary_iff_of_indexable {fork : Fork} (state : BeaconState preset fork)
+    (indexable : state.RegistryIndexable) (unique : PubkeysDistinct state)
     (key : Cryptography.Bls.BLSPubkey) :
     key ∈ recentKeys state \ activeKeys state ↔
       (∃ (i : Nat) (v : Validator), state.validators.data[i]? = some v ∧ v.pubkey = key ∧
@@ -104,7 +111,7 @@ theorem mem_boundary_iff {fork : Fork} (state : BeaconState preset fork)
       (by simpa [validatorKeys] using keys)
     subst j
     rfl
-  have member := mem_keysAt_epoch (state := state) early
+  have member := mem_keysAt_epoch_of_indexable indexable
   simp only [Finset.mem_sdiff, recentKeys, Finset.mem_filter, Finset.mem_union, activeKeys]
   constructor
   · rintro ⟨⟨current | previous, unslashed⟩, absent⟩
@@ -124,6 +131,19 @@ theorem mem_boundary_iff {fork : Fork} (state : BeaconState preset fork)
     have equal := sameValidator found other (same.trans keySame.symm)
     rw [← equal, inactive] at active
     cases active
+
+/-- Distinct registry keys identify the boundary support with this epoch's exiting cohort.
+
+The boundary support is unslashed, so the exiting validator is unslashed too. -/
+theorem mem_boundary_iff {fork : Fork} (state : BeaconState preset fork)
+    (early : fork < .glamsterdam) (unique : PubkeysDistinct state)
+    (key : Cryptography.Bls.BLSPubkey) :
+    key ∈ recentKeys state \ activeKeys state ↔
+      (∃ (i : Nat) (v : Validator), state.validators.data[i]? = some v ∧ v.pubkey = key ∧
+        v.activationEpoch.toNat < (getCurrentEpoch state).toNat ∧
+        v.exitEpoch.toNat = (getCurrentEpoch state).toNat) ∧ ¬ SlashedAt state key :=
+  mem_boundary_iff_of_indexable state
+    (BeaconState.RegistryWithinLimit.indexable (state.validators.bound early)) unique key
 
 /-- Boundary weight is at most the effective stake of the cohort exiting at this epoch.
 
@@ -157,5 +177,52 @@ theorem boundaryStake_le_cohort (y : ForkedBeaconState preset)
   change (cohort.map fun v => effectiveWeight y.state v.pubkey).sum ≤ _
   rw [weights, List.sum_eq_foldl, List.foldl_map]
   exact Nat.le_refl _
+
+namespace Apriori
+
+/-- The most that the pending deposits take in one epoch, with or without Gloas.
+
+Without Gloas it is the cap of the activation and exit churn.
+
+With Gloas it is also at least the cap of the activation churn of EIP-8061. -/
+def depositCapFor (config : Config) (gloas : Bool) : Nat :=
+  if gloas then
+    max config.MAX_PER_EPOCH_ACTIVATION_EXIT_CHURN_LIMIT.toNat
+      config.MAX_PER_EPOCH_ACTIVATION_CHURN_LIMIT_GLOAS.toNat
+  else config.MAX_PER_EPOCH_ACTIVATION_EXIT_CHURN_LIMIT.toNat
+
+/-- Without Gloas, the deposit cap is the cap of the activation and exit churn. -/
+@[simp] theorem depositCapFor_false :
+    depositCapFor config false = config.MAX_PER_EPOCH_ACTIVATION_EXIT_CHURN_LIMIT.toNat := rfl
+
+/-- A state's deposit churn is at most the deposit cap.
+
+The flag must be set from Gloas on. -/
+theorem depositChurnLimit_le_depositCapFor {fork : Fork} {s : BeaconState preset fork}
+    {gloas : Bool} (flag : gloas = false → fork < .glamsterdam) {rate : Gwei}
+    (computed : depositChurnLimit config s = .ok rate) :
+    rate.toNat ≤ depositCapFor config gloas := by
+  by_cases late : .glamsterdam ≤ fork
+  · -- From Gloas the churn is capped by the activation cap of EIP-8061, and the flag is set.
+    cases gloas
+    · exact absurd (flag rfl) (Nat.not_lt_of_le late)
+    · rw [depositChurnLimit_of_gloas late] at computed
+      simp only [getActivationChurnLimit, bind_ok_iff, pure, Except.pure, Except.ok.injEq]
+        at computed
+      obtain ⟨_, -, rfl⟩ := computed
+      rw [UInt64.toNat_min]
+      exact (min_le_left _ _).trans (le_max_right _ _)
+  · -- Before Gloas it is capped by the activation and exit cap.
+    rw [depositChurnLimit_of_lt (Nat.lt_of_not_ge late)] at computed
+    simp only [getActivationExitChurnLimit, bind_ok_iff, pure, Except.pure, Except.ok.injEq]
+      at computed
+    obtain ⟨_, -, rfl⟩ := computed
+    rw [UInt64.toNat_min]
+    refine (min_le_left _ _).trans ?_
+    cases gloas
+    · exact Nat.le_refl _
+    · exact le_max_left _ _
+
+end Apriori
 
 end EthLib.Consensus.DirectSafety

@@ -19,7 +19,7 @@ Before it, an `ASSERT` frame or a nonce key does not decode.
 
 The checks run in a fixed order, so a transaction that breaks several rules reports the first.
 
-[eip-8141]: https://github.com/ethereum/EIPs/blob/7188434ff8a816c192663fb8b150ae344ad52fa3/EIPS/eip-8141.md#constraints
+[eip-8141]: https://github.com/ethereum/EIPs/blob/6eb8de5011/EIPS/eip-8141.md#constraints
 [eip-8250]: https://github.com/ethereum/EIPs/blob/75fa26cc90d42dbb34e34fa69e7363ae7cc4c7e0/EIPS/eip-8250.md#transaction-payload
 [eip-7906]: https://github.com/ethereum/EIPs/blob/75fa26cc90d42dbb34e34fa69e7363ae7cc4c7e0/EIPS/eip-7906.md#the-assert-frame-mode
 -/
@@ -91,19 +91,12 @@ def validateFrame (tx : FrameTransaction) (index : Nat) (frame : Frame)
     -- Proof frames lead the frames, so every claim holds before any other frame runs.
     ensure (index = 0 ∨ (tx.frames[index - 1]?.map (·.mode)) = some .proof)
       (rule .proofNotLeading)
-    -- A proof frame may set the committed proof flag, and no other.
-    ensure (frame.flags = { FrameFlags.none with proofCommit := frame.flags.proofCommit })
-      (rule .proofFlags)
+    -- A proof frame sets no flag.
+    ensure (frame.flags = FrameFlags.none) (rule .proofFlags)
     ensure (frame.limits.state = 0) (rule .proofStateGas)
     -- Its data holds the claim `key ‖ msg`, 64 bytes, and the key is not zero.
     ensure (PROOF_CLAIM_LENGTH ≤ frame.data.size) (rule (.proofDataLength frame.data.size))
     ensure (claimWord frame.data 0 ≠ 0) (rule .proofZeroKey)
-    -- A proof over the signature hash cannot commit to itself.
-    ensure (frame.flags.proofCommit → claimWord frame.data 32 ≠ 0)
-      (rule .proofCommitZeroMessage)
-  else
-    -- Any other frame sets only the approval scope and the atomic batch flag.
-    ensure (frame.flags.proofCommit = false) (rule .proofFlagOutsideProof)
   -- EIP-7906: `ASSERT` frames form a trailing suffix of the frames.
   ensure (seenAssert → frame.mode = .assert) (rule .afterAssert)
   -- A frame that may approve execution has no target or targets the sender.

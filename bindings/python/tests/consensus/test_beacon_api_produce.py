@@ -304,7 +304,7 @@ def test_builder_config_rejects_bad_bytes(data: bytes, message: str):
 # A builder configuration built from the examples of ethereum/beacon-APIs.
 # The source is pinned in tests/sources.toml.
 # Each field takes the example of the field, or of its type where the field has none.
-# Commit: 2178c8426a92d514d179a8c5ef7e00e948da3a50
+# Commit: 3551ad77e9fc4b3840039631ef13d5905e9eb9a3
 # Files: types/gloas/builder_entry.yaml, types/gloas/request_auth.yaml, types/primitive.yaml
 # The source gives no example of a list of keys, so the list holds the one example key.
 EXAMPLE_PUBKEY = (

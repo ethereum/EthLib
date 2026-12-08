@@ -89,9 +89,13 @@ theorem epochFloor {g m n : ForkedBeaconState preset} (shared : Run config check
     (genesis : Genesis (config := config) (checks := checks) g) (caps : CapOrder preset)
     (delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
     (positive :
-      0 < (EthLib.Consensus.parameters preset .fusaka).MIN_SLASHING_PENALTY_QUOTIENT.toNat)
-    -- The run starts at `m`, reached from genesis, and ends at `n`, from Electra and before Gloas.
-    (r : Run config checks m n) (hm : .pectra ≤ m.fork) (hn : n.fork < .glamsterdam)
+      0 < (EthLib.Consensus.parameters preset m.fork).MIN_SLASHING_PENALTY_QUOTIENT.toNat)
+    -- The run starts at `m`, reached from genesis, and ends at `n` before Gloas.
+    --
+    -- It starts from Electra, or it stays in one fork from Altair.
+    (r : Run config checks m n)
+    (fits : .pectra ≤ m.fork ∨ (.altair ≤ m.fork ∧ n.fork ≤ m.fork))
+    (hn : n.fork < .glamsterdam)
     -- The run stays in the epoch of `m`.
     --
     -- Or it ends with the slot step that leaves that epoch, at the first slot of the next epoch.
@@ -141,27 +145,45 @@ theorem epochFloor {g m n : ForkedBeaconState preset} (shared : Run config check
           then effectiveAt m i /
             (EthLib.Consensus.parameters preset m.fork).MIN_SLASHING_PENALTY_QUOTIENT.toNat
           else 0) := by
-  have mEarly : m.fork < .glamsterdam :=
-    Nat.lt_of_le_of_lt (fork_le_of_chainSteps r.chainSteps) hn
   have inside : i < m.state.validators.data.size := (Array.getElem?_eq_some_iff.mp hval).1
   obtain ⟨iv, rfl⟩ : ∃ iv : ValidatorIndex, iv.toNat = i :=
-    ⟨i.toUInt64, toNat_toUInt64_of_lt (m.state.validators.bound mEarly) inside⟩
-  have altair : .altair ≤ m.fork := Nat.le_trans (by decide) hm
+    ⟨i.toUInt64, toNat_toUInt64_of_indexable
+      (run_justified_separated shared genesis).1.registryIndexable inside⟩
+  have altair : .altair ≤ m.fork := fits.elim (Nat.le_trans (by decide)) (·.1)
   have mn : (getCurrentEpoch m.state).toNat ≤ (getCurrentEpoch n.state).toNat :=
     UInt64.le_iff_toNat_le.mp (currentEpoch_le_of_chainSteps r.chainSteps)
   have endEpoch : (getCurrentEpoch n.state).toNat ≤ (getCurrentEpoch m.state).toNat + 1 := by
     rcases shape with same | ⟨z, pre, ok, -, -, h1⟩
     · rw [same]; omega
     · omega
-  -- Every step of the run starts in the epoch of `m`, at a fork from Electra.
+  -- Every step of the run starts in the epoch of `m` and reads the slashing quotient of `m`.
+  --
+  -- It starts from Electra, or it ends before Electra.
   have starts : ∀ {a b : ForkedBeaconState preset} (pre' : Run config checks m a)
       (step : Step config checks a b) (post : Run config checks b n),
       (pre'.snoc step).append post = r → getCurrentEpoch a.state = getCurrentEpoch m.state ∧
-        .pectra ≤ a.fork ∧ b.fork < .glamsterdam := by
+        (EthLib.Consensus.parameters preset a.fork).MIN_SLASHING_PENALTY_QUOTIENT =
+          (EthLib.Consensus.parameters preset m.fork).MIN_SLASHING_PENALTY_QUOTIENT ∧
+        (.pectra ≤ a.fork ∨ b.fork < .pectra) ∧ b.fork < .glamsterdam := by
     intro a b pre' step post split
     have forkLo := fork_le_of_chainSteps pre'.chainSteps
     have forkHi := fork_le_of_chainSteps post.chainSteps
-    refine ⟨?_, Nat.le_trans hm forkLo, Nat.lt_of_le_of_lt forkHi hn⟩
+    have forkAB := step.chainStep.fork_le
+    have rule : (EthLib.Consensus.parameters preset a.fork).MIN_SLASHING_PENALTY_QUOTIENT =
+          (EthLib.Consensus.parameters preset m.fork).MIN_SLASHING_PENALTY_QUOTIENT ∧
+        (.pectra ≤ a.fork ∨ b.fork < .pectra) := by
+      by_cases electra : .pectra ≤ m.fork
+      · have electraA : .pectra ≤ a.fork := Nat.le_trans electra forkLo
+        refine ⟨?_, .inl electraA⟩
+        rw [minSlashingPenaltyQuotient_of_electra electraA,
+          minSlashingPenaltyQuotient_of_electra electra]
+      · -- Before Electra the run stays in the fork of `m`.
+        have stays : n.fork ≤ m.fork := (fits.resolve_left electra).2
+        have same : a.fork = m.fork := Fork.ctorIdx_injective (Nat.le_antisymm
+          (Nat.le_trans forkAB (Nat.le_trans forkHi stays)) forkLo)
+        refine ⟨by rw [same], .inr ?_⟩
+        exact Nat.lt_of_le_of_lt (Nat.le_trans forkHi stays) (Nat.lt_of_not_le electra)
+    refine ⟨?_, rule.1, rule.2, Nat.lt_of_le_of_lt forkHi hn⟩
     have member : r.Contains step := by
       rw [← split, Run.contains_append]
       exact .inl (.last _ _)
@@ -177,7 +199,7 @@ theorem epochFloor {g m n : ForkedBeaconState preset} (shared : Run config check
           PinDrift.Internal.passPenaltyRate config z iv.toNat else 0) := by
     rcases shape with same | ⟨z, pre, ok, req, hz, h1⟩
     · refine ⟨n, r, .nil, rfl, same, ?_⟩
-      have free := (epoch_sync_data r altair hn same _ replayed).2.1
+      have free := (epoch_sync_data r altair same (Nat.lt_trans hn (by decide)) _ replayed).2.1
       have quiet : ¬ (getCurrentEpoch m.state < getCurrentEpoch n.state ∧
           ∃ total, getTotalActiveBalance n.state = .ok total) := fun h =>
         absurd h.1 (by simp [same])
@@ -199,14 +221,9 @@ theorem epochFloor {g m n : ForkedBeaconState preset} (shared : Run config check
       (step : Step config checks a b) (post' : Run config checks b n),
       (pre'.snoc step).append post' = r → effectiveAt a iv.toNat = effectiveAt m iv.toNat := by
     intro a b pre' step post' split
-    obtain ⟨epoch, -, bEarly⟩ := starts pre' step post' split
+    obtain ⟨epoch, -, -, bEarly⟩ := starts pre' step post' split
     have aEarly : a.fork < .glamsterdam := Nat.lt_of_le_of_lt step.chainStep.fork_le bEarly
     exact run_same_epoch_effective pre' epoch iv.toNat inside
-  -- From Electra every fork reads the preset's Electra slashing quotient.
-  have positive' :
-      0 < (EthLib.Consensus.parameters preset m.fork).MIN_SLASHING_PENALTY_QUOTIENT.toNat := by
-    rw [minSlashingPenaltyQuotient_of_electra hm]
-    rwa [minSlashingPenaltyQuotient_of_electra (by decide : Fork.pectra ≤ .fusaka)] at positive
   have half : (preset.EPOCHS_PER_SLASHINGS_VECTOR / 2).toNat =
       preset.EPOCHS_PER_SLASHINGS_VECTOR.toNat / 2 := by simp
   obtain ⟨last, trace, balance, debt, -, w, final, -, used, -, bounded, startSlashed⟩ :=
@@ -215,16 +232,16 @@ theorem epochFloor {g m n : ForkedBeaconState preset} (shared : Run config check
           decide : Fork.pectra ≤ .fusaka))))
       (min (actualBalanceAt m iv.toNat) C) (effectiveAt m iv.toNat)
       (EthLib.Consensus.parameters preset m.fork).MIN_SLASHING_PENALTY_QUOTIENT.toNat
-      hC positive'
+      hC positive
       (fun {a b} pre' step post' split w found => by
-        obtain ⟨epoch, electraA, bEarly⟩ := starts pre' step post' split
+        obtain ⟨epoch, quotientA, regime, bEarly⟩ := starts pre' step post' split
         have epochs : (getCurrentEpoch a.state).toNat = (getCurrentEpoch m.state).toNat := by
           rw [epoch]
         have atMost := UInt64.le_iff_toNat_le.mp (currentEpoch_le_of_chainSteps
           ((Run.nil.snoc step).append post').chainSteps)
         refine ⟨Or.inl ?_, ⟨fun clean => ?_, fun slashed => ?_⟩, ?_,
           fun evs hevs => no_crossing_of_regime shared pre' genesis caps step bEarly
-            (.inl electraA) hevs⟩
+            regime hevs⟩
         · obtain ⟨w', found', life⟩ :=
             (post'.registryLifecycle (.inl (Nat.lt_trans hn (by decide)))).validators
               iv.toNat w found
@@ -242,8 +259,7 @@ theorem epochFloor {g m n : ForkedBeaconState preset} (shared : Run config check
         · -- A slashed key's delayed penalty is not due in the epoch where each step starts.
           rw [epochs]
           exact hslash slashed
-        · rw [minSlashingPenaltyQuotient_of_electra hm,
-            minSlashingPenaltyQuotient_of_electra electraA])
+        · rw [quotientA])
       replayed
   obtain ⟨-, slashBound⟩ := bounded (effectiveAt m iv.toNat) le_rfl
     (fun pre' step post' split => (effEq pre' step post' split).le)

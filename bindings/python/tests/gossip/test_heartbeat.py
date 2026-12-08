@@ -21,7 +21,7 @@ from ethlib.networking.gossip.router import (
 from ethlib.networking.gossip.rpc import Control, Graft, IHave, Message, Prune, Rpc
 from raising import raises
 
-# The rules are in libp2p/specs at commit dbb98ec63ed3e371e56151dfea694319ab65ed87.
+# The rules are in libp2p/specs at commit 5f432e114507f910297e3c1093c0b9e0eed9a1f6.
 # Membership, publishing and the heartbeat are three sections of pubsub/gossipsub/gossipsub-v1.0.md.
 # They are "Topic Membership", the last list of "Message Processing", and "Heartbeat".
 # The v1.1 rules are four sections of gossipsub-v1.1.md.

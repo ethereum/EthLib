@@ -10,7 +10,7 @@ Why a frame transaction fails: at decoding, the static rules, the nonce check or
 
 [EIP-8141][eip-8141] gives the rules, with the nonce rules of [EIP-8250][eip-8250].
 
-[eip-8141]: https://github.com/ethereum/EIPs/blob/7188434ff8a816c192663fb8b150ae344ad52fa3/EIPS/eip-8141.md#constraints
+[eip-8141]: https://github.com/ethereum/EIPs/blob/6eb8de5011/EIPS/eip-8141.md#constraints
 [eip-8250]: https://github.com/ethereum/EIPs/blob/75fa26cc90d42dbb34e34fa69e7363ae7cc4c7e0/EIPS/eip-8250.md#stateful-validity
 -/
 
@@ -64,7 +64,7 @@ inductive FrameRule where
   | expiryDataLength (length : Nat)
   /-- A proof frame follows a frame that is not a proof frame. -/
   | proofNotLeading
-  /-- A proof frame sets a flag other than the committed proof. -/
+  /-- A proof frame sets a flag. -/
   | proofFlags
   /-- A proof frame has a state gas limit. -/
   | proofStateGas
@@ -72,10 +72,6 @@ inductive FrameRule where
   | proofDataLength (length : Nat)
   /-- The key of a proof frame is zero. -/
   | proofZeroKey
-  /-- A proof frame commits to its proof, and its message is zero, the signature hash. -/
-  | proofCommitZeroMessage
-  /-- A frame other than a proof frame sets the committed proof flag. -/
-  | proofFlagOutsideProof
   deriving DecidableEq, Repr
 
 /-- Why a frame transaction fails its static rules. -/

@@ -152,8 +152,8 @@ theorem lt_two_mul_honest_supportersOf_of_weighed {J : Set ValidatorIndex}
     {balanceSource : BeaconState preset fork}
     {currentSlot firstSlot lastSlot startSlot : Slot} {block parentBlock : BeaconBlock preset fork}
     {proposerScore maximumSupport discount adversary : Gwei}
-    -- The registry of the source of balances must stay within the limit of the preset.
-    (within : balanceSource.RegistryWithinLimit)
+    -- Each position of the registry of the source of balances must fit a 64-bit index.
+    (indexable : balanceSource.RegistryIndexable)
     (slotOk : store.getCurrentSlot config = .ok currentSlot)
     (blockOk : store.block root = .ok block)
     (parentOk : store.block block.parentRoot = .ok parentBlock)
@@ -223,7 +223,7 @@ theorem lt_two_mul_honest_supportersOf_of_weighed {J : Set ValidatorIndex}
     -- A supporter of a node counts in a state, and its vote counts for the node.
     --
     -- The supporters' stake is the store's votes for the node, at every fork.
-    supportOk confirmed (stake_supportersOf within supportOk)
+    supportOk confirmed (stake_supportersOf indexable supportOk)
     equivocators supportersIn
     (equivocatorsOf_subset_activeMembers.trans (membersIn participants participantsOk))
     (weighed weight weightOk) whole disjoint_supportersOf_equivocatorsOf
@@ -239,8 +239,8 @@ theorem lt_two_mul_honest_supportersOf_of_isOneConfirmed {J : Set ValidatorIndex
     {currentSlot firstSlot lastSlot startSlot : Slot} {block parentBlock : BeaconBlock preset fork}
     {participants : Std.TreeSet ValidatorIndex}
     {proposerScore maximumSupport discount adversary : Gwei}
-    -- The registry of the source of balances must stay within the limit of the preset.
-    (within : balanceSource.RegistryWithinLimit)
+    -- Each position of the registry of the source of balances must fit a 64-bit index.
+    (indexable : balanceSource.RegistryIndexable)
     (slotOk : store.getCurrentSlot config = .ok currentSlot)
     (blockOk : store.block root = .ok block)
     (parentOk : store.block block.parentRoot = .ok parentBlock)
@@ -288,11 +288,11 @@ theorem lt_two_mul_honest_supportersOf_of_isOneConfirmed {J : Set ValidatorIndex
       discount.toNat + 2 * stake (fun v => balanceAt balanceSource v.toNat)
         -- The supporters are the validators that the tally of the source counts for the block.
         {v ∈ store.supportersOf balanceSource ⟨root, .pending⟩ | v ∈ J} := by
-  refine lt_two_mul_honest_supportersOf_of_weighed within slotOk blockOk parentOk boostOk firstOk
+  refine lt_two_mul_honest_supportersOf_of_weighed indexable slotOk blockOk parentOk boostOk firstOk
     lastOk maximumOk discountOk adversaryOk rangeOk confirmed
     (fun v member => Finset.mem_filter.mpr ⟨List.mem_toFinset.mpr
       (Std.TreeSet.mem_toList.mpr (supportersIn v member)),
-        isActiveAt_of_mem_supportersOf within member⟩)
+        isActiveAt_of_mem_supportersOf indexable member⟩)
     (fun found foundOk => ?_)
     (fun weight weightOk => stake_le_computeCommitteeWeightBetweenSlots participantsOk weightOk
       fun v member => mem_activeMembers.mp member) aligned increment dishonest byzantine
@@ -310,8 +310,8 @@ theorem lt_two_mul_honest_supportersOf_of_covered {J : Set ValidatorIndex}
     [DecidablePred (· ∈ J)] {head root : Root} {balanceSource : BeaconState preset fork}
     {currentSlot firstSlot lastSlot startSlot : Slot} {block parentBlock : BeaconBlock preset fork}
     {proposerScore maximumSupport discount adversary : Gwei}
-    -- The registry of the source of balances must stay within the limit of the preset.
-    (within : balanceSource.RegistryWithinLimit)
+    -- Each position of the registry of the source of balances must fit a 64-bit index.
+    (indexable : balanceSource.RegistryIndexable)
     (slotOk : store.getCurrentSlot config = .ok currentSlot)
     (blockOk : store.block root = .ok block)
     (parentOk : store.block block.parentRoot = .ok parentBlock)
@@ -361,10 +361,10 @@ theorem lt_two_mul_honest_supportersOf_of_covered {J : Set ValidatorIndex}
       discount.toNat + 2 * stake (fun v => balanceAt balanceSource v.toNat)
         -- The supporters are the validators that the tally of the source counts for the block.
         {v ∈ store.supportersOf balanceSource ⟨root, .pending⟩ | v ∈ J} :=
-  lt_two_mul_honest_supportersOf_of_weighed within slotOk blockOk parentOk boostOk firstOk lastOk
+  lt_two_mul_honest_supportersOf_of_weighed indexable slotOk blockOk parentOk boostOk firstOk lastOk
     maximumOk discountOk adversaryOk rangeOk confirmed
     (fun _ member => List.mem_toFinset.mpr (mem_getActiveValidatorIndices_of_isActiveAt
-      (isActiveAt_of_mem_supportersOf within member)))
+      (isActiveAt_of_mem_supportersOf indexable member)))
     (fun _ _ _ member => List.mem_toFinset.mpr (mem_getActiveValidatorIndices_of_isActiveAt
       (Finset.mem_filter.mp member).2))
     (fun _ weightOk => stake_le_computeCommitteeWeightBetweenSlots_of_covered covered weightOk)
