@@ -30,7 +30,9 @@ The block carries the requests of the parent payload, which must match the root 
 
 [EIP-7732] moves the payload out of the block.
 
-[EIP-8282] adds the requests of builders, and [EIP-8483] the PQ registrations from Heze.
+[EIP-8282] adds the requests of builders, and [EIP-8483] the PQ registrations at Heze.
+
+They run at Heze only: [EIP-8530] drops them at PQ, since they only take effect at the fork.
 
 The first block of Heze may build on a full parent of Gloas, whose bid commits to Gloas requests.
 
@@ -44,6 +46,7 @@ So a deposit never meets a preregistration of its key from its own payload.
 [EIP-8282]: https://eips.ethereum.org/EIPS/eip-8282#consensus-layer-processing
 [EIP-8483]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8483.md#consensus-layer
 [EIP-8205]: https://github.com/ethereum/EIPs/blob/26eb9245919439fad389fc6802a34f9589aa1929/EIPS/eip-8205.md#consensus-layer
+[EIP-8530]: https://github.com/ethereum/EIPs/blob/94433ac718cc93de3a0cc1ce674c019ccd4d1d5f/EIPS/eip-8530.md#removed-features
 -/
 
 @[expose] public section

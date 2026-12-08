@@ -120,7 +120,7 @@ theorem depositTargetStatus_applyPendingDeposit {deposit : PendingDeposit} (earl
 The key is read in the form of the registry.
 
 It also keeps them at a key whose registry form differs from that of the deposit. -/
-theorem depositTargetStatus_applyPendingDeposit_of_ne {deposit : PendingDeposit}
+theorem depositTargetStatus_applyPendingDeposit_of_ne_or_held {deposit : PendingDeposit}
     {nextEpoch : Epoch} {pubkey : Cryptography.Bls.BLSPubkey}
     (other : depositRegistryKey fork pubkey ≠ depositRegistryKey fork deposit.pubkey ∨
       ∃ v ∈ state.validators.data, v.pubkey = depositRegistryKey fork pubkey)
@@ -149,21 +149,24 @@ theorem depositTargetStatus_applyPendingDeposit_of_ne {deposit : PendingDeposit}
         Array.getElem?_push_lt below, Array.getElem?_eq_getElem below]
   | none => simp [getValidatorFromDeposit, Ne.symm differ]
 
-/-- At every fork, the tests at a key succeed before a deposit when they succeed after it. -/
+/-- At every fork, the tests at a key succeed before a deposit when they succeed after it.
+
+They give the same result, or both fail at a key that no validator had. -/
 theorem depositTargetStatus_ok_of_applyPendingDeposit {deposit : PendingDeposit}
     {nextEpoch : Epoch} {pubkey : Cryptography.Bls.BLSPubkey} {status : Bool × Bool}
     (computed : applyPendingDeposit config checks state deposit = .ok after)
     (ok : depositTargetStatus after nextEpoch pubkey = .ok status) :
-    ∃ status, depositTargetStatus state nextEpoch pubkey = .ok status := by
+    depositTargetStatus state nextEpoch pubkey = .ok status ∨
+      depositTargetStatus state nextEpoch pubkey = .ok (false, false) := by
   by_cases held : ∃ v ∈ state.validators.data, v.pubkey = depositRegistryKey fork pubkey
   · -- A key that a validator had keeps its tests.
-    exact ⟨status, depositTargetStatus_applyPendingDeposit_of_ne (.inr held) computed ▸ ok⟩
+    exact .inl (depositTargetStatus_applyPendingDeposit_of_ne_or_held (.inr held) computed ▸ ok)
   · -- A key that no validator had passes both tests negatively.
     have absent : state.validators.data.findIdx? (·.pubkey == depositRegistryKey fork pubkey) =
         none := by
       simp only [Array.findIdx?_eq_none_iff, beq_eq_false_iff_ne]
       exact fun v member same => held ⟨v, member, same⟩
-    exact ⟨(false, false), by simp [depositTargetStatus, absent, pure, Except.pure]⟩
+    exact .inr (by simp [depositTargetStatus, absent, pure, Except.pure])
 
 /-- The status of a deposit target never fails on an index.
 
@@ -478,7 +481,7 @@ theorem passPendingDeposits_applied {stop : PendingDeposit → Bool} {nextEpoch 
           movedFilter := ?_
           statusOk := List.forall_mem_cons.mpr ⟨⟨status, liftAccessor_ok.mp found⟩,
             fun _ member => have ⟨_, ok⟩ := facts.statusOk _ member
-              depositTargetStatus_ok_of_applyPendingDeposit step ok⟩ }⟩
+              (depositTargetStatus_ok_of_applyPendingDeposit step ok).elim (⟨_, ·⟩) (⟨_, ·⟩)⟩ }⟩
       · simp only [List.foldlM_cons, bind, Except.bind, step]
         exact facts.applies
       all_goals
@@ -603,7 +606,7 @@ theorem passPendingDeposits_applied {stop : PendingDeposit → Bool} {nextEpoch 
         movedFilter := ?_
         statusOk := List.forall_mem_cons.mpr ⟨⟨status, liftAccessor_ok.mp found⟩,
           fun _ member => have ⟨_, ok⟩ := facts.statusOk _ member
-            depositTargetStatus_ok_of_applyPendingDeposit step ok⟩ }⟩
+            (depositTargetStatus_ok_of_applyPendingDeposit step ok).elim (⟨_, ·⟩) (⟨_, ·⟩)⟩ }⟩
     · simp only [List.foldlM_cons, bind, Except.bind, step]
       exact facts.applies
     all_goals

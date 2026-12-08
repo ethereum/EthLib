@@ -819,7 +819,8 @@ private theorem applyPendingDeposit_frame {s s' : BeaconState preset fork}
   | some j =>
     have ne : i ≠ j := fun same => other (same ▸ hf)
     exact ⟨(applyPendingDeposit_known_balances early hf computed).2 i ne, [], by
-      rw [(applyPendingDeposit_known early hf computed).2, List.append_nil]⟩
+      rw [(applyPendingDeposit_known_registry (by rwa [depositRegistryKey_of_lt_pq early])
+        computed).1, List.append_nil]⟩
   | none =>
     refine ⟨DirectSafety.Apriori.Internal.applyPendingDeposit_absent_balances altair
       (by rwa [depositRegistryKey_of_lt_pq early]) computed inside, ?_⟩

@@ -1782,7 +1782,7 @@ private theorem pass_deposit_shape_appended {fork : Fork} {stop : PendingDeposit
       have memberU : w ∈ u.validators.data := by
         rw [grownRegistry]
         exact Array.mem_append_left _ member
-      exact (depositTargetStatus_applyPendingDeposit_of_ne (.inr ⟨w, memberU, key⟩) ok).trans
+      exact (depositTargetStatus_applyPendingDeposit_of_ne_or_held (.inr ⟨w, memberU, key⟩) ok).trans
         (status pubkey ⟨w, member, key⟩)
     by_cases before : actualBalanceAt (⟨fork, s⟩ : ForkedBeaconState preset) i <
         actualBalanceAt (⟨fork, u⟩ : ForkedBeaconState preset) i
