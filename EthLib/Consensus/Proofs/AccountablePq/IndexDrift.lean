@@ -69,6 +69,52 @@ theorem unslashedIndices_subset_recentIndices {fork : Fork} (s : BeaconState pre
   refine Finset.mem_filter.mpr ⟨Finset.mem_union_left _ (Finset.mem_filter.mp member).1, ?_⟩
   exact not_slashedIndex_of_mem_unslashedIndices member
 
+/-- The indices counted for a link are recent at the state that counts them. -/
+private theorem counted_subset_recentIndices {fork : Fork} {state : BeaconState preset fork}
+    {votes : Set (ValidatorIndex × AttestationData)} (pending : PendingVoted config votes state)
+    (later : GENESIS_EPOCH + 1 < getCurrentEpoch state) (current : Bool) (target : Checkpoint)
+    (targetEpoch : target.epoch =
+      if current then getCurrentEpoch state else getPreviousEpoch state)
+    {indices : List ValidatorIndex} (counted : targetIndices config state target.epoch =
+      .ok indices) :
+    indices.toFinset ⊆ recentIndices state := by
+  classical
+  intro i member
+  obtain ⟨active, v, found, fresh⟩ :=
+    counted_indices_recent pending later current target targetEpoch counted i
+      (List.mem_toFinset.mp member)
+  refine Finset.mem_filter.mpr ⟨?_, ?_⟩
+  · cases current
+    · exact Finset.mem_union_right _ (List.mem_toFinset.mpr active)
+    · exact Finset.mem_union_left _ (List.mem_toFinset.mpr active)
+  · rintro ⟨u, found', slashed⟩
+    rw [getValidator_eq_ok_iff.mp found, Option.some.injEq] at found'
+    subst found'
+    rw [fresh] at slashed
+    cases slashed
+
+/-- The indices that a quorum counts are recent at the state of its test.
+
+They are active at its current or its previous epoch, and their validators are not slashed.
+
+The quorum is a quorum call of the run, or the test of one justification step at its last state.
+
+The run starts at a genesis built from deposits, and the preset meets the parameters. -/
+theorem ViewQuorum.indices_subset_recentIndices {g a : ForkedBeaconState preset}
+    (run : Run config checks g a) (parameters : Parameters preset)
+    (genesis : Genesis config checks g) {view : TerminalView config a}
+    (call : ViewQuorum run view) :
+    call.indices.toFinset ⊆ recentIndices call.state.state := by
+  cases call with
+  | inl c =>
+    exact counted_subset_recentIndices
+      (cached_participation run parameters genesis c.toEpochCall).1
+      c.later c.current c.target c.targetEpoch c.counted
+  | inr c =>
+    -- The step counts at the last state, whose pending votes are those of the whole run.
+    exact counted_subset_recentIndices (inherited_participation run .nil parameters genesis).1
+      c.later c.current c.target c.targetEpoch c.counted
+
 /-- The recent indices outside the unslashed active ones weigh at most the boundary stake. -/
 theorem stake_recentIndices_sdiff_le (y : ForkedBeaconState preset) :
     Models.stake (indexWeight y.state) (recentIndices y.state \ unslashedIndices y.state) ≤

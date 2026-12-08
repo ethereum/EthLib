@@ -38,9 +38,43 @@ theorem not_slashedAt {fork : Fork} {state : BeaconState preset fork}
   rw [same, unslashed] at slashed
   cases slashed
 
-/-- The keys counted for a link are recent at the state that counts them.
+/-- Each index counted for a link is active at the target epoch and names an unslashed validator.
 
-Both participation flags and pending votes select unslashed validators active at the target epoch.
+Both participation flags and pending votes select such indices.
+
+Only the pending votes of the state are an input. -/
+theorem counted_indices_recent {fork : Fork} {state : BeaconState preset fork}
+    {votes : Set (ValidatorIndex × AttestationData)} (pending : PendingVoted config votes state)
+    (later : GENESIS_EPOCH + 1 < getCurrentEpoch state) (current : Bool) (target : Checkpoint)
+    (targetEpoch : target.epoch =
+      if current then getCurrentEpoch state else getPreviousEpoch state)
+    {indices : List ValidatorIndex} (counted : targetIndices config state target.epoch =
+      .ok indices) :
+    ∀ i ∈ indices, i ∈ getActiveValidatorIndices state
+      (if current then getCurrentEpoch state else getPreviousEpoch state) ∧
+      ∃ v, getValidator state i = .ok v ∧ v.slashed = false := by
+  intro i member
+  rw [targetEpoch] at counted
+  rcases targetIndices_ok counted with ⟨_, counted⟩ | ⟨before, _, matching, counted⟩
+  · exact ⟨(mem_getUnslashedParticipatingIndices counted i member).1,
+      (mem_getUnslashedParticipatingIndices counted i member).2.1⟩
+  · -- A count is after the two epochs where equal justified fields are required.
+    have notEarly : JustifiedEarly state := by
+      intro small
+      have smallNat := UInt64.le_iff_toNat_le.mp small
+      have laterNat := UInt64.lt_iff_toNat_lt.mp later
+      omega
+    refine ⟨(PendingVoted.attester before pending notEarly current matching counted member).1,
+      ?_⟩
+    -- Before Altair the attesters are filtered to the unslashed ones.
+    simp only [getUnslashedAttestingIndices, bind_ok_iff, unslashedAmong] at counted
+    obtain ⟨_, _, filtered⟩ := counted
+    have passes := passes_of_mem_filterM_ok filtered member
+    simp only [bind_ok_iff, pure, Except.pure, Except.ok.injEq] at passes
+    obtain ⟨v, found, fresh⟩ := passes
+    exact ⟨v, found, by simpa using fresh⟩
+
+/-- The keys counted for a link are recent at the state that counts them.
 
 Only the pending votes of the state and distinct keys are inputs. -/
 private theorem counted_recent {fork : Fork} {state : BeaconState preset fork}
@@ -53,29 +87,7 @@ private theorem counted_recent {fork : Fork} {state : BeaconState preset fork}
       .ok indices) :
     keysAt state indices ⊆ recentKeys state := by
   classical
-  have facts : ∀ i ∈ indices, i ∈ getActiveValidatorIndices state
-      (if current then getCurrentEpoch state else getPreviousEpoch state) ∧
-      ∃ v, getValidator state i = .ok v ∧ v.slashed = false := by
-    intro i member
-    rw [targetEpoch] at counted
-    rcases targetIndices_ok counted with ⟨_, counted⟩ | ⟨before, _, matching, counted⟩
-    · exact ⟨(mem_getUnslashedParticipatingIndices counted i member).1,
-        (mem_getUnslashedParticipatingIndices counted i member).2.1⟩
-    · -- A count is after the two epochs where equal justified fields are required.
-      have notEarly : JustifiedEarly state := by
-        intro small
-        have smallNat := UInt64.le_iff_toNat_le.mp small
-        have laterNat := UInt64.lt_iff_toNat_lt.mp later
-        omega
-      refine ⟨(PendingVoted.attester before pending notEarly current matching counted member).1,
-        ?_⟩
-      -- Before Altair the attesters are filtered to the unslashed ones.
-      simp only [getUnslashedAttestingIndices, bind_ok_iff, unslashedAmong] at counted
-      obtain ⟨_, _, filtered⟩ := counted
-      have passes := passes_of_mem_filterM_ok filtered member
-      simp only [bind_ok_iff, pure, Except.pure, Except.ok.injEq] at passes
-      obtain ⟨v, found, fresh⟩ := passes
-      exact ⟨v, found, by simpa using fresh⟩
+  have facts := counted_indices_recent pending later current target targetEpoch counted
   intro key member
   simp only [keysAt, List.mem_toFinset, List.mem_filterMap] at member
   obtain ⟨i, member, found⟩ := member
