@@ -2318,7 +2318,8 @@ Not yet released.
 
 - In Lean, a validator can send again the PQ key it registered with a new second half of its PQ data, by consensus-specs [#5956](https://github.com/ethereum/consensus-specs/pull/5956) ([#5697](https://github.com/ethereum/EthLib/issues/5697)).
   In `processValidatorPqRegistrationRequest` (`Consensus/Transition/PqRegistrations.lean`), the duplicate-key check ignores a request when another validator has registered the same first 32 bytes.
-  The other conditions of the request still ignore it when they fail, and the registration of the validator takes the new data.
+  The other conditions of the request still ignore it when they fail.
+  A request that passes writes its data over the registration of the validator, or adds one if it has none.
   `processValidatorPqRegistrationRequest_keys_nodup` now also asks that the owners of the registrations be distinct, which `PqRegistrationsDistinct` already holds.
   Without it a second registration of the same validator could keep the key that the request writes over the first.
   Builder registrations do not change.
