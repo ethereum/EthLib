@@ -9,6 +9,9 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, the proof that the departure charges of the counting branch of the fast confirmation rule's pin fit the reserve's queue window no longer reads the setting's premise that it is before Gloas; its Gloas case reads the exit and consolidation churns of EIP-8061 (part of [#2056](https://github.com/ethereum/EthLib/issues/2056)).
+  `PinTerms.exitChurnGloas` (new, `Consensus/Proofs/ForkChoice/FastConfirmation/QuorumReserve.lean`) names the Gloas exit churn that `pinTerms` reads, with the same value; `pinTerms` reads the Gloas consolidation churn through `DirectSafety.Apriori.gloasConsolidationChurn`, also with the same value.
+
 - In Lean, `Evm.messageInstruction_eq_some` (new, `Execution/Evm/Call/Create.lean`) states that the instruction of an opcode that may send a message is the step of a call or of a creation (part of [#3635](https://github.com/ethereum/EthLib/issues/3635)).
   It is `callStep kind` for some `kind`, or `createStep create2` for some `create2`.
   `Evm.orElse_eq_some` moves from `Execution/Evm/Interpreter.lean` to `Execution/Evm/Call/Create.lean`, with an unchanged full name and statement, since the new lemma reads it.

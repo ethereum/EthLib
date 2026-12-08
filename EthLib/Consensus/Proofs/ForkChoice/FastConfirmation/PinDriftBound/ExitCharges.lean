@@ -6,6 +6,8 @@ import EthLib.Consensus.Proofs.Transition.LookaheadActive
 import EthLib.Consensus.Proofs.DirectSafety.Apriori.BlockFold
 import EthLib.Consensus.Proofs.Preset
 import Mathlib.Algebra.Order.Floor.Div
+import EthLib.Consensus.Proofs.DirectSafety.GloasChurn
+import Batteries.Data.UInt
 public import EthLib.Consensus.Proofs.ForkChoice.FastConfirmation.PinDriftBound.Setting
 
 /-! The pin reserve: exit charges, balance bounds and credit budgets. -/
@@ -2831,6 +2833,56 @@ private theorem queueWindow_unfold (early : fork < .glamsterdam) (electra : .pec
   unfold pinTerms
   simp only [notGloas, electra, ↓reduceIte]
 
+/-- From Gloas, the queue budget is the window's Gloas churn and the two carries.
+
+Each carry is the larger of the finalized state's carry and one epoch's churn. -/
+private theorem queueWindow_unfold_gloas (gloas : .glamsterdam ≤ fork) (electra : .pectra ≤ fork)
+    (config : Config) (state ancestor finalizedState : BeaconState preset fork) :
+    (pinTerms config state ancestor finalizedState).queueWindow =
+      (pinTerms config state ancestor finalizedState).depth *
+        (PinTerms.exitChurnGloas preset config (PinTerms.wide state) +
+          DirectSafety.Apriori.gloasConsolidationChurn preset config (PinTerms.wide state)) +
+        max (finalizedState.exitBalanceToConsume electra).toNat
+          (PinTerms.exitChurnGloas preset config (PinTerms.wide state)) +
+        max (finalizedState.consolidationBalanceToConsume electra).toNat
+          (DirectSafety.Apriori.gloasConsolidationChurn preset config (PinTerms.wide state)) := by
+  unfold pinTerms
+  simp only [gloas, electra, ↓reduceIte, ↓reduceDIte]
+
+/-- Rounding down to an increment keeps the order of two amounts. -/
+private theorem roundDown_mono {a b : ℕ} (le : a ≤ b) :
+    a - a % preset.EFFECTIVE_BALANCE_INCREMENT.toNat ≤
+      b - b % preset.EFFECTIVE_BALANCE_INCREMENT.toNat := by
+  have split := Nat.div_add_mod a preset.EFFECTIVE_BALANCE_INCREMENT.toNat
+  have other := Nat.div_add_mod b preset.EFFECTIVE_BALANCE_INCREMENT.toNat
+  have quotients := Nat.mul_le_mul_left preset.EFFECTIVE_BALANCE_INCREMENT.toNat
+    (Nat.div_le_div_right (c := preset.EFFECTIVE_BALANCE_INCREMENT.toNat) le)
+  omega
+
+/-- From Gloas, a state with a total of at most `wide` has an exit churn of at most the pin's. -/
+private theorem gloasExitRate_le {fork' : Fork} {s : BeaconState preset fork'}
+    (gloas : .glamsterdam ≤ fork') {rate : Gwei} (wide : ℕ)
+    (band : ∀ t : Gwei, getTotalActiveBalance s = .ok t → t.toNat ≤ wide)
+    (computed : exitChurnLimit config s = .ok rate) :
+    rate.toNat ≤ PinTerms.exitChurnGloas preset config wide := by
+  simp only [exitChurnLimit, gloas, ↓reduceIte] at computed
+  obtain ⟨total, read, -, rfl⟩ := getExitChurnLimit_ok_iff.mp computed
+  rw [toNat_roundToIncrement, UInt64.toNat_max, UInt64.toNat_div]
+  unfold PinTerms.exitChurnGloas
+  exact roundDown_mono (max_le_max_left _ (Nat.div_le_div_right (band total read)))
+
+/-- From Gloas, the consolidation churn of a state is at most the pin's.
+
+The state's total is at most `wide`. -/
+private theorem gloasConsRate_le {fork' : Fork} {s : BeaconState preset fork'}
+    (gloas : .glamsterdam ≤ fork') {rate : Gwei} (wide : ℕ)
+    (band : ∀ t : Gwei, getTotalActiveBalance s = .ok t → t.toNat ≤ wide)
+    (computed : getConsolidationChurnLimit config s = .ok rate) :
+    rate.toNat ≤ DirectSafety.Apriori.gloasConsolidationChurn preset config wide := by
+  obtain ⟨total, read⟩ := DirectSafety.consolidationChurnLimit_total_any_fork computed
+  rw [DirectSafety.Apriori.consolidationChurnLimit_eq_gloasConsolidationChurn gloas read computed]
+  exact Nat.mul_le_mul_right _ (Nat.div_le_div_right (Nat.div_le_div_right (band total read)))
+
 /-- Before Electra, the queue budget is the window's count churn of exits, each at the cap. -/
 private theorem queueWindow_unfold_pre (before : fork < .pectra) (config : Config)
     (state ancestor finalizedState : BeaconState preset fork) :
@@ -3096,7 +3148,7 @@ private theorem charges_le_queueWindow (h : Setting config checks g split fin pu
   swap
   · exact charges_le_queueWindow_pre (Nat.lt_of_not_le electra) h.genesis h.caps shared fromFin
       tailC finalized near
-  -- the exit and consolidation churn of every state on the runs from the finalized state
+  -- the totals of the states on the runs from the finalized state are within the band
   have band : ∀ (u : ForkedBeaconState preset) (run : Run config checks ⟨fork, fin⟩ u),
       u.fork ≤ fork →
       (getCurrentEpoch u.state).toNat ≤ (getCurrentEpoch pulled).toNat + 1 →
@@ -3105,70 +3157,123 @@ private theorem charges_le_queueWindow (h : Setting config checks g split fin pu
     have := (total_band_of_setting h run (fun _ => back) uWithin read pulledOk).2
     simp only [PinTerms.wide, pulledOk, Except.toOption, Option.getD_some]
     omega
-  have exitBound : ∀ {u w : ForkedBeaconState preset} (step : Step config checks u w),
-      tailC.Contains step → ∀ rate : Gwei, exitChurnLimit config u.state = .ok rate →
-        rate.toNat ≤ Apriori.activationExitChurn preset config (PinTerms.wide pulled) := by
-    intro u w step member rate computed
-    obtain ⟨pre, post, _, uEarly, uEpoch⟩ :=
-      DirectSafety.Apriori.Internal.Run.contains_step_facts member h.early
-    have uEpoch' : (getCurrentEpoch u.state).toNat ≤ (getCurrentEpoch counted).toNat := uEpoch
-    exact exitRate_le uEarly _ (band u (fromFin.append pre)
-      (fork_le_of_chainSteps (.head step.chainStep post.chainSteps)) (by omega)) computed
-  have consTail : ∀ site ∈ tailC.consolidationSites, ∀ (_h : .pectra ≤ site.fork) (rate : Gwei),
-      getConsolidationChurnLimit config site.state = .ok rate →
-        rate.toNat ≤ Apriori.consolidationChurn preset config (PinTerms.wide pulled) := by
-    intro site member _ rate computed
-    obtain ⟨u, w, step, contained, _, same⟩ := consolidationSite_rate_any_fork tailC site member
-    obtain ⟨pre, post, _, uEarly, uEpoch⟩ :=
-      DirectSafety.Apriori.Internal.Run.contains_step_facts contained h.early
-    have uEpoch' : (getCurrentEpoch u.state).toNat ≤ (getCurrentEpoch counted).toNat := uEpoch
-    exact consRate_le uEarly _ (band u (fromFin.append pre)
-      (fork_le_of_chainSteps (.head step.chainStep post.chainSteps)) (by omega))
-      (same rate computed)
-  have consFin : ∀ site ∈ fromFin.consolidationSites, ∀ (_h : .pectra ≤ site.fork) (rate : Gwei),
-      getConsolidationChurnLimit config site.state = .ok rate →
-        rate.toNat ≤ Apriori.consolidationChurn preset config (PinTerms.wide pulled) := by
-    intro site member _ rate computed
-    obtain ⟨u, w, step, contained, _, same⟩ := consolidationSite_rate_any_fork fromFin site member
-    obtain ⟨pre, post, _, uEarly, uEpoch⟩ :=
-      DirectSafety.Apriori.Internal.Run.contains_step_facts contained h.early
-    have uEpoch' : (getCurrentEpoch u.state).toNat ≤ (getCurrentEpoch split).toNat := uEpoch
-    exact consRate_le uEarly _ (band u pre
-      (fork_le_of_chainSteps (.head step.chainStep post.chainSteps)) (by omega))
-      (same rate computed)
-  obtain ⟨exitCarry, consolidationCarry⟩ :
-      (split.exitBalanceToConsume electra).toNat ≤
-        config.MAX_PER_EPOCH_ACTIVATION_EXIT_CHURN_LIMIT.toNat ∧
+  -- each step of a run in the window starts at the setting's fork and in the window
+  have inWindow : ∀ {a e : BeaconState preset fork} (lead : Run config checks ⟨fork, fin⟩ ⟨fork, a⟩)
+      (run : Run config checks ⟨fork, a⟩ ⟨fork, e⟩),
+      (getCurrentEpoch e).toNat ≤ (getCurrentEpoch pulled).toNat + 1 →
+      ∀ {u w : ForkedBeaconState preset} (step : Step config checks u w), run.Contains step →
+        ∃ _ : Run config checks ⟨fork, fin⟩ u, u.fork ≤ fork ∧ fork ≤ u.fork ∧
+          (getCurrentEpoch u.state).toNat ≤ (getCurrentEpoch pulled).toNat + 1 := by
+    intro a e lead run within u w step member
+    obtain ⟨pre, post, _, uEpoch⟩ :=
+      DirectSafety.Apriori.Internal.Run.contains_step_split_epoch member
+    exact ⟨lead.append pre, fork_le_of_chainSteps (.head step.chainStep post.chainSteps),
+      fork_le_of_chainSteps (lead.append pre).chainSteps, by simp only at uEpoch; omega⟩
+  have splitIn : (getCurrentEpoch split).toNat ≤ (getCurrentEpoch pulled).toNat + 1 := by omega
+  have countedIn : (getCurrentEpoch counted).toNat ≤ (getCurrentEpoch pulled).toNat + 1 := by
+    omega
+  -- the window's churns `E` and `C` and the exit carry `X`, read by fork
+  obtain ⟨E, C, X, unfold, exitBound, consTail, exitTerm, consolidationCarry⟩ : ∃ E C X : ℕ,
+      (pinTerms config pulled anc fin).queueWindow =
+        (pinTerms config pulled anc fin).depth * (E + C) + X +
+          max (fin.consolidationBalanceToConsume electra).toNat C ∧
+      (∀ {u w : ForkedBeaconState preset} (step : Step config checks u w),
+        tailC.Contains step → ∀ rate : Gwei, exitChurnLimit config u.state = .ok rate →
+          rate.toNat ≤ E) ∧
+      (∀ site ∈ tailC.consolidationSites, ∀ (_h : .pectra ≤ site.fork) (rate : Gwei),
+        getConsolidationChurnLimit config site.state = .ok rate → rate.toNat ≤ C) ∧
+      (if (split.earliestExitEpoch electra).toNat ≤ (getCurrentEpoch counted).toNat - 1 + 1
+        then (split.exitBalanceToConsume electra).toNat else 0) ≤ X ∧
       (split.consolidationBalanceToConsume electra).toNat ≤
-        max (fin.consolidationBalanceToConsume electra).toNat
-          (Apriori.consolidationChurn preset config (PinTerms.wide pulled)) :=
-    queueCarry_le_of_run shared h.genesis fromFin electra h.early electra _ consFin
+        max (fin.consolidationBalanceToConsume electra).toNat C := by
+    -- the consolidation sites of a run in the window are steps of that run
+    have consSites : ∀ {a e : BeaconState preset fork}
+        (lead : Run config checks ⟨fork, fin⟩ ⟨fork, a⟩)
+        (run : Run config checks ⟨fork, a⟩ ⟨fork, e⟩) (C : ℕ),
+        (getCurrentEpoch e).toNat ≤ (getCurrentEpoch pulled).toNat + 1 →
+        (∀ {u : ForkedBeaconState preset}, Run config checks ⟨fork, fin⟩ u → u.fork ≤ fork →
+          fork ≤ u.fork → (getCurrentEpoch u.state).toNat ≤ (getCurrentEpoch pulled).toNat + 1 →
+          ∀ rate : Gwei, getConsolidationChurnLimit config u.state = .ok rate → rate.toNat ≤ C) →
+        ∀ site ∈ run.consolidationSites, ∀ (_h : .pectra ≤ site.fork) (rate : Gwei),
+          getConsolidationChurnLimit config site.state = .ok rate → rate.toNat ≤ C := by
+      intro a e lead run C within each site member _ rate computed
+      obtain ⟨u, w, step, contained, _, same⟩ := consolidationSite_rate_any_fork run site member
+      obtain ⟨pre, back, up, uIn⟩ := inWindow lead run within step contained
+      exact each pre back up uIn rate (same rate computed)
+    by_cases gloas : .glamsterdam ≤ fork
+    · -- From Gloas the churns are those of EIP-8061 at `wide`, and the exit carry has no cap.
+      have rateE : ∀ {u : ForkedBeaconState preset}, Run config checks ⟨fork, fin⟩ u →
+          u.fork ≤ fork → fork ≤ u.fork →
+          (getCurrentEpoch u.state).toNat ≤ (getCurrentEpoch pulled).toNat + 1 →
+          ∀ rate : Gwei, exitChurnLimit config u.state = .ok rate →
+            rate.toNat ≤ PinTerms.exitChurnGloas preset config (PinTerms.wide pulled) :=
+        fun pre back up uIn _ computed =>
+          gloasExitRate_le (Nat.le_trans gloas up) _ (band _ pre back uIn) computed
+      have rateC : ∀ {u : ForkedBeaconState preset}, Run config checks ⟨fork, fin⟩ u →
+          u.fork ≤ fork → fork ≤ u.fork →
+          (getCurrentEpoch u.state).toNat ≤ (getCurrentEpoch pulled).toNat + 1 →
+          ∀ rate : Gwei, getConsolidationChurnLimit config u.state = .ok rate →
+            rate.toNat ≤
+              DirectSafety.Apriori.gloasConsolidationChurn preset config (PinTerms.wide pulled) :=
+        fun pre back up uIn _ computed =>
+          gloasConsRate_le (Nat.le_trans gloas up) _ (band _ pre back uIn) computed
+      obtain ⟨exitCarry, consolidationCarry⟩ := queueCarry_le_of_tail fromFin electra
+        (DirectSafety.Apriori.gloasConsolidationChurn preset config (PinTerms.wide pulled))
+        (PinTerms.exitChurnGloas preset config (PinTerms.wide pulled))
+        (Internal.Run.steps_indexable fromFin h.splitIndexable)
+        (fun step contained rate computed =>
+          let ⟨pre, back, up, uIn⟩ := inWindow .nil fromFin splitIn step contained
+          rateE pre back up uIn rate computed)
+        (consSites .nil fromFin _ splitIn rateC)
+      refine ⟨_, _, max (fin.exitBalanceToConsume electra).toNat
+          (PinTerms.exitChurnGloas preset config (PinTerms.wide pulled)),
+        queueWindow_unfold_gloas gloas electra config pulled anc fin,
+        fun step contained rate computed =>
+          let ⟨pre, back, up, uIn⟩ := inWindow fromFin tailC countedIn step contained
+          rateE pre back up uIn rate computed,
+        consSites fromFin tailC _ countedIn rateC,
+        ?_, consolidationCarry⟩
+      split
+      · exact exitCarry
+      · exact Nat.zero_le _
+    · -- Before Gloas the churns are those of Electra at `wide`, and the exit carry is capped.
+      have early : fork < .glamsterdam := Nat.lt_of_not_le gloas
+      have rateC : ∀ {u : ForkedBeaconState preset}, Run config checks ⟨fork, fin⟩ u →
+          u.fork ≤ fork → fork ≤ u.fork →
+          (getCurrentEpoch u.state).toNat ≤ (getCurrentEpoch pulled).toNat + 1 →
+          ∀ rate : Gwei, getConsolidationChurnLimit config u.state = .ok rate →
+            rate.toNat ≤ Apriori.consolidationChurn preset config (PinTerms.wide pulled) :=
+        fun pre back _ uIn _ computed =>
+          consRate_le (Nat.lt_of_le_of_lt back early) _ (band _ pre back uIn) computed
+      obtain ⟨exitCarry, consolidationCarry⟩ :
+          (split.exitBalanceToConsume electra).toNat ≤
+            config.MAX_PER_EPOCH_ACTIVATION_EXIT_CHURN_LIMIT.toNat ∧
+          (split.consolidationBalanceToConsume electra).toNat ≤
+            max (fin.consolidationBalanceToConsume electra).toNat
+              (Apriori.consolidationChurn preset config (PinTerms.wide pulled)) :=
+        queueCarry_le_of_run shared h.genesis fromFin electra early electra _
+          (consSites .nil fromFin _ splitIn rateC)
+      refine ⟨_, _, max preset.MAX_EFFECTIVE_BALANCE_ELECTRA.toNat
+          config.MAX_PER_EPOCH_ACTIVATION_EXIT_CHURN_LIMIT.toNat,
+        by rw [queueWindow_unfold early electra]; simp only [electra, ↓reduceDIte],
+        fun step contained rate computed =>
+          let ⟨pre, back, _, uIn⟩ := inWindow fromFin tailC countedIn step contained
+          exitRate_le (Nat.lt_of_le_of_lt back early) _ (band _ pre back uIn) computed,
+        consSites fromFin tailC _ countedIn rateC,
+        ?_, consolidationCarry⟩
+      split <;> omega
   have window := departure_charges_le_window_electra_cap tailC electra
-    ((getCurrentEpoch counted).toNat - 1)
-    (Apriori.consolidationChurn preset config (PinTerms.wide pulled))
-    (Apriori.activationExitChurn preset config (PinTerms.wide pulled))
-    (fun {_ _} step contained =>
-      let ⟨pre, _, _⟩ := tailC.contains_split step contained
-      (((shared.append fromFin).append pre).invariant h.genesis.invariant).registryIndexable)
-    exitBound consTail
+    ((getCurrentEpoch counted).toNat - 1) C E
+    (Internal.Run.steps_indexable tailC h.countedIndexable) exitBound consTail
   dsimp only at window
   have depthEq : (pinTerms config pulled anc fin).depth =
       (getCurrentEpoch pulled).toNat + 2 - anc.finalizedCheckpoint.epoch.toNat := rfl
-  rw [queueWindow_unfold h.early electra]
-  simp only [electra, ↓reduceDIte]
+  rw [unfold]
   generalize (pinTerms config pulled anc fin).depth = depth at depthEq ⊢
-  generalize Apriori.activationExitChurn preset config (PinTerms.wide pulled) = E at *
-  generalize Apriori.consolidationChurn preset config (PinTerms.wide pulled) = C at *
   have firstLe : (getCurrentEpoch counted).toNat - 1 + 2 - max (getCurrentEpoch split).toNat
       (split.earliestExitEpoch electra).toNat ≤ depth := by omega
   have secondLe : (getCurrentEpoch counted).toNat - 1 + 2 - max (getCurrentEpoch split).toNat
       (split.earliestConsolidationEpoch electra).toNat ≤ depth := by omega
-  have exitTerm : (if (split.earliestExitEpoch electra).toNat ≤
-        (getCurrentEpoch counted).toNat - 1 + 1
-      then (split.exitBalanceToConsume electra).toNat else 0) ≤
-      max preset.MAX_EFFECTIVE_BALANCE_ELECTRA.toNat
-        config.MAX_PER_EPOCH_ACTIVATION_EXIT_CHURN_LIMIT.toNat := by
-    split <;> omega
   have consolidationTerm : (if (split.earliestConsolidationEpoch electra).toNat ≤
         (getCurrentEpoch counted).toNat - 1 + 1
       then (split.consolidationBalanceToConsume electra).toNat else 0) ≤

@@ -5192,6 +5192,8 @@ From Gloas the setting also assumes that the finalized state's registry plus the
 `Setting.small` derives the `2^40` bound for each state of the window from it, since from Gloas a block adds no key and each epoch adds at most `MAX_PENDING_DEPOSITS_PER_EPOCH` keys.
 `room` is stronger than a `2^40` bound on each state of the window: a finalized registry of `2^40 - 1` keys meets the latter and not `room`.
 It is read from the finalized and pulled-up states alone, and a deployed registry is far below it.
+The proof of the bound of the departure charges of the counting branch by the reserve's queue window does not read `fork < .glamsterdam`: from Gloas it reads the exit and consolidation churns of EIP-8061 at the band's total (`PinTerms.exitChurnGloas`, `DirectSafety.Apriori.gloasConsolidationChurn`) and the exit carry with no cap.
+The setting still takes that premise, so the bound is not yet stated from Gloas.
 No theorem bounds the drift from Gloas yet: the setting takes `fork < .glamsterdam`.
 
 `Execution.confirmedWalk_end_on_honest_heads` in `Consensus/Proofs/ForkChoice/FastConfirmationSafety.lean` gives a bounded form of the confirming walk of [#2056](https://github.com/ethereum/EthLib/issues/2056) at every fork before Gloas, Phase 0 included.
