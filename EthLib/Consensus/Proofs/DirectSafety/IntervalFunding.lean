@@ -4135,22 +4135,15 @@ private theorem funding_consolidations {fork : Fork} {s t : BeaconState preset f
           v.withdrawableEpoch.toNat)
     (ok : processPendingConsolidations s electra = .ok t) :
     fundedStake ⟨fork, t⟩ ≤ fundedStake ⟨fork, s⟩ := by
-  simp only [processPendingConsolidations, bind_ok_iff, pure, Except.pure,
-    Except.ok.injEq] at ok
-  obtain ⟨next, nextOk, result, passed, rfl⟩ := ok
-  have nextEq := (Uint64.addChecked_ok_iff.mp
-    (mapError_ok_iff.mp (liftAccessor_ok.mp nextOk))).2
-  simp only [UInt64.toNat_one] at nextEq
-  have bound := funding_pass_consolidations delay passed nextEq distinct sources
+  obtain ⟨fits, passed, read, left, pass, queue, rfl⟩ := processPendingConsolidations_eq ok
+  have nextEq : (getCurrentEpoch s + 1).toNat = (getCurrentEpoch s).toNat + 1 := by
+    simpa using Uint64.toNat_add_of_lt (a := getCurrentEpoch s) (b := 1) (by simpa using fits)
+  have bound := funding_pass_consolidations delay pass nextEq distinct sources
   rw [← fundingPotential_eq, ← fundingPotential_eq]
   simp only [fundingSources, electra, ↓reduceDIte]
-  have takeEq : ((s.pendingConsolidations electra).data.toList.drop result.2).take
-      ((s.pendingConsolidations electra).data.size - result.2) =
-      (s.pendingConsolidations electra).data.toList.drop result.2 :=
-    List.take_of_length_le (by simp)
   convert bound using 1
-  simp only [fundingPotential, Array.toList_extract, takeEq, effectiveAt, actualBalanceAt,
-    getCurrentEpoch]
+  simp only [fundingPotential, queue, Array.toList_extract, List.drop_eq_extract,
+    Array.length_toList, effectiveAt, actualBalanceAt, getCurrentEpoch]
   congr 3
 
 private theorem funding_consolidations_invariant {fork : Fork} {s t : BeaconState preset fork}

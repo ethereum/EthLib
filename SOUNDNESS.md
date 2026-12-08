@@ -4454,6 +4454,11 @@ The safety proofs read a confirmed block only through its support and its thresh
 The honest model lets each run of the rule read any optimistic store.
 The fork choice vectors run the rule with no optimistic block, since they give no payload an optimistic status.
 
+The safety proofs take the facts of the anchor as `AnchorCtx` and the network and duty timing as `DutyCtx` (`Consensus/Proofs/ForkChoice/FastConfirmation/Contexts.lean`).
+`AnchorCtx` says that the anchor state and block initialize the anchor store, that the anchor block is at the anchor state's slot, which starts an epoch, and that every honest store starts at the anchor store.
+`DutyCtx` says that the execution is synchronous with delay `Δ`, a slot lasts a positive time, `DelayFits` holds, and `BlocksAdmitted` and `Prompt` hold up to a time.
+Each is a bundle of premises that the theorems took one by one before; no theorem takes more or fewer premises for it.
+
 `Consensus/Proofs/Models/ForkChoice/HonestSupport.lean` proves Lemmas 1, 3 and 4 of Appendix A.1 of the paper on sets of validators weighed by stake.
 `lt_two_mul_honest_support_later` takes the honest ratio that Lemma 4 gives at one slot, and chains Lemmas 1 and 3 across slots.
 The honest ratio that Lemma 4 gives at one slot yields honest support above half the threshold at a later slot.
@@ -5354,7 +5359,7 @@ They add `CapOrder` and `MaxEffectiveBalancesAligned`.
 From Gloas they also take the anchor's registry room through the horizon (`AnchorRegistryRoom`) and `VALIDATOR_REGISTRY_LIMIT <= 2^40`, which mainnet and minimal meet.
 From Gloas the registry has no limit in its type, so no theorem derives the room; with it, each held state has at most `2^40` keys (`Execution.heldState_registry_small`), as the a priori bound with the churns of Gloas needs.
 The first also adds two slots per epoch; the second states its `1 < SLOTS_PER_EPOCH` as `2 <= SLOTS_PER_EPOCH.toNat`.
-That form reads `U <= 3 * A + 2 * drift anchor (max epoch (anchorEpoch - 1))` at the anchor, with its limits stated below.
+That form reads `U <= 3 * A + 2 * drift anchor (max horizon (anchorEpoch - 1))` at the anchor, with its limits stated below.
 The drift term stays explicit by decision on [#2059](https://github.com/ethereum/EthLib/issues/2059).
 "At least one third of the stake is slashable", with no drift term, is not proved.
 The mainnet partition of the weak subjectivity section finalizes conflicting checkpoints with only 22% slashable.
@@ -5366,19 +5371,20 @@ The fact-form core has no evidence alternative and no fork-boundary hypothesis.
 `CrossStoreDirectSafetyEvidence.apriori`, `CrossStoreJustifiedEvidence.apriori`, `HistoricalDirectSafetyEvidence.apriori` and `HeldStateFinalityEvidence.apriori` each give `AnchorAprioriEvidence`.
 `AnchorAprioriEvidence` keeps the two runs from the anchor to states held by honest stores by the time.
 Write `U` for the unslashed active stake at the anchor and `A` for the stake of the keys that the runs make accountable.
-It states `U <= 3 * A + 2 * drift anchor (max epoch (anchorEpoch - 1))`, or hash evidence on the runs.
+It states `U <= 3 * A + 2 * drift anchor (max horizon (anchorEpoch - 1))`, or hash evidence on the runs.
 The drift takes the churns of Gloas exactly when the anchor's fork is Gloas or later (`driftWith` with that flag), so before Gloas it is the drift without them.
 The runs keep the anchor's fork, so the flag of the fork is exact; the window's flag of `forkDrift` would also set it before Gloas when the Gloas fork epoch falls in the window.
 Here `anchorEpoch` is the anchor state's epoch.
-`epoch` is an honest justified epoch by the time (`HonestJustifiedEpoch`), at most the horizon.
-The conversions take the epoch of the conflicting justified checkpoint, but the definition does not tie the epoch to the conflict.
+The conversions read the bound at the epoch of the conflicting justified checkpoint, at most the horizon, and carry it to the horizon with `AnchorAprioriBound.mono`.
+That lemma needs no guard premise: under the guard of the later epoch, the guard of the earlier epoch holds and the drift grows (`aprioriGuardAtWith_anti` and `driftWith_mono` in `Consensus/Proofs/DirectSafety/Apriori/BoundMono.lean`).
+Without that guard, the drift of the later epoch is `U` and the bound holds outright.
 The conversions also drop the conflict between the checkpoints and keep the runs and the held states.
 The drift term stays explicit: nothing assumes it small against `U`.
-When the guard of the drift fails at an epoch, the drift is `U` and the inequality holds with no accountable key, even with empty runs.
-So the alternative is informative only when the guard holds at the later of `anchorEpoch - 1` and each honest justified epoch up to the horizon.
-Even then, it is informative only when `2 * drift < U` at that epoch.
-No theorem shows that the a priori drift grows with the epoch; one would let the epoch be the horizon itself.
-No theorem shows that the guard fails only from some epoch on; one would reduce the condition to the guard at the horizon.
+When the guard of the drift fails at the later of the horizon and `anchorEpoch - 1`, the drift is `U` and the inequality holds with no accountable key, even with empty runs.
+So the alternative is informative only when the guard holds there; by `aprioriGuardAtWith_anti` it then holds at every shorter window from the anchor.
+Even then, it is informative only when `2 * drift < U` there.
+Against the former existential epoch, reading at the horizon loses the case where the guard holds at every honest justified epoch by the time but fails at the horizon; the conversions themselves discard the bound at the conflict's epoch.
+A caller limits that loss by taking the smallest horizon that bounds the honest stores' epochs through the limit.
 The conversions assume the run from genesis to the anchor, the anchor store, a slot shared by the anchor block and state, and a positive slot duration.
 They also assume the direct-safety parameters, `CapOrder`, `MaxEffectiveBalancesAligned` and two slots per epoch, and from Gloas `AnchorRegistryRoom` at the horizon and `VALIDATOR_REGISTRY_LIMIT <= 2^40`.
 `Execution.heldJustified_epoch_le_horizon` in the same file bounds the current justified epoch of a held state by the horizon.
