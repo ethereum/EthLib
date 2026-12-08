@@ -2702,6 +2702,11 @@ Not yet released.
   `XmssSignerRun.exists_of_room` (`Cryptography/Proofs/Xmss/Leaves.lean`) builds the run of a signer whose counter has room, `XmssDuty.exists_run_of_room` and `XmssSigning.Room.exists_run` draw a list of duties in it, and `XmssDuty.drawnLeaf_lt_keyLeaves`, `XmssDuty.drawnLeaf_ne` and `XmssDuty.verify_drawnLeaf` show that each duty gets its own leaf of the key, which a key pair accepts.
   Migration: pass an `XmssSigning` to the honest steps and runs and to the PQ conditions, and `signersRoom`; a statement that reads no leanXMSS signature may pass `default`; before PQ, close the new clause of an honest block step with `HonestXmssBlock.of_lt_pq`.
 
+- In Lean on the PQ branch, the epoch transition no longer asks for a sync committee at PQ ([#5627](https://github.com/ethereum/EthLib/issues/5627)).
+  `processEpoch_total_of_electra` (`Consensus/Proofs/Transition/Totality/EpochElectra.lean`) takes `members` and `syncRoom` only before PQ, which has no sync committee.
+  `Run.not_legacyKeyCollision_of_pq` (new, `Consensus/Proofs/DirectSafety/Settled.lean`) closes the guarded premise on legacy keys that the a priori anchor theorems read.
+  Migration: pass `members` and `syncRoom` as functions of `fork < .pq`.
+
 - In Lean on the PQ branch, the upgrade to PQ succeeds under bounds and the end of the draws of its first window ([#5627](https://github.com/ethereum/EthLib/issues/5627)).
   `upgradeToPq_exists_ok` (new, `Consensus/Proofs/Transition/Totality/UpgradePq.lean`) takes `PqUpgradeReady` (new): valid committee counts, room for the seeds and slots of the window, at most `2^40` validators within the registry limit, room for the committees, an effective-balance sum below `2^64`, room for the delay for unregistered validators, at least six slots in an epoch, a payload committee at PQ no larger than at Heze, `PaymentsInside` (new: each pending payment with an amount names a builder) and the end of the draws of the first window of aggregation committees.
   `computeValidators_exists_ok`, `computeBuilderPendingPayments_exists_ok`, `computeBuilderPendingWithdrawals_exists_ok` (same file) and `initializeAggregationCommitteeWindow_ok` (`AggregationWindow.lean`) are new.
