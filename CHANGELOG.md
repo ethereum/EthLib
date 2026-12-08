@@ -11,7 +11,8 @@ Not yet released.
 
 - In Lean on the PQ branch, an honest leanXMSS signer signs each duty at a fresh leaf of its key, and the signature verifies under a key pair ([#5627](https://github.com/ethereum/EthLib/issues/5627)).
   `XmssDuty.verify_of_run` (`Consensus/Proofs/XmssLeaves.lean`) takes the duties whose leaves one signer run draws: the leaf of each is below `XMSS_KEY_LEAVES`, no other duty has it, and the checks accept its signature for the root that it signs.
-  `XMSSChecks.KeyPairOn` (`Cryptography/Proofs/Xmss/Checks.lean`) is the assumption on a key pair: the checks accept what the secret key signs at any leaf of the key; `XMSSChecks.not_keyPairOn_rejectAll` shows it has content.
+  `XMSSChecks.KeyPairOn` (`Cryptography/Proofs/Xmss/Checks.lean`) is the assumption on a key pair: the checks accept what the secret key signs at any leaf of the key; `XMSSChecks.not_keyPairOn_rejectAll` shows it has content, and `XMSSChecks.acceptAll_keyPairOn` that it can hold.
+  `XmssDuty.verify_of_run` joins `XmssDuty.lt_keyLeaves_of_run`, `XmssDuty.leaf_ne` and `XmssDuty.SignedAt.verify_of_keyPair`.
   `XmssSignerStep.lt_keyLeaves` and `XmssSignerRun.lt_keyLeaves` (`Cryptography/Proofs/Xmss/Leaves.lean`) show that a signer releases only leaves of its key, and `getNextXmssLeafIndex_error_of_le` that a draw fails past them.
 
 - In Lean, plausible liveness of the beacon chain holds from PQ for blocks that also carry the late votes of the epoch before (`plausible_liveness_beacon_pq_late`, `Consensus/Proofs/PlausibleLivenessPqLate.lean`, [#5627](https://github.com/ethereum/EthLib/issues/5627)).
@@ -2615,7 +2616,7 @@ Not yet released.
 
 ### Changes that break callers
 
-- On the PQ branch, the draw of a leanXMSS leaf fails once the counter reaches `XMSS_KEY_LEAVES` (`2^32`), the number of leaves of a key, as the PQ honest validator asks; it failed only past `2^64` ([#5627](https://github.com/ethereum/EthLib/issues/5627)).
+- On the PQ branch, the draw of a leanXMSS leaf fails once the counter reaches `XMSS_KEY_LEAVES` (`2^32`), the number of leaves of a key, as the PQ honest validator asks; it failed only at the last 64-bit counter, `2^64 - 1` ([#5627](https://github.com/ethereum/EthLib/issues/5627)).
   `getNextXmssLeafIndex` (`Cryptography/Xmss/Leaves.lean`) returns the new `XmssLeafError.keyExhausted` in place of an `ArithError`.
   `getNextXmssLeafIndex_ok_iff` states that the counter is below `XMSS_KEY_LEAVES`, `getNextXmssLeafIndex_ok_of_lt` takes that, and `XmssSignerStep.sign_of_lt` takes it of the counter in memory.
 

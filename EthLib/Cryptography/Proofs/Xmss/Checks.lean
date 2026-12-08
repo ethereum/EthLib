@@ -103,6 +103,11 @@ theorem XMSSChecks.not_keyPairOn_rejectAll (prover : XMSSProver) (key : Bytes32)
     (pubkey : XMSSPubkey) : ¬XMSSChecks.rejectAll.KeyPairOn prover key pubkey :=
   fun pair => Bool.false_ne_true (pair 0 default (by decide))
 
+/-- The assumption can hold: the checks that accept every signature meet it, for any key pair. -/
+theorem XMSSChecks.acceptAll_keyPairOn (prover : XMSSProver) (key : Bytes32)
+    (pubkey : XMSSPubkey) : XMSSChecks.acceptAll.KeyPairOn prover key pubkey :=
+  fun _ _ _ => rfl
+
 /-! ## The assumptions on a prover -/
 
 /-- The assumption on the proofs of a prover: it proves the signatures that it is given.
