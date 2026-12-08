@@ -354,9 +354,11 @@ theorem processParentExecutionPayload_ok {body : BeaconBlockBody preset fork}
   obtain ⟨_, -, -, -, applied⟩ := computed
   exact .inr ⟨Decidable.of_not_not full, applyParentExecutionPayload_ok applied⟩
 
-/-- From PQ, a block passes the parent payload step for a pre-fork full parent.
+/-- From PQ, a full parent of a slot before the fork gives the state of its payload.
 
-The parent requests must carry no PQ-only entry, and their Heze root must match the parent bid. -/
+Its requests hold no preregistration and no voluntary exit.
+
+Their Heze root is the root in the parent bid, and the payload of the parent applies. -/
 theorem processParentExecutionPayload_of_full_before_pq {body : BeaconBlockBody preset fork}
     (pq : .pq ≤ fork)
     (full : (body.signedExecutionPayloadBid gloas).message.parentBlockHash =
