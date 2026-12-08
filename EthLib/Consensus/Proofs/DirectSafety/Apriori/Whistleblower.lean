@@ -368,7 +368,8 @@ private theorem slashing_credits_le_allowance {g x y : ForkedBeaconState preset}
         (preElectraEpochs config x high) + exitedSlashableCount x := by
     by_cases electra : .pectra ≤ x.fork
     · have budget := windowAssignments_le_budget shared genesis tail caps aligned electra gloas
-        flag beforePq positive
+        flag (Nat.lt_of_le_of_lt (fork_le_of_chainSteps tail.chainSteps) beforePq)
+        (absurd · (Nat.not_le_of_lt beforePq)) positive
       have deposit := Nat.mul_le_mul_left
         (depositCapFor config gloas) (Nat.add_le_add_right index 1)
       have divided := Nat.div_le_div_right (c := preset.MAX_EFFECTIVE_BALANCE.toNat)
@@ -561,13 +562,10 @@ private theorem step_weight {g u v : ForkedBeaconState preset}
 
 /-- A position unslashed before a step is in the slashable base before it.
 
-This holds when it is in the base after the step, or slashed after it.
-
-The step must not cross into PQ, whose upgrade lowers the exit epochs of unregistered validators.
+This holds when it is in the base after the step, or slashed after it, at every fork.
 -/
 private theorem pooled_of_step {u v : ForkedBeaconState preset}
     (step : Step config checks u v) (caps : CapOrder preset)
-    (within : PqUncrossed u.fork v.fork)
     (holds : Invariant u.state) (i : Nat) (w : Validator)
     (found : u.state.validators.data[i]? = some w) (unslashed : w.slashed = false)
     (later : pooled v i = true ∨ (v.state.validators.data[i]?.map (·.slashed)).getD false = true) :
@@ -575,7 +573,7 @@ private theorem pooled_of_step {u v : ForkedBeaconState preset}
   simp only [pooled, found, Option.map_some, Option.getD_some, unslashed, Bool.not_false,
     Bool.true_and, decide_eq_true_eq]
   by_contra withdrawn
-  have kept := (EthLib.Consensus.Internal.CapStep.run (Run.nil.snoc step) caps within).1
+  have kept := (EthLib.Consensus.Internal.CapStep.run (Run.nil.snoc step) caps).1
   obtain ⟨z, read, _⟩ := kept.monotone i w found
   have exited : w.exitEpoch ≤ getCurrentEpoch u.state :=
     UInt64.le_trans (holds.exitsOrdered w (Array.mem_of_getElem? found))
@@ -636,7 +634,7 @@ private theorem step_base_split {g u v : ForkedBeaconState preset}
           | true =>
             obtain ⟨z, read, marked⟩ := step.slashedPersistence i _ found flag
             simp [pooled, read, marked] at member
-        have before := pooled_of_step step caps (.inl beforePq) holds i
+        have before := pooled_of_step step caps holds i
           _ found unslashed (.inl member)
         simpa [kept, before, member, present] using bound
       · rename_i absent
@@ -698,7 +696,7 @@ private theorem step_slashing_le {g u v : ForkedBeaconState preset}
           simp [present]
         have flag : u.state.validators.data[i].slashed = false := by
           simpa [found] using newly.1
-        have before := pooled_of_step step caps (.inl beforePq) holds i
+        have before := pooled_of_step step caps holds i
           _ found flag (.inr newly.2)
         have after : pooled v i = false := by
           cases read : v.state.validators.data[i]? with
@@ -894,12 +892,10 @@ private theorem prefix_withdrawable {fork : Fork}
         electra epoch.registeredOk i v atRewarded assigned
       exact ⟨w, atReset w read, same ▸ late⟩
 
-/-- A key of the slashable base after a step, present before it, was in the base before it.
-
-The step must end before PQ, whose upgrade lowers the exit epochs of unregistered validators. -/
+/-- A key of the slashable base after a step, present before it, was in the base before it. -/
 private theorem pooled_before {g u v : ForkedBeaconState preset}
     (shared : Run config checks g u) (genesis : Genesis (config := config) (checks := checks) g)
-    (step : Step config checks u v) (caps : CapOrder preset) (early : v.fork < .pq)
+    (step : Step config checks u v) (caps : CapOrder preset)
     (i : Nat) (present : i < u.state.validators.data.size) (member : pooled v i = true) :
     pooled u i = true := by
   have found : u.state.validators.data[i]? = some u.state.validators.data[i] := by
@@ -910,7 +906,7 @@ private theorem pooled_before {g u v : ForkedBeaconState preset}
     | true =>
       obtain ⟨z, read, marked⟩ := step.slashedPersistence i _ found flag
       simp [pooled, read, marked] at member
-  exact pooled_of_step step caps (.inl early) (run_justified_separated shared genesis).1 i _
+  exact pooled_of_step step caps (run_justified_separated shared genesis).1 i _
     found unslashed (.inl member)
 
 /-- From Electra, the pending deposits credit the slashable base at most their funding credit.
@@ -952,7 +948,7 @@ private theorem deposit_le_funding {g u v : ForkedBeaconState preset}
           decide (w.withdrawableEpoch.toNat ≤ (getCurrentEpoch reset).toNat)).getD false =
             false := by
         by_cases present : i < u.state.validators.data.size
-        · have before := pooled_before shared genesis step caps beforePq i
+        · have before := pooled_before shared genesis step caps i
             present member
           have found : u.state.validators.data[i]? = some u.state.validators.data[i] := by
             simp [present]

@@ -652,7 +652,7 @@ theorem created_first_state (h : Setting config checks g split fin pulled anc co
       have := getCurrentEpoch_succ_lt_farFuture h.twoSlots ns
       omega)
   obtain ⟨unassigned, -⟩ := EthLib.Consensus.Internal.run_eligible_balance
-    (toFin.append (pre0.snoc step)) h.genesis h.caps h.aligned (Internal.Setting.beforePq h) finite
+    (toFin.append (pre0.snoc step)) h.genesis h.caps h.aligned finite
   obtain ⟨⟨b, foundB, le⟩, -, clean⟩ := unassigned v.toNat vn foundN noExit far
   -- the key is absent at each state of the path before the first state
   have before : ∀ p ∈ (pre0.snoc step).balancePath, p = ⟨fork, ns⟩ ∨ effectiveAt p v.toNat = 0 := by

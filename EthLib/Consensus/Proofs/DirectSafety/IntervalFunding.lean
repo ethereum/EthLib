@@ -5004,7 +5004,9 @@ The terms at `u` count only the validators that do not exit before they activate
 
 The flag must be set when the window reaches Gloas.
 
-The deposit cap then also covers the activation cap of Gloas. -/
+The deposit cap then also covers the activation cap of Gloas.
+
+At PQ the withdrawal delay must be positive. -/
 theorem _root_.EthLib.Consensus.Run.unassigned_assignment_resources
     {g x u : ForkedBeaconState preset}
     (shared : Run config checks g x)
@@ -5013,7 +5015,7 @@ theorem _root_.EthLib.Consensus.Run.unassigned_assignment_resources
     (caps : CapOrder preset)
     (aligned : MaxEffectiveBalancesAligned preset)
     (electra : .pectra ≤ x.fork) (gloas : Bool) (flag : gloas = false → u.fork < .glamsterdam)
-    (beforePq : u.fork < .pq) :
+    (delay : .pq ≤ u.fork → config.WithdrawalDelayPositive) :
     let candidate := fun i : Nat =>
       (x.state.validators.data[i]?.map (·.activationEpoch)).getD FAR_FUTURE_EPOCH =
         FAR_FUTURE_EPOCH
@@ -5040,11 +5042,10 @@ theorem _root_.EthLib.Consensus.Run.unassigned_assignment_resources
       Apriori.depositCapFor config gloas *
         ((getCurrentEpoch u.state).toNat - (getCurrentEpoch x.state).toNat + 1) := by
   apply shared.unassigned_assignment_resources_of_pending_law genesis head caps aligned electra
-    beforePq
   · intro f a b e within ok matched
     simpa only [actualBalanceAt] using funding_pending_capacity e
       (fun unflagged => Nat.lt_of_le_of_lt within (flag unflagged))
-      (absurd · (Nat.not_le_of_lt (Nat.lt_of_le_of_lt within beforePq))) ok matched
+      (fun reached => delay (Nat.le_trans reached within)) ok matched
   · intro f a b engine block before ok
     exact depositCarry_processBlock ok
 

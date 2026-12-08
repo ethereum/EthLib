@@ -982,7 +982,7 @@ private theorem unassigned_assignment_budget {g x u : ForkedBeaconState preset}
     (head : Run config checks x u) (caps : CapOrder preset)
     (aligned : MaxEffectiveBalancesAligned preset)
     (electra : .pectra ≤ x.fork) (gloas : Bool) (flag : gloas = false → u.fork < .glamsterdam)
-    (beforePq : u.fork < .pq) :
+    (delay : .pq ≤ u.fork → config.WithdrawalDelayPositive) :
     preset.MAX_EFFECTIVE_BALANCE.toNat *
       ((Finset.range u.state.validators.data.size).filter fun i =>
         (x.state.validators.data[i]?.map (·.activationEpoch)).getD FAR_FUTURE_EPOCH =
@@ -995,7 +995,7 @@ private theorem unassigned_assignment_budget {g x u : ForkedBeaconState preset}
         depositCapFor config gloas *
           ((getCurrentEpoch u.state).toNat - (getCurrentEpoch x.state).toNat + 1) := by
   have bound := shared.unassigned_assignment_resources genesis head caps aligned electra gloas flag
-    beforePq
+    delay
   dsimp only at bound
   change _ ≤ _ at bound
   have initial := unassigned_resources_eq_pre x
@@ -1010,7 +1010,7 @@ private theorem unassigned_assignment_count {g x u : ForkedBeaconState preset}
     (head : Run config checks x u) (caps : CapOrder preset)
     (aligned : MaxEffectiveBalancesAligned preset)
     (electra : .pectra ≤ x.fork) (gloas : Bool) (flag : gloas = false → u.fork < .glamsterdam)
-    (beforePq : u.fork < .pq)
+    (delay : .pq ≤ u.fork → config.WithdrawalDelayPositive)
     (positive : 0 < preset.MAX_EFFECTIVE_BALANCE.toNat) :
     ((Finset.range u.state.validators.data.size).filter fun i =>
       (x.state.validators.data[i]?.map (·.activationEpoch)).getD FAR_FUTURE_EPOCH =
@@ -1025,7 +1025,7 @@ private theorem unassigned_assignment_count {g x u : ForkedBeaconState preset}
         preset.MAX_EFFECTIVE_BALANCE.toNat := by
   apply (Nat.le_div_iff_mul_le positive).mpr
   rw [Nat.mul_comm]
-  exact unassigned_assignment_budget shared genesis head caps aligned electra gloas flag beforePq
+  exact unassigned_assignment_budget shared genesis head caps aligned electra gloas flag delay
 
 /-- Initial active and scheduled keys plus the assignment budget cover window assignments.
 
@@ -1033,13 +1033,19 @@ It counts only the keys at `u` that do not exit before they activate.
 
 The flag must be set when the window reaches Gloas.
 
-The deposit cap then also covers the activation cap of Gloas. -/
+The deposit cap then also covers the activation cap of Gloas.
+
+The window starts before PQ, where the BLS keys of the registry are distinct.
+
+The initial keys are counted by them.
+
+It may end at PQ when the withdrawal delay is positive. -/
 theorem windowAssignments_le_budget {g x u : ForkedBeaconState preset}
     (shared : Run config checks g x) (genesis : Genesis (config := config) (checks := checks) g)
     (head : Run config checks x u) (caps : CapOrder preset)
     (aligned : MaxEffectiveBalancesAligned preset)
     (electra : .pectra ≤ x.fork) (gloas : Bool) (flag : gloas = false → u.fork < .glamsterdam)
-    (beforePq : u.fork < .pq)
+    (early : x.fork < .pq) (delay : .pq ≤ u.fork → config.WithdrawalDelayPositive)
     (positive : 0 < preset.MAX_EFFECTIVE_BALANCE.toNat) :
     ((Finset.range u.state.validators.data.size).filter fun i =>
       (u.state.validators.data[i]?).any (fun v => v.activationEpoch != FAR_FUTURE_EPOCH &&
@@ -1053,9 +1059,8 @@ theorem windowAssignments_le_budget {g x u : ForkedBeaconState preset}
           preset.MAX_EFFECTIVE_BALANCE.toNat := by
   exact (head.windowAssignments_le_initial_add_new
       fun v => decide (v.activationEpoch ≤ v.exitEpoch)).trans
-    (Nat.add_le_add (Nat.add_le_add_right (activeCount_le_refCount shared genesis
-      (Nat.lt_of_le_of_lt (fork_le_of_chainSteps head.chainSteps) beforePq)) _)
-      (unassigned_assignment_count shared genesis head caps aligned electra gloas flag beforePq
+    (Nat.add_le_add (Nat.add_le_add_right (activeCount_le_refCount shared genesis early) _)
+      (unassigned_assignment_count shared genesis head caps aligned electra gloas flag delay
         positive))
 
 /-- Before PQ, the window assignments that activate no later than they exit are all of them. -/

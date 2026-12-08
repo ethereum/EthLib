@@ -2546,6 +2546,14 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, the reserves of the validators not yet active and the activation charge hold along any run from genesis, also at PQ ([#5627](https://github.com/ethereum/EthLib/issues/5627)).
+  `run_scheduled_reserve`, `run_eligible_balance`, `run_unassigned_eligible_balance` and `preKeyCharge_run` (`Consensus/Proofs/Transition/ValidatorStep.lean`) and `Run.unassigned_assignment_resources_of_pending_law` (`Consensus/Proofs/Transition/ActivationReserve.lean`) drop their premise that the run ends before PQ.
+  `CapStep.run` drops its `PqUncrossed` premise.
+  `Run.unassigned_assignment_resources` (`Consensus/Proofs/DirectSafety/IntervalFunding.lean`) replaces that premise by a positive withdrawal delay from PQ.
+  `windowAssignments_le_budget` (`Consensus/Proofs/DirectSafety/Apriori/Ceiling.lean`) takes that delay too, and asks only that the window start before PQ, where the BLS keys that count the initial keys are distinct.
+  In `CapStep.block` the reserves no longer read the order of activations and exits, since a validator without an exit cannot withdraw, and the keys need to be distinct only before PQ.
+  `EpochStage.Edge.activationExitOrPassed` (new, `Consensus/Proofs/Transition/ActivationExitOrder.lean`) keeps the order or the passed exit through each epoch stage, at every fork.
+
 - In Lean, from PQ a block without attestations must carry the empty proof, as consensus-specs [#5957](https://github.com/ethereum/consensus-specs/pull/5957) specifies ([#5627](https://github.com/ethereum/EthLib/issues/5627)).
   A STARK cannot prove an empty set of claims.
   `processStark` (`Consensus/Transition/Operations.lean`) then checks only that the proof is empty, and fails with `invalidStarkProof 0` otherwise; it runs no check of a proof.
@@ -2659,6 +2667,11 @@ Not yet released.
   `Consensus/Xmss.lean` and `Consensus/Vrf.lean` are removed.
   No statement or definition changes.
   Migration: import the new module, and open `Cryptography.Xmss` or `Cryptography.Vrf`, or qualify the names.
+
+- In Lean, the fast confirmation rule's pin drift charges the new keys of its cap budget at every fork of its setting, no longer only from Electra (part of [#2056](https://github.com/ethereum/EthLib/issues/2056)).
+  At a high gain rate each joined key beyond R's registry and each created key that C slashes and that is active at C is now read at `drawCap preset fork`, the largest effective balance of the fork, instead of `MAX_EFFECTIVE_BALANCE_ELECTRA`; before Electra that is `MAX_EFFECTIVE_BALANCE`.
+  At a high gain rate the reserve's cap budget is the deposit recipients of the window at that cap at every fork, so `PinDrift.Internal.budget_capSlots` and `budget_csUnits` (`Consensus/Proofs/ForkChoice/FastConfirmation/PinDriftBound/PreviousEpochRise.lean`) drop `.pectra ≤ fork`.
+  `PinDrift.Internal.capUse` (`PinDriftBound/CreditBudgets.lean`) and the created-slashed terms of `budget_whistle_of` (`PinDriftBound/Whistleblower.lean`) read `drawCap`; the new `PinDrift.Internal.effectiveAt_le_drawCap` bounds every effective balance on a run from genesis by it, and `PinDrift.Internal.drawCap_le_of_le` says it grows with the fork.
 
 - In Lean, the fast confirmation rule's pin drift bounds C's proposer credits at every fork of its setting, no longer only from Electra (part of [#2056](https://github.com/ethereum/EthLib/issues/2056)).
   It reads the epoch credit bound through `DirectSafety.Apriori.epoch_credits_data_of_altair`, which takes Altair.

@@ -164,8 +164,7 @@ theorem Step.exitStep {x y : ForkedBeaconState preset} (step : Step config check
     obtain ⟨state, slotOk, upgraded⟩ := bind_ok_iff.mp ok
     exact (CapStep.advanceSlot slotOk).toExitStep.trans (processUpgrades_exitStep caps upgraded)
   | block engine signed due ok =>
-    exact (CapStep.run (Run.nil.snoc (.block engine signed due ok)) caps
-      (PqUncrossed.refl _)).1.toExitStep
+    exact (CapStep.run (Run.nil.snoc (.block engine signed due ok)) caps).1.toExitStep
 
 /-- The lifecycle of the validators, except that a set exit epoch may fall.
 
