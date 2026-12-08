@@ -9,6 +9,12 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean on the PQ branch, a validator slashed at the end of a run at an index was slashed there at its start, or a block of the run carries a slashing that names the index ([#5627](https://github.com/ethereum/EthLib/issues/5627)).
+  `Run.slashed_evidenceAt` (`Consensus/Proofs/DirectSafety/EvidenceAt.lean`, new) reads the flag at the position of the index, so the run may cross the upgrade to PQ, which rewrites every key but keeps each flag; `Run.slashed_evidence` follows keys and stays on one side of PQ.
+  `Step.slashedFlagAt_evidenceAt` is its form for one step.
+  `SlashedFlagsBack` (`Consensus/Proofs/Transition/SlashedFlagsBlock.lean`, new) says that each slashed flag of a state was set at its position in an earlier one; `SlashedFlagsBack.of_advanceSlotAcross` shows it for a slot step at any fork and across any upgrade.
+  `slashedFlagAt_processBlock` shows that a flag set after a block was set before it, or a proposer slashing or an attester slashing of the block names its position.
+
 - In Lean on the PQ branch, a quorum of a run is read as a set of registry indices, and those indices weigh at least two thirds of the active stake at its state, weighed by index ([#5627](https://github.com/ethereum/EthLib/issues/5627)).
   `view_quorum_count_indices` (`Consensus/Proofs/AccountablePq/QuorumIndices.lean`) asks for no premise that the run stays on one side of PQ.
   Its stake floors are weighed by key, so it keeps a genesis built from deposits and the assumption that no two keys of the run derive one legacy key, which turn them into index weight.
