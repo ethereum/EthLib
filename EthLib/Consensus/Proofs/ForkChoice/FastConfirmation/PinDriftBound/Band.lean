@@ -20,7 +20,7 @@ A counting state C of another honest store may lie on another branch since the f
 
 The two branches leave one split state, at or after the finalized checkpoint's epoch.
 
-The pin reserve bounds quorum drift from R to C at every fork from Altair.
+The pin reserve bounds quorum drift from R to C at every fork from Altair before PQ.
 -/
 
 @[expose] public section

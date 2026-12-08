@@ -489,7 +489,9 @@ theorem Execution.justified_eq_currentTarget_of_noConflictingCheckpoint_of_setti
       ((e.world j).state b).getCheckpointBlock ((e.world j).state b).justifiedCheckpoint.root
         ((e.world i).state a).finalizedCheckpoint.epoch =
           .ok ((e.world i).state a).finalizedCheckpoint.root)
-    -- The pin guard holds, the fork is from Altair before PQ, and the horizon precedes the next fork.
+    -- The pin guard holds, and the fork is from Altair before PQ.
+    --
+    -- The horizon precedes the next fork.
     (guarded : PinGuarded (e := e) time)
     (altair : .altair ≤ fork)
     -- Before PQ: the pin reads BLS keys and sync committees.
