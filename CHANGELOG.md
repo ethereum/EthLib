@@ -11,6 +11,7 @@ Not yet released.
 
 - In Lean, plausible liveness of the beacon chain holds from PQ for blocks that also carry the late votes of the epoch before (`plausible_liveness_beacon_pq_late`, `Consensus/Proofs/PlausibleLivenessPqLate.lean`, [#5627](https://github.com/ethereum/EthLib/issues/5627)).
   A run from a state `x` at PQ in an epoch `e` past the first, by honest steps with recent votes, finalizes an epoch of at least `e + 1`, above the justified epoch at `x`, and no honest validator becomes slashable.
+  The run ends in `e + 5` or before.
   The honest stake must cover two thirds of the active stake and the stake margin, with no set left out; the window, the guard and the drift premise reach `e + 4`, and the seed lookahead four epochs.
   The drift bound and the absence of a legacy key collision are assumptions from PQ, as for `plausible_liveness_beacon_pq`.
   `Run.HonestRecent.slashed_of_slashed` (`Consensus/Proofs/LivenessRecentVotes.lean`) shows that such a run slashes no validator; `Run.slashed_of_slashed_of_built` (`Consensus/Proofs/LivenessVotes.lean`) does so for any run whose blocks meet `Step.HonestlyBuilt`, and `unslashed_of_builtRun` (`Consensus/Proofs/PlausibleLivenessSteps.lean`) shows that a validator active at the end of such a run and unslashed at its start stays unslashed.
@@ -2599,6 +2600,7 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean on the PQ branch, `plausible_liveness_beacon_pq_late` (`Consensus/Proofs/PlausibleLivenessPqLate.lean`) also states that its run ends in `e + 5` or before, as a new conjunct before the one on slashing ([#5627](https://github.com/ethereum/EthLib/issues/5627)).
 - In Lean on the PQ branch, `Run.Honest`, `Run.BlocksAt` and `Run.HonestRecent` are abbreviations of `Run.Meets` of their step property, with the same meaning ([#5627](https://github.com/ethereum/EthLib/issues/5627)).
 - In Lean on the PQ branch, the departure sites and the partial withdrawal funding hold at PQ, where the parent payload also runs the voluntary exit requests, and the credit bounds of an epoch read the totals of a PQ block from a premise ([#5627](https://github.com/ethereum/EthLib/issues/5627)).
   The exit calls of a parent payload at PQ are those of the withdrawal requests and then those of the voluntary exit requests, in queue order.

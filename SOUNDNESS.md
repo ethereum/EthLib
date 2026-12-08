@@ -6580,6 +6580,7 @@ The room in 64 bits and the committee sizes of the previous epoch are premises a
 
 `plausible_liveness_beacon_pq_late` (`Consensus/Proofs/PlausibleLivenessPqLate.lean`) is the endpoint with these votes.
 From a state `x` at PQ in an epoch `e` past the first, an honest run with recent votes finalizes an epoch of at least `e + 1`, above the justified epoch at `x`.
+The run ends in `e + 5` or before.
 Its votes are votes of honest validators, and no honest validator becomes slashable.
 The run goes through `e + 1` to `e + 4`; at the ends of `e + 2`, `e + 3` and `e + 4` the test of the previous epoch counts every honest validator, and `advanceSlotAcross_finalizesPreviousPq` finalizes.
 The finalized checkpoint is the current justified checkpoint after the end of `e + 2` or after that of `e + 3`, so the theorem states only its lower bound.

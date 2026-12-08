@@ -424,12 +424,15 @@ theorem plausible_liveness_beacon_pq_late
           driftWith (config := config) true x ((getCurrentEpoch x.state).toNat + 3)) :
     -- Then a run from `x` by honest steps finalizes `e + 1` or later, above the justified epoch.
     --
+    -- It ends in `e + 5` or before.
+    --
     -- Its votes are votes of honest validators, and no honest validator becomes slashable.
     ∃ (y : ForkedBeaconState preset) (run : Run config checks x y),
       run.HonestRecent config honest payloadVote late key vrfSeed ∧
       (∀ vote ∈ run.votes, vote.1 ∈ honest) ∧
       (getCurrentEpoch x.state).toNat + 1 ≤ y.state.finalizedCheckpoint.epoch.toNat ∧
       x.state.currentJustifiedCheckpoint.epoch < y.state.finalizedCheckpoint.epoch ∧
+      (getCurrentEpoch y.state).toNat ≤ (getCurrentEpoch x.state).toNat + 5 ∧
       ∀ i ∈ honest, ¬SlashableIn (old ∪ run.votes) i := by
   have positive : 0 < preset.SLOTS_PER_EPOCH.toNat := by
     have := roots.twoSlots
@@ -597,7 +600,8 @@ theorem plausible_liveness_beacon_pq_late
         (by omega) fun equal => by have := congrArg UInt64.toNat equal; omega).1
   refine ⟨⟨x.fork, n4⟩, (r1.append t4).snoc (.slot ok4),
     honestR4.snoc (step := .slot ok4) trivial,
-    fun vote member => (honestR4.vote_fresh invariantX lateFromX (votesOf member).1).1, ?_, ?_, ?_⟩
+    fun vote member => (honestR4.vote_fresh invariantX lateFromX (votesOf member).1).1, ?_, ?_, ?_,
+    ?_⟩
   · -- The finalized epoch is `e + 1` or later.
     dsimp only
     omega
@@ -608,6 +612,12 @@ theorem plausible_liveness_beacon_pq_late
     dsimp only
     rw [UInt64.lt_iff_toNat_lt]
     have := UInt64.le_iff_toNat_le.mp (UInt64.le_trans settled previous)
+    omega
+  · -- The run ends at the first slot of `e + 5`.
+    obtain ⟨-, moved⟩ := headerSlot_of_advanceSlotAcross ok4
+    dsimp only at moved ⊢
+    rw [getCurrentEpoch_toNat, moved, Nat.succ_div_of_dvd (Nat.dvd_of_mod_eq_zero lastZ4),
+      ← getCurrentEpoch_toNat]
     omega
   · -- The honest validators vote once in each epoch, from the justified source of that epoch.
     --
