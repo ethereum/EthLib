@@ -306,6 +306,41 @@ theorem cached_participation {g a : ForkedBeaconState preset} (run : Run config 
     backed.2.of_processSlot (by have := parameters.slots; omega)
       (by have := parameters.roots; omega) call.cachedOk⟩
 
+/-- Each index counted for a link cast a vote of the run for that link.
+
+No key is read, so the run may cross the upgrade to PQ. -/
+private theorem counted_votes {g a : ForkedBeaconState preset} (run : Run config checks g a)
+    {fork : Fork} {state : BeaconState preset fork} (backed : ParticipationBacked run state)
+    (later : GENESIS_EPOCH + 1 < getCurrentEpoch state) (current : Bool) (target : Checkpoint)
+    (targetEpoch : target.epoch =
+      if current then getCurrentEpoch state else getPreviousEpoch state)
+    (targetRoot : getBlockRoot state target.epoch = .ok target.root)
+    {indices : List ValidatorIndex} (counted : targetIndices config state target.epoch =
+      .ok indices) :
+    ∀ index ∈ indices, ∃ data, (index, data) ∈ run.votes ∧
+      data.source = (if current then state.currentJustifiedCheckpoint
+        else state.previousJustifiedCheckpoint) ∧ data.target = target := by
+  have late := UInt64.not_le.mpr later
+  intro index inside
+  have voted : ∃ vote, LinkVote state current index.toNat vote ∧ vote ∈ run.votes := by
+    rw [targetEpoch] at counted
+    rcases targetIndices_ok counted with ⟨altair, counted⟩ | ⟨before, _, matching, indicesOk⟩
+    · exact (backed.2.attester altair late current counted inside).2
+    · obtain ⟨_, data, link, cast⟩ := backed.1.attester before
+        (fun first => False.elim (late first)) current matching indicesOk inside
+      exact ⟨(index, data), link, cast⟩
+  obtain ⟨vote, link, cast⟩ := voted
+  obtain ⟨position, epoch, source, root⟩ := link
+  have indexEq : vote.1 = index := UInt64.toNat_inj.mp position
+  have epochEq := epoch.trans targetEpoch.symm
+  refine ⟨vote.2, by simpa [← indexEq] using cast, source, ?_⟩
+  have rootEq : vote.2.target.root = target.root := by
+    rw [epochEq, targetRoot, Except.ok.injEq] at root
+    exact root.symm
+  cases h₁ : vote.2.target
+  cases h₂ : target
+  simp_all
+
 /-- Each key counted for a link accepted a vote of the run for that link.
 
 The caller shows that a vote at a validator index is accepted under the key of the validator. -/
@@ -323,31 +358,15 @@ private theorem counted_accepted {g a : ForkedBeaconState preset} (run : Run con
     ∀ key ∈ keysAt state indices, ∃ data, run.Accepted key data ∧
       data.source = (if current then state.currentJustifiedCheckpoint
         else state.previousJustifiedCheckpoint) ∧ data.target = target := by
-  have late := UInt64.not_le.mpr later
   intro key member
   simp only [keysAt, List.mem_toFinset, List.mem_filterMap] at member
   obtain ⟨index, inside, found⟩ := member
   obtain ⟨validator, validatorFound, keyEq⟩ := Option.map_eq_some_iff.mp found
-  have voted : ∃ vote, LinkVote state current index.toNat vote ∧ vote ∈ run.votes := by
-    rw [targetEpoch] at counted
-    rcases targetIndices_ok counted with ⟨altair, counted⟩ | ⟨before, _, matching, indicesOk⟩
-    · exact (backed.2.attester altair late current counted inside).2
-    · obtain ⟨_, data, link, cast⟩ := backed.1.attester before
-        (fun first => False.elim (late first)) current matching indicesOk inside
-      exact ⟨(index, data), link, cast⟩
-  obtain ⟨vote, link, cast⟩ := voted
-  obtain ⟨position, epoch, source, root⟩ := link
-  have indexEq : vote.1 = index := UInt64.toNat_inj.mp position
-  have epochEq := epoch.trans targetEpoch.symm
-  refine ⟨vote.2, ?_, source, ?_⟩
-  · rw [← keyEq]
-    exact accept index vote.2 validator validatorFound (by simpa [← indexEq] using cast) epochEq
-  · have rootEq : vote.2.target.root = target.root := by
-      rw [epochEq, targetRoot, Except.ok.injEq] at root
-      exact root.symm
-    cases h₁ : vote.2.target
-    cases h₂ : target
-    simp_all
+  obtain ⟨data, voted, source, targetEq⟩ :=
+    counted_votes run backed later current target targetEpoch targetRoot counted index inside
+  refine ⟨data, ?_, source, targetEq⟩
+  rw [← keyEq]
+  exact accept index data validator validatorFound voted (by rw [targetEq])
 
 /-- Each key that a test counts has a vote of the run with the source and target of the test.
 
@@ -385,6 +404,19 @@ theorem quorum_attestations {g a : ForkedBeaconState preset} (run : Run config c
   rw [← keyLast]
   exact settled_vote_key run parameters.lookahead settled index data last atLast voted
     (by rw [targetEq]; exact late)
+
+/-- Each index that a test counts cast a vote of the run with the source and target of the test.
+
+The run starts at a genesis built from deposits, and the preset meets the parameters.
+
+No key is read, so the run may cross the upgrade to PQ. -/
+theorem quorum_votes {g a : ForkedBeaconState preset} (run : Run config checks g a)
+    (parameters : Parameters preset) (genesis : Genesis config checks g)
+    (call : QuorumCall run) :
+    ∀ index ∈ call.indices, ∃ data, (index, data) ∈ run.votes ∧
+      data.source = call.source ∧ data.target = call.target :=
+  counted_votes run (cached_participation run parameters genesis call.toEpochCall) call.later
+    call.current call.target call.targetEpoch call.targetRoot call.counted
 
 /-- One passing test of justification at a state, for its previous or its current epoch.
 
@@ -1103,6 +1135,13 @@ def ViewQuorum.state {g a : ForkedBeaconState preset} {run : Run config checks g
   | .inl c => ⟨c.before.fork, c.cached⟩
   | .inr _ => a
 
+/-- The indices that a quorum counted. -/
+def ViewQuorum.indices {g a : ForkedBeaconState preset} {run : Run config checks g a}
+    {view : TerminalView config a} (call : ViewQuorum run view) : List ValidatorIndex :=
+  match call with
+  | .inl c => c.indices
+  | .inr c => c.indices
+
 /-- The step counts at most one epoch past the epoch of its target. -/
 theorem TerminalQuorum.currentEpoch_le {a : ForkedBeaconState preset}
     {view : TerminalView config a} (call : TerminalQuorum config view) :
@@ -1477,6 +1516,23 @@ theorem view_quorum_attestations {g a : ForkedBeaconState preset} (run : Run con
       fun index data validator found voted targetEq =>
         settled_vote_key run parameters.lookahead settled index data validator found voted
           (by rw [targetEq]; exact late)
+
+/-- Each index that a quorum counts cast a vote of the run with the source and target of the quorum.
+
+The run starts at a genesis built from deposits, and the preset meets the parameters.
+
+No key is read, so the run may cross the upgrade to PQ. -/
+theorem view_quorum_votes {g a : ForkedBeaconState preset} (run : Run config checks g a)
+    (parameters : Parameters preset) (genesis : Genesis config checks g)
+    {view : TerminalView config a} (call : ViewQuorum run view) :
+    ∀ index ∈ call.indices, ∃ data, (index, data) ∈ run.votes ∧
+      data.source = call.source ∧ data.target = call.target := by
+  cases call with
+  | inl c => exact quorum_votes run parameters genesis c
+  | inr c =>
+    -- The step counts at the last state, whose votes are those of the whole run.
+    exact counted_votes run (inherited_participation run .nil parameters genesis) c.later
+      c.current c.target c.targetEpoch c.targetRoot c.counted
 
 /-- The keys that a quorum counts hold two thirds of the active stake at its state.
 
