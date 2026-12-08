@@ -1491,7 +1491,7 @@ theorem honestSlotAggregate_signers (electra : .pectra ≤ fork)
   obtain ⟨seated, honestMember⟩ := mem_honestSigners.mp signer
   exact ⟨honestMember, pair.1.toUInt64, pair.2, Uint64.toUInt64_lt_of_lt below, committeeOk, seated⟩
 
-/-- From Electra, each honest member of a committee of the slot signs the honest aggregate.
+/-- From Electra, each honest member of a committee of the slot attests the honest aggregate.
 
 The committee is read below the count of the slot. -/
 theorem honestSlotAggregate_attests (electra : .pectra ≤ fork)

@@ -9,12 +9,12 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean on the PQ branch, the proof of an honest PQ block passes its check, and an honest validator signs one message for each vote ([#5627](https://github.com/ethereum/EthLib/issues/5627)).
-  `HonestXmssBlock.processStark_ok` (`Consensus/Proofs/LivenessBlock.lean`) shows that `processStark` accepts the block on the state before it.
+- In Lean on the PQ branch, the proof of an honest PQ block passes its check, and a leaf of an honest validator signs one vote along an honest run ([#5627](https://github.com/ethereum/EthLib/issues/5627)).
+  `HonestXmssBlock.processStark_ok` (`Consensus/Proofs/LivenessBlock.lean`) shows that `processStark` accepts the block on any state that reads its statements as the state before it; the transition reads them after the slashings and the attestations of the block.
   It takes a key pair (`XMSSChecks.KeyPairOn`) for each honest member of each committee of the slot of each attestation, room in the signers, and the laws of the aggregator and the merger of the signing.
-  `processStark_of_honestSlotAggregates` (`Consensus/Proofs/HonestBlock.lean`) is the step it shares with `processBlock_honestBlock_honestSlotAggregate`, and `honestSlotAggregate_attests` (`Consensus/Proofs/HonestSlotAggregate.lean`) shows that each honest member of a committee of the slot signs the honest aggregate.
-  `HonestVote.data_eq` (`Consensus/Proofs/LivenessContinuation.lean`) shows that two honest votes of one validator on a state are one vote, since the validator sits in one committee of the epoch.
-  `Run.Honest.voteLeaf_ne` shows that a validator signs its votes for two target epochs, carried by blocks of one honest run, at two leaves.
+  `processStark_of_honestSlotAggregates` (`Consensus/Proofs/HonestBlock.lean`) is the step it shares with `processBlock_honestBlock_honestSlotAggregate`, and `honestSlotAggregate_attests` (`Consensus/Proofs/HonestSlotAggregate.lean`) shows that each honest member of a committee of the slot is an attesting index of the honest aggregate.
+  `Run.Honest.voteLeaf_ne` (`Consensus/Proofs/LivenessContinuation.lean`) shows that a validator signs its votes for two target epochs, carried by blocks of one honest run from PQ, at two leaves.
+  `Run.Honest.voteData_eq_of_leaf_eq` (`Consensus/Proofs/LivenessVotes.lean`) joins it with `Run.Honest.vote_eq`: two votes of one validator at one leaf are the same data.
 
 - In Lean on the PQ branch, the duties whose leaves an honest leanXMSS signer run draws each sign at a fresh leaf of its key, and each signature verifies under a key pair ([#5627](https://github.com/ethereum/EthLib/issues/5627)).
   `XmssDuty.verify_of_run` (`Consensus/Proofs/XmssLeaves.lean`) takes the duties whose leaves one signer run draws: the leaf of each is below `XMSS_KEY_LEAVES`, no other duty has it, and the checks accept its signature for the root that it signs.

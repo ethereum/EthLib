@@ -326,44 +326,6 @@ theorem Run.Honest.voteLeaf_ne {honest : Finset ValidatorIndex} {payloadVote : S
   exact signersRoom.leaf_ne (honestStep.2.2.1 vote carried).honest listed listed'
     (fun same => apart (XmssDuty.attestation.inj same))
 
-/-- Two honest votes of one validator on a state are one vote: an honest validator votes once.
-
-So it signs one message for the vote of the epoch, at the leaf of that duty.
-
-The validator sits in one committee of the epoch, so the two votes share their slot.
-
-The registry must stay within its limit.
-
-The active validators times the committees of the current epoch must fit in 64 bits. -/
-theorem HonestVote.data_eq {honest : Finset ValidatorIndex} {payloadVote : Slot → UInt64}
-    {fork : Fork} {state : BeaconState preset fork} (within : state.RegistryWithinLimit)
-    (fits : (getActiveValidatorIndices state (getCurrentEpoch state)).length *
-      ((getCommitteeCountPerSlot config state (getCurrentEpoch state)).toNat *
-        preset.SLOTS_PER_EPOCH.toNat) < 2 ^ 64)
-    {vote other : ValidatorIndex × AttestationData}
-    (honestVote : HonestVote config honest payloadVote state vote)
-    (otherHonest : HonestVote config honest payloadVote state other)
-    (sameValidator : vote.1 = other.1) : vote.2 = other.2 := by
-  obtain ⟨validator, slot, dataIndex, root, source, targetEpoch, targetRoot⟩ := vote
-  obtain ⟨validator', slot', dataIndex', root', source', targetEpoch', targetRoot'⟩ := other
-  dsimp only at sameValidator ⊢
-  subst sameValidator
-  obtain ⟨-, slotE, head, sourceE, targetE, targetRootE, index, members, below, committeeOk,
-    seated, indexE⟩ := honestVote
-  obtain ⟨-, slotE', head', sourceE', targetE', targetRootE', index', members', below',
-    committeeOk', seated', indexE'⟩ := otherHonest
-  dsimp only at *
-  -- The validator sits in one committee of the epoch, so the two votes share their slot.
-  rw [← slotE] at below fits
-  rw [← slotE'] at below'
-  obtain ⟨rfl, rfl⟩ := eq_of_mem_getBeaconCommittee within (slotE.trans slotE'.symm) below
-    below' fits committeeOk committeeOk' seated seated'
-  -- The other fields are read on the state at that slot and epoch.
-  rw [head, Except.ok.injEq] at head'
-  rw [targetRootE, Except.ok.injEq] at targetRootE'
-  subst head' targetRootE'
-  rw [indexE, indexE', sourceE, sourceE', targetE, targetE']
-
 /-! ## The votes that blocks gather -/
 
 /-- From Altair, the flags that a step from a state gives to the slots shortly before it.

@@ -617,7 +617,9 @@ private theorem groups_of_honestSlotAggregates (electra : .pectra ≤ fork) (pq 
 
 The proof of the block merges the proofs of the committees of each slot, in turn.
 
-Each honest member of a committee of the slot of each aggregate must own its leanXMSS key.
+The checks must accept what each honest member of a committee of the slot of each aggregate signs.
+
+It signs at its leaf for the target epoch, under its key in the registry.
 
 The aggregator must prove its signatures, and the merge must keep the proofs valid.
 

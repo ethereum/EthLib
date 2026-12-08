@@ -587,6 +587,54 @@ theorem Run.Honest.vote_eq {x y : ForkedBeaconState preset} {honest : Finset Val
     exact (vote_eq_of_chainSteps (s₁ := s₂) (s₂ := s₁) apart reach room₂ vote₂ vote₁
       same.symm).symm
 
+/-- From PQ, with room in the signers, a leaf of a validator signs one vote along an honest run.
+
+Two votes of one validator at one leaf, carried by blocks of the run from PQ, are the same data.
+
+At two target epochs the leaves differ, and at one target epoch the votes agree.
+
+The ring of RANDAO mixes spans more than the seed lookahead plus two epochs.
+
+Before each step of the run, the active validators times the committees fit in 64 bits. -/
+theorem Run.Honest.voteData_eq_of_leaf_eq {x y : ForkedBeaconState preset}
+    {honest : Finset ValidatorIndex} {payloadVote : Slot → UInt64} {key : ValidatorIndex → Signatures.SecretKey}
+    {vrfSeed : ValidatorIndex → Bytes32} {run : Run config checks x y}
+    (honestRun : run.Honest config honest payloadVote key vrfSeed signing)
+    (signersRoom : signing.Room honest)
+    (apart : preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
+    (shuffleRoom : ∀ (before after : ForkedBeaconState preset)
+      (step : Step config checks before after), run.Contains step →
+      (getActiveValidatorIndices before.state (getCurrentEpoch before.state)).length *
+        ((getCommitteeCountPerSlot config before.state (getCurrentEpoch before.state)).toNat *
+          preset.SLOTS_PER_EPOCH.toNat) < 2 ^ 64)
+    {fork : Fork} {before after : BeaconState preset fork} {engine : ExecutionEngine preset fork}
+    {signed : SignedBeaconBlock preset fork} {due : upgradeDue config ⟨fork, before⟩ = false}
+    {ok : applySignedBlock config checks engine before signed true = .ok after}
+    (contained : run.Contains (Step.block engine signed due ok))
+    {fork' : Fork} {before' after' : BeaconState preset fork'}
+    {engine' : ExecutionEngine preset fork'} {signed' : SignedBeaconBlock preset fork'}
+    {due' : upgradeDue config ⟨fork', before'⟩ = false}
+    {ok' : applySignedBlock config checks engine' before' signed' true = .ok after'}
+    (contained' : run.Contains (Step.block engine' signed' due' ok'))
+    (pq : .pq ≤ fork) (pq' : .pq ≤ fork') {vote other : ValidatorIndex × AttestationData}
+    (carried : vote ∈ blockVotes config before signed.message)
+    (carried' : other ∈ blockVotes config before' signed'.message)
+    (sameValidator : vote.1 = other.1)
+    (sameLeaf : signing.leaf vote.1 (.attestation vote.2.target.epoch) =
+      signing.leaf vote.1 (.attestation other.2.target.epoch)) :
+    vote.2 = other.2 := by
+  by_cases epochs : vote.2.target.epoch = other.2.target.epoch
+  -- At one target epoch, the honest votes of one validator agree.
+  · obtain ⟨validator, data⟩ := vote
+    obtain ⟨validator', data'⟩ := other
+    dsimp only at sameValidator epochs ⊢
+    subst sameValidator
+    exact honestRun.vote_eq apart shuffleRoom ⟨_, _, _, contained, carried⟩
+      ⟨_, _, _, contained', carried'⟩ epochs
+  -- At two target epochs, the signer draws two leaves.
+  · exact absurd sameLeaf (honestRun.voteLeaf_ne signersRoom contained contained' pq pq' carried
+      carried' sameValidator epochs)
+
 /-- Along an honest run, a vote for a later target epoch never has an earlier source.
 
 The run starts from a state that keeps the invariant of the state transition. -/

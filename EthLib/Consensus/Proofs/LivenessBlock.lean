@@ -914,18 +914,22 @@ theorem exists_honestBlock_gathersVotes [LawfulSszType (BeaconBlockBody preset f
 
 /-! ## The proof of an honest block -/
 
-/-- From PQ, the proof of an honest block passes its check on the state before it.
+/-- From PQ, the proof of an honest block passes its check.
 
-This is the PQ twin of the BLS checks of the votes of a block.
+The check runs on a state that reads the statements of the block as the state before it.
 
-Each honest member of each committee of the slot of each attestation must own its leanXMSS key.
+The transition reads them after the slashings and the attestations of the block.
+
+Each honest member of each committee of the slot of each attestation holds a key pair.
+
+That is an assumption: the checks accept what its key signs, under its key in the registry.
 
 The signers of the honest validators must have room for their duties.
 
 The aggregator of the signing must prove its signatures, and its merger must keep proofs valid. -/
 theorem HonestXmssBlock.processStark_ok (pq : .pq ≤ fork) {checks : SignatureChecks}
     {honest : Finset ValidatorIndex} {key : ValidatorIndex → Signatures.SecretKey}
-    {state : BeaconState preset fork} {signed : SignedBeaconBlock preset fork}
+    {state other : BeaconState preset fork} {signed : SignedBeaconBlock preset fork}
     (honestXmss : HonestXmssBlock config honest key signing state signed)
     (signersRoom : signing.Room honest)
     (keyPairs : ∀ attestation ∈ signed.message.body.attestations.data.toList,
@@ -936,14 +940,16 @@ theorem HonestXmssBlock.processStark_ok (pq : .pq ≤ fork) {checks : SignatureC
           getValidator state index = .ok validator ∧
           checks.xmss.KeyPairOn signing.prover (signing.key index) validator.xmssPubkey)
     (proves : signing.aggregator.ProveCompleteOn checks.xmss)
-    (merges : signing.merger.MergeSoundOn checks.xmss) :
-    processStark config checks state signed.message.body pq = .ok () := by
+    (merges : signing.merger.MergeSoundOn checks.xmss)
+    (same : getBlockStatements config other signed.message.body pq =
+      getBlockStatements config state signed.message.body pq) :
+    processStark config checks other signed.message.body pq = .ok () := by
   have electra : .pectra ≤ fork := Nat.le_trans (by decide) pq
   obtain ⟨-, -, votesListed, datas, proofs, built, aggregated, merged⟩ := honestXmss pq
   refine processStark_of_honestSlotAggregates electra pq proves merges
     (fun data member committeeIndex committee below committeeOk index seated honestMember => ?_)
-    built aggregated rfl merged
-  -- The attestation of the data holds it, and the member signs it, so its vote is listed.
+    built aggregated same merged
+  -- The attestation of the data holds it, and the member attests it, so its vote is listed.
   obtain ⟨attestation, included, made⟩ := exists_mem_of_forall₂ built member
   have sameData := (honestSlotAggregate_signers electra made).1
   obtain ⟨validator, found, pair⟩ := keyPairs attestation included committeeIndex committee
