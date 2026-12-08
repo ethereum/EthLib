@@ -175,11 +175,11 @@ private theorem exited_credit_ceiling
   subst sameF
   have wholeR := balanceEvents_append fromFin pre highC replayedF' replayedP
   have cred := Internal.credits_le_sources shared h.genesis (fromFin.append pre)
-    (.of_lt_pq (Internal.Setting.beforePq h)) i highC wholeR
+    (.of_lt_pq (h.beforePq)) i highC wholeR
   rw [Internal.topUpScan_of_electra _ electra, Nat.add_zero] at cred
   -- the key has no proposer, whistleblower or deposit credit on the run
   obtain ⟨propZero, whistZero⟩ := exited_proposer_credits_zero h (fromFin.append pre)
-      (Internal.Setting.beforePq h) highC
+      (h.beforePq) highC
     i foundPulled (by omega)
   have insideFin : i < fin.validators.data.size := (Array.getElem?_eq_some_iff.mp foundFin).1
   have inA : i < as.validators.data.size :=
@@ -209,7 +209,7 @@ private theorem exited_credit_ceiling
       foundA foundB cleanA slashedB
   have exitLt := Internal.exitEpoch_toNat_lt_of_ne_far unset
   have deposits := Internal.Run.exiting_deposit_credit_zero (shared.invariant h.genesis.invariant)
-    (fromFin.append pre) (Internal.Setting.beforePq h)
+    (fromFin.append pre) (h.beforePq)
     electra highC wholeR i u foundFin exitLt
     (by rw [← constant]; exact lateA.le)
   have index : i.toUInt64.toNat = i := toNat_toUInt64_of_indexable
@@ -1100,7 +1100,7 @@ private theorem prefix_prologue (h : Setting config checks g split fin pulled an
   exact ⟨v, rfl, e1, t, replayed1, rfl, fun electra => Internal.prefix_deposits_clean h electra pre
     (Nat.lt_of_le_of_lt
       (Nat.le_trans step.chainStep.fork_le (fork_le_of_chainSteps post.chainSteps))
-      (Internal.Setting.beforePq h))
+      (h.beforePq))
     highC replayed1 v (by simpa using (Bool.and_eq_true_iff.mp flag).1)⟩
 
 /-- The credits of a key over the run before a step are at most those over the whole run. -/
@@ -1304,7 +1304,7 @@ private theorem voter_not_withdrawn (h : Setting config checks g split fin pulle
     · have cleanP : wP.slashed = false := by simpa using slashedP
       have late := late wP foundP cleanP
       rcases Run.withdrawable_eq_exit_delay (shared.append (fromFin.append tail)) h.genesis
-          (Internal.Setting.beforePq h)
+          (h.beforePq)
         v.toNat wP foundP cleanP with ⟨-, withdrawFar⟩ | eq
       · have := congrArg UInt64.toNat withdrawFar
         omega
@@ -1965,7 +1965,7 @@ private theorem key_core_frozen_from (h : Setting config checks g split fin pull
         (getTotalActiveBalance pulled).toOption.getD 0 / 4
       else preset.EFFECTIVE_BALANCE_INCREMENT / 5)).toOption.getD 0).toNat := ⟨_, rfl⟩
   obtain ⟨credits, netLe, -⟩ := Internal.credits_le_sources (toFin.append fromFin) h.genesis tailC
-    (.of_lt_pq (Internal.Setting.beforePq h)) v.toNat highC replayedC
+    (.of_lt_pq (h.beforePq)) v.toNat highC replayedC
   rcases Internal.topUpC_eq_or_pre tailC highC v.toNat with fits | ⟨before, capped⟩
   swap
   · -- the cut is active only before Electra, where the cap bounds the effective balance

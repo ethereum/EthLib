@@ -18,7 +18,7 @@ The reserves use only the call's states to account for changes in the quorum.
 
 The quorum reserve covers a later state on the call's own chain, from Altair.
 
-The pin reserve also covers a counting state on another branch, from Electra to before Gloas.
+The pin reserve also covers a counting state on another branch, from Altair, at every fork.
 -/
 
 @[expose] public section
@@ -1026,9 +1026,9 @@ def pinTerms (config : Config) (state ancestor finalizedState : BeaconState pres
 
 It bounds drift in the quorum inequality at the target's epoch or the next.
 
-The proof covers only `altair ≤ fork < glamsterdam` under the pin's drift assumptions.
+The proof covers every fork from Altair under the pin's drift setting.
 
-The reserve's other fork branches are not proved to bound the drift. -/
+From Gloas the setting also asks that the finalized registry leave room for the deposits. -/
 def pinReserve (config : Config) (state ancestor finalizedState : BeaconState preset fork) : ℕ :=
   -- The branches can differ in both active stake and validator balances.
   --

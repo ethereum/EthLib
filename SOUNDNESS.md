@@ -4953,7 +4953,7 @@ It assumes an honest set of a call's voters that pins the justified checkpoints 
 Three times its stake exceeds the total of the call's pulled-up head state plus `margin` plus the call's pin reserve `pinReserve`.
 So its stake exceeds a third of that sum.
 The pinned-checkpoint step pays for cross-state drift with that per-call reserve, carried by the count.
-The drift bound covers only `pectra ≤ fork < glamsterdam` under the pin's assumptions below.
+The drift bound covers every fork from Altair before PQ under the pin's assumptions below; from Gloas the pin also takes the anchor's registry room.
 The reserve's other fork branches are not proved to bound cross-state drift.
 No figure in the repository measures its cost on mainnet.
 
@@ -4983,7 +4983,7 @@ If both events are by the limit, an up-to-date honest receiver's justified check
 That evidence is two honest stores with different justified or unrealized checkpoints of one epoch.
 With enough churn since the anchor, its stake inequality holds with no accountable key.
 
-`Execution.justified_eq_currentTarget_of_noConflictingCheckpoint_of_setting` in `Consensus/Proofs/ForkChoice/FastConfirmation/PinJustified.lean` derives the pin from Altair until Gloas, under the setting's hypotheses.
+`Execution.justified_eq_currentTarget_of_noConflictingCheckpoint_of_setting` in `Consensus/Proofs/ForkChoice/FastConfirmation/PinJustified.lean` derives the pin from Altair at every fork before PQ, under the setting's hypotheses; from Gloas it also takes the anchor's registry room.
 It derives the held-state bound from the fork window.
 It still assumes origin coverage.
 The setting uses BLS checks, and the anchor state's header matches the anchor block except for its zero state root.
@@ -4999,7 +4999,7 @@ There the confirmed block is of an earlier epoch than the target, so Theorem 1 s
 The confirmed-root coverage theorem does not supply this origin coverage, even from Electra.
 Its confirmed root may predate the target epoch.
 Its coverage starts at the following slot, not at the call.
-`Execution.confirmedRoot_covers` applies only to the last call of a consecutive run, and `Execution.confirmedWalk_end_on_honest_heads` to any call of it before Gloas.
+`Execution.confirmedRoot_covers` applies only to the last call of a consecutive run, and `Execution.confirmedWalk_end_on_honest_heads` to any call of it before PQ.
 Neither applies to an arbitrary caller at a slot start.
 
 `Execution.confirmedRoot_covers` in `Consensus/Proofs/ForkChoice/FastConfirmation/ConfirmedCallStep.lean` addresses Theorem 1 of [#1458](https://github.com/ethereum/EthLib/issues/1458).
@@ -5013,11 +5013,11 @@ Each evidence alternative is relative to the anchor, so with enough churn since 
 The theorem covers executions whose honest stores verify signatures with BLS (`checks = .bls`).
 The specification's pulled-up head state processes slots with BLS checks, and a run under other checks can differ from it.
 From Altair it derives `QuorumDriftWithin`; before Altair it takes it as an assumption that no theorem discharges.
-It assumes `JustifiedPinned` only outside Altair up to Gloas.
-From Altair up to Gloas it assumes the pin, or `PinGuarded` and `PinPresetFacts`.
+It assumes `JustifiedPinned` only before Altair.
+From Altair it assumes the pin, or `PinGuarded` and `PinPresetFacts`.
 From the guard and the preset facts, `justifiedPinned_of_setting` derives the pin with the endpoint's other premises, once the evidence alternatives are excluded.
 From Gloas it takes three premises, each saying nothing before Gloas.
-`room` says that the anchor's registry leaves room up to the horizon.
+`room` says that the anchor's registry, plus `MAX_PENDING_DEPOSITS_PER_EPOCH` validators for each epoch through the one after the horizon, is within `VALIDATOR_REGISTRY_LIMIT`; it gives the room up to the horizon that the registry bound reads, and the pin's setting reads states up to one epoch past the call.
 `weights` says that the head reads of the configuration fit 64 bits for an active stake up to 2·10^17 Gwei.
 `supply` is a `CheckpointHeadWeightCeiling`: each weight of the weak-head test at an honest justified state through the limit is at most 2·10^17 Gwei.
 A private step of the same file shows that each call keeps the call invariant, given the invariant at every earlier call.
@@ -5194,11 +5194,11 @@ So `MemberObligations` includes `RunDriftReserve` for the member's source in pla
 `MemberObligations` also includes `LateDutyMajority` and `NewlyActiveVotersInHeadWindow` for the member's parent; they are assumptions on the run.
 A call that keeps its start walks no roots, and assumes nothing.
 The run also assumes `ByzantineCountedStake anchorEpoch 0 limit`, `TargetIncluded` and `StaleHeadVotersInWindow`, which are described above.
-Outside Altair up to Gloas it assumes `JustifiedPinned` at margin 0 as well.
+Before Altair it assumes `JustifiedPinned` at margin 0 as well.
 The endpoint derives the signed justification inside, as the historical-anchor headlines do.
 It derives it from the Byzantine bound, a positive inclusion delay and the two conditions on the anchor.
 The Byzantine bound and the two conditions on the anchor are assumptions on the run; the anchor store checks neither condition.
-`justifiedPinned_of_setting` proves `JustifiedPinned` at any margin for `altair ≤ fork < glamsterdam`.
+`justifiedPinned_of_setting` proves `JustifiedPinned` at any margin from Altair at every fork before PQ; from Gloas it takes the anchor's registry room.
 Its mainnet and minimal instances discharge the preset conditions, not the assumptions on the run.
 Its conclusion allows a collision of two honest stores.
 It assumes the nonzero roots of the held block states and the absent parent of the anchor.
@@ -5212,12 +5212,12 @@ Every honest store and state of the execution has that one fork, so the theorem 
 At Electra on the mainnet configuration, the horizon is therefore before Fulu's epoch 411392.
 It derives the agreement of honest blocks, the held states before the next fork and the justified chain of each store itself.
 `setting_runs_of_call` constructs the runs without a fork floor; the setting itself needs Altair.
-The endpoints call it from Altair up to Gloas, in `Execution.callInvariant_of_run`.
+The endpoints call it from Altair, in `Execution.callInvariant_of_run`.
 In that fork range they assume `JustifiedPinned`, or `PinGuarded` within the limit and the preset facts `PinPresetFacts`.
 The preset facts hold on mainnet and minimal.
 They derive the cross-store `finality` premise with `Execution.crossStoreFinality_or_evidence`, once the evidence alternatives are excluded.
 The other hypotheses of the setting are premises that the endpoints already take.
-Outside that fork range the endpoints still assume `JustifiedPinned`.
+Before Altair the endpoints still assume `JustifiedPinned`.
 The guard can fail where the pin holds, so the endpoints keep the pin as the other alternative.
 On minimal, half the slashings vector is 32 epochs.
 So `PinGuarded` fails at a head whose pulled-up epoch is more than 27 epochs past its target's finalized state, within the withdrawal delay.
@@ -5230,9 +5230,10 @@ From Gloas `pinGuardAt` reads the a priori guard with the churns of Gloas (`apri
 They take a run from a state before Gloas to end before Gloas, so a window that crosses the Gloas fork epoch is not covered, unlike the a priori guard, which reads such a window through `reachesGloas`.
 The previous-epoch band of `ExitCharges.lean` holds at every fork before Gloas.
 Before Altair, and for a state before Electra whose epoch has reached the Electra fork epoch, the a priori guard never holds, so these lemmas say nothing there.
-The setting (`PinDrift.Setting`) holds from Altair and takes `pinGuardAt` as its guard, which `PinGuarded` gives.
-The drift bound `PinDrift.le_pinReserve` holds under it at every fork of the setting; the lemmas that it calls with an Electra premise are used only after a case split on the fork.
-So `justifiedPinned_of_setting` holds from Altair.
+The setting (`PinDrift.Setting`) holds from Altair at every fork before PQ and takes `pinGuardAt` as its guard, which `PinGuarded` gives.
+The drift bound `PinDrift.le_pinReserve` holds under it at every fork from Altair before PQ, Gloas included; the lemmas that it calls with an Electra premise are used only after a case split on the fork.
+`justifiedPinned_of_setting` holds from Altair at every fork before PQ: from Gloas it derives the setting's `room` from the anchor's registry room through the epoch after the horizon and the preset fact `VALIDATOR_REGISTRY_LIMIT ≤ 2^40` (`PinPresetFacts.registryLimit`), and it reads the 64-bit positions of the pulled-up state from a run from genesis.
+The finalized state's registry grows from the anchor's by at most `MAX_PENDING_DEPOSITS_PER_EPOCH` validators per epoch (`run_validators_size_le_of_gloas`), and the pulled-up state is at most at the horizon.
 From Gloas the pin reserve reads the deposit churn at `MAX_PER_EPOCH_ACTIVATION_CHURN_LIMIT_GLOAS`, the cap of the activation churn of EIP-8061.
 The Gloas exit churn has no cap, so the reserve reads the exit carry at the larger of the finalized state's carry and the window's exit churn, as it reads the consolidation carry.
 From Gloas the setting also assumes that the finalized state's registry plus the preset's most pending deposits for each epoch of the window has at most `2^40` keys (`room`); before Gloas the field holds vacuously.
@@ -5251,11 +5252,11 @@ The partial payments of the window fit the due entries of the finalized state's 
 The credited keys of the window fit its proposers, sync seats and deposit passes at every fork before PQ (`credited_piece` and its period sums `credited_pieces_seated`), and the cut of its proposer credits reads `run_cuts_of_additive_any_fork`.
 The deposit events of the window fit the reserve's deposit term at every fork: from Gloas each epoch's deposit churn is the exit churn capped at `MAX_PER_EPOCH_ACTIVATION_CHURN_LIMIT_GLOAS`, the cap that the term reads.
 A window that starts before Gloas must end before Gloas, so one that crosses the Gloas fork epoch is not covered.
-No proof of the pin's drift bound reads the setting's `fork < .glamsterdam` other than for `fork < .pq`: a key that a step of the window newly slashes was activated by the epoch at the step's start, at every fork from Altair before PQ (`Step.slashed_activated_any_fork`).
-On the PQ branch the pin's statements take that the run ends before PQ, or for the floor and partial-payment reads that it does not cross into PQ; the upgrade to PQ rewrites the keys and makes each unregistered validator exit.
-No theorem bounds the drift from Gloas yet: the setting takes `fork < .glamsterdam`.
+No proof of the pin's drift bound reads `fork < .glamsterdam`, and the setting does not take it: a key that a step of the window newly slashes was activated by the epoch at the step's start, at every fork from Altair before PQ (`Step.slashed_activated_any_fork`).
+So `PinDrift.le_pinReserve` bounds the drift from Gloas too, under the setting's `room`.
+On the PQ branch the setting takes `fork < .pq` (`beforePq`), and the pin's statements take that the run ends before PQ, or for the floor and partial-payment reads that it does not cross into PQ; the upgrade to PQ rewrites the keys and makes each unregistered validator exit.
 
-`Execution.confirmedWalk_end_on_honest_heads` in `Consensus/Proofs/ForkChoice/FastConfirmationSafety.lean` gives a bounded form of the confirming walk of [#2056](https://github.com/ethereum/EthLib/issues/2056) at every fork before Gloas, Phase 0 included.
+`Execution.confirmedWalk_end_on_honest_heads` in `Consensus/Proofs/ForkChoice/FastConfirmationSafety.lean` gives a bounded form of the confirming walk of [#2056](https://github.com/ethereum/EthLib/issues/2056) at every fork before PQ, Phase 0 included.
 It is conditional on the premises below, and #2056 stays open.
 It takes any one call of the consecutive run of calls above, not only the last; each call is at the start of its slot.
 The call's slot needs a checked successor slot, whose start time is representable.
@@ -5276,18 +5277,22 @@ For each walked member they include the run drift reserve, the near exit reserve
 All three assume the quorum drift bound only before Altair and derive it from Altair.
 That premise is itself a disjunction: the bound, or a collision of two honest stores.
 
-The three theorems differ in how they name the call, in their fork range and in two fixed values.
+The three theorems differ in how they name the call and in two fixed values; on the PQ branch all three need a fork before PQ.
 `Execution.confirmedRoot_covers` takes the complete fold of the calls, the last event, its following slot start and that this start is at most the limit.
-`Execution.callInvariant_of_run` takes one call of the run (`CallAt`) and a bound on that call's time, with the three premises from Gloas.
+`Execution.callInvariant_of_run` takes one call of the run (`CallAt`) and a bound on that call's time.
 `Execution.confirmedWalk_end_on_honest_heads` takes one call, its successor slot and that slot's start time.
 It needs neither a time bound nor a following start at most the limit.
-It takes no premise from Gloas, since its fork is before Gloas.
+It takes the three premises from Gloas of `Execution.callInvariant_of_run` and passes them on.
 It writes the BLS checks and the anchor epoch `anchor.justifiedCheckpoint.epoch` in place of the variables that the other two constrain by equations.
 The invariant at earlier calls and the start facts of each call are derived, not assumed.
 The obligations of later calls are not read, so a caller may end the run at the call.
 
-Four premises of this endpoint lack a proof on some fork it covers.
+Besides the shared run premises listed above, six premises of this endpoint lack a proof on some fork it covers.
 No theorem derives `CallObligations`.
+From Gloas no theorem derives `room` or `supply`.
+From Gloas the registry has no limit in its type, so no premise or theorem bounds the anchor's registry, and `room` stays an assumption on the anchor.
+No rule caps the stake of a state, so `supply` stays an assumption on the run, as `CheckpointStakeCeiling` does; it also reads known equivocators that are not active, which that ceiling does not count.
+`weights` is a configuration fact, which `Config.headWeightsFit_mainnet` and `Config.headWeightsFit_minimal` prove.
 Before Altair the walk assumes `JustifiedPinned`.
 From Altair it assumes the pin, or `PinGuarded` and `PinPresetFacts`, and derives the pin from the second alternative.
 No theorem derives `PinGuarded`; it is an assumption on the run.

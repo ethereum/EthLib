@@ -7,7 +7,9 @@ public import EthLib.Consensus.Proofs.ForkChoice.FastConfirmation.ConfirmedCallS
 
 The root that an honest call of the rule stores is an ancestor of later up-to-date honest heads.
 
-This holds before Gloas, under the run premises and the obligations of each call.
+This holds at every fork before PQ, under the run premises and the obligations of each call.
+
+From Gloas it also takes the anchor's registry room, the head weights and the weak-head bound.
 
 That root is on those heads from the start of the following slot through the inclusive time limit.
 
@@ -33,7 +35,7 @@ local notation "T" i:arg => ((e.world i).time)
 local notation "Ready" i:arg x:arg =>
   UpToDate config .bls sources (T i) ((e.world i).view x) (S i x)
 
-/-- Before Gloas, the root stored by an honest call lies on each up-to-date honest head.
+/-- The root stored by an honest call lies on each up-to-date honest head, before PQ.
 
 It covers heads from the start of the call's following slot through the inclusive time limit.
 
@@ -43,8 +45,8 @@ Before Altair it assumes the quorum drift bound, which also accepts a collision 
 -/
 theorem Execution.confirmedWalk_end_on_honest_heads [DecidablePred (· ∈ J)]
     {Δ limit : ℕ} {horizon : Epoch} {anchor : Store preset fork} {g : ForkedBeaconState preset}
-    -- Every fork before Gloas, Phase 0 included.
-    (before : fork < .glamsterdam)
+    -- Every fork before PQ, Phase 0 included: the quorum drift bound reads BLS keys.
+    (beforePq : fork < .pq)
     -- An assumption on the run: before Altair its quorum drift is within each call's reserve.
     --
     -- No theorem derives it before Altair.
@@ -70,6 +72,21 @@ theorem Execution.confirmedWalk_end_on_honest_heads [DecidablePred (· ∈ J)]
     (minLookahead : 1 ≤ preset.MIN_SEED_LOOKAHEAD.toNat)
     (exitWindow : preset.SeedLookaheadAtLeastThree)
     (ring : preset.MIN_SEED_LOOKAHEAD.toNat + 3 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
+    -- From Gloas, an assumption on the anchor: its registry leaves room for the deposits.
+    --
+    -- The room covers a full deposit pass in each epoch through the one after the horizon.
+    --
+    -- From Gloas the registry has no limit in its type, so no theorem derives it.
+    (room : .glamsterdam ≤ fork → anchorState.validators.data.size +
+        preset.MAX_PENDING_DEPOSITS_PER_EPOCH.toNat *
+          (horizon.toNat + 1 - (getCurrentEpoch anchorState).toNat) ≤
+        preset.VALIDATOR_REGISTRY_LIMIT.toNat)
+    -- From Gloas the head weights of the configuration fit, as they do on mainnet and minimal.
+    (weights : .glamsterdam ≤ fork → config.HeadWeightsFit preset (2 * 10 ^ 17))
+    -- From Gloas, an assumption on the run: honest justified states bound each weak-head weight.
+    --
+    -- The bound is 2·10^17 Gwei, over each set of validators active or known to equivocate.
+    (supply : .glamsterdam ≤ fork → CheckpointHeadWeightCeiling (e := e) (2 * 10 ^ 17) limit)
     (long : 1 < preset.SLOTS_PER_EPOCH) (parameters : DirectSafety.Parameters preset)
     (half : 2 * config.CONFIRMATION_BYZANTINE_THRESHOLD.toNat ≤ 100)
     (maxAligned : MaxEffectiveBalancesAligned preset)
@@ -149,16 +166,12 @@ theorem Execution.confirmedWalk_end_on_honest_heads [DecidablePred (· ∈ J)]
   have bound : T n ≤ limit := by
     rw [timeEq]
     exact (UInt64.le_iff_toNat_le.mp startLe).trans followingLe
-  -- Before Gloas the three assumptions from Gloas say nothing.
-  have early : ¬ .glamsterdam ≤ fork := Nat.not_le_of_lt before
   rcases e.callInvariant_of_run pre rfl anchorGenesis sync slots minLookahead exitWindow ring
-      (fun gloas => absurd gloas early) (fun gloas => absurd gloas early)
-      (fun gloas => absurd gloas early) admitted half long maxAligned votes fits prompt windows
+      room weights supply admitted half long maxAligned votes fits prompt windows
       fit anchored anchorSlot anchorBoundary initial rfl increment bounded roots unslashed ceiling
       scoreFits parameters genesis enough terminal absent
-      (fun window => pinned (Nat.lt_of_not_le fun altair => window ⟨altair, before⟩))
-      (fun altair _ => pinOrGuard altair)
-      anchorHeader anchorZero delay byzantine drift (Nat.lt_trans before (by decide)) band
+      (fun window => pinned (Nat.lt_of_not_le window)) pinOrGuard
+      anchorHeader anchorZero delay byzantine drift beforePq band
       withdrawDelay caps activation forkWindow included stale reference
       caller confirmationEpoch anchorEpochBefore upToDate atSlots obligations calls bound with
       holds | bad

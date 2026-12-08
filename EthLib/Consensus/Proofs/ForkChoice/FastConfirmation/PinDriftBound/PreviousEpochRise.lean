@@ -54,7 +54,7 @@ private theorem previousOnlyKeys_charge_site
   rw [cIndex] at found foundB
   -- the key exits at C's epoch, so the charge counts
   obtain ⟨wc, foundC, life⟩ :=
-    (post.registryLifecycle (.inl (Internal.Setting.beforePq h))).validators v.toNat w foundB
+    (post.registryLifecycle (.inl (h.beforePq))).validators v.toNat w foundB
   have exitSame := life.exitEpoch set
   obtain ⟨u, foundU, activeBefore, notNow⟩ := previousOnlyKeys_previous_only h member
   have exitC := ((previous_only_iff_exit counted u).mp ⟨activeBefore, notNow⟩).2
@@ -70,7 +70,7 @@ private theorem previousOnlyKeys_charge_site
   obtain ⟨d, dMember, dIndex, -⟩ :=
     (Run.nil.snoc step).departure_charge_of_assigned v.toNat vv w found foundB unset set
       (.inl (Nat.lt_of_le_of_lt (fork_le_of_chainSteps post.chainSteps)
-        (Internal.Setting.beforePq h)))
+        (h.beforePq)))
   refine ⟨a, b, pre, step, post, site, ?_, fun x hx => ?_, ?_, ?_⟩
   · refine List.any_eq_true.mpr ⟨d, ?_, by simpa using dIndex⟩
     simpa [Run.departureCharges] using dMember
@@ -344,7 +344,7 @@ private theorem charge_flip (h : Setting config checks g split fin pulled anc co
       effectiveAt (⟨fork, cs⟩ : ForkedBeaconState preset) i := by omega
   -- the run splits at the step that makes the key compound
   obtain ⟨m, n, pre, step, post, cut, flatM, largeN, balN, sameEpoch⟩ :=
-    Internal.Run.flip_split r (Nat.lt_trans h.early (by decide)) electra
+    Internal.Run.flip_split r h.beforePq electra
       (Run.invariant (Genesis.invariant h.genesis) toC) i (by omega) strict
   have balSwitch := balN.trans (Nat.add_le_add_right (Nat.min_le_right _ _) _)
   obtain ⟨mf, ms⟩ := m
@@ -367,7 +367,7 @@ private theorem charge_flip (h : Setting config checks g split fin pulled anc co
     cases step with
     | slot ok =>
       exact absurd rfl (Internal.step_flip_not_slot (Step.slot ok) electra
-        (Internal.Setting.beforePq h) i
+        (h.beforePq) i
         (Nat.lt_of_lt_of_le inside (registryGrows_of_chainSteps pre.chainSteps))
         (by omega) largeN ok)
     | block engine signed due ok =>
@@ -380,7 +380,7 @@ private theorem charge_flip (h : Setting config checks g split fin pulled anc co
     endEpoch
   obtain ⟨eventsPost, replayedPost⟩ := post.balanceEvents_ok_any_fork highC
   have net := (Internal.credits_le_sources (toC.append (pre.snoc step)) h.genesis post
-    (.of_lt_pq (Nat.lt_trans h.early (by decide))) i highC replayedPost).2.1
+    (.of_lt_pq h.beforePq) i highC replayedPost).2.1
   rw [Internal.topUpScan_of_electra post electra, Nat.add_zero] at net
   subst cut
   have grossAll := Internal.grossScan_append i highC (pre.snoc step) post
@@ -507,7 +507,7 @@ private theorem charge_rise_fold (h : Setting config checks g split fin pulled a
   obtain ⟨charge, member, index⟩ := List.any_eq_true.mp charged
   obtain ⟨w, foundB, assigned, -⟩ := (Run.nil.snoc step).departure_charge_exit charge
     (by simpa [Run.departureCharges] using member)
-    (.inl (by rw [bFork]; exact Internal.Setting.beforePq h))
+    (.inl (by rw [bFork]; exact h.beforePq))
   rw [beq_iff_eq.mp index] at foundB
   -- a state of the path of `post` splits it
   have splitPost : ∀ z ∈ post.balancePath, ∃ (r1 : Run config checks b z)
@@ -634,8 +634,8 @@ private theorem charge_credits_to (h : Setting config checks g split fin pulled 
     Internal.fork_eq_of_run before (r.append ((Run.nil.snoc step).append post)) yBack
   have aFork : a.fork = fork :=
     Internal.fork_eq_of_run (before.append r) ((Run.nil.snoc step).append post) yBack
-  have yEarly : y.fork < .glamsterdam := by rw [yFork]; exact h.early
-  have aEarly : a.fork < .glamsterdam := by rw [aFork]; exact h.early
+  have yEarly : y.fork < .pq := by rw [yFork]; exact h.beforePq
+  have aEarly : a.fork < .pq := by rw [aFork]; exact h.beforePq
   have bFork : b.fork = fork := Internal.fork_eq_of_run ((before.append r).snoc step) post yBack
   have cElectra : .pectra ≤ c.fork := by rw [cFork]; exact electra
   have aElectra : .pectra ≤ a.fork := by rw [aFork]; exact electra
@@ -668,7 +668,7 @@ private theorem charge_credits_to (h : Setting config checks g split fin pulled 
     refine Nat.le_zero.mp
       ((Internal.scan_le_events (fun _ => false) (fun s => decide (s = .deposits)) (· = .deposits)
         (by intro s; simp) r highC v hr).trans (Nat.le_of_eq ?_))
-    refine Internal.Run.exiting_deposit_credit_zero_of_exited r (Nat.lt_trans aEarly (by decide))
+    refine Internal.Run.exiting_deposit_credit_zero_of_exited r aEarly
       cElectra highC hr v.toNat ?_
     intro u' w' ok contains es' replayedEs e inStep sourceEq
     exfalso
@@ -678,8 +678,8 @@ private theorem charge_credits_to (h : Setting config checks g split fin pulled 
         (fork_le_of_chainSteps pre'.chainSteps)
     have strict :=
       (Internal.Step.deposit_input ok electraU
-        (Nat.lt_trans (Nat.lt_of_le_of_lt (fork_le_of_chainSteps post'.chainSteps) aEarly)
-          (by decide)) replayedEs e inStep sourceEq).2.2.2.2
+        (Nat.lt_of_le_of_lt (fork_le_of_chainSteps post'.chainSteps) aEarly) replayedEs e inStep
+        sourceEq).2.2.2.2
     have e1 := UInt64.le_iff_toNat_le.mp (currentEpoch_le_of_chainSteps pre'.chainSteps)
     have e2 := UInt64.le_iff_toNat_le.mp (currentEpoch_le_of_chainSteps post'.chainSteps)
     have eq := congrArg UInt64.toNat same
@@ -691,15 +691,15 @@ private theorem charge_credits_to (h : Setting config checks g split fin pulled 
         (by intro s; simp) _ highC v hR).trans (Nat.le_of_eq ?_))
     exact Internal.Run.charge_deposit_credit_zero
       ((toX.append (before.append r)).invariant h.genesis.invariant) step post
-      (Nat.lt_trans yEarly (by decide)) (by rw [aFork]; exact electra) highC hR
+      yEarly (by rw [aFork]; exact electra) highC hR
       v.toNat inside w foundB exited (held w foundB).le
   -- the credits of the run from the epoch's start, by source
   have gross := Internal.credits_le_sources (toX.append before) h.genesis
-    (r.append ((Run.nil.snoc step).append post)) (.of_lt_pq (Nat.lt_trans yEarly (by decide)))
+    (r.append ((Run.nil.snoc step).append post)) (.of_lt_pq yEarly)
     v.toNat highC hX
   rw [Internal.topUpScan_of_electra _ cElectra, Nat.add_zero] at gross
   have netR := (Internal.credits_le_sources (toX.append (before.append r)) h.genesis
-    ((Run.nil.snoc step).append post) (.of_lt_pq (Nat.lt_trans yEarly (by decide))) v.toNat
+    ((Run.nil.snoc step).append post) (.of_lt_pq yEarly) v.toNat
     highC hR).2.1
   rw [Internal.topUpScan_of_electra _ aElectra, Nat.add_zero] at netR
   have split := Internal.credC_split (r.append ((Run.nil.snoc step).append post)) highC v.toNat
@@ -717,7 +717,7 @@ private theorem charge_credits_to (h : Setting config checks g split fin pulled 
   simp only [Internal.creditScan_append, Internal.netScan_append] at depR' ⊢
   refine ⟨by omega, fun notSlot => ?_⟩
   have flip := (Internal.flip_credits_le_sources (toX.append before) h.genesis r step
-    post (.of_lt_pq (Nat.lt_trans yEarly (by decide))) notSlot cElectra v.toNat highC aEpoch
+    post (.of_lt_pq yEarly) notSlot cElectra v.toNat highC aEpoch
     (events := er ++ (es ++ ep))
     (by rw [← eqX]; exact hX)).2
   rw [← eqX] at flip
@@ -773,7 +773,7 @@ private theorem charge_effective_bound_of
   have yIndexable : y.state.RegistryIndexable :=
     (run_justified_separated (toX.append ((pre.snoc step).append post)) h.genesis).1
       |>.registryIndexable
-  have yBeforePq : y.fork < .pq := by rw [yFork]; exact Internal.Setting.beforePq h
+  have yBeforePq : y.fork < .pq := by rw [yFork]; exact h.beforePq
   have aFork : a.fork = fork := Internal.fork_eq_of_run pre ((Run.nil.snoc step).append post) yBack
   have bFork : b.fork = fork := Internal.fork_eq_of_run (pre.snoc step) post yBack
   have aEpoch : (getCurrentEpoch a.state).toNat ≤ highC + 1 :=
@@ -785,7 +785,7 @@ private theorem charge_effective_bound_of
     (r.append ((Run.nil.snoc step).append post)) yBack
   obtain ⟨er, hr⟩ := r.balanceEvents_ok_any_fork highC
   have netLe := (Internal.credits_le_sources (toX.append before) h.genesis r
-    (.of_lt_pq (Nat.lt_trans (aFork ▸ h.early) (by decide))) v.toNat highC hr).2.1
+    (.of_lt_pq (aFork ▸ h.beforePq)) v.toNat highC hr).2.1
   rw [Internal.topUpScan_of_electra r (cFork ▸ electra), Nat.add_zero] at netLe
   have start : min (actualBalanceAt a v.toNat) (PinTerms.capAt a v.toNat) ≤
       effectiveAt a v.toNat + preset.upwardBand + (Internal.grossScan v.toNat highC r +
@@ -847,14 +847,14 @@ private theorem charge_effective_bound_of
         split at ca <;> split at cb <;> omega
       have flat : ¬preset.MIN_ACTIVATION_BALANCE.toNat < PinTerms.capAt a v.toNat := by omega
       have epochEq := Internal.step_flip_epoch step (aFork ▸ electra)
-        (Nat.lt_trans (bFork ▸ h.early) (by decide)) v.toNat hin flat large
+        (bFork ▸ h.beforePq) v.toNat hin flat large
       have creditsFlip := creditsStep (Internal.step_flip_not_slot step
-        (aFork ▸ electra) (Nat.lt_trans (bFork ▸ h.early) (by decide)) v.toNat hin flat large)
+        (aFork ▸ electra) (bFork ▸ h.beforePq) v.toNat hin flat large)
       have effB := run_same_epoch_effective (Run.nil.snoc step : Run config checks a b)
         (UInt64.toNat_inj.mp (by omega)) v.toNat hin
       have bound := Internal.step_flip_min step
         ((toX.append (before.append r)).invariant h.genesis.invariant).registryIndexable
-        (aFork ▸ electra) (Nat.lt_trans (bFork ▸ h.early) (by decide))
+        (aFork ▸ electra) (bFork ▸ h.beforePq)
         ((toX.append (before.append r)).invariant h.genesis.invariant).balancesMatch
         v.toNat flat large
       have capped := DirectSafety.Apriori.Internal.effectiveAt_le_withdrawalMax
@@ -913,7 +913,7 @@ private theorem charge_effective_bound (h : Setting config checks g split fin pu
     pre step post site hcharge
     (charge_epoch_start h.bands electra highC aFork
       (Nat.lt_of_le_of_lt (fork_le_of_chainSteps post.chainSteps)
-        (by rw [yFork]; exact Internal.Setting.beforePq h)) pre step v.toNat below started
+        (by rw [yFork]; exact h.beforePq)) pre step v.toNat below started
       (epochLe.trans endEpochY) hcharge) held
 
 /-- A charged previous-only key is not withdrawable at C, in the state after its charge step.
@@ -936,7 +936,7 @@ private theorem previousOnlyKeys_charged_held
   have exitU := ((previous_only_iff_exit counted u).mp ⟨activeBefore, notNow⟩).2
   have kept := Run.registryKept
     ((shared.append (fromFin.append (pre.snoc step))).invariant h.genesis.invariant) post
-    (.inl (Internal.Setting.beforePq h))
+    (.inl (h.beforePq))
   obtain ⟨x, foundX, life⟩ := kept.life.validators v.toNat w foundB
   obtain rfl : x = u := Option.some.inj (foundX.symm.trans foundU)
   have exitX := congrArg UInt64.toNat (life.exitEpoch set)
@@ -947,7 +947,7 @@ private theorem previousOnlyKeys_charged_held
     · exact same
   have delayed := (shared.append (fromFin.append
     ((pre.snoc step).append post))).exit_withdrawable_delay h.genesis
-        (absurd · (Nat.not_le_of_lt (Internal.Setting.beforePq h))) v.toNat x foundU
+        (absurd · (Nat.not_le_of_lt (h.beforePq))) v.toNat x foundU
     (by rw [life.exitEpoch set]; exact set)
   rw [← wdSame]
   have := (Internal.Setting.delay h)
@@ -1061,7 +1061,7 @@ private theorem split_epoch_start_data (h : Setting config checks g split fin pu
     have := getCurrentEpoch_succ_lt_farFuture h.twoSlots p.state; omega)
   obtain ⟨insideT, effEq, floor, up, rise⟩ := charge_start_at highC (pre.append cf) step
     v.toNat (Nat.le_trans (by decide) pElectra)
-    (Nat.lt_of_le_of_lt (fork_le_of_chainSteps rest.chainSteps) (Internal.Setting.beforePq h))
+    (Nat.lt_of_le_of_lt (fork_le_of_chainSteps rest.chainSteps) (h.beforePq))
     below sameT hystT pEpoch charged
   exact ⟨⟨fork, t⟩, Run.nil, pre.append cf, Run.nil_append _, insideT, sameT, effEq, floor, up,
     rise⟩
@@ -1149,8 +1149,10 @@ private theorem registry_charge_of (h : Setting config checks g split fin pulled
   obtain ⟨shared⟩ := h.toFin
   simp only [Bool.and_eq_true, Bool.not_eq_true'] at flag
   obtain ⟨flagA, flagB⟩ := flag
-  obtain ⟨front, post, cut, aEarly, aEpoch⟩ :=
-    DirectSafety.Apriori.Internal.Run.contains_step_facts member h.early
+  obtain ⟨front, post, cut, aEpoch⟩ :=
+    DirectSafety.Apriori.Internal.Run.contains_step_split_epoch member
+  have aEarly : a.fork < .pq := Nat.lt_of_le_of_lt
+    (Nat.le_trans step.chainStep.fork_le (fork_le_of_chainSteps post.chainSteps)) h.beforePq
   have insideA : v.toNat < a.state.validators.data.size :=
     Nat.lt_of_lt_of_le inside front.validators_size_le
   have insideB : v.toNat < b.state.validators.data.size :=
@@ -1183,12 +1185,12 @@ private theorem registry_charge_of (h : Setting config checks g split fin pulled
     rw [cIndex'] at foundP
     obtain ⟨x, foundX, life⟩ := (pre'.registryLifecycle (.inl (Nat.lt_of_le_of_lt
       (fork_le_of_chainSteps ((Run.nil.snoc step').append post').chainSteps)
-      (Internal.Setting.beforePq h)))).validators v.toNat w0 found0
+      (h.beforePq)))).validators v.toNat w0 found0
     obtain rfl : x = vv := Option.some.inj (foundX.symm.trans foundP)
     exact assigned0 (by rw [← life.exitEpoch assigned0]; exact unsetP)
   obtain ⟨c0, c0Member, c0Index, -⟩ :=
     Internal.Run.charge_of_exit front
-        (Nat.lt_trans aEarly (by decide)) v.toNat unsetSplit old foundA unset
+        aEarly v.toNat unsetSplit old foundA unset
   obtain ⟨p, q, cf, step', post', cut', vv, ww, foundP, foundQ, unsetP, setQ, amount, -⟩ :=
     front.departure_charge_site c0 c0Member
   rw [c0Index] at foundP foundQ
@@ -1207,7 +1209,7 @@ private theorem registry_charge_of (h : Setting config checks g split fin pulled
   obtain ⟨d, dMember, dIndex, -⟩ :=
     (Run.nil.snoc step').departure_charge_of_assigned v.toNat vv ww foundP foundQ unsetP setQ
       (.inl (Nat.lt_of_le_of_lt (fork_le_of_chainSteps ((post'.snoc step).append post).chainSteps)
-        (Internal.Setting.beforePq h)))
+        (h.beforePq)))
   have hcharge : step'.departureCharges.any (·.index == v.toNat) = true :=
     List.any_eq_true.mpr ⟨d, by simpa [Run.departureCharges] using dMember, by simpa using dIndex⟩
   have site : (cf.snoc step').append ((post'.snoc step).append post) =
@@ -1225,7 +1227,7 @@ private theorem registry_charge_of (h : Setting config checks g split fin pulled
         foundA foundB cleanA markedB
     have kept := Run.registryKept
       ((shared.append (fromFin.append (cf.snoc step'))).invariant h.genesis.invariant) post'
-      (.inl (by rw [aFork]; exact Internal.Setting.beforePq h))
+      (.inl (by rw [aFork]; exact h.beforePq))
     obtain ⟨-, wdEq⟩ := kept.withdrawable v.toNat ww old foundQ foundA setQ
     have same : old.withdrawableEpoch = ww.withdrawableEpoch :=
       wdEq.resolve_left (by simp [cleanA])
@@ -1236,7 +1238,7 @@ private theorem registry_charge_of (h : Setting config checks g split fin pulled
   -- the credits of `pre` are its proposer, whistleblower and sync credits
   have noneBefore := no_prefix_charge_of_unset pre Run.nil v.toNat unsetSplit
   obtain ⟨propSplit, whistSplit, riseSame⟩ := prefix_append_credits v highC pre front electra
-    (Internal.Setting.beforePq h) sameEpoch noneBefore
+    (h.beforePq) sameEpoch noneBefore
   rw [riseSame] at whole
   -- the rise of the whole run is at least the rise before the slashing
   obtain ⟨seenC, riseMono, -⟩ := rise_fold v.toNat highC (front.snoc step)
@@ -1559,7 +1561,7 @@ private theorem previousOnlyKeys_charged_split_epoch
   -- the credits of `pre` are its proposer, whistleblower and sync credits
   have noneBefore := no_prefix_charge_of_unset pre front v.toNat unset
   obtain ⟨propSplit, whistSplit, riseSame⟩ := prefix_append_credits v highC pre
-    ((front.snoc step).append post) electra (Internal.Setting.beforePq h) sameEpoch noneBefore
+    ((front.snoc step).append post) electra (h.beforePq) sameEpoch noneBefore
   have rise := Internal.riseQ_eq_of_seen _ _ _ ((Internal.riseScan_fst v.toNat highC _).mpr charges)
   have syncLe : Internal.syncCr eventsC v.toNat ≤ Internal.syncF eventsC v.toNat := by
     have := Internal.syncF_eq eventsC v.toNat
@@ -1613,7 +1615,7 @@ private theorem previousOnlyKeys_uncharged_key
   have insideSplit : v.toNat < split.validators.data.size := by
     by_contra out
     obtain ⟨c, listed, index, -⟩ := Internal.Run.charge_of_exit tailC
-        (Nat.lt_trans h.early (by decide)) v.toNat
+        h.beforePq v.toNat
       (fun w hw => absurd (Array.getElem?_eq_some_iff.mp hw).1 out) u foundU assignedU
     exact uncharged ⟨c, listed, index⟩
   by_cases electra : .pectra ≤ fork
@@ -1640,17 +1642,17 @@ private theorem previousOnlyKeys_uncharged_key
     ⟨_, Array.getElem?_eq_getElem insideSplit⟩
   have assigned0 : v0.exitEpoch ≠ FAR_FUTURE_EPOCH := fun far => by
     obtain ⟨c, listed, index, -⟩ := Internal.Run.charge_of_exit tailC
-        (Nat.lt_trans h.early (by decide)) v.toNat
+        h.beforePq v.toNat
       (fun w hw => by
         obtain rfl := Option.some.inj (found0.symm.trans hw)
         exact far) u foundU assignedU
     exact uncharged ⟨c, listed, index⟩
   obtain ⟨x, foundX, life⟩ :=
-    (tailC.registryLifecycle (.inl (Internal.Setting.beforePq h))).validators v.toNat v0 found0
+    (tailC.registryLifecycle (.inl (h.beforePq))).validators v.toNat v0 found0
   obtain rfl : x = u := Option.some.inj (foundX.symm.trans foundU)
   have exit0 := congrArg UInt64.toNat (life.exitEpoch assigned0)
   have delayed := (shared.append fromFin).exit_withdrawable_delay h.genesis
-      (absurd · (Nat.not_le_of_lt (Internal.Setting.beforePq h))) v.toNat v0 found0
+      (absurd · (Nat.not_le_of_lt (h.beforePq))) v.toNat v0 found0
     assigned0
   have held : (getCurrentEpoch counted).toNat < v0.withdrawableEpoch.toNat := by
     have := (Internal.Setting.delay h)
@@ -1664,7 +1666,7 @@ private theorem previousOnlyKeys_uncharged_key
         (by intro s; simp) tailC highC v replayedC).trans (Nat.le_of_eq ?_))
     exact Internal.Run.exiting_deposit_credit_zero
       ((shared.append fromFin).invariant h.genesis.invariant) tailC
-      (Internal.Setting.beforePq h) electra highC replayedC v.toNat v0 found0 exited held.le
+      (h.beforePq) electra highC replayedC v.toNat v0 found0 exited held.le
   have credEq : Internal.credC tailC highC v.toNat = Internal.propC tailC highC v.toNat := by
     have split := Internal.credC_split tailC highC v.toNat
     have splitN := Internal.credN_split tailC highC v.toNat
@@ -2064,14 +2066,14 @@ private theorem whist_created (h : Setting config checks g split fin pulled anc 
     rw [Array.getElem?_eq_none (Nat.le_of_not_lt outside)] at found
     cases found
   obtain ⟨c, cMember, cIndex, -⟩ := Internal.Run.charge_of_exit tailC
-      (Nat.lt_trans h.early (by decide)) i unset _
+      h.beforePq i unset _
     foundC exitAssigned
   obtain ⟨a, b, pre, step, post, -, vv, ww, found, foundB, -, set, activated, -, -⟩ :=
     Internal.charge_activated (x := ⟨fork, split⟩) h.altair tailC
-      (.inl (Internal.Setting.beforePq h)) c (tailC.departure_charge_site c cMember)
+      (.inl (h.beforePq)) c (tailC.departure_charge_site c cMember)
   rw [cIndex] at found foundB
   obtain ⟨wc, foundWc, lifeB⟩ :=
-    (post.registryLifecycle (.inl (Internal.Setting.beforePq h))).validators i ww foundB
+    (post.registryLifecycle (.inl (h.beforePq))).validators i ww foundB
   have sameWc : wc = counted.validators.data[i] :=
     Option.some.inj (foundWc.symm.trans foundC)
   have finite : (getCurrentEpoch a.state).toNat < FAR_FUTURE_EPOCH.toNat := by
@@ -2086,7 +2088,7 @@ private theorem whist_created (h : Setting config checks g split fin pulled anc 
     absurd (UInt64.le_iff_toNat_le.mp (same ▸ activated)) (Nat.not_le.mpr finite)
   obtain ⟨u, foundU, keptStep⟩ := (RegistryLifecycle.chainStep step.chainStep
     (.inl (Nat.lt_of_le_of_lt (fork_le_of_chainSteps post.chainSteps)
-      (Internal.Setting.beforePq h)))).validators i vv found
+      (h.beforePq)))).validators i vv found
   have sameU : u = ww := Option.some.inj (foundU.symm.trans foundB)
   have actEq : counted.validators.data[i].activationEpoch = vv.activationEpoch := by
     rw [← sameWc, lifeB.activationEpoch (by rw [← sameU, keptStep.activationEpoch notFar]; exact
@@ -2145,7 +2147,7 @@ private theorem whist_seat (h : Setting config checks g split fin pulled anc cou
     DirectSafety.Apriori.Internal.balanceEvents_append fromFin tail high replayedF replayed
   obtain ⟨Ls, B, S, D, -, cardS, -, hBS, -, -, hProposer, hDebit, -⟩ :=
     Internal.credited_pieces_seated h.genesis h.parameters.lookahead (y := ⟨fork, pulled⟩)
-      (Internal.Setting.beforePq h) (Internal.Setting.delay h) high
+      (h.beforePq) (Internal.Setting.delay h) high
       ((getCurrentEpoch pulled).toNat /
           max 1 preset.EPOCHS_PER_SYNC_COMMITTEE_PERIOD.toNat -
         (getCurrentEpoch fin).toNat / max 1 preset.EPOCHS_PER_SYNC_COMMITTEE_PERIOD.toNat)

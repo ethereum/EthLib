@@ -20,8 +20,8 @@ Not yet released.
   `getSeed_eq_of_mixesKeptBut` (`Committees.lean`) is now public, and the honest block reads it in place of a private copy.
 
 - In Lean, a run applies at most one block per slot, and on the PQ branch a leaf of an honest proposer signs one block along an honest run ([#5627](https://github.com/ethereum/EthLib/issues/5627)).
-  `Run.block_same_or_slot_lt` (`Consensus/Proofs/LivenessContinuation.lean`) shows that two block steps of a run start at one state with one signed block, or come in order with the earlier block at the lower slot.
-  It reads `Run.contains_same_or_before`, which shows that two steps of a run are one step or come in order; `Run.steps_ordered` (`LivenessVotes.lean`) now follows from it.
+  `Run.block_same_or_slot_lt` (`Consensus/Proofs/Transition/ChainRoots.lean`) shows that two block steps of a run start at one state with one signed block, or come in order with the earlier block at the lower slot.
+  It reads `Run.contains_same_or_before` (`Consensus/Proofs/Transition/Trace.lean`), which shows that two steps of a run are one step or come in order; `Run.steps_ordered` (`LivenessVotes.lean`) now follows from it.
   `Run.block_eq_of_slot_eq` shows that two block steps of a run at one slot start at one state and carry one signed block.
   `Run.Honest.block_eq_of_blockLeaf_eq` joins it with `Run.Honest.blockLeaf_ne`: from PQ, with room in the signers, two blocks of one proposer at one leaf are one block, at one state.
 
@@ -2689,6 +2689,21 @@ Not yet released.
   A legacy deposit at PQ reads that sum as the withdrawable epoch of the validator it makes; from PQ no deposit signature is checked, and a legacy top-up reads the validator it finds.
   `applyPendingDeposit_exists_ok_any_fork` (new) states one deposit at every fork, and `applyPendingDeposit_exists_ok` is its case before PQ.
   Migration: pass the absurd function of the old premise.
+- In Lean, the confirming walk of the fast confirmation rule holds at every fork, Gloas included; on the PQ branch, only before PQ (part of [#2056](https://github.com/ethereum/EthLib/issues/2056)).
+  `Execution.confirmedWalk_end_on_honest_heads` (`Consensus/Proofs/ForkChoice/FastConfirmationSafety.lean`) drops `fork < .glamsterdam` and takes, from Gloas, the three premises of `Execution.callInvariant_of_run`: the anchor's registry room through the epoch after the horizon, `Config.HeadWeightsFit` and `CheckpointHeadWeightCeiling`.
+
+- In Lean, the fast confirmation rule's pin of the justified checkpoints holds from Altair at every fork, Gloas included; on the PQ branch, only before PQ (part of [#2056](https://github.com/ethereum/EthLib/issues/2056)).
+  `justifiedPinned_of_setting`, its `.mainnet` and `.minimal` instances and `Execution.justified_eq_currentTarget_of_noConflictingCheckpoint_of_setting` (`Consensus/Proofs/ForkChoice/FastConfirmation/PinJustified.lean`) drop `fork < .glamsterdam` and take, from Gloas, that the anchor's registry plus `MAX_PENDING_DEPOSITS_PER_EPOCH` validators for each epoch through the one after the horizon is within `VALIDATOR_REGISTRY_LIMIT`.
+  `PinPresetFacts` (`PinDriftBound/Band.lean`) gains `registryLimit : VALIDATOR_REGISTRY_LIMIT ≤ 2^40`, which mainnet and minimal meet; `setting_runs_of_call` (`QuorumDrift.lean`) also gives a run from the anchor state to the finalized state.
+  The call-invariant endpoints of `ConfirmedCallStep.lean` split their pin premises at Altair only: `pinned` holds before Altair and `pinOrGuard` from Altair; their `room` premise takes the same registry room through the epoch after the horizon, from which they derive `AnchorRegistryRoom` at the horizon.
+
+- In Lean, the setting of the fast confirmation rule's pin drift bound is stated at every fork from Altair; on the PQ branch, only before PQ (part of [#2056](https://github.com/ethereum/EthLib/issues/2056)).
+  `PinDrift.Setting` (`Consensus/Proofs/ForkChoice/FastConfirmation/PinDriftBound/Setting.lean`) drops its field `early : fork < .glamsterdam`, so `PinDrift.le_pinReserve` bounds the drift from Gloas too, under the setting's `room`.
+
+- In Lean on the PQ branch, the pin of the fast confirmation rule stays before PQ while master lifts it past Gloas ([#5627](https://github.com/ethereum/EthLib/issues/5627)).
+  `PinDrift.Setting` gains the field `beforePq : fork < .pq` in place of the dropped `early`, and `justifiedPinned_of_setting`, its `.mainnet` and `.minimal` instances, `Execution.justified_eq_currentTarget_of_noConflictingCheckpoint_of_setting` and `Execution.confirmedWalk_end_on_honest_heads` take `beforePq : fork < .pq`.
+  The pin reads BLS keys and sync committees, which the upgrade to PQ rewrites and removes.
+  Migration: pass that the fork is before PQ.
 
 - In Lean, the heads endpoint of the Beacon API lists each leaf node of the shown tree with its payload status, as ethereum/beacon-APIs#673 asks (part of [#3619](https://github.com/ethereum/EthLib/issues/3619)).
   From Gloas a block can be listed twice, as its empty node and as its full node.
