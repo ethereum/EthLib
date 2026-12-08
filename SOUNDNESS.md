@@ -6395,10 +6395,10 @@ A block holds at most 128 attestations before Electra and 8 from Electra on main
 Satisfiability of the state hypotheses on a run from genesis is also left to the assembled theorem.
 
 `processExecutionPayloadBid_exists_ok_of_xmssSign` (`Consensus/Proofs/HonestBlockInput.lean`) runs the bid of an external builder from PQ, whose index is not that of a self-built bid.
-The builder signs the bid with its leanXMSS key at a chosen leaf, and the run's leanXMSS verifier must accept the signatures of that key at that leaf for every root.
+The builder signs the bid with its leanXMSS key at a chosen leaf, from a state with the same genesis validators root, and the run's leanXMSS verifier must accept the signatures of that key at that leaf for every root.
 That is an assumption on the scheme and on the key pair, not a theorem.
 The builder must be active, of the payload builder version, and able to cover the value of the bid.
-The bid must match the state on its slot, parent hash, parent root, RANDAO mix and blob limit, and its block hash must differ from its parent hash.
+The bid must be for the slot of the state, after genesis, and match the state on its parent hash, parent root, RANDAO mix and blob limit, and its block hash must differ from its parent hash.
 The fork version of the state must be the one scheduled for the epoch of the bid, and the epoch must have at least one slot.
 The state after the bid then keeps what the attestations of a block read: a bid with a value records a pending payment of weight zero, so no pending payment gains weight.
 No honest block carries such a bid yet, since an honest block is self-built; joining the two is left to the assembled theorem.
