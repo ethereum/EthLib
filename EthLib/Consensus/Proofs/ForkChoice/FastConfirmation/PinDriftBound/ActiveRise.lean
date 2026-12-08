@@ -84,11 +84,13 @@ private theorem block_proposer_credit_zero {g : ForkedBeaconState preset}
 
 The key is inactive on the whole run from that state, so it proposes no block.
 
-Its slashings and rewards credit only the proposer. -/
+Its slashings and rewards credit only the proposer.
+
+The run ends before PQ. -/
 private theorem exited_proposer_credits_zero
     (h : Setting config checks g split fin pulled anc counted V)
     {u : ForkedBeaconState preset}
-    (run : Run config checks ⟨fork, fin⟩ u) (early : u.fork < .glamsterdam) (high i : ℕ)
+    (run : Run config checks ⟨fork, fin⟩ u) (uPq : u.fork < .pq) (high i : ℕ)
     {w : Validator} (foundPulled : pulled.validators.data[i]? = some w)
     (exited : w.exitEpoch.toNat ≤ (getCurrentEpoch fin).toNat) :
     Internal.propN run high i = 0 ∧ Internal.whistC run high i = 0 := by
@@ -100,12 +102,14 @@ private theorem exited_proposer_credits_zero
       cases step with
       | slot ok => simp [Internal.stepCredit]
       | @block f s t engine signed due ok =>
-        obtain ⟨pre, -, -, mEarly, -⟩ :=
-          DirectSafety.Apriori.Internal.Run.contains_step_facts member early
+        obtain ⟨pre, post, -, -⟩ :=
+          DirectSafety.Apriori.Internal.Run.contains_step_split_epoch member
+        have mPq : f < .pq := Nat.lt_of_le_of_lt
+          (fork_le_of_chainSteps ((Run.nil.snoc (Step.block engine signed due ok)).append
+            post).chainSteps) uPq
         exact block_proposer_credit_zero h.genesis h.parameters.lookahead (toFin.append pre)
           (Nat.le_trans h.altair (fork_le_of_chainSteps pre.chainSteps)) i
-          (fun p read => Internal.exited_not_proposer h foundPulled exited _ pre p
-            (Nat.lt_trans mEarly (by decide)) read)
+          (fun p read => Internal.exited_not_proposer h foundPulled exited _ pre p mPq read)
             blockP _
           sources
   exact ⟨zero _ fun x hx => .inl (by simpa using hx),
@@ -146,15 +150,15 @@ private theorem exited_credit_ceiling
                 preset.EFFECTIVE_BALANCE_INCREMENT.toNat)) := by
   classical
   obtain ⟨shared⟩ := h.toFin
-  obtain ⟨pre, post, cut, aEarly, aEpoch⟩ :=
-    DirectSafety.Apriori.Internal.Run.contains_step_facts member h.early
+  obtain ⟨pre, post, cut, aEpoch⟩ :=
+    DirectSafety.Apriori.Internal.Run.contains_step_split_epoch member
   obtain ⟨u, foundFin, sameExit⟩ := Internal.exit_kept_of_le_fin h foundPulled (by omega)
   have exitedFin : u.exitEpoch.toNat + 1 ≤ (getCurrentEpoch fin).toNat := by
     rw [sameExit]; exact exited
   have sameFork : a.fork = fork :=
     Internal.fork_eq_of_run pre ((Run.nil.snoc step).append post) (Nat.le_refl _)
   obtain ⟨af, as⟩ := a
-  simp only at sameFork aEarly aEpoch
+  simp only at sameFork aEpoch
   subst sameFork
   have epochA : (getCurrentEpoch as).toNat ≤ highC + 1 := by omega
   -- the replays of the shared segment, and of the run from the finalized state to `a`
@@ -175,7 +179,7 @@ private theorem exited_credit_ceiling
   rw [Internal.topUpScan_of_electra _ electra, Nat.add_zero] at cred
   -- the key has no proposer, whistleblower or deposit credit on the run
   obtain ⟨propZero, whistZero⟩ := exited_proposer_credits_zero h (fromFin.append pre)
-      aEarly highC
+      (Internal.Setting.beforePq h) highC
     i foundPulled (by omega)
   have insideFin : i < fin.validators.data.size := (Array.getElem?_eq_some_iff.mp foundFin).1
   have inA : i < as.validators.data.size :=
@@ -205,8 +209,8 @@ private theorem exited_credit_ceiling
       foundA foundB cleanA slashedB
   have exitLt := Internal.exitEpoch_toNat_lt_of_ne_far unset
   have deposits := Internal.Run.exiting_deposit_credit_zero (shared.invariant h.genesis.invariant)
-    (fromFin.append pre)
-    electra aEarly highC wholeR i u foundFin exitLt
+    (fromFin.append pre) (Internal.Setting.beforePq h)
+    electra highC wholeR i u foundFin exitLt
     (by rw [← constant]; exact lateA.le)
   have index : i.toUInt64.toNat = i := toNat_toUInt64_of_indexable
     h.finIndexable insideFin
@@ -2329,7 +2333,8 @@ theorem registry_frozen (h : Setting config checks g split fin pulled anc counte
       (effectiveAt (⟨fork, c⟩ : ForkedBeaconState preset) i ≤
           (pinTerms config pulled anc fin).ebUp i ∧
         effectiveAt (⟨fork, c⟩ : ForkedBeaconState preset) i ≤ balanceAt fin i)
-  · have bound := Internal.short_in_fin h fromC tailC step member i inside leftShort.2.2
+  · have bound := Internal.short_in_fin (pulled := pulled) (anc := anc) fromC tailC step member i
+      inside leftShort.2.2
       (Internal.whistleSlack (pinTerms config pulled anc fin) tailC (fromFin.append tail) highC high
         eventsC eventsF events fin i) leftShort.1.2
     omega
@@ -2829,7 +2834,6 @@ theorem stayingRiseCost_le (h : Setting config checks g split fin pulled anc cou
       Internal.slashR (pinTerms config pulled anc fin) v.toNat + Internal.bandC tailC highC v.toNat
         +
       Internal.bandR (eventsF ++ events) v.toNat + Internal.bandX fin highC v.toNat)) : ℕ) := by
-  have early := h.early
   have term : ∀ v ∈ stayingKeys pulled counted V, ((countedBalance counted v : ℤ) - pulledBalance
       pulled
     v) ≤

@@ -2631,6 +2631,16 @@ Not yet released.
   `applyPendingDeposit_exists_ok_any_fork` (new) states one deposit at every fork, and `applyPendingDeposit_exists_ok` is its case before PQ.
   Migration: pass the absurd function of the old premise.
 
+- In Lean, the consolidation credits that the fast confirmation rule's pin reads fit the due entries of the finalized state's queue at every fork (part of [#2056](https://github.com/ethereum/EthLib/issues/2056)).
+  `PinDrift.Internal.Run.consolidation_credits_le_X_targets` (`Consensus/Proofs/ForkChoice/FastConfirmation/PinDriftBound/Keys.lean`) takes that the run ends before Gloas or stays in the fork of its start, in place of `y.fork < .glamsterdam`.
+  `PinDrift.Internal.cons_due_bound` (`CreditBudgets.lean`) drops the premise `fork < .glamsterdam`, since its runs stay in one fork.
+  On the PQ branch `Run.consolidation_credits_le_X_targets` also takes that the run ends before PQ, whose upgrade makes each unregistered validator exit, and `cons_due_bound` takes that the fork is before PQ.
+
+- In Lean, the deposit events that the fast confirmation rule's pin reads keep their facts at every fork (part of [#2056](https://github.com/ethereum/EthLib/issues/2056)).
+  `PinDrift.Internal.Step.deposit_input` and `Run.events_kept` (`Consensus/Proofs/ForkChoice/FastConfirmation/PinDriftBound/EventsKept.lean`) drop the premise that the slot ends before Gloas; from Gloas the builder payments of the epoch keep the validators.
+  `Run.exiting_deposit_credit_zero` and `Run.charge_deposit_credit_zero` (`Keys.lean`) drop the premise that the run ends before Gloas, and `short_in_fin` (`Whistleblower.lean`) drops its setting, which it did not read; callers now name `pulled` and `anc`.
+  On the PQ branch `Step.deposit_input`, `Run.events_kept`, `Run.exiting_deposit_credit_zero` and `Run.charge_deposit_credit_zero` also take that the slot or the run ends before PQ.
+
 - In Lean, more reads of the fast confirmation rule's pin hold at every fork (part of [#2056](https://github.com/ethereum/EthLib/issues/2056)).
   `PinDrift.Internal.creditScan_bounds` (`Consensus/Proofs/ForkChoice/FastConfirmation/PinDriftBound/Keys.lean`) drops the premises that the run and its quiet steps end before Gloas.
   `PinDrift.Internal.syncCr_gross` and `depPreAt_le_scan` drop the premise that the run ends before Gloas, and `syncCr_gross_shared` drops its setting (`CreditBudgets.lean`, `Setting.lean`).

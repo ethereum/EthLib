@@ -206,10 +206,10 @@ The event and slot inputs have the same epoch and registry size.
 
 The slot ends in a later epoch with the event input's exit and withdrawable epochs.
 
-The slot starts at or after Electra and ends before Gloas. -/
+The slot starts at or after Electra and ends before PQ. -/
 theorem Step.deposit_input {u w : ForkedBeaconState preset}
     (ok : advanceSlotAcross config checks u = .ok w) (electra : .pectra ≤ u.fork)
-    (early : w.fork < .glamsterdam) {events : List (BalanceEvent preset)}
+    (beforePq : w.fork < .pq) {events : List (BalanceEvent preset)}
     (replayed : (Step.slot ok : Step config checks u w).balanceEvents = .ok events) :
     ∀ e ∈ events, e.source = .deposits →
       RegistryKept u.state e.before.state ∧
@@ -220,12 +220,12 @@ theorem Step.deposit_input {u w : ForkedBeaconState preset}
   intro e member source
   have electraU : .pectra ≤ u.fork := electra
   obtain ⟨advanced, cached, crossings, advanceOk, upgrades, cachedOk, crossingOk, branch⟩ :=
-    Step.balanceEvents_slot ok early replayed
+    Step.balanceEvents_slot_any_fork ok replayed
   have noCrossings : crossings = [] :=
     DirectSafety.Apriori.Internal.upgradeBalanceReplay_electra_nil
       (u := ⟨u.fork, advanced⟩) electraU crossingOk
-  rcases branch with ⟨_, eventsEq⟩ | ⟨middle, updated, recorded, recordOk, updatedOk,
-      validatorsEq, _, eventsEq, next, nextNat, nextSlot, nextMod, -⟩
+  rcases branch with ⟨_, eventsEq⟩ | ⟨middle, paid, updated, recorded, recordOk, -, paidValidators,
+      -, -, updatedOk, validatorsEq, _, eventsEq, next, nextNat, nextSlot, nextMod, -⟩
   · rw [eventsEq, noCrossings] at member
     cases member
   rw [eventsEq, noCrossings, List.append_nil] at member
@@ -266,7 +266,10 @@ theorem Step.deposit_input {u w : ForkedBeaconState preset}
           have consolidations : PinDrift.Internal.ExitsStay deposited consolidated :=
             PinDrift.Internal.ExitsStay.of_data (congrArg (·.data)
               (processPendingConsolidations_fields consolidatedOk).1)
-          have updates : PinDrift.Internal.ExitsStay consolidated updated := fun i v found => by
+          -- The builder payments keep the validators.
+          have payments : PinDrift.Internal.ExitsStay consolidated paid :=
+            PinDrift.Internal.ExitsStay.of_data (congrArg (·.data) paidValidators)
+          have updates : PinDrift.Internal.ExitsStay paid updated := fun i v found => by
             obtain ⟨balance, owned⟩ := processEffectiveBalanceUpdates_owned updatedOk found
             obtain ⟨_, read, -⟩ :=
               processEffectiveBalanceUpdates_effectiveBalance_eq updatedOk found owned
@@ -274,7 +277,7 @@ theorem Step.deposit_input {u w : ForkedBeaconState preset}
           have upgraded : PinDrift.Internal.ExitsStay updated w.state :=
             PinDrift.Internal.ExitsStay.of_data
             ((processUpgrades_validators_of_electra (s := ⟨u.fork, advanced⟩) electraU
-              (.inl (Nat.lt_trans early (by decide))) upgrades).trans
+              (.inl beforePq) upgrades).trans
                 (congrArg (·.data) validatorsEq))
           have crossed : (getCurrentEpoch u.state).toNat < (getCurrentEpoch w.state).toNat := by
             rw [getCurrentEpoch_toNat, getCurrentEpoch_toNat,
@@ -282,7 +285,8 @@ theorem Step.deposit_input {u w : ForkedBeaconState preset}
               nextSlot_epoch_of_boundary nextNat nextMod]
             omega
           exact ⟨cachedKept.trans grew.kept, grew.size.trans cachedSize, same,
-            deposits.trans (consolidations.trans (updates.trans upgraded)), crossed⟩
+            deposits.trans (consolidations.trans (payments.trans (updates.trans upgraded))),
+            crossed⟩
       · rw [List.mem_singleton.mp last] at source
         cases source
 
@@ -292,11 +296,11 @@ Its input epoch is strictly before the run's end epoch.
 
 The run starts at a state with the state invariant, at or after Electra.
 
-The contained slot ends before Gloas. -/
+The contained slot ends before PQ. -/
 theorem Run.events_kept {x y : ForkedBeaconState preset} (holds : Invariant x.state)
     (tail : Run config checks x y) (electra : .pectra ≤ x.fork)
     {u w : ForkedBeaconState preset} (ok : advanceSlotAcross config checks u = .ok w)
-    (contained : tail.Contains (Step.slot ok)) (early : w.fork < .glamsterdam)
+    (contained : tail.Contains (Step.slot ok)) (beforePq : w.fork < .pq)
     {events : List (BalanceEvent preset)}
     (replayed : (Step.slot ok : Step config checks u w).balanceEvents = .ok events) :
     ∀ e ∈ events, e.source = .deposits →
@@ -316,7 +320,7 @@ theorem Run.events_kept {x y : ForkedBeaconState preset} (holds : Invariant x.st
   -- The steps of the run before the slot keep the registry.
   have run : RegistryKept x.state u.state :=
     Run.registryKept holds pre
-      (.inl (Nat.lt_trans (Nat.lt_of_le_of_lt (Step.slot ok).chainStep.fork_le early) (by decide)))
+      (.inl (Nat.lt_of_le_of_lt (Step.slot ok).chainStep.fork_le beforePq))
   -- A slot step records a deposit event only for the pending deposits of its epoch pass.
   --
   -- So the event starts at the input of that pass.
@@ -327,7 +331,7 @@ theorem Run.events_kept {x y : ForkedBeaconState preset} (holds : Invariant x.st
   --
   -- Each of those stages keeps the registry.
   obtain ⟨kept, size, same, -, crossed⟩ :=
-    PinDrift.Internal.Step.deposit_input ok electraU early replayed e member source
+    PinDrift.Internal.Step.deposit_input ok electraU beforePq replayed e member source
   -- The slot ends in a later epoch, and the rest of the run does not go back.
   have later := UInt64.le_iff_toNat_le.mp (currentEpoch_le_of_chainSteps post.chainSteps)
   have total := run.trans kept

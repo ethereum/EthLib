@@ -2354,11 +2354,18 @@ private theorem upgrade_shape {L : List PendingConsolidation} {e0 : Epoch} {n : 
   · obtain ⟨_, _, rfl⟩ := ok
     exact False.elim (Nat.not_le_of_lt early (show Fork.glamsterdam ≤ .pq from by decide))
 
-/-- All the upgrades of a step keep the shape of the queue, as each one does. -/
+/-- All the upgrades of a step keep the shape of the queue, as each one does.
+
+The step ends before Gloas, or it upgrades nothing. -/
 private theorem upgrades_shape {L : List PendingConsolidation} {e0 : Epoch} {n : ℕ}
     {advanced last : ForkedBeaconState preset} (electra : .pectra ≤ advanced.fork)
-    (early : last.fork < .glamsterdam) (shape : Shape L e0 n advanced.state)
+    (route : last.fork < .glamsterdam ∨ last.fork ≤ advanced.fork)
+    (shape : Shape L e0 n advanced.state)
     (ok : processUpgrades config checks advanced = .ok last) : Shape L e0 n last.state := by
+  rcases route with early | stays
+  swap
+  · rw [processUpgrades_eq_of_fork_le ok stays]
+    exact shape
   have rest := processUpgrades_induction
     (property := fun z => z.fork < .glamsterdam → .pectra ≤ z.fork ∧ Shape L e0 n z.state)
     (fun {pre post} h ok early => by
@@ -2426,6 +2433,8 @@ private abbrev queueX (x : ForkedBeaconState preset) (h : .pectra ≤ x.fork) :
 
 /-- A slot step moves the shape of the queue on.
 
+The slot ends before Gloas, or it stays in the fork of its start; it ends before PQ.
+
 It credits the targets in `T` at most the caps of the entries it reads that have such a target. -/
 private theorem slot_step_targets {g x m last : ForkedBeaconState preset}
     (shared : Run config checks g x) (pre : Run config checks x m)
@@ -2433,7 +2442,8 @@ private theorem slot_step_targets {g x m last : ForkedBeaconState preset}
     (delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat) (electra : .pectra ≤ x.fork)
     (high : ℕ) (within : high + 2 ≤ (getCurrentEpoch x.state).toNat +
       config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
-    (ok : advanceSlotAcross config checks m = .ok last) (early : last.fork < .glamsterdam)
+    (ok : advanceSlotAcross config checks m = .ok last)
+    (route : last.fork < .glamsterdam ∨ last.fork ≤ m.fork) (beforePq : last.fork < .pq)
     (endEpoch : (getCurrentEpoch last.state).toNat ≤ high + 1) {n : ℕ}
     (shape : Shape (queueX x electra) (getCurrentEpoch x.state) n m.state) :
     ∃ r, Shape (queueX x electra) (getCurrentEpoch x.state) (n + r) last.state ∧
@@ -2444,8 +2454,6 @@ private theorem slot_step_targets {g x m last : ForkedBeaconState preset}
             (PinDrift.Internal.keyCredit i)).sum) ≤
             (((((queueX x electra).drop n).take r).filter fun c => c.targetIndex.toNat ∈ T).map
               (capBound x high)).sum := by
-  have beforeFork : m.fork < .glamsterdam :=
-    Nat.lt_of_le_of_lt (Step.slot ok).chainStep.fork_le early
   have mFork : .pectra ≤ m.fork := Nat.le_trans electra (fork_le_of_chainSteps pre.chainSteps)
   obtain ⟨advanced, slotOk, upgrades⟩ := bind_ok_iff.mp ok
   obtain ⟨crossings, crossingOk, -⟩ := upgradeBalanceReplay_bounded upgrades
@@ -2463,15 +2471,14 @@ private theorem slot_step_targets {g x m last : ForkedBeaconState preset}
     simp only [EpochStage.Edge, mFork, ↓reduceDIte] at consolidatedOk
     simp only [mFork, ↓reduceDIte] at recordedEq
     -- The facts about the run before the step.
-    have xEarly : x.fork < .glamsterdam :=
-      Nat.lt_of_le_of_lt (fork_le_of_chainSteps pre.chainSteps) beforeFork
-    have mPq : m.fork < .pq := Nat.lt_trans beforeFork (by decide)
+    have mPq : m.fork < .pq := Nat.lt_of_le_of_lt (Step.slot ok).chainStep.fork_le beforePq
+    have xPq : x.fork < .pq := Nat.lt_of_le_of_lt (fork_le_of_chainSteps pre.chainSteps) mPq
     have lifeXM : RegistryLifecycle x.state m.state := pre.registryLifecycle (.inl mPq)
     have capXM := (Internal.CapStep.run pre caps).1
     have orderedM : OrderedAt config m.state :=
       (shared.append pre).pendingConsolidationsOrdered_of_lt_pq genesis delay mPq
     have orderedX := shared.pendingConsolidationsOrdered_of_lt_pq genesis delay
-      (Nat.lt_trans xEarly (by decide))
+      xPq
     have cappedX := shared.effectiveBalance_capped genesis caps
     -- The cached state is the state of the step, up to its roots.
     have lifeMC : RegistryLifecycle m.state run.cached := .of_data (by rw [cachedEq])
@@ -2536,7 +2543,7 @@ private theorem slot_step_targets {g x m last : ForkedBeaconState preset}
           advanced := by
         rw [afterEq]
         exact shapeEpoched.carry rfl (.of_data rfl)
-      exact upgrades_shape (advanced := ⟨m.fork, advanced⟩) mFork early shapeAdvanced upgrades
+      exact upgrades_shape (advanced := ⟨m.fork, advanced⟩) mFork route shapeAdvanced upgrades
     · have eventsEq : events = recorded ++ crossings :=
         Except.ok.inj (replayed.symm.trans (Step.balanceEvents_epoch_slot ok
           run.cachedOk nextOk boundary recordOk slotOk crossingOk))
@@ -2555,7 +2562,7 @@ private theorem slot_step_targets {g x m last : ForkedBeaconState preset}
           advanced := by
         rw [afterEq, AdvanceSlotRun.result, same]
         exact shapeCached.carry rfl (.of_data rfl)
-      exact upgrades_shape (advanced := ⟨m.fork, advanced⟩) mFork early shapeAdvanced upgrades
+      exact upgrades_shape (advanced := ⟨m.fork, advanced⟩) mFork route shapeAdvanced upgrades
     · have eventsEq : events = crossings := by
         simpa [Step.balanceEvents, run.cachedOk, nextOk,
           boundary, slotOk, crossingOk, pure, Except.pure, bind, Except.bind] using replayed.symm
@@ -2580,15 +2587,17 @@ private theorem block_step {f : Fork} {e0 : Epoch} {L : List PendingConsolidatio
 
 /-- The consolidation credits of a run from X to the targets in `T` are within the caps.
 
-The caps are those of the entries it reads whose target is in `T`. -/
+The caps are those of the entries it reads whose target is in `T`.
+
+The run ends before Gloas, or it stays in the fork of X; it ends before PQ. -/
 private theorem run_credits_targets {g x y : ForkedBeaconState preset}
     (shared : Run config checks g x) (genesis : Genesis (config := config) (checks := checks) g)
     (caps : CapOrder preset) (delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
     (electra : .pectra ≤ x.fork) (high : ℕ)
     (within : high + 2 ≤ (getCurrentEpoch x.state).toNat +
       config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
-    (tail : Run config checks x y) (early : y.fork < .glamsterdam)
-    (endEpoch : (getCurrentEpoch y.state).toNat ≤ high + 1)
+    (tail : Run config checks x y) (route : y.fork < .glamsterdam ∨ y.fork ≤ x.fork)
+    (beforePq : y.fork < .pq) (endEpoch : (getCurrentEpoch y.state).toNat ≤ high + 1)
     {events : List (BalanceEvent preset)} (replayed : tail.balanceEvents high = .ok events) :
     ∃ n, Shape (queueX x electra) (getCurrentEpoch x.state) n y.state ∧
       ∀ T : Finset ℕ,
@@ -2606,14 +2615,13 @@ private theorem run_credits_targets {g x y : ForkedBeaconState preset}
     simp only [Run.balanceEvents, bind_ok_iff] at replayed
     obtain ⟨prior, priorOk, rest⟩ := replayed
     have epochStep := UInt64.le_iff_toNat_le.mp step.chainStep.currentEpoch_le
-    obtain ⟨n, shape, bound⟩ := ih (Nat.lt_of_le_of_lt step.chainStep.fork_le early)
-      (by omega) priorOk
+    obtain ⟨n, shape, bound⟩ := ih
+      (route.imp (Nat.lt_of_le_of_lt step.chainStep.fork_le) (Nat.le_trans step.chainStep.fork_le))
+      (Nat.lt_of_le_of_lt step.chainStep.fork_le beforePq) (by omega) priorOk
     have inFork : .pectra ≤ middle.fork :=
       Nat.le_trans electra (fork_le_of_chainSteps pre.chainSteps)
     have started : getCurrentEpoch x.state ≤ getCurrentEpoch middle.state :=
       currentEpoch_le_of_chainSteps pre.chainSteps
-    have beforeFork : middle.fork < .glamsterdam :=
-      Nat.lt_of_le_of_lt step.chainStep.fork_le early
     have growth : ∀ {r : ℕ} {T : Finset ℕ},
         ((((queueX x electra).take n).filter fun c => c.targetIndex.toNat ∈ T).map
           (capBound x high)).sum +
@@ -2638,7 +2646,8 @@ private theorem run_credits_targets {g x y : ForkedBeaconState preset}
         simp [none]
       | slot ok =>
         obtain ⟨r, shapeLast, credits⟩ := slot_step_targets shared pre genesis caps delay electra
-          high within ok early endEpoch shape
+          high within ok (route.imp_right fun stays =>
+            Nat.le_trans stays (fork_le_of_chainSteps pre.chainSteps)) beforePq endEpoch shape
         exact ⟨r, shapeLast, fun {added} addedOk => credits addedOk⟩
     obtain ⟨r, shapeLast, credits⟩ := stepResult
     refine ⟨n + r, shapeLast, fun T => ?_⟩
@@ -2759,27 +2768,23 @@ Its withdrawable epoch is at least the run's end epoch.
 
 The replay keeps steps whose input epoch is at most `high + 1`.
 
-The run starts at a state with the state invariant, at or after Electra.
-
-It ends before Gloas. -/
+The run starts at a state with the state invariant, at or after Electra, and it ends before PQ. -/
 theorem Run.exiting_deposit_credit_zero {x y : ForkedBeaconState preset}
     (holds : Invariant x.state)
-    (tail : Run config checks x y) (electra : .pectra ≤ x.fork) (early : y.fork < .glamsterdam)
+    (tail : Run config checks x y) (beforePq : y.fork < .pq) (electra : .pectra ≤ x.fork)
     (high : ℕ) {events : List (BalanceEvent preset)}
     (replayed : tail.balanceEvents high = .ok events)
     (i : ℕ) (v : Validator) (found : x.state.validators.data[i]? = some v)
     (exited : v.exitEpoch.toNat < 2 ^ 64 - 1)
     (held : (getCurrentEpoch y.state).toNat ≤ v.withdrawableEpoch.toNat) :
     ((events.filter (·.source = .deposits)).map (PinDrift.Internal.keyCredit i)).sum = 0 :=
-  Run.exiting_deposit_credit_zero_of_kept tail (Nat.lt_trans early (by decide)) electra high
-    replayed
-    (fun {_ w} ok contained {_} replayedEs e member source => by
+  Run.exiting_deposit_credit_zero_of_kept tail beforePq electra high replayed
+    (fun {_ _} ok contained {_} replayedEs e member source => by
       -- The contained slot ends no later in the fork order than the run.
       obtain ⟨-, post, -⟩ := Run.contains_split tail (Step.slot ok) contained
-      have earlyW : w.fork < .glamsterdam :=
-        Nat.lt_of_le_of_lt (fork_le_of_chainSteps post.chainSteps) early
       have kept := PinDrift.Internal.Run.events_kept holds tail electra ok contained
-        earlyW replayedEs e member source
+        (Nat.lt_of_le_of_lt (fork_le_of_chainSteps post.chainSteps) beforePq)
+        replayedEs e member source
       exact ⟨kept.1, kept.2.1, kept.2.2.1⟩)
     i v found exited held
 
@@ -2787,16 +2792,16 @@ theorem Run.exiting_deposit_credit_zero {x y : ForkedBeaconState preset}
 
 That key's withdrawable epoch is at least the step's end epoch.
 
-The step starts at or after Electra and ends before Gloas. -/
+The step starts at or after Electra and ends before PQ. -/
 private theorem Step.charge_deposit_credit_zero {a b : ForkedBeaconState preset}
-    (step : Step config checks a b) (electra : .pectra ≤ a.fork) (early : b.fork < .glamsterdam)
+    (step : Step config checks a b) (beforePq : b.fork < .pq) (electra : .pectra ≤ a.fork)
     {events : List (BalanceEvent preset)} (replayed : step.balanceEvents = .ok events)
     (i : ℕ) (inside : i < a.state.validators.data.size) (w : Validator)
     (found : b.state.validators.data[i]? = some w) (exited : w.exitEpoch.toNat < 2 ^ 64 - 1)
     (held : (getCurrentEpoch b.state).toNat ≤ w.withdrawableEpoch.toNat) :
     ((events.filter (·.source = .deposits)).map (PinDrift.Internal.keyCredit i)).sum = 0 := by
   refine PinDrift.Internal.Run.exiting_deposit_credit_zero_of_exited (Run.nil.snoc step)
-    (Nat.lt_trans early (by decide)) electra (getCurrentEpoch b.state).toNat
+    beforePq electra (getCurrentEpoch b.state).toNat
     (DirectSafety.Apriori.Internal.single_balanceEvents step replayed) i ?_
   intro u w' ok contains es replayedEs e member source
   cases contains with
@@ -2805,7 +2810,7 @@ private theorem Step.charge_deposit_credit_zero {a b : ForkedBeaconState preset}
     --
     -- The slot crosses into a later epoch, and its end keeps that input's exit fields.
     obtain ⟨kept, -, same, stay, crossed⟩ :=
-      PinDrift.Internal.Step.deposit_input ok electra early replayedEs e member source
+      PinDrift.Internal.Step.deposit_input ok electra beforePq replayedEs e member source
     obtain ⟨v, readV⟩ : ∃ v, e.before.state.validators.data[i]? = some v :=
       ⟨_, Array.getElem?_eq_getElem (Nat.lt_of_lt_of_le inside kept.life.size_le)⟩
     obtain ⟨w'', read, exit, wd⟩ := stay i v readV
@@ -2824,29 +2829,25 @@ The replay keeps steps whose input epoch is at most `high + 1`.
 
 This may exclude the first step.
 
-The run starts at a state with the state invariant, at or after Electra.
-
-It ends before Gloas. -/
+The run starts at a state with the state invariant, at or after Electra, and it ends before PQ. -/
 theorem Run.charge_deposit_credit_zero {a b y : ForkedBeaconState preset}
     (holds : Invariant a.state)
-    (step : Step config checks a b) (post : Run config checks b y) (electra : .pectra ≤ a.fork)
-    (early : y.fork < .glamsterdam) (high : ℕ)
+    (step : Step config checks a b) (post : Run config checks b y) (beforePq : y.fork < .pq)
+    (electra : .pectra ≤ a.fork) (high : ℕ)
     {events : List (BalanceEvent preset)}
     (replayed : ((Run.nil.snoc step).append post).balanceEvents high = .ok events)
     (i : ℕ) (inside : i < a.state.validators.data.size) (w : Validator)
     (found : b.state.validators.data[i]? = some w) (exited : w.exitEpoch.toNat < 2 ^ 64 - 1)
     (held : (getCurrentEpoch y.state).toNat ≤ w.withdrawableEpoch.toNat) :
     ((events.filter (·.source = .deposits)).map (PinDrift.Internal.keyCredit i)).sum = 0 := by
-  have bEarly : b.fork < .glamsterdam :=
-    Nat.lt_of_le_of_lt (fork_le_of_chainSteps post.chainSteps) early
   obtain ⟨es, replayedS⟩ := step.balanceEvents_ok_any_fork
   obtain ⟨later, replayedP⟩ := post.balanceEvents_ok_any_fork high
   -- The rest of the run credits nothing, from the record at the first step's end.
   --
   -- The invariant crosses the first step.
   have second := PinDrift.Internal.Run.exiting_deposit_credit_zero
-    ((Run.nil.snoc step).invariant holds) post
-    (Nat.le_trans electra step.chainStep.fork_le) early high replayedP i w found exited held
+    ((Run.nil.snoc step).invariant holds) post beforePq
+    (Nat.le_trans electra step.chainStep.fork_le) high replayedP i w found exited held
   by_cases counted : (getCurrentEpoch a.state).toNat ≤ high + 1
   · -- The replay keeps the first step, which credits nothing either.
     have one : (Run.nil.snoc step : Run config checks a b).balanceEvents high = .ok es := by
@@ -2857,8 +2858,9 @@ theorem Run.charge_deposit_credit_zero {a b y : ForkedBeaconState preset}
     have heldB : (getCurrentEpoch b.state).toNat ≤ w.withdrawableEpoch.toNat :=
       Nat.le_trans (UInt64.le_iff_toNat_le.mp (currentEpoch_le_of_chainSteps post.chainSteps))
         held
-    have first := Step.charge_deposit_credit_zero step electra bEarly replayedS i inside w found
-      exited heldB
+    have first := Step.charge_deposit_credit_zero step
+      (Nat.lt_of_le_of_lt (fork_le_of_chainSteps post.chainSteps) beforePq) electra replayedS i
+      inside w found exited heldB
     simp only [List.filter_append, List.map_append, List.sum_append]
     omega
   · -- The replay drops the first step, so only the rest of the run counts.
@@ -2873,11 +2875,14 @@ theorem Run.charge_deposit_credit_zero {a b y : ForkedBeaconState preset}
 
 They are at most the caps at X of the due entries of X's queue whose target is in `T`.
 
-Each entry credits only its target, so the sum over the entries splits by target. -/
+Each entry credits only its target, so the sum over the entries splits by target.
+
+The run ends before Gloas, or it stays in the fork of X; it ends before PQ. -/
 theorem Run.consolidation_credits_le_X_targets {g x y : ForkedBeaconState preset}
     (shared : Run config checks g x) (genesis : Genesis (config := config) (checks := checks) g)
     (caps : CapOrder preset)
-    (tail : Run config checks x y) (electra : .pectra ≤ x.fork) (early : y.fork < .glamsterdam)
+    (tail : Run config checks x y) (electra : .pectra ≤ x.fork)
+    (route : y.fork < .glamsterdam ∨ y.fork ≤ x.fork) (beforePq : y.fork < .pq)
     (high : ℕ) {events : List (BalanceEvent preset)}
     (replayed : tail.balanceEvents high = .ok events)
     (endEpoch : (getCurrentEpoch y.state).toNat ≤ high + 1)
@@ -2892,7 +2897,7 @@ theorem Run.consolidation_credits_le_X_targets {g x y : ForkedBeaconState preset
           !v.slashed && decide (v.withdrawableEpoch.toNat ≤ high + 1)).map fun v =>
             (withdrawalMaxEffectiveBalance preset x.fork v).toNat).sum) := by
   obtain ⟨n, -, bound⟩ := run_credits_targets shared genesis caps delay electra high withinDelay
-    tail early endEpoch replayed
+    tail route beforePq endEpoch replayed
   rw [← capBound_sum]
   refine Nat.le_trans (bound T) ?_
   have split := List.take_append_drop n (x.state.pendingConsolidations electra).data.toList

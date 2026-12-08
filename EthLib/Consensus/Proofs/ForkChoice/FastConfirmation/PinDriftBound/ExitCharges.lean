@@ -3666,13 +3666,12 @@ private theorem slashed_deposit_held (h : Setting config checks g split fin pull
   obtain ⟨toFin⟩ := h.toFin
   obtain ⟨fromFin⟩ := h.fromFin
   obtain ⟨pre, post, rfl⟩ := Run.contains_split tailC (Step.slot ok) contained
-  have earlyW : w.fork < .glamsterdam :=
-    Nat.lt_of_le_of_lt (fork_le_of_chainSteps post.chainSteps) h.early
   have electraU : .pectra ≤ u.fork := Nat.le_trans electra (fork_le_of_chainSteps pre.chainSteps)
   have toU := (toFin.append fromFin).append pre
   obtain ⟨-, wdKept, -, size, persist, sameEpoch⟩ := Internal.Run.events_kept
     (toU.invariant h.genesis.invariant) (Run.nil.snoc (Step.slot ok))
-    electraU ok (.last .nil _) earlyW
+    electraU ok (.last .nil _)
+    (Nat.lt_of_le_of_lt (fork_le_of_chainSteps post.chainSteps) (Internal.Setting.beforePq h))
     replayedEs e inStep dep
   obtain ⟨au, foundU⟩ : ∃ au, u.state.validators.data[i]? = some au :=
     ⟨_, Array.getElem?_eq_getElem
@@ -3705,8 +3704,6 @@ private theorem slashed_deposit_held (h : Setting config checks g split fin pull
     cases flag : bm.slashed
     · rfl
     · exact absurd ⟨bm, foundM, flag⟩ notM
-  have earlyN : n.fork < .glamsterdam :=
-    Nat.lt_of_le_of_lt (fork_le_of_chainSteps postR.chainSteps) h.early
   have lateM : (getCurrentEpoch m.state).toNat < bm.withdrawableEpoch.toNat :=
     Internal.newly_slashed_unwithdrawable h.genesis h.caps toM step foundM foundN cleanM
       slashedN
@@ -3732,7 +3729,8 @@ private theorem slashed_deposit_held (h : Setting config checks g split fin pull
         member
       omega
   · have keptM := Run.registryKept (toU.invariant h.genesis.invariant) preR
-      (.inl (Nat.lt_trans (Nat.lt_of_le_of_lt step.chainStep.fork_le earlyN) (by decide)))
+      (.inl (Nat.lt_of_le_of_lt (Nat.le_trans step.chainStep.fork_le
+        (fork_le_of_chainSteps postR.chainSteps)) (Internal.Setting.beforePq h)))
     obtain ⟨le1, moved1⟩ := wdKept i au a foundU found unset
     obtain ⟨le2, moved2⟩ := keptM.withdrawable i au bm foundU foundM unset
     have e1 := UInt64.le_iff_toNat_le.mp le1
@@ -3938,8 +3936,6 @@ theorem slash_exit_charge (h : Setting config checks g split fin pulled anc coun
   obtain ⟨shared⟩ := h.toFin
   obtain ⟨pre, post, cut, -⟩ :=
     DirectSafety.Apriori.Internal.Run.contains_step_split_epoch member
-  have bEarly : b.fork < .glamsterdam :=
-    Nat.lt_of_le_of_lt (fork_le_of_chainSteps post.chainSteps) h.early
   have assigned : new.exitEpoch ≠ FAR_FUTURE_EPOCH :=
     run_slashed_exit_assigned (((shared.append fromFin).append pre).snoc step) h.genesis
       h.caps (Internal.Setting.delay h) i new foundB slashed
