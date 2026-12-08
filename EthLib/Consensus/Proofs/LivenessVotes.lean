@@ -150,19 +150,21 @@ private theorem mem_currentTarget {fork : Fork} {state : BeaconState preset fork
 
 The delay sets how many slots end the epoch without gathered votes.
 
-The state is at the last slot of its epoch, and the votes of its other slots are gathered.
+The state is at the last slot of its epoch.
+
+The votes of its slots but the last few are gathered.
 
 The excluded set holds each member of each committee of those last slots.
+
+A committee of the last slot has a value at the state.
 
 Each honest validator is active in the epoch and not slashed.
 
 The active validators times the committees fit in 64 bits.
 
-The committees of the last slot are read at the state.
-
 The committee counts of the configuration must be valid, though only PQ reads them. -/
-theorem targetIndices_of_votesGatheredWith (valid : config.CommitteeCountsValid preset) {fork : Fork}
-    {state : BeaconState preset fork} (altair : .altair ≤ fork)
+theorem targetIndices_of_votesGatheredWith (valid : config.CommitteeCountsValid preset)
+    {fork : Fork} {state : BeaconState preset fork} (altair : .altair ≤ fork)
     (last : (state.slot.toNat + 1) % preset.SLOTS_PER_EPOCH.toNat = 0)
     (shuffleRoom : (getActiveValidatorIndices state (getCurrentEpoch state)).length *
       ((getCommitteeCountPerSlot config state (getCurrentEpoch state)).toNat *

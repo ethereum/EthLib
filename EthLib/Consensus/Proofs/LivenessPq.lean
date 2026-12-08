@@ -1,13 +1,14 @@
 module
 
 public import EthLib.Consensus.Proofs.LivenessWindow
+public import EthLib.Consensus.Proofs.Models.Stake
 import EthLib.Consensus.Proofs.Participation
 import EthLib.Consensus.Proofs.PlausibleLivenessSteps
 
 /-!
 # Proofs: from PQ an honest continuation of one epoch gathers the votes of its early slots
 
-From PQ a block carries a vote only `MIN_ATTESTATION_INCLUSION_DELAY_PQ` slots after its slot.
+From PQ a block carries a vote at least `MIN_ATTESTATION_INCLUSION_DELAY_PQ` slots after its slot.
 
 Here the blocks carry votes of the current epoch only.
 
@@ -20,7 +21,7 @@ The other slots gather their votes, as they do before PQ for all slots but the l
 
 namespace EthLib.Consensus
 
-open Base Cryptography.Bls Serialization.Ssz Serialization.Ssz.SszType Cryptography.Xmss
+open Base Cryptography.Bls Models Serialization.Ssz Serialization.Ssz.SszType Cryptography.Xmss
   Cryptography.Vrf
 
 variable {preset : Preset} {config : Config} {checks : SignatureChecks}
@@ -193,7 +194,10 @@ theorem exists_honestBlock_gathersCurrentVotes {fork : Fork}
 
 /-- The conditions on a state of the continuation at PQ.
 
-The blocks carry votes of the current epoch only. -/
+The blocks carry votes of the current epoch only.
+
+The room of the registry and the committees serve the justification test at the end of the epoch.
+-/
 structure PqContinuationConditions (config : Config) (checks : SignatureChecks)
     (honest : Finset ValidatorIndex) (payloadVote : Slot → UInt64)
     (key : ValidatorIndex → Signatures.SecretKey) (vrfSeed : ValidatorIndex → Bytes32)
@@ -231,13 +235,17 @@ structure PqContinuationConditions (config : Config) (checks : SignatureChecks)
 
 It leaves out the last `MIN_ATTESTATION_INCLUSION_DELAY_PQ` slots of the epoch.
 
-The continuation starts at the first slot of the epoch, with no upgrade due.
+The preset meets the bounds of the honest block, and the committee counts are valid.
+
+The continuation starts at the first slot of the epoch, at PQ, with no upgrade due.
 
 Its first state has a slot after its latest block header.
 
 Each slot of the epoch but the last few must have a slot of a proposal at least the delay after it.
 
 That proposal must be in the epoch and within the gap.
+
+So the gap must be at least the delay, or no proposal covers a slot.
 
 Each state that an honest run from the first state reaches in the epoch meets the conditions.
 
@@ -306,5 +314,123 @@ theorem exists_epochContinuationPq
   have gathered := gathers.toGathersVotesWith
   rw [minAttestationInclusionDelay_of_pq_le conditions.pq] at gathered
   exact gathered
+
+
+/-! ## The share of the honest stake -/
+
+/-- The honest stake outside a set loses at most the set's count times a cap on the balances. -/
+theorem stake_le_stake_sdiff_add {balance : ValidatorIndex → Nat}
+    {honest excluded : Finset ValidatorIndex} {cap : Nat}
+    (capped : ∀ i ∈ excluded, balance i ≤ cap) :
+    stake balance honest ≤ stake balance (honest \ excluded) + excluded.card * cap := by
+  classical
+  unfold stake
+  rw [← Finset.sum_sdiff (Finset.inter_subset_left (s₁ := honest) (s₂ := excluded)),
+    Finset.sdiff_inter_self_left]
+  refine Nat.add_le_add_left ?_ _
+  calc ∑ i ∈ honest ∩ excluded, balance i ≤ ∑ i ∈ honest ∩ excluded, cap :=
+        Finset.sum_le_sum fun i member => capped i (Finset.mem_inter.mp member).2
+    _ = (honest ∩ excluded).card * cap := by rw [Finset.sum_const, smul_eq_mul]
+    _ ≤ excluded.card * cap :=
+        Nat.mul_le_mul_right _ (Finset.card_le_card Finset.inter_subset_right)
+
+/-- The margin without any small set follows from the margin with room for its stake.
+
+The balances of the active validators are at most a cap.
+
+Three times the honest stake covers twice the active stake, the margin, and the bound times the cap.
+
+Then without any set of at most the bound of active validators, it covers the first two. -/
+theorem margin_without_of_honestStake {balance : ValidatorIndex → Nat}
+    {honest active : Finset ValidatorIndex} {total margin cap bound : Nat}
+    (capped : ∀ i ∈ active, balance i ≤ cap)
+    (enough : 2 * total + margin + 3 * (bound * cap) ≤ 3 * stake balance honest) :
+    ∀ excluded ⊆ active, excluded.card ≤ bound →
+      2 * total + margin ≤ 3 * stake balance (honest \ excluded) := by
+  intro excluded inside small
+  have lost := stake_le_stake_sdiff_add (honest := honest) (fun i member => capped i (inside member))
+  have scaled := Nat.mul_le_mul_right cap small
+  omega
+
+/-- The least share of the active stake that the honest validators need, without its margins.
+
+It is two thirds, plus the share of the slots whose votes the justification of an epoch misses.
+
+With equal balances it is the limit of the bound above as the active validators grow.
+
+The margin holds for every set of the size of the missed slots, so the bound is the worst case.
+
+A fixed honest set may fill the missed slots, so no smaller share is guaranteed.
+
+If the honest validators were spread evenly over the slots, two thirds of the slots kept would do.
+
+That gives the share `2 * S / (3 * (S - missed))`, or `32 / 45` and `8 / 9` from PQ.
+
+Those are averages under a uniform shuffle, and the theorems do not guarantee them. -/
+def honestShareThreshold (slotsPerEpoch missed : Nat) : ℚ :=
+  2 / 3 + missed / slotsPerEpoch
+
+/-- From PQ on the mainnet preset, the honest validators need `35 / 48` of the stake. -/
+theorem honestShareThreshold_mainnet_pq :
+    honestShareThreshold Preset.mainnet.SLOTS_PER_EPOCH.toNat
+      Preset.mainnet.MIN_ATTESTATION_INCLUSION_DELAY_PQ.toNat = 35 / 48 := by
+  simp only [honestShareThreshold, Preset.mainnet]
+  rw [show (2 ^ 1 : UInt64).toNat = 2 from rfl, show (2 ^ 5 : UInt64).toNat = 32 from rfl]
+  norm_num
+
+/-- From PQ on the minimal preset, the honest validators need `11 / 12` of the stake. -/
+theorem honestShareThreshold_minimal_pq :
+    honestShareThreshold Preset.minimal.SLOTS_PER_EPOCH.toNat
+      Preset.minimal.MIN_ATTESTATION_INCLUSION_DELAY_PQ.toNat = 11 / 12 := by
+  simp only [honestShareThreshold, Preset.minimal, Preset.mainnet]
+  rw [show (2 ^ 1 : UInt64).toNat = 2 from rfl, show (2 ^ 3 : UInt64).toNat = 8 from rfl]
+  norm_num
+
+/-- Before PQ on the mainnet preset, missing one slot, the honest validators need `67 / 96`. -/
+theorem honestShareThreshold_mainnet :
+    honestShareThreshold Preset.mainnet.SLOTS_PER_EPOCH.toNat 1 = 67 / 96 := by
+  simp only [honestShareThreshold, Preset.mainnet]
+  rw [show (2 ^ 5 : UInt64).toNat = 32 from rfl]
+  norm_num
+
+/-- With equal balances, an honest share above the threshold leaves room for the left-out slots.
+
+The honest count exceeds the threshold times the active count by the missed slots and the margin.
+
+The margin is counted in balances, over three.
+
+Then three times the honest stake covers twice the active stake, the margin and the missed slots.
+
+Each missed slot holds at most the active count over the slots of an epoch, plus one. -/
+theorem enough_of_honestShare {active honest missed slotsPerEpoch balance margin : Nat}
+    (positive : 0 < balance)
+    (share : honestShareThreshold slotsPerEpoch missed * active + missed +
+      (margin : ℚ) / (3 * balance) ≤ honest) :
+    2 * (active * balance) + margin +
+        3 * (missed * (active / slotsPerEpoch + 1) * balance) ≤
+      3 * (honest * balance) := by
+  -- The floor of the share of one slot is at most the share.
+  have floor : ((active / slotsPerEpoch : ℕ) : ℚ) ≤ (active : ℚ) / slotsPerEpoch := by
+    rcases Nat.eq_zero_or_pos slotsPerEpoch with zero | slotsPos
+    · simp [zero]
+    · rw [le_div_iff₀ (by exact_mod_cast slotsPos)]
+      exact_mod_cast Nat.div_mul_le_self active slotsPerEpoch
+  have balancePos : (0 : ℚ) < balance := by exact_mod_cast positive
+  have scaled := mul_le_mul_of_nonneg_right share (by positivity : (0 : ℚ) ≤ 3 * balance)
+  have expand : (honestShareThreshold slotsPerEpoch missed * active + missed +
+      (margin : ℚ) / (3 * balance)) * (3 * balance) =
+      2 * (active * balance) + 3 * (missed * ((active : ℚ) / slotsPerEpoch) * balance) +
+        3 * (missed * balance) + (margin : ℚ) / (3 * balance) * (3 * balance) := by
+    unfold honestShareThreshold
+    ring
+  have marginEq : (margin : ℚ) / (3 * balance) * (3 * balance) = margin := by
+    field_simp
+  rw [expand, marginEq] at scaled
+  -- The missed slots hold at most their share of the active validators each, plus one.
+  have missedFloor := mul_le_mul_of_nonneg_right
+    (mul_le_mul_of_nonneg_left floor (Nat.cast_nonneg missed)) (le_of_lt balancePos)
+  rw [← Nat.cast_le (α := ℚ)]
+  push_cast
+  nlinarith [missedFloor, scaled]
 
 end EthLib.Consensus

@@ -197,7 +197,7 @@ theorem GathersVotes.withDelay {honest : Finset ValidatorIndex} {gap : Nat} {for
 
 The delay counts the slots left out at the end of the epoch.
 
-Each honest member of each committee of another slot holds the timely target flag. -/
+Each honest member of each committee of such a slot holds the timely target flag. -/
 def VotesGatheredWith (config : Config) (honest : Finset ValidatorIndex) (delay : Nat)
     {fork : Fork} (state : BeaconState preset fork) : Prop :=
   ∀ (altair : .altair ≤ fork) (slot : Slot),
@@ -676,7 +676,9 @@ theorem exists_slotsContinuation {s : ForkedBeaconState preset}
 
 The delay sets how many slots it leaves out at the end of the epoch.
 
-From PQ it is the least inclusion delay, since a block carries a vote only that late.
+From PQ it is the least inclusion delay, since a block carries a vote no earlier.
+
+With a delay of zero the conditions cannot hold, since the last slot has no proposal after it.
 
 The continuation starts at the first slot of the epoch, from Altair.
 
