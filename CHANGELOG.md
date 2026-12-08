@@ -9,10 +9,10 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, `messageInstruction_eq_some` (new, `Execution/Evm/Call/Create.lean`) states what the instruction that an opcode has for sending a message is (part of [#3635](https://github.com/ethereum/EthLib/issues/3635)).
+- In Lean, `Evm.messageInstruction_eq_some` (new, `Execution/Evm/Call/Create.lean`) states that the instruction of an opcode that may send a message is the step of a call or of a creation (part of [#3635](https://github.com/ethereum/EthLib/issues/3635)).
   It is `callStep kind` for some `kind`, or `createStep create2` for some `create2`.
-  `orElse_eq_some` moves from `Execution/Evm/Interpreter.lean` to `Execution/Evm/Call/Create.lean` with its statement unchanged, since the new lemma reads it.
-  Twenty-three places that case-split on that instruction now read it: `messageInstruction_decreases` (`Execution/Evm/Call/Create.lean`), and proofs in `Execution/Proofs/Evm/Call/` (`ChildGas`, `Create`, `Depth`, `Funded`, `Halts`, `LogsPaid`, `MeterSteps`, `MissingCode`, `NoncesFit`, `Noninterference`, `NoninterferenceRun`, `Rebuild`, `SimulatedLogsErase`, `SlotSurplusCalls`, `StateAborts`, `StateErrors`, `StaticMessage`, `StepRules`), `Execution/Proofs/Evm/Padding/Messages.lean` and `Execution/Proofs/Rpc/TraceGas.lean`.
+  `Evm.orElse_eq_some` moves from `Execution/Evm/Interpreter.lean` to `Execution/Evm/Call/Create.lean`, with an unchanged full name and statement, since the new lemma reads it.
+  Twenty-three places that case-split on that instruction now read it: `Evm.messageInstruction_decreases` (`Execution/Evm/Call/Create.lean`), and proofs in `Execution/Proofs/Evm/Call/` (`ChildGas`, `Create`, `Depth`, `Funded`, `Halts`, `LogsPaid`, `MeterSteps`, `MissingCode`, `NoncesFit`, `Noninterference`, `NoninterferenceRun`, `Rebuild`, `SimulatedLogsErase`, `SlotSurplusCalls`, `StateAborts`, `StateErrors`, `StaticMessage`, `StepRules`), `Execution/Proofs/Evm/Padding/Messages.lean` and `Execution/Proofs/Rpc/TraceGas.lean`.
   The statements of the theorems that contain them do not change.
 
 - In Lean, `DirectSafety.Apriori.Internal.Run.contains_step_split_epoch` (new, `Consensus/Proofs/Transition/Trace.lean`) splits a run at one of its steps and bounds the step's input epoch by the run's end epoch, at every fork; the existing `Run.contains_step_facts` also bounds the step's fork before Gloas (part of [#2056](https://github.com/ethereum/EthLib/issues/2056)).
@@ -2379,10 +2379,10 @@ Not yet released.
 
 ### Changes that break callers
 
-- In Lean, `callInstruction_decreases` (`Execution/Evm/Call/Instructions.lean`) and `createInstruction_decreases` (`Execution/Evm/Call/Create.lean`) are removed (part of [#3635](https://github.com/ethereum/EthLib/issues/3635)).
+- In Lean, `Evm.callInstruction_decreases` (`Execution/Evm/Call/Instructions.lean`) and `Evm.createInstruction_decreases` (`Execution/Evm/Call/Create.lean`) are removed (part of [#3635](https://github.com/ethereum/EthLib/issues/3635)).
   Use `callStep_decreases` and `createStep_decreases`, or `messageInstruction_decreases`, which keeps its statement.
 
-- In Lean, `memoryAligned_callInstruction` (`Execution/Proofs/Evm/Call/Instructions.lean`) and `memoryAligned_createInstruction` (`Execution/Proofs/Evm/Call/Create.lean`) are removed (part of [#3635](https://github.com/ethereum/EthLib/issues/3635)).
+- In Lean, `Evm.memoryAligned_callInstruction` (`Execution/Proofs/Evm/Call/Instructions.lean`) and `Evm.memoryAligned_createInstruction` (`Execution/Proofs/Evm/Call/Create.lean`) are removed (part of [#3635](https://github.com/ethereum/EthLib/issues/3635)).
   Use `memoryAligned_callStep` and `memoryAligned_createStep`, or `memoryAligned_messageInstruction`, which keeps its statement.
 
 - In Lean, `PinDrift.Internal.segment_passDebit_le_guarded` and `PinDrift.Internal.Run.passDebit_le` (`Consensus/Proofs/ForkChoice/FastConfirmation/PinDriftBound/Band.lean`) take the end state's `RegistryIndexable` in place of the premise that the run ends before Gloas (part of [#2056](https://github.com/ethereum/EthLib/issues/2056)).
