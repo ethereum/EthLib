@@ -100,6 +100,7 @@ _PQ_CONFIG_SHARED: dict[str, JsonValue] = {
     "AGGREGATOR_DELAY_BPS": "500",
     "X_COMMITTEE_COUNTS": [],
     "ATTESTATION_SUBNET_COUNT_PQ": "16",
+    "SUBNETS_PER_NODE_PQ": "1",
 }
 PQ_CONFIG: dict[str, dict[str, JsonValue]] = {
     "mainnet": _PQ_CONFIG_SHARED

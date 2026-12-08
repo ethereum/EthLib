@@ -304,7 +304,8 @@ def configEntries (config : Config) : List (String × SpecValue) := [
   ("AGGREGATOR_DELAY_BPS", spec config.AGGREGATOR_DELAY_BPS),
   ("X_MAX_COMMITTEE_COUNT_PER_SLOT", spec config.X_MAX_COMMITTEE_COUNT_PER_SLOT),
   ("X_COMMITTEE_COUNTS", spec config.X_COMMITTEE_COUNTS),
-  ("ATTESTATION_SUBNET_COUNT_PQ", spec config.ATTESTATION_SUBNET_COUNT_PQ)]
+  ("ATTESTATION_SUBNET_COUNT_PQ", spec config.ATTESTATION_SUBNET_COUNT_PQ),
+  ("SUBNETS_PER_NODE_PQ", spec config.SUBNETS_PER_NODE_PQ)]
 
 /-- The spec map of a configuration and a preset: each value under the name of the source. -/
 def specMap (config : Config) (preset : Preset) : List (String × Json) :=

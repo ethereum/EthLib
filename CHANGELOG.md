@@ -2724,6 +2724,13 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean and Python, from PQ a node subscribes to `SUBNETS_PER_NODE_PQ` attestation subnets, as consensus-specs [780d3d1f6](https://github.com/ethereum/consensus-specs/commit/780d3d1f6f2d70e54adf277ae124a53b95011bc2) specifies ([#5755](https://github.com/ethereum/EthLib/issues/5755)).
+  `Config.SUBNETS_PER_NODE_PQ` (new) is 1 on mainnet and minimal, and the spec map of the Beacon API writes it.
+  `Config.subnetsPerNode` (new) gives the count of a fork: `SUBNETS_PER_NODE_PQ` from PQ and `SUBNETS_PER_NODE` before.
+  `computeSubscribedSubnets` and the binding `compute_subscribed_subnets` of `ethlib.consensus` return `SUBNETS_PER_NODE_PQ` subnets from PQ, once a configuration schedules PQ.
+  `computeSubscribedSubnets_ok` (`Consensus/Proofs/Gossip/Topics.lean`) reads `config.subnetsPerNode (config.forkAtEpoch epoch)` in place of `config.SUBNETS_PER_NODE`, in its `perNode` premise and in the length of the subnets.
+  Callers prove the bound for the count selected at that epoch, which before PQ is `SUBNETS_PER_NODE`.
+
 - In Lean on the PQ branch, the part `exitedClear` of `BuilderDebtCovered` and of `BuilderDebtSettled` reads `ExitedClear` (`Consensus/Proofs/Transition/BuilderDebt.lean`) ([#5627](https://github.com/ethereum/EthLib/issues/5627)).
   Before PQ a builder that has started to exit still owes nothing, with no reserve; `BuilderDebtCovered.exitedClear_iff_of_lt_pq` and `BuilderDebtSettled.exitedClear_iff_of_lt_pq` state that the new part is the old one there.
   From PQ it owes no pending payment, but it may still owe queued withdrawals and the reserve of the late path, which the upgrade to PQ leaves to a builder that did not register.

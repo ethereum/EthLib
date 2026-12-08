@@ -191,13 +191,15 @@ theorem computeShuffledIndex_bounded (preset : Preset) :
 /--
 A node gets the subnets per node, each below the number of attestation subnets.
 
-That number is the one of the fork of the epoch.
+Both numbers are those of the fork of the epoch.
 
-The counts must be positive, and the prefix must have at most 40 bits.
+The number of subnets of that fork and `EPOCHS_PER_SUBNET_SUBSCRIPTION` must not be 0.
+
+The prefix must have at most 40 bits.
 
 The epoch must leave room for one subscription period.
 
-The subnets per node must be at most 2^63.
+The subnets per node of that fork must be at most 2^63.
 -/
 theorem computeSubscribedSubnets_ok {preset : Preset} {config : Config}
     {nodeId : NodeID} {epoch : Epoch}
@@ -207,9 +209,9 @@ theorem computeSubscribedSubnets_ok {preset : Preset} {config : Config}
       Serialization.Ssz.depthFor (config.attestationSubnetCount (config.forkAtEpoch epoch)).toNat +
         config.ATTESTATION_SUBNET_EXTRA_BITS.toNat ≤ 40)
     (period : epoch.toNat + config.EPOCHS_PER_SUBNET_SUBSCRIPTION.toNat ≤ 2 ^ 64)
-    (perNode : config.SUBNETS_PER_NODE.toNat ≤ 2 ^ 63) :
+    (perNode : (config.subnetsPerNode (config.forkAtEpoch epoch)).toNat ≤ 2 ^ 63) :
     ∃ subnets, computeSubscribedSubnets preset config nodeId epoch = .ok subnets ∧
-      subnets.length = config.SUBNETS_PER_NODE.toNat ∧
+      subnets.length = (config.subnetsPerNode (config.forkAtEpoch epoch)).toNat ∧
       ∀ subnet ∈ subnets, subnet < config.attestationSubnetCount (config.forkAtEpoch epoch) := by
   obtain ⟨subnets, chosen⟩ := Networking.Proofs.Gossip.Subnet.computeSubscribedSubnets_exists
     (config := config.subnetParametersAt epoch) (nodeId := nodeId) (epoch := epoch)
