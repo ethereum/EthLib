@@ -2687,7 +2687,7 @@ private theorem branch_counts_pre {g : ForkedBeaconState preset}
     {split fin pulled counted : BeaconState preset fork}
     (genesis : Genesis config checks g) (shared : Run config checks g ⟨fork, fin⟩)
     (fromFin : Run config checks ⟨fork, fin⟩ ⟨fork, split⟩)
-    (tailC : Run config checks ⟨fork, split⟩ ⟨fork, counted⟩) (early : fork < .glamsterdam)
+    (tailC : Run config checks ⟨fork, split⟩ ⟨fork, counted⟩)
     (near : (getCurrentEpoch counted).toNat ≤ (getCurrentEpoch pulled).toNat + 1) :
     ∀ {u w : ForkedBeaconState preset} (step : Step config checks u w),
       tailC.Contains step → u.fork < .pectra → activeCount u.state ≤
@@ -2695,8 +2695,8 @@ private theorem branch_counts_pre {g : ForkedBeaconState preset}
           Apriori.scheduledActivationCount ⟨fork, fin⟩)
           ((getCurrentEpoch pulled).toNat + 2 - (getCurrentEpoch fin).toNat) := by
   intro u w step member uBefore
-  obtain ⟨pre, -, -, -, uEpoch⟩ :=
-    DirectSafety.Apriori.Internal.Run.contains_step_facts member early
+  obtain ⟨pre, -, -, uEpoch⟩ :=
+    DirectSafety.Apriori.Internal.Run.contains_step_split_epoch member
   have path := Apriori.Internal.activeCount_le_countPath shared genesis
     (fromFin.append pre) uBefore
   have uEpoch' : (getCurrentEpoch u.state).toNat ≤ (getCurrentEpoch counted).toNat := uEpoch
@@ -2724,11 +2724,10 @@ theorem charges_le_queueWindow_pre {g : ForkedBeaconState preset}
     ((tailC.departureCharges.filter fun c =>
       c.epoch ≤ (getCurrentEpoch counted).toNat - 1 + 1).map (·.amount)).sum ≤
         (pinTerms config pulled anc fin).queueWindow := by
-  have early : fork < .glamsterdam := Nat.lt_trans before (by decide)
   -- Every state of the branch is within the depth from the finalized block's state.
   have window := pre_electra_charges_le_window (shared.append fromFin) tailC genesis caps
     before ((getCurrentEpoch counted).toNat - 1 + 1) _
-    (branch_counts_pre genesis shared fromFin tailC early near)
+    (branch_counts_pre genesis shared fromFin tailC near)
   have depthEq : (pinTerms config pulled anc fin).depth =
       (getCurrentEpoch pulled).toNat + 2 - anc.finalizedCheckpoint.epoch.toNat := rfl
   rw [queueWindow_unfold_pre before, depthEq]
@@ -2750,10 +2749,9 @@ theorem charges_count_le_queueWindow_pre {g : ForkedBeaconState preset}
     (tailC.departureCharges.filter fun c =>
       c.epoch ≤ (getCurrentEpoch counted).toNat - 1 + 1).length *
         preset.MAX_EFFECTIVE_BALANCE.toNat ≤ (pinTerms config pulled anc fin).queueWindow := by
-  have early : fork < .glamsterdam := Nat.lt_trans before (by decide)
   have window := pre_electra_charges_count_le_window (shared.append fromFin) tailC genesis caps
     before ((getCurrentEpoch counted).toNat - 1 + 1) _
-    (branch_counts_pre genesis shared fromFin tailC early near)
+    (branch_counts_pre genesis shared fromFin tailC near)
   have depthEq : (pinTerms config pulled anc fin).depth =
       (getCurrentEpoch pulled).toNat + 2 - anc.finalizedCheckpoint.epoch.toNat := rfl
   rw [queueWindow_unfold_pre before, depthEq, ← Nat.mul_assoc]
@@ -3433,8 +3431,8 @@ theorem slashing_charge (h : Setting config checks g split fin pulled anc counte
   refine slashing_credits_le (shared.append fromFin) tailC h.genesis h.caps.compounding
     highC endEpochC _ _ ?_ replayedC
   intro a b step member i inside flag
-  obtain ⟨pre, post, -, -, -⟩ :=
-    DirectSafety.Apriori.Internal.Run.contains_step_facts member h.early
+  obtain ⟨pre, post, -, -⟩ :=
+    DirectSafety.Apriori.Internal.Run.contains_step_split_epoch member
   have sameFork : a.fork = fork :=
     Internal.fork_eq_of_run pre ((Run.nil.snoc step).append post) (Nat.le_refl _)
   simp only [Bool.and_eq_true, Bool.not_eq_true'] at flag
@@ -3514,8 +3512,8 @@ theorem slash_exit_charge (h : Setting config checks g split fin pulled anc coun
   classical
   unfold Internal.chargeAmt
   obtain ⟨shared⟩ := h.toFin
-  obtain ⟨pre, post, cut, -, -⟩ :=
-    DirectSafety.Apriori.Internal.Run.contains_step_facts member h.early
+  obtain ⟨pre, post, cut, -⟩ :=
+    DirectSafety.Apriori.Internal.Run.contains_step_split_epoch member
   have bEarly : b.fork < .glamsterdam :=
     Nat.lt_of_le_of_lt (fork_le_of_chainSteps post.chainSteps) h.early
   have assigned : new.exitEpoch ≠ FAR_FUTURE_EPOCH :=

@@ -2063,8 +2063,8 @@ theorem budget_sync (h : Setting config checks g split fin pulled anc counted V)
     cases step with
     | slot _ => trivial
     | @block f before after engine signed due ok =>
-      obtain ⟨pre, -, -, -, -⟩ :=
-        DirectSafety.Apriori.Internal.Run.contains_step_facts member h.early
+      obtain ⟨pre, -, -, -⟩ :=
+        DirectSafety.Apriori.Internal.Run.contains_step_split_epoch member
       intro p found inK
       obtain ⟨v, inEK, same⟩ := Finset.mem_image.mp (hPK ▸ inK)
       -- v exits at R by the finalized epoch, so the finalized state has its record and exit

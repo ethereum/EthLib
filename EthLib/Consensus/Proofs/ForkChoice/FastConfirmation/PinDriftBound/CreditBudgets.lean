@@ -297,8 +297,8 @@ theorem step_band_of_guard (h : Setting config checks g split fin pulled anc cou
       r.Contains step → ∀ T : Gwei, getTotalActiveBalance w.state = .ok T →
         2 * T.toNat ≤ 3 * pulledTotal.toNat := by
   intro u w step member T read
-  obtain ⟨pre, post, _, _, _⟩ :=
-    DirectSafety.Apriori.Internal.Run.contains_step_facts member h.early
+  obtain ⟨pre, post, _, _⟩ :=
+    DirectSafety.Apriori.Internal.Run.contains_step_split_epoch member
   have wEarly : w.fork < .glamsterdam :=
     Nat.lt_of_le_of_lt (fork_le_of_chainSteps post.chainSteps) h.early
   have wEpoch : (getCurrentEpoch w.state).toNat ≤ (getCurrentEpoch e).toNat :=

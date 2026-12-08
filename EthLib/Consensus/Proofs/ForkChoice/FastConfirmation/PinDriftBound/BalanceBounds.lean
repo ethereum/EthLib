@@ -2262,8 +2262,8 @@ theorem riseQ_le (h : Setting config checks g split fin pulled anc counted V)
     (preset.MAX_EFFECTIVE_BALANCE_ELECTRA.toNat / preset.EFFECTIVE_BALANCE_INCREMENT.toNat * P *
       (PARTICIPATION_FLAG_WEIGHTS.map (·.toNat)).sum / WEIGHT_DENOMINATOR.toNat) tailC
     (fun {m n} step member inside => by
-      obtain ⟨pre, post, _, mEarly, mEpoch⟩ :=
-        DirectSafety.Apriori.Internal.Run.contains_step_facts member h.early
+      obtain ⟨pre, post, _, mEpoch⟩ :=
+        DirectSafety.Apriori.Internal.Run.contains_step_split_epoch member
       have same := Internal.fork_eq_of_run pre ((Run.nil.snoc step).append post) (Nat.le_refl _)
       obtain ⟨mf, ms⟩ := m
       obtain rfl : mf = fork := same
