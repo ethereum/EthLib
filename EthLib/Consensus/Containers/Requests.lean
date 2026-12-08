@@ -32,7 +32,7 @@ The beacon chain asks the execution layer to check a payload with a new payload 
 [EIP-7251]: https://eips.ethereum.org/EIPS/eip-7251#consensus-layer-1
 [EIP-7688]: https://eips.ethereum.org/EIPS/eip-7688#converted-types
 [EIP-8282]: https://eips.ethereum.org/EIPS/eip-8282#consensus-layer-processing
-[EIP-8483]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8483.md#consensus-layer
+[EIP-8483]: https://github.com/ethereum/EIPs/blob/430e1563bfa9825a9b0d724d15a557196815e255/EIPS/eip-8483.md#consensus-layer
 [EIP-8205]: https://github.com/ethereum/EIPs/blob/26eb9245919439fad389fc6802a34f9589aa1929/EIPS/eip-8205.md#consensus-layer
 -/
 

@@ -53,7 +53,7 @@ These are the deposit contract data, its votes and the two deposit indices.
 
 [EIP-7732]: https://eips.ethereum.org/EIPS/eip-7732#specification
 [EIP-8282]: https://eips.ethereum.org/EIPS/eip-8282#fork-transition-onboarding
-[EIP-8015]: https://eips.ethereum.org/EIPS/eip-8015#beaconstate-modifications
+[EIP-8015]: https://github.com/ethereum/EIPs/blob/0ebff04bf89b696d51ebf2ff9d029940ef3ed693/EIPS/eip-8015.md#beaconstate-modifications
 -/
 
 @[expose] public section

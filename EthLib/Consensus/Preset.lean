@@ -16,13 +16,13 @@ The values of Gloas come from EIP-7732 and EIP-8282, in Last Call on 2026-11-03,
 
 EIP-7688 was in Review then, and it asks for the three message size bounds without fixing them.
 
-The values of Heze come from [EIP-8483], a Draft on 2026-12-06.
+The values of Heze come from [EIP-8483], a Draft on 2026-12-07.
 
 EIP-8530, a Draft on 2026-12-05, fixes 16 committees per slot and an inclusion delay of two slots.
 
 The other values of PQ are provisional, since no EIP fixes them yet.
 
-[EIP-8483]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8483.md#consensus-layer
+[EIP-8483]: https://github.com/ethereum/EIPs/blob/430e1563bfa9825a9b0d724d15a557196815e255/EIPS/eip-8483.md#consensus-layer
 -/
 
 @[expose] public section

@@ -11,7 +11,7 @@ A request that fails one of its conditions changes nothing, and a 64-bit index o
 
 [EIP-8483] defines the two requests.
 
-[EIP-8483]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8483.md#consensus-layer
+[EIP-8483]: https://github.com/ethereum/EIPs/blob/430e1563bfa9825a9b0d724d15a557196815e255/EIPS/eip-8483.md#consensus-layer
 -/
 
 @[expose] public section
