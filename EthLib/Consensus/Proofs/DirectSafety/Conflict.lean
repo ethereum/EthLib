@@ -114,7 +114,7 @@ No key is read, so one vote may be before PQ and the other after it.
 
 The votes name one validator only if the checks of signatures and of key registrations are sound.
 
-The index must also lie in the registry where the runs split. -/
+They name it only if the index also lies in the registry where the runs split. -/
 def SlashableAtFrom {g a b : ForkedBeaconState preset} (left : Run config checks g a)
     (right : Run config checks g b) (epoch : Nat) (i : ValidatorIndex) : Prop :=
   ∃ d₁ d₂, ((i, d₁) ∈ left.votes ∨ (i, d₁) ∈ right.votes) ∧

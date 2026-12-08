@@ -8,9 +8,9 @@ public import EthLib.Consensus.Proofs.DirectSafety.EvidenceAt
 
 Two branches split at a state `x`, at any fork, and either may cross the upgrade to PQ.
 
-A finalized checkpoint of one conflicts with a justified or finalized checkpoint of the other.
+A finalized checkpoint of one conflicts with a justified or finalized one of the other, no earlier.
 
-Then a reference set of unslashed indices of `x` weighs at most three times its accountable part.
+Then a reference set of unslashed indices active at `x` weighs at most thrice its accountable part.
 
 The drift by index at the state of each of two quorums is added, or the hashes show evidence.
 
@@ -63,9 +63,10 @@ private theorem view_slashedIndex_evidence {g x z : ForkedBeaconState preset}
 open Classical in
 /-- The facts of one quorum in a tail that the transfer of two quorums needs, by index.
 
-Its indices are recent, they weigh two thirds of the unslashed active stake, and its loss is kept.
+Its indices are recent, weigh at least two thirds of the unslashed active stake, and keep its loss.
 
-The loss leaves out the indices of `bad`, which hold every index that the tail slashes. -/
+The loss leaves out the indices of `bad`, which hold every reference index that the tail slashes.
+-/
 private theorem view_index_facts {g x z : ForkedBeaconState preset}
     (shared : Run config checks g x) (tail : Run config checks x z)
     (parameters : Parameters preset) (genesis : Genesis config checks g) {low high : Nat}
@@ -198,7 +199,7 @@ open Classical in
 
 A finalized checkpoint of the left run conflicts with a right field at its epoch or later.
 
-Then two quorum calls between the two epochs bound a reference set of indices of `x`.
+Then two quorum calls between the two epochs bound a set of unslashed indices active at `x`.
 
 The bound is three times the stake of its accountable indices, plus the drift at each call.
 
@@ -233,7 +234,7 @@ theorem accountable_safety_across_pq {g x a b : ForkedBeaconState preset}
     (∃ one two : EitherCall (shared.append left) (shared.append right),
       a.state.finalizedCheckpoint.epoch.toNat ≤ one.targetEpoch ∧ one.targetEpoch ≤ j.epoch.toNat ∧
       a.state.finalizedCheckpoint.epoch.toNat ≤ two.targetEpoch ∧ two.targetEpoch ≤ j.epoch.toNat ∧
-      -- The two votes of an accountable index target the left finalized epoch or later.
+      -- An accountable index has matching votes from the left finalized epoch, or is slashed.
       Models.stake (indexWeight x.state) reference ≤
         3 * Models.stake (indexWeight x.state) (reference.filter
           (AccountableAtFrom shared left right a.state.finalizedCheckpoint.epoch.toNat)) +
