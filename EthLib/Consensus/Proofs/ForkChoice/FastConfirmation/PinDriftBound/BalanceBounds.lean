@@ -1263,8 +1263,9 @@ theorem effective_ceiling_flip (h : Setting config checks g split fin pulled anc
   have minMax := UInt64.le_iff_toNat_le.mp capOrder.compounding
   obtain ⟨alignedMin, alignedMax⟩ := Internal.cap_values_aligned h.aligned
   -- a run of constant cap `c0`, below `capHigh`, is the constant-cap case
+  have yIndexable : y.RegistryIndexable := (Run.invariant invariant tail).registryIndexable
   have seg : ∀ {a b : BeaconState preset fork}
-      (r : Run config checks ⟨fork, a⟩ ⟨fork, b⟩) (c0 : ℕ),
+      (r : Run config checks ⟨fork, a⟩ ⟨fork, b⟩), b.RegistryIndexable → ∀ (c0 : ℕ),
       c0 % preset.EFFECTIVE_BALANCE_INCREMENT.toNat = 0 → c0 ≤ capHigh →
       i < a.validators.data.size →
       effectiveAt (⟨fork, a⟩ : ForkedBeaconState preset) i ≤ c0 →
@@ -1279,9 +1280,8 @@ theorem effective_ceiling_flip (h : Setting config checks g split fin pulled anc
         ((getCurrentEpoch a).toNat < (getCurrentEpoch b).toNat →
           effectiveAt (⟨fork, b⟩ : ForkedBeaconState preset) i ≤ ceil + preset.downwardBand) ∧
         (getCurrentEpoch a).toNat ≤ (getCurrentEpoch b).toNat := by
-    intro a b r c0 aligned le insideA start cap bal
-    obtain ⟨p1, p3⟩ := Internal.Run.effective_ceiling_of_balance_ceiling r
-      (Internal.indexable_of_early (x := ⟨fork, _⟩) h.early)
+    intro a b r indexable c0 aligned le insideA start cap bal
+    obtain ⟨p1, p3⟩ := Internal.Run.effective_ceiling_of_balance_ceiling r indexable
       (.inr ⟨h.altair, Nat.le_refl _⟩)
       i insideA ceil c0 aligned start
       (fun z member => by rw [← cap z member]; exact bal z member)
@@ -1311,7 +1311,7 @@ theorem effective_ceiling_flip (h : Setting config checks g split fin pulled anc
     have alignedPre : preset.MAX_EFFECTIVE_BALANCE.toNat %
         preset.EFFECTIVE_BALANCE_INCREMENT.toNat = 0 := by
       simpa [UInt64.toNat_mod] using congrArg UInt64.toNat h.aligned.1
-    exact seg tail _ alignedPre (by have := capCeil _ headMem; omega) inside
+    exact seg tail yIndexable _ alignedPre (by have := capCeil _ headMem; omega) inside
       (by have := capped _ headMem; omega) all balanceCeil
   -- the cap of a key in the registry is one of two values
   have kind := fun (z : BeaconState preset fork) (within : i < z.validators.data.size) =>
@@ -1359,7 +1359,7 @@ theorem effective_ceiling_flip (h : Setting config checks g split fin pulled anc
     · -- the cap is the largest balance along the whole run
       have all := highRun tail inside compoundsStart
       have atX := all _ headMem
-      exact seg tail _ alignedMax (by have := capCeil _ headMem; omega) inside
+      exact seg tail yIndexable _ alignedMax (by have := capCeil _ headMem; omega) inside
         (by have := capped _ headMem; omega) all balanceCeil
     · -- the cap is the activation balance until the step that makes the key compound
       obtain ⟨m, n, pre, step, post, cut, flatM, largeN, -, sameEpoch⟩ :=
@@ -1390,9 +1390,11 @@ theorem effective_ceiling_flip (h : Setting config checks g split fin pulled anc
       have capN := capsPost _ (by
         rw [headPost]
         exact List.mem_cons_self)
-      have first := seg pre _ alignedMin (by omega) inside (by omega) capsPre
+      have first := seg pre
+        ((registryGrows_of_chainSteps ((Run.nil.snoc step).append post).chainSteps).trans
+          yIndexable) _ alignedMin (by omega) inside (by omega) capsPre
         (fun z member => balanceCeil z (preMem z member))
-      have second := seg post _ alignedMax (by omega) insideN (by omega) capsPost
+      have second := seg post yIndexable _ alignedMax (by omega) insideN (by omega) capsPost
         (fun z member => balanceCeil z (postMem z member))
       have epochN : getCurrentEpoch ns = getCurrentEpoch ms :=
         UInt64.toNat_inj.mp (sameEpoch inside)
@@ -1412,7 +1414,7 @@ theorem effective_ceiling_flip (h : Setting config checks g split fin pulled anc
   · -- the cap is the activation balance along the whole run
     have all := lowRun tail inside (Nat.le_of_not_lt compoundsEnd)
     have atX := all _ headMem
-    exact seg tail _ alignedMin (by have := capCeil _ headMem; omega) inside
+    exact seg tail yIndexable _ alignedMin (by have := capCeil _ headMem; omega) inside
       (by have := capped _ headMem; omega) all balanceCeil
 
 /-- The cap along the balance path of a run is at most the cap at its end. -/

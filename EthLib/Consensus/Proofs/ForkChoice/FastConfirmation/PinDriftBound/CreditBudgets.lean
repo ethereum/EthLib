@@ -2139,7 +2139,7 @@ theorem created_start (h : Setting config checks g split fin pulled anc counted 
     -- The run from the split reaches that state first, and then C.
     ∃ (z : ForkedBeaconState preset) (pre : Run config checks ⟨fork, split⟩ z)
       (post : Run config checks z ⟨fork, counted⟩), tailC = pre.append post ∧
-      z.fork < .glamsterdam ∧ z.fork ≤ fork ∧
+      z.fork ≤ fork ∧
       (getCurrentEpoch z.state).toNat ≤ (getCurrentEpoch counted).toNat ∧
       v.toNat < z.state.validators.data.size ∧
       -- At that state the key's balance is at least `MAX_EFFECTIVE_BALANCE`.
@@ -2177,7 +2177,6 @@ theorem created_start (h : Setting config checks g split fin pulled anc counted 
   have actNeFar : v0.activationEpoch ≠ FAR_FUTURE_EPOCH := fun same =>
     neFar (sameAct.symm.trans same)
   have zFork : z.fork ≤ fork := fork_le_of_chainSteps post.chainSteps
-  have zEarly : z.fork < .glamsterdam := Nat.lt_of_le_of_lt zFork h.early
   have actZ : (getCurrentEpoch z.state).toNat + 2 = v0.activationEpoch.toNat := by
     rw [sameAct]
     exact actEq
@@ -2208,7 +2207,7 @@ theorem created_start (h : Setting config checks g split fin pulled anc counted 
       omega
   obtain ⟨noGross, walk⟩ := key_idle_walk h v.toNat v.toNat_lt highC (by omega) ahead
     startZero pre Run.nil
-  refine ⟨z, pre, post, splitEq, zEarly, zFork, zCounted,
+  refine ⟨z, pre, post, splitEq, zFork, zCounted,
     (Array.getElem?_eq_some_iff.mp found0).1, funded, hysteresis, reserve, by omega, noGross,
     fun p member => ?_⟩
   obtain ⟨-, r2, -⟩ := Internal.balancePath_endpoint pre (Run.nil : Run config checks z z) zFork

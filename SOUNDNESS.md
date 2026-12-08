@@ -5202,6 +5202,7 @@ The balance ceilings of its keys (`c_ceiling_abstract`, `key_credit_ceiling`) ho
 The balance floors of the window's keys read the any-fork floor traces of the a priori bound (`FloorTrace.run_of_le_cap_of_route_any_fork`, `FloorTrace.run_of_le_cap_general_any_fork`, `run_potential_floor_once_any_fork`, `run_potential_floor_slash_any_fork`) with the `2^40` registry bound that `Setting.small` derives from the setting's `room` from Gloas.
 The partial payments of the window fit the due entries of the finalized state's queue at every fork (`Run.partialDebit_le`): from Gloas the withdrawals after a full parent read the queued partials after the builder withdrawals (`partialCostGloas_key`).
 The credited keys of the window fit its proposers, sync seats and deposit passes at every fork (`credited_piece` and its period sums `credited_pieces_seated`), and the cut of its proposer credits reads `run_cuts_of_additive_any_fork`.
+The deposit events of the window fit the reserve's deposit term at every fork: from Gloas each epoch's deposit churn is the exit churn capped at `MAX_PER_EPOCH_ACTIVATION_CHURN_LIMIT_GLOAS`, the cap that the term reads.
 A window that starts before Gloas must end before Gloas, so one that crosses the Gloas fork epoch is not covered.
 No theorem bounds the drift from Gloas yet: the setting takes `fork < .glamsterdam`.
 
