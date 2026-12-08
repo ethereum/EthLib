@@ -413,10 +413,11 @@ theorem Valid.check_accessList {v : ChainView} {checkSeal : Bool} (hv : v.Valid 
     BlockAccessList.check bal v.canonical[i + 1].block.header.gasLimit = .ok () := by
   obtain ⟨-, result, hbody, -, -, hkept⟩ := hv.follows i hi
   obtain ⟨hashes, -, hout, -⟩ := runBody_eq_ok.mp hbody
-  obtain ⟨-, -, -, -, requested, -, -, -, -, -, -, -, hBuilder, hHash, -⟩ :=
-    applyBody_eq_ok hout
-  have hcheck := (accessListHashOf_eq_ok hHash hf).1
-  rw [← hBuilder, ← hkept bal hb] at hcheck
+  obtain ⟨run, hOutput⟩ := applyBody_steps hout
+  have hcheck := (accessListHashOf_eq_ok run.accessListHashOk hf).1
+  -- The builder of the output is the builder after the requests.
+  rw [show run.requested.builder = result.output.body.builder by rw [hOutput], ← hkept bal hb]
+    at hcheck
   exact hcheck
 
 /-- A valid executed canonical block with a retained list has both answers, bound to its header. -/

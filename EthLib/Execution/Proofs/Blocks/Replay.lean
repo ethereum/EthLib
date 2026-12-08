@@ -297,24 +297,23 @@ private theorem applyBody_split {config : ChainConfig} {env : BlockEnvironment f
     ∃ body txs, KeepsNonces fork start body.block ∧
       applyTransactions env body block.transactions = .ok txs ∧
       KeepsNonces fork txs.block output.block := by
-  obtain ⟨_, body, txs, withdrawn, requested, hdao, hsys, htxs, hWithdrawn, hStays, hreq, hrew,
-    -⟩ := applyBody_eq_ok h
+  obtain ⟨run, rfl⟩ := applyBody_steps h
   -- The DAO transfer changes only balances.
-  refine ⟨body, txs, (daoTransfer_keepsNonces hdao).trans (startSystemCalls_keepsNonces hsys),
-    htxs, ?_⟩
+  refine ⟨run.started, run.txs, (daoTransfer_keepsNonces run.transferredOk).trans
+    (startSystemCalls_keepsNonces run.startedOk), run.txsOk, ?_⟩
   -- The withdrawals change only balances.
-  have withdrawals : KeepsNonces fork txs.block withdrawn.block := by
+  have withdrawals : KeepsNonces fork run.txs.block run.withdrawn.block := by
     by_cases hShapella : .shapella ≤ fork
-    · obtain ⟨_, htx, hj⟩ := hWithdrawn hShapella
+    · obtain ⟨_, htx, hj⟩ := run.withdrawnOk hShapella
       intro address n above
       rw [BodyState.getAccount_join hj]
       obtain ⟨-, hn, hc⟩ := TransactionState.getAccount_foldlM_createEther _ _ _ htx address
       exact ⟨hn ▸ above.1, fun hd => hc.trans (above.2 hd)⟩
-    · rw [hStays hShapella]
+    · rw [run.withdrawnBefore hShapella]
       exact KeepsNonces.refl _ _
   -- The rewards change only balances.
-  exact withdrawals.trans ((blockRequests_keepsNonces (result := (requested, _)) hreq).trans
-    (onBlock_payRewards_keepsNonces hrew))
+  exact withdrawals.trans ((blockRequests_keepsNonces (result := (run.requested, _))
+    run.requestedOk).trans (onBlock_payRewards_keepsNonces run.rewardedOk))
 
 /-- The body of a block keeps every account above a nonce. -/
 theorem applyBody_keepsNonces {config : ChainConfig} {env : BlockEnvironment fork}

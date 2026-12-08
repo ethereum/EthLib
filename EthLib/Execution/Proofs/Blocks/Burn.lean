@@ -525,17 +525,16 @@ theorem applyBody_bodyBurns {config : ChainConfig} {env : BlockEnvironment fork}
     {block : Block fork Transaction} {start : BlockState} {output : BlockOutput fork}
     (h : applyBody config env block start = .ok output) :
     ∃ losses, BodyBurns config env block start output losses := by
-  obtain ⟨dao, system, txs, withdrawn, requested, hdao, hsystem, htxs, hshapella, hnot,
-    hrequests, hrewarded, -, -, hgas, hcumulative⟩ := applyBody_eq_ok h
-  obtain ⟨startLog, startBurns⟩ := startSystemCalls_startSystemCallsBurns hsystem
-  obtain ⟨txLosses, txBurns⟩ := fold_transactionsBurns htxs
-  obtain ⟨requestLog, requestBurns⟩ := blockRequests_blockRequestsBurns hrequests
-  refine ⟨⟨startLog, txLosses, requestLog⟩,
-    dao, system, txs, withdrawn, requested, hdao, startBurns, txBurns, ?_, requestBurns,
-    hrewarded, hgas, hcumulative⟩
+  obtain ⟨run, rfl⟩ := applyBody_steps h
+  obtain ⟨startLog, startBurns⟩ := startSystemCalls_startSystemCallsBurns run.startedOk
+  obtain ⟨txLosses, txBurns⟩ := fold_transactionsBurns run.txsOk
+  obtain ⟨requestLog, requestBurns⟩ := blockRequests_blockRequestsBurns run.requestedOk
+  refine ⟨⟨startLog, txLosses, requestLog⟩, run.transferred, run.started, run.txs, run.withdrawn,
+    run.requested, run.transferredOk, startBurns, txBurns, ?_, requestBurns, run.rewardedOk, rfl,
+    rfl⟩
   split
-  · exact hshapella ‹_›
-  · exact hnot ‹_›
+  · exact run.withdrawnOk ‹_›
+  · exact run.withdrawnBefore ‹_›
 
 /-- A certificate of a block body gives the exact supply change at every fork.
 

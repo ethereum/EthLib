@@ -579,6 +579,133 @@ theorem onBlock_eq_ok {block block' : BlockState}
   cases h
   exact ⟨tx, mapError_ok_iff.mp htx, rfl⟩
 
+/-- The values of a body that runs, each with the step that gives it. -/
+structure ApplyBodyRun (config : ChainConfig) (env : BlockEnvironment fork)
+    (block : Block fork Transaction) (start : BlockState) (overrides : BodyOverrides) where
+  /-- The block state after the DAO transfer. -/
+  transferred : BlockState
+  /-- The DAO transfer at the number of the block succeeds from the block state at the start. -/
+  transferredOk : daoTransfer config fork block.header.number start = .ok transferred
+  /-- The body after the system calls at the start of the block. -/
+  started : BodyState
+  /-- The system calls at the start succeed from a new body on the state after the transfer. -/
+  startedOk :
+    -- They are the calls of EIP-4788, from Dencun, and of EIP-2935, from Pectra.
+    startSystemCalls env block.header.parentHash (.init transferred) = .ok started
+  /-- The output of the transactions. -/
+  txs : BodyOutput fork
+  /-- The transactions, with the overrides, succeed from the body after the system calls. -/
+  txsOk : applyTransactions env started block.transactions overrides = .ok txs
+  /-- The body after the withdrawals. -/
+  withdrawn : BodyState
+  /-- From Shapella, the withdrawals of EIP-4895 succeed from the state after the transactions. -/
+  withdrawnOk : ∀ shapella : .shapella ≤ fork, ∃ tx,
+    -- Their writes join the body after the transactions, at position `N + 1` for `N` transactions.
+    withdrawalState fork txs.body.block (block.withdrawals shapella) = .ok tx ∧
+    (txs.body.beginIndex (block.transactions.length + 1)).join tx = .ok withdrawn
+  /-- Before Shapella, no withdrawal runs, and the body after the transactions moves on. -/
+  withdrawnBefore : ¬.shapella ≤ fork →
+    -- The body after the withdrawals is that body, at position `N + 1` for `N` transactions.
+    withdrawn = txs.body.beginIndex (block.transactions.length + 1)
+  /-- The body after the requests. -/
+  requested : BodyState
+  /-- The requests of the block, each list with its type byte first. -/
+  requests : List ByteArray
+  /-- The requests of the block succeed from the body after the withdrawals. -/
+  requestedOk :
+    -- From Pectra, they are those of EIP-7685, with the deposits from the logs of the transactions.
+    --
+    -- Before Pectra, the body is kept and there is no request.
+    blockRequests config.depositContractAddress env withdrawn txs.logs =
+    .ok (requested, requests)
+  /-- The block state after the rewards of the beneficiary and the ommers, paid before Paris. -/
+  rewarded : BlockState
+  /-- The rewards succeed from the block state after the requests. -/
+  rewardedOk : onBlock requested.block (fun tx => payRewards fork tx block.header.coinbase
+    block.header.number (block.ommers.map fun ommer => (ommer.2.coinbase, ommer.2.number))) =
+    .ok rewarded
+  /-- The hash of the block access list, from Glamsterdam, and none before. -/
+  accessListHash : Option Hash32
+  /-- The block access list step succeeds from the body after the requests. -/
+  accessListHashOk :
+    -- From Glamsterdam, the list of EIP-7928 fits the gas limit, unless the overrides lift it.
+    --
+    -- Its hash is then the hash that the run holds, and before Glamsterdam there is none.
+    accessListHashOf fork requested block.header.gasLimit overrides.itemCap = .ok accessListHash
+
+/-- The output of a run: that of its transactions, with the steps after them. -/
+abbrev ApplyBodyRun.result {config : ChainConfig} {env : BlockEnvironment fork}
+    {block : Block fork Transaction} {start : BlockState} {overrides : BodyOverrides}
+    (run : ApplyBodyRun config env block start overrides) : BlockOutput fork :=
+  { run.txs with
+    -- The body after the requests, with the block state after the rewards.
+    body := { run.requested with block := run.rewarded }
+    requests := run.requests
+    accessListHash := run.accessListHash }
+
+/-- A body that runs gives a run whose result is the output it returns. -/
+theorem applyBody_steps {config : ChainConfig} {env : BlockEnvironment fork}
+    {block : Block fork Transaction} {start : BlockState} {overrides : BodyOverrides}
+    {output : BlockOutput fork} (h : applyBody config env block start overrides = .ok output) :
+    ∃ run : ApplyBodyRun config env block start overrides, output = run.result := by
+  rw [applyBody_unfold] at h
+  -- The local definitions of the body unfold, so each step is one bind.
+  dsimp only at h
+  obtain ⟨transferred, transferredOk, h⟩ := bind_ok_iff.mp h
+  obtain ⟨started, startedOk, h⟩ := bind_ok_iff.mp h
+  obtain ⟨txs, txsOk, h⟩ := bind_ok_iff.mp h
+  -- The withdrawals run from Shapella, and the steps after them are the same in both branches.
+  split at h
+  · rename_i shapella
+    obtain ⟨tx, txOk, h⟩ := bind_ok_iff.mp h
+    obtain ⟨withdrawn, joinOk, h⟩ := bind_ok_iff.mp h
+    obtain ⟨⟨requested, requests⟩, requestedOk, h⟩ := bind_ok_iff.mp h
+    -- The body after the requests and the requests come out of their pair.
+    dsimp only at h
+    obtain ⟨rewarded, rewardedOk, h⟩ := bind_ok_iff.mp h
+    obtain ⟨accessListHash, accessListHashOk, h⟩ := bind_ok_iff.mp h
+    -- The output is the result of the run.
+    cases h
+    exact ⟨⟨transferred, transferredOk, started, mapError_ok_iff.mp startedOk, txs, txsOk,
+      withdrawn, fun _ => ⟨tx, mapError_ok_iff.mp txOk, mapError_ok_iff.mp joinOk⟩,
+      fun before => absurd shapella before, requested, requests, requestedOk, rewarded, rewardedOk,
+      accessListHash, accessListHashOk⟩, rfl⟩
+  · rename_i before
+    obtain ⟨withdrawn, withdrawnStep, h⟩ := bind_ok_iff.mp h
+    -- Before Shapella the body after the transactions is kept.
+    cases withdrawnStep
+    obtain ⟨⟨requested, requests⟩, requestedOk, h⟩ := bind_ok_iff.mp h
+    -- The body after the requests and the requests come out of their pair.
+    dsimp only at h
+    obtain ⟨rewarded, rewardedOk, h⟩ := bind_ok_iff.mp h
+    obtain ⟨accessListHash, accessListHashOk, h⟩ := bind_ok_iff.mp h
+    -- The output is the result of the run.
+    cases h
+    exact ⟨⟨transferred, transferredOk, started, mapError_ok_iff.mp startedOk, txs, txsOk, _,
+      fun now => absurd now before, fun _ => rfl, requested, requests, requestedOk, rewarded,
+      rewardedOk, accessListHash, accessListHashOk⟩, rfl⟩
+
+/-- Given a run, the body of the block succeeds and returns its result. -/
+theorem applyBody_eq_result {config : ChainConfig} {env : BlockEnvironment fork}
+    {block : Block fork Transaction} {start : BlockState} {overrides : BodyOverrides}
+    (run : ApplyBodyRun config env block start overrides) :
+    applyBody config env block start overrides = .ok run.result := by
+  rw [applyBody_unfold]
+  -- The DAO transfer, the system calls and the transactions give the values of the run.
+  simp only [run.transferredOk, run.startedOk, run.txsOk, Except.mapError, bind, Except.bind]
+  -- The withdrawals give the body of the run: from Shapella they run, and before it nothing does.
+  split
+  · rename_i shapella
+    obtain ⟨tx, txOk, joinOk⟩ := run.withdrawnOk shapella
+    -- The position after the transactions keeps the block state of the body.
+    have txOk' : withdrawalState fork (run.txs.body.beginIndex
+        (block.transactions.length + 1)).block (block.withdrawals shapella) = .ok tx := txOk
+    simp only [txOk', joinOk, run.requestedOk, run.rewardedOk, run.accessListHashOk, pure,
+      Except.pure]
+  · rename_i before
+    simp only [pure, Except.pure, ← run.withdrawnBefore before, run.requestedOk, run.rewardedOk,
+      run.accessListHashOk]
+
 /-- A body that runs takes each step, in order, and gives the gas counts of its transactions. -/
 theorem applyBody_eq_ok {config : ChainConfig} {env : BlockEnvironment fork}
     {block : Block fork Transaction} {start : BlockState} {output : BlockOutput fork}
@@ -607,34 +734,10 @@ theorem applyBody_eq_ok {config : ChainConfig} {env : BlockEnvironment fork}
       accessListHashOf fork requested block.header.gasLimit = .ok output.accessListHash ∧
       -- The gas counts and the gas used that the receipts add up are those of the transactions.
       output.gas = txs.gas ∧ output.cumulativeGasUsed = txs.cumulativeGasUsed := by
-  rw [applyBody_unfold] at h
-  dsimp only at h
-  obtain ⟨state, hState, h⟩ := bind_ok_iff.mp h
-  obtain ⟨body, hBody, h⟩ := bind_ok_iff.mp h
-  obtain ⟨txs, hTxs, h⟩ := bind_ok_iff.mp h
-  split at h
-  · rename_i hShapella
-    obtain ⟨tx, hTx, h⟩ := bind_ok_iff.mp h
-    obtain ⟨withdrawn, hJoin, h⟩ := bind_ok_iff.mp h
-    obtain ⟨⟨requested, requests⟩, hRequests, h⟩ := bind_ok_iff.mp h
-    dsimp only at h
-    obtain ⟨rewarded, hRewarded, h⟩ := bind_ok_iff.mp h
-    obtain ⟨_, hHash, h⟩ := bind_ok_iff.mp h
-    cases h
-    exact ⟨state, body, txs, withdrawn, requested, hState, mapError_ok_iff.mp hBody, hTxs,
-      fun _ => ⟨tx, mapError_ok_iff.mp hTx, mapError_ok_iff.mp hJoin⟩,
-      fun hNot => absurd hShapella hNot, hRequests, hRewarded, rfl, hHash, rfl, rfl⟩
-  · rename_i hShapella
-    obtain ⟨withdrawn, hWithdrawn, h⟩ := bind_ok_iff.mp h
-    cases hWithdrawn
-    obtain ⟨⟨requested, requests⟩, hRequests, h⟩ := bind_ok_iff.mp h
-    dsimp only at h
-    obtain ⟨rewarded, hRewarded, h⟩ := bind_ok_iff.mp h
-    obtain ⟨_, hHash, h⟩ := bind_ok_iff.mp h
-    cases h
-    exact ⟨state, body, txs, _, requested, hState, mapError_ok_iff.mp hBody, hTxs,
-      fun hYes => absurd hYes hShapella, fun _ => rfl, hRequests, hRewarded, rfl, hHash, rfl,
-      rfl⟩
+  obtain ⟨run, rfl⟩ := applyBody_steps h
+  exact ⟨run.transferred, run.started, run.txs, run.withdrawn, run.requested, run.transferredOk,
+    run.startedOk, run.txsOk, run.withdrawnOk, run.withdrawnBefore, run.requestedOk,
+    run.rewardedOk, rfl, run.accessListHashOk, rfl, rfl⟩
 
 /-- A body that runs with any overrides gives the output of its transactions with a new body state.
 
@@ -646,24 +749,8 @@ theorem applyBody_toBodyOutput {config : ChainConfig} {env : BlockEnvironment fo
       startSystemCalls env block.header.parentHash (.init state) = .ok body ∧
       applyTransactions env body block.transactions overrides = .ok txs ∧
       output.toBodyOutput = { txs with body := output.body } := by
-  rw [applyBody_unfold] at h
-  dsimp only at h
-  obtain ⟨state, hState, h⟩ := bind_ok_iff.mp h
-  obtain ⟨body, hBody, h⟩ := bind_ok_iff.mp h
-  obtain ⟨txs, hTxs, h⟩ := bind_ok_iff.mp h
-  refine ⟨state, body, txs, hState, mapError_ok_iff.mp hBody, hTxs, ?_⟩
-  split at h
-  -- From Shapella the withdrawal state comes first; the rest is the same in both branches.
-  case' isTrue => obtain ⟨_, -, h⟩ := bind_ok_iff.mp h
-  all_goals
-    -- The withdrawals join, then the requests, the rewards and the hash run.
-    obtain ⟨_, -, h⟩ := bind_ok_iff.mp h
-    obtain ⟨⟨_, _⟩, -, h⟩ := bind_ok_iff.mp h
-    dsimp only at h
-    obtain ⟨_, -, h⟩ := bind_ok_iff.mp h
-    obtain ⟨_, -, h⟩ := bind_ok_iff.mp h
-    cases h
-    rfl
+  obtain ⟨run, rfl⟩ := applyBody_steps h
+  exact ⟨run.transferred, run.started, run.txs, run.transferredOk, run.startedOk, run.txsOk, rfl⟩
 
 /-- A body that runs takes the DAO transfer, then the system calls, then its transactions.
 
@@ -675,8 +762,8 @@ theorem applyBody_receipts {config : ChainConfig} {env : BlockEnvironment fork}
       startSystemCalls env block.header.parentHash (.init state) = .ok body ∧
       applyTransactions env body block.transactions = .ok txs ∧
       output.receipts = txs.receipts := by
-  obtain ⟨state, body, txs, hState, hBody, hTxs, hOutput⟩ := applyBody_toBodyOutput h
-  exact ⟨state, body, txs, hState, hBody, hTxs, (congrArg BodyOutput.receipts hOutput).trans rfl⟩
+  obtain ⟨run, rfl⟩ := applyBody_steps h
+  exact ⟨run.transferred, run.started, run.txs, run.transferredOk, run.startedOk, run.txsOk, rfl⟩
 
 /-- From Glamsterdam, a body gives the hash of the list that its builder built. -/
 theorem applyBody_accessListHash {config : ChainConfig} {env : BlockEnvironment fork}
@@ -684,9 +771,8 @@ theorem applyBody_accessListHash {config : ChainConfig} {env : BlockEnvironment 
     (h : applyBody config env block start = .ok output) (hFork : .glamsterdam ≤ fork) :
     ∃ value, output.accessListHash = some value ∧
       BlockAccessList.hash output.body.builder.build = .ok value := by
-  obtain ⟨-, -, -, -, requested, -, -, -, -, -, -, -, hBuilder, hHash, -⟩ := applyBody_eq_ok h
-  rw [hBuilder]
-  exact (accessListHashOf_eq_ok hHash hFork).2
+  obtain ⟨run, rfl⟩ := applyBody_steps h
+  exact (accessListHashOf_eq_ok run.accessListHashOk hFork).2
 
 /-! ## The transition -/
 

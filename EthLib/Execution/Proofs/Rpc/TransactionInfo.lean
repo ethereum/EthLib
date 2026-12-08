@@ -201,16 +201,17 @@ theorem Valid.applyTransaction_at {v : ChainView} {checkSeal : Bool}
         index before tx = .ok next := by
   obtain ⟨-, result, hrun, -⟩ := hv.follows i hi
   obtain ⟨hashes, hrec, happly, -⟩ := Blocks.runBody_eq_ok.mp hrun
-  obtain ⟨state, body, txs, -, -, hdao, hstart, htxs, -⟩ := Blocks.applyBody_eq_ok happly
+  obtain ⟨run, -⟩ := Blocks.applyBody_steps happly
   have hlt : index < v.canonical[i + 1].block.transactions.length :=
     (List.getElem?_eq_some_iff.mp htx).1
   obtain ⟨-, hsteps⟩ := Blocks.applyTransactions_steps (fun _ _ => True) (fun _ => trivial)
-    (fun _ _ => trivial) (fun _ => trivial) htxs
+    (fun _ _ => trivial) (fun _ => trivial) run.txsOk
   obtain ⟨before, next, hbefore, hnext, -⟩ := hsteps index hlt
   have hget : v.canonical[i + 1].block.transactions[index] = tx :=
     Option.some.inj ((List.getElem?_eq_getElem hlt).symm.trans htx)
   rw [hget] at hnext
-  exact ⟨hashes, state, body, before, next, hrec, hdao, hstart, hbefore, hnext⟩
+  exact ⟨hashes, run.transferred, run.started, before, next, hrec, run.transferredOk,
+    run.startedOk, hbefore, hnext⟩
 
 /-- In a valid view, the run of a canonical block after the lowest checked each transaction.
 

@@ -104,9 +104,10 @@ theorem blobGasUsed_le_of_stateTransition {fork : Fork} (h : .dencun ≤ fork)
       (chainBlobSchedule chain.config fork block.header.number
         block.header.timestamp.toNat h).max.toNat := by
   obtain ⟨-, -, -, hashes, output, roots, -, hApply, -, hChecks, -⟩ := stateTransition_eq_ok applied
-  obtain ⟨_, _, txs, _, _, _, _, hTxs, _, _, _, _, _, _, hGas, _⟩ := applyBody_eq_ok hApply
-  rw [← blobGasUsed_of_outputChecks h hChecks, hGas]
-  have := applyTransactions_blob_le hTxs
+  obtain ⟨run, rfl⟩ := applyBody_steps hApply
+  -- The blob gas of the header is that of the output, whose gas counts are its transactions'.
+  rw [← blobGasUsed_of_outputChecks h hChecks]
+  have := applyTransactions_blob_le run.txsOk
   simpa [Transactions.maxBlobGasPerBlock, h, blockEnvironment] using this
 
 /-- A block that passes its transition on the chain after its parent passes the header check.
