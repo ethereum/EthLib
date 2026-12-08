@@ -13,7 +13,7 @@ Not yet released.
   `frameTransactionHash_binding` (new) shows that two frame transactions with one hash are equal, or that Keccak-256 collides at one of the four calls of the hash.
   These calls are the outer call, the signature hash, the witness hash and the digest of one proof.
   Each collision is on two distinct inputs of that call, one from each transaction.
-  `FrameHashCollision` (new) names the four collisions, `frameTransactionHash_eq_or_collision` (new) states the result with it, and `not_frameHashCollision_self` (new) shows that no transaction collides with itself.
+  `FrameHashCollision` (new) names these collisions, and `not_frameHashCollision_self` (new) shows that no transaction collides with itself.
   No rule of validity is needed, since the witness hash binds the proofs that the signature hash elides.
 
 - In Lean, from Gloas, under the flagged guard, the margin of the weak subjectivity period reads the flagged loss budget in place of the losses of the events (for [#1451](https://github.com/ethereum/EthLib/issues/1451)).
