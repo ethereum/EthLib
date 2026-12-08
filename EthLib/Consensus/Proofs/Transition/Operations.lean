@@ -708,6 +708,23 @@ theorem AttestationAltairRun.result_writes {attestation : Attestation preset for
   · have kept : run.result = run.raised := run.weighedBefore (Nat.lt_of_not_le gloas)
     rw [kept]
 
+/-- The last step of a run gives its result: the weighing from Gloas, a plain return before. -/
+theorem AttestationAltairRun.weigh_ok {attestation : Attestation preset fork}
+    {altair : .altair ≤ fork}
+    (run : AttestationAltairRun config checks state attestation altair parentSlot) :
+    (if gloas : .glamsterdam ≤ fork then
+      recordPaymentWeight run.raised gloas attestation.data
+        (attestation.data.target.epoch == getCurrentEpoch state)
+        (if attestation.data.target.epoch == getCurrentEpoch state then
+          state.currentEpochParticipation altair
+        else state.previousEpochParticipation altair) run.updated run.attesters
+    else pure run.raised) = .ok run.result := by
+  split
+  · exact run.weighedOk _
+  · rename_i gloas
+    rw [AttestationAltairRun.result, run.weighedBefore (Nat.lt_of_not_le gloas)]
+    rfl
+
 /-- From Altair, a successful attestation gives a run whose result is the state it returns.
 
 The weight of the payment runs from Gloas. -/
@@ -747,19 +764,6 @@ theorem processAttestationAltair_eq_result {attestation : Attestation preset for
   -- The earliest slot of inclusion is at most the slot of the state, so it fits in 64 bits.
   have fits : attestation.data.slot.toNat + preset.MIN_ATTESTATION_INCLUSION_DELAY.toNat <
       2 ^ 64 := Nat.lt_of_le_of_lt run.delayOk state.slot.toNat_lt
-  -- Before Gloas the last step returns the state after the proposer reward, which the run names.
-  have weighed : (if gloas : .glamsterdam ≤ fork then
-      recordPaymentWeight run.raised gloas attestation.data
-        (attestation.data.target.epoch == getCurrentEpoch state)
-        (if attestation.data.target.epoch == getCurrentEpoch state then
-          state.currentEpochParticipation altair
-        else state.previousEpochParticipation altair) run.updated run.attesters
-    else pure run.raised) = .ok run.weighed := by
-    split
-    · exact run.weighedOk _
-    · rename_i gloas
-      rw [run.weighedBefore (Nat.lt_of_not_le gloas)]
-      rfl
   unfold processAttestationAltair
   simp only [bind_ok_iff, ensure_ok_iff, liftAccessor_ok, liftArith, mapError_ok_iff,
     addChecked_ok_iff, getBeaconProposerIndex_setEpochParticipation, Prod.exists]
@@ -767,7 +771,7 @@ theorem processAttestationAltair_eq_result {attestation : Attestation preset for
     run.deadlineOk, (), run.committeesOk, run.earned, run.earnedOk, run.indexed, run.indexedOk,
     true, run.validOk, (), rfl, run.total, run.totalOk, run.attesters, run.attestersOk,
     run.updated, run.numerator, run.foldedOk, run.proposer, run.proposerOk, run.raised,
-    run.raisedOk, weighed⟩
+    run.raisedOk, run.weigh_ok⟩
   exact UInt64.le_iff_toNat_le.mpr (by rw [toNat_add_of_lt fits]; exact run.delayOk)
 
 /-- From Altair, an attestation passes exactly when its checks pass and each step succeeds.
@@ -828,7 +832,7 @@ theorem processAttestationAltair_eq_ok_iff {attestation : Attestation preset for
       run.earned, run.indexed, run.total, run.attesters, run.updated, run.numerator,
       run.proposer, run.raised, run.earnedOk, run.indexedOk, run.validOk, run.totalOk,
       run.attestersOk, run.foldedOk, run.proposerOk, run.raisedOk, ?_⟩
-    -- The last step is the weight of the payment from Gloas, and a plain return before.
+    -- The last step is the weighing of the payment from Gloas, and a plain return before.
     split
     · exact run.weighedOk _
     · rename_i gloas
