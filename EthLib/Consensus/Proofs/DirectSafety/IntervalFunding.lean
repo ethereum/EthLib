@@ -226,19 +226,45 @@ def blockBalanceReplay {fork : Fork} (early : fork < .glamsterdam)
       (processSyncAggregate config checks · altair (block.body.syncAggregate altair)) pre
   else pure pre
 
-/-- From Gloas: the limits of the payload of a parent, read at its input state.
-
-Only a switch moves the balance of a validator: its balance above `MIN_ACTIVATION_BALANCE`.
-
-A switch is a consolidation request whose source is its target.
+/-- From Gloas: the replay of the payload of the parent, with one event per consolidation request.
 -/
-def parentSwitchLimits {fork : Fork} (requests : ExecutionRequests preset fork)
-    (s : BeaconState preset fork) : Except TransitionError (Nat × Nat) :=
-  pure (0, ((requests.consolidations.data.toList.filter
-    fun request => request.sourcePubkey == request.targetPubkey).map fun request =>
+def parentBalanceReplay {fork : Fork} (gloas : .glamsterdam ≤ fork)
+    (body : BeaconBlockBody preset fork) (pre : BalanceReplay preset fork) :
+    Except TransitionError (BalanceReplay preset fork) := do
+  have electra : .pectra ≤ fork := Nat.le_trans (by decide) gloas
+  let parented ← processParentExecutionPayload config checks pre.1 gloas body
+  let requests := body.parentExecutionRequests gloas
+  let parentBid := pre.1.latestExecutionPayloadBid gloas
+  let parentSlot := pre.1.latestBlockHeader.slot
+  -- An empty parent leaves the state as it is.
+  if (body.signedExecutionPayloadBid gloas).message.parentBlockHash ≠ parentBid.blockHash then
+    return (parented, pre.2)
+  -- The builder payment, the PQ preregistrations, the deposit and withdrawal requests: no record.
+  let pre ← carryBalance (fun s => do
+    let s ← settleParentPayment s gloas
+    let s ← processParentPreregistrations s requests
+    let s ← requests.deposits.data.toList.foldlM (processDepositRequest · electra ·) s
+    requests.withdrawals.data.toList.foldlM (processWithdrawalRequest config · electra ·) s) pre
+  -- Each consolidation request records the balance above the floor of its source.
+  let pre ← requests.consolidations.data.toList.foldlM (fun pre request =>
+    recordBalance .excess (fun s => pure (0,
       match findValidatorByPubkey s request.sourcePubkey with
       | none => 0
-      | some i => actualBalanceAt ⟨fork, s⟩ i.val - preset.MIN_ACTIVATION_BALANCE.toNat).sum)
+      | some i => actualBalanceAt ⟨fork, s⟩ i.val - preset.MIN_ACTIVATION_BALANCE.toNat))
+      (processConsolidationRequest config · electra request) pre) pre
+  -- Builder requests, PQ registrations, PQ voluntary exit requests and the record: no balance.
+  carryBalance (fun s => do
+    let s ← (requests.builderDeposits gloas).data.toList.foldlM
+      (processBuilderDepositRequest config checks · gloas ·) s
+    let s ← (requests.builderExits gloas).data.toList.foldlM
+      (processBuilderExitRequest config · gloas ·) s
+    let s ← processParentPqRegistrations s requests
+    let s ← processParentVoluntaryExits config s requests
+    let bits ← liftAccessor
+      (writeCircular (s.executionPayloadAvailability gloas).bits parentSlot true)
+    return { s with
+      executionPayloadAvailability := fun _ => ⟨bits⟩
+      latestBlockHash := fun _ => parentBid.blockHash }) pre
 
 /-- From Gloas: the limits of the withdrawals of a block, read at their input state.
 
@@ -254,27 +280,32 @@ def gloasWithdrawalLimits {fork : Fork} (gloas : .glamsterdam ≤ fork)
       fun w => w.amount.toNat).sum)
   else return (0, 0)
 
-/-- Gloas block replay before Heze, with limits read at the input of each recorded stage.
+/-- Block replay from Gloas, with limits read at the input of each recorded stage.
 
-The payload of the parent runs first, as one stage charged with the excess of its switches.
+The payload of the parent runs first, with one event for each of its consolidation requests.
 
 The withdrawals and the bid form one stage, whose withdrawals run only after a full parent.
 
+The vote on the deposit contract runs only before Heze.
+
 The operations follow the Gloas list.
+
+Before PQ the sync aggregate follows; a step replay never reaches the branch from PQ.
 -/
-def gloasBlockBalanceReplay {fork : Fork} (gloas : .glamsterdam ≤ fork) (early : fork < .hegota)
+def gloasBlockBalanceReplay {fork : Fork} (gloas : .glamsterdam ≤ fork)
     (engine : ExecutionEngine preset fork) (s : BeaconState preset fork)
     (block : BeaconBlock preset fork) : Except TransitionError (BalanceReplay preset fork) := do
-  -- The payload of the parent moves only the balance above the floor of each switch it requests.
-  let pre ← recordBalance .excess (parentSwitchLimits (block.body.parentExecutionRequests gloas))
-      (processParentExecutionPayload config checks · gloas block.body) (s, [])
+  -- The payload of the parent records one event for each of its consolidation requests.
+  let pre ← parentBalanceReplay (config := config) (checks := checks) gloas block.body (s, [])
   let pre ← carryBalance (processBlockHeader · block) pre
   -- The withdrawals debit at most the expected withdrawals of validators, after a full parent.
   let pre ← recordBalance .withdrawals (gloasWithdrawalLimits gloas)
       (processBlockExecution config checks engine · block.body (Nat.le_trans (by decide) gloas))
       pre
   let pre ← carryBalance (processRandao config checks · block.body) pre
-  let pre ← carryBalance (processEth1Data early · block.body) pre
+  -- The vote on the deposit contract runs only before Heze, which drops it.
+  let pre ← (if early : fork < .hegota then carryBalance (processEth1Data early · block.body) pre
+    else pure pre)
   let pre ← block.body.proposerSlashings.data.toList.foldlM (fun pre sl =>
     recordBalance .slashings (slashingLimits [sl.signedHeader1.message.proposerIndex])
       (processProposerSlashing config checks · sl) pre) pre
@@ -290,11 +321,14 @@ def gloasBlockBalanceReplay {fork : Fork} (gloas : .glamsterdam ≤ fork) (early
   let pre ← carryBalance (processBlsToExecutionChanges config checks · block.body) pre
   let pre ← carryBalance (fun s => block.body.payloadVotes.foldlM
     (processPayloadAttestation config checks · gloas ·) s) pre
-  -- Before Heze the block holds its sync aggregate.
-  have altair : .altair ≤ fork ∧ fork < .pq :=
-    ⟨Nat.le_trans (by decide) gloas, Nat.lt_trans early (by decide)⟩
-  recordBalance .sync syncAggregateLimits
-    (processSyncAggregate config checks · altair (block.body.syncAggregate altair)) pre
+  -- Before PQ the block holds its sync aggregate.
+  --
+  -- From PQ nothing follows the operations.
+  if beforePq : fork < .pq then
+    have altair : .altair ≤ fork ∧ fork < .pq := ⟨Nat.le_trans (by decide) gloas, beforePq⟩
+    recordBalance .sync syncAggregateLimits
+      (processSyncAggregate config checks · altair (block.body.syncAggregate altair)) pre
+  else pure pre
 
 private theorem replay_fold_result {α : Type} {fork : Fork}
     (action : BeaconState preset fork → α → Except TransitionError (BeaconState preset fork))
@@ -550,6 +584,247 @@ private theorem recordBalance_result {fork : Fork} {s t : BeaconState preset for
   refine ⟨events ++ [⟨source, ⟨fork, s⟩, ⟨fork, t⟩, credit, debit⟩], ?_⟩
   simp only [recordBalance, computed, ok, bind, Except.bind, pure, Except.pure]
 
+/-- A fold of recorded stages ends at the state of the fold of their actions. -/
+private theorem record_fold_state {α : Type} {fork : Fork} (source : BalanceSource)
+    (limits : α → BeaconState preset fork → Except TransitionError (Nat × Nat))
+    (action : BeaconState preset fork → α → Except TransitionError (BeaconState preset fork))
+    (items : List α) (pre post : BalanceReplay preset fork)
+    (ok : items.foldlM (fun pre x => recordBalance source (limits x) (action · x) pre) pre =
+      .ok post) :
+    items.foldlM action pre.1 = .ok post.1 := by
+  induction items generalizing pre with
+  | nil =>
+    cases ok
+    rfl
+  | cons x xs ih =>
+    simp only [List.foldlM_cons, bind_ok_iff] at ok ⊢
+    obtain ⟨middle, first, rest⟩ := ok
+    simp only [recordBalance, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at first
+    obtain ⟨_, -, after, acted, rfl⟩ := first
+    exact ⟨after, acted, ih _ rest⟩
+
+/-- From Gloas, the replay of a parent payload ends at the state after the real step. -/
+theorem parentBalanceReplay_parent {fork : Fork} {gloas : .glamsterdam ≤ fork}
+    {body : BeaconBlockBody preset fork} {pre post : BalanceReplay preset fork}
+    (ok : parentBalanceReplay (config := config) (checks := checks) gloas body pre = .ok post) :
+    processParentExecutionPayload config checks pre.1 gloas body = .ok post.1 := by
+  unfold parentBalanceReplay at ok
+  obtain ⟨parented, parentedOk, ok⟩ := bind_ok_iff.mp ok
+  rw [parentedOk]
+  dsimp only at ok
+  split at ok
+  · cases ok
+    rfl
+  -- A full parent: the stages are the pieces of the real step.
+  rename_i full
+  obtain ⟨empty, -, -⟩ | ⟨-, settled, validatorRecords, builderRecords, deposited, withdrawn,
+    consolidated, builderDeposited, exited, validatorRegistrations, builderRegistrations,
+    requested, bits, settledOk, recordsOk, depositsOk, withdrawalsOk, consolidationsOk, buildersOk,
+    exitsOk, registrationsOk, requestedOk, bitsOk, rfl⟩ :=
+    processParentExecutionPayload_ok parentedOk
+  · exact absurd empty full
+  obtain ⟨carried, carriedOk, rest⟩ := bind_ok_iff.mp ok
+  obtain ⟨recorded, recordedOk, last⟩ := bind_ok_iff.mp rest
+  simp only [carryBalance, settledOk, recordsOk, depositsOk, withdrawalsOk, bind, Except.bind,
+    pure, Except.pure, Except.ok.injEq] at carriedOk
+  subst carriedOk
+  have folded := record_fold_state _ _ _ _ _ _ recordedOk
+  rw [consolidationsOk, Except.ok.injEq] at folded
+  simp only [carryBalance, ← folded, buildersOk, exitsOk, registrationsOk, requestedOk,
+    liftAccessor, bitsOk, Except.mapError, bind, Except.bind, pure, Except.pure,
+    Except.ok.injEq] at last
+  subst last
+  rfl
+
+/-- From Gloas, a parent payload that the step accepts has a replay from any recorded events. -/
+theorem parentBalanceReplay_result {fork : Fork} {gloas : .glamsterdam ≤ fork}
+    {body : BeaconBlockBody preset fork} {s t : BeaconState preset fork}
+    (ok : processParentExecutionPayload config checks s gloas body = .ok t)
+    (prior : List (BalanceEvent preset)) :
+    ∃ events, parentBalanceReplay (config := config) (checks := checks) gloas body (s, prior) =
+      .ok (t, events) := by
+  obtain ⟨empty, -, rfl⟩ | ⟨full, settled, validatorRecords, builderRecords, deposited, withdrawn,
+    consolidated, builderDeposited, exited, validatorRegistrations, builderRegistrations,
+    requested, bits, settledOk, recordsOk, depositsOk, withdrawalsOk, consolidationsOk, buildersOk,
+    exitsOk, registrationsOk, requestedOk, bitsOk, tEq⟩ := processParentExecutionPayload_ok ok
+  · refine ⟨prior, ?_⟩
+    simp only [parentBalanceReplay, ok, bind, Except.bind, empty, ne_eq, not_false_eq_true,
+      ↓reduceIte, pure, Except.pure]
+  -- A full parent: each consolidation request records a limit that is always computed.
+  obtain ⟨recorded, recordedOk⟩ := replay_fold_result
+    (processConsolidationRequest config · (Nat.le_trans (by decide) gloas) ·)
+    (fun pre request => recordBalance .excess (fun s => pure (0,
+      match findValidatorByPubkey s request.sourcePubkey with
+      | none => 0
+      | some i => actualBalanceAt ⟨fork, s⟩ i.val - preset.MIN_ACTIVATION_BALANCE.toNat))
+      (processConsolidationRequest config · (Nat.le_trans (by decide) gloas) request) pre)
+    (fun _ _ _ step events => recordBalance_result step ⟨_, rfl⟩ _ events)
+    _ withdrawn consolidated consolidationsOk prior
+  refine ⟨recorded, ?_⟩
+  simp only [pure, Except.pure] at recordedOk
+  simp only [parentBalanceReplay, ok, full, ne_eq, not_true_eq_false, ↓reduceIte, carryBalance,
+    settledOk, recordsOk, depositsOk, withdrawalsOk, recordedOk, buildersOk, exitsOk,
+    registrationsOk, requestedOk, liftAccessor, bitsOk, Except.mapError, tEq, bind, Except.bind,
+    pure, Except.pure]
+
+/-- From Gloas, the replay of a parent payload adds only events of the excess source. -/
+theorem parentBalanceReplay_sources {fork : Fork} {gloas : .glamsterdam ≤ fork}
+    {body : BeaconBlockBody preset fork} {pre post : BalanceReplay preset fork}
+    (ok : parentBalanceReplay (config := config) (checks := checks) gloas body pre = .ok post) :
+    ∀ event ∈ post.2, event ∈ pre.2 ∨ event.source = .excess := by
+  unfold parentBalanceReplay at ok
+  obtain ⟨parented, -, ok⟩ := bind_ok_iff.mp ok
+  dsimp only at ok
+  split at ok
+  · cases ok
+    exact fun event member => .inl member
+  -- The carries keep the events, and each request records one event of the excess source.
+  obtain ⟨carried, carriedOk, rest⟩ := bind_ok_iff.mp ok
+  obtain ⟨recorded, recordedOk, last⟩ := bind_ok_iff.mp rest
+  simp only [carryBalance, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at carriedOk last
+  obtain ⟨middle, -, rfl⟩ := carriedOk
+  obtain ⟨_, -, rfl⟩ := last
+  refine foldlM_ok_invariant (b := (middle, pre.2)) (b' := recorded)
+    (fun p : BalanceReplay preset fork => ∀ event ∈ p.2, event ∈ pre.2 ∨ event.source = .excess)
+    (fun _ request _ h step => ?_) (fun event member => .inl member) recordedOk
+  simp only [recordBalance, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at step
+  obtain ⟨_, -, _, -, rfl⟩ := step
+  intro event member
+  rcases List.mem_append.mp member with old | added
+  · exact h event old
+  · simp only [List.mem_singleton] at added
+    exact .inr (by rw [added])
+
+/-- A pass recorded under another source adds no consolidation event. -/
+private theorem record_no_consolidations {fork : Fork} {source : BalanceSource}
+    {limits : BeaconState preset fork → Except TransitionError (Nat × Nat)}
+    {action : BeaconState preset fork → Except TransitionError (BeaconState preset fork)}
+    {pre post : BalanceReplay preset fork} (other : source ≠ .consolidations)
+    (initial : ∀ e ∈ pre.2, e.source ≠ .consolidations)
+    (ok : recordBalance source limits action pre = .ok post) :
+    ∀ e ∈ post.2, e.source ≠ .consolidations := by
+  simp only [recordBalance, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at ok
+  obtain ⟨_, _, _, _, rfl⟩ := ok
+  intro e member
+  rcases List.mem_append.mp member with old | new
+  · exact initial e old
+  · obtain rfl := List.mem_singleton.mp new
+    exact other
+
+/-- A carried pass adds no event. -/
+private theorem carry_no_consolidations {fork : Fork}
+    {action : BeaconState preset fork → Except TransitionError (BeaconState preset fork)}
+    {pre post : BalanceReplay preset fork} (initial : ∀ e ∈ pre.2, e.source ≠ .consolidations)
+    (ok : carryBalance action pre = .ok post) : ∀ e ∈ post.2, e.source ≠ .consolidations := by
+  simp only [carryBalance, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at ok
+  obtain ⟨_, _, rfl⟩ := ok
+  exact initial
+
+/-- Before Gloas, the replay of a block records no consolidation event. -/
+theorem blockBalanceReplay_no_consolidations {fork : Fork} {s : BeaconState preset fork}
+    (early : fork < .glamsterdam) (engine : ExecutionEngine preset fork)
+    (block : BeaconBlock preset fork) {post : BalanceReplay preset fork}
+    (ok : blockBalanceReplay (config := config) (checks := checks)
+      early engine s block = .ok post) : ∀ e ∈ post.2, e.source ≠ .consolidations := by
+  unfold blockBalanceReplay at ok
+  obtain ⟨headed, headedOk, rest⟩ := bind_ok_iff.mp ok
+  have headedNone := carry_no_consolidations (fun _ member => by cases member) headedOk
+  by_cases bellatrix : .bellatrix ≤ fork
+  case' pos =>
+    simp only [bellatrix, ↓reduceDIte] at rest
+    obtain ⟨executed, executedOk, rest⟩ := bind_ok_iff.mp rest
+    have executedNone := record_no_consolidations (by decide) headedNone executedOk
+  case' neg =>
+    simp only [bellatrix, ↓reduceDIte, pure, Except.pure, bind_ok_iff,
+      Except.ok.injEq, exists_eq_left'] at rest
+    have executedNone := headedNone
+  all_goals
+    try simp only [bind_ok_iff] at rest
+    obtain ⟨randao, randaoOk, voted, votedOk, expected, _, _, _,
+      proposed, proposedOk, attested, attestedOk, rewarded, rewardedOk, deposited, depositOk,
+      exited, exitOk, changed, changedOk, rest⟩ := rest
+    have randaoNone := carry_no_consolidations executedNone randaoOk
+    have votedNone := carry_no_consolidations randaoNone votedOk
+    have proposedNone := foldlM_ok_invariant (fun p => ∀ e ∈ p.2, e.source ≠ .consolidations)
+      (fun _ _ _ h ok => record_no_consolidations (by decide) h ok) votedNone proposedOk
+    have attestedNone := foldlM_ok_invariant (fun p => ∀ e ∈ p.2, e.source ≠ .consolidations)
+      (fun _ _ _ h ok => record_no_consolidations (by decide) h ok) proposedNone attestedOk
+    have rewardedNone := foldlM_ok_invariant (fun p => ∀ e ∈ p.2, e.source ≠ .consolidations)
+      (fun _ _ _ h ok => record_no_consolidations (by decide) h ok) attestedNone rewardedOk
+    have depositedNone := foldlM_ok_invariant (fun p => ∀ e ∈ p.2, e.source ≠ .consolidations)
+      (fun _ _ _ h ok => record_no_consolidations (by decide) h ok) rewardedNone depositOk
+    have exitedNone := carry_no_consolidations depositedNone exitOk
+    have changedNone := carry_no_consolidations exitedNone changedOk
+    by_cases electra : .pectra ≤ fork
+    case' pos =>
+      simp only [electra, ↓reduceDIte, bind_ok_iff] at rest
+      obtain ⟨deposits, depositRequestOk, withdrawals, withdrawalOk,
+        requested, consolidations, rest⟩ := rest
+      have depositsNone := carry_no_consolidations changedNone depositRequestOk
+      have withdrawalsNone := carry_no_consolidations depositsNone withdrawalOk
+      have requestedNone := foldlM_ok_invariant
+        (fun p => ∀ e ∈ p.2, e.source ≠ .consolidations)
+        (fun _ _ _ h ok => record_no_consolidations (by decide) h ok) withdrawalsNone
+        consolidations
+    case' neg =>
+      simp only [electra, ↓reduceDIte, pure, Except.pure, bind_ok_iff,
+        Except.ok.injEq, exists_eq_left'] at rest
+      have requestedNone := changedNone
+    all_goals
+      split at rest
+      · exact record_no_consolidations (by decide) requestedNone rest
+      · cases rest; exact requestedNone
+
+/-- From Gloas, the replay of a block records no consolidation event.
+
+The payload of the parent records only events of the excess source. -/
+theorem gloasBlockBalanceReplay_no_consolidations {fork : Fork} {s : BeaconState preset fork}
+    (gloas : .glamsterdam ≤ fork) (engine : ExecutionEngine preset fork)
+    (block : BeaconBlock preset fork) {post : BalanceReplay preset fork}
+    (ok : gloasBlockBalanceReplay (config := config) (checks := checks)
+      gloas engine s block = .ok post) : ∀ e ∈ post.2, e.source ≠ .consolidations := by
+  unfold gloasBlockBalanceReplay at ok
+  obtain ⟨paid, paidOk, rest⟩ := bind_ok_iff.mp ok
+  have paidNone : ∀ e ∈ paid.2, e.source ≠ .consolidations := fun e member source => by
+    rcases parentBalanceReplay_sources paidOk e member with old | excess
+    · cases old
+    · rw [excess] at source
+      cases source
+  obtain ⟨headed, headedOk, rest⟩ := bind_ok_iff.mp rest
+  have headedNone := carry_no_consolidations paidNone headedOk
+  obtain ⟨withdrawn, withdrawnOk, rest⟩ := bind_ok_iff.mp rest
+  have withdrawnNone := record_no_consolidations (by decide) headedNone withdrawnOk
+  obtain ⟨revealed, revealedOk, rest⟩ := bind_ok_iff.mp rest
+  have revealedNone := carry_no_consolidations withdrawnNone revealedOk
+  obtain ⟨voted, votedOk, rest⟩ := bind_ok_iff.mp rest
+  -- The vote on the deposit contract, before Heze, records nothing.
+  have votedNone : ∀ e ∈ voted.2, e.source ≠ .consolidations := by
+    split at votedOk
+    · exact carry_no_consolidations revealedNone votedOk
+    · cases votedOk
+      exact revealedNone
+  obtain ⟨proposed, proposedOk, rest⟩ := bind_ok_iff.mp rest
+  have proposedNone := foldlM_ok_invariant (fun p => ∀ e ∈ p.2, e.source ≠ .consolidations)
+    (fun _ _ _ h ok => record_no_consolidations (by decide) h ok) votedNone proposedOk
+  obtain ⟨attested, attestedOk, rest⟩ := bind_ok_iff.mp rest
+  have attestedNone := foldlM_ok_invariant (fun p => ∀ e ∈ p.2, e.source ≠ .consolidations)
+    (fun _ _ _ h ok => record_no_consolidations (by decide) h ok) proposedNone attestedOk
+  obtain ⟨rewarded, rewardedOk, rest⟩ := bind_ok_iff.mp rest
+  have rewardedNone := foldlM_ok_invariant (fun p => ∀ e ∈ p.2, e.source ≠ .consolidations)
+    (fun _ _ _ h ok => record_no_consolidations (by decide) h ok) attestedNone rewardedOk
+  obtain ⟨exited, exitedOk, rest⟩ := bind_ok_iff.mp rest
+  have exitedNone := carry_no_consolidations rewardedNone exitedOk
+  obtain ⟨changed, changedOk, rest⟩ := bind_ok_iff.mp rest
+  have changedNone := carry_no_consolidations exitedNone changedOk
+  obtain ⟨present, presentOk, rest⟩ := bind_ok_iff.mp rest
+  have presentNone := carry_no_consolidations changedNone presentOk
+  -- From PQ there is no sync aggregate, so the replay ends there.
+  split at rest
+  · exact record_no_consolidations (by decide) presentNone rest
+  · simp only [pure, Except.pure, Except.ok.injEq] at rest
+    subst rest
+    exact presentNone
+
 private theorem delayedSlashingLimit_result {fork : Fork} {s t : BeaconState preset fork}
     (ok : processSlashings s = .ok t) : ∃ limit, delayedSlashingLimit s = .ok limit := by
   simp only [processSlashings, bind_ok_iff, liftAccessor_ok] at ok
@@ -652,42 +927,46 @@ theorem epochBalanceReplay_before {fork : Fork} {s t : BeaconState preset fork}
 
 The epoch is cut after the stages before the payments, which have a replay.
 
-Before Gloas the payments are the identity.
+The payments and the stages up to the update keep the registry and the balances.
 
 The stages after the effective-balance update keep the validators and the balances. -/
 theorem epochBalanceReplay_result_before {fork : Fork} (s t : BeaconState preset fork)
-    (early : fork < .glamsterdam) (ok : processEpoch config checks s = .ok t) :
+    (ok : processEpoch config checks s = .ok t) :
     ∃ middle updated events,
       epochBalanceReplay (config := config) (checks := checks) s = .ok (middle, events) ∧
       processEffectiveBalanceUpdates middle = .ok updated ∧
       updated.validators = t.validators ∧ middle.balances = t.balances ∧
       epochBeforePayments config checks s = .ok middle := by
-  have gloas : ¬ .glamsterdam ≤ fork := Nat.not_le_of_lt early
   obtain ⟨middle, paid, head, paidOk, tail⟩ := processEpoch_cut .payments ok
   rw [stagesBefore_payments] at head
   obtain ⟨events, replay⟩ := epochReplay_of_trace head (fun _ member => member) []
   obtain ⟨ready, updated, between, updatedOk, rest⟩ :=
     tail.cut_after (last := .effectiveBalances) (by decide)
   have paidEdge := EpochStage.action_cases.mp paidOk
-  simp only [EpochStage.Edge, gloas, ↓reduceDIte] at paidEdge
-  -- Before Gloas, the payments and the stages between them and the update keep the state.
-  have readyEq : ready = middle := (between.eq_of_lt_startsAt early (by decide)).trans paidEdge.symm
-  rw [readyEq] at updatedOk
+  have betweenSame := sameBalancesRegistryScores_between between
+  have validators : ready.validators = middle.validators :=
+    betweenSame.2.1.trans (paidEdge.validators_eq ⟨nofun, nofun, nofun⟩)
+  have balances : ready.balances = middle.balances :=
+    betweenSame.1.trans (paidEdge.balances_eq ⟨nofun, nofun, nofun, nofun, nofun, nofun⟩)
   have updatedEdge := EpochStage.action_cases.mp updatedOk
+  change processEffectiveBalanceUpdates ready = .ok updated at updatedEdge
+  -- The update reads only the registry and the balances, so it runs alike from the replay end.
+  have resultOk := processEffectiveBalanceUpdates_congr validators.symm balances.symm updatedEdge
   have kept := balanceDrift_late rest
-  exact ⟨middle, updated, events, EpochTrace.run_ok_iff.mpr replay, updatedEdge, kept.1.symm,
-    ((kept.2).trans (processEffectiveBalanceUpdates_balances updatedEdge)).symm,
+  exact ⟨middle, _, events, EpochTrace.run_ok_iff.mpr replay, resultOk, kept.1.symm,
+    (balances.symm.trans (processEffectiveBalanceUpdates_balances updatedEdge).symm).trans
+      kept.2.symm,
     (epochBeforePayments_eq_run config checks s).trans (EpochTrace.run_ok_iff.mpr head)⟩
 
 /-- The replay endpoint supplies the effective-update input and keeps the final balances. -/
 theorem epochBalanceReplay_result {fork : Fork} (s t : BeaconState preset fork)
-    (early : fork < .glamsterdam) (ok : processEpoch config checks s = .ok t) :
+    (ok : processEpoch config checks s = .ok t) :
     ∃ middle updated events,
       epochBalanceReplay (config := config) (checks := checks) s = .ok (middle, events) ∧
       processEffectiveBalanceUpdates middle = .ok updated ∧
       updated.validators = t.validators ∧ middle.balances = t.balances := by
   obtain ⟨middle, updated, events, replay, update, validators, balances, _⟩ :=
-    epochBalanceReplay_result_before s t early ok
+    epochBalanceReplay_result_before s t ok
   exact ⟨middle, updated, events, replay, update, validators, balances⟩
 
 private theorem slashingLimits_result {fork : Fork} (s : BeaconState preset fork)
@@ -954,6 +1233,9 @@ decreasing_by
   have bounded : next.val.fork.ctorIdx ≤ Fork.last.ctorIdx := by cases next.val.fork <;> decide
   omega
 
+/-- The balance events of one step.
+
+No replay is specified from PQ: a block at PQ, or a slot that reaches PQ, fails. -/
 def _root_.EthLib.Consensus.Step.balanceEvents {x y : ForkedBeaconState preset}
     (step : Step config checks x y) :
     Except TransitionError (List (BalanceEvent preset)) :=
@@ -962,19 +1244,23 @@ def _root_.EthLib.Consensus.Step.balanceEvents {x y : ForkedBeaconState preset}
     if early : x.fork < .glamsterdam then
       return (← blockBalanceReplay (config := config) (checks := checks)
         early engine x.state signed.message).2
-    else if fork : .glamsterdam ≤ x.fork ∧ x.fork < .hegota then
+    else if _beforePq : x.fork < .pq then
       return (← gloasBlockBalanceReplay (config := config) (checks := checks)
-        fork.1 fork.2 engine x.state signed.message).2
+        (Nat.le_of_not_lt early) engine x.state signed.message).2
+    -- From PQ the replay of a block is not specified.
     else throw (.accessor (.forkNotYetSpecified x.fork))
-  | .slot _ => do
-    let cached ← processSlot x.state
-    let next ← liftAccessor (liftArith (Uint64.addChecked x.state.slot 1))
-    let events ← if next % preset.SLOTS_PER_EPOCH = 0 then do
-        pure (← epochBalanceReplay (config := config) (checks := checks) cached).2
-      else pure []
-    let advanced ← advanceSlot config checks x.state
-    return events ++
-      (← upgradeBalanceReplay (config := config) (checks := checks) ⟨x.fork, advanced⟩)
+  | .slot _ =>
+    if _beforePq : y.fork < .pq then do
+      let cached ← processSlot x.state
+      let next ← liftAccessor (liftArith (Uint64.addChecked x.state.slot 1))
+      let events ← if next % preset.SLOTS_PER_EPOCH = 0 then do
+          pure (← epochBalanceReplay (config := config) (checks := checks) cached).2
+        else pure []
+      let advanced ← advanceSlot config checks x.state
+      return events ++
+        (← upgradeBalanceReplay (config := config) (checks := checks) ⟨x.fork, advanced⟩)
+    -- A slot that reaches PQ has no replay either.
+    else throw (.accessor (.forkNotYetSpecified y.fork))
 
 /-- Before Gloas, the events of a block step are those of the replay of its block.
 
@@ -995,39 +1281,34 @@ theorem _root_.EthLib.Consensus.Step.balanceEvents_block {fork : Fork}
   subst replayed
   exact blockReplay
 
-/-- From Gloas to before Heze, a block that the transition accepts replays to the state after it.
--/
+/-- From Gloas and before PQ, a block that the transition accepts replays to the state after it. -/
 theorem gloasBlockBalanceReplay_result {fork : Fork} (s t : BeaconState preset fork)
-    (gloas : .glamsterdam ≤ fork) (early : fork < .hegota) (engine : ExecutionEngine preset fork)
+    (gloas : .glamsterdam ≤ fork) (beforePq : fork < .pq) (engine : ExecutionEngine preset fork)
     (block : BeaconBlock preset fork)
     (ok : processBlock config checks engine s block = .ok t) :
     ∃ events, gloasBlockBalanceReplay (config := config) (checks := checks)
-      gloas early engine s block = .ok (t, events) := by
+      gloas engine s block = .ok (t, events) := by
   have bellatrix : .bellatrix ≤ fork := Nat.le_trans (by decide) gloas
-  -- Before Heze the block holds its sync aggregate.
-  have altair : .altair ≤ fork ∧ fork < .pq :=
-    ⟨Nat.le_trans (by decide) gloas, Nat.lt_trans early (by decide)⟩
+  -- Before PQ the block holds its sync aggregate.
+  have altair : .altair ≤ fork ∧ fork < .pq := ⟨Nat.le_trans (by decide) gloas, beforePq⟩
   obtain ⟨_, operated, started, operationsOk, _, syncOk⟩ := processBlock_operationsInput ok
   obtain ⟨run, rfl⟩ := started.exists_run
-  -- From Gloas to before Heze, each step before the operations runs.
+  -- From Gloas, each step before the operations runs, except the vote from Heze.
   have paidOk := run.parentedOk gloas
   have headerOk := run.headedOk
   have executionOk := run.executedOk bellatrix
   have randaoOk := run.revealedOk
-  have eth1Ok := run.votedOk early
   rw [dite_eq_left altair] at syncOk
   -- Before PQ the operations check no proof.
-  have notPq : ¬.pq ≤ fork := Nat.not_le.mpr altair.2
-  simp only [processOperations, gloas, ↓reduceDIte, processOperationsGloas, early, notPq,
+  have notPq : ¬.pq ≤ fork := Nat.not_le.mpr beforePq
+  simp only [processOperations, gloas, ↓reduceDIte, processOperationsGloas, notPq,
     bind_ok_iff, ← Array.foldlM_toList] at operationsOk
   obtain ⟨_, -, _, -, _, -, _, -, _, -, _, -, _, -, proposed, proposedOk, attestedSlashes,
     attestedSlashesOk, attested, attestedOk, exited, exitedOk, changed, changedOk,
     payloadOk⟩ := operationsOk
-  -- The payload of the parent records a limit that is always computed.
-  obtain ⟨paidEvents, paidReplay⟩ := recordBalance_result
-    (limits := parentSwitchLimits (block.body.parentExecutionRequests gloas))
-    (action := (processParentExecutionPayload config checks · gloas block.body))
-    paidOk ⟨_, rfl⟩ .excess []
+  -- The payload of the parent records a limit for each consolidation request it carries.
+  obtain ⟨paidEvents, paidReplay⟩ := parentBalanceReplay_result (config := config)
+    (checks := checks) paidOk []
   have headerReplay := carryBalance_result (action := (processBlockHeader · block)) headerOk
     paidEvents
   -- The withdrawals read the expected withdrawals only after a full parent.
@@ -1037,8 +1318,18 @@ theorem gloasBlockBalanceReplay_result {fork : Fork} (s t : BeaconState preset f
     executionOk (gloasWithdrawalLimits_result gloas executionOk) .withdrawals paidEvents
   have randaoReplay := carryBalance_result
     (action := (processRandao config checks · block.body)) randaoOk executionEvents
-  have eth1Replay := carryBalance_result (action := (processEth1Data early · block.body))
-    eth1Ok executionEvents
+  -- The vote runs only before Heze.
+  --
+  -- From Heze the state after the RANDAO reveal carries over.
+  have eth1Replay : (if early : fork < .hegota then
+      carryBalance (processEth1Data early · block.body) (run.revealed, executionEvents)
+      else pure (run.revealed, executionEvents)) =
+        (Except.ok (run.result, executionEvents) : Except TransitionError _) := by
+    split
+    · exact carryBalance_result (run.votedOk _) executionEvents
+    · rename_i heze
+      rw [show run.result = run.revealed from run.votedSkipped (Nat.le_of_not_lt heze)]
+      rfl
   obtain ⟨proposedEvents, proposedReplay⟩ := replay_fold_result
     (processProposerSlashing config checks)
     (fun pre sl => recordBalance .slashings
@@ -1081,31 +1372,68 @@ theorem gloasBlockBalanceReplay_result {fork : Fork} (s t : BeaconState preset f
   simp only [bind, Except.bind] at executionReplay attestedReplay
   simp only [gloasBlockBalanceReplay, paidReplay, headerReplay, executionReplay, randaoReplay,
     eth1Replay, proposedReplay, slashedReplay, attestedReplay, exitReplay, changeReplay,
-    payloadReplay, synced, bind, Except.bind]
+    payloadReplay, beforePq, ↓reduceDIte, synced, bind, Except.bind]
 
-/-- From Gloas to before Heze, the events of a block step are those of the Gloas replay.
+/-- A block step with a replay is before PQ, where the replay of a block is not specified. -/
+theorem _root_.EthLib.Consensus.Step.block_balanceEvents_beforePq {fork : Fork}
+    {s t : BeaconState preset fork} {engine : ExecutionEngine preset fork}
+    {signed : SignedBeaconBlock preset fork} {due : upgradeDue config ⟨fork, s⟩ = false}
+    {ok : applySignedBlock config checks engine s signed true = .ok t}
+    {events : List (BalanceEvent preset)}
+    (replayed : (Step.block engine signed due ok).balanceEvents = .ok events) : fork < .pq := by
+  by_contra late
+  have notEarly : ¬ fork < .glamsterdam := fun early => late (Nat.lt_trans early (by decide))
+  simp [Step.balanceEvents, notEarly, late, throw, throwThe, MonadExceptOf.throw] at replayed
+
+/-- A step with a replay ends before PQ, where no replay is specified. -/
+theorem _root_.EthLib.Consensus.Step.balanceEvents_beforePq {x y : ForkedBeaconState preset}
+    {step : Step config checks x y} {events : List (BalanceEvent preset)}
+    (replayed : step.balanceEvents = .ok events) : y.fork < .pq := by
+  cases step with
+  | block engine signed due ok => exact Step.block_balanceEvents_beforePq replayed
+  | slot ok =>
+    by_contra late
+    simp [Step.balanceEvents, late, throw, throwThe, MonadExceptOf.throw] at replayed
+
+/-- From Gloas, the events of a block step are those of the Gloas replay.
 
 That replay ends at the state after the block. -/
 theorem _root_.EthLib.Consensus.Step.balanceEvents_block_gloas {fork : Fork}
     {s t : BeaconState preset fork} {engine : ExecutionEngine preset fork}
     {signed : SignedBeaconBlock preset fork} {due : upgradeDue config ⟨fork, s⟩ = false}
     {ok : applySignedBlock config checks engine s signed true = .ok t}
-    (gloas : .glamsterdam ≤ fork) (early : fork < .hegota) {events : List (BalanceEvent preset)}
+    (gloas : .glamsterdam ≤ fork) {events : List (BalanceEvent preset)}
     (replayed : (Step.block engine signed due ok).balanceEvents = .ok events) :
-    gloasBlockBalanceReplay (config := config) (checks := checks) gloas early engine s
+    gloasBlockBalanceReplay (config := config) (checks := checks) gloas engine s
       signed.message = .ok (t, events) := by
-  obtain ⟨run, rfl⟩ := applySignedBlock_steps ok
-  obtain ⟨blockEvents, blockReplay⟩ := gloasBlockBalanceReplay_result _ _ gloas early engine
-    signed.message run.processedOk
   have notEarly : ¬ fork < .glamsterdam := Nat.not_lt_of_le gloas
-  simp only [Step.balanceEvents, notEarly, gloas, early, and_self, ↓reduceDIte, blockReplay,
+  have beforePq := Step.block_balanceEvents_beforePq replayed
+  obtain ⟨run, rfl⟩ := applySignedBlock_steps ok
+  obtain ⟨blockEvents, blockReplay⟩ := gloasBlockBalanceReplay_result _ _ gloas beforePq engine
+    signed.message run.processedOk
+  simp only [Step.balanceEvents, notEarly, beforePq, ↓reduceDIte, blockReplay,
     bind, Except.bind, pure, Except.pure, Except.ok.injEq] at replayed
   subst replayed
   exact blockReplay
 
+/-- At every fork, a block step records no consolidation event. -/
+theorem _root_.EthLib.Consensus.Step.block_balanceEvents_no_consolidations {fork : Fork}
+    {s t : BeaconState preset fork} {engine : ExecutionEngine preset fork}
+    {signed : SignedBeaconBlock preset fork} {due : upgradeDue config ⟨fork, s⟩ = false}
+    {ok : applySignedBlock config checks engine s signed true = .ok t}
+    {events : List (BalanceEvent preset)}
+    (replayed : (Step.block engine signed due ok).balanceEvents = .ok events) :
+    ∀ e ∈ events, e.source ≠ .consolidations := by
+  by_cases early : fork < .glamsterdam
+  · exact blockBalanceReplay_no_consolidations early engine signed.message
+      (Step.balanceEvents_block early replayed)
+  · exact gloasBlockBalanceReplay_no_consolidations (Nat.le_of_not_lt early) engine
+      signed.message (Step.balanceEvents_block_gloas (Nat.le_of_not_lt early) replayed)
+
 /-- An epoch-boundary slot records its epoch passes and the subsequent fork-upgrade passes. -/
 theorem _root_.EthLib.Consensus.Step.balanceEvents_epoch_slot
     {x y : ForkedBeaconState preset} (ok : advanceSlotAcross config checks x = .ok y)
+    (beforePq : y.fork < .pq)
     {cached middle advanced : BeaconState preset x.fork} {next : Slot}
     {events crossings : List (BalanceEvent preset)}
     (cachedOk : processSlot x.state = .ok cached)
@@ -1118,7 +1446,7 @@ theorem _root_.EthLib.Consensus.Step.balanceEvents_epoch_slot
     (crossed : upgradeBalanceReplay (config := config) (checks := checks)
       ⟨x.fork, advanced⟩ = .ok crossings) :
     (Step.slot ok).balanceEvents = .ok (events ++ crossings) := by
-  simp [Step.balanceEvents, cachedOk, nextOk, last, replayed, advancedOk, crossed,
+  simp [Step.balanceEvents, beforePq, cachedOk, nextOk, last, replayed, advancedOk, crossed,
     pure, Except.pure, bind, Except.bind]
 
 /-- The balance events of the run, for each step that starts at an epoch of at most `high + 1`. -/
@@ -1151,6 +1479,68 @@ theorem _root_.EthLib.Consensus.Run.balanceEvents_prefix {x m y : ForkedBeaconSt
       exact initial.trans (List.prefix_append _ _)
     · cases remaining
       exact initial
+
+/-- A run that ends by the horizon and has a replay ends before PQ, if it starts before PQ.
+
+Each of its steps then starts by the horizon, so each has a replay. -/
+theorem _root_.EthLib.Consensus.Run.balanceEvents_beforePq {x y : ForkedBeaconState preset}
+    (run : Run config checks x y) (start : x.fork < .pq) {high : Nat}
+    (endEpoch : (getCurrentEpoch y.state).toNat ≤ high + 1)
+    {events : List (BalanceEvent preset)} (ok : run.balanceEvents high = .ok events) :
+    y.fork < .pq := by
+  cases run with
+  | nil => exact start
+  | @snoc middle _ pre step =>
+    simp only [Run.balanceEvents, bind_ok_iff] at ok
+    obtain ⟨_, _, rest⟩ := ok
+    have counted : (getCurrentEpoch middle.state).toNat ≤ high + 1 :=
+      (UInt64.le_iff_toNat_le.mp step.chainStep.currentEpoch_le).trans endEpoch
+    simp only [counted, ↓reduceIte, bind_ok_iff] at rest
+    obtain ⟨added, addedOk, _⟩ := rest
+    exact Step.balanceEvents_beforePq addedOk
+
+/-- A run that ends by the horizon and has a replay ends before PQ, or records no event.
+
+A run with a step replays its last step, and no replay is specified from PQ. -/
+theorem _root_.EthLib.Consensus.Run.balanceEvents_beforePq_or_nil
+    {x y : ForkedBeaconState preset} (run : Run config checks x y) {high : Nat}
+    (endEpoch : (getCurrentEpoch y.state).toNat ≤ high + 1)
+    {events : List (BalanceEvent preset)} (ok : run.balanceEvents high = .ok events) :
+    y.fork < .pq ∨ events = [] := by
+  cases run with
+  | nil =>
+    simp only [Run.balanceEvents, pure, Except.pure, Except.ok.injEq] at ok
+    exact .inr ok.symm
+  | @snoc middle _ pre step =>
+    simp only [Run.balanceEvents, bind_ok_iff] at ok
+    obtain ⟨_, _, rest⟩ := ok
+    have counted : (getCurrentEpoch middle.state).toNat ≤ high + 1 :=
+      (UInt64.le_iff_toNat_le.mp step.chainStep.currentEpoch_le).trans endEpoch
+    simp only [counted, ↓reduceIte, bind_ok_iff] at rest
+    obtain ⟨added, addedOk, _⟩ := rest
+    exact .inl (Step.balanceEvents_beforePq addedOk)
+
+/-- Each step of a run that ends by the horizon and has a replay ends before PQ.
+
+Each such step starts by the horizon, so it has a replay, and no replay is specified from PQ. -/
+theorem _root_.EthLib.Consensus.Run.Contains.balanceEvents_beforePq
+    {x y u v : ForkedBeaconState preset} {run : Run config checks x y}
+    {step : Step config checks u v} (member : run.Contains step) {high : Nat}
+    (endEpoch : (getCurrentEpoch y.state).toNat ≤ high + 1)
+    {events : List (BalanceEvent preset)} (ok : run.balanceEvents high = .ok events) :
+    v.fork < .pq := by
+  induction member generalizing events with
+  | last pre step =>
+    simp only [Run.balanceEvents, bind_ok_iff] at ok
+    obtain ⟨_, _, rest⟩ := ok
+    have counted := (UInt64.le_iff_toNat_le.mp step.chainStep.currentEpoch_le).trans endEpoch
+    simp only [counted, ↓reduceIte, bind_ok_iff] at rest
+    obtain ⟨added, addedOk, _⟩ := rest
+    exact Step.balanceEvents_beforePq addedOk
+  | earlier member next ih =>
+    simp only [Run.balanceEvents, bind_ok_iff] at ok
+    obtain ⟨_, priorOk, _⟩ := ok
+    exact ih ((UInt64.le_iff_toNat_le.mp next.chainStep.currentEpoch_le).trans endEpoch) priorOk
 
 /-- A property of a replay that each recorded reward and each recorded penalty keep.
 
@@ -1766,177 +2156,6 @@ theorem coverage_withdrawal_request {fork : Fork} {s t : BeaconState preset fork
   · exact (initiateValidatorExit_balances_eq_and_pendingConsolidations_eq exited).1
   · exact (requestPartialWithdrawal_kept withdrawn).2.1
 
-/-- With the same keys, a key names the same position. -/
-private theorem findValidatorByPubkey_val_of_keys {fork : Fork} {s u : BeaconState preset fork}
-    (keys : validatorKeys u = validatorKeys s) (key : Cryptography.Bls.BLSPubkey) :
-    (findValidatorByPubkey u key).map Fin.val = (findValidatorByPubkey s key).map Fin.val := by
-  have found (t : BeaconState preset fork) : (findValidatorByPubkey t key).map Fin.val =
-      (validatorKeys t).findIdx? (· == key) := by
-    simp only [findValidatorByPubkey, Array.findFinIdx?_eq_pmap_findIdx?, Option.map_pmap,
-      validatorKeys, List.findIdx?_map]
-    obtain ⟨data⟩ := t.validators.data
-    simp
-    rfl
-  rw [found, found, keys]
-
-/-- With the same keys and no higher balance, a switch frees no more balance above the floor. -/
-private theorem switchExcess_le {fork : Fork} {s u : BeaconState preset fork}
-    (keys : validatorKeys u = validatorKeys s)
-    (down : ∀ i, actualBalanceAt ⟨fork, u⟩ i ≤ actualBalanceAt ⟨fork, s⟩ i)
-    (key : Cryptography.Bls.BLSPubkey) :
-    (match findValidatorByPubkey u key with
-      | none => 0
-      | some i => actualBalanceAt ⟨fork, u⟩ i.val - preset.MIN_ACTIVATION_BALANCE.toNat) ≤
-    (match findValidatorByPubkey s key with
-      | none => 0
-      | some i => actualBalanceAt ⟨fork, s⟩ i.val - preset.MIN_ACTIVATION_BALANCE.toNat) := by
-  have same := findValidatorByPubkey_val_of_keys keys key
-  cases hu : findValidatorByPubkey u key <;> cases hs : findValidatorByPubkey s key <;>
-    simp only [hu, hs, Option.map_none, Option.map_some, reduceCtorEq, Option.some.injEq] at same
-  · exact Nat.le_refl 0
-  · dsimp only
-    rw [same]
-    exact Nat.sub_le_sub_right (down _) _
-
-/-- A step that credits nothing raises no balance. -/
-private theorem balance_le_of_credits {fork : Fork} {s t : BeaconState preset fork}
-    (zero : balanceCredits s t = 0) (i : Nat) :
-    actualBalanceAt ⟨fork, t⟩ i ≤ actualBalanceAt ⟨fork, s⟩ i := by
-  by_cases inside : i < t.balances.data.size
-  · have term := Finset.sum_eq_zero_iff.mp zero i (Finset.mem_range.mpr inside)
-    omega
-  · simp [actualBalanceAt, Array.getElem?_eq_none (Nat.le_of_not_lt inside)]
-
-/-- Consolidation requests credit nothing.
-
-They debit at most, for each switch, the balance above the floor that a reference state reads. -/
-private theorem switch_fold_bounds {fork : Fork} {s : BeaconState preset fork}
-    (electra : .pectra ≤ fork) (requests : List ConsolidationRequest)
-    {u v : BeaconState preset fork}
-    (ok : requests.foldlM (processConsolidationRequest config · electra ·) u = .ok v)
-    (keys : validatorKeys u = validatorKeys s)
-    (down : ∀ i, actualBalanceAt ⟨fork, u⟩ i ≤ actualBalanceAt ⟨fork, s⟩ i) :
-    balanceCredits u v = 0 ∧
-      balanceDebits u v ≤ ((requests.filter fun request =>
-        request.sourcePubkey == request.targetPubkey).map fun request =>
-          match findValidatorByPubkey s request.sourcePubkey with
-          | none => 0
-          | some i => actualBalanceAt ⟨fork, s⟩ i.val - preset.MIN_ACTIVATION_BALANCE.toNat).sum ∧
-      v.balances.data.size = u.balances.data.size := by
-  induction requests generalizing u with
-  | nil =>
-    cases ok
-    simp [balanceCredits, balanceDebits]
-  | cons request rest ih =>
-    simp only [List.foldlM_cons, bind_ok_iff] at ok
-    obtain ⟨w, first, last⟩ := ok
-    have sizes := sameSizes_processConsolidationRequest first
-    have bounds := consolidation_request_bounds electra request first
-    have zero : balanceCredits u w = 0 := Nat.le_zero.mp bounds.1
-    have wKeys : validatorKeys w = validatorKeys u :=
-      validatorKeys_eq_of_prefix_size (frame_processConsolidationRequest first).pubkeysPrefix
-        sizes.1
-    have wDown (i : Nat) : actualBalanceAt ⟨fork, w⟩ i ≤ actualBalanceAt ⟨fork, s⟩ i :=
-      (balance_le_of_credits zero i).trans (down i)
-    obtain ⟨restZero, restDebits, restSize⟩ := ih last (wKeys.trans keys) wDown
-    have credits := credits_triangle u w v restSize
-    have debits := debits_triangle u w v sizes.2.symm
-    refine ⟨by omega, ?_, restSize.trans sizes.2⟩
-    rw [List.filter_cons]
-    by_cases same : request.sourcePubkey = request.targetPubkey
-    · have excess := switchExcess_le keys down request.sourcePubkey
-      simp only [same, beq_self_eq_true, ↓reduceIte, List.map_cons, List.sum_cons]
-      rw [same] at excess bounds
-      omega
-    · -- A request that is not a switch keeps the balances.
-      have kept : w.balances = u.balances := by
-        rcases eq_or_queueConsolidation_of_processConsolidationRequest same first with
-          rfl | ⟨_, _, _, _, _, queued⟩
-        · rfl
-        · exact queueConsolidation_balances queued
-      have none : balanceDebits u w = 0 := by
-        simp [balanceDebits, actualBalanceAt, kept]
-      simp only [beq_iff_eq, same, ↓reduceIte]
-      omega
-
-/-- From Gloas, the payload of a parent credits nothing and debits at most its switch limit. -/
-private theorem parent_switch_bounds {fork : Fork} {s t : BeaconState preset fork}
-    {gloas : .glamsterdam ≤ fork} {body : BeaconBlockBody preset fork}
-    (ok : processParentExecutionPayload config checks s gloas body = .ok t) :
-    ∃ debit, parentSwitchLimits (body.parentExecutionRequests gloas) s = .ok (0, debit) ∧
-      balanceCredits s t ≤ 0 ∧ balanceDebits s t ≤ debit := by
-  have electra : .pectra ≤ fork := Nat.le_trans (by decide) gloas
-  refine ⟨_, rfl, ?_⟩
-  rcases processParentExecutionPayload_ok ok with ⟨-, -, rfl⟩ |
-    ⟨-, settled, validatorRecords, builderRecords, deposited, withdrawn, consolidated,
-      builderDeposited, exited, validatorRegistrations, builderRegistrations, requested, bits,
-      settledOk, -, depositsOk, withdrawalsOk, consolidationsOk, buildersOk, exitsOk, -,
-      requestedOk, -, rfl⟩
-  · simp [balanceCredits, balanceDebits]
-  -- Before the consolidations, the payload keeps the balances and the keys.
-  let Kept (a b : BeaconState preset fork) : Prop :=
-    b.balances = a.balances ∧ validatorKeys b = validatorKeys a
-  have refl (a : BeaconState preset fork) : Kept a a := ⟨rfl, rfl⟩
-  have trans {a b c : BeaconState preset fork} (one : Kept a b) (two : Kept b c) : Kept a c :=
-    ⟨two.1.trans one.1, two.2.trans one.2⟩
-  have settledKept : Kept s settled := by
-    have same := settleParentPayment_eq settledOk
-    refine ⟨congrArg (·.balances) same, ?_⟩
-    unfold validatorKeys
-    rw [same]
-  -- The preregistrations change only their records.
-  have recordsKept : Kept settled { settled with
-      validatorPreregistrations := validatorRecords
-      builderPreregistrations := builderRecords } := ⟨rfl, rfl⟩
-  have depositedKept : Kept { settled with
-      validatorPreregistrations := validatorRecords
-      builderPreregistrations := builderRecords } deposited := foldlM_ok_rel Kept refl trans
-    (fun _ _ _ ok => ⟨(processDepositRequest_ok ok).2.2.1, by
-      simp only [validatorKeys, (processDepositRequest_ok ok).2.1]⟩) depositsOk
-  have withdrawnKept : Kept deposited withdrawn := foldlM_ok_rel Kept refl trans
-    (fun _ _ _ ok => ⟨coverage_withdrawal_request ok,
-      validatorKeys_eq_of_prefix_size (frame_processWithdrawalRequest ok).pubkeysPrefix
-        (sameSizes_processWithdrawalRequest ok).1⟩) withdrawalsOk
-  have before := trans settledKept (trans recordsKept (trans depositedKept withdrawnKept))
-  obtain ⟨zero, debits, -⟩ := switch_fold_bounds electra _ consolidationsOk before.2
-    (fun i => by simp [actualBalanceAt, before.1])
-  -- After the consolidations, the payload keeps the balances.
-  let Same (a b : BeaconState preset fork) : Prop := b.balances = a.balances
-  have builders : builderDeposited.balances = consolidated.balances :=
-    foldlM_ok_rel Same (fun _ => rfl) (fun one two => two.trans one)
-      (fun _ _ _ ok => by obtain ⟨_, _, rfl⟩ := processBuilderDepositRequest_builders ok; rfl)
-      buildersOk
-  have exitsKept : exited.balances = builderDeposited.balances :=
-    foldlM_ok_rel Same (fun _ => rfl) (fun one two => two.trans one)
-      (fun _ _ _ ok => by obtain ⟨_, _, rfl⟩ := processBuilderExitRequest_builders ok; rfl)
-      exitsOk
-  -- A voluntary exit request keeps the balances.
-  have requestedKept : requested.balances = exited.balances :=
-    processParentVoluntaryExits_rel (state := { exited with
-      validatorPqRegistrations := validatorRegistrations
-      builderPqRegistrations := builderRegistrations }) Same (fun _ => rfl)
-      (fun one two => two.trans one)
-      (fun ok => by
-        rcases voluntaryExitRequest_cases ok with rfl | ⟨_, _, _, exitOk⟩
-        · rfl
-        · exact (initiateValidatorExit_balances_eq_and_pendingConsolidations_eq exitOk).1)
-      requestedOk
-  have after : requested.balances = consolidated.balances :=
-    requestedKept.trans (exitsKept.trans builders)
-  constructor
-  · have same : balanceCredits s { requested with
-        executionPayloadAvailability := fun _ => ⟨bits⟩
-        latestBlockHash := fun _ => (s.latestExecutionPayloadBid gloas).blockHash } =
-        balanceCredits withdrawn consolidated := by
-      simp only [balanceCredits, actualBalanceAt, after, before.1]
-    omega
-  · have same : balanceDebits s { requested with
-        executionPayloadAvailability := fun _ => ⟨bits⟩
-        latestBlockHash := fun _ => (s.latestExecutionPayloadBid gloas).blockHash } =
-        balanceDebits withdrawn consolidated := by
-      simp only [balanceDebits, actualBalanceAt, after, before.1]
-    omega
-
 /-- From Gloas, the withdrawals and the bid credit nothing and debit at most their limit. -/
 private theorem gloas_execution_bounds {fork : Fork} {s t : BeaconState preset fork}
     (gloas : .glamsterdam ≤ fork) {engine : ExecutionEngine preset fork}
@@ -1997,6 +2216,40 @@ private theorem recordBalance_matched {fork : Fork} (source : BalanceSource)
   simp only [List.mem_singleton] at member
   subst event
   exact bound pre.1 after credit debit initial.1 limitOk actionOk
+
+/-- From Gloas, the replay of a parent payload keeps a bounded replay bounded.
+
+Each consolidation request credits nothing and debits at most the excess of its source. -/
+private theorem parentBalanceReplay_bounded {fork : Fork} {gloas : .glamsterdam ≤ fork}
+    {body : BeaconBlockBody preset fork} {pre post : BalanceReplay preset fork}
+    (initial : ReplayBounded pre)
+    (ok : parentBalanceReplay (config := config) (checks := checks) gloas body pre = .ok post) :
+    ReplayBounded post := by
+  refine ⟨(frame_processParentExecutionPayload (parentBalanceReplay_parent ok)).balancesMatch
+    initial.1, ?_⟩
+  unfold parentBalanceReplay at ok
+  obtain ⟨parented, -, ok⟩ := bind_ok_iff.mp ok
+  dsimp only at ok
+  split at ok
+  · cases ok
+    exact initial.2
+  -- The carries keep the events, and each request records one bounded event.
+  obtain ⟨carried, carriedOk, rest⟩ := bind_ok_iff.mp ok
+  obtain ⟨recorded, recordedOk, last⟩ := bind_ok_iff.mp rest
+  simp only [carryBalance, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at carriedOk last
+  obtain ⟨middle, -, rfl⟩ := carriedOk
+  obtain ⟨_, -, rfl⟩ := last
+  refine foldlM_ok_invariant (b := (middle, pre.2)) (b' := recorded)
+    (fun p : BalanceReplay preset fork => EventsBounded p.2)
+    (fun _ request _ h step => ?_) initial.2 recordedOk
+  simp only [recordBalance, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at step
+  obtain ⟨⟨credit, debit⟩, limitOk, after, actionOk, rfl⟩ := step
+  refine eventsBounded_append h ?_
+  intro event member
+  simp only [List.mem_singleton] at member
+  subst event
+  cases limitOk
+  exact consolidation_request_bounds _ request actionOk
 
 /-- A recorded proposer slashing keeps a bounded replay bounded. -/
 private theorem replayBounded_proposer {fork : Fork} {pre post : BalanceReplay preset fork}
@@ -2171,13 +2424,13 @@ theorem blockBalanceReplay_bounded {fork : Fork} {s : BeaconState preset fork}
       · cases rest
         exact requestedBound.2
 
-/-- From Gloas until Heze, every event of a block replay stays within its recorded limits. -/
+/-- From Gloas, every event of a block replay stays within its recorded limits. -/
 theorem gloasBlockBalanceReplay_bounded {fork : Fork} {s : BeaconState preset fork}
-    (gloas : .glamsterdam ≤ fork) (early : fork < .hegota) (engine : ExecutionEngine preset fork)
+    (gloas : .glamsterdam ≤ fork) (engine : ExecutionEngine preset fork)
     (block : BeaconBlock preset fork) {post : BalanceReplay preset fork}
     (matched : BalancesMatch s)
     (ok : gloasBlockBalanceReplay (config := config) (checks := checks)
-      gloas early engine s block = .ok post) : EventsBounded post.2 := by
+      gloas engine s block = .ok post) : EventsBounded post.2 := by
   have carry {pre post : BalanceReplay preset fork}
       {action : BeaconState preset fork → Except TransitionError (BeaconState preset fork)}
       (preserves : ∀ s t, action s = .ok t → BalancesMatch s → BalancesMatch t)
@@ -2185,15 +2438,9 @@ theorem gloasBlockBalanceReplay_bounded {fork : Fork} {s : BeaconState preset fo
       ReplayBounded post := carryBalance_bounded _ preserves initial ok
   unfold gloasBlockBalanceReplay at ok
   obtain ⟨paid, paidOk, ok⟩ := bind_ok_iff.mp ok
-  -- The payload of the parent debits at most the excess of its switches.
-  have paidBound : ReplayBounded paid := by
-    apply recordBalance_matched _ _ _
-      (fun _ _ ok => (frame_processParentExecutionPayload ok).balancesMatch) _
-      ⟨matched, by simp [EventsBounded]⟩ paidOk
-    intro site t credit debit _ limits action
-    obtain ⟨debit', limits', bounds⟩ := parent_switch_bounds action
-    cases Except.ok.inj (limits.symm.trans limits')
-    exact bounds
+  -- Each consolidation request of the parent debits at most the excess of its source.
+  have paidBound : ReplayBounded paid :=
+    parentBalanceReplay_bounded ⟨matched, by simp [EventsBounded]⟩ paidOk
   obtain ⟨headed, headerOk, ok⟩ := bind_ok_iff.mp ok
   have headedBound := carry (fun _ _ ok => (frame_processBlockHeader ok).balancesMatch)
     paidBound headerOk
@@ -2210,8 +2457,12 @@ theorem gloasBlockBalanceReplay_bounded {fork : Fork} {s : BeaconState preset fo
   have randaoBound := carry (fun _ _ ok => (frame_processRandao ok).balancesMatch)
     executedBound randaoOk
   obtain ⟨voted, votedOk, ok⟩ := bind_ok_iff.mp ok
-  have votedBound := carry (fun _ _ ok => (frame_processEth1Data ok).balancesMatch)
-    randaoBound votedOk
+  -- The vote runs only before Heze.
+  have votedBound : ReplayBounded voted := by
+    split at votedOk
+    · exact carry (fun _ _ ok => (frame_processEth1Data ok).balancesMatch) randaoBound votedOk
+    · cases votedOk
+      exact randaoBound
   obtain ⟨proposed, proposedOk, ok⟩ := bind_ok_iff.mp ok
   have proposedBound := foldlM_ok_invariant ReplayBounded
     (fun _ sl _ h ok => replayBounded_proposer sl h ok) votedBound proposedOk
@@ -2240,7 +2491,12 @@ theorem gloasBlockBalanceReplay_bounded {fork : Fork} {s : BeaconState preset fo
       (fun _ _ _ ok => processPayloadAttestation_eq ok)
       (by simpa only [← Array.foldlM_toList] using ok)
     exact same ▸ h) changedBound witnessedOk
-  exact (replayBounded_sync witnessedBound ok).2
+  -- From PQ there is no sync aggregate, so the replay ends there.
+  split at ok
+  · exact (replayBounded_sync witnessedBound ok).2
+  · simp only [pure, Except.pure, Except.ok.injEq] at ok
+    subst ok
+    exact witnessedBound.2
 
 /-- The fork upgrades of a slot have a replay, and its events are bounded. -/
 theorem upgradeBalanceReplay_bounded {s t : ForkedBeaconState preset}
@@ -2273,10 +2529,10 @@ theorem upgradeBalanceReplay_bounded {s t : ForkedBeaconState preset}
     rw [upgradeBalanceReplay]
     simp [due, pure, Except.pure]
 
-/-- The balance events of a slot, before Heze: its epoch passes, then its fork upgrades. -/
-theorem _root_.EthLib.Consensus.Step.balanceEvents_slot_of_lt_hegota
+/-- The balance events of a slot, at every fork: its epoch passes, then its fork upgrades. -/
+theorem _root_.EthLib.Consensus.Step.balanceEvents_slot_any_fork
     {x y : ForkedBeaconState preset}
-    (ok : advanceSlotAcross config checks x = .ok y) (early : y.fork < .hegota)
+    (ok : advanceSlotAcross config checks x = .ok y)
     {events : List (BalanceEvent preset)} (replayed : (Step.slot ok).balanceEvents = .ok events) :
     ∃ (advanced cached : BeaconState preset x.fork) (crossings : List (BalanceEvent preset)),
       advanceSlot config checks x.state = .ok advanced ∧
@@ -2308,7 +2564,6 @@ theorem _root_.EthLib.Consensus.Step.balanceEvents_slot_of_lt_hegota
             next.toNat = x.state.slot.toNat + 1 ∧ advanced.slot = next ∧
               next % preset.SLOTS_PER_EPOCH = 0 ∧
                 epochBeforePayments config checks cached = .ok middle) := by
-  have before : x.fork < .hegota := Nat.lt_of_le_of_lt (Step.slot ok).chainStep.fork_le early
   obtain ⟨advanced, advanceOk, upgrades⟩ := bind_ok_iff.mp ok
   obtain ⟨crossings, crossingOk, -⟩ := upgradeBalanceReplay_bounded upgrades
   obtain ⟨run, afterEq⟩ := advanceSlot_steps advanceOk
@@ -2337,7 +2592,10 @@ theorem _root_.EthLib.Consensus.Step.balanceEvents_slot_of_lt_hegota
     -- No stage runs between the payments and the updates.
     obtain ⟨ready, updated, between, updatedOk, rest⟩ :=
       tail.cut_after (last := .effectiveBalances) (by decide)
-    have readyEq : ready = paid := between.eq_of_lt_startsAt before (by decide)
+    have readyEq : ready = paid := by
+      rw [show EpochStage.stagesBetween .payments .effectiveBalances = [] from rfl] at between
+      cases between
+      rfl
     rw [readyEq] at updatedOk
     have updatedEdge := EpochStage.action_cases.mp updatedOk
     have kept := balanceDrift_late rest
@@ -2347,7 +2605,8 @@ theorem _root_.EthLib.Consensus.Step.balanceEvents_slot_of_lt_hegota
         kept.2.symm
     refine .inr ⟨middle, paid, updated, recorded, recordOk, paidEdge, paidSame.1, paidSame.2.1,
       paidSame.2.2, updatedEdge, ?_, ?_, Except.ok.inj
-      (replayed.symm.trans (Step.balanceEvents_epoch_slot ok run.cachedOk nextOk last recordOk
+      (replayed.symm.trans (Step.balanceEvents_epoch_slot ok
+        (Step.balanceEvents_beforePq replayed) run.cachedOk nextOk last recordOk
         advanceOk crossingOk)), run.next, ?_, ?_, last, cutOk⟩
     · rw [afterEq]
       exact validators.symm
@@ -2356,8 +2615,45 @@ theorem _root_.EthLib.Consensus.Step.balanceEvents_slot_of_lt_hegota
     · exact run.next_toNat
     · rw [afterEq]
   · refine .inl ⟨by rw [afterEq, AdvanceSlotRun.result, same], ?_⟩
-    simpa [Step.balanceEvents, run.cachedOk, nextOk, last, advanceOk, crossingOk,
-      pure, Except.pure, bind, Except.bind] using replayed.symm
+    simpa [Step.balanceEvents, Step.balanceEvents_beforePq replayed, run.cachedOk, nextOk, last,
+      advanceOk, crossingOk, pure, Except.pure, bind, Except.bind] using replayed.symm
+
+/-- The balance events of a slot, before Heze: its epoch passes, then its fork upgrades. -/
+theorem _root_.EthLib.Consensus.Step.balanceEvents_slot_of_lt_hegota
+    {x y : ForkedBeaconState preset}
+    (ok : advanceSlotAcross config checks x = .ok y) (_early : y.fork < .hegota)
+    {events : List (BalanceEvent preset)} (replayed : (Step.slot ok).balanceEvents = .ok events) :
+    ∃ (advanced cached : BeaconState preset x.fork) (crossings : List (BalanceEvent preset)),
+      advanceSlot config checks x.state = .ok advanced ∧
+      processUpgrades config checks ⟨x.fork, advanced⟩ = .ok y ∧
+      processSlot x.state = .ok cached ∧
+      upgradeBalanceReplay (config := config) (checks := checks) ⟨x.fork, advanced⟩ =
+        .ok crossings ∧
+      -- At a slot that is not the last of its epoch, the slot keeps the balances.
+      --
+      -- The events are then those of the upgrades.
+      ((advanced.balances = cached.balances ∧ events = crossings) ∨
+        -- The epoch passes run only at the last slot of an epoch.
+        --
+        -- They run on the state after the slot processing.
+        ∃ middle paid updated recorded,
+          epochBalanceReplay (config := config) (checks := checks) cached = .ok (middle, recorded) ∧
+          -- The builder payments follow the replay; they keep the validators and the balances.
+          --
+          -- Before Gloas they keep the state.
+          EpochStage.Edge config checks .payments middle paid ∧
+          paid.validators = middle.validators ∧ paid.balances = middle.balances ∧
+          (x.fork < .glamsterdam → paid = middle) ∧
+          -- The effective-balance updates run on the state after the payments.
+          --
+          -- They give the validators after the slot.
+          processEffectiveBalanceUpdates paid = .ok updated ∧
+          advanced.validators = updated.validators ∧ advanced.balances = middle.balances ∧
+          events = recorded ++ crossings ∧ ∃ next : Slot,
+            next.toNat = x.state.slot.toNat + 1 ∧ advanced.slot = next ∧
+              next % preset.SLOTS_PER_EPOCH = 0 ∧
+                epochBeforePayments config checks cached = .ok middle) :=
+  Step.balanceEvents_slot_any_fork ok replayed
 
 /-- The balance events of a slot, before Gloas: its epoch passes, then its fork upgrades. -/
 theorem _root_.EthLib.Consensus.Step.balanceEvents_slot {x y : ForkedBeaconState preset}
@@ -2391,7 +2687,7 @@ theorem _root_.EthLib.Consensus.Step.balanceEvents_slot {x y : ForkedBeaconState
                 epochBeforePayments config checks cached = .ok middle) := by
   obtain ⟨advanced, cached, crossings, advanceOk, upgrades, cachedOk, crossingOk, kept |
       ⟨middle, paid, updated, recorded, recordOk, -, -, -, same, updatedOk, rest⟩⟩ :=
-    Step.balanceEvents_slot_of_lt_hegota ok (Nat.lt_trans early (by decide)) replayed
+    Step.balanceEvents_slot_any_fork ok replayed
   · exact ⟨advanced, cached, crossings, advanceOk, upgrades, cachedOk, crossingOk, .inl kept⟩
   · have kept := same (Nat.lt_of_le_of_lt (Step.slot ok).chainStep.fork_le early)
     subst paid
@@ -2399,13 +2695,11 @@ theorem _root_.EthLib.Consensus.Step.balanceEvents_slot {x y : ForkedBeaconState
       .inr ⟨middle, updated, recorded, recordOk, updatedOk, rest⟩⟩
 
 private theorem stepBalanceEvents_bounded {x y : ForkedBeaconState preset}
-    (step : Step config checks x y) (matched : BalancesMatch x.state)
-    (indexable : x.state.RegistryIndexable) (early : y.fork < .hegota) :
+    (step : Step config checks x y) (beforePq : y.fork < .pq) (matched : BalancesMatch x.state)
+    (indexable : x.state.RegistryIndexable) :
     ∃ events, step.balanceEvents = .ok events ∧ EventsBounded events := by
-  have before : x.fork < .hegota := Nat.lt_of_le_of_lt step.chainStep.fork_le early
   cases step with
   | @block fork _ _ engine signed due ok =>
-    replace before : fork < .hegota := before
     by_cases pre : fork < .glamsterdam
     · obtain ⟨blockRun, rfl⟩ := applySignedBlock_steps ok
       obtain ⟨events, replay⟩ :=
@@ -2414,13 +2708,14 @@ private theorem stepBalanceEvents_bounded {x y : ForkedBeaconState preset}
       simp only [Step.balanceEvents, pre, ↓reduceDIte, replay, bind, Except.bind, pure,
         Except.pure]
     · have gloas : .glamsterdam ≤ fork := Nat.le_of_not_lt pre
+      have beforePq : fork < .pq := beforePq
       obtain ⟨blockRun, rfl⟩ := applySignedBlock_steps ok
-      obtain ⟨events, replay⟩ := gloasBlockBalanceReplay_result _ _ gloas before engine
+      obtain ⟨events, replay⟩ := gloasBlockBalanceReplay_result _ _ gloas beforePq engine
         signed.message blockRun.processedOk
       refine ⟨events, ?_,
-        gloasBlockBalanceReplay_bounded gloas before engine signed.message matched replay⟩
-      simp only [Step.balanceEvents, pre, gloas, before, and_self, ↓reduceDIte, replay, bind,
-        Except.bind, pure, Except.pure]
+        gloasBlockBalanceReplay_bounded gloas engine signed.message matched replay⟩
+      simp only [Step.balanceEvents, pre, beforePq, ↓reduceDIte, replay, bind, Except.bind, pure,
+        Except.pure]
   | slot ok =>
     obtain ⟨advanced, advanceOk, upgrades⟩ := bind_ok_iff.mp ok
     obtain ⟨crossings, crossingOk, crossingBound⟩ := upgradeBalanceReplay_bounded upgrades
@@ -2438,11 +2733,33 @@ private theorem stepBalanceEvents_bounded {x y : ForkedBeaconState preset}
         simp only [epochBalanceReplay, EpochTrace.run_ok_iff.mpr replay]
       refine ⟨events ++ crossings, ?_, eventsBounded_append
         (epochBalanceReplay_bounded cachedMatch cachedIndexable replayOk) crossingBound⟩
-      simp only [Step.balanceEvents, run.cachedOk, nextOk, last, ↓reduceIte, replayOk, advanceOk,
-        crossingOk, bind, Except.bind, pure, Except.pure]
+      simp only [Step.balanceEvents, beforePq, dite_true, run.cachedOk, nextOk, last, ↓reduceIte,
+        replayOk, advanceOk, crossingOk, bind, Except.bind, pure, Except.pure]
     · refine ⟨crossings, ?_, crossingBound⟩
-      simp [Step.balanceEvents, run.cachedOk, nextOk, last, advanceOk, crossingOk,
+      simp [Step.balanceEvents, beforePq, run.cachedOk, nextOk, last, advanceOk, crossingOk,
         pure, Except.pure, bind, Except.bind]
+
+/-- Before PQ, a run from genesis has a replay, and every event stays within its own limits.
+
+No caller supplies a credit or a debit cap. -/
+theorem _root_.EthLib.Consensus.Run.balanceEvents_bounded_any_fork
+    {g x y : ForkedBeaconState preset}
+    (shared : Run config checks g x) (tail : Run config checks x y)
+    (genesis : Genesis (config := config) (checks := checks) g) (beforePq : y.fork < .pq)
+    (high : Nat) :
+    ∃ events, tail.balanceEvents high = .ok events ∧ EventsBounded events := by
+  induction tail with
+  | nil => exact ⟨[], rfl, by simp [EventsBounded]⟩
+  | @snoc middle last pre step ih =>
+    obtain ⟨prior, priorOk, priorBound⟩ := ih (Nat.lt_of_le_of_lt step.chainStep.fork_le beforePq)
+    by_cases selected : (getCurrentEpoch middle.state).toNat ≤ high + 1
+    · obtain ⟨added, addedOk, addedBound⟩ := stepBalanceEvents_bounded step beforePq
+        (run_justified_separated (shared.append pre) genesis).1.balancesMatch
+        (run_justified_separated (shared.append pre) genesis).1.registryIndexable
+      refine ⟨prior ++ added, ?_, eventsBounded_append priorBound addedBound⟩
+      simp [Run.balanceEvents, priorOk, selected, addedOk, pure, Except.pure, bind, Except.bind]
+    · refine ⟨prior, ?_, priorBound⟩
+      simp [Run.balanceEvents, priorOk, selected, pure, Except.pure, bind, Except.bind]
 
 /-- Before Heze, the replay of a run from genesis succeeds, and every event stays within its limits.
 
@@ -2452,20 +2769,8 @@ theorem _root_.EthLib.Consensus.Run.balanceEvents_bounded_of_lt_hegota
     (shared : Run config checks g x) (tail : Run config checks x y)
     (genesis : Genesis (config := config) (checks := checks) g)
     (early : y.fork < .hegota) (high : Nat) :
-    ∃ events, tail.balanceEvents high = .ok events ∧ EventsBounded events := by
-  induction tail with
-  | nil => exact ⟨[], rfl, by simp [EventsBounded]⟩
-  | @snoc middle last pre step ih =>
-    obtain ⟨prior, priorOk, priorBound⟩ :=
-      ih (Nat.lt_of_le_of_lt step.chainStep.fork_le early)
-    by_cases selected : (getCurrentEpoch middle.state).toNat ≤ high + 1
-    · obtain ⟨added, addedOk, addedBound⟩ := stepBalanceEvents_bounded step
-        (run_justified_separated (shared.append pre) genesis).1.balancesMatch
-        (run_justified_separated (shared.append pre) genesis).1.registryIndexable early
-      refine ⟨prior ++ added, ?_, eventsBounded_append priorBound addedBound⟩
-      simp [Run.balanceEvents, priorOk, selected, addedOk, pure, Except.pure, bind, Except.bind]
-    · refine ⟨prior, ?_, priorBound⟩
-      simp [Run.balanceEvents, priorOk, selected, pure, Except.pure, bind, Except.bind]
+    ∃ events, tail.balanceEvents high = .ok events ∧ EventsBounded events :=
+  shared.balanceEvents_bounded_any_fork tail genesis (Nat.lt_trans early (by decide)) high
 
 /-- Before Gloas, a run from genesis has a replay, and every event stays within its own limits.
 
@@ -2477,16 +2782,14 @@ theorem _root_.EthLib.Consensus.Run.balanceEvents_bounded {g x y : ForkedBeaconS
     ∃ events, tail.balanceEvents high = .ok events ∧ EventsBounded events :=
   shared.balanceEvents_bounded_of_lt_hegota tail genesis (Nat.lt_trans early (by decide)) high
 
-/-- Every step that ends before Heze has a replay of its balance events.
+/-- Every step that ends before PQ has a replay of its balance events.
 
 A block uses the replay of its fork; a slot replays the epoch stages before the payments. -/
-theorem _root_.EthLib.Consensus.Step.balanceEvents_ok_of_lt_hegota
-    {x y : ForkedBeaconState preset} (step : Step config checks x y) (early : y.fork < .hegota) :
+theorem _root_.EthLib.Consensus.Step.balanceEvents_ok_any_fork
+    {x y : ForkedBeaconState preset} (step : Step config checks x y) (beforePq : y.fork < .pq) :
     ∃ events, step.balanceEvents = .ok events := by
-  have before : x.fork < .hegota := Nat.lt_of_le_of_lt step.chainStep.fork_le early
   cases step with
   | @block fork _ _ engine signed due ok =>
-    replace before : fork < .hegota := before
     by_cases pre : fork < .glamsterdam
     · obtain ⟨blockRun, rfl⟩ := applySignedBlock_steps ok
       obtain ⟨events, replay⟩ :=
@@ -2495,12 +2798,13 @@ theorem _root_.EthLib.Consensus.Step.balanceEvents_ok_of_lt_hegota
       simp only [Step.balanceEvents, pre, ↓reduceDIte, replay, bind, Except.bind, pure,
         Except.pure]
     · have gloas : .glamsterdam ≤ fork := Nat.le_of_not_lt pre
+      have beforePq : fork < .pq := beforePq
       obtain ⟨blockRun, rfl⟩ := applySignedBlock_steps ok
-      obtain ⟨events, replay⟩ := gloasBlockBalanceReplay_result _ _ gloas before engine
+      obtain ⟨events, replay⟩ := gloasBlockBalanceReplay_result _ _ gloas beforePq engine
         signed.message blockRun.processedOk
       refine ⟨events, ?_⟩
-      simp only [Step.balanceEvents, pre, gloas, before, and_self, ↓reduceDIte, replay, bind,
-        Except.bind, pure, Except.pure]
+      simp only [Step.balanceEvents, pre, beforePq, ↓reduceDIte, replay, bind, Except.bind, pure,
+        Except.pure]
   | slot ok =>
     obtain ⟨advanced, advanceOk, upgrades⟩ := bind_ok_iff.mp ok
     obtain ⟨crossings, crossingOk, _⟩ := upgradeBalanceReplay_bounded upgrades
@@ -2511,11 +2815,18 @@ theorem _root_.EthLib.Consensus.Step.balanceEvents_ok_of_lt_hegota
       obtain ⟨middle, paid, head, -, -⟩ := processEpoch_cut .payments epochOk
       rw [stagesBefore_payments] at head
       obtain ⟨added, replay⟩ := epochReplay_of_trace head (fun _ member => member) []
-      exact ⟨added ++ crossings, by simp only [Step.balanceEvents, run.cachedOk, nextOk, last,
-        ↓reduceIte, epochBalanceReplay, EpochTrace.run_ok_iff.mpr replay, advanceOk, crossingOk,
-        bind, Except.bind, pure, Except.pure]⟩
-    · exact ⟨[] ++ crossings, by simp only [Step.balanceEvents, run.cachedOk, nextOk, last,
-        ↓reduceIte, advanceOk, crossingOk, bind, Except.bind, pure, Except.pure]⟩
+      exact ⟨added ++ crossings, by simp only [Step.balanceEvents, beforePq, dite_true,
+        run.cachedOk, nextOk, last, ↓reduceIte, epochBalanceReplay,
+        EpochTrace.run_ok_iff.mpr replay, advanceOk, crossingOk, bind, Except.bind, pure,
+        Except.pure]⟩
+    · exact ⟨[] ++ crossings, by simp only [Step.balanceEvents, beforePq, dite_true, run.cachedOk,
+        nextOk, last, ↓reduceIte, advanceOk, crossingOk, bind, Except.bind, pure, Except.pure]⟩
+
+/-- Every step that ends before Heze has a replay of its balance events. -/
+theorem _root_.EthLib.Consensus.Step.balanceEvents_ok_of_lt_hegota
+    {x y : ForkedBeaconState preset} (step : Step config checks x y) (early : y.fork < .hegota) :
+    ∃ events, step.balanceEvents = .ok events :=
+  step.balanceEvents_ok_any_fork (Nat.lt_trans early (by decide))
 
 /-- Every step that ends before Gloas has a replay of its balance events. -/
 theorem _root_.EthLib.Consensus.Step.balanceEvents_ok {x y : ForkedBeaconState preset}
@@ -2523,19 +2834,27 @@ theorem _root_.EthLib.Consensus.Step.balanceEvents_ok {x y : ForkedBeaconState p
     ∃ events, step.balanceEvents = .ok events :=
   step.balanceEvents_ok_of_lt_hegota (Nat.lt_trans early (by decide))
 
+/-- Every run that ends before PQ has a replay of its balance events, for every horizon.
+
+So a premise that names the replay of such a run always holds for some list of events. -/
+theorem _root_.EthLib.Consensus.Run.balanceEvents_ok_any_fork
+    {x y : ForkedBeaconState preset} (run : Run config checks x y) (beforePq : y.fork < .pq)
+    (high : Nat) : ∃ events, run.balanceEvents high = .ok events := by
+  induction run with
+  | nil => exact ⟨[], rfl⟩
+  | snoc pre step ih =>
+    obtain ⟨prior, priorOk⟩ := ih (Nat.lt_of_le_of_lt step.chainStep.fork_le beforePq)
+    obtain ⟨added, addedOk⟩ := step.balanceEvents_ok_any_fork beforePq
+    simp only [Run.balanceEvents, priorOk, addedOk, bind, Except.bind, pure, Except.pure]
+    split <;> exact ⟨_, rfl⟩
+
 /-- Every run that ends before Heze has a replay of its balance events, for every horizon.
 
 So a premise that names the replay of such a run always holds for some list of events. -/
 theorem _root_.EthLib.Consensus.Run.balanceEvents_ok_of_lt_hegota
     {x y : ForkedBeaconState preset} (run : Run config checks x y) (early : y.fork < .hegota)
-    (high : Nat) : ∃ events, run.balanceEvents high = .ok events := by
-  induction run with
-  | nil => exact ⟨[], rfl⟩
-  | snoc pre step ih =>
-    obtain ⟨prior, priorOk⟩ := ih (Nat.lt_of_le_of_lt step.chainStep.fork_le early)
-    obtain ⟨added, addedOk⟩ := step.balanceEvents_ok_of_lt_hegota early
-    simp only [Run.balanceEvents, priorOk, addedOk, bind, Except.bind, pure, Except.pure]
-    split <;> exact ⟨_, rfl⟩
+    (high : Nat) : ∃ events, run.balanceEvents high = .ok events :=
+  run.balanceEvents_ok_any_fork (Nat.lt_trans early (by decide)) high
 
 /-- Every run that ends before Gloas has a replay of its balance events, for every horizon. -/
 theorem _root_.EthLib.Consensus.Run.balanceEvents_ok {x y : ForkedBeaconState preset}
@@ -2819,9 +3138,132 @@ private theorem coverage_block {fork : Fork} {s : BeaconState preset fork}
       · exact balanceChain_record requestedCover rest
       · cases rest; exact requestedCover
 
+/-- From Gloas, the replay of the payload of the parent extends a chain of events. -/
+private theorem parentBalanceReplay_chain {fork : Fork} {gloas : .glamsterdam ≤ fork}
+    {body : BeaconBlockBody preset fork} {start : BeaconState preset fork}
+    {pre post : BalanceReplay preset fork} (initial : ReplayChain start pre)
+    (ok : parentBalanceReplay (config := config) (checks := checks) gloas body pre = .ok post) :
+    ReplayChain start post := by
+  unfold parentBalanceReplay at ok
+  obtain ⟨parented, parentedOk, ok⟩ := bind_ok_iff.mp ok
+  dsimp only at ok
+  split at ok
+  · -- An empty parent keeps the state.
+    rename_i empty
+    cases ok
+    rcases processParentExecutionPayload_ok parentedOk with ⟨-, -, rfl⟩ | ⟨full, -⟩
+    · exact initial
+    · exact absurd full empty
+  obtain ⟨carried, carriedOk, rest⟩ := bind_ok_iff.mp ok
+  obtain ⟨recorded, recordedOk, last⟩ := bind_ok_iff.mp rest
+  -- The builder payment, preregistrations, deposit and withdrawal requests keep the balances.
+  have carriedCover := balanceChain_carry (fun a b action => by
+    obtain ⟨settled, settledOk, action⟩ := bind_ok_iff.mp action
+    obtain ⟨recorded, recordedOk, action⟩ := bind_ok_iff.mp action
+    obtain ⟨deposited, depositedOk, withdrawnOk⟩ := bind_ok_iff.mp action
+    have settledSame : settled.balances = a.balances := by rw [settleParentPayment_eq settledOk]
+    have recordedSame : recorded.balances = settled.balances := by
+      obtain ⟨_, _, rfl⟩ := processParentPreregistrations_eq recordedOk
+      rfl
+    rw [coverage_fold_keeps (fun _ _ _ => coverage_withdrawal_request) withdrawnOk,
+      coverage_fold_keeps (fun _ _ _ action => (processDepositRequest_ok action).2.2.1)
+        depositedOk, recordedSame, settledSame]) initial carriedOk
+  have recordedCover := foldlM_ok_invariant (ReplayChain start)
+    (fun _ _ _ h ok => balanceChain_record h ok) carriedCover recordedOk
+  -- The requests of builders change only their registry, the PQ registrations only theirs.
+  --
+  -- A voluntary exit request and the record keep the balances.
+  refine balanceChain_carry (fun a b action => ?_) recordedCover last
+  simp only [bind_ok_iff, pure, Except.pure, Except.ok.injEq] at action
+  obtain ⟨deposited, depositedOk, exited, exitedOk, registered, registeredOk, requested,
+    requestedOk, _, -, rfl⟩ := action
+  have depositedSame := coverage_fold_keeps (fun _ _ _ action => by
+    obtain ⟨_, _, rfl⟩ := processBuilderDepositRequest_eq action
+    rfl) depositedOk
+  have exitedSame := coverage_fold_keeps (fun _ _ _ action => by
+    obtain ⟨_, _, rfl⟩ := processBuilderExitRequest_builders action
+    rfl) exitedOk
+  have registeredSame : registered.balances = exited.balances := by
+    obtain ⟨_, _, rfl⟩ := processParentPqRegistrations_eq registeredOk
+    rfl
+  have requestedSame : requested.balances = registered.balances :=
+    processParentVoluntaryExits_rel (fun a b : BeaconState preset fork => b.balances = a.balances)
+      (fun _ => rfl) (fun one two => two.trans one)
+      (fun ok => by
+        rcases voluntaryExitRequest_cases ok with rfl | ⟨_, _, _, exitOk⟩
+        · rfl
+        · exact (initiateValidatorExit_balances_eq_and_pendingConsolidations_eq exitOk).1)
+      requestedOk
+  exact requestedSame.trans (registeredSame.trans (exitedSame.trans depositedSame))
+
+/-- From Gloas, the events of a block replay run in order from its start. -/
+private theorem coverage_block_gloas {fork : Fork} {s : BeaconState preset fork}
+    (gloas : .glamsterdam ≤ fork) (engine : ExecutionEngine preset fork)
+    (block : BeaconBlock preset fork) {post : BalanceReplay preset fork}
+    (ok : gloasBlockBalanceReplay (config := config) (checks := checks)
+      gloas engine s block = .ok post) : ReplayChain s post := by
+  unfold gloasBlockBalanceReplay at ok
+  obtain ⟨parented, parentedOk, ok⟩ := bind_ok_iff.mp ok
+  have parentedCover := parentBalanceReplay_chain
+    (BalanceChain.refl ⟨fork, s⟩ : ReplayChain s (s, [])) parentedOk
+  obtain ⟨headed, headerOk, ok⟩ := bind_ok_iff.mp ok
+  have headedCover := balanceChain_carry (fun a b action => by
+    obtain ⟨_, _, rfl⟩ := processBlockHeader_eq action
+    rfl) parentedCover headerOk
+  obtain ⟨executed, executionOk, ok⟩ := bind_ok_iff.mp ok
+  have executedCover := balanceChain_record headedCover executionOk
+  obtain ⟨randao, randaoOk, ok⟩ := bind_ok_iff.mp ok
+  have randaoCover := balanceChain_carry (fun a b action => by
+    simp only [processRandao, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at action
+    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, rfl⟩ := action
+    rfl) executedCover randaoOk
+  obtain ⟨voted, votedOk, ok⟩ := bind_ok_iff.mp ok
+  -- The vote on the deposit contract runs only before Heze, and keeps the balances.
+  have votedCover : ReplayChain s voted := by
+    split at votedOk
+    · exact balanceChain_carry (fun a b action => by
+        simp only [processEth1Data] at action
+        split at action
+        · obtain ⟨_, _, action⟩ := bind_ok_iff.mp action
+          split at action <;> cases action <;> rfl
+        · cases action) randaoCover votedOk
+    · cases votedOk
+      exact randaoCover
+  obtain ⟨proposed, proposedOk, ok⟩ := bind_ok_iff.mp ok
+  have proposedCover := foldlM_ok_invariant (ReplayChain s)
+    (fun _ _ _ h ok => balanceChain_record h ok) votedCover proposedOk
+  obtain ⟨slashed, slashedOk, ok⟩ := bind_ok_iff.mp ok
+  have slashedCover := foldlM_ok_invariant (ReplayChain s)
+    (fun _ _ _ h ok => balanceChain_record h ok) proposedCover slashedOk
+  obtain ⟨attested, attestedOk, ok⟩ := bind_ok_iff.mp ok
+  have attestedCover := foldlM_ok_invariant (ReplayChain s)
+    (fun _ _ _ h ok => balanceChain_record h ok) slashedCover attestedOk
+  obtain ⟨exited, exitOk, ok⟩ := bind_ok_iff.mp ok
+  have exitedCover := balanceChain_carry (fun _ _ ok =>
+    coverage_fold_keeps (fun _ _ _ => coverage_voluntary)
+      (by simpa only [← Array.foldlM_toList] using ok)) attestedCover exitOk
+  obtain ⟨changed, changedOk, ok⟩ := bind_ok_iff.mp ok
+  have changedCover := balanceChain_carry (fun _ _ ok => by
+    unfold processBlsToExecutionChanges at ok
+    exact coverage_fold_keeps (fun _ _ _ => coverage_bls)
+      (by simpa only [← Array.foldlM_toList] using ok)) exitedCover changedOk
+  -- Payload attestations keep the state.
+  obtain ⟨attestedPayload, payloadOk, ok⟩ := bind_ok_iff.mp ok
+  have payloadCover := balanceChain_carry (fun _ _ ok =>
+    coverage_fold_keeps (fun _ _ _ action => by
+      obtain rfl := processPayloadAttestation_eq action
+      rfl)
+      (by simpa only [← Array.foldlM_toList] using ok)) changedCover payloadOk
+  -- From PQ there is no sync aggregate, so the replay ends there.
+  split at ok
+  · exact balanceChain_record payloadCover ok
+  · simp only [pure, Except.pure, Except.ok.injEq] at ok
+    subst ok
+    exact payloadCover
+
 private theorem coverage_upgrade_kept {s : ForkedBeaconState preset}
     {next : {t : ForkedBeaconState preset // s.fork < t.fork}}
-    (ok : upgradeNext config checks s = .ok next) (early : next.val.fork < .glamsterdam)
+    (ok : upgradeNext config checks s = .ok next)
     (notElectra : s.fork ≠ .dencun) : BalanceChain s next.val [] := by
   have same (s t : ForkedBeaconState preset) (h : t.state.balances.data = s.state.balances.data) :
       BalanceChain s t [] := by
@@ -2839,15 +3281,18 @@ private theorem coverage_upgrade_kept {s : ForkedBeaconState preset}
   · exact False.elim (notElectra rfl)
   · obtain ⟨_, upgraded, rfl⟩ := ok
     exact same _ _ (upgradeToFulu_spec upgraded).2.1
-  · obtain ⟨_, _, rfl⟩ := ok
-    exact False.elim (Nat.lt_irrefl _ early)
-  · obtain ⟨_, _, rfl⟩ := ok
-    exact False.elim ((by decide : ¬Fork.hegota < Fork.glamsterdam) early)
-  · obtain ⟨_, _, rfl⟩ := ok
-    exact False.elim ((by decide : ¬Fork.pq < Fork.glamsterdam) early)
+  · obtain ⟨_, upgraded, rfl⟩ := ok
+    exact same _ _ (upgradeToGloas_spec upgraded).2.1
+  · obtain ⟨_, upgraded, rfl⟩ := ok
+    obtain rfl := upgradeToHeze_ok_iff.mp upgraded
+    exact same _ _ rfl
+  -- The upgrade to PQ carries the balances as they are.
+  · obtain ⟨_, upgraded, rfl⟩ := ok
+    obtain ⟨_, _, _, _, _, -, -, -, -, -, rfl⟩ := upgradeToPq_ok_iff.mp upgraded
+    exact same _ _ rfl
 
 private theorem coverage_upgrades {s t : ForkedBeaconState preset}
-    (ok : processUpgrades config checks s = .ok t) (early : t.fork < .glamsterdam)
+    (ok : processUpgrades config checks s = .ok t)
     {events : List (BalanceEvent preset)}
     (replayed : upgradeBalanceReplay (config := config) (checks := checks) s = .ok events) :
     BalanceChain s t events := by
@@ -2868,7 +3313,7 @@ private theorem coverage_upgrades {s t : ForkedBeaconState preset}
       else pure tail) = .ok events at replayed
     simp only [bind_ok_iff] at replayed
     obtain ⟨tail, tailOk, last⟩ := replayed
-    have covered := ih next rest early tailOk
+    have covered := ih next rest tailOk
     by_cases crossing : s.fork = .dencun
     · obtain ⟨fork, state⟩ := s
       dsimp only at crossing
@@ -2885,8 +3330,7 @@ private theorem coverage_upgrades {s t : ForkedBeaconState preset}
     · simp only [crossing, ↓reduceIte, pure, Except.pure, Except.ok.injEq] at last
       subst events
       simpa only [List.nil_append] using balanceChain_append
-        (coverage_upgrade_kept nextOk
-          (Nat.lt_of_le_of_lt (processUpgrades_fork_le rest) early) crossing) covered
+        (coverage_upgrade_kept nextOk crossing) covered
   | case2 s due =>
     cases ok
     rw [upgradeBalanceReplay] at replayed
@@ -2922,32 +3366,44 @@ theorem upgradeBalanceReplay_crossing {s : ForkedBeaconState preset}
     exact fun _ mem => by cases mem
 
 private theorem step_balanceChain {x y : ForkedBeaconState preset}
-    (step : Step config checks x y) (early : y.fork < .glamsterdam)
+    (step : Step config checks x y)
     {events : List (BalanceEvent preset)} (replayed : step.balanceEvents = .ok events) :
     ∃ p first second, (step.balancePath = [x, y] ∧ p = x ∨ step.balancePath = [x, p, y]) ∧
       events = first ++ second ∧ BalanceChain x p first ∧ BalanceChain p y second ∧
       (step.balancePath = [x, p, y] → ∀ e ∈ second, e.source = .crossing) := by
-  have before : x.fork < .glamsterdam := Nat.lt_of_le_of_lt step.chainStep.fork_le early
   cases step with
-  | block engine signed due ok =>
+  | @block fork _ _ engine signed due ok =>
     obtain ⟨run, rfl⟩ := applySignedBlock_steps ok
-    obtain ⟨recorded, replay⟩ := blockBalanceReplay_result _ _ before engine signed.message
-      run.processedOk
-    simp only [Step.balanceEvents, before, ↓reduceDIte, replay, bind, Except.bind,
-      pure, Except.pure, Except.ok.injEq] at replayed
-    subst events
-    exact ⟨_, [], _, .inl ⟨rfl, rfl⟩, rfl, .refl _,
-      coverage_block before engine signed.message replay, by simp [Step.balancePath]⟩
+    by_cases before : fork < .glamsterdam
+    · obtain ⟨recorded, replay⟩ := blockBalanceReplay_result _ _ before engine signed.message
+        run.processedOk
+      simp only [Step.balanceEvents, before, ↓reduceDIte, replay, bind, Except.bind,
+        pure, Except.pure, Except.ok.injEq] at replayed
+      subst events
+      exact ⟨_, [], _, .inl ⟨rfl, rfl⟩, rfl, .refl _,
+        coverage_block before engine signed.message replay, by simp [Step.balancePath]⟩
+    -- From Gloas the block replays its parent payload first.
+    · have gloas := Nat.le_of_not_lt before
+      have beforePq := Step.block_balanceEvents_beforePq replayed
+      obtain ⟨recorded, replay⟩ := gloasBlockBalanceReplay_result _ _ gloas beforePq engine
+        signed.message run.processedOk
+      simp only [Step.balanceEvents, before, beforePq, ↓reduceDIte, replay, bind, Except.bind,
+        pure, Except.pure, Except.ok.injEq] at replayed
+      subst events
+      exact ⟨_, [], _, .inl ⟨rfl, rfl⟩, rfl, .refl _,
+        coverage_block_gloas gloas engine signed.message replay, by simp [Step.balancePath]⟩
   | slot ok =>
     obtain ⟨advanced, cached, crossings, advanceOk, upgrades, cachedOk, crossingOk, split⟩ :=
-      Step.balanceEvents_slot ok early replayed
+      Step.balanceEvents_slot_any_fork ok replayed
     obtain ⟨_, cachedEq⟩ := processSlot_ok cachedOk
     have path : (Step.slot ok).balancePath = [x, ⟨x.fork, advanced⟩, y] := by
       simp [Step.balancePath, advanceOk, Except.toOption]
-    have crossed := coverage_upgrades upgrades early crossingOk
-    rcases split with ⟨kept, rfl⟩ | ⟨middle, -, recorded, recordOk, -, -, balances, rfl, _⟩
+    have crossed := coverage_upgrades upgrades crossingOk
+    rcases split with ⟨kept, rfl⟩ |
+      ⟨middle, -, -, recorded, recordOk, -, -, -, -, -, -, balances, rfl, -⟩
     · exact ⟨_, [], _, .inr path, rfl, balanceChain_same (by rw [kept, cachedEq]),
         crossed, fun _ => upgradeBalanceReplay_crossing crossingOk⟩
+    -- The builder payments after the replay keep the balances.
     · have cachedChain : BalanceChain x ⟨x.fork, cached⟩ [] :=
         balanceChain_same (by rw [cachedEq])
       refine ⟨_, recorded, crossings, .inr path, rfl, ?_, crossed,
@@ -2974,7 +3430,7 @@ private theorem BalanceChain.plain :
 
 /-- The events of a step in order, around the state at which effective balances update. -/
 theorem _root_.EthLib.Consensus.Step.balanceChain {x y : ForkedBeaconState preset}
-    (step : Step config checks x y) (early : y.fork < .glamsterdam)
+    (step : Step config checks x y)
     {events : List (BalanceEvent preset)} (replayed : step.balanceEvents = .ok events) :
     -- The events of a block run from its start to its end.
     --
@@ -2992,17 +3448,17 @@ theorem _root_.EthLib.Consensus.Step.balanceChain {x y : ForkedBeaconState prese
       (∀ e ∈ second.getLast?, ∀ i, actualBalanceAt e.after i = actualBalanceAt y i) ∧
       second.IsChain (fun e e' => ∀ i, actualBalanceAt e.after i = actualBalanceAt e'.before i) ∧
       (step.balancePath = [x, p, y] → ∀ e ∈ second, e.source = .crossing) :=
-  let ⟨p, first, second, path, split, one, two, crossings⟩ := step_balanceChain step early replayed
+  let ⟨p, first, second, path, split, one, two, crossings⟩ := step_balanceChain step replayed
   ⟨p, first, second, path, split, one.plain.1, one.plain.2.1, one.plain.2.2.1,
     one.plain.2.2.2, two.plain.1, two.plain.2.1, two.plain.2.2.1, two.plain.2.2.2, crossings⟩
 
 /-- The events of a replay cover the balance changes from its start. -/
 private theorem coverage_step {x y : ForkedBeaconState preset} (step : Step config checks x y)
-    (early : y.fork < .glamsterdam) {events : List (BalanceEvent preset)}
+    {events : List (BalanceEvent preset)}
     (replayed : step.balanceEvents = .ok events) :
     ∀ debit i, coveragePath debit i step.balancePath ≤
       (events.map fun e => coverageDelta debit e.before e.after i).sum := by
-  obtain ⟨p, first, second, path, rfl, one, two, _⟩ := step_balanceChain step early replayed
+  obtain ⟨p, first, second, path, rfl, one, two, _⟩ := step_balanceChain step replayed
   intro debit i
   rw [List.map_append, List.sum_append]
   rcases path with ⟨path, rfl⟩ | path <;> rw [path]
@@ -3026,7 +3482,7 @@ private theorem coverage_path_append (debit : Bool) (i : Nat)
       | cons second rest => simpa [pathCredits, pathDebits, Nat.add_assoc] using ih
 
 theorem coverage_run {x y : ForkedBeaconState preset} (run : Run config checks x y)
-    (early : y.fork < .glamsterdam) (high : Nat)
+    (high : Nat)
     (endEpoch : (getCurrentEpoch y.state).toNat ≤ high + 1)
     {events : List (BalanceEvent preset)} (replayed : run.balanceEvents high = .ok events) :
     ∀ debit i, coveragePath debit i run.balancePath ≤
@@ -3042,8 +3498,8 @@ theorem coverage_run {x y : ForkedBeaconState preset} (run : Run config checks x
     obtain ⟨prior, priorOk, rest⟩ := replayed
     simp only [selected, ↓reduceIte, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at rest
     obtain ⟨added, addedOk, rfl⟩ := rest
-    have priorCover := ih (Nat.lt_of_le_of_lt step.chainStep.fork_le early) selected priorOk
-    have addedCover := coverage_step step early addedOk
+    have priorCover := ih selected priorOk
+    have addedCover := coverage_step step addedOk
     obtain ⟨initialPath, prefixEq⟩ := Run.balancePath_last pre
     have stepStarts : ∃ rest, step.balancePath = middle :: rest :=
       List.head?_eq_some_iff.mp (Step.balancePath_ends step).1
@@ -3138,7 +3594,7 @@ private theorem BalanceChain.rise {x y : ForkedBeaconState preset}
     omega
 
 private theorem run_balanceChain_prefixes {x y : ForkedBeaconState preset}
-    (run : Run config checks x y) (early : y.fork < .glamsterdam) (high : Nat)
+    (run : Run config checks x y) (high : Nat)
     (endEpoch : (getCurrentEpoch y.state).toNat ≤ high + 1)
     {events : List (BalanceEvent preset)} (replayed : run.balanceEvents high = .ok events) :
     BalanceChain x y events ∧ ∀ p ∈ run.balancePath, ∃ first second,
@@ -3156,9 +3612,8 @@ private theorem run_balanceChain_prefixes {x y : ForkedBeaconState preset}
     obtain ⟨prior, priorOk, rest⟩ := replayed
     simp only [selected, ↓reduceIte, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at rest
     obtain ⟨added, addedOk, rfl⟩ := rest
-    obtain ⟨whole, prefixes⟩ := ih (Nat.lt_of_le_of_lt step.chainStep.fork_le early) selected
-      priorOk
-    obtain ⟨p, first, second, path, rfl, one, two, _⟩ := step_balanceChain step early addedOk
+    obtain ⟨whole, prefixes⟩ := ih selected priorOk
+    obtain ⟨p, first, second, path, rfl, one, two, _⟩ := step_balanceChain step addedOk
     have toMid := balanceChain_append whole one
     refine ⟨by simpa only [List.append_assoc] using balanceChain_append toMid two, ?_⟩
     intro q member
@@ -3187,14 +3642,14 @@ private theorem run_balanceChain_prefixes {x y : ForkedBeaconState preset}
 
 That is, it has fallen from its value at `x` by at most the running drop of the events. -/
 theorem balance_le_add_balanceDrop {x y : ForkedBeaconState preset}
-    (run : Run config checks x y) (early : y.fork < .glamsterdam) (high : Nat)
+    (run : Run config checks x y) (high : Nat)
     (endEpoch : (getCurrentEpoch y.state).toNat ≤ high + 1)
     {events : List (BalanceEvent preset)} (replayed : run.balanceEvents high = .ok events)
     (i : Nat) :
     ∀ p ∈ run.balancePath, actualBalanceAt x i ≤ actualBalanceAt p i + balanceDrop i events := by
   intro p member
   obtain ⟨first, second, split, chain⟩ :=
-    (run_balanceChain_prefixes run early high endEpoch replayed).2 p member
+    (run_balanceChain_prefixes run high endEpoch replayed).2 p member
   have bound := chain.drop second i
   rw [← split] at bound
   omega
@@ -3203,14 +3658,14 @@ theorem balance_le_add_balanceDrop {x y : ForkedBeaconState preset}
 
 That is, it has grown from its value at `x` by at most the running rise of the events. -/
 theorem balance_le_add_balanceRise {x y : ForkedBeaconState preset}
-    (run : Run config checks x y) (early : y.fork < .glamsterdam) (high : Nat)
+    (run : Run config checks x y) (high : Nat)
     (endEpoch : (getCurrentEpoch y.state).toNat ≤ high + 1)
     {events : List (BalanceEvent preset)} (replayed : run.balanceEvents high = .ok events)
     (i : Nat) :
     ∀ p ∈ run.balancePath, actualBalanceAt p i ≤ actualBalanceAt x i + balanceRise i events := by
   intro p member
   obtain ⟨first, second, split, chain⟩ :=
-    (run_balanceChain_prefixes run early high endEpoch replayed).2 p member
+    (run_balanceChain_prefixes run high endEpoch replayed).2 p member
   have bound := chain.rise second i
   rw [← split] at bound
   omega
@@ -3360,14 +3815,15 @@ theorem funding_sum_zipIdx (vs : List Validator) (f : Validator → Nat → Nat)
 
 The keys of the registry must be distinct, so each active key weighs its own validator.
 
+Each position of the registry must fit 64 bits.
+
 That validator is active, and the funded stake counts it at its effective balance or more. -/
 theorem funding_active_le (x : ForkedBeaconState preset)
-    (early : x.fork < .glamsterdam) (unique : PubkeysDistinct x.state) :
+    (indexable : x.state.RegistryIndexable) (unique : PubkeysDistinct x.state) :
     Models.stake (effectiveWeight x.state) (activeKeys x.state) ≤ fundedStake x := by
-  have within : x.state.RegistryWithinLimit := x.state.validators.bound early
   have foundActive {i : ValidatorIndex}
       (member : i ∈ getActiveValidatorIndices x.state (getCurrentEpoch x.state)) :=
-    (mem_getActiveValidatorIndices within).mp member
+    (mem_getActiveValidatorIndices_of_indexable indexable).mp member
   have inside : ∀ i ∈ getActiveValidatorIndices x.state (getCurrentEpoch x.state),
       i.toNat < x.state.validators.data.size := by
     intro i member
@@ -3853,13 +4309,8 @@ private theorem funding_consolidations_invariant {fork : Fork} {s t : BeaconStat
 private theorem depositChurnLimit_le_max {fork : Fork} {s : BeaconState preset fork}
     (early : fork < .glamsterdam) {churn : Gwei}
     (churnOk : depositChurnLimit config s = .ok churn) :
-    churn.toNat ≤ config.MAX_PER_EPOCH_ACTIVATION_EXIT_CHURN_LIMIT.toNat := by
-  rw [depositChurnLimit_of_lt early] at churnOk
-  simp only [getActivationExitChurnLimit, bind_ok_iff, pure, Except.pure,
-    Except.ok.injEq] at churnOk
-  obtain ⟨whole, _, rfl⟩ := churnOk
-  simp only [UInt64.toNat_min]
-  exact Nat.min_le_left _ _
+    churn.toNat ≤ config.MAX_PER_EPOCH_ACTIVATION_EXIT_CHURN_LIMIT.toNat :=
+  Apriori.depositChurnLimit_le_depositCapFor (gloas := false) (fun _ => early) churnOk
 
 /-- The pending deposits spend at most the carry plus the churn that they read. -/
 private theorem funding_deposit_spending_churn {fork : Fork} {s t : BeaconState preset fork}
@@ -3884,7 +4335,7 @@ private theorem funding_deposit_spending_churn {fork : Fork} {s t : BeaconState 
   split <;> omega
 
 private theorem funding_deposit_spending {fork : Fork} {s t : BeaconState preset fork}
-    (electra : .pectra ≤ fork) (early : fork < .glamsterdam)
+    (electra : .pectra ≤ fork) (gloas : Bool) (flag : gloas = false → fork < .glamsterdam)
     (ok : processPendingDeposits config checks s electra = .ok t) :
     ∃ nextEpoch churn available finalizedSlot pass,
       liftArith (Uint64.addChecked (getCurrentEpoch s) 1) = .ok nextEpoch ∧
@@ -3893,11 +4344,10 @@ private theorem funding_deposit_spending {fork : Fork} {s t : BeaconState preset
         s 0 0 #[] (s.pendingDeposits electra).data.toList = .ok pass ∧
       t.validators = pass.1.state.validators ∧ t.balances = pass.1.state.balances ∧
       pass.1.processed.toNat + (t.depositBalanceToConsume electra).toNat ≤
-        (s.depositBalanceToConsume electra).toNat +
-          config.MAX_PER_EPOCH_ACTIVATION_EXIT_CHURN_LIMIT.toNat := by
+        (s.depositBalanceToConsume electra).toNat + Apriori.depositCapFor config gloas := by
   obtain ⟨nextEpoch, churn, available, finalizedSlot, pass, nextOk, churnOk, passed,
     validators, balances, bound⟩ := funding_deposit_spending_churn electra ok
-  have churnBound := depositChurnLimit_le_max early churnOk
+  have churnBound := Apriori.depositChurnLimit_le_depositCapFor flag churnOk
   exact ⟨nextEpoch, churn, available, finalizedSlot, pass, nextOk, churnOk, passed,
     validators, balances, by omega⟩
 
@@ -4255,8 +4705,8 @@ private theorem funding_pass_potential {fork : Fork} {stop : PendingDeposit → 
     omega
 
 private theorem funding_pending_potential {fork : Fork} {s t : BeaconState preset fork}
-    (electra : .pectra ≤ fork) (early : fork < .glamsterdam)
-    (queue : List PendingConsolidation) (indices : Finset Nat)
+    (electra : .pectra ≤ fork) (gloas : Bool) (flag : gloas = false → fork < .glamsterdam)
+    (beforePq : fork < .pq) (queue : List PendingConsolidation) (indices : Finset Nat)
     (matched : BalancesMatch s) (ordered : ExitsOrdered s)
     (activation : ∀ v ∈ s.validators.data, v.activationEpoch ≤ v.exitEpoch)
     (selected : ∀ i, i ∉ indices → queue.any (fun c => c.sourceIndex.toNat == i) = true →
@@ -4265,14 +4715,13 @@ private theorem funding_pending_potential {fork : Fork} {s t : BeaconState prese
     (ok : processPendingDeposits config checks s electra = .ok t) :
     fundingPotential t queue + (t.depositBalanceToConsume electra).toNat ≤
       fundingPotential s queue + (s.depositBalanceToConsume electra).toNat +
-        config.MAX_PER_EPOCH_ACTIVATION_EXIT_CHURN_LIMIT.toNat +
+        Apriori.depositCapFor config gloas +
         ∑ i ∈ indices, (actualBalanceAt ⟨fork, t⟩ i - actualBalanceAt ⟨fork, s⟩ i) := by
   obtain ⟨next, churn, available, finalized, pass, nextOk, _, passed, registry, balances, spent⟩ :=
-    funding_deposit_spending electra early ok
+    funding_deposit_spending electra gloas flag ok
   have nextEq := (Uint64.addChecked_ok_iff.mp (mapError_ok_iff.mp nextOk)).2
   simp only [UInt64.toNat_one] at nextEq
-  have bound := funding_pass_potential queue indices (Nat.lt_trans early (by decide)) passed
-    matched ordered
+  have bound := funding_pass_potential queue indices beforePq passed matched ordered
     activation nextEq (by
       intro i outside pending v read
       have later := selected i outside pending v read
@@ -4303,9 +4752,14 @@ The potential may also count `extra` supports, each of a key that cannot withdra
 
 Deposits to such a key are applied, not postponed, and stay within the churn.
 
-The withdrawn credit is still that of the sources of the state's own queue. -/
+The withdrawn credit is still that of the sources of the state's own queue.
+
+The churn is at most the deposit cap, whose flag must be set from Gloas on.
+
+The state is before PQ. -/
 theorem funding_pending_funded_extra {fork : Fork} {s t : BeaconState preset fork}
-    (electra : .pectra ≤ fork) (early : fork < .glamsterdam)
+    (electra : .pectra ≤ fork) (gloas : Bool) (flag : gloas = false → fork < .glamsterdam)
+    (beforePq : fork < .pq)
     (matched : BalancesMatch s) (ordered : ExitsOrdered s)
     (activation : ∀ v ∈ s.validators.data, v.activationEpoch ≤ v.exitEpoch)
     (extra : List PendingConsolidation)
@@ -4314,13 +4768,13 @@ theorem funding_pending_funded_extra {fork : Fork} {s t : BeaconState preset for
     (ok : processPendingDeposits config checks s electra = .ok t) :
     fundingPotential t (fundingSources t ++ extra) + (t.depositBalanceToConsume electra).toNat ≤
       fundingPotential s (fundingSources s ++ extra) + (s.depositBalanceToConsume electra).toNat +
-        config.MAX_PER_EPOCH_ACTIVATION_EXIT_CHURN_LIMIT.toNat +
+        Apriori.depositCapFor config gloas +
         withdrawnConsolidationCredit ⟨.deposits, ⟨fork, s⟩, ⟨fork, t⟩, 0, 0⟩ := by
   let indices := (Finset.range s.validators.data.size).filter fun i =>
     (s.validators.data[i]?.map fun v =>
       v.withdrawableEpoch.toNat ≤ (getCurrentEpoch s).toNat ∧
         (s.pendingConsolidations electra).data.any (fun c => c.sourceIndex.toNat == i)).getD false
-  have bound := funding_pending_potential electra early
+  have bound := funding_pending_potential electra gloas flag beforePq
     ((s.pendingConsolidations electra).data.toList ++ extra) indices matched ordered activation
     (by
       intro i outside pending v read
@@ -4359,23 +4813,29 @@ theorem funding_pending_funded_extra {fork : Fork} {s t : BeaconState preset for
   simpa only [fundingSources, electra, ↓reduceDIte, queue] using bound
 
 private theorem funding_pending_funded {fork : Fork} {s t : BeaconState preset fork}
-    (electra : .pectra ≤ fork) (early : fork < .glamsterdam)
+    (electra : .pectra ≤ fork) (gloas : Bool) (flag : gloas = false → fork < .glamsterdam)
+    (beforePq : fork < .pq)
     (matched : BalancesMatch s) (ordered : ExitsOrdered s)
     (activation : ∀ v ∈ s.validators.data, v.activationEpoch ≤ v.exitEpoch)
     (ok : processPendingDeposits config checks s electra = .ok t) :
     fundedStake ⟨fork, t⟩ + (t.depositBalanceToConsume electra).toNat ≤
       fundedStake ⟨fork, s⟩ + (s.depositBalanceToConsume electra).toNat +
-        config.MAX_PER_EPOCH_ACTIVATION_EXIT_CHURN_LIMIT.toNat +
+        Apriori.depositCapFor config gloas +
         withdrawnConsolidationCredit ⟨.deposits, ⟨fork, s⟩, ⟨fork, t⟩, 0, 0⟩ := by
   rw [← fundingPotential_eq s, ← fundingPotential_eq t]
-  simpa only [List.append_nil] using funding_pending_funded_extra electra early matched ordered
-    activation [] (by simp) ok
+  simpa only [List.append_nil] using funding_pending_funded_extra electra gloas flag beforePq
+    matched ordered activation [] (by simp) ok
 
 /-- The pending deposits and consolidations raise the funding by at most one epoch of churn.
 
-The deposit credit of withdrawn validators is the only other credit. -/
+The deposit credit of withdrawn validators is the only other credit.
+
+The churn is at most the deposit cap, whose flag must be set from Gloas on.
+
+The state is before PQ. -/
 theorem funding_pending_balances {fork : Fork} {s t : BeaconState preset fork}
-    (electra : .pectra ≤ fork) (early : fork < .glamsterdam)
+    (electra : .pectra ≤ fork) (gloas : Bool) (flag : gloas = false → fork < .glamsterdam)
+    (beforePq : fork < .pq)
     (delay : 2 ≤ config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
     (matched : BalancesMatch s) (ordered : ExitsOrdered s)
     (activation : ActivationExitOrder s)
@@ -4385,11 +4845,12 @@ theorem funding_pending_balances {fork : Fork} {s t : BeaconState preset fork}
       processPendingConsolidations deposited electra = .ok t ∧
       fundedStake ⟨fork, t⟩ + (t.depositBalanceToConsume electra).toNat ≤
         fundedStake ⟨fork, s⟩ + (s.depositBalanceToConsume electra).toNat +
-          config.MAX_PER_EPOCH_ACTIVATION_EXIT_CHURN_LIMIT.toNat +
+          Apriori.depositCapFor config gloas +
           withdrawnConsolidationCredit ⟨.deposits, ⟨fork, s⟩, ⟨fork, deposited⟩, 0, 0⟩ := by
   simp only [processPendingBalances, electra, ↓reduceDIte, bind_ok_iff] at ok
   obtain ⟨deposited, depositedOk, consolidatedOk⟩ := ok
-  have deposit := funding_pending_funded electra early matched ordered activation depositedOk
+  have deposit := funding_pending_funded electra gloas flag beforePq matched ordered activation
+    depositedOk
   have consolidate := funding_consolidations_invariant electra delay
     (pending.pendingDeposits depositedOk) consolidatedOk
   have carry := depositCarryLaws.processPendingConsolidations consolidatedOk
@@ -4534,7 +4995,8 @@ private theorem funding_pending_capacity_le {fork : Fork} {s t : BeaconState pre
   simpa only [selected, Finset.sum_filter, ite_not] using bound
 
 private theorem funding_pending_capacity {fork : Fork} {s t : BeaconState preset fork}
-    (electra : .pectra ≤ fork) (early : fork < .glamsterdam)
+    (electra : .pectra ≤ fork) {gloas : Bool} (flag : gloas = false → fork < .glamsterdam)
+    (beforePq : fork < .pq)
     (ok : processPendingDeposits config checks s electra = .ok t)
     (matched : BalancesMatch s) :
     (∑ i ∈ Finset.range t.validators.data.size,
@@ -4542,12 +5004,15 @@ private theorem funding_pending_capacity {fork : Fork} {s t : BeaconState preset
           decide (v.withdrawableEpoch.toNat ≤ (getCurrentEpoch s).toNat))).getD false then 0
       else actualBalanceAt ⟨fork, t⟩ i - actualBalanceAt ⟨fork, s⟩ i) +
       (t.depositBalanceToConsume electra).toNat ≤
-        (s.depositBalanceToConsume electra).toNat +
-          config.MAX_PER_EPOCH_ACTIVATION_EXIT_CHURN_LIMIT.toNat :=
-  funding_pending_capacity_le electra (Nat.lt_trans early (by decide)) ok matched _
-    (fun _ churnOk => depositChurnLimit_le_max early churnOk)
+        (s.depositBalanceToConsume electra).toNat + Apriori.depositCapFor config gloas :=
+  funding_pending_capacity_le electra beforePq ok matched _
+    (fun _ churnOk => Apriori.depositChurnLimit_le_depositCapFor flag churnOk)
 
-/-- Assignment charges and remaining resources consume one initial pot and deposit allowance. -/
+/-- Assignment charges and remaining resources consume one initial pot and deposit allowance.
+
+The flag must be set when the window reaches Gloas.
+
+The deposit cap then also covers the activation cap of Gloas. -/
 theorem _root_.EthLib.Consensus.Run.unassigned_assignment_resources
     {g x u : ForkedBeaconState preset}
     (shared : Run config checks g x)
@@ -4555,7 +5020,8 @@ theorem _root_.EthLib.Consensus.Run.unassigned_assignment_resources
     (head : Run config checks x u)
     (caps : CapOrder preset)
     (aligned : MaxEffectiveBalancesAligned preset)
-    (electra : .pectra ≤ x.fork) (early : u.fork < .glamsterdam) :
+    (electra : .pectra ≤ x.fork) (gloas : Bool) (flag : gloas = false → u.fork < .glamsterdam)
+    (beforePq : u.fork < .pq) :
     let candidate := fun i : Nat =>
       (x.state.validators.data[i]?.map (·.activationEpoch)).getD FAR_FUTURE_EPOCH =
         FAR_FUTURE_EPOCH
@@ -4577,12 +5043,14 @@ theorem _root_.EthLib.Consensus.Run.unassigned_assignment_resources
       (∑ i ∈ Finset.range x.state.validators.data.size,
         if candidate i then value x i else 0) +
       (x.state.depositBalanceToConsume electra).toNat +
-      config.MAX_PER_EPOCH_ACTIVATION_EXIT_CHURN_LIMIT.toNat *
+      Apriori.depositCapFor config gloas *
         ((getCurrentEpoch u.state).toNat - (getCurrentEpoch x.state).toNat + 1) := by
   apply shared.unassigned_assignment_resources_of_pending_law genesis head caps aligned electra
-    early
-  · intro f a b e before ok matched
-    simpa only [actualBalanceAt] using funding_pending_capacity e before ok matched
+    beforePq
+  · intro f a b e within ok matched
+    simpa only [actualBalanceAt] using funding_pending_capacity e
+      (fun unflagged => Nat.lt_of_le_of_lt within (flag unflagged))
+      (Nat.lt_of_le_of_lt within beforePq) ok matched
   · intro f a b engine block before ok
     exact depositCarry_processBlock ok
 
@@ -4634,6 +5102,7 @@ private theorem funding_record_events {fork : Fork} {source : BalanceSource}
   · obtain rfl := List.mem_singleton.mp new
     exact zero credit debit limitOk sourceEq electra
 
+/-- Before Gloas, the deposit events of a block from Electra carry no credit. -/
 theorem funding_block_events {fork : Fork} {s : BeaconState preset fork}
     (early : fork < .glamsterdam) (engine : ExecutionEngine preset fork)
     (block : BeaconBlock preset fork) {post : BalanceReplay preset fork}
@@ -4702,6 +5171,54 @@ theorem funding_block_events {fork : Fork} {s : BeaconState preset fork}
       · exact ordinary (by decide : BalanceSource.sync ≠ .deposits) requestedZero rest
       · cases rest; exact requestedZero
 
+/-- From Gloas, the deposit events of a block carry no credit. -/
+theorem funding_block_events_gloas {fork : Fork} {s : BeaconState preset fork}
+    (gloas : .glamsterdam ≤ fork) (engine : ExecutionEngine preset fork)
+    (block : BeaconBlock preset fork) {post : BalanceReplay preset fork}
+    (ok : gloasBlockBalanceReplay (config := config) (checks := checks)
+      gloas engine s block = .ok post) : funding_no_deposits post.2 := by
+  have ordinary {pre post : BalanceReplay preset fork} {source : BalanceSource}
+      {limits : BeaconState preset fork → Except TransitionError (Nat × Nat)}
+      {action : BeaconState preset fork → Except TransitionError (BeaconState preset fork)}
+      (notDeposit : source ≠ .deposits) (initial : funding_no_deposits pre.2)
+      (ok : recordBalance source limits action pre = .ok post) : funding_no_deposits post.2 :=
+    funding_record_events initial (fun _ _ _ eq _ => False.elim (notDeposit eq)) ok
+  unfold gloasBlockBalanceReplay at ok
+  simp only [bind_ok_iff] at ok
+  obtain ⟨paid, paidOk, headed, headedOk, executed, executedOk, randao, randaoOk, voted, votedOk,
+    proposed, proposedOk, attested, attestedOk, rewarded, rewardedOk, exited, exitOk, changed,
+    changedOk, witnessed, witnessedOk, ok⟩ := ok
+  -- The parent records only events of the excess source.
+  have paidZero : funding_no_deposits paid.2 := fun event member selected =>
+    ((parentBalanceReplay_sources paidOk event member).elim (by simp) fun excess =>
+      absurd (excess.symm.trans selected) (by decide))
+  have headedZero := funding_carry_events paidZero headedOk
+  have executedZero := ordinary (by decide : BalanceSource.withdrawals ≠ .deposits)
+    headedZero executedOk
+  have randaoZero := funding_carry_events executedZero randaoOk
+  have votedZero : funding_no_deposits voted.2 := by
+    split at votedOk
+    · exact funding_carry_events randaoZero votedOk
+    · cases votedOk; exact randaoZero
+  have proposedZero := foldlM_ok_invariant (fun p => funding_no_deposits p.2)
+    (fun _ _ _ h ok => ordinary (by decide : BalanceSource.slashings ≠ .deposits) h ok)
+    votedZero proposedOk
+  have attestedZero := foldlM_ok_invariant (fun p => funding_no_deposits p.2)
+    (fun _ _ _ h ok => ordinary (by decide : BalanceSource.slashings ≠ .deposits) h ok)
+    proposedZero attestedOk
+  have rewardedZero := foldlM_ok_invariant (fun p => funding_no_deposits p.2)
+    (fun _ _ _ h ok => ordinary (by decide : BalanceSource.rewards ≠ .deposits) h ok)
+    attestedZero rewardedOk
+  have exitedZero := funding_carry_events rewardedZero exitOk
+  have changedZero := funding_carry_events exitedZero changedOk
+  have witnessedZero := funding_carry_events changedZero witnessedOk
+  -- From PQ there is no sync aggregate, so the replay ends there.
+  split at ok
+  · exact ordinary (by decide : BalanceSource.sync ≠ .deposits) witnessedZero ok
+  · simp only [pure, Except.pure, Except.ok.injEq] at ok
+    subst ok
+    exact witnessedZero
+
 private theorem funding_no_deposit_credit {events : List (BalanceEvent preset)}
     (bounded : EventsBounded events) (zero : funding_no_deposits events) :
     (events.map funding_deposit_credit).sum = 0 := by
@@ -4737,6 +5254,15 @@ private theorem funding_block_credit {fork : Fork} {s : BeaconState preset fork}
       early engine s block = .ok post) : (post.2.map funding_deposit_credit).sum = 0 :=
   funding_no_deposit_credit (blockBalanceReplay_bounded early engine block matched ok)
     (funding_block_events early engine block ok)
+
+private theorem funding_block_credit_gloas {fork : Fork} {s : BeaconState preset fork}
+    (gloas : .glamsterdam ≤ fork) (engine : ExecutionEngine preset fork)
+    (block : BeaconBlock preset fork) {post : BalanceReplay preset fork}
+    (matched : BalancesMatch s)
+    (ok : gloasBlockBalanceReplay (config := config) (checks := checks)
+      gloas engine s block = .ok post) : (post.2.map funding_deposit_credit).sum = 0 :=
+  funding_no_deposit_credit (gloasBlockBalanceReplay_bounded gloas engine block matched ok)
+    (funding_block_events_gloas gloas engine block ok)
 
 private theorem funding_rewards_events {fork : Fork} {pre post : BalanceReplay preset fork}
     (initial : funding_no_deposits pre.2)
@@ -4840,12 +5366,11 @@ theorem funding_epoch_site {fork : Fork} {s t : BeaconState preset fork}
 
 After the justification they are mutator frames, so the reset keeps the balances matched. -/
 theorem funding_epoch_prefix {fork : Fork} {s reset : BeaconState preset fork}
-    (electra : .pectra ≤ fork) (early : fork < .glamsterdam)
+    (electra : .pectra ≤ fork)
     (epoch : EpochPrefix config checks s reset) (matched : BalancesMatch s) :
     reset.depositBalanceToConsume = s.depositBalanceToConsume ∧
       MutatorFrame epoch.justified reset ∧ BalancesMatch reset := by
   have altair : .altair ≤ fork := Nat.le_trans (by decide) electra
-  have before : fork < .hegota := Nat.lt_trans early (by decide)
   have carry : reset.depositBalanceToConsume = s.depositBalanceToConsume :=
     epoch.trace.transport (fun a b => b.depositBalanceToConsume = a.depositBalanceToConsume)
       (fun _ => rfl) (by intro _ _ _ one two; exact two.trans one)
@@ -4854,11 +5379,16 @@ theorem funding_epoch_prefix {fork : Fork} {s reset : BeaconState preset fork}
             rcases member with rfl | rfl | rfl | rfl | rfl | rfl <;> exact nofun))
   have scoredOk := epoch.scoredOk
   have resetOk := epoch.resetOk
-  simp only [EpochStage.Edge, altair, before, ↓reduceDIte] at scoredOk resetOk
+  simp only [EpochStage.Edge, altair, ↓reduceDIte] at scoredOk resetOk
+  -- The reset of the deposit votes runs only before Heze; from Heze it keeps the state.
+  have resetFrame : MutatorFrame epoch.slashed reset := by
+    split at resetOk
+    · exact frame_processEth1DataReset resetOk
+    · exact Eq.mpr (congrArg (MutatorFrame epoch.slashed) resetOk.symm) (MutatorFrame.refl _)
   have frame := (frame_processInactivityUpdates scoredOk).trans <|
     (frame_processRewardsAndPenalties epoch.rewardedOk).trans <|
     (frame_processRegistryUpdates epoch.registeredOk).trans <|
-    (frame_processSlashings epoch.slashedOk).trans (frame_processEth1DataReset resetOk)
+    (frame_processSlashings epoch.slashedOk).trans resetFrame
   exact ⟨carry, frame, frame.balancesMatch <| balancesMatch_of_sameSizes
     (sameSizes_processJustificationAndFinalization epoch.justifiedOk) matched⟩
 
@@ -4870,7 +5400,7 @@ The bound is its starting carry plus `cap`.
 
 Their input follows the six stages before them. -/
 private theorem funding_epoch_capacity_le {fork : Fork} {s t : BeaconState preset fork}
-    (electra : .pectra ≤ fork) (early : fork < .glamsterdam)
+    (electra : .pectra ≤ fork) (beforePq : fork < .pq)
     (ok : epochBeforePayments config checks s = .ok t)
     {events : List (BalanceEvent preset)}
     (replayed : epochBalanceReplay (config := config) (checks := checks) s = .ok (t, events))
@@ -4883,13 +5413,12 @@ private theorem funding_epoch_capacity_le {fork : Fork} {s t : BeaconState prese
       (s.depositBalanceToConsume electra).toNat + cap := by
   obtain ⟨reset, deposited, epoch, depositedOk, consolidatedOk, equal⟩ :=
     funding_epoch_site ok replayed
-  obtain ⟨carry, -, resetMatch⟩ := funding_epoch_prefix electra early epoch.toEpochPrefix matched
+  obtain ⟨carry, -, resetMatch⟩ := funding_epoch_prefix electra epoch.toEpochPrefix matched
   simp only [EpochStage.Edge, electra, ↓reduceDIte] at depositedOk consolidatedOk
   have rewardsZero := funding_rewards_events (by simp [funding_no_deposits]) epoch.replay
   have rewardsBound := replayRewards_bounded (by simp [EventsBounded]) epoch.replay
   have rewardsSum := funding_no_deposit_credit rewardsBound rewardsZero
-  have bound := funding_pending_capacity_le electra (Nat.lt_trans early (by decide)) depositedOk
-    resetMatch cap
+  have bound := funding_pending_capacity_le electra beforePq depositedOk resetMatch cap
     (fun churn churnOk => capOk reset churn epoch.trace churnOk)
   rw [equal]
   simp only [List.map_append, List.sum_append, rewardsSum, List.map_cons, List.map_nil,
@@ -4924,8 +5453,8 @@ private theorem funding_epoch_result {fork : Fork} {s t : BeaconState preset for
 
 The only step that changes the carry processes the epoch of its input. -/
 private theorem funding_step_capacity_rate {x y : ForkedBeaconState preset}
-    (step : Step config checks x y) (matched : BalancesMatch x.state)
-    (early : y.fork < .glamsterdam) {events : List (BalanceEvent preset)}
+    (step : Step config checks x y) (matched : BalancesMatch x.state) (beforePq : y.fork < .pq)
+    {events : List (BalanceEvent preset)}
     (replayed : step.balanceEvents = .ok events) (rate : Nat → Nat)
     -- The pending deposits of the epoch that the step processes read their churn.
     --
@@ -4943,25 +5472,30 @@ private theorem funding_step_capacity_rate {x y : ForkedBeaconState preset}
     fundingCarry y + (events.map funding_deposit_credit).sum ≤
       fundingCarry x + ∑ k ∈ Finset.range ((getCurrentEpoch y.state).toNat -
         (getCurrentEpoch x.state).toNat), rate ((getCurrentEpoch x.state).toNat + k) := by
-  have before : x.fork < .glamsterdam := Nat.lt_of_le_of_lt step.chainStep.fork_le early
   cases step with
-  | block engine signed due ok =>
+  | @block fork _ _ engine signed due ok =>
+    have zero : (events.map funding_deposit_credit).sum = 0 := by
+      by_cases before : fork < .glamsterdam
+      · obtain ⟨blockRun, rfl⟩ := applySignedBlock_steps ok
+        obtain ⟨added, replay⟩ := blockBalanceReplay_result _ _ before engine signed.message
+          blockRun.processedOk
+        have zero := funding_block_credit before engine signed.message matched replay
+        simp only [Step.balanceEvents, before, ↓reduceDIte, replay,
+          bind, Except.bind, pure, Except.pure, Except.ok.injEq] at replayed
+        subst events
+        exact zero
+      · exact funding_block_credit_gloas (Nat.le_of_not_lt before) engine signed.message matched
+          (Step.balanceEvents_block_gloas (Nat.le_of_not_lt before) replayed)
     obtain ⟨blockRun, rfl⟩ := applySignedBlock_steps ok
-    have processed := blockRun.processedOk
-    obtain ⟨added, replay⟩ := blockBalanceReplay_result _ _ before engine signed.message processed
-    have zero := funding_block_credit before engine signed.message matched replay
-    simp only [Step.balanceEvents, before, ↓reduceDIte, replay,
-      bind, Except.bind, pure, Except.pure, Except.ok.injEq] at replayed
-    subst events
     rw [zero]
-    have kept := depositCarry_processBlock processed
+    have kept := depositCarry_processBlock blockRun.processedOk
     simp only [fundingCarry, kept]
     omega
   | slot ok =>
     obtain ⟨advanced, advanceOk, upgrades⟩ := bind_ok_iff.mp ok
     obtain ⟨crossings, crossingOk, _⟩ := upgradeBalanceReplay_bounded upgrades
     have crossingZero := funding_upgrade_credit crossingOk
-    have carryUpgrade := depositCarry_processUpgrades upgrades early
+    have carryUpgrade := depositCarry_processUpgrades upgrades
     have slotUpgrade := processUpgrades_slot upgrades
     obtain ⟨run, advancedEq⟩ := advanceSlot_steps advanceOk
     have nextOk := run.liftedNextOk
@@ -4981,8 +5515,8 @@ private theorem funding_step_capacity_rate {x y : ForkedBeaconState preset}
       rfl
     obtain ⟨last, epochOk⟩ | ⟨last, same⟩ := epochIfLast_cases run.epochedOk
     · obtain ⟨middle, updated, added, replay, _⟩ :=
-        epochBalanceReplay_result run.cached run.epoched before epochOk
-      simp only [Step.balanceEvents, run.cachedOk, nextOk, last, ↓reduceIte,
+        epochBalanceReplay_result run.cached run.epoched epochOk
+      simp only [Step.balanceEvents, beforePq, dite_true, run.cachedOk, nextOk, last, ↓reduceIte,
         replay, advanceOk, crossingOk, bind, Except.bind, pure, Except.pure,
         Except.ok.injEq] at replayed
       subst events
@@ -5001,7 +5535,9 @@ private theorem funding_step_capacity_rate {x y : ForkedBeaconState preset}
         obtain ⟨siteEvents, siteReplay⟩ := epochBalanceReplay_before siteOk
         have equal := Except.ok.inj (siteReplay.symm.trans replay)
         cases equal
-        have bound := funding_epoch_capacity_le electra before siteOk siteReplay cachedMatch _
+        have bound := funding_epoch_capacity_le electra
+          (Nat.lt_of_le_of_lt (Step.slot ok).chainStep.fork_le beforePq) siteOk siteReplay
+          cachedMatch _
           (fun reset churn trace churnOk =>
             capOk run.cached reset churn cachedValidators cachedSlot trace churnOk)
         simpa only [fundingCarry, electra, ↓reduceDIte, kept, cachedCarry,
@@ -5009,7 +5545,7 @@ private theorem funding_step_capacity_rate {x y : ForkedBeaconState preset}
       · have zero := funding_epoch_early (Nat.lt_of_not_le electra) cachedMatch replay
         simp only [fundingCarry, electra, ↓reduceDIte, zero, Nat.zero_add]
         exact Nat.zero_le _
-    · simp only [Step.balanceEvents, run.cachedOk, nextOk, last, ↓reduceIte,
+    · simp only [Step.balanceEvents, beforePq, dite_true, run.cachedOk, nextOk, last, ↓reduceIte,
         advanceOk, crossingOk, bind, Except.bind, pure, Except.pure,
         List.nil_append, Except.ok.injEq] at replayed
       subst events
@@ -5027,11 +5563,11 @@ That is, the epoch of its end is at most `high + 1`. -/
 private theorem funding_run_bound_rate (potential : ForkedBeaconState preset → Nat)
     (spent gained : BalanceEvent preset → Nat) (rate : Nat → Nat)
     {x y : ForkedBeaconState preset}
-    (tail : Run config checks x y) (early : y.fork < .glamsterdam)
+    (tail : Run config checks x y)
     (high : Nat) (endEpoch : (getCurrentEpoch y.state).toNat ≤ high + 1)
     (events : List (BalanceEvent preset)) (replayed : tail.balanceEvents high = .ok events)
     (stepBound : ∀ {a b : ForkedBeaconState preset}, Run config checks x a →
-      ∀ (step : Step config checks a b), tail.Contains step → b.fork < .glamsterdam →
+      ∀ (step : Step config checks a b), tail.Contains step → b.fork ≤ y.fork →
       (getCurrentEpoch b.state).toNat ≤ high + 1 → ∀ added, step.balanceEvents = .ok added →
       potential b + (added.map spent).sum ≤ potential a +
         (∑ k ∈ Finset.range ((getCurrentEpoch b.state).toNat - (getCurrentEpoch a.state).toNat),
@@ -5042,17 +5578,17 @@ private theorem funding_run_bound_rate (potential : ForkedBeaconState preset →
   induction tail generalizing events with
   | nil => cases replayed; simp
   | @snoc middle last pre step ih =>
-    have beforeEarly : middle.fork < .glamsterdam :=
-      Nat.lt_of_le_of_lt step.chainStep.fork_le early
+    have beforeFork : middle.fork ≤ last.fork := step.chainStep.fork_le
     have beforeEpoch := UInt64.le_iff_toNat_le.mp step.chainStep.currentEpoch_le
     have within := beforeEpoch.trans endEpoch
     simp only [Run.balanceEvents, bind_ok_iff] at replayed
     obtain ⟨prior, priorOk, rest⟩ := replayed
     simp only [within, ↓reduceIte, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at rest
     obtain ⟨added, addedOk, rfl⟩ := rest
-    have previous := ih beforeEarly within prior priorOk
-      (fun before inner member => stepBound before inner (.earlier member step))
-    have latest := stepBound pre step (.last pre step) early endEpoch added addedOk
+    have previous := ih within prior priorOk
+      (fun before inner member fork => stepBound before inner (.earlier member step)
+        (Nat.le_trans fork beforeFork))
+    have latest := stepBound pre step (.last pre step) (Nat.le_refl _) endEpoch added addedOk
     have start : (getCurrentEpoch x.state).toNat ≤ (getCurrentEpoch middle.state).toNat :=
       UInt64.le_iff_toNat_le.mp (currentEpoch_le_of_chainSteps pre.chainSteps)
     have count : (getCurrentEpoch last.state).toNat - (getCurrentEpoch x.state).toNat =
@@ -5068,26 +5604,29 @@ private theorem funding_run_bound_rate (potential : ForkedBeaconState preset →
 
 /-- `funding_run_bound`, where each step's bound may also use that the step ends within the window.
 
-That is, the epoch of its end is at most `high + 1`. -/
+That is, the epoch of its end is at most `high + 1`, and its fork is at most that of `y`.
+
+The churn of each epoch is at most the deposit cap, whose flag must be set from Gloas on. -/
 theorem funding_run_bound_of (potential : ForkedBeaconState preset → Nat)
     (spent gained : BalanceEvent preset → Nat) {x y : ForkedBeaconState preset}
-    (tail : Run config checks x y) (early : y.fork < .glamsterdam)
+    (tail : Run config checks x y) (gloas : Bool) (flag : gloas = false → y.fork < .glamsterdam)
     (high : Nat) (endEpoch : (getCurrentEpoch y.state).toNat ≤ high + 1)
     (events : List (BalanceEvent preset)) (replayed : tail.balanceEvents high = .ok events)
     (stepBound : ∀ {a b : ForkedBeaconState preset}, Run config checks x a →
-      ∀ (step : Step config checks a b), b.fork < .glamsterdam →
-      (getCurrentEpoch b.state).toNat ≤ high + 1 → ∀ added, step.balanceEvents = .ok added →
+      ∀ (step : Step config checks a b), (gloas = false → b.fork < .glamsterdam) →
+      b.fork ≤ y.fork → (getCurrentEpoch b.state).toNat ≤ high + 1 →
+      ∀ added, step.balanceEvents = .ok added →
       potential b + (added.map spent).sum ≤ potential a +
         ((getCurrentEpoch b.state).toNat - (getCurrentEpoch a.state).toNat) *
-          config.MAX_PER_EPOCH_ACTIVATION_EXIT_CHURN_LIMIT.toNat + (added.map gained).sum) :
+          Apriori.depositCapFor config gloas + (added.map gained).sum) :
     potential y + (events.map spent).sum ≤ potential x +
       ((getCurrentEpoch y.state).toNat - (getCurrentEpoch x.state).toNat) *
-        config.MAX_PER_EPOCH_ACTIVATION_EXIT_CHURN_LIMIT.toNat + (events.map gained).sum := by
+        Apriori.depositCapFor config gloas + (events.map gained).sum := by
   have bound := funding_run_bound_rate potential spent gained
-    (fun _ => config.MAX_PER_EPOCH_ACTIVATION_EXIT_CHURN_LIMIT.toNat) tail early high endEpoch
-    events replayed (fun pre step _ early within added ok => by
-      simpa using
-        stepBound pre step early within added ok)
+    (fun _ => Apriori.depositCapFor config gloas) tail high endEpoch
+    events replayed (fun pre step _ fork within added ok => by
+      simpa using stepBound pre step (fun off => Nat.lt_of_le_of_lt fork (flag off)) fork within
+        added ok)
   simpa using bound
 
 /-- A potential grows along a run by at most the churn per epoch plus the event credits.
@@ -5096,59 +5635,32 @@ Each step must bound the potential after it, plus the spent part of its events.
 
 That bound is the potential before it, the churn of each epoch it enters and the gained part.
 
+The churn of each epoch is at most the deposit cap, whose flag must be set from Gloas on.
+
 The run then meets the same bound, with the epochs counted from its start. -/
 theorem funding_run_bound (potential : ForkedBeaconState preset → Nat)
     (spent gained : BalanceEvent preset → Nat) {x y : ForkedBeaconState preset}
-    (tail : Run config checks x y) (early : y.fork < .glamsterdam)
+    (tail : Run config checks x y) (gloas : Bool) (flag : gloas = false → y.fork < .glamsterdam)
     (high : Nat) (endEpoch : (getCurrentEpoch y.state).toNat ≤ high + 1)
     (events : List (BalanceEvent preset)) (replayed : tail.balanceEvents high = .ok events)
     (stepBound : ∀ {a b : ForkedBeaconState preset}, Run config checks x a →
-      ∀ (step : Step config checks a b), b.fork < .glamsterdam →
-      ∀ added, step.balanceEvents = .ok added →
+      ∀ (step : Step config checks a b), (gloas = false → b.fork < .glamsterdam) →
+      b.fork ≤ y.fork → ∀ added, step.balanceEvents = .ok added →
       potential b + (added.map spent).sum ≤ potential a +
         ((getCurrentEpoch b.state).toNat - (getCurrentEpoch a.state).toNat) *
-          config.MAX_PER_EPOCH_ACTIVATION_EXIT_CHURN_LIMIT.toNat + (added.map gained).sum) :
+          Apriori.depositCapFor config gloas + (added.map gained).sum) :
     potential y + (events.map spent).sum ≤ potential x +
       ((getCurrentEpoch y.state).toNat - (getCurrentEpoch x.state).toNat) *
-        config.MAX_PER_EPOCH_ACTIVATION_EXIT_CHURN_LIMIT.toNat + (events.map gained).sum :=
-  funding_run_bound_of potential spent gained tail early high endEpoch events replayed
-    (fun pre step early _ added ok => stepBound pre step early added ok)
+        Apriori.depositCapFor config gloas + (events.map gained).sum :=
+  funding_run_bound_of potential spent gained tail gloas flag high endEpoch events replayed
+    (fun pre step flag reach _ added ok => stepBound pre step flag reach added ok)
 
-theorem funding_window_of_steps {x y : ForkedBeaconState preset}
-    (tail : Run config checks x y) (early : y.fork < .glamsterdam)
-    (delay : 2 ≤ config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
-    (unique : PubkeysDistinct y.state)
-    (high : Nat) (endEpoch : (getCurrentEpoch y.state).toNat ≤ high + 1)
-    (events : List (BalanceEvent preset)) (replayed : tail.balanceEvents high = .ok events)
-    (stepBound : ∀ {a b : ForkedBeaconState preset}, Run config checks x a →
-      ∀ (step : Step config checks a b), b.fork < .glamsterdam →
-      ∀ added, step.balanceEvents = .ok added →
-      fundedStake b + fundingCarry b ≤ fundedStake a + fundingCarry a +
-        ((getCurrentEpoch b.state).toNat - (getCurrentEpoch a.state).toNat) *
-          config.MAX_PER_EPOCH_ACTIVATION_EXIT_CHURN_LIMIT.toNat +
-        (added.map fundingCredit).sum) :
-    Models.stake (effectiveWeight y.state) (activeKeys y.state) ≤
-      activeStakeWindow (config := config) x high events := by
-  have bound := funding_run_bound (fun s => fundedStake s + fundingCarry s) (fun _ => 0)
-    fundingCredit tail early high endEpoch events replayed (fun pre step early added ok => by
-      simpa using stepBound pre step early added ok)
-  rw [show ∀ l : List (BalanceEvent preset), (l.map fun _ => 0).sum = 0 by simp,
-    Nat.add_zero] at bound
-  have active := funding_active_le y early unique
-  have count : (getCurrentEpoch y.state).toNat - (getCurrentEpoch x.state).toNat ≤
-      driftHorizon x high := by unfold driftHorizon; omega
-  have larger := Nat.mul_le_mul_right
-    config.MAX_PER_EPOCH_ACTIVATION_EXIT_CHURN_LIMIT.toNat count
-  simp only [activeStakeWindow, delay, ↓reduceIte, depositWindow, fundingCarry] at *
-  omega
-
-/-- Take the deposit carry at the end of a branch plus its deposit credits.
+/-- Take the deposit carry at the end of a branch before PQ plus its deposit credits.
 
 It is at most the carry at its start plus a rate for each epoch the branch processes. -/
 theorem funding_deposit_run_rate {g x y : ForkedBeaconState preset}
     (shared : Run config checks g x) (tail : Run config checks x y)
-    (genesis : Genesis (config := config) (checks := checks) g)
-    (early : y.fork < .glamsterdam)
+    (genesis : Genesis (config := config) (checks := checks) g) (beforePq : y.fork < .pq)
     (high : Nat) (endEpoch : (getCurrentEpoch y.state).toNat ≤ high + 1)
     (events : List (BalanceEvent preset)) (replayed : tail.balanceEvents high = .ok events)
     (rate : Nat → Nat)
@@ -5161,7 +5673,7 @@ theorem funding_deposit_run_rate {g x y : ForkedBeaconState preset}
     -- The branch reaches `a` by `epoch a ≤ high + 1`, and a step of the branch starts there.
     (capOk : ∀ {a b : ForkedBeaconState preset}, Run config checks x a →
       ∀ step : Step config checks a b, tail.Contains step →
-      a.fork < .glamsterdam → (getCurrentEpoch a.state).toNat ≤ high + 1 →
+      a.fork ≤ y.fork → (getCurrentEpoch a.state).toNat ≤ high + 1 →
       ∀ (cached reset : BeaconState preset a.fork) churn,
         cached.validators = a.state.validators → cached.slot = a.state.slot →
         EpochTrace (EpochStage.action config checks)
@@ -5173,12 +5685,13 @@ theorem funding_deposit_run_rate {g x y : ForkedBeaconState preset}
       ∑ k ∈ Finset.range ((getCurrentEpoch y.state).toNat - (getCurrentEpoch x.state).toNat),
         rate ((getCurrentEpoch x.state).toNat + k) := by
   have bound := funding_run_bound_rate fundingCarry funding_deposit_credit (fun _ => 0) rate
-    tail early high endEpoch events replayed (fun pre step member bEarly within added ok => by
-      have aEarly := Nat.lt_of_le_of_lt step.chainStep.fork_le bEarly
+    tail high endEpoch events replayed (fun pre step member bFork within added ok => by
+      have aFork := Nat.le_trans step.chainStep.fork_le bFork
       have aEpoch := (UInt64.le_iff_toNat_le.mp step.chainStep.currentEpoch_le).trans within
       simpa using funding_step_capacity_rate step
-        (run_justified_separated (shared.append pre) genesis).1.balancesMatch bEarly ok rate
-        (capOk pre step member aEarly aEpoch))
+        (run_justified_separated (shared.append pre) genesis).1.balancesMatch
+        (Nat.lt_of_le_of_lt bFork beforePq) ok rate
+        (capOk pre step member aFork aEpoch))
   rw [show ∀ l : List (BalanceEvent preset), (l.map fun _ => 0).sum = 0 by simp,
     Nat.add_zero] at bound
   exact bound
@@ -5190,14 +5703,13 @@ It is at most the carry at its start plus `rate` for each epoch the branch enter
 The deposit churn of each epoch must be at most `rate`. -/
 private theorem funding_deposit_run {g x y : ForkedBeaconState preset}
     (shared : Run config checks g x) (tail : Run config checks x y)
-    (genesis : Genesis (config := config) (checks := checks) g)
-    (early : y.fork < .glamsterdam)
+    (genesis : Genesis (config := config) (checks := checks) g) (beforePq : y.fork < .pq)
     (high : Nat) (endEpoch : (getCurrentEpoch y.state).toNat ≤ high + 1)
     (events : List (BalanceEvent preset)) (replayed : tail.balanceEvents high = .ok events)
     (rate : Nat)
     (capOk : ∀ {a b : ForkedBeaconState preset}, Run config checks x a →
       ∀ step : Step config checks a b, tail.Contains step →
-      a.fork < .glamsterdam → (getCurrentEpoch a.state).toNat ≤ high + 1 →
+      a.fork ≤ y.fork → (getCurrentEpoch a.state).toNat ≤ high + 1 →
       ∀ (cached reset : BeaconState preset a.fork) churn,
         cached.validators = a.state.validators → cached.slot = a.state.slot →
         EpochTrace (EpochStage.action config checks)
@@ -5206,7 +5718,7 @@ private theorem funding_deposit_run {g x y : ForkedBeaconState preset}
         depositChurnLimit config reset = .ok churn → churn.toNat ≤ rate) :
     fundingCarry y + (events.map funding_deposit_credit).sum ≤ fundingCarry x +
       ((getCurrentEpoch y.state).toNat - (getCurrentEpoch x.state).toNat) * rate := by
-  have bound := funding_deposit_run_rate shared tail genesis early high endEpoch events replayed
+  have bound := funding_deposit_run_rate shared tail genesis beforePq high endEpoch events replayed
     (fun _ => rate) capOk
   simpa using bound
 
@@ -5217,15 +5729,14 @@ They also spend the deposit balance left at `x`.
 The deposit churn where each step of the run starts must be at most `rate`. -/
 theorem funding_deposit_capacity_rate {g x y : ForkedBeaconState preset}
     (shared : Run config checks g x) (tail : Run config checks x y)
-    (genesis : Genesis (config := config) (checks := checks) g)
-    (early : y.fork < .glamsterdam)
+    (genesis : Genesis (config := config) (checks := checks) g) (beforePq : y.fork < .pq)
     (high : Nat) (endEpoch : (getCurrentEpoch y.state).toNat ≤ high + 1)
     (events : List (BalanceEvent preset)) (replayed : tail.balanceEvents high = .ok events)
     (rate : Nat)
     -- The pending deposits read their churn after six stages of the epoch that start at `a`.
     (capOk : ∀ {a b : ForkedBeaconState preset}, Run config checks x a →
       ∀ step : Step config checks a b, tail.Contains step →
-      a.fork < .glamsterdam → (getCurrentEpoch a.state).toNat ≤ high + 1 →
+      a.fork ≤ y.fork → (getCurrentEpoch a.state).toNat ≤ high + 1 →
       ∀ (cached reset : BeaconState preset a.fork) churn,
         cached.validators = a.state.validators → cached.slot = a.state.slot →
         EpochTrace (EpochStage.action config checks)
@@ -5241,7 +5752,7 @@ theorem funding_deposit_capacity_rate {g x y : ForkedBeaconState preset}
       else 0).sum ≤
       (if electra : .pectra ≤ x.fork then (x.state.depositBalanceToConsume electra).toNat
         else 0) + driftHorizon x high * rate := by
-  have bound := funding_deposit_run shared tail genesis early high endEpoch events replayed
+  have bound := funding_deposit_run shared tail genesis beforePq high endEpoch events replayed
     rate capOk
   have count : (getCurrentEpoch y.state).toNat - (getCurrentEpoch x.state).toNat ≤
       driftHorizon x high := by unfold driftHorizon; omega
@@ -5263,26 +5774,36 @@ theorem funding_deposit_capacity {g x y : ForkedBeaconState preset}
             decide (v.withdrawableEpoch.toNat ≤ (getCurrentEpoch e.before.state).toNat))).getD
             false then 0 else actualBalanceAt e.after i - actualBalanceAt e.before i
       else 0).sum ≤ depositWindow (config := config) x high :=
-  funding_deposit_capacity_rate shared tail genesis early high endEpoch events replayed
-    config.MAX_PER_EPOCH_ACTIVATION_EXIT_CHURN_LIMIT.toNat
-    (fun _ _ _ aEarly _ _ _ _ _ _ _ churnOk => depositChurnLimit_le_max aEarly churnOk)
+  funding_deposit_capacity_rate shared tail genesis (Nat.lt_trans early (by decide)) high endEpoch
+    events replayed config.MAX_PER_EPOCH_ACTIVATION_EXIT_CHURN_LIMIT.toNat
+    (fun _ _ _ aFork _ _ _ _ _ _ _ churnOk =>
+      depositChurnLimit_le_max (Nat.lt_of_le_of_lt aFork early) churnOk)
 
 /-! ## The activation and exit churn
 
 An upper envelope of the churn of EIP-7251 bounds the exit churn and the deposit churn.
 
-It holds before Gloas, and it grows with the total active balance.
+The envelope holds before Gloas, and it grows with the total active balance.
 -/
+
+/-- A computed exit churn limit reads a total active balance, at every fork. -/
+theorem exitChurnLimit_total_any_fork {fork : Fork} {s : BeaconState preset fork} {rate : Gwei}
+    (computed : exitChurnLimit config s = .ok rate) :
+    ∃ total, getTotalActiveBalance s = .ok total := by
+  by_cases gloas : .glamsterdam ≤ fork
+  · simp only [exitChurnLimit, gloas, ↓reduceIte] at computed
+    obtain ⟨total, read, -⟩ := getExitChurnLimit_ok_iff.mp computed
+    exact ⟨total, read⟩
+  · simp only [exitChurnLimit, gloas, ↓reduceIte, getActivationExitChurnLimit,
+      getBalanceChurnLimit, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at computed
+    obtain ⟨_, ⟨total, read, _⟩, _⟩ := computed
+    exact ⟨total, read⟩
 
 /-- Before Gloas, a computed exit churn limit reads a total active balance. -/
 theorem exitChurnLimit_total {fork : Fork} {s : BeaconState preset fork} {rate : Gwei}
-    (early : fork < .glamsterdam) (computed : exitChurnLimit config s = .ok rate) :
-    ∃ total, getTotalActiveBalance s = .ok total := by
-  simp only [exitChurnLimit, show ¬ .glamsterdam ≤ fork from Nat.not_le_of_lt early,
-    ↓reduceIte, getActivationExitChurnLimit, getBalanceChurnLimit, bind_ok_iff,
-    pure, Except.pure, Except.ok.injEq] at computed
-  obtain ⟨_, ⟨total, read, _⟩, _⟩ := computed
-  exact ⟨total, read⟩
+    (_early : fork < .glamsterdam) (computed : exitChurnLimit config s = .ok rate) :
+    ∃ total, getTotalActiveBalance s = .ok total :=
+  exitChurnLimit_total_any_fork computed
 
 namespace Apriori
 
@@ -5358,18 +5879,15 @@ end Internal
 
 end Apriori
 
-/-- Before Gloas, the deposit churn is at most the activation and exit churn of the total at `a`.
+/-- The six stages before the pending deposits keep the total active balance of the epoch's input.
 
-The pending deposits read it after six stages of the epoch, from the validators and slot of `a`. -/
-theorem depositChurn_le_activationExitChurn {a : ForkedBeaconState preset}
-    (aEarly : a.fork < .glamsterdam) (cached reset : BeaconState preset a.fork) {churn : Gwei}
-    -- The stages start from the validators and the slot of `a`.
+They start from the validators and the slot of `a`, at every fork. -/
+theorem depositStages_total_eq {a : ForkedBeaconState preset}
+    (cached reset : BeaconState preset a.fork)
     (validators : cached.validators = a.state.validators) (slot : cached.slot = a.state.slot)
     (trace : EpochTrace (EpochStage.action config checks)
-      [.justification, .inactivity, .rewards, .registry, .slashings, .eth1Reset] cached reset)
-    (churnOk : depositChurnLimit config reset = .ok churn) :
-    ∃ total, getTotalActiveBalance a.state = .ok total ∧
-      churn.toNat ≤ Apriori.activationExitChurn preset config total.toNat := by
+      [.justification, .inactivity, .rewards, .registry, .slashings, .eth1Reset] cached reset) :
+    getTotalActiveBalance reset = getTotalActiveBalance a.state := by
   -- The six stages keep activity at the current epoch and the effective balances.
   have kept : ActiveStep cached reset ∧ EffectiveKept cached reset ∧
       cached.validators.data.size ≤ reset.validators.data.size := by
@@ -5399,6 +5917,20 @@ theorem depositChurn_le_activationExitChurn {a : ForkedBeaconState preset}
   have cachedTotal := total_active_congr
     (ActiveKept.of_validators (congrArg (·.data) validators) _) cachedEpoch
     (effectiveKept_data (congrArg (·.data) validators))
+  exact resetTotal.trans cachedTotal
+
+/-- Before Gloas, the deposit churn is at most the activation and exit churn of the total at `a`.
+
+The pending deposits read it after six stages of the epoch, from the validators and slot of `a`. -/
+theorem depositChurn_le_activationExitChurn {a : ForkedBeaconState preset}
+    (aEarly : a.fork < .glamsterdam) (cached reset : BeaconState preset a.fork) {churn : Gwei}
+    -- The stages start from the validators and the slot of `a`.
+    (validators : cached.validators = a.state.validators) (slot : cached.slot = a.state.slot)
+    (trace : EpochTrace (EpochStage.action config checks)
+      [.justification, .inactivity, .rewards, .registry, .slashings, .eth1Reset] cached reset)
+    (churnOk : depositChurnLimit config reset = .ok churn) :
+    ∃ total, getTotalActiveBalance a.state = .ok total ∧
+      churn.toNat ≤ Apriori.activationExitChurn preset config total.toNat := by
   -- Before Gloas the deposit churn is the activation and exit churn.
   have notGloas : ¬ .glamsterdam ≤ a.fork := Nat.not_le_of_lt aEarly
   rw [depositChurnLimit_of_lt aEarly] at churnOk
@@ -5406,7 +5938,7 @@ theorem depositChurn_le_activationExitChurn {a : ForkedBeaconState preset}
     simpa only [exitChurnLimit, notGloas, ↓reduceIte] using churnOk
   obtain ⟨total, read⟩ := DirectSafety.exitChurnLimit_total aEarly exitOk
   refine ⟨total, ?_, Apriori.Internal.exit_rate_le_churn aEarly read exitOk⟩
-  rw [← cachedTotal, ← resetTotal]
+  rw [← depositStages_total_eq cached reset validators slot trace]
   exact read
 
 end

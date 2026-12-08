@@ -8,7 +8,9 @@ import EthLib.Base.Proofs.FilterM
 /-!
 # Proofs: the amount of each reward and penalty
 
-For each validator of a registry within its limit, these proofs state its reward and penalty.
+These proofs state the reward and the penalty of each validator.
+
+Each position of the registry must fit a 64-bit validator index.
 
 They cover the flag and inactivity deltas from Altair, and the attestation deltas before Altair.
 
@@ -206,12 +208,14 @@ theorem addFlagDelta_getD_of_ne {flagIndex : Fin PARTICIPATION_FLAG_WEIGHTS.leng
       obtain ⟨_, _, _, ok, rfl⟩ := computed
       rw [addDelta_getD_of_ne ok other]
 
-/-- A validator of a registry within its limit is marked exactly when its own index is listed. -/
-theorem markIndices_getD_iff (within : state.RegistryWithinLimit) {j : Nat}
+/-- A validator of the registry is marked exactly when its own index is listed.
+
+Each position of the registry must fit 64 bits. -/
+theorem markIndices_getD_iff (indexable : state.RegistryIndexable) {j : Nat}
     (inside : j < state.validators.data.size) (indices : List ValidatorIndex) :
     (markIndices state.validators.data.size indices).getD j false = true ↔
       j.toUInt64 ∈ indices := by
-  have small := toNat_toUInt64_of_lt within inside
+  have small := toNat_toUInt64_of_indexable indexable inside
   rw [Array.getD_eq_getD_getElem?, getElem?_markIndices]
   simp only [inside, ↓reduceIte, Option.getD_some, List.any_eq_true, beq_iff_eq]
   constructor
@@ -219,12 +223,12 @@ theorem markIndices_getD_iff (within : state.RegistryWithinLimit) {j : Nat}
     rwa [show index = j.toUInt64 from UInt64.toNat_inj.mp (named.trans small.symm)] at member
   · exact fun member => ⟨_, member, small⟩
 
-/-- For a registry within its limit, the flag deltas of each validator, from Altair.
+/-- For a registry whose positions fit 64 bits, the flag deltas of each validator, from Altair.
 
 The increments are the balances divided by the effective balance increment, rounding down. -/
 theorem getFlagIndexDeltas_getD {altair : .altair ≤ fork}
     {flagIndex : Fin PARTICIPATION_FLAG_WEIGHTS.length} {rewards penalties : Array Gwei}
-    (within : state.RegistryWithinLimit)
+    (indexable : state.RegistryIndexable)
     (computed : getFlagIndexDeltas state altair flagIndex = .ok (rewards, penalties)) :
     ∃ participating participatingBalance total,
       getUnslashedParticipatingIndices state altair flagIndex.val.toUInt64
@@ -274,7 +278,7 @@ theorem getFlagIndexDeltas_getD {altair : .altair ≤ fork}
   refine ⟨participating, participatingBalance, total, participatingOk, balanceOk, totalOk,
     fun j inside => ?_⟩
   obtain ⟨isEligible, eligibleJ, named⟩ := decided j inside
-  have small := toNat_toUInt64_of_lt within inside
+  have small := toNat_toUInt64_of_indexable indexable inside
   -- Only the step of the validator itself changes its entries, and they start at zero.
   have entry := foldlM_entry (entry := fun deltas : Array Gwei × Array Gwei =>
       (deltas.1.getD j 0, deltas.2.getD j 0)) (j := j)
@@ -296,7 +300,7 @@ theorem getFlagIndexDeltas_getD {altair : .altair ≤ fork}
     refine ⟨base, baseOk, fun present => ?_, fun absent => ?_⟩
     -- A participant's reward and penalty are the merged theorems on the set flag.
     · obtain ⟨base', leak, baseOk', leakOk, reward⟩ :=
-        getFlagIndexDeltas_reward within whole participatingOk balanceOk totalOk present
+        getFlagIndexDeltas_reward indexable whole participatingOk balanceOk totalOk present
       obtain rfl : base' = base := Except.ok.inj (baseOk'.symm.trans baseOk)
       have penalty := getFlagIndexDeltas_present whole participatingOk present
         (by rw [small]; exact inside)
@@ -305,7 +309,7 @@ theorem getFlagIndexDeltas_getD {altair : .altair ≤ fork}
     · have unmarked : (markIndices state.validators.data.size participating)[j]?.getD false =
           false := by
         rw [← Array.getD_eq_getD_getElem?]
-        simpa using mt (markIndices_getD_iff within inside participating).mp absent
+        simpa using mt (markIndices_getD_iff indexable inside participating).mp absent
       obtain ⟨-, penalty⟩ := unset unmarked
       refine ⟨getFlagIndexDeltas_absent whole participatingOk fun participant member named =>
         absent (UInt64.toNat_inj.mp (named.trans small.symm) ▸ member), ?_⟩
@@ -445,16 +449,16 @@ theorem addInactivityScorePenalty_getD_self {config : Config} {altair : .altair 
   · cases computed
 
 /-- A validator of the registry is the one that its own index reads. -/
-theorem getValidator_toUInt64 (within : state.RegistryWithinLimit) {j : Nat}
+theorem getValidator_toUInt64 (indexable : state.RegistryIndexable) {j : Nat}
     (inside : j < state.validators.data.size) :
     getValidator state j.toUInt64 = .ok state.validators.data[j] := by
-  simp [getValidator, toNat_toUInt64_of_lt within inside, inside]
+  simp [getValidator, toNat_toUInt64_of_indexable indexable inside, inside]
 
-/-- For a registry within its limit, the inactivity deltas of each validator, from Altair.
+/-- For a registry whose positions fit 64 bits, each validator's inactivity deltas, from Altair.
 
 This holds in a leak and outside one. -/
 theorem getInactivityPenaltyDeltas_getD_of_altair {config : Config} (altair : .altair ≤ fork)
-    {rewards penalties : Array Gwei} (within : state.RegistryWithinLimit)
+    {rewards penalties : Array Gwei} (indexable : state.RegistryIndexable)
     (computed : getInactivityPenaltyDeltas config state = .ok (rewards, penalties)) :
     ∃ matching, getUnslashedParticipatingIndices state altair TIMELY_TARGET_FLAG_INDEX
         (getPreviousEpoch state) = .ok matching ∧
@@ -484,7 +488,7 @@ theorem getInactivityPenaltyDeltas_getD_of_altair {config : Config} (altair : .a
   obtain ⟨distinct, decided⟩ := getEligibleValidatorIndices_ok eligibleOk
   refine ⟨matching, matchingOk, fun j inside => ?_⟩
   obtain ⟨isEligible, eligibleJ, named⟩ := decided j inside
-  have small := toNat_toUInt64_of_lt within inside
+  have small := toNat_toUInt64_of_indexable indexable inside
   -- Only the step of the validator itself changes its entry, and it starts at zero.
   have entry := foldlM_entry (entry := fun deltas : Array Gwei => deltas.getD j 0) (j := j)
     (fun _ _ _ step other => addInactivityScorePenalty_getD_of_ne step (Ne.symm other))
@@ -504,10 +508,10 @@ theorem getInactivityPenaltyDeltas_getD_of_altair {config : Config} (altair : .a
     have unmarked : (markIndices state.validators.data.size matching).getD j.toUInt64.toNat false =
         false := by
       rw [small]
-      simpa using mt (markIndices_getD_iff within inside matching).mp missed
+      simpa using mt (markIndices_getD_iff indexable inside matching).mp missed
     obtain ⟨validator, score, validatorOk, scoreOk, penalty⟩ :=
       addInactivityScorePenalty_getD_self step unmarked
-    rw [getValidator_toUInt64 within inside, Except.ok.injEq] at validatorOk
+    rw [getValidator_toUInt64 indexable inside, Except.ok.injEq] at validatorOk
     subst validatorOk
     rw [small] at scoreOk penalty
     refine ⟨score, scoreOk, ?_⟩
@@ -605,11 +609,11 @@ theorem componentDelta_matched {base attestingBalance total reward penalty : Gwe
     obtain ⟨rfl, rfl⟩ := computed
     simp
 
-/-- For a registry within its limit, the deltas of each validator for one kind of vote.
+/-- For a registry whose positions fit 64 bits, the deltas of each validator for one kind of vote.
 
 The matching votes are those of some pending attestations. -/
 theorem getAttestationComponentDeltas_getD {attestations : Array (PendingAttestation preset)}
-    {rewards penalties : Array Gwei} (within : state.RegistryWithinLimit)
+    {rewards penalties : Array Gwei} (indexable : state.RegistryIndexable)
     (computed : getAttestationComponentDeltas config state attestations = .ok (rewards,
       penalties)) :
     ∃ total attesters attestingBalance, getTotalActiveBalance state = .ok total ∧
@@ -647,7 +651,7 @@ theorem getAttestationComponentDeltas_getD {attestations : Array (PendingAttesta
   refine ⟨total, attesters, attestingBalance, totalOk, attestersOk, balanceOk,
     fun j inside => ?_⟩
   obtain ⟨isEligible, eligibleJ, named⟩ := decided j inside
-  have small := toNat_toUInt64_of_lt within inside
+  have small := toNat_toUInt64_of_indexable indexable inside
   -- Only the step of the validator itself changes its entries, and they start at zero.
   have entry := foldlM_entry (entry := fun deltas : Array Gwei × Array Gwei =>
       (deltas.1.getD j 0, deltas.2.getD j 0)) (j := j) (fun ⟨rewards, penalties⟩ index next step
@@ -674,7 +678,7 @@ theorem getAttestationComponentDeltas_getD {attestations : Array (PendingAttesta
     have penaltyAdded := addDelta_getD_self penaltiesOk
     simp only [small, Array.getD_eq_getD_getElem?, start] at rewardAdded penaltyAdded
     refine ⟨base, baseOk, fun present => ?_, fun absent => ?_⟩
-    · have marked := (markIndices_getD_iff within inside attesters).mpr present
+    · have marked := (markIndices_getD_iff indexable inside attesters).mpr present
       rw [Array.getD_eq_getD_getElem?] at marked
       rw [small, marked] at delta
       obtain ⟨leak, leakOk, rfl, value⟩ := componentDelta_matched delta
@@ -685,7 +689,7 @@ theorem getAttestationComponentDeltas_getD {attestations : Array (PendingAttesta
         simp only [Array.getD_eq_getD_getElem?, result.2, penaltyAdded]
         simp
     · have unmarked : (markIndices state.validators.data.size attesters).getD j false = false := by
-        simpa using mt (markIndices_getD_iff within inside attesters).mp absent
+        simpa using mt (markIndices_getD_iff indexable inside attesters).mp absent
       rw [Array.getD_eq_getD_getElem?] at unmarked
       rw [small, unmarked, componentDelta_unmatched, Except.ok.injEq, Prod.mk.injEq] at delta
       obtain ⟨rfl, rfl⟩ := delta
@@ -751,11 +755,11 @@ theorem addInactivityPenalty_getD_self {total : Gwei} {delay : Epoch}
     refine ⟨validator, validatorOk, ?_⟩
     rw [addDelta_getD_self added, first, UInt64.toNat_div, scaledOk.2]
 
-/-- For a registry within its limit, the inactivity deltas of each validator, before Altair.
+/-- For a registry whose positions fit 64 bits, each validator's inactivity deltas, before Altair.
 
 The quotients round down. -/
 theorem getInactivityPenaltyDeltas_getD_of_lt_altair {config : Config} (before : fork < .altair)
-    {rewards penalties : Array Gwei} (within : state.RegistryWithinLimit)
+    {rewards penalties : Array Gwei} (indexable : state.RegistryIndexable)
     (computed : getInactivityPenaltyDeltas config state = .ok (rewards, penalties)) :
     -- The deltas hold no reward.
     (∀ j, rewards.getD j 0 = 0) ∧ ∃ leak, isInInactivityLeak state = .ok leak ∧
@@ -803,7 +807,7 @@ theorem getInactivityPenaltyDeltas_getD_of_lt_altair {config : Config} (before :
   refine ⟨attestations, attesters, total, delay, attestationsOk, attestersOk, totalOk, delayOk,
     fun j inside => ?_⟩
   obtain ⟨isEligible, eligibleJ, named⟩ := decided j inside
-  have small := toNat_toUInt64_of_lt within inside
+  have small := toNat_toUInt64_of_indexable indexable inside
   -- Only the step of the validator itself changes its entry, and it starts at zero.
   have entry := foldlM_entry (entry := fun deltas : Array Gwei => deltas.getD j 0) (j := j)
     (fun _ _ _ step other => addInactivityPenalty_getD_of_ne step (Ne.symm other))
@@ -820,11 +824,11 @@ theorem getInactivityPenaltyDeltas_getD_of_lt_altair {config : Config} (before :
     rw [small] at matched missed
     rw [result]
     by_cases present : j.toUInt64 ∈ attesters
-    · rw [matched ((markIndices_getD_iff within inside attesters).mpr present), start]
+    · rw [matched ((markIndices_getD_iff indexable inside attesters).mpr present), start]
       simp [present]
     · obtain ⟨validator, validatorOk, value⟩ :=
-        missed (by simpa using mt (markIndices_getD_iff within inside attesters).mp present)
-      rw [getValidator_toUInt64 within inside, Except.ok.injEq] at validatorOk
+        missed (by simpa using mt (markIndices_getD_iff indexable inside attesters).mp present)
+      rw [getValidator_toUInt64 indexable inside, Except.ok.injEq] at validatorOk
       subst validatorOk
       rw [value, start]
       simp [present]
@@ -1318,7 +1322,7 @@ They are its entries in the deltas of the source, target and head flags and of i
 Either they are all zero, or their sum is at most a bound.
 
 That bound comes from its base reward and its inactivity score. -/
-theorem penaltyEntries_le (altair : .altair ≤ fork) (within : state.RegistryWithinLimit)
+theorem penaltyEntries_le (altair : .altair ≤ fork) (indexable : state.RegistryIndexable)
     (active : getTotalActiveBalance state = .ok total)
     {source target head inactivity : Array Gwei × Array Gwei}
     (sourceOk : getFlagIndexDeltas state altair ⟨0, by decide⟩ = .ok source)
@@ -1352,16 +1356,16 @@ theorem penaltyEntries_le (altair : .altair ≤ fork) (within : state.RegistryWi
   obtain ⟨inactivityRewards, inactivityPenalties⟩ := inactivity
   dsimp only
   obtain ⟨sourced, _, total', -, -, totalOk, sourceFacts⟩ :=
-    getFlagIndexDeltas_getD (by exact within) sourceOk
+    getFlagIndexDeltas_getD (by exact indexable) sourceOk
   obtain ⟨targeted, _, total'', -, -, totalOk', targetFacts⟩ :=
-    getFlagIndexDeltas_getD (by exact within) targetOk
+    getFlagIndexDeltas_getD (by exact indexable) targetOk
   obtain ⟨headed, _, total''', -, -, totalOk'', headFacts⟩ :=
-    getFlagIndexDeltas_getD (by exact within) headOk
+    getFlagIndexDeltas_getD (by exact indexable) headOk
   obtain rfl : total' = total := Except.ok.inj (totalOk.symm.trans active)
   obtain rfl : total'' = total' := Except.ok.inj (totalOk'.symm.trans active)
   obtain rfl : total''' = total'' := Except.ok.inj (totalOk''.symm.trans active)
   obtain ⟨matching, matchingOk, inactivityFacts⟩ :=
-    getInactivityPenaltyDeltas_getD_of_altair altair (by exact within) inactivityOk
+    getInactivityPenaltyDeltas_getD_of_altair altair (by exact indexable) inactivityOk
   obtain ⟨eligible, eligibleOk, sourceNo, sourceYes⟩ := sourceFacts j inside
   obtain ⟨eligible₂, eligibleOk₂, targetNo, targetYes⟩ := targetFacts j inside
   obtain ⟨eligible₃, eligibleOk₃, headNo, headYes⟩ := headFacts j inside

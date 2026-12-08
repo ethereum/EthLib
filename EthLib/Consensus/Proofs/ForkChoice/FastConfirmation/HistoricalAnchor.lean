@@ -71,7 +71,7 @@ public theorem Execution.isAncestor_getHead_of_historical_anchor_with [Decidable
       .ok maximum)
     (parentParticipantsOk : ((e.world n).state u).getCommitteesBetweenSlots config head first
       beforeBlock = .ok parentParticipants)
-    {shift : ℕ} {support discount adversary : Gwei} (registry : source.RegistryWithinLimit)
+    {shift : ℕ} {support discount adversary : Gwei} (registry : source.RegistryIndexable)
     (aligned : EffectiveBalancesAligned source)
     (increment : preset.EFFECTIVE_BALANCE_INCREMENT.toNat % 100 = 0)
     (supportOk : ((e.world n).state u).scoreFromTally (((e.world n).state u).tallyVotes source)
@@ -214,7 +214,7 @@ public theorem Execution.isAncestor_getHead_of_historical_anchor [DecidablePred 
       .ok maximum)
     (parentParticipantsOk : ((e.world n).state u).getCommitteesBetweenSlots config head first
       beforeBlock = .ok parentParticipants)
-    {shift : ℕ} {support discount adversary : Gwei} (registry : source.RegistryWithinLimit)
+    {shift : ℕ} {support discount adversary : Gwei} (registry : source.RegistryIndexable)
     (aligned : EffectiveBalancesAligned source)
     (increment : preset.EFFECTIVE_BALANCE_INCREMENT.toNat % 100 = 0)
     (supportOk : ((e.world n).state u).scoreFromTally (((e.world n).state u).tallyVotes source)

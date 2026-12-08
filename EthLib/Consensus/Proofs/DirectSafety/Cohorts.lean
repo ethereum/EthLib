@@ -5,6 +5,7 @@ public import EthLib.Consensus.Proofs.Transition.Committees
 public import EthLib.Consensus.Proofs.Transition.Genesis
 public import EthLib.Consensus.Proofs.DirectSafety.DepartureQueue
 import EthLib.Consensus.Proofs.Transition.ActiveKept
+import EthLib.Consensus.Proofs.Transition.ChainRoots
 import EthLib.Consensus.Proofs.Transition.SlashedPersistence
 import EthLib.Consensus.Proofs.Transition.ValidatorCaps
 import Mathlib.Order.Interval.Finset.Nat
@@ -1218,42 +1219,44 @@ private theorem new_recent_key_activation {x y : ForkedBeaconState preset}
     UInt64.le_iff_toNat_le, UInt64.lt_iff_toNat_lt] at active now prev
   rcases active with h | h <;> omega
 
-/-- A key recent at both ends of a pre-Gloas run, and inactive at its start, keeps the start epoch.
+/-- A key recent at both ends of a run, and inactive at its start, keeps the start epoch.
 
 Its validator exits at the epoch of the start, and that exit persists along the run. -/
-theorem recent_inactive_same_epoch {g x y : ForkedBeaconState preset}
+theorem recent_inactive_same_epoch_any_fork {g x y : ForkedBeaconState preset}
     (shared : Run config checks g x) (tail : Run config checks x y)
     (genesis : Genesis (config := config) (checks := checks) g)
-    (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat) (early : y.fork < .glamsterdam)
+    (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat) (beforePq : y.fork < .pq)
     {key : Cryptography.Bls.BLSPubkey}
     (member : key ∈ (recentKeys y.state ∩ recentKeys x.state) \ activeKeys x.state) :
     getCurrentEpoch y.state = getCurrentEpoch x.state := by
   have ⟨_, _, _, _, initialized⟩ := genesis
   classical
-  have xEarly := Nat.lt_of_le_of_lt (fork_le_of_chainSteps tail.chainSteps) early
+  have xBeforePq := Nat.lt_of_le_of_lt (fork_le_of_chainSteps tail.chainSteps) beforePq
+  -- Each position of both registries fits 64 bits.
+  have xIndexable := (Run.invariant (Genesis.invariant genesis) shared).registryIndexable
+  have yIndexable :=
+    (Run.invariant (Genesis.invariant genesis) (shared.append tail)).registryIndexable
   obtain ⟨both, absent⟩ := Finset.mem_sdiff.mp member
   obtain ⟨⟨i, old, found, keyEq, activation, exit⟩, _⟩ :=
-    (mem_boundary_iff x.state xEarly
+    (mem_boundary_iff_of_indexable x.state xIndexable
       ((validatorKeys_prefix_and_distinct_of_genesis_chainSteps initialized
-      shared.chainSteps (Nat.lt_trans xEarly (by decide))).2) key).mp
+      shared.chainSteps xBeforePq).2) key).mp
       (Finset.mem_sdiff.mpr ⟨(Finset.mem_inter.mp both).2, absent⟩)
-  obtain ⟨v, current, kept⟩ := (tail.registryLifecycle (.inl (Nat.lt_trans early
-    (by decide)))).validators i old found
+  obtain ⟨v, current, kept⟩ := (tail.registryLifecycle (.inl beforePq)).validators i old found
   have assigned : old.exitEpoch ≠ FAR_FUTURE_EPOCH := by
     intro h
     exact getCurrentEpoch_ne_farFuture twoSlots x.state
       ((UInt64.toNat_inj.mp exit).symm.trans h)
   have exitSame := kept.exitEpoch assigned
   obtain ⟨w, wFound, wKey⟩ := validators_getElem?_of_validatorKeys_prefix
-      (validatorKeys_prefix_and_distinct_of_chainSteps tail.chainSteps (.inl (Nat.lt_trans early
-        (by decide)))).1 found
+      (validatorKeys_prefix_and_distinct_of_chainSteps tail.chainSteps (.inl beforePq)).1 found
   have equal : w = v := Option.some.inj (wFound.symm.trans current)
   have vKey : v.pubkey = key := equal ▸ wKey.trans keyEq
   have active : isActiveValidator v (getCurrentEpoch y.state) = true ∨
       isActiveValidator v (getPreviousEpoch y.state) = true := by
     have recent := (Finset.mem_filter.mp (Finset.mem_inter.mp both).1).1
     have unique := (validatorKeys_prefix_and_distinct_of_genesis_chainSteps initialized
-      (shared.append tail).chainSteps (Nat.lt_trans early (by decide))).2
+      (shared.append tail).chainSteps beforePq).2
     have identify {j : Nat} {z : Validator} (zFound : y.state.validators.data[j]? = some z)
         (zKey : z.pubkey = key) : z = v := by
       obtain ⟨hi, rfl⟩ := Array.getElem?_eq_some_iff.mp current
@@ -1265,10 +1268,10 @@ theorem recent_inactive_same_epoch {g x y : ForkedBeaconState preset}
       rfl
     rcases Finset.mem_union.mp recent with h | h
     · obtain ⟨j, z, zFound, zKey, h⟩ :=
-        (mem_keysAt_epoch early _ key).mp h
+        (mem_keysAt_epoch_of_indexable yIndexable _ key).mp h
       exact Or.inl (identify zFound zKey ▸ h)
     · obtain ⟨j, z, zFound, zKey, h⟩ :=
-        (mem_keysAt_epoch early _ key).mp h
+        (mem_keysAt_epoch_of_indexable yIndexable _ key).mp h
       exact Or.inr (identify zFound zKey ▸ h)
   have epochs := UInt64.le_iff_toNat_le.mp (currentEpoch_le_of_chainSteps tail.chainSteps)
   have py := getPreviousEpoch_toNat y.state
@@ -1277,6 +1280,19 @@ theorem recent_inactive_same_epoch {g x y : ForkedBeaconState preset}
   simp only [isActiveValidator, Bool.and_eq_true, decide_eq_true_eq,
     UInt64.le_iff_toNat_le, UInt64.lt_iff_toNat_lt] at active
   rcases active with h | h <;> omega
+
+/-- A key recent at both ends of a pre-Gloas run, and inactive at its start, keeps the start epoch.
+
+Its validator exits at the epoch of the start, and that exit persists along the run. -/
+theorem recent_inactive_same_epoch {g x y : ForkedBeaconState preset}
+    (shared : Run config checks g x) (tail : Run config checks x y)
+    (genesis : Genesis (config := config) (checks := checks) g)
+    (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat) (early : y.fork < .glamsterdam)
+    {key : Cryptography.Bls.BLSPubkey}
+    (member : key ∈ (recentKeys y.state ∩ recentKeys x.state) \ activeKeys x.state) :
+    getCurrentEpoch y.state = getCurrentEpoch x.state :=
+  recent_inactive_same_epoch_any_fork shared tail genesis twoSlots
+    (Nat.lt_trans early (by decide)) member
 
 private theorem carry_key_same_epoch {g x y : ForkedBeaconState preset}
     (shared : Run config checks g x) (tail : Run config checks x y)

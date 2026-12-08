@@ -148,6 +148,8 @@ structure ProposalConditions (config : Config) (checks : SignatureChecks)
 
   From Gloas it also assumes the withdrawals, and the sizes of the body and of the state after.
 
+  A lemma gives the withdrawals from conditions on the state; some of them are assumptions.
+
   Before Gloas, its execution part passes on the state after its header.
 
   Its deposits have proofs, and the registry and the pending deposits have room for them.

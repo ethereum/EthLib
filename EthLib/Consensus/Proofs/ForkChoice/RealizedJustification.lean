@@ -89,7 +89,7 @@ theorem stateTransition_currentJustified_mono
     (computed : stateTransition config checks engine state signed validateResult = .ok after) :
     state.currentJustifiedCheckpoint.epoch ≤ after.currentJustifiedCheckpoint.epoch := by
   obtain ⟨run, rfl⟩ := stateTransition_steps computed
-  rw [(frame_processBlock run.processedOk).currentJustified]
+  rw [(frame_processBlock run.block.processedOk).currentJustified]
   exact processSlots_currentJustified_mono holds run.advancedOk
 
 end Transition
@@ -234,7 +234,7 @@ private theorem stateTransition_keeps {signed : SignedBeaconBlock preset fork}
     (computed : stateTransition config checks engine state signed validateResult = .ok after) :
     FinalBelow a after ∧ BitLinked a after := by
   obtain ⟨run, rfl⟩ := stateTransition_steps computed
-  have frame := frame_processBlock run.processedOk
+  have frame := frame_processBlock run.block.processedOk
   have slotsOk := run.advancedOk
   simp only [processSlots, bind_ok_iff, ensure_ok_iff] at slotsOk
   obtain ⟨_, _, slotsOk⟩ := slotsOk

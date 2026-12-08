@@ -13,7 +13,7 @@ from .containers import FORKS
 from .test_beacon_api_json import BEACON_API
 from .test_gossip_validation import FILES, GossipMeta, case_store, gossip_meta, read
 
-# The event stream of ethereum/beacon-APIs at 2178c84, pinned in tests/sources.toml.
+# The event stream of ethereum/beacon-APIs at 3551ad7, pinned in tests/sources.toml.
 EVENTSTREAM = BEACON_API / "apis" / "eventstream" / "index.yaml"
 
 # Each event whose example carries a whole object: its gossip topic, its type, and a fork.

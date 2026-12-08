@@ -46,7 +46,10 @@ theorem _root_.EthLib.Consensus.Run.fork_eq_of_slot_le {u x : ForkedBeaconState 
       dsimp only at kept
       omega
     | block engine signed due ok =>
-      have same := congrArg UInt64.toNat (frame_processBlock (applySignedBlock_ok ok).2.1).slot
+      have blockOk := applySignedBlock_steps ok
+      obtain ⟨blockRun, rfl⟩ := blockOk
+      have same := congrArg UInt64.toNat (frame_processBlock blockRun.processedOk).slot
+      simp only [ApplySignedBlockRun.result] at late
       exact ih (by dsimp only at same late ⊢; omega)
 
 /-- A vote that a step casts targets an epoch no later than the epoch of the state before it.
@@ -63,9 +66,10 @@ theorem _root_.EthLib.Consensus.Step.vote_epoch_le {u w : ForkedBeaconState pres
   cases step with
   | slot ok => exact False.elim cast
   | block engine signed due applied =>
+    obtain ⟨blockRun, rfl⟩ := applySignedBlock_steps applied
     obtain ⟨attestation, included, dataEq, -⟩ := cast
     obtain ⟨-, -, epoch, -⟩ :=
-      processBlock_attestation_checked lookahead (applySignedBlock_ok applied).2.1 included
+      processBlock_attestation_checked lookahead blockRun.processedOk included
     rw [dataEq]
     rcases epoch with previousEq | currentEq
     · simp only [previousEq, getPreviousEpoch_toNat]

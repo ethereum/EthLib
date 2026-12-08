@@ -66,7 +66,7 @@ theorem stateRoot_blockStates (reachable : Store.Reachable config anchorState an
     exact reachable_anchor_stateRoot reachable
   · obtain ⟨_, _, _, _, -, message, -, transition⟩ := notAnchor same
     obtain ⟨run, rfl⟩ := stateTransition_steps transition
-    have hashed := run.rootOk
+    have hashed := run.block.rootOk
     rw [message] at hashed
     exact hashed rfl
 

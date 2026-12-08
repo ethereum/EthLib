@@ -50,7 +50,7 @@ commit = "67c1688e9059e6a84d8217990b3fc06bb4a766a7"
 directories = ["tests/consensus/pq"]
 
 [repositories."ethereum/beacon-APIs"]
-commit = "2178c8426a92d514d179a8c5ef7e00e948da3a50"
+commit = "3551ad77e9fc4b3840039631ef13d5905e9eb9a3"
 directories = ["tests/consensus/beacon_api"]
 
 [repositories."ethereum/builder-specs"]
@@ -202,7 +202,7 @@ commit = "dd184f1ce89c81808503bb719b5fcb13844d08f3"
 commit = "9a1fbe8edadebea223f47102f1913b8026c23a1c"
 
 [repositories."libp2p/specs"]
-commit = "dbb98ec63ed3e371e56151dfea694319ab65ed87"
+commit = "5f432e114507f910297e3c1093c0b9e0eed9a1f6"
 
 # The gossip RPC tests build their frames from the protobuf encoding guide at this commit.
 [repositories."protocolbuffers/protocolbuffers.github.io"]

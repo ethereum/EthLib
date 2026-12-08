@@ -183,16 +183,6 @@ theorem advanceSlot_eq_result (run : AdvanceSlotRun config checks state) :
   simp only [advanceSlot, liftAccessor, liftArith, Except.mapError, run.nextOk, run.cachedOk,
     run.epochedOk, bind, Except.bind, pure, Except.pure]
 
-/-- One slot step caches the roots of the slot, then runs the epoch step if that slot ends an epoch.
-
-It then moves the slot on by one. -/
-theorem advanceSlot_ok (computed : advanceSlot config checks state = .ok after) :
-    ∃ next cached epoched, next.toNat = state.slot.toNat + 1 ∧ processSlot state = .ok cached ∧
-      epochIfLast config checks next cached = .ok epoched ∧
-      after = { epoched with slot := next } := by
-  obtain ⟨run, rfl⟩ := advanceSlot_steps computed
-  exact ⟨run.next, run.cached, run.epoched, run.next_toNat, run.cachedOk, run.epochedOk, rfl⟩
-
 /-- The epoch step of a slot runs the epoch transition when the next slot starts an epoch.
 
 At any other slot it keeps the state. -/
@@ -586,22 +576,7 @@ theorem applySignedBlock_eq_result {signed : SignedBeaconBlock preset fork}
       run.processedOk, run.rootOk rfl, liftSsz, Except.mapError, ensure, ↓reduceIte, bind,
       Except.bind, pure, Except.pure]
 
-/-- A valid signed block ran on the state at its slot.
-
-When the result is validated, the block carries its proposer's signature on that state.
-
-Its state root is then the root of the state after it. -/
-theorem applySignedBlock_ok {signed : SignedBeaconBlock preset fork} {validateResult : Bool}
-    (computed : applySignedBlock config checks engine state signed validateResult = .ok after) :
-    (validateResult = true → verifyBlockSignature config checks state signed = .ok true) ∧
-      processBlock config checks engine state signed.message = .ok after ∧
-      (validateResult = true → hashTreeRoot after = .ok signed.message.stateRoot) := by
-  obtain ⟨run, rfl⟩ := applySignedBlock_steps computed
-  exact ⟨run.signatureOk, run.processedOk, run.rootOk⟩
-
-/-- The states of a valid signed block, advanced to its slot and then after it.
-
-Each comes with the step that gives it, and the checks of the result come with their facts. -/
+/-- A successful advance to the slot of the signed block, followed by its application. -/
 structure StateTransitionRun (config : Config) (checks : SignatureChecks)
     (engine : ExecutionEngine preset fork) (state : BeaconState preset fork)
     (signed : SignedBeaconBlock preset fork) (validateResult : Bool) where
@@ -609,21 +584,14 @@ structure StateTransitionRun (config : Config) (checks : SignatureChecks)
   advanced : BeaconState preset fork
   /-- The processing of the slots up to the slot of the block, from the state, succeeds. -/
   advancedOk : processSlots config checks state signed.message.slot = .ok advanced
-  /-- When the result is validated, the signature check of the block, on that state, is true. -/
-  signatureOk : validateResult = true →
-    verifyBlockSignature config checks advanced signed = .ok true
-  /-- The state after the block. -/
-  processed : BeaconState preset fork
-  /-- The processing of the block, from the state at its slot, succeeds. -/
-  processedOk : processBlock config checks engine advanced signed.message = .ok processed
-  /-- When the result is validated, the hashing of that state gives the state root of the block. -/
-  rootOk : validateResult = true → hashTreeRoot processed = .ok signed.message.stateRoot
+  /-- The application of the signed block to the state at its slot. -/
+  block : ApplySignedBlockRun config checks engine advanced signed validateResult
 
 /-- The state after a valid signed block. -/
 abbrev StateTransitionRun.result {signed : SignedBeaconBlock preset fork} {validateResult : Bool}
     (run : StateTransitionRun config checks engine state signed validateResult) :
     BeaconState preset fork :=
-  run.processed
+  run.block.result
 
 /-- The state that a valid signed block runs on is at the slot of the block. -/
 theorem StateTransitionRun.advanced_slot {signed : SignedBeaconBlock preset fork}
@@ -642,39 +610,19 @@ theorem stateTransition_steps {signed : SignedBeaconBlock preset fork} {validate
   simp only [stateTransition, bind_ok_iff] at computed
   obtain ⟨advanced, advancedOk, applied⟩ := computed
   obtain ⟨blockRun, rfl⟩ := applySignedBlock_steps applied
-  exact ⟨{ advanced := advanced, advancedOk := advancedOk, signatureOk := blockRun.signatureOk,
-           processed := blockRun.processed, processedOk := blockRun.processedOk,
-           rootOk := blockRun.rootOk }, rfl⟩
+  exact ⟨⟨advanced, advancedOk, blockRun⟩, rfl⟩
 
 /-- Given a run, the signed block applies to the state at its slot and returns the result. -/
 theorem StateTransitionRun.applied {signed : SignedBeaconBlock preset fork}
     {validateResult : Bool}
     (run : StateTransitionRun config checks engine state signed validateResult) :
     applySignedBlock config checks engine run.advanced signed validateResult = .ok run.result :=
-  applySignedBlock_eq_result
-    { signatureOk := run.signatureOk, processed := run.processed, processedOk := run.processedOk,
-      rootOk := run.rootOk }
+  applySignedBlock_eq_result run.block
 
 /-- Given a run, the transition of a signed block succeeds and returns its result. -/
 theorem stateTransition_eq_result {signed : SignedBeaconBlock preset fork} {validateResult : Bool}
     (run : StateTransitionRun config checks engine state signed validateResult) :
     stateTransition config checks engine state signed validateResult = .ok run.result := by
   simp only [stateTransition, run.advancedOk, run.applied, bind, Except.bind]
-
-/-- A valid signed block ran on the state advanced to its slot.
-
-When the result is validated, the block carries its proposer's signature on that state.
-
-Its state root is then the root of the state after it. -/
-theorem stateTransition_ok {signed : SignedBeaconBlock preset fork} {validateResult : Bool}
-    (computed : stateTransition config checks engine state signed validateResult = .ok after) :
-    ∃ advanced, processSlots config checks state signed.message.slot = .ok advanced ∧
-      advanced.slot = signed.message.slot ∧
-      (validateResult = true → verifyBlockSignature config checks advanced signed = .ok true) ∧
-      processBlock config checks engine advanced signed.message = .ok after ∧
-      (validateResult = true → hashTreeRoot after = .ok signed.message.stateRoot) := by
-  obtain ⟨run, rfl⟩ := stateTransition_steps computed
-  exact ⟨run.advanced, run.advancedOk, run.advanced_slot, run.signatureOk, run.processedOk,
-    run.rootOk⟩
 
 end EthLib.Consensus

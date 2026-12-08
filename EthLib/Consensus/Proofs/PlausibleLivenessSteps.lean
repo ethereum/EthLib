@@ -231,6 +231,91 @@ theorem unslashed_of_honestRun {x w : ForkedBeaconState preset} {honest : Finset
 
 They also hold two thirds of the active stake.
 
+An honest run from `x` reaches the state, at most two epochs after that of `x`.
+
+The margin and the guard take the Gloas flag; with the flag off, the state must be before Gloas.
+
+The state is before PQ.
+
+The committee counts of the configuration must be valid, though only PQ reads them. -/
+theorem exists_counted_quorumWith (valid : config.CommitteeCountsValid preset)
+    {g x z : ForkedBeaconState preset}
+    (shared : Run config checks g x) (tail : Run config checks x z)
+    (genesis : Genesis (config := config) (checks := checks) g)
+    (parameters : DirectSafety.Parameters preset) (caps : CapOrder preset)
+    (aligned : MaxEffectiveBalancesAligned preset) (roots : preset.RootsReachPreviousEpoch)
+    (lookahead : 2 ≤ preset.MAX_SEED_LOOKAHEAD.toNat)
+    -- With the Gloas flag off, the state is before Gloas.
+    (gloas : Bool) (flag : gloas = false → z.fork < .glamsterdam)
+    -- The state is before PQ.
+    (beforePq : z.fork < .pq)
+    -- Assume that from Gloas the registry at the state has at most `2^40` keys.
+    --
+    -- Then no index carries the flag of a builder index.
+    (room : .glamsterdam ≤ z.fork → z.state.validators.data.size ≤ 2 ^ 40)
+    (guard : aprioriGuardAtWith config gloas x ((getCurrentEpoch x.state).toNat + 1))
+    {honest : Finset ValidatorIndex} {payloadVote : Slot → UInt64}
+    {key : ValidatorIndex → Signatures.SecretKey}
+    {vrfSeed : ValidatorIndex → Bytes32}
+    (honestTail : tail.Honest config honest payloadVote key vrfSeed)
+    (active : ∀ i ∈ honest, ∀ epoch : Epoch,
+      epoch.toNat ≤ (getCurrentEpoch x.state).toNat + 2 →
+      (getCurrentEpoch x.state).toNat ≤ epoch.toNat →
+        i ∈ getActiveValidatorIndices x.state epoch)
+    (unslashed : ∀ i ∈ honest,
+      (x.state.validators.data[i.toNat]?).map (·.slashed) = some false)
+    -- The margin of the honest stake without one slot holds at `x` for the epoch of the state.
+    (margin : ∀ epoch : Epoch, (getCurrentEpoch x.state).toNat < epoch.toNat →
+      epoch.toNat ≤ (getCurrentEpoch x.state).toNat + 2 →
+      ∀ excluded ⊆ (getActiveValidatorIndices x.state epoch).toFinset,
+        excluded.card ≤ (getActiveValidatorIndices x.state epoch).length /
+          preset.SLOTS_PER_EPOCH.toNat + 1 →
+        2 * stake (fun i => balanceAt x.state i.toNat)
+            (getActiveValidatorIndices x.state (getCurrentEpoch x.state)).toFinset +
+          stakeMarginWith config gloas x ((getCurrentEpoch x.state).toNat + 1) ≤
+        3 * stake (fun i => balanceAt x.state i.toNat) (honest \ excluded))
+    (altair : .altair ≤ z.fork)
+    (low : (getCurrentEpoch x.state).toNat < (getCurrentEpoch z.state).toNat)
+    (high : (getCurrentEpoch z.state).toNat ≤ (getCurrentEpoch x.state).toNat + 2)
+    (last : (z.state.slot.toNat + 1) % preset.SLOTS_PER_EPOCH.toNat = 0)
+    -- The active validators times the committees of its epoch fit in 64 bits.
+    (shuffleRoom : (getActiveValidatorIndices z.state (getCurrentEpoch z.state)).length *
+      ((getCommitteeCountPerSlot config z.state (getCurrentEpoch z.state)).toNat *
+        preset.SLOTS_PER_EPOCH.toNat) < 2 ^ 64)
+    -- The committees of its slot have values.
+    (committees : ∃ committees : List (Array ValidatorIndex), (List.range
+        (getCommitteeCountPerSlot config z.state (getCurrentEpoch z.state)).toNat).mapM
+      (fun position => getBeaconCommittee config z.state z.state.slot position.toUInt64) =
+        .ok committees)
+    -- The votes of the other slots of its epoch are gathered.
+    (gathered : VotesGathered config honest z.state) :
+    ∃ counted : Finset ValidatorIndex,
+      (∀ indices, targetIndices config z.state (getCurrentEpoch z.state) = .ok indices →
+        counted ⊆ indices.toFinset) ∧
+      2 * stake (fun index => balanceAt z.state index.toNat)
+          (getActiveValidatorIndices z.state (getCurrentEpoch z.state)).toFinset ≤
+        3 * stake (fun index => balanceAt z.state index.toNat) counted := by
+  obtain ⟨list, listOk⟩ := committees
+  have positive : 0 < preset.SLOTS_PER_EPOCH.toNat := by
+    have := roots.twoSlots
+    omega
+  obtain ⟨fixed, activeZ⟩ := active_of_run lookahead tail (.inl beforePq) high active
+  have unslashedZ : ∀ i ∈ honest,
+      (z.state.validators.data[i.toNat]?).map (·.slashed) = some false :=
+    fun i member => unslashed_of_honestRun honestTail (activeZ i member) (unslashed i member)
+  refine ⟨honest \ (list.flatMap Array.toList).toFinset,
+    targetIndices_of_votesGathered valid altair last shuffleRoom gathered activeZ unslashedZ
+      listOk, ?_⟩
+  exact quorum_without_slot_of_stakeMarginWith shared tail genesis parameters caps aligned
+    roots.twoSlots gloas flag beforePq room (by omega) guard activeZ unslashedZ
+    (fun i member => active i member _ (by omega) (Nat.le_refl _))
+    (fun i _ slashed => honestTail.slashed_of_slashed i.toNat slashed) fixed listOk
+    (margin _ low high)
+
+/-- At the last slot of a later epoch, the honest validators outside that slot count.
+
+They also hold two thirds of the active stake.
+
 An honest run from `x` reaches the state, at most two epochs after that of `x`, before Gloas.
 
 The votes of the other slots of its epoch are gathered, and the committees of its slot have values.
@@ -282,23 +367,78 @@ theorem exists_counted_quorum (valid : config.CommitteeCountsValid preset)
         counted ⊆ indices.toFinset) ∧
       2 * stake (fun index => balanceAt z.state index.toNat)
           (getActiveValidatorIndices z.state (getCurrentEpoch z.state)).toFinset ≤
-        3 * stake (fun index => balanceAt z.state index.toNat) counted := by
-  obtain ⟨list, listOk⟩ := committees
-  have positive : 0 < preset.SLOTS_PER_EPOCH.toNat := by
-    have := roots.twoSlots
-    omega
-  obtain ⟨fixed, activeZ⟩ := active_of_run lookahead tail
-    (.inl (Nat.lt_trans beforeGloas (by decide))) high active
-  have unslashedZ : ∀ i ∈ honest,
-      (z.state.validators.data[i.toNat]?).map (·.slashed) = some false :=
-    fun i member => unslashed_of_honestRun honestTail (activeZ i member) (unslashed i member)
-  refine ⟨honest \ (list.flatMap Array.toList).toFinset,
-    targetIndices_of_votesGathered valid altair last shuffleRoom gathered activeZ unslashedZ
-      listOk, ?_⟩
-  exact quorum_without_slot_of_stakeMargin shared tail genesis parameters caps aligned
-    roots.twoSlots beforeGloas (by omega) guard activeZ unslashedZ
-    (fun i member => active i member _ (by omega) (Nat.le_refl _))
-    (fun i _ slashed => honestTail.slashed_of_slashed i.toNat slashed) fixed listOk
-    (margin _ low high)
+        3 * stake (fun index => balanceAt z.state index.toNat) counted :=
+  exists_counted_quorumWith valid shared tail genesis parameters caps aligned roots lookahead false
+    (fun _ => beforeGloas) (Nat.lt_trans beforeGloas (by decide))
+    (fun gloas => absurd gloas (Nat.not_le_of_lt beforeGloas)) guard honestTail active unslashed
+    margin altair low high last shuffleRoom committees gathered
+
+/-- At the last slot of a later epoch, the honest validators outside that slot count.
+
+They also hold two thirds of the active stake.
+
+An honest run from `x` reaches the state, at most two epochs after that of `x`.
+
+This holds at every fork before PQ; the window sets the Gloas flag of the margin and the guard.
+
+The committee counts of the configuration must be valid, though only PQ reads them. -/
+theorem exists_counted_quorum_fork (valid : config.CommitteeCountsValid preset)
+    {g x z : ForkedBeaconState preset}
+    (shared : Run config checks g x) (tail : Run config checks x z)
+    (genesis : Genesis (config := config) (checks := checks) g)
+    (parameters : DirectSafety.Parameters preset) (caps : CapOrder preset)
+    (aligned : MaxEffectiveBalancesAligned preset) (roots : preset.RootsReachPreviousEpoch)
+    (lookahead : 2 ≤ preset.MAX_SEED_LOOKAHEAD.toNat)
+    -- The state is before PQ.
+    (beforePq : z.fork < .pq)
+    -- Assume that from Gloas the registry at the state has at most `2^40` keys.
+    --
+    -- Then no index carries the flag of a builder index.
+    (room : .glamsterdam ≤ z.fork → z.state.validators.data.size ≤ 2 ^ 40)
+    (guard : forkGuardAt config x ((getCurrentEpoch x.state).toNat + 1))
+    {honest : Finset ValidatorIndex} {payloadVote : Slot → UInt64}
+    {key : ValidatorIndex → Signatures.SecretKey}
+    {vrfSeed : ValidatorIndex → Bytes32}
+    (honestTail : tail.Honest config honest payloadVote key vrfSeed)
+    (active : ∀ i ∈ honest, ∀ epoch : Epoch,
+      epoch.toNat ≤ (getCurrentEpoch x.state).toNat + 2 →
+      (getCurrentEpoch x.state).toNat ≤ epoch.toNat →
+        i ∈ getActiveValidatorIndices x.state epoch)
+    (unslashed : ∀ i ∈ honest,
+      (x.state.validators.data[i.toNat]?).map (·.slashed) = some false)
+    -- The margin of the honest stake without one slot holds at `x` for the epoch of the state.
+    (margin : ∀ epoch : Epoch, (getCurrentEpoch x.state).toNat < epoch.toNat →
+      epoch.toNat ≤ (getCurrentEpoch x.state).toNat + 2 →
+      ∀ excluded ⊆ (getActiveValidatorIndices x.state epoch).toFinset,
+        excluded.card ≤ (getActiveValidatorIndices x.state epoch).length /
+          preset.SLOTS_PER_EPOCH.toNat + 1 →
+        2 * stake (fun i => balanceAt x.state i.toNat)
+            (getActiveValidatorIndices x.state (getCurrentEpoch x.state)).toFinset +
+          forkStakeMargin config x ((getCurrentEpoch x.state).toNat + 1) ≤
+        3 * stake (fun i => balanceAt x.state i.toNat) (honest \ excluded))
+    (altair : .altair ≤ z.fork)
+    (low : (getCurrentEpoch x.state).toNat < (getCurrentEpoch z.state).toNat)
+    (high : (getCurrentEpoch z.state).toNat ≤ (getCurrentEpoch x.state).toNat + 2)
+    (last : (z.state.slot.toNat + 1) % preset.SLOTS_PER_EPOCH.toNat = 0)
+    -- The active validators times the committees of its epoch fit in 64 bits.
+    (shuffleRoom : (getActiveValidatorIndices z.state (getCurrentEpoch z.state)).length *
+      ((getCommitteeCountPerSlot config z.state (getCurrentEpoch z.state)).toNat *
+        preset.SLOTS_PER_EPOCH.toNat) < 2 ^ 64)
+    -- The committees of its slot have values.
+    (committees : ∃ committees : List (Array ValidatorIndex), (List.range
+        (getCommitteeCountPerSlot config z.state (getCurrentEpoch z.state)).toNat).mapM
+      (fun position => getBeaconCommittee config z.state z.state.slot position.toUInt64) =
+        .ok committees)
+    -- The votes of the other slots of its epoch are gathered.
+    (gathered : VotesGathered config honest z.state) :
+    ∃ counted : Finset ValidatorIndex,
+      (∀ indices, targetIndices config z.state (getCurrentEpoch z.state) = .ok indices →
+        counted ⊆ indices.toFinset) ∧
+      2 * stake (fun index => balanceAt z.state index.toNat)
+          (getActiveValidatorIndices z.state (getCurrentEpoch z.state)).toFinset ≤
+        3 * stake (fun index => balanceAt z.state index.toNat) counted :=
+  exists_counted_quorumWith valid shared tail genesis parameters caps aligned roots lookahead _
+    (fork_lt_glamsterdam_of_not_reachesGloas tail high) beforePq room guard honestTail active
+    unslashed margin altair low high last shuffleRoom committees gathered
 
 end EthLib.Consensus
