@@ -7,7 +7,7 @@ No release of consensus-specs holds them yet, so they were generated from its ma
 Each case gives a Heze state, one request, and the state after it.
 A request that fails one of its conditions changes nothing, so every case has a post state.
 
-The case `process_validator_pq_registration_request__overwrites_second_part` pins pull request 5956.
+The case `process_validator_pq_registration_request__overwrites_second_part` pins [pull request 5956](https://github.com/ethereum/consensus-specs/pull/5956).
 A validator sends again the first 32 bytes of PQ data that it registered, with a new second half.
 The request is valid, and the registration takes the new data.
 `process_validator_pq_registration_request__first_part_already_registered` pins the other side.

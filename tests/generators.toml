@@ -59,7 +59,7 @@ version = "consensus-specs pq (67c1688e) with the change of pull request 5959 ap
 source = "tests/consensus/pq/README.md"
 
 [generators."pyspec master 5b3e7875"]
-computes = "the consensus-specs Python specification of the master branch, run by its reference-test plugin, with SSZ in eth-ssz-specs and Snappy in python-snappy"
+computes = "the consensus-specs Python specification of the master branch, run by its reference-test plugin, with BLS in py_arkworks_bls12381, SSZ in eth-ssz-specs and Snappy in python-snappy"
 version = "consensus-specs master (5b3e7875), eth-ssz-specs 0.2.0, py_arkworks_bls12381 0.5.0, python-snappy 0.7.3 on cramjam 2.11.0, as its uv.lock gives them"
 source = "tests/consensus/heze_pq_registration/README.md"
 
