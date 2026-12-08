@@ -1999,7 +1999,6 @@ private theorem block_idle_step {g : ForkedBeaconState preset}
 Before Electra the credits include its block deposits. -/
 private theorem key_idle_walk (h : Setting config checks g split fin pulled anc counted V)
     {z : ForkedBeaconState preset} (v : ℕ) (small : v < 2 ^ 64) (highC : ℕ)
-    (zEarly : z.fork < .glamsterdam)
     (zHigh : (getCurrentEpoch z.state).toNat ≤ highC + 1)
     -- The key is two epochs from its activation at the end of the run.
     (ahead : ∀ m : ForkedBeaconState preset, Run config checks m z → ∀ w : Validator,
@@ -2045,7 +2044,6 @@ private theorem key_idle_walk (h : Setting config checks g split fin pulled anc 
     rw [Internal.creditScan_snoc]
     simp only [selected, ↓reduceIte]
     obtain ⟨noGross, before⟩ := ih afterStep
-    have lastEarly : last.fork < .glamsterdam := Nat.lt_of_le_of_lt lastFork zEarly
     cases step with
     | block engine signed due ok =>
       have gross := Internal.block_balance_le_gross (engine := engine) (signed := signed) (due :=
@@ -2209,7 +2207,7 @@ theorem created_start (h : Setting config checks g split fin pulled anc counted 
       have mZ := UInt64.le_iff_toNat_le.mp (currentEpoch_le_of_chainSteps run.chainSteps)
       rw [← act]
       omega
-  obtain ⟨noGross, walk⟩ := key_idle_walk h v.toNat v.toNat_lt highC zEarly (by omega) ahead
+  obtain ⟨noGross, walk⟩ := key_idle_walk h v.toNat v.toNat_lt highC (by omega) ahead
     startZero pre Run.nil
   refine ⟨z, pre, post, splitEq, zEarly, zFork, zCounted,
     (Array.getElem?_eq_some_iff.mp found0).1, funded, hysteresis, reserve, by omega, noGross,

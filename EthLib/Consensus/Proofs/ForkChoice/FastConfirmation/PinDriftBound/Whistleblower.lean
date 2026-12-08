@@ -98,7 +98,7 @@ private theorem short_end (i : ℕ)
   split_ifs <;> omega
 
 /-- The reward stake bound applies on C's run within the epoch of the starting state `c`. -/
-theorem short_in_fin (h : Setting config checks g split fin pulled anc counted V)
+theorem short_in_fin
     -- The finalized state is the case `c = fin`.
     {c : BeaconState preset fork}
     (fromC : Run config checks ⟨fork, c⟩ ⟨fork, split⟩)
@@ -116,8 +116,6 @@ theorem short_in_fin (h : Setting config checks g split fin pulled anc counted V
     effectiveAt a i ≤ Internal.whistleEnv (pinTerms config pulled anc fin) pulled anc fin i + slack
       := by
   obtain ⟨pre, post, -⟩ := tailC.contains_split step member
-  have early : a.fork < .glamsterdam := Nat.lt_of_le_of_lt step.chainStep.fork_le
-    (Nat.lt_of_le_of_lt (fork_le_of_chainSteps post.chainSteps) h.early)
   have forward : (getCurrentEpoch c).toNat ≤ (getCurrentEpoch a.state).toNat :=
     UInt64.le_iff_toNat_le.mp (currentEpoch_le_of_chainSteps (fromC.append pre).chainSteps)
   have same : getCurrentEpoch a.state = getCurrentEpoch c :=
@@ -2303,7 +2301,7 @@ private theorem created_credC_le (h : Setting config checks g split fin pulled a
     omega
   have zeroS := Internal.Run.charge_deposit_credit_zero
     ((shared.append (fromFin.append pre)).invariant h.genesis.invariant) step post
-    aElectra h.early highC replayedS v.toNat insideA w
+    aElectra highC replayedS v.toNat insideA w
     foundB exited held.le
   have cleanPre := Internal.prefix_deposits_clean h electra pre aEarly highC replayed1 v
       (by simp [foundA,

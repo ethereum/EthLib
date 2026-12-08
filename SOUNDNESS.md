@@ -5195,6 +5195,7 @@ It is read from the finalized and pulled-up states alone, and a deployed registr
 The proof of the bound of the departure charges of the counting branch by the reserve's queue window does not read `fork < .glamsterdam`: from Gloas it reads the exit and consolidation churns of EIP-8061 at the band's total (`PinTerms.exitChurnGloas`, `DirectSafety.Apriori.gloasConsolidationChurn`) and the exit carry with no cap.
 The floor of a key that the window activates (`Run.new_key_effective_floor`) does not read `fork < .glamsterdam` either: from Gloas it reads the guard's floor with the Gloas churns and the `2^40` bound of `Setting.small`.
 The pin's bound of the reward per increment (`rate_of_guard`) reads the previous-epoch stake under the flagged guard from Gloas, with the `2^40` bound of `Setting.small`.
+The deposit events of a slot keep the facts that the pin reads at every fork (`Step.deposit_input`, `Run.events_kept`): from Gloas the builder payments of the epoch keep the validators (`Step.balanceEvents_slot_any_fork`).
 A window that starts before Gloas must end before Gloas, so one that crosses the Gloas fork epoch is not covered.
 No theorem bounds the drift from Gloas yet: the setting takes `fork < .glamsterdam`.
 

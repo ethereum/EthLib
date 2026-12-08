@@ -2440,8 +2440,6 @@ private theorem slot_step_targets {g x m last : ForkedBeaconState preset}
     simp only [EpochStage.Edge, mFork, ↓reduceDIte] at consolidatedOk
     simp only [mFork, ↓reduceDIte] at recordedEq
     -- The facts about the run before the step.
-    have xEarly : x.fork < .glamsterdam :=
-      Nat.lt_of_le_of_lt (fork_le_of_chainSteps pre.chainSteps) beforeFork
     have lifeXM : RegistryLifecycle x.state m.state := pre.registryLifecycle
     have capXM := (Internal.CapStep.run pre caps).1
     have orderedM : OrderedAt config m.state :=
@@ -2730,12 +2728,10 @@ Its withdrawable epoch is at least the run's end epoch.
 
 The replay keeps steps whose input epoch is at most `high + 1`.
 
-The run starts at a state with the state invariant, at or after Electra.
-
-It ends before Gloas. -/
+The run starts at a state with the state invariant, at or after Electra. -/
 theorem Run.exiting_deposit_credit_zero {x y : ForkedBeaconState preset}
     (holds : Invariant x.state)
-    (tail : Run config checks x y) (electra : .pectra ≤ x.fork) (early : y.fork < .glamsterdam)
+    (tail : Run config checks x y) (electra : .pectra ≤ x.fork)
     (high : ℕ) {events : List (BalanceEvent preset)}
     (replayed : tail.balanceEvents high = .ok events)
     (i : ℕ) (v : Validator) (found : x.state.validators.data[i]? = some v)
@@ -2743,13 +2739,9 @@ theorem Run.exiting_deposit_credit_zero {x y : ForkedBeaconState preset}
     (held : (getCurrentEpoch y.state).toNat ≤ v.withdrawableEpoch.toNat) :
     ((events.filter (·.source = .deposits)).map (PinDrift.Internal.keyCredit i)).sum = 0 :=
   Run.exiting_deposit_credit_zero_of_kept tail electra high replayed
-    (fun {_ w} ok contained {_} replayedEs e member source => by
-      -- The contained slot ends no later in the fork order than the run.
-      obtain ⟨-, post, -⟩ := Run.contains_split tail (Step.slot ok) contained
-      have earlyW : w.fork < .glamsterdam :=
-        Nat.lt_of_le_of_lt (fork_le_of_chainSteps post.chainSteps) early
+    (fun {_ _} ok contained {_} replayedEs e member source => by
       have kept := PinDrift.Internal.Run.events_kept holds tail electra ok contained
-        earlyW replayedEs e member source
+        replayedEs e member source
       exact ⟨kept.1, kept.2.1, kept.2.2.1⟩)
     i v found exited held
 
@@ -2757,9 +2749,9 @@ theorem Run.exiting_deposit_credit_zero {x y : ForkedBeaconState preset}
 
 That key's withdrawable epoch is at least the step's end epoch.
 
-The step starts at or after Electra and ends before Gloas. -/
+The step starts at or after Electra. -/
 private theorem Step.charge_deposit_credit_zero {a b : ForkedBeaconState preset}
-    (step : Step config checks a b) (electra : .pectra ≤ a.fork) (early : b.fork < .glamsterdam)
+    (step : Step config checks a b) (electra : .pectra ≤ a.fork)
     {events : List (BalanceEvent preset)} (replayed : step.balanceEvents = .ok events)
     (i : ℕ) (inside : i < a.state.validators.data.size) (w : Validator)
     (found : b.state.validators.data[i]? = some w) (exited : w.exitEpoch.toNat < 2 ^ 64 - 1)
@@ -2775,7 +2767,7 @@ private theorem Step.charge_deposit_credit_zero {a b : ForkedBeaconState preset}
     --
     -- The slot crosses into a later epoch, and its end keeps that input's exit fields.
     obtain ⟨kept, -, same, stay, crossed⟩ :=
-      PinDrift.Internal.Step.deposit_input ok electra early replayedEs e member source
+      PinDrift.Internal.Step.deposit_input ok electra replayedEs e member source
     obtain ⟨v, readV⟩ : ∃ v, e.before.state.validators.data[i]? = some v :=
       ⟨_, Array.getElem?_eq_getElem (Nat.lt_of_lt_of_le inside kept.life.size_le)⟩
     obtain ⟨w'', read, exit, wd⟩ := stay i v readV
@@ -2794,21 +2786,17 @@ The replay keeps steps whose input epoch is at most `high + 1`.
 
 This may exclude the first step.
 
-The run starts at a state with the state invariant, at or after Electra.
-
-It ends before Gloas. -/
+The run starts at a state with the state invariant, at or after Electra. -/
 theorem Run.charge_deposit_credit_zero {a b y : ForkedBeaconState preset}
     (holds : Invariant a.state)
     (step : Step config checks a b) (post : Run config checks b y) (electra : .pectra ≤ a.fork)
-    (early : y.fork < .glamsterdam) (high : ℕ)
+    (high : ℕ)
     {events : List (BalanceEvent preset)}
     (replayed : ((Run.nil.snoc step).append post).balanceEvents high = .ok events)
     (i : ℕ) (inside : i < a.state.validators.data.size) (w : Validator)
     (found : b.state.validators.data[i]? = some w) (exited : w.exitEpoch.toNat < 2 ^ 64 - 1)
     (held : (getCurrentEpoch y.state).toNat ≤ w.withdrawableEpoch.toNat) :
     ((events.filter (·.source = .deposits)).map (PinDrift.Internal.keyCredit i)).sum = 0 := by
-  have bEarly : b.fork < .glamsterdam :=
-    Nat.lt_of_le_of_lt (fork_le_of_chainSteps post.chainSteps) early
   obtain ⟨es, replayedS⟩ := step.balanceEvents_ok_any_fork
   obtain ⟨later, replayedP⟩ := post.balanceEvents_ok_any_fork high
   -- The rest of the run credits nothing, from the record at the first step's end.
@@ -2816,7 +2804,7 @@ theorem Run.charge_deposit_credit_zero {a b y : ForkedBeaconState preset}
   -- The invariant crosses the first step.
   have second := PinDrift.Internal.Run.exiting_deposit_credit_zero
     ((Run.nil.snoc step).invariant holds) post
-    (Nat.le_trans electra step.chainStep.fork_le) early high replayedP i w found exited held
+    (Nat.le_trans electra step.chainStep.fork_le) high replayedP i w found exited held
   by_cases counted : (getCurrentEpoch a.state).toNat ≤ high + 1
   · -- The replay keeps the first step, which credits nothing either.
     have one : (Run.nil.snoc step : Run config checks a b).balanceEvents high = .ok es := by
@@ -2827,7 +2815,7 @@ theorem Run.charge_deposit_credit_zero {a b y : ForkedBeaconState preset}
     have heldB : (getCurrentEpoch b.state).toNat ≤ w.withdrawableEpoch.toNat :=
       Nat.le_trans (UInt64.le_iff_toNat_le.mp (currentEpoch_le_of_chainSteps post.chainSteps))
         held
-    have first := Step.charge_deposit_credit_zero step electra bEarly replayedS i inside w found
+    have first := Step.charge_deposit_credit_zero step electra replayedS i inside w found
       exited heldB
     simp only [List.filter_append, List.map_append, List.sum_append]
     omega
