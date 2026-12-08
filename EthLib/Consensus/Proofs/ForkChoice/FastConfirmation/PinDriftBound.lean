@@ -268,11 +268,19 @@ theorem le_pinReserve (h : Setting config checks g split fin pulled anc counted 
     ring
   have b15' := Nat.le_trans (Nat.add_le_add_left (Nat.le_of_eq bandV) _) b15
   have qs := Internal.queues_split config pulled anc fin
-  have b14 := Internal.budget_whistle_of (config := config) h electra tail high endEpoch replayed
+  have b14 := Internal.budget_whistle_of (config := config) h tail high endEpoch replayed
       fromFin
     replayedF
     tailC highC endEpochC replayedC pre reg.1 reg.2
   simp only [Internal.whistleActiveRow] at b14
+  -- From Electra no block deposit credits a key, so the created slashed keys' top-ups are zero.
+  have topUpCS : Internal.wShare preset fork (∑ v ∈ Internal.createdSlashed counted split,
+      Internal.topUpC tailC highC v.toNat) = 0 := by
+    rw [Finset.sum_eq_zero fun v _ => Internal.topUpC_of_electra tailC electra h.early highC
+      v.toNat]
+    have quotient := h.facts.whistleblower fork
+    unfold Internal.wShare
+    exact Nat.div_eq_of_lt (by omega)
   have b19 := Internal.budget_joinRise (config := config) h
   have b20 := Internal.newlySlashed_active_split (config := config) h
   have b21 := Internal.budget_capSlots (config := config) h

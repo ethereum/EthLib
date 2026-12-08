@@ -2370,6 +2370,10 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, the fast confirmation rule's pin drift bounds the whistleblower rewards of the keys that C slashes at every fork of its setting, no longer only from Electra (part of [#2056](https://github.com/ethereum/EthLib/issues/2056)).
+  Before Electra a block deposit credits a key even after its slashing, so `PinDrift.Internal.budget_whistle_of` (`Consensus/Proofs/ForkChoice/FastConfirmation/PinDriftBound/Whistleblower.lean`) drops `.pectra ≤ fork` and gains the term `wShare preset fork (∑ v ∈ createdSlashed counted split, topUpC tailC highC v.toNat)`, the share of the created slashed keys' cut block deposits.
+  That term is zero from Electra; `le_pinReserve` still takes Electra and reads it so.
+
 - In Lean, the fast confirmation rule's pin drift charges the new keys of its cap budget at every fork of its setting, no longer only from Electra (part of [#2056](https://github.com/ethereum/EthLib/issues/2056)).
   At a high gain rate each joined key beyond R's registry and each created key that C slashes and that is active at C is now read at `drawCap preset fork`, the largest effective balance of the fork, instead of `MAX_EFFECTIVE_BALANCE_ELECTRA`; before Electra that is `MAX_EFFECTIVE_BALANCE`.
   At a high gain rate the reserve's cap budget is the deposit recipients of the window at that cap at every fork, so `PinDrift.Internal.budget_capSlots` and `budget_csUnits` (`Consensus/Proofs/ForkChoice/FastConfirmation/PinDriftBound/PreviousEpochRise.lean`) drop `.pectra ≤ fork`.
