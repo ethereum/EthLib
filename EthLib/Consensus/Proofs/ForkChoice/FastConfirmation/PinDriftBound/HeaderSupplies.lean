@@ -2393,7 +2393,7 @@ theorem earlier_charge (h : Setting config checks g split fin pulled anc counted
       some v → v.exitEpoch = FAR_FUTURE_EPOCH := fun v found =>
     absurd (Array.getElem?_eq_some_iff.mp found).1 (by simp only; omega)
   obtain ⟨c0, c0Mem, c0Index, -⟩ :=
-    Internal.Run.charge_of_exit pre aEarly i unset old foundA assigned
+    Internal.Run.charge_of_exit pre (Nat.lt_trans aEarly (by decide)) i unset old foundA assigned
   obtain ⟨p, q, pre', step', post', cut', v, w, foundP, foundQ, unsetP, setQ, actP, amount, -⟩ :=
     Internal.charge_activated (x := ⟨fork, split⟩) h.altair pre
       (.inl (Nat.lt_trans aEarly (by decide))) c0 (pre.departure_charge_site c0 c0Mem)

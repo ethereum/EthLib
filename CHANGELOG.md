@@ -96,6 +96,13 @@ Not yet released.
   `FrameHashCollision` (new) names these collisions, and `not_frameHashCollision_self` (new) shows that no transaction collides with itself.
   `typedBytes_injective` (new, `Execution/Proofs/Transactions/Envelope.lean`) shows that the type byte, then a payload, determines the payload.
   No rule of validity is needed, since the witness hash binds the proofs that the signature hash elides.
+
+- In Lean, a step leaves the validators it appends with no assigned epoch at every fork (part of [#2056](https://github.com/ethereum/EthLib/issues/2056)).
+  `Step.new_validators_unassigned_any_fork` (new, `Consensus/Proofs/ForkChoice/BlockRuns.lean`) states it: from Gloas a block appends no validator.
+  `advanceSlotAcross_new_validators_unassigned` (new, `Consensus/Proofs/Transition/RegistryLifecycle.lean`) states the slot case, which holds at every fork.
+  On the PQ branch both take the premise that the step ends before PQ: from PQ a pending deposit may make its new validator exit in the same epoch step.
+  The pin of the fast confirmation rule reads it where it read the before-Gloas form.
+
 - In Lean, the proof that the departure charges of the counting branch of the fast confirmation rule's pin fit the reserve's queue window no longer reads the setting's premise that it is before Gloas; its Gloas case reads the exit and consolidation churns of EIP-8061 (part of [#2056](https://github.com/ethereum/EthLib/issues/2056)).
   `PinTerms.exitChurnGloas` (new, `Consensus/Proofs/ForkChoice/FastConfirmation/QuorumReserve.lean`) names the Gloas exit churn that `pinTerms` reads, with the same value; `pinTerms` reads the Gloas consolidation churn through `DirectSafety.Apriori.gloasConsolidationChurn`, also with the same value.
 
@@ -2821,6 +2828,9 @@ Not yet released.
   `Consensus/Xmss.lean` and `Consensus/Vrf.lean` are removed.
   No statement or definition changes.
   Migration: import the new module, and open `Cryptography.Xmss` or `Cryptography.Vrf`, or qualify the names.
+- In Lean, `PinDrift.Internal.Run.charge_of_exit` (`Consensus/Proofs/ForkChoice/FastConfirmation/PinDriftBound/Keys.lean`) drops the premise that the run ends before Gloas (part of [#2056](https://github.com/ethereum/EthLib/issues/2056)).
+  On the PQ branch it takes instead the premise that the run ends before PQ: from PQ a pending deposit may make its new validator exit in the same epoch step.
+
 - In Lean, the pin's guard `pinGuardAt` of the fast confirmation rule reads the a priori guard with the churns of Gloas from Gloas, and its band holds at every fork, under the PQ guard on the PQ branch (part of [#2056](https://github.com/ethereum/EthLib/issues/2056)).
   `pinGuardAt` (`Consensus/Proofs/ForkChoice/FastConfirmation/PinDriftBound/Band.lean`) reads `aprioriGuardAtWith config (decide (.glamsterdam ≤ x.fork))`; before Gloas it is unchanged, and `pinGuardAt.apriori` reads the old guard from it.
   `pinGuardAt_of_electra` takes the flagged guard; `ratio_of_pinGuard` and `PinDrift.Internal.first_floor_of_guard` conclude on the flagged ceiling and floor.

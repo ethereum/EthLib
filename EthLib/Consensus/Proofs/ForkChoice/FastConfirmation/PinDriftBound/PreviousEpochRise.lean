@@ -1190,7 +1190,8 @@ private theorem registry_charge_of (h : Setting config checks g split fin pulled
     obtain rfl : x = vv := Option.some.inj (foundX.symm.trans foundP)
     exact assigned0 (by rw [← life.exitEpoch assigned0]; exact unsetP)
   obtain ⟨c0, c0Member, c0Index, -⟩ :=
-    Internal.Run.charge_of_exit front aEarly v.toNat unsetSplit old foundA unset
+    Internal.Run.charge_of_exit front
+        (Nat.lt_trans aEarly (by decide)) v.toNat unsetSplit old foundA unset
   obtain ⟨p, q, cf, step', post', cut', vv, ww, foundP, foundQ, unsetP, setQ, amount, -⟩ :=
     front.departure_charge_site c0 c0Member
   rw [c0Index] at foundP foundQ
@@ -1614,7 +1615,8 @@ private theorem previousOnlyKeys_uncharged_key
   -- every exit is a charge, so the key's exit was assigned before the split
   have insideSplit : v.toNat < split.validators.data.size := by
     by_contra out
-    obtain ⟨c, listed, index, -⟩ := Internal.Run.charge_of_exit tailC h.early v.toNat
+    obtain ⟨c, listed, index, -⟩ := Internal.Run.charge_of_exit tailC
+        (Nat.lt_trans h.early (by decide)) v.toNat
       (fun w hw => absurd (Array.getElem?_eq_some_iff.mp hw).1 out) u foundU assignedU
     exact uncharged ⟨c, listed, index⟩
   by_cases electra : .pectra ≤ fork
@@ -1640,7 +1642,8 @@ private theorem previousOnlyKeys_uncharged_key
   obtain ⟨v0, found0⟩ : ∃ w, split.validators.data[v.toNat]? = some w :=
     ⟨_, Array.getElem?_eq_getElem insideSplit⟩
   have assigned0 : v0.exitEpoch ≠ FAR_FUTURE_EPOCH := fun far => by
-    obtain ⟨c, listed, index, -⟩ := Internal.Run.charge_of_exit tailC h.early v.toNat
+    obtain ⟨c, listed, index, -⟩ := Internal.Run.charge_of_exit tailC
+        (Nat.lt_trans h.early (by decide)) v.toNat
       (fun w hw => by
         obtain rfl := Option.some.inj (found0.symm.trans hw)
         exact far) u foundU assignedU
@@ -2063,7 +2066,8 @@ private theorem whist_created (h : Setting config checks g split fin pulled anc 
       some v → v.exitEpoch = FAR_FUTURE_EPOCH := fun v found => by
     rw [Array.getElem?_eq_none (Nat.le_of_not_lt outside)] at found
     cases found
-  obtain ⟨c, cMember, cIndex, -⟩ := Internal.Run.charge_of_exit tailC h.early i unset _
+  obtain ⟨c, cMember, cIndex, -⟩ := Internal.Run.charge_of_exit tailC
+      (Nat.lt_trans h.early (by decide)) i unset _
     foundC exitAssigned
   obtain ⟨a, b, pre, step, post, -, vv, ww, found, foundB, -, set, activated, -, -⟩ :=
     Internal.charge_activated (x := ⟨fork, split⟩) h.altair tailC
