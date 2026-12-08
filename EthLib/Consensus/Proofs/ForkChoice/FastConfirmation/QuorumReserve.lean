@@ -194,6 +194,14 @@ def PinTerms.syncEnvelope (preset : Preset) (total : ℕ) : ℕ :=
 def PinTerms.wide (state : BeaconState preset fork) : ℕ :=
   3 * ((getTotalActiveBalance state).toOption.getD 0).toNat / 2
 
+/-- From Gloas, the exit churn of an epoch at a total `wide`, rounded down to an increment.
+
+It is the exit churn of EIP-8061: a share of the total, raised to the least churn of Electra. -/
+def PinTerms.exitChurnGloas (preset : Preset) (config : Config) (wide : ℕ) : ℕ :=
+  let churn := max config.MIN_PER_EPOCH_CHURN_LIMIT_ELECTRA.toNat
+    (wide / config.CHURN_LIMIT_QUOTIENT_GLOAS.toNat)
+  churn - churn % preset.EFFECTIVE_BALANCE_INCREMENT.toNat
+
 /-- Whether a key of the call's state is unslashed and exits by the next epoch.
 
 It must also not be withdrawable by the finalized epoch of the call's ancestor. -/
@@ -389,7 +397,6 @@ def pinTerms (config : Config) (state ancestor finalizedState : BeaconState pres
   --
   -- The pin derives that band from the guard, and does not assume it.
   let wide := PinTerms.wide state
-  let round (amount : ℕ) := amount - amount % inc
   let depthFin := epoch.toNat + 2 - (getCurrentEpoch finalizedState).toNat
   -- Before Electra, the exit churn is a count of keys.
   --
@@ -401,14 +408,12 @@ def pinTerms (config : Config) (state ancestor finalizedState : BeaconState pres
   let countBound := DirectSafety.Apriori.activeCountPath config
     (DirectSafety.activeCount finalizedState +
       DirectSafety.Apriori.scheduledActivationCount ⟨fork, finalizedState⟩) depthFin
-  let exitChurn := if .glamsterdam ≤ fork then
-      round (max config.MIN_PER_EPOCH_CHURN_LIMIT_ELECTRA.toNat
-        (wide / config.CHURN_LIMIT_QUOTIENT_GLOAS.toNat))
+  let exitChurn := if .glamsterdam ≤ fork then PinTerms.exitChurnGloas preset config wide
     else if .pectra ≤ fork then DirectSafety.Apriori.activationExitChurn preset config wide
     else max 1 (DirectSafety.cohortCap config countBound) * preset.MAX_EFFECTIVE_BALANCE.toNat
   -- Before Electra, there are no consolidations.
   let consolidationChurn := if .glamsterdam ≤ fork then
-      round (wide / config.CONSOLIDATION_CHURN_LIMIT_QUOTIENT.toNat)
+      DirectSafety.Apriori.gloasConsolidationChurn preset config wide
     else if .pectra ≤ fork then DirectSafety.Apriori.consolidationChurn preset config wide
     else 0
   -- Another branch's consolidation carry was set from one epoch's churn, possibly before finality.
