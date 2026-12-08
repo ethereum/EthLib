@@ -1286,7 +1286,7 @@ private theorem registry_charge (h : Setting config checks g split fin pulled an
       Internal.whistleSlack (pinTerms config pulled anc fin) tailC (fromFin.append tail) highC high
         eventsC eventsF events fin i := by
   obtain ⟨v, rfl⟩ := Uint64.exists_toNat_eq
-    (inside.trans (BeaconState.validators_size_lt_of_lt_glamsterdam h.early split))
+    (inside.trans_le h.splitIndexable)
   have core := registry_charge_of h electra fromFin tail high
       (Run.nil : Run config checks ⟨fork, split⟩ _)
     rfl tailC highC endEpochC replayedC (eventsP := []) step member v inside flag charged
@@ -1343,7 +1343,7 @@ private theorem registry_charge_split_epoch
       Internal.whistleSlack (pinTerms config pulled anc fin) tailC (fromFin.append tail) highC high
         eventsC eventsF events fin i := by
   obtain ⟨v, rfl⟩ := Uint64.exists_toNat_eq
-    (inside.trans (BeaconState.validators_size_lt_of_lt_glamsterdam h.early split))
+    (inside.trans_le h.splitIndexable)
   refine registry_charge_of h electra fromFin tail high pre sameEpoch tailC highC endEpochC
       replayedC step
     member v inside flag charged ?_
@@ -1415,7 +1415,7 @@ theorem registry_bounds (h : Setting config checks g split fin pulled anc counte
     · -- A key created after the finalized state.
       by_cases kept : (pinTerms config pulled anc fin).keptArm i = true
       · obtain ⟨v, rfl⟩ := Uint64.exists_toNat_eq
-          (inside.trans (BeaconState.validators_size_lt_of_lt_glamsterdam h.early split))
+          (inside.trans_le h.splitIndexable)
         obtain ⟨c, toC, fromC, cutC, insideC, -, before, floorStart, -⟩ :=
           Internal.created_first_state h fromFin beyond inside
         exact Internal.registry_frozen h tail high endEpoch replayed fromFin replayedF
@@ -1471,8 +1471,8 @@ theorem registry_bounds (h : Setting config checks g split fin pulled anc counte
       obtain ⟨c, chargeMember, chargeIndex⟩ := List.any_eq_true.mp charged
       have priced := Internal.chargeAmt_of_pre tailC e ⟨c, chargeMember, by simpa using chargeIndex⟩
       obtain ⟨shared⟩ := h.toFin
-      obtain ⟨front, post, -, -, -⟩ :=
-        DirectSafety.Apriori.Internal.Run.contains_step_facts member h.early
+      obtain ⟨front, post, -, -⟩ :=
+        DirectSafety.Apriori.Internal.Run.contains_step_split_epoch member
       have aFork : a.fork ≤ fork :=
         Nat.le_trans step.chainStep.fork_le (fork_le_of_chainSteps post.chainSteps)
       have capped := Internal.effectiveAt_le_cap_pre ((shared.append fromFin).append front)
@@ -2087,9 +2087,9 @@ private theorem whist_created (h : Setting config checks g split fin pulled anc 
     Nat.le_trans (UInt64.le_iff_toNat_le.mp (currentEpoch_le_of_chainSteps
       (Relation.ReflTransGen.single step.chainStep)))
       (UInt64.le_iff_toNat_le.mp (currentEpoch_le_of_chainSteps post.chainSteps))
-  have within := BeaconState.validators_size_lt_of_lt_glamsterdam h.early counted
+  have within := h.countedIndexable
   have same : (UInt64.ofNat i).toNat = i :=
-    UInt64.toNat_ofNat_of_lt' (Nat.lt_trans insideC within)
+    UInt64.toNat_ofNat_of_lt' (insideC.trans_le within)
   have replayedF' := Internal.replay_at_pulled pulled fromFin high endEpoch (Internal.Setting.called
       h)
     replayedF
@@ -2252,11 +2252,11 @@ private theorem whist_units (h : Setting config checks g split fin pulled anc co
   have leak := (Internal.budget_syncLeak h tail high endEpoch replayed fromFin replayedF).2
   have grows : split.validators.data.size ≤ pulled.validators.data.size :=
     registryGrows_of_chainSteps toPulled.chainSteps
-  have within := BeaconState.validators_size_lt_of_lt_glamsterdam h.early pulled
+  have within := h.pulledIndexable
   have insideT : ∀ i ∈ T, i < split.validators.data.size := fun i member =>
     (Finset.mem_filter.mp (sub member)).2
   have small : ∀ i ∈ T, i < 2 ^ 64 := fun i member =>
-    Nat.lt_trans (Nat.lt_of_lt_of_le (insideT i member) grows) within
+    ((insideT i member).trans_le grows).trans_le within
   have inSC : T.image UInt64.ofNat ⊆ newlySlashed pulled counted split := by
     intro v member
     obtain ⟨i, mem, rfl⟩ := Finset.mem_image.mp member

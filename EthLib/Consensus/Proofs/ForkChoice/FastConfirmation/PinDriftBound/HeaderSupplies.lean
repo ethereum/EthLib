@@ -653,7 +653,8 @@ theorem created_first_state (h : Setting config checks g split fin pulled anc co
       omega)
   obtain ⟨unassigned, -⟩ := EthLib.Consensus.Internal.run_eligible_balance
     (toFin.append (pre0.snoc step)) h.genesis h.caps h.aligned finite
-  obtain ⟨⟨b, foundB, le⟩, -, clean⟩ := unassigned v.toNat vn foundN noExit far
+  obtain ⟨clean, reserve⟩ := unassigned v.toNat vn foundN far
+  obtain ⟨⟨b, foundB, le⟩, -⟩ := reserve (.inl noExit)
   -- the key is absent at each state of the path before the first state
   have before : ∀ p ∈ (pre0.snoc step).balancePath, p = ⟨fork, ns⟩ ∨ effectiveAt p v.toNat = 0 := by
     intro p member
@@ -1218,7 +1219,7 @@ private theorem cut_whistle (h : Setting config checks g split fin pulled anc co
   --
   -- It changes only at an epoch update, and `pre` is in one epoch.
   refine (slashing_credits_le toB pre h.genesis h.caps.compounding high endEpoch
-    (Internal.Setting.beforePq h) (Finset.range pulled.validators.data.size)
+    (.inl (Internal.Setting.beforePq h)) (Finset.range pulled.validators.data.size)
     (fun j => if P j then balanceAt split j / quotient else 0) ?_ replayed).trans ?_
   · intro a a' step contained j inside flip
     obtain ⟨before, after, -⟩ := pre.contains_split step contained
@@ -1265,7 +1266,7 @@ private theorem cut_whistle (h : Setting config checks g split fin pulled anc co
         (UInt64.ofNat z).toNat = z := by
       have inside := Finset.mem_range.mp (Finset.mem_filter.mp hz).1
       exact UInt64.toNat_ofNat_of_lt'
-        (inside.trans (BeaconState.validators_size_lt_of_lt_glamsterdam h.early pulled))
+        (inside.trans_le h.pulledIndexable)
     refine Finset.sum_le_sum_of_injOn UInt64.ofNat ?_ ?_ ?_ (fun _ _ _ => Nat.zero_le _)
     · intro x hx y hy same
       rw [← round x hx, ← round y hy, same]
@@ -1738,7 +1739,7 @@ private theorem syncF_run_le (h : Setting config checks g split fin pulled anc c
               .ok (getActiveValidatorIndices fin (getCurrentEpoch fin)) := by
             rw [getActiveValidatorIndicesChecked_eq_ok_iff]
             intro position inside _
-            exact inside.trans (BeaconState.validators_size_lt_of_lt_glamsterdam h.early fin)
+            exact inside.trans_le h.finIndexable
           have okFin : getTotalActiveBalance fin = .ok T := by
             unfold getTotalActiveBalance
             rw [checked]
@@ -2066,8 +2067,10 @@ theorem budget_sync (h : Setting config checks g split fin pulled anc counted V)
     cases step with
     | slot _ => trivial
     | @block f before after engine signed due ok =>
-      obtain ⟨pre, -, -, mEarly, -⟩ :=
-        DirectSafety.Apriori.Internal.Run.contains_step_facts member h.early
+      obtain ⟨pre, post, -, -⟩ :=
+        DirectSafety.Apriori.Internal.Run.contains_step_split_epoch member
+      have mEarly : f < .glamsterdam :=
+        Nat.lt_of_le_of_lt (fork_le_of_chainSteps post.chainSteps) h.early
       intro p found inK
       obtain ⟨v, inEK, same⟩ := Finset.mem_image.mp (hPK ▸ inK)
       -- v exits at R by the finalized epoch, so the finalized state has its record and exit

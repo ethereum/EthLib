@@ -25,7 +25,9 @@ variable {preset : Preset} {config : Config} {checks : SignatureChecks}
 
 The pending-deposit and block-carry laws are discharged by the funding layer.
 
-The terms at `u` count only the validators that do not exit before they activate.
+The terms at `u` count only the validators that do not exit before they activate, or are slashed.
+
+A validator that exits first is charged until it can withdraw, and a slashed one stays charged.
 
 From Electra, it holds at every later fork, PQ included.
 -/
@@ -55,7 +57,8 @@ theorem Run.unassigned_assignment_resources_of_pending_law {g x u : ForkedBeacon
       (u.state.validators.data[i]?.map (·.activationEpoch)).getD FAR_FUTURE_EPOCH ≠
         FAR_FUTURE_EPOCH
     let ordered := fun i : Nat =>
-      (u.state.validators.data[i]?).all fun v => decide (v.activationEpoch ≤ v.exitEpoch)
+      (u.state.validators.data[i]?).all fun v =>
+        decide (v.activationEpoch ≤ v.exitEpoch) || v.slashed
     let value := fun (s : ForkedBeaconState preset) (i : Nat) =>
       ((s.state.validators.data[i]?).map fun v =>
         max v.effectiveBalance.toNat
@@ -96,45 +99,58 @@ theorem Run.unassigned_assignment_resources_of_pending_law {g x u : ForkedBeacon
       simp only [preKeyCharge, candidate, found, Option.map_some, Option.getD_some,
         decide_eq_true_eq]
       split_ifs <;> simp_all
-  -- A validator that exits before it activates charges nothing at `u`.
-  have final : (∑ i ∈ Finset.range u.state.validators.data.size,
-      preKeyCharge candidate u.state i) =
-      preset.MAX_EFFECTIVE_BALANCE.toNat *
+  -- An ordered or slashed validator owes its full charge at `u`, and the others at least zero.
+  have final : preset.MAX_EFFECTIVE_BALANCE.toNat *
         ((Finset.range u.state.validators.data.size).filter fun i =>
           candidate i = true ∧
             (u.state.validators.data[i]?.map (·.activationEpoch)).getD FAR_FUTURE_EPOCH ≠
               FAR_FUTURE_EPOCH ∧
             ((u.state.validators.data[i]?).all fun v =>
-              decide (v.activationEpoch ≤ v.exitEpoch)) = true).card +
+              decide (v.activationEpoch ≤ v.exitEpoch) || v.slashed) = true).card +
       ∑ i ∈ Finset.range u.state.validators.data.size,
-        if candidate i = true ∧
+        (if candidate i = true ∧
             (u.state.validators.data[i]?.map (·.activationEpoch)).getD FAR_FUTURE_EPOCH =
               FAR_FUTURE_EPOCH ∧
             ((u.state.validators.data[i]?).all fun v =>
-              decide (v.activationEpoch ≤ v.exitEpoch)) = true then
+              decide (v.activationEpoch ≤ v.exitEpoch) || v.slashed) = true then
           ((u.state.validators.data[i]?).map fun v => max v.effectiveBalance.toNat
             (min ((u.state.balances.data[i]?.map UInt64.toNat).getD 0)
               (withdrawalMaxEffectiveBalance preset u.fork v).toNat)).getD 0
-        else 0 := by
+        else 0) ≤
+      ∑ i ∈ Finset.range u.state.validators.data.size, preKeyCharge candidate u.state i := by
     rw [Nat.mul_comm preset.MAX_EFFECTIVE_BALANCE.toNat,
       ← Finset.sum_const_nat (f := fun _ : Nat => preset.MAX_EFFECTIVE_BALANCE.toNat)
         (by intros; rfl),
       Finset.sum_filter, ← Finset.sum_add_distrib]
-    apply Finset.sum_congr rfl
+    apply Finset.sum_le_sum
     intro i _
     cases found : u.state.validators.data[i]? with
     | none => simp [preKeyCharge, found]
     | some v =>
-      have ordered : (v.activationEpoch ≤ v.exitEpoch) ↔ ¬ v.exitEpoch < v.activationEpoch :=
-        UInt64.not_lt.symm
-      simp only [preKeyCharge, found, Option.map_some, Option.getD_some, Option.all_some,
-        decide_eq_true_eq, ordered]
-      clear ordered
-      split_ifs <;> obtain ⟨_, _, _⟩ := ‹_ ∧ _ ∧ _› <;> simp_all [← UInt64.not_le]
-  rw [final] at bound
-  simp only [candidate, decide_eq_true_eq] at bound initial
-  simpa only [not_not] using bound.trans (Nat.add_le_add (Nat.add_le_add_right initial _)
-    (Nat.mul_le_mul_left _ (Nat.le_succ _)))
+      simp only [Option.map_some, Option.getD_some, Option.all_some]
+      unfold preKeyCharge
+      rw [found]
+      simp only [Option.map_some, Option.getD_some]
+      by_cases chosen : candidate i = true
+      · by_cases ordered : (decide (v.activationEpoch ≤ v.exitEpoch) || v.slashed) = true
+        · -- An ordered key is not stranded, and a slashed one is never forgiven.
+          have live : ¬ StrandedWithdrawable (getCurrentEpoch u.state) v := by
+            intro gone
+            simp only [Bool.or_eq_true, decide_eq_true_eq] at ordered
+            rcases ordered with order | slashed
+            · exact UInt64.not_lt.mpr order gone.1
+            · rw [gone.2.1] at slashed
+              exact Bool.noConfusion slashed
+          simp only [chosen, ordered, true_and, and_true, ↓reduceIte]
+          rw [ite_eq_right live]
+          by_cases pending : v.activationEpoch = FAR_FUTURE_EPOCH
+          · simp [pending]
+          · simp [pending]
+        · simp [ordered]
+      · simp [chosen]
+  simp only [candidate, decide_eq_true_eq] at bound initial final
+  simpa only [not_not] using (Nat.add_le_add_right final _).trans (bound.trans
+    (Nat.add_le_add (Nat.add_le_add_right initial _) (Nat.mul_le_mul_left _ (Nat.le_succ _))))
 
 /-- Before Electra, each scheduled key retains at least one activation reserve. -/
 theorem Run.scheduled_activation_reserve {g x : ForkedBeaconState preset}

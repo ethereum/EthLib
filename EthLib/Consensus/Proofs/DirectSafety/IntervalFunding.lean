@@ -5107,7 +5107,7 @@ private theorem funding_pending_capacity {fork : Fork} {s t : BeaconState preset
 
 /-- Assignment charges and remaining resources consume one initial pot and deposit allowance.
 
-The terms at `u` count only the validators that do not exit before they activate.
+The terms at `u` count only the validators that do not exit before they activate, or are slashed.
 
 The flag must be set when the window reaches Gloas.
 
@@ -5130,7 +5130,8 @@ theorem _root_.EthLib.Consensus.Run.unassigned_assignment_resources
       (u.state.validators.data[i]?.map (·.activationEpoch)).getD FAR_FUTURE_EPOCH ≠
         FAR_FUTURE_EPOCH
     let ordered := fun i : Nat =>
-      (u.state.validators.data[i]?).all fun v => decide (v.activationEpoch ≤ v.exitEpoch)
+      (u.state.validators.data[i]?).all fun v =>
+        decide (v.activationEpoch ≤ v.exitEpoch) || v.slashed
     let value := fun (s : ForkedBeaconState preset) (i : Nat) =>
       ((s.state.validators.data[i]?).map fun v =>
         max v.effectiveBalance.toNat
