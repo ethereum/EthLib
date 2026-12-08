@@ -17,11 +17,12 @@ HANDLER = "validator_pq_registration_request"
 CASES = sorted((FILES / PRESET / "heze" / "operations" / HANDLER / "pyspec_tests").iterdir())
 
 
-def test_digests():
+def test_digests() -> None:
     lines = (FILES / "SHA256SUMS").read_text().splitlines()
-    entries = [line.split() for line in lines if not line.startswith("#")]
-    assert len(entries) == sum(
-        1
+    entries = [line.split() for line in lines if line and not line.startswith("#")]
+    assert all(len(entry) == 2 for entry in entries)
+    assert sorted(name for _, name in entries) == sorted(
+        path.relative_to(FILES).as_posix()
         for path in FILES.rglob("*")
         if path.is_file() and path.name not in ("SHA256SUMS", "README.md")
     )
@@ -29,8 +30,13 @@ def test_digests():
         assert hashlib.sha256((FILES / name).read_bytes()).hexdigest() == digest, name
 
 
+def test_case_count() -> None:
+    # An empty directory would pass the cases below in silence.
+    assert len(CASES) == 18
+
+
 @pytest.mark.parametrize("case", CASES, ids=[case.name for case in CASES])
-def test_case(case):
+def test_case(case: Path) -> None:
     # Every case has a post state: a request that fails a condition changes nothing.
     pre = snappy.decompress((case / "pre.ssz_snappy").read_bytes())
     request = snappy.decompress((case / f"{HANDLER}.ssz_snappy").read_bytes())
