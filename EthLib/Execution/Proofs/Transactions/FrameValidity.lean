@@ -195,45 +195,36 @@ theorem standardGasLimit_le_maxGas {fork : Fork} {tx : FrameTransaction} {v : Fr
   have := validateFrameTransaction_ok h
   omega
 
-/-- Each checked proof frame leads or follows a proof frame and satisfies its static rules.
+/-! ## The proof frames -/
 
-No other checked frame sets the proof-commitment flag. -/
+/-- A checked proof frame is the first frame or follows a proof frame, and meets its rules. -/
 private theorem validateFrame_proofFrame {tx : FrameTransaction} {index : Nat} {frame : Frame}
     {seenAssert seenExpiry : Bool} {flags : Bool × Bool}
-    (checked : validateFrame tx index frame seenAssert seenExpiry = .ok flags) :
-    (frame.mode = .proof →
-      (index = 0 ∨ (tx.frames[index - 1]?.map (·.mode)) = some .proof) ∧
+    (checked : validateFrame tx index frame seenAssert seenExpiry = .ok flags)
+    (isProof : frame.mode = .proof) :
+    (index = 0 ∨ (tx.frames[index - 1]?.map (·.mode)) = some .proof) ∧
       frame.value = 0 ∧
       frame.limits.state = 0 ∧
-      frame.flags = { FrameFlags.none with proofCommit := frame.flags.proofCommit } ∧
+      frame.flags = FrameFlags.none ∧
       PROOF_CLAIM_LENGTH ≤ frame.data.size ∧
-      claimWord frame.data 0 ≠ 0 ∧
-      (frame.flags.proofCommit = true → claimWord frame.data 32 ≠ 0)) ∧
-    (frame.mode ≠ .proof → frame.flags.proofCommit = false) := by
+      claimWord frame.data 0 ≠ 0 := by
   unfold validateFrame at checked
   dsimp only at checked
-  obtain ⟨_, h1, rest⟩ := bind_ok_iff.mp checked
-  have valueRule := ensure_ok_iff.mp h1
-  constructor
-  · intro isProof
-    simp only [isProof, ↓reduceIte] at rest
-    obtain ⟨_, hLead, rest⟩ := bind_ok_iff.mp rest
-    obtain ⟨_, hFlags, rest⟩ := bind_ok_iff.mp rest
-    obtain ⟨_, hState, rest⟩ := bind_ok_iff.mp rest
-    obtain ⟨_, hLen, rest⟩ := bind_ok_iff.mp rest
-    obtain ⟨_, hKey, rest⟩ := bind_ok_iff.mp rest
-    obtain ⟨_, hMsg, -⟩ := bind_ok_iff.mp rest
-    have valueZero : frame.value = 0 := by
-      rcases valueRule with isSender | zero
-      · rw [isProof] at isSender
-        cases isSender
-      · exact zero
-    exact ⟨ensure_ok_iff.mp hLead, valueZero, ensure_ok_iff.mp hState, ensure_ok_iff.mp hFlags,
-      ensure_ok_iff.mp hLen, ensure_ok_iff.mp hKey, fun hc => ensure_ok_iff.mp hMsg hc⟩
-  · intro notProof
-    simp only [notProof, ↓reduceIte] at rest
-    obtain ⟨_, hCommit, -⟩ := bind_ok_iff.mp rest
-    exact ensure_ok_iff.mp hCommit
+  obtain ⟨_, hValue, rest⟩ := bind_ok_iff.mp checked
+  simp only [isProof, ↓reduceIte] at rest
+  obtain ⟨_, hLead, rest⟩ := bind_ok_iff.mp rest
+  obtain ⟨_, hFlags, rest⟩ := bind_ok_iff.mp rest
+  obtain ⟨_, hState, rest⟩ := bind_ok_iff.mp rest
+  obtain ⟨_, hLen, rest⟩ := bind_ok_iff.mp rest
+  obtain ⟨_, hKey, -⟩ := bind_ok_iff.mp rest
+  -- A proof frame is not a sender frame, so it sends no value.
+  have valueZero : frame.value = 0 := by
+    rcases ensure_ok_iff.mp hValue with isSender | zero
+    · rw [isProof] at isSender
+      cases isSender
+    · exact zero
+  exact ⟨ensure_ok_iff.mp hLead, valueZero, ensure_ok_iff.mp hState, ensure_ok_iff.mp hFlags,
+    ensure_ok_iff.mp hLen, ensure_ok_iff.mp hKey⟩
 
 /-- Checking a list of frames checks each frame at its offset from the starting index. -/
 private theorem validateFrames_each_ok (tx : FrameTransaction) :
@@ -275,23 +266,22 @@ private theorem validateFrameTransaction_frames_ok {fork : Fork} {tx : FrameTran
   obtain ⟨⟨⟩, hFrames, -⟩ := bind_ok_iff.mp h
   exact hFrames
 
-/-- In a valid frame transaction, the proof frames form a prefix and pass their static rules.
+/-- In a frame transaction that passes the static rules, the proof frames come first.
 
-No other frame sets the proof-commitment flag. -/
+Each proof frame meets the rules of a proof frame. -/
 theorem validateFrameTransaction_proofFrames {fork : Fork} {tx : FrameTransaction}
     {v : FrameValidation} (h : validateFrameTransaction fork tx = .ok v) :
+    -- Every frame before a proof frame is a proof frame.
     (∀ (i j : Nat) (hi : i < tx.frames.length) (hj : j < i),
       tx.frames[i].mode = .proof →
         (tx.frames[j]'(Nat.lt_trans hj hi)).mode = .proof) ∧
-    (∀ frame ∈ tx.frames,
-      (frame.mode = .proof →
-        frame.value = 0 ∧
-        frame.limits.state = 0 ∧
-        frame.flags = { FrameFlags.none with proofCommit := frame.flags.proofCommit } ∧
-        PROOF_CLAIM_LENGTH ≤ frame.data.size ∧
-        claimWord frame.data 0 ≠ 0 ∧
-        (frame.flags.proofCommit = true → claimWord frame.data 32 ≠ 0)) ∧
-      (frame.mode ≠ .proof → frame.flags.proofCommit = false)) := by
+    -- A proof frame sends no value, has no state gas and no flag, and holds a claim with a key.
+    (∀ frame ∈ tx.frames, frame.mode = .proof →
+      frame.value = 0 ∧
+      frame.limits.state = 0 ∧
+      frame.flags = FrameFlags.none ∧
+      PROOF_CLAIM_LENGTH ≤ frame.data.size ∧
+      claimWord frame.data 0 ≠ 0) := by
   have hFrames := validateFrameTransaction_frames_ok h
   have hEach : ∀ (k : Nat) (hk : k < tx.frames.length),
       ∃ sa se flags, validateFrame tx k (tx.frames[k]'hk) sa se = .ok flags := fun k hk => by
@@ -305,7 +295,7 @@ theorem validateFrameTransaction_proofFrames {fork : Fork} {tx : FrameTransactio
     | succ i' ih =>
       intro j hi hj isProof
       obtain ⟨_, _, _, hFrame⟩ := hEach (i' + 1) hi
-      have hLead := ((validateFrame_proofFrame hFrame).1 isProof).1
+      have hLead := (validateFrame_proofFrame hFrame isProof).1
       have prevLt : i' < tx.frames.length := by omega
       have prevProof : (tx.frames[i']'prevLt).mode = .proof := by
         rcases hLead with hZero | hPrev
@@ -317,10 +307,9 @@ theorem validateFrameTransaction_proofFrames {fork : Fork} {tx : FrameTransactio
       · subst hEq
         exact prevProof
       · exact ih j prevLt (by omega) prevProof
-  · intro frame mem
+  · intro frame mem isProof
     obtain ⟨k, hk, rfl⟩ := List.mem_iff_getElem.mp mem
     obtain ⟨_, _, _, hFrame⟩ := hEach k hk
-    have hInv := validateFrame_proofFrame hFrame
-    exact ⟨fun isProof => (hInv.1 isProof).2, hInv.2⟩
+    exact (validateFrame_proofFrame hFrame isProof).2
 
 end EthLib.Execution.Transactions

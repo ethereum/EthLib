@@ -55,7 +55,7 @@ def FrameMode.ofItem (item : Item) : Except FrameDecodeError FrameMode := do
   | some mode => return mode
   | none => throw (.unknownMode code)
 
-/-- The flags of an item: a scalar below 16. -/
+/-- The flags of an item: a scalar below 8. -/
 def FrameFlags.ofItem (item : Item) : Except FrameDecodeError FrameFlags := do
   let flags ← item.toScalar.mapError FrameDecodeError.rlp
   match FrameFlags.ofNat? flags with
