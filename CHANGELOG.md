@@ -2316,6 +2316,14 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, `ProposalConditions` takes the signature checks of the run after the configuration ([#5627](https://github.com/ethereum/EthLib/issues/5627)).
+  From PQ, `complete` takes a STARK proof and returns a block that carries it, without assuming that it verifies.
+  The BLS key equation and the non-cancellation conditions apply only before PQ; the registry lookup still applies at every fork.
+  Before PQ, pass `Since.absent beforePq` to `complete`.
+  `ContinuationConditions.propose` reads `ProposalConditions config .bls`, which before PQ is equivalent to the old conditions.
+  `exists_honestBlock_gathersVotes` and `applySignedBlock_of_processBlock` still stop before PQ.
+  They take the same checks as the run, with proof that the BLS verifier agrees and, for gathering, that the BLS aggregate verifier agrees too.
+
 - In Lean, the execution layer calls the two PQ registration contracts of EIP-8483 at the end of each block from Hegotá ([#5689](https://github.com/ethereum/EthLib/issues/5689)).
   `SYSTEM_CONTRACTS` (`Execution/SystemContracts.lean`) gains `PQ_VALIDATOR_REGISTRATION_CONTRACT` and `PQ_BUILDER_REGISTRATION_CONTRACT`, after the builder exit contract.
   Their requests have the types `0x05` and `0x06`, as in Heze, and a block with no code at either address is invalid.
@@ -3325,7 +3333,8 @@ Not yet released.
   `processSyncCommitteeContributions` gives the sync aggregate with no bit set and the point at infinity as its signature.
   In Python, `get_aggregate_signature` and `compute_on_chain_aggregate` return `None` at that point.
   In Lean, `fastAggregateVerify_getAggregateSignature`, `honestAttestation_exists_ok` and `honestSlotAggregate_exists_ok` assume that the honest signatures do not aggregate to that point, with the new `Signatures.Apart` (`Cryptography/Proofs/Bls/SignaturesCorrect.lean`).
-  The fields `committeeKeys` and `slotKeys` of `ProposalConditions` (`Consensus/Proofs/LivenessBlock.lean`) assume the same of the honest signatures of each vote, at every fork for a committee; `sum_ne_zero_of_apart` derives the former sums of keys from them.
+  The fields `committeeKeys` and `slotKeys` of `ProposalConditions` (`Consensus/Proofs/LivenessBlock.lean`) assume the same for the honest signatures of each vote: `committeeKeys` before PQ and `slotKeys` from Electra until PQ.
+  `sum_ne_zero_of_apart` derives the former sums of keys from these conditions.
   `constructAggregate_spec`, `computeOnChainAggregate_spec`, `committeeBits_computeOnChainAggregate`, `processSyncCommitteeContributions_spec`, `exists_constructAggregate_eq_error_iff` and `exists_constructAggregateOfSingleAttestations_eq_error_iff` take or give the new forms; `computeOnChainAggregate_eq_ok_none` is new.
   `aggregateAttestation_internal_iff_faults_of_lt_electra`, `aggregateAttestation_internal_iff_faults_of_electra` and `produceSyncCommitteeContribution_internal_iff` gain the fault at infinity.
 

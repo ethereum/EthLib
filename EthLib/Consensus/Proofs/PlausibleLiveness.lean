@@ -55,8 +55,8 @@ structure ContinuationConditions (config : Config) (honest : Finset ValidatorInd
   propose : w.state.slot ∈ proposals → w.state.latestBlockHeader.slot < w.state.slot →
     ∃ (budget scoreBound : Nat) (proposer : ValidatorIndex),
       getBeaconProposerIndex w.state = .ok proposer ∧ proposer ∈ honest ∧
-        ProposalConditions config honest payloadVote key vrfSeed budget scoreBound gap w.state
-          proposer
+        ProposalConditions config .bls honest payloadVote key vrfSeed budget scoreBound gap
+          w.state proposer
 
 /-- An honest continuation through a later epoch, from its first state, reaches its last slot.
 
@@ -136,7 +136,8 @@ private theorem exists_epochStage
       conditions.propose proposed fresh'
     have altairW : .altair ≤ fork :=
       Nat.le_trans altair (fork_le_of_chainSteps (pre.append run).chainSteps)
-    exact exists_honestBlock_gathersVotes valid altairW
+    exact exists_honestBlock_gathersVotes valid (checks := .bls)
+      (blsChecked := fun _ => ⟨rfl, rfl⟩) altairW
       (Nat.lt_trans conditions.beforeGloas (by decide)) parameters.lookahead periodFits roots
       (fun gloas => absurd gloas (Nat.not_le_of_lt conditions.beforeGloas)) increment scaled
       incrementLe inclusion committeesPositive

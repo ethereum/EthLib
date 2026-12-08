@@ -1653,7 +1653,7 @@ theorem processBlock_honestBlock_honestSlotAggregate [LawfulSszType (BeaconBlock
 
 The proposer sets its state root to the root of the state after it, then signs it with BLS.
 
-From PQ the block signature is leanXMSS, and the BLS checks reject every block.
+The signature verifier must agree with the BLS verifier before PQ.
 
 The block then passes the step of a run, which checks the signature and the state root.
 
@@ -1665,17 +1665,18 @@ So the state after it has a root.
 
 From Gloas that state must also be sized. -/
 theorem applySignedBlock_of_processBlock [LawfulSszProjection (BeaconState preset fork)]
+    {checks : SignatureChecks} (blsChecked : fork < .pq → checks.verify = Signatures.verify)
     {state after : BeaconState preset fork} {key : Signatures.SecretKey}
     {block : BeaconBlock preset fork} {engine : ExecutionEngine preset fork}
     (before : fork < .pq) (slot : block.slot = state.slot)
     (owned : ∃ validator, getValidator state block.proposerIndex = .ok validator ∧
       validator.pubkey = Signatures.skToPk key)
-    (processed : processBlock config .bls engine state block = .ok after)
+    (processed : processBlock config checks engine state block = .ok after)
     (sized : .glamsterdam ≤ fork → Sized after) :
     ∃ root signature, hashTreeRoot after = .ok root ∧
       getBlockSignature config state { block with stateRoot := root } key = .ok signature ∧
       -- The block has the BLS signature; before PQ its leanXMSS field is never read.
-      applySignedBlock config .bls engine state
+      applySignedBlock config checks engine state
         ⟨{ block with stateRoot := root }, fun _ => signature, fun _ => Vector.replicate _ 0⟩
         true = .ok after := by
   obtain ⟨validator, found, pubkey⟩ := owned
@@ -1713,12 +1714,14 @@ theorem applySignedBlock_of_processBlock [LawfulSszProjection (BeaconState prese
       fun _ => Vector.replicate _ 0⟩) before found pubkey
     (by rw [slot]; rfl) signatureOk
   -- The block steps never read the state root of the block.
-  have same : processBlock config .bls engine state { block with stateRoot := root } =
-      processBlock config .bls engine state block := rfl
+  have same : processBlock config checks engine state { block with stateRoot := root } =
+      processBlock config checks engine state block := rfl
   refine ⟨root, signature, rooted, signatureOk, ?_⟩
   -- The signature verifies, the block runs, and the state after it has the root of the block.
-  exact applySignedBlock_eq_result
-    { signatureOk := fun _ => verified, processed := after, processedOk := same.trans processed,
+  refine applySignedBlock_eq_result
+    { signatureOk := fun _ => ?_, processed := after, processedOk := same.trans processed,
       rootOk := fun _ => rooted }
+  simpa only [verifyBlockSignature, SignatureChecks.verifyAt, dite_eq_left before,
+    blsChecked before, SignatureChecks.bls] using verified
 
 end EthLib.Consensus
