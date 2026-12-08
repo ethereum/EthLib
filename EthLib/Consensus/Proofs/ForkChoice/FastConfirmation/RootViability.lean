@@ -312,9 +312,7 @@ At the duty its head descends from the origin, which is in the target's epoch.
 
 So the vote's walk to the epoch's first slot meets the caller's, which reads the target. -/
 private theorem signs_of_duty {anchor : Store preset fork} {Δ time : ℕ}
-    (anchored : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
-    (start : ∀ w ∈ J, e.start w = anchor) (anchorSlot : anchorBlock.slot = anchorState.slot)
-    (anchorAtBoundary : isStartSlotAtEpoch preset anchorBlock.slot = .ok true)
+    (anchorCtx : AnchorCtx (e := e) anchor)
     (fits : DelayFits fork config genesisTimeMs Δ) (votes : ValidatedDutyVotes (e := e) time)
     (nonzero : HeldBlockStateRootsNonzero (e := e) time)
     (agree : ∀ a ∈ J, ∀ b ∈ J, ∀ i j, (e.world i).time ≤ time → (e.world j).time ≤ time →
@@ -343,6 +341,7 @@ private theorem signs_of_duty {anchor : Store preset fork} {Δ time : ℕ}
     (slotEpoch : computeEpochAtSlot preset slot = target.epoch)
     (duty : assignment.committee v slot = some index) :
     SignsTarget e v target (begin.toNat - 1) := by
+  have ⟨anchored, anchorSlot, anchorAtBoundary, start⟩ := anchorCtx
   obtain ⟨due, dueOk⟩ := fits.1
   have highNat := UInt64.lt_iff_toNat_lt.mp high
   have nextSlotOk : addChecked slot 1 = .ok (slot + 1) :=
@@ -448,10 +447,7 @@ theorem Execution.honestTargetVotes_signed_of_checked {anchor : Store preset for
     (prompt : Prompt e time) (votes : ValidatedDutyVotes (e := e) time)
     (windows : AssignmentWindowAgreement (e := e) time) (fit : config.CommitteeWindowsFit preset)
     (nonzero : HeldBlockStateRootsNonzero (e := e) time)
-    (anchored : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
-    (anchorSlot : anchorBlock.slot = anchorState.slot)
-    (anchorAtBoundary : isStartSlotAtEpoch preset anchorBlock.slot = .ok true)
-    (start : ∀ w ∈ J, e.start w = anchor) {u : ValidatorIndex} (caller : u ∈ J) {n : ℕ}
+    (anchorCtx : AnchorCtx (e := e) anchor) {u : ValidatorIndex} (caller : u ∈ J) {n : ℕ}
     (upToDate : UpToDate config checks sources (e.world n).time ((e.world n).view u)
       ((e.world n).state u))
     (atSlotStart : ∃ slot begin, ((e.world n).state u).getCurrentSlot config = .ok slot ∧
@@ -478,6 +474,7 @@ theorem Execution.honestTargetVotes_signed_of_checked {anchor : Store preset for
       2 * total.toNat + margin ≤ 3 * stake (fun v => balanceAt state v.toNat) voters ∧
       ∀ v ∈ voters, v ∈ J ∧ v ∈ activeVoters state ∧ SignsTarget e v target (begin.toNat - 1)) ∨
       HonestCollision (e := e) time := by
+  have ⟨anchored, anchorSlot, anchorAtBoundary, start⟩ := anchorCtx
   rcases Store.blocks_agree_or_collision
       (fun i : ValidatorIndex × ℕ => (e.world i.2).state i.1)
       (fun i => i.1 ∈ J ∧ (e.world i.2).time ≤ time) with agreeAll | collision
@@ -578,7 +575,7 @@ theorem Execution.honestTargetVotes_signed_of_checked {anchor : Store preset for
           preset.SLOTS_PER_EPOCH.toNat := by
         rw [firstNat, nextNat, Nat.add_mul, Nat.one_mul]
       exact Nat.div_eq_of_lt_le (by omega) (by rw [Nat.add_mul, Nat.one_mul]; omega)
-    exact signs_of_duty anchored start anchorSlot anchorAtBoundary fits votes nonzero
+    exact signs_of_duty anchorCtx fits votes nonzero
       agree caller originKnown originEpoch descends targetRead epochStartOk beginOk bounded
       callBeginOk atCall (fun t low high => covers t low (by omega)) honest after highLt
       dutyEpoch duty
@@ -700,10 +697,8 @@ private theorem late_justified_not_in_call_epoch {anchor : Store preset fork} {�
     (fits : DelayFits fork config genesisTimeMs Δ)
     (windows : AssignmentWindowAgreement (e := e) time) (params : DirectSafety.Parameters preset)
     (ring : preset.MIN_SEED_LOOKAHEAD.toNat + 3 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
-    (anchorStore : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
-    (sound : Invariant anchorState) (anchorSlot : anchorBlock.slot = anchorState.slot)
-    (anchorBoundary : isStartSlotAtEpoch preset anchorBlock.slot = .ok true)
-    (anchored : ∀ w ∈ J, e.start w = anchor)
+    (anchorCtx : AnchorCtx (e := e) anchor)
+    (sound : Invariant anchorState)
     (anchorOk : anchor.justifiedCheckpoint.epoch = anchorEpoch)
     (inHorizon : HonestStoreEpochsBounded (e := e) horizon time)
     (roots : HeldBlockStateRootsNonzero (e := e) time)
@@ -744,6 +739,7 @@ private theorem late_justified_not_in_call_epoch {anchor : Store preset fork} {�
     (notAfter : ((e.world k).state w).justifiedCheckpoint.epoch ≤
       computeEpochAtSlot preset callSlot) :
     False := by
+  have ⟨anchorStore, anchorSlot, anchorBoundary, anchored⟩ := anchorCtx
   have window : 2 * preset.SLOTS_PER_EPOCH.toNat ≤ preset.SLOTS_PER_HISTORICAL_ROOT.toNat := by
     have := params.roots
     omega
@@ -944,10 +940,8 @@ private theorem late_justified_le_root {anchor : Store preset fork} {Δ time T :
     (fits : DelayFits fork config genesisTimeMs Δ)
     (windows : AssignmentWindowAgreement (e := e) time) (params : DirectSafety.Parameters preset)
     (ring : preset.MIN_SEED_LOOKAHEAD.toNat + 3 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
-    (anchorStore : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
-    (sound : Invariant anchorState) (anchorSlot : anchorBlock.slot = anchorState.slot)
-    (anchorBoundary : isStartSlotAtEpoch preset anchorBlock.slot = .ok true)
-    (anchored : ∀ w ∈ J, e.start w = anchor)
+    (anchorCtx : AnchorCtx (e := e) anchor)
+    (sound : Invariant anchorState)
     (anchorOk : anchor.justifiedCheckpoint.epoch = anchorEpoch)
     (inHorizon : HonestStoreEpochsBounded (e := e) horizon time)
     (roots : HeldBlockStateRootsNonzero (e := e) time)
@@ -983,6 +977,7 @@ private theorem late_justified_le_root {anchor : Store preset fork} {Δ time T :
     (isLate : (computeEpochAtSlot preset rootBlock.slot).toNat + 1 <
       (computeEpochAtSlot preset current).toNat) :
     ((e.world k).state w).justifiedCheckpoint.epoch ≤ computeEpochAtSlot preset rootBlock.slot := by
+  have ⟨anchorStore, anchorSlot, anchorBoundary, anchored⟩ := anchorCtx
   by_contra notBelow
   have above := UInt64.not_le.mp notBelow
   have callerBound : (e.world n).time ≤ time := low.trans high
@@ -992,7 +987,7 @@ private theorem late_justified_le_root {anchor : Store preset fork} {Δ time T :
       ((e.world k).state w).justifiedCheckpoint.epoch
   swap
   · exact late_justified_not_in_call_epoch slots positive fits windows params ring
-      anchorStore sound anchorSlot anchorBoundary anchored anchorOk inHorizon roots agree selected
+      anchorCtx sound anchorOk inHorizon roots agree selected
       pinned signed caller atSlot headOk inputs walk low high covers receiver atTime ready tree
       descends strict
       rootFound currentOk callSlotOk isLate above
@@ -1044,10 +1039,8 @@ private theorem late_previous_receiver_source {anchor : Store preset fork} {Δ t
     (fits : DelayFits fork config genesisTimeMs Δ)
     (windows : AssignmentWindowAgreement (e := e) time) (params : DirectSafety.Parameters preset)
     (ring : preset.MIN_SEED_LOOKAHEAD.toNat + 3 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
-    (anchorStore : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
-    (sound : Invariant anchorState) (anchorSlot : anchorBlock.slot = anchorState.slot)
-    (anchorBoundary : isStartSlotAtEpoch preset anchorBlock.slot = .ok true)
-    (anchored : ∀ w ∈ J, e.start w = anchor)
+    (anchorCtx : AnchorCtx (e := e) anchor)
+    (sound : Invariant anchorState)
     (anchorOk : anchor.justifiedCheckpoint.epoch = anchorEpoch)
     (inHorizon : HonestStoreEpochsBounded (e := e) horizon time)
     (roots : HeldBlockStateRootsNonzero (e := e) time)
@@ -1097,11 +1090,12 @@ private theorem late_previous_receiver_source {anchor : Store preset fork} {Δ t
     (isLate : (computeEpochAtSlot preset rootBlock.slot).toNat + 1 <
       (computeEpochAtSlot preset current).toNat) :
     JustifiedTestAbove ((e.world k).state w) config root := by
+  have ⟨anchorStore, anchorSlot, anchorBoundary, anchored⟩ := anchorCtx
   have window : 2 * preset.SLOTS_PER_EPOCH.toNat ≤ preset.SLOTS_PER_HISTORICAL_ROOT.toNat := by
     have := params.roots
     omega
   have justifiedLe := late_justified_le_root slots positive fits windows params ring
-      anchorStore sound anchorSlot anchorBoundary anchored anchorOk inHorizon roots agree selected
+      anchorCtx sound anchorOk inHorizon roots agree selected
       pinned signed caller atSlot headOk inputs walk low high covers receiver atTime ready tree
       descends strict
       rootFound currentOk isLate
@@ -1271,10 +1265,8 @@ private theorem late_current_receiver_source {anchor : Store preset fork} {Δ ti
     (fit : config.CommitteeWindowsFit preset)
     (params : DirectSafety.Parameters preset)
     (ring : preset.MIN_SEED_LOOKAHEAD.toNat + 3 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
-    (anchorStore : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
-    (sound : Invariant anchorState) (anchorSlot : anchorBlock.slot = anchorState.slot)
-    (anchorBoundary : isStartSlotAtEpoch preset anchorBlock.slot = .ok true)
-    (anchored : ∀ w ∈ J, e.start w = anchor)
+    (anchorCtx : AnchorCtx (e := e) anchor)
+    (sound : Invariant anchorState)
     (anchorOk : anchor.justifiedCheckpoint.epoch = anchorEpoch)
     (inHorizon : HonestStoreEpochsBounded (e := e) horizon time)
     (roots : HeldBlockStateRootsNonzero (e := e) time)
@@ -1320,11 +1312,12 @@ private theorem late_current_receiver_source {anchor : Store preset fork} {Δ ti
     (isLate : (computeEpochAtSlot preset rootBlock.slot).toNat + 1 <
       (computeEpochAtSlot preset current).toNat) :
     JustifiedTestAbove ((e.world k).state w) config root := by
+  have ⟨anchorStore, anchorSlot, anchorBoundary, anchored⟩ := anchorCtx
   have window : 2 * preset.SLOTS_PER_EPOCH.toNat ≤ preset.SLOTS_PER_HISTORICAL_ROOT.toNat := by
     have := params.roots
     omega
   have justifiedLe := late_justified_le_root slots positive fits windows params ring
-      anchorStore sound anchorSlot anchorBoundary anchored anchorOk inHorizon roots agree selected
+      anchorCtx sound anchorOk inHorizon roots agree selected
       pinned signed caller atSlot headOk inputs walk low high covers receiver atTime ready tree
       descends strict
     rootFound currentOk isLate
@@ -1536,7 +1529,7 @@ private theorem late_current_receiver_source {anchor : Store preset fork} {Δ ti
   obtain ⟨pulled', total, voters, pulledOk', totalOk, twoThirds, members⟩ :=
     (Execution.honestTargetVotes_signed_of_checked slots (by omega)
       (fun gloas w hw k hk => (registries gloas w hw k hk).1) fits prompt
-      votes windows fit roots anchorStore anchorSlot anchorBoundary anchored caller readyQ
+      votes windows fit roots anchorCtx caller readyQ
       atSlotQ headQOk checkQ count targetOk originEpochQ originBelow nextOk' boundaryOk beginOk
       beginLe coverage windowRead).resolve_right (e.not_honestCollision_of_agree agree)
   cases Except.ok.inj (pulledOk'.symm.trans pulledOk)
@@ -1640,19 +1633,16 @@ private theorem late_current_receiver_source {anchor : Store preset fork} {Δ ti
 
 /-- An up-to-date honest receiver passes the justified test above the root. -/
 private theorem receiver_source_above_root {anchor : Store preset fork} {Δ time T : ℕ}
-    {anchorEpoch horizon : Epoch} {margin : ℕ} (sync : e.Synchronous Δ)
-    (slots : 0 < config.SLOT_DURATION_MS) (positive : 0 < preset.SLOTS_PER_EPOCH.toNat)
+    {anchorEpoch horizon : Epoch} {margin : ℕ}
+    (positive : 0 < preset.SLOTS_PER_EPOCH.toNat)
     (registries : .glamsterdam ≤ fork → HonestRegistriesWithinLimit (e := e) time)
-    (admitted : BlocksAdmitted e 0 Δ time)
-    (fits : DelayFits fork config genesisTimeMs Δ) (prompt : Prompt e time)
+    (dutyCtx : DutyCtx (e := e) Δ time)
     (votes : ValidatedDutyVotes (e := e) time) (windows : AssignmentWindowAgreement (e := e) time)
     (fit : config.CommitteeWindowsFit preset)
     (params : DirectSafety.Parameters preset)
     (ring : preset.MIN_SEED_LOOKAHEAD.toNat + 3 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
-    (anchorStore : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
-    (sound : Invariant anchorState) (anchorSlot : anchorBlock.slot = anchorState.slot)
-    (anchorBoundary : isStartSlotAtEpoch preset anchorBlock.slot = .ok true)
-    (anchored : ∀ w ∈ J, e.start w = anchor)
+    (anchorCtx : AnchorCtx (e := e) anchor)
+    (sound : Invariant anchorState)
     (anchorOk : anchor.justifiedCheckpoint.epoch = anchorEpoch)
     (inHorizon : HonestStoreEpochsBounded (e := e) horizon time)
     (roots : HeldBlockStateRootsNonzero (e := e) time)
@@ -1702,6 +1692,8 @@ private theorem receiver_source_above_root {anchor : Store preset fork} {Δ time
       ⟨((e.world k).state w).justifiedCheckpoint.root, .pending⟩ = .ok true)
     (strict : root ≠ ((e.world k).state w).justifiedCheckpoint.root) :
     JustifiedTestAbove ((e.world k).state w) config root := by
+  have ⟨sync, slots, admitted, fits, prompt⟩ := dutyCtx
+  have ⟨anchorStore, anchorSlot, anchorBoundary, anchored⟩ := anchorCtx
   have forward := e.forwardReachable
     (fun v hv => (anchored v hv) ▸ Store.ForwardReachable.anchor anchorStore)
   obtain ⟨justifiedBlock, justifiedFound⟩ := Store.filterNodeTree_known tree
@@ -1728,7 +1720,7 @@ private theorem receiver_source_above_root {anchor : Store preset fork} {Δ time
     (UInt64.le_iff_toNat_le.mp (blocksBelow root callerBlock callerFound))
   rcases Nat.lt_or_eq_of_le below with lt | eq
   · exact late_previous_receiver_source sync slots positive admitted fits windows params
-      ring anchorStore sound anchorSlot anchorBoundary anchored anchorOk inHorizon roots
+      ring anchorCtx sound anchorOk inHorizon roots
       anchorParent agree selected pinned signed anchorGenesis heldReads caller atSlot headOk inputs
       walk realized realizedHead low high covers receiver atTime ready tree descends strict
       rootFound currentOk readSlotOk
@@ -1736,7 +1728,7 @@ private theorem receiver_source_above_root {anchor : Store preset fork} {Δ time
       isLate
   · exact late_current_receiver_source slots positive registries fits prompt votes windows fit
       params
-      ring anchorStore sound anchorSlot anchorBoundary anchored anchorOk inHorizon roots agree
+      ring anchorCtx sound anchorOk inHorizon roots agree
       selected pinned signed drift unslashed anchorGenesis included caller upToDate atSlot
       headOk rollover inputs walk low high startCovers covers receiver atTime ready tree descends
       strict rootFound currentOk readSlotOk
@@ -1752,10 +1744,8 @@ private theorem finalized_read_above_root {anchor : Store preset fork} {Δ time 
     (fits : DelayFits fork config genesisTimeMs Δ)
     (windows : AssignmentWindowAgreement (e := e) time) (params : DirectSafety.Parameters preset)
     (ring : preset.MIN_SEED_LOOKAHEAD.toNat + 3 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
-    (anchorStore : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
-    (sound : Invariant anchorState) (anchorSlot : anchorBlock.slot = anchorState.slot)
-    (anchorBoundary : isStartSlotAtEpoch preset anchorBlock.slot = .ok true)
-    (anchored : ∀ w ∈ J, e.start w = anchor)
+    (anchorCtx : AnchorCtx (e := e) anchor)
+    (sound : Invariant anchorState)
     (anchorOk : anchor.justifiedCheckpoint.epoch = anchorEpoch)
     (inHorizon : HonestStoreEpochsBounded (e := e) horizon time)
     (roots : HeldBlockStateRootsNonzero (e := e) time)
@@ -1798,6 +1788,7 @@ private theorem finalized_read_above_root {anchor : Store preset fork} {Δ time 
     (above : ((e.world k).state w).isAncestor ⟨tip, .pending⟩ ⟨root, .pending⟩ = .ok true) :
     ((e.world k).state w).getCheckpointBlock tip ((e.world k).state w).finalizedCheckpoint.epoch =
       .ok ((e.world k).state w).finalizedCheckpoint.root := by
+  have ⟨anchorStore, anchorSlot, anchorBoundary, anchored⟩ := anchorCtx
   have window : 2 * preset.SLOTS_PER_EPOCH.toNat ≤ preset.SLOTS_PER_HISTORICAL_ROOT.toNat := by
     have := params.roots
     omega
@@ -1830,7 +1821,7 @@ private theorem finalized_read_above_root {anchor : Store preset fork} {Δ time 
       · omega
       · exact absurd old atAnchor
     · have justifiedLe := UInt64.le_iff_toNat_le.mp (late_justified_le_root slots positive
-        fits windows params ring anchorStore sound anchorSlot anchorBoundary anchored anchorOk
+        fits windows params ring anchorCtx sound anchorOk
         inHorizon roots agree selected pinned signed caller atSlot headOk inputs walk low high
         covers receiver atTime ready tree descends strict rootFound currentOk (by omega))
       rcases reached.finalized_lt_justified_or_anchor sound with old | old
@@ -1886,19 +1877,16 @@ private theorem finalized_read_above_root {anchor : Store preset fork} {Δ time 
 
 A viable leaf above the block of the justified test keeps the root in the tree. -/
 private theorem root_mem_filtered_of_reads {anchor : Store preset fork} {Δ time T : ℕ}
-    {anchorEpoch horizon : Epoch} {margin : ℕ} (sync : e.Synchronous Δ)
-    (slots : 0 < config.SLOT_DURATION_MS) (positive : 0 < preset.SLOTS_PER_EPOCH.toNat)
+    {anchorEpoch horizon : Epoch} {margin : ℕ}
+    (positive : 0 < preset.SLOTS_PER_EPOCH.toNat)
     (registries : .glamsterdam ≤ fork → HonestRegistriesWithinLimit (e := e) time)
-    (admitted : BlocksAdmitted e 0 Δ time)
-    (fits : DelayFits fork config genesisTimeMs Δ) (prompt : Prompt e time)
+    (dutyCtx : DutyCtx (e := e) Δ time)
     (votes : ValidatedDutyVotes (e := e) time) (windows : AssignmentWindowAgreement (e := e) time)
     (fit : config.CommitteeWindowsFit preset)
     (params : DirectSafety.Parameters preset)
     (ring : preset.MIN_SEED_LOOKAHEAD.toNat + 3 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
-    (anchorStore : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
-    (sound : Invariant anchorState) (anchorSlot : anchorBlock.slot = anchorState.slot)
-    (anchorBoundary : isStartSlotAtEpoch preset anchorBlock.slot = .ok true)
-    (anchored : ∀ w ∈ J, e.start w = anchor)
+    (anchorCtx : AnchorCtx (e := e) anchor)
+    (sound : Invariant anchorState)
     (anchorOk : anchor.justifiedCheckpoint.epoch = anchorEpoch)
     (inHorizon : HonestStoreEpochsBounded (e := e) horizon time)
     (roots : HeldBlockStateRootsNonzero (e := e) time)
@@ -1948,8 +1936,10 @@ private theorem root_mem_filtered_of_reads {anchor : Store preset fork} {Δ time
       ⟨((e.world k).state w).justifiedCheckpoint.root, .pending⟩ = .ok true)
     (strict : root ≠ ((e.world k).state w).justifiedCheckpoint.root) :
     (⟨root, .pending⟩ : ForkChoiceNode) ∈ nodes := by
-  have src := receiver_source_above_root sync slots positive registries admitted fits prompt votes
-      windows fit params ring anchorStore sound anchorSlot anchorBoundary anchored anchorOk
+  have ⟨sync, slots, admitted, fits, prompt⟩ := dutyCtx
+  have ⟨anchorStore, anchorSlot, anchorBoundary, anchored⟩ := anchorCtx
+  have src := receiver_source_above_root positive registries dutyCtx votes
+      windows fit params ring anchorCtx sound anchorOk
       inHorizon roots anchorParent agree selected pinned signed drift unslashed anchorGenesis
       included heldReads caller upToDate atSlot headOk rollover inputs walk realized
       realizedHead low high startCovers covers receiver atTime ready tree descends strict
@@ -1981,7 +1971,7 @@ private theorem root_mem_filtered_of_reads {anchor : Store preset fork} {Δ time
   rw [read, Store.isViableLeaf_eq_true read epochOk votingOk (sourceOk leaf voting epoch leafTop
       epochOk
     votingOk) (.inr (finalized_read_above_root slots positive fits windows params ring
-        anchorStore sound anchorSlot anchorBoundary anchored anchorOk inHorizon roots anchorParent
+        anchorCtx sound anchorOk inHorizon roots anchorParent
         agree selected pinned signed heldReads caller atSlot headOk inputs walk realized low high
         covers receiver atTime ready tree descends strict leafRoot))]
 
@@ -1993,16 +1983,12 @@ Otherwise two honest stores collide, or accountable-safety evidence holds. -/
 theorem Execution.rootInFilteredTree_of_checked [DecidablePred (· ∈ J)]
     {anchor : Store preset fork} {Δ time T : ℕ} {anchorEpoch horizon : Epoch} {margin : ℕ}
     {g : ForkedBeaconState preset} (pre : Run config checks g ⟨fork, anchorState⟩)
-    (sync : e.Synchronous Δ) (slots : 0 < config.SLOT_DURATION_MS)
-    (admitted : BlocksAdmitted e 0 Δ time) (fits : DelayFits fork config genesisTimeMs Δ)
-    (prompt : Prompt e time) (votes : ValidatedDutyVotes (e := e) time)
+    (dutyCtx : DutyCtx (e := e) Δ time) (votes : ValidatedDutyVotes (e := e) time)
     (windows : AssignmentWindowAgreement (e := e) time)
     (fit : config.CommitteeWindowsFit preset)
     (ring : preset.MIN_SEED_LOOKAHEAD.toNat + 3 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
-    (anchorStore : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
-    (sound : Invariant anchorState) (anchorSlot : anchorBlock.slot = anchorState.slot)
-    (anchorBoundary : isStartSlotAtEpoch preset anchorBlock.slot = .ok true)
-    (anchored : ∀ w ∈ J, e.start w = anchor)
+    (anchorCtx : AnchorCtx (e := e) anchor)
+    (sound : Invariant anchorState)
     (anchorOk : anchor.justifiedCheckpoint.epoch = anchorEpoch)
     (inHorizon : HonestStoreEpochsBounded (e := e) horizon time)
     -- From Gloas, the anchor's registry must leave room for pending deposits.
@@ -2049,6 +2035,8 @@ theorem Execution.rootInFilteredTree_of_checked [DecidablePred (· ∈ J)]
     (⟨root, .pending⟩ : ForkChoiceNode) ∈ nodes ∨ HonestCollision (e := e) time ∨
       HeldStateFinalityEvidence (e := e) pre time ∨
         CrossStoreJustifiedEvidence (e := e) pre time := by
+  have ⟨sync, slots, admitted, fits, prompt⟩ := dutyCtx
+  have ⟨anchorStore, anchorSlot, anchorBoundary, anchored⟩ := anchorCtx
   have positive := fit.positive
   have registries : .glamsterdam ≤ fork → HonestRegistriesWithinLimit (e := e) time :=
     fun gloas => e.honestRegistries_of_room slots gloas anchorStore anchored
@@ -2063,8 +2051,8 @@ theorem Execution.rootInFilteredTree_of_checked [DecidablePred (· ∈ J)]
   rcases Execution.heldFinality_or_evidence pre anchorStore anchored sound anchorSlot
       anchorBoundary slots inHorizon roots anchorParent params genesis upgrade enough floor with
     heldReads | evidence
-  · exact .inl (root_mem_filtered_of_reads sync slots positive registries admitted fits prompt votes
-      windows fit params ring anchorStore sound anchorSlot anchorBoundary anchored anchorOk
+  · exact .inl (root_mem_filtered_of_reads positive registries dutyCtx votes
+      windows fit params ring anchorCtx sound anchorOk
       inHorizon roots anchorParent agree selected pinned signed drift unslashed anchorGenesis
       included heldReads caller upToDate atSlot headOk rollover inputs walk realized
       realizedHead low high startCovers covers receiver atTime ready tree descends strict)

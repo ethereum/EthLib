@@ -3,6 +3,7 @@ module
 public import EthLib.Consensus.Proofs.ForkChoice.FastConfirmation.ConfirmedCallStep
 public import EthLib.Consensus.Proofs.ForkChoice.FastConfirmation.HistoricalReads
 public import EthLib.Consensus.Proofs.DirectSafety.Apriori
+public import EthLib.Consensus.Proofs.DirectSafety.Apriori.BoundMono
 
 /-!
 # Evidence from the anchor through the a priori drift
@@ -11,7 +12,7 @@ The evidence alternatives of the historical statements count drift along two run
 
 This module reads each of them through the a priori drift of the anchor, at every fork.
 
-That drift reads only the anchor state and an honest justified epoch within the horizon.
+That drift reads only the anchor state and the horizon.
 
 It keeps the runs and the held states, and drops the conflict between the checkpoints.
 
@@ -52,25 +53,41 @@ def AnchorAprioriBound {g a b : ForkedBeaconState preset}
     -- Otherwise SHA-256 collides in the root of a header of the runs, or a root is zero.
     DirectSafety.HashEvidence ((pre.append left).hashObjects ++ (pre.append right).hashObjects)
 
+/-- The bound at an epoch gives the bound at every later epoch.
+
+Under the guard of the later epoch the drift grows with the epoch.
+
+Otherwise the drift of the later epoch is the unslashed stake, and the bound holds outright. -/
+theorem AnchorAprioriBound.mono {g a b : ForkedBeaconState preset}
+    {pre : Run config checks g ⟨fork, anchorState⟩}
+    {left : Run config checks ⟨fork, anchorState⟩ a}
+    {right : Run config checks ⟨fork, anchorState⟩ b} {epoch epoch' : Nat} (le : epoch ≤ epoch')
+    (bound : AnchorAprioriBound pre left right epoch) :
+    AnchorAprioriBound pre left right epoch' := by
+  rcases bound with bound | hash
+  · refine .inl ?_
+    by_cases guard : DirectSafety.Apriori.aprioriGuardAtWith config (decide (.glamsterdam ≤ fork))
+      ⟨fork, anchorState⟩ (max epoch' ((getCurrentEpoch anchorState).toNat - 1))
+    · -- The guard of the later window gives a larger drift.
+      have grows := DirectSafety.Apriori.driftWith_mono (config := config)
+        (decide (.glamsterdam ≤ fork)) ⟨fork, anchorState⟩
+        (high := max epoch ((getCurrentEpoch anchorState).toNat - 1)) (by omega) guard
+      exact Nat.le_trans bound (Nat.add_le_add_left (Nat.mul_le_mul_left 2 grows) _)
+    · -- Without the guard, the drift is the unslashed stake.
+      have fallback : stake (DirectSafety.effectiveWeight anchorState)
+          (DirectSafety.unslashedKeys anchorState) =
+          DirectSafety.Apriori.driftWith (config := config) (decide (.glamsterdam ≤ fork))
+            ⟨fork, anchorState⟩ (max epoch' ((getCurrentEpoch anchorState).toNat - 1)) :=
+        DirectSafety.Apriori.stake_eq_driftWith_of_not_guard _ _ _ guard
+      omega
+  · exact .inr hash
+
 variable {e : Execution (honestForkChoice config checks sources anchorState anchorBlock
   assignment genesisTimeMs) J}
 
-/-- The epoch is an honest store's justified or unrealized justified epoch, at an event by the time.
+/-- Two runs from the anchor to states held by honest stores give the a priori bound at the horizon.
 
-Or it is the current justified epoch of a state that the store holds then. -/
-def HonestJustifiedEpoch (epoch : Epoch) (time : Nat) : Prop :=
-  ∃ w ∈ J, ∃ k, (e.world k).time ≤ time ∧
-    (epoch = ((e.world k).state w).justifiedCheckpoint.epoch ∨
-      epoch = ((e.world k).state w).unrealizedJustifiedCheckpoint.epoch ∨
-      ∃ (r : Root) (state : BeaconState preset fork),
-        ((e.world k).state w).blockStates[r]? = some state ∧
-        epoch = state.currentJustifiedCheckpoint.epoch)
-
-/-- Two runs from the anchor to states held by honest stores give the a priori bound.
-
-The stores are at events by the time.
-
-The epoch of the bound is an honest justified epoch by the time, at most the horizon. -/
+The stores are at events by the time. -/
 def AnchorAprioriEvidence {g : ForkedBeaconState preset}
     (pre : Run config checks g ⟨fork, anchorState⟩) (horizon : Epoch) (time : Nat) : Prop :=
   ∃ a ∈ J, ∃ b ∈ J, ∃ i j, (e.world i).time ≤ time ∧ (e.world j).time ≤ time ∧
@@ -79,13 +96,10 @@ def AnchorAprioriEvidence {g : ForkedBeaconState preset}
       (right : Run config checks ⟨fork, anchorState⟩ ⟨fork, stateB⟩),
       (∃ r : Root, ((e.world i).state a).blockStates[r]? = some stateA) ∧
       (∃ r : Root, ((e.world j).state b).blockStates[r]? = some stateB) ∧
-      -- The conversions take the epoch of the conflicting justified checkpoint.
+      -- The bound reads the drift at the horizon.
       --
-      -- The definition does not tie the epoch to the conflict.
-      --
-      -- It constrains the runs only when the guard holds at each such epoch up to the horizon.
-      ∃ epoch : Epoch, HonestJustifiedEpoch (e := e) epoch time ∧ epoch ≤ horizon ∧
-        AnchorAprioriBound pre left right epoch.toNat
+      -- When the guard of the drift fails there, the bound says nothing.
+      AnchorAprioriBound pre left right horizon.toNat
 
 /-- The epoch of a state that an honest store holds by `last` is within the horizon. -/
 theorem Execution.heldState_epoch_le_horizon {anchor : Store preset fork}
@@ -186,20 +200,15 @@ theorem CrossStoreDirectSafetyEvidence.apriori {anchor : Store preset fork}
     rcases selected with rfl | rfl
     · exact within.1
     · exact within.2
-  -- The second checkpoint is justified in the view of the second store.
-  have justified : HonestJustifiedEpoch (e := e) second.epoch last := by
-    rcases selected with rfl | rfl
-    · exact ⟨b, honestB, j, timeB, .inl rfl⟩
-    · exact ⟨b, honestB, j, timeB, .inr (.inl rfl)⟩
   exact ⟨a, honestA, b, honestB, i, j, timeA, timeB, stateA, stateB, left, right, heldA, heldB,
-    second.epoch, justified, inHorizon,
-    bound.aprioriWith_of_any genesis parameters caps aligned twoSlots _
-      (fun off => Nat.lt_of_not_le (of_decide_eq_false off))
-      (fun off => Nat.lt_of_not_le (of_decide_eq_false off))
-      (e.heldState_registry_small anchorStore anchored anchorSlot slots bounded room small honestA
-        timeA heldA left)
-      (e.heldState_registry_small anchorStore anchored anchorSlot slots bounded room small honestB
-        timeB heldB right)⟩
+    AnchorAprioriBound.mono (UInt64.le_iff_toNat_le.mp inHorizon)
+      (bound.aprioriWith_of_any genesis parameters caps aligned twoSlots _
+        (fun off => Nat.lt_of_not_le (of_decide_eq_false off))
+        (fun off => Nat.lt_of_not_le (of_decide_eq_false off))
+        (e.heldState_registry_small anchorStore anchored anchorSlot slots bounded room small honestA
+          timeA heldA left)
+        (e.heldState_registry_small anchorStore anchored anchorSlot slots bounded room small honestB
+          timeB heldB right))⟩
 
 /-- Cross-store justified evidence gives the a priori bound from the anchor, at every fork. -/
 theorem CrossStoreJustifiedEvidence.apriori {anchor : Store preset fork}
@@ -236,20 +245,15 @@ theorem CrossStoreJustifiedEvidence.apriori {anchor : Store preset fork}
     rcases selected with rfl | rfl
     · exact within.1
     · exact within.2
-  -- The first checkpoint is justified in the view of the first store.
-  have justified : HonestJustifiedEpoch (e := e) first.epoch last := by
-    rcases selected with rfl | rfl
-    · exact ⟨a, honestA, i, timeA, .inl rfl⟩
-    · exact ⟨a, honestA, i, timeA, .inr (.inl rfl)⟩
   exact ⟨a, honestA, b, honestB, i, j, timeA, timeB, stateA, stateB, left, right, heldA, heldB,
-    first.epoch, justified, inHorizon,
-    bound.aprioriWith_of_any genesis parameters caps aligned twoSlots _
-      (fun off => Nat.lt_of_not_le (of_decide_eq_false off))
-      (fun off => Nat.lt_of_not_le (of_decide_eq_false off))
-      (e.heldState_registry_small anchorStore anchored anchorSlot slots bounded room small honestA
-        timeA heldA left)
-      (e.heldState_registry_small anchorStore anchored anchorSlot slots bounded room small honestB
-        timeB heldB right)⟩
+    AnchorAprioriBound.mono (UInt64.le_iff_toNat_le.mp inHorizon)
+      (bound.aprioriWith_of_any genesis parameters caps aligned twoSlots _
+        (fun off => Nat.lt_of_not_le (of_decide_eq_false off))
+        (fun off => Nat.lt_of_not_le (of_decide_eq_false off))
+        (e.heldState_registry_small anchorStore anchored anchorSlot slots bounded room small honestA
+          timeA heldA left)
+        (e.heldState_registry_small anchorStore anchored anchorSlot slots bounded room small honestB
+          timeB heldB right))⟩
 
 /-- Historical direct-safety evidence gives the a priori bound from the anchor, at every fork. -/
 theorem HistoricalDirectSafetyEvidence.apriori {anchor : Store preset fork}
@@ -284,14 +288,14 @@ theorem HistoricalDirectSafetyEvidence.apriori {anchor : Store preset fork}
   have inHorizon := (e.justified_epoch_le_horizon anchorStore anchored sound anchorSlot slots
     bounded w honest k timeK).1
   exact ⟨w, honest, w, honest, i, k, timeI, timeK, stateA, stateB, left, right, heldA, heldB,
-    _, ⟨w, honest, k, timeK, .inl rfl⟩, inHorizon,
-    bound.aprioriWith_of_any genesis parameters caps aligned twoSlots _
-      (fun off => Nat.lt_of_not_le (of_decide_eq_false off))
-      (fun off => Nat.lt_of_not_le (of_decide_eq_false off))
-      (e.heldState_registry_small anchorStore anchored anchorSlot slots bounded room small honest
-        timeI heldA left)
-      (e.heldState_registry_small anchorStore anchored anchorSlot slots bounded room small honest
-        timeK heldB right)⟩
+    AnchorAprioriBound.mono (UInt64.le_iff_toNat_le.mp inHorizon)
+      (bound.aprioriWith_of_any genesis parameters caps aligned twoSlots _
+        (fun off => Nat.lt_of_not_le (of_decide_eq_false off))
+        (fun off => Nat.lt_of_not_le (of_decide_eq_false off))
+        (e.heldState_registry_small anchorStore anchored anchorSlot slots bounded room small honest
+          timeI heldA left)
+        (e.heldState_registry_small anchorStore anchored anchorSlot slots bounded room small honest
+          timeK heldB right))⟩
 
 /-- Held-state finality evidence gives the a priori bound from the anchor, at every fork. -/
 theorem HeldStateFinalityEvidence.apriori {anchor : Store preset fork}
@@ -326,14 +330,15 @@ theorem HeldStateFinalityEvidence.apriori {anchor : Store preset fork}
   have inHorizon := e.heldJustified_epoch_le_horizon anchorStore anchored sound anchorSlot slots
     bounded honestB timeB held
   exact ⟨a, honestA, b, honestB, i, j, timeA, timeB, stateA, stateB, left, right, heldA,
-    ⟨root, held⟩, _, ⟨b, honestB, j, timeB, .inr (.inr ⟨root, stateB, held, rfl⟩)⟩, inHorizon,
-    bound.aprioriWith_of_any genesis parameters caps aligned twoSlots _
-      (fun off => Nat.lt_of_not_le (of_decide_eq_false off))
-      (fun off => Nat.lt_of_not_le (of_decide_eq_false off))
-      (e.heldState_registry_small anchorStore anchored anchorSlot slots bounded room small honestA
-        timeA heldA left)
-      (e.heldState_registry_small anchorStore anchored anchorSlot slots bounded room small honestB
-        timeB ⟨root, held⟩ right)⟩
+    ⟨root, held⟩,
+    AnchorAprioriBound.mono (UInt64.le_iff_toNat_le.mp inHorizon)
+      (bound.aprioriWith_of_any genesis parameters caps aligned twoSlots _
+        (fun off => Nat.lt_of_not_le (of_decide_eq_false off))
+        (fun off => Nat.lt_of_not_le (of_decide_eq_false off))
+        (e.heldState_registry_small anchorStore anchored anchorSlot slots bounded room small honestA
+          timeA heldA left)
+        (e.heldState_registry_small anchorStore anchored anchorSlot slots bounded room small honestB
+          timeB ⟨root, held⟩ right))⟩
 
 /-- From the next slot, up-to-date honest heads descend from an honest caller's finalized root.
 
@@ -341,7 +346,9 @@ Otherwise two honest stores collide, or the a priori evidence from the anchor ho
 
 That is the bound with twice the anchor's drift, or hash evidence.
 
-It says nothing where the guard of the drift fails. -/
+It says nothing where the guard of the drift fails at the epoch that the bound reads.
+
+That epoch is the later of the horizon and the epoch before the anchor's. -/
 theorem Execution.finalized_ancestor_of_heads_or_apriori
     {Δ last : ℕ} {anchor : Store preset fork} {horizon : Epoch} {g : ForkedBeaconState preset}
     -- The anchor state is reached by a run from genesis.
@@ -402,7 +409,9 @@ Otherwise two honest stores collide, or the a priori evidence from the anchor ho
 
 That is the bound with twice the anchor's drift, or hash evidence.
 
-It says nothing where the guard of the drift fails. -/
+It says nothing where the guard of the drift fails at the epoch that the bound reads.
+
+That epoch is the later of the horizon and the epoch before the anchor's. -/
 theorem Execution.observedRestart_covers_or_apriori
     {Δ limit : ℕ} {anchor : Store preset fork} {horizon : Epoch} {g : ForkedBeaconState preset}
     -- The anchor state is reached by a run from genesis.

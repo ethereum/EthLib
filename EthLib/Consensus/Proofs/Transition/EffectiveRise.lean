@@ -1429,8 +1429,8 @@ theorem effectiveRise_le
     have matchedReset := resetMatch invZ.balancesMatch
     obtain ⟨pd, pdKeys, pdCard, pdOff, pdBound, pdSumFn⟩ :=
       rise_pendingDeposits depositedOk matchedReset
-    obtain ⟨result, passed, balances, -⟩ := processPendingConsolidations_pass consolidatedOk
-    obtain ⟨-, csBound⟩ := passConsolidations_gain passed
+    obtain ⟨-, passed, _, _, pass, -, rfl⟩ := processPendingConsolidations_eq consolidatedOk
+    obtain ⟨-, csBound⟩ := passConsolidations_gain pass
     have depositedSlot : deposited.slot = reset.slot :=
       (frame_processPendingDeposits depositedOk).slot
     have depositedEpoch : getCurrentEpoch deposited = e := by
@@ -1552,9 +1552,7 @@ theorem effectiveRise_le
       pdOff, keysCard, fun i absent => ?_, ?_, ?_⟩
     · have one := csBound i
       have two := pdBound i (Nat.lt_of_lt_of_le inside (Nat.le_trans growsZ resetSize))
-      have same : actualBalanceAt ⟨F, beforeState⟩ i = actualBalanceAt ⟨F, result.1⟩ i := by
-        simp only [actualBalanceAt, balances]
-      dsimp only at one two same ⊢
+      dsimp only [actualBalanceAt] at one two ⊢
       omega
     · apply List.sum_eq_zero
       intro x member

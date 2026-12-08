@@ -2262,34 +2262,32 @@ private theorem pass_step_targets {x : ForkedBeaconState preset} {high : ℕ} {f
       ∀ T : Finset ℕ, creditedAt T p t ≤
         (((((x.state.pendingConsolidations facts.electraX).data.toList.drop n).take r).filter
           fun c => c.targetIndex.toNat ∈ T).map (capBound x high)).sum := by
-  obtain ⟨result, passed, balancesEq, queueEq⟩ := processPendingConsolidations_pass computed
+  obtain ⟨-, passed, read, left, pass, suffix, out⟩ := processPendingConsolidations_eq computed
   have sameValidators := (processPendingConsolidations_kept computed).1
   have life : RegistryLifecycle p t := .of_data (congrArg (·.data) sameValidators)
-  have queue : fundingSources t = (fundingSources p).drop result.2 := by
-    rw [fundingSources_eq facts.electraP, fundingSources_eq facts.electraP]
-    exact queueEq
-  refine ⟨result.2, shape.pass queue life, life, fun T => ?_⟩
+  have queue : fundingSources t = (fundingSources p).drop read := by
+    rw [fundingSources_eq facts.electraP, fundingSources_eq facts.electraP, out]
+    simp only [suffix, Array.toList_extract, List.drop_eq_extract, Array.length_toList]
+  refine ⟨read, shape.pass queue life, life, fun T => ?_⟩
   obtain ⟨-, -, credits⟩ :=
-    pass_credits_le_targets (getCurrentEpoch p + 1) T _ passed
-  have creditsEq : creditedAt T p t = creditedAt T p result.1 := by
-    simp [creditedAt, actualBalanceAt, balancesEq]
-  rw [creditsEq]
+    pass_credits_le_targets (getCurrentEpoch p + 1) T _ pass
+  rw [out]
   refine Nat.le_trans credits ?_
   obtain ⟨N, eq, new⟩ := shape
   rw [← fundingSources_eq facts.electraP, eq, List.take_append, List.filter_append,
     List.map_append, List.sum_append]
   have oldPart : (((((x.state.pendingConsolidations facts.electraX).data.toList.drop n).take
-      result.2).filter fun c => c.targetIndex.toNat ∈ T).map
+      read).filter fun c => c.targetIndex.toNat ∈ T).map
         (sourceBound p (getCurrentEpoch p + 1))).sum ≤
       (((((x.state.pendingConsolidations facts.electraX).data.toList.drop n).take
-        result.2).filter fun c => c.targetIndex.toNat ∈ T).map (capBound x high)).sum := by
+        read).filter fun c => c.targetIndex.toNat ∈ T).map (capBound x high)).sum := by
     apply List.sum_le_sum
     intro c member
     have inDrop := List.mem_of_mem_take (List.mem_of_mem_filter member)
     refine old_entry_bound facts (List.mem_of_mem_drop inDrop) ?_
     rw [← fundingSources_eq facts.electraP, eq]
     exact List.mem_append_left _ inDrop
-  have newPart : (((N.take (result.2 -
+  have newPart : (((N.take (read -
       ((x.state.pendingConsolidations facts.electraX).data.toList.drop n).length)).filter
         fun c => c.targetIndex.toNat ∈ T).map
         (sourceBound p (getCurrentEpoch p + 1))).sum = 0 := by

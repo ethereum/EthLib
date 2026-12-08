@@ -2564,12 +2564,8 @@ theorem passPendingConsolidations {nextEpoch : Epoch}
 theorem processPendingConsolidations {electra : .pectra ≤ fork}
     (computed : Consensus.processPendingConsolidations state electra = .ok after) :
     R state after := by
-  unfold Consensus.processPendingConsolidations at computed
-  simp only [bind, Except.bind, pure, Except.pure] at computed
-  repeat' (split at computed <;> try cases computed)
-  all_goals
-    exact laws.trans (laws.passPendingConsolidations ‹_›)
-      (laws.pendingConsolidations _ _)
+  obtain ⟨-, _, _, _, passed, -, rfl⟩ := processPendingConsolidations_eq computed
+  exact laws.trans (laws.passPendingConsolidations passed) (laws.pendingConsolidations _ _)
 
 theorem processHistoricalSummariesUpdate {capella : .shapella ≤ fork}
     (computed : Consensus.processHistoricalSummariesUpdate state capella = .ok after) :

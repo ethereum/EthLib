@@ -95,14 +95,8 @@ theorem processPendingConsolidations_balance_le {electra : .pectra ≤ fork}
     (current : getBalance state index = .ok balance)
     (window : getCurrentEpoch state + 1 < validator.withdrawableEpoch) :
     ∃ later, getBalance after index = .ok later ∧ balance ≤ later := by
-  simp only [processPendingConsolidations, liftAccessor, liftArith, bind_ok_iff, mapError_ok_iff,
-    pure, Except.pure, Except.ok.injEq] at computed
-  obtain ⟨nextEpoch, summed, ⟨passed, read'⟩, pass, rfl⟩ := computed
-  have next : nextEpoch = getCurrentEpoch state + 1 := by
-    obtain ⟨fits, value⟩ := addChecked_ok_iff.mp summed
-    rw [← UInt64.toNat_inj, value, UInt64.toNat_add, Nat.mod_eq_of_lt fits]
-  obtain ⟨later, laterOk, le⟩ := passPendingConsolidations_balance_le pass read current
-    (next ▸ window)
+  obtain ⟨-, _, _, _, pass, -, rfl⟩ := processPendingConsolidations_eq computed
+  obtain ⟨later, laterOk, le⟩ := passPendingConsolidations_balance_le pass read current window
   exact ⟨later, laterOk, le⟩
 
 /-- The pending consolidations of an epoch never lower the balance of a slashable validator.
