@@ -6566,11 +6566,11 @@ Its hypotheses differ from those of `plausible_liveness_beacon` in these points.
 - Assume that no two keys of the run derive one legacy key at the upgrade to PQ (`LegacyKeyCollision`); such a pair would be a collision of Keccak-256.
 - The guard of the a priori drift with the churns of Gloas holds at `x` through `e + 2`.
 - The drift bound: the drift of each honest run from `x` up to `e + 2` is at most the a priori drift with the churns of Gloas.
-  `stateDrift_le_driftWith` gives it at every fork, at PQ under its PQ assumptions: ordered withdrawal delays, consolidation backlogs that fit, and no collision of legacy keys.
+  `stateDrift_le_driftWith` gives it for a window that does not cross into PQ, at PQ under its PQ assumptions: ordered withdrawal delays, consolidation backlogs that fit, and no collision of legacy keys.
   The endpoint still takes it as a premise.
 `plausible_liveness_beacon_pq_of_quorum` states the same result with the step that carries two thirds as a premise, at the states at the end of an epoch only, in place of the drift bound, the guard and the key assumption; its margin takes any extra term in place of the stake margin, without the order of the caps.
 With a delay of two slots, the third-last slot of each tested epoch is covered only by a proposal at its last slot, so the last proposer of both epochs must be honest, as before PQ.
-The parameters of accountable safety are not hypotheses: the drift premise replaces the bound that they give before PQ.
+The parameters of accountable safety are not hypotheses of the endpoint: it takes the drift bound itself as a premise, which `stateDrift_le_driftWith` gives from them.
 
 `exists_epochContinuationPqLate` (`Consensus/Proofs/LivenessPqLate.lean`) is the epoch continuation from PQ for blocks that also carry late votes.
 Those are the votes of the previous epoch at the slots that a selector `late` takes.

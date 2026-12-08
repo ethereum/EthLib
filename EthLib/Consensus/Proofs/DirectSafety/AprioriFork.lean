@@ -5,13 +5,13 @@ public import EthLib.Consensus.Proofs.DirectSafety.Apriori.Bound
 import EthLib.Consensus.Proofs.DirectSafety.Apriori.BlockFold
 
 /-!
-# The a priori drift bound at every fork
+# The a priori drift bound at every fork, without crossing into PQ
 
 The drift of a branch is at most the a priori drift with the Gloas flag, also past Gloas and at PQ.
 
 With the window's own flag, the fork premises are the registry room and the guard of PQ.
 
-The guard asks that the branch not cross into PQ, with no collision of legacy keys.
+The PQ guard asks that the branch not cross into PQ, with no collision of legacy keys.
 
 From PQ it also asks for ordered withdrawal delays and consolidation backlogs that fit.
 -/
@@ -63,6 +63,8 @@ theorem stateDrift_le_driftWith {g x y : ForkedBeaconState preset}
       .of_start within keys delays backlog⟩ twoSlots
 
 /-- The drift of one branch is at most the a priori drift of its window, at every fork.
+
+The branch does not cross into PQ.
 
 The window sets the Gloas flag itself. -/
 theorem stateDrift_le_forkDrift {g x y : ForkedBeaconState preset}
@@ -137,6 +139,8 @@ theorem derivedDrift_le_driftWith {g x y : ForkedBeaconState preset}
     startEpoch guard
 
 /-- The observed drift of a branch is at most its a priori drift, at every fork.
+
+The branch does not cross into PQ.
 
 The window sets the Gloas flag itself. -/
 theorem derivedDrift_le_forkDrift {g x y : ForkedBeaconState preset}
@@ -237,6 +241,8 @@ theorem AccountableOrHashEvidence.aprioriWith {g x a b : ForkedBeaconState prese
 
 open Classical in
 /-- Direct-safety evidence from `x` gives the a priori bound, at every fork.
+
+Neither run crosses into PQ.
 
 The window sets the Gloas flag itself.
 
