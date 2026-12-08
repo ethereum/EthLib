@@ -11,6 +11,7 @@ from ethlib import consensus
 from json_values import as_str
 
 from .containers import FORKS
+from .test_beacon_api_chain_events import PAYLOAD_STATUS
 from .test_data_column import replacements
 from .test_fork_choice import _hex, _inputs, _load, _read
 
@@ -270,10 +271,6 @@ def test_full_node_after_its_payload() -> None:
     assert full["execution_block_hash"] != pending["execution_block_hash"]
 
 
-# The payload statuses of the head checks from Gloas, numbered as in consensus-specs.
-STATUS_NAMES = {0: "empty", 1: "full"}
-
-
 @pytest.mark.parametrize(("fork", "path"), PRE_GLOAS + GLOAS)
 def test_head_is_a_chain_head(fork: str, path: str) -> None:
     head = _last_check(fork, path, "head")
@@ -282,7 +279,7 @@ def test_head_is_a_chain_head(fork: str, path: str) -> None:
     assert len(set(keys)) == len(keys)
     assert "pending" not in {status for _, status in keys}
     # The node of a block before Gloas is full.
-    status = STATUS_NAMES[head["payload_status"]] if fork == "gloas" else "full"
+    status = PAYLOAD_STATUS[head["payload_status"]] if fork == "gloas" else "full"
     assert {
         "root": head["root"],
         "slot": str(head["slot"]),
