@@ -357,13 +357,13 @@ theorem processParentExecutionPayload_ok {body : BeaconBlockBody preset fork}
 /-- From PQ, a block passes the parent payload step for a pre-fork full parent.
 
 The parent requests must carry no PQ-only entry, and their Heze root must match the parent bid. -/
-theorem processParentExecutionPayload_pq_preFork_ok {body : BeaconBlockBody preset fork}
+theorem processParentExecutionPayload_of_full_before_pq {body : BeaconBlockBody preset fork}
     (pq : .pq ≤ fork)
     (full : (body.signedExecutionPayloadBid gloas).message.parentBlockHash =
       (state.latestExecutionPayloadBid gloas).blockHash)
     (early : computeEpochAtSlot preset (state.latestExecutionPayloadBid gloas).slot <
       config.PQ_FORK_EPOCH)
-    (pqOnly : (body.parentExecutionRequests gloas).pqOnlyCount = 0)
+    (none : (body.parentExecutionRequests gloas).pqOnlyCount = 0)
     (rooted : Serialization.Ssz.SszType.hashTreeRoot
         ((body.parentExecutionRequests gloas).toFork .hegota (by decide)) =
       .ok (state.latestExecutionPayloadBid gloas).executionRequestsRoot)
@@ -373,7 +373,7 @@ theorem processParentExecutionPayload_pq_preFork_ok {body : BeaconBlockBody pres
   have requestsRoot : parentRequestsRoot config (state.latestExecutionPayloadBid gloas)
       (body.parentExecutionRequests gloas) =
         .ok (state.latestExecutionPayloadBid gloas).executionRequestsRoot := by
-    rw [parentRequestsRoot_of_before_pq pq early, ite_eq_left pqOnly]
+    rw [parentRequestsRoot_of_before_pq pq early, ite_eq_left none]
     exact liftSsz_ok.mpr rooted
   unfold processParentExecutionPayload
   have hfull : ¬ ((body.signedExecutionPayloadBid gloas).message.parentBlockHash ≠
