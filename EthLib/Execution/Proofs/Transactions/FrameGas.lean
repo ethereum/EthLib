@@ -133,7 +133,7 @@ theorem frameIntrinsicGas_floor_bounds {fork : Fork} {tx : FrameTransaction}
         (gasSchedule fork).TX_DATA_TOKEN_FLOOR * (g.execution - frameBaseGas tx) ∧
       g.execution ≤ g.calldataFloor := by
   dsimp only [frameIntrinsicGas] at hok
-  cases hn : nonceCalldata tx with
+  cases hn : nonceCalldata fork tx with
   | error e =>
     rw [hn] at hok
     cases hok
@@ -176,13 +176,30 @@ theorem frameIntrinsicGas_floor_bounds {fork : Fork} {tx : FrameTransaction}
         hprice
       exact Nat.add_le_add_left (Nat.le_trans h1 h2) (frameBaseGas tx)
 
-/-- The execution intrinsic gas of a frame transaction does not depend on the fork. -/
+/-- Two forks on the same side of the provisional fork price the same nonce bytes. -/
+theorem nonceCalldata_congr {fork1 fork2 : Fork}
+    (same : .provisional ≤ fork1 ↔ .provisional ≤ fork2) (tx : FrameTransaction) :
+    nonceCalldata fork1 tx = nonceCalldata fork2 tx := by
+  have e : (fork1 < .provisional) = (fork2 < .provisional) :=
+    propext ⟨fun a => Nat.lt_of_not_le fun b => Nat.not_le.mpr a (same.mpr b),
+      fun a => Nat.lt_of_not_le fun b => Nat.not_le.mpr a (same.mp b)⟩
+  unfold nonceCalldata
+  simp only [e]
+
+/-- Before the provisional fork, the nonce fields are not priced. -/
+theorem nonceCalldata_of_lt {fork : Fork} (early : fork < .provisional) (tx : FrameTransaction) :
+    nonceCalldata fork tx = .ok .empty := by
+  simp [nonceCalldata, early, pure, Except.pure]
+
+/-- On one side of the provisional fork, the execution intrinsic gas does not depend on the fork.
+-/
 theorem frameIntrinsicGas_execution_eq {fork1 fork2 : Fork} {tx : FrameTransaction}
-    {g1 g2 : FrameIntrinsicGas}
+    {g1 g2 : FrameIntrinsicGas} (same : .provisional ≤ fork1 ↔ .provisional ≤ fork2)
     (h1 : frameIntrinsicGas fork1 tx = .ok g1) (h2 : frameIntrinsicGas fork2 tx = .ok g2) :
     g1.execution = g2.execution := by
   dsimp only [frameIntrinsicGas] at h1 h2
-  cases hn : nonceCalldata tx with
+  rw [← nonceCalldata_congr same tx] at h2
+  cases hn : nonceCalldata fork1 tx with
   | error e =>
     rw [hn] at h1
     cases h1
@@ -194,14 +211,15 @@ theorem frameIntrinsicGas_execution_eq {fork1 fork2 : Fork} {tx : FrameTransacti
     subst hg1 hg2
     rfl
 
-/-- The call data floor of a frame transaction is monotone in the floor token price of the fork. -/
+/-- On one side of the provisional fork, the call data floor is monotone in the floor price. -/
 theorem frameIntrinsicGas_calldataFloor_mono {fork1 fork2 : Fork} {tx : FrameTransaction}
-    {g1 g2 : FrameIntrinsicGas}
+    {g1 g2 : FrameIntrinsicGas} (same : .provisional ≤ fork1 ↔ .provisional ≤ fork2)
     (h1 : frameIntrinsicGas fork1 tx = .ok g1) (h2 : frameIntrinsicGas fork2 tx = .ok g2)
     (hle : (gasSchedule fork1).TX_DATA_TOKEN_FLOOR ≤ (gasSchedule fork2).TX_DATA_TOKEN_FLOOR) :
     g1.calldataFloor ≤ g2.calldataFloor := by
   dsimp only [frameIntrinsicGas] at h1 h2
-  cases hn : nonceCalldata tx with
+  rw [← nonceCalldata_congr same tx] at h2
+  cases hn : nonceCalldata fork1 tx with
   | error e =>
     rw [hn] at h1
     cases h1

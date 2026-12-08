@@ -10285,6 +10285,12 @@ From Paris, EthLib keeps an empty account that a call of no value touches, as ex
 The touch rule of [EIP-161](https://eips.ethereum.org/EIPS/eip-161#specification) deletes it, and implementations apply that rule, so a state test with such an account before the block gets other states from them.
 No theorem of EthLib assumes that the state before a block holds no empty account, so on such a state the theorems describe EthLib's reading.
 
+The payload of a frame transaction has two readings for the nonce keys.
+[EIP-8141 at `d44d2fd4`](https://github.com/ethereum/EIPs/blob/d44d2fd4d748a6b5620529e377349d865e9fc7f0/EIPS/eip-8141.md#reserved-nonce-keys) reserves them as the second field, required to be empty, so that a transaction keeps its encoding and its signature hash when keys are allowed.
+[EIP-8250 at `6eb8de50`](https://github.com/ethereum/EIPs/blob/6eb8de50116f976c10c943acf149802e95592834/EIPS/eip-8250.md#transaction-payload), the latest text that touches it, still says that it replaces the nonce field by two fields, and that frame transactions from before its fork become invalid at that fork.
+Its layout of seven fields is the same as the reserved one, so only the claim of a changed payload differs.
+EthLib follows EIP-8141: one seven-field payload at every fork, keys empty before the provisional fork (`validateFrameTransaction`, `Execution/Transactions/FrameValidity.lean`), so a transaction valid at Hegotá stays valid in form after EIP-8250.
+
 ### A2. Hypotheses inside theorems
 
 A conditional theorem is only as strong as its hypotheses.

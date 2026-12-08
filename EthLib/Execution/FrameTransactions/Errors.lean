@@ -76,10 +76,10 @@ inductive FrameRule where
 
 /-- Why a frame transaction fails its static rules. -/
 inductive FrameError where
-  /-- Before the provisional fork, the transaction has nonce keys or an `ASSERT` frame. -/
+  /-- Before the provisional fork, the transaction has nonce keys, which EIP-8141 reserves. -/
+  | reservedNonceKeys
+  /-- Before the provisional fork, the transaction has an `ASSERT` frame. -/
   | formAfterFork
-  /-- From the provisional fork, the transaction has the nonce of EIP-8141 and no nonce keys. -/
-  | missingNonceKeys
   /-- The transaction selects the account nonce at the single-use sequence `2^64 - 1`. -/
   | nonceOverflow
   /-- The transaction has `count` nonce keys, more than 16. -/

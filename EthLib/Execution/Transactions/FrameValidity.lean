@@ -153,14 +153,12 @@ The nonce, the fees, the blobs and the frame count come first.
 Then come each frame in order, then the cap of EIP-7825. -/
 def validateFrameTransaction (fork : Fork) (tx : FrameTransaction) :
     Except FrameError FrameValidation := do
-  -- EIP-8250 and EIP-7906 extend the form of EIP-8141 at the provisional fork.
+  -- EIP-8141, Constraints: the nonce keys are reserved and empty until EIP-8250 allows them.
+  ensure (.provisional ≤ fork ∨ tx.nonceKeys = []) .reservedNonceKeys
+  -- EIP-7906 adds the `ASSERT` mode at the provisional fork.
   --
-  -- A block body rejects an earlier extended form when it decodes, and a network form here.
+  -- A block body rejects an earlier `ASSERT` frame when it decodes, and a network form here.
   ensure (.provisional ≤ fork ∨ tx.fork = .hegota) .formAfterFork
-  -- EIP-8250, from the provisional fork: the payload has the nonce keys, an empty list included.
-  --
-  -- The decoder reads both forms, so the form of EIP-8141 fails here.
-  ensure (fork < .provisional ∨ tx.nonceKeys?.isSome) .missingNonceKeys
   -- EIP-8141 and EIP-8250: no keys with the single-use sequence is invalid.
   ensure (¬(tx.nonceKeys = [] ∧ tx.nonceSeq.toNat = MAX_NONCE_SEQ)) .nonceOverflow
   validateNonceKeys tx.nonceKeys

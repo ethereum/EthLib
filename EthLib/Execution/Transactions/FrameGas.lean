@@ -43,20 +43,20 @@ def KEYED_NONCE_ACCESS_COST : Nat := COLD_STORAGE_ACCESS + STORAGE_WRITE
 
 /-! ## The priced bytes -/
 
-/-- The nonce fields as priced call data: the encoded keys, then the encoded sequence.
+/-- The nonce fields as priced call data at `fork`: the encoded keys, then the encoded sequence.
 
-The nonce of EIP-8141, without keys, is not priced.
+Before the provisional fork they are not priced.
 
 A single-use sequence with keys is signed but not priced.
 
 It fails only when an encoding has `2^64` bytes or more. -/
-def nonceCalldata (tx : FrameTransaction) : Except RlpError ByteArray := do
-  -- EIP-8141, Gas Accounting: the intrinsic gas prices the frames and not the nonce.
-  let some nonceKeys := tx.nonceKeys? | return .empty
+def nonceCalldata (fork : Fork) (tx : FrameTransaction) : Except RlpError ByteArray := do
+  -- EIP-8141, Gas Accounting: the intrinsic gas prices the frames and not the nonce fields.
+  if fork < .provisional then return .empty
   -- EIP-8250, Transaction payload: the RLP of the keys, then the RLP of the sequence.
-  let keys ← encode (Codec.toItem nonceKeys)
+  let keys ← encode (Codec.toItem tx.nonceKeys)
   -- With keys, the single-use sequence is signed but not priced.
-  if !nonceKeys.isEmpty && tx.nonceSeq.toNat = MAX_NONCE_SEQ then return keys
+  if !tx.nonceKeys.isEmpty && tx.nonceSeq.toNat = MAX_NONCE_SEQ then return keys
   -- Any other sequence is priced.
   else return keys ++ (← encode (Codec.toItem tx.nonceSeq))
 
@@ -106,7 +106,7 @@ def frameBaseGas (tx : FrameTransaction) : Nat :=
 It fails only when the nonce fields have no encoding. -/
 def frameIntrinsicGas (fork : Fork) (tx : FrameTransaction) :
     Except RlpError FrameIntrinsicGas := do
-  let nonceData ← nonceCalldata tx
+  let nonceData ← nonceCalldata fork tx
   -- The tokens priced by the intrinsic gas: the frame data and the nonce fields.
   let standardTokens := (tx.frames.map frameDataTokens).sum + tokens nonceData
   -- EIP-7976: the floor counts 4 tokens for every priced byte.

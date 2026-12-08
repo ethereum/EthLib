@@ -216,9 +216,8 @@ theorem checkFrameForm_eq_ok_iff {fork : Fork} {tx : FrameTransactions.FrameTran
   unfold checkFrameForm FrameTransactions.FrameTransaction.fork
   by_cases early : fork < .provisional
   · have late : ¬Fork.provisional ≤ fork := Nat.not_le_of_lt early
-    cases hk : tx.nonceKeys? <;> cases ha : tx.frames.any (·.mode == .assert) <;>
-      simp [early, late, hegota, throw, throwThe, MonadExceptOf.throw, pure, Except.pure,
-        bind, Except.bind]
+    cases ha : tx.frames.any (·.mode == .assert) <;>
+      simp [early, late, hegota, throw, throwThe, MonadExceptOf.throw, pure, Except.pure]
   · have late : Fork.provisional ≤ fork := Nat.le_of_not_lt early
     simp only [early, ↓reduceIte, pure, Except.pure, true_iff]
     split

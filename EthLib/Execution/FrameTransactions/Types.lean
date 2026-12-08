@@ -13,11 +13,11 @@ public import EthLib.Cryptography.Kzg.Types
 
 The frame transaction of type `0x06`, its frames and its constants.
 
-[EIP-8141][eip-8141] defines it at Hegotá, with a single nonce.
+[EIP-8141][eip-8141] defines it at Hegotá, with a field of nonce keys that it reserves empty.
 
 Leading `PROOF` frames carry its signatures and proofs, each one a claim that a verifier checks.
 
-At the provisional fork, [EIP-8250][eip-8250] adds the nonce keys.
+At the provisional fork, [EIP-8250][eip-8250] lets the nonce keys select keyed nonces.
 
 There too, [EIP-7906][eip-7906] adds the `ASSERT` mode.
 
@@ -212,10 +212,12 @@ structure TransactionFees where
 structure FrameTransaction where
   /-- The chain of the transaction, a 64-bit number, as in the other typed transactions. -/
   chainId : UInt64
-  /-- The nonce keys of EIP-8250, in strictly increasing order, or none for the nonce of EIP-8141.
+  /-- The nonce keys of EIP-8250, in strictly increasing order.
 
-  An empty list selects the account nonce, as no field does. -/
-  nonceKeys? : Option (List U256)
+  An empty list selects the account nonce.
+
+  EIP-8141 reserves the field and requires it empty before EIP-8250 activates. -/
+  nonceKeys : List U256
   /-- The nonce of EIP-8141, or the sequence number that every selected key must hold. -/
   nonceSeq : UInt64
   /-- The account that the transaction acts for. -/
@@ -228,16 +230,14 @@ structure FrameTransaction where
   blobVersionedHashes : List Cryptography.Kzg.VersionedHash
   deriving DecidableEq
 
-/-- The nonce keys of a frame transaction, none for the nonce of EIP-8141. -/
-def FrameTransaction.nonceKeys (tx : FrameTransaction) : List U256 :=
-  tx.nonceKeys?.getD []
+/-- The first fork that decodes a frame transaction.
 
-/-- The first fork that has the form of a frame transaction.
+An `ASSERT` frame needs the provisional fork; any other form needs Hegotá.
 
-Nonce keys or an `ASSERT` frame need the provisional fork; any other form needs Hegotá. -/
+Nonce keys decode at Hegotá too, where the static rules reject them. -/
 def FrameTransaction.fork (tx : FrameTransaction) : Fork :=
-  -- EIP-8250 adds the nonce keys, and EIP-7906 the `ASSERT` mode.
-  if tx.nonceKeys?.isSome || tx.frames.any (·.mode == .assert) then .provisional else .hegota
+  -- EIP-7906 adds the `ASSERT` mode.
+  if tx.frames.any (·.mode == .assert) then .provisional else .hegota
 
 /-- The account that a frame runs at: its target, or the sender when it has none. -/
 def FrameTransaction.resolveTarget (tx : FrameTransaction) (frame : Frame) : Address :=

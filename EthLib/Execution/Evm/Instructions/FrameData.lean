@@ -47,7 +47,7 @@ def txparamStep (evm : Evm fork Meter) : Except EvmError (Evm fork Meter) := do
   -- EIP-8141, `TXPARAM`: an exceptional halt outside a frame transaction, or on an undefined key.
   let view ← available evm.message.txEnv.frame
   -- The state gas left is the pool of the frame, which the meter holds.
-  let value ← available (FrameTxEnv.txParam view (GasMeter.reservoir evm.gas) param)
+  let value ← available (FrameTxEnv.txParam fork view (GasMeter.reservoir evm.gas) param)
   let evm ← pushWord evm value
   return advance evm
 

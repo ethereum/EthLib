@@ -2724,6 +2724,15 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean and Python on the PQ branch, a frame transaction has the seven payload fields of EIP-8141 at every fork, the nonce keys second, as [EIPs d44d2fd4](https://github.com/ethereum/EIPs/blob/d44d2fd4d748a6b5620529e377349d865e9fc7f0/EIPS/eip-8141.md#reserved-nonce-keys) asks (part of [#5604](https://github.com/ethereum/EthLib/issues/5604)).
+  `FrameTransaction.nonceKeys` is now a field of type `List U256`, in place of `nonceKeys? : Option (List U256)`; the codec reads and writes seven fields only, and a six-field payload fails with `wrongFieldCount 7 6`.
+  Before the provisional fork, the static rules reject a non-empty list with `FrameError.reservedNonceKeys` (new); `FrameError.missingNonceKeys` is gone, and `FrameError.formAfterFork` now names only an `ASSERT` frame.
+  `FrameTransaction.fork` reads only the `ASSERT` frames, so nonce keys decode at Hegotá, and `checkFrameForm` checks only the modes.
+  `nonceCalldata` takes the fork and prices the nonce fields only from the provisional fork, and `FrameTxEnv.txParam` takes the fork and defines the parameters 0x0C to 0x0F only from it (`txParam_nonce_eq_none`, `txParam_nonce_isSome`, new, `Execution/Proofs/Evm/FrameContext.lean`).
+  `nonceKeys_eq_nil_of_fork_le` is removed: use `checkFrameTransaction_nonceKeys` or `validateFrameTransaction_nonceKeys_eq_nil` (new).
+  `frameIntrinsicGas_execution_eq` and `frameIntrinsicGas_calldataFloor_mono` take two forks on the same side of the provisional fork; `nonceCalldata_congr` and `nonceCalldata_of_lt` are new.
+  The JSON-RPC object of a frame transaction shows `nonceKeys` only when the list is not empty.
+  Migration: build a frame transaction with `nonceKeys := []` where it had `nonceKeys? := none`, and pass the fork to `nonceCalldata` and `FrameTxEnv.txParam`.
 - In Lean on the PQ branch, the part `exitedClear` of `BuilderDebtCovered` and of `BuilderDebtSettled` reads `ExitedClear` (`Consensus/Proofs/Transition/BuilderDebt.lean`) ([#5627](https://github.com/ethereum/EthLib/issues/5627)).
   Before PQ a builder that has started to exit still owes nothing, with no reserve; `BuilderDebtCovered.exitedClear_iff_of_lt_pq` and `BuilderDebtSettled.exitedClear_iff_of_lt_pq` state that the new part is the old one there.
   From PQ it owes no pending payment, but it may still owe queued withdrawals and the reserve of the late path, which the upgrade to PQ leaves to a builder that did not register.

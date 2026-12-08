@@ -135,13 +135,10 @@ _FRAME_ERRORS = "EthLib.Execution.FrameTransactions"
     [
         ("NONCE_MISMATCH_TOO_LOW", f"frameNonce ({_FRAME_ERRORS}.NonceError.keyUsed 1)"),
         ("NONCE_MISMATCH_TOO_HIGH", f"frameNonce ({_FRAME_ERRORS}.NonceError.tooHigh 0 1)"),
-        (
-            "TYPE_6_INVALID_FRAME_FORMAT",
-            f"frame ({_FRAME_ERRORS}.FrameError.invalidSignature 1 (x))",
-        ),
+        ("TYPE_6_INVALID_FRAME_FORMAT", f"frame ({_FRAME_ERRORS}.FrameError.reservedNonceKeys)"),
         (
             "TYPE_6_INVALID_SIGNATURE",
-            f"frame ({_FRAME_ERRORS}.FrameError.invalidSignature 1 (x))",
+            f"frameExecution ({_FRAME_ERRORS}.FrameInvalidity.claimFailed 0)",
         ),
         ("TYPE_6_INVALID_FRAME_EXECUTION", f"frameExecution ({_FRAME_ERRORS}.noPayer)"),
     ],

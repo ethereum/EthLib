@@ -59,25 +59,19 @@ theorem FrameTransaction.frameItems_eq_of_itemWith {g : Frame → Item}
     {tx1 tx2 : FrameTransaction} (h : tx1.itemWith g = tx2.itemWith g) :
     tx1.frames.map g = tx2.frames.map g := by
   unfold FrameTransaction.itemWith at h
-  -- The nonce fields take one item or two, so the last four items line up from the end.
-  obtain ⟨-, ht⟩ := List.append_inj' (Item.list.inj h) rfl
-  simp only [List.cons.injEq, Item.list.injEq] at ht
-  exact ht.2.1
+  simp only [Item.list.injEq, List.cons.injEq] at h
+  exact h.2.2.2.2.1
 
 /-- Two transactions with the same frames and one item, under one map of frames, are equal. -/
 theorem FrameTransaction.eq_of_itemWith {g : Frame → Item} {tx1 tx2 : FrameTransaction}
     (h : tx1.itemWith g = tx2.itemWith g) (hf : tx1.frames = tx2.frames) : tx1 = tx2 := by
-  unfold FrameTransaction.itemWith at h
-  -- The nonce fields take one item, or two with the nonce keys of EIP-8250.
-  --
-  -- The last four items line up from the end, so the chain and the nonce fields agree too.
-  obtain ⟨hn, ht⟩ := List.append_inj' (Item.list.inj h) rfl
-  simp only [List.cons.injEq] at ht
-  obtain ⟨hs, -, hfee, hb, -⟩ := ht
   have hi : tx1.toItem = tx2.toItem := by
+    unfold FrameTransaction.itemWith at h
+    simp only [Item.list.injEq, List.cons.injEq] at h
+    obtain ⟨hc, hk, hn, hs, -, hfee, hb, -⟩ := h
     unfold FrameTransaction.toItem FrameTransaction.itemWith
-    rw [hn, hs, hfee, hb, hf]
-  -- The decoder reads each transaction back from its item, both nonce forms included.
+    rw [hc, hk, hn, hs, hfee, hb, hf]
+  -- The decoder reads each transaction back from its item.
   have := FrameTransaction.ofItem_toItem tx1
   rw [hi, FrameTransaction.ofItem_toItem] at this
   exact (Except.ok.inj this).symm

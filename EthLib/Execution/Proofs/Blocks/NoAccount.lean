@@ -123,9 +123,8 @@ private theorem frameLeaves (env : BlockEnvironment fork) (block : Block fork Tr
           HasNonceOrCode (.ofBlock before.block) FrameTransactions.NONCE_MANAGER := by
         by_cases late : Fork.provisional ≤ fork
         · exact or_iff_not_imp_left.mpr fun keys => ready late ⟨frame, hmem, keys⟩
-        · have form := Transactions.checkFrameTransaction_fork_le
-            (Transactions.checkFrameInclusion_ok hcheck).1 hf
-          exact .inl (Transactions.nonceKeys_eq_nil_of_fork_le form (Nat.lt_of_not_le late))
+        · exact .inl (Transactions.checkFrameTransaction_nonceKeys
+            (Transactions.checkFrameInclusion_ok hcheck).1 (Nat.lt_of_not_le late))
       exact Transactions.processFrameTransaction_ne_noAccount (Nat.le_trans (by decide) hf) nm
         hcheck a he
     · cases hc
