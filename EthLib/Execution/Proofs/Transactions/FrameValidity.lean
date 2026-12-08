@@ -16,7 +16,9 @@ Its gas limits sum below `2^64`.
 
 The intrinsic gas and the floor never fall below the gas that every frame transaction pays.
 
-Proof frames come first, with no value, no state gas, no flag and a claim with a nonzero key.
+Proof frames come first, assertion frames come last, and the nonce keys increase strictly.
+
+At most one frame checks expiry, and an atomic batch holds no verify or assertion frame.
 -/
 
 @[expose] public section
@@ -313,5 +315,270 @@ theorem validateFrameTransaction_proofFrames {fork : Fork} {tx : FrameTransactio
     obtain ⟨k, hk, rfl⟩ := List.mem_iff_getElem.mp mem
     obtain ⟨_, _, _, hFrame⟩ := hEach k hk
     exact (validateFrame_proofFrame hFrame isProof).2
+
+/-! ## The nonce keys -/
+
+/-- If a list of nonce keys passes its order check, the keys increase strictly. -/
+private theorem checkKeysIncreasing_pairwise :
+    ∀ (keys : List U256) (index : Nat),
+      checkKeysIncreasing keys index = .ok () →
+      keys.Pairwise (fun a b => a.toNat < b.toNat)
+  | [], _, _ => List.Pairwise.nil
+  | [_], _, _ => List.pairwise_singleton _ _
+  | a :: b :: rest, index, checked => by
+    unfold checkKeysIncreasing at checked
+    rw [bind_unit_ok_iff, ensure_ok_iff] at checked
+    obtain ⟨ab, tailOk⟩ := checked
+    have tail := checkKeysIncreasing_pairwise (b :: rest) (index + 1) tailOk
+    refine List.pairwise_cons.mpr ⟨?_, tail⟩
+    intro x hx
+    rcases List.mem_cons.mp hx with rfl | hx
+    · exact ab
+    · exact Nat.lt_trans ab ((List.pairwise_cons.mp tail).1 x hx)
+
+/-- In a frame transaction that passes the static rules, the nonce keys increase strictly.
+
+With no nonce key, the nonce sequence stays below the single-use value. -/
+theorem validateFrameTransaction_nonceKeys {fork : Fork} {tx : FrameTransaction}
+    {v : FrameValidation} (h : validateFrameTransaction fork tx = .ok v) :
+    ¬(tx.nonceKeys = [] ∧ tx.nonceSeq.toNat = MAX_NONCE_SEQ) ∧
+      tx.nonceKeys.Pairwise (fun a b => a.toNat < b.toNat) := by
+  unfold validateFrameTransaction at h
+  obtain ⟨_, -, h⟩ := bind_ok_iff.mp h
+  obtain ⟨_, -, h⟩ := bind_ok_iff.mp h
+  obtain ⟨_, noOverflow, h⟩ := bind_ok_iff.mp h
+  obtain ⟨_, keysOk, -⟩ := bind_ok_iff.mp h
+  unfold validateNonceKeys at keysOk
+  rw [bind_unit_ok_iff, ensure_ok_iff] at keysOk
+  exact ⟨ensure_ok_iff.mp noOverflow, checkKeysIncreasing_pairwise tx.nonceKeys 0 keysOk.2⟩
+
+/-! ## The assertion, expiry, batch and approval rules -/
+
+/-- What a single checked frame satisfies beyond the rules of a proof frame. -/
+private theorem validateFrame_rules {tx : FrameTransaction} {index : Nat} {frame : Frame}
+    {seenAssert seenExpiry seenAssert1 seenExpiry1 : Bool}
+    (checked : validateFrame tx index frame seenAssert seenExpiry =
+      .ok (seenAssert1, seenExpiry1)) :
+    (seenAssert = true → frame.mode = .assert) ∧
+      (seenAssert1 = (seenAssert || frame.mode == .assert)) ∧
+      (frame.flags.approveExecution = true →
+        frame.target = none ∨ frame.target = some tx.sender) ∧
+      (frame.flags.atomicBatch = true →
+        ∃ hnext : index + 1 < tx.frames.length,
+          frame.mode ≠ .verify ∧ frame.mode ≠ .assert ∧
+          tx.frames[index + 1].mode ≠ .verify ∧ tx.frames[index + 1].mode ≠ .assert) ∧
+      (inAtomicBatch tx.frames index = true → frame.flags.hasApprovalScope = false) ∧
+      ((frame.mode = .verify ∧ frame.target = some EXPIRY_VERIFIER) →
+        seenExpiry = false ∧ frame.flags = FrameFlags.none ∧ frame.value = 0 ∧
+        frame.limits.state = 0 ∧ frame.data.size = EXPIRY_DATA_LENGTH ∧
+        seenExpiry1 = true) ∧
+      (¬(frame.mode = .verify ∧ frame.target = some EXPIRY_VERIFIER) →
+        seenExpiry1 = seenExpiry) := by
+  unfold validateFrame at checked
+  obtain ⟨_, -, rest⟩ := bind_ok_iff.mp checked
+  -- Name the join points of the `if` blocks, so that no branch is copied.
+  extract_lets seenAssert' jpBatch jpAfter at rest
+  have afterProof : jpAfter () = .ok (seenAssert1, seenExpiry1) := by
+    by_cases isProof : frame.mode = .proof
+    · simp only [isProof, ↓reduceIte] at rest
+      obtain ⟨_, -, rest⟩ := bind_ok_iff.mp rest
+      obtain ⟨_, -, rest⟩ := bind_ok_iff.mp rest
+      obtain ⟨_, -, rest⟩ := bind_ok_iff.mp rest
+      obtain ⟨_, -, rest⟩ := bind_ok_iff.mp rest
+      obtain ⟨_, -, rest⟩ := bind_ok_iff.mp rest
+      exact rest
+    · simp only [isProof, ↓reduceIte] at rest
+      exact rest
+  dsimp only [jpAfter] at afterProof
+  obtain ⟨_, hAssert, afterProof⟩ := bind_ok_iff.mp afterProof
+  obtain ⟨_, hApprove, afterProof⟩ := bind_ok_iff.mp afterProof
+  obtain ⟨hBatch, afterBatch⟩ : (frame.flags.atomicBatch = true →
+      ∃ hnext : index + 1 < tx.frames.length,
+        frame.mode ≠ .verify ∧ frame.mode ≠ .assert ∧
+        tx.frames[index + 1].mode ≠ .verify ∧ tx.frames[index + 1].mode ≠ .assert) ∧
+      jpBatch () = .ok (seenAssert1, seenExpiry1) := by
+    by_cases batched : frame.flags.atomicBatch = true
+    · simp only [batched, ↓reduceIte] at afterProof
+      obtain ⟨_, hnv, afterProof⟩ := bind_ok_iff.mp afterProof
+      obtain ⟨_, hna, afterProof⟩ := bind_ok_iff.mp afterProof
+      split at afterProof
+      · obtain ⟨_, hThrow, -⟩ := bind_ok_iff.mp afterProof
+        simp [throw, throwThe, MonadExceptOf.throw] at hThrow
+      · rename_i next hnext
+        obtain ⟨_, hnnv, afterProof⟩ := bind_ok_iff.mp afterProof
+        obtain ⟨_, hnna, afterProof⟩ := bind_ok_iff.mp afterProof
+        obtain ⟨hlt, hget⟩ := List.getElem?_eq_some_iff.mp hnext
+        exact ⟨fun _ => ⟨hlt, ensure_ok_iff.mp hnv, ensure_ok_iff.mp hna,
+          hget ▸ ensure_ok_iff.mp hnnv, hget ▸ ensure_ok_iff.mp hnna⟩, afterProof⟩
+    · simp only [batched] at afterProof
+      exact ⟨fun h => absurd h batched, afterProof⟩
+  dsimp only [jpBatch] at afterBatch
+  obtain ⟨_, hScope, afterScope⟩ := bind_ok_iff.mp afterBatch
+  dsimp only [seenAssert'] at afterScope
+  by_cases hexp : frame.mode = .verify ∧ frame.target = some EXPIRY_VERIFIER
+  · rw [ite_eq_left_iff.mpr fun h => absurd hexp h] at afterScope
+    obtain ⟨_, hse, afterScope⟩ := bind_ok_iff.mp afterScope
+    obtain ⟨_, hfl, afterScope⟩ := bind_ok_iff.mp afterScope
+    obtain ⟨_, hval, afterScope⟩ := bind_ok_iff.mp afterScope
+    obtain ⟨_, hst, afterScope⟩ := bind_ok_iff.mp afterScope
+    obtain ⟨_, hsz, afterScope⟩ := bind_ok_iff.mp afterScope
+    simp only [pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at afterScope
+    obtain ⟨hsa, hse1⟩ := afterScope
+    have hseFalse : seenExpiry = false := by
+      cases seenExpiry
+      · rfl
+      · exact absurd rfl (ensure_ok_iff.mp hse)
+    exact ⟨ensure_ok_iff.mp hAssert, hsa.symm, ensure_ok_iff.mp hApprove, hBatch,
+      ensure_ok_iff.mp hScope,
+      fun _ => ⟨hseFalse, ensure_ok_iff.mp hfl, ensure_ok_iff.mp hval, ensure_ok_iff.mp hst,
+        ensure_ok_iff.mp hsz, hse1.symm⟩,
+      fun hne => absurd hexp hne⟩
+  · rw [ite_eq_right_iff.mpr fun h => absurd h hexp] at afterScope
+    simp only [pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at afterScope
+    obtain ⟨hsa, hse1⟩ := afterScope
+    exact ⟨ensure_ok_iff.mp hAssert, hsa.symm, ensure_ok_iff.mp hApprove, hBatch,
+      ensure_ok_iff.mp hScope, fun h => absurd h hexp, fun _ => hse1.symm⟩
+
+/-- Propagate the assertion, expiry and batch rules across a list of checked frames. -/
+private theorem validateFrames_rules (tx : FrameTransaction) :
+    ∀ (frames : List Frame) (index total : Nat) (seenAssert seenExpiry : Bool),
+      validateFrames tx frames index total seenAssert seenExpiry = .ok () →
+      (seenAssert = true → ∀ (k : Nat) (hk : k < frames.length), frames[k].mode = .assert) ∧
+      (∀ (i j : Nat) (hi : i < frames.length) (hj : j < frames.length),
+        i < j → frames[i].mode = .assert → frames[j].mode = .assert) ∧
+      (seenExpiry = true → ∀ (k : Nat) (hk : k < frames.length),
+        ¬(frames[k].mode = .verify ∧ frames[k].target = some EXPIRY_VERIFIER)) ∧
+      (∀ (i : Nat) (hi : i < frames.length),
+        (frames[i].mode = .verify ∧ frames[i].target = some EXPIRY_VERIFIER) →
+        frames[i].flags = .none ∧ frames[i].value = 0 ∧
+        frames[i].limits.state = 0 ∧ frames[i].data.size = EXPIRY_DATA_LENGTH ∧
+        ∀ (j : Nat) (hj : j < frames.length),
+          (frames[j].mode = .verify ∧ frames[j].target = some EXPIRY_VERIFIER) → j = i) ∧
+      (∀ (i : Nat) (hi : i < frames.length),
+        (frames[i].flags.atomicBatch = true →
+          ∃ hnext : index + i + 1 < tx.frames.length,
+            frames[i].mode ≠ .verify ∧ frames[i].mode ≠ .assert ∧
+            tx.frames[index + i + 1].mode ≠ .verify ∧
+            tx.frames[index + i + 1].mode ≠ .assert) ∧
+        (inAtomicBatch tx.frames (index + i) = true →
+          frames[i].flags.hasApprovalScope = false) ∧
+        (frames[i].flags.approveExecution = true →
+          frames[i].target = none ∨ frames[i].target = some tx.sender))
+  | [], _, _, _, _, _ =>
+    ⟨fun _ _ hk => absurd hk (Nat.not_lt_zero _),
+      fun _ _ hi => absurd hi (Nat.not_lt_zero _),
+      fun _ _ hk => absurd hk (Nat.not_lt_zero _),
+      fun _ hi => absurd hi (Nat.not_lt_zero _),
+      fun _ hi => absurd hi (Nat.not_lt_zero _)⟩
+  | frame :: rest, index, total, seenAssert, seenExpiry, checked => by
+    unfold validateFrames at checked
+    dsimp only at checked
+    obtain ⟨_, -, afterTotal⟩ := bind_ok_iff.mp checked
+    obtain ⟨⟨sa1, se1⟩, hFrame, hTail⟩ := bind_ok_iff.mp afterTotal
+    obtain ⟨hAssert, hSa1, hApprove, hBatch, hScope, hExpYes, hExpNo⟩ :=
+      validateFrame_rules hFrame
+    obtain ⟨ihSeenA, ihAssert, ihSeenE, ihExp, ihBatch⟩ :=
+      validateFrames_rules tx rest (index + 1) _ sa1 se1 hTail
+    refine ⟨?_, ?_, ?_, ?_, ?_⟩
+    · intro hsa k hk
+      cases k with
+      | zero => exact hAssert hsa
+      | succ k1 =>
+        have hsa1 : sa1 = true := by rw [hSa1, hsa]; rfl
+        exact ihSeenA hsa1 k1 (by simpa using hk)
+    · intro i j hi hj hlt hia
+      cases i with
+      | zero =>
+        cases j with
+        | zero => omega
+        | succ j1 =>
+          simp only [List.getElem_cons_zero] at hia
+          have hsa1 : sa1 = true := by simp [hSa1, hia]
+          exact ihSeenA hsa1 j1 (by simpa using hj)
+      | succ i1 =>
+        cases j with
+        | zero => omega
+        | succ j1 =>
+          exact ihAssert i1 j1 (by simpa using hi) (by simpa using hj)
+            (Nat.lt_of_succ_lt_succ hlt) hia
+    · intro hse k hk
+      cases k with
+      | zero =>
+        intro hexp
+        have hfalse := (hExpYes hexp).1
+        rw [hse] at hfalse
+        cases hfalse
+      | succ k1 =>
+        have hse1 : se1 = true := by
+          by_cases hexp : frame.mode = .verify ∧ frame.target = some EXPIRY_VERIFIER
+          · exact (hExpYes hexp).2.2.2.2.2
+          · rw [hExpNo hexp, hse]
+        exact ihSeenE hse1 k1 (by simpa using hk)
+    · intro i hi hexp
+      cases i with
+      | zero =>
+        obtain ⟨_, hfl, hval, hst, hsz, hse1⟩ := hExpYes hexp
+        refine ⟨hfl, hval, hst, hsz, fun j hj hexpj => ?_⟩
+        cases j with
+        | zero => rfl
+        | succ j1 => exact absurd hexpj (ihSeenE hse1 j1 (by simpa using hj))
+      | succ i1 =>
+        obtain ⟨hfl, hval, hst, hsz, huniq⟩ := ihExp i1 (by simpa using hi) hexp
+        refine ⟨hfl, hval, hst, hsz, fun j hj hexpj => ?_⟩
+        cases j with
+        | zero =>
+          have hse1 := (hExpYes hexpj).2.2.2.2.2
+          exact absurd hexp (ihSeenE hse1 i1 (by simpa using hi))
+        | succ j1 =>
+          exact congrArg Nat.succ (huniq j1 (by simpa using hj) hexpj)
+    · intro i hi
+      cases i with
+      | zero => simpa using And.intro hBatch (And.intro hScope hApprove)
+      | succ i1 =>
+        have step := ihBatch i1 (by simpa using hi)
+        have hIdx : index + 1 + i1 = index + (i1 + 1) := by omega
+        simpa [hIdx] using step
+
+/-- In a frame transaction that passes the static rules, assertion frames come last. -/
+theorem validateFrameTransaction_assertFrames {fork : Fork} {tx : FrameTransaction}
+    {v : FrameValidation} (h : validateFrameTransaction fork tx = .ok v) :
+    ∀ (i j : Nat) (hi : i < tx.frames.length) (hj : j < tx.frames.length),
+      i < j → tx.frames[i].mode = .assert → tx.frames[j].mode = .assert :=
+  (validateFrames_rules tx tx.frames 0 0 false false (validateFrameTransaction_frames_ok h)).2.1
+
+/-- In a frame transaction that passes the static rules, at most one frame checks expiry.
+
+Any expiry verifier frame has no flag, no value, no state gas and the fixed expiry data size. -/
+theorem validateFrameTransaction_expiryFrames {fork : Fork} {tx : FrameTransaction}
+    {v : FrameValidation} (h : validateFrameTransaction fork tx = .ok v) :
+    ∀ (i : Nat) (hi : i < tx.frames.length),
+      (tx.frames[i].mode = .verify ∧ tx.frames[i].target = some EXPIRY_VERIFIER) →
+      tx.frames[i].flags = .none ∧ tx.frames[i].value = 0 ∧
+      tx.frames[i].limits.state = 0 ∧ tx.frames[i].data.size = EXPIRY_DATA_LENGTH ∧
+      ∀ (j : Nat) (hj : j < tx.frames.length),
+        (tx.frames[j].mode = .verify ∧ tx.frames[j].target = some EXPIRY_VERIFIER) → j = i :=
+  (validateFrames_rules tx tx.frames 0 0 false false
+    (validateFrameTransaction_frames_ok h)).2.2.2.1
+
+/-- In a frame transaction that passes the static rules, atomic batches and approvals are valid.
+
+Each frame with the atomic-batch flag has a next frame, and neither is a verify or assertion frame.
+
+No frame in an atomic batch sets an approval scope.
+
+A frame that may approve execution has no target or targets the sender. -/
+theorem validateFrameTransaction_batchesAndApprovals {fork : Fork} {tx : FrameTransaction}
+    {v : FrameValidation} (h : validateFrameTransaction fork tx = .ok v) :
+    ∀ (i : Nat) (hi : i < tx.frames.length),
+      (tx.frames[i].flags.atomicBatch = true →
+        ∃ hnext : i + 1 < tx.frames.length,
+          tx.frames[i].mode ≠ .verify ∧ tx.frames[i].mode ≠ .assert ∧
+          tx.frames[i + 1].mode ≠ .verify ∧ tx.frames[i + 1].mode ≠ .assert) ∧
+      (inAtomicBatch tx.frames i = true → tx.frames[i].flags.hasApprovalScope = false) ∧
+      (tx.frames[i].flags.approveExecution = true →
+        tx.frames[i].target = none ∨ tx.frames[i].target = some tx.sender) := by
+  intro i hi
+  simpa using (validateFrames_rules tx tx.frames 0 0 false false
+    (validateFrameTransaction_frames_ok h)).2.2.2.2 i hi
 
 end EthLib.Execution.Transactions

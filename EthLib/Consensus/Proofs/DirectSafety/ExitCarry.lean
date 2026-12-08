@@ -367,7 +367,8 @@ theorem exitCarryExcess_le_of_settled {g w x : ForkedBeaconState preset}
     exact consolidationRates step contained (forks siteElectra) rate (same rate computed)
   obtain ⟨exits, consolidations, -, matched, exitTrace, consolidationTrace, exitCalls,
     consolidationCalls, -⟩ :=
-    run_indexedTrace_sites_cap suffix electra xElectra (Nat.lt_trans early (by decide))
+    run_indexedTrace_sites_cap suffix electra xElectra
+      (.of_lt_pq (Nat.lt_trans early (by decide)))
       consolidationCap exitCap
       (fun {u _} _ contained =>
         let ⟨_, _, _, uEarly, _⟩ := Apriori.Internal.Run.contains_step_facts contained early
