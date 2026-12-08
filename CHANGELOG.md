@@ -2738,9 +2738,9 @@ Not yet released.
 
 ### Changes that break callers
 
-- In Lean and Python, from PQ the payload timeliness committee has 32 members on mainnet, as consensus-specs `pq` [b530f0731](https://github.com/ethereum/consensus-specs/commit/b530f0731a) sets ([#5755](https://github.com/ethereum/EthLib/issues/5755)).
-  `Preset.mainnet.PTC_SIZE_PQ` is `2^5` in place of `2^7`; the minimal preset keeps 8.
-  From PQ each committee of a slot has 32 members on mainnet, and the window holds 96 such committees.
+- In Lean and Python on the PQ branch, from PQ the payload timeliness committee of a slot has 32 members on mainnet, as consensus-specs `pq` at [b530f073](https://github.com/ethereum/consensus-specs/blob/b530f0731a41c9cc380e2ded740833fe348db4ba/presets/mainnet/pq.yaml) sets (part of [#5755](https://github.com/ethereum/EthLib/issues/5755)).
+  `Preset.mainnet.PTC_SIZE_PQ` is `2^5` in place of `2^7`; the minimal preset keeps `2^3`.
+  So on mainnet the window holds 96 committees of 32 members, one for each slot.
   Each vote vector of the fork-choice store has 32 positions.
   The upgrade to PQ keeps the first 32 members of each committee of the window.
 
