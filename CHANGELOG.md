@@ -9,6 +9,19 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean on the PQ branch, a chain of slots and blocks, and a run of slots, may cross the upgrade to PQ ([#5627](https://github.com/ethereum/EthLib/issues/5627)).
+  `ChainConditions` drops `beforePq`, `ChainHolds` and `RunHolds` (`Consensus/Proofs/Transition/Totality/`) drop their field `beforePq`, and `RunConditions.toChain`, `RunHolds.advanceSlotAcross_exists_ok`, `RunHolds.of_advanceSlotAcross`, `advanceSlotsAcross_exists_ok_of_run` and `processSlotsAcross_exists_ok_of_run` drop `beforePq`.
+  `RunConditions` gains `delays` (the delay for unregistered validators is at least the least withdrawal delay) and `backlog` (the exit ceiling at the end of the run, plus the least delay, is at most the PQ fork epoch plus the delay for unregistered validators), and `ptcCut` becomes a function too; each holds when the run reaches PQ (`PQ_FORK_EPOCH ≤ lastEpoch`).
+  The run and chain theorems that advance slots take `paid : UpgradesPaid` (new, `ChainHolds.lean`): at Heze, each state that the upgrades pass has each valued pending payment name a builder; `UpgradesPaid.of_lt_pq` gives it for a run whose last slot is before PQ, and a run from genesis gives it through `ForkedPaymentFacts.paymentsInside`.
+  `ChainHolds.advanceSlotAcross_exists_ok` and `RunHolds.advanceSlotAcross_exists_ok` take its form for one slot.
+  At the crossing, the upgrades keep activity before the current epoch (`activeKept_upgradeNext_before`, new, `Consensus/Proofs/Transition/ActiveKept.lean`), so the validators that the upgrade exits leave at the fork epoch and are charged once, at the end of it.
+  `departedSince_of_activeKept` (`Departures.lean`) asks that activity be kept only before the current epoch.
+  `upgradeNext_supplyPotential_le` and `processUpgrades_supplyPotential_le` (`PotentialUpgrades.lean`) drop their premise before PQ: the upgrade to PQ only lowers exit and withdrawable epochs.
+  `PendingConsolidationsSound.processUpgrades` (`Consensus/Proofs/Transition/PendingConsolidations.lean`) takes a positive withdrawal delay, the two delays in order and a backlog that fits, from PQ on, in place of `PqUncrossed`.
+  `advanceSlotsAcross_slot` moves from `ChainBlock.lean` to `ChainHolds.lean`, and `UpgradesPass.slot` is new.
+  The attester-slashing lemma `processAttesterSlashing_single_slashed_or_accepted_at` (`Consensus/Proofs/DirectSafety/Includable.lean`) takes `beforePq : x.fork < .pq`, where it read the field.
+  Migration: drop `beforePq`; give `RunConditions` the fields `delays` and `backlog` and `ptcCut` as functions of `PQ_FORK_EPOCH ≤ lastEpoch`; pass `UpgradesPaid.of_lt_pq` where the run ends before PQ; pass `x.fork < .pq` to the attester-slashing lemma.
+
 - In Lean on the PQ branch, a validator slashed at the end of a run at an index was slashed there at its start, or a block of the run carries a slashing that names the index ([#5627](https://github.com/ethereum/EthLib/issues/5627)).
   `Run.slashed_evidenceAt` (`Consensus/Proofs/DirectSafety/EvidenceAt.lean`, new) reads the flag at the position of the index, so the run may cross the upgrade to PQ, which rewrites every key but keeps each flag; `Run.slashed_evidence` follows keys and stays on one side of PQ.
   `Step.slashedFlagAt_evidenceAt` is its form for one step.
@@ -2702,6 +2715,7 @@ Not yet released.
   `Execution.callInvariant_of_run`, `Execution.segmentMembers_cover_of_run`, `Execution.confirmedRoot_covers` (`ConfirmedCallStep.lean`) and `Execution.confirmedWalk_end_on_honest_heads` (`Consensus/Proofs/ForkChoice/FastConfirmationSafety.lean`) drop their premise `fork < .altair → QuorumDriftWithin`.
   `Genesis.hysteresis` and `processRewardsAndPenalties_credit_le_of_lt_altair` (new, `Consensus/Proofs/Transition/RiseBeforeAltair.lean`) state that a genesis state built from deposits is within the bands of hysteresis, and bound the gain of one balance at the end of a Phase 0 epoch with the includer shares that the reserve counts.
   They read `getTotalBalance_increments_le` (`Consensus/Proofs/Transition/EpochReads.lean`), `mem_of_getMatchingTargetAttestations` and `mem_of_getMatchingHeadAttestations` (`Consensus/Proofs/Transition/Totality/SupplyBeforeAltair.lean`), which are now public with unchanged statements.
+  On the PQ branch `effectiveRise_le`, `quorumDrift_le_quorumReserve` and `Execution.quorumDriftWithin` keep `early : fork < .pq`, and the four endpoints keep `early` or `beforePq`, since the bound is not proved from PQ.
   Migration: in place of the Altair argument, pass a positive least inclusion delay to `effectiveRise_le` and `quorumDrift_le_quorumReserve` (`delay.delay` from `InclusionDelayPositive`) and `delay` to `Execution.quorumDriftWithin`; drop the drift premise of the four endpoints.
 
 - In Lean, the a priori evidence of the fast confirmation rule's start theorems holds at every fork, Gloas included (part of [#2056](https://github.com/ethereum/EthLib/issues/2056)).

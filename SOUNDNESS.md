@@ -10286,6 +10286,11 @@ The BLS signature, consensus, KZG, PeerDAS, EIP-2537 and EIP-197 theorems need n
 
 The theorems in `Proofs/Transition/Totality/` show that the steps of a run of slots succeed, and each takes hypotheses that the specification does not state.
 Each hypothesis narrows the states, presets or runs that the result covers.
+On the PQ branch a run, and a chain of slots and blocks, may cross the upgrade to PQ.
+There the theorems take that each valued pending payment of the Heze state names a builder (`UpgradesPaid`), which a run from genesis gives and the bounds of a run do not.
+When the run reaches PQ, they also take the delay for unregistered validators at least the least withdrawal delay (`RunConditions.delays`).
+They take an exit ceiling at the end of the run that, plus the least delay, is at most the PQ fork epoch plus the delay for unregistered validators (`RunConditions.backlog`).
+That bounds the end of the consolidation queue, so the upgrade keeps the order of the pending consolidations; without such a bound the upgrade can break that order.
 Justification and finalization need two slots an epoch and a buffer of block roots that reaches the epoch before (`Preset.RootsReachPreviousEpoch`).
 With one slot an epoch the specification itself can fail there.
 Before Altair they also assume that the committees of the pending attestations can be computed (`PendingResolved`), which a block checked when it included them.
