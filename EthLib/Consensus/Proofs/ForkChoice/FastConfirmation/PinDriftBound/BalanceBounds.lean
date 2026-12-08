@@ -2136,7 +2136,7 @@ theorem exited_ceiling (h : Setting config checks g split fin pulled anc counted
     have within := ((shared.append r1).invariant h.genesis.invariant).registryIndexable
     obtain ⟨zf, zs⟩ := z
     have index : i.toUInt64.toNat = i := toNat_toUInt64_of_indexable within
-      (Nat.lt_of_lt_of_le (Array.getElem?_eq_some_iff.mp found).1 r1.registryLifecycle.size_le)
+      (Nat.lt_of_lt_of_le (Array.getElem?_eq_some_iff.mp found).1 r1.validators_size_le)
     have previous := getPreviousEpoch_toNat zs
     have epochs := UInt64.le_iff_toNat_le.mp (currentEpoch_le_of_chainSteps r1.chainSteps)
     simp only at epochs

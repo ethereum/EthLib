@@ -1322,6 +1322,29 @@ theorem epoch_total_transport {r s : ForkedBeaconState preset}
       (getCurrentEpoch_le_activityFixedEpoch _)) same
     (run_same_epoch_effective inner same)).symm.trans computed
 
+/-- The events of a run inside one epoch hold no penalty or inactivity event, at every fork. -/
+theorem epoch_penaltyFree {r s : ForkedBeaconState preset} (inner : Run config checks r s)
+    (same : getCurrentEpoch s.state = getCurrentEpoch r.state)
+    (high : Nat) {events : List (BalanceEvent preset)}
+    (replayed : inner.balanceEvents high = .ok events) : PenaltyFree events := by
+  induction inner generalizing events with
+  | nil =>
+    cases replayed
+    simp [PenaltyFree]
+  | @snoc m l pre step ih =>
+    have mEpoch : getCurrentEpoch m.state = getCurrentEpoch r.state :=
+      UInt64.le_antisymm (same ▸ step.chainStep.currentEpoch_le)
+        (currentEpoch_le_of_chainSteps pre.chainSteps)
+    simp only [Run.balanceEvents, bind_ok_iff] at replayed
+    obtain ⟨prior, priorOk, rest⟩ := replayed
+    have priorFree := ih mEpoch priorOk
+    split at rest
+    · simp only [bind_ok_iff, pure, Except.pure, Except.ok.injEq] at rest
+      obtain ⟨added, addedOk, rfl⟩ := rest
+      exact priorFree.append (step_same_epoch_penaltyFree step (same.trans mEpoch.symm) addedOk)
+    · cases rest
+      simpa only [List.append_nil] using priorFree
+
 end
 
 end EthLib.Consensus.DirectSafety.Apriori.Internal
