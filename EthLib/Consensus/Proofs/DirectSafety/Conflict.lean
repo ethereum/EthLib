@@ -106,15 +106,13 @@ def EitherCall.state {g a b : ForkedBeaconState preset} {left : Run config check
   | .inl c => ⟨c.before.fork, c.cached⟩
   | .inr c => ⟨c.before.fork, c.cached⟩
 
-/-- The runs cast two votes by index `i` whose data the slashing rule matches.
+/-- The blocks of the runs include two votes at index `i` whose data the slashing rule matches.
 
 Both votes target `epoch` or later, and each may come from either run.
 
 No key is read, so one vote may be before PQ and the other after it.
 
-Then no slashing in protocol carries the pair: the index is attributable, not slashable.
-
-Past the registry at the split, an index can name a different validator on each run. -/
+These votes name the validator only when the signature checks are sound. -/
 def SlashableAtFrom {g a b : ForkedBeaconState preset} (left : Run config checks g a)
     (right : Run config checks g b) (epoch : Nat) (i : ValidatorIndex) : Prop :=
   ∃ d₁ d₂, ((i, d₁) ∈ left.votes ∨ (i, d₁) ∈ right.votes) ∧
@@ -150,7 +148,7 @@ theorem slashableLinks_of_surround {source₁ target₁ source₂ target₂ : Ch
   · rw [t₁, t₂]
     exact target
 
-/-- The common voters of two quorums whose links a slashing punishes are slashable.
+/-- The common voters of two quorums whose links the slashing rule matches are slashable.
 
 Both of the two votes of each common voter target an epoch from `low` on.
 
@@ -187,7 +185,9 @@ theorem view_overlap_slashableFrom {g a b : ForkedBeaconState preset}
 
 Both of the two votes of each common index target an epoch from `low` on.
 
-The votes are read by index, so they attribute the index and need not be slashable in protocol.
+The votes are read by index, so they need not be slashable in protocol.
+
+These votes name the validator only when the signature checks are sound.
 
 Past the registry at the split, an index can name a different validator on each run.
 
@@ -292,7 +292,7 @@ theorem view_conflicting_quorum_pair {g a b : ForkedBeaconState preset}
       one.target.epoch.toNat ≤ j.epoch.toNat ∧
       va.state.finalizedCheckpoint.epoch.toNat ≤ two.target.epoch.toNat ∧
       two.target.epoch.toNat ≤ j.epoch.toNat ∧
-      -- A slashing punishes a vote for one link with a vote for the other, in some order.
+      -- The slashing rule matches a vote for one link with a vote for the other, in some order.
       (SlashableLinks one.source one.target two.source two.target ∨
         SlashableLinks two.source two.target one.source one.target)) ∨
       -- Otherwise SHA-256 collides in the root of a header of the runs, or a root is zero.
@@ -424,7 +424,9 @@ Otherwise the hashes of the runs show evidence.
 
 Both of the two votes of each common index target the left finalized epoch or later.
 
-The votes are read by index, so they attribute the index and need not be slashable in protocol.
+The votes are read by index, so they need not be slashable in protocol.
+
+These votes name the validator only when the signature checks are sound.
 
 Past the registry at the split, an index can name a different validator on each run.
 
@@ -446,7 +448,7 @@ theorem view_conflicting_fields_quorum_indices {g a b : ForkedBeaconState preset
       one.target.epoch.toNat ≤ j.epoch.toNat ∧
       va.state.finalizedCheckpoint.epoch.toNat ≤ two.target.epoch.toNat ∧
       two.target.epoch.toNat ≤ j.epoch.toNat ∧
-      -- The common indices are slashable by votes from the finalized epoch on.
+      -- Each common index has two votes the slashing rule matches, from the finalized epoch on.
       ∀ i ∈ one.indices.toFinset ∩ two.indices.toFinset,
         SlashableAtFrom left right va.state.finalizedCheckpoint.epoch.toNat i) ∨
       -- Otherwise SHA-256 collides in the root of a header of the runs, or a root is zero.
