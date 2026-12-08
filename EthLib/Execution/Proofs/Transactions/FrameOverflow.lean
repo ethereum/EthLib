@@ -165,6 +165,10 @@ theorem processFrameTransaction_ne_balanceOverflow (hfork : .glamsterdam ≤ for
       have := Nat.mod_le split.priorityFee (2 ^ 256)
       rw [hs1, BitVec.toNat_ofNat, BitVec.toNat_ofNat]
       omega
+    -- The deletion of the marked accounts never fails.
+    rcases bind_eq_error h with h | ⟨_, -, h⟩
+    · obtain ⟨e', he', -⟩ := mapError_eq_error h
+      exact absurd he' (deleteMarkedAccounts_ne_error _ _ _)
     · cases h
   · cases h
 

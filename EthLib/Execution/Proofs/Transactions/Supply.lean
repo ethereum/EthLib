@@ -297,7 +297,7 @@ private theorem deleteAccounts_facts {state state' : State.TransactionState}
       | cons address rest ih =>
         rw [List.foldl_cons, ih]
         split <;> rfl
-  unfold deleteAccounts at h
+  unfold deleteAccounts deleteMarkedAccounts at h
   obtain ⟨mid, hm, h⟩ := bind_ok_iff.mp h
   cases h
   rw [Std.ExtTreeSet.foldlM_eq_foldlM_toList] at hm

@@ -925,6 +925,17 @@ private theorem foldlM_delete_rebuildEnd {block : BlockState} {l : List Address}
         exact valid.destroyAccount hplain
     exact foldlM_delete_rebuildEnd hblock (fun x hx => hsub (List.mem_cons_of_mem _ hx)) h vmid
 
+/-- Deleting accounts with no nonce or code in the block keeps what a transaction end needs. -/
+theorem deleteMarkedAccounts_rebuildEnd {block : BlockState} {state state' : TransactionState}
+    {marked : Std.ExtTreeSet Address} (valid : RebuildEnd fork block state)
+    (hblock : ∀ address ∈ marked, ¬HasNonceOrCode (TransactionState.ofBlock block) address)
+    (h : deleteMarkedAccounts fork state marked = .ok state') : RebuildEnd fork block state' := by
+  unfold deleteMarkedAccounts at h
+  rw [Std.ExtTreeSet.foldlM_eq_foldlM_toList] at h
+  exact foldlM_delete_rebuildEnd (l := marked.toList)
+    (fun address hmem => hblock address (Std.ExtTreeSet.mem_toList.mp hmem))
+    (List.Subset.refl _) h valid
+
 /-- Deleting the accounts of a transaction keeps what its end needs.
 
 Each account to delete must be one that the transaction created, as it is from Dencun.
@@ -945,7 +956,7 @@ theorem deleteAccounts_rebuildEnd {block : BlockState}
     --
     -- It also keeps every account with nonce 0 off delegations.
     RebuildEnd fork block state' := by
-  unfold deleteAccounts at h
+  unfold deleteAccounts deleteMarkedAccounts at h
   obtain ⟨deleted, hdeleted, h⟩ := bind_ok_iff.mp h
   simp only [pure, Except.pure, Except.ok.injEq] at h
   subst h
