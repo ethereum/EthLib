@@ -323,7 +323,9 @@ The continuation starts at the first slot of the epoch, at PQ, with no upgrade d
 
 Its first state has a slot after its latest block header.
 
-When `late` takes a slot of the previous epoch, its committees fit the shuffle and the largest size.
+When `late` takes a slot of the previous epoch, past genesis, its committees fit the shuffle.
+
+They also fit the largest size.
 
 Each slot of the epoch but the last few must have a slot of a proposal at least the delay after it.
 
@@ -367,15 +369,17 @@ theorem exists_epochContinuationPqLate
         slot.toNat + preset.MIN_ATTESTATION_INCLUSION_DELAY_PQ.toNat ≤ proposal.toNat ∧
         computeEpochAtSlot preset proposal = getCurrentEpoch s.state ∧
         proposal.toNat ≤ slot.toNat + gap)
-    -- When `late` takes a slot of the previous epoch, that epoch fits the shuffle in 64 bits.
+    -- When `late` takes a slot of the previous epoch, past genesis, it fits the shuffle in 64 bits.
     (previousShuffleRoom : (∃ slot : Slot, late slot ∧
-        computeEpochAtSlot preset slot = getPreviousEpoch s.state) →
+        computeEpochAtSlot preset slot = getPreviousEpoch s.state ∧
+        computeEpochAtSlot preset slot ≠ getCurrentEpoch s.state) →
       (getActiveValidatorIndices s.state (getPreviousEpoch s.state)).length *
         ((getCommitteeCountPerSlot config s.state (getPreviousEpoch s.state)).toNat *
           preset.SLOTS_PER_EPOCH.toNat) < 2 ^ 64)
-    -- Each committee of a late slot of the previous epoch has at most the largest size.
+    -- Each committee of a late slot of the previous epoch, past genesis, has at most that size.
     (previousCommitteeSizes : ∀ (slot : Slot) (index : CommitteeIndex) committee, late slot →
       computeEpochAtSlot preset slot = getPreviousEpoch s.state →
+      computeEpochAtSlot preset slot ≠ getCurrentEpoch s.state →
       index < getCommitteeCountPerSlot config s.state (getPreviousEpoch s.state) →
       getBeaconCommittee config s.state slot index = .ok committee →
         committee.size ≤ preset.MAX_VALIDATORS_PER_COMMITTEE.toNat)
@@ -448,17 +452,26 @@ theorem exists_epochContinuationPqLate
         · -- At the genesis epoch the previous epoch is the current one.
           rw [epoch.symm.trans current]
           exact conditions.shuffleRoom
-        · rw [previousEq] at epoch
-          rw [previousEq, countKept, activeKept]
-          exact previousShuffleRoom ⟨slot, lateSlot, epoch⟩)
+        · by_cases genesisCase : computeEpochAtSlot preset slot = getCurrentEpoch w
+          · -- At the genesis epoch the late slot is in the current epoch.
+            rw [epoch.symm.trans genesisCase]
+            exact conditions.shuffleRoom
+          · rw [previousEq] at epoch
+            rw [previousEq, countKept, activeKept]
+            exact previousShuffleRoom ⟨slot, lateSlot, epoch,
+              fun equal => genesisCase (equal.trans same.symm)⟩)
       (fun slot index committee includable epoch below read => by
         rcases includable.1 with current | ⟨-, lateSlot⟩
         · rw [epoch.symm.trans current] at below
           exact conditions.committeeSizes slot index committee current below read
-        · rw [previousEq] at epoch below
-          rw [countKept] at below
-          rw [committeesKept slot index epoch] at read
-          exact previousCommitteeSizes slot index committee lateSlot epoch below read)
+        · by_cases genesisCase : computeEpochAtSlot preset slot = getCurrentEpoch w
+          · rw [epoch.symm.trans genesisCase] at below
+            exact conditions.committeeSizes slot index committee genesisCase below read
+          · rw [previousEq] at epoch below
+            rw [countKept] at below
+            rw [committeesKept slot index epoch] at read
+            exact previousCommitteeSizes slot index committee lateSlot epoch
+              (fun equal => genesisCase (equal.trans same.symm)) below read)
   refine ⟨after, engine, signed, due, ok, recentStep, ?_, ?_⟩
   · have current := gathers.current
     rw [minAttestationInclusionDelay_of_pq_le pq] at current
@@ -806,7 +819,9 @@ Between the last two ends, the previous justified checkpoint stays too.
 
 The first epoch is past the first two, so that justification runs.
 
-The finalized checkpoint after the third end is then at least the epoch before the first one. -/
+The finalized checkpoint after the third end is then at least the epoch before the first one.
+
+It is the current justified checkpoint after the first end, or the one after the second end. -/
 theorem advanceSlotAcross_finalizesPreviousPq {fork : Fork} (pq : .pq ≤ fork)
     {z₂ n₂ z₃ n₃ z₄ n₄ : BeaconState preset fork} {honest₂ honest₃ honest₄ : Finset ValidatorIndex}
     (ok₂ : advanceSlotAcross config checks ⟨fork, z₂⟩ = .ok ⟨fork, n₂⟩)
@@ -838,7 +853,9 @@ theorem advanceSlotAcross_finalizesPreviousPq {fork : Fork} (pq : .pq ≤ fork)
     (quorum₄ : 2 * stake (fun index => balanceAt z₄ index.toNat)
         (getActiveValidatorIndices z₄ (getCurrentEpoch z₄)).toFinset ≤
       3 * stake (fun index => balanceAt z₄ index.toNat) honest₄) :
-    (getCurrentEpoch z₂).toNat ≤ n₄.finalizedCheckpoint.epoch.toNat + 1 := by
+    (getCurrentEpoch z₂).toNat ≤ n₄.finalizedCheckpoint.epoch.toNat + 1 ∧
+      (n₄.finalizedCheckpoint = n₂.currentJustifiedCheckpoint ∨
+        n₄.finalizedCheckpoint = n₃.currentJustifiedCheckpoint) := by
   -- Each end runs justification on a state with the epoch, stake and votes of the state before.
   have round : ∀ {z n : BeaconState preset fork} {honest : Finset ValidatorIndex},
       advanceSlotAcross config checks ⟨fork, z⟩ = .ok ⟨fork, n⟩ →
@@ -912,8 +929,9 @@ theorem advanceSlotAcross_finalizesPreviousPq {fork : Fork} (pq : .pq ≤ fork)
   -- The checkpoint finalized is the old previous one, or the old current one, from later.
   rcases finalizes₄ bit1 rule with finalized | finalized
   · rw [finalized, previousEq]
-    omega
+    exact ⟨by omega, .inl rfl⟩
   · rw [finalized, justified₄]
+    refine ⟨?_, .inr rfl⟩
     rcases justifiedEpoch₃ with equal | equal
     · rw [equal, previousNat₃, next₃]
       omega

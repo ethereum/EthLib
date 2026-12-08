@@ -181,11 +181,11 @@ theorem Run.mem_votes_of_append {first middle last : ForkedBeaconState preset}
 
 /-- Along a run from `x`, the epochs up to a horizon after that of `x` keep their activity.
 
-So an honest validator active at `x` in each such epoch is active at a later state in each.
+Take an honest validator active at `x` in each epoch from that of `x` to that of a later state.
 
-That holds from the epoch of `x` up to that of the later state.
+It is active at the later state in each of them.
 
-That epoch is at most the horizon after that of `x`.
+The epoch of the later state is at most the horizon after that of `x`.
 
 The seed lookahead must reach the horizon.
 
@@ -195,8 +195,7 @@ theorem active_of_runWith {x w : ForkedBeaconState preset} {honest : Finset Vali
     {horizon : Nat} (lookahead : horizon ≤ preset.MAX_SEED_LOOKAHEAD.toNat)
     (run : Run config checks x w) (within : PqUncrossed x.fork w.fork)
     (high : (getCurrentEpoch w.state).toNat ≤ (getCurrentEpoch x.state).toNat + horizon)
-    (active : ∀ i ∈ honest, ∀ epoch : Epoch,
-      epoch.toNat ≤ (getCurrentEpoch x.state).toNat + horizon →
+    (active : ∀ i ∈ honest, ∀ epoch : Epoch, epoch ≤ getCurrentEpoch w.state →
       (getCurrentEpoch x.state).toNat ≤ epoch.toNat →
         i ∈ getActiveValidatorIndices x.state epoch) :
     getCurrentEpoch w.state ≤ activityFixedEpoch x.state ∧
@@ -209,7 +208,7 @@ theorem active_of_runWith {x w : ForkedBeaconState preset} {honest : Finset Vali
   refine ⟨fixed, fun i member epoch low below => ?_⟩
   rw [(activeKept_of_chainSteps run.chainSteps within).getActiveValidatorIndices_eq
     (UInt64.le_trans below fixed)]
-  exact active i member epoch (by have := UInt64.le_iff_toNat_le.mp below; omega) low
+  exact active i member epoch below low
 
 /-- Along a run from `x`, the epochs up to two after that of `x` keep their activity.
 
@@ -229,7 +228,9 @@ theorem active_of_run {x w : ForkedBeaconState preset} {honest : Finset Validato
         i ∈ getActiveValidatorIndices x.state epoch) :
     getCurrentEpoch w.state ≤ activityFixedEpoch x.state ∧
       ∀ i ∈ honest, i ∈ getActiveValidatorIndices w.state (getCurrentEpoch w.state) := by
-  obtain ⟨fixed, each⟩ := active_of_runWith lookahead run within high active
+  obtain ⟨fixed, each⟩ := active_of_runWith lookahead run within high
+    fun i member epoch below low =>
+      active i member epoch (by have := UInt64.le_iff_toNat_le.mp below; omega) low
   exact ⟨fixed, fun i member => each i member _
     (UInt64.le_iff_toNat_le.mp (currentEpoch_le_of_chainSteps run.chainSteps)) (UInt64.le_refl _)⟩
 
