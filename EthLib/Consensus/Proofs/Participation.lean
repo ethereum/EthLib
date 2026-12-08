@@ -607,4 +607,125 @@ theorem minAttestationInclusionDelay_of_pq_le (pq : .pq ≤ fork) :
     minAttestationInclusionDelay preset fork = preset.MIN_ATTESTATION_INCLUSION_DELAY_PQ := by
   simp only [minAttestationInclusionDelay, pq, ↓reduceIte]
 
+/-- From PQ, the search back from a slot answers the start of a run of slots with a root.
+
+The slot must be before the slot of the state, and its bound must fit.
+
+The slots from the start up to the slot must read the root.
+
+The run must stop at its start: at slot 0, at the oldest root kept, or after another root. -/
+private theorem latestBlockSlotSearch_of_run {state : BeaconState preset fork}
+    {blockRoot : Root} {found : Slot} :
+    -- The slot is before the slot of the state, and its bound fits.
+    ∀ (count : Nat) (slot : Slot), slot.toNat = count → slot.toNat < state.slot.toNat →
+      slot.toNat + preset.SLOTS_PER_HISTORICAL_ROOT.toNat < 2 ^ 64 →
+      -- `found` is at most the slot.
+      found ≤ slot →
+      -- Every slot from `found` up to the slot reads the root.
+      (∀ middle : Slot, found ≤ middle → middle < slot →
+        getBlockRootAtSlot state middle = .ok blockRoot) →
+      -- The run stops at `found`: at slot 0, at the oldest root kept, or after another root.
+      (found = 0 ∨
+        found.toNat + preset.SLOTS_PER_HISTORICAL_ROOT.toNat ≤ state.slot.toNat ∨
+        ∃ previous, getBlockRootAtSlot state (found - 1) = .ok previous ∧
+          previous ≠ blockRoot) →
+      -- The search then answers `found`.
+      latestBlockSlotSearch state blockRoot slot = .ok found := by
+  intro count
+  induction count using Nat.strongRecOn with
+  | _ count ih =>
+    intro slot counted before fits atMost run stop
+    have atMostNat := UInt64.le_iff_toNat_le.mp atMost
+    rw [latestBlockSlotSearch]
+    split
+    · rename_i inside
+      -- The slot before keeps a root, since it is before the slot of the state and recent.
+      have previous : (slot - 1).toNat = slot.toNat - 1 :=
+        UInt64.toNat_sub_of_le _ _ (UInt64.le_iff_toNat_le.mpr (by simp; omega))
+      obtain ⟨root, rootOk⟩ := getBlockRootAtSlot_exists (state := state) (slot := slot - 1)
+        (by omega) (by omega) (by omega) (by omega)
+      simp only [rootOk, bind, Except.bind]
+      split
+      · -- The same root: the run cannot stop at the slot, so the search goes on below it.
+        rename_i same
+        have below : found.toNat ≠ slot.toNat := by
+          intro atStart
+          have : found = slot := UInt64.toNat_inj.mp atStart
+          rw [this] at stop
+          rcases stop with zero | old | ⟨other, otherOk, differs⟩
+          · have := congrArg UInt64.toNat zero
+            simp only [UInt64.toNat_zero] at this
+            omega
+          · omega
+          · rw [rootOk] at otherOk
+            cases otherOk
+            exact differs same
+        exact ih (slot.toNat - 1) (by omega) (slot - 1) previous (by omega) (by omega)
+          (UInt64.le_iff_toNat_le.mpr (by omega))
+          (fun middle low high => run middle low
+            (UInt64.lt_iff_toNat_lt.mpr (by have := UInt64.lt_iff_toNat_lt.mp high; omega)))
+          stop
+      · -- Another root: the run cannot pass the slot before, so the search stops at the slot.
+        rename_i other
+        simp only [pure, Except.pure, Except.ok.injEq]
+        apply UInt64.toNat_inj.mp
+        refine Classical.byContradiction fun moved => ?_
+        have read := run (slot - 1) (UInt64.le_iff_toNat_le.mpr (by omega))
+          (UInt64.lt_iff_toNat_lt.mpr (by omega))
+        rw [rootOk] at read
+        cases read
+        exact other rfl
+    · -- Out of range: the slot before keeps no root, so the search stops at the slot.
+      rename_i outside
+      simp only [pure, Except.pure, Except.ok.injEq]
+      apply UInt64.toNat_inj.mp
+      refine Classical.byContradiction fun moved => ?_
+      have previous : (slot - 1).toNat = slot.toNat - 1 :=
+        UInt64.toNat_sub_of_le _ _ (UInt64.le_iff_toNat_le.mpr (by simp; omega))
+      obtain ⟨-, -, within, -⟩ := getBlockRootAtSlot_ok_iff.mp
+        (run (slot - 1) (UInt64.le_iff_toNat_le.mpr (by omega))
+          (UInt64.lt_iff_toNat_lt.mpr (by omega)))
+      exact outside (by omega)
+
+/-- From PQ, the slot of the latest block at or before a slot, as the specification reads it.
+
+A parent slot at or before the slot answers.
+
+Otherwise the slot must read a root, and the answer starts the run of slots that read it.
+
+That run stops at slot 0, at the oldest root that the state keeps, or after another root. -/
+theorem getLatestBlockSlot_eq_ok_iff {state : BeaconState preset fork}
+    {slot parentSlot found : Slot} :
+    -- The function answers `found` exactly when one of two cases holds.
+    getLatestBlockSlot state slot parentSlot = .ok found ↔
+      -- A parent slot at or before the slot answers, and otherwise the slot reads a root.
+      if parentSlot ≤ slot then found = parentSlot
+      else ∃ blockRoot, getBlockRootAtSlot state slot = .ok blockRoot ∧
+        -- The answer is at most the slot.
+        found ≤ slot ∧
+        -- Every slot from the answer up to the slot reads that root.
+        (∀ middle : Slot, found ≤ middle → middle < slot →
+          getBlockRootAtSlot state middle = .ok blockRoot) ∧
+        -- The run stops at the answer: at slot 0, at the oldest root kept, or after another root.
+        (found = 0 ∨
+          found.toNat + preset.SLOTS_PER_HISTORICAL_ROOT.toNat ≤ state.slot.toNat ∨
+          ∃ previous, getBlockRootAtSlot state (found - 1) = .ok previous ∧
+            previous ≠ blockRoot) := by
+  unfold getLatestBlockSlot
+  split
+  · simp only [pure, Except.pure, Except.ok.injEq]
+    exact eq_comm
+  · cases read : getBlockRootAtSlot state slot with
+    | error fault => simp [bind, Except.bind]
+    | ok blockRoot =>
+      obtain ⟨before, fits, -, -⟩ := getBlockRootAtSlot_ok_iff.mp read
+      simp only [bind, Except.bind]
+      constructor
+      · -- The search answers the start of the run that reads the root.
+        exact fun searchOk => ⟨blockRoot, rfl, latestBlockSlotSearch_spec searchOk⟩
+      · -- The start of that run is what the search answers.
+        rintro ⟨other, same, atMost, run, stop⟩
+        cases same
+        exact latestBlockSlotSearch_of_run _ slot rfl before fits atMost run stop
+
 end EthLib.Consensus

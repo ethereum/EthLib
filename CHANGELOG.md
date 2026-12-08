@@ -9,6 +9,15 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean on the PQ branch, `getLatestBlockSlot_eq_ok_iff` (`Consensus/Proofs/Participation.lean`) states `get_latest_block_slot` on every input, as the specification reads it.
+  A parent slot at or before the slot of the vote answers.
+  Otherwise the slot of the vote must read a root, and the answer is the start of the run of slots that read that root.
+  The run stops at slot 0, at the oldest root that the state keeps, or after a slot with another root.
+  Earlier, [#7114](https://github.com/ethereum/EthLib/pull/7114) proved that an answer before the parent slot starts such a run, and that every answer is at most the slot of the vote.
+  The forward direction reuses its search lemma.
+  The new theorem adds the answer from the parent slot on, and the converse: any slot that starts such a run is the answer.
+  It breaks when the parent slot case answers the slot of the vote, which keeps every statement of #7114 true.
+  `coverage/characterizes.txt` claims it as the contract of `getLatestBlockSlot`.
 - In Lean on the PQ branch, `isValidVrfProof_eq_foldl` (new, `Cryptography/Proofs/Vrf.lean`) states the check of a VRF reveal as the loop of `is_valid_vrf_proof` of the [PQ beacon chain](https://github.com/ethereum/consensus-specs/blob/4aa9b2e5dcb4062f6314ec48a780c80ff5673287/specs/_features/pq/beacon-chain.md#new-is_valid_vrf_proof) ([#7171](https://github.com/ethereum/EthLib/pull/7171)).
   The loop hashes the leaf `H("VRF_LEAF" || proof_0 || LE_8(slot))`, with `H` the first 40 bytes of SHAKE256.
   At height `h` it hashes the entry `proof_(h+1)` on the left when bit `h` of the slot is 1, else on the right.
