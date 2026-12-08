@@ -439,7 +439,7 @@ theorem processEpoch_exists_ok_of_run [NeZero preset.EPOCHS_PER_SLASHINGS_VECTOR
           (lastEpoch + preset.MIN_SEED_LOOKAHEAD.toNat + 2) * preset.SLOTS_PER_EPOCH.toNat :=
         Nat.mul_le_mul_right _ (by omega)
       have loadRoom := conditions.loadRoom
-      exact processEpoch_total_of_electra conditions.valid electra early
+      exact processEpoch_total_of_electra conditions.valid electra
         conditions.positive
         conditions.configPositive conditions.roots conditions.bands fitted conditions.half
         conditions.lookahead conditions.members last room (by omega) (by omega)
@@ -461,6 +461,7 @@ theorem processEpoch_exists_ok_of_run [NeZero preset.EPOCHS_PER_SLASHINGS_VECTOR
           Nat.lt_of_le_of_lt (Nat.mul_le_mul_right _ (Nat.mul_le_mul (Nat.succ_le_succ loadLe)
             (Nat.succ_le_succ toNat_maxCommitteesPerSlot_le))) loadRoom.2.2⟩)
         (draws.keys altair) (draws.sync altair) draws.proposers draws.ptc
+        (fun pq => absurd pq (Nat.not_le_of_lt early))
     · -- Before Electra, the cap of the draw is the cap of every validator.
       have before : fork < .pectra := Nat.lt_of_not_le electra
       have drawCapped := shaped.le_drawCap_of_lt_electra before
