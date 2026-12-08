@@ -40,7 +40,7 @@ open EthLib.Execution.State
 
 Each claim runs on the writes, the block, the created accounts and the pending code of `base`.
 
-It also runs before any frame approves, since a claim before it only reads. -/
+It also runs before any frame approves, since a proof frame keeps the approval state. -/
 private theorem runFrames_leading_proof {fork : Fork} {blockEnv : BlockEnvironment fork}
     {env : FrameTxEnv} {gasPrice : Nat} {precompiles : Address → Option Address}
     {base : TransactionState} :
@@ -154,9 +154,11 @@ private theorem leading_proof_of_validateFrameTransaction {fork : Fork} {tx : Fr
 
 /-- Any `HASCLAIM` query that holds in an accepted frame transaction comes from a proved claim.
 
-The claim runs on the writes, the block, the created accounts and the pending code of the start.
+The claim runs on the writes of the start, with no transient storage, and on its block.
 
-It also runs before any frame approves or sets a payer. -/
+It keeps the created accounts and the pending code of the start, before any frame approves.
+
+The receipts and the reads of its run are left free: a proof frame cannot read them. -/
 theorem processFrameTransaction_hasClaim {fork : Fork} {blockEnv : BlockEnvironment fork}
     {validation : FrameValidation} {env : FrameTxEnv} {fees : FrameFees}
     {baseFee blobBaseFee : Nat} {state : TransactionState}
