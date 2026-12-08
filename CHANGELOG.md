@@ -33,6 +33,14 @@ Not yet released.
   From PQ an attestation carries no signature, and the proof of the block covers it.
   The forms before PQ, `applySignedBlock_of_processBlock` and `honestSlotAggregate_exists_ok`, keep their statements.
 
+- In Lean, the hash of a frame transaction of EIP-8141 binds the whole transaction (`Execution/Proofs/Transactions/FrameHashBinding.lean`).
+  `frameTransactionHash_binding` (new) shows that two frame transactions with one hash are equal, or that Keccak-256 collides at one of its calls.
+  These calls are the outer call, the signature hash, the witness hash and the digest of each proof.
+  Each collision is on two distinct inputs of that call, one from each transaction.
+  `FrameHashCollision` (new) names these collisions, and `not_frameHashCollision_self` (new) shows that no transaction collides with itself.
+  `typedBytes_injective` (new, `Execution/Proofs/Transactions/Envelope.lean`) shows that the type byte, then a payload, determines the payload.
+  No rule of validity is needed, since the witness hash binds the proofs that the signature hash elides.
+
 - In Lean, from Gloas, under the flagged guard, the margin of the weak subjectivity period reads the flagged loss budget in place of the losses of the events (for [#1451](https://github.com/ethereum/EthLib/issues/1451)).
   `source_safety_of_weakSubjectivityPeriod_gloasEnvelope_of_guard` and `source_safety_of_weakSubjectivityPeriod_gloasEnvelope_mainnet_of_guard` (new, `Consensus/Proofs/DirectSafety/WeakSubjectivity.lean`) put `lossBudgetWith true` in the excess, with `gloasEnvelopeExcess_mono_loss` (new); the consolidation charge stays read from the events.
 
@@ -2560,11 +2568,12 @@ Not yet released.
   Theorems whose run could reach PQ take a guard: `beforePq : y.fork < .pq`, an `early : _ < .pq` or a `PqUncrossed` argument.
   `Step.balanceEvents` (`DirectSafety/IntervalFunding.lean`) replays PQ steps too: a block step from Gloas takes the Gloas replay, and a slot step takes its epoch replay, then its upgrades.
   The `*balanceEvents_beforePq*` lemmas are removed; a successful replay no longer shows that a run ends before PQ.
-  Theorems that used them take `beforePq : y.fork < .pq`, or a premise `u.fork < .pq →` in their callback, and `BlockReplay` takes `_beforePq`.
+  Theorems that used them take `beforePq : y.fork < .pq`, or a premise `u.fork < .pq →` in their callback.
   `Step.balanceEvents_epoch_slot`, `FirstUpdate.events_prefix` and `slot_epoch_events_eq` no longer take `beforePq`.
   New: `crossesPq` with `pqUncrossed_of_not_crossesPq`, `depositExtras_cases` and `Run.Contains.fork_lt_pq`.
   `SupportedWith` gains a last conjunct `y.fork < .pq`, `DerivedProducerWith` assumes an end before PQ, `SlotStepReplay` takes `_beforePq`, and `ForkContinuationConditions` gains the field `beforePq`.
-  `FrameStep` gains the constructor `pqRegistrations`.
+  `FrameStep` gains the constructors `preregistrations`, `pqRegistrations` and `exitRequest`.
+  `BlockReplay` holds at PQ too: from PQ a block has no sync aggregate, and the preregistrations and voluntary exit requests of its parent payload record nothing (`reservedReplay_voluntaryExitRequests`, new).
   `lossCorrection_le_lossBudgetWith_of_guard` takes `beforePq : y.fork < .pq` after `room`, and the four `source_safety_of_weakSubjectivityPeriod_gloasEnvelope*` theorems take `beforePqA : a.fork < .pq` and `beforePqB : b.fork < .pq` after `gloas`.
   `Step.balanceEvents_credit_sources_any_fork`, `Step.balanceEvents_withdrawals_any_fork`, `Step.balanceEvents_withdrawals_parentEmpty`, `Step.balanceEvents_sites_any_fork`, `Step.balanceEvents_excess_cap` and `Step.consolidation_withdrawable` take `PqUncrossed x.fork y.fork` in place of `beforePq`, so they also hold for a step at PQ.
   `Step.balanceEvents_ok_any_fork`, `Run.balanceEvents_ok_any_fork`, `segment_events_cases_any_fork` and `run_cuts_le_any_fork` no longer take `beforePq`, as on master.
@@ -2572,6 +2581,20 @@ Not yet released.
   `slot_delayed_slashing_nondebit`, `slashing_step_count_le`, `floorSlash_step_bound`, `withdrawal_site_floor`, `FloorTrace.excess`, `FloorTrace.event_any_fork`, `FloorTrace.step_events`, `FloorTrace.step_general_of_route` and `FloorTrace.step` take `PqUncrossed` of the two ends of their step in place of `beforePq`.
   `Run.exit_withdrawable_delay` holds at every fork: it takes `delays : .pq ≤ last.fork → config.WithdrawalDelaysOrdered` in place of `early`.
   `Config.WithdrawalDelaysOrdered` (`Transition/UpgradePq.lean`) says that `UNREGISTERED_VALIDATOR_WITHDRAWABILITY_DELAY` is at least `MIN_VALIDATOR_WITHDRAWABILITY_DELAY`, and `Config.withdrawalDelaysOrdered_mainnet` and `Config.withdrawalDelaysOrdered_minimal` prove it for both configurations.
+  `Config.WithdrawalDelayPositive` says that `MIN_VALIDATOR_WITHDRAWABILITY_DELAY` is at least one epoch, so that from PQ a legacy deposit makes a validator that is not yet withdrawn at the next epoch; `Config.withdrawalDelayPositive_mainnet` and `Config.withdrawalDelayPositive_minimal` prove it.
+  The pending-deposit funding lemmas take it from PQ, and `BlockReplay` takes it in place of `0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat` (the same statement), so the replay has one withdrawal-delay assumption.
+  New at every fork: `applyPendingDeposit_known_registry` (a deposit to a key that a validator has keeps the registry, and adds its amount or changes nothing), `depositTargetStatus_applyPendingDeposit_of_ne_or_held` (a deposit keeps the status of a key that a validator already had, and of any key whose registry form differs from that of the deposit) and `depositTargetStatus_ok_of_applyPendingDeposit` (the status at a key succeeds before a deposit when it succeeds after it, with the same result or both tests negative).
+  `PassPendingDepositsFacts.statusOk` holds at every fork: it no longer takes `fork < .pq`.
+  New: `ActivationExitOrPassed` (every validator activates no later than it exits, or its exit has passed), with `Run.activationExitOrPassed` and `Run.exit_activated_or_passed` (a validator with an assigned exit has reached its activation epoch, or its exit has passed) at every fork, PQ included, where a validator can exit before it activates.
+  `Run.slashed_activated`, `Run.slashed_activation_assigned` and `newly_slashed_count_le` hold at every fork: they no longer take `beforePq`.
+  `unassignedPreStake` (`PreU`) counts every validator whose activation epoch is not assigned, exited ones included.
+  New: `unassignedPreActiveStake`, the former `PreU` (the validators that are neither active nor exited and have no assigned activation epoch), with `unassignedPreStake_eq_of_lt_pq` (along a run from genesis before PQ, with a current epoch before the sentinel, the two are equal) and `le_unassignedPreStake` (at every fork the former is at most `PreU`).
+  `windowAssignments_le_budget` no longer takes `finite`.
+  `preKeyCharge` charges nothing to a validator whose exit comes before its activation; such a validator is never active, and from PQ a legacy deposit or the upgrade makes one.
+  `UnassignedEligibleBalance`, `ScheduledEligibleBalance` and `ScheduledEligibleBalanceElectra` hold for the validators without an exit: each takes the premise `exitEpoch = FAR_FUTURE_EPOCH` after the validator lookup, and so do `run_eligible_balance`, `run_scheduled_reserve` and `run_unassigned_eligible_balance`.
+  New: `Run.windowAssignments_ordered_eq`, before PQ the window assignments that activate no later than they exit are all the window assignments.
+  The charge part of `CapStep.registry` takes `ActivationExitOrPassed` of the state before the registry updates.
+  `Run.unassigned_assignment_resources` and `Run.unassigned_assignment_resources_of_pending_law` count at `u` only the validators that activate no later than they exit, and so does `windowAssignments_le_budget`; `Run.windowAssignments_le_initial_add_new` takes a test `keep` on the validator at `u`.
   `EpochStage.Edge.exit_withdrawable_delay` and `deposit_prefix_facts` no longer take `early`.
   New: `applyPendingDeposit_known_others`, at every fork a deposit to a known key changes no balance at another index.
   `step_weight`, `step_base_split`, the `intervalGain_*` theorems and `joining_growth_from_admission` no longer take `delay`.
@@ -3157,10 +3180,10 @@ Not yet released.
 
 - In Lean, the PQ execution requests carry the validator and builder preregistrations of EIP-8205 and the voluntary exits, with request types `0x07`, `0x08` and `0x09`.
   `ExecutionRequests` has three new fields (`validatorPreregistrations`, `builderPreregistrations`, `voluntaryExits`), ten active SSZ fields from PQ, and the parser of the honest proposer and the gossip limits read them.
-  The parent payload checks their counts, runs the preregistrations before the deposits (as consensus-specs#5942 proposes), and the voluntary exits last (`processVoluntaryExitRequest`); the new module `Transition/Preregistrations.lean` holds the preregistration rules, `usePreregistration` and `processPreregistrationExpiry`.
+  The parent payload checks their counts, runs the preregistrations after the requests of builders, and the voluntary exits last (`processVoluntaryExitRequest`); the new module `Transition/Preregistrations.lean` holds the preregistration rules, `usePreregistration` and `processPreregistrationExpiry`.
   `processDepositRequest` first meets the preregistration of its key from PQ, and `processEpochAltair` ends with the expiry of preregistrations.
   `ExecutionRequests.toGloas` is replaced by `ExecutionRequests.toFork`, which converts requests to any fork from Gloas on; `parentRequestsRoot` loses its Gloas argument and, from PQ, checks a parent before the fork against its Heze form (new error `preForkParentPqRequests`, code 92).
-  `applyParentExecutionPayload_ok` and `processParentExecutionPayload_ok` expose the preregistration and voluntary exit steps (12 witnesses), `processParentExecutionPayload_counts`, `checkExecutionRequestsLimits_eq_accept` and `mem_requestTypes` add the PQ cases, `parentRequestsRoot_of_before` takes `fork < .pq` (the new `parentRequestsRoot_of_before_pq` covers PQ), and `processParentExecutionPayload_step_of` takes a voluntary exit handler.
+  `applyParentExecutionPayload_ok` and `processParentExecutionPayload_ok` expose the PQ registration, preregistration and voluntary exit steps, in that order after the builder exits (12 witnesses); `payloadInputs_parentSteps` takes the voluntary exits from the state with the PQ registrations and preregistrations written (new implicits `validatorRecords` and `builderRecords`), `processParentExecutionPayload_counts`, `checkExecutionRequestsLimits_eq_accept` and `mem_requestTypes` add the PQ cases, `parentRequestsRoot_of_before` takes `fork < .pq` (the new `parentRequestsRoot_of_before_pq` covers PQ), and `processParentExecutionPayload_step_of` takes a voluntary exit handler.
   `processDepositRequest_ok` now says the deposit is queued or, from PQ, the queue is unchanged, and its result may also write the validator preregistrations; `processDepositRequest_pendingDeposits_of_lt_pq` keeps the plain push before PQ, and `processDepositRequest_of_fusaka` matches on `usePreregistration`.
   `processEpoch_randaoCut`, `EpochTrace.through_effectiveBalances` and `processEpochAltair_eq_epochBeforePayments_bind` have the expiry stage (new constructor `EpochStage.preregistrationExpiry`, last of `tailStages`), `EpochBaseLaws` a `preregistrations` law, `ExecutionRequests.NoneFrom` and `VoterStep.of_plain` also cover voluntary exit requests, and `RegistryWrites` records the validator preregistrations.
   `Proofs/Transition/RequestKeys.lean` proves that, from PQ, a legacy request key matches no validator and any other key finds the validator whose leanXMSS key is its last 32 bytes, as the legacy-key early return of the rules requires; `parentRequestsRoot_toFork_pq` proves that the requests of a Heze parent, converted to PQ, meet the root of the parent bid.

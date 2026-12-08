@@ -1440,7 +1440,7 @@ private theorem parentConsolidationSites_prefix {fork : Fork} {gloas : .glamster
   obtain ⟨settled, settledOk, deposited, depositedOk, withdrawn, withdrawnOk, ⟨last, recorded⟩,
     replayed, rfl⟩ := ok
   have settledPrefix := (settle_sitePrefix electra settledOk).1
-  have deposits : SitePrefix settled deposited := depositRequests_sitePrefix electra depositedOk
+  have deposits := depositRequests_sitePrefix electra depositedOk
   have withdrawals : SitePrefix deposited withdrawn :=
     withdrawalRequests_sitePrefix electra withdrawnOk
   obtain ⟨u, same, kept⟩ := consolidationRequestsSites_prefix replayed site member
@@ -1475,19 +1475,16 @@ private theorem parentPayload_sites {fork : Fork} (electra : .pectra ≤ fork)
         exitChurnLimit config site = .ok called.call.rate ∧
         computeActivationExitEpoch preset (getCurrentEpoch site) = .ok called.call.first := by
   rcases processParentExecutionPayload_ok ok with ⟨empty, _, rfl⟩ |
-    ⟨full, settled, _, _, deposited, withdrawn, consolidated, builderDeposited, exited, _, _,
-      requested, bits, settledOk, preregisteredOk, depositedOk, withdrawnOk, consolidatedOk,
-      buildersOk, exitsOk, -, requestedOk, -, parentedEq⟩
+    ⟨full, settled, deposited, withdrawn, consolidated, builderDeposited, exited, _, _, _, _,
+      requested, bits, settledOk, depositedOk, withdrawnOk, consolidatedOk, buildersOk, exitsOk,
+      -, -, requestedOk, -, parentedEq⟩
   -- An empty parent runs no request.
   · refine ⟨[], ?_, [], [], .of_data rfl, .nil _ _, .nil _ _, .of_kept rfl, by simp,
       by simp [ConsolidationCallSites], by simp, by simp⟩
     simp only [parentConsolidationSites, ne_eq, empty, not_false_eq_true, ↓reduceIte, pure,
       Except.pure]
-  -- Before PQ there is no preregistration and no voluntary exit request.
+  -- Before PQ there is no voluntary exit request.
   have notPq : ¬ .pq ≤ fork := Nat.not_le_of_lt beforePq
-  simp only [processParentPreregistrations, notPq, ↓reduceDIte, pure, Except.pure,
-    Except.ok.injEq] at preregisteredOk
-  rw [← preregisteredOk] at depositedOk
   simp only [processParentVoluntaryExits, notPq, ↓reduceDIte, pure, Except.pure,
     Except.ok.injEq] at requestedOk
   subst requestedOk
@@ -2205,7 +2202,9 @@ theorem Step.consolidationSites_of_parent_request {fork : Fork} (gloas : .glamst
     -- The parent is full.
     (full : (signed.message.body.signedExecutionPayloadBid gloas).message.parentBlockHash =
       (s.latestExecutionPayloadBid gloas).blockHash)
-    -- The settlement, then the deposit and withdrawal requests, run from the block input.
+    -- The settlement, then the deposit and withdrawal requests run.
+    --
+    -- They run from the block input.
     (settledOk : settleParentPayment s gloas = .ok settled)
     (depositedOk : (signed.message.body.parentExecutionRequests gloas).deposits.data.toList.foldlM
       (processDepositRequest · (Nat.le_trans (by decide) gloas) ·) settled = .ok deposited)

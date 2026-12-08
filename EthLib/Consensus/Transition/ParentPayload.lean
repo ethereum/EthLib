@@ -23,29 +23,32 @@ A full parent applies its payload, in this order:
 
 * the payment of its builder is settled;
 * the requests of its payload run, at the slot of the new block;
-* from PQ the preregistrations run first and the voluntary exits last;
+* from PQ the preregistrations run after the requests of builders, and the voluntary exits last;
 * its slot is marked as having a payload, and its hash becomes the latest block hash.
 
 The block carries the requests of the parent payload, which must match the root in the parent bid.
 
 [EIP-7732] moves the payload out of the block.
 
-[EIP-8282] adds the requests of builders, and [EIP-8483] the PQ registrations from Heze.
+[EIP-8282] adds the requests of builders, and [EIP-8483] the PQ registrations at Heze.
+
+From PQ the PQ registrations no longer run, as [EIP-8530] removes them.
+
+They only take effect at the fork.
 
 The first block of Heze may build on a full parent of Gloas, whose bid commits to Gloas requests.
 
 Likewise the first block of PQ may build on a full parent of Heze.
 
-[EIP-8205] adds the preregistrations from PQ.
+[EIP-8205] adds the preregistrations from PQ, which run after the deposit requests.
 
-EthLib runs them before the deposits.
-
-So a deposit meets a preregistration of its key from the same payload.
+So a deposit never meets a preregistration of its key from its own payload.
 
 [EIP-7732]: https://eips.ethereum.org/EIPS/eip-7732#beacon-chain-changes
 [EIP-8282]: https://eips.ethereum.org/EIPS/eip-8282#consensus-layer-processing
 [EIP-8483]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8483.md#consensus-layer
 [EIP-8205]: https://github.com/ethereum/EIPs/blob/26eb9245919439fad389fc6802a34f9589aa1929/EIPS/eip-8205.md#consensus-layer
+[EIP-8530]: https://github.com/ethereum/EIPs/blob/94433ac718cc93de3a0cc1ce674c019ccd4d1d5f/EIPS/eip-8530.md#removed-features
 -/
 
 @[expose] public section
@@ -209,9 +212,7 @@ def processParentRequests (config : Config) (checks : SignatureChecks)
     (requests : ExecutionRequests preset fork) :
     Except TransitionError (BeaconState preset fork) := do
   have electra : .pectra ≤ fork := Nat.le_trans (by decide) gloas
-  -- From PQ the preregistrations run first, so that a deposit of the same payload meets them.
-  let state ← processParentPreregistrations state requests
-  -- The deposit requests run next, then the withdrawal and consolidation requests.
+  -- The deposit requests run first, then the withdrawal and consolidation requests.
   --
   -- They run at the slot of the new block, not that of the parent.
   let state ← requests.deposits.data.foldlM (processDepositRequest · electra ·) state
@@ -225,6 +226,8 @@ def processParentRequests (config : Config) (checks : SignatureChecks)
     (requests.builderExits gloas).data.foldlM (processBuilderExitRequest config · gloas ·) state
   -- At Heze the PQ registrations follow.
   let state ← processParentPqRegistrations state requests
+  -- From PQ the preregistrations follow, after the deposits, as EIP-8205 specifies.
+  let state ← processParentPreregistrations state requests
   -- From PQ the voluntary exit requests run last.
   processParentVoluntaryExits config state requests
 

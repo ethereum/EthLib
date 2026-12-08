@@ -633,9 +633,16 @@ inductive FrameStep (config : Config) (checks : SignatureChecks) :
       (gloas : .glamsterdam ≤ fork)
       (ok : processBuilderExitRequest config s gloas request = .ok t) :
       FrameStep config checks ⟨fork, s⟩ ⟨fork, t⟩
+  | preregistrations {fork : Fork} {s t : BeaconState preset fork}
+      {requests : ExecutionRequests preset fork}
+      (ok : processParentPreregistrations s requests = .ok t) :
+      FrameStep config checks ⟨fork, s⟩ ⟨fork, t⟩
   | pqRegistrations {fork : Fork} {s t : BeaconState preset fork}
       {requests : ExecutionRequests preset fork}
       (ok : processParentPqRegistrations s requests = .ok t) :
+      FrameStep config checks ⟨fork, s⟩ ⟨fork, t⟩
+  | exitRequest {fork : Fork} {s t : BeaconState preset fork} {request : VoluntaryExitRequest}
+      (pq : .pq ≤ fork) (ok : processVoluntaryExitRequest config s pq request = .ok t) :
       FrameStep config checks ⟨fork, s⟩ ⟨fork, t⟩
   | payloadRecord {fork : Fork} {s : BeaconState preset fork} (gloas : .glamsterdam ≤ fork)
       {bits : Vector Bool preset.SLOTS_PER_HISTORICAL_ROOT.toNat}

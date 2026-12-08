@@ -1522,16 +1522,13 @@ private theorem parent_queueAppend {fork : Fork} {s t : BeaconState preset fork}
     (ok : processParentExecutionPayload config checks s gloas body = .ok t) :
     QueueAppend s t := by
   rcases processParentExecutionPayload_ok ok with ⟨-, -, rfl⟩ |
-    ⟨-, settled, validatorRecords, builderRecords, deposited, withdrawn, consolidated,
-      builderDeposited, exited, validatorRegistrations, builderRegistrations, requested, bits,
-      settledOk, -, depositsOk, withdrawalsOk, consolidationsOk, buildersOk, exitsOk, -,
+    ⟨-, settled, deposited, withdrawn, consolidated, builderDeposited, exited,
+      validatorRegistrations, builderRegistrations, validatorRecords, builderRecords, requested,
+      bits, settledOk, depositsOk, withdrawalsOk, consolidationsOk, buildersOk, exitsOk, -, -,
       requestedOk, -, rfl⟩
   · exact .of_same (PartialsSame.refl _)
   have settledEq := settleParentPayment_eq settledOk
-  -- The preregistrations change only their records.
-  have settledSame : PartialsSame s { settled with
-      validatorPreregistrations := validatorRecords
-      builderPreregistrations := builderRecords } := fun _ => by rw [settledEq]
+  have settledSame : PartialsSame s settled := fun _ => by rw [settledEq]
   have settledSlot : settled.slot = s.slot := by rw [settledEq]
   have deposits := PartialsSame.foldlM (fun _ _ _ called =>
     .of_frame fun e => depositRequest_departureQueues e called) depositsOk
@@ -1550,11 +1547,15 @@ private theorem parent_queueAppend {fork : Fork} {s t : BeaconState preset fork}
     PartialsSame.foldlM (fun _ _ _ called => by
       obtain ⟨_, _, rfl⟩ := processBuilderExitRequest_builders called
       exact PartialsSame.refl _) exitsOk
+  -- The PQ registrations and preregistrations change only their records.
+  --
   -- From PQ a voluntary exit request starts an exit, which keeps the queue.
   have voluntary : PartialsSame exited requested :=
     PartialsSame.trans (fun _ => rfl) <| processParentVoluntaryExits_rel (state := { exited with
       validatorPqRegistrations := validatorRegistrations
-      builderPqRegistrations := builderRegistrations }) PartialsSame PartialsSame.refl
+      builderPqRegistrations := builderRegistrations
+      validatorPreregistrations := validatorRecords
+      builderPreregistrations := builderRecords }) PartialsSame PartialsSame.refl
       (fun one two => one.trans two) (fun called => by
         rcases voluntaryExitRequest_cases called with rfl | ⟨_, _, _, exitOk⟩
         · exact PartialsSame.refl _

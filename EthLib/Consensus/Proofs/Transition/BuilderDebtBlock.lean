@@ -97,8 +97,8 @@ private theorem builders_size_processParentExecutionPayload {gloas : .glamsterda
     (state.builders gloas).data.size ≤ (after.builders gloas).data.size := by
   rcases processParentExecutionPayload_ok computed with ⟨-, -, rfl⟩ |
     ⟨-, _, _, _, _, _, _, _, _, _, _, _, _,
-      settledOk, -, depositsOk, withdrawalsOk, consolidationsOk, buildersOk,
-      exitsOk, -, requestedOk, -, rfl⟩
+      settledOk, depositsOk, withdrawalsOk, consolidationsOk, buildersOk,
+      exitsOk, -, -, requestedOk, -, rfl⟩
   · exact Nat.le_refl _
   have paid := settleParentPayment_builders settledOk
   -- The requests of validators keep the builder fields.

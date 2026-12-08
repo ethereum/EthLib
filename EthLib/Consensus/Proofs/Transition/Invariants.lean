@@ -1947,9 +1947,11 @@ theorem processParentExecutionPayload_step_of
     --
     -- The other steps of the payload are such steps.
     --
-    -- They pay the builder, record the preregistrations and queue the deposits.
+    -- They pay the builder and queue the deposits.
     --
-    -- They serve the builders, record the PQ registrations and record the payload.
+    -- They serve the builders and record the PQ registrations and preregistrations.
+    --
+    -- They also record the payload.
     (keep : ∀ {state after}, BlockFrame state after → after.validators = state.validators →
       step state after)
     (withdrawal : ∀ {state after} {electra : .pectra ≤ fork} {request : WithdrawalRequest},
@@ -1962,16 +1964,12 @@ theorem processParentExecutionPayload_step_of
     (computed : processParentExecutionPayload config checks state gloas body = .ok after) :
     step state after := by
   rcases processParentExecutionPayload_ok computed with ⟨-, -, rfl⟩ |
-    ⟨-, settled, validatorRecords, builderRecords, _, _, _, _, exited, validatorRegistrations,
-      builderRegistrations, _, _, settledOk, -, depositsOk, withdrawalsOk, consolidationsOk,
-      buildersOk,
-      exitsOk, registeredOk, requestedOk, -, rfl⟩
+    ⟨-, settled, _, _, _, _, exited, validatorRegistrations, builderRegistrations,
+      validatorRecords, builderRecords, _, _, settledOk, depositsOk, withdrawalsOk,
+      consolidationsOk, buildersOk, exitsOk, registeredOk, -, requestedOk, -, rfl⟩
   · exact refl _
   · exact trans (keep (frame_settleParentPayment settledOk)
         (by rw [settleParentPayment_eq settledOk])) <|
-      trans (keep (state := settled) (after := { settled with
-        validatorPreregistrations := validatorRecords
-        builderPreregistrations := builderRecords }) (BlockFrame.of_validators ⟨rfl, rfl⟩) rfl) <|
       trans (foldlM_ok_rel step refl trans (fun _ _ _ ok => keep
         (frame_processDepositRequest ok) (processDepositRequest_ok ok).2.1) depositsOk) <|
       trans (foldlM_ok_rel step refl trans (fun _ _ _ ok => withdrawal ok) withdrawalsOk) <|
@@ -1989,6 +1987,12 @@ theorem processParentExecutionPayload_step_of
         (BlockFrame.of_validators ⟨rfl, rfl⟩ (pqRegistrations := fun _ =>
           processParentPqRegistrations_distinct registeredOk))
         rfl) <|
+      -- From PQ the preregistrations write only their records.
+      trans (keep (after := { exited with
+        validatorPqRegistrations := validatorRegistrations
+        builderPqRegistrations := builderRegistrations
+        validatorPreregistrations := validatorRecords
+        builderPreregistrations := builderRecords }) (BlockFrame.of_validators ⟨rfl, rfl⟩) rfl) <|
       trans (processParentVoluntaryExits_rel step refl trans voluntaryExit requestedOk)
         (keep (BlockFrame.of_validators ⟨rfl, rfl⟩) rfl)
 

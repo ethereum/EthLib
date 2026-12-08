@@ -645,7 +645,7 @@ theorem created_first_state (h : Setting config checks g split fin pulled anc co
   obtain ⟨vn, foundN⟩ : ∃ vn, ns.validators.data[v.toNat]? = some vn :=
     ⟨_, Array.getElem?_eq_getElem presentN⟩
   -- a step that appends the key leaves it unassigned, so it is funded and unslashed there
-  obtain ⟨far, -⟩ := Step.new_validators_unassigned step h.early v.toNat vn
+  obtain ⟨far, noExit⟩ := Step.new_validators_unassigned step h.early v.toNat vn
     (Nat.le_of_not_lt sizeM) foundN
   have finite : getCurrentEpoch ns < FAR_FUTURE_EPOCH :=
     UInt64.lt_iff_toNat_lt.mpr (by
@@ -653,7 +653,7 @@ theorem created_first_state (h : Setting config checks g split fin pulled anc co
       omega)
   obtain ⟨unassigned, -⟩ := EthLib.Consensus.Internal.run_eligible_balance
     (toFin.append (pre0.snoc step)) h.genesis h.caps h.aligned (Internal.Setting.beforePq h) finite
-  obtain ⟨⟨b, foundB, le⟩, -, clean⟩ := unassigned v.toNat vn foundN far
+  obtain ⟨⟨b, foundB, le⟩, -, clean⟩ := unassigned v.toNat vn foundN noExit far
   -- the key is absent at each state of the path before the first state
   have before : ∀ p ∈ (pre0.snoc step).balancePath, p = ⟨fork, ns⟩ ∨ effectiveAt p v.toNat = 0 := by
     intro p member

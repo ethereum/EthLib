@@ -487,19 +487,19 @@ private theorem rise_parentPayload {s t : BeaconState preset fork}
     Rise (((body.parentExecutionRequests gloas).deposits.data.toList.map
       (·.amount.toNat)).sum) s t := by
   rcases processParentExecutionPayload_ok ok with ⟨-, -, rfl⟩ |
-    ⟨-, settled, validatorRecords, builderRecords, _, _, _, _, exited, validatorRegistrations,
-      builderRegistrations, _, _, settledOk, -, depositsOk, withdrawalsOk, consolidationsOk,
-      buildersOk, exitsOk, -, requestedOk, -, rfl⟩
+    ⟨-, settled, _, _, _, _, exited, validatorRegistrations, builderRegistrations,
+      validatorRecords, builderRecords, _, _, settledOk, depositsOk, withdrawalsOk,
+      consolidationsOk, buildersOk, exitsOk, -, -, requestedOk, -, rfl⟩
   · exact (Rise.refl _).mono (Nat.zero_le _)
-  have settle : Fixed s { settled with
-      validatorPreregistrations := validatorRecords
-      builderPreregistrations := builderRecords } := by
+  have settle : Fixed s settled := by
     rw [settleParentPayment_eq settledOk]
     exact ⟨rfl, rfl, rfl, rfl, rfl⟩
-  -- From PQ the voluntary exits of validators follow the PQ registrations.
+  -- From PQ the voluntary exits of validators follow the PQ registrations and preregistrations.
   have voluntary : Fixed exited _ := (show Fixed exited { exited with
       validatorPqRegistrations := validatorRegistrations
-      builderPqRegistrations := builderRegistrations } from ⟨rfl, rfl, rfl, rfl, rfl⟩).trans
+      builderPqRegistrations := builderRegistrations
+      validatorPreregistrations := validatorRecords
+      builderPreregistrations := builderRecords } from ⟨rfl, rfl, rfl, rfl, rfl⟩).trans
     (processParentVoluntaryExits_rel Fixed Fixed.refl (fun one two => one.trans two)
       fixed_voluntaryExitRequest requestedOk)
   have deposits := Rise.foldlM (amount := fun request : DepositRequest => request.amount.toNat)
@@ -793,19 +793,19 @@ private theorem flags_parentPayload {s t : BeaconState preset fork}
     (ok : processParentExecutionPayload config checks s gloas body = .ok t) :
     ParticipationKept s t := by
   rcases processParentExecutionPayload_ok ok with ⟨-, -, rfl⟩ |
-    ⟨-, settled, validatorRecords, builderRecords, _, _, _, _, exited, validatorRegistrations,
-      builderRegistrations, _, _, settledOk, -, depositsOk, withdrawalsOk, consolidationsOk,
-      buildersOk, exitsOk, -, requestedOk, -, rfl⟩
+    ⟨-, settled, _, _, _, _, exited, validatorRegistrations, builderRegistrations,
+      validatorRecords, builderRecords, _, _, settledOk, depositsOk, withdrawalsOk,
+      consolidationsOk, buildersOk, exitsOk, -, -, requestedOk, -, rfl⟩
   · exact ParticipationKept.refl _
-  have settle : ParticipationKept s { settled with
-      validatorPreregistrations := validatorRecords
-      builderPreregistrations := builderRecords } := by
+  have settle : ParticipationKept s settled := by
     rw [settleParentPayment_eq settledOk]
     exact ⟨rfl, rfl⟩
-  -- From PQ the voluntary exits of validators follow the PQ registrations.
+  -- From PQ the voluntary exits of validators follow the PQ registrations and preregistrations.
   have voluntary : Fixed exited _ := (show Fixed exited { exited with
       validatorPqRegistrations := validatorRegistrations
-      builderPqRegistrations := builderRegistrations } from ⟨rfl, rfl, rfl, rfl, rfl⟩).trans
+      builderPqRegistrations := builderRegistrations
+      validatorPreregistrations := validatorRecords
+      builderPreregistrations := builderRecords } from ⟨rfl, rfl, rfl, rfl, rfl⟩).trans
     (processParentVoluntaryExits_rel Fixed Fixed.refl (fun one two => one.trans two)
       fixed_voluntaryExitRequest requestedOk)
   exact settle.trans <|

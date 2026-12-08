@@ -958,6 +958,30 @@ private theorem stage_builderRequests {guard : Ownership → Prop} {x : ForkedBe
       (BlockFrame.foldlM (fun _ _ _ one => frame_processBuilderExitRequest one) exitsOk)),
     kept.1⟩
 
+/-- The voluntary exit requests of a parent payload record nothing.
+
+Before PQ there are none. -/
+private theorem stage_parentVoluntaryExits {guard : Ownership → Prop}
+    {x : ForkedBeaconState preset} {high : Nat} {rounding : Nat → Nat} {fork : Fork}
+    {electra : .pectra ≤ fork} {s t : BeaconState preset fork}
+    {requests : ExecutionRequests preset fork}
+    (ok : processParentVoluntaryExits config s requests = .ok t) :
+    Stage (config := config) (checks := checks) guard x high rounding electra s t [] [] ∧
+      RegistryLifecycle s t := by
+  have life := processParentVoluntaryExits_rel RegistryLifecycle RegistryLifecycle.refl
+    (fun one two => one.trans two) registryLifecycle_processVoluntaryExitRequest ok
+  refine ⟨?_, life⟩
+  unfold processParentVoluntaryExits at ok
+  split at ok
+  · rename_i pq
+    rw [← Array.foldlM_toList] at ok
+    exact ⟨(reservedReplay_voluntaryExitRequests x high rounding electra pq _ ok).guarded guard,
+      runFacts_of_frame
+        (BlockFrame.foldlM (fun _ _ _ one => frame_processVoluntaryExitRequest one) ok) life⟩
+  · simp only [pure, Except.pure, Except.ok.injEq] at ok
+    subst ok
+    exact Stage.kept .nil ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩ (BlockFrame.refl _)
+
 /-- A carried stage runs its action and keeps the events. -/
 private theorem carryBalance_ok {fork : Fork}
     {action : BeaconState preset fork → Except TransitionError (BeaconState preset fork)}
@@ -981,8 +1005,6 @@ private theorem gloasWithdrawalLimits_credit {fork : Fork} {gloas : .glamsterdam
 /-- From Gloas, the replay of a block is one operation under the block's assignment bound. -/
 private theorem blockReplay_gloas (x : ForkedBeaconState preset) (high : Nat)
     (rounding : Nat → Nat) {fork : Fork} (electra : .pectra ≤ fork) (gloas : .glamsterdam ≤ fork)
-    -- The step ends before PQ.
-    (beforePq : fork < .pq)
     (delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
     (compounding : preset.MIN_ACTIVATION_BALANCE ≤ preset.MAX_EFFECTIVE_BALANCE_ELECTRA)
     {s t : BeaconState preset fork} (engine : ExecutionEngine preset fork)
@@ -1008,7 +1030,7 @@ private theorem blockReplay_gloas (x : ForkedBeaconState preset) (high : Nat)
   obtain ⟨⟨attested, attEvents⟩, attestedRec, replay⟩ := bind_ok_iff.mp replay
   obtain ⟨⟨exited, exitEvents⟩, exitRec, replay⟩ := bind_ok_iff.mp replay
   obtain ⟨⟨changed, changeEvents⟩, changeRec, replay⟩ := bind_ok_iff.mp replay
-  obtain ⟨⟨attended, attendEvents⟩, payloadRec, syncRec⟩ := bind_ok_iff.mp replay
+  obtain ⟨⟨attended, attendEvents⟩, payloadRec, tailRec⟩ := bind_ok_iff.mp replay
   obtain ⟨headerOk, rfl⟩ := carryBalance_ok headerRec
   obtain ⟨wCredit, wDebit, wLimits, executionOk, execEq⟩ := recordBalance_single executionRec
   obtain rfl := gloasWithdrawalLimits_credit wLimits
@@ -1016,13 +1038,34 @@ private theorem blockReplay_gloas (x : ForkedBeaconState preset) (high : Nat)
   obtain ⟨exitedOk, rfl⟩ := carryBalance_ok exitRec
   obtain ⟨changedOk, rfl⟩ := carryBalance_ok changeRec
   obtain ⟨payloadOk, rfl⟩ := carryBalance_ok payloadRec
-  simp only [beforePq, ↓reduceDIte] at syncRec
-  obtain ⟨syncCredit, syncDebit, _, syncOk, syncEq⟩ := recordBalance_single syncRec
   -- The payload attestations keep the state.
   obtain rfl : changed = attended :=
     foldlM_ok_rel (fun a b : BeaconState preset fork => a = b) (fun _ => rfl)
       (fun one two => one.trans two) (fun _ _ _ one => (processPayloadAttestation_eq one).symm)
       (by simpa only [← Array.foldlM_toList] using payloadOk)
+  -- The guard is the block's assignment bound; it holds of every ownership with lower originals.
+  let G := BlockAssigned rounding s t
+  have lower : ∀ o o' : Ownership, G o → (∀ i, o'.original i ≤ o.original i) → G o' :=
+    fun _ _ held below => blockAssigned_lower held below
+  -- Before PQ the sync aggregate ends the block; from PQ the state carries over.
+  obtain ⟨tail, syncEq, syncLife, syncStage⟩ : ∃ tail : List (BalanceEvent preset),
+      events = attEvents ++ tail ∧ RegistryLifecycle changed t ∧
+      (EventsBounded events → Stage (config := config) (checks := checks) G x high rounding
+        electra changed t tail []) := by
+    split at tailRec
+    · obtain ⟨syncCredit, syncDebit, _, syncOk, syncEq⟩ := recordBalance_single tailRec
+      have syncLife : RegistryLifecycle changed t := by
+        obtain ⟨_, rfl⟩ := processSyncAggregate_eq syncOk
+        exact .of_data rfl
+      refine ⟨_, syncEq, syncLife, fun bounded => ?_⟩
+      have syncBound := (bounded ⟨.sync, ⟨fork, changed⟩, ⟨fork, t⟩, syncCredit, syncDebit⟩
+        (by simp [syncEq])).1
+      exact ⟨(operationReplay_sync electra syncOk syncBound).guarded G,
+        runFacts_of_frame (x := x) (frame_processSyncAggregate syncOk) syncLife⟩
+    · simp only [pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at tailRec
+      obtain ⟨rfl, rfl⟩ := tailRec
+      exact ⟨[], by simp, .refl _, fun _ =>
+        Stage.kept .nil ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩ (BlockFrame.refl _)⟩
   -- The plain folds of the recorded operations.
   have proposedOk := recordFold_plain _ _ _ _ _ proposedRec
   have slashedOk := recordFold_plain _ _ _ _ _ slashedRec
@@ -1030,10 +1073,6 @@ private theorem blockReplay_gloas (x : ForkedBeaconState preset) (high : Nat)
   have exitsList : signed.message.body.exits.toList.foldlM
       (processVoluntaryExit config checks) attested = .ok exited := by
     simpa only [Array.foldlM_toList] using exitedOk
-  -- The guard is the block's assignment bound; it holds of every ownership with lower originals.
-  let G := BlockAssigned rounding s t
-  have lower : ∀ o o' : Ownership, G o → (∀ i, o'.original i ≤ o.original i) → G o' :=
-    fun _ _ held below => blockAssigned_lower held below
   let wide := (Step.block (checks := checks) engine signed due ok).consolidationSites
   -- The vote runs only before Heze; from Heze the state carries over.
   have eth1Stage : execEvents = votedEvents ∧ RegistryLifecycle revealed voted ∧
@@ -1048,9 +1087,6 @@ private theorem blockReplay_gloas (x : ForkedBeaconState preset) (high : Nat)
       obtain ⟨rfl, rfl⟩ := eth1Rec
       exact ⟨rfl, .refl _, Stage.kept .nil ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩ (.refl _)⟩
   obtain ⟨rfl, eth1Life, eth1Stage⟩ := eth1Stage
-  have syncLife : RegistryLifecycle changed t := by
-    obtain ⟨_, rfl⟩ := processSyncAggregate_eq syncOk
-    exact .of_data rfl
   have blsLife : RegistryLifecycle exited changed := by
     have folded := changedOk
     rw [processBlsToExecutionChanges, ← Array.foldlM_toList] at folded
@@ -1076,6 +1112,7 @@ private theorem blockReplay_gloas (x : ForkedBeaconState preset) (high : Nat)
     gloasBlockBalanceReplay_bounded (config := config) (checks := checks) gloas engine
       signed.message matched whole
   have sizeX := life.size_le
+  have syncStage := syncStage bounded
   -- The recorded folds of the operations, from the last one back.
   rw [syncEq] at bounded
   obtain ⟨addedA, attEq, replayA, epochA, factsA⟩ :=
@@ -1120,31 +1157,25 @@ private theorem blockReplay_gloas (x : ForkedBeaconState preset) (high : Nat)
           (fun _ member => by cases member)
       · exact absurd full empty
     rename_i full
-    obtain ⟨empty, -, -⟩ | ⟨fullEq, settled, validatorRecords, builderRecords, deposited,
-      withdrawn, consolidated, builderDeposited, builderExited, validatorRegistrations,
-      builderRegistrations, requested, bits, settledOk, preOk, depositsOk, withdrawalsOk,
-      consolidationsOk, buildersOk, builderExitsOk, pqOk, exitsOk, bitsOk, rfl⟩ :=
+    obtain ⟨empty, -, -⟩ | ⟨fullEq, settled, deposited, withdrawn, consolidated, builderDeposited,
+      builderExited, validatorRegistrations, builderRegistrations, validatorRecords,
+      builderRecords, requested, bits, settledOk, depositsOk, withdrawalsOk, consolidationsOk,
+      buildersOk, builderExitsOk, pqOk, preOk, exitsOk, bitsOk, rfl⟩ :=
       processParentExecutionPayload_ok paidRun
     · exact absurd empty full
     have inputs := payloadInputs_parentSteps settledOk depositsOk withdrawalsOk consolidationsOk
       buildersOk builderExitsOk exitsOk (bits := bits) (hash := 0)
-    -- Before PQ the preregistrations and the voluntary exit requests change nothing.
-    have preEq := Except.ok.inj
-      (preOk.symm.trans (processParentPreregistrations_of_lt_pq beforePq _))
-    rw [preEq] at depositsOk
-    have requestedEq := Except.ok.inj
-      ((processParentVoluntaryExits_of_lt_pq (config := config) beforePq _).symm.trans exitsOk)
     obtain ⟨carried, carriedOk, rest⟩ := bind_ok_iff.mp paidOk
     obtain ⟨⟨recState, recEvents⟩, recordedOk, last⟩ := bind_ok_iff.mp rest
-    simp only [carryBalance, settledOk, processParentPreregistrations_of_lt_pq beforePq,
-      depositsOk, withdrawalsOk, bind, Except.bind, pure, Except.pure, Except.ok.injEq] at carriedOk
+    simp only [carryBalance, settledOk, depositsOk, withdrawalsOk, bind, Except.bind, pure,
+      Except.pure, Except.ok.injEq] at carriedOk
     subst carriedOk
     have consPlain := recordFold_plain _ _ _ _ _ recordedOk
     rw [consolidationsOk, Except.ok.injEq] at consPlain
     subst consPlain
-    simp only [carryBalance, buildersOk, builderExitsOk, pqOk, requestedEq,
-      processParentVoluntaryExits_of_lt_pq beforePq, liftAccessor, bitsOk, Except.mapError,
-      bind, Except.bind, pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at last
+    simp only [carryBalance, buildersOk, builderExitsOk, pqOk, preOk, exitsOk, liftAccessor, bitsOk,
+      Except.mapError, bind, Except.bind, pure, Except.pure, Except.ok.injEq,
+      Prod.mk.injEq] at last
     obtain ⟨rfl, rfl⟩ := last
     -- The settlement keeps every field but the queues of builder payments and withdrawals.
     have settledSame := settleParentPayment_eq settledOk
@@ -1160,10 +1191,17 @@ private theorem blockReplay_gloas (x : ForkedBeaconState preset) (high : Nat)
           effectiveKept_depositRequest one⟩) depositsOk)
         (keptFold (fun _ _ _ one => ⟨registryLifecycle_processWithdrawalRequest one,
           effectiveKept_withdrawalRequest one⟩) withdrawalsOk)
+    -- The voluntary exit requests run only from PQ, and record nothing.
+    obtain ⟨exitRequestStage, exitRequestLife⟩ := stage_parentVoluntaryExits (guard := G) (x := x)
+      (high := high) (rounding := rounding) (electra := electra) exitsOk
     -- The lifecycle from the end of the consolidation requests to the block output.
     have parentTail : RegistryLifecycle consolidated t :=
       (RegistryLifecycle.of_data (congrArg (·.data) builderSame)).trans <|
-        (RegistryLifecycle.of_data (by cases requestedEq; rfl)).trans tailLife
+        (RegistryLifecycle.of_data rfl).trans <| exitRequestLife.trans <|
+        (show RegistryLifecycle requested { requested with
+          executionPayloadAvailability := fun _ => ⟨bits⟩
+          latestBlockHash := fun _ => (s.latestExecutionPayloadBid gloas).blockHash } from
+          .of_data rfl).trans tailLife
     -- The consolidation requests, each under the block's bound, at the block's sites.
     obtain ⟨addedC, consEq, replayC, epochC, factsC⟩ :=
       GuardedReplay.recordFold (config := config) (checks := checks) (x := x) (high := high)
@@ -1212,37 +1250,48 @@ private theorem blockReplay_gloas (x : ForkedBeaconState preset) (high : Nat)
         runFacts_withdrawalRequests (x := x) withdrawalsOk⟩
     have consolidationStage : Stage (config := config) (checks := checks) G x high rounding
         electra withdrawn consolidated addedC wide := ⟨replayC, epochC, factsC⟩
+    -- The PQ registrations, then the preregistrations, write only their own lists.
+    have registrationStage : Stage (config := config) (checks := checks) G x high rounding electra
+        builderExited { builderExited with
+          validatorPqRegistrations := validatorRegistrations
+          builderPqRegistrations := builderRegistrations
+          validatorPreregistrations := validatorRecords
+          builderPreregistrations := builderRecords } [] [] :=
+      Stage.kept (.cons (.pqRegistrations pqOk) (.cons (.preregistrations preOk) .nil))
+        ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
+        ((show BlockFrame builderExited { builderExited with
+              validatorPqRegistrations := validatorRegistrations
+              builderPqRegistrations := builderRegistrations } from
+            BlockFrame.of_validators ⟨rfl, rfl⟩ (pqRegistrations := fun _ =>
+              processParentPqRegistrations_distinct pqOk)).trans
+          (show BlockFrame { builderExited with
+              validatorPqRegistrations := validatorRegistrations
+              builderPqRegistrations := builderRegistrations } { builderExited with
+              validatorPqRegistrations := validatorRegistrations
+              builderPqRegistrations := builderRegistrations
+              validatorPreregistrations := validatorRecords
+              builderPreregistrations := builderRecords } from
+            BlockFrame.of_validators ⟨rfl, rfl⟩))
     have recordStage : Stage (config := config) (checks := checks) G x high rounding electra
-        builderExited { requested with
+        requested { requested with
           executionPayloadAvailability := fun _ => ⟨bits⟩
           latestBlockHash := fun _ => (s.latestExecutionPayloadBid gloas).blockHash } [] [] :=
       -- The payment and the requests of the parent keep its bid, whose hash is recorded.
       --
       -- They also keep the header, whose slot is the one marked available.
-      --
-      -- The PQ registrations write only their own lists.
       have bid :
           requested.latestExecutionPayloadBid gloas = s.latestExecutionPayloadBid gloas :=
         congrFun inputs.latestExecutionPayloadBid gloas
       have header : requested.latestBlockHeader = s.latestBlockHeader :=
         inputs.latestBlockHeader
-      have kept : SixKept builderExited requested := by
-        cases requestedEq
-        exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
-      bid ▸ Stage.kept (.cons (.pqRegistrations (requestedEq ▸ pqOk))
-        (.cons (.payloadRecord gloas (header ▸ bitsOk)) .nil))
-        kept ((show BlockFrame builderExited requested by
-          cases requestedEq
-          exact BlockFrame.of_validators ⟨rfl, rfl⟩ (pqRegistrations := fun _ =>
-            processParentPqRegistrations_distinct pqOk)).trans
-          (BlockFrame.of_validators ⟨rfl, rfl⟩))
+      bid ▸ Stage.kept (.cons (.payloadRecord gloas (header ▸ bitsOk)) .nil)
+        ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩ (BlockFrame.of_validators ⟨rfl, rfl⟩)
     exact (settleStage.append (depositStage.append (withdrawalStage.append
-      (consolidationStage.append (builderStage.append recordStage lower) lower) lower) lower)
+      (consolidationStage.append (builderStage.append (registrationStage.append
+        (exitRequestStage.append recordStage lower) lower) lower) lower) lower) lower)
       lower).recast (by rw [consEq]; simp) (fun site member => by simpa using member)
   -- The single operations and the carried folds.
   have execBound := (bounded ⟨.withdrawals, ⟨fork, headed⟩, ⟨fork, executed⟩, 0, wDebit⟩
-    (by simp)).1
-  have syncBound := (bounded ⟨.sync, ⟨fork, changed⟩, ⟨fork, t⟩, syncCredit, syncDebit⟩
     (by simp)).1
   have headerStage : Stage (config := config) (checks := checks) G x high rounding electra
       parented headed [] [] :=
@@ -1265,10 +1314,6 @@ private theorem blockReplay_gloas (x : ForkedBeaconState preset) (high : Nat)
       exited changed [] [] :=
     ⟨(operationReplay_blsChanges x high rounding electra _ changedOk).guarded G,
       runFacts_blsChanges (x := x) changedOk⟩
-  have syncStage : Stage (config := config) (checks := checks) G x high rounding electra
-      changed t [⟨.sync, ⟨fork, changed⟩, ⟨fork, t⟩, syncCredit, syncDebit⟩] [] :=
-    ⟨(operationReplay_sync electra syncOk syncBound).guarded G,
-      runFacts_of_frame (x := x) (frame_processSyncAggregate syncOk) syncLife⟩
   have composite := parentStage.append (headerStage.append (executionStage.append
     (randaoStage.append (eth1Stage.append (Stage.append ⟨replayP, epochP, factsP⟩
       (Stage.append ⟨replayS, epochS, factsS⟩ (Stage.append ⟨replayA, epochA, factsA⟩
@@ -1276,7 +1321,7 @@ private theorem blockReplay_gloas (x : ForkedBeaconState preset) (high : Nat)
       lower) lower) lower) lower
   have shape : paidEvents ++ ([] ++ ([⟨.withdrawals, ⟨fork, headed⟩, ⟨fork, executed⟩, 0,
       wDebit⟩] ++ ([] ++ ([] ++ (addedP ++ (addedS ++ (addedA ++ ([] ++ ([] ++
-        [⟨.sync, ⟨fork, changed⟩, ⟨fork, t⟩, syncCredit, syncDebit⟩]))))))))) = events := by
+        tail))))))))) = events := by
     rw [syncEq, attEq, slashEq, propEq, execEq]
     simp only [List.nil_append, List.append_assoc]
   exact (composite.recast shape (fun site member => by simpa using member)).1 queue owned
@@ -1286,13 +1331,12 @@ private theorem blockReplay_gloas (x : ForkedBeaconState preset) (high : Nat)
 /-- The replay of a block is one operation under the block's assignment bound. -/
 theorem blockReplay_proved :
     BlockReplay (preset := preset) (config := config) (checks := checks) := by
-  intro x high rounding fork electra beforePq delay compounding s t engine signed due ok events
-    replayed
+  intro x high rounding fork electra delay compounding s t engine signed due ok events replayed
   by_cases early : fork < .glamsterdam
   · exact blockReplay_early x high rounding electra early delay compounding engine signed due ok
       replayed
-  · exact blockReplay_gloas x high rounding electra (Nat.le_of_not_lt early) beforePq delay
-      compounding engine signed due ok replayed
+  · exact blockReplay_gloas x high rounding electra (Nat.le_of_not_lt early) delay compounding
+      engine signed due ok replayed
 
 end
 

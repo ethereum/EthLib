@@ -182,8 +182,8 @@ private theorem same_parentPayload {s t : BeaconState preset fork}
     (ok : processParentExecutionPayload config checks s gloas body = .ok t) :
     t.slashings = s.slashings := by
   rcases processParentExecutionPayload_ok ok with ⟨-, -, rfl⟩ |
-    ⟨-, settled, _, _, _, _, _, _, _, _, _, _, _, settledOk, -, depositsOk, withdrawalsOk,
-      consolidationsOk, buildersOk, exitsOk, -, requestedOk, -, rfl⟩
+    ⟨-, settled, _, _, _, _, _, _, _, _, _, _, _, settledOk, depositsOk, withdrawalsOk,
+      consolidationsOk, buildersOk, exitsOk, -, -, requestedOk, -, rfl⟩
   · rfl
   have settledSame : settled.slashings = s.slashings := by
     rw [settleParentPayment_eq settledOk]

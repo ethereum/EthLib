@@ -399,13 +399,11 @@ private theorem processParentExecutionPayload_registryLoad_le {gloas : .glamster
       ((body.parentExecutionRequests gloas).deposits.data.size +
         (body.parentExecutionRequests gloas).consolidations.data.size) := by
   rcases processParentExecutionPayload_ok computed with ⟨-, -, rfl⟩ |
-    ⟨-, settled, validatorRecords, builderRecords, _, _, _, _, exited, validatorRegistrations,
-      builderRegistrations, _, _, settledOk, -, depositsOk, withdrawalsOk, consolidationsOk,
-      buildersOk, exitsOk, -, requestedOk, -, final⟩
+    ⟨-, settled, _, _, _, _, exited, validatorRegistrations, builderRegistrations,
+      validatorRecords, builderRecords, _, _, settledOk, depositsOk, withdrawalsOk,
+      consolidationsOk, buildersOk, exitsOk, -, -, requestedOk, -, final⟩
   · omega
-  have zero : LoadKept state { settled with
-      validatorPreregistrations := validatorRecords
-      builderPreregistrations := builderRecords } := by
+  have zero : LoadKept state settled := by
     rw [settleParentPayment_eq settledOk]
     exact LoadKept.of_validators
   have one := foldlM_registryLoad_le
@@ -420,12 +418,14 @@ private theorem processParentExecutionPayload_registryLoad_le {gloas : .glamster
   have five := (LoadKept.foldlM (fun _ _ _ ok => by
     obtain ⟨_, _, rfl⟩ := processBuilderExitRequest_builders ok
     exact LoadKept.of_validators) exitsOk).registryLoad_eq
-  -- From PQ the voluntary exits of validators follow the PQ registrations.
+  -- From PQ the voluntary exits of validators follow the PQ registrations and preregistrations.
   have six : LoadKept exited after := by
     rw [final]
     refine (LoadKept.of_validators (after := { exited with
       validatorPqRegistrations := validatorRegistrations
-      builderPqRegistrations := builderRegistrations })).trans
+      builderPqRegistrations := builderRegistrations
+      validatorPreregistrations := validatorRecords
+      builderPreregistrations := builderRecords })).trans
       ((processParentVoluntaryExits_rel LoadKept LoadKept.refl (fun one two => one.trans two)
         loadKeptLaws.processVoluntaryExitRequest requestedOk).trans ?_)
     exact LoadKept.of_validators
