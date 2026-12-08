@@ -2319,8 +2319,8 @@ theorem no_charge_of_settled {g : ForkedBeaconState preset}
     obtain ⟨c, member, -, epoch⟩ := rp.departure_charge_of_assigned i _ w oldFound found unset
       wAssigned
     have late : (getCurrentEpoch split).toNat + 1 + preset.MAX_SEED_LOOKAHEAD.toNat ≤ c.epoch :=
-      DirectSafety.Run.departureCharges_epoch_ge_start_of_lt_glamsterdam rp
-        h.early c member
+      DirectSafety.Run.departureCharges_epoch_ge_start_of_indexable rp
+        (Internal.Run.steps_indexable rp h.pulledIndexable) c member
     omega
   intro c member
   exact tailC.departure_charge_ne_of_assigned i _ oldFound assigned c member
@@ -3249,7 +3249,6 @@ theorem budget_queues (h : Setting config checks g split fin pulled anc counted 
         Internal.exitQ tailC v.toNat)) ≤
       (pinTerms config pulled anc fin).queueExit := by
   classical
-  have early := h.early
   obtain ⟨finalized, -, -, near, -⟩ := Internal.setting_epochs h
   -- the two sets are disjoint
   have apart : Disjoint (countedInactiveVoters counted V)
@@ -3277,7 +3276,8 @@ theorem budget_queues (h : Setting config checks g split fin pulled anc counted 
         rw [List.find?_eq_none]
         intro c member
         have far : (getCurrentEpoch split).toNat + 1 + preset.MAX_SEED_LOOKAHEAD.toNat ≤ c.epoch :=
-          DirectSafety.Run.departureCharges_epoch_ge_start_of_lt_glamsterdam tailC early c member
+          DirectSafety.Run.departureCharges_epoch_ge_start_of_indexable tailC
+            (Internal.Run.steps_indexable tailC h.countedIndexable) c member
         simp only [Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq, not_and]
         intro _
         omega
@@ -3541,8 +3541,9 @@ private theorem slashed_deposit_held (h : Setting config checks g split fin pull
       obtain ⟨charge, member, -, charged⟩ := Run.departure_charge_of_assigned
         ((Run.nil.snoc (Step.slot ok)).append post) i au later foundU readC unset
         (by rw [lifeL.exitEpoch assigned]; exact assigned)
-      have late := DirectSafety.Run.departureCharges_epoch_ge_start_of_lt_glamsterdam
-        ((Run.nil.snoc (Step.slot ok)).append post) h.early charge
+      have late := DirectSafety.Run.departureCharges_epoch_ge_start_of_indexable
+        ((Run.nil.snoc (Step.slot ok)).append post)
+        (Internal.Run.steps_indexable _ h.countedIndexable) charge
         member
       omega
   · have keptM := Run.registryKept (toU.invariant h.genesis.invariant) preR

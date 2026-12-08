@@ -515,7 +515,8 @@ theorem budget_queueRise (h : Setting config checks g split fin pulled anc count
       have inside := charge_epoch_le_of_previousOnlyKeys h tailC (Finset.mem_filter.mp member).1 c
         charged same
       have far : (getCurrentEpoch split).toNat + 1 + preset.MAX_SEED_LOOKAHEAD.toNat ≤ c.epoch :=
-        DirectSafety.Run.departureCharges_epoch_ge_start_of_lt_glamsterdam tailC h.early c charged
+        DirectSafety.Run.departureCharges_epoch_ge_start_of_indexable tailC
+          (Internal.Run.steps_indexable tailC h.countedIndexable) c charged
       omega
     rw [Finset.sum_eq_zero none]
     simp
