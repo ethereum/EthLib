@@ -15,6 +15,8 @@ Its fees are below `2^256`, it has at most 6 blobs, and its execution gas fits t
 Its gas limits sum below `2^64`.
 
 The intrinsic gas and the floor never fall below the gas that every frame transaction pays.
+
+Its proof frames come first, and each sends no value, sets no flag and holds a claim with a key.
 -/
 
 @[expose] public section
@@ -226,7 +228,7 @@ private theorem validateFrame_proofFrame {tx : FrameTransaction} {index : Nat} {
   exact ⟨ensure_ok_iff.mp hLead, valueZero, ensure_ok_iff.mp hState, ensure_ok_iff.mp hFlags,
     ensure_ok_iff.mp hLen, ensure_ok_iff.mp hKey⟩
 
-/-- Checking a list of frames checks each frame at its offset from the starting index. -/
+/-- If the frames pass, each one passes its own check at the starting index plus its position. -/
 private theorem validateFrames_each_ok (tx : FrameTransaction) :
     ∀ (frames : List Frame) (index total : Nat) (seenAssert seenExpiry : Bool),
       validateFrames tx frames index total seenAssert seenExpiry = .ok () →
@@ -249,7 +251,7 @@ private theorem validateFrames_each_ok (tx : FrameTransaction) :
       rw [hIdx] at hRec
       exact ⟨sa, se, flags, hRec⟩
 
-/-- Every frame transaction that passes the static rules passes the per-frame checks. -/
+/-- A frame transaction that passes the static rules passes the check of its frames. -/
 private theorem validateFrameTransaction_frames_ok {fork : Fork} {tx : FrameTransaction}
     {v : FrameValidation} (h : validateFrameTransaction fork tx = .ok v) :
     validateFrames tx tx.frames 0 0 false false = .ok () := by
