@@ -341,22 +341,6 @@ private theorem foldlM_processAttestation_checks {checks other : SignatureChecks
     obtain ⟨middle, processed, computed⟩ := computed
     exact ⟨middle, processAttestation_ok_of_checks altair same processed, ih computed⟩
 
-/-- A seed reads the mix `MIN_SEED_LOOKAHEAD + 1` epochs back, so a write at a near epoch keeps it.
-
-The epoch of the write must be the epoch of the seed or the next one. -/
-private theorem getSeed_eq_of_mixesKept {stateFork : Base.Fork}
-    {state : BeaconState preset stateFork} {other : BeaconState preset fork} {epoch written : Epoch}
-    (apart : preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
-    (mixes : MixesKeptBut written state other) (low : epoch ≤ written)
-    (high : written.toNat ≤ epoch.toNat + 1) (domainType : DomainType) :
-    getSeed other epoch domainType = getSeed state epoch domainType := by
-  refine getSeed_eq_of_mix domainType fun shifted shiftedEq => mixes shifted fun same => ?_
-  have lowLe := UInt64.le_iff_toNat_le.mp low
-  have same := congrArg UInt64.toNat same
-  rw [UInt64.toNat_mod, UInt64.toNat_mod] at same
-  exact Nat.mod_ne_of_sub_lt (low := written.toNat) (high := shifted.toNat)
-    (length := preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat) (by omega) (by omega) same
-
 /-- From PQ, the statements of the attestations of a block are the same on two states.
 
 The states agree on the registry, the slot, the fork versions and the genesis validators root.
@@ -384,7 +368,7 @@ private theorem getBlockStatements_eq_of_kept
     have previous := getPreviousEpoch_toNat state
     have current := getCurrentEpoch_toNat state
     have lowNat := UInt64.le_iff_toNat_le.mp low
-    have seed := getSeed_eq_of_mixesKept apart mixes high (by omega) DOMAIN_BEACON_ATTESTER
+    have seed := getSeed_eq_of_mixesKeptBut apart mixes high (by omega) DOMAIN_BEACON_ATTESTER
     have shuffle : attesterShuffle other (computeEpochAtSlot preset attestation.data.slot) =
         attesterShuffle state (computeEpochAtSlot preset attestation.data.slot) := by
       unfold attesterShuffle getActiveValidatorIndicesChecked
