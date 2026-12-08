@@ -1905,14 +1905,12 @@ def BlockOperationReplay (x : ForkedBeaconState preset) (high : Nat)
     OperationReplayAt (config := config) (checks := checks) x high rounding electra s t added
       sites queue owned eventPosition paymentPosition callPosition
 
-/-- Before PQ, a block step's replay is one block operation replay over its events.
+/-- A block step's replay is one block operation replay over its events.
 
 Its sites are the block's consolidation sites. -/
 def BlockReplay : Prop :=
   ∀ (x : ForkedBeaconState preset) (high : Nat) (rounding : Nat → Nat) {fork : Fork}
     (electra : .pectra ≤ fork)
-    -- The step ends before PQ.
-    (_beforePq : fork < .pq)
     (_delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
     (_compounding : preset.MIN_ACTIVATION_BALANCE ≤ preset.MAX_EFFECTIVE_BALANCE_ELECTRA)
     {s t : BeaconState preset fork} (engine : ExecutionEngine preset fork)
@@ -2187,6 +2185,16 @@ private theorem QuietStep.voluntaryExit {fork : Fork} {electra : .pectra ≤ for
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, exited⟩ := ok
   exact .initiateValidatorExit exited ordered finite
 
+/-- From PQ, a voluntary exit request is quiet. -/
+private theorem QuietStep.voluntaryExitRequest {fork : Fork} {electra : .pectra ≤ fork}
+    {s t : BeaconState preset fork} {pq : .pq ≤ fork} {request : VoluntaryExitRequest}
+    (ok : processVoluntaryExitRequest config s pq request = .ok t)
+    (ordered : ExitsOrdered s) (finite : getCurrentEpoch s < FAR_FUTURE_EPOCH) :
+    QuietStep electra s t := by
+  rcases voluntaryExitRequest_cases ok with rfl | ⟨_, _, _, exited⟩
+  · exact .refl ordered
+  · exact .initiateValidatorExit exited ordered finite
+
 /-- A withdrawal request is quiet. -/
 private theorem QuietStep.withdrawalRequest {fork : Fork} {electra : .pectra ≤ fork}
     {s t : BeaconState preset fork} {request : WithdrawalRequest}
@@ -2286,6 +2294,16 @@ theorem reservedReplay_voluntaryExits :
   operationReplay_quiet (foldlM_framePath _ exits ok fun _ _ _ _ eq => .exit eq)
     (foldlM_step (QuietStep electra) (fun _ => .refl) .trans (·.1.2.2.2.2.2.2) (·.1.2.2.2.1) _
       (fun _ _ _ step => QuietStep.voluntaryExit step) exits ok)
+
+/-- From PQ, the voluntary exit requests of a payload record nothing. -/
+theorem reservedReplay_voluntaryExitRequests (x : ForkedBeaconState preset) (high : Nat)
+    (rounding : Nat → Nat) {fork : Fork} (electra : .pectra ≤ fork) (pq : .pq ≤ fork)
+    {s t : BeaconState preset fork} (requests : List VoluntaryExitRequest)
+    (ok : requests.foldlM (processVoluntaryExitRequest config · pq ·) s = .ok t) :
+    OperationReplay (config := config) (checks := checks) x high rounding electra s t [] [] :=
+  operationReplay_quiet (foldlM_framePath _ requests ok fun _ _ _ _ eq => .exitRequest pq eq)
+    (foldlM_step (QuietStep electra) (fun _ => .refl) .trans (·.1.2.2.2.2.2.2) (·.1.2.2.2.1) _
+      (fun _ _ _ step => QuietStep.voluntaryExitRequest step) requests ok)
 
 /-- The withdrawal requests of a block record nothing. -/
 theorem reservedReplay_withdrawalRequests :

@@ -1071,7 +1071,7 @@ private theorem reservedReplay_run {g x y : ForkedBeaconState preset} {gloas : B
     | block engine signed due ok =>
       obtain ⟨queue', calls', owned', replay, reserve', assignment', erasure', retired', cover',
         future', _, fresh', trace', sites'⟩ :=
-        block x high rounding middleElectra middlePq delay caps.compounding engine signed due ok
+        block x high rounding middleElectra delay caps.compounding engine signed due ok
           addedOk queue owned prior.length payments.length calls.length
           (blockAssigned_of_originalDown pre down reserve
             (roundingAt pre (Step.block engine signed due ok) .nil rfl))

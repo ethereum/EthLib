@@ -2535,11 +2535,13 @@ Not yet released.
   Theorems whose run could reach PQ take a guard: `beforePq : y.fork < .pq`, an `early : _ < .pq` or a `PqUncrossed` argument.
   `Step.balanceEvents` (`DirectSafety/IntervalFunding.lean`) replays PQ steps too: a block step from Gloas takes the Gloas replay, and a slot step takes its epoch replay, then its upgrades.
   The `*balanceEvents_beforePq*` lemmas are removed; a successful replay no longer shows that a run ends before PQ.
-  Theorems that used them take `beforePq : y.fork < .pq`, or a premise `u.fork < .pq →` in their callback, and `BlockReplay` takes `_beforePq`.
+  Theorems that used them take `beforePq : y.fork < .pq`, or a premise `u.fork < .pq →` in their callback.
   `Step.balanceEvents_epoch_slot`, `FirstUpdate.events_prefix` and `slot_epoch_events_eq` no longer take `beforePq`.
   New: `crossesPq` with `pqUncrossed_of_not_crossesPq`, `depositExtras_cases` and `Run.Contains.fork_lt_pq`.
   `SupportedWith` gains a last conjunct `y.fork < .pq`, `DerivedProducerWith` assumes an end before PQ, `SlotStepReplay` takes `_beforePq`, and `ForkContinuationConditions` gains the field `beforePq`.
-  `FrameStep` gains the constructor `pqRegistrations`.
+  `FrameStep` gains the constructors `preregistrations`, `pqRegistrations` and `exitRequest`.
+  `BlockReplay` holds at PQ too: from PQ a block has no sync aggregate, and the preregistrations and voluntary exit requests of its parent payload record nothing (`reservedReplay_voluntaryExitRequests`, new).
+  `Step.consolidationSites_of_parent_request` takes the preregistrations of the parent payload, which run between the settlement and the deposit requests.
   `lossCorrection_le_lossBudgetWith_of_guard` takes `beforePq : y.fork < .pq` after `room`, and the four `source_safety_of_weakSubjectivityPeriod_gloasEnvelope*` theorems take `beforePqA : a.fork < .pq` and `beforePqB : b.fork < .pq` after `gloas`.
   `Step.balanceEvents_credit_sources_any_fork`, `Step.balanceEvents_withdrawals_any_fork`, `Step.balanceEvents_withdrawals_parentEmpty`, `Step.balanceEvents_sites_any_fork`, `Step.balanceEvents_excess_cap` and `Step.consolidation_withdrawable` take `PqUncrossed x.fork y.fork` in place of `beforePq`, so they also hold for a step at PQ.
   `Step.balanceEvents_ok_any_fork`, `Run.balanceEvents_ok_any_fork`, `segment_events_cases_any_fork` and `run_cuts_le_any_fork` no longer take `beforePq`, as on master.

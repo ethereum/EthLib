@@ -1219,6 +1219,8 @@ private def parentConsolidationSites {fork : Fork} (config : Config) (gloas : .g
     return []
   let requests := body.parentExecutionRequests gloas
   let state ← settleParentPayment state gloas
+  -- From PQ the preregistrations run next.
+  let state ← processParentPreregistrations state requests
   let state ← requests.deposits.data.toList.foldlM (processDepositRequest · electra ·) state
   let state ← requests.withdrawals.data.toList.foldlM
     (processWithdrawalRequest config · electra ·) state
@@ -1437,10 +1439,15 @@ private theorem parentConsolidationSites_prefix {fork : Fork} {gloas : .glamster
   · cases ok
     simp at member
   simp only [bind_ok_iff, pure, Except.pure, Except.ok.injEq] at ok
-  obtain ⟨settled, settledOk, deposited, depositedOk, withdrawn, withdrawnOk, ⟨last, recorded⟩,
-    replayed, rfl⟩ := ok
+  obtain ⟨settled, settledOk, preregistered, preregisteredOk, deposited, depositedOk, withdrawn,
+    withdrawnOk, ⟨last, recorded⟩, replayed, rfl⟩ := ok
   have settledPrefix := (settle_sitePrefix electra settledOk).1
-  have deposits : SitePrefix settled deposited := depositRequests_sitePrefix electra depositedOk
+  -- The preregistrations change only their records.
+  obtain ⟨validatorRecords, builderRecords, rfl⟩ := processParentPreregistrations_eq preregisteredOk
+  have preregisteredPrefix : SitePrefix settled { settled with
+      validatorPreregistrations := validatorRecords, builderPreregistrations := builderRecords } :=
+    ⟨Nat.le_refl _, ActiveStep.of_validators rfl rfl, effectiveKept_data rfl⟩
+  have deposits := preregisteredPrefix.trans (depositRequests_sitePrefix electra depositedOk)
   have withdrawals : SitePrefix deposited withdrawn :=
     withdrawalRequests_sitePrefix electra withdrawnOk
   obtain ⟨u, same, kept⟩ := consolidationRequestsSites_prefix replayed site member
@@ -1550,7 +1557,8 @@ private theorem parentPayload_sites {fork : Fork} (electra : .pectra ≤ fork)
     consolidated.consolidationBalanceToConsume electra at consBalanceEnd
   refine ⟨sites, ?_, exits, cons, ?_, ?_, ?_, ?_, entries, consSites, ?_, ?_⟩
   · simp only [parentConsolidationSites, ne_eq, full, not_true_eq_false, ↓reduceIte, settledOk,
-      depositedOk, withdrawnOk, replayed, bind, Except.bind, pure, Except.pure]
+      processParentPreregistrations, notPq, ↓reduceDIte, depositedOk, withdrawnOk, replayed, bind,
+      Except.bind, pure, Except.pure]
   · exact covered.of_eq_data (congrArg (·.data) settledData.symm)
       (congrArg (·.data) parentData)
   · rw [exitEnd, balanceEnd, consolidatedEpoch, consolidatedBalance, ← exitStart,
@@ -2200,15 +2208,19 @@ theorem Step.consolidationSites_of_parent_request {fork : Fork} (gloas : .glamst
     {engine : ExecutionEngine preset fork} {signed : SignedBeaconBlock preset fork}
     {due : upgradeDue config ⟨fork, s⟩ = false}
     {ok : applySignedBlock config checks engine s signed true = .ok t}
-    {settled deposited withdrawn consolidated mid next : BeaconState preset fork}
+    {settled preregistered deposited withdrawn consolidated mid next : BeaconState preset fork}
     {pre rest : List ConsolidationRequest} {request : ConsolidationRequest}
     -- The parent is full.
     (full : (signed.message.body.signedExecutionPayloadBid gloas).message.parentBlockHash =
       (s.latestExecutionPayloadBid gloas).blockHash)
-    -- The settlement, then the deposit and withdrawal requests, run from the block input.
+    -- The settlement, the preregistrations, then the deposit and withdrawal requests run.
+    --
+    -- They run from the block input.
     (settledOk : settleParentPayment s gloas = .ok settled)
+    (preregisteredOk : processParentPreregistrations settled
+      (signed.message.body.parentExecutionRequests gloas) = .ok preregistered)
     (depositedOk : (signed.message.body.parentExecutionRequests gloas).deposits.data.toList.foldlM
-      (processDepositRequest · (Nat.le_trans (by decide) gloas) ·) settled = .ok deposited)
+      (processDepositRequest · (Nat.le_trans (by decide) gloas) ·) preregistered = .ok deposited)
     (withdrawnOk :
       (signed.message.body.parentExecutionRequests gloas).withdrawals.data.toList.foldlM
         (processWithdrawalRequest config · (Nat.le_trans (by decide) gloas) ·) deposited =
@@ -2234,8 +2246,8 @@ theorem Step.consolidationSites_of_parent_request {fork : Fork} (gloas : .glamst
   -- From Gloas the sites are those of the parent payload, which is full.
   have recorded : blockConsolidationSites config checks engine s signed.message = .ok sites := by
     simp only [blockConsolidationSites, notEarly, gloas, ↓reduceDIte, parentConsolidationSites,
-      full, ne_eq, not_true_eq_false, ↓reduceIte, settledOk, depositedOk, withdrawnOk, replayed,
-      bind, Except.bind, pure, Except.pure]
+      full, ne_eq, not_true_eq_false, ↓reduceIte, settledOk, preregisteredOk, depositedOk,
+      withdrawnOk, replayed, bind, Except.bind, pure, Except.pure]
   change _ ∈ ((blockConsolidationSites config checks engine s signed.message).toOption).getD []
   rw [recorded]
   rw [split] at replayed
