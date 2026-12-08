@@ -266,6 +266,7 @@ theorem unslashed_of_builtRun {x w : ForkedBeaconState preset} {run : Run config
 
 /-- After an honest run, a validator active at its end and unslashed at its start is unslashed. -/
 theorem unslashed_of_honestRun {x w : ForkedBeaconState preset} {honest : Finset ValidatorIndex}
+    {payloadVote : Slot → UInt64}
     {key : ValidatorIndex → Signatures.SecretKey} {vrfSeed : ValidatorIndex → Bytes32}
     {run : Run config checks x w}
     (honestRun : run.Honest config honest payloadVote key vrfSeed signing)

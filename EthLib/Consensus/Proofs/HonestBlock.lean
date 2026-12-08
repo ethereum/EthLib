@@ -344,7 +344,8 @@ private theorem foldlM_processAttestation_checks {checks other : SignatureChecks
 /-- A seed reads the mix `MIN_SEED_LOOKAHEAD + 1` epochs back, so a write at a near epoch keeps it.
 
 The epoch of the write must be the epoch of the seed or the next one. -/
-private theorem getSeed_eq_of_mixesKept {other : BeaconState preset fork} {epoch written : Epoch}
+private theorem getSeed_eq_of_mixesKept {state other : BeaconState preset fork}
+    {epoch written : Epoch}
     (apart : preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
     (mixes : MixesKeptBut written state other) (low : epoch ≤ written)
     (high : written.toNat ≤ epoch.toNat + 1) (domainType : DomainType) :

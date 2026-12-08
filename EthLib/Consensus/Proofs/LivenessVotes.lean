@@ -563,6 +563,7 @@ The ring of RANDAO mixes spans more than the seed lookahead plus two epochs.
 
 Before each step of the run, the active validators times the committees fit in 64 bits. -/
 theorem Run.Honest.vote_eq {x y : ForkedBeaconState preset} {honest : Finset ValidatorIndex}
+    {payloadVote : Slot → UInt64}
     {key : ValidatorIndex → Signatures.SecretKey} {vrfSeed : ValidatorIndex → Bytes32}
     {run : Run config checks x y}
     (honestRun : run.Honest config honest payloadVote key vrfSeed signing)
@@ -640,6 +641,7 @@ theorem Run.Honest.voteData_eq_of_leaf_eq {x y : ForkedBeaconState preset}
 
 The run starts from a state that keeps the invariant of the state transition. -/
 theorem Run.Honest.source_le {x y : ForkedBeaconState preset} {honest : Finset ValidatorIndex}
+    {payloadVote : Slot → UInt64}
     {key : ValidatorIndex → Signatures.SecretKey} {vrfSeed : ValidatorIndex → Bytes32}
     {run : Run config checks x y}
     (honestRun : run.Honest config honest payloadVote key vrfSeed signing) (invariant : Invariant
@@ -666,6 +668,7 @@ Its validator is honest, and its target epoch is at least the current epoch ther
 
 The run starts from a state that keeps the invariant of the state transition. -/
 theorem Run.Honest.vote_fresh {x y : ForkedBeaconState preset} {honest : Finset ValidatorIndex}
+    {payloadVote : Slot → UInt64}
     {key : ValidatorIndex → Signatures.SecretKey} {vrfSeed : ValidatorIndex → Bytes32}
     {run : Run config checks x y}
     (honestRun : run.Honest config honest payloadVote key vrfSeed signing) (invariant : Invariant
