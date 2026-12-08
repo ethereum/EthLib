@@ -988,7 +988,9 @@ private theorem unassigned_assignment_budget {g x u : ForkedBeaconState preset}
         (x.state.validators.data[i]?.map (·.activationEpoch)).getD FAR_FUTURE_EPOCH =
             FAR_FUTURE_EPOCH ∧
           (u.state.validators.data[i]?.map (·.activationEpoch)).getD FAR_FUTURE_EPOCH ≠
-            FAR_FUTURE_EPOCH).card ≤
+            FAR_FUTURE_EPOCH ∧
+          ((u.state.validators.data[i]?).all fun v =>
+            decide (v.activationEpoch ≤ v.exitEpoch)) = true).card ≤
       unassignedPreStake x + fundingCarry x +
         depositCapFor config gloas *
           ((getCurrentEpoch u.state).toNat - (getCurrentEpoch x.state).toNat + 1) := by
@@ -1014,7 +1016,9 @@ private theorem unassigned_assignment_count {g x u : ForkedBeaconState preset}
       (x.state.validators.data[i]?.map (·.activationEpoch)).getD FAR_FUTURE_EPOCH =
           FAR_FUTURE_EPOCH ∧
         (u.state.validators.data[i]?.map (·.activationEpoch)).getD FAR_FUTURE_EPOCH ≠
-          FAR_FUTURE_EPOCH).card ≤
+          FAR_FUTURE_EPOCH ∧
+        ((u.state.validators.data[i]?).all fun v =>
+          decide (v.activationEpoch ≤ v.exitEpoch)) = true).card ≤
       (unassignedPreStake x + fundingCarry x +
         depositCapFor config gloas *
           ((getCurrentEpoch u.state).toNat - (getCurrentEpoch x.state).toNat + 1)) /
@@ -1024,6 +1028,8 @@ private theorem unassigned_assignment_count {g x u : ForkedBeaconState preset}
   exact unassigned_assignment_budget shared genesis head caps aligned electra gloas flag beforePq
 
 /-- Initial active and scheduled keys plus the assignment budget cover window assignments.
+
+It counts only the keys at `u` that do not exit before they activate.
 
 The flag must be set when the window reaches Gloas.
 
@@ -1036,7 +1042,8 @@ theorem windowAssignments_le_budget {g x u : ForkedBeaconState preset}
     (beforePq : u.fork < .pq)
     (positive : 0 < preset.MAX_EFFECTIVE_BALANCE.toNat) :
     ((Finset.range u.state.validators.data.size).filter fun i =>
-      (u.state.validators.data[i]?).any (·.activationEpoch != FAR_FUTURE_EPOCH) &&
+      (u.state.validators.data[i]?).any (fun v => v.activationEpoch != FAR_FUTURE_EPOCH &&
+          decide (v.activationEpoch ≤ v.exitEpoch)) &&
         (x.state.validators.data[i]?).all fun w => w.activationEpoch == FAR_FUTURE_EPOCH ||
           decide (getCurrentEpoch x.state < w.exitEpoch)).card ≤
       referenceCount x + scheduledActivationCount x +
@@ -1044,11 +1051,32 @@ theorem windowAssignments_le_budget {g x u : ForkedBeaconState preset}
           depositCapFor config gloas *
             ((getCurrentEpoch u.state).toNat - (getCurrentEpoch x.state).toNat + 1)) /
           preset.MAX_EFFECTIVE_BALANCE.toNat := by
-  exact head.windowAssignments_le_initial_add_new.trans
+  exact (head.windowAssignments_le_initial_add_new
+      fun v => decide (v.activationEpoch ≤ v.exitEpoch)).trans
     (Nat.add_le_add (Nat.add_le_add_right (activeCount_le_refCount shared genesis
       (Nat.lt_of_le_of_lt (fork_le_of_chainSteps head.chainSteps) beforePq)) _)
       (unassigned_assignment_count shared genesis head caps aligned electra gloas flag beforePq
         positive))
+
+/-- Before PQ, the window assignments that activate no later than they exit are all of them. -/
+theorem _root_.EthLib.Consensus.Run.windowAssignments_ordered_eq
+    {g x y : ForkedBeaconState preset} (run : Run config checks g y)
+    (genesis : Genesis (config := config) (checks := checks) g) (beforePq : y.fork < .pq) :
+    ((Finset.range y.state.validators.data.size).filter fun i =>
+      (y.state.validators.data[i]?).any (fun v => v.activationEpoch != FAR_FUTURE_EPOCH &&
+          decide (v.activationEpoch ≤ v.exitEpoch)) &&
+        (x.state.validators.data[i]?).all fun v => v.activationEpoch == FAR_FUTURE_EPOCH ||
+          decide (getCurrentEpoch x.state < v.exitEpoch)) =
+      (Finset.range y.state.validators.data.size).filter fun i =>
+        (y.state.validators.data[i]?).any (·.activationEpoch != FAR_FUTURE_EPOCH) &&
+          (x.state.validators.data[i]?).all fun v => v.activationEpoch == FAR_FUTURE_EPOCH ||
+            decide (getCurrentEpoch x.state < v.exitEpoch) := by
+  have ordered := run.activationExitOrder genesis beforePq
+  apply Finset.filter_congr
+  intro i _
+  cases found : y.state.validators.data[i]? with
+  | none => simp
+  | some v => simp [ordered v (Array.mem_of_getElem? found)]
 
 /-- A newly slashed assigned key is a window assignment or an initially slashable exited key. -/
 private theorem newly_slashed_initial_classification {g x y : ForkedBeaconState preset}

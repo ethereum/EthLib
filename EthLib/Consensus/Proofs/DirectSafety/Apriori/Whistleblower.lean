@@ -376,7 +376,9 @@ private theorem slashing_credits_le_allowance {g x y : ForkedBeaconState preset}
       have notBefore : ¬ 0 < preElectraEpochs config x high :=
           mt forks.mp (Nat.not_lt_of_ge electra)
       simp only [windowActivationsWith, notBefore, ↓reduceIte]
-      have total := classified.trans (Nat.add_le_add_right
+      -- Before PQ, no key exits before it activates.
+      have same := (shared.append tail).windowAssignments_ordered_eq (x := x) genesis beforePq
+      have total := (same ▸ classified).trans (Nat.add_le_add_right
         (budget.trans (Nat.add_le_add_left divided _)) _)
       simpa only [Nat.add_assoc] using total
     · have before := regime.resolve_left electra

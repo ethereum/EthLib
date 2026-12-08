@@ -5000,6 +5000,8 @@ private theorem funding_pending_capacity {fork : Fork} {s t : BeaconState preset
 
 /-- Assignment charges and remaining resources consume one initial pot and deposit allowance.
 
+The terms at `u` count only the validators that do not exit before they activate.
+
 The flag must be set when the window reaches Gloas.
 
 The deposit cap then also covers the activation cap of Gloas. -/
@@ -5018,6 +5020,8 @@ theorem _root_.EthLib.Consensus.Run.unassigned_assignment_resources
     let assigned := fun i : Nat =>
       (u.state.validators.data[i]?.map (·.activationEpoch)).getD FAR_FUTURE_EPOCH ≠
         FAR_FUTURE_EPOCH
+    let ordered := fun i : Nat =>
+      (u.state.validators.data[i]?).all fun v => decide (v.activationEpoch ≤ v.exitEpoch)
     let value := fun (s : ForkedBeaconState preset) (i : Nat) =>
       ((s.state.validators.data[i]?).map fun v =>
         max v.effectiveBalance.toNat
@@ -5025,9 +5029,9 @@ theorem _root_.EthLib.Consensus.Run.unassigned_assignment_resources
             (withdrawalMaxEffectiveBalance preset s.fork v).toNat)).getD 0
     preset.MAX_EFFECTIVE_BALANCE.toNat *
         ((Finset.range u.state.validators.data.size).filter fun i =>
-          candidate i ∧ assigned i).card +
+          candidate i ∧ assigned i ∧ ordered i).card +
       (∑ i ∈ Finset.range u.state.validators.data.size,
-        if candidate i ∧ ¬ assigned i then value u i else 0) +
+        if candidate i ∧ ¬ assigned i ∧ ordered i then value u i else 0) +
       ((if h : .pectra ≤ u.fork then
         (u.state.depositBalanceToConsume h).toNat else 0) : Nat) ≤
       (∑ i ∈ Finset.range x.state.validators.data.size,

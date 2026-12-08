@@ -2565,6 +2565,11 @@ Not yet released.
   `unassignedPreStake` (`PreU`) counts every validator whose activation epoch is not assigned, exited ones included.
   New: `unassignedPreActiveStake`, the former `PreU` (the validators that are neither active nor exited and have no assigned activation epoch), with `unassignedPreStake_eq_of_lt_pq` (along a run from genesis before PQ, with a current epoch before the sentinel, the two are equal) and `le_unassignedPreStake` (at every fork the former is at most `PreU`).
   `windowAssignments_le_budget` no longer takes `finite`.
+  `preKeyCharge` charges nothing to a validator whose exit comes before its activation; such a validator is never active, and from PQ a legacy deposit or the upgrade makes one.
+  `UnassignedEligibleBalance`, `ScheduledEligibleBalance` and `ScheduledEligibleBalanceElectra` hold for the validators without an exit: each takes the premise `exitEpoch = FAR_FUTURE_EPOCH` after the validator lookup, and so do `run_eligible_balance`, `run_scheduled_reserve` and `run_unassigned_eligible_balance`.
+  New: `Run.windowAssignments_ordered_eq`, before PQ the window assignments that activate no later than they exit are all the window assignments.
+  The charge part of `CapStep.registry` takes `ActivationExitOrPassed` of the state before the registry updates.
+  `Run.unassigned_assignment_resources` and `Run.unassigned_assignment_resources_of_pending_law` count at `u` only the validators that activate no later than they exit, and so does `windowAssignments_le_budget`; `Run.windowAssignments_le_initial_add_new` takes a test `keep` on the validator at `u`.
   `EpochStage.Edge.exit_withdrawable_delay` and `deposit_prefix_facts` no longer take `early`.
   New: `applyPendingDeposit_known_others`, at every fork a deposit to a known key changes no balance at another index.
   `step_weight`, `step_base_split`, the `intervalGain_*` theorems and `joining_growth_from_admission` no longer take `delay`.

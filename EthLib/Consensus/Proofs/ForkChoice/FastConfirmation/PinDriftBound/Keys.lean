@@ -4360,6 +4360,13 @@ theorem Run.funded_at_start {g x z : ForkedBeaconState preset}
     exact Nat.mod_eq_of_lt (by omega)
   have lessAct : getCurrentEpoch z.state + 1 < v0.activationEpoch :=
     UInt64.lt_iff_toNat_lt.mpr (by rw [plusOne]; omega)
+  -- The key is not active yet, so it has no exit.
+  have noExit : v0.exitEpoch = FAR_FUTURE_EPOCH := by
+    apply Classical.byContradiction
+    intro assigned
+    have reached := UInt64.le_iff_toNat_le.mp
+      ((shared.append pre).exit_activated genesis beforePq i v0 found0 assigned)
+    omega
   -- The key keeps its activation reserve, at every fork.
   obtain ⟨funded, maxLe, unslashed⟩ : ((getCurrentEpoch z.state).toNat + 1 <
         v0.activationEpoch.toNat → ∃ balance, z.state.balances.data[i]? = some balance ∧
@@ -4368,11 +4375,11 @@ theorem Run.funded_at_start {g x z : ForkedBeaconState preset}
     by_cases electraZ : .pectra ≤ z.fork
     · exact (Internal.run_eligible_balance (shared.append pre) genesis caps aligned beforePq
         finite).2
-        electraZ i v0 found0 (Or.inl actNeFar)
+        electraZ i v0 found0 noExit (Or.inl actNeFar)
         (UInt64.lt_iff_toNat_lt.mpr (by have := UInt64.lt_iff_toNat_lt.mp lessAct; omega))
     · obtain ⟨maxLe, funded, unslashed⟩ := Internal.run_scheduled_reserve (shared.append pre)
-        genesis caps aligned beforePq finite (Nat.lt_of_not_le electraZ) i v0 found0 (by omega)
-        actNeFar
+        genesis caps aligned beforePq finite (Nat.lt_of_not_le electraZ) i v0 found0 noExit
+        (by omega) actNeFar
       exact ⟨funded, maxLe, unslashed⟩
   obtain ⟨bal, hbal, effLe⟩ := funded (by
     have := UInt64.lt_iff_toNat_lt.mp lessAct

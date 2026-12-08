@@ -940,11 +940,14 @@ private theorem windowCount_start (x : ForkedBeaconState preset) :
       (Nat.lt_of_not_le fun below => reached (UInt64.le_iff_toNat_le.mpr below))
     exact .inr ⟨inside, by simp [later, assigned]⟩
 
-/-- Window assignments are initially active or scheduled, or newly assigned in the run. -/
+/-- Window assignments are initially active or scheduled, or newly assigned in the run.
+
+The bound holds for the assignments whose key at `u` passes any test `keep`. -/
 theorem _root_.EthLib.Consensus.Run.windowAssignments_le_initial_add_new
-    {x u : ForkedBeaconState preset} (run : Run config checks x u) :
+    {x u : ForkedBeaconState preset} (run : Run config checks x u) (keep : Validator → Bool) :
     ((Finset.range u.state.validators.data.size).filter fun i =>
-      (u.state.validators.data[i]?).any (·.activationEpoch != FAR_FUTURE_EPOCH) &&
+      (u.state.validators.data[i]?).any (fun v => v.activationEpoch != FAR_FUTURE_EPOCH &&
+          keep v) &&
         (x.state.validators.data[i]?).all fun w => w.activationEpoch == FAR_FUTURE_EPOCH ||
           decide (getCurrentEpoch x.state < w.exitEpoch)).card ≤
       activeCount x.state + x.state.validators.data.toList.countP (fun v =>
@@ -954,14 +957,17 @@ theorem _root_.EthLib.Consensus.Run.windowAssignments_le_initial_add_new
         (x.state.validators.data[i]?.map (·.activationEpoch)).getD FAR_FUTURE_EPOCH =
             FAR_FUTURE_EPOCH ∧
           (u.state.validators.data[i]?.map (·.activationEpoch)).getD FAR_FUTURE_EPOCH ≠
-            FAR_FUTURE_EPOCH).card := by
+            FAR_FUTURE_EPOCH ∧
+          (u.state.validators.data[i]?).all keep = true).card := by
   classical
   apply le_trans (b := windowCount x x.state +
     ((Finset.range u.state.validators.data.size).filter fun i =>
       (x.state.validators.data[i]?.map (·.activationEpoch)).getD FAR_FUTURE_EPOCH =
           FAR_FUTURE_EPOCH ∧
         (u.state.validators.data[i]?.map (·.activationEpoch)).getD FAR_FUTURE_EPOCH ≠
-          FAR_FUTURE_EPOCH).card) ?_ (Nat.add_le_add_right (windowCount_start x) _)
+          FAR_FUTURE_EPOCH ∧
+        (u.state.validators.data[i]?).all keep = true).card) ?_
+    (Nat.add_le_add_right (windowCount_start x) _)
   apply (Finset.card_le_card (t :=
     ((Finset.range x.state.validators.data.size).filter fun i =>
       (x.state.validators.data[i]?).any (·.activationEpoch != FAR_FUTURE_EPOCH) &&
@@ -988,7 +994,8 @@ theorem _root_.EthLib.Consensus.Run.windowAssignments_le_initial_add_new
       exact Finset.mem_filter.mpr ⟨Finset.mem_range.mpr
         (Array.getElem?_eq_some_iff.mp old).1, by
           obtain ⟨w, found, kept⟩ := run.activationKept.validators i v old
-          simpa [old, found, pending, kept pending] using chosen⟩
+          simp [old, found, pending, kept pending] at chosen ⊢
+          exact chosen.2⟩
 
 /-- The count churn is at most the churn of the window count, at a later state of the window. -/
 private theorem churn_le_windowCount {x : ForkedBeaconState preset} {s : BeaconState preset fork}
