@@ -5352,36 +5352,6 @@ theorem funding_run_bound (potential : ForkedBeaconState preset → Nat)
   funding_run_bound_of potential spent gained tail gloas flag high endEpoch events replayed
     (fun pre step flag _ added ok => stepBound pre step flag added ok)
 
-theorem funding_window_of_steps {x y : ForkedBeaconState preset}
-    (tail : Run config checks x y) (early : y.fork < .glamsterdam)
-    (delay : 2 ≤ config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
-    (unique : PubkeysDistinct y.state)
-    (high : Nat) (endEpoch : (getCurrentEpoch y.state).toNat ≤ high + 1)
-    (events : List (BalanceEvent preset)) (replayed : tail.balanceEvents high = .ok events)
-    (stepBound : ∀ {a b : ForkedBeaconState preset}, Run config checks x a →
-      ∀ (step : Step config checks a b), b.fork < .glamsterdam →
-      ∀ added, step.balanceEvents = .ok added →
-      fundedStake b + fundingCarry b ≤ fundedStake a + fundingCarry a +
-        ((getCurrentEpoch b.state).toNat - (getCurrentEpoch a.state).toNat) *
-          config.MAX_PER_EPOCH_ACTIVATION_EXIT_CHURN_LIMIT.toNat +
-        (added.map fundingCredit).sum) :
-    Models.stake (effectiveWeight y.state) (activeKeys y.state) ≤
-      activeStakeWindow (config := config) x high events := by
-  have bound := funding_run_bound (fun s => fundedStake s + fundingCarry s) (fun _ => 0)
-    fundingCredit tail false (fun _ => early) high endEpoch events replayed
-    (fun pre step early added ok => by simpa using stepBound pre step (early rfl) added ok)
-  rw [show ∀ l : List (BalanceEvent preset), (l.map fun _ => 0).sum = 0 by simp,
-    Nat.add_zero] at bound
-  have active := funding_active_le y
-    (BeaconState.RegistryWithinLimit.indexable (y.state.validators.bound early)) unique
-  have count : (getCurrentEpoch y.state).toNat - (getCurrentEpoch x.state).toNat ≤
-      driftHorizon x high := by unfold driftHorizon; omega
-  have larger := Nat.mul_le_mul_right
-    config.MAX_PER_EPOCH_ACTIVATION_EXIT_CHURN_LIMIT.toNat count
-  simp only [activeStakeWindow, delay, ↓reduceIte, depositWindow, fundingCarry,
-    Apriori.depositCapFor_false] at *
-  omega
-
 /-- Take the deposit carry at the end of a branch plus its deposit credits.
 
 It is at most the carry at its start plus a rate for each epoch the branch processes. -/

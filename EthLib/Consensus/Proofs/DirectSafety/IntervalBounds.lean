@@ -4,6 +4,7 @@ public import EthLib.Consensus.Proofs.DirectSafety.CountPath
 public import EthLib.Consensus.Proofs.DirectSafety.DepartureQueue
 public import EthLib.Consensus.Proofs.DirectSafety.ConsolidationPool
 public import EthLib.Consensus.Proofs.DirectSafety.IntervalFunding
+public import EthLib.Consensus.Proofs.DirectSafety.SourceWindows
 public import EthLib.Consensus.Proofs.Transition.Totality.Bound
 import EthLib.Consensus.Proofs.DirectSafety.FundingBlock
 import EthLib.Consensus.Proofs.DirectSafety.FundingSlot
@@ -84,23 +85,25 @@ The run reaches `x` from genesis, and `y` is a later state at an epoch at most `
 
 The active stake of `y` is at most the funded stake and the deposit carry of `x`.
 
-Each epoch up to `high + 1` adds its deposit churn, and the replay adds its funding credits. -/
+Each epoch up to `high + 1` adds its deposit cap, and the replay adds its funding credits.
+
+The flag of the cap must be set from Gloas on. -/
 private theorem active_stake_le_window {g x y : ForkedBeaconState preset}
     (shared : Run config checks g x) (tail : Run config checks x y)
     (genesis : Genesis (config := config) (checks := checks) g)
-    (early : y.fork < .glamsterdam)
+    (gloas : Bool) (flag : gloas = false → y.fork < .glamsterdam)
     (delay : 2 ≤ config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
     (high : Nat) (endEpoch : (getCurrentEpoch y.state).toNat ≤ high + 1)
     (events : List (BalanceEvent preset)) (replayed : tail.balanceEvents high = .ok events) :
     Models.stake (effectiveWeight y.state) (activeKeys y.state) ≤
-      activeStakeWindow (config := config) x high events := by
+      activeStakeWindowWith (config := config) gloas x high events := by
   have ⟨_, _, _, _, initialized⟩ := genesis
-  apply funding_window_of_steps tail early delay
+  apply funding_window_of_stepsWith tail gloas flag delay
+    (run_justified_separated (shared.append tail) genesis).1.registryIndexable
     ((validatorKeys_prefix_and_distinct_of_genesis_chainSteps initialized
       (shared.append tail).chainSteps).2) high endEpoch events replayed
   intro a b pre step before added addedOk
-  exact funding_step_of_run (shared.append pre) genesis step false (fun _ => before) delay added
-    addedOk
+  exact funding_step_of_run (shared.append pre) genesis step gloas before delay added addedOk
 
 private theorem registry_deposit_bound {fork : Fork} {s t : BeaconState preset fork}
     {before : fork < .hegota} {deposit : Deposit}
@@ -123,11 +126,19 @@ private theorem registry_fold_size {fork : Fork} {α : Type}
       b.validators.data.size = a.validators.data.size)
     (fun _ => rfl) (fun one two => two.trans one) keeps ok
 
+/-- The operations of a block add at most its deposits to the registry.
+
+From Gloas the block holds no deposit, and the operations keep the registry. -/
 private theorem registry_operations_bound {fork : Fork} {s t : BeaconState preset fork}
-    {body : BeaconBlockBody preset fork} {parentSlot : Slot} (early : fork < .glamsterdam)
+    {body : BeaconBlockBody preset fork} {parentSlot : Slot}
     (ok : processOperations config checks s body parentSlot = .ok t) :
     t.validators.data.size ≤ s.validators.data.size + preset.MAX_DEPOSITS.toNat := by
-  have notGloas : ¬ Fork.glamsterdam ≤ fork := fun h => Nat.not_le.mpr early h
+  by_cases gloas : Fork.glamsterdam ≤ fork
+  · simp only [processOperations, gloas, ↓reduceDIte] at ok
+    have same := (sameSizes_processOperationsGloas ok).1
+    omega
+  have early : fork < .glamsterdam := Nat.lt_of_not_le gloas
+  have notGloas : ¬ Fork.glamsterdam ≤ fork := gloas
   simp only [processOperations, notGloas, ↓reduceDIte,
     bind_ok_iff, ensure_ok_iff, ← Array.foldlM_toList] at ok
   obtain ⟨_, _, _, _, a, proposers, b, attesters, c, attestations, d, deposits,
@@ -153,21 +164,20 @@ private theorem registry_operations_bound {fork : Fork} {s t : BeaconState prese
 
 /-- A block adds at most its deposits to the registry.
 
-The steps before the operations and the sync aggregate keep the validators before Gloas. -/
+The steps before the operations and the sync aggregate keep the size of the registry. -/
 private theorem registry_block_bound {fork : Fork} {s t : BeaconState preset fork}
     {block : BeaconBlock preset fork} {engine : ExecutionEngine preset fork}
-    (early : fork < .glamsterdam)
     (ok : processBlock config checks engine s block = .ok t) :
     t.validators.data.size ≤ s.validators.data.size + preset.MAX_DEPOSITS.toNat := by
   obtain ⟨input, last, started, operated, -, synced⟩ := processBlock_operationsInput ok
-  have head := OperationsInput.validators_eq early started
+  have head := started.validators_size_eq
   have tail : t.validators.data.size = last.validators.data.size := by
     split at synced
     · obtain ⟨_, rfl⟩ := processSyncAggregate_eq synced
       rfl
     · cases synced
       rfl
-  have bound := registry_operations_bound early operated
+  have bound := registry_operations_bound operated
   rw [head] at bound
   omega
 
@@ -199,21 +209,18 @@ private theorem registry_slot_bound {s t : ForkedBeaconState preset}
 /-- A block makes its own header the latest one, at the slot of the state. -/
 private theorem registry_block_header {fork : Fork} {s t : BeaconState preset fork}
     {engine : ExecutionEngine preset fork} {block : BeaconBlock preset fork}
-    (early : fork < .glamsterdam)
     (ok : processBlock config checks engine s block = .ok t) :
     t.latestBlockHeader.slot = s.slot ∧ s.latestBlockHeader.slot < s.slot := by
-  obtain ⟨headed, headerOk⟩ := processBlock_header_of_lt_gloas early ok
-  have checked := processBlockHeader_checks headerOk
-  refine ⟨?_, checked.1 ▸ checked.2.1⟩
+  obtain ⟨atSlot, newer, -⟩ := processBlock_parentRoot ok
   obtain ⟨_, _, header⟩ := latestBlockHeader_processBlock ok
   rw [header]
-  exact checked.1
+  exact ⟨atSlot, atSlot ▸ newer⟩
 
 private def registry_block_allowance (s : ForkedBeaconState preset) : Nat :=
   if s.state.latestBlockHeader.slot < s.state.slot then preset.MAX_DEPOSITS.toNat else 0
 
 private theorem registry_run_bound {x y : ForkedBeaconState preset}
-    (tail : Run config checks x y) (early : y.fork < .glamsterdam) :
+    (tail : Run config checks x y) :
     x.state.slot.toNat ≤ y.state.slot.toNat ∧
       y.state.validators.data.size + registry_block_allowance y ≤
         x.state.validators.data.size +
@@ -228,9 +235,7 @@ private theorem registry_run_bound {x y : ForkedBeaconState preset}
       unfold registry_block_allowance
       split <;> omega
   | @snoc middle last pre step ih =>
-    have beforeEarly : middle.fork < .glamsterdam :=
-      Nat.lt_of_le_of_lt step.chainStep.fork_le early
-    obtain ⟨slotsBefore, bound⟩ := ih beforeEarly
+    obtain ⟨slotsBefore, bound⟩ := ih
     have epochsBefore : (getCurrentEpoch x.state).toNat ≤
         (getCurrentEpoch middle.state).toNat := by
       rw [getCurrentEpoch_toNat, getCurrentEpoch_toNat]
@@ -261,8 +266,8 @@ private theorem registry_run_bound {x y : ForkedBeaconState preset}
       have processed : processBlock config checks engine before signed.message = .ok after :=
         done ▸ run.processedOk
       have slot := (frame_processBlock processed).slot
-      have header := registry_block_header early processed
-      have growth := registry_block_bound early processed
+      have header := registry_block_header processed
+      have growth := registry_block_bound processed
       -- A successful block consumes the allowance and forbids another block at this slot.
       have used : ¬ after.latestBlockHeader.slot < after.slot := by
         rw [header.1, slot]
@@ -279,11 +284,11 @@ private theorem registry_run_bound {x y : ForkedBeaconState preset}
 
 /-- The registry window is independent of the endpoint, including a mid-epoch start. -/
 private theorem registry_le_window {x y : ForkedBeaconState preset} (tail : Run config checks x y)
-    (early : y.fork < .glamsterdam) (high : Nat)
+    (high : Nat)
     (endEpoch : (getCurrentEpoch y.state).toNat ≤ high + 1)
     (positive : 0 < preset.SLOTS_PER_EPOCH.toNat) :
     y.state.validators.data.size ≤ registryWindow x high := by
-  obtain ⟨slots, bound⟩ := registry_run_bound tail early
+  obtain ⟨slots, bound⟩ := registry_run_bound tail
   have epochs : (getCurrentEpoch x.state).toNat ≤ (getCurrentEpoch y.state).toNat := by
     rw [getCurrentEpoch_toNat, getCurrentEpoch_toNat]
     exact Nat.div_le_div_right slots
@@ -348,6 +353,27 @@ private theorem consolidation_rate_le {fork : Fork}
   unfold consolidationRate
   omega
 
+/-- The consolidation churn is at most the flagged rate of a bound on the active balance.
+
+The flag must be set from Gloas on. -/
+private theorem consolidation_rate_le_with {fork : Fork}
+    {s : BeaconState preset fork} (gloas : Bool) (flag : gloas = false → fork < .glamsterdam)
+    {total churn : Gwei} (read : getTotalActiveBalance s = .ok total)
+    (computed : getConsolidationChurnLimit config s = .ok churn)
+    {stake : Nat} (bounded : total.toNat ≤ max preset.EFFECTIVE_BALANCE_INCREMENT.toNat stake) :
+    churn.toNat ≤ consolidationRateWith (preset := preset) (config := config) gloas stake := by
+  by_cases late : .glamsterdam ≤ fork
+  · -- From Gloas the flag is set, and the churn is the Gloas share of the total.
+    cases gloas
+    · exact absurd (flag rfl) (Nat.not_lt_of_le late)
+    rw [Apriori.consolidationChurnLimit_eq_gloasConsolidationChurn late read computed]
+    exact (Apriori.gloasConsolidationChurn_mono bounded).trans (le_max_right _ _)
+  · -- Before Gloas the churn is at most the rate of Electra.
+    have electra := consolidation_rate_le (Nat.lt_of_not_ge late) read computed bounded
+    cases gloas
+    · exact electra
+    · exact electra.trans (le_max_left _ _)
+
 /-- Every state inside a run has active stake within the funded window of the whole run.
 
 The window reads the replay of the whole run, and the registry allowance of its epochs. -/
@@ -355,28 +381,29 @@ private theorem active_stake_le_window_of_prefix {g x a y : ForkedBeaconState pr
     (shared : Run config checks g x) (pre : Run config checks x a)
     (rest : Run config checks a y)
     (genesis : Genesis (config := config) (checks := checks) g) (caps : CapOrder preset)
-    (early : y.fork < .glamsterdam) (high : Nat)
+    (gloas : Bool) (flag : gloas = false → y.fork < .glamsterdam) (high : Nat)
     (endEpoch : (getCurrentEpoch y.state).toNat ≤ high + 1)
     (slots : 0 < preset.SLOTS_PER_EPOCH.toNat)
     (events : List (BalanceEvent preset))
     (replayed : (pre.append rest).balanceEvents high = .ok events) :
     Models.stake (effectiveWeight a.state) (activeKeys a.state) ≤
-      activeStakeWindow (config := config) x high events := by
+      activeStakeWindowWith (config := config) gloas x high events := by
   have ⟨_, _, _, _, initialized⟩ := genesis
-  have earlyA := Nat.lt_of_le_of_lt (fork_le_of_chainSteps rest.chainSteps) early
+  have flagA : gloas = false → a.fork < .glamsterdam := fun off =>
+    Nat.lt_of_le_of_lt (fork_le_of_chainSteps rest.chainSteps) (flag off)
   have epochA : (getCurrentEpoch a.state).toNat ≤ high + 1 := by
     have ordered := currentEpoch_le_of_chainSteps rest.chainSteps
     rw [UInt64.le_iff_toNat_le] at ordered
     omega
   by_cases funded : 2 ≤ config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat
   · obtain ⟨prior, priorOk, initial⟩ := pre.balanceEvents_prefix rest high events replayed
-    have bound := active_stake_le_window shared pre genesis earlyA funded high epochA prior
+    have bound := active_stake_le_window shared pre genesis gloas flagA funded high epochA prior
       priorOk
     have credits : (prior.map fundingCredit).sum ≤ (events.map fundingCredit).sum := by
       obtain ⟨remaining, rfl⟩ := initial
       simp only [List.map_append, List.sum_append]
       omega
-    simp only [activeStakeWindow, funded, ↓reduceIte] at bound ⊢
+    simp only [activeStakeWindowWith, funded, ↓reduceIte] at bound ⊢
     omega
   -- With a shorter delay every registry entry counts with the largest effective balance.
   · have unique := (validatorKeys_prefix_and_distinct_of_genesis_chainSteps initialized
@@ -421,9 +448,9 @@ private theorem active_stake_le_window_of_prefix {g x a y : ForkedBeaconState pr
             exact Nat.zero_le _
         _ = _ := by simp
     have size := (registryGrows_of_chainSteps rest.chainSteps).trans
-      (registry_le_window (pre.append rest) early high endEpoch slots)
+      (registry_le_window (pre.append rest) high endEpoch slots)
     exact weight.trans (by
-      simpa only [activeStakeWindow, funded, ↓reduceIte] using
+      simpa only [activeStakeWindowWith, funded, ↓reduceIte] using
         Nat.mul_le_mul_right preset.MAX_EFFECTIVE_BALANCE_ELECTRA.toNat size)
 
 /-- The number of epochs to `high + 1`, both included, where the Electra exit churn is open at `x`.
@@ -461,6 +488,27 @@ def exitRate (x : ForkedBeaconState preset) (high : Nat)
   if .pectra ≤ x.fork then activationExitRate (config := config) x high events
   else config.MAX_PER_EPOCH_ACTIVATION_EXIT_CHURN_LIMIT.toNat
 
+/-- Without Gloas, the exit churn envelope of the window is the activation and exit rate. -/
+theorem exitChurnRateWith_false (x : ForkedBeaconState preset) (high : Nat)
+    (events : List (BalanceEvent preset)) :
+    exitChurnRateWith (config := config) false x high events =
+      activationExitRate (config := config) x high events :=
+  rfl
+
+/-- Without Gloas, the activation churn envelope of the window is the activation and exit rate. -/
+theorem activationRateWith_false (x : ForkedBeaconState preset) (high : Nat)
+    (events : List (BalanceEvent preset)) :
+    activationRateWith (config := config) false x high events =
+      activationExitRate (config := config) x high events :=
+  rfl
+
+/-- Without Gloas, the exit rate of the window is that of Electra. -/
+theorem exitRateWith_false (x : ForkedBeaconState preset) (high : Nat)
+    (events : List (BalanceEvent preset)) :
+    exitRateWith (config := config) false x high events =
+      exitRate (config := config) x high events :=
+  rfl
+
 /-- A bound on the active validators of each state of the window, before Electra.
 
 The count path starts from the validators active or scheduled at `x`, up to epoch `high + 1`.
@@ -481,7 +529,7 @@ The run ends by epoch `high + 1`. -/
 private theorem activeCount_le_countWindow {g x y u w : ForkedBeaconState preset}
     (shared : Run config checks g x) (tail : Run config checks x y)
     (genesis : Genesis (config := config) (checks := checks) g)
-    (early : y.fork < .glamsterdam) (slots : 0 < preset.SLOTS_PER_EPOCH.toNat) (high : Nat)
+    (slots : 0 < preset.SLOTS_PER_EPOCH.toNat) (high : Nat)
     (endEpoch : (getCurrentEpoch y.state).toNat ≤ high + 1)
     (step : Step config checks u w) (contained : tail.Contains step) (before : u.fork < .pectra) :
     activeCount u.state ≤ countWindow (config := config) x high := by
@@ -495,22 +543,29 @@ private theorem activeCount_le_countWindow {g x y u w : ForkedBeaconState preset
       (Apriori.Internal.countPath_monotone _ _ (by unfold driftHorizon; omega))
   · -- The registry only grows, and its size at `y` is within the registry window.
     exact (activeCount_le_size u.state).trans ((registryGrows_of_chainSteps rest.chainSteps).trans
-      (registry_le_window tail early high endEpoch slots))
+      (registry_le_window tail high endEpoch slots))
+
+/-- A step of a run starts at a fork at most the fork where the run ends. -/
+private theorem contains_fork_le {x y u w : ForkedBeaconState preset}
+    {tail : Run config checks x y} {step : Step config checks u w}
+    (contained : tail.Contains step) : u.fork ≤ y.fork := by
+  obtain ⟨_, post, _⟩ := tail.contains_split step contained
+  exact Nat.le_trans step.chainStep.fork_le (fork_le_of_chainSteps post.chainSteps)
 
 /-- Where a step of a run starts, the total active balance is within the funded window.
 
-The window reads the replay of the whole run. -/
+The window reads the replay of the whole run, and its flag must be set from Gloas on. -/
 private theorem total_le_window_of_contains {g x y u w : ForkedBeaconState preset}
     (shared : Run config checks g x) (tail : Run config checks x y)
     (genesis : Genesis (config := config) (checks := checks) g)
     (caps : CapOrder preset) (slots : 0 < preset.SLOTS_PER_EPOCH.toNat)
-    (early : y.fork < .glamsterdam) (high : Nat)
+    (gloas : Bool) (flag : gloas = false → y.fork < .glamsterdam) (high : Nat)
     (endEpoch : (getCurrentEpoch y.state).toNat ≤ high + 1)
     (events : List (BalanceEvent preset)) (replayed : tail.balanceEvents high = .ok events)
     (step : Step config checks u w) (contained : tail.Contains step)
     {total : Gwei} (read : getTotalActiveBalance u.state = .ok total) :
     total.toNat ≤ max preset.EFFECTIVE_BALANCE_INCREMENT.toNat
-      (activeStakeWindow (config := config) x high events) := by
+      (activeStakeWindowWith (config := config) gloas x high events) := by
   have ⟨_, _, _, _, initialized⟩ := genesis
   obtain ⟨pre, post, same⟩ := tail.contains_split step contained
   let rest := (Run.nil.snoc step).append post
@@ -519,7 +574,7 @@ private theorem total_le_window_of_contains {g x y u w : ForkedBeaconState prese
     rfl
   have unique := (validatorKeys_prefix_and_distinct_of_genesis_chainSteps initialized
     (shared.append pre).chainSteps).2
-  have bounded := active_stake_le_window_of_prefix shared pre rest genesis caps early high
+  have bounded := active_stake_le_window_of_prefix shared pre rest genesis caps gloas flag high
     endEpoch slots events (joined ▸ replayed)
   obtain ⟨inside, _, totalEq⟩ :=
     getTotalBalance_ok_iff_stake.mp (getTotalActiveBalance_ok read)
@@ -530,22 +585,24 @@ private theorem total_le_window_of_contains {g x y u w : ForkedBeaconState prese
   rw [active] at bounded
   simpa only [Models.stake, balanceAt] using bounded
 
-/-- Where a step of a run starts, the exit churn is at most the activation and exit rate. -/
+/-- Where a step of a run starts, the exit churn is at most the exit churn envelope of the window.
+
+The flag must be set from Gloas on. -/
 private theorem exit_rate_le_window {g x y u w : ForkedBeaconState preset}
     (shared : Run config checks g x) (tail : Run config checks x y)
     (genesis : Genesis (config := config) (checks := checks) g)
     (caps : CapOrder preset) (slots : 0 < preset.SLOTS_PER_EPOCH.toNat)
-    (early : y.fork < .glamsterdam) (high : Nat)
+    (gloas : Bool) (flag : gloas = false → y.fork < .glamsterdam) (high : Nat)
     (endEpoch : (getCurrentEpoch y.state).toNat ≤ high + 1)
     (events : List (BalanceEvent preset)) (replayed : tail.balanceEvents high = .ok events)
     (step : Step config checks u w) (contained : tail.Contains step)
     (rate : Gwei) (computed : exitChurnLimit config u.state = .ok rate) :
-    rate.toNat ≤ activationExitRate (config := config) x high events := by
-  obtain ⟨_, _, _, uEarly, _⟩ := Apriori.Internal.Run.contains_step_facts contained early
-  obtain ⟨total, read⟩ := exitChurnLimit_total uEarly computed
-  exact (Apriori.Internal.exit_rate_le_churn uEarly read computed).trans
-    (Apriori.Internal.exit_churn_mono (total_le_window_of_contains shared tail genesis caps slots
-      early high endEpoch events replayed step contained read))
+    rate.toNat ≤ exitChurnRateWith (config := config) gloas x high events := by
+  obtain ⟨total, read⟩ := exitChurnLimit_total_any_fork computed
+  exact (Apriori.exitChurnLimit_le_exitChurnFor
+      (fun off => Nat.lt_of_le_of_lt (contains_fork_le contained) (flag off)) read computed).trans
+    (Apriori.exitChurnFor_mono gloas (total_le_window_of_contains shared tail genesis caps slots
+      gloas flag high endEpoch events replayed step contained read))
 
 /-- The departure window of a run, for a preset with a positive number of slots per epoch. -/
 private theorem departure_charges_le_funded_window_of_slots {g x y : ForkedBeaconState preset}
@@ -578,7 +635,7 @@ private theorem departure_charges_le_funded_window_of_slots {g x y : ForkedBeaco
       cases computed
     | ok total =>
       exact consolidation_rate_le uEarly read computed (total_le_window_of_contains shared tail
-        genesis caps slots early high endEpoch events replayed step contained read)
+        genesis caps slots false (fun _ => early) high endEpoch events replayed step contained read)
   by_cases electra : .pectra ≤ x.fork
   · -- From Electra at `x`, each step charges at most the activation and exit churn of the window.
     have notBefore : ¬ x.fork < .pectra := Nat.not_lt_of_ge electra
@@ -591,7 +648,7 @@ private theorem departure_charges_le_funded_window_of_slots {g x y : ForkedBeaco
         let ⟨_, _, _, uEarly, _⟩ := Apriori.Internal.Run.contains_step_facts contained early
         BeaconState.RegistryWithinLimit.indexable (u.state.validators.bound uEarly))
       (fun step contained rate computed => exit_rate_le_window shared tail genesis caps slots
-        early high endEpoch events replayed step contained rate computed)
+        false (fun _ => early) high endEpoch events replayed step contained rate computed)
       (by
         intro site member h rate computed
         obtain ⟨_, _, step, contained, -, same⟩ := consolidationSite_rate tail early site member
@@ -616,7 +673,7 @@ private theorem departure_charges_le_funded_window_of_slots {g x y : ForkedBeaco
       tail.Contains step → u.fork < .pectra →
         activeCount u.state ≤ countWindow (config := config) x high :=
     fun step contained before =>
-      activeCount_le_countWindow shared tail genesis early slots high endEpoch step contained
+      activeCount_le_countWindow shared tail genesis slots high endEpoch step contained
         before
   -- Each queue charges its churn from where it opens at `x`, not from the epoch of `x`.
   have charges := departure_charges_le_window_from shared tail genesis caps early high
@@ -733,6 +790,30 @@ def exitWindow (x : ForkedBeaconState preset) (high : Nat)
       consolidationRate (preset := preset) (config := config)
         (activeStakeWindow (config := config) x high events)
 
+/-- The exit window, whose churns hold from Gloas on when the flag is set.
+
+Before Electra at `x`, exits spend count churn; afterwards they spend exit and consolidation churn.
+
+It carries the exit and consolidation balance that the queues hold for the window. -/
+def exitWindowWith (gloas : Bool) (x : ForkedBeaconState preset) (high : Nat)
+    (events : List (BalanceEvent preset)) : Nat :=
+  scheduledExitCarry x high + queueCarry x high +
+    -- Before Electra at `x`, each epoch charges the count churn of the count window.
+    driftHorizon x high *
+      (if x.fork < .pectra then max 1 (countChurn (config := config) x high) *
+        preset.MAX_EFFECTIVE_BALANCE.toNat else 0) +
+    exitHorizon (config := config) x high * exitRateWith (config := config) gloas x high events +
+    consolidationHorizon (config := config) x high *
+      consolidationRateWith (preset := preset) (config := config) gloas
+        (activeStakeWindowWith (config := config) gloas x high events)
+
+/-- Without Gloas, the exit window charges the churns of Electra. -/
+theorem exitWindowWith_false (x : ForkedBeaconState preset) (high : Nat)
+    (events : List (BalanceEvent preset)) :
+    exitWindowWith (config := config) false x high events =
+      exitWindow (config := config) x high events :=
+  rfl
+
 /-- The deposit balance left at `x` and the activation and exit churn of each epoch of the window.
 
 From Electra, the pending deposits of a run credit at most this much. -/
@@ -740,6 +821,13 @@ def depositChurnWindow (x : ForkedBeaconState preset) (high : Nat)
     (events : List (BalanceEvent preset)) : Nat :=
   (if electra : .pectra ≤ x.fork then (x.state.depositBalanceToConsume electra).toNat else 0) +
     driftHorizon x high * activationExitRate (config := config) x high events
+
+/-- Without Gloas, the deposit churn window charges the activation and exit churn. -/
+theorem depositChurnWindowWith_false (x : ForkedBeaconState preset) (high : Nat)
+    (events : List (BalanceEvent preset)) :
+    depositChurnWindowWith (config := config) false x high events =
+      depositChurnWindow (config := config) x high events :=
+  rfl
 
 /-- Before Electra activations spend count churn; afterwards funding spends deposit churn.
 
@@ -755,6 +843,26 @@ def activationWindow (x : ForkedBeaconState preset) (high : Nat)
     -- Before Electra at `x`, each epoch charges the count churn of the count window.
     (if x.fork < .pectra then driftHorizon x high * countChurn (config := config) x high *
       preset.MAX_EFFECTIVE_BALANCE.toNat else 0)
+
+/-- The activation window, whose deposit churn holds from Gloas on when the flag is set.
+
+Before Electra activations spend count churn; afterwards funding spends deposit churn. -/
+def activationWindowWith (gloas : Bool) (x : ForkedBeaconState preset) (high : Nat)
+    (events : List (BalanceEvent preset)) : Nat :=
+  -- On a reachable `x`, each scheduled validator is in the carry-in, at its largest balance.
+  activationCarry x +
+    (if config.ELECTRA_FORK_EPOCH.toNat ≤ high + 1 then
+      depositChurnWindowWith (config := config) gloas x high events else 0) +
+    -- Before Electra at `x`, each epoch charges the count churn of the count window.
+    (if x.fork < .pectra then driftHorizon x high * countChurn (config := config) x high *
+      preset.MAX_EFFECTIVE_BALANCE.toNat else 0)
+
+/-- Without Gloas, the activation window charges the churns of Electra. -/
+theorem activationWindowWith_false (x : ForkedBeaconState preset) (high : Nat)
+    (events : List (BalanceEvent preset)) :
+    activationWindowWith (config := config) false x high events =
+      activationWindow (config := config) x high events :=
+  rfl
 
 /-- Each source other than deposits and consolidations is charged its credit limit.
 
@@ -5006,7 +5114,8 @@ private theorem funding_deposit_le_churnWindow {g x y : ForkedBeaconState preset
       obtain ⟨_, read, bound⟩ := depositChurn_le_activationExitChurn
         (Nat.lt_of_le_of_lt aFork early) cached reset validators slot trace churnOk
       exact bound.trans (Apriori.Internal.exit_churn_mono (total_le_window_of_contains shared
-        tail genesis caps slots early high endEpoch events replayed step contained read)))
+        tail genesis caps slots false (fun _ => early) high endEpoch events replayed step contained
+        read)))
 
 private theorem intervalGain_crossing_endpoint {g x y : ForkedBeaconState preset}
     (shared : Run config checks g x) (tail : Run config checks x y)
@@ -5770,7 +5879,7 @@ private theorem newRecent_stake_le_countChurn {g x y : ForkedBeaconState preset}
       scaled
   · -- Each epoch activates at most the count churn of the registry.
     rw [min_eq_right registry]
-    have size := registry_le_window tail (Nat.lt_trans early (by decide)) high endEpoch
+    have size := registry_le_window tail high endEpoch
       (by omega)
     have count : cohortCap config y.state.validators.data.size ≤
         cohortCap config (registryWindow x high) :=
@@ -5859,12 +5968,30 @@ def sourceDrift (x : ForkedBeaconState preset) (high boundary : Nat)
     (events.map (residualCredit (config := config) high)).sum + consolidationCharge x events +
     depositHeadroom (config := config) x high events + 2 * boundary
 
+/-- The source envelope, whose churns hold from Gloas on when the flag is set.
+
+Without the flag it is the source envelope of Electra. -/
+def sourceDriftWith (gloas : Bool) (x : ForkedBeaconState preset) (high boundary : Nat)
+    (events : List (BalanceEvent preset)) : Nat :=
+  2 * (exitWindowWith (config := config) gloas x high events + lossCorrection x events) +
+    activationWindowWith (config := config) gloas x high events +
+    (if high + 1 < config.ELECTRA_FORK_EPOCH.toNat then 0 else initialExcess x) +
+    (events.map (residualCredit (config := config) high)).sum + consolidationCharge x events +
+    depositHeadroom (config := config) x high events + 2 * boundary
+
+/-- Without Gloas, the source envelope is that of Electra. -/
+theorem sourceDriftWith_false (x : ForkedBeaconState preset) (high boundary : Nat)
+    (events : List (BalanceEvent preset)) :
+    sourceDriftWith (config := config) false x high boundary events =
+      sourceDrift (config := config) x high boundary events :=
+  rfl
+
 /-- Extending a replay prefix and its boundary budget cannot shrink the source envelope. -/
-private theorem sourceDrift_le_of_prefix (x : ForkedBeaconState preset) (high : Nat)
-    {before after : List (BalanceEvent preset)} (initial : before <+: after)
+private theorem sourceDrift_le_of_prefix (gloas : Bool) (x : ForkedBeaconState preset)
+    (high : Nat) {before after : List (BalanceEvent preset)} (initial : before <+: after)
     {first last : Nat} (boundary : first ≤ last) :
-    sourceDrift (config := config) x high first before ≤
-      sourceDrift (config := config) x high last after := by
+    sourceDriftWith (config := config) gloas x high first before ≤
+      sourceDriftWith (config := config) gloas x high last after := by
   have sums (f : BalanceEvent preset → Nat) : (before.map f).sum ≤ (after.map f).sum := by
     obtain ⟨rest, rfl⟩ := initial
     simp only [List.map_append, List.sum_append]
@@ -5881,38 +6008,37 @@ private theorem sourceDrift_le_of_prefix (x : ForkedBeaconState preset) (high : 
         simp only [slashed, Bool.false_eq_true, ↓reduceIte]
         obtain ⟨rest, rfl⟩ := initial
         exact keyLoss_le_append x i.toNat before rest
-  have active : activeStakeWindow (config := config) x high before ≤
-      activeStakeWindow (config := config) x high after := by
-    unfold activeStakeWindow
-    split
-    · have monotone := sums fundingCredit
-      omega
-    · exact Nat.le_refl _
-  have rates : consolidationRate (preset := preset) (config := config)
-      (activeStakeWindow (config := config) x high before) ≤
-      consolidationRate (preset := preset) (config := config)
-        (activeStakeWindow (config := config) x high after) :=
-    Nat.sub_le_sub_right (max_le_max_left _
-      (Nat.div_le_div_right (max_le_max_left _ active))) _
-  have churn : activationExitRate (config := config) x high before ≤
-      activationExitRate (config := config) x high after :=
-    Apriori.Internal.exit_churn_mono (max_le_max_left _ active)
-  have exitRates : exitRate (config := config) x high before ≤
-      exitRate (config := config) x high after := by
-    unfold exitRate
+  have active : activeStakeWindowWith (config := config) gloas x high before ≤
+      activeStakeWindowWith (config := config) gloas x high after := by
+    obtain ⟨rest, rfl⟩ := initial
+    exact activeStakeWindowWith_le_append gloas x high before rest
+  have rates : consolidationRateWith (preset := preset) (config := config) gloas
+      (activeStakeWindowWith (config := config) gloas x high before) ≤
+      consolidationRateWith (preset := preset) (config := config) gloas
+        (activeStakeWindowWith (config := config) gloas x high after) :=
+    consolidationRateWith_mono gloas active
+  have churn : exitChurnRateWith (config := config) gloas x high before ≤
+      exitChurnRateWith (config := config) gloas x high after :=
+    Apriori.exitChurnFor_mono gloas (max_le_max_left _ active)
+  have deposits : activationRateWith (config := config) gloas x high before ≤
+      activationRateWith (config := config) gloas x high after :=
+    Apriori.activationChurnFor_mono gloas (max_le_max_left _ active)
+  have exitRates : exitRateWith (config := config) gloas x high before ≤
+      exitRateWith (config := config) gloas x high after := by
+    unfold exitRateWith
     split
     · exact churn
-    · exact Nat.le_refl _
-  have exits : exitWindow (config := config) x high before ≤
-      exitWindow (config := config) x high after := by
+    · exact Apriori.exitCapFor_mono gloas (max_le_max_left _ active)
+  have exits : exitWindowWith (config := config) gloas x high before ≤
+      exitWindowWith (config := config) gloas x high after := by
     have scaled := Nat.mul_le_mul_left (consolidationHorizon (config := config) x high) rates
     have exitScaled := Nat.mul_le_mul_left (exitHorizon (config := config) x high) exitRates
-    unfold exitWindow
+    unfold exitWindowWith
     omega
-  have activations : activationWindow (config := config) x high before ≤
-      activationWindow (config := config) x high after := by
-    have scaled := Nat.mul_le_mul_left (driftHorizon x high) churn
-    unfold activationWindow depositChurnWindow
+  have activations : activationWindowWith (config := config) gloas x high before ≤
+      activationWindowWith (config := config) gloas x high after := by
+    have scaled := Nat.mul_le_mul_left (driftHorizon x high) deposits
+    unfold activationWindowWith depositChurnWindowWith
     split <;> omega
   have credits := sums (residualCredit (config := config) high)
   have headroom : depositHeadroom (config := config) x high before ≤
@@ -5926,7 +6052,7 @@ private theorem sourceDrift_le_of_prefix (x : ForkedBeaconState preset) (high : 
   have transfers : consolidationCharge x before ≤ consolidationCharge x after := by
     obtain ⟨rest, rfl⟩ := initial
     exact consolidationCharge_le_append x before rest
-  unfold sourceDrift
+  unfold sourceDriftWith
   omega
 
 /-- The balance replay of a run succeeds, and the observed drift is at most the source envelope. -/
@@ -5977,7 +6103,7 @@ theorem derivedDrift_le_sources {g x y : ForkedBeaconState preset}
       obtain ⟨prior, priorOk, initial⟩ := pre.balanceEvents_prefix
         (Run.nil.snoc step) high after afterOk
       simp only [read pre priorOk, read (pre.snoc step) afterOk]
-      exact sourceDrift_le_of_prefix (config := config) x high initial
+      exact sourceDrift_le_of_prefix (config := config) false x high initial
         (by simp only [boundaryWindow]; split <;> omega))
     (fun {u} pre post within => by
       obtain ⟨found, ok⟩ := total pre post
@@ -5990,7 +6116,8 @@ theorem derivedDrift_le_sources {g x y : ForkedBeaconState preset}
         | nil => exact Nat.le_refl _
         | snoc => simp only [boundaryWindow, within, ↓reduceIte]; exact Nat.le_max_right _ _
       exact current.trans
-        (sourceDrift_le_of_prefix (config := config) x high (List.prefix_refl found) window))
+        (sourceDrift_le_of_prefix (config := config) false x high (List.prefix_refl found)
+          window))
     tail
   simpa only [read tail replayed] using bounded
 
