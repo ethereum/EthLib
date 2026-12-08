@@ -2,6 +2,8 @@ module
 
 public import EthLib.Consensus.Proofs.LivenessVotes
 public import EthLib.Consensus.Proofs.LivenessWindow
+import EthLib.Consensus.Proofs.Transition.RootLinks
+import EthLib.Consensus.Proofs.Transition.Slot
 import EthLib.Consensus.Proofs.Transition.TargetSlots
 
 /-!
@@ -10,6 +12,8 @@ import EthLib.Consensus.Proofs.Transition.TargetSlots
 From PQ a block may carry votes of the previous epoch, from the previous justified checkpoint.
 
 The votes of an honest run then keep fresh sources, in the order of their target epochs.
+
+Each validator still casts one vote for each target epoch, when the run stays in one fork.
 -/
 
 @[expose] public section
@@ -325,3 +329,312 @@ theorem Run.HonestRecent.source_le {x y : ForkedBeaconState preset}
       rw [src₁, src₂, (previousJustified_of_chainSteps holds₂ reach).2.2 sameEpoch]
       exact holds₂.ordered.2
     · omega
+
+/-! ## The frame of a chain across one epoch boundary -/
+
+/-- One slot keeps both justified checkpoints inside an epoch.
+
+Leaving an epoch past the first two, it makes the old current justified checkpoint previous. -/
+private theorem advanceSlot_justified_frame {fork : Fork} {state after : BeaconState preset fork}
+    (computed : advanceSlot config checks state = .ok after) :
+    (getCurrentEpoch after = getCurrentEpoch state →
+        after.currentJustifiedCheckpoint = state.currentJustifiedCheckpoint ∧
+          after.previousJustifiedCheckpoint = state.previousJustifiedCheckpoint) ∧
+      (getCurrentEpoch state < getCurrentEpoch after → GENESIS_EPOCH + 1 < getCurrentEpoch state →
+        after.previousJustifiedCheckpoint = state.currentJustifiedCheckpoint) := by
+  obtain ⟨run, rfl⟩ := advanceSlot_steps computed
+  have cachedFrame := frame_processSlot run.cachedOk
+  have cachedEpoch := getCurrentEpoch_toNat run.cached
+  rw [cachedFrame.slot] at cachedEpoch
+  have afterEpoch := getCurrentEpoch_toNat run.result
+  dsimp only at afterEpoch
+  have stateEpoch := getCurrentEpoch_toNat state
+  obtain ⟨boundary, epochedOk⟩ | ⟨inside, same⟩ := epochIfLast_cases run.epochedOk
+  · have epochs := nextSlot_epoch_of_boundary run.next_toNat boundary
+    obtain ⟨justified, justifiedOk, frame⟩ := processEpoch_frame epochedOk
+    have moved : getCurrentEpoch state ≠ getCurrentEpoch run.result := by
+      intro equal
+      have := congrArg UInt64.toNat equal
+      omega
+    refine ⟨fun equal => absurd equal.symm moved, fun _ started => ?_⟩
+    rw [frame.previousJustified]
+    rcases processJustificationAndFinalization_reads justifiedOk with ⟨early, -⟩ |
+      ⟨-, _, _, _, _, _, -, -, -, -, -, weighed⟩
+    · -- The first two epochs are early, and this one is past them.
+      have earlyNat := UInt64.le_iff_toNat_le.mp early
+      rw [getCurrentEpoch_toNat, cachedFrame.slot, toNat_genesisEpoch_add_one] at earlyNat
+      have startedNat := UInt64.lt_iff_toNat_lt.mp started
+      rw [toNat_genesisEpoch_add_one] at startedNat
+      omega
+    · exact (weighJustificationAndFinalization_checkpoints weighed).1.trans
+        cachedFrame.currentJustified
+  · have epochs := nextSlot_epoch_of_inside run.next_toNat inside
+    rw [AdvanceSlotRun.result, same]
+    refine ⟨fun _ => ⟨cachedFrame.currentJustified, cachedFrame.previousJustified⟩,
+      fun later => ?_⟩
+    have laterNat := UInt64.lt_iff_toNat_lt.mp later
+    rw [getCurrentEpoch_toNat, getCurrentEpoch_toNat] at laterNat
+    dsimp only at laterNat
+    omega
+
+/-- One step of a chain acts on the justified checkpoints as one slot does.
+
+It also does not lower the slot, and a root that it reads below the first slot was read there. -/
+private theorem ChainStep.boundaryFrame {a b : ForkedBeaconState preset}
+    (step : ChainStep config checks a b) :
+    (getCurrentEpoch b.state = getCurrentEpoch a.state →
+        b.state.currentJustifiedCheckpoint = a.state.currentJustifiedCheckpoint ∧
+          b.state.previousJustifiedCheckpoint = a.state.previousJustifiedCheckpoint) ∧
+      (getCurrentEpoch a.state < getCurrentEpoch b.state →
+        GENESIS_EPOCH + 1 < getCurrentEpoch a.state →
+          b.state.previousJustifiedCheckpoint = a.state.currentJustifiedCheckpoint) ∧
+      a.state.slot ≤ b.state.slot ∧
+      ∀ slot root, slot < a.state.slot → getBlockRootAtSlot b.state slot = .ok root →
+        getBlockRootAtSlot a.state slot = .ok root := by
+  cases step with
+  | slot computed =>
+    obtain ⟨advanced, advancedOk, upgraded⟩ := bind_ok_iff.mp computed
+    obtain ⟨succ, -, reads, -⟩ := advanceSlotAcross_cases computed
+    -- The upgrades keep the slot and the justified checkpoints.
+    have kept := processUpgrades_induction (property := fun z =>
+        z.state.slot = advanced.slot ∧
+          z.state.previousJustifiedCheckpoint = advanced.previousJustifiedCheckpoint ∧
+          z.state.currentJustifiedCheckpoint = advanced.currentJustifiedCheckpoint)
+      (fun held ok => ⟨(upgradeFrame_upgradeNext ok).slot.trans held.1,
+        (upgradeFrame_upgradeNext ok).previousJustified.trans held.2.1,
+        (upgradeFrame_upgradeNext ok).currentJustified.trans held.2.2⟩) ⟨rfl, rfl, rfl⟩ upgraded
+    have epochEq : getCurrentEpoch b.state = getCurrentEpoch advanced := by
+      apply UInt64.toNat_inj.mp
+      rw [getCurrentEpoch_toNat, getCurrentEpoch_toNat, kept.1]
+    obtain ⟨inside, crossing⟩ := advanceSlot_justified_frame advancedOk
+    rw [epochEq, kept.2.1, kept.2.2]
+    refine ⟨inside, crossing, UInt64.le_iff_toNat_le.mpr (by omega), fun slot root below read => ?_⟩
+    rcases reads read with ⟨-, old⟩ | ⟨atSlot, -⟩
+    · exact old
+    · exact absurd (atSlot ▸ below) (UInt64.lt_irrefl _)
+  | @block fork state after engine signed validateResult applied =>
+    obtain ⟨run, rfl⟩ := applySignedBlock_steps applied
+    have processed := run.processedOk
+    have frame := frame_processBlock processed
+    have epochEq : getCurrentEpoch run.processed = getCurrentEpoch state := by
+      apply UInt64.toNat_inj.mp
+      rw [getCurrentEpoch_toNat, getCurrentEpoch_toNat, frame.slot]
+    dsimp only
+    rw [epochEq, frame.previousJustified, frame.currentJustified]
+    refine ⟨fun _ => ⟨rfl, rfl⟩, fun later => absurd later (UInt64.lt_irrefl _),
+      frame.slot ▸ UInt64.le_refl _, fun slot root _ read => ?_⟩
+    rwa [getBlockRootAtSlot_congr (processBlock_slot processed)
+      (processBlock_blockRoots processed)] at read
+
+/-- Steps of a chain read each root below the first slot as the first state does. -/
+theorem blockRoot_of_chainSteps {a b : ForkedBeaconState preset}
+    (steps : Relation.ReflTransGen (ChainStep config checks) a b) {slot : Slot} {root : Root}
+    (below : slot < a.state.slot) (read : getBlockRootAtSlot b.state slot = .ok root) :
+    getBlockRootAtSlot a.state slot = .ok root := by
+  induction steps using Relation.ReflTransGen.head_induction_on with
+  | refl => exact read
+  | head step _ ih =>
+    obtain ⟨-, -, slotLe, roots⟩ := step.boundaryFrame
+    exact roots slot root below (ih (UInt64.lt_of_lt_of_le below slotLe))
+
+/-- Steps of a chain that end in the epoch where they start keep both justified checkpoints.
+
+Steps into the next epoch, from one past the first two, make the current one the previous one. -/
+theorem justified_frame_of_chainSteps {a b : ForkedBeaconState preset}
+    (steps : Relation.ReflTransGen (ChainStep config checks) a b) :
+    (getCurrentEpoch b.state = getCurrentEpoch a.state →
+        b.state.currentJustifiedCheckpoint = a.state.currentJustifiedCheckpoint ∧
+          b.state.previousJustifiedCheckpoint = a.state.previousJustifiedCheckpoint) ∧
+      ((getCurrentEpoch b.state).toNat = (getCurrentEpoch a.state).toNat + 1 →
+        GENESIS_EPOCH + 1 < getCurrentEpoch a.state →
+          b.state.previousJustifiedCheckpoint = a.state.currentJustifiedCheckpoint) := by
+  induction steps with
+  | refl =>
+    exact ⟨fun _ => ⟨rfl, rfl⟩, fun next => absurd next (by omega)⟩
+  | @tail m last before step ih =>
+    obtain ⟨keptIh, crossedIh⟩ := ih
+    obtain ⟨keptStep, crossedStep, -, -⟩ := step.boundaryFrame
+    have firstLe := UInt64.le_iff_toNat_le.mp (currentEpoch_le_of_chainSteps before)
+    have stepLe := UInt64.le_iff_toNat_le.mp step.currentEpoch_le
+    refine ⟨fun equal => ?_, fun next started => ?_⟩
+    · -- The middle state sits between the two, so it is in the epoch too.
+      have equalNat := congrArg UInt64.toNat equal
+      have middle : getCurrentEpoch m.state = getCurrentEpoch a.state :=
+        UInt64.toNat_inj.mp (by omega)
+      obtain ⟨current, previous⟩ := keptStep (equal.trans middle.symm)
+      obtain ⟨current', previous'⟩ := keptIh middle
+      exact ⟨current.trans current', previous.trans previous'⟩
+    · by_cases moved : (getCurrentEpoch m.state).toNat = (getCurrentEpoch a.state).toNat
+      · -- The last step crosses the boundary from the epoch of the first state.
+        have middle : getCurrentEpoch m.state = getCurrentEpoch a.state := UInt64.toNat_inj.mp moved
+        rw [crossedStep (UInt64.lt_iff_toNat_lt.mpr (by omega)) (middle ▸ started)]
+        exact (keptIh middle).1
+      · -- The boundary is behind the middle state, and the last step stays in its epoch.
+        have same : getCurrentEpoch last.state = getCurrentEpoch m.state :=
+          UInt64.toNat_inj.mp (by omega)
+        rw [(keptStep same).2]
+        exact crossedIh (by omega) started
+
+/-- Steps of a chain inside one fork are a run of slots and blocks of that fork. -/
+theorem runKept_of_chainSteps {fork : Fork} {a b : BeaconState preset fork}
+    (steps : Relation.ReflTransGen (ChainStep config checks) ⟨fork, a⟩ ⟨fork, b⟩) :
+    RunKept a b := by
+  suffices kept : ∀ z, Relation.ReflTransGen (ChainStep config checks) ⟨fork, a⟩ z →
+      ∀ last : BeaconState preset fork, z = ⟨fork, last⟩ → RunKept a last from
+    kept _ steps b rfl
+  intro z reach
+  induction reach with
+  | refl =>
+    intro last same
+    obtain ⟨-, same⟩ := ForkedBeaconState.mk.inj same
+    exact eq_of_heq same ▸ RunKept.refl a
+  | @tail m _ before step ih =>
+    intro last same
+    subst same
+    obtain ⟨middle, rfl⟩ := fork_eq_of_chainSteps before step
+    refine (ih middle rfl).trans ?_
+    rcases step.slot_or_block with advanced | ⟨_, _, processed⟩
+    · exact runKept_advanceSlot advanced
+    · exact runKept_processBlock processed
+
+/-! ## One recent vote for each validator and epoch -/
+
+/-- Two honest recent votes of one validator for one target epoch are the same data.
+
+The second state follows the first by steps of a chain, inside one fork.
+
+A late vote is for an epoch past the first two.
+
+At the first state the active validators of the target epoch times its committees fit in 64 bits. -/
+private theorem recentVote_eq_of_chainSteps {honest : Finset ValidatorIndex}
+    {payloadVote : Slot → UInt64} {late : Slot → Prop}
+    (apart : preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
+    (lateStarted : ∀ slot, late slot → 2 ≤ (computeEpochAtSlot preset slot).toNat)
+    {fork : Fork} {s₁ s₂ : BeaconState preset fork}
+    (steps : Relation.ReflTransGen (ChainStep config checks) ⟨fork, s₁⟩ ⟨fork, s₂⟩)
+    {validator : ValidatorIndex} {data₁ data₂ : AttestationData}
+    (vote₁ : HonestRecentVote config honest payloadVote late s₁ (validator, data₁))
+    (vote₂ : HonestRecentVote config honest payloadVote late s₂ (validator, data₂))
+    (room : (getActiveValidatorIndices s₁ data₁.target.epoch).length *
+      ((getCommitteeCountPerSlot config s₁ data₁.target.epoch).toNat *
+        preset.SLOTS_PER_EPOCH.toNat) < 2 ^ 64)
+    (same : data₁.target.epoch = data₂.target.epoch) : data₁ = data₂ := by
+  have curLe := UInt64.le_iff_toNat_le.mp (currentEpoch_le_of_chainSteps steps)
+  have cases₁ := vote₁.cases
+  have cases₂ := vote₂.cases
+  dsimp only at cases₁ cases₂
+  rw [← same] at cases₂
+  obtain ⟨keptFrame, crossedFrame⟩ := justified_frame_of_chainSteps steps
+  dsimp only at keptFrame crossedFrame curLe
+  -- Both target epochs are at most the current epoch at the first state, and at least one less.
+  have bounds : data₁.target.epoch.toNat ≤ (getCurrentEpoch s₁).toNat ∧
+      (getCurrentEpoch s₂).toNat ≤ data₁.target.epoch.toNat + 1 := by
+    rcases cases₁ with ⟨t₁, -⟩ | ⟨t₁, -⟩ <;> rcases cases₂ with ⟨t₂, -⟩ | ⟨t₂, -⟩ <;>
+      first
+      | (have := congrArg UInt64.toNat t₁; have := congrArg UInt64.toNat t₂; omega)
+      | (have := congrArg UInt64.toNat t₁; omega)
+      | (have := congrArg UInt64.toNat t₂; omega)
+      | omega
+  -- The two sources are the same checkpoint.
+  have source : data₁.source = data₂.source := by
+    rcases cases₁ with ⟨t₁, src₁⟩ | ⟨t₁, -, src₁⟩ <;>
+      rcases cases₂ with ⟨t₂, src₂⟩ | ⟨t₂, isLate, src₂⟩ <;> rw [src₁, src₂]
+    · exact ((keptFrame (t₂.symm.trans t₁)).1).symm
+    · -- The second vote is late, so its epoch is past the first two.
+      have started := lateStarted _ isLate
+      rw [vote₂.slot, ← same] at started
+      have := congrArg UInt64.toNat t₁
+      refine (crossedFrame (by omega) ?_).symm
+      rw [UInt64.lt_iff_toNat_lt, toNat_genesisEpoch_add_one]
+      omega
+    · have := congrArg UInt64.toNat t₂
+      omega
+    · exact ((keptFrame (UInt64.toNat_inj.mp (by omega))).2).symm
+  -- The run keeps the committees of the target epoch and their count.
+  obtain ⟨kept, count⟩ := (runKept_of_chainSteps steps).committees_count
+    (epoch := data₁.target.epoch) (by omega)
+    (UInt64.le_trans (UInt64.le_iff_toNat_le.mpr bounds.1)
+      (getCurrentEpoch_le_activityFixedEpoch s₁)) (by omega)
+  -- The validator sits in one committee of the epoch, so the two slots and indices agree.
+  obtain ⟨index₁, members₁, below₁, committee₁, in₁, named₁⟩ := vote₁.committee
+  obtain ⟨index₂, members₂, below₂, committee₂, in₂, named₂⟩ := vote₂.committee
+  have slot₁ := vote₁.slot
+  have slot₂ : computeEpochAtSlot preset data₂.slot = data₁.target.epoch :=
+    vote₂.slot.trans same.symm
+  rw [kept data₂.slot index₂ slot₂] at committee₂
+  rw [← same, count] at below₂
+  rw [← slot₁] at below₁ room
+  rw [← slot₂] at below₂
+  obtain ⟨sameSlot, sameIndex⟩ := eq_of_mem_committees (slot₁.trans slot₂.symm) below₁ below₂
+    room committee₁ committee₂ in₁ in₂
+  -- The head and the target root are roots of slots before the first state.
+  have head₁ := vote₁.head
+  have head₂ := vote₂.head
+  rw [← sameSlot] at head₂
+  have head := head₁.symm.trans
+    (blockRoot_of_chainSteps steps (getBlockRootAtSlot_read head₁).1 head₂)
+  have target₁ := vote₁.targetRoot
+  have target₂ := vote₂.targetRoot
+  rw [← same] at target₂
+  simp only [getBlockRoot, bind_ok_iff] at target₁ target₂
+  obtain ⟨start₁, startOk₁, read₁⟩ := target₁
+  obtain ⟨start₂, startOk₂, read₂⟩ := target₂
+  rw [startOk₁, Except.ok.injEq] at startOk₂
+  subst startOk₂
+  have targetRoot := read₁.symm.trans
+    (blockRoot_of_chainSteps steps (getBlockRootAtSlot_read read₁).1 read₂)
+  have index : data₁.index = data₂.index := by rw [named₁, named₂, sameIndex, sameSlot]
+  obtain ⟨_, _, _, _, ⟨_, _⟩⟩ := data₁
+  obtain ⟨_, _, _, _, ⟨_, _⟩⟩ := data₂
+  simp only [Except.ok.injEq] at head targetRoot
+  simp_all
+
+/-- Two votes of one validator for one target epoch in an honest run with recent votes agree.
+
+The run stays in the fork of its first state.
+
+The ring of RANDAO mixes spans more than the seed lookahead plus two epochs.
+
+The selector takes slots only of epochs past the first two.
+
+Before each step, the active validators of the current and the previous epoch times their
+committees fit in 64 bits. -/
+theorem Run.HonestRecent.vote_eq {x y : ForkedBeaconState preset}
+    {honest : Finset ValidatorIndex} {payloadVote : Slot → UInt64} {late : Slot → Prop}
+    {key : ValidatorIndex → Signatures.SecretKey} {vrfSeed : ValidatorIndex → Bytes32}
+    {run : Run config checks x y}
+    (honestRun : run.HonestRecent config honest payloadVote late key vrfSeed)
+    (oneFork : y.fork = x.fork)
+    (apart : preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
+    (lateStarted : ∀ slot, late slot → 2 ≤ (computeEpochAtSlot preset slot).toNat)
+    (shuffleRoom : ∀ (before after : ForkedBeaconState preset)
+      (step : Step config checks before after), run.Contains step → ∀ epoch : Epoch,
+      epoch = getCurrentEpoch before.state ∨ epoch = getPreviousEpoch before.state →
+      (getActiveValidatorIndices before.state epoch).length *
+        ((getCommitteeCountPerSlot config before.state epoch).toNat *
+          preset.SLOTS_PER_EPOCH.toNat) < 2 ^ 64)
+    {validator : ValidatorIndex} {data1 data2 : AttestationData}
+    (member1 : (validator, data1) ∈ run.votes) (member2 : (validator, data2) ∈ run.votes)
+    (same : data1.target.epoch = data2.target.epoch) : data1 = data2 := by
+  obtain ⟨fork₁, s₁, _, one, first, vote₁⟩ := honestRun.honestRecentVote member1
+  obtain ⟨fork₂, s₂, _, two, second, vote₂⟩ := honestRun.honestRecentVote member2
+  -- Each step of the run lies between its two ends, so its state is in the fork of the run.
+  have inFork : ∀ {fork : Fork} {s : BeaconState preset fork} {after : ForkedBeaconState preset}
+      {step : Step config checks ⟨fork, s⟩ after}, run.Contains step → fork = x.fork := by
+    intro _ _ _ step contained
+    obtain ⟨pre, post, -⟩ := run.contains_split step contained
+    have low := fork_le_of_chainSteps pre.chainSteps
+    have high := fork_le_of_chainSteps ((Run.nil.snoc step).append post).chainSteps
+    rw [oneFork] at high
+    exact Fork.ctorIdx_injective (Nat.le_antisymm high low)
+  obtain rfl := inFork first
+  obtain rfl := inFork second
+  have room₁ := shuffleRoom _ _ one first _ (vote₁.recent.imp id fun previous => previous.1)
+  have room₂ := shuffleRoom _ _ two second _ (vote₂.recent.imp id fun previous => previous.1)
+  rcases Run.steps_ordered first second with forward | backward
+  · exact recentVote_eq_of_chainSteps apart lateStarted forward vote₁ vote₂ room₁ same
+  · -- The second vote comes first: its step leads on to the state of the first vote.
+    have reach : Relation.ReflTransGen (ChainStep config checks) ⟨x.fork, s₂⟩ ⟨x.fork, s₁⟩ :=
+      .head two.chainStep backward
+    exact (recentVote_eq_of_chainSteps apart lateStarted reach vote₂ vote₁ room₂
+      same.symm).symm

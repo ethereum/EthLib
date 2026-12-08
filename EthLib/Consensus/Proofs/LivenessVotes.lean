@@ -317,7 +317,7 @@ theorem targetIndices_of_votesGathered (valid : config.CommitteeCountsValid pres
 The two committees have slots of one epoch and indices below the committees of a slot.
 
 The active validators times the committees of the epoch fit in 64 bits. -/
-private theorem eq_of_mem_committees {fork : Fork} {state : BeaconState preset fork}
+theorem eq_of_mem_committees {fork : Fork} {state : BeaconState preset fork}
     {firstSlot secondSlot : Slot} {firstIndex secondIndex : CommitteeIndex}
     (sameEpoch : computeEpochAtSlot preset firstSlot = computeEpochAtSlot preset secondSlot)
     (firstLt : firstIndex < getCommitteeCountPerSlot config state
