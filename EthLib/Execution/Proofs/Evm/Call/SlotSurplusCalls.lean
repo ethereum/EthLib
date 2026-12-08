@@ -175,22 +175,14 @@ private theorem payCall_slotSurplus (hfork : .glamsterdam ≤ fork) {kind : Call
     {evm after : Evm fork StateGasMeter} (hnew : kind ≠ .call → newAccount = 0)
     (h : payCall kind call memoryCost extraGas newAccount evm = .ok (subCall, after)) :
     after.error = evm.error ∧ slotSurplus evm + newAccount ≤ slotSurplus after := by
-  rw [payCall_eq] at h
-  split at h
-  · obtain ⟨e1, h1, h⟩ := Base.bind_ok_iff.mp h
-    obtain ⟨e2, h2, h⟩ := Base.bind_ok_iff.mp h
-    obtain ⟨e3, h3, h⟩ := Base.bind_ok_iff.mp h
-    cases h
-    -- Two charges of execution gas, and between them the state gas of the new account.
+  rcases payCall_steps h with ⟨-, e1, e2, h1, h2, h3, rfl⟩ | ⟨hcall, h1, rfl⟩
+  · -- Two charges of execution gas, and between them the state gas of the new account.
     have k1 := surplusKept_chargeGas h1
     -- A call charges the state gas of a new account when it makes one.
     have k2 := slotSurplus_chargeStateGas h2
     have k3 := surplusKept_chargeGas h3
     exact ⟨k3.1.trans (k2.1.trans k1.1), by have := k1.2; have := k3.2; omega⟩
-  · rename_i hcall
-    obtain ⟨e1, h1, h⟩ := Base.bind_ok_iff.mp h
-    cases h
-    -- Any call other than CALL pays no state gas.
+  · -- Any call other than CALL pays no state gas.
     rw [hnew fun hk => hcall ⟨hfork, hk⟩]
     have k1 := surplusKept_chargeGas h1
     exact ⟨k1.1, by have := k1.2; omega⟩

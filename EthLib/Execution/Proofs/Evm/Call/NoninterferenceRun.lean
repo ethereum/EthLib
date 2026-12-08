@@ -95,16 +95,9 @@ private theorem stack_payCall {kind : CallKind} {call : CallOperands}
     {memoryCost extraGas newAccount subCall : Nat} {evm after : Evm fork Meter}
     (h : payCall kind call memoryCost extraGas newAccount evm = .ok (subCall, after)) :
     after.stack = evm.stack := by
-  rw [payCall_eq] at h
-  split at h
-  · obtain ⟨e1, h1, h⟩ := Base.bind_ok_iff.mp h
-    obtain ⟨e2, h2, h⟩ := Base.bind_ok_iff.mp h
-    obtain ⟨e3, h3, h⟩ := Base.bind_ok_iff.mp h
-    cases h
-    exact (stack_chargeGas h3).trans ((stack_chargeStateGas h2).trans (stack_chargeGas h1))
-  · obtain ⟨e1, h1, h⟩ := Base.bind_ok_iff.mp h
-    cases h
-    exact stack_chargeGas h1
+  rcases payCall_steps h with ⟨-, e1, e2, h1, h2, h3, rfl⟩ | ⟨-, h1, rfl⟩
+  · exact (stack_chargeGas h3).trans ((stack_chargeStateGas h2).trans (stack_chargeGas h1))
+  · exact stack_chargeGas h1
 
 /-- The frame that a step leaves to send a message holds fewer words than the frame before. -/
 private def ShortCaller (evm : Evm fork Meter) : StepResult fork Meter → Prop
