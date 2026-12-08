@@ -597,7 +597,7 @@ theorem ratio_of_pinGuard {x : ForkedBeaconState preset} {high : ℕ}
 
 It is before Gloas if the guarded state is, and from Gloas its registry has at most `2^40` keys.
 
-It is before PQ.
+The run to it meets the PQ guard.
 
 Its total is between the floor and the ceiling of the window at the state's index.
 
@@ -609,14 +609,12 @@ theorem total_within_guard {g x z : ForkedBeaconState preset} {high : ℕ}
     (guard : pinGuardAt config x high)
     (run : Run config checks x z) (flag : x.fork < .glamsterdam → z.fork < .glamsterdam)
     (small : .glamsterdam ≤ z.fork → z.state.validators.data.size ≤ 2 ^ 40)
-    (beforePq : z.fork < .pq)
+    (pq : DirectSafety.Apriori.Internal.PqGuard shared run)
     (within : (getCurrentEpoch z.state).toNat ≤ high + 1) {total : Gwei}
     (totalOk : getTotalActiveBalance z.state = .ok total) :
     stakeFloorAtWith config (decide (.glamsterdam ≤ x.fork)) x high (ix x z) ≤ total.toNat ∧
       total.toNat ≤ stakeCeilingAtWith config (decide (.glamsterdam ≤ x.fork)) x high (ix x z) := by
   obtain ⟨-, -, value⟩ := getTotalBalance_ok_iff_stake.mp (getTotalActiveBalance_ok totalOk)
-  have xBeforePq : x.fork < .pq :=
-    Nat.lt_of_le_of_lt (fork_le_of_chainSteps run.chainSteps) beforePq
   by_cases gloas : .glamsterdam ≤ x.fork
   · -- From Gloas the guard is the a priori guard with the churns of Gloas.
     have on : decide (Fork.glamsterdam ≤ x.fork) = true := decide_eq_true gloas
@@ -625,9 +623,9 @@ theorem total_within_guard {g x z : ForkedBeaconState preset} {high : ℕ}
     rw [on] at apriori ⊢
     obtain ⟨ceiling, -, floor⟩ := ceilingFloor_electraWith shared run high true
       ⟨genesis, parameters, caps, aligned, fun off => absurd off (by decide), within, apriori,
-        small, .of_lt_pq beforePq⟩ twoSlots electra
-    have unit := (ceiling_unit_of_guardWith shared genesis
-      (shared.not_legacyKeyCollision_of_lt_pq xBeforePq) aligned electra apriori).trans
+        small, pq⟩ twoSlots electra
+    have unit := (ceiling_unit_of_guardWith shared genesis pq.sharedKeys aligned electra
+      apriori).trans
       (stakeCeilingAtWith_mono (Nat.zero_le (ix x z)))
     refine ⟨floor total totalOk, ?_⟩
     rw [value]
@@ -640,14 +638,14 @@ theorem total_within_guard {g x z : ForkedBeaconState preset} {high : ℕ}
     obtain ⟨ceiling, -, floor⟩ := DirectSafety.ceilingFloor shared run high
       ⟨genesis, parameters, caps, aligned, flag early, within, apriori⟩ twoSlots
     have unit := (DirectSafety.increment_le_ceiling_of_guard shared genesis caps aligned
-      apriori xBeforePq).trans (stakeCeilingAt_mono (Nat.zero_le (ix x z)))
+      apriori (Nat.lt_trans early (by decide))).trans (stakeCeilingAt_mono (Nat.zero_le (ix x z)))
     refine ⟨floor total totalOk, ?_⟩
     rw [value]
     exact max_le unit ceiling
 
 /-- Take two states reached from a state in its window, under the pin's guard.
 
-They are before Gloas if the guarded state is, and they are before PQ.
+They are before Gloas if the guarded state is, and the runs to them meet the PQ guard.
 
 From Gloas their registries have at most `2^40` keys.
 
@@ -661,10 +659,13 @@ theorem total_band_of_guard {g x y z : ForkedBeaconState preset} {high : ℕ}
     (guard : pinGuardAt config x high)
     (toY : Run config checks x y) (yFlag : x.fork < .glamsterdam → y.fork < .glamsterdam)
     (ySmall : .glamsterdam ≤ y.fork → y.state.validators.data.size ≤ 2 ^ 40)
-    (yBeforePq : y.fork < .pq) (yWithin : (getCurrentEpoch y.state).toNat ≤ high + 1)
+    (yPq : DirectSafety.Apriori.Internal.PqGuard shared toY)
+    (yWithin : (getCurrentEpoch y.state).toNat ≤ high + 1)
     (toZ : Run config checks x z) (zFlag : x.fork < .glamsterdam → z.fork < .glamsterdam)
     (zSmall : .glamsterdam ≤ z.fork → z.state.validators.data.size ≤ 2 ^ 40)
-    (zBeforePq : z.fork < .pq) (zWithin : (getCurrentEpoch z.state).toNat ≤ high + 1) {yTotal zTotal : Gwei}
+    (zPq : DirectSafety.Apriori.Internal.PqGuard shared toZ)
+    (zWithin : (getCurrentEpoch z.state).toNat ≤ high + 1)
+    {yTotal zTotal : Gwei}
     (yOk : getTotalActiveBalance y.state = .ok yTotal)
     (zOk : getTotalActiveBalance z.state = .ok zTotal) :
     2 * zTotal.toNat ≤ 3 * yTotal.toNat := by
@@ -672,9 +673,9 @@ theorem total_band_of_guard {g x y z : ForkedBeaconState preset} {high : ℕ}
   have ratio := PinDrift.Internal.ratio_of_pinGuard guard
   -- Both totals lie between the window's last floor and ceiling.
   obtain ⟨yLow, -⟩ := PinDrift.Internal.total_within_guard shared genesis parameters caps aligned
-    twoSlots guard toY yFlag ySmall yBeforePq yWithin yOk
+    twoSlots guard toY yFlag ySmall yPq yWithin yOk
   obtain ⟨-, zHigh⟩ := PinDrift.Internal.total_within_guard shared genesis parameters caps aligned
-    twoSlots guard toZ zFlag zSmall zBeforePq zWithin zOk
+    twoSlots guard toZ zFlag zSmall zPq zWithin zOk
   -- Both indices are at most the window's last index.
   have yAnti := PinDrift.Internal.stakeFloorAtWith_anti (config := config)
     (gloas := decide (.glamsterdam ≤ x.fork)) (x := x) (high := high)
@@ -837,11 +838,15 @@ namespace PinDrift.Internal
 
 The first floor is at least two thirds of an increment.
 
-It holds at every fork from Altair before PQ, with the churns of Gloas from Gloas. -/
+It holds at every fork from Altair, with the churns of Gloas from Gloas.
+
+It assumes that no two keys of the run derive one legacy key at the upgrade to PQ.
+
+Such a pair would be a collision of Keccak-256. -/
 theorem first_floor_of_guard {g x : ForkedBeaconState preset} {high : ℕ}
     (shared : Run config checks g x) (genesis : Genesis (config := config) (checks := checks) g)
     (caps : CapOrder preset) (aligned : MaxEffectiveBalancesAligned preset)
-    (guard : pinGuardAt config x high) (beforePq : x.fork < .pq)
+    (guard : pinGuardAt config x high) (keys : ¬ LegacyKeyCollision shared.legacyKeys)
     (facts : PinPresetFacts preset) :
     -- The window is shorter than the slashings vector, and an increment is at least 900 vectors.
     600 * (high + 2 - (getCurrentEpoch x.state).toNat) ≤
@@ -860,12 +865,11 @@ theorem first_floor_of_guard {g x : ForkedBeaconState preset} {high : ℕ}
     by_cases gloas : .glamsterdam ≤ x.fork
     · have apriori := guard.1
       rw [decide_eq_true gloas] at apriori ⊢
-      exact ceiling_unit_of_guardWith shared genesis
-        (shared.not_legacyKeyCollision_of_lt_pq beforePq) aligned (Nat.le_trans (by decide) gloas)
+      exact ceiling_unit_of_guardWith shared genesis keys aligned (Nat.le_trans (by decide) gloas)
         apriori
     · rw [decide_eq_false gloas]
       exact DirectSafety.increment_le_ceiling_of_guard shared genesis caps aligned
-        (guard.apriori (Nat.lt_of_not_le gloas)) beforePq
+        (guard.apriori (Nat.lt_of_not_le gloas)) (Nat.lt_trans (Nat.lt_of_not_le gloas) (by decide))
   -- The ceiling grows and the floor falls with the epoch of the window.
   have unit := first.trans (PinDrift.Internal.stakeCeilingAtWith_mono
     (Nat.zero_le (high + 1 - (getCurrentEpoch x.state).toNat)))

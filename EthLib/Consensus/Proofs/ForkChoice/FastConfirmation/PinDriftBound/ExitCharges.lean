@@ -1244,7 +1244,7 @@ private theorem prevStake_band_of_guard {g x z : ForkedBeaconState preset} {high
   have ratio := Internal.ratio_of_pinGuard guard
   obtain ⟨low, -⟩ := Internal.total_within_guard shared genesis parameters caps aligned twoSlots
     guard toZ (fun _ => zEarly) (fun gloas => absurd zEarly (Nat.not_lt_of_le gloas))
-    (Nat.lt_trans zEarly (by decide)) zWithin totalOk
+    (.of_lt_pq (Nat.lt_trans zEarly (by decide))) zWithin totalOk
   rw [pinFlag_eq_false xEarly] at ratio low
   change 2 * stakeCeilingAt config x high _ ≤ 3 * stakeFloorAt config x high _ at ratio
   change stakeFloorAt config x high _ ≤ _ at low

@@ -320,14 +320,16 @@ theorem total_band_of_setting (h : Setting config checks g split fin pulled anc 
     Nat.lt_of_not_le fun gloas => absurd (Nat.lt_of_le_of_lt (back gloas) early)
       (Nat.not_lt_of_le gloas)
   have mSmall := Setting.small h toM back inside
-  have mBeforePq : m.fork < .pq := Nat.lt_trans (mFlag h.early) (by decide)
-  have pBeforePq : fork < .pq := Nat.lt_trans h.early (by decide)
+  have mPq : DirectSafety.Apriori.Internal.PqGuard shared toM :=
+    .of_lt_pq (Nat.lt_trans (mFlag h.early) (by decide))
+  have pPq : DirectSafety.Apriori.Internal.PqGuard shared toP :=
+    .of_lt_pq (Nat.lt_trans h.early (by decide))
   have pSmall := Setting.small h toP (fun _ => Nat.le_refl _) (Nat.le_succ _)
   exact ⟨Internal.total_band_of_guard shared h.genesis h.parameters h.caps h.aligned h.twoSlots
-      guard toM mFlag mSmall mBeforePq inside toP id pSmall pBeforePq (Nat.le_succ _) totalOk
+      guard toM mFlag mSmall mPq inside toP id pSmall pPq (Nat.le_succ _) totalOk
       pulledOk,
     Internal.total_band_of_guard shared h.genesis h.parameters h.caps h.aligned h.twoSlots
-      guard toP id pSmall pBeforePq (Nat.le_succ _) toM mFlag mSmall mBeforePq inside pulledOk
+      guard toP id pSmall pPq (Nat.le_succ _) toM mFlag mSmall mPq inside pulledOk
       totalOk⟩
 
 end
@@ -1856,7 +1858,7 @@ private theorem blockReplay_proposer_credits {fork : Fork} {a t : BeaconState pr
   exact ⟨consolidated.1, consolidated.2, during, _, credit, debit, events, link, synced,
     consolidatedC, processBlockHeader_proposer headerOk⟩
 
-/-- From Gloas, a block replay ends with its sync pass, after passes that credit only the proposer.
+/-- Before PQ, a Gloas block replay ends in its sync pass, after passes crediting only the proposer.
 
 The payload of the parent runs first and records excess events only.
 
@@ -1866,7 +1868,7 @@ Earlier passes record neither sync nor consolidation events.
 
 The mixes must span more than the seed lookahead plus two epochs.
 
-From PQ the block has no sync pass, and every event credits only the proposer. -/
+From PQ the block has no sync pass, and its rewards and slashings credit only the proposer. -/
 private theorem gloasBlockReplay_proposer_credits {fork : Fork} {a t : BeaconState preset fork}
     (apart : preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
     (gloas : .glamsterdam ≤ fork)
@@ -2018,7 +2020,7 @@ private theorem gloasBlockReplay_proposer_credits {fork : Fork} {a t : BeaconSta
 
 This holds past Gloas too, up to PQ.
 
-From PQ the block has no sync pass, and every event credits only the proposer.
+From PQ the block has no sync pass, and its rewards and slashings credit only the proposer.
 
 The mixes must span more than the seed lookahead plus two epochs. -/
 private theorem blockStep_proposer_credits {fork : Fork} {a t : BeaconState preset fork}
@@ -2078,7 +2080,7 @@ theorem block_gross_keys {g : ForkedBeaconState preset}
   have matchedT : BalancesMatch run.result :=
     (frame_processBlock run.processedOk).balancesMatch
       (run_justified_separated shared genesis).1.balancesMatch
-  -- An event of the passes before the sync pass credits no key but the proposer.
+  -- An event of a pass credits no key but the proposer.
   have onPass : ∀ e ∈ events, e.source ≠ .deposits → ∀ i, 0 < Internal.keyCredit i e →
       PassCredits signed.message.proposerIndex.toNat [e] →
         i ∈ ({signed.message.proposerIndex.toNat} : Finset ℕ) := by

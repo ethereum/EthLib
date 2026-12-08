@@ -3672,7 +3672,7 @@ private theorem Ctx.cross {g x m n z : ForkedBeaconState preset} {high : ℕ}
       have bounds := PinDrift.Internal.total_within_guard c.shared c.genesis c.parameters c.caps
         c.aligned c.twoSlots c.guard z'x (fun _ => z'Early)
         (fun gloas => absurd z'Early (Nat.not_lt_of_le gloas))
-        (Nat.lt_trans z'Early (by decide)) (by omega) totalOk
+        (.of_lt_pq (Nat.lt_trans z'Early (by decide))) (by omega) totalOk
       rw [pinFlag_eq_false c.early] at bounds
       change stakeFloorAt config x high _ ≤ _ ∧ _ ≤ stakeCeilingAt config x high _ at bounds
       have ixeq : ix x z' = (getCurrentEpoch m.state).toNat - (getCurrentEpoch x.state).toNat := by
@@ -4606,7 +4606,7 @@ theorem Run.new_key_effective_floor {g x y : ForkedBeaconState preset}
   have xEarly : x.fork < .glamsterdam :=
     Nat.lt_of_le_of_lt (fork_le_of_chainSteps tail.chainSteps) early
   obtain ⟨room, big⟩ := PinDrift.Internal.first_floor_of_guard shared genesis caps aligned
-    guard (Nat.lt_trans xEarly (by decide)) facts
+    guard (shared.not_legacyKeyCollision_of_lt_pq (Nat.lt_trans xEarly (by decide))) facts
   rw [pinFlag_eq_false xEarly] at room big
   let c : Ctx config checks g x high :=
     { shared := shared, genesis := genesis, parameters := parameters, caps := caps,
