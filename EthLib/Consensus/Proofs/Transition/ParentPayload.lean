@@ -354,6 +354,37 @@ theorem processParentExecutionPayload_ok {body : BeaconBlockBody preset fork}
   obtain ⟨_, -, -, -, applied⟩ := computed
   exact .inr ⟨Decidable.of_not_not full, applyParentExecutionPayload_ok applied⟩
 
+/-- From PQ, a full parent of a slot before the fork gives the state of its payload.
+
+Its requests hold no preregistration and no voluntary exit.
+
+Their Heze root is the root in the parent bid, and the payload of the parent applies. -/
+theorem processParentExecutionPayload_of_full_before_pq {body : BeaconBlockBody preset fork}
+    (pq : .pq ≤ fork)
+    (full : (body.signedExecutionPayloadBid gloas).message.parentBlockHash =
+      (state.latestExecutionPayloadBid gloas).blockHash)
+    (early : computeEpochAtSlot preset (state.latestExecutionPayloadBid gloas).slot <
+      config.PQ_FORK_EPOCH)
+    (none : (body.parentExecutionRequests gloas).pqOnlyCount = 0)
+    (rooted : Serialization.Ssz.SszType.hashTreeRoot
+        ((body.parentExecutionRequests gloas).toFork .hegota (by decide)) =
+      .ok (state.latestExecutionPayloadBid gloas).executionRequestsRoot)
+    (applied : applyParentExecutionPayload config checks state gloas
+      (body.parentExecutionRequests gloas) = .ok after) :
+    processParentExecutionPayload config checks state gloas body = .ok after := by
+  have requestsRoot : parentRequestsRoot config (state.latestExecutionPayloadBid gloas)
+      (body.parentExecutionRequests gloas) =
+        .ok (state.latestExecutionPayloadBid gloas).executionRequestsRoot := by
+    rw [parentRequestsRoot_of_before_pq pq early, ite_eq_left none]
+    exact liftSsz_ok.mpr rooted
+  unfold processParentExecutionPayload
+  have hfull : ¬ ((body.signedExecutionPayloadBid gloas).message.parentBlockHash ≠
+      (state.latestExecutionPayloadBid gloas).blockHash) := by
+    intro h
+    exact h full
+  simp only [hfull, ↓reduceIte, requestsRoot, ensure, bind, Except.bind]
+  exact applied
+
 /-- A full parent makes the hash of its bid the latest block hash. -/
 theorem applyParentExecutionPayload_latestBlockHash {requests : ExecutionRequests preset fork}
     (computed : applyParentExecutionPayload config checks state gloas requests = .ok after) :
