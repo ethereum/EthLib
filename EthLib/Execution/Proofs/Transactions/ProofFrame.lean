@@ -330,6 +330,46 @@ theorem processFrameTransaction_invalid_of_nonVerifier_proofFrame
   exact runFrames_claimFailed (by rfl) hmode
     (by rw [executeFrame_of_proof hmode, hst]; rfl) rfl
 
+/-- At a contract verifier whose call completes, the claim holds exactly when the call has no error.
+
+The claim keeps the read of the verifier and the reads of the call, and no write. -/
+theorem proveClaim_of_contractVerifier {code : ByteArray}
+    {ended : { evm : Evm fork FrameGasMeter //
+      GasMeter.gasHeld evm.gas ≤
+        (proofMessage fork blockEnv env gasPrice precompiles index frame run code).gas }}
+    (hnotProto : isProtocolVerifier fork (env.tx.resolveTarget frame) = false)
+    (hnotPre : env.tx.resolveTarget frame ∉ precompileAddresses fork)
+    (hbudget : accountAccessCost fork
+      (env.tx.resolveTarget frame ∉ proofFrameWarm fork) ≤
+        frame.limits.execution.toNat)
+    (hnonempty : (run.state.getAccount (env.tx.resolveTarget frame)).codeHash ≠
+      State.EMPTY_CODE_HASH)
+    (hcode : run.state.getCode (run.state.getAccount (env.tx.resolveTarget frame)).codeHash =
+      .ok code)
+    (hnotDel : isDelegation fork code = false)
+    (hmsg : processMessage (Meter := FrameGasMeter) fork
+      (proofMessage fork blockEnv env gasPrice precompiles index frame run code)
+      (run.state.recordAccountRead (env.tx.resolveTarget frame))
+      (proofSubstate fork env frame run) = .ok ended) :
+    proveClaim fork blockEnv env gasPrice precompiles index frame run =
+      .ok (ended.val.error.isNone,
+        (run.state.recordAccountRead (env.tx.resolveTarget frame)).withReadsOf
+          ended.val.state) := by
+  -- Recording the read of the target changes no account and no code.
+  replace hnonempty : ((run.state.recordAccountRead (env.tx.resolveTarget frame)).getAccount
+      (env.tx.resolveTarget frame)).codeHash ≠ State.EMPTY_CODE_HASH := hnonempty
+  replace hcode : (run.state.recordAccountRead (env.tx.resolveTarget frame)).getCode
+      ((run.state.recordAccountRead (env.tx.resolveTarget frame)).getAccount
+        (env.tx.resolveTarget frame)).codeHash = .ok code := hcode
+  unfold proveClaim
+  generalize frame.resolveClaim (U256.fromBeBytes env.signatureHash) = claim
+  obtain ⟨key, msg, proof⟩ := claim
+  -- The frame pays the access, and its target is a contract verifier with code.
+  simp only [Nat.not_lt.mpr hbudget, hnotProto, hnotPre, hnonempty, hcode,
+    ite_false, Bool.false_eq_true]
+  simp only [Except.mapError, bind, Except.bind, hnotDel, Bool.false_eq_true, ite_false, hmsg, pure,
+    Except.pure]
+
 /-- From Hegotá, a verifier call is pure exactly when the frame at its index is a proof frame.
 
 The frame that the message names plays no part. -/
@@ -400,21 +440,8 @@ theorem executeFrame_contract_proofFrame_isolation_of_frame {code : ByteArray}
     obtain ⟨key, msg, proof⟩ := claim
     rfl
   refine ⟨hpure, rfl, hdata, ?_⟩
-  -- Recording the read of the target changes no account and no code.
-  replace hnonempty : ((run.state.recordAccountRead (env.tx.resolveTarget frame)).getAccount
-      (env.tx.resolveTarget frame)).codeHash ≠ State.EMPTY_CODE_HASH := hnonempty
-  replace hcode : (run.state.recordAccountRead (env.tx.resolveTarget frame)).getCode
-      ((run.state.recordAccountRead (env.tx.resolveTarget frame)).getAccount
-        (env.tx.resolveTarget frame)).codeHash = .ok code := hcode
-  rw [executeFrame_of_proof hmode]
-  unfold proveClaim
-  generalize frame.resolveClaim (U256.fromBeBytes env.signatureHash) = claim
-  obtain ⟨key, msg, proof⟩ := claim
-  -- The frame pays the access, and its target is a contract verifier with code.
-  simp only [Nat.not_lt.mpr hbudget, hnotProto, hnotPre, hnonempty, hcode,
-    ite_false, Bool.false_eq_true]
-  simp only [Except.mapError, bind, Except.bind, hnotDel, Bool.false_eq_true, ite_false, hmsg, pure,
-    Except.pure, Except.map]
+  rw [executeFrame_of_proof hmode, proveClaim_of_contractVerifier hnotProto hnotPre hbudget
+    hnonempty hcode hnotDel hmsg]
   refine ⟨_, rfl, rfl, rfl, rfl, rfl, rfl,
     (SameWrites.withReadsOf _ _).trans (SameWrites.recordAccountRead _ _), ?_⟩
   cases ended.val.error <;> simp
