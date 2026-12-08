@@ -2738,11 +2738,12 @@ Not yet released.
 
 ### Changes that break callers
 
-- In Lean on the PQ branch, from PQ the attester slashing topic runs its cheaper checks before either STARK check, as consensus-specs `pq` at [3082abda](https://github.com/ethereum/consensus-specs/blob/3082abda19d95bf7bc96c0997baa0828bac2522a/specs/_features/pq/p2p-interface.md) specifies ([#5966](https://github.com/ethereum/consensus-specs/pull/5966), part of [#5755](https://github.com/ethereum/EthLib/issues/5755)).
+- In Lean on the PQ branch, from PQ the attester slashing topic runs its cheaper checks before either STARK check, as consensus-specs `pq` at [8b434569](https://github.com/ethereum/consensus-specs/blob/8b434569ee8b438f1670138b2832fc2cbcc4bb19/specs/_features/pq/p2p-interface.md#modified-attester_slashing) specifies ([#5966](https://github.com/ethereum/consensus-specs/pull/5966), part of [#5755](https://github.com/ethereum/EthLib/issues/5755)).
   In `validateAttesterSlashing` (`Consensus/Gossip/Operations.lean`), after the range of the first attestation come the range of the second, the indices of each attestation, the slashable validator, then the proof of each attestation.
   The new `checkAttestingIndices` rejects an attestation with no index, with more than `maxAttesters` indices, or with indices that are not sorted and unique, each with its own reason.
+  The spec bounds the count when it decodes the list ([#5642](https://github.com/ethereum/consensus-specs/pull/5642)); from Gloas the list type of EthLib carries no limit, so the topic checks the bound with the shape of the indices.
   A failed proof rejects with `invalid indexed attestation 1 stark` or `invalid indexed attestation 2 stark`.
-  From PQ the topic accepts, ignores and rejects the same messages as `validateAttesterSlashingCheapFirst`, the checks before PQ in the cheapest order.
+  From PQ the topic accepts, ignores and rejects the same messages as `validateAttesterSlashingCheapFirst`, the proof-side reordering of the checks, cheapest first.
   Only the reason of a rejection can differ (`validateAttesterSlashingCheapFirst_withoutReason`).
   No released vector covers the rule yet.
   `validateAttesterSlashing_eq` (`Consensus/Proofs/Gossip/Operations.lean`) takes `before : fork < .pq`; from PQ, use the new `validateAttesterSlashing_eq_of_pq`.
