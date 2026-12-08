@@ -562,7 +562,8 @@ theorem c_ceiling_abstract {n y : ForkedBeaconState preset}
           preset.EFFECTIVE_BALANCE_INCREMENT.toNat)) ≤ e0 + C :=
     max_le startEff (Nat.le_trans (Nat.min_le_right _ _)
       (floor_le_of_lt incPos alignedE (Nat.lt_of_le_of_lt bound closed)))
-  obtain ⟨-, -, third, fourth⟩ := Internal.Run.effective_floor_pair post early fits i inside 0 0
+  obtain ⟨-, -, third, fourth⟩ := Internal.Run.effective_floor_pair post
+    (Internal.indexable_of_early early) (Nat.lt_trans early (by decide)) fits i inside 0 0
     capHigh high (e0 + C) P
   have balances := fourth alignedCap startCap capCeil rate
     endEpoch fixpoint
@@ -660,7 +661,8 @@ private theorem c_ceiling_abstract_flip {x m n y : ForkedBeaconState preset}
     max_le startEff (Nat.le_trans (Nat.min_le_right _ _)
       (floor_le_of_lt incPos alignedE (Nat.lt_of_le_of_lt boundPre closed)))
   obtain ⟨-, -, thirdPre, fourthPre⟩ := Internal.Run.effective_floor_pair pre
-    forkM (.inl electra) i inside 0 0 lo high (e0 + C) P
+    (Internal.indexable_of_early forkM) (Nat.lt_trans forkM (by decide)) (.inl electra) i inside
+    0 0 lo high (e0 + C) P
   have balPre := fourthPre alignedLo startCap capsPre
     (fun z member => rate z (.inl member)) (by omega) fixPre
   obtain ⟨front, atLast⟩ := Run.balancePath_last pre
@@ -683,7 +685,8 @@ private theorem c_ceiling_abstract_flip {x m n y : ForkedBeaconState preset}
         preset.EFFECTIVE_BALANCE_INCREMENT.toNat)) ≤ e0 + C :=
     max_le (keepEff ▸ effM) (Nat.le_trans (Nat.min_le_right _ _)
       (floor_le_of_lt incPos alignedE (Nat.lt_of_le_of_lt boundPost closed)))
-  obtain ⟨-, -, -, fourthPost⟩ := Internal.Run.effective_floor_pair post early (.inl electraN)
+  obtain ⟨-, -, -, fourthPost⟩ := Internal.Run.effective_floor_pair post
+    (Internal.indexable_of_early early) (Nat.lt_trans early (by decide)) (.inl electraN)
     i insideN 0 0 hi high (e0 + C) P
   have balPost := fourthPost alignedHi (by omega) capsPost
     (fun z member => rate z (.inr member)) endEpoch fixPost
@@ -1276,7 +1279,8 @@ theorem effective_ceiling_flip (h : Setting config checks g split fin pulled anc
           effectiveAt (⟨fork, b⟩ : ForkedBeaconState preset) i ≤ ceil + preset.downwardBand) ∧
         (getCurrentEpoch a).toNat ≤ (getCurrentEpoch b).toNat := by
     intro a b r c0 aligned le insideA start cap bal
-    obtain ⟨p1, p3⟩ := Internal.Run.effective_ceiling_of_balance_ceiling r h.early
+    obtain ⟨p1, p3⟩ := Internal.Run.effective_ceiling_of_balance_ceiling r
+      (Internal.indexable_of_early (x := ⟨fork, _⟩) h.early) (Nat.lt_trans h.early (by decide))
       (.inr ⟨h.altair, Nat.le_refl _⟩)
       i insideA ceil c0 aligned start
       (fun z member => by rw [← cap z member]; exact bal z member)
@@ -3364,7 +3368,8 @@ private theorem floorC_stay (h : Setting config checks g split fin pulled anc co
     DirectSafety.Apriori.Internal.effectiveAt_le_withdrawalMax toFin h.genesis h.caps
       initial
   rw [hfin]
-  refine (Internal.Run.effective_floor_pair rp (forkEnd rest)
+  refine (Internal.Run.effective_floor_pair rp
+    (Internal.indexable_of_early (forkEnd rest)) (Nat.lt_trans (forkEnd rest) (by decide))
     (.inr ⟨h.altair, (fork_le_of_chainSteps rest.chainSteps : z.fork ≤ fork)⟩) i.toNat
     inside 0 0 0 0 0
     0).2.1 alignedFin ?_ ?_

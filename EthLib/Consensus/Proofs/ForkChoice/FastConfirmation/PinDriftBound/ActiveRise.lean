@@ -408,7 +408,7 @@ theorem registry_exited
     rcases positive credited with sharedSync | sync | cons
     · simp only [sharedSync, ↓reduceIte]
       omega
-    · have gross := Internal.syncCr_gross h.early tailC highC
+    · have gross := Internal.syncCr_gross tailC highC
         replayedC i sync
       unfold Internal.bandC
       split_ifs <;> omega
@@ -452,7 +452,7 @@ theorem registry_exited
 /-- A key with a flow credit is credited.
 
 Or a consolidation of X, a seat debit or R's slashing takes it. -/
-private theorem unit_gate (h : Setting config checks g split fin pulled anc counted V)
+private theorem unit_gate
     (tailC : Run config checks ⟨fork, split⟩ ⟨fork, counted⟩) (highC : ℕ)
     {eventsC : List (BalanceEvent preset)} (replayedC : tailC.balanceEvents highC = .ok eventsC)
     (events eventsF : List (BalanceEvent preset)) (v : ValidatorIndex) {cred : ℕ}
@@ -472,7 +472,7 @@ private theorem unit_gate (h : Setting config checks g split fin pulled anc coun
           replayedC)))
   by_cases seat : 0 < Internal.syncCr eventsC v.toNat
   · left
-    have := Internal.syncCr_gross h.early tailC highC replayedC
+    have := Internal.syncCr_gross tailC highC replayedC
       v.toNat seat
     simp only [Internal.creditedKey, decide_eq_true_eq]
     omega
@@ -618,7 +618,7 @@ theorem budget_units (h : Setting config checks g split fin pulled anc counted V
         v.toNat cred →
       Internal.creditedKey tailC highC v = true ∨ v ∈ Co ∪ (A ∪ B) ∪ Sl := by
     intro v cred inAll source positive
-    rcases unit_gate h tailC highC replayedC events eventsF v source positive with
+    rcases unit_gate tailC highC replayedC events eventsF v source positive with
       credit | consolidated | debitF | debitR | slashed
     · exact .inl credit
     · exact .inr (Finset.mem_union_left _ (Finset.mem_union_left _
@@ -2146,7 +2146,7 @@ private theorem key_core_frozen_from (h : Setting config checks g split fin pull
         omega
       · omega
     have noSeat : ¬ 0 < Internal.syncCr eventsC v.toNat := fun pos => by
-      have := Internal.syncCr_gross h.early tailC highC replayedC
+      have := Internal.syncCr_gross tailC highC replayedC
         v.toNat pos
       omega
     unfold Internal.syncCr at noSeat

@@ -103,6 +103,8 @@ Not yet released.
   `typedBytes_injective` (new, `Execution/Proofs/Transactions/Envelope.lean`) shows that the type byte, then a payload, determines the payload.
   No rule of validity is needed, since the witness hash binds the proofs that the signature hash elides.
 
+- In Lean, `PinDrift.Internal.indexable_of_early` (new, `Consensus/Proofs/ForkChoice/FastConfirmation/PinDriftBound/Keys.lean`) gives 64-bit registry positions before Gloas (part of [#2056](https://github.com/ethereum/EthLib/issues/2056)).
+
 - In Lean, a step leaves the validators it appends with no assigned epoch at every fork before PQ (part of [#2056](https://github.com/ethereum/EthLib/issues/2056)).
   `Step.new_validators_unassigned_any_fork` (new, `Consensus/Proofs/ForkChoice/BlockRuns.lean`) states it: from Gloas a block appends no validator.
   `advanceSlotAcross_new_validators_unassigned` (new, `Consensus/Proofs/Transition/RegistryLifecycle.lean`) states the slot case.
@@ -2628,6 +2630,19 @@ Not yet released.
   A legacy deposit at PQ reads that sum as the withdrawable epoch of the validator it makes; from PQ no deposit signature is checked, and a legacy top-up reads the validator it finds.
   `applyPendingDeposit_exists_ok_any_fork` (new) states one deposit at every fork, and `applyPendingDeposit_exists_ok` is its case before PQ.
   Migration: pass the absurd function of the old premise.
+
+- In Lean, more reads of the fast confirmation rule's pin hold at every fork (part of [#2056](https://github.com/ethereum/EthLib/issues/2056)).
+  `PinDrift.Internal.creditScan_bounds` (`Consensus/Proofs/ForkChoice/FastConfirmation/PinDriftBound/Keys.lean`) drops the premises that the run and its quiet steps end before Gloas.
+  `PinDrift.Internal.syncCr_gross` and `depPreAt_le_scan` drop the premise that the run ends before Gloas, and `syncCr_gross_shared` drops its setting (`CreditBudgets.lean`, `Setting.lean`).
+  `PinDrift.Internal.rate_of_guard` (`ExitCharges.lean`) keeps its statement and reads the previous-epoch stake under the flagged guard from Gloas.
+
+- In Lean, the floor of a key that the fast confirmation rule's pin activates in its window holds from Gloas too, with the flagged floor of the guard (part of [#2056](https://github.com/ethereum/EthLib/issues/2056)).
+  `PinDrift.Internal.Run.new_key_effective_floor` (`Consensus/Proofs/ForkChoice/FastConfirmation/PinDriftBound/Keys.lean`) no longer takes `y.fork < .glamsterdam`: it takes that the tail ends before Gloas when it starts before Gloas, and that from Gloas each state reached from `x` up to the fork of `y` and the epoch after `high` has at most `2^40` keys.
+  `PinDrift.Internal.epochFloor` (`SlashFloor.lean`) takes the `2^40` bound at the end of the run from Gloas in place of `n.fork < .glamsterdam`.
+  `Run.effective_floor_pair`, `Run.effective_floor_rounded` and `Run.effective_ceiling_of_balance_ceiling` (`Keys.lean`) take that the registry at the end of the run fits 64-bit indices in place of `y.fork < .glamsterdam`; `indexable_of_early` gives it before Gloas.
+  On the PQ branch these five also take that the run ends before PQ, whose upgrade rewrites the keys and makes each unregistered validator exit, as the other statements of the pin there do.
+
+- In Lean, `PinDrift.Internal.Run.charge_of_exit` (`Consensus/Proofs/ForkChoice/FastConfirmation/PinDriftBound/Keys.lean`) drops the premise that the run ends before Gloas (part of [#2056](https://github.com/ethereum/EthLib/issues/2056)).
 
 - In Lean, three a priori lemmas that took an end before PQ hold across it now ([#5627](https://github.com/ethereum/EthLib/issues/5627)).
   `DirectSafety.increment_le_ceiling_of_guard` (`Consensus/Proofs/DirectSafety/CeilingFloor.lean`) takes the assumption that no two keys of the run derive one legacy key at the upgrade to PQ, in place of the premise that the fork is before PQ.

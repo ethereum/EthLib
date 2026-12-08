@@ -2187,7 +2187,7 @@ From Electra, the deposit is a block's, read by the block-deposit scan, or an ep
 The scans read the deposit events of the replay, which reads the same steps.
 
 Before Electra, the cut block deposits are within the block-deposit scan. -/
-theorem depPreAt_le_scan (early : fork < .glamsterdam)
+theorem depPreAt_le_scan
     (tailC : Run config checks ⟨fork, split⟩ ⟨fork, counted⟩) (highC : ℕ)
     {eventsC : List (BalanceEvent preset)} (replayedC : tailC.balanceEvents highC = .ok eventsC)
     (i : ℕ) :
@@ -2204,7 +2204,7 @@ theorem depPreAt_le_scan (early : fork < .glamsterdam)
     (fun s => decide (s = .deposits)) (fun s => decide (s = .deposits)) highC (fun _ => 0) tailC
     replayedC (fun _ _ _ => by simp)
   have all := reads fork (fun s => decide (s = .deposits)) (.inl fun _ h => h) (.inl fun _ h => h)
-    (Nat.le_refl _) early i
+    (Nat.le_refl _) i
   -- That scan splits into the block deposits and the deposits of the epoch passes.
   have split := Internal.creditScan_or (fun s => decide (s = .deposits))
     (fun s => decide (s = .deposits)) (fun s => decide (s = .deposits)) (fun _ => false)
