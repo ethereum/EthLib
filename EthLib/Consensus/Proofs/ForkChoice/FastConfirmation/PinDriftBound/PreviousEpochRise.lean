@@ -807,7 +807,8 @@ private theorem charge_effective_bound_of
         simpa [PinTerms.capAt, foundA] using capped
       have alignedCap := Internal.capAt_aligned h.aligned (z := a) v.toNat
       have ceil := Internal.Run.effective_ceiling_of_balance_ceiling
-        ((Run.nil.snoc step).append post) yEarly (.inl (aFork ▸ electra)) v.toNat hin
+        ((Run.nil.snoc step).append post) (Internal.indexable_of_early yEarly)
+        (.inl (aFork ▸ electra)) v.toNat hin
         (effectiveAt a v.toNat + preset.upwardBand + (Internal.propC TC
           highC v.toNat + Internal.whistC TC highC v.toNat +
           Internal.syncCr eventsY v.toNat) +
@@ -848,7 +849,8 @@ private theorem charge_effective_bound_of
       have startCap : effectiveAt b v.toNat ≤ PinTerms.capAt b v.toNat := by
         simpa [PinTerms.capAt, foundB] using capped
       have alignedCap := Internal.capAt_aligned h.aligned (z := b) v.toNat
-      have ceil := Internal.Run.effective_ceiling_of_balance_ceiling post yEarly
+      have ceil := Internal.Run.effective_ceiling_of_balance_ceiling post
+        (Internal.indexable_of_early yEarly)
         (.inl (bFork ▸ electra)) v.toNat insideB
         (effectiveAt a v.toNat + preset.upwardBand + (Internal.propC TC
           highC v.toNat + Internal.whistC TC highC v.toNat +
@@ -1128,8 +1130,8 @@ private theorem registry_charge_of (h : Setting config checks g split fin pulled
   obtain ⟨shared⟩ := h.toFin
   simp only [Bool.and_eq_true, Bool.not_eq_true'] at flag
   obtain ⟨flagA, flagB⟩ := flag
-  obtain ⟨front, post, cut, aEarly, aEpoch⟩ :=
-    DirectSafety.Apriori.Internal.Run.contains_step_facts member h.early
+  obtain ⟨front, post, cut, aEpoch⟩ :=
+    DirectSafety.Apriori.Internal.Run.contains_step_split_epoch member
   have insideA : v.toNat < a.state.validators.data.size :=
     Nat.lt_of_lt_of_le inside front.registryLifecycle.size_le
   have insideB : v.toNat < b.state.validators.data.size :=
@@ -1166,7 +1168,7 @@ private theorem registry_charge_of (h : Setting config checks g split fin pulled
     obtain rfl : x = vv := Option.some.inj (foundX.symm.trans foundP)
     exact assigned0 (by rw [← life.exitEpoch assigned0]; exact unsetP)
   obtain ⟨c0, c0Member, c0Index, -⟩ :=
-    Internal.Run.charge_of_exit front aEarly v.toNat unsetSplit old foundA unset
+    Internal.Run.charge_of_exit front v.toNat unsetSplit old foundA unset
   obtain ⟨p, q, cf, step', post', cut', vv, ww, foundP, foundQ, unsetP, setQ, amount, -⟩ :=
     front.departure_charge_site c0 c0Member
   rw [c0Index] at foundP foundQ
@@ -1587,7 +1589,7 @@ private theorem previousOnlyKeys_uncharged_key
   -- every exit is a charge, so the key's exit was assigned before the split
   have insideSplit : v.toNat < split.validators.data.size := by
     by_contra out
-    obtain ⟨c, listed, index, -⟩ := Internal.Run.charge_of_exit tailC h.early v.toNat
+    obtain ⟨c, listed, index, -⟩ := Internal.Run.charge_of_exit tailC v.toNat
       (fun w hw => absurd (Array.getElem?_eq_some_iff.mp hw).1 out) u foundU assignedU
     exact uncharged ⟨c, listed, index⟩
   by_cases electra : .pectra ≤ fork
@@ -1613,7 +1615,7 @@ private theorem previousOnlyKeys_uncharged_key
   obtain ⟨v0, found0⟩ : ∃ w, split.validators.data[v.toNat]? = some w :=
     ⟨_, Array.getElem?_eq_getElem insideSplit⟩
   have assigned0 : v0.exitEpoch ≠ FAR_FUTURE_EPOCH := fun far => by
-    obtain ⟨c, listed, index, -⟩ := Internal.Run.charge_of_exit tailC h.early v.toNat
+    obtain ⟨c, listed, index, -⟩ := Internal.Run.charge_of_exit tailC v.toNat
       (fun w hw => by
         obtain rfl := Option.some.inj (found0.symm.trans hw)
         exact far) u foundU assignedU
@@ -2034,7 +2036,7 @@ private theorem whist_created (h : Setting config checks g split fin pulled anc 
       some v → v.exitEpoch = FAR_FUTURE_EPOCH := fun v found => by
     rw [Array.getElem?_eq_none (Nat.le_of_not_lt outside)] at found
     cases found
-  obtain ⟨c, cMember, cIndex, -⟩ := Internal.Run.charge_of_exit tailC h.early i unset _
+  obtain ⟨c, cMember, cIndex, -⟩ := Internal.Run.charge_of_exit tailC i unset _
     foundC exitAssigned
   obtain ⟨a, b, pre, step, post, -, vv, ww, found, foundB, -, set, activated, -, -⟩ :=
     Internal.charge_activated (x := ⟨fork, split⟩) h.altair tailC c (tailC.departure_charge_site c
@@ -2134,7 +2136,7 @@ private theorem whist_seat (h : Setting config checks g split fin pulled anc cou
         have credit : 0 < Internal.syncCr eventsF i := by
           by_contra none
           simp [none] at nonzero
-        have gross := Internal.syncCr_gross_shared h fromFin tail high replayedF i credit
+        have gross := Internal.syncCr_gross_shared fromFin tail high replayedF i credit
         rcases hBS i gross with proposer | seat
         · exfalso
           obtain ⟨u, run, p, -, found, same⟩ := hProposer i proposer

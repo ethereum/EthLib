@@ -8,6 +8,7 @@ import EthLib.Consensus.Proofs.Transition.Totality.EpochBounds
 import EthLib.Consensus.Proofs.Transition.ForkBoundary
 import EthLib.Consensus.Proofs.Transition.Totality.RegistryLoadBlock
 import EthLib.Consensus.Proofs.Containers.State
+import EthLib.Consensus.Proofs.Transition.RegistryLifecycle
 
 /-!
 # Proofs: the states of a store run on along its chains of blocks
@@ -439,7 +440,7 @@ private theorem step_validators_size_le_of_gloas {checks : SignatureChecks}
     exact ⟨Nat.le_refl _, by omega⟩
 
 /-- From Gloas, a run that keeps its fork adds at most one epoch of pending deposits per epoch. -/
-private theorem run_validators_size_le_of_gloas {checks : SignatureChecks}
+theorem run_validators_size_le_of_gloas {checks : SignatureChecks}
     {x : ForkedBeaconState preset} (gloas : .glamsterdam ≤ x.fork) :
     ∀ {y : ForkedBeaconState preset}, Run config checks x y → y.fork ≤ x.fork →
       (getCurrentEpoch x.state).toNat ≤ (getCurrentEpoch y.state).toNat ∧
@@ -457,6 +458,36 @@ private theorem run_validators_size_le_of_gloas {checks : SignatureChecks}
     obtain ⟨second, two⟩ :=
       step_validators_size_le_of_gloas step (Nat.le_trans gloas low) (Nat.le_trans same low)
     exact ⟨first.trans second, growth_trans first second one two⟩
+
+/-- At every fork, a step leaves the validators it appends with no assigned epoch.
+
+Before Gloas a block appends them in its operations.
+
+From Gloas a block appends none: it has no legacy deposits, and its deposit requests queue.
+
+Its builder deposits register builders, not validators.
+
+A slot appends them in the pending deposits of its epoch step. -/
+theorem Step.new_validators_unassigned_any_fork {checks : SignatureChecks}
+    {m n : ForkedBeaconState preset} (step : Step config checks m n) :
+    ∀ (i : Nat) (w : Validator), m.state.validators.data.size ≤ i →
+      n.state.validators.data[i]? = some w →
+      w.activationEpoch = FAR_FUTURE_EPOCH ∧ w.exitEpoch = FAR_FUTURE_EPOCH := by
+  by_cases early : n.fork < .glamsterdam
+  · exact step.new_validators_unassigned early
+  cases step with
+  | slot ok => exact advanceSlotAcross_new_validators_unassigned ok
+  | block engine signed due ok =>
+    intro i w large found
+    have gloas : Fork.glamsterdam ≤ _ := Nat.le_of_not_lt early
+    obtain ⟨blockRun, rfl⟩ := applySignedBlock_steps ok
+    have grow := processBlock_validators_size_le blockRun.processedOk
+    have none : blockDepositCount signed.message.body = 0 := by
+      unfold blockDepositCount
+      exact dite_eq_right_of_eq_false (eq_false (Nat.not_lt_of_le gloas))
+    have inside := (Array.getElem?_eq_some_iff.mp found).1
+    dsimp only [ApplySignedBlockRun.result] at inside large
+    omega
 
 /-- From Gloas, a run from the anchor that ends within the horizon ends within the limit.
 

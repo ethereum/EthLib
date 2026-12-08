@@ -643,7 +643,7 @@ theorem created_first_state (h : Setting config checks g split fin pulled anc co
   obtain ⟨vn, foundN⟩ : ∃ vn, ns.validators.data[v.toNat]? = some vn :=
     ⟨_, Array.getElem?_eq_getElem presentN⟩
   -- a step that appends the key leaves it unassigned, so it is funded and unslashed there
-  obtain ⟨far, -⟩ := Step.new_validators_unassigned step h.early v.toNat vn
+  obtain ⟨far, -⟩ := Step.new_validators_unassigned_any_fork step v.toNat vn
     (Nat.le_of_not_lt sizeM) foundN
   have finite : getCurrentEpoch ns < FAR_FUTURE_EPOCH :=
     UInt64.lt_iff_toNat_lt.mpr (by
@@ -1743,7 +1743,7 @@ private theorem syncF_run_le (h : Setting config checks g split fin pulled anc c
               ⟨fun i m => lt_size_of_mem_getActiveValidatorIndices m, sameStake ▸ ltW,
                 by rw [valW, sameStake]⟩
           exact (total_band_of_setting h (Run.nil : Run config checks ⟨fork, fin⟩ ⟨fork, fin⟩)
-            h.early (by dsimp only; omega) okFin pulledOk).2
+            (fun _ => Nat.le_refl _) (by dsimp only; omega) okFin pulledOk).2
         · exact guarded step ((Run.contains_append _ _ _).mpr (.inl inFin)) T read
     · exact guarded step ((Run.contains_append _ _ _).mpr (.inr inTail)) T read
   have moves := (Internal.Run.syncDebits_le (pre.append t) h.altair
@@ -2332,7 +2332,8 @@ private theorem ceiling_run (h : Setting config checks g split fin pulled anc co
       UInt64.le_iff_toNat_le.mp (currentEpoch_le_of_chainSteps r2.chainSteps)
     exact rateAll z (toC.append r1) (Nat.le_trans (fork_le_of_chainSteps r2.chainSteps) aFork)
       (by omega)
-  obtain ⟨-, -, third, fourth⟩ := Internal.Run.effective_floor_pair tail aEarly
+  obtain ⟨-, -, third, fourth⟩ := Internal.Run.effective_floor_pair tail
+    (Internal.indexable_of_early aEarly)
     (.inl (Nat.le_trans electra cFork)) i inside 0 0 capHigh highC
     preset.MAX_EFFECTIVE_BALANCE_ELECTRA.toNat P
   have balances := fourth alignedCap startCap capCeil
@@ -2386,7 +2387,7 @@ theorem earlier_charge (h : Setting config checks g split fin pulled anc counted
       some v → v.exitEpoch = FAR_FUTURE_EPOCH := fun v found =>
     absurd (Array.getElem?_eq_some_iff.mp found).1 (by simp only; omega)
   obtain ⟨c0, c0Mem, c0Index, -⟩ :=
-    Internal.Run.charge_of_exit pre aEarly i unset old foundA assigned
+    Internal.Run.charge_of_exit pre i unset old foundA assigned
   obtain ⟨p, q, pre', step', post', cut', v, w, foundP, foundQ, unsetP, setQ, actP, amount, -⟩ :=
     Internal.charge_activated (x := ⟨fork, split⟩) h.altair pre c0 (pre.departure_charge_site c0
       c0Mem)

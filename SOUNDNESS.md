@@ -5178,13 +5178,24 @@ There only the alternative with `JustifiedPinned` remains.
 Before Electra the a priori guard asks no ratio of the stake ceiling to the floor, so `pinGuardAt` in `Consensus/Proofs/ForkChoice/FastConfirmation/PinDriftBound/Band.lean` adds one.
 Twice the sum of the window's last ceiling and the stake active only at the previous epoch of the finalized state must be at most three times its last floor.
 Before Electra, the bound that `DirectSafety.ceilingFloor` gives on the previous-epoch stake of a later state adds that term to the ceiling.
-`total_within_guard` under the a priori guard, and `total_band_of_guard` and the previous-epoch band of `ExitCharges.lean` under `pinGuardAt`, hold at every fork before Gloas.
+From Gloas `pinGuardAt` reads the a priori guard with the churns of Gloas (`aprioriGuardAtWith` with the flag set), and before Gloas the guard without them.
+`total_within_guard` and `total_band_of_guard` under `pinGuardAt` hold at every fork: from Gloas they read the flagged ceiling and floor of `ceilingFloor_electraWith`, and assume that each state they bound has at most `2^40` keys.
+They take a run from a state before Gloas to end before Gloas, so a window that crosses the Gloas fork epoch is not covered, unlike the a priori guard, which reads such a window through `reachesGloas`.
+The previous-epoch band of `ExitCharges.lean` holds at every fork before Gloas.
 Before Altair, and for a state before Electra whose epoch has reached the Electra fork epoch, the a priori guard never holds, so these lemmas say nothing there.
 The setting (`PinDrift.Setting`) holds from Altair and takes `pinGuardAt` as its guard, which `PinGuarded` gives.
 The drift bound `PinDrift.le_pinReserve` holds under it at every fork of the setting; the lemmas that it calls with an Electra premise are used only after a case split on the fork.
 So `justifiedPinned_of_setting` holds from Altair.
 From Gloas the pin reserve reads the deposit churn at `MAX_PER_EPOCH_ACTIVATION_CHURN_LIMIT_GLOAS`, the cap of the activation churn of EIP-8061.
 The Gloas exit churn has no cap, so the reserve reads the exit carry at the larger of the finalized state's carry and the window's exit churn, as it reads the consolidation carry.
+From Gloas the setting also assumes that the finalized state's registry plus the preset's most pending deposits for each epoch of the window has at most `2^40` keys (`room`); before Gloas the field holds vacuously.
+`Setting.small` derives the `2^40` bound for each state of the window from it, since from Gloas a block adds no key and each epoch adds at most `MAX_PENDING_DEPOSITS_PER_EPOCH` keys.
+`room` is stronger than a `2^40` bound on each state of the window: a finalized registry of `2^40 - 1` keys meets the latter and not `room`.
+It is read from the finalized and pulled-up states alone, and a deployed registry is far below it.
+The proof of the bound of the departure charges of the counting branch by the reserve's queue window does not read `fork < .glamsterdam`: from Gloas it reads the exit and consolidation churns of EIP-8061 at the band's total (`PinTerms.exitChurnGloas`, `DirectSafety.Apriori.gloasConsolidationChurn`) and the exit carry with no cap.
+The floor of a key that the window activates (`Run.new_key_effective_floor`) does not read `fork < .glamsterdam` either: from Gloas it reads the guard's floor with the Gloas churns and the `2^40` bound of `Setting.small`.
+The pin's bound of the reward per increment (`rate_of_guard`) reads the previous-epoch stake under the flagged guard from Gloas, with the `2^40` bound of `Setting.small`.
+A window that starts before Gloas must end before Gloas, so one that crosses the Gloas fork epoch is not covered.
 No theorem bounds the drift from Gloas yet: the setting takes `fork < .glamsterdam`.
 
 `Execution.confirmedWalk_end_on_honest_heads` in `Consensus/Proofs/ForkChoice/FastConfirmationSafety.lean` gives a bounded form of the confirming walk of [#2056](https://github.com/ethereum/EthLib/issues/2056) at every fork before Gloas, Phase 0 included.

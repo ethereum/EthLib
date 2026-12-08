@@ -13,6 +13,16 @@ Not yet released.
   `chainHeads_preGloas_full` (new, `Consensus/Proofs/BeaconApi/Debug.lean`) states that a chain head whose block is before Gloas is full, in a store of any fork.
   `chainHeads_ne_pending` (new) states that no chain head is pending.
 
+- In Lean, `PinDrift.Internal.indexable_of_early` (new, `Consensus/Proofs/ForkChoice/FastConfirmation/PinDriftBound/Keys.lean`) gives 64-bit registry positions before Gloas (part of [#2056](https://github.com/ethereum/EthLib/issues/2056)).
+
+- In Lean, a step leaves the validators it appends with no assigned epoch at every fork (part of [#2056](https://github.com/ethereum/EthLib/issues/2056)).
+  `Step.new_validators_unassigned_any_fork` (new, `Consensus/Proofs/ForkChoice/BlockRuns.lean`) states it: from Gloas a block appends no validator.
+  `advanceSlotAcross_new_validators_unassigned` (new, `Consensus/Proofs/Transition/RegistryLifecycle.lean`) states the slot case, which holds at every fork.
+  The pin of the fast confirmation rule reads it where it read the before-Gloas form.
+
+- In Lean, the proof that the departure charges of the counting branch of the fast confirmation rule's pin fit the reserve's queue window no longer reads the setting's premise that it is before Gloas; its Gloas case reads the exit and consolidation churns of EIP-8061 (part of [#2056](https://github.com/ethereum/EthLib/issues/2056)).
+  `PinTerms.exitChurnGloas` (new, `Consensus/Proofs/ForkChoice/FastConfirmation/QuorumReserve.lean`) names the Gloas exit churn that `pinTerms` reads, with the same value; `pinTerms` reads the Gloas consolidation churn through `DirectSafety.Apriori.gloasConsolidationChurn`, also with the same value.
+
 - In Lean, `Evm.messageInstruction_eq_some` (new, `Execution/Evm/Call/Create.lean`) states that the instruction of an opcode that may send a message is the step of a call or of a creation (part of [#3635](https://github.com/ethereum/EthLib/issues/3635)).
   It is `callStep kind` for some `kind`, or `createStep create2` for some `create2`.
   `Evm.orElse_eq_some` moves from `Execution/Evm/Interpreter.lean` to `Execution/Evm/Call/Create.lean`, with an unchanged full name and statement, since the new lemma reads it.
@@ -2392,6 +2402,26 @@ Not yet released.
   `chainHeads_nodup` states `(heads.map fun head => (head.root, head.payloadStatus)).Nodup`, in place of `(heads.map (·.root)).Nodup`.
   `chainHeads_head` also states that the chain head has the status that `viewStatus` names for the head, and `chainHeads_preGloas_parent` keeps its statement.
   Migration: give `payloadStatus` when building a `ChainHead`, and allow the same root twice when both of its nodes are leaves.
+
+- In Lean, more reads of the fast confirmation rule's pin hold at every fork (part of [#2056](https://github.com/ethereum/EthLib/issues/2056)).
+  `PinDrift.Internal.creditScan_bounds` (`Consensus/Proofs/ForkChoice/FastConfirmation/PinDriftBound/Keys.lean`) drops the premises that the run and its quiet steps end before Gloas.
+  `PinDrift.Internal.syncCr_gross` and `depPreAt_le_scan` drop the premise that the run ends before Gloas, and `syncCr_gross_shared` drops its setting (`CreditBudgets.lean`, `Setting.lean`).
+  `PinDrift.Internal.rate_of_guard` (`ExitCharges.lean`) keeps its statement and reads the previous-epoch stake under the flagged guard from Gloas.
+
+- In Lean, the floor of a key that the fast confirmation rule's pin activates in its window holds from Gloas too, with the flagged floor of the guard (part of [#2056](https://github.com/ethereum/EthLib/issues/2056)).
+  `PinDrift.Internal.Run.new_key_effective_floor` (`Consensus/Proofs/ForkChoice/FastConfirmation/PinDriftBound/Keys.lean`) no longer takes `y.fork < .glamsterdam`: it takes that the tail ends before Gloas when it starts before Gloas, and that from Gloas each state reached from `x` up to the fork of `y` and the epoch after `high` has at most `2^40` keys.
+  `PinDrift.Internal.epochFloor` (`SlashFloor.lean`) takes the `2^40` bound at the end of the run from Gloas in place of `n.fork < .glamsterdam`.
+  `Run.effective_floor_pair`, `Run.effective_floor_rounded` and `Run.effective_ceiling_of_balance_ceiling` (`Keys.lean`) take that the registry at the end of the run fits 64-bit indices in place of `y.fork < .glamsterdam`; `indexable_of_early` gives it before Gloas.
+
+- In Lean, `PinDrift.Internal.Run.charge_of_exit` (`Consensus/Proofs/ForkChoice/FastConfirmation/PinDriftBound/Keys.lean`) drops the premise that the run ends before Gloas (part of [#2056](https://github.com/ethereum/EthLib/issues/2056)).
+
+- In Lean, the pin's guard `pinGuardAt` of the fast confirmation rule reads the a priori guard with the churns of Gloas from Gloas, and its band holds at every fork (part of [#2056](https://github.com/ethereum/EthLib/issues/2056)).
+  `pinGuardAt` (`Consensus/Proofs/ForkChoice/FastConfirmation/PinDriftBound/Band.lean`) reads `aprioriGuardAtWith config (decide (.glamsterdam ≤ x.fork))`; before Gloas it is unchanged, and `pinGuardAt.apriori` reads the old guard from it.
+  `pinGuardAt_of_electra` takes the flagged guard; `ratio_of_pinGuard` and `PinDrift.Internal.first_floor_of_guard` conclude on the flagged ceiling and floor.
+  `PinDrift.Internal.total_within_guard` and `total_band_of_guard` take `pinGuardAt` and, for each bounded state, the premise that it is before Gloas when the guarded state is, and a `2^40` registry bound from Gloas, in place of the premise that it is before Gloas.
+  `PinDrift.Setting` (`PinDriftBound/Setting.lean`) gains the field `room`, and `PinDrift.Internal.total_band_of_setting` takes `.glamsterdam ≤ m.fork → m.fork ≤ fork` in place of `m.fork < .glamsterdam`.
+  `PinDrift.Internal.ratio_of_guard` is renamed `ratio_of_guardWith` and takes the flag `gloas`.
+  New: `stakeCeilingAtWith_mono`, `stakeFloorAtWith_anti`, `pinFlag_eq_false` (`Band.lean`) and `PinDrift.Internal.Setting.small` (`Setting.lean`); `run_validators_size_le_of_gloas` (`Consensus/Proofs/ForkChoice/BlockRuns.lean`) is no longer private.
 
 - In Lean, the pin drift of the fast confirmation rule reads the events of a block step at every fork, through the Gloas block replay from Gloas (part of [#2056](https://github.com/ethereum/EthLib/issues/2056)).
   `blockStep_unconditional`, `blockStep_noConsolidations` (new, `Consensus/Proofs/ForkChoice/FastConfirmation/PinDriftBound/Keys.lean`), `gloasBlockReplay_sync_split` and `blockStep_sync_split` (new, `PinDriftBound/SeatDebits.lean`) state the block facts it reads on the block step.
