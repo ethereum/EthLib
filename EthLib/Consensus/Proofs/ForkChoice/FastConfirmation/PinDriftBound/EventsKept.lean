@@ -274,7 +274,8 @@ theorem Step.deposit_input {u w : ForkedBeaconState preset}
           have upgraded : PinDrift.Internal.ExitsStay updated w.state :=
             PinDrift.Internal.ExitsStay.of_data
             ((processUpgrades_validators_of_electra (s := ⟨u.fork, advanced⟩) electraU
-              (.inl (Nat.lt_trans early (by decide))) upgrades).trans (congrArg (·.data) validatorsEq))
+              (.inl (Nat.lt_trans early (by decide))) upgrades).trans
+                (congrArg (·.data) validatorsEq))
           have crossed : (getCurrentEpoch u.state).toNat < (getCurrentEpoch w.state).toNat := by
             rw [getCurrentEpoch_toNat, getCurrentEpoch_toNat,
               (processUpgrades_slot upgrades).trans nextSlot,

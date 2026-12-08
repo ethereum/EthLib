@@ -1306,7 +1306,8 @@ private theorem retained_upgrades {s t : ForkedBeaconState preset}
     retainedFundingPotential x t.state (fundingSources t.state) cutoff =
       retainedFundingPotential x s.state (fundingSources s.state) cutoff := by
   have target : .pectra ≤ t.fork := Nat.le_trans electra (processUpgrades_fork_le ok)
-  obtain ⟨registry, balances, pending⟩ := processUpgrades_retained_data electra (.inl beforePq) ok target
+  obtain ⟨registry, balances, pending⟩ :=
+    processUpgrades_retained_data electra (.inl beforePq) ok target
   simp only [retainedFundingPotential, fundingSources, electra, target, ↓reduceDIte,
     registry, effectiveAt, actualBalanceAt, balances, pending, getCurrentEpoch,
     processUpgrades_slot ok]

@@ -191,7 +191,8 @@ private theorem refl (s : BeaconState preset fork) : Kept full delayed config s 
   ⟨fun _ => id, fun _ => id, fun _ => id, UInt64.le_refl _, id, fun _ => id, fun _ _ h => h, id⟩
 
 private theorem trans {f g h : Fork} {s : BeaconState preset f} {t : BeaconState preset g}
-    {u : BeaconState preset h} (one : Kept full delayed config s t) (two : Kept full delayed config t u) :
+    {u : BeaconState preset h} (one : Kept full delayed config s t)
+    (two : Kept full delayed config t u) :
     Kept full delayed config s u := ⟨fun f => two.1 f ∘ one.1 f,
       fun g => two.delay (fun d => ⟨(g d).1, one.unassigned (g d).2⟩) ∘ one.delay g,
       fun f => two.3 f ∘ one.3 f, UInt64.le_trans one.fin two.fin, two.eligible ∘ one.eligible,
@@ -428,7 +429,8 @@ private theorem slashValidator {i : ValidatorIndex} {v : Validator}
   have same := initiateValidatorExit_activation found run.exitedOk run.validatorOk
   have epoch : getCurrentEpoch run.exited = getCurrentEpoch state := by
     simp only [getCurrentEpoch, (frame_initiateValidatorExit run.exitedOk).slot]
-  have first := (initiateValidatorExit (full := full) (delayed := delayed) found assigned run.exitedOk).trans
+  have first := (initiateValidatorExit (full := full) (delayed := delayed) found assigned
+    run.exitedOk).trans
     (setValidator (config := config) run.validatorOk run.markedOk (fun h => h) (fun h assigned => by
       -- Slashing only raises the withdrawable epoch.
       refine Nat.le_trans (h assigned) (UInt64.le_iff_toNat_le.mp ?_)
@@ -454,7 +456,8 @@ private theorem slashValidator {i : ValidatorIndex} {v : Validator}
         -- The exit has just started, so it is assigned unless the delay is zero.
         fun _ far => (initiateValidatorExit_assigned run.exitedOk run.validatorOk).resolve_left
           (· far)⟩))
-  have second := (of_data (full := full) (delayed := delayed) (config := config) (state := run.marked)
+  have second := (of_data (full := full) (delayed := delayed) (config := config)
+    (state := run.marked)
     (t := { run.marked with slashings := run.slashings })).trans
     ((decreaseBalance run.loweredOk).trans
       ((increaseBalance run.raisedOk).trans (increaseBalance run.lastOk)))
@@ -550,7 +553,8 @@ private theorem applyDeposit {pubkey : BLSPubkey} {credentials : Bytes32} {amoun
   · exact refl _
   · exact of_data
   · exact (append (addValidatorToRegistry_validators_eq_push added) (fun _ => rfl) rfl
-      (addValidator_keeps added).2 (addValidator_keeps added).1 (fun assigned => (assigned rfl).elim)
+      (addValidator_keeps added).2 (addValidator_keeps added).1
+      (fun assigned => (assigned rfl).elim)
       ⟨fun _ => rfl, nofun⟩).trans of_data
   · exact applyPendingDeposit (fun _ => Nat.lt_trans before (by decide)) ok
 
@@ -819,7 +823,8 @@ private theorem foldActivateValidator :
     obtain ⟨old, read, _, _, set⟩ := first
     have equal := Except.ok.inj (read.symm.trans found)
     have farOld : old.activationEpoch = FAR_FUTURE_EPOCH := by rw [equal]; exact far
-    have kept := setValidator (full := full) (delayed := delayed) (config := config) read set (fun h => by
+    have kept := setValidator (full := full) (delayed := delayed) (config := config) read set
+      (fun h => by
       change _ ≤ old.exitEpoch
       rw [exit_pending h farOld]
       exact far_max _) id (fun gap assigned =>
@@ -1028,7 +1033,8 @@ private theorem upgradeNext {pre : ForkedBeaconState preset}
         · exact queueExcessActiveBalance (liftAccessor_ok.mp ok)
         · cases ok; exact refl _
       · cases ok; exact refl _) compounded
-    have head := foldQueuePreActivation (full := full) (delayed := delayed) (config := config) (electra := by decide)
+    have head := foldQueuePreActivation (full := full) (delayed := delayed) (config := config)
+      (electra := by decide)
       (fun _ member _ found => by
         obtain ⟨w, read, far⟩ := preActivation_waiting
           (BeaconState.RegistryWithinLimit.indexable
@@ -1052,9 +1058,9 @@ private theorem upgradeNext {pre : ForkedBeaconState preset}
     have finalized := (upgradeFrame_upgradeToPq upgraded).finalized
     have size := upgradeToPq_validators_size upgraded
     -- Each validator after it migrates from the validator at its position before.
-    have moved' {w : Validator} (member : w ∈ upgradedState.validators.data) : ∃ (position : Nat) (inside : position <
-        state.validators.data.size), PqMigrated config state position.toUInt64
-          state.validators.data[position] w := by
+    have moved' {w : Validator} (member : w ∈ upgradedState.validators.data) :
+        ∃ (position : Nat) (inside : position < state.validators.data.size),
+          PqMigrated config state position.toUInt64 state.validators.data[position] w := by
       obtain ⟨position, inside, rfl⟩ := Array.mem_iff_getElem.mp member
       obtain ⟨migrated, found, moved⟩ :=
         upgradeToPq_validator upgraded (Array.getElem?_eq_getElem (size ▸ inside))
@@ -1098,7 +1104,8 @@ private theorem processEffectiveBalanceUpdates
 Justification is the one stage that can move the finalized epoch, so it is left out. -/
 private theorem edge {stage : EpochStage} (early : full → fork < .pq)
     (later : stage ≠ .justification)
-    (edge : EpochStage.Edge config checks stage state after) : Kept full delayed config state after := by
+    (edge : EpochStage.Edge config checks stage state after) :
+    Kept full delayed config state after := by
   have frame := EpochStage.Edge.frame edge later
   cases stage
   case registry => exact processRegistryUpdates edge
@@ -1174,7 +1181,8 @@ private theorem processParentExecutionPayload {gloas : .glamsterdam ≤ fork}
     {body : BeaconBlockBody preset fork}
     (ok : Consensus.processParentExecutionPayload config checks state gloas body = .ok after) :
     Kept full delayed config state after :=
-  processParentExecutionPayload_step_of (Kept full delayed config) refl (fun one two => one.trans two)
+  processParentExecutionPayload_step_of (Kept full delayed config) refl
+    (fun one two => one.trans two)
     (fun frame same => of_data (congrArg (·.data) same) frame.finalized frame.slot)
     processWithdrawalRequest processConsolidationRequest processVoluntaryExitRequest ok
 
@@ -1184,12 +1192,14 @@ private theorem blockHeader {block : BeaconBlock preset fork}
   exact of_data
 
 private theorem randao {body : BeaconBlockBody preset fork}
-    (ok : processRandao config checks state body = .ok after) : Kept full delayed config state after := by
+    (ok : processRandao config checks state body = .ok after) :
+    Kept full delayed config state after := by
   obtain ⟨_, rfl⟩ := processRandao_eq ok
   exact of_data
 
 private theorem eth1Data {before : fork < .hegota} {body : BeaconBlockBody preset fork}
-    (ok : processEth1Data before state body = .ok after) : Kept full delayed config state after := by
+    (ok : processEth1Data before state body = .ok after) :
+    Kept full delayed config state after := by
   obtain ⟨_, _, rest⟩ := processEth1Data_eq ok
   exact of_data (by rw [← rest]) (by rw [← rest]) (by rw [← rest])
 
@@ -1209,7 +1219,8 @@ private theorem processBlock {block : BeaconBlock preset fork}
         (frame_processBlockExecution executed).slot)
       randao (fun _ voted => eth1Data voted) started
   obtain ⟨_, _, _, proposersOk, slashingsOk, attestedOk, rest⟩ :=
-    processOperations_folds_of (Kept full delayed config) refl (fun one two => one.trans two) processDeposit
+    processOperations_folds_of (Kept full delayed config) refl (fun one two => one.trans two)
+      processDeposit
       processVoluntaryExit processBlsToExecutionChange processExecutionRequests operated
   have tail : Kept full delayed config last after := by
     split at synced

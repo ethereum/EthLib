@@ -1243,8 +1243,8 @@ private theorem slot_credits_le {g u v : ForkedBeaconState preset}
     rw [← epochReset]
     simp [getCurrentEpoch, (frame_processPendingDeposits depositedOk).slot]
   have final : v.state.validators.data = updated.validators.data := by
-    rw [processUpgrades_validators_of_electra (s := ⟨u.fork, advanced⟩) electra (.inl beforePq) upgrades,
-      advancedValidators]
+    rw [processUpgrades_validators_of_electra (s := ⟨u.fork, advanced⟩) electra (.inl beforePq)
+      upgrades, advancedValidators]
   have nextEpoch : (getCurrentEpoch v.state).toNat = (getCurrentEpoch u.state).toNat + 1 := by
     rw [getCurrentEpoch_toNat, getCurrentEpoch_toNat,
       show v.state.slot = next from (processUpgrades_slot upgrades).trans advancedSlot]
