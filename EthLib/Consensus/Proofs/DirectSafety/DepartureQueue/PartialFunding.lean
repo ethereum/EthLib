@@ -1749,7 +1749,9 @@ private theorem block_partial_paid {fork : Fork} {s finish : BeaconState preset 
 
 /-- Every validator paid a partial withdrawal comes from an early removed entry or a late sweep.
 
-It holds at every fork when each step starts with 64-bit registry positions. -/
+It holds at every fork when each step starts with 64-bit registry positions.
+
+The run must end before PQ. -/
 private theorem run_partial_paid_split
     (high cutoff horizon : Nat) {x y : ForkedBeaconState preset}
     (electra : .pectra ≤ x.fork) (tail : Run config checks x y)
@@ -1857,7 +1859,9 @@ The cutoff is the start of the exit queue plus the withdrawal delay, before any 
 
 From the cutoff through the horizon, each slot pays at most one sweep.
 
-It holds at every fork when each step starts with 64-bit registry positions. -/
+It holds at every fork when each step starts with 64-bit registry positions.
+
+The run must end before PQ. -/
 theorem run_partial_paid_card_le_any_fork
     (high horizon : Nat) {x y : ForkedBeaconState preset}
     (electra : .pectra ≤ x.fork) (tail : Run config checks x y) (beforePq : y.fork < .pq)

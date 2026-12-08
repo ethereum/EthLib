@@ -2521,7 +2521,11 @@ Not yet released.
 
 - In Lean, on the PQ branch, the drift, replay and liveness results that hold at every fork up to Heze hold at every fork before PQ ([#5627](https://github.com/ethereum/EthLib/issues/5627)).
   Theorems whose run could reach PQ take a guard: `beforePq : y.fork < .pq`, an `early : _ < .pq` or a `PqUncrossed` argument.
-  `Step.balanceEvents` (`DirectSafety/IntervalFunding.lean`) fails for a block at PQ and for a slot that reaches PQ, so a successful replay ends before PQ (`Step.balanceEvents_beforePq`, `Run.balanceEvents_beforePq`).
+  `Step.balanceEvents` (`DirectSafety/IntervalFunding.lean`) replays PQ steps too: a block step from Gloas takes the Gloas replay, and a slot step takes its epoch replay, then its upgrades.
+  The `*balanceEvents_beforePq*` lemmas are removed; a successful replay no longer shows that a run ends before PQ.
+  Theorems that used them take `beforePq : y.fork < .pq`, or a premise `u.fork < .pq →` in their callback, and `BlockReplay` takes `_beforePq`.
+  `Step.balanceEvents_epoch_slot`, `FirstUpdate.events_prefix` and `slot_epoch_events_eq` no longer take `beforePq`.
+  New: `crossesPq` with `pqUncrossed_of_not_crossesPq`, `depositExtras_cases` and `Run.Contains.fork_lt_pq`.
   `SupportedWith` gains a last conjunct `y.fork < .pq`, `DerivedProducerWith` assumes an end before PQ, `SlotStepReplay` takes `_beforePq`, and `ForkContinuationConditions` gains the field `beforePq`.
   `FrameStep` gains the constructor `pqRegistrations`.
   `step_weight`, `step_base_split`, the `intervalGain_*` theorems and `joining_growth_from_admission` no longer take `delay`.

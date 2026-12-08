@@ -135,7 +135,7 @@ private theorem contains_epochs {g a u w : ForkedBeaconState preset} (run : Run 
 
 /-- A segment of a branch that starts in an epoch either stays in it or ends it with one slot.
 
-It holds at every fork. -/
+It holds at every fork before PQ. -/
 theorem segment_events_cases_any_fork {m n : ForkedBeaconState preset}
     (mid : Run config checks m n) (altair : .altair ≤ m.fork)
     (high : Nat) (endEpoch : (getCurrentEpoch n.state).toNat ≤ high + 1)

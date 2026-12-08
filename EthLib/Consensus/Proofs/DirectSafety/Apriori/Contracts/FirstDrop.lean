@@ -1989,7 +1989,7 @@ theorem advanceSlot_decrease_last
     simp only [effectiveAt, AdvanceSlotRun.result, same, cachedEq, Nat.lt_irrefl] at decreases
 theorem slot_epoch_events_eq
     {m y : ForkedBeaconState preset}
-    (ok : advanceSlotAcross config checks m = .ok y) (_beforePq : y.fork < .pq)
+    (ok : advanceSlotAcross config checks m = .ok y)
     {cached middle advanced : BeaconState preset m.fork} {next : Slot}
     {events : List (BalanceEvent preset)}
     (cachedOk : processSlot m.state = .ok cached)

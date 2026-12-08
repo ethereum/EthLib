@@ -914,9 +914,11 @@ theorem checkDepositExtras_of_lt_pq (before : fork < .pq) (deposit : PendingDepo
 
 /-- The validator of a deposit neither exits nor withdraws, or it is from a legacy deposit at PQ.
 
-That one exits at the current epoch, and withdraws after the least withdrawal delay. -/
+That one has a withdrawable epoch within 64 bits.
+
+It exits at the current epoch, and withdraws after the least withdrawal delay. -/
 theorem depositExtras_cases (deposit : PendingDeposit) :
-    -- The first case holds at every fork.
+    -- The first case can occur at every fork.
     ((depositExtras config state deposit).exitEpoch = FAR_FUTURE_EPOCH ∧
       (depositExtras config state deposit).withdrawableEpoch = FAR_FUTURE_EPOCH) ∨
     -- The second case is a legacy deposit at PQ, with the withdrawable epoch within 64 bits.

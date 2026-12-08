@@ -531,9 +531,9 @@ theorem fork_lt_glamsterdam_of_not_reachesGloas {config : Config} {checks : Sign
 
 It is set when `x` is before PQ and the PQ fork epoch is within the window.
 
-The upgrade rewrites the key of every validator, and the drift compares keys.
+The upgrade rewrites the key of every validator, and the drift of a branch compares keys.
 
-So across the upgrade the whole stake drifts, and a crossing window has no useful bound. -/
+So across the upgrade the whole stake drifts, and a crossing window is not bounded here. -/
 def crossesPq (config : Config) (x : ForkedBeaconState preset) (high : Nat) : Bool :=
   decide (x.fork < .pq) && decide (config.PQ_FORK_EPOCH.toNat ≤ high + 1)
 

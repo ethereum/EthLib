@@ -377,7 +377,7 @@ theorem slashing_quotient_of_electra
   have notBefore : ¬ x.fork < .pectra := Nat.not_lt_of_ge electra
   simp only [preElectraEpochs, notBefore, ↓reduceIte, minSlashingPenaltyQuotient, Nat.lt_irrefl,
     minSlashingPenaltyQuotient_of_electra later]
-/-- Let a step start at Electra or end before it, at any fork.
+/-- Let a step start at Electra or end before it, and end before PQ.
 
 Then no balance event of the step is the Electra upgrade crossing. -/
 theorem no_crossing_of_regime_any_fork
@@ -992,8 +992,6 @@ private theorem source_falling_resources_regime
       (first i member).gap.trans_le (first i member).resources
   · intro i member
     exact ((first i member).events_prefix
-      (Nat.lt_of_le_of_lt (fork_le_of_chainSteps (stops i).post.chainSteps)
-        supported.2.2.2.2.2.2.2.2)
       ((UInt64.le_iff_toNat_le.mp (currentEpoch_le_of_chainSteps
         (stops i).post.chainSteps)).trans supported.2.2.2.2.2.1) (reads i)).trans (included i)
 private theorem source_resource_budgets
@@ -1346,8 +1344,6 @@ private theorem LedgerCuts.falling_resources_regime
       (first i member).gap.trans_le (first i member).resources
   · intro i member
     exact ((first i member).events_prefix
-      (Nat.lt_of_le_of_lt (fork_le_of_chainSteps (ledger.suffix i).chainSteps)
-        supported.2.2.2.2.2.2.2.2)
       ((UInt64.le_iff_toNat_le.mp (currentEpoch_le_of_chainSteps
         (ledger.suffix i).chainSteps)).trans supported.2.2.2.2.2.1) (reads i)).trans (included i)
 /-- The cuts of a branch that starts at Electra or ends before it extend to a round ledger.

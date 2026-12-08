@@ -1904,7 +1904,7 @@ def BlockOperationReplay (x : ForkedBeaconState preset) (high : Nat)
     OperationReplayAt (config := config) (checks := checks) x high rounding electra s t added
       sites queue owned eventPosition paymentPosition callPosition
 
-/-- A block step's replay is one block operation replay over its events.
+/-- Before PQ, a block step's replay is one block operation replay over its events.
 
 Its sites are the block's consolidation sites. -/
 def BlockReplay : Prop :=

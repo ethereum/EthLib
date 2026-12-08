@@ -124,7 +124,7 @@ theorem firstUpdate_of_slot_replay_any_fork
   obtain ⟨before, amount, effective, found, owned, afterRead, scalar, smaller, frame, gap⟩ :=
     reachable_update_decrease_gap (shared.append pre) genesis caps aligned cachedOk
       epochOk replay update (Array.getElem?_eq_some_iff.mp located).1 lower
-  have stepReplay := slot_epoch_events_eq ok beforePq cachedOk checked last replay advanceOk
+  have stepReplay := slot_epoch_events_eq ok cachedOk checked last replay advanceOk
     noCrossing
   have resource := slot_update_deficit_resources shared pre genesis caps ok
     small beforePq delay
@@ -191,7 +191,7 @@ theorem firstUpdate_of_slot_replay
 theorem FirstUpdate.events_prefix
     {x y : ForkedBeaconState preset} {tail : Run config checks x y}
     {events : List (BalanceEvent preset)}
-    (first : FirstUpdate tail high i) (_beforePq : y.fork < .pq)
+    (first : FirstUpdate tail high i)
     (endEpoch : (getCurrentEpoch y.state).toNat ≤ high + 1)
     (replayed : tail.balanceEvents high = .ok events) :
     (first.prefixEvents ++ first.events) <+: events := by
@@ -1004,7 +1004,9 @@ theorem Stop.inactive_charge_cutoff {x y : ForkedBeaconState preset}
     simpa only [found, Option.any_some] using inactive
   exact stop.charge_cutoff selected within _ ⟨w, found,
     initial_active_exit_cutoff tail before active found noActive⟩
-/-- A prefix of the events per key debits no more partials than the whole branch, at every fork. -/
+/-- A prefix of the events per key debits no more partials than the whole branch.
+
+It holds at every fork before PQ. -/
 theorem stopped_partial_occurrences_any_fork {g x y : ForkedBeaconState preset}
     (shared : Run config checks g x) (genesis : Genesis config checks g)
     (tail : Run config checks x y)
