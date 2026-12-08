@@ -183,7 +183,6 @@ theorem reservedReplay_epochNext_lowered {fork : Fork}
         v.exitEpoch.toNat + config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat ≤
           v.withdrawableEpoch.toNat)
     (delayTwo : 2 ≤ config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
-    (activationOrder : ∀ v ∈ s.validators.data, v.activationEpoch ≤ v.exitEpoch)
     (nextOk : Uint64.addChecked (getCurrentEpoch s) 1 = .ok next)
     (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
     (caps : ∀ v ∈ s.validators.data,
@@ -249,7 +248,7 @@ theorem reservedReplay_epochNext_lowered {fork : Fork}
       epoch
       depositsOk consolidationsOk
       trace reserve assignment erasure prior retired startCover startFuture startLife startFinite
-      startCurrent ordered exits finite delayed delayTwo activationOrder nextOk twoSlots caps
+      startCurrent ordered exits finite delayed delayTwo nextOk twoSlots caps
       unique apart sources initialZero slashedSpan horizon orderedX slashedExit provenance
   -- The lowering frame at `z` is appended to the replay and to its suffix frame.
   have lower := reservedFrame_lowerOriginal (config := config) (checks := checks)

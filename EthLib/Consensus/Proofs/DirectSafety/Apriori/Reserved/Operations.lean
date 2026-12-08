@@ -2124,9 +2124,11 @@ theorem initialOwnership_endpointCover {g x : ForkedBeaconState preset}
       (min (actualBalanceAt x i) (withdrawalMaxEffectiveBalance preset x.fork v).toNat)
     omega
 
-/-- Take an unslashed validator that is not yet active and whose exit is after the window start.
+/-- Take an unslashed validator still to activate whose exit is after the window start.
 
-The endpoint covers its effective balance. -/
+The endpoint covers its effective balance.
+
+Still to activate means that both its activation and its exit are ahead. -/
 def FutureEffectiveCover (x u : ForkedBeaconState preset) (o : Ownership) : Prop :=
   -- A validator still to activate may hold an effective balance above its balance.
   --
@@ -2137,18 +2139,51 @@ def FutureEffectiveCover (x u : ForkedBeaconState preset) (o : Ownership) : Prop
   -- The registry updates only assign an activation from the far future.
   --
   -- So they keep every guarded validator guarded.
+  --
+  -- A validator whose exit has passed before it activates never activates.
+  --
+  -- From PQ such a validator exists, so the guard asks for an exit ahead too.
+  ∀ (i : Nat) (v : Validator), u.state.validators.data[i]? = some v →
+    getCurrentEpoch u.state < v.activationEpoch → getCurrentEpoch u.state < v.exitEpoch →
+    v.slashed = false → getCurrentEpoch x.state < v.exitEpoch →
+    effectiveAt u i ≤ Models.supported (unslashedKeys x.state) (effectiveWeight x.state) v.pubkey +
+      (held o i ∩ o.endpoint).card
+
+/-- The future cover that also guards a validator whose exit has passed before its activation.
+
+From genesis to a state before PQ, no validator exits before it activates, so both agree. -/
+def FutureEffectiveCoverWithStranded (x u : ForkedBeaconState preset) (o : Ownership) : Prop :=
   ∀ (i : Nat) (v : Validator), u.state.validators.data[i]? = some v →
     getCurrentEpoch u.state < v.activationEpoch → v.slashed = false →
     getCurrentEpoch x.state < v.exitEpoch →
     effectiveAt u i ≤ Models.supported (unslashedKeys x.state) (effectiveWeight x.state) v.pubkey +
       (held o i ∩ o.endpoint).card
 
+/-- When every activation is at most its exit, both forms of the future cover agree. -/
+theorem futureEffectiveCover_iff_withStranded {x u : ForkedBeaconState preset} {o : Ownership}
+    (order : ActivationExitOrder u.state) :
+    FutureEffectiveCover x u o ↔ FutureEffectiveCoverWithStranded x u o := by
+  constructor
+  · intro cover i v found later clean notExited
+    exact cover i v found later
+      (UInt64.lt_of_lt_of_le later (order v (Array.mem_of_getElem? found))) clean notExited
+  · intro cover i v found later _ clean notExited
+    exact cover i v found later clean notExited
+
+/-- From genesis to a state before PQ, both forms of the future cover agree. -/
+theorem _root_.EthLib.Consensus.Run.futureEffectiveCover_iff_withStranded
+    {g x u : ForkedBeaconState preset} {o : Ownership}
+    (run : Run config checks g u) (genesis : Genesis (config := config) (checks := checks) g)
+    (early : u.fork < .pq) :
+    FutureEffectiveCover x u o ↔ FutureEffectiveCoverWithStranded x u o :=
+  Internal.futureEffectiveCover_iff_withStranded (run.activationExitOrder genesis early)
+
 /-- The initial ownership covers every validator still to activate at its potential.
 
 That potential is at least its effective balance. -/
 theorem initialOwnership_futureCover (x : ForkedBeaconState preset) (high : Nat) :
     FutureEffectiveCover x x (initialOwnership x high) := by
-  intro i v found later _ notExited
+  intro i v found later _ _ notExited
   -- An activation after the current epoch is not yet active.
   have quiet : isActiveValidator v (getCurrentEpoch x.state) = false := by
     simp only [isActiveValidator, Bool.and_eq_false_iff, decide_eq_false_iff_not, UInt64.not_le]
@@ -2166,19 +2201,20 @@ Every guarded validator after it was guarded before it, with no higher effective
 No key loses endpoint tokens. -/
 theorem futureCover_mono {x u v : ForkedBeaconState preset} {before after : Ownership}
     (lookup : ∀ (i : Nat) (w : Validator), v.state.validators.data[i]? = some w →
-      getCurrentEpoch v.state < w.activationEpoch → w.slashed = false →
-      getCurrentEpoch x.state < w.exitEpoch → ∃ w₀,
+      getCurrentEpoch v.state < w.activationEpoch → getCurrentEpoch v.state < w.exitEpoch →
+      w.slashed = false → getCurrentEpoch x.state < w.exitEpoch → ∃ w₀,
         u.state.validators.data[i]? = some w₀ ∧ getCurrentEpoch u.state < w₀.activationEpoch ∧
-        w₀.slashed = false ∧ getCurrentEpoch x.state < w₀.exitEpoch ∧ w₀.pubkey = w.pubkey ∧
+        getCurrentEpoch u.state < w₀.exitEpoch ∧ w₀.slashed = false ∧
+        getCurrentEpoch x.state < w₀.exitEpoch ∧ w₀.pubkey = w.pubkey ∧
         effectiveAt v i ≤ effectiveAt u i)
     (endpointKept : ∀ i, (held before i ∩ before.endpoint).card ≤
       (held after i ∩ after.endpoint).card)
     (cover : FutureEffectiveCover x u before) :
     FutureEffectiveCover x v after := by
-  intro i w found later clean notExited
-  obtain ⟨w₀, foundU, later₀, clean₀, notExited₀, key, effective⟩ :=
-    lookup i w found later clean notExited
-  have was := cover i w₀ foundU later₀ clean₀ notExited₀
+  intro i w found later ahead clean notExited
+  obtain ⟨w₀, foundU, later₀, ahead₀, clean₀, notExited₀, key, effective⟩ :=
+    lookup i w found later ahead clean notExited
+  have was := cover i w₀ foundU later₀ ahead₀ clean₀ notExited₀
   rw [key] at was
   have kept := endpointKept i
   omega
@@ -2191,11 +2227,12 @@ theorem futureCover_records {x : ForkedBeaconState preset} {fork : Fork}
     (validators : v.validators = u.validators) (later : getCurrentEpoch u ≤ getCurrentEpoch v)
     (cover : FutureEffectiveCover x ⟨fork, u⟩ o) : FutureEffectiveCover x ⟨fork, v⟩ o := by
   apply futureCover_mono (u := ⟨fork, u⟩) ?_ (fun _ => Nat.le_refl _) cover
-  intro i w found after clean notExited
+  intro i w found after ahead clean notExited
   have foundU : u.validators.data[i]? = some w := by
     change v.validators.data[i]? = some w at found
     rwa [validators] at found
-  refine ⟨w, foundU, UInt64.lt_of_le_of_lt later after, clean, notExited, rfl, ?_⟩
+  refine ⟨w, foundU, UInt64.lt_of_le_of_lt later after, UInt64.lt_of_le_of_lt later ahead, clean,
+    notExited, rfl, ?_⟩
   simp only [effectiveAt, validators, le_refl]
 
 /-- The credit ownership mints each validator's credit units at the endpoint.
@@ -2305,7 +2342,7 @@ theorem futureCover_credit {x : ForkedBeaconState preset} {e : BalanceEvent pres
     (cover : FutureEffectiveCover x e.before before) :
     FutureEffectiveCover x e.after (creditOwnership position e before) := by
   obtain ⟨added, registry⟩ := registry
-  intro i w found later clean notExited
+  intro i w found later ahead clean notExited
   have inside : i < e.after.state.validators.data.size := (Array.getElem?_eq_some_iff.mp found).1
   have tokens := creditOwnership_endpoint fresh credit inside
   have effective : effectiveAt e.after i = w.effectiveBalance.toNat := by
@@ -2314,7 +2351,7 @@ theorem futureCover_credit {x : ForkedBeaconState preset} {e : BalanceEvent pres
   · have foundBefore : e.before.state.validators.data[i]? = some w := by
       rw [← Array.getElem?_append_left (ys := added) old, ← registry]
       exact found
-    have was := cover i w foundBefore (epochs ▸ later) clean notExited
+    have was := cover i w foundBefore (epochs ▸ later) (epochs ▸ ahead) clean notExited
     have same : effectiveAt e.before i = w.effectiveBalance.toNat := by
       simp [effectiveAt, foundBefore]
     omega
@@ -3710,15 +3747,21 @@ theorem futureCover_of_kept {x : ForkedBeaconState preset} {fork : Fork}
     (cover : FutureEffectiveCover x ⟨fork, u⟩ o) :
     FutureEffectiveCover x ⟨fork, v⟩ o := by
   apply futureCover_mono (u := ⟨fork, u⟩) ?_ (fun _ => Nat.le_refl _) cover
-  intro i w found later clean notExited
+  intro i w found later ahead clean notExited
   obtain ⟨w₀, foundU, key, effective, _, slashed, life⟩ := kept i w found
   have laterU : getCurrentEpoch u < w.activationEpoch := epoch ▸ later
-  refine ⟨w₀, foundU, ?_, slashed clean, ?_, key.symm, ?_⟩
+  have aheadU : getCurrentEpoch u < w.exitEpoch := epoch ▸ ahead
+  refine ⟨w₀, foundU, ?_, ?_, slashed clean, ?_, key.symm, ?_⟩
   · by_cases unset : w₀.activationEpoch = FAR_FUTURE_EPOCH
     · rw [unset]
       exact UInt64.lt_of_lt_of_le laterU (le_far _)
     · rw [← life.activationEpoch unset]
       exact laterU
+  · by_cases unset : w₀.exitEpoch = FAR_FUTURE_EPOCH
+    · rw [unset]
+      exact UInt64.lt_of_lt_of_le aheadU (le_far _)
+    · rw [← life.exitEpoch unset]
+      exact aheadU
   · by_cases unset : w₀.exitEpoch = FAR_FUTURE_EPOCH
     · rw [unset]
       exact UInt64.lt_of_lt_of_le notExited (le_far _)
