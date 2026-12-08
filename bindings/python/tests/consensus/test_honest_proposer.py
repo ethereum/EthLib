@@ -303,7 +303,7 @@ def test_custody_skips_an_index_outside_the_registry():
     # An unknown index among the known ones adds nothing and does not end the sum early.
     indices = [0, 1, 10, *range(2, 10)]
     assert consensus.get_validators_custody_requirement("mainnet", "fusaka", state, indices) == 10
-    # The largest index that converts is skipped as well.
+    # The largest validator index, 2^64 - 1, is skipped as well.
     indices = [*range(10), 2**64 - 1]
     assert consensus.get_validators_custody_requirement("mainnet", "fusaka", state, indices) == 10
 
