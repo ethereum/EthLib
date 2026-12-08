@@ -807,8 +807,7 @@ theorem stateTransition_of_hegota_le {chain : BlockChain} {block : Block fork Tr
   simp only [stateTransition_unfold, h, ↓reduceIte]
   rfl
 
-/-- What a block that passes the execution state transition gives: the result of its body,
-with the fact of each step.
+/-- A block that passes the execution state transition gives its body result and each step's fact.
 
 The facts come in the order that the transition takes the steps. -/
 structure StateTransitionRun (chain : BlockChain) (block : Block fork Transaction)
