@@ -7,15 +7,15 @@ public import EthLib.Execution.Evm.FrameApproval
 
 An approval succeeds only for scopes `1`, `2` and `3`, and refuses every scope outside that range.
 
-Execution approval requires the execution flag, no earlier execution approval and the sender target.
+Execution approval needs its flag, no earlier execution approval and the sender as target.
 
-Payment approval requires the payment flag, execution approval, no earlier payer and enough balance.
+Payment approval needs its flag, no earlier payer, execution approval and enough balance.
 
 Once both execution and payment are approved, every further approval attempt is refused.
 
 Source: [EIP-8141][eip-8141] and [EIP-8250][eip-8250].
 
-[eip-8141]: https://github.com/ethereum/EIPs/blob/6eb8de5011/EIPS/eip-8141.md#approve-instruction-0xaa
+[eip-8141]: https://github.com/ethereum/EIPs/blob/7188434ff8a816c192663fb8b150ae344ad52fa3/EIPS/eip-8141.md#approve-instruction-0xaa
 [eip-8250]: https://github.com/ethereum/EIPs/blob/247fb3ff622b0f7b652bdfcb8d58d20170b51e89/EIPS/eip-8250.md#nonce-consumption
 -/
 
