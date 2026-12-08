@@ -5628,6 +5628,13 @@ touched pectra EthLib.Consensus.PARTICIPATION_FLAG_WEIGHTS
 touched fusaka EthLib.Consensus.PARTICIPATION_FLAG_WEIGHTS
 touched glamsterdam EthLib.Consensus.PARTICIPATION_FLAG_WEIGHTS
 touched hegota EthLib.Consensus.PARTICIPATION_FLAG_WEIGHTS
+touched phase0 EthLib.Consensus.PAYLOAD_BUILDER_VERSION
+touched altair EthLib.Consensus.PAYLOAD_BUILDER_VERSION
+touched bellatrix EthLib.Consensus.PAYLOAD_BUILDER_VERSION
+touched shapella EthLib.Consensus.PAYLOAD_BUILDER_VERSION
+touched dencun EthLib.Consensus.PAYLOAD_BUILDER_VERSION
+touched pectra EthLib.Consensus.PAYLOAD_BUILDER_VERSION
+touched fusaka EthLib.Consensus.PAYLOAD_BUILDER_VERSION
 touched glamsterdam EthLib.Consensus.PAYLOAD_BUILDER_VERSION
 touched hegota EthLib.Consensus.PAYLOAD_BUILDER_VERSION
 touched phase0 EthLib.Consensus.PAYLOAD_STATUS_INVALIDATED
