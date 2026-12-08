@@ -2397,6 +2397,9 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, the confirming walk of the fast confirmation rule holds at every fork, Gloas included (part of [#2056](https://github.com/ethereum/EthLib/issues/2056)).
+  `Execution.confirmedWalk_end_on_honest_heads` (`Consensus/Proofs/ForkChoice/FastConfirmationSafety.lean`) drops `fork < .glamsterdam` and takes, from Gloas, the three premises of `Execution.callInvariant_of_run`: the anchor's registry room through the epoch after the horizon, `Config.HeadWeightsFit` and `CheckpointHeadWeightCeiling`.
+
 - In Lean, the fast confirmation rule's pin of the justified checkpoints holds from Altair at every fork, Gloas included (part of [#2056](https://github.com/ethereum/EthLib/issues/2056)).
   `justifiedPinned_of_setting`, its `.mainnet` and `.minimal` instances and `Execution.justified_eq_currentTarget_of_noConflictingCheckpoint_of_setting` (`Consensus/Proofs/ForkChoice/FastConfirmation/PinJustified.lean`) drop `fork < .glamsterdam` and take, from Gloas, that the anchor's registry plus `MAX_PENDING_DEPOSITS_PER_EPOCH` validators for each epoch through the one after the horizon is within `VALIDATOR_REGISTRY_LIMIT`.
   `PinPresetFacts` (`PinDriftBound/Band.lean`) gains `registryLimit : VALIDATOR_REGISTRY_LIMIT ≤ 2^40`, which mainnet and minimal meet; `setting_runs_of_call` (`QuorumDrift.lean`) also gives a run from the anchor state to the finalized state.

@@ -4952,7 +4952,7 @@ There the confirmed block is of an earlier epoch than the target, so Theorem 1 s
 The confirmed-root coverage theorem does not supply this origin coverage, even from Electra.
 Its confirmed root may predate the target epoch.
 Its coverage starts at the following slot, not at the call.
-`Execution.confirmedRoot_covers` applies only to the last call of a consecutive run, and `Execution.confirmedWalk_end_on_honest_heads` to any call of it before Gloas.
+`Execution.confirmedRoot_covers` applies only to the last call of a consecutive run, and `Execution.confirmedWalk_end_on_honest_heads` to any call of it.
 Neither applies to an arbitrary caller at a slot start.
 
 `Execution.confirmedRoot_covers` in `Consensus/Proofs/ForkChoice/FastConfirmation/ConfirmedCallStep.lean` addresses Theorem 1 of [#1458](https://github.com/ethereum/EthLib/issues/1458).
@@ -5208,7 +5208,7 @@ A window that starts before Gloas must end before Gloas, so one that crosses the
 No proof of the pin's drift bound reads `fork < .glamsterdam`, and the setting no longer takes it: a key that a step of the window newly slashes was activated by the epoch at the step's start, at every fork from Altair (`Step.slashed_activated_any_fork`).
 So `PinDrift.le_pinReserve` bounds the drift from Gloas too, under the setting's `room`.
 
-`Execution.confirmedWalk_end_on_honest_heads` in `Consensus/Proofs/ForkChoice/FastConfirmationSafety.lean` gives a bounded form of the confirming walk of [#2056](https://github.com/ethereum/EthLib/issues/2056) at every fork before Gloas, Phase 0 included.
+`Execution.confirmedWalk_end_on_honest_heads` in `Consensus/Proofs/ForkChoice/FastConfirmationSafety.lean` gives a bounded form of the confirming walk of [#2056](https://github.com/ethereum/EthLib/issues/2056) at every fork, Phase 0 included.
 It is conditional on the premises below, and #2056 stays open.
 It takes any one call of the consecutive run of calls above, not only the last; each call is at the start of its slot.
 The call's slot needs a checked successor slot, whose start time is representable.
@@ -5231,16 +5231,20 @@ That premise is itself a disjunction: the bound, or a collision of two honest st
 
 The three theorems differ in how they name the call, in their fork range and in two fixed values.
 `Execution.confirmedRoot_covers` takes the complete fold of the calls, the last event, its following slot start and that this start is at most the limit.
-`Execution.callInvariant_of_run` takes one call of the run (`CallAt`) and a bound on that call's time, with the three premises from Gloas.
+`Execution.callInvariant_of_run` takes one call of the run (`CallAt`) and a bound on that call's time.
 `Execution.confirmedWalk_end_on_honest_heads` takes one call, its successor slot and that slot's start time.
 It needs neither a time bound nor a following start at most the limit.
-It takes no premise from Gloas, since its fork is before Gloas.
+It takes the three premises from Gloas of `Execution.callInvariant_of_run` and passes them on.
 It writes the BLS checks and the anchor epoch `anchor.justifiedCheckpoint.epoch` in place of the variables that the other two constrain by equations.
 The invariant at earlier calls and the start facts of each call are derived, not assumed.
 The obligations of later calls are not read, so a caller may end the run at the call.
 
-Four premises of this endpoint lack a proof on some fork it covers.
+Besides the shared run premises listed above, six premises of this endpoint lack a proof on some fork it covers.
 No theorem derives `CallObligations`.
+From Gloas no theorem derives `room` or `supply`.
+From Gloas the registry has no limit in its type, so no premise or theorem bounds the anchor's registry, and `room` stays an assumption on the anchor.
+No rule caps the stake of a state, so `supply` stays an assumption on the run, as `CheckpointStakeCeiling` does; it also reads known equivocators that are not active, which that ceiling does not count.
+`weights` is a configuration fact, which `Config.headWeightsFit_mainnet` and `Config.headWeightsFit_minimal` prove.
 Before Altair the walk assumes `JustifiedPinned`.
 From Altair it assumes the pin, or `PinGuarded` and `PinPresetFacts`, and derives the pin from the second alternative.
 No theorem derives `PinGuarded`; it is an assumption on the run.
