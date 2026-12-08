@@ -57,7 +57,10 @@ structure LogInfo where
 
 /-- The object of a log as JSON, which a node never reports as removed. -/
 def logInfoJson (l : LogInfo) : Json :=
-  -- Every field, as the fixtures write them, though the schema requires only the transaction hash.
+  -- Every field, as the fixtures write them.
+  --
+  -- The schema requires the address, the data, the topics and the transaction hash:
+  -- https://github.com/ethereum/execution-apis/blob/ea956d3f4e433b6896d5d7b23fd0e6f96aef424c/src/schemas/receipt.yaml#L1-L8
   --
   -- Only the text of subscriptions explains removal, for reorgs.
   --

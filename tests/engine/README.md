@@ -35,8 +35,8 @@ A payload counts as valid when the fixture expects neither an exception nor an e
 python -I extract_forkchoice.py <directory blockchain_tests_engine> forkchoice.json
 ```
 
-`openrpc.json` holds the examples of the OpenRPC method files of the Engine API, in `ethereum/execution-apis` at commit `32fae20be73cdecc8881559682f533ec371e17d3`, under CC0-1.0.
-They are the files `src/engine/openrpc/methods/*.yaml` of its source archive, whose sha256 is `6caf9aee16888fdf702a600629247a85bd634805129b0b8582db811fe97d86de`.
+`openrpc.json` holds the examples of the OpenRPC method files of the Engine API, in `ethereum/execution-apis` at commit `ea956d3f4e433b6896d5d7b23fd0e6f96aef424c`, under CC0-1.0.
+They are the files `src/engine/openrpc/methods/*.yaml` of its source archive, whose sha256 is `1f1cad64455190f975f80da447881d13f2994cdddcc95bf411f5b0759adad721`.
 Each example keeps the name of its file, its method, its own name, the value of each parameter and the value of its result, without change.
 `extract_openrpc.py` wrote the file from that directory, and writes the same bytes again.
 It reads YAML, so it runs with PyYAML:
