@@ -2435,10 +2435,12 @@ Not yet released.
   From Gloas, `weighedOk` states that the weighing of the builder payment gives the state `weighed`, and before Gloas, `weighedBefore` states that `weighed` is `raised`.
   `AttestationAltairRun.result` is `weighed`.
   `AttestationAltairRun.result_writes` states that the result is `raised` with only the pending payments of the builders written.
+  `AttestationAltairRun.weigh_ok` states that the last step gives the result: the weighing from Gloas, a plain return before.
   `processAttestationAltair_steps` gives a run, and `processAttestationAltair_eq_result` takes a given run and states that the attestation succeeds and returns `run.result`.
   `processAttestationAltair_eq_ok_iff`, `processAttestationAltair_reads`, `processAttestationAltair_writes`, `processAttestationAltair_reads_of_lt_gloas` and `sameSizes_processAttestationAltair` keep their statements, and are now proved from the run.
-  37 proofs in 31 files outside `Consensus/Proofs/Transition/Operations.lean` took the first three apart by position, at 37 call sites.
-  They now cite `processAttestationAltair_steps` or `processAttestationAltair_eq_result`.
+  36 proofs in 31 files outside `Consensus/Proofs/Transition/Operations.lean` took `processAttestationAltair_eq_ok_iff`, `processAttestationAltair_reads` or `processAttestationAltair_writes` apart by position.
+  1 more proof built a successful attestation through `processAttestationAltair_eq_ok_iff`.
+  These 37 proofs now cite `processAttestationAltair_steps` or `processAttestationAltair_eq_result`.
   The experiments below ran on commit `bda72f9f`, where 32 of these proofs existed.
   In an experiment, a fork adds a Heze read between the attesters and their flags, as its own function.
   It reads the validator of each attester, so it can fail, and it writes nothing.
