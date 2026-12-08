@@ -1,6 +1,7 @@
 module
 
 public import EthLib.Consensus.Proofs.Builders
+public import EthLib.Consensus.Proofs.Transition.PaymentFactsRun
 public import EthLib.Consensus.Proofs.Transition.Totality.AggregationWindow
 public import EthLib.Consensus.Proofs.Transition.Totality.Bound
 public import EthLib.Consensus.Proofs.Transition.UpgradePq
@@ -57,6 +58,30 @@ def PaymentsInside (pre : BeaconState preset .hegota) : Prop :=
   ∀ payment ∈ (pre.builderPendingPayments (by decide)).elements,
     payment.withdrawal.amount ≠ 0 →
       payment.withdrawal.builderIndex.toNat < (pre.builders (by decide)).data.size
+
+/-- If each builder balance covers its debt, each pending payment with an amount names a builder.
+-/
+theorem BuilderDebtCovered.paymentsInside {pre : BeaconState preset .hegota}
+    (covered : BuilderDebtCovered pre (by decide)) : PaymentsInside pre := by
+  intro payment member valued
+  -- The payment's amount is part of what its builder owes.
+  have owed := amount_le_owedBy
+    (queue := (pre.builderPendingPayments (by decide)).elements.toList.map (·.withdrawal))
+    (List.mem_map.mpr ⟨payment, Vector.mem_toList_iff.mpr member, rfl⟩)
+  have le := covered.covered payment.withdrawal.builderIndex
+  rw [pendingBuilderTotal_eq] at le
+  have positive : 0 < payment.withdrawal.amount.toNat := by
+    rcases Nat.eq_zero_or_pos payment.withdrawal.amount.toNat with zero | pos
+    · exact absurd (UInt64.toNat_inj.mp (by simpa using zero)) valued
+    · exact pos
+  -- A builder outside the registry has no balance, so it owes nothing.
+  unfold builderBalance at le
+  cases found : (pre.builders (by decide)).data[payment.withdrawal.builderIndex.toNat]? with
+  | none =>
+    simp only [found] at le
+    unfold pendingPaymentsOwed at le
+    omega
+  | some _ => exact (Array.getElem?_eq_some_iff.mp found).1
 
 /-- The builder of a pending payment with an amount is read, when the payment names one. -/
 private theorem getBuilder_of_paymentsInside {pre : BeaconState preset .hegota}
@@ -141,6 +166,42 @@ def PqWindowDrawsEnd (config : Config) (pre : BeaconState preset .hegota) : Prop
         (upgradePqFields config pre validators payments withdrawals ptcWindow)
         (getCurrentEpoch pre + offset.toUInt64)
 
+/-- The validators of the upgrade to PQ keep each effective balance, so they keep a cap on them. -/
+theorem computeValidators_effective_le {pre : BeaconState preset .hegota}
+    {validators : Array Validator} (computed : computeValidators config pre = .ok validators)
+    {cap : Nat}
+    (capped : ∀ validator ∈ pre.validators.data, validator.effectiveBalance.toNat ≤ cap) :
+    ∀ validator ∈ validators, validator.effectiveBalance.toNat ≤ cap := by
+  obtain ⟨same, -, migrated⟩ := computeValidators_ok computed
+  intro validator member
+  obtain ⟨position, inside, rfl⟩ := Array.getElem_of_mem member
+  rw [(migrated position (same ▸ inside)).kept.2.1]
+  exact capped _ (Array.getElem_mem _)
+
+/-- The draws of the first window end on the new state under a cap on the old one.
+
+No effective balance of the Heze state is above the cap of the draw at PQ.
+
+The registry holds at most `2^40` validators. -/
+theorem PqWindowDrawsEnd.ends {pre : BeaconState preset .hegota}
+    (draws : PqWindowDrawsEnd config pre)
+    (capped : ∀ validator ∈ pre.validators.data,
+      validator.effectiveBalance.toNat ≤ drawCap preset .pq)
+    (few : pre.validators.data.size ≤ 2 ^ 40) :
+    ∀ validators payments withdrawals ptcWindow,
+      computeValidators config pre = .ok validators →
+      computeBuilderPendingPayments pre = .ok payments →
+      computeBuilderPendingWithdrawals pre = .ok withdrawals →
+      cutPtcWindow .pq (pre.ptcWindow (by decide)) = .ok ptcWindow →
+      ∀ offset ≤ preset.MIN_SEED_LOOKAHEAD.toNat,
+        AggregationDrawsEnd config
+          (upgradePqFields config pre validators payments withdrawals ptcWindow)
+          (getCurrentEpoch pre + offset.toUInt64) :=
+  fun validators _ _ _ validatorsOk paymentsOk withdrawalsOk cutOk offset within =>
+    draws validators _ _ _ validatorsOk paymentsOk withdrawalsOk cutOk offset within
+      (computeValidators_effective_le validatorsOk capped)
+      ((computeValidators_ok validatorsOk).1 ▸ few)
+
 /-- The conditions under which the upgrade of a Heze state to PQ succeeds.
 
 They are bounds on the state and conditions on the preset and the configuration.
@@ -220,5 +281,20 @@ theorem upgradeToPq_exists_ok {pre : BeaconState preset .hegota}
     (by simpa [upgradePqFields, size] using committeeRoom)
   exact ⟨_, upgradeToPq_ok_iff.mpr ⟨validators, payments, withdrawals, _, window, validatorsOk,
     paymentsOk, withdrawalsOk, cutOk, windowOk, rfl⟩⟩
+
+/-- At Heze, each pending payment with an amount names a builder; at other forks, nothing. -/
+def ForkedPaymentsInside : ForkedBeaconState preset → Prop
+  | ⟨.hegota, pre⟩ => PaymentsInside pre
+  | _ => True
+
+/-- The facts on the payments put the builder of each valued pending payment in the registry.
+
+A run from genesis has these facts (`Run.paymentFacts`). -/
+theorem ForkedPaymentFacts.paymentsInside {forked : ForkedBeaconState preset}
+    (holds : ForkedPaymentFacts forked) : ForkedPaymentsInside forked := by
+  obtain ⟨fork, pre⟩ := forked
+  cases fork
+  case hegota => exact (holds (show Fork.glamsterdam ≤ .hegota by decide)).covered.paymentsInside
+  all_goals trivial
 
 end EthLib.Consensus

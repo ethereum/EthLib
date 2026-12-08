@@ -103,8 +103,8 @@ noncomputable def EitherCall.voters {g a b : ForkedBeaconState preset}
 def EitherCall.state {g a b : ForkedBeaconState preset} {left : Run config checks g a}
     {right : Run config checks g b} (call : EitherCall left right) : ForkedBeaconState preset :=
   match call with
-  | .inl c => ⟨c.before.fork, c.cached⟩
-  | .inr c => ⟨c.before.fork, c.cached⟩
+  | .inl c => c.state
+  | .inr c => c.state
 
 /-- The blocks of the runs include two votes at index `i` whose data the slashing rule matches.
 

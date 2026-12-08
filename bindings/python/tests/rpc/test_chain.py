@@ -21,6 +21,7 @@ from .chain import (
     ReplayChain,
     block_hash,
     check_call_frame,
+    fixture_answers,
     read_fixture,
     replay_chain,
     with_detail,
@@ -229,15 +230,7 @@ SERVED: Final = sorted(
 @pytest.fixture(scope="module")
 def answers() -> dict[str, dict[str, Any]]:
     """The response of the view to each request of the served fixtures, by its text."""
-    requests = sorted(
-        {exchange.request for path in SERVED for exchange in read_fixture(path).exchanges}
-    )
-    responses = replay_chain().serve(requests)
-    answers = {}
-    for request, text in zip(requests, responses, strict=True):
-        assert text is not None, request
-        answers[request] = json.loads(text)
-    return answers
+    return fixture_answers(SERVED)
 
 
 def test_every_method_has_fixtures() -> None:
