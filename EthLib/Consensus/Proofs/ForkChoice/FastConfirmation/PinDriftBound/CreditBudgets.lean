@@ -728,7 +728,7 @@ private theorem propN_epoch_le (h : Setting config checks g split fin pulled anc
         Internal.sum_keyCredit_le_creditLimit S e (bounded e member).1
     simpa [sourceCredits] using this
   obtain ⟨reads, data⟩ := epoch_credits_data_of_altair inner h.altair same
-    (Nat.lt_trans uEarly (by decide)) highC replayed
+    (fun late => absurd late (Nat.not_le_of_lt (Nat.lt_trans uEarly (by decide)))) highC replayed
   rcases reads with ⟨total, perIncrement, totalOk, per⟩ | ⟨quiet, -⟩
   swap
   · rw [quiet] at scan

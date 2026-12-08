@@ -210,12 +210,15 @@ theorem segment_passDebit_le_guarded {m n : ForkedBeaconState preset}
     --
     -- So a segment that stays in its epoch pays nothing.
     have free :=
-      (epoch_sync_data mid altair same (Nat.lt_trans early (by decide)) high replayed).2.1
+      (epoch_sync_data mid altair same
+        (fun late => absurd late (Nat.not_le_of_lt (Nat.lt_trans early (by decide)))) high
+        replayed).2.1
     rw [penaltyDebit_sum_zero_of_free free]
     exact Nat.zero_le _
   -- The slot that ends the epoch runs the rewards pass, read at its last state.
   rw [ite_eq_left (uEpoch ▸ crossing)]
-  have free := (epoch_sync_data inner altair uEpoch (Nat.lt_trans uEarly (by decide)) high
+  have free := (epoch_sync_data inner altair uEpoch
+    (fun late => absurd late (Nat.not_le_of_lt (Nat.lt_trans uEarly (by decide)))) high
     duringOk).2.1
   rcases kind with rfl | ⟨just, pass, rewarded, later, justified, scored, rewardedOk, rfl,
     laterSources, -⟩

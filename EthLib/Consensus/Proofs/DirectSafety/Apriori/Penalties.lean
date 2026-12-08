@@ -303,7 +303,8 @@ private theorem segment_penalties_core {g x m n : ForkedBeaconState preset}
       rw [inner.fork_eq_of_same_epoch same]
       exact Nat.lt_of_le_of_lt (fork_le_of_chainSteps mid.chainSteps) beforePq
     obtain ⟨effective, free, reads, syncCredits⟩ :=
-      epoch_sync_data inner mAltair same zPq high duringOk
+      epoch_sync_data inner mAltair same (fun late => absurd late (Nat.not_le_of_lt zPq)) high
+        duringOk
     refine ⟨effective, free, ?_, fun total _ totalOk _ => syncCredits total totalOk⟩
     rcases reads with ⟨total, perIncrement, totalOk, per⟩ | quiet
     · exact sync_penalty_envelopeWith (syncCredits total totalOk) (totalBound total totalOk)
@@ -3210,8 +3211,9 @@ private theorem pre_total_transport (shared : Run config checks g x)
   have altair := Nat.le_trans (pre_altair shared tail high supported early)
     (fork_le_of_chainSteps pre.chainSteps)
   obtain ⟨events, replayed⟩ := inner.balanceEvents_ok supported.2.2.2.2.1 high
-  exact epoch_total_transport inner altair same (Nat.lt_trans supported.2.2.2.2.1 (by decide)) high
-    replayed computed
+  exact epoch_total_transport inner altair same
+    (fun late => absurd late (Nat.not_le_of_lt (Nat.lt_trans supported.2.2.2.2.1 (by decide))))
+    high replayed computed
 
 end
 section

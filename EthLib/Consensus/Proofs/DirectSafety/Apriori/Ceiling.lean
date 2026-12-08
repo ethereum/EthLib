@@ -346,7 +346,8 @@ private theorem epoch_issuance_actual {r s w : ForkedBeaconState preset}
       (getCurrentEpoch w.state).toNat = (getCurrentEpoch s.state).toNat + 1 := by
   have sElectra : .pectra ≤ s.fork := Nat.le_trans electra (fork_le_of_chainSteps inner.chainSteps)
   have altair : .altair ≤ s.fork := Nat.le_trans (by decide) sElectra
-  obtain ⟨reads, creditBound⟩ := epoch_credits_data inner electra same beforePq high insideOk
+  obtain ⟨reads, creditBound⟩ := epoch_credits_data inner electra same
+    (fun late => absurd late (Nat.not_le_of_lt beforePq)) high insideOk
   -- The slot from `s` runs the epoch transition, whose replay holds the rewards pass.
   obtain ⟨advanced, advanceOk, upgrades⟩ := bind_ok_iff.mp boundary
   obtain ⟨run, advancedEq⟩ := advanceSlot_steps advanceOk
@@ -445,7 +446,8 @@ theorem epoch_prefix_issuance_le {r s : ForkedBeaconState preset}
     (replayed : inner.balanceEvents high = .ok events) :
     sourceCredits .rewards events + sourceCredits .sync events ≤
       2 * preset.epochIssuanceBeforeAltair ceiling := by
-  obtain ⟨reads, credits⟩ := epoch_credits_data inner electra same beforePq high replayed
+  obtain ⟨reads, credits⟩ := epoch_credits_data inner electra same
+    (fun late => absurd late (Nat.not_le_of_lt beforePq)) high replayed
   rcases reads with ⟨total, perIncrement, totalOk, per⟩ | ⟨quietRewards, quietSync, _⟩
   swap
   · rw [quietRewards, quietSync]
