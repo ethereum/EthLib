@@ -107,8 +107,7 @@ private def KeyFree (list : Array ValidatorPQRegistration) (item : ValidatorPQRe
   ¬(list.any fun registration => registration.validatorIndex != item.validatorIndex &&
     pqKey registration.pqData == pqKey item.pqData) = true
 
-/-- If no other validator has the key of a registration, a registration of another validator has
-another key.
+/-- If no other validator has the key of a registration, registrations of others have other keys.
 
 Two positions of the list can hold one owner, so the index, not the position, is compared. -/
 private theorem pqKey_ne_of_keyFree {list : Array ValidatorPQRegistration}
@@ -141,8 +140,8 @@ private theorem keys_nodup_set_found {list : Array ValidatorPQRegistration}
       exact List.set_getElem_self inside
     rw [unchanged]
     exact keys
-  -- Otherwise no registration has the new key: no other validator has it, and the old data of the
-  -- validator had another key.
+  -- Otherwise no registration has the new key.
+  -- No other validator has it, and the old data of the validator had another key.
   refine nodup_map_set (keys := fun r : ValidatorPQRegistration => pqKey r.pqData) keys
     fun hit => ?_
   obtain ⟨j, inside, -, same⟩ := Array.any_iff_exists.mp hit
@@ -176,8 +175,7 @@ private theorem keys_nodup_push_missing {list : Array ValidatorPQRegistration}
 
 So if no two registrations share a key or a validator, no two validators come to hold one PQ key.
 
-A validator may send its own key again, so two registrations of one validator could end with one
-key. -/
+A validator may send its own key again, so two registrations of one validator could share it. -/
 theorem processValidatorPqRegistrationRequest_keys_nodup {heze : .hegota ≤ fork ∧ fork < .pq}
     {request : ValidatorPQRegistrationRequest}
     (computed : processValidatorPqRegistrationRequest state heze request = .ok after)
