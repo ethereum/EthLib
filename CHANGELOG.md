@@ -2724,6 +2724,12 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean and Python, from PQ the payload timeliness committee has 32 members on mainnet, as consensus-specs `pq` [b530f0731](https://github.com/ethereum/consensus-specs/commit/b530f0731a) sets ([#5755](https://github.com/ethereum/EthLib/issues/5755)).
+  `Preset.mainnet.PTC_SIZE_PQ` is `2^5` in place of `2^7`; the minimal preset keeps 8.
+  From PQ each committee of a slot has 32 members on mainnet, and the window holds 96 such committees.
+  Each vote vector of the fork-choice store has 32 positions.
+  The upgrade to PQ keeps the first 32 members of each committee of the window.
+
 - In Lean on the PQ branch, the part `exitedClear` of `BuilderDebtCovered` and of `BuilderDebtSettled` reads `ExitedClear` (`Consensus/Proofs/Transition/BuilderDebt.lean`) ([#5627](https://github.com/ethereum/EthLib/issues/5627)).
   Before PQ a builder that has started to exit still owes nothing, with no reserve; `BuilderDebtCovered.exitedClear_iff_of_lt_pq` and `BuilderDebtSettled.exitedClear_iff_of_lt_pq` state that the new part is the old one there.
   From PQ it owes no pending payment, but it may still owe queued withdrawals and the reserve of the late path, which the upgrade to PQ leaves to a builder that did not register.
@@ -3679,7 +3685,7 @@ Not yet released.
   Before PQ the field is vacuous; from PQ an honest run also reveals from the seed of each proposer, which the run lemmas of `LivenessVotes.lean` and `PlausibleLivenessSteps.lean` now assume at every fork.
   The new `processRandao_ok_of_honestReveal` shows that the RANDAO step of an honest proposer passes at every fork: before PQ by its BLS signature of the epoch, under checks that verify BLS signatures, from PQ by its VRF reveal under a VRF root that commits to the seed, for a slot below `2^31`.
 
-- In Lean, from PQ the payload timeliness committee of a slot has `PTC_SIZE_PQ` members (a new preset field: 128 on mainnet, 8 on minimal) in place of `PTC_SIZE`.
+- In Lean, from PQ the payload timeliness committee of a slot has `PTC_SIZE_PQ` members (a new preset field: 32 on mainnet, 8 on minimal) in place of `PTC_SIZE`.
   `ptcSize preset fork` gives the size at a fork (`ptcSize_of_lt_pq`, `ptcSize_of_pq`), and `PayloadTimelinessCommittee`, `PayloadTimelinessCommitteeWindow` and `PtcResponse` take the fork; `computePtc` draws `ptcSize` members.
   The vote vectors of the fork-choice store have one entry for each position of the committee at the fork of the store, and a side wins a vote when it has more than half of those entries.
   `ptcMajority` takes the votes alone, and `ptcThreshold` is removed.
