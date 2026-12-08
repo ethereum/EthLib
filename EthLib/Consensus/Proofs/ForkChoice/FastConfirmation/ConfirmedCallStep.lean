@@ -903,8 +903,8 @@ private theorem Execution.callInvariant_step [DecidablePred (· ∈ J)] {Δ : �
       confirmedAll obligations with holds | bad
   swap
   · exact .inr bad
-  have onChainAll := sourceOnParentChain_of_walk ctx.anchored ctx.sound ctx.anchorSlot
-    ctx.anchorBoundary ctx.start ctx.slots ctx.positive ctx.long ctx.window ctx.roots ctx.absent
+  have onChainAll := sourceOnParentChain_of_walk ctx.toAnchorCtx ctx.sound
+    ctx.slots ctx.positive ctx.long ctx.window ctx.roots ctx.absent
     ctx.caller ctx.anchorEpochBefore ctx.atSlots calls nBound headOk slotOk selects checked walked
   -- Each walked member is covered from the call to the horizon, from the coverage of its parent.
   rcases walkMembers_cover ctx good forkWindow calls nBound headOk slotOk selects checked sourceOk

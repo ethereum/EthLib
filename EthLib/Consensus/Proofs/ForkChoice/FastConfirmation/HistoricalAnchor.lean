@@ -30,22 +30,19 @@ The alternatives are a block collision of honest stores and historical direct-sa
 From Gloas, honest registries must stay within the limit through `time`. -/
 public theorem Execution.isAncestor_getHead_of_historical_anchor_with [DecidablePred (· ∈ J)]
     {Δ : ℕ}
-    (sync : e.Synchronous Δ) (slots : 0 < config.SLOT_DURATION_MS)
     (positive : 0 < preset.SLOTS_PER_EPOCH.toNat)
     (minLookahead : 1 ≤ preset.MIN_SEED_LOOKAHEAD.toNat)
     (maxLookahead : 1 ≤ preset.MAX_SEED_LOOKAHEAD.toNat)
     (ring : preset.MIN_SEED_LOOKAHEAD.toNat + 3 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
-    {time : ℕ} (admitted : BlocksAdmitted e 0 Δ time)
+    {time : ℕ}
     (half : 2 * config.CONFIRMATION_BYZANTINE_THRESHOLD.toNat ≤ 100)
-    (votes : ValidatedDutyVotes (e := e) time) (fits : DelayFits fork config genesisTimeMs Δ)
-    (prompt : Prompt e time) (windows : AssignmentWindowAgreement (e := e) time)
+    (votes : ValidatedDutyVotes (e := e) time)
+    (dutyCtx : DutyCtx (e := e) Δ time) (windows : AssignmentWindowAgreement (e := e) time)
     {n : ℕ} {block : BeaconBlock preset fork}
     (membership : VotersInHeadWindow (e := e) block.parentRoot (e.world n).time time)
     {anchor : Store preset fork}
-    (anchored : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
-    (sound : Invariant anchorState) (anchorSlot : anchorBlock.slot = anchorState.slot)
-    (anchorBoundary : isStartSlotAtEpoch preset anchorBlock.slot = .ok true)
-    (start : ∀ w ∈ J, e.start w = anchor) {u : ValidatorIndex} (caller : u ∈ J)
+    (anchorCtx : AnchorCtx (e := e) anchor)
+    (sound : Invariant anchorState) {u : ValidatorIndex} (caller : u ∈ J)
     (callerUpToDate : UpToDate config checks sources (e.world n).time ((e.world n).view u)
       ((e.world n).state u))
     {head root : Root} {source : BeaconState preset fork}
@@ -140,10 +137,11 @@ public theorem Execution.isAncestor_getHead_of_historical_anchor_with [Decidable
     (registries : .glamsterdam ≤ fork → HonestRegistriesWithinLimit (e := e) time) :
     (((e.world k).state w).isAncestor receiverHead ⟨root, .pending⟩ = .ok true ∨
       HonestCollision (e := e) time) ∨ HistoricalDirectSafetyEvidence (e := e) pre time := by
+  have ⟨sync, slots, admitted, fits, prompt⟩ := dutyCtx
+  have ⟨anchored, anchorSlot, anchorBoundary, start⟩ := anchorCtx
   have sourceResult := e.source_surplus_or_historical_evidence_with positive
-    minLookahead maxLookahead ring half votes ⟨sync, slots, admitted, fits, prompt⟩ windows
-    ⟨anchored, anchorSlot, anchorBoundary, start⟩ sound caller callerUpToDate headNode slotOk
-    beginOk timeEq blockOk
+    minLookahead maxLookahead ring half votes dutyCtx windows anchorCtx sound caller
+    callerUpToDate headNode slotOk beginOk timeEq blockOk
     parentOk sourceOk boostOk firstOk lastOk beforeOk maximumOk parentParticipantsOk registry
     aligned increment supportOk discountOk adversaryOk margin callerTime sourceReads reserve
     bounded roots unslashed ceiling parameters genesis pre heldEarly enough terminal
@@ -169,23 +167,20 @@ public theorem Execution.isAncestor_getHead_of_historical_anchor_with [Decidable
 
 The proof needs only a ceiling below `2^64` Gwei, so that the checked total cannot overflow. -/
 public theorem Execution.isAncestor_getHead_of_historical_anchor [DecidablePred (· ∈ J)] {Δ : ℕ}
-    (sync : e.Synchronous Δ) (slots : 0 < config.SLOT_DURATION_MS)
     (positive : 0 < preset.SLOTS_PER_EPOCH.toNat)
     (minLookahead : 1 ≤ preset.MIN_SEED_LOOKAHEAD.toNat)
     (maxLookahead : 1 ≤ preset.MAX_SEED_LOOKAHEAD.toNat)
     (ring : preset.MIN_SEED_LOOKAHEAD.toNat + 3 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
-    (preGloas : fork < .glamsterdam) {time : ℕ} (admitted : BlocksAdmitted e 0 Δ time)
+    (preGloas : fork < .glamsterdam) {time : ℕ}
     (half : 2 * config.CONFIRMATION_BYZANTINE_THRESHOLD.toNat ≤ 100)
-    (votes : ValidatedDutyVotes (e := e) time) (fits : DelayFits fork config genesisTimeMs Δ)
-    (prompt : Prompt e time) (windows : AssignmentWindowAgreement (e := e) time)
+    (votes : ValidatedDutyVotes (e := e) time)
+    (dutyCtx : DutyCtx (e := e) Δ time) (windows : AssignmentWindowAgreement (e := e) time)
     {n : ℕ} {block : BeaconBlock preset fork}
     -- The voters below the parent lie in the head's window by the window-membership premise.
     (membership : VotersInHeadWindow (e := e) block.parentRoot (e.world n).time time)
     {anchor : Store preset fork}
-    (anchored : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
-    (sound : Invariant anchorState) (anchorSlot : anchorBlock.slot = anchorState.slot)
-    (anchorBoundary : isStartSlotAtEpoch preset anchorBlock.slot = .ok true)
-    (start : ∀ w ∈ J, e.start w = anchor) {u : ValidatorIndex} (caller : u ∈ J)
+    (anchorCtx : AnchorCtx (e := e) anchor)
+    (sound : Invariant anchorState) {u : ValidatorIndex} (caller : u ∈ J)
     (callerUpToDate : UpToDate config checks sources (e.world n).time ((e.world n).view u)
       ((e.world n).state u))
     {head root : Root} {source : BeaconState preset fork}
@@ -288,9 +283,9 @@ public theorem Execution.isAncestor_getHead_of_historical_anchor [DecidablePred 
       ∃ a ∈ J, ∃ b ∈ J, ∃ i j, (e.world i).time ≤ time ∧ (e.world j).time ≤ time ∧
         ∃ r evidence, Store.findBlockCollision ((e.world i).state a) ((e.world j).state b) [r] =
           some evidence) ∨ HistoricalDirectSafetyEvidence (e := e) pre time := by
-  exact e.isAncestor_getHead_of_historical_anchor_with sync slots positive minLookahead
-    maxLookahead ring admitted half votes fits prompt windows membership anchored sound
-    anchorSlot anchorBoundary start caller callerUpToDate headNode slotOk beginOk timeEq blockOk
+  exact e.isAncestor_getHead_of_historical_anchor_with positive minLookahead
+    maxLookahead ring half votes dutyCtx windows membership anchorCtx
+    sound caller callerUpToDate headNode slotOk beginOk timeEq blockOk
     parentOk sourceOk boostOk firstOk lastOk beforeOk maximumOk parentParticipantsOk registry
     aligned increment supportOk discountOk adversaryOk margin callerTime sourceReads drift reads
     reserve bounded roots unslashed ceiling parameters genesis pre heldEarly enough terminal

@@ -1219,10 +1219,8 @@ The source is the call's observed checkpoint, and the walk is the accepted one.
 
 The proof carries recency facts of the stored root from call to call. -/
 theorem sourceOnParentChain_of_walk {anchor : Store preset fork}
-    (anchored : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
-    (sound : Invariant anchorState) (anchorSlot : anchorBlock.slot = anchorState.slot)
-    (anchorBoundary : isStartSlotAtEpoch preset anchorBlock.slot = .ok true)
-    (start : ∀ w ∈ J, e.start w = anchor)
+    (anchorCtx : AnchorCtx (e := e) anchor)
+    (sound : Invariant anchorState)
     (slots : 0 < config.SLOT_DURATION_MS) (positive : 0 < preset.SLOTS_PER_EPOCH.toNat)
     (long : 1 < preset.SLOTS_PER_EPOCH)
     (window : 2 * preset.SLOTS_PER_EPOCH.toNat ≤ preset.SLOTS_PER_HISTORICAL_ROOT.toNat)
@@ -1252,9 +1250,10 @@ theorem sourceOnParentChain_of_walk {anchor : Store preset fork}
       ((e.world n).state u).block block.parentRoot = .ok parent →
       SourceOnParentChain ((e.world n).state u) after.currentEpochObservedJustifiedCheckpoint
         block.parentRoot parent := by
+  have ⟨anchored, anchorSlot, anchorBoundary, start⟩ := anchorCtx
   have ctx : CallsCtx (e := e) anchor u events firstSlot limit :=
-    ⟨⟨anchored, anchorSlot, anchorBoundary, start⟩, sound, slots, positive, long, window,
-      roots, absent, caller, anchorEpochBefore, atSlots⟩
+    ⟨anchorCtx, sound, slots, positive, long, window, roots, absent, caller, anchorEpochBefore,
+      atSlots⟩
   obtain ⟨below, -, startRec⟩ := start_recent ctx calls nBound
     (fun j _ m fcr' c b => facts ctx j m fcr' fcr c b)
   obtain ⟨slotN, slotNOk, slotNNat, -⟩ := call_slot ctx calls.1
@@ -1644,8 +1643,8 @@ theorem walk_holds [DecidablePred (· ∈ J)] {Δ : ℕ} {anchor : Store preset 
   have reached := forwardWith.reachable
   have anchorLe : anchorBlock.slot ≤ anchorState.slot := UInt64.le_of_eq ctx.anchorSlot
   -- The balance source is on the chain of each walked member's parent.
-  have onChainAll := sourceOnParentChain_of_walk ctx.anchored ctx.sound ctx.anchorSlot
-    ctx.anchorBoundary ctx.start ctx.slots ctx.positive ctx.long ctx.window ctx.roots ctx.absent
+  have onChainAll := sourceOnParentChain_of_walk ctx.toAnchorCtx ctx.sound
+    ctx.slots ctx.positive ctx.long ctx.window ctx.roots ctx.absent
     ctx.caller ctx.anchorEpochBefore ctx.atSlots calls nBound headOk slotOk selects checked walked
   -- The root is above the start, and the call is at most one epoch after the start.
   obtain ⟨rootBlock, startBlock, rootBlockOk, startBlockOk, aboveStart⟩ :=

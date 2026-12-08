@@ -483,8 +483,8 @@ public theorem Execution.rootViableAt_of_checked_or_evidence [DecidablePred (· 
   have ⟨sync, slots, admitted, fits, prompt⟩ := dutyCtx
   have ⟨anchored, anchorSlot, anchorBoundary, start⟩ := anchorCtx
   have sound := (DirectSafety.run_justified_separated pre genesis).1
-  rcases e.callRolloverRead_or_evidence sync slots admitted fits prompt votes anchored start
-      anchorSlot anchorBoundary (anchorEpochOk ▸ signedAll) roots absent bounded parameters genesis
+  rcases e.callRolloverRead_or_evidence dutyCtx votes anchorCtx
+      (anchorEpochOk ▸ signedAll) roots absent bounded parameters genesis
       pre heldEarly enough terminal ceiling scoreFits fit.seeds caller n head.root room weights
       supply (fun _ => fit) with rollover | collision | historical
   · rcases e.rootViableAt_of_checked pre dutyCtx votes windows fit ring
@@ -757,14 +757,14 @@ public theorem Execution.honestHeadsCover_of_viableAt [DecidablePred (· ∈ J)]
             referenceUpToDate currentOk referenceSlotOk receiverLastOk finishOk
         have finality := receiverFinality_of_viable anchored start anchorSlot absent
           family receiver highK known tree route
-        have step := e.isAncestor_getHead_of_historical_anchor_with sync slots positive minLookahead
+        have step := e.isAncestor_getHead_of_historical_anchor_with positive minLookahead
           maxLookahead ring (time := T)
-          (fun v hv w hw i j hj => admitted v hv w hw i j (by omega))
-          half (fun v hv s c d a dt b dl => votes v hv s c d a dt b (by omega)) fits
-          (prompt.of_le high)
+          half (fun v hv s c d a dt b dl => votes v hv s c d a dt b (by omega))
+          ⟨sync, slots, fun v hv w hw i j hj => admitted v hv w hw i j (by omega), fits,
+            prompt.of_le high⟩
           (fun w hw j hj => windows w hw j (by omega))
           (fun w hw j lo hj => membership w hw j lo (by omega))
-          anchored sound anchorSlot anchorBoundary start caller callerUpToDate headNode slotOk
+          anchorCtx sound caller callerUpToDate headNode slotOk
           beginOk timeEq blockOk parentOk sourceOk boostOk firstOk lastOk beforeOk maximumOk
           parentParticipantsOk registry aligned increment supportOk discountOk adversaryOk margin
           low
@@ -1392,8 +1392,8 @@ private theorem viableAt_or_alternative_of_checked_call [DecidablePred (· ∈ J
   -- Every honest store has a head, unless stores collide or historical evidence holds.
   have signed : JustifiedHonestlySigned (e := e) anchor.justifiedCheckpoint.epoch 0 time :=
     anchorEpochOk ▸ signedAll
-  rcases e.honestHeadsExist_or_evidence_of_gated sync slots admitted fits prompt votes
-      anchored start anchorSlot anchorBoundary signed roots absent bounded parameters genesis pre
+  rcases e.honestHeadsExist_or_evidence_of_gated dutyCtx votes
+      anchorCtx signed roots absent bounded parameters genesis pre
       heldEarly enough terminal ceiling scoreFits fit.seeds room weights supply (fun _ => fit)
       (e.world n).time with
     exist | collision | evidence
