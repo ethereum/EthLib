@@ -65,7 +65,9 @@ theorem mem_lastSlotsMembers {delay : Nat} {fork : Fork} {state : BeaconState pr
 
 Each share is the active count over the slots of an epoch, plus one.
 
-The state is at the last slot of its epoch, and the committees of each slot of the epoch have values.
+The state is at the last slot of its epoch.
+
+The committees of each slot of the epoch have values.
 -/
 theorem card_lastSlotsMembers_le {delay : Nat} {fork : Fork} {state : BeaconState preset fork}
     (last : (state.slot.toNat + 1) % preset.SLOTS_PER_EPOCH.toNat = 0)
@@ -155,8 +157,9 @@ theorem card_lastSlotsMembers_le {delay : Nat} {fork : Fork} {state : BeaconStat
   calc (lastSlotsMembers config delay state).card
       ≤ ((Finset.range delay).biUnion membersOf).card := Finset.card_le_card inside
     _ ≤ ∑ k ∈ Finset.range delay, (membersOf k).card := Finset.card_biUnion_le
-    _ ≤ (Finset.range delay).card • ((getActiveValidatorIndices state (getCurrentEpoch state)).length /
-          preset.SLOTS_PER_EPOCH.toNat + 1) := Finset.sum_le_card_nsmul _ _ _ each
+    _ ≤ (Finset.range delay).card •
+          ((getActiveValidatorIndices state (getCurrentEpoch state)).length /
+            preset.SLOTS_PER_EPOCH.toNat + 1) := Finset.sum_le_card_nsmul _ _ _ each
     _ = _ := by rw [Finset.card_range, smul_eq_mul]
 
 /-! ## Two thirds without the last slots -/
@@ -171,8 +174,9 @@ The committees of each slot of that epoch have values at `w`.
 
 The quorum premise is the drift step.
 
-For each part of the honest set, three times its stake at `x` covers twice the active stake and an
-extra term.
+Take a part of the honest set, whose stake at `x` covers twice the active stake and an extra term.
+
+That is, three times its stake does.
 
 Then at `w` three times its stake covers twice the active stake.
 
@@ -197,8 +201,9 @@ theorem quorum_without_lastSlots {x w : ForkedBeaconState preset}
           (getActiveValidatorIndices w.state (getCurrentEpoch w.state)).toFinset ≤
         3 * stake (fun i => balanceAt w.state i.toNat) part)
     (margin : ∀ excluded ⊆ (getActiveValidatorIndices x.state (getCurrentEpoch w.state)).toFinset,
-      excluded.card ≤ delay * ((getActiveValidatorIndices x.state (getCurrentEpoch w.state)).length /
-        preset.SLOTS_PER_EPOCH.toNat + 1) →
+      excluded.card ≤ delay *
+        ((getActiveValidatorIndices x.state (getCurrentEpoch w.state)).length /
+          preset.SLOTS_PER_EPOCH.toNat + 1) →
       2 * stake (fun i => balanceAt x.state i.toNat)
           (getActiveValidatorIndices x.state (getCurrentEpoch x.state)).toFinset + extra ≤
         3 * stake (fun i => balanceAt x.state i.toNat) (honest \ excluded)) :

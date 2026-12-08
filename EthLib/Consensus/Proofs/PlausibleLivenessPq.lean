@@ -9,8 +9,6 @@ import EthLib.Consensus.Proofs.Transition.ActiveKept
 import EthLib.Consensus.Proofs.Transition.Chain
 import EthLib.Consensus.Proofs.Transition.ChainRoots
 import EthLib.Consensus.Proofs.Transition.FfgSlotSteps
-import EthLib.Consensus.Proofs.Transition.Totality.Rewards
-import EthLib.Consensus.Proofs.Transition.ValidatorCaps
 
 /-!
 # Proofs: plausible liveness of the beacon chain from PQ, with the votes of the current epoch
@@ -19,8 +17,9 @@ From PQ a block carries a vote at least `MIN_ATTESTATION_INCLUSION_DELAY_PQ` slo
 
 Here the blocks carry votes of the current epoch only, so each epoch misses its last slots.
 
-Honest validators with two thirds of the stake, the margin, and room for the missed slots can then
-extend the chain from a state at PQ, and finalize the next epoch.
+Honest validators with two thirds of the stake, the margin, and room for the missed slots suffice.
+
+They can then extend the chain from a state at PQ, and finalize the next epoch.
 
 This is Theorem 2 of Casper FFG on the beacon chain.
 
@@ -45,8 +44,9 @@ That epoch is at most two after that of `x`, and the first state has no upgrade 
 
 Its slot is after its latest block header.
 
-The run gathers the votes of all slots of the epoch but the last
-`MIN_ATTESTATION_INCLUSION_DELAY_PQ`. -/
+The run gathers the votes of all slots of the epoch but the last few.
+
+Those are the last `MIN_ATTESTATION_INCLUSION_DELAY_PQ` slots. -/
 private theorem exists_epochStagePq
     [∀ fork, LawfulSszProjection (BeaconState preset fork)]
     [∀ fork, LawfulSszType (BeaconBlockBody preset fork)]
@@ -92,9 +92,9 @@ private theorem exists_epochStagePq
       z.state.currentJustifiedCheckpoint = s.state.currentJustifiedCheckpoint ∧
       z.state.justificationBits = s.state.justificationBits ∧
       VotesGatheredWith config honest preset.MIN_ATTESTATION_INCLUSION_DELAY_PQ.toNat z.state := by
-  refine exists_epochContinuationPq (gap := gap) valid apart periodFits roots gloasRoots increment scaled
-    incrementLe committeesPositive (Nat.le_trans pq (fork_le_of_chainSteps pre.chainSteps)) first
-    fresh notDue ?_ ?_
+  refine exists_epochContinuationPq (gap := gap) valid apart periodFits roots gloasRoots increment
+    scaled incrementLe committeesPositive (Nat.le_trans pq (fork_le_of_chainSteps pre.chainSteps))
+    first fresh notDue ?_ ?_
   · intro slot epoch fits
     have epochNat := congrArg UInt64.toNat epoch
     obtain ⟨proposal, member, after, delayed, sameEpoch, within⟩ :=
@@ -140,8 +140,9 @@ theorem exists_counted_quorumPq (valid : config.CommitteeCountsValid preset)
       2 * stake (fun i => balanceAt z.state i.toNat)
           (getActiveValidatorIndices z.state (getCurrentEpoch z.state)).toFinset ≤
         3 * stake (fun i => balanceAt z.state i.toNat) part)
-    -- In `e + 1` and `e + 2`, take any set of at most the missed slots' share of the active
-    -- validators, plus one each.
+    -- In `e + 1` and `e + 2`, take any small set of active validators.
+    --
+    -- It holds at most the missed slots' share of them, plus one each.
     --
     -- Without it, three times the honest stake at `x` covers twice the active stake and the term.
     (margin : ∀ epoch : Epoch, (getCurrentEpoch x.state).toNat < epoch.toNat →
@@ -193,8 +194,9 @@ theorem exists_counted_quorumPq (valid : config.CommitteeCountsValid preset)
 
 The blocks carry votes of the current epoch only, so each epoch misses its last slots.
 
-The quorum premise carries two thirds and an extra term at `x` to two thirds at each end of an
-epoch of the continuation, for each part of the honest set.
+The quorum premise holds for each part of the honest set, at each state of the continuation.
+
+There it turns two thirds and an extra term at `x` into two thirds.
 
 The committee counts of the configuration must be valid. -/
 theorem plausible_liveness_beacon_pq_of_quorum
@@ -227,8 +229,9 @@ theorem plausible_liveness_beacon_pq_of_quorum
     (unslashed : ∀ i ∈ honest,
       (x.state.validators.data[i.toNat]?).map (·.slashed) = some false)
     {extra : Nat}
-    -- In `e + 1` and `e + 2`, take any set of at most the missed slots' share of the active
-    -- validators, plus one each.
+    -- In `e + 1` and `e + 2`, take any small set of active validators.
+    --
+    -- It holds at most the missed slots' share of them, plus one each.
     --
     -- Without it, three times the honest stake at `x` covers twice the active stake and the term.
     (margin : ∀ epoch : Epoch, (getCurrentEpoch x.state).toNat < epoch.toNat →
@@ -248,8 +251,9 @@ theorem plausible_liveness_beacon_pq_of_quorum
       data.source.epoch ≤ x.state.currentJustifiedCheckpoint.epoch ∧
         data.target.epoch ≤ getCurrentEpoch x.state)
     {proposals : Set Slot} {gap : Nat}
-    -- Every slot of `e + 1` and `e + 2` but the last `MIN_ATTESTATION_INCLUSION_DELAY_PQ` of each
-    -- has a proposal at least that delay after it, in its epoch and within the gap.
+    -- Take a slot of `e + 1` or `e + 2`, but not one of its last few.
+    --
+    -- It has a proposal at least the delay after it, in its epoch and within the gap.
     (covered : ∀ slot : Slot,
       (getCurrentEpoch x.state).toNat < (computeEpochAtSlot preset slot).toNat →
       (computeEpochAtSlot preset slot).toNat ≤ (getCurrentEpoch x.state).toNat + 2 →
@@ -428,27 +432,13 @@ theorem plausible_liveness_beacon_pq_of_quorum
 
 /-! ## Plausible liveness from PQ -/
 
-/-- After a run from a genesis state, each stake is at most the largest effective balance. -/
-theorem balanceAt_le_largestEffectiveBalance {g x : ForkedBeaconState preset}
-    (shared : Run config checks g x) (genesis : Genesis (config := config) (checks := checks) g)
-    (caps : CapOrder preset) (index : Nat) :
-    balanceAt x.state index ≤ preset.largestEffectiveBalance := by
-  unfold balanceAt
-  cases found : x.state.validators.data[index]? with
-  | none => simp
-  | some validator =>
-    simp only [Option.map_some, Option.getD_some]
-    exact (UInt64.le_iff_toNat_le.mp (shared.effectiveBalance_capped genesis caps validator
-      (Array.mem_of_getElem? found))).trans
-        (withdrawalMaxEffectiveBalance_le_largestEffectiveBalance preset x.fork validator)
-
 /-- Plausible liveness of the beacon chain from PQ, with the votes of the current epoch.
 
-The blocks carry votes of the current epoch only, so each epoch misses its last
-`MIN_ATTESTATION_INCLUSION_DELAY_PQ` slots.
+The blocks carry votes of the current epoch only, so each epoch misses its last slots.
 
-The honest stake must cover two thirds, the margin, and the committees of those slots at the
-largest effective balance; with equal balances that is the honest share threshold.
+Those are the last `MIN_ATTESTATION_INCLUSION_DELAY_PQ` slots.
+
+The honest stake without the committees of those slots must cover two thirds and the margin.
 
 The drift of each branch of the continuation is a premise: no theorem bounds it at PQ yet.
 
@@ -480,8 +470,8 @@ theorem plausible_liveness_beacon_pq
     --
     -- Such a pair would be a collision of Keccak-256.
     (keys : ¬ LegacyKeyCollision shared.legacyKeys)
-    -- The guard of the a priori drift, with the Gloas flag, holds at `x` through `e + 2`.
-    (gloas : Bool) (guard : aprioriGuardAtWith config gloas x ((getCurrentEpoch x.state).toNat + 1))
+    -- The guard of the a priori drift, with the churns of Gloas, holds at `x` through `e + 2`.
+    (guard : aprioriGuardAtWith config true x ((getCurrentEpoch x.state).toNat + 1))
     {honest : Finset ValidatorIndex} {payloadVote : Slot → UInt64}
     {key : ValidatorIndex → Signatures.SecretKey} {vrfSeed : ValidatorIndex → Bytes32}
     -- The honest validators are active at `x` in `e`, `e + 1` and `e + 2`, and not slashed.
@@ -491,18 +481,20 @@ theorem plausible_liveness_beacon_pq
         i ∈ getActiveValidatorIndices x.state epoch)
     (unslashed : ∀ i ∈ honest,
       (x.state.validators.data[i.toNat]?).map (·.slashed) = some false)
-    -- The honest share: for `e + 1` and `e + 2`, three times the honest stake at `x` covers twice
-    -- the active stake, the margin, and the missed slots' share of the active validators of that
-    -- epoch plus one each, at the largest effective balance.
-    (share : ∀ epoch : Epoch, (getCurrentEpoch x.state).toNat < epoch.toNat →
+    -- In `e + 1` and `e + 2`, take any small set of active validators.
+    --
+    -- It holds at most the missed slots' share of them, plus one each.
+    --
+    -- Without it, three times the honest stake at `x` covers twice the active stake and the margin.
+    (margin : ∀ epoch : Epoch, (getCurrentEpoch x.state).toNat < epoch.toNat →
       epoch.toNat ≤ (getCurrentEpoch x.state).toNat + 2 →
-      2 * stake (fun i => balanceAt x.state i.toNat)
-          (getActiveValidatorIndices x.state (getCurrentEpoch x.state)).toFinset +
-        stakeMarginWith config gloas x ((getCurrentEpoch x.state).toNat + 1) +
-        3 * (preset.MIN_ATTESTATION_INCLUSION_DELAY_PQ.toNat *
-          ((getActiveValidatorIndices x.state epoch).length / preset.SLOTS_PER_EPOCH.toNat + 1) *
-            preset.largestEffectiveBalance) ≤
-      3 * stake (fun i => balanceAt x.state i.toNat) honest)
+      ∀ excluded ⊆ (getActiveValidatorIndices x.state epoch).toFinset,
+        excluded.card ≤ preset.MIN_ATTESTATION_INCLUSION_DELAY_PQ.toNat *
+          ((getActiveValidatorIndices x.state epoch).length / preset.SLOTS_PER_EPOCH.toNat + 1) →
+        2 * stake (fun i => balanceAt x.state i.toNat)
+            (getActiveValidatorIndices x.state (getCurrentEpoch x.state)).toFinset +
+          stakeMarginWith config true x ((getCurrentEpoch x.state).toNat + 1) ≤
+        3 * stake (fun i => balanceAt x.state i.toNat) (honest \ excluded))
     {old : Set (ValidatorIndex × AttestationData)}
     -- Each honest validator signed no slashable pair among old votes.
     --
@@ -512,8 +504,9 @@ theorem plausible_liveness_beacon_pq
       data.source.epoch ≤ x.state.currentJustifiedCheckpoint.epoch ∧
         data.target.epoch ≤ getCurrentEpoch x.state)
     {proposals : Set Slot} {gap : Nat}
-    -- Every slot of `e + 1` and `e + 2` but the last `MIN_ATTESTATION_INCLUSION_DELAY_PQ` of each
-    -- has a proposal at least that delay after it, in its epoch and within the gap.
+    -- Take a slot of `e + 1` or `e + 2`, but not one of its last few.
+    --
+    -- It has a proposal at least the delay after it, in its epoch and within the gap.
     (covered : ∀ slot : Slot,
       (getCurrentEpoch x.state).toNat < (computeEpochAtSlot preset slot).toNat →
       (computeEpochAtSlot preset slot).toNat ≤ (getCurrentEpoch x.state).toNat + 2 →
@@ -530,13 +523,14 @@ theorem plausible_liveness_beacon_pq
       run.Honest config honest payloadVote key vrfSeed → run.BlocksAt proposals →
       (getCurrentEpoch w.state).toNat ≤ (getCurrentEpoch x.state).toNat + 2 →
         PqContinuationConditions config checks honest payloadVote key vrfSeed proposals gap w)
-    -- Assume that the drift of each such run is at most the a priori drift with the flag.
+    -- Assume that the drift of each such run is at most the a priori drift with Gloas.
     --
     -- Before PQ a theorem gives it; from PQ it is an assumption.
     (drift : ∀ (w : ForkedBeaconState preset) (run : Run config checks x w),
       run.Honest config honest payloadVote key vrfSeed → run.BlocksAt proposals →
       (getCurrentEpoch w.state).toNat ≤ (getCurrentEpoch x.state).toNat + 2 →
-        stateDrift x w ≤ driftWith (config := config) gloas x ((getCurrentEpoch x.state).toNat + 1)) :
+        stateDrift x w ≤
+          driftWith (config := config) true x ((getCurrentEpoch x.state).toNat + 1)) :
     -- Then a run from `x` by honest steps finalizes `e + 1`, above the justified epoch at `x`.
     --
     -- Its votes are votes of honest validators, and no honest validator becomes slashable.
@@ -546,20 +540,133 @@ theorem plausible_liveness_beacon_pq
       x.state.currentJustifiedCheckpoint.epoch < y.state.finalizedCheckpoint.epoch ∧
       ∀ i ∈ honest, ¬SlashableIn (old ∪ run.votes) i := by
   refine plausible_liveness_beacon_pq_of_quorum valid apart periodFits roots gloasRoots increment
-    scaled incrementLe committeesPositive lookahead shared genesis pq late active unslashed
-    (fun epoch low high => margin_without_of_honestStake
-      (fun i _ => balanceAt_le_largestEffectiveBalance shared genesis caps i.toNat)
-      (share epoch low high))
+    scaled incrementLe committeesPositive lookahead shared genesis pq late active unslashed margin
     safe fresh covered continuation ?_
   -- The drift of the run carries two thirds from `x` to each state of the continuation.
-  intro w run honestRun blocksRun within part inside margin
+  intro w run honestRun blocksRun within part inside enough
   obtain ⟨-, activeW⟩ := active_of_run lookahead run (.inr pq) within active
-  exact quorum_of_stakeMarginWith_of_drift shared run genesis caps gloas (.inr pq) keys
+  exact quorum_of_stakeMarginWith_of_drift shared run genesis caps true (.inr pq) keys
     (by omega) guard (fun i member => activeW i (inside member))
     (fun i member => unslashed_of_honestRun honestRun (activeW i (inside member))
       (unslashed i (inside member)))
     (fun i member => active i (inside member) _ (by omega) (Nat.le_refl _))
     (fun i _ slashed => honestRun.slashed_of_slashed i.toNat slashed)
-    (drift w run honestRun blocksRun within) margin
+    (drift w run honestRun blocksRun within) enough
+
+/-- Plausible liveness of the beacon chain from PQ, from the honest share.
+
+It is `plausible_liveness_beacon_pq` with the margin given by room in the honest stake.
+
+The active validators of `e + 1` and `e + 2` at `x` have balances at most a cap.
+
+The honest stake covers two thirds, the margin, and the committees of the missed slots at the cap.
+
+With all balances equal to the cap and the margin set aside, that is the honest share threshold.
+
+It is `35 / 48` on mainnet and `11 / 12` on minimal (`enough_of_honestShare`). -/
+theorem plausible_liveness_beacon_pq_of_share
+    [∀ fork, LawfulSszProjection (BeaconState preset fork)]
+    [∀ fork, LawfulSszType (BeaconBlockBody preset fork)]
+    [NeZero preset.SYNC_COMMITTEE_SIZE.toNat] (valid : config.CommitteeCountsValid preset)
+    -- The preset orders its caps and meets the bounds of the honest block.
+    (caps : CapOrder preset)
+    (apart : preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
+    (periodFits :
+      preset.EPOCHS_PER_ETH1_VOTING_PERIOD.toNat * preset.SLOTS_PER_EPOCH.toNat < 2 ^ 64)
+    (roots : preset.RootsReachPreviousEpoch)
+    (gloasRoots : 2 * preset.SLOTS_PER_EPOCH.toNat ≤ preset.SLOTS_PER_HISTORICAL_ROOT.toNat)
+    (increment : preset.EFFECTIVE_BALANCE_INCREMENT ≠ 0)
+    (scaled : preset.EFFECTIVE_BALANCE_INCREMENT.toNat * preset.BASE_REWARD_FACTOR.toNat < 2 ^ 64)
+    (incrementLe : preset.EFFECTIVE_BALANCE_INCREMENT.toNat ≤ preset.largestEffectiveBalance)
+    (committeesPositive : 0 < preset.MAX_COMMITTEES_PER_SLOT_PQ)
+    -- A seed lookahead of two epochs fixes the activity of `e + 1` and `e + 2` at `x`.
+    (lookahead : 2 ≤ preset.MAX_SEED_LOOKAHEAD.toNat)
+    -- A run from a genesis state `g` reaches `x`, at PQ, in an epoch `e` past the first.
+    {g x : ForkedBeaconState preset} (shared : Run config checks g x)
+    (genesis : Genesis (config := config) (checks := checks) g)
+    (pq : .pq ≤ x.fork) (late : 1 ≤ (getCurrentEpoch x.state).toNat)
+    -- Assume that no two keys of the run derive one legacy key at the upgrade to PQ.
+    --
+    -- Such a pair would be a collision of Keccak-256.
+    (keys : ¬ LegacyKeyCollision shared.legacyKeys)
+    -- The guard of the a priori drift, with the churns of Gloas, holds at `x` through `e + 2`.
+    (guard : aprioriGuardAtWith config true x ((getCurrentEpoch x.state).toNat + 1))
+    {honest : Finset ValidatorIndex} {payloadVote : Slot → UInt64}
+    {key : ValidatorIndex → Signatures.SecretKey} {vrfSeed : ValidatorIndex → Bytes32}
+    -- The honest validators are active at `x` in `e`, `e + 1` and `e + 2`, and not slashed.
+    (active : ∀ i ∈ honest, ∀ epoch : Epoch,
+      epoch.toNat ≤ (getCurrentEpoch x.state).toNat + 2 →
+      (getCurrentEpoch x.state).toNat ≤ epoch.toNat →
+        i ∈ getActiveValidatorIndices x.state epoch)
+    (unslashed : ∀ i ∈ honest,
+      (x.state.validators.data[i.toNat]?).map (·.slashed) = some false)
+    {cap : Nat}
+    -- The active validators of `e + 1` and `e + 2` have stakes at most the cap at `x`.
+    (capped : ∀ epoch : Epoch, (getCurrentEpoch x.state).toNat < epoch.toNat →
+      epoch.toNat ≤ (getCurrentEpoch x.state).toNat + 2 →
+      ∀ i ∈ (getActiveValidatorIndices x.state epoch).toFinset, balanceAt x.state i.toNat ≤ cap)
+    -- The honest share holds for `e + 1` and `e + 2`.
+    --
+    -- Three times the honest stake at `x` covers twice the active stake and the margin.
+    --
+    -- It also covers the missed slots' share of the active validators, plus one each, at the cap.
+    (share : ∀ epoch : Epoch, (getCurrentEpoch x.state).toNat < epoch.toNat →
+      epoch.toNat ≤ (getCurrentEpoch x.state).toNat + 2 →
+      2 * stake (fun i => balanceAt x.state i.toNat)
+          (getActiveValidatorIndices x.state (getCurrentEpoch x.state)).toFinset +
+        stakeMarginWith config true x ((getCurrentEpoch x.state).toNat + 1) +
+        3 * (preset.MIN_ATTESTATION_INCLUSION_DELAY_PQ.toNat *
+          ((getActiveValidatorIndices x.state epoch).length / preset.SLOTS_PER_EPOCH.toNat + 1) *
+            cap) ≤
+      3 * stake (fun i => balanceAt x.state i.toNat) honest)
+    {old : Set (ValidatorIndex × AttestationData)}
+    -- Each honest validator signed no slashable pair among old votes.
+    --
+    -- Each old vote has a source at most the justified epoch at `x`, a target at most `e`.
+    (safe : ∀ i ∈ honest, ¬SlashableIn old i)
+    (fresh : ∀ i ∈ honest, ∀ data, (i, data) ∈ old →
+      data.source.epoch ≤ x.state.currentJustifiedCheckpoint.epoch ∧
+        data.target.epoch ≤ getCurrentEpoch x.state)
+    {proposals : Set Slot} {gap : Nat}
+    -- Take a slot of `e + 1` or `e + 2`, but not one of its last few.
+    --
+    -- It has a proposal at least the delay after it, in its epoch and within the gap.
+    (covered : ∀ slot : Slot,
+      (getCurrentEpoch x.state).toNat < (computeEpochAtSlot preset slot).toNat →
+      (computeEpochAtSlot preset slot).toNat ≤ (getCurrentEpoch x.state).toNat + 2 →
+      slot.toNat % preset.SLOTS_PER_EPOCH.toNat + preset.MIN_ATTESTATION_INCLUSION_DELAY_PQ.toNat <
+        preset.SLOTS_PER_EPOCH.toNat →
+      ∃ proposal ∈ proposals, slot < proposal ∧
+        slot.toNat + preset.MIN_ATTESTATION_INCLUSION_DELAY_PQ.toNat ≤ proposal.toNat ∧
+        computeEpochAtSlot preset proposal = computeEpochAtSlot preset slot ∧
+        proposal.toNat ≤ slot.toNat + gap)
+    -- Each state of an honest run from `x` up to `e + 2` meets the PQ conditions.
+    --
+    -- The run has blocks only at the slots of proposals.
+    (continuation : ∀ (w : ForkedBeaconState preset) (run : Run config checks x w),
+      run.Honest config honest payloadVote key vrfSeed → run.BlocksAt proposals →
+      (getCurrentEpoch w.state).toNat ≤ (getCurrentEpoch x.state).toNat + 2 →
+        PqContinuationConditions config checks honest payloadVote key vrfSeed proposals gap w)
+    -- Assume that the drift of each such run is at most the a priori drift with Gloas.
+    --
+    -- Before PQ a theorem gives it; from PQ it is an assumption.
+    (drift : ∀ (w : ForkedBeaconState preset) (run : Run config checks x w),
+      run.Honest config honest payloadVote key vrfSeed → run.BlocksAt proposals →
+      (getCurrentEpoch w.state).toNat ≤ (getCurrentEpoch x.state).toNat + 2 →
+        stateDrift x w ≤
+          driftWith (config := config) true x ((getCurrentEpoch x.state).toNat + 1)) :
+    -- Then a run from `x` by honest steps finalizes `e + 1`, above the justified epoch at `x`.
+    --
+    -- Its votes are votes of honest validators, and no honest validator becomes slashable.
+    ∃ (y : ForkedBeaconState preset) (run : Run config checks x y),
+      run.Honest config honest payloadVote key vrfSeed ∧ (∀ vote ∈ run.votes, vote.1 ∈ honest) ∧
+      y.state.finalizedCheckpoint.epoch.toNat = (getCurrentEpoch x.state).toNat + 1 ∧
+      x.state.currentJustifiedCheckpoint.epoch < y.state.finalizedCheckpoint.epoch ∧
+      ∀ i ∈ honest, ¬SlashableIn (old ∪ run.votes) i :=
+  plausible_liveness_beacon_pq valid caps apart periodFits roots gloasRoots increment scaled
+    incrementLe committeesPositive lookahead shared genesis pq late keys guard active unslashed
+    (fun epoch low high => margin_without_of_honestStake (capped epoch low high)
+      (share epoch low high))
+    safe fresh covered continuation drift
 
 end EthLib.Consensus
