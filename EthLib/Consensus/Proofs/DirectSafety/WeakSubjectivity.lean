@@ -5,6 +5,7 @@ public import EthLib.Consensus.Proofs.DirectSafety.LeakBudget
 public import EthLib.Consensus.Proofs.DirectSafety.SourceSafety
 public import EthLib.Consensus.Proofs.WeakSubjectivity
 import EthLib.Consensus.Proofs.Transition.ValidatorCaps
+import Batteries.Data.UInt
 
 /-!
 # Direct safety within the weak subjectivity period
@@ -20,6 +21,8 @@ The consolidation charge stays read from the events.
 A bound read at `x` alone would charge each consolidating key its whole balance.
 
 Past Gloas the margin holds less two thirds of the a priori drift beyond three churns per epoch.
+
+From a state at Gloas, the source envelope gives the margin less a small excess.
 -/
 
 @[expose] public section
@@ -453,6 +456,440 @@ theorem source_safety_of_weakSubjectivityPeriod_gloas {g x a b : ForkedBeaconSta
     Nat.mul_le_mul_right _ within
   unfold aprioriExcess
   omega
+
+/-! ## From Gloas, with the source envelope -/
+
+/-- The churns that the flagged source envelope charges in one epoch, from Electra.
+
+Exits take two exit churns, deposits one activation churn and consolidations three churns.
+
+Each churn is the larger of its Electra and Gloas envelopes, at the funded window.
+
+From Gloas these are at least `2E + A + 3C` of the window, and exactly that on mainnet. -/
+def gloasEnvelopeRate (x : ForkedBeaconState preset) (high : Nat)
+    (events : List (BalanceEvent preset)) : Nat :=
+  2 * exitChurnRateWith (config := config) true x high events +
+    activationRateWith (config := config) true x high events +
+    3 * consolidationRateWith (preset := preset) (config := config) true
+      (activeStakeWindowWith (config := config) true x high events)
+
+/-- The exits scheduled at `x` and the queue balances left there, with the Gloas flag.
+
+It is net of the exit and consolidation envelopes of each epoch before each queue opens. -/
+def gloasExitCarryExcess (x : ForkedBeaconState preset) (high : Nat)
+    (events : List (BalanceEvent preset)) : Nat :=
+  scheduledExitCarry x high + queueCarry x high -
+    ((driftHorizon x high - exitHorizon (config := config) x high) *
+        exitChurnRateWith (config := config) true x high events +
+      (driftHorizon x high - consolidationHorizon (config := config) x high) *
+        consolidationRateWith (preset := preset) (config := config) true
+          (activeStakeWindowWith (config := config) true x high events))
+
+/-- The terms of the flagged source envelope beyond three churns per epoch, from Electra.
+
+The losses of the reference keys enter through `loss`, the exit carry through `carry`.
+
+The consolidations enter through `transfer`: their charge, or a bound above it.
+
+The rate of the envelope beyond three churns enters through `rate`, once per epoch. -/
+def gloasEnvelopeExcess (x : ForkedBeaconState preset) (high boundary : Nat)
+    (events : List (BalanceEvent preset)) (loss carry transfer rate : Nat) : Nat :=
+  -- The exits already scheduled at `x` and the queue balances left there, charged twice.
+  2 * carry +
+    -- The non-slashing losses of the reference keys, the penalties, charged twice.
+    2 * loss +
+    -- The validators that wait for activation at `x`, and the deposit balance left there.
+    activationCarry x +
+    (if electra : .pectra ≤ x.fork then (x.state.depositBalanceToConsume electra).toNat else 0) +
+    -- The balance above the effective balance at `x`.
+    initialExcess x +
+    -- The credits of other sources, such as rewards, and the deposits of a window before the fork.
+    (events.map (residualCredit (config := config) high)).sum +
+    depositHeadroom (config := config) x high events +
+    -- The consolidations beyond the consolidation envelope of each epoch of the window.
+    (transfer -
+      driftHorizon x high * consolidationRateWith (preset := preset) (config := config) true
+        (activeStakeWindowWith (config := config) true x high events)) +
+    -- The largest exit cohort of one epoch, charged twice.
+    2 * boundary +
+    -- The rate of the envelope beyond three churns, once per epoch of the window.
+    driftHorizon x high * rate
+
+/-- From Electra, the flagged source envelope is three churns per epoch of its window, plus excess.
+
+The excess charges the rate of the envelope beyond the three churns once per epoch. -/
+theorem sourceDriftWith_le_gloasEnvelope {x : ForkedBeaconState preset}
+    (electra : .pectra ≤ x.fork) (high boundary churn : Nat) (events : List (BalanceEvent preset)) :
+    sourceDriftWith (config := config) true x high boundary events ≤
+      3 * (driftHorizon x high * churn) +
+        gloasEnvelopeExcess (config := config) x high boundary events (lossCorrection x events)
+          (gloasExitCarryExcess (config := config) x high events) (consolidationCharge x events)
+          (gloasEnvelopeRate (config := config) x high events - 3 * churn) := by
+  have notBefore : ¬ x.fork < .pectra := Nat.not_lt_of_le electra
+  -- Each queue is open on at most the epochs of the window.
+  have exitOpen : exitHorizon (config := config) x high ≤ driftHorizon x high := by
+    unfold exitHorizon driftHorizon
+    omega
+  have consolidationOpen :
+      consolidationHorizon (config := config) x high ≤ driftHorizon x high := by
+    unfold consolidationHorizon driftHorizon
+    omega
+  unfold sourceDriftWith exitWindowWith activationWindowWith depositChurnWindowWith
+    gloasEnvelopeExcess gloasExitCarryExcess gloasEnvelopeRate exitRateWith
+  simp only [electra, notBefore, ↓reduceIte, Nat.add_zero, Nat.mul_zero]
+  generalize exitChurnRateWith (config := config) true x high events = exit
+  generalize activationRateWith (config := config) true x high events = activation
+  generalize consolidationRateWith (preset := preset) (config := config) true
+    (activeStakeWindowWith (config := config) true x high events) = consolidation
+  generalize driftHorizon x high = epochs at *
+  generalize exitHorizon (config := config) x high = exitEpochs at *
+  generalize consolidationHorizon (config := config) x high = consolidationEpochs at *
+  -- The window splits into the epochs before each queue opens and those after.
+  have exitSplit := Nat.sub_mul epochs exitEpochs exit
+  have consolidationSplit := Nat.sub_mul epochs consolidationEpochs consolidation
+  have exitLe := Nat.mul_le_mul_right exit exitOpen
+  have consolidationLe := Nat.mul_le_mul_right consolidation consolidationOpen
+  -- The rate of each epoch is three churns plus its excess.
+  have rate : epochs * (2 * exit + activation + 3 * consolidation) =
+      2 * (epochs * exit) + epochs * activation + 3 * (epochs * consolidation) := by
+    ring
+  have excess : epochs * (2 * exit + activation + 3 * consolidation - 3 * churn) =
+      epochs * (2 * exit + activation + 3 * consolidation) - 3 * (epochs * churn) := by
+    rw [Nat.mul_sub, Nat.mul_left_comm]
+  have below : 3 * (epochs * churn) ≤
+      epochs * (2 * exit + activation + 3 * consolidation) +
+        epochs * (2 * exit + activation + 3 * consolidation - 3 * churn) + 3 * (epochs * churn) :=
+    by omega
+  split_ifs <;> omega
+
+/-- A larger bound on the rate beyond three churns gives a larger excess. -/
+theorem gloasEnvelopeExcess_mono_rate (x : ForkedBeaconState preset) (high boundary : Nat)
+    (events : List (BalanceEvent preset)) (loss carry transfer : Nat) {rate bound : Nat}
+    (le : rate ≤ bound) :
+    gloasEnvelopeExcess (config := config) x high boundary events loss carry transfer rate ≤
+      gloasEnvelopeExcess (config := config) x high boundary events loss carry transfer bound := by
+  unfold gloasEnvelopeExcess
+  have := Nat.mul_le_mul_left (driftHorizon x high) le
+  omega
+
+open Classical in
+/-- From Gloas, conflicting finalized checkpoints keep the margin of the period less an excess.
+
+The margin is `1/3 - SAFETY_DECAY/100` of the stake, less two thirds of the excess of an envelope.
+
+The period budgets three weighted churns `W` of EIP-8061 per epoch; the rest of the rate is excess.
+
+Its window, from `x` to one epoch past the later finalized epoch, fits in the period less the delay.
+
+Otherwise the hashes of the runs show evidence. -/
+theorem source_safety_of_weakSubjectivityPeriod_gloasEnvelope {g x a b : ForkedBeaconState preset}
+    (shared : Run config checks g x) (left : Run config checks x a) (right : Run config checks x b)
+    -- The preset meets the parameters.
+    (parameters : Parameters preset) (genesis : Genesis config checks g)
+    -- The withdrawal delay is positive.
+    (delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
+    -- The preset has at least two slots per epoch and orders its caps.
+    (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat) (caps : CapOrder preset)
+    -- The largest effective balances of the preset are whole numbers of increments.
+    (aligned : MaxEffectiveBalancesAligned preset)
+    -- The reference state is from Gloas.
+    (gloas : .glamsterdam ≤ x.fork)
+    -- Each run keeps enough active stake through one epoch past its finalized epoch.
+    (enoughA : EnoughStake (shared.append left) b.state.finalizedCheckpoint.epoch.toNat)
+    (enoughB : EnoughStake (shared.append right) b.state.finalizedCheckpoint.epoch.toNat)
+    -- The runs finalize conflicting checkpoints, and the right one is no earlier.
+    (ordered : a.state.finalizedCheckpoint.epoch ≤ b.state.finalizedCheckpoint.epoch)
+    (conflict : Conflict (shared.append left) (shared.append right)
+      a.state.finalizedCheckpoint b.state.finalizedCheckpoint)
+    -- The period at `x`, its total active balance and its weighted churn.
+    {period total churn : UInt64}
+    (periodOk : computeWeakSubjectivityPeriod config x.state = .ok period)
+    (totalOk : getTotalActiveBalance x.state = .ok total)
+    (churnOk : gloasWeightedChurn config x.state = .ok churn)
+    -- The epochs from `x` to one epoch past the later finalized epoch are epochs of churn.
+    (within : driftHorizon x b.state.finalizedCheckpoint.epoch.toNat ≤
+      period.toNat - config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat) :
+    -- Each excess reads the balance replay of its run up to the later finalized epoch.
+    ∃ eventsA eventsB,
+      left.balanceEvents b.state.finalizedCheckpoint.epoch.toNat = .ok eventsA ∧
+      right.balanceEvents b.state.finalizedCheckpoint.epoch.toNat = .ok eventsB ∧
+      -- A third of the unslashed stake, less `SAFETY_DECAY` percent of the total, is bounded.
+      --
+      -- It is at most the accountable stake plus two thirds of the larger excess.
+      (100 * Models.stake (effectiveWeight x.state) (unslashedKeys x.state) ≤
+        300 * Models.stake (effectiveWeight x.state) (accountableKeys shared left right) +
+          3 * SAFETY_DECAY.toNat * total.toNat +
+          200 * max
+            (gloasEnvelopeExcess (config := config) x b.state.finalizedCheckpoint.epoch.toNat
+              (boundaryWindow b.state.finalizedCheckpoint.epoch.toNat left) eventsA
+              (lossCorrection x eventsA)
+              (gloasExitCarryExcess (config := config) x
+                b.state.finalizedCheckpoint.epoch.toNat eventsA)
+              (consolidationCharge x eventsA)
+              (gloasEnvelopeRate (config := config) x b.state.finalizedCheckpoint.epoch.toNat
+                eventsA - 3 * churn.toNat))
+            (gloasEnvelopeExcess (config := config) x b.state.finalizedCheckpoint.epoch.toNat
+              (boundaryWindow b.state.finalizedCheckpoint.epoch.toNat right) eventsB
+              (lossCorrection x eventsB)
+              (gloasExitCarryExcess (config := config) x
+                b.state.finalizedCheckpoint.epoch.toNat eventsB)
+              (consolidationCharge x eventsB)
+              (gloasEnvelopeRate (config := config) x b.state.finalizedCheckpoint.epoch.toNat
+                eventsB - 3 * churn.toNat)) ∨
+        HashEvidence ((shared.append left).hashObjects ++ (shared.append right).hashObjects)) := by
+  have electra : .pectra ≤ x.fork := Nat.le_trans (by decide) gloas
+  -- The conflict puts `x` at or before the earlier finalized epoch.
+  have start : (getCurrentEpoch x.state).toNat ≤ b.state.finalizedCheckpoint.epoch.toNat + 1 := by
+    have early := epoch_le_of_conflict shared left right ordered conflict
+    have later := UInt64.le_iff_toNat_le.mp ordered
+    omega
+  -- With the flag set, no run must end before Gloas, and no run crosses from before Electra.
+  obtain ⟨eventsA, eventsB, replayedA, replayedB, bound⟩ := source_safetyWith shared left right
+    parameters genesis delay twoSlots caps aligned true (fun off => by simp at off)
+    (fun off => by simp at off) (fun before _ => absurd before (Nat.not_lt_of_le electra)) start
+    enoughA enoughB ordered conflict
+  refine ⟨eventsA, eventsB, replayedA, replayedB, ?_⟩
+  rcases bound with bound | hashes
+  swap
+  · exact .inr hashes
+  refine .inl ?_
+  -- From Gloas, the period at `x` is the balance churn period of the weighted churn.
+  obtain ⟨total', totalOk', periodOk'⟩ := balanceChurnPeriod_of_computeWeakSubjectivityPeriod_eq_ok
+    electra periodOk (by simp only [gloas, ↓reduceIte]; exact churnOk)
+  rw [totalOk, Except.ok.injEq] at totalOk'
+  subst totalOk'
+  -- The period spends `SAFETY_DECAY` percent of the total on its epochs of churn.
+  have spent := churn_le_of_balanceChurnPeriod_eq_ok periodOk'
+  have decay : SAFETY_DECAY.toNat = 10 := rfl
+  rw [decay] at spent ⊢
+  have fits : driftHorizon x b.state.finalizedCheckpoint.epoch.toNat * churn.toNat ≤
+      (period.toNat - config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat) * churn.toNat :=
+    Nat.mul_le_mul_right _ within
+  have envelopeA := sourceDriftWith_le_gloasEnvelope (config := config) electra
+    b.state.finalizedCheckpoint.epoch.toNat
+    (boundaryWindow b.state.finalizedCheckpoint.epoch.toNat left) churn.toNat eventsA
+  have envelopeB := sourceDriftWith_le_gloasEnvelope (config := config) electra
+    b.state.finalizedCheckpoint.epoch.toNat
+    (boundaryWindow b.state.finalizedCheckpoint.epoch.toNat right) churn.toNat eventsB
+  -- Three churns per epoch, twice, are at most three times `SAFETY_DECAY` percent of the total.
+  generalize gloasEnvelopeExcess (config := config) x b.state.finalizedCheckpoint.epoch.toNat
+    (boundaryWindow b.state.finalizedCheckpoint.epoch.toNat left) eventsA
+    (lossCorrection x eventsA)
+    (gloasExitCarryExcess (config := config) x b.state.finalizedCheckpoint.epoch.toNat eventsA)
+    (consolidationCharge x eventsA)
+    (gloasEnvelopeRate (config := config) x b.state.finalizedCheckpoint.epoch.toNat eventsA -
+      3 * churn.toNat) = excessA at *
+  generalize gloasEnvelopeExcess (config := config) x b.state.finalizedCheckpoint.epoch.toNat
+    (boundaryWindow b.state.finalizedCheckpoint.epoch.toNat right) eventsB
+    (lossCorrection x eventsB)
+    (gloasExitCarryExcess (config := config) x b.state.finalizedCheckpoint.epoch.toNat eventsB)
+    (consolidationCharge x eventsB)
+    (gloasEnvelopeRate (config := config) x b.state.finalizedCheckpoint.epoch.toNat eventsB -
+      3 * churn.toNat) = excessB at *
+  have := le_max_left excessA excessB
+  have := le_max_right excessA excessB
+  rcases max_choice
+    (sourceDriftWith (config := config) true x b.state.finalizedCheckpoint.epoch.toNat
+      (boundaryWindow b.state.finalizedCheckpoint.epoch.toNat left) eventsA)
+    (sourceDriftWith (config := config) true x b.state.finalizedCheckpoint.epoch.toNat
+      (boundaryWindow b.state.finalizedCheckpoint.epoch.toNat right) eventsB) with same | same <;>
+    rw [same] at bound <;> omega
+
+/-! ## The weighted churn on mainnet -/
+
+/-- The linear step of the mainnet envelope rate, with each churn and constant as a number.
+
+Here `least` is the least churn, `cap` the activation cap and `unit` the increment. -/
+private theorem mainnetRate_linear {least cap unit exit consolidation windowExit
+    windowConsolidation share exitGrowth consolidationGrowth growth w : Nat}
+    (shares : 3 * exitGrowth + 3 * consolidationGrowth ≤ growth)
+    (exits : max least windowExit ≤ exit + exitGrowth + unit)
+    (consolidations : windowConsolidation ≤ consolidation + consolidationGrowth + unit)
+    (electraExits : windowConsolidation ≤ windowExit)
+    (electraConsolidations : max least share - cap ≤ windowConsolidation)
+    (value : w = 2 * exit / 3 + min cap exit / 3 + consolidation) :
+    2 * max (min cap (max least windowConsolidation)) (max least windowExit) +
+        max (min cap (max least windowConsolidation)) (min cap (max least windowExit)) +
+        3 * max (max least share - cap) windowConsolidation - 3 * w ≤
+      growth + 6 * unit + 4 := by
+  omega
+
+/-- The arithmetic of the mainnet envelope rate against three weighted churns.
+
+Here `s` is the funded window, at least one increment, and `t` the total at `x`. -/
+private theorem mainnetRate_arith {s t stake w : Nat} (least : 1000000000 ≤ t)
+    (grow : s - t ≤ stake - t)
+    (value : w =
+      2 * (max 128000000000 (t / 32768) - max 128000000000 (t / 32768) % 1000000000) / 3 +
+        min 256000000000
+            (max 128000000000 (t / 32768) - max 128000000000 (t / 32768) % 1000000000) / 3 +
+        (t / 65536 - t / 65536 % 1000000000)) :
+    2 * max (min 256000000000 (max 128000000000 (s / 65536 / 1000000000 * 1000000000)))
+          (max 128000000000 (s / 32768 / 1000000000 * 1000000000)) +
+        max (min 256000000000 (max 128000000000 (s / 65536 / 1000000000 * 1000000000)))
+          (min 256000000000 (max 128000000000 (s / 32768 / 1000000000 * 1000000000))) +
+        3 * max (max 128000000000 (s / 65536) - 256000000000)
+          (s / 65536 / 1000000000 * 1000000000) - 3 * w ≤
+      9 * (stake - t) / 65536 + 6 * 1000000000 + 4 := by
+  -- Three shares of `1/32768` and three of `1/65536` make `9/65536`.
+  have shares : 3 * ((s - t) / 32768) + 3 * ((s - t) / 65536) ≤ 9 * (stake - t) / 65536 := by
+    clear value
+    omega
+  -- The Gloas exit churn grows with the stake by its share, and one increment.
+  have exits : max 128000000000 (s / 32768 / 1000000000 * 1000000000) ≤
+      (max 128000000000 (t / 32768) - max 128000000000 (t / 32768) % 1000000000) +
+        (s - t) / 32768 + 1000000000 := by
+    clear value grow shares
+    omega
+  -- The Gloas consolidation churn grows with the stake by its share, and one increment.
+  have consolidations : s / 65536 / 1000000000 * 1000000000 ≤
+      (t / 65536 - t / 65536 % 1000000000) + (s - t) / 65536 + 1000000000 := by
+    clear value grow shares exits
+    omega
+  -- The Gloas envelopes bound the Electra ones.
+  have electraExits :
+      s / 65536 / 1000000000 * 1000000000 ≤ s / 32768 / 1000000000 * 1000000000 := by
+    clear value grow shares exits consolidations
+    omega
+  have electraConsolidations :
+      max 128000000000 (s / 65536) - 256000000000 ≤ s / 65536 / 1000000000 * 1000000000 := by
+    clear value grow shares exits consolidations electraExits
+    omega
+  -- The rest is linear in the churns at `x` and at the window.
+  exact mainnetRate_linear shares exits consolidations electraExits electraConsolidations value
+
+/-- On mainnet, from Gloas, the envelope rate is three weighted churns plus a small excess.
+
+The excess is `9/65536` of the growth of the funded window over the total at `x`.
+
+Each of the six churns adds one increment of rounding, and the weighted churn up to 4 Gwei. -/
+theorem gloasEnvelopeRate_sub_le_mainnet {x : ForkedBeaconState Preset.mainnet}
+    (gloas : .glamsterdam ≤ x.fork) {total churn : UInt64}
+    (totalOk : getTotalActiveBalance x.state = .ok total)
+    (churnOk : gloasWeightedChurn Config.mainnet x.state = .ok churn)
+    (high : Nat) (events : List (BalanceEvent Preset.mainnet)) :
+    gloasEnvelopeRate (config := Config.mainnet) x high events - 3 * churn.toNat ≤
+      9 * (activeStakeWindowWith (config := Config.mainnet) true x high events - total.toNat) /
+        65536 + 6 * 10 ^ 9 + 4 := by
+  -- The three churns at `x` follow from its total active balance.
+  obtain ⟨exit, activation, consolidation, exitOk, activationOk, consolidationOk, -, -, value⟩ :=
+    gloasWeightedChurn_eq_ok_iff.mp churnOk
+  simp only [getActivationChurnLimit, exitOk, bind, Except.bind, pure, Except.pure,
+    Except.ok.injEq] at activationOk
+  obtain ⟨_, totalExit, -, exitValue⟩ := getExitChurnLimit_ok_iff.mp exitOk
+  cases totalOk.symm.trans totalExit
+  have quotient : Config.mainnet.CONSOLIDATION_CHURN_LIMIT_QUOTIENT ≠ 0 := by decide
+  simp only [getConsolidationChurnLimit, gloas, ↓reduceIte, totalOk, liftArith, Uint64.divChecked,
+    quotient, Except.mapError, bind, Except.bind, pure, Except.pure,
+    Except.ok.injEq] at consolidationOk
+  subst activationOk exitValue consolidationOk
+  simp only [UInt64.toNat_min, toNat_roundToIncrement, UInt64.toNat_max, UInt64.toNat_div] at value
+  -- The total is at least one increment.
+  have floor := (getTotalBalance_ok_iff_stake.mp (getTotalActiveBalance_ok totalOk)).2.2
+  -- Read each churn of the envelope at the funded window.
+  unfold gloasEnvelopeRate exitChurnRateWith activationRateWith consolidationRateWith
+    Apriori.exitChurnFor Apriori.activationChurnFor Apriori.gloasExitChurn
+    Apriori.gloasConsolidationChurn Apriori.activationExitChurn Apriori.balanceChurn
+    consolidationRate
+  simp only [↓reduceIte]
+  generalize activeStakeWindowWith (config := Config.mainnet) true x high events = stake
+  have increment : Preset.mainnet.EFFECTIVE_BALANCE_INCREMENT.toNat = 1000000000 := by decide
+  have exitQuotient : Config.mainnet.CHURN_LIMIT_QUOTIENT_GLOAS.toNat = 32768 := by decide
+  have consolidationQuotient :
+      Config.mainnet.CONSOLIDATION_CHURN_LIMIT_QUOTIENT.toNat = 65536 := by decide
+  have electraQuotient : Config.mainnet.CHURN_LIMIT_QUOTIENT.toNat = 65536 := by decide
+  have least : Config.mainnet.MIN_PER_EPOCH_CHURN_LIMIT_ELECTRA.toNat = 128000000000 := by decide
+  have cap : Config.mainnet.MAX_PER_EPOCH_ACTIVATION_EXIT_CHURN_LIMIT.toNat = 256000000000 := by
+    decide
+  have gloasCap :
+      Config.mainnet.MAX_PER_EPOCH_ACTIVATION_CHURN_LIMIT_GLOAS.toNat = 256000000000 := by
+    decide
+  simp only [increment, exitQuotient, consolidationQuotient, electraQuotient, least, cap,
+    gloasCap] at value floor ⊢
+  generalize total.toNat = t at *
+  generalize churn.toNat = w at *
+  -- The total is at least one increment, so the growth from the rounded window is at most that.
+  have least : 1000000000 ≤ t := floor ▸ Nat.le_max_left _ _
+  have grow : max 1000000000 stake - t ≤ stake - t := by
+    clear value floor
+    omega
+  generalize max 1000000000 stake = s at *
+  exact mainnetRate_arith least grow value
+
+open Classical in
+/-- On mainnet, from Gloas, conflicting finalized checkpoints keep the margin of the period.
+
+The margin is `1/3 - SAFETY_DECAY/100` of the stake, less two thirds of the excess of an envelope.
+
+In the excess, the rate beyond three weighted churns per epoch is its mainnet bound.
+
+That bound is `9/65536` of the growth of the funded window, six ether and 4 Gwei.
+
+Otherwise the hashes of the runs show evidence. -/
+theorem source_safety_of_weakSubjectivityPeriod_gloasEnvelope_mainnet
+    {g x a b : ForkedBeaconState Preset.mainnet}
+    (shared : Run Config.mainnet checks g x) (left : Run Config.mainnet checks x a)
+    (right : Run Config.mainnet checks x b) (genesis : Genesis Config.mainnet checks g)
+    -- The reference state is from Gloas.
+    (gloas : .glamsterdam ≤ x.fork)
+    -- Each run keeps enough active stake through one epoch past its finalized epoch.
+    (enoughA : EnoughStake (shared.append left) b.state.finalizedCheckpoint.epoch.toNat)
+    (enoughB : EnoughStake (shared.append right) b.state.finalizedCheckpoint.epoch.toNat)
+    -- The runs finalize conflicting checkpoints, and the right one is no earlier.
+    (ordered : a.state.finalizedCheckpoint.epoch ≤ b.state.finalizedCheckpoint.epoch)
+    (conflict : Conflict (shared.append left) (shared.append right)
+      a.state.finalizedCheckpoint b.state.finalizedCheckpoint)
+    -- The period at `x`, its total active balance and its weighted churn.
+    {period total churn : UInt64}
+    (periodOk : computeWeakSubjectivityPeriod Config.mainnet x.state = .ok period)
+    (totalOk : getTotalActiveBalance x.state = .ok total)
+    (churnOk : gloasWeightedChurn Config.mainnet x.state = .ok churn)
+    -- The epochs from `x` to one epoch past the later finalized epoch are epochs of churn.
+    (within : driftHorizon x b.state.finalizedCheckpoint.epoch.toNat ≤
+      period.toNat - Config.mainnet.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat) :
+    ∃ eventsA eventsB,
+      left.balanceEvents b.state.finalizedCheckpoint.epoch.toNat = .ok eventsA ∧
+      right.balanceEvents b.state.finalizedCheckpoint.epoch.toNat = .ok eventsB ∧
+      (100 * Models.stake (effectiveWeight x.state) (unslashedKeys x.state) ≤
+        300 * Models.stake (effectiveWeight x.state) (accountableKeys shared left right) +
+          3 * SAFETY_DECAY.toNat * total.toNat +
+          200 * max
+            (gloasEnvelopeExcess (config := Config.mainnet) x
+              b.state.finalizedCheckpoint.epoch.toNat
+              (boundaryWindow b.state.finalizedCheckpoint.epoch.toNat left) eventsA
+              (lossCorrection x eventsA)
+              (gloasExitCarryExcess (config := Config.mainnet) x
+                b.state.finalizedCheckpoint.epoch.toNat eventsA)
+              (consolidationCharge x eventsA)
+              -- The growth of the funded window of the left run over the total at `x`.
+              (9 * (activeStakeWindowWith (config := Config.mainnet) true x
+                b.state.finalizedCheckpoint.epoch.toNat eventsA - total.toNat) / 65536 +
+                  6 * 10 ^ 9 + 4))
+            (gloasEnvelopeExcess (config := Config.mainnet) x
+              b.state.finalizedCheckpoint.epoch.toNat
+              (boundaryWindow b.state.finalizedCheckpoint.epoch.toNat right) eventsB
+              (lossCorrection x eventsB)
+              (gloasExitCarryExcess (config := Config.mainnet) x
+                b.state.finalizedCheckpoint.epoch.toNat eventsB)
+              (consolidationCharge x eventsB)
+              (9 * (activeStakeWindowWith (config := Config.mainnet) true x
+                b.state.finalizedCheckpoint.epoch.toNat eventsB - total.toNat) / 65536 +
+                  6 * 10 ^ 9 + 4)) ∨
+        HashEvidence ((shared.append left).hashObjects ++ (shared.append right).hashObjects)) := by
+  obtain ⟨eventsA, eventsB, replayedA, replayedB, bound⟩ :=
+    source_safety_of_weakSubjectivityPeriod_gloasEnvelope shared left right
+      ⟨by decide, by decide, by decide⟩ genesis (by decide) (by decide) CapOrder.mainnet
+      maxEffectiveBalancesAligned_mainnet gloas enoughA enoughB ordered conflict periodOk totalOk
+      churnOk within
+  refine ⟨eventsA, eventsB, replayedA, replayedB, bound.imp_left fun margin => margin.trans ?_⟩
+  -- On mainnet the rate beyond three weighted churns fits its bound, in each run.
+  have rateA := gloasEnvelopeRate_sub_le_mainnet gloas totalOk churnOk
+    b.state.finalizedCheckpoint.epoch.toNat eventsA
+  have rateB := gloasEnvelopeRate_sub_le_mainnet gloas totalOk churnOk
+    b.state.finalizedCheckpoint.epoch.toNat eventsB
+  gcongr
+  · exact gloasEnvelopeExcess_mono_rate _ _ _ _ _ _ _ rateA
+  · exact gloasEnvelopeExcess_mono_rate _ _ _ _ _ _ _ rateB
 
 /-! ## Phase 0 to Deneb -/
 
