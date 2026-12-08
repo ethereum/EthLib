@@ -9,6 +9,12 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean on the PQ branch, the duties whose leaves an honest leanXMSS signer run draws each sign at a fresh leaf of its key, and each signature verifies under a key pair ([#5627](https://github.com/ethereum/EthLib/issues/5627)).
+  `XmssDuty.verify_of_run` (`Consensus/Proofs/XmssLeaves.lean`) takes the duties whose leaves one signer run draws: the leaf of each is below `XMSS_KEY_LEAVES`, no other duty has it, and the checks accept its signature for the root that it signs.
+  `XMSSChecks.KeyPairOn` (`Cryptography/Proofs/Xmss/Checks.lean`) is the assumption on a key pair: the checks accept what the secret key signs at any leaf of the key; `XMSSChecks.not_keyPairOn_rejectAll` shows it has content, and `XMSSChecks.acceptAll_keyPairOn` that it can hold.
+  `XmssDuty.verify_of_run` joins `XmssDuty.lt_keyLeaves_of_run`, `XmssDuty.leaf_ne` and `XmssDuty.SignedAt.verify_of_keyPair`.
+  `XmssSignerStep.lt_keyLeaves` and `XmssSignerRun.lt_keyLeaves` (`Cryptography/Proofs/Xmss/Leaves.lean`) show that a signer releases only leaves of its key, and `getNextXmssLeafIndex_error_of_le` that a draw fails past them.
+
 - In Lean, plausible liveness of the beacon chain holds from PQ for blocks that also carry the late votes of the epoch before (`plausible_liveness_beacon_pq_late`, `Consensus/Proofs/PlausibleLivenessPqLate.lean`, [#5627](https://github.com/ethereum/EthLib/issues/5627)).
   A run from a state `x` at PQ in an epoch `e` past the first, by honest steps with recent votes, finalizes an epoch of at least `e + 1`, above the justified epoch at `x`, and no honest validator becomes slashable.
   The run ends in `e + 5` or before.
@@ -2629,6 +2635,10 @@ Not yet released.
   `DirectSafety.funding_deposit_capacity_rate` (`Consensus/Proofs/DirectSafety/IntervalFunding.lean`) takes from PQ a positive least withdrawal delay (`Config.WithdrawalDelayPositive`), as `funding_deposit_run_rate` does.
   Migration: pass `shared.not_legacyKeyCollision_of_lt_pq`, `.inl` of the old premise, or the absurd function of it.
 
+- On the PQ branch, the draw of a leanXMSS leaf fails once the counter reaches `XMSS_KEY_LEAVES` (`2^32`), the number of leaves of a key, as the PQ honest validator asks; it failed only at the last 64-bit counter, `2^64 - 1` ([#5627](https://github.com/ethereum/EthLib/issues/5627)).
+  `getNextXmssLeafIndex` (`Cryptography/Xmss/Leaves.lean`) returns the new `XmssLeafError.keyExhausted` in place of an `ArithError`.
+  `getNextXmssLeafIndex_ok_iff` states that the counter is below `XMSS_KEY_LEAVES`, `getNextXmssLeafIndex_ok_of_lt` takes that, and `XmssSignerStep.sign_of_lt` takes it of the counter in memory.
+
 - In Lean on the PQ branch, `plausible_liveness_beacon_pq`, `plausible_liveness_beacon_pq_of_share` (`Consensus/Proofs/PlausibleLivenessPq.lean`) and `plausible_liveness_beacon_pq_late` (`Consensus/Proofs/PlausibleLivenessPqLate.lean`) no longer take the drift premise ([#5627](https://github.com/ethereum/EthLib/issues/5627)).
   `quorum_of_stakeMarginWith` bounds the drift through `stateDrift_le_driftWith`.
   They take instead `parameters` (`DirectSafety.Parameters`, in place of `apart` and `gloasRoots`), `aligned` (`MaxEffectiveBalancesAligned`), `delays` (`Config.WithdrawalDelaysOrdered`) and `backlog` (`Run.ConsolidationBacklogsBounded` of the run to `x`).
@@ -2639,7 +2649,8 @@ Not yet released.
   `stateDrift_le_driftWith`, `stateDrift_le_forkDrift`, `derivedDrift_le_driftWith`, `derivedDrift_le_forkDrift` (`Consensus/Proofs/DirectSafety/AprioriFork.lean`), `quorum_of_stakeMarginWith` and `quorum_of_forkStakeMargin` (`Consensus/Proofs/StakeMovement.lean`) take, in place of `beforePq`, that the branch does not cross into PQ (`within`), that no two keys of the run to `x` derive one legacy key (`keys`), and, from PQ at `x`, `Config.WithdrawalDelaysOrdered` (`delays`) and `Run.ConsolidationBacklogsBounded` (`backlog`).
   `AccountableOrHashEvidence.aprioriWith` and `AccountableOrHashEvidence.aprioriFork` take the same for both runs (`withinA`, `withinB`).
   `Internal.PqGuard.of_start` builds the guard of the drift chain from these premises.
-  Callers before PQ pass `.of_lt_pq`, `Run.not_legacyKeyCollision_of_lt_pq` and two absurd cases; the weak subjectivity theorems and the slot-committee quorums of `SlotCommitteeStake.lean` stay before PQ, and `quorum_of_stakeMargin` before Gloas.
+  Callers before PQ pass `.of_lt_pq`, `Run.not_legacyKeyCollision_of_lt_pq` and two absurd cases; the weak subjectivity theorems stay before PQ, and `quorum_of_stakeMargin` before Gloas.
+  `quorum_without_slot_of_stakeMarginWith` and `quorum_without_slot_of_forkStakeMargin` (`Consensus/Proofs/SlotCommitteeStake.lean`) take the same four premises in place of `beforePq`; `quorum_without_slot_of_stakeMargin` stays before Gloas, and `exists_counted_quorumWith` stays before PQ, since from PQ the test at the end of an epoch misses the votes of its last `MIN_ATTESTATION_INCLUSION_DELAY_PQ` slots (`Consensus/Proofs/LivenessPqQuorum.lean`).
 
 - In Lean on the PQ branch, `plausible_liveness_beacon_pq_late` (`Consensus/Proofs/PlausibleLivenessPqLate.lean`) also states that its run ends in `e + 5` or before, as a new conjunct before the one on slashing ([#5627](https://github.com/ethereum/EthLib/issues/5627)).
 - In Lean on the PQ branch, `Run.Honest`, `Run.BlocksAt` and `Run.HonestRecent` are abbreviations of `Run.Meets` of their step property, with the same meaning ([#5627](https://github.com/ethereum/EthLib/issues/5627)).

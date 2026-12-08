@@ -2,6 +2,7 @@ module
 
 public import EthLib.Consensus.HonestBuilder
 public import EthLib.Consensus.Proofs.HonestValidator
+public import EthLib.Cryptography.Proofs.Xmss.Checks
 public import EthLib.Cryptography.Proofs.Xmss.Leaves
 import EthLib.Consensus.Proofs.Signing
 
@@ -215,6 +216,56 @@ theorem XmssDuty.signsAt_ne {signer last : XmssSigner} {released : List UInt64}
       ∃ root, signatureOf other = prover.sign key (leafOf other) root :=
   ⟨XmssDuty.leaf_ne run drawn listed otherListed apart, (signed duty listed).signs,
     (signed other otherListed).signs⟩
+
+/-- The leaf that a signer run draws for a duty is a leaf of the key.
+
+The leaves of the duties, in the order of their draws, are among those that one run releases. -/
+theorem XmssDuty.lt_keyLeaves_of_run {signer last : XmssSigner} {released : List UInt64}
+    (run : XmssSignerRun signer released last) {duties : List XmssDuty}
+    {leafOf : XmssDuty → UInt64} (drawn : (duties.map leafOf).Sublist released)
+    {duty : XmssDuty} (listed : duty ∈ duties) : leafOf duty < XMSS_KEY_LEAVES :=
+  run.lt_keyLeaves _ (drawn.subset (List.mem_map_of_mem listed))
+
+/-- From PQ, under a key pair, the checks accept a duty signed at a leaf of the key.
+
+They accept it for the root that it signs. -/
+theorem XmssDuty.SignedAt.verify_of_keyPair {state : BeaconState preset fork}
+    {prover : XMSSProver} {key : Bytes32} {leaf : UInt64} {signature : XMSSSignature}
+    {duty : XmssDuty} (signed : duty.SignedAt config state prover key leaf signature)
+    {checks : XMSSChecks} {pubkey : XMSSPubkey} (pair : checks.KeyPairOn prover key pubkey)
+    (inKey : leaf < XMSS_KEY_LEAVES) :
+    ∃ root, signature = prover.sign key leaf root ∧ checks.verify pubkey root signature = true := by
+  obtain ⟨root, signs⟩ := signed.signs
+  refine ⟨root, signs, ?_⟩
+  -- The key pair accepts what the key signs at a leaf of the key.
+  rw [signs]
+  exact pair leaf root inKey
+
+/-- From PQ, a duty whose leaf an honest signer run draws signs at a fresh leaf of its key.
+
+The leaves of the duties, in the order of their draws, are among those that one run releases.
+
+The leaf of the duty is a leaf of the key, and no other duty of the list has it.
+
+Under a key pair, the checks accept the signature of the duty for the root that it signs.
+
+A leaf then signs one message only if the validator signs one message per duty, not proved here. -/
+theorem XmssDuty.verify_of_run {signer last : XmssSigner} {released : List UInt64}
+    (run : XmssSignerRun signer released last) {duties : List XmssDuty}
+    {leafOf : XmssDuty → UInt64} (drawn : (duties.map leafOf).Sublist released)
+    {stateOf : XmssDuty → BeaconState preset fork} {prover : XMSSProver} {key : Bytes32}
+    {signatureOf : XmssDuty → XMSSSignature}
+    (signed : ∀ duty ∈ duties,
+      duty.SignedAt config (stateOf duty) prover key (leafOf duty) (signatureOf duty))
+    {checks : XMSSChecks} {pubkey : XMSSPubkey} (pair : checks.KeyPairOn prover key pubkey)
+    {duty : XmssDuty} (listed : duty ∈ duties) :
+    leafOf duty < XMSS_KEY_LEAVES ∧
+      (∀ other ∈ duties, other ≠ duty → leafOf other ≠ leafOf duty) ∧
+      ∃ root, signatureOf duty = prover.sign key (leafOf duty) root ∧
+        checks.verify pubkey root (signatureOf duty) = true :=
+  ⟨XmssDuty.lt_keyLeaves_of_run run drawn listed,
+    fun _ otherListed apart => XmssDuty.leaf_ne run drawn otherListed listed apart,
+    (signed duty listed).verify_of_keyPair pair (XmssDuty.lt_keyLeaves_of_run run drawn listed)⟩
 
 /-! ## Duties of two kinds sign two roots -/
 

@@ -24,15 +24,26 @@ structure XMSSLeafCounter where
   nextLeafIndex : UInt64
   deriving DecidableEq, Repr
 
+/-- The number of leaves of a leanXMSS key, whose tree has height 32. -/
+def XMSS_KEY_LEAVES : UInt64 := 2 ^ 32
+
+/-- Why a draw of a leaf fails. -/
+inductive XmssLeafError where
+  /-- The counter is past the last leaf of the key, so the signer must rotate its key. -/
+  | keyExhausted (nextLeafIndex : UInt64)
+  deriving DecidableEq, Repr
+
 /-- The next unused leaf of a leanXMSS key, and the counter moved past it.
 
 It is one way to choose leaves: a signer must never sign two messages at one leaf.
 
-The counter fails rather than wrap past the last 64-bit leaf. -/
+It fails once every leaf of the key is used. -/
 def getNextXmssLeafIndex (counter : XMSSLeafCounter) :
-    Except ArithError (UInt64 × XMSSLeafCounter) := do
-  -- The leaf is the counter, which moves on by one.
-  let next ← addChecked counter.nextLeafIndex 1
-  return (counter.nextLeafIndex, { nextLeafIndex := next })
+    Except XmssLeafError (UInt64 × XMSSLeafCounter) :=
+  -- The counter is a leaf of the key.
+  if counter.nextLeafIndex < XMSS_KEY_LEAVES then
+    -- The leaf is the counter, which moves on by one.
+    .ok (counter.nextLeafIndex, { nextLeafIndex := counter.nextLeafIndex + 1 })
+  else .error (.keyExhausted counter.nextLeafIndex)
 
 end EthLib.Cryptography.Xmss

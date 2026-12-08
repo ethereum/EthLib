@@ -353,8 +353,12 @@ theorem exists_counted_quorumWith (valid : config.CommitteeCountsValid preset)
   refine ⟨honest \ (list.flatMap Array.toList).toFinset,
     targetIndices_of_votesGathered valid altair last shuffleRoom gathered activeZ unslashedZ
       listOk, ?_⟩
+  have xEarly : x.fork < .pq :=
+    Nat.lt_of_le_of_lt (fork_le_of_chainSteps tail.chainSteps) beforePq
   exact quorum_without_slot_of_stakeMarginWith shared tail genesis parameters caps aligned
-    roots.twoSlots gloas flag beforePq room (by omega) guard activeZ unslashedZ
+    roots.twoSlots gloas flag (.of_lt_pq beforePq) (shared.not_legacyKeyCollision_of_lt_pq xEarly)
+    (fun late => absurd xEarly (Nat.not_lt_of_le late))
+    (fun late => absurd xEarly (Nat.not_lt_of_le late)) room (by omega) guard activeZ unslashedZ
     (fun i member => active i member _ (by omega) (Nat.le_refl _))
     (fun i _ slashed => honestTail.slashed_of_slashed i.toNat slashed) fixed listOk
     (margin _ low high)
