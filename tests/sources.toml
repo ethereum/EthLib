@@ -49,6 +49,13 @@ directories = [
 commit = "67c1688e9059e6a84d8217990b3fc06bb4a766a7"
 directories = ["tests/consensus/pq"]
 
+# The master branch of consensus-specs at the merge of pull request 5956, which no release holds.
+# Its Heze vectors of the validator PQ registration request were generated at that commit.
+# tests/consensus/heze_pq_registration/README.md records the command.
+[repositories."ethereum/consensus-specs, branch master"]
+commit = "5b3e787519c0e1a6a09219bd3c4d47bd75874547"
+directories = ["tests/consensus/heze_pq_registration"]
+
 [repositories."ethereum/beacon-APIs"]
 commit = "3551ad77e9fc4b3840039631ef13d5905e9eb9a3"
 directories = ["tests/consensus/beacon_api"]

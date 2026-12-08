@@ -58,7 +58,7 @@ Not yet released.
 
 - In Lean, `Consensus/Proofs/Transition/ValidatorKeysPq.lean` shows that no two validators share a key along a run from genesis at every fork, across the upgrade to PQ.
   `Run.pubkeysDistinct_or_legacyKeyCollision` gives distinct keys at the last state of a run, or a `LegacyKeyCollision` among `Run.legacyKeys`, the BLS keys from which the upgrade to PQ derives legacy leanXMSS keys: two different keys with one Keccak-256 legacy key.
-  `upgradeToPq_pubkeysDistinct` is the upgrade step: Heze rejects a registration of a PQ key already registered, and the upgrade drops a registration of the legacy key of a validator, so a registered key, a legacy key and another registered key never meet.
+  `upgradeToPq_pubkeysDistinct` is the upgrade step: Heze rejects a registration of a PQ key that another validator registered, and the upgrade drops a registration of the legacy key of a validator, so a registered key, a legacy key and another registered key never meet.
   `Run.pqRegistrationsDistinct` carries `PqRegistrationsDistinct` along a run: `Frame` has a new field `pqRegistrationsDistinct`, kept by the registration requests, by the removal of a registration at a validator exit, a consolidation or a builder exit (`initiateBuilderExit_pqRegistrationsDistinct` for the last), and by the upgrade to Heze, which starts both lists empty (`upgradeNext_pqRegistrationsDistinct`).
   `validatorPqData_getElem?_eq_some` names the registration that gives an index its PQ data, whose key is the legacy key of no validator, and `Run.legacyKeys_eq_nil` shows that a run ending before PQ derives no legacy key.
   `signedConflict_of_accountable` and `accountableKeys_subset_signedConflictKeys` hold at every fork when a run that reaches PQ has the upgrade in the shared prefix (`PqInSharedPrefix`), with the three leanXMSS soundness assumptions and the new alternative `LegacyKeyCollision shared.legacyKeys`; their former forms, for runs that end before PQ, are `signedConflict_of_accountable_of_lt_pq` and `accountableKeys_subset_signedConflictKeys_of_lt_pq`.
@@ -2499,6 +2499,13 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, a validator can send its registered PQ key again with a new second half of its PQ data, as consensus-specs [#5956](https://github.com/ethereum/consensus-specs/pull/5956) specifies ([#5697](https://github.com/ethereum/EthLib/issues/5697)).
+  In `processValidatorPqRegistrationRequest` (`Consensus/Transition/PqRegistrations.lean`), the duplicate-key check ignores a request when another validator has registered the same first 32 bytes.
+  The other conditions of the request still ignore it when they fail.
+  A request that passes writes its data over the registration of the validator, or adds one if it has none.
+  `processValidatorPqRegistrationRequest_keys_nodup` now also asks that the owners of the registrations be distinct, which `PqRegistrationsDistinct` already holds.
+  Without it a second registration of the same validator could keep the key that the request writes over the first.
+  Builder registrations do not change.
 - In Lean, `ProposalConditions` takes the signature checks of the run after the configuration ([#5627](https://github.com/ethereum/EthLib/issues/5627)).
   From PQ, `complete` takes a STARK proof and returns a block that carries it, without assuming that it verifies.
   The BLS key equation and the non-cancellation conditions apply only before PQ; the registry lookup still applies at every fork.
@@ -3425,7 +3432,7 @@ Not yet released.
     `ofElements_map_of_mem`, `SszFields.ofValues_toValues_prod`, `ofValues_toValues_presentFieldsProd` and `SszType.forkContainer_ofValue_toValue` are the read-back lemmas the lawful instances now share.
 
 - In Lean and Python, Heze gains EIP-8483, the registration of post-quantum (PQ) data.
-  - A validator PQ registration request registers 64 bytes of PQ data for a validator that has not started to exit, has compounding credentials and sends it from its withdrawal address, unless the first 32 bytes are already registered.
+  - A validator PQ registration request registers 64 bytes of PQ data for a validator that has not started to exit, has compounding credentials and sends it from its withdrawal address, unless the first 32 bytes are already registered by another validator.
     A builder PQ registration request registers 32 bytes for a builder that has not started to exit and sends it from its execution address, unless the data is already registered.
     A new request of the same owner replaces its data (`processValidatorPqRegistrationRequest`, `processBuilderPqRegistrationRequest`, `Consensus/Transition/PqRegistrations.lean`).
   - From Heze, `initiateValidatorExit` and a consolidation remove the registration of the validator, and `initiateBuilderExit` removes the registration of the builder key (`removeValidatorPqRegistration`, `removeBuilderPqRegistration`).

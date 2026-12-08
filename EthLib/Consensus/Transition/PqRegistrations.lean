@@ -36,7 +36,11 @@ def pqVrfRoot (pqData : Vector UInt8 64) : Root :=
 
 The validator must not have started to exit, and must have compounding credentials.
 
-The request comes from the address of those credentials, and its key is not yet registered. -/
+The request comes from the address of those credentials.
+
+No other validator has registered the key of the request.
+
+So a validator can keep its key and change the rest of its data. -/
 def processValidatorPqRegistrationRequest (state : BeaconState preset fork)
     (heze : .hegota ≤ fork ∧ fork < .pq) (request : ValidatorPQRegistrationRequest) :
     Except TransitionError (BeaconState preset fork) := do
@@ -52,8 +56,11 @@ def processValidatorPqRegistrationRequest (state : BeaconState preset fork)
   unless credentialAddress validator.withdrawalCredentials == request.sourceAddress do
     return state
   let registrations := (state.validatorPqRegistrations heze).data
-  -- No registration has the same first 32 bytes of PQ data.
-  if registrations.any (pqKey ·.pqData == pqKey request.pqData) then return state
+  -- No registration of another validator has the same first 32 bytes of PQ data.
+  if registrations.any fun registration =>
+      registration.validatorIndex != validatorIndex &&
+        pqKey registration.pqData == pqKey request.pqData then
+    return state
   let registration : ValidatorPQRegistration := ⟨validatorIndex, request.pqData⟩
   -- A registration of the validator takes the new data, and otherwise a new one joins the end.
   let registrations :=

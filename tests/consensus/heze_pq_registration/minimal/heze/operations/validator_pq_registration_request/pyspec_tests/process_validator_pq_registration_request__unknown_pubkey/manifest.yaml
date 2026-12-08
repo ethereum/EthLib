@@ -1,0 +1,6 @@
+preset: minimal
+fork: heze
+runner: operations
+handler: validator_pq_registration_request
+suite: pyspec_tests
+case: process_validator_pq_registration_request__unknown_pubkey

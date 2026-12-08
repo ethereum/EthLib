@@ -101,13 +101,88 @@ private theorem nodup_map_push {α β : Type} [BEq β] [LawfulBEq β] {keys : α
   simp only [List.map_cons, List.map_nil, List.mem_singleton] at named
   exact fun equal => key_not_mem fresh (named ▸ equal ▸ mem)
 
+/-- No registration of another validator has the key of the given registration. -/
+private def KeyFree (list : Array ValidatorPQRegistration) (item : ValidatorPQRegistration) :
+    Prop :=
+  ¬(list.any fun registration => registration.validatorIndex != item.validatorIndex &&
+    pqKey registration.pqData == pqKey item.pqData) = true
+
+/-- If no other validator has the key of a registration, a registration of another validator has
+another key.
+
+Two positions of the list can hold one owner, so the index, not the position, is compared. -/
+private theorem pqKey_ne_of_keyFree {list : Array ValidatorPQRegistration}
+    {item : ValidatorPQRegistration} (fresh : KeyFree list item) {j : Nat} (inside : j < list.size)
+    (other : list[j].validatorIndex ≠ item.validatorIndex) :
+    pqKey list[j].pqData ≠ pqKey item.pqData := fun same =>
+  fresh (Array.any_iff_exists.mpr ⟨j, inside, Nat.zero_le _, by simp [inside, other, same]⟩)
+
+/-- Writing a registration over that of its owner keeps the keys distinct.
+
+The owners must be distinct, and no other validator may have the new key. -/
+private theorem keys_nodup_set_found {list : Array ValidatorPQRegistration}
+    {found : Fin list.size} {item : ValidatorPQRegistration}
+    (keys : (list.toList.map (pqKey ·.pqData)).Nodup)
+    (owners : (list.toList.map (·.validatorIndex)).Nodup)
+    (hit : list.findFinIdx? (·.validatorIndex == item.validatorIndex) = some found)
+    (fresh : KeyFree list item) :
+    ((list.set found item found.isLt).toList.map (pqKey ·.pqData)).Nodup := by
+  have own : list[found].validatorIndex = item.validatorIndex := by
+    simpa using (Array.findFinIdx?_eq_some_iff.mp hit).1
+  by_cases kept : pqKey list[found].pqData = pqKey item.pqData
+  -- The request keeps the key at that position, so the list of keys does not change.
+  · rw [Array.toList_set, List.map_set]
+    have unchanged : (list.toList.map (pqKey ·.pqData)).set found (pqKey item.pqData) =
+        list.toList.map (pqKey ·.pqData) := by
+      have inside : found.val < (list.toList.map (pqKey ·.pqData)).length := by simp
+      have read : (list.toList.map (pqKey ·.pqData))[found.val] = pqKey item.pqData := by
+        simpa using kept
+      rw [← read]
+      exact List.set_getElem_self inside
+    rw [unchanged]
+    exact keys
+  -- Otherwise no registration has the new key: no other validator has it, and the old data of the
+  -- validator had another key.
+  refine nodup_map_set (keys := fun r : ValidatorPQRegistration => pqKey r.pqData) keys
+    fun hit => ?_
+  obtain ⟨j, inside, -, same⟩ := Array.any_iff_exists.mp hit
+  have same : pqKey list[j].pqData = pqKey item.pqData := by simpa using same.2
+  by_cases other : list[j].validatorIndex = item.validatorIndex
+  -- Two positions with one owner are one position, since the owners are distinct.
+  · have equal : j = found.val := (List.Nodup.getElem_inj_iff owners
+      (i := j) (j := found.val) (hi := by simpa using inside) (hj := by simp)).mp
+      (by simpa using other.trans own.symm)
+    subst equal
+    exact kept same
+  · exact pqKey_ne_of_keyFree fresh inside other same
+
+/-- Appending the registration of a validator that has none keeps the keys distinct.
+
+No other validator may have its key. -/
+private theorem keys_nodup_push_missing {list : Array ValidatorPQRegistration}
+    {item : ValidatorPQRegistration} (keys : (list.toList.map (pqKey ·.pqData)).Nodup)
+    (miss : list.findFinIdx? (·.validatorIndex == item.validatorIndex) = none)
+    (fresh : KeyFree list item) :
+    ((list.push item).toList.map (pqKey ·.pqData)).Nodup := by
+  refine nodup_map_push (keys := fun r : ValidatorPQRegistration => pqKey r.pqData) keys
+    fun hit => ?_
+  obtain ⟨j, inside, -, same⟩ := Array.any_iff_exists.mp hit
+  rw [Array.findFinIdx?_eq_none_iff] at miss
+  have other : list[j].validatorIndex ≠ item.validatorIndex := fun equal =>
+    miss list[j] (Array.getElem_mem inside) (by simp [equal])
+  exact pqKey_ne_of_keyFree fresh inside other (by simpa using same.2)
+
 /-- A validator PQ registration request keeps the first 32 bytes of the registered data distinct.
 
-So, from registrations with distinct keys, no two validators come to hold the same PQ key. -/
+So if no two registrations share a key or a validator, no two validators come to hold one PQ key.
+
+A validator may send its own key again, so two registrations of one validator could end with one
+key. -/
 theorem processValidatorPqRegistrationRequest_keys_nodup {heze : .hegota ≤ fork ∧ fork < .pq}
     {request : ValidatorPQRegistrationRequest}
     (computed : processValidatorPqRegistrationRequest state heze request = .ok after)
-    (distinct : ((state.validatorPqRegistrations heze).data.toList.map (pqKey ·.pqData)).Nodup) :
+    (distinct : ((state.validatorPqRegistrations heze).data.toList.map (pqKey ·.pqData)).Nodup)
+    (owners : ((state.validatorPqRegistrations heze).data.toList.map (·.validatorIndex)).Nodup) :
     ((after.validatorPqRegistrations heze).data.toList.map (pqKey ·.pqData)).Nodup := by
   unfold processValidatorPqRegistrationRequest at computed
   simp only [bind, Except.bind, pure, Except.pure] at computed
@@ -116,10 +191,12 @@ theorem processValidatorPqRegistrationRequest_keys_nodup {heze : .hegota ≤ for
   all_goals try dsimp only
   all_goals first
     | with_reducible exact distinct
-    | (refine nodup_map_set (keys := fun r : ValidatorPQRegistration => pqKey r.pqData) distinct ?_
-       assumption)
-    | (refine nodup_map_push (keys := fun r : ValidatorPQRegistration => pqKey r.pqData) distinct ?_
-       assumption)
+    -- The request writes over the registration of its validator.
+    | (rename_i fresh _ _ hit
+       exact keys_nodup_set_found distinct owners hit fresh)
+    -- The request appends a registration for a validator that has none.
+    | (rename_i fresh _ miss
+       exact keys_nodup_push_missing distinct miss fresh)
 
 /-- A builder PQ registration request keeps the registered data of builders distinct. -/
 theorem processBuilderPqRegistrationRequest_data_nodup {heze : .hegota ≤ fork ∧ fork < .pq}
@@ -253,7 +330,7 @@ theorem processParentPqRegistrations_distinct {requests : ExecutionRequests pres
   have first : Keeps state middle := foldlM_ok_rel Keeps refl trans (fun s _ t step held => by
     obtain ⟨keys, indices, data, pubkeys⟩ := held
     obtain ⟨_, rfl⟩ := processValidatorPqRegistrationRequest_eq step
-    exact ⟨processValidatorPqRegistrationRequest_keys_nodup step keys,
+    exact ⟨processValidatorPqRegistrationRequest_keys_nodup step keys indices,
       processValidatorPqRegistrationRequest_indices_nodup step indices, data, pubkeys⟩) validators
   have second : Keeps middle after := foldlM_ok_rel Keeps refl trans (fun s _ t step held => by
     obtain ⟨keys, indices, data, pubkeys⟩ := held
