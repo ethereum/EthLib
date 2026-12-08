@@ -156,7 +156,6 @@ private theorem pending_key_claim (h : Setting config checks g split fin pulled 
     omega
   -- The run stays in the fork of the finalized state.
   have aFork : a.fork ≤ fork := fork_le_of_chainSteps ((Run.nil.snoc step).append post).chainSteps
-  have aEarly : a.fork < .glamsterdam := Nat.lt_of_le_of_lt aFork h.early
   have finite : (getCurrentEpoch a.state).toNat < FAR_FUTURE_EPOCH.toNat := by
     have ne := getCurrentEpoch_ne_farFuture h.twoSlots a.state
     have := (getCurrentEpoch a.state).toNat_lt
@@ -223,7 +222,8 @@ private theorem pending_key_claim (h : Setting config checks g split fin pulled 
           exact assignedU far
       rw [none]
       rfl
-    have debits := Internal.Run.partialDebit_le (fromFin.append pre) electra aEarly
+    have debits := Internal.Run.partialDebit_le (fromFin.append pre) electra
+      (h.indexable_of_fin (fromFin.append pre))
       (getCurrentEpoch pulled).toNat ((getCurrentEpoch pulled).toNat + 1) aInside
       (Internal.window_short h) v priorOk
     exact Nat.le_zero.mp (noEntry ▸ debits)
@@ -329,7 +329,7 @@ theorem syncDebits_window_le (h : Setting config checks g split fin pulled anc c
         2 * T.toNat ≤ 3 * pulledTotal.toNat :=
     Internal.step_band_of_guard h run within pulledOk
   have debits := (Internal.Run.syncDebits_le run h.altair
-    h.early (getCurrentEpoch pulled).toNat
+    (getCurrentEpoch pulled).toNat
     replayed pulledTotal.toNat (fun step member _ => band step member)
     (S.image fun v : ValidatorIndex => v.toNat)).1
   rw [Finset.sum_image fun _ _ _ _ same => UInt64.toNat_inj.mp same] at debits
@@ -714,7 +714,6 @@ private theorem propN_epoch_le (h : Setting config checks g split fin pulled anc
         (T.toNat / preset.EFFECTIVE_BALANCE_INCREMENT.toNat)) +
         216 * (pinTerms config pulled anc fin).perIncrement := by
   have uFork : u.fork = fork := Internal.fork_eq_of_run inner rest (Nat.le_refl _)
-  have uEarly : u.fork < .glamsterdam := by rw [uFork]; exact h.early
   have within : (getCurrentEpoch m).toNat ≤ (getCurrentEpoch pulled).toNat + 1 :=
     Nat.le_trans (UInt64.le_iff_toNat_le.mp
       (currentEpoch_le_of_chainSteps (inner.append rest).chainSteps)) h.near
@@ -1999,7 +1998,6 @@ private theorem block_idle_step {g : ForkedBeaconState preset}
 Before Electra the credits include its block deposits. -/
 private theorem key_idle_walk (h : Setting config checks g split fin pulled anc counted V)
     {z : ForkedBeaconState preset} (v : ℕ) (small : v < 2 ^ 64) (highC : ℕ)
-    (zEarly : z.fork < .glamsterdam)
     (zHigh : (getCurrentEpoch z.state).toNat ≤ highC + 1)
     -- The key is two epochs from its activation at the end of the run.
     (ahead : ∀ m : ForkedBeaconState preset, Run config checks m z → ∀ w : Validator,
@@ -2045,7 +2043,6 @@ private theorem key_idle_walk (h : Setting config checks g split fin pulled anc 
     rw [Internal.creditScan_snoc]
     simp only [selected, ↓reduceIte]
     obtain ⟨noGross, before⟩ := ih afterStep
-    have lastEarly : last.fork < .glamsterdam := Nat.lt_of_le_of_lt lastFork zEarly
     cases step with
     | block engine signed due ok =>
       have gross := Internal.block_balance_le_gross (engine := engine) (signed := signed) (due :=
@@ -2209,7 +2206,7 @@ theorem created_start (h : Setting config checks g split fin pulled anc counted 
       have mZ := UInt64.le_iff_toNat_le.mp (currentEpoch_le_of_chainSteps run.chainSteps)
       rw [← act]
       omega
-  obtain ⟨noGross, walk⟩ := key_idle_walk h v.toNat v.toNat_lt highC zEarly (by omega) ahead
+  obtain ⟨noGross, walk⟩ := key_idle_walk h v.toNat v.toNat_lt highC (by omega) ahead
     startZero pre Run.nil
   refine ⟨z, pre, post, splitEq, zEarly, zFork, zCounted,
     (Array.getElem?_eq_some_iff.mp found0).1, funded, hysteresis, reserve, by omega, noGross,
@@ -2238,10 +2235,11 @@ The run from X to the end is the shared segment and then the run from the split.
 
 The horizon plus two epochs is within the withdrawal delay of X.
 
-Before Electra, a run has no consolidation event, so the credits are zero. -/
+Before Electra, a run has no consolidation event, so the credits are zero.
+
+The run stays in the fork of the finalized state, so the bound holds at every fork. -/
 theorem cons_due_bound (genesis : Genesis config checks g)
     (shared : Run config checks g ⟨fork, fin⟩) (caps : CapOrder preset)
-    (early : fork < .glamsterdam)
     (fromFin : Run config checks ⟨fork, fin⟩ ⟨fork, split⟩)
     {z : BeaconState preset fork} (tail : Run config checks ⟨fork, split⟩ ⟨fork, z⟩) (high : ℕ)
     (endEpoch : (getCurrentEpoch z).toNat ≤ high + 1)
@@ -2269,7 +2267,7 @@ theorem cons_due_bound (genesis : Genesis config checks g)
     simp only at order
     omega
   have bound := Internal.Run.consolidation_credits_le_X_targets (config := config)
-    (checks := checks) shared genesis caps (fromFin.append tail) electra early high
+    (checks := checks) shared genesis caps (fromFin.append tail) electra (.inr (Nat.le_refl _)) high
     whole endEpoch withinDelay delay (T.image UInt64.toNat)
   have injective : Function.Injective UInt64.toNat := fun _ _ same => UInt64.toNat_inj.mp same
   simp only [injective.mem_finset_image] at bound
@@ -2296,7 +2294,7 @@ theorem cons_keys_le (h : Setting config checks g split fin pulled anc counted V
   have shallow := h.shallow
   obtain ⟨shared⟩ := h.toFin
   have each (v : ValidatorIndex) (hv : v ∈ T) : 1 ≤ Internal.dueAt fin highC {v} := by
-    have bound := Internal.cons_due_bound h.genesis shared h.caps h.early
+    have bound := Internal.cons_due_bound h.genesis shared h.caps
       fromFin tailC highC endEpochC (by omega) replayedF replayedC {v}
     rw [Internal.dueAt_eq fin highC]
     by_contra none
@@ -2401,7 +2399,7 @@ theorem consAmt_zero (h : Setting config checks g split fin pulled anc counted V
   rw [balanceEvents_eq_of_endpoint_le tailC (localHigh := hc) (by simp only; omega)
     (by simp only; omega)] at replayedC
   obtain ⟨shared⟩ := h.toFin
-  have bound := Internal.cons_due_bound h.genesis shared h.caps h.early
+  have bound := Internal.cons_due_bound h.genesis shared h.caps
     fromFin tailC hc (by omega) (by have := h.shallow; omega)
     replayedF replayedC {v}
   have empty : Internal.dueList fin hc {v} = [] := List.length_eq_zero_iff.mp (by
@@ -2533,9 +2531,9 @@ theorem budget_consolidations_base
         newlySlashed pulled counted split ∪
         createdSlashed counted split := ⟨_, rfl⟩
   obtain ⟨shared⟩ := h.toFin
-  have boundC := Internal.cons_due_bound h.genesis shared h.caps h.early
+  have boundC := Internal.cons_due_bound h.genesis shared h.caps
     fromFin tailC highC endEpochC (by omega) replayedFin replayedC Kall
-  have boundR := Internal.cons_due_bound h.genesis shared h.caps h.early
+  have boundR := Internal.cons_due_bound h.genesis shared h.caps
     fromFin tail high endEpoch (by omega) replayedF replayed V
   -- The shared segment's amounts of the newly slashed keys that exited before the finalized epoch.
   set S' := (newlySlashed pulled counted split).filter fun v =>

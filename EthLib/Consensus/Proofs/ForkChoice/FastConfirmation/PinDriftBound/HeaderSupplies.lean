@@ -1747,7 +1747,7 @@ private theorem syncF_run_le (h : Setting config checks g split fin pulled anc c
         · exact guarded step ((Run.contains_append _ _ _).mpr (.inl inFin)) T read
     · exact guarded step ((Run.contains_append _ _ _).mpr (.inr inTail)) T read
   have moves := (Internal.Run.syncDebits_le (pre.append t) h.altair
-    h.early highE replayed
+    highE replayed
     pulledTotal.toNat (fun step member _ => band step member) keys).2.1
   refine (Finset.sum_le_sum fun i _ => (Internal.syncF_eq evs i).le).trans (moves.trans (le_of_eq
       ?_))
@@ -2082,7 +2082,7 @@ theorem budget_sync (h : Setting config checks g split fin pulled anc counted V)
       exact Internal.exited_not_proposer h foundPulled exited _
         (pre.snoc (Step.block engine signed due ok)) p found same.symm
   have sharedRun := (Internal.Run.syncDebits_le fromFin h.altair
-    h.early high replayedF
+    high replayedF
     pulledTotal.toNat (fun step member _ => band step member) ∅).2.2 PD PK dP
     fun step member _ => apartK step member
   unfold Internal.syncSeatMoves at sharedRun
@@ -2286,7 +2286,7 @@ open DirectSafety.Apriori DirectSafety.Apriori.Internal in
 private theorem ceiling_run (h : Setting config checks g split fin pulled anc counted V)
     (electra : .pectra ≤ fork)
     {c a : ForkedBeaconState preset} (toC : Run config checks ⟨fork, split⟩ c)
-    (tail : Run config checks c a) (aEarly : a.fork < .glamsterdam) (aFork : a.fork ≤ fork)
+    (tail : Run config checks c a) (aFork : a.fork ≤ fork)
     (i : ℕ) (inside : i < c.state.validators.data.size) (highC : ℕ)
     (endEpoch : (getCurrentEpoch a.state).toNat ≤ highC + 1)
     (near : (getCurrentEpoch a.state).toNat ≤ (getCurrentEpoch pulled).toNat + 1)
@@ -2312,6 +2312,11 @@ private theorem ceiling_run (h : Setting config checks g split fin pulled anc co
       (Internal.netScan i highC tail +
         (Internal.creditScan (fun _ => false) (fun s => decide (s ≠ .rewards)) i highC tail))) := by
   classical
+  have indexable : a.state.RegistryIndexable := by
+    obtain ⟨toFin⟩ := h.toFin
+    obtain ⟨fromFin⟩ := h.fromFin
+    exact (run_justified_separated ((toFin.append fromFin).append (toC.append tail))
+      h.genesis).1.registryIndexable
   obtain ⟨P, hP, gainLe, -⟩ := Internal.pin_rate_exists h
   obtain ⟨P', hP', rateAll⟩ := Internal.key_rate_forked h
   rw [hP'.trans hP.symm] at rateAll
@@ -2333,7 +2338,7 @@ private theorem ceiling_run (h : Setting config checks g split fin pulled anc co
     exact rateAll z (toC.append r1) (Nat.le_trans (fork_le_of_chainSteps r2.chainSteps) aFork)
       (by omega)
   obtain ⟨-, -, third, fourth⟩ := Internal.Run.effective_floor_pair tail
-    (Internal.indexable_of_early aEarly)
+    indexable
     (.inl (Nat.le_trans electra cFork)) i inside 0 0 capHigh highC
     preset.MAX_EFFECTIVE_BALANCE_ELECTRA.toNat P
   have balances := fourth alignedCap startCap capCeil
@@ -2378,8 +2383,8 @@ theorem earlier_charge (h : Setting config checks g split fin pulled anc counted
   classical
   obtain ⟨shared⟩ := h.toFin
   obtain ⟨fromFin⟩ := h.fromFin
-  obtain ⟨pre, post, cut, aEarly, aEpoch⟩ :=
-    DirectSafety.Apriori.Internal.Run.contains_step_facts member h.early
+  obtain ⟨pre, post, cut, aEpoch⟩ :=
+    DirectSafety.Apriori.Internal.Run.contains_step_split_epoch member
   have aFork : a.fork ≤ fork :=
     Nat.le_trans step.chainStep.fork_le (fork_le_of_chainSteps post.chainSteps)
   -- the key is absent at the split, so it has a charge on the run before `a`
@@ -2522,9 +2527,6 @@ theorem earlier_charge (h : Setting config checks g split fin pulled anc counted
     have balSwitch := balS'.trans (Nat.add_le_add_right (Nat.min_le_right _ _) _)
     have sFork : s.fork ≤ fork := Nat.le_trans step1.chainStep.fork_le
       (Nat.le_trans (fork_le_of_chainSteps post1.chainSteps) aFork)
-    have s'Fork : s'.fork ≤ fork := Nat.le_trans (fork_le_of_chainSteps post1.chainSteps) aFork
-    have sEarly : s.fork < .glamsterdam := Nat.lt_of_le_of_lt sFork h.early
-    have s'Early : s'.fork < .glamsterdam := Nat.lt_of_le_of_lt s'Fork h.early
     have insideS : i < s.state.validators.data.size :=
       Nat.lt_of_lt_of_le insideC pre1.registryLifecycle.size_le
     have insideS' : i < s'.state.validators.data.size := Nat.lt_of_lt_of_le insideS
@@ -2545,13 +2547,13 @@ theorem earlier_charge (h : Setting config checks g split fin pulled anc counted
         preset.EFFECTIVE_BALANCE_INCREMENT.toNat = 0 := by
       simpa [UInt64.toNat_mod] using congrArg UInt64.toNat h.aligned.2.1
     -- the run from the epoch start to the switch, at the activation balance as cap
-    obtain ⟨-, ceil1⟩ := ceiling_run h electra toCC pre1 sEarly sFork i insideC highC (by omega)
+    obtain ⟨-, ceil1⟩ := ceiling_run h electra toCC pre1 sFork i insideC highC (by omega)
       (by omega) preset.MIN_ACTIVATION_BALANCE.toNat minLe alignedMin (by omega)
       (effectiveAt cc i + preset.upwardBand) (by omega)
       (fun z member => Nat.le_trans
         (Internal.capCeil_path pre1 h.caps (Nat.le_trans sFork cFork) i z member) capS)
     -- the run from the switch to the key's state, at its cap
-    obtain ⟨-, ceil2⟩ := ceiling_run h electra (toCC.append (pre1.snoc step1)) post1 aEarly aFork i
+    obtain ⟨-, ceil2⟩ := ceiling_run h electra (toCC.append (pre1.snoc step1)) post1 aFork i
       insideS' highC (by omega) near (PinTerms.capAt a i) capEnd alignedCap
       (Nat.le_trans (Internal.effective_le_cap_at (shared.append (fromFin.append
         (toCC.append (pre1.snoc step1)))) h.genesis h.caps i)
@@ -2611,7 +2613,7 @@ theorem earlier_charge (h : Setting config checks g split fin pulled anc counted
           exact flipCase ⟨below, ne⟩
         have := Nat.min_le_right (actualBalanceAt cc i) (PinTerms.capAt a i)
         omega
-    obtain ⟨-, ceiling⟩ := ceiling_run h electra toCC tail2 aEarly aFork i insideC highC (by omega)
+    obtain ⟨-, ceiling⟩ := ceiling_run h electra toCC tail2 aFork i insideC highC (by omega)
         near
       (PinTerms.capAt a i) capEnd alignedCap (Nat.le_trans startEff capCC)
       (effectiveAt cc i + preset.upwardBand) startBal capCeil
