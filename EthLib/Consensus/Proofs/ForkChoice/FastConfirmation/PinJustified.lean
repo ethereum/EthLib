@@ -180,9 +180,10 @@ theorem justifiedPinned_of_setting [DecidablePred (· ∈ J)] {anchor : Store pr
           .ok ((e.world i).state a).finalizedCheckpoint.root)
     -- The pin's guard holds at the selected head's finalized state, within the withdrawal delay.
     (guarded : PinGuarded (e := e) last)
-    -- The theorem covers every fork from Altair.
+    -- The theorem covers every fork from Altair before PQ.
+    --
+    -- The pin reads BLS keys and sync committees, which PQ rewrites and removes.
     (altair : .altair ≤ fork)
-    -- The theorem stays before PQ on this branch: the pin reads BLS keys and sync committees.
     (beforePq : fork < .pq)
     -- From Gloas, an assumption on the anchor: its registry has room for each epoch's deposits.
     --
@@ -375,7 +376,7 @@ include bls anchored start anchorSlot anchorEpochOk anchorHeader anchorZero gene
 
 /-- On the mainnet preset, the voters of a call pin the justified checkpoints of its epoch.
 
-From Altair this assumes cross-store finality and the guard for the selected head.
+From Altair before PQ this assumes cross-store finality and the guard for the selected head.
 
 From Gloas it also assumes the anchor's registry room. -/
 theorem justifiedPinned_of_setting.mainnet (mainnet : preset = Preset.mainnet) :
@@ -390,7 +391,7 @@ theorem justifiedPinned_of_setting.mainnet (mainnet : preset = Preset.mainnet) :
 
 /-- On the minimal preset, the voters of a call pin the justified checkpoints of its epoch.
 
-From Altair this assumes cross-store finality and the guard for the selected head.
+From Altair before PQ this assumes cross-store finality and the guard for the selected head.
 
 From Gloas it also assumes the anchor's registry room. -/
 theorem justifiedPinned_of_setting.minimal (minimal : preset = Preset.minimal) :
@@ -462,7 +463,7 @@ include anchored start anchorSlot anchorBoundary fits windows params roots absen
   callBeginOk atCall originEpochOk descends nextOk firstOk beginOk covers callBound byTime
   ready sameEpoch
 
-/-- From Altair, the setting gives the main theorem's pin and held-state fork bound.
+/-- From Altair before PQ, the setting gives the main theorem's pin and held-state fork bound.
 
 The conclusion is the main theorem's, under its other premises, including coverage and the reserve.
 
@@ -488,10 +489,10 @@ theorem Execution.justified_eq_currentTarget_of_noConflictingCheckpoint_of_setti
       ((e.world j).state b).getCheckpointBlock ((e.world j).state b).justifiedCheckpoint.root
         ((e.world i).state a).finalizedCheckpoint.epoch =
           .ok ((e.world i).state a).finalizedCheckpoint.root)
-    -- The pin guard holds, the fork is from Altair, and the horizon precedes the next fork.
+    -- The pin guard holds, the fork is from Altair before PQ, and the horizon precedes the next fork.
     (guarded : PinGuarded (e := e) time)
     (altair : .altair ≤ fork)
-    -- The theorem stays before PQ on this branch: the pin reads BLS keys and sync committees.
+    -- Before PQ: the pin reads BLS keys and sync committees.
     (beforePq : fork < .pq)
     -- From Gloas, an assumption on the anchor: its registry has room past the horizon.
     (room : .glamsterdam ≤ fork → anchorState.validators.data.size +

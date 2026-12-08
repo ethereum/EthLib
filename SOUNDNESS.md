@@ -4999,7 +4999,7 @@ There the confirmed block is of an earlier epoch than the target, so Theorem 1 s
 The confirmed-root coverage theorem does not supply this origin coverage, even from Electra.
 Its confirmed root may predate the target epoch.
 Its coverage starts at the following slot, not at the call.
-`Execution.confirmedRoot_covers` applies only to the last call of a consecutive run, and `Execution.confirmedWalk_end_on_honest_heads` to any call of it.
+`Execution.confirmedRoot_covers` applies only to the last call of a consecutive run, and `Execution.confirmedWalk_end_on_honest_heads` to any call of it before PQ.
 Neither applies to an arbitrary caller at a slot start.
 
 `Execution.confirmedRoot_covers` in `Consensus/Proofs/ForkChoice/FastConfirmation/ConfirmedCallStep.lean` addresses Theorem 1 of [#1458](https://github.com/ethereum/EthLib/issues/1458).
@@ -5252,7 +5252,7 @@ The partial payments of the window fit the due entries of the finalized state's 
 The credited keys of the window fit its proposers, sync seats and deposit passes at every fork before PQ (`credited_piece` and its period sums `credited_pieces_seated`), and the cut of its proposer credits reads `run_cuts_of_additive_any_fork`.
 The deposit events of the window fit the reserve's deposit term at every fork: from Gloas each epoch's deposit churn is the exit churn capped at `MAX_PER_EPOCH_ACTIVATION_CHURN_LIMIT_GLOAS`, the cap that the term reads.
 A window that starts before Gloas must end before Gloas, so one that crosses the Gloas fork epoch is not covered.
-No proof of the pin's drift bound reads `fork < .glamsterdam`, and the setting no longer takes it: a key that a step of the window newly slashes was activated by the epoch at the step's start, at every fork from Altair before PQ (`Step.slashed_activated_any_fork`).
+No proof of the pin's drift bound reads `fork < .glamsterdam`, and the setting does not take it: a key that a step of the window newly slashes was activated by the epoch at the step's start, at every fork from Altair before PQ (`Step.slashed_activated_any_fork`).
 So `PinDrift.le_pinReserve` bounds the drift from Gloas too, under the setting's `room`.
 On the PQ branch the setting takes `fork < .pq` (`beforePq`), and the pin's statements take that the run ends before PQ, or for the floor and partial-payment reads that it does not cross into PQ; the upgrade to PQ rewrites the keys and makes each unregistered validator exit.
 
@@ -5277,7 +5277,7 @@ For each walked member they include the run drift reserve, the near exit reserve
 All three assume the quorum drift bound only before Altair and derive it from Altair.
 That premise is itself a disjunction: the bound, or a collision of two honest stores.
 
-The three theorems differ in how they name the call, in their fork range and in two fixed values.
+The three theorems differ in how they name the call and in two fixed values; on the PQ branch all three need a fork before PQ.
 `Execution.confirmedRoot_covers` takes the complete fold of the calls, the last event, its following slot start and that this start is at most the limit.
 `Execution.callInvariant_of_run` takes one call of the run (`CallAt`) and a bound on that call's time.
 `Execution.confirmedWalk_end_on_honest_heads` takes one call, its successor slot and that slot's start time.

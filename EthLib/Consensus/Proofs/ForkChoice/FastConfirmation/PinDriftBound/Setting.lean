@@ -161,7 +161,7 @@ end Internal
 
 /-- The setting of the pin's drift bound for one call.
 
-It is stated from Altair, at every fork.
+It is stated from Altair, at every fork before PQ.
 
 From Gloas it asks that the finalized registry leave room for the window's deposits.
 
@@ -175,7 +175,7 @@ structure Setting (config : Config) (checks : SignatureChecks) (g : ForkedBeacon
   toPulled : Nonempty (Run config checks ⟨fork, split⟩ ⟨fork, pulled⟩)
   toCounted : Nonempty (Run config checks ⟨fork, split⟩ ⟨fork, counted⟩)
   altair : .altair ≤ fork
-  -- The setting stays before PQ on this branch: the drift chain reads sync committees and BLS keys.
+  -- Before PQ: the drift chain reads sync committees and BLS keys.
   beforePq : fork < .pq
   -- An assumption from Gloas: the finalized registry has room for a full deposit pass each epoch.
   --
