@@ -110,7 +110,7 @@ PQ adds the expiry of preregistrations last, as [EIP-8205] specifies.
 
 [EIP-7917]: https://eips.ethereum.org/EIPS/eip-7917#specification
 [EIP-7732]: https://eips.ethereum.org/EIPS/eip-7732#state-transition
-[EIP-8015]: https://eips.ethereum.org/EIPS/eip-8015#validation-changes
+[EIP-8015]: https://github.com/ethereum/EIPs/blob/0ebff04bf89b696d51ebf2ff9d029940ef3ed693/EIPS/eip-8015.md#validation-changes
 [EIP-8530]: https://github.com/ethereum/EIPs/blob/94433ac718cc93de3a0cc1ce674c019ccd4d1d5f/EIPS/eip-8530.md#aggregation-committees
 [EIP-8205]: https://github.com/ethereum/EIPs/blob/26eb9245919439fad389fc6802a34f9589aa1929/EIPS/eip-8205.md#consensus-layer
 -/
@@ -247,7 +247,7 @@ Gloas adds the payload of the parent block, as [EIP-7732] specifies.
 Heze drops the deposit vote, as [EIP-8015] specifies.
 
 [EIP-7732]: https://eips.ethereum.org/EIPS/eip-7732#state-transition
-[EIP-8015]: https://eips.ethereum.org/EIPS/eip-8015#validation-changes
+[EIP-8015]: https://github.com/ethereum/EIPs/blob/0ebff04bf89b696d51ebf2ff9d029940ef3ed693/EIPS/eip-8015.md#validation-changes
 -/
 def stateBeforeOperations (config : Config) (checks : SignatureChecks)
     (engine : ExecutionEngine preset fork) (state : BeaconState preset fork)
