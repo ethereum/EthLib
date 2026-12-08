@@ -21,6 +21,8 @@ At the end of each epoch on the way, the signers must hold at most the active ba
 
 The draws must end, and a run before Altair must end within the epoch limit.
 
+At Heze, the states that the upgrades pass must have their pending payments named.
+
 On mainnet, the step covers the limits for 6500 epochs at a budget of `2^57` Gwei.
 
 The chain then spends at most the mainnet allowance.

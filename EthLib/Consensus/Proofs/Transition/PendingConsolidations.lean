@@ -2227,8 +2227,9 @@ private theorem pqUpgrade {s : BeaconState preset .hegota} {t : BeaconState pres
 
 /-- The upgrades due at a slot keep the queue apart at every fork, and the order when tracked.
 
-The upgrade to PQ needs a positive withdrawal delay, the unregistered delay at least that, and a
-backlog that fits. -/
+The upgrade to PQ needs a positive withdrawal delay, and the unregistered delay at least that.
+
+It also needs a backlog that fits. -/
 private theorem upgrades {track : Prop} {forked y : ForkedBeaconState preset}
     (holds : (track →
         PendingConsolidationsOrdered config (getCurrentEpoch forked.state).toNat forked.state) ∧

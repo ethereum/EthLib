@@ -793,8 +793,8 @@ theorem processAttesterSlashing_single_slashed_or_accepted_at {config : Config}
   refine ⟨i.toUInt64, validator, ⟨getValidator_eq_ok_iff.mpr (by rwa [numeric]), rfl⟩, ?_⟩
   intro engine block advanced turn j advancedOk later nextAtMost crossing turned bounded atJ
   obtain ⟨current, currentFound, currentKey, outcome⟩ := attesterSlashing_accepted_of_lifetime
-    shared genesis conditions fits covers withdrawable activationIncrement holds beforePq within found
-    ⟨activation, withdrawal⟩ pair sameFork1 sameFork2 s1 s2 verified1 verified2 attesters
+    shared genesis conditions fits covers withdrawable activationIncrement holds beforePq within
+    found ⟨activation, withdrawal⟩ pair sameFork1 sameFork2 s1 s2 verified1 verified2 attesters
     advancedOk later nextAtMost crossing turned bounded atJ
   have found : getValidator turn i.toUInt64 = .ok current :=
     getValidator_eq_ok_iff.mpr (by rwa [numeric])

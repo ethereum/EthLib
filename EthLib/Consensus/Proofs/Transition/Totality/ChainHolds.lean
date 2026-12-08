@@ -943,7 +943,7 @@ private theorem ChainHolds.of_advanceSlot {start : RunStart} {step : BlockStep}
       · rw [epochEq, perIncrement, weight, departed, departing]
         exact charge.potential
 
-/-- The upgrades due at a slot keep activity before its epoch, which must not be the first.
+/-- The upgrades due at a slot keep activity before its epoch, which must be positive.
 
 The upgrade to PQ exits each unregistered validator at the fork epoch, so not before it. -/
 private theorem processUpgrades_activeKept {forked after : ForkedBeaconState preset}
@@ -1111,7 +1111,9 @@ theorem UpgradesPass.slot {first reached : ForkedBeaconState preset}
 
 That is, each valued pending payment there names a builder of the registry.
 
-A run from genesis gives it (`ForkedPaymentFacts.paymentsInside`), and so does a run before PQ.
+The facts on the payments of a run from genesis give it (`ForkedPaymentFacts.paymentsInside`).
+
+A run before PQ has it by itself.
 -/
 def UpgradesPaid (config : Config) (checks : SignatureChecks) (forked : ForkedBeaconState preset)
     (count : Nat) : Prop :=
@@ -1162,7 +1164,7 @@ theorem ChainHolds.advanceSlotAcross_exists_ok
         upgradeDue config upgrading = true → UpgradeDrawsEnd config upgrading)
     -- At Heze, a state that the upgrades pass has each valued pending payment name a builder.
     --
-    -- A run from genesis gives it (`ForkedPaymentFacts.paymentsInside`); the bounds do not.
+    -- The facts on the payments give it (`ForkedPaymentFacts.paymentsInside`); the bounds do not.
     (paid : ∀ advanced, advanceSlot config checks forked.state = .ok advanced →
       ∀ upgrading, UpgradesPass config checks ⟨forked.fork, advanced⟩ upgrading →
         upgradeDue config upgrading = true → ForkedPaymentsInside upgrading)

@@ -10291,6 +10291,11 @@ There the theorems take that each valued pending payment of the Heze state names
 When the run reaches PQ, they also take the delay for unregistered validators at least the least withdrawal delay (`RunConditions.delays`).
 They take an exit ceiling at the end of the run that, plus the least delay, is at most the PQ fork epoch plus the delay for unregistered validators (`RunConditions.backlog`).
 That bounds the end of the consolidation queue, so the upgrade keeps the order of the pending consolidations; without such a bound the upgrade can break that order.
+The exit ceiling grows in each epoch by the budget in increments plus the registry load plus one.
+A run that crosses PQ starts before the fork epoch, so it spans at least one epoch.
+With the mainnet delays and lookahead, `firstStart` and `backlog` together then ask that the budget in increments plus the load be at most 16123.
+So the crossing theorems cover only registries of about 500 validators of 32 ETH; at the mainnet budget of `2^57` Gwei the conditions fail.
+A bound on the consolidation queue tighter than the exit ceiling would lift this limit; no theorem gives one yet.
 Justification and finalization need two slots an epoch and a buffer of block roots that reaches the epoch before (`Preset.RootsReachPreviousEpoch`).
 With one slot an epoch the specification itself can fail there.
 Before Altair they also assume that the committees of the pending attestations can be computed (`PendingResolved`), which a block checked when it included them.
