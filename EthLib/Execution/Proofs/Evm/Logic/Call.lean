@@ -38,7 +38,7 @@ theorem callStep_child (hfork : .berlin ≤ fork) {kind : CallKind}
     (hst : evm.stack.val =
       g :: a :: ((if kind.sendsValue then [0] else []) ++ i :: isz :: o :: osz :: rest))
     (hcode : evm.state.getCode (evm.state.getAccount (toAddressMasked a)).codeHash = .ok calleeCode)
-    (hdel : .pectra ≤ fork → delegatedAddress calleeCode = none)
+    (hdel : .pectra ≤ fork → delegatedAddress fork calleeCode = none)
     (hdepth : evm.message.depth + 1 ≤ STACK_DEPTH_LIMIT)
     (hgas : callBaseCost fork (decide (toAddressMasked a ∉ evm.substate.accessedAddresses)) +
       (extendMemory evm.memory.size [(i, isz), (o, osz)]).cost ≤ evm.gas)
@@ -76,7 +76,7 @@ theorem callStep_call (hfork : .berlin ≤ fork)
     {evm : Evm fork Nat} {g a i isz o osz : U256} {rest : List U256} {calleeCode : ByteArray}
     (hst : evm.stack.val = g :: a :: 0 :: i :: isz :: o :: osz :: rest)
     (hcode : evm.state.getCode (evm.state.getAccount (toAddressMasked a)).codeHash = .ok calleeCode)
-    (hdel : .pectra ≤ fork → delegatedAddress calleeCode = none)
+    (hdel : .pectra ≤ fork → delegatedAddress fork calleeCode = none)
     (hdepth : evm.message.depth + 1 ≤ STACK_DEPTH_LIMIT)
     (hgas : callBaseCost fork (decide (toAddressMasked a ∉ evm.substate.accessedAddresses)) +
       (extendMemory evm.memory.size [(i, isz), (o, osz)]).cost ≤ evm.gas)
@@ -112,7 +112,7 @@ theorem callStep_staticcall (hfork : .berlin ≤ fork)
     {evm : Evm fork Nat} {g a i isz o osz : U256} {rest : List U256} {calleeCode : ByteArray}
     (hst : evm.stack.val = g :: a :: i :: isz :: o :: osz :: rest)
     (hcode : evm.state.getCode (evm.state.getAccount (toAddressMasked a)).codeHash = .ok calleeCode)
-    (hdel : .pectra ≤ fork → delegatedAddress calleeCode = none)
+    (hdel : .pectra ≤ fork → delegatedAddress fork calleeCode = none)
     (hdepth : evm.message.depth + 1 ≤ STACK_DEPTH_LIMIT)
     (hgas : callBaseCost fork (decide (toAddressMasked a ∉ evm.substate.accessedAddresses)) +
       (extendMemory evm.memory.size [(i, isz), (o, osz)]).cost ≤ evm.gas)
@@ -178,7 +178,7 @@ theorem callStep_value (hfork : .berlin ≤ fork)
     (hstatic : evm.message.isStatic = false)
     (hbal : v ≤ (evm.state.getAccount evm.message.currentTarget).balance)
     (hcode : evm.state.getCode (evm.state.getAccount (toAddressMasked a)).codeHash = .ok calleeCode)
-    (hdel : .pectra ≤ fork → delegatedAddress calleeCode = none)
+    (hdel : .pectra ≤ fork → delegatedAddress fork calleeCode = none)
     (hdepth : evm.message.depth + 1 ≤ STACK_DEPTH_LIMIT)
     -- The extra price is the access of EIP-2929, 2600 when cold and 100 when warm, from Berlin.
     --
@@ -226,7 +226,7 @@ theorem callStep_value (hfork : .berlin ≤ fork)
   have himpure : ¬(message.txEnv.pure = true ∧ pureCallee fork (toAddressMasked a) = false) :=
     fun ⟨hp, hc⟩ => by simp [hpure hp] at hc
   have hdel' : (if Fork.pectra ≤ fork ∧ isProtocolVerifier fork (toAddressMasked a) = false
-      then delegatedAddress calleeCode else none) = none := by
+      then delegatedAddress fork calleeCode else none) = none := by
     split
     · exact hdel (‹_ ∧ _›).1
     · rfl
@@ -316,7 +316,7 @@ theorem callStep_value_low (hfork : .berlin ≤ fork)
     (hstatic : evm.message.isStatic = false)
     (hbal : (evm.state.getAccount evm.message.currentTarget).balance < v)
     (hcode : evm.state.getCode (evm.state.getAccount (toAddressMasked a)).codeHash = .ok calleeCode)
-    (hdel : .pectra ≤ fork → delegatedAddress calleeCode = none)
+    (hdel : .pectra ≤ fork → delegatedAddress fork calleeCode = none)
     (hgas : (callBaseCost fork (decide (toAddressMasked a ∉ evm.substate.accessedAddresses)) +
           callNewAccountGas fork evm.state (toAddressMasked a) v + callValueCost fork v) +
       (extendMemory evm.memory.size [(i, isz), (o, osz)]).cost ≤ evm.gas)
@@ -351,7 +351,7 @@ theorem callStep_value_low (hfork : .berlin ≤ fork)
   have himpure : ¬(message.txEnv.pure = true ∧ pureCallee fork (toAddressMasked a) = false) :=
     fun ⟨hp, hc⟩ => by simp [hpure hp] at hc
   have hdel' : (if Fork.pectra ≤ fork ∧ isProtocolVerifier fork (toAddressMasked a) = false
-      then delegatedAddress calleeCode else none) = none := by
+      then delegatedAddress fork calleeCode else none) = none := by
     split
     · exact hdel (‹_ ∧ _›).1
     · rfl
@@ -431,7 +431,8 @@ theorem callBaseCost_of_berlin (hfork : .berlin ≤ fork) (hglam : fork < .glams
 theorem instruction_call : instruction (Meter := Nat) fork .call = none := by
   simp [instruction, stackOnlyStep, controlFlowStep, memoryDataStep, returnOpStep,
     environmentStep, accountStep, storageStep, transientStorageStep, logOpStep,
-    selfdestructOpStep, frameStep, setcodefromOpStep, HOrElse.hOrElse, OrElse.orElse, Option.orElse]
+    selfdestructOpStep, frameStep, setselfdelegateOpStep, HOrElse.hOrElse, OrElse.orElse,
+    Option.orElse]
 
 /-- CALL runs the step of a call. -/
 theorem messageInstruction_call :
@@ -460,7 +461,7 @@ theorem callKindWith (hfork : .berlin ≤ fork) {kind : CallKind}
     -- The callee runs the code of `to`, which the state holds.
     (hcode : state.getCode (state.getAccount (toAddressMasked to)).codeHash = .ok calleeCode)
     -- From Pectra, that code is no delegation.
-    (hdel : .pectra ≤ fork → delegatedAddress calleeCode = none)
+    (hdel : .pectra ≤ fork → delegatedAddress fork calleeCode = none)
     -- The depth of the frame must leave room for one more frame.
     (hdepth : message.depth + 1 ≤ STACK_DEPTH_LIMIT)
     (hcold : decide (toAddressMasked to ∉ substate.accessedAddresses) = cold)
@@ -556,7 +557,7 @@ theorem callWith (hfork : .berlin ≤ fork)
     -- The callee runs the code of `to`, which the state holds.
     (hcode : state.getCode (state.getAccount (toAddressMasked to)).codeHash = .ok calleeCode)
     -- From Pectra, that code is no delegation.
-    (hdel : .pectra ≤ fork → delegatedAddress calleeCode = none)
+    (hdel : .pectra ≤ fork → delegatedAddress fork calleeCode = none)
     (hdepth : message.depth + 1 ≤ STACK_DEPTH_LIMIT)
     (hcold : decide (toAddressMasked to ∉ substate.accessedAddresses) = cold)
     (hgas : (callBaseCost fork cold) +
@@ -688,7 +689,7 @@ theorem call (hfork : .berlin ≤ fork)
     -- The callee runs the code of `to`, which the state holds.
     (hcode : state.getCode (state.getAccount (toAddressMasked to)).codeHash = .ok calleeCode)
     -- From Pectra, that code is no delegation.
-    (hdel : .pectra ≤ fork → delegatedAddress calleeCode = none)
+    (hdel : .pectra ≤ fork → delegatedAddress fork calleeCode = none)
     (hdepth : message.depth + 1 ≤ STACK_DEPTH_LIMIT)
     (hcold : decide (toAddressMasked to ∉ substate.accessedAddresses) = cold)
     (hgas : (callBaseCost fork cold) ≤ gas)
@@ -740,7 +741,8 @@ theorem call (hfork : .berlin ≤ fork)
 theorem instruction_staticcall : instruction (Meter := Nat) fork .staticcall = none := by
   simp [instruction, stackOnlyStep, controlFlowStep, memoryDataStep, returnOpStep,
     environmentStep, accountStep, storageStep, transientStorageStep, logOpStep,
-    selfdestructOpStep, frameStep, setcodefromOpStep, HOrElse.hOrElse, OrElse.orElse, Option.orElse]
+    selfdestructOpStep, frameStep, setselfdelegateOpStep, HOrElse.hOrElse, OrElse.orElse,
+    Option.orElse]
 
 /-- From Byzantium, STATICCALL runs the step of a static call. -/
 theorem messageInstruction_staticcall (hfork : .byzantium ≤ fork) :
@@ -756,7 +758,7 @@ theorem staticcallWith (hfork : .berlin ≤ fork)
     -- The callee runs the code of `to`, which the state holds.
     (hcode : state.getCode (state.getAccount (toAddressMasked to)).codeHash = .ok calleeCode)
     -- From Pectra, that code is no delegation.
-    (hdel : .pectra ≤ fork → delegatedAddress calleeCode = none)
+    (hdel : .pectra ≤ fork → delegatedAddress fork calleeCode = none)
     (hdepth : message.depth + 1 ≤ STACK_DEPTH_LIMIT)
     (hcold : decide (toAddressMasked to ∉ substate.accessedAddresses) = cold)
     (hgas : (callBaseCost fork cold) +
@@ -825,7 +827,7 @@ theorem staticcall (hfork : .berlin ≤ fork)
     -- The callee runs the code of `to`, which the state holds.
     (hcode : state.getCode (state.getAccount (toAddressMasked to)).codeHash = .ok calleeCode)
     -- From Pectra, that code is no delegation.
-    (hdel : .pectra ≤ fork → delegatedAddress calleeCode = none)
+    (hdel : .pectra ≤ fork → delegatedAddress fork calleeCode = none)
     (hdepth : message.depth + 1 ≤ STACK_DEPTH_LIMIT)
     (hcold : decide (toAddressMasked to ∉ substate.accessedAddresses) = cold)
     (hgas : (callBaseCost fork cold) ≤ gas)
@@ -876,7 +878,8 @@ theorem staticcall (hfork : .berlin ≤ fork)
 theorem instruction_delegatecall : instruction (Meter := Nat) fork .delegatecall = none := by
   simp [instruction, stackOnlyStep, controlFlowStep, memoryDataStep, returnOpStep,
     environmentStep, accountStep, storageStep, transientStorageStep, logOpStep,
-    selfdestructOpStep, frameStep, setcodefromOpStep, HOrElse.hOrElse, OrElse.orElse, Option.orElse]
+    selfdestructOpStep, frameStep, setselfdelegateOpStep, HOrElse.hOrElse, OrElse.orElse,
+    Option.orElse]
 
 /-- From Homestead, DELEGATECALL runs the step of a delegate call. -/
 theorem messageInstruction_delegatecall (hfork : .homestead ≤ fork) :
@@ -892,7 +895,7 @@ theorem delegatecallWith (hfork : .berlin ≤ fork)
     -- The callee runs the code of `to`, which the state holds.
     (hcode : state.getCode (state.getAccount (toAddressMasked to)).codeHash = .ok calleeCode)
     -- From Pectra, that code is no delegation.
-    (hdel : .pectra ≤ fork → delegatedAddress calleeCode = none)
+    (hdel : .pectra ≤ fork → delegatedAddress fork calleeCode = none)
     (hdepth : message.depth + 1 ≤ STACK_DEPTH_LIMIT)
     (hcold : decide (toAddressMasked to ∉ substate.accessedAddresses) = cold)
     (hgas : (callBaseCost fork cold) +
@@ -961,7 +964,8 @@ theorem delegatecallWith (hfork : .berlin ≤ fork)
 theorem instruction_callcode : instruction (Meter := Nat) fork .callcode = none := by
   simp [instruction, stackOnlyStep, controlFlowStep, memoryDataStep, returnOpStep,
     environmentStep, accountStep, storageStep, transientStorageStep, logOpStep,
-    selfdestructOpStep, frameStep, setcodefromOpStep, HOrElse.hOrElse, OrElse.orElse, Option.orElse]
+    selfdestructOpStep, frameStep, setselfdelegateOpStep, HOrElse.hOrElse, OrElse.orElse,
+    Option.orElse]
 
 /-- CALLCODE runs the step of a call of code. -/
 theorem messageInstruction_callcode :
@@ -977,7 +981,7 @@ theorem callcodeWith (hfork : .berlin ≤ fork)
     -- The callee runs the code of `to`, which the state holds.
     (hcode : state.getCode (state.getAccount (toAddressMasked to)).codeHash = .ok calleeCode)
     -- From Pectra, that code is no delegation.
-    (hdel : .pectra ≤ fork → delegatedAddress calleeCode = none)
+    (hdel : .pectra ≤ fork → delegatedAddress fork calleeCode = none)
     (hdepth : message.depth + 1 ≤ STACK_DEPTH_LIMIT)
     (hcold : decide (toAddressMasked to ∉ substate.accessedAddresses) = cold)
     (hgas : (callBaseCost fork cold) +
@@ -1052,7 +1056,7 @@ theorem callValue (hfork : .berlin ≤ fork)
     (hv : v ≠ 0) (hstatic : message.isStatic = false)
     (hbal : v ≤ (state.getAccount message.currentTarget).balance)
     (hcode : state.getCode (state.getAccount (toAddressMasked to)).codeHash = .ok calleeCode)
-    (hdel : .pectra ≤ fork → delegatedAddress calleeCode = none)
+    (hdel : .pectra ≤ fork → delegatedAddress fork calleeCode = none)
     (hdepth : message.depth + 1 ≤ STACK_DEPTH_LIMIT)
     (hcold : decide (toAddressMasked to ∉ substate.accessedAddresses) = cold)
     -- The call pays its extra price and the growth of memory.
@@ -1151,7 +1155,7 @@ theorem callValueLow (hfork : .berlin ≤ fork)
     (hv : v ≠ 0) (hstatic : message.isStatic = false)
     (hbal : (state.getAccount message.currentTarget).balance < v)
     (hcode : state.getCode (state.getAccount (toAddressMasked to)).codeHash = .ok calleeCode)
-    (hdel : .pectra ≤ fork → delegatedAddress calleeCode = none)
+    (hdel : .pectra ≤ fork → delegatedAddress fork calleeCode = none)
     (hcold : decide (toAddressMasked to ∉ substate.accessedAddresses) = cold)
     -- The call pays as with enough value.
     (hgas : (callBaseCost fork cold +
@@ -1329,7 +1333,8 @@ theorem staticcall_noCode (hfork : .berlin ≤ fork)
     hfork hlt hbyte
     (ofByte_of_decode rfl (Nat.le_trans (by decide) hfork)) instruction_staticcall
     (messageInstruction_staticcall (Nat.le_trans (by decide) hfork)) hcode
-    (fun _ => rfl) hdepth (by simpa only [routeCost, Nat.add_zero] using hgas) (by simp)
+    (fun _ => delegatedAddress_empty) hdepth (by simpa only [routeCost, Nat.add_zero] using hgas)
+    (by simp)
     (fun h => absurd (h.symm.trans hpure) Bool.noConfusion)
   refine h.toUnder.consequence (fun _ h => h) ?_
   rintro after ⟨caller, msg, child,

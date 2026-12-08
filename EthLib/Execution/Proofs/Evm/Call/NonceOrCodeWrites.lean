@@ -227,15 +227,6 @@ theorem keepsNonceOrCode_adoptCode {tx : TransactionState} {address : Address}
     KeepsNonceOrCode tx (tx.adoptCode address codeHash) :=
   keepsNonceOrCode_adoptCode_of (.inl hne)
 
-/-- The write of the pending code hash of an account with a nonce keeps each nonce or code. -/
-theorem keepsNonceOrCode_writePendingCodeOf {tx : TransactionState} {address : Address}
-    (hnonce : 1 ≤ (tx.getAccount address).nonce) :
-    KeepsNonceOrCode tx (tx.writePendingCodeOf address) := by
-  unfold TransactionState.writePendingCodeOf
-  split
-  · exact keepsNonceOrCode_adoptCode_of (.inr hnonce)
-  · exact .refl _
-
 /-- New code at an account with a nonce keeps each nonce or code. -/
 theorem keepsNonceOrCode_setCode {tx tx' : TransactionState} {address : Address}
     -- A creation from Spurious Dragon meets the nonce hypothesis.
@@ -293,7 +284,7 @@ theorem keepsNonceOrCode_depositCode {snapshot : TransactionState} {evm after : 
     (hnonce : 1 ≤ (evm.state.getAccount evm.message.currentTarget).nonce)
     (h : depositCode fork snapshot evm = .ok after) :
     KeepsNonceOrCode snapshot after.state := by
-  rcases (depositCode_cases h).2.2 with hs | hs | hs | hs
+  rcases (depositCode_cases h).2.2 with hs | hs | hs
   · -- The restored state has the accounts of the snapshot.
     rw [hs]
     exact (sameWrites_restoreTxState evm.state snapshot).keepsNonceOrCode hp
@@ -301,9 +292,6 @@ theorem keepsNonceOrCode_depositCode {snapshot : TransactionState} {evm after : 
     exact hk
   · -- The code goes to the address of the creation, whose nonce is positive.
     exact hk.trans (keepsNonceOrCode_setCode hnonce hs)
-  · -- The pending code hash goes to the same address.
-    rw [hs]
-    exact hk.trans (keepsNonceOrCode_writePendingCodeOf hnonce)
 
 /-- The start state of a message keeps each nonce or code. -/
 theorem keepsNonceOrCode_startState (message : Message fork) (state : TransactionState) :

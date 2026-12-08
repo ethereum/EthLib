@@ -12,7 +12,7 @@ HISTORY_WINDOW = 8191
 #
 # File: EIPS/eip-2935.md
 # Repository: ethereum/EIPs
-# Commit: edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d
+# Commit: d44d2fd4d748a6b5620529e377349d865e9fc7f0
 # Licence: CC0-1.0
 HISTORY_DEPLOYMENT = bytes.fromhex(
     "60538060095f395ff33373fffffffffffffffffffffffffffffffffffffffe1460465760"

@@ -78,7 +78,7 @@ theorem step_of_callKindOf {Meter : Type} [GasMeter Meter] {evm : Evm fork Meter
     exact step_of_messageInstruction inside decoded
       (by simp [instruction, stackOnlyStep, controlFlowStep, memoryDataStep, returnOpStep,
         environmentStep, accountStep, storageStep, transientStorageStep, logOpStep,
-        selfdestructOpStep, frameStep, setcodefromOpStep, HOrElse.hOrElse, OrElse.orElse,
+        selfdestructOpStep, frameStep, setselfdelegateOpStep, HOrElse.hOrElse, OrElse.orElse,
         Option.orElse])
       (by simp [messageInstruction, callInstruction, callInstructionFor, HOrElse.hOrElse,
         OrElse.orElse, Option.orElse, since]) admitted
@@ -145,7 +145,7 @@ theorem immediateByte_range_of_ok {op : Op} {run : Evm fork Nat → Except EvmEr
   rcases reads with rfl | rfl | rfl <;> by_cases glam : Fork.glamsterdam ≤ fork <;>
     simp [instruction, stackOnlyStep, controlFlowStep, memoryDataStep, returnOpStep,
       environmentStep, accountStep, storageStep, transientStorageStep, logOpStep,
-      selfdestructOpStep, frameStep, setcodefromOpStep, HOrElse.hOrElse, OrElse.orElse,
+      selfdestructOpStep, frameStep, setselfdelegateOpStep, HOrElse.hOrElse, OrElse.orElse,
       Option.orElse, glam] at dispatch
   all_goals
     subst dispatch
@@ -168,7 +168,7 @@ theorem instruction_isSome_of_meterSupported {op : Op}
     try have hegota : Fork.hegota ≤ fork := Nat.le_trans (by decide) since
     simp [instruction, stackOnlyStep, controlFlowStep, memoryDataStep, returnOpStep,
       environmentStep, accountStep, storageStep, transientStorageStep, logOpStep,
-      selfdestructOpStep, frameStep, setcodefromOpStep, HOrElse.hOrElse, OrElse.orElse,
+      selfdestructOpStep, frameStep, setselfdelegateOpStep, HOrElse.hOrElse, OrElse.orElse,
       Option.orElse, *]
   all_goals by_cases paris : Fork.paris ≤ fork <;> simp [paris]
 
@@ -312,114 +312,39 @@ private theorem eventdatacopyStep_bridge :
   rintro _ _ rfl
   exact Sim.pure (Tracks.advance (by keep) 1)
 
-/-- The check of a source of SETCODEFROM fails only with an error of the state. -/
-private theorem validSource_ne_revert {Meter : Type} [GasMeter Meter] (evm : Evm fork Meter)
-    (source : Base.Address) :
-    validSource evm source ≠ .error .revert := by
-  unfold validSource
-  split
-  · simp [pure, Except.pure]
-  · split
-    · simp [pure, Except.pure]
-    · cases evm.state.getCode _ <;> simp [Except.mapError, bind, Except.bind, pure, Except.pure]
-
-/-- The check of the own code of a frame reads alike, and keeps the relation of the frames. -/
-private theorem runsOwnCode_sim {start low : Evm fork Nat} {meter : StateGasMeter}
-    {high : Evm fork StateGasMeter} (t : Tracks start meter low high) :
-    Sim (fun p q => p.1 = q.1 ∧ Tracks start meter p.2 q.2) (runsOwnCode low)
-      (runsOwnCode high) := by
-  obtain ⟨⟨m, below, rfl⟩, keeps, hc, hf, hp, he⟩ := t
-  have tr : ∀ e : Evm fork Nat, e.gas = low.gas → e.code = low.code →
-      e.validJumpDestinations = low.validJumpDestinations → e.pc = low.pc →
-      e.error = low.error → Tracks start meter e (withStateGas e m) := fun e hg hc' hf' hp' he' =>
-    ⟨⟨m, hg ▸ below, rfl⟩, by simpa [Keeps, hg] using keeps, hc'.trans hc, hf'.trans hf,
-      hp'.trans hp, he'.trans he⟩
-  have hrec : ∀ d, recordAccountRead (withStateGas low m) d =
-      withStateGas (recordAccountRead low d) m := fun _ => rfl
-  unfold runsOwnCode
-  simp only [state_withStateGas, message_withStateGas, code_withStateGas]
-  by_cases h0 : (low.state.getAccount low.message.currentTarget).codeHash = State.EMPTY_CODE_HASH
-  · simp only [h0, ↓reduceIte]
-    exact Sim.pure ⟨rfl, tr low rfl rfl rfl rfl rfl⟩
-  simp only [h0, ↓reduceIte]
-  cases hg : low.state.getCode (low.state.getAccount low.message.currentTarget).codeHash with
-  | error e =>
-    exact Sim.error (by simp)
-  | ok code =>
-    simp only [Except.mapError, bind, Except.bind]
-    cases hd : delegatedAddress code with
-    | none => exact Sim.pure ⟨rfl, tr low rfl rfl rfl rfl rfl⟩
-    | some d =>
-      simp only [hrec]
-      exact Sim.pure ⟨rfl, tr (recordAccountRead low d) rfl rfl rfl rfl rfl⟩
-
 /-- A write of the pending code hash of an address keeps the relation of the frames. -/
 private theorem tracks_setPendingCode {start low : Evm fork Nat} {meter m : StateGasMeter}
     (t : Tracks start meter low (withStateGas low m)) (address : Base.Address)
-    (codeHash : Base.Hash32) :
-    Tracks start meter { low with state := low.state.setPendingCode address codeHash }
-      (withStateGas { low with state := low.state.setPendingCode address codeHash } m) := by
+    (codeHash : Base.Hash32) (code : ByteArray) :
+    Tracks start meter
+      { low with state := (low.state.storeCode code).setPendingCode address codeHash }
+      (withStateGas
+        { low with state := (low.state.storeCode code).setPendingCode address codeHash } m) := by
   obtain ⟨⟨m', below, heq⟩, keeps, hc, hf, hp, he⟩ := t
   have hm : m = m' := congrArg (fun e => e.gas) heq
   subst hm
   exact ⟨⟨m, below, rfl⟩, keeps, hc, hf, hp, he⟩
 
-/-- SETCODEFROM runs alike under the state gas meter.
-
-It pays only execution gas, and keeps its reads when it halts. -/
-private theorem setcodefromStep_bridge :
-    Bridge (fork := fork) 1 (setcodefromStep fork) (setcodefromStep fork) := by
-  intro start startMeter below
-  change KeptLifts start startMeter (start.pc + 1) _ _
-  unfold setcodefromStep
+/-- SETSELFDELEGATE runs alike under the state gas meter. -/
+private theorem setselfdelegateStep_bridge :
+    Bridge (fork := fork) 1 (setselfdelegateStep fork) (setselfdelegateStep fork) :=
+  .of_sim fun _ _ below => by
+  unfold setselfdelegateStep
   simp only [message_withStateGas]
-  by_cases static : start.message.isStatic = true
-  · simp only [static, ↓reduceIte]
-    exact KeptLifts.error
-  simp only [static, Bool.false_eq_true, ↓reduceIte]
-  by_cases system : Blocks.isSystemContract fork start.message.currentTarget = true
-  · simp only [system, ↓reduceIte]
-    exact KeptLifts.error
-  simp only [system, Bool.false_eq_true, ↓reduceIte]
-  refine (Tracks.init below).popWord.bindKept ?_
+  refine Sim.ite (fun _ => Sim.throw) fun _ => ?_
+  refine (Tracks.init below).popWord.bind ?_
   rintro ⟨w, _⟩ ⟨_, _⟩ ⟨rfl, t⟩
-  refine (runsOwnCode_sim t).bindKept ?_
-  rintro ⟨own, _⟩ ⟨_, _⟩ ⟨rfl, t⟩
-  dsimp only
-  -- A halt from here on keeps the reads, so the rest is the part that lifts.
+  refine (t.chargeGas _).bind fun _ _ t => ?_
   split_tracks t
-  refine Tracks.keepReadsKept (by keep) ?_
-  by_cases hown : own = true
-  case neg =>
-    -- A refusal throws an error that is not a revert.
-    simp only [Bool.not_eq_true] at hown
-    simp only [hown, Bool.false_eq_true, ↓reduceIte, throw, throwThe, MonadExceptOf.throw, bind,
-      Except.bind]
-    exact KeptLifts.error
-  simp only [hown, ↓reduceIte]
-  by_cases hb : fork ≥ .berlin <;> simp only [accessAddress, hb, ↓reduceIte] <;>
-  · refine (Tracks.chargeGas (by keep) _).bindKept fun _ _ t => ?_
-    split_tracks t
-    refine Tracks.keepReadsKept (by keep) (Sim.kept ?_)
-    -- The check of the source reads only the state, which both frames share.
-    refine (Sim.refl (validSource_ne_revert _ _)).bind ?_
-    rintro valid _ rfl
-    refine Sim.ite (fun _ => ?_) fun _ => ?_
-    · refine (Tracks.pushWord (by keep) _).bind fun _ _ t => ?_
-      exact Sim.pure (t.advance 1)
-    · refine (Tracks.chargeGas (by keep) _).bind fun _ _ t => ?_
-      split_tracks t
-      simp only [message_withStateGas]
-      refine Sim.ite (fun _ => ?_) fun _ => ?_
-      · -- The write of the pending code hash is the same change of the state in both frames.
-        refine (Tracks.chargeGas (by keep) _).bind fun _ _ t => ?_
-        split_tracks t
-        refine ((tracks_setPendingCode (by keep) _ _).pushWord _).bind fun _ _ t => ?_
-        exact Sim.pure (t.advance 1)
-      · refine (Sim.pure (R := Tracks start startMeter) (by keep)).bind fun _ _ t => ?_
-        split_tracks t
-        refine ((tracks_setPendingCode (by keep) _ _).pushWord _).bind fun _ _ t => ?_
-        exact Sim.pure (t.advance 1)
+  simp only [message_withStateGas]
+  refine (Tracks.accountCode (by keep) _).bind ?_
+  rintro code _ rfl
+  refine Sim.ite (fun _ => Sim.throw) fun _ => ?_
+  refine Sim.ite (fun _ => ?_) fun _ => ?_
+  · refine (Tracks.pushWord (by keep) _).bind fun _ _ t => ?_
+    exact Sim.pure (t.advance 1)
+  · refine ((tracks_setPendingCode (by keep) _ _ _).pushWord _).bind fun _ _ t => ?_
+    exact Sim.pure (t.advance 1)
 
 /-- An approval from an empty pool halts, or ends alike from any pool, which it then keeps. -/
 private theorem attemptApproval_of_empty (state : State.TransactionState) (view : FrameView)
@@ -493,8 +418,9 @@ private theorem approveStep_bridge : Bridge (fork := fork) 1 approveStep approve
       fun h => by simp at h⟩
 
 /-- A TXPARAM of a parameter other than 0x0B does not read the pool. -/
-theorem txParam_pool (view : FrameView) {param : U256} (pool pool' : Nat) (other : param ≠ 11) :
-    FrameTxEnv.txParam view pool param = FrameTxEnv.txParam view pool' param := by
+theorem txParam_pool (fork : Fork) (view : FrameView) {param : U256} (pool pool' : Nat)
+    (other : param ≠ 11) :
+    FrameTxEnv.txParam fork view pool param = FrameTxEnv.txParam fork view pool' param := by
   have other : param.toNat ≠ 0x0B := fun h => other (BitVec.eq_of_toNat_eq (by simpa using h))
   unfold FrameTxEnv.txParam
   split <;> simp_all
@@ -522,7 +448,7 @@ private theorem txparamStep_sim {evm : Evm fork Nat} {startMeter : StateGasMeter
   simp only [message_withStateGas]
   refine (available_sim _).bind ?_
   rintro view _ rfl
-  rw [txParam_pool view (GasMeter.reservoir (withStateGas low meter).gas)
+  rw [txParam_pool fork view (GasMeter.reservoir (withStateGas low meter).gas)
     (GasMeter.reservoir low.gas) other]
   refine (available_sim _).bind ?_
   rintro _ _ rfl
@@ -681,12 +607,12 @@ private theorem selfdestructOpStep_bridges {op : Op} (supported : meterSupported
     | trivial
     | with_reducible exact selfdestructStep_bridge
 
-private theorem setcodefromOpStep_bridges {op : Op} (supported : meterSupported op = true) :
-    Bridges (opWidth op) (setcodefromOpStep fork op) (setcodefromOpStep fork op) := by
-  table_bridges setcodefromOpStep
+private theorem setselfdelegateOpStep_bridges {op : Op} (supported : meterSupported op = true) :
+    Bridges (opWidth op) (setselfdelegateOpStep fork op) (setselfdelegateOpStep fork op) := by
+  table_bridges setselfdelegateOpStep
   all_goals first
     | trivial
-    | with_reducible exact setcodefromStep_bridge
+    | with_reducible exact setselfdelegateStep_bridge
 
 private theorem frameStep_bridges {op : Op} (supported : meterSupported op = true) :
     Bridges (opWidth op) (frameStep fork op) (frameStep fork op) := by
@@ -716,7 +642,7 @@ theorem instruction_bridge {op : Op} {run : Evm fork Nat → Except EvmError (Ev
       (transientStorageStep_bridges supported).orElse <|
       (logOpStep_bridges supported).orElse <|
       (selfdestructOpStep_bridges supported).orElse <|
-      (frameStep_bridges supported).orElse (setcodefromOpStep_bridges supported)
+      (frameStep_bridges supported).orElse (setselfdelegateOpStep_bridges supported)
   rw [dispatch] at h
   cases high : instruction (Meter := StateGasMeter) fork op with
   | none => rw [high] at h; exact h.elim

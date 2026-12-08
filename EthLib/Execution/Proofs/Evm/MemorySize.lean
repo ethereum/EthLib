@@ -9,7 +9,7 @@ public import EthLib.Execution.Proofs.Evm.Instructions.LogData
 public import EthLib.Execution.Proofs.Evm.Instructions.MemoryData
 public import EthLib.Execution.Proofs.Evm.Instructions.Return
 public import EthLib.Execution.Proofs.Evm.Instructions.SelfDestruct
-public import EthLib.Execution.Proofs.Evm.Instructions.SetCodeFrom
+public import EthLib.Execution.Proofs.Evm.Instructions.SetSelfDelegate
 public import EthLib.Execution.Proofs.Evm.Instructions.StackOnly
 public import EthLib.Execution.Proofs.Evm.Instructions.Storage
 public import EthLib.Execution.Proofs.Evm.Instructions.TransientStorage
@@ -69,7 +69,7 @@ theorem size_instruction_mod {op : Op}
   · exact memory_selfdestructOpStep hf h ▸ hmod
   rcases orElse hrun with hf | hf
   · exact size_frameStep_mod hf hmod h
-  · exact memory_setcodefromOpStep hf h ▸ hmod
+  · exact memory_setselfdelegateOpStep hf h ▸ hmod
 
 /-- Each step keeps the size of memory a multiple of 32.
 

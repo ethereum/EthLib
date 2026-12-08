@@ -271,7 +271,10 @@ theorem stepRules_keptOrWipedEmpty (address : Address) :
   log _ hs _ hm _ := ⟨hm, fun _ => by rw [hs]; exact .refl _ _⟩
   selfdestruct _ _ h := ⟨message_finishSelfdestruct h, keptOrWipedEmpty_finishSelfdestruct h⟩
   incrementNonce _ _ _ h := ⟨rfl, fun _ => keptOrWipedEmpty_incrementNonce h⟩
-  setPendingCode _ _ _ _ _ := ⟨rfl, fun _ => .refl _ _⟩
+  selfDelegate _ evm delegate _ _ _ := by
+    obtain ⟨_, e⟩ := selfDelegateState_eq evm.state evm.message.currentTarget delegate
+    rw [e]
+    exact ⟨rfl, fun _ => .refl _ _⟩
   incorporate h := ⟨message_incorporateChild _ _, fun hne => by
     rw [state_incorporateChild]
     exact h.2 hne⟩
@@ -291,7 +294,10 @@ theorem stepRules_payerKept :
     obtain ⟨-, st, -, rfl⟩ := finishSelfdestruct_eq_ok h
     exact hp
   incrementNonce _ _ _ _ hp := hp
-  setPendingCode _ _ _ _ _ hp := hp
+  selfDelegate _ evm delegate _ _ _ := by
+    obtain ⟨_, e⟩ := selfDelegateState_eq evm.state evm.message.currentTarget delegate
+    rw [e]
+    exact fun hp => hp
   incorporate h hp := by
     rw [frame_incorporateChild]
     split
@@ -509,12 +515,10 @@ theorem RunBurns.keptOrWipedEmpty {start : BurnStart fork Meter} {ended : Evm fo
     have hat : evm.message.currentTarget ≠ address := by
       rw [run.message_eq]
       exact htarget
-    rcases kept with hk | hk | hk
+    rcases kept with hk | hk
     · rw [hk]
       exact .refl _ _
     · exact .of_sameOutside (sameOutside_setCode hk) (by simpa using Ne.symm hat)
-    · rw [hk]
-      exact .of_sameOutside (sameOutside_writePendingCodeOf _ _) (by simpa using Ne.symm hat)
 
 variable [LawfulGasMeter Meter]
 

@@ -274,14 +274,6 @@ theorem supply_adoptCode (tx : TransactionState) (address : Address) (codeHash :
 theorem supply_setPendingCode (tx : TransactionState) (address : Address) (codeHash : Hash32) :
     (tx.setPendingCode address codeHash).supply = tx.supply := rfl
 
-/-- The write of the pending code hash of one address keeps the supply. -/
-theorem supply_writePendingCodeOf (tx : TransactionState) (address : Address) :
-    (tx.writePendingCodeOf address).supply = tx.supply := by
-  unfold writePendingCodeOf
-  split
-  · exact supply_adoptCode tx address _
-  · rfl
-
 /-- The write of every pending code hash keeps the supply. -/
 theorem supply_writePendingCode (fork : Fork) (tx : TransactionState) :
     (tx.writePendingCode fork).supply = tx.supply :=

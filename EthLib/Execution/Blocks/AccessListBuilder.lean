@@ -36,10 +36,8 @@ structure AccountRecord where
   balanceChanges : Std.ExtTreeMap UInt32 U256 := ∅
   /-- The new nonce at each position that changed it. -/
   nonceChanges : Std.ExtTreeMap UInt32 Nat := ∅
-  /-- The new code at each position that changed it, with code that it did not adopt. -/
+  /-- The new code at each position that changed it. -/
   codeChanges : Std.ExtTreeMap UInt32 ByteArray := ∅
-  /-- The new code hash at each position whose code SETCODEFROM adopted, from Hegotá. -/
-  adoptedCodeChanges : Std.ExtTreeMap UInt32 Hash32 := ∅
 
 /-- The builder of a block access list, while the body of the block runs. -/
 structure AccessListBuilder where
@@ -156,19 +154,8 @@ def recordAccountWrite (b : AccessListBuilder) (tx : TransactionState) (address 
   --
   -- A cleared delegation is recorded as empty code.
   let codeChanged := before.codeHash ≠ after.codeHash
-  -- An earlier call at this position changed a code hash that this call left as it found it.
-  --
-  -- Its entry already records the hash in the right form, so that entry stays.
-  if codeChanged ∧ ((TransactionState.ofBlock tx.parent).getAccount address).codeHash =
-      after.codeHash then
-    return b
-  -- EIP-8298: code that SETCODEFROM set last is recorded by its hash, never as bytes.
-  let adopted := address ∈ tx.adoptedCode
-  let code ← if codeChanged ∧ ¬adopted then tx.getCode after.codeHash else pure .empty
-  let b := b.setField address (codeChanged ∧ ¬adopted) code (·.codeChanges)
-    fun r m => { r with codeChanges := m }
-  return b.setField address (codeChanged ∧ adopted) after.codeHash (·.adoptedCodeChanges)
-    fun r m => { r with adoptedCodeChanges := m }
+  let code ← if codeChanged then tx.getCode after.codeHash else pure .empty
+  return b.setField address codeChanged code (·.codeChanges) fun r m => { r with codeChanges := m }
 
 /-- Record what a transaction or a system call `tx` did, at the current position.
 
@@ -220,12 +207,7 @@ def AccountRecord.toChanges (address : Address) (r : AccountRecord) : AccountCha
     balanceChanges := r.balanceChanges.toList.map fun (index, balance) => ⟨index, balance⟩
     -- From a state that meets EIP-2681, no nonce wraps in this conversion to 64 bits.
     nonceChanges := r.nonceChanges.toList.map fun (index, nonce) => ⟨index, UInt64.ofNat nonce⟩
-    -- No position holds both a code and an adopted code hash.
-    codeChanges :=
-      let codes := r.codeChanges.toList.map fun (index, code) => (⟨index, code, none⟩ : CodeChange)
-      let adopted := r.adoptedCodeChanges.toList.map fun (index, codeHash) =>
-        (⟨index, .empty, some codeHash⟩ : CodeChange)
-      (codes ++ adopted).mergeSort fun c d => c.index ≤ d.index }
+    codeChanges := r.codeChanges.toList.map fun (index, code) => ⟨index, code⟩ }
 
 /-- The block access list of the builder, with its accounts sorted by address. -/
 def AccessListBuilder.build (b : AccessListBuilder) : BlockAccessList :=

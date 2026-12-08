@@ -243,7 +243,7 @@ theorem nonceOrCodeSlots_setCode (hs : SlotsOf slots P) {tx tx' : TransactionSta
       exact iff_of_true (Or.inl (by rw [hself]; exact hnonce)) (Or.inl hnonce)
     · exact HasNonceOrCode.congr (by simp only [TransactionState.getAccount, hother other ho])
   -- Storing the code changes no account and no word.
-  dsimp only [TransactionState.setCode] at h
+  dsimp only [TransactionState.setCode, TransactionState.storeCode] at h
   split at h <;> exact (nonceOrCodeSlots_modifyState_of_iff hs h hcode).trans
     (nonceOrCodeSlots_congr hs (fun _ => HasNonceOrCode.congr rfl) fun _ _ _ => ⟨rfl, rfl⟩)
 
@@ -269,27 +269,6 @@ theorem nonceOrCodeSlots_adoptCode (hs : SlotsOf slots P) {tx : TransactionState
   refine nonceOrCodeSlots_congr hs hcode' fun _ _ _ => ?_
   rcases TransactionState.adoptCode_cases tx address codeHash with h | ⟨_, -, -, h⟩ <;> rw [h] <;>
     exact ⟨rfl, rfl⟩
-
-/-- The write of the pending code hash of an account with a nonce counts the same slots. -/
-theorem nonceOrCodeSlots_writePendingCodeOf (hs : SlotsOf slots P) {tx : TransactionState}
-    {address : Address} (hnonce : 1 ≤ (tx.getAccount address).nonce) :
-    nonceOrCodeSlots slots (tx.writePendingCodeOf address) = nonceOrCodeSlots slots tx := by
-  refine nonceOrCodeSlots_congr hs (fun other => ⟨fun h => ?_,
-    (keepsNonceOrCode_writePendingCodeOf hnonce).2 other⟩) fun other _ key => ?_
-  · by_cases ho : other = address
-    · -- The account keeps its nonce.
-      subst ho
-      exact Or.inl hnonce
-    · exact (HasNonceOrCode.congr (by
-        unfold TransactionState.getAccount
-        rw [(TransactionState.sameOutside_writePendingCodeOf tx address other
-          (by simpa using ho)).1])).mp h
-  · -- The write changes no word.
-    unfold TransactionState.writePendingCodeOf
-    split
-    · rcases TransactionState.adoptCode_cases tx address ‹_› with h | ⟨_, -, -, h⟩ <;>
-        rw [h] <;> exact ⟨rfl, rfl⟩
-    · exact ⟨rfl, rfl⟩
 
 /-- A touch of an account counts the same slots. -/
 theorem nonceOrCodeSlots_touchAccount (hs : SlotsOf slots P) (tx : TransactionState)
@@ -536,12 +515,6 @@ theorem nonceOrCodeFreshSlots_adoptCode {tx : TransactionState} {address : Addre
     (hne : codeHash ≠ State.EMPTY_CODE_HASH) :
     nonceOrCodeFreshSlots (tx.adoptCode address codeHash) = nonceOrCodeFreshSlots tx :=
   nonceOrCodeSlots_adoptCode slotsOf_freshSlots hcode hne
-
-/-- The write of the pending code hash of an account with a nonce counts the same slots. -/
-theorem nonceOrCodeFreshSlots_writePendingCodeOf {tx : TransactionState} {address : Address}
-    (hnonce : 1 ≤ (tx.getAccount address).nonce) :
-    nonceOrCodeFreshSlots (tx.writePendingCodeOf address) = nonceOrCodeFreshSlots tx :=
-  nonceOrCodeSlots_writePendingCodeOf slotsOf_freshSlots hnonce
 
 /-- A touch of an account counts the same slots. -/
 theorem nonceOrCodeFreshSlots_touchAccount (tx : TransactionState) (address : Address) :

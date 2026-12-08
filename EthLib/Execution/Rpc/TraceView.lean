@@ -112,9 +112,7 @@ def stepErrorText : EvmError → String
   | .wordOverflow _ => "value above a word"
   | .unknownBlockHash _ => "block hash unknown"
   | .unavailable => "value unavailable"
-  | .codeChangeInSystemContract => "code change in system contract"
-  | .codeChangeInDelegatedContext => "code change in delegated context"
-  | .codeAdoptionWithReturnData => "code adoption with return data"
+  | .selfDelegateWithoutDelegation => "self delegate without delegation"
   | .impureInstruction _ => "instruction outside the pure context"
   | .protocolVerifierCall _ => "call to a protocol verifier"
 

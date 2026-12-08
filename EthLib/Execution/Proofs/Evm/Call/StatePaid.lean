@@ -15,7 +15,7 @@ A message that fails rolls its pool back to its baseline, and its caller drops i
 
 Source: [EIP-8141][eip-8141], the frame gas pools, and [EIP-8037][eip-8037], the state gas prices.
 
-[eip-8141]: https://github.com/ethereum/EIPs/blob/7188434ff8a816c192663fb8b150ae344ad52fa3/EIPS/eip-8141.md#frame-gas-pools
+[eip-8141]: https://github.com/ethereum/EIPs/blob/d44d2fd4d748a6b5620529e377349d865e9fc7f0/EIPS/eip-8141.md#frame-gas-pools
 [eip-8037]: https://eips.ethereum.org/EIPS/eip-8037#parameter-changes
 -/
 
@@ -210,14 +210,6 @@ private theorem messagePaid_create {message : Message fork} {state prepared : Tr
     rw [Nat.min_self, rb]
     have := Nat.min_le_right meter.pool meter.baseline
     omega
-  split at h
-  · split at h
-    · cases h
-      exact failed _ hn
-    · obtain ⟨_, -, h⟩ := Base.bind_ok_iff.mp h
-      cases h
-      exact ⟨rb, rg, by simp only [endedPayer, hn', ↓reduceIte]; exact rp,
-        by simp only [endedPayer, hn', ↓reduceIte]; exact rpaid⟩
   split at h
   · cases h
     exact failed _ hn

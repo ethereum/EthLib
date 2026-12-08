@@ -31,10 +31,10 @@ theorem isValidDelegation_delegationIndicator (address : Address) :
   exact ByteArray.extract_append_eq_left rfl
 
 /-- The indicator of an address gives that address back. -/
-theorem delegatedAddress_delegationIndicator (address : Address) :
-    delegatedAddress (delegationIndicator address) = some address := by
-  simp only [delegatedAddress, isValidDelegation_delegationIndicator, ↓reduceDIte,
-    Option.some.injEq]
+theorem delegatedAddress_delegationIndicator (fork : Fork) (address : Address) :
+    delegatedAddress fork (delegationIndicator address) = some address := by
+  simp only [delegatedAddress, isDelegation, isValidDelegation_delegationIndicator,
+    Bool.true_or, ↓reduceDIte, Option.some.injEq]
   apply Vector.ext
   intro i hi
   rw [Vector.getElem_ofFn]
@@ -45,18 +45,56 @@ theorem delegatedAddress_delegationIndicator (address : Address) :
   rfl
 
 /-- Code that delegates is not empty. -/
-theorem size_ne_zero_of_delegatedAddress {code : ByteArray} {delegate : Address}
-    (h : delegatedAddress code = some delegate) : code.size ≠ 0 := by
+theorem size_ne_zero_of_delegatedAddress {fork : Fork} {code : ByteArray} {delegate : Address}
+    (h : delegatedAddress fork code = some delegate) : code.size ≠ 0 := by
   unfold delegatedAddress at h
   split at h
   · rename_i hv
-    simp only [isValidDelegation, Bool.and_eq_true, decide_eq_true_eq] at hv
-    rw [hv.1, DELEGATION_SIZE]
-    omega
+    simp only [isDelegation, isValidDelegation, isEcdsaDisabledDelegation, Bool.or_eq_true,
+      Bool.and_eq_true, decide_eq_true_eq] at hv
+    rcases hv with hv | ⟨-, hv⟩ <;>
+    · rw [hv.1, DELEGATION_SIZE]
+      omega
   · cases h
 
 /-- Empty code is not a delegation indicator. -/
 theorem isValidDelegation_empty : isValidDelegation .empty = false := by
   decide
+
+/-- Empty code is no delegation indicator at any fork. -/
+theorem isDelegation_empty (fork : Fork) : isDelegation fork .empty = false := by
+  simp only [isDelegation, isValidDelegation_empty, Bool.false_or, Bool.and_eq_false_iff]
+  exact .inr (by decide)
+
+/-! ## The indicators of EIP-7851 -/
+
+/-- An indicator of EIP-7851 is no indicator of EIP-7702: their markers differ. -/
+theorem isValidDelegation_eq_false_of_isEcdsaDisabledDelegation {code : ByteArray}
+    (h : isEcdsaDisabledDelegation code = true) : isValidDelegation code = false := by
+  simp only [isEcdsaDisabledDelegation, Bool.and_eq_true, decide_eq_true_eq] at h
+  simp only [isValidDelegation, h.2, Bool.and_eq_false_iff, decide_eq_false_iff_not]
+  exact .inr (by decide)
+
+/-- An indicator of EIP-7851 is a delegation from Hegotá. -/
+theorem isDelegation_of_isEcdsaDisabledDelegation {fork : Fork} {code : ByteArray}
+    (hfork : .hegota ≤ fork) (h : isEcdsaDisabledDelegation code = true) :
+    isDelegation fork code = true := by
+  simp [isDelegation, h, hfork]
+
+/-- An indicator of EIP-7851 has 23 bytes, so it is not empty. -/
+theorem size_of_isEcdsaDisabledDelegation {code : ByteArray}
+    (h : isEcdsaDisabledDelegation code = true) : code.size = DELEGATION_SIZE := by
+  simp only [isEcdsaDisabledDelegation, Bool.and_eq_true, decide_eq_true_eq] at h
+  exact h.1
+
+/-- The indicator of EIP-7851 of an address is one. -/
+theorem isEcdsaDisabledDelegation_ecdsaDisabledIndicator (address : Address) :
+    isEcdsaDisabledDelegation (ecdsaDisabledIndicator address) = true := by
+  have hsize : (ecdsaDisabledIndicator address).size = DELEGATION_SIZE := by
+    rw [ecdsaDisabledIndicator, ByteArray.size_append]
+    show 3 + address.toArray.size = 23
+    simp
+  simp only [isEcdsaDisabledDelegation, hsize, Bool.and_eq_true, decide_eq_true_eq, true_and]
+  exact ByteArray.extract_append_eq_left rfl
 
 end EthLib.Execution.Evm

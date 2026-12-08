@@ -5,7 +5,7 @@ It lists the 116 accounts whose ether the fork moves, and the recovery contract 
 It is the file `EIPS/eip-779.md` below, renamed so that the Markdown checks of the repository skip it.
 
 - Repository: [`ethereum/EIPs`](https://github.com/ethereum/EIPs).
-- Commit: `edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d`.
+- Commit: `d44d2fd4d748a6b5620529e377349d865e9fc7f0`.
 - File: `EIPS/eip-779.md`.
 - Licence: CC0-1.0, as the file states.
 

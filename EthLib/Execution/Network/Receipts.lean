@@ -57,7 +57,7 @@ It is `[tx-type, cumulative-gas, payer, frame-receipts]`, as [EIP-8141][eip-8141
 EIP-8141 names no protocol version, so EthLib reads that form at every version from eth/69.
 
 [eip-7642]: https://eips.ethereum.org/EIPS/eip-7642#receipts-message-changes
-[eip-8141]: https://github.com/ethereum/EIPs/blob/7188434ff8a816c192663fb8b150ae344ad52fa3/EIPS/eip-8141.md#networking
+[eip-8141]: https://github.com/ethereum/EIPs/blob/d44d2fd4d748a6b5620529e377349d865e9fc7f0/EIPS/eip-8141.md#networking
 -/
 inductive WireReceipt (fork : Fork) where
   /-- The receipt of a transaction with one call: its type, its outcome, its gas and its logs.

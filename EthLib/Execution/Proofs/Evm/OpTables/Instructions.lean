@@ -63,10 +63,10 @@ theorem instruction_follows {op : Op} {run : Evm fork Meter → Except EvmError 
     exact selfdestructStep_follows h
   rcases orElse_eq_some hrun with hf | hf
   · exact (frameStep_moves hf hw h).toFollows
-  · cases op <;> simp only [setcodefromOpStep, Option.some.injEq, reduceCtorEq] at hf
+  · cases op <;> simp only [setselfdelegateOpStep, Option.some.injEq, reduceCtorEq] at hf
     subst hf
     simp only [Op.stackWords, Option.some.injEq, Prod.mk.injEq] at hw
     obtain ⟨rfl, rfl⟩ := hw
-    exact setcodefromStep_follows h
+    exact setselfdelegateStep_follows h
 
 end EthLib.Execution.Evm

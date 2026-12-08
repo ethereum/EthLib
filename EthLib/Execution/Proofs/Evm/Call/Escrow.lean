@@ -13,7 +13,7 @@ So the supply plus the escrow that the approval context holds stays the same, by
 
 A message that fails gives back the supply it started from.
 
-[e8141]: https://github.com/ethereum/EIPs/blob/7188434ff8a816c192663fb8b150ae344ad52fa3/EIPS/eip-8141.md#behavior
+[e8141]: https://github.com/ethereum/EIPs/blob/d44d2fd4d748a6b5620529e377349d865e9fc7f0/EIPS/eip-8141.md#behavior
 -/
 
 @[expose] public section
@@ -158,7 +158,10 @@ theorem frameStepRules_escrow (cost : Nat) :
   incrementNonce evm state hn h :=
     ⟨by rw [ordinaryStepRules_supply.incrementNonce evm state hn h],
       stepRules_parent.incrementNonce evm state hn h⟩
-  setPendingCode _ _ _ _ _ := ⟨rfl, rfl⟩
+  selfDelegate _ evm delegate _ _ _ := by
+    obtain ⟨_, e⟩ := selfDelegateState_eq evm.state evm.message.currentTarget delegate
+    rw [e]
+    exact ⟨rfl, rfl⟩
 
 /-! ## Messages -/
 
@@ -205,13 +208,6 @@ theorem depositCode_restores {snapshot : TransactionState} {evm after : Evm fork
   · cases h
     rename_i herr
     exact .inl ⟨rfl, by simpa [Option.isSome_iff_ne_none] using herr⟩
-  split at h
-  · split at h
-    · cases h
-      exact .inl ⟨rfl, nofun⟩
-    · obtain ⟨_, -, h⟩ := Base.bind_ok_iff.mp h
-      cases h
-      exact .inr ⟨rfl, TransactionState.supply_writePendingCodeOf _ _⟩
   split at h
   · cases h
     exact .inl ⟨rfl, nofun⟩

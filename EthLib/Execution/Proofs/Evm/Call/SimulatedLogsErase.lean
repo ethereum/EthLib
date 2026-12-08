@@ -211,25 +211,6 @@ private theorem prepend_simulatedLogs (evm : Evm fork Meter) :
       logs ++ evm.substate.simulatedLogs := rfl
 
 omit [GasMeter Meter] in
-/-- The check of the own code keeps the logs in front. -/
-private theorem runsOwnCode_prepend (evm : Evm fork Meter) :
-    runsOwnCode (evm.prependSimulatedLogs logs) =
-      (fun p => (p.1, p.2.prependSimulatedLogs logs)) <$> runsOwnCode evm := by
-  unfold runsOwnCode
-  have hs : (evm.prependSimulatedLogs logs).state = evm.state := rfl
-  have hm : (evm.prependSimulatedLogs logs).message = evm.message := rfl
-  have hc : (evm.prependSimulatedLogs logs).code = evm.code := rfl
-  simp only [hs, hm, hc]
-  split
-  · rfl
-  · cases hg : Except.mapError EvmError.state
-        (evm.state.getCode (evm.state.getAccount evm.message.currentTarget).codeHash) with
-    | error e => rfl
-    | ok code =>
-      simp only [bind, Except.bind, Functor.map, Except.map]
-      split <;> rfl
-
-omit [GasMeter Meter] in
 /-- The code of an account reads the same. -/
 private theorem accountCode_prepend (evm : Evm fork Meter) (address : Address) :
     accountCode (evm.prependSimulatedLogs logs) address = accountCode evm address := rfl
@@ -302,7 +283,6 @@ macro_rules
                  recordStorageRead_prepend, refillStateGas_prepend, refillSlotStateGas_prepend,
                  chargeSlotStateGas_prepend, assertView_prepend, advance_prepend,
                  exceptionalHalt_prepend, accountCode_prepend, checkGas_prepend,
-                 runsOwnCode_prepend,
                  prepend_proj,
                  prepend_simulatedLogs, prepend_mk, incorporateChild_prepend,
                  pushSimulatedTransferLog_append, bind_map_left, map_bind, map_pure, bind_assoc,
@@ -317,7 +297,6 @@ macro_rules
                    recordStorageRead_prepend, refillStateGas_prepend, refillSlotStateGas_prepend,
                  chargeSlotStateGas_prepend, assertView_prepend, advance_prepend,
                    exceptionalHalt_prepend, accountCode_prepend, checkGas_prepend,
-                 runsOwnCode_prepend,
                  prepend_proj,
                    prepend_simulatedLogs, prepend_mk, incorporateChild_prepend,
                    pushSimulatedTransferLog_append, bind_map_left, map_bind, map_pure, bind_assoc,
@@ -700,22 +679,53 @@ private theorem selfdestructOpStep_keeps {op : Op}
   subst hstep
   exact selfdestructStep_keeps
 
-/-- The instruction of SETCODEFROM keeps the logs in front. -/
-private theorem setcodefromOpStep_keeps {op : Op}
+/-- The instruction of SETSELFDELEGATE keeps the logs in front. -/
+private theorem setselfdelegateOpStep_keeps {op : Op}
     {run : Evm fork Meter → Except EvmError (Evm fork Meter)}
-    (hstep : setcodefromOpStep fork op = some run) : Keeps run := by
-  cases op <;> simp only [setcodefromOpStep, Option.some.injEq, reduceCtorEq] at hstep
+    (hstep : setselfdelegateOpStep fork op = some run) : Keeps run := by
+  cases op <;> simp only [setselfdelegateOpStep, Option.some.injEq, reduceCtorEq] at hstep
   subst hstep
   intro logs evm
-  simp only [setcodefromStep, validSource]
+  unfold setselfdelegateStep
   by_cases hs : evm.message.isStatic = true
   · simp only [prepend_proj, hs, ite_true]
     rfl
-  by_cases hc : Blocks.isSystemContract fork evm.message.currentTarget = true
-  · simp only [prepend_proj, hs, hc, ite_true, ite_false, Bool.false_eq_true]
-    rfl
-  simp only [prepend_proj, hs, hc, ite_false, Bool.false_eq_true]
-  prepend_free
+  simp only [prepend_proj, hs, ite_false, Bool.false_eq_true]
+  rw [popWord_prepend]
+  cases hp : popWord evm with
+  | error e => rfl
+  | ok r =>
+    obtain ⟨word, e1⟩ := r
+    simp only [Functor.map, Except.map, bind, Except.bind]
+    rw [chargeGas_prepend]
+    cases hc : chargeGas e1 GasCosts.OPCODE_SETSELFDELEGATE with
+    | error e => rfl
+    | ok e2 =>
+      simp only [Functor.map, Except.map]
+      simp only [prepend_proj, accountCode_prepend]
+      cases hk : accountCode e2 e2.message.currentTarget with
+      | error e => rfl
+      | ok code =>
+        dsimp only
+        by_cases hd : (!isDelegation fork code) = true
+        · simp only [hd, ite_true]
+          rfl
+        simp only [hd, Bool.false_eq_true, ↓reduceIte]
+        by_cases hz : Base.toAddressMasked word = NULL_ADDRESS
+        · simp only [hz, ite_true]
+          rw [pushWord_prepend]
+          cases pushWord e2 0 <;> rfl
+        simp only [hz, ↓reduceIte]
+        generalize
+          (e2.state.storeCode (ecdsaDisabledIndicator (Base.toAddressMasked word))).setPendingCode
+          e2.message.currentTarget
+          (Cryptography.Hash.Keccak.keccak256 (ecdsaDisabledIndicator (Base.toAddressMasked word)))
+          = S
+        have hm : ({ e2 with state := S, substate := (e2.prependSimulatedLogs logs).substate } :
+            Evm fork Meter) =
+            ({ e2 with state := S }).prependSimulatedLogs logs := rfl
+        rw [hm, pushWord_prepend]
+        cases pushWord { e2 with state := S } 1 <;> rfl
 
 /-- Each instruction of a frame transaction keeps the logs in front. -/
 private theorem frameStep_keeps {op : Op}
@@ -759,7 +769,7 @@ private theorem instruction_keeps {op : Op}
   · exact selfdestructOpStep_keeps hf
   rcases orElse_eq_some hrun with hf | hf
   · exact frameStep_keeps hf
-  · exact setcodefromOpStep_keeps hf
+  · exact setselfdelegateOpStep_keeps hf
 
 /-! ## Calls and creations keep the logs in front -/
 

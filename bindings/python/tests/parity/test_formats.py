@@ -76,6 +76,15 @@ def test_bogota_networks_run_only_on_the_bogota_devnet(
     assert (runners.runner(case), runners.plan(case)) == (run, planned)
 
 
+def test_a_bogota_case_of_eip_8298_stays_planned():
+    path = "fixtures/state_tests/for_bogota/bogota/eip8298_setcodefrom/setcodefrom.json"
+    case = Case(BOGOTA_DEVNET, "", "Bogota", "state_test", "id", path)
+    assert (runners.runner(case), runners.plan(case)) == (
+        None,
+        "EIP-8298, which hegota-devnet-0 replaced with EIP-7851 at the opcode 0xA7",
+    )
+
+
 def test_bogota_of_a_suite_without_a_plan_fails():
     # A new suite with Bogota networks needs a plan of its own, not the plan of another devnet.
     with raises(KeyError, "'execution-spec-tests'"):
@@ -135,13 +144,10 @@ _FRAME_ERRORS = "EthLib.Execution.FrameTransactions"
     [
         ("NONCE_MISMATCH_TOO_LOW", f"frameNonce ({_FRAME_ERRORS}.NonceError.keyUsed 1)"),
         ("NONCE_MISMATCH_TOO_HIGH", f"frameNonce ({_FRAME_ERRORS}.NonceError.tooHigh 0 1)"),
-        (
-            "TYPE_6_INVALID_FRAME_FORMAT",
-            f"frame ({_FRAME_ERRORS}.FrameError.invalidSignature 1 (x))",
-        ),
+        ("TYPE_6_INVALID_FRAME_FORMAT", f"frame ({_FRAME_ERRORS}.FrameError.reservedNonceKeys)"),
         (
             "TYPE_6_INVALID_SIGNATURE",
-            f"frame ({_FRAME_ERRORS}.FrameError.invalidSignature 1 (x))",
+            f"frameExecution ({_FRAME_ERRORS}.FrameInvalidity.claimFailed 0)",
         ),
         ("TYPE_6_INVALID_FRAME_EXECUTION", f"frameExecution ({_FRAME_ERRORS}.noPayer)"),
     ],

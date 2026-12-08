@@ -6,15 +6,15 @@ public import EthLib.Execution.Proofs.Evm.Call.StaticMessage
 /-!
 # Proofs: every pending code hash belongs to an account that was read
 
-From Hegotá, SETCODEFROM records a pending code hash for the account of its frame.
+From Hegotá, SETSELFDELEGATE records a pending code hash for the account of its frame.
 
 That account was read when its frame started.
 
 So a message keeps every account with a pending code hash among the reads.
 
-The instruction follows [EIP-8298][eip8298].
+The instruction follows [EIP-7851][eip7851].
 
-[eip8298]: https://github.com/ethereum/EIPs/blob/06f4e92ed06a8a123e39df4e437119583b621e86/EIPS/eip-8298.md#setcodefrom
+[eip7851]: https://github.com/ethereum/EIPs/blob/2531ce094ea203db1999382143aa12b081b524e1/EIPS/eip-7851.md#setselfdelegate
 -/
 
 @[expose] public section
@@ -109,9 +109,13 @@ theorem stepRules_pendingRel : StepRules fork (PendingRel (fork := fork) (Meter 
     (stepRules_readsLe.selfdestruct beneficiary refund h) (pendingCode_finishSelfdestruct h)
   incrementNonce evm state hn h := .of_state rfl (stepRules_readsLe.incrementNonce evm state hn h)
     (TransactionState.pendingCode_modifyState h)
-  -- The new pending code hash is that of the account of the frame, which it has read.
-  setPendingCode hf evm source hv hr := by
-    refine ⟨rfl, stepRules_readsLe.setPendingCode hf evm source hv hr, fun hc hp x hx => ?_⟩
+  -- The new pending indicator is that of the account of the frame, which it has read.
+  selfDelegate hf evm delegate code hc hd := by
+    refine ⟨rfl, stepRules_readsLe.selfDelegate hf evm delegate code hc hd, fun hc hp x hx => ?_⟩
+    simp only [pendingCode_selfDelegateState] at hx
+    have hr := (selfDelegateState_fields evm.state evm.message.currentTarget delegate).2.2.2.2.2.2.1
+    dsimp only
+    rw [hr]
     rcases Std.ExtTreeMap.mem_insert.mp hx with hx | hx
     · rw [← Std.LawfulEqCmp.compare_eq_iff_eq.mp hx]
       exact hc
@@ -186,20 +190,12 @@ theorem processMessage_pendingRead [LawfulGasMeter Meter] (n : Nat) :
     refine ⟨hle.trans (readsLe_depositCode hd), fun hc hpr => ?_⟩
     have he : PendingRead evm.state := hm.2 ((readsLe_prepareCreation hp).accountReads _ hc)
       (PendingRead.of_readsLe (readsLe_prepareCreation hp) (pendingCode_prepareCreation hp) hpr)
-    rcases (depositCode_cases hd).2.2 with hs | hs | hs | hs
+    rcases (depositCode_cases hd).2.2 with hs | hs | hs
     · rw [hs]
       exact PendingRead.of_readsLe (tx := state) ⟨hle.accountReads, hle.storageReads⟩ rfl hpr
     · rw [hs]
       exact he
     · exact PendingRead.of_readsLe (readsLe_setCode hs)
         (TransactionState.pendingCode_setCode hs) he
-    -- The write of one pending code hash drops it and keeps the reads.
-    · rw [hs]
-      intro x hx
-      rw [(TransactionState.writePendingCodeOf_fields _ _).2.2.2.2.2.2.1]
-      unfold TransactionState.writePendingCodeOf at hx
-      split at hx
-      · exact he x (Std.ExtTreeMap.mem_erase.mp hx).2
-      · exact he x hx
 
 end EthLib.Execution.Evm

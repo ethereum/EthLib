@@ -111,8 +111,8 @@ inductive Op where
   | swapn
   /-- EXCHANGE, which exchanges two items below the top, by EIP-8024. -/
   | exchange
-  /-- SETCODEFROM, which gives the current account the code of another account, by EIP-8298. -/
-  | setcodefrom
+  /-- SETSELFDELEGATE, which delegates the current account and disables its key, by EIP-7851. -/
+  | setselfdelegate
   | create
   | call
   | callcode
@@ -229,7 +229,8 @@ def toByte : Op → UInt8
   | .dupn => 0xe6
   | .swapn => 0xe7
   | .exchange => 0xe8
-  | .setcodefrom => 0xa7
+  -- EIP-7851 leaves its byte to be chosen, and hegota-devnet-0 gives it 0xa7, provisionally.
+  | .setselfdelegate => 0xa7
   | .create => 0xf0
   | .call => 0xf1
   | .callcode => 0xf2
@@ -279,8 +280,8 @@ def since : Op → Fork
   | .hasclaim => .hegota
   -- EIP-7906 adds TXTRACE and EVENTDATACOPY at the provisional fork.
   | .txtrace | .eventdatacopy => .provisional
-  -- EIP-8298 adds SETCODEFROM at Hegotá.
-  | .setcodefrom => .hegota
+  -- EIP-7851 adds SETSELFDELEGATE at Hegotá, the fork of hegota-devnet-0.
+  | .setselfdelegate => .hegota
   -- Every other opcode dates from Frontier, PREVRANDAO under the name DIFFICULTY until Paris.
   | _ => .frontier
 
@@ -371,7 +372,7 @@ def decode (byte : UInt8) : Option Op :=
     | 0xe6 => some .dupn
     | 0xe7 => some .swapn
     | 0xe8 => some .exchange
-    | 0xa7 => some .setcodefrom
+    | 0xa7 => some .setselfdelegate
     | 0xf0 => some .create
     | 0xf1 => some .call
     | 0xf2 => some .callcode
@@ -413,7 +414,7 @@ The writes are admitted: they halt anyway, as in any static call.
 
 STATICCALL is admitted, and its step checks that it calls an allowed precompile.
 
-[eip-8141]: https://github.com/ethereum/EIPs/blob/7188434ff8a816c192663fb8b150ae344ad52fa3/EIPS/eip-8141.md#pure-context
+[eip-8141]: https://github.com/ethereum/EIPs/blob/d44d2fd4d748a6b5620529e377349d865e9fc7f0/EIPS/eip-8141.md#pure-context
 -/
 def pureAdmitted : Op → Bool
   -- Arithmetic, comparisons, bits and hashing: `0x00` to `0x0b`, `0x10` to `0x1e`, `0x20`.

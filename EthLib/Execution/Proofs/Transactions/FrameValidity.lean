@@ -42,7 +42,7 @@ theorem frameBaseGas_le_frameIntrinsicGas {fork : Fork} {tx : FrameTransaction}
     {g : FrameIntrinsicGas} (h : frameIntrinsicGas fork tx = .ok g) :
     frameBaseGas tx ≤ g.execution ∧ frameBaseGas tx ≤ g.calldataFloor := by
   unfold frameIntrinsicGas at h
-  cases hn : nonceCalldata tx with
+  cases hn : nonceCalldata fork tx with
   | error e => simp [hn, bind, Except.bind] at h
   | ok n =>
     simp only [hn, bind, Except.bind, pure, Except.pure, Except.ok.injEq] at h
@@ -77,13 +77,22 @@ theorem validateFrames_total {tx : FrameTransaction} :
 
 /-! ## The static rules -/
 
+/-- Before the provisional fork, a frame transaction that passes the static rules has no nonce key.
+-/
+theorem validateFrameTransaction_nonceKeys_eq_nil {fork : Fork} {tx : FrameTransaction}
+    {v : FrameValidation} (h : validateFrameTransaction fork tx = .ok v)
+    (early : fork < .provisional) : tx.nonceKeys = [] := by
+  unfold validateFrameTransaction at h
+  rw [bind_unit_ok_iff, ensure_ok_iff] at h
+  exact h.1.resolve_left (Nat.not_le_of_lt early)
+
 /-- From Hegotá, a frame transaction that passes the static rules has a form that the fork has. -/
 theorem validateFrameTransaction_fork_le {fork : Fork} {tx : FrameTransaction}
     {v : FrameValidation} (h : validateFrameTransaction fork tx = .ok v)
     (hegota : .hegota ≤ fork) : tx.fork ≤ fork := by
   unfold validateFrameTransaction at h
-  rw [bind_unit_ok_iff, ensure_ok_iff] at h
-  rcases h.1 with late | same
+  rw [bind_unit_ok_iff, ensure_ok_iff, bind_unit_ok_iff, ensure_ok_iff] at h
+  rcases h.2.1 with late | same
   · unfold FrameTransaction.fork
     split
     · exact late
@@ -100,31 +109,13 @@ theorem checkFrameTransaction_fork_le {fork : Fork} {chainId : UInt64} {tx : Fra
   · exact validateFrameTransaction_fork_le (mapError_ok_iff.mp h) hegota
   · cases h
 
-/-- Before the provisional fork, a frame transaction of a form that the fork has has no nonce key.
--/
-theorem nonceKeys_eq_nil_of_fork_le {fork : Fork} {tx : FrameTransaction} (h : tx.fork ≤ fork)
-    (early : fork < .provisional) : tx.nonceKeys = [] := by
-  unfold FrameTransaction.fork at h
-  unfold FrameTransaction.nonceKeys
-  cases hk : tx.nonceKeys? with
-  | none => rfl
-  | some keys =>
-    simp only [hk, Option.isSome_some, Bool.true_or, ↓reduceIte] at h
-    exact absurd h (Nat.not_le_of_lt early)
-
 /-- Before the provisional fork, a frame transaction that passes its checks has no nonce key. -/
 theorem checkFrameTransaction_nonceKeys {fork : Fork} {chainId : UInt64} {tx : FrameTransaction}
     {v : FrameValidation} (h : checkFrameTransaction fork chainId tx = .ok v)
     (early : fork < .provisional) : tx.nonceKeys = [] := by
   unfold checkFrameTransaction at h
   split at h
-  · have h := mapError_ok_iff.mp h
-    unfold validateFrameTransaction at h
-    rw [bind_unit_ok_iff, ensure_ok_iff] at h
-    -- The first rule leaves only the form of Hegotá before the provisional fork.
-    rcases h.1 with late | same
-    · exact absurd late (Nat.not_le_of_lt early)
-    · exact nonceKeys_eq_nil_of_fork_le (fork := .hegota) (by rw [same]; decide) (by decide)
+  · exact validateFrameTransaction_nonceKeys_eq_nil (mapError_ok_iff.mp h) early
   · cases h
 
 /-- What a frame transaction that passes the static rules satisfies, and what they return. -/

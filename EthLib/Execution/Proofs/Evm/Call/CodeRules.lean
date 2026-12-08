@@ -11,11 +11,16 @@ From Spurious Dragon, a creation deploys at most the code-size cap of its fork (
 
 From London, a creation never deploys code that starts with the byte `0xEF`, by [EIP-3541][eip3541].
 
+From Hegotá, SETSELFDELEGATE writes an indicator of [EIP-7851][eip7851], which starts with `0xEF`.
+
 Each code that a call or a creation writes was written before it, or meets the rules of its fork.
+
+From Hegotá, it may also be such an indicator.
 
 [eip170]: https://eips.ethereum.org/EIPS/eip-170#specification
 [eip3541]: https://eips.ethereum.org/EIPS/eip-3541#specification
 [eip7954]: https://eips.ethereum.org/EIPS/eip-7954#specification
+[eip7851]: https://github.com/ethereum/EIPs/blob/2531ce094ea203db1999382143aa12b081b524e1/EIPS/eip-7851.md#setselfdelegate
 -/
 
 @[expose] public section
@@ -23,6 +28,7 @@ Each code that a call or a creation writes was written before it, or meets the r
 namespace EthLib.Execution.Evm
 
 open EthLib.Base (Address Fork Hash32)
+open EthLib.Cryptography.Hash.Keccak (keccak256)
 open EthLib.Execution.State (TransactionState)
 
 variable {fork : Fork} {Meter : Type} [GasMeter Meter]
@@ -37,6 +43,12 @@ From London, it does not start with the byte `0xEF`. -/
 def CodeRules (fork : Fork) (code : ByteArray) : Prop :=
   (∀ cap, maxCodeSize fork = some cap → code.size ≤ cap) ∧
     (.london ≤ fork → code[0]? ≠ some 0xef)
+
+/-- A code that a message may write at `fork`.
+
+It meets the rules of a deployed code, or from Hegotá it is an indicator of EIP-7851. -/
+def MessageCodeRules (fork : Fork) (code : ByteArray) : Prop :=
+  CodeRules fork code ∨ (.hegota ≤ fork ∧ ∃ delegate, code = ecdsaDisabledIndicator delegate)
 
 /-- Each code that the second state has written is written in the first, or meets `P`. -/
 def KeepsCodeRules (P : ByteArray → Prop) (tx tx' : TransactionState) : Prop :=
@@ -81,6 +93,30 @@ theorem setCode {tx tx' : TransactionState} {address : Address} {code : ByteArra
     exact .inr hP
   · exact .inl hc
 
+/-- A store of a code that meets the predicate keeps it. -/
+theorem storeCode {code : ByteArray} (hP : P code) (tx : TransactionState) :
+    KeepsCodeRules P tx (tx.storeCode code) := by
+  intro codeHash written hc
+  dsimp only [TransactionState.storeCode] at hc
+  -- Naming the hash at the key type of the code map lets the insert lemma match it.
+  obtain ⟨k, hk⟩ : ∃ k : Hash32, k = keccak256 code := ⟨_, rfl⟩
+  rw [← hk] at hc
+  split at hc
+  · exact .inl hc
+  · rw [Std.ExtTreeMap.getElem?_insert] at hc
+    split at hc
+    · cases hc
+      exact .inr hP
+    · exact .inl hc
+
+/-- The record of an indicator of EIP-7851 keeps a predicate that the indicator meets. -/
+theorem selfDelegate {authority delegate : Address}
+    (hP : P (ecdsaDisabledIndicator delegate)) (tx : TransactionState) :
+    KeepsCodeRules P tx (selfDelegateState tx authority delegate) := by
+  intro codeHash written hc
+  rw [codeWrites_selfDelegateState] at hc
+  exact storeCode hP tx codeHash written hc
+
 end KeepsCodeRules
 
 /-! ## Steps of a frame -/
@@ -102,8 +138,11 @@ private theorem codeWrites_selfdestructTransfer {tx tx' : TransactionState}
     exact (codeWrites_modifyState h).trans
       (codeWrites_modifyState h1)
 
-/-- Each write of a step keeps the rules of the written codes, for every predicate. -/
-theorem stepRules_keepsCodeRules (P : ByteArray → Prop) :
+/-- Each write of a step keeps the rules of the written codes.
+
+From Hegotá, the predicate must hold of every indicator of EIP-7851. -/
+theorem stepRules_keepsCodeRules (P : ByteArray → Prop)
+    (indicators : .hegota ≤ fork → ∀ delegate, P (ecdsaDisabledIndicator delegate)) :
     StepRules fork (fun a b : Evm fork Meter => KeepsCodeRules P a.state b.state) where
   trans := KeepsCodeRules.trans
   static h := by
@@ -117,7 +156,7 @@ theorem stepRules_keepsCodeRules (P : ByteArray → Prop) :
     obtain ⟨-, st, hst, rfl⟩ := finishSelfdestruct_eq_ok h
     exact .of_codeWrites (codeWrites_selfdestructTransfer hst)
   incrementNonce _ _ _ h := .of_codeWrites (codeWrites_modifyState h)
-  setPendingCode _ _ _ _ _ := .of_codeWrites rfl
+  selfDelegate hf _ delegate _ _ _ := .selfDelegate (indicators hf delegate) _
   incorporate h := by rw [state_incorporateChild]; exact h
 
 /-- A successful APPROVE writes no code, so it keeps the rules of the written codes. -/
@@ -170,28 +209,17 @@ private theorem codeWrites_prepareCreation {state prepared : TransactionState}
 
 /-- A deposit of code puts back the state before the creation, keeps the state, or writes code.
 
-It writes only an output that meets the rules of its fork.
-
-From Hegotá, it can instead adopt the pending code of the created account. -/
+It writes only an output that meets the rules of its fork. -/
 theorem depositCode_cases_rules {snapshot : TransactionState}
     {evm after : Evm fork Meter} (h : depositCode fork snapshot evm = .ok after) :
     after.state = evm.state.restoreTxState snapshot ∨ after.state = evm.state ∨
       (CodeRules fork evm.output ∧
-        evm.state.setCode fork evm.message.currentTarget evm.output = .ok after.state) ∨
-      after.state = evm.state.writePendingCodeOf evm.message.currentTarget := by
+        evm.state.setCode fork evm.message.currentTarget evm.output = .ok after.state) := by
   unfold depositCode at h
   dsimp only at h
   split at h
   · cases h
     exact .inl rfl
-  -- From Hegotá, a pending code hash is written, or the creation fails, by EIP-8298.
-  split at h
-  · split at h
-    · cases h
-      exact .inl rfl
-    · obtain ⟨_, -, h⟩ := Base.bind_ok_iff.mp h
-      cases h
-      exact .inr (.inr (.inr rfl))
   split at h
   · cases h
     exact .inl rfl
@@ -211,8 +239,8 @@ theorem depositCode_cases_rules {snapshot : TransactionState}
   rename_i hcap
   obtain ⟨st, hst, h⟩ := Base.bind_ok_iff.mp h
   cases h
-  refine .inr (.inr (.inl ⟨⟨fun cap hm => ?_, fun hl hb => hprefix ⟨hl, hb⟩⟩,
-    Base.mapError_ok_iff.mp hst⟩))
+  refine .inr (.inr ⟨⟨fun cap hm => ?_, fun hl hb => hprefix ⟨hl, hb⟩⟩,
+    Base.mapError_ok_iff.mp hst⟩)
   rw [hm] at hcap
   simpa using hcap
 
@@ -220,57 +248,58 @@ theorem depositCode_cases_rules {snapshot : TransactionState}
 private theorem keepsCodeRules_depositCode {state prepared : TransactionState}
     {address : Address} {evm after : Evm fork Meter}
     (hp : prepareCreation fork state address = .ok prepared)
-    (hk : KeepsCodeRules (CodeRules fork) prepared evm.state)
+    (hk : KeepsCodeRules (MessageCodeRules fork) prepared evm.state)
     (hd : depositCode fork state evm = .ok after) :
-    KeepsCodeRules (CodeRules fork) state after.state := by
-  have hprep : KeepsCodeRules (CodeRules fork) state prepared :=
+    KeepsCodeRules (MessageCodeRules fork) state after.state := by
+  have hprep : KeepsCodeRules (MessageCodeRules fork) state prepared :=
     .of_codeWrites (codeWrites_prepareCreation hp)
-  rcases depositCode_cases_rules hd with hs | hs | ⟨hrules, hs⟩ | hs
+  rcases depositCode_cases_rules hd with hs | hs | ⟨hrules, hs⟩
   · rw [hs]
     exact .of_codeWrites (sameWrites_restoreTxState evm.state state).codeWrites
   · rw [hs]
     exact hprep.trans hk
   -- A message writes code only when a creation deploys it, and the deposit checks the rules first.
-  · exact (hprep.trans hk).trans (.setCode hrules hs)
-  -- The adoption of a pending code hash writes no code.
-  · rw [hs]
-    exact (hprep.trans hk).trans
-      (.of_codeWrites (TransactionState.writePendingCodeOf_fields _ _).2.2.1)
+  · exact (hprep.trans hk).trans (.setCode (.inl hrules) hs)
 
 /-- By induction on gas, calls and creations keep the rules of the written codes. -/
 private theorem keepsCodeRules_induction [LawfulGasMeter Meter] (n : Nat) :
     (∀ (message : Message fork) (state : TransactionState) (substate : Substate) (meter : Meter)
       (held : GasMeter.gasHeld meter ≤ message.gas), message.gas = n →
       ∀ ended, processMessage fork message state substate meter held = .ok ended →
-        KeepsCodeRules (CodeRules fork) state ended.val.state) ∧
+        KeepsCodeRules (MessageCodeRules fork) state ended.val.state) ∧
     (∀ (message : Message fork) (state : TransactionState) (substate : Substate) (meter : Meter)
       (held : GasMeter.gasHeld meter ≤ message.gas), message.gas = n →
       ∀ ended, processCreateMessage fork message state substate meter held = .ok ended →
-        KeepsCodeRules (CodeRules fork) state ended.val.state) :=
-  (stepRules_keepsCodeRules (CodeRules fork)).processMessage_of_approve
+        KeepsCodeRules (MessageCodeRules fork) state ended.val.state) :=
+  (stepRules_keepsCodeRules (MessageCodeRules fork) fun hf delegate =>
+      .inr ⟨hf, delegate, rfl⟩).processMessage_of_approve
     keepsCodeRules_approveStep
-    (M := fun _ state _ _ ended => KeepsCodeRules (CodeRules fork) state ended.state)
+    (M := fun _ state _ _ ended => KeepsCodeRules (MessageCodeRules fork) state ended.state)
     (fun hentry hrun => keepsCodeRules_rollbackOnError
       ((KeepsCodeRules.of_codeWrites (codeWrites_entered hentry)).trans hrun))
     (fun hp hm hd => keepsCodeRules_depositCode hp hm hd)
     (fun h => h) n
 
-/-- Each code that a call writes was written before it, or meets the rules of its fork. -/
+/-- Each code that a call writes was written before it, or meets the rules of its fork.
+
+From Hegotá, it may also be an indicator of EIP-7851. -/
 theorem keepsCodeRules_processMessage [LawfulGasMeter Meter] {message : Message fork}
     {state : TransactionState} {substate : Substate} {meter : Meter}
     {held : GasMeter.gasHeld meter ≤ message.gas}
     {ended : { evm : Evm fork Meter // GasMeter.gasHeld evm.gas ≤ message.gas }}
     (h : processMessage fork message state substate meter held = .ok ended) :
-    KeepsCodeRules (CodeRules fork) state ended.val.state :=
+    KeepsCodeRules (MessageCodeRules fork) state ended.val.state :=
   (keepsCodeRules_induction message.gas).1 message state substate meter held rfl ended h
 
-/-- Each code that a creation writes was written before it, or meets the rules of its fork. -/
+/-- Each code that a creation writes was written before it, or meets the rules of its fork.
+
+From Hegotá, it may also be an indicator of EIP-7851. -/
 theorem keepsCodeRules_processCreateMessage [LawfulGasMeter Meter] {message : Message fork}
     {state : TransactionState} {substate : Substate} {meter : Meter}
     {held : GasMeter.gasHeld meter ≤ message.gas}
     {ended : { evm : Evm fork Meter // GasMeter.gasHeld evm.gas ≤ message.gas }}
     (h : processCreateMessage fork message state substate meter held = .ok ended) :
-    KeepsCodeRules (CodeRules fork) state ended.val.state :=
+    KeepsCodeRules (MessageCodeRules fork) state ended.val.state :=
   (keepsCodeRules_induction message.gas).2 message state substate meter held rfl ended h
 
 end EthLib.Execution.Evm

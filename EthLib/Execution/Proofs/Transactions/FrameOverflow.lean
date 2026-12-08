@@ -19,7 +19,7 @@ So they bring the supply back to at most its value before the transaction.
 
 Source: [EIP-8141][eip-8141].
 
-[eip-8141]: https://github.com/ethereum/EIPs/blob/7188434ff8a816c192663fb8b150ae344ad52fa3/EIPS/eip-8141.md#behavior
+[eip-8141]: https://github.com/ethereum/EIPs/blob/d44d2fd4d748a6b5620529e377349d865e9fc7f0/EIPS/eip-8141.md#behavior
 -/
 
 @[expose] public section
@@ -165,6 +165,10 @@ theorem processFrameTransaction_ne_balanceOverflow (hfork : .glamsterdam ≤ for
       have := Nat.mod_le split.priorityFee (2 ^ 256)
       rw [hs1, BitVec.toNat_ofNat, BitVec.toNat_ofNat]
       omega
+    -- The deletion of the marked accounts never fails.
+    rcases bind_eq_error h with h | ⟨_, -, h⟩
+    · obtain ⟨e', he', -⟩ := mapError_eq_error h
+      exact absurd he' (deleteMarkedAccounts_ne_error _ _ _)
     · cases h
   · cases h
 

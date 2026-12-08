@@ -47,10 +47,9 @@ private theorem moveEther_whole_ne_insufficientBalance (tx : TransactionState)
 
 /-- A system call moves no value, so it never fails for a short balance. -/
 private theorem systemCall_ne_insufficientBalance (env : BlockEnvironment fork)
-    (block : BlockState) (created : Std.ExtTreeSet Address) (target : Address) (data : ByteArray)
-    (other : Address) :
-    systemCall env block created target data ≠ .error (.state (.insufficientBalance other)) := by
-  have funded : Funded (systemMessage env created target data) (.ofBlock block) := fun t => by
+    (block : BlockState) (target : Address) (data : ByteArray) (other : Address) :
+    systemCall env block target data ≠ .error (.state (.insufficientBalance other)) := by
+  have funded : Funded (systemMessage env target data) (.ofBlock block) := fun t => by
     simp [systemMessage] at t
   intro h
   simp only [systemCall_unfold] at h
@@ -72,8 +71,7 @@ private theorem leaves (config : ChainConfig) (env : BlockEnvironment fork)
   -- A system call moves no value.
   start _ _ := StateErrorOf.not_aborted fun a =>
     startSystemCalls_ne_error (fun _ => True)
-      (fun block created target data _ =>
-        systemCall_ne_insufficientBalance env block created target data a)
+      (fun block target data _ => systemCall_ne_insufficientBalance env block target data a)
       (fun b _ _ out _ _ => b.join_ne_error (getCode_ne_insufficientBalance out.state · a))
       (fun _ _ _ _ _ _ _ _ => trivial)
       (fun tx _ _ => BodyState.join_ne_error _ (getCode_ne_insufficientBalance tx · a))
@@ -90,9 +88,9 @@ private theorem leaves (config : ChainConfig) (env : BlockEnvironment fork)
   code _ _ _ := StateErrorOf.not_aborted fun a h => by
     obtain ⟨_, h, ⟨⟩⟩ := mapError_eq_error h
     exact getCode_ne_insufficientBalance _ _ _ h
-  call s created target data _ :=
-    StateErrorOf.not_aborted (systemCall_ne_insufficientBalance env s created target data)
-  call_failed _ _ _ _ _ _ _ _ _ := fun ⟨_, h⟩ => by rcases h with h | h <;> cases h
+  call s target data _ :=
+    StateErrorOf.not_aborted (systemCall_ne_insufficientBalance env s target data)
+  call_failed _ _ _ _ _ _ _ _ := fun ⟨_, h⟩ => by rcases h with h | h <;> cases h
   -- The rewards create ether, and take none.
   rewards _ _ := StateErrorOf.not_state fun _ => payRewards_ne_error nofun
 

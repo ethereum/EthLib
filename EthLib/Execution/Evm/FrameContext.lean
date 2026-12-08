@@ -16,7 +16,7 @@ At the provisional fork, [EIP-8250][eip-8250] adds four `TXPARAM` indices, `0x0C
 
 Each read gives none where the instruction halts exceptionally.
 
-[eip-8141]: https://github.com/ethereum/EIPs/blob/7188434ff8a816c192663fb8b150ae344ad52fa3/EIPS/eip-8141.md#txparam-instruction-0xb0
+[eip-8141]: https://github.com/ethereum/EIPs/blob/d44d2fd4d748a6b5620529e377349d865e9fc7f0/EIPS/eip-8141.md#txparam-instruction-0xb0
 [eip-8250]: https://github.com/ethereum/EIPs/blob/75fa26cc90d42dbb34e34fa69e7363ae7cc4c7e0/EIPS/eip-8250.md#transaction-introspection
 -/
 
@@ -133,8 +133,8 @@ def nonceKeysHash (keys : List U256) : Hash32 :=
 
 namespace FrameTxEnv
 
-/-- The value of `TXPARAM` for a parameter, or none when the parameter is undefined. -/
-def txParam (view : FrameView) (pool : Nat) (param : U256) : Option U256 :=
+/-- The value of `TXPARAM` at `fork` for a parameter, or none when the parameter is undefined. -/
+def txParam (fork : Fork) (view : FrameView) (pool : Nat) (param : U256) : Option U256 :=
   let env := view.env
   let tx := env.tx
   -- EIP-8141, `TXPARAM`, then the four indices of EIP-8250.
@@ -151,16 +151,20 @@ def txParam (view : FrameView) (pool : Nat) (param : U256) : Option U256 :=
   | 0x0A => some (BitVec.ofNat 256 view.index)
   -- The state gas left in the pool of the frame.
   | 0x0B => some (BitVec.ofNat 256 pool)
-  -- EIP-8250: the four indices exist only in a transaction with the nonce fields of EIP-8250.
+  -- EIP-8250: the four indices exist only from the provisional fork.
   --
   -- The account nonce of the sender before any frame ran.
-  | 0x0C => tx.nonceKeys?.map fun _ => BitVec.ofNat 256 env.legacyNonce
-  | 0x0D => tx.nonceKeys?.map fun keys => BitVec.ofNat 256 keys.length
-  | 0x0E => tx.nonceKeys?.map fun keys => U256.fromBeBytes (nonceKeysHash keys)
+  | 0x0C => if .provisional ≤ fork then some (BitVec.ofNat 256 env.legacyNonce) else none
+  | 0x0D => if .provisional ≤ fork then some (BitVec.ofNat 256 tx.nonceKeys.length) else none
+  | 0x0E =>
+    if .provisional ≤ fork then some (U256.fromBeBytes (nonceKeysHash tx.nonceKeys)) else none
   -- The first key, or 0 for no keys.
-  | 0x0F => tx.nonceKeys?.map fun keys => match keys with
-    | key :: _ => key
-    | [] => 0
+  | 0x0F =>
+    if .provisional ≤ fork then
+      some (match tx.nonceKeys with
+        | key :: _ => key
+        | [] => 0)
+    else none
   | _ => none
 
 /-- The value of `FRAMEPARAM` for a parameter of the frame at `index`.

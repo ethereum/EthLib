@@ -15,12 +15,22 @@ The frames of a frame transaction, run in order, and the settlement of its gas.
 
 At the provisional fork, [EIP-7906][eip-7906] gives the trailing `ASSERT` frames.
 
+Once the fees are paid, each account that SELFDESTRUCT marked in a kept frame is deleted.
+
+That is the end of the transaction of [EIP-6780][eip-6780].
+
+From Glamsterdam it loses its nonce, code and storage, and keeps its balance.
+
+That is [EIP-8246][eip-8246].
+
 The failure of one reverts the execution body.
 
 A failed claim or `VERIFY` frame, a `SENDER` frame before approval, or no payer makes it invalid.
 
-[eip-8141]: https://github.com/ethereum/EIPs/blob/7188434ff8a816c192663fb8b150ae344ad52fa3/EIPS/eip-8141.md#behavior
+[eip-8141]: https://github.com/ethereum/EIPs/blob/d44d2fd4d748a6b5620529e377349d865e9fc7f0/EIPS/eip-8141.md#behavior
 [eip-7906]: https://github.com/ethereum/EIPs/blob/25ac2920ea3a958911e380498bb7c8fbca201542/EIPS/eip-7906.md#the-assert-frame-mode
+[eip-6780]: https://github.com/ethereum/EIPs/blob/3dd83967d8cda1310c450fd65c48c119ab2da323/EIPS/eip-6780.md#specification
+[eip-8246]: https://github.com/ethereum/EIPs/blob/f1ade090fd315895461fc3e249cb1a675aeb55a9/EIPS/eip-8246.md#specification
 -/
 
 @[expose] public section
@@ -47,6 +57,8 @@ structure FrameJournal where
   warmKeys : Std.ExtTreeMap Address (Std.ExtTreeSet Bytes32)
   /-- The refund counter, summed over the frames that succeeded. -/
   refund : Int
+  /-- The accounts that SELFDESTRUCT marked in the frames that succeeded and no rollback undid. -/
+  marked : Std.ExtTreeSet Address
 
 /-- The state of the frame loop between two frames. -/
 structure FrameRun where
@@ -200,7 +212,8 @@ def proveClaim (fork : Fork) (blockEnv : BlockEnvironment fork) (env : FrameTxEn
   let account := state.getAccount target
   if account.codeHash = EMPTY_CODE_HASH then return (false, state)
   let code ← (state.getCode account.codeHash).mapError .state
-  if isValidDelegation code then return (false, state)
+  -- From Hegotá, an indicator of EIP-7851 is a delegation as well.
+  if isDelegation fork code then return (false, state)
   -- A contract verifier runs on the claim, and the claim holds when the call succeeds.
   --
   -- What it returns does not matter.
@@ -273,14 +286,17 @@ def executeFrame (fork : Fork) (blockEnv : BlockEnvironment fork) (env : FrameTx
     if evm.error.isNone then
       -- A frame that succeeds keeps its logs, its refund, its approvals and its warm accesses.
       --
-      -- It ends a top-level frame, so from Hegotá it writes the pending code hashes, by EIP-8298.
+      -- It keeps the accounts that SELFDESTRUCT marked, which are deleted after the last frame.
+      --
+      -- It ends a top-level frame, so from Hegotá it writes the pending indicators, by EIP-7851.
       let receipt : FrameReceipt :=
         ⟨.success, ⟨used, stateBudget - GasMeter.reservoir evm.gas⟩, evm.substate.logs.toList⟩
       return ⟨receipt, evm.substate.refundCounter, { run with
         state := evm.state.writePendingCode fork, st := evm.substate.frame,
         journal := { run.journal with
           warmAddresses := evm.substate.accessedAddresses,
-          warmKeys := evm.substate.accessedStorageKeys } }⟩
+          warmKeys := evm.substate.accessedStorageKeys
+          marked := run.journal.marked.insertMany evm.substate.accountsToDelete.toList } }⟩
     else
       -- A frame that fails keeps its reads and the execution gas it used, and nothing else.
       return ⟨⟨.failure, ⟨used, 0⟩, []⟩, 0, { run with state := evm.state }⟩
@@ -393,7 +409,7 @@ def runFrames (fork : Fork) (blockEnv : BlockEnvironment fork) (env : FrameTxEnv
 
 The sender starts warm, and nothing else does. -/
 def FrameLoop.start (tx : FrameTransaction) (state : TransactionState) : FrameLoop :=
-  ⟨⟨state, {}, [], ⟨(∅ : Std.ExtTreeSet Address).insert tx.sender, ∅, 0⟩⟩, none, false, none⟩
+  ⟨⟨state, {}, [], ⟨(∅ : Std.ExtTreeSet Address).insert tx.sender, ∅, 0, ∅⟩⟩, none, false, none⟩
 
 /-- How a frame transaction settles its gas once its frames ran. -/
 structure FrameSettlement where
@@ -434,6 +450,10 @@ structure FrameTxOutput where
 
 /-- Run the frames of a validated frame transaction, then settle its gas and pay its fees.
 
+Then the accounts that SELFDESTRUCT marked in the frames that it keeps are deleted.
+
+From Glamsterdam, each one keeps its balance, by EIP-8246.
+
 The block gives the base fee and the blob base fee. -/
 def processFrameTransaction (fork : Fork) (blockEnv : BlockEnvironment fork)
     (validation : FrameValidation) (env : FrameTxEnv) (fees : FrameFees) (baseFee blobBaseFee : Nat)
@@ -457,6 +477,10 @@ def processFrameTransaction (fork : Fork) (blockEnv : BlockEnvironment fork)
     (.aborted ∘ .state)
   let state ← (state.createEther fork blockEnv.coinbase
     (BitVec.ofNat 256 split.priorityFee)).mapError (.aborted ∘ .state)
+  -- Then, after the fees, the accounts that SELFDESTRUCT marked are deleted.
+  --
+  -- That is the end of the transaction of EIP-6780, as for any transaction.
+  let state ← (deleteMarkedAccounts fork state run.journal.marked).mapError (.aborted ∘ .state)
   return ⟨state, payer, run.receipts, settlement, (run.receipts.map (·.logs)).flatten⟩
 
 end EthLib.Execution.Transactions

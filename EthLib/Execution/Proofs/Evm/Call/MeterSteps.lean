@@ -2,6 +2,7 @@ module
 
 import EthLib.Execution.Proofs.Evm.Instructions.Return
 public import EthLib.Execution.Proofs.Evm.Call.ChargeSteps
+public import EthLib.Execution.Proofs.Evm.Instructions.SetSelfDelegate
 public import EthLib.Execution.Proofs.Evm.Call.Run
 
 /-!
@@ -189,7 +190,7 @@ theorem storageStep_keeps (rules : MeterRules Q) {op : Op}
   case sload => exact rules.toChargeRules.sloadStep_keeps h
   case sstore => exact rules.sstoreStep_keeps h
 
-/-! ## SELFDESTRUCT and SETCODEFROM -/
+/-! ## SELFDESTRUCT and SETSELFDELEGATE -/
 
 /-- SELFDESTRUCT keeps the relation. -/
 theorem selfdestructOpStep_keeps (rules : MeterRules Q) {op : Op}
@@ -220,66 +221,19 @@ theorem selfdestructOpStep_keeps (rules : MeterRules Q) {op : Op}
         (rules.chargeStateGas_keeps h3)) :)
   · exact (rules.trans pre (rules.exhaust _) :)
 
-/-- SETCODEFROM keeps the relation. -/
-theorem setcodefromOpStep_keeps (rules : MeterRules Q) {op : Op}
+/-- SETSELFDELEGATE keeps the relation. -/
+theorem setselfdelegateOpStep_keeps (rules : MeterRules Q) {op : Op}
     {f : Evm fork Meter → Except EvmError (Evm fork Meter)} {evm after : Evm fork Meter}
-    (hf : setcodefromOpStep fork op = some f) (h : f evm = .ok after) :
+    (hf : setselfdelegateOpStep fork op = some f) (h : f evm = .ok after) :
     Q evm.gas after.gas := by
-  cases op <;> simp only [setcodefromOpStep, Option.some.injEq, reduceCtorEq] at hf
+  cases op <;> simp only [setselfdelegateOpStep, Option.some.injEq, reduceCtorEq] at hf
   subst hf
-  unfold setcodefromStep at h
-  by_cases hs : evm.message.isStatic = true
-  · rw [ite_eq_left_of_eq_true _ _ (eq_true hs)] at h
-    cases h
-  rw [ite_eq_right_of_eq_false _ _ (eq_false hs)] at h
-  by_cases hc : Blocks.isSystemContract fork evm.message.currentTarget = true
-  · rw [ite_eq_left_of_eq_true _ _ (eq_true hc)] at h
-    cases h
-  rw [ite_eq_right_of_eq_false _ _ (eq_false hc)] at h
-  obtain ⟨⟨w, e1⟩, h1, h⟩ := Base.bind_ok_iff.mp h
-  dsimp only at h
-  obtain ⟨⟨own, e1'⟩, ho, h⟩ := Base.bind_ok_iff.mp h
-  dsimp only at h
-  -- The check of the own code keeps the meter.
-  have p1 : Q e1.gas e1'.gas := by
-    rcases runsOwnCode_frame ho with rfl | ⟨d, rfl⟩
-    · exact rules.refl _
-    · exact rules.refl _
-  -- A halt from here keeps the frame of the check.
-  rcases keepReads_eq_ok h with h | ⟨e, rfl⟩
-  rotate_left
-  · exact rules.trans (rules.popWord_keeps h1) (rules.trans p1 (rules.exhaust _))
-  cases own
-  · simp [throw, throwThe, MonadExceptOf.throw, bind, Except.bind] at h
-  simp only [↓reduceIte] at h
-  obtain ⟨e2, h2, h⟩ := Base.bind_ok_iff.mp h
-  have pre : Q evm.gas e2.gas :=
-    rules.trans (rules.trans (rules.trans (rules.popWord_keeps h1) p1)
-      (rules.accessAddress_keeps e1' (toAddressMasked w))) (rules.chargeGas_keeps h2)
-  replace pre : Q evm.gas (recordAccountRead e2 (toAddressMasked w)).gas := pre
-  rcases keepReads_eq_ok h with h | ⟨e, rfl⟩
-  · obtain ⟨valid, -, h⟩ := Base.bind_ok_iff.mp h
-    split at h
-    · obtain ⟨e3, h3, h⟩ := Base.bind_ok_iff.mp h
-      cases h
-      exact (rules.trans pre (rules.pushWord_keeps h3) :)
-    · obtain ⟨e4, h4, h⟩ := Base.bind_ok_iff.mp h
-      have p4 : Q evm.gas e4.gas := rules.trans pre (rules.chargeGas_keeps h4)
-      replace p4 : Q evm.gas (recordAccountRead e4 e4.message.currentTarget).gas := p4
-      split at h
-      · obtain ⟨e7, h7, h⟩ := Base.bind_ok_iff.mp h
-        obtain ⟨e6, h6, h⟩ := Base.bind_ok_iff.mp h
-        cases h
-        have p7 : Q evm.gas e7.gas := rules.trans p4 (rules.chargeGas_keeps h7)
-        have q := rules.pushWord_keeps h6
-        exact (rules.trans p7 q :)
-      · obtain ⟨e8, h8, h⟩ := Base.bind_ok_iff.mp h
-        cases h8
-        obtain ⟨e6, h6, h⟩ := Base.bind_ok_iff.mp h
-        cases h
-        have q := rules.pushWord_keeps h6
-        exact (rules.trans p4 q :)
-  · exact (rules.trans pre (rules.exhaust _) :)
+  obtain ⟨-, word, e1, e2, code, h1, h2, -, -, h⟩ := setselfdelegateStep_eq_ok h
+  have pre : Q evm.gas e2.gas := rules.trans (rules.popWord_keeps h1) (rules.chargeGas_keeps h2)
+  rcases h with ⟨-, e3, h3, rfl⟩ | ⟨-, e3, h3, rfl⟩
+  · exact (rules.trans pre (rules.pushWord_keeps h3) :)
+  · have q := rules.pushWord_keeps h3
+    exact (rules.trans pre q :)
 
 /-! ## The instructions of a frame transaction -/
 
@@ -355,7 +309,7 @@ theorem instruction_keeps (rules : MeterRules Q) {op : Op}
   · exact rules.selfdestructOpStep_keeps hf h
   rcases orElse_eq_some hrun with hf | hf
   · exact rules.frameStep_keeps hf h
-  · exact rules.setcodefromOpStep_keeps hf h
+  · exact rules.setselfdelegateOpStep_keeps hf h
 
 /-! ## The calls and the creations -/
 

@@ -185,18 +185,6 @@ private theorem cls_incrementNonce (tx : TransactionState) (address : Address) :
   rw [h'] at h
   cases h
 
-omit [GasMeter Meter] in
-/-- The check of the own code fails with an error of the state only for a missing code. -/
-private theorem cls_runsOwnCode (evm : Evm fork Meter) : Cls t o v p (runsOwnCode evm) := by
-  unfold runsOwnCode
-  dsimp only
-  split
-  · exact Cls.ok _
-  · refine Cls.bind (cls_getCode _ _) fun _ _ => ?_
-    split
-    · exact Cls.pure _
-    · exact Cls.pure _
-
 /-- A move of the balance of a destroyed account fails only when a balance would overflow.
 
 It moves the whole balance that it reads, so it never lacks that amount. -/
@@ -287,7 +275,6 @@ local macro "cls" : tactic =>
     | exact cls_accountCode _ _
     | exact cls_getCode _ _
     | exact cls_incrementNonce _ _
-    | exact cls_runsOwnCode _
     | exact cls_chargeSlotStateGas _ _ _ _
     | exact cls_available _
     | exact cls_assertView _
@@ -465,15 +452,25 @@ private theorem cls_selfdestructOpStep [LawfulGasMeter Meter] {op : Op}
   exact cls_finishSelfdestruct (c2.trans (.of_sameContext
     ((chargeGas_sameContext h3).trans (chargeStateGas_sameContext h4)))) _ _
 
-/-- SETCODEFROM fails with an error of the state only for the code of its source. -/
-private theorem cls_setcodefromOpStep [LawfulGasMeter Meter] {op : Op}
+/-- SETSELFDELEGATE fails with an error of the state only for the code of its account. -/
+private theorem cls_setselfdelegateOpStep [LawfulGasMeter Meter] {op : Op}
     {run : Evm fork Meter → Except EvmError (Evm fork Meter)}
-    (hstep : setcodefromOpStep fork op = some run) (evm : Evm fork Meter) :
+    (hstep : setselfdelegateOpStep fork op = some run) (evm : Evm fork Meter) :
     Cls t o v p (run evm) := by
-  cases op <;> simp only [setcodefromOpStep, Option.some.injEq, reduceCtorEq] at hstep
+  cases op <;> simp only [setselfdelegateOpStep, Option.some.injEq, reduceCtorEq] at hstep
   subst hstep
-  simp only [setcodefromStep, validSource]
-  cls
+  unfold setselfdelegateStep
+  split
+  · exact Cls.bind (Cls.throw nofun) fun _ h => by cases h
+  dsimp only
+  refine Cls.bind (cls_popWord _) fun _ _ => ?_
+  refine Cls.bind (cls_chargeGas _ _) fun _ _ => ?_
+  refine Cls.bind (cls_accountCode _ _) fun _ _ => ?_
+  split
+  · exact Cls.throw nofun
+  split
+  · exact Cls.bind (cls_pushWord _ _) fun _ _ => Cls.pure _
+  · exact Cls.bind (cls_pushWord _ _) fun _ _ => Cls.pure _
 
 /-- Whether a frame runs a frame transaction with nonce keys, and the nonce manager has no account.
 
@@ -572,7 +569,7 @@ private theorem cls_instruction [LawfulGasMeter Meter] {op : Op}
   · exact cls_selfdestructOpStep hf evm
   rcases orElse_eq_some hrun with hf | hf
   · exact cls_frameStep hf evm
-  · exact cls_setcodefromOpStep hf evm
+  · exact cls_setselfdelegateOpStep hf evm
 
 /-! ## The calls and the creations -/
 

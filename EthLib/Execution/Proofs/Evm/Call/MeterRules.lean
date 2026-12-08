@@ -98,14 +98,6 @@ theorem depositCode (rules : MeterRules Q) {snapshot : TransactionState}
   split at h
   · cases h
     exact rules.refl evm.gas
-  -- From Hegotá, a pending code hash is written, and the deposit charges nothing.
-  split at h
-  · split at h
-    · cases h
-      exact rules.exhaust evm.gas
-    · obtain ⟨_, -, h⟩ := Base.bind_ok_iff.mp h
-      cases h
-      exact rules.refl evm.gas
   split at h
   · cases h
     exact rules.exhaust evm.gas

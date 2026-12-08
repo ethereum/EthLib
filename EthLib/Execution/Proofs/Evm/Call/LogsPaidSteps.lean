@@ -1,6 +1,7 @@
 module
 
 public import EthLib.Execution.Proofs.Evm.Call.LogWeight
+public import EthLib.Execution.Proofs.Evm.Instructions.SetSelfDelegate
 public import EthLib.Execution.Proofs.Evm.Call.Run
 public import EthLib.Execution.Proofs.Evm.Call.StaticStep
 
@@ -347,58 +348,15 @@ theorem logs_frameStep {op : Op} {step : Evm fork Meter → Except EvmError (Evm
     · cases hf
   · exact (frameStep_sameContext hf hop h).logs
 
-/-- SETCODEFROM keeps the logs: it writes only a code hash and the state. -/
-theorem logs_setcodefromStep {evm after : Evm fork Meter}
-    (h : setcodefromStep fork evm = .ok after) : after.substate.logs = evm.substate.logs := by
-  unfold setcodefromStep at h
-  by_cases hs : evm.message.isStatic = true
-  · rw [ite_eq_left_of_eq_true _ _ (eq_true hs)] at h
-    cases h
-  rw [ite_eq_right_of_eq_false _ _ (eq_false hs)] at h
-  by_cases hc : Blocks.isSystemContract fork evm.message.currentTarget = true
-  · rw [ite_eq_left_of_eq_true _ _ (eq_true hc)] at h
-    cases h
-  rw [ite_eq_right_of_eq_false _ _ (eq_false hc)] at h
-  obtain ⟨⟨w, e1⟩, h1, h⟩ := Base.bind_ok_iff.mp h
-  dsimp only at h
-  obtain ⟨⟨own, e1'⟩, ho, h⟩ := Base.bind_ok_iff.mp h
-  dsimp only at h
-  -- The check of the own code keeps the logs.
-  have l1 : e1'.substate.logs = evm.substate.logs := by
-    rcases runsOwnCode_frame ho with rfl | ⟨d, rfl⟩
-    · exact (popWord_sameContext h1).logs
-    · exact (popWord_sameContext h1).logs
-  -- A halt from here keeps the frame of the check.
-  rcases keepReads_eq_ok h with h | ⟨e, rfl⟩
-  rotate_left
-  · exact l1
-  cases own
-  · simp [throw, throwThe, MonadExceptOf.throw, bind, Except.bind] at h
-  simp only [↓reduceIte] at h
-  obtain ⟨e2, h2, h⟩ := Base.bind_ok_iff.mp h
-  have l2 : (recordAccountRead e2 (toAddressMasked w)).substate.logs = evm.substate.logs :=
-    (chargeGas_sameContext h2).logs.trans
-      ((logs_accessAddress e1' (toAddressMasked w)).trans l1)
-  rcases keepReads_eq_ok h with h | ⟨e, rfl⟩
-  · obtain ⟨valid, -, h⟩ := Base.bind_ok_iff.mp h
-    split at h
-    · obtain ⟨e3, h3, h⟩ := Base.bind_ok_iff.mp h
-      cases h
-      exact (pushWord_sameContext h3).logs.trans l2
-    obtain ⟨e4, h4, h⟩ := Base.bind_ok_iff.mp h
-    have l4 : (recordAccountRead e4 e4.message.currentTarget).substate.logs =
-        evm.substate.logs := (chargeGas_sameContext h4).logs.trans l2
-    split at h
-    · obtain ⟨e7, h7, h⟩ := Base.bind_ok_iff.mp h
-      obtain ⟨e6, h6, h⟩ := Base.bind_ok_iff.mp h
-      cases h
-      exact (pushWord_sameContext h6).logs.trans ((chargeGas_sameContext h7).logs.trans l4)
-    · obtain ⟨e7, h7, h⟩ := Base.bind_ok_iff.mp h
-      cases h7
-      obtain ⟨e6, h6, h⟩ := Base.bind_ok_iff.mp h
-      cases h
-      exact (pushWord_sameContext h6).logs.trans l4
-  · exact l2
+/-- SETSELFDELEGATE keeps the logs: it writes only the state. -/
+theorem logs_setselfdelegateStep {evm after : Evm fork Meter}
+    (h : setselfdelegateStep fork evm = .ok after) : after.substate.logs = evm.substate.logs := by
+  obtain ⟨-, word, e1, e2, code, h1, h2, -, -, h⟩ := setselfdelegateStep_eq_ok h
+  have l2 : e2.substate.logs = evm.substate.logs :=
+    (chargeGas_sameContext h2).logs.trans (popWord_sameContext h1).logs
+  rcases h with ⟨-, e3, h3, rfl⟩ | ⟨-, e3, h3, rfl⟩
+  · exact (pushWord_sameContext h3).logs.trans l2
+  · exact (pushWord_sameContext h3).logs.trans l2
 
 /-- Each instruction that gives the next frame raises no potential of a running frame. -/
 theorem logsPotential_instruction [LawfulGasMeter Meter] {op : Op}
@@ -443,13 +401,13 @@ theorem logsPotential_instruction [LawfulGasMeter Meter] {op : Op}
   rcases orElse_eq_some hf with hf | hf
   · exact logsPotential_le_of_logs (logs_frameStep hf h)
       (gasHeld_le_of_measure_lt (frameStep_measure_lt hf h running))
-  · -- SETCODEFROM keeps the logs, and pays at least 1 gas or halts.
+  · -- SETSELFDELEGATE keeps the logs, and pays at least 1 gas.
     have hl : after.substate.logs = evm.substate.logs := by
-      cases op <;> simp only [setcodefromOpStep, Option.some.injEq, reduceCtorEq] at hf
+      cases op <;> simp only [setselfdelegateOpStep, Option.some.injEq, reduceCtorEq] at hf
       subst hf
-      exact logs_setcodefromStep h
+      exact logs_setselfdelegateStep h
     exact logsPotential_le_of_logs hl
-      (gasHeld_le_of_measure_lt (setcodefromOpStep_measure_lt hf h running))
+      (gasHeld_le_of_measure_lt (setselfdelegateOpStep_measure_lt hf h running))
 
 /-! ## The calls and the creations
 

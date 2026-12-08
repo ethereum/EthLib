@@ -91,7 +91,7 @@ def addedOpcodes : List (UInt8 × Fork) :=
     (0xb4, .hegota), (0xb5, .hegota),
     -- TXTRACE and EVENTDATACOPY, EIP-7906
     (0xb6, .provisional), (0xb7, .provisional),
-    -- SETCODEFROM, EIP-8298
+    -- SETSELFDELEGATE, EIP-7851
     (0xa7, .hegota)]
 
 /-- Each opcode is from the fork that its EIP gives, or from Frontier when it has no such EIP. -/

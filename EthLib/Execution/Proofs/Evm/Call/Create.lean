@@ -343,15 +343,6 @@ theorem depositCode_size_le (h : fork ≥ .glamsterdam) {snapshot : TransactionS
     rename_i failed
     simp_all
   split at hd
-  · split at hd
-    · cases hd
-      simp at ok
-    · rename_i _ empty
-      obtain ⟨_, -, hd⟩ := Base.bind_ok_iff.mp hd
-      cases hd
-      have : evm.output.size = 0 := by simpa using empty
-      omega
-  split at hd
   · cases hd
     simp at ok
   split at hd

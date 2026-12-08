@@ -105,7 +105,7 @@ def opMnemonic (fork : Fork) : Op → String
   | .dup n => s!"DUP{n.val + 1}"
   | .swap n => s!"SWAP{n.val + 1}"
   | .log n => s!"LOG{n.val}"
-  | .setcodefrom => "SETCODEFROM"
+  | .setselfdelegate => "SETSELFDELEGATE"
   | .dupn => "DUPN"
   | .swapn => "SWAPN"
   | .exchange => "EXCHANGE"

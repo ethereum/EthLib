@@ -128,10 +128,11 @@ commit = "e1fd7a77bb0ca87fb4726fb1fd4f424f30a04db9"
 directories = ["bindings/python/tests/secp256k1/tiny_secp256k1"]
 
 [repositories."ethereum/EIPs"]
-commit = "edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d"
+commit = "d44d2fd4d748a6b5620529e377349d865e9fc7f0"
 directories = [
   "bindings/python/tests/chain/eip8253",
   "bindings/python/tests/consensus/deposit_tree",
+  "bindings/python/tests/eth/frame_hashes",
   "bindings/python/tests/precompile/eips",
   "bindings/python/tests/state/dao",
 ]
@@ -211,6 +212,11 @@ commit = "9a1fbe8edadebea223f47102f1913b8026c23a1c"
 [repositories."libp2p/specs"]
 commit = "5f432e114507f910297e3c1093c0b9e0eed9a1f6"
 
+# The leanSPHINCS verification cases, byte for byte, at the commit of leanVM that the lakefile pins.
+[repositories."leanEthereum/leanVM"]
+commit = "7784c66c30b7dd8e06423058190a7cb4f73511ef"
+directories = ["tests/cryptography/leansphincs"]
+
 # The gossip RPC tests build their frames from the protobuf encoding guide at this commit.
 [repositories."protocolbuffers/protocolbuffers.github.io"]
 commit = "7712b0c36f911534ef07b755900aa142efc39b9f"
@@ -261,6 +267,9 @@ url = "https://github.com/ethereum/execution-specs/releases/download/tests-heze-
 size = 1362887469
 sha256 = "dec34d67d34a0b51bfb0a2b82305aec9935188263d9b87fe386fa2f5dca91386"
 
+# Its frame transactions are superseded: they carry the signature list that EIP-8141 dropped before
+# its payload reserved the nonce keys, and EthLib decodes only the seven fields of EIPs d44d2fd4.
+# The hash vectors of the EIPs in bindings/python/tests/eth/frame_hashes cover that payload instead.
 [archives."execution-specs/tests-bogota-devnet@v2.0.0/fixtures"]
 repository = "ethereum/execution-specs"
 release = "tests-bogota-devnet@v2.0.0"

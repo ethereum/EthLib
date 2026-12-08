@@ -3,7 +3,7 @@ module
 public import EthLib.Execution.Evm.Call.Create
 public import EthLib.Execution.Evm.Instructions.SelfDestruct
 public import EthLib.Execution.Evm.Instructions.FrameData
-public import EthLib.Execution.Evm.Instructions.SetCodeFrom
+public import EthLib.Execution.Evm.Instructions.SetSelfDelegate
 
 /-!
 # `Evm.Interpreter`
@@ -29,7 +29,7 @@ variable {fork : Fork} {Meter : Type} [GasMeter Meter]
 
 The calls and the creations may give a message to run first, so they are not here.
 
-The instructions are those up to Glamsterdam, those of frame transactions, and SETCODEFROM.
+The instructions are those up to Glamsterdam, those of frame transactions, and SETSELFDELEGATE.
 
 The other instructions of Hegotá are not specified. -/
 def instruction (fork : Fork) (op : Op) :
@@ -37,7 +37,7 @@ def instruction (fork : Fork) (op : Op) :
   stackOnlyStep fork op <|> controlFlowStep op <|> memoryDataStep op <|> returnOpStep fork op <|>
     environmentStep fork op <|> accountStep fork op <|> storageStep op <|>
     transientStorageStep fork op <|> logOpStep op <|> selfdestructOpStep fork op <|>
-    frameStep fork op <|> setcodefromOpStep fork op
+    frameStep fork op <|> setselfdelegateOpStep fork op
 
 /-- Run the opcode at the program counter, with the given result and message handlers. -/
 @[inline]
@@ -137,7 +137,7 @@ theorem instruction_measure_lt [LawfulGasMeter Meter] {op : Op}
   · exact selfdestructOpStep_measure_lt hf h running
   rcases orElse_eq_some hrun with hf | hf
   · exact frameStep_measure_lt hf h running
-  · exact setcodefromOpStep_measure_lt hf h running
+  · exact setselfdelegateOpStep_measure_lt hf h running
 
 /-- Each step of a running frame lowers its measure. -/
 theorem step_decreases [LawfulGasMeter Meter] (fork : Fork) {evm : Evm fork Meter}
