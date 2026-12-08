@@ -106,6 +106,12 @@ theorem frameBaseGas_bounds (tx : FrameTransaction) :
     Nat.add_mul FRAME_TX_PER_FRAME_COST TX_VALUE_COST tx.frames.length
   omega
 
+/-- At every fork, the floor token price is at least the standard token price. -/
+theorem TX_DATA_TOKEN_STANDARD_le_floor (fork : Fork) :
+    TX_DATA_TOKEN_STANDARD ≤ (gasSchedule fork).TX_DATA_TOKEN_FLOOR := by
+  simp only [gasSchedule, TX_DATA_TOKEN_STANDARD]
+  split <;> omega
+
 /-- Compare the data charge of the execution gas with the data charge of the call data floor.
 
 When the floor token price is at least the standard token price, the floor bounds execution gas. -/
@@ -115,8 +121,7 @@ theorem frameIntrinsicGas_floor_bounds {fork : Fork} {tx : FrameTransaction}
         TX_DATA_TOKEN_STANDARD * (g.calldataFloor - frameBaseGas tx) ∧
       g.calldataFloor - frameBaseGas tx ≤
         (gasSchedule fork).TX_DATA_TOKEN_FLOOR * (g.execution - frameBaseGas tx) ∧
-      (TX_DATA_TOKEN_STANDARD ≤ (gasSchedule fork).TX_DATA_TOKEN_FLOOR →
-        g.execution ≤ g.calldataFloor) := by
+      g.execution ≤ g.calldataFloor := by
   dsimp only [frameIntrinsicGas] at hok
   cases hn : nonceCalldata tx with
   | error e =>
@@ -154,7 +159,7 @@ theorem frameIntrinsicGas_floor_bounds {fork : Fork} {tx : FrameTransaction}
             Nat.mul_le_mul_left _ (Nat.mul_le_mul_left _ hUpper)
     · rw [Nat.add_sub_cancel_left, Nat.add_sub_cancel_left]
       exact Nat.mul_le_mul_left _ hLower
-    · intro hprice
+    · have hprice := TX_DATA_TOKEN_STANDARD_le_floor fork
       have h1 := Nat.mul_le_mul_left TX_DATA_TOKEN_STANDARD hUpper
       have h2 := Nat.mul_le_mul_right
         (TX_DATA_TOKEN_STANDARD * ((tx.frames.map fun f => f.data.size).sum + nonceData.size))
