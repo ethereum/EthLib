@@ -2451,7 +2451,7 @@ theorem previousOnlyKeys_previous_only (h : Setting config checks g split fin pu
     ∃ u, counted.validators.data[v.toNat]? = some u ∧
       isActiveValidator u (getPreviousEpoch counted) = true ∧
       isActiveValidator u (getCurrentEpoch counted) = false := by
-  have within := BeaconState.registryWithinLimit_of_lt h.early counted
+  have within := h.countedIndexable
   have inK5 := Finset.mem_filter.mp member
   simp only [countedQuorum, quorumVoters, Finset.mem_filter, List.mem_toFinset,
     List.mem_append] at inK5
@@ -2460,11 +2460,12 @@ theorem previousOnlyKeys_previous_only (h : Setting config checks g split fin pu
     notActive (by simpa [countedActiveVoters, activeVoters] using now)
   rcases listed with now | before
   · exact absurd now notCurrent
-  obtain ⟨u, foundU, activeBefore⟩ := (mem_getActiveValidatorIndices within).mp before
+  obtain ⟨u, foundU, activeBefore⟩ := (mem_getActiveValidatorIndices_of_indexable within).mp before
   refine ⟨u, foundU, activeBefore, ?_⟩
   cases now : isActiveValidator u (getCurrentEpoch counted)
   · rfl
-  · exact absurd ((mem_getActiveValidatorIndices within).mpr ⟨u, foundU, now⟩) notCurrent
+  · exact absurd ((mem_getActiveValidatorIndices_of_indexable within).mpr ⟨u, foundU, now⟩)
+      notCurrent
 
 /-- A previous-only key that R does not read as exiting has a departure charge on C's run.
 -/
@@ -2904,10 +2905,9 @@ private theorem charges_le_queueWindow (h : Setting config checks g split fin pu
     ((getCurrentEpoch counted).toNat - 1)
     (Apriori.consolidationChurn preset config (PinTerms.wide pulled))
     (Apriori.activationExitChurn preset config (PinTerms.wide pulled))
-    (fun {u _} _ contained =>
-      let ⟨_, _, _, uEarly, _⟩ :=
-        DirectSafety.Apriori.Internal.Run.contains_step_facts contained h.early
-      BeaconState.RegistryWithinLimit.indexable (u.state.validators.bound uEarly))
+    (fun {_ _} step contained =>
+      let ⟨pre, _, _⟩ := tailC.contains_split step contained
+      (((shared.append fromFin).append pre).invariant h.genesis.invariant).registryIndexable)
     exitBound consTail
   dsimp only at window
   have depthEq : (pinTerms config pulled anc fin).depth =

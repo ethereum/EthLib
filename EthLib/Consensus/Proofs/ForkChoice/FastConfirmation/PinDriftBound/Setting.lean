@@ -197,6 +197,14 @@ theorem Setting.finIndexable {g : ForkedBeaconState preset}
   obtain ⟨toFin⟩ := h.toFin
   exact (run_justified_separated toFin h.genesis).1.registryIndexable
 
+/-- Each position of the registry of the split state fits a 64-bit index. -/
+theorem Setting.splitIndexable {g : ForkedBeaconState preset}
+    {split fin pulled anc counted : BeaconState preset fork} {V : Finset ValidatorIndex}
+    (h : Setting config checks g split fin pulled anc counted V) : split.RegistryIndexable := by
+  obtain ⟨toFin⟩ := h.toFin
+  obtain ⟨fromFin⟩ := h.fromFin
+  exact (run_justified_separated (toFin.append fromFin) h.genesis).1.registryIndexable
+
 /-- Each position of the registry of the pulled state fits a 64-bit index. -/
 theorem Setting.pulledIndexable {g : ForkedBeaconState preset}
     {split fin pulled anc counted : BeaconState preset fork} {V : Finset ValidatorIndex}

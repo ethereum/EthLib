@@ -585,7 +585,7 @@ private theorem created_active (h : Setting config checks g split fin pulled anc
   -- the key as a validator index
   obtain ⟨w, found, -⟩ := isActiveAt_eq_true_iff.mp active
   have inside := (Array.getElem?_eq_some_iff.mp found).1
-  have below := inside.trans (BeaconState.validators_size_lt_of_lt_glamsterdam h.early counted)
+  have below := inside.trans_le h.countedIndexable
   obtain ⟨v, hvi⟩ : ∃ v : ValidatorIndex, v.toNat = i :=
     ⟨UInt64.ofNat i, UInt64.toNat_ofNat_of_lt' below⟩
   subst hvi
@@ -831,7 +831,7 @@ private theorem sum_newlySlashed_positions
   obtain ⟨toPulled⟩ := h.toPulled
   have grows : split.validators.data.size ≤ pulled.validators.data.size :=
     registryGrows_of_chainSteps toPulled.chainSteps
-  have limit := BeaconState.validators_size_lt_of_lt_glamsterdam h.early pulled
+  have limit := h.pulledIndexable
   rw [← Finset.sum_image (f := f) (g := UInt64.toNat) fun a _ b _ same => UInt64.toNat_inj.mp same]
   refine Finset.sum_congr ?_ fun _ _ => rfl
   ext i
@@ -846,7 +846,7 @@ private theorem sum_newlySlashed_positions
   · intro mem
     obtain ⟨hmem, hin⟩ := Finset.mem_filter.mp mem
     obtain ⟨hrange, hsl, hcs⟩ := Finset.mem_filter.mp hmem
-    have below := (Nat.lt_of_lt_of_le hin grows).trans limit
+    have below := (Nat.lt_of_lt_of_le hin grows).trans_le limit
     refine Finset.mem_image.mpr ⟨UInt64.ofNat i, ?_, UInt64.toNat_ofNat_of_lt' below⟩
     rw [newlySlashed, Finset.mem_filter, UInt64.toNat_ofNat_of_lt' below]
     exact ⟨Finset.mem_image.mpr ⟨i, Finset.mem_range.mpr (by omega), rfl⟩,
@@ -876,8 +876,8 @@ private theorem sum_createdSlashed_positions
   · intro mem
     obtain ⟨hmem, hout⟩ := Finset.mem_filter.mp mem
     obtain ⟨hrange, -, hcs⟩ := Finset.mem_filter.mp hmem
-    have below := (Finset.mem_range.mp hrange).trans
-      (BeaconState.validators_size_lt_of_lt_glamsterdam h.early counted)
+    have below := (Finset.mem_range.mp hrange).trans_le
+      h.countedIndexable
     refine Finset.mem_image.mpr ⟨UInt64.ofNat i, ?_, UInt64.toNat_ofNat_of_lt' below⟩
     rw [createdSlashed, Finset.mem_filter, UInt64.toNat_ofNat_of_lt' below]
     exact ⟨Finset.mem_image.mpr ⟨i, hrange, rfl⟩, Nat.not_lt.mp hout,
@@ -1360,7 +1360,7 @@ private theorem induced_debited (h : Setting config checks g split fin pulled an
       notLate)]
       at positive
     exact Nat.lt_irrefl 0 positive
-  have below := inside.trans (BeaconState.validators_size_lt_of_lt_glamsterdam h.early split)
+  have below := inside.trans_le h.splitIndexable
   obtain ⟨v, rfl⟩ : ∃ v : ValidatorIndex, v.toNat = i :=
     ⟨UInt64.ofNat i, UInt64.toNat_ofNat_of_lt' below⟩
   have cleanSplit : ∀ u, split.validators.data[v.toNat]? = some u → u.slashed = false :=
@@ -1587,7 +1587,7 @@ private theorem newlySlashed_key_round (h : Setting config checks g split fin pu
     omega
   obtain ⟨inSlashed, inside⟩ := Finset.mem_filter.mp member
   obtain ⟨-, unslashedS, -⟩ := Finset.mem_filter.mp inSlashed
-  have small := inside.trans (BeaconState.validators_size_lt_of_lt_glamsterdam h.early split)
+  have small := inside.trans_le h.splitIndexable
   have replayedF' := Internal.replay_at_pulled pulled fromFin high endEpoch (Internal.Setting.called
       h)
     replayedF
@@ -2238,8 +2238,8 @@ private theorem created_credC_le (h : Setting config checks g split fin pulled a
     -- So the credits are the proposer credits, the cut block deposits and the consolidations.
     have zero := Internal.slotDeposit_zero_pre h.genesis (shared.append fromFin) tailC
       (Nat.lt_of_not_le electra) (Internal.Setting.delay h) i highC
-    have below := (Array.getElem?_eq_some_iff.mp foundC).1.trans
-      (BeaconState.validators_size_lt_of_lt_glamsterdam h.early counted)
+    have below := (Array.getElem?_eq_some_iff.mp foundC).1.trans_le
+      h.countedIndexable
     obtain ⟨v, rfl⟩ : ∃ v : ValidatorIndex, v.toNat = i :=
       ⟨UInt64.ofNat i, UInt64.toNat_ofNat_of_lt' below⟩
     have consAll := Internal.scan_le_events (fun s => decide (s = .consolidations))
@@ -2284,7 +2284,7 @@ private theorem created_credC_le (h : Setting config checks g split fin pulled a
   rw [← pre.snoc_append_eq step post, replayedC] at whole
   obtain rfl := Except.ok.inj whole
   have insideC := (Array.getElem?_eq_some_iff.mp foundC).1
-  have below := insideC.trans (BeaconState.validators_size_lt_of_lt_glamsterdam h.early counted)
+  have below := insideC.trans_le h.countedIndexable
   obtain ⟨v, rfl⟩ : ∃ v : ValidatorIndex, v.toNat = i :=
     ⟨UInt64.ofNat i, UInt64.toNat_ofNat_of_lt' below⟩
   have insideA := (Array.getElem?_eq_some_iff.mp foundA).1
@@ -2371,7 +2371,7 @@ private theorem createdSlashed_key_round
     cases f : counted.validators.data[i]? with
     | none => simp [f] at slashedC
     | some w => exact (Array.getElem?_eq_some_iff.mp f).1
-  have small := insideC.trans (BeaconState.validators_size_lt_of_lt_glamsterdam h.early counted)
+  have small := insideC.trans_le h.countedIndexable
   obtain ⟨eventsF, replayedF⟩ := fromFin.balanceEvents_ok_any_fork (getCurrentEpoch pulled).toNat
   -- the credits of the key and their bands
   have cred := created_credC_le h tailC highC endEpochC replayedC created slashedC
@@ -2690,8 +2690,8 @@ private theorem charged_window (h : Setting config checks g split fin pulled anc
     obtain ⟨-, c, inRun, index⟩ := keys i member
     obtain ⟨w, found, -⟩ := Run.departure_charge_exit tailC c inRun
     rw [index] at found
-    exact (Array.getElem?_eq_some_iff.mp found).1.trans
-      (BeaconState.validators_size_lt_of_lt_glamsterdam h.early counted)
+    exact (Array.getElem?_eq_some_iff.mp found).1.trans_le
+      h.countedIndexable
   have injective : Set.InjOn (fun i => (UInt64.ofNat i : ValidatorIndex)) T :=
     fun a ha b hb same => by
       have := congrArg UInt64.toNat same
@@ -3252,7 +3252,7 @@ private theorem whistle_free (h : Setting config checks g split fin pulled anc c
     simp only [hFW, Internal.slashedOnC, Finset.mem_filter, Finset.mem_range] at hi
     obtain ⟨⟨⟨⟨⟨count, unslashed, slashedC⟩, inside⟩, notSlashed, notExited⟩, active⟩, notLate⟩ :=
       hi
-    exact ⟨inside, count.trans (BeaconState.validators_size_lt_of_lt_glamsterdam h.early counted),
+    exact ⟨inside, count.trans_le h.countedIndexable,
       unslashed, slashedC, notSlashed, notExited, active, notLate⟩
   have retained : ∀ v : ValidatorIndex, v.toNat ∈ FW →
       ∀ {m n : ForkedBeaconState preset} (before : Run config checks ⟨fork, fin⟩ m)
@@ -3741,11 +3741,11 @@ theorem budget_fall (h : Setting config checks g split fin pulled anc counted V)
       ∑ i ∈ (pinTerms config pulled anc fin).positions with
         (pinTerms config pulled anc fin).current i = true,
         (pinTerms config pulled anc fin).fall i := by
-  have within := BeaconState.registryWithinLimit_of_lt h.early pulled
+  have within := h.pulledIndexable
   refine voters_sum_le (pinTerms config pulled anc fin).fall fun v voter => ?_
   have listed : v ∈ getActiveValidatorIndices pulled (getCurrentEpoch pulled) := by
     simpa [activeVoters] using (h.voting v voter).1
-  obtain ⟨validator, found, active⟩ := (mem_getActiveValidatorIndices within).mp listed
+  obtain ⟨validator, found, active⟩ := (mem_getActiveValidatorIndices_of_indexable within).mp listed
   exact Internal.mem_positions_filter config pulled anc fin found
     (isActiveAt_eq_true_iff.mpr ⟨validator, found, active⟩)
 
@@ -4328,9 +4328,9 @@ theorem slack_le (h : Setting config checks g split fin pulled anc counted V)
   have grows : split.validators.data.size ≤ counted.validators.data.size := by
     have := registryGrows_of_chainSteps tailC.chainSteps
     exact this
-  have within := BeaconState.validators_size_lt_of_lt_glamsterdam h.early counted
+  have within := h.countedIndexable
   have small : ∀ i ∈ T, i < 2 ^ 64 := fun i member =>
-    Nat.lt_trans (Nat.lt_of_lt_of_le (inside i member) grows) within
+    ((inside i member).trans_le grows).trans_le within
   have conv := Internal.sum_image_ofNat T small
   -- each credit is rounded to at most its double
   have pointwise : ∀ i ∈ T, Internal.whistleSlack (pinTerms config pulled anc fin) tailC
@@ -4703,7 +4703,7 @@ theorem flow_whist_of (h : Setting config checks g split fin pulled anc counted 
     refine Nat.div_le_div_right ?_
     omega
   -- the whistleblower credits of the keys in the numerator are bounded by the base itself
-  have within := BeaconState.validators_size_lt_of_lt_glamsterdam h.early counted
+  have within := h.countedIndexable
   have credits : ∑ i ∈ T1.filter (fun i => ¬ 0 < Internal.depPreAt tailC highC eventsC i),
       Internal.whistC tailC highC i ≤ N / W := by
     have small : ∀ i ∈ T1.filter (fun i => ¬ 0 < Internal.depPreAt tailC highC eventsC i),
@@ -4713,7 +4713,7 @@ theorem flow_whist_of (h : Setting config checks g split fin pulled anc counted 
         rw [hT1] at inT1
         have inSlashed := (Finset.mem_filter.mp inT1).1
         unfold Internal.slashedOnC at inSlashed
-        exact Nat.lt_trans (Finset.mem_range.mp (Finset.mem_filter.mp inSlashed).1) within
+        exact (Finset.mem_range.mp (Finset.mem_filter.mp inSlashed).1).trans_le within
     have image := bound
       ((T1.filter (fun i => ¬ 0 < Internal.depPreAt tailC highC eventsC i)).image UInt64.ofNat)
     rwa [Internal.sum_image_ofNat _ small] at image
