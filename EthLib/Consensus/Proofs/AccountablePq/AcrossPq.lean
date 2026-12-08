@@ -65,7 +65,7 @@ open Classical in
 
 Its indices are recent and weigh at least two thirds of the unslashed active stake.
 
-Its loss outside the indices of `bad` is at most its loss term.
+Its loss outside `bad` is at most its loss over the reference indices unslashed at the call.
 
 The set `bad` holds every reference index that the tail slashes.
 -/

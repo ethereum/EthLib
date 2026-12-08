@@ -11,7 +11,7 @@ import EthLib.Consensus.Proofs.Transition.SlashedPersistence
 
 Shrinking the reference set of indices costs its missing stake at `x`, once in each drift.
 
-The drift from `x` passes through any later state of the branch, as a sum of two drifts.
+The drift to a state passes through any earlier state with a run to it, as a sum of two drifts.
 
 On a branch that does not cross PQ, the drift by index is at most the a priori drift read at `x`.
 
@@ -112,11 +112,11 @@ private theorem not_active_of_recent {fork : Fork} {s : BeaconState preset fork}
   · exact absurd ⟨_, Array.getElem?_eq_getElem small, flag⟩ fresh
 
 open Classical in
-/-- The drift from `x` to `y` is at most the drift from `x` to any state `u` with a run to `y`.
+/-- The drift from `x` to `y` is at most the drift from `x` to `u` plus the drift from `u` to `y`.
 
-The drift from `u` to `y` is added, against the unslashed active indices at `u`.
+The second drift is measured against the unslashed active indices at `u`.
 
-The run from `u` to `y` keeps every slashed flag, which is all the proof needs of it.
+The state `u` is any state with a run to `y`, which keeps every slashed flag.
 
 Neither drift reads keys, so `u` may lie on either side of the upgrade to PQ. -/
 theorem indexDriftOn_le_add (reference : Finset ValidatorIndex) (x : ForkedBeaconState preset)
@@ -310,11 +310,13 @@ The window of the conflict, through one epoch past the right field, does not cro
 
 The tails may cross it later.
 
-Then the unslashed active stake at `x` is at most three times its accountable stake.
+Then the unslashed active stake at `x` is at most three times the stake of its accountable indices.
 
 The bound adds twice the a priori drift of the window, read at `x`.
 
-When the guard of the window fails at `x`, that drift is the whole stake and the bound says nothing.
+When the guard of the window fails at `x`, that drift is the whole unslashed active stake at `x`.
+
+The bound then says nothing.
 
 Otherwise SHA-256 collides in a root of the runs, or a root is zero.
 
@@ -323,7 +325,9 @@ theorem accountable_safety_across_pq_apriori {g x a b : ForkedBeaconState preset
     -- The runs start at one genesis built from deposits, and the preset meets the parameters.
     (shared : Run config checks g x) (left : Run config checks x a) (right : Run config checks x b)
     (parameters : Parameters preset) (genesis : Genesis config checks g)
-    -- The preset orders its caps, its largest effective balances are whole numbers of increments.
+    -- The preset orders its caps.
+    --
+    -- Its largest effective balances are whole numbers of increments.
     --
     -- It has at least two slots per epoch.
     (caps : CapOrder preset) (aligned : MaxEffectiveBalancesAligned preset)
