@@ -330,6 +330,16 @@ theorem segment_slot_cases {m n : ForkedBeaconState preset} (mid : Run config ch
   obtain ⟨boundary, rfl⟩ := step.eq_slot_of_crossing crossing
   exact ⟨u, inner, boundary, rfl, uEpoch, crossing⟩
 
+/-- A step of a run splits it, and its input epoch is at most the run's end epoch, at every fork. -/
+theorem Run.contains_step_split_epoch {x y u v : ForkedBeaconState preset}
+    {tail : Run config checks x y} {step : Step config checks u v} (member : tail.Contains step) :
+    ∃ (pre : Run config checks x u) (post : Run config checks v y),
+      tail = (pre.snoc step).append post ∧
+        (getCurrentEpoch u.state).toNat ≤ (getCurrentEpoch y.state).toNat := by
+  obtain ⟨pre, post, split⟩ := tail.contains_split step member
+  exact ⟨pre, post, split, UInt64.le_iff_toNat_le.mp
+    (currentEpoch_le_of_chainSteps ((Run.nil.snoc step).append post).chainSteps)⟩
+
 /-- A step of a pre-Gloas run is pre-Gloas, and its input epoch is at most the run's end epoch. -/
 theorem Run.contains_step_facts {x y u v : ForkedBeaconState preset}
     {tail : Run config checks x y} {step : Step config checks u v} (member : tail.Contains step)
@@ -337,11 +347,9 @@ theorem Run.contains_step_facts {x y u v : ForkedBeaconState preset}
     ∃ (pre : Run config checks x u) (post : Run config checks v y),
       tail = (pre.snoc step).append post ∧ u.fork < .glamsterdam ∧
         (getCurrentEpoch u.state).toNat ≤ (getCurrentEpoch y.state).toNat := by
-  obtain ⟨pre, post, split⟩ := tail.contains_split step member
+  obtain ⟨pre, post, split, epoch⟩ := Run.contains_step_split_epoch member
   exact ⟨pre, post, split, Nat.lt_of_le_of_lt
-    (Nat.le_trans step.chainStep.fork_le (fork_le_of_chainSteps post.chainSteps)) early,
-    UInt64.le_iff_toNat_le.mp
-      (currentEpoch_le_of_chainSteps ((Run.nil.snoc step).append post).chainSteps)⟩
+    (Nat.le_trans step.chainStep.fork_le (fork_le_of_chainSteps post.chainSteps)) early, epoch⟩
 
 end DirectSafety.Apriori.Internal
 
