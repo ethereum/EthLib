@@ -439,7 +439,7 @@ private theorem step_validators_size_le_of_gloas {checks : SignatureChecks}
     exact ⟨Nat.le_refl _, by omega⟩
 
 /-- From Gloas, a run that keeps its fork adds at most one epoch of pending deposits per epoch. -/
-private theorem run_validators_size_le_of_gloas {checks : SignatureChecks}
+theorem run_validators_size_le_of_gloas {checks : SignatureChecks}
     {x : ForkedBeaconState preset} (gloas : .glamsterdam ≤ x.fork) :
     ∀ {y : ForkedBeaconState preset}, Run config checks x y → y.fork ≤ x.fork →
       (getCurrentEpoch x.state).toNat ≤ (getCurrentEpoch y.state).toNat ∧

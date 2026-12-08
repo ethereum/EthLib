@@ -282,7 +282,8 @@ theorem justifiedPinned_of_setting [DecidablePred (· ∈ J)] {anchor : Store pr
       ancOk finHeld finAnchor lag
     have setting : Setting config .bls g split fin pulled anc state voters :=
       ⟨genesis, ⟨toFin⟩, ⟨fromFin⟩, ⟨toPulled⟩, ⟨toCounted⟩, preGloas,
-        altair, bands, caps, exitWindow, parameters, maxAligned, twoSlots,
+        altair, fun gloas => absurd preGloas (Nat.not_lt_of_le gloas), bands, caps, exitWindow,
+        parameters, maxAligned, twoSlots,
         lag, ⟨total, totalOk⟩, facts, guard, finalizedS, laterS,
         nearPulled,
         fun v member => ⟨(votersOk v member).2,
