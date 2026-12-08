@@ -9,6 +9,13 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, `Node.newPayloadStep_with_blocks` (new, `Engine/Proofs/Node.lean`) states that a step of `engine_newPayload` changes only the known blocks of a node (part of [#3635](https://github.com/ethereum/EthLib/issues/3635)).
+  Setting the blocks of the next node back to those of the node gives the node again.
+  `Node.newPayloadStep_config` (`Engine/Proofs/Node.lean`) and the private `newPayloadStep_forkchoice` in `Engine/Proofs/Node/ReplayRuns.lean` read it in place of their own walk of the step.
+  `Node.executeOn_with_blocks`, `Node.validateChain_with_blocks` and `Node.validateHead_with_blocks` (new, same file) state the same of a run, a validation and the validation of an update.
+  `Node.validateChain_config`, `Node.validateHead_transition`, `Node.validateHead_forkchoice`, `Node.forkchoiceUpdatedStep_builds` and `Node.forkchoiceUpdatedStep_config` read them in place of their own walk.
+  The statements of these readers do not change.
+
 - In Lean, `StateBeforeOperationsRun.parentedStepOk` (new, `Consensus/Proofs/Transition/StateTransition.lean`) gives the state after the parent payload step of a block from its run.
   Before Gloas the step returns the input state; from Gloas it processes the parent payload.
   `stateBeforeOperations_eq_result` and the private proofs `block_floor`, `block_partialLedger` (`EffectiveFall.lean`) and `operationsInput_parented` (`Totality/RegistryLoadBlock.lean`) read it with no change to their statements.
@@ -2494,6 +2501,11 @@ Not yet released.
   No existing statement changes.
 
 ### Changes that break callers
+
+- In Lean, `Node.executeOn_forkchoice`, `Node.executeOn_transition`, `Node.executeOn_builds`, `Node.executeOn_config`, `Node.validateChain_transition`, `Node.validateChain_forkchoice` and `Node.validateChain_builds` (`Engine/Proofs/Node.lean`) are removed (part of [#3635](https://github.com/ethereum/EthLib/issues/3635)).
+  Use `Node.executeOn_with_blocks` for a run and `Node.validateChain_with_blocks` for a validation, with `congrArg` on the field.
+  Each states that the step changes only the known blocks, so it gives every removed equation.
+  `Node.validateChain_config` keeps its statement.
 
 - In Lean and Python, the custody requirement of a node skips a validator index outside the registry, as consensus-specs#5918 asks, in place of failing (part of [#3633](https://github.com/ethereum/EthLib/issues/3633)).
   `EthLib.Consensus.totalEffectiveBalance` and `EthLib.Consensus.getValidatorsCustodyRequirement` (`Consensus/HonestProposer.lean`) add no balance for such an index, where they failed with `ProposerError.accessor`; a repeated index is still counted again.
