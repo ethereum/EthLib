@@ -438,7 +438,7 @@ def totalEffectiveBalance (state : BeaconState preset fork)
     Except ProposerError Gwei :=
   -- The sum of the effective balances of the validators, below `2^64`.
   validatorIndices.foldlM (fun total index =>
-    -- The specification skips an index that is not below the length of the registry.
+    -- An index not below the length of the registry names no validator, so it adds nothing.
     --
     -- For example, the finalized state may not yet include an attached validator's deposit.
     match state.validators.data[index.toNat]? with
