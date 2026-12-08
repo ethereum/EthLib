@@ -3293,6 +3293,15 @@ touched pectra EthLib.Consensus.Config.nextFork
 touched fusaka EthLib.Consensus.Config.nextFork
 touched glamsterdam EthLib.Consensus.Config.nextFork
 touched hegota EthLib.Consensus.Config.nextFork
+touched phase0 EthLib.Consensus.Config.subnetsPerNode
+touched altair EthLib.Consensus.Config.subnetsPerNode
+touched bellatrix EthLib.Consensus.Config.subnetsPerNode
+touched shapella EthLib.Consensus.Config.subnetsPerNode
+touched dencun EthLib.Consensus.Config.subnetsPerNode
+touched pectra EthLib.Consensus.Config.subnetsPerNode
+touched fusaka EthLib.Consensus.Config.subnetsPerNode
+touched glamsterdam EthLib.Consensus.Config.subnetsPerNode
+touched hegota EthLib.Consensus.Config.subnetsPerNode
 touched phase0 EthLib.Consensus.ConsensusVersion.fork
 touched altair EthLib.Consensus.ConsensusVersion.fork
 touched bellatrix EthLib.Consensus.ConsensusVersion.fork

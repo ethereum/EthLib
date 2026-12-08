@@ -253,6 +253,8 @@ structure Config extends Networking.Gossip.SubnetParameters where
   X_COMMITTEE_COUNTS : List UInt64
   /-- From PQ: the number of attestation subnets. -/
   ATTESTATION_SUBNET_COUNT_PQ : UInt64
+  /-- From PQ: the number of attestation subnets that each node subscribes to. -/
+  SUBNETS_PER_NODE_PQ : UInt64
   deriving DecidableEq, Repr
 
 namespace Config
@@ -356,6 +358,7 @@ def mainnet : Config where
   X_MAX_COMMITTEE_COUNT_PER_SLOT := 2 ^ 4
   X_COMMITTEE_COUNTS := []
   ATTESTATION_SUBNET_COUNT_PQ := 2 ^ 4
+  SUBNETS_PER_NODE_PQ := 1
 
 /-- The minimal configuration, which the minimal preset uses for tests. -/
 def minimal : Config :=
