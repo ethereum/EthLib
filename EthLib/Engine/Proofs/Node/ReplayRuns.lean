@@ -326,15 +326,8 @@ private theorem Runs.forkchoiceUpdatedStep {root : Hash32} {version : Nat} {para
 
 /-- A step of `engine_newPayload` keeps the forkchoice state. -/
 private theorem newPayloadStep_forkchoice (node : Node) (version : Nat) (params : Lean.Json) :
-    (node.newPayloadStep version params).2.forkchoice = node.forkchoice := by
-  unfold Node.newPayloadStep
-  repeat' split
-  all_goals first
-    | rfl
-    | exact (executeOn_forkchoice _ _ _ _ _ _).1
-    | simp only [Node.onParent]
-      repeat' split
-      all_goals first | rfl | exact (executeOn_forkchoice _ _ _ _ _ _).1
+    (node.newPayloadStep version params).2.forkchoice = node.forkchoice :=
+  (congrArg Node.forkchoice (newPayloadStep_with_blocks node version params) :)
 
 /-- A known block that is valid has a state after it. -/
 private theorem validState_of_isValid {hash : Hash32} {b : KnownBlock}
