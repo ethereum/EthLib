@@ -3510,8 +3510,8 @@ theorem exit_kept_of_le_fin (h : Setting config checks g split fin pulled anc co
     omega
   have late : ∀ c ∈ (fromFin.append toPulled).departureCharges,
       (getCurrentEpoch fin).toNat + 1 + preset.MAX_SEED_LOOKAHEAD.toNat ≤ c.epoch :=
-    DirectSafety.Run.departureCharges_epoch_ge_start_of_lt_glamsterdam (fromFin.append toPulled)
-      h.early
+    DirectSafety.Run.departureCharges_epoch_ge_start_of_indexable (fromFin.append toPulled)
+      (Internal.Run.steps_indexable _ h.pulledIndexable)
   cases foundFin : fin.validators.data[i]? with
   | none =>
     obtain ⟨charge, member, -, epoch⟩ := Internal.Run.charge_of_exit (fromFin.append toPulled)
@@ -3794,8 +3794,8 @@ private theorem V_left (h : Setting config checks g split fin pulled anc counted
         rw [idx'] at found
         obtain rfl : x = u := Option.some.inj (found.symm.trans foundU)
         exact epoch
-      have startC := DirectSafety.Run.departureCharges_epoch_ge_start_of_lt_glamsterdam tailC
-        h.early c mem
+      have startC := DirectSafety.Run.departureCharges_epoch_ge_start_of_indexable tailC
+        (Internal.Run.steps_indexable tailC h.countedIndexable) c mem
       simp only at startC
       have exitC := exitOf c mem idx
       have shallow := h.shallow

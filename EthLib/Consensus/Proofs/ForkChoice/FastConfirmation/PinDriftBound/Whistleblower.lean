@@ -947,7 +947,8 @@ private theorem slashedC_retained (h : Setting config checks g split fin pulled 
           rw [foundS] at found
           cases found
           exact unset) wC foundC slashC.1
-      have start := Run.departureCharges_epoch_ge_start_of_lt_glamsterdam tailC h.early c mem
+      have start := DirectSafety.Run.departureCharges_epoch_ge_start_of_indexable tailC
+        (Internal.Run.steps_indexable tailC h.countedIndexable) c mem
       simp only at start
       omega
     · obtain ⟨wL, foundL, kept⟩ := tailC.registryLifecycle.validators i.toNat vS foundS
@@ -2255,8 +2256,8 @@ private theorem created_credC_le (h : Setting config checks g split fin pulled a
     h.caps (Internal.Setting.delay h) i wc foundC markedC
   obtain ⟨c, inRun, index, -⟩ := Internal.Run.charge_of_exit tailC h.early i
     (fun v found => absurd (Array.getElem?_eq_some_iff.mp found).1 created) wc foundC assignedC
-  have late := DirectSafety.Run.departureCharges_epoch_ge_start_of_lt_glamsterdam tailC h.early c
-    inRun
+  have late := DirectSafety.Run.departureCharges_epoch_ge_start_of_indexable tailC
+    (Internal.Run.steps_indexable tailC h.countedIndexable) c inRun
   simp only at late
   obtain ⟨a, b, pre, step, post, site, u, w, foundA, foundB, unset, set, -, epochW⟩ :=
     tailC.departure_charge_site c inRun
@@ -2640,9 +2641,9 @@ private theorem charge_due (h : Setting config checks g split fin pulled anc cou
   have activatedNat := UInt64.le_iff_toNat_le.mp activated
   have toCounted := UInt64.le_iff_toNat_le.mp (currentEpoch_le_of_chainSteps stop.post.chainSteps)
   simp only at toCounted
-  have stepLow := DirectSafety.Run.departureCharges_epoch_ge_start_of_lt_glamsterdam
-    (Run.nil.snoc step)
-    (Nat.lt_of_le_of_lt (fork_le_of_chainSteps remaining.chainSteps) h.early) c
+  have stepLow := DirectSafety.Run.departureCharges_epoch_ge_start_of_indexable
+    (Run.nil.snoc step) (Internal.Run.steps_indexable (Run.nil.snoc step)
+      ((registryGrows_of_chainSteps remaining.chainSteps).trans h.countedIndexable)) c
     (by simpa [Run.departureCharges] using inStep)
   obtain ⟨last, located, kept⟩ := stop.post.registryLifecycle.validators i v atStop
   have below := getCurrentEpoch_succ_lt_farFuture h.twoSlots stop.state.state
@@ -2663,8 +2664,8 @@ private theorem charge_due (h : Setting config checks g split fin pulled anc cou
     rcases notActive with late | exited
     · exact absurd (UInt64.le_iff_toNat_le.mpr (by rw [sameActivation]; omega)) late
     · exact Nat.le_of_not_lt fun lt => exited (UInt64.lt_iff_toNat_lt.mpr lt)
-  refine ⟨DirectSafety.Run.departureCharges_epoch_ge_start_of_lt_glamsterdam tailC h.early c member,
-    due,
+  refine ⟨DirectSafety.Run.departureCharges_epoch_ge_start_of_indexable tailC
+    (Internal.Run.steps_indexable tailC h.countedIndexable) c member, due,
     fun wC' found => ?_⟩
   obtain rfl : wC' = last := Option.some.inj (found.symm.trans located)
   have near := h.near
