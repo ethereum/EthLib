@@ -141,6 +141,11 @@ Not yet released.
   `typedBytes_injective` (new, `Execution/Proofs/Transactions/Envelope.lean`) shows that the type byte, then a payload, determines the payload.
   No rule of validity is needed, since the witness hash binds the proofs that the signature hash elides.
 
+- In Lean, the two facts on the pending attestations before Altair that the fast confirmation rule's rise bound of a Phase 0 epoch needs now hold (part of [#2056](https://github.com/ethereum/EthLib/issues/2056)).
+  `PendingWellFormed.signer_active` and `Run.pending_signer_active` (new, `Consensus/Proofs/Transition/PendingIncluders.lean`) state that each signer of a list of pending attestations is active in the epoch of the list.
+  `PendingIncluded` (new) says that each pending attestation was included at or before the latest block header, within one epoch of its slot, and that two included at one slot name one proposer; `Run.pendingIncluded` shows it along a run from a genesis state built from deposits.
+  `PendingIncluded.includers_card_le` and `Run.includers_card_le` (new) bound the includers of each list by `2 * SLOTS_PER_EPOCH`.
+
 - In Lean, `PinDrift.Internal.Step.slashed_activated_any_fork` (new, `Consensus/Proofs/ForkChoice/FastConfirmation/PinDriftBound/HeaderSupplies.lean`) states that a key a step newly slashes was activated by the epoch of its start, at every fork from Altair, since a step appends no key with an assigned exit (part of [#2056](https://github.com/ethereum/EthLib/issues/2056)).
   With it no proof of the fast confirmation rule's pin drift bound reads the setting's premise `fork < .glamsterdam`.
   On the PQ branch it takes `beforePq : b.fork < .pq`, since from PQ a legacy deposit appends a key that exits at once and the upgrade to PQ exits each unregistered key, and the proofs of the pin read `Setting.beforePq`.
