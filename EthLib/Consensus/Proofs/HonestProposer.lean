@@ -1037,7 +1037,7 @@ theorem getExecutionRequests_eq_ok_iff {list : List ByteArray}
 
 /-! ## Custody -/
 
-/-- Adding effective balances to a start succeeds exactly when the sum stays below 2^64.
+/-- Adding effective balances to a start succeeds exactly when the start plus them is below 2^64.
 
 It then gives that sum.
 
