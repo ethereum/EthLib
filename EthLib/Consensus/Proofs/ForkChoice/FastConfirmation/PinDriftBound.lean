@@ -208,7 +208,7 @@ theorem le_pinReserve (h : Setting config checks g split fin pulled anc counted 
       fromFin
     replayedF
     tailC highC endEpochC replayedC toB pre sameEpoch earlier replayedP
-  have f1 := Internal.flow_split_of (config := config) h electra tail high endEpoch replayed fromFin
+  have f1 := Internal.flow_split_of (config := config) h tail high endEpoch replayed fromFin
     replayedF
     tailC highC endEpochC replayedC highLeR highLe pre reg.1 reg.2
   have u1 :=
