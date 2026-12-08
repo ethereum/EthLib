@@ -42,8 +42,7 @@ Such a pair would be a collision of Keccak-256.
 
 From PQ it assumes the delay for unregistered validators is at least the least withdrawal delay.
 
-From PQ it also assumes that every consolidation backlog of the shared run fits the delay for
-unregistered validators, at each of its states before PQ. -/
+From PQ it also assumes that the consolidation backlogs of the shared run fit that delay. -/
 def PqGuard (shared : Run config checks g x) (tail : Run config checks x y) : Prop :=
   PqUncrossed x.fork y.fork ∧ ¬ LegacyKeyCollision (shared.append tail).legacyKeys ∧
     (.pq ≤ y.fork → config.WithdrawalDelaysOrdered) ∧
