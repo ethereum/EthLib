@@ -9,6 +9,11 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean on the PQ branch, a quorum of a run is read as a set of registry indices, and those indices hold at least two thirds of the active stake at its state, weighed by index ([#5627](https://github.com/ethereum/EthLib/issues/5627)).
+  `view_quorum_count_indices` (`Consensus/Proofs/AccountablePq/QuorumIndices.lean`) asks for no premise that the run stays on one side of PQ; it keeps the assumption that no two keys of the run derive one legacy key.
+  Two branches that split before PQ name one validator by two keys, but by one index.
+  `keysAt_eq_image` and `stake_keysAt` show that the keys of a list of indices are the keys at its indices in the registry, of the same weight when the keys are distinct; `ViewQuorum.pubkeysDistinct` gives distinct keys at the state of a quorum.
+
 - In Lean, the slots of the blocks along steps of a chain strictly increase (`block_slot_lt_of_chainSteps`, `Consensus/Proofs/Transition/RootLinks.lean`, [#5627](https://github.com/ethereum/EthLib/issues/5627)).
   Two signed blocks that apply, with steps of a chain from the state after the first to the state before the second, have slots in strict order; `Run.block_slot_lt` (`ChainRoots.lean`) is its form for a run.
   `applySignedBlock_latestBlockHeader_slot` shows that a block that applies has a slot above that of the latest block header, and the header after it has that slot; `ChainStep.latestBlockHeader_slot_le` and `latestBlockHeader_slot_le_of_chainSteps` show that no step lowers that slot.
