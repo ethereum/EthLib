@@ -10,13 +10,13 @@ import EthLib.Execution.Proofs.Evm.Precompiles.P256Verify
 /-!
 # Proofs: the P-256 protocol verifier of EIP-8141
 
-The P-256 verifier accepts a 128-byte proof when the key matches the address and ECDSA verifies.
+It accepts a 128-byte proof when the key is the address of the proof's point and ECDSA verifies.
 
 Unlike the precompile of EIP-7951, it rejects every signature with `s` above half the curve order.
 
-Every low-`s` signature from signing proves its claim once the gas covers the verifier price.
+Once the gas covers the verifier price, every low-`s` signature from signing proves its claim.
 
-Normalizing `s` into the lower half makes every signature from signing prove its claim.
+With `s` normalized into the lower half, every signature from signing proves its claim as well.
 
 Source: [EIP-8141][eip-8141] and [EIP-7951][eip-7951].
 
@@ -32,7 +32,7 @@ open EthLib.Base
 open EthLib.Cryptography.Secp256r1
 open EthLib.Execution.FrameTransactions
 
-/-! ## Word layout of a 128-byte P-256 proof -/
+/-! ## Big-endian words of an extracted slice -/
 
 /-- Any extracted 32-byte slice reads back as a natural number without wrapping modulo `2^256`. -/
 private theorem claimWord_toNat_eq_ofBE (bytes : ByteArray) (offset : Nat) :
@@ -148,7 +148,7 @@ theorem p256Verifier_eq_true_iff (key msg : Bytes32) (proof : ByteArray) :
 
 /-! ## Completeness from ECDSA verification and signing -/
 
-/-- Any verified low-`s` P-256 signature proves its claim at the P-256 protocol verifier. -/
+/-- A verified low-`s` P-256 signature proves its claim once the gas covers the verifier price. -/
 private theorem proveWithProtocolVerifier_p256_of_verify {verifiers : ProofVerifiers}
     {qx qy : Fp} {msg : Bytes32} {r s gas : Nat}
     (hv : verify (.affine qx qy) (ByteOrder.ofBE msg.toList) r s = true)
@@ -221,7 +221,7 @@ private theorem proveWithProtocolVerifier_p256_of_verify {verifiers : ProofVerif
     ite_eq_left ⟨hrng.1.1, hrng.1.2, hrng.2.1, hlow, rfl⟩]
   exact hvalid
 
-/-- A low-`s` signature from P-256 signing proves its claim at the P-256 protocol verifier. -/
+/-- A low-`s` signature from P-256 signing proves its claim when the gas covers the price. -/
 theorem proveWithProtocolVerifier_p256_of_sign {verifiers : ProofVerifiers} {d r s : Fn}
     {msg : Bytes32} {gas : Nat} {qx qy : Fp}
     (hpub : Point.mul d Point.generator = .affine qx qy)
@@ -239,7 +239,7 @@ theorem proveWithProtocolVerifier_p256_of_sign {verifiers : ProofVerifiers} {d r
   have hv := hpub ▸ Ecdsa.verify_sign_of_sign hsign
   exact proveWithProtocolVerifier_p256_of_verify hv hlow hgas
 
-/-- Every signature from P-256 signing proves its claim once `s` is normalized to the lower half. -/
+/-- A P-256 signature with `s` normalized to the lower half proves its claim with enough gas. -/
 theorem proveWithProtocolVerifier_p256_of_sign_lowS {verifiers : ProofVerifiers} {d r s : Fn}
     {msg : Bytes32} {gas : Nat} {qx qy : Fp}
     (hpub : Point.mul d Point.generator = .affine qx qy)
