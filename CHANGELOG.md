@@ -2489,6 +2489,35 @@ Not yet released.
   25 of the 31 proofs that the step breaks cite `runBody_eq_ok`, whose statement gains a value and a fact from the step.
   No existing statement changes.
 
+- In Lean, `FirstFrameCallRun` (`Execution/Proofs/Transactions/FirstFrame.lean`) names the values that a call computes before its first frame runs ([#5830](https://github.com/ethereum/EthLib/issues/5830)).
+  It holds the fact that the message is a call to its recipient, `targetOk`, and what the authorizations of EIP-7702 leave, `done`.
+  It holds the state after them and the read of the recipient if the call moves ether, `read`.
+  It then holds the meter after the state gas of a new account, `meter`, and the code of the recipient, `code`.
+  Next comes the delegate that this code names, if any, `delegate`.
+  With a delegate, the meter after the access to it, `charged`, and its code, `delegateCode`, follow, and nothing constrains them without one.
+  Each comes with the fact of the step that gives it, such as `doneOk` and `delegateOk`.
+  `FirstFrameCallRun.result` is the frame of the recipient, or with a delegate the frame of the delegate.
+  `FirstFrameCallRun.read_of` states that a property holds after the read of the recipient when it holds after the authorizations, with and without that read.
+  `FirstFrameCallRun.result_of` states that a property holds for the frame when it holds for the frame of the recipient and for the frame of each delegate that its code names.
+  It must also hold for the frame of each delegate that the code names.
+  `prepareFirstFrame_call_steps` gives a run, and `prepareFirstFrame_call_eq_result` takes a given run and states that the preparation succeeds and returns `run.result`.
+  28 proofs outside `Execution/Proofs/Transactions/FirstFrame.lean` took `prepareFirstFrame_call_eq_ok` apart by position, at 28 call sites in 22 files.
+  They now cite `prepareFirstFrame_call_steps` and `FirstFrameCallRun.result_of`, and read the run by name.
+  12 of those 28 proofs also cite `FirstFrameCallRun.read_of`.
+  No proof built a successful preparation through `prepareFirstFrame_call_eq_ok`.
+  1 more proof, `prepareFirstFrame_of_applyAuthorizations` (`Execution/Proofs/Transactions/Process.lean`), built one by unfolding the preparation, and now cites `prepareFirstFrame_call_eq_result`.
+  `prepareFirstFrame_call_eq_ok` is now proved from the run.
+  In an experiment on commit `4aecd70e`, a fork adds a Hegotá check after the authorizations, as its own function that can fail and writes nothing.
+  The run gains the fact of the check.
+  In another, it adds a Hegotá charge of the meter after the read of the recipient, as its own function.
+  The run gains the meter after that charge.
+  The check then breaks 8 proofs outside `Execution/Proofs/Transactions/FirstFrame.lean`, against 36 before, and the charge breaks 6, against 33.
+  The 8 proofs that the check breaks are `prepareFirstFrame_of_applyAuthorizations` and 7 that unfold the preparation.
+  Those 7 state how it fails, or equate it with another form of it.
+  The 6 proofs that the charge breaks are 4 of those 7, `prepareFirstFrame_of_applyAuthorizations` and `meter_prepareFirstFrame`.
+  The experiments ran before `FirstFrameCallRun.read_of` and `FirstFrameCallRun.result_of` existed, and neither lemma reads a field that either plant changes.
+  No existing statement changes.
+
 ### Changes that break callers
 
 - In Lean and Python, the custody requirement of a node skips a validator index outside the registry, as consensus-specs#5918 asks, in place of failing (part of [#3633](https://github.com/ethereum/EthLib/issues/3633)).

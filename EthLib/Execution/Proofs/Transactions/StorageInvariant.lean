@@ -121,28 +121,27 @@ theorem prepareFirstFrame_keepsAt (hyp : CodeHyp code) {chainId : Nat} {message 
       hold.not_deployable hyp] at hdep
     cases hdep
   | some target =>
-    obtain ⟨done, hdone, read0, _, c, hread, -, hc, hframe⟩ :=
-      prepareFirstFrame_call_eq_ok htarget h
-    have hauth : KeepsAt address code state done.state :=
-      keepsAt_foldlM_applyAuthorization hyp delegations hdone
+    obtain ⟨run, rfl⟩ := prepareFirstFrame_call_steps htarget h
+    -- Name the read of the code of the recipient, as the rest of the proof rewrites it.
+    have hc := run.codeOk
+    have hauth : KeepsAt address code state run.done.state :=
+      keepsAt_foldlM_applyAuthorization hyp delegations run.doneOk
     -- After the authorizations, the first frame only records reads.
-    have base : KeepsAt address code state read0 := by
-      rw [hread]
-      split
-      · exact hauth.trans (keepsAt_recordAccountRead _ _)
-      · exact hauth
-    have base' : KeepsAt address code state (read0.recordAccountRead target) :=
+    have base : KeepsAt address code state run.read :=
+      run.read_of (hauth.trans (keepsAt_recordAccountRead _ _)) hauth
+    have base' : KeepsAt address code state (run.read.recordAccountRead target) :=
       base.trans (keepsAt_recordAccountRead _ _)
     -- A call to `address` reads the code that the account holds.
-    have hcode : first.message.currentTarget = address → HoldsCode address code state →
-        target = address ∧ c = code := by
+    have hcode : message.currentTarget = address → HoldsCode address code state →
+        target = address ∧ run.code = code := by
       intro hat hold
-      obtain rfl : target = address := (recipient target htarget).trans (hcur.symm.trans hat)
+      obtain rfl : target = address := (recipient target htarget).trans hat
       have hold' := (base' hold).1
       rw [hold'.1, hold'.2] at hc
       cases hc
       exact ⟨rfl, rfl⟩
-    rcases hframe with ⟨-, rfl⟩ | ⟨delegate, _, _, hdel, -, -, rfl⟩
+    -- The frame starts from the read of its code: of the recipient, or also of the delegate.
+    refine run.result_of (fun _ => ?_) fun delegate _ hdel => ?_
     · refine ⟨base', fun hold hat => ?_, nofun⟩
       obtain ⟨rfl, rfl⟩ := hcode hat hold
       exact ⟨rfl, by simp [FirstFrame.ofMeter, htarget]⟩

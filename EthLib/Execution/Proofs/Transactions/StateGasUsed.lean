@@ -129,17 +129,16 @@ private theorem prepareFirstFrame_slots {Meter : Type} [GasMeter Meter] {chainId
       omega
     · exact hnc (by simpa [FirstFrame.ofMeter] using hc)
   | some target =>
-    obtain ⟨done, hdone, s1, _, code, hs1, -, hcode, hframe⟩ := prepareFirstFrame_call_eq_ok htgt h
-    have vdone : done.state.freshSlots ⊆ state.freshSlots :=
-      freshSlots_foldlM_applyAuthorization (start := ⟨state, _, 0, _, paid, ∅⟩) hdone
-    have v1 : s1.freshSlots ⊆ state.freshSlots := by
-      rw [hs1]
-      split
-      · rw [freshSlots_recordAccountRead]
-        exact vdone
-      · exact vdone
+    obtain ⟨run, rfl⟩ := prepareFirstFrame_call_steps htgt h
+    -- Name the read of the code of the recipient, as the rest of the proof rewrites it.
+    have hcode := run.codeOk
+    have vdone : run.done.state.freshSlots ⊆ state.freshSlots :=
+      freshSlots_foldlM_applyAuthorization (start := ⟨state, _, 0, _, paid, ∅⟩) run.doneOk
+    -- The read of the recipient, if the call makes one, keeps the fresh slots.
+    have v1 : run.read.freshSlots ⊆ state.freshSlots :=
+      run.read_of (by rw [freshSlots_recordAccountRead]; exact vdone) vdone
     -- The empty code hash gives the empty code, so a recipient with code has a code hash.
-    have hheld : code.size ≠ 0 → HasNonceOrCode s1 target := by
+    have hheld : run.code.size ≠ 0 → HasNonceOrCode run.read target := by
       intro hsz
       refine .inr fun hempty => hsz ?_
       rw [TransactionState.getAccount_recordAccountRead, hempty,
@@ -147,21 +146,22 @@ private theorem prepareFirstFrame_slots {Meter : Type} [GasMeter Meter] {chainId
       simp only [TransactionState.getCode, ↓reduceIte, Except.ok.injEq] at hcode
       rw [← hcode]
       rfl
-    rcases hframe with ⟨-, rfl⟩ | ⟨delegate, _, _, hd, -, -, rfl⟩
+    -- The frame starts from the read of its code: of the recipient, or also of the delegate.
+    refine run.result_of (fun _ => ?_) fun delegate _ hd => ?_
     · -- With no delegate, the frame runs the code of its recipient.
       refine ⟨?_, rfl, nofun, fun t ht hsz => ?_⟩
-      · show (s1.recordAccountRead target).freshSlots ⊆ _
+      · show (run.read.recordAccountRead target).freshSlots ⊆ _
         rw [freshSlots_recordAccountRead]
         exact v1
       · obtain rfl : target = t := Option.some.inj ht
         exact hheld hsz
     · -- A delegate comes from a delegation indicator, which is not empty.
-      have hsz : code.size ≠ 0 := by
+      have hsz : run.code.size ≠ 0 := by
         split at hd
         · exact size_ne_zero_of_delegatedAddress hd
         · cases hd
       refine ⟨?_, rfl, nofun, fun t ht _ => ?_⟩
-      · show ((s1.recordAccountRead target).recordAccountRead delegate).freshSlots ⊆ _
+      · show ((run.read.recordAccountRead target).recordAccountRead delegate).freshSlots ⊆ _
         rw [freshSlots_recordAccountRead, freshSlots_recordAccountRead]
         exact v1
       · obtain rfl : target = t := Option.some.inj ht

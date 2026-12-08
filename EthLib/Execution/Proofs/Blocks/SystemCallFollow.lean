@@ -47,30 +47,35 @@ private theorem prepareFirstFrame_systemMessage {fork : Fork} {Meter : Type} [Ga
     RebuildState block first.state ∧
       first.message.shouldTransferValue = false ∧
       (first.message.code.size ≠ 0 → HasNonceOrCode first.state first.message.currentTarget) := by
-  obtain ⟨done, hdone, s0, _, code, hread, -, hcode, hframe⟩ :=
-    prepareFirstFrame_call_eq_ok (target := target) rfl h
+  obtain ⟨run, rfl⟩ := prepareFirstFrame_call_steps (target := target) rfl h
+  -- Name the read of the code of the recipient, as the rest of the proof rewrites it.
+  have hcode := run.codeOk
   -- A system call applies no authorization and moves no ether, so it starts from the block.
-  have hs0 : s0 = .ofBlock block := by
+  have hs0 : run.read = .ofBlock block := by
+    have hdone := run.doneOk
     simp only [systemMessage, applyAuthorizations, List.foldlM_nil] at hdone
-    cases hdone
-    simpa [systemMessage] using hread
-  subst hs0
+    rw [run.readOk, ← Except.ok.inj hdone]
+    simp [systemMessage]
+  rw [hs0] at hcode
   let s1 := (TransactionState.ofBlock block).recordAccountRead target
   have hs1_sw : SameWrites s1 (.ofBlock block) := SameWrites.recordAccountRead _ _
   have hs1_p : s1.parent = (TransactionState.ofBlock block).parent := rfl
   have vs1 : RebuildState block s1 := valid.of_sameWrites hs1_sw hs1_p rfl
-  have hhash_of_nonempty : code ≠ .empty → (s1.getAccount target).codeHash ≠ EMPTY_CODE_HASH := by
+  have hhash_of_nonempty :
+      run.code ≠ .empty → (s1.getAccount target).codeHash ≠ EMPTY_CODE_HASH := by
     intro hne hh
     rw [hh] at hcode
     simp only [TransactionState.getCode, ↓reduceIte, Except.ok.injEq] at hcode
     exact hne hcode.symm
-  rcases hframe with ⟨-, rfl⟩ | ⟨delegate, _, _, hdel, -, -, rfl⟩
+  -- The frame starts from the read of its code: of the recipient, or also of the delegate.
+  refine run.result_of (fun _ => ?_) (fun delegate _ hdel => ?_) <;> rw [hs0]
   · -- With no delegation, the target has code whenever the frame runs nonempty bytecode.
     refine ⟨vs1, rfl, fun hsize => .inr (hhash_of_nonempty ?_)⟩
     intro hempty
     rw [hempty] at hsize
     exact hsize rfl
-  · have hcode_ne : code ≠ .empty := by
+  · -- The code of the recipient names the delegate, so it is not empty.
+    have hcode_ne : run.code ≠ .empty := by
       intro hempty
       rw [hempty, delegatedAddress_empty, ite_self] at hdel
       cases hdel
