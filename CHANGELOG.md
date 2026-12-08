@@ -2745,6 +2745,18 @@ Not yet released.
   `computeSubscribedSubnets_ok` (`Consensus/Proofs/Gossip/Topics.lean`) reads `config.subnetsPerNode (config.forkAtEpoch epoch)` in place of `config.SUBNETS_PER_NODE`, in its `perNode` premise and in the length of the subnets.
   Callers prove the bound for the count selected at that epoch, which before PQ is `SUBNETS_PER_NODE`.
 
+- In Lean on the PQ branch, from PQ the attester slashing topic runs its cheaper checks before either STARK check, as consensus-specs `pq` at [8b434569](https://github.com/ethereum/consensus-specs/blob/8b434569ee8b438f1670138b2832fc2cbcc4bb19/specs/_features/pq/p2p-interface.md#modified-attester_slashing) specifies ([#5966](https://github.com/ethereum/consensus-specs/pull/5966), part of [#5755](https://github.com/ethereum/EthLib/issues/5755)).
+  In `validateAttesterSlashing` (`Consensus/Gossip/Operations.lean`), after the range of the first attestation come the range of the second, the indices of each attestation, the slashable validator, then the proof of each attestation.
+  The new `checkAttestingIndices` rejects an attestation with no index, with more than `maxAttesters` indices, or with indices that are not sorted and unique, each with its own reason.
+  The spec bounds the count when it decodes the list ([#5642](https://github.com/ethereum/consensus-specs/pull/5642)); from Gloas the list type of EthLib carries no limit, so the topic checks the bound with the shape of the indices.
+  A failed proof rejects with `invalid indexed attestation 1 stark` or `invalid indexed attestation 2 stark`.
+  From PQ the topic accepts, ignores and rejects the same messages as `validateAttesterSlashingCheapFirst`, the proof-side reordering of the checks, cheapest first.
+  Only the reason of a rejection can differ (`validateAttesterSlashingCheapFirst_withoutReason`).
+  No released vector covers the rule yet.
+  `validateAttesterSlashing_eq` (`Consensus/Proofs/Gossip/Operations.lean`) takes `before : fork < .pq`; from PQ, use the new `validateAttesterSlashing_eq_of_pq`.
+  The new `checkAttestingIndices_eq_accept_iff` states that the checks of the indices pass exactly when `indicesWellShaped` holds, at every fork.
+  The new `checkAttestingIndices_cases` states that they never ignore.
+
 - In Lean and Python on the PQ branch, from PQ the payload timeliness committee of a slot has 32 members on mainnet, as consensus-specs `pq` at [b530f073](https://github.com/ethereum/consensus-specs/blob/b530f0731a41c9cc380e2ded740833fe348db4ba/presets/mainnet/pq.yaml) sets (part of [#5755](https://github.com/ethereum/EthLib/issues/5755)).
   `Preset.mainnet.PTC_SIZE_PQ` is `2^5` in place of `2^7`; the minimal preset keeps `2^3`.
   So on mainnet the window holds 96 committees of 32 members, one for each slot.
