@@ -158,7 +158,9 @@ The claim runs on the writes of the start, with no transient storage, and on its
 
 It keeps the created accounts and the pending code of the start, before any frame approves.
 
-The receipts and the reads of its run are left free: a proof frame cannot read them. -/
+The receipts, the journal, the reads and the adopted code of its run are left free.
+
+A proof frame reads none of them. -/
 theorem processFrameTransaction_hasClaim {fork : Fork} {blockEnv : BlockEnvironment fork}
     {validation : FrameValidation} {env : FrameTxEnv} {fees : FrameFees}
     {baseFee blobBaseFee : Nat} {state : TransactionState}
