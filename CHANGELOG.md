@@ -9,11 +9,12 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean on the PQ branch, a quorum of a run is read as a set of registry indices, and those indices hold at least two thirds of the active stake at its state, weighed by index ([#5627](https://github.com/ethereum/EthLib/issues/5627)).
+- In Lean on the PQ branch, a quorum of a run is read as a set of registry indices, and those indices weigh at least two thirds of the active stake at its state, weighed by index ([#5627](https://github.com/ethereum/EthLib/issues/5627)).
   `view_quorum_count_indices` (`Consensus/Proofs/AccountablePq/QuorumIndices.lean`) asks for no premise that the run stays on one side of PQ.
   Its stake floors are weighed by key, so it keeps a genesis built from deposits and the assumption that no two keys of the run derive one legacy key, which turn them into index weight.
   `JustificationPasses.stake_le_indices` is the count at one state with a floor by index, and reads no key.
-  Two branches that split before PQ name one validator by two keys, but by one index.
+  `registryIndices` keeps the indices of a list that lie in the registry, and `ViewQuorum.indices` reads the indices of a quorum.
+  Two branches that split before PQ can name one validator of the shared registry by two keys, but by one index.
   `keysAt_eq_image` and `stake_keysAt` show that the keys of a list of indices are the keys at its indices in the registry, of the same weight when the keys are distinct; `ViewQuorum.pubkeysDistinct` gives distinct keys at the state of a quorum.
 
 - In Lean, the slots of the blocks along steps of a chain strictly increase (`block_slot_lt_of_chainSteps`, `Consensus/Proofs/Transition/RootLinks.lean`, [#5627](https://github.com/ethereum/EthLib/issues/5627)).

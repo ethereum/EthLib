@@ -7,12 +7,13 @@ public import EthLib.Consensus.Proofs.DirectSafety.IndexSafety
 
 Two branches that split before PQ and both cross it can name one validator by two keys.
 
-The upgrade writes the leanXMSS key that the branch registered for the validator, or else its
-legacy key.
+The upgrade writes the leanXMSS key that the branch registered, or else the legacy key.
 
 So a quorum is read as a set of indices.
 
-A test of justification that passes gives its indices two thirds of the active stake by index.
+A test of justification that passes gives its indices at least two thirds of the active stake.
+
+For a run, the count needs floors weighed by key and the assumption on legacy keys.
 
 With distinct keys at the state of a quorum, its keys and its indices weigh the same.
 -/
@@ -55,7 +56,7 @@ theorem stake_keysAt {fork : Fork} {s : BeaconState preset fork} (unique : Pubke
   rw [keysAt_eq_image]
   exact stake_image_keyAt unique _ fun i member => (Finset.mem_filter.mp member).2
 
-/-- A test of justification that passes gives its indices two thirds of the active stake.
+/-- A test of justification that passes gives its indices at least two thirds of the active stake.
 
 Both sides are weighed by index, and the active stake must be above one and a half increments.
 
@@ -121,12 +122,13 @@ theorem ViewQuorum.pubkeysDistinct {g a : ForkedBeaconState preset}
   | inl c => exact c.toEpochCall.pubkeysDistinct_of_keys genesis keys
   | inr c => exact run.pubkeysDistinct_of_keys genesis keys
 
-/-- The indices that a quorum counts hold at least two thirds of the active stake at its state.
+/-- The indices that a quorum counts weigh at least two thirds of the active stake at its state.
+
+An index that is counted need not be active at that state.
 
 The weight of an index is the effective balance of its validator.
 
-The stake floors, weighed by key, cover the epoch calls and the final step up to one epoch past
-`high`.
+The stake floors, weighed by key, cover the calls and the last step through one epoch past `high`.
 
 The target of the quorum is at most `high`.
 
