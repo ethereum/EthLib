@@ -2389,6 +2389,10 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, more of the fast confirmation rule's pin reads hold at every fork (part of [#2056](https://github.com/ethereum/EthLib/issues/2056)).
+  `PinDrift.Internal.Run.syncDebits_le` (`Consensus/Proofs/ForkChoice/FastConfirmation/PinDriftBound/SeatDebits.lean`) drops the premise that the run ends before Gloas, which it never read.
+  `PinDrift.Internal.c_ceiling_abstract` (`BalanceBounds.lean`) and `key_credit_ceiling` (`ExitCharges.lean`) take that the registry at the end of the run fits 64-bit indices in place of `y.fork < .glamsterdam`; a caller before Gloas passes `indexable_of_early early`, and a run from genesis gives it through `run_justified_separated`.
+
 - In Lean, the consolidation credits that the fast confirmation rule's pin reads fit the due entries of the finalized state's queue at every fork (part of [#2056](https://github.com/ethereum/EthLib/issues/2056)).
   `PinDrift.Internal.Run.consolidation_credits_le_X_targets` (`Consensus/Proofs/ForkChoice/FastConfirmation/PinDriftBound/Keys.lean`) takes that the run ends before Gloas or stays in the fork of its start, in place of `y.fork < .glamsterdam`.
   `PinDrift.Internal.cons_due_bound` (`CreditBudgets.lean`) drops the premise `fork < .glamsterdam`, since its runs stay in one fork.
