@@ -14,6 +14,11 @@ Not yet released.
   `applySignedBlock_latestBlockHeader_slot` shows that a block that applies has a slot above that of the latest block header, which then has that slot; `ChainStep.latestBlockHeader_slot_le` and `latestBlockHeader_slot_le_of_chainSteps` show that no step lowers that slot.
   `getSeed_eq_of_mixesKeptBut` (`Committees.lean`) is now public, so the seed lemma of the honest block can read it.
 
+- In Lean, a run applies one block per slot, and on the PQ branch a leaf of an honest proposer signs one block along an honest run ([#5627](https://github.com/ethereum/EthLib/issues/5627)).
+  `Run.block_same_or_slot_lt` (`Consensus/Proofs/LivenessContinuation.lean`) shows that two block steps of a run are one step, or carry blocks at slots in strict order; `Run.contains_same_or_before` is the order of two steps of a run that it reads.
+  `Run.block_eq_of_slot_eq` shows that two block steps of a run at one slot start at one state and carry one signed block.
+  `Run.Honest.block_eq_of_blockLeaf_eq` joins it with `Run.Honest.blockLeaf_ne`: from PQ, with room in the signers, two blocks of one proposer at one leaf are one block.
+
 - In Lean on the PQ branch, the proof of an honest PQ block passes its check on a state with the same block statements, and a leaf of an honest validator signs one vote along an honest run ([#5627](https://github.com/ethereum/EthLib/issues/5627)).
   `HonestXmssBlock.processStark_ok` (`Consensus/Proofs/LivenessBlock.lean`) shows that `processStark` accepts the block on any state that reads its statements as the state before it; the transition reads them after the slashings and the attestations of the block.
   It takes a key pair (`XMSSChecks.KeyPairOn`) for each honest member of each committee of the slot of each attestation, room in the signers, and the laws of the prover of the signing for proofs and merges.

@@ -6,6 +6,7 @@ public import EthLib.Consensus.Proofs.Transition.TargetVotes
 public import EthLib.Consensus.Proofs.Transition.RunKept
 public import EthLib.Consensus.Proofs.Transition.Trace
 public import EthLib.Consensus.Proofs.XmssLeaves
+import EthLib.Consensus.Proofs.Transition.ChainRoots
 import EthLib.Consensus.Proofs.Transition.ParticipationFlagsKept
 import EthLib.Consensus.Proofs.Transition.RootLinks
 
@@ -210,6 +211,75 @@ theorem Run.Honest.append {honest : Finset ValidatorIndex} {payloadVote : Slot �
     (pre.append tail).Honest config honest payloadVote key vrfSeed signing :=
   Run.Meets.append honestPre honestTail
 
+/-! ## One block per slot along a run -/
+
+/-- Two steps of a run are one step, or one of them comes strictly before the other.
+
+The one before is followed by a run that leads to the first state of the other. -/
+theorem Run.contains_same_or_before {x y u₁ v₁ u₂ v₂ : ForkedBeaconState preset}
+    {run : Run config checks x y} {one : Step config checks u₁ v₁}
+    {two : Step config checks u₂ v₂} (first : run.Contains one) (second : run.Contains two) :
+    (u₁ = u₂ ∧ v₁ = v₂ ∧ HEq one two) ∨ Nonempty (Run config checks v₁ u₂) ∨
+      Nonempty (Run config checks v₂ u₁) := by
+  obtain ⟨pre, post, rfl⟩ := run.contains_split two second
+  rcases (Run.contains_append _ post one).mp first with inPre | inPost
+  · cases inPre with
+    | last => exact .inl ⟨rfl, rfl, HEq.rfl⟩
+    | earlier inner =>
+      obtain ⟨-, middle, -⟩ := pre.contains_split one inner
+      exact .inr (.inl ⟨middle⟩)
+  · obtain ⟨between, -, -⟩ := post.contains_split one inPost
+    exact .inr (.inr ⟨between⟩)
+
+/-- Two block steps of a run are one step, or carry blocks at two slots in strict order.
+
+The block of the earlier step has the lower slot. -/
+theorem Run.block_same_or_slot_lt {first last : ForkedBeaconState preset}
+    {run : Run config checks first last}
+    {fork : Fork} {before after : BeaconState preset fork} {engine : ExecutionEngine preset fork}
+    {signed : SignedBeaconBlock preset fork} {due : upgradeDue config ⟨fork, before⟩ = false}
+    {ok : applySignedBlock config checks engine before signed true = .ok after}
+    (contained : run.Contains (Step.block engine signed due ok))
+    {fork' : Fork} {before' after' : BeaconState preset fork'}
+    {engine' : ExecutionEngine preset fork'} {signed' : SignedBeaconBlock preset fork'}
+    {due' : upgradeDue config ⟨fork', before'⟩ = false}
+    {ok' : applySignedBlock config checks engine' before' signed' true = .ok after'}
+    (contained' : run.Contains (Step.block engine' signed' due' ok')) :
+    ((⟨fork, before⟩ : ForkedBeaconState preset) = ⟨fork', before'⟩ ∧
+        (⟨fork, signed⟩ : Σ fork, SignedBeaconBlock preset fork) = ⟨fork', signed'⟩) ∨
+      signed.message.slot.toNat < signed'.message.slot.toNat ∨
+      signed'.message.slot.toNat < signed.message.slot.toNat := by
+  rcases Run.contains_same_or_before contained contained' with ⟨starts, ends, steps⟩ |
+      between | between
+  · cases starts
+    cases ends
+    cases steps
+    exact .inl ⟨rfl, rfl⟩
+  · exact .inr (.inl (Run.block_slot_lt ok between.some ok'))
+  · exact .inr (.inr (Run.block_slot_lt ok' between.some ok))
+
+/-- Two block steps of a run at one slot are one step: a run applies one block per slot.
+
+The two steps start at the same state and carry the same signed block. -/
+theorem Run.block_eq_of_slot_eq {first last : ForkedBeaconState preset}
+    {run : Run config checks first last}
+    {fork : Fork} {before after : BeaconState preset fork} {engine : ExecutionEngine preset fork}
+    {signed : SignedBeaconBlock preset fork} {due : upgradeDue config ⟨fork, before⟩ = false}
+    {ok : applySignedBlock config checks engine before signed true = .ok after}
+    (contained : run.Contains (Step.block engine signed due ok))
+    {fork' : Fork} {before' after' : BeaconState preset fork'}
+    {engine' : ExecutionEngine preset fork'} {signed' : SignedBeaconBlock preset fork'}
+    {due' : upgradeDue config ⟨fork', before'⟩ = false}
+    {ok' : applySignedBlock config checks engine' before' signed' true = .ok after'}
+    (contained' : run.Contains (Step.block engine' signed' due' ok'))
+    (sameSlot : signed.message.slot = signed'.message.slot) :
+    (⟨fork, before⟩ : ForkedBeaconState preset) = ⟨fork', before'⟩ ∧
+      (⟨fork, signed⟩ : Σ fork, SignedBeaconBlock preset fork) = ⟨fork', signed'⟩ := by
+  rcases Run.block_same_or_slot_lt contained contained' with same | lower | higher
+  · exact same
+  · exact absurd (congrArg UInt64.toNat sameSlot) (Nat.ne_of_lt lower)
+  · exact absurd (congrArg UInt64.toNat sameSlot).symm (Nat.ne_of_lt higher)
+
 /-! ## The leanXMSS leaves of an honest run -/
 
 /-- From PQ, with room in the signers, an honest block is signed at a leaf of its proposer's key.
@@ -325,6 +395,39 @@ theorem Run.Honest.voteLeaf_ne {honest : Finset ValidatorIndex} {payloadVote : S
   rw [← sameValidator] at listed'
   exact signersRoom.leaf_ne (honestStep.2.2.1 vote carried).honest listed listed'
     (fun same => apart (XmssDuty.attestation.inj same))
+
+/-- From PQ, with room in the signers, a leaf of an honest proposer signs one block along a run.
+
+Two blocks of one honest run that one proposer signs at one leaf are one block.
+
+At two slots the leaves differ, and the run applies one block per slot. -/
+theorem Run.Honest.block_eq_of_blockLeaf_eq {honest : Finset ValidatorIndex}
+    {payloadVote : Slot → UInt64} {key : ValidatorIndex → Signatures.SecretKey}
+    {vrfSeed : ValidatorIndex → Bytes32} {first last : ForkedBeaconState preset}
+    {run : Run config checks first last}
+    (honestRun : run.Honest config honest payloadVote key vrfSeed signing)
+    (signersRoom : signing.Room honest)
+    {fork : Fork} {before after : BeaconState preset fork} {engine : ExecutionEngine preset fork}
+    {signed : SignedBeaconBlock preset fork} {due : upgradeDue config ⟨fork, before⟩ = false}
+    {ok : applySignedBlock config checks engine before signed true = .ok after}
+    (contained : run.Contains (Step.block engine signed due ok))
+    {fork' : Fork} {before' after' : BeaconState preset fork'}
+    {engine' : ExecutionEngine preset fork'} {signed' : SignedBeaconBlock preset fork'}
+    {due' : upgradeDue config ⟨fork', before'⟩ = false}
+    {ok' : applySignedBlock config checks engine' before' signed' true = .ok after'}
+    (contained' : run.Contains (Step.block engine' signed' due' ok'))
+    (pq : .pq ≤ fork) (pq' : .pq ≤ fork')
+    (sameProposer : signed.message.proposerIndex = signed'.message.proposerIndex)
+    (sameLeaf : signing.leaf signed.message.proposerIndex (.proposal before.slot) =
+      signing.leaf signed.message.proposerIndex (.proposal before'.slot)) :
+    (⟨fork, signed⟩ : Σ fork, SignedBeaconBlock preset fork) = ⟨fork', signed'⟩ := by
+  by_cases slots : before.slot = before'.slot
+  -- At one slot, the run applies one block.
+  · refine (run.block_eq_of_slot_eq contained contained' ?_).2
+    rw [(honestRun _ contained).2.1.slot, (honestRun _ contained').2.1.slot, slots]
+  -- At two slots, the signer draws two leaves.
+  · exact absurd sameLeaf
+      (honestRun.blockLeaf_ne signersRoom contained contained' pq pq' sameProposer slots)
 
 /-! ## The votes that blocks gather -/
 
