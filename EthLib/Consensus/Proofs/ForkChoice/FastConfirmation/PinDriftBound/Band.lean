@@ -638,7 +638,7 @@ theorem total_within_guard {g x z : ForkedBeaconState preset} {high : ℕ}
     obtain ⟨ceiling, -, floor⟩ := DirectSafety.ceilingFloor shared run high
       ⟨genesis, parameters, caps, aligned, flag early, within, apriori⟩ twoSlots
     have unit := (DirectSafety.increment_le_ceiling_of_guard shared genesis caps aligned
-      apriori (Nat.lt_trans early (by decide))).trans (stakeCeilingAt_mono (Nat.zero_le (ix x z)))
+      apriori pq.sharedKeys).trans (stakeCeilingAt_mono (Nat.zero_le (ix x z)))
     refine ⟨floor total totalOk, ?_⟩
     rw [value]
     exact max_le unit ceiling
@@ -869,7 +869,7 @@ theorem first_floor_of_guard {g x : ForkedBeaconState preset} {high : ℕ}
         apriori
     · rw [decide_eq_false gloas]
       exact DirectSafety.increment_le_ceiling_of_guard shared genesis caps aligned
-        (guard.apriori (Nat.lt_of_not_le gloas)) (Nat.lt_trans (Nat.lt_of_not_le gloas) (by decide))
+        (guard.apriori (Nat.lt_of_not_le gloas)) keys
   -- The ceiling grows and the floor falls with the epoch of the window.
   have unit := first.trans (PinDrift.Internal.stakeCeilingAtWith_mono
     (Nat.zero_le (high + 1 - (getCurrentEpoch x.state).toNat)))

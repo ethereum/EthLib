@@ -18,15 +18,18 @@ open Base Apriori Apriori.Internal
 
 variable {preset : Preset} {config : Config} {checks : SignatureChecks}
 
-/-- Under the guard, the first ceiling of the window holds one increment, at any fork before PQ.
--/
+/-- Under the guard, the first ceiling of the window holds one increment, at every fork.
+
+It assumes that no two keys of the run derive one legacy key at the upgrade to PQ.
+
+Such a pair would be a collision of Keccak-256. -/
 theorem increment_le_ceiling_of_guard {g x : ForkedBeaconState preset} {high : Nat}
     (shared : Run config checks g x) (genesis : Genesis (config := config) (checks := checks) g)
     (caps : CapOrder preset) (aligned : MaxEffectiveBalancesAligned preset)
-    (guard : aprioriGuardAt config x high) (beforePq : x.fork < .pq) :
+    (guard : aprioriGuardAt config x high) (keys : ¬ LegacyKeyCollision shared.legacyKeys) :
     preset.EFFECTIVE_BALANCE_INCREMENT.toNat ≤ stakeCeilingAt config x high 0 := by
   by_cases electra : .pectra ≤ x.fork
-  · exact ceiling_unit_of_guard shared genesis beforePq aligned electra guard
+  · exact ceiling_unit_of_guardWith shared genesis keys aligned electra guard
   -- Before Electra, the window has an epoch before the fork.
   have before : x.fork < .pectra := Nat.lt_of_not_le electra
   have positive : 0 < preElectraEpochs config x high := by
@@ -44,7 +47,7 @@ theorem increment_le_ceiling_of_guard {g x : ForkedBeaconState preset} {high : N
   have scheduled := Nat.mul_le_mul_left preset.MIN_ACTIVATION_BALANCE.toNat
     (Nat.le_add_right (referenceCount x) (scheduledActivationCount x))
   rw [first]
-  exact (increment_le_reference shared genesis beforePq aligned guard).trans
+  exact (increment_le_referenceWith shared genesis keys aligned guard).trans
     (reference.trans (cap.trans scheduled))
 
 /-- The previous-only stake at `x` is the sum over the registry positions of `x`. -/

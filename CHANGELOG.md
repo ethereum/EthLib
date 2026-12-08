@@ -2617,6 +2617,12 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, three a priori lemmas that took an end before PQ hold across it now ([#5627](https://github.com/ethereum/EthLib/issues/5627)).
+  `DirectSafety.increment_le_ceiling_of_guard` (`Consensus/Proofs/DirectSafety/CeilingFloor.lean`) takes the assumption that no two keys of the run derive one legacy key at the upgrade to PQ, in place of the premise that the fork is before PQ.
+  `DirectSafety.replay_event_fork_le_any_fork` (`Consensus/Proofs/DirectSafety/IntervalBounds.lean`) takes `PqUncrossed x.fork y.fork`, so a run that starts at PQ is covered.
+  `DirectSafety.funding_deposit_capacity_rate` (`Consensus/Proofs/DirectSafety/IntervalFunding.lean`) takes from PQ a positive least withdrawal delay (`Config.WithdrawalDelayPositive`), as `funding_deposit_run_rate` does.
+  Migration: pass `shared.not_legacyKeyCollision_of_lt_pq`, `.inl` of the old premise, or the absurd function of it.
+
 - In Lean on the PQ branch, `plausible_liveness_beacon_pq`, `plausible_liveness_beacon_pq_of_share` (`Consensus/Proofs/PlausibleLivenessPq.lean`) and `plausible_liveness_beacon_pq_late` (`Consensus/Proofs/PlausibleLivenessPqLate.lean`) no longer take the drift premise ([#5627](https://github.com/ethereum/EthLib/issues/5627)).
   `quorum_of_stakeMarginWith` bounds the drift through `stateDrift_le_driftWith`.
   They take instead `parameters` (`DirectSafety.Parameters`, in place of `apart` and `gloasRoots`), `aligned` (`MaxEffectiveBalancesAligned`), `delays` (`Config.WithdrawalDelaysOrdered`) and `backlog` (`Run.ConsolidationBacklogsBounded` of the run to `x`).

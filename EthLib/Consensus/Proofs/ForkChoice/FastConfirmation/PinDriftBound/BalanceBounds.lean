@@ -1741,7 +1741,8 @@ theorem partials_zero_of_pre {x y : ForkedBeaconState preset}
   refine List.sum_eq_zero fun n member => ?_
   obtain ⟨e, mem, rfl⟩ := List.mem_map.mp member
   have order := DirectSafety.replay_event_fork_le_any_fork shared tail genesis
-    (Nat.lt_trans (Nat.lt_of_not_le before) (by decide)) high endEpoch events replayed e mem
+    (.inl (Nat.lt_trans (Nat.lt_of_not_le before) (by decide))) high endEpoch events replayed e
+    mem
   have pre : ¬ .pectra ≤ e.before.fork := fun electra => before (Nat.le_trans electra order)
   simp [floorPartialDebit, pre]
 

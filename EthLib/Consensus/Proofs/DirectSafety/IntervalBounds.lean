@@ -2506,11 +2506,13 @@ private theorem intervalLoss_event_slashed {g x y : ForkedBeaconState preset}
           (run_justified_separated (shared.append pre) genesis).1 addedOk).1 event added
       exact ⟨during, final, source⟩
 
-/-- Before PQ, the fork before a replay event is no later than the run's endpoint fork. -/
+/-- The fork before a replay event is no later than the run's endpoint fork.
+
+The run does not cross into PQ. -/
 theorem replay_event_fork_le_any_fork {g x y : ForkedBeaconState preset}
     (shared : Run config checks g x) (tail : Run config checks x y)
-    (genesis : Genesis (config := config) (checks := checks) g) (beforePq : y.fork < .pq)
-    (high : Nat)
+    (genesis : Genesis (config := config) (checks := checks) g)
+    (within : PqUncrossed x.fork y.fork) (high : Nat)
     (endEpoch : (getCurrentEpoch y.state).toNat ≤ high + 1)
     (events : List (BalanceEvent preset)) (replayed : tail.balanceEvents high = .ok events)
     (event : BalanceEvent preset) (member : event ∈ events) : event.before.fork ≤ y.fork := by
@@ -2524,10 +2526,10 @@ theorem replay_event_fork_le_any_fork {g x y : ForkedBeaconState preset}
     obtain ⟨added, addedOk, rfl⟩ := rest
     rcases List.mem_append.mp member with old | added
     · exact Nat.le_trans
-        (ih (Nat.lt_of_le_of_lt step.chainStep.fork_le beforePq) selected prior priorOk old)
+        (ih (within.prefix step.chainStep.fork_le) selected prior priorOk old)
         step.chainStep.fork_le
     · obtain ⟨_, _, _, _, _, _, _, _, _, _, bound, -⟩ :=
-        (intervalLoss_step_sites step (.inl beforePq)
+        (intervalLoss_step_sites step (within.suffix (fork_le_of_chainSteps pre.chainSteps))
           (run_justified_separated (shared.append pre) genesis).1 addedOk).1 event added
       exact bound
 
@@ -2539,8 +2541,8 @@ theorem replay_event_fork_le_of_lt_hegota {g x y : ForkedBeaconState preset}
     (endEpoch : (getCurrentEpoch y.state).toNat ≤ high + 1)
     (events : List (BalanceEvent preset)) (replayed : tail.balanceEvents high = .ok events)
     (event : BalanceEvent preset) (member : event ∈ events) : event.before.fork ≤ y.fork :=
-  replay_event_fork_le_any_fork shared tail genesis (Nat.lt_trans early (by decide)) high endEpoch
-    events replayed event member
+  replay_event_fork_le_any_fork shared tail genesis (.inl (Nat.lt_trans early (by decide))) high
+    endEpoch events replayed event member
 
 /-- Before Gloas, the fork before a replay event is no later than the run's endpoint fork. -/
 theorem replay_event_fork_le {g x y : ForkedBeaconState preset}
@@ -2550,8 +2552,8 @@ theorem replay_event_fork_le {g x y : ForkedBeaconState preset}
     (endEpoch : (getCurrentEpoch y.state).toNat ≤ high + 1)
     (events : List (BalanceEvent preset)) (replayed : tail.balanceEvents high = .ok events)
     (event : BalanceEvent preset) (member : event ∈ events) : event.before.fork ≤ y.fork :=
-  replay_event_fork_le_any_fork shared tail genesis (Nat.lt_trans early (by decide)) high endEpoch
-    events replayed event member
+  replay_event_fork_le_any_fork shared tail genesis (.inl (Nat.lt_trans early (by decide))) high
+    endEpoch events replayed event member
 
 private theorem intervalLoss_zero_credit (e : BalanceEvent preset)
     (bound : e.credits ≤ e.creditLimit) (zero : e.creditLimit = 0) :
@@ -5245,7 +5247,8 @@ private theorem funding_deposit_le_churnWindow {g x y : ForkedBeaconState preset
             decide (v.withdrawableEpoch.toNat ≤ (getCurrentEpoch e.before.state).toNat))).getD
             false then 0 else actualBalanceAt e.after i - actualBalanceAt e.before i
       else 0).sum ≤ depositChurnWindowWith (config := config) gloas x high events :=
-  funding_deposit_capacity_rate shared tail genesis beforePq high endEpoch events replayed
+  funding_deposit_capacity_rate shared tail genesis (absurd · (Nat.not_le_of_lt beforePq)) high
+    endEpoch events replayed
     (activationRateWith (config := config) gloas x high events)
     (fun _ step contained aFork _ cached reset _ validators slot trace churnOk => by
       obtain ⟨_, read, bound⟩ := Apriori.depositChurn_le_activationChurnFor_of_stages
@@ -5567,8 +5570,8 @@ theorem _root_.EthLib.Consensus.Run.no_consolidation_event_before_electra
   have beforePq : y.fork < .pq := Nat.lt_trans before (by decide)
   have electra := Run.consolidation_event_electra shared tail genesis (.inl beforePq) high endEpoch
     replayed e member source
-  have bounded := replay_event_fork_le_any_fork shared tail genesis beforePq high endEpoch events
-    replayed e member
+  have bounded := replay_event_fork_le_any_fork shared tail genesis (.inl beforePq) high endEpoch
+    events replayed e member
   exact Nat.lt_irrefl _ (Nat.lt_of_le_of_lt (Nat.le_trans electra bounded) before)
 
 /-- The consolidation events of a run credit the keys recent at its end at most the pool.
