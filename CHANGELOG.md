@@ -2546,6 +2546,12 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean on the PQ branch, the two stake-movement bounds behind the honest quorum hold on any branch that does not cross the upgrade to PQ ([#5627](https://github.com/ethereum/EthLib/issues/5627)).
+  `stake_le_add_referenceLoss` and `activeStake_le_add_referenceGain_any_fork` (`Consensus/Proofs/StakeMovement.lean`) replace their premise that the branch ends before PQ by two premises.
+  The branch does not cross the upgrade to PQ, and no two keys of the run derive one legacy key at that upgrade.
+  `quorum_of_stakeMarginWith_of_drift` (new) keeps two thirds of honest stake on such a branch, with the drift of the branch as a premise.
+  `quorum_of_stakeMarginWith` is unchanged and follows from it.
+
 - In Lean on the PQ branch, the future cover of the drift bound guards a validator still to activate only while its exit is ahead too ([#5627](https://github.com/ethereum/EthLib/issues/5627)).
   At PQ a validator can exit before it activates, so keeping the former guard needed the activation order, which fails there.
   `FutureEffectiveCover` (`Consensus/Proofs/DirectSafety/Apriori/Reserved/Operations.lean`) gains that premise, and `futureCover_mono` reads and gives it.

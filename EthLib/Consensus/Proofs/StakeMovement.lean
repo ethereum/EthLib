@@ -211,40 +211,45 @@ private theorem unslashed_filter_eq {fork : Fork} (s : BeaconState preset fork) 
   rw [Array.getElem?_eq_getElem (lt_size_of_mem_getActiveValidatorIndices active)]
   simp
 
-/-- Before PQ, the unslashed active indices weigh at most the recent keys of the state. -/
+/-- With no collision of legacy keys, the unslashed active indices weigh at most the recent keys. -/
 private theorem unslashed_le_recentKeys {g w : ForkedBeaconState preset}
     (run : Run config checks g w) (genesis : Genesis (config := config) (checks := checks) g)
-    (beforePq : w.fork < .pq) :
+    (keys : ¬ LegacyKeyCollision run.legacyKeys) :
     ∑ i ∈ (getActiveValidatorIndices w.state (getCurrentEpoch w.state)).toFinset with
         ¬ (w.state.validators.data[i.toNat]?).map (·.slashed) = some true,
       balanceAt w.state i.toNat ≤ stake (effectiveWeight w.state) (recentKeys w.state) := by
   classical
   rw [unslashed_filter_eq]
-  refine (stake_unslashedKeys (run.pubkeysDistinct genesis beforePq)
+  refine (stake_unslashedKeys (run.pubkeysDistinct_of_keys genesis keys)
     ).symm.le.trans (stake_mono ?_)
   exact Finset.filter_subset_filter _ Finset.subset_union_left
 
-/-- Before PQ, the unslashed keys of a state weigh at most its unslashed active indices. -/
+/-- With no collision of legacy keys, the unslashed keys weigh at most the unslashed indices. -/
 private theorem unslashedKeys_le {g x : ForkedBeaconState preset}
     (run : Run config checks g x) (genesis : Genesis (config := config) (checks := checks) g)
-    (beforePq : x.fork < .pq) :
+    (keys : ¬ LegacyKeyCollision run.legacyKeys) :
     stake (effectiveWeight x.state) (unslashedKeys x.state) ≤
       ∑ i ∈ (getActiveValidatorIndices x.state (getCurrentEpoch x.state)).toFinset with
         ¬ (x.state.validators.data[i.toNat]?).map (·.slashed) = some true,
       balanceAt x.state i.toNat := by
   classical
   rw [unslashed_filter_eq,
-    stake_unslashedKeys (run.pubkeysDistinct genesis beforePq)]
+    stake_unslashedKeys (run.pubkeysDistinct_of_keys genesis keys)]
   rfl
 
 /-- Honest stake falls by at most the stake that the drift says unslashed keys lose.
 
-A run from a genesis state reaches `x`, and a branch continues it to `w`, before PQ.
+A run from a genesis state reaches `x`, and a branch continues it to `w`.
+
+The branch does not cross the upgrade to PQ.
+
+No two keys of the run derive one legacy key at that upgrade.
 
 Each honest validator is active at `x`, and active and unslashed at `w`. -/
 theorem stake_le_add_referenceLoss {g x w : ForkedBeaconState preset}
     (shared : Run config checks g x) (tail : Run config checks x w)
-    (genesis : Genesis (config := config) (checks := checks) g) (beforePq : w.fork < .pq)
+    (genesis : Genesis (config := config) (checks := checks) g)
+    (within : PqUncrossed x.fork w.fork) (keys : ¬ LegacyKeyCollision shared.legacyKeys)
     {honest : Finset ValidatorIndex}
     (active : ∀ i ∈ honest, i ∈ getActiveValidatorIndices w.state (getCurrentEpoch w.state))
     (unslashed : ∀ i ∈ honest, (w.state.validators.data[i.toNat]?).map (·.slashed) = some false)
@@ -252,9 +257,9 @@ theorem stake_le_add_referenceLoss {g x w : ForkedBeaconState preset}
     stake (fun i => balanceAt x.state i.toNat) honest ≤
       stake (fun i => balanceAt w.state i.toNat) honest + referenceLoss x w := by
   classical
-  have dx := shared.pubkeysDistinct genesis
-    (Nat.lt_of_le_of_lt (fork_le_of_chainSteps tail.chainSteps) beforePq)
-  have dw := (shared.append tail).pubkeysDistinct genesis beforePq
+  have dx := shared.pubkeysDistinct_of_keys genesis keys
+  have dw := (shared.append tail).pubkeysDistinct_of_keys genesis
+    (shared.not_legacyKeyCollision_append tail keys within)
   -- Each honest index names an unslashed validator at both states, with one key.
   have facts : ∀ i ∈ honest, ∃ vx vw, x.state.validators.data[i.toNat]? = some vx ∧
       w.state.validators.data[i.toNat]? = some vw ∧ vx.pubkey = vw.pubkey ∧
@@ -264,7 +269,7 @@ theorem stake_le_add_referenceLoss {g x w : ForkedBeaconState preset}
     obtain ⟨vx, fx⟩ := found_of_active (activeBefore i member)
     have flag : vw.slashed = false := by simpa [fw] using unslashed i member
     refine ⟨vx, vw, fx, fw,
-      pubkey_eq_of_run tail (.inl beforePq) fx fw, ?_, flag⟩
+      pubkey_eq_of_run tail within fx fw, ?_, flag⟩
     -- A slashed flag at `x` would stay set at `w`.
     cases old : vx.slashed
     · rfl
@@ -320,7 +325,11 @@ theorem stake_le_add_referenceLoss {g x w : ForkedBeaconState preset}
 
 /-- Active stake rises by at most the gain that the drift charges and the slashed headroom.
 
-A run from a genesis state reaches `x`, and a branch continues it to `w`, before PQ.
+A run from a genesis state reaches `x`, and a branch continues it to `w`.
+
+The branch does not cross the upgrade to PQ.
+
+No two keys of the run derive one legacy key at that upgrade.
 
 Both states are from Electra, or both are before it, and the preset orders its caps.
 
@@ -332,8 +341,9 @@ theorem activeStake_le_add_referenceGain_any_fork {g x w : ForkedBeaconState pre
     (genesis : Genesis (config := config) (checks := checks) g) (caps : CapOrder preset)
     -- A positive withdrawal delay makes a slashing assign an exit.
     (delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
-    -- The keys of a run stay distinct before PQ, whose upgrade rewrites them.
-    (beforePq : w.fork < .pq) (regime : .pectra ≤ x.fork ∨ w.fork < .pectra)
+    -- The keys of the run stay distinct when no two of them derive one legacy key at PQ.
+    (within : PqUncrossed x.fork w.fork) (keys : ¬ LegacyKeyCollision shared.legacyKeys)
+    (regime : .pectra ≤ x.fork ∨ w.fork < .pectra)
     (noSlashing : ∀ i ∈ getActiveValidatorIndices w.state (getCurrentEpoch w.state),
       (w.state.validators.data[i.toNat]?).map (·.slashed) = some true →
         (x.state.validators.data[i.toNat]?).map (·.slashed) = some true) :
@@ -351,9 +361,9 @@ theorem activeStake_le_add_referenceGain_any_fork {g x w : ForkedBeaconState pre
       ∑ i ∈ (getActiveValidatorIndices x.state (getCurrentEpoch x.state)).toFinset with
           ¬ (x.state.validators.data[i.toNat]?).map (·.slashed) = some true,
         balanceAt x.state i.toNat + referenceGain x w := by
-    have recent := unslashed_le_recentKeys (shared.append tail) genesis beforePq
-    have keys := unslashedKeys_le shared genesis
-      (Nat.lt_of_le_of_lt (fork_le_of_chainSteps tail.chainSteps) beforePq)
+    have recent := unslashed_le_recentKeys (shared.append tail) genesis
+      (shared.not_legacyKeyCollision_append tail keys within)
+    have keys := unslashedKeys_le shared genesis keys
     have gained : stake (effectiveWeight w.state) (recentKeys w.state) ≤
         stake (effectiveWeight x.state) (unslashedKeys x.state) + referenceGain x w := by
       unfold stake referenceGain
@@ -441,7 +451,61 @@ theorem activeStake_le_add_referenceGain {g x w : ForkedBeaconState preset}
           (getActiveValidatorIndices x.state (getCurrentEpoch x.state)).toFinset +
         referenceGain x w + slashedHeadroom x :=
   activeStake_le_add_referenceGain_any_fork shared tail genesis caps delay
-    (Nat.lt_trans early (by decide)) regime noSlashing
+    (.inl (Nat.lt_trans early (by decide)))
+    (shared.not_legacyKeyCollision_of_lt_pq
+      (Nat.lt_of_le_of_lt (fork_le_of_chainSteps tail.chainSteps) (Nat.lt_trans early (by decide))))
+    regime noSlashing
+
+/-- Honest validators with two thirds of the active stake and the margin keep two thirds later.
+
+The drift of the branch is a premise, so the branch may end at PQ.
+
+The margin and the guard take the Gloas flag. -/
+theorem quorum_of_stakeMarginWith_of_drift {g x w : ForkedBeaconState preset}
+    -- A run from a genesis state `g` reaches `x`, and a branch continues it to `w`.
+    (shared : Run config checks g x) (tail : Run config checks x w)
+    (genesis : Genesis (config := config) (checks := checks) g) (caps : CapOrder preset)
+    (gloas : Bool)
+    -- The branch does not cross the upgrade to PQ.
+    (within : PqUncrossed x.fork w.fork)
+    -- No two keys of the run derive one legacy key at that upgrade.
+    (keys : ¬ LegacyKeyCollision shared.legacyKeys) {high : ℕ}
+    -- The epoch of `w` is at most `high + 1`, and the guard with the flag holds at `x` and `high`.
+    (window : (getCurrentEpoch w.state).toNat ≤ high + 1)
+    (guard : aprioriGuardAtWith config gloas x high) {honest : Finset ValidatorIndex}
+    -- Each honest validator is active at `x`, and active and unslashed at `w`.
+    (active : ∀ i ∈ honest, i ∈ getActiveValidatorIndices w.state (getCurrentEpoch w.state))
+    (unslashed : ∀ i ∈ honest, (w.state.validators.data[i.toNat]?).map (·.slashed) = some false)
+    (activeBefore : ∀ i ∈ honest, i ∈ getActiveValidatorIndices x.state (getCurrentEpoch x.state))
+    -- Every validator active and slashed at `w` was slashed at `x`.
+    (noSlashing : ∀ i ∈ getActiveValidatorIndices w.state (getCurrentEpoch w.state),
+      (w.state.validators.data[i.toNat]?).map (·.slashed) = some true →
+        (x.state.validators.data[i.toNat]?).map (·.slashed) = some true)
+    -- The drift of the branch is at most the a priori drift with the flag.
+    (drift : stateDrift x w ≤ driftWith (config := config) gloas x high)
+    -- At `x`, three times the honest stake covers twice the active stake and the margin.
+    (margin : 2 * stake (fun i => balanceAt x.state i.toNat)
+          (getActiveValidatorIndices x.state (getCurrentEpoch x.state)).toFinset +
+        stakeMarginWith config gloas x high ≤
+      3 * stake (fun i => balanceAt x.state i.toNat) honest) :
+    -- Then at `w`, three times the honest stake is at least twice the active stake.
+    2 * stake (fun i => balanceAt w.state i.toNat)
+        (getActiveValidatorIndices w.state (getCurrentEpoch w.state)).toFinset ≤
+      3 * stake (fun i => balanceAt w.state i.toNat) honest := by
+  have lost := stake_le_add_referenceLoss shared tail genesis within keys active unslashed
+    activeBefore
+  -- The guard keeps the whole window on one side of Electra.
+  have regime :=
+    (Internal.guarded_fork_regime (shared.append tail) genesis high window guard).2
+  -- The guard asks for a withdrawal delay of at least two epochs.
+  have delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat := by
+    have := guard.2.2.2.2.2.2.2.2.2.1
+    omega
+  have gained := activeStake_le_add_referenceGain_any_fork shared tail genesis caps delay
+    within keys regime noSlashing
+  unfold stateDrift at drift
+  unfold stakeMarginWith at margin
+  omega
 
 /-- Honest validators with two thirds of the active stake and the margin keep two thirds later.
 
@@ -482,24 +546,15 @@ theorem quorum_of_stakeMarginWith {g x w : ForkedBeaconState preset}
     -- Then at `w`, three times the honest stake is at least twice the active stake.
     2 * stake (fun i => balanceAt w.state i.toNat)
         (getActiveValidatorIndices w.state (getCurrentEpoch w.state)).toFinset ≤
-      3 * stake (fun i => balanceAt w.state i.toNat) honest := by
-  have lost := stake_le_add_referenceLoss shared tail genesis beforePq active unslashed
-    activeBefore
-  -- The guard keeps the whole window on one side of Electra.
-  have regime := Internal.regime_of_supportedWith shared tail
-    ⟨genesis, parameters, caps, aligned, flag, window, guard, room, beforePq⟩
-  -- The guard asks for a withdrawal delay of at least two epochs.
-  have delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat := by
-    have := guard.2.2.2.2.2.2.2.2.2.1
-    omega
-  have gained := activeStake_le_add_referenceGain_any_fork shared tail genesis caps delay
-    beforePq regime noSlashing
+      3 * stake (fun i => balanceAt w.state i.toNat) honest :=
   -- The a priori drift of accountable safety bounds the movement, from the first state alone.
-  have drifted := stateDrift_le_driftWith shared tail genesis parameters caps aligned twoSlots
-    gloas flag room beforePq window guard
-  unfold stateDrift at drifted
-  unfold stakeMarginWith at margin
-  omega
+  quorum_of_stakeMarginWith_of_drift shared tail genesis caps gloas (.inl beforePq)
+    (shared.not_legacyKeyCollision_of_lt_pq
+      (Nat.lt_of_le_of_lt (fork_le_of_chainSteps tail.chainSteps) beforePq))
+    window guard active unslashed activeBefore noSlashing
+    (stateDrift_le_driftWith shared tail genesis parameters caps aligned twoSlots gloas flag room
+      beforePq window guard)
+    margin
 
 /-- Honest validators with two thirds of the active stake and the margin keep two thirds later.
 
