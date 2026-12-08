@@ -384,7 +384,7 @@ theorem proofMessage_pure_iff {code : ByteArray} (hfork : .hegota ≤ fork) :
 
 The frame must be the one at its index, since the pure context reads that frame.
 
-The call reads the claim of the frame: its key, then its message, then its proof.
+The data of the call is the claim of the frame: its key, then its message, then its proof.
 
 The frame is charged its whole execution limit, with no state gas, no refund and no logs.
 
