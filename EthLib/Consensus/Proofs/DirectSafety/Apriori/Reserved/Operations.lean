@@ -1929,7 +1929,7 @@ private theorem pending_source_not_withdrawn {fork : Fork} {s : BeaconState pres
     (v : Validator) (found : s.validators.data[c.sourceIndex.toNat]? = some v)
     (next : nextEpoch.toNat = (getCurrentEpoch s).toNat + 1) :
     ¬ v.withdrawableEpoch < nextEpoch := by
-  have later := ((ordered.2 electra).2 c member v found).2.2
+  have later := ((ordered.2 electra).2 c member v found).2
   rw [UInt64.lt_iff_toNat_lt]
   omega
 
@@ -2526,7 +2526,8 @@ private theorem processPendingDeposits_reserve_covers {fork : Fork}
     {s t : BeaconState preset fork}
     {x : ForkedBeaconState preset} {high position : Nat} {before : Ownership}
     {suffix : List PendingConsolidation}
-    (electra : .pectra ≤ fork) (early : fork < .pq) (matched : BalancesMatch s)
+    (electra : .pectra ≤ fork) (positive : config.WithdrawalDelayPositive)
+    (matched : BalancesMatch s)
     (ordered : PendingConsolidationsOrdered config (getCurrentEpoch s).toNat s)
     (exits : ExitsOrdered s) (finite : getCurrentEpoch s < FAR_FUTURE_EPOCH)
     (delay : ∀ (i : Nat) (v : Validator), s.validators.data[i]? = some v →
@@ -2567,7 +2568,7 @@ private theorem processPendingDeposits_reserve_covers {fork : Fork}
   have next := (Uint64.addChecked_ok_iff.mp (mapError_ok_iff.mp nextOk)).2
   obtain ⟨_, _, _, facts⟩ := passPendingDeposits_applied passOk
   have shape := pass_deposit_shape_appended electra
-    (fun pq => absurd pq (Nat.not_le_of_lt early)) facts (by simpa using next)
+    (fun _ => positive) facts (by simpa using next)
   obtain ⟨matchedPass, classifiedPass⟩ := shape.2.2.2 matched
   have registry : ∃ added : Array Validator, t.validators.data = s.validators.data ++ added := by
     simpa only [validators] using shape.1
@@ -2613,7 +2614,8 @@ private theorem reservedEvent_processPendingDeposits_cover {fork : Fork}
     {s t : BeaconState preset fork} {x : ForkedBeaconState preset}
     {high eventPosition paymentPosition : Nat} {before : Ownership}
     {rounding : Nat → Nat} {queue : List TaggedEntry}
-    (electra : .pectra ≤ fork) (early : fork < .pq) (matched : BalancesMatch s)
+    (electra : .pectra ≤ fork) (positive : config.WithdrawalDelayPositive)
+    (matched : BalancesMatch s)
     (ordered : PendingConsolidationsOrdered config (getCurrentEpoch s).toNat s)
     (exits : ExitsOrdered s) (finite : getCurrentEpoch s < FAR_FUTURE_EPOCH)
     (delay : ∀ (i : Nat) (v : Validator), s.validators.data[i]? = some v →
@@ -2636,7 +2638,7 @@ private theorem reservedEvent_processPendingDeposits_cover {fork : Fork}
   let event : BalanceEvent preset :=
     ⟨.deposits, ⟨fork, s⟩, ⟨fork, t⟩, consumedDeposits s t electra, 0⟩
   have credit := ownedCredit_deposit (e := event) rfl electra reserve.1 fresh
-  have transported := processPendingDeposits_reserve_covers electra early matched ordered exits
+  have transported := processPendingDeposits_reserve_covers electra positive matched ordered exits
     finite
     delay queueIn referenceSize ok fresh reserve
   refine ⟨?_, transported.2.1, transported.2.2⟩
@@ -3410,7 +3412,8 @@ theorem reservedReplay_processPendingDeposits_frame {fork : Fork}
     {s t : BeaconState preset fork} {x start : ForkedBeaconState preset}
     {high eventPosition paymentPosition callPosition : Nat} {startEpoch : Epoch}
     {rounding : Nat → Nat} {queue : List TaggedEntry} {before eventOwned : Ownership}
-    (electra : .pectra ≤ fork) (early : fork < .pq) (matched : BalancesMatch s)
+    (electra : .pectra ≤ fork) (positive : config.WithdrawalDelayPositive)
+    (matched : BalancesMatch s)
     (ordered : PendingConsolidationsOrdered config (getCurrentEpoch s).toNat s)
     (exits : ExitsOrdered s) (finite : getCurrentEpoch s < FAR_FUTURE_EPOCH)
     (delay : ∀ (i : Nat) (v : Validator), s.validators.data[i]? = some v →
@@ -3448,7 +3451,7 @@ theorem reservedReplay_processPendingDeposits_frame {fork : Fork}
   have tagged := tagEvent_processPendingDeposits (position := callPosition) electra ok erasure
   obtain ⟨owned, cover, future⟩ := reservedEvent_processPendingDeposits_cover
     (paymentPosition := paymentPosition)
-    electra early matched ordered exits finite delay queueIn referenceSize ok fresh reserve
+    electra positive matched ordered exits finite delay queueIn referenceSize ok fresh reserve
     assignment
   have notTransfer : BalanceSource.deposits ≠ .consolidations := by decide
   -- The event's own reserve, assignment and outgoing erasure form the frame at its output.

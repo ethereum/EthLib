@@ -159,7 +159,8 @@ It takes the same hypotheses as the whole-epoch reserved replay. -/
 theorem reservedReplay_epochNext_lowered {fork : Fork}
     {s reset deposited consolidated z : BeaconState preset fork}
     {next : Epoch}
-    (electra : .pectra ≤ fork) (indexable : s.RegistryIndexable) (beforePq : fork < .pq)
+    (electra : .pectra ≤ fork) (indexable : s.RegistryIndexable)
+    (positive : config.WithdrawalDelayPositive)
     (matched : BalancesMatch s)
     (epoch : ReplayedPrefix config checks s reset)
     (depositsOk : EpochStage.Edge config checks .pendingDeposits reset deposited)
@@ -202,6 +203,9 @@ theorem reservedReplay_epochNext_lowered {fork : Fork}
     (orderedX : PendingConsolidationsOrdered config (getCurrentEpoch x.state).toNat x.state)
     (slashedExit : ∀ (i : Nat) (v : Validator), x.state.validators.data[i]? = some v →
       v.slashed = true → v.exitEpoch ≠ FAR_FUTURE_EPOCH)
+    (assignedSpan : .pectra ≤ x.fork → ∀ (i : Nat) (v w : Validator),
+      x.state.validators.data[i]? = some v → deposited.validators.data[i]? = some w →
+        v.exitEpoch ≠ FAR_FUTURE_EPOCH → v.withdrawableEpoch ≤ w.withdrawableEpoch)
     (provenance : ∀ c ∈ queue.map (·.entry), c ∈ pendingQueue x ∨
       (x.state.validators.data[c.sourceIndex.toNat]?).all (·.exitEpoch == FAR_FUTURE_EPOCH)) :
         ∃ u suffix consumed payments allocations final,
@@ -244,12 +248,13 @@ theorem reservedReplay_epochNext_lowered {fork : Fork}
                 preset.EFFECTIVE_BALANCE_INCREMENT.toNat else 0)) := by
   obtain ⟨u, suffix, consumed, payments, allocations, final, pass, validators, balances, history,
       frame, counted, retiredZ, coverZ, futureZ⟩ :=
-    reservedReplay_epochNext (callPosition := callPosition) electra indexable beforePq matched
+    reservedReplay_epochNext (callPosition := callPosition) electra indexable positive matched
       epoch
       depositsOk consolidationsOk
       trace reserve assignment erasure prior retired startCover startFuture startLife startFinite
       startCurrent ordered exits finite delayed delayTwo nextOk twoSlots caps
-      unique apart sources initialZero slashedSpan horizon orderedX slashedExit provenance
+      unique apart sources initialZero slashedSpan horizon orderedX slashedExit assignedSpan
+      provenance
   -- The lowering frame at `z` is appended to the replay and to its suffix frame.
   have lower := reservedFrame_lowerOriginal (config := config) (checks := checks)
     frame.2.2.2.2.2.2.2.2 frame.2.2.2.2.1 frame.2.2.2.2.2.2.1

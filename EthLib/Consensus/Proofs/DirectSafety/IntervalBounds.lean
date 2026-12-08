@@ -5509,7 +5509,7 @@ private theorem consolidationPool_event_facts {g x y : ForkedBeaconState preset}
         (intervalLoss_step_sites step (.inl beforePq)
           (run_justified_separated (shared.append pre) genesis).1 addedOk).1 e added
       refine ⟨fun delay => consolidationPool_step_invariant step
-          ((shared.append pre).pendingConsolidationsOrdered genesis delay
+          ((shared.append pre).pendingConsolidationsOrdered_of_lt_pq genesis delay
             (Nat.lt_of_le_of_lt step.chainStep.fork_le beforePq)).1 addedOk e added
           source, pending source, during.trans final, ?_⟩
       rcases kind with crossing | block | epoch

@@ -5229,6 +5229,9 @@ Before Altair, and for a state before Electra whose epoch has reached the Electr
 The setting (`PinDrift.Setting`) holds from Altair and takes `pinGuardAt` as its guard, which `PinGuarded` gives.
 The drift bound `PinDrift.le_pinReserve` holds under it at every fork of the setting; the lemmas that it calls with an Electra premise are used only after a case split on the fork.
 So `justifiedPinned_of_setting` holds from Altair.
+From Gloas the pin reserve reads the deposit churn at `MAX_PER_EPOCH_ACTIVATION_CHURN_LIMIT_GLOAS`, the cap of the activation churn of EIP-8061.
+The Gloas exit churn has no cap, so the reserve reads the exit carry at the larger of the finalized state's carry and the window's exit churn, as it reads the consolidation carry.
+No theorem bounds the drift from Gloas yet: the setting takes `fork < .glamsterdam`.
 
 `Execution.confirmedWalk_end_on_honest_heads` in `Consensus/Proofs/ForkChoice/FastConfirmationSafety.lean` gives a bounded form of the confirming walk of [#2056](https://github.com/ethereum/EthLib/issues/2056) at every fork before Gloas, Phase 0 included.
 It is conditional on the premises below, and #2056 stays open.
@@ -6828,6 +6831,17 @@ On mainnet the increment is then less than four times the fall, or less than the
 The budget is a factor, 6 on mainnet, times the slack, the window penalties and the withdrawal budget, plus the window penalties and the withdrawal budget once more, for the keys that escape inside the downward band.
 It reads only `x` and the window.
 The premise on the withdrawal delay comes from the proof, which reads the invariant of pending consolidations, not from the bound.
+
+`Run.pendingConsolidationsOrdered` (`Consensus/Proofs/Transition/PendingConsolidations.lean`) shows that each unslashed pending source of a run withdraws no later than every source behind it in the queue, and that no pending source, slashed or not, can withdraw at the current epoch.
+From PQ it makes two assumptions.
+The first is that the delay for unregistered validators is at least the minimum withdrawal delay (`Config.WithdrawalDelaysOrdered`); both configurations meet it.
+The second is an assumption on the run, which excludes a consolidation backlog that the upgrade to PQ overtakes (`Run.ConsolidationBacklogsBounded`).
+At each state before PQ, the earliest consolidation epoch plus the minimum withdrawal delay is at most the fork epoch of PQ plus the delay for unregistered validators.
+The earliest consolidation epoch only rises, so this bounds its value at the upgrade.
+The upgrade lowers the withdrawable epoch of an unslashed source without a PQ registration to the fork epoch plus the delay for unregistered validators, unless it is sooner.
+A registered source ahead of it in the queue keeps its withdrawable epoch.
+Without the assumption, that epoch can be later, so the pass of the queue stops there and keeps the unregistered source after it can withdraw.
+With the mainnet delays of 256 and 16384 epochs, the assumption fails only when the earliest consolidation epoch is more than 16128 epochs, about 72 days, past the fork epoch of PQ.
 `source_safety_of_weakSubjectivityPeriod` (`DirectSafety/WeakSubjectivity.lean`) puts the envelope into the weak subjectivity margin, from Electra and before Gloas.
 `sourceDrift_le_envelope` splits the envelope into three churns `c` per epoch of its window, with `c` the balance churn at `x`, and an excess, `envelopeExcess`.
 Exits take two envelope rates per epoch, and deposits and the consolidation charge share the third.

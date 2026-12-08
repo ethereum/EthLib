@@ -2410,9 +2410,6 @@ theorem earlier_charge (h : Setting config checks g split fin pulled anc counted
     rw [Internal.find_charge inTailC (by simp [c0Index])
       (fun d inD hd => Internal.charge_unique tailC inD inTailC (by simpa [c0Index] using hd))]
     exact Internal.chargePrice_of_electra electra c0
-  have pEarly : p.fork < .glamsterdam :=
-    Nat.lt_of_le_of_lt (fork_le_of_chainSteps
-      ((Run.nil.snoc step').append post' : Run config checks p a).chainSteps) aEarly
   -- the key is active at the start of the charge step
   have activeP : isActiveAt p.state (getCurrentEpoch p.state) i = true := by
     refine isActiveAt_eq_true_iff.mpr ⟨v, foundP, ?_⟩
@@ -2445,8 +2442,6 @@ theorem earlier_charge (h : Setting config checks g split fin pulled anc counted
     (by show (getCurrentEpoch split).toNat ≤ (getCurrentEpoch p.state).toNat - 1; omega)
     (by omega)
   subst splitEq
-  have ccEarly : cc.fork < .glamsterdam :=
-    Nat.lt_of_le_of_lt (fork_le_of_chainSteps rest0.chainSteps) pEarly
   have back : cc.fork ≤ z.fork :=
     Nat.le_trans (fork_le_of_chainSteps ((rest0.snoc step').append post').chainSteps)
       (Nat.le_trans aFork (fork_le_of_chainSteps pre0.chainSteps))
@@ -2577,7 +2572,7 @@ theorem earlier_charge (h : Setting config checks g split fin pulled anc counted
     have notSlot := Internal.step_flip_not_slot step1
       (Nat.le_trans (Nat.le_trans electra cFork) (fork_le_of_chainSteps pre1.chainSteps))
       (Nat.lt_trans s'Early (by decide)) i insideS (by omega) capS'
-    obtain ⟨eT, replayedT⟩ := tail2.balanceEvents_ok aEarly highC
+    obtain ⟨eT, replayedT⟩ := tail2.balanceEvents_ok_any_fork highC
     have eqC' : tailC = (pre0.snoc (Step.slot ok)).append
         (tail2.append ((Run.nil.snoc step).append post)) := by
       rw [cut, whole, Run.append_assoc, Run.append_assoc]
@@ -2586,8 +2581,8 @@ theorem earlier_charge (h : Setting config checks g split fin pulled anc counted
       (Internal.syncCredit i)).sum ≤
         Internal.credC tailC highC i + Internal.whistC tailC highC i + (eventsC.map
           (Internal.syncCredit i)).sum := by
-      obtain ⟨eP, replayedP⟩ := (pre0.snoc (Step.slot ok)).balanceEvents_ok ccEarly highC
-      obtain ⟨eQ, replayedQ⟩ := ((Run.nil.snoc step).append post).balanceEvents_ok h.early highC
+      obtain ⟨eP, replayedP⟩ := (pre0.snoc (Step.slot ok)).balanceEvents_ok_any_fork highC
+      obtain ⟨eQ, replayedQ⟩ := ((Run.nil.snoc step).append post).balanceEvents_ok_any_fork highC
       have joinedC := balanceEvents_append (pre0.snoc (Step.slot ok))
         (tail2.append ((Run.nil.snoc step).append post)) highC replayedP
         (balanceEvents_append tail2 ((Run.nil.snoc step).append post) highC replayedT replayedQ)

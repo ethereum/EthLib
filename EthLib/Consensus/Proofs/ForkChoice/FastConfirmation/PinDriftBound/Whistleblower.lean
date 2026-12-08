@@ -427,7 +427,7 @@ theorem created_ceiling (h : Setting config checks g split fin pulled anc counte
   rw [Internal.grossScan_append, Internal.creditScan_append (fun _ => false) (fun s => decide (s ≠
     .rewards))
     v.toNat highC pre post] at flows
-  obtain ⟨e2, ok2⟩ := post.balanceEvents_ok h.early highC
+  obtain ⟨e2, ok2⟩ := post.balanceEvents_ok_any_fork highC
   have netLe := (Internal.credits_le_sources (shared.append pre) h.genesis post h.early v.toNat
     highC ok2).2.1
   -- Before Electra the block deposits before and after `z` both count.
@@ -2287,8 +2287,8 @@ private theorem created_credC_le (h : Setting config checks g split fin pulled a
     · exact absurd unset (run_slashed_exit_assigned ((shared.append fromFin).append pre)
         h.genesis h.caps (Internal.Setting.delay h) i u foundA s)
   -- the events of C's run are those before the step and those from it
-  obtain ⟨e1, replayed1⟩ := pre.balanceEvents_ok aEarly highC
-  obtain ⟨eS, replayedS⟩ := ((Run.nil.snoc step).append post).balanceEvents_ok h.early highC
+  obtain ⟨e1, replayed1⟩ := pre.balanceEvents_ok_any_fork highC
+  obtain ⟨eS, replayedS⟩ := ((Run.nil.snoc step).append post).balanceEvents_ok_any_fork highC
   have whole := balanceEvents_append pre ((Run.nil.snoc step).append post) highC replayed1
     replayedS
   rw [← pre.snoc_append_eq step post, replayedC] at whole
@@ -2383,7 +2383,7 @@ private theorem createdSlashed_key_round
     | none => simp [f] at slashedC
     | some w => exact (Array.getElem?_eq_some_iff.mp f).1
   have small := insideC.trans (BeaconState.validators_size_lt_of_lt_glamsterdam h.early counted)
-  obtain ⟨eventsF, replayedF⟩ := fromFin.balanceEvents_ok h.early (getCurrentEpoch pulled).toNat
+  obtain ⟨eventsF, replayedF⟩ := fromFin.balanceEvents_ok_any_fork (getCurrentEpoch pulled).toNat
   -- the credits of the key and their bands
   have cred := created_credC_le h tailC highC endEpochC replayedC created slashedC
   obtain ⟨grossP, grossW, grossS, hbC, hbX⟩ :=
@@ -4233,7 +4233,7 @@ private theorem cons_slack_le (h : Setting config checks g split fin pulled anc 
     UInt64.le_iff_toNat_le.mp (currentEpoch_le_of_chainSteps fromFin.chainSteps)
   have splitPulled : (getCurrentEpoch split).toNat ≤ (getCurrentEpoch pulled).toNat :=
     UInt64.le_iff_toNat_le.mp (Internal.Setting.called h)
-  obtain ⟨eventsFin, replayedFin⟩ := fromFin.balanceEvents_ok h.early highC
+  obtain ⟨eventsFin, replayedFin⟩ := fromFin.balanceEvents_ok_any_fork highC
   have sameF : eventsFin = eventsF := by
     have splitC := UInt64.le_iff_toNat_le.mp (currentEpoch_le_of_chainSteps tailC.chainSteps)
     simp only at splitC

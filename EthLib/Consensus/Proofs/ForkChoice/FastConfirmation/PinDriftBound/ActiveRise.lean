@@ -65,7 +65,7 @@ private theorem block_proposer_credit_zero {g : ForkedBeaconState preset}
     (sources : ∀ x, blockP x = true → x = .rewards ∨ x = .slashings) :
     Internal.stepCredit blockP slotP v (Step.block engine signed due ok) = 0 := by
   obtain ⟨events, replayed⟩ := (Step.block engine signed due ok :
-    Step config checks ⟨f, s⟩ ⟨f, t⟩).balanceEvents_ok early
+    Step config checks ⟨f, s⟩ ⟨f, t⟩).balanceEvents_ok_any_fork
   obtain ⟨K, -, proposer, keys⟩ := Internal.block_gross_keys genesis apart shared altair early
     replayed
   simp only [Internal.stepCredit, replayed, Except.toOption, Option.getD_some]
@@ -159,8 +159,8 @@ private theorem exited_credit_ceiling
   subst sameFork
   have epochA : (getCurrentEpoch as).toNat ≤ highC + 1 := by omega
   -- the replays of the shared segment, and of the run from the finalized state to `a`
-  obtain ⟨eF, replayedF'⟩ := fromFin.balanceEvents_ok h.early highC
-  obtain ⟨eP, replayedP⟩ := pre.balanceEvents_ok aEarly highC
+  obtain ⟨eF, replayedF'⟩ := fromFin.balanceEvents_ok_any_fork highC
+  obtain ⟨eP, replayedP⟩ := pre.balanceEvents_ok_any_fork highC
   have sameF : eF = eventsF := by
     have splitC := UInt64.le_iff_toNat_le.mp (currentEpoch_le_of_chainSteps tailC.chainSteps)
     have calledNat := UInt64.le_iff_toNat_le.mp (Internal.Setting.called h)
@@ -551,7 +551,7 @@ theorem budget_units (h : Setting config checks g split fin pulled anc counted V
   have credited := Internal.credited_classes_le h tailC highC
   have five := card_previousOnlyKeys_le h tailC
   -- The consolidation counts read the pulled epoch as their horizon.
-  obtain ⟨eventsF', replayedF'⟩ := fromFin.balanceEvents_ok h.early (getCurrentEpoch pulled).toNat
+  obtain ⟨eventsF', replayedF'⟩ := fromFin.balanceEvents_ok_any_fork (getCurrentEpoch pulled).toNat
   have replayedC' : tailC.balanceEvents (getCurrentEpoch pulled).toNat = .ok eventsC :=
     (DirectSafety.Apriori.Internal.balanceEvents_eq_of_endpoint_le tailC
       (high := (getCurrentEpoch pulled).toNat) (localHigh := highC) h.near endEpochC).trans
@@ -2319,7 +2319,7 @@ theorem registry_frozen (h : Setting config checks g split fin pulled anc counte
         eventsC eventsF events fin i := by
   -- The closing reads the cap of each state, so the cap is not read as frozen.
   classical
-  obtain ⟨pre, post, cut, aEarly, aEpoch⟩ :=
+  obtain ⟨pre, post, cut, -, aEpoch⟩ :=
     DirectSafety.Apriori.Internal.Run.contains_step_facts member h.early
   obtain ⟨af, as⟩ := a
   have sameFork : fork = af :=
@@ -2339,7 +2339,7 @@ theorem registry_frozen (h : Setting config checks g split fin pulled anc counte
   -- the replays are read at R's epoch
   obtain ⟨replayedF', replayed'⟩ :=
     Internal.replays_at_pulled tail high endEpoch replayed fromFin replayedF
-  obtain ⟨eventsPre, replayedPre⟩ := pre.balanceEvents_ok aEarly highC
+  obtain ⟨eventsPre, replayedPre⟩ := pre.balanceEvents_ok_any_fork highC
   subst cut
   -- the key as a validator index
   have sizeC : c.validators.data.size ≤ split.validators.data.size :=

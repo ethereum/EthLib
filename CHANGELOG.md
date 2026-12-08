@@ -2584,6 +2584,14 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean on the PQ branch, the order of the pending consolidations reads withdrawable epochs only, so that it holds at PQ ([#5627](https://github.com/ethereum/EthLib/issues/5627)).
+  `PendingConsolidationsOrdered` (`Consensus/Proofs/Transition/PendingConsolidations.lean`) now states that an unslashed source withdraws no later than each source behind it, and by the earliest consolidation epoch plus the minimum withdrawal delay; every source still withdraws after the bound.
+  The former order of exits and the delay after each exit do not hold after the upgrade to PQ, which lowers the exit and the withdrawable epoch of each source without a PQ registration.
+  `Run.pendingConsolidationsOrdered` takes, from PQ, the two withdrawal delays in order and `Run.ConsolidationBacklogsBounded` in place of the premise that the run ends before PQ; `Run.pendingConsolidationsOrdered_of_lt_pq` keeps the former statement.
+  `ConsolidationBacklogBounded` states that, before PQ, the earliest consolidation epoch plus the minimum withdrawal delay is at most the fork epoch of PQ plus the delay for unregistered validators; `Run.ConsolidationBacklogsBounded` asks it at each state of a run, with `.last`, `.prefix` and `.append`.
+  `Run.withdrawableEpoch_mono_epoch` shows that, from Electra and along a run that does not cross into PQ, a validator with an assigned exit withdraws no earlier; `PqMigrated.withdrawableEpoch_le` bounds the withdrawable epoch that the upgrade to PQ writes.
+  `reservedReplay_epochNext` (`Apriori/Reserved/Epoch.lean`) and `reservedReplay_epochNext_lowered` (`Apriori/Baseline.lean`) take `positive : config.WithdrawalDelayPositive` in place of the premise that the fork is before PQ, and a premise `assignedSpan` that withdrawable epochs of assigned exits do not fall from `x`; `reservedReplay_epochPrefixDeposits_facts` and `reservedReplay_processPendingDeposits_frame` (`Apriori/Reserved/Operations.lean`) take `positive` too.
+  The contract `SlotStepReplay` (`Apriori/Assembly.lean`) takes `PqUncrossed` of the ends of the branch, the two delays in order from PQ and the backlog of the shared run from PQ, in place of the premise that the step ends before PQ.
 - In Lean on the PQ branch, the theorems of the drift bound that read the fork only to keep a run on one side of the upgrade to PQ hold on any branch that does not cross it ([#5627](https://github.com/ethereum/EthLib/issues/5627)).
   Their premise that the branch ends before PQ becomes `PqUncrossed` of the two ends of the branch, or of the step for the step lemmas; a caller before PQ passes `.inl`.
   In `Consensus/Proofs/DirectSafety/IntervalBounds.lean`: `replay_event_provenance_any_fork`, `Run.consolidation_event_electra`, `Run.deposit_credit_le_funding_any_fork` and `effectiveFall_le_keyLoss_any_fork`.
@@ -2745,6 +2753,12 @@ Not yet released.
   `Consensus/Xmss.lean` and `Consensus/Vrf.lean` are removed.
   No statement or definition changes.
   Migration: import the new module, and open `Cryptography.Xmss` or `Cryptography.Vrf`, or qualify the names.
+
+- In Lean, `PinDrift.Internal.step_balance_le` (`Consensus/Proofs/ForkChoice/FastConfirmation/PinDriftBound/Keys.lean`) and `PinDrift.Internal.step_flip_epoch` (`PinDriftBound/ExitCharges.lean`) drop the premise that the step ends before Gloas, which they did not read (part of [#2056](https://github.com/ethereum/EthLib/issues/2056)).
+  The pin drift reads its replays through the any-fork forms.
+
+- In Lean, from Gloas, the fast confirmation rule's pin reserve reads the deposit churn at `MAX_PER_EPOCH_ACTIVATION_CHURN_LIMIT_GLOAS` and the exit carry at the larger of the finalized state's carry and the window's exit churn (part of [#2056](https://github.com/ethereum/EthLib/issues/2056)).
+  `pinTerms` (`Consensus/Proofs/ForkChoice/FastConfirmation/QuorumReserve.lean`) changes only from Gloas, so `pinReserve` is unchanged before it.
 
 - In Lean, the voters of a call pin the justified checkpoints of its epoch from Altair, not only from Electra, which completes the pin drift's step from Electra to Altair (part of [#2056](https://github.com/ethereum/EthLib/issues/2056)).
   `PinGuarded` (`Consensus/Proofs/ForkChoice/FastConfirmation/PinJustified.lean`) now asks the pin's guard `pinGuardAt`: the a priori guard, and before Electra twice the ceiling and previous-only stake at most three times the floor; from Electra the two guards agree (`pinGuardAt_of_electra`).

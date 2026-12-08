@@ -368,7 +368,14 @@ def pinTerms (config : Config) (state ancestor finalizedState : BeaconState pres
   -- The flag reward of an amount over one epoch, at the pin's rate, in whole increments.
   let gainOf (amount : ℕ) := amount / inc * perIncrement *
     (PARTICIPATION_FLAG_WEIGHTS.map (·.toNat)).sum / WEIGHT_DENOMINATOR.toNat
-  let depositChurn := config.MAX_PER_EPOCH_ACTIVATION_EXIT_CHURN_LIMIT.toNat
+  -- The deposit churn of an epoch is at most a fixed cap.
+  --
+  -- Before Gloas it is the cap of the churn that activations and exits share.
+  --
+  -- From Gloas the pending deposits take the exit churn up to the cap of EIP-8061.
+  let depositChurn := if .glamsterdam ≤ fork then
+      config.MAX_PER_EPOCH_ACTIVATION_CHURN_LIMIT_GLOAS.toNat
+    else config.MAX_PER_EPOCH_ACTIVATION_EXIT_CHURN_LIMIT.toNat
   -- The exit and consolidation churns are bounded at three halves of the call's total.
   --
   -- A counting state on another branch can spend churn at a total up to that much.
@@ -410,12 +417,21 @@ def pinTerms (config : Config) (state ancestor finalizedState : BeaconState pres
   -- So it is charged at the larger of the finalized block's carry and the churn here.
   let consolidationCarry := max (if electra : .pectra ≤ fork then
       (finalizedState.consolidationBalanceToConsume electra).toNat else 0) consolidationChurn
-  -- From Electra, the exit carry is charged at the larger of the cap and `depositChurn`.
+  -- From Electra to Gloas, the exit carry is charged at the larger of the cap and `depositChurn`.
   --
   -- Before Gloas, the carry is at most one epoch's exit churn, at most `depositChurn`.
   --
+  -- From Gloas the exit churn has no cap.
+  --
+  -- So the carry is the larger of the finalized block's carry and `exitChurn`.
+  --
+  -- The consolidation carry is read the same way.
+  --
   -- Before Electra, there is no exit carry.
-  let exitCarry := if .pectra ≤ fork then max capMax depositChurn else 0
+  let exitCarry := if .glamsterdam ≤ fork then
+      max (if electra : .pectra ≤ fork then
+        (finalizedState.exitBalanceToConsume electra).toNat else 0) exitChurn
+    else if .pectra ≤ fork then max capMax depositChurn else 0
   -- A deposit postponed at the head of the queue lets the deposits behind it spend the carry.
   --
   -- So the deposits applied from the finalized block's state are at most its carry and the churn.
@@ -1005,7 +1021,7 @@ def pinTerms (config : Config) (state ancestor finalizedState : BeaconState pres
 
 It bounds drift in the quorum inequality at the target's epoch or the next.
 
-The proof covers only `pectra ≤ fork < glamsterdam` under the pin's drift assumptions.
+The proof covers only `altair ≤ fork < glamsterdam` under the pin's drift assumptions.
 
 The reserve's other fork branches are not proved to bound the drift. -/
 def pinReserve (config : Config) (state ancestor finalizedState : BeaconState preset fork) : ℕ :=
