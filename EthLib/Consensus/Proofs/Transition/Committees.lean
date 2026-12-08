@@ -313,8 +313,8 @@ theorem getSeed_eq_of_mix {post : Base.Fork} {other : BeaconState preset post} {
 The write is at the position of that epoch or of the next one.
 
 There must be more than `MIN_SEED_LOOKAHEAD + 2` epochs of mixes. -/
-private theorem getSeed_eq_of_mixesKeptBut {post : Base.Fork} {other : BeaconState preset post}
-    {epoch written : Epoch}
+theorem getSeed_eq_of_mixesKeptBut {state : BeaconState preset fork} {post : Base.Fork}
+    {other : BeaconState preset post} {epoch written : Epoch}
     (apart : preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
     (mixes : MixesKeptBut written state other) (low : epoch ≤ written)
     (high : written.toNat ≤ epoch.toNat + 1) (domainType : DomainType) :

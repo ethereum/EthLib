@@ -577,4 +577,37 @@ theorem zeroPreimage_or_rootLinks_le_of_chainSteps {β : Type*} [Preorder β] {b
     · exact opening link.1 stateRoot link.2 opened hashed rooted
     · exact absurd found zero
 
+
+/-! ## The slot of the latest block header along a run -/
+
+/-- A signed block that applies is after the latest block header, and becomes it.
+
+Its slot is above the slot of the header before it, and is the slot of the header after it. -/
+theorem applySignedBlock_latestBlockHeader_slot {fork : Fork} {engine : ExecutionEngine preset fork}
+    {state after : BeaconState preset fork} {signed : SignedBeaconBlock preset fork}
+    {validateResult : Bool}
+    (computed : applySignedBlock config checks engine state signed validateResult = .ok after) :
+    state.latestBlockHeader.slot < signed.message.slot ∧
+      after.latestBlockHeader.slot = signed.message.slot := by
+  obtain ⟨run, rfl⟩ := applySignedBlock_steps computed
+  have blockOk := run.processedOk
+  obtain ⟨_, -, stored⟩ := latestBlockHeader_processBlock blockOk
+  obtain ⟨-, newer, -⟩ := processBlock_parentRoot blockOk
+  refine ⟨newer, ?_⟩
+  simp only [ApplySignedBlockRun.result, stored]
+
+/-- A step of a chain never lowers the slot of the latest block header. -/
+theorem ChainStep.latestBlockHeader_slot_le {forked after : ForkedBeaconState preset}
+    (step : ChainStep config checks forked after) :
+    forked.state.latestBlockHeader.slot.toNat ≤ after.state.latestBlockHeader.slot.toNat := by
+  cases step with
+  | slot computed =>
+    obtain ⟨-, -, -, root, -, header⟩ := advanceSlotAcross_cases computed
+    rw [header]
+    split <;> exact Nat.le_refl _
+  | block engine signed _ computed =>
+    obtain ⟨newer, same⟩ := applySignedBlock_latestBlockHeader_slot computed
+    rw [same]
+    exact Nat.le_of_lt (UInt64.lt_iff_toNat_lt.mp newer)
+
 end EthLib.Consensus

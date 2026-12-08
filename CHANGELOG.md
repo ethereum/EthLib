@@ -9,6 +9,11 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, the slots of the blocks along a run strictly increase (`block_slot_lt_of_run`, `Consensus/Proofs/Transition/ChainRoots.lean`, [#5627](https://github.com/ethereum/EthLib/issues/5627)).
+  Two signed blocks that apply, with a run from the state after the first to the state before the second, have slots in strict order.
+  `applySignedBlock_latestBlockHeader_slot` and `ChainStep.latestBlockHeader_slot_le` (`RootLinks.lean`) and `Run.latestBlockHeader_slot_le` show that a block is after the latest block header and becomes it, and that no step lowers its slot.
+  `getSeed_eq_of_mixesKeptBut` (`Committees.lean`) is now public, so the seed lemma of the honest block can read it.
+
 - In Lean on the PQ branch, the proof of an honest PQ block passes its check on a state with the same block statements, and a leaf of an honest validator signs one vote along an honest run ([#5627](https://github.com/ethereum/EthLib/issues/5627)).
   `HonestXmssBlock.processStark_ok` (`Consensus/Proofs/LivenessBlock.lean`) shows that `processStark` accepts the block on any state that reads its statements as the state before it; the transition reads them after the slashings and the attestations of the block.
   It takes a key pair (`XMSSChecks.KeyPairOn`) for each honest member of each committee of the slot of each attestation, room in the signers, and the laws of the prover of the signing for proofs and merges.
