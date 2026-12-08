@@ -2345,6 +2345,11 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, two budgets of the fast confirmation rule's pin drift hold at every fork of its setting, no longer only from Electra (part of [#2056](https://github.com/ethereum/EthLib/issues/2056)).
+  `PinDrift.Internal.cV_le` (`Consensus/Proofs/ForkChoice/FastConfirmation/PinDriftBound/BalanceBounds.lean`), the fall of the keys of `V` and the stake of those that left C's active set, reads a leaving key charged on C's run at its charge's price; before Electra that price is `MAX_EFFECTIVE_BALANCE`, which bounds the key's effective balance at R.
+  `PinDrift.Internal.budget_branchR` (`PinDriftBound/HeaderSupplies.lean`), R's credits to the voters, reads the reserve's deposit recipients per epoch at every fork in place of `MAX_PENDING_DEPOSITS_PER_EPOCH`.
+  Both drop `.pectra ≤ fork`; `le_pinReserve` still takes Electra as a premise.
+
 - In Lean, the balance floors of the fast confirmation rule's pin drift that bound a key's balance by its debits and one slashing penalty read the slashing quotient of the setting's fork, so they hold at every fork of its setting, no longer only from Electra (part of [#2056](https://github.com/ethereum/EthLib/issues/2056)).
   Before Electra the a priori guard reads the least quotient of the forks before Electra, which is at most the fork's, and the run stays at one fork, so it records no crossing event; the slashing charge of a key at R is the fork's largest effective balance over its quotient, which bounds the key's cap over that quotient, since before Electra every cap is `MAX_EFFECTIVE_BALANCE`.
   `le_pinReserve` still takes Electra as a premise, and so does the floor of a key charged an exit, `existing_low_explicit`.

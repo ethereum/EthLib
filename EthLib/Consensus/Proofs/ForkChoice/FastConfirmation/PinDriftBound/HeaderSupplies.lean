@@ -1278,7 +1278,6 @@ private theorem cut_whistle (h : Setting config checks g split fin pulled anc co
 open DirectSafety.Apriori DirectSafety.Apriori.Internal in
 /-- R1 from the count of its rounding bands. -/
 private theorem budget_branchR_of (h : Setting config checks g split fin pulled anc counted V)
-    (electra : .pectra ≤ fork)
     (tailC : Run config checks ⟨fork, split⟩ ⟨fork, counted⟩) (highC : ℕ)
     {b : BeaconState preset fork} (pre : Run config checks ⟨fork, b⟩ ⟨fork, split⟩)
     {events eventsF eventsC eventsP : List (BalanceEvent preset)}
@@ -1305,7 +1304,7 @@ private theorem budget_branchR_of (h : Setting config checks g split fin pulled 
       3 * ((preset.EFFECTIVE_BALANCE_INCREMENT.toNat + preset.downwardBand - 1) *
         ((pinTerms config pulled anc fin).depth * preset.SLOTS_PER_EPOCH.toNat +
           (pinTerms config pulled anc fin).depth *
-            preset.MAX_PENDING_DEPOSITS_PER_EPOCH.toNat +
+            (pinTerms config pulled anc fin).depositRecipients +
           preset.SYNC_COMMITTEE_SIZE.toNat *
             (((getCurrentEpoch pulled).toNat + 1) /
                 max 1 preset.EPOCHS_PER_SYNC_COMMITTEE_PERIOD.toNat -
@@ -1359,7 +1358,6 @@ private theorem budget_branchR_of (h : Setting config checks g split fin pulled 
   classical
   unfold newlySlashedWhistleReward
   obtain ⟨Wh, W, hW, gainW, floorW⟩ := Internal.branchR_split config pulled anc fin
-  rw [Internal.depositRecipients_of_electra config pulled anc fin electra] at hW
   obtain ⟨d45, d46, d56, -, -, -⟩ := Internal.classes_disjoint h
   obtain ⟨dSC, -⟩ := newlySlashed_disjoint h
   have slashes := Internal.weighted_le (A := stayingKeys pulled counted V) (B := previousOnlyKeys
@@ -1437,7 +1435,6 @@ private theorem budget_branchR_of (h : Setting config checks g split fin pulled 
 
 /-- R's credits to voters since the split count at weight three. -/
 theorem budget_branchR (h : Setting config checks g split fin pulled anc counted V)
-    (electra : .pectra ≤ fork)
     (tail : Run config checks ⟨fork, split⟩ ⟨fork, pulled⟩) (high : ℕ)
     (endEpoch : (getCurrentEpoch pulled).toNat ≤ high + 1)
     {events : List (BalanceEvent preset)} (replayed : tail.balanceEvents high = .ok events)
@@ -1518,7 +1515,7 @@ theorem budget_branchR (h : Setting config checks g split fin pulled anc counted
       (pinTerms config pulled anc fin).depth * preset.SLOTS_PER_EPOCH.toNat :=
     Nat.le_mul_of_pos_left _ (by omega)
   rw [← depthEq] at seats
-  have of := budget_branchR_of h electra tailC highC pre (seats.trans (Nat.mul_le_mul_left 3
+  have of := budget_branchR_of h tailC highC pre (seats.trans (Nat.mul_le_mul_left 3
     (Nat.mul_le_mul_left _ ?bandsLe)))
   case bandsLe => omega
   -- One `cut_whistle` reads the credits of `pre` to previous-only and charged newly slashed keys.
