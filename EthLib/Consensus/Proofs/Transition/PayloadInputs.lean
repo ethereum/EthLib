@@ -280,14 +280,9 @@ Only its last step records a latest block hash. -/
 theorem payloadInputs_parentSteps {requests : ExecutionRequests preset fork}
     {settled deposited withdrawn consolidated builderDeposited exited requested :
       BeaconState preset fork}
-    {validatorRecords : Since .pq fork ValidatorPreregistrations}
-    {builderRecords : Since .pq fork BuilderPreregistrations}
     (settledOk : settleParentPayment state gloas = .ok settled)
     (depositsOk : requests.deposits.data.toList.foldlM
-      (processDepositRequest · (Nat.le_trans (by decide) gloas) ·)
-      { settled with
-        validatorPreregistrations := validatorRecords
-        builderPreregistrations := builderRecords } = .ok deposited)
+      (processDepositRequest · (Nat.le_trans (by decide) gloas) ·) settled = .ok deposited)
     (withdrawalsOk : requests.withdrawals.data.toList.foldlM
       (processWithdrawalRequest config · (Nat.le_trans (by decide) gloas) ·) deposited =
       .ok withdrawn)
@@ -300,18 +295,18 @@ theorem payloadInputs_parentSteps {requests : ExecutionRequests preset fork}
       (processBuilderExitRequest config · gloas ·) builderDeposited = .ok exited)
     {validatorRegistrations : During .hegota .pq fork ValidatorPQRegistrations}
     {builderRegistrations : During .hegota .pq fork BuilderPQRegistrations}
+    {validatorRecords : Since .pq fork ValidatorPreregistrations}
+    {builderRecords : Since .pq fork BuilderPreregistrations}
     (requestedOk : processParentVoluntaryExits config { exited with
       validatorPqRegistrations := validatorRegistrations
-      builderPqRegistrations := builderRegistrations } requests = .ok requested)
+      builderPqRegistrations := builderRegistrations
+      validatorPreregistrations := validatorRecords
+      builderPreregistrations := builderRecords } requests = .ok requested)
     {bits : Vector Bool preset.SLOTS_PER_HISTORICAL_ROOT.toNat} {hash : Hash32} :
     PayloadInputs state { { requested with
       executionPayloadAvailability := fun _ => ⟨bits⟩
       latestBlockHash := fun _ => hash } with latestBlockHash := state.latestBlockHash } := by
   have kept := (payloadInputs_settleParentPayment settledOk).trans <|
-    (show PayloadInputs settled { settled with
-      validatorPreregistrations := validatorRecords
-      builderPreregistrations := builderRecords } from
-      ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩).trans <|
     (PayloadInputs.foldlM (fun _ _ _ ok => payloadInputs_processDepositRequest ok)
       depositsOk).trans <|
     (PayloadInputs.foldlM (fun _ _ _ ok => payloadInputs_processWithdrawalRequest ok)
@@ -324,7 +319,9 @@ theorem payloadInputs_parentSteps {requests : ExecutionRequests preset fork}
       exitsOk).trans <|
     (show PayloadInputs exited { exited with
       validatorPqRegistrations := validatorRegistrations
-      builderPqRegistrations := builderRegistrations } from
+      builderPqRegistrations := builderRegistrations
+      validatorPreregistrations := validatorRecords
+      builderPreregistrations := builderRecords } from
       ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩).trans <|
     processParentVoluntaryExits_rel PayloadInputs PayloadInputs.refl PayloadInputs.trans
       payloadInputs_processVoluntaryExitRequest requestedOk
@@ -339,8 +336,8 @@ theorem payloadInputs_applyParentExecutionPayload {requests : ExecutionRequests 
     (computed : applyParentExecutionPayload config checks state gloas requests = .ok after) :
     PayloadInputs state { after with latestBlockHash := state.latestBlockHash } := by
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _,
-    settledOk, -, depositsOk, withdrawalsOk, consolidationsOk, buildersOk,
-    exitsOk, -, requestedOk, -, rfl⟩ := applyParentExecutionPayload_ok computed
+    settledOk, depositsOk, withdrawalsOk, consolidationsOk, buildersOk,
+    exitsOk, -, -, requestedOk, -, rfl⟩ := applyParentExecutionPayload_ok computed
   exact payloadInputs_parentSteps settledOk depositsOk withdrawalsOk consolidationsOk buildersOk
     exitsOk requestedOk
 
@@ -359,8 +356,8 @@ theorem payloadInputs_processParentExecutionPayload {body : BeaconBlockBody pres
     PayloadInputs state { after with latestBlockHash := state.latestBlockHash } := by
   rcases processParentExecutionPayload_ok computed with ⟨-, -, rfl⟩ |
     ⟨-, _, _, _, _, _, _, _, _, _, _, _, bits,
-      settledOk, -, depositsOk, withdrawalsOk, consolidationsOk, buildersOk,
-      exitsOk, -, requestedOk, -, rfl⟩
+      settledOk, depositsOk, withdrawalsOk, consolidationsOk, buildersOk,
+      exitsOk, -, -, requestedOk, -, rfl⟩
   · exact PayloadInputs.refl _
   · exact payloadInputs_parentSteps settledOk depositsOk withdrawalsOk consolidationsOk buildersOk
       exitsOk requestedOk

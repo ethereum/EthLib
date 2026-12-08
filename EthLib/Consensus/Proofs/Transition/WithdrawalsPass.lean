@@ -1046,12 +1046,12 @@ private theorem processParentExecutionPayload_fields {gloas : .glamsterdam ≤ f
       ∀ entry ∈ (after.builderPendingWithdrawals gloas).data.toList,
         entry ∈ (state.builderPendingWithdrawals gloas).data.toList ∨ 0 < entry.amount := by
   rcases processParentExecutionPayload_ok computed with ⟨-, -, rfl⟩ |
-    ⟨-, settled, _, _, _, _, _, _, _, _, _, requested, _, settledOk, -, one, two, three, four,
-      five, -, six, -, rfl⟩
+    ⟨-, settled, _, _, _, _, _, _, _, _, _, requested, _, settledOk, one, two, three, four,
+      five, -, -, six, -, rfl⟩
   · exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, fun _ member => .inl member⟩
   -- Each list of requests is empty, so each fold returns its start.
   --
-  -- The preregistrations and the PQ registrations change only their own records.
+  -- The PQ registrations and the preregistrations change only their own records.
   simp only [ExecutionRequests.isEmpty, ExecutionRequests.pqOnlyCount, Bool.and_eq_true,
     Array.isEmpty_iff, beq_iff_eq] at empty
   obtain ⟨⟨⟨⟨⟨⟨deposits, withdrawals⟩, consolidations⟩, builderDeposits⟩, exits⟩, -⟩, others⟩ :=

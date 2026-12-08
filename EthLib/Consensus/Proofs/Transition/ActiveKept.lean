@@ -584,8 +584,8 @@ private theorem blockKeeps_processParentExecutionPayload {gloas : .glamsterdam �
     (computed : processParentExecutionPayload config checks state gloas body = .ok after) :
     BlockKeeps state after := by
   rcases processParentExecutionPayload_ok computed with ⟨-, -, rfl⟩ |
-    ⟨-, settled, _, _, _, _, _, _, _, _, _, _, _, settledOk, -, depositsOk, withdrawalsOk,
-      consolidationsOk, buildersOk, exitsOk, -, requestedOk, -, rfl⟩
+    ⟨-, settled, _, _, _, _, _, _, _, _, _, _, _, settledOk, depositsOk, withdrawalsOk,
+      consolidationsOk, buildersOk, exitsOk, -, -, requestedOk, -, rfl⟩
   · exact BlockKeeps.refl _
   · have settledStep : BlockKeeps state settled := by
       rw [settleParentPayment_eq settledOk]

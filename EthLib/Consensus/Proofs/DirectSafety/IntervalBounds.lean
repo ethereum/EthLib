@@ -1951,16 +1951,9 @@ private theorem intervalLoss_sites_parent {fork : Fork} {start : BeaconState pre
   -- The payment of the builder, the deposit requests and the withdrawal requests record nothing.
   have carriedSites := intervalLoss_block_carry (fun a b step => by
       simp only [bind_ok_iff] at step
-      obtain ⟨settled, settledOk, preregistered, preregisteredOk, deposited, depositsOk,
-        withdrawalsOk⟩ := step
+      obtain ⟨settled, settledOk, deposited, depositsOk, withdrawalsOk⟩ := step
       have one := keep (frame_settleParentPayment settledOk)
         (by rw [settleParentPayment_eq settledOk])
-      -- The preregistrations write only their own lists.
-      have pre := keep (a := settled) (b := preregistered)
-        (by
-          obtain ⟨_, _, rfl⟩ := processParentPreregistrations_eq preregisteredOk
-          exact BlockFrame.of_validators ⟨rfl, rfl⟩)
-        (by obtain ⟨_, _, rfl⟩ := processParentPreregistrations_eq preregisteredOk; rfl)
       have two := intervalLoss_sites_fold _ (fun _ _ _ ok =>
         keep (frame_processDepositRequest ok) (processDepositRequest_ok ok).2.1) _ depositsOk
       have three := intervalLoss_sites_fold _ (fun _ _ _ ok => ⟨.of_frame
@@ -1968,9 +1961,8 @@ private theorem intervalLoss_sites_parent {fork : Fork} {start : BeaconState pre
           (frame_processWithdrawalRequest ok).toFrame,
           effectiveKept_withdrawalRequest ok,
           fun _ => processWithdrawalRequest_validatorCap_mono ok⟩) _ withdrawalsOk
-      have tail := pre.1.trans (two.1.trans three.1)
-      have tailKeep := pre.2.trans (two.2.trans three.2 two.1.lifecycle.size_le)
-        pre.1.lifecycle.size_le
+      have tail := two.1.trans three.1
+      have tailKeep := two.2.trans three.2 two.1.lifecycle.size_le
       exact ⟨one.1.trans tail, one.2.trans tailKeep one.1.lifecycle.size_le⟩)
     prior carriedOk
   -- Each consolidation request records its own event.
@@ -1991,8 +1983,8 @@ private theorem intervalLoss_sites_parent {fork : Fork} {start : BeaconState pre
   -- The requests of builders and the record of the payload keep the registry.
   refine intervalLoss_block_carry (fun a b step => ?_) recordedSites last
   simp only [bind_ok_iff, pure, Except.pure, Except.ok.injEq] at step
-  obtain ⟨builderDeposited, buildersOk, exited, exitsOk, registered, registeredOk, requested,
-    requestedOk, bits, -, recordedState⟩ := step
+  obtain ⟨builderDeposited, buildersOk, exited, exitsOk, registered, registeredOk, preregistered,
+    preregisteredOk, requested, requestedOk, bits, -, recordedState⟩ := step
   have one := intervalLoss_sites_fold _ (fun _ _ _ ok => keep
     (frame_processBuilderDepositRequest ok)
     (by obtain ⟨_, _, rfl⟩ := processBuilderDepositRequest_builders ok; rfl)) _ buildersOk
@@ -2006,6 +1998,12 @@ private theorem intervalLoss_sites_parent {fork : Fork} {start : BeaconState pre
       exact BlockFrame.of_validators ⟨rfl, rfl⟩ (pqRegistrations := fun _ =>
         processParentPqRegistrations_distinct registeredOk))
     (by obtain ⟨_, _, rfl⟩ := processParentPqRegistrations_eq registeredOk; rfl)
+  -- The preregistrations write only their own lists.
+  have pre := keep (a := registered) (b := preregistered)
+    (by
+      obtain ⟨_, _, rfl⟩ := processParentPreregistrations_eq preregisteredOk
+      exact BlockFrame.of_validators ⟨rfl, rfl⟩)
+    (by obtain ⟨_, _, rfl⟩ := processParentPreregistrations_eq preregisteredOk; rfl)
   -- Each voluntary exit request starts an exit, as a withdrawal request does.
   have exits := processParentVoluntaryExits_rel (fun a b : BeaconState preset fork =>
       intervalLoss_SiteStep ⟨fork, a⟩ ⟨fork, b⟩ ∧ intervalLoss_KeepStep a b)
@@ -2017,9 +2015,9 @@ private theorem intervalLoss_sites_parent {fork : Fork} {start : BeaconState pre
   have three := keep (a := requested) (b := b)
     (by subst recordedState; exact BlockFrame.of_validators ⟨rfl, rfl⟩)
     (by subst recordedState; rfl)
-  have last := pq.1.trans (exits.1.trans three.1)
-  have lastKeep := pq.2.trans (exits.2.trans three.2 exits.1.lifecycle.size_le)
-    pq.1.lifecycle.size_le
+  have last := pq.1.trans (pre.1.trans (exits.1.trans three.1))
+  have lastKeep := pq.2.trans (pre.2.trans (exits.2.trans three.2 exits.1.lifecycle.size_le)
+    pre.1.lifecycle.size_le) pq.1.lifecycle.size_le
   have middle := two.1.trans last
   have middleKeep := two.2.trans lastKeep two.1.lifecycle.size_le
   exact ⟨one.1.trans middle, one.2.trans middleKeep one.1.lifecycle.size_le⟩

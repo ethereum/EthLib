@@ -593,19 +593,12 @@ private theorem funding_parent_replay {fork : Fork} {s : BeaconState preset fork
     apply funding_block_carry _ initial carriedOk
     intro a b matched step
     simp only [bind_ok_iff] at step
-    obtain ⟨settled, settledOk, preregistered, preregisteredOk, deposited, depositsOk,
-      withdrawalsOk⟩ := step
+    obtain ⟨settled, settledOk, deposited, depositsOk, withdrawalsOk⟩ := step
     -- The payment of the builder writes only the queues of builders.
     have settledBound : BalancesMatch settled ∧ fundingPotential settled
         (fundingSources settled ++ extra) ≤ fundingPotential a (fundingSources a ++ extra) := by
       rw [settleParentPayment_eq settledOk]
       exact ⟨matched, (fundingPotential_same rfl rfl rfl rfl).le⟩
-    -- From PQ the preregistrations write only their records.
-    have preregisteredBound : BalancesMatch preregistered ∧ fundingPotential preregistered
-        (fundingSources preregistered ++ extra) ≤
-          fundingPotential a (fundingSources a ++ extra) := by
-      obtain ⟨_, _, rfl⟩ := processParentPreregistrations_eq preregisteredOk
-      exact ⟨settledBound.1, (fundingPotential_same rfl rfl rfl rfl).le.trans settledBound.2⟩
     -- The deposit requests only queue.
     have depositsBound := funding_block_fold (extra := extra) (fun a _ b h ok =>
         ⟨(frame_processDepositRequest ok).balancesMatch h,
@@ -615,7 +608,7 @@ private theorem funding_parent_replay {fork : Fork} {s : BeaconState preset fork
             (frame_processDepositRequest ok).slot
             (effectiveKept_data (congrArg (·.data) (processDepositRequest_ok ok).2.1))
             (fun _ => SamePendingQueue.depositRequest ok) (processDepositRequest_ok ok).2.2.1⟩)
-      preregisteredBound.1 depositsOk
+      settledBound.1 depositsOk
     -- The withdrawal requests keep the balances.
     have withdrawalsBound := funding_block_fold (extra := extra) (fun a _ b h ok =>
         ⟨(frame_processWithdrawalRequest ok).balancesMatch h,
@@ -627,7 +620,7 @@ private theorem funding_parent_replay {fork : Fork} {s : BeaconState preset fork
             (coverage_withdrawal_request ok)⟩)
       depositsBound.1 withdrawalsOk
     exact ⟨withdrawalsBound.1,
-      withdrawalsBound.2.trans (depositsBound.2.trans preregisteredBound.2)⟩
+      withdrawalsBound.2.trans (depositsBound.2.trans settledBound.2)⟩
   -- Each consolidation request is charged with the excess of its source, and raises nothing.
   have recordedBound : FundingReplay extra s recorded :=
     foldlM_ok_invariant (b := carried) (b' := recorded) (fun p => FundingReplay extra s p)
@@ -641,8 +634,8 @@ private theorem funding_parent_replay {fork : Fork} {s : BeaconState preset fork
   apply funding_block_carry _ recordedBound last
   intro a b matched step
   simp only [bind_ok_iff, pure, Except.pure, Except.ok.injEq] at step
-  obtain ⟨builderDeposited, buildersOk, exited, exitsOk, registered, registeredOk, requested,
-    requestedOk, bits, -, rfl⟩ := step
+  obtain ⟨builderDeposited, buildersOk, exited, exitsOk, registered, registeredOk, preregistered,
+    preregisteredOk, requested, requestedOk, bits, -, rfl⟩ := step
   -- The requests of builders write only the registry of builders.
   have buildersBound := funding_block_fold (extra := extra) (fun a _ b h ok => by
       obtain ⟨_, _, rfl⟩ := processBuilderDepositRequest_builders ok
@@ -656,6 +649,12 @@ private theorem funding_parent_replay {fork : Fork} {s : BeaconState preset fork
         fundingPotential exited (fundingSources exited ++ extra) := by
     obtain ⟨_, _, rfl⟩ := processParentPqRegistrations_eq registeredOk
     exact ⟨exitsBound.1, (fundingPotential_same rfl rfl rfl rfl).le⟩
+  -- From PQ the preregistrations write only their records.
+  have preregisteredBound : BalancesMatch preregistered ∧ fundingPotential preregistered
+      (fundingSources preregistered ++ extra) ≤
+        fundingPotential registered (fundingSources registered ++ extra) := by
+    obtain ⟨_, _, rfl⟩ := processParentPreregistrations_eq preregisteredOk
+    exact ⟨registeredBound.1, (fundingPotential_same rfl rfl rfl rfl).le⟩
   -- From PQ each voluntary exit request starts an exit at most, and keeps the balances.
   have requestedBound := processParentVoluntaryExits_rel
     (fun a b => BalancesMatch a → BalancesMatch b ∧
@@ -674,10 +673,11 @@ private theorem funding_parent_replay {fork : Fork} {s : BeaconState preset fork
           (sameSizes_processVoluntaryExitRequest ok).1
           (frame_processVoluntaryExitRequest ok).slot (effectiveKept_voluntaryExitRequest ok)
           (fun _ => SamePendingQueue.voluntaryExitRequest ok) balances⟩)
-    requestedOk registeredBound.1
+    requestedOk preregisteredBound.1
   -- The record of the payload writes only its bit and the latest block hash.
   exact ⟨requestedBound.1, (fundingPotential_same rfl rfl rfl rfl).le.trans
-    (requestedBound.2.trans (registeredBound.2.trans (exitsBound.2.trans buildersBound.2)))⟩
+    (requestedBound.2.trans (preregisteredBound.2.trans
+      (registeredBound.2.trans (exitsBound.2.trans buildersBound.2))))⟩
 
 /-- From Gloas, the funding replay of a block, stage by stage. -/
 private theorem funding_block_replay_gloas {fork : Fork} {s : BeaconState preset fork}

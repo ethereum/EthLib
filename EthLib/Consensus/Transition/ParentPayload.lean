@@ -23,7 +23,7 @@ A full parent applies its payload, in this order:
 
 * the payment of its builder is settled;
 * the requests of its payload run, at the slot of the new block;
-* from PQ the preregistrations run first and the voluntary exits last;
+* from PQ the preregistrations run after the requests of builders, and the voluntary exits last;
 * its slot is marked as having a payload, and its hash becomes the latest block hash.
 
 The block carries the requests of the parent payload, which must match the root in the parent bid.
@@ -36,11 +36,9 @@ The first block of Heze may build on a full parent of Gloas, whose bid commits t
 
 Likewise the first block of PQ may build on a full parent of Heze.
 
-[EIP-8205] adds the preregistrations from PQ.
+[EIP-8205] adds the preregistrations from PQ, which run after the deposit requests.
 
-EthLib runs them before the deposits.
-
-So a deposit meets a preregistration of its key from the same payload.
+So a deposit never meets a preregistration of its key from its own payload.
 
 [EIP-7732]: https://eips.ethereum.org/EIPS/eip-7732#beacon-chain-changes
 [EIP-8282]: https://eips.ethereum.org/EIPS/eip-8282#consensus-layer-processing
@@ -209,9 +207,7 @@ def processParentRequests (config : Config) (checks : SignatureChecks)
     (requests : ExecutionRequests preset fork) :
     Except TransitionError (BeaconState preset fork) := do
   have electra : .pectra ≤ fork := Nat.le_trans (by decide) gloas
-  -- From PQ the preregistrations run first, so that a deposit of the same payload meets them.
-  let state ← processParentPreregistrations state requests
-  -- The deposit requests run next, then the withdrawal and consolidation requests.
+  -- The deposit requests run first, then the withdrawal and consolidation requests.
   --
   -- They run at the slot of the new block, not that of the parent.
   let state ← requests.deposits.data.foldlM (processDepositRequest · electra ·) state
@@ -225,6 +221,8 @@ def processParentRequests (config : Config) (checks : SignatureChecks)
     (requests.builderExits gloas).data.foldlM (processBuilderExitRequest config · gloas ·) state
   -- At Heze the PQ registrations follow.
   let state ← processParentPqRegistrations state requests
+  -- From PQ the preregistrations follow, after the deposits, as EIP-8205 specifies.
+  let state ← processParentPreregistrations state requests
   -- From PQ the voluntary exit requests run last.
   processParentVoluntaryExits config state requests
 

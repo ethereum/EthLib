@@ -346,13 +346,11 @@ private theorem Kept.processParentExecutionPayload {gloas : .glamsterdam ≤ for
     (sub : ∀ data, BlockDeposit body data → inputs data) :
     Kept config checks inputs state after := by
   rcases processParentExecutionPayload_ok computed with ⟨-, -, rfl⟩ |
-    ⟨-, settled, validatorRecords, builderRecords, _, _, _, _, exited, validatorRegistrations,
-      builderRegistrations, _, _, settledOk, -, depositsOk, withdrawalsOk, consolidationsOk,
-      buildersOk, exitsOk, -, requestedOk, -, final⟩
+    ⟨-, settled, _, _, _, _, exited, validatorRegistrations, builderRegistrations,
+      validatorRecords, builderRecords, _, _, settledOk, depositsOk, withdrawalsOk,
+      consolidationsOk, buildersOk, exitsOk, -, -, requestedOk, -, final⟩
   · exact .refl _
-  have zero : Kept config checks inputs state { settled with
-      validatorPreregistrations := validatorRecords
-      builderPreregistrations := builderRecords } := by
+  have zero : Kept config checks inputs state settled := by
     rw [settleParentPayment_eq settledOk]
     exact .of_validators
   have one := Kept.foldlM (inputs := inputs) (config := config) (checks := checks)
@@ -370,12 +368,14 @@ private theorem Kept.processParentExecutionPayload {gloas : .glamsterdam ≤ for
     (fun _ _ _ _ ok => by
       obtain ⟨_, _, rfl⟩ := processBuilderExitRequest_builders ok
       exact .of_validators) exitsOk
-  -- From PQ the voluntary exits of validators follow the PQ registrations.
+  -- From PQ the voluntary exits of validators follow the PQ registrations and preregistrations.
   have six : Kept config checks inputs exited after := by
     rw [final]
     refine (Kept.of_validators (after := { exited with
       validatorPqRegistrations := validatorRegistrations
-      builderPqRegistrations := builderRegistrations })).trans
+      builderPqRegistrations := builderRegistrations
+      validatorPreregistrations := validatorRecords
+      builderPreregistrations := builderRecords })).trans
       ((processParentVoluntaryExits_rel (Kept config checks inputs) Kept.refl
         (fun one two => one.trans two) Kept.processVoluntaryExitRequest requestedOk).trans ?_)
     exact .of_validators

@@ -605,14 +605,12 @@ private theorem still_processParentExecutionPayload {gloas : .glamsterdam ≤ fo
     (unrequested : (body.parentExecutionRequests gloas).NoneFrom validator.pubkey) :
     Still index state after := by
   rcases processParentExecutionPayload_ok computed with ⟨-, -, rfl⟩ |
-    ⟨-, settledState, validatorRecords, builderRecords, _, _, _, _, exited,
-      validatorRegistrations, builderRegistrations, _, _, settledOk, -, depositsOk,
-      withdrawalsOk, consolidationsOk, buildersOk, exitsOk, -, requestedOk, -, rfl⟩
+    ⟨-, settledState, _, _, _, _, exited, validatorRegistrations, builderRegistrations,
+      validatorRecords, builderRecords, _, _, settledOk, depositsOk, withdrawalsOk,
+      consolidationsOk, buildersOk, exitsOk, -, -, requestedOk, -, rfl⟩
   · exact Still.refl _ _
   have settled := settleParentPayment_eq settledOk
-  have one : Still index state { settledState with
-      validatorPreregistrations := validatorRecords
-      builderPreregistrations := builderRecords } := by
+  have one : Still index state settledState := by
     rw [settled]
     exact Still.of_eq rfl rfl rfl index
   have two := Still.foldlM (fun _ _ _ _ _ ok => still_processDepositRequest ok index) one depositsOk
@@ -629,10 +627,14 @@ private theorem still_processParentExecutionPayload {gloas : .glamsterdam ≤ fo
   have six := Still.foldlM (fun _ _ _ _ _ ok => by
     obtain ⟨_, _, rfl⟩ := processBuilderExitRequest_builders ok
     exact Still.of_eq rfl rfl rfl index) five exitsOk
-  -- From PQ the voluntary exits follow the PQ registrations, each for another key.
+  -- From PQ the voluntary exits follow the PQ registrations and preregistrations.
+  --
+  -- Each exit is for another key.
   have seven : Still index state { exited with
       validatorPqRegistrations := validatorRegistrations
-      builderPqRegistrations := builderRegistrations } := six.trans (Still.of_eq rfl rfl rfl index)
+      builderPqRegistrations := builderRegistrations
+      validatorPreregistrations := validatorRecords
+      builderPreregistrations := builderRecords } := six.trans (Still.of_eq rfl rfl rfl index)
   unfold processParentVoluntaryExits at requestedOk
   split at requestedOk
   · rename_i pq

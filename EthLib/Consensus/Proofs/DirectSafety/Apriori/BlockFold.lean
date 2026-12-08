@@ -1157,33 +1157,29 @@ private theorem blockReplay_gloas (x : ForkedBeaconState preset) (high : Nat)
           (fun _ member => by cases member)
       · exact absurd full empty
     rename_i full
-    obtain ⟨empty, -, -⟩ | ⟨fullEq, settled, validatorRecords, builderRecords, deposited,
-      withdrawn, consolidated, builderDeposited, builderExited, validatorRegistrations,
-      builderRegistrations, requested, bits, settledOk, preOk, depositsOk, withdrawalsOk,
-      consolidationsOk, buildersOk, builderExitsOk, pqOk, exitsOk, bitsOk, rfl⟩ :=
+    obtain ⟨empty, -, -⟩ | ⟨fullEq, settled, deposited, withdrawn, consolidated, builderDeposited,
+      builderExited, validatorRegistrations, builderRegistrations, validatorRecords,
+      builderRecords, requested, bits, settledOk, depositsOk, withdrawalsOk, consolidationsOk,
+      buildersOk, builderExitsOk, pqOk, preOk, exitsOk, bitsOk, rfl⟩ :=
       processParentExecutionPayload_ok paidRun
     · exact absurd empty full
     have inputs := payloadInputs_parentSteps settledOk depositsOk withdrawalsOk consolidationsOk
       buildersOk builderExitsOk exitsOk (bits := bits) (hash := 0)
     obtain ⟨carried, carriedOk, rest⟩ := bind_ok_iff.mp paidOk
     obtain ⟨⟨recState, recEvents⟩, recordedOk, last⟩ := bind_ok_iff.mp rest
-    simp only [carryBalance, settledOk, preOk, depositsOk, withdrawalsOk, bind, Except.bind, pure,
+    simp only [carryBalance, settledOk, depositsOk, withdrawalsOk, bind, Except.bind, pure,
       Except.pure, Except.ok.injEq] at carriedOk
     subst carriedOk
     have consPlain := recordFold_plain _ _ _ _ _ recordedOk
     rw [consolidationsOk, Except.ok.injEq] at consPlain
     subst consPlain
-    simp only [carryBalance, buildersOk, builderExitsOk, pqOk, exitsOk, liftAccessor, bitsOk,
+    simp only [carryBalance, buildersOk, builderExitsOk, pqOk, preOk, exitsOk, liftAccessor, bitsOk,
       Except.mapError, bind, Except.bind, pure, Except.pure, Except.ok.injEq,
       Prod.mk.injEq] at last
     obtain ⟨rfl, rfl⟩ := last
     -- The settlement keeps every field but the queues of builder payments and withdrawals.
-    --
-    -- The preregistrations write only their records.
     have settledSame := settleParentPayment_eq settledOk
-    have kSix : SixKept s { settled with
-        validatorPreregistrations := validatorRecords
-        builderPreregistrations := builderRecords } := by
+    have kSix : SixKept s settled := by
       rw [settledSame]
       exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
     obtain ⟨builderStage, builderSame⟩ := stage_builderRequests (guard := G) (x := x)
@@ -1235,20 +1231,15 @@ private theorem blockReplay_gloas (x : ForkedBeaconState preset) (high : Nat)
             (runFacts_consolidationRequest (x := x) actionOk).2⟩
           intro grows
           -- From Gloas the sites are those of the parent payload, which is full.
-          exact Step.consolidationSites_of_parent_request gloas fullEq settledOk preOk depositsOk
+          exact Step.consolidationSites_of_parent_request gloas fullEq settledOk depositsOk
             withdrawalsOk consolidationsOk split reached actionOk grows)
         lower _ [] withdrawn consolidated [] recEvents (by simp) rfl recordedOk
         (fun e member => bounded e (by simp [member]))
     have settleStage : Stage (config := config) (checks := checks) G x high rounding electra s
-        { settled with
-          validatorPreregistrations := validatorRecords
-          builderPreregistrations := builderRecords } [] [] :=
-      Stage.kept (.cons (.settle gloas settledOk) (.cons (.preregistrations preOk) .nil)) kSix
-        ((frame_settleParentPayment settledOk).trans (BlockFrame.of_validators ⟨rfl, rfl⟩))
+        settled [] [] :=
+      Stage.kept (.cons (.settle gloas settledOk) .nil) kSix (frame_settleParentPayment settledOk)
     have depositStage : Stage (config := config) (checks := checks) G x high rounding electra
-        { settled with
-          validatorPreregistrations := validatorRecords
-          builderPreregistrations := builderRecords } deposited [] [] :=
+        settled deposited [] [] :=
       Stage.silent (operationReplay_depositRequests x high rounding electra _ depositsOk)
         (BlockFrame.foldlM (fun _ _ _ one => frame_processDepositRequest one) depositsOk)
         (RegistryLifecycle.foldlM (fun _ _ _ one => registryLifecycle_processDepositRequest one)
@@ -1259,14 +1250,28 @@ private theorem blockReplay_gloas (x : ForkedBeaconState preset) (high : Nat)
         runFacts_withdrawalRequests (x := x) withdrawalsOk⟩
     have consolidationStage : Stage (config := config) (checks := checks) G x high rounding
         electra withdrawn consolidated addedC wide := ⟨replayC, epochC, factsC⟩
-    -- The PQ registrations write only their own lists.
+    -- The PQ registrations, then the preregistrations, write only their own lists.
     have registrationStage : Stage (config := config) (checks := checks) G x high rounding electra
         builderExited { builderExited with
           validatorPqRegistrations := validatorRegistrations
-          builderPqRegistrations := builderRegistrations } [] [] :=
-      Stage.kept (.cons (.pqRegistrations pqOk) .nil) ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
-        (BlockFrame.of_validators ⟨rfl, rfl⟩ (pqRegistrations := fun _ =>
-          processParentPqRegistrations_distinct pqOk))
+          builderPqRegistrations := builderRegistrations
+          validatorPreregistrations := validatorRecords
+          builderPreregistrations := builderRecords } [] [] :=
+      Stage.kept (.cons (.pqRegistrations pqOk) (.cons (.preregistrations preOk) .nil))
+        ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
+        ((show BlockFrame builderExited { builderExited with
+              validatorPqRegistrations := validatorRegistrations
+              builderPqRegistrations := builderRegistrations } from
+            BlockFrame.of_validators ⟨rfl, rfl⟩ (pqRegistrations := fun _ =>
+              processParentPqRegistrations_distinct pqOk)).trans
+          (show BlockFrame { builderExited with
+              validatorPqRegistrations := validatorRegistrations
+              builderPqRegistrations := builderRegistrations } { builderExited with
+              validatorPqRegistrations := validatorRegistrations
+              builderPqRegistrations := builderRegistrations
+              validatorPreregistrations := validatorRecords
+              builderPreregistrations := builderRecords } from
+            BlockFrame.of_validators ⟨rfl, rfl⟩))
     have recordStage : Stage (config := config) (checks := checks) G x high rounding electra
         requested { requested with
           executionPayloadAvailability := fun _ => ⟨bits⟩

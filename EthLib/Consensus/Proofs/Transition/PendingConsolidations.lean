@@ -312,10 +312,9 @@ private theorem parentPayload_of (step : BeaconState preset fork → BeaconState
     (ok : processParentExecutionPayload config checks state gloas body = .ok after) :
     step state after := by
   rcases processParentExecutionPayload_ok ok with ⟨-, -, rfl⟩ |
-    ⟨-, settledState, validatorRecords, builderRecords, _, _, _, _, exited,
-      validatorRegistrations, builderRegistrations, _, _,
-      settledOk, -, depositsOk, withdrawalsOk, consolidationsOk, buildersOk,
-      exitsOk, registeredOk, requestedOk, -, rfl⟩
+    ⟨-, settledState, _, _, _, _, exited, validatorRegistrations, builderRegistrations,
+      validatorRecords, builderRecords, _, _, settledOk, depositsOk, withdrawalsOk,
+      consolidationsOk, buildersOk, exitsOk, registeredOk, -, requestedOk, -, rfl⟩
   · exact refl _
   have folds {α : Type} {f : BeaconState preset fork → α → Except TransitionError _}
       (each : ∀ a x b, f a x = .ok b → step a b) {items : List α} {a b : BeaconState preset fork}
@@ -324,9 +323,6 @@ private theorem parentPayload_of (step : BeaconState preset fork → BeaconState
   have settled := settleParentPayment_eq settledOk
   refine trans (keep (by rw [settled]; rfl) (frame_settleParentPayment settledOk)
       (by rw [settled])) <|
-    trans (keep (a := settledState) (b := { settledState with
-      validatorPreregistrations := validatorRecords
-      builderPreregistrations := builderRecords }) rfl (BlockFrame.of_validators ⟨rfl, rfl⟩) rfl) <|
     trans (folds (fun _ _ _ ok => keep (depositRequest ok) (frame_processDepositRequest ok)
       (processDepositRequest_ok ok).2.1) depositsOk) <|
     trans (folds (fun _ _ _ ok => withdrawal ok) withdrawalsOk) <|
@@ -345,6 +341,12 @@ private theorem parentPayload_of (step : BeaconState preset fork → BeaconState
       (BlockFrame.of_validators ⟨rfl, rfl⟩ (pqRegistrations := fun _ =>
         processParentPqRegistrations_distinct registeredOk))
       rfl) <|
+    -- From PQ the preregistrations write only their records.
+    trans (keep (b := { exited with
+      validatorPqRegistrations := validatorRegistrations
+      builderPqRegistrations := builderRegistrations
+      validatorPreregistrations := validatorRecords
+      builderPreregistrations := builderRecords }) rfl (BlockFrame.of_validators ⟨rfl, rfl⟩) rfl) <|
     trans (processParentVoluntaryExits_rel step refl trans voluntaryExit requestedOk)
       (keep rfl (BlockFrame.of_validators ⟨rfl, rfl⟩) rfl)
 

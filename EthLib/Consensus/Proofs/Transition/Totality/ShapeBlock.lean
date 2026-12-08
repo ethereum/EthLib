@@ -355,13 +355,11 @@ private theorem listed_parentPayload {gloas : .glamsterdam ≤ fork}
     (ok : processParentExecutionPayload config checks s gloas body = .ok t)
     (listed : Listed s) : Listed t := by
   rcases processParentExecutionPayload_ok ok with ⟨-, -, rfl⟩ |
-    ⟨-, settled, validatorRecords, builderRecords, _, _, _, _, exited, validatorRegistrations,
-      builderRegistrations, _, _, settledOk, -, depositsOk, withdrawalsOk, consolidationsOk,
-      buildersOk, exitsOk, -, requestedOk, -, rfl⟩
+    ⟨-, settled, _, _, _, _, exited, validatorRegistrations, builderRegistrations,
+      validatorRecords, builderRecords, _, _, settledOk, depositsOk, withdrawalsOk,
+      consolidationsOk, buildersOk, exitsOk, -, -, requestedOk, -, rfl⟩
   · exact listed
-  have settled : Kept s { settled with
-      validatorPreregistrations := validatorRecords
-      builderPreregistrations := builderRecords } := by
+  have settled : Kept s settled := by
     rw [settleParentPayment_eq settledOk]
     exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
   have requested := listed_foldlM (fun _ _ _ ok => listed_consolidationRequest ok)
@@ -374,10 +372,12 @@ private theorem listed_parentPayload {gloas : .glamsterdam ≤ fork}
   have exits := Kept.foldlM (fun _ _ _ ok => by
     obtain ⟨_, _, rfl⟩ := processBuilderExitRequest_builders ok
     exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩) exitsOk
-  -- From PQ the voluntary exits of validators follow the PQ registrations.
+  -- From PQ the voluntary exits of validators follow the PQ registrations and preregistrations.
   have registered : Kept exited { exited with
       validatorPqRegistrations := validatorRegistrations
-      builderPqRegistrations := builderRegistrations } := ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+      builderPqRegistrations := builderRegistrations
+      validatorPreregistrations := validatorRecords
+      builderPreregistrations := builderRecords } := ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
   have voluntary := processParentVoluntaryExits_rel Kept Kept.refl (fun one two => one.trans two)
     Kept.voluntaryExitRequest requestedOk
   have tail : Kept _ _ := ((builders.trans exits).trans (registered.trans voluntary)).trans
@@ -486,19 +486,19 @@ private theorem kept_parentPayload {gloas : .glamsterdam ≤ fork}
     {body : BeaconBlockBody preset fork}
     (ok : processParentExecutionPayload config checks s gloas body = .ok t) : BlockKept s t := by
   rcases processParentExecutionPayload_ok ok with ⟨-, -, rfl⟩ |
-    ⟨-, settled, validatorRecords, builderRecords, _, _, _, _, exited, validatorRegistrations,
-      builderRegistrations, _, _, settledOk, -, depositsOk, withdrawalsOk, consolidationsOk,
-      buildersOk, exitsOk, -, requestedOk, -, rfl⟩
+    ⟨-, settled, _, _, _, _, exited, validatorRegistrations, builderRegistrations,
+      validatorRecords, builderRecords, _, _, settledOk, depositsOk, withdrawalsOk,
+      consolidationsOk, buildersOk, exitsOk, -, -, requestedOk, -, rfl⟩
   · exact BlockKept.refl _
-  have settled : BlockKept s { settled with
-      validatorPreregistrations := validatorRecords
-      builderPreregistrations := builderRecords } := by
+  have settled : BlockKept s settled := by
     rw [settleParentPayment_eq settledOk]
     exact BlockKept.of_eq
-  -- From PQ the voluntary exits of validators follow the PQ registrations.
+  -- From PQ the voluntary exits of validators follow the PQ registrations and preregistrations.
   have registered : BlockKept exited { exited with
       validatorPqRegistrations := validatorRegistrations
-      builderPqRegistrations := builderRegistrations } := BlockKept.of_eq
+      builderPqRegistrations := builderRegistrations
+      validatorPreregistrations := validatorRecords
+      builderPreregistrations := builderRecords } := BlockKept.of_eq
   have voluntary := processParentVoluntaryExits_rel Kept Kept.refl (fun one two => one.trans two)
     Kept.voluntaryExitRequest requestedOk
   have builders := BlockKept.foldlM (fun _ _ _ ok => by

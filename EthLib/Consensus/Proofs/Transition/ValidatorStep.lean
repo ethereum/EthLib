@@ -3413,17 +3413,13 @@ private theorem CapStepR.parentPayload {f : Fork} {s t : BeaconState preset f}
       fun held => held.reframe (by simp only [getCurrentEpoch, slot, Nat.le_refl])
         (by simp only [getCurrentEpoch, slot, Nat.le_refl]) data (congrArg (·.data) balances)⟩
   rcases processParentExecutionPayload_ok ok with ⟨-, -, rfl⟩ |
-    ⟨-, settledState, validatorRecords, builderRecords, _, _, _, _, exited,
-      validatorRegistrations, builderRegistrations, _, _, settledOk, -, depositsOk,
-      withdrawalsOk, consolidationsOk, buildersOk, exitsOk, -, requestedOk, -, rfl⟩
+    ⟨-, settledState, _, _, _, _, exited, validatorRegistrations, builderRegistrations,
+      validatorRecords, builderRecords, _, _, settledOk, depositsOk, withdrawalsOk,
+      consolidationsOk, buildersOk, exitsOk, -, -, requestedOk, -, rfl⟩
   · exact refl _
   · have settled := settleParentPayment_eq settledOk
     exact trans (plain (by rw [settled]) (by rw [settled]) (by rw [settled]) (by rw [settled])
         (by rw [settled]) (by rw [settled])) <|
-      -- From PQ the preregistrations write only their records.
-      trans (plain (a := settledState) (b := { settledState with
-        validatorPreregistrations := validatorRecords
-        builderPreregistrations := builderRecords }) rfl rfl rfl rfl rfl rfl) <|
       trans (foldlM_ok_rel R refl trans (fun _ _ _ ok => CapStep.depositRequest ok)
         depositsOk) <|
       trans (foldlM_ok_rel R refl trans (fun _ _ _ ok => CapStepR.withdrawalRequest ok)
@@ -3436,10 +3432,12 @@ private theorem CapStepR.parentPayload {f : Fork} {s t : BeaconState preset f}
       trans (foldlM_ok_rel R refl trans (fun _ _ _ ok => by
         obtain ⟨_, _, rfl⟩ := processBuilderExitRequest_builders ok
         exact plain rfl rfl rfl rfl rfl rfl) exitsOk) <|
-      -- At Heze the PQ registrations write only their records.
+      -- At Heze the PQ registrations, and from PQ the preregistrations, write only their records.
       trans (plain (a := exited) (b := { exited with
         validatorPqRegistrations := validatorRegistrations
-        builderPqRegistrations := builderRegistrations }) rfl rfl rfl rfl rfl rfl) <|
+        builderPqRegistrations := builderRegistrations
+        validatorPreregistrations := validatorRecords
+        builderPreregistrations := builderRecords }) rfl rfl rfl rfl rfl rfl) <|
       -- From PQ each voluntary exit request is an exit.
       trans (processParentVoluntaryExits_rel R refl trans
         (fun ok => CapStepR.voluntaryExitRequest ok) requestedOk)
