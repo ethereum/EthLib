@@ -78,7 +78,7 @@ The contract queues the caller, the key and the PQ data, and drops the proof.
 
 A system call at the end of a block takes at most 1024 records from the queue.
 
-Only the leanXMSS key size below and the leanXMSS signature size can change the sizes.
+Only the leanXMSS key size and the leanXMSS signature size can change the sizes.
 
 [EIP-8483] gives the queues; its sizes are those of an older leanXMSS.
 
@@ -91,17 +91,14 @@ def MAX_VALIDATOR_PQ_REGISTRATION_REQUESTS_PER_BLOCK : Nat := 1024
 /-- The most records that a block takes from the queue of builders, 1024, by EIP-8483. -/
 def MAX_BUILDER_PQ_REGISTRATION_REQUESTS_PER_BLOCK : Nat := 1024
 
-/-- The bytes of a leanXMSS key, the first part of the PQ data of a validator. -/
-def PQ_REGISTRATION_KEY_SIZE : Nat := 32
-
 /-- The bytes of the PQ data of a validator: a leanXMSS key, then 32 bytes without meaning. -/
-def VALIDATOR_PQ_DATA_SIZE : Nat := PQ_REGISTRATION_KEY_SIZE + 32
+def VALIDATOR_PQ_DATA_SIZE : Nat := Cryptography.Xmss.XMSS_PUBKEY_SIZE + 32
 
 /-- The bytes of the input of a validator registration: a BLS key, then the PQ data. -/
 def VALIDATOR_PQ_REGISTRATION_INPUT_SIZE : Nat := 48 + VALIDATOR_PQ_DATA_SIZE
 
 /-- The bytes of the input of a builder registration: a BLS key, then a leanXMSS key. -/
-def BUILDER_PQ_REGISTRATION_INPUT_SIZE : Nat := 48 + PQ_REGISTRATION_KEY_SIZE
+def BUILDER_PQ_REGISTRATION_INPUT_SIZE : Nat := 48 + Cryptography.Xmss.XMSS_PUBKEY_SIZE
 
 /-- The bytes of a validator registration request: the input, then a leanXMSS signature. -/
 def VALIDATOR_PQ_REGISTRATION_REQUEST_SIZE : Nat :=
