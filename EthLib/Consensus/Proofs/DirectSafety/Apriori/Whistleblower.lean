@@ -346,7 +346,6 @@ private theorem slashing_credits_le_allowance {g x y : ForkedBeaconState preset}
     (aligned : MaxEffectiveBalancesAligned preset)
     (gloas : Bool) (flag : gloas = false → y.fork < .glamsterdam) (beforePq : y.fork < .pq)
     (regime : .pectra ≤ x.fork ∨ y.fork < .pectra)
-    (finite : getCurrentEpoch y.state < FAR_FUTURE_EPOCH)
     (positive : 0 < preset.MAX_EFFECTIVE_BALANCE.toNat)
     (high : Nat) (endEpoch : (getCurrentEpoch y.state).toNat ≤ high + 1)
     (forks : (0 < preElectraEpochs config x high) ↔ x.fork < .pectra)
@@ -368,10 +367,8 @@ private theorem slashing_credits_le_allowance {g x y : ForkedBeaconState preset}
         (unassignedPreStake x) (fundingCarry x) (driftHorizon x high)
         (preElectraEpochs config x high) + exitedSlashableCount x := by
     by_cases electra : .pectra ≤ x.fork
-    · have firstFinite := UInt64.lt_of_le_of_lt
-        (currentEpoch_le_of_chainSteps tail.chainSteps) finite
-      have budget := windowAssignments_le_budget shared genesis tail caps aligned electra gloas
-        flag beforePq firstFinite positive
+    · have budget := windowAssignments_le_budget shared genesis tail caps aligned electra gloas
+        flag beforePq positive
       have deposit := Nat.mul_le_mul_left
         (depositCapFor config gloas) (Nat.add_le_add_right index 1)
       have divided := Nat.div_le_div_right (c := preset.MAX_EFFECTIVE_BALANCE.toNat)
@@ -413,7 +410,8 @@ private theorem slashing_credits_le_allowance_of_guard {g x y : ForkedBeaconStat
     (tail : Run config checks x y) (caps : CapOrder preset)
     (aligned : MaxEffectiveBalancesAligned preset)
     (gloas : Bool) (flag : gloas = false → y.fork < .glamsterdam) (beforePq : y.fork < .pq)
-    (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
+    -- Not needed by this proof; the public allowance theorems keep it to match master.
+    (_twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
     (high : Nat) (endEpoch : (getCurrentEpoch y.state).toNat ≤ high + 1)
     (guard : aprioriGuardAtWith config gloas x high)
     {events : List (BalanceEvent preset)} (replayed : tail.balanceEvents high = .ok events) :
@@ -424,16 +422,8 @@ private theorem slashing_credits_le_allowance_of_guard {g x y : ForkedBeaconStat
   obtain ⟨forks, regime⟩ :=
     guarded_fork_regime (shared.append tail) genesis high endEpoch guard
   obtain ⟨-, -, -, positive, -, -, -, -, -, -, -, -, -, -⟩ := guard
-  have finite : getCurrentEpoch y.state < FAR_FUTURE_EPOCH := by
-    rw [UInt64.lt_iff_toNat_lt, getCurrentEpoch_toNat]
-    have bounded := y.state.slot.toNat_lt
-    have divided := Nat.div_mul_le_self y.state.slot.toNat preset.SLOTS_PER_EPOCH.toNat
-    have twice := (Nat.mul_le_mul_left
-      (y.state.slot.toNat / preset.SLOTS_PER_EPOCH.toNat) twoSlots).trans divided
-    change y.state.slot.toNat / preset.SLOTS_PER_EPOCH.toNat < 18446744073709551615
-    omega
   exact slashing_credits_le_allowance shared genesis tail caps aligned gloas flag beforePq regime
-    finite positive high endEpoch forks replayed
+    positive high endEpoch forks replayed
 
 /-- From Electra, the guarded whistleblower allowance pays every other funding credit.
 
