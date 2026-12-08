@@ -52,16 +52,14 @@ private theorem credit_gate {x y : ForkedBeaconState preset} (tail : Run config 
     simp only [Internal.creditedKey, decide_eq_true_eq]
     rcases source with rfl | rfl <;> omega
 
-/-- A block step gives no reward or slashing credit to a key that is not its proposer.
-
-The block is before PQ. -/
+/-- A block step gives no reward or slashing credit to a key that is not its proposer. -/
 private theorem block_proposer_credit_zero {g : ForkedBeaconState preset}
     (genesis : Genesis config checks g)
     (apart : preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
     {f : Fork} {s t : BeaconState preset f} {engine : ExecutionEngine preset f}
     {signed : SignedBeaconBlock preset f} {due : upgradeDue config ⟨f, s⟩ = false}
     {ok : applySignedBlock config checks engine s signed true = .ok t}
-    (shared : Run config checks g ⟨f, s⟩) (altair : .altair ≤ f) (beforePq : f < .pq) (v : ℕ)
+    (shared : Run config checks g ⟨f, s⟩) (altair : .altair ≤ f) (v : ℕ)
     (notProposer : ∀ p, getBeaconProposerIndex s = .ok p → p.toNat ≠ v)
     (blockP slotP : BalanceSource → Bool)
     (sources : ∀ x, blockP x = true → x = .rewards ∨ x = .slashings) :
@@ -69,7 +67,7 @@ private theorem block_proposer_credit_zero {g : ForkedBeaconState preset}
   obtain ⟨events, replayed⟩ := (Step.block engine signed due ok :
     Step config checks ⟨f, s⟩ ⟨f, t⟩).balanceEvents_ok_any_fork
   obtain ⟨K, -, proposer, keys⟩ := Internal.block_gross_keys genesis apart shared altair
-    beforePq replayed
+    replayed
   simp only [Internal.stepCredit, replayed, Except.toOption, Option.getD_some]
   refine List.sum_eq_zero fun c member => ?_
   obtain ⟨e, inEvents, rfl⟩ := List.mem_map.mp member
@@ -105,8 +103,7 @@ private theorem exited_proposer_credits_zero
         obtain ⟨pre, -, -, mEarly, -⟩ :=
           DirectSafety.Apriori.Internal.Run.contains_step_facts member early
         exact block_proposer_credit_zero h.genesis h.parameters.lookahead (toFin.append pre)
-          (Nat.le_trans h.altair (fork_le_of_chainSteps pre.chainSteps))
-          (Nat.lt_trans mEarly (by decide)) i
+          (Nat.le_trans h.altair (fork_le_of_chainSteps pre.chainSteps)) i
           (fun p read => Internal.exited_not_proposer h foundPulled exited _ pre p
             (Nat.lt_trans mEarly (by decide)) read)
             blockP _

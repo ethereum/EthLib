@@ -1866,22 +1866,24 @@ Earlier passes record neither sync nor consolidation events.
 
 The mixes must span more than the seed lookahead plus two epochs.
 
-The block is before PQ. -/
+From PQ the block has no sync pass, and every event credits only the proposer. -/
 private theorem gloasBlockReplay_proposer_credits {fork : Fork} {a t : BeaconState preset fork}
     (apart : preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
-    (gloas : .glamsterdam ≤ fork) (beforePq : fork < .pq)
+    (gloas : .glamsterdam ≤ fork)
     {engine : ExecutionEngine preset fork} {block : BeaconBlock preset fork}
     {events : List (BalanceEvent preset)}
     (replay : gloasBlockBalanceReplay (config := config) (checks := checks) gloas engine a block =
       .ok (t, events)) :
-    ∃ (c : BeaconState preset fork) (rest : List (BalanceEvent preset))
+    (∃ (c : BeaconState preset fork) (rest : List (BalanceEvent preset))
       (altair : .altair ≤ fork ∧ fork < .pq)
       (aggregate : SyncAggregate preset) (credit debit : ℕ),
       events = rest ++ [⟨.sync, ⟨fork, c⟩, ⟨fork, t⟩, credit, debit⟩] ∧
       getBeaconProposerIndex c = .ok block.proposerIndex ∧
       processSyncAggregate config checks c altair aggregate = .ok t ∧
       PassCredits block.proposerIndex.toNat rest ∧
-      getBeaconProposerIndex a = .ok block.proposerIndex := by
+      getBeaconProposerIndex a = .ok block.proposerIndex) ∨
+    (.pq ≤ fork ∧ PassCredits block.proposerIndex.toNat events ∧
+      getBeaconProposerIndex a = .ok block.proposerIndex) := by
   have fulu : .fusaka ≤ fork := Nat.le_trans (by decide) gloas
   -- From Fulu the proposer is read from the slot and the lookahead, which these steps keep.
   have keep : ∀ {s u : BeaconState preset fork}, PayloadInputs s u →
@@ -1998,16 +2000,25 @@ private theorem gloasBlockReplay_proposer_credits {fork : Fork} {a t : BeaconSta
   have link : getBeaconProposerIndex present.1 = .ok block.proposerIndex := by
     rw [keep presentKept, keep changedKept, keep exitedKept]
     exact attestedR.1
-  rw [dite_eq_left beforePq] at syncOk
-  obtain ⟨credit, debit, _, synced, events⟩ := recordBalance_single syncOk
-  exact ⟨present.1, present.2, _, _, credit, debit, events, link, synced,
-    ((attestedR.2.carry exitedOk).carry changedOk).carry presentOk,
+  have passed := ((attestedR.2.carry exitedOk).carry changedOk).carry presentOk
+  have header : getBeaconProposerIndex a = .ok block.proposerIndex :=
     (getBeaconProposerIndex_processParentExecutionPayload parented).symm.trans
-      (processBlockHeader_proposer headerOk)⟩
+      (processBlockHeader_proposer headerOk)
+  by_cases beforePq : fork < .pq
+  · -- Before PQ the sync pass follows the operations.
+    rw [dite_eq_left beforePq] at syncOk
+    obtain ⟨credit, debit, _, synced, events⟩ := recordBalance_single syncOk
+    exact .inl ⟨present.1, present.2, _, _, credit, debit, events, link, synced, passed, header⟩
+  · -- From PQ nothing follows the operations.
+    simp only [beforePq, ↓reduceDIte, pure, Except.pure, Except.ok.injEq] at syncOk
+    subst syncOk
+    exact .inr ⟨Nat.le_of_not_lt beforePq, passed, header⟩
 
 /-- From Altair, a block step ends with its sync pass, after passes that credit only the proposer.
 
 This holds past Gloas too, up to PQ.
+
+From PQ the block has no sync pass, and every event credits only the proposer.
 
 The mixes must span more than the seed lookahead plus two epochs. -/
 private theorem blockStep_proposer_credits {fork : Fork} {a t : BeaconState preset fork}
@@ -2015,19 +2026,22 @@ private theorem blockStep_proposer_credits {fork : Fork} {a t : BeaconState pres
     {due : upgradeDue config ⟨fork, a⟩ = false}
     {ok : applySignedBlock config checks engine a signed true = .ok t}
     (apart : preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
-    (altair : .altair ≤ fork) (beforePq : fork < .pq) {events : List (BalanceEvent preset)}
+    (altair : .altair ≤ fork) {events : List (BalanceEvent preset)}
     (replayed : (Step.block engine signed due ok).balanceEvents = .ok events) :
-    ∃ (c : BeaconState preset fork) (rest : List (BalanceEvent preset))
+    (∃ (c : BeaconState preset fork) (rest : List (BalanceEvent preset))
       (altair : .altair ≤ fork ∧ fork < .pq)
       (aggregate : SyncAggregate preset) (credit debit : ℕ),
       events = rest ++ [⟨.sync, ⟨fork, c⟩, ⟨fork, t⟩, credit, debit⟩] ∧
       getBeaconProposerIndex c = .ok signed.message.proposerIndex ∧
       processSyncAggregate config checks c altair aggregate = .ok t ∧
       PassCredits signed.message.proposerIndex.toNat rest ∧
-      getBeaconProposerIndex a = .ok signed.message.proposerIndex := by
+      getBeaconProposerIndex a = .ok signed.message.proposerIndex) ∨
+    (.pq ≤ fork ∧ PassCredits signed.message.proposerIndex.toNat events ∧
+      getBeaconProposerIndex a = .ok signed.message.proposerIndex) := by
   by_cases early : fork < .glamsterdam
-  · exact blockReplay_proposer_credits apart altair early (Step.balanceEvents_block early replayed)
-  · exact gloasBlockReplay_proposer_credits apart (Nat.le_of_not_lt early) beforePq
+  · exact .inl
+      (blockReplay_proposer_credits apart altair early (Step.balanceEvents_block early replayed))
+  · exact gloasBlockReplay_proposer_credits apart (Nat.le_of_not_lt early)
       (Step.balanceEvents_block_gloas (Nat.le_of_not_lt early) replayed)
 
 /-- Each positive non-deposit key credit in the replay is the proposer's or a sync credit.
@@ -2038,7 +2052,9 @@ A sync credit to the proposer may fall in the first case, with no seat shown.
 
 Before Electra a block deposit credits its key at once, so deposit events are left out.
 
-The block is replayed from Altair and before PQ, at a state reached from genesis.
+The block is replayed from Altair, at a state reached from genesis.
+
+From PQ a block has no sync pass, so every such credit is the proposer's.
 
 The mixes must span more than the seed lookahead plus two epochs. -/
 theorem block_gross_keys {g : ForkedBeaconState preset}
@@ -2047,7 +2063,7 @@ theorem block_gross_keys {g : ForkedBeaconState preset}
     {f : Fork} {s t : BeaconState preset f} {engine : ExecutionEngine preset f}
     {signed : SignedBeaconBlock preset f} {due : upgradeDue config ⟨f, s⟩ = false}
     {ok : applySignedBlock config checks engine s signed true = .ok t}
-    (shared : Run config checks g ⟨f, s⟩) (altair : .altair ≤ f) (beforePq : f < .pq)
+    (shared : Run config checks g ⟨f, s⟩) (altair : .altair ≤ f)
     {events : List (BalanceEvent preset)}
     (replayed : (Step.block engine signed due ok).balanceEvents = .ok events) :
     ∃ K : Finset ℕ, K.card ≤ 1 ∧ (∀ k ∈ K, ∃ p, getBeaconProposerIndex s = .ok p ∧ p.toNat = k) ∧
@@ -2055,22 +2071,20 @@ theorem block_gross_keys {g : ForkedBeaconState preset}
       i ∈ K ∨ (e.source = .sync ∧
         ∃ altair : .altair ≤ f ∧ f < .pq, ∃ w, t.validators.data[i]? = some w ∧
         w.pubkey ∈ (t.currentSyncCommittee altair).value.pubkeys.toList) := by
-  obtain ⟨c, rest, altair, aggregate, credit, debit, split, read, synced, passes, header⟩ :=
-    blockStep_proposer_credits apart altair beforePq replayed
+  have split := blockStep_proposer_credits apart altair replayed
   have bounded := step_events_bounded shared genesis (Step.block engine signed due ok)
     replayed
   obtain ⟨run, rfl⟩ := applySignedBlock_steps ok
   have matchedT : BalancesMatch run.result :=
     (frame_processBlock run.processedOk).balancesMatch
       (run_justified_separated shared genesis).1.balancesMatch
-  refine ⟨{signed.message.proposerIndex.toNat}, by simp,
-    fun k hk => ⟨_, header, (Finset.mem_singleton.mp hk).symm⟩,
-    fun e member notDeposit i positive => ?_⟩
-  have member' := member
-  rw [split] at member'
-  rcases List.mem_append.mp member' with inRest | inSync
-  · obtain ⟨notSync, notConsolidation, only⟩ := passes e inRest
-    refine .inl (Finset.mem_singleton.mpr ?_)
+  -- An event of the passes before the sync pass credits no key but the proposer.
+  have onPass : ∀ e ∈ events, e.source ≠ .deposits → ∀ i, 0 < Internal.keyCredit i e →
+      PassCredits signed.message.proposerIndex.toNat [e] →
+        i ∈ ({signed.message.proposerIndex.toNat} : Finset ℕ) := by
+    intro e member notDeposit i positive pass
+    obtain ⟨notSync, notConsolidation, only⟩ := pass e (List.mem_singleton_self e)
+    refine Finset.mem_singleton.mpr ?_
     by_contra other
     by_cases credited : e.source = .rewards ∨ e.source = .slashings
     · have := only credited i fun same => other same.symm
@@ -2084,24 +2098,44 @@ theorem block_gross_keys {g : ForkedBeaconState preset}
       have noSlash : ¬ e.source = .slashings := fun h => credited (.inr h)
       simp only [noRewards, noSlash, noSync, notDeposit, ↓reduceIte] at each
       omega
-  · obtain rfl := List.mem_singleton.mp inSync
-    simp only [Internal.keyCredit] at positive
-    rcases sync_moved_seat (i := i) altair synced matchedT (by omega) with h | ⟨_, found, same, -⟩
-    · exact .inr ⟨rfl, altair, h⟩
-    · exact .inl (Finset.mem_singleton.mpr (by rw [read] at found; cases found; exact same.symm))
+  rcases split with
+    ⟨c, rest, altair, aggregate, credit, debit, split, read, synced, passes, header⟩ |
+      ⟨-, passes, header⟩
+  · refine ⟨{signed.message.proposerIndex.toNat}, by simp,
+      fun k hk => ⟨_, header, (Finset.mem_singleton.mp hk).symm⟩,
+      fun e member notDeposit i positive => ?_⟩
+    have member' := member
+    rw [split] at member'
+    rcases List.mem_append.mp member' with inRest | inSync
+    · exact .inl (onPass e member notDeposit i positive fun _ one => by
+        obtain rfl := List.mem_singleton.mp one
+        exact passes _ inRest)
+    · obtain rfl := List.mem_singleton.mp inSync
+      simp only [Internal.keyCredit] at positive
+      rcases sync_moved_seat (i := i) altair synced matchedT (by omega) with
+        h | ⟨_, found, same, -⟩
+      · exact .inr ⟨rfl, altair, h⟩
+      · exact .inl (Finset.mem_singleton.mpr (by rw [read] at found; cases found; exact same.symm))
+  · -- From PQ every event is a pass that credits only the proposer.
+    exact ⟨{signed.message.proposerIndex.toNat}, by simp,
+      fun k hk => ⟨_, header, (Finset.mem_singleton.mp hk).symm⟩,
+      fun e member notDeposit i positive => .inl (onPass e member notDeposit i positive
+        fun _ one => by
+          obtain rfl := List.mem_singleton.mp one
+          exact passes _ member)⟩
 
 /-- Positive reward, slashing or sync credit in the block step has one of two recipients.
 
 It goes to the input proposer or a key seated after the block.
 
-The block is from Altair and before PQ, at a state reached from genesis. -/
+The block is from Altair, at a state reached from genesis. -/
 theorem block_step_gross_keys {g : ForkedBeaconState preset}
     (genesis : Genesis config checks g)
     (apart : preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
     {f : Fork} {s t : BeaconState preset f} {engine : ExecutionEngine preset f}
     {signed : SignedBeaconBlock preset f} {due : upgradeDue config ⟨f, s⟩ = false}
     {ok : applySignedBlock config checks engine s signed true = .ok t}
-    (shared : Run config checks g ⟨f, s⟩) (altair : .altair ≤ f) (beforePq : f < .pq) :
+    (shared : Run config checks g ⟨f, s⟩) (altair : .altair ≤ f) :
     ∃ K : Finset ℕ, K.card ≤ 1 ∧ (∀ k ∈ K, ∃ p, getBeaconProposerIndex s = .ok p ∧ p.toNat = k) ∧
       ∀ i, 0 < Internal.stepCredit
         (fun s => decide (s = .rewards ∨ s = .slashings ∨ s = .sync)) (fun _ => false) i
@@ -2114,7 +2148,7 @@ theorem block_step_gross_keys {g : ForkedBeaconState preset}
       Except.toOption] at pos⟩
   | ok events =>
     obtain ⟨K, card, proposers, keys⟩ := Internal.block_gross_keys genesis apart shared altair
-      beforePq replayed
+      replayed
     refine ⟨K, card, proposers, fun i pos => ?_⟩
     simp only [Internal.stepCredit, replayed, Except.toOption, Option.getD_some] at pos
     by_contra none
@@ -2714,7 +2748,6 @@ theorem credited_piece {g : ForkedBeaconState preset}
       obtain ⟨K, cardK, hKp, hK⟩ := Internal.block_step_gross_keys (engine := engine) (signed :=
         signed)
         (due := due) (ok := ok) genesis apart (shared.append pre) altair'
-        (Nat.lt_trans uEarly (by decide))
       refine ⟨B ∪ K, D ∪ Ds, ?_, cardUnion, fun i pos => ?_, depMem, ?_, fun i hi => ?_⟩
       · exact (Finset.card_union_le _ _).trans (Nat.add_le_add cardB cardK)
       · rw [Internal.grossScan_snoc] at pos

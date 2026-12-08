@@ -1979,7 +1979,7 @@ private theorem block_idle_step {g : ForkedBeaconState preset}
       false) v
       (Step.block engine signed due ok) = 0 := by
   obtain ⟨K, -, proposer, keys⟩ := Internal.block_step_gross_keys genesis apart shared altair
-    beforePq (engine := engine) (signed := signed) (due := due) (ok := ok)
+    (engine := engine) (signed := signed) (due := due) (ok := ok)
   by_contra nonzero
   rcases keys v (Nat.pos_of_ne_zero nonzero) with member | ⟨altair, w, found, seat⟩
   · obtain ⟨p, read, same⟩ := proposer v member
