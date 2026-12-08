@@ -5105,6 +5105,7 @@ The floor of a key charged an exit (`existing_low_explicit`) still takes Electra
 A key of `V` that left C's active set with a charge on C's run is bounded at every fork of the setting: from Electra by its floor at the charge, and before Electra by the charge's price, the cap, which bounds its effective balance at R.
 A previous-only key with no departure charge on C's run is bounded at every fork of the setting: before Electra a block deposit can top it up, so it is read at its cap, which the reserve's scheduled-exit charge already holds for every key whose exit R reads.
 A key created on C's branch is bounded by its credits and their gains at every fork of the setting, block deposits included before Electra, so the staying and joined keys' bounds hold at every fork too.
+C's proposer credits fit the pin's per-epoch rate at every fork of the setting, since the epoch credit bound they read holds from Altair.
 R's credits to the voters since the split, counted against the branch budget, hold at every fork of the setting: their rounding bands read the reserve's deposit recipients per epoch, which the budget itself holds.
 `topUpC_sum_le_window_pre` bounds the cut deposits of a run before Electra by `MAX_DEPOSITS` times `MAX_EFFECTIVE_BALANCE` for each slot of its epochs.
 For C's run from the split to the counted state, and for a run from the finalized state to the pulled or counted state, those epochs are at most `depthFin`, so each such bound fits the reserve's deposit budget on its own.
