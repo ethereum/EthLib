@@ -6602,7 +6602,7 @@ Its hypotheses differ from those of `plausible_liveness_beacon` in these points.
   Two votes of one validator for two target epochs, carried by blocks of the run, also use two leaves (`Run.Honest.voteLeaf_ne`).
   With `Run.Honest.vote_eq`, two votes of one validator at one leaf are the same data (`Run.Honest.voteData_eq_of_leaf_eq`), so a leaf of a vote that the run carries signs one attestation data.
   A leaf belongs to a duty, not to a message, and one run holds at most one block per slot (`Run.block_eq_of_slot_eq`): two block steps of a run start at one state with one block, or carry blocks at slots in strict order (`Run.block_same_or_slot_lt`).
-  So two blocks of one proposer at one leaf are one block (`Run.Honest.block_eq_of_blockLeaf_eq`), and the proposer of a slot signs one block of the run there.
+  So the proposer of a slot signs one block of the run there, and two blocks of one proposer at one leaf are one block (`Run.Honest.block_eq_of_blockLeaf_eq`).
   Over the run the conditions require of a validator its vote for each epoch from `e` to `e + 2` (to `e + 4` for the late form) and its block at each slot where it proposes, a handful of leaves against `2^32`.
   `XmssSigning.Room.exists_run` builds one signer run that releases the leaves, and `XmssDuty.drawnLeaf_lt_keyLeaves` and `XmssDuty.drawnLeaf_ne` show that each is a leaf of the key that no other duty of the list has, so the key pair accepts what the key signs there.
 - Every slot of `e + 1` and `e + 2` but the last `MIN_ATTESTATION_INCLUSION_DELAY_PQ` has a proposal at least that delay after it, in its epoch and within the gap.
