@@ -92,12 +92,15 @@ theorem epochFloor {g m n : ForkedBeaconState preset} (shared : Run config check
     (delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
     (positive :
       0 < (EthLib.Consensus.parameters preset m.fork).MIN_SLASHING_PENALTY_QUOTIENT.toNat)
-    -- The run starts at `m`, reached from genesis, and ends at `n` before Gloas.
+    -- The run starts at `m`, reached from genesis, and ends at `n`.
     --
     -- It starts from Electra, or it stays in one fork from Altair.
     (r : Run config checks m n)
     (fits : .pectra ≤ m.fork ∨ (.altair ≤ m.fork ∧ n.fork ≤ m.fork))
-    (hn : n.fork < .glamsterdam)
+    -- From Gloas the registry at `n` has at most `2^40` keys.
+    (small : .glamsterdam ≤ n.fork → n.state.validators.data.size ≤ 2 ^ 40)
+    -- The run does not cross into PQ, whose upgrade rewrites each key.
+    (within : PqUncrossed m.fork n.fork)
     -- The run stays in the epoch of `m`.
     --
     -- Or it ends with the slot step that leaves that epoch, at the first slot of the next epoch.
@@ -166,7 +169,7 @@ theorem epochFloor {g m n : ForkedBeaconState preset} (shared : Run config check
       (pre'.snoc step).append post = r → getCurrentEpoch a.state = getCurrentEpoch m.state ∧
         (EthLib.Consensus.parameters preset a.fork).MIN_SLASHING_PENALTY_QUOTIENT =
           (EthLib.Consensus.parameters preset m.fork).MIN_SLASHING_PENALTY_QUOTIENT ∧
-        (.pectra ≤ a.fork ∨ b.fork < .pectra) ∧ b.fork < .glamsterdam := by
+        (.pectra ≤ a.fork ∨ b.fork < .pectra) := by
     intro a b pre' step post split
     have forkLo := fork_le_of_chainSteps pre'.chainSteps
     have forkHi := fork_le_of_chainSteps post.chainSteps
@@ -185,7 +188,7 @@ theorem epochFloor {g m n : ForkedBeaconState preset} (shared : Run config check
           (Nat.le_trans forkAB (Nat.le_trans forkHi stays)) forkLo)
         refine ⟨by rw [same], .inr ?_⟩
         exact Nat.lt_of_le_of_lt (Nat.le_trans forkHi stays) (Nat.lt_of_not_le electra)
-    refine ⟨?_, rule.1, rule.2, Nat.lt_of_le_of_lt forkHi hn⟩
+    refine ⟨?_, rule.1, rule.2⟩
     have member : r.Contains step := by
       rw [← split, Run.contains_append]
       exact .inl (.last _ _)
@@ -225,29 +228,29 @@ theorem epochFloor {g m n : ForkedBeaconState preset} (shared : Run config check
       (step : Step config checks a b) (post' : Run config checks b n),
       (pre'.snoc step).append post' = r → effectiveAt a iv.toNat = effectiveAt m iv.toNat := by
     intro a b pre' step post' split
-    obtain ⟨epoch, -, -, bEarly⟩ := starts pre' step post' split
-    have aEarly : a.fork < .glamsterdam := Nat.lt_of_le_of_lt step.chainStep.fork_le bEarly
+    obtain ⟨epoch, -, -⟩ := starts pre' step post' split
     exact run_same_epoch_effective pre' epoch iv.toNat inside
   have half : (preset.EPOCHS_PER_SLASHINGS_VECTOR / 2).toNat =
       preset.EPOCHS_PER_SLASHINGS_VECTOR.toNat / 2 := by simp
   obtain ⟨last, trace, balance, debt, -, w, final, -, used, -, bounded, startSlashed⟩ :=
-    FloorTrace.run_of_le_cap_general shared r genesis caps delay hn
-      (getCurrentEpoch m.state).toNat endEpoch iv val hval (.inl (hact.imp_right (Nat.le_trans (by
-          decide : Fork.pectra ≤ .fusaka))))
+    FloorTrace.run_of_le_cap_general_any_fork shared r genesis caps delay small
+      within (getCurrentEpoch m.state).toNat endEpoch iv val hval
+      (.inl (hact.imp_right (Nat.le_trans (by decide : Fork.pectra ≤ .fusaka))))
       (min (actualBalanceAt m iv.toNat) C) (effectiveAt m iv.toNat)
       (EthLib.Consensus.parameters preset m.fork).MIN_SLASHING_PENALTY_QUOTIENT.toNat
       hC positive
       (fun {a b} pre' step post' split w found => by
-        obtain ⟨epoch, quotientA, regime, bEarly⟩ := starts pre' step post' split
+        obtain ⟨epoch, quotientA, regime⟩ := starts pre' step post' split
         have epochs : (getCurrentEpoch a.state).toNat = (getCurrentEpoch m.state).toNat := by
           rw [epoch]
         have atMost := UInt64.le_iff_toNat_le.mp (currentEpoch_le_of_chainSteps
           ((Run.nil.snoc step).append post').chainSteps)
         refine ⟨Or.inl ?_, ⟨fun clean => ?_, fun slashed => ?_⟩, ?_,
-          fun evs hevs => no_crossing_of_regime shared pre' genesis caps step bEarly
-            regime hevs⟩
+          fun evs hevs => no_crossing_of_regime_any_fork shared pre' genesis caps step regime
+            ((pre'.pqUncrossed_suffix within).prefix (fork_le_of_chainSteps post'.chainSteps))
+            hevs⟩
         · obtain ⟨w', found', life⟩ :=
-            (post'.registryLifecycle (.inl (Nat.lt_trans hn (by decide)))).validators
+            (post'.registryLifecycle ((pre'.snoc step).pqUncrossed_suffix within)).validators
               iv.toNat w found
           have kept := hexit w' found'
           have small := w'.exitEpoch.toNat_lt

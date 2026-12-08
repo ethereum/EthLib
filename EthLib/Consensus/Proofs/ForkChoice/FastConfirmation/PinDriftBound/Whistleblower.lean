@@ -98,7 +98,7 @@ private theorem short_end (i : ℕ)
   split_ifs <;> omega
 
 /-- The reward stake bound applies on C's run within the epoch of the starting state `c`. -/
-theorem short_in_fin (h : Setting config checks g split fin pulled anc counted V)
+theorem short_in_fin
     -- The finalized state is the case `c = fin`.
     {c : BeaconState preset fork}
     (fromC : Run config checks ⟨fork, c⟩ ⟨fork, split⟩)
@@ -116,8 +116,6 @@ theorem short_in_fin (h : Setting config checks g split fin pulled anc counted V
     effectiveAt a i ≤ Internal.whistleEnv (pinTerms config pulled anc fin) pulled anc fin i + slack
       := by
   obtain ⟨pre, post, -⟩ := tailC.contains_split step member
-  have early : a.fork < .glamsterdam := Nat.lt_of_le_of_lt step.chainStep.fork_le
-    (Nat.lt_of_le_of_lt (fork_le_of_chainSteps post.chainSteps) h.early)
   have forward : (getCurrentEpoch c).toNat ≤ (getCurrentEpoch a.state).toNat :=
     UInt64.le_iff_toNat_le.mp (currentEpoch_le_of_chainSteps (fromC.append pre).chainSteps)
   have same : getCurrentEpoch a.state = getCurrentEpoch c :=
@@ -479,7 +477,8 @@ theorem created_ceiling (h : Setting config checks g split fin pulled anc counte
     exact List.mem_append_left _ mem
   have pEarly : p.fork < .glamsterdam :=
     Nat.lt_of_le_of_lt (fork_le_of_chainSteps r2.chainSteps) h.early
-  have ceiling := Internal.Run.effective_ceiling_of_balance_ceiling r1 pEarly
+  have ceiling := Internal.Run.effective_ceiling_of_balance_ceiling r1
+    (Internal.indexable_of_early pEarly) (Nat.lt_trans pEarly (by decide))
     (.inr ⟨Nat.le_trans h.altair backZ, Nat.le_trans (fork_le_of_chainSteps r2.chainSteps) backZ⟩)
     v.toNat inside
     (S + Cr + (D * (11 * (Cr + W + D * q + D) / (10 * preset.EFFECTIVE_BALANCE_INCREMENT.toNat) *
@@ -1481,7 +1480,7 @@ private theorem credit_band_bounds (h : Setting config checks g split fin pulled
       fun s h => by simp at h; simp [h]
   · rcases Nat.eq_zero_or_pos (Internal.syncCr eventsC i) with none | positive
     · exact .inl none
-    · exact .inr (Internal.syncCr_gross h.early tailC highC
+    · exact .inr (Internal.syncCr_gross tailC highC
       replayedC i
         positive)
   · unfold Internal.bandC
@@ -1615,14 +1614,14 @@ private theorem newlySlashed_key_round (h : Setting config checks g split fin pu
     (fun s => decide (s = .deposits)) (fun s => decide (s = .deposits)) highC (fun _ => 0) tailC
     replayedC (fun e _ _ => by simp)
   have dep := credits .altair (fun s => decide (s = .deposits))
-    (Or.inl fun _ covered => covered) (Or.inl fun _ covered => covered) h.altair h.early i
+    (Or.inl fun _ covered => covered) (Or.inl fun _ covered => covered) h.altair i
   have scans := Internal.creditScan_or (fun s => decide (s = .deposits))
     (fun s => decide (s = .deposits)) (fun s => decide (s = .deposits)) (fun _ => false)
     (fun _ => false) (fun s => decide (s = .deposits)) (fun s => by simp) (fun s => by simp)
     (fun s => by simp) (fun s => by simp) i highC tailC
   have topUpEq : Internal.topUpScan tailC highC i = Internal.creditScan
       (fun s => decide (s = .deposits)) (fun _ => false) i highC tailC := rfl
-  have deposits := Internal.depPreAt_le_scan h.early tailC highC replayedC i
+  have deposits := Internal.depPreAt_le_scan tailC highC replayedC i
   have bandXZero : ∀ hh, Internal.bandX fin hh i = 0 ∨ preset.upwardBand ≤ Internal.bandX fin hh i
     := by
     intro hh
@@ -2319,7 +2318,7 @@ private theorem created_credC_le (h : Setting config checks g split fin pulled a
     omega
   have zeroS := Internal.Run.charge_deposit_credit_zero
     ((shared.append (fromFin.append pre)).invariant h.genesis.invariant) step post
-    aElectra h.early highC replayedS v.toNat insideA w
+    (Internal.Setting.beforePq h) aElectra highC replayedS v.toNat insideA w
     foundB exited held.le
   have cleanPre := Internal.prefix_deposits_clean h electra pre aEarly highC replayed1 v
       (by simp [foundA,
@@ -4254,7 +4253,7 @@ private theorem cons_slack_le (h : Setting config checks g split fin pulled anc 
     exact (Except.ok.inj replayedFin).symm
   rw [sameF] at replayedFin
   obtain ⟨shared⟩ := h.toFin
-  have boundC := Internal.cons_due_bound h.genesis shared h.caps h.early
+  have boundC := Internal.cons_due_bound h.genesis shared h.caps (Internal.Setting.beforePq h)
     fromFin tailC highC endEpochC (by have := h.shallow; omega)
     replayedFin replayedC T
   have caps : ∀ H, H ≤ (getCurrentEpoch pulled).toNat →
@@ -4554,7 +4553,7 @@ theorem whist_count (h : Setting config checks g split fin pulled anc counted V)
     fun i member => by
       rcases Finset.mem_union.mp member with deposited | beyond
       · exact Nat.lt_of_lt_of_le (Finset.mem_filter.mp deposited).2
-          (Internal.depPreAt_le_scan h.early tailC highC replayedC i)
+          (Internal.depPreAt_le_scan tailC highC replayedC i)
       · exact created i beyond
   rw [Finset.card_union_of_disjoint apart] at all
   have split2 := Finset.card_filter_add_card_filter_not

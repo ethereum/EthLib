@@ -812,7 +812,8 @@ private theorem cfloor_endpoint_of (h : Setting config checks g split fin pulled
     obtain ⟨r1, r2, whole⟩ := Internal.balancePath_endpoint rp rest (Nat.le_refl _) member
     exact ⟨r1, r2, whole.trans cut⟩
   have inside : i.toNat < fin.validators.data.size := (Array.getElem?_eq_some_iff.mp initial).1
-  refine Internal.Run.effective_floor_rounded rp (forkEnd rest)
+  refine Internal.Run.effective_floor_rounded rp
+    (Internal.indexable_of_early (forkEnd rest)) (Nat.lt_trans (forkEnd rest) (by decide))
     (.inr ⟨h.altair, (fork_le_of_chainSteps rest.chainSteps : z.fork ≤ fork)⟩) i.toNat
     inside floor
     (withdrawalMaxEffectiveBalance preset fork val).toNat ?_ ?_
@@ -1225,7 +1226,11 @@ private theorem rate_arith {I c M T S : ℕ} (scale : 2 ^ 35 ≤ I * c) (size : 
 open DirectSafety.Apriori DirectSafety.Apriori.Internal in
 /-- Under the pin's guard, the previous-epoch stake of a state in the window is within the band.
 
-Twice it is at most three times the state's total, before Gloas.
+Twice it is at most three times the state's total.
+
+The state is before Gloas if the guarded state is, and from Gloas it has at most `2^40` keys.
+
+The run to it is guarded at PQ.
 
 The guard never holds before Altair, so the bound says nothing there. -/
 private theorem prevStake_band_of_guard {g x z : ForkedBeaconState preset} {high : ℕ}
@@ -1233,24 +1238,39 @@ private theorem prevStake_band_of_guard {g x z : ForkedBeaconState preset} {high
     (parameters : DirectSafety.Parameters preset) (caps : CapOrder preset)
     (aligned : MaxEffectiveBalancesAligned preset) (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
     (guard : pinGuardAt config x high)
-    (toZ : Run config checks x z) (zEarly : z.fork < .glamsterdam)
+    (toZ : Run config checks x z) (flag : x.fork < .glamsterdam → z.fork < .glamsterdam)
+    (small : .glamsterdam ≤ z.fork → z.state.validators.data.size ≤ 2 ^ 40)
+    (pq : PqGuard shared toZ)
     (zWithin : (getCurrentEpoch z.state).toNat ≤ high + 1) {total : Gwei}
     (totalOk : getTotalActiveBalance z.state = .ok total) :
     2 * ∑ i ∈ (getActiveValidatorIndices z.state (getPreviousEpoch z.state)).toFinset,
         effectiveAt z i.toNat ≤ 3 * total.toNat := by
-  have xEarly : x.fork < .glamsterdam :=
-    Nat.lt_of_le_of_lt (fork_le_of_chainSteps toZ.chainSteps) zEarly
-  have apriori := guard.apriori xEarly
   have ratio := Internal.ratio_of_pinGuard guard
   obtain ⟨low, -⟩ := Internal.total_within_guard shared genesis parameters caps aligned twoSlots
-    guard toZ (fun _ => zEarly) (fun gloas => absurd zEarly (Nat.not_lt_of_le gloas))
-    (.of_lt_pq (Nat.lt_trans zEarly (by decide))) zWithin totalOk
-  rw [pinFlag_eq_false xEarly] at ratio low
-  change 2 * stakeCeilingAt config x high _ ≤ 3 * stakeFloorAt config x high _ at ratio
-  change stakeFloorAt config x high _ ≤ _ at low
+    guard toZ flag small pq zWithin totalOk
   have index : ix x z ≤ high + 1 - (getCurrentEpoch x.state).toNat := by
     simp only [ix]
     omega
+  by_cases gloas : .glamsterdam ≤ x.fork
+  · -- From Gloas the previous-epoch stake fits the ceiling with the churns of Gloas.
+    have on : decide (Fork.glamsterdam ≤ x.fork) = true := decide_eq_true gloas
+    have electra : .pectra ≤ x.fork := Nat.le_trans (by decide) gloas
+    have apriori := guard.1
+    rw [on] at apriori ratio low
+    obtain ⟨-, previous, -⟩ := ceilingFloor_electraWith shared toZ high true
+      ⟨genesis, parameters, caps, aligned, fun off => absurd off (by decide), zWithin, apriori,
+        small, pq⟩ twoSlots electra
+    have mono := Internal.stakeCeilingAtWith_mono (config := config) (gloas := true) (x := x)
+      (high := high) index
+    have anti := Internal.stakeFloorAtWith_anti (config := config) (gloas := true) (x := x)
+      (high := high) index
+    omega
+  have xEarly : x.fork < .glamsterdam := Nat.lt_of_not_le gloas
+  have zEarly := flag xEarly
+  have apriori := guard.apriori xEarly
+  rw [pinFlag_eq_false xEarly] at ratio low
+  change 2 * stakeCeilingAt config x high _ ≤ 3 * stakeFloorAt config x high _ at ratio
+  change stakeFloorAt config x high _ ≤ _ at low
   have mono := Internal.stakeCeilingAt_mono (config := config) (x := x) (high := high) index
   have anti := Internal.stakeFloorAt_anti (config := config) (x := x) (high := high) index
   by_cases electra : .pectra ≤ x.fork
@@ -1302,7 +1322,8 @@ theorem rate_of_guard
       effectiveAt (⟨fork, m⟩ : ForkedBeaconState preset) i.toNat ≤ 3 * total.toNat := by
     rcases which with rfl | rfl
     · exact prevStake_band_of_guard shared h.genesis h.parameters h.caps h.aligned h.twoSlots
-        h.guard toM h.early inside totalOk
+        h.guard toM id (Setting.small h toM (fun _ => Nat.le_refl _) inside)
+        (.of_lt_pq (Setting.beforePq h)) inside totalOk
     · have current := le_max_right preset.EFFECTIVE_BALANCE_INCREMENT.toNat
         (stake (fun index => balanceAt m index.toNat)
           (getActiveValidatorIndices m (getCurrentEpoch m)).toFinset)
@@ -1440,7 +1461,8 @@ theorem key_credit_ceiling {n y : ForkedBeaconState preset}
         Internal.creditBound post i high E P preset.MAX_EFFECTIVE_BALANCE_ELECTRA.toNat %
           preset.EFFECTIVE_BALANCE_INCREMENT.toNat)
       preset.MAX_EFFECTIVE_BALANCE_ELECTRA.toNat) := by
-  obtain ⟨-, -, third, fourth⟩ := Internal.Run.effective_floor_pair post early (.inl electra) i
+  obtain ⟨-, -, third, fourth⟩ := Internal.Run.effective_floor_pair post
+    (Internal.indexable_of_early early) (Nat.lt_trans early (by decide)) (.inl electra) i
     inside 0 0
     preset.MAX_EFFECTIVE_BALANCE_ELECTRA.toNat high E P
   -- The starting balance, epoch rewards and other credits bound the actual balance at every state.
@@ -3644,13 +3666,12 @@ private theorem slashed_deposit_held (h : Setting config checks g split fin pull
   obtain ⟨toFin⟩ := h.toFin
   obtain ⟨fromFin⟩ := h.fromFin
   obtain ⟨pre, post, rfl⟩ := Run.contains_split tailC (Step.slot ok) contained
-  have earlyW : w.fork < .glamsterdam :=
-    Nat.lt_of_le_of_lt (fork_le_of_chainSteps post.chainSteps) h.early
   have electraU : .pectra ≤ u.fork := Nat.le_trans electra (fork_le_of_chainSteps pre.chainSteps)
   have toU := (toFin.append fromFin).append pre
   obtain ⟨-, wdKept, -, size, persist, sameEpoch⟩ := Internal.Run.events_kept
     (toU.invariant h.genesis.invariant) (Run.nil.snoc (Step.slot ok))
-    electraU ok (.last .nil _) earlyW
+    electraU ok (.last .nil _)
+    (Nat.lt_of_le_of_lt (fork_le_of_chainSteps post.chainSteps) (Internal.Setting.beforePq h))
     replayedEs e inStep dep
   obtain ⟨au, foundU⟩ : ∃ au, u.state.validators.data[i]? = some au :=
     ⟨_, Array.getElem?_eq_getElem
@@ -3683,8 +3704,6 @@ private theorem slashed_deposit_held (h : Setting config checks g split fin pull
     cases flag : bm.slashed
     · rfl
     · exact absurd ⟨bm, foundM, flag⟩ notM
-  have earlyN : n.fork < .glamsterdam :=
-    Nat.lt_of_le_of_lt (fork_le_of_chainSteps postR.chainSteps) h.early
   have lateM : (getCurrentEpoch m.state).toNat < bm.withdrawableEpoch.toNat :=
     Internal.newly_slashed_unwithdrawable h.genesis h.caps toM step foundM foundN cleanM
       slashedN
@@ -3710,7 +3729,8 @@ private theorem slashed_deposit_held (h : Setting config checks g split fin pull
         member
       omega
   · have keptM := Run.registryKept (toU.invariant h.genesis.invariant) preR
-      (.inl (Nat.lt_trans (Nat.lt_of_le_of_lt step.chainStep.fork_le earlyN) (by decide)))
+      (.inl (Nat.lt_of_le_of_lt (Nat.le_trans step.chainStep.fork_le
+        (fork_le_of_chainSteps postR.chainSteps)) (Internal.Setting.beforePq h)))
     obtain ⟨le1, moved1⟩ := wdKept i au a foundU found unset
     obtain ⟨le2, moved2⟩ := keptM.withdrawable i au bm foundU foundM unset
     have e1 := UInt64.le_iff_toNat_le.mp le1
@@ -3916,8 +3936,6 @@ theorem slash_exit_charge (h : Setting config checks g split fin pulled anc coun
   obtain ⟨shared⟩ := h.toFin
   obtain ⟨pre, post, cut, -⟩ :=
     DirectSafety.Apriori.Internal.Run.contains_step_split_epoch member
-  have bEarly : b.fork < .glamsterdam :=
-    Nat.lt_of_le_of_lt (fork_le_of_chainSteps post.chainSteps) h.early
   have assigned : new.exitEpoch ≠ FAR_FUTURE_EPOCH :=
     run_slashed_exit_assigned (((shared.append fromFin).append pre).snoc step) h.genesis
       h.caps (Internal.Setting.delay h) i new foundB slashed
