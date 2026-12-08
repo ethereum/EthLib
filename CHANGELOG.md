@@ -2528,6 +2528,33 @@ Not yet released.
   The experiments ran before `FirstFrameCallRun.read_of` and `FirstFrameCallRun.result_of` existed, and neither lemma reads a field that either experiment changes.
   No existing statement changes.
 
+- In Lean, `CheckInclusionRun` (`Execution/Proofs/Transactions/Inclusion.lean`) names the values and the rules of a transaction that may enter its block ([#5830](https://github.com/ethereum/EthLib/issues/5830)).
+  It holds the sender, `sender`, with the fact of the signature, `senderOk`.
+  The intrinsic gas, `intrinsicGas`, comes with the fact of the rules that need no state, `intrinsicGasOk`.
+  The code of the sender, `code`, comes with the fact of its read, `codeOk`.
+  Each other rule of the check has its fact, from `chainOk` to `eoaOk`.
+  `CheckInclusionRun.result` is what the check returns, with the effective gas price at the base fee of the block and the blob gas of the transaction.
+  `CheckInclusionRun.checkBlockGas_ok` and `CheckInclusionRun.checkSender_ok` state that the checks of the gas left in the block and of the sender pass.
+  `CheckInclusionRun.validateTransaction_of_lt_glamsterdam` states that before Glamsterdam the rules that need no state give the intrinsic gas with any sender, as the check runs them with a stand-in.
+  `checkInclusion_steps` gives a run, and `checkInclusion_eq_result` takes a given run and states that the check succeeds and returns `run.result`.
+  `checkInclusion_validateTransaction` states that the rules that need no state pass with the sender that the check returns, and give its intrinsic gas.
+  25 proofs outside `Execution/Proofs/Transactions/Inclusion.lean` took apart by position `checkInclusion_ok`, at 14 call sites, or `checkInclusion_eq_ok_iff`, at 12, in 13 files.
+  None built a successful check through `checkInclusion_eq_ok_iff`.
+  1 more proof, `checkInclusion_of_sender` (`Execution/Proofs/Blocks/AccessListAgrees.lean`), unfolded the check and read its body.
+  The 25 proofs that took those statements apart now cite `checkInclusion_steps` and read the run by name, or cite `checkInclusion_validateTransaction`, and 5 of them cite both.
+  `checkInclusion_of_sender` now takes the run from `checkInclusion_steps`, builds the run on the other state and cites `checkInclusion_eq_result`.
+  Outside that file, the proofs now cite `checkInclusion_steps` at 24 call sites, `checkInclusion_validateTransaction` at 7 and `checkInclusion_eq_result` at 1.
+  `checkInclusion_eq_ok_iff` and `checkInclusion_ok` are now proved from the run.
+  In an experiment on commit `4aecd70e`, a fork adds a Hegotá check after the fee checks and before the rules on the sender.
+  The check is its own function, and writes nothing.
+  The run gains the fact of the check.
+  The check then breaks 3 proofs outside `Execution/Proofs/Transactions/Inclusion.lean`, against 8 before.
+  Those 3 proofs unfold the check with a sender that a simulation gives, which the run does not describe.
+  A Hegotá read of a value of the sender, right after the sender, with its check, breaks 5 proofs outside that file, against 16 before.
+  Of those 5 proofs, the 2 that the first experiment does not break are `checkInclusion_ne_missingCode`, which states which errors the check can give, and `checkInclusion_of_sender`.
+  That second proof must show that the new read gives the same value on another state.
+  No existing statement changes.
+
 ### Changes that break callers
 
 - In Lean, `Node.executeOn_forkchoice`, `Node.executeOn_transition`, `Node.executeOn_builds`, `Node.executeOn_config`, `Node.validateChain_transition`, `Node.validateChain_forkchoice` and `Node.validateChain_builds` (`Engine/Proofs/Node.lean`) are removed (part of [#3635](https://github.com/ethereum/EthLib/issues/3635)).
