@@ -406,7 +406,7 @@ theorem validState_of_newPayloadStep {checked : CheckedBlock version} {hash : Ha
 /-! ## Validation of the chain of a head -/
 
 /-- A run changes only the known blocks of the node. -/
-private theorem executeOn_with_blocks (node : Node) (hash : Hash32)
+theorem executeOn_with_blocks (node : Node) (hash : Hash32)
     (block : (fork : Fork) × Block fork Transaction)
     (post : Execution.State.State) (version : Nat) (params : Lean.Json) :
     { (node.executeOn hash block post version params).2 with blocks := node.blocks } = node := by
@@ -419,7 +419,7 @@ private theorem executeOn_with_blocks (node : Node) (hash : Hash32)
     · split <;> rfl
 
 /-- Validation changes only the known blocks of the node. -/
-private theorem validateChain_with_blocks (node : Node) (fuel : Nat) (hash : Hash32) :
+theorem validateChain_with_blocks (node : Node) (fuel : Nat) (hash : Hash32) :
     { node.validateChain fuel hash with blocks := node.blocks } = node := by
   induction fuel generalizing node hash with
   | zero => rfl
@@ -435,7 +435,7 @@ private theorem validateChain_with_blocks (node : Node) (fuel : Nat) (hash : Has
     · rfl
 
 /-- The validation of an update changes only the known blocks of the node. -/
-private theorem validateHead_with_blocks (node : Node) (version : Nat) (params : Lean.Json) :
+theorem validateHead_with_blocks (node : Node) (version : Nat) (params : Lean.Json) :
     { node.validateHead version params with blocks := node.blocks } = node := by
   simp only [validateHead]
   split
