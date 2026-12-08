@@ -211,7 +211,7 @@ theorem Run.Honest.append {honest : Finset ValidatorIndex} {payloadVote : Slot �
     (pre.append tail).Honest config honest payloadVote key vrfSeed signing :=
   Run.Meets.append honestPre honestTail
 
-/-! ## One block per slot along a run -/
+/-! ## At most one block per slot along a run -/
 
 /-- Two steps of a run are one step, or one of them comes strictly before the other.
 
@@ -262,7 +262,7 @@ theorem Run.block_same_or_slot_lt {first last : ForkedBeaconState preset}
   · exact .inr (.inl ⟨between, Run.block_slot_lt ok between.some ok'⟩)
   · exact .inr (.inr ⟨between, Run.block_slot_lt ok' between.some ok⟩)
 
-/-- A run applies one block per slot.
+/-- A run applies at most one block per slot.
 
 Two block steps of a run at one slot start at one state and carry one signed block. -/
 theorem Run.block_eq_of_slot_eq {first last : ForkedBeaconState preset}
@@ -404,6 +404,8 @@ theorem Run.Honest.voteLeaf_ne {honest : Finset ValidatorIndex} {payloadVote : S
 
 Two blocks of one honest run that one proposer signs at one leaf are one block.
 
+They start at one state.
+
 The leaf is the one drawn for the block of the slot of the state before each step. -/
 theorem Run.Honest.block_eq_of_blockLeaf_eq {honest : Finset ValidatorIndex}
     {payloadVote : Slot → UInt64} {key : ValidatorIndex → Signatures.SecretKey}
@@ -424,10 +426,11 @@ theorem Run.Honest.block_eq_of_blockLeaf_eq {honest : Finset ValidatorIndex}
     (sameProposer : signed.message.proposerIndex = signed'.message.proposerIndex)
     (sameLeaf : signing.leaf signed.message.proposerIndex (.proposal before.slot) =
       signing.leaf signed.message.proposerIndex (.proposal before'.slot)) :
-    (⟨fork, signed⟩ : Σ fork, SignedBeaconBlock preset fork) = ⟨fork', signed'⟩ := by
+    (⟨fork, before⟩ : ForkedBeaconState preset) = ⟨fork', before'⟩ ∧
+      (⟨fork, signed⟩ : Σ fork, SignedBeaconBlock preset fork) = ⟨fork', signed'⟩ := by
   by_cases slots : before.slot = before'.slot
   -- At one slot, the run applies one block.
-  · refine (run.block_eq_of_slot_eq contained contained' ?_).2
+  · refine run.block_eq_of_slot_eq contained contained' ?_
     rw [(honestRun _ contained).2.1.slot, (honestRun _ contained').2.1.slot, slots]
   -- At two slots, the signer draws two leaves.
   · exact absurd sameLeaf
