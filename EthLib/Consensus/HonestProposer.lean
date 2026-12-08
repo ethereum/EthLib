@@ -495,18 +495,26 @@ def getExecutionRequests (executionRequestsList : List ByteArray) :
 
 /-- The sum of the effective balances of some validators.
 
-It fails on an index outside the registry, and on a sum that overflows. -/
+An index outside the registry adds nothing, and a repeated index is counted again.
+
+It fails on a sum that overflows. -/
 def totalEffectiveBalance (state : BeaconState preset fork)
     (validatorIndices : List ValidatorIndex) :
     Except ProposerError Gwei :=
   -- The sum of the effective balances of the validators, below `2^64`.
-  validatorIndices.foldlM (fun total index => do
-    let validator ← (getValidator state index).mapError .accessor
-    (addChecked total validator.effectiveBalance).mapError .arith) 0
+  validatorIndices.foldlM (fun total index =>
+    -- An index not below the length of the registry names no validator, so it adds nothing.
+    --
+    -- For example, the finalized state may not yet include an attached validator's deposit.
+    match state.validators.data[index.toNat]? with
+    | none => pure total
+    | some validator => (addChecked total validator.effectiveBalance).mapError .arith) 0
 
 /-- From Fulu: the number of custody groups of a node, from the validators attached to it.
 
-It fails on an index outside the registry, on a sum that overflows, and on an increment of zero. -/
+An index outside the registry adds no balance.
+
+It fails on a sum that overflows, and on an increment of zero. -/
 def getValidatorsCustodyRequirement (config : Config) (state : BeaconState preset fork)
     (validatorIndices : List ValidatorIndex) : Except ProposerError UInt64 := do
   -- Let `B` be the sum of the effective balances of the validators of the node.
