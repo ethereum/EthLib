@@ -118,11 +118,17 @@ def drawnAttestationLeaf {fork : Fork} (counter : ValidatorIndex → XMSSLeafCou
 
 /-- The signers of the honest validators have room for their duties.
 
-Each honest validator has a list of different duties, whose leaves its signer draws in order.
+Each honest validator has a list of different duties, whose leaves come in order from a counter.
 
-It draws them from the counter in its memory, and the key has a leaf left there for each.
+The counter plus the number of duties is at most `XMSS_KEY_LEAVES`.
 
-That is, the counter plus the number of duties is at most `XMSS_KEY_LEAVES`. -/
+This is an assumption.
+
+The counter is an argument of the theorems, not read from the state.
+
+The premise speaks of the real signer only for the counter of its memory at the start of the run.
+
+The list then holds every duty that the signer draws in the run. -/
 def XmssSignersRoom (honest : Finset ValidatorIndex) (counter : ValidatorIndex → XMSSLeafCounter)
     (duties : ValidatorIndex → List XmssDuty) : Prop :=
   ∀ index ∈ honest, (duties index).Nodup ∧
@@ -239,14 +245,12 @@ theorem PqProposalConditions.exists_leafKeyPairs {honest : Finset ValidatorIndex
       voters slot includable committeeIndex committee below read index member honestMember
     obtain ⟨nodup, fits⟩ := room index honestMember
     exact ⟨validator, found,
-      (XmssDuty.drawnLeaf_fresh (signer := ⟨counter index, some (counter index)⟩) rfl nodup fits
-        listed).2.2 pair⟩
+      (XmssDuty.drawnLeaf_fresh nodup fits listed).2.2 pair⟩
   · -- The proposer's signer draws the leaf of the block, a leaf of its key.
     obtain ⟨listed, validator, found, pair⟩ := block
     obtain ⟨nodup, fits⟩ := room proposer honestProposer
     exact ⟨validator, found,
-      (XmssDuty.drawnLeaf_fresh (signer := ⟨counter proposer, some (counter proposer)⟩) rfl nodup
-        fits listed).2.2 pair⟩
+      (XmssDuty.drawnLeaf_fresh nodup fits listed).2.2 pair⟩
 
 /-- From PQ, an honest proposer gathers the votes of the current epoch that its block may carry.
 

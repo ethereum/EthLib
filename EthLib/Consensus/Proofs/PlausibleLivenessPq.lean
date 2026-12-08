@@ -333,8 +333,8 @@ theorem plausible_liveness_beacon_pq_of_quorum
   obtain ⟨z1, q1, honestQ1, blocksQ1, forkZ1, epochZ1, lastZ1, behindZ1, justifiedZ1, bitsZ1,
       gatheredZ1⟩ :=
     exists_epochStagePq valid apart periodFits roots gloasRoots increment scaled incrementLe
-      committeesPositive pq covered continuation room r1 honest1 blocks1 (by omega) (by omega) first1
-      fresh1 notDue1
+      committeesPositive pq covered continuation room r1 honest1 blocks1 (by omega) (by omega)
+      first1 fresh1 notDue1
   have epochZ1Nat : (getCurrentEpoch z1.state).toNat = (getCurrentEpoch x.state).toNat + 1 := by
     rw [epochZ1, epoch1]
   have conditions1 := continuation z1 (r1.append q1) (honest1.append honestQ1)
@@ -360,8 +360,8 @@ theorem plausible_liveness_beacon_pq_of_quorum
   obtain ⟨z2, q2, honestQ2, blocksQ2, forkZ2, epochZ2, lastZ2, behindZ2, justifiedZ2, bitsZ2,
       gatheredZ2⟩ :=
     exists_epochStagePq valid apart periodFits roots gloasRoots increment scaled incrementLe
-      committeesPositive pq covered continuation room (r1.append (q1.snoc (.slot ok1))) honest2 blocks2
-      (by omega) (by omega) first2 fresh2 ((Step.slot ok1).notDue_of_fresh fresh2)
+      committeesPositive pq covered continuation room (r1.append (q1.snoc (.slot ok1))) honest2
+      blocks2 (by omega) (by omega) first2 fresh2 ((Step.slot ok1).notDue_of_fresh fresh2)
   have epochZ2Nat : (getCurrentEpoch z2.state).toNat = (getCurrentEpoch x.state).toNat + 2 := by
     rw [epochZ2, epoch2]
   let tail := (q1.snoc (.slot ok1)).append q2

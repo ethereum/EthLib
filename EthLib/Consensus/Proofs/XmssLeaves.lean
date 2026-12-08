@@ -273,7 +273,9 @@ theorem XmssDuty.verify_of_run {signer last : XmssSigner} {released : List UInt6
 
 The duty at place `i` of the list gets the counter plus `i`.
 
-A duty not in the list gets the counter plus the length of the list, which no theorem reads. -/
+A duty not in the list gets the counter plus the length of the list.
+
+The liveness conditions ask every duty whose leaf they read to be in the list. -/
 def XmssDuty.drawnLeaf (counter : XMSSLeafCounter) (duties : List XmssDuty) (duty : XmssDuty) :
     UInt64 :=
   counter.nextLeafIndex + (duties.idxOf duty).toUInt64
@@ -293,13 +295,13 @@ theorem XmssDuty.exists_run_of_room {signer : XmssSigner} {counter : XMSSLeafCou
     simp [XmssDuty.drawnLeaf, nodup.idxOf_getElem]
   exact ⟨last, same ▸ run⟩
 
-/-- From a running signer whose counter has room, each duty of the list gets a fresh leaf.
+/-- When a counter has room for a list of different duties, each duty gets a fresh leaf of the key.
 
-It is a leaf of the key, and no other duty of the list gets it.
+No other duty of the list gets it.
 
 Under a key pair, the checks accept what the key signs at that leaf, for every root. -/
-theorem XmssDuty.drawnLeaf_fresh {signer : XmssSigner} {counter : XMSSLeafCounter}
-    (running : signer.memory = some counter) {duties : List XmssDuty} (nodup : duties.Nodup)
+theorem XmssDuty.drawnLeaf_fresh {counter : XMSSLeafCounter} {duties : List XmssDuty}
+    (nodup : duties.Nodup)
     (room : counter.nextLeafIndex.toNat + duties.length ≤ XMSS_KEY_LEAVES.toNat)
     {duty : XmssDuty} (listed : duty ∈ duties) :
     XmssDuty.drawnLeaf counter duties duty < XMSS_KEY_LEAVES ∧
@@ -309,7 +311,9 @@ theorem XmssDuty.drawnLeaf_fresh {signer : XmssSigner} {counter : XMSSLeafCounte
         checks.KeyPairOn prover key pubkey → ∀ root,
           checks.verify pubkey root
             (prover.sign key (XmssDuty.drawnLeaf counter duties duty) root) = true := by
-  obtain ⟨_, run⟩ := XmssDuty.exists_run_of_room running nodup room
+  -- A signer with that counter in memory draws the leaves in one run.
+  obtain ⟨_, run⟩ :=
+    XmssDuty.exists_run_of_room (signer := ⟨counter, some counter⟩) rfl nodup room
   have inKey := XmssDuty.lt_keyLeaves_of_run run (.refl _) listed
   exact ⟨inKey, fun _ otherListed apart => XmssDuty.leaf_ne run (.refl _) otherListed listed apart,
     fun pair root => pair _ root inKey⟩

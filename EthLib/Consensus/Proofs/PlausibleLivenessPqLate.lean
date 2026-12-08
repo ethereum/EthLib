@@ -50,7 +50,8 @@ private theorem previousEpoch_of_run
     {honest : Finset ValidatorIndex} {payloadVote : Slot → UInt64}
     {key : ValidatorIndex → Signatures.SecretKey} {vrfSeed : ValidatorIndex → Bytes32}
     {counter : ValidatorIndex → Cryptography.Xmss.XMSSLeafCounter}
-    {duties : ValidatorIndex → List XmssDuty} {late : Slot → Prop} {proposals : Set Slot} {gap : Nat}
+    {duties : ValidatorIndex → List XmssDuty} {late : Slot → Prop} {proposals : Set Slot}
+    {gap : Nat}
     (continuation : ∀ (u : ForkedBeaconState preset) (run : Run config checks x u),
       run.HonestRecent config honest payloadVote late key vrfSeed → run.BlocksAt proposals →
       (getCurrentEpoch u.state).toNat ≤ (getCurrentEpoch x.state).toNat + 4 →
@@ -145,7 +146,8 @@ private theorem exists_epochStagePqLate
     {honest : Finset ValidatorIndex} {payloadVote : Slot → UInt64}
     {key : ValidatorIndex → Signatures.SecretKey} {vrfSeed : ValidatorIndex → Bytes32}
     {counter : ValidatorIndex → Cryptography.Xmss.XMSSLeafCounter}
-    {duties : ValidatorIndex → List XmssDuty} {late : Slot → Prop} {proposals : Set Slot} {gap : Nat}
+    {duties : ValidatorIndex → List XmssDuty} {late : Slot → Prop} {proposals : Set Slot}
+    {gap : Nat}
     (covered : ∀ slot : Slot,
       (getCurrentEpoch x.state).toNat < (computeEpochAtSlot preset slot).toNat →
       (computeEpochAtSlot preset slot).toNat ≤ (getCurrentEpoch x.state).toNat + 4 →
@@ -261,7 +263,8 @@ private theorem counted_quorumPqLate (valid : config.CommitteeCountsValid preset
     {honest : Finset ValidatorIndex} {payloadVote : Slot → UInt64}
     {key : ValidatorIndex → Signatures.SecretKey} {vrfSeed : ValidatorIndex → Bytes32}
     {counter : ValidatorIndex → Cryptography.Xmss.XMSSLeafCounter}
-    {duties : ValidatorIndex → List XmssDuty} {late : Slot → Prop} {proposals : Set Slot} {gap : Nat}
+    {duties : ValidatorIndex → List XmssDuty} {late : Slot → Prop} {proposals : Set Slot}
+    {gap : Nat}
     (active : ∀ i ∈ honest, ∀ epoch : Epoch,
       epoch.toNat ≤ (getCurrentEpoch x.state).toNat + 4 →
       (getCurrentEpoch x.state).toNat ≤ epoch.toNat →
@@ -393,7 +396,8 @@ theorem plausible_liveness_beacon_pq_late
       data.source.epoch ≤ x.state.currentJustifiedCheckpoint.epoch ∧
         data.target.epoch ≤ getCurrentEpoch x.state)
     {counter : ValidatorIndex → Cryptography.Xmss.XMSSLeafCounter}
-    {duties : ValidatorIndex → List XmssDuty} {late : Slot → Prop} {proposals : Set Slot} {gap : Nat}
+    {duties : ValidatorIndex → List XmssDuty} {late : Slot → Prop} {proposals : Set Slot}
+    {gap : Nat}
     -- Each slot that `late` takes is in an epoch after `e`.
     (lateFrom : ∀ slot : Slot, late slot →
       (getCurrentEpoch x.state).toNat < (computeEpochAtSlot preset slot).toNat)
