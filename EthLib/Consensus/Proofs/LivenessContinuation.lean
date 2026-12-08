@@ -929,11 +929,11 @@ theorem exists_epochContinuationLate {s : ForkedBeaconState preset}
       ∃ proposal ∈ proposals, slot < proposal ∧ slot.toNat + delay ≤ proposal.toNat ∧
         computeEpochAtSlot preset proposal = getCurrentEpoch s.state ∧
         proposal.toNat ≤ slot.toNat + gap)
-    -- At each slot of a proposal, a block with the property passes from such a state.
+    -- At each slot of a proposal, a block with the property passes from a state reached as above.
     --
     -- It gathers the votes of the slots at least the delay before it, within the gap.
     --
-    -- It also gathers the late votes of the previous epoch a delay or more before it.
+    -- It also gathers the late votes of the epoch before, a delay or more before it, in the gap.
     (propose : ∀ {fork : Fork} (w : BeaconState preset fork) (run : Run config checks s ⟨fork, w⟩),
       run.Meets good → run.BlocksAt proposals →
       getCurrentEpoch w = getCurrentEpoch s.state →

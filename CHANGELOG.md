@@ -12,6 +12,7 @@ Not yet released.
 - In Lean, plausible liveness of the beacon chain holds from PQ for blocks that also carry the late votes of the epoch before (`plausible_liveness_beacon_pq_late`, `Consensus/Proofs/PlausibleLivenessPqLate.lean`, [#5627](https://github.com/ethereum/EthLib/issues/5627)).
   A run from a state `x` at PQ in an epoch `e` past the first, by honest steps with recent votes, finalizes an epoch of at least `e + 1`, above the justified epoch at `x`, and no honest validator becomes slashable.
   The run ends in `e + 5` or before.
+  `Run.Meets.append` joins two runs that meet a property of steps; `Run.Honest.built` and `Run.HonestRecent.built` show that an honest proposer may build each block of such a run.
   The honest stake must cover two thirds of the active stake and the stake margin, with no set left out; the window, the guard and the drift premise reach `e + 4`, and the seed lookahead four epochs.
   The drift bound and the absence of a legacy key collision are assumptions from PQ, as for `plausible_liveness_beacon_pq`.
   `Run.HonestRecent.slashed_of_slashed` (`Consensus/Proofs/LivenessRecentVotes.lean`) shows that such a run slashes no validator; `Run.slashed_of_slashed_of_built` (`Consensus/Proofs/LivenessVotes.lean`) does so for any run whose blocks meet `Step.HonestlyBuilt`, and `unslashed_of_builtRun` (`Consensus/Proofs/PlausibleLivenessSteps.lean`) shows that a validator active at the end of such a run and unslashed at its start stays unslashed.

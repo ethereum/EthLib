@@ -319,8 +319,9 @@ It leaves out the last `MIN_ATTESTATION_INCLUSION_DELAY_PQ` slots of the epoch i
 theorem exists_epochContinuationPqLate
     [∀ fork, LawfulSszProjection (BeaconState preset fork)]
     [∀ fork, LawfulSszType (BeaconBlockBody preset fork)]
-    -- The committee counts are valid, and the preset meets the bounds of the honest block.
+    -- The committee counts are valid.
     [NeZero preset.SYNC_COMMITTEE_SIZE.toNat] (valid : config.CommitteeCountsValid preset)
+    -- The preset meets the bounds of the honest block.
     (apart : preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
     (periodFits :
       preset.EPOCHS_PER_ETH1_VOTING_PERIOD.toNat * preset.SLOTS_PER_EPOCH.toNat < 2 ^ 64)

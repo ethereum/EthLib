@@ -307,7 +307,7 @@ private theorem advanceSlot_previousJustified_epoch {fork : Fork}
 
 /-- One step of a chain acts on the previous justified checkpoint as one slot does.
 
-A block keeps it, and so does an upgrade.
+A block or an upgrade does not lower it.
 
 The first state keeps the invariant of the state transition. -/
 private theorem ChainStep.previousJustified_epoch {a b : ForkedBeaconState preset}
