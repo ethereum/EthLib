@@ -615,7 +615,7 @@ theorem processAttestation_of_altair {state : BeaconState preset fork} {config :
       processAttestationAltair config checks state attestation altair parentSlot := by
   simp [processAttestation, altair]
 
-/-- From Altair, the values that a successful attestation computes, each with its step.
+/-- From Altair, the checks and the values of a successful attestation, each value with its step.
 
 It writes the flags of its target epoch, then raises the balance of the proposer.
 
@@ -628,14 +628,14 @@ structure AttestationAltairRun (config : Config) (checks : SignatureChecks)
     attestation.data.target.epoch = getCurrentEpoch state
   /-- The target epoch is the epoch of the slot of the attestation. -/
   slotEpochOk : attestation.data.target.epoch = computeEpochAtSlot preset attestation.data.slot
-  /-- The slot of the state before the attestation is at least the least inclusion delay later. -/
+  /-- The attestation slot plus the least inclusion delay is at most the slot of the state. -/
   delayOk : attestation.data.slot.toNat + preset.MIN_ATTESTATION_INCLUSION_DELAY.toNat ≤
     state.slot.toNat
   /-- The check of the inclusion deadline passes on the state before the attestation. -/
   deadlineOk : checkInclusionDeadline state attestation.data.slot = .ok ()
   /-- The check of the committees and the bits passes on the state before the attestation. -/
   committeesOk : checkAttestationCommittees state attestation = .ok ()
-  /-- The participation flags that the attestation earns. -/
+  /-- The indices of the participation flags that the attestation earns. -/
   earned : List UInt64
   /-- The reading of the earned flags, from the state before the attestation, succeeds. -/
   earnedOk : getAttestationParticipationFlagIndices state attestation.data
@@ -654,7 +654,7 @@ structure AttestationAltairRun (config : Config) (checks : SignatureChecks)
   attesters : List ValidatorIndex
   /-- The reading of the attesters, from the state before the attestation, succeeds. -/
   attestersOk : getAttestingIndices state attestation = .ok attesters
-  /-- The flags of the target epoch after the attesters. -/
+  /-- The flags of the target epoch after the flags of each attester are added. -/
   updated : EpochParticipation preset fork
   /-- The sum of the rewards of the new flags. -/
   numerator : Gwei
@@ -665,9 +665,7 @@ structure AttestationAltairRun (config : Config) (checks : SignatureChecks)
     else state.previousEpochParticipation altair), 0) = .ok (updated, numerator)
   /-- The proposer of the slot. -/
   proposer : ValidatorIndex
-  /-- The reading of the proposer, from the state before the attestation, succeeds.
-
-  The step reads it after the new flags, which do not change the proposer. -/
+  /-- The proposer, read from the state before the attestation, since the new flags keep it. -/
   proposerOk : getBeaconProposerIndex state = .ok proposer
   /-- The state after the proposer reward. -/
   raised : BeaconState preset fork
@@ -676,7 +674,7 @@ structure AttestationAltairRun (config : Config) (checks : SignatureChecks)
       (attestation.data.target.epoch == getCurrentEpoch state) updated) proposer
     (numerator / ((WEIGHT_DENOMINATOR - PROPOSER_WEIGHT) * WEIGHT_DENOMINATOR /
       PROPOSER_WEIGHT)) = .ok raised
-  /-- The state after the weight of the builder payment. -/
+  /-- The last state: after the weighing from Gloas, and after the proposer reward before. -/
   weighed : BeaconState preset fork
   /-- From Gloas, the weighing of the payment succeeds from the state after the proposer reward. -/
   weighedOk : ∀ gloas : .glamsterdam ≤ fork, recordPaymentWeight raised gloas attestation.data
@@ -684,25 +682,24 @@ structure AttestationAltairRun (config : Config) (checks : SignatureChecks)
     (if attestation.data.target.epoch == getCurrentEpoch state then
       state.currentEpochParticipation altair
     else state.previousEpochParticipation altair) updated attesters = .ok weighed
-  /-- Before Gloas, no payment is weighed, so it is the state after the proposer reward. -/
+  /-- Before Gloas no payment is weighed, so the last state is the one after the proposer reward. -/
   weighedBefore : fork < .glamsterdam → weighed = raised
 
-/-- The state after an attestation: the state after the weight of the payment, if one runs. -/
+/-- The state after an attestation: the state after the weighing of the payment, if one runs. -/
 abbrev AttestationAltairRun.result {attestation : Attestation preset fork}
     {altair : .altair ≤ fork}
     (run : AttestationAltairRun config checks state attestation altair parentSlot) :
     BeaconState preset fork :=
   run.weighed
 
-/-- After the proposer reward, an attestation writes only the pending payments of the builders.
--/
+/-- After the proposer reward, an attestation writes only the pending payments of the builders. -/
 theorem AttestationAltairRun.result_writes {attestation : Attestation preset fork}
     {altair : .altair ≤ fork}
     (run : AttestationAltairRun config checks state attestation altair parentSlot) :
     run.result =
       { run.raised with builderPendingPayments := run.result.builderPendingPayments } := by
   by_cases gloas : .glamsterdam ≤ fork
-  -- From Gloas the weight of a payment writes only the pending payments.
+  -- From Gloas the weighing of a payment writes only the pending payments.
   · exact recordPaymentWeight_eq (run.weighedOk gloas)
   -- Before Gloas the result is the state after the proposer reward.
   · have kept : run.result = run.raised := run.weighedBefore (Nat.lt_of_not_le gloas)
@@ -727,7 +724,7 @@ theorem AttestationAltairRun.weigh_ok {attestation : Attestation preset fork}
 
 /-- From Altair, a successful attestation gives a run whose result is the state it returns.
 
-The weight of the payment runs from Gloas. -/
+The weighing of the payment runs from Gloas. -/
 theorem processAttestationAltair_steps {attestation : Attestation preset fork}
     {altair : .altair ≤ fork}
     (computed :
@@ -845,7 +842,7 @@ theorem processAttestationAltair_eq_ok_iff {attestation : Attestation preset for
       earned, earnedOk, indexed, indexedOk, validOk, total, totalOk, attesters, attestersOk,
       updated, numerator, folded, proposer, proposerOk, raised, raisedOk, after,
       fun gloas => ?_, fun early => ?_⟩
-    -- The last step is the weight of the payment from Gloas, and a plain return before.
+    -- The last step is the weighing of the payment from Gloas, and a plain return before.
     · simpa only [gloas, ↓reduceDIte] using final
     · have notGloas : ¬ .glamsterdam ≤ fork := Nat.not_le_of_lt early
       simp only [notGloas, ↓reduceDIte] at final

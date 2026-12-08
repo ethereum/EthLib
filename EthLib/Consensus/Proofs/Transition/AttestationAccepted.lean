@@ -600,6 +600,8 @@ theorem processAttestation_paymentRoom {attestation : Attestation preset fork}
   have altair : .altair ≤ fork := Nat.le_trans (by decide) gloas
   rw [processAttestation_of_altair altair] at computed
   obtain ⟨run, result⟩ := processAttestationAltair_steps computed
+  -- From Gloas the weighing gives the state after.
+  --
   -- The proof generalizes over the epoch of the flags, so it names the facts that read it.
   have final : _ = Except.ok run.result := run.weighedOk gloas
   rw [← result] at final
@@ -936,7 +938,7 @@ theorem processAttestation_exists_ok {budget scoreBound : Nat}
   refine ⟨after, ?_, ?_⟩
   -- The rest of the step reads the state and adds rewards with checked arithmetic.
   --
-  -- From Gloas the weight of the payment gives the state after it, and before Gloas none runs.
+  -- From Gloas the weighing of the payment gives the state after it, and before Gloas none runs.
   · exact processAttestationAltair_eq_result
       { recentOk := recent, slotEpochOk := slotEpoch, delayOk := early, deadlineOk,
         committeesOk := committees, earned, earnedOk, indexed, indexedOk, validOk, total,
