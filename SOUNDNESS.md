@@ -7662,12 +7662,12 @@ An account override sets each field that it gives, and keeps the others (`applyA
 `stateDiff` keeps the slots that it does not name, and `state` clears them (`applyAccountOverride_stateDiff`, `applyAccountOverride_state`).
 The overrides of a block keep every account that they do not name (`applyOverrides_not_mem`), and act on each account they name as its override alone (`applyOverrides_mem`).
 A call fills its defaults: its type, its nonce, its gas and the zero address as sender.
-A call of type 0, 1 or 2 without `to` asks to create a contract.
-A call of type 3 or 4 needs a recipient (`exists_toTransaction_eq_ok_iff`).
-That lemma says when the request makes a transaction, not whether the transaction then succeeds.
-The [notes](https://github.com/ethereum/execution-apis/blob/ea956d3f4e433b6896d5d7b23fd0e6f96aef424c/docs-api/docs/ethsimulatev1-notes.mdx#L54-L55) and the [schema of a call](https://github.com/ethereum/execution-apis/blob/ea956d3f4e433b6896d5d7b23fd0e6f96aef424c/src/schemas/execute.yaml#L255-L264) give both defaults, since [execution-apis#1043](https://github.com/ethereum/execution-apis/pull/1043) made the schema match the notes.
 Filling them keeps every field that the call gives, and changes no other field (`GenericTransaction.withDefaults_type` and the lemmas after it).
 The nonce is that of the sender after the earlier calls, and the gas is what the block has left.
+A call without `from` comes from the zero address, and a call without `to` has no recipient, as the [notes](https://github.com/ethereum/execution-apis/blob/ea956d3f4e433b6896d5d7b23fd0e6f96aef424c/docs-api/docs/ethsimulatev1-notes.mdx#L54-L55) and the [schema of a call](https://github.com/ethereum/execution-apis/blob/ea956d3f4e433b6896d5d7b23fd0e6f96aef424c/src/schemas/execute.yaml#L255-L264) give.
+So a call of type 0, 1 or 2 without `to` asks to create a contract (`to_of_toTransaction_eq_ok`).
+A call of type 3 or 4 needs a recipient (`exists_toTransaction_eq_ok_iff`).
+That lemma says when the request makes a transaction, not whether the transaction then succeeds.
 The execution core takes four exceptions of a simulated block as optional overrides, whose defaults leave a real block unchanged.
 They are a sender given in place of the signature, the precompile that a call to each address runs, a base fee per blob gas that the block sets, and rules of a transaction that the simulation lifts.
 The lifted rules are the nonce check, the caps at `2^24` of EIP-7825 and EIP-8037, the cap of EIP-8037 at `2^32 - 1` on the gas limit, and the base fee of a transaction whose fee cap is 0.
@@ -7695,6 +7695,7 @@ Where the source is silent or conflicts with itself, EthLib follows the fixtures
   So EthLib rejects a block number at or above `2^64` with `-38020`, and such a time with `-38021`, since no 64-bit value follows `2^64 - 1`;
 - a call without a type is type 2, and type 3 with blob hashes, as the fixtures show; a blob fee cap alone keeps type 2;
 - the source is silent on a call without a type that type 2 cannot carry, so EthLib makes authorizations type 4, and a gas price type 0, or type 1 with an access list;
+- the schema gives `to` the default `null` for every type, but EIP-4844 and EIP-7702 give a transaction of type 3 or 4 a recipient, so EthLib rejects such a call without `to` with `-32602`;
 - a gap block comes a block time after the block before it, 12 seconds by default, and counts toward the limit of 256 blocks;
 - an unknown base block, and a move of an address that is not a precompile, get `-32000`;
 - a precompile moved to its own address gets `-38022`;
