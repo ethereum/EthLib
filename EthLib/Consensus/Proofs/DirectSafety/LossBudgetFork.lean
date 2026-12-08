@@ -72,7 +72,8 @@ private theorem active_partials_le {gloas : Bool} {g x y : ForkedBeaconState pre
   have xIndexable := (run_justified_separated shared genesis).1.registryIndexable
   rw [active_sum_eq x xIndexable fun n =>
     (events.map (Apriori.Internal.floorPartialDebit (UInt64.ofNat n))).sum]
-  refine (Apriori.Internal.stopped_partial_occurrences_any_fork shared genesis tail beforePq
+  refine (Apriori.Internal.stopped_partial_occurrences_any_fork shared genesis tail
+    (.inl beforePq)
     endEpoch replayed _ (fun _ => events) (fun n member => ?_)
     fun _ _ => List.prefix_refl _).trans ?_
   · obtain ⟨v, found, _⟩ := active_position x xIndexable member

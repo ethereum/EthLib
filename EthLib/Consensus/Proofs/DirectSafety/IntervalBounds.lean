@@ -2401,10 +2401,13 @@ private theorem intervalLoss_step_sites {x y : ForkedBeaconState preset}
         exact cachedLate.trans ((sites.2.2 electra).2 e member)
     · exact crossingBound e member
 
-/-- Before PQ, a replay event inherits registry, exit-order, balance and epoch bounds. -/
+/-- A replay event inherits registry, exit-order, balance and epoch bounds.
+
+The run must not cross the upgrade to PQ. -/
 theorem replay_event_provenance_any_fork {g x y : ForkedBeaconState preset}
     (shared : Run config checks g x) (tail : Run config checks x y)
-    (genesis : Genesis (config := config) (checks := checks) g) (beforePq : y.fork < .pq)
+    (genesis : Genesis (config := config) (checks := checks) g)
+    (within : PqUncrossed x.fork y.fork)
     (high : Nat)
     (endEpoch : (getCurrentEpoch y.state).toNat ≤ high + 1)
     (events : List (BalanceEvent preset)) (replayed : tail.balanceEvents high = .ok events)
@@ -2428,16 +2431,15 @@ theorem replay_event_provenance_any_fork {g x y : ForkedBeaconState preset}
     obtain ⟨added, addedOk, rfl⟩ := rest
     rcases List.mem_append.mp member with old | added
     · obtain ⟨first, during, final, ordered, matched, lo, hi⟩ :=
-        ih (Nat.lt_of_le_of_lt step.chainStep.fork_le beforePq) selected prior priorOk old
-      exact ⟨first, during, final.trans
-        (RegistryLifecycle.chainStep step.chainStep (.inl beforePq)),
+        ih (within.prefix step.chainStep.fork_le) selected prior priorOk old
+      exact ⟨first, during, final.trans (RegistryLifecycle.chainStep step.chainStep
+          (within.suffix (fork_le_of_chainSteps pre.chainSteps))),
         ordered, matched, lo, hi.trans (UInt64.le_iff_toNat_le.mp step.chainStep.currentEpoch_le)⟩
     · obtain ⟨first, during, final, ordered, matched, lo, hi, _⟩ :=
-        (intervalLoss_step_sites step (.inl beforePq)
+        (intervalLoss_step_sites step (within.suffix (fork_le_of_chainSteps pre.chainSteps))
           (run_justified_separated (shared.append pre) genesis).1 addedOk).1 event added
-      exact ⟨(pre.registryLifecycle
-        (.inl (Nat.lt_of_le_of_lt step.chainStep.fork_le beforePq))).trans first, during, final,
-        ordered, matched, (runEpoch pre).trans lo, hi⟩
+      exact ⟨(pre.registryLifecycle (within.prefix step.chainStep.fork_le)).trans first, during,
+        final, ordered, matched, (runEpoch pre).trans lo, hi⟩
 
 /-- Before Heze, a replay event inherits registry, exit-order, balance and epoch bounds. -/
 theorem replay_event_provenance_of_lt_hegota {g x y : ForkedBeaconState preset}
@@ -2453,7 +2455,7 @@ theorem replay_event_provenance_of_lt_hegota {g x y : ForkedBeaconState preset}
       BalancesMatch event.after.state ∧
       (getCurrentEpoch x.state).toNat ≤ (getCurrentEpoch event.before.state).toNat ∧
       (getCurrentEpoch event.before.state).toNat ≤ (getCurrentEpoch y.state).toNat :=
-  replay_event_provenance_any_fork shared tail genesis (Nat.lt_trans early (by decide)) high
+  replay_event_provenance_any_fork shared tail genesis (.inl (Nat.lt_trans early (by decide))) high
     endEpoch events replayed event member
 
 /-- Before Gloas, a replay event inherits registry, exit-order, balance and epoch bounds. -/
@@ -2470,12 +2472,13 @@ theorem replay_event_provenance {g x y : ForkedBeaconState preset}
       BalancesMatch event.after.state ∧
       (getCurrentEpoch x.state).toNat ≤ (getCurrentEpoch event.before.state).toNat ∧
       (getCurrentEpoch event.before.state).toNat ≤ (getCurrentEpoch y.state).toNat :=
-  replay_event_provenance_any_fork shared tail genesis (Nat.lt_trans early (by decide)) high
+  replay_event_provenance_any_fork shared tail genesis (.inl (Nat.lt_trans early (by decide))) high
     endEpoch events replayed event member
 
 private theorem intervalLoss_event_slashed {g x y : ForkedBeaconState preset}
     (shared : Run config checks g x) (tail : Run config checks x y)
-    (genesis : Genesis (config := config) (checks := checks) g) (beforePq : y.fork < .pq)
+    (genesis : Genesis (config := config) (checks := checks) g)
+    (within : PqUncrossed x.fork y.fork)
     (high : Nat)
     (endEpoch : (getCurrentEpoch y.state).toNat ≤ high + 1)
     (events : List (BalanceEvent preset)) (replayed : tail.balanceEvents high = .ok events)
@@ -2494,10 +2497,10 @@ private theorem intervalLoss_event_slashed {g x y : ForkedBeaconState preset}
     obtain ⟨added, addedOk, rfl⟩ := rest
     rcases List.mem_append.mp member with old | added
     · obtain ⟨during, final, source⟩ :=
-        ih (Nat.lt_of_le_of_lt step.chainStep.fork_le beforePq) selected prior priorOk old
+        ih (within.prefix step.chainStep.fork_le) selected prior priorOk old
       exact ⟨during, final.trans step.slashedPersistence, source⟩
     · obtain ⟨_, _, _, _, _, _, _, during, final, source, _, _⟩ :=
-        (intervalLoss_step_sites step (.inl beforePq)
+        (intervalLoss_step_sites step (within.suffix (fork_le_of_chainSteps pre.chainSteps))
           (run_justified_separated (shared.append pre) genesis).1 addedOk).1 event added
       exact ⟨during, final, source⟩
 
@@ -3012,7 +3015,8 @@ private theorem intervalLoss_exit_of_not_recent {f h : Fork}
 
 private theorem intervalLoss_supported_events {g x y : ForkedBeaconState preset}
     (shared : Run config checks g x) (tail : Run config checks x y)
-    (genesis : Genesis (config := config) (checks := checks) g) (beforePq : y.fork < .pq)
+    (genesis : Genesis (config := config) (checks := checks) g)
+    (within : PqUncrossed x.fork y.fork)
     (high : Nat)
     (endEpoch : (getCurrentEpoch y.state).toNat ≤ high + 1)
     (events : List (BalanceEvent preset)) (replayed : tail.balanceEvents high = .ok events)
@@ -3026,7 +3030,7 @@ private theorem intervalLoss_supported_events {g x y : ForkedBeaconState preset}
         isActiveValidator w (getPreviousEpoch event.before.state) = true) := by
   intro event member
   obtain ⟨first, during, last, _, _, lo, hi⟩ :=
-    replay_event_provenance_any_fork shared tail genesis beforePq high endEpoch
+    replay_event_provenance_any_fork shared tail genesis within high endEpoch
       events replayed event member
   obtain ⟨w, middle, firstLife⟩ := first.validators i v found
   obtain ⟨final, finalFound, lastLife⟩ := (during.trans last).validators i w middle
@@ -3839,7 +3843,8 @@ theorem _root_.EthLib.Consensus.Step.consolidation_withdrawable {x y : ForkedBea
 
 private theorem intervalLoss_event_nondebit {g x y : ForkedBeaconState preset}
     (shared : Run config checks g x) (tail : Run config checks x y)
-    (genesis : Genesis (config := config) (checks := checks) g) (beforePq : y.fork < .pq)
+    (genesis : Genesis (config := config) (checks := checks) g)
+    (within : PqUncrossed x.fork y.fork)
     (high : Nat) (endEpoch : (getCurrentEpoch y.state).toNat ≤ high + 1)
     (events : List (BalanceEvent preset)) (replayed : tail.balanceEvents high = .ok events)
     (i : ValidatorIndex) (v w : Validator)
@@ -3848,11 +3853,11 @@ private theorem intervalLoss_event_nondebit {g x y : ForkedBeaconState preset}
     (event : BalanceEvent preset) (member : event ∈ events) (source : event.source = .slashings) :
     actualBalanceAt event.before i.toNat ≤ actualBalanceAt event.after i.toNat := by
   obtain ⟨first, during, last, _⟩ := replay_event_provenance_any_fork shared tail genesis
-    beforePq high endEpoch events replayed event member
+    within high endEpoch events replayed event member
   obtain ⟨before, beforeFound, _⟩ := first.validators i.toNat v found
   obtain ⟨after, afterFound, _⟩ := during.validators i.toNat before beforeFound
   obtain ⟨eventKeeps, finalKeeps, site⟩ := intervalLoss_event_slashed shared tail genesis
-    beforePq high endEpoch events replayed event member
+    within high endEpoch events replayed event member
   -- The registry only grows to `y`, whose positions fit 64 bits.
   have indexable : event.before.state.RegistryIndexable :=
     (during.trans last).size_le.trans
@@ -4079,7 +4084,7 @@ The withdrawals and requests between the two states read caps at least those at 
 private theorem intervalLoss_run_split {g x : ForkedBeaconState preset}
     (shared : Run config checks g x) (genesis : Genesis (config := config) (checks := checks) g)
     (caps : CapOrder preset) (high i : Nat) :
-    ∀ {y : ForkedBeaconState preset} (tail : Run config checks x y), y.fork < .pq →
+    ∀ {y : ForkedBeaconState preset} (tail : Run config checks x y), PqUncrossed x.fork y.fork →
       (getCurrentEpoch y.state).toNat ≤ high + 1 →
       ∀ {events : List (BalanceEvent preset)}, tail.balanceEvents high = .ok events →
         Internal.Linked i (actualBalanceAt x i) (actualBalanceAt y i) events ∧
@@ -4104,17 +4109,18 @@ private theorem intervalLoss_run_split {g x : ForkedBeaconState preset}
     · have short := sub.length_le
       simp [Run.balancePath] at short
   | @snoc m n pre step ih =>
-    intro beforePq endEpoch events replayed
+    intro within endEpoch events replayed
     have selected := (UInt64.le_iff_toNat_le.mp step.chainStep.currentEpoch_le).trans endEpoch
     simp only [Run.balanceEvents, bind_ok_iff] at replayed
     obtain ⟨prior, priorOk, rest⟩ := replayed
     simp only [selected, ↓reduceIte, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at rest
     obtain ⟨added, addedOk, rfl⟩ := rest
     obtain ⟨whole, ones, twos⟩ :=
-      ih (Nat.lt_of_le_of_lt step.chainStep.fork_le beforePq) selected priorOk
+      ih (within.prefix step.chainStep.fork_le) selected priorOk
     have holds := (run_justified_separated (shared.append pre) genesis).1
     obtain ⟨p', first, second, path, rfl, one, two, crossings, capped⟩ :=
-      intervalLoss_step_split step (.inl beforePq) holds caps addedOk i
+      intervalLoss_step_split step (within.suffix (fork_le_of_chainSteps pre.chainSteps)) holds
+        caps addedOk i
     have stepNet := Internal.Linked.append one two
     -- Each withdrawal or request of the step reads a cap at least that of an earlier state.
     have lift : ∀ p ∈ pre.balancePath, ∀ b, intervalLoss_CapsAfter i p b →
@@ -4219,7 +4225,8 @@ private theorem intervalLoss_effective_loss {g x y : ForkedBeaconState preset}
     (shared : Run config checks g x) (tail : Run config checks x y)
     (genesis : Genesis (config := config) (checks := checks) g)
     (caps : CapOrder preset) (aligned : MaxEffectiveBalancesAligned preset)
-    (beforePq : y.fork < .pq) (high : Nat) (endEpoch : (getCurrentEpoch y.state).toNat ≤ high + 1)
+    (within : PqUncrossed x.fork y.fork) (high : Nat)
+    (endEpoch : (getCurrentEpoch y.state).toNat ≤ high + 1)
     (i : Nat) (v : Validator) (found : x.state.validators.data[i]? = some v)
     (activated : v.activationEpoch ≠ FAR_FUTURE_EPOCH)
     (events : List (BalanceEvent preset)) (replayed : tail.balanceEvents high = .ok events)
@@ -4238,7 +4245,7 @@ private theorem intervalLoss_effective_loss {g x y : ForkedBeaconState preset}
         ⟨(tracked e inside).2.ge, (tracked e inside).1.le⟩) _)
   have first := reachable_effective_alignment shared genesis aligned v
     (by simpa using Array.mem_of_getElem? found)
-  obtain ⟨w, located, _⟩ := (tail.registryLifecycle (.inl beforePq)).validators i v found
+  obtain ⟨w, located, _⟩ := (tail.registryLifecycle within).validators i v found
   have last := reachable_effective_alignment (shared.append tail) genesis aligned w
     (by simpa using Array.mem_of_getElem? located)
   rcases Nat.eq_zero_or_pos preset.EFFECTIVE_BALANCE_INCREMENT.toNat with zero | increment
@@ -4274,7 +4281,7 @@ private theorem intervalLoss_effective_loss {g x y : ForkedBeaconState preset}
       intro p q sub peak ⟨u, atP, above⟩
       refine Nat.le_of_not_lt fun below => calm ?_
       obtain ⟨a, b, c, split, toP, toQ, capsP⟩ :=
-        (intervalLoss_run_split shared genesis caps high i tail beforePq endEpoch replayed).2.2
+        (intervalLoss_run_split shared genesis caps high i tail within endEpoch replayed).2.2
           p q sub
       replace toP := toP.net
       replace toQ := toQ.net
@@ -4343,7 +4350,7 @@ private theorem intervalLoss_effective_loss_prefix {g x a y : ForkedBeaconState 
       event.source = .slashings → actualBalanceAt event.before i ≤ actualBalanceAt event.after i) :
     effectiveAt x i - effectiveAt a i ≤ keyLoss x i events := by
   obtain ⟨prior, priorOk, initialEvents⟩ := pre.balanceEvents_prefix post high events replayed
-  have bounded := intervalLoss_effective_loss shared pre genesis caps aligned beforePq high
+  have bounded := intervalLoss_effective_loss shared pre genesis caps aligned (.inl beforePq) high
     endEpoch i v found activated prior priorOk (supported prior priorOk) (slashings prior priorOk)
   obtain ⟨rest, rfl⟩ := initialEvents
   exact bounded.trans (keyLoss_le_append x i prior rest)
@@ -4368,7 +4375,7 @@ private theorem intervalLoss_retained {g x y : ForkedBeaconState preset}
         Models.supported (recentKeys y.state) (effectiveWeight y.state) v.pubkey ≤
       keyLoss x i.toNat events := by
   have ⟨_, _, _, _, initialized⟩ := genesis
-  have supported := intervalLoss_supported_events shared tail genesis beforePq high
+  have supported := intervalLoss_supported_events shared tail genesis (.inl beforePq) high
     endEpoch events replayed i.toNat v w found located active recent
   have activated := Consensus.Internal.assigned_of_active active
   obtain ⟨last, lastFound, key⟩ := validators_getElem?_of_validatorKeys_prefix
@@ -4385,14 +4392,17 @@ private theorem intervalLoss_retained {g x y : ForkedBeaconState preset}
       (run_justified_separated (shared.append tail) genesis).1.registryIndexable uniqueY
       i w located recent (by rw [key]; exact unslashed)]
   exact intervalLoss_effective_loss shared tail genesis caps aligned
-    beforePq high endEpoch i.toNat v found activated events replayed supported slashings
+    (.inl beforePq) high endEpoch i.toNat v found activated events replayed supported slashings
 
-/-- A key active at `x` and active and unslashed at `y` loses at most its charge, before PQ. -/
+/-- A key active at `x` and active and unslashed at `y` loses at most its charge.
+
+The run must not cross the upgrade to PQ. -/
 theorem effectiveFall_le_keyLoss_any_fork {g x y : ForkedBeaconState preset}
     (shared : Run config checks g x) (tail : Run config checks x y)
     (genesis : Genesis (config := config) (checks := checks) g)
     (caps : CapOrder preset) (aligned : MaxEffectiveBalancesAligned preset)
-    (beforePq : y.fork < .pq) (high : Nat) (endEpoch : (getCurrentEpoch y.state).toNat ≤ high + 1)
+    (within : PqUncrossed x.fork y.fork) (high : Nat)
+    (endEpoch : (getCurrentEpoch y.state).toNat ≤ high + 1)
     {events : List (BalanceEvent preset)} (replayed : tail.balanceEvents high = .ok events)
     (i : ValidatorIndex) (v w : Validator)
     (found : x.state.validators.data[i.toNat]? = some v)
@@ -4402,13 +4412,13 @@ theorem effectiveFall_le_keyLoss_any_fork {g x y : ForkedBeaconState preset}
     (unslashed : w.slashed = false) :
     effectiveAt x i.toNat - effectiveAt y i.toNat ≤ keyLoss x i.toNat events := by
   -- Every event finds the key active at its start, in its current or previous epoch.
-  have supported := intervalLoss_supported_events shared tail genesis beforePq high
+  have supported := intervalLoss_supported_events shared tail genesis within high
     endEpoch events replayed i.toNat v w found located active (.inl activeY)
   -- A key unslashed at `y` loses nothing at a slashing event.
   exact intervalLoss_effective_loss shared tail genesis caps aligned
-    beforePq high endEpoch i.toNat v found (Consensus.Internal.assigned_of_active active) events
+    within high endEpoch i.toNat v found (Consensus.Internal.assigned_of_active active) events
     replayed supported fun event member source =>
-      intervalLoss_event_nondebit shared tail genesis beforePq high endEpoch events replayed
+      intervalLoss_event_nondebit shared tail genesis within high endEpoch events replayed
         i v w found located unslashed event member source
 
 /-- Before Gloas, a key active at `x` and active and unslashed at `y` loses at most its charge. -/
@@ -4427,8 +4437,8 @@ theorem effectiveFall_le_keyLoss {g x y : ForkedBeaconState preset}
     (unslashed : w.slashed = false) :
     effectiveAt x i.toNat - effectiveAt y i.toNat ≤ keyLoss x i.toNat events :=
   effectiveFall_le_keyLoss_any_fork shared tail genesis caps aligned
-    (Nat.lt_trans early (by decide)) high endEpoch replayed i v w found located active activeY
-    unslashed
+    (.inl (Nat.lt_trans early (by decide))) high endEpoch replayed i v w found located active
+    activeY unslashed
 
 private theorem intervalLoss_departing {g x y : ForkedBeaconState preset}
     (shared : Run config checks g x) (tail : Run config checks x y)
@@ -4468,7 +4478,7 @@ private theorem intervalLoss_departing {g x y : ForkedBeaconState preset}
   have bound := intervalLoss_effective_loss_prefix shared pre rest genesis caps aligned
     beforePqA high lastEpoch i.toNat v found activated events
     (decomposed ▸ replayed) (fun prior priorOk =>
-      intervalLoss_supported_events shared pre genesis beforePqA high lastEpoch
+      intervalLoss_supported_events shared pre genesis (.inl beforePqA) high lastEpoch
         prior priorOk i.toNat v first found before active recent)
     (slashings a pre rest decomposed)
   have uniqueX := (validatorKeys_prefix_and_distinct_of_genesis_chainSteps initialized
@@ -4601,7 +4611,7 @@ private theorem intervalLoss_departure_bound {g x y : ForkedBeaconState preset}
       have same := Option.some.inj (lastFound.symm.trans located)
       subst last
       simp [finalFlag] at slashed
-  exact intervalLoss_event_nondebit shared pre genesis beforePqA high epochBound
+  exact intervalLoss_event_nondebit shared pre genesis (.inl beforePqA) high epochBound
     prior priorOk i v middle found middleFound middleFlag event eventMember source
 
 /-- Bound exits and retained-key losses, omitting keys with slashing evidence.
@@ -5321,12 +5331,12 @@ private theorem intervalGain_deposit_sites {x y : ForkedBeaconState preset}
 
 A key is recent if it is active in the current epoch of the end state or in the one before.
 
-It holds at every fork before PQ. -/
+It holds at every fork, on a run that does not cross the upgrade to PQ. -/
 theorem _root_.EthLib.Consensus.Run.deposit_credit_le_funding_any_fork
     {g x y : ForkedBeaconState preset}
     (shared : Run config checks g x) (tail : Run config checks x y)
     (genesis : Genesis (config := config) (checks := checks) g)
-    (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat) (beforePq : y.fork < .pq) (high : Nat)
+    (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat) (within : PqUncrossed x.fork y.fork) (high : Nat)
     (endEpoch : (getCurrentEpoch y.state).toNat ≤ high + 1)
     {events : List (BalanceEvent preset)} (replayed : tail.balanceEvents high = .ok events)
     (S : Finset Nat)
@@ -5341,8 +5351,8 @@ theorem _root_.EthLib.Consensus.Run.deposit_credit_le_funding_any_fork
     member deposit electra with zero | later
   · exact (Finset.sum_eq_zero fun i _ => Nat.sub_eq_zero_of_le (zero i)).trans_le (Nat.zero_le _)
   · obtain ⟨_, first, last, ordered, matched, _⟩ :=
-      replay_event_provenance_any_fork shared tail genesis beforePq high endEpoch events replayed e
-        member
+      replay_event_provenance_any_fork shared tail genesis within high endEpoch events
+        replayed e member
     have selected := intervalGain_selected_deposit y twoSlots e (first.trans last) ordered later
       matched
     have subset : S ⊆ intervalGain_indices y := fun i hi => by
@@ -5369,7 +5379,7 @@ theorem _root_.EthLib.Consensus.Run.deposit_credit_le_funding {g x y : ForkedBea
       ∑ i ∈ S, (actualBalanceAt e.after i - actualBalanceAt e.before i) ≤
         funding_deposit_credit e :=
   Run.deposit_credit_le_funding_any_fork shared tail genesis twoSlots
-    (Nat.lt_trans early (by decide)) high endEpoch replayed S recent
+    (.inl (Nat.lt_trans early (by decide))) high endEpoch replayed S recent
 
 /-- A pass lowers only a source of its queue, which has exited by the epoch of the pass. -/
 private theorem consolidationPool_lowered_exited {fork : Fork} {s t : BeaconState preset fork}
@@ -5513,7 +5523,8 @@ private theorem consolidationPool_event_facts {g x y : ForkedBeaconState preset}
 theorem _root_.EthLib.Consensus.Run.consolidation_event_electra
     {g x y : ForkedBeaconState preset}
     (shared : Run config checks g x) (tail : Run config checks x y)
-    (genesis : Genesis (config := config) (checks := checks) g) (beforePq : y.fork < .pq)
+    (genesis : Genesis (config := config) (checks := checks) g)
+    (within : PqUncrossed x.fork y.fork)
     (high : Nat)
     (endEpoch : (getCurrentEpoch y.state).toNat ≤ high + 1)
     {events : List (BalanceEvent preset)} (replayed : tail.balanceEvents high = .ok events)
@@ -5528,9 +5539,9 @@ theorem _root_.EthLib.Consensus.Run.consolidation_event_electra
     simp only [selected, ↓reduceIte, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at rest
     obtain ⟨added, addedOk, rfl⟩ := rest
     rcases List.mem_append.mp member with old | added
-    · exact ih (Nat.lt_of_le_of_lt step.chainStep.fork_le beforePq) selected priorOk old
+    · exact ih (within.prefix step.chainStep.fork_le) selected priorOk old
     · obtain ⟨_, _, _, _, _, _, _, _, _, _, _, kind, -⟩ :=
-        (intervalLoss_step_sites step (.inl beforePq)
+        (intervalLoss_step_sites step (within.suffix (fork_le_of_chainSteps pre.chainSteps))
           (run_justified_separated (shared.append pre) genesis).1 addedOk).1 e added
       rcases kind with crossing | block | epoch
       · rw [crossing.1] at source
@@ -5552,7 +5563,7 @@ theorem _root_.EthLib.Consensus.Run.no_consolidation_event_before_electra
     ∀ e ∈ events, e.source ≠ .consolidations := by
   intro e member source
   have beforePq : y.fork < .pq := Nat.lt_trans before (by decide)
-  have electra := Run.consolidation_event_electra shared tail genesis beforePq high endEpoch
+  have electra := Run.consolidation_event_electra shared tail genesis (.inl beforePq) high endEpoch
     replayed e member source
   have bounded := replay_event_fork_le_any_fork shared tail genesis beforePq high endEpoch events
     replayed e member
@@ -5631,12 +5642,11 @@ theorem _root_.EthLib.Consensus.Run.consolidation_credits_le_pool
 
 private theorem intervalGain_events_bounded {g x y : ForkedBeaconState preset}
     (shared : Run config checks g x) (tail : Run config checks x y)
-    (genesis : Genesis (config := config) (checks := checks) g) (beforePq : y.fork < .pq)
-    (high : Nat)
+    (genesis : Genesis (config := config) (checks := checks) g) (high : Nat)
     (events : List (BalanceEvent preset)) (replayed : tail.balanceEvents high = .ok events) :
     EventsBounded events := by
   obtain ⟨actual, actualOk, bounded⟩ :=
-    shared.balanceEvents_bounded_any_fork tail genesis beforePq high
+    shared.balanceEvents_bounded_any_fork tail genesis high
   cases Except.ok.inj (actualOk.symm.trans replayed)
   exact bounded
 
@@ -5653,7 +5663,7 @@ private theorem intervalGain_crossing_of_interfaces {g x y : ForkedBeaconState p
       initialExcess x + (events.map (residualCredit (config := config) high)).sum +
       consolidationCharge x events := by
   have bounded (e) (member : e ∈ events) : e.credits ≤ e.creditLimit :=
-    (intervalGain_events_bounded shared tail genesis beforePq high events replayed e member).1
+    (intervalGain_events_bounded shared tail genesis high events replayed e member).1
   apply intervalGain_crossing_endpoint shared tail genesis twoSlots gloas beforePq high endEpoch
     events replayed crossing bounded
   -- The consolidations credit the recent keys at most their credit limits and their pool.
@@ -5670,7 +5680,7 @@ private theorem intervalGain_crossing_of_interfaces {g x y : ForkedBeaconState p
       exact ⟨w, found, active⟩
   exact (intervalGain_deposit_filter_sum y twoSlots events
     (intervalGain_deposit_sites events
-      (replay_event_provenance_any_fork shared tail genesis beforePq high endEpoch events
+      (replay_event_provenance_any_fork shared tail genesis (.inl beforePq) high endEpoch events
         replayed)
       (replay_electra_deposit_epoch shared tail genesis high endEpoch
         events replayed))).trans
@@ -5927,7 +5937,7 @@ private theorem intervalGain_active_residual {g x y : ForkedBeaconState preset}
         exact absurd (Nat.lt_of_le_of_lt (Nat.le_trans electra atMost) early) (by decide)
       rw [intervalGain_residual_other high e ⟨source, transfer⟩]
       exact intervalGain_active_event x (shared.invariant genesis.invariant).registryIndexable e
-        (intervalGain_events_bounded shared tail genesis (Nat.lt_trans early (by decide)) high
+        (intervalGain_events_bounded shared tail genesis high
           events replayed e member).1
   refine (intervalGain_active_path shared tail genesis caps early).trans ?_
   refine (List.sum_le_sum perKey).trans ?_
@@ -6264,7 +6274,7 @@ theorem derivedDrift_le_sourcesWith {g x y : ForkedBeaconState preset}
     ∃ events, tail.balanceEvents high = .ok events ∧
       derivedDrift high tail ≤
         sourceDriftWith (config := config) gloas x high (boundaryWindow high tail) events := by
-  obtain ⟨events, replayed, -⟩ := shared.balanceEvents_bounded_any_fork tail genesis beforePq high
+  obtain ⟨events, replayed, -⟩ := shared.balanceEvents_bounded_any_fork tail genesis high
   refine ⟨events, replayed, ?_⟩
   have atState {y : ForkedBeaconState preset} (run : Run config checks x y)
       (flag : gloas = false → y.fork < .glamsterdam) (beforePq : y.fork < .pq)
@@ -6279,10 +6289,10 @@ theorem derivedDrift_le_sourcesWith {g x y : ForkedBeaconState preset}
       aligned gloas flag beforePq high within events replayed
     unfold stateDrift sourceDriftWith
     omega
-  -- Every prefix that ends before PQ has a replay.
-  have total {u : ForkedBeaconState preset} (pre : Run config checks x u)
-      (beforeU : u.fork < .pq) : ∃ found, pre.balanceEvents high = .ok found := by
-    obtain ⟨found, ok, -⟩ := shared.balanceEvents_bounded_any_fork pre genesis beforeU high
+  -- Every prefix has a replay.
+  have total {u : ForkedBeaconState preset} (pre : Run config checks x u) :
+      ∃ found, pre.balanceEvents high = .ok found := by
+    obtain ⟨found, ok, -⟩ := shared.balanceEvents_bounded_any_fork pre genesis high
     exact ⟨found, ok⟩
   have read {u : ForkedBeaconState preset} (pre : Run config checks x u)
       {found : List (BalanceEvent preset)} (ok : pre.balanceEvents high = .ok found) :
@@ -6293,7 +6303,6 @@ theorem derivedDrift_le_sourcesWith {g x y : ForkedBeaconState preset}
       ((pre.balanceEvents high).toOption.getD []))
     (fun pre step post => by
       obtain ⟨after, afterOk⟩ := total (pre.snoc step)
-        (Nat.lt_of_le_of_lt (fork_le_of_chainSteps post.chainSteps) beforePq)
       obtain ⟨prior, priorOk, initial⟩ := pre.balanceEvents_prefix
         (Run.nil.snoc step) high after afterOk
       simp only [read pre priorOk, read (pre.snoc step) afterOk]
@@ -6301,7 +6310,6 @@ theorem derivedDrift_le_sourcesWith {g x y : ForkedBeaconState preset}
         (by simp only [boundaryWindow]; split <;> omega))
     (fun {u} pre post within => by
       obtain ⟨found, ok⟩ := total pre
-        (Nat.lt_of_le_of_lt (fork_le_of_chainSteps post.chainSteps) beforePq)
       simp only [read pre ok]
       -- The fork of a prefix end is at most that of `y`.
       have forks := fork_le_of_chainSteps post.chainSteps

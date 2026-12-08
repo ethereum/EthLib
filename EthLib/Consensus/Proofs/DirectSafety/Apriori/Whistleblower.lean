@@ -62,8 +62,8 @@ private theorem once_only_charge_le {α : Type} (events : List α) (keys : Finse
 /-- Each positive slashing credit is supported on the indices newly slashed by its event. -/
 private theorem slashing_step_support {config : Config} {checks : SignatureChecks}
     {x y : ForkedBeaconState preset} (step : Step config checks x y)
-    -- The step ends before PQ.
-    (beforePq : y.fork < .pq)
+    -- The step does not cross the upgrade to PQ.
+    (within : PqUncrossed x.fork y.fork)
     (holds : Invariant x.state)
     (compounding : preset.MIN_ACTIVATION_BALANCE ≤ preset.MAX_EFFECTIVE_BALANCE_ELECTRA)
     {events : List (BalanceEvent preset)} (replayed : step.balanceEvents = .ok events)
@@ -78,7 +78,7 @@ private theorem slashing_step_support {config : Config} {checks : SignatureCheck
   let chosen (e : BalanceEvent preset) (i : Nat) : Bool :=
     !(e.before.state.validators.data[i]?.map (·.slashed)).getD true &&
       (e.after.state.validators.data[i]?.map (·.slashed)).getD false
-  have sites := step.balanceEvents_sites_any_fork (.inl beforePq) holds compounding replayed
+  have sites := step.balanceEvents_sites_any_fork within holds compounding replayed
   by_cases source : e.source = .slashings
   · simp only [source, ↓reduceIte]
     by_cases positive : 0 < e.creditLimit
@@ -101,8 +101,8 @@ private theorem slashing_run_count_le {config : Config} {checks : SignatureCheck
     {g x y : ForkedBeaconState preset} (shared : Run config checks g x)
     (tail : Run config checks x y) (genesis : Genesis (config := config) (checks := checks) g)
     (compounding : preset.MIN_ACTIVATION_BALANCE ≤ preset.MAX_EFFECTIVE_BALANCE_ELECTRA)
-    -- The run ends before PQ.
-    (beforePq : y.fork < .pq)
+    -- The run does not cross the upgrade to PQ.
+    (within : PqUncrossed x.fork y.fork)
     (high : Nat) (endEpoch : (getCurrentEpoch y.state).toNat ≤ high + 1)
     {events : List (BalanceEvent preset)} (replayed : tail.balanceEvents high = .ok events)
     (i : Nat) :
@@ -118,8 +118,9 @@ private theorem slashing_run_count_le {config : Config} {checks : SignatureCheck
     obtain ⟨prior, priorOk, rest⟩ := replayed
     simp only [selected, ↓reduceIte, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at rest
     obtain ⟨added, addedOk, rfl⟩ := rest
-    have previous := ih (Nat.lt_of_le_of_lt step.chainStep.fork_le beforePq) selected priorOk
-    have next := slashing_step_count_le step (.inl beforePq)
+    have previous := ih (within.prefix step.chainStep.fork_le) selected priorOk
+    have next := slashing_step_count_le step
+      (within.suffix (fork_le_of_chainSteps pre.chainSteps))
       (run_justified_separated (shared.append pre) genesis).1 compounding addedOk i
     rw [List.countP_append]
     cases flag : (middle.state.validators.data[i]?.map (·.slashed)).getD false with
@@ -144,8 +145,8 @@ private theorem slashing_run_charge_le {config : Config} {checks : SignatureChec
     {g x y : ForkedBeaconState preset} (shared : Run config checks g x)
     (tail : Run config checks x y) (genesis : Genesis (config := config) (checks := checks) g)
     (compounding : preset.MIN_ACTIVATION_BALANCE ≤ preset.MAX_EFFECTIVE_BALANCE_ELECTRA)
-    -- The run ends before PQ.
-    (beforePq : y.fork < .pq)
+    -- The run does not cross the upgrade to PQ.
+    (within : PqUncrossed x.fork y.fork)
     (high : Nat) (endEpoch : (getCurrentEpoch y.state).toNat ≤ high + 1)
     {events : List (BalanceEvent preset)} (replayed : tail.balanceEvents high = .ok events)
     (keys : Finset Nat) (charge : Nat → Nat)
@@ -158,7 +159,7 @@ private theorem slashing_run_charge_le {config : Config} {checks : SignatureChec
   apply once_only_charge_le events keys _ _ charge supported
   intro i _
   have counted :=
-    slashing_run_count_le shared tail genesis compounding beforePq high endEpoch replayed i
+    slashing_run_count_le shared tail genesis compounding within high endEpoch replayed i
   exact counted.trans (by split <;> omega)
 
 /-- Bounds at the inputs of the run's steps support one charge per newly slashed index. -/
@@ -166,8 +167,8 @@ private theorem slashing_run_support {config : Config} {checks : SignatureChecks
     {g x y : ForkedBeaconState preset} (shared : Run config checks g x)
     (tail : Run config checks x y) (genesis : Genesis (config := config) (checks := checks) g)
     (compounding : preset.MIN_ACTIVATION_BALANCE ≤ preset.MAX_EFFECTIVE_BALANCE_ELECTRA)
-    -- The run ends before PQ.
-    (beforePq : y.fork < .pq)
+    -- The run does not cross the upgrade to PQ.
+    (within : PqUncrossed x.fork y.fork)
     (high : Nat) (keys : Finset Nat) (charge : Nat → Nat)
     (bounded : ∀ {a b} (step : Step config checks a b), tail.Contains step →
       ∀ i ∈ Finset.range b.state.validators.data.size,
@@ -186,7 +187,7 @@ private theorem slashing_run_support {config : Config} {checks : SignatureChecks
   | @snoc middle last pre step ih =>
     simp only [Run.balanceEvents, bind_ok_iff] at replayed
     obtain ⟨prior, priorOk, rest⟩ := replayed
-    have previous := ih (Nat.lt_of_le_of_lt step.chainStep.fork_le beforePq)
+    have previous := ih (within.prefix step.chainStep.fork_le)
       (fun one member => bounded one (.earlier member step)) priorOk
     split at rest
     · simp only [bind_ok_iff, pure, Except.pure, Except.ok.injEq] at rest
@@ -194,7 +195,8 @@ private theorem slashing_run_support {config : Config} {checks : SignatureChecks
       intro e member
       rcases List.mem_append.mp member with old | new
       · exact previous e old
-      · have support := slashing_step_support step beforePq
+      · have support := slashing_step_support step
+          (within.suffix (fork_le_of_chainSteps pre.chainSteps))
           (run_justified_separated (shared.append pre) genesis).1 compounding addedOk e new
         let selected (i : Nat) : Bool :=
           !(e.before.state.validators.data[i]?.map (·.slashed)).getD true &&
@@ -205,7 +207,8 @@ private theorem slashing_run_support {config : Config} {checks : SignatureChecks
               !(event.before.state.validators.data[i]?.map (·.slashed)).getD true &&
                 (event.after.state.validators.data[i]?.map (·.slashed)).getD false) :=
             List.countP_pos_iff.mpr ⟨e, new, chosen⟩
-          have counted := slashing_step_count_le step (.inl beforePq)
+          have counted := slashing_step_count_le step
+            (within.suffix (fork_le_of_chainSteps pre.chainSteps))
             (run_justified_separated (shared.append pre) genesis).1 compounding addedOk i
           have active : (!(middle.state.validators.data[i]?.map (·.slashed)).getD false &&
               (last.state.validators.data[i]?.map (·.slashed)).getD false) = true := by
@@ -249,8 +252,9 @@ theorem slashing_credits_le {config : Config} {checks : SignatureChecks}
     {events : List (BalanceEvent preset)} (replayed : tail.balanceEvents high = .ok events) :
     (events.map fun e => if e.source = .slashings then e.creditLimit else 0).sum ≤
       ∑ i ∈ keys, charge i :=
-  slashing_run_charge_le shared tail genesis compounding beforePq high endEpoch replayed keys charge
-    (slashing_run_support shared tail genesis compounding beforePq high keys charge bounded
+  slashing_run_charge_le shared tail genesis compounding (.inl beforePq) high endEpoch replayed keys
+    charge
+    (slashing_run_support shared tail genesis compounding (.inl beforePq) high keys charge bounded
       replayed)
 
 /-- Within either cap regime, newly slashed indices pay the slashing credits once. -/
@@ -675,7 +679,7 @@ private theorem step_slashing_le {g u v : ForkedBeaconState preset}
     simp [EthLib.Consensus.parameters, electra]
   let quotientN := preset.WHISTLEBLOWER_REWARD_QUOTIENT_ELECTRA.toNat
   have charged := countP_charge_le events _ _ _ _
-    (slashing_step_support step beforePq holds caps.compounding replayed)
+    (slashing_step_support step (.inl beforePq) holds caps.compounding replayed)
   rw [quotient] at charged
   unfold slashCredits
   apply (Nat.mul_le_mul_left quotientN charged).trans
@@ -785,7 +789,7 @@ private theorem step_event_limits {g u v : ForkedBeaconState preset}
       (0 < e.creditLimit → e.source = .rewards ∨ e.source = .sync ∨
         e.source = .slashings ∨ e.source = .deposits ∨ e.source = .consolidations) := by
   obtain ⟨found, foundOk, bounded⟩ := Run.balanceEvents_bounded_any_fork shared
-    (Run.nil.snoc step) genesis beforePq (getCurrentEpoch v.state).toNat
+    (Run.nil.snoc step) genesis (getCurrentEpoch v.state).toNat
   rw [single_balanceEvents step replayed, Except.ok.injEq] at foundOk
   subst foundOk
   intro e member
@@ -836,7 +840,7 @@ private theorem block_credits_le {g : ForkedBeaconState preset} {fork : Fork}
       sites e member
     have later := passEpoch source
     obtain ⟨-, -, -, -, -, lower, -⟩ := replay_event_provenance_any_fork shared
-      (Run.nil.snoc step) genesis beforePq _
+      (Run.nil.snoc step) genesis (.inl beforePq) _
       (Nat.le_succ _) events (single_balanceEvents step replayed) e
       member
     have same : getCurrentEpoch run.result = getCurrentEpoch s := by simp [getCurrentEpoch, slot]
@@ -929,7 +933,7 @@ private theorem deposit_le_funding {g u v : ForkedBeaconState preset}
         consumedDeposits reset deposited electra, 0⟩ : BalanceEvent preset) := by
   obtain ⟨size, sameEpoch, kept⟩ := prefix_withdrawable electra cachedOk epoch
   obtain ⟨-, -, -, -, matched, -, -⟩ := replay_event_provenance_any_fork shared
-    (Run.nil.snoc step) genesis beforePq _ (Nat.le_succ _) events
+    (Run.nil.snoc step) genesis (.inl beforePq) _ (Nat.le_succ _) events
     (single_balanceEvents step replayed) _
     member
   simp only [funding_deposit_credit, electra, and_self, ↓reduceIte]
@@ -1012,7 +1016,7 @@ private theorem pass_le_freed {g u v : ForkedBeaconState preset}
     compounding replayed
   obtain ⟨-, -, -, -, -, -, -, -, -, -, -, slashedInto, -⟩ := sites _ member
   obtain ⟨-, -, -, -, matched, -, -⟩ := replay_event_provenance_any_fork shared
-    (Run.nil.snoc step) genesis beforePq _ (Nat.le_succ _) events
+    (Run.nil.snoc step) genesis (.inl beforePq) _ (Nat.le_succ _) events
     (single_balanceEvents step replayed) _
     member
   have passedValidators := (processPendingConsolidations_kept passOk).1

@@ -211,13 +211,13 @@ private theorem epochReplay_event_slot {fork : Fork} {s : BeaconState preset for
 private theorem step_event_epoch {g m n : ForkedBeaconState preset}
     (reached : Run config checks g m) (genesis : Genesis (config := config) (checks := checks) g)
     (step : Step config checks m n)
-    -- The step ends before PQ.
-    (beforePq : n.fork < .pq)
+    -- The step does not cross the upgrade to PQ.
+    (within : PqUncrossed m.fork n.fork)
     {events : List (BalanceEvent preset)} (replayed : step.balanceEvents = .ok events)
     (e : BalanceEvent preset) (member : e ∈ events) (plain : e.source ≠ .crossing) :
     getCurrentEpoch e.before.state = getCurrentEpoch m.state := by
   obtain ⟨-, -, -, -, -, lower, upper⟩ := replay_event_provenance_any_fork reached
-    (Run.nil.snoc step) genesis beforePq _ (Nat.le_succ _) events
+    (Run.nil.snoc step) genesis within _ (Nat.le_succ _) events
     (Apriori.Internal.single_balanceEvents step replayed) e member
   cases step with
   | block engine signed due ok =>
@@ -247,24 +247,25 @@ private theorem step_recent {g x m n : ForkedBeaconState preset}
     (shared : Run config checks g x) (pre : Run config checks x m)
     (genesis : Genesis (config := config) (checks := checks) g) (caps : CapOrder preset)
     (step : Step config checks m n) (regime : .pectra ≤ m.fork ∨ n.fork < .pectra)
-    -- The step ends before PQ.
-    (beforePq : n.fork < .pq)
+    -- The run does not cross the upgrade to PQ.
+    (within : PqUncrossed x.fork n.fork)
     {events : List (BalanceEvent preset)} (replayed : step.balanceEvents = .ok events)
     (i : Nat) (v : Validator) (found : x.state.validators.data[i]? = some v)
     (active : isActiveValidator v (getCurrentEpoch x.state) = true) :
     ∀ e ∈ events, (Recent i e.before ↔ Recent i m) := by
   have holds := (run_justified_separated (shared.append pre) genesis).1
+  have stepWithin := within.suffix (fork_le_of_chainSteps pre.chainSteps)
   intro e member
   have plain := Apriori.Internal.no_crossing_of_regime_any_fork shared pre genesis caps step
-    regime beforePq replayed e member
-  have epoch := step_event_epoch (shared.append pre) genesis step beforePq replayed e member
+    regime stepWithin replayed e member
+  have epoch := step_event_epoch (shared.append pre) genesis step stepWithin replayed e member
     plain
   have previous : getPreviousEpoch e.before.state = getPreviousEpoch m.state := by
     simp only [getPreviousEpoch, epoch]
   obtain ⟨-, -, -, -, -, -, -, -, toBefore, during, toEnd, -⟩ :=
-    step.balanceEvents_sites_any_fork (.inl beforePq) holds caps.compounding replayed e member
-  obtain ⟨u, atM, vu⟩ := (pre.registryLifecycle
-    (.inl (Nat.lt_of_le_of_lt step.chainStep.fork_le beforePq))).validators i v found
+    step.balanceEvents_sites_any_fork stepWithin holds caps.compounding replayed e member
+  obtain ⟨u, atM, vu⟩ :=
+    (pre.registryLifecycle (within.prefix step.chainStep.fork_le)).validators i v found
   obtain ⟨w, atE, uw⟩ := toBefore.validators i u atM
   obtain ⟨z, atN, wz⟩ := (during.trans toEnd).validators i w atE
   have startEpoch := UInt64.le_iff_toNat_le.mp (currentEpoch_le_of_chainSteps pre.chainSteps)
@@ -277,7 +278,7 @@ private theorem step_recent {g x m n : ForkedBeaconState preset}
   · -- A key active at an epoch up to the start stays active there through the step.
     rintro ⟨u', atM', recent⟩
     obtain rfl : u = u' := Option.some.inj (atM.symm.trans atM')
-    have kept := step.chainStep.activeKept (.inl beforePq)
+    have kept := step.chainStep.activeKept stepWithin
     have lift (epoch : Epoch) (within : epoch.toNat ≤ (getCurrentEpoch m.state).toNat)
         (on : isActiveValidator u epoch = true) : isActiveValidator w epoch = true := by
       have atStart : isActiveAt m.state epoch i = true :=
@@ -342,10 +343,10 @@ private theorem step_floor {g x m n : ForkedBeaconState preset}
   have reached := shared.append pre
   have holds := (run_justified_separated reached genesis).1
   have plain := Apriori.Internal.no_crossing_of_regime_any_fork shared pre genesis caps step
-    regime beforePq replayed e member
-  have epoch := step_event_epoch reached genesis step beforePq replayed e member plain
+    regime (.inl beforePq) replayed e member
+  have epoch := step_event_epoch reached genesis step (.inl beforePq) replayed e member plain
   obtain ⟨u', atM', recentM⟩ :=
-    (step_recent shared pre genesis caps step regime beforePq replayed i v found active e
+    (step_recent shared pre genesis caps step regime (.inl beforePq) replayed i v found active e
       member).mp
       recent
   obtain ⟨u, atM, capLe⟩ := pre.validatorCap_mono caps i v found
@@ -403,10 +404,10 @@ private theorem step_floor_capped {g x m n : ForkedBeaconState preset}
   have reached := shared.append pre
   have holds := (run_justified_separated reached genesis).1
   have plain := Apriori.Internal.no_crossing_of_regime_any_fork shared pre genesis caps step
-    regime beforePq replayed e member
-  have epoch := step_event_epoch reached genesis step beforePq replayed e member plain
+    regime (.inl beforePq) replayed e member
+  have epoch := step_event_epoch reached genesis step (.inl beforePq) replayed e member plain
   obtain ⟨u, atM, recentM⟩ :=
-    (step_recent shared pre genesis caps step regime beforePq replayed i v found active e
+    (step_recent shared pre genesis caps step regime (.inl beforePq) replayed i v found active e
       member).mp
       recent
   obtain ⟨z, atN, -⟩ :=
@@ -475,16 +476,16 @@ private theorem step_floor_capped {g x m n : ForkedBeaconState preset}
 /-- A key recent at the end of a step was recent at its start. -/
 private theorem run_recent_back {x m n : ForkedBeaconState preset}
     (pre : Run config checks x m) (step : Step config checks m n)
-    -- The step ends before PQ.
-    (beforePq : n.fork < .pq)
+    -- The run does not cross the upgrade to PQ.
+    (within : PqUncrossed x.fork n.fork)
     (i : Nat) (v : Validator) (found : x.state.validators.data[i]? = some v)
     (active : isActiveValidator v (getCurrentEpoch x.state) = true) :
     Recent i n → Recent i m := by
   rintro ⟨z, atN, recent⟩
-  obtain ⟨u, atM, vu⟩ := (pre.registryLifecycle
-    (.inl (Nat.lt_of_le_of_lt step.chainStep.fork_le beforePq))).validators i v found
-  obtain ⟨z', atN', uz⟩ :=
-    (RegistryLifecycle.chainStep step.chainStep (.inl beforePq)).validators i u atM
+  obtain ⟨u, atM, vu⟩ :=
+    (pre.registryLifecycle (within.prefix step.chainStep.fork_le)).validators i v found
+  obtain ⟨z', atN', uz⟩ := (RegistryLifecycle.chainStep step.chainStep
+    (within.suffix (fork_le_of_chainSteps pre.chainSteps))).validators i u atM
   obtain rfl : z = z' := Option.some.inj (atN.symm.trans atN')
   exact ⟨u, atM, recent_between_of_active x.state m.state n.state v u z vu uz
     (UInt64.le_iff_toNat_le.mp (currentEpoch_le_of_chainSteps pre.chainSteps))
@@ -539,9 +540,9 @@ private theorem run_walk {g x : ForkedBeaconState preset} (shared : Run config c
       (Nat.lt_of_le_of_lt step.chainStep.fork_le beforePq) selected priorOk
     have stepRegime : .pectra ≤ m.fork ∨ n.fork < .pectra :=
       regime.imp_left fun electra => Nat.le_trans electra (fork_le_of_chainSteps pre.chainSteps)
-    have recent := step_recent shared pre genesis caps step stepRegime beforePq addedOk i v
+    have recent := step_recent shared pre genesis caps step stepRegime (.inl beforePq) addedOk i v
       found active
-    have back := run_recent_back pre step beforePq i v found active
+    have back := run_recent_back pre step (.inl beforePq) i v found active
     refine ⟨linked.append (step_linked_any_fork step addedOk i), ?_, ?_, ?_, ?_⟩
     · refine List.pairwise_append.mpr ⟨order,
         List.pairwise_of_forall_mem_list fun a one d two out => ?_,

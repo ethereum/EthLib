@@ -164,7 +164,7 @@ private theorem floor_slot_before_update {g x m y : ForkedBeaconState preset}
     (genesis : Genesis (config := config) (checks := checks) g) (caps : CapOrder preset)
     (ok : advanceSlotAcross config checks m = .ok y)
     (small : .glamsterdam ≤ y.fork → y.state.validators.data.size ≤ 2 ^ 40)
-    (beforePq : y.fork < .pq)
+    (within : PqUncrossed m.fork y.fork)
     (delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
     {events : List (BalanceEvent preset)} (replayed : (Step.slot ok).balanceEvents = .ok events)
     (i : ValidatorIndex) (v u w : Validator)
@@ -209,11 +209,11 @@ private theorem floor_slot_before_update {g x m y : ForkedBeaconState preset}
   subst second
   simp only [List.append_nil] at split
   subst first
-  have sites := step.balanceEvents_sites_any_fork (.inl beforePq) holds caps.compounding replayed
-  have slash := slot_delayed_slashing_nondebit pre ok (.inl beforePq) caps holds delay replayed
+  have sites := step.balanceEvents_sites_any_fork within holds caps.compounding replayed
+  have slash := slot_delayed_slashing_nondebit pre ok within caps holds delay replayed
     i v u initial middle unslashed short
   obtain ⟨before, folded, nil, finish, debt, kept, used⟩ := FloorTrace.step_events step caps
-    small (.inl beforePq) holds replayed i u w middle final high
+    small within holds replayed i u w middle final high
     (fun e member => (sites e member).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1.trans endEpoch)
     (fun e member pending => by
       have bound := (sites e member).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 pending
@@ -242,7 +242,7 @@ theorem slot_update_deficit_resources {g x m y : ForkedBeaconState preset}
     (genesis : Genesis (config := config) (checks := checks) g) (caps : CapOrder preset)
     (ok : advanceSlotAcross config checks m = .ok y)
     (small : .glamsterdam ≤ y.fork → y.state.validators.data.size ≤ 2 ^ 40)
-    (beforePq : y.fork < .pq)
+    (within : PqUncrossed m.fork y.fork)
     (delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
     {prefixEvents events : List (BalanceEvent preset)}
     (replayed : (Step.slot ok).balanceEvents = .ok events)
@@ -274,7 +274,7 @@ theorem slot_update_deficit_resources {g x m y : ForkedBeaconState preset}
         ((prefixEvents ++ events).map (floorPenaltyDebit i.toNat)).sum +
         ((prefixEvents ++ events).map (floorPartialDebit i)).sum := by
   have holds := (run_justified_separated (shared.append pre) genesis).1
-  have count := floorSlash_step_bound (.slot ok) caps (.inl beforePq) holds replayed
+  have count := floorSlash_step_bound (.slot ok) caps within holds replayed
     i.toNat u w located final
   have zero : events.countP (floorSlash i.toNat) = 0 := by
     simp only [clean, Bool.false_eq_true, ↓reduceIte] at count
@@ -282,7 +282,7 @@ theorem slot_update_deficit_resources {g x m y : ForkedBeaconState preset}
   have budget : (if account.slashedHigh.isSome then 1 else 0) +
       events.countP (floorSlash i.toNat) ≤ 1 := by simp [unmarked, zero]
   obtain ⟨before, actual, folded, actualOk, atBefore, exactDebt, sameHigh, used⟩ :=
-    floor_slot_before_update shared pre genesis caps ok small beforePq delay replayed i v u w
+    floor_slot_before_update shared pre genesis caps ok small within delay replayed i v u w
       initial located final unslashed short high endEpoch retained noCrossing trace balance
       budget capped
   have same : actual = advanced := Except.ok.inj (actualOk.symm.trans advanceOk)
@@ -767,7 +767,7 @@ It holds on one fork, or from Fulu through any later upgrade.
 
 It assumes a positive increment within the upward band. -/
 private theorem hysteresis_of_crossing_slot_from_fulu {m n : ForkedBeaconState preset}
-    (ok : advanceSlotAcross config checks m = .ok n) (beforePq : n.fork < .pq)
+    (ok : advanceSlotAcross config checks m = .ok n) (within : PqUncrossed m.fork n.fork)
     (bands : preset.IncrementWithinUpwardBand)
     (stable : n.fork ≤ m.fork ∨ .fusaka ≤ m.fork)
     (crossing : (getCurrentEpoch m.state).toNat < (getCurrentEpoch n.state).toNat) :
@@ -787,7 +787,7 @@ private theorem hysteresis_of_crossing_slot_from_fulu {m n : ForkedBeaconState p
     have target : Fork.pectra ≤ n.fork := Nat.le_trans electra
       (processUpgrades_fork_le (forked := ⟨m.fork, next⟩) upgraded)
     obtain ⟨validators, balances, -⟩ :=
-      processUpgrades_retained_data (s := ⟨m.fork, next⟩) electra (.inl beforePq) upgraded target
+      processUpgrades_retained_data (s := ⟨m.fork, next⟩) electra within upgraded target
     exact banded.of_data validators balances fun _ => by
       simp only [withdrawalMaxEffectiveBalance, target, electra, ↓reduceIte]
 
@@ -801,7 +801,7 @@ private theorem FloorTrace.run_of_le_cap_with_potential
     (genesis : Genesis (config := config) (checks := checks) g) (caps : CapOrder preset)
     (delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
     (small : .glamsterdam ≤ y.fork → y.state.validators.data.size ≤ 2 ^ 40)
-    (beforePq : y.fork < .pq) (high : Nat)
+    (within : PqUncrossed x.fork y.fork) (high : Nat)
     (endEpoch : (getCurrentEpoch y.state).toNat ≤ high + 1)
     (i : ValidatorIndex) (v : Validator)
     (initial : x.state.validators.data[i.toNat]? = some v)
@@ -877,7 +877,8 @@ private theorem FloorTrace.run_of_le_cap_with_potential
     have middleSmall : .glamsterdam ≤ m.fork → m.state.validators.data.size ≤ 2 ^ 40 :=
       fun gloas => (registryGrows_of_chainSteps (Run.nil.snoc step).chainSteps).trans
         (small (Nat.le_trans gloas step.chainStep.fork_le))
-    have middlePq : m.fork < .pq := Nat.lt_of_le_of_lt step.chainStep.fork_le beforePq
+    have middleWithin := within.prefix step.chainStep.fork_le
+    have stepWithin := within.suffix (fork_le_of_chainSteps pre.chainSteps)
     obtain ⟨prior, priorOk, _⟩ := pre.balanceEvents_prefix (Run.nil.snoc step) high events
       (by simpa [Run.append] using replayed)
     obtain ⟨added, addedOk⟩ := step.balanceEvents_ok_any_fork
@@ -903,13 +904,13 @@ private theorem FloorTrace.run_of_le_cap_with_potential
       · simp only [Run.append, split]
       · exact found
     obtain ⟨before, trace, balance, debt, effective, u, middle, capped, flagged, earlier,
-      priorHigh, priorNone, priorPot⟩ := ih middleSmall middlePq middleEpoch
+      priorHigh, priorNone, priorPot⟩ := ih middleSmall middleWithin middleEpoch
         (route.imp_right (Nat.le_trans step.chainStep.fork_le)) priorGuards priorOk
     obtain ⟨w, final, _⟩ :=
-      ((Run.nil.snoc step).registryLifecycle (.inl beforePq)).validators i.toNat u middle
+      ((Run.nil.snoc step).registryLifecycle stepWithin).validators i.toNat u middle
     obtain ⟨retained, window, quotient_le, noCrossing⟩ := guards pre step .nil rfl w final
     obtain ⟨old, located, life⟩ :=
-      (pre.registryLifecycle (.inl middlePq)).validators i.toNat v initial
+      (pre.registryLifecycle middleWithin).validators i.toNat v initial
     have same := Option.some.inj (located.symm.trans middle)
     subst old
     have assigned : (u.activationEpoch ≠ FAR_FUTURE_EPOCH ∨ .pectra ≤ m.fork) ∨ n.fork ≤ m.fork :=
@@ -919,7 +920,7 @@ private theorem FloorTrace.run_of_le_cap_with_potential
     obtain ⟨last, done, atEnd, exactDebt, highBound, capBound, used, later, stepHigh, marks,
       stepNone⟩ :=
       FloorTrace.step_general_of_route shared pre genesis caps step
-        small (.inl beforePq) delay addedOk i v u w
+        small stepWithin delay addedOk i v u w
         initial middle final assignedStart assigned
         (by
           cases flag : v.slashed
@@ -986,7 +987,7 @@ private theorem FloorTrace.run_of_le_cap_with_potential
       let fresh : FloorAccount := ⟨actualBalanceAt m i.toNat, 0, effectiveAt m i.toNat, none⟩
       obtain ⟨last2, done2, balance2, debt2, -, -, used2, -, -, marks2, none2⟩ :=
         FloorTrace.step_general_of_route shared pre genesis caps step
-          small (.inl beforePq) delay addedOk i v u w
+          small stepWithin delay addedOk i v u w
           initial middle final assignedStart assigned
           (by
             cases flag : v.slashed
@@ -1101,7 +1102,7 @@ private theorem FloorTrace.run_of_le_cap_with_potential
           omega
         have ok := slot_of_crossing step crossing
         have succ := (ChainStep.slot ok).epoch_le_succ
-        have hyst := hysteresis_of_crossing_slot_from_fulu ok beforePq bands stable crossing
+        have hyst := hysteresis_of_crossing_slot_from_fulu ok stepWithin bands stable crossing
         have matched : n.state.balances.data.size = n.state.validators.data.size :=
           reachable_balancesMatch (shared.append (pre.snoc step)) genesis
         have insideN : i.toNat < n.state.validators.data.size :=
@@ -1171,7 +1172,7 @@ theorem FloorTrace.run_of_le_cap_general_any_fork
     (genesis : Genesis (config := config) (checks := checks) g) (caps : CapOrder preset)
     (delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
     (small : .glamsterdam ≤ y.fork → y.state.validators.data.size ≤ 2 ^ 40)
-    (beforePq : y.fork < .pq) (high : Nat)
+    (within : PqUncrossed x.fork y.fork) (high : Nat)
     (endEpoch : (getCurrentEpoch y.state).toNat ≤ high + 1)
     (i : ValidatorIndex) (v : Validator)
     (initial : x.state.validators.data[i.toNat]? = some v)
@@ -1228,7 +1229,7 @@ theorem FloorTrace.run_of_le_cap_general_any_fork
   --
   -- Each step extends the trace, keeping the carried account.
   obtain ⟨last, trace, balance, debt, effective, w, final, capped, used, path, marks, none, -⟩ :=
-    FloorTrace.run_of_le_cap_with_potential shared tail genesis caps delay small beforePq high
+    FloorTrace.run_of_le_cap_with_potential shared tail genesis caps delay small within high
       endEpoch i v
       initial route low base quotient low_le positive guards replayed
   exact ⟨last, trace, balance, debt, effective, w, final, capped, used, path, marks, none⟩
@@ -1296,7 +1297,7 @@ theorem FloorTrace.run_of_le_cap_general
             ∀ h, last.slashedHigh = some h → h ≤ bound) ∧
         (v.slashed = true → last.slashedHigh = none) :=
   FloorTrace.run_of_le_cap_general_any_fork shared tail genesis caps delay
-    (registry_small_of_early early) (Nat.lt_trans early (by decide)) high endEpoch i v
+    (registry_small_of_early early) (.inl (Nat.lt_trans early (by decide))) high endEpoch i v
     initial route low base quotient low_le positive guards replayed
 
 /-- An initially unslashed key has a floor trace covering each state on the balance path.
@@ -1309,7 +1310,7 @@ theorem FloorTrace.run_of_le_cap_of_route_any_fork
     (genesis : Genesis (config := config) (checks := checks) g) (caps : CapOrder preset)
     (delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
     (small : .glamsterdam ≤ y.fork → y.state.validators.data.size ≤ 2 ^ 40)
-    (beforePq : y.fork < .pq) (high : Nat)
+    (within : PqUncrossed x.fork y.fork) (high : Nat)
     (endEpoch : (getCurrentEpoch y.state).toNat ≤ high + 1)
     (i : ValidatorIndex) (v : Validator)
     (initial : x.state.validators.data[i.toNat]? = some v)
@@ -1343,7 +1344,7 @@ theorem FloorTrace.run_of_le_cap_of_route_any_fork
           c.balance = actualBalanceAt p i.toNat ∧ c.debt ≤ last.debt ∧
           (if c.slashedHigh.isSome then 1 else 0) ≤ (if w.slashed then 1 else 0) := by
   obtain ⟨last, trace, balance, debt, effective, w, final, capped, used, path, -⟩ :=
-    FloorTrace.run_of_le_cap_general_any_fork shared tail genesis caps delay small beforePq high
+    FloorTrace.run_of_le_cap_general_any_fork shared tail genesis caps delay small within high
       endEpoch i v
       initial route low base quotient low_le positive
       (fun pre step post split w found => by
@@ -1395,7 +1396,7 @@ theorem FloorTrace.run_of_le_cap_of_route
           c.balance = actualBalanceAt p i.toNat ∧ c.debt ≤ last.debt ∧
           (if c.slashedHigh.isSome then 1 else 0) ≤ (if w.slashed then 1 else 0) :=
   FloorTrace.run_of_le_cap_of_route_any_fork shared tail genesis caps delay
-    (registry_small_of_early early) (Nat.lt_trans early (by decide)) high endEpoch i v
+    (registry_small_of_early early) (.inl (Nat.lt_trans early (by decide))) high endEpoch i v
     initial unslashed route low base quotient low_le positive guards replayed
 
 /-- A key that ends unslashed pays the initial effective-balance slack at most once.
@@ -1408,7 +1409,7 @@ theorem FloorTrace.run_potential_floor_once_any_fork
     (genesis : Genesis (config := config) (checks := checks) g) (caps : CapOrder preset)
     (delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
     (small : .glamsterdam ≤ y.fork → y.state.validators.data.size ≤ 2 ^ 40)
-    (beforePq : y.fork < .pq)
+    (within : PqUncrossed x.fork y.fork)
     (route : .fusaka ≤ x.fork ∨ y.fork ≤ x.fork)
     (bands : preset.IncrementWithinUpwardBand) (high : Nat)
     (endEpoch : (getCurrentEpoch y.state).toNat ≤ high + 1)
@@ -1454,7 +1455,7 @@ theorem FloorTrace.run_potential_floor_once_any_fork
       have := clean z found
       simp [marked] at this
   obtain ⟨last, -, -, -, -, w, -, -, -, -, -, -, potential⟩ :=
-    FloorTrace.run_of_le_cap_with_potential shared tail genesis caps delay small beforePq high
+    FloorTrace.run_of_le_cap_with_potential shared tail genesis caps delay small within high
       endEpoch i v
       initial (route.elim (fun f => .inl (.inr (Nat.le_trans (by decide : Fork.pectra ≤ .fusaka)
           f))) Or.inr) 0 0 quotient (Nat.zero_le _) positive
@@ -1462,7 +1463,7 @@ theorem FloorTrace.run_potential_floor_once_any_fork
         obtain ⟨retained, short, quotient_le, noCrossing⟩ := guards pre step post split w found
         exact ⟨retained, ⟨fun _ => short, fun h => absurd h (by simp [unslashed])⟩,
           quotient_le, noCrossing⟩) replayed
-  obtain ⟨w, found, -⟩ := (tail.registryLifecycle (.inl beforePq)).validators i.toNat v initial
+  obtain ⟨w, found, -⟩ := (tail.registryLifecycle within).validators i.toNat v initial
   obtain ⟨-, closed⟩ := (potential ρn ρd slack route bands unslashed start pass w found).1
     (clean w found)
   refine ⟨nonPassDebt i events, ?_, ?_⟩
@@ -1519,7 +1520,7 @@ theorem FloorTrace.run_potential_floor_once
             preset.downwardBand) ≤
         ρd * (actualBalanceAt y i.toNat + D + preset.downwardBand) + ρn * slack :=
   FloorTrace.run_potential_floor_once_any_fork shared tail genesis caps delay
-    (registry_small_of_early early) (Nat.lt_trans early (by decide)) route bands high
+    (registry_small_of_early early) (.inl (Nat.lt_trans early (by decide))) route bands high
     endEpoch i v initial clean quotient positive guards replayed slack ρn ρd start pass
 
 /-- An initially unslashed key satisfies the floor with one slash and one extra pass allowed.
@@ -1532,7 +1533,7 @@ theorem FloorTrace.run_potential_floor_slash_any_fork
     (genesis : Genesis (config := config) (checks := checks) g) (caps : CapOrder preset)
     (delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
     (small : .glamsterdam ≤ y.fork → y.state.validators.data.size ≤ 2 ^ 40)
-    (beforePq : y.fork < .pq)
+    (within : PqUncrossed x.fork y.fork)
     (route : .fusaka ≤ x.fork ∨ y.fork ≤ x.fork)
     (bands : preset.IncrementWithinUpwardBand) (high : Nat)
     (endEpoch : (getCurrentEpoch y.state).toNat ≤ high + 1)
@@ -1573,7 +1574,7 @@ theorem FloorTrace.run_potential_floor_slash_any_fork
         quotient * (ρd * (actualBalanceAt y i.toNat + D + preset.downwardBand) + ρn * slack) +
           ρd * (preset.downwardBand + slack) := by
   obtain ⟨-, -, -, -, -, w, found, -, -, -, -, -, potential⟩ :=
-    FloorTrace.run_of_le_cap_with_potential shared tail genesis caps delay small beforePq high
+    FloorTrace.run_of_le_cap_with_potential shared tail genesis caps delay small within high
       endEpoch i v
       initial (route.elim (fun f => .inl (.inr (Nat.le_trans (by decide : Fork.pectra ≤ .fusaka)
           f))) Or.inr) 0 0 quotient (Nat.zero_le _) (by omega)
@@ -1652,7 +1653,7 @@ theorem FloorTrace.run_potential_floor_slash
         quotient * (ρd * (actualBalanceAt y i.toNat + D + preset.downwardBand) + ρn * slack) +
           ρd * (preset.downwardBand + slack) :=
   FloorTrace.run_potential_floor_slash_any_fork shared tail genesis caps delay
-    (registry_small_of_early early) (Nat.lt_trans early (by decide)) route bands high
+    (registry_small_of_early early) (.inl (Nat.lt_trans early (by decide))) route bands high
     endEpoch i v initial unslashed quotient two guards replayed slack ρn ρd start pass
 
 /-- The per-key accounting trace of a branch, from a floor. -/
@@ -1661,7 +1662,7 @@ private theorem FloorTrace.run_of_le_cap
     (genesis : Genesis (config := config) (checks := checks) g) (caps : CapOrder preset)
     (delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
     (small : .glamsterdam ≤ y.fork → y.state.validators.data.size ≤ 2 ^ 40)
-    (beforePq : y.fork < .pq) (high : Nat)
+    (within : PqUncrossed x.fork y.fork) (high : Nat)
     (endEpoch : (getCurrentEpoch y.state).toNat ≤ high + 1)
     (i : ValidatorIndex) (v : Validator)
     (initial : x.state.validators.data[i.toNat]? = some v)
@@ -1696,7 +1697,7 @@ private theorem FloorTrace.run_of_le_cap
   -- A sweep or a switch to compounding leaves at least the floor, and the largest only grows.
   --
   -- Each step extends the trace, keeping the carried account.
-  FloorTrace.run_of_le_cap_of_route_any_fork shared tail genesis caps delay small beforePq high
+  FloorTrace.run_of_le_cap_of_route_any_fork shared tail genesis caps delay small within high
     endEpoch i v
     initial unslashed (Or.inl (Or.inl activated)) low base quotient low_le positive
     (fun pre step post split w found => by
@@ -1715,7 +1716,7 @@ theorem FloorTrace.run
     (genesis : Genesis (config := config) (checks := checks) g) (caps : CapOrder preset)
     (delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
     (small : .glamsterdam ≤ y.fork → y.state.validators.data.size ≤ 2 ^ 40)
-    (beforePq : y.fork < .pq) (high : Nat)
+    (within : PqUncrossed x.fork y.fork) (high : Nat)
     (endEpoch : (getCurrentEpoch y.state).toNat ≤ high + 1)
     (i : ValidatorIndex) (v : Validator)
     (initial : x.state.validators.data[i.toNat]? = some v)
@@ -1745,7 +1746,7 @@ theorem FloorTrace.run
             ⟨actualBalanceAt x i.toNat, 0, effectiveAt x i.toNat, none⟩ c ∧
           c.balance = actualBalanceAt p i.toNat ∧ c.debt ≤ last.debt ∧
           (if c.slashedHigh.isSome then 1 else 0) ≤ (if w.slashed then 1 else 0) :=
-  FloorTrace.run_of_le_cap shared tail genesis caps delay small beforePq high endEpoch i v initial
+  FloorTrace.run_of_le_cap shared tail genesis caps delay small within high endEpoch i v initial
     unslashed
     activated low base quotient (low_le.trans (effectiveAt_le_withdrawalMax shared genesis caps
       initial)) positive
@@ -1756,7 +1757,7 @@ theorem unslashed_floor_run
     (genesis : Genesis (config := config) (checks := checks) g) (caps : CapOrder preset)
     (delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
     (small : .glamsterdam ≤ y.fork → y.state.validators.data.size ≤ 2 ^ 40)
-    (beforePq : y.fork < .pq) (high : Nat)
+    (within : PqUncrossed x.fork y.fork) (high : Nat)
     (endEpoch : (getCurrentEpoch y.state).toNat ≤ high + 1)
     (i : ValidatorIndex) (v : Validator)
     (initial : x.state.validators.data[i.toNat]? = some v)
@@ -1791,7 +1792,7 @@ theorem unslashed_floor_run
     | none => rfl
     | some value => simp [flag, clean] at bound
   obtain ⟨last, trace, balance, debt, effective, w, final, capped, used, path⟩ :=
-    FloorTrace.run shared tail genesis caps delay small beforePq high endEpoch i v initial unslashed
+    FloorTrace.run shared tail genesis caps delay small within high endEpoch i v initial unslashed
       activated low base quotient low_le positive
       (fun pre step post split w found => (guards pre step post split w found).2) replayed
   -- The key ends the branch unslashed: at `x` itself, or after a step that keeps it clean.
@@ -1919,7 +1920,7 @@ theorem adjacent_decrease_step
         rfl, by omega, latest.2.1, latest.2.2⟩
 theorem step_decrease_of_regime
     (step : Step config checks m n) (regime : .pectra ≤ m.fork ∨ n.fork < .pectra)
-    (beforePq : n.fork < .pq) (inside : i < m.state.validators.data.size)
+    (within : PqUncrossed m.fork n.fork) (inside : i < m.state.validators.data.size)
     (one : step.balancePath[k]? = some before)
     (two : step.balancePath[k + 1]? = some after)
     (decreases : effectiveAt after i < effectiveAt before i) :
@@ -1965,7 +1966,7 @@ theorem step_decrease_of_regime
         · have target : .pectra ≤ n.fork := Nat.le_trans electra
             (processUpgrades_fork_le (forked := ⟨m.fork, advanced⟩) upgraded)
           have data := processUpgrades_retained_data (s := ⟨m.fork, advanced⟩)
-            electra (.inl beforePq) upgraded target
+            electra within upgraded target
           simp only [effectiveAt, data]
         · have data := upgrades_validators upgraded preElectra
           simp only [effectiveAt, data]
@@ -2271,7 +2272,7 @@ private theorem Stop.selected_effective_loss
     (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
     (delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
     (small : .glamsterdam ≤ stop.state.fork →
-      stop.state.state.validators.data.size ≤ 2 ^ 40) (beforePq : stop.state.fork < .pq)
+      stop.state.state.validators.data.size ≤ 2 ^ 40) (within : PqUncrossed x.fork stop.state.fork)
     (v w : Validator) (initial : x.state.validators.data[i.toNat]? = some v)
     (final : stop.state.state.validators.data[i.toNat]? = some w)
     (unslashed : v.slashed = false) (clean : w.slashed = false)
@@ -2315,7 +2316,7 @@ private theorem Stop.selected_effective_loss
         simp [clean] at marked
     exact ⟨unmarked, exits post u found, short, quotientBound, noCrossing⟩
   obtain ⟨last, _, _, debt, _, _, _, path⟩ := unslashed_floor_run shared stop.pre
-    genesis caps delay small beforePq
+    genesis caps delay small within
     (getCurrentEpoch stop.state.state).toNat (by omega)
     i v initial unslashed activated (min (effectiveAt x i.toNat) (actualBalanceAt x i.toNat))
     base quotient (Nat.min_le_left _ _) positive localGuards localReplay
@@ -2351,7 +2352,7 @@ theorem Stop.selected_charge_loss_of_small
     (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
     (delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
     (small : .glamsterdam ≤ stop.state.fork →
-      stop.state.state.validators.data.size ≤ 2 ^ 40) (beforePq : stop.state.fork < .pq)
+      stop.state.state.validators.data.size ≤ 2 ^ 40) (within : PqUncrossed x.fork stop.state.fork)
     (v w : Validator) (initial : x.state.validators.data[i.toNat]? = some v)
     (final : y.state.validators.data[i.toNat]? = some w)
     (unslashed : v.slashed = false) (clean : w.slashed = false)
@@ -2372,7 +2373,7 @@ theorem Stop.selected_charge_loss_of_small
       (if FirstDown stop.pre i.toNat then preset.EFFECTIVE_BALANCE_INCREMENT.toNat else 0) := by
   obtain ⟨u, found, unmarked⟩ := stop.clean_read_of_endpoint v w initial final clean
   have bound := stop.selected_effective_loss chosen shared genesis caps increment twoSlots
-    delay small beforePq v u initial found unslashed unmarked activated endpoint replayed
+    delay small within v u initial found unslashed unmarked activated endpoint replayed
     base quotient positive guards
   have selected := stop.selected
   rw [chosen] at selected
@@ -2404,8 +2405,8 @@ theorem Stop.selected_charge_loss
       ((events.map (floorPenaltyDebit i.toNat)).sum + (events.map (floorPartialDebit i)).sum) +
       (if FirstDown stop.pre i.toNat then preset.EFFECTIVE_BALANCE_INCREMENT.toNat else 0) :=
   stop.selected_charge_loss_of_small chosen shared genesis caps increment twoSlots delay
-    (registry_small_of_early early) (Nat.lt_trans early (by decide)) v w initial final unslashed
-    clean activated endpoint replayed
+    (registry_small_of_early early) (.inl (Nat.lt_trans early (by decide))) v w initial final
+    unslashed clean activated endpoint replayed
     base quotient positive guards
 
 end RunContracts
