@@ -576,7 +576,7 @@ private theorem ExitRateBelow.of_validators {fork : Fork} {s t : BeaconState pre
     ⟨Nat.le_of_eq (congrArg Array.size validators).symm,
       ActiveStep.of_validators validators slot, effectiveKept_data validators⟩ below
 
-/-- From Electra, upgrades that do not reach PQ carry both departure queues and the registry.
+/-- From Electra, upgrades that do not cross into PQ carry both departure queues and the registry.
 
 Before PQ, the upgrades are those to Fulu, Gloas and Heze.
 
@@ -637,7 +637,7 @@ private theorem upgrades_departureQueues {s t : ForkedBeaconState preset}
       exact ⟨rfl, rfl, rfl, rfl⟩
   | case2 s notDue => cases ok; exact ⟨rfl, rfl, rfl, rfl⟩
 
-/-- From Electra, the upgrades of a slot that do not reach PQ keep the registry.
+/-- From Electra, the upgrades of a slot that do not cross into PQ keep the registry.
 
 The upgrades to Fulu, Gloas and Heze carry the validators as they are. -/
 theorem processUpgrades_validators_of_electra {s t : ForkedBeaconState preset}
@@ -840,7 +840,7 @@ theorem run_same_epoch_effective {x y : ForkedBeaconState preset}
 
 /-- Upgrades from Electra preserve the registry, the balances and the pending consolidations.
 
-The upgrades must not reach PQ. -/
+The upgrades must not cross into PQ. -/
 theorem processUpgrades_retained_data {preset : Preset} {config : Config}
     {checks : SignatureChecks} {s t : ForkedBeaconState preset}
     (electra : .pectra ≤ s.fork) (within : PqUncrossed s.fork t.fork)

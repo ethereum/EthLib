@@ -222,12 +222,12 @@ def Config.WithdrawalDelaysOrdered (config : Config) : Prop :=
   config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat ≤
     config.UNREGISTERED_VALIDATOR_WITHDRAWABILITY_DELAY.toNat
 
-/-- The mainnet configuration orders the two withdrawal delays: 256 epochs, then `2^14`. -/
+/-- The mainnet configuration orders the two withdrawal delays: 256 epochs, then 16384. -/
 theorem Config.withdrawalDelaysOrdered_mainnet : Config.mainnet.WithdrawalDelaysOrdered := by
   unfold Config.WithdrawalDelaysOrdered
   decide
 
-/-- The minimal configuration orders the two withdrawal delays: 256 epochs, then `2^14`. -/
+/-- The minimal configuration orders the two withdrawal delays: 256 epochs, then 16384. -/
 theorem Config.withdrawalDelaysOrdered_minimal : Config.minimal.WithdrawalDelaysOrdered := by
   unfold Config.WithdrawalDelaysOrdered
   decide

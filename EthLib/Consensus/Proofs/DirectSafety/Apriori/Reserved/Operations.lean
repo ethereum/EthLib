@@ -2563,6 +2563,9 @@ private theorem reservedEvent_processPendingDeposits_cover {fork : Fork}
     rw [epoch]
     exact transported.1
 
+/-- The epoch stages before the pending deposits keep the facts that the deposits read.
+
+They keep the slot, the order of the pending consolidations and of the exits, and the delay. -/
 theorem deposit_prefix_facts {fork : Fork} {s t : BeaconState preset fork}
     (trace : EpochTrace (EpochStage.action config checks)
       [.justification, .inactivity, .rewards, .registry, .slashings, .eth1Reset] s t)

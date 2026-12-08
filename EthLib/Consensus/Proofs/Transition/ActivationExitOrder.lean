@@ -23,6 +23,8 @@ A slashed validator has an assigned activation epoch, and that epoch has passed.
 An activation is only assigned to a validator whose exit is not yet assigned.
 
 At every fork, an activation is only assigned to a validator eligible by the finalized epoch.
+
+At every fork, an assigned exit waits the withdrawal delay, when the two delays are ordered.
 -/
 
 @[expose] public section
@@ -136,7 +138,11 @@ Each holds after it whenever it held before, and the step never lowers the final
 
 It keeps the eligibility, the unassigned withdrawals and the finalized epoch at every fork.
 
-The withdrawal delay needs the second guard, and the rest the first.
+When the second guard holds, the withdrawal delay needs two facts before the step.
+
+They are the ordered delays and the unassigned withdrawals.
+
+The rest needs the first guard.
 
 The first guard is false at PQ, where a validator without a PQ registration exits at the fork.
 
@@ -1006,6 +1012,8 @@ private theorem migrated_delayed {pre : BeaconState preset .hegota} {index : Val
 
 The upgrade to PQ keeps the withdrawal delay when the delays are ordered.
 
+It also needs the unassigned withdrawals before it.
+
 The other upgrades keep the rest too. -/
 private theorem upgradeNext {pre : ForkedBeaconState preset}
     {post : {post : ForkedBeaconState preset // pre.fork < post.fork}}
@@ -1134,7 +1142,9 @@ private theorem justification (valid : Invariant state)
 
 /-- An epoch keeps the order from a valid state: justification first, then the rest.
 
-It keeps the eligibility at every fork, and the rest under a guard before PQ. -/
+It keeps the eligibility and the unassigned withdrawals at every fork.
+
+It keeps the withdrawal delay under the second guard, and the rest under the first. -/
 private theorem processEpoch (valid : Invariant state) (early : full → fork < .pq)
     (ok : Consensus.processEpoch config checks state = .ok after) :
     Kept full delayed config state after := by
@@ -1262,8 +1272,7 @@ private theorem genesis {g : ForkedBeaconState preset}
       (by intro v member; simp [emptyGenesisState] at member)
       (by intro v member; simp [emptyGenesisState] at member)⟩
 
-/-- The genesis state has no withdrawable epoch before an assigned exit, and no slashed validator.
--/
+/-- The genesis state has no withdrawable epoch before an assigned exit. -/
 private theorem genesis_unassigned {g : ForkedBeaconState preset}
     (genesis : Genesis (config := config) (checks := checks) g) :
     ExitUnassigned config g.state := by
@@ -1280,7 +1289,9 @@ private theorem genesis_unassigned {g : ForkedBeaconState preset}
 
 /-- A chain step keeps the eligibility and the unassigned withdrawals at every fork.
 
-It keeps the withdrawal delay when it ends before PQ or the delays are ordered.
+It keeps the withdrawal delay when it ends before PQ.
+
+So it does when the delays are ordered and the unassigned withdrawals hold before it.
 
 It keeps the rest when it ends before PQ. -/
 private theorem chainStep_kept {first last : ForkedBeaconState preset}
