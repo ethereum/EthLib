@@ -284,7 +284,7 @@ The margin and the guard take the Gloas flag; with the flag off, the state must 
 
 The state is before PQ.
 
-The committee counts of the configuration must be valid, though only PQ reads them. -/
+The committee counts of the configuration must be valid, though no rule before PQ reads them. -/
 theorem exists_counted_quorumWith (valid : config.CommitteeCountsValid preset)
     {g x z : ForkedBeaconState preset}
     (shared : Run config checks g x) (tail : Run config checks x z)
@@ -373,7 +373,7 @@ The votes of the other slots of its epoch are gathered, and the committees of it
 
 The margin of the honest stake without one slot holds at `x` for the epoch of the state.
 
-The committee counts of the configuration must be valid, though only PQ reads them. -/
+The committee counts of the configuration must be valid, though no rule before PQ reads them. -/
 theorem exists_counted_quorum (valid : config.CommitteeCountsValid preset)
     {g x z : ForkedBeaconState preset}
     (shared : Run config checks g x) (tail : Run config checks x z)
@@ -432,7 +432,7 @@ An honest run from `x` reaches the state, at most two epochs after that of `x`.
 
 This holds at every fork before PQ; the window sets the Gloas flag of the margin and the guard.
 
-The committee counts of the configuration must be valid, though only PQ reads them. -/
+The committee counts of the configuration must be valid, though no rule before PQ reads them. -/
 theorem exists_counted_quorum_fork (valid : config.CommitteeCountsValid preset)
     {g x z : ForkedBeaconState preset}
     (shared : Run config checks g x) (tail : Run config checks x z)
