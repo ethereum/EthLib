@@ -3200,21 +3200,6 @@ private theorem pre_altair (shared : Run config checks g x)
   simp only [preElectraEpochs, before, ↓reduceIte] at span
   split_ifs at span <;> omega
 
-/-- The generic epoch master supplies the successful-total transport of the pre floor core. -/
-private theorem pre_total_transport (shared : Run config checks g x)
-    (tail : Run config checks x y) (high : Nat) (supported : Supported shared tail high)
-    (early : y.fork < .pectra) {r : ForkedBeaconState preset}
-    (pre : Run config checks x r) (inner : Run config checks r y)
-    (same : getCurrentEpoch y.state = getCurrentEpoch r.state) {total : Gwei}
-    (computed : getTotalActiveBalance y.state = .ok total) :
-    getTotalActiveBalance r.state = .ok total := by
-  have altair := Nat.le_trans (pre_altair shared tail high supported early)
-    (fork_le_of_chainSteps pre.chainSteps)
-  obtain ⟨events, replayed⟩ := inner.balanceEvents_ok supported.2.2.2.2.1 high
-  exact epoch_total_transport inner altair same
-    (fun late => absurd late (Nat.not_le_of_lt (Nat.lt_trans supported.2.2.2.2.1 (by decide))))
-    high replayed computed
-
 end
 section
 variable {g x y : ForkedBeaconState preset}
@@ -3331,7 +3316,7 @@ private theorem pre_endpoint_floor (shared : Run config checks g x)
   have xEarly := Nat.lt_of_le_of_lt (fork_le_of_chainSteps tail.chainSteps) early
   refine endpoint_floor_core shared tail false supported.toWith twoSlots
     (floorProducer_provedWith false)
-    (fun pre inner same => pre_total_transport shared tail high supported early pre inner same)
+    (fun _ inner same => epoch_total_transport inner same)
     ?_ ?_ computed
   · intro r pre inner split same starts stops events replayed
     have rEarly := Nat.lt_of_le_of_lt (fork_le_of_chainSteps inner.chainSteps) early

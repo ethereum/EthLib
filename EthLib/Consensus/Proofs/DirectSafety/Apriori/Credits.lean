@@ -628,7 +628,9 @@ private theorem gloas_block_credits {f : Fork} {b t : BeaconState preset f}
       .ok (t, events))
     (pqReads : .pq ≤ f → ∃ total perIncrement, getTotalActiveBalance t = .ok total ∧
       getBaseRewardPerIncrement preset total = .ok perIncrement) :
-    -- The total is the one after the block, which the sync aggregate reads.
+    -- The total is the one after the block.
+    --
+    -- The sync aggregate reads it before PQ, and the premise supplies it from PQ.
     ∃ total perIncrement, getTotalActiveBalance t = .ok total ∧
       getBaseRewardPerIncrement preset total = .ok perIncrement ∧
       ∀ (previous current : Finset ValidatorIndex) (base : ValidatorIndex → Nat)
@@ -1218,7 +1220,11 @@ private theorem epoch_credits_generic {r s : ForkedBeaconState preset}
   rw [Nat.mul_assoc]
   omega
 
-/-- From Altair, the credits of the blocks of a run inside one epoch meet the generic bounds. -/
+/-- From Altair, the credits of the blocks of a run inside one epoch meet the generic bounds.
+
+From PQ it assumes that the totals of the first state can be read.
+
+No sync aggregate reads them there. -/
 theorem epoch_credits_data_of_altair {r s : ForkedBeaconState preset}
     (inner : Run config checks r s)
     (altair : .altair ≤ r.fork)
@@ -1244,7 +1250,11 @@ theorem epoch_credits_data_of_altair {r s : ForkedBeaconState preset}
       PenaltyFree events :=
   (epoch_credits_generic inner altair same pqReads high replayed).2
 
-/-- The Electra credit interface projects the generic epoch certificate. -/
+/-- The Electra credit interface projects the generic epoch certificate.
+
+From PQ it assumes that the totals of the first state can be read.
+
+No sync aggregate reads them there. -/
 theorem epoch_credits_data {r s : ForkedBeaconState preset} (inner : Run config checks r s)
     (electra : .pectra ≤ r.fork)
     (same : getCurrentEpoch s.state = getCurrentEpoch r.state)
@@ -1270,7 +1280,11 @@ theorem epoch_credits_data {r s : ForkedBeaconState preset} (inner : Run config 
   epoch_credits_data_of_altair inner (Nat.le_trans (by decide) electra) same pqReads high
     replayed
 
-/-- The generic epoch certificate supplies sync bounds without a supplied per-increment read. -/
+/-- The generic epoch certificate supplies sync bounds without a supplied per-increment read.
+
+From PQ it assumes that the totals of the first state can be read.
+
+No sync aggregate reads them there. -/
 theorem epoch_sync_data {r s : ForkedBeaconState preset} (inner : Run config checks r s)
     (altair : .altair ≤ r.fork)
     (same : getCurrentEpoch s.state = getCurrentEpoch r.state)
@@ -1297,21 +1311,16 @@ theorem epoch_sync_data {r s : ForkedBeaconState preset} (inner : Run config che
   · exact ⟨quiet.2.2.2, .inr quiet.2.2.1, fun _ _ => by
       rw [quiet.2.2.1, Nat.zero_mul]; exact Nat.zero_le _⟩
 
-/-- Successful total reads transport backwards through the generic same-epoch certificate. -/
+/-- Successful total reads transport backwards inside one epoch, at every fork. -/
 theorem epoch_total_transport {r s : ForkedBeaconState preset}
-    (inner : Run config checks r s) (altair : .altair ≤ r.fork)
-    (same : getCurrentEpoch s.state = getCurrentEpoch r.state)
-    -- From PQ the blocks have no sync aggregate to read the totals of `r`, so they are a premise.
-    (pqReads : .pq ≤ s.fork → ∃ total perIncrement, getTotalActiveBalance r.state = .ok total ∧
-      getBaseRewardPerIncrement preset total = .ok perIncrement)
-    (high : Nat) {events : List (BalanceEvent preset)}
-    (replayed : inner.balanceEvents high = .ok events) {total : Gwei}
+    (inner : Run config checks r s)
+    (same : getCurrentEpoch s.state = getCurrentEpoch r.state) {total : Gwei}
     (computed : getTotalActiveBalance s.state = .ok total) :
-    getTotalActiveBalance r.state = .ok total := by
-  have effective := (epoch_credits_generic inner altair same pqReads high replayed).1
-  exact (total_active_congr
+    getTotalActiveBalance r.state = .ok total :=
+  (total_active_congr
     ((activeKept_of_chainSteps inner.chainSteps (inner.within_of_same_epoch same)).mono
-      (getCurrentEpoch_le_activityFixedEpoch _)) same effective).symm.trans computed
+      (getCurrentEpoch_le_activityFixedEpoch _)) same
+    (run_same_epoch_effective inner same)).symm.trans computed
 
 end
 
