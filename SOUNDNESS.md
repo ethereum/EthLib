@@ -6436,8 +6436,14 @@ The window is `IncludableSlot`, which has two separate tests.
 - The delay test: the slot is before the state by at least the least inclusion delay and at most the gap.
   From PQ that delay is `MIN_ATTESTATION_INCLUSION_DELAY_PQ`, 2 slots on the mainnet and minimal presets, as EIP-8530 sets.
 A vote of the window targets the epoch of its slot, with the justified checkpoint that the state holds for that epoch as source.
-The block carries one honest aggregate for each slot of the window with an honest member, and one STARK proof.
-It takes `ProposalConditions` at the state, with the run's signature checks, and the preset conditions of the honest block from Gloas.
+In the proof, the block carries one honest aggregate for each slot of the window with an honest member, and one STARK proof.
+It takes `ProposalConditions` at the state, with the run's signature checks.
+The proposer of the slot of the state is honest, the slot is after the latest block header, and no upgrade is due at the state.
+The committee counts of the configuration must be valid.
+The ring of mixes must span more than the seed lookahead plus two epochs, and the voting period on the deposit contract must fit in 64 bits.
+An epoch must have two slots at least, and the buffer of roots must reach the previous epoch and hold two epochs.
+The balance increment must be nonzero and at most the largest effective balance, the increment times the base reward factor must fit in 64 bits, and the sync committee must not be empty.
+The encoding of a block body must be lawful, and that of a state a lawful projection.
 It also takes these assumptions, which the conditions do not give.
 - The proposer commits to its VRF seed in the registry, and the slot of the state is below the size of the VRF tree.
 - Each honest member of each committee of the window owns its leanXMSS key at its leaf for the epoch of the slot.
@@ -6446,11 +6452,10 @@ It also takes these assumptions, which the conditions do not give.
 - The aggregator proves every set of valid signatures that it is given (`ProveCompleteOn`).
   The merger keeps the proofs of its parts valid (`MergeSoundOn`).
   These are assumptions on the provers.
-- `aggregated`: when the honest aggregate of a selected slot builds, the construction of its proofs (`honestSlotProofs`) succeeds.
-  This is an explicit premise, separate from the two laws above: they say that the proofs verify, not that they are built.
-- `merged`: take a list of vote data of selected slots, ordered by slot, of length at most `MAX_ATTESTATIONS_PQ`.
-  Take also a list of proof lists, related to it by `List.Forall₂` through a successful proof construction for each slot.
-  The merge of the flattened proofs then fits in a proof; the empty list is such a list.
+- When the honest aggregate of a selected slot builds, the construction of its proofs (`honestSlotProofs`) succeeds.
+  This premise is separate from the two laws above: they say that the proofs verify, not that they are built.
+- Take a list of vote data of selected slots, ordered by slot, of length at most `MAX_ATTESTATIONS_PQ`, and the proofs that the construction gives for each.
+  The merge of these proofs then fits in a proof; the empty list is such a list.
   The checks give no bound on the bytes of a proof, so this is an assumption.
 - At each selected slot of the previous epoch, the payload vote is below 2, and 0 on the block of its own slot.
 - If the window holds a slot of the previous epoch, the active validators of that epoch times its committees fit in 64 bits.
@@ -6459,6 +6464,10 @@ It also takes these assumptions, which the conditions do not give.
   These are the committees at an index below the committee count of that epoch.
 The conditions state the last three only for the current epoch, so a caller supplies them; their proof from a run is open.
 The largest number of committees per slot at PQ must be positive.
+One aggregator proves the honest signatures of each committee, and its proof reaches the proposer in time.
+The model has no aggregation committee and no aggregation cutoff: it assumes that the honest votes of a committee all reach an honest aggregator.
+A window holds a slot only when the gap is at least the least inclusion delay (`IncludableSlot.minAttestationInclusionDelay_le_gap`), so from PQ a gap below 2 slots gathers nothing.
+`HonestVote.toRecent` and `Step.Honest.toRecent` show that an honest vote of the current epoch, and an honest step, are recent ones for any selector.
 
 `targetIndices_of_votesGathered` (`Consensus/Proofs/LivenessVotes.lean`) reads the flags of `VotesGathered` in the justification test, from Altair.
 `VotesGathered` is an input at the last slot of an epoch, which the epoch continuation gives from the blocks of the whole epoch.
