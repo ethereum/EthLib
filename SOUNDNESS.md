@@ -6488,7 +6488,8 @@ It also takes these assumptions, which the conditions do not give.
   Without such a slot this premise asks nothing.
 - Each committee that the window reads at a selected slot of the previous epoch fits the largest committee size.
   These are the committees at an index below the committee count of that epoch.
-The conditions state the last three only for the current epoch, so a caller supplies them; their proof from a run is open.
+The conditions state the last three only for the current epoch, so a caller supplies them.
+`exists_epochContinuationPqLate` takes the payload clause from its conditions; the other two are premises at its first state, which `previousCommittees_of_chainSteps` gives from the end of the previous epoch, but no theorem chains the two yet.
 The largest number of committees per slot at PQ must be positive.
 One aggregator proves the honest signatures of each committee, and its proof reaches the proposer in time.
 The model has no aggregation committee and no aggregation cutoff: it assumes that the honest votes of a committee all reach an honest aggregator.
@@ -6560,6 +6561,22 @@ Its hypotheses differ from those of `plausible_liveness_beacon` in these points.
 `plausible_liveness_beacon_pq_of_quorum` states the same result with the step that carries two thirds as a premise, at the states at the end of an epoch only, in place of the drift bound, the guard and the key assumption; its margin takes any extra term in place of the stake margin, without the order of the caps.
 With a delay of two slots, the third-last slot of each tested epoch is covered only by a proposal at its last slot, so the last proposer of both epochs must be honest, as before PQ.
 The parameters of accountable safety are not hypotheses: the drift premise replaces the bound that they give before PQ.
+
+`exists_epochContinuationPqLate` (`Consensus/Proofs/LivenessPqLate.lean`) is the epoch continuation from PQ for blocks that also carry late votes.
+Those are the votes of the previous epoch at the slots that a selector `late` takes.
+It gathers the early votes of the epoch as `exists_epochContinuationPq` does.
+It also keeps each target flag of the previous epoch that its first state holds inside its registry, and gathers the previous flags of each late slot with a proposal of the epoch in reach.
+Its states meet `PqLateContinuationConditions`, which differs from `PqContinuationConditions` in three points.
+- Each state bounds the committee sizes of its epoch, for the next epoch to read for the previous one; that chaining is not yet proved.
+- A proposal meets the PQ conditions for a window with the late slots.
+- At a proposal, the payload vote of each late slot of the window is below 2, and 0 on the block of its own slot, as at its own slot.
+  That is a choice of the model, as the payload votes are: the theorems hold for each such choice.
+The room in 64 bits and the committee sizes of the previous epoch are premises at the first state; the end of the previous epoch gives them by `previousCommittees_of_chainSteps`.
+`advanceSlotAcross_rotatesTargetFlags` shows that from PQ the slot step out of an epoch turns each target flag of the current epoch into one of the previous epoch.
+`previousVotesGathered_of_rotation` combines it with the continuation: at a state of the next epoch reached by chain steps, every honest member of a committee of the epoch holds its previous target flag.
+`targetIndices_previous_of_gathered` then counts every active and unslashed honest validator in the test of the previous epoch.
+`processJustificationAndFinalization_justifiesPrevious` justifies the previous epoch with two thirds of the active stake, so no set is left out.
+The endpoint with these votes, which would finalize at the end of `e + 4`, is not yet proved.
 
 `processJustificationAndFinalization_slackJustifiedCheckpoints` (`Consensus/Proofs/Transition/FfgSlack.lean`) turns one step into a slack link of the model.
 If the two justified checkpoints of the state before the step are slack-justified, so are those of the state after it.

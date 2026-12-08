@@ -67,12 +67,12 @@ theorem Step.HonestRecent.toHonest {honest : Finset ValidatorIndex} {payloadVote
     obtain ⟨proposer, block, votes⟩ := recentStep
     exact ⟨proposer, block, fun vote listed => (votes vote listed).toHonest⟩
 
-/-- Without previous-epoch slots, a block that gathers its window gathers the gap.
+/-- A block that gathers its window gathers the current flags of the slots of the current epoch.
 
 The delay is the least inclusion delay of the fork. -/
-theorem GathersIncludedVotes.toGathersVotesWith {honest : Finset ValidatorIndex} {gap : Nat}
-    {fork : Fork} {state after : BeaconState preset fork}
-    (gathers : GathersIncludedVotes config honest noLateSlot gap state after) :
+theorem GathersIncludedVotes.current {honest : Finset ValidatorIndex} {late : Slot → Prop}
+    {gap : Nat} {fork : Fork} {state after : BeaconState preset fork}
+    (gathers : GathersIncludedVotes config honest late gap state after) :
     GathersVotesWith config honest (minAttestationInclusionDelay preset fork).toNat gap state
       after := by
   intro altair slot epoch before delayed within index members below committee member listed
@@ -81,6 +81,31 @@ theorem GathersIncludedVotes.toGathersVotesWith {honest : Finset ValidatorIndex}
     (by rw [epoch]; exact below) committee member listed honestMember
   rw [epoch, beq_self_eq_true] at flag
   exact flag
+
+/-- A block that gathers its window gathers the previous flags of the late slots before it.
+
+The delay is the least inclusion delay of the fork. -/
+theorem GathersIncludedVotes.previous {honest : Finset ValidatorIndex} {late : Slot → Prop}
+    {gap : Nat} {fork : Fork} {state after : BeaconState preset fork}
+    (gathers : GathersIncludedVotes config honest late gap state after) :
+    GathersLateVotes config honest late (minAttestationInclusionDelay preset fork).toNat gap state
+      after := by
+  intro altair slot epoch notCurrent lateSlot before delayed within index members below committee
+    member listed honestMember
+  have flag := gathers altair slot ⟨.inr ⟨epoch, lateSlot⟩, before, delayed, within⟩ index members
+    (by rw [epoch]; exact below) committee member listed honestMember
+  rw [beq_eq_false_iff_ne.mpr notCurrent] at flag
+  exact flag
+
+/-- Without previous-epoch slots, a block that gathers its window gathers the gap.
+
+The delay is the least inclusion delay of the fork. -/
+theorem GathersIncludedVotes.toGathersVotesWith {honest : Finset ValidatorIndex} {gap : Nat}
+    {fork : Fork} {state after : BeaconState preset fork}
+    (gathers : GathersIncludedVotes config honest noLateSlot gap state after) :
+    GathersVotesWith config honest (minAttestationInclusionDelay preset fork).toNat gap state
+      after :=
+  gathers.current
 
 /-! ## The PQ conditions of a proposal -/
 
