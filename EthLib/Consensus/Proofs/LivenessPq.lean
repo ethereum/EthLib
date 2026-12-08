@@ -2,6 +2,7 @@ module
 
 public import EthLib.Consensus.Proofs.LivenessWindow
 public import EthLib.Consensus.Proofs.Transition.FfgStake
+public import EthLib.Consensus.Proofs.XmssLeaves
 import EthLib.Consensus.Proofs.Participation
 import EthLib.Consensus.Proofs.PlausibleLivenessSteps
 
@@ -109,14 +110,44 @@ theorem GathersIncludedVotes.toGathersVotesWith {honest : Finset ValidatorIndex}
 
 /-! ## The PQ conditions of a proposal -/
 
+/-- The leaf of the vote of a validator for an epoch, as its signer draws it from its counter. -/
+def drawnAttestationLeaf {fork : Fork} (counter : ValidatorIndex → XMSSLeafCounter)
+    (duties : ValidatorIndex → List XmssDuty) (index : ValidatorIndex) (epoch : Epoch) :
+    Since .pq fork UInt64 :=
+  fun _ => XmssDuty.drawnLeaf (counter index) (duties index) (.attestation epoch)
+
+/-- The signers of the honest validators have room for their duties.
+
+Each honest validator has a list of different duties, whose leaves come in order from a counter.
+
+The counter plus the number of duties is at most `XMSS_KEY_LEAVES`.
+
+The counter is an argument of the theorems, not read from the state, which holds no counter.
+
+So a counter of zero meets it for any list of at most `2^32` different duties.
+
+The theorems then do not model a key without room for its duties.
+
+The premise says that the signer can still draw its leaves when two things hold.
+
+- The counter is the one in its memory at the start of the run.
+- The list holds every duty that the signer draws in the run. -/
+def XmssSignersRoom (honest : Finset ValidatorIndex) (counter : ValidatorIndex → XMSSLeafCounter)
+    (duties : ValidatorIndex → List XmssDuty) : Prop :=
+  ∀ index ∈ honest, (duties index).Nodup ∧
+    (counter index).nextLeafIndex.toNat + (duties index).length ≤ XMSS_KEY_LEAVES.toNat
+
 /-- The PQ conditions on a state for its honest proposer, beside the conditions of its proposal.
 
 They name the leanXMSS keys and the STARK provers, which the conditions of a proposal do not.
 
+The leaves are those that the signers draw from their counters for their lists of duties.
+
 The window takes the slots that a selector `late` takes in the previous epoch. -/
 structure PqProposalConditions (config : Config) (checks : SignatureChecks)
     (honest : Finset ValidatorIndex) (key : ValidatorIndex → Signatures.SecretKey)
-    (vrfSeed : ValidatorIndex → Bytes32) (late : Slot → Prop)
+    (vrfSeed : ValidatorIndex → Bytes32) (counter : ValidatorIndex → XMSSLeafCounter)
+    (duties : ValidatorIndex → List XmssDuty) (late : Slot → Prop)
     (gap : Nat) {fork : Fork} (state : BeaconState preset fork) (proposer : ValidatorIndex) :
     Prop where
   /-- The state is at PQ or later. -/
@@ -128,45 +159,107 @@ structure PqProposalConditions (config : Config) (checks : SignatureChecks)
   inTree : state.slot.toNat < 2 ^ VRF_TREE_DEPTH.toNat
   /-- There are provers and leanXMSS keys for the honest block.
 
-  - Each honest voter of the window owns its leanXMSS key at its leaf.
-  - The proposer owns its leanXMSS key at the leaf of the block.
+  - Each honest voter of the window owns its leanXMSS key pair.
+  - Its duties take its vote for the epoch of its slot.
+  - The proposer owns its leanXMSS key pair, and its duties take the block of the slot.
   - The aggregator is complete and the merger keeps proofs valid.
   - The aggregator's proofs of each slot of the window build.
   - The merge of the proofs of a list of slots of the window, in slot order, fits in a proof.
 
   These are assumptions. -/
   provers : ∃ (prover aggregator merger : XMSSProver)
-    (xmssKey : ValidatorIndex → Since .pq fork Bytes32)
-    (xmssLeaf : ValidatorIndex → Epoch → Since .pq fork UInt64) (blockLeaf : UInt64),
+    (xmssKey : ValidatorIndex → Since .pq fork Bytes32),
     (∀ slot : Slot, IncludableSlot late gap state slot →
       ∀ (committeeIndex : CommitteeIndex) (committee : Array ValidatorIndex),
         committeeIndex < getCommitteeCountPerSlot config state (computeEpochAtSlot preset slot) →
         getBeaconCommittee config state slot committeeIndex = .ok committee →
-        ∀ index ∈ committee, index ∈ honest → ∃ validator,
-          getValidator state index = .ok validator ∧ ∀ root,
-            checks.xmss.verify validator.xmssPubkey root
-              (prover.sign (xmssKey index pq)
-                (xmssLeaf index (computeEpochAtSlot preset slot) pq) root) = true) ∧
-    (∃ validator, getValidator state proposer = .ok validator ∧
-      ∀ root, checks.xmss.verify validator.xmssPubkey root
-        (prover.sign (xmssKey proposer pq) blockLeaf root) = true) ∧
+        ∀ index ∈ committee, index ∈ honest →
+          .attestation (computeEpochAtSlot preset slot) ∈ duties index ∧ ∃ validator,
+            getValidator state index = .ok validator ∧
+              checks.xmss.KeyPairOn prover (xmssKey index pq) validator.xmssPubkey) ∧
+    (.proposal state.slot ∈ duties proposer ∧ ∃ validator,
+      getValidator state proposer = .ok validator ∧
+        checks.xmss.KeyPairOn prover (xmssKey proposer pq) validator.xmssPubkey) ∧
     aggregator.ProveCompleteOn checks.xmss ∧ merger.MergeSoundOn checks.xmss ∧
     (∀ data attestation, IncludableSlot late gap state data.slot →
       honestSlotAggregate (Nat.le_trans (by decide) pq) config state honest key prover xmssKey
-        xmssLeaf data = .ok attestation →
-      ∃ slotProofs, honestSlotProofs pq config state honest key prover xmssKey xmssLeaf
-        aggregator data = .ok slotProofs) ∧
+        (drawnAttestationLeaf counter duties) data = .ok attestation →
+      ∃ slotProofs, honestSlotProofs pq config state honest key prover xmssKey
+        (drawnAttestationLeaf counter duties) aggregator data = .ok slotProofs) ∧
     (∀ (datas : List AttestationData) (proofs : List (List (AttestationProof preset))),
       (∀ data ∈ datas, IncludableSlot late gap state data.slot) →
       datas.Pairwise (fun one two => one.slot < two.slot) →
       datas.length ≤ preset.MAX_ATTESTATIONS_PQ.toNat →
       List.Forall₂ (fun data slotProofs => honestSlotProofs pq config state honest key prover
-        xmssKey xmssLeaf aggregator data = .ok slotProofs) datas proofs →
+        xmssKey (drawnAttestationLeaf counter duties) aggregator data = .ok slotProofs) datas
+        proofs →
       ∃ proof, getBlockProof merger proofs.flatten.toArray = .ok proof)
+
+/-- With room in the signers, the PQ conditions give the former per-leaf assumptions.
+
+The checks accept what the key signs at the leaf of each honest vote and of the block.
+
+The proposer is honest. -/
+theorem PqProposalConditions.exists_leafKeyPairs {honest : Finset ValidatorIndex}
+    {key : ValidatorIndex → Signatures.SecretKey} {vrfSeed : ValidatorIndex → Bytes32}
+    {counter : ValidatorIndex → XMSSLeafCounter} {duties : ValidatorIndex → List XmssDuty}
+    {late : Slot → Prop} {gap : Nat} {fork : Fork} {state : BeaconState preset fork}
+    {proposer : ValidatorIndex} (signersRoom : XmssSignersRoom honest counter duties)
+    (honestProposer : proposer ∈ honest)
+    (pqConditions : PqProposalConditions config checks honest key vrfSeed counter duties late gap
+      state proposer) :
+    ∃ (prover aggregator merger : XMSSProver)
+      (xmssKey : ValidatorIndex → Since .pq fork Bytes32)
+      (xmssLeaf : ValidatorIndex → Epoch → Since .pq fork UInt64) (blockLeaf : UInt64),
+      (∀ slot : Slot, IncludableSlot late gap state slot →
+        ∀ (committeeIndex : CommitteeIndex) (committee : Array ValidatorIndex),
+          committeeIndex < getCommitteeCountPerSlot config state (computeEpochAtSlot preset slot) →
+          getBeaconCommittee config state slot committeeIndex = .ok committee →
+          ∀ index ∈ committee, index ∈ honest → ∃ validator,
+            getValidator state index = .ok validator ∧ ∀ root,
+              checks.xmss.verify validator.xmssPubkey root
+                (prover.sign (xmssKey index pqConditions.pq)
+                  (xmssLeaf index (computeEpochAtSlot preset slot) pqConditions.pq) root) =
+                true) ∧
+      (∃ validator, getValidator state proposer = .ok validator ∧
+        ∀ root, checks.xmss.verify validator.xmssPubkey root
+          (prover.sign (xmssKey proposer pqConditions.pq) blockLeaf root) = true) ∧
+      aggregator.ProveCompleteOn checks.xmss ∧ merger.MergeSoundOn checks.xmss ∧
+      (∀ data attestation, IncludableSlot late gap state data.slot →
+        honestSlotAggregate (Nat.le_trans (by decide) pqConditions.pq) config state honest key
+          prover xmssKey xmssLeaf data = .ok attestation →
+        ∃ slotProofs, honestSlotProofs pqConditions.pq config state honest key prover xmssKey
+          xmssLeaf aggregator data = .ok slotProofs) ∧
+      (∀ (datas : List AttestationData) (proofs : List (List (AttestationProof preset))),
+        (∀ data ∈ datas, IncludableSlot late gap state data.slot) →
+        datas.Pairwise (fun one two => one.slot < two.slot) →
+        datas.length ≤ preset.MAX_ATTESTATIONS_PQ.toNat →
+        List.Forall₂ (fun data slotProofs => honestSlotProofs pqConditions.pq config state honest
+          key prover xmssKey xmssLeaf aggregator data = .ok slotProofs) datas proofs →
+        ∃ proof, getBlockProof merger proofs.flatten.toArray = .ok proof) := by
+  obtain ⟨prover, aggregator, merger, xmssKey, voters, block, proves, merges, aggregated, merged⟩ :=
+    pqConditions.provers
+  refine ⟨prover, aggregator, merger, xmssKey, drawnAttestationLeaf counter duties,
+    XmssDuty.drawnLeaf (counter proposer) (duties proposer) (.proposal state.slot), ?_, ?_,
+    proves, merges, aggregated, merged⟩
+  · -- Each honest voter's signer draws the leaf of its vote, a leaf of its key.
+    intro slot includable committeeIndex committee below read index member honestMember
+    obtain ⟨listed, validator, found, pair⟩ :=
+      voters slot includable committeeIndex committee below read index member honestMember
+    obtain ⟨nodup, fits⟩ := signersRoom index honestMember
+    exact ⟨validator, found,
+      (XmssDuty.drawnLeaf_fresh nodup fits listed).2.2 pair⟩
+  · -- The proposer's signer draws the leaf of the block, a leaf of its key.
+    obtain ⟨listed, validator, found, pair⟩ := block
+    obtain ⟨nodup, fits⟩ := signersRoom proposer honestProposer
+    exact ⟨validator, found,
+      (XmssDuty.drawnLeaf_fresh nodup fits listed).2.2 pair⟩
 
 /-- From PQ, an honest proposer gathers the votes of the current epoch that its block may carry.
 
 It reads the conditions of a proposal and the PQ conditions, for a window in the current epoch.
+
+The signers of the honest validators have room for their duties.
 
 The facts that the window would need in the previous epoch then follow from the conditions. -/
 theorem exists_honestBlock_gathersCurrentVotes {fork : Fork}
@@ -184,17 +277,18 @@ theorem exists_honestBlock_gathersCurrentVotes {fork : Fork}
     (committeesPositive : 0 < preset.MAX_COMMITTEES_PER_SLOT_PQ)
     {state : BeaconState preset fork} {honest : Finset ValidatorIndex} {payloadVote : Slot → UInt64}
     {key : ValidatorIndex → Signatures.SecretKey} {vrfSeed : ValidatorIndex → Bytes32}
-    {proposer : ValidatorIndex}
+    {counter : ValidatorIndex → XMSSLeafCounter} {duties : ValidatorIndex → List XmssDuty}
+    (signersRoom : XmssSignersRoom honest counter duties) {proposer : ValidatorIndex}
     (proposed : getBeaconProposerIndex state = .ok proposer) (honestProposer : proposer ∈ honest)
     (fresh : state.latestBlockHeader.slot < state.slot)
     (notDue : upgradeDue config ⟨fork, state⟩ = false)
     (conditions : ProposalConditions config checks honest payloadVote key vrfSeed budget
       scoreBound gap state proposer)
-    (pqConditions : PqProposalConditions config checks honest key vrfSeed noLateSlot gap state
-      proposer) :
+    (pqConditions : PqProposalConditions config checks honest key vrfSeed counter duties noLateSlot
+      gap state proposer) :
     ProposesIncluded config checks honest payloadVote key vrfSeed noLateSlot gap state := by
   obtain ⟨prover, aggregator, merger, xmssKey, xmssLeaf, blockLeaf, keyPairs, blockKeyPair, proves,
-    merges, aggregated, merged⟩ := pqConditions.provers
+    merges, aggregated, merged⟩ := pqConditions.exists_leafKeyPairs signersRoom honestProposer
   -- A slot of the window is in the current epoch.
   --
   -- So when it is also in the previous epoch, the two epochs are the same.
@@ -222,10 +316,13 @@ theorem exists_honestBlock_gathersCurrentVotes {fork : Fork}
 The blocks carry votes of the current epoch only.
 
 The room of the registry and the committees serve the justification test at the end of the epoch.
+
+The leaves of the honest signatures come from a counter and a list of duties for each validator.
 -/
 structure PqContinuationConditions (config : Config) (checks : SignatureChecks)
     (honest : Finset ValidatorIndex) (payloadVote : Slot → UInt64)
     (key : ValidatorIndex → Signatures.SecretKey) (vrfSeed : ValidatorIndex → Bytes32)
+    (counter : ValidatorIndex → XMSSLeafCounter) (duties : ValidatorIndex → List XmssDuty)
     (proposals : Set Slot) (gap : Nat) (w : ForkedBeaconState preset) : Prop where
   /-- The state is at PQ or later. -/
   pq : .pq ≤ w.fork
@@ -254,7 +351,8 @@ structure PqContinuationConditions (config : Config) (checks : SignatureChecks)
       getBeaconProposerIndex w.state = .ok proposer ∧ proposer ∈ honest ∧
         ProposalConditions config checks honest payloadVote key vrfSeed budget scoreBound gap
           w.state proposer ∧
-        PqProposalConditions config checks honest key vrfSeed noLateSlot gap w.state proposer
+        PqProposalConditions config checks honest key vrfSeed counter duties noLateSlot gap w.state
+          proposer
 
 /-- From PQ, an honest continuation through an epoch gathers the votes of its early slots.
 
@@ -276,6 +374,10 @@ Each state that an honest run from the first state reaches in the epoch meets th
 
 Those runs apply blocks only at the slots of the proposals.
 
+The leaves of the conditions are drawn from one list of duties for each validator, for all states.
+
+The signer of each honest validator has room for its duties, from its counter at the start.
+
 The run then reaches the last slot of the epoch, at the same fork, with those votes gathered.
 
 Its latest block header is at that slot or before.
@@ -296,6 +398,7 @@ theorem exists_epochContinuationPq
     (committeesPositive : 0 < preset.MAX_COMMITTEES_PER_SLOT_PQ)
     {s : ForkedBeaconState preset} {honest : Finset ValidatorIndex} {payloadVote : Slot → UInt64}
     {key : ValidatorIndex → Signatures.SecretKey} {vrfSeed : ValidatorIndex → Bytes32}
+    {counter : ValidatorIndex → XMSSLeafCounter} {duties : ValidatorIndex → List XmssDuty}
     {proposals : Set Slot} {gap : Nat} (pq : .pq ≤ s.fork)
     (first : s.state.slot.toNat % preset.SLOTS_PER_EPOCH.toNat = 0)
     (fresh : s.state.latestBlockHeader.slot < s.state.slot)
@@ -310,7 +413,9 @@ theorem exists_epochContinuationPq
     (continuation : ∀ (w : ForkedBeaconState preset) (run : Run config checks s w),
       run.Honest config honest payloadVote key vrfSeed → run.BlocksAt proposals →
       getCurrentEpoch w.state = getCurrentEpoch s.state →
-        PqContinuationConditions config checks honest payloadVote key vrfSeed proposals gap w) :
+        PqContinuationConditions config checks honest payloadVote key vrfSeed counter duties
+          proposals gap w)
+    (signersRoom : XmssSignersRoom honest counter duties) :
     ∃ (z : ForkedBeaconState preset) (run : Run config checks s z),
       run.Honest config honest payloadVote key vrfSeed ∧ run.BlocksAt proposals ∧ z.fork = s.fork ∧
       getCurrentEpoch z.state = getCurrentEpoch s.state ∧
@@ -332,7 +437,7 @@ theorem exists_epochContinuationPq
     conditions.propose proposed fresh'
   obtain ⟨after, engine, signed, due, ok, recentStep, gathers⟩ :=
     exists_honestBlock_gathersCurrentVotes valid apart periodFits roots gloasRoots increment
-      scaled incrementLe committeesPositive proposerOk honestProposer fresh'
+      scaled incrementLe committeesPositive signersRoom proposerOk honestProposer fresh'
       (run.notDue_of_fresh notDue fresh') proposal pqProposal
   -- The block carries votes of the current epoch only, so it is an honest step.
   refine ⟨after, engine, signed, due, ok, recentStep.toHonest, ?_⟩
