@@ -440,7 +440,8 @@ private theorem segment_penalties_le {g x m n : ForkedBeaconState preset}
   have mono := ceilingAtWith_mono (config := config) electra gloas high
   apply segment_penalties_core shared genesis (Nat.le_trans (by decide) electra) (.inl electra)
     high gloas guard toM mid flag beforePq endEpoch ?_
-    ((floor_le_ceilingWith shared genesis xPq electra gloas _).trans (Nat.le_add_right _ _))
+    ((floor_le_ceilingWith shared genesis (shared.not_legacyKeyCollision_of_lt_pq xPq)
+      electra gloas _).trans (Nat.le_add_right _ _))
     starts floor eligible replayed
   intro total totalOk
   have totalValue := (getTotalBalance_ok_iff_stake.mp (getTotalActiveBalance_ok totalOk)).2.2
@@ -827,7 +828,8 @@ private theorem LedgerCuts.roundLedger_of_floor (gloas : Bool)
     ∃ result : RoundLedgerWith gloas tail high, result.toLedgerCuts = ledger := by
   obtain ⟨genesis, -, caps, aligned, flag, endEpoch, guard, -, beforePq⟩ := id supported
   have xPq := Nat.lt_of_le_of_lt (fork_le_of_chainSteps tail.chainSteps) beforePq
-  have unit := ceiling_unit_of_guardWith shared genesis xPq aligned electra guard
+  have unit := ceiling_unit_of_guardWith shared genesis
+    (shared.not_legacyKeyCollision_of_lt_pq xPq) aligned electra guard
   obtain ⟨events, replayed⟩ := tail.balanceEvents_ok_any_fork high
   have numeric := penaltyProducer_of_floor shared tail high gloas supported twoSlots
     electra unit floor eligible events replayed
@@ -2529,7 +2531,8 @@ private theorem issuance_of_endpoint_floor {g x y : ForkedBeaconState preset}
         windowIssuanceWith (config := config) gloas x high := by
   obtain ⟨genesis, _, caps, aligned, flag, endEpoch, guard, _, beforePq⟩ := supported
   have xPq := Nat.lt_of_le_of_lt (fork_le_of_chainSteps tail.chainSteps) beforePq
-  have unit := ceiling_unit_of_guardWith shared genesis xPq aligned electra guard
+  have unit := ceiling_unit_of_guardWith shared genesis
+    (shared.not_legacyKeyCollision_of_lt_pq xPq) aligned electra guard
   obtain ⟨r, pre, inner, before, during, split, beforeOk, duringOk, same, current, previous,
     issued⟩ := activeStake_prefix_witnessOn shared genesis tail electra gloas flag beforePq
       high endEpoch guard aligned unit
@@ -2625,7 +2628,8 @@ private theorem penaltyProducer_of_prior_floor {g x y : ForkedBeaconState preset
       windowPenaltiesWith (config := config) gloas x high (ix x y + 1) := by
   obtain ⟨genesis, _, caps, aligned, flag, endEpoch, guard, _, beforePq⟩ := id supported
   have xPq := Nat.lt_of_le_of_lt (fork_le_of_chainSteps tail.chainSteps) beforePq
-  have unit := ceiling_unit_of_guardWith shared genesis xPq aligned electra guard
+  have unit := ceiling_unit_of_guardWith shared genesis
+    (shared.not_legacyKeyCollision_of_lt_pq xPq) aligned electra guard
   apply penaltyProducer_of_floor shared tail high gloas supported twoSlots electra unit floor
     (fun pre post _ before => ?_) events replayed
   exact (eligible_le_ceiling_of_floor shared genesis caps aligned electra twoSlots pre post gloas
@@ -2716,7 +2720,8 @@ private theorem floor_all_runs {g x : ForkedBeaconState preset} {high : Nat}
     ⟨uFlag, uSmall, uPq⟩ within
   intro u head admitted within strict total computed
   have xPq := Nat.lt_of_le_of_lt (fork_le_of_chainSteps head.chainSteps) admitted.2.2
-  have unit := ceiling_unit_of_guardWith shared genesis xPq aligned electra guard
+  have unit := ceiling_unit_of_guardWith shared genesis
+    (shared.not_legacyKeyCollision_of_lt_pq xPq) aligned electra guard
   have floorOn : ∀ {v : ForkedBeaconState preset}, Run config checks x v →
       Run config checks v u → (gloas = false → v.fork < .glamsterdam) →
       (getCurrentEpoch v.state).toNat < (getCurrentEpoch u.state).toNat → ∀ total,
@@ -2884,7 +2889,8 @@ theorem ceilingFloor_electraWith {g x y : ForkedBeaconState preset}
   obtain ⟨genesis, parameters, caps, aligned, flag, endEpoch, guard, small, beforePq⟩ := id
     supported
   have xPq := Nat.lt_of_le_of_lt (fork_le_of_chainSteps tail.chainSteps) beforePq
-  have unit := ceiling_unit_of_guardWith shared genesis xPq aligned electra guard
+  have unit := ceiling_unit_of_guardWith shared genesis
+    (shared.not_legacyKeyCollision_of_lt_pq xPq) aligned electra guard
   have ceilings := activeStake_le_ceilingOn shared genesis tail electra gloas flag beforePq high
     endEpoch guard aligned unit
     (fun head headFlag headPq within events read => otherCredit_le_allowanceWith_electra
@@ -2936,7 +2942,8 @@ theorem LedgerCuts.roundLedger_closed_electraWith (gloas : Bool)
       (Nat.lt_of_le_of_lt (fork_le_of_chainSteps reach.chainSteps) beforePq)
       (by omega) total read
   have unit := ceiling_unit_of_guardWith shared genesis
-    (Nat.lt_of_le_of_lt (fork_le_of_chainSteps tail.chainSteps) beforePq) aligned electra guard
+    (shared.not_legacyKeyCollision_of_lt_pq
+      (Nat.lt_of_le_of_lt (fork_le_of_chainSteps tail.chainSteps) beforePq)) aligned electra guard
   exact ledger.roundLedger_of_floor gloas shared supported electra twoSlots strict
     (fun pre post _ before => (eligible_le_ceiling_of_floor shared genesis caps aligned
       electra twoSlots pre post gloas flag beforePq high endEpoch before guard unit strict).trans
@@ -3056,8 +3063,9 @@ private theorem pre_cohort_cap (shared : Run config checks g x)
       unfold penaltyCohort activeCount
       exact Finset.card_image_le.trans ((Finset.card_filter_le _ _).trans
         (List.toFinset_card_le _))
-    exact indices.trans (activeCount_le_refCount shared genesis (Nat.lt_of_le_of_lt
-      (fork_le_of_chainSteps tail.chainSteps) (Nat.lt_trans early (by decide))))
+    exact indices.trans (activeCount_le_refCount shared genesis
+      (shared.not_legacyKeyCollision_of_lt_pq (Nat.lt_of_le_of_lt
+        (fork_le_of_chainSteps tail.chainSteps) (Nat.lt_trans early (by decide)))))
   have path := pre_refCount_le_path config x t
   calc _ ≤ (penaltyCohort x).card * preset.MAX_EFFECTIVE_BALANCE.toNat := by
           simpa using Finset.sum_le_sum each

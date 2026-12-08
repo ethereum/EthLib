@@ -1059,7 +1059,8 @@ theorem windowAssignments_le_budget {g x u : ForkedBeaconState preset}
           preset.MAX_EFFECTIVE_BALANCE.toNat := by
   exact (head.windowAssignments_le_initial_add_new
       fun v => decide (v.activationEpoch ≤ v.exitEpoch)).trans
-    (Nat.add_le_add (Nat.add_le_add_right (activeCount_le_refCount shared genesis early) _)
+    (Nat.add_le_add (Nat.add_le_add_right (activeCount_le_refCount shared genesis
+      (shared.not_legacyKeyCollision_of_lt_pq early)) _)
       (unassigned_assignment_count shared genesis head caps aligned electra gloas flag delay
         positive))
 

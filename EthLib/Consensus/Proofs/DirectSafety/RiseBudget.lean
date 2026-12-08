@@ -35,7 +35,8 @@ def riseCorrection (x y : ForkedBeaconState preset) : Nat :=
 /-- A counted index holds a recent key, not previous-only at `x`, whose term bounds its rise. -/
 private theorem counted_key {g x y : ForkedBeaconState preset}
     (shared : Run config checks g x) (tail : Run config checks x y)
-    (genesis : Genesis (config := config) (checks := checks) g) (beforePq : y.fork < .pq)
+    (genesis : Genesis (config := config) (checks := checks) g)
+    (within : PqUncrossed x.fork y.fork) (keys : ¬ LegacyKeyCollision shared.legacyKeys)
     {i : Nat} (counted : (isActiveAt y.state (getCurrentEpoch y.state) i &&
         (y.state.validators.data[i]?).any (!·.slashed)) = true) :
     ∃ v, y.state.validators.data[i]? = some v ∧
@@ -43,9 +44,9 @@ private theorem counted_key {g x y : ForkedBeaconState preset}
       effectiveAt y i - effectiveAt x i ≤ effectiveWeight y.state v.pubkey -
           Models.supported (unslashedKeys x.state) (effectiveWeight x.state) v.pubkey := by
   classical
-  have xUnique := shared.pubkeysDistinct genesis
-    (Nat.lt_of_le_of_lt (fork_le_of_chainSteps tail.chainSteps) beforePq)
-  have yUnique := (shared.append tail).pubkeysDistinct genesis beforePq
+  have xUnique := shared.pubkeysDistinct_of_keys genesis keys
+  have yUnique := (shared.append tail).pubkeysDistinct_of_keys genesis
+    (shared.not_legacyKeyCollision_append tail keys within)
   have xIndexable := (run_justified_separated shared genesis).1.registryIndexable
   have yIndexable := (run_justified_separated (shared.append tail) genesis).1.registryIndexable
   simp only [Bool.and_eq_true] at counted
@@ -58,7 +59,7 @@ private theorem counted_key {g x y : ForkedBeaconState preset}
   have position {j : Nat} {u : Validator} (found : x.state.validators.data[j]? = some u)
       (key : u.pubkey = v.pubkey) : j = i := by
     obtain ⟨w, foundW, same⟩ := validators_getElem?_of_validatorKeys_prefix
-      (validatorKeys_prefix_and_distinct_of_chainSteps tail.chainSteps (.inl beforePq)).1 found
+      (validatorKeys_prefix_and_distinct_of_chainSteps tail.chainSteps within).1 found
     exact yUnique.index_eq foundW foundY (same.trans key)
   have activeKeyY : v.pubkey ∈ activeKeys y.state :=
     (mem_keysAt_epoch_of_indexable yIndexable _ _).mpr ⟨i, v, foundY, rfl, activeV⟩
@@ -75,7 +76,7 @@ private theorem counted_key {g x y : ForkedBeaconState preset}
       · rfl
       · exact absurd ((mem_keysAt_epoch_of_indexable xIndexable _ _).mpr
           ⟨j, u, found, key, flag⟩) current
-    obtain ⟨later, foundL, life⟩ := (tail.registryLifecycle (.inl beforePq)).validators j u found
+    obtain ⟨later, foundL, life⟩ := (tail.registryLifecycle within).validators j u found
     obtain rfl : later = v := Option.some.inj (foundL.symm.trans foundY)
     have previousLe := UInt64.le_iff_toNat_le.mp (getPreviousEpoch_le x.state)
     have epochLe := UInt64.le_iff_toNat_le.mp (currentEpoch_le_of_chainSteps tail.chainSteps)
@@ -118,7 +119,9 @@ theorem riseCorrection_le_gainBudget {g x y : ForkedBeaconState preset}
   let counted := (Finset.range y.state.validators.data.size).filter fun i =>
     (isActiveAt y.state (getCurrentEpoch y.state) i &&
       (y.state.validators.data[i]?).any (!·.slashed)) = true
-  have facts (i : Nat) (member : i ∈ counted) := counted_key shared tail supported.1 beforePq
+  have facts (i : Nat) (member : i ∈ counted) := counted_key shared tail supported.1
+    (.inl beforePq) (shared.not_legacyKeyCollision_of_lt_pq
+      (Nat.lt_of_le_of_lt (fork_le_of_chainSteps tail.chainSteps) beforePq))
     (Finset.mem_filter.mp member).2
   unfold riseCorrection gainWithoutPreviousOnly
   rw [← Finset.sum_filter]

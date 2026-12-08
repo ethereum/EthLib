@@ -168,11 +168,11 @@ theorem funded_le_ceiling_initial {x : ForkedBeaconState preset} {high : Nat}
   funded_le_ceiling_initialWith electra false
 private theorem reference_le_ceiling_initial
     (shared : Run config checks g x)
-    (genesis : Genesis (config := config) (checks := checks) g) (beforePq : x.fork < .pq)
-    (electra : .pectra ≤ x.fork) (gloas : Bool) :
+    (genesis : Genesis (config := config) (checks := checks) g)
+    (keys : ¬ LegacyKeyCollision shared.legacyKeys) (electra : .pectra ≤ x.fork) (gloas : Bool) :
     referenceStake x ≤ stakeCeilingAtWith config gloas x high 0 :=
   (funding_active_le x (run_justified_separated shared genesis).1.registryIndexable
-    (shared.pubkeysDistinct genesis beforePq)).trans
+    (shared.pubkeysDistinct_of_keys genesis keys)).trans
     (funded_le_ceiling_initialWith electra gloas)
 /-- The floor never rises along the window, with or without Gloas. -/
 theorem floor_le_initialWith (gloas : Bool) (x : ForkedBeaconState preset) (high t : Nat) :
@@ -184,21 +184,27 @@ theorem floor_le_initialWith (gloas : Bool) (x : ForkedBeaconState preset) (high
 theorem floor_le_initial (x : ForkedBeaconState preset) (high t : Nat) :
     stakeFloorAt config x high t ≤ stakeFloorAt config x high 0 :=
   floor_le_initialWith false x high t
-/-- From Electra to PQ, the floor is at most the ceiling at each epoch, with or without Gloas. -/
+/-- From Electra, the floor is at most the ceiling at each epoch, with or without Gloas.
+
+It assumes that no two keys of the run derive one legacy key at the upgrade to PQ.
+
+Such a pair would be a collision of Keccak-256. -/
 theorem floor_le_ceilingWith
     (shared : Run config checks g x)
-    (genesis : Genesis (config := config) (checks := checks) g) (beforePq : x.fork < .pq)
+    (genesis : Genesis (config := config) (checks := checks) g)
+    (keys : ¬ LegacyKeyCollision shared.legacyKeys)
     (electra : .pectra ≤ x.fork) (gloas : Bool) (t : Nat) :
     stakeFloorAtWith config gloas x high t ≤ stakeCeilingAtWith config gloas x high t :=
   (floor_le_initialWith gloas x high t).trans ((floor_initial_le_referenceWith gloas x high).trans
-    ((reference_le_ceiling_initial shared genesis beforePq electra gloas).trans
+    ((reference_le_ceiling_initial shared genesis keys electra gloas).trans
       (ceilingAtWith_mono electra gloas high (Nat.zero_le t))))
 theorem floor_le_ceiling
     (shared : Run config checks g x)
     (genesis : Genesis (config := config) (checks := checks) g) (beforePq : x.fork < .pq)
     (electra : .pectra ≤ x.fork) (t : Nat) :
     stakeFloorAt config x high t ≤ stakeCeilingAt config x high t :=
-  floor_le_ceilingWith shared genesis beforePq electra false t
+  floor_le_ceilingWith shared genesis (shared.not_legacyKeyCollision_of_lt_pq beforePq)
+    electra false t
 theorem total_same_epoch {x y : ForkedBeaconState preset}
     (tail : Run config checks x y) (_electra : .pectra ≤ x.fork)
     (indexable : x.state.RegistryIndexable)
@@ -229,10 +235,15 @@ theorem total_same_epoch {x y : ForkedBeaconState preset}
   have amounts : total = initial := UInt64.toNat_inj.mp values
   simpa only [amounts] using initialOk
 
-/-- The increment is at most the active stake at a guarded start, with or without Gloas. -/
+/-- The increment is at most the active stake at a guarded start, with or without Gloas.
+
+It assumes that no two keys of the run derive one legacy key at the upgrade to PQ.
+
+Such a pair would be a collision of Keccak-256. -/
 theorem increment_le_referenceWith
     (shared : Run config checks g x)
-    (genesis : Genesis (config := config) (checks := checks) g) (beforePq : x.fork < .pq)
+    (genesis : Genesis (config := config) (checks := checks) g)
+    (keys : ¬ LegacyKeyCollision shared.legacyKeys)
     (aligned : MaxEffectiveBalancesAligned preset) {gloas : Bool}
     (guard : aprioriGuardAtWith config gloas x high) :
     preset.EFFECTIVE_BALANCE_INCREMENT.toNat ≤ referenceStake x := by
@@ -240,7 +251,7 @@ theorem increment_le_referenceWith
     exact guard.2.2.2.2.2.2.2.2.2.2.2.1 0 (by omega)
   have positiveStake : 0 < referenceStake x :=
     positiveFloor.trans_le (floor_initial_le_referenceWith gloas x high)
-  have unique := shared.pubkeysDistinct genesis beforePq
+  have unique := shared.pubkeysDistinct_of_keys genesis keys
   have inside : ∀ i ∈ getActiveValidatorIndices x.state (getCurrentEpoch x.state),
       i.toNat < x.state.validators.data.size := fun i member =>
     lt_size_of_mem_getActiveValidatorIndices member
@@ -268,17 +279,23 @@ theorem increment_le_reference
     (aligned : MaxEffectiveBalancesAligned preset)
     (guard : aprioriGuardAt config x high) :
     preset.EFFECTIVE_BALANCE_INCREMENT.toNat ≤ referenceStake x :=
-  increment_le_referenceWith shared genesis beforePq aligned guard
+  increment_le_referenceWith shared genesis (shared.not_legacyKeyCollision_of_lt_pq beforePq)
+    aligned guard
 
-/-- From Electra, the increment is at most the first ceiling, with or without Gloas. -/
+/-- From Electra, the increment is at most the first ceiling, with or without Gloas.
+
+It assumes that no two keys of the run derive one legacy key at the upgrade to PQ.
+
+Such a pair would be a collision of Keccak-256. -/
 theorem ceiling_unit_of_guardWith
     (shared : Run config checks g x)
-    (genesis : Genesis (config := config) (checks := checks) g) (beforePq : x.fork < .pq)
+    (genesis : Genesis (config := config) (checks := checks) g)
+    (keys : ¬ LegacyKeyCollision shared.legacyKeys)
     (aligned : MaxEffectiveBalancesAligned preset) (electra : .pectra ≤ x.fork) {gloas : Bool}
     (guard : aprioriGuardAtWith config gloas x high) :
     preset.EFFECTIVE_BALANCE_INCREMENT.toNat ≤ stakeCeilingAtWith config gloas x high 0 :=
-  (increment_le_referenceWith shared genesis beforePq aligned guard).trans
-    (reference_le_ceiling_initial shared genesis beforePq electra gloas)
+  (increment_le_referenceWith shared genesis keys aligned guard).trans
+    (reference_le_ceiling_initial shared genesis keys electra gloas)
 
 theorem ceiling_unit_of_guard
     (shared : Run config checks g x)
@@ -286,7 +303,8 @@ theorem ceiling_unit_of_guard
     (aligned : MaxEffectiveBalancesAligned preset) (electra : .pectra ≤ x.fork)
     (guard : aprioriGuardAt config x high) :
     preset.EFFECTIVE_BALANCE_INCREMENT.toNat ≤ stakeCeilingAt config x high 0 :=
-  ceiling_unit_of_guardWith shared genesis beforePq aligned electra guard
+  ceiling_unit_of_guardWith shared genesis (shared.not_legacyKeyCollision_of_lt_pq beforePq)
+    aligned electra guard
 def retainedFundingPotential {fork : Fork} (x : ForkedBeaconState preset)
     (s : BeaconState preset fork) (queue : List PendingConsolidation) (cutoff : Epoch) : Nat :=
   ∑ i ∈ Finset.range s.validators.data.size,
@@ -892,11 +910,13 @@ end RunContracts
 
 /-- The keys that exit before both selected calls are absent from the keys those calls read.
 
-Both runs must end before PQ, whose upgrade rewrites the key of every validator. -/
+Neither branch may cross into PQ, whose upgrade rewrites the key of every validator.
+
+No two keys of the shared run may derive one legacy key at that upgrade. -/
 def CachedAbsenceProducer : Prop := ∀ {g x a b : ForkedBeaconState preset}
   (shared : Run config checks g x) (left : Run config checks x a) (right : Run config checks x b),
   Genesis (config := config) (checks := checks) g → Parameters preset →
-  a.fork < .pq → b.fork < .pq →
+  PqUncrossed x.fork a.fork → PqUncrossed x.fork b.fork → ¬ LegacyKeyCollision shared.legacyKeys →
   ∀ one two : EitherCall (shared.append left) (shared.append right),
   (getCurrentEpoch x.state).toNat < min one.targetEpoch two.targetEpoch →
   exitedBefore x (min one.targetEpoch two.targetEpoch) ∩ recentKeys one.state.state = ∅ ∧

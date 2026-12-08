@@ -79,7 +79,8 @@ private theorem active_partials_le {gloas : Bool} {g x y : ForkedBeaconState pre
   · obtain ⟨v, found, _⟩ := active_position x xIndexable member
     exact (Array.getElem?_eq_some_iff.mp found).1
   have unit := Apriori.Internal.ceiling_unit_of_guardWith shared genesis
-    (Nat.lt_of_le_of_lt (fork_le_of_chainSteps tail.chainSteps) beforePq) aligned electra guard
+    (shared.not_legacyKeyCollision_of_lt_pq
+      (Nat.lt_of_le_of_lt (fork_le_of_chainSteps tail.chainSteps) beforePq)) aligned electra guard
   exact Apriori.Internal.run_partials_le_paid_of_endpoint_floorOn shared genesis tail electra
     gloas flag beforePq high endEpoch guard aligned unit
     (fun head headFlag headPq within found read =>

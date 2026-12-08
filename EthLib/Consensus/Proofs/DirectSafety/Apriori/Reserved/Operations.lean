@@ -314,13 +314,13 @@ private theorem initialOwnership_potential {x : ForkedBeaconState preset} {high 
 /-- An unslashed key active at the start is supported at its effective balance. -/
 private theorem initialOwnership_weight {g x : ForkedBeaconState preset}
     (shared : Run config checks g x) (genesis : Genesis (config := config) (checks := checks) g)
-    (beforePq : x.fork < .pq) {i : Nat} {v : Validator}
+    (keys : ¬ LegacyKeyCollision shared.legacyKeys) {i : Nat} {v : Validator}
     (found : x.state.validators.data[i]? = some v)
     (now : isActiveValidator v (getCurrentEpoch x.state) = true) (clean : v.slashed = false) :
     Models.supported (unslashedKeys x.state) (effectiveWeight x.state) v.pubkey =
       v.effectiveBalance.toNat := by
   have indexable := (run_justified_separated shared genesis).1.registryIndexable
-  have unique := shared.pubkeysDistinct genesis beforePq
+  have unique := shared.pubkeysDistinct_of_keys genesis keys
   have member := Array.mem_toList_iff.mpr (Array.mem_of_getElem? found)
   have inside := (Array.getElem?_eq_some_iff.mp found).1
   have back := toNat_toUInt64_of_indexable indexable inside
@@ -335,10 +335,14 @@ private theorem initialOwnership_weight {g x : ForkedBeaconState preset}
 
 /-- The initial ownership of a window: the four initial pots, each unit owned by its key.
 
-It meets the initial ownership facts and the reserve cut at `x` itself. -/
+It meets the initial ownership facts and the reserve cut at `x` itself.
+
+It assumes that no two keys of the run derive one legacy key at the upgrade to PQ.
+
+Such a pair would be a collision of Keccak-256. -/
 theorem initialOwnership_exists {g x : ForkedBeaconState preset}
     (shared : Run config checks g x) (genesis : Genesis (config := config) (checks := checks) g)
-    (beforePq : x.fork < .pq) (high : Nat) :
+    (keys : ¬ LegacyKeyCollision shared.legacyKeys) (high : Nat) :
     ∃ owned : Ownership, owned = initialOwnership x high ∧ OwnedInitial x high owned ∧
       ReserveCut x high x (getCurrentEpoch x.state) (pendingQueue x) owned := by
   -- The reserve cut reads the actual pending queue.
@@ -348,7 +352,7 @@ theorem initialOwnership_exists {g x : ForkedBeaconState preset}
   -- The entries are its capped excess, its potential, and its due pending principal and headroom.
   have valid := initialOwnership_valid x high
   have indexable := (run_justified_separated shared genesis).1.registryIndexable
-  have unique := shared.pubkeysDistinct genesis beforePq
+  have unique := shared.pubkeysDistinct_of_keys genesis keys
   -- The capped excess of an active key is held at its endpoint.
   have excess : ∀ i v, x.state.validators.data[i]? = some v →
       isActiveValidator v (getCurrentEpoch x.state) = true →
@@ -497,7 +501,7 @@ theorem initialOwnership_exists {g x : ForkedBeaconState preset}
       exact ⟨i.toUInt64, (mem_getActiveValidatorIndices_of_indexable indexable).mpr
         ⟨v, by rw [back]; exact found, active⟩, by simp [back, found]⟩
     by_cases now : isActiveValidator v (getCurrentEpoch x.state) = true
-    · have weight := initialOwnership_weight shared genesis beforePq found now supp.1
+    · have weight := initialOwnership_weight shared genesis keys found now supp.1
       rw [weight, effective found]
       omega
     · -- Only previously active, its key would be previous-only.
@@ -2105,14 +2109,18 @@ def EndpointCoverAll (x u : ForkedBeaconState preset) (o : Ownership) : Prop :=
 
 An active key is supported at its effective balance and holds its capped excess at the endpoint.
 
-A key still to activate holds its potential at the endpoint. -/
+A key still to activate holds its potential at the endpoint.
+
+It assumes that no two keys of the run derive one legacy key at the upgrade to PQ.
+
+Such a pair would be a collision of Keccak-256. -/
 theorem initialOwnership_endpointCover {g x : ForkedBeaconState preset}
     (shared : Run config checks g x) (genesis : Genesis (config := config) (checks := checks) g)
-    (beforePq : x.fork < .pq) (high : Nat) :
+    (keys : ¬ LegacyKeyCollision shared.legacyKeys) (high : Nat) :
     EndpointCoverAll x x (initialOwnership x high) := by
   intro i v found clean notExited _
   by_cases now : isActiveValidator v (getCurrentEpoch x.state) = true
-  · have weight := initialOwnership_weight shared genesis beforePq found now clean
+  · have weight := initialOwnership_weight shared genesis keys found now clean
     have kept := initialOwnership_excess (high := high) found now
     simp only [potential, found, Option.map_some, Option.getD_some] at kept
     have effective : effectiveAt x i = v.effectiveBalance.toNat := by simp [effectiveAt, found]
