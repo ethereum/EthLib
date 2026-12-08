@@ -10,6 +10,8 @@ It proves which bits the clamp and the coordinate decoding of [RFC 7748 §5][rfc
 
 It also proves which scalar bits the ladder reads.
 
+It shows that X25519 reads its coordinate only through the decoding.
+
 These are statements about the definitions alone.
 
 The files under `Proofs/X25519/` prove that the ladder computes a scalar multiple on the curve.
@@ -198,6 +200,16 @@ theorem val_decodeUCoordinate (u : Key) :
   apply Fin.ext
   rw [val_decodeUCoordinate, encodeUCoordinate, ByteOrder.ofLE_toLE, Nat.mod_eq_of_lt h32,
     Nat.mod_eq_of_lt (show u.val < 2 ^ 255 by omega), Nat.mod_eq_of_lt u.isLt]
+
+/-- X25519 reads its coordinate only through the decoding, RFC 7748 §5. -/
+theorem x25519_encodeUCoordinate_decodeUCoordinate (key u : Key) :
+    x25519 key (encodeUCoordinate (decodeUCoordinate u)) = x25519 key u := by
+  -- A noncanonical encoding thus gives the output of the canonical encoding of its decoded value.
+  simp only [x25519, decodeUCoordinate_encodeUCoordinate]
+
+/-- The encoding of `0` is 32 zero bytes, the all-zero output that RFC 7748 §6.1 lets one reject. -/
+theorem encodeUCoordinate_zero : encodeUCoordinate 0 = Vector.replicate 32 0 := by
+  decide
 
 /-! ## The bits that the ladder reads -/
 
