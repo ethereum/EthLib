@@ -844,7 +844,7 @@ private theorem charge_effective_bound_of
         split at ca <;> split at cb <;> omega
       have flat : ¬preset.MIN_ACTIVATION_BALANCE.toNat < PinTerms.capAt a v.toNat := by omega
       have epochEq := Internal.step_flip_epoch step (aFork ▸ electra)
-        v.toNat hin flat large
+        (Nat.lt_trans (bFork ▸ h.early) (by decide)) v.toNat hin flat large
       have creditsFlip := creditsStep (Internal.step_flip_not_slot step
         (aFork ▸ electra) (Nat.lt_trans (bFork ▸ h.early) (by decide)) v.toNat hin flat large)
       have effB := run_same_epoch_effective (Run.nil.snoc step : Run config checks a b)

@@ -6815,7 +6815,7 @@ The budget is a factor, 6 on mainnet, times the slack, the window penalties and 
 It reads only `x` and the window.
 The premise on the withdrawal delay comes from the proof, which reads the invariant of pending consolidations, not from the bound.
 
-`Run.pendingConsolidationsOrdered` (`Consensus/Proofs/Transition/PendingConsolidations.lean`) shows that the unslashed pending sources of a run withdraw in queue order and that none of their sources can withdraw at the current epoch.
+`Run.pendingConsolidationsOrdered` (`Consensus/Proofs/Transition/PendingConsolidations.lean`) shows that each unslashed pending source of a run withdraws no later than every source behind it in the queue, and that no pending source, slashed or not, can withdraw at the current epoch.
 From PQ it makes two assumptions.
 The first is that the delay for unregistered validators is at least the minimum withdrawal delay (`Config.WithdrawalDelaysOrdered`); both configurations meet it.
 The second is an assumption on the run, which excludes a consolidation backlog that the upgrade to PQ overtakes (`Run.ConsolidationBacklogsBounded`).

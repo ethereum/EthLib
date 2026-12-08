@@ -1800,7 +1800,7 @@ It is a block step, and a block keeps the slot.
 
 The step starts at or after Electra. -/
 theorem step_flip_epoch {m n : ForkedBeaconState preset} (step : Step config checks m n)
-    (electra : .pectra ≤ m.fork)
+    (electra : .pectra ≤ m.fork) (beforePq : n.fork < .pq)
     (i : ℕ) (inside : i < m.state.validators.data.size)
     (flat : ¬preset.MIN_ACTIVATION_BALANCE.toNat < PinTerms.capAt m i)
     (large : preset.MIN_ACTIVATION_BALANCE.toNat < PinTerms.capAt n i) :
@@ -1808,7 +1808,7 @@ theorem step_flip_epoch {m n : ForkedBeaconState preset} (step : Step config che
   cases step with
   | slot ok =>
     exact absurd rfl
-      (Internal.step_flip_not_slot (Step.slot ok) electra (Nat.lt_trans early (by decide)) i
+      (Internal.step_flip_not_slot (Step.slot ok) electra beforePq i
         inside flat large ok)
   | @block f s t engine signed due ok =>
     obtain ⟨blockRun, rfl⟩ := applySignedBlock_steps ok
@@ -1848,7 +1848,7 @@ theorem Run.flip_split {x y : ForkedBeaconState preset} (tail : Run config check
     Nat.lt_of_le_of_lt (fork_le_of_chainSteps post.chainSteps) early
   exact ⟨m, n, pre, step, post, split.symm, Nat.le_of_not_lt before, after,
     step_flip_min step earlyN electraM (Run.invariant invariant pre).balancesMatch i before after,
-    fun inside => Internal.step_flip_epoch step electraM i
+    fun inside => Internal.step_flip_epoch step electraM (Nat.lt_trans earlyN (by decide)) i
       (Nat.lt_of_lt_of_le inside (registryGrows_of_chainSteps pre.chainSteps)) before after⟩
 
 /-- The penalty rate of a rewards pass at a state of a run from the finalized state is bounded.

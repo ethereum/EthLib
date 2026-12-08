@@ -1381,7 +1381,9 @@ theorem _root_.EthLib.Consensus.EpochStage.Edge.pendingConsolidationInvariant
 
 end PendingConsolidationInvariant
 
-/-- From Electra, unslashed pending sources withdraw in queue order, all after the epoch `bound`.
+/-- From Electra, each unslashed pending source withdraws no later than the sources behind it.
+
+All pending sources withdraw after the epoch `bound`.
 
 It adds three facts about each source to the invariant of the pending consolidations.
 
@@ -2332,7 +2334,7 @@ theorem advanceSlot (holds : PendingConsolidationsSound config state)
 
 They must not cross into PQ.
 
-That upgrade keeps the order only with the delays in order and a backlog that fits. -/
+That upgrade keeps the order given the delays in order and a backlog that fits. -/
 theorem processUpgrades {forked upgraded : ForkedBeaconState preset}
     (holds : PendingConsolidationsSound config forked.state)
     (ok : processUpgrades config checks forked = .ok upgraded)
