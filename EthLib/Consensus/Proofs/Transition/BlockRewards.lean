@@ -540,13 +540,11 @@ theorem processAttestationAltair_balance {config : Config} {checks : SignatureCh
               ((WEIGHT_DENOMINATOR.toNat - PROPOSER_WEIGHT.toNat) * WEIGHT_DENOMINATOR.toNat /
                 PROPOSER_WEIGHT.toNat)
           else 0 := by
-  obtain ⟨-, earned, _, total, attesters, updated, numerator, proposer, raised, earnedOk, -, -,
-    totalOk, attestersOk, folded, proposerOk, raisedOk, written⟩ :=
-    processAttestationAltair_reads computed
+  obtain ⟨run, rfl⟩ := processAttestationAltair_steps computed
   obtain ⟨-, shares, named, facts, sum⟩ :=
-    foldlM_addAttesterFlags (getAttestingIndices_nodup attestersOk) folded
-  refine ⟨earned, total, attesters, proposer, earnedOk, totalOk, attestersOk, proposerOk, shares,
-    named, facts, fun j balance found => ?_⟩
+    foldlM_addAttesterFlags (getAttestingIndices_nodup run.attestersOk) run.foldedOk
+  refine ⟨run.earned, run.total, run.attesters, run.proposer, run.earnedOk, run.totalOk,
+    run.attestersOk, run.proposerOk, shares, named, facts, fun j balance found => ?_⟩
   -- Writing the flags keeps the balances, and from Gloas so does weighing the payment.
   --
   -- From Gloas an attestation weighs a builder payment, as [EIP-7732] specifies.
@@ -554,14 +552,14 @@ theorem processAttestationAltair_balance {config : Config} {checks : SignatureCh
   -- Neither that nor the committees of Electra change how the rewards are computed.
   --
   -- [EIP-7732]: https://eips.ethereum.org/EIPS/eip-7732#beacon-chain-changes
-  have balances : after.balances = raised.balances := by
-    rw [written]
+  have balances : run.result.balances = run.raised.balances := by
+    rw [run.result_writes]
   have written : (setEpochParticipation state
-      (attestation.data.target.epoch == getCurrentEpoch state) updated).balances.data[j]? =
+      (attestation.data.target.epoch == getCurrentEpoch state) run.updated).balances.data[j]? =
       some balance := by
     unfold setEpochParticipation
     split <;> exact found
-  obtain ⟨final, finalFound, finalValue⟩ := balance_increaseBalance raisedOk written
+  obtain ⟨final, finalFound, finalValue⟩ := balance_increaseBalance run.raisedOk written
   refine ⟨final, balances ▸ finalFound, ?_⟩
   rw [finalValue, UInt64.toNat_div, sum]
   have denominator : ((WEIGHT_DENOMINATOR - PROPOSER_WEIGHT) * WEIGHT_DENOMINATOR /

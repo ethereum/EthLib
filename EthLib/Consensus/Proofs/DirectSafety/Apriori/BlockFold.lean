@@ -423,10 +423,12 @@ private theorem processAttestation_kept {fork : Fork}
       t.consolidationBalanceToConsume = s.consolidationBalanceToConsume := by
   rw [processAttestation_of_altair altair] at ok
   -- The step ends with the proposer reward, then the builder payments.
-  obtain ⟨_, _, _, raised, raisedOk, final⟩ := processAttestationAltair_writes ok
-  rw [final]
-  obtain ⟨_, set⟩ := increaseBalance_ok raisedOk
-  obtain ⟨_, rfl⟩ := setBalance_ok set
+  obtain ⟨run, rfl⟩ := processAttestationAltair_steps ok
+  rw [run.result_writes]
+  obtain ⟨_, set⟩ := increaseBalance_ok run.raisedOk
+  -- The state after the proposer reward is the state with the new flags and one balance set.
+  obtain ⟨_, raised⟩ := setBalance_ok set
+  rw [raised]
   unfold setEpochParticipation
   split <;> exact ⟨rfl, rfl, rfl, rfl, rfl⟩
 

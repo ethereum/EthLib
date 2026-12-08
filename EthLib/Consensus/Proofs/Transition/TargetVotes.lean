@@ -167,14 +167,13 @@ private theorem voteFrame_processAttestationAltair {attestation : Attestation pr
   -- A block accepts an attestation only when the signature checks accept its aggregate signature.
   have frame := frame_processAttestationAltair computed
   have flagsOf := processAttestationAltair_targetFlag computed
-  obtain ⟨-, _, _, _, attesters, updated, _, _, raised, -, -, -, -, attestersOk, -, -, raisedOk,
-    written⟩ := processAttestationAltair_reads computed
+  obtain ⟨run, rfl⟩ := processAttestationAltair_steps computed
   obtain ⟨indexed, indexedOk, members, -, -⟩ :=
-    getIndexedAttestation_of_getAttestingIndices attestersOk
-  have last : BlockFrame raised after := by
-    rw [written]
+    getIndexedAttestation_of_getAttestingIndices run.attestersOk
+  have last : BlockFrame run.raised run.result := by
+    rw [run.result_writes]
     exact BlockFrame.of_validators ⟨rfl, rfl⟩
-  have kept := (frame_increaseBalance raisedOk).toBlockFrame.trans last
+  have kept := (frame_increaseBalance run.raisedOk).toBlockFrame.trans last
   generalize (attestation.data.target.epoch == getCurrentEpoch state) = same at kept
   refine ⟨frame, ?_, fun altair' current position flagged => ?_⟩
   · rw [kept.blockRoots]
@@ -186,7 +185,7 @@ private theorem voteFrame_processAttestationAltair {attestation : Attestation pr
       cases otherOk
       obtain ⟨attester, chosen, place⟩ := member
       rw [members] at chosen
-      exact .inr ⟨(attester, attestation.data), ⟨rfl, attesters, attestersOk,
+      exact .inr ⟨(attester, attestation.data), ⟨rfl, run.attesters, run.attestersOk,
         List.mem_toArray.mp chosen⟩, place, link⟩
 
 /-- An attestation sets target flags only from the votes that it casts in the state before it. -/

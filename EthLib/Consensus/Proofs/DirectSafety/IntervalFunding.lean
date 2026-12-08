@@ -991,12 +991,11 @@ private theorem attestationCredit_result {fork : Fork} {s t : BeaconState preset
     (ok : processAttestation config checks s parent att = .ok t) :
     ∃ credit, attestationCredit s att parent = .ok credit := by
   by_cases altair : Fork.altair ≤ fork
-  · rw [processAttestation_of_altair altair, processAttestationAltair_eq_ok_iff] at ok
-    obtain ⟨-, earned, _, total, attesters, updated, numerator, _, _, earnedOk, -, -, totalOk,
-      attestersOk, resultOk, -⟩ := ok
+  · rw [processAttestation_of_altair altair] at ok
+    obtain ⟨run, -⟩ := processAttestationAltair_steps ok
     simp only [attestationCredit, altair, ↓reduceDIte, bind_ok_iff, liftAccessor_ok]
-    exact ⟨_, earned, earnedOk, total, totalOk, attesters, attestersOk,
-      (updated, numerator), resultOk, rfl⟩
+    exact ⟨_, run.earned, run.earnedOk, run.total, run.totalOk, run.attesters, run.attestersOk,
+      (run.updated, run.numerator), run.foldedOk, rfl⟩
   · simp only [attestationCredit, altair, ↓reduceDIte]
     exact ⟨0, rfl⟩
 

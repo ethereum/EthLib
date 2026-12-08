@@ -832,13 +832,13 @@ private theorem Plain.attestation {a b : BeaconState preset fork}
     (ok : processAttestation config checks a parentSlot attestation = .ok b) : Plain a b := by
   by_cases altair : Fork.altair ≤ fork
   · rw [processAttestation_of_altair altair] at ok
-    obtain ⟨updated, _, _, _, raisedOk, written⟩ := processAttestationAltair_writes ok
+    obtain ⟨run, rfl⟩ := processAttestationAltair_steps ok
     have flagged : Plain a (setEpochParticipation a
-        (attestation.data.target.epoch == getCurrentEpoch a) updated) := by
+        (attestation.data.target.epoch == getCurrentEpoch a) run.updated) := by
       unfold setEpochParticipation
       split <;> exact Plain.of_validators
-    have raised := flagged.trans (Plain.increase raisedOk)
-    rw [written]
+    have raised := flagged.trans (Plain.increase run.raisedOk)
+    rw [run.result_writes]
     exact raised.trans Plain.of_validators
   · obtain ⟨_, _, _, _, _, recorded, _⟩ :=
       processAttestation_records (Nat.lt_of_not_le altair) ok

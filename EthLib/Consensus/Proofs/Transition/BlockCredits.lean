@@ -198,56 +198,56 @@ private theorem attestation_credit {attestation : Attestation preset fork}
           recentFlagSum t altair base count := by
   have registry := (processAttestation_registry computed).1
   rw [processAttestation_of_altair altair] at computed
-  obtain ⟨⟨recent, slotEpoch, -⟩, earned, _, total, attesters, updated, numerator, proposer,
-    raised, earnedOk, -, -, totalOk, attestersOk, folded, proposerOk, raisedOk, written⟩ :=
-    processAttestationAltair_reads computed
+  obtain ⟨run, rfl⟩ := processAttestationAltair_steps computed
   -- From Gloas the last write records payment weights, which no balance or flag reads.
-  rw [written] at registry ⊢
+  rw [run.result_writes] at registry ⊢
   have denominator : ((WEIGHT_DENOMINATOR - PROPOSER_WEIGHT) * WEIGHT_DENOMINATOR /
       PROPOSER_WEIGHT).toNat = 448 := by decide
   have denominatorNat : (WEIGHT_DENOMINATOR.toNat - PROPOSER_WEIGHT.toNat) *
       WEIGHT_DENOMINATOR.toNat / PROPOSER_WEIGHT.toNat = 448 := by decide
-  refine ⟨proposer, (numerator /
+  refine ⟨run.proposer, (run.numerator /
       ((WEIGHT_DENOMINATOR - PROPOSER_WEIGHT) * WEIGHT_DENOMINATOR / PROPOSER_WEIGHT)).toNat,
-    proposerOk, ?_, fun base count big reads => ?_⟩
-  · have kept : (setEpochParticipation s
-        (attestation.data.target.epoch == getCurrentEpoch s) updated).balances = s.balances := by
+    run.proposerOk, ?_, fun base count big reads => ?_⟩
+  · have kept : (setEpochParticipation s (attestation.data.target.epoch == getCurrentEpoch s)
+        run.updated).balances = s.balances := by
       unfold setEpochParticipation
       split <;> rfl
-    have sizes := (sameSizes_increaseBalance raisedOk).2
+    have sizes := (sameSizes_increaseBalance run.raisedOk).2
     rw [kept] at sizes
     refine Ledger.of_rise (by rw [registry]) fun v => ?_
     cases found : s.balances.data[v.toNat]? with
     | none =>
-      have missing : raised.balances.data[v.toNat]? = none := by
+      have missing : run.raised.balances.data[v.toNat]? = none := by
         rw [Array.getElem?_eq_none_iff] at found ⊢
         omega
       simp [actualBalanceAt, found, missing]
     | some balance =>
       obtain ⟨final, finalFound, finalValue⟩ :=
-        balance_increaseBalance raisedOk (j := v.toNat) (by rw [kept]; exact found)
-      have same : proposer.toNat = v.toNat ↔ v = proposer :=
+        balance_increaseBalance run.raisedOk (j := v.toNat) (by rw [kept]; exact found)
+      have same : run.proposer.toNat = v.toNat ↔ v = run.proposer :=
         ⟨fun h => (UInt64.toNat_inj.mp h).symm, fun h => h ▸ rfl⟩
       simp only [actualBalanceAt, found, finalFound, Option.map_some, Option.getD_some,
         finalValue]
-      by_cases equal : v = proposer <;> simp [equal, same]
+      by_cases equal : v = run.proposer <;> simp [equal, same]
   rw [UInt64.toNat_div, denominator, denominatorNat]
   -- Each attester is inside the range and reads its weight as its base reward.
-  have facts : ∀ attester ∈ attesters, attester.toNat < count ∧
-      ∀ reward, getBaseReward s total attester = .ok reward →
+  have facts : ∀ attester ∈ run.attesters, attester.toNat < count ∧
+      ∀ reward, getBaseReward s run.total attester = .ok reward →
         reward.toNat ≤ base attester.toNat := by
     intro attester member
     refine ⟨Nat.lt_of_lt_of_le attester.toNat_lt big, fun reward rewardOk => Nat.le_of_eq ?_⟩
-    have active := isActiveAt_of_getAttestingIndices attestersOk member
-    rw [← slotEpoch] at active
-    refine reads attester total reward ?_ (getTotalActiveBalance_toNat totalOk) rewardOk
-    rcases recent with previous | current
+    have active := isActiveAt_of_getAttestingIndices run.attestersOk member
+    rw [← run.slotEpochOk] at active
+    refine reads attester run.total reward ?_ (getTotalActiveBalance_toNat run.totalOk)
+      rewardOk
+    rcases run.recentOk with previous | current
     · exact .inl (previous ▸ active)
     · exact .inr (current ▸ active)
-  have more := flagSumOf_foldlM_addAttesterFlags facts folded
+  have more := flagSumOf_foldlM_addAttesterFlags facts run.foldedOk
   -- The balance step keeps both lists of flags.
-  obtain ⟨_, set⟩ := increaseBalance_ok raisedOk
-  obtain ⟨_, rfl⟩ := setBalance_ok set
+  obtain ⟨_, set⟩ := increaseBalance_ok run.raisedOk
+  obtain ⟨_, raised⟩ := setBalance_ok set
+  rw [raised]
   simp only [UInt64.toNat_zero, Nat.zero_add] at more
   unfold recentFlagSum setEpochParticipation
   split

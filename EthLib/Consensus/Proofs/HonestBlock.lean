@@ -291,9 +291,10 @@ private theorem processAttestation_shape {checks : SignatureChecks} {parentSlot 
       currentEpochParticipation := current, builderPendingPayments := payments } := by
   rw [processAttestation_of_altair altair] at computed
   -- The step ends with the proposer reward, and from Gloas then writes the payments.
-  obtain ⟨_, _, _, raised, raisedOk, written⟩ := processAttestationAltair_writes computed
-  obtain ⟨inside, -, rfl⟩ := increaseBalance_eq_ok_iff.mp raisedOk
-  rw [written]
+  obtain ⟨run, rfl⟩ := processAttestationAltair_steps computed
+  obtain ⟨inside, -, raised⟩ := increaseBalance_eq_ok_iff.mp run.raisedOk
+  -- The state after the proposer reward is the state with the new flags and one balance set.
+  rw [run.result_writes, raised]
   unfold setEpochParticipation
   split <;> exact ⟨_, _, _, _, rfl⟩
 

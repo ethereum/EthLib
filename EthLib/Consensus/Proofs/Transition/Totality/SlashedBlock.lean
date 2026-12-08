@@ -225,14 +225,14 @@ private theorem same_attestation {s t : BeaconState preset fork}
     t.slashings = s.slashings := by
   by_cases altair : Fork.altair ≤ fork
   · rw [processAttestation_of_altair altair] at ok
-    obtain ⟨updated, _, _, _, raisedOk, written⟩ := processAttestationAltair_writes ok
+    obtain ⟨run, rfl⟩ := processAttestationAltair_steps ok
     have flagged : (setEpochParticipation s
-        (attestation.data.target.epoch == getCurrentEpoch s) updated).slashings =
+        (attestation.data.target.epoch == getCurrentEpoch s) run.updated).slashings =
           s.slashings := by
       unfold setEpochParticipation
       split <;> rfl
-    have raised := (same_increase raisedOk).trans flagged
-    rw [written]
+    have raised := (same_increase run.raisedOk).trans flagged
+    rw [run.result_writes]
     exact raised
   · obtain ⟨_, _, _, _, _, recorded, _⟩ := processAttestation_records (Nat.lt_of_not_le altair) ok
     have kept := recordPendingAttestation_ok recorded

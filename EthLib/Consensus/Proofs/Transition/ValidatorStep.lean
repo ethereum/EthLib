@@ -1223,14 +1223,14 @@ private theorem PartialsAt.attestation {f : Fork} {reached : Prop}
     PartialsAt reached t := by
   by_cases altair : .altair ≤ f
   · rw [processAttestation_of_altair altair] at ok
-    obtain ⟨_, _, _, _, raisedOk, written⟩ := processAttestationAltair_writes ok
+    obtain ⟨run, rfl⟩ := processAttestationAltair_steps ok
     have flags (participation : EpochParticipation preset f) :
         PartialsAt reached (setEpochParticipation s
           (attestation.data.target.epoch == getCurrentEpoch s) participation) := by
       unfold setEpochParticipation
       split <;> exact held
-    have paid := (flags _).increase raisedOk
-    rw [written]
+    have paid := (flags _).increase run.raisedOk
+    rw [run.result_writes]
     exact paid
   · intro electra
     exact (altair (Nat.le_trans (by decide : Fork.altair ≤ .pectra) electra)).elim
