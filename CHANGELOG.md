@@ -2397,6 +2397,9 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, the setting of the fast confirmation rule's pin drift bound is stated at every fork from Altair (part of [#2056](https://github.com/ethereum/EthLib/issues/2056)).
+  `PinDrift.Setting` (`Consensus/Proofs/ForkChoice/FastConfirmation/PinDriftBound/Setting.lean`) drops its field `early : fork < .glamsterdam`, so `PinDrift.le_pinReserve` bounds the drift from Gloas too, under the setting's `room`.
+
 - In Lean, the heads endpoint of the Beacon API lists each leaf node of the shown tree with its payload status, as ethereum/beacon-APIs#673 asks (part of [#3619](https://github.com/ethereum/EthLib/issues/3619)).
   From Gloas a block can be listed twice, as its empty node and as its full node.
   The optimistic flag of each row reads its own node, and a leaf before Gloas is listed as full.
