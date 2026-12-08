@@ -2701,6 +2701,12 @@ Not yet released.
   No statement or definition changes.
   Migration: import the new module, and open `Cryptography.Xmss` or `Cryptography.Vrf`, or qualify the names.
 
+- In Lean, the fast confirmation rule's pin drift bounds the credits of its classes by the credit budget at every fork of its setting, no longer only from Electra (part of [#2056](https://github.com/ethereum/EthLib/issues/2056)).
+  Before Electra a block deposit has no upper bound, so the shares of the keys that C slashes read `PinDrift.Internal.depPreAt` (new, `Consensus/Proofs/ForkChoice/FastConfirmation/PinDriftBound/Setting.lean`) in place of `depPre`: the deposits before the slashing from Electra, the cut block deposits `topUpC` before.
+  `whistleSlackBase`, `created_credC_le`, `budget_whistle_of`, `slack_le`, `whist_count` and `flow_whist_of` (`PinDriftBound/Whistleblower.lean`) read it; `budget_whistle_of` drops its separate share of the created slashed keys' `topUpC`.
+  `PinDrift.Internal.budget_credits` (`PinDriftBound/CreditBudgets.lean`) drops `.pectra ≤ fork`; before Electra it pays the deposits within one cap for each deposit that the window's blocks can hold.
+  `depPre_pos_scan` is replaced by `depPreAt_le_scan`.
+
 - In Lean, the fast confirmation rule's pin drift bounds the whistleblower credits of every set of keys by its whistleblower budget at every fork of its setting, given the bounds of R's registry keys, which still take Electra (part of [#2056](https://github.com/ethereum/EthLib/issues/2056)).
   The keys that a deposit credits on C's branch and the created keys that C slashes are now read at `drawCap preset fork`, the largest effective balance of the fork, instead of `MAX_EFFECTIVE_BALANCE_ELECTRA`, and counted against `depthFin * depositRecipients`.
   `PinDrift.Internal.flow_whist_of` (`Consensus/Proofs/ForkChoice/FastConfirmation/PinDriftBound/Whistleblower.lean`) takes its `count` and `slack` premises in those terms, and `PinDrift.Internal.flow_split_of` (`PinDriftBound/PreviousEpochRise.lean`) drops `.pectra ≤ fork`.

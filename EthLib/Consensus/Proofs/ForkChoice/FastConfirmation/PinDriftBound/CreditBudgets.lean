@@ -1583,57 +1583,98 @@ theorem budget_exitingCredits (h : Setting config checks g split fin pulled anc 
   rw [exiting]
   omega
 
-/-- From Electra, the credit budget includes proposer rewards, queued deposits and credited keys.
+/-- The credit budget includes proposer rewards, a deposit flow and credited keys.
 
-The separate deposit queue budget counts that queue at weight three. -/
-private theorem credits_budget (config : Config) (pulled anc fin : BeaconState preset fork)
-    (electra : .pectra ≤ fork) :
-    ∃ carry churn wb ck : ℕ, (pinTerms config pulled anc fin).queueDep = 3 * (churn + carry) ∧
+From Electra, the separate deposit queue budget counts that flow at weight three.
+
+Before Electra, the flow is one cap for each deposit that the window's blocks can hold. -/
+private theorem credits_budget (config : Config) (pulled anc fin : BeaconState preset fork) :
+    ∃ flow wb ck : ℕ,
+      (.pectra ≤ fork → (pinTerms config pulled anc fin).queueDep = 3 * flow) ∧
+      (fork < .pectra → flow = (pinTerms config pulled anc fin).depthFin *
+        preset.SLOTS_PER_EPOCH.toNat * preset.MAX_DEPOSITS.toNat *
+          preset.MAX_EFFECTIVE_BALANCE.toNat) ∧
       (pinTerms config pulled anc fin).credits =
         (11 * ((pinTerms config pulled anc fin).depth *
-          (pinTerms config pulled anc fin).proposerCredit + (carry + churn) + wb) + 9) / 10 +
+          (pinTerms config pulled anc fin).proposerCredit + flow + wb) + 9) / 10 +
           ck * preset.upwardBand ∧
       (pinTerms config pulled anc fin).depth * preset.SLOTS_PER_EPOCH.toNat +
         ((pinTerms config pulled anc fin).depth /
           max 1 preset.EPOCHS_PER_SYNC_COMMITTEE_PERIOD.toNat + 2) *
             preset.SYNC_COMMITTEE_SIZE.toNat +
-        (pinTerms config pulled anc fin).depth * preset.MAX_PENDING_DEPOSITS_PER_EPOCH.toNat ≤
-        ck := by
+        (pinTerms config pulled anc fin).depth *
+          (pinTerms config pulled anc fin).depositRecipients ≤ ck := by
   dsimp only [pinTerms]
-  simp only [ite_eq_left electra]
-  exact ⟨_, _, _, _, rfl, rfl, Nat.le_add_right _ _⟩
+  refine ⟨_, _, _, fun electra => ?_, fun before => ?_, rfl, Nat.le_add_right _ _⟩
+  · simp only [electra, ↓reduceIte, ↓reduceDIte]
+    omega
+  · have nle : ¬ (.pectra ≤ fork) := Nat.not_le_of_lt before
+    simp only [nle, ↓reduceIte]
 
-/-- The deposits of the classes fit the deposit queue at weight three.
+/-- The deposits of the classes fit the credit budget's deposit flow.
 
-The keys slashed at C, newly slashed or created slashed, count the deposits of some events.
+From Electra, a key slashed at C counts the deposits of the events that do not hold it slashed.
 
-These are the events that do not hold them slashed.
+The classes of C's quorum are apart from those keys, and the deposits fit the flow.
 
-The classes of C's quorum are apart from them. -/
+Before Electra, every class counts its cut block deposits.
+
+They fit one cap for each deposit that the window's blocks can hold. -/
 private theorem deposits_union_le (h : Setting config checks g split fin pulled anc counted V)
-    (electra : .pectra ≤ fork)
     (tailC : Run config checks ⟨fork, split⟩ ⟨fork, counted⟩) (highC : ℕ)
     (endEpochC : (getCurrentEpoch counted).toNat ≤ highC + 1)
-    {eventsC : List (BalanceEvent preset)} (replayedC : tailC.balanceEvents highC = .ok eventsC) :
-    3 * ((∑ v ∈ stayingKeys pulled counted V ∪ joinedKeys pulled counted,
-        (Internal.creditScan (fun _ => false) (fun s => decide (s = .deposits)) v.toNat highC
-          tailC)) +
-      (∑ v ∈ newlySlashed pulled counted split ∪ createdSlashed counted split, Internal.depPre
-          eventsC
-        v.toNat)) ≤
-      (pinTerms config pulled anc fin).queueDep := by
+    {eventsC : List (BalanceEvent preset)} (replayedC : tailC.balanceEvents highC = .ok eventsC)
+    (flow : ℕ) (queue : .pectra ≤ fork → (pinTerms config pulled anc fin).queueDep = 3 * flow)
+    (window : fork < .pectra → flow = (pinTerms config pulled anc fin).depthFin *
+      preset.SLOTS_PER_EPOCH.toNat * preset.MAX_DEPOSITS.toNat *
+        preset.MAX_EFFECTIVE_BALANCE.toNat) :
+    (∑ v ∈ stayingKeys pulled counted V ∪ joinedKeys pulled counted,
+        ((Internal.creditScan (fun _ => false) (fun s => decide (s = .deposits)) v.toNat highC
+          tailC) + Internal.topUpC tailC highC v.toNat)) +
+      (∑ v ∈ newlySlashed pulled counted split ∪ createdSlashed counted split,
+        Internal.depPreAt tailC highC eventsC v.toNat) ≤ flow := by
+  classical
   have quorum : stayingKeys pulled counted V ∪ joinedKeys pulled counted ⊆
       stayingKeys pulled counted V ∪ previousOnlyKeys counted V ∪ joinedKeys pulled counted := fun v
         member => by
     simp only [Finset.mem_union] at member ⊢
     tauto
-  refine Internal.deposits_active_le h electra tailC highC endEpochC replayedC _ _ ?_
-      (fun v member => ?_)
-    fun v member => ?_
-  · rw [Finset.disjoint_union_right]
+  have apart : Disjoint (stayingKeys pulled counted V ∪ joinedKeys pulled counted)
+      (newlySlashed pulled counted split ∪ createdSlashed counted split) := by
+    rw [Finset.disjoint_union_right]
     exact ⟨Finset.disjoint_of_subset_left quorum (newlySlashed_disjoint h).1,
       Finset.disjoint_of_subset_left (fun v m => Finset.mem_union_left _ (quorum m))
         (createdSlashed_disjoint h).1⟩
+  by_cases electra : .pectra ≤ fork
+  swap
+  · -- Before Electra no epoch pass credits a deposit, and the slashed keys read their cut ones.
+    have before : fork < .pectra := Nat.lt_of_not_le electra
+    obtain ⟨toFin⟩ := h.toFin
+    obtain ⟨fromFin⟩ := h.fromFin
+    have zero (v : ValidatorIndex) := Internal.slotDeposit_zero_pre h.genesis
+      (toFin.append fromFin) tailC before (Internal.Setting.delay h) v.toNat highC
+    simp only [zero, Nat.zero_add, Internal.depPreAt_pre tailC before]
+    rw [← Finset.sum_union apart, window before]
+    -- The cut block deposits fit one cap for each deposit of each slot of the run's epochs.
+    have slots := h.twoSlots
+    have fits := Internal.topUpC_sum_le_window_pre tailC before highC
+      ((stayingKeys pulled counted V ∪ joinedKeys pulled counted) ∪
+        (newlySlashed pulled counted split ∪ createdSlashed counted split)) (by omega)
+    have near := h.near
+    have finSplit := UInt64.le_iff_toNat_le.mp (currentEpoch_le_of_chainSteps fromFin.chainSteps)
+    have depthFin : (pinTerms config pulled anc fin).depthFin =
+        (getCurrentEpoch pulled).toNat + 2 - (getCurrentEpoch fin).toNat := rfl
+    simp only at fits finSplit
+    refine fits.trans (Nat.mul_le_mul_right _ (Nat.mul_le_mul_right _
+      (Nat.mul_le_mul_right _ ?_)))
+    omega
+  -- From Electra no block deposit credits a key, and the deposits fit the queue at weight three.
+  have zero (v : ValidatorIndex) := Internal.topUpC_of_electra tailC electra h.early highC v.toNat
+  simp only [zero, Nat.add_zero, Internal.depPreAt_of_electra tailC electra]
+  have queued := Internal.deposits_active_le h electra tailC highC endEpochC replayedC _ _ apart
+      (fun v member => ?_) fun v member => ?_
+  · rw [queue electra] at queued
+    omega
   · have countedActive : v ∈ countedActiveVoters counted := by
       rcases Finset.mem_union.mp member with m | m
       · exact (Finset.mem_filter.mp m).1
@@ -1649,7 +1690,6 @@ private theorem deposits_union_le (h : Setting config checks g split fin pulled 
 
 /-- The credits bound, from the proposer rewards, the deposits and the classes' credited keys. -/
 private theorem budget_credits_of (h : Setting config checks g split fin pulled anc counted V)
-    (electra : .pectra ≤ fork)
     {b : BeaconState preset fork} (pre : Run config checks ⟨fork, b⟩ ⟨fork, split⟩)
     (tailC : Run config checks ⟨fork, split⟩ ⟨fork, counted⟩) (highC : ℕ)
     {eventsC : List (BalanceEvent preset)} (replayedC : tailC.balanceEvents highC = .ok eventsC)
@@ -1663,15 +1703,20 @@ private theorem budget_credits_of (h : Setting config checks g split fin pulled 
       (∑ v ∈ createdSlashed counted split, Internal.propN tailC highC v.toNat) +
       (pinTerms config pulled anc fin).depth * (pinTerms config pulled anc fin).syncProposer ≤
       (pinTerms config pulled anc fin).depth * (pinTerms config pulled anc fin).proposerCredit)
-    -- This compares the deposits of the classes with the deposit queue, at weight three.
+    -- The credit budget reads a deposit flow, a whistleblower allowance and credited-key slots.
+    (flow wb ck : ℕ)
+    (credits : (pinTerms config pulled anc fin).credits =
+      (11 * ((pinTerms config pulled anc fin).depth *
+        (pinTerms config pulled anc fin).proposerCredit + flow + wb) + 9) / 10 +
+        ck * preset.upwardBand)
+    -- This compares the deposits of the classes with the deposit flow.
     --
-    -- The deposits of a key slashed at C count only those before its slashing, in its share.
-    (deposits : 3 * ((∑ v ∈ stayingKeys pulled counted V ∪ joinedKeys pulled counted,
-        (Internal.creditScan (fun _ => false) (fun s => decide (s = .deposits)) v.toNat highC
-          tailC)) +
+    -- The deposits of a key slashed at C count only those that can raise it before its slashing.
+    (deposits : (∑ v ∈ stayingKeys pulled counted V ∪ joinedKeys pulled counted,
+        ((Internal.creditScan (fun _ => false) (fun s => decide (s = .deposits)) v.toNat highC
+          tailC) + Internal.topUpC tailC highC v.toNat)) +
       (∑ v ∈ newlySlashed pulled counted split ∪ createdSlashed counted split,
-        Internal.depPre eventsC v.toNat)) ≤
-      (pinTerms config pulled anc fin).queueDep)
+        Internal.depPreAt tailC highC eventsC v.toNat) ≤ flow)
     -- This compares the credited keys of the classes with the credited-key slots.
     (cards :
       ((stayingKeys pulled counted V).filter fun v =>
@@ -1683,12 +1728,7 @@ private theorem budget_credits_of (h : Setting config checks g split fin pulled 
       ((newlySlashed pulled counted split).filter fun v =>
         Internal.creditedKey tailC highC v = true).card +
       ((createdSlashed counted split).filter fun v =>
-        Internal.creditedKey tailC highC v = true).card ≤
-      (pinTerms config pulled anc fin).depth * preset.SLOTS_PER_EPOCH.toNat +
-        ((pinTerms config pulled anc fin).depth /
-          max 1 preset.EPOCHS_PER_SYNC_COMMITTEE_PERIOD.toNat + 2) *
-            preset.SYNC_COMMITTEE_SIZE.toNat +
-        (pinTerms config pulled anc fin).depth * preset.MAX_PENDING_DEPOSITS_PER_EPOCH.toNat) :
+        Internal.creditedKey tailC highC v = true).card ≤ ck) :
     10 * ((∑ v ∈ (stayingKeys pulled counted V), Internal.credC tailC highC v.toNat) +
       (∑ v ∈ (joinedKeys pulled counted), Internal.credC tailC highC v.toNat) +
       (∑ v ∈ (previousOnlyKeys counted V), Internal.propN pre highC v.toNat) +
@@ -1698,13 +1738,13 @@ private theorem budget_credits_of (h : Setting config checks g split fin pulled 
       (∑ v ∈ (joinedKeys pulled counted), Internal.bandC tailC highC v.toNat) +
       Internal.wShare preset fork ((∑ v ∈ newlySlashed pulled counted split, Internal.propN tailC
         highC v.toNat) +
-        ∑ v ∈ newlySlashed pulled counted split, Internal.depPre eventsC v.toNat) +
+        ∑ v ∈ newlySlashed pulled counted split, Internal.depPreAt tailC highC eventsC v.toNat) +
       Internal.wShare preset fork (∑ v ∈ newlySlashed pulled counted split, Internal.propN pre highC
         v.toNat) +
       (∑ v ∈ newlySlashed pulled counted split, Internal.bandC tailC highC v.toNat) +
       Internal.wShare preset fork ((∑ v ∈ createdSlashed counted split, Internal.propN tailC highC
         v.toNat) +
-        ∑ v ∈ createdSlashed counted split, Internal.depPre eventsC v.toNat) +
+        ∑ v ∈ createdSlashed counted split, Internal.depPreAt tailC highC eventsC v.toNat) +
       (∑ v ∈ createdSlashed counted split, Internal.bandC tailC highC v.toNat)) +
       ((∑ v ∈ (stayingKeys pulled counted V), Internal.credN tailC highC v.toNat) +
         (∑ v ∈ (joinedKeys pulled counted), Internal.credN tailC highC v.toNat) +
@@ -1718,8 +1758,6 @@ private theorem budget_credits_of (h : Setting config checks g split fin pulled 
           (∑ v ∈ (previousOnlyKeys counted V), Internal.consAmt eventsC v.toNat)) := by
   -- The reserve charges consolidation transfers and sync rewards separately.
   classical
-  obtain ⟨carry, churn, wb, ck, queue, credits, slots⟩ :=
-    credits_budget config pulled anc fin electra
   obtain ⟨-, d46, -, -, -, -⟩ := Internal.classes_disjoint h
   have dSCCS : Disjoint (newlySlashed pulled counted split) (createdSlashed counted split) :=
     Finset.disjoint_of_subset_left Finset.subset_union_right (createdSlashed_disjoint h).1
@@ -1738,29 +1776,28 @@ private theorem budget_credits_of (h : Setting config checks g split fin pulled 
   have e4 : ∑ v ∈ stayingKeys pulled counted V, Internal.credN tailC highC v.toNat =
       (∑ v ∈ stayingKeys pulled counted V, Internal.propN tailC highC v.toNat) + ∑ v ∈ stayingKeys
         pulled counted V,
-        (Internal.creditScan (fun _ => false) (fun s => decide (s = .deposits)) v.toNat highC tailC)
-          := by
+        ((Internal.creditScan (fun _ => false) (fun s => decide (s = .deposits)) v.toNat highC
+          tailC) + Internal.topUpC tailC highC v.toNat) := by
     rw [← Finset.sum_add_distrib]
     exact Finset.sum_congr rfl fun v _ => by
-      rw [Internal.credN_split, Internal.topUpC_of_electra tailC electra h.early, Nat.add_zero]
+      rw [Internal.credN_split, Nat.add_assoc]
   have e6 : ∑ v ∈ joinedKeys pulled counted, Internal.credN tailC highC v.toNat =
       (∑ v ∈ joinedKeys pulled counted, Internal.propN tailC highC v.toNat) + ∑ v ∈ joinedKeys
         pulled counted,
-        (Internal.creditScan (fun _ => false) (fun s => decide (s = .deposits)) v.toNat highC tailC)
-          := by
+        ((Internal.creditScan (fun _ => false) (fun s => decide (s = .deposits)) v.toNat highC
+          tailC) + Internal.topUpC tailC highC v.toNat) := by
     rw [← Finset.sum_add_distrib]
     exact Finset.sum_congr rfl fun v _ => by
-      rw [Internal.credN_split, Internal.topUpC_of_electra tailC electra h.early, Nat.add_zero]
+      rw [Internal.credN_split, Nat.add_assoc]
   rw [Finset.sum_union d46, Finset.sum_union dSCCS] at deposits
   have w1 := Internal.wShare_le (fork := fork) h.facts ((∑ v ∈ newlySlashed pulled counted split,
-    Internal.propN tailC highC v.toNat) + ∑ v ∈ newlySlashed pulled counted split, Internal.depPre
-      eventsC v.toNat)
+    Internal.propN tailC highC v.toNat) + ∑ v ∈ newlySlashed pulled counted split,
+      Internal.depPreAt tailC highC eventsC v.toNat)
   have w3 := Internal.wShare_le (fork := fork) h.facts (∑ v ∈ newlySlashed pulled counted split,
     Internal.propN pre highC v.toNat)
   have w2 := Internal.wShare_le (fork := fork) h.facts ((∑ v ∈ createdSlashed counted split,
-    Internal.propN tailC highC v.toNat) + ∑ v ∈ createdSlashed counted split, Internal.depPre
-        eventsC
-      v.toNat)
+    Internal.propN tailC highC v.toNat) + ∑ v ∈ createdSlashed counted split,
+      Internal.depPreAt tailC highC eventsC v.toNat)
   have bands : (∑ v ∈ stayingKeys pulled counted V, Internal.bandC tailC highC v.toNat) +
       (∑ v ∈ previousOnlyKeys counted V, Internal.bandC tailC highC v.toNat) +
       (∑ v ∈ joinedKeys pulled counted, Internal.bandC tailC highC v.toNat) +
@@ -1770,12 +1807,11 @@ private theorem budget_credits_of (h : Setting config checks g split fin pulled 
         := by
     simp only [Internal.band_sum, ← Nat.mul_add]
     rw [Nat.mul_comm]
-    exact Nat.mul_le_mul_right _ (cards.trans slots)
+    exact Nat.mul_le_mul_right _ cards
   omega
 
 /-- C's non-attestation credits to keys counted once. -/
 theorem budget_credits (h : Setting config checks g split fin pulled anc counted V)
-    (electra : .pectra ≤ fork)
     {b : BeaconState preset fork} (toB : Run config checks g ⟨fork, b⟩)
     (link : Nonempty (Run config checks ⟨fork, fin⟩ ⟨fork, b⟩) ∨
       ∃ _ : Run config checks ⟨fork, b⟩ ⟨fork, fin⟩, getCurrentEpoch fin = getCurrentEpoch b)
@@ -1800,13 +1836,13 @@ theorem budget_credits (h : Setting config checks g split fin pulled anc counted
       (∑ v ∈ (joinedKeys pulled counted), Internal.bandC tailC highC v.toNat) +
       Internal.wShare preset fork ((∑ v ∈ newlySlashed pulled counted split, Internal.propN tailC
         highC v.toNat) +
-        ∑ v ∈ newlySlashed pulled counted split, Internal.depPre eventsC v.toNat) +
+        ∑ v ∈ newlySlashed pulled counted split, Internal.depPreAt tailC highC eventsC v.toNat) +
       Internal.wShare preset fork (∑ v ∈ newlySlashed pulled counted split, Internal.propN pre highC
         v.toNat) +
       (∑ v ∈ newlySlashed pulled counted split, Internal.bandC tailC highC v.toNat) +
       Internal.wShare preset fork ((∑ v ∈ createdSlashed counted split, Internal.propN tailC highC
         v.toNat) +
-        ∑ v ∈ createdSlashed counted split, Internal.depPre eventsC v.toNat) +
+        ∑ v ∈ createdSlashed counted split, Internal.depPreAt tailC highC eventsC v.toNat) +
       (∑ v ∈ createdSlashed counted split, Internal.bandC tailC highC v.toNat)) +
       ((∑ v ∈ (stayingKeys pulled counted V), Internal.credN tailC highC v.toNat) +
         (∑ v ∈ (joinedKeys pulled counted), Internal.credN tailC highC v.toNat) +
@@ -1819,8 +1855,9 @@ theorem budget_credits (h : Setting config checks g split fin pulled anc counted
         -- The reserve also charges consolidation transfers separately.
         10 * ((∑ v ∈ (stayingKeys pulled counted V), Internal.consAmt eventsC v.toNat) +
           (∑ v ∈ (joinedKeys pulled counted), Internal.consAmt eventsC v.toNat) +
-          (∑ v ∈ (previousOnlyKeys counted V), Internal.consAmt eventsC v.toNat)) :=
-  budget_credits_of h electra pre tailC highC replayedC
+          (∑ v ∈ (previousOnlyKeys counted V), Internal.consAmt eventsC v.toNat)) := by
+  obtain ⟨flow, wb, ck, queue, window, credits, slots⟩ := credits_budget config pulled anc fin
+  exact budget_credits_of h pre tailC highC replayedC
     (by
       obtain ⟨d45, d46, d56, -, -, -⟩ := Internal.classes_disjoint h
       have := Internal.proposer_rewards_le h toB link pre sameEpoch tailC highC
@@ -1834,10 +1871,8 @@ theorem budget_credits (h : Setting config checks g split fin pulled anc counted
         Finset.sum_union (Finset.disjoint_union_left.mpr ⟨d46, d56⟩),
         Finset.sum_union d45] at this
       omega)
-    (deposits_union_le h electra tailC highC endEpochC replayedC)
-        (by
-          have credited := Internal.credited_classes_le h tailC highC
-          rwa [Internal.depositRecipients_of_electra config pulled anc fin electra] at credited)
+    flow wb ck credits (deposits_union_le h tailC highC endEpochC replayedC flow queue window)
+    ((Internal.credited_classes_le h tailC highC).trans slots)
 
 /-- The previous-only keys are at most the keys that R reads as exiting and the queue keys.
 
