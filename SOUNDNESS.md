@@ -984,7 +984,7 @@ After the pending swap, the ladder ends with projective u-coordinates of `[k] P`
 `uCoord_decodeScalar_smul_ne_zero` proves that `[k] B` has a u-coordinate other than `0` for every clamped scalar `k`, since `k` is a multiple of 8 with `2 ^ 254 ≤ k < 2 ^ 255 < 8 ℓ`.
 `x25519_agree` proves the agreement of RFC 7748 §6.1: X25519 of the key `a` on the public key of `b` equals X25519 of `b` on the public key of `a`, for every pair of keys.
 `x25519_eq_encodeUCoordinate_zero_of_decodeUCoordinate_eq_zero` covers the input u-coordinate `0`, which `ladder_represents` excludes.
-X25519 of every encoding of `0` is the encoding of `0`, for every key, and `x25519_encodeUCoordinate_zero` states it for the canonical encoding.
+X25519 of every encoding of `0` is 32 zero bytes, for every key, and `x25519_encodeUCoordinate_zero` states it for the canonical encoding.
 With `u = 0`, each step sets the second coordinate of both pairs to `0`, so the final division gives `0` for every key.
 No theorem states the all-zero output for the other inputs of small order, though RFC 7748 §6.1 says that they produce it.
 No theorem covers a u-coordinate on the quadratic twist of the curve, though X25519 accepts it.

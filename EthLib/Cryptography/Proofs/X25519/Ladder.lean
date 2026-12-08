@@ -11,6 +11,8 @@ It proves that the ladder of [RFC 7748 §5][rfc] computes the u-coordinate of `[
 
 This holds for a scalar `k` below `2^255` and a point `P` whose u-coordinate is not `0`.
 
+X25519 encodes the point at infinity by the u-coordinate `0`.
+
 It also proves what X25519 returns for the input u-coordinate `0`.
 
 [rfc]: https://www.rfc-editor.org/rfc/rfc7748#section-5
