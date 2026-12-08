@@ -52,7 +52,7 @@ private theorem ChainStep.justified_le {a b : ForkedBeaconState preset}
     exact ⟨frame.invariant holds, frame.currentJustified ▸ UInt64.le_refl _⟩
 
 /-- Steps of a chain keep the invariant and do not lower the current justified epoch. -/
-private theorem justified_le_of_chainSteps {a b : ForkedBeaconState preset}
+theorem justified_le_of_chainSteps {a b : ForkedBeaconState preset}
     (holds : Invariant a.state) (steps : Relation.ReflTransGen (ChainStep config checks) a b) :
     Invariant b.state ∧
       a.state.currentJustifiedCheckpoint.epoch ≤ b.state.currentJustifiedCheckpoint.epoch := by
@@ -64,7 +64,7 @@ private theorem justified_le_of_chainSteps {a b : ForkedBeaconState preset}
     exact ⟨last, UInt64.le_trans low high⟩
 
 /-- The first state of a step of a run follows the first state of the run by steps of a chain. -/
-private theorem Run.reach_of_contains {x y u v : ForkedBeaconState preset}
+theorem Run.reach_of_contains {x y u v : ForkedBeaconState preset}
     {run : Run config checks x y} {step : Step config checks u v} (member : run.Contains step) :
     Relation.ReflTransGen (ChainStep config checks) x u := by
   obtain ⟨pre, -, -⟩ := run.contains_split step member
@@ -75,7 +75,7 @@ private theorem Run.reach_of_contains {x y u v : ForkedBeaconState preset}
 Either the first state of the one leads to the first state of the other by steps of a chain.
 
 Or the last state of the other leads to the first state of the one. -/
-private theorem Run.steps_ordered {x y u₁ v₁ u₂ v₂ : ForkedBeaconState preset}
+theorem Run.steps_ordered {x y u₁ v₁ u₂ v₂ : ForkedBeaconState preset}
     {run : Run config checks x y} {one : Step config checks u₁ v₁}
     {two : Step config checks u₂ v₂} (first : run.Contains one) (second : run.Contains two) :
     Relation.ReflTransGen (ChainStep config checks) u₁ u₂ ∨
