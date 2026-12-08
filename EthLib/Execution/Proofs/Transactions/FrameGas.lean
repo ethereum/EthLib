@@ -1,6 +1,7 @@
 module
 
 public import EthLib.Execution.Transactions.FrameGas
+import EthLib.Execution.Proofs.Transactions.Validity
 
 /-!
 # Proofs: the intrinsic gas and call data floor of a frame transaction
@@ -29,20 +30,6 @@ open EthLib.Execution.FrameTransactions
 
 /-! ## Call data tokens -/
 
-/-- The count of zero bytes in a byte array never exceeds its size. -/
-private theorem zeroBytes_le_size (data : ByteArray) : zeroBytes data ≤ data.size := by
-  dsimp only [zeroBytes, ByteArray.size]
-  have bound := List.countP_le_length (p := fun b : UInt8 => decide (b = 0)) (l := data.data.toList)
-  rw [Array.length_toList] at bound
-  exact bound
-
-/-- The standard token count of a byte array lies between one and four tokens per byte. -/
-theorem tokens_bounds (data : ByteArray) :
-    data.size ≤ tokens data ∧ tokens data ≤ TX_DATA_TOKEN_STANDARD * data.size := by
-  dsimp only [tokens, TX_DATA_TOKEN_STANDARD]
-  have := zeroBytes_le_size data
-  omega
-
 /-- Each frame's data token count lies between one and four tokens per byte of frame data. -/
 theorem frameDataTokens_bounds (frame : Frame) :
     frame.data.size ≤ frameDataTokens frame ∧
@@ -50,7 +37,8 @@ theorem frameDataTokens_bounds (frame : Frame) :
   dsimp only [frameDataTokens]
   by_cases isProof : frame.mode = .proof
   · simp only [isProof, ↓reduceIte]
-    have claimBounds := tokens_bounds (frame.data.extract 0 PROOF_CLAIM_LENGTH)
+    have claimBounds : _ ∧ _ := ⟨size_le_tokens (frame.data.extract 0 PROOF_CLAIM_LENGTH),
+      tokens_le_four_mul_size (frame.data.extract 0 PROOF_CLAIM_LENGTH)⟩
     have claimSize : (frame.data.extract 0 PROOF_CLAIM_LENGTH).size =
         min frame.data.size PROOF_CLAIM_LENGTH := by
       rw [ByteArray.size_extract]
@@ -58,7 +46,7 @@ theorem frameDataTokens_bounds (frame : Frame) :
     dsimp only [TX_DATA_TOKEN_STANDARD] at claimBounds ⊢
     omega
   · simp only [isProof, ↓reduceIte]
-    exact tokens_bounds frame.data
+    exact ⟨size_le_tokens frame.data, tokens_le_four_mul_size frame.data⟩
 
 /-- Two proof frames of equal length and equal claim prefix pay the same data tokens.
 
@@ -141,7 +129,7 @@ theorem frameIntrinsicGas_floor_bounds {fork : Fork} {tx : FrameTransaction}
     subst hg
     dsimp only
     have hf := sum_frameDataTokens_bounds tx.frames
-    have hnBounds := tokens_bounds nonceData
+    have hnBounds : _ ∧ _ := ⟨size_le_tokens nonceData, tokens_le_four_mul_size nonceData⟩
     have hUpper :
         (tx.frames.map frameDataTokens).sum + tokens nonceData ≤
         TX_DATA_TOKEN_STANDARD * ((tx.frames.map fun f => f.data.size).sum + nonceData.size) := by
