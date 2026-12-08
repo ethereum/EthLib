@@ -2738,6 +2738,12 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean and Python on the PQ branch, from PQ the payload timeliness committee of a slot has 32 members on mainnet, as consensus-specs `pq` at [b530f073](https://github.com/ethereum/consensus-specs/blob/b530f0731a41c9cc380e2ded740833fe348db4ba/presets/mainnet/pq.yaml) sets (part of [#5755](https://github.com/ethereum/EthLib/issues/5755)).
+  `Preset.mainnet.PTC_SIZE_PQ` is `2^5` in place of `2^7`; the minimal preset keeps `2^3`.
+  So on mainnet the window holds 96 committees of 32 members, one for each slot.
+  Each vote vector of the fork-choice store has 32 positions.
+  The upgrade to PQ keeps the first 32 members of each committee of the window.
+
 - In Lean and Python on the PQ branch, Hegotá runs SETSELFDELEGATE of [EIP-7851 at 2531ce09](https://github.com/ethereum/EIPs/blob/2531ce094ea203db1999382143aa12b081b524e1/EIPS/eip-7851.md) at the opcode `0xA7`, in place of SETCODEFROM of EIP-8298, as hegota-devnet-0 does (part of [#5604](https://github.com/ethereum/EthLib/issues/5604)).
   `setselfdelegateStep` (`Execution/Evm/Instructions/SetSelfDelegate.lean`, new; `SetCodeFrom.lean` is removed) halts in a static frame, charges 9500 gas (`OPCODE_SETSELFDELEGATE`), halts with `selfDelegateWithoutDelegation` unless the raw code of the current account is a delegation, pushes 0 for the zero address, and otherwise stores `0xef0101 ‖ delegate` under its hash, records that hash as pending, and pushes 1.
   From Hegotá, `isDelegation fork` counts `0xef0101 ‖ address` as a delegation; `delegatedAddress` takes the fork first; `isValidDelegation` stays exact `0xef0100`, so an EIP-7702 authorization, EIP-3607 and EIP-8151 reject an EIP-7851 indicator.
@@ -3735,7 +3741,7 @@ Not yet released.
   Before PQ the field is vacuous; from PQ an honest run also reveals from the seed of each proposer, which the run lemmas of `LivenessVotes.lean` and `PlausibleLivenessSteps.lean` now assume at every fork.
   The new `processRandao_ok_of_honestReveal` shows that the RANDAO step of an honest proposer passes at every fork: before PQ by its BLS signature of the epoch, under checks that verify BLS signatures, from PQ by its VRF reveal under a VRF root that commits to the seed, for a slot below `2^31`.
 
-- In Lean, from PQ the payload timeliness committee of a slot has `PTC_SIZE_PQ` members (a new preset field: 128 on mainnet, 8 on minimal) in place of `PTC_SIZE`.
+- In Lean, from PQ the payload timeliness committee of a slot has `PTC_SIZE_PQ` members (a new preset field: 32 on mainnet, 8 on minimal) in place of `PTC_SIZE`.
   `ptcSize preset fork` gives the size at a fork (`ptcSize_of_lt_pq`, `ptcSize_of_pq`), and `PayloadTimelinessCommittee`, `PayloadTimelinessCommitteeWindow` and `PtcResponse` take the fork; `computePtc` draws `ptcSize` members.
   The vote vectors of the fork-choice store have one entry for each position of the committee at the fork of the store, and a side wins a vote when it has more than half of those entries.
   `ptcMajority` takes the votes alone, and `ptcThreshold` is removed.
