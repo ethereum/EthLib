@@ -550,30 +550,9 @@ theorem staticTouchResult_messageInstruction {op : Op}
     (static : evm.message.isStatic = true)
     (self : (evm.state.getAccount evm.message.currentTarget).codeHash ≠ EMPTY_CODE_HASH)
     (h : run evm = .ok result) : StaticTouchResult evm result := by
-  unfold messageInstruction at hrun
-  cases hc : callInstruction (Meter := Meter) fork op with
-  | some call =>
-    simp only [hc, HOrElse.hOrElse, OrElse.orElse, Option.orElse, Option.some.injEq] at hrun
-    subst hrun
-    cases op <;> simp only [callInstruction, callInstructionFor,
-      Option.some.injEq, reduceCtorEq] at hc
-    all_goals first
-      | (subst hc; exact staticTouchResult_callStep static self h)
-      | (split at hc
-         · simp only [Option.some.injEq] at hc
-           subst hc
-           exact staticTouchResult_callStep static self h
-         · cases hc)
-  | none =>
-    simp only [hc, HOrElse.hOrElse, OrElse.orElse, Option.orElse] at hrun
-    cases op <;> simp only [createInstruction, Option.some.injEq, reduceCtorEq] at hrun
-    all_goals first
-      | (subst hrun; exact absurd h (createStep_ne_ok_of_isStatic static))
-      | (split at hrun
-         · simp only [Option.some.injEq] at hrun
-           subst hrun
-           exact absurd h (createStep_ne_ok_of_isStatic static)
-         · cases hrun)
+  rcases messageInstruction_eq_some hrun with ⟨_, rfl⟩ | ⟨_, rfl⟩
+  · exact staticTouchResult_callStep static self h
+  · exact absurd h (createStep_ne_ok_of_isStatic static)
 
 /-- A step of a static frame gives a static step, or a static touch child. -/
 theorem staticTouchResult_step {evm : Evm fork Meter} {result : StepResult fork Meter}

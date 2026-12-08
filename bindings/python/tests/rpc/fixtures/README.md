@@ -5,7 +5,7 @@ These directories keep the layout of the source, one directory for each method.
 
 The directory `error-groups` holds the groups of error codes of the API, from `src/error-groups/` of the source.
 
-- Source: [`ethereum/execution-apis`](https://github.com/ethereum/execution-apis) at commit `32fae20be73cdecc8881559682f533ec371e17d3`.
+- Source: [`ethereum/execution-apis`](https://github.com/ethereum/execution-apis) at commit `ea956d3f4e433b6896d5d7b23fd0e6f96aef424c`.
 - Authors: the contributors of `ethereum/execution-apis`.
 - Licence: CC0 1.0 Universal.
 

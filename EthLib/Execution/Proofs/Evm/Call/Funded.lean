@@ -119,21 +119,9 @@ private theorem funded_messageInstruction {op : Op}
     {message : Message fork} {resume : Evm fork Meter → Except EvmError (Evm fork Meter)}
     (hrun : messageInstruction fork op = some run)
     (h : run evm = .ok (.child caller message resume)) : Funded message caller.state := by
-  unfold Evm.messageInstruction at hrun
-  rcases orElse_eq_some hrun with hc | hc
-  · cases op <;> simp only [callInstruction, callInstructionFor,
-    Option.some.injEq, reduceCtorEq] at hc
-    all_goals (try split at hc) <;> (try simp only [Option.some.injEq, reduceCtorEq] at hc) <;>
-      (try subst hc)
-    all_goals first
-      | cases hc
-      | exact funded_callStep h
-  · cases op <;> simp only [createInstruction, Option.some.injEq, reduceCtorEq] at hc
-    all_goals (try split at hc) <;> (try simp only [Option.some.injEq, reduceCtorEq] at hc) <;>
-      (try subst hc)
-    all_goals first
-      | cases hc
-      | exact funded_createStep h
+  rcases messageInstruction_eq_some hrun with ⟨_, rfl⟩ | ⟨_, rfl⟩
+  · exact funded_callStep h
+  · exact funded_createStep h
 
 /-- Each message that a successful step sends is funded in the state of its caller frame. -/
 theorem step_eq_child_funded {evm caller : Evm fork Meter} {message : Message fork}

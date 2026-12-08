@@ -109,11 +109,6 @@ where
         (.ok result, collided.map fun (address, burned) => .collision address burned)
       | .error e => (.error e, none))
 
-/-- A choice among two instructions gives one of them. -/
-theorem orElse_eq_some {α : Type} {a b : Option α} {x : α}
-    (h : (a <|> b) = some x) : a = some x ∨ b = some x := by
-  cases a <;> simp_all [HOrElse.hOrElse, OrElse.orElse, Option.orElse]
-
 /-- Each instruction lowers the measure of a running frame. -/
 theorem instruction_measure_lt [LawfulGasMeter Meter] {op : Op}
     {run : Evm fork Meter → Except EvmError (Evm fork Meter)} {evm after : Evm fork Meter}

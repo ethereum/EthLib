@@ -11,17 +11,17 @@ The receipt of a transaction of a block, as the receipt methods return it.
 
 The object adds to the receipt of the block the values that the node computes from the block.
 
-Sources, at commit `1ca0818` of execution-apis:
+Sources, at commit `ea956d3` of execution-apis:
 
 - [`receipt.yaml`][receipt]: the object `ReceiptInfo`, with its logs as objects `Log`
 - [EIP-7778][eip-7778]: the gas of a block before the refunds, from Glamsterdam
 - [EIP-8037][eip-8037]: the gas that the senders paid, which the receipts count apart
 - the notes of [`eth_simulateV1`][simulate]: the position of a log in its block
 
-[receipt]: https://github.com/ethereum/execution-apis/blob/1ca0818569467cff85b7f41372f22e728d5daa14/src/schemas/receipt.yaml
+[receipt]: https://github.com/ethereum/execution-apis/blob/ea956d3f4e433b6896d5d7b23fd0e6f96aef424c/src/schemas/receipt.yaml
 [eip-7778]: https://eips.ethereum.org/EIPS/eip-7778#specification
 [eip-8037]: https://eips.ethereum.org/EIPS/eip-8037#receipt-semantics
-[simulate]: https://github.com/ethereum/execution-apis/blob/1ca0818569467cff85b7f41372f22e728d5daa14/docs-api/docs/ethsimulatev1-notes.mdx
+[simulate]: https://github.com/ethereum/execution-apis/blob/ea956d3f4e433b6896d5d7b23fd0e6f96aef424c/docs-api/docs/ethsimulatev1-notes.mdx
 -/
 
 @[expose] public section
@@ -57,7 +57,9 @@ structure LogInfo where
 
 /-- The object of a log as JSON, which a node never reports as removed. -/
 def logInfoJson (l : LogInfo) : Json :=
-  -- Every field, as the fixtures write them, though the schema requires only the transaction hash.
+  -- The object writes every field, as the fixtures do.
+  --
+  -- The schema requires the address, the data, the topics and the transaction hash.
   --
   -- Only the text of subscriptions explains removal, for reorgs.
   --

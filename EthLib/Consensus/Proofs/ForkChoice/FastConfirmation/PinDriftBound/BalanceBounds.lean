@@ -1358,7 +1358,7 @@ theorem effective_ceiling_flip (h : Setting config checks g split fin pulled anc
         (by have := capped _ headMem; omega) all balanceCeil
     · -- the cap is the activation balance until the step that makes the key compound
       obtain ⟨m, n, pre, step, post, cut, flatM, largeN, -, sameEpoch⟩ :=
-        Internal.Run.flip_split tail h.early electra invariant i
+        Internal.Run.flip_split tail electra invariant i
           (by omega) compoundsEnd
       obtain ⟨mf, ms⟩ := m
       obtain ⟨nf, ns⟩ := n
@@ -1646,7 +1646,7 @@ theorem c_ceiling (h : Setting config checks g split fin pulled anc counted V)
     have electra := Internal.electra_of_cap_rise tailC i inside (by omega)
     have invariantS := Run.invariant h.genesis.invariant (shared.append fromFin)
     obtain ⟨m, n, pre, step, post, cut, flatM, largeN, junction, sameEpoch⟩ :=
-      Internal.Run.flip_split tailC h.early electra invariantS i flipped.1 flipped.2
+      Internal.Run.flip_split tailC electra invariantS i flipped.1 flipped.2
     obtain ⟨mf, ms⟩ := m
     have sameM : fork = mf :=
       (Internal.fork_eq_of_run pre ((Run.nil.snoc step).append post) (Nat.le_refl _)).symm
@@ -1674,7 +1674,7 @@ theorem c_ceiling (h : Setting config checks g split fin pulled anc counted V)
       omega
     have fc := Internal.flip_credits_le_sources (shared.append fromFin) h.genesis pre step post
       notSlot
-      h.early electra i highC epochM (by rw [cut]; exact replayedC)
+      electra i highC epochM (by rw [cut]; exact replayedC)
     rw [cut] at fc
     have minLe : preset.MIN_ACTIVATION_BALANCE.toNat ≤ capI := capMin ▸ capSP
     obtain ⟨gc, hform, hgc, bPre, bPost⟩ := c_ceiling_abstract_flip pre step post h.early
@@ -2275,9 +2275,9 @@ theorem riseQ_le (h : Setting config checks g split fin pulled anc counted V)
       have same := Internal.fork_eq_of_run pre ((Run.nil.snoc step).append post) (Nat.le_refl _)
       obtain ⟨mf, ms⟩ := m
       obtain rfl : mf = fork := same
-      have nEarly : n.fork < .glamsterdam :=
-        Nat.lt_of_le_of_lt (fork_le_of_chainSteps post.chainSteps) h.early
-      exact Internal.epochRewards_le step altair nEarly v (Or.inl inside)
+      exact Internal.epochRewards_le step altair
+        (((shared.append fromFin).append pre).invariant h.genesis.invariant).registryIndexable v
+        (Or.inl inside)
         preset.MAX_EFFECTIVE_BALANCE_ELECTRA.toNat P
         (.inr (Internal.effectiveAt_le_capMax (shared.append (fromFin.append pre)) h.genesis
           h.caps v))
@@ -3533,8 +3533,8 @@ theorem exit_kept_of_le_fin (h : Setting config checks g split fin pulled anc co
     omega
   have late : ∀ c ∈ (fromFin.append toPulled).departureCharges,
       (getCurrentEpoch fin).toNat + 1 + preset.MAX_SEED_LOOKAHEAD.toNat ≤ c.epoch :=
-    DirectSafety.Run.departureCharges_epoch_ge_start_of_lt_glamsterdam (fromFin.append toPulled)
-      h.early
+    DirectSafety.Run.departureCharges_epoch_ge_start_of_indexable (fromFin.append toPulled)
+      (Internal.Run.steps_indexable _ h.pulledIndexable)
   cases foundFin : fin.validators.data[i]? with
   | none =>
     obtain ⟨charge, member, -, epoch⟩ := Internal.Run.charge_of_exit (fromFin.append toPulled)
@@ -3817,8 +3817,8 @@ private theorem V_left (h : Setting config checks g split fin pulled anc counted
         rw [idx'] at found
         obtain rfl : x = u := Option.some.inj (found.symm.trans foundU)
         exact epoch
-      have startC := DirectSafety.Run.departureCharges_epoch_ge_start_of_lt_glamsterdam tailC
-        h.early c mem
+      have startC := DirectSafety.Run.departureCharges_epoch_ge_start_of_indexable tailC
+        (Internal.Run.steps_indexable tailC h.countedIndexable) c mem
       simp only at startC
       have exitC := exitOf c mem idx
       have shallow := h.shallow

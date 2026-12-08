@@ -96,6 +96,13 @@ Not yet released.
   `FrameHashCollision` (new) names these collisions, and `not_frameHashCollision_self` (new) shows that no transaction collides with itself.
   `typedBytes_injective` (new, `Execution/Proofs/Transactions/Envelope.lean`) shows that the type byte, then a payload, determines the payload.
   No rule of validity is needed, since the witness hash binds the proofs that the signature hash elides.
+
+- In Lean, `Evm.messageInstruction_eq_some` (new, `Execution/Evm/Call/Create.lean`) states that the instruction of an opcode that may send a message is the step of a call or of a creation (part of [#3635](https://github.com/ethereum/EthLib/issues/3635)).
+  It is `callStep kind` for some `kind`, or `createStep create2` for some `create2`.
+  `Evm.orElse_eq_some` moves from `Execution/Evm/Interpreter.lean` to `Execution/Evm/Call/Create.lean`, with an unchanged full name and statement, since the new lemma reads it.
+  Twenty-three places that case-split on that instruction now read it: `Evm.messageInstruction_decreases` (`Execution/Evm/Call/Create.lean`), and proofs in `Execution/Proofs/Evm/Call/` (`ChildGas`, `Create`, `Depth`, `Funded`, `Halts`, `LogsPaid`, `MeterSteps`, `MissingCode`, `NoncesFit`, `Noninterference`, `NoninterferenceRun`, `Rebuild`, `SimulatedLogsErase`, `SlotSurplusCalls`, `StateAborts`, `StateErrors`, `StaticMessage`, `StepRules`), `Execution/Proofs/Evm/Padding/Messages.lean` and `Execution/Proofs/Rpc/TraceGas.lean`.
+  The statements of the theorems that contain them do not change.
+
 - In Lean, `DirectSafety.Apriori.Internal.Run.contains_step_split_epoch` (new, `Consensus/Proofs/Transition/Trace.lean`) splits a run at one of its steps and bounds the step's input epoch by the run's end epoch, at every fork; the existing `Run.contains_step_facts` also bounds the step's fork before Gloas (part of [#2056](https://github.com/ethereum/EthLib/issues/2056)).
   The pin drift reads it at each place that needs no fork bound.
 
@@ -2797,6 +2804,18 @@ Not yet released.
   `Consensus/Xmss.lean` and `Consensus/Vrf.lean` are removed.
   No statement or definition changes.
   Migration: import the new module, and open `Cryptography.Xmss` or `Cryptography.Vrf`, or qualify the names.
+
+- In Lean, the pin drift of the fast confirmation rule reads the events of a block step at every fork, through the Gloas block replay from Gloas (part of [#2056](https://github.com/ethereum/EthLib/issues/2056)).
+  `blockStep_unconditional`, `blockStep_noConsolidations` (new, `Consensus/Proofs/ForkChoice/FastConfirmation/PinDriftBound/Keys.lean`), `gloasBlockReplay_sync_split` and `blockStep_sync_split` (new, `PinDriftBound/SeatDebits.lean`) state the block facts it reads on the block step.
+  `PinDrift.Internal.step_topUp_of_electra`, `topUpScan_of_electra`, `topUpC_of_electra`, `topUpC_eq_or_pre`, `step_credit_le_sources`, `block_balance_le_gross`, `block_credit_le_gross`, `block_gross_keys`, `block_step_gross_keys`, `credits_le_sources`, `flip_credits_le_sources` (`PinDriftBound/Setting.lean`), `run_located`, `Run.exiting_deposit_credit_zero_of_exited` (`PinDriftBound/Keys.lean`), `block_deposit_zero`, `slot_noSync`, `slot_syncDebit_zero` (`PinDriftBound/SeatDebits.lean`) and `Run.flip_split` (`PinDriftBound/ExitCharges.lean`) drop the premise that the run or step ends before Gloas.
+  `epochRewards_le` (`PinDriftBound/Keys.lean`) and `step_flip_min` (`PinDriftBound/ExitCharges.lean`) take `RegistryIndexable` of the step's first state in its place.
+
+- In Lean, `Evm.callInstruction_decreases` (`Execution/Evm/Call/Instructions.lean`) and `Evm.createInstruction_decreases` (`Execution/Evm/Call/Create.lean`) are removed (part of [#3635](https://github.com/ethereum/EthLib/issues/3635)).
+  Use `callStep_decreases` and `createStep_decreases`, or `messageInstruction_decreases`, which keeps its statement.
+
+- In Lean, `Evm.memoryAligned_callInstruction` (`Execution/Proofs/Evm/Call/Instructions.lean`) and `Evm.memoryAligned_createInstruction` (`Execution/Proofs/Evm/Call/Create.lean`) are removed (part of [#3635](https://github.com/ethereum/EthLib/issues/3635)).
+  Use `memoryAligned_callStep` and `memoryAligned_createStep`, or `memoryAligned_messageInstruction`, which keeps its statement.
+
 - In Lean, `PinDrift.Internal.segment_passDebit_le_guarded` and `PinDrift.Internal.Run.passDebit_le` (`Consensus/Proofs/ForkChoice/FastConfirmation/PinDriftBound/Band.lean`) take the end state's `RegistryIndexable` in place of the premise that the run ends before Gloas (part of [#2056](https://github.com/ethereum/EthLib/issues/2056)).
   The pin drift reads the registry bound of its states from runs from genesis instead of from the fork, and adds `Setting.splitIndexable`; the drift bound itself still holds only before Gloas.
 

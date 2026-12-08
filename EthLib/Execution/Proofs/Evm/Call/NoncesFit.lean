@@ -222,33 +222,9 @@ theorem step_eq_child_create_nonce_le {evm caller : Evm fork Meter} {message : M
           simp [hr, Functor.map, Except.map] at h
       · split at h
         · rename_i run hm
-          unfold Evm.messageInstruction at hm
-          cases hc : callInstruction (Meter := Meter) fork op with
-          | some call =>
-            simp only [hc, HOrElse.hOrElse, OrElse.orElse, Option.orElse, Option.some.injEq] at hm
-            subst hm
-            cases op <;> simp only [callInstruction, callInstructionFor,
-              Option.some.injEq, reduceCtorEq] at hc
-            all_goals first
-              | (subst hc; exact absurd create (callStep_target_ne h))
-              | (split at hc
-                 · simp only [Option.some.injEq] at hc
-                   subst hc
-                   exact absurd create (callStep_target_ne h)
-                 · cases hc)
-          | none =>
-            simp only [hc, HOrElse.hOrElse, OrElse.orElse, Option.orElse] at hm
-            have hcreate : ∃ b, run = createStep b := by
-              cases op <;> simp only [createInstruction, Option.some.injEq, reduceCtorEq] at hm
-              all_goals first
-                | (subst hm; exact ⟨_, rfl⟩)
-                | (split at hm
-                   · simp only [Option.some.injEq] at hm
-                     subst hm
-                     exact ⟨_, rfl⟩
-                   · cases hm)
-            obtain ⟨b, rfl⟩ := hcreate
-            obtain ⟨_, _, _, _, _, _, -, -, -, -, -, launched⟩ := createStep_eq_ok h
+          rcases messageInstruction_eq_some hm with ⟨_, rfl⟩ | ⟨_, rfl⟩
+          · exact absurd create (callStep_target_ne h)
+          · obtain ⟨_, _, _, _, _, _, -, -, -, -, -, launched⟩ := createStep_eq_ok h
             exact launchCreate_child_nonce_le launched
         · cases h
   · simp [stopStep, Functor.map, Except.map] at h

@@ -109,18 +109,8 @@ private theorem createStep_swapsCode (create2 : Bool) :
 theorem messageInstruction_swapsCode {op : Op}
     {run : Evm fork Meter → Except EvmError (StepResult fork Meter)}
     (hstep : messageInstruction fork op = some run) : SwapsCodeChild run := by
-  unfold messageInstruction at hstep
-  rcases orElse_eq_some hstep with hstep | hstep
-  · cases op <;> simp only [callInstruction, callInstructionFor,
-    Option.some.injEq, reduceCtorEq] at hstep
-    all_goals (try split at hstep) <;> (try simp only [Option.some.injEq, reduceCtorEq] at hstep)
-    all_goals first
-      | (subst hstep; exact callStep_swapsCode _)
-      | cases hstep
-  · cases op <;> simp only [createInstruction, Option.some.injEq, reduceCtorEq] at hstep
-    all_goals (try split at hstep) <;> (try simp only [Option.some.injEq, reduceCtorEq] at hstep)
-    all_goals first
-      | (subst hstep; exact createStep_swapsCode _)
-      | cases hstep
+  rcases messageInstruction_eq_some hstep with ⟨_, rfl⟩ | ⟨_, rfl⟩
+  · exact callStep_swapsCode _
+  · exact createStep_swapsCode _
 
 end EthLib.Execution.Evm

@@ -59,14 +59,14 @@ private theorem block_proposer_credit_zero {g : ForkedBeaconState preset}
     {f : Fork} {s t : BeaconState preset f} {engine : ExecutionEngine preset f}
     {signed : SignedBeaconBlock preset f} {due : upgradeDue config ⟨f, s⟩ = false}
     {ok : applySignedBlock config checks engine s signed true = .ok t}
-    (shared : Run config checks g ⟨f, s⟩) (altair : .altair ≤ f) (early : f < .glamsterdam) (v : ℕ)
+    (shared : Run config checks g ⟨f, s⟩) (altair : .altair ≤ f) (v : ℕ)
     (notProposer : ∀ p, getBeaconProposerIndex s = .ok p → p.toNat ≠ v)
     (blockP slotP : BalanceSource → Bool)
     (sources : ∀ x, blockP x = true → x = .rewards ∨ x = .slashings) :
     Internal.stepCredit blockP slotP v (Step.block engine signed due ok) = 0 := by
   obtain ⟨events, replayed⟩ := (Step.block engine signed due ok :
     Step config checks ⟨f, s⟩ ⟨f, t⟩).balanceEvents_ok_any_fork
-  obtain ⟨K, -, proposer, keys⟩ := Internal.block_gross_keys genesis apart shared altair early
+  obtain ⟨K, -, proposer, keys⟩ := Internal.block_gross_keys genesis apart shared altair
     replayed
   simp only [Internal.stepCredit, replayed, Except.toOption, Option.getD_some]
   refine List.sum_eq_zero fun c member => ?_
@@ -104,7 +104,7 @@ private theorem exited_proposer_credits_zero
           DirectSafety.Apriori.Internal.Run.contains_step_facts member early
         exact block_proposer_credit_zero h.genesis h.parameters.lookahead (toFin.append pre)
           (Nat.le_trans h.altair (fork_le_of_chainSteps pre.chainSteps))
-          mEarly i
+          i
           (fun p read => Internal.exited_not_proposer h foundPulled exited _ pre p
             (Nat.lt_trans mEarly (by decide)) read)
             blockP _
@@ -171,9 +171,9 @@ private theorem exited_credit_ceiling
     exact (Except.ok.inj replayedF').symm
   subst sameF
   have wholeR := balanceEvents_append fromFin pre highC replayedF' replayedP
-  have cred := Internal.credits_le_sources shared h.genesis (fromFin.append pre) aEarly i highC
+  have cred := Internal.credits_le_sources shared h.genesis (fromFin.append pre) i highC
     wholeR
-  rw [Internal.topUpScan_of_electra _ electra aEarly, Nat.add_zero] at cred
+  rw [Internal.topUpScan_of_electra _ electra, Nat.add_zero] at cred
   -- the key has no proposer, whistleblower or deposit credit on the run
   obtain ⟨propZero, whistZero⟩ := exited_proposer_credits_zero h (fromFin.append pre)
       aEarly highC
@@ -229,7 +229,7 @@ private theorem exited_credit_ceiling
   obtain ⟨gross, netLe, -⟩ := cred
   have hN := Internal.credN_split (fromFin.append pre) highC i
   have hC := Internal.credC_split (fromFin.append pre) highC i
-  have topUp := Internal.topUpC_of_electra (fromFin.append pre) electra aEarly highC i
+  have topUp := Internal.topUpC_of_electra (fromFin.append pre) electra highC i
   have ceiling := Internal.exited_ceiling h electra (fromFin.append pre) highC epochA i foundFin
       exitedFin
     (Internal.consAmt (eF ++ eP) i + Internal.syncCr (eF ++ eP) i) (by
@@ -1177,8 +1177,7 @@ private theorem credC_prefix_le (h : Setting config checks g split fin pulled an
   have split1 := Internal.credC_split pre highC v.toNat
   have split2 := Internal.credN_split pre highC v.toNat
   have topUp := Internal.topUpC_of_electra pre electra
-    (Nat.lt_of_le_of_lt (fork_le_of_chainSteps ((Run.nil.snoc step).append post).chainSteps)
-      h.early) highC v.toNat
+    highC v.toNat
   have depMono : Internal.depPre e1 v.toNat ≤ Internal.depPre (e1 ++ t) v.toNat := by
     unfold Internal.depPre
     simp only [List.filter_append, List.map_append, List.sum_append]
@@ -1963,8 +1962,8 @@ private theorem key_core_frozen_from (h : Setting config checks g split fin pull
         (getTotalActiveBalance pulled).toOption.getD 0 / 4
       else preset.EFFECTIVE_BALANCE_INCREMENT / 5)).toOption.getD 0).toNat := ⟨_, rfl⟩
   obtain ⟨credits, netLe, -⟩ := Internal.credits_le_sources (toFin.append fromFin) h.genesis tailC
-    h.early v.toNat highC replayedC
-  rcases Internal.topUpC_eq_or_pre tailC h.early highC v.toNat with fits | ⟨before, capped⟩
+    v.toNat highC replayedC
+  rcases Internal.topUpC_eq_or_pre tailC highC v.toNat with fits | ⟨before, capped⟩
   swap
   · -- the cut is active only before Electra, where the cap bounds the effective balance
     --

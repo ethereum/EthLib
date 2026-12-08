@@ -3,7 +3,7 @@
 # The table of errors.
 #
 # Repository: ethereum/execution-apis
-# Commit: 32fae20be73cdecc8881559682f533ec371e17d3
+# Commit: ea956d3f4e433b6896d5d7b23fd0e6f96aef424c
 # File: src/engine/common.md, section Errors
 
 import json

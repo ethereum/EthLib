@@ -467,13 +467,9 @@ private theorem resultKept_messageInstruction {op : Op}
     {f : Evm fork Meter → Except EvmError (StepResult fork Meter)}
     (hf : messageInstruction fork op = some f) {evm : Evm fork Meter}
     {result : StepResult fork Meter} (h : f evm = .ok result) : ResultKept evm result := by
-  unfold messageInstruction at hf
-  rcases orElse_eq_some hf with hf | hf
-  · simp only [callInstruction] at hf
-    pick_tac callInstructionFor
-    all_goals exact resultKept_callStep h
-  · pick_tac createInstruction
-    all_goals exact resultKept_createStep h
+  rcases messageInstruction_eq_some hf with ⟨_, rfl⟩ | ⟨_, rfl⟩
+  · exact resultKept_callStep h
+  · exact resultKept_createStep h
 
 /-- Each step keeps the error, or halts without abort, and so does the frame that resumes. -/
 private theorem resultKept_step {evm : Evm fork Meter} {result : StepResult fork Meter}

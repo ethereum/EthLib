@@ -797,19 +797,4 @@ theorem callStep_decreases [LawfulGasMeter Meter] {kind : CallKind} {evm : Evm f
     · exact halted _ _
   · exact halted _ _
 
-/-- Each call instruction lowers the measure of a running frame. -/
-theorem callInstruction_decreases [LawfulGasMeter Meter] {op : Op}
-    {run : Evm fork Meter → Except EvmError (StepResult fork Meter)} {evm : Evm fork Meter}
-    {result : StepResult fork Meter} (hrun : callInstruction fork op = some run)
-    (h : run evm = .ok result) (running : evm.running = true) : result.Decreases evm := by
-  cases op <;> simp only [callInstruction, callInstructionFor, Option.some.injEq,
-    reduceCtorEq] at hrun
-  all_goals first
-    | (subst hrun; exact callStep_decreases running h)
-    | (split at hrun
-       · simp only [Option.some.injEq] at hrun
-         subst hrun
-         exact callStep_decreases running h
-       · cases hrun)
-
 end EthLib.Execution.Evm

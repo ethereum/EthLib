@@ -895,21 +895,9 @@ private theorem createStep_keeps (create2 : Bool) :
 private theorem messageInstruction_keeps {op : Op}
     {run : Evm fork Meter → Except EvmError (StepResult fork Meter)}
     (hrun : messageInstruction fork op = some run) : StepKeeps run := by
-  unfold messageInstruction at hrun
-  rcases orElse_eq_some hrun with hrun | hrun
-  · cases op <;> simp only [callInstruction, callInstructionFor,
-    Option.some.injEq, reduceCtorEq] at hrun
-    all_goals (try split at hrun) <;> (try simp only [Option.some.injEq, reduceCtorEq] at hrun)
-    all_goals first
-      | exact callStep_keeps _
-      | (subst hrun; exact callStep_keeps _)
-      | cases hrun
-  · cases op <;> simp only [createInstruction, Option.some.injEq, reduceCtorEq] at hrun
-    all_goals (try split at hrun) <;> (try simp only [Option.some.injEq, reduceCtorEq] at hrun)
-    all_goals first
-      | exact createStep_keeps _
-      | (subst hrun; exact createStep_keeps _)
-      | cases hrun
+  rcases messageInstruction_eq_some hrun with ⟨_, rfl⟩ | ⟨_, rfl⟩
+  · exact callStep_keeps _
+  · exact createStep_keeps _
 
 /-- A step from a frame with `logs` in front of its simulated logs gives the same result.
 

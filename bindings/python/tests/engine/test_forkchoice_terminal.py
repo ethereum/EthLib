@@ -5,7 +5,7 @@
 # A block is terminal when its total difficulty reaches the terminal total difficulty.
 # The total difficulty of its parent must not reach it.
 #
-# ethereum/execution-apis, src/engine/paris.md, commit 32fae20be73cdecc8881559682f533ec371e17d3.
+# ethereum/execution-apis, src/engine/paris.md, commit ea956d3f4e433b6896d5d7b23fd0e6f96aef424c.
 # ethereum/EIPs, EIPS/eip-3675.md, commit edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d.
 #
 # No official vector has a block of proof of work: the engine fixtures all start at Paris.

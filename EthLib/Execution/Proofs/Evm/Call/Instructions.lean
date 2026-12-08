@@ -813,20 +813,6 @@ theorem memoryAligned_callStep {kind : CallKind} {evm : Evm fork Meter}
   simp only [memory_callerFrame, size_memoryExtend, m4]
   exact cover
 
-/-- Each call keeps the size of memory a multiple of 32, and so does its caller after it. -/
-theorem memoryAligned_callInstruction {op : Op}
-    {step : Evm fork Meter → Except EvmError (StepResult fork Meter)}
-    (hstep : callInstruction fork op = some step) {evm : Evm fork Meter}
-    {result : StepResult fork Meter} (hmod : evm.memory.size % 32 = 0)
-    (h : step evm = .ok result) : result.MemoryAligned := by
-  cases op <;> simp only [callInstruction, callInstructionFor,
-    Option.some.injEq, reduceCtorEq] at hstep
-  all_goals (try split at hstep) <;> (try simp only [Option.some.injEq, reduceCtorEq] at hstep)
-  all_goals first
-    | exact memoryAligned_callStep hmod h
-    | (subst hstep; exact memoryAligned_callStep hmod h)
-    | cases hstep
-
 end Memory
 
 /-- The access to a delegate keeps the gas. -/

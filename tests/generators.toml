@@ -271,18 +271,18 @@ source = "_info.filledwith of each fixture"
 [generators."rpctestgen on go-ethereum"]
 computes = "rpctestgen of execution-apis, recording the replies of a go-ethereum node"
 version = "last regenerated at execution-apis 1a1f8e12 with go-ethereum 2b7829ea6aed, and CI requires no change at the pin"
-source = "https://github.com/ethereum/execution-apis/blob/32fae20be73cdecc8881559682f533ec371e17d3/tools/README.md"
+source = "https://github.com/ethereum/execution-apis/blob/ea956d3f4e433b6896d5d7b23fd0e6f96aef424c/tools/README.md"
 
 [generators."Engine API OpenRPC examples"]
 computes = "nothing: request examples written by the authors of the Engine API specification in its OpenRPC method files"
-version = "execution-apis 32fae20b, read with PyYAML 6.0.2"
-source = "https://github.com/ethereum/execution-apis/tree/32fae20be73cdecc8881559682f533ec371e17d3/src/engine/openrpc/methods"
+version = "execution-apis ea956d3f, read with PyYAML 6.0.2"
+source = "https://github.com/ethereum/execution-apis/tree/ea956d3f4e433b6896d5d7b23fd0e6f96aef424c/src/engine/openrpc/methods"
 imports = ["yaml"]
 
 [generators."execution-apis error groups"]
 computes = "nothing: the error groups of execution-apis, written by its authors"
-version = "execution-apis 32fae20be73cdecc8881559682f533ec371e17d3"
-source = "https://github.com/ethereum/execution-apis/tree/32fae20be73cdecc8881559682f533ec371e17d3/src/error-groups"
+version = "execution-apis ea956d3f4e433b6896d5d7b23fd0e6f96aef424c"
+source = "https://github.com/ethereum/execution-apis/tree/ea956d3f4e433b6896d5d7b23fd0e6f96aef424c/src/error-groups"
 
 [generators."EIP-8253 asset"]
 computes = "nothing: the accounts that EIP-8253 targets, listed by its authors"
@@ -700,7 +700,7 @@ generator = "rpctestgen on go-ethereum"
 [[directories."bindings/python/tests/rpc/fixtures"]]
 cases = ["bal/*.json"]
 generator = "not established"
-checked = "tools/chain/bal/block-00057.json through block-00060.json at execution-apis 32fae20b name no generator or version"
+checked = "tools/chain/bal/block-00057.json through block-00060.json at execution-apis ea956d3f name no generator or version"
 
 [[directories."bindings/python/tests/rpc/fixtures"]]
 cases = ["error-groups/*.yaml"]
