@@ -8,6 +8,7 @@ public import EthLib.Execution.Proofs.Evm.Precompiles
 public import EthLib.Execution.Proofs.Evm.FrameContext
 public import EthLib.Execution.Proofs.Evm.P256Verifier
 public import EthLib.Execution.Proofs.Evm.ProtocolVerifiers
+public import EthLib.Execution.Proofs.Evm.Secp256k1Verifier
 public import EthLib.Execution.Proofs.Evm.Machine.Memory
 public import EthLib.Execution.Proofs.Evm.Reads
 public import EthLib.Execution.Proofs.Evm.FrameAgreement

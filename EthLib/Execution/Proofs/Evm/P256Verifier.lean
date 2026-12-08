@@ -20,7 +20,7 @@ With `s` normalized to the lower half and enough gas, every signature from signi
 
 Source: [EIP-8141][eip-8141] and [EIP-7951][eip-7951].
 
-[eip-8141]: https://github.com/ethereum/EIPs/blob/6eb8de50116f976c10c943acf149802e95592834/EIPS/eip-8141.md#protocol-verifiers
+[eip-8141]: https://github.com/ethereum/EIPs/blob/d44d2fd4d748a6b5620529e377349d865e9fc7f0/EIPS/eip-8141.md#protocol-verifiers
 [eip-7951]: https://github.com/ethereum/EIPs/blob/b55cdb0ee78a696327cf76d1c5cf8088d73499ca/EIPS/eip-7951.md#specification
 -/
 

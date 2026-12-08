@@ -9,6 +9,11 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean on the PQ branch, the secp256k1 protocol verifier of [EIP-8141 at d44d2fd4](https://github.com/ethereum/EIPs/blob/d44d2fd4d748a6b5620529e377349d865e9fc7f0/EIPS/eip-8141.md#protocol-verifiers) is characterized exactly, and every signature from signing proves its claim (part of [#5604](https://github.com/ethereum/EthLib/issues/5604)).
+  `secp256k1Verifier_eq_true_iff` (`Execution/Proofs/Evm/Secp256k1Verifier.lean`, new): a proof `v ‖ r ‖ s` is accepted exactly when it has 65 bytes, `v ≤ 1`, `s` is low, ECDSA verifies `(r, s)` under a point whose address is the key, and the point `R` that verification rebuilds is `(r, y)` with `y` of parity `v`.
+  `proveWithProtocolVerifier_secp256k1_of_recover`, `_of_verify` (for every `r` with `p ≤ r + n`, under one of the two ids) and `_of_sign` give the claim once the gas covers 3000.
+  `Ecdsa.recover_eq_ok_iff_verify` (`Cryptography/Proofs/Secp256k1/Recovery.lean`, new) states recovery as verification that also pins `R`.
+  The leanSPHINCS verification cases of leanVM at 7784c66c are pinned in `tests/cryptography/leansphincs/`; no test reads them yet.
 - In Lean on the PQ branch, a frame transaction and a transaction delete their marked accounts by one rule ([#5604](https://github.com/ethereum/EthLib/issues/5604)).
   `Execution/Proofs/Transactions/FrameMarks.lean` (new): `processFrameTransaction_deletesMarked` (from Glamsterdam, every marked account was created in the transaction and ends with nonce 0, no code and no storage, keeping the balance it has after the two credits of the fees, `FramePaid`; every other account reads as after those credits), `processFrameTransaction_deletesNone` (from the provisional fork, the state at the end is the state after the credits), and the loop facts `executeFrame_marked`, `markSteps_created`, `markSteps_none` and `processFrameTransaction_eq_ok`.
   `Execution/Proofs/Transactions/Deletion.lean`: `deleteAccounts_eq_deleteMarkedAccounts`, `runTransaction_deleteMarkedAccounts`, `sameOutside_deleteMarkedAccounts` and `deleteMarkedAccounts_clears`.
