@@ -12,7 +12,7 @@ Before it, `TXPARAM` halts on each of them, whatever nonce keys the transaction 
 Source: [EIP-8141][eip-8141] reserves the nonce keys, and [EIP-8250][eip-8250] adds the parameters.
 
 [eip-8141]: https://github.com/ethereum/EIPs/blob/d44d2fd4d748a6b5620529e377349d865e9fc7f0/EIPS/eip-8141.md#reserved-nonce-keys
-[eip-8250]: https://github.com/ethereum/EIPs/blob/6eb8de50116f976c10c943acf149802e95592834/EIPS/eip-8250.md#transaction-introspection
+[eip-8250]: https://github.com/ethereum/EIPs/blob/d44d2fd4d748a6b5620529e377349d865e9fc7f0/EIPS/eip-8250.md#transaction-introspection
 -/
 
 @[expose] public section

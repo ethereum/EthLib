@@ -14,7 +14,7 @@ At the provisional fork, [EIP-8250][eip-8250] prices the nonce fields too.
 
 Both read the transaction alone, and both are execution gas.
 
-[eip-8141]: https://github.com/ethereum/EIPs/blob/7188434ff8a816c192663fb8b150ae344ad52fa3/EIPS/eip-8141.md#gas-accounting
+[eip-8141]: https://github.com/ethereum/EIPs/blob/d44d2fd4d748a6b5620529e377349d865e9fc7f0/EIPS/eip-8141.md#gas-accounting
 [eip-8250]: https://github.com/ethereum/EIPs/blob/75fa26cc90d42dbb34e34fa69e7363ae7cc4c7e0/EIPS/eip-8250.md#transaction-payload
 -/
 
@@ -92,7 +92,9 @@ structure FrameIntrinsicGas where
 
 /-- The gas that a frame transaction pays whatever its bytes.
 
-It covers the base, the frames, the transfers and the nonce keys. -/
+It covers the base, the frames, the transfers and the nonce keys.
+
+Before the provisional fork the static rules leave no nonce key, so their term is 0 there. -/
 def frameBaseGas (tx : FrameTransaction) : Nat :=
   -- EIP-8141, Gas Accounting: the base price, plus the price of each frame.
   FRAME_TX_INTRINSIC_COST + FRAME_TX_PER_FRAME_COST * tx.frames.length

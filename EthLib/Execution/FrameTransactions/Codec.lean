@@ -96,8 +96,7 @@ def Frame.ofItem (item : Item) : Except FrameDecodeError Frame := do
 
 The nonce keys come second, an empty list included. -/
 def FrameTransaction.itemWith (frameItem : Frame → Item) (tx : FrameTransaction) : Item :=
-  -- EIP-8141, Payload Encoding: the chain, the nonce keys, the nonce, the sender, the frames,
-  -- the fees and the versioned hashes.
+  -- EIP-8141, Payload Encoding: chain, nonce keys, nonce, sender, frames, fees, blob hashes.
   .list [Codec.toItem tx.chainId, Codec.toItem tx.nonceKeys, Codec.toItem tx.nonceSeq,
     Codec.toItem tx.sender, .list (tx.frames.map frameItem), Codec.toItem tx.fees,
     Codec.toItem (tx.blobVersionedHashes.map (·.bytes))]
@@ -116,7 +115,9 @@ def FrameTransaction.ofItem (item : Item) : Except FrameDecodeError FrameTransac
       chainId := ← (Item.field 0 chainId).mapError FrameDecodeError.rlp
       -- EIP-8250: each key is a canonical scalar below `2^256`.
       nonceKeys := ← (Item.field 1 nonceKeys).mapError FrameDecodeError.rlp
-      -- EIP-8141: the nonce is a canonical scalar below `2^64`.
+      -- The nonce is a canonical scalar below `2^64`.
+      --
+      -- The static rules bound it below `2^64 - 1`.
       nonceSeq := ← (Item.field 2 nonceSeq).mapError FrameDecodeError.rlp
       sender := ← (Item.field 3 sender).mapError FrameDecodeError.rlp
       frames := ← (← frames.toItems.mapError FrameDecodeError.rlp).mapM Frame.ofItem

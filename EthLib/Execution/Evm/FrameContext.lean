@@ -16,7 +16,7 @@ At the provisional fork, [EIP-8250][eip-8250] adds four `TXPARAM` indices, `0x0C
 
 Each read gives none where the instruction halts exceptionally.
 
-[eip-8141]: https://github.com/ethereum/EIPs/blob/7188434ff8a816c192663fb8b150ae344ad52fa3/EIPS/eip-8141.md#txparam-instruction-0xb0
+[eip-8141]: https://github.com/ethereum/EIPs/blob/d44d2fd4d748a6b5620529e377349d865e9fc7f0/EIPS/eip-8141.md#txparam-instruction-0xb0
 [eip-8250]: https://github.com/ethereum/EIPs/blob/75fa26cc90d42dbb34e34fa69e7363ae7cc4c7e0/EIPS/eip-8250.md#transaction-introspection
 -/
 
@@ -159,7 +159,12 @@ def txParam (fork : Fork) (view : FrameView) (pool : Nat) (param : U256) : Optio
   | 0x0E =>
     if .provisional ≤ fork then some (U256.fromBeBytes (nonceKeysHash tx.nonceKeys)) else none
   -- The first key, or 0 for no keys.
-  | 0x0F => if .provisional ≤ fork then some (tx.nonceKeys.headD 0) else none
+  | 0x0F =>
+    if .provisional ≤ fork then
+      some (match tx.nonceKeys with
+        | key :: _ => key
+        | [] => 0)
+    else none
   | _ => none
 
 /-- The value of `FRAMEPARAM` for a parameter of the frame at `index`.

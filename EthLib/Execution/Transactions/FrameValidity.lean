@@ -15,11 +15,11 @@ At the provisional fork, [EIP-8250][eip-8250] adds the nonce key rules.
 
 There too, [EIP-7906][eip-7906] adds the rule of the trailing `ASSERT` frames.
 
-Before it, an `ASSERT` frame or a nonce key does not decode.
+Before it, an `ASSERT` frame does not decode, and the first rule rejects a nonce key.
 
 The checks run in a fixed order, so a transaction that breaks several rules reports the first.
 
-[eip-8141]: https://github.com/ethereum/EIPs/blob/6eb8de5011/EIPS/eip-8141.md#constraints
+[eip-8141]: https://github.com/ethereum/EIPs/blob/d44d2fd4d748a6b5620529e377349d865e9fc7f0/EIPS/eip-8141.md#constraints
 [eip-8250]: https://github.com/ethereum/EIPs/blob/75fa26cc90d42dbb34e34fa69e7363ae7cc4c7e0/EIPS/eip-8250.md#transaction-payload
 [eip-7906]: https://github.com/ethereum/EIPs/blob/75fa26cc90d42dbb34e34fa69e7363ae7cc4c7e0/EIPS/eip-7906.md#the-assert-frame-mode
 -/
