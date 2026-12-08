@@ -138,8 +138,8 @@ def parseRegistryId (kind : String) (fork : Base.Fork) (text : String) :
   -- Else a public key: any 48 bytes, hex encoded with the 0x prefix, at every fork.
   | none => match parseHexBytes 48 text with
     | some pubkey => .ok (.pubkey ⟨pubkey⟩)
-    -- The PQ validator ID text: from PQ, also any 32 bytes, hex encoded with the 0x prefix.
-    | none => match if .pq ≤ fork then parseHexBytes 32 text else none with
+    -- The PQ validator ID text: from PQ, also any leanXMSS key, hex encoded with the 0x prefix.
+    | none => match if .pq ≤ fork then parseHexBytes XMSS_PUBKEY_SIZE text else none with
       | some key => .ok (.xmssPubkey ⟨key⟩)
       -- Else an invalid identifier: code 400.
       | none => .error (invalidId kind text)
