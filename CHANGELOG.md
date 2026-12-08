@@ -9,6 +9,13 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, `Node.newPayloadStep_with_blocks` (new, `Engine/Proofs/Node.lean`) states that a step of `engine_newPayload` changes only the known blocks of a node (part of [#3635](https://github.com/ethereum/EthLib/issues/3635)).
+  Setting the blocks of the next node back to those of the node gives the node again.
+  `Node.newPayloadStep_config` (`Engine/Proofs/Node.lean`) and the private `newPayloadStep_forkchoice` in `Engine/Proofs/Node/ReplayRuns.lean` read it in place of their own walk of the step.
+  Private lemmas in `Engine/Proofs/Node.lean` state the same of `executeOn`, `validateChain` and `validateHead`.
+  `Node.validateChain_config`, `Node.validateHead_transition`, `Node.validateHead_forkchoice`, `Node.forkchoiceUpdatedStep_builds` and `Node.forkchoiceUpdatedStep_config` read them in place of their own walk.
+  The statements of the theorems that contain them do not change.
+
 - In Lean, `PowMod.pow_ne_natCast` (new, `Cryptography/Proofs/PowMod.lean`) states that `b` has no `k`-th root modulo a prime `p`, by the easy half of Euler's criterion (part of [#3635](https://github.com/ethereum/EthLib/issues/3635)).
   If `k` divides `p - 1`, `b` is nonzero modulo `p` and `b^((p - 1) / k) mod p` is not 1, then no `z` has `z^k = b`.
   `AltBn128.cube_ne_neg_three` (`Cryptography/Proofs/AltBn128/Order.lean`), `Secp256k1.cube_ne_neg_seven` (`Cryptography/Proofs/Secp256k1/Order.lean`) and `Bls.G1Rotation.not_dvd_of_nonresidue` (`Cryptography/Proofs/Bls/G1Rotation.lean`) read it in place of their own copy of the argument.
@@ -2490,6 +2497,12 @@ Not yet released.
   No existing statement changes.
 
 ### Changes that break callers
+
+- In Lean, `EthLib.Engine.Node.executeOn_forkchoice`, `EthLib.Engine.Node.executeOn_transition`, `EthLib.Engine.Node.executeOn_builds`, `EthLib.Engine.Node.executeOn_config`, `EthLib.Engine.Node.validateChain_transition`, `EthLib.Engine.Node.validateChain_forkchoice` and `EthLib.Engine.Node.validateChain_builds` (`Engine/Proofs/Node.lean`) are removed (part of [#3635](https://github.com/ethereum/EthLib/issues/3635)).
+  Their only readers were proofs in `Engine/Proofs/Node.lean` and one private proof in `Engine/Proofs/Node/ReplayRuns.lean`.
+  The readers that remain now read `Node.newPayloadStep_with_blocks` or private lemmas in the same file.
+  Those lemmas state that a run, a validation and the validation of an update change only the known blocks.
+  For a whole step of the node, use `Node.newPayloadStep_with_blocks`, `Node.newPayloadStep_config`, `Node.validateHead_transition`, `Node.validateHead_forkchoice`, `Node.forkchoiceUpdatedStep_builds` or `Node.forkchoiceUpdatedStep_config`; `Node.validateChain_config` keeps its statement.
 
 - In Lean and Python, the custody requirement of a node skips a validator index outside the registry, as consensus-specs#5918 asks, in place of failing (part of [#3633](https://github.com/ethereum/EthLib/issues/3633)).
   `EthLib.Consensus.totalEffectiveBalance` and `EthLib.Consensus.getValidatorsCustodyRequirement` (`Consensus/HonestProposer.lean`) add no balance for such an index, where they failed with `ProposerError.accessor`; a repeated index is still counted again.

@@ -405,25 +405,11 @@ theorem validState_of_newPayloadStep {checked : CheckedBlock version} {hash : Ha
 
 /-! ## Validation of the chain of a head -/
 
-/-- A run keeps the forkchoice state and the known finalized block of the node. -/
-theorem executeOn_forkchoice (node : Node) (hash : Hash32)
+/-- A run changes only the known blocks of the node. -/
+private theorem executeOn_with_blocks (node : Node) (hash : Hash32)
     (block : (fork : Fork) × Block fork Transaction)
     (post : Execution.State.State) (version : Nat) (params : Lean.Json) :
-    (node.executeOn hash block post version params).2.forkchoice = node.forkchoice ∧
-      (node.executeOn hash block post version params).2.finalized = node.finalized := by
-  simp only [executeOn]
-  split
-  · exact ⟨rfl, rfl⟩
-  · simp only [recordExecution]
-    split
-    · exact ⟨rfl, rfl⟩
-    · split <;> exact ⟨rfl, rfl⟩
-
-/-- A run keeps the configuration of the transition. -/
-theorem executeOn_transition (node : Node) (hash : Hash32)
-    (block : (fork : Fork) × Block fork Transaction)
-    (post : Execution.State.State) (version : Nat) (params : Lean.Json) :
-    (node.executeOn hash block post version params).2.transition = node.transition := by
+    { (node.executeOn hash block post version params).2 with blocks := node.blocks } = node := by
   simp only [executeOn]
   split
   · rfl
@@ -432,28 +418,34 @@ theorem executeOn_transition (node : Node) (hash : Hash32)
     · rfl
     · split <;> rfl
 
-/-- Validation keeps the configuration of the transition. -/
-theorem validateChain_transition (node : Node) (fuel : Nat) (hash : Hash32) :
-    (node.validateChain fuel hash).transition = node.transition := by
+/-- Validation changes only the known blocks of the node. -/
+private theorem validateChain_with_blocks (node : Node) (fuel : Nat) (hash : Hash32) :
+    { node.validateChain fuel hash with blocks := node.blocks } = node := by
   induction fuel generalizing node hash with
   | zero => rfl
   | succ fuel ih =>
     simp only [validateChain]
     split
-    · rename_i block pow version params hb
-      split
-      · rw [executeOn_transition, ih]
+    · split
+      -- The run changes only the blocks of the validated chain of the parent.
+      · exact (congrArg (fun later : Node => { later with blocks := node.blocks })
+          (executeOn_with_blocks _ _ _ _ _ _)).trans (ih _ _)
       · exact ih _ _
       · exact ih _ _
     · rfl
 
-/-- The validation of an update keeps the configuration of the transition. -/
-theorem validateHead_transition (node : Node) (version : Nat) (params : Lean.Json) :
-    (node.validateHead version params).transition = node.transition := by
+/-- The validation of an update changes only the known blocks of the node. -/
+private theorem validateHead_with_blocks (node : Node) (version : Nat) (params : Lean.Json) :
+    { node.validateHead version params with blocks := node.blocks } = node := by
   simp only [validateHead]
   split
-  · exact validateChain_transition _ _ _
+  · exact validateChain_with_blocks _ _ _
   · rfl
+
+/-- The validation of an update keeps the configuration of the transition. -/
+theorem validateHead_transition (node : Node) (version : Nat) (params : Lean.Json) :
+    (node.validateHead version params).transition = node.transition :=
+  (congrArg Node.transition (validateHead_with_blocks node version params) :)
 
 /-- Recording a block keeps every other known block as it was. -/
 theorem record_lookup_of_ne {hash other : Hash32} (node : Node) (b : KnownBlock)
@@ -475,26 +467,6 @@ theorem executeOn_lookup_of_ne {hash other : Hash32} (node : Node)
     · split
       · exact record_lookup_of_ne _ _ hne
       · rfl
-
-/-- Validation keeps the forkchoice state and the known finalized block of the node. -/
-theorem validateChain_forkchoice (node : Node) (fuel : Nat) (hash : Hash32) :
-    (node.validateChain fuel hash).forkchoice = node.forkchoice ∧
-      (node.validateChain fuel hash).finalized = node.finalized := by
-  induction fuel generalizing node hash with
-  | zero => exact ⟨rfl, rfl⟩
-  | succ fuel ih =>
-    simp only [validateChain]
-    split
-    · rename_i block pow version params hb
-      obtain ⟨h1, h2⟩ := ih node block.2.header.parentHash
-      split
-      · rename_i post hp
-        obtain ⟨e1, e2⟩ := executeOn_forkchoice (node.validateChain fuel block.2.header.parentHash)
-          hash block post version params
-        exact ⟨e1.trans h1, e2.trans h2⟩
-      · exact ⟨h1, h2⟩
-      · exact ⟨h1, h2⟩
-    · exact ⟨rfl, rfl⟩
 
 /-- Validation keeps each known block that is not accepted as it was. -/
 theorem validateChain_lookup {node : Node} {fuel : Nat} {hash other : Hash32} {b : KnownBlock}
@@ -530,11 +502,9 @@ theorem validateChain_validState {node : Node} {fuel : Nat} {hash other : Hash32
 /-- The validation of an update keeps the forkchoice state and the known finalized block. -/
 theorem validateHead_forkchoice (node : Node) (version : Nat) (params : Lean.Json) :
     (node.validateHead version params).forkchoice = node.forkchoice ∧
-      (node.validateHead version params).finalized = node.finalized := by
-  simp only [validateHead]
-  split
-  · exact validateChain_forkchoice _ _ _
-  · exact ⟨rfl, rfl⟩
+      (node.validateHead version params).finalized = node.finalized :=
+  ⟨(congrArg Node.forkchoice (validateHead_with_blocks node version params) :),
+    (congrArg Node.finalized (validateHead_with_blocks node version params) :)⟩
 
 /-- The validation of an update keeps each known block that is not accepted as it was. -/
 theorem validateHead_lookup {hash : Hash32} {b : KnownBlock}
@@ -909,41 +879,10 @@ theorem forkchoiceUpdatedBuildStep_keeps (node : Node) (builder : Builder) (vers
     exact storeBuild_keeps _ _ _ _ _
   · exact ⟨rfl, rfl, rfl⟩
 
-/-- A run keeps the builds. -/
-theorem executeOn_builds (node : Node) (hash : Hash32)
-    (block : (fork : Fork) × Block fork Transaction)
-    (post : Execution.State.State) (version : Nat) (params : Lean.Json) :
-    (node.executeOn hash block post version params).2.builds = node.builds := by
-  simp only [executeOn]
-  split
-  · rfl
-  · simp only [recordExecution]
-    split
-    · rfl
-    · split <;> rfl
-
-/-- Validation keeps the builds. -/
-theorem validateChain_builds (node : Node) (fuel : Nat) (hash : Hash32) :
-    (node.validateChain fuel hash).builds = node.builds := by
-  induction fuel generalizing node hash with
-  | zero => rfl
-  | succ fuel ih =>
-    simp only [validateChain]
-    split
-    · split
-      · rw [executeOn_builds, ih]
-      · exact ih _ _
-      · exact ih _ _
-    · rfl
-
 /-- An update keeps the builds. -/
 theorem forkchoiceUpdatedStep_builds (node : Node) (version : Nat) (params : Lean.Json) :
     (node.forkchoiceUpdatedStep version params).2.builds = node.builds := by
-  have hv : (node.validateHead version params).builds = node.builds := by
-    simp only [validateHead]
-    split
-    · exact validateChain_builds _ _ _
-    · rfl
+  have hv := congrArg Node.builds (validateHead_with_blocks node version params)
   simp only [forkchoiceUpdatedStep]
   split
   · exact hv
@@ -1059,62 +998,32 @@ theorem Reachable.lookup {start node : Node} {other : Hash32} {b : KnownBlock}
     exact forkchoiceUpdatedStep_lookup ih hb
   | getPayload setup version id _ ih => exact ih
 
-/-- A run keeps the configuration of the chain. -/
-theorem executeOn_config (node : Node) (hash : Hash32)
-    (block : (fork : Fork) × Block fork Transaction)
-    (post : Execution.State.State) (version : Nat) (params : Lean.Json) :
-    (node.executeOn hash block post version params).2.config = node.config := by
-  simp only [executeOn]
-  split
-  · rfl
-  · simp only [recordExecution]
-    split
-    · rfl
-    · split <;> rfl
+/-- A step of `engine_newPayload` changes only the known blocks of the node. -/
+theorem newPayloadStep_with_blocks (node : Node) (version : Nat) (params : Lean.Json) :
+    { (node.newPayloadStep version params).2 with blocks := node.blocks } = node := by
+  simp only [newPayloadStep]
+  repeat' split
+  all_goals first
+    | rfl
+    -- A payload that the node does not know as valid or invalid gets the answer of its parent.
+    | simp only [onParent]
+      repeat' split
+      all_goals first | rfl | exact executeOn_with_blocks _ _ _ _ _ _
 
 /-- A step of `engine_newPayload` keeps the configuration of the chain. -/
 theorem newPayloadStep_config (node : Node) (version : Nat) (params : Lean.Json) :
-    (node.newPayloadStep version params).2.config = node.config := by
-  simp only [newPayloadStep]
-  split
-  · rfl
-  · rfl
-  · split
-    · rfl
-    · split
-      · rfl
-      · rfl
-      · simp only [onParent]
-        split
-        · split
-          · exact executeOn_config _ _ _ _ _ _
-          · rfl
-        · rfl
-        · rfl
-        · rfl
+    (node.newPayloadStep version params).2.config = node.config :=
+  (congrArg Node.config (newPayloadStep_with_blocks node version params) :)
 
 /-- Validation keeps the configuration of the chain. -/
 theorem validateChain_config (node : Node) (fuel : Nat) (hash : Hash32) :
-    (node.validateChain fuel hash).config = node.config := by
-  induction fuel generalizing node hash with
-  | zero => rfl
-  | succ fuel ih =>
-    simp only [validateChain]
-    split
-    · split
-      · rw [executeOn_config, ih]
-      · exact ih _ _
-      · exact ih _ _
-    · rfl
+    (node.validateChain fuel hash).config = node.config :=
+  (congrArg Node.config (validateChain_with_blocks node fuel hash) :)
 
 /-- A step of `engine_forkchoiceUpdated` keeps the configuration of the chain. -/
 theorem forkchoiceUpdatedStep_config (node : Node) (version : Nat) (params : Lean.Json) :
     (node.forkchoiceUpdatedStep version params).2.config = node.config := by
-  have hv : (node.validateHead version params).config = node.config := by
-    simp only [validateHead]
-    split
-    · exact validateChain_config _ _ _
-    · rfl
+  have hv := congrArg Node.config (validateHead_with_blocks node version params)
   simp only [forkchoiceUpdatedStep]
   split
   · exact hv
