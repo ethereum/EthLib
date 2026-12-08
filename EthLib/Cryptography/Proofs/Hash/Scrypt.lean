@@ -184,7 +184,7 @@ The theorems below fix the ROMix table and its index, and ROMix in terms of Bloc
 
 They also show that mixing appends ROMix of each block of the input to the output it is given.
 
-No theorem states the values of Salsa20/8 and BlockMix.
+No theorem states the values of Salsa20/8 or BlockMix.
 -/
 
 /-- Integerify reads the last 64 bytes of its value as a little-endian number, RFC 7914 §5.
@@ -277,42 +277,30 @@ theorem mixBlocks_eq_append (input : ByteArray) (n r count offset : Nat) (out mi
   have := mixBlocks_append input n r count offset ByteArray.empty out mixed h
   rwa [ByteArray.append_empty] at this
 
-/-- The read loop repeats one step `count` times, RFC 7914 §5, step 3.
-
-The step sets `j = Integerify(X) mod N`, then `X = BlockMix(X xor V_j)`, with `V` the table. -/
+/-- The read loop repeats one step `count` times, RFC 7914 §5, step 3. -/
 theorem romixRead_eq_repeat (r : Nat) (positive : 0 < r) (n : Nat) (nonzero : 0 < n)
     (table : Vector (MixBlock r) n) (count : Nat) (x : MixBlock r) :
     romixRead r positive n nonzero table count x
       = Nat.repeat (fun x : MixBlock r => blockMixCore r positive
           ⟨Base.xorByteArray x.val (table[integerify r x % n]'(Nat.mod_lt _ nonzero)).val,
             by rw [Base.xorByteArray_size]; exact x.property⟩) count x := by
+  -- The step sets `j = Integerify(X) mod N`, then `X = BlockMix(X xor V[j])`, with `V` the table.
   induction count generalizing x with
   | zero => rfl
   | succ count ih => simp only [romixRead]; rw [ih, Base.repeat_apply_eq_repeat_succ]
 
-/-- ROMix fills its table, then reads the table from BlockMix applied `N` times to the input.
-
-That start value is the value the fill returns.
-
-The fill is RFC 7914 §5, step 2.
-
-The read loop is step 3. -/
+/-- ROMix fills its table, then reads it from the value the fill returns, RFC 7914 §5. -/
 theorem romixCore_eq (r : Nat) (positive : 0 < r) (n : Nat) (nonzero : 0 < n)
     (input : MixBlock r) :
     romixCore r positive n nonzero input
       = romixRead r positive n nonzero
           (romixFill r positive n 0 (by omega) (Vector.replicate n input) input).1 n
           (Nat.repeat (blockMixCore r positive) n input) := by
+  -- The fill is step 2, the read loop is step 3, and the fill returns BlockMix applied `N` times.
   rw [← romixFill_snd r positive n 0 (by omega) (Vector.replicate n input) input]
   rfl
 
-/-- For every input, ROMix composes BlockMix and Integerify as RFC 7914 §5 does.
-
-After step 2, `V_j` is BlockMix applied `j` times to the input, and `X` is it applied `N` times.
-
-Step 3 then sets `j = Integerify(X) mod N` and `X = BlockMix(X xor V_j)`, `N` times.
-
-No theorem states the values of BlockMix. -/
+/-- For every input, ROMix composes BlockMix and Integerify as RFC 7914 §5 does. -/
 theorem romixCore_eq_repeat (r : Nat) (positive : 0 < r) (n : Nat) (nonzero : 0 < n)
     (input : MixBlock r) :
     romixCore r positive n nonzero input
@@ -321,12 +309,12 @@ theorem romixCore_eq_repeat (r : Nat) (positive : 0 < r) (n : Nat) (nonzero : 0 
               (Nat.repeat (blockMixCore r positive) (integerify r x % n) input).val,
             by rw [Base.xorByteArray_size]; exact x.property⟩) n
           (Nat.repeat (blockMixCore r positive) n input) := by
+  -- Step 3 sets `j = Integerify(X) mod N` and `X = BlockMix(X xor V[j])`, `N` times.
   rw [romixCore_eq, romixRead_eq_repeat]
+  -- After step 2, `V[j]` is BlockMix applied `j` times to the input.
   simp only [romixFill_replicate_fst_get]
 
-/-- With valid parameters and `128 * r` bytes, ROMix succeeds.
-
-Its bytes are those of ROMix on the same block, with the block size in its type. -/
+/-- With valid parameters and `128 * r` bytes, ROMix on bytes returns ROMix on the sized block. -/
 theorem romix_eq {input : ByteArray} {n r : Nat} (positive : 0 < r)
     (cost : validCost n r = true) (whole : input.size = 128 * r) :
     romix input n r
@@ -351,15 +339,12 @@ theorem mixBlocks_prefix {input : ByteArray} {n r count offset : Nat} {out mixed
       obtain ⟨rest, rfl⟩ := ih h
       exact ⟨block ++ rest, ByteArray.append_assoc⟩
 
-/-- When mixing succeeds, each block `k` below `count` of its result is ROMix of input block `k`.
-
-Blocks are `128 * r` bytes long, and they start at `offset` in the input.
-
-In the result, they start after the output that mixing is given. -/
+/-- When mixing succeeds, each block `k` below `count` of its result is ROMix of input block `k`. -/
 theorem mixBlocks_extract {input : ByteArray} {n r count offset : Nat} {out mixed : ByteArray}
     (h : mixBlocks input n r count offset out = .ok mixed) (k : Nat) (below : k < count) :
     romix (input.extract (offset + 128 * r * k) (offset + 128 * r * k + 128 * r)) n r
       = .ok (mixed.extract (out.size + 128 * r * k) (out.size + 128 * r * k + 128 * r)) := by
+  -- Blocks of `128 * r` bytes start at `offset` in the input, and after `out` in the result.
   induction count generalizing offset out k with
   | zero => omega
   | succ count ih =>
@@ -387,13 +372,7 @@ theorem mixBlocks_extract {input : ByteArray} {n r count offset : Nat} {out mixe
         rw [shift offset, shift out.size]
         exact later
 
-/-- Mixing as scrypt calls it succeeds, and block `k` of its result is ROMix of input block `k`.
-
-The parameters are valid, and the input holds at least `count` blocks of `128 * r` bytes.
-
-The equation holds for each `k < count`.
-
-This is RFC 7914 §6, step 2: `B_i = scryptROMix(r, B_i, N)` for each block `B_i`. -/
+/-- Mixing as scrypt calls it applies ROMix to each block, RFC 7914 §6, step 2. -/
 theorem mixBlocks_ok_extract {input : ByteArray} {n r count : Nat} (positive : 0 < r)
     (cost : validCost n r = true) (whole : 128 * r * count ≤ input.size) :
     ∃ mixed, mixBlocks input n r count 0 ByteArray.empty = .ok mixed ∧
@@ -401,6 +380,7 @@ theorem mixBlocks_ok_extract {input : ByteArray} {n r count : Nat} (positive : 0
       ∀ k, k < count →
         romix (input.extract (128 * r * k) (128 * r * k + 128 * r)) n r
           = .ok (mixed.extract (128 * r * k) (128 * r * k + 128 * r)) := by
+  -- Step 2 sets `B[i] = scryptROMix (r, B[i], N)` for `i = 0 to p - 1`, and mixing succeeds.
   obtain ⟨mixed, h, size⟩ :=
     mixBlocks_ok (input := input) positive cost count 0 ByteArray.empty (by omega)
   rw [ByteArray.size_empty, Nat.zero_add] at size
