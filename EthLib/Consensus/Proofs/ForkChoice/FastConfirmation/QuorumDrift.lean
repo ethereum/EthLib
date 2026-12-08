@@ -626,7 +626,9 @@ private theorem runs_of_call
 
 It requires no lower bound on the fork.
 
-The finalized block's state `fin` is reached from genesis, and the split state from `fin`.
+The finalized block's state `fin` is reached from genesis through the anchor state.
+
+The split state is reached from `fin`.
 
 From the split state, runs reach the pulled-up head state and the counting state.
 
@@ -665,6 +667,7 @@ theorem setting_runs_of_call
         .ok anc.finalizedCheckpoint.root)
     (later : target.epoch ≤ getCurrentEpoch counted) (inside : getCurrentEpoch counted ≤ horizon) :
     getCurrentEpoch pulled = target.epoch ∧
+      Nonempty (Run config .bls ⟨fork, anchorState⟩ ⟨fork, fin⟩) ∧
       ∃ split : BeaconState preset fork,
         Nonempty (Run config .bls g ⟨fork, fin⟩) ∧
         Nonempty (Run config .bls ⟨fork, fin⟩ ⟨fork, split⟩) ∧
@@ -711,15 +714,18 @@ theorem setting_runs_of_call
   -- The counting state's chain reads the same finalized checkpoint, so it has the same split.
   --
   -- Before finality has passed the anchor, the split state is the anchor state.
-  suffices runs : ∃ split : BeaconState preset fork,
+  --
+  -- In both cases a run leads from the anchor state to `fin`.
+  suffices runs : Nonempty (Run config .bls ⟨fork, anchorState⟩ ⟨fork, fin⟩) ∧
+      ∃ split : BeaconState preset fork,
       Nonempty (Run config .bls g ⟨fork, fin⟩) ∧
       Nonempty (Run config .bls ⟨fork, fin⟩ ⟨fork, split⟩) ∧
       Nonempty (Run config .bls ⟨fork, split⟩ ⟨fork, middleE⟩) ∧
       Nonempty (Run config .bls ⟨fork, split⟩ ⟨fork, counted⟩) ∧
       anc.finalizedCheckpoint.epoch ≤ getCurrentEpoch split by
-    obtain ⟨split, toFin, fromFin, ⟨toMiddle⟩, toCounted, finalizedLe⟩ := runs
-    have toPulled := toMiddle.append tailM
-    exact ⟨split, toFin, fromFin, ⟨toPulled⟩, toCounted, finalizedLe, pulledEpoch ▸ later⟩
+    obtain ⟨anchorToFin, split, toFin, fromFin, ⟨toMiddle⟩, toCounted, finalizedLe⟩ := runs
+    exact ⟨anchorToFin, split, toFin, fromFin, ⟨toMiddle.append tailM⟩, toCounted, finalizedLe,
+      pulledEpoch ▸ later⟩
   by_cases guard : getCurrentEpoch anchorState < anc.finalizedCheckpoint.epoch
   · -- After the anchor: the split is the finalized block's state at the start of its epoch.
     have finStored := finHeld guard
@@ -766,15 +772,15 @@ theorem setting_runs_of_call
       (splitSlot ▸ startFBefore)
     obtain ⟨toMiddle⟩ := toMiddleE.2 middleBefore
     obtain ⟨tailS⟩ := toCounted.2 countedBefore
-    exact ⟨split, ⟨history.append finRun⟩, ⟨fromFin⟩, ⟨toMiddle⟩, ⟨tailS⟩,
+    exact ⟨⟨finRun⟩, split, ⟨history.append finRun⟩, ⟨fromFin⟩, ⟨toMiddle⟩, ⟨tailS⟩,
       UInt64.le_of_eq (epochAt startFOk splitSlot).symm⟩
   · -- Before finality passes the anchor: the split is the anchor state itself.
     obtain rfl := finAnchor (UInt64.not_lt.mp guard)
     obtain ⟨ancToMiddle⟩ := (RunsTo.ofReach (checks := .bls) ancReach).2 middleBefore
     obtain ⟨rootRun⟩ := run_of_held (forward w receiver k) heldBeforeW stored
     obtain ⟨rootToCounted⟩ := (RunsTo.ofReach (checks := .bls) reach).2 countedBefore
-    exact ⟨fin, ⟨history⟩, ⟨.nil⟩, ⟨ancRun.append ancToMiddle⟩, ⟨rootRun.append rootToCounted⟩,
-      UInt64.not_lt.mp guard⟩
+    exact ⟨⟨.nil⟩, fin, ⟨history⟩, ⟨.nil⟩, ⟨ancRun.append ancToMiddle⟩,
+      ⟨rootRun.append rootToCounted⟩, UInt64.not_lt.mp guard⟩
 
 /-- The quorum of each call of an honest store drifts by at most its reserve, at every receiver.
 
