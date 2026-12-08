@@ -316,47 +316,23 @@ theorem validateFrameTransaction_proofFrames {fork : Fork} {tx : FrameTransactio
 
 /-! ## The nonce keys -/
 
-/-- If a list of nonce keys passes its order check, each key is below every later key. -/
-private theorem checkKeysIncreasing_lt :
+/-- If a list of nonce keys passes its order check, the keys increase strictly. -/
+private theorem checkKeysIncreasing_pairwise :
     ∀ (keys : List U256) (index : Nat),
       checkKeysIncreasing keys index = .ok () →
-      ∀ (i j : Nat) (hi : i < keys.length) (hj : j < keys.length),
-        i < j → keys[i].toNat < keys[j].toNat
-  | [], _, _, _, _, hi, _, _ => absurd hi (Nat.not_lt_zero _)
-  | [_], _, _, i, j, hi, hj, hlt => by
-    simp only [List.length_singleton] at hi hj
-    omega
-  | a :: b :: rest, index, checked, i, j, hi, hj, hlt => by
+      keys.Pairwise (fun a b => a.toNat < b.toNat)
+  | [], _, _ => List.Pairwise.nil
+  | [_], _, _ => List.pairwise_singleton _ _
+  | a :: b :: rest, index, checked => by
     unfold checkKeysIncreasing at checked
     rw [bind_unit_ok_iff, ensure_ok_iff] at checked
     obtain ⟨ab, tailOk⟩ := checked
-    cases i with
-    | zero =>
-      cases j with
-      | zero => omega
-      | succ j1 =>
-        cases j1 with
-        | zero => exact ab
-        | succ j2 =>
-          have hj1 : j2 + 1 < (b :: rest).length := by
-            simp only [List.length_cons] at hj ⊢
-            omega
-          have step := checkKeysIncreasing_lt (b :: rest) (index + 1) tailOk 0 (j2 + 1)
-            (by simp) hj1 (by omega)
-          simp only [List.getElem_cons_zero, List.getElem_cons_succ] at step ⊢
-          exact Nat.lt_trans ab step
-    | succ i1 =>
-      cases j with
-      | zero => omega
-      | succ j1 =>
-        have hi1 : i1 < (b :: rest).length := by
-          simp only [List.length_cons] at hi ⊢
-          omega
-        have hj1 : j1 < (b :: rest).length := by
-          simp only [List.length_cons] at hj ⊢
-          omega
-        exact checkKeysIncreasing_lt (b :: rest) (index + 1) tailOk i1 j1 hi1 hj1
-          (Nat.lt_of_succ_lt_succ hlt)
+    have tail := checkKeysIncreasing_pairwise (b :: rest) (index + 1) tailOk
+    refine List.pairwise_cons.mpr ⟨?_, tail⟩
+    intro x hx
+    rcases List.mem_cons.mp hx with rfl | hx
+    · exact ab
+    · exact Nat.lt_trans ab ((List.pairwise_cons.mp tail).1 x hx)
 
 /-- In a frame transaction that passes the static rules, the nonce keys increase strictly.
 
@@ -364,8 +340,7 @@ With no nonce key, the nonce sequence stays below the single-use value. -/
 theorem validateFrameTransaction_nonceKeys {fork : Fork} {tx : FrameTransaction}
     {v : FrameValidation} (h : validateFrameTransaction fork tx = .ok v) :
     ¬(tx.nonceKeys = [] ∧ tx.nonceSeq.toNat = MAX_NONCE_SEQ) ∧
-      ∀ (i j : Nat) (hi : i < tx.nonceKeys.length) (hj : j < tx.nonceKeys.length),
-        i < j → tx.nonceKeys[i].toNat < tx.nonceKeys[j].toNat := by
+      tx.nonceKeys.Pairwise (fun a b => a.toNat < b.toNat) := by
   unfold validateFrameTransaction at h
   obtain ⟨_, -, h⟩ := bind_ok_iff.mp h
   obtain ⟨_, -, h⟩ := bind_ok_iff.mp h
@@ -373,8 +348,7 @@ theorem validateFrameTransaction_nonceKeys {fork : Fork} {tx : FrameTransaction}
   obtain ⟨_, keysOk, -⟩ := bind_ok_iff.mp h
   unfold validateNonceKeys at keysOk
   rw [bind_unit_ok_iff, ensure_ok_iff] at keysOk
-  exact ⟨ensure_ok_iff.mp noOverflow,
-    fun i j hi hj hlt => checkKeysIncreasing_lt tx.nonceKeys 0 keysOk.2 i j hi hj hlt⟩
+  exact ⟨ensure_ok_iff.mp noOverflow, checkKeysIncreasing_pairwise tx.nonceKeys 0 keysOk.2⟩
 
 /-! ## The assertion, expiry and batch rules -/
 
@@ -399,121 +373,69 @@ private theorem validateFrame_rules {tx : FrameTransaction} {index : Nat} {frame
       (¬(frame.mode = .verify ∧ frame.target = some EXPIRY_VERIFIER) →
         seenExpiry1 = seenExpiry) := by
   unfold validateFrame at checked
-  rw [bind_unit_ok_iff, ensure_ok_iff] at checked
-  obtain ⟨_, rest⟩ := checked
-  dsimp only at rest
-  -- Skip the proof-frame checks when the frame is a proof frame.
-  have afterProof :
-      (do
-        ensure (seenAssert = true → frame.mode = FrameMode.assert)
-          (FrameError.invalidFrame index FrameRule.afterAssert)
-        ensure (frame.flags.approveExecution = true →
-          frame.target = none ∨ frame.target = some tx.sender)
-          (FrameError.invalidFrame index FrameRule.approveExecutionTarget)
-        if frame.flags.atomicBatch = true then
-          ensure (frame.mode ≠ FrameMode.verify)
-            (FrameError.invalidFrame index FrameRule.batchedVerify)
-          ensure (frame.mode ≠ FrameMode.assert)
-            (FrameError.invalidFrame index FrameRule.batchedAssert)
-          match tx.frames[index + 1]? with
-          | none => throw (FrameError.invalidFrame index FrameRule.batchAtLastFrame)
-          | some next =>
-            ensure (next.mode ≠ FrameMode.verify)
-              (FrameError.invalidFrame index FrameRule.batchBeforeVerify)
-            ensure (next.mode ≠ FrameMode.assert)
-              (FrameError.invalidFrame index FrameRule.batchBeforeAssert)
-        ensure (inAtomicBatch tx.frames index = true → frame.flags.hasApprovalScope = false)
-          (FrameError.invalidFrame index FrameRule.batchApprovalScope)
-        let seenAssert2 := seenAssert || frame.mode == FrameMode.assert
-        if frame.mode = FrameMode.verify ∧ frame.target = some EXPIRY_VERIFIER then
-          ensure (¬seenExpiry = true)
-            (FrameError.invalidFrame index FrameRule.secondExpiryVerifier)
-          ensure (frame.flags = FrameFlags.none)
-            (FrameError.invalidFrame index FrameRule.expiryFlags)
-          ensure (frame.value = 0) (FrameError.invalidFrame index FrameRule.expiryValue)
-          ensure (frame.limits.state = 0)
-            (FrameError.invalidFrame index FrameRule.expiryStateGas)
-          ensure (frame.data.size = EXPIRY_DATA_LENGTH)
-            (FrameError.invalidFrame index (FrameRule.expiryDataLength frame.data.size))
-          pure (seenAssert2, true)
-        else
-          pure (seenAssert2, seenExpiry)) = .ok (seenAssert1, seenExpiry1) := by
-    by_cases isProof : frame.mode = FrameMode.proof
-    · rw [ite_eq_left_iff.mpr fun h => absurd isProof h] at rest
-      rw [bind_unit_ok_iff, ensure_ok_iff] at rest; obtain ⟨_, rest⟩ := rest
-      rw [bind_unit_ok_iff, ensure_ok_iff] at rest; obtain ⟨_, rest⟩ := rest
-      rw [bind_unit_ok_iff, ensure_ok_iff] at rest; obtain ⟨_, rest⟩ := rest
-      rw [bind_unit_ok_iff, ensure_ok_iff] at rest; obtain ⟨_, rest⟩ := rest
-      rw [bind_unit_ok_iff, ensure_ok_iff] at rest; obtain ⟨_, rest⟩ := rest
+  obtain ⟨_, -, rest⟩ := bind_ok_iff.mp checked
+  -- Name the join points of the `if` blocks, so that no branch is copied.
+  extract_lets seenAssert' jpBatch jpAfter at rest
+  have afterProof : jpAfter () = .ok (seenAssert1, seenExpiry1) := by
+    by_cases isProof : frame.mode = .proof
+    · simp only [isProof, ↓reduceIte] at rest
+      obtain ⟨_, -, rest⟩ := bind_ok_iff.mp rest
+      obtain ⟨_, -, rest⟩ := bind_ok_iff.mp rest
+      obtain ⟨_, -, rest⟩ := bind_ok_iff.mp rest
+      obtain ⟨_, -, rest⟩ := bind_ok_iff.mp rest
+      obtain ⟨_, -, rest⟩ := bind_ok_iff.mp rest
       exact rest
-    · rw [ite_eq_right_iff.mpr fun h => absurd h isProof] at rest
+    · simp only [isProof, ↓reduceIte] at rest
       exact rest
-  rw [bind_unit_ok_iff, ensure_ok_iff] at afterProof
-  obtain ⟨hAssert, rest1⟩ := afterProof
-  rw [bind_unit_ok_iff, ensure_ok_iff] at rest1
-  obtain ⟨hApprove, rest1⟩ := rest1
-  dsimp only at rest1
-  -- Unpack the atomic-batch branch when the atomic-batch flag is set.
-  have batchAndTail :
-      (frame.flags.atomicBatch = true →
-        ∃ hnext : index + 1 < tx.frames.length,
-          frame.mode ≠ FrameMode.verify ∧ frame.mode ≠ FrameMode.assert ∧
-          tx.frames[index + 1].mode ≠ FrameMode.verify ∧
-          tx.frames[index + 1].mode ≠ FrameMode.assert) ∧
-      (do
-        ensure (inAtomicBatch tx.frames index = true → frame.flags.hasApprovalScope = false)
-          (FrameError.invalidFrame index FrameRule.batchApprovalScope)
-        let seenAssert2 := seenAssert || frame.mode == FrameMode.assert
-        if frame.mode = FrameMode.verify ∧ frame.target = some EXPIRY_VERIFIER then
-          ensure (¬seenExpiry = true)
-            (FrameError.invalidFrame index FrameRule.secondExpiryVerifier)
-          ensure (frame.flags = FrameFlags.none)
-            (FrameError.invalidFrame index FrameRule.expiryFlags)
-          ensure (frame.value = 0) (FrameError.invalidFrame index FrameRule.expiryValue)
-          ensure (frame.limits.state = 0)
-            (FrameError.invalidFrame index FrameRule.expiryStateGas)
-          ensure (frame.data.size = EXPIRY_DATA_LENGTH)
-            (FrameError.invalidFrame index (FrameRule.expiryDataLength frame.data.size))
-          pure (seenAssert2, true)
-        else
-          pure (seenAssert2, seenExpiry)) = .ok (seenAssert1, seenExpiry1) := by
+  dsimp only [jpAfter] at afterProof
+  obtain ⟨_, hAssert, afterProof⟩ := bind_ok_iff.mp afterProof
+  obtain ⟨_, hApprove, afterProof⟩ := bind_ok_iff.mp afterProof
+  obtain ⟨hBatch, afterBatch⟩ : (frame.flags.atomicBatch = true →
+      ∃ hnext : index + 1 < tx.frames.length,
+        frame.mode ≠ .verify ∧ frame.mode ≠ .assert ∧
+        tx.frames[index + 1].mode ≠ .verify ∧ tx.frames[index + 1].mode ≠ .assert) ∧
+      jpBatch () = .ok (seenAssert1, seenExpiry1) := by
     by_cases batched : frame.flags.atomicBatch = true
-    · simp only [batched, ↓reduceIte] at rest1
-      rw [bind_unit_ok_iff, ensure_ok_iff] at rest1; obtain ⟨hnv, rest1⟩ := rest1
-      rw [bind_unit_ok_iff, ensure_ok_iff] at rest1; obtain ⟨hna, rest1⟩ := rest1
-      cases hnext : tx.frames[index + 1]? with
-      | none =>
-        simp [hnext, bind, Except.bind, throw, throwThe, MonadExceptOf.throw] at rest1
-      | some next =>
-        simp only [hnext] at rest1
-        rw [bind_unit_ok_iff, ensure_ok_iff] at rest1; obtain ⟨hnnv, rest1⟩ := rest1
-        rw [bind_unit_ok_iff, ensure_ok_iff] at rest1; obtain ⟨hnna, rest1⟩ := rest1
+    · simp only [batched, ↓reduceIte] at afterProof
+      obtain ⟨_, hnv, afterProof⟩ := bind_ok_iff.mp afterProof
+      obtain ⟨_, hna, afterProof⟩ := bind_ok_iff.mp afterProof
+      split at afterProof
+      · obtain ⟨_, hThrow, -⟩ := bind_ok_iff.mp afterProof
+        simp [throw, throwThe, MonadExceptOf.throw] at hThrow
+      · rename_i next hnext
+        obtain ⟨_, hnnv, afterProof⟩ := bind_ok_iff.mp afterProof
+        obtain ⟨_, hnna, afterProof⟩ := bind_ok_iff.mp afterProof
         obtain ⟨hlt, hget⟩ := List.getElem?_eq_some_iff.mp hnext
-        exact ⟨fun _ => ⟨hlt, hnv, hna, hget ▸ hnnv, hget ▸ hnna⟩, rest1⟩
-    · rw [ite_eq_right_iff.mpr fun h => absurd h batched] at rest1
-      exact ⟨fun h => absurd h batched, rest1⟩
-  obtain ⟨hBatch, rest2⟩ := batchAndTail
-  rw [bind_unit_ok_iff, ensure_ok_iff] at rest2
-  obtain ⟨hScope, rest2⟩ := rest2
-  dsimp only at rest2
-  by_cases hexp : frame.mode = FrameMode.verify ∧ frame.target = some EXPIRY_VERIFIER
-  · rw [ite_eq_left_iff.mpr fun h => absurd hexp h] at rest2
-    rw [bind_unit_ok_iff, ensure_ok_iff] at rest2; obtain ⟨hse, rest2⟩ := rest2
-    rw [bind_unit_ok_iff, ensure_ok_iff] at rest2; obtain ⟨hfl, rest2⟩ := rest2
-    rw [bind_unit_ok_iff, ensure_ok_iff] at rest2; obtain ⟨hval, rest2⟩ := rest2
-    rw [bind_unit_ok_iff, ensure_ok_iff] at rest2; obtain ⟨hst, rest2⟩ := rest2
-    rw [bind_unit_ok_iff, ensure_ok_iff] at rest2; obtain ⟨hsz, rest2⟩ := rest2
-    simp only [pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at rest2
-    obtain ⟨hsa, hse1⟩ := rest2
-    have hseFalse : seenExpiry = false := by cases seenExpiry <;> simp_all
-    exact ⟨hAssert, hsa.symm, hApprove, hBatch, hScope,
-      fun _ => ⟨hseFalse, hfl, hval, hst, hsz, hse1.symm⟩,
+        exact ⟨fun _ => ⟨hlt, ensure_ok_iff.mp hnv, ensure_ok_iff.mp hna,
+          hget ▸ ensure_ok_iff.mp hnnv, hget ▸ ensure_ok_iff.mp hnna⟩, afterProof⟩
+    · simp only [batched] at afterProof
+      exact ⟨fun h => absurd h batched, afterProof⟩
+  dsimp only [jpBatch] at afterBatch
+  obtain ⟨_, hScope, afterScope⟩ := bind_ok_iff.mp afterBatch
+  dsimp only [seenAssert'] at afterScope
+  by_cases hexp : frame.mode = .verify ∧ frame.target = some EXPIRY_VERIFIER
+  · rw [ite_eq_left_iff.mpr fun h => absurd hexp h] at afterScope
+    obtain ⟨_, hse, afterScope⟩ := bind_ok_iff.mp afterScope
+    obtain ⟨_, hfl, afterScope⟩ := bind_ok_iff.mp afterScope
+    obtain ⟨_, hval, afterScope⟩ := bind_ok_iff.mp afterScope
+    obtain ⟨_, hst, afterScope⟩ := bind_ok_iff.mp afterScope
+    obtain ⟨_, hsz, afterScope⟩ := bind_ok_iff.mp afterScope
+    simp only [pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at afterScope
+    obtain ⟨hsa, hse1⟩ := afterScope
+    have hseFalse : seenExpiry = false := by
+      cases seenExpiry
+      · rfl
+      · exact absurd rfl (ensure_ok_iff.mp hse)
+    exact ⟨ensure_ok_iff.mp hAssert, hsa.symm, ensure_ok_iff.mp hApprove, hBatch,
+      ensure_ok_iff.mp hScope,
+      fun _ => ⟨hseFalse, ensure_ok_iff.mp hfl, ensure_ok_iff.mp hval, ensure_ok_iff.mp hst,
+        ensure_ok_iff.mp hsz, hse1.symm⟩,
       fun hne => absurd hexp hne⟩
-  · rw [ite_eq_right_iff.mpr fun h => absurd h hexp] at rest2
-    simp only [pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at rest2
-    obtain ⟨hsa, hse1⟩ := rest2
-    exact ⟨hAssert, hsa.symm, hApprove, hBatch, hScope,
-      fun h => absurd h hexp, fun _ => hse1.symm⟩
+  · rw [ite_eq_right_iff.mpr fun h => absurd h hexp] at afterScope
+    simp only [pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at afterScope
+    obtain ⟨hsa, hse1⟩ := afterScope
+    exact ⟨ensure_ok_iff.mp hAssert, hsa.symm, ensure_ok_iff.mp hApprove, hBatch,
+      ensure_ok_iff.mp hScope, fun h => absurd h hexp, fun _ => hse1.symm⟩
 
 /-- Propagate the assertion, expiry and batch rules across a list of checked frames. -/
 private theorem validateFrames_rules (tx : FrameTransaction) :
