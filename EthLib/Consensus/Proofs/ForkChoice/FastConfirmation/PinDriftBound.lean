@@ -195,13 +195,13 @@ theorem le_pinReserve (h : Setting config checks g split fin pulled anc counted 
   have sV := two_le_three (Internal.cV_le (config := config) h high endEpoch events fromFin
     replayedF
     tailC highC endEpochC replayedC)
-  have sN := Internal.stayingRiseCost_le (config := config) h electra tail high endEpoch replayed
+  have sN := Internal.stayingRiseCost_le (config := config) h tail high endEpoch replayed
       fromFin
     replayedF tailC highC endEpochC replayedC
-  have sP := Internal.previousOnlyCost_le (config := config) h electra tail high endEpoch replayed
+  have sP := Internal.previousOnlyCost_le (config := config) h tail high endEpoch replayed
       fromFin
     toB pre sameEpoch earlier replayedF tailC highC endEpochC replayedC replayedP
-  have sJ := Internal.joinedCost_le (config := config) h electra tail high endEpoch replayed fromFin
+  have sJ := Internal.joinedCost_le (config := config) h tail high endEpoch replayed fromFin
     replayedF tailC highC endEpochC replayedC
   -- The terms that `keyExtra` adds are paid by the flow split, the units and the induced leak.
   have reg := Internal.registry_bounds (config := config) h electra tail high endEpoch replayed

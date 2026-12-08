@@ -2350,6 +2350,12 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, the fast confirmation rule's pin drift bounds its previous-only, staying and joined keys at every fork of its setting, no longer only from Electra (part of [#2056](https://github.com/ethereum/EthLib/issues/2056)).
+  `PinDrift.Internal.previousOnlyCost_le` (`Consensus/Proofs/ForkChoice/FastConfirmation/PinDriftBound/PreviousEpochRise.lean`) reads a previous-only key with no departure charge on C's run at the new `PinDrift.Internal.exitingBalance`, what the reserve's scheduled-exit charge reads for it: its balance at R from Electra, and the larger of that balance and its cap before.
+  Before Electra a block deposit can top such a key up on C's run, and the cap bounds its effective balance there; `PinDrift.Internal.budget_exiting` (`PinDriftBound/ExitCharges.lean`) reads the same term.
+  The created-key ceiling `PinDrift.Internal.created_ceiling` and `created_band` (`PinDriftBound/Whistleblower.lean`) count the block deposits before Electra, so `stayingRiseCost_le` (`PinDriftBound/ActiveRise.lean`), `joinedCost_le` and the lemmas between them drop `.pectra ≤ fork`.
+  The reserve does not change; `le_pinReserve` still takes Electra as a premise.
+
 - In Lean, two budgets of the fast confirmation rule's pin drift hold at every fork of its setting, no longer only from Electra (part of [#2056](https://github.com/ethereum/EthLib/issues/2056)).
   `PinDrift.Internal.cV_le` (`Consensus/Proofs/ForkChoice/FastConfirmation/PinDriftBound/BalanceBounds.lean`), the fall of the keys of `V` and the stake of those that left C's active set, reads a leaving key charged on C's run at its charge's price; before Electra that price is `MAX_EFFECTIVE_BALANCE`, which bounds the key's effective balance at R.
   `PinDrift.Internal.budget_branchR` (`PinDriftBound/HeaderSupplies.lean`), R's credits to the voters, reads the reserve's deposit recipients per epoch at every fork in place of `MAX_PENDING_DEPOSITS_PER_EPOCH`.

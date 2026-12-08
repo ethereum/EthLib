@@ -315,7 +315,6 @@ open DirectSafety.Apriori DirectSafety.Apriori.Internal in
 
 The key's base stake is credits, so one floor of the flows pays its gain. -/
 theorem created_ceiling (h : Setting config checks g split fin pulled anc counted V)
-    (electra : .pectra ≤ fork)
     (tailC : Run config checks ⟨fork, split⟩ ⟨fork, counted⟩) (highC : ℕ)
     (endEpochC : (getCurrentEpoch counted).toNat ≤ highC + 1)
     {eventsC : List (BalanceEvent preset)} (replayedC : tailC.balanceEvents highC = .ok eventsC)
@@ -367,7 +366,6 @@ theorem created_ceiling (h : Setting config checks g split fin pulled anc counte
         Internal.topUpC tailC highC v.toNat ≤ Z :=
     (Internal.credits_le_sources shared h.genesis tailC h.early v.toNat highC replayedC).1
   have alignedMax := (Internal.cap_values_aligned h.aligned).2
-  have electraZ : .pectra ≤ z.fork := Nat.le_trans electra (fork_le_of_chainSteps pre.chainSteps)
   obtain ⟨P', hP', rate⟩ := Internal.key_rate_pre h tailC h.near
   obtain rfl : P = P' := hP.trans hP'.symm
   have inRun : ∀ p ∈ post.balancePath, p ∈ tailC.balancePath := fun p member => by
@@ -406,7 +404,9 @@ theorem created_ceiling (h : Setting config checks g split fin pulled anc counte
   have alignedE0 : e0 % preset.EFFECTIVE_BALANCE_INCREMENT.toNat = 0 := by
     rw [he0]
     exact ((shared.append pre).invariant h.genesis.invariant).effective_aligned h.aligned v.toNat
-  have core := Internal.c_ceiling_abstract post h.early (.inl electraZ) v.toNat inside highC P
+  -- C's run stays at one fork from Altair, so the ceiling holds at every fork of the setting.
+  have core := Internal.c_ceiling_abstract post h.early (.inr ⟨Nat.le_trans h.altair backZ, backZ⟩)
+    v.toNat inside highC P
     preset.MAX_EFFECTIVE_BALANCE_ELECTRA.toNat alignedMax
     (Internal.effectiveAt_le_capMax (shared.append pre) h.genesis h.caps v.toNat)
     capCeil
@@ -419,8 +419,7 @@ theorem created_ceiling (h : Setting config checks g split fin pulled anc counte
   have beforeZ : S ≤ Internal.grossScan v.toNat highC pre +
       (Internal.creditScan (fun _ => false) (fun s => decide (s = .deposits)) v.toNat highC pre) +
       (Internal.creditScan (fun _ => false) (fun s => decide (s = .consolidations)) v.toNat highC
-        pre) := by
-    have noTopUp := Internal.topUpScan_of_electra pre electra zEarly highC v.toNat
+        pre) + Internal.topUpScan pre highC v.toNat := by
     rw [hS]
     omega
   have splitScans := scan_deposits_consolidations_le v.toNat highC pre
@@ -431,17 +430,15 @@ theorem created_ceiling (h : Setting config checks g split fin pulled anc counte
   obtain ⟨e2, ok2⟩ := post.balanceEvents_ok h.early highC
   have netLe := (Internal.credits_le_sources (shared.append pre) h.genesis post h.early v.toNat
     highC ok2).2.1
-  have topUps : Internal.topUpScan post highC v.toNat ≤
-      Internal.topUpScan (pre.append post) highC v.toNat := by
+  -- Before Electra the block deposits before and after `z` both count.
+  have topUps : Internal.topUpScan (pre.append post) highC v.toNat =
+      Internal.topUpScan pre highC v.toNat + Internal.topUpScan post highC v.toNat := by
     unfold Internal.topUpScan
     rw [Internal.creditScan_append]
-    omega
   rcases Internal.topUpC_eq_or_pre (pre.append post) h.early highC v.toNat with
     fits | ⟨before, capped⟩
   swap
   · -- the cut is active only before Electra, where the cap bounds the effective balance
-    --
-    -- The Electra premise rules this case out until the other steps drop it.
     refine ⟨z, pre, post, rfl, ?_, ahead, fun p member => ?_⟩
     · have := Internal.maxEffectiveBalance_pos h
       omega
@@ -481,7 +478,8 @@ theorem created_ceiling (h : Setting config checks g split fin pulled anc counte
     exact List.mem_append_left _ mem
   have pEarly : p.fork < .glamsterdam :=
     Nat.lt_of_le_of_lt (fork_le_of_chainSteps r2.chainSteps) h.early
-  have ceiling := Internal.Run.effective_ceiling_of_balance_ceiling r1 pEarly (.inl electraZ)
+  have ceiling := Internal.Run.effective_ceiling_of_balance_ceiling r1 pEarly
+    (.inr ⟨Nat.le_trans h.altair backZ, Nat.le_trans (fork_le_of_chainSteps r2.chainSteps) backZ⟩)
     v.toNat inside
     (S + Cr + (D * (11 * (Cr + W + D * q + D) / (10 * preset.EFFECTIVE_BALANCE_INCREMENT.toNat) *
       P * (PARTICIPATION_FLAG_WEIGHTS.map (·.toNat)).sum / WEIGHT_DENOMINATOR.toNat) +
@@ -563,7 +561,6 @@ At a high gain rate the bound uses the largest cap.
 
 At a low rate it uses the branch's credits, their gains over the window and a rounding band. -/
 private theorem created_active (h : Setting config checks g split fin pulled anc counted V)
-    (electra : .pectra ≤ fork)
     (tailC : Run config checks ⟨fork, split⟩ ⟨fork, counted⟩) (highC : ℕ)
     (endEpochC : (getCurrentEpoch counted).toNat ≤ highC + 1)
     {eventsC : List (BalanceEvent preset)} (replayedC : tailC.balanceEvents highC = .ok eventsC)
@@ -595,7 +592,7 @@ private theorem created_active (h : Setting config checks g split fin pulled anc
   have activated := Internal.activated_of_activeVoters h.countedIndexable member_active
   have absent : split.validators.data.size ≤ v.toNat := Nat.le_of_not_lt created
   have key := Internal.key_of_lowGain h lowGain
-  obtain ⟨z, pre, post, cut, -, ahead, bound⟩ := Internal.created_ceiling h electra tailC highC
+  obtain ⟨z, pre, post, cut, -, ahead, bound⟩ := Internal.created_ceiling h tailC highC
       endEpochC
     replayedC activated absent (pinTerms config pulled anc fin).perIncrement rfl key
   -- the state `a` is a state of the run, so it is before `z` or after it
@@ -635,7 +632,6 @@ open DirectSafety.Apriori DirectSafety.Apriori.Internal in
 
 The base is the slashing reward of each key slashed on that branch, read at its balance then. -/
 private theorem whistle_core (h : Setting config checks g split fin pulled anc counted V)
-    (electra : .pectra ≤ fork)
     (fromFin : Run config checks ⟨fork, fin⟩ ⟨fork, split⟩)
     (tail : Run config checks ⟨fork, split⟩ ⟨fork, pulled⟩)
     {eventsF events : List (BalanceEvent preset)} (high : ℕ)
@@ -763,7 +759,7 @@ private theorem whistle_core (h : Setting config checks g split fin pulled anc c
     by_cases act : isActiveAt counted (getCurrentEpoch counted) i = true
     · simp only [act]
       exact Nat.div_le_div_right
-          (le_min (created_active h electra tailC highC endEpochC replayedC step
+          (le_min (created_active h tailC highC endEpochC replayedC step
         member i (Nat.not_lt.mpr created) act flag) capped)
     · simp only [act]
       exact Nat.div_le_div_right (le_min (Internal.created_charge h fromFin tailC
@@ -1137,7 +1133,6 @@ open DirectSafety.Apriori DirectSafety.Apriori.Internal in
 
 The deposit that creates it on C's run supplies the credit band. -/
 theorem created_band (h : Setting config checks g split fin pulled anc counted V)
-    (electra : .pectra ≤ fork)
     (fromFin : Run config checks ⟨fork, fin⟩ ⟨fork, split⟩) (high : ℕ)
     (endEpoch : (getCurrentEpoch pulled).toNat ≤ high + 1)
     {eventsF : List (BalanceEvent preset)} (replayedF : fromFin.balanceEvents high = .ok eventsF)
@@ -1154,10 +1149,10 @@ theorem created_band (h : Setting config checks g split fin pulled anc counted V
   have deposit :=
     Internal.created_deposit h fromFin replayedF' tailC highC endEpochC replayedC activated
         absent
-  rw [Internal.topUpScan_of_electra tailC electra h.early, Nat.add_zero] at deposit
+  -- Before Electra the deposit can be a block deposit, which the band reads too.
   have positive : 0 < Internal.grossScan v.toNat highC tailC +
-      (Internal.creditScan (fun _ => false) (fun s => decide (s = .deposits)) v.toNat highC tailC)
-        := by
+      (Internal.creditScan (fun _ => false) (fun s => decide (s = .deposits)) v.toNat highC tailC) +
+        Internal.topUpScan tailC highC v.toNat := by
     omega
   have band : Internal.bandC tailC highC v.toNat = preset.upwardBand := by
     unfold Internal.bandC
@@ -2384,7 +2379,7 @@ private theorem createdSlashed_key_round
         w.activationEpoch ≠ FAR_FUTURE_EPOCH ∧ w.activationEpoch ≤ getCurrentEpoch counted :=
       ⟨wv, foundV, Consensus.Internal.assigned_of_active activeV,
         activationLe_of_active activeV⟩
-    have band := Internal.created_band h electra fromFin (getCurrentEpoch pulled).toNat (by omega)
+    have band := Internal.created_band h fromFin (getCurrentEpoch pulled).toNat (by omega)
         replayedF
         tailC
       highC endEpochC replayedC activated (by omega)
@@ -3583,7 +3578,7 @@ theorem budget_whistle_of (h : Setting config checks g split fin pulled anc coun
   classical
   have quotient := h.facts.whistleblower fork
   -- the whistleblower credits of the classes and created slashed keys fit the reward base
-  have core := whistle_core h electra fromFin tail high tailC highC endEpochC replayedC pre registry
+  have core := whistle_core h fromFin tail high tailC highC endEpochC replayedC pre registry
     registryCharge ((stayingKeys pulled counted V ∪ previousOnlyKeys counted V ∪ joinedKeys pulled
       counted) ∪ newlySlashed pulled counted
       split ∪ createdSlashed counted split)
@@ -4523,7 +4518,6 @@ open DirectSafety.Apriori DirectSafety.Apriori.Internal in
 
 The bound uses base stake `Sx`, total credits `Y` and total rounding bands `Ck`. -/
 theorem flow_whist_of (h : Setting config checks g split fin pulled anc counted V)
-    (electra : .pectra ≤ fork)
     (fromFin : Run config checks ⟨fork, fin⟩ ⟨fork, split⟩)
     (tail : Run config checks ⟨fork, split⟩ ⟨fork, pulled⟩)
     {eventsF events : List (BalanceEvent preset)} (high : ℕ)
@@ -4600,7 +4594,7 @@ theorem flow_whist_of (h : Setting config checks g split fin pulled anc counted 
   obtain ⟨toPulled⟩ := h.toPulled
   have grows : split.validators.data.size ≤ pulled.validators.data.size :=
     registryGrows_of_chainSteps toPulled.chainSteps
-  have core := whistle_core h electra fromFin tail high tailC highC endEpochC replayedC pre registry
+  have core := whistle_core h fromFin tail high tailC highC endEpochC replayedC pre registry
     registryCharge
   obtain ⟨T1, hT1⟩ : ∃ T, T = (Internal.slashedOnC split counted).filter
       (fun i => i < split.validators.data.size) := ⟨_, rfl⟩
