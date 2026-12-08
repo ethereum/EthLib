@@ -86,14 +86,14 @@ theorem Execution.confirmedWalk_end_on_honest_heads [DecidablePred (· ∈ J)]
     (scoreFits : config.ProposerScoreFits preset (2 * 10 ^ 17))
     (enough : HeldRunStakeFloor (e := e) pre horizon limit)
     (terminal : HeldTerminalStakeFloor (e := e) horizon limit)
-    -- An assumption on the run before Electra: the justification of each call's epoch is pinned.
+    -- An assumption on the run before Altair: the justification of each call's epoch is pinned.
     --
-    -- From Electra the pin may instead follow from the guard, the preset facts and other premises.
-    (pinned : fork < .pectra → JustifiedPinned (e := e) anchor.justifiedCheckpoint.epoch 0 0 limit)
-    -- An assumption on the run from Electra: the pin, or the guard and the preset facts.
+    -- From Altair the pin may instead follow from the guard, the preset facts and other premises.
+    (pinned : fork < .altair → JustifiedPinned (e := e) anchor.justifiedCheckpoint.epoch 0 0 limit)
+    -- An assumption on the run from Altair: the pin, or the guard and the preset facts.
     --
     -- The preset facts hold on mainnet and minimal.
-    (pinOrGuard : .pectra ≤ fork →
+    (pinOrGuard : .altair ≤ fork →
       JustifiedPinned (e := e) anchor.justifiedCheckpoint.epoch 0 0 limit ∨
         (PinGuarded (e := e) limit ∧ PinPresetFacts preset))
     -- An assumption on the run: Byzantine stake is under two thirds in each vote-counting state.
@@ -156,8 +156,8 @@ theorem Execution.confirmedWalk_end_on_honest_heads [DecidablePred (· ∈ J)]
       (fun gloas => absurd gloas early) admitted half long maxAligned votes fits prompt windows
       fit anchored anchorSlot anchorBoundary initial rfl increment bounded roots unslashed ceiling
       scoreFits parameters genesis enough terminal absent
-      (fun window => pinned (Nat.lt_of_not_le fun electra => window ⟨electra, before⟩))
-      (fun electra _ => pinOrGuard electra)
+      (fun window => pinned (Nat.lt_of_not_le fun altair => window ⟨altair, before⟩))
+      (fun altair _ => pinOrGuard altair)
       anchorHeader anchorZero delay byzantine drift band
       withdrawDelay caps activation forkWindow included stale reference
       caller confirmationEpoch anchorEpochBefore upToDate atSlots obligations calls bound with

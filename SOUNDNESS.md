@@ -964,6 +964,9 @@ The X25519 proofs cover the clamp of RFC 7748 §5 and the decoding of a coordina
 `decodeScalar_mod_eight`, `le_decodeScalar` and `decodeScalar_lt` follow: a clamped scalar is a multiple of eight, at least `2 ^ 254` and below `2 ^ 255`.
 `val_decodeUCoordinate` proves that decoding clears bit 255 and reduces modulo the field prime, so a noncanonical coordinate is accepted.
 `decodeUCoordinate_encodeUCoordinate` proves that decoding the bytes of a reduced coordinate returns it.
+`x25519_encodeUCoordinate_decodeUCoordinate` proves that X25519 reads its coordinate only through the decoding.
+So a noncanonical encoding gives the output of the canonical encoding of its decoded value.
+`encodeUCoordinate_zero` proves that the encoding of `0` is 32 zero bytes, the all-zero output that RFC 7748 §6.1 lets a party reject.
 `ladder_mod_two_pow` proves that the bits of the scalar above bit 254 do not change the ladder.
 So no run of the ladder can observe the cleared bit 255; only the clamp theorems record it.
 `swap_ladder_decodeScalar` proves that a clamped scalar leaves no swap pending at the end of the ladder.
@@ -980,7 +983,11 @@ After the pending swap, the ladder ends with projective u-coordinates of `[k] P`
 `addOrderOf_basePoint` proves that the base point `(9, v)` has order `ℓ`, from one run of the ladder that the kernel evaluates.
 `uCoord_decodeScalar_smul_ne_zero` proves that `[k] B` has a u-coordinate other than `0` for every clamped scalar `k`, since `k` is a multiple of 8 with `2 ^ 254 ≤ k < 2 ^ 255 < 8 ℓ`.
 `x25519_agree` proves the agreement of RFC 7748 §6.1: X25519 of the key `a` on the public key of `b` equals X25519 of `b` on the public key of `a`, for every pair of keys.
-No theorem covers an input u-coordinate of `0`, a noncanonical encoding, or a u-coordinate on the quadratic twist of the curve, though X25519 accepts all three.
+`x25519_eq_encodeUCoordinate_zero_of_decodeUCoordinate_eq_zero` covers the input u-coordinate `0`, which `ladder_represents` excludes.
+X25519 of every encoding of `0` is 32 zero bytes, for every key, and `x25519_encodeUCoordinate_zero` states it for the canonical encoding.
+With `u = 0`, each step sets the second coordinate of both pairs to `0`, so the final division gives `0` for every key.
+No theorem states the all-zero output for the other inputs of small order, though RFC 7748 §6.1 says that they produce it.
+No theorem covers a u-coordinate on the quadratic twist of the curve, though X25519 accepts it.
 No theorem assumes or bounds the hardness of the Diffie-Hellman problem on the curve.
 
 The ChaCha20-Poly1305 proofs cover output length, counter exhaustion, rejection of a wrong tag and the round trip (`Proofs/ChaCha20Poly1305.lean`).
@@ -1459,7 +1466,8 @@ It also flips each checksum bit of each vector and checks that the sentence is r
 
 ### scrypt
 
-The scrypt proofs state the length each step returns, the inputs each step accepts, and the table of ROMix and the integer that picks its index (`Proofs/Hash/Scrypt.lean`).
+The scrypt proofs state the length each step returns and the inputs each step accepts (`Proofs/Hash/Scrypt.lean`).
+They also state the table of ROMix, the integer that picks its index, ROMix as BlockMix and Integerify composed, and the blocks that mixing returns.
 `validCost_iff` states the cost test as the bound of RFC 7914 §2: a power of two above 1 and below `2^(16 r)`.
 `salsa208_ok_iff`, `blockMix_ok_iff`, `romix_ok_iff` and `scrypt_ok_iff` state which inputs each step accepts.
 `scrypt_ok_iff` also carries the bounds that PBKDF2 needs on the password and the salt.
@@ -1470,9 +1478,18 @@ It holds for every `j` below `N`, and `romixFill_fst_get` holds for a fill that 
 `romixFill_fst_get_lt` states that the fill leaves the entries below its starting index unchanged.
 `romixFill_snd` states that the value the fill returns is BlockMix applied `count` times to its start value, so `N` times in ROMix.
 ROMix reads its table at indices that depend on its input, so a test vector checks only the entries that it reaches.
+`romixRead_eq_repeat` states the read loop of RFC 7914 §5, step 3: it repeats `j = Integerify(X) mod N` and then `X = BlockMix(X xor V[j])`, `count` times, so `N` times in ROMix.
+`romixCore_eq` states that ROMix fills its table and then reads it, starting from BlockMix applied `N` times to the input, the value that the fill returns.
+`romixCore_eq_repeat` combines them with `romixFill_replicate_fst_get`: for every input, ROMix composes BlockMix and Integerify as RFC 7914 §5 does, with `V[j]` BlockMix applied `j` times to the input.
+`romix_eq` states that `romix` returns the bytes of `romixCore` when its parameters and its input are valid.
 `mixBlocks_append` states that mixing a block appends to the output it is given.
 `mixBlocks_eq_append` states that when mixing from an empty output succeeds, mixing from any output puts that output before the same blocks.
-No theorem states the read loop of RFC 7914 §5, step 3, or that block `k` of the mixed output is ROMix of block `k` of the input.
+`mixBlocks_prefix` states that the result of mixing starts with the output it is given.
+`mixBlocks_extract` states that when mixing succeeds, block `k` of the mixed output is ROMix of block `k` of the input.
+`mixBlocks_ok_extract` states RFC 7914 §6, step 2, for the arguments that scrypt passes to mixing.
+With valid parameters and enough input, mixing succeeds with `count` blocks, and block `k` of its output is ROMix of block `k` of its input.
+No theorem states that scrypt returns PBKDF2 of the mixed blocks, steps 1 and 3 of RFC 7914 §6.
+These theorems state ROMix in terms of BlockMix as the code computes BlockMix; no theorem states the values of Salsa20/8 or BlockMix.
 No theorem relates Salsa20/8, BlockMix or the derivation to an independent model of RFC 7914.
 The Python tests (`bindings/python/tests/hmac_kdf/test_password_kdf.py`) check the Salsa20/8, BlockMix, ROMix, PBKDF2-HMAC-SHA256 and scrypt vectors of RFC 7914 §§8 to 12.
 
@@ -4919,7 +4936,7 @@ If both events are by the limit, an up-to-date honest receiver's justified check
 That evidence is two honest stores with different justified or unrealized checkpoints of one epoch.
 With enough churn since the anchor, its stake inequality holds with no accountable key.
 
-`Execution.justified_eq_currentTarget_of_noConflictingCheckpoint_of_setting` in `Consensus/Proofs/ForkChoice/FastConfirmation/PinJustified.lean` derives the pin from Electra until Gloas, under the setting's hypotheses.
+`Execution.justified_eq_currentTarget_of_noConflictingCheckpoint_of_setting` in `Consensus/Proofs/ForkChoice/FastConfirmation/PinJustified.lean` derives the pin from Altair until Gloas, under the setting's hypotheses.
 It derives the held-state bound from the fork window.
 It still assumes origin coverage.
 The setting uses BLS checks, and the anchor state's header matches the anchor block except for its zero state root.
@@ -4949,8 +4966,8 @@ Each evidence alternative is relative to the anchor, so with enough churn since 
 The theorem covers executions whose honest stores verify signatures with BLS (`checks = .bls`).
 The specification's pulled-up head state processes slots with BLS checks, and a run under other checks can differ from it.
 From Altair it derives `QuorumDriftWithin`; before Altair it takes it as an assumption that no theorem discharges.
-It assumes `JustifiedPinned` only outside Electra up to Gloas.
-From Electra up to Gloas it assumes the pin, or `PinGuarded` and `PinPresetFacts`.
+It assumes `JustifiedPinned` only outside Altair up to Gloas.
+From Altair up to Gloas it assumes the pin, or `PinGuarded` and `PinPresetFacts`.
 From the guard and the preset facts, `justifiedPinned_of_setting` derives the pin with the endpoint's other premises, once the evidence alternatives are excluded.
 From Gloas it takes three premises, each saying nothing before Gloas.
 `room` says that the anchor's registry leaves room up to the horizon.
@@ -5096,7 +5113,7 @@ The ceiling of a key of the split's registry whose exit C's run charges leaves t
 The pin drift reads a departure charge at its price, what the queue window pays for it (`chargePrice`): its amount from Electra, and before Electra the cap, since the count churn pays one cap for each exit.
 Before Electra the cap also bounds the charged key's effective balance, so a charged key needs no ceiling there, and the pin reserve is the same at every fork.
 A key that exited before the finalized state, and that C slashes and R does not slash recently, is exited and slashable at R.
-From Electra its ceiling reads its finalized balance and its credits since; before Electra a deposit can top it up, so its ceiling is its cap, and the reward reserve's term for such keys already charges that cap, although `whistle_exited`, which covers these keys with that term, still takes Electra as a premise.
+From Electra its ceiling reads its finalized balance and its credits since; before Electra a deposit can top it up, so its ceiling is its cap, and the reward reserve's term for such keys already charges that cap, and `whistle_exited` covers these keys with that term at every fork of the setting.
 The whistleblower base of the reserve's credit gains (`otherCredits`) reads each such key at its cap before Electra too (`PinTerms.exitedCap`), so the reserve can charge the gains of that reward once a proof joins the case before Electra; from Electra `PinTerms.exitedCap` is zero, so the reserve is unchanged.
 The pin drift's bound on the consolidation credits of a run from the finalized state by the due entries of that state's queue holds at every fork: before Electra a run has no consolidation event, so those credits are zero.
 The pin drift's sums of those credits against the reserve's consolidation charge, and its bound on a key's queued partial withdrawals, also hold at every fork of the setting: before Electra there is no queue, so the due entries, the charge and the payments are all zero.
@@ -5106,10 +5123,12 @@ A key of `V` that left C's active set with a charge on C's run is bounded at eve
 A previous-only key with no departure charge on C's run is bounded at every fork of the setting: before Electra a block deposit can top it up, so it is read at its cap, which the reserve's scheduled-exit charge already holds for every key whose exit R reads.
 A key created on C's branch is bounded by its credits and their gains at every fork of the setting, block deposits included before Electra, so the staying and joined keys' bounds hold at every fork too.
 C's proposer credits fit the pin's per-epoch rate at every fork of the setting, since the epoch credit bound they read holds from Altair.
+At a high gain rate the new keys of the cap budget, the joined keys beyond R's registry and the created keys that C slashes and that are active at C, are read at the largest effective balance of the fork and counted against the deposit recipients of the window, so that budget holds at every fork of the setting.
+The bound on the rounding of the whistleblower reward of a key of the split's registry that C slashes holds at every fork of the setting: before Electra its block deposits are credits too, and they bring its upward band like its other credits.
 R's credits to the voters since the split, counted against the branch budget, hold at every fork of the setting: their rounding bands read the reserve's deposit recipients per epoch, which the budget itself holds.
 `topUpC_sum_le_window_pre` bounds the cut deposits of a run before Electra by `MAX_DEPOSITS` times `MAX_EFFECTIVE_BALANCE` for each slot of its epochs.
 For C's run from the split to the counted state, and for a run from the finalized state to the pulled or counted state, those epochs are at most `depthFin`, so each such bound fits the reserve's deposit budget on its own.
-No theorem yet joins the two before Electra: the setting of the proof holds from Altair, but the lemmas that would join them still take Electra as their own premise.
+The drift bound `le_pinReserve` joins them at every fork of the setting.
 The count of the keys that C's run credits holds from Altair: it reads the reserve's deposit recipients per epoch, `MAX_PENDING_DEPOSITS_PER_EPOCH` from Electra and `MAX_DEPOSITS` for each slot before, and before Electra it counts the keys that a block deposit credits.
 The count of the keys that a deposit credits on C's run, which the whistleblower budget reads for the keys that C slashes, holds from Altair against the same deposit recipients.
 A key created on C's run and activated by C has a deposit credit on that run at every fork of the setting: before its activation it is idle, so only a deposit or a consolidation pays it; a consolidation's target is inside the finalized registry, so the payment is a deposit, and before Electra it can be a block deposit.
@@ -5117,33 +5136,36 @@ From Altair, a chain step assigns an exit only to a validator activated by the s
 A key that is not yet activated at the finalized state and activates on C's run keeps at least its new-key floor, two thirds of `MAX_EFFECTIVE_BALANCE` less the initial slashing penalty of the fork, the downward band and an increment, less its sync debits; this holds from Altair, since before Electra the run stays in one fork, no queued partial withdrawal pays it, and an eligible key keeps `MAX_EFFECTIVE_BALANCE` until it activates.
 The reserve also charges each key whose exit the call reads, or that exits and can be slashed, at least its cap, since a deposit can top it up on another branch.
 Before Electra the window's count churn bounds the departure charges of C's run, so it pays one cap for each, and the keys that C's run charges are at most the queue budget over the minimum counted charge, at every fork of the setting.
-No theorem yet shows that these charges bound the drift before Electra.
-The bound of each charged key by its price holds at every fork of the setting, and so does their sum over the previous-only keys; the sum over the keys that C slashes (`budget_whistle_of`) still takes Electra as a premise for its other steps.
+These charges bound the drift at every fork of the setting (`le_pinReserve`).
+The bound of each charged key by its price holds at every fork of the setting, and so does their sum over the previous-only keys; so does the sum over the keys that C slashes (`budget_whistle_of`).
+The bound on the deposits that can raise a slashed key before its slashing (`depPreAt`) is, from Electra, the deposits applied while it is unslashed; before Electra a block deposit has no upper bound and can follow the slashing, so it is the key's block deposits cut at the cap.
+The credit budget pays them, with the deposits of the staying and joined keys, at every fork of the setting (`budget_credits`): from Electra within the deposit queue, before Electra within one cap for each deposit that the window's blocks can hold.
+The whistleblower budget bounds the whistleblower credits of every set of keys at every fork of the setting: each key that a deposit credits on C's branch, and each created key that C slashes, is read at the largest effective balance of the fork and counted against the deposit recipients of the window, which the reserve's deposit charge holds at that cap; it takes the bounds of R's registry keys as premises, which `registry_bounds` proves at every fork of the setting: before Electra the credits of such a key before its slashing read its cut block deposits.
 The run needs the justified epoch before the next fork.
 The theorem derives it from `HonestStoreEpochsBounded` and the premise that the horizon precedes the next fork, which the walk's endpoints already take, since a justified epoch is at most its store's epoch.
 So `MemberObligations` includes `RunDriftReserve` for the member's source in place of the drift bound.
 `MemberObligations` also includes `LateDutyMajority` and `NewlyActiveVotersInHeadWindow` for the member's parent; they are assumptions on the run.
 A call that keeps its start walks no roots, and assumes nothing.
 The run also assumes `ByzantineCountedStake anchorEpoch 0 limit`, `TargetIncluded` and `StaleHeadVotersInWindow`, which are described above.
-Outside Electra up to Gloas it assumes `JustifiedPinned` at margin 0 as well.
+Outside Altair up to Gloas it assumes `JustifiedPinned` at margin 0 as well.
 The endpoint derives the signed justification inside, as the historical-anchor headlines do.
 It derives it from the Byzantine bound, a positive inclusion delay and the two conditions on the anchor.
 The Byzantine bound and the two conditions on the anchor are assumptions on the run; the anchor store checks neither condition.
-`justifiedPinned_of_setting` proves `JustifiedPinned` at any margin for `pectra ≤ fork < glamsterdam`.
+`justifiedPinned_of_setting` proves `JustifiedPinned` at any margin for `altair ≤ fork < glamsterdam`.
 Its mainnet and minimal instances discharge the preset conditions, not the assumptions on the run.
 Its conclusion allows a collision of two honest stores.
 It assumes the nonzero roots of the held block states and the absent parent of the anchor.
 It assumes the bounded honest store epochs, the stake floors, and that every honest validator is unslashed in each counted state through the limit.
-It also assumes the a priori guard at the finalized state for each head selected by an honest store (`PinGuarded`), only within the withdrawal delay of that state.
+It also assumes the pin's guard `pinGuardAt` at the finalized state for each head selected by an honest store (`PinGuarded`), only within the withdrawal delay of that state.
 When the pulled-up epoch plus two exceeds the finalized state's epoch by more than the withdrawal delay, the reserve alone covers three times the voters' stake, so the call cannot meet the strict stake threshold.
 The cross-store `finality` premise links one honest store's finalized block to another's justified chain.
 The chain must contain the finalized block if the justified epoch is at least the finalized epoch.
-The fork is from Electra and before Gloas, and the next fork is past the horizon.
+The fork is from Altair and before Gloas, and the next fork is past the horizon.
 Every honest store and state of the execution has that one fork, so the theorem covers no run that crosses an upgrade, such as the Fulu upgrade from Electra.
 At Electra on the mainnet configuration, the horizon is therefore before Fulu's epoch 411392.
 It derives the agreement of honest blocks, the held states before the next fork and the justified chain of each store itself.
-`setting_runs_of_call` constructs the runs without a fork floor; only the setting's drift bound needs Electra.
-The endpoints call it from Electra up to Gloas, in `Execution.callInvariant_of_run`.
+`setting_runs_of_call` constructs the runs without a fork floor; the setting itself needs Altair.
+The endpoints call it from Altair up to Gloas, in `Execution.callInvariant_of_run`.
 In that fork range they assume `JustifiedPinned`, or `PinGuarded` within the limit and the preset facts `PinPresetFacts`.
 The preset facts hold on mainnet and minimal.
 They derive the cross-store `finality` premise with `Execution.crossStoreFinality_or_evidence`, once the evidence alternatives are excluded.
@@ -5158,9 +5180,12 @@ Twice the sum of the window's last ceiling and the stake active only at the prev
 Before Electra, the bound that `DirectSafety.ceilingFloor` gives on the previous-epoch stake of a later state adds that term to the ceiling.
 `total_within_guard` under the a priori guard, and `total_band_of_guard` and the previous-epoch band of `ExitCharges.lean` under `pinGuardAt`, hold at every fork before Gloas.
 Before Altair, and for a state before Electra whose epoch has reached the Electra fork epoch, the a priori guard never holds, so these lemmas say nothing there.
-The setting (`PinDrift.Setting`) holds from Altair and takes `pinGuardAt` as its guard.
-Most lemmas under it still take Electra as their own premise, `PinDrift.le_pinReserve` among them, so the drift bound itself still needs Electra.
-`PinGuarded` still takes the a priori guard, and `justifiedPinned_of_setting` still takes Electra; moving them to Altair needs the pre-Electra deposit and exit charges of the reserve, which no theorem proves yet.
+The setting (`PinDrift.Setting`) holds from Altair and takes `pinGuardAt` as its guard, which `PinGuarded` gives.
+The drift bound `PinDrift.le_pinReserve` holds under it at every fork of the setting; the lemmas that it calls with an Electra premise are used only after a case split on the fork.
+So `justifiedPinned_of_setting` holds from Altair.
+From Gloas the pin reserve reads the deposit churn at `MAX_PER_EPOCH_ACTIVATION_CHURN_LIMIT_GLOAS`, the cap of the activation churn of EIP-8061.
+The Gloas exit churn has no cap, so the reserve reads the exit carry at the larger of the finalized state's carry and the window's exit churn, as it reads the consolidation carry.
+No theorem bounds the drift from Gloas yet: the setting takes `fork < .glamsterdam`.
 
 `Execution.confirmedWalk_end_on_honest_heads` in `Consensus/Proofs/ForkChoice/FastConfirmationSafety.lean` gives a bounded form of the confirming walk of [#2056](https://github.com/ethereum/EthLib/issues/2056) at every fork before Gloas, Phase 0 included.
 It is conditional on the premises below, and #2056 stays open.
@@ -5195,8 +5220,8 @@ The obligations of later calls are not read, so a caller may end the run at the 
 
 Four premises of this endpoint lack a proof on some fork it covers.
 No theorem derives `CallObligations`.
-Before Electra the walk assumes `JustifiedPinned`.
-From Electra it assumes the pin, or `PinGuarded` and `PinPresetFacts`, and derives the pin from the second alternative.
+Before Altair the walk assumes `JustifiedPinned`.
+From Altair it assumes the pin, or `PinGuarded` and `PinPresetFacts`, and derives the pin from the second alternative.
 No theorem derives `PinGuarded`; it is an assumption on the run.
 No theorem derives `QuorumDriftWithin` before Altair.
 The rise bound of a Phase 0 epoch needs two facts on the pending attestations that no theorem proves: their includers are proposers of blocks of the previous or current epoch, and their attesters are active in the previous epoch.
