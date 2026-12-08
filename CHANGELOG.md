@@ -2551,7 +2551,7 @@ Not yet released.
   `fundedStake` and `fundingPotential` (`Consensus/Proofs/DirectSafety/IntervalFunding.lean`) and `retainedFundingPotential` (`Consensus/Proofs/DirectSafety/Apriori/Contracts/Producers.lean`) change in this way.
   `fundedStakeWithStranded` and `fundingPotentialWithStranded` (new) keep the former counts.
   `fundedStake_eq_withStranded`, `fundingPotential_eq_withStranded`, `Run.fundedStake_eq_withStranded` and `Run.fundingPotential_eq_withStranded` (new) show that both counts agree when every validator activates no later than it exits, so along any run from genesis before PQ.
-  `funding_lifecycle_support` concludes that the earlier exit is ahead too.
+  `fundingPotential_change`, `retainedFundingPotential_change`, `retainedFundingPotential_eligible_le` and `funding_lifecycle_support` read a waiting validator with its exit ahead too, in their premises and conclusions.
   `funding_pending_balances` (`IntervalFunding.lean`), `funding_epoch` and `funding_before_of` (`Consensus/Proofs/DirectSafety/FundingEpoch.lean`) drop their premises that every validator activates no later than it exits and that the fork is before PQ.
   `funding_slot` (`Consensus/Proofs/DirectSafety/FundingSlot.lean`) drops the first premise only, since its upgrades still need the second.
   `funding_pending_funded_extra` (`IntervalFunding.lean`) replaces both premises by a positive withdrawal delay from PQ.

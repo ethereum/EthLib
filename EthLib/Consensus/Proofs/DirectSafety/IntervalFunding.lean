@@ -3709,7 +3709,7 @@ def depositWindow (x : ForkedBeaconState preset) (high : Nat) : Nat :=
 
 A validator still to activate counts only while its exit is ahead too.
 
-From PQ one can exit before it activates, and it is then never active.
+From PQ a validator can exit before it activates, and it is then never active.
 
 The maximum retains effective stake above actual balance without counting all registry entries. -/
 def fundedStake (x : ForkedBeaconState preset) : Nat :=
@@ -3920,7 +3920,7 @@ def fundingPotential {fork : Fork} (s : BeaconState preset fork)
 
 /-- The funded stake that also counts a validator whose exit has passed before its activation.
 
-Before PQ no validator exits before it activates, and it is the funded stake. -/
+From genesis to a state before PQ, no validator exits before it activates, so both agree. -/
 def fundedStakeWithStranded (x : ForkedBeaconState preset) : Nat :=
   (x.state.validators.data.toList.zipIdx.map fun (v, i) =>
     let pending := if electra : .pectra ≤ x.fork then
@@ -3933,7 +3933,7 @@ def fundedStakeWithStranded (x : ForkedBeaconState preset) : Nat :=
 
 /-- The potential that also counts a validator whose exit has passed before its activation.
 
-Before PQ no validator exits before it activates, and it is the potential. -/
+From genesis to a state before PQ, no validator exits before it activates, so both agree. -/
 def fundingPotentialWithStranded {fork : Fork} (s : BeaconState preset fork)
     (queue : List PendingConsolidation) : Nat :=
   ∑ i ∈ Finset.range s.validators.data.size,
@@ -3975,18 +3975,21 @@ theorem fundingPotential_eq_withStranded {fork : Fork} (s : BeaconState preset f
     · simp [ahead, UInt64.lt_of_lt_of_le ahead (order v held)]
     · simp [ahead]
 
-/-- Along a run from genesis to a state before PQ, the funded stake counts no stranded key. -/
-theorem _root_.EthLib.Consensus.Run.fundedStake_eq_withStranded {g x : ForkedBeaconState preset}
+/-- From genesis to a state before PQ, the funded stake equals the count with stranded keys. -/
+theorem _root_.EthLib.Consensus.Run.fundedStake_eq_withStranded
+    {g x : ForkedBeaconState preset}
     (run : Run config checks g x) (genesis : Genesis (config := config) (checks := checks) g)
     (early : x.fork < .pq) : fundedStake x = fundedStakeWithStranded x :=
   DirectSafety.fundedStake_eq_withStranded x (run.activationExitOrder genesis early)
 
-/-- Along a run from genesis to a state before PQ, the potential counts no stranded key. -/
-theorem _root_.EthLib.Consensus.Run.fundingPotential_eq_withStranded {g x : ForkedBeaconState preset}
+/-- From genesis to a state before PQ, the potential equals the count with stranded keys. -/
+theorem _root_.EthLib.Consensus.Run.fundingPotential_eq_withStranded
+    {g x : ForkedBeaconState preset}
     (run : Run config checks g x) (genesis : Genesis (config := config) (checks := checks) g)
     (early : x.fork < .pq) (queue : List PendingConsolidation) :
     fundingPotential x.state queue = fundingPotentialWithStranded x.state queue :=
-  DirectSafety.fundingPotential_eq_withStranded x.state queue (run.activationExitOrder genesis early)
+  DirectSafety.fundingPotential_eq_withStranded x.state queue
+    (run.activationExitOrder genesis early)
 
 /-- The pending consolidations of a state, and none before Electra. -/
 def fundingSources {fork : Fork} (s : BeaconState preset fork) : List PendingConsolidation :=
@@ -4840,7 +4843,7 @@ The withdrawn credit is still that of the sources of the state's own queue.
 
 The churn is at most the deposit cap, whose flag must be set from Gloas on.
 
-From PQ the least withdrawal delay is at least one epoch. -/
+From PQ the least withdrawal delay must be at least one epoch. -/
 theorem funding_pending_funded_extra {fork : Fork} {s t : BeaconState preset fork}
     (electra : .pectra ≤ fork) (gloas : Bool) (flag : gloas = false → fork < .glamsterdam)
     (delay : .pq ≤ fork → config.WithdrawalDelayPositive)

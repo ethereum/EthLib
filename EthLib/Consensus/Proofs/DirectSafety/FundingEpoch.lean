@@ -255,7 +255,8 @@ theorem funding_before_of {fork : Fork} {s t : BeaconState preset fork}
     have resetSlot : reset.slot = s.slot := frame.slot.trans
       (justifiedOk.records ⟨nofun, nofun, nofun, nofun, nofun, nofun⟩).2.2.2.2
     obtain ⟨deposited', depositedOk', _, pendingFunding⟩ := pendingBound electra resetSlot
-      (justifiedSize.trans frame.registryGrows) resetMatch resetOrder resetPending (fun fits => kept (fun edge => edge.registryIndexable) fits) pendingOk
+      (justifiedSize.trans frame.registryGrows) resetMatch resetOrder resetPending
+      (fun fits => kept (fun edge => edge.registryIndexable) fits) pendingOk
     rw [Except.ok.inj (depositedOk'.symm.trans depositedOk), carry] at pendingFunding
     simp only [electra, ↓reduceDIte, List.map_cons, List.map_nil, List.sum_cons, List.sum_nil,
       fundingCredit, fundingCarry, ↓reduceIte, Nat.add_zero]
