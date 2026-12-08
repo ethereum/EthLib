@@ -109,7 +109,9 @@ private theorem vrfProof_ext {p q : VRFProof} (h0 : p[0] = q[0])
 
 /-- Two VRF reveals valid under one root and one slot are equal, or expose a collision.
 
-The collision is either on two 48-byte leaf inputs or at an internal node found along the climb. -/
+The collision is on two 48-byte leaf inputs, or on two 64-byte node inputs on the path to the root.
+
+The search over the two branches finds the node collision. -/
 theorem isValidVrfProof_eq_or_collision {vrfRoot : Bytes32} {slot : UInt64} {p q : VRFProof}
     (hp : isValidVrfProof vrfRoot slot p = true)
     (hq : isValidVrfProof vrfRoot slot q = true) :
@@ -124,7 +126,9 @@ theorem isValidVrfProof_eq_or_collision {vrfRoot : Bytes32} {slot : UInt64} {p q
       ∃ c, Merkle.findCollision (m := Id) (fun _ left right => hashVrfChildren left right)
           ⟨0, slot.toNat⟩ (computeVrfLeaf p[0] slot) (computeVrfLeaf q[0] slot)
           (p.toList.drop 1) (q.toList.drop 1) = some c ∧
-        c.Valid (fun _ left right => (hashVrfChildren left right : Id Bytes32)) := by
+        (⟨c.x.1.toArray ++ c.x.2.toArray⟩ : ByteArray) ≠ ⟨c.y.1.toArray ++ c.y.2.toArray⟩ ∧
+        Keccak.keccak256 ⟨c.x.1.toArray ++ c.x.2.toArray⟩ =
+          Keccak.keccak256 ⟨c.y.1.toArray ++ c.y.2.toArray⟩ := by
   unfold isValidVrfProof at hp hq
   have hclimb := (beq_iff_eq.mp hp).trans (beq_iff_eq.mp hq).symm
   have hbind := Merkle.climb_binding (fun _ left right => (hashVrfChildren left right : Id Bytes32))
@@ -137,6 +141,10 @@ theorem isValidVrfProof_eq_or_collision {vrfRoot : Bytes32} {slot : UInt64} {p q
       · exact absurd heq h0
       · exact .inr (.inl ⟨h0, hcol⟩)
   · obtain ⟨c, hc⟩ := Option.isSome_iff_exists.mp hsome
-    exact .inr (.inr ⟨c, hc, (Merkle.findCollision_valid _ _ _ _ _ _ c hc).1⟩)
+    obtain ⟨hne, hhash⟩ := (Merkle.findCollision_valid _ _ _ _ _ _ c hc).1
+    -- Distinct child pairs with one parent are distinct 64-byte inputs with one Keccak-256 hash.
+    rcases hashVrfChildren_eq_or_collision hhash with ⟨h1, h2⟩ | hcol
+    · exact absurd (Prod.ext h1 h2) hne
+    · exact .inr (.inr ⟨c, hc, hcol⟩)
 
 end EthLib.Cryptography.Vrf
