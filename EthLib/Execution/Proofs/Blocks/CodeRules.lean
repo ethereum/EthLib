@@ -500,11 +500,14 @@ theorem stateTransition_codeRules {chain : BlockChain} {fork : Fork}
       before.codeHash ≠ account.codeHash)
     {code : ByteArray} (hcode : post.getCode account.codeHash = .ok code) :
     TxCodeRules fork code := by
-  obtain ⟨-, -, -, _, output, _, -, hbody, -, -, rfl⟩ := stateTransition_eq_ok h
+  obtain ⟨run, rfl⟩ := stateTransition_steps h
+  obtain ⟨_, -, hbody, -⟩ := runBody_eq_ok.mp run.bodyOk
+  -- The state after the block is the state that the output of its body gives.
+  dsimp only [StateTransitionRun.result, BodyResult.post] at hpost hcode
   have carried := (carried_start chain.state).applyBody hbody
   rw [State.BlockState.getAccountOptional_applyChanges] at hpost
   rw [State.BlockState.getCode_applyChanges] at hcode
-  have hacc : (TransactionState.ofBlock output.block).getAccount address = account := by
+  have hacc : (TransactionState.ofBlock run.body.output.block).getAccount address = account := by
     simp [TransactionState.getAccount, hpost]
   -- The empty code meets the rules: it has no byte.
   have empty : account.codeHash = EMPTY_CODE_HASH → TxCodeRules fork code := by

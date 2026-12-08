@@ -365,10 +365,14 @@ theorem stateTransition_rebuild {chain : BlockChain} {block : Block fork Transac
         ∀ key, post.getStorage address key =
           output.body.builder.build.storageAfter address key
             (chain.state.getStorage address key) := by
-  obtain ⟨-, -, -, hashes, output, _, hHashes, hOutput, -, hChecks, rfl⟩ :=
-    stateTransition_eq_ok h
+  obtain ⟨run, rfl⟩ := stateTransition_steps h
+  obtain ⟨hashes, hHashes, hOutput, -⟩ := runBody_eq_ok.mp run.bodyOk
   obtain ⟨value, hValue, hHash⟩ := applyBody_accessListHash hOutput hFork
-  rw [accessListHash_of_outputChecks hFork hChecks] at hValue
+  rw [accessListHash_of_outputChecks hFork run.outputChecksOk] at hValue
+  -- The state after the block is the state that the output of its body gives.
+  dsimp only [StateTransitionRun.result, BodyResult.post]
+  -- Name the output of the body, as the rest of the proof reads it.
+  generalize run.body.output = output at hOutput hHash ⊢
   cases hValue
   have hT := applyBody_tracks (Nat.le_trans (by decide) hFork) (hkeep hashes hHashes) hstart
     hlength hOutput (hwipes hashes output hHashes hOutput)

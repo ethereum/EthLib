@@ -317,7 +317,8 @@ theorem Valid.exists_rawBlock_of_fusaka_le {v : ChainView} {checkSeal : Bool}
     (hf : .fusaka ≤ v.canonical[i + 1].fork) :
     ∃ raw, v.canonical[i + 1].rawBlock = .ok raw ∧ raw.size ≤ Blocks.MAX_RLP_BLOCK_SIZE := by
   obtain ⟨hst, -⟩ := hv.follows i hi
-  obtain ⟨-, -, hcheck, -⟩ := Blocks.stateTransition_eq_ok hst
+  obtain ⟨run, -⟩ := Blocks.stateTransition_steps hst
+  have hcheck := run.checksOk
   unfold Blocks.checkBlock at hcheck
   obtain ⟨items, hitems, hcheck⟩ := EthLib.Base.bind_ok_iff.mp hcheck
   obtain ⟨_, hsize, -⟩ := EthLib.Base.bind_ok_iff.mp hcheck

@@ -393,14 +393,13 @@ theorem Valid.accessList_hash {v : ChainView} {checkSeal : Bool} (hv : v.Valid c
     {bal : BlockAccessList} (hb : v.canonical[i + 1].accessList = some bal) :
     BlockAccessList.hash bal = .ok (v.canonical[i + 1].block.header.blockAccessListHash hf) := by
   obtain ⟨hst, result, hbody, -, -, hkept⟩ := hv.follows i hi
-  obtain ⟨-, -, -, hashes, output, roots, hh, hout, -, hchecks, -⟩ := stateTransition_eq_ok hst
-  obtain ⟨hashes', hh', hout', -⟩ := runBody_eq_ok.mp hbody
-  -- The transition and the record ran the same body on the same recent hashes.
-  obtain rfl : hashes = hashes' := Except.ok.inj (hh.symm.trans hh')
-  obtain rfl : output = result.output := Except.ok.inj (hout.symm.trans hout')
+  obtain ⟨run, -⟩ := stateTransition_steps hst
+  -- The transition and the record ran the same body.
+  obtain rfl : run.body = result := Except.ok.inj (run.bodyOk.symm.trans hbody)
+  obtain ⟨_, -, hout, -⟩ := runBody_eq_ok.mp hbody
   -- The builder computes the list hash, and the output check equates it with the header.
-  obtain ⟨value, hvalue, hhash⟩ := applyBody_accessListHash hout' hf
-  have hheader := accessListHash_of_outputChecks hf hchecks
+  obtain ⟨value, hvalue, hhash⟩ := applyBody_accessListHash hout hf
+  have hheader := accessListHash_of_outputChecks hf run.outputChecksOk
   have heq : value = v.canonical[i + 1].block.header.blockAccessListHash hf :=
     Option.some.inj (hvalue.symm.trans hheader)
   rw [← hkept bal hb, heq] at hhash

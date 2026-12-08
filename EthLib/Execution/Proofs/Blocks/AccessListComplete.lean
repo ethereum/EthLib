@@ -275,11 +275,12 @@ theorem stateTransition_accessList {chain : BlockChain} {block : Block fork Tran
         ⟨chain.state, ∅, ∅, ∅, ∅⟩ = .ok output ∧
       BlockAccessList.hash output.body.builder.build =
         .ok (block.header.blockAccessListHash hFork) := by
-  obtain ⟨-, -, -, hashes, output, _, hHashes, hOutput, -, hChecks, -⟩ := stateTransition_eq_ok h
+  obtain ⟨run, -⟩ := stateTransition_steps h
+  obtain ⟨hashes, hHashes, hOutput, -⟩ := runBody_eq_ok.mp run.bodyOk
   obtain ⟨value, hValue, hHash⟩ := applyBody_accessListHash hOutput hFork
-  rw [accessListHash_of_outputChecks hFork hChecks] at hValue
+  rw [accessListHash_of_outputChecks hFork run.outputChecksOk] at hValue
   cases hValue
-  exact ⟨hashes, output, hHashes, hOutput, hHash⟩
+  exact ⟨hashes, run.body.output, hHashes, hOutput, hHash⟩
 
 /-- From Glamsterdam, a block that passes the transition commits to a list that covers its body.
 

@@ -2470,6 +2470,25 @@ Not yet released.
   10 of them start the rewards from the body after the requests, or take its builder as the builder of the output, and the new step sits between the two.
   No existing statement changes.
 
+- In Lean, `StateTransitionRun` (`Execution/Proofs/Blocks/Transition.lean`) names what a block that passes the execution state transition gives, with the fact of each step ([#5794](https://github.com/ethereum/EthLib/issues/5794)).
+  `beforeHegota` states that the fork of the block is before Hegotá, and `activeOk` that the chain activates that fork at the block.
+  `checksOk` states that the checks of the block pass.
+  It holds what the body gives, `body`, with the fact that the body and its roots succeed, `bodyOk`.
+  `outputChecksOk` states that the header passes the checks against that output and those roots.
+  `StateTransitionRun.result` is the state that the body gives.
+  `stateTransition_steps` gives a run, and `stateTransition_eq_result` takes a given run and states that the transition succeeds and returns `run.result`.
+  `stateTransition_eq_ok` and `stateTransition_of_runBody` keep their statements, and are now proved from the run.
+  In that file, `stateTransition_parent` and `of_stateTransition` took `stateTransition_eq_ok` apart by position, and now read the run.
+  31 proofs in 23 files outside `Execution/Proofs/Blocks/Transition.lean` took `stateTransition_eq_ok` apart by position, at 31 call sites.
+  They now cite `stateTransition_steps`, and read the steps of the body through `runBody_eq_ok` where they need them.
+  In an experiment on commit `bda72f9f`, a fork lifts the bound that makes the transition fail from Hegotá, and restates the contracts without it.
+  That alone then breaks 4 proofs outside `Execution/Proofs/Blocks/Transition.lean`, against 35 before.
+  With a Hegotá check of the block after its own checks, as its own function that can fail, it breaks 5, against 20 before.
+  A Hegotá step after the body and before the roots writes the block state, as its own function that can fail.
+  With it, the change breaks 31, against 46 before.
+  25 of the 31 proofs that the step breaks cite `runBody_eq_ok`, whose statement gains a value and a fact from the step.
+  No existing statement changes.
+
 ### Changes that break callers
 
 - In Lean and Python, the custody requirement of a node skips a validator index outside the registry, as consensus-specs#5918 asks, in place of failing (part of [#3633](https://github.com/ethereum/EthLib/issues/3633)).
