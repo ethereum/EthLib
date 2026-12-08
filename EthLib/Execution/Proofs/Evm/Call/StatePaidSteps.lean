@@ -1,6 +1,7 @@
 module
 
 public import EthLib.Execution.Proofs.Evm.Call.StatePaidParts
+public import EthLib.Execution.Proofs.Evm.Instructions.SetSelfDelegate
 public import EthLib.Execution.Proofs.Evm.Instructions.FrameData
 public import EthLib.Execution.Proofs.Evm.Instructions.SelfDestruct
 
@@ -19,7 +20,7 @@ Every other instruction keeps the pool.
 
 Source: [EIP-8141][eip-8141], the frame gas pools, and [EIP-8037][eip-8037], the state gas prices.
 
-[eip-8141]: https://github.com/ethereum/EIPs/blob/7188434ff8a816c192663fb8b150ae344ad52fa3/EIPS/eip-8141.md#frame-gas-pools
+[eip-8141]: https://github.com/ethereum/EIPs/blob/d44d2fd4d748a6b5620529e377349d865e9fc7f0/EIPS/eip-8141.md#frame-gas-pools
 [eip-8037]: https://eips.ethereum.org/EIPS/eip-8037#parameter-changes
 -/
 
@@ -345,65 +346,18 @@ theorem stateRel_selfdestructStep {evm after : Evm fork FrameGasMeter} (he : evm
     · omega
   · exact stateRel_exceptionalHalt pre e
 
-/-! ## SETCODEFROM -/
+/-! ## SETSELFDELEGATE -/
 
-/-- SETCODEFROM spends only execution gas, or halts. -/
-theorem stateRel_setcodefromStep {evm after : Evm fork FrameGasMeter} (he : evm.error = none)
-    (h : setcodefromStep fork evm = .ok after) : StateRel allowance evm after := by
-  unfold setcodefromStep at h
-  by_cases hs : evm.message.isStatic = true
-  · rw [ite_eq_left_of_eq_true _ _ (eq_true hs)] at h
-    cases h
-  rw [ite_eq_right_of_eq_false _ _ (eq_false hs)] at h
-  by_cases hc : Blocks.isSystemContract fork evm.message.currentTarget = true
-  · rw [ite_eq_left_of_eq_true _ _ (eq_true hc)] at h
-    cases h
-  rw [ite_eq_right_of_eq_false _ _ (eq_false hc)] at h
-  obtain ⟨⟨w, e1⟩, h1, h⟩ := Base.bind_ok_iff.mp h
-  dsimp only at h
-  obtain ⟨⟨own, e1'⟩, ho, h⟩ := Base.bind_ok_iff.mp h
-  dsimp only at h
-  -- The check of the own code spends no gas.
-  have p1 : GasSpent e1 e1' := by
-    rcases runsOwnCode_frame ho with rfl | ⟨d, rfl⟩
-    · exact GasSpent.of_eq rfl rfl rfl rfl
-    · exact gasSpent_recordAccountRead _ d
-  -- A halt from here keeps the frame of the check.
-  rcases keepReads_eq_ok h with h | ⟨e, rfl⟩
-  rotate_left
-  · exact stateRel_exceptionalHalt ((gasSpent_popWord h1).trans p1) _
-  cases own
-  · simp [throw, throwThe, MonadExceptOf.throw, bind, Except.bind] at h
-  simp only [↓reduceIte] at h
-  obtain ⟨e2, h2, h⟩ := Base.bind_ok_iff.mp h
-  have pre : GasSpent evm e2 :=
-    (((gasSpent_popWord h1).trans p1).trans (gasSpent_accessAddress e1' (toAddressMasked w))).trans
-      (gasSpent_chargeGas h2)
-  replace pre : GasSpent evm (recordAccountRead e2 (toAddressMasked w)) := pre
-  rcases keepReads_eq_ok h with h | ⟨e, rfl⟩
-  · refine stateRel_of_gasSpent ?_ he
-    obtain ⟨valid, -, h⟩ := Base.bind_ok_iff.mp h
-    split at h
-    · obtain ⟨e3, h3, h⟩ := Base.bind_ok_iff.mp h
-      cases h
-      exact (pre.trans (gasSpent_pushWord h3) :)
-    · obtain ⟨e4, h4, h⟩ := Base.bind_ok_iff.mp h
-      have p4 : GasSpent evm e4 := pre.trans (gasSpent_chargeGas h4)
-      replace p4 : GasSpent evm (recordAccountRead e4 e4.message.currentTarget) := p4
-      split at h
-      · obtain ⟨e7, h7, h⟩ := Base.bind_ok_iff.mp h
-        obtain ⟨e6, h6, h⟩ := Base.bind_ok_iff.mp h
-        cases h
-        have p7 : GasSpent evm e7 := p4.trans (gasSpent_chargeGas h7)
-        have q := gasSpent_pushWord h6
-        exact (p7.trans q :)
-      · obtain ⟨e8, h8, h⟩ := Base.bind_ok_iff.mp h
-        cases h8
-        obtain ⟨e6, h6, h⟩ := Base.bind_ok_iff.mp h
-        cases h
-        have q := gasSpent_pushWord h6
-        exact (p4.trans q :)
-  · exact stateRel_exceptionalHalt pre e
+/-- SETSELFDELEGATE spends only execution gas. -/
+theorem stateRel_setselfdelegateStep {evm after : Evm fork FrameGasMeter} (he : evm.error = none)
+    (h : setselfdelegateStep fork evm = .ok after) : StateRel allowance evm after := by
+  obtain ⟨-, word, e1, e2, code, h1, h2, -, -, h⟩ := setselfdelegateStep_eq_ok h
+  have pre : GasSpent evm e2 := (gasSpent_popWord h1).trans (gasSpent_chargeGas h2)
+  refine stateRel_of_gasSpent ?_ he
+  rcases h with ⟨-, e3, h3, rfl⟩ | ⟨-, e3, h3, rfl⟩
+  · exact (pre.trans (gasSpent_pushWord h3) :)
+  · have q := gasSpent_pushWord h3
+    exact (pre.trans q :)
 
 /-! ## The instructions of a frame transaction -/
 
@@ -546,8 +500,8 @@ theorem stateRel_instruction {op : Op}
     exact stateRel_selfdestructStep he h
   rcases orElse_eq_some hrun with hf | hf
   · exact stateRel_frameStep he hA hf h
-  · cases op <;> simp only [setcodefromOpStep, Option.some.injEq, reduceCtorEq] at hf
+  · cases op <;> simp only [setselfdelegateOpStep, Option.some.injEq, reduceCtorEq] at hf
     subst hf
-    exact stateRel_setcodefromStep he h
+    exact stateRel_setselfdelegateStep he h
 
 end EthLib.Execution.Evm

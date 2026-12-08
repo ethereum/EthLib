@@ -1,5 +1,6 @@
 module
 
+public import EthLib.Execution.Proofs.Transactions.DeleteMarked
 public import EthLib.Execution.Proofs.Transactions.Unfold
 public import EthLib.Execution.Proofs.Evm.Call.Touched
 public import EthLib.Execution.Proofs.Evm.Logic.Marks
@@ -276,6 +277,132 @@ theorem createdAccounts_settleGas {env : BlockEnvironment fork}
     split <;> rfl
   · exact credit hpay
 
+/-! ## The deletion of the marked accounts -/
+
+/-- The deletion of the marked accounts changes no address outside them. -/
+theorem sameOutside_deleteMarkedAccounts {marked : Std.ExtTreeSet Address}
+    {state state' : State.TransactionState}
+    (h : deleteMarkedAccounts fork state marked = .ok state') :
+    SameOutside marked.toList state state' :=
+  deleteMarkedAccounts_rel (R := SameOutside marked.toList) (SameOutside.refl _)
+    (fun hab hbc => (hab.trans hbc).mono (by simp))
+    (fun address mem _ h =>
+      (State.TransactionState.sameOutside_clearAccountPreservingBalance h).mono
+        (by simpa using mem))
+    (fun _ address mem _ =>
+      (State.TransactionState.sameOutside_destroyAccount _ _).mono (by simpa using mem)) h
+
+/-- The deletion of the marked accounts keeps the block and the created accounts. -/
+theorem parent_createdAccounts_deleteMarkedAccounts {marked : Std.ExtTreeSet Address}
+    {state state' : State.TransactionState}
+    (h : deleteMarkedAccounts fork state marked = .ok state') :
+    state'.parent = state.parent ∧ state'.createdAccounts = state.createdAccounts :=
+  deleteMarkedAccounts_rel
+    (R := fun a b => b.parent = a.parent ∧ b.createdAccounts = a.createdAccounts)
+    (fun _ => ⟨rfl, rfl⟩) (fun hab hbc => ⟨hbc.1.trans hab.1, hbc.2.trans hab.2⟩)
+    (fun _ _ _ h => ⟨State.TransactionState.parent_clearAccountPreservingBalance h,
+      State.TransactionState.createdAccounts_modifyState
+        (tx := State.TransactionState.destroyStorage _ _) h⟩)
+    (fun _ _ _ _ => ⟨rfl, rfl⟩) h
+
+/-- The deletion of the marked accounts raises no nonce. -/
+theorem nonce_deleteMarkedAccounts_le {marked : Std.ExtTreeSet Address}
+    {state state' : State.TransactionState}
+    (h : deleteMarkedAccounts fork state marked = .ok state') (address : Address) :
+    (state'.getAccount address).nonce ≤ (state.getAccount address).nonce :=
+  deleteMarkedAccounts_rel
+    (R := fun a b => (b.getAccount address).nonce ≤ (a.getAccount address).nonce)
+    (fun _ => Nat.le_refl _) (fun hab hbc => Nat.le_trans hbc hab)
+    (fun removed _ _ h => by
+      by_cases hne : address = removed
+      · subst hne
+        rw [State.TransactionState.getAccount_clearAccountPreservingBalance h]
+        exact Nat.zero_le _
+      · rw [State.TransactionState.getAccount_clearAccountPreservingBalance_of_ne h hne]
+        exact Nat.le_refl _)
+    (fun _ _ _ _ => by
+      rw [State.TransactionState.getAccount_destroyAccount]
+      split
+      · exact Nat.zero_le _
+      · exact Nat.le_refl _) h
+
+/-- From Glamsterdam, the deletion of the marked accounts clears each one and keeps its balance.
+
+A cleared account has nonce 0, no code and no storage. -/
+theorem deleteMarkedAccounts_clears (hfork : .glamsterdam ≤ fork)
+    {marked : Std.ExtTreeSet Address} {state state' : State.TransactionState}
+    (h : deleteMarkedAccounts fork state marked = .ok state') {address : Address}
+    (mem : address ∈ marked) :
+    state'.getAccount address =
+        { state.getAccount address with nonce := 0, codeHash := State.EMPTY_CODE_HASH } ∧
+      ∀ key, state'.getStorage address key = 0 := by
+  -- Once cleared, an account stays cleared, with the balance it had before.
+  let Cleared (s : State.TransactionState) : Prop :=
+    s.getAccount address =
+        { state.getAccount address with nonce := 0, codeHash := State.EMPTY_CODE_HASH } ∧
+      ∀ key, s.getStorage address key = 0
+  have fold : ∀ (l : List Address) (init final : State.TransactionState), l.foldlM
+      (fun state address =>
+        if fork ≥ .glamsterdam then state.clearAccountPreservingBalance fork address
+        else pure (state.destroyAccount address)) init = .ok final →
+      (address ∈ l ∧ init.getAccount address = state.getAccount address) ∨ Cleared init →
+      Cleared final := by
+    intro l
+    induction l with
+    | nil =>
+      intro init final h hin
+      cases h
+      exact hin.resolve_left fun h => List.not_mem_nil h.1
+    | cons first rest ih =>
+      intro init final h hin
+      obtain ⟨mid, hmid, h⟩ := bind_ok_iff.mp h
+      split at hmid
+      rotate_left
+      · exact absurd hfork ‹_›
+      refine ih mid final h ?_
+      by_cases heq : address = first
+      · -- The clear of the account itself.
+        subst heq
+        right
+        have hacc := State.TransactionState.getAccount_clearAccountPreservingBalance hmid
+        refine ⟨?_, State.TransactionState.getStorage_clearAccountPreservingBalance hmid⟩
+        rw [hacc]
+        rcases hin with ⟨-, hinit⟩ | ⟨hinit, -⟩ <;> rw [hinit]
+      · -- The clear of another account keeps this one.
+        have same := State.TransactionState.sameOutside_clearAccountPreservingBalance hmid
+          address (by simpa using heq)
+        have hacc : mid.getAccount address = init.getAccount address := by
+          unfold State.TransactionState.getAccount
+          rw [same.1]
+        rcases hin with ⟨hl, hinit⟩ | ⟨hinit, hkey⟩
+        · exact .inl ⟨(List.mem_cons.mp hl).resolve_left heq, hacc.trans hinit⟩
+        · exact .inr ⟨hacc.trans hinit, fun key => (same.2.1 key).trans (hkey key)⟩
+  unfold deleteMarkedAccounts at h
+  rw [Std.ExtTreeSet.foldlM_eq_foldlM_toList] at h
+  exact fold _ _ _ h (.inl ⟨Std.ExtTreeSet.mem_toList.mpr mem, rfl⟩)
+
+/-- With no touched account, the deletions at the end of a transaction are those of its marks.
+
+From Paris, a transaction touches no account, so it deletes as a frame transaction does. -/
+theorem deleteAccounts_eq_deleteMarkedAccounts (state : State.TransactionState)
+    {output : CallOutput} (htouched : ∀ address, address ∉ output.touchedAccounts) :
+    deleteAccounts fork state output =
+      deleteMarkedAccounts fork state output.accountsToDelete := by
+  have hnil : output.touchedAccounts.toList = [] := by
+    cases hl : output.touchedAccounts.toList with
+    | nil => rfl
+    | cons x rest =>
+      have hx : x ∈ output.touchedAccounts.toList := by rw [hl]; exact List.mem_cons_self
+      exact absurd (Std.ExtTreeSet.mem_toList.mp hx) (htouched x)
+  unfold deleteAccounts
+  rw [hnil]
+  cases deleteMarkedAccounts fork state output.accountsToDelete with
+  | error e => rfl
+  | ok deleted =>
+    show Except.ok _ = Except.ok _
+    unfold State.TransactionState.destroyTouchedEmptyAccounts
+    split <;> rfl
+
 /-- The deletions at the end of a transaction first clear its accounts to delete.
 
 That clearing changes no address outside the accounts to delete.
@@ -305,7 +432,7 @@ theorem deleteAccounts_eq_ok {state state' : State.TransactionState} {output : C
         · cases hmid
           exact State.TransactionState.sameOutside_destroyAccount _ _
       exact (first.trans (ih mid final h)).mono (by simp)
-  unfold deleteAccounts at h
+  unfold deleteAccounts deleteMarkedAccounts at h
   obtain ⟨deleted, hdeleted, h⟩ := bind_ok_iff.mp h
   cases h
   rw [Std.ExtTreeSet.foldlM_eq_foldlM_toList] at hdeleted
@@ -411,6 +538,43 @@ theorem runTransaction_deletes_created {Meter : Type} [GasMeter Meter] [LawfulGa
   exact ⟨target, bought, message, output, settled, htarget, mapError_ok_iff.mp hbought,
     hmessage, houtput, hs, hd, sameOutside_deleteAccounts_of_dencun hfork houtput hs hd⟩
 
+/-- From Cancun, a transaction that runs ends by the deletion of its marked accounts alone.
+
+Its run names the same target, state after the purchase of gas, message and settled state.
+
+That is the rule of a frame transaction too, so both kinds delete their marks the same way. -/
+theorem runTransaction_deleteMarkedAccounts {Meter : Type} [GasMeter Meter]
+    [LawfulGasMeter Meter] (hfork : .dencun ≤ fork) {env : BlockEnvironment fork}
+    {block : State.BlockState} {included : Included} {out : TransactionOutput}
+    (h : runTransaction Meter env block included tx = .ok out) :
+    ∃ (target : Address) (bought : State.TransactionState) (message : Message fork)
+      (output : CallOutput) (settled : State.TransactionState),
+      messageTarget included.sender
+          ((State.TransactionState.ofBlock block).getAccount included.sender).nonce tx =
+        .ok target ∧
+      buyGas env (State.TransactionState.ofBlock block) included.sender tx = .ok bought ∧
+      transactionMessage env
+          { origin := included.sender, gasPrice := included.gasPrice,
+            blobVersionedHashes := fun _ => tx.blobHashes }
+          included.sender target (allocateGas fork tx included.intrinsicGas).execution tx =
+        .ok message ∧
+      processMessageCall (Meter := Meter) env.chainId.toNat
+          { message with reservoir := (allocateGas fork tx included.intrinsicGas).reservoir } bought
+          (startSubstate fork env.coinbase included.sender target tx) tx.authorizations
+          (paidWrites included.sender target tx) = .ok output ∧
+      settleGas env output.state included.sender tx (output.gasLeft + output.reservoir)
+          output.refund = .ok (settled, out.gasUsed) ∧
+      deleteMarkedAccounts fork settled output.accountsToDelete = .ok out.state := by
+  obtain ⟨target, bought, message, output, settled, ht, hb, hm, hcall, hs, hd, -⟩ :=
+    runTransaction_deletes_created hfork h
+  -- From Paris, the message touches no account.
+  have htouched : ∀ address, address ∉ output.touchedAccounts := fun address mem => by
+    have touched := touchedAccounts_processMessageCall (Nat.le_trans (by decide) hfork) hcall
+      address mem
+    simp at touched
+  rw [deleteAccounts_eq_deleteMarkedAccounts _ htouched] at hd
+  exact ⟨target, bought, message, output, settled, ht, hb, hm, hcall, hs, hd⟩
+
 /-! ## Before Glamsterdam -/
 
 /-- Before Glamsterdam, the deletions at the end of a transaction remove each account to delete.
@@ -445,7 +609,7 @@ theorem accountExists_deleteAccounts (hfork : fork < .glamsterdam)
           exact State.TransactionState.accountExists_destroyAccount_self _ _
         · rw [State.TransactionState.accountExists_destroyAccount_of_ne _ heq]
           exact hin.resolve_left fun hin => heq ((List.mem_cons.mp hin).resolve_right hrest)
-  unfold deleteAccounts at h
+  unfold deleteAccounts deleteMarkedAccounts at h
   obtain ⟨deleted, hdeleted, h⟩ := bind_ok_iff.mp h
   cases h
   rw [Std.ExtTreeSet.foldlM_eq_foldlM_toList] at hdeleted

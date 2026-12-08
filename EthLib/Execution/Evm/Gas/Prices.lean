@@ -72,7 +72,7 @@ The blob prices are with the blob fees.
 [eip-8024]: https://eips.ethereum.org/EIPS/eip-8024#specification
 [eip-8037]: https://eips.ethereum.org/EIPS/eip-8037#specification
 [eip-8038]: https://eips.ethereum.org/EIPS/eip-8038#parameters
-[eip-8141]: https://github.com/ethereum/EIPs/blob/7188434ff8a816c192663fb8b150ae344ad52fa3/EIPS/eip-8141.md#introspection
+[eip-8141]: https://github.com/ethereum/EIPs/blob/d44d2fd4d748a6b5620529e377349d865e9fc7f0/EIPS/eip-8141.md#introspection
 [eip-7906]: https://github.com/ethereum/EIPs/blob/25ac2920ea3a958911e380498bb7c8fbca201542/EIPS/eip-7906.md#gas-cost
 -/
 
@@ -134,6 +134,8 @@ def CALL_VALUE : Nat := 9000
 
 From Glamsterdam, the price to send value with a call is this plus the stipend. -/
 def ACCOUNT_WRITE : Nat := 9000
+/-- The price of each attempt of SETSELFDELEGATE, `SETSELFDELEGATE_GAS` of EIP-7851. -/
+def OPCODE_SETSELFDELEGATE : Nat := 9500
 /-- The extra price of a call that creates an account, `G_newaccount`. -/
 def NEW_ACCOUNT : Nat := 25000
 

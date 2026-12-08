@@ -123,7 +123,7 @@ PQ_PRESET: dict[str, dict[str, JsonValue]] = {
     "mainnet": _PQ_PRESET_SHARED
     | {
         "MAX_COMMITTEES_PER_SLOT_PQ": "16",
-        "PTC_SIZE_PQ": "128",
+        "PTC_SIZE_PQ": "32",
         "PREREGISTRATIONS_LIMIT": "524288",
         "PREREGISTRATION_EXPIRY_EPOCHS": "8192",
         "MAX_SIGNED_AGGREGATE_AND_PROOF_SIZE_PQ": "1054383",

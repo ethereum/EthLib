@@ -4,6 +4,7 @@ public import EthLib.Execution.Proofs.Transactions.Unfold
 public import EthLib.Execution.Proofs.Evm.Call.MissingCode
 public import EthLib.Execution.Proofs.Transactions.Authorization
 public import EthLib.Execution.Proofs.Transactions.Process
+public import EthLib.Execution.Proofs.Transactions.DeleteMarked
 
 /-!
 # Proofs: a transaction keeps the code of each account available
@@ -353,6 +354,16 @@ private theorem allCodes_foldl_destroy :
     · exact available.destroyAccount address
     · exact available
 
+/-- The deletion of the marked accounts keeps every code, since it leaves the empty code. -/
+theorem allCodes_deleteMarkedAccounts {state state' : TransactionState}
+    {marked : Std.ExtTreeSet Address} (available : AllCodes state)
+    (h : deleteMarkedAccounts fork state marked = .ok state') : AllCodes state' :=
+  deleteMarkedAccounts_rel (R := fun a b => AllCodes a → AllCodes b) (fun _ => id)
+    (fun hab hbc v => hbc (hab v))
+    (fun address _ _ hmid hinit => ⟨hasCodes_clearAccountPreservingBalance hmid hinit.1,
+      hasPreCodes_modifyState hmid (hasPreCodes_destroyStorage address hinit.2)⟩)
+    (fun _ address _ _ hinit => hinit.destroyAccount address) h available
+
 /-- The deletions at the end of a transaction keep every code, since they leave the empty code. -/
 private theorem allCodes_deleteAccounts {state state' : TransactionState} {output : CallOutput}
     (available : AllCodes state) (h : deleteAccounts fork state output = .ok state') :
@@ -377,7 +388,7 @@ private theorem allCodes_deleteAccounts {state state' : TransactionState} {outpu
           hasPreCodes_modifyState hmid (hasPreCodes_destroyStorage address hinit.2)⟩
       · cases hmid
         exact hinit.destroyAccount address
-  unfold deleteAccounts at h
+  unfold deleteAccounts deleteMarkedAccounts at h
   obtain ⟨deleted, hdeleted, h⟩ := Base.bind_ok_iff.mp h
   cases h
   rw [Std.ExtTreeSet.foldlM_eq_foldlM_toList] at hdeleted
@@ -532,7 +543,7 @@ theorem noMissRead_prepareFirstFrame [LawfulGasMeter Meter] {chainId : Nat}
       · rw [hcode] at h
         cases h
       generalize (if fork ≥ .pectra ∧ !isProtocolVerifier fork target then
-        delegatedAddress code' else none) = delegate at h
+        delegatedAddress fork code' else none) = delegate at h
       rcases delegate with _ | delegate
       · cases h
       · obtain ⟨code'', hcode''⟩ := (v2.recordAccountRead delegate).1 delegate

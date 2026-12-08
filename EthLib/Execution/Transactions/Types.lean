@@ -44,7 +44,7 @@ Source: [`Paper.tex` at `efc5f9a`][yp].
 [eip1559]: https://eips.ethereum.org/EIPS/eip-1559#specification
 [eip7825]: https://eips.ethereum.org/EIPS/eip-7825#specification
 [eip8037]: https://eips.ethereum.org/EIPS/eip-8037#transaction-validation
-[eip8141]: https://github.com/ethereum/EIPs/blob/7188434ff8a816c192663fb8b150ae344ad52fa3/EIPS/eip-8141.md#frame-transaction
+[eip8141]: https://github.com/ethereum/EIPs/blob/d44d2fd4d748a6b5620529e377349d865e9fc7f0/EIPS/eip-8141.md#frame-transaction
 -/
 
 @[expose] public section
@@ -294,9 +294,11 @@ A legacy transaction exists from Frontier.
 
 A frame transaction exists from Hegotá.
 
-Its nonce keys and `ASSERT` frames exist from the provisional fork. -/
+Its `ASSERT` frames exist from the provisional fork.
+
+Its nonce keys decode from Hegotá, and its static rules reject them before the provisional fork. -/
 def fork : Transaction → Fork
-  -- EIP-8250 and EIP-7906 extend the form of EIP-8141 at the provisional fork.
+  -- EIP-7906 adds the `ASSERT` mode at the provisional fork.
   | .frame tx => tx.fork
   -- No EIP adds a typed transaction 0, the type of a legacy transaction, so its fork is Frontier.
   | t => (typeFork t.type).getD .frontier

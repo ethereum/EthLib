@@ -32,7 +32,11 @@ theorem stepRules_createdLe :
   selfdestruct _ _ h := fun _ mem => (createdAccounts_finishSelfdestruct h) ▸ mem
   incrementNonce _ _ _ h := fun _ mem =>
     (State.TransactionState.createdAccounts_modifyState h) ▸ mem
-  setPendingCode _ _ _ _ _ := fun _ mem => mem
+  selfDelegate _ evm delegate _ _ _ := by
+    obtain ⟨_, e⟩ :=
+      EthLib.Execution.Evm.selfDelegateState_eq evm.state evm.message.currentTarget delegate
+    rw [e]
+    exact fun _ mem => mem
   incorporate h := by
     show CreatedLe _ _
     rw [state_incorporateChild]

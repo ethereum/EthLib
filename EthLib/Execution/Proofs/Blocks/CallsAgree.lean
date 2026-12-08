@@ -42,12 +42,11 @@ variable {fork : Fork} {account : Address → Prop} {slot : Address → Bytes32 
 private theorem mem_accountReads_prepareFirstFrame_error {Meter : Type} [GasMeter Meter]
     {env : BlockEnvironment fork} {state : TransactionState} {target : Address}
     {data : ByteArray} {e : EvmError} {read : TransactionState}
-    (h : prepareFirstFrame (Meter := Meter) env.chainId.toNat
-      (systemMessage env created target data) state (systemSubstate env target) [] ∅ =
-        .error (e, read)) :
+    (h : prepareFirstFrame (Meter := Meter) env.chainId.toNat (systemMessage env target data)
+      state (systemSubstate env target) [] ∅ = .error (e, read)) :
     target ∈ read.accountReads := by
-  have htarget : (systemMessage env created target data).target = some target := rfl
-  have hvalue : (systemMessage env created target data).value = 0 := rfl
+  have htarget : (systemMessage env target data).target = some target := rfl
+  have hvalue : (systemMessage env target data).value = 0 := rfl
   have key : ∀ {α ε : Type} {x : Except ε α} {f : ε → EvmError} {s : TransactionState},
       x.mapError (fun y => (f y, s)) = .error (e, read) → read = s := by
     intro α ε x f s hx
@@ -71,8 +70,8 @@ private theorem mem_accountReads_prepareFirstFrame_error {Meter : Type} [GasMete
 private theorem mem_accountReads_processMessageCall {Meter : Type} [GasMeter Meter]
     [LawfulGasMeter Meter] {env : BlockEnvironment fork} {state : TransactionState}
     {target : Address} {data : ByteArray} {out : CallOutput}
-    (h : processMessageCall (Meter := Meter) env.chainId.toNat
-      (systemMessage env created target data) state (systemSubstate env target) = .ok out) :
+    (h : processMessageCall (Meter := Meter) env.chainId.toNat (systemMessage env target data)
+      state (systemSubstate env target) = .ok out) :
     target ∈ out.state.accountReads := by
   rw [processMessageCall_unfold] at h
   split at h
@@ -98,9 +97,8 @@ private theorem mem_accountReads_processMessageCall {Meter : Type} [GasMeter Met
 
 /-- A system call that succeeds has read its contract. -/
 theorem mem_accountReads_systemCall {env : BlockEnvironment fork} {block : BlockState}
-    {created : Std.ExtTreeSet Address}
     {target : Address} {data : ByteArray} {out : SystemCallOutput}
-    (h : systemCall env block created target data = .ok out) : target ∈ out.state.accountReads := by
+    (h : systemCall env block target data = .ok out) : target ∈ out.state.accountReads := by
   rw [systemCall_unfold] at h
   split at h <;>
   · obtain ⟨o, ho, h⟩ := bind_ok_iff.mp h
@@ -113,12 +111,11 @@ The two outputs differ only in their states, which agree.
 
 The sets must cover the first block state. -/
 theorem systemCall_agrees {env : BlockEnvironment fork} {block other : BlockState}
-    {created : Std.ExtTreeSet Address} {target : Address} {data : ByteArray}
-    (covers : CoversBlock block account code)
+    {target : Address} {data : ByteArray} (covers : CoversBlock block account code)
     (hagree : BlockState.AgreesOn account slot code block other)
-    {out : SystemCallOutput} (h : systemCall env block created target data = .ok out)
+    {out : SystemCallOutput} (h : systemCall env block target data = .ok out)
     (hreads : ReadsIn account slot out.state) :
-    ∃ out', systemCall env other created target data = .ok out' ∧
+    ∃ out', systemCall env other target data = .ok out' ∧
       out' = { out with state := out'.state } ∧
       AgreesOn account slot code out.state out'.state := by
   rw [systemCall_unfold] at h ⊢
@@ -145,12 +142,11 @@ The two outputs differ only in their states, which agree.
 
 The sets must cover the first block state. -/
 theorem checkedSystemCall_agrees {env : BlockEnvironment fork} {block other : BlockState}
-    {created : Std.ExtTreeSet Address} {target : Address} {data : ByteArray}
-    (covers : CoversBlock block account code)
+    {target : Address} {data : ByteArray} (covers : CoversBlock block account code)
     (hagree : BlockState.AgreesOn account slot code block other)
-    {out : SystemCallOutput} (h : checkedSystemCall env block created target data = .ok out)
+    {out : SystemCallOutput} (h : checkedSystemCall env block target data = .ok out)
     (hreads : ReadsIn account slot out.state) :
-    ∃ out', checkedSystemCall env other created target data = .ok out' ∧
+    ∃ out', checkedSystemCall env other target data = .ok out' ∧
       out' = { out with state := out'.state } ∧
       AgreesOn account slot code out.state out'.state := by
   rw [checkedSystemCall_unfold] at h ⊢

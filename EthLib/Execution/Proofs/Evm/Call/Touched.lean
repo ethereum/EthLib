@@ -65,7 +65,10 @@ theorem stepRules_touchedLe (hfork : .paris ≤ fork) :
   log _ _ hsub _ _ x hx := by rw [hsub] at hx; exact hx
   selfdestruct _ _ h x hx := touchedAccounts_finishSelfdestruct hfork h ▸ hx
   incrementNonce _ _ _ _ _ hx := hx
-  setPendingCode _ _ _ _ _ _ hx := hx
+  selfDelegate _ evm delegate _ _ _ := by
+    obtain ⟨_, e⟩ := selfDelegateState_eq evm.state evm.message.currentTarget delegate
+    rw [e]
+    exact fun _ hx => hx
   incorporate _ x hx := by rw [touchedAccounts_incorporateChild hfork] at hx; exact hx
 
 /-- From Paris, every call and creation that returns a frame touches no new account.

@@ -89,7 +89,7 @@ def test_blob_network_form_hash() -> None:
 def test_frame_network_form_hash() -> None:
     # EIP-8141 "Networking": a frame transaction with blobs takes the network form of EIP-7594.
     # It is announced by its transaction hash, computed from the transaction in either form.
-    body = [_p(1), b"", b"\x11" * 20, [], [_p(10), _p(1)], [b"\x01" + bytes(31)]]
+    body = [_p(1), [], b"", b"\x11" * 20, [], [_p(10), _p(1)], [b"\x01" + bytes(31)]]
     canonical = b"\x06" + rlp.encode(body)
     network = b"\x06" + rlp.encode([body, _p(1), [], [bytes(48)], [bytes(48)] * 128])
     tx_hash = transactions.tx_hash("hegota", canonical)

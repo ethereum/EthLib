@@ -340,14 +340,6 @@ private theorem logsPotential_depositCode [LawfulGasMeter Meter] {snapshot : Tra
   split at h
   · cases h
     rfl
-  -- An account whose init code adopted code keeps the frame, by EIP-8298.
-  split at h
-  · split at h
-    · cases h
-      rfl
-    · obtain ⟨_, -, h⟩ := Base.bind_ok_iff.mp h
-      cases h
-      rfl
   split at h
   · cases h
     rfl

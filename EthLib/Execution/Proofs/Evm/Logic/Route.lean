@@ -52,11 +52,11 @@ Before Pectra, or when `c` is no delegation indicator, the route is the code of 
 
 From Pectra, when `c` delegates to `d`, the route is `d` with the code that `state` holds for it. -/
 def Routes (fork : Fork) (state : State.TransactionState) (c : ByteArray) : Route → Prop
-  | none => .pectra ≤ fork → delegatedAddress c = none
+  | none => .pectra ≤ fork → delegatedAddress fork c = none
   -- When `c` delegates to `d`, the call runs the code of `d` instead.
   --
   -- It follows one delegation only, even when the delegate has an indicator too.
-  | some (d, c') => .pectra ≤ fork ∧ delegatedAddress c = some d ∧
+  | some (d, c') => .pectra ≤ fork ∧ delegatedAddress fork c = some d ∧
       state.getCode (state.getAccount d).codeHash = .ok c'
 
 /-- The account whose code the call runs, for a call to `address`. -/
@@ -184,7 +184,7 @@ theorem callStep_of_routes (hfork : .berlin ≤ fork) {kind : CallKind}
       simpa using hcode
     rcases route with _ | ⟨d, dCode⟩
     · have hdel : (if Fork.pectra ≤ fork ∧ isProtocolVerifier fork (toAddressMasked a) = false
-          then delegatedAddress calleeCode else none) = none := by
+          then delegatedAddress fork calleeCode else none) = none := by
         split
         · exact hroute (‹_ ∧ _›).1
         · rfl
@@ -196,7 +196,7 @@ theorem callStep_of_routes (hfork : .berlin ≤ fork) {kind : CallKind}
         pure, Except.pure, routeAddr, routeCode, routeState, routeSub]
     · obtain ⟨hpec, hdel, hdcode⟩ := hroute
       have hdel' : (if Fork.pectra ≤ fork ∧ isProtocolVerifier fork (toAddressMasked a) = false
-          then delegatedAddress calleeCode else none) = some d := by
+          then delegatedAddress fork calleeCode else none) = some d := by
         simp [hpec, hdel, hverifier rfl]
       have hdc' : accountAccessCost fork (!decide (d ∈ e.substate.accessedAddresses)) = dc := by
         rw [hsub, ← hdc, routeCost]

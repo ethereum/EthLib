@@ -618,7 +618,7 @@ theorem callKind_stored (hfork : .berlin ≤ fork) {kind : CallKind}
     -- The callee runs the code of `to`, which the base state holds.
     (hcode : base.getCode (base.getAccount (toAddressMasked to)).codeHash = .ok calleeCode)
     -- From Pectra, that code is no delegation.
-    (hdel : .pectra ≤ fork → delegatedAddress calleeCode = none)
+    (hdel : .pectra ≤ fork → delegatedAddress fork calleeCode = none)
     -- The depth of the frame must leave room for one more frame.
     (hdepth : message.depth + 1 ≤ STACK_DEPTH_LIMIT)
     -- The frame needs the gas of a call to a cold address.
@@ -692,7 +692,7 @@ theorem call_stored (hfork : .berlin ≤ fork)
     (hinput : (inputStart.toNat, data) ∈ facts) (hlen : data.size = inputSize.toNat)
     (houtput : outputStart.toNat + outputSize.toNat ≤ size)
     (hcode : base.getCode (base.getAccount (toAddressMasked to)).codeHash = .ok calleeCode)
-    (hdel : .pectra ≤ fork → delegatedAddress calleeCode = none)
+    (hdel : .pectra ≤ fork → delegatedAddress fork calleeCode = none)
     (hdepth : message.depth + 1 ≤ STACK_DEPTH_LIMIT) (hgas : callBaseCost fork true ≤ gas)
     (heffect : ∀ caller msg child cold, callee caller msg child →
       CallMessage .call message (toAddressMasked to) calleeCode data
@@ -729,7 +729,7 @@ theorem staticcall_stored (hfork : .berlin ≤ fork)
     (hinput : (inputStart.toNat, data) ∈ facts) (hlen : data.size = inputSize.toNat)
     (houtput : outputStart.toNat + outputSize.toNat ≤ size)
     (hcode : base.getCode (base.getAccount (toAddressMasked to)).codeHash = .ok calleeCode)
-    (hdel : .pectra ≤ fork → delegatedAddress calleeCode = none)
+    (hdel : .pectra ≤ fork → delegatedAddress fork calleeCode = none)
     (hdepth : message.depth + 1 ≤ STACK_DEPTH_LIMIT) (hgas : callBaseCost fork true ≤ gas)
     (heffect : ∀ caller msg child cold, callee caller msg child →
       CallMessage .staticcall message (toAddressMasked to) calleeCode data
@@ -769,7 +769,7 @@ theorem delegatecall_stored (hfork : .berlin ≤ fork)
     (hinput : (inputStart.toNat, data) ∈ facts) (hlen : data.size = inputSize.toNat)
     (houtput : outputStart.toNat + outputSize.toNat ≤ size)
     (hcode : base.getCode (base.getAccount (toAddressMasked to)).codeHash = .ok calleeCode)
-    (hdel : .pectra ≤ fork → delegatedAddress calleeCode = none)
+    (hdel : .pectra ≤ fork → delegatedAddress fork calleeCode = none)
     (hdepth : message.depth + 1 ≤ STACK_DEPTH_LIMIT) (hgas : callBaseCost fork true ≤ gas)
     (heffect : ∀ caller msg child cold, callee caller msg child →
       CallMessage .delegatecall message (toAddressMasked to) calleeCode data
@@ -806,7 +806,7 @@ theorem callcode_stored (hfork : .berlin ≤ fork)
     (hinput : (inputStart.toNat, data) ∈ facts) (hlen : data.size = inputSize.toNat)
     (houtput : outputStart.toNat + outputSize.toNat ≤ size)
     (hcode : base.getCode (base.getAccount (toAddressMasked to)).codeHash = .ok calleeCode)
-    (hdel : .pectra ≤ fork → delegatedAddress calleeCode = none)
+    (hdel : .pectra ≤ fork → delegatedAddress fork calleeCode = none)
     (hdepth : message.depth + 1 ≤ STACK_DEPTH_LIMIT) (hgas : callBaseCost fork true ≤ gas)
     (heffect : ∀ caller msg child cold, callee caller msg child →
       CallMessage .callcode message (toAddressMasked to) calleeCode data
@@ -864,7 +864,7 @@ theorem callValue_stored (hfork : .berlin ≤ fork)
     -- The callee runs the code of `to`, which the base state holds.
     (hcode : base.getCode (base.getAccount (toAddressMasked to)).codeHash = .ok calleeCode)
     -- From Pectra, that code is no delegation.
-    (hdel : .pectra ≤ fork → delegatedAddress calleeCode = none)
+    (hdel : .pectra ≤ fork → delegatedAddress fork calleeCode = none)
     (hdepth : message.depth + 1 ≤ STACK_DEPTH_LIMIT)
     -- The frame needs the price of a cold access and of the value.
     --

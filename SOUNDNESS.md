@@ -2066,13 +2066,18 @@ It needs the output to hold at most 24576 bytes (EIP-170), and from London not t
 `Logic.depositCode_of_outOfGas` proves that an output too long or too dear fails the same way, out of gas.
 These rules hold beyond one deposit, at each fork where they apply.
 A call or a creation writes only code that meets the code-size cap of its fork and, from London, the `0xEF` rule (`keepsCodeRules_processMessage`, `Proofs/Evm/Call/CodeRules.lean`).
-A transaction whose type exists at its fork writes only such code, or from Pectra a delegation indicator of EIP-7702 (`codeRules_processTransaction`, `Proofs/Transactions/CodeRules.lean`).
+From Hegotá it may also write an indicator of EIP-7851, which SETSELFDELEGATE stores under its hash (`MessageCodeRules`).
+A transaction whose type exists at its fork writes only such code, or from Pectra a delegation indicator (`codeRules_processTransaction`, `Proofs/Transactions/CodeRules.lean`).
+That indicator is one of EIP-7702, or from Hegotá one of EIP-7851 (`TxCodeRules`).
 So each account whose code a valid block changes gets code that meets these rules, or from Pectra a delegation indicator (`stateTransition_codeRules`, `Proofs/Blocks/CodeRules.lean`).
 That covers the frame transactions of EIP-8141, whose frames write code only through their calls.
-From Hegotá, SETCODEFROM of EIP-8298 adds one case: the account takes the code hash of an account from before the block.
-That hash is not the hash of the empty code, and the code under it does not start with `0xEF`, which is what SETCODEFROM checks of its source.
-The origin of each code hash records the fork and the source (`HashFrom`), and each adopted hash carries what SETCODEFROM checked (`AdoptedFrom`, `Proofs/Evm/Call/CodeOrigin.lean`).
-Before Hegotá the statement is unchanged.
+From Hegotá, SETSELFDELEGATE of EIP-7851 stores an indicator under its hash and records that hash as pending, and the end of the top-level frame gives it to the account.
+So every code hash that an account takes is written, empty or its own from before (`HashFrom`, `Proofs/Evm/Call/CodeOrigin.lean`), and the statement over blocks keeps its form at every fork.
+`Proofs/Transactions/EcdsaDisabledKept.lean` proves that the steps that could give a disabled ECDSA key its authority back keep the account at an indicator of EIP-7851.
+SETSELFDELEGATE keeps every such account (`ecdsaDisabled_setselfdelegateStep`), and an authorization that such an account signs is skipped (`authorityAccepts_of_ecdsaDisabled`).
+The write of the pending code hashes keeps it too (`ecdsaDisabled_writePendingCode`), when each code stored under the hash of an indicator is an indicator (`IndicatorsStored`).
+That assumption fails only for an explicit collision of Keccak-256 with an indicator.
+The statement over a whole transaction or block is not proved yet.
 An account changes its code when it is new or when its code hash changes; a code that the state held before the block, such as one of the genesis, is out of scope.
 `Logic.processCreateMessage_eq_ok` proves that a creation with no value and no precompile ends as its init code ends, then deposits.
 `Logic.meets_of_spec_create` proves that the runner of the interpreter meets `CreatesAs` for a specification of the init code.
@@ -2381,6 +2386,18 @@ Before Cancun, `runTransaction_removes_selfdestructed` states it for the account
 `Visits` (`Execution/Proofs/Evm/Logic/Marks.lean`) names those frames: the frames that a run reaches, and those of the code of each message on the way that ends without an error.
 `toDeleteLe_of_visits` proves that the frame that ends such a run, without an error, marks every account that a visited frame marks.
 
+A transaction and a frame transaction of EIP-8141 delete their marked accounts by one definition, `deleteMarkedAccounts`.
+`deleteAccounts_eq_deleteMarkedAccounts` (`Execution/Proofs/Transactions/Deletion.lean`) proves that the deletions at the end of a transaction are that deletion when it touched no account.
+From Cancun, `runTransaction_deleteMarkedAccounts` proves that a transaction that runs ends with that deletion of its accounts to delete.
+`sameOutside_deleteMarkedAccounts` proves that the deletion changes no address outside the marked accounts.
+From Glamsterdam, `deleteMarkedAccounts_clears` proves that each marked account ends with nonce 0, no code and no storage, and keeps its balance.
+A frame transaction keeps the accounts that SELFDESTRUCT marked in each frame that succeeds, and a rollback restores the marks of its point (`executeFrame_marked`, `Execution/Proofs/Transactions/FrameMarks.lean`).
+From Cancun, `markSteps_created` proves that the frames mark only accounts that the transaction created; from the provisional fork, `markSteps_none` proves that they mark none, since EIP-4758 deletes no account.
+From Glamsterdam, `processFrameTransaction_deletesMarked` proves that a frame transaction clears each account its frames marked, keeping the balance it has after the two credits of the fees (`FramePaid`), and leaves every other account as those credits leave it.
+From the provisional fork, `processFrameTransaction_deletesNone` proves that a frame transaction deletes no account: its state at the end is the state after those credits.
+`processFrameTransaction_hasNonceOrCode` (`Execution/Proofs/Transactions/FrameNoAccount.lean`) proves that an account with a nonce or code in the block keeps one, since no call creates it and so no frame marks it.
+These facts do not say that a given SELFDESTRUCT survives a later rollback: an atomic batch that fails, or a failed `ASSERT` frame, drops the marks of the frames it rolls back.
+
 The facts of `Logic/GasMono.lean` and `Logic/LessGas.lean` are for the one-counter meter, the meter of every fork before Glamsterdam.
 `Logic.addGas k` adds `k` to the gas of a frame.
 `Logic.RunMono` says that an instruction, on each frame, fails or gives a frame `b`.
@@ -2513,6 +2530,7 @@ So a code with the Keccak-256 hash of that code, stored by the run, would change
 Each theorem assumes that the runs it covers output and set no such code.
 A code that a run stores is the output of a frame of a creation, or the delegation code of an authorization.
 `NoCollision` says that no frame that the run reaches outputs a code other than that code with its hash (`Collides`).
+From Hegotá it also says that no indicator of EIP-7851 collides with that code (`FrameApart`), since SETSELFDELEGATE stores such an indicator under its hash.
 `CallApart`, `TransactionApart`, `SystemCallApart`, `BodyApart` and `BlockApart` add that no authorization sets such a code, for a transaction, a system call, a block and a block on a chain.
 For a block that passes its transition, each of these hypotheses names the runs that it performs, from the states where it performs them, and the authorizations that its transactions list.
 For a frame transaction of EIP-8141, `FrameCallApart` and `FrameTransactionApart` read the call of each frame that the frame loop reaches, as the frame would send it, from the loop state where it is reached; `BodyApart` holds them for each frame transaction of the body.
@@ -2528,18 +2546,25 @@ The rebuild of the state from a block access list rests on a second invariant: n
 Before Hegotá it is stated on code hashes: no account with nonce 0 has the hash of an indicator (`DelegationHashesHaveNonce`).
 An authorization stores its indicator under that hash, so a statement on the stored code alone would not survive it.
 Execution keeps the statement on hashes, since an authorization raises the nonce of its authority and a creation raises the nonce of its address before it deposits code.
-From Hegotá, SETCODEFROM of EIP-8298 gives the running account the code hash of a source whose code does not start with 0xef, and that account may have nonce 0, as a contract from before Spurious Dragon does.
-Another code with that hash may be an indicator, so the statement on hashes would then need an assumption on Keccak-256 about every code that the run stores.
+From Hegotá, SETSELFDELEGATE of EIP-7851 gives the running account the hash of an indicator of EIP-7851, at the end of the top-level frame.
+That account may have nonce 0, as an account of the genesis may.
+Another code with that hash may be an indicator of EIP-7702, so the statement on hashes would then need an assumption on Keccak-256 about every code that the run stores.
 From Hegotá the invariant speaks of the stored code instead (`DelegationCodesHaveNonce`): each account with nonce 0 holds, under its code hash, a stored code that is no indicator.
-SETCODEFROM keeps it, because the adopted code does not start with 0xef, and so does a deposit, because from London deployed code does not start with 0xef.
-An authorization stores its indicator under the hash of the indicator, which an account with nonce 0 may hold after SETCODEFROM.
+SETSELFDELEGATE keeps it, because an indicator of EIP-7851 is no indicator of EIP-7702: their markers differ.
+A deposit keeps it too, because from London deployed code does not start with 0xef.
+An authorization stores its indicator under the hash of the indicator, which an account with nonce 0 may hold after SETSELFDELEGATE.
 It keeps the invariant when the code stored under that hash is the indicator itself, so a different code there would be a collision of Keccak-256.
 So from Hegotá the theorems that apply authorizations assume that no code that the state returns at the hash of a listed indicator collides with it (`IndicatorsApart`, `Execution/Proofs/Transactions/Rebuild.lean`).
-SETCODEFROM makes this hypothesis necessary.
+SETSELFDELEGATE makes this hypothesis necessary.
 For a block, `IndicatorsApartIn` (`Execution/Proofs/Blocks/BodyFollow.lean`) asks it of each transaction, from the block state before that transaction.
 It ranges over finitely many codes: those of the state before the block and those that the block wrote, at the hashes of the indicators that the transactions list.
 Like `NoCollision`, it fails only for an explicit collision, and it binds nothing before Hegotá.
 The invariant is a hypothesis on the state before the block, and execution keeps it with no further assumption before Hegotá.
+From Hegotá, the write of a pending indicator needs one more assumption on Keccak-256: no indicator of EIP-7851 has the hash of the empty code (`IndicatorsNotEmpty`, `Execution/Proofs/State/CodeAvailability.lean`).
+Without it, the write could leave an account with nonce 0 and no code at all.
+The theorems that keep the rebuild property (`processMessageCall_rebuildState`), a nonce or code at an address (`processMessageCall_hasNonceOrCode`) and an account empty only if it was (`keptOrWipedEmpty_processMessageCall_of_away`) take it from Hegotá.
+So do the theorems over transactions and blocks built on them, up to `stateTransition_eq_error_invalid`.
+It is one statement about the 2^160 indicators, and it fails only for an explicit preimage of the hash of the empty code.
 
 ### SHA-256 precompile
 
@@ -10285,6 +10310,12 @@ Empty accounts in the state before a block are a case that no source after Paris
 From Paris, EthLib keeps an empty account that a call of no value touches, as execution-specs does.
 The touch rule of [EIP-161](https://eips.ethereum.org/EIPS/eip-161#specification) deletes it, and implementations apply that rule, so a state test with such an account before the block gets other states from them.
 No theorem of EthLib assumes that the state before a block holds no empty account, so on such a state the theorems describe EthLib's reading.
+
+The payload of a frame transaction has two readings for the nonce keys.
+[EIP-8141 at `d44d2fd4`](https://github.com/ethereum/EIPs/blob/d44d2fd4d748a6b5620529e377349d865e9fc7f0/EIPS/eip-8141.md#reserved-nonce-keys) reserves them as the second field, required to be empty, so that a transaction keeps its encoding and its signature hash when keys are allowed.
+[EIP-8250 at `d44d2fd4`](https://github.com/ethereum/EIPs/blob/d44d2fd4d748a6b5620529e377349d865e9fc7f0/EIPS/eip-8250.md#transaction-payload), whose text is that of `6eb8de50`, still says that it replaces the nonce field by two fields, and that frame transactions from before its fork become invalid at that fork.
+Its layout of seven fields is the same as the reserved one, so only the claim of a changed payload differs.
+EthLib follows EIP-8141: one seven-field payload at every fork, keys empty before the provisional fork (`validateFrameTransaction`, `Execution/Transactions/FrameValidity.lean`), so a transaction valid at Hegotá stays valid in form after EIP-8250.
 
 ### A2. Hypotheses inside theorems
 

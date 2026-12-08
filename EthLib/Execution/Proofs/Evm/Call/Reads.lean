@@ -35,7 +35,7 @@ theorem state_accessDelegation {evm after : Evm fork Meter} {address : Address} 
     {callee : Callee} (h : accessDelegation evm address known = .ok (callee, after)) :
     after.state =
       match (generalizing := false) (if fork ≥ .pectra ∧ !isProtocolVerifier fork address then
-        (accountCode evm address).toOption.bind delegatedAddress else none) with
+        (accountCode evm address).toOption.bind (delegatedAddress fork) else none) with
       -- Only the delegate is recorded, once its gas check passes.
       | some delegate => evm.state.recordAccountRead delegate
       | none => evm.state := by
@@ -44,7 +44,7 @@ theorem state_accessDelegation {evm after : Evm fork Meter} {address : Address} 
   simp only [hcode, Except.toOption, Option.bind_some]
   dsimp only at h
   cases hd : (if fork ≥ .pectra ∧ !isProtocolVerifier fork address then
-      delegatedAddress code else none) with
+      delegatedAddress fork code else none) with
   | none =>
     simp only [hd] at h ⊢
     cases h
@@ -66,7 +66,7 @@ theorem accessDelegation_halt {evm : Evm fork Meter} {address : Address} {known 
     {e : EvmError} (h : accessDelegation evm address known = .error e) (keep : e.aborts = false) :
     fork ≥ .glamsterdam ∧ e = .outOfGas ∧
       ∃ delegate, (if fork ≥ .pectra ∧ !isProtocolVerifier fork address then
-        (accountCode evm address).toOption.bind delegatedAddress else none) = some delegate ∧
+        (accountCode evm address).toOption.bind (delegatedAddress fork) else none) = some delegate ∧
         GasMeter.gasLeft (accessAddress evm delegate).2.gas <
           known + accountAccessCost fork (accessAddress evm delegate).1 := by
   unfold accessDelegation at h
@@ -76,7 +76,7 @@ theorem accessDelegation_halt {evm : Evm fork Meter} {address : Address} {known 
   simp only [hcode, Except.toOption, Option.bind_some]
   dsimp only at h
   cases hd : (if fork ≥ .pectra ∧ !isProtocolVerifier fork address then
-      delegatedAddress code else none) with
+      delegatedAddress fork code else none) with
   | none =>
     simp only [hd] at h
     cases h
@@ -103,7 +103,7 @@ private theorem accessDelegation_of_delegate {evm after : Evm fork Meter} {addre
     -- From Hegotá a protocol verifier is not resolved through its delegation.
     (verifier : isProtocolVerifier fork address = false)
     {code : ByteArray} (hc : evm.state.getCode (evm.state.getAccount address).codeHash = .ok code)
-    {delegate : Address} (hd : delegatedAddress code = some delegate) :
+    {delegate : Address} (hd : delegatedAddress fork code = some delegate) :
     ∃ delegateCode, accountCode evm delegate = .ok delegateCode ∧
       callee = ⟨delegate, delegateCode, true,
         accountAccessCost fork (accessAddress evm delegate).1⟩ ∧
@@ -135,7 +135,7 @@ theorem accessDelegation_codeAddress_of_delegate {evm after : Evm fork Meter}
     -- From Hegotá a protocol verifier is not resolved through its delegation.
     (verifier : isProtocolVerifier fork address = false)
     {code : ByteArray} (hc : evm.state.getCode (evm.state.getAccount address).codeHash = .ok code)
-    {delegate : Address} (hd : delegatedAddress code = some delegate) :
+    {delegate : Address} (hd : delegatedAddress fork code = some delegate) :
     callee.codeAddress = delegate := by
   obtain ⟨_, -, rfl, -⟩ := accessDelegation_of_delegate h pectra verifier hc hd
   rfl
@@ -151,7 +151,7 @@ theorem accessDelegation_delegated_of_delegate {evm after : Evm fork Meter}
     -- From Hegotá a protocol verifier is not resolved through its delegation.
     (verifier : isProtocolVerifier fork address = false)
     {code : ByteArray} (hc : evm.state.getCode (evm.state.getAccount address).codeHash = .ok code)
-    {delegate : Address} (hd : delegatedAddress code = some delegate) :
+    {delegate : Address} (hd : delegatedAddress fork code = some delegate) :
     callee.delegated = true := by
   obtain ⟨_, -, rfl, -⟩ := accessDelegation_of_delegate h pectra verifier hc hd
   rfl
@@ -167,7 +167,8 @@ theorem accessDelegation_code_of_delegate {evm after : Evm fork Meter}
     -- From Hegotá a protocol verifier is not resolved through its delegation.
     (verifier : isProtocolVerifier fork address = false)
     {code : ByteArray} (hc : evm.state.getCode (evm.state.getAccount address).codeHash = .ok code)
-    {delegate : Address} (hd : delegatedAddress code = some delegate) {delegateCode : ByteArray}
+    {delegate : Address} (hd : delegatedAddress fork code = some delegate)
+    {delegateCode : ByteArray}
     (hdc : evm.state.getCode (evm.state.getAccount delegate).codeHash = .ok delegateCode) :
     callee.code = delegateCode := by
   obtain ⟨read, hread, rfl, -⟩ := accessDelegation_of_delegate h pectra verifier hc hd
@@ -186,7 +187,7 @@ theorem accessDelegation_accessCost_of_delegate {evm after : Evm fork Meter}
     -- From Hegotá a protocol verifier is not resolved through its delegation.
     (verifier : isProtocolVerifier fork address = false)
     {code : ByteArray} (hc : evm.state.getCode (evm.state.getAccount address).codeHash = .ok code)
-    {delegate : Address} (hd : delegatedAddress code = some delegate) :
+    {delegate : Address} (hd : delegatedAddress fork code = some delegate) :
     callee.accessCost =
       accountAccessCost fork (decide (delegate ∉ evm.substate.accessedAddresses)) := by
   obtain ⟨_, -, rfl, -⟩ := accessDelegation_of_delegate h pectra verifier hc hd
@@ -202,7 +203,7 @@ theorem mem_accessedAddresses_accessDelegation_of_delegate {evm after : Evm fork
     -- From Hegotá a protocol verifier is not resolved through its delegation.
     (verifier : isProtocolVerifier fork address = false)
     {code : ByteArray} (hc : evm.state.getCode (evm.state.getAccount address).codeHash = .ok code)
-    {delegate : Address} (hd : delegatedAddress code = some delegate) :
+    {delegate : Address} (hd : delegatedAddress fork code = some delegate) :
     delegate ∈ after.substate.accessedAddresses := by
   obtain ⟨_, -, -, rfl⟩ := accessDelegation_of_delegate h pectra verifier hc hd
   exact mem_accessAddress (Nat.le_trans (by decide) pectra) evm delegate
@@ -284,7 +285,7 @@ theorem state_callStep {kind : CallKind} {evm popped : Evm fork Meter} {call : C
     {result : StepResult fork Meter} (pop : popCallOperands kind evm = .ok (call, popped))
     (h : callStep kind evm = .ok result) :
     let resolved := if fork ≥ .pectra ∧ !isProtocolVerifier fork call.address then
-      (accountCode evm call.address).toOption.bind delegatedAddress else none
+      (accountCode evm call.address).toOption.bind (delegatedAddress fork) else none
     -- A call records its target, once its gas check passes, before resolving a delegation.
     let target := evm.state.recordAccountRead call.address
     let delegated := match (generalizing := false) resolved with

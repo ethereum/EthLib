@@ -237,7 +237,7 @@ theorem freshSlots_modifyState {fork : Fork} {tx tx' : TransactionState} {addres
 theorem freshSlots_setCode {fork : Fork} {tx tx' : TransactionState} {address : Address}
     {code : ByteArray} (h : tx.setCode fork address code = .ok tx') :
     tx'.freshSlots ⊆ tx.freshSlots := by
-  dsimp only [setCode] at h
+  dsimp only [setCode, storeCode] at h
   split at h
   · exact freshSlots_modifyState h
   · -- A new entry of code is no word of the storage.

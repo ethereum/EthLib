@@ -414,7 +414,7 @@ private theorem accessDelegation_rel {g1 g2 : Evm fork Meter}
     · cases h
   | ok bytes =>
     simp only [bind, Except.bind]
-    cases (if fork ≥ .pectra ∧ !isProtocolVerifier fork address then delegatedAddress bytes
+    cases (if fork ≥ .pectra ∧ !isProtocolVerifier fork address then delegatedAddress fork bytes
         else none) with
     | none =>
       dsimp only [pure, Except.pure]

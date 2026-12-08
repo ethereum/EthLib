@@ -87,8 +87,10 @@ theorem staticStep_payCall {kind : CallKind} {call : CallOperands}
     exact StaticStep.of_sameContext (chargeGas_sameContext h1)
 
 /-- No delegation indicator is empty, so the empty code delegates nowhere. -/
-theorem delegatedAddress_empty : delegatedAddress ByteArray.empty = none := by
-  simp [delegatedAddress, isValidDelegation, DELEGATION_SIZE]
+theorem delegatedAddress_empty {fork : EthLib.Base.Fork} :
+    delegatedAddress fork ByteArray.empty = none := by
+  simp [delegatedAddress, isDelegation, isValidDelegation, isEcdsaDisabledDelegation,
+    DELEGATION_SIZE]
 
 /-- A callee that holds code comes from an account whose code hash is not the empty one.
 

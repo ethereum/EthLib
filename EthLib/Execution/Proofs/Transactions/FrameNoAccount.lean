@@ -1,10 +1,11 @@
 module
 
-public import EthLib.Execution.Proofs.Transactions.FrameSteps
+public import EthLib.Execution.Proofs.Transactions.FrameMarks
 public import EthLib.Execution.Proofs.Transactions.ProofFrame
 public import EthLib.Execution.Proofs.Transactions.NoAccount
 public import EthLib.Execution.Proofs.Evm.Call.Codes
 public import EthLib.Execution.Proofs.Evm.Call.NonceOrCode
+public import EthLib.Execution.Proofs.Evm.Call.Fresh
 
 /-!
 # Proofs: a frame transaction writes no storage at an address with no account
@@ -19,7 +20,7 @@ This holds when the nonce manager holds a nonce or code before it.
 
 Sources: [EIP-8141][eip-8141], [EIP-8250][eip-8250].
 
-[eip-8141]: https://github.com/ethereum/EIPs/blob/7188434ff8a816c192663fb8b150ae344ad52fa3/EIPS/eip-8141.md#behavior
+[eip-8141]: https://github.com/ethereum/EIPs/blob/d44d2fd4d748a6b5620529e377349d865e9fc7f0/EIPS/eip-8141.md#behavior
 [eip-8250]: https://github.com/ethereum/EIPs/blob/247fb3ff622b0f7b652bdfcb8d58d20170b51e89/EIPS/eip-8250.md#nonce-state
 -/
 
@@ -60,9 +61,12 @@ private theorem KeepsAt.trans {address : Address} {a b c : TransactionState}
 
 /-- From Spurious Dragon, each step of a frame transaction keeps a nonce or code at `address`.
 
-It keeps the block and the validity of the pending code hashes too. -/
+It keeps the block and the validity of the pending code hashes too.
+
+From Hegotá, no indicator of EIP-7851 may have the hash of the empty code. -/
 theorem frameSteps_hasNonceOrCode (hfork : .spuriousDragon ≤ fork) (K : Prop)
-    (parent : BlockState) (address : Address) {blockEnv : BlockEnvironment fork}
+    (parent : BlockState) (address : Address) (apart : .hegota ≤ fork → IndicatorsNotEmpty)
+    {blockEnv : BlockEnvironment fork}
     {env : FrameTxEnv} {gasPrice : Nat} {precompiles : Address → Option Address} :
     FrameSteps fork blockEnv env gasPrice precompiles (FrameHasNonceOrCode K parent address) where
   read other valid :=
@@ -98,14 +102,19 @@ theorem frameSteps_hasNonceOrCode (hfork : .spuriousDragon ≤ fork) (K : Prop)
       (parent_processMessage hrun).trans (keeps.2.2.trans valid.2.1),
       valid.2.2.imp_right fun v =>
         (keepsNonceOrCode_processMessage hfork hrun).2 address (keeps.2.1 v)⟩
-  writePending _ _ _ _ valid :=
-    -- The write adopts pending code hashes, which are valid, so none is empty.
-    ⟨pendingCodesValid_writePendingCode valid.1,
+  writePending _ _ _ _ valid := by
+    refine ⟨pendingCodesValid_writePendingCode valid.1,
       (TransactionState.parent_writePendingCode fork _).trans valid.2.1,
-      valid.2.2.imp_right fun v => TransactionState.writePendingCode_induction
+      valid.2.2.imp_right fun v => ?_⟩
+    by_cases hlt : fork < .hegota
+    · rw [TransactionState.writePendingCode_of_lt _ hlt]
+      exact v
+    -- The write adopts pending hashes of indicators, so none is the hash of the empty code.
+    · exact TransactionState.writePendingCode_induction
         (P := fun t => HasNonceOrCode t address) fork v
-        (fun t a c hm ht => (keepsNonceOrCode_adoptCode (valid.1 a c hm).1).2 address ht)
-        (fun t ht => ht)⟩
+        (fun t a c hm ht => (keepsNonceOrCode_adoptCode
+          (valid.1.ne_empty (apart (Nat.le_of_not_lt hlt)) hm)).2 address ht)
+        (fun t ht => ht)
   restore vrun vpoint _ := by
     -- The rollback reads every account of the earlier state.
     have hp : _ := vrun.2.1.trans vpoint.2.1.symm
@@ -113,30 +122,98 @@ theorem frameSteps_hasNonceOrCode (hfork : .spuriousDragon ≤ fork) (K : Prop)
       vpoint.2.2.imp_right fun v => (keepsNonceOrCode_of_getAccountOptional
         (TransactionState.getAccountOptional_restoreTxState hp)).2 address v⟩
 
-/-- From Spurious Dragon, a frame transaction that passes its checks keeps a nonce or code.
+/-- From Spurious Dragon, each step keeps a nonce or code at `address`, which it does not create.
 
-That holds at every address that has one in the block state. -/
-theorem processFrameTransaction_hasNonceOrCode (hfork : .spuriousDragon ≤ fork)
+A call never creates an account with a nonce or code.
+
+From Hegotá, no indicator of EIP-7851 may have the hash of the empty code. -/
+theorem frameSteps_hasNonceOrCode_fresh (hfork : .spuriousDragon ≤ fork) (parent : BlockState)
+    (address : Address) (apart : .hegota ≤ fork → IndicatorsNotEmpty)
+    {blockEnv : BlockEnvironment fork} {env : FrameTxEnv} {gasPrice : Nat}
+    {precompiles : Address → Option Address} :
+    FrameSteps fork blockEnv env gasPrice precompiles fun s =>
+      FrameHasNonceOrCode False parent address s ∧ address ∉ s.createdAccounts := by
+  have N := frameSteps_hasNonceOrCode (blockEnv := blockEnv) (env := env) (gasPrice := gasPrice)
+    (precompiles := precompiles) hfork False parent address apart
+  exact {
+    read a valid := ⟨N.read a valid.1, by simpa using valid.2⟩
+    clearTransient valid := ⟨N.clearTransient valid.1, valid.2⟩
+    withReads valid h := ⟨N.withReads valid.1 h, valid.2⟩
+    claim valid h := ⟨N.claim valid.1 h, fun hm =>
+      valid.2 (by rwa [(proveClaim_sameWrites h).2.2] at hm)⟩
+    approve henv valid h := ⟨N.approve henv valid.1 h, fun hm => valid.2 (by
+      rwa [rel_of_approved (P := fun a b => b.createdAccounts = a.createdAccounts) (fun _ => rfl)
+        (fun hab hbc => hbc.trans hab) TransactionState.createdAccounts_modifyState
+        TransactionState.createdAccounts_modifyState TransactionState.createdAccounts_setStorage
+        h] at hm)⟩
+    call {index frame run state first ended} valid hprep hrun := by
+      refine ⟨N.call valid.1 hprep hrun, fun hm => ?_⟩
+      -- The first frame only records reads, so the account keeps its nonce or code.
+      have keeps : KeepsAt address _ _ := framePrepare_rel (R := KeepsAt address)
+        (KeepsAt.refl address) (fun hab hbc => hab.trans hbc) (keepsAt_read address) hprep
+      have hnc := keeps.2.1 (valid.1.2.2.resolve_left id)
+      have fresh1 : address ∉ first.state.createdAccounts := by
+        rw [createdAccounts_prepareFirstFrame hprep]
+        exact valid.2
+      -- A call runs code only at an account that holds code.
+      have fr := createsFresh_processMessage hrun fun hs =>
+        .inl (codeHash_prepareFirstFrame rfl hprep hs)
+      rcases fr.fresh address hm fresh1 with h0 | h0
+      · rcases hnc with hn | hc
+        · omega
+        · exact hc h0.2
+      · exact h0.elim
+    writePending valid hprep hrun hnone vrun :=
+      ⟨N.writePending valid.1 hprep hrun hnone vrun.1, fun hm => vrun.2 (by
+        rwa [(TransactionState.writePendingCode_fields fork _).2.2.2.1] at hm)⟩
+    restore vrun vpoint g := ⟨N.restore vrun.1 vpoint.1 g, vrun.2⟩ }
+
+/-- A frame transaction that passes its checks keeps a nonce or code.
+
+That holds at every address that has one in the block state.
+
+Such an account is never created, so its frames never mark it for deletion.
+
+No indicator of EIP-7851 may have the hash of the empty code. -/
+theorem processFrameTransaction_hasNonceOrCode
     {blockEnv : BlockEnvironment fork} {validation : FrameValidation} {env : FrameTxEnv}
     {fees : FrameFees} {baseFee blobBaseFee : Nat} {precompiles : Address → Option Address}
     {chainId : UInt64} {used : BlockGas} {block : BlockState} {tx : FrameTransaction}
     {included : FrameIncluded fork} {out : FrameTxOutput} {address : Address}
-    (hnc : HasNonceOrCode (.ofBlock block) address)
+    (hnc : HasNonceOrCode (.ofBlock block) address) (apart : IndicatorsNotEmpty)
     (hcheck : checkFrameInclusion chainId blockEnv used (.ofBlock block) tx = .ok included)
     (h : processFrameTransaction fork blockEnv validation env fees baseFee blobBaseFee
       included.state precompiles = .ok out) :
     HasNonceOrCode out.state address := by
+  -- A frame transaction passes its checks only from Hegotá.
+  have hfork : .hegota ≤ fork := included.since
   obtain ⟨hw, hp⟩ := checkFrameInclusion_sameWrites hcheck
-  have vin : FrameHasNonceOrCode False block address included.state :=
-    ⟨pendingCodesValid_of_pendingCode_eq_empty
+  -- The checks only read, and create no account.
+  have vin : FrameHasNonceOrCode False block address included.state ∧
+      address ∉ included.state.createdAccounts :=
+    ⟨⟨pendingCodesValid_of_pendingCode_eq_empty
       ((checkFrameInclusion_pendingCode hcheck).trans rfl), hp,
-      .inr ((hw.keepsNonceOrCode hp).2 address hnc)⟩
-  -- A credit keeps every nonce and code.
-  have vout := (frameSteps_hasNonceOrCode hfork False block address).processFrameTransaction
-    (fun valid h => ⟨pendingCodesValid_modifyState h valid.1,
-      (TransactionState.parent_createEther h).trans valid.2.1,
-      valid.2.2.imp_right ((keepsNonceOrCode_createEther h).2 address)⟩) h vin
-  exact vout.2.2.resolve_left id
+      .inr ((hw.keepsNonceOrCode hp).2 address hnc)⟩, by
+        rw [checkFrameInclusion_createdAccounts hcheck]
+        simp [TransactionState.ofBlock]⟩
+  obtain ⟨run, payer, paid, hrun, -, hpaid, hdel⟩ := processFrameTransaction_eq_ok h
+  obtain ⟨-, keeps, -⟩ := hpaid.facts
+  -- The frames keep the nonce or code, and never create the account.
+  have vrun := (frameSteps_hasNonceOrCode_fresh (Nat.le_trans (by decide) hfork) block
+    address fun _ => apart).runFrames _ _ _ run hrun (FrameSteps.loopHas_start vin)
+  -- The credits keep every nonce and code.
+  have vpaid : HasNonceOrCode paid address := by
+    unfold HasNonceOrCode
+    rw [(keeps address).1, (keeps address).2]
+    exact vrun.1.2.2.resolve_left id
+  -- The frames mark only created accounts, so the deletion keeps the account.
+  have created := (markSteps_created (Nat.le_trans (by decide) hfork)).runFrames
+    (Nat.le_trans (by decide) hfork) _ _ _ run hrun (loopMarks_start (fun _ h => nomatch h))
+  have hacc := (sameOutside_deleteMarkedAccounts hdel).getAccount_eq
+    (address := address) (by simpa using fun mem => vrun.2 (created address mem))
+  unfold HasNonceOrCode
+  rw [hacc]
+  exact vpaid
 
 /-- A frame transaction that passes its checks never fails for a storage write with no account.
 
@@ -146,13 +223,16 @@ Keyed nonces need a nonce or code at the nonce manager in the block state.
 
 APPROVE writes the slots of the nonce manager for keyed nonces, by EIP-8250.
 
-An abort of the call of a frame is ruled out by the proof for calls. -/
+An abort of the call of a frame is ruled out by the proof for calls.
+
+From Hegotá, no indicator of EIP-7851 may have the hash of the empty code. -/
 theorem processFrameTransaction_ne_noAccount (hfork : .spuriousDragon ≤ fork)
     {blockEnv : BlockEnvironment fork} {validation : FrameValidation} {env : FrameTxEnv}
     {fees : FrameFees} {baseFee blobBaseFee : Nat} {precompiles : Address → Option Address}
     {chainId : UInt64} {used : BlockGas} {block : BlockState} {tx : FrameTransaction}
     {included : FrameIncluded fork}
     (ready : env.tx.nonceKeys = [] ∨ HasNonceOrCode (.ofBlock block) NONCE_MANAGER)
+    (apart : .hegota ≤ fork → IndicatorsNotEmpty)
     (hcheck : checkFrameInclusion chainId blockEnv used (.ofBlock block) tx = .ok included)
     (address : Address) :
     processFrameTransaction fork blockEnv validation env fees baseFee blobBaseFee included.state
@@ -162,7 +242,7 @@ theorem processFrameTransaction_ne_noAccount (hfork : .spuriousDragon ≤ fork)
   -- With keys, the nonce manager keeps a nonce or code along the transaction.
   let P := FrameHasNonceOrCode (env.tx.nonceKeys = []) block NONCE_MANAGER
   have steps : FrameSteps fork blockEnv env fees.gasPrice precompiles P :=
-    frameSteps_hasNonceOrCode hfork _ block NONCE_MANAGER
+    frameSteps_hasNonceOrCode hfork _ block NONCE_MANAGER apart
   have vin : P included.state :=
     ⟨pendingCodesValid_of_pendingCode_eq_empty
       ((checkFrameInclusion_pendingCode hcheck).trans rfl), hp,

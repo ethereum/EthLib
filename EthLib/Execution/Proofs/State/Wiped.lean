@@ -101,14 +101,6 @@ theorem keptOrWiped_setPendingCode (other : Address) (codeHash : Hash32) :
     KeptOrWiped address tx (tx.setPendingCode other codeHash) :=
   .refl _ _
 
-/-- The write of the pending code hash of one address keeps the storage of every address. -/
-theorem keptOrWiped_writePendingCodeOf (other : Address) :
-    KeptOrWiped address tx (tx.writePendingCodeOf other) := by
-  unfold writePendingCodeOf
-  split
-  · exact keptOrWiped_adoptCode _ _
-  · exact .refl _ _
-
 /-- The write of every pending code hash keeps the storage of every address. -/
 theorem keptOrWiped_writePendingCode : KeptOrWiped address tx (tx.writePendingCode fork) :=
   writePendingCode_induction (P := KeptOrWiped address tx) fork (.refl _ _)
@@ -123,7 +115,7 @@ theorem keptOrWiped_setAccountBalance {other : Address} {amount : U256}
 /-- New code keeps the storage of every address, or wipes it by a deletion. -/
 theorem keptOrWiped_setCode {other : Address} {code : ByteArray}
     (h : tx.setCode fork other code = .ok tx') : KeptOrWiped address tx tx' := by
-  dsimp only [setCode] at h
+  dsimp only [setCode, storeCode] at h
   split at h
   · exact keptOrWiped_modifyState h
   · -- The new code joins the store of codes, which holds no storage.
@@ -354,18 +346,6 @@ theorem keptOrWipedEmpty_setPendingCode (other : Address) (codeHash : Hash32) :
     KeptOrWipedEmpty address tx (tx.setPendingCode other codeHash) :=
   .refl _ _
 
-/-- The write of the pending code hash of one address keeps the storage of `address`.
-
-The pending code hash must not be empty. -/
-theorem keptOrWipedEmpty_writePendingCodeOf {other : Address}
-    (pending : ∀ codeHash : Hash32, tx.pendingCode[other]? = some codeHash →
-      codeHash ≠ EMPTY_CODE_HASH) :
-    KeptOrWipedEmpty address tx (tx.writePendingCodeOf other) := by
-  unfold writePendingCodeOf
-  split
-  · next codeHash hp => exact keptOrWipedEmpty_adoptCode (pending codeHash hp)
-  · exact .refl _ _
-
 /-- The write of every pending code hash keeps the storage of `address`.
 
 From Hegotá, each pending code hash must not be empty. -/
@@ -389,7 +369,7 @@ theorem keptOrWipedEmpty_setCode {other : Address} {code : ByteArray}
     (keeps : other = address → (tx.getAccount address).nonce = 0 →
       (tx.getAccount address).codeHash = EMPTY_CODE_HASH) :
     KeptOrWipedEmpty address tx tx' := by
-  dsimp only [setCode] at h
+  dsimp only [setCode, storeCode] at h
   split at h
   · refine keptOrWipedEmpty_modifyState h fun ho account hf hn _ hb => ?_
     cases hf

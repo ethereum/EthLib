@@ -304,70 +304,42 @@ private theorem paysSlots_selfdestructStep {evm after : Evm fork StateGasMeter}
     rw [hslots]
   · exact paysSlots_exceptionalHalt _ _ _
 
-/-- SETCODEFROM from a running frame pays for its slots.
+/-- The record of an indicator keeps every account, slot and word, so it keeps the surplus. -/
+private theorem surplusKept_selfDelegate (evm : Evm fork StateGasMeter) (delegate : Address) :
+    SurplusKept evm
+      { evm with state := selfDelegateState evm.state evm.message.currentTarget delegate } := by
+  have hacc := getAccount_selfDelegateState evm.state evm.message.currentTarget delegate
+  have hwords : ∀ address key, (selfDelegateState evm.state evm.message.currentTarget
+        delegate).getStorage address key = evm.state.getStorage address key ∧
+      (selfDelegateState evm.state evm.message.currentTarget delegate).getStorageOriginal
+        address key = evm.state.getStorageOriginal address key := by
+    intro address key
+    obtain ⟨_, e⟩ := selfDelegateState_eq evm.state evm.message.currentTarget delegate
+    rw [e]
+    exact ⟨rfl, rfl⟩
+  have hfresh : nonceOrCodeFreshSlots (selfDelegateState evm.state evm.message.currentTarget
+      delegate) = nonceOrCodeFreshSlots evm.state :=
+    nonceOrCodeFreshSlots_congr (fun address => HasNonceOrCode.congr (hacc address))
+      fun address _ key => hwords address key
+  refine ⟨rfl, slotSurplus_le_of rfl (le_of_eq (by rw [hfresh])) ?_⟩
+  refine stuckFreshSlots_subset_of_keeps fun view _ _ => ?_
+  intro hn hc
+  exact ⟨by rw [hacc]; exact hn, by rw [hacc]; exact hc, fun key => (hwords _ key).1,
+    fun key => (hwords _ key).2⟩
 
-It only records a pending code hash, which changes no account and no slot. -/
-private theorem paysSlots_setcodefromStep {evm after : Evm fork StateGasMeter}
-    (running : evm.running = true) (h : setcodefromStep fork evm = .ok after) :
+/-- SETSELFDELEGATE from a running frame pays for its slots.
+
+It only records an indicator, which changes no account and no slot. -/
+private theorem paysSlots_setselfdelegateStep {evm after : Evm fork StateGasMeter}
+    (running : evm.running = true) (h : setselfdelegateStep fork evm = .ok after) :
     PaysSlots evm after := by
-  unfold setcodefromStep at h
-  by_cases hs : evm.message.isStatic = true
-  · rw [ite_eq_left_of_eq_true _ _ (eq_true hs)] at h
-    cases h
-  rw [ite_eq_right_of_eq_false _ _ (eq_false hs)] at h
-  by_cases hc : Blocks.isSystemContract fork evm.message.currentTarget = true
-  · rw [ite_eq_left_of_eq_true _ _ (eq_true hc)] at h
-    cases h
-  rw [ite_eq_right_of_eq_false _ _ (eq_false hc)] at h
-  obtain ⟨⟨w, e1⟩, h1, h⟩ := Base.bind_ok_iff.mp h
-  dsimp only at h
-  -- The check of the own code records at most one read.
-  obtain ⟨⟨own, e1'⟩, ho, h⟩ := Base.bind_ok_iff.mp h
-  dsimp only at h
-  have p1 : SurplusKept e1 e1' := by
-    rcases runsOwnCode_frame ho with rfl | ⟨d, rfl⟩
-    · exact ⟨rfl, le_rfl⟩
-    · exact surplusKept_recordAccountRead _ d
-  -- A halt from here on rolls the meter back.
-  rcases keepReads_eq_ok h with h | ⟨e, rfl⟩
-  rotate_left
-  · exact paysSlots_exceptionalHalt _ _ _
-  -- The refusal throws, which the halt above covers.
-  split at h
-  rotate_left
-  · simp [throw, throwThe, MonadExceptOf.throw, bind, Except.bind] at h
-  obtain ⟨e2, h2, h⟩ := Base.bind_ok_iff.mp h
-  -- The pop, the check, the access, the charge and the read keep the surplus.
-  have pre := ((((surplusKept_popWord h1).trans p1).trans
-    (surplusKept_accessAddress e1' (toAddressMasked w))).trans (surplusKept_chargeGas h2)).trans
-      (surplusKept_recordAccountRead _ (toAddressMasked w))
+  obtain ⟨-, word, popped, charged, code, h1, h2, -, -, h⟩ := setselfdelegateStep_eq_ok h
   have kept : ∀ e : Evm fork StateGasMeter, SurplusKept e (advance e) := fun _ => ⟨rfl, le_rfl⟩
-  rcases keepReads_eq_ok h with h | ⟨e, rfl⟩
-  · obtain ⟨valid, -, h⟩ := Base.bind_ok_iff.mp h
-    split at h
-    · obtain ⟨e3, h3, h⟩ := Base.bind_ok_iff.mp h
-      cases h
-      exact paysSlots_of_surplusKept running ((pre.trans (surplusKept_pushWord h3)).trans (kept _))
-    obtain ⟨e4, h4, h⟩ := Base.bind_ok_iff.mp h
-    have p4 := (pre.trans (surplusKept_chargeGas h4)).trans
-      (surplusKept_recordAccountRead _ e4.message.currentTarget)
-    -- The record of the pending code hash changes no account and no slot.
-    have pending : ∀ (e : Evm fork StateGasMeter) (a : Address) (codeHash : Base.Hash32),
-        SurplusKept e { e with state := e.state.setPendingCode a codeHash } :=
-      fun _ _ _ => ⟨rfl, le_of_eq rfl⟩
-    split at h
-    · obtain ⟨e7, h7, h⟩ := Base.bind_ok_iff.mp h
-      obtain ⟨e6, h6, h⟩ := Base.bind_ok_iff.mp h
-      cases h
-      exact paysSlots_of_surplusKept running ((((p4.trans (surplusKept_chargeGas h7)).trans
-        (pending _ _ _)).trans (surplusKept_pushWord h6)).trans (kept _))
-    · obtain ⟨e7, h7, h⟩ := Base.bind_ok_iff.mp h
-      cases h7
-      obtain ⟨e6, h6, h⟩ := Base.bind_ok_iff.mp h
-      cases h
-      exact paysSlots_of_surplusKept running
-        (((p4.trans (pending _ _ _)).trans (surplusKept_pushWord h6)).trans (kept _))
-  · exact paysSlots_exceptionalHalt _ _ _
+  have pre := (surplusKept_popWord h1).trans (surplusKept_chargeGas h2)
+  rcases h with ⟨-, pushed, h3, rfl⟩ | ⟨-, pushed, h3, rfl⟩
+  · exact paysSlots_of_surplusKept running ((pre.trans (surplusKept_pushWord h3)).trans (kept _))
+  · exact paysSlots_of_surplusKept running (((pre.trans (surplusKept_selfDelegate _ _)).trans
+      (surplusKept_pushWord h3)).trans (kept _))
 
 /-! ## APPROVE -/
 
@@ -681,7 +653,7 @@ theorem paysSlots_instruction (hfork : .glamsterdam ≤ fork) {op : Op}
     (hcode : HasNonceOrCode evm.state evm.message.currentTarget)
     (hrun : instruction fork op = some run) (h : run evm = .ok after) : PaysSlots evm after := by
   unfold instruction at hrun
-  -- Take an instruction other than SSTORE, SELFDESTRUCT, SETCODEFROM and APPROVE.
+  -- Take an instruction other than SSTORE, SELFDESTRUCT, SETSELFDELEGATE and APPROVE.
   --
   -- It charges only execution gas, or halts.
   --
@@ -713,9 +685,9 @@ theorem paysSlots_instruction (hfork : .glamsterdam ≤ fork) {op : Op}
     exact paysSlots_selfdestructStep running h
   rcases orElse_eq_some hrun with hf | hf
   rotate_left
-  · cases op <;> simp only [setcodefromOpStep, Option.some.injEq, reduceCtorEq] at hf
+  · cases op <;> simp only [setselfdelegateOpStep, Option.some.injEq, reduceCtorEq] at hf
     subst hf
-    exact paysSlots_setcodefromStep running h
+    exact paysSlots_setselfdelegateStep running h
   -- APPROVE pays for the keyed-nonce slots that it writes.
   by_cases hop : op = .approve
   · subst hop

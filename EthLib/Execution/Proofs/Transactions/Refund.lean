@@ -59,7 +59,7 @@ theorem NoStorageWrite.modifyState {tx tx' : TransactionState} {address : Addres
 theorem NoStorageWrite.setCode {tx tx' : TransactionState} {address : Address}
     {code : ByteArray} (hw : NoStorageWrite tx) (h : tx.setCode fork address code = .ok tx') :
     NoStorageWrite tx' := by
-  dsimp only [TransactionState.setCode] at h
+  dsimp only [TransactionState.setCode, TransactionState.storeCode] at h
   split at h <;>
   · refine NoStorageWrite.modifyState ?_ h
     exact fun a k => hw a k

@@ -83,19 +83,17 @@ private theorem readsLe_delegate {state state' : TransactionState} {authority : 
 private theorem getCode_getAccount_eq {block : BlockState}
     (covers : CoversBlock block account code) {tx other : TransactionState}
     (hagree : AgreesOn account slot code tx other) (horigin : CodeOrigin fork block tx)
-    (hin : ∀ a, a ∈ tx.accountReads → account a) {address : Address} (ha : account address) :
+    {address : Address} (ha : account address) :
     other.getCode (other.getAccount address).codeHash =
       tx.getCode (tx.getAccount address).codeHash := by
   rw [hagree.getAccount_eq (.inr ha)]
   refine hagree.getCode_eq ?_
-  -- A code hash in the block is that of the account, or of an account that the state read.
-  rcases horigin.1 address with he | hw | heq | ⟨-, source, hs, heq⟩ | ⟨-, other, hp⟩
+  -- A code hash in the block is that of the account.
+  rcases horigin.1 address with he | hw | heq | ⟨-, other, hp⟩
   · exact .inl he
   · exact .inr (.inl hw)
   · rw [heq]
     exact .inr (.inr (covers.code address ha))
-  · rw [heq]
-    exact .inr (.inr (covers.code source (hin source hs)))
   -- A block state has no pending code hash.
   · simp [TransactionState.ofBlock] at hp
 
@@ -142,10 +140,10 @@ private def DelegationsAgree (account : Address → Prop)
 private theorem authorityAccepts_eq {block : BlockState}
     (covers : CoversBlock block account code) {tx other : TransactionState}
     (hagree : AgreesOn account slot code tx other) (horigin : CodeOrigin fork block tx)
-    (hin : ∀ a, a ∈ tx.accountReads → account a) {authority : Address} (ha : account authority)
+    {authority : Address} (ha : account authority)
     (auth : Authorization) :
     authorityAccepts other authority auth = authorityAccepts tx authority auth := by
-  have hcode := getCode_getAccount_eq covers hagree horigin hin ha
+  have hcode := getCode_getAccount_eq covers hagree horigin ha
   rw [hagree.getAccount_eq (.inr ha)] at hcode
   simp only [authorityAccepts, hagree.getAccount_eq (.inr ha), hcode]
 
@@ -204,16 +202,14 @@ private theorem applyAuthorization_agrees {block : BlockState}
     cases hacc : authorityAccepts (done.state.recordAccountRead authority) authority auth with
     | error e =>
       simp only [hacc, Except.mapError, bind, Except.bind, outState, Function.comp] at hreads
-      rw [authorityAccepts_eq covers hrecord horigin' hreads.account
-          (hreads.account _ hmem), hacc]
+      rw [authorityAccepts_eq covers hrecord horigin' (hreads.account _ hmem), hacc]
       exact ⟨rfl, hrecord⟩
     | ok accepts =>
       simp only [hacc, Except.mapError, bind, Except.bind] at hreads ⊢
       cases accepts with
       | false =>
         simp only [Bool.false_eq_true, ↓reduceIte, pure, Except.pure, outState] at hreads ⊢
-        rw [authorityAccepts_eq covers hrecord horigin' hreads.account
-          (hreads.account _ hmem), hacc]
+        rw [authorityAccepts_eq covers hrecord horigin' (hreads.account _ hmem), hacc]
         exact ⟨rfl, hrecord⟩
       | true =>
         simp only [↓reduceIte] at hreads ⊢
@@ -244,7 +240,7 @@ private theorem applyAuthorization_agrees {block : BlockState}
         have hpay2 := payAuthorization_withState (fork := fork) covers (done := d)
           (other := other.recordAccountRead authority) (by rw [← hd]; exact hrecord)
           (by rw [← hd]; exact hparent) ha auth
-        rw [authorityAccepts_eq covers hrecord horigin' hin.account ha, hacc, hd', hpay2]
+        rw [authorityAccepts_eq covers hrecord horigin' ha, hacc, hd', hpay2]
         simp only [↓reduceIte]
         cases hpay : payAuthorization fork d authority auth with
         | error e => exact ⟨rfl, hrecord⟩
@@ -395,7 +391,7 @@ private def callRest (message : Message fork) (target : Address) (substate : Sub
   let substate := { substate with accessedAddresses := accessed }
   let state := state.recordAccountRead target
   let code ← (state.getCode (state.getAccount target).codeHash).mapError (.state ·, state)
-  match if fork ≥ .pectra ∧ !isProtocolVerifier fork target then delegatedAddress code
+  match if fork ≥ .pectra ∧ !isProtocolVerifier fork target then delegatedAddress fork code
       else none with
   | some delegate =>
     let meter ← if fork ≥ .glamsterdam then
@@ -446,7 +442,7 @@ private theorem readsLe_callRest {message : Message fork} {target : Address}
   | error e => exact .refl _
   | ok cd =>
     simp only
-    cases (if fork ≥ .pectra ∧ !isProtocolVerifier fork target then delegatedAddress cd
+    cases (if fork ≥ .pectra ∧ !isProtocolVerifier fork target then delegatedAddress fork cd
       else none) with
     | none => exact .refl _
     | some dg =>
@@ -485,14 +481,14 @@ private theorem callRest_framesAgree {block : BlockState}
   have ht : account target := hin.account _ (mem_recordAccountRead _ _)
   unfold callRest at hreads ⊢
   simp only [bind, Except.bind, Except.mapError, pure, Except.pure] at hreads ⊢
-  rw [getCode_getAccount_eq covers hrecord horigin' hin.account ht]
+  rw [getCode_getAccount_eq covers hrecord horigin' ht]
   cases hc : (state.recordAccountRead target).getCode
     ((state.recordAccountRead target).getAccount target).codeHash with
   | error e => exact ⟨rfl, hrecord⟩
   | ok cd =>
     rw [hc] at hreads
     simp only at hreads ⊢
-    cases hd : (if fork ≥ .pectra ∧ !isProtocolVerifier fork target then delegatedAddress cd
+    cases hd : (if fork ≥ .pectra ∧ !isProtocolVerifier fork target then delegatedAddress fork cd
       else none) with
     | none => exact ⟨rfl, hrecord⟩
     | some dg =>
@@ -517,7 +513,7 @@ private theorem callRest_framesAgree {block : BlockState}
               (((state.recordAccountRead target).recordAccountRead dg).getAccount dg).codeHash <;>
             exact ha
           have hdg : account dg := hin2 _ (mem_recordAccountRead _ _)
-          rw [getCode_getAccount_eq covers hrecord2 horigin2 hin2 hdg]
+          rw [getCode_getAccount_eq covers hrecord2 horigin2 hdg]
           cases ((state.recordAccountRead target).recordAccountRead dg).getCode
             (((state.recordAccountRead target).recordAccountRead dg).getAccount dg).codeHash <;>
           exact ⟨rfl, hrecord2⟩
@@ -530,7 +526,7 @@ private theorem callRest_framesAgree {block : BlockState}
             (((state.recordAccountRead target).recordAccountRead dg).getAccount dg).codeHash <;>
           exact ha
         have hdg : account dg := hin2 _ (mem_recordAccountRead _ _)
-        rw [getCode_getAccount_eq covers hrecord2 horigin2 hin2 hdg]
+        rw [getCode_getAccount_eq covers hrecord2 horigin2 hdg]
         cases ((state.recordAccountRead target).recordAccountRead dg).getCode
           (((state.recordAccountRead target).recordAccountRead dg).getAccount dg).codeHash <;>
         exact ⟨rfl, hrecord2⟩
@@ -755,7 +751,7 @@ end Helpers
 
 /-! ## The pending code hashes
 
-From Hegotá, SETCODEFROM records a pending code hash for the account of its frame.
+From Hegotá, SETSELFDELEGATE records a pending code hash for the account of its frame.
 
 The end of the message adopts each one, so each such account must be in the sets.
 

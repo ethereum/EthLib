@@ -1,5 +1,6 @@
 module
 
+public import EthLib.Execution.Proofs.Transactions.FrameMarks
 public import EthLib.Execution.Proofs.Transactions.FrameRebuild
 public import EthLib.Execution.Proofs.Transactions.ProofFrame
 public import EthLib.Execution.Proofs.Transactions.StorageInvariant
@@ -21,7 +22,7 @@ No frame of the transaction may output another code with the Keccak-256 hash of 
 
 Source: [EIP-8141][eip-8141].
 
-[eip-8141]: https://github.com/ethereum/EIPs/blob/7188434ff8a816c192663fb8b150ae344ad52fa3/EIPS/eip-8141.md#behavior
+[eip-8141]: https://github.com/ethereum/EIPs/blob/d44d2fd4d748a6b5620529e377349d865e9fc7f0/EIPS/eip-8141.md#behavior
 -/
 
 @[expose] public section
@@ -107,9 +108,11 @@ def FrameTransactionApart (blockEnv : BlockEnvironment fork) (env : FrameTxEnv) 
 /-! ## One frame -/
 
 variable (address code Inv) in
-/-- The account at `address` holds `code` with its storage in `Inv`, in a state of `parent`. -/
+/-- The account at `address` holds `code` with its storage in `Inv`, in a state of `parent`.
+
+The transaction has not created it. -/
 def FrameGood (parent : BlockState) (state : TransactionState) : Prop :=
-  GoodAt address code Inv state ∧ state.parent = parent
+  GoodAt address code Inv state ∧ state.parent = parent ∧ address ∉ state.createdAccounts
 
 /-- An approval keeps the invariant and the account at `address`, and the block of its state.
 
@@ -123,13 +126,19 @@ theorem FrameGood.attemptApproval (hyp : CodeHyp code) {parent : BlockState}
   ⟨good.1.of_attemptApproval hyp safe h,
     (rel_of_approved (P := fun a b => b.parent = a.parent) (fun _ => rfl)
       (fun hab hbc => hbc.trans hab) TransactionState.parent_incrementNonce
-      TransactionState.parent_setAccountBalance TransactionState.parent_setStorage h).trans good.2⟩
+      TransactionState.parent_setAccountBalance TransactionState.parent_setStorage h).trans
+      good.2.1,
+    (rel_of_approved (P := fun a b => b.createdAccounts = a.createdAccounts) (fun _ => rfl)
+      (fun hab hbc => hbc.trans hab) TransactionState.createdAccounts_modifyState
+      TransactionState.createdAccounts_modifyState TransactionState.createdAccounts_setStorage
+      h) ▸ good.2.2⟩
 
-/-- A state with the same writes in the same block keeps the invariant and the account. -/
+/-- A state with the same writes, block and created accounts keeps the invariant and the account. -/
 theorem FrameGood.of_sameWrites {parent : BlockState} {state state' : TransactionState}
     (h : SameWrites state' state) (hp : state'.parent = state.parent)
+    (hc : state'.createdAccounts = state.createdAccounts)
     (good : FrameGood address code Inv parent state) : FrameGood address code Inv parent state' :=
-  ⟨good.1.of_keepsAt (KeepsAt.of_sameWrites h hp), hp.trans good.2⟩
+  ⟨good.1.of_keepsAt (KeepsAt.of_sameWrites h hp), hp.trans good.2.1, hc ▸ good.2.2⟩
 
 /-- A call with no authorization that runs at its target keeps the invariant and the account.
 
@@ -166,8 +175,22 @@ theorem FrameGood.call (hyp : CodeHyp code)
     unfold ApproveSafe
     rw [txEnv_prepareFirstFrame hprep]
     exact safe
-  exact ⟨goodAt_processMessage hyp frames safe1 hrun far (good.1.of_keepsAt keeps) (runs good.1.1),
-    (parent_processMessage hrun).trans (parent1.trans good.2)⟩
+  have good1 : GoodAt address code Inv first.state := good.1.of_keepsAt keeps
+  -- The account holds code, so the call never creates it.
+  have hcode1 : (first.state.getAccount address).codeHash ≠ EMPTY_CODE_HASH := by
+    rw [good1.1.1]
+    exact hyp.hash_ne
+  have fresh1 : address ∉ first.state.createdAccounts := by
+    rw [createdAccounts_prepareFirstFrame hprep]
+    exact good.2.2
+  -- A call runs code only at an account that holds code.
+  have fr := createsFresh_processMessage hrun fun hs =>
+    .inl (codeHash_prepareFirstFrame htarget hprep hs)
+  refine ⟨goodAt_processMessage hyp frames safe1 hrun far good1 (runs good.1.1),
+    (parent_processMessage hrun).trans (parent1.trans good.2.1), fun mem => ?_⟩
+  rcases fr.fresh address mem fresh1 with h0 | h0
+  · exact hcode1 h0.2
+  · exact h0.elim
 
 /-- A frame keeps the invariant and the account at `address`, and the block of its state.
 
@@ -201,20 +224,20 @@ theorem executeFrame_goodAt (hyp : CodeHyp code)
   generalize frameOrigin env frame = origin at h apart
   -- The frame reads its target, then its caller when it sends value.
   have g1 : FrameGood address code Inv parent (run.state.recordAccountRead target) :=
-    good.of_sameWrites (SameWrites.recordAccountRead _ _) rfl
+    good.of_sameWrites (SameWrites.recordAccountRead _ _) rfl rfl
   generalize hs2 : (if frame.value ≠ 0 then (run.state.recordAccountRead target).recordAccountRead
     origin else run.state.recordAccountRead target) = s2 at h apart
   have g2 : FrameGood address code Inv parent s2 := by
     subst hs2
     split
-    · exact g1.of_sameWrites (SameWrites.recordAccountRead _ _) rfl
+    · exact g1.of_sameWrites (SameWrites.recordAccountRead _ _) rfl rfl
     · exact g1
   -- A proof frame only reads.
   split at h
   · obtain ⟨⟨holds, state⟩, hc, h⟩ := bind_ok_iff.mp h
     cases h
-    obtain ⟨hw, hp, -⟩ := proveClaim_sameWrites hc
-    exact good.of_sameWrites hw hp
+    obtain ⟨hw, hp, hcr⟩ := proveClaim_sameWrites hc
+    exact good.of_sameWrites hw hp hcr
   split at h
   · cases h
     exact good
@@ -237,7 +260,7 @@ theorem executeFrame_goodAt (hyp : CodeHyp code)
   · split at h
     · cases h
     · cases h
-      exact g2.of_sameWrites (SameWrites.withReadsOf _ _) rfl
+      exact g2.of_sameWrites (SameWrites.withReadsOf _ _) rfl rfl
   · rename_i first hprep
     obtain ⟨⟨evm, used⟩, hrun, h⟩ := bind_ok_iff.mp h
     have g3 := FrameGood.call hyp frames htarget safe1 hprep (apart first hprep).1 hrun g2
@@ -245,7 +268,9 @@ theorem executeFrame_goodAt (hyp : CodeHyp code)
     · -- A frame that succeeds writes the pending code hashes.
       cases h
       exact ⟨goodAt_writePendingCode g3.1 fun hf => (apart first hprep).2 hf _ hrun,
-        (TransactionState.parent_writePendingCode fork _).trans g3.2⟩
+        (TransactionState.parent_writePendingCode fork _).trans g3.2.1,
+        fun hmem => g3.2.2 (by
+          rwa [(TransactionState.writePendingCode_fields fork _).2.2.2.1] at hmem)⟩
     · cases h
       exact g3
 
@@ -256,7 +281,8 @@ theorem FrameGood.rollback {parent : BlockState} {run : FrameRun} {point : Frame
     (grun : FrameGood address code Inv parent run.state)
     (gpoint : FrameGood address code Inv parent point.run.state) :
     FrameGood address code Inv parent (run.rollback point).state :=
-  ⟨gpoint.1.of_keepsAt (keepsAt_restoreTxState (grun.2.trans gpoint.2.symm)), grun.2⟩
+  ⟨gpoint.1.of_keepsAt (keepsAt_restoreTxState (grun.2.1.trans gpoint.2.1.symm)), grun.2.1,
+    grun.2.2⟩
 
 variable (address code Inv) in
 /-- The loop state, and each point that it can roll back to, keep the invariant and the account. -/
@@ -384,15 +410,18 @@ Each call that runs `code` at `address` must keep them, with the gas meter of fr
 
 With nonce keys, `Inv` must survive the writes of keyed-nonce slots, since an approval writes them.
 
-No frame of the transaction may output a code that collides with `code`. -/
+No frame of the transaction may output a code that collides with `code`.
+
+From Cancun the account is never deleted at the end, since the transaction must not have created it.
+-/
 theorem processFrameTransaction_goodAt (hyp : CodeHyp code)
-    (frames : FramesKeepCode address code fork FrameGasMeter Inv)
+    (frames : FramesKeepCode address code fork FrameGasMeter Inv) (hfork : .dencun ≤ fork)
     {blockEnv : BlockEnvironment fork} {validation : FrameValidation} {env : FrameTxEnv}
     {fees : FrameFees} {baseFee blobBaseFee : Nat} {state : TransactionState}
     {precompiles : Address → Option Address} {out : FrameTxOutput}
     (safe : env.tx.nonceKeys = [] ∨ NonceSafe address Inv)
     (apart : FrameTransactionApart address code blockEnv env fees.gasPrice precompiles state)
-    (good : GoodAt address code Inv state)
+    (good : GoodAt address code Inv state) (fresh : address ∉ state.createdAccounts)
     (h : processFrameTransaction fork blockEnv validation env fees baseFee blobBaseFee state
       precompiles = .ok out) :
     GoodAt address code Inv out.state := by
@@ -400,14 +429,29 @@ theorem processFrameTransaction_goodAt (hyp : CodeHyp code)
   obtain ⟨run, hrun, h⟩ := bind_ok_iff.mp h
   -- The loop starts with no batch and no prefix end.
   have grun := runFrames_goodAt (parent := state.parent) hyp frames safe _ _ _ run apart
-    ⟨⟨good, rfl⟩, (fun _ hp => nomatch hp), (fun _ hp => nomatch hp)⟩ hrun
+    ⟨⟨good, rfl, fresh⟩, (fun _ hp => nomatch hp), (fun _ hp => nomatch hp)⟩ hrun
+  -- The frames mark only accounts that the transaction created, which the account is not.
+  have created := (markSteps_created hfork).runFrames hfork _ _ _ run hrun
+    (loopMarks_start (fun _ h => nomatch h))
+  have unmarked : address ∉ run.journal.marked := fun mem => grun.2.2 (created address mem)
   split at h
   · -- The payer gets the rest of the escrow, then the coinbase gets the tip.
     obtain ⟨paid, hpaid, h⟩ := bind_ok_iff.mp h
     obtain ⟨tipped, htipped, h⟩ := bind_ok_iff.mp h
+    obtain ⟨deleted, hdeleted, h⟩ := bind_ok_iff.mp h
     cases h
-    exact (grun.1.of_keepsAt (keepsAt_createEther hyp (mapError_ok_iff.mp hpaid))).of_keepsAt
-      (keepsAt_createEther hyp (mapError_ok_iff.mp htipped))
+    have gtipped :=
+      (grun.1.of_keepsAt (keepsAt_createEther hyp (mapError_ok_iff.mp hpaid))).of_keepsAt
+        (keepsAt_createEther hyp (mapError_ok_iff.mp htipped))
+    -- Then the marked accounts are deleted, which leaves the account.
+    have hd := mapError_ok_iff.mp hdeleted
+    have same := sameOutside_deleteMarkedAccounts hd address (by simpa using unmarked)
+    have hacc : deleted.getAccount address = tipped.getAccount address := by
+      simp only [TransactionState.getAccount, same.1]
+    obtain ⟨⟨hhash, hcode⟩, hinv⟩ := gtipped
+    refine ⟨⟨by rw [hacc]; exact hhash, (getCode_deleteMarkedAccounts hd _).trans hcode⟩, ?_⟩
+    rw [show deleted.getStorage address = tipped.getStorage address from funext same.2.1]
+    exact hinv
   · cases h
 
 end EthLib.Execution.Transactions

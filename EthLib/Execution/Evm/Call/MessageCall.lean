@@ -99,6 +99,8 @@ def checkSignerCode (signer : Address) (evm : Evm fork Meter) : Except EvmError 
     -- Step 5: the raw code of the account, with no delegation followed.
     let code ← accountCode paid signer
     -- Steps 6 and 7: the address stays only for empty code or a delegation indicator.
+    --
+    -- That indicator is `0xef0100 || address` exactly, so one of EIP-7851 empties the output.
     if code.isEmpty || isValidDelegation code then return paid
     else return { paid with output := .empty }
 
@@ -316,36 +318,11 @@ A creation whose init code succeeds pays for the output and deploys it as code.
 
 When it cannot, it fails with no gas left, and from Byzantium with no output.
 
-From Hegotá, a creation whose init code recorded a pending code hash for its account writes it.
-
-It then deploys nothing, and its output is the code behind that hash.
-
-It fails instead, with no gas left and no output, when its init code also returned data.
-
-That is [EIP-8298][eip8298].
-
-[eip8298]: https://github.com/ethereum/EIPs/blob/06f4e92ed06a8a123e39df4e437119583b621e86/EIPS/eip-8298.md#contract-creation
 -/
 def depositCode (fork : Fork) (snapshot : TransactionState) (evm : Evm fork Meter) :
     Except EvmError (Evm fork Meter) :=
   -- An init code that failed puts back the state from before the creation.
   if evm.error.isSome then .ok { evm with state := evm.state.restoreTxState snapshot }
-  -- EIP-8298, from Hegotá: a pending code hash of the account comes first.
-  else if fork ≥ .hegota ∧ evm.message.currentTarget ∈ evm.state.pendingCode then
-    -- Return data beside it fails the creation, as invalid code does; it is not checked.
-    if evm.output.size ≠ 0 then
-      .ok { evm with
-        state := evm.state.restoreTxState snapshot
-        gas := GasMeter.exhaust evm.gas
-        output := .empty
-        error := some .codeAdoptionWithReturnData }
-    else do
-      -- Else the pending code hash is written, with no code deposit.
-      let state := evm.state.writePendingCodeOf evm.message.currentTarget
-      -- The creation reports the code behind that hash as the code it deploys.
-      let code ← (state.getCode (state.getAccount evm.message.currentTarget).codeHash).mapError
-        .state
-      return { evm with state, output := code }
   else
     -- The code is the output of the init code.
     let code := evm.output
@@ -394,15 +371,6 @@ theorem gasHeld_depositCode_le [LawfulGasMeter Meter] {snapshot : TransactionSta
   split at h
   · cases h
     exact Nat.le_refl _
-  -- From Hegotá, a pending code hash keeps the gas of the init code, or fails with none.
-  split at h
-  · split at h
-    · cases h
-      dsimp only
-      omega
-    · obtain ⟨_, -, h⟩ := Base.bind_ok_iff.mp h
-      cases h
-      exact Nat.le_refl _
   split at h
   · cases h
     dsimp only

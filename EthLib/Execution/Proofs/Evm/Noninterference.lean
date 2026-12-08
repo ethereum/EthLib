@@ -1195,70 +1195,28 @@ private theorem selfdestructStep_keeps :
       (by simp only [recordAccountRead, sg.2]; exact hcurrent) hb
     exact keepReads_keeps hag (fun err h _ => herr err h) hok h
 
-/-- The part of SETCODEFROM after the record of the source, which keeps its reads. -/
-private def setcodefromRest (fork : Base.Fork) (source : Address) (evm : Evm fork Meter) :
-    Except EvmError (Evm fork Meter) := do
-  if !(← validSource evm source) then
+/-- What SETSELFDELEGATE does once it has popped, paid and read the code of its account. -/
+private def selfDelegateTail (fork : Base.Fork) (word : U256) (code : ByteArray)
+    (evm : Evm fork Meter) : Except EvmError (Evm fork Meter) :=
+  if !isDelegation fork code then throw .selfDelegateWithoutDelegation
+  else if toAddressMasked word = NULL_ADDRESS then do
     let evm ← pushWord evm 0
     return advance evm
-  let evm ← chargeGas evm GasCosts.WARM_ACCESS
-  let current := evm.message.currentTarget
-  let evm := recordAccountRead evm current
-  let codeHash := (evm.state.getAccount source).codeHash
-  let replaced := evm.state.pendingCode.getD current (evm.state.getAccount current).codeHash
-  let evm ← if replaced ≠ codeHash then chargeGas evm GasCosts.ACCOUNT_WRITE else pure evm
-  let evm := { evm with state := evm.state.setPendingCode current codeHash }
-  let evm ← pushWord evm 1
-  return advance evm
+  else do
+    let indicator := ecdsaDisabledIndicator (toAddressMasked word)
+    let state := (evm.state.storeCode indicator).setPendingCode evm.message.currentTarget
+      (Cryptography.Hash.Keccak.keccak256 indicator)
+    let evm ← pushWord { evm with state } 1
+    return advance evm
 
-/-- The part of SETCODEFROM after the check of the own code, which keeps the read of the check. -/
-private def setcodefromChecked (fork : Base.Fork) (word : U256) (own : Bool)
-    (evm : Evm fork Meter) : Except EvmError (Evm fork Meter) := do
-  unless own do throw .codeChangeInDelegatedContext
-  let (cold, evm) := accessAddress evm (toAddressMasked word)
-  let evm ← chargeGas evm (externalBaseCost fork cold)
-  let evm := recordAccountRead evm (toAddressMasked word)
-  keepReads evm id (setcodefromRest fork (toAddressMasked word) evm)
-
-private theorem setcodefromStep_eq (evm : Evm fork Meter) : setcodefromStep fork evm = (do
+private theorem setselfdelegateStep_eq (evm : Evm fork Meter) : setselfdelegateStep fork evm = (do
     if evm.message.isStatic then throw .writeInStaticContext
-    if Blocks.isSystemContract fork evm.message.currentTarget then
-      throw .codeChangeInSystemContract
     let (word, evm) ← popWord evm
-    let (own, evm) ← runsOwnCode evm
-    keepReads evm id (setcodefromChecked fork word own evm)) := rfl
-
-/-- The rest of SETCODEFROM keeps the reads it starts with. -/
-private theorem accountReads_setcodefromRest {source x : Address} {evm a1 : Evm fork Meter}
-    (h : setcodefromRest fork source evm = .ok a1) (hx : x ∈ evm.state.accountReads) :
-    x ∈ a1.state.accountReads := by
-  unfold setcodefromRest at h
-  obtain ⟨valid, -, h⟩ := Base.bind_ok_iff.mp h
-  split at h
-  · obtain ⟨e3, h3, h⟩ := Base.bind_ok_iff.mp h
-    cases h
-    rw [show (advance e3).state = evm.state from (pushWord_sameContext h3).state]
-    exact hx
-  obtain ⟨e4, h4, h⟩ := Base.bind_ok_iff.mp h
-  have hx4 : x ∈ (recordAccountRead e4 e4.message.currentTarget).state.accountReads := by
-    simp only [recordAccountRead, (chargeGas_sameContext h4).state]
-    exact (State.TransactionState.mem_accountReads_recordAccountRead _ _ _).mpr (.inr hx)
-  dsimp only at h
-  split at h
-  · -- The charge and the record of the pending code hash keep the reads.
-    obtain ⟨e7, h7, h⟩ := Base.bind_ok_iff.mp h
-    obtain ⟨e6, h6, h⟩ := Base.bind_ok_iff.mp h
-    cases h
-    rw [show (advance e6).state = _ from (pushWord_sameContext h6).state]
-    show x ∈ e7.state.accountReads
-    rw [(chargeGas_sameContext h7).state]
-    exact hx4
-  · obtain ⟨e8, h8, h⟩ := Base.bind_ok_iff.mp h
-    cases h8
-    obtain ⟨e6, h6, h⟩ := Base.bind_ok_iff.mp h
-    cases h
-    rw [show (advance e6).state = _ from (pushWord_sameContext h6).state]
-    exact hx4
+    let evm ← chargeGas evm GasCosts.OPCODE_SETSELFDELEGATE
+    let code ← accountCode evm evm.message.currentTarget
+    selfDelegateTail fork word code evm) := by
+  unfold setselfdelegateStep selfDelegateTail
+  rfl
 
 omit [GasMeter Meter] in
 /-- A push and an advance move a replaced state through, and keep agreeing states. -/
@@ -1283,157 +1241,6 @@ private theorem pushAdvance_keeps {evm : Evm fork Meter} {tx other : State.Trans
     rw [show (advance p).state = tx from (pushWord_sameContext hpush).state]
     exact hag
 
-private theorem setcodefromRest_keeps {source : Address} {evm : Evm fork Meter}
-    {other : State.TransactionState}
-    (hag : AgreesOn account slot code evm.state other) (hcodes : CodesIn account code evm.state)
-    (hsrc : account source) (hcur : account evm.message.currentTarget) :
-    (∀ err, setcodefromRest fork source evm = .error err →
-        setcodefromRest fork source { evm with state := other } = .error err) ∧
-      ∀ a1, setcodefromRest fork source evm = .ok a1 →
-        ∃ a2, setcodefromRest fork source { evm with state := other } = .ok a2 ∧
-          FrameAgrees account slot code a1 a2 := by
-  -- The validity of the source reads the source account and its code, which agree.
-  have hv : validSource { evm with state := other } source = validSource evm source := by
-    unfold validSource
-    dsimp only
-    rw [hag.getAccountOptional_eq (.inr hsrc)]
-    cases hacc : evm.state.getAccountOptional source with
-    | none => rfl
-    | some acct =>
-      dsimp only
-      have hhash : (evm.state.getAccount source).codeHash = acct.codeHash := by
-        simp [State.TransactionState.getAccount, hacc]
-      rw [hag.getCode_eq (hhash ▸ hcodes source hsrc), hag.tracker.createdAccounts]
-  unfold setcodefromRest
-  rw [hv]
-  rcases hval : validSource evm source with e | valid
-  · exact ⟨fun _ h => h, fun _ h => by cases h⟩
-  simp only [Base.ok_bind]
-  cases valid
-  · -- An invalid source pushes 0 and keeps the state.
-    split
-    · exact pushAdvance_keeps (evm := evm) hag 0
-    · rename_i hcond
-      simp at hcond
-  split
-  · rename_i hcond
-    simp at hcond
-  rw [chargeGas_withState evm other]
-  rcases hc : chargeGas evm GasCosts.WARM_ACCESS with e | g
-  · exact ⟨fun _ h => by cases h; rfl, fun _ h => by cases h⟩
-  simp only [Base.map_ok, Base.ok_bind]
-  have cg := chargeGas_sameContext hc
-  have hcur' : account g.message.currentTarget := by
-    rw [cg.message]
-    exact hcur
-  -- Both frames read the same code hashes, at the source and at the current account.
-  have hagR : AgreesOn account slot code
-      (g.state.recordAccountRead g.message.currentTarget)
-      (other.recordAccountRead g.message.currentTarget) := by
-    rw [cg.state]
-    exact hag.recordAccountRead _
-  have hsrcAcc := hagR.getAccount_eq (.inr hsrc)
-  have hcurAcc := hagR.getAccount_eq (.inr hcur')
-  -- Both frames branch alike on whether the write changes the pending code hash.
-  have hiff : ((other.recordAccountRead g.message.currentTarget).pendingCode.getD
-      g.message.currentTarget ((other.recordAccountRead g.message.currentTarget).getAccount
-        g.message.currentTarget).codeHash ≠
-      ((other.recordAccountRead g.message.currentTarget).getAccount source).codeHash) ↔
-    ((g.state.recordAccountRead g.message.currentTarget).pendingCode.getD
-      g.message.currentTarget ((g.state.recordAccountRead g.message.currentTarget).getAccount
-        g.message.currentTarget).codeHash ≠
-      ((g.state.recordAccountRead g.message.currentTarget).getAccount source).codeHash) := by
-    rw [hsrcAcc, hcurAcc, hagR.tracker.pendingCode]
-  by_cases hne : (recordAccountRead g g.message.currentTarget).state.pendingCode.getD
-      g.message.currentTarget ((recordAccountRead g g.message.currentTarget).state.getAccount
-        g.message.currentTarget).codeHash ≠
-      ((recordAccountRead g g.message.currentTarget).state.getAccount source).codeHash
-  · -- A changed code hash is charged, then recorded in both states.
-    have hne2 : (recordAccountRead ({ g with state := other } : Evm fork Meter)
-        g.message.currentTarget).state.pendingCode.getD
-        g.message.currentTarget ((recordAccountRead ({ g with state := other } : Evm fork Meter)
-          g.message.currentTarget).state.getAccount g.message.currentTarget).codeHash ≠
-        ((recordAccountRead ({ g with state := other } : Evm fork Meter)
-          g.message.currentTarget).state.getAccount source).codeHash := hiff.mpr hne
-    rw [ite_eq_left_of_eq_true _ _ (eq_true hne), ite_eq_left_of_eq_true _ _ (eq_true hne2)]
-    simp only [recordAccountRead]
-    rw [chargeGas_withState { g with state := g.state.recordAccountRead g.message.currentTarget }
-      (other.recordAccountRead g.message.currentTarget)]
-    rcases hc2 : chargeGas { g with state := g.state.recordAccountRead g.message.currentTarget }
-        GasCosts.ACCOUNT_WRITE with e | g2
-    · exact ⟨fun _ h => by cases h; rfl, fun _ h => by cases h⟩
-    simp only [Base.map_ok, Base.ok_bind]
-    have cg2 := chargeGas_sameContext hc2
-    have hag2 : AgreesOn account slot code g2.state
-        (other.recordAccountRead g.message.currentTarget) := by
-      rw [cg2.state]
-      exact hagR
-    rw [hsrcAcc]
-    exact pushAdvance_keeps
-      (evm := { g2 with state := (g2.state.setPendingCode g.message.currentTarget
-        ((g.state.recordAccountRead g.message.currentTarget).getAccount source).codeHash) })
-      (hag2.setPendingCode g.message.currentTarget
-        ((g.state.recordAccountRead g.message.currentTarget).getAccount source).codeHash) 1
-  · -- An unchanged code hash is not charged.
-    have hne2 : ¬(recordAccountRead ({ g with state := other } : Evm fork Meter)
-        g.message.currentTarget).state.pendingCode.getD
-        g.message.currentTarget ((recordAccountRead ({ g with state := other } : Evm fork Meter)
-          g.message.currentTarget).state.getAccount g.message.currentTarget).codeHash ≠
-        ((recordAccountRead ({ g with state := other } : Evm fork Meter)
-          g.message.currentTarget).state.getAccount source).codeHash := fun h => hne (hiff.mp h)
-    rw [ite_eq_right_of_eq_false _ _ (eq_false hne), ite_eq_right_of_eq_false _ _ (eq_false hne2)]
-    simp only [recordAccountRead, pure, Except.pure, Base.ok_bind]
-    rw [hsrcAcc]
-    exact pushAdvance_keeps
-      (evm := { g with state := ((g.state.recordAccountRead g.message.currentTarget).setPendingCode
-        g.message.currentTarget
-        ((g.state.recordAccountRead g.message.currentTarget).getAccount source).codeHash) })
-      (hagR.setPendingCode g.message.currentTarget
-        ((g.state.recordAccountRead g.message.currentTarget).getAccount source).codeHash) 1
-
-omit [GasMeter Meter] in
-/-- The check that a frame runs the own code of its account reads only agreeing data.
-
-A delegate that the check reads joins the reads of its frame, so the sets must hold it. -/
-private theorem runsOwnCode_congr {account : Address → Prop} {slot : Address → Bytes32 → Prop}
-    {code : Hash32 → Prop} {evm : Evm fork Meter} {other : State.TransactionState}
-    (hag : AgreesOn account slot code evm.state other) (hcodes : CodesIn account code evm.state)
-    (hcur : account evm.message.currentTarget) :
-    (∀ err, runsOwnCode evm = .error err → runsOwnCode { evm with state := other } = .error err) ∧
-      ∀ own after, runsOwnCode evm = .ok (own, after) →
-        (∀ address, address ∈ after.state.accountReads → account address) →
-        ∃ other', runsOwnCode { evm with state := other } =
-            .ok (own, { after with state := other' }) ∧
-          AgreesOn account slot code after.state other' := by
-  unfold runsOwnCode
-  dsimp only
-  rw [hag.getAccount_eq (.inr hcur)]
-  by_cases hempty : (evm.state.getAccount evm.message.currentTarget).codeHash = EMPTY_CODE_HASH
-  · simp only [hempty, ↓reduceIte, pure, Except.pure]
-    refine ⟨fun _ h => (by cases h), fun own after h _ => ?_⟩
-    obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Except.ok.inj h)
-    exact ⟨other, rfl, hag⟩
-  · simp only [hempty, ↓reduceIte]
-    rw [hag.getCode_eq (hcodes _ hcur)]
-    rcases hget : evm.state.getCode (evm.state.getAccount evm.message.currentTarget).codeHash with
-      se | c
-    · exact ⟨fun _ h => h, fun _ _ h => by cases h⟩
-    · simp only [Except.mapError, Base.ok_bind, pure, Except.pure]
-      split
-      · next d hd =>
-          refine ⟨fun _ h => (by cases h), fun own after h hreads => ?_⟩
-          obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Except.ok.inj h)
-          -- The delegate is a recorded read of the frame, so the states agree on it.
-          have hdd := hag.getAccount_eq (address := d) (.inr (hreads d
-            ((State.TransactionState.mem_accountReads_recordAccountRead _ _ _).mpr (.inl rfl))))
-          refine ⟨other.recordAccountRead d, ?_, hag.recordAccountRead d⟩
-          simp only [recordAccountRead, State.TransactionState.getAccount_recordAccountRead]
-          congr 3
-          rw [hdd]
-      · refine ⟨fun _ h => (by cases h), fun own after h _ => ?_⟩
-        obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Except.ok.inj h)
-        exact ⟨other, rfl, hag⟩
-
 omit [GasMeter Meter] in
 private theorem keeps_of_error_pair
     {run : Evm fork Meter → Except EvmError (Evm fork Meter)}
@@ -1447,176 +1254,71 @@ private theorem keeps_of_error_pair
   rw [h1, h2]
   exact ⟨fun _ h _ => h, fun _ h => by cases h⟩
 
-/-- The part of SETCODEFROM after the check keeps the reads it starts with. -/
-private theorem accountReads_setcodefromChecked {word : U256} {own : Bool} {x : Address}
-    {evm a1 : Evm fork Meter} (h : setcodefromChecked fork word own evm = .ok a1)
-    (hx : x ∈ evm.state.accountReads) : x ∈ a1.state.accountReads := by
-  cases own
-  · simp [setcodefromChecked, throw, throwThe, MonadExceptOf.throw, bind, Except.bind] at h
-  rcases hacc : accessAddress evm (toAddressMasked word) with ⟨cold, g⟩
-  have sg : g.state = evm.state := by
-    obtain ⟨_, hg⟩ := accessAddress_snd evm (toAddressMasked word)
-    rw [hacc] at hg
-    simp only at hg
-    rw [hg]
-  rcases hcharge : chargeGas g (externalBaseCost fork cold) with e | g2
-  · simp [setcodefromChecked, hacc, hcharge, bind, Except.bind] at h
-  have hmem : x ∈ (recordAccountRead g2 (toAddressMasked word)).state.accountReads := by
-    simp only [recordAccountRead, (chargeGas_sameContext hcharge).state, sg]
-    exact (State.TransactionState.mem_accountReads_recordAccountRead _ _ _).mpr (.inr hx)
-  have k : setcodefromChecked fork word true evm =
-      keepReads (recordAccountRead g2 (toAddressMasked word)) id
-        (setcodefromRest fork (toAddressMasked word)
-          (recordAccountRead g2 (toAddressMasked word))) := by
-    simp only [setcodefromChecked, hacc, hcharge, Base.ok_bind]
-    rfl
-  rw [k] at h
-  rcases keepReads_eq_ok h with hr | ⟨e, rfl⟩
-  · exact accountReads_setcodefromRest hr hmem
-  · exact hmem
-
-private theorem setcodefromChecked_keeps {word : U256} {own : Bool} {g : Evm fork Meter}
-    {other : State.TransactionState} (hag : AgreesOn account slot code g.state other)
-    (hcodes : CodesIn account code g.state) (hcurrent : account g.message.currentTarget) :
-    (∀ err, setcodefromChecked fork word own g = .error err → err.aborts = false →
-        setcodefromChecked fork word own { g with state := other } = .error err) ∧
-      ∀ a1, setcodefromChecked fork word own g = .ok a1 → ReadsIn account slot a1.state →
-        ∃ a2, setcodefromChecked fork word own { g with state := other } = .ok a2 ∧
-          FrameAgrees account slot code a1 a2 := by
-  cases own
-  · exact keeps_of_error (error := .codeChangeInDelegatedContext) fun s' => by
-      simp [setcodefromChecked, throw, throwThe, MonadExceptOf.throw, bind, Except.bind]
-  rcases hacc : accessAddress g (toAddressMasked word) with ⟨cold, g1⟩
-  have sg : g1.state = g.state ∧ g1.message = g.message := by
-    obtain ⟨_, hg⟩ := accessAddress_snd g (toAddressMasked word)
-    rw [hacc] at hg
-    simp only at hg
-    rw [hg]
-    exact ⟨rfl, rfl⟩
-  rcases hcharge : chargeGas g1 (externalBaseCost fork cold) with e | g2
-  · refine keeps_of_error_pair (error := e) ?_ ?_
-    · simp only [setcodefromChecked, hacc, hcharge]
-      rfl
-    · have hcharge2 : chargeGas { g1 with state := other } (externalBaseCost fork cold) =
-          .error e := by
-        rw [chargeGas_withState, hcharge]
-        rfl
-      simp only [setcodefromChecked, accessAddress_withState, hacc, hcharge2]
-      rfl
-  have hcharge2 : chargeGas { g1 with state := other } (externalBaseCost fork cold) =
-      .ok { g2 with state := other } := by
-    rw [chargeGas_withState, hcharge]
-    rfl
-  have cg2 := chargeGas_sameContext hcharge
-  have k1 : setcodefromChecked fork word true g =
-      keepReads (recordAccountRead g2 (toAddressMasked word)) id
-        (setcodefromRest fork (toAddressMasked word)
-          (recordAccountRead g2 (toAddressMasked word))) := by
-    simp only [setcodefromChecked, hacc, hcharge, Base.ok_bind]
-    rfl
-  have k2 : setcodefromChecked fork word true { g with state := other } =
-      keepReads { recordAccountRead g2 (toAddressMasked word) with
-          state := other.recordAccountRead (toAddressMasked word) } id
-        (setcodefromRest fork (toAddressMasked word)
-          { recordAccountRead g2 (toAddressMasked word) with
-            state := other.recordAccountRead (toAddressMasked word) }) := by
-    simp only [setcodefromChecked, accessAddress_withState, hacc, hcharge2, Base.ok_bind]
-    rfl
-  refine ⟨fun err h nab => ?_, fun a1 h reads => ?_⟩
-  · rw [k1] at h
-    rw [(keepReads_eq_error.mp h).2] at nab
-    cases nab
-  · rw [k1] at h
-    rw [k2]
-    have hst : (recordAccountRead g2 (toAddressMasked word)).state =
-        g.state.recordAccountRead (toAddressMasked word) := by
-      simp only [recordAccountRead, cg2.state, sg.1]
-    have hmsg : (recordAccountRead g2 (toAddressMasked word)).message = g.message := by
-      simp only [recordAccountRead, cg2.message, sg.2]
-    -- The source is a recorded read of the result, so it is in the first set.
-    have hsrc : account (toAddressMasked word) := by
-      refine reads.account _ ?_
-      have hmem : toAddressMasked word ∈
-          (recordAccountRead g2 (toAddressMasked word)).state.accountReads := by
-        rw [hst]
-        exact (State.TransactionState.mem_accountReads_recordAccountRead _ _ _).mpr (.inl rfl)
-      rcases keepReads_eq_ok h with hr | ⟨e, rfl⟩
-      · exact accountReads_setcodefromRest hr hmem
-      · exact hmem
-    have hagR : AgreesOn account slot code
-        (recordAccountRead g2 (toAddressMasked word)).state
-        (other.recordAccountRead (toAddressMasked word)) := by
-      rw [hst]
-      exact hag.recordAccountRead _
-    obtain ⟨herr, hok⟩ := setcodefromRest_keeps (fork := fork) (source := toAddressMasked word)
-      hagR (by rw [hst]; exact hcodes) hsrc (by rw [hmsg]; exact hcurrent)
-    exact keepReads_keeps hagR (fun err h _ => herr err h) hok h
-
-private theorem setcodefromStep_keeps :
-    KeepsAgreement account slot code (setcodefromStep (Meter := Meter) fork) := by
+/-- SETSELFDELEGATE reads only the code of the current account, so it keeps agreeing frames. -/
+private theorem setselfdelegateStep_keeps :
+    KeepsAgreement account slot code (setselfdelegateStep (Meter := Meter) fork) := by
   intro e1 e2 hrel hcodes hcurrent
   obtain ⟨s, rfl⟩ : ∃ s, e2 = { e1 with state := s } := ⟨_, hrel.rest⟩
   by_cases static : e1.message.isStatic = true
   · exact keeps_of_error (error := .writeInStaticContext) fun s' => by
-      simp [setcodefromStep, static, throw, throwThe, MonadExceptOf.throw, bind, Except.bind]
-  by_cases system : Blocks.isSystemContract fork e1.message.currentTarget = true
-  · exact keeps_of_error (error := .codeChangeInSystemContract) fun s' => by
-      simp [setcodefromStep, static, system, throw, throwThe, MonadExceptOf.throw, bind,
-        Except.bind]
-  rcases hs : e1.stack.val with _ | ⟨word, rest⟩
-  · exact keeps_of_error (error := .stackUnderflow) fun s' => by
-      simp [setcodefromStep_eq, static, system, popWord_of_nil (evm := { e1 with state := s' }) hs,
-        bind, Except.bind]
-  obtain ⟨f1, hp1, -, -⟩ := popWord_cons hs
-  have pf1 := popWord_sameContext hp1
-  have hp2 : popWord ({ e1 with state := s } : Evm fork Meter) =
-      .ok (word, { f1 with state := s }) := by
-    rw [popWord_withState, hp1]
-    rfl
-  obtain ⟨hownErr, hownOk⟩ := runsOwnCode_congr (slot := slot) (evm := f1) (other := s)
-    (by rw [pf1.state]; exact hrel.state) (by rw [pf1.state]; exact hcodes)
-    (by rw [pf1.message]; exact hcurrent)
-  rcases hr : runsOwnCode f1 with er | ⟨own, f2⟩
-  · refine keeps_of_error_pair (error := er) ?_ ?_
-    · simp [setcodefromStep_eq, static, system, hp1, hr, bind, Except.bind]
-    · simp [setcodefromStep_eq, static, system, hp2, hownErr er hr, bind, Except.bind]
-  have k1 : setcodefromStep fork e1 = keepReads f2 id (setcodefromChecked fork word own f2) := by
-    simp [setcodefromStep_eq, static, system, hp1, hr, bind, Except.bind]
-  refine ⟨fun err h nab => ?_, fun a1 h reads => ?_⟩
-  · -- After the check, a failure that does not abort halts the frame with its reads.
-    rw [k1] at h
-    rw [(keepReads_eq_error.mp h).2] at nab
-    cases nab
-  rw [k1] at h
-  -- The reads of the check stay in the result, so they are in the sets.
-  have hgrow : ∀ x, x ∈ f2.state.accountReads → x ∈ a1.state.accountReads := by
-    intro x hx
-    rcases keepReads_eq_ok h with hc | ⟨e, rfl⟩
-    · exact accountReads_setcodefromChecked hc hx
-    · exact hx
-  obtain ⟨s2, hr2, hag2⟩ := hownOk own f2 hr fun x hx => reads.account x (hgrow x hx)
-  have k2 : setcodefromStep fork { e1 with state := s } =
-      keepReads { f2 with state := s2 } id
-        (setcodefromChecked fork word own { f2 with state := s2 }) := by
-    simp [setcodefromStep_eq, static, system, hp2, hr2, bind, Except.bind]
-  -- The check keeps the frame, or records the read of one account.
-  have hmsg2 : f2.message = e1.message := by
-    rcases runsOwnCode_frame hr with rfl | ⟨d, rfl⟩
-    · exact pf1.message
-    · exact pf1.message
-  have hcodes2 : CodesIn account code f2.state := by
-    rcases runsOwnCode_frame hr with rfl | ⟨d, rfl⟩
-    · rw [pf1.state]
+      simp [setselfdelegateStep, static, throw, throwThe, MonadExceptOf.throw, bind, Except.bind]
+  -- Both frames pop the same word and pay the same gas.
+  rcases hp : popWord e1 with er | ⟨word, f1⟩
+  · refine keeps_of_error_pair (error := er) ?_ ?_ <;>
+      simp [setselfdelegateStep_eq, static, popWord_withState, hp, bind, Except.bind, Functor.map,
+        Except.map]
+  rcases hg : chargeGas f1 GasCosts.OPCODE_SETSELFDELEGATE with er | f2
+  · refine keeps_of_error_pair (error := er) ?_ ?_ <;>
+      simp [setselfdelegateStep_eq, static, popWord_withState, hp, chargeGas_withState, hg, bind,
+        Except.bind, Functor.map, Except.map]
+  have c1 := popWord_sameContext hp
+  have c2 := chargeGas_sameContext hg
+  have k1 : setselfdelegateStep fork e1 = accountCode f2 f2.message.currentTarget >>= fun code =>
+      selfDelegateTail fork word code f2 := by
+    simp [setselfdelegateStep_eq, static, hp, hg, bind, Except.bind]
+  have k2 : setselfdelegateStep fork { e1 with state := s } =
+      accountCode ({ f2 with state := s } : Evm fork Meter) f2.message.currentTarget >>=
+        fun code => selfDelegateTail fork word code { f2 with state := s } := by
+    simp [setselfdelegateStep_eq, static, popWord_withState, hp, chargeGas_withState, hg, bind,
+      Except.bind, Functor.map, Except.map]
+  -- Both frames read the same code of the current account, which is in the sets.
+  have hag : AgreesOn account slot code f2.state s := by
+    rw [c2.state, c1.state]
+    exact hrel.state
+  have ha : account f2.message.currentTarget := by
+    rw [c2.message, c1.message]
+    exact hcurrent
+  have hread : accountCode ({ f2 with state := s } : Evm fork Meter) f2.message.currentTarget =
+      accountCode f2 f2.message.currentTarget := by
+    have hc : CodesIn account code f2.state := by
+      rw [c2.state, c1.state]
       exact hcodes
-    · rw [show (recordAccountRead f1 d).state = f1.state.recordAccountRead d from rfl, pf1.state]
-      exact hcodes
-  obtain ⟨herr, hok⟩ := setcodefromChecked_keeps (fork := fork) (word := word) (own := own)
-    hag2 hcodes2 (by rw [hmsg2]; exact hcurrent)
-  rw [k2]
-  refine keepReads_keeps hag2 herr (fun a1' h1 => ?_) h
-  rw [h1] at h
-  cases h
-  exact hok _ h1 reads
+    simp only [accountCode]
+    rw [hag.getAccount_eq (.inr ha), hag.getCode_eq (hc _ ha)]
+  rw [k1, k2, hread]
+  rcases hc : accountCode f2 f2.message.currentTarget with er | bytes
+  · simp only [bind, Except.bind]
+    exact ⟨fun _ h _ => h, fun _ h => by cases h⟩
+  simp only [Base.ok_bind, selfDelegateTail]
+  -- Code that is no indicator halts both frames.
+  by_cases hd : isDelegation fork bytes = true
+  rotate_left
+  · have hnd : (!isDelegation fork bytes) = true := by simpa using hd
+    simp only [hnd, ↓reduceIte]
+    exact ⟨fun _ h _ => h, fun _ h => by simp [throw, throwThe, MonadExceptOf.throw] at h⟩
+  have hnd : (!isDelegation fork bytes) = false := by simpa using hd
+  simp only [hnd, Bool.false_eq_true, ↓reduceIte]
+  by_cases hz : toAddressMasked word = NULL_ADDRESS
+  · simp only [hz, ↓reduceIte]
+    obtain ⟨he, ho⟩ := pushAdvance_keeps (evm := f2) hag 0
+    exact ⟨fun err h _ => he err h, fun a1 h _ => ho a1 h⟩
+  · simp only [hz, ↓reduceIte]
+    -- Both frames store the same indicator and record it as pending.
+    obtain ⟨he, ho⟩ := pushAdvance_keeps (evm := f2)
+      ((hag.storeCode (ecdsaDisabledIndicator (toAddressMasked word))).setPendingCode
+        f2.message.currentTarget
+        (Cryptography.Hash.Keccak.keccak256 (ecdsaDisabledIndicator (toAddressMasked word)))) 1
+    exact ⟨fun err h _ => he err h, fun a1 h _ => ho a1 h⟩
 
 private theorem accountStep_keeps {op : Op}
     {run : Evm fork Meter → Except EvmError (Evm fork Meter)}
@@ -1947,9 +1649,9 @@ private theorem instruction_keeps {op : Op}
   · exact (selfdestructOpStep_keeps hf).inFrame
   rcases orElse_eq_some hrun with hf | hf
   · exact frameStep_keeps hf
-  · cases op <;> simp only [setcodefromOpStep, Option.some.injEq, reduceCtorEq] at hf
+  · cases op <;> simp only [setselfdelegateOpStep, Option.some.injEq, reduceCtorEq] at hf
     subst hf
-    exact setcodefromStep_keeps.inFrame
+    exact setselfdelegateStep_keeps.inFrame
 
 /-- Each instruction of the dispatch gives agreeing frames when it starts from agreeing frames.
 

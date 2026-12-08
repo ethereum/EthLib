@@ -12,11 +12,11 @@ So the code that a run fetches depends only on the block and on the codes that t
 
 Take a state where each account has no code, a written code, or a code hash of the block.
 
-That hash is the one of the account in the block, or of an account that the transaction read.
+That hash is the one of the account in the block.
 
-The last case is the code that SETCODEFROM records as pending from Hegotá, by EIP-8298.
+From Hegotá, SETSELFDELEGATE records a pending hash, by EIP-7851, and stores its code first.
 
-A later write adopts a pending hash, so each one has such an origin too.
+A later write adopts a pending hash, so each one is written or empty.
 
 Every call and every creation keeps that, whether its frame ends with an error or not.
 
@@ -30,6 +30,7 @@ Source: [EIP-7928, Scope and Inclusion][eip7928].
 namespace EthLib.Execution.Evm
 
 open EthLib.Base (Address Bytes32 Fork Hash32 U256)
+open EthLib.Cryptography.Hash.Keccak (keccak256)
 open EthLib.Execution.State
   (Account BlockState EMPTY_CODE_HASH StateError TransactionState)
 
@@ -37,78 +38,33 @@ variable {fork : Fork} {Meter : Type} [GasMeter Meter]
 
 /-! ## A relation of states -/
 
-/-- A code hash in `tx'` that is empty, written, held in `tx`, or pending in `tx`.
+/-- A code hash in `tx'` that is empty, written, the account's own hash in `tx`, or pending in `tx`.
 
-The hash held in `tx` is at the account, or at one account that `tx'` read.
-
-The hash of another account comes only from SETCODEFROM, so only from Hegotá.
-
-So does a hash pending in `tx`, which a creation or the end of a top-level frame writes. -/
+A hash pending in `tx` comes only from Hegotá, and the end of a top-level frame writes it. -/
 def HashFrom (fork : Fork) (tx tx' : TransactionState) (address : Address) (codeHash : Hash32) :
     Prop :=
   codeHash = EMPTY_CODE_HASH ∨ codeHash ∈ tx'.codeWrites ∨
     codeHash = (tx.getAccount address).codeHash ∨
-    (.hegota ≤ fork ∧ ∃ source ∈ tx'.accountReads, codeHash = (tx.getAccount source).codeHash) ∨
     .hegota ≤ fork ∧ ∃ other : Address, tx.pendingCode[other]? = some codeHash
 
-/-- A code hash in `tx'` that is empty, written, held in `tx`, or pending in `tx`.
-
-The hash held in `tx` is at an account that `tx'` read. -/
+/-- A code hash in `tx'` that is empty, written, or pending in `tx`. -/
 def SourceFrom (tx tx' : TransactionState) (codeHash : Hash32) : Prop :=
   codeHash = EMPTY_CODE_HASH ∨ codeHash ∈ tx'.codeWrites ∨
-    (∃ source ∈ tx'.accountReads, codeHash = (tx.getAccount source).codeHash) ∨
     ∃ other : Address, tx.pendingCode[other]? = some codeHash
 
 /-- From Hegotá, each code hash pending in `tx'` comes from `tx`.
 
-SETCODEFROM records it, and a deposit of code or the end of the transaction adopts it. -/
+SETSELFDELEGATE records it, and the end of a top-level frame adopts it. -/
 def PendingFrom (fork : Fork) (tx tx' : TransactionState) : Prop :=
   ∀ (address : Address) (codeHash : Hash32), tx'.pendingCode[address]? = some codeHash →
     .hegota ≤ fork →
     SourceFrom tx tx' codeHash
 
-/-- Each code hash of `tx'` that changed from `tx` names code that does not start with 0xef.
-
-It covers only a new hash that is neither written nor empty.
-
-From Hegotá, it leaves out a hash pending in `tx`, which the state that recorded it covers.
-
-From Hegotá, SETCODEFROM makes such a change, and its source must hold such code, by EIP-8298. -/
-def AdoptedFrom (fork : Fork) (tx tx' : TransactionState) : Prop :=
-  ∀ address, (tx'.getAccount address).codeHash ∉ tx'.codeWrites →
-    (tx'.getAccount address).codeHash ≠ (tx.getAccount address).codeHash →
-    (tx'.getAccount address).codeHash ≠ EMPTY_CODE_HASH →
-    (.hegota ≤ fork →
-      ∀ other : Address, tx.pendingCode[other]? ≠ some (tx'.getAccount address).codeHash) →
-    ∀ code, tx'.getCode (tx'.getAccount address).codeHash = .ok code → code[0]? ≠ some 0xef
-
-/-- From Hegotá, each code hash pending in `tx'` names code that does not start with 0xef.
-
-It covers only a hash that is neither written, empty, nor pending in `tx`. -/
-def PendingAdoptedFrom (fork : Fork) (tx tx' : TransactionState) : Prop :=
-  ∀ (address : Address) (codeHash : Hash32), tx'.pendingCode[address]? = some codeHash →
-    .hegota ≤ fork →
-    codeHash ∉ tx'.codeWrites → codeHash ≠ EMPTY_CODE_HASH →
-    (∀ other : Address, tx.pendingCode[other]? ≠ some codeHash) →
-    ∀ code, tx'.getCode codeHash = .ok code → code[0]? ≠ some 0xef
-
-/-- A state whose code hashes are those of another adopts nothing from it. -/
-theorem AdoptedFrom.of_same {tx tx' : TransactionState}
-    (h : ∀ address, (tx'.getAccount address).codeHash = (tx.getAccount address).codeHash) :
-    AdoptedFrom fork tx tx' :=
-  fun address _ hne => absurd (h address) hne
-
 /-- A state whose pending code hashes are pending in another takes them from it. -/
 theorem PendingFrom.of_sub {tx tx' : TransactionState}
     (h : ∀ (address : Address) (codeHash : Hash32), tx'.pendingCode[address]? = some codeHash →
       tx.pendingCode[address]? = some codeHash) : PendingFrom fork tx tx' :=
-  fun address _ hp _ => .inr (.inr (.inr ⟨address, h _ _ hp⟩))
-
-/-- A state whose pending code hashes are pending in another has no new one. -/
-theorem PendingAdoptedFrom.of_sub {tx tx' : TransactionState}
-    (h : ∀ (address : Address) (codeHash : Hash32), tx'.pendingCode[address]? = some codeHash →
-      tx.pendingCode[address]? = some codeHash) : PendingAdoptedFrom fork tx tx' :=
-  fun address _ hp _ _ _ hnot => absurd (h _ _ hp) (hnot address)
+  fun address _ hp _ => .inr (.inr ⟨address, h _ _ hp⟩)
 
 /-- A code read at a hash that the second state did not write is the code of the first. -/
 theorem getCode_eq_of_not_mem {tx tx' : TransactionState} (hp : tx'.parent = tx.parent)
@@ -134,146 +90,91 @@ structure KeepsCodeOrigin (fork : Fork) (tx tx' : TransactionState) : Prop where
   codeWrites : ∀ codeHash, codeHash ∈ tx.codeWrites → codeHash ∈ tx'.codeWrites
   /-- Each code hash comes from the first state. -/
   codeHash : ∀ address, HashFrom fork tx tx' address (tx'.getAccount address).codeHash
-  /-- Each adopted code hash names code that does not start with 0xef. -/
-  adopted : AdoptedFrom fork tx tx'
   /-- Each pending code hash comes from the first state. -/
   pending : PendingFrom fork tx tx'
-  /-- Each new pending code hash names code that does not start with 0xef. -/
-  pendingAdopted : PendingAdoptedFrom fork tx tx'
 
-/-- Each account has no code, a written code, or a block code hash of it or of a read account.
+/-- Each account has no code, a written code, or its own code hash of the block.
 
-From Hegotá, each pending code hash is empty, written, or the block code hash of a read account. -/
+From Hegotá, each pending code hash is empty or written. -/
 def CodeOrigin (fork : Fork) (block : BlockState) (tx : TransactionState) : Prop :=
   (∀ address, HashFrom fork (.ofBlock block) tx address (tx.getAccount address).codeHash) ∧
     PendingFrom fork (.ofBlock block) tx
 
-/-- A hash from one state stays from it once the second state reads and writes more. -/
+/-- A hash from one state stays from it once the second state writes more. -/
 theorem HashFrom.mono {a b c : TransactionState} {address : Address} {codeHash : Hash32}
-    (h : HashFrom fork a b address codeHash) (hr : b.ReadsLe c)
+    (h : HashFrom fork a b address codeHash)
     (hw : ∀ codeHash, codeHash ∈ b.codeWrites → codeHash ∈ c.codeWrites) :
     HashFrom fork a c address codeHash := by
-  rcases h with he | hw' | heq | ⟨hfk, source, hs, heq⟩ | hp
+  rcases h with he | hw' | heq | hp
   · exact .inl he
   · exact .inr (.inl (hw _ hw'))
   · exact .inr (.inr (.inl heq))
-  · exact .inr (.inr (.inr (.inl ⟨hfk, source, hr.accountReads _ hs, heq⟩)))
-  · exact .inr (.inr (.inr (.inr hp)))
+  · exact .inr (.inr (.inr hp))
 
-/-- A source hash from one state stays from it once the second state reads and writes more. -/
+/-- A source hash from one state stays from it once the second state writes more. -/
 theorem SourceFrom.mono {a b c : TransactionState} {codeHash : Hash32}
-    (h : SourceFrom a b codeHash) (hr : b.ReadsLe c)
+    (h : SourceFrom a b codeHash)
     (hw : ∀ codeHash, codeHash ∈ b.codeWrites → codeHash ∈ c.codeWrites) :
     SourceFrom a c codeHash := by
-  rcases h with he | hw' | ⟨source, hs, heq⟩ | hp
+  rcases h with he | hw' | hp
   · exact .inl he
   · exact .inr (.inl (hw _ hw'))
-  · exact .inr (.inr (.inl ⟨source, hr.accountReads _ hs, heq⟩))
-  · exact .inr (.inr (.inr hp))
+  · exact .inr (.inr hp)
 
 /-- From Hegotá, a source hash is a hash from the same state at any account. -/
 theorem SourceFrom.hashFrom {tx tx' : TransactionState} {codeHash : Hash32}
     (hfork : .hegota ≤ fork) (h : SourceFrom tx tx' codeHash) (address : Address) :
     HashFrom fork tx tx' address codeHash := by
-  rcases h with he | hw | ⟨source, hs, heq⟩ | hp
+  rcases h with he | hw | hp
   · exact .inl he
   · exact .inr (.inl hw)
-  · exact .inr (.inr (.inr (.inl ⟨hfork, source, hs, heq⟩)))
-  · exact .inr (.inr (.inr (.inr ⟨hfork, hp⟩)))
+  · exact .inr (.inr (.inr ⟨hfork, hp⟩))
 
 /-- A source hash of the second state from the first comes from any state the first comes from.
 
 From Hegotá, the pending hashes of the first must come from that state too. -/
 theorem SourceFrom.trans {a b c : TransactionState} {codeHash : Hash32}
-    (hab : ∀ address, HashFrom fork a b address (b.getAccount address).codeHash)
-    (hpab : PendingFrom fork a b) (hbr : b.ReadsLe c)
+    (hpab : PendingFrom fork a b)
     (hbw : ∀ codeHash, codeHash ∈ b.codeWrites → codeHash ∈ c.codeWrites)
     (hfork : .hegota ≤ fork) (h : SourceFrom b c codeHash) : SourceFrom a c codeHash := by
-  rcases h with he | hw | ⟨source, hs, heq⟩ | ⟨other, hp⟩
+  rcases h with he | hw | ⟨other, hp⟩
   · exact .inl he
   · exact .inr (.inl hw)
-  · rw [heq]
-    rcases (hab source).mono hbr hbw with he | hw | heq' | ⟨-, source', hs', heq'⟩ | ⟨-, hp⟩
-    · exact .inl he
-    · exact .inr (.inl hw)
-    · exact .inr (.inr (.inl ⟨source, hs, heq'⟩))
-    · exact .inr (.inr (.inl ⟨source', hs', heq'⟩))
-    · exact .inr (.inr (.inr hp))
-  · exact (hpab other codeHash hp hfork).mono hbr hbw
+  · exact (hpab other codeHash hp hfork).mono hbw
 
 /-- A hash of the second state from the first comes from any state that the first comes from.
 
 From Hegotá, the pending hashes of the first must come from that state too. -/
 theorem HashFrom.trans {a b c : TransactionState} {address : Address} {codeHash : Hash32}
     (hab : ∀ address, HashFrom fork a b address (b.getAccount address).codeHash)
-    (hpab : PendingFrom fork a b) (hbr : b.ReadsLe c)
+    (hpab : PendingFrom fork a b)
     (hbw : ∀ codeHash, codeHash ∈ b.codeWrites → codeHash ∈ c.codeWrites)
     (h : HashFrom fork b c address codeHash) : HashFrom fork a c address codeHash := by
-  rcases h with he | hw | heq | ⟨hfk, source, hs, heq⟩ | ⟨hfk, other, hp⟩
+  rcases h with he | hw | heq | ⟨hfk, other, hp⟩
   · exact .inl he
   · exact .inr (.inl hw)
   · rw [heq]
-    exact (hab address).mono hbr hbw
-  · rw [heq]
-    rcases (hab source).mono hbr hbw with he | hw | heq' | ⟨hfk', source', hs', heq'⟩ | hp
-    · exact .inl he
-    · exact .inr (.inl hw)
-    · exact .inr (.inr (.inr (.inl ⟨hfk, source, hs, heq'⟩)))
-    · exact .inr (.inr (.inr (.inl ⟨hfk', source', hs', heq'⟩)))
-    · exact .inr (.inr (.inr (.inr hp)))
-  · exact ((hpab other codeHash hp hfk).mono hbr hbw).hashFrom hfk address
+    exact (hab address).mono hbw
+  · exact ((hpab other codeHash hp hfk).mono hbw).hashFrom hfk address
 
 /-- Pending hashes of the second state from the first come from any state the first comes from.
 -/
-theorem PendingFrom.trans {a b c : TransactionState}
-    (hab : ∀ address, HashFrom fork a b address (b.getAccount address).codeHash)
-    (hpab : PendingFrom fork a b) (hbr : b.ReadsLe c)
+theorem PendingFrom.trans {a b c : TransactionState} (hpab : PendingFrom fork a b)
     (hbw : ∀ codeHash, codeHash ∈ b.codeWrites → codeHash ∈ c.codeWrites)
     (hpbc : PendingFrom fork b c) : PendingFrom fork a c :=
-  fun address codeHash hp hfork => (hpbc address codeHash hp hfork).trans hab hpab hbr hbw hfork
+  fun address codeHash hp hfork => (hpbc address codeHash hp hfork).trans hpab hbw hfork
 
 /-- A state keeps the origin of its own code hashes. -/
 theorem KeepsCodeOrigin.refl (tx : TransactionState) : KeepsCodeOrigin fork tx tx :=
-  ⟨.refl tx, rfl, fun _ h => h, fun _ => .inr (.inr (.inl rfl)), .of_same fun _ => rfl,
-    .of_sub fun _ _ h => h, .of_sub fun _ _ h => h⟩
-
-/-- A hash of a third state that neither writes nor empties names code without 0xef up front.
-
-The second state covers it when the hash is pending there, and the third state otherwise. -/
-private theorem KeepsCodeOrigin.good_of_middle {a b c : TransactionState}
-    (hab : KeepsCodeOrigin fork a b) (hp : c.parent = b.parent)
-    (hw : ∀ codeHash, codeHash ∈ b.codeWrites → codeHash ∈ c.codeWrites) {codeHash : Hash32}
-    (hnw : codeHash ∉ c.codeWrites) (hempty : codeHash ≠ EMPTY_CODE_HASH)
-    (hnp : .hegota ≤ fork → ∀ other : Address, a.pendingCode[other]? ≠ some codeHash)
-    (hgood : (.hegota ≤ fork → ∀ other : Address, b.pendingCode[other]? ≠ some codeHash) →
-      ∀ code, c.getCode codeHash = .ok code → code[0]? ≠ some 0xef) :
-    ∀ code, c.getCode codeHash = .ok code → code[0]? ≠ some 0xef := by
-  by_cases hb : ∃ other : Address, .hegota ≤ fork ∧ b.pendingCode[other]? = some codeHash
-  · obtain ⟨other, hfk, ho⟩ := hb
-    intro code hread
-    rw [getCode_eq_of_not_mem hp hw hnw] at hread
-    exact hab.pendingAdopted other codeHash ho hfk (fun hm => hnw (hw _ hm)) hempty (hnp hfk)
-      code hread
-  · exact hgood fun hfk other ho => hb ⟨other, hfk, ho⟩
+  ⟨.refl tx, rfl, fun _ h => h, fun _ => .inr (.inr (.inl rfl)), .of_sub fun _ _ h => h⟩
 
 /-- Two states in a row that each keep the origin of the code hashes keep it together. -/
 theorem KeepsCodeOrigin.trans {a b c : TransactionState} (hab : KeepsCodeOrigin fork a b)
     (hbc : KeepsCodeOrigin fork b c) : KeepsCodeOrigin fork a c :=
   ⟨hab.readsLe.trans hbc.readsLe, hbc.parent.trans hab.parent,
     fun h hh => hbc.codeWrites h (hab.codeWrites h hh),
-    fun x => (hbc.codeHash x).trans hab.codeHash hab.pending hbc.readsLe hbc.codeWrites,
-    fun x hnw hne hempty hnp code hread => by
-      by_cases hb : (c.getAccount x).codeHash = (b.getAccount x).codeHash
-      -- A hash kept from the middle state names the code that it named there.
-      · rw [getCode_eq_of_not_mem hbc.parent hbc.codeWrites hnw] at hread
-        rw [hb] at hnw hne hempty hread hnp
-        exact hab.adopted x (fun hm => hnw (hbc.codeWrites _ hm)) hne hempty hnp code hread
-      · exact hab.good_of_middle hbc.parent hbc.codeWrites hnw hempty hnp
-          (fun hnpb => hbc.adopted x hnw hb hempty hnpb) code hread,
-    hab.pending.trans hab.codeHash hbc.readsLe hbc.codeWrites hbc.pending,
-    fun x h hp hfk hnw hempty hnp code hread =>
-      hab.good_of_middle hbc.parent hbc.codeWrites hnw hempty (fun _ => hnp)
-        (fun hnpb => hbc.pendingAdopted x h hp hfk hnw hempty (hnpb hfk)) code hread⟩
+    fun x => (hbc.codeHash x).trans hab.codeHash hab.pending hbc.codeWrites,
+    hab.pending.trans hbc.codeWrites hbc.pending⟩
 
 /-- A state with the same writes and more reads keeps the origin of the code hashes. -/
 theorem KeepsCodeOrigin.of_readsMore {tx tx' : TransactionState} (h : tx.ReadsMore tx') :
@@ -281,7 +182,6 @@ theorem KeepsCodeOrigin.of_readsMore {tx tx' : TransactionState} (h : tx.ReadsMo
   have hw := h.rest
   have hpc : tx'.pendingCode = tx.pendingCode := by rw [hw]; rfl
   refine ⟨h.readsLe, by rw [hw]; rfl, fun _ hc => by rw [hw]; exact hc, fun x => ?_,
-    .of_same fun x => by rw [hw]; rfl, .of_sub fun _ _ hp => hpc ▸ hp,
     .of_sub fun _ _ hp => hpc ▸ hp⟩
   refine .inr (.inr (.inl ?_))
   rw [hw]
@@ -295,8 +195,8 @@ theorem CodeOrigin.ofBlock (block : BlockState) : CodeOrigin fork block (.ofBloc
 theorem CodeOrigin.of_keepsCodeOrigin {block : BlockState} {tx tx' : TransactionState}
     (hinv : CodeOrigin fork block tx) (hk : KeepsCodeOrigin fork tx tx') :
     CodeOrigin fork block tx' :=
-  ⟨fun x => (hk.codeHash x).trans hinv.1 hinv.2 hk.readsLe hk.codeWrites,
-    hinv.2.trans hinv.1 hk.readsLe hk.codeWrites hk.pending⟩
+  ⟨fun x => (hk.codeHash x).trans hinv.1 hinv.2 hk.codeWrites,
+    hinv.2.trans hk.codeWrites hk.pending⟩
 
 /-- A state with more reads and the same writes keeps the origin of the code hashes. -/
 theorem CodeOrigin.of_readsMore {block : BlockState} {tx tx' : TransactionState}
@@ -346,53 +246,54 @@ theorem codeWrites_setCode {tx tx' : TransactionState} {address : Address} {code
     (h : tx.setCode fork address code = .ok tx') :
     tx'.codeWrites = tx.codeWrites ∨
       ∃ codeHash, tx'.codeWrites = tx.codeWrites.insert codeHash code := by
-  dsimp only [TransactionState.setCode] at h
+  dsimp only [TransactionState.setCode, TransactionState.storeCode] at h
   split at h
   · exact .inl (codeWrites_modifyState h)
   · exact .inr ⟨_, codeWrites_modifyState h⟩
 
+/-- Storing a code keeps every written code. -/
+theorem mem_codeWrites_storeCode (tx : TransactionState) (code : ByteArray) {codeHash : Hash32}
+    (h : codeHash ∈ tx.codeWrites) : codeHash ∈ (tx.storeCode code).codeWrites := by
+  dsimp only [TransactionState.storeCode]
+  split
+  · exact h
+  · exact Std.ExtTreeMap.mem_insert.mpr (.inr h)
+
+/-- Storing a code writes it under its hash, unless that hash is the hash of the empty code. -/
+theorem hash_mem_codeWrites_storeCode (tx : TransactionState) (code : ByteArray) :
+    keccak256 code = EMPTY_CODE_HASH ∨ keccak256 code ∈ (tx.storeCode code).codeWrites := by
+  dsimp only [TransactionState.storeCode]
+  -- Naming the hash at the key type of the code map lets the insert lemma match it.
+  obtain ⟨k, hk⟩ : ∃ k : Hash32, k = keccak256 code := ⟨_, rfl⟩
+  rw [← hk]
+  by_cases he : k = EMPTY_CODE_HASH
+  · exact .inl he
+  · simp only [he, ↓reduceIte]
+    exact .inr (Std.ExtTreeMap.mem_insert_self (t := tx.codeWrites) (k := k) (v := code))
+
 /-- A change of one account keeps the origin of the code hashes when the new hash has one.
 
-The new hash is the empty one, a written one, the old one, or that of an account read before. -/
+The new hash is the empty one, a written one, or the old one. -/
 theorem KeepsCodeOrigin.modifyState {tx tx' : TransactionState} {address : Address}
     {f : Account → Except StateError Account}
     (hf : ∀ updated, f (tx.getAccount address) = .ok updated →
       updated.codeHash = EMPTY_CODE_HASH ∨ updated.codeHash ∈ tx.codeWrites ∨
-        updated.codeHash = (tx.getAccount address).codeHash ∨
-        .hegota ≤ fork ∧
-          ∃ source ∈ tx.accountReads, updated.codeHash = (tx.getAccount source).codeHash)
-    -- A new hash that is neither written nor empty names code that does not start with 0xef.
-    (hgood : ∀ updated, f (tx.getAccount address) = .ok updated →
-      updated.codeHash ∉ tx.codeWrites → updated.codeHash ≠ (tx.getAccount address).codeHash →
-      updated.codeHash ≠ EMPTY_CODE_HASH →
-      ∀ code, tx.getCode updated.codeHash = .ok code → code[0]? ≠ some 0xef)
+        updated.codeHash = (tx.getAccount address).codeHash)
     (h : tx.modifyState fork address f = .ok tx') : KeepsCodeOrigin fork tx tx' := by
   obtain ⟨updated, hupd, hself, hother⟩ := TransactionState.modifyState_eq_ok h
   have hw := codeWrites_modifyState h
   have hpc := TransactionState.pendingCode_modifyState h
   refine ⟨readsLe_modifyState h, TransactionState.parent_modifyState h, fun _ hc => hw ▸ hc,
-    fun x => ?_, fun x hnw hne hempty _ code hread => ?_, .of_sub fun _ _ hp => hpc ▸ hp,
-    .of_sub fun _ _ hp => hpc ▸ hp⟩
-  rotate_left
-  · rw [TransactionState.getCode_modifyState h] at hread
-    rw [hw] at hnw
-    by_cases hx : x = address
-    · subst hx
-      rw [hself] at hnw hne hempty hread
-      exact hgood updated hupd hnw hne hempty code hread
-    · rw [hother x hx] at hne
-      exact absurd rfl hne
+    fun x => ?_, .of_sub fun _ _ hp => hpc ▸ hp⟩
   unfold HashFrom
   rw [hw]
   by_cases hx : x = address
   · subst hx
     rw [hself]
-    rcases hf updated hupd with he | hw' | heq | ⟨hfk, source, hs, heq⟩
+    rcases hf updated hupd with he | hw' | heq
     · exact .inl he
     · exact .inr (.inl hw')
     · exact .inr (.inr (.inl heq))
-    · exact .inr (.inr (.inr (.inl
-        ⟨hfk, source, (readsLe_modifyState h).accountReads _ hs, heq⟩)))
   · rw [hother x hx]
     exact .inr (.inr (.inl rfl))
 
@@ -401,8 +302,7 @@ theorem KeepsCodeOrigin.modifyState_of_keeps {tx tx' : TransactionState}
     {address : Address} {f : Account → Except StateError Account}
     (hf : ∀ account updated, f account = .ok updated → updated.codeHash = account.codeHash)
     (h : tx.modifyState fork address f = .ok tx') : KeepsCodeOrigin fork tx tx' :=
-  .modifyState (fun _ hupd => .inr (.inr (.inl (hf _ _ hupd))))
-    (fun _ hupd _ hne => absurd (hf _ _ hupd) hne) h
+  .modifyState (fun _ hupd => .inr (.inr (hf _ _ hupd))) h
 
 /-- A credit keeps the code hash of an account. -/
 theorem codeHash_credit {address : Address} {amount : U256} {account updated : Account}
@@ -461,15 +361,12 @@ theorem KeepsCodeOrigin.setStorage {tx tx' : TransactionState} {address : Addres
     · cases h
       rfl
   refine ⟨readsLe_setStorage h, TransactionState.parent_setStorage h, fun _ hc => ?_,
-    fun x => .inr (.inr (.inl ?_)), .of_same hsame, .of_sub fun _ _ hp => hpc ▸ hp,
-    .of_sub fun _ _ hp => hpc ▸ hp⟩
-  · unfold TransactionState.setStorage at h
-    split at h
-    · cases h
-    · cases h
-      exact hc
-  · unfold TransactionState.getAccount
-    rw [TransactionState.getAccountOptional_setStorage h]
+    fun x => .inr (.inr (.inl (hsame x))), .of_sub fun _ _ hp => hpc ▸ hp⟩
+  unfold TransactionState.setStorage at h
+  split at h
+  · cases h
+  · cases h
+    exact hc
 
 /-- A write of code keeps the origin of the code hashes.
 
@@ -477,18 +374,15 @@ It first records the code, unless the code is empty. -/
 theorem KeepsCodeOrigin.setCode {tx tx' : TransactionState} {address : Address}
     {code : ByteArray} (h : tx.setCode fork address code = .ok tx') :
     KeepsCodeOrigin fork tx tx' := by
-  dsimp only [TransactionState.setCode] at h
+  dsimp only [TransactionState.setCode, TransactionState.storeCode] at h
   split at h
-  · exact .modifyState (fun _ hupd => by cases hupd; exact .inl (by assumption))
-      (fun _ hupd _ _ hempty => by cases hupd; exact absurd (by assumption) hempty) h
+  · exact .modifyState (fun _ hupd => by cases hupd; exact .inl (by assumption)) h
   · have hk := KeepsCodeOrigin.modifyState (h := h) (fun _ hupd => by
       cases hupd
       exact .inr (.inl Std.ExtTreeMap.mem_insert_self))
-      (fun _ hupd hnw => by cases hupd; exact absurd Std.ExtTreeMap.mem_insert_self hnw)
     refine KeepsCodeOrigin.trans ?_ hk
     exact ⟨⟨fun _ h => h, fun _ _ h => h⟩, rfl, fun _ hx => Std.ExtTreeMap.mem_insert.mpr (.inr hx),
-      fun _ => .inr (.inr (.inl rfl)), .of_same fun _ => rfl, .of_sub fun _ _ h => h,
-      .of_sub fun _ _ h => h⟩
+      fun _ => .inr (.inr (.inl rfl)), .of_sub fun _ _ h => h⟩
 
 /-- A state that changes at most the code hash of one account, with the rest of `tx`.
 
@@ -499,54 +393,15 @@ private theorem KeepsCodeOrigin.of_codeHash {tx tx' : TransactionState} {address
     (hother : ∀ x, x ≠ address → (tx'.getAccount x).codeHash = (tx.getAccount x).codeHash)
     (hself : (tx'.getAccount address).codeHash = (tx.getAccount address).codeHash ∨
       (tx'.getAccount address).codeHash = codeHash)
-    (hfrom : HashFrom fork tx tx' address codeHash)
-    (hgood : codeHash ∉ tx.codeWrites → codeHash ≠ (tx.getAccount address).codeHash →
-      codeHash ≠ EMPTY_CODE_HASH →
-      (.hegota ≤ fork → ∀ other : Address, tx.pendingCode[other]? ≠ some codeHash) →
-      ∀ code, tx.getCode codeHash = .ok code → code[0]? ≠ some 0xef) :
-    KeepsCodeOrigin fork tx tx' := by
-  have hcode : tx'.getCode = tx.getCode := by
-    funext h
-    unfold TransactionState.getCode
-    rw [hw, hp]
-  refine ⟨hr, hp, fun _ hc => hw ▸ hc, fun x => ?_, fun x hnw hne hempty hnp code hread => ?_,
-    .of_sub fun _ _ h => hpc ▸ h, .of_sub fun _ _ h => hpc ▸ h⟩
-  · by_cases hx : x = address
-    · subst hx
-      rcases hself with heq | heq
-      · exact .inr (.inr (.inl heq))
-      · rw [heq]
-        exact hfrom
-    · exact .inr (.inr (.inl (hother x hx)))
-  · by_cases hx : x = address
-    · subst hx
-      rcases hself with heq | heq
-      · exact absurd heq hne
-      · rw [heq] at hnw hne hempty hnp hread
-        rw [hcode] at hread
-        exact hgood (hw ▸ hnw) hne hempty hnp code hread
-    · exact absurd (hother x hx) hne
-
-/-- An adoption of the code hash of an account read before keeps the origin of the code hashes. -/
-theorem KeepsCodeOrigin.adoptCode {tx : TransactionState} {address source : Address}
-    (hfork : .hegota ≤ fork)
-    -- The source holds code that does not start with 0xef.
-    (hcode : ∀ code, tx.getCode (tx.getAccount source).codeHash = .ok code →
-      code[0]? ≠ some 0xef)
-    (hr : source ∈ tx.accountReads) :
-    KeepsCodeOrigin fork tx (tx.adoptCode address (tx.getAccount source).codeHash) := by
-  obtain ⟨hp, -, hw, -, -, -, hreads, hsreads, hpc⟩ :=
-    TransactionState.adoptCode_fields tx address (tx.getAccount source).codeHash
-  refine .of_codeHash (address := address) hp ⟨fun _ h => hreads ▸ h, fun _ _ h => hsreads ▸ h⟩
-    hw hpc (fun x hx => ?_) ?_ (.inr (.inr (.inr (.inl ⟨hfork, source, hreads ▸ hr, rfl⟩))))
-    (fun _ _ _ _ => hcode)
-  · unfold TransactionState.getAccount
-    rw [TransactionState.getAccountOptional_adoptCode_of_ne tx _ hx]
-  · unfold TransactionState.getAccount
-    rw [TransactionState.getAccountOptional_adoptCode_self]
-    cases tx.getAccountOptional address
-    · exact .inl rfl
-    · exact .inr rfl
+    (hfrom : HashFrom fork tx tx' address codeHash) : KeepsCodeOrigin fork tx tx' := by
+  refine ⟨hr, hp, fun _ hc => hw ▸ hc, fun x => ?_, .of_sub fun _ _ h => hpc ▸ h⟩
+  by_cases hx : x = address
+  · subst hx
+    rcases hself with heq | heq
+    · exact .inr (.inr (.inl heq))
+    · rw [heq]
+      exact hfrom
+  · exact .inr (.inr (.inl (hother x hx)))
 
 /-- From Hegotá, an adoption of a pending code hash keeps the origin of the code hashes. -/
 theorem KeepsCodeOrigin.adoptCode_of_pending {tx : TransactionState} {address other : Address}
@@ -556,8 +411,7 @@ theorem KeepsCodeOrigin.adoptCode_of_pending {tx : TransactionState} {address ot
   obtain ⟨hp, -, hw, -, -, -, hreads, hsreads, hpc⟩ :=
     TransactionState.adoptCode_fields tx address codeHash
   refine .of_codeHash (address := address) hp ⟨fun _ h => hreads ▸ h, fun _ _ h => hsreads ▸ h⟩
-    hw hpc (fun x hx => ?_) ?_ (.inr (.inr (.inr (.inr ⟨hfork, other, hpending⟩))))
-    (fun _ _ _ hnp => absurd hpending (hnp hfork other))
+    hw hpc (fun x hx => ?_) ?_ (.inr (.inr (.inr ⟨hfork, other, hpending⟩)))
   · unfold TransactionState.getAccount
     rw [TransactionState.getAccountOptional_adoptCode_of_ne tx _ hx]
   · unfold TransactionState.getAccount
@@ -566,64 +420,44 @@ theorem KeepsCodeOrigin.adoptCode_of_pending {tx : TransactionState} {address ot
     · exact .inl rfl
     · exact .inr rfl
 
-/-- A record of the code hash of a read source as pending keeps the origin of the code hashes.
+/-- The record of an indicator of EIP-7851 as pending keeps the origin of the code hashes.
 
-The source holds code that does not start with 0xef. -/
-theorem KeepsCodeOrigin.setPendingCode {tx : TransactionState} {address source : Address}
-    (hcode : ∀ code, tx.getCode (tx.getAccount source).codeHash = .ok code →
-      code[0]? ≠ some 0xef)
-    (hr : source ∈ tx.accountReads) :
-    KeepsCodeOrigin fork tx (tx.setPendingCode address (tx.getAccount source).codeHash) := by
+The indicator is stored under its hash, so that hash is written or empty. -/
+theorem KeepsCodeOrigin.selfDelegate (tx : TransactionState) (authority delegate : Address) :
+    KeepsCodeOrigin fork tx (selfDelegateState tx authority delegate) := by
+  obtain ⟨hp, -, -, -, -, -, hreads, hsreads⟩ := selfDelegateState_fields tx authority delegate
+  -- The hash of the indicator is empty, or written by the store.
+  have hstored := hash_mem_codeWrites_storeCode tx (ecdsaDisabledIndicator delegate)
+  rw [← codeWrites_selfDelegateState] at hstored
+  have hwrites : ∀ h, h ∈ tx.codeWrites →
+      h ∈ (selfDelegateState tx authority delegate).codeWrites := fun _ hh => by
+    rw [codeWrites_selfDelegateState]
+    exact mem_codeWrites_storeCode tx _ hh
   have hget : ∀ (a : Address) (h : Hash32),
-      (tx.pendingCode.insert address (tx.getAccount source).codeHash)[a]? = some h →
-      a = address ∧ h = (tx.getAccount source).codeHash ∨ tx.pendingCode[a]? = some h := by
+      (selfDelegateState tx authority delegate).pendingCode[a]? = some h →
+      h = keccak256 (ecdsaDisabledIndicator delegate) ∨ tx.pendingCode[a]? = some h := by
     intro a h ha
+    rw [pendingCode_selfDelegateState] at ha
+    obtain ⟨k, hk⟩ : ∃ k : Hash32, k = keccak256 (ecdsaDisabledIndicator delegate) := ⟨_, rfl⟩
+    rw [← hk] at ha ⊢
     rw [Std.ExtTreeMap.getElem?_insert] at ha
     split at ha
-    · next heq =>
-      cases ha
-      exact .inl ⟨(Std.LawfulEqCmp.compare_eq_iff_eq.mp heq).symm, rfl⟩
-    · exact .inr ha
-  refine ⟨⟨fun _ h => h, fun _ _ h => h⟩, rfl, fun _ h => h, fun _ => .inr (.inr (.inl rfl)),
-    .of_same fun _ => rfl, fun a h ha _ => ?_, fun a h ha _ _ _ hnp code hread => ?_⟩
-  · rcases hget a h ha with ⟨-, rfl⟩ | ho
-    · exact .inr (.inr (.inl ⟨source, hr, rfl⟩))
-    · exact .inr (.inr (.inr ⟨a, ho⟩))
-  · rcases hget a h ha with ⟨-, rfl⟩ | ho
-    · exact hcode code hread
-    · exact absurd ho (hnp a)
-
-/-- An erasure of a pending code hash keeps the origin of the code hashes. -/
-private theorem KeepsCodeOrigin.erasePending (tx : TransactionState) (address : Address) :
-    KeepsCodeOrigin fork tx { tx with pendingCode := tx.pendingCode.erase address } := by
-  have hsub : ∀ (a : Address) (h : Hash32),
-      (tx.pendingCode.erase address)[a]? = some h → tx.pendingCode[a]? = some h := by
-    intro a h ha
-    rw [Std.ExtTreeMap.getElem?_erase] at ha
-    split at ha
     · cases ha
-    · exact ha
-  exact ⟨⟨fun _ h => h, fun _ _ h => h⟩, rfl, fun _ h => h, fun _ => .inr (.inr (.inl rfl)),
-    .of_same fun _ => rfl, .of_sub hsub, .of_sub hsub⟩
-
-/-- From Hegotá, the write of the pending code hash of one address keeps the origin. -/
-theorem KeepsCodeOrigin.writePendingCodeOf (hfork : .hegota ≤ fork) (tx : TransactionState)
-    (address : Address) : KeepsCodeOrigin fork tx (tx.writePendingCodeOf address) := by
-  unfold TransactionState.writePendingCodeOf
-  split
-  · next codeHash hpending =>
-    have hk := KeepsCodeOrigin.adoptCode_of_pending (address := address) hfork hpending
-    refine hk.trans ?_
-    have he := KeepsCodeOrigin.erasePending (fork := fork) (tx.adoptCode address codeHash) address
-    rw [(TransactionState.adoptCode_fields tx address codeHash).2.2.2.2.2.2.2.2] at he
-    exact he
-  · exact .refl tx
+      exact .inl rfl
+    · exact .inr ha
+  have hsame : ∀ x, ((selfDelegateState tx authority delegate).getAccount x).codeHash =
+      (tx.getAccount x).codeHash := fun x => by rw [getAccount_selfDelegateState]
+  refine ⟨⟨fun _ h => hreads ▸ h, fun _ _ h => hsreads ▸ h⟩, hp, hwrites,
+    fun x => .inr (.inr (.inl (hsame x))), fun a h ha _ => ?_⟩
+  rcases hget a h ha with rfl | ho
+  · exact hstored.elim .inl fun hw => .inr (.inl hw)
+  · exact .inr (.inr ⟨a, ho⟩)
 
 /-- The clear of the pending code hashes keeps the origin of the code hashes. -/
 theorem keepsCodeOrigin_clearPending (tx : TransactionState) :
     KeepsCodeOrigin fork tx { tx with pendingCode := ∅ } :=
   ⟨⟨fun _ h => h, fun _ _ h => h⟩, rfl, fun _ h => h, fun _ => .inr (.inr (.inl rfl)),
-    .of_same fun _ => rfl, .of_sub fun _ _ h => by simp at h, .of_sub fun _ _ h => by simp at h⟩
+    .of_sub fun _ _ h => by simp at h⟩
 
 /-- The write of the pending code hashes keeps the origin of the code hashes.
 
@@ -664,8 +498,7 @@ theorem KeepsCodeOrigin.restoreTxState {tx snapshot : TransactionState}
   have hs := sameWrites_restoreTxState tx snapshot
   -- The reads of the rollback are those of the frame that it undoes.
   refine ⟨⟨hr.accountReads, hr.storageReads⟩, hp, fun _ hc => hs.codeWrites ▸ hc,
-    fun x => .inr (.inr (.inl ?_)), .of_same fun x => by rw [hs.getAccount hp x],
-    .of_sub fun _ _ h => h, .of_sub fun _ _ h => h⟩
+    fun x => .inr (.inr (.inl ?_)), .of_sub fun _ _ h => h⟩
   rw [hs.getAccount hp x]
 
 /-- A touch of an account keeps the origin of the code hashes. -/
@@ -684,8 +517,7 @@ private theorem KeepsCodeOrigin.touchAccount (tx : TransactionState) (address : 
     split <;> rfl
   exact ⟨⟨fun x hx => hacc ▸ hx, fun x k hk => hst ▸ hk⟩,
     TransactionState.parent_touchAccount tx address, fun _ hc => hw ▸ hc,
-    fun x => .inr (.inr (.inl (hsame x))), .of_same hsame, .of_sub fun _ _ h => hpc ▸ h,
-    .of_sub fun _ _ h => hpc ▸ h⟩
+    fun x => .inr (.inr (.inl (hsame x))), .of_sub fun _ _ h => hpc ▸ h⟩
 
 omit [GasMeter Meter] in
 /-- The end of a successful SELFDESTRUCT keeps the origin of the code hashes. -/
@@ -701,7 +533,7 @@ private theorem keepsCodeOrigin_finishSelfdestruct {beneficiary : Address} {refu
 
 A step changes no code hash.
 
-From Hegotá, SETCODEFROM records the hash of an account it read as pending. -/
+From Hegotá, SETSELFDELEGATE stores an indicator and records its hash as pending. -/
 theorem stepRules_keepsCodeOrigin :
     StepRules fork (fun a b : Evm fork Meter => KeepsCodeOrigin fork a.state b.state) where
   trans := KeepsCodeOrigin.trans
@@ -709,14 +541,11 @@ theorem stepRules_keepsCodeOrigin :
   sstore _ _ _ _ h _ := .setStorage h
   tstore _ _ _ _ :=
     ⟨⟨fun _ h => h, fun _ _ h => h⟩, rfl, fun _ h => h, fun _ => .inr (.inr (.inl rfl)),
-      .of_same fun _ => rfl, .of_sub fun _ _ h => h, .of_sub fun _ _ h => h⟩
+      .of_sub fun _ _ h => h⟩
   log _ hs _ _ _ := by rw [hs]; exact .refl _
   selfdestruct _ _ h := keepsCodeOrigin_finishSelfdestruct h
   incrementNonce _ _ _ h := .incrementNonce h
-  setPendingCode _ _ _ hv hr := .setPendingCode (fun code hread => by
-    obtain ⟨-, -, stored, hstored, hef⟩ := validSource_eq_true hv
-    rw [hstored, Except.ok.injEq] at hread
-    exact hread ▸ hef) hr
+  selfDelegate _ evm delegate _ _ _ := .selfDelegate evm.state evm.message.currentTarget delegate
   incorporate h := by rw [state_incorporateChild]; exact h
 
 /-- A successful APPROVE keeps the origin of the code hashes. -/
@@ -758,50 +587,12 @@ theorem keepsCodeOrigin_prepareCreation {state prepared : TransactionState}
   have hwipe :
       KeepsCodeOrigin fork state ((state.destroyStorage address).markAccountCreated address) :=
     ⟨⟨fun _ h => h, fun _ _ h => TransactionState.mem_storageReads_destroyStorage_of_mem h⟩, rfl,
-      fun _ hc => hc, fun _ => .inr (.inr (.inl rfl)), .of_same fun _ => rfl,
-      .of_sub fun _ _ h => h, .of_sub fun _ _ h => h⟩
+      fun _ hc => hc, fun _ => .inr (.inr (.inl rfl)), .of_sub fun _ _ h => h⟩
   unfold prepareCreation at hp
   split at hp
   · exact hwipe.trans (.incrementNonce (Base.mapError_ok_iff.mp hp))
   · cases hp
     exact hwipe
-
-/-- The state after a successful deposit of code, with the fork of a written pending code hash. -/
-private theorem depositCode_state {snapshot : TransactionState} {evm after : Evm fork Meter}
-    (h : depositCode fork snapshot evm = .ok after) :
-    after.state = evm.state.restoreTxState snapshot ∨ after.state = evm.state ∨
-      evm.state.setCode fork evm.message.currentTarget evm.output = .ok after.state ∨
-      (.hegota ≤ fork ∧ after.state = evm.state.writePendingCodeOf evm.message.currentTarget) := by
-  unfold depositCode at h
-  dsimp only at h
-  split at h
-  · cases h
-    exact .inl rfl
-  split at h
-  · next hp =>
-    split at h
-    · cases h
-      exact .inl rfl
-    · obtain ⟨_, -, h⟩ := Base.bind_ok_iff.mp h
-      cases h
-      exact .inr (.inr (.inr ⟨hp.1, rfl⟩))
-  split at h
-  · cases h
-    exact .inl rfl
-  split at h
-  · cases h
-    exact .inl rfl
-  split at h
-  · cases h
-    split
-    · exact .inl rfl
-    · exact .inr (.inl rfl)
-  split at h
-  · cases h
-    exact .inl rfl
-  obtain ⟨st, hst, h⟩ := Base.bind_ok_iff.mp h
-  cases h
-  exact .inr (.inr (.inl (Base.mapError_ok_iff.mp hst)))
 
 /-- A deposit of code keeps the origin of the code hashes of the state before the creation. -/
 private theorem keepsCodeOrigin_depositCode {state prepared : TransactionState}
@@ -810,16 +601,13 @@ private theorem keepsCodeOrigin_depositCode {state prepared : TransactionState}
     (hk : KeepsCodeOrigin fork prepared evm.state) (hd : depositCode fork state evm = .ok after) :
     KeepsCodeOrigin fork state after.state := by
   have hprep := keepsCodeOrigin_prepareCreation hp
-  rcases depositCode_state hd with hs | hs | hs | ⟨hfork, hs⟩
+  rcases (depositCode_cases hd).2.2 with hs | hs | hs
   · rw [hs]
     exact .restoreTxState (hprep.readsLe.trans hk.readsLe) (hk.parent.trans hprep.parent)
   · rw [hs]
     exact hprep.trans hk
   -- A creation gives its address the hash of a code that it writes first.
   · exact (hprep.trans hk).trans (.setCode hs)
-  -- From Hegotá, it may instead adopt the code hash pending at its address.
-  · rw [hs]
-    exact (hprep.trans hk).trans (.writePendingCodeOf hfork _ _)
 
 /-- By induction on gas, calls and creations keep the origin of the code hashes. -/
 private theorem keepsCodeOrigin_induction [LawfulGasMeter Meter] (n : Nat) :

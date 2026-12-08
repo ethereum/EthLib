@@ -15,7 +15,7 @@ namespace EthLib.Execution.Evm
 
 open EthLib.Base (ErrorsMeet Fork Hash32)
 open EthLib.Execution.State (TransactionState)
-open EthLib.Execution.Transactions (HasCodes PendingCodesValid hasCodes_writePendingCodeOf
+open EthLib.Execution.Transactions (HasCodes PendingCodesValid
   pendingCodesValid_modifyState pendingCodesValid_moveEther pendingCodesValid_touchAccount
   hasCodes_incrementNonce hasCodes_moveEther
   hasCodes_of_getCode hasCodes_touchAccount)
@@ -395,82 +395,33 @@ private theorem noMiss_selfdestructOpStep [LawfulGasMeter Meter] {op : Op}
   simp only [selfdestructStep, finishSelfdestruct]
   no_miss
 
-omit [GasMeter Meter] in
-/-- The check of a source of SETCODEFROM, from a state that holds every code, has none missing. -/
-private theorem noMiss_validSource {evm : Evm fork Meter} (available : HasCodes evm.state)
-    (source : Base.Address) : NoMiss (validSource evm source) := by
-  unfold validSource
-  split
-  · exact ErrorsMeet.pure _
-  · rename_i account hacc
-    split
-    · exact ErrorsMeet.pure _
-    · refine ErrorsMeet.bind ?_ fun _ _ => ErrorsMeet.pure _
-      -- The code of the source is the code of its account, which the state holds.
-      obtain ⟨code, hc⟩ := available source
-      have hget : evm.state.getAccount source = account := by
-        simp [TransactionState.getAccount, hacc]
-      rw [hget] at hc
-      intro c h
-      simp [hc, Except.mapError] at h
-
-omit [GasMeter Meter] in
-/-- The check of the own code of a frame, from a state that holds every code, has none missing. -/
-private theorem noMiss_runsOwnCode {evm : Evm fork Meter} (available : HasCodes evm.state) :
-    NoMiss (runsOwnCode evm) := by
-  unfold runsOwnCode
-  dsimp only
-  split
-  · exact ErrorsMeet.pure _
-  · refine ErrorsMeet.bind ?_ fun _ _ => ?_
-    -- The code of the current account is in the state.
-    · obtain ⟨code, hc⟩ := available evm.message.currentTarget
-      intro c h
-      simp [hc, Except.mapError] at h
-    · split <;> exact ErrorsMeet.pure _
-
-/-- SETCODEFROM from a state that holds every code has no missing code. -/
-private theorem noMiss_setcodefromOpStep [LawfulGasMeter Meter] {op : Op}
+/-- SETSELFDELEGATE from a state that holds every code has no missing code. -/
+private theorem noMiss_setselfdelegateOpStep [LawfulGasMeter Meter] {op : Op}
     {run : Evm fork Meter → Except EvmError (Evm fork Meter)}
-    (hstep : setcodefromOpStep fork op = some run) {evm : Evm fork Meter}
+    (hstep : setselfdelegateOpStep fork op = some run) {evm : Evm fork Meter}
     (available : HasCodes evm.state) : NoMiss (run evm) := by
-  cases op <;> simp only [setcodefromOpStep, Option.some.injEq, reduceCtorEq] at hstep
+  cases op <;> simp only [setselfdelegateOpStep, Option.some.injEq, reduceCtorEq] at hstep
   subst hstep
-  unfold setcodefromStep
-  -- A static frame and the frame of a system contract halt.
+  unfold setselfdelegateStep
+  -- A static frame halts.
   by_cases hs : evm.message.isStatic = true
   · rw [ite_eq_left_of_eq_true _ _ (eq_true hs)]
     intro e he c hc
     cases he
     cases hc
   rw [ite_eq_right_of_eq_false _ _ (eq_false hs)]
-  by_cases hsys : Blocks.isSystemContract fork evm.message.currentTarget = true
-  · rw [ite_eq_left_of_eq_true _ _ (eq_true hsys)]
-    intro e he c hc
-    cases he
-    cases hc
-  rw [ite_eq_right_of_eq_false _ _ (eq_false hsys)]
   refine ErrorsMeet.bind (noMiss_popWord _) fun ⟨w, e1⟩ h1 => ?_
   have c1 : StaticStep evm e1 := .of_sameContext (popWord_sameContext h1)
   dsimp only
-  refine ErrorsMeet.bind (noMiss_runsOwnCode (hasCodes_static c1 available)) fun ⟨own, e2⟩ h2 => ?_
-  -- The check adds at most the read of a delegate.
-  have c2 : StaticStep evm e2 := by
-    rcases runsOwnCode_frame h2 with rfl | ⟨d, rfl⟩
-    · exact c1
-    · exact c1.trans (staticStep_recordAccountRead _ _)
-  dsimp only
-  -- A halt from here on keeps the reads, and the refusal throws a plain error.
-  refine NoMiss.keepReads ?_
+  refine ErrorsMeet.bind (noMiss_chargeGas _ _) fun e2 h2 => ?_
+  have c2 : StaticStep evm e2 := c1.trans (.of_sameContext (chargeGas_sameContext h2))
+  -- The code of the current account is in the state.
+  refine ErrorsMeet.bind (noMiss_accountCode (hasCodes_static c2 available) _) fun _ _ => ?_
   split
-  rotate_left
   · exact NoMiss.of_ne fun c h => by
-      simp [throw, throwThe, MonadExceptOf.throw, bind, Except.bind] at h
-  refine ErrorsMeet.bind (noMiss_chargeGas _ _) fun e3 h3 => ?_
-  refine NoMiss.keepReads ?_
-  refine ErrorsMeet.bind (noMiss_validSource (hasCodes_static ?_ available) _) fun _ _ => ?_
-  · exact ((c2.trans (staticStep_accessAddress e2 _)).trans
-      (.of_sameContext (chargeGas_sameContext h3))).trans (staticStep_recordAccountRead _ _)
+      simp [throw, throwThe, MonadExceptOf.throw] at h
+  split
+  · no_miss
   · no_miss
 
 /-- Each instruction of a frame transaction has no missing code.
@@ -552,7 +503,7 @@ private theorem noMiss_instruction [LawfulGasMeter Meter] {op : Op}
   · exact noMiss_selfdestructOpStep hf evm
   rcases orElse_eq_some hrun with hf | hf
   · exact noMiss_frameStep hf evm
-  · exact noMiss_setcodefromOpStep hf available
+  · exact noMiss_setselfdelegateOpStep hf available
 
 /-! ## The calls and the creations -/
 
@@ -802,10 +753,6 @@ theorem processMessage_ne_missingCode_of_gas [LawfulGasMeter Meter] (n : Nat) :
         exact ⟨marked, pending⟩
     rcases Base.bind_eq_error h with hm | ⟨⟨evm, used⟩, hrun, h⟩
     · exact NoMiss.ne (call message prepared substate meter held hn ready.1 ready.2) c hm
-    -- The init code keeps every code and valid pending code hashes, so the adopted code is there.
-    have hcodes : HasCodes evm.state := hasCodes_processMessage hrun ready.1 ready.2
-    have hvalid : .hegota ≤ fork → PendingCodesValid evm.state :=
-      fun hf => pendingCodesValid_processMessage hrun (ready.2 hf)
     dsimp only at h
     split at h
     · rename_i hdep
@@ -817,13 +764,6 @@ theorem processMessage_ne_missingCode_of_gas [LawfulGasMeter Meter] (n : Nat) :
         | (cases hdep; done)
         | exact NoMiss.ne (ErrorsMeet.bind (NoMiss.mapError_state (setCode_ne_missingCode _ _ _))
             (fun _ _ => ErrorsMeet.pure _)) c hdep
-        | (rename_i hpending _
-           rcases Base.bind_eq_error hdep with hs | ⟨_, -, hs⟩
-           · obtain ⟨code, hc⟩ := hasCodes_writePendingCodeOf (address := evm.message.currentTarget)
-               hcodes (hvalid hpending.1).held evm.message.currentTarget
-             rw [hc] at hs
-             cases hs
-           · cases hs)
     · cases h
 
 /-- A call from a state that holds the code of every account never aborts for a missing code.

@@ -459,78 +459,21 @@ theorem aborts_of_process_eq_error [LawfulGasMeter Meter] (n : Nat) :
 
 /-! ## The deposit of code -/
 
-/-- From Hegotá, the deposit after an init code that recorded a pending code hash writes it.
+/-- A successful deposit of code keeps the substate and the memory of the frame of the init code.
 
-Its output becomes the code behind the hash, read in the state after the write.
-
-The init code must return no data. -/
-theorem depositCode_of_pending {snapshot : TransactionState} {evm : Evm fork Meter}
-    (herr : evm.error = none) (hfork : .hegota ≤ fork)
-    (hpending : evm.message.currentTarget ∈ evm.state.pendingCode)
-    (hout : evm.output.size = 0) :
-    depositCode fork snapshot evm =
-      (fun code => { evm with
-          state := evm.state.writePendingCodeOf evm.message.currentTarget, output := code }) <$>
-        ((evm.state.writePendingCodeOf evm.message.currentTarget).getCode
-          ((evm.state.writePendingCodeOf evm.message.currentTarget).getAccount
-            evm.message.currentTarget).codeHash).mapError .state := by
-  unfold depositCode
-  rw [ite_eq_right_of_eq_false _ _ (eq_false (by simp [herr])),
-    ite_eq_left_of_eq_true _ _ (eq_true ⟨hfork, hpending⟩),
-    ite_eq_right_of_eq_false _ _ (eq_false (by simp [hout]))]
-  dsimp only
-  cases (evm.state.writePendingCodeOf evm.message.currentTarget).getCode
-    ((evm.state.writePendingCodeOf evm.message.currentTarget).getAccount
-      evm.message.currentTarget).codeHash <;> rfl
-
-/-- From Hegotá, a deposit fails the creation when its account has a pending code hash.
-
-That holds when the init code returned data.
-
-The state is the snapshot restored, with no gas left and no output. -/
-theorem depositCode_of_pending_output {snapshot : TransactionState} {evm : Evm fork Meter}
-    (herr : evm.error = none) (hfork : .hegota ≤ fork)
-    (hpending : evm.message.currentTarget ∈ evm.state.pendingCode)
-    (hout : evm.output.size ≠ 0) :
-    depositCode fork snapshot evm = .ok { evm with
-      state := evm.state.restoreTxState snapshot
-      gas := GasMeter.exhaust evm.gas
-      output := .empty
-      error := some .codeAdoptionWithReturnData } := by
-  unfold depositCode
-  rw [ite_eq_right_of_eq_false _ _ (eq_false (by simp [herr])),
-    ite_eq_left_of_eq_true _ _ (eq_true ⟨hfork, hpending⟩),
-    ite_eq_left_of_eq_true _ _ (eq_true hout)]
-
-/-- A deposit of code that returns a frame keeps the substate and the memory of the init code.
-
-Its state is one of these:
-
-- the snapshot restored;
-- the state of that frame;
-- that state with the code set;
-- that state with its pending code hash written.
+Its state is the snapshot restored, the state of that frame, or that state with the code set.
 
 The code is the output of the frame, at its current target. -/
 theorem depositCode_cases {snapshot : TransactionState} {evm after : Evm fork Meter}
     (h : depositCode fork snapshot evm = .ok after) :
     after.substate = evm.substate ∧ after.memory = evm.memory ∧
       (after.state = evm.state.restoreTxState snapshot ∨ after.state = evm.state ∨
-        evm.state.setCode fork evm.message.currentTarget evm.output = .ok after.state ∨
-        after.state = evm.state.writePendingCodeOf evm.message.currentTarget) := by
+        evm.state.setCode fork evm.message.currentTarget evm.output = .ok after.state) := by
   unfold depositCode at h
   dsimp only at h
   split at h
   · cases h
     exact ⟨rfl, rfl, .inl rfl⟩
-  -- From Hegotá, a pending code hash is written, or the creation fails.
-  split at h
-  · split at h
-    · cases h
-      exact ⟨rfl, rfl, .inl rfl⟩
-    · obtain ⟨_, -, h⟩ := Base.bind_ok_iff.mp h
-      cases h
-      exact ⟨rfl, rfl, .inr (.inr (.inr rfl))⟩
   split at h
   · cases h
     exact ⟨rfl, rfl, .inl rfl⟩
@@ -547,7 +490,7 @@ theorem depositCode_cases {snapshot : TransactionState} {evm after : Evm fork Me
     exact ⟨rfl, rfl, .inl rfl⟩
   obtain ⟨st, hst, h⟩ := Base.bind_ok_iff.mp h
   cases h
-  exact ⟨rfl, rfl, .inr (.inr (.inl (Base.mapError_ok_iff.mp hst)))⟩
+  exact ⟨rfl, rfl, .inr (.inr (Base.mapError_ok_iff.mp hst))⟩
 
 /-- A code address that the transaction maps to a precompile of the fork names that precompile. -/
 theorem precompileAddress_of_precompiles {message : Message fork} {code precompile : Address}

@@ -17,7 +17,7 @@ Keyed nonces write storage of the nonce manager, and change no nonce.
 
 Source: [EIP-8141][eip-8141].
 
-[eip-8141]: https://github.com/ethereum/EIPs/blob/7188434ff8a816c192663fb8b150ae344ad52fa3/EIPS/eip-8141.md#behavior
+[eip-8141]: https://github.com/ethereum/EIPs/blob/d44d2fd4d748a6b5620529e377349d865e9fc7f0/EIPS/eip-8141.md#behavior
 -/
 
 @[expose] public section
@@ -108,8 +108,12 @@ theorem processFrameTransaction_noncesFit {blockEnv : BlockEnvironment fork}
   have vin : FrameNoncesFit block included.state :=
     FrameNoncesFit.of_sameWrites hw hp ⟨hfit, rfl⟩
   -- A credit changes only a balance.
+  --
+  -- The deletion of the marked accounts lowers nonces only.
   refine ((frameSteps_noncesFit block).processFrameTransaction (fun valid h => ⟨fun address => ?_,
-    (TransactionState.parent_createEther h).trans valid.2⟩) h vin).1
+    (TransactionState.parent_createEther h).trans valid.2⟩)
+    (fun valid h => ⟨NoncesFit.of_nonceLe (nonce_deleteMarkedAccounts_le h) valid.1,
+      (parent_createdAccounts_deleteMarkedAccounts h).1.trans valid.2⟩) h vin).1
   rw [(TransactionState.getAccount_createEther h address).2.1]
   exact valid.1 address
 
