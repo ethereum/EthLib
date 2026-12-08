@@ -163,6 +163,8 @@ That is `high` itself when the epoch of `x` is at most `high + 1`.
 
 With the flag off both runs must end before Gloas.
 
+From PQ it assumes the delays and backlogs of the upgrade, and no collision of legacy keys.
+
 Either way, the bound holds or the runs contain hash evidence. -/
 theorem AccountableOrHashEvidence.aprioriWith_of_any {g x a b : ForkedBeaconState preset}
     {shared : Run config checks g x} {left : Run config checks x a}
@@ -184,7 +186,7 @@ theorem AccountableOrHashEvidence.aprioriWith_of_any {g x a b : ForkedBeaconStat
     -- Assume that from Gloas the registry at the end of each run has at most `2^40` keys.
     (roomA : .glamsterdam ≤ a.fork → a.state.validators.data.size ≤ 2 ^ 40)
     (roomB : .glamsterdam ≤ b.fork → b.state.validators.data.size ≤ 2 ^ 40)
-    -- Neither run crosses into PQ, whose upgrade rewrites the key of every validator.
+    -- Assume that neither run crosses into PQ, whose upgrade rewrites the key of every validator.
     (withinA : PqUncrossed x.fork a.fork) (withinB : PqUncrossed x.fork b.fork)
     -- Assume that no two keys of the shared run derive one legacy key at that upgrade.
     --
