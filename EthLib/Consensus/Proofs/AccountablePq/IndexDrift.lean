@@ -139,7 +139,7 @@ theorem stake_recentIndices_sdiff_le (y : ForkedBeaconState preset) :
   · rfl
   · exact absurd ⟨_, Array.getElem?_eq_getElem small, flag⟩ fresh
 
-/-- Two votes the slashing rule matches from an epoch on are two votes it matches. -/
+/-- Two votes of an index that the slashing rule matches from an epoch on are two it matches. -/
 theorem SlashableAtFrom.slashableAt {g a b : ForkedBeaconState preset}
     {left : Run config checks g a} {right : Run config checks g b} {epoch : Nat}
     {i : ValidatorIndex} (slashable : SlashableAtFrom left right epoch i) :
