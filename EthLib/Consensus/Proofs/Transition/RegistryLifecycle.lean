@@ -1715,9 +1715,11 @@ private theorem newUnassigned_processBlock {block : BeaconBlock preset fork}
 
 It appends them in the pending deposits of its epoch step, after the registry updates.
 
-The later stages of the epoch step and the upgrades keep them unassigned.
+The later stages of the epoch step and the upgrades before PQ keep them unassigned.
 
-From PQ a pending deposit may make its new validator exit in the same epoch step. -/
+From PQ a pending deposit may make its new validator exit in the same epoch step.
+
+The upgrade to PQ also makes each validator that did not register exit. -/
 theorem advanceSlotAcross_new_validators_unassigned {m n : ForkedBeaconState preset}
     (ok : advanceSlotAcross config checks m = .ok n) (beforePq : n.fork < .pq) :
     ∀ (i : Nat) (w : Validator), m.state.validators.data.size ≤ i →

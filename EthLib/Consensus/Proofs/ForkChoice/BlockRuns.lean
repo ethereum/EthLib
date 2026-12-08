@@ -467,7 +467,9 @@ From Gloas a block appends none: it has no legacy deposits, and its deposit requ
 
 Its builder deposits register builders, not validators.
 
-A slot appends them in the pending deposits of its epoch step; from PQ one may exit at once. -/
+A slot appends them in the pending deposits of its epoch step; from PQ one may exit at once.
+
+The upgrade to PQ also makes each validator that did not register exit. -/
 theorem Step.new_validators_unassigned_any_fork {checks : SignatureChecks}
     {m n : ForkedBeaconState preset} (step : Step config checks m n) (beforePq : n.fork < .pq) :
     ∀ (i : Nat) (w : Validator), m.state.validators.data.size ≤ i →
