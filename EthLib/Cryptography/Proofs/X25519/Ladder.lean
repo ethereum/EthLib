@@ -193,7 +193,7 @@ theorem x25519_encodeUCoordinate (key : Key) (P : curve25519.Point) (hP : uCoord
 
 /-! ## The input coordinate `0`
 
-`ladder_represents` excludes it, so these proofs follow the ladder and not the group law.
+The theorems above exclude it, so these proofs follow the ladder, not the group law.
 -/
 
 /-- Each pair of the state has a coordinate equal to `0`. -/
@@ -216,7 +216,7 @@ private theorem ladderStep_zero_z_eq_zero {s : LadderState} (h : HasZeroCoords s
   dsimp only [ladderStep]
   -- The step reads only the swapped state, which keeps a zero coordinate in each pair.
   generalize conditionalSwap (s.swap != bit) s = t at ht ⊢
-  -- The factor `e` of the doubling is `4 x z`, and `x` or `z` is `0`.
+  -- The factor `E` of the doubling is `4 x z`, and `x` or `z` is `0`.
   have he : (t.x2 + t.z2) * (t.x2 + t.z2) - (t.x2 - t.z2) * (t.x2 - t.z2) = 0 := by
     apply toZMod.injective
     rw [map_sub, map_mul, map_mul, map_add, map_sub, map_zero]
@@ -224,7 +224,7 @@ private theorem ladderStep_zero_z_eq_zero {s : LadderState} (h : HasZeroCoords s
     · rw [hx, map_zero]; ring
     · rw [hz, map_zero]; ring
   refine ⟨?_, ?_⟩
-  · -- The second coordinate of the doubling is `e * (aa + 121665 * e)`, with `e = 0`.
+  · -- The second coordinate of the doubling is `E * (AA + a24 * E)`, with `E = 0`.
     rw [he]
     apply toZMod.injective
     rw [map_mul, map_zero, zero_mul]
@@ -232,7 +232,7 @@ private theorem ladderStep_zero_z_eq_zero {s : LadderState} (h : HasZeroCoords s
     apply toZMod.injective
     rw [map_mul, map_zero, zero_mul]
 
-/-- With `u = 0`, every state of the ladder keeps a zero coordinate in each pair. -/
+/-- With `u = 0`, any run of steps keeps a zero coordinate in each pair. -/
 private theorem hasZeroCoords_foldl (f : Nat → Bool) (l : List Nat) {s : LadderState}
     (h : HasZeroCoords s) :
     HasZeroCoords (l.foldl (fun s i => ladderStep 0 (f i) s) s) := by
