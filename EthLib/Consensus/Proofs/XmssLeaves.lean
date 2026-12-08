@@ -267,6 +267,51 @@ theorem XmssDuty.verify_of_run {signer last : XmssSigner} {released : List UInt6
     fun _ otherListed apart => XmssDuty.leaf_ne run drawn otherListed listed apart,
     (signed duty listed).verify_of_keyPair pair (XmssDuty.lt_keyLeaves_of_run run drawn listed)⟩
 
+/-! ## Duties drawn in order from a counter -/
+
+/-- The leaf of a duty when a signer draws the leaves of a list of duties in order from a counter.
+
+The duty at place `i` of the list gets the counter plus `i`. -/
+def XmssDuty.drawnLeaf (counter : XMSSLeafCounter) (duties : List XmssDuty) (duty : XmssDuty) :
+    UInt64 :=
+  counter.nextLeafIndex + (duties.idxOf duty).toUInt64
+
+/-- A running signer whose counter has room for a list of duties draws their leaves in one run.
+
+The duties are all different, and the key has a leaf left for each from the counter in memory. -/
+theorem XmssDuty.exists_run_of_room {signer : XmssSigner} {counter : XMSSLeafCounter}
+    (running : signer.memory = some counter) {duties : List XmssDuty} (nodup : duties.Nodup)
+    (room : counter.nextLeafIndex.toNat + duties.length ≤ XMSS_KEY_LEAVES.toNat) :
+    ∃ last, XmssSignerRun signer (duties.map (XmssDuty.drawnLeaf counter duties)) last := by
+  obtain ⟨last, run⟩ := XmssSignerRun.exists_of_room running room
+  -- The duty at place `i` gets the counter plus `i`, as the run draws them.
+  have same : duties.map (XmssDuty.drawnLeaf counter duties) =
+      (List.range duties.length).map fun i => counter.nextLeafIndex + i.toUInt64 := by
+    refine List.ext_getElem (by simp) fun i _ _ => ?_
+    simp [XmssDuty.drawnLeaf, nodup.idxOf_getElem]
+  exact ⟨last, same ▸ run⟩
+
+/-- From a running signer whose counter has room, each duty of the list gets a fresh leaf.
+
+It is a leaf of the key, and no other duty of the list gets it.
+
+Under a key pair, the checks accept what the key signs at that leaf, for every root. -/
+theorem XmssDuty.drawnLeaf_fresh {signer : XmssSigner} {counter : XMSSLeafCounter}
+    (running : signer.memory = some counter) {duties : List XmssDuty} (nodup : duties.Nodup)
+    (room : counter.nextLeafIndex.toNat + duties.length ≤ XMSS_KEY_LEAVES.toNat)
+    {duty : XmssDuty} (listed : duty ∈ duties) :
+    XmssDuty.drawnLeaf counter duties duty < XMSS_KEY_LEAVES ∧
+      (∀ other ∈ duties, other ≠ duty →
+        XmssDuty.drawnLeaf counter duties other ≠ XmssDuty.drawnLeaf counter duties duty) ∧
+      ∀ {checks : XMSSChecks} {prover : XMSSProver} {key : Bytes32} {pubkey : XMSSPubkey},
+        checks.KeyPairOn prover key pubkey → ∀ root,
+          checks.verify pubkey root
+            (prover.sign key (XmssDuty.drawnLeaf counter duties duty) root) = true := by
+  obtain ⟨_, run⟩ := XmssDuty.exists_run_of_room running nodup room
+  have inKey := XmssDuty.lt_keyLeaves_of_run run (.refl _) listed
+  exact ⟨inKey, fun _ otherListed apart => XmssDuty.leaf_ne run (.refl _) otherListed listed apart,
+    fun pair root => pair _ root inKey⟩
+
 /-! ## Duties of two kinds sign two roots -/
 
 /-- The domain type under which a duty signs. -/

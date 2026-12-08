@@ -2616,6 +2616,14 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean on the PQ branch, `PqProposalConditions` (`Consensus/Proofs/LivenessPq.lean`) takes leanXMSS key pairs and the room of the signers, in place of a valid signature at a leaf of each honest voter and of the proposer ([#5627](https://github.com/ethereum/EthLib/issues/5627)).
+  The old field put no bound on the leaf, so it could assume a signature at a leaf that the key does not have.
+  The field `provers` now names a signer, a counter in memory and a list of different duties for each validator, with the counter plus the number of duties at most `XMSS_KEY_LEAVES`.
+  The vote of each honest voter for the epoch of its slot and the block of the proposer are among those duties, and each of them owns its key pair (`XMSSChecks.KeyPairOn`).
+  The leaves are those that the signer draws in order from its counter (`XmssDuty.drawnLeaf`, `drawnAttestationLeaf`).
+  `PqProposalConditions.exists_leafKeyPairs` gives the former form, so `plausible_liveness_beacon_pq`, `plausible_liveness_beacon_pq_of_share` and `plausible_liveness_beacon_pq_late` keep their shape and take the new conditions.
+  `XmssSignerRun.exists_of_room` (`Cryptography/Proofs/Xmss/Leaves.lean`) builds the run of a signer whose counter has room, `XmssDuty.exists_run_of_room` draws a list of duties in it, and `XmssDuty.drawnLeaf_fresh` (`Consensus/Proofs/XmssLeaves.lean`) shows that each duty gets a fresh leaf of the key.
+
 - On the PQ branch, the draw of a leanXMSS leaf fails once the counter reaches `XMSS_KEY_LEAVES` (`2^32`), the number of leaves of a key, as the PQ honest validator asks; it failed only at the last 64-bit counter, `2^64 - 1` ([#5627](https://github.com/ethereum/EthLib/issues/5627)).
   `getNextXmssLeafIndex` (`Cryptography/Xmss/Leaves.lean`) returns the new `XmssLeafError.keyExhausted` in place of an `ArithError`.
   `getNextXmssLeafIndex_ok_iff` states that the counter is below `XMSS_KEY_LEAVES`, `getNextXmssLeafIndex_ok_of_lt` takes that, and `XmssSignerStep.sign_of_lt` takes it of the counter in memory.

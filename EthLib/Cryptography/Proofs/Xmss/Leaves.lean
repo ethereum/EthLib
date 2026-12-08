@@ -386,6 +386,67 @@ theorem leaf_ne {signer last : XmssSigner} {released : List UInt64}
     (otherListed : other ∈ items) (apart : item ≠ other) : leafOf item ≠ leafOf other :=
   fun same => apart (List.inj_on_of_nodup_map (run.nodup.sublist drawn) listed otherListed same)
 
+/-- A running signer draws the next leaves in turn, if its record covers them and the key has them.
+-/
+private theorem exists_of_covered : ∀ {count : Nat} {signer : XmssSigner}
+    {counter : XMSSLeafCounter}, signer.memory = some counter →
+    counter.nextLeafIndex.toNat + count ≤ signer.record.nextLeafIndex.toNat →
+    counter.nextLeafIndex.toNat + count ≤ XMSS_KEY_LEAVES.toNat →
+    ∃ last, XmssSignerRun signer
+      ((List.range count).map fun i => counter.nextLeafIndex + i.toUInt64) last
+  | 0, signer, _, _, _, _ => ⟨signer, by simpa using XmssSignerRun.done signer⟩
+  | count + 1, signer, counter, running, covered, room => by
+    have keyLeaves : XMSS_KEY_LEAVES.toNat = 2 ^ 32 := rfl
+    -- The signer draws the leaf of its counter, which its record covers.
+    have first := XmssSignerStep.sign_of_lt running
+      (UInt64.lt_iff_toNat_lt.mpr (by omega)) (UInt64.lt_iff_toNat_lt.mpr (by omega))
+    have moved : (counter.nextLeafIndex + 1).toNat = counter.nextLeafIndex.toNat + 1 := by
+      rw [UInt64.toNat_add, UInt64.toNat_one]
+      exact Nat.mod_eq_of_lt (by omega)
+    -- Then it draws the rest from the counter one past.
+    obtain ⟨last, rest⟩ := exists_of_covered (count := count)
+      (signer := { signer with memory := some { nextLeafIndex := counter.nextLeafIndex + 1 } })
+      (counter := { nextLeafIndex := counter.nextLeafIndex + 1 }) rfl
+      (by simp only; omega) (by simp only; omega)
+    refine ⟨last, ?_⟩
+    have shape : (List.range (count + 1)).map (fun i => counter.nextLeafIndex + i.toUInt64) =
+        [counter.nextLeafIndex] ++
+          (List.range count).map fun i => counter.nextLeafIndex + 1 + i.toUInt64 := by
+      rw [List.range_succ_eq_map, List.map_cons, List.map_map, List.singleton_append]
+      congr 1
+      · simp
+      · refine List.map_congr_left fun i _ => ?_
+        simp only [Function.comp_apply, Nat.succ_eq_add_one, Nat.toUInt64_eq, UInt64.ofNat_add]
+        rw [UInt64.add_assoc, UInt64.add_comm (UInt64.ofNat i)]
+        rfl
+    rw [shape]
+    exact .step first rest
+
+/-- A running signer whose counter has room draws the next leaves of the key in turn.
+
+It draws `count` leaves from the counter in memory, if the key has `count` leaves left there.
+
+It persists a counter past them first, so its record covers each leaf that it draws. -/
+theorem exists_of_room {signer : XmssSigner} {counter : XMSSLeafCounter}
+    (running : signer.memory = some counter) {count : Nat}
+    (room : counter.nextLeafIndex.toNat + count ≤ XMSS_KEY_LEAVES.toNat) :
+    ∃ last, XmssSignerRun signer
+      ((List.range count).map fun i => counter.nextLeafIndex + i.toUInt64) last := by
+  have keyLeaves : XMSS_KEY_LEAVES.toNat = 2 ^ 32 := rfl
+  have size : UInt64.size = 2 ^ 64 := rfl
+  by_cases covered : counter.nextLeafIndex.toNat + count ≤ signer.record.nextLeafIndex.toNat
+  · exact exists_of_covered running covered room
+  · -- The signer first persists the counter past the leaves, ahead of its record.
+    have ahead : signer.record.nextLeafIndex ≤ (counter.nextLeafIndex.toNat + count).toUInt64 :=
+      UInt64.le_iff_toNat_le.mpr (by
+        rw [Nat.toUInt64_eq, UInt64.toNat_ofNat_of_lt' (by omega)]
+        omega)
+    obtain ⟨last, rest⟩ := exists_of_covered (count := count)
+      (signer := { signer with record := { nextLeafIndex :=
+        (counter.nextLeafIndex.toNat + count).toUInt64 } }) running
+      (by simp only [Nat.toUInt64_eq]; rw [UInt64.toNat_ofNat_of_lt' (by omega)]; omega) room
+    exact ⟨last, by simpa using XmssSignerRun.step (.persist ahead) rest⟩
+
 end XmssSignerRun
 
 end EthLib.Cryptography.Xmss

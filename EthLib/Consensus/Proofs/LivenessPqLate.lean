@@ -430,7 +430,7 @@ theorem exists_epochContinuationPqLate
   obtain ⟨budget, scoreBound, proposer, proposerOk, honestProposer, proposal, pqProposal,
     previousPayload⟩ := conditions.propose proposed fresh'
   obtain ⟨prover, aggregator, merger, xmssKey, xmssLeaf, blockLeaf, keyPairs, blockKeyPair, proves,
-    merges, aggregated, merged⟩ := pqProposal.provers
+    merges, aggregated, merged⟩ := pqProposal.exists_leafKeyPairs
   obtain ⟨after, engine, signed, due, ok, recentStep, gathers⟩ :=
     exists_honestBlock_gathersIncludedVotes valid pqProposal.pq apart periodFits roots
       gloasRoots increment scaled incrementLe committeesPositive proposerOk honestProposer fresh'

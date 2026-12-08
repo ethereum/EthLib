@@ -6567,6 +6567,14 @@ The theorem leaves out every member of the committees of those slots (`lastSlots
 `card_lastSlotsMembers_le` bounds that set by the missed slots' share of the active validators, plus one each.
 Its hypotheses differ from those of `plausible_liveness_beacon` in these points.
 - Each state of the continuation meets `PqContinuationConditions`: the state is at PQ, the registry has at most 2^40 keys, and at a proposal the state meets both the conditions of the proposal and `PqProposalConditions` (VRF commitment, leanXMSS key pairs, provers).
+  `PqProposalConditions` takes a key pair (`KeyPairOn`) for each honest voter of the window and for the proposer, not a valid signature at one leaf.
+  The signer of each validator runs with a counter in memory and draws the leaves of a list of its duties in order from it (`XmssDuty.drawnLeaf`).
+  The vote of each honest voter for the epoch of its slot, and the block of the proposer, are among those duties.
+  The duties are all different, and the counter plus their number is at most `XMSS_KEY_LEAVES`, `2^32`.
+  That room is an assumption on the operation of the signers: from PQ a draw fails at `2^32`, so a key with no leaf left signs nothing.
+  A proposal window asks at most three leaves of a validator: its votes for the previous and the current epoch, and its block.
+  From these, `XmssDuty.exists_run_of_room` builds one signer run that releases those leaves, and `XmssDuty.drawnLeaf_fresh` shows that each is a leaf of the key that no other duty of the list has, so the key pair accepts what the key signs there.
+  The conditions bind the counters at one state only; they do not tie the counters of two states of the run.
 - Every slot of `e + 1` and `e + 2` but the last `MIN_ATTESTATION_INCLUSION_DELAY_PQ` has a proposal at least that delay after it, in its epoch and within the gap.
 - For `e + 1` and `e + 2`, three times the honest stake outside any set of at most the missed slots' share of the active validators, plus one each, covers twice the active stake plus the stake margin at `x`, with the churns of Gloas.
   `plausible_liveness_beacon_pq_of_share` derives that from a cap on the active balances and room in the honest stake for those validators at the cap.
