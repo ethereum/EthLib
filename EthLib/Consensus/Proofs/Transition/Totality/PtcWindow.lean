@@ -290,6 +290,44 @@ theorem computePtc_ok (valid : config.CommitteeCountsValid preset)
   simp only [computePtc, computePtcOf, seedOk, shuffleOk, membersOk, bind, Except.bind]
   exact ends seed seedOk slot rfl members found
 
+/-- Each offset within an epoch names a slot, when the slots of that epoch fit in 64 bits. -/
+theorem committeeWindowSlot_ok {epoch : Epoch} (epochPos : 0 < preset.SLOTS_PER_EPOCH.toNat)
+    (startFits : epoch.toNat * preset.SLOTS_PER_EPOCH.toNat + preset.SLOTS_PER_EPOCH.toNat ≤
+      2 ^ 64)
+    {offset : Nat} (lt : offset < preset.SLOTS_PER_EPOCH.toNat) :
+    ∃ slot, committeeWindowSlot preset epoch offset = .ok slot := by
+  have slotsSmall := preset.SLOTS_PER_EPOCH.toNat_lt
+  have epochSmall := epoch.toNat_lt
+  have zeroDiv : (offset / preset.SLOTS_PER_EPOCH.toNat).toUInt64.toNat = 0 := by
+    rw [Nat.div_eq_of_lt lt]
+    rfl
+  have addZero := Base.Uint64.addChecked_of_lt (a := epoch)
+    (b := (offset / preset.SLOTS_PER_EPOCH.toNat).toUInt64) (by rw [zeroDiv]; omega)
+  have restNat : (offset % preset.SLOTS_PER_EPOCH.toNat).toUInt64.toNat = offset := by
+    rw [Nat.mod_eq_of_lt lt, Nat.toUInt64_eq, UInt64.toNat_ofNat_of_lt' (by
+      have : UInt64.size = 2 ^ 64 := rfl
+      omega)]
+  have sumNat : (epoch + (offset / preset.SLOTS_PER_EPOCH.toNat).toUInt64).toNat =
+      epoch.toNat := by
+    rw [Base.Uint64.toNat_add_of_lt (by rw [zeroDiv]; omega), zeroDiv, Nat.add_zero]
+  have productFits : (epoch + (offset / preset.SLOTS_PER_EPOCH.toNat).toUInt64).toNat *
+      preset.SLOTS_PER_EPOCH.toNat < 2 ^ 64 := by
+    rw [sumNat]
+    omega
+  have productNat := UInt64.toNat_mul (epoch + (offset / preset.SLOTS_PER_EPOCH.toNat).toUInt64)
+    preset.SLOTS_PER_EPOCH
+  rw [Nat.mod_eq_of_lt productFits, sumNat] at productNat
+  have sumFits : ((epoch + (offset / preset.SLOTS_PER_EPOCH.toNat).toUInt64) *
+      preset.SLOTS_PER_EPOCH).toNat +
+      (offset % preset.SLOTS_PER_EPOCH.toNat).toUInt64.toNat < 2 ^ 64 := by
+    rw [productNat, restNat]
+    omega
+  refine ⟨(epoch + (offset / preset.SLOTS_PER_EPOCH.toNat).toUInt64) * preset.SLOTS_PER_EPOCH +
+    (offset % preset.SLOTS_PER_EPOCH.toNat).toUInt64, ?_⟩
+  simp only [committeeWindowSlot, liftArith, addZero, computeStartSlotAtEpoch,
+    Base.Uint64.mulChecked_of_lt productFits, bind, Except.bind, Except.mapError,
+    Base.Uint64.addChecked_of_lt sumFits]
+
 /-- From Gloas, the move of the window of payload timeliness committees succeeds under bounds.
 
 The epoch it draws is the one after the seed lookahead.
@@ -331,41 +369,7 @@ theorem processPtcWindow_ok (gloas : .glamsterdam ≤ fork) {state : BeaconState
   -- Each offset of the new epoch of the window names a slot of the epoch after the lookahead.
   have slotOk : ∀ offset < preset.SLOTS_PER_EPOCH.toNat, ∃ slot,
       committeeWindowSlot preset (getCurrentEpoch state + preset.MIN_SEED_LOOKAHEAD + 1) offset =
-        .ok slot := by
-    intro offset lt
-    have zeroDiv : (offset / preset.SLOTS_PER_EPOCH.toNat).toUInt64.toNat = 0 := by
-      rw [Nat.div_eq_of_lt lt]
-      rfl
-    have addZero := Base.Uint64.addChecked_of_lt (a := getCurrentEpoch state +
-      preset.MIN_SEED_LOOKAHEAD + 1) (b := (offset / preset.SLOTS_PER_EPOCH.toNat).toUInt64)
-      (by rw [zeroDiv]; omega)
-    have restNat : (offset % preset.SLOTS_PER_EPOCH.toNat).toUInt64.toNat = offset := by
-      rw [Nat.mod_eq_of_lt lt, Nat.toUInt64_eq, UInt64.toNat_ofNat_of_lt' (by
-        have : UInt64.size = 2 ^ 64 := rfl
-        omega)]
-    have sumNat : (getCurrentEpoch state + preset.MIN_SEED_LOOKAHEAD + 1 +
-        (offset / preset.SLOTS_PER_EPOCH.toNat).toUInt64).toNat =
-        (getCurrentEpoch state + preset.MIN_SEED_LOOKAHEAD + 1).toNat := by
-      rw [Base.Uint64.toNat_add_of_lt (by rw [zeroDiv]; omega), zeroDiv, Nat.add_zero]
-    have productFits : (getCurrentEpoch state + preset.MIN_SEED_LOOKAHEAD + 1 +
-        (offset / preset.SLOTS_PER_EPOCH.toNat).toUInt64).toNat *
-        preset.SLOTS_PER_EPOCH.toNat < 2 ^ 64 := by
-      rw [sumNat]
-      omega
-    have productNat := UInt64.toNat_mul (getCurrentEpoch state + preset.MIN_SEED_LOOKAHEAD + 1 +
-      (offset / preset.SLOTS_PER_EPOCH.toNat).toUInt64) preset.SLOTS_PER_EPOCH
-    rw [Nat.mod_eq_of_lt productFits, sumNat] at productNat
-    have sumFits : ((getCurrentEpoch state + preset.MIN_SEED_LOOKAHEAD + 1 +
-        (offset / preset.SLOTS_PER_EPOCH.toNat).toUInt64) * preset.SLOTS_PER_EPOCH).toNat +
-        (offset % preset.SLOTS_PER_EPOCH.toNat).toUInt64.toNat < 2 ^ 64 := by
-      rw [productNat, restNat]
-      omega
-    refine ⟨(getCurrentEpoch state + preset.MIN_SEED_LOOKAHEAD + 1 +
-      (offset / preset.SLOTS_PER_EPOCH.toNat).toUInt64) * preset.SLOTS_PER_EPOCH +
-      (offset % preset.SLOTS_PER_EPOCH.toNat).toUInt64, ?_⟩
-    simp only [committeeWindowSlot, liftArith, addZero, computeStartSlotAtEpoch,
-      Base.Uint64.mulChecked_of_lt productFits, bind, Except.bind, Except.mapError,
-      Base.Uint64.addChecked_of_lt sumFits]
+        .ok slot := fun _ lt => committeeWindowSlot_ok epochPos startFits lt
   rw [processPtcWindow_eq]
   simp only [liftArith, Base.Uint64.addChecked_of_lt firstFits,
     Base.Uint64.addChecked_of_lt secondFits, bind, Except.bind, Except.mapError]
