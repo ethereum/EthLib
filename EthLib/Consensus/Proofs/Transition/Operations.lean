@@ -966,6 +966,25 @@ theorem applyPendingDeposit_known {deposit : PendingDeposit} {index : Nat} (earl
   cases refused
   exact ⟨balanceSum_increaseBalance computed, increaseBalance_validators computed⟩
 
+/-- At every fork, a deposit to a key that a validator has keeps the registry.
+
+It adds the amount to the sum of the balances, unless the top-up is refused and nothing changes. -/
+theorem applyPendingDeposit_known_registry {deposit : PendingDeposit} {index : Nat}
+    (known : state.validators.data.findIdx? (·.pubkey == depositRegistryKey fork deposit.pubkey) =
+      some index)
+    (computed : applyPendingDeposit config checks state deposit = .ok after) :
+    after.validators = state.validators ∧
+      (after = state ∨ balanceSum after = balanceSum state + deposit.amount.toNat) := by
+  simp only [applyPendingDeposit, known, liftAccessor_ok, bind_ok_iff] at computed
+  obtain ⟨_, _, refused, _, computed⟩ := computed
+  cases refused
+  · -- An accepted top-up raises one balance.
+    simp only [Bool.false_eq_true, ↓reduceIte] at computed
+    exact ⟨increaseBalance_validators computed, .inr (balanceSum_increaseBalance computed)⟩
+  · -- A refused top-up changes nothing.
+    simp only [↓reduceIte, pure, Except.pure, Except.ok.injEq] at computed
+    exact ⟨by rw [computed], .inl computed.symm⟩
+
 /-- Before Electra, a deposit to a key that a validator has adds the amount to its balance.
 
 The sum of the balances grows by the amount, and the registry stays. -/

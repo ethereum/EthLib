@@ -2549,7 +2549,9 @@ Not yet released.
   `Run.exit_withdrawable_delay` holds at every fork: it takes `delays : .pq ≤ last.fork → config.WithdrawalDelaysOrdered` in place of `early`.
   `Config.WithdrawalDelaysOrdered` (`Transition/UpgradePq.lean`) says that `UNREGISTERED_VALIDATOR_WITHDRAWABILITY_DELAY` is at least `MIN_VALIDATOR_WITHDRAWABILITY_DELAY`, and `Config.withdrawalDelaysOrdered_mainnet` and `Config.withdrawalDelaysOrdered_minimal` prove it for both configurations.
   `Config.WithdrawalDelayPositive` says that `MIN_VALIDATOR_WITHDRAWABILITY_DELAY` is at least one epoch, so that from PQ a legacy deposit makes a validator that is not yet withdrawn at the next epoch; `Config.withdrawalDelayPositive_mainnet` and `Config.withdrawalDelayPositive_minimal` prove it.
-  The pending-deposit funding lemmas take it from PQ; it reaches no public theorem until those lose their bound before PQ.
+  The pending-deposit funding lemmas take it from PQ, and `BlockReplay` takes it in place of `0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat` (the same statement), so the replay has one withdrawal-delay assumption.
+  New at every fork: `applyPendingDeposit_known_registry` (a deposit to a key that a validator has keeps the registry, and adds its amount or changes nothing), `depositTargetStatus_applyPendingDeposit_of_ne` (a deposit keeps the status of a key that a validator already had, and of any key whose registry form differs from that of the deposit) and `depositTargetStatus_ok_of_applyPendingDeposit` (the status at a key succeeds before a deposit when it succeeds after it).
+  `PassPendingDepositsFacts.statusOk` holds at every fork: it no longer takes `fork < .pq`.
   `EpochStage.Edge.exit_withdrawable_delay` and `deposit_prefix_facts` no longer take `early`.
   New: `applyPendingDeposit_known_others`, at every fork a deposit to a known key changes no balance at another index.
   `step_weight`, `step_base_split`, the `intervalGain_*` theorems and `joining_growth_from_admission` no longer take `delay`.

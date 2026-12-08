@@ -313,7 +313,7 @@ private theorem rise_pendingDeposits {f : Fork} {s t : BeaconState preset f}
         intro d member both
         simp only [Bool.and_eq_true] at both
         obtain ⟨inside, applies⟩ := both
-        obtain ⟨status, statusOk⟩ := facts.statusOk early d member
+        obtain ⟨status, statusOk⟩ := facts.statusOk d member
         cases hd : tgt d with
         | none => simp [inU, hd] at inside
         | some j =>

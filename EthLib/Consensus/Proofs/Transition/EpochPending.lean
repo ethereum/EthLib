@@ -115,6 +115,56 @@ theorem depositTargetStatus_applyPendingDeposit {deposit : PendingDeposit} (earl
         Except.pure, Nat.mod_eq_of_lt small]
     · simp [getValidatorFromDeposit, depositRegistryKey_of_lt_pq early, key]
 
+/-- At every fork, a deposit keeps the two tests at a key that a validator had before.
+
+The key is read in the form of the registry.
+
+It also keeps them at a key whose registry form differs from that of the deposit. -/
+theorem depositTargetStatus_applyPendingDeposit_of_ne {deposit : PendingDeposit}
+    {nextEpoch : Epoch} {pubkey : Cryptography.Bls.BLSPubkey}
+    (other : depositRegistryKey fork pubkey ≠ depositRegistryKey fork deposit.pubkey ∨
+      ∃ v ∈ state.validators.data, v.pubkey = depositRegistryKey fork pubkey)
+    (computed : applyPendingDeposit config checks state deposit = .ok after) :
+    depositTargetStatus after nextEpoch pubkey = depositTargetStatus state nextEpoch pubkey := by
+  rcases applyPendingDeposit_cases computed with rfl | ⟨_, raised⟩ | ⟨⟨absent, -⟩, added⟩
+  · rfl
+  · simp only [depositTargetStatus, getValidator, increaseBalance_validators raised]
+  have pushed := addValidatorToRegistry_validators_eq_push added
+  -- The new validator has the key of the deposit, which no validator had, so not the key asked.
+  have differ : depositRegistryKey fork pubkey ≠ depositRegistryKey fork deposit.pubkey := by
+    rcases other with differ | ⟨v, member, key⟩
+    · exact differ
+    · intro same
+      exact absent (same ▸ List.mem_map.mpr ⟨v, Array.mem_toList_iff.mpr member, key⟩)
+  simp only [depositTargetStatus, getValidator, pushed, Array.findIdx?_push]
+  cases found : state.validators.data.findIdx? (·.pubkey == depositRegistryKey fork pubkey) with
+  | some position =>
+    -- The validator found before keeps its position, below the new one.
+    obtain ⟨below, _⟩ := Array.findIdx?_eq_some_iff_getElem.mp found
+    simp only [Option.some_or, bind, Except.bind]
+    cases converted : liftArith (ofNatChecked position) with
+    | error _ => rfl
+    | ok index =>
+      simp only [getElem?_toNat_eq_of_ofNatChecked (mapError_ok_iff.mp converted),
+        Array.getElem?_push_lt below, Array.getElem?_eq_getElem below]
+  | none => simp [getValidatorFromDeposit, Ne.symm differ]
+
+/-- At every fork, the tests at a key succeed before a deposit when they succeed after it. -/
+theorem depositTargetStatus_ok_of_applyPendingDeposit {deposit : PendingDeposit}
+    {nextEpoch : Epoch} {pubkey : Cryptography.Bls.BLSPubkey} {status : Bool × Bool}
+    (computed : applyPendingDeposit config checks state deposit = .ok after)
+    (ok : depositTargetStatus after nextEpoch pubkey = .ok status) :
+    ∃ status, depositTargetStatus state nextEpoch pubkey = .ok status := by
+  by_cases held : ∃ v ∈ state.validators.data, v.pubkey = depositRegistryKey fork pubkey
+  · -- A key that a validator had keeps its tests.
+    exact ⟨status, depositTargetStatus_applyPendingDeposit_of_ne (.inr held) computed ▸ ok⟩
+  · -- A key that no validator had passes both tests negatively.
+    have absent : state.validators.data.findIdx? (·.pubkey == depositRegistryKey fork pubkey) =
+        none := by
+      simp only [Array.findIdx?_eq_none_iff, beq_eq_false_iff_ne]
+      exact fun v member same => held ⟨v, member, same⟩
+    exact ⟨(false, false), by simp [depositTargetStatus, absent, pure, Except.pure]⟩
+
 /-- The status of a deposit target never fails on an index.
 
 The validator found with the key is the one that the read at its converted index finds. -/
@@ -347,7 +397,9 @@ structure PassPendingDepositsFacts (config : Config) (checks : SignatureChecks)
   movedFilter : fork < .pq → moved = read.filter fun deposit =>
       (depositTargetStatus state nextEpoch deposit.pubkey).toOption == some (true, false)
   -- The tests of a deposit that the pass reads succeed, so the filters may read them as options.
-  statusOk : fork < .pq → ∀ deposit ∈ read, ∃ status,
+  --
+  -- They succeed at the start of the pass, at every fork.
+  statusOk : ∀ deposit ∈ read, ∃ status,
     depositTargetStatus state nextEpoch deposit.pubkey = .ok status
 
 /-- A pass reads a prefix of its deposits, applies some of them and postpones the others.
@@ -369,7 +421,7 @@ theorem passPendingDeposits_applied {stop : PendingDeposit → Bool} {nextEpoch 
     subst computed
     exact ⟨[], [], [], rfl, by simp, by simp, List.nil_sublist _, List.nil_sublist _,
       List.Perm.refl _, rfl, by simp, by simp, by simp, fun _ => by simp [pendingAmount],
-      fun _ => rfl, fun _ => rfl, fun _ => by simp⟩
+      fun _ => rfl, fun _ => rfl, by simp⟩
   | deposit :: rest, state, processed, count, postponed, pass, computed => by
     unfold passPendingDeposits at computed
     simp only [bind, Except.bind, pure, Except.pure] at computed
@@ -378,7 +430,7 @@ theorem passPendingDeposits_applied {stop : PendingDeposit → Bool} {nextEpoch 
       cases computed
       refine ⟨[], [], [], rfl, by simp, by simp, List.nil_sublist _, List.nil_sublist _,
         List.Perm.refl _, rfl, by simp, ?_, by simp, fun _ => by simp [pendingAmount],
-        fun _ => rfl, fun _ => rfl, fun _ => by simp⟩
+        fun _ => rfl, fun _ => rfl, by simp⟩
       rintro _ _ ⟨⟩
       simp only [Bool.or_eq_true, decide_eq_true_eq] at stopped
       exact stopped.imp_right Or.inl
@@ -424,9 +476,9 @@ theorem passPendingDeposits_applied {stop : PendingDeposit → Bool} {nextEpoch 
           used := ?_
           appliedFilter := ?_
           movedFilter := ?_
-          statusOk := fun early => List.forall_mem_cons.mpr ⟨⟨status, liftAccessor_ok.mp found⟩, by
-            rw [← depositTargetStatus_applyPendingDeposit early step]
-            exact facts.statusOk early⟩ }⟩
+          statusOk := List.forall_mem_cons.mpr ⟨⟨status, liftAccessor_ok.mp found⟩,
+            fun _ member => have ⟨_, ok⟩ := facts.statusOk _ member
+              depositTargetStatus_ok_of_applyPendingDeposit step ok⟩ }⟩
       · simp only [List.foldlM_cons, bind, Except.bind, step]
         exact facts.applies
       all_goals
@@ -476,8 +528,8 @@ theorem passPendingDeposits_applied {stop : PendingDeposit → Bool} {nextEpoch 
           used := ?_
           appliedFilter := ?_
           movedFilter := ?_
-          statusOk := fun early => List.forall_mem_cons.mpr
-            ⟨⟨status, liftAccessor_ok.mp found⟩, facts.statusOk early⟩ }⟩
+          statusOk := List.forall_mem_cons.mpr
+            ⟨⟨status, liftAccessor_ok.mp found⟩, facts.statusOk⟩ }⟩
       · -- The deposit waits after those that earlier steps postponed.
         rw [facts.pushed, Array.toList_push, List.append_assoc]
         rfl
@@ -516,7 +568,7 @@ theorem passPendingDeposits_applied {stop : PendingDeposit → Bool} {nextEpoch 
         List.Perm.refl _, rfl, by simp, ?_,
         fun _ => ⟨deposit, rest, rfl, reads, by simpa using below⟩,
         fun _ => by simp [pendingAmount], fun _ => rfl, fun _ => rfl,
-        fun _ => by simp⟩
+        by simp⟩
       rintro _ _ ⟨⟩
       exact Or.inr (Or.inr ⟨(liftAccessor_ok.mp found).trans
         (congrArg _ (Prod.ext notExited notWithdrawn)), beyond, rfl⟩)
@@ -549,9 +601,9 @@ theorem passPendingDeposits_applied {stop : PendingDeposit → Bool} {nextEpoch 
         used := ?_
         appliedFilter := ?_
         movedFilter := ?_
-        statusOk := fun early => List.forall_mem_cons.mpr ⟨⟨status, liftAccessor_ok.mp found⟩, by
-          rw [← depositTargetStatus_applyPendingDeposit early step]
-          exact facts.statusOk early⟩ }⟩
+        statusOk := List.forall_mem_cons.mpr ⟨⟨status, liftAccessor_ok.mp found⟩,
+          fun _ member => have ⟨_, ok⟩ := facts.statusOk _ member
+            depositTargetStatus_ok_of_applyPendingDeposit step ok⟩ }⟩
     · simp only [List.foldlM_cons, bind, Except.bind, step]
       exact facts.applies
     all_goals
@@ -813,7 +865,7 @@ theorem processPendingDeposits_postponed {electra : .pectra ≤ fork} (early : f
   have applies := facts.applies
   rw [facts.appliedFilter early] at applies
   refine ⟨read, pass.1.rest, pass.1.state, pending, carried, facts.split, ?_,
-    by simpa using facts.bounded, facts.statusOk early, applies, result⟩
+    by simpa using facts.bounded, facts.statusOk, applies, result⟩
   rw [queue, ← facts.movedFilter early]
   simp [facts.pushed]
 
