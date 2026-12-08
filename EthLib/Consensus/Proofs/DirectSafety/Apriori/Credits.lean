@@ -1062,7 +1062,7 @@ private theorem epoch_credits_generic {r s : ForkedBeaconState preset}
       have lPq : l.fork < .pq := by
         rw [(pre.snoc step).fork_eq_of_same_epoch lEpoch, ← inner.fork_eq_of_same_epoch same]
         exact beforePq
-      obtain ⟨added, addedOk⟩ := step.balanceEvents_ok_any_fork lPq
+      obtain ⟨added, addedOk⟩ := step.balanceEvents_ok_any_fork
       obtain ⟨endEffective, addedReads, addedBound⟩ :=
         step_credits_generic pre step altairR lEpoch lPq prefixEffective addedOk
       -- The step's events count only if it starts by `high + 1`.

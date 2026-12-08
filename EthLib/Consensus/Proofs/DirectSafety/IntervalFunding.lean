@@ -2739,11 +2739,11 @@ theorem _root_.EthLib.Consensus.Run.balanceEvents_bounded {g x y : ForkedBeaconS
     ∃ events, tail.balanceEvents high = .ok events ∧ EventsBounded events :=
   shared.balanceEvents_bounded_of_lt_hegota tail genesis (Nat.lt_trans early (by decide)) high
 
-/-- Every step that ends before PQ has a replay of its balance events.
+/-- Every step has a replay of its balance events, at every fork.
 
 A block uses the replay of its fork; a slot replays the epoch stages before the payments. -/
 theorem _root_.EthLib.Consensus.Step.balanceEvents_ok_any_fork
-    {x y : ForkedBeaconState preset} (step : Step config checks x y) (beforePq : y.fork < .pq) :
+    {x y : ForkedBeaconState preset} (step : Step config checks x y) :
     ∃ events, step.balanceEvents = .ok events := by
   cases step with
   | @block fork _ _ engine signed due ok =>
@@ -2755,7 +2755,6 @@ theorem _root_.EthLib.Consensus.Step.balanceEvents_ok_any_fork
       simp only [Step.balanceEvents, pre, ↓reduceDIte, replay, bind, Except.bind, pure,
         Except.pure]
     · have gloas : .glamsterdam ≤ fork := Nat.le_of_not_lt pre
-      have beforePq : fork < .pq := beforePq
       obtain ⟨blockRun, rfl⟩ := applySignedBlock_steps ok
       obtain ⟨events, replay⟩ := gloasBlockBalanceReplay_result _ _ gloas engine
         signed.message blockRun.processedOk
@@ -2772,18 +2771,17 @@ theorem _root_.EthLib.Consensus.Step.balanceEvents_ok_any_fork
       obtain ⟨middle, paid, head, -, -⟩ := processEpoch_cut .payments epochOk
       rw [stagesBefore_payments] at head
       obtain ⟨added, replay⟩ := epochReplay_of_trace head (fun _ member => member) []
-      exact ⟨added ++ crossings, by simp only [Step.balanceEvents,
-        run.cachedOk, nextOk, last, ↓reduceIte, epochBalanceReplay,
-        EpochTrace.run_ok_iff.mpr replay, advanceOk, crossingOk, bind, Except.bind, pure,
-        Except.pure]⟩
-    · exact ⟨[] ++ crossings, by simp only [Step.balanceEvents, run.cachedOk,
-        nextOk, last, ↓reduceIte, advanceOk, crossingOk, bind, Except.bind, pure, Except.pure]⟩
+      exact ⟨added ++ crossings, by simp only [Step.balanceEvents, run.cachedOk, nextOk, last,
+        ↓reduceIte, epochBalanceReplay, EpochTrace.run_ok_iff.mpr replay, advanceOk, crossingOk,
+        bind, Except.bind, pure, Except.pure]⟩
+    · exact ⟨[] ++ crossings, by simp only [Step.balanceEvents, run.cachedOk, nextOk, last,
+        ↓reduceIte, advanceOk, crossingOk, bind, Except.bind, pure, Except.pure]⟩
 
 /-- Every step that ends before Heze has a replay of its balance events. -/
 theorem _root_.EthLib.Consensus.Step.balanceEvents_ok_of_lt_hegota
-    {x y : ForkedBeaconState preset} (step : Step config checks x y) (early : y.fork < .hegota) :
+    {x y : ForkedBeaconState preset} (step : Step config checks x y) (_early : y.fork < .hegota) :
     ∃ events, step.balanceEvents = .ok events :=
-  step.balanceEvents_ok_any_fork (Nat.lt_trans early (by decide))
+  step.balanceEvents_ok_any_fork
 
 /-- Every step that ends before Gloas has a replay of its balance events. -/
 theorem _root_.EthLib.Consensus.Step.balanceEvents_ok {x y : ForkedBeaconState preset}
@@ -2791,17 +2789,17 @@ theorem _root_.EthLib.Consensus.Step.balanceEvents_ok {x y : ForkedBeaconState p
     ∃ events, step.balanceEvents = .ok events :=
   step.balanceEvents_ok_of_lt_hegota (Nat.lt_trans early (by decide))
 
-/-- Every run that ends before PQ has a replay of its balance events, for every horizon.
+/-- Every run has a replay of its balance events, at every fork and for every horizon.
 
-So a premise that names the replay of such a run always holds for some list of events. -/
+So a premise that names the replay of a run always holds for some list of events. -/
 theorem _root_.EthLib.Consensus.Run.balanceEvents_ok_any_fork
-    {x y : ForkedBeaconState preset} (run : Run config checks x y) (beforePq : y.fork < .pq)
+    {x y : ForkedBeaconState preset} (run : Run config checks x y)
     (high : Nat) : ∃ events, run.balanceEvents high = .ok events := by
   induction run with
   | nil => exact ⟨[], rfl⟩
   | snoc pre step ih =>
-    obtain ⟨prior, priorOk⟩ := ih (Nat.lt_of_le_of_lt step.chainStep.fork_le beforePq)
-    obtain ⟨added, addedOk⟩ := step.balanceEvents_ok_any_fork beforePq
+    obtain ⟨prior, priorOk⟩ := ih
+    obtain ⟨added, addedOk⟩ := step.balanceEvents_ok_any_fork
     simp only [Run.balanceEvents, priorOk, addedOk, bind, Except.bind, pure, Except.pure]
     split <;> exact ⟨_, rfl⟩
 
@@ -2809,9 +2807,9 @@ theorem _root_.EthLib.Consensus.Run.balanceEvents_ok_any_fork
 
 So a premise that names the replay of such a run always holds for some list of events. -/
 theorem _root_.EthLib.Consensus.Run.balanceEvents_ok_of_lt_hegota
-    {x y : ForkedBeaconState preset} (run : Run config checks x y) (early : y.fork < .hegota)
+    {x y : ForkedBeaconState preset} (run : Run config checks x y) (_early : y.fork < .hegota)
     (high : Nat) : ∃ events, run.balanceEvents high = .ok events :=
-  run.balanceEvents_ok_any_fork (Nat.lt_trans early (by decide)) high
+  run.balanceEvents_ok_any_fork high
 
 /-- Every run that ends before Gloas has a replay of its balance events, for every horizon. -/
 theorem _root_.EthLib.Consensus.Run.balanceEvents_ok {x y : ForkedBeaconState preset}

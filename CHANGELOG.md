@@ -2541,6 +2541,8 @@ Not yet released.
   `SupportedWith` gains a last conjunct `y.fork < .pq`, `DerivedProducerWith` assumes an end before PQ, `SlotStepReplay` takes `_beforePq`, and `ForkContinuationConditions` gains the field `beforePq`.
   `FrameStep` gains the constructor `pqRegistrations`.
   `lossCorrection_le_lossBudgetWith_of_guard` takes `beforePq : y.fork < .pq` after `room`, and the four `source_safety_of_weakSubjectivityPeriod_gloasEnvelope*` theorems take `beforePqA : a.fork < .pq` and `beforePqB : b.fork < .pq` after `gloas`.
+  `Step.balanceEvents_credit_sources_any_fork`, `Step.balanceEvents_withdrawals_any_fork`, `Step.balanceEvents_withdrawals_parentEmpty`, `Step.balanceEvents_sites_any_fork`, `Step.balanceEvents_excess_cap` and `Step.consolidation_withdrawable` take `PqUncrossed x.fork y.fork` in place of `beforePq`, so they also hold for a step at PQ.
+  `Step.balanceEvents_ok_any_fork`, `Run.balanceEvents_ok_any_fork`, `segment_events_cases_any_fork` and `run_cuts_le_any_fork` no longer take `beforePq`, as on master.
   `step_weight`, `step_base_split`, the `intervalGain_*` theorems and `joining_growth_from_admission` no longer take `delay`.
   The delegated-branch lemmas of `Execution/Proofs/Evm/Call/Reads.lean` take `isProtocolVerifier fork address = false`.
 - In Lean, the execution layer calls the two PQ registration contracts of EIP-8483 at the end of each block from Hegotá ([#5689](https://github.com/ethereum/EthLib/issues/5689)).

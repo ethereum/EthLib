@@ -78,7 +78,7 @@ private theorem slashing_step_support {config : Config} {checks : SignatureCheck
   let chosen (e : BalanceEvent preset) (i : Nat) : Bool :=
     !(e.before.state.validators.data[i]?.map (·.slashed)).getD true &&
       (e.after.state.validators.data[i]?.map (·.slashed)).getD false
-  have sites := step.balanceEvents_sites_any_fork beforePq holds compounding replayed
+  have sites := step.balanceEvents_sites_any_fork (.inl beforePq) holds compounding replayed
   by_cases source : e.source = .slashings
   · simp only [source, ↓reduceIte]
     by_cases positive : 0 < e.creditLimit
@@ -799,7 +799,7 @@ private theorem step_event_limits {g u v : ForkedBeaconState preset}
   rw [single_balanceEvents step replayed, Except.ok.injEq] at foundOk
   subst foundOk
   intro e member
-  have sources := step.balanceEvents_credit_sources_any_fork beforePq
+  have sources := step.balanceEvents_credit_sources_any_fork (.inl beforePq)
     (run_justified_separated shared genesis).1 replayed e member
   exact ⟨(bounded e member).1, sources.1, sources.2⟩
 
@@ -830,7 +830,7 @@ private theorem block_credits_le {g : ForkedBeaconState preset} {fork : Fork}
     · have gloas : .glamsterdam ≤ fork := Nat.le_of_not_lt early
       exact funding_block_events_gloas gloas engine signed.message
         (Step.balanceEvents_block_gloas gloas replayed)
-  have sites := step.balanceEvents_sites_any_fork beforePq
+  have sites := step.balanceEvents_sites_any_fork (.inl beforePq)
     (run_justified_separated shared genesis).1 compounding replayed
   obtain ⟨run, rfl⟩ := applySignedBlock_steps ok
   have slot : run.result.slot = s.slot := (frame_processBlock run.processedOk).slot
@@ -1019,7 +1019,7 @@ private theorem pass_le_freed {g u v : ForkedBeaconState preset}
   have invariant := Run.pendingConsolidation_invariant shared genesis electra delay
     (fun pq => absurd pq (Nat.not_le_of_lt uPq))
   have ordered := ((Run.pendingConsolidationsOrdered shared genesis delay uPq).2 electra).2
-  have sites := step.balanceEvents_sites_any_fork beforePq
+  have sites := step.balanceEvents_sites_any_fork (.inl beforePq)
     (run_justified_separated shared genesis).1
     compounding replayed
   obtain ⟨-, -, -, -, -, -, -, -, -, -, -, slashedInto, -⟩ := sites _ member

@@ -209,7 +209,7 @@ private theorem floor_slot_before_update {g x m y : ForkedBeaconState preset}
   subst second
   simp only [List.append_nil] at split
   subst first
-  have sites := step.balanceEvents_sites_any_fork beforePq holds caps.compounding replayed
+  have sites := step.balanceEvents_sites_any_fork (.inl beforePq) holds caps.compounding replayed
   have slash := slot_delayed_slashing_nondebit pre ok beforePq caps holds delay replayed
     i v u initial middle unslashed short
   obtain ⟨before, folded, nil, finish, debt, kept, used⟩ := FloorTrace.step_events step caps
@@ -880,7 +880,7 @@ private theorem FloorTrace.run_of_le_cap_with_potential
     have middlePq : m.fork < .pq := Nat.lt_of_le_of_lt step.chainStep.fork_le beforePq
     obtain ⟨prior, priorOk, _⟩ := pre.balanceEvents_prefix (Run.nil.snoc step) high events
       (by simpa [Run.append] using replayed)
-    obtain ⟨added, addedOk⟩ := step.balanceEvents_ok_any_fork beforePq
+    obtain ⟨added, addedOk⟩ := step.balanceEvents_ok_any_fork
     have exactEvents : events = prior ++ added := by
       simp only [Run.balanceEvents, priorOk, middleEpoch, ↓reduceIte, addedOk,
         bind, Except.bind, pure, Except.pure, Except.ok.injEq] at replayed

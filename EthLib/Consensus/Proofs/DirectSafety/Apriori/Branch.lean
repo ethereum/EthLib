@@ -620,7 +620,7 @@ theorem _root_.EthLib.Consensus.Run.withdrawnConsolidationCredit_eq_zero
         rcases List.mem_append.mp mem with mem | mem
         · exact ih (Nat.lt_of_le_of_lt step.chainStep.fork_le beforeZ) priorOk
             (fun e member => bounded e (List.mem_append_left _ member)) e mem
-        · have sites := step.balanceEvents_credit_sources_any_fork beforeZ
+        · have sites := step.balanceEvents_credit_sources_any_fork (.inl beforeZ)
             (run_justified_separated (shared.append pre) genesis).1 addedOk e mem
           exact ⟨stepBalanceEvents_withdrawnConsolidationCredit (shared.append pre) genesis step
             beforeZ delay addedOk (fun e member => bounded e

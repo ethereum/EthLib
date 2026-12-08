@@ -390,7 +390,7 @@ theorem no_crossing_of_regime_any_fork
     ∀ e ∈ events, e.source ≠ .crossing := by
   have holds := (run_justified_separated (shared.append pre) genesis).1
   intro e member crossing
-  have facts := step.balanceEvents_sites_any_fork beforePq holds caps.compounding replayed e
+  have facts := step.balanceEvents_sites_any_fork (.inl beforePq) holds caps.compounding replayed e
     member
   have window := facts.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 crossing
   rcases regime with later | before

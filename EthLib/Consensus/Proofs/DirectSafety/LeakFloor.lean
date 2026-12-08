@@ -262,7 +262,7 @@ private theorem step_recent {g x m n : ForkedBeaconState preset}
   have previous : getPreviousEpoch e.before.state = getPreviousEpoch m.state := by
     simp only [getPreviousEpoch, epoch]
   obtain ⟨-, -, -, -, -, -, -, -, toBefore, during, toEnd, -⟩ :=
-    step.balanceEvents_sites_any_fork beforePq holds caps.compounding replayed e member
+    step.balanceEvents_sites_any_fork (.inl beforePq) holds caps.compounding replayed e member
   obtain ⟨u, atM, vu⟩ := (pre.registryLifecycle
     (.inl (Nat.lt_of_le_of_lt step.chainStep.fork_le beforePq))).validators i v found
   obtain ⟨w, atE, uw⟩ := toBefore.validators i u atM
@@ -416,7 +416,8 @@ private theorem step_floor_capped {g x m n : ForkedBeaconState preset}
       (Array.getElem?_eq_some_iff.mp found).1
   have retained := retained_of_recent reached genesis twoSlots delay
     (Nat.lt_of_le_of_lt step.chainStep.fork_le beforePq) atM recentM
-  have sites := step.balanceEvents_sites_any_fork beforePq holds caps.compounding replayed e member
+  have sites := step.balanceEvents_sites_any_fork (.inl beforePq) holds caps.compounding replayed e
+    member
   have inside := (Array.getElem?_eq_some_iff.mp atM).1
   have floorLe := Nat.min_le_right low (actualBalanceAt e.before i)
   cases source : e.source with
@@ -435,7 +436,7 @@ private theorem step_floor_capped {g x m n : ForkedBeaconState preset}
     omega
   | excess =>
     -- A capped request stops at the activation balance, at least the cap of the key.
-    rcases step.balanceEvents_excess_cap beforePq holds replayed e member
+    rcases step.balanceEvents_excess_cap (.inl beforePq) holds replayed e member
         source i with
       unchanged | ⟨capped, bound⟩
     · omega
@@ -454,8 +455,8 @@ private theorem step_floor_capped {g x m n : ForkedBeaconState preset}
     omega
   | consolidations =>
     -- A key that cannot withdraw next epoch keeps its balance through pending consolidations.
-    obtain ⟨w, read, arm⟩ := step.consolidation_withdrawable beforePq holds (by omega) replayed
-      member
+    obtain ⟨w, read, arm⟩ := step.consolidation_withdrawable (.inl beforePq) holds (by omega)
+      replayed member
       source i u atM
     have waiting : getCurrentEpoch e.before.state + 1 < w.withdrawableEpoch := by
       apply UInt64.lt_iff_toNat_lt.mpr

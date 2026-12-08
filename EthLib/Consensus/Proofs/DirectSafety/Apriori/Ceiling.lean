@@ -578,7 +578,7 @@ private theorem apriori_prefix_witness {g v y : ForkedBeaconState preset}
       obtain ⟨r, toR, inner, before, during, split, beforeOk, duringOk, same, current, previous,
         issuance⟩ := ih uReach uFlag uEpoch
         ((UInt64.le_iff_toNat_le.mp step.chainStep.currentEpoch_le).trans lEnd)
-      obtain ⟨added, addedOk⟩ := step.balanceEvents_ok_any_fork lPq
+      obtain ⟨added, addedOk⟩ := step.balanceEvents_ok_any_fork
       have stepEvents : (inner.snoc step).balanceEvents high = .ok (during ++ added) := by
         simp [Run.balanceEvents, duringOk, addedOk, uEpoch, pure, Except.pure, bind,
           Except.bind]
@@ -1280,7 +1280,7 @@ private theorem epoch_delayed_slashing_nondebit {x m n : ForkedBeaconState prese
     (config := config) (checks := checks) (stage := .slashings) slashOk ⟨nofun, nofun, nofun⟩)⟩
   have sites :=
     step.balanceEvents_sites_any_fork
-      beforePq holds caps.compounding replayed recordedSlash
+      (.inl beforePq) holds caps.compounding replayed recordedSlash
       (included member)
   cases slashed : u.slashed with
   | true =>
@@ -1405,7 +1405,7 @@ theorem slashing_step_count_le {config : Config} {checks : SignatureChecks}
       if !(x.state.validators.data[i]?.map (·.slashed)).getD false &&
           (y.state.validators.data[i]?.map (·.slashed)).getD false then 1 else 0 := by
   have sites := step.balanceEvents_sites_any_fork
-      beforePq holds compounding replayed
+      (.inl beforePq) holds compounding replayed
   by_cases active : (!(x.state.validators.data[i]?.map (·.slashed)).getD false &&
       (y.state.validators.data[i]?.map (·.slashed)).getD false) = true
   · rw [ite_eq_left active]
@@ -1679,7 +1679,7 @@ theorem FloorTrace.excess {x y : ForkedBeaconState preset}
     FloorTrace low base quotient a { b with balance := actualBalanceAt event.after i } := by
   obtain ⟨_, _, excess, _⟩ :=
     step.balanceEvents_sites_any_fork
-      beforePq holds caps.compounding replayed event member
+      (.inl beforePq) holds caps.compounding replayed event member
   rcases excess source i with unchanged | ⟨paid, cap⟩
   · exact trace.credit (by omega)
   · have upper := UInt64.le_iff_toNat_le.mp (cap v found)
@@ -1722,7 +1722,7 @@ theorem withdrawal_site_floor {x y : ForkedBeaconState preset}
           actualBalanceAt event.after i.toNat := by
   obtain ⟨_, withdrawals, _, _, _, _, _, ordered, beforeLife, during, suffix, _⟩ :=
     step.balanceEvents_sites_any_fork
-      beforePq holds caps.compounding replayed event member
+      (.inl beforePq) holds caps.compounding replayed event member
   obtain ⟨u, found, _⟩ := beforeLife.validators i.toNat v initial
   obtain ⟨block, s, before, header, payment⟩ := withdrawals source
   -- The header keeps the registry and the slot.
@@ -1824,7 +1824,7 @@ theorem withdrawal_site_floor {x y : ForkedBeaconState preset}
     · cases full : isParentBlockFull s gloas
       · -- After a parent without its payload, the event keeps every balance and debits nothing.
         have kept := step.balanceEvents_withdrawals_parentEmpty
-          beforePq holds replayed _ member source
+          (.inl beforePq) holds replayed _ member source
           gloas full i.toNat
         have below := Nat.min_le_left
           (actualBalanceAt ⟨x.fork, s⟩ i.toNat -
@@ -1901,7 +1901,7 @@ theorem FloorTrace.event_any_fork {x y : ForkedBeaconState preset}
       ⟨actualBalanceAt e.after i.toNat,
         b.debt + floorPenaltyDebit i.toNat e + floorPartialDebit i e, b.high, b.slashedHigh⟩ := by
   have sites := step.balanceEvents_sites_any_fork
-      beforePq holds caps.compounding replayed e member
+      (.inl beforePq) holds caps.compounding replayed e member
   have inside := (Array.getElem?_eq_some_iff.mp initial).1
   have rise (paid : actualBalanceAt e.before i.toNat ≤ actualBalanceAt e.after i.toNat) :
       FloorTrace low base quotient a { b with balance := actualBalanceAt e.after i.toNat } :=
@@ -1944,7 +1944,7 @@ theorem FloorTrace.event_any_fork {x y : ForkedBeaconState preset}
         have order := UInt64.le_iff_toNat_le.mp (ordered u (Array.mem_of_getElem? found))
         omega
       · obtain ⟨z, read, arm⟩ := step.consolidation_withdrawable
-          beforePq holds delay replayed member
+          (.inl beforePq) holds delay replayed member
           source i.toNat v initial
         obtain rfl : z = u := Option.some.inj (read.symm.trans found)
         rcases arm with same | late
@@ -2118,7 +2118,7 @@ private theorem FloorTrace.block_slashing {fork : Fork} {s t : BeaconState prese
   have beforeFlag : slashedFlag event.before.state i = .ok v.slashed := by
     simp [slashedFlag, getValidator, found, Except.map]
   have sites := (Step.block engine signed due ok).balanceEvents_sites_any_fork
-      beforePq holds compounding replayed
+      (.inl beforePq) holds compounding replayed
       event member
   have facts := sites
   obtain ⟨_, _, _, _, _, _, _, _, _, during, _, _, markedAfter, _⟩ :=
@@ -2183,7 +2183,7 @@ private theorem FloorTrace.block_event {fork : Fork} {s t : BeaconState preset f
       last.high = b.high ∧ last.slashedHigh =
         if floorSlash i.toNat event then some b.high else b.slashedHigh := by
   have sites := (Step.block engine signed due ok).balanceEvents_sites_any_fork
-      beforePq holds
+      (.inl beforePq) holds
       caps.compounding replayed event member
   obtain ⟨u, found, _⟩ := sites.2.2.2.2.2.2.2.2.1.validators i.toNat v initial
   obtain ⟨w, located, _⟩ := sites.2.2.2.2.2.2.2.2.2.1.validators i.toNat u found
@@ -2261,7 +2261,7 @@ private theorem FloorTrace.block_step {fork : Fork} {s t : BeaconState preset fo
     rw [nil, List.nil_eq_append_iff] at split
     exact (empty' split.2 i.toNat).trans (empty split.1 i.toNat)
   have facts := step.balanceEvents_sites_any_fork
-      beforePq holds caps.compounding replayed
+      (.inl beforePq) holds caps.compounding replayed
   obtain ⟨last, done, nil, finish, debt, kept, used, marks⟩ :=
     trace.step_events_general step caps small beforePq holds
     replayed i v w initial final high
@@ -2425,7 +2425,7 @@ private theorem FloorTrace.slot_step {g x m y : ForkedBeaconState preset}
   simp only [List.append_nil] at split
   subst first
   have sites := step.balanceEvents_sites_any_fork
-      beforePq holds caps.compounding replayed
+      (.inl beforePq) holds caps.compounding replayed
   have slash := slot_delayed_slashing_nondebit_general pre ok beforePq caps holds delay replayed
     i v u initial middle assigned window
   obtain ⟨before, folded, nil, finish, debt, kept, used, marks⟩ :=
@@ -2532,7 +2532,7 @@ theorem FloorTrace.step_general_of_route {g x m y : ForkedBeaconState preset}
   have noNew : u.slashed = true → events.countP (floorSlash i.toNat) = 0 := fun slashed =>
     List.countP_eq_zero.mpr fun e member => by
       have sites := step.balanceEvents_sites_any_fork
-        beforePq holds caps.compounding replayed e member
+        (.inl beforePq) holds caps.compounding replayed e member
       obtain ⟨_, _, _, _, _, _, _, _, _, _, _, first, _⟩ := sites
       obtain ⟨z, atEvent, was⟩ := first i.toNat u middle slashed
       simp [floorSlash, atEvent, was]
