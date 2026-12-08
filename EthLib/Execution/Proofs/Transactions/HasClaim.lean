@@ -1,6 +1,5 @@
 module
 
-public import EthLib.Cryptography.Proofs.LeanSphincs.Permutations
 public import EthLib.Execution.Proofs.Evm.ProtocolVerifiers
 public import EthLib.Execution.Proofs.Transactions.ProofFrame
 public import EthLib.Execution.Transactions.FrameInclusion
@@ -211,7 +210,7 @@ theorem processFrameTransaction_hasClaim_of_isProtocolVerifier {fork : Fork}
 
 /-- At the leanSPHINCS verifier under leanVM's check, a `HASCLAIM` match has a valid signature.
 
-The frame paid warm access and verifier gas, and verification uses `515` permutations. -/
+The frame's limit covers warm access and the verifier's gas. -/
 theorem checkFrameInclusion_hasClaim_leanSphincs {fork : Fork} {chainId : UInt64}
     {blockEnv : BlockEnvironment fork} {used : BlockGas} {state : TransactionState}
     {tx : FrameTransaction} {included : FrameIncluded fork}
@@ -231,9 +230,7 @@ theorem checkFrameInclusion_hasClaim_leanSphincs {fork : Fork} {chainId : UInt64
           frame.limits.execution.toNat ∧
         ∃ signature : Sphincs.Signature,
           frame.data.extract PROOF_CLAIM_LENGTH frame.data.size = ⟨signature.bytes.toArray⟩ ∧
-          Sphincs.verify ⟨key.toBeBytes⟩ ⟨msg.toBeBytes⟩ signature = true ∧
-          Sphincs.verifyPermutations ⟨key.toBeBytes⟩ ⟨msg.toBeBytes⟩ signature =
-            Sphincs.VERIFY_PERMUTATIONS := by
+          Sphincs.verify ⟨key.toBeBytes⟩ ⟨msg.toBeBytes⟩ signature = true := by
   have hcheck := (checkFrameInclusion_ok hinc).1
   unfold checkFrameTransaction at hcheck
   split at hcheck
@@ -249,7 +246,6 @@ theorem checkFrameInclusion_hasClaim_leanSphincs {fork : Fork} {chainId : UInt64
       hval hproc hproto hclaim
   rw [hver, proveWithProtocolVerifier_leanVM_leanSphincs] at hprove
   obtain ⟨hgas, signature, hbytes, hverify⟩ := hprove
-  exact ⟨frame, hmem, hmode, htarget, hkey, hmsg, by omega, signature, hbytes, hverify,
-    Sphincs.verifyPermutations_of_verify hverify⟩
+  exact ⟨frame, hmem, hmode, htarget, hkey, hmsg, by omega, signature, hbytes, hverify⟩
 
 end EthLib.Execution.Transactions
