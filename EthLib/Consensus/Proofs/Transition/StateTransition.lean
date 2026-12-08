@@ -459,22 +459,16 @@ abbrev StateBeforeOperationsRun.result {block : BeaconBlock preset fork}
     (run : StateBeforeOperationsRun config checks engine state block) : BeaconState preset fork :=
   run.voted
 
-/-- The parent step of a block returns the state recorded in its run.
-
-The equation holds at every fork.
-
-Before Gloas the step returns the input state.
-
-From Gloas it processes the parent payload. -/
+/-- At every fork, the parent payload step of a block returns the state that its run records. -/
 theorem StateBeforeOperationsRun.parentedStep {block : BeaconBlock preset fork}
     (run : StateBeforeOperationsRun config checks engine state block) :
     (if gloas : .glamsterdam ≤ fork then
       processParentExecutionPayload config checks state gloas block.body
     else pure state) = .ok run.parented := by
-  -- Before Gloas no parent payload runs, so the state after it is the state itself.
   split
   · exact run.parentedOk _
-  · rename_i gloas
+  · -- Before Gloas no parent payload runs, so the state after it is the state itself.
+    rename_i gloas
     rw [run.parentedBefore (Nat.lt_of_not_le gloas)]
     rfl
 
