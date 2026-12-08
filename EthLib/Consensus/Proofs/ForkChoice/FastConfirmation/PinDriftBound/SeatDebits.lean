@@ -594,7 +594,9 @@ def stepApart (keys : Finset ℕ) :
 
 /-- The sync debits of a run fit the committee size times the envelope for each block of the run.
 
-The credits and debits together fit one envelope and proposer share for each seat and block. -/
+The credits and debits together fit one envelope and proposer share for each seat and block.
+
+The run ends before PQ. -/
 private theorem run_syncDebits_le {x y : ForkedBeaconState preset} (tail : Run config checks x y)
     (altair : .altair ≤ x.fork) (beforePq : y.fork < .pq) (high : ℕ)
     {events : List (BalanceEvent preset)} (replayed : tail.balanceEvents high = .ok events)

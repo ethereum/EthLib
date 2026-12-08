@@ -1009,7 +1009,9 @@ theorem deposits_le_depPre (L : List (BalanceEvent preset)) (i : ℕ)
     · simp [dep]
       omega
 
-/-- Each deposit of a run's replay that credits a key finds it unslashed. -/
+/-- Each deposit of a run's replay that credits a key finds it unslashed.
+
+The run ends before PQ. -/
 theorem prefix_deposits_clean (h : Setting config checks g split fin pulled anc counted V)
     (electra : .pectra ≤ fork)
     {a : ForkedBeaconState preset} (pre : Run config checks ⟨fork, split⟩ a)
