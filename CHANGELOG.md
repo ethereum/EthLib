@@ -9,6 +9,10 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, the event route of the drift and accountable safety with the source envelope hold at every fork, also past Gloas, with the flagged envelope (part of [#5627](https://github.com/ethereum/EthLib/issues/5627)).
+  `derivedDrift_le_sourcesWith` (new, `Consensus/Proofs/DirectSafety/IntervalBounds.lean`) bounds the drift of a run by `sourceDriftWith gloas`, and `source_safetyWith` (new, `SourceSafety.lean`) reads both runs' envelopes there; the flag must be set from Gloas on, and a run from before Electra into Gloas assumes `GloasChurnOrder`. With the flag, each churn of the envelope is the larger of its Electra and Gloas envelopes, and the pending deposits are charged at `Apriori.activationChurnFor`, which bounds the activation churn of EIP-8061. `derivedDrift_le_sources` and `source_safety` are their wrappers with the flag off.
+  `Run.deposit_credit_le_funding_any_fork` (new) drops the premise that the run ends before Gloas; `Run.deposit_credit_le_funding` is its wrapper, with that premise renamed `_early`. `blockBalanceReplay_no_consolidations`, `gloasBlockBalanceReplay_no_consolidations` and `Step.block_balanceEvents_no_consolidations` (new, `IntervalFunding.lean`) state that a block records no consolidation event.
+
 - In Lean, the loss side of the event route of the drift holds at every fork, also past Gloas, a second step toward the source envelope past Gloas (part of [#5627](https://github.com/ethereum/EthLib/issues/5627)).
   `departure_charges_le_funded_windowWith` (new, `Consensus/Proofs/DirectSafety/IntervalBounds.lean`) bounds the departure charges of a run by the flagged exit window; with the flag off it is `departure_charges_le_funded_window`, and a run that crosses from before Electra into Gloas assumes `GloasChurnOrder`.
   `effectiveFall_le_keyLoss_any_fork`, `Run.consolidation_credits_le_pool_any_fork` and `Run.consolidation_credits_eq_debits_any_fork` (new, `IntervalBounds.lean` and `ConsolidationPool.lean`) drop the premise that the run ends before Gloas; the old theorems are their wrappers, with that premise renamed `_early`.

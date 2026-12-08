@@ -679,6 +679,131 @@ theorem parentBalanceReplay_sources {fork : Fork} {gloas : .glamsterdam ≤ fork
   · simp only [List.mem_singleton] at added
     exact .inr (by rw [added])
 
+/-- A pass recorded under another source adds no consolidation event. -/
+private theorem record_no_consolidations {fork : Fork} {source : BalanceSource}
+    {limits : BeaconState preset fork → Except TransitionError (Nat × Nat)}
+    {action : BeaconState preset fork → Except TransitionError (BeaconState preset fork)}
+    {pre post : BalanceReplay preset fork} (other : source ≠ .consolidations)
+    (initial : ∀ e ∈ pre.2, e.source ≠ .consolidations)
+    (ok : recordBalance source limits action pre = .ok post) :
+    ∀ e ∈ post.2, e.source ≠ .consolidations := by
+  simp only [recordBalance, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at ok
+  obtain ⟨_, _, _, _, rfl⟩ := ok
+  intro e member
+  rcases List.mem_append.mp member with old | new
+  · exact initial e old
+  · obtain rfl := List.mem_singleton.mp new
+    exact other
+
+/-- A carried pass adds no event. -/
+private theorem carry_no_consolidations {fork : Fork}
+    {action : BeaconState preset fork → Except TransitionError (BeaconState preset fork)}
+    {pre post : BalanceReplay preset fork} (initial : ∀ e ∈ pre.2, e.source ≠ .consolidations)
+    (ok : carryBalance action pre = .ok post) : ∀ e ∈ post.2, e.source ≠ .consolidations := by
+  simp only [carryBalance, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at ok
+  obtain ⟨_, _, rfl⟩ := ok
+  exact initial
+
+/-- Before Gloas, the replay of a block records no consolidation event. -/
+theorem blockBalanceReplay_no_consolidations {fork : Fork} {s : BeaconState preset fork}
+    (early : fork < .glamsterdam) (engine : ExecutionEngine preset fork)
+    (block : BeaconBlock preset fork) {post : BalanceReplay preset fork}
+    (ok : blockBalanceReplay (config := config) (checks := checks)
+      early engine s block = .ok post) : ∀ e ∈ post.2, e.source ≠ .consolidations := by
+  unfold blockBalanceReplay at ok
+  obtain ⟨headed, headedOk, rest⟩ := bind_ok_iff.mp ok
+  have headedNone := carry_no_consolidations (fun _ member => by cases member) headedOk
+  by_cases bellatrix : .bellatrix ≤ fork
+  case' pos =>
+    simp only [bellatrix, ↓reduceDIte] at rest
+    obtain ⟨executed, executedOk, rest⟩ := bind_ok_iff.mp rest
+    have executedNone := record_no_consolidations (by decide) headedNone executedOk
+  case' neg =>
+    simp only [bellatrix, ↓reduceDIte, pure, Except.pure, bind_ok_iff,
+      Except.ok.injEq, exists_eq_left'] at rest
+    have executedNone := headedNone
+  all_goals
+    try simp only [bind_ok_iff] at rest
+    obtain ⟨randao, randaoOk, voted, votedOk, expected, _, _, _,
+      proposed, proposedOk, attested, attestedOk, rewarded, rewardedOk, deposited, depositOk,
+      exited, exitOk, changed, changedOk, rest⟩ := rest
+    have randaoNone := carry_no_consolidations executedNone randaoOk
+    have votedNone := carry_no_consolidations randaoNone votedOk
+    have proposedNone := foldlM_ok_invariant (fun p => ∀ e ∈ p.2, e.source ≠ .consolidations)
+      (fun _ _ _ h ok => record_no_consolidations (by decide) h ok) votedNone proposedOk
+    have attestedNone := foldlM_ok_invariant (fun p => ∀ e ∈ p.2, e.source ≠ .consolidations)
+      (fun _ _ _ h ok => record_no_consolidations (by decide) h ok) proposedNone attestedOk
+    have rewardedNone := foldlM_ok_invariant (fun p => ∀ e ∈ p.2, e.source ≠ .consolidations)
+      (fun _ _ _ h ok => record_no_consolidations (by decide) h ok) attestedNone rewardedOk
+    have depositedNone := foldlM_ok_invariant (fun p => ∀ e ∈ p.2, e.source ≠ .consolidations)
+      (fun _ _ _ h ok => record_no_consolidations (by decide) h ok) rewardedNone depositOk
+    have exitedNone := carry_no_consolidations depositedNone exitOk
+    have changedNone := carry_no_consolidations exitedNone changedOk
+    by_cases electra : .pectra ≤ fork
+    case' pos =>
+      simp only [electra, ↓reduceDIte, bind_ok_iff] at rest
+      obtain ⟨deposits, depositRequestOk, withdrawals, withdrawalOk,
+        requested, consolidations, rest⟩ := rest
+      have depositsNone := carry_no_consolidations changedNone depositRequestOk
+      have withdrawalsNone := carry_no_consolidations depositsNone withdrawalOk
+      have requestedNone := foldlM_ok_invariant
+        (fun p => ∀ e ∈ p.2, e.source ≠ .consolidations)
+        (fun _ _ _ h ok => record_no_consolidations (by decide) h ok) withdrawalsNone
+        consolidations
+    case' neg =>
+      simp only [electra, ↓reduceDIte, pure, Except.pure, bind_ok_iff,
+        Except.ok.injEq, exists_eq_left'] at rest
+      have requestedNone := changedNone
+    all_goals
+      split at rest
+      · exact record_no_consolidations (by decide) requestedNone rest
+      · cases rest; exact requestedNone
+
+/-- From Gloas, the replay of a block records no consolidation event.
+
+The payload of the parent records only events of the excess source. -/
+theorem gloasBlockBalanceReplay_no_consolidations {fork : Fork} {s : BeaconState preset fork}
+    (gloas : .glamsterdam ≤ fork) (engine : ExecutionEngine preset fork)
+    (block : BeaconBlock preset fork) {post : BalanceReplay preset fork}
+    (ok : gloasBlockBalanceReplay (config := config) (checks := checks)
+      gloas engine s block = .ok post) : ∀ e ∈ post.2, e.source ≠ .consolidations := by
+  unfold gloasBlockBalanceReplay at ok
+  obtain ⟨paid, paidOk, rest⟩ := bind_ok_iff.mp ok
+  have paidNone : ∀ e ∈ paid.2, e.source ≠ .consolidations := fun e member source => by
+    rcases parentBalanceReplay_sources paidOk e member with old | excess
+    · cases old
+    · rw [excess] at source
+      cases source
+  obtain ⟨headed, headedOk, rest⟩ := bind_ok_iff.mp rest
+  have headedNone := carry_no_consolidations paidNone headedOk
+  obtain ⟨withdrawn, withdrawnOk, rest⟩ := bind_ok_iff.mp rest
+  have withdrawnNone := record_no_consolidations (by decide) headedNone withdrawnOk
+  obtain ⟨revealed, revealedOk, rest⟩ := bind_ok_iff.mp rest
+  have revealedNone := carry_no_consolidations withdrawnNone revealedOk
+  obtain ⟨voted, votedOk, rest⟩ := bind_ok_iff.mp rest
+  -- The vote on the deposit contract, before Heze, records nothing.
+  have votedNone : ∀ e ∈ voted.2, e.source ≠ .consolidations := by
+    split at votedOk
+    · exact carry_no_consolidations revealedNone votedOk
+    · cases votedOk
+      exact revealedNone
+  obtain ⟨proposed, proposedOk, rest⟩ := bind_ok_iff.mp rest
+  have proposedNone := foldlM_ok_invariant (fun p => ∀ e ∈ p.2, e.source ≠ .consolidations)
+    (fun _ _ _ h ok => record_no_consolidations (by decide) h ok) votedNone proposedOk
+  obtain ⟨attested, attestedOk, rest⟩ := bind_ok_iff.mp rest
+  have attestedNone := foldlM_ok_invariant (fun p => ∀ e ∈ p.2, e.source ≠ .consolidations)
+    (fun _ _ _ h ok => record_no_consolidations (by decide) h ok) proposedNone attestedOk
+  obtain ⟨rewarded, rewardedOk, rest⟩ := bind_ok_iff.mp rest
+  have rewardedNone := foldlM_ok_invariant (fun p => ∀ e ∈ p.2, e.source ≠ .consolidations)
+    (fun _ _ _ h ok => record_no_consolidations (by decide) h ok) attestedNone rewardedOk
+  obtain ⟨exited, exitedOk, rest⟩ := bind_ok_iff.mp rest
+  have exitedNone := carry_no_consolidations rewardedNone exitedOk
+  obtain ⟨changed, changedOk, rest⟩ := bind_ok_iff.mp rest
+  have changedNone := carry_no_consolidations exitedNone changedOk
+  obtain ⟨present, presentOk, rest⟩ := bind_ok_iff.mp rest
+  have presentNone := carry_no_consolidations changedNone presentOk
+  exact record_no_consolidations (by decide) presentNone rest
+
 private theorem delayedSlashingLimit_result {fork : Fork} {s t : BeaconState preset fork}
     (ok : processSlashings s = .ok t) : ∃ limit, delayedSlashingLimit s = .ok limit := by
   simp only [processSlashings, bind_ok_iff, liftAccessor_ok] at ok
@@ -1245,6 +1370,20 @@ theorem _root_.EthLib.Consensus.Step.balanceEvents_block_gloas {fork : Fork}
     bind, Except.bind, pure, Except.pure, Except.ok.injEq] at replayed
   subst replayed
   exact blockReplay
+
+/-- At every fork, a block step records no consolidation event. -/
+theorem _root_.EthLib.Consensus.Step.block_balanceEvents_no_consolidations {fork : Fork}
+    {s t : BeaconState preset fork} {engine : ExecutionEngine preset fork}
+    {signed : SignedBeaconBlock preset fork} {due : upgradeDue config ⟨fork, s⟩ = false}
+    {ok : applySignedBlock config checks engine s signed true = .ok t}
+    {events : List (BalanceEvent preset)}
+    (replayed : (Step.block engine signed due ok).balanceEvents = .ok events) :
+    ∀ e ∈ events, e.source ≠ .consolidations := by
+  by_cases early : fork < .glamsterdam
+  · exact blockBalanceReplay_no_consolidations early engine signed.message
+      (Step.balanceEvents_block early replayed)
+  · exact gloasBlockBalanceReplay_no_consolidations (Nat.le_of_not_lt early) engine
+      signed.message (Step.balanceEvents_block_gloas (Nat.le_of_not_lt early) replayed)
 
 /-- An epoch-boundary slot records its epoch passes and the subsequent fork-upgrade passes. -/
 theorem _root_.EthLib.Consensus.Step.balanceEvents_epoch_slot
