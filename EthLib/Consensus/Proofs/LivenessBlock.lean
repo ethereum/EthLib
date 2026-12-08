@@ -274,6 +274,7 @@ Each vote that it carries must be an honest vote, and it must gather the votes o
 private theorem exists_signed_of_processBlock [LawfulSszProjection (BeaconState preset fork)]
     {checks : SignatureChecks} (blsChecked : fork < .pq → checks.verify = Signatures.verify)
     {gap : Nat} {state after : BeaconState preset fork} {honest : Finset ValidatorIndex}
+    {payloadVote : Slot → UInt64}
     {key : ValidatorIndex → Signatures.SecretKey} {vrfSeed : ValidatorIndex → Bytes32}
     {block : BeaconBlock preset fork}
     {engine : ExecutionEngine preset fork} (before : fork < .pq)
