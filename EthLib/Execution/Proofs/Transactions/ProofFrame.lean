@@ -14,9 +14,6 @@ A claim that fails makes the frame transaction invalid.
 
 The pure context of a contract verifier runs only the opcodes that the EIP admits.
 
-A contract verifier that returns runs in that context, as a static call, and keeps the writes of
-the state.
-
 Source: [EIP-8141][eip-8141].
 
 [eip-8141]: https://github.com/ethereum/EIPs/blob/d44d2fd4d748a6b5620529e377349d865e9fc7f0/EIPS/eip-8141.md#proof-frames
@@ -333,25 +330,21 @@ theorem processFrameTransaction_invalid_of_nonVerifier_proofFrame
   exact runFrames_claimFailed (by rfl) hmode
     (by rw [executeFrame_of_proof hmode, hst]; rfl) rfl
 
-/-- From Hegotá, the call of a contract verifier runs in the pure context exactly when the frame
-that the transaction holds at `index` is a proof frame.
+/-- From Hegotá, a verifier call is pure exactly when the frame at its index is a proof frame.
 
-The frame passed to `proofMessage` plays no part. -/
+The frame that the message names plays no part. -/
 theorem proofMessage_pure_iff {code : ByteArray} (hfork : .hegota ≤ fork) :
     (proofMessage fork blockEnv env gasPrice precompiles index frame run code).txEnv.pure = true ↔
       (env.tx.frames[index]?).any (·.mode = .proof) = true := by
   simp [proofMessage, TransactionEnvironment.pure, FrameView.frame?, hfork]
 
-/-- From Hegotá, a proof frame whose contract verifier returns runs that verifier in isolation.
+/-- From Hegotá, a proof frame whose contract verifier returns runs it as a pure static call.
 
-The frame must be the one that the transaction holds at `index`, since the pure context reads
-that frame and not the frame that runs.
-
-The call runs in the pure context, as a static call, on the claim `key ‖ msg ‖ proof`.
+The frame must be the one at its index, since the pure context reads that frame.
 
 The frame is charged its whole execution limit, logs nothing and keeps the writes of the state.
 
-It succeeds exactly when the call ends with no error. -/
+The frame succeeds exactly when the call ends with no error. -/
 theorem executeFrame_contract_proofFrame_isolation_of_frame {code : ByteArray}
     {ended : { evm : Evm fork FrameGasMeter //
       GasMeter.gasHeld evm.gas ≤
