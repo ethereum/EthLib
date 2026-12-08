@@ -2432,7 +2432,7 @@ private theorem flow_whist (h : Setting config checks g split fin pulled anc cou
       (Internal.slashedOnC split counted).filter (fun i => i < split.validators.data.size) := by
     rw [← hT1]
     exact Finset.filter_subset _ _
-  have slackT := Internal.slack_le h electra fromFin tail high endEpoch replayed replayedF highLeR
+  have slackT := Internal.slack_le h fromFin tail high endEpoch replayed replayedF highLeR
       tailC
       highC
     endEpochC replayedC highLe (T1.filter (fun i => ¬ 0 < Internal.depPre eventsC i))

@@ -2350,6 +2350,10 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, the fast confirmation rule's pin drift bounds C's proposer credits at every fork of its setting, no longer only from Electra (part of [#2056](https://github.com/ethereum/EthLib/issues/2056)).
+  It reads the epoch credit bound through `DirectSafety.Apriori.epoch_credits_data_of_altair`, which takes Altair.
+  `PinDrift.Internal.proposer_rewards_le`, `budget_exitingCredits` (`Consensus/Proofs/ForkChoice/FastConfirmation/PinDriftBound/CreditBudgets.lean`) and `slack_le` (`PinDriftBound/Whistleblower.lean`) drop `.pectra ≤ fork`; `le_pinReserve` and `budget_credits` still take Electra as a premise.
+
 - In Lean, the fast confirmation rule's pin drift bounds its previous-only, staying and joined keys at every fork of its setting, no longer only from Electra (part of [#2056](https://github.com/ethereum/EthLib/issues/2056)).
   `PinDrift.Internal.previousOnlyCost_le` (`Consensus/Proofs/ForkChoice/FastConfirmation/PinDriftBound/PreviousEpochRise.lean`) reads a previous-only key with no departure charge on C's run at the new `PinDrift.Internal.exitingBalance`, what the reserve's scheduled-exit charge reads for it: its balance at R from Electra, and the larger of that balance and its cap before.
   Before Electra a block deposit can top such a key up on C's run, and the cap bounds its effective balance there; `PinDrift.Internal.budget_exiting` (`PinDriftBound/ExitCharges.lean`) reads the same term.

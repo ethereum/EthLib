@@ -696,7 +696,6 @@ The block steps of the run credit at most `54 / 448` of the rate on the active i
 
 A run with no reads of the rate credits nothing. -/
 private theorem propN_epoch_le (h : Setting config checks g split fin pulled anc counted V)
-    (electra : .pectra ≤ fork)
     (highC : ℕ) (S : Finset ValidatorIndex) {T : Gwei}
     (pulledOk : getTotalActiveBalance pulled = .ok T) {m : BeaconState preset fork}
     (toM : Run config checks g ⟨fork, m⟩)
@@ -725,7 +724,7 @@ private theorem propN_epoch_le (h : Setting config checks g split fin pulled anc
       (fun e => e.creditLimit) inner replayed fun e member _ =>
         Internal.sum_keyCredit_le_creditLimit S e (bounded e member).1
     simpa [sourceCredits] using this
-  obtain ⟨reads, data⟩ := epoch_credits_data inner (by exact electra) same highC replayed
+  obtain ⟨reads, data⟩ := epoch_credits_data_of_altair inner h.altair same highC replayed
   rcases reads with ⟨total, perIncrement, totalOk, per⟩ | ⟨quiet, -⟩
   swap
   · rw [quiet] at scan
@@ -752,7 +751,6 @@ private theorem propN_epoch_le (h : Setting config checks g split fin pulled anc
 open DirectSafety.Apriori DirectSafety.Apriori.Internal in
 /-- The proposer credits of a set of keys over a one-epoch segment of C's branch are bounded. -/
 private theorem propN_segment_le (h : Setting config checks g split fin pulled anc counted V)
-    (electra : .pectra ≤ fork)
     (highC : ℕ) (S : Finset ValidatorIndex) {T : Gwei}
     (pulledOk : getTotalActiveBalance pulled = .ok T) {s0 : BeaconState preset fork}
     {m n : ForkedBeaconState preset} (toS : Run config checks g ⟨fork, s0⟩)
@@ -780,11 +778,11 @@ private theorem propN_segment_le (h : Setting config checks g split fin pulled a
   obtain rfl : mf = fork := mFork
   rcases DirectSafety.Apriori.Internal.segment_slot_cases mid starts with same |
     ⟨u, inner, boundary, rfl, uEpoch, -⟩
-  · have whole := propN_epoch_le h electra highC S pulledOk toS link (head.append mid) rest
+  · have whole := propN_epoch_le h highC S pulledOk toS link (head.append mid) rest
       (same.trans sameStart)
     simp only [Internal.creditScan_append, Finset.sum_add_distrib] at whole
     exact whole
-  · have whole := propN_epoch_le h electra highC S pulledOk toS link (head.append inner)
+  · have whole := propN_epoch_le h highC S pulledOk toS link (head.append inner)
       ((Run.nil.snoc (Step.slot boundary)).append rest) (uEpoch.trans sameStart)
     simp only [Internal.creditScan_append, Finset.sum_add_distrib] at whole
     refine Nat.le_trans (Nat.mul_le_mul_right 896 (Nat.add_le_add_left
@@ -831,7 +829,6 @@ private theorem credit_arith {inc pi E T P A : ℕ} (incPos : 0 < inc) (hT : T =
 open DirectSafety.Apriori DirectSafety.Apriori.Internal in
 /-- C's proposer credits to any set of keys, with the sync part of the bound, are bounded. -/
 theorem proposer_rewards_le (h : Setting config checks g split fin pulled anc counted V)
-    (electra : .pectra ≤ fork)
     {b : BeaconState preset fork} (toB : Run config checks g ⟨fork, b⟩)
     (link : Nonempty (Run config checks ⟨fork, fin⟩ ⟨fork, b⟩) ∨
       ∃ _ : Run config checks ⟨fork, b⟩ ⟨fork, fin⟩, getCurrentEpoch fin = getCurrentEpoch b)
@@ -863,7 +860,7 @@ theorem proposer_rewards_le (h : Setting config checks g split fin pulled anc co
   obtain ⟨P, hP⟩ : ∃ P, P = ∑ v ∈ S, (Internal.creditScan (fun s => decide (s = .rewards))
     (fun _ => false) v.toNat highC pre) := ⟨_, rfl⟩
   have first : P ≤ B := by
-    have one := propN_segment_le h electra highC S pulledOk toB link pre
+    have one := propN_segment_le h highC S pulledOk toB link pre
       (Run.nil : Run config checks ⟨fork, split⟩ ⟨fork, split⟩) tailC sameEpoch
       (fun step member => by cases member)
     rw [hB, hP]
@@ -885,7 +882,7 @@ theorem proposer_rewards_le (h : Setting config checks g split fin pulled anc co
           simp only [ix, e]
           omega
         simp only [index, ↓reduceIte]
-        have one := propN_segment_le h electra highC S pulledOk toB link (pre.append toM) mid rest
+        have one := propN_segment_le h highC S pulledOk toB link (pre.append toM) mid rest
           (by simpa only [sameEpoch] using e) starts
         have again : P ≤ ∑ v ∈ S, (Internal.creditScan (fun s => decide (s = .rewards)) (fun _ =>
           false)
@@ -909,7 +906,7 @@ theorem proposer_rewards_le (h : Setting config checks g split fin pulled anc co
           omega
         simp only [index, ↓reduceIte]
         rw [hB]
-        have one := propN_segment_le h electra highC S pulledOk ((toFin.append fromFin).append toM)
+        have one := propN_segment_le h highC S pulledOk ((toFin.append fromFin).append toM)
           (Or.inl ⟨fromFin.append toM⟩) (Run.nil : Run config checks ⟨fork, ms⟩ ⟨fork, ms⟩) mid
           rest rfl starts
         simp only [Internal.creditScan_nil, Finset.sum_const_zero, Nat.zero_add] at one
@@ -1542,7 +1539,6 @@ theorem credit_parts_le {x y : ForkedBeaconState preset} (tail : Run config chec
 
 /-- C's proposer credits to inactive counted keys outside the voter set count at weight three. -/
 theorem budget_exitingCredits (h : Setting config checks g split fin pulled anc counted V)
-    (electra : .pectra ≤ fork)
     {b : BeaconState preset fork} (toB : Run config checks g ⟨fork, b⟩)
     (link : Nonempty (Run config checks ⟨fork, fin⟩ ⟨fork, b⟩) ∨
       ∃ _ : Run config checks ⟨fork, b⟩ ⟨fork, fin⟩, getCurrentEpoch fin = getCurrentEpoch b)
@@ -1568,7 +1564,7 @@ theorem budget_exitingCredits (h : Setting config checks g split fin pulled anc 
         -- The bound adds the amounts transferred by consolidation.
         20 * (∑ v ∈ (previousOnlyKeys counted V), Internal.consAmt eventsC v.toNat) := by
   -- The proposer credits fit the pin's per-epoch bound, and their consolidation part is `consAmt`.
-  have rewards := Internal.proposer_rewards_le h electra toB link pre sameEpoch tailC highC
+  have rewards := Internal.proposer_rewards_le h toB link pre sameEpoch tailC highC
       (previousOnlyKeys
     counted V)
   simp only [Internal.propN_append, Finset.sum_add_distrib] at rewards
@@ -1823,7 +1819,7 @@ theorem budget_credits (h : Setting config checks g split fin pulled anc counted
   budget_credits_of h electra pre tailC highC replayedC
     (by
       obtain ⟨d45, d46, d56, -, -, -⟩ := Internal.classes_disjoint h
-      have := Internal.proposer_rewards_le h electra toB link pre sameEpoch tailC highC
+      have := Internal.proposer_rewards_le h toB link pre sameEpoch tailC highC
         (stayingKeys pulled counted V ∪ previousOnlyKeys counted V ∪
         joinedKeys pulled counted ∪ newlySlashed pulled counted split ∪ createdSlashed counted
             split)

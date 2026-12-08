@@ -4251,7 +4251,6 @@ open DirectSafety.Apriori DirectSafety.Apriori.Internal in
 
 Each credit is rounded to at most its double, so the keys pay twice their credits. -/
 theorem slack_le (h : Setting config checks g split fin pulled anc counted V)
-    (electra : .pectra ≤ fork)
     (fromFin : Run config checks ⟨fork, fin⟩ ⟨fork, split⟩)
     (tail : Run config checks ⟨fork, split⟩ ⟨fork, pulled⟩) (high : ℕ)
     (endEpoch : (getCurrentEpoch pulled).toNat ≤ high + 1)
@@ -4338,7 +4337,7 @@ theorem slack_le (h : Setting config checks g split fin pulled anc counted V)
   simp only [Finset.sum_add_distrib] at seat units
   -- the sums of the credits
   obtain ⟨toFin⟩ := h.toFin
-  have prop := Internal.proposer_rewards_le h electra (toFin.append fromFin) (.inl ⟨fromFin⟩)
+  have prop := Internal.proposer_rewards_le h (toFin.append fromFin) (.inl ⟨fromFin⟩)
       Run.nil rfl
     tailC highC
     (T.image UInt64.ofNat)
