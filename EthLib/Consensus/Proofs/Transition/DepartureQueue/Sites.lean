@@ -2478,15 +2478,20 @@ private theorem run_indexedTrace_sites {x y : ForkedBeaconState preset}
       let ⟨_, _, _, uEarly, _⟩ := Apriori.Internal.Run.contains_step_facts contained early
       ExitRateBelow.of_max uEarly u.state) rates
 
-/-- From Electra, every departure charge of a run exits a seed lookahead after the next epoch. -/
+/-- From Electra, every departure charge of a run exits a seed lookahead after the next epoch.
+
+It holds when each step starts with 64-bit registry positions. -/
 private theorem run_departureCharges_epoch_ge_start_electra {x y : ForkedBeaconState preset}
     (tail : Run config checks x y) (electra : .pectra ≤ x.fork)
-    (early : y.fork < .glamsterdam) :
+    (indexable : ∀ {u w : ForkedBeaconState preset} (step : Step config checks u w),
+      tail.Contains step → u.state.RegistryIndexable) :
     ∀ c ∈ tail.departureCharges,
       (getCurrentEpoch x.state).toNat + 1 + preset.MAX_SEED_LOOKAHEAD.toNat ≤ c.epoch := by
+  -- Every rate fits 64 bits, so that cap serves for both queues.
   obtain ⟨exits, consolidations, firsts, matched, -⟩ :=
-    run_indexedTrace_sites tail electra early
-      (Nat.le_trans electra (fork_le_of_chainSteps tail.chainSteps)) (2 ^ 64)
+    run_indexedTrace_sites_cap tail electra
+      (Nat.le_trans electra (fork_le_of_chainSteps tail.chainSteps)) (2 ^ 64) (2 ^ 64) indexable
+      (fun _ _ rate _ => (UInt64.toNat_lt rate).le)
       (fun _ _ _ rate _ => (UInt64.toNat_lt rate).le)
   intro charge member
   obtain ⟨called, present, -, epoch, -⟩ := matched charge member
@@ -2494,11 +2499,15 @@ private theorem run_departureCharges_epoch_ge_start_electra {x y : ForkedBeaconS
   have first := firsts called present
   omega
 
-/-- Before Gloas, every departure charge of a run exits a seed lookahead after the next epoch.
+/-- At every fork, every departure charge of a run exits a seed lookahead after the next epoch.
+
+It holds when each step starts with 64-bit registry positions.
 
 Each step charges at least that far after its own epoch, which only grows along the run. -/
-theorem Run.departureCharges_epoch_ge_start_of_lt_glamsterdam {x y : ForkedBeaconState preset}
-    (tail : Run config checks x y) (early : y.fork < .glamsterdam) :
+theorem Run.departureCharges_epoch_ge_start_of_indexable {x y : ForkedBeaconState preset}
+    (tail : Run config checks x y)
+    (indexable : ∀ {u w : ForkedBeaconState preset} (step : Step config checks u w),
+      tail.Contains step → u.state.RegistryIndexable) :
     ∀ c ∈ tail.departureCharges,
       (getCurrentEpoch x.state).toNat + 1 + preset.MAX_SEED_LOOKAHEAD.toNat ≤ c.epoch := by
   induction tail with
@@ -2506,17 +2515,33 @@ theorem Run.departureCharges_epoch_ge_start_of_lt_glamsterdam {x y : ForkedBeaco
   | @snoc middle last pre step ih =>
     intro charge member
     simp only [Run.departureCharges, List.mem_append] at member
-    have middleEarly := Nat.lt_of_le_of_lt step.chainStep.fork_le early
     rcases member with earlier | here
-    · exact ih middleEarly charge earlier
+    · exact ih (fun inner contained => indexable inner (.earlier contained step)) charge earlier
     · have grows := UInt64.le_iff_toNat_le.mp (currentEpoch_le_of_chainSteps pre.chainSteps)
       by_cases electra : .pectra ≤ middle.fork
-      · have one := run_departureCharges_epoch_ge_start_electra (Run.nil.snoc step) electra
-          early charge (by simpa [Run.departureCharges] using here)
+      · -- The run of the last step alone starts where that step starts.
+        have one := run_departureCharges_epoch_ge_start_electra (Run.nil.snoc step) electra
+          (fun inner contained => by
+            cases contained with
+            | last => exact indexable step (.last pre step)
+            | earlier contained => cases contained)
+          charge (by simpa [Run.departureCharges] using here)
         omega
       · have one := departureCharges_epoch_ge_beforeElectra step (Nat.lt_of_not_le electra)
           charge here
         omega
+
+/-- Before Gloas, every departure charge of a run exits a seed lookahead after the next epoch.
+
+Each step charges at least that far after its own epoch, which only grows along the run. -/
+theorem Run.departureCharges_epoch_ge_start_of_lt_glamsterdam {x y : ForkedBeaconState preset}
+    (tail : Run config checks x y) (early : y.fork < .glamsterdam) :
+    ∀ c ∈ tail.departureCharges,
+      (getCurrentEpoch x.state).toNat + 1 + preset.MAX_SEED_LOOKAHEAD.toNat ≤ c.epoch :=
+  -- Before Gloas the type of the registry bounds it.
+  Run.departureCharges_epoch_ge_start_of_indexable tail fun {u _} _ contained =>
+    let ⟨_, _, _, uEarly, _⟩ := Apriori.Internal.Run.contains_step_facts contained early
+    BeaconState.RegistryWithinLimit.indexable (u.state.validators.bound uEarly)
 
 private theorem blockConsolidationSites_prefix {fork : Fork}
     {engine : ExecutionEngine preset fork} {s : BeaconState preset fork}
