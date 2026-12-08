@@ -105,14 +105,10 @@ theorem attemptApproval_eq_refused_of_complete {fork : Fork} (state : Transactio
           ⟨hb1, .inl hsender⟩
         simp only [hexec, and_true, ↓reduceIte]
 
-/-! ## Authorization, payer binding and state-gas guards -/
+/-! ## Authorization, payer and state gas -/
 
-/-- What every accepted approval guarantees for execution, payment, nonce overflow and state gas.
-
-Execution approval checks the frame flag, binds the target to the sender and records approval.
-
-Payment approval checks prior or joint execution approval, binds the payer and charges state gas. -/
-theorem attemptApproval_approved_rules {fork : Fork} {state state1 : TransactionState}
+/-- What every accepted approval guarantees, one part of its scope at a time. -/
+private theorem attemptApproval_approved_rules {fork : Fork} {state state1 : TransactionState}
     {view : FrameView} {pool pool1 : Nat} {st st1 : FrameTxState} {scope : Nat}
     (h : attemptApproval fork state view pool st scope = .approved state1 pool1 st1) :
     ∃ frame, view.frame? = some frame ∧
@@ -271,5 +267,64 @@ theorem attemptApproval_approved_rules {fork : Fork} {state state1 : Transaction
             refine ⟨hs1.symm, hp1.symm, ?_⟩
             rw [← hst1]
             simp only [hb1, ↓reduceIte]
+
+/-- An accepted approval has a scope in `1` to `3`. -/
+theorem attemptApproval_approved_scope {fork : Fork} {state state1 : TransactionState}
+    {view : FrameView} {pool pool1 : Nat} {st st1 : FrameTxState} {scope : Nat}
+    (h : attemptApproval fork state view pool st scope = .approved state1 pool1 st1) :
+    1 ≤ scope ∧ scope ≤ 3 := by
+  obtain ⟨_, -, h1, h2, -⟩ := attemptApproval_approved_rules h
+  exact ⟨h1, h2⟩
+
+/-- An accepted approval of execution checks the execution flag of its frame.
+
+The sender has not approved execution yet, and the target of the frame is the sender.
+
+The approval records that the sender approved execution. -/
+theorem attemptApproval_approved_execution {fork : Fork} {state state1 : TransactionState}
+    {view : FrameView} {pool pool1 : Nat} {st st1 : FrameTxState} {scope : Nat} {frame : Frame}
+    (h : attemptApproval fork state view pool st scope = .approved state1 pool1 st1)
+    (hframe : view.frame? = some frame) (execution : scope.testBit 1 = true) :
+    frame.flags.approveExecution = true ∧
+      st.senderApproved = false ∧
+      view.env.tx.resolveTarget frame = view.env.tx.sender ∧
+      st1.senderApproved = true := by
+  obtain ⟨frame', hframe', -, -, rules, -⟩ := attemptApproval_approved_rules h
+  rw [hframe] at hframe'
+  cases hframe'
+  exact rules execution
+
+/-- An accepted approval of payment checks the payment flag of its frame.
+
+No payer is set yet, and the sender approved execution before or in the same call.
+
+The target of the frame holds at least the maximum cost, and becomes the payer.
+
+The approval takes the state gas of the nonce from the pool. -/
+theorem attemptApproval_approved_payment {fork : Fork} {state state1 : TransactionState}
+    {view : FrameView} {pool pool1 : Nat} {st st1 : FrameTxState} {scope : Nat} {frame : Frame}
+    (h : attemptApproval fork state view pool st scope = .approved state1 pool1 st1)
+    (hframe : view.frame? = some frame) (payment : scope.testBit 0 = true) :
+    frame.flags.approvePayment = true ∧
+      st.payer = none ∧
+      (st.senderApproved = true ∨ scope.testBit 1 = true) ∧
+      view.env.maxCost ≤ (state.getAccount (view.env.tx.resolveTarget frame)).balance.toNat ∧
+      st1.payer = some (view.env.tx.resolveTarget frame) ∧
+      nonceStateGas state view.env.tx ≤ pool ∧
+      pool1 = pool - nonceStateGas state view.env.tx := by
+  obtain ⟨frame', hframe', -, -, -, rules, -⟩ := attemptApproval_approved_rules h
+  rw [hframe] at hframe'
+  cases hframe'
+  obtain ⟨flag, payerNone, order, solvent, payer, fits, taken, -⟩ := rules payment
+  exact ⟨flag, payerNone, order, solvent, payer, fits, taken⟩
+
+/-- An accepted approval of execution alone changes only the record of execution approval. -/
+theorem attemptApproval_approved_noPayment {fork : Fork} {state state1 : TransactionState}
+    {view : FrameView} {pool pool1 : Nat} {st st1 : FrameTxState} {scope : Nat}
+    (h : attemptApproval fork state view pool st scope = .approved state1 pool1 st1)
+    (noPayment : scope.testBit 0 = false) :
+    state1 = state ∧ pool1 = pool ∧ st1 = { st with senderApproved := true } := by
+  obtain ⟨_, -, -, -, -, -, rules⟩ := attemptApproval_approved_rules h
+  exact rules noPayment
 
 end EthLib.Execution.Evm
