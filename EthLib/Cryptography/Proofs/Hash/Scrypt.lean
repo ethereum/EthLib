@@ -397,12 +397,14 @@ This is RFC 7914 §6, step 2: `B_i = scryptROMix(r, B_i, N)` for each block `B_i
 theorem mixBlocks_ok_extract {input : ByteArray} {n r count : Nat} (positive : 0 < r)
     (cost : validCost n r = true) (whole : 128 * r * count ≤ input.size) :
     ∃ mixed, mixBlocks input n r count 0 ByteArray.empty = .ok mixed ∧
+      mixed.size = 128 * r * count ∧
       ∀ k, k < count →
         romix (input.extract (128 * r * k) (128 * r * k + 128 * r)) n r
           = .ok (mixed.extract (128 * r * k) (128 * r * k + 128 * r)) := by
-  obtain ⟨mixed, h, -⟩ :=
+  obtain ⟨mixed, h, size⟩ :=
     mixBlocks_ok (input := input) positive cost count 0 ByteArray.empty (by omega)
-  refine ⟨mixed, h, fun k below => ?_⟩
+  rw [ByteArray.size_empty, Nat.zero_add] at size
+  refine ⟨mixed, h, size, fun k below => ?_⟩
   have := mixBlocks_extract h k below
   simpa only [Nat.zero_add, ByteArray.size_empty] using this
 
