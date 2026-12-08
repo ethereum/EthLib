@@ -1190,7 +1190,7 @@ private theorem cut_whistle (h : Setting config checks g split fin pulled anc co
         balanceAt split v.toNat / (parameters preset fork).WHISTLEBLOWER_REWARD_QUOTIENT.toNat := by
   classical
   obtain ⟨toPulled⟩ := h.toPulled
-  obtain ⟨events, replayed, bounded⟩ := Run.balanceEvents_bounded toB pre h.genesis h.early high
+  obtain ⟨events, replayed, bounded⟩ := Run.balanceEvents_bounded_any_fork toB pre h.genesis high
   have scan := Internal.creditScan_sum_le keys id (fun s => decide (s = .slashings)) (fun _ =>
     false) high
     BalanceEvent.credits pre replayed fun e _ _ => by
@@ -2486,9 +2486,9 @@ theorem earlier_charge (h : Setting config checks g split fin pulled anc counted
     simp only [Internal.netScan_append, Internal.creditScan_append, Internal.netScan_snoc,
       Internal.creditScan_snoc]
     split_ifs <;> omega
-  have sources := Internal.credits_le_sources (shared.append fromFin) h.genesis tailC h.early i
+  have sources := Internal.credits_le_sources (shared.append fromFin) h.genesis tailC i
     highC replayedC
-  rcases Internal.topUpC_eq_or_pre tailC h.early highC i with fits | ⟨before, capped⟩
+  rcases Internal.topUpC_eq_or_pre tailC highC i with fits | ⟨before, capped⟩
   swap
   · -- the cut is active only before Electra, where the cap bounds the effective balance
     --
@@ -2515,7 +2515,7 @@ theorem earlier_charge (h : Setting config checks g split fin pulled anc counted
       have eqn := Internal.capAt_of_found electraC foundC
       split at eqn <;> omega
     obtain ⟨s, s', pre1, step1, post1, eq1, capS, capS', balS', epochAt⟩ :=
-      Internal.Run.flip_split tail2 aEarly (Nat.le_trans electra cFork)
+      Internal.Run.flip_split tail2 (Nat.le_trans electra cFork)
         ((shared.append (fromFin.append toCC)).invariant h.genesis.invariant) i (by omega)
         (by omega)
     have balSwitch := balS'.trans (Nat.add_le_add_right (Nat.min_le_right _ _) _)
@@ -2584,7 +2584,7 @@ theorem earlier_charge (h : Setting config checks g split fin pulled anc counted
       omega
     have around := Internal.flip_credits_le_sources (shared.append (fromFin.append toCC)) h.genesis
       pre1
-      step1 post1 notSlot aEarly (Nat.le_trans electra cFork) i highC (by omega)
+      step1 post1 notSlot (Nat.le_trans electra cFork) i highC (by omega)
       (by rw [eq1]; exact replayedT)
     rw [eq1] at around
     have epochs : (getCurrentEpoch s.state).toNat - (getCurrentEpoch cc.state).toNat +

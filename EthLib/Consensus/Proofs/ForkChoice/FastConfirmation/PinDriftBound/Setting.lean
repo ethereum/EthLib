@@ -326,7 +326,7 @@ A deposit that creates the key counts too.
 
 From Electra a block deposit only queues its amount.
 
-So from Electra and before Gloas this is zero. -/
+So from Electra this is zero. -/
 def topUpScan {x y : ForkedBeaconState preset} (tail : Run config checks x y)
     (high v : ℕ) : ℕ :=
   Internal.creditScan (fun s => decide (s = .deposits)) (fun _ => false) v high tail
@@ -343,16 +343,16 @@ A bound on actual balances needs the uncut deposits.
 
 The cut of a run is not the sum of the cuts of its parts.
 
-From Electra and before Gloas the term is zero; no theorem covers it from Gloas. -/
+From Electra the term is zero. -/
 def topUpC {x y : ForkedBeaconState preset} (tail : Run config checks x y)
     (high v : ℕ) : ℕ :=
   min (Internal.topUpScan tail high v) preset.MAX_EFFECTIVE_BALANCE.toNat
 
-/-- From Electra and before Gloas, a step credits no key by block deposits.
+/-- From Electra, a step credits no key by block deposits.
 
 A block deposit then only adds a pending deposit, and a slot step reads no block source. -/
 theorem step_topUp_of_electra {x y : ForkedBeaconState preset} (step : Step config checks x y)
-    (electra : .pectra ≤ x.fork) (early : y.fork < .glamsterdam) (v : ℕ) :
+    (electra : .pectra ≤ x.fork) (v : ℕ) :
     Internal.stepCredit (fun s => decide (s = .deposits)) (fun _ => false) v step = 0 := by
   cases step with
   | slot across =>
@@ -366,8 +366,7 @@ theorem step_topUp_of_electra {x y : ForkedBeaconState preset} (step : Step conf
     cases replayed : (Step.block engine signed due ok : Step config checks _ _).balanceEvents with
     | error => rfl
     | ok events =>
-      have quiet := Internal.blockReplay_unconditional electra early engine _ _
-        (Step.balanceEvents_block early replayed)
+      have quiet := Internal.blockStep_unconditional electra replayed
       simp only [Except.toOption, Option.getD_some]
       refine List.sum_eq_zero fun n member => ?_
       obtain ⟨e, inside, rfl⟩ := List.mem_map.mp member
@@ -376,38 +375,38 @@ theorem step_topUp_of_electra {x y : ForkedBeaconState preset} (step : Step conf
       unfold keyCredit
       omega
 
-/-- From Electra and before Gloas, the block deposits of a run credit no key. -/
+/-- From Electra, the block deposits of a run credit no key. -/
 theorem topUpScan_of_electra {x y : ForkedBeaconState preset} (tail : Run config checks x y)
-    (electra : .pectra ≤ x.fork) (early : y.fork < .glamsterdam) (high v : ℕ) :
+    (electra : .pectra ≤ x.fork) (high v : ℕ) :
     Internal.topUpScan tail high v = 0 := by
   induction tail with
   | nil => rfl
   | @snoc m l pre step ih =>
     unfold Internal.topUpScan at ih ⊢
-    rw [Internal.creditScan_snoc, ih (Nat.lt_of_le_of_lt step.chainStep.fork_le early),
+    rw [Internal.creditScan_snoc, ih,
       Internal.step_topUp_of_electra step
-        (Nat.le_trans electra (fork_le_of_chainSteps pre.chainSteps)) early v]
+        (Nat.le_trans electra (fork_le_of_chainSteps pre.chainSteps)) v]
     split <;> rfl
 
-/-- From Electra and before Gloas, the cut block deposits of a run are zero. -/
+/-- From Electra, the cut block deposits of a run are zero. -/
 theorem topUpC_of_electra {x y : ForkedBeaconState preset} (tail : Run config checks x y)
-    (electra : .pectra ≤ x.fork) (early : y.fork < .glamsterdam) (high v : ℕ) :
+    (electra : .pectra ≤ x.fork) (high v : ℕ) :
     Internal.topUpC tail high v = 0 := by
-  rw [Internal.topUpC, Internal.topUpScan_of_electra tail electra early, Nat.zero_min]
+  rw [Internal.topUpC, Internal.topUpScan_of_electra tail electra, Nat.zero_min]
 
-/-- The cut block deposits of a run that ends before Gloas are its uncut ones, or the cut is active.
+/-- The cut block deposits of a run are its uncut ones, or the cut is active.
 
 In the second case they are `MAX_EFFECTIVE_BALANCE` and the run starts before Electra.
 
 That cap bounds an effective balance at a state before Electra reached from genesis. -/
 theorem topUpC_eq_or_pre {x y : ForkedBeaconState preset} (tail : Run config checks x y)
-    (early : y.fork < .glamsterdam) (high v : ℕ) :
+    (high v : ℕ) :
     Internal.topUpC tail high v = Internal.topUpScan tail high v ∨
       (x.fork < .pectra ∧ Internal.topUpC tail high v = preset.MAX_EFFECTIVE_BALANCE.toNat) := by
   by_cases fits : Internal.topUpScan tail high v ≤ preset.MAX_EFFECTIVE_BALANCE.toNat
   · exact .inl (Nat.min_eq_left fits)
   · refine .inr ⟨Nat.lt_of_not_le fun electra => fits ?_, Nat.min_eq_right (by omega)⟩
-    rw [Internal.topUpScan_of_electra tail electra early]
+    rw [Internal.topUpScan_of_electra tail electra]
     exact Nat.zero_le _
 
 /-- Proposer and deposit credits to the key on C's branch since the split.
@@ -924,17 +923,18 @@ private theorem epochReplayAction_slashing_credit {fork : Fork} (k : EpochStage)
 
 /-- A slot step records no slashing event with a credit limit. -/
 private theorem slot_slashing_credit {m n : ForkedBeaconState preset}
-    {ok : advanceSlotAcross config checks m = .ok n} (early : n.fork < .glamsterdam)
+    {ok : advanceSlotAcross config checks m = .ok n}
     {events : List (BalanceEvent preset)} (replayed : (Step.slot ok).balanceEvents = .ok events) :
     ∀ e ∈ events, e.source = .slashings → e.creditLimit = 0 := by
   intro e member source
   obtain ⟨advanced, cached, crossings, -, -, -, crossingOk, split⟩ :=
-    Step.balanceEvents_slot ok early replayed
+    Step.balanceEvents_slot_any_fork ok replayed
   have notCrossing : e ∉ crossings := fun inside => by
     have crossing := upgradeBalanceReplay_crossing crossingOk e inside
     rw [crossing] at source
     cases source
-  rcases split with ⟨-, rfl⟩ | ⟨middle, updated, recorded, recordOk, -, -, -, shape, -⟩
+  rcases split with ⟨-, rfl⟩ |
+    ⟨middle, -, updated, recorded, recordOk, -, -, -, -, -, -, -, shape, -⟩
   · exact absurd member notCrossing
   · rw [shape] at member
     rcases List.mem_append.mp member with inside | inside
@@ -953,8 +953,7 @@ private theorem block_event_credit {g : ForkedBeaconState preset} {fork : Fork}
     {s t : BeaconState preset fork} {engine : ExecutionEngine preset fork}
     {signed : SignedBeaconBlock preset fork} {due : upgradeDue config ⟨fork, s⟩ = false}
     {ok : applySignedBlock config checks engine s signed true = .ok t}
-    (shared : Run config checks g ⟨fork, s⟩) (genesis : Genesis config checks g)
-    (early : fork < .glamsterdam) (i : ℕ)
+    (shared : Run config checks g ⟨fork, s⟩) (genesis : Genesis config checks g) (i : ℕ)
     {events : List (BalanceEvent preset)}
     (replayed : (Step.block engine signed due ok).balanceEvents = .ok events)
     (bounded : ∀ e ∈ events, e.credits ≤ e.creditLimit) :
@@ -963,8 +962,8 @@ private theorem block_event_credit {g : ForkedBeaconState preset} {fork : Fork}
         (if e.source = .slashings then Internal.keyCredit i e else 0) + Internal.syncCredit i e +
         (if e.source = .deposits then Internal.keyCredit i e else 0) := by
   intro e member
-  obtain ⟨-, positive⟩ := Step.balanceEvents_credit_sources
-    (Step.block engine signed due ok) early (run_justified_separated shared genesis).1
+  obtain ⟨-, positive⟩ := Step.balanceEvents_credit_sources_any_fork
+    (Step.block engine signed due ok) (run_justified_separated shared genesis).1
     replayed e member
   have limit := keyCredit_le_creditLimit i e (bounded e member)
   by_cases rc : e.source = .rewards ∨ e.source = .consolidations
@@ -992,14 +991,14 @@ private theorem block_event_credit {g : ForkedBeaconState preset} {fork : Fork}
 private theorem slot_event_credit {g m n : ForkedBeaconState preset}
     {ok : advanceSlotAcross config checks m = .ok n}
     (shared : Run config checks g m) (genesis : Genesis config checks g)
-    (early : n.fork < .glamsterdam) (i : ℕ) {events : List (BalanceEvent preset)}
+    (i : ℕ) {events : List (BalanceEvent preset)}
     (replayed : (Step.slot ok).balanceEvents = .ok events)
     (bounded : ∀ e ∈ events, e.credits ≤ e.creditLimit) :
     ∀ e ∈ events, e.source ≠ .rewards → Internal.keyCredit i e ≤
       (if e.source = .consolidations ∨ e.source = .deposits then Internal.keyCredit i e else 0) +
         Internal.syncCredit i e := by
   intro e member notRewards
-  obtain ⟨-, positive⟩ := Step.balanceEvents_credit_sources (Step.slot ok) early
+  obtain ⟨-, positive⟩ := Step.balanceEvents_credit_sources_any_fork (Step.slot ok)
     (run_justified_separated shared genesis).1 replayed e member
   have limit := keyCredit_le_creditLimit i e (bounded e member)
   by_cases cd : e.source = .consolidations ∨ e.source = .deposits
@@ -1011,7 +1010,7 @@ private theorem slot_event_credit {g m n : ForkedBeaconState preset}
     rcases positive (Nat.pos_of_ne_zero pos) with h | h | h | h | h
     · exact notRewards h
     · exact sy h
-    · exact pos (slot_slashing_credit early replayed e member h)
+    · exact pos (slot_slashing_credit replayed e member h)
     · exact cd (.inr h)
     · exact cd (.inl h)
   simp only [cd, ↓reduceIte]
@@ -1042,8 +1041,7 @@ private theorem block_credit_split {g : ForkedBeaconState preset} {fork : Fork}
     {s t : BeaconState preset fork} {engine : ExecutionEngine preset fork}
     {signed : SignedBeaconBlock preset fork} {due : upgradeDue config ⟨fork, s⟩ = false}
     {ok : applySignedBlock config checks engine s signed true = .ok t}
-    (shared : Run config checks g ⟨fork, s⟩) (genesis : Genesis config checks g)
-    (early : fork < .glamsterdam) (i : ℕ)
+    (shared : Run config checks g ⟨fork, s⟩) (genesis : Genesis config checks g) (i : ℕ)
     {events : List (BalanceEvent preset)}
     (replayed : (Step.block engine signed due ok).balanceEvents = .ok events)
     (bounded : ∀ e ∈ events, e.credits ≤ e.creditLimit) :
@@ -1053,7 +1051,7 @@ private theorem block_credit_split {g : ForkedBeaconState preset} {fork : Fork}
       ((events.filter fun x => decide (x.source = .slashings)).map (Internal.keyCredit i)).sum +
       (events.map (Internal.syncCredit i)).sum +
       ((events.filter fun x => decide (x.source = .deposits)).map (Internal.keyCredit i)).sum := by
-  have each := block_event_credit shared genesis early i replayed bounded
+  have each := block_event_credit shared genesis i replayed bounded
   -- The deposits ride with the sync credits in the third sum.
   have split := sum_credits_split events (Internal.keyCredit i)
     (fun e => Internal.syncCredit i e + if e.source = .deposits then Internal.keyCredit i e else 0)
@@ -1075,13 +1073,13 @@ private theorem block_credit_split {g : ForkedBeaconState preset} {fork : Fork}
 private theorem slot_credit_split {g m n : ForkedBeaconState preset}
     {ok : advanceSlotAcross config checks m = .ok n}
     (shared : Run config checks g m) (genesis : Genesis config checks g)
-    (early : n.fork < .glamsterdam) (i : ℕ) {events : List (BalanceEvent preset)}
+    (i : ℕ) {events : List (BalanceEvent preset)}
     (replayed : (Step.slot ok).balanceEvents = .ok events)
     (bounded : ∀ e ∈ events, e.credits ≤ e.creditLimit) :
     ((events.filter fun x => decide (x.source ≠ .rewards)).map (Internal.keyCredit i)).sum ≤
       ((events.filter fun x => decide (x.source = .consolidations ∨ x.source = .deposits)).map
         (Internal.keyCredit i)).sum + (events.map (Internal.syncCredit i)).sum := by
-  have each := slot_event_credit shared genesis early i replayed bounded
+  have each := slot_event_credit shared genesis i replayed bounded
   -- No source passes the third test, so its sum is zero.
   simpa using sum_credits_split events (Internal.keyCredit i) (Internal.syncCredit i)
     (fun s => decide (s ≠ .rewards)) (fun s => decide (s = .consolidations ∨ s = .deposits))
@@ -1090,12 +1088,12 @@ private theorem slot_credit_split {g m n : ForkedBeaconState preset}
 /-- The events of a step are within their credit limits. -/
 private theorem step_events_bounded {g m n : ForkedBeaconState preset}
     (shared : Run config checks g m) (genesis : Genesis config checks g)
-    (step : Step config checks m n) (early : n.fork < .glamsterdam)
+    (step : Step config checks m n)
     {events : List (BalanceEvent preset)} (ok : step.balanceEvents = .ok events) :
     ∀ e ∈ events, e.credits ≤ e.creditLimit := by
   have run := DirectSafety.Apriori.Internal.single_balanceEvents step ok
-  obtain ⟨found, foundOk, bounded⟩ := Run.balanceEvents_bounded shared (Run.nil.snoc step)
-    genesis early (getCurrentEpoch n.state).toNat
+  obtain ⟨found, foundOk, bounded⟩ := Run.balanceEvents_bounded_any_fork shared
+    (Run.nil.snoc step) genesis (getCurrentEpoch n.state).toNat
   rw [run] at foundOk
   cases foundOk
   exact fun e member => (bounded e member).1
@@ -1104,7 +1102,7 @@ private theorem step_events_bounded {g m n : ForkedBeaconState preset}
 private theorem block_credit_le_sources {g m n : ForkedBeaconState preset}
     (shared : Run config checks g m) (genesis : Genesis config checks g)
     (step : Step config checks m n) (notSlot : ∀ ok, step ≠ Step.slot ok)
-    (early : n.fork < .glamsterdam) (i : ℕ)
+    (i : ℕ)
     {events : List (BalanceEvent preset)} (replayed : step.balanceEvents = .ok events) :
     Internal.stepCredit (fun _ => true) (fun _ => true) i step ≤
       Internal.stepCredit (fun s => decide (s = .rewards ∨ s = .consolidations))
@@ -1112,10 +1110,10 @@ private theorem block_credit_le_sources {g m n : ForkedBeaconState preset}
       Internal.stepCredit (fun s => decide (s = .slashings)) (fun _ => false) i step +
       (events.map (Internal.syncCredit i)).sum +
       Internal.stepCredit (fun s => decide (s = .deposits)) (fun _ => false) i step := by
-  have bounded := step_events_bounded shared genesis step early replayed
+  have bounded := step_events_bounded shared genesis step replayed
   cases step with
   | block engine signed due ok =>
-    have split := block_credit_split shared genesis early i replayed bounded
+    have split := block_credit_split shared genesis i replayed bounded
     simp only [Internal.stepCredit, replayed, Except.toOption, Option.getD_some, List.filter_true]
       at split ⊢
     omega
@@ -1133,7 +1131,7 @@ theorem block_credit_le_gross {g : ForkedBeaconState preset} {f : Fork}
     {signed : SignedBeaconBlock preset f} {due : upgradeDue config ⟨f, s⟩ = false}
     {ok : applySignedBlock config checks engine s signed true = .ok t}
     (shared : Run config checks g ⟨f, s⟩) (genesis : Genesis config checks g)
-    (early : f < .glamsterdam) (i : ℕ) :
+    (i : ℕ) :
     Internal.stepCredit (fun _ => true) (fun _ => true) i (Step.block engine signed due ok) ≤
       Internal.stepCredit (fun s => decide (s = .rewards ∨ s = .slashings ∨ s = .sync)) (fun _ =>
         false) i
@@ -1142,10 +1140,9 @@ theorem block_credit_le_gross {g : ForkedBeaconState preset} {f : Fork}
         (Step.block engine signed due ok) := by
   obtain ⟨events, replayed⟩ := (Step.block engine signed due ok :
     Step config checks ⟨f, s⟩ ⟨f, t⟩).balanceEvents_ok_any_fork
-  have bounded := step_events_bounded shared genesis (Step.block engine signed due ok) early
+  have bounded := step_events_bounded shared genesis (Step.block engine signed due ok)
     replayed
-  have noCons := Internal.blockReplay_noConsolidations early engine s signed.message
-    (Step.balanceEvents_block early replayed)
+  have noCons := Internal.blockStep_noConsolidations replayed
   have split : (events.map (Internal.keyCredit i)).sum ≤ ((events.filter fun e => decide
       (e.source = .rewards ∨ e.source = .slashings ∨ e.source = .sync)).map (Internal.keyCredit
         i)).sum + ((events.filter fun e => decide (e.source = .deposits)).map
@@ -1154,7 +1151,7 @@ theorem block_credit_le_gross {g : ForkedBeaconState preset} {f : Fork}
       (fun s => decide (s = .rewards ∨ s = .slashings ∨ s = .sync))
       (fun s => decide (s = .deposits))
       fun e member _ => by
-        have each := block_event_credit shared genesis early i replayed bounded e member
+        have each := block_event_credit shared genesis i replayed bounded e member
         by_cases kept : e.source = .rewards ∨ e.source = .slashings ∨ e.source = .sync
         · simp [kept]
         · simp only [not_or] at kept
@@ -1169,7 +1166,7 @@ theorem block_balance_le_gross {g : ForkedBeaconState preset} {f : Fork}
     {signed : SignedBeaconBlock preset f} {due : upgradeDue config ⟨f, s⟩ = false}
     {ok : applySignedBlock config checks engine s signed true = .ok t}
     (shared : Run config checks g ⟨f, s⟩) (genesis : Genesis config checks g)
-    (early : f < .glamsterdam) (i : ℕ) :
+    (i : ℕ) :
     actualBalanceAt (⟨f, t⟩ : ForkedBeaconState preset) i ≤
       actualBalanceAt (⟨f, s⟩ : ForkedBeaconState preset) i + Internal.stepCredit
         (fun s => decide (s = .rewards ∨ s = .slashings ∨ s = .sync)) (fun _ => false) i
@@ -1180,7 +1177,7 @@ theorem block_balance_le_gross {g : ForkedBeaconState preset} {f : Fork}
     Step config checks ⟨f, s⟩ ⟨f, t⟩).balanceEvents_ok_any_fork
   have base := Internal.step_balance_le_events (Step.block engine signed due ok :
     Step config checks ⟨f, s⟩ ⟨f, t⟩) i replayed
-  have credit := Internal.block_credit_le_gross (due := due) (ok := ok) shared genesis early i
+  have credit := Internal.block_credit_le_gross (due := due) (ok := ok) shared genesis i
   simp only [Internal.stepCredit, replayed, Except.toOption, Option.getD_some,
     List.filter_true] at credit ⊢
   omega
@@ -1190,7 +1187,7 @@ theorem block_balance_le_gross {g : ForkedBeaconState preset} {f : Fork}
 The block deposits count apart. -/
 theorem step_credit_le_sources {g m n : ForkedBeaconState preset}
     (shared : Run config checks g m) (genesis : Genesis config checks g)
-    (step : Step config checks m n) (early : n.fork < .glamsterdam)
+    (step : Step config checks m n)
     (i : ℕ) {events : List (BalanceEvent preset)} (replayed : step.balanceEvents = .ok events) :
     Internal.stepNet i step + Internal.stepCredit (fun _ => false) (fun s => decide (s ≠ .rewards))
       i step ≤
@@ -1199,17 +1196,17 @@ theorem step_credit_le_sources {g m n : ForkedBeaconState preset}
       Internal.stepCredit (fun s => decide (s = .slashings)) (fun _ => false) i step +
       (events.map (Internal.syncCredit i)).sum +
       Internal.stepCredit (fun s => decide (s = .deposits)) (fun _ => false) i step := by
-  have bounded := step_events_bounded shared genesis step early replayed
+  have bounded := step_events_bounded shared genesis step replayed
   have base := Internal.step_balance_le_events step i replayed
   cases step with
   | block engine signed due ok =>
     have split := block_credit_le_sources shared genesis (Step.block engine signed due ok)
-      (by intro ok' h; cases h) early i replayed
+      (by intro ok' h; cases h) i replayed
     simp only [Internal.stepNet, Internal.stepCredit, replayed, Except.toOption, Option.getD_some,
       List.filter_false, List.map_nil, List.sum_nil, List.filter_true] at base split ⊢
     omega
   | slot ok =>
-    have split := slot_credit_split shared genesis early i replayed bounded
+    have split := slot_credit_split shared genesis i replayed bounded
     simp only [Internal.stepNet, Internal.stepCredit, replayed, Except.toOption, Option.getD_some,
       List.filter_false, List.map_nil, List.sum_nil] at split ⊢
     omega
@@ -1223,7 +1220,7 @@ A block step's net rise is within its gross credits and its block deposits.
 Its slot credits other than rewards are at most those of consolidations and deposits. -/
 private theorem step_gross_le_sources {g m n : ForkedBeaconState preset}
     (shared : Run config checks g m) (genesis : Genesis config checks g)
-    (step : Step config checks m n) (early : n.fork < .glamsterdam)
+    (step : Step config checks m n)
     (i : ℕ) {events : List (BalanceEvent preset)} (replayed : step.balanceEvents = .ok events) :
     Internal.stepCredit (fun s => decide (s = .rewards ∨ s = .slashings ∨ s = .sync)) (fun _ =>
       false) i
@@ -1238,7 +1235,7 @@ private theorem step_gross_le_sources {g m n : ForkedBeaconState preset}
     Internal.stepCredit (fun _ => false) (fun s => decide (s ≠ .rewards)) i step ≤
       Internal.stepCredit (fun _ => false)
         (fun s => decide (s = .consolidations ∨ s = .deposits)) i step := by
-  have bounded := step_events_bounded shared genesis step early replayed
+  have bounded := step_events_bounded shared genesis step replayed
   cases step with
   | block engine signed due ok =>
     -- each gross credit is a proposer, a whistleblower or a sync credit
@@ -1249,13 +1246,13 @@ private theorem step_gross_le_sources {g m n : ForkedBeaconState preset}
         simp only [decide_eq_true_eq] at kept ⊢
         rcases kept with h | h | h <;> simp [h, Internal.syncCredit, Internal.keyCredit]
     have gross := Internal.block_balance_le_gross (engine := engine) (signed := signed) (due := due)
-      (ok := ok) shared genesis early i
+      (ok := ok) shared genesis i
     simp only [Internal.stepNet, Internal.stepCredit, replayed, Except.toOption, Option.getD_some,
       List.filter_false, List.map_nil, List.sum_nil] at gross split ⊢
     omega
   | slot ok =>
-    have split := slot_credit_split shared genesis early i replayed bounded
-    have zero := (Internal.slot_syncDebit_zero ok early replayed i).2
+    have split := slot_credit_split shared genesis i replayed bounded
+    have zero := (Internal.slot_syncDebit_zero ok replayed i).2
     simp only [Internal.stepNet, Internal.stepCredit, replayed, Except.toOption, Option.getD_some,
       List.filter_false, List.map_nil, List.sum_nil] at split ⊢
     omega
@@ -1269,7 +1266,7 @@ A block step's net rise is within its gross credits and its uncut block deposits
 Its slot credits other than epoch rewards are at most those of consolidations and deposits. -/
 private theorem credits_le_scans {g x y : ForkedBeaconState preset}
     (shared : Run config checks g x) (genesis : Genesis config checks g)
-    (tail : Run config checks x y) (early : y.fork < .glamsterdam)
+    (tail : Run config checks x y)
     (i high : ℕ) {events : List (BalanceEvent preset)}
     (replayed : tail.balanceEvents high = .ok events) :
     Internal.grossScan i high tail + (Internal.creditScan (fun _ => false) (fun s => decide (s ≠
@@ -1291,12 +1288,12 @@ private theorem credits_le_scans {g x y : ForkedBeaconState preset}
     simp only [Run.balanceEvents, bind_ok_iff] at replayed
     obtain ⟨prior, priorOk, rest⟩ := replayed
     obtain ⟨previous, previousNet, previousSlot⟩ :=
-      ih (Nat.lt_of_le_of_lt step.chainStep.fork_le early) priorOk
+      ih priorOk
     simp only [Internal.whistC, Internal.grossScan, Internal.topUpScan] at previous previousNet ⊢
     by_cases selected : (getCurrentEpoch middle.state).toNat ≤ high + 1
     · simp only [selected, ↓reduceIte, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at rest
       obtain ⟨added, addedOk, rfl⟩ := rest
-      obtain ⟨one, oneNet, oneSlot⟩ := step_gross_le_sources (shared.append pre) genesis step early
+      obtain ⟨one, oneNet, oneSlot⟩ := step_gross_le_sources (shared.append pre) genesis step
         i addedOk
       simp only [Internal.netScan_snoc, Internal.creditScan_snoc, selected, ↓reduceIte,
         List.map_append, List.sum_append]
@@ -1317,7 +1314,7 @@ So the net credits of the run are within its gross credits and its uncut block d
 Its slot credits other than epoch rewards are at most those of consolidations and deposits. -/
 theorem credits_le_sources {g x y : ForkedBeaconState preset}
     (shared : Run config checks g x) (genesis : Genesis config checks g)
-    (tail : Run config checks x y) (early : y.fork < .glamsterdam)
+    (tail : Run config checks x y)
     (i high : ℕ) {events : List (BalanceEvent preset)}
     (replayed : tail.balanceEvents high = .ok events) :
     Internal.grossScan i high tail + (Internal.creditScan (fun _ => false) (fun s => decide (s ≠
@@ -1328,7 +1325,7 @@ theorem credits_le_sources {g x y : ForkedBeaconState preset}
     (Internal.creditScan (fun _ => false) (fun s => decide (s ≠ .rewards)) i high tail) ≤
       (Internal.creditScan (fun _ => false)
         (fun s => decide (s = .consolidations ∨ s = .deposits)) i high tail) := by
-  obtain ⟨scans, net, slot⟩ := credits_le_scans shared genesis tail early i high replayed
+  obtain ⟨scans, net, slot⟩ := credits_le_scans shared genesis tail i high replayed
   refine ⟨?_, net, slot⟩
   unfold Internal.credC
   omega
@@ -1339,7 +1336,7 @@ The credits before the step are read net, and then gross. -/
 theorem flip_credits_le_sources {g x s s' y : ForkedBeaconState preset}
     (shared : Run config checks g x) (genesis : Genesis config checks g)
     (pre : Run config checks x s) (step : Step config checks s s') (post : Run config checks s' y)
-    (notSlot : ∀ ok, step ≠ Step.slot ok) (early : y.fork < .glamsterdam)
+    (notSlot : ∀ ok, step ≠ Step.slot ok)
     (electra : .pectra ≤ x.fork) (i high : ℕ) (inside : (getCurrentEpoch s.state).toNat ≤ high + 1)
     {events : List (BalanceEvent preset)}
     (replayed : ((pre.snoc step).append post).balanceEvents high = .ok events) :
@@ -1359,11 +1356,8 @@ theorem flip_credits_le_sources {g x s s' y : ForkedBeaconState preset}
         post)) ≤ Internal.credC ((pre.snoc step).append post) high i +
       Internal.whistC ((pre.snoc step).append post) high i + (events.map (Internal.syncCredit
         i)).sum) := by
-  have s'Early : s'.fork < .glamsterdam :=
-    Nat.lt_of_le_of_lt (fork_le_of_chainSteps post.chainSteps) early
-  have sEarly : s.fork < .glamsterdam := Nat.lt_of_le_of_lt step.chainStep.fork_le s'Early
   obtain ⟨e1, replayed1⟩ := pre.balanceEvents_ok_any_fork high
-  obtain ⟨es, replayedS⟩ := step.balanceEvents_ok s'Early
+  obtain ⟨es, replayedS⟩ := step.balanceEvents_ok_any_fork
   obtain ⟨e2, replayed2⟩ := post.balanceEvents_ok_any_fork high
   have snoc : (pre.snoc step).balanceEvents high = .ok (e1 ++ es) := by
     simp [Run.balanceEvents, replayed1, replayedS, inside]
@@ -1372,26 +1366,26 @@ theorem flip_credits_le_sources {g x s s' y : ForkedBeaconState preset}
     replayed2
   rw [whole] at replayed
   obtain rfl := Except.ok.inj replayed
-  have first := Internal.credits_le_sources shared genesis pre sEarly i high replayed1
-  have last := Internal.credits_le_sources (shared.append (pre.snoc step)) genesis post early i
+  have first := Internal.credits_le_sources shared genesis pre i high replayed1
+  have last := Internal.credits_le_sources (shared.append (pre.snoc step)) genesis post i
     high replayed2
-  have middle := block_credit_le_sources (shared.append pre) genesis step notSlot s'Early i
+  have middle := block_credit_le_sources (shared.append pre) genesis step notSlot i
     replayedS
   -- from Electra a block deposit credits nothing
   have quiet := Internal.step_topUp_of_electra step
-    (Nat.le_trans electra (fork_le_of_chainSteps pre.chainSteps)) s'Early i
+    (Nat.le_trans electra (fork_le_of_chainSteps pre.chainSteps)) i
   unfold Internal.credC Internal.whistC
-  rw [Internal.topUpC_of_electra _ electra early]
+  rw [Internal.topUpC_of_electra _ electra]
   rw [Internal.creditScan_append, Internal.creditScan_append, Internal.creditScan_snoc,
     Internal.creditScan_snoc]
   simp only [inside, ↓reduceIte]
   unfold Internal.credC Internal.whistC at first last
-  rw [Internal.topUpC_of_electra pre electra sEarly,
-    Internal.topUpScan_of_electra pre electra sEarly] at first
+  rw [Internal.topUpC_of_electra pre electra,
+    Internal.topUpScan_of_electra pre electra] at first
   rw [Internal.topUpC_of_electra post
-      (Nat.le_trans electra (fork_le_of_chainSteps (pre.snoc step).chainSteps)) early,
+      (Nat.le_trans electra (fork_le_of_chainSteps (pre.snoc step).chainSteps)),
     Internal.topUpScan_of_electra post
-      (Nat.le_trans electra (fork_le_of_chainSteps (pre.snoc step).chainSteps)) early] at last
+      (Nat.le_trans electra (fork_le_of_chainSteps (pre.snoc step).chainSteps))] at last
   simp only [List.map_append, List.sum_append] at first last ⊢
   exact ⟨by omega, by omega⟩
 
@@ -1781,6 +1775,175 @@ private theorem blockReplay_proposer_credits {fork : Fork} {a t : BeaconState pr
   exact ⟨consolidated.1, consolidated.2, altair, _, credit, debit, events, link, synced,
     consolidatedC, processBlockHeader_proposer headerOk⟩
 
+/-- From Gloas, a block replay ends with its sync pass, after passes that credit only the proposer.
+
+The payload of the parent runs first and records excess events only.
+
+The proposer of the block is the one that the state before the sync pass reads.
+
+Earlier passes record neither sync nor consolidation events.
+
+The mixes must span more than the seed lookahead plus two epochs. -/
+private theorem gloasBlockReplay_proposer_credits {fork : Fork} {a t : BeaconState preset fork}
+    (apart : preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
+    (gloas : .glamsterdam ≤ fork)
+    {engine : ExecutionEngine preset fork} {block : BeaconBlock preset fork}
+    {events : List (BalanceEvent preset)}
+    (replay : gloasBlockBalanceReplay (config := config) (checks := checks) gloas engine a block =
+      .ok (t, events)) :
+    ∃ (c : BeaconState preset fork) (rest : List (BalanceEvent preset)) (altair : .altair ≤ fork)
+      (aggregate : SyncAggregate preset) (credit debit : ℕ),
+      events = rest ++ [⟨.sync, ⟨fork, c⟩, ⟨fork, t⟩, credit, debit⟩] ∧
+      getBeaconProposerIndex c = .ok block.proposerIndex ∧
+      processSyncAggregate config checks c altair aggregate = .ok t ∧
+      PassCredits block.proposerIndex.toNat rest ∧
+      getBeaconProposerIndex a = .ok block.proposerIndex := by
+  have fulu : .fusaka ≤ fork := Nat.le_trans (by decide) gloas
+  -- From Fulu the proposer is read from the slot and the lookahead, which these steps keep.
+  have keep : ∀ {s u : BeaconState preset fork}, PayloadInputs s u →
+      getBeaconProposerIndex u = getBeaconProposerIndex s := fun kept => by
+    simp only [getBeaconProposerIndex, fulu, ↓reduceDIte, kept.slot, kept.proposerLookahead]
+  have normalized := replay
+  unfold gloasBlockBalanceReplay at normalized
+  obtain ⟨paid, paidOk, rest⟩ := bind_ok_iff.mp normalized
+  have parented := parentBalanceReplay_parent paidOk
+  -- The payload of the parent records only excess events.
+  have paidC : PassCredits block.proposerIndex.toNat paid.2 := fun e member => by
+    rcases parentBalanceReplay_sources paidOk e member with old | excess
+    · cases old
+    · rw [excess]
+      exact ⟨by decide, by decide, fun h => absurd h (by decide)⟩
+  obtain ⟨headed, headedOk, rest⟩ := bind_ok_iff.mp rest
+  have headerOk : processBlockHeader paid.1 block = .ok headed.1 :=
+    (Internal.carryBalance_cases headedOk).1
+  obtain ⟨withdrawn, withdrawnOk, rest⟩ := bind_ok_iff.mp rest
+  obtain ⟨_, _, _, executedOk, _⟩ := recordBalance_single withdrawnOk
+  obtain ⟨revealed, revealedOk, rest⟩ := bind_ok_iff.mp rest
+  obtain ⟨voted, votedOk, rest⟩ := bind_ok_iff.mp rest
+  -- The vote on the deposit contract runs only before Heze, and records nothing.
+  have revealedC := ((paidC.carry headedOk).record withdrawnOk (by decide) (by decide)
+    fun h => absurd h (by decide)).carry revealedOk
+  have votedRun : (∀ early : fork < .hegota,
+      processEth1Data early revealed.1 block.body = .ok voted.1) ∧
+      (.hegota ≤ fork → voted.1 = revealed.1) ∧
+      PassCredits block.proposerIndex.toNat voted.2 := by
+    by_cases early : fork < .hegota
+    · simp only [early, ↓reduceDIte] at votedOk
+      exact ⟨fun _ => (Internal.carryBalance_cases votedOk).1,
+        fun late => absurd early (Nat.not_lt_of_le late), revealedC.carry votedOk⟩
+    · simp only [early, ↓reduceDIte] at votedOk
+      cases votedOk
+      exact ⟨fun yes => absurd yes early, fun _ => rfl, revealedC⟩
+  have input : OperationsInput config checks engine a block voted.1 :=
+    .of_run
+      { parented := paid.1, parentedOk := fun _ => parented,
+        parentedBefore := fun pre => absurd gloas (Nat.not_le_of_lt pre),
+        headed := headed.1, headedOk := headerOk,
+        executed := withdrawn.1, executedOk := fun _ => executedOk,
+        executedBefore := fun pre =>
+          absurd (Nat.le_trans (by decide) gloas) (Nat.not_le_of_lt pre),
+        revealed := revealed.1, revealedOk := (Internal.carryBalance_cases revealedOk).1,
+        voted := voted.1, votedOk := votedRun.1, votedSkipped := votedRun.2.1 }
+  have read := (operationsInput_proposer apart input).1
+  obtain ⟨proposed, proposedOk, rest⟩ := bind_ok_iff.mp rest
+  obtain ⟨slashed, slashedOk, rest⟩ := bind_ok_iff.mp rest
+  obtain ⟨attested, attestedOk, rest⟩ := bind_ok_iff.mp rest
+  obtain ⟨exited, exitedOk, rest⟩ := bind_ok_iff.mp rest
+  obtain ⟨changed, changedOk, rest⟩ := bind_ok_iff.mp rest
+  obtain ⟨present, presentOk, syncOk⟩ := bind_ok_iff.mp rest
+  have step : ∀ {source : BalanceSource}
+      {limits : BeaconState preset fork → Except TransitionError (Nat × Nat)}
+      {action : BeaconState preset fork → Except TransitionError (BeaconState preset fork)}
+      (pre post : BalanceReplay preset fork), (source = .rewards ∨ source = .slashings) →
+      (getBeaconProposerIndex pre.1 = .ok block.proposerIndex ∧
+        PassCredits block.proposerIndex.toNat pre.2) →
+      recordBalance source limits action pre = .ok post →
+      (∀ s u, action s = .ok u → getBeaconProposerIndex s = .ok block.proposerIndex →
+        SameSizes s u ∧ (∀ i, block.proposerIndex.toNat ≠ i → BalanceDown i s u) ∧
+          getBeaconProposerIndex u = .ok block.proposerIndex) →
+      getBeaconProposerIndex post.1 = .ok block.proposerIndex ∧
+        PassCredits block.proposerIndex.toNat post.2 := by
+    intro source limits action pre post src ⟨seen, held⟩ ok props
+    obtain ⟨_, _, _, actionOk, _⟩ := recordBalance_single ok
+    obtain ⟨-, -, kept⟩ := props _ _ actionOk seen
+    refine ⟨kept, held.record ok ?_ ?_ fun _ u computed i other => ?_⟩
+    · rcases src with rfl | rfl <;> decide
+    · rcases src with rfl | rfl <;> decide
+    · obtain ⟨sizes, down, -⟩ := props _ _ computed seen
+      exact actualBalanceAt_le_of_down sizes (down i other)
+  have away : block.proposerIndex.toNat ≠ block.proposerIndex.toNat + 1 := by omega
+  have proposedR := foldlM_ok_invariant (fun p : BalanceReplay preset fork =>
+      getBeaconProposerIndex p.1 = .ok block.proposerIndex ∧
+        PassCredits block.proposerIndex.toNat p.2)
+    (fun pre _ post held ok => step pre post (Or.inr rfl) held ok fun s u c r =>
+      ⟨sameSizes_processProposerSlashing c,
+        fun i other => (processProposerSlashing_balanceDown apart c r other).1,
+        ((processProposerSlashing_balanceDown apart c r away).2).trans r⟩)
+    ⟨read, votedRun.2.2⟩ proposedOk
+  have slashedR := foldlM_ok_invariant (fun p : BalanceReplay preset fork =>
+      getBeaconProposerIndex p.1 = .ok block.proposerIndex ∧
+        PassCredits block.proposerIndex.toNat p.2)
+    (fun pre _ post held ok => step pre post (Or.inr rfl) held ok fun s u c r =>
+      ⟨sameSizes_processAttesterSlashing c,
+        fun i other => (processAttesterSlashing_balanceDown apart c r other).1,
+        ((processAttesterSlashing_balanceDown apart c r away).2).trans r⟩)
+    proposedR slashedOk
+  have attestedR := foldlM_ok_invariant (fun p : BalanceReplay preset fork =>
+      getBeaconProposerIndex p.1 = .ok block.proposerIndex ∧
+        PassCredits block.proposerIndex.toNat p.2)
+    (fun pre _ post held ok => step pre post (Or.inl rfl) held ok fun s u c r =>
+      ⟨sameSizes_processAttestation c,
+        fun i other => (processAttestation_balanceDown apart c r other).1,
+        ((processAttestation_balanceDown apart c r away).2).trans r⟩)
+    slashedR attestedOk
+  -- The exits, the changes of credentials and the payload attestations keep the proposer.
+  have exitedState := (Internal.carryBalance_cases exitedOk).1
+  rw [← Array.foldlM_toList] at exitedState
+  have exitedKept : PayloadInputs attested.1 exited.1 :=
+    PayloadInputs.foldlM (fun _ _ _ ok => payloadInputsLaws.processVoluntaryExit ok) exitedState
+  have changedKept : PayloadInputs exited.1 changed.1 :=
+    processBlsToExecutionChanges_step_of PayloadInputs PayloadInputs.refl
+      (fun one two => one.trans two) (fun ok => payloadInputsLaws.processBlsToExecutionChange ok)
+      (Internal.carryBalance_cases changedOk).1
+  have presentState := (Internal.carryBalance_cases presentOk).1
+  rw [← Array.foldlM_toList] at presentState
+  have presentKept : PayloadInputs changed.1 present.1 :=
+    PayloadInputs.foldlM (fun _ _ _ ok => by
+      rw [processPayloadAttestation_eq ok]
+      exact PayloadInputs.refl _) presentState
+  have link : getBeaconProposerIndex present.1 = .ok block.proposerIndex := by
+    rw [keep presentKept, keep changedKept, keep exitedKept]
+    exact attestedR.1
+  obtain ⟨credit, debit, _, synced, events⟩ := recordBalance_single syncOk
+  exact ⟨present.1, present.2, _, _, credit, debit, events, link, synced,
+    ((attestedR.2.carry exitedOk).carry changedOk).carry presentOk,
+    (getBeaconProposerIndex_processParentExecutionPayload parented).symm.trans
+      (processBlockHeader_proposer headerOk)⟩
+
+/-- From Altair, a block step ends with its sync pass, after passes that credit only the proposer.
+
+This holds past Gloas too.
+
+The mixes must span more than the seed lookahead plus two epochs. -/
+private theorem blockStep_proposer_credits {fork : Fork} {a t : BeaconState preset fork}
+    {engine : ExecutionEngine preset fork} {signed : SignedBeaconBlock preset fork}
+    {due : upgradeDue config ⟨fork, a⟩ = false}
+    {ok : applySignedBlock config checks engine a signed true = .ok t}
+    (apart : preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
+    (altair : .altair ≤ fork) {events : List (BalanceEvent preset)}
+    (replayed : (Step.block engine signed due ok).balanceEvents = .ok events) :
+    ∃ (c : BeaconState preset fork) (rest : List (BalanceEvent preset)) (altair : .altair ≤ fork)
+      (aggregate : SyncAggregate preset) (credit debit : ℕ),
+      events = rest ++ [⟨.sync, ⟨fork, c⟩, ⟨fork, t⟩, credit, debit⟩] ∧
+      getBeaconProposerIndex c = .ok signed.message.proposerIndex ∧
+      processSyncAggregate config checks c altair aggregate = .ok t ∧
+      PassCredits signed.message.proposerIndex.toNat rest ∧
+      getBeaconProposerIndex a = .ok signed.message.proposerIndex := by
+  by_cases early : fork < .glamsterdam
+  · exact blockReplay_proposer_credits apart altair early (Step.balanceEvents_block early replayed)
+  · exact gloasBlockReplay_proposer_credits apart (Nat.le_of_not_lt early)
+      (Step.balanceEvents_block_gloas (Nat.le_of_not_lt early) replayed)
+
 /-- Each positive non-deposit key credit in the replay is the proposer's or a sync credit.
 
 That sync credit is for a key seated after the block.
@@ -1789,7 +1952,7 @@ A sync credit to the proposer may fall in the first case, with no seat shown.
 
 Before Electra a block deposit credits its key at once, so deposit events are left out.
 
-The block is replayed from Altair and before Gloas, at a state reached from genesis.
+The block is replayed from Altair, at a state reached from genesis.
 
 The mixes must span more than the seed lookahead plus two epochs. -/
 theorem block_gross_keys {g : ForkedBeaconState preset}
@@ -1798,7 +1961,7 @@ theorem block_gross_keys {g : ForkedBeaconState preset}
     {f : Fork} {s t : BeaconState preset f} {engine : ExecutionEngine preset f}
     {signed : SignedBeaconBlock preset f} {due : upgradeDue config ⟨f, s⟩ = false}
     {ok : applySignedBlock config checks engine s signed true = .ok t}
-    (shared : Run config checks g ⟨f, s⟩) (altair : .altair ≤ f) (early : f < .glamsterdam)
+    (shared : Run config checks g ⟨f, s⟩) (altair : .altair ≤ f)
     {events : List (BalanceEvent preset)}
     (replayed : (Step.block engine signed due ok).balanceEvents = .ok events) :
     ∃ K : Finset ℕ, K.card ≤ 1 ∧ (∀ k ∈ K, ∃ p, getBeaconProposerIndex s = .ok p ∧ p.toNat = k) ∧
@@ -1806,8 +1969,8 @@ theorem block_gross_keys {g : ForkedBeaconState preset}
       i ∈ K ∨ (e.source = .sync ∧ ∃ altair : .altair ≤ f, ∃ w, t.validators.data[i]? = some w ∧
         w.pubkey ∈ (t.currentSyncCommittee altair).value.pubkeys.toList) := by
   obtain ⟨c, rest, altair, aggregate, credit, debit, split, read, synced, passes, header⟩ :=
-    blockReplay_proposer_credits apart altair early (Step.balanceEvents_block early replayed)
-  have bounded := step_events_bounded shared genesis (Step.block engine signed due ok) early
+    blockStep_proposer_credits apart altair replayed
+  have bounded := step_events_bounded shared genesis (Step.block engine signed due ok)
     replayed
   obtain ⟨run, rfl⟩ := applySignedBlock_steps ok
   have matchedT : BalancesMatch run.result :=
@@ -1825,7 +1988,7 @@ theorem block_gross_keys {g : ForkedBeaconState preset}
     by_cases credited : e.source = .rewards ∨ e.source = .slashings
     · have := only credited i fun same => other same.symm
       omega
-    · have each := block_event_credit shared genesis early i replayed bounded e member
+    · have each := block_event_credit shared genesis i replayed bounded e member
       have noRewards : ¬ (e.source = .rewards ∨ e.source = .consolidations) := by
         rintro (h | h)
         · exact credited (.inl h)
@@ -1844,14 +2007,14 @@ theorem block_gross_keys {g : ForkedBeaconState preset}
 
 It goes to the input proposer or a key seated after the block.
 
-The block is from Altair and before Gloas, at a state reached from genesis. -/
+The block is from Altair, at a state reached from genesis. -/
 theorem block_step_gross_keys {g : ForkedBeaconState preset}
     (genesis : Genesis config checks g)
     (apart : preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
     {f : Fork} {s t : BeaconState preset f} {engine : ExecutionEngine preset f}
     {signed : SignedBeaconBlock preset f} {due : upgradeDue config ⟨f, s⟩ = false}
     {ok : applySignedBlock config checks engine s signed true = .ok t}
-    (shared : Run config checks g ⟨f, s⟩) (altair : .altair ≤ f) (early : f < .glamsterdam) :
+    (shared : Run config checks g ⟨f, s⟩) (altair : .altair ≤ f) :
     ∃ K : Finset ℕ, K.card ≤ 1 ∧ (∀ k ∈ K, ∃ p, getBeaconProposerIndex s = .ok p ∧ p.toNat = k) ∧
       ∀ i, 0 < Internal.stepCredit
         (fun s => decide (s = .rewards ∨ s = .slashings ∨ s = .sync)) (fun _ => false) i
@@ -1864,7 +2027,7 @@ theorem block_step_gross_keys {g : ForkedBeaconState preset}
       Except.toOption] at pos⟩
   | ok events =>
     obtain ⟨K, card, proposers, keys⟩ := Internal.block_gross_keys genesis apart shared altair
-      early replayed
+      replayed
     refine ⟨K, card, proposers, fun i pos => ?_⟩
     simp only [Internal.stepCredit, replayed, Except.toOption, Option.getD_some] at pos
     by_contra none
@@ -2435,7 +2598,7 @@ theorem credited_piece {g : ForkedBeaconState preset}
       split at rest
       · simp only [bind_ok_iff, pure, Except.pure, Except.ok.injEq] at rest
         obtain ⟨added, addedOk, rfl⟩ := rest
-        have zero := (Internal.slot_syncDebit_zero ok early addedOk i).1
+        have zero := (Internal.slot_syncDebit_zero ok addedOk i).1
         simp only [List.map_append, List.sum_append, zero, Nat.add_zero] at pos
         obtain ⟨w, found, mem⟩ := hS prior priorOk i pos
         exact carry i w found mem
@@ -2447,7 +2610,7 @@ theorem credited_piece {g : ForkedBeaconState preset}
       have altair' : .altair ≤ f := Nat.le_trans altair (fork_le_of_chainSteps pre.chainSteps)
       obtain ⟨K, cardK, hKp, hK⟩ := Internal.block_step_gross_keys (engine := engine) (signed :=
         signed)
-        (due := due) (ok := ok) genesis apart (shared.append pre) altair' uEarly
+        (due := due) (ok := ok) genesis apart (shared.append pre) altair'
       refine ⟨B ∪ K, D ∪ Ds, ?_, cardUnion, fun i pos => ?_, depMem, ?_, fun i hi => ?_⟩
       · exact (Finset.card_union_le _ _).trans (Nat.add_le_add cardB cardK)
       · rw [Internal.grossScan_snoc] at pos
@@ -2472,8 +2635,7 @@ theorem credited_piece {g : ForkedBeaconState preset}
             exact carry i w found mem
           · have here : 0 < (added.map (Internal.syncDebit i)).sum := by omega
             obtain ⟨c, rest', aggregate, credit, debit, rfl, silent, -, synced⟩ :=
-              Internal.blockReplay_sync_split (show f < .glamsterdam from uEarly) altair'
-                (Step.balanceEvents_block uEarly addedOk)
+              Internal.blockStep_sync_split altair' addedOk
             simp only [List.map_append, List.sum_append, silent, Internal.syncDebit, ↓reduceIte,
               List.map_cons, List.map_nil, List.sum_cons, List.sum_nil, Nat.zero_add,
               Nat.add_zero] at here
@@ -2756,7 +2918,7 @@ theorem credited_pieces_seated {g : ForkedBeaconState preset}
           split at rest
           · simp only [bind_ok_iff, pure, Except.pure, Except.ok.injEq] at rest
             obtain ⟨added, addedOk, rfl⟩ := rest
-            have zero := (Internal.slot_syncDebit_zero ok vEarly addedOk i).1
+            have zero := (Internal.slot_syncDebit_zero ok addedOk i).1
             simp only [List.map_append, List.sum_append, zero, Nat.add_zero] at first
             exact hD₁ prior priorOk i first
           · simp only [pure, Except.pure, Except.ok.injEq] at rest
@@ -3153,7 +3315,7 @@ private theorem banded_keys_le (h : Setting config checks g split fin pulled anc
         refine cardD'.trans ?_
         rw [Nat.mul_comm]
         exact Nat.mul_le_mul_right _ (Nat.le_succ _)
-      · rw [Internal.topUpScan_of_electra tail electra h.early] at pos
+      · rw [Internal.topUpScan_of_electra tail electra] at pos
         omega
     · -- Before Electra no epoch pass applies a deposit, and a block applies `MAX_DEPOSITS`.
       have before : fork < .pectra := Nat.lt_of_not_le electra

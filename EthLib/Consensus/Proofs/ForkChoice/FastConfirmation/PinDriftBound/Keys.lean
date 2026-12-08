@@ -790,7 +790,9 @@ private theorem replayRewards_absent {f : Fork} {pass : BeaconState preset f}
 open DirectSafety.Apriori.Internal in
 /-- One key's rewards credit in a step is at most a rate for each epoch that the step ends. -/
 theorem epochRewards_le {m n : ForkedBeaconState preset}
-    (step : Step config checks m n) (altair : .altair ≤ m.fork) (early : n.fork < .glamsterdam)
+    (step : Step config checks m n) (altair : .altair ≤ m.fork)
+    -- Each position of the registry at the start fits a 64-bit index.
+    (indexable : m.state.RegistryIndexable)
     -- A key past the registry of a state with matched balances gets no reward.
     (v : ℕ) (known : v < m.state.validators.data.size ∨ BalancesMatch m.state) (E P : ℕ)
     -- The key's stake at the start is at most `E`.
@@ -812,8 +814,6 @@ theorem epochRewards_le {m n : ForkedBeaconState preset}
   cases step with
   | block engine signed due ok => simp [PinDrift.Internal.epochRewards]
   | slot ok =>
-    have mEarly : m.fork < .glamsterdam :=
-      Nat.lt_of_le_of_lt (Step.slot ok).chainStep.fork_le early
     simp only [PinDrift.Internal.epochRewards]
     cases hev : (Step.slot (config := config) (checks := checks) ok).balanceEvents with
     | error err => simp [Except.toOption]
@@ -823,14 +823,15 @@ theorem epochRewards_le {m n : ForkedBeaconState preset}
         (PinDrift.Internal.keyCredit v) events]
       change (events.map (DirectSafety.Apriori.Internal.rewardCredit v)).sum ≤ _
       obtain ⟨advanced, cached, crossings, -, upgrades, cachedOk, crossingOk, kind⟩ :=
-        Step.balanceEvents_slot ok early hev
+        Step.balanceEvents_slot_any_fork ok hev
       have crossed := upgradeBalanceReplay_crossing crossingOk
       have crossingsQuiet : (crossings.map (rewardCredit v)).sum = 0 :=
         List.sum_eq_zero fun x member => by
           obtain ⟨e, mem, rfl⟩ := List.mem_map.mp member
           simp [rewardCredit, crossed e mem]
       rcases kind with ⟨-, eventsEq⟩ |
-        ⟨middle, updated, recorded, recordOk, -, -, -, eventsEq, next, nextEq, advSlot, last, -⟩
+        ⟨middle, -, updated, recorded, recordOk, -, -, -, -, -, -, -, eventsEq, next, nextEq,
+          advSlot, last, -⟩
       · subst eventsEq
         rw [crossingsQuiet]
         exact Nat.zero_le _
@@ -870,8 +871,10 @@ theorem epochRewards_le {m n : ForkedBeaconState preset}
           rw [passBalances, validatorsEq]
           exact matched) (by rw [validatorsEq]; omega)]
         exact Nat.zero_le _
-      have indexable : pass.RegistryIndexable :=
-        BeaconState.RegistryWithinLimit.indexable (pass.validators.bound mEarly)
+      have passIndexable : pass.RegistryIndexable := by
+        show pass.validators.data.size ≤ 2 ^ 64
+        rw [validatorsEq]
+        exact indexable
       have insidePass : v < pass.validators.data.size := by
         rw [validatorsEq]
         exact inside
@@ -903,7 +906,7 @@ theorem epochRewards_le {m n : ForkedBeaconState preset}
           Finset.sum_congr rfl fun i _ => balanceAtEq i.toNat
         rw [sums]
         exact rate total perIncrement (totalEq.symm.trans totalOk) perOk
-      have bound := replayRewards_credit_le altair indexable rewardedOk P v insidePass ratePass
+      have bound := replayRewards_credit_le altair passIndexable rewardedOk P v insidePass ratePass
       have flagSum : (PARTICIPATION_FLAG_WEIGHTS.map (·.toNat)).sum = 54 := rfl
       have wd : WEIGHT_DENOMINATOR.toNat = 64 := by decide
       rw [flagSum, wd]
@@ -1190,7 +1193,10 @@ theorem Run.effective_floor_pair {x y : ForkedBeaconState preset}
             (fun p member => capC p (List.mem_append_left _ member))
           rw [Nat.min_comm] at c1
           have envelope : effectiveAt middle i ≤ E := c1.trans closed
-          have rewards := PinDrift.Internal.epochRewards_le step altair early i (Or.inl room) E P
+          have rewards := PinDrift.Internal.epochRewards_le step altair
+            (BeaconState.RegistryWithinLimit.indexable
+              (middle.state.validators.bound (Nat.lt_of_le_of_lt step.chainStep.fork_le early)))
+            i (Or.inl room) E P
             (.inr envelope)
             (rate step (.last pre step))
           have stepBound := PinDrift.Internal.step_balance_le step i
@@ -1710,6 +1716,111 @@ theorem blockReplay_noConsolidations {f : Fork}
         exact fun eq => by cases eq)
     engine s block ok
 
+/-- From Gloas, a block replay records no deposit event and no consolidation event.
+
+The payload of the parent records excess events, and the block's operations record other sources.
+-/
+private theorem gloasBlockReplay_sources {f : Fork} (gloas : .glamsterdam ≤ f)
+    (engine : ExecutionEngine preset f) (s : BeaconState preset f)
+    (block : BeaconBlock preset f) {post : BalanceReplay preset f}
+    (ok : gloasBlockBalanceReplay (config := config) (checks := checks)
+      gloas engine s block = .ok post) :
+    ∀ e ∈ post.2, e.source ≠ .deposits ∧ e.source ≠ .consolidations := by
+  have carry {pre post : BalanceReplay preset f}
+      {action : BeaconState preset f → Except TransitionError (BeaconState preset f)}
+      (initial : ∀ e ∈ pre.2, e.source ≠ .deposits ∧ e.source ≠ .consolidations)
+      (ok : carryBalance action pre = .ok post) :
+      ∀ e ∈ post.2, e.source ≠ .deposits ∧ e.source ≠ .consolidations := by
+    rw [(PinDrift.Internal.carryBalance_cases ok).2]
+    exact initial
+  have record {pre post : BalanceReplay preset f} {source : BalanceSource}
+      {limits : BeaconState preset f → Except TransitionError (Nat × Nat)}
+      {action : BeaconState preset f → Except TransitionError (BeaconState preset f)}
+      (notDeposit : source ≠ .deposits) (notConsolidation : source ≠ .consolidations)
+      (initial : ∀ e ∈ pre.2, e.source ≠ .deposits ∧ e.source ≠ .consolidations)
+      (ok : recordBalance source limits action pre = .ok post) :
+      ∀ e ∈ post.2, e.source ≠ .deposits ∧ e.source ≠ .consolidations := by
+    obtain ⟨credit, debit, -, -, events⟩ := recordBalance_single ok
+    rw [events]
+    intro e member
+    rcases List.mem_append.mp member with old | new
+    · exact initial e old
+    · rw [List.mem_singleton.mp new]
+      exact ⟨notDeposit, notConsolidation⟩
+  unfold gloasBlockBalanceReplay at ok
+  obtain ⟨paid, paidOk, rest⟩ := bind_ok_iff.mp ok
+  -- The payload of the parent records only excess events.
+  have paidQuiet : ∀ e ∈ paid.2, e.source ≠ .deposits ∧ e.source ≠ .consolidations :=
+    fun e member => by
+      rcases parentBalanceReplay_sources paidOk e member with old | excess
+      · cases old
+      · rw [excess]
+        exact ⟨by decide, by decide⟩
+  obtain ⟨headed, headedOk, rest⟩ := bind_ok_iff.mp rest
+  have headedQuiet := carry paidQuiet headedOk
+  obtain ⟨withdrawn, withdrawnOk, rest⟩ := bind_ok_iff.mp rest
+  have withdrawnQuiet := record (by decide) (by decide) headedQuiet withdrawnOk
+  obtain ⟨revealed, revealedOk, rest⟩ := bind_ok_iff.mp rest
+  have revealedQuiet := carry withdrawnQuiet revealedOk
+  obtain ⟨voted, votedOk, rest⟩ := bind_ok_iff.mp rest
+  -- The vote on the deposit contract, before Heze, records nothing.
+  have votedQuiet : ∀ e ∈ voted.2, e.source ≠ .deposits ∧ e.source ≠ .consolidations := by
+    split at votedOk
+    · exact carry revealedQuiet votedOk
+    · cases votedOk
+      exact revealedQuiet
+  obtain ⟨proposerSlashed, proposerSlashedOk, rest⟩ := bind_ok_iff.mp rest
+  have proposerSlashedQuiet := foldlM_ok_invariant
+    (fun p => ∀ e ∈ p.2, e.source ≠ .deposits ∧ e.source ≠ .consolidations)
+    (fun _ _ _ h ok => record (by decide) (by decide) h ok) votedQuiet proposerSlashedOk
+  obtain ⟨attesterSlashed, attesterSlashedOk, rest⟩ := bind_ok_iff.mp rest
+  have attesterSlashedQuiet := foldlM_ok_invariant
+    (fun p => ∀ e ∈ p.2, e.source ≠ .deposits ∧ e.source ≠ .consolidations)
+    (fun _ _ _ h ok => record (by decide) (by decide) h ok) proposerSlashedQuiet attesterSlashedOk
+  obtain ⟨attested, attestedOk, rest⟩ := bind_ok_iff.mp rest
+  have attestedQuiet := foldlM_ok_invariant
+    (fun p => ∀ e ∈ p.2, e.source ≠ .deposits ∧ e.source ≠ .consolidations)
+    (fun _ _ _ h ok => record (by decide) (by decide) h ok) attesterSlashedQuiet attestedOk
+  obtain ⟨exited, exitedOk, rest⟩ := bind_ok_iff.mp rest
+  have exitedQuiet := carry attestedQuiet exitedOk
+  obtain ⟨changed, changedOk, rest⟩ := bind_ok_iff.mp rest
+  have changedQuiet := carry exitedQuiet changedOk
+  obtain ⟨present, presentOk, rest⟩ := bind_ok_iff.mp rest
+  have presentQuiet := carry changedQuiet presentOk
+  exact record (by decide) (by decide) presentQuiet rest
+
+/-- From Electra, the deposit events of a block step raise no balance, past Gloas too.
+
+From Gloas a block step records no deposit event. -/
+theorem blockStep_unconditional {f : Fork} {s t : BeaconState preset f}
+    {engine : ExecutionEngine preset f} {signed : SignedBeaconBlock preset f}
+    {due : upgradeDue config ⟨f, s⟩ = false}
+    {ok : applySignedBlock config checks engine s signed true = .ok t} (electra : .pectra ≤ f)
+    {events : List (BalanceEvent preset)}
+    (replayed : (Step.block engine signed due ok).balanceEvents = .ok events) :
+    ∀ e ∈ events, e.source = .deposits → PinDrift.Internal.Unconditional e := by
+  by_cases early : f < .glamsterdam
+  · exact blockReplay_unconditional electra early engine s signed.message
+      (Step.balanceEvents_block early replayed)
+  · exact fun e member deposit => absurd deposit (gloasBlockReplay_sources
+      (Nat.le_of_not_lt early) engine s signed.message
+      (Step.balanceEvents_block_gloas (Nat.le_of_not_lt early) replayed) e member).1
+
+/-- No block step records a consolidation event, at every fork. -/
+theorem blockStep_noConsolidations {f : Fork} {s t : BeaconState preset f}
+    {engine : ExecutionEngine preset f} {signed : SignedBeaconBlock preset f}
+    {due : upgradeDue config ⟨f, s⟩ = false}
+    {ok : applySignedBlock config checks engine s signed true = .ok t}
+    {events : List (BalanceEvent preset)}
+    (replayed : (Step.block engine signed due ok).balanceEvents = .ok events) :
+    ∀ e ∈ events, e.source ≠ .consolidations := by
+  by_cases early : f < .glamsterdam
+  · exact blockReplay_noConsolidations early engine s signed.message
+      (Step.balanceEvents_block early replayed)
+  · exact fun e member => (gloasBlockReplay_sources (Nat.le_of_not_lt early) engine s
+      signed.message (Step.balanceEvents_block_gloas (Nat.le_of_not_lt early) replayed) e
+      member).2
+
 /-- The deposit events of an epoch replay leave the balance of an exiting key alone.
 
 The pending deposits of an epoch are the only deposit events of the replay. -/
@@ -1760,14 +1871,13 @@ private theorem epochReplay_quiet {f : Fork} {s : BeaconState preset f}
 /-- The deposit events of a slot step leave the balance of an exiting key alone. -/
 private theorem slot_quiet {x y : ForkedBeaconState preset}
     (ok : advanceSlotAcross config checks x = .ok y)
-    (early : y.fork < .glamsterdam)
     {events : List (BalanceEvent preset)} (replayed : (Step.slot ok).balanceEvents = .ok events) :
     Quiet events := by
   obtain ⟨advanced, cached, crossings, -, -, -, crossingOk, split⟩ :=
-    Step.balanceEvents_slot ok early replayed
+    Step.balanceEvents_slot_any_fork ok replayed
   have crossed : Quiet crossings := fun e member sourceEq => by
     cases (upgradeBalanceReplay_crossing crossingOk e member).symm.trans sourceEq
-  rcases split with ⟨-, rfl⟩ | ⟨middle, updated, recorded, recordOk, -, -, -, rfl, -⟩
+  rcases split with ⟨-, rfl⟩ | ⟨middle, -, updated, recorded, recordOk, -, -, -, -, -, -, -, rfl, -⟩
   · exact crossed
   · intro e member sourceEq
     rcases List.mem_append.mp member with old | new
@@ -1790,7 +1900,7 @@ A deposit event raises no balance, or it is in the events of a slot step of the 
 
 A consolidation event is in the events of a slot step of the run, since no block records one. -/
 theorem run_located {x y : ForkedBeaconState preset} (tail : Run config checks x y)
-    (electra : .pectra ≤ x.fork) (early : y.fork < .glamsterdam) (high : ℕ)
+    (electra : .pectra ≤ x.fork) (high : ℕ)
     {events : List (BalanceEvent preset)} (replayed : tail.balanceEvents high = .ok events) :
     (∀ e ∈ events, e.source = .deposits → PinDrift.Internal.Located tail e) ∧
       (∀ e ∈ events, e.source = .consolidations →
@@ -1804,7 +1914,7 @@ theorem run_located {x y : ForkedBeaconState preset} (tail : Run config checks x
   | @snoc middle last pre step ih =>
     simp only [Run.balanceEvents, bind_ok_iff] at replayed
     obtain ⟨prior, priorOk, rest⟩ := replayed
-    obtain ⟨priorLocated, priorSlot⟩ := ih (Nat.lt_of_le_of_lt step.chainStep.fork_le early) priorOk
+    obtain ⟨priorLocated, priorSlot⟩ := ih priorOk
     have lift : ∀ e, PinDrift.Internal.Located pre e → PinDrift.Internal.Located (pre.snoc step) e
       := by
       rintro e (unconditional | ⟨u, w, ok, es, contains, replayedEs, member, keeps⟩)
@@ -1830,18 +1940,15 @@ theorem run_located {x y : ForkedBeaconState preset} (tail : Run config checks x
         · exact lift e (priorLocated e old sourceEq)
         · cases step with
           | block engine signed due ok =>
-            exact .inl (PinDrift.Internal.blockReplay_unconditional inFork early engine _ _
-              (Step.balanceEvents_block early addedOk) e new sourceEq)
+            exact .inl (PinDrift.Internal.blockStep_unconditional inFork addedOk e new sourceEq)
           | slot ok =>
             exact .inr ⟨_, _, ok, added, .last pre _, addedOk, new,
-              slot_quiet ok early addedOk e new sourceEq⟩
+              slot_quiet ok addedOk e new sourceEq⟩
       · rcases List.mem_append.mp member with old | new
         · exact liftSlot e (priorSlot e old sourceEq)
         · cases step with
           | block engine signed due ok =>
-            exact absurd sourceEq (PinDrift.Internal.blockReplay_noConsolidations early
-              engine _ _
-              (Step.balanceEvents_block early addedOk) e new)
+            exact absurd sourceEq (PinDrift.Internal.blockStep_noConsolidations addedOk e new)
           | slot ok => exact ⟨_, _, ok, added, .last pre _, addedOk, new⟩
     · simp only [selected, ↓reduceIte, pure, Except.pure, Except.ok.injEq] at rest
       subst rest
@@ -2500,9 +2607,7 @@ private theorem run_credits_targets {g x y : ForkedBeaconState preset}
         refine ⟨0, block_step inFork (by omega) ok started shape, fun {added} addedOk T => ?_⟩
         have none : (added.filter (·.source = .consolidations)) = [] :=
           List.filter_eq_nil_iff.mpr fun e member => by
-            simpa using PinDrift.Internal.blockReplay_noConsolidations early
-              engine _ _
-              (Step.balanceEvents_block early addedOk) e member
+            simpa using PinDrift.Internal.blockStep_noConsolidations addedOk e member
         simp [none]
       | slot ok =>
         obtain ⟨r, shapeLast, credits⟩ := slot_step_targets shared pre genesis caps delay electra
@@ -2550,7 +2655,7 @@ private theorem capBound_sum (x : ForkedBeaconState preset) (high : ℕ)
 
 A block deposit needs none: from Electra it raises no balance. -/
 theorem Run.exiting_deposit_credit_zero_of_exited {x y : ForkedBeaconState preset}
-    (tail : Run config checks x y) (electra : .pectra ≤ x.fork) (early : y.fork < .glamsterdam)
+    (tail : Run config checks x y) (electra : .pectra ≤ x.fork)
     (high : ℕ) {events : List (BalanceEvent preset)}
     (replayed : tail.balanceEvents high = .ok events) (i : ℕ)
     (exitedAt : ∀ {u w : ForkedBeaconState preset} (ok : advanceSlotAcross config checks u = .ok w),
@@ -2560,7 +2665,7 @@ theorem Run.exiting_deposit_credit_zero_of_exited {x y : ForkedBeaconState prese
           e.before.state.validators.data[i]? = some v ∧ v.exitEpoch.toNat < 2 ^ 64 - 1 ∧
           (getCurrentEpoch e.before.state).toNat < v.withdrawableEpoch.toNat) :
     ((events.filter (·.source = .deposits)).map (PinDrift.Internal.keyCredit i)).sum = 0 := by
-  have located := (PinDrift.Internal.run_located tail electra early high replayed).1
+  have located := (PinDrift.Internal.run_located tail electra high replayed).1
   apply List.sum_eq_zero
   intro n member
   obtain ⟨e, filtered, rfl⟩ := List.mem_map.mp member
@@ -2579,7 +2684,7 @@ theorem Run.exiting_deposit_credit_zero_of_exited {x y : ForkedBeaconState prese
 
 The key's withdrawable epoch is at least the run's end epoch. -/
 private theorem Run.exiting_deposit_credit_zero_of_kept {x y : ForkedBeaconState preset}
-    (tail : Run config checks x y) (electra : .pectra ≤ x.fork) (early : y.fork < .glamsterdam)
+    (tail : Run config checks x y) (electra : .pectra ≤ x.fork)
     (high : ℕ) {events : List (BalanceEvent preset)}
     (replayed : tail.balanceEvents high = .ok events)
     -- This is the withdrawable-kept fact at the state before each deposit event of a slot step.
@@ -2603,7 +2708,7 @@ private theorem Run.exiting_deposit_credit_zero_of_kept {x y : ForkedBeaconState
     -- The key's withdrawable epoch is at least the run's end epoch.
     (held : (getCurrentEpoch y.state).toNat ≤ v.withdrawableEpoch.toNat) :
     ((events.filter (·.source = .deposits)).map (PinDrift.Internal.keyCredit i)).sum = 0 :=
-  PinDrift.Internal.Run.exiting_deposit_credit_zero_of_exited tail electra early high replayed i
+  PinDrift.Internal.Run.exiting_deposit_credit_zero_of_exited tail electra high replayed i
     (by
       intro u w ok contains es replayedEs e inStep sourceEq
       obtain ⟨life, withdrawal, epoch⟩ := kept ok contains replayedEs e inStep sourceEq
@@ -2635,7 +2740,7 @@ theorem Run.exiting_deposit_credit_zero {x y : ForkedBeaconState preset}
     (exited : v.exitEpoch.toNat < 2 ^ 64 - 1)
     (held : (getCurrentEpoch y.state).toNat ≤ v.withdrawableEpoch.toNat) :
     ((events.filter (·.source = .deposits)).map (PinDrift.Internal.keyCredit i)).sum = 0 :=
-  Run.exiting_deposit_credit_zero_of_kept tail electra early high replayed
+  Run.exiting_deposit_credit_zero_of_kept tail electra high replayed
     (fun {_ w} ok contained {_} replayedEs e member source => by
       -- The contained slot ends no later in the fork order than the run.
       obtain ⟨-, post, -⟩ := Run.contains_split tail (Step.slot ok) contained
@@ -2659,7 +2764,7 @@ private theorem Step.charge_deposit_credit_zero {a b : ForkedBeaconState preset}
     (held : (getCurrentEpoch b.state).toNat ≤ w.withdrawableEpoch.toNat) :
     ((events.filter (·.source = .deposits)).map (PinDrift.Internal.keyCredit i)).sum = 0 := by
   refine PinDrift.Internal.Run.exiting_deposit_credit_zero_of_exited (Run.nil.snoc step)
-    electra early (getCurrentEpoch b.state).toNat
+    electra (getCurrentEpoch b.state).toNat
     (DirectSafety.Apriori.Internal.single_balanceEvents step replayed) i ?_
   intro u w' ok contains es replayedEs e member source
   cases contains with
