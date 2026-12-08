@@ -13,7 +13,7 @@ From PQ a block may carry votes of the previous epoch, from the previous justifi
 
 The votes of an honest run then keep fresh sources, in the order of their target epochs.
 
-Each validator casts at most one vote for each target epoch.
+Each validator has at most one vote data for each target epoch among the votes of the run.
 
 That needs a run in one fork, and a selector that skips the first two epochs.
 -/
@@ -381,7 +381,9 @@ private theorem advanceSlot_justified_frame {fork : Fork} {state after : BeaconS
 
 /-- One step of a chain acts on the justified checkpoints as one slot does.
 
-It also does not lower the slot, and each root below the first slot reads the same before it. -/
+It does not lower the slot.
+
+A root that the last state reads below the first slot, the first state reads too. -/
 private theorem ChainStep.boundaryFrame {a b : ForkedBeaconState preset}
     (step : ChainStep config checks a b) :
     (getCurrentEpoch b.state = getCurrentEpoch a.state →
@@ -499,11 +501,13 @@ theorem runKept_of_chainSteps {fork : Fork} {a b : BeaconState preset fork}
     · exact runKept_advanceSlot advanced
     · exact runKept_processBlock processed
 
-/-- Steps of a chain into the next epoch, inside one fork, keep the committees of the epoch left.
+/-- Steps of a chain into the next epoch, inside one fork, carry the room and the committee sizes.
 
-The room in 64 bits and the committee sizes of the current epoch at the first state carry over.
+The ring of RANDAO mixes spans more than the seed lookahead plus two epochs.
 
-They hold at the last state for its previous epoch. -/
+The previous epoch of the last state is the current epoch of the first state.
+
+There the room in 64 bits and the committee sizes of that epoch hold as at the first state. -/
 theorem previousCommittees_of_chainSteps
     (apart : preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
     {fork : Fork} {u w : BeaconState preset fork}
@@ -641,8 +645,7 @@ The selector takes slots only of epochs past the first two.
 
 Before each step, the active validators times the committees fit in 64 bits.
 
-That holds for the current epoch, and for the previous one when the selector takes a slot of it.
--/
+That holds for the current epoch, and for the previous one when the selector takes a slot of it. -/
 theorem Run.HonestRecent.vote_eq {x y : ForkedBeaconState preset}
     {honest : Finset ValidatorIndex} {payloadVote : Slot → UInt64} {late : Slot → Prop}
     {key : ValidatorIndex → Signatures.SecretKey} {vrfSeed : ValidatorIndex → Bytes32}
