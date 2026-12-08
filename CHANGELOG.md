@@ -2097,7 +2097,7 @@ Not yet released.
 - `PinDrift.le_pinReserve` is public: under a `PinDrift.Setting`, it bounds the drift of the quorum from the call's pulled-up state to a counting state.
   It takes the setting and the two total active balances.
 
-- `PinGuarded` is public: the a priori guard at a call's finalized state, for the head that each honest store selects, within the withdrawal delay from that state.
+- `PinGuarded` is public: the pin's guard `pinGuardAt` at a call's finalized state, for the head that each honest store selects, within the withdrawal delay from that state.
 
 - `justifiedPinned_of_setting` is public: the voters of a call pin the justified checkpoints of the call's epoch.
   It assumes no bound on finality lag: past the withdrawal delay the reserve already covers three times the voters' stake.
@@ -2718,10 +2718,13 @@ Not yet released.
   No statement or definition changes.
   Migration: import the new module, and open `Cryptography.Xmss` or `Cryptography.Vrf`, or qualify the names.
 
+- In Lean, the voters of a call pin the justified checkpoints of its epoch from Altair, not only from Electra, which completes the pin drift's step from Electra to Altair (part of [#2056](https://github.com/ethereum/EthLib/issues/2056)).
+  `PinGuarded` (`Consensus/Proofs/ForkChoice/FastConfirmation/PinJustified.lean`) now asks the pin's guard `pinGuardAt`: the a priori guard, and before Electra twice the ceiling and previous-only stake at most three times the floor; from Electra the two guards agree (`pinGuardAt_of_electra`).
+  `justifiedPinned_of_setting`, its mainnet and minimal instances and `Execution.justified_eq_currentTarget_of_noConflictingCheckpoint_of_setting` take `.altair ≤ fork` in place of `.pectra ≤ fork`.
+  The `pinned` and `pinOrGuard` premises of `Execution.callInvariant_of_run` and the other endpoints of `FastConfirmation/ConfirmedCallStep.lean`, and of `Consensus/Proofs/ForkChoice/FastConfirmationSafety.lean`, now split at Altair instead of Electra: from Altair to before Gloas the pin may follow from the guard.
+
 - In Lean, the fast confirmation rule's pin drift bound `PinDrift.le_pinReserve` (`Consensus/Proofs/ForkChoice/FastConfirmation/PinDriftBound.lean`) holds at every fork of its setting, from Altair and before Gloas, and drops `.pectra ≤ fork` (part of [#2056](https://github.com/ethereum/EthLib/issues/2056)).
   Before Electra the credits of a key of R's registry before its slashing read its cut block deposits, so `PinDrift.Internal.registry_frozen` (`PinDriftBound/ActiveRise.lean`) and `registry_bounds` (`PinDriftBound/PreviousEpochRise.lean`) drop `.pectra ≤ fork` too.
-  `justifiedPinned_of_setting` still takes Electra.
-
 - In Lean, the fast confirmation rule's pin drift bounds the credits of its classes by the credit budget at every fork of its setting, no longer only from Electra (part of [#2056](https://github.com/ethereum/EthLib/issues/2056)).
   Before Electra a block deposit has no upper bound, so the shares of the keys that C slashes read `PinDrift.Internal.depPreAt` (new, `Consensus/Proofs/ForkChoice/FastConfirmation/PinDriftBound/Setting.lean`) in place of `depPre`: the deposits before the slashing from Electra, the cut block deposits `topUpC` before.
   `whistleSlackBase`, `created_credC_le`, `budget_whistle_of`, `slack_le`, `whist_count` and `flow_whist_of` (`PinDriftBound/Whistleblower.lean`) read it; `budget_whistle_of` drops its separate share of the created slashed keys' `topUpC`.
