@@ -975,30 +975,9 @@ theorem messageInstruction_agrees {account : Address → Prop}
       -- A success needs the reads of the frame it gives in the sets.
       ∀ r1, run e1 = .ok r1 → ReadsIn account slot r1.state →
         ∃ r2, run e2 = .ok r2 ∧ StepAgrees account slot code r1 r2 := by
-  unfold messageInstruction at hrun
-  cases hc : callInstruction (Meter := Meter) fork op with
-  | some call =>
-    simp only [hc, HOrElse.hOrElse, OrElse.orElse, Option.orElse, Option.some.injEq] at hrun
-    subst hrun
-    cases op <;> simp only [callInstruction, callInstructionFor,
-      Option.some.injEq, reduceCtorEq] at hc
-    all_goals first
-      | (subst hc; exact callStep_sim hrel hcodes hcurrent _)
-      | (split at hc
-         · simp only [Option.some.injEq] at hc
-           subst hc
-           exact callStep_sim hrel hcodes hcurrent _
-         · cases hc)
-  | none =>
-    simp only [hc, HOrElse.hOrElse, OrElse.orElse, Option.orElse] at hrun
-    cases op <;> simp only [createInstruction, Option.some.injEq, reduceCtorEq] at hrun
-    all_goals first
-      | (subst hrun; exact createStep_sim hrel hcurrent _)
-      | (split at hrun
-         · simp only [Option.some.injEq] at hrun
-           subst hrun
-           exact createStep_sim hrel hcurrent _
-         · cases hrun)
+  rcases messageInstruction_eq_some hrun with ⟨_, rfl⟩ | ⟨_, rfl⟩
+  · exact callStep_sim hrel hcodes hcurrent _
+  · exact createStep_sim hrel hcurrent _
 
 /-- Each step gives agreeing results when it starts from agreeing frames.
 

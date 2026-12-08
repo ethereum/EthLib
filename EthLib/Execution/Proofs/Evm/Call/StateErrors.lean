@@ -461,21 +461,9 @@ private theorem cls_messageInstruction [LawfulGasMeter Meter] {op : Op}
     {run : Evm fork Meter → Except EvmError (StepResult fork Meter)}
     (hrun : messageInstruction fork op = some run) (evm : Evm fork Meter) :
     Cls t o v (run evm) := by
-  unfold Evm.messageInstruction at hrun
-  rcases orElse_eq_some hrun with hc | hc
-  · cases op <;> simp only [callInstruction, callInstructionFor,
-    Option.some.injEq, reduceCtorEq] at hc
-    all_goals (try split at hc) <;> (try simp only [Option.some.injEq, reduceCtorEq] at hc) <;>
-      (try subst hc)
-    all_goals first
-      | cases hc
-      | exact cls_callStep evm
-  · cases op <;> simp only [createInstruction, Option.some.injEq, reduceCtorEq] at hc
-    all_goals (try split at hc) <;> (try simp only [Option.some.injEq, reduceCtorEq] at hc) <;>
-      (try subst hc)
-    all_goals first
-      | cases hc
-      | exact cls_createStep evm
+  rcases messageInstruction_eq_some hrun with ⟨_, rfl⟩ | ⟨_, rfl⟩
+  · exact cls_callStep evm
+  · exact cls_createStep evm
 
 /-! ## A step -/
 

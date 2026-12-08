@@ -421,21 +421,9 @@ private theorem noMiss_messageInstruction [LawfulGasMeter Meter] {op : Op}
     {run : Evm fork Meter → Except EvmError (StepResult fork Meter)}
     (hrun : messageInstruction fork op = some run) {evm : Evm fork Meter}
     (available : HasCodes evm.state) : NoMiss (run evm) := by
-  unfold Evm.messageInstruction at hrun
-  rcases orElse_eq_some hrun with hc | hc
-  · cases op <;> simp only [callInstruction, callInstructionFor,
-    Option.some.injEq, reduceCtorEq] at hc
-    all_goals (try split at hc) <;> (try simp only [Option.some.injEq, reduceCtorEq] at hc) <;>
-      (try subst hc)
-    all_goals first
-      | cases hc
-      | exact noMiss_callStep available
-  · cases op <;> simp only [createInstruction, Option.some.injEq, reduceCtorEq] at hc
-    all_goals (try split at hc) <;> (try simp only [Option.some.injEq, reduceCtorEq] at hc) <;>
-      (try subst hc)
-    all_goals first
-      | cases hc
-      | exact noMiss_createStep evm
+  rcases messageInstruction_eq_some hrun with ⟨_, rfl⟩ | ⟨_, rfl⟩
+  · exact noMiss_callStep available
+  · exact noMiss_createStep evm
 
 /-- A step from a frame whose state holds every code never aborts for a missing code. -/
 theorem step_ne_missingCode [LawfulGasMeter Meter] {evm : Evm fork Meter}

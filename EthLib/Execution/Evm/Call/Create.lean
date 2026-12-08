@@ -278,10 +278,37 @@ def createInstructionWithCharges (fork : Fork) : Op →
   | .create2 => if .constantinople ≤ fork then some (createStepWithCharges true) else none
   | _ => none
 
+/-- A choice among two instructions gives one of them. -/
+theorem orElse_eq_some {α : Type} {a b : Option α} {x : α}
+    (h : (a <|> b) = some x) : a = some x ∨ b = some x := by
+  cases a <;> simp_all [HOrElse.hOrElse, OrElse.orElse, Option.orElse]
+
 /-- The instruction of an opcode at fork `fork` that may send a message: a call or a creation. -/
 def messageInstruction (fork : Fork) (op : Op) :
     Option (Evm fork Meter → Except EvmError (StepResult fork Meter)) :=
   callInstruction fork op <|> createInstruction fork op
+
+/-- The instruction of an opcode that may send a message is the step of a call or of a creation. -/
+theorem messageInstruction_eq_some {op : Op}
+    {run : Evm fork Meter → Except EvmError (StepResult fork Meter)}
+    (hrun : messageInstruction fork op = some run) :
+    (∃ kind, run = callStep kind) ∨ ∃ create2, run = createStep create2 := by
+  rcases orElse_eq_some hrun with hc | hc
+  · left
+    cases op <;> simp only [callInstruction, callInstructionFor, Option.some.injEq,
+      reduceCtorEq] at hc
+    all_goals (try split at hc) <;> (try simp only [Option.some.injEq, reduceCtorEq] at hc)
+    all_goals first
+      | exact ⟨_, rfl⟩
+      | exact ⟨_, hc.symm⟩
+      | cases hc
+  · right
+    cases op <;> simp only [createInstruction, Option.some.injEq, reduceCtorEq] at hc
+    all_goals (try split at hc) <;> (try simp only [Option.some.injEq, reduceCtorEq] at hc)
+    all_goals first
+      | exact ⟨_, rfl⟩
+      | exact ⟨_, hc.symm⟩
+      | cases hc
 
 /-! ## Each creation lowers the measure of the frame
 
@@ -412,33 +439,13 @@ theorem createStep_decreases [LawfulGasMeter Meter] {create2 : Bool} {evm : Evm 
     all_goals decide
   omega
 
-/-- Each creation instruction lowers the measure of a running frame. -/
-theorem createInstruction_decreases [LawfulGasMeter Meter] {op : Op}
-    {run : Evm fork Meter → Except EvmError (StepResult fork Meter)} {evm : Evm fork Meter}
-    {result : StepResult fork Meter} (hrun : createInstruction fork op = some run)
-    (h : run evm = .ok result) (running : evm.running = true) : result.Decreases evm := by
-  cases op <;> simp only [createInstruction, Option.some.injEq, reduceCtorEq] at hrun
-  all_goals first
-    | (subst hrun; exact createStep_decreases running h)
-    | (split at hrun
-       · simp only [Option.some.injEq] at hrun
-         subst hrun
-         exact createStep_decreases running h
-       · cases hrun)
-
 /-- Each instruction that may send a message lowers the measure of a running frame. -/
 theorem messageInstruction_decreases [LawfulGasMeter Meter] {op : Op}
     {run : Evm fork Meter → Except EvmError (StepResult fork Meter)} {evm : Evm fork Meter}
     {result : StepResult fork Meter} (hrun : messageInstruction fork op = some run)
     (h : run evm = .ok result) (running : evm.running = true) : result.Decreases evm := by
-  unfold messageInstruction at hrun
-  cases hc : callInstruction (Meter := Meter) fork op with
-  | some call =>
-    simp only [hc, HOrElse.hOrElse, OrElse.orElse, Option.orElse, Option.some.injEq] at hrun
-    subst hrun
-    exact callInstruction_decreases hc h running
-  | none =>
-    simp only [hc, HOrElse.hOrElse, OrElse.orElse, Option.orElse] at hrun
-    exact createInstruction_decreases hrun h running
+  rcases messageInstruction_eq_some hrun with ⟨_, rfl⟩ | ⟨_, rfl⟩
+  · exact callStep_decreases running h
+  · exact createStep_decreases running h
 
 end EthLib.Execution.Evm

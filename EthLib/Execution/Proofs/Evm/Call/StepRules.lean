@@ -388,30 +388,9 @@ theorem messageInstruction (rules : FrameStepRules fork R)
     {run : Evm fork Meter → Except EvmError (StepResult fork Meter)} {evm : Evm fork Meter}
     {result : StepResult fork Meter} (hrun : messageInstruction fork op = some run)
     (h : run evm = .ok result) : result.Keeps R C evm := by
-  unfold Evm.messageInstruction at hrun
-  cases hc : callInstruction (Meter := Meter) fork op with
-  | some call =>
-    simp only [hc, HOrElse.hOrElse, OrElse.orElse, Option.orElse, Option.some.injEq] at hrun
-    subst hrun
-    cases op <;> simp only [callInstruction, callInstructionFor,
-      Option.some.injEq, reduceCtorEq] at hc
-    all_goals first
-      | (subst hc; exact rules.callStep inc h)
-      | (split at hc
-         · simp only [Option.some.injEq] at hc
-           subst hc
-           exact rules.callStep inc h
-         · cases hc)
-  | none =>
-    simp only [hc, HOrElse.hOrElse, OrElse.orElse, Option.orElse] at hrun
-    cases op <;> simp only [createInstruction, Option.some.injEq, reduceCtorEq] at hrun
-    all_goals first
-      | (subst hrun; exact rules.createStep inc h)
-      | (split at hrun
-         · simp only [Option.some.injEq] at hrun
-           subst hrun
-           exact rules.createStep inc h
-         · cases hrun)
+  rcases messageInstruction_eq_some hrun with ⟨_, rfl⟩ | ⟨_, rfl⟩
+  · exact rules.callStep inc h
+  · exact rules.createStep inc h
 
 /-- Every successful step of every frame runs SELFDESTRUCT or keeps the relation.
 
@@ -842,30 +821,9 @@ private theorem sends_messageInstruction {op : Op}
     {run : Evm fork Meter → Except EvmError (StepResult fork Meter)} {evm : Evm fork Meter}
     {result : StepResult fork Meter} (hrun : messageInstruction fork op = some run)
     (h : run evm = .ok result) : Sends evm result := by
-  unfold Evm.messageInstruction at hrun
-  cases hc : callInstruction (Meter := Meter) fork op with
-  | some call =>
-    simp only [hc, HOrElse.hOrElse, OrElse.orElse, Option.orElse, Option.some.injEq] at hrun
-    subst hrun
-    cases op <;> simp only [callInstruction, callInstructionFor,
-      Option.some.injEq, reduceCtorEq] at hc
-    all_goals first
-      | (subst hc; exact sends_callStep h)
-      | (split at hc
-         · simp only [Option.some.injEq] at hc
-           subst hc
-           exact sends_callStep h
-         · cases hc)
-  | none =>
-    simp only [hc, HOrElse.hOrElse, OrElse.orElse, Option.orElse] at hrun
-    cases op <;> simp only [createInstruction, Option.some.injEq, reduceCtorEq] at hrun
-    all_goals first
-      | (subst hrun; exact sends_createStep h)
-      | (split at hrun
-         · simp only [Option.some.injEq] at hrun
-           subst hrun
-           exact sends_createStep h
-         · cases hrun)
+  rcases messageInstruction_eq_some hrun with ⟨_, rfl⟩ | ⟨_, rfl⟩
+  · exact sends_callStep h
+  · exact sends_createStep h
 
 /-- Every successful step says what it sends. -/
 private theorem sends_step {evm : Evm fork Meter} {result : StepResult fork Meter}

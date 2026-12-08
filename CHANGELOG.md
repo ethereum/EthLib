@@ -9,6 +9,12 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, `messageInstruction_eq_some` (new, `Execution/Evm/Call/Create.lean`) states what the instruction that an opcode has for sending a message is (part of [#3635](https://github.com/ethereum/EthLib/issues/3635)).
+  It is `callStep kind` for some `kind`, or `createStep create2` for some `create2`.
+  `orElse_eq_some` moves from `Execution/Evm/Interpreter.lean` to `Execution/Evm/Call/Create.lean` with its statement unchanged, since the new lemma reads it.
+  Twenty-three places that case-split on that instruction now read it: `messageInstruction_decreases` (`Execution/Evm/Call/Create.lean`), and proofs in `Execution/Proofs/Evm/Call/` (`ChildGas`, `Create`, `Depth`, `Funded`, `Halts`, `LogsPaid`, `MeterSteps`, `MissingCode`, `NoncesFit`, `Noninterference`, `NoninterferenceRun`, `Rebuild`, `SimulatedLogsErase`, `SlotSurplusCalls`, `StateAborts`, `StateErrors`, `StaticMessage`, `StepRules`), `Execution/Proofs/Evm/Padding/Messages.lean` and `Execution/Proofs/Rpc/TraceGas.lean`.
+  The statements of the theorems that contain them do not change.
+
 - In Lean, from Gloas, under the flagged guard, the margin of the weak subjectivity period reads the flagged loss budget in place of the losses of the events (for [#1451](https://github.com/ethereum/EthLib/issues/1451)).
   `source_safety_of_weakSubjectivityPeriod_gloasEnvelope_of_guard` and `source_safety_of_weakSubjectivityPeriod_gloasEnvelope_mainnet_of_guard` (new, `Consensus/Proofs/DirectSafety/WeakSubjectivity.lean`) put `lossBudgetWith true` in the excess, with `gloasEnvelopeExcess_mono_loss` (new); the consolidation charge stays read from the events.
 
@@ -2369,6 +2375,12 @@ Not yet released.
 
 
 ### Changes that break callers
+
+- In Lean, `callInstruction_decreases` (`Execution/Evm/Call/Instructions.lean`) and `createInstruction_decreases` (`Execution/Evm/Call/Create.lean`) are removed (part of [#3635](https://github.com/ethereum/EthLib/issues/3635)).
+  Use `callStep_decreases` and `createStep_decreases`, or `messageInstruction_decreases`, which keeps its statement.
+
+- In Lean, `memoryAligned_callInstruction` (`Execution/Proofs/Evm/Call/Instructions.lean`) and `memoryAligned_createInstruction` (`Execution/Proofs/Evm/Call/Create.lean`) are removed (part of [#3635](https://github.com/ethereum/EthLib/issues/3635)).
+  Use `memoryAligned_callStep` and `memoryAligned_createStep`, or `memoryAligned_messageInstruction`, which keeps its statement.
 
 - In Lean, the fast confirmation rule's pin drift bounds the whistleblower credits of every set of keys by its whistleblower budget at every fork of its setting, given the bounds of R's registry keys, which still take Electra (part of [#2056](https://github.com/ethereum/EthLib/issues/2056)).
   The keys that a deposit credits on C's branch and the created keys that C slashes are now read at `drawCap preset fork`, the largest effective balance of the fork, instead of `MAX_EFFECTIVE_BALANCE_ELECTRA`, and counted against `depthFin * depositRecipients`.

@@ -120,21 +120,9 @@ private theorem depth_messageInstruction {op : Op}
     {message : Message fork} {resume : Evm fork Meter → Except EvmError (Evm fork Meter)}
     (hrun : messageInstruction fork op = some run)
     (h : run evm = .ok (.child caller message resume)) : message.depth ≤ STACK_DEPTH_LIMIT := by
-  unfold Evm.messageInstruction at hrun
-  rcases orElse_eq_some hrun with hc | hc
-  · cases op <;> simp only [callInstruction, callInstructionFor,
-    Option.some.injEq, reduceCtorEq] at hc
-    all_goals (try split at hc) <;> (try simp only [Option.some.injEq, reduceCtorEq] at hc) <;>
-      (try subst hc)
-    all_goals first
-      | cases hc
-      | exact depth_callStep h
-  · cases op <;> simp only [createInstruction, Option.some.injEq, reduceCtorEq] at hc
-    all_goals (try split at hc) <;> (try simp only [Option.some.injEq, reduceCtorEq] at hc) <;>
-      (try subst hc)
-    all_goals first
-      | cases hc
-      | exact depth_createStep h
+  rcases messageInstruction_eq_some hrun with ⟨_, rfl⟩ | ⟨_, rfl⟩
+  · exact depth_callStep h
+  · exact depth_createStep h
 
 omit [LawfulGasMeter Meter] in
 /-- Each message that a successful step sends is within the depth limit.

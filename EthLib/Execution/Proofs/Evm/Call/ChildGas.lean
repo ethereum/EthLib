@@ -92,21 +92,9 @@ private theorem step_eq_child_cases {evm caller : Evm fork Meter} {message : Mes
       · obtain ⟨_, -, hc⟩ := Base.map_ok_iff.mp h; cases hc
       · split at h
         · rename_i hrun
-          unfold Evm.messageInstruction at hrun
-          rcases orElse_eq_some hrun with hc | hc
-          · cases ‹Op› <;> simp only [callInstruction, callInstructionFor,
-            Option.some.injEq, reduceCtorEq] at hc
-            all_goals (try split at hc) <;>
-              (try simp only [Option.some.injEq, reduceCtorEq] at hc) <;> (try subst hc)
-            all_goals first
-              | cases hc
-              | exact .inl ⟨_, h⟩
-          · cases ‹Op› <;> simp only [createInstruction, Option.some.injEq, reduceCtorEq] at hc
-            all_goals (try split at hc) <;>
-              (try simp only [Option.some.injEq, reduceCtorEq] at hc) <;> (try subst hc)
-            all_goals first
-              | cases hc
-              | exact .inr ⟨_, h⟩
+          rcases messageInstruction_eq_some hrun with ⟨_, rfl⟩ | ⟨_, rfl⟩
+          · exact .inl ⟨_, h⟩
+          · exact .inr ⟨_, h⟩
         · cases h
   · obtain ⟨_, -, hc⟩ := Base.map_ok_iff.mp h; cases hc
 
