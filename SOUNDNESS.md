@@ -5386,8 +5386,10 @@ It also assumes that honest stores agree on blocks and read each other's finalit
 
 For `Execution.observedRestart_covers_or_evidence` and `Execution.finalized_ancestor_of_heads_or_evidence`, the evidence counts drift from the anchor, so on a long execution with enough churn since the anchor it holds with no accountable key.
 Neither theorem shows that the evidence is one third of slashable stake, and neither covers honest stores that hold states past the next scheduled fork.
-Before Gloas, `Execution.finalized_ancestor_of_heads_or_apriori` and `Execution.observedRestart_covers_or_apriori` in `Consensus/Proofs/ForkChoice/FastConfirmation/AnchorApriori.lean` end instead in a collision or `AnchorAprioriEvidence`.
-They add `CapOrder`, `MaxEffectiveBalancesAligned` and a fork before Gloas.
+At every fork, `Execution.finalized_ancestor_of_heads_or_apriori` and `Execution.observedRestart_covers_or_apriori` in `Consensus/Proofs/ForkChoice/FastConfirmation/AnchorApriori.lean` end instead in a collision or `AnchorAprioriEvidence`.
+They add `CapOrder` and `MaxEffectiveBalancesAligned`.
+From Gloas they also take the anchor's registry room through the horizon (`AnchorRegistryRoom`) and `VALIDATOR_REGISTRY_LIMIT <= 2^40`, which mainnet and minimal meet.
+From Gloas the registry has no limit in its type, so no theorem derives the room; with it, each held state has at most `2^40` keys (`Execution.heldState_registry_small`), as the a priori bound with the churns of Gloas needs.
 The first also adds two slots per epoch; the second states its `1 < SLOTS_PER_EPOCH` as `2 <= SLOTS_PER_EPOCH.toNat`.
 That form reads `U <= 3 * A + 2 * drift anchor (max epoch (anchorEpoch - 1))` at the anchor, with its limits stated below.
 The drift term stays explicit by decision on [#2059](https://github.com/ethereum/EthLib/issues/2059).
@@ -5397,11 +5399,13 @@ These theorems assume synchrony among the honest stores, so that example does no
 With empty runs, `AnchorAprioriEvidence` itself has no accountable key, so its drift-free form fails whenever `U > 0`.
 The fact-form core has no evidence alternative and no fork-boundary hypothesis.
 
-`Consensus/Proofs/ForkChoice/FastConfirmation/AnchorApriori.lean` reads each of the four evidence alternatives through the a priori drift of the anchor, before Gloas.
+`Consensus/Proofs/ForkChoice/FastConfirmation/AnchorApriori.lean` reads each of the four evidence alternatives through the a priori drift of the anchor, at every fork.
 `CrossStoreDirectSafetyEvidence.apriori`, `CrossStoreJustifiedEvidence.apriori`, `HistoricalDirectSafetyEvidence.apriori` and `HeldStateFinalityEvidence.apriori` each give `AnchorAprioriEvidence`.
 `AnchorAprioriEvidence` keeps the two runs from the anchor to states held by honest stores by the time.
 Write `U` for the unslashed active stake at the anchor and `A` for the stake of the keys that the runs make accountable.
 It states `U <= 3 * A + 2 * drift anchor (max epoch (anchorEpoch - 1))`, or hash evidence on the runs.
+The drift takes the churns of Gloas exactly when the anchor's fork is Gloas or later (`driftWith` with that flag), so before Gloas it is the drift without them.
+The runs keep the anchor's fork, so the flag of the fork is exact; the window's flag of `forkDrift` would also set it before Gloas when the Gloas fork epoch falls in the window.
 Here `anchorEpoch` is the anchor state's epoch.
 `epoch` is an honest justified epoch by the time (`HonestJustifiedEpoch`), at most the horizon.
 The conversions take the epoch of the conflicting justified checkpoint, but the definition does not tie the epoch to the conflict.
@@ -5413,8 +5417,10 @@ Even then, it is informative only when `2 * drift < U` at that epoch.
 No theorem shows that the a priori drift grows with the epoch; one would let the epoch be the horizon itself.
 No theorem shows that the guard fails only from some epoch on; one would reduce the condition to the guard at the horizon.
 The conversions assume the run from genesis to the anchor, the anchor store, a slot shared by the anchor block and state, and a positive slot duration.
-They also assume the direct-safety parameters, `CapOrder`, `MaxEffectiveBalancesAligned`, two slots per epoch and a fork before Gloas.
+They also assume the direct-safety parameters, `CapOrder`, `MaxEffectiveBalancesAligned` and two slots per epoch, and from Gloas `AnchorRegistryRoom` at the horizon and `VALIDATOR_REGISTRY_LIMIT <= 2^40`.
 `Execution.heldJustified_epoch_le_horizon` in the same file bounds the current justified epoch of a held state by the horizon.
+`Execution.heldState_epoch_le_horizon` bounds the epoch of a held state by the horizon, and `Execution.heldState_registry_small` bounds from Gloas the registry of a held state that a run from the anchor reaches by `2^40` keys.
+The two Gloas premises could be one, the anchor's registry plus its deposit growth through the horizon within `2^40`; they reuse `AnchorRegistryRoom`, which the confirming walk takes anyway.
 
 `Execution.carrier_delivered` in the same file delivers a held block and its state; a private lemma orders the epochs for the fallback.
 Both assume synchrony, delayed block admission from time zero through the limit, nonempty epochs and at least two epochs of block-root history.
@@ -7049,6 +7055,7 @@ It takes no guard, since the bound is trivial when the guard fails.
 It needs the epoch of `x` to be at most `high + 1`.
 `AccountableOrHashEvidence.apriori_of_any` drops that premise: it reads the drift at the later of `high` and the epoch before that of `x` (zero at epoch zero).
 That is `high` itself whenever the premise holds.
+`AccountableOrHashEvidence.aprioriWith_of_any` is its form with the Gloas flag, through `AccountableOrHashEvidence.aprioriWith`: with the flag off both runs end before Gloas, and from Gloas each run ends at a registry of at most `2^40` keys.
 It rests on `derivedDrift_mono`: a later horizon reads more states of a tail, so the observed drift grows with it.
 
 To check what `accountable_safety_apriori` says, read four layers in `DirectSafety/Apriori/Bound.lean`, each in terms of the next.
