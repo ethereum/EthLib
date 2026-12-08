@@ -158,9 +158,8 @@ private theorem stake_le_total {state : BeaconState preset fork} {total : Gwei}
 
 /-- The quorum drifts from a call's pulled-up state to a counting state by at most the pin reserve.
 
-The bound holds under the drift setting and from Electra, so for `pectra ≤ fork < glamsterdam`. -/
+The bound holds under the drift setting, so for `altair ≤ fork < glamsterdam`. -/
 theorem le_pinReserve (h : Setting config checks g split fin pulled anc counted V)
-    (electra : .pectra ≤ fork)
     {total pulledTotal : Gwei} (totalOk : getTotalActiveBalance counted = .ok total)
     (pulledOk : getTotalActiveBalance pulled = .ok pulledTotal) :
     -- The quorum at the counting state and `V` at the pulled-up state weigh three each.
@@ -204,7 +203,7 @@ theorem le_pinReserve (h : Setting config checks g split fin pulled anc counted 
   have sJ := Internal.joinedCost_le (config := config) h tail high endEpoch replayed fromFin
     replayedF tailC highC endEpochC replayedC
   -- The terms that `keyExtra` adds are paid by the flow split, the units and the induced leak.
-  have reg := Internal.registry_bounds (config := config) h electra tail high endEpoch replayed
+  have reg := Internal.registry_bounds (config := config) h tail high endEpoch replayed
       fromFin
     replayedF
     tailC highC endEpochC replayedC toB pre sameEpoch earlier replayedP
