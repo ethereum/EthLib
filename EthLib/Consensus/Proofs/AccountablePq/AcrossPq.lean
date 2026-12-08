@@ -63,9 +63,11 @@ private theorem view_slashedIndex_evidence {g x z : ForkedBeaconState preset}
 open Classical in
 /-- The facts of one quorum in a tail that the transfer of two quorums needs, by index.
 
-Its indices are recent, weigh at least two thirds of the unslashed active stake, and keep its loss.
+Its indices are recent and weigh at least two thirds of the unslashed active stake.
 
-The loss leaves out the indices of `bad`, which hold every reference index that the tail slashes.
+Its loss outside `bad` is at most its loss over the reference indices unslashed at the call.
+
+The set `bad` holds every reference index that the tail slashes.
 -/
 private theorem view_index_facts {g x z : ForkedBeaconState preset}
     (shared : Run config checks g x) (tail : Run config checks x z)
@@ -102,7 +104,9 @@ private theorem view_index_facts {g x z : ForkedBeaconState preset}
     exact Nat.zero_le _
 
 open Classical in
-/-- Two quorums whose common indices have matching votes bound a reference set of indices of `x`.
+/-- Two quorums whose common indices have matching votes bound any reference set at `x`.
+
+The reference set holds unslashed indices active at `x`.
 
 The bound is three times the stake of the accountable indices, plus the drift at each quorum.
 
@@ -194,12 +198,19 @@ theorem view_pair_index_bound {g x a b : ForkedBeaconState preset}
   unfold indexDriftOn
   omega
 
+/-- The state of a quorum call: the state of its run after caching the slot. -/
+def QuorumCall.state {g a : ForkedBeaconState preset} {run : Run config checks g a}
+    (call : QuorumCall run) : ForkedBeaconState preset :=
+  ⟨call.before.fork, call.cached⟩
+
 open Classical in
 /-- Accountable safety across a split at `x`, counted by index.
 
 A finalized checkpoint of the left run conflicts with a right field at its epoch or later.
 
-Then two quorum calls between the two epochs bound a set of unslashed indices active at `x`.
+Then a quorum call of each run, between the two epochs, bounds every set of indices of `x`.
+
+The set holds unslashed indices active at `x`, and may depend on the two calls.
 
 The bound is three times the stake of its accountable indices, plus the drift at each call.
 
@@ -228,17 +239,22 @@ theorem accountable_safety_across_pq {g x a b : ForkedBeaconState preset}
     (field : j = b.state.previousJustifiedCheckpoint ∨ j = b.state.currentJustifiedCheckpoint ∨
       j = b.state.finalizedCheckpoint)
     (ordered : a.state.finalizedCheckpoint.epoch ≤ j.epoch)
-    (conflict : Conflict (shared.append left) (shared.append right) a.state.finalizedCheckpoint j)
-    (reference : Finset ValidatorIndex) (referenceSubset : reference ⊆ unslashedIndices x.state) :
-    -- Two quorum calls of the runs have target epochs between the two epochs.
-    (∃ one two : EitherCall (shared.append left) (shared.append right),
-      a.state.finalizedCheckpoint.epoch.toNat ≤ one.targetEpoch ∧ one.targetEpoch ≤ j.epoch.toNat ∧
-      a.state.finalizedCheckpoint.epoch.toNat ≤ two.targetEpoch ∧ two.targetEpoch ≤ j.epoch.toNat ∧
-      -- An accountable index has matching votes from the left finalized epoch, or is slashed.
-      Models.stake (indexWeight x.state) reference ≤
-        3 * Models.stake (indexWeight x.state) (reference.filter
+    (conflict : Conflict (shared.append left) (shared.append right) a.state.finalizedCheckpoint j) :
+    -- A quorum call of the left run and one of the right run target epochs between the two.
+    (∃ (one : QuorumCall (shared.append left)) (two : QuorumCall (shared.append right)),
+      a.state.finalizedCheckpoint.epoch.toNat ≤ one.target.epoch.toNat ∧
+      one.target.epoch.toNat ≤ j.epoch.toNat ∧
+      a.state.finalizedCheckpoint.epoch.toNat ≤ two.target.epoch.toNat ∧
+      two.target.epoch.toNat ≤ j.epoch.toNat ∧
+      -- Each set of unslashed indices active at `x` is bounded.
+      ∀ r ⊆ unslashedIndices x.state,
+      -- An accountable index has matching votes from the left finalized epoch on.
+      --
+      -- Otherwise a tail slashes it.
+      Models.stake (indexWeight x.state) r ≤
+        3 * Models.stake (indexWeight x.state) (r.filter
           (AccountableAtFrom shared left right a.state.finalizedCheckpoint.epoch.toNat)) +
-          indexDriftOn reference x one.state + indexDriftOn reference x two.state) ∨
+          indexDriftOn r x one.state + indexDriftOn r x two.state) ∨
       HashEvidence ((shared.append left).hashObjects ++ (shared.append right).hashObjects) := by
   have starts := conflict_starts shared left right _ j ordered conflict
   rcases view_conflicting_fields_quorum_indices (shared.append left) (shared.append right)
@@ -246,10 +262,10 @@ theorem accountable_safety_across_pq {g x a b : ForkedBeaconState preset}
     ⟨one, two, lowerOne, upperOne, lowerTwo, upperTwo, overlap⟩ | hashes
   · have bound := view_pair_index_bound shared left right parameters genesis starts enoughA
       enoughB (va := .realized) (vb := .realized) trivial trivial one two lowerOne lowerTwo
-      upperOne upperTwo overlap reference referenceSubset
+      upperOne upperTwo overlap
     obtain ⟨one, rfl⟩ := one.eq_inl_of_realized
     obtain ⟨two, rfl⟩ := two.eq_inl_of_realized
-    exact .inl ⟨.inl one, .inr two, lowerOne, upperOne, lowerTwo, upperTwo, bound⟩
+    exact .inl ⟨one, two, lowerOne, upperOne, lowerTwo, upperTwo, bound⟩
   · exact .inr hashes
 
 end EthLib.Consensus.DirectSafety
