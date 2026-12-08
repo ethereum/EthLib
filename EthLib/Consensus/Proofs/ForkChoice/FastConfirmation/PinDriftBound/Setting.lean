@@ -1858,7 +1858,9 @@ private theorem blockReplay_proposer_credits {fork : Fork} {a t : BeaconState pr
   exact ⟨consolidated.1, consolidated.2, during, _, credit, debit, events, link, synced,
     consolidatedC, processBlockHeader_proposer headerOk⟩
 
-/-- Before PQ, a Gloas block replay ends in its sync pass, after passes crediting only the proposer.
+/-- Before PQ, a Gloas block replay ends in its sync pass.
+
+Its rewards and slashings before that pass credit only the proposer.
 
 The payload of the parent runs first and records excess events only.
 
@@ -2016,7 +2018,9 @@ private theorem gloasBlockReplay_proposer_credits {fork : Fork} {a t : BeaconSta
     subst syncOk
     exact .inr ⟨Nat.le_of_not_lt beforePq, passed, header⟩
 
-/-- From Altair, a block step ends with its sync pass, after passes that credit only the proposer.
+/-- From Altair, a block step ends with its sync pass.
+
+Its rewards and slashings before that pass credit only the proposer.
 
 This holds past Gloas too, up to PQ.
 
@@ -2080,7 +2084,7 @@ theorem block_gross_keys {g : ForkedBeaconState preset}
   have matchedT : BalancesMatch run.result :=
     (frame_processBlock run.processedOk).balancesMatch
       (run_justified_separated shared genesis).1.balancesMatch
-  -- An event of a pass credits no key but the proposer.
+  -- An event of a pass, other than a deposit, credits no key but the proposer.
   have onPass : ∀ e ∈ events, e.source ≠ .deposits → ∀ i, 0 < Internal.keyCredit i e →
       PassCredits signed.message.proposerIndex.toNat [e] →
         i ∈ ({signed.message.proposerIndex.toNat} : Finset ℕ) := by
