@@ -117,7 +117,7 @@ def FrameTransaction.ofItem (item : Item) : Except FrameDecodeError FrameTransac
       nonceKeys := ← (Item.field 1 nonceKeys).mapError FrameDecodeError.rlp
       -- The nonce is a canonical scalar below `2^64`.
       --
-      -- The static rules bound it below `2^64 - 1`.
+      -- With no nonce keys, the static rules bound it below `2^64 - 1`.
       nonceSeq := ← (Item.field 2 nonceSeq).mapError FrameDecodeError.rlp
       sender := ← (Item.field 3 sender).mapError FrameDecodeError.rlp
       frames := ← (← frames.toItems.mapError FrameDecodeError.rlp).mapM Frame.ofItem

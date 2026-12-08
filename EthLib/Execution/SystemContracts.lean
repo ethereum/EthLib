@@ -78,8 +78,7 @@ The contract queues the caller, the key and the PQ data, and drops the proof.
 
 A system call at the end of a block takes at most 1024 records from the queue.
 
-The sizes follow the leanXMSS key and signature: the key size below and the signature size of
-leanXMSS fix them all.
+Only the leanXMSS key size below and the leanXMSS signature size can change the sizes.
 
 [EIP-8483] gives the queues; its sizes are those of an older leanXMSS.
 
@@ -95,7 +94,7 @@ def MAX_BUILDER_PQ_REGISTRATION_REQUESTS_PER_BLOCK : Nat := 1024
 /-- The bytes of a leanXMSS key, the first part of the PQ data of a validator. -/
 def PQ_REGISTRATION_KEY_SIZE : Nat := 32
 
-/-- The bytes of the PQ data of a validator: a leanXMSS key, then 32 bytes of VRF data. -/
+/-- The bytes of the PQ data of a validator: a leanXMSS key, then 32 bytes without meaning. -/
 def VALIDATOR_PQ_DATA_SIZE : Nat := PQ_REGISTRATION_KEY_SIZE + 32
 
 /-- The bytes of the input of a validator registration: a BLS key, then the PQ data. -/
