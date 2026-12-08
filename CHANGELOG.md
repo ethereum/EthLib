@@ -2552,6 +2552,8 @@ Not yet released.
   The pending-deposit funding lemmas take it from PQ, and `BlockReplay` takes it in place of `0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat` (the same statement), so the replay has one withdrawal-delay assumption.
   New at every fork: `applyPendingDeposit_known_registry` (a deposit to a key that a validator has keeps the registry, and adds its amount or changes nothing), `depositTargetStatus_applyPendingDeposit_of_ne` (a deposit keeps the status of a key that a validator already had, and of any key whose registry form differs from that of the deposit) and `depositTargetStatus_ok_of_applyPendingDeposit` (the status at a key succeeds before a deposit when it succeeds after it).
   `PassPendingDepositsFacts.statusOk` holds at every fork: it no longer takes `fork < .pq`.
+  New: `ActivationExitOrPassed` (every validator activates no later than it exits, or its exit has passed), with `Run.activationExitOrPassed` and `Run.exit_activated_or_passed` (an exit still to come belongs to a validator whose activation epoch has passed, or the exit has passed) at every fork, PQ included, where a validator can exit before it activates.
+  `Run.slashed_activated`, `Run.slashed_activation_assigned` and `newly_slashed_count_le` hold at every fork: they no longer take `beforePq`.
   `EpochStage.Edge.exit_withdrawable_delay` and `deposit_prefix_facts` no longer take `early`.
   New: `applyPendingDeposit_known_others`, at every fork a deposit to a known key changes no balance at another index.
   `step_weight`, `step_base_split`, the `intervalGain_*` theorems and `joining_growth_from_admission` no longer take `delay`.

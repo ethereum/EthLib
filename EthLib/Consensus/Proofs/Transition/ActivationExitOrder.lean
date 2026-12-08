@@ -18,9 +18,13 @@ A new validator has no exit epoch.
 
 An exit is only assigned to a validator whose activation epoch has passed.
 
-A slashed validator has an assigned activation epoch, and that epoch has passed.
-
 An activation is only assigned to a validator whose exit is not yet assigned.
+
+At every fork, each validator activates no later than it exits, or its exit has passed.
+
+At every fork, an exit still to come belongs to a validator whose activation epoch has passed.
+
+At every fork, a slashed validator has an assigned activation epoch, and that epoch has passed.
 
 At every fork, an activation is only assigned to a validator eligible by the finalized epoch.
 
@@ -39,6 +43,16 @@ variable {preset : Preset} {fork : Base.Fork} {config : Config} {checks : Signat
 /-- Every validator activates no later than it exits. -/
 def ActivationExitOrder (s : BeaconState preset fork) : Prop :=
   ∀ v ∈ s.validators.data, v.activationEpoch ≤ v.exitEpoch
+
+/-- Every validator activates no later than it exits, or its exit has passed.
+
+This holds at every fork.
+
+At PQ a validator can exit before it activates, and then it is never active.
+
+Its exit is set outside the churn, by a legacy deposit or by the upgrade, at the current epoch. -/
+def ActivationExitOrPassed (s : BeaconState preset fork) : Prop :=
+  ∀ v ∈ s.validators.data, v.activationEpoch ≤ v.exitEpoch ∨ v.exitEpoch ≤ getCurrentEpoch s
 
 namespace ActivationExitOrder
 
@@ -122,6 +136,19 @@ So has every slashed validator, whose activation epoch is assigned. -/
 private def Activated (s : BeaconState preset fork) : Prop :=
   ∀ v ∈ s.validators.data, Reached (getCurrentEpoch s) v
 
+/-- An exit still to come comes from a validator whose activation epoch the epoch has reached.
+
+A slashed validator has an assigned activation epoch that the epoch has reached. -/
+private def ReachedOrPassed (epoch : Epoch) (v : Validator) : Prop :=
+  (v.exitEpoch ≠ FAR_FUTURE_EPOCH → v.activationEpoch ≤ epoch ∨ v.exitEpoch ≤ epoch) ∧
+    (v.slashed = true → v.activationEpoch ≤ epoch ∧ v.activationEpoch ≠ FAR_FUTURE_EPOCH)
+
+/-- Every validator with an exit still to come has reached its activation epoch.
+
+So has every slashed validator, whose activation epoch is assigned. -/
+private def ActivatedOrPassed (s : BeaconState preset fork) : Prop :=
+  ∀ v ∈ s.validators.data, ReachedOrPassed (getCurrentEpoch s) v
+
 /-- Every validator with an assigned activation was eligible by the finalized epoch. -/
 private def Eligible (s : BeaconState preset fork) : Prop :=
   ∀ v ∈ s.validators.data, v.activationEpoch ≠ FAR_FUTURE_EPOCH →
@@ -150,7 +177,9 @@ The second guard holds for a step that reaches PQ, and is false before PQ.
 
 The activated validators need the gap before the step.
 
-An activation is only assigned to a validator whose exit is not yet assigned. -/
+An activation is only assigned to a validator whose exit is not yet assigned, or has passed.
+
+The last two properties allow an exit that has passed, and hold at every fork. -/
 private structure Kept (full delayed : Prop) (config : Config) {f g : Fork}
     (s : BeaconState preset f) (t : BeaconState preset g) : Prop where
   order : full → ActivationExitOrder s → ActivationExitOrder t
@@ -162,6 +191,8 @@ private structure Kept (full delayed : Prop) (config : Config) {f g : Fork}
   upper : full → ExitUpper config s → ExitUpper config t
   activated : full → ExitGap s → Activated s → Activated t
   unassigned : ExitUnassigned config s → ExitUnassigned config t
+  orPassed : ActivationExitOrPassed s → ActivationExitOrPassed t
+  activatedOrPassed : ActivatedOrPassed s → ActivatedOrPassed t
 
 private theorem eligibleStep_queue {bound : Epoch} {old : Validator} (epoch : Epoch)
     (queued : old.activationEligibilityEpoch = FAR_FUTURE_EPOCH) :
@@ -192,7 +223,8 @@ namespace Kept
 variable {full delayed : Prop}
 
 private theorem refl (s : BeaconState preset fork) : Kept full delayed config s s :=
-  ⟨fun _ => id, fun _ => id, fun _ => id, UInt64.le_refl _, id, fun _ => id, fun _ _ h => h, id⟩
+  ⟨fun _ => id, fun _ => id, fun _ => id, UInt64.le_refl _, id, fun _ => id, fun _ _ h => h, id,
+    id, id⟩
 
 private theorem trans {f g h : Fork} {s : BeaconState preset f} {t : BeaconState preset g}
     {u : BeaconState preset h} (one : Kept full delayed config s t)
@@ -202,7 +234,8 @@ private theorem trans {f g h : Fork} {s : BeaconState preset f} {t : BeaconState
       fun f => two.3 f ∘ one.3 f, UInt64.le_trans one.fin two.fin, two.eligible ∘ one.eligible,
       fun f => two.upper f ∘ one.upper f,
       fun f g h => two.activated f (one.gap f g) (one.activated f g h),
-      two.unassigned ∘ one.unassigned⟩
+      two.unassigned ∘ one.unassigned, two.orPassed ∘ one.orPassed,
+      two.activatedOrPassed ∘ one.activatedOrPassed⟩
 
 private theorem of_data_le {g : Fork} {t : BeaconState preset g}
     (same : t.validators.data = state.validators.data)
@@ -215,7 +248,12 @@ private theorem of_data_le {g : Fork} {t : BeaconState preset g}
     fun _ _ h v member => ⟨fun assigned => UInt64.le_trans ((h v (same ▸ member)).1 assigned) epoch,
       fun slashed => ⟨UInt64.le_trans ((h v (same ▸ member)).2 slashed).1 epoch,
         ((h v (same ▸ member)).2 slashed).2⟩⟩,
-    fun h v member => h v (same ▸ member)⟩
+    fun h v member => h v (same ▸ member),
+    fun h v member => (h v (same ▸ member)).imp id (UInt64.le_trans · epoch),
+    fun h v member => ⟨fun assigned => ((h v (same ▸ member)).1 assigned).imp
+        (UInt64.le_trans · epoch) (UInt64.le_trans · epoch),
+      fun slashed => ⟨UInt64.le_trans ((h v (same ▸ member)).2 slashed).1 epoch,
+        ((h v (same ▸ member)).2 slashed).2⟩⟩⟩
 
 private theorem of_data {g : Fork} {t : BeaconState preset g}
     (same : t.validators.data = state.validators.data := by rfl)
@@ -239,14 +277,18 @@ private theorem setValidatorAt {i : Nat} {old v : Validator}
     (uppers : Upper config old → Upper config v := by unfold Upper; exact id)
     (reaches : Gap preset old → Reached (getCurrentEpoch state) old →
       Reached (getCurrentEpoch state) v := by unfold Reached; exact fun _ => id)
-    (unassigns : Unassigned config old → Unassigned config v := by unfold Unassigned; exact id) :
+    (unassigns : Unassigned config old → Unassigned config v := by unfold Unassigned; exact id)
+    (settles : old.activationEpoch ≤ old.exitEpoch ∨ old.exitEpoch ≤ getCurrentEpoch state →
+      v.activationEpoch ≤ v.exitEpoch ∨ v.exitEpoch ≤ getCurrentEpoch state := by exact id)
+    (reachesOrPassed : ReachedOrPassed (getCurrentEpoch state) old →
+      ReachedOrPassed (getCurrentEpoch state) v := by unfold ReachedOrPassed; exact id) :
     Kept full delayed config state after := by
   obtain ⟨inside, rfl⟩ := setValidatorAt_ok set
   have oldEq : state.validators.data[i] = old := by simpa [getValidatorAt, inside] using found
   have mem := oldEq ▸ Array.getElem_mem inside
   refine ⟨fun _ h w member => ?_, fun _ h w member => ?_, fun _ h w member => ?_,
     UInt64.le_refl _, fun h w member => ?_, fun _ h w member => ?_, fun _ g h w member => ?_,
-    fun h w member => ?_⟩ <;>
+    fun h w member => ?_, fun h w member => ?_, fun h w member => ?_⟩ <;>
     simp only [BeaconState.putValidator, RootedForkList.data_set] at member <;>
     rcases Array.mem_or_eq_of_mem_set member with member | rfl
   · exact h w member
@@ -263,6 +305,10 @@ private theorem setValidatorAt {i : Nat} {old v : Validator}
   · exact reaches (g old mem) (h old mem)
   · exact h w member
   · exact unassigns (h old mem)
+  · exact h w member
+  · exact settles (h old mem)
+  · exact h w member
+  · exact reachesOrPassed (h old mem)
 
 private theorem setValidator {i : ValidatorIndex} {old v : Validator}
     (found : getValidator state i = .ok old)
@@ -274,11 +320,15 @@ private theorem setValidator {i : ValidatorIndex} {old v : Validator}
     (uppers : Upper config old → Upper config v := by unfold Upper; exact id)
     (reaches : Gap preset old → Reached (getCurrentEpoch state) old →
       Reached (getCurrentEpoch state) v := by unfold Reached; exact fun _ => id)
-    (unassigns : Unassigned config old → Unassigned config v := by unfold Unassigned; exact id) :
+    (unassigns : Unassigned config old → Unassigned config v := by unfold Unassigned; exact id)
+    (settles : old.activationEpoch ≤ old.exitEpoch ∨ old.exitEpoch ≤ getCurrentEpoch state →
+      v.activationEpoch ≤ v.exitEpoch ∨ v.exitEpoch ≤ getCurrentEpoch state := by exact id)
+    (reachesOrPassed : ReachedOrPassed (getCurrentEpoch state) old →
+      ReachedOrPassed (getCurrentEpoch state) v := by unfold ReachedOrPassed; exact id) :
     Kept full delayed config state after :=
   setValidatorAt (by rwa [← getValidator_eq_getValidatorAt])
     (by rwa [← setValidator_eq_setValidatorAt]) keeps delays gaps eligibles uppers reaches
-    unassigns
+    unassigns settles reachesOrPassed
 
 /-- A new validator without an activation keeps the eligibility at every fork.
 
@@ -293,11 +343,16 @@ private theorem append {v : Validator}
     (slot : after.slot = state.slot)
     (waits : Delayed config v) (withdraws : Unassigned config v)
     (unwithdrawable : full → v.withdrawableEpoch = FAR_FUTURE_EPOCH := by exact fun _ => rfl)
-    (unslashed : v.slashed = false := by rfl) :
+    (unslashed : v.slashed = false := by rfl)
+    (settled : v.exitEpoch = FAR_FUTURE_EPOCH ∨ v.exitEpoch ≤ getCurrentEpoch state :=
+      by exact .inl rfl) :
     Kept full delayed config state after := by
+  have epoch : getCurrentEpoch after = getCurrentEpoch state := by
+    simp only [getCurrentEpoch, slot]
   refine ⟨fun f h w member => ?_, fun _ h w member => ?_, fun f h w member => ?_,
     by rw [finalized]; exact UInt64.le_refl _, fun h w member => ?_, fun f h w member => ?_,
-    fun f _ h w member => ?_, fun h w member => ?_⟩ <;>
+    fun f _ h w member => ?_, fun h w member => ?_, fun h w member => ?_,
+    fun h w member => ?_⟩ <;>
     rw [added] at member <;> rcases Array.mem_push.mp member with member | rfl
   · exact h w member
   · rw [pending f]; exact far_max _
@@ -315,6 +370,14 @@ private theorem append {v : Validator}
       fun slashed => by simp [unslashed] at slashed⟩
   · exact h w member
   · exact withdraws
+  · rw [epoch]; exact h w member
+  · -- The new validator has no exit, or one that has passed.
+    rw [epoch]
+    exact settled.imp (fun far => by rw [far]; exact far_max _) id
+  · rw [epoch]; exact h w member
+  · rw [epoch]
+    exact ⟨fun assigned => .inr (settled.resolve_left assigned),
+      fun slashed => by simp [unslashed] at slashed⟩
 
 private theorem initiateValidatorExit {i : ValidatorIndex} {v : Validator}
     (found : getValidator state i = .ok v)
@@ -376,6 +439,17 @@ private theorem initiateValidatorExit {i : ValidatorIndex} {v : Validator}
             have exitNat := congrArg UInt64.toNat exitFar <;>
             dsimp only at * <;>
             omega)
+        (settles := fun _ => .inl (by
+          have later := exitQueue_lt_removed queue
+          have bound := UInt64.le_iff_toNat_le.mp assigned
+          change old.activationEpoch.toNat ≤ UInt64.toNat _
+          rw [equal]
+          dsimp only at *
+          omega))
+        (reachesOrPassed := fun held => ⟨fun _ => .inl (by
+          subst equal
+          simp only [getCurrentEpoch, (frame_exitQueue queue).slot]
+          exact assigned), held.2⟩)
 
 private theorem increaseBalance {i : ValidatorIndex} {amount : Gwei}
     (ok : Consensus.increaseBalance state i amount = .ok after) :
@@ -459,7 +533,9 @@ private theorem slashValidator {i : ValidatorIndex} {v : Validator}
         · rfl,
         -- The exit has just started, so it is assigned unless the delay is zero.
         fun _ far => (initiateValidatorExit_assigned run.exitedOk run.validatorOk).resolve_left
-          (· far)⟩))
+          (· far)⟩)
+      (reachesOrPassed := fun held =>
+        ⟨held.1, fun _ => ⟨by rw [epoch]; exact same ▸ assigned, same ▸ finite⟩⟩))
   have second := (of_data (full := full) (delayed := delayed) (config := config)
     (state := run.marked)
     (t := { run.marked with slashings := run.slashings })).trans
@@ -548,6 +624,13 @@ private theorem applyPendingDeposit {deposit : PendingDeposit} (early : full →
       (addValidator_keeps ok).2 (addValidator_keeps ok).1 (deposit_withdrawals _).1
       (deposit_withdrawals _).2
       (fun f => by simp only [getValidatorFromDeposit, depositExtras_of_lt_pq (early f)]; rfl)
+      (settled := by
+        -- At PQ a legacy deposit exits at the current epoch.
+        simp only [getValidatorFromDeposit]
+        rcases depositExtras_cases (config := config) (state := state) deposit with
+          ⟨exit, -⟩ | ⟨-, -, exit, -⟩
+        · exact .inl exit
+        · exact .inr (by rw [exit]; exact UInt64.le_refl _))
 
 private theorem applyDeposit {pubkey : BLSPubkey} {credentials : Bytes32} {amount : Gwei}
     {signature : BLSSignature}
@@ -663,7 +746,14 @@ private theorem queueConsolidation {electra : .pectra ≤ fork}
         refine ⟨fun exitFar => UInt64.toNat_inj.mp ?_, fun _ exitFar => ?_⟩ <;>
           have exitNat := congrArg UInt64.toNat exitFar <;>
           dsimp only at * <;>
-          omega)).trans of_data
+          omega)
+      (settles := fun _ => .inl (by
+        have early := (computeConsolidationEpochAndUpdateChurn_first churnOk).1
+        have bound := UInt64.le_iff_toNat_le.mp assigned
+        change source.activationEpoch.toNat ≤ UInt64.toNat _
+        dsimp only at *
+        omega))
+      (reachesOrPassed := fun held => ⟨fun _ => .inl assigned, held.2⟩)).trans of_data
 
 private theorem processConsolidationRequest {electra : .pectra ≤ fork}
     {request : ConsolidationRequest}
@@ -710,6 +800,16 @@ private theorem activateAtGenesis {index : Nat}
   obtain ⟨v, found, _, _, set⟩ := ok
   apply setValidatorAt found set (uppers := by split <;> exact id)
     (unassigns := by split <;> exact id)
+    (settles := by
+      split
+      · intro _; left; change (0 : UInt64) ≤ _; exact UInt64.zero_le
+      · exact id)
+    (reachesOrPassed := by
+      split
+      · intro _
+        have zero : (0 : UInt64) ≤ getCurrentEpoch state := UInt64.zero_le
+        exact ⟨fun _ => .inl zero, fun _ => ⟨zero, show GENESIS_EPOCH ≠ FAR_FUTURE_EPOCH by decide⟩⟩
+      · exact id)
     (reaches := by
       split
       · intro _ _
@@ -761,6 +861,8 @@ private theorem updateRegistryEntry {index : Nat}
     (by simpa only [Upper, epochs.2.1, epochs.2.2.1, epochs.2.2.2] using id)
     (by simpa only [Reached, epochs.1, epochs.2.1, epochs.2.2.2] using fun _ => id)
     (by simpa only [Unassigned, epochs.2.1, epochs.2.2.1, epochs.2.2.2] using id)
+    (by simpa only [epochs.1, epochs.2.1] using id)
+    (by simpa only [ReachedOrPassed, epochs.1, epochs.2.1, epochs.2.2.2] using id)
   split at ok
   · rename_i active
     simp only [bind_ok_iff, liftAccessor_ok] at ok
@@ -799,6 +901,16 @@ private theorem updateRegistryEntryElectra {epoch : Epoch} {index : Nat}
     apply setValidatorAt found (liftAccessor_ok.mp ok) _ id _ _ (reaches := fun gap held =>
       ⟨fun assigned => absurd (gap_far gap far) assigned,
         fun slashed => absurd far (held.2 slashed).2⟩)
+      (settles := fun held => held.imp (fun order => by
+        change epoch ≤ v.exitEpoch
+        rw [exit_pending order far]
+        exact far_max _) id)
+      (reachesOrPassed := fun held =>
+        ⟨fun assigned => (held.1 assigned).imp (fun late => by
+          -- An epoch past the largest one is the largest one.
+          rw [far] at late
+          exact UInt64.le_trans (far_max _) late) id,
+        fun slashed => absurd far (held.2 slashed).2⟩)
     · intro h
       change epoch ≤ v.exitEpoch
       rw [exit_pending h (activationEpoch_of_isEligibleForActivation eligible)]
@@ -834,6 +946,16 @@ private theorem foldActivateValidator :
       exact far_max _) id (fun gap assigned =>
         absurd (gap_far gap farOld) assigned) (fun _ _ => by subst equal; exact low)
       (reaches := fun gap held => ⟨fun assigned => absurd (gap_far gap farOld) assigned,
+        fun slashed => absurd farOld (held.2 slashed).2⟩)
+      (settles := fun held => held.imp (fun order => by
+        change _ ≤ old.exitEpoch
+        rw [exit_pending order farOld]
+        exact far_max _) id)
+      (reachesOrPassed := fun held =>
+        ⟨fun assigned => (held.1 assigned).imp (fun late => by
+          -- An epoch past the largest one is the largest one.
+          rw [farOld] at late
+          exact UInt64.le_trans (far_max _) late) id,
         fun slashed => absurd farOld (held.2 slashed).2⟩)
     refine kept.trans (foldActivateValidator restUnique (fun other member => ?_) tail)
     have distinct : other ≠ index := fun same => absent (same ▸ member)
@@ -1072,9 +1194,36 @@ private theorem upgradeNext {pre : ForkedBeaconState preset}
         upgradeToPq_validator upgraded (Array.getElem?_eq_getElem (size ▸ inside))
       have same := Option.some.inj (found.symm.trans (Array.getElem?_eq_getElem inside))
       exact ⟨position, size ▸ inside, same ▸ moved⟩
+    have epoch : getCurrentEpoch upgradedState = getCurrentEpoch state := by
+      simp only [getCurrentEpoch, (upgradeFrame_upgradeToPq upgraded).slot]
+    -- A migrated validator keeps its activation and its flag, and its exit or one that has passed.
+    have migrated {w : Validator} (member : w ∈ upgradedState.validators.data) :
+        ∃ v ∈ state.validators.data, w.activationEpoch = v.activationEpoch ∧
+          w.slashed = v.slashed ∧ (w.exitEpoch = v.exitEpoch ∨ w.exitEpoch ≤ getCurrentEpoch state) := by
+      obtain ⟨position, inside, moved⟩ := moved' member
+      refine ⟨_, Array.getElem_mem inside, ?_⟩
+      unfold PqMigrated at moved
+      split at moved
+      · subst moved; exact ⟨rfl, rfl, .inl rfl⟩
+      · obtain ⟨-, rfl⟩ := moved
+        exact ⟨rfl, rfl, .inr (UInt64.le_iff_toNat_le.mpr (by rw [UInt64.toNat_min]; omega))⟩
     refine ⟨fun f => (late f).elim, fun guard held w member => ?_, fun f => (late f).elim,
       by rw [finalized]; exact UInt64.le_refl _, fun held v member => ?_,
-      fun f => (late f).elim, fun f => (late f).elim, fun held w member => ?_⟩
+      fun f => (late f).elim, fun f => (late f).elim, fun held w member => ?_,
+      fun held w member => ?_, fun held w member => ?_⟩
+    rotate_right 2
+    · obtain ⟨v, member, activation, -, exit⟩ := migrated member
+      rw [epoch, activation]
+      rcases exit with exit | passed
+      · rw [exit]; exact held v member
+      · exact .inr passed
+    · obtain ⟨v, member, activation, slashed, exit⟩ := migrated member
+      unfold ReachedOrPassed
+      rw [epoch, activation, slashed]
+      refine ⟨fun assigned => ?_, (held v member).2⟩
+      rcases exit with exit | passed
+      · rw [exit] at assigned ⊢; exact (held v member).1 assigned
+      · exact .inr passed
     · obtain ⟨ordered, unassigned⟩ := guard (reaching (Nat.le_refl _))
       obtain ⟨position, inside, moved⟩ := moved' member
       exact migrated_delayed moved ordered (held _ (Array.getElem_mem inside))
@@ -1516,16 +1665,60 @@ theorem Run.exit_activated {first last : ForkedBeaconState preset}
   intro i v found
   exact ((run.activationExitDelay genesis early).2.2.2.2.2 v (Array.mem_of_getElem? found)).1
 
-/-- From genesis to a state before PQ, a slashed validator has an activation at or before the epoch.
+
+/-- From genesis, at every fork, each validator activates no later than it exits, or has exited.
+
+Each one with an exit still to come has reached its activation epoch. -/
+private theorem Run.orPassed {first last : ForkedBeaconState preset}
+    (run : Run config checks first last)
+    (genesis : Genesis (config := config) (checks := checks) first) :
+    ActivationExitOrPassed last.state ∧ ActivationExitOrder.ActivatedOrPassed last.state := by
+  have valid := Genesis.invariant genesis
+  induction run with
+  | nil =>
+    -- The genesis state has the strict order and the activated validators.
+    have held := ActivationExitOrder.genesis genesis
+    exact ⟨fun v member => .inl (held.2.1 v member),
+      fun v member => ⟨fun assigned => .inl ((held.2.2.2.2.2 v member).1 assigned),
+        (held.2.2.2.2.2 v member).2⟩⟩
+  | snoc pre step ih =>
+    have kept := ActivationExitOrder.chainStep_kept (pre.invariant valid) step.chainStep
+    exact ⟨kept.orPassed ih.1, kept.activatedOrPassed ih.2⟩
+
+/-- From genesis, at every fork, each validator activates no later than it exits, or has exited.
+
+At PQ a validator can exit before it activates, at the upgrade or by a legacy deposit.
+
+That exit is the current epoch when it is set, and such a validator is never active. -/
+theorem Run.activationExitOrPassed {first last : ForkedBeaconState preset}
+    (run : Run config checks first last)
+    (genesis : Genesis (config := config) (checks := checks) first) :
+    ActivationExitOrPassed last.state :=
+  (run.orPassed genesis).1
+
+/-- From genesis, at every fork, a validator with an assigned exit has reached its activation.
+
+Otherwise its exit has passed. -/
+theorem Run.exit_activated_or_passed {first last : ForkedBeaconState preset}
+    (run : Run config checks first last)
+    (genesis : Genesis (config := config) (checks := checks) first) :
+    ∀ (i : Nat) (v : Validator), last.state.validators.data[i]? = some v →
+      v.exitEpoch ≠ FAR_FUTURE_EPOCH →
+        v.activationEpoch ≤ getCurrentEpoch last.state ∨
+          v.exitEpoch ≤ getCurrentEpoch last.state := by
+  intro i v found
+  exact ((run.orPassed genesis).2 v (Array.mem_of_getElem? found)).1
+
+/-- From genesis, at every fork, a slashed validator has an activation at or before the epoch.
 
 The activation epoch is assigned. -/
 theorem Run.slashed_activated {first last : ForkedBeaconState preset}
     (run : Run config checks first last)
-    (genesis : Genesis (config := config) (checks := checks) first) (beforePq : last.fork < .pq) :
+    (genesis : Genesis (config := config) (checks := checks) first) :
     ∀ (i : Nat) (v : Validator), last.state.validators.data[i]? = some v → v.slashed = true →
       v.activationEpoch ≤ getCurrentEpoch last.state ∧ v.activationEpoch ≠ FAR_FUTURE_EPOCH := by
   intro i v found
-  exact ((run.activationExitDelay genesis beforePq).2.2.2.2.2 v (Array.mem_of_getElem? found)).2
+  exact ((run.orPassed genesis).2 v (Array.mem_of_getElem? found)).2
 
 /-- From genesis, at every fork, an assigned activation was eligible by the finalized epoch. -/
 theorem Run.eligibility_le_finalized {first last : ForkedBeaconState preset}
