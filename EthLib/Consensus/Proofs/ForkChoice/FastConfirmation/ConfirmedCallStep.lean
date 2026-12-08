@@ -91,7 +91,7 @@ private theorem observedStart {Δ : ℕ} {anchor : Store preset fork} {limit : �
             ((e.world k).state w).justifiedCheckpoint.epoch) ∨
         HonestCollision (e := e) limit ∨ CrossStoreJustifiedEvidence (e := e) pre limit ∨
         CrossStoreDirectSafetyEvidence (e := e) pre limit) := by
-  obtain ⟨anchored, sound, anchorSlot, anchorBoundary, start, slots, positive, long,
+  obtain ⟨⟨anchored, anchorSlot, anchorBoundary, start⟩, sound, slots, positive, long,
     window, nonzero, -, caller, anchorBefore, atSlots⟩ := id ctx
   have forward (v : ValidatorIndex) (honest : v ∈ J) (i : ℕ) :=
     e.forwardReachable (fun x hx => (start x hx).symm ▸ Store.ForwardReachable.anchor anchored)
@@ -588,7 +588,7 @@ private theorem observedRestart_core {Δ limit : ℕ} {anchor : Store preset for
     HonestCollision (e := e) limit ∨ CrossStoreDirectSafetyEvidence (e := e) pre limit ∨
     CrossStoreJustifiedEvidence (e := e) pre limit := by
   classical
-  obtain ⟨anchored, -, anchorSlot, anchorBoundary, start, slots, positive, long, -, roots, absent,
+  obtain ⟨⟨anchored, anchorSlot, anchorBoundary, start⟩, -, slots, positive, long, -, roots, absent,
     caller, anchorBefore, atSlots⟩ := id ctx
   cases i with
   | zero =>
@@ -739,8 +739,8 @@ theorem Execution.observedRestart_covers_or_evidence
     have := parameters.roots
     omega
   have ctx : CallsCtx (e := e) anchor u events firstSlot limit :=
-    ⟨anchored, (DirectSafety.run_justified_separated pre genesis).1, anchorSlot, anchorBoundary,
-      start, slots, positive, long, window, roots, absent, caller, anchorBefore, atSlots⟩
+    ⟨⟨anchored, anchorSlot, anchorBoundary, start⟩, (DirectSafety.run_justified_separated pre
+      genesis).1, slots, positive, long, window, roots, absent, caller, anchorBefore, atSlots⟩
   -- Justified checkpoints agree, and finality reads across stores, unless evidence holds.
   exact observedRestart_core pre ctx sync admitted fits bounded signedAll
     (e.selectedCheckpointsAgree_or_evidence anchored start anchorSlot roots absent parameters

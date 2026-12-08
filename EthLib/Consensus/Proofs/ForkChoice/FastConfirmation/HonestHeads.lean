@@ -1051,8 +1051,9 @@ theorem Execution.rootInFilteredTree_of_checked_or_evidence [DecidablePred (· �
       anchorSlot anchorBoundary (anchorOk ▸ signed) roots anchorParent inHorizon params genesis pre
       upgrade enough floor ceiling scoreFits fit.seeds caller n head.root room weights supply
       (fun _ => fit) with rollover | collision | historical
-  · rcases e.rootInFilteredTree_of_checked pre sync slots admitted fits prompt votes windows fit
-        ring anchorStore sound anchorSlot anchorBoundary anchored anchorOk inHorizon room roots
+  · rcases e.rootInFilteredTree_of_checked pre ⟨sync, slots, admitted, fits, prompt⟩ votes
+        windows fit ring ⟨anchorStore, anchorSlot, anchorBoundary, anchored⟩ sound anchorOk
+        inHorizon room roots
         anchorParent pinned signed drift unslashed floor anchorGenesis params genesis upgrade
         enough included caller upToDate atSlot headOk rollover inputs walk realized realizedHead
         low high startCovers covers receiver atTime ready tree descends strict with
@@ -1133,7 +1134,8 @@ theorem Execution.honestTargetVotes_signed_of_checked_or_evidence {anchor : Stor
       enough terminal ceiling scoreFits fit.seeds caller n head.root room weights supply
       (fun _ => fit) with read | collision | historical
   · exact (e.honestTargetVotes_signed_of_checked slots retained registries fits prompt votes
-      windows fit nonzero anchored anchorSlot anchorAtBoundary start caller upToDate atSlotStart
+      windows fit nonzero ⟨anchored, anchorSlot, anchorAtBoundary, start⟩ caller upToDate
+      atSlotStart
       headOk justified count targetOk originEpochOk descends nextOk firstOk beginOk beginLe covers
       (read target nextEpoch first begin targetOk nextOk firstOk beginOk beginLe)).imp_right .inl
   · exact .inr (.inl collision)
