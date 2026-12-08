@@ -2599,8 +2599,18 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean on the PQ branch, the a priori drift chain holds for a window at PQ, under a PQ guard in place of the premise that the window ends before PQ ([#5627](https://github.com/ethereum/EthLib/issues/5627)).
+  `PqGuard shared tail` (`Consensus/Proofs/DirectSafety/Apriori/Contracts/FirstDrop.lean`) says that the tail does not cross into PQ, that no two keys of the branch derive one legacy key, and that at PQ the two withdrawal delays are ordered and the consolidation backlogs of the shared run fit (`Run.ConsolidationBacklogsBounded`).
+  `SupportedWith` and `DerivedProducerWith` take it as their last condition; `PqGuard.of_lt_pq` gives it for a window that ends before PQ.
+  The whistleblower allowance (`otherCredit_le_allowanceWith_electra`, `otherCredit_le_allowanceAtWith_electra`), `otherCredit_sum_electra`, `Run.withdrawnConsolidationCredit_eq_zero`, the active-stake ceiling (`activeStake_le_ceilingOn`, `activeStake_le_ceiling`, `activeStake_prefix_witness*`), the step totals and departure budgets of `Contracts/Ledger.lean`, the penalty and floor lemmas of `Apriori/Penalties.lean` and the funding lemmas (`funding_slot`, `funding_step_of_run`, `funding_le_ceiling`, `previousStake_le_ceiling`, `funding_deposit_run_rate`) take the guard or its parts in place of the before-PQ premise.
+  Their `others` premises take `PqUncrossed x.fork u.fork` in place of `u.fork < .pq`.
+  `funding_deposit_run_rate` takes a positive withdrawal delay at PQ, which the guard of the a priori drift gives.
+  `epoch_prefix_issuance_le` drops its before-PQ premise, which no step used.
+  `epoch_credits_data_of_altair`, `epoch_credits_data` and `epoch_sync_data` drop the premise that the totals of the first state can be read from PQ: a PQ block that cannot read them records no reward or sync credit, so the alternative of zero credits holds.
+  The top-level theorems still ask that the window end before PQ; a later change lifts them.
+
 - In Lean on the PQ branch, the slashing count and the window assignment budget hold at PQ, and the activation ledger charges a validator that exits before it activates until it can withdraw ([#5627](https://github.com/ethereum/EthLib/issues/5627)).
-  The whistleblower allowance itself still asks that the window end before PQ; a later change extends it.
+  The whistleblower allowance itself asked then that the window end before PQ; the entry above extends it.
   `preKeyCharge` (`Consensus/Proofs/Transition/ValidatorStep.lean`) charges nothing only to a validator that exits before it activates, is not slashed and can withdraw at the current epoch (`StrandedWithdrawable`); before, it charged nothing to every validator that exits before it activates.
   A legacy deposit at PQ makes such a validator, which can still get an activation epoch and be slashed before it can withdraw.
   `UnassignedEligibleBalance` states that every unassigned validator is unslashed, and keeps the funding and eligibility facts for each one without an exit or not yet withdrawable.

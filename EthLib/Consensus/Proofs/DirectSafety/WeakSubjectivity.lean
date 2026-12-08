@@ -805,11 +805,11 @@ theorem source_safety_of_weakSubjectivityPeriod_gloasEnvelope_of_guard
   refine ⟨eventsA, eventsB, replayedA, replayedB, bound.imp_left fun margin => margin.trans ?_⟩
   -- Each run is cut after its last step from epoch `high + 1`, where its losses fit the budget.
   have lossA := lossCorrection_le_lossBudgetWith_of_guard shared left genesis parameters caps
-    aligned true (fun off => by simp at off) (fun _ => roomA) beforePqA start guard twoSlots bands
-    replayedA
+    aligned true (fun off => by simp at off) (fun _ => roomA) (.of_lt_pq beforePqA) start guard
+    twoSlots bands replayedA
   have lossB := lossCorrection_le_lossBudgetWith_of_guard shared right genesis parameters caps
-    aligned true (fun off => by simp at off) (fun _ => roomB) beforePqB start guard twoSlots bands
-    replayedB
+    aligned true (fun off => by simp at off) (fun _ => roomB) (.of_lt_pq beforePqB) start guard
+    twoSlots bands replayedB
   gcongr
   · exact gloasEnvelopeExcess_mono_loss _ _ _ _ _ _ _ lossA
   · exact gloasEnvelopeExcess_mono_loss _ _ _ _ _ _ _ lossB
@@ -1090,11 +1090,11 @@ theorem source_safety_of_weakSubjectivityPeriod_gloasEnvelope_mainnet_of_guard
   -- Each run is cut after its last step from epoch `high + 1`, where its losses fit the budget.
   have lossA := lossCorrection_le_lossBudgetWith_of_guard shared left genesis
     ⟨by decide, by decide, by decide⟩ CapOrder.mainnet maxEffectiveBalancesAligned_mainnet true
-    (fun off => by simp at off) (fun _ => roomA) beforePqA start guard (by decide)
+    (fun off => by simp at off) (fun _ => roomA) (.of_lt_pq beforePqA) start guard (by decide)
     Preset.incrementWithinUpwardBand_mainnet replayedA
   have lossB := lossCorrection_le_lossBudgetWith_of_guard shared right genesis
     ⟨by decide, by decide, by decide⟩ CapOrder.mainnet maxEffectiveBalancesAligned_mainnet true
-    (fun off => by simp at off) (fun _ => roomB) beforePqB start guard (by decide)
+    (fun off => by simp at off) (fun _ => roomB) (.of_lt_pq beforePqB) start guard (by decide)
     Preset.incrementWithinUpwardBand_mainnet replayedB
   gcongr
   · exact gloasEnvelopeExcess_mono_loss _ _ _ _ _ _ _ lossA

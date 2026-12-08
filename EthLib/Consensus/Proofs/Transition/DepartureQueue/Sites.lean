@@ -2734,9 +2734,10 @@ It is no earlier than the run's first epoch.
 
 In that epoch it reads the total active balance of the run's first state.
 
-The run ends before PQ, whose upgrade exits each unregistered validator. -/
+The run does not cross into PQ, whose upgrade exits each unregistered validator. -/
 theorem consolidationSite_epoch_total_any_fork {x y : ForkedBeaconState preset}
-    (tail : Run config checks x y) (electra : .pectra ≤ x.fork) (beforePq : y.fork < .pq)
+    (tail : Run config checks x y) (electra : .pectra ≤ x.fork)
+    (within : PqUncrossed x.fork y.fork)
     (site : ForkedBeaconState preset) (member : site ∈ tail.consolidationSites) :
     .pectra ≤ site.fork ∧ site.fork ≤ y.fork ∧
       getCurrentEpoch x.state ≤ getCurrentEpoch site.state ∧
@@ -2747,9 +2748,9 @@ theorem consolidationSite_epoch_total_any_fork {x y : ForkedBeaconState preset}
   | @snoc middle last pre step ih =>
     have middleElectra := Nat.le_trans electra (fork_le_of_chainSteps pre.chainSteps)
     have stepFork := step.chainStep.fork_le
-    have middleBeforePq := Nat.lt_of_le_of_lt stepFork beforePq
+    have middleWithin := within.prefix stepFork
     rcases List.mem_append.mp member with previous | current
-    · obtain ⟨siteElectra, siteFork, rest⟩ := ih middleBeforePq previous
+    · obtain ⟨siteElectra, siteFork, rest⟩ := ih middleWithin previous
       exact ⟨siteElectra, Nat.le_trans siteFork stepFork, rest⟩
     · cases step with
       | slot ok => simp [Step.consolidationSites] at current
@@ -2767,7 +2768,7 @@ theorem consolidationSite_epoch_total_any_fork {x y : ForkedBeaconState preset}
             exact currentEpoch_le_of_chainSteps pre.chainSteps
           · intro same
             have first := total_active_congr
-              ((activeKept_of_chainSteps pre.chainSteps (.inl middleBeforePq)).mono
+              ((activeKept_of_chainSteps pre.chainSteps middleWithin).mono
                 (getCurrentEpoch_le_activityFixedEpoch x.state))
               (epoch.symm.trans same)
               (run_same_epoch_effective pre (epoch.symm.trans same))
@@ -2790,7 +2791,8 @@ theorem consolidationSite_epoch_total {x y : ForkedBeaconState preset}
       (getCurrentEpoch site.state = getCurrentEpoch x.state →
         getTotalActiveBalance site.state = getTotalActiveBalance x.state) := by
   obtain ⟨siteElectra, siteFork, rest⟩ :=
-    consolidationSite_epoch_total_any_fork tail electra (Nat.lt_trans early (by decide)) site member
+    consolidationSite_epoch_total_any_fork tail electra (.of_lt_pq (Nat.lt_trans early (by decide)))
+      site member
   exact ⟨siteElectra, Nat.lt_of_le_of_lt siteFork early, rest⟩
 
 /-- A consolidation site reads the consolidation churn of the input state of a step of the run.

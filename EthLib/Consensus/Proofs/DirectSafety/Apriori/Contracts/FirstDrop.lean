@@ -32,19 +32,59 @@ def Supported (_shared : Run config checks g x) (_tail : Run config checks x y) 
     MaxEffectiveBalancesAligned preset ∧ y.fork < .glamsterdam ∧
     (getCurrentEpoch y.state).toNat ≤ high + 1 ∧ aprioriGuardAt config x high
 
+/-- The PQ guard of a branch: a shared run, then a tail that does not cross into PQ.
+
+The upgrade to PQ rewrites the key of every validator, so the tail may not cross it.
+
+No two keys of the branch may derive one legacy key at that upgrade.
+
+Such a pair would be a collision of Keccak-256.
+
+If the tail is at PQ, the shared run crossed the upgrade, under two more assumptions.
+
+The delay for unregistered validators is at least the least withdrawal delay.
+
+Before PQ, every consolidation backlog of the shared run fits the delay for unregistered validators. -/
+def PqGuard (shared : Run config checks g x) (tail : Run config checks x y) : Prop :=
+  PqUncrossed x.fork y.fork ∧ ¬ LegacyKeyCollision (shared.append tail).legacyKeys ∧
+    (.pq ≤ y.fork → config.WithdrawalDelaysOrdered) ∧
+    (.pq ≤ y.fork → shared.ConsolidationBacklogsBounded)
+
+/-- A branch that ends before PQ meets the PQ guard. -/
+theorem PqGuard.of_lt_pq {shared : Run config checks g x} {tail : Run config checks x y}
+    (early : y.fork < .pq) : PqGuard shared tail :=
+  ⟨.of_lt_pq early, (shared.append tail).not_legacyKeyCollision_of_lt_pq early,
+    fun late => absurd early (Nat.not_lt_of_le late),
+    fun late => absurd early (Nat.not_lt_of_le late)⟩
+
+/-- No two keys of the shared run of a guarded branch derive one legacy key. -/
+theorem PqGuard.sharedKeys {shared : Run config checks g x} {tail : Run config checks x y}
+    (guard : PqGuard shared tail) : ¬ LegacyKeyCollision shared.legacyKeys :=
+  shared.not_legacyKeyCollision_prefix tail guard.2.1
+
+/-- A run from the start of a guarded tail, with a run on to its end, is guarded. -/
+theorem PqGuard.before {z : ForkedBeaconState preset} {shared : Run config checks g x}
+    {tail : Run config checks x y} (guard : PqGuard shared tail) (pre : Run config checks x z)
+    (post : Run config checks z y) : PqGuard shared pre := by
+  have fork := fork_le_of_chainSteps post.chainSteps
+  have within := post.pqUncrossed_prefix guard.1
+  exact ⟨within, shared.not_legacyKeyCollision_append pre guard.sharedKeys within,
+    fun late => guard.2.2.1 (Nat.le_trans late fork),
+    fun late => guard.2.2.2 (Nat.le_trans late fork)⟩
+
 /-- A supported branch with the Gloas flag `gloas`.
 
 With the flag off, its end is before Gloas.
 
 From Gloas, the registry at its end has at most `2^40` keys, the flag of a builder index.
 
-Its end is before PQ. -/
-def SupportedWith (gloas : Bool) (_shared : Run config checks g x) (_tail : Run config checks x y)
+It meets the PQ guard. -/
+def SupportedWith (gloas : Bool) (shared : Run config checks g x) (tail : Run config checks x y)
     (high : Nat) : Prop :=
   Genesis (config := config) (checks := checks) g ∧ Parameters preset ∧ CapOrder preset ∧
     MaxEffectiveBalancesAligned preset ∧ (gloas = false → y.fork < .glamsterdam) ∧
     (getCurrentEpoch y.state).toNat ≤ high + 1 ∧ aprioriGuardAtWith config gloas x high ∧
-    (.glamsterdam ≤ y.fork → y.state.validators.data.size ≤ 2 ^ 40) ∧ y.fork < .pq
+    (.glamsterdam ≤ y.fork → y.state.validators.data.size ≤ 2 ^ 40) ∧ PqGuard shared tail
 
 /-- A supported branch is a supported branch with the Gloas flag off. -/
 theorem Supported.toWith {shared : Run config checks g x} {tail : Run config checks x y}
@@ -53,7 +93,7 @@ theorem Supported.toWith {shared : Run config checks g x} {tail : Run config che
   ⟨supported.1, supported.2.1, supported.2.2.1, supported.2.2.2.1,
     fun _ => supported.2.2.2.2.1, supported.2.2.2.2.2.1, supported.2.2.2.2.2.2,
     fun gloas => absurd supported.2.2.2.2.1 (Nat.not_lt_of_le gloas),
-    Nat.lt_trans supported.2.2.2.2.1 (by decide)⟩
+    .of_lt_pq (Nat.lt_trans supported.2.2.2.2.1 (by decide))⟩
 
 /-- A supported branch with the Gloas flag off is a supported branch. -/
 theorem SupportedWith.toSupported {shared : Run config checks g x} {tail : Run config checks x y}
@@ -61,6 +101,18 @@ theorem SupportedWith.toSupported {shared : Run config checks g x} {tail : Run c
     Supported shared tail high :=
   ⟨supported.1, supported.2.1, supported.2.2.1, supported.2.2.2.1, supported.2.2.2.2.1 rfl,
     supported.2.2.2.2.2.1, supported.2.2.2.2.2.2.1⟩
+
+/-- A supported branch meets the PQ guard. -/
+theorem SupportedWith.guard {gloas : Bool} {shared : Run config checks g x}
+    {tail : Run config checks x y} {high : Nat} (supported : SupportedWith gloas shared tail high) :
+    PqGuard shared tail :=
+  supported.2.2.2.2.2.2.2.2
+
+/-- The tail of a supported branch does not cross into PQ. -/
+theorem SupportedWith.within {gloas : Bool} {shared : Run config checks g x}
+    {tail : Run config checks x y} {high : Nat} (supported : SupportedWith gloas shared tail high) :
+    PqUncrossed x.fork y.fork :=
+  supported.guard.1
 
 /-- A prefix of a supported branch is supported, with the same flag. -/
 theorem SupportedWith.prefix {gloas : Bool} {z : ForkedBeaconState preset}
@@ -74,7 +126,7 @@ theorem SupportedWith.prefix {gloas : Bool} {z : ForkedBeaconState preset}
     order.trans supported.2.2.2.2.2.1, supported.2.2.2.2.2.2.1,
     fun later => (registryGrows_of_chainSteps post.chainSteps).trans
       (supported.2.2.2.2.2.2.2.1 (Nat.le_trans later fork)),
-    Nat.lt_of_le_of_lt fork supported.2.2.2.2.2.2.2.2⟩
+    supported.guard.before pre post⟩
 
 /-- Before Gloas the registry bound of a builder index holds vacuously. -/
 theorem registry_small_of_early (early : y.fork < .glamsterdam) :

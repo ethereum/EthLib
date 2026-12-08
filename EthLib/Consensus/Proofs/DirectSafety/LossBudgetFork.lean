@@ -67,32 +67,27 @@ private theorem active_partials_le {gloas : Bool} {g x y : ForkedBeaconState pre
     ((getActiveValidatorIndices x.state (getCurrentEpoch x.state)).map fun i =>
       (events.map (Apriori.Internal.floorPartialDebit (UInt64.ofNat i.toNat))).sum).sum ≤
       Apriori.withdrawalBudgetWith (config := config) gloas x high := by
-  obtain ⟨genesis, parameters, caps, aligned, flag, endEpoch, guard, small, beforePq⟩ :=
+  obtain ⟨genesis, parameters, caps, aligned, flag, endEpoch, guard, small, pq⟩ :=
     id supported
   have xIndexable := (run_justified_separated shared genesis).1.registryIndexable
   rw [active_sum_eq x xIndexable fun n =>
     (events.map (Apriori.Internal.floorPartialDebit (UInt64.ofNat n))).sum]
-  refine (Apriori.Internal.stopped_partial_occurrences_any_fork shared genesis tail
-    (.inl beforePq)
+  refine (Apriori.Internal.stopped_partial_occurrences_any_fork shared genesis tail pq.1
     endEpoch replayed _ (fun _ => events) (fun n member => ?_)
     fun _ _ => List.prefix_refl _).trans ?_
   · obtain ⟨v, found, _⟩ := active_position x xIndexable member
     exact (Array.getElem?_eq_some_iff.mp found).1
-  have unit := Apriori.Internal.ceiling_unit_of_guardWith shared genesis
-    (shared.not_legacyKeyCollision_of_lt_pq
-      (Nat.lt_of_le_of_lt (fork_le_of_chainSteps tail.chainSteps) beforePq)) aligned electra guard
+  have unit := Apriori.Internal.ceiling_unit_of_guardWith shared genesis pq.sharedKeys aligned
+    electra guard
   exact Apriori.Internal.run_partials_le_paid_of_endpoint_floorOn shared genesis tail electra
-    gloas flag beforePq high endEpoch guard aligned unit
-    (fun head headFlag headPq within found read =>
-      Apriori.Internal.otherCredit_le_allowanceWith_electra shared genesis head caps aligned
-        electra gloas headFlag headPq twoSlots high within guard read)
+    gloas flag pq high endEpoch guard aligned unit
+    (pq.others genesis caps aligned electra gloas twoSlots high guard)
     (fun head rest headFlag before total read =>
       Apriori.Internal.floor_all_runs_electraWith shared genesis parameters caps aligned gloas
         guard electra twoSlots head headFlag
         (fun later => (registryGrows_of_chainSteps rest.chainSteps).trans
           (small (Nat.le_trans later (fork_le_of_chainSteps rest.chainSteps))))
-        (Nat.lt_of_le_of_lt (fork_le_of_chainSteps rest.chainSteps) beforePq) (by omega) total
-        read)
+        (pq.before head rest) (by omega) total read)
     replayed
 
 /-- With the Gloas flag, the losses of the unslashed keys active at `x` fit the budget. -/
@@ -161,8 +156,8 @@ theorem lossCorrection_le_lossBudgetWith_of_guard {g x y : ForkedBeaconState pre
     (gloas : Bool) (flag : gloas = false → y.fork < .glamsterdam)
     -- From Gloas, the registry at `y` has at most `2^40` keys, the flag of a builder index.
     (room : .glamsterdam ≤ y.fork → y.state.validators.data.size ≤ 2 ^ 40)
-    -- The run ends before PQ.
-    (beforePq : y.fork < .pq)
+    -- The run meets the guard of PQ.
+    (pq : Apriori.Internal.PqGuard shared tail)
     -- The run starts by epoch `high + 1`.
     (startEpoch : (getCurrentEpoch x.state).toNat ≤ high + 1)
     -- The guard of the window, one epoch longer than the events read.
@@ -176,7 +171,9 @@ theorem lossCorrection_le_lossBudgetWith_of_guard {g x y : ForkedBeaconState pre
   exact lossCorrection_le_lossBudgetWith shared pre
     ⟨genesis, parameters, caps, aligned, fun off => Nat.lt_of_le_of_lt forkLe (flag off),
       endEpoch, guard, fun later => sizeLe.trans (room (Nat.le_trans later forkLe)),
-      Nat.lt_of_le_of_lt forkLe beforePq⟩
+      ⟨pq.1.prefix forkLe, shared.not_legacyKeyCollision_append pre pq.sharedKeys
+        (pq.1.prefix forkLe), fun late => pq.2.2.1 (Nat.le_trans late forkLe),
+        fun late => pq.2.2.2 (Nat.le_trans late forkLe)⟩⟩
     twoSlots bands (same.trans replayed)
 
 end

@@ -1228,17 +1228,18 @@ private theorem new_recent_key_activation {x y : ForkedBeaconState preset}
 
 /-- A key recent at both ends of a run, and inactive at its start, keeps the start epoch.
 
-Its validator exits at the epoch of the start, and that exit persists along the run. -/
+Its validator exits at the epoch of the start, and that exit persists along the run.
+
+The run does not cross into PQ, and no two keys of the run to the start derive one legacy key. -/
 theorem recent_inactive_same_epoch_any_fork {g x y : ForkedBeaconState preset}
     (shared : Run config checks g x) (tail : Run config checks x y)
     (genesis : Genesis (config := config) (checks := checks) g)
-    (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat) (beforePq : y.fork < .pq)
+    (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat) (within : PqUncrossed x.fork y.fork)
+    (keys : ¬ LegacyKeyCollision shared.legacyKeys)
     {key : Cryptography.Bls.BLSPubkey}
     (member : key ∈ (recentKeys y.state ∩ recentKeys x.state) \ activeKeys x.state) :
     getCurrentEpoch y.state = getCurrentEpoch x.state := by
-  have ⟨_, _, _, _, initialized⟩ := genesis
   classical
-  have xBeforePq := Nat.lt_of_le_of_lt (fork_le_of_chainSteps tail.chainSteps) beforePq
   -- Each position of both registries fits 64 bits.
   have xIndexable := (Run.invariant (Genesis.invariant genesis) shared).registryIndexable
   have yIndexable :=
@@ -1246,24 +1247,23 @@ theorem recent_inactive_same_epoch_any_fork {g x y : ForkedBeaconState preset}
   obtain ⟨both, absent⟩ := Finset.mem_sdiff.mp member
   obtain ⟨⟨i, old, found, keyEq, activation, exit⟩, _⟩ :=
     (mem_boundary_iff_of_indexable x.state xIndexable
-      ((validatorKeys_prefix_and_distinct_of_genesis_chainSteps initialized
-      shared.chainSteps xBeforePq).2) key).mp
+      (shared.pubkeysDistinct_of_keys genesis keys) key).mp
       (Finset.mem_sdiff.mpr ⟨(Finset.mem_inter.mp both).2, absent⟩)
-  obtain ⟨v, current, kept⟩ := (tail.registryLifecycle (.inl beforePq)).validators i old found
+  obtain ⟨v, current, kept⟩ := (tail.registryLifecycle within).validators i old found
   have assigned : old.exitEpoch ≠ FAR_FUTURE_EPOCH := by
     intro h
     exact getCurrentEpoch_ne_farFuture twoSlots x.state
       ((UInt64.toNat_inj.mp exit).symm.trans h)
   have exitSame := kept.exitEpoch assigned
   obtain ⟨w, wFound, wKey⟩ := validators_getElem?_of_validatorKeys_prefix
-      (validatorKeys_prefix_and_distinct_of_chainSteps tail.chainSteps (.inl beforePq)).1 found
+      (validatorKeys_prefix_and_distinct_of_chainSteps tail.chainSteps within).1 found
   have equal : w = v := Option.some.inj (wFound.symm.trans current)
   have vKey : v.pubkey = key := equal ▸ wKey.trans keyEq
   have active : isActiveValidator v (getCurrentEpoch y.state) = true ∨
       isActiveValidator v (getPreviousEpoch y.state) = true := by
     have recent := (Finset.mem_filter.mp (Finset.mem_inter.mp both).1).1
-    have unique := (validatorKeys_prefix_and_distinct_of_genesis_chainSteps initialized
-      (shared.append tail).chainSteps beforePq).2
+    have unique := (shared.append tail).pubkeysDistinct_of_keys genesis
+      (shared.not_legacyKeyCollision_append tail keys within)
     have identify {j : Nat} {z : Validator} (zFound : y.state.validators.data[j]? = some z)
         (zKey : z.pubkey = key) : z = v := by
       obtain ⟨hi, rfl⟩ := Array.getElem?_eq_some_iff.mp current
@@ -1298,8 +1298,10 @@ theorem recent_inactive_same_epoch {g x y : ForkedBeaconState preset}
     {key : Cryptography.Bls.BLSPubkey}
     (member : key ∈ (recentKeys y.state ∩ recentKeys x.state) \ activeKeys x.state) :
     getCurrentEpoch y.state = getCurrentEpoch x.state :=
-  recent_inactive_same_epoch_any_fork shared tail genesis twoSlots
-    (Nat.lt_trans early (by decide)) member
+  have beforePq : y.fork < .pq := Nat.lt_trans early (by decide)
+  recent_inactive_same_epoch_any_fork shared tail genesis twoSlots (.of_lt_pq beforePq)
+    (shared.not_legacyKeyCollision_of_lt_pq
+      (Nat.lt_of_le_of_lt (fork_le_of_chainSteps tail.chainSteps) beforePq)) member
 
 private theorem carry_key_same_epoch {g x y : ForkedBeaconState preset}
     (shared : Run config checks g x) (tail : Run config checks x y)

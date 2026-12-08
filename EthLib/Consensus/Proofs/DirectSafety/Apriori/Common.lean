@@ -127,7 +127,7 @@ theorem selected_call_commonLedgerWith {g x y : ForkedBeaconState preset} {gloas
     (caps : CapOrder preset) (aligned : MaxEffectiveBalancesAligned preset)
     (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat) (flag : gloas = false → y.fork < .glamsterdam)
     (small : .glamsterdam ≤ y.fork → y.state.validators.data.size ≤ 2 ^ 40)
-    (beforePq : y.fork < .pq)
+    (pq : PqGuard shared tail)
     (high low : Nat) (guard : aprioriGuardAtWith config gloas x high)
     (starts : x.state.slot.toNat ≤ low * preset.SLOTS_PER_EPOCH.toNat)
     (call : QuorumCall (shared.append tail))
@@ -151,7 +151,7 @@ theorem selected_call_commonLedgerWith {g x y : ForkedBeaconState preset} {gloas
       fun off => Nat.lt_of_le_of_lt (fork_le_of_chainSteps steps) (flag off), bounded, guard,
       fun later => (registryGrows_of_chainSteps steps).trans
         (small (Nat.le_trans later (fork_le_of_chainSteps steps))),
-      Nat.lt_of_le_of_lt (fork_le_of_chainSteps steps) beforePq⟩
+      pq.before pre ((Run.nil.snoc (.slot call.advanced)).append post)⟩
   rw [cached.2.2.1] at absent
   have read := ledger call.before shared pre high support twoSlots cutoff absent cutoffLe
   simpa only [cached.2.2.2, commonSlashed, cached.2.1] using read
@@ -176,7 +176,8 @@ theorem selected_call_commonLedger {g x y : ForkedBeaconState preset}
   selected_call_commonLedgerWith (gloas := false)
     (fun z shared tail high supported => ledger z shared tail high supported.toSupported)
     shared tail parameters genesis caps aligned twoSlots (fun _ => early)
-    (registry_small_of_early early) (Nat.lt_trans early (by decide)) high low guard starts call
+    (registry_small_of_early early) (.of_lt_pq (Nat.lt_trans early (by decide))) high low guard
+    starts call
     lower upper cutoff cutoffLe absent
 
 /-- A successful checked active-index read identifies the validator behind every selected key. -/
@@ -1299,12 +1300,11 @@ theorem oldBoundary_leWith {g x y : ForkedBeaconState preset} {gloas : Bool}
             decide (v.exitEpoch.toNat = (getCurrentEpoch y.state).toNat))
         then effectiveAt x i else 0) ≤
     previousOnlyStake x + 2 * adjacentExitStake x (driftHorizon x high) := by
-  obtain ⟨genesis, _, _, _, _, endEpoch, guard, _, beforePq⟩ := supported
+  obtain ⟨genesis, _, _, _, _, endEpoch, guard, _, pq⟩ := supported
   -- Each position of the registry of `x` fits 64 bits.
   have xIndexable := (run_justified_separated shared genesis).1.registryIndexable
-  have uniqueX := shared.pubkeysDistinct genesis
-    (Nat.lt_of_le_of_lt (fork_le_of_chainSteps tail.chainSteps) beforePq)
-  have uniqueY := (shared.append tail).pubkeysDistinct genesis beforePq
+  have uniqueX := shared.pubkeysDistinct_of_keys genesis pq.sharedKeys
+  have uniqueY := (shared.append tail).pubkeysDistinct_of_keys genesis pq.2.1
   have epochs := UInt64.le_iff_toNat_le.mp (currentEpoch_le_of_chainSteps tail.chainSteps)
   set E := (getCurrentEpoch x.state).toNat with hE
   set Ey := (getCurrentEpoch y.state).toNat with hEy
@@ -1358,16 +1358,17 @@ theorem oldBoundary_leWith {g x y : ForkedBeaconState preset} {gloas : Bool}
     obtain ⟨before, notNow⟩ := Finset.mem_sdiff.mp only
     have unslashedX : ¬ SlashedAt x.state k := fun slashed =>
       (Finset.mem_filter.mp recentY).2
-        (slashedAt_forward tail slashed (.inl beforePq))
+        (slashedAt_forward tail slashed pq.1)
     have recentX : k ∈ recentKeys x.state :=
       Finset.mem_filter.mpr ⟨Finset.mem_union_right _ before, unslashedX⟩
-    have same := recent_inactive_same_epoch_any_fork shared tail genesis twoSlots beforePq
+    have same := recent_inactive_same_epoch_any_fork shared tail genesis twoSlots pq.1
+      pq.sharedKeys
       (Finset.mem_sdiff.mpr ⟨Finset.mem_inter.mpr ⟨recentY, recentX⟩, notNow⟩)
     refine ⟨congrArg UInt64.toNat same, ?_⟩
     obtain ⟨i, old, found, keyEq, _⟩ := (mem_keysAt_epoch_of_indexable xIndexable _ k).mp before
     obtain ⟨v, current, vKey⟩ := validators_getElem?_of_validatorKeys_prefix
       (validatorKeys_prefix_and_distinct_of_chainSteps tail.chainSteps
-        (.inl beforePq)).1 found
+        pq.1).1 found
     have inside := (Array.getElem?_eq_some_iff.mp found).1
     have bound : effectiveAt y i ≤ effectiveAt x i := by
       rcases (guarded_fork_regime (shared.append tail) genesis high endEpoch guard).2 with
@@ -1846,7 +1847,7 @@ theorem derivedProducer_of_stateWith {g x y : ForkedBeaconState preset} {gloas :
     (state : ∀ {u : ForkedBeaconState preset},
       StateProducerWith (config := config) (checks := checks) (g := g) (x := x) (y := u) gloas) :
     DerivedProducerWith (config := config) (checks := checks) (g := g) (x := x) (y := y) gloas := by
-  intro shared tail genesis parameters caps aligned twoSlots flag small beforePq high startEpoch
+  intro shared tail genesis parameters caps aligned twoSlots flag small pqGuard high startEpoch
     guard
   exact derivedDrift_le_of_prefixes high startEpoch
     (fun _ => driftWith (config := config) gloas x high) (fun _ _ _ => Nat.le_refl _)
@@ -1855,7 +1856,7 @@ theorem derivedProducer_of_stateWith {g x y : ForkedBeaconState preset} {gloas :
         fun off => Nat.lt_of_le_of_lt (fork_le_of_chainSteps post.chainSteps) (flag off), within,
         guard, fun later => (registryGrows_of_chainSteps post.chainSteps).trans
           (small (Nat.le_trans later (fork_le_of_chainSteps post.chainSteps))),
-        Nat.lt_of_le_of_lt (fork_le_of_chainSteps post.chainSteps) beforePq⟩
+        pqGuard.before pre post⟩
       twoSlots)
     tail
 
@@ -1874,7 +1875,8 @@ theorem derivedProducer_of_state {g x y : ForkedBeaconState preset}
   exact derivedProducer_of_stateWith (gloas := false)
     (fun shared tail high supported => state shared tail high supported.toSupported)
     shared tail genesis parameters caps aligned twoSlots (fun _ => early)
-    (registry_small_of_early early) (Nat.lt_trans early (by decide)) high startEpoch guard
+    (registry_small_of_early early) (.of_lt_pq (Nat.lt_trans early (by decide))) high startEpoch
+    guard
 
 section
 

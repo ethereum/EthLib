@@ -5554,9 +5554,12 @@ private theorem funding_epoch_result {fork : Fork} {s t : BeaconState preset for
 
 /-- A step spends at most the carry plus a rate per epoch it enters.
 
-The only step that changes the carry processes the epoch of its input. -/
+The only step that changes the carry processes the epoch of its input.
+
+From PQ the least withdrawal delay must be positive. -/
 private theorem funding_step_capacity_rate {x y : ForkedBeaconState preset}
-    (step : Step config checks x y) (matched : BalancesMatch x.state) (beforePq : y.fork < .pq)
+    (step : Step config checks x y) (matched : BalancesMatch x.state)
+    (delay : .pq ≤ x.fork → config.WithdrawalDelayPositive)
     {events : List (BalanceEvent preset)}
     (replayed : step.balanceEvents = .ok events) (rate : Nat → Nat)
     -- The pending deposits of the epoch that the step processes read their churn.
@@ -5638,9 +5641,7 @@ private theorem funding_step_capacity_rate {x y : ForkedBeaconState preset}
         obtain ⟨siteEvents, siteReplay⟩ := epochBalanceReplay_before siteOk
         have equal := Except.ok.inj (siteReplay.symm.trans replay)
         cases equal
-        have bound := funding_epoch_capacity_le electra
-          (absurd · (Nat.not_le_of_lt
-            (Nat.lt_of_le_of_lt (Step.slot ok).chainStep.fork_le beforePq))) siteOk siteReplay
+        have bound := funding_epoch_capacity_le electra delay siteOk siteReplay
           cachedMatch _
           (fun reset churn trace churnOk =>
             capOk run.cached reset churn cachedValidators cachedSlot trace churnOk)
@@ -5759,12 +5760,15 @@ theorem funding_run_bound (potential : ForkedBeaconState preset → Nat)
   funding_run_bound_of potential spent gained tail gloas flag high endEpoch events replayed
     (fun pre step flag reach _ added ok => stepBound pre step flag reach added ok)
 
-/-- Take the deposit carry at the end of a branch before PQ plus its deposit credits.
+/-- Take the deposit carry at the end of a branch plus its deposit credits.
 
-It is at most the carry at its start plus a rate for each epoch the branch processes. -/
+It is at most the carry at its start plus a rate for each epoch the branch processes.
+
+From PQ the least withdrawal delay must be positive. -/
 theorem funding_deposit_run_rate {g x y : ForkedBeaconState preset}
     (shared : Run config checks g x) (tail : Run config checks x y)
-    (genesis : Genesis (config := config) (checks := checks) g) (beforePq : y.fork < .pq)
+    (genesis : Genesis (config := config) (checks := checks) g)
+    (delay : .pq ≤ y.fork → config.WithdrawalDelayPositive)
     (high : Nat) (endEpoch : (getCurrentEpoch y.state).toNat ≤ high + 1)
     (events : List (BalanceEvent preset)) (replayed : tail.balanceEvents high = .ok events)
     (rate : Nat → Nat)
@@ -5794,7 +5798,7 @@ theorem funding_deposit_run_rate {g x y : ForkedBeaconState preset}
       have aEpoch := (UInt64.le_iff_toNat_le.mp step.chainStep.currentEpoch_le).trans within
       simpa using funding_step_capacity_rate step
         (run_justified_separated (shared.append pre) genesis).1.balancesMatch
-        (Nat.lt_of_le_of_lt bFork beforePq) ok rate
+        (fun late => delay (Nat.le_trans late aFork)) ok rate
         (capOk pre step member aFork aEpoch))
   rw [show ∀ l : List (BalanceEvent preset), (l.map fun _ => 0).sum = 0 by simp,
     Nat.add_zero] at bound
@@ -5822,8 +5826,8 @@ private theorem funding_deposit_run {g x y : ForkedBeaconState preset}
         depositChurnLimit config reset = .ok churn → churn.toNat ≤ rate) :
     fundingCarry y + (events.map funding_deposit_credit).sum ≤ fundingCarry x +
       ((getCurrentEpoch y.state).toNat - (getCurrentEpoch x.state).toNat) * rate := by
-  have bound := funding_deposit_run_rate shared tail genesis beforePq high endEpoch events replayed
-    (fun _ => rate) capOk
+  have bound := funding_deposit_run_rate shared tail genesis
+    (absurd · (Nat.not_le_of_lt beforePq)) high endEpoch events replayed (fun _ => rate) capOk
   simpa using bound
 
 /-- Deposit credits outside the withdrawn-key bypass spend at most `rate` per epoch.

@@ -38,6 +38,31 @@ The slot that ends the epoch pays its rewards pass.
 
 Together they fit the penalty `lambda_t` of the epoch. -/
 
+/-- Under the guard of PQ, the allowance pays the other credits of each head from `x`.
+
+The head does not cross into PQ, and it may leave the branch. -/
+theorem PqGuard.others {g x y : ForkedBeaconState preset} {shared : Run config checks g x}
+    {tail : Run config checks x y} (pq : PqGuard shared tail)
+    (genesis : Genesis (config := config) (checks := checks) g) (caps : CapOrder preset)
+    (aligned : MaxEffectiveBalancesAligned preset) (electra : .pectra ≤ x.fork) (gloas : Bool)
+    (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat) (high : Nat)
+    (guard : aprioriGuardAtWith config gloas x high) :
+    ∀ {u : ForkedBeaconState preset} (head : Run config checks x u),
+      (gloas = false → u.fork < .glamsterdam) → PqUncrossed x.fork u.fork →
+        (getCurrentEpoch u.state).toNat ≤ high + 1 →
+        ∀ found, head.balanceEvents high = .ok found → (found.map otherCredit).sum ≤
+          whistleblowerAllowanceWith preset config gloas (referenceCount x)
+            (scheduledActivationCount x) (unassignedPreStake x) (fundingCarry x)
+            (exitedSlashableCount x) (driftHorizon x high) (preElectraEpochs config x high) := by
+  intro u head headFlag headPq within found read
+  -- A head at PQ starts at PQ, and so does the tail.
+  have late (pqHead : .pq ≤ u.fork) : .pq ≤ y.fork :=
+    Nat.le_trans (headPq.resolve_left (Nat.not_lt_of_le pqHead))
+      (fork_le_of_chainSteps tail.chainSteps)
+  exact otherCredit_le_allowanceWith_electra shared genesis head caps aligned electra gloas
+    headFlag headPq pq.sharedKeys (fun pqHead => pq.2.2.1 (late pqHead))
+    (fun pqHead => pq.2.2.2 (late pqHead)) twoSlots high within guard read
+
 /-- The cohort of the producer, by registry position: the keys active and unslashed at `x`. -/
 def penaltyCohort (x : ForkedBeaconState preset) : Finset Nat :=
   ((getActiveValidatorIndices x.state (getCurrentEpoch x.state)).toFinset.filter fun i =>
@@ -235,7 +260,7 @@ private theorem segment_penalties_core {g x m n : ForkedBeaconState preset}
     (high : Nat) (gloas : Bool) (guard : aprioriGuardAtWith config gloas x high)
     -- `t` is the number of epochs from `x` to `m`.
     (toM : Run config checks x m) (mid : Run config checks m n)
-    (flag : gloas = false → n.fork < .glamsterdam) (beforePq : n.fork < .pq)
+    (flag : gloas = false → n.fork < .glamsterdam)
     (endEpoch : (getCurrentEpoch n.state).toNat ≤ high + 1)
     -- The blocks of the segment read the total of `m`, and so does its rewards pass, if it has one.
     --
@@ -299,12 +324,8 @@ private theorem segment_penalties_core {g x m n : ForkedBeaconState preset}
       ∀ total perIncrement, getTotalActiveBalance m.state = .ok total →
         getBaseRewardPerIncrement preset total = .ok perIncrement →
         sourceDebits .sync during * 28 ≤ preset.epochIssuanceBeforeAltair total.toNat := by
-    have zPq : z.fork < .pq := by
-      rw [inner.fork_eq_of_same_epoch same]
-      exact Nat.lt_of_le_of_lt (fork_le_of_chainSteps mid.chainSteps) beforePq
     obtain ⟨effective, free, reads, syncCredits⟩ :=
-      epoch_sync_data inner mAltair same (fun late => absurd late (Nat.not_le_of_lt zPq)) high
-        duringOk
+      epoch_sync_data inner mAltair same high duringOk
     refine ⟨effective, free, ?_, fun total _ totalOk _ => syncCredits total totalOk⟩
     rcases reads with ⟨total, perIncrement, totalOk, per⟩ | quiet
     · exact sync_penalty_envelopeWith (syncCredits total totalOk) (totalBound total totalOk)
@@ -401,9 +422,7 @@ private theorem segment_penalties_le {g x m n : ForkedBeaconState preset}
     (high : Nat) (gloas : Bool) (guard : aprioriGuardAtWith config gloas x high)
     (unit : preset.EFFECTIVE_BALANCE_INCREMENT.toNat ≤ stakeCeilingAtWith config gloas x high 0)
     (toM : Run config checks x m) (mid : Run config checks m n)
-    (flag : gloas = false → n.fork < .glamsterdam)
-    -- The run ends before PQ.
-    (beforePq : n.fork < .pq)
+    (flag : gloas = false → n.fork < .glamsterdam) (pq : PqGuard shared (toM.append mid))
     (endEpoch : (getCurrentEpoch n.state).toNat ≤ high + 1)
     (starts : ∀ {u w : ForkedBeaconState preset} (step : Step config checks u w),
       mid.Contains step → getCurrentEpoch u.state = getCurrentEpoch m.state)
@@ -424,15 +443,12 @@ private theorem segment_penalties_le {g x m n : ForkedBeaconState preset}
         (stakeFloorAtWith config gloas x high (ix x m)) (ix x m) := by
   have mFlag : gloas = false → m.fork < .glamsterdam := fun unset =>
     Nat.lt_of_le_of_lt (fork_le_of_chainSteps mid.chainSteps) (flag unset)
-  have mPq : m.fork < .pq := Nat.lt_of_le_of_lt (fork_le_of_chainSteps mid.chainSteps) beforePq
-  have xPq : x.fork < .pq := Nat.lt_of_le_of_lt (fork_le_of_chainSteps toM.chainSteps) mPq
+  have guardM := pq.before toM mid
   have mn := UInt64.le_iff_toNat_le.mp (currentEpoch_le_of_chainSteps mid.chainSteps)
   obtain ⟨r, pre, inner, _, _, _, _, _, sameM, current, previous, _⟩ :=
-    activeStake_prefix_witnessOn shared genesis toM electra gloas mFlag mPq high
-      (by omega) guard aligned unit
-      (fun head headFlag headPq within found ok => otherCredit_le_allowanceWith_electra
-        shared genesis head caps aligned electra gloas headFlag headPq
-        twoSlots high within guard ok)
+    activeStake_prefix_witnessOn shared genesis toM electra gloas mFlag guardM.1
+      guardM.sharedKeys guardM.2.2.1 high (by omega) guard aligned unit
+      (pq.others genesis caps aligned electra gloas twoSlots high guard)
       (fun head reach headFlag before total ok =>
         floor head (reach.append mid) headFlag (by omega) total ok)
   have ceilingM := activeStake_same_epoch inner
@@ -440,8 +456,8 @@ private theorem segment_penalties_le {g x m n : ForkedBeaconState preset}
   rw [← sameM] at ceilingM
   have mono := ceilingAtWith_mono (config := config) electra gloas high
   apply segment_penalties_core shared genesis (Nat.le_trans (by decide) electra) (.inl electra)
-    high gloas guard toM mid flag beforePq endEpoch ?_
-    ((floor_le_ceilingWith shared genesis (shared.not_legacyKeyCollision_of_lt_pq xPq)
+    high gloas guard toM mid flag endEpoch ?_
+    ((floor_le_ceilingWith shared genesis pq.sharedKeys
       electra gloas _).trans (Nat.le_add_right _ _))
     starts floor eligible replayed
   intro total totalOk
@@ -703,8 +719,7 @@ private theorem run_penalties_upto {g x y : ForkedBeaconState preset}
     (high : Nat) (gloas : Bool) (guard : aprioriGuardAtWith config gloas x high)
     (unit : preset.EFFECTIVE_BALANCE_INCREMENT.toNat ≤ stakeCeilingAtWith config gloas x high 0)
     (tail : Run config checks x y) (flag : gloas = false → y.fork < .glamsterdam)
-    -- The run ends before PQ.
-    (beforePq : y.fork < .pq)
+    (pq : PqGuard shared tail)
     (endEpoch : (getCurrentEpoch y.state).toNat ≤ high + 1)
     (floor : ∀ {u : ForkedBeaconState preset}, Run config checks x u → Run config checks u y →
       (gloas = false → u.fork < .glamsterdam) →
@@ -726,7 +741,7 @@ private theorem run_penalties_upto {g x y : ForkedBeaconState preset}
   have ny := UInt64.le_iff_toNat_le.mp (currentEpoch_le_of_chainSteps rest.chainSteps)
   exact segment_penalties_le shared genesis caps aligned electra twoSlots high gloas guard unit
     toM mid (fun unset => Nat.lt_of_le_of_lt (fork_le_of_chainSteps rest.chainSteps) (flag unset))
-    (Nat.lt_of_le_of_lt (fork_le_of_chainSteps rest.chainSteps) beforePq) (by omega) starts
+    (pq.before (toM.append mid) rest) (by omega) starts
     (fun head reach headFlag before =>
       floor head (reach.append rest) headFlag (by omega)) weights ok
 
@@ -754,8 +769,7 @@ private theorem run_penalties_le {g x y : ForkedBeaconState preset}
     (high : Nat) (gloas : Bool) (guard : aprioriGuardAtWith config gloas x high)
     (unit : preset.EFFECTIVE_BALANCE_INCREMENT.toNat ≤ stakeCeilingAtWith config gloas x high 0)
     (tail : Run config checks x y) (flag : gloas = false → y.fork < .glamsterdam)
-    -- The run ends before PQ.
-    (beforePq : y.fork < .pq)
+    (pq : PqGuard shared tail)
     (endEpoch : (getCurrentEpoch y.state).toNat ≤ high + 1)
     (floor : ∀ {u : ForkedBeaconState preset}, Run config checks x u → Run config checks u y →
       (gloas = false → u.fork < .glamsterdam) →
@@ -772,7 +786,7 @@ private theorem run_penalties_le {g x y : ForkedBeaconState preset}
       windowPenaltiesWith (config := config) gloas x high (ix x y + 1) := by
   -- Every step of the branch starts by the epoch of `y`.
   exact run_penalties_upto shared genesis caps aligned electra twoSlots high gloas guard unit
-    tail flag beforePq endEpoch floor eligible (ix x y + 1) (steps_before_end tail) replayed
+    tail flag pq endEpoch floor eligible (ix x y + 1) (steps_before_end tail) replayed
 
 /-- The penalty envelope of the a priori bound, from Electra, under the floor of the active stake.
 
@@ -803,11 +817,11 @@ private theorem penaltyProducer_of_floor {g x y : ForkedBeaconState preset}
       fun i => if (x.state.validators.data[i.toNat]?.map (·.slashed)).getD true then 0
         else floorPenaltyDebit i.toNat e).sum).sum ≤
       windowPenaltiesWith (config := config) gloas x high (ix x y + 1) := by
-  obtain ⟨genesis, -, caps, aligned, flag, endEpoch, guard, -, beforePq⟩ := supported
+  obtain ⟨genesis, -, caps, aligned, flag, endEpoch, guard, -, pq⟩ := supported
   refine (List.sum_le_sum fun e _ => producer_le_cohort x
     (run_justified_separated shared genesis).1.registryIndexable (floorPenaltyDebit · e)).trans ?_
   exact run_penalties_le shared genesis caps aligned electra twoSlots high gloas guard unit
-    tail flag beforePq endEpoch floor eligible replayed
+    tail flag pq endEpoch floor eligible replayed
 
 /-- From Electra, the cuts of a supported branch extend to a round ledger of its flag.
 
@@ -827,10 +841,8 @@ private theorem LedgerCuts.roundLedger_of_floor (gloas : Bool)
       ∑ j ∈ penaltyCohort x, eligibleWeight z.state j ≤
         stakeCeilingAtWith config gloas x high (ix x z) + slashedUnwithdrawnStake x) :
     ∃ result : RoundLedgerWith gloas tail high, result.toLedgerCuts = ledger := by
-  obtain ⟨genesis, -, caps, aligned, flag, endEpoch, guard, -, beforePq⟩ := id supported
-  have xPq := Nat.lt_of_le_of_lt (fork_le_of_chainSteps tail.chainSteps) beforePq
-  have unit := ceiling_unit_of_guardWith shared genesis
-    (shared.not_legacyKeyCollision_of_lt_pq xPq) aligned electra guard
+  obtain ⟨genesis, -, caps, aligned, flag, endEpoch, guard, -, pq⟩ := id supported
+  have unit := ceiling_unit_of_guardWith shared genesis pq.sharedKeys aligned electra guard
   obtain ⟨events, replayed⟩ := tail.balanceEvents_ok_any_fork high
   have numeric := penaltyProducer_of_floor shared tail high gloas supported twoSlots
     electra unit floor eligible events replayed
@@ -839,11 +851,8 @@ private theorem LedgerCuts.roundLedger_of_floor (gloas : Bool)
     omega
   exact ledger.roundLedger_electraWith gloas shared supported electra twoSlots replayed
     (numeric.trans (penalties_monotoneWith gloas x high horizon))
-    (run_partials_le_paid_of_endpoint_floorOn shared genesis tail electra gloas flag beforePq high
-      endEpoch guard aligned unit
-      (fun head headFlag headPq within found read => otherCredit_le_allowanceWith_electra
-        shared genesis head caps aligned electra gloas headFlag
-        headPq twoSlots high within guard read)
+    (run_partials_le_paid_of_endpoint_floorOn shared genesis tail electra gloas flag pq high
+      endEpoch guard aligned unit (pq.others genesis caps aligned electra gloas twoSlots high guard)
       floor replayed)
 
 /-- The cohort keys of `x` still retained at `cutoff`, as a queue of virtual consolidations.
@@ -1265,14 +1274,14 @@ private theorem retained_epoch {fork : Fork} {s t middle : BeaconState preset fo
 
 private theorem reached_exit_delay {g x z : ForkedBeaconState preset} {high : Nat}
     (shared : Run config checks g x) (pre : Run config checks x z)
-    (genesis : Genesis (config := config) (checks := checks) g) (early : z.fork < .pq)
+    (genesis : Genesis (config := config) (checks := checks) g)
+    (delays : .pq ≤ z.fork → config.WithdrawalDelaysOrdered)
     {gloas : Bool} (guard : aprioriGuardAtWith config gloas x high) :
     ∀ (i : Nat) (v : Validator), z.state.validators.data[i]? = some v →
       v.exitEpoch ≠ FAR_FUTURE_EPOCH → v.exitEpoch.toNat + 2 ≤ v.withdrawableEpoch.toNat := by
   obtain ⟨-, -, -, -, -, -, -, -, -, delay, -, -, -, -⟩ := guard
   intro i v found assigned
-  have delayed := (shared.append pre).exit_withdrawable_delay genesis
-    (absurd · (Nat.not_le_of_lt early)) i v found assigned
+  have delayed := (shared.append pre).exit_withdrawable_delay genesis delays i v found assigned
   omega
 
 private theorem finite_of_earlier {z y : ForkedBeaconState preset}
@@ -1288,7 +1297,7 @@ private theorem retained_credits_le_allowance {g x y : ForkedBeaconState preset}
     (shared : Run config checks g x) (genesis : Genesis (config := config) (checks := checks) g)
     (tail : Run config checks x y) (caps : CapOrder preset)
     (aligned : MaxEffectiveBalancesAligned preset) (electra : .pectra ≤ x.fork)
-    (gloas : Bool) (flag : gloas = false → y.fork < .glamsterdam) (beforePq : y.fork < .pq)
+    (gloas : Bool) (flag : gloas = false → y.fork < .glamsterdam) (pq : PqGuard shared tail)
     (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
     (high : Nat) (endEpoch : (getCurrentEpoch y.state).toNat ≤ high + 1)
     (guard : aprioriGuardAtWith config gloas x high)
@@ -1298,8 +1307,9 @@ private theorem retained_credits_le_allowance {g x y : ForkedBeaconState preset}
         (unassignedPreStake x) (fundingCarry x) (exitedSlashableCount x)
         (driftHorizon x high) (preElectraEpochs config x high) := by
   rw [fundingCredit_sum]
-  exact Nat.add_le_add_left (otherCredit_le_allowanceWith_electra shared genesis tail caps aligned
-    electra gloas flag beforePq twoSlots high endEpoch guard replayed) _
+  exact Nat.add_le_add_left (otherCredit_le_allowanceWith_electra shared genesis tail caps
+    aligned electra gloas flag pq.1 pq.sharedKeys pq.2.2.1 pq.2.2.2 twoSlots high endEpoch guard
+    replayed) _
 
 private theorem retained_upgrades {s t : ForkedBeaconState preset}
     (x : ForkedBeaconState preset) (cutoff : Epoch)
@@ -1518,7 +1528,7 @@ private theorem retained_run_bound {g x y : ForkedBeaconState preset}
     (shared : Run config checks g x) (genesis : Genesis (config := config) (checks := checks) g)
     (tail : Run config checks x y) (caps : CapOrder preset)
     (electra : .pectra ≤ x.fork) (gloas : Bool) (flag : gloas = false → y.fork < .glamsterdam)
-    (beforePq : y.fork < .pq)
+    (pq : PqGuard shared tail)
     (high : Nat) (endEpoch : (getCurrentEpoch y.state).toNat ≤ high + 1)
     (guard : aprioriGuardAtWith config gloas x high)
     {events : List (BalanceEvent preset)} (replayed : tail.balanceEvents high = .ok events) :
@@ -1534,8 +1544,9 @@ private theorem retained_run_bound {g x y : ForkedBeaconState preset}
       (getCurrentEpoch u.state) + fundingCarry u) (fun _ => 0) fundingCredit
     tail gloas flag high endEpoch events replayed
     (fun {a b} pre step stepFlag bReach bWithin added addedOk => by
-      have bPq : b.fork < .pq := Nat.lt_of_le_of_lt bReach beforePq
-      have aPq : a.fork < .pq := Nat.lt_of_le_of_lt step.chainStep.fork_le bPq
+      have stepWithin : PqUncrossed a.fork b.fork := (pre.pqUncrossed_suffix pq.1).prefix bReach
+      have aDelays : .pq ≤ a.fork → config.WithdrawalDelaysOrdered := fun late =>
+        pq.2.2.1 (Nat.le_trans late (Nat.le_trans step.chainStep.fork_le bReach))
       have reached := shared.append pre
       have holds := (run_justified_separated reached genesis).1
       have aElectra := Nat.le_trans electra (fork_le_of_chainSteps pre.chainSteps)
@@ -1544,10 +1555,9 @@ private theorem retained_run_bound {g x y : ForkedBeaconState preset}
         omega
       cases step with
       | slot ok =>
-        simpa using retained_slot x aElectra gloas stepFlag (.inl bPq) holds.registryIndexable delay
-          holds.balancesMatch holds.exitsOrdered
-          (fun witness => reached.pendingConsolidation_invariant genesis witness (by omega)
-            (fun pq => absurd pq (Nat.not_le_of_lt aPq)))
+        simpa using retained_slot x aElectra gloas stepFlag stepWithin holds.registryIndexable
+          delay holds.balancesMatch holds.exitsOrdered
+          (fun witness => reached.pendingConsolidation_invariant genesis witness (by omega) aDelays)
           (registryGrows_of_chainSteps pre.chainSteps) ok added addedOk
       | @block fork s t engine signed due ok =>
         obtain ⟨run, rfl⟩ := applySignedBlock_steps ok
@@ -1581,7 +1591,7 @@ private theorem retained_anchor_le_ceiling {g x r : ForkedBeaconState preset}
     (pre : Run config checks x r) (caps : CapOrder preset)
     (aligned : MaxEffectiveBalancesAligned preset)
     (electra : .pectra ≤ x.fork) (gloas : Bool) (flag : gloas = false → r.fork < .glamsterdam)
-    (beforePq : r.fork < .pq) (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
+    (pq : PqGuard shared pre) (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
     (high : Nat) (endEpoch : (getCurrentEpoch r.state).toNat ≤ high + 1)
     (guard : aprioriGuardAtWith config gloas x high)
     {before : List (BalanceEvent preset)} (beforeOk : pre.balanceEvents high = .ok before)
@@ -1590,10 +1600,10 @@ private theorem retained_anchor_le_ceiling {g x r : ForkedBeaconState preset}
           preset.epochIssuanceBeforeAltair (stakeCeilingAtWith config gloas x high s)) :
     retainedFundingPotential x r.state (fundingSources r.state) (getCurrentEpoch r.state) ≤
       stakeCeilingAtWith config gloas x high (ix x r) := by
-  have conserved := retained_run_bound shared genesis pre caps electra gloas flag beforePq high
+  have conserved := retained_run_bound shared genesis pre caps electra gloas flag pq high
     endEpoch guard beforeOk
   have credit := retained_credits_le_allowance shared genesis pre caps aligned electra gloas flag
-    beforePq twoSlots high endEpoch guard beforeOk
+    pq twoSlots high endEpoch guard beforeOk
   have notBefore : ¬ x.fork < .pectra := Nat.not_lt_of_ge electra
   have zero : preElectraEpochs config x high = 0 := by simp [preElectraEpochs, notBefore]
   have base : fundedStake x + previousOnlyStake x + fundingCarry x +
@@ -1625,7 +1635,8 @@ private theorem eligible_le_retained_anchor {g x r z y : ForkedBeaconState prese
     (shared : Run config checks g x) (genesis : Genesis (config := config) (checks := checks) g)
     (caps : CapOrder preset) {gloas : Bool} (guard : aprioriGuardAtWith config gloas x high)
     (_electra : .pectra ≤ x.fork) (pre : Run config checks x r) (inner : Run config checks r z)
-    (same : getCurrentEpoch z.state = getCurrentEpoch r.state) (beforePq : z.fork < .pq)
+    (same : getCurrentEpoch z.state = getCurrentEpoch r.state)
+    (delays : .pq ≤ z.fork → config.WithdrawalDelaysOrdered)
     (before : (getCurrentEpoch z.state).toNat < (getCurrentEpoch y.state).toNat)
     (endEpoch : (getCurrentEpoch y.state).toNat ≤ high + 1) :
     (∑ i ∈ penaltyCohort x, eligibleWeight z.state i) ≤
@@ -1646,8 +1657,7 @@ private theorem eligible_le_retained_anchor {g x r z y : ForkedBeaconState prese
   have sizes := registryGrows_of_chainSteps pre.chainSteps
   have finite := finite_of_earlier before
   rw [same] at finite before
-  have ordered := reached_exit_delay shared (pre.append inner) genesis
-    beforePq guard
+  have ordered := reached_exit_delay shared (pre.append inner) genesis delays guard
   have effective := run_same_epoch_effective inner same
   have exits := (run_justified_separated (shared.append pre) genesis).1.exitsOrdered
   have slashedBound :=
@@ -1663,7 +1673,8 @@ private theorem eligible_le_retained_anchor {g x r z y : ForkedBeaconState prese
   obtain ⟨v, foundR⟩ : ∃ v, r.state.validators.data[i]? = some v :=
     ⟨_, Array.getElem?_eq_getElem (inside i member)⟩
   obtain ⟨w', foundZ', kept⟩ :=
-    (inner.registryLifecycle (.inl beforePq)).validators i v foundR
+    (inner.registryLifecycle
+      ((inner.fork_eq_of_same_epoch same).symm ▸ PqUncrossed.refl _)).validators i v foundR
   obtain rfl : w' = w := Option.some.inj (foundZ'.symm.trans foundZ)
   have live := eligible_active_or_withdrawable (s := z.state)
     (by rw [same]; exact finite) (ordered i w' foundZ) eligible
@@ -1883,7 +1894,7 @@ private theorem anchor_floor_core {g x r : ForkedBeaconState preset} {high : Nat
   --
   -- That balance meets the same bound by the balance floor of one key over the branch to that step.
   have support := supported
-  obtain ⟨genesis, parameters, caps, aligned, flag, endEpoch, guard, small, beforePq⟩ := supported
+  obtain ⟨genesis, parameters, caps, aligned, flag, endEpoch, guard, small, pq⟩ := supported
   have xIndexable := (run_justified_separated shared genesis).1.registryIndexable
   have far := window_below_far twoSlots guard
   have order := UInt64.le_iff_toNat_le.mp (currentEpoch_le_of_chainSteps pre.chainSteps)
@@ -1896,7 +1907,7 @@ private theorem anchor_floor_core {g x r : ForkedBeaconState preset} {high : Nat
         endEpoch, guard,
       fun later => (registryGrows_of_chainSteps post.chainSteps).trans
         (small (Nat.le_trans later (fork_le_of_chainSteps post.chainSteps))),
-      Nat.lt_of_le_of_lt (fork_le_of_chainSteps post.chainSteps) beforePq⟩
+      pq.before head post⟩
   -- The keys of the cohort scheduled to exit within the window at `x`, and the others.
   let S := (penaltyCohort x).filter fun i => (x.state.validators.data[i]?).any fun v =>
     decide (v.exitEpoch.toNat ≤ horizonEnd x high)
@@ -1936,7 +1947,7 @@ private theorem anchor_floor_core {g x r : ForkedBeaconState preset} {high : Nat
       simpa only [isActiveValidator, Bool.and_eq_true, decide_eq_true_eq] using active
     have set := Consensus.Internal.assigned_of_active active
     obtain ⟨w, foundR, life⟩ :=
-      (pre.registryLifecycle (.inl beforePq)).validators i v found
+      (pre.registryLifecycle pq.1).validators i v found
     have round (tail : Run config checks x r) (j : Nat) :
         (if FirstDown tail j then preset.EFFECTIVE_BALANCE_INCREMENT.toNat else 0) ≤
           preset.EFFECTIVE_BALANCE_INCREMENT.toNat := by
@@ -1966,7 +1977,7 @@ private theorem anchor_floor_core {g x r : ForkedBeaconState preset} {high : Nat
       obtain ⟨c, chosen, amount⟩ := (stops i).charge_of_new_exit
         found foundR unset assigned
       have cutoff := (stops i).charge_cutoff chosen
-        (.inl beforePq) (high + 1) ⟨w, foundR, by omega⟩
+        pq.1 (high + 1) ⟨w, foundR, by omega⟩
       have actual := (stops i).selected
       rw [chosen] at actual
       obtain ⟨-, -, -, -, -, -, -, -, vs, -, atStop, -, unsetStop, -, -⟩ := actual
@@ -1984,8 +1995,7 @@ private theorem anchor_floor_core {g x r : ForkedBeaconState preset} {high : Nat
       refine ⟨part, 0, c.amount, vs.slashed, fun _ =>
         ⟨included, by unfold base; rw [amount]; omega, .inl rfl, .inr ⟨c, chosen, rfl, cutoff⟩⟩⟩
   choose part kept charged flag facts using key
-  have unique := shared.pubkeysDistinct genesis
-    (Nat.lt_of_le_of_lt (fork_le_of_chainSteps pre.chainSteps) beforePq)
+  have unique := shared.pubkeysDistinct_of_keys genesis pq.sharedKeys
   have inCohort : ∀ i ∈ R, i ∈ penaltyCohort x := fun i member => (Finset.mem_filter.mp member).1
   have indices : ∀ i ∈ penaltyCohort x, i < x.state.validators.data.size :=
     fun i member => penaltyCohort_inside member
@@ -2096,7 +2106,7 @@ private theorem electra_anchor_budgets {g x r : ForkedBeaconState preset} {high 
     (electra : .pectra ≤ x.fork)
     (unit : preset.EFFECTIVE_BALANCE_INCREMENT.toNat ≤ stakeCeilingAtWith config gloas x high 0)
     (others : ∀ {u : ForkedBeaconState preset} (head : Run config checks x u),
-      (gloas = false → u.fork < .glamsterdam) → u.fork < .pq →
+      (gloas = false → u.fork < .glamsterdam) → PqUncrossed x.fork u.fork →
         (getCurrentEpoch u.state).toNat ≤ high + 1 →
         ∀ found, head.balanceEvents high = .ok found → (found.map otherCredit).sum ≤
           whistleblowerAllowanceWith preset config gloas (referenceCount x)
@@ -2126,15 +2136,15 @@ private theorem electra_anchor_budgets {g x r : ForkedBeaconState preset} {high 
               duePartialWithdrawals x (driftHorizon x high)) ∧
     (events.map fun e => ∑ j ∈ penaltyCohort x, floorPenaltyDebit j e).sum ≤
       windowPenaltiesWith (config := config) gloas x high (ix x r) := by
-  obtain ⟨genesis, -, caps, aligned, flag, endEpoch, guard, -, beforePq⟩ := supported
+  obtain ⟨genesis, -, caps, aligned, flag, endEpoch, guard, -, pq⟩ := supported
   have order := UInt64.le_iff_toNat_le.mp (currentEpoch_le_of_chainSteps pre.chainSteps)
   refine ⟨fun keys carrier charge parts inside selected prefixes => ?_,
     run_penalties_upto shared genesis caps aligned electra twoSlots high gloas guard unit
-      pre flag beforePq endEpoch floor eligible (ix x r)
+      pre flag pq endEpoch floor eligible (ix x r)
       (fun step member => by have := starts step member; simp only [ix]; omega) replayed⟩
-  exact stopped_joint_budget_of_ceilingOn shared genesis pre electra gloas flag beforePq high
+  exact stopped_joint_budget_of_ceilingOn shared genesis pre electra gloas flag pq high
     endEpoch guard aligned unit others floor replayed stops carrier charge selected _
-    (stopped_partial_occurrences_any_fork shared genesis pre (.inl beforePq) endEpoch replayed keys
+    (stopped_partial_occurrences_any_fork shared genesis pre pq.1 endEpoch replayed keys
       parts
       (fun i member => penaltyCohort_inside (inside member)) prefixes)
 
@@ -2244,7 +2254,7 @@ private theorem endpoint_floor_le_total {g x u : ForkedBeaconState preset} {high
     (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
     (unit : preset.EFFECTIVE_BALANCE_INCREMENT.toNat ≤ stakeCeilingAtWith config gloas x high 0)
     (others : ∀ {v : ForkedBeaconState preset} (head : Run config checks x v),
-      (gloas = false → v.fork < .glamsterdam) → v.fork < .pq →
+      (gloas = false → v.fork < .glamsterdam) → PqUncrossed x.fork v.fork →
         (getCurrentEpoch v.state).toNat ≤ high + 1 →
         ∀ found, head.balanceEvents high = .ok found → (found.map otherCredit).sum ≤
           whistleblowerAllowanceWith preset config gloas (referenceCount x)
@@ -2351,7 +2361,7 @@ private theorem floor_bound_of_guards {g x y : ForkedBeaconState preset}
   -- The per-key trace of the branch gives a floor on its balance at every state.
   --
   -- The effective balance follows the balance down.
-  obtain ⟨genesis, _, caps, _, _, endEpoch, guard, small, beforePq⟩ := supported
+  obtain ⟨genesis, _, caps, _, _, endEpoch, guard, small, pq⟩ := supported
   have positive := guard
   obtain ⟨increment, _, _, _, _, _, _, quotient, _, delay, _⟩ := positive
   have far := window_below_far (config := config) twoSlots guard
@@ -2376,18 +2386,18 @@ private theorem floor_bound_of_guards {g x y : ForkedBeaconState preset}
     refine ⟨?_, short_window_of_guardWith guard endEpoch ((Run.nil.snoc step).append post),
       quotients pre step post, fun added addedOk =>
         no_crossing_of_regime_any_fork shared pre genesis caps step (regime pre step post)
-          (.inl (Nat.lt_of_le_of_lt (fork_le_of_chainSteps post.chainSteps) beforePq)) addedOk⟩
+          (post.pqUncrossed_prefix (pre.pqUncrossed_suffix pq.1)) addedOk⟩
     -- An assigned exit stays until `y`; an unassigned one is past the window.
     by_cases assigned : u.exitEpoch = FAR_FUTURE_EPOCH
     · rw [assigned]; exact far
     · obtain ⟨z, located, life⟩ :=
-        (post.registryLifecycle (.inl beforePq)).validators i u found
+        (post.registryLifecycle ((pre.snoc step).pqUncrossed_suffix pq.1)).validators i u found
       have same := Option.some.inj (located.symm.trans final)
       subst z
       rw [← life.exitEpoch assigned]
       exact later
   obtain ⟨last, _, _, debt, _, z, located, _, _, path⟩ :=
-    FloorTrace.run shared tail genesis caps (by omega) small (.inl beforePq) high endEpoch
+    FloorTrace.run shared tail genesis caps (by omega) small pq.1 high endEpoch
       (UInt64.ofNat i) v
       (by rwa [back]) unslashed activated (min (effectiveAt x i) (actualBalanceAt x i))
       (base x i) (minSlashingPenaltyQuotient preset (preElectraEpochs config x high))
@@ -2485,7 +2495,7 @@ private theorem prefix_witness_issuance_actual {v r y : ForkedBeaconState preset
     (tail : Run config checks v y) (pre : Run config checks v r)
     (inner : Run config checks r y) (split : tail = pre.append inner)
     (electra : .pectra ≤ r.fork)
-    (same : getCurrentEpoch y.state = getCurrentEpoch r.state) (beforePq : y.fork < .pq)
+    (same : getCurrentEpoch y.state = getCurrentEpoch r.state)
     (aligned : EffectiveBalancesAligned r.state)
     (inc : 0 < preset.EFFECTIVE_BALANCE_INCREMENT.toNat)
     (ceiling : Nat → Nat)
@@ -2513,7 +2523,7 @@ private theorem prefix_witness_issuance_actual {v r y : ForkedBeaconState preset
   have exactReplay := balanceEvents_append pre inner high beforeOk duringOk
   rw [← split] at exactReplay
   obtain rfl := Except.ok.inj (replayed.symm.trans exactReplay)
-  have insideBound := epoch_prefix_issuance_le inner electra same beforePq aligned inc unit
+  have insideBound := epoch_prefix_issuance_le inner electra same aligned inc unit
     previousLe currentLe ratio high duringOk
   simp only [sourceCredits_append, same, Finset.sum_range_succ]
   omega
@@ -2530,16 +2540,12 @@ private theorem issuance_of_endpoint_floor {g x y : ForkedBeaconState preset}
     {events : List (BalanceEvent preset)} (replayed : tail.balanceEvents high = .ok events) :
     sourceCredits .rewards events + sourceCredits .sync events ≤
         windowIssuanceWith (config := config) gloas x high := by
-  obtain ⟨genesis, _, caps, aligned, flag, endEpoch, guard, _, beforePq⟩ := supported
-  have xPq := Nat.lt_of_le_of_lt (fork_le_of_chainSteps tail.chainSteps) beforePq
-  have unit := ceiling_unit_of_guardWith shared genesis
-    (shared.not_legacyKeyCollision_of_lt_pq xPq) aligned electra guard
+  obtain ⟨genesis, _, caps, aligned, flag, endEpoch, guard, _, pq⟩ := supported
+  have unit := ceiling_unit_of_guardWith shared genesis pq.sharedKeys aligned electra guard
   obtain ⟨r, pre, inner, before, during, split, beforeOk, duringOk, same, current, previous,
-    issued⟩ := activeStake_prefix_witnessOn shared genesis tail electra gloas flag beforePq
-      high endEpoch guard aligned unit
-      (fun head headFlag headPq within found ok => otherCredit_le_allowanceWith_electra
-        shared genesis head caps aligned electra gloas headFlag headPq
-        twoSlots high within guard ok)
+    issued⟩ := activeStake_prefix_witnessOn shared genesis tail electra gloas flag pq.1
+      pq.sharedKeys pq.2.2.1 high endEpoch guard aligned unit
+      (pq.others genesis caps aligned electra gloas twoSlots high guard)
       (fun head reach headFlag earlier => floor head reach headFlag (Nat.le_of_lt earlier))
   have rFlag : gloas = false → r.fork < .glamsterdam := fun unset =>
     Nat.lt_of_le_of_lt (fork_le_of_chainSteps inner.chainSteps) (flag unset)
@@ -2559,7 +2565,7 @@ private theorem issuance_of_endpoint_floor {g x y : ForkedBeaconState preset}
     intro total totalOk
     have lower := floor pre inner rFlag (by rw [same]) total totalOk
     exact ratio.trans (Nat.mul_le_mul_left _ lower)
-  have all := prefix_witness_issuance_actual tail pre inner split rElectra same beforePq
+  have all := prefix_witness_issuance_actual tail pre inner split rElectra same
     ((run_justified_separated (shared.append pre) genesis).1.aligned aligned) guard.1
     (stakeCeilingAtWith config gloas x high) (unit.trans (mono (Nat.zero_le _))) previous current
     ratioActual high replayed beforeOk duringOk issued
@@ -2578,7 +2584,7 @@ private theorem eligible_le_ceiling_of_floor {g x z y : ForkedBeaconState preset
     (caps : CapOrder preset) (aligned : MaxEffectiveBalancesAligned preset)
     (electra : .pectra ≤ x.fork) (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
     (toZ : Run config checks x z) (post : Run config checks z y)
-    (gloas : Bool) (flag : gloas = false → y.fork < .glamsterdam) (beforePq : y.fork < .pq)
+    (gloas : Bool) (flag : gloas = false → y.fork < .glamsterdam) (pq : PqGuard shared toZ)
     (high : Nat) (endEpoch : (getCurrentEpoch y.state).toNat ≤ high + 1)
     (before : (getCurrentEpoch z.state).toNat < (getCurrentEpoch y.state).toNat)
     (guard : aprioriGuardAtWith config gloas x high)
@@ -2592,22 +2598,18 @@ private theorem eligible_le_ceiling_of_floor {g x z y : ForkedBeaconState preset
       stakeCeilingAtWith config gloas x high (ix x z) := by
   have zFlag : gloas = false → z.fork < .glamsterdam := fun unset =>
     Nat.lt_of_le_of_lt (fork_le_of_chainSteps post.chainSteps) (flag unset)
-  have zPq : z.fork < .pq := Nat.lt_of_le_of_lt (fork_le_of_chainSteps post.chainSteps) beforePq
-  have xPq := Nat.lt_of_le_of_lt (fork_le_of_chainSteps toZ.chainSteps) zPq
   obtain ⟨r, pre, inner, _, _, _, beforeOk, _, same, _, _, issued⟩ :=
-    activeStake_prefix_witnessOn shared genesis toZ electra gloas zFlag zPq high
-      (by omega) guard aligned unit
-      (fun head headFlag headPq within events ok => otherCredit_le_allowanceWith_electra
-        shared genesis head caps aligned electra gloas headFlag headPq
-        twoSlots high within guard ok)
+    activeStake_prefix_witnessOn shared genesis toZ electra gloas zFlag pq.1 pq.sharedKeys
+      pq.2.2.1 high (by omega) guard aligned unit
+      (pq.others genesis caps aligned electra gloas twoSlots high guard)
       (fun head reach headFlag earlier =>
         floor head (reach.append post) headFlag (by omega))
   have retained := eligible_le_retained_anchor shared genesis caps guard electra pre inner
-    same zPq before endEpoch
+    same pq.2.2.1 before endEpoch
   have rFlag : gloas = false → r.fork < .glamsterdam := fun unset =>
     Nat.lt_of_le_of_lt (fork_le_of_chainSteps inner.chainSteps) (zFlag unset)
   have bound := retained_anchor_le_ceiling shared genesis pre caps aligned electra gloas
-    rFlag (Nat.lt_of_le_of_lt (fork_le_of_chainSteps inner.chainSteps) zPq) twoSlots high
+    rFlag (pq.before pre inner) twoSlots high
     (by rw [same] at before; omega) guard beforeOk issued
   have indices : ix x z = ix x r := by simp only [ix, same]
   rw [indices]
@@ -2627,14 +2629,12 @@ private theorem penaltyProducer_of_prior_floor {g x y : ForkedBeaconState preset
       fun i => if (x.state.validators.data[i.toNat]?.map (·.slashed)).getD true then 0
         else floorPenaltyDebit i.toNat e).sum).sum ≤
       windowPenaltiesWith (config := config) gloas x high (ix x y + 1) := by
-  obtain ⟨genesis, _, caps, aligned, flag, endEpoch, guard, _, beforePq⟩ := id supported
-  have xPq := Nat.lt_of_le_of_lt (fork_le_of_chainSteps tail.chainSteps) beforePq
-  have unit := ceiling_unit_of_guardWith shared genesis
-    (shared.not_legacyKeyCollision_of_lt_pq xPq) aligned electra guard
+  obtain ⟨genesis, _, caps, aligned, flag, endEpoch, guard, _, pq⟩ := id supported
+  have unit := ceiling_unit_of_guardWith shared genesis pq.sharedKeys aligned electra guard
   apply penaltyProducer_of_floor shared tail high gloas supported twoSlots electra unit floor
     (fun pre post _ before => ?_) events replayed
   exact (eligible_le_ceiling_of_floor shared genesis caps aligned electra twoSlots pre post gloas
-    flag beforePq high endEpoch before guard unit floor).trans (Nat.le_add_right _ _)
+    flag (pq.before pre post) high endEpoch before guard unit floor).trans (Nat.le_add_right _ _)
 
 /-- A floor step that reads only strictly earlier epochs gives the floor throughout the window.
 
@@ -2687,7 +2687,7 @@ theorem floor_by_epoch_induction {x : ForkedBeaconState preset} {high : Nat}
 
 With the flag off the state is before Gloas; from Gloas its registry has room for builder indices.
 
-The state is before PQ.
+The run to the state meets the guard of PQ.
 
 The total active balance at that state is at least the floor at its epoch. -/
 private theorem floor_all_runs {g x : ForkedBeaconState preset} {high : Nat}
@@ -2698,9 +2698,9 @@ private theorem floor_all_runs {g x : ForkedBeaconState preset} {high : Nat}
     (electra : .pectra ≤ x.fork) (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
     (producer : ∀ {y : ForkedBeaconState preset},
       FloorProducerWith (config := config) (checks := checks) (g := g) (x := x) (y := y) gloas) :
-    ∀ {u : ForkedBeaconState preset}, Run config checks x u →
+    ∀ {u : ForkedBeaconState preset} (head : Run config checks x u),
       (gloas = false → u.fork < .glamsterdam) →
-      (.glamsterdam ≤ u.fork → u.state.validators.data.size ≤ 2 ^ 40) → u.fork < .pq →
+      (.glamsterdam ≤ u.fork → u.state.validators.data.size ≤ 2 ^ 40) → PqGuard shared head →
       (getCurrentEpoch u.state).toNat ≤ high + 1 → ∀ total,
         getTotalActiveBalance u.state = .ok total →
         stakeFloorAtWith config gloas x high (ix x u) ≤ total.toNat := by
@@ -2716,31 +2716,35 @@ private theorem floor_all_runs {g x : ForkedBeaconState preset} {high : Nat}
   --
   -- The registry only grows along the branch, so a state before `u` has room when `u` has it.
   intro u head uFlag uSmall uPq within
+  have keys := uPq.sharedKeys
+  -- The PQ guard of a run to a state is read from the state, given the keys of the shared run.
   refine floor_by_epoch_inductionWith gloas (fun v => (gloas = false → v.fork < .glamsterdam) ∧
-    (.glamsterdam ≤ v.fork → v.state.validators.data.size ≤ 2 ^ 40) ∧ v.fork < .pq) ?_ head
-    ⟨uFlag, uSmall, uPq⟩ within
+    (.glamsterdam ≤ v.fork → v.state.validators.data.size ≤ 2 ^ 40) ∧
+    PqUncrossed x.fork v.fork ∧ (.pq ≤ v.fork → config.WithdrawalDelaysOrdered) ∧
+    (.pq ≤ v.fork → shared.ConsolidationBacklogsBounded)) ?_ head
+    ⟨uFlag, uSmall, uPq.1, uPq.2.2.1, uPq.2.2.2⟩ within
   intro u head admitted within strict total computed
-  have xPq := Nat.lt_of_le_of_lt (fork_le_of_chainSteps head.chainSteps) admitted.2.2
-  have unit := ceiling_unit_of_guardWith shared genesis
-    (shared.not_legacyKeyCollision_of_lt_pq xPq) aligned electra guard
+  have pq : PqGuard shared head := ⟨admitted.2.2.1,
+    shared.not_legacyKeyCollision_append head keys admitted.2.2.1, admitted.2.2.2.1,
+    admitted.2.2.2.2⟩
+  have unit := ceiling_unit_of_guardWith shared genesis keys aligned electra guard
   have floorOn : ∀ {v : ForkedBeaconState preset}, Run config checks x v →
       Run config checks v u → (gloas = false → v.fork < .glamsterdam) →
       (getCurrentEpoch v.state).toNat < (getCurrentEpoch u.state).toNat → ∀ total,
         getTotalActiveBalance v.state = .ok total →
         stakeFloorAtWith config gloas x high (ix x v) ≤ total.toNat :=
-    fun earlier reach vFlag => strict earlier ⟨vFlag, fun later =>
-      (registryGrows_of_chainSteps reach.chainSteps).trans
-        (admitted.2.1 (Nat.le_trans later (fork_le_of_chainSteps reach.chainSteps))),
-      Nat.lt_of_le_of_lt (fork_le_of_chainSteps reach.chainSteps) admitted.2.2⟩
+    fun earlier reach vFlag =>
+      have reachGuard := pq.before earlier reach
+      strict earlier ⟨vFlag, fun later =>
+        (registryGrows_of_chainSteps reach.chainSteps).trans
+          (admitted.2.1 (Nat.le_trans later (fork_le_of_chainSteps reach.chainSteps))),
+        reachGuard.1, reachGuard.2.2.1, reachGuard.2.2.2⟩
   exact endpoint_floor_le_total shared head gloas
-    ⟨genesis, parameters, caps, aligned, admitted.1, within, guard, admitted.2.1, admitted.2.2⟩
-    electra twoSlots unit
-    (fun head headFlag headPq within found ok => otherCredit_le_allowanceWith_electra
-      shared genesis head caps aligned electra gloas headFlag headPq
-      twoSlots high within guard ok) floorOn
+    ⟨genesis, parameters, caps, aligned, admitted.1, within, guard, admitted.2.1, pq⟩
+    electra twoSlots unit (pq.others genesis caps aligned electra gloas twoSlots high guard) floorOn
     (fun pre post _ before => (eligible_le_ceiling_of_floor shared genesis caps aligned
-      electra twoSlots pre post gloas admitted.1 admitted.2.2 high within before guard unit
-      floorOn).trans
+      electra twoSlots pre post gloas admitted.1 (pq.before pre post) high within before guard
+      unit floorOn).trans
       (Nat.le_add_right _ _)) producer computed
 
 /-- From Electra, the reward and sync credits of a branch fit the issuance envelope.
@@ -2756,13 +2760,13 @@ private theorem issuance_of_floor_all_runs {g x y : ForkedBeaconState preset}
     sourceCredits .rewards events + sourceCredits .sync events ≤
       windowIssuanceWith (config := config) gloas x high := by
   have support := supported
-  obtain ⟨genesis, parameters, caps, aligned, _, endEpoch, guard, small, beforePq⟩ := supported
+  obtain ⟨genesis, parameters, caps, aligned, _, endEpoch, guard, small, pq⟩ := supported
   exact issuance_of_endpoint_floor shared tail high gloas support twoSlots electra
     (fun head reach headFlag within total read => floor_all_runs shared genesis parameters caps
       aligned gloas guard electra twoSlots producer head headFlag
       (fun later => (registryGrows_of_chainSteps reach.chainSteps).trans
         (small (Nat.le_trans later (fork_le_of_chainSteps reach.chainSteps))))
-      (Nat.lt_of_le_of_lt (fork_le_of_chainSteps reach.chainSteps) beforePq)
+      (pq.before head reach)
       (within.trans endEpoch) total read)
     replayed
 
@@ -2772,7 +2776,7 @@ The flag is set if the state is from Gloas.
 
 From Gloas, its registry is assumed to have at most `2^40` keys, the flag of a builder index.
 
-The state is before PQ.
+The run to the state meets the guard of PQ.
 
 The total active balance at that state is at least the floor at its epoch.
 
@@ -2783,9 +2787,9 @@ theorem floor_all_runs_electraWith {g x : ForkedBeaconState preset} {high : Nat}
     (aligned : MaxEffectiveBalancesAligned preset) (gloas : Bool)
     (guard : aprioriGuardAtWith config gloas x high)
     (electra : .pectra ≤ x.fork) (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat) :
-    ∀ {u : ForkedBeaconState preset}, Run config checks x u →
+    ∀ {u : ForkedBeaconState preset} (head : Run config checks x u),
       (gloas = false → u.fork < .glamsterdam) →
-      (.glamsterdam ≤ u.fork → u.state.validators.data.size ≤ 2 ^ 40) → u.fork < .pq →
+      (.glamsterdam ≤ u.fork → u.state.validators.data.size ≤ 2 ^ 40) → PqGuard shared head →
       (getCurrentEpoch u.state).toNat ≤ high + 1 → ∀ total,
         getTotalActiveBalance u.state = .ok total →
         stakeFloorAtWith config gloas x high (ix x u) ≤ total.toNat :=
@@ -2808,7 +2812,7 @@ theorem floor_all_runs_electra {g x : ForkedBeaconState preset} {high : Nat}
         stakeFloorAt config x high (ix x u) ≤ total.toNat :=
   fun head early => floor_all_runs_electraWith shared genesis parameters caps aligned false guard
     electra twoSlots head (fun _ => early) (registry_small_of_early early)
-    (Nat.lt_trans early (by decide))
+    (.of_lt_pq (Nat.lt_trans early (by decide)))
 
 /-- From Electra, this is the penalty bound of a branch with every floor proved.
 
@@ -2825,13 +2829,13 @@ theorem penaltyProducer_electraWith {g x y : ForkedBeaconState preset}
         else floorPenaltyDebit i.toNat e).sum).sum ≤
       windowPenaltiesWith (config := config) gloas x high (ix x y + 1) := by
   have support := supported
-  obtain ⟨genesis, parameters, caps, aligned, _, endEpoch, guard, small, beforePq⟩ := supported
+  obtain ⟨genesis, parameters, caps, aligned, _, endEpoch, guard, small, pq⟩ := supported
   exact penaltyProducer_of_prior_floor shared tail high gloas support twoSlots electra
     (fun head reach headFlag before total read => floor_all_runs_electraWith shared genesis
       parameters caps aligned gloas guard electra twoSlots head headFlag
       (fun later => (registryGrows_of_chainSteps reach.chainSteps).trans
         (small (Nat.le_trans later (fork_le_of_chainSteps reach.chainSteps))))
-      (Nat.lt_of_le_of_lt (fork_le_of_chainSteps reach.chainSteps) beforePq)
+      (pq.before head reach)
       (by omega) total read) events replayed
 
 /-- From Electra, this is the penalty bound of a branch with every floor proved.
@@ -2887,25 +2891,21 @@ theorem ceilingFloor_electraWith {g x y : ForkedBeaconState preset}
       effectiveAt y i.toNat) ≤ stakeCeilingAtWith config gloas x high (ix x y) ∧
     ∀ total, getTotalActiveBalance y.state = .ok total →
       stakeFloorAtWith config gloas x high (ix x y) ≤ total.toNat := by
-  obtain ⟨genesis, parameters, caps, aligned, flag, endEpoch, guard, small, beforePq⟩ := id
+  obtain ⟨genesis, parameters, caps, aligned, flag, endEpoch, guard, small, pq⟩ := id
     supported
-  have xPq := Nat.lt_of_le_of_lt (fork_le_of_chainSteps tail.chainSteps) beforePq
-  have unit := ceiling_unit_of_guardWith shared genesis
-    (shared.not_legacyKeyCollision_of_lt_pq xPq) aligned electra guard
-  have ceilings := activeStake_le_ceilingOn shared genesis tail electra gloas flag beforePq high
-    endEpoch guard aligned unit
-    (fun head headFlag headPq within events read => otherCredit_le_allowanceWith_electra
-      shared genesis head caps aligned electra gloas headFlag headPq
-      twoSlots high within guard read)
+  have unit := ceiling_unit_of_guardWith shared genesis pq.sharedKeys aligned electra guard
+  have ceilings := activeStake_le_ceilingOn shared genesis tail electra gloas flag pq.1
+    pq.sharedKeys pq.2.2.1 high endEpoch guard aligned unit
+    (pq.others genesis caps aligned electra gloas twoSlots high guard)
     (fun head reach headFlag before total read => floor_all_runs_electraWith shared genesis
       parameters caps aligned gloas guard electra twoSlots head headFlag
       (fun later => (registryGrows_of_chainSteps reach.chainSteps).trans
         (small (Nat.le_trans later (fork_le_of_chainSteps reach.chainSteps))))
-      (Nat.lt_of_le_of_lt (fork_le_of_chainSteps reach.chainSteps) beforePq)
+      (pq.before head reach)
       (by omega) total read)
   exact ⟨ceilings.1, ceilings.2,
     floor_all_runs_electraWith shared genesis parameters caps aligned gloas guard electra twoSlots
-      tail flag small beforePq endEpoch⟩
+      tail flag small pq endEpoch⟩
 
 theorem ceilingFloor_electra {g x y : ForkedBeaconState preset}
     (shared : Run config checks g x) (tail : Run config checks x y) (high : Nat)
@@ -2928,7 +2928,7 @@ theorem LedgerCuts.roundLedger_closed_electraWith (gloas : Bool)
     (supported : SupportedWith gloas shared tail high) (electra : .pectra ≤ x.fork)
     (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat) :
     ∃ result : RoundLedgerWith gloas tail high, result.toLedgerCuts = ledger := by
-  obtain ⟨genesis, parameters, caps, aligned, flag, endEpoch, guard, small, beforePq⟩ := id
+  obtain ⟨genesis, parameters, caps, aligned, flag, endEpoch, guard, small, pq⟩ := id
     supported
   -- The floor holds at each state that leads to the end, where the registry has room.
   have strict : ∀ {u : ForkedBeaconState preset}, Run config checks x u →
@@ -2940,14 +2940,13 @@ theorem LedgerCuts.roundLedger_closed_electraWith (gloas : Bool)
       parameters caps aligned gloas guard electra twoSlots head headFlag
       (fun later => (registryGrows_of_chainSteps reach.chainSteps).trans
         (small (Nat.le_trans later (fork_le_of_chainSteps reach.chainSteps))))
-      (Nat.lt_of_le_of_lt (fork_le_of_chainSteps reach.chainSteps) beforePq)
+      (pq.before head reach)
       (by omega) total read
-  have unit := ceiling_unit_of_guardWith shared genesis
-    (shared.not_legacyKeyCollision_of_lt_pq
-      (Nat.lt_of_le_of_lt (fork_le_of_chainSteps tail.chainSteps) beforePq)) aligned electra guard
+  have unit := ceiling_unit_of_guardWith shared genesis pq.sharedKeys aligned electra guard
   exact ledger.roundLedger_of_floor gloas shared supported electra twoSlots strict
     (fun pre post _ before => (eligible_le_ceiling_of_floor shared genesis caps aligned
-      electra twoSlots pre post gloas flag beforePq high endEpoch before guard unit strict).trans
+      electra twoSlots pre post gloas flag (pq.before pre post) high endEpoch before guard unit
+      strict).trans
         (Nat.le_add_right _ _))
 
 theorem LedgerCuts.roundLedger_closed_electra
@@ -3257,8 +3256,7 @@ private theorem pre_segment_penalties_le (shared : Run config checks g x)
   have within : ix x m ≤ driftHorizon x high + 1 := by unfold ix driftHorizon; omega
   apply segment_penalties_core shared supported.1
     (pre_altair shared (toM.append mid) high supported early) (.inr early)
-    high false supported.2.2.2.2.2.2 toM mid (fun _ => Nat.lt_trans early (by decide))
-    (Nat.lt_trans early (by decide)) endpoint
+    high false supported.2.2.2.2.2.2 toM mid (fun _ => Nat.lt_trans early (by decide)) endpoint
     ?_ ?_ starts (fun head _ headFlag => floor head (headFlag rfl)) eligible replayed
   · intro total totalOk
     have value := (getTotalBalance_ok_iff_stake.mp (getTotalActiveBalance_ok totalOk)).2.2

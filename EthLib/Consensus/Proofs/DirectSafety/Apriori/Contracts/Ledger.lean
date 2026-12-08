@@ -525,7 +525,7 @@ theorem stepTotal_le_ceilingOn {g x y : ForkedBeaconState preset}
     (maxAligned : MaxEffectiveBalancesAligned preset)
     (unit : preset.EFFECTIVE_BALANCE_INCREMENT.toNat ≤ stakeCeilingAtWith config gloas x high 0)
     (others : ∀ {u : ForkedBeaconState preset} (head : Run config checks x u),
-      (gloas = false → u.fork < .glamsterdam) → u.fork < .pq →
+      (gloas = false → u.fork < .glamsterdam) → PqUncrossed x.fork u.fork →
         (getCurrentEpoch u.state).toNat ≤ high + 1 →
         ∀ found, head.balanceEvents high = .ok found → (found.map otherCredit).sum ≤
           whistleblowerAllowanceWith preset config gloas (referenceCount x)
@@ -538,18 +538,20 @@ theorem stepTotal_le_ceilingOn {g x y : ForkedBeaconState preset}
         stakeFloorAtWith config gloas x high
           ((getCurrentEpoch u.state).toNat - (getCurrentEpoch x.state).toNat) ≤ total.toNat)
     {u v : ForkedBeaconState preset} (step : Step config checks u v) (member : tail.Contains step)
-    (beforePq : v.fork < .pq) {total : Gwei} (read : getTotalActiveBalance u.state = .ok total) :
+    (pq : PqGuard shared tail) {total : Gwei} (read : getTotalActiveBalance u.state = .ok total) :
     total.toNat ≤ stakeCeilingAtWith config gloas x high
       ((getCurrentEpoch u.state).toNat - (getCurrentEpoch x.state).toNat) := by
   obtain ⟨pre, post, -⟩ := tail.contains_split step member
   -- The step starts on a prefix of the branch, so before Gloas when the branch ends before it.
   have uFork : gloas = false → u.fork < .glamsterdam := fun unset => Nat.lt_of_le_of_lt
     (Nat.le_trans step.chainStep.fork_le (fork_le_of_chainSteps post.chainSteps)) (flag unset)
-  have uPq : u.fork < .pq := Nat.lt_of_le_of_lt step.chainStep.fork_le beforePq
+  -- The run to `u` is guarded, since the step and the rest of the branch follow it.
+  have uGuard := pq.before pre ((Run.nil.snoc step).append post)
   have epochOrder : (getCurrentEpoch u.state).toNat ≤ (getCurrentEpoch y.state).toNat :=
     UInt64.le_iff_toNat_le.mp (UInt64.le_trans step.chainStep.currentEpoch_le
       (currentEpoch_le_of_chainSteps post.chainSteps))
-  have stake := (activeStake_le_ceilingOn shared genesis pre electra gloas uFork uPq high
+  have stake := (activeStake_le_ceilingOn shared genesis pre electra gloas uFork uGuard.1
+    uGuard.sharedKeys uGuard.2.2.1 high
     (epochOrder.trans endpoint) guard maxAligned unit
     (fun head headFork => others head headFork)
     (fun path reach pathFork earlier total read =>
@@ -570,7 +572,7 @@ theorem stepTotal_le_ceiling {g x y : ForkedBeaconState preset}
     (maxAligned : MaxEffectiveBalancesAligned preset)
     (unit : preset.EFFECTIVE_BALANCE_INCREMENT.toNat ≤ stakeCeilingAtWith config gloas x high 0)
     (others : ∀ {u : ForkedBeaconState preset} (head : Run config checks x u),
-      (gloas = false → u.fork < .glamsterdam) → u.fork < .pq →
+      (gloas = false → u.fork < .glamsterdam) → PqUncrossed x.fork u.fork →
         (getCurrentEpoch u.state).toNat ≤ high + 1 →
         ∀ found, head.balanceEvents high = .ok found → (found.map otherCredit).sum ≤
           whistleblowerAllowanceWith preset config gloas (referenceCount x)
@@ -583,15 +585,15 @@ theorem stepTotal_le_ceiling {g x y : ForkedBeaconState preset}
         stakeFloorAtWith config gloas x high
           ((getCurrentEpoch u.state).toNat - (getCurrentEpoch x.state).toNat) ≤ total.toNat)
     {u v : ForkedBeaconState preset} (step : Step config checks u v) (member : tail.Contains step)
-    (beforePq : v.fork < .pq) {total : Gwei} (read : getTotalActiveBalance u.state = .ok total) :
+    (pq : PqGuard shared tail) {total : Gwei} (read : getTotalActiveBalance u.state = .ok total) :
     total.toNat ≤ stakeCeilingAtWith config gloas x high
       ((getCurrentEpoch u.state).toNat - (getCurrentEpoch x.state).toNat) :=
   stepTotal_le_ceilingOn shared genesis tail electra gloas flag high endpoint guard maxAligned
-    unit others (fun path _ => floor path) step member beforePq read
+    unit others (fun path _ => floor path) step member pq read
 private theorem run_partials_le_paid (x : ForkedBeaconState preset) (high : Nat)
     (electra : .pectra ≤ x.fork) {y : ForkedBeaconState preset}
     (tail : Run config checks x y) (gloas : Bool) (flag : gloas = false → y.fork < .glamsterdam)
-    (beforePq : y.fork < .pq)
+    (within : PqUncrossed x.fork y.fork)
     (indexable : ∀ {u w : ForkedBeaconState preset} (step : Step config checks u w),
       tail.Contains step → u.state.RegistryIndexable)
     {events : List (BalanceEvent preset)} (replayed : tail.balanceEvents high = .ok events)
@@ -607,7 +609,7 @@ private theorem run_partials_le_paid (x : ForkedBeaconState preset) (high : Nat)
     (ceilingValue := stakeCeilingAtWith config gloas x high)
     (exitEnvelope := exitFlowAtWith (config := config) gloas x high)
     gloas (fun flag => exit_call_opened_rate x high electra gloas flag)
-    high (horizonEnd x high) electra tail flag (.of_lt_pq beforePq) indexable replayed endpoint
+    high (horizonEnd x high) electra tail flag within indexable replayed endpoint
     ceilings
   rw [initial_partials_at_L x high electra] at partials
   have selected := partial_calls_le_window calls (horizonEnd x high)
@@ -660,14 +662,14 @@ theorem run_partials_le_paid_of_endpoint_floorOn
     (shared : Run config checks g x) (genesis : Genesis (config := config) (checks := checks) g)
     (tail : Run config checks x y) (electra : .pectra ≤ x.fork)
     (gloas : Bool) (flag : gloas = false → y.fork < .glamsterdam)
-    -- The run ends before PQ.
-    (beforePq : y.fork < .pq) (high : Nat)
+    -- The run does not cross into PQ.
+    (pq : PqGuard shared tail) (high : Nat)
     (endpoint : (getCurrentEpoch y.state).toNat ≤ high + 1)
     (guard : aprioriGuardAtWith config gloas x high)
     (maxAligned : MaxEffectiveBalancesAligned preset)
     (unit : preset.EFFECTIVE_BALANCE_INCREMENT.toNat ≤ stakeCeilingAtWith config gloas x high 0)
     (others : ∀ {u : ForkedBeaconState preset} (head : Run config checks x u),
-      (gloas = false → u.fork < .glamsterdam) → u.fork < .pq →
+      (gloas = false → u.fork < .glamsterdam) → PqUncrossed x.fork u.fork →
         (getCurrentEpoch u.state).toNat ≤ high + 1 →
         ∀ found, head.balanceEvents high = .ok found → (found.map otherCredit).sum ≤
           whistleblowerAllowanceWith preset config gloas (referenceCount x)
@@ -683,11 +685,11 @@ theorem run_partials_le_paid_of_endpoint_floorOn
     (events.map fun e => ∑ i ∈ Finset.range e.before.state.validators.data.size,
       floorPartialDebit (UInt64.ofNat i) e).sum ≤
         withdrawalBudgetWith (config := config) gloas x high := by
-  exact run_partials_le_paid x high electra tail gloas flag beforePq
+  exact run_partials_le_paid x high electra tail gloas flag pq.1
     (run_steps_indexable shared genesis tail)
     replayed (endpoint.trans (by unfold horizonEnd driftHorizon; omega))
     (fun step member _ read => stepTotal_le_ceilingOn shared genesis tail electra gloas flag high
-      endpoint guard maxAligned unit others floor step member (member.fork_lt_pq beforePq) read)
+      endpoint guard maxAligned unit others floor step member pq read)
 /-- Partial withdrawals paid in a branch from Electra fit the withdrawal budget.
 
 The flag must be set if the branch reaches Gloas. -/
@@ -695,14 +697,14 @@ theorem run_partials_le_paid_of_endpoint_floorWith
     (shared : Run config checks g x) (genesis : Genesis (config := config) (checks := checks) g)
     (tail : Run config checks x y) (electra : .pectra ≤ x.fork)
     (gloas : Bool) (flag : gloas = false → y.fork < .glamsterdam)
-    -- The run ends before PQ.
-    (beforePq : y.fork < .pq) (high : Nat)
+    -- The run does not cross into PQ.
+    (pq : PqGuard shared tail) (high : Nat)
     (endpoint : (getCurrentEpoch y.state).toNat ≤ high + 1)
     (guard : aprioriGuardAtWith config gloas x high)
     (maxAligned : MaxEffectiveBalancesAligned preset)
     (unit : preset.EFFECTIVE_BALANCE_INCREMENT.toNat ≤ stakeCeilingAtWith config gloas x high 0)
     (others : ∀ {u : ForkedBeaconState preset} (head : Run config checks x u),
-      (gloas = false → u.fork < .glamsterdam) → u.fork < .pq →
+      (gloas = false → u.fork < .glamsterdam) → PqUncrossed x.fork u.fork →
         (getCurrentEpoch u.state).toNat ≤ high + 1 →
         ∀ found, head.balanceEvents high = .ok found → (found.map otherCredit).sum ≤
           whistleblowerAllowanceWith preset config gloas (referenceCount x)
@@ -718,7 +720,7 @@ theorem run_partials_le_paid_of_endpoint_floorWith
     (events.map fun e => ∑ i ∈ Finset.range e.before.state.validators.data.size,
       floorPartialDebit (UInt64.ofNat i) e).sum ≤
         withdrawalBudgetWith (config := config) gloas x high :=
-  run_partials_le_paid_of_endpoint_floorOn shared genesis tail electra gloas flag beforePq high
+  run_partials_le_paid_of_endpoint_floorOn shared genesis tail electra gloas flag pq high
     endpoint guard maxAligned unit others (fun path _ => floor path) replayed
 theorem run_partials_le_paid_of_endpoint_floor
     (shared : Run config checks g x) (genesis : Genesis (config := config) (checks := checks) g)
@@ -742,14 +744,14 @@ theorem run_partials_le_paid_of_endpoint_floor
     (events.map fun e => ∑ i ∈ Finset.range e.before.state.validators.data.size,
       floorPartialDebit (UInt64.ofNat i) e).sum ≤ withdrawalBudget (config := config) x high :=
   run_partials_le_paid_of_endpoint_floorWith shared genesis tail electra false (fun _ => early)
-    (Nat.lt_trans early (by decide)) high endpoint guard maxAligned unit
+    (.of_lt_pq (Nat.lt_trans early (by decide))) high endpoint guard maxAligned unit
     (fun head headFork _ => others head (headFork rfl))
     (fun path pathFork => floor path (pathFork rfl)) replayed
 private theorem run_joint_departures_high_scalar (x : ForkedBeaconState preset) (high : Nat)
     (electra : .pectra ≤ x.fork) {y : ForkedBeaconState preset}
     (tail : Run config checks x y) (gloas : Bool) (flag : gloas = false → y.fork < .glamsterdam)
-    -- The run ends before PQ.
-    (beforePq : y.fork < .pq)
+    -- The run does not cross into PQ.
+    (within : PqUncrossed x.fork y.fork)
     (indexable : ∀ {u w : ForkedBeaconState preset} (step : Step config checks u w),
       tail.Contains step → u.state.RegistryIndexable)
     {events : List (BalanceEvent preset)} (replayed : tail.balanceEvents high = .ok events)
@@ -782,7 +784,7 @@ private theorem run_joint_departures_high_scalar (x : ForkedBeaconState preset) 
       omega
     exact (ceilings step member total read).trans (ceilingAtWith_mono electra gloas high index)
   have bound :=
-    run_joint_partial_window_cap tail electra (.of_lt_pq beforePq) replayed endpoint
+    run_joint_partial_window_cap tail electra within replayed endpoint
       (consolidationFlowAtWith (config := config) gloas x high 0)
       (exitCapFor preset config gloas
         (stakeCeilingAtWith config gloas x high (driftHorizon x high + 1)))
@@ -805,8 +807,8 @@ private theorem run_joint_departures_high_scalar (x : ForkedBeaconState preset) 
 private theorem run_joint_departures_high_budget (x : ForkedBeaconState preset) (high : Nat)
     (electra : .pectra ≤ x.fork) {y : ForkedBeaconState preset}
     (tail : Run config checks x y) (gloas : Bool) (flag : gloas = false → y.fork < .glamsterdam)
-    -- The run ends before PQ.
-    (beforePq : y.fork < .pq)
+    -- The run does not cross into PQ.
+    (within : PqUncrossed x.fork y.fork)
     (indexable : ∀ {u w : ForkedBeaconState preset} (step : Step config checks u w),
       tail.Contains step → u.state.RegistryIndexable)
     {events : List (BalanceEvent preset)} (replayed : tail.balanceEvents high = .ok events)
@@ -820,7 +822,7 @@ private theorem run_joint_departures_high_budget (x : ForkedBeaconState preset) 
         floorPartialDebit (UInt64.ofNat i) e).sum ≤
           departureBudgetAtWith (config := config) gloas x high +
             duePartialWithdrawals x (driftHorizon x high) := by
-  have bound := run_joint_departures_high_scalar x high electra tail gloas flag beforePq indexable
+  have bound := run_joint_departures_high_scalar x high electra tail gloas flag within indexable
     replayed endpoint ceilings
   have notBefore : ¬ x.fork < .pectra := Nat.not_lt_of_ge electra
   have zero : preElectraEpochs config x high = 0 := by simp [preElectraEpochs, notBefore]
@@ -845,14 +847,14 @@ private theorem run_joint_departures_budget_of_ceiling {g x y : ForkedBeaconStat
     (shared : Run config checks g x) (genesis : Genesis (config := config) (checks := checks) g)
     (tail : Run config checks x y) (electra : .pectra ≤ x.fork)
     (gloas : Bool) (flag : gloas = false → y.fork < .glamsterdam)
-    -- The run ends before PQ.
-    (beforePq : y.fork < .pq) (high : Nat)
+    -- The run does not cross into PQ.
+    (pq : PqGuard shared tail) (high : Nat)
     (endpoint : (getCurrentEpoch y.state).toNat ≤ high + 1)
     (guard : aprioriGuardAtWith config gloas x high)
     (maxAligned : MaxEffectiveBalancesAligned preset)
     (unit : preset.EFFECTIVE_BALANCE_INCREMENT.toNat ≤ stakeCeilingAtWith config gloas x high 0)
     (others : ∀ {u : ForkedBeaconState preset} (head : Run config checks x u),
-      (gloas = false → u.fork < .glamsterdam) → u.fork < .pq →
+      (gloas = false → u.fork < .glamsterdam) → PqUncrossed x.fork u.fork →
         (getCurrentEpoch u.state).toNat ≤ high + 1 →
         ∀ found, head.balanceEvents high = .ok found → (found.map otherCredit).sum ≤
           whistleblowerAllowanceWith preset config gloas (referenceCount x)
@@ -870,10 +872,10 @@ private theorem run_joint_departures_budget_of_ceiling {g x y : ForkedBeaconStat
         floorPartialDebit (UInt64.ofNat i) e).sum ≤
           departureBudgetAtWith (config := config) gloas x high +
             duePartialWithdrawals x (driftHorizon x high) :=
-  run_joint_departures_high_budget x high electra tail gloas flag beforePq
+  run_joint_departures_high_budget x high electra tail gloas flag pq.1
     (run_steps_indexable shared genesis tail) replayed endpoint
     (fun step member _ read => stepTotal_le_ceilingOn shared genesis tail electra gloas flag high
-      endpoint guard maxAligned unit others floor step member (member.fork_lt_pq beforePq) read)
+      endpoint guard maxAligned unit others floor step member pq read)
 theorem stopped_charges_le_run {x y : ForkedBeaconState preset}
     (tail : Run config checks x y) (stops : (i : Nat) → Stop tail i)
     (carrier : Finset Nat) (charge : Nat → Nat) (cutoff : Nat)
@@ -1066,14 +1068,14 @@ theorem stopped_joint_budget_of_ceilingOn {g x y : ForkedBeaconState preset}
     (shared : Run config checks g x) (genesis : Genesis (config := config) (checks := checks) g)
     (tail : Run config checks x y) (electra : .pectra ≤ x.fork)
     (gloas : Bool) (flag : gloas = false → y.fork < .glamsterdam)
-    -- The run ends before PQ.
-    (beforePq : y.fork < .pq) (high : Nat)
+    -- The run does not cross into PQ.
+    (pq : PqGuard shared tail) (high : Nat)
     (endpoint : (getCurrentEpoch y.state).toNat ≤ high + 1)
     (guard : aprioriGuardAtWith config gloas x high)
     (maxAligned : MaxEffectiveBalancesAligned preset)
     (unit : preset.EFFECTIVE_BALANCE_INCREMENT.toNat ≤ stakeCeilingAtWith config gloas x high 0)
     (others : ∀ {u : ForkedBeaconState preset} (head : Run config checks x u),
-      (gloas = false → u.fork < .glamsterdam) → u.fork < .pq →
+      (gloas = false → u.fork < .glamsterdam) → PqUncrossed x.fork u.fork →
         (getCurrentEpoch u.state).toNat ≤ high + 1 →
         ∀ found, head.balanceEvents high = .ok found → (found.map otherCredit).sum ≤
           whistleblowerAllowanceWith preset config gloas (referenceCount x)
@@ -1098,7 +1100,7 @@ theorem stopped_joint_budget_of_ceilingOn {g x y : ForkedBeaconState preset}
         duePartialWithdrawals x (driftHorizon x high) := by
   have selectedBound := stopped_charges_le_run tail stops carrier charge (high + 1) selected
   have joint := run_joint_departures_budget_of_ceiling shared genesis tail electra gloas flag
-    beforePq high endpoint guard maxAligned unit others floor replayed
+    pq high endpoint guard maxAligned unit others floor replayed
   omega
 /-- Departure charges and partial payments of a branch from Electra fit the departure budget.
 
@@ -1107,14 +1109,14 @@ theorem stopped_joint_budget_of_ceilingWith {g x y : ForkedBeaconState preset}
     (shared : Run config checks g x) (genesis : Genesis (config := config) (checks := checks) g)
     (tail : Run config checks x y) (electra : .pectra ≤ x.fork)
     (gloas : Bool) (flag : gloas = false → y.fork < .glamsterdam)
-    -- The run ends before PQ.
-    (beforePq : y.fork < .pq) (high : Nat)
+    -- The run does not cross into PQ.
+    (pq : PqGuard shared tail) (high : Nat)
     (endpoint : (getCurrentEpoch y.state).toNat ≤ high + 1)
     (guard : aprioriGuardAtWith config gloas x high)
     (maxAligned : MaxEffectiveBalancesAligned preset)
     (unit : preset.EFFECTIVE_BALANCE_INCREMENT.toNat ≤ stakeCeilingAtWith config gloas x high 0)
     (others : ∀ {u : ForkedBeaconState preset} (head : Run config checks x u),
-      (gloas = false → u.fork < .glamsterdam) → u.fork < .pq →
+      (gloas = false → u.fork < .glamsterdam) → PqUncrossed x.fork u.fork →
         (getCurrentEpoch u.state).toNat ≤ high + 1 →
         ∀ found, head.balanceEvents high = .ok found → (found.map otherCredit).sum ≤
           whistleblowerAllowanceWith preset config gloas (referenceCount x)
@@ -1137,7 +1139,7 @@ theorem stopped_joint_budget_of_ceilingWith {g x y : ForkedBeaconState preset}
     (∑ i ∈ carrier, charge i) + partialTotal ≤
       departureBudgetAtWith (config := config) gloas x high +
         duePartialWithdrawals x (driftHorizon x high) :=
-  stopped_joint_budget_of_ceilingOn shared genesis tail electra gloas flag beforePq high endpoint
+  stopped_joint_budget_of_ceilingOn shared genesis tail electra gloas flag pq high endpoint
     guard maxAligned unit others (fun path _ => floor path) replayed stops carrier charge selected
     partialTotal partialBudget
 theorem stopped_joint_budget_of_ceiling {g x y : ForkedBeaconState preset}
@@ -1169,7 +1171,7 @@ theorem stopped_joint_budget_of_ceiling {g x y : ForkedBeaconState preset}
     (∑ i ∈ carrier, charge i) + partialTotal ≤ departureBudgetAt (config := config) x high +
         duePartialWithdrawals x (driftHorizon x high) := by
   exact stopped_joint_budget_of_ceilingWith shared genesis tail electra false (fun _ => early)
-    (Nat.lt_trans early (by decide)) high endpoint guard maxAligned unit
+    (.of_lt_pq (Nat.lt_trans early (by decide))) high endpoint guard maxAligned unit
     (fun head headFork _ => others head (headFork rfl))
     (fun path pathFork => floor path (pathFork rfl)) replayed stops carrier charge selected
     partialTotal partialBudget

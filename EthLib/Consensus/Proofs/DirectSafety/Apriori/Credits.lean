@@ -615,41 +615,32 @@ private theorem parent_kept {f : Fork} {b : BeaconState preset f}
   have effective := effectiveKept_parentPayload run
   exact ⟨by simpa using kept, effective.1, activeStep_parentPayload run, effective.2.ge⟩
 
-/-- The Gloas replay of a block raises the flag potential by `448` times its proposer credits.
+/-- The Gloas replay of a block, up to its operations, keeps the facts of the block from its start.
 
-The payload of the parent runs first, and keeps the effective balances and the activity.
+Each attestation must raise the potential, at every state that keeps the start of the block.
 
-From PQ the block has no sync aggregate, so the totals after the block are read from a premise. -/
-private theorem gloas_block_credits {f : Fork} {b t : BeaconState preset f}
+Before PQ the sync aggregate follows, and from PQ nothing does. -/
+private theorem gloas_block_kept {f : Fork} {b t : BeaconState preset f}
     (gloas : .glamsterdam ≤ f)
     {engine : ExecutionEngine preset f} {block : BeaconBlock preset f}
     {events : List (BalanceEvent preset)}
     (replay : gloasBlockBalanceReplay (config := config) (checks := checks) gloas engine b block =
-      .ok (t, events))
-    (pqReads : .pq ≤ f → ∃ total perIncrement, getTotalActiveBalance t = .ok total ∧
-      getBaseRewardPerIncrement preset total = .ok perIncrement) :
-    -- The total is the one after the block.
-    --
-    -- The sync aggregate reads it before PQ, and the premise supplies it from PQ.
-    ∃ total perIncrement, getTotalActiveBalance t = .ok total ∧
-      getBaseRewardPerIncrement preset total = .ok perIncrement ∧
-      ∀ (previous current : Finset ValidatorIndex) (base : ValidatorIndex → Nat)
-    (_inside : ∀ i ∈ previous ∪ current, i.toNat < b.validators.data.size)
-    -- Each attestation must raise the potential, at every state that keeps the start of the block.
-    (_attest : ∀ {u u' : BeaconState preset f} {att : Attestation preset f} {credit : Nat},
-      EffectiveKept b u → ActiveStep b u →
-      processAttestation config checks u b.latestBlockHeader.slot att = .ok u' →
-      attestationCredit config u att b.latestBlockHeader.slot = .ok credit →
-      flagPotential previous current base ⟨f, u⟩ + 448 * credit ≤
-        flagPotential previous current base ⟨f, u'⟩),
-    flagPotential previous current base ⟨f, b⟩ + 448 * sourceCredits .rewards events ≤
-        flagPotential previous current base ⟨f, t⟩ ∧
-      -- Its sync credit, times `28` per epoch slot, is at most the issuance envelope of the total.
-      sourceCredits .sync events * (28 * preset.SLOTS_PER_EPOCH.toNat) ≤
-        preset.epochIssuanceBeforeAltair total.toNat ∧
-      -- Its sync debit limit is at most its sync credit limit.
-      sourceDebits .sync events ≤ sourceCredits .sync events ∧
-      (sourceCredits .sync events = 0 ∨ 0 < preset.SLOTS_PER_EPOCH.toNat) := by
+      .ok (t, events)) :
+    ∃ attended : BalanceReplay preset f,
+      (∀ (previous current : Finset ValidatorIndex) (base : ValidatorIndex → Nat),
+        (∀ i ∈ previous ∪ current, i.toNat < b.validators.data.size) →
+        (∀ {u u' : BeaconState preset f} {att : Attestation preset f} {credit : Nat},
+          EffectiveKept b u → ActiveStep b u →
+          processAttestation config checks u b.latestBlockHeader.slot att = .ok u' →
+          attestationCredit config u att b.latestBlockHeader.slot = .ok credit →
+          flagPotential previous current base ⟨f, u⟩ + 448 * credit ≤
+            flagPotential previous current base ⟨f, u'⟩) →
+        BlockKept b previous current base attended) ∧
+      (if beforePq : f < .pq then
+        recordBalance .sync syncAggregateLimits (processSyncAggregate config checks ·
+          ⟨Nat.le_trans (by decide) gloas, beforePq⟩
+          (block.body.syncAggregate ⟨Nat.le_trans (by decide) gloas, beforePq⟩)) attended
+      else pure attended) = .ok (t, events) := by
   have normalized := replay
   unfold gloasBlockBalanceReplay at normalized
   obtain ⟨parented, parentedOk, normalized⟩ := bind_ok_iff.mp normalized
@@ -745,6 +736,44 @@ private theorem gloas_block_credits {f : Fork} {b t : BeaconState preset f}
       exact BlockFrame.foldlM (fun _ _ _ h => (processPayloadAttestation_eq h) ▸ .refl _) ok)
       attendedOk nine
     exact ten
+  exact ⟨attended, chain, syncOk⟩
+
+/-- The Gloas replay of a block raises the flag potential by `448` times its proposer credits.
+
+The payload of the parent runs first, and keeps the effective balances and the activity.
+
+From PQ the block has no sync aggregate, so the totals after the block are read from a premise. -/
+private theorem gloas_block_credits {f : Fork} {b t : BeaconState preset f}
+    (gloas : .glamsterdam ≤ f)
+    {engine : ExecutionEngine preset f} {block : BeaconBlock preset f}
+    {events : List (BalanceEvent preset)}
+    (replay : gloasBlockBalanceReplay (config := config) (checks := checks) gloas engine b block =
+      .ok (t, events))
+    (pqReads : .pq ≤ f → ∃ total perIncrement, getTotalActiveBalance t = .ok total ∧
+      getBaseRewardPerIncrement preset total = .ok perIncrement) :
+    -- The total is the one after the block.
+    --
+    -- The sync aggregate reads it before PQ, and the premise supplies it from PQ.
+    ∃ total perIncrement, getTotalActiveBalance t = .ok total ∧
+      getBaseRewardPerIncrement preset total = .ok perIncrement ∧
+      ∀ (previous current : Finset ValidatorIndex) (base : ValidatorIndex → Nat)
+    (_inside : ∀ i ∈ previous ∪ current, i.toNat < b.validators.data.size)
+    -- Each attestation must raise the potential, at every state that keeps the start of the block.
+    (_attest : ∀ {u u' : BeaconState preset f} {att : Attestation preset f} {credit : Nat},
+      EffectiveKept b u → ActiveStep b u →
+      processAttestation config checks u b.latestBlockHeader.slot att = .ok u' →
+      attestationCredit config u att b.latestBlockHeader.slot = .ok credit →
+      flagPotential previous current base ⟨f, u⟩ + 448 * credit ≤
+        flagPotential previous current base ⟨f, u'⟩),
+    flagPotential previous current base ⟨f, b⟩ + 448 * sourceCredits .rewards events ≤
+        flagPotential previous current base ⟨f, t⟩ ∧
+      -- Its sync credit, times `28` per epoch slot, is at most the issuance envelope of the total.
+      sourceCredits .sync events * (28 * preset.SLOTS_PER_EPOCH.toNat) ≤
+        preset.epochIssuanceBeforeAltair total.toNat ∧
+      -- Its sync debit limit is at most its sync credit limit.
+      sourceDebits .sync events ≤ sourceCredits .sync events ∧
+      (sourceCredits .sync events = 0 ∨ 0 < preset.SLOTS_PER_EPOCH.toNat) := by
+  obtain ⟨attended, chain, syncOk⟩ := gloas_block_kept gloas replay
   by_cases beforePq : f < .pq
   swap
   · -- From PQ nothing follows the operations, and no sync credit is recorded.
@@ -791,6 +820,64 @@ private theorem gloas_block_credits {f : Fork} {b t : BeaconState preset f}
       Nat.zero_add]
     simpa [sourceCredits, sourceDebits] using
       Nat.mul_le_mul_left preset.SYNC_COMMITTEE_SIZE.toNat (Nat.le_add_right _ proposer.toNat)
+
+/-- From PQ, a block whose totals no site can read records no reward and no sync event.
+
+Each attestation credit reads the base reward of each attester that it newly flags.
+
+No such read succeeds, so each credit is zero, and from PQ no sync aggregate follows. -/
+private theorem gloas_block_quiet {f : Fork} {b t : BeaconState preset f}
+    (gloas : .glamsterdam ≤ f) (late : .pq ≤ f)
+    {engine : ExecutionEngine preset f} {block : BeaconBlock preset f}
+    {events : List (BalanceEvent preset)}
+    (replay : gloasBlockBalanceReplay (config := config) (checks := checks) gloas engine b block =
+      .ok (t, events))
+    -- No state that keeps the activity and the balances of the start reads its totals.
+    (unread : ∀ {u : BeaconState preset f}, EffectiveKept b u → ActiveStep b u →
+      ∀ total perIncrement, getTotalActiveBalance u = .ok total →
+        getBaseRewardPerIncrement preset total = .ok perIncrement → False) :
+    sourceCredits .rewards events = 0 ∧ sourceCredits .sync events = 0 ∧
+      sourceDebits .sync events = 0 := by
+  have altair : .altair ≤ f := Nat.le_trans (by decide) gloas
+  obtain ⟨attended, chain, syncOk⟩ := gloas_block_kept gloas replay
+  have notBefore : ¬ f < .pq := Nat.not_lt_of_le late
+  simp only [notBefore, ↓reduceDIte, pure, Except.pure, Except.ok.injEq] at syncOk
+  subst syncOk
+  -- The potential weighs every key at zero, so it is zero.
+  have zero (u : BeaconState preset f) : flagPotential
+      (getActiveValidatorIndices b (getPreviousEpoch b)).toFinset
+      (getActiveValidatorIndices b (getCurrentEpoch b)).toFinset (fun _ => 0) ⟨f, u⟩ = 0 := by
+    simp [flagPotential]
+  have kept := chain (getActiveValidatorIndices b (getPreviousEpoch b)).toFinset
+    (getActiveValidatorIndices b (getCurrentEpoch b)).toFinset (fun _ => 0)
+    (fun i member => by
+      rcases Finset.mem_union.mp member with chosen | chosen <;>
+      · exact lt_size_of_mem_getActiveValidatorIndices (List.mem_toFinset.mp chosen))
+    (fun {u u' att credit} siteEffective siteActive attested credited => by
+      have reads (epoch : Epoch) (low : epoch ≤ getCurrentEpoch b) :
+          getActiveValidatorIndices u epoch = getActiveValidatorIndices b epoch :=
+        siteActive.2.getActiveValidatorIndices_eq
+          (UInt64.le_trans low (getCurrentEpoch_le_activityFixedEpoch b))
+      have uEpoch : getCurrentEpoch u = getCurrentEpoch b := by
+        simp only [getCurrentEpoch, siteActive.1]
+      have previousSame : getPreviousEpoch u = getPreviousEpoch b := by
+        simp only [getPreviousEpoch, uEpoch]
+      refine attestation_flagPotential altair attested credited
+        (fun i member => by
+          rw [previousSame, reads _ (getPreviousEpoch_le _)] at member
+          exact List.mem_toFinset.mpr member)
+        (fun i member => by
+          rw [uEpoch, reads _ (UInt64.le_refl _)] at member
+          exact List.mem_toFinset.mpr member)
+        (fun total i reward _ totalOk rewardOk => ?_)
+      -- A base reward reads the reward of one increment at the total.
+      simp only [getBaseReward, altair, ↓reduceIte, bind_ok_iff] at rewardOk
+      obtain ⟨_, _, perIncrement, per, _⟩ := rewardOk
+      exact (unread siteEffective siteActive total perIncrement totalOk per).elim)
+  obtain ⟨potential, sync, mute, -⟩ := kept
+  simp only [zero, Nat.zero_add, Nat.le_zero, Nat.mul_eq_zero, OfNat.ofNat_ne_zero,
+    false_or] at potential
+  exact ⟨potential, sync, mute⟩
 
 /-- A slot within one epoch records no events and advances the slot by one.
 
@@ -854,9 +941,6 @@ private theorem step_credits_generic {r m l : ForkedBeaconState preset}
     (pre : Run config checks r m)
     (step : Step config checks m l) (altairR : .altair ≤ r.fork)
     (same : getCurrentEpoch l.state = getCurrentEpoch r.state)
-    -- From PQ a block has no sync aggregate to read the totals of `r`, so they are a premise.
-    (pqReads : .pq ≤ l.fork → ∃ total perIncrement, getTotalActiveBalance r.state = .ok total ∧
-      getBaseRewardPerIncrement preset total = .ok perIncrement)
     (prefixEffective : ∀ i, i < r.state.validators.data.size → effectiveAt m i = effectiveAt r i)
     {added : List (BalanceEvent preset)} (addedOk : step.balanceEvents = .ok added) :
     (∀ i, i < r.state.validators.data.size → effectiveAt l i = effectiveAt r i) ∧
@@ -926,13 +1010,52 @@ private theorem step_credits_generic {r m l : ForkedBeaconState preset}
     have altair : .altair ≤ f := mAltair
     obtain ⟨run, rfl⟩ := applySignedBlock_steps ok
     have processed := run.processedOk
+    -- The block starts with the effective balances, the activity and the total of `r`.
+    have effective := prefixEffective
+    have activeR := activeKept_of_chainSteps pre.chainSteps
+      (lFork ▸ PqUncrossed.refl _ : PqUncrossed r.fork f)
+    have sizeR := registryGrows_of_chainSteps pre.chainSteps
+    have startTotal : getTotalActiveBalance before = getTotalActiveBalance r.state :=
+      total_active_congr (activeR.mono (getCurrentEpoch_le_activityFixedEpoch _)) mEpoch effective
+    -- A state that keeps the activity and the balances of the start reads the total of `r`.
+    have siteTotal {u : BeaconState preset f} (siteEffective : EffectiveKept before u)
+        (siteActive : ActiveStep before u) :
+        getTotalActiveBalance u = getTotalActiveBalance r.state :=
+      (total_active_congr (siteActive.2.mono (getCurrentEpoch_le_activityFixedEpoch _))
+        (by simp only [getCurrentEpoch, siteActive.1]) siteEffective).trans startTotal
+    by_cases reads : ∃ total perIncrement, getTotalActiveBalance r.state = .ok total ∧
+      getBaseRewardPerIncrement preset total = .ok perIncrement
+    swap
+    · -- Without the totals of `r`, the block is from PQ and records no reward and no sync event.
+      have unread {u : BeaconState preset f} (siteEffective : EffectiveKept before u)
+          (siteActive : ActiveStep before u) (total perIncrement : Gwei)
+          (totalOk : getTotalActiveBalance u = .ok total)
+          (per : getBaseRewardPerIncrement preset total = .ok perIncrement) : False :=
+        reads ⟨total, perIncrement, (siteTotal siteEffective siteActive).symm.trans totalOk, per⟩
+      have quiet : sourceCredits .rewards added = 0 ∧ sourceCredits .sync added = 0 ∧
+          sourceDebits .sync added = 0 := by
+        by_cases late : .pq ≤ f
+        · exact gloas_block_quiet (Nat.le_trans (by decide) late) late
+            (Step.balanceEvents_block_gloas (Nat.le_trans (by decide) late) addedOk) unread
+        -- Before PQ, the block reads the totals after it, which are those of `r`.
+        have blockCredits := if mEarly : f < .glamsterdam then
+            block_credits_generic mEarly altair (Step.balanceEvents_block mEarly addedOk)
+          else gloas_block_credits (Nat.le_of_not_lt mEarly)
+            (Step.balanceEvents_block_gloas (Nat.le_of_not_lt mEarly) addedOk)
+            (fun pq => absurd pq late)
+        obtain ⟨read, readPer, readOk, readComputed, -⟩ := blockCredits
+        exact absurd ⟨read, readPer, endTotal.symm.trans readOk, readComputed⟩ reads
+      refine ⟨effectiveEnd, .inr ⟨quiet.1, quiet.2.1, quiet.2.2,
+        Step.block_balanceEvents_no_penalties addedOk⟩, ?_⟩
+      intro total perIncrement totalOk per
+      exact absurd ⟨total, perIncrement, totalOk, per⟩ reads
     -- Before Gloas the block replays its operations; from Gloas the payload of the parent first.
     have blockCredits := if mEarly : f < .glamsterdam then
         block_credits_generic mEarly altair (Step.balanceEvents_block mEarly addedOk)
       else gloas_block_credits (Nat.le_of_not_lt mEarly)
         (Step.balanceEvents_block_gloas (Nat.le_of_not_lt mEarly) addedOk)
-        (fun late => by
-          obtain ⟨total, perIncrement, totalOk, per⟩ := pqReads late
+        (fun _ => by
+          obtain ⟨total, perIncrement, totalOk, per⟩ := reads
           exact ⟨total, perIncrement, endTotal.trans totalOk, per⟩)
     obtain ⟨read, readPer, readOk, readComputed, credits⟩ := blockCredits
     refine ⟨effectiveEnd, ?_⟩
@@ -941,14 +1064,7 @@ private theorem step_credits_generic {r m l : ForkedBeaconState preset}
     intro total perIncrement totalOk per previous current base previousEq currentEq baseEq
     have equal : read = total := Except.ok.inj (rootRead.symm.trans totalOk)
     subst read
-    -- The block starts with the effective balances, the activity and the total of `r`.
-    have effective := prefixEffective
-    have activeR := activeKept_of_chainSteps pre.chainSteps
-      (lFork ▸ PqUncrossed.refl _ : PqUncrossed r.fork f)
-    have sizeR := registryGrows_of_chainSteps pre.chainSteps
-    have totalBefore : getTotalActiveBalance before = .ok total :=
-      (total_active_congr
-        (activeR.mono (getCurrentEpoch_le_activityFixedEpoch _)) mEpoch effective).trans totalOk
+    have totalBefore : getTotalActiveBalance before = .ok total := startTotal.trans totalOk
     have afterSlot := (frame_processBlock processed).slot
     have insideR : ∀ i ∈ previous ∪ current, i.toNat < r.state.validators.data.size := by
       intro i member
@@ -975,9 +1091,7 @@ private theorem step_credits_generic {r m l : ForkedBeaconState preset}
       have previousSame : getPreviousEpoch u = getPreviousEpoch r.state := by
         simp only [getPreviousEpoch, uEpoch]
       have siteTotal : getTotalActiveBalance u = .ok total :=
-        (total_active_congr
-          (siteActive.2.mono (getCurrentEpoch_le_activityFixedEpoch _))
-          (by simp only [getCurrentEpoch, siteActive.1]) siteEffective).trans totalBefore
+        (siteTotal siteEffective siteActive).trans totalOk
       refine attestation_flagPotential altair attested credited
         (fun i member => by
           rw [previousSame, reads _ (getPreviousEpoch_le _)] at member
@@ -1042,9 +1156,6 @@ private theorem epoch_credits_generic {r s : ForkedBeaconState preset}
     (inner : Run config checks r s)
     (altairR : .altair ≤ r.fork)
     (same : getCurrentEpoch s.state = getCurrentEpoch r.state)
-    -- From PQ the blocks have no sync aggregate to read the totals of `r`, so they are a premise.
-    (pqReads : .pq ≤ s.fork → ∃ total perIncrement, getTotalActiveBalance r.state = .ok total ∧
-      getBaseRewardPerIncrement preset total = .ok perIncrement)
     (high : Nat) {events : List (BalanceEvent preset)}
     (replayed : inner.balanceEvents high = .ok events) :
     (∀ i, i < r.state.validators.data.size → effectiveAt s i = effectiveAt r i) ∧
@@ -1122,14 +1233,9 @@ private theorem epoch_credits_generic {r s : ForkedBeaconState preset}
       obtain ⟨prior, priorOk, rest⟩ := ok
       obtain ⟨prefixEffective, priorReads, priorBound⟩ :=
         ih mEpoch prior priorOk
-      have lPq : .pq ≤ l.fork → ∃ total perIncrement, getTotalActiveBalance r.state = .ok total ∧
-          getBaseRewardPerIncrement preset total = .ok perIncrement := fun late =>
-        pqReads (by
-          rw [inner.fork_eq_of_same_epoch same, ← (pre.snoc step).fork_eq_of_same_epoch lEpoch]
-          exact late)
       obtain ⟨added, addedOk⟩ := step.balanceEvents_ok_any_fork
       obtain ⟨endEffective, addedReads, addedBound⟩ :=
-        step_credits_generic pre step altairR lEpoch lPq prefixEffective addedOk
+        step_credits_generic pre step altairR lEpoch prefixEffective addedOk
       -- The step's events count only if it starts by `high + 1`.
       have events : ∃ taken, found = prior ++ taken ∧
           (taken = [] ∨ taken = added) := by
@@ -1239,18 +1345,11 @@ private theorem epoch_credits_generic {r s : ForkedBeaconState preset}
   rw [Nat.mul_assoc]
   omega
 
-/-- From Altair, the credits of the blocks of a run inside one epoch meet the generic bounds.
-
-From PQ it assumes that the totals of the first state can be read.
-
-No sync aggregate reads them there. -/
+/-- From Altair, the credits of the blocks of a run inside one epoch meet the generic bounds. -/
 theorem epoch_credits_data_of_altair {r s : ForkedBeaconState preset}
     (inner : Run config checks r s)
     (altair : .altair ≤ r.fork)
     (same : getCurrentEpoch s.state = getCurrentEpoch r.state)
-    -- From PQ the blocks have no sync aggregate to read the totals of `r`, so they are a premise.
-    (pqReads : .pq ≤ s.fork → ∃ total perIncrement, getTotalActiveBalance r.state = .ok total ∧
-      getBaseRewardPerIncrement preset total = .ok perIncrement)
     (high : Nat) {events : List (BalanceEvent preset)}
     (replayed : inner.balanceEvents high = .ok events) :
     ((∃ total perIncrement, getTotalActiveBalance r.state = .ok total ∧
@@ -1267,19 +1366,12 @@ theorem epoch_credits_data_of_altair {r s : ForkedBeaconState preset}
       sourceCredits .sync events * 28 ≤ preset.epochIssuanceBeforeAltair total.toNat ∧
       sourceDebits .sync events * 28 ≤ preset.epochIssuanceBeforeAltair total.toNat ∧
       PenaltyFree events :=
-  (epoch_credits_generic inner altair same pqReads high replayed).2
+  (epoch_credits_generic inner altair same high replayed).2
 
-/-- The Electra credit interface projects the generic epoch certificate.
-
-From PQ it assumes that the totals of the first state can be read.
-
-No sync aggregate reads them there. -/
+/-- The Electra credit interface projects the generic epoch certificate. -/
 theorem epoch_credits_data {r s : ForkedBeaconState preset} (inner : Run config checks r s)
     (electra : .pectra ≤ r.fork)
     (same : getCurrentEpoch s.state = getCurrentEpoch r.state)
-    -- From PQ the blocks have no sync aggregate to read the totals of `r`, so they are a premise.
-    (pqReads : .pq ≤ s.fork → ∃ total perIncrement, getTotalActiveBalance r.state = .ok total ∧
-      getBaseRewardPerIncrement preset total = .ok perIncrement)
     (high : Nat) {events : List (BalanceEvent preset)}
     (replayed : inner.balanceEvents high = .ok events) :
     ((∃ total perIncrement, getTotalActiveBalance r.state = .ok total ∧
@@ -1296,20 +1388,13 @@ theorem epoch_credits_data {r s : ForkedBeaconState preset} (inner : Run config 
       sourceCredits .sync events * 28 ≤ preset.epochIssuanceBeforeAltair total.toNat ∧
       sourceDebits .sync events * 28 ≤ preset.epochIssuanceBeforeAltair total.toNat ∧
       PenaltyFree events :=
-  epoch_credits_data_of_altair inner (Nat.le_trans (by decide) electra) same pqReads high
+  epoch_credits_data_of_altair inner (Nat.le_trans (by decide) electra) same high
     replayed
 
-/-- The generic epoch certificate supplies sync bounds without a supplied per-increment read.
-
-From PQ it assumes that the totals of the first state can be read.
-
-No sync aggregate reads them there. -/
+/-- The generic epoch certificate supplies sync bounds without a supplied per-increment read. -/
 theorem epoch_sync_data {r s : ForkedBeaconState preset} (inner : Run config checks r s)
     (altair : .altair ≤ r.fork)
     (same : getCurrentEpoch s.state = getCurrentEpoch r.state)
-    -- From PQ the blocks have no sync aggregate to read the totals of `r`, so they are a premise.
-    (pqReads : .pq ≤ s.fork → ∃ total perIncrement, getTotalActiveBalance r.state = .ok total ∧
-      getBaseRewardPerIncrement preset total = .ok perIncrement)
     (high : Nat) {events : List (BalanceEvent preset)}
     (replayed : inner.balanceEvents high = .ok events) :
     (∀ i, i < r.state.validators.data.size → effectiveAt s i = effectiveAt r i) ∧
@@ -1319,7 +1404,7 @@ theorem epoch_sync_data {r s : ForkedBeaconState preset} (inner : Run config che
     ∀ total, getTotalActiveBalance r.state = .ok total →
       sourceDebits .sync events * 28 ≤ preset.epochIssuanceBeforeAltair total.toNat := by
   obtain ⟨effective, cases, bounds⟩ :=
-    epoch_credits_generic inner altair same pqReads high replayed
+    epoch_credits_generic inner altair same high replayed
   refine ⟨effective, ?_⟩
   rcases cases with ⟨actual, perIncrement, actualOk, per⟩ | quiet
   · have certificate := bounds actual perIncrement actualOk per

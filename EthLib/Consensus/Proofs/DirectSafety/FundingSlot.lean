@@ -198,12 +198,11 @@ private theorem funding_slot_upgrade {s : ForkedBeaconState preset}
     exact False.elim (Nat.lt_irrefl _ beforePq)
 
 private theorem funding_slot_upgrades {s t : ForkedBeaconState preset}
-    (ok : processUpgrades config checks s = .ok t) (beforePq : t.fork < .pq) :
+    (ok : processUpgrades config checks s = .ok t) (within : PqUncrossed s.fork t.fork) :
     fundedStake t ≤ fundedStake s :=
-  processUpgrades_induction (property := fun u => u.fork < .pq → fundedStake u ≤ fundedStake s)
-    (fun {_ post} held nextOk later =>
-      (funding_slot_upgrade nextOk later).trans (held (Nat.lt_trans post.property later)))
-    (fun _ => Nat.le_refl _) ok beforePq
+  processUpgrades_induction_within (property := fun u => fundedStake u ≤ fundedStake s)
+    (fun held nextOk later => (funding_slot_upgrade nextOk later).trans held)
+    (Nat.le_refl _) ok within
 
 /-- Bounds for caching, epochs and upgrades give the funding bound of a slot. -/
 theorem funding_slot_of {x y : ForkedBeaconState preset}
@@ -291,9 +290,10 @@ theorem funding_slot_of {x y : ForkedBeaconState preset}
 
 The churn is at most the deposit cap, whose flag must be set from Gloas on.
 
-The slot ends before PQ. -/
+The slot does not cross into PQ. -/
 theorem funding_slot {x y : ForkedBeaconState preset}
-    (gloas : Bool) (flag : gloas = false → y.fork < .glamsterdam) (beforePq : y.fork < .pq)
+    (gloas : Bool) (flag : gloas = false → y.fork < .glamsterdam)
+    (within : PqUncrossed x.fork y.fork)
     (indexable : x.state.RegistryIndexable)
     (delay : 2 ≤ config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
     (matched : BalancesMatch x.state) (ordered : ExitsOrdered x.state)
@@ -307,7 +307,7 @@ theorem funding_slot {x y : ForkedBeaconState preset}
       (events.map fundingCredit).sum := by
   apply funding_slot_of fundedStake
     (fun cachedOk => by obtain ⟨_, eq⟩ := processSlot_ok cachedOk; rw [eq]; rfl)
-    funding_slot_increment (fun upgrades => funding_slot_upgrades upgrades beforePq)
+    funding_slot_increment (fun upgrades => funding_slot_upgrades upgrades within)
     (fun cachedOk _ epochOk middle added replay => ?_) ok events replayed
   obtain ⟨_, cachedEq⟩ := processSlot_ok cachedOk
   exact funding_epoch gloas

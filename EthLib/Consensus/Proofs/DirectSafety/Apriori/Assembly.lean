@@ -473,29 +473,23 @@ theorem newCohortAllocation_electraWith {g x y : ForkedBeaconState preset}
     (terminal : TerminalAllocation x y o tokens) :
     Nonempty (NewCohortAllocationWith gloas tail high ledger o tokens) := by
   have support := supported
-  obtain ⟨genesis, parameters, caps, aligned, _, endpoint, guard, small, beforePq⟩ := supported
-  have uniqueY := (shared.append tail).pubkeysDistinct genesis beforePq
+  obtain ⟨genesis, parameters, caps, aligned, _, endpoint, guard, small, pq⟩ := supported
+  have uniqueY := (shared.append tail).pubkeysDistinct_of_keys genesis pq.2.1
   obtain ⟨cohort⟩ := NewCohortCuts.exists_of_indexable tail ledger.toLedgerCuts high uniqueY
-    (run_justified_separated (shared.append tail) genesis).1.registryIndexable (.inl beforePq)
+    (run_justified_separated (shared.append tail) genesis).1.registryIndexable pq.1
     twoSlots endpoint
-  have xPq := Nat.lt_of_le_of_lt (fork_le_of_chainSteps tail.chainSteps) beforePq
-  have unit := ceiling_unit_of_guardWith shared genesis
-    (shared.not_legacyKeyCollision_of_lt_pq xPq) aligned electra guard
+  have unit := ceiling_unit_of_guardWith shared genesis pq.sharedKeys aligned electra guard
   obtain ⟨_, _, allocation, _⟩ := cohort.allocation_electra_of_ceilingWith shared tail support
     ledger uniqueY electra twoSlots unit
-    (fun head headFlag headPq within found read => otherCredit_le_allowanceWith_electra
-      shared genesis head caps aligned electra gloas headFlag headPq
-      twoSlots high within guard read)
+    (pq.others genesis caps aligned electra gloas twoSlots high guard)
     (fun head rest headFlag before total read => floor_all_runs_electraWith shared genesis
       parameters caps aligned gloas guard electra twoSlots head headFlag
       (fun later => (registryGrows_of_chainSteps rest.chainSteps).trans
         (small (Nat.le_trans later (fork_le_of_chainSteps rest.chainSteps))))
-      (Nat.lt_of_le_of_lt (fork_le_of_chainSteps rest.chainSteps) beforePq)
+      (pq.before head rest)
       (by omega) total read)
     replayed (penaltyProducer_electraWith shared tail high gloas support twoSlots electra events
-      replayed) o tokens (cohort.selected_of_terminal shared genesis (.inl beforePq)
-        (shared.not_legacyKeyCollision_of_lt_pq
-          (Nat.lt_of_le_of_lt (fork_le_of_chainSteps tail.chainSteps) beforePq)) terminal)
+      replayed) o tokens (cohort.selected_of_terminal shared genesis pq.1 pq.sharedKeys terminal)
   exact ⟨allocation⟩
 
 /-- From Electra, the new cohort allocation for any terminal allocation.
@@ -1169,16 +1163,15 @@ private theorem commonLedger_of_cuts {g x y : ForkedBeaconState preset}
     stateDrift x y + 2 * commonSlashed x y (exitedBefore x cutoff) ≤
       driftWith (config := config) gloas x high := by
   have support := supported
-  obtain ⟨genesis, _, _, _, _, endEpoch, guard, _, beforePq⟩ := supported
+  obtain ⟨genesis, _, _, _, _, endEpoch, guard, _, pq⟩ := supported
   have indexable := (run_justified_separated (shared.append tail) genesis).1.registryIndexable
-  have uniqueX := shared.pubkeysDistinct genesis
-    (Nat.lt_of_le_of_lt (fork_le_of_chainSteps tail.chainSteps) beforePq)
-  have uniqueY := (shared.append tail).pubkeysDistinct genesis beforePq
+  have uniqueX := shared.pubkeysDistinct_of_keys genesis pq.sharedKeys
+  have uniqueY := (shared.append tail).pubkeysDistinct_of_keys genesis pq.2.1
   have epochs := UInt64.le_iff_toNat_le.mp (currentEpoch_le_of_chainSteps tail.chainSteps)
   -- The scheduled allocation is read off the two ends.
-  obtain ⟨sched⟩ := ScheduledAllocation.ofReads tail (.inl beforePq) high
+  obtain ⟨sched⟩ := ScheduledAllocation.ofReads tail pq.1 high
   have core := stateDrift_scheduledReserve_le (config := config) uniqueX uniqueY indexable
-    (.inl beforePq) guard
+    pq.1 guard
     cuts lossBoundary sched funded
     -- The scheduled boundary at the end of the tail is bounded by the exit-cohort growth.
     (scheduledBoundaryProducerWith gloas shared tail high support twoSlots _ epochs
@@ -1613,14 +1606,14 @@ end
 
 A new source is one that is not an initial pending source at `x`.
 
-The start must be before PQ, where the pending consolidation invariant is not established. -/
+From PQ the two withdrawal delays must be in order. -/
 theorem ReservedReplay.fresh_not_initial {g x y : ForkedBeaconState preset} {high : Nat}
     {rounding : Nat → Nat} {events : List (BalanceEvent preset)}
     {final : List TaggedEntry} {allPayments : List (TaggedEntry × Payment preset)}
     {allAllocations : List OwnedRelease} {calls : List (IndexedDepartureCall preset config)}
     {before after : Ownership}
     (shared : Run config checks g x) (genesis : Genesis (config := config) (checks := checks) g)
-    (electra : .pectra ≤ x.fork) (early : x.fork < .pq)
+    (electra : .pectra ≤ x.fork) (delays : .pq ≤ x.fork → config.WithdrawalDelaysOrdered)
     (delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
     (history : ReservedReplay (config := config) (checks := checks) x high rounding
       x (getCurrentEpoch x.state) y (getCurrentEpoch y.state) 0 0 0
@@ -1630,8 +1623,7 @@ theorem ReservedReplay.fresh_not_initial {g x y : ForkedBeaconState preset} {hig
     ∀ pair ∈ allPayments, ((∃ n, pair.1.tag = .fresh n) ↔
       (x.state.pendingConsolidations electra).data.toList.any
         (fun c => c.sourceIndex.toNat == pair.2.source) = false) := by
-  have invariant := shared.pendingConsolidation_invariant genesis electra delay
-    (fun pq => absurd pq (Nat.not_le_of_lt early))
+  have invariant := shared.pendingConsolidation_invariant genesis electra delay delays
   have initialKnown :
       TagsKnown x (initialTags (x.state.pendingConsolidations electra).data.toList) := by
     intro tag member

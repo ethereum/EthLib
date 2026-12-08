@@ -455,7 +455,8 @@ theorem RoundLedgerWith.sourceFalling_of_firstDown {gloas : Bool}
       simp only [h, Option.any_some, Bool.and_eq_true, beq_iff_eq] at reference
       exact ⟨u, rfl, reference.2⟩
   obtain ⟨final, finalFound, finalLife⟩ :=
-    (rest.registryLifecycle (.inl supported.2.2.2.2.2.2.2.2)).validators i w after
+    (rest.registryLifecycle (supported.within.suffix
+      (fork_le_of_chainSteps (pre.snoc step).chainSteps))).validators i w after
   have finalAssigned : final.exitEpoch ≠ FAR_FUTURE_EPOCH := by
     rw [finalLife.exitEpoch assigned]
     exact assigned
@@ -490,9 +491,10 @@ theorem RoundLedgerWith.sourceFalling_of_firstDown {gloas : Bool}
         exact absurd unset assigned'
       · rw [← earlier]
         exact firstDown_append pre r' i drop
-    · obtain ⟨later, laterFound, life⟩ := (r.registryLifecycle (.inl
-        (Nat.lt_of_le_of_lt (Nat.le_trans step.chainStep.fork_le
-          (fork_le_of_chainSteps rest.chainSteps)) supported.2.2.2.2.2.2.2.2))).validators
+    · obtain ⟨later, laterFound, life⟩ := (r.registryLifecycle
+        ((supported.within.suffix
+          (fork_le_of_chainSteps ((ledger.stops i).pre.snoc assigning).chainSteps)).prefix
+          (Nat.le_trans step.chainStep.fork_le (fork_le_of_chainSteps rest.chainSteps)))).validators
         i w' atNext
       obtain rfl := Option.some.inj (laterFound.symm.trans before)
       exact absurd ((life.exitEpoch assigned').symm.trans unset) assigned'

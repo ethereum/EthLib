@@ -627,22 +627,23 @@ private theorem firstUpdate_of_firstDown_regime
     (retained : localHigh + 1 < w.exitEpoch.toNat)
     (replayed : tail.balanceEvents high = .ok events)
     (drop : FirstDown tail i.toNat) : Nonempty (FirstUpdate tail high i.toNat) := by
-  obtain ⟨genesis, _parameters, caps, aligned, _flag, endpoint, guard, small, beforePq⟩ := supported
+  obtain ⟨genesis, _parameters, caps, aligned, _flag, endpoint, guard, small, pqGuard⟩ := supported
   obtain ⟨j, before, after, one, two, decreases, ordered⟩ := drop
   obtain ⟨m, n, pre, step, post, k, split, offset, left, right⟩ :=
     adjacent_decrease_step tail one two decreases
-  have nPq := Nat.lt_of_le_of_lt (fork_le_of_chainSteps post.chainSteps) beforePq
-  have mPq := Nat.lt_of_le_of_lt step.chainStep.fork_le nPq
-  obtain ⟨u, located, _life⟩ := (pre.registryLifecycle (.inl mPq)).validators i.toNat v initial
+  have nPq := post.pqUncrossed_prefix pqGuard.1
+  have mPq := nPq.prefix step.chainStep.fork_le
+  have stepPq := pre.pqUncrossed_suffix nPq
+  obtain ⟨u, located, _life⟩ := (pre.registryLifecycle mPq).validators i.toNat v initial
   have nSmall := small_of_run post small
   obtain ⟨ok, same, advanced, advanceOk, _zero, atBefore, atAfter⟩ :=
-    step_decrease_of_regime step (step_regime regime pre post) (.inl nPq)
+    step_decrease_of_regime step (step_regime regime pre post) stepPq
       (Array.getElem?_eq_some_iff.mp located).1 left right decreases
   subst step
   have lower : effectiveAt ⟨m.fork, advanced⟩ i.toNat < effectiveAt m i.toNat := by
     simpa only [atBefore, atAfter] using decreases
   obtain ⟨nextValidator, found, _⟩ :=
-    ((Run.nil.snoc (.slot ok)).registryLifecycle (.inl nPq)).validators i.toNat u located
+    ((Run.nil.snoc (.slot ok)).registryLifecycle stepPq).validators i.toNat u located
   have unmarked : nextValidator.slashed = false := by
     cases flag : nextValidator.slashed with
     | false => rfl
@@ -659,7 +660,7 @@ private theorem firstUpdate_of_firstDown_regime
       (by simpa only [Run.append_assoc, Run.append] using replayed)
   exact firstUpdate_of_guarded_slot_regime shared pre post ok prefixOk genesis caps aligned guard
     (regime_prefix regime post)
-    nSmall (.inl nPq) (epochOrder.trans endpoint) (epochOrder.trans localEndpoint) i v u
+    nSmall nPq (epochOrder.trans endpoint) (epochOrder.trans localEndpoint) i v u
     nextValidator initial located found unslashed unmarked activated
     (prefix_exit_gt_of_endpoint post caps nextValidator w found final retained) advanceOk lower
     (noEarlier_of_localized_decrease tail pre (.slot ok) post split offset ordered) prefixReplay
@@ -708,12 +709,12 @@ private theorem firstUpdate_of_retained_firstDown_regime
   · obtain ⟨j, before, after, one, two, decreases, _ordered⟩ := drop
     obtain ⟨m, n, pre, step, post, k, _split, _offset, left, right⟩ :=
       adjacent_decrease_step tail one two decreases
-    have beforePq := supported.2.2.2.2.2.2.2.2
-    have nPq := Nat.lt_of_le_of_lt (fork_le_of_chainSteps post.chainSteps) beforePq
-    have mPq := Nat.lt_of_le_of_lt step.chainStep.fork_le nPq
-    obtain ⟨u, located, _life⟩ := (pre.registryLifecycle (.inl mPq)).validators i.toNat v initial
+    have nPq := post.pqUncrossed_prefix supported.within
+    have mPq := nPq.prefix step.chainStep.fork_le
+    have stepPq := pre.pqUncrossed_suffix nPq
+    obtain ⟨u, located, _life⟩ := (pre.registryLifecycle mPq).validators i.toNat v initial
     obtain ⟨ok, same, advanced, advanceOk, _zeroIndex, atBefore, atAfter⟩ :=
-      step_decrease_of_regime step (step_regime regime pre post) (.inl nPq)
+      step_decrease_of_regime step (step_regime regime pre post) stepPq
         (Array.getElem?_eq_some_iff.mp located).1 left right decreases
     subst step
     have order := UInt64.le_iff_toNat_le.mp (currentEpoch_le_of_chainSteps post.chainSteps)
@@ -729,7 +730,7 @@ private theorem firstUpdate_of_retained_firstDown_regime
     have frame : effectiveAt n i.toNat = effectiveAt ⟨m.fork, advanced⟩ i.toNat := by
       rcases step_regime regime pre post with later | preElectra
       · have kept := processUpgrades_retained_data (s := ⟨m.fork, advanced⟩)
-          later (.inl nPq) upgrades
+          later stepPq upgrades
           (Nat.le_trans later (processUpgrades_fork_le (forked := ⟨m.fork, advanced⟩) upgrades))
         simp only [effectiveAt, kept]
       · have kept := upgrades_validators upgrades preElectra
@@ -757,7 +758,7 @@ private theorem retained_effective_loss_positive_regime
       (effectiveAt x i.toNat - actualBalanceAt x i.toNat) +
       ((events.map (floorPenaltyDebit i.toNat)).sum + (events.map (floorPartialDebit i)).sum) +
       (if FirstDown tail i.toNat then preset.EFFECTIVE_BALANCE_INCREMENT.toNat else 0) := by
-  obtain ⟨genesis, _parameters, caps, _aligned, _flag, endpoint, guard, small, beforePq⟩ :=
+  obtain ⟨genesis, _parameters, caps, _aligned, _flag, endpoint, guard, small, pqGuard⟩ :=
     supported
   obtain ⟨localReplay, exits⟩ :=
       retained_local_replay tail caps positiveEpoch endpoint replayed w
@@ -791,9 +792,9 @@ private theorem retained_effective_loss_positive_regime
     intro added addedOk
     exact no_crossing_of_regime_any_fork shared pre genesis caps step
       (step_regime regime pre post)
-      (.inl (Nat.lt_of_le_of_lt (fork_le_of_chainSteps post.chainSteps) beforePq)) addedOk
+      (post.pqUncrossed_prefix (pre.pqUncrossed_suffix pqGuard.1)) addedOk
   obtain ⟨last, _, _, debt, _, _, _, path⟩ := unslashed_floor_run shared tail genesis caps
-    (by omega) small (.inl beforePq)
+    (by omega) small pqGuard.1
     ((getCurrentEpoch y.state).toNat - 1) (by omega)
     i v initial unslashed activated (min (effectiveAt x i.toNat) (actualBalanceAt x i.toNat))
     0 (minSlashingPenaltyQuotient preset (preElectraEpochs config x high)) (Nat.min_le_left _ _)
@@ -908,7 +909,7 @@ private theorem Stop.source_firstUpdate_regime
       obtain ⟨c, present, index, _⟩ := tail.departure_charge_of_assigned i.toNat v u
         initial ((congrArg (fun s : ForkedBeaconState preset =>
           s.state.validators.data[i.toNat]?) same).symm.trans final) unset assigned
-          (.inl supported.2.2.2.2.2.2.2.2)
+          supported.within
       exact selected.2 c present index
     have localSupported : SupportedWith gloas shared stop.pre high := by
       rw [← stop.split] at supported
@@ -930,9 +931,8 @@ private theorem Stop.source_firstUpdate_of_reference_regime
     (drop : FirstDown stop.pre i) : Nonempty (FirstUpdate stop.pre high i) := by
   obtain ⟨v, initial⟩ : ∃ v, x.state.validators.data[i]? = some v :=
     ⟨x.state.validators.data[i], Array.getElem?_eq_some_iff.mpr ⟨inside, rfl⟩⟩
-  obtain ⟨u, final, _life⟩ := (stop.pre.registryLifecycle (.inl
-    (Nat.lt_of_le_of_lt (fork_le_of_chainSteps stop.post.chainSteps)
-      supported.2.2.2.2.2.2.2.2))).validators i v initial
+  obtain ⟨u, final, _life⟩ := (stop.pre.registryLifecycle
+    (stop.post.pqUncrossed_prefix supported.within)).validators i v initial
   unfold NewReference at reference
   simp only [initial, Option.any_some, Bool.and_eq_true, beq_iff_eq] at reference
   have unslashed : v.slashed = false := by
@@ -1048,8 +1048,7 @@ private theorem source_resource_budgets
       exact Nat.add_le_add (initial_unslashed_debit_le carrier indexable active
         (fun i => floorPenaltyDebit i e)) ih
   refine ⟨?_, ?_, initial_active_carrier_card_le_any_fork carrier
-    (shared.pubkeysDistinct supported.1
-      (Nat.lt_of_le_of_lt (fork_le_of_chainSteps tail.chainSteps) supported.2.2.2.2.2.2.2.2))
+    (shared.pubkeysDistinct_of_keys supported.1 supported.guard.sharedKeys)
     indexable activeOnly⟩
   · calc
       (∑ i ∈ carrier, a i) = ∑ i ∈ carrier,
@@ -1059,7 +1058,7 @@ private theorem source_resource_budgets
           ∑ i ∈ carrier, ((parts i).map (floorPenaltyDebit i)).sum := Finset.sum_add_distrib
       _ ≤ _ := Nat.add_le_add slack (prefixPenalty.trans (allPenalty.trans penaltyBound))
   · have partials := stopped_partial_occurrences_any_fork shared supported.1 tail
-      (.inl supported.2.2.2.2.2.2.2.2) supported.2.2.2.2.2.1 replayed carrier parts indices
+      supported.within supported.2.2.2.2.2.1 replayed carrier parts indices
       included
     rw [Finset.sum_congr rfl exactP]
     exact partials.trans partialBound
@@ -1130,7 +1129,7 @@ private theorem source_rounding_of_resources
     · have endpoint : (getCurrentEpoch y.state).toNat ≤ horizonEnd x high :=
         supported.2.2.2.2.2.1.trans (by unfold horizonEnd driftHorizon; omega)
       obtain ⟨paid, paidCover, paidCard⟩ := run_partial_paid_card_le_any_fork
-        high (horizonEnd x high) electra tail (.of_lt_pq supported.2.2.2.2.2.2.2.2)
+        high (horizonEnd x high) electra tail supported.within
         (run_steps_indexable shared supported.1 tail) replayed endpoint (by omega)
       have countSweep := carrier_sweep_count_le carrier a p preset.downwardBand _ paid
         positive numeric gap aBound fun i member pos => by
@@ -1143,7 +1142,7 @@ private theorem source_rounding_of_resources
         positive numeric gap aBound fun i member pos => by
           obtain ⟨e, eMem, ePos⟩ := positiveEvent i member pos
           have order := replay_event_fork_le_any_fork shared tail supported.1
-            supported.2.2.2.2.2.2.2.2 high supported.2.2.2.2.2.1 events replayed e eMem
+            (Nat.lt_trans pre (by decide)) high supported.2.2.2.2.2.1 events replayed e eMem
           have before : ¬ .pectra ≤ e.before.fork :=
             Nat.not_le_of_lt (Nat.lt_of_le_of_lt order pre)
           simp [floorPartialDebit, before] at ePos
@@ -1236,15 +1235,14 @@ private theorem LedgerCuts.firstUpdate_regime
   obtain ⟨v, initial⟩ : ∃ v, x.state.validators.data[i]? = some v :=
     ⟨x.state.validators.data[i], Array.getElem?_eq_some_iff.mpr ⟨inside, rfl⟩⟩
   obtain ⟨w, final, life⟩ := (tail.registryLifecycle
-    (.inl supported.2.2.2.2.2.2.2.2)).validators i v initial
+    supported.within).validators i v initial
   simp only [initial, Option.any_some, Bool.and_eq_true, decide_eq_true_eq] at reference
   have unslashed : v.slashed = false := by cases flag : v.slashed <;> simp_all
   by_cases enabled : (y.state.validators.data[i]?).any (fun v =>
       isActiveValidator v (getCurrentEpoch y.state))
   · have cut := (ledger.retainedCut i enabled).1
-    obtain ⟨u, located, _⟩ := ((ledger.headRun i).registryLifecycle (.inl
-      (Nat.lt_of_le_of_lt (fork_le_of_chainSteps (ledger.suffix i).chainSteps)
-        supported.2.2.2.2.2.2.2.2))).validators i v initial
+    obtain ⟨u, located, _⟩ := ((ledger.headRun i).registryLifecycle
+      ((ledger.suffix i).pqUncrossed_prefix supported.within)).validators i v initial
     have sameRead : (ledger.cut i).state.validators.data[i]? = some w := by
       rw [cut]
       exact final
@@ -1695,12 +1693,12 @@ theorem NewCohortCuts.stopped_debit_regimeWith {gloas : Bool}
       ((effectiveAt x i - actualBalanceAt x i) + (events.map (floorPenaltyDebit i)).sum +
         (events.map (floorPartialDebit (UInt64.ofNat i))).sum +
         (if i ∈ ledger.falling then preset.EFFECTIVE_BALANCE_INCREMENT.toNat else 0)) := by
-  obtain ⟨genesis, _parameters, caps, _aligned, _flag, endpoint, guard, small, beforePq⟩ :=
+  obtain ⟨genesis, _parameters, caps, _aligned, _flag, endpoint, guard, small, pqGuard⟩ :=
     supported
   have indexable := (run_justified_separated (shared.append tail) genesis).1.registryIndexable
   have positive := guard
   obtain ⟨increment, _, _, _, _, _, _, quotient, _, delay, _⟩ := positive
-  apply cohort.stopped_debit_of_replay shared genesis caps unique indexable small (.inl beforePq)
+  apply cohort.stopped_debit_of_replay shared genesis caps unique indexable small pqGuard.1
     increment
     twoSlots (by omega) guard endpoint member replayed
     (base x i) (minSlashingPenaltyQuotient preset (preElectraEpochs config x high)) quotient
@@ -1711,8 +1709,8 @@ theorem NewCohortCuts.stopped_debit_regimeWith {gloas : Bool}
   · intro added addedOk
     exact no_crossing_of_regime_any_fork shared pre genesis caps step
       (step_regime regime pre (post.append (ledger.stops i).post))
-      (.inl (Nat.lt_of_le_of_lt
-        (fork_le_of_chainSteps (post.append (ledger.stops i).post).chainSteps) beforePq)) addedOk
+      ((post.append (ledger.stops i).post).pqUncrossed_prefix
+        (pre.pqUncrossed_suffix pqGuard.1)) addedOk
 theorem NewCohortCuts.stopped_debit_regime
     {g x y : ForkedBeaconState preset} {tail : Run config checks x y}
     {ledger : RoundLedger tail high} (cohort : NewCohortCuts tail high ledger.toLedgerCuts)
@@ -1751,13 +1749,13 @@ theorem NewCohortCuts.ledger_budget_of_ceilingWith
     (allocation : NewCohortCuts tail high ledger)
     (shared : Run config checks g x) (genesis : Genesis (config := config) (checks := checks) g)
     (electra : .pectra ≤ x.fork) (gloas : Bool) (flag : gloas = false → y.fork < .glamsterdam)
-    (beforePq : y.fork < .pq) (unique : PubkeysDistinct y.state)
+    (pq : PqGuard shared tail) (unique : PubkeysDistinct y.state)
     (endpoint : (getCurrentEpoch y.state).toNat ≤ high + 1)
     (guard : aprioriGuardAtWith config gloas x high)
     (maxAligned : MaxEffectiveBalancesAligned preset)
     (unit : preset.EFFECTIVE_BALANCE_INCREMENT.toNat ≤ stakeCeilingAtWith config gloas x high 0)
     (others : ∀ {u : ForkedBeaconState preset} (head : Run config checks x u),
-      (gloas = false → u.fork < .glamsterdam) → u.fork < .pq →
+      (gloas = false → u.fork < .glamsterdam) → PqUncrossed x.fork u.fork →
         (getCurrentEpoch u.state).toNat ≤ high + 1 →
         ∀ found, head.balanceEvents high = .ok found → (found.map otherCredit).sum ≤
           whistleblowerAllowanceWith preset config gloas (referenceCount x)
@@ -1788,17 +1786,17 @@ theorem NewCohortCuts.ledger_budget_of_ceilingWith
     rw [allocation.exactUniverse, Finset.mem_filter] at member
     exact Finset.mem_range.mp member.1
   have indexable := (run_justified_separated (shared.append tail) genesis).1.registryIndexable
-  have partials := stopped_partial_occurrences_any_fork shared genesis tail (.inl beforePq) endpoint
+  have partials := stopped_partial_occurrences_any_fork shared genesis tail pq.1 endpoint
     replayed allocation.cohort parts indices (fun i _ => included i)
   refine ⟨parts, reads, ?_⟩
-  apply stopped_joint_budget_of_ceilingOn shared genesis tail electra gloas flag beforePq high
+  apply stopped_joint_budget_of_ceilingOn shared genesis tail electra gloas flag pq high
     endpoint guard maxAligned unit others floor replayed ledger.stops
     (allocation.boundary ∪ allocation.departed) allocation.charge ?_ _ partials
   intro i member
   obtain ⟨c, chosen, amount⟩ := allocation.actualCharge i member
   obtain ⟨_, v, w, before, after, active, _, _, inactive⟩ :=
-    allocation.charged_cohort_of_indexable unique indexable (.inl beforePq) member
-  exact ⟨c, chosen, amount, ((ledger.stops i).inactive_charge_cutoff chosen (.inl beforePq)
+    allocation.charged_cohort_of_indexable unique indexable pq.1 member
+  exact ⟨c, chosen, amount, ((ledger.stops i).inactive_charge_cutoff chosen pq.1
     ⟨v, before, active⟩ (by simpa only [after, Option.any_some] using inactive)).trans endpoint⟩
 theorem NewCohortCuts.ledger_budget_of_ceiling
     {g x y : ForkedBeaconState preset} {tail : Run config checks x y}
@@ -1830,7 +1828,7 @@ theorem NewCohortCuts.ledger_budget_of_ceiling
             departureBudgetAt (config := config) x high +
                 duePartialWithdrawals x (driftHorizon x high) :=
   allocation.ledger_budget_of_ceilingWith shared genesis electra false (fun _ => early)
-    (Nat.lt_trans early (by decide)) unique
+    (.of_lt_pq (Nat.lt_trans early (by decide))) unique
     endpoint guard maxAligned unit (fun head flag _ => others head (flag rfl))
     (fun path _ flag => floor path (flag rfl)) replayed
 theorem NewCohortCuts.slack_penalty_bounds

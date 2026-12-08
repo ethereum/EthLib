@@ -183,7 +183,7 @@ private theorem selectedInputs_of_history {g x y : ForkedBeaconState preset} {gl
       paidTags.Sublist consumed ∧ SelectedPayments selected payments paidTags ∧
       ActualPaymentCoverage events payments
         (x.state.pendingConsolidations electra).data.toList := by
-  obtain ⟨genesis, _, _, _, _, endEpoch, guard, _, beforePq⟩ := id supported
+  obtain ⟨genesis, _, _, _, _, endEpoch, guard, _, pq⟩ := id supported
   have delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat := by
     obtain ⟨_, _, _, _, _, _, _, _, _, delayTwo, _⟩ := id guard
     omega
@@ -237,10 +237,11 @@ private theorem selectedInputs_of_history {g x y : ForkedBeaconState preset} {gl
       paying _ member, ⟨n, kind⟩, source.symm, target.symm, ?_, ?_, ?_, ?_⟩ <;> simp
   · -- The fresh payments are the payments from sources outside the initial queue.
     have lifecycle : ∀ e ∈ events, RegistryLifecycle x.state e.before.state := fun e member =>
-      (replay_event_provenance_any_fork shared tail genesis (.inl beforePq) high endEpoch events
+      (replay_event_provenance_any_fork shared tail genesis pq.1 high endEpoch events
         replayed e member).1
     have notInitial := history.fresh_not_initial shared genesis electra
-      (Nat.lt_of_le_of_lt (fork_le_of_chainSteps tail.chainSteps) beforePq) delay lifecycle
+      (fun late => pq.2.2.1 (Nat.le_trans late (fork_le_of_chainSteps tail.chainSteps))) delay
+      lifecycle
     have covered := history.actual_payment_coverage electra notInitial
     rw [show (((payments.zip allocations).filter fun pair =>
         pair.1.1.tag.isFresh).map
@@ -971,6 +972,8 @@ private theorem reservedReplay_run {g x y : ForkedBeaconState preset} {gloas : B
       OriginalDown tail after := by
   unfold SlotStepReplay at slotStep
   obtain ⟨genesis, _, caps, _, -, endEpoch, guard, -, beforePq⟩ := supported
+  have xDelays : .pq ≤ x.fork → config.WithdrawalDelaysOrdered := fun late =>
+    beforePq.2.2.1 (Nat.le_trans late (fork_le_of_chainSteps tail.chainSteps))
   have delayTwo : 2 ≤ config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat := by
     obtain ⟨_, _, _, _, _, _, _, _, _, delay, _⟩ := id guard
     exact delay
@@ -980,12 +983,9 @@ private theorem reservedReplay_run {g x y : ForkedBeaconState preset} {gloas : B
     exact increment
   -- The replay starts at `x` with the initial ownership and its initial reserved frame.
   obtain ⟨initialOwned, initial, frame, cover, future⟩ :=
-    reservedFrame_initial shared genesis (shared.not_legacyKeyCollision_of_lt_pq
-      (Nat.lt_of_le_of_lt (fork_le_of_chainSteps tail.chainSteps) beforePq)) high electraX rounding
+    reservedFrame_initial shared genesis beforePq.sharedKeys high electraX rounding
   -- The sources of the queue at `x` have their exits assigned there.
-  have initialSources := (shared.pendingConsolidation_invariant genesis electraX delay
-    (fun pq => absurd pq (Nat.not_le_of_lt
-      (Nat.lt_of_le_of_lt (fork_le_of_chainSteps tail.chainSteps) beforePq)))).2
+  have initialSources := (shared.pendingConsolidation_invariant genesis electraX delay xDelays).2
   revert beforePq endEpoch roundingAt
   -- A slot step extends the replay by the replay of a slot step.
   --
@@ -1018,7 +1018,7 @@ private theorem reservedReplay_run {g x y : ForkedBeaconState preset} {gloas : B
     cases fresh
   | @snoc middle last pre step ih =>
     intro roundingAt endEpoch beforePq
-    have middlePq : middle.fork < .pq := Nat.lt_of_le_of_lt step.chainStep.fork_le beforePq
+    have middlePq := beforePq.before pre (Run.nil.snoc step)
     have stepEpoch := UInt64.le_iff_toNat_le.mp step.chainStep.currentEpoch_le
     have within := stepEpoch.trans endEpoch
     simp only [Run.balanceEvents, bind_ok_iff] at replayed
@@ -1034,7 +1034,7 @@ private theorem reservedReplay_run {g x y : ForkedBeaconState preset} {gloas : B
       Nat.le_trans electraX (fork_le_of_chainSteps pre.chainSteps)
     have whole := shared.append pre
     -- The replay so far keeps its queue provenanced.
-    have provenance := run_queue_provenance_any_fork shared pre (.inl middlePq) genesis within
+    have provenance := run_queue_provenance_any_fork shared pre middlePq.1 genesis within
       priorOk electraX history initialB.counters
     obtain ⟨_, _, lowered, initialFrom, _⟩ := history.counters_original
     -- An initial tag names a source whose exit is assigned at `x`, so its original is zero.
@@ -1072,8 +1072,7 @@ private theorem reservedReplay_run {g x y : ForkedBeaconState preset} {gloas : B
         bound, trace'⟩ :=
         @slotStep g x middle last high rounding queue owned prior.length payments.length
           calls.length shared pre genesis caps twoSlots delayTwo electraX middleElectra
-          (.inl beforePq) (fun late => absurd late (Nat.not_le_of_lt beforePq))
-          (fun late => absurd late (Nat.not_le_of_lt beforePq)) within ok added addedOk reserve
+          beforePq.1 beforePq.2.2.1 beforePq.2.2.2 within ok added addedOk reserve
           assignment erasure counted retired coverM futureM fresh
           provenance initialZero
       refine ⟨before, owned', queue', payments ++ stepPayments, allocations ++ stepAllocations,
@@ -1108,7 +1107,7 @@ private theorem reservedReplay_run {g x y : ForkedBeaconState preset} {gloas : B
             (roundingAt pre (Step.block engine signed due ok) .nil rfl))
           reserve assignment erasure counted
           retired coverM futureM invariant.balancesMatch invariant.exitsOrdered
-          (pre.registryLifecycle (.inl middlePq))
+          (pre.registryLifecycle middlePq.1)
           (currentEpoch_le_of_chainSteps pre.chainSteps) finite slashedExit fresh
       have counted' := replay.counters counted
       obtain ⟨blockRun, rfl⟩ := applySignedBlock_steps ok
@@ -1423,16 +1422,14 @@ private theorem selected_capacity_of_run {gloas : Bool}
     | fresh n => exact ⟨n, rfl⟩
     | initial p => simp [isFresh, kind] at picked
   -- Each call starts at or after `x` and reads a consolidation churn within the moved flow.
-  have xPq := Nat.lt_of_le_of_lt (fork_le_of_chainSteps tail.chainSteps) beforePq
-  have unit := ceiling_unit_of_guardWith shared genesis
-    (shared.not_legacyKeyCollision_of_lt_pq xPq) aligned electra guard
+  have unit := ceiling_unit_of_guardWith shared genesis beforePq.sharedKeys aligned electra guard
   have notBefore : ¬ x.fork < .pectra := Nat.not_lt_of_ge electra
   have zero : preElectraEpochs config x high = 0 := by simp [preElectraEpochs, notBefore]
   have firsts : DepartureCallsFrom (getCurrentEpoch x.state).toNat calls := by
     intro called member
     obtain ⟨site, inside, first, _⟩ := sites called member
     have later := UInt64.le_iff_toNat_le.mp
-      (consolidationSite_epoch_total_any_fork tail electra beforePq site inside).2.2.1
+      (consolidationSite_epoch_total_any_fork tail electra beforePq.1 site inside).2.2.1
     have value := (computeActivationExitEpoch_ok_iff.mp first).2
     omega
   -- The floor holds at each state that leads to the end, where the registry has room.
@@ -1445,7 +1442,7 @@ private theorem selected_capacity_of_run {gloas : Bool}
       parameters caps aligned gloas guard electra twoSlots head headFlag
       (fun later => (registryGrows_of_chainSteps reach.chainSteps).trans
         (small (Nat.le_trans later (fork_le_of_chainSteps reach.chainSteps))))
-      (Nat.lt_of_le_of_lt (fork_le_of_chainSteps reach.chainSteps) beforePq)
+      (beforePq.before head reach)
       (by omega) total read
   have rates : ∀ called ∈ calls,
       called.call.rate.toNat ≤ consolidationFlowAtWith (config := config) gloas x high 0 := by
@@ -1466,11 +1463,8 @@ private theorem selected_capacity_of_run {gloas : Bool}
       omega
     have ceiling := (stepTotal_le_ceilingOn shared genesis tail electra gloas flag high endEpoch
       guard aligned unit
-      (fun head headFlag headPq within found ok => otherCredit_le_allowanceWith_electra
-        shared genesis head caps aligned electra gloas headFlag headPq
-        twoSlots high within guard ok)
-      strict step contained (Nat.lt_of_le_of_lt (fork_le_of_chainSteps post.chainSteps) beforePq)
-      totalRead).trans (ceilingAtWith_mono electra gloas high index)
+      (beforePq.others genesis caps aligned electra gloas twoSlots high guard)
+      strict step contained beforePq totalRead).trans (ceilingAtWith_mono electra gloas high index)
     have bound := (consolidationChurnLimit_le_consolidationChurnFor uFlag totalRead read).trans
       (consolidationChurnFor_mono gloas ceiling)
     simpa only [consolidationFlowAtWith, consolidationFlowWith, zero, Nat.lt_irrefl, ↓reduceIte]
@@ -1534,7 +1528,7 @@ private theorem selectedReleaseProducer_of_run {gloas : Bool} {g x y : ForkedBea
       gloas := by
   intro shared tail high supported twoSlots events replayed electra selected payments tags actual
     chosen final consumed calls coverage freshTags ledger
-  obtain ⟨genesis, _, caps, aligned, flag, endEpoch, guard, _, beforePq⟩ := id supported
+  obtain ⟨genesis, _, caps, aligned, flag, endEpoch, guard, _, pq⟩ := id supported
   have delayTwo : 2 ≤ config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat := by
     obtain ⟨_, _, _, _, _, _, _, _, _, delay, _⟩ := id guard
     exact delay
@@ -1574,19 +1568,20 @@ private theorem selectedReleaseProducer_of_run {gloas : Bool} {g x y : ForkedBea
       (pairs.map Prod.snd) before after :=
     ⟨initialEq, creditBound, releasesEq, deposited, issued,
       otherCredit_le_allowanceAtWith_electra shared genesis tail caps aligned electra gloas flag
-        beforePq twoSlots high endEpoch guard replayed issued (Nat.le_of_add_right_le deposited),
+        pq.1 pq.sharedKeys pq.2.2.1 pq.2.2.2 twoSlots high endEpoch guard replayed issued
+        (Nat.le_of_add_right_le deposited),
       capacity shared tail high supported twoSlots events replayed electra selected payments tags
         actual chosen queue consumed runCalls ⟨allPayments, coverReplay, tagsEq, paymentsEq⟩
         freshTags,
       by rw [releasesEq]; exact baselineSum, total⟩
   have demand := endpointDemand_of_reserveCut_any_fork (shared.append tail) genesis
-    ((shared.append tail).not_legacyKeyCollision_of_lt_pq beforePq) cut
+    pq.2.1 cut
   obtain ⟨tokens, terminal⟩ := terminalAllocation_of_demand cut.1 demand
   exact ⟨pairs.map Prod.snd, before, after, tokens, initial,
     ⟨allPayments, allAllocations, history, payEq, rfl⟩, funding, terminal,
     newCohortAllocation_electraWith shared tail high gloas supported twoSlots electra events
       replayed ledger terminal,
-    ScheduledAllocation.ofReads tail (.inl beforePq) high, demand,
+    ScheduledAllocation.ofReads tail pq.1 high, demand,
     cumulativeFunding_boundWith electra initial funding,
     partition, rounds, roundSum, baselineSum⟩
 

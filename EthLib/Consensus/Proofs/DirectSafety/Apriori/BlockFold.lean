@@ -1360,10 +1360,8 @@ private theorem deposit_churn_le_exits {gloas : Bool} {g x a : ForkedBeaconState
     -- From Electra the flow of an epoch is the exit churn envelope of the ceiling.
     churn.toNat ≤ exitFlowAtWith (config := config) gloas x high
       ((getCurrentEpoch a.state).toNat - (getCurrentEpoch x.state).toNat) := by
-  obtain ⟨genesis, _, _, aligned, flag, _, guard, _, beforePq⟩ := id supported
-  have unit := ceiling_unit_of_guardWith shared genesis
-    (shared.not_legacyKeyCollision_of_lt_pq
-      (Nat.lt_of_le_of_lt (fork_le_of_chainSteps pre.chainSteps) beforePq)) aligned electra guard
+  obtain ⟨genesis, _, _, aligned, flag, _, guard, _, pq⟩ := id supported
+  have unit := ceiling_unit_of_guardWith shared genesis pq.sharedKeys aligned electra guard
   have ceiling := (ceilingFloor_electraWith shared pre high gloas supported twoSlots electra).1
   -- The deposits read at most the exit churn envelope of the total at `a`.
   obtain ⟨total, readA, rate⟩ :=
@@ -1393,9 +1391,11 @@ theorem depositExits_provedWith {gloas : Bool} {g x y : ForkedBeaconState preset
       fundingCarry x +
           ((List.range (driftHorizon x high + 1)).map
             (exitFlowAtWith (config := config) gloas x high)).sum := by
-  obtain ⟨genesis, parameters, caps, aligned, flag, endEpoch, guard, small, beforePq⟩ :=
+  obtain ⟨genesis, parameters, caps, aligned, flag, endEpoch, guard, small, pq⟩ :=
     id supported
-  have bound := funding_deposit_run_rate shared tail genesis beforePq high endEpoch events replayed
+  have delayTwo : 2 ≤ config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat := guard.2.2.2.2.2.2.2.2.2.1
+  have bound := funding_deposit_run_rate shared tail genesis (fun _ => show 0 < _ by omega) high
+    endEpoch events replayed
     (fun e => exitFlowAtWith (config := config) gloas x high (e - (getCurrentEpoch x.state).toNat))
     (fun pre step member aFork aEpoch cached reset churn validators slot trace churnOk => by
       -- The step and the rest of the branch lead from the epoch's input to the end.
@@ -1404,7 +1404,8 @@ theorem depositExits_provedWith {gloas : Bool} {g x y : ForkedBeaconState preset
       exact deposit_churn_le_exits shared pre high
         ⟨genesis, parameters, caps, aligned, fun off => Nat.lt_of_le_of_lt aFork (flag off),
           aEpoch, guard, fun later => (registryGrows_of_chainSteps reach).trans
-            (small (Nat.le_trans later aFork)), Nat.lt_of_le_of_lt aFork beforePq⟩
+            (small (Nat.le_trans later aFork)),
+          pq.before pre ((Run.nil.snoc step).append post)⟩
         twoSlots electra cached reset churn validators slot trace churnOk)
   simp only [Nat.add_sub_cancel_left] at bound
   have count : (getCurrentEpoch y.state).toNat - (getCurrentEpoch x.state).toNat ≤

@@ -47,7 +47,7 @@ theorem stateDrift_le_driftWith {g x y : ForkedBeaconState preset}
     (guard : aprioriGuardAtWith config gloas x high) :
     stateDrift x y ≤ driftWith (config := config) gloas x high :=
   stateProducer_provedWith gloas g x y shared tail high
-    ⟨genesis, parameters, caps, aligned, flag, window, guard, room, beforePq⟩ twoSlots
+    ⟨genesis, parameters, caps, aligned, flag, window, guard, room, .of_lt_pq beforePq⟩ twoSlots
 
 /-- The drift of one branch is at most the a priori drift of its window, at every fork before PQ.
 
@@ -103,7 +103,7 @@ theorem derivedDrift_le_driftWith {g x y : ForkedBeaconState preset}
     (guard : aprioriGuardAtWith config gloas x high) :
     derivedDrift high tail ≤ driftWith (config := config) gloas x high :=
   derivedProducer_of_stateWith (fun {u} => stateProducer_provedWith gloas g x u) shared tail
-    genesis parameters caps aligned twoSlots flag room beforePq high startEpoch guard
+    genesis parameters caps aligned twoSlots flag room (.of_lt_pq beforePq) high startEpoch guard
 
 /-- The observed drift of a branch is at most its a priori drift, at every fork before PQ.
 

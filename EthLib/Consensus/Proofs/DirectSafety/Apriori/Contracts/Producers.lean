@@ -749,7 +749,7 @@ theorem NewCohortCuts.allocation_electra_of_ceilingWith {gloas : Bool}
     (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
     (unit : preset.EFFECTIVE_BALANCE_INCREMENT.toNat ≤ stakeCeilingAtWith config gloas x high 0)
     (others : ∀ {u : ForkedBeaconState preset} (head : Run config checks x u),
-      (gloas = false → u.fork < .glamsterdam) → u.fork < .pq →
+      (gloas = false → u.fork < .glamsterdam) → PqUncrossed x.fork u.fork →
         (getCurrentEpoch u.state).toNat ≤ high + 1 →
         ∀ found, head.balanceEvents high = .ok found → (found.map otherCredit).sum ≤
           whistleblowerAllowanceWith preset config gloas (referenceCount x)
@@ -782,9 +782,9 @@ theorem NewCohortCuts.allocation_electra_of_ceilingWith {gloas : Bool}
         (∀ i, allocation.partialDebit i =
           ((parts i).map (floorPartialDebit (UInt64.ofNat i))).sum) := by
   have support := supported
-  obtain ⟨genesis, _parameters, _caps, aligned, flag, endpoint, guard, _, beforePq⟩ := supported
+  obtain ⟨genesis, _parameters, _caps, aligned, flag, endpoint, guard, _, pq⟩ := supported
   obtain ⟨parts, reads, joint⟩ := cohort.ledger_budget_of_ceilingWith shared genesis electra gloas
-    flag beforePq unique endpoint guard aligned unit others floor replayed
+    flag pq unique endpoint guard aligned unit others floor replayed
   obtain ⟨allocation, same, debit, partials⟩ := cohort.allocation_electra_of_replay shared tail
     support ledger unique electra twoSlots replayed penalties parts reads joint owned tokens
       selected
@@ -884,13 +884,13 @@ It assumes that with the Gloas flag `gloas` off the branch ends before Gloas.
 
 It assumes that from Gloas the registry at its end has at most `2^40` keys.
 
-It assumes that its end is before PQ. -/
+It assumes that the branch meets the PQ guard. -/
 def DerivedProducerWith (gloas : Bool) : Prop :=
-  ∀ (_shared : Run config checks g x) (tail : Run config checks x y),
+  ∀ (shared : Run config checks g x) (tail : Run config checks x y),
   Genesis (config := config) (checks := checks) g → Parameters preset → CapOrder preset →
   MaxEffectiveBalancesAligned preset → 2 ≤ preset.SLOTS_PER_EPOCH.toNat →
   (gloas = false → y.fork < .glamsterdam) →
-  (.glamsterdam ≤ y.fork → y.state.validators.data.size ≤ 2 ^ 40) → y.fork < .pq → ∀ high,
+  (.glamsterdam ≤ y.fork → y.state.validators.data.size ≤ 2 ^ 40) → PqGuard shared tail → ∀ high,
     (getCurrentEpoch x.state).toNat ≤ high + 1 → aprioriGuardAtWith config gloas x high →
     derivedDrift high tail ≤ driftWith (config := config) gloas x high
 /-- The common ledger of a supported branch, at every cutoff that its end does not reach.

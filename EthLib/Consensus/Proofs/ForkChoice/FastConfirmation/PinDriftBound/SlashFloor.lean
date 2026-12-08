@@ -201,8 +201,7 @@ theorem epochFloor {g m n : ForkedBeaconState preset} (shared : Run config check
           PinDrift.Internal.passPenaltyRate config z iv.toNat else 0) := by
     rcases shape with same | ⟨z, pre, ok, req, hz, h1⟩
     · refine ⟨n, r, .nil, rfl, same, ?_⟩
-      have free := (epoch_sync_data r altair same
-        (fun late => absurd late (Nat.not_le_of_lt (Nat.lt_trans hn (by decide)))) _ replayed).2.1
+      have free := (epoch_sync_data r altair same _ replayed).2.1
       have quiet : ¬ (getCurrentEpoch m.state < getCurrentEpoch n.state ∧
           ∃ total, getTotalActiveBalance n.state = .ok total) := fun h =>
         absurd h.1 (by simp [same])

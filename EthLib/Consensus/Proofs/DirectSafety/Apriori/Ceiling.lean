@@ -51,17 +51,23 @@ theorem fundingCredit_sum (events : List (BalanceEvent preset)) :
       cases source <;> simp [fundingCredit, otherCredit]
     omega
 
-/-- Other credits are slashing credits and the immediate deposits before Electra. -/
+/-- Other credits are slashing credits and the immediate deposits before Electra.
+
+The run does not cross into PQ; from PQ the delays are in order and the backlogs fit. -/
 private theorem otherCredit_sum {g x y : ForkedBeaconState preset}
     (shared : Run config checks g x) (tail : Run config checks x y)
-    (genesis : Genesis (config := config) (checks := checks) g) (beforePq : y.fork < .pq)
+    (genesis : Genesis (config := config) (checks := checks) g)
+    (within : PqUncrossed x.fork y.fork)
+    (delays : .pq ≤ y.fork → config.WithdrawalDelaysOrdered)
+    (backlog : .pq ≤ y.fork → shared.ConsolidationBacklogsBounded)
     (delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
     {high : Nat} {events : List (BalanceEvent preset)}
     (replayed : tail.balanceEvents high = .ok events) :
     (events.map otherCredit).sum = (events.map fun e =>
       (if e.source = .slashings then e.creditLimit else 0) +
         (if e.source = .deposits ∧ e.before.fork < .pectra then e.creditLimit else 0)).sum := by
-  have sites := shared.withdrawnConsolidationCredit_eq_zero tail genesis beforePq delay replayed
+  have sites := shared.withdrawnConsolidationCredit_eq_zero tail genesis within delays backlog
+    delay replayed
   apply congrArg List.sum
   apply List.map_congr_left
   intro e member
@@ -79,22 +85,27 @@ private theorem otherCredit_sum {g x y : ForkedBeaconState preset}
   · have before : e.before.fork < .pectra := Nat.lt_of_not_ge electra
     simp [electra, before]
 
-/-- From Electra, only slashing events contribute other funding credits. -/
+/-- From Electra, only slashing events contribute other funding credits.
+
+The run does not cross into PQ; from PQ the delays are in order and the backlogs fit. -/
 theorem otherCredit_sum_electra {g x y : ForkedBeaconState preset}
     (shared : Run config checks g x) (tail : Run config checks x y)
-    (genesis : Genesis (config := config) (checks := checks) g) (beforePq : y.fork < .pq)
+    (genesis : Genesis (config := config) (checks := checks) g)
+    (within : PqUncrossed x.fork y.fork)
+    (delays : .pq ≤ y.fork → config.WithdrawalDelaysOrdered)
+    (backlog : .pq ≤ y.fork → shared.ConsolidationBacklogsBounded)
     (electra : .pectra ≤ x.fork)
     (delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
     {high : Nat} {events : List (BalanceEvent preset)}
     (replayed : tail.balanceEvents high = .ok events) :
     (events.map otherCredit).sum =
       (events.map fun e => if e.source = .slashings then e.creditLimit else 0).sum := by
-  rw [otherCredit_sum shared tail genesis beforePq delay replayed]
+  rw [otherCredit_sum shared tail genesis within delays backlog delay replayed]
   apply congrArg List.sum
   apply List.map_congr_left
   intro e member
-  have fork := (shared.withdrawnConsolidationCredit_eq_zero tail genesis beforePq delay
-    replayed e member).2.2
+  have fork := (shared.withdrawnConsolidationCredit_eq_zero tail genesis within delays backlog
+    delay replayed e member).2.2
   have before : ¬ e.before.fork < .pectra := Nat.not_lt_of_ge (Nat.le_trans electra fork)
   simp [before]
 
@@ -320,7 +331,6 @@ It is the proposer and sync credits of the blocks of the epoch, and the rewards 
 private theorem epoch_issuance_actual {r s w : ForkedBeaconState preset}
     -- The epoch runs from `r` to `s`, and the slot from `s` to `w` ends it.
     (inner : Run config checks r s) (same : getCurrentEpoch s.state = getCurrentEpoch r.state)
-    (beforePq : s.fork < .pq)
     (electra : .pectra ≤ r.fork) (boundary : advanceSlotAcross config checks s = .ok w)
     (crossing : getCurrentEpoch s.state < getCurrentEpoch w.state)
     (high : Nat) {inside after : List (BalanceEvent preset)}
@@ -346,8 +356,7 @@ private theorem epoch_issuance_actual {r s w : ForkedBeaconState preset}
       (getCurrentEpoch w.state).toNat = (getCurrentEpoch s.state).toNat + 1 := by
   have sElectra : .pectra ≤ s.fork := Nat.le_trans electra (fork_le_of_chainSteps inner.chainSteps)
   have altair : .altair ≤ s.fork := Nat.le_trans (by decide) sElectra
-  obtain ⟨reads, creditBound⟩ := epoch_credits_data inner electra same
-    (fun late => absurd late (Nat.not_le_of_lt beforePq)) high insideOk
+  obtain ⟨reads, creditBound⟩ := epoch_credits_data inner electra same high insideOk
   -- The slot from `s` runs the epoch transition, whose replay holds the rewards pass.
   obtain ⟨advanced, advanceOk, upgrades⟩ := bind_ok_iff.mp boundary
   obtain ⟨run, advancedEq⟩ := advanceSlot_steps advanceOk
@@ -432,7 +441,7 @@ private theorem epoch_issuance_actual {r s w : ForkedBeaconState preset}
 /-- Actual block reads bound a same-epoch prefix; a quiet prefix has zero issuance. -/
 theorem epoch_prefix_issuance_le {r s : ForkedBeaconState preset}
     (inner : Run config checks r s) (electra : .pectra ≤ r.fork)
-    (same : getCurrentEpoch s.state = getCurrentEpoch r.state) (beforePq : s.fork < .pq)
+    (same : getCurrentEpoch s.state = getCurrentEpoch r.state)
     (aligned : EffectiveBalancesAligned r.state)
     (inc : 0 < preset.EFFECTIVE_BALANCE_INCREMENT.toNat)
     {ceiling : Nat} (unit : preset.EFFECTIVE_BALANCE_INCREMENT.toNat ≤ ceiling)
@@ -446,8 +455,7 @@ theorem epoch_prefix_issuance_le {r s : ForkedBeaconState preset}
     (replayed : inner.balanceEvents high = .ok events) :
     sourceCredits .rewards events + sourceCredits .sync events ≤
       2 * preset.epochIssuanceBeforeAltair ceiling := by
-  obtain ⟨reads, credits⟩ := epoch_credits_data inner electra same
-    (fun late => absurd late (Nat.not_le_of_lt beforePq)) high replayed
+  obtain ⟨reads, credits⟩ := epoch_credits_data inner electra same high replayed
   rcases reads with ⟨total, perIncrement, totalOk, per⟩ | ⟨quietRewards, quietSync, _⟩
   swap
   · rw [quietRewards, quietSync]
@@ -476,11 +484,17 @@ theorem ceiling_ge (ceiling : Nat → Nat) {start allowance rate : Nat}
 
 /-- The active-stake ceiling over the prefixes of a branch from `v`, one epoch at a time.
 
-Each prefix ends inside an epoch that started at a state `r`. -/
+Each prefix ends inside an epoch that started at a state `r`.
+
+The branch does not cross into PQ, and no two keys of the run to `v` derive one legacy key.
+
+From PQ the two withdrawal delays must be in order. -/
 private theorem apriori_prefix_witness {g v y : ForkedBeaconState preset}
     (shared : Run config checks g v) (genesis : Genesis (config := config) (checks := checks) g)
     (tail : Run config checks v y) (electra : .pectra ≤ v.fork)
-    (gloas : Bool) (flag : gloas = false → y.fork < .glamsterdam) (beforePq : y.fork < .pq)
+    (gloas : Bool) (flag : gloas = false → y.fork < .glamsterdam)
+    (within : PqUncrossed v.fork y.fork) (keys : ¬ LegacyKeyCollision shared.legacyKeys)
+    (delays : .pq ≤ y.fork → config.WithdrawalDelaysOrdered)
     (delay : 2 ≤ config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
     (maxAligned : MaxEffectiveBalancesAligned preset)
     (inc : 0 < preset.EFFECTIVE_BALANCE_INCREMENT.toNat)
@@ -492,7 +506,7 @@ private theorem apriori_prefix_witness {g v y : ForkedBeaconState preset}
       depositCapFor config gloas ≤ ceiling (t + 1))
     (unit : preset.EFFECTIVE_BALANCE_INCREMENT.toNat ≤ ceiling 0)
     (others : ∀ {u : ForkedBeaconState preset} (head : Run config checks v u),
-      (gloas = false → u.fork < .glamsterdam) → u.fork < .pq →
+      (gloas = false → u.fork < .glamsterdam) → PqUncrossed v.fork u.fork →
         (getCurrentEpoch u.state).toNat ≤ high + 1 →
         ∀ found, head.balanceEvents high = .ok found → (found.map otherCredit).sum ≤ allowance)
     -- The ratio of the ceiling to the total active balance is read only before the epoch of `y`.
@@ -541,8 +555,7 @@ private theorem apriori_prefix_witness {g v y : ForkedBeaconState preset}
     ∑ i ∈ (getActiveValidatorIndices r.state (getCurrentEpoch r.state)).toFinset,
       effectiveAt r i.toNat
   have vIndexable := (run_justified_separated shared genesis).1.registryIndexable
-  have vUnique := shared.pubkeysDistinct genesis
-    (Nat.lt_of_le_of_lt (fork_le_of_chainSteps tail.chainSteps) beforePq)
+  have vUnique := shared.pubkeysDistinct_of_keys genesis keys
   -- Each head ends inside an epoch that started at `r`, with the facts above at `r`.
   have key : ∀ {u : ForkedBeaconState preset} (head : Run config checks v u),
       Run config checks u y →
@@ -574,9 +587,12 @@ private theorem apriori_prefix_witness {g v y : ForkedBeaconState preset}
       have uFlag : gloas = false → u.fork < .glamsterdam := fun unset =>
         Nat.lt_of_le_of_lt step.chainStep.fork_le (lFlag unset)
       have uEpoch := (UInt64.le_iff_toNat_le.mp step.chainStep.currentEpoch_le).trans lEpoch
-      have lPq : u'.fork < .pq := Nat.lt_of_le_of_lt
-        (fork_le_of_chainSteps lReach.chainSteps) beforePq
-      have uPq : u.fork < .pq := Nat.lt_of_le_of_lt step.chainStep.fork_le lPq
+      have lWithin : PqUncrossed v.fork u'.fork := lReach.pqUncrossed_prefix within
+      have uWithin : PqUncrossed v.fork u.fork := lWithin.prefix step.chainStep.fork_le
+      have lDelays : .pq ≤ u'.fork → config.WithdrawalDelaysOrdered := fun pq =>
+        delays (Nat.le_trans pq (fork_le_of_chainSteps lReach.chainSteps))
+      have uDelays : .pq ≤ u.fork → config.WithdrawalDelaysOrdered := fun pq =>
+        lDelays (Nat.le_trans pq step.chainStep.fork_le)
       obtain ⟨r, toR, inner, before, during, split, beforeOk, duringOk, same, current, previous,
         issuance⟩ := ih uReach uFlag uEpoch
         ((UInt64.le_iff_toNat_le.mp step.chainStep.currentEpoch_le).trans lEnd)
@@ -600,7 +616,7 @@ private theorem apriori_prefix_witness {g v y : ForkedBeaconState preset}
       have rEpoch := congrArg UInt64.toNat same
       have aligned := (run_justified_separated (shared.append toR) genesis).1.aligned maxAligned
       obtain ⟨issue, next⟩ :=
-          epoch_issuance_actual inner same uPq rElectra boundary crossing high duringOk addedOk
+          epoch_issuance_actual inner same rElectra boundary crossing high duringOk addedOk
         (run_justified_separated (shared.append (toR.append inner)) genesis).1.registryIndexable
         aligned inc ((unit.trans (mono (Nat.zero_le _)))) previous current
         (ratio toR (inner.append uReach) (fun unset =>
@@ -623,22 +639,26 @@ private theorem apriori_prefix_witness {g v y : ForkedBeaconState preset}
         simp only [sourceCredits_append, Finset.sum_range_succ]
         simp only [issued] at issuance
         omega
-      have nextOthers := others toNext lFlag lPq lEpoch _ nextOk
+      have nextOthers := others toNext lFlag lWithin lEpoch _ nextOk
       have nextFunding := fundingCredit_sum (before ++ during ++ added)
       have fundingSplit : ((before ++ during ++ added).map fundingCredit).sum =
           ((before ++ during).map fundingCredit).sum + (added.map fundingCredit).sum := by
         rw [List.map_append, List.sum_append]
       have bound := total (index r + 1)
-      have funded := funding_le_ceiling shared toNext genesis gloas lFlag lPq delay high
-        lEpoch _ nextOk (start := start) (by omega)
-      have uFunded := funding_le_ceiling shared (toR.append inner) genesis gloas uFlag
-        uPq delay high uEpoch _ middleOk
+      have funded := funding_le_ceiling shared toNext genesis gloas lFlag lWithin lDelays delay
+        high lEpoch _ nextOk (start := start) (by omega)
+      have uFunded := funding_le_ceiling shared (toR.append inner) genesis gloas uFlag uWithin
+        uDelays delay high uEpoch _ middleOk
         (start := start) (by omega)
       have previousNext := previousStake_le_ceiling (shared.append (toR.append inner)) genesis
-        boundary crossing uElectra gloas lFlag lPq delay addedOk
+        boundary crossing uElectra gloas lFlag
+        ((toR.append inner).pqUncrossed_suffix lWithin)
+        (shared.not_legacyKeyCollision_append (toR.append inner) keys uWithin)
+        uDelays delay addedOk
       have currentNext := activeEffective_le_funded u'
         (run_justified_separated (shared.append toNext) genesis).1.registryIndexable
-        ((shared.append toNext).pubkeysDistinct genesis lPq)
+        ((shared.append toNext).pubkeysDistinct_of_keys genesis
+          (shared.not_legacyKeyCollision_append toNext keys lWithin))
       have epochNext : (getCurrentEpoch u'.state).toNat - (getCurrentEpoch v.state).toNat =
           index r + 1 := nextIndex
       have epochHere : (getCurrentEpoch u.state).toNat - (getCurrentEpoch v.state).toNat =
@@ -713,11 +733,15 @@ theorem ceilingAt_mono {x : ForkedBeaconState preset} (electra : .pectra ≤ x.f
 
 Two hypotheses remain: a floor and the whistleblower allowance.
 
-The branch ends before PQ. -/
+The branch does not cross into PQ, and no two keys of the run to `x` derive one legacy key.
+
+From PQ the two withdrawal delays must be in order. -/
 theorem activeStake_prefix_witnessOn {g x y : ForkedBeaconState preset}
     (shared : Run config checks g x) (genesis : Genesis (config := config) (checks := checks) g)
     (tail : Run config checks x y) (electra : .pectra ≤ x.fork)
-    (gloas : Bool) (flag : gloas = false → y.fork < .glamsterdam) (beforePq : y.fork < .pq)
+    (gloas : Bool) (flag : gloas = false → y.fork < .glamsterdam)
+    (within : PqUncrossed x.fork y.fork) (keys : ¬ LegacyKeyCollision shared.legacyKeys)
+    (delays : .pq ≤ y.fork → config.WithdrawalDelaysOrdered)
     (high : Nat) (endEpoch : (getCurrentEpoch y.state).toNat ≤ high + 1)
     -- Four facts of the preset and the ceiling are hypotheses.
     (guard : aprioriGuardAtWith config gloas x high)
@@ -725,7 +749,7 @@ theorem activeStake_prefix_witnessOn {g x y : ForkedBeaconState preset}
     (unit : preset.EFFECTIVE_BALANCE_INCREMENT.toNat ≤ stakeCeilingAtWith config gloas x high 0)
     -- The credits other than rewards and sync credits fit the whistleblower allowance `Omega`.
     (others : ∀ {u : ForkedBeaconState preset} (head : Run config checks x u),
-      (gloas = false → u.fork < .glamsterdam) → u.fork < .pq →
+      (gloas = false → u.fork < .glamsterdam) → PqUncrossed x.fork u.fork →
         (getCurrentEpoch u.state).toNat ≤ high + 1 →
         ∀ found, head.balanceEvents high = .ok found → (found.map otherCredit).sum ≤
           whistleblowerAllowanceWith preset config gloas (referenceCount x)
@@ -771,7 +795,8 @@ theorem activeStake_prefix_witnessOn {g x y : ForkedBeaconState preset}
       stakeCeilingAtWith config gloas x high 0 := by
     simp only [stakeCeilingAtWith, stakeCeilingWith, zero, Nat.lt_irrefl, ↓reduceIte,
       Nat.le_refl]
-  refine apriori_prefix_witness shared genesis tail electra gloas flag beforePq delay maxAligned inc
+  refine apriori_prefix_witness shared genesis tail electra gloas flag within keys delays delay
+    maxAligned inc
     high endEpoch (stakeCeilingAtWith config gloas x high) (Nat.le_refl _) base grows unit
     (fun head early headPq within found ok => by
       simpa only [zero] using others head early headPq within found ok)
@@ -788,7 +813,9 @@ The floor is given at every earlier state from `x`. -/
 theorem activeStake_prefix_witness {g x y : ForkedBeaconState preset}
     (shared : Run config checks g x) (genesis : Genesis (config := config) (checks := checks) g)
     (tail : Run config checks x y) (electra : .pectra ≤ x.fork)
-    (gloas : Bool) (flag : gloas = false → y.fork < .glamsterdam) (beforePq : y.fork < .pq)
+    (gloas : Bool) (flag : gloas = false → y.fork < .glamsterdam)
+    (within : PqUncrossed x.fork y.fork) (keys : ¬ LegacyKeyCollision shared.legacyKeys)
+    (delays : .pq ≤ y.fork → config.WithdrawalDelaysOrdered)
     (high : Nat) (endEpoch : (getCurrentEpoch y.state).toNat ≤ high + 1)
     -- Four facts of the preset and the ceiling are hypotheses.
     (guard : aprioriGuardAtWith config gloas x high)
@@ -796,7 +823,7 @@ theorem activeStake_prefix_witness {g x y : ForkedBeaconState preset}
     (unit : preset.EFFECTIVE_BALANCE_INCREMENT.toNat ≤ stakeCeilingAtWith config gloas x high 0)
     -- The credits other than rewards and sync credits fit the whistleblower allowance `Omega`.
     (others : ∀ {u : ForkedBeaconState preset} (head : Run config checks x u),
-      (gloas = false → u.fork < .glamsterdam) → u.fork < .pq →
+      (gloas = false → u.fork < .glamsterdam) → PqUncrossed x.fork u.fork →
         (getCurrentEpoch u.state).toNat ≤ high + 1 →
         ∀ found, head.balanceEvents high = .ok found → (found.map otherCredit).sum ≤
           whistleblowerAllowanceWith preset config gloas (referenceCount x)
@@ -827,8 +854,8 @@ theorem activeStake_prefix_witness {g x y : ForkedBeaconState preset}
       sourceCredits .rewards before + sourceCredits .sync before ≤
         ∑ s ∈ Finset.range ((getCurrentEpoch r.state).toNat - (getCurrentEpoch x.state).toNat),
           2 * preset.epochIssuanceBeforeAltair (stakeCeilingAtWith config gloas x high s) :=
-  activeStake_prefix_witnessOn shared genesis tail electra gloas flag beforePq high endEpoch guard
-    maxAligned unit others (fun head _ => floor head)
+  activeStake_prefix_witnessOn shared genesis tail electra gloas flag within keys delays high
+    endEpoch guard maxAligned unit others (fun head _ => floor head)
 
 /-- From an Electra start `x`, the stake active at the end of a branch is at most `T_plus`.
 
@@ -836,13 +863,15 @@ The floor is read only at earlier states of the branch. -/
 theorem activeStake_le_ceilingOn {g x y : ForkedBeaconState preset}
     (shared : Run config checks g x) (genesis : Genesis (config := config) (checks := checks) g)
     (tail : Run config checks x y) (electra : .pectra ≤ x.fork)
-    (gloas : Bool) (flag : gloas = false → y.fork < .glamsterdam) (beforePq : y.fork < .pq)
+    (gloas : Bool) (flag : gloas = false → y.fork < .glamsterdam)
+    (within : PqUncrossed x.fork y.fork) (keys : ¬ LegacyKeyCollision shared.legacyKeys)
+    (delays : .pq ≤ y.fork → config.WithdrawalDelaysOrdered)
     (high : Nat) (endEpoch : (getCurrentEpoch y.state).toNat ≤ high + 1)
     (guard : aprioriGuardAtWith config gloas x high)
     (maxAligned : MaxEffectiveBalancesAligned preset)
     (unit : preset.EFFECTIVE_BALANCE_INCREMENT.toNat ≤ stakeCeilingAtWith config gloas x high 0)
     (others : ∀ {u : ForkedBeaconState preset} (head : Run config checks x u),
-      (gloas = false → u.fork < .glamsterdam) → u.fork < .pq →
+      (gloas = false → u.fork < .glamsterdam) → PqUncrossed x.fork u.fork →
         (getCurrentEpoch u.state).toNat ≤ high + 1 →
         ∀ found, head.balanceEvents high = .ok found → (found.map otherCredit).sum ≤
           whistleblowerAllowanceWith preset config gloas (referenceCount x)
@@ -864,8 +893,8 @@ theorem activeStake_le_ceilingOn {g x y : ForkedBeaconState preset}
       stakeCeilingAtWith config gloas x high
         ((getCurrentEpoch y.state).toNat - (getCurrentEpoch x.state).toNat) := by
   obtain ⟨r, pre, inner, _, _, _, _, _, same, current, previous, _⟩ :=
-    activeStake_prefix_witnessOn shared genesis tail electra gloas flag beforePq high endEpoch
-      guard maxAligned unit others floor
+    activeStake_prefix_witnessOn shared genesis tail electra gloas flag within keys delays high
+      endEpoch guard maxAligned unit others floor
   have rElectra : .pectra ≤ r.fork := Nat.le_trans electra (fork_le_of_chainSteps pre.chainSteps)
   simpa only [same] using activeStake_same_epoch inner rElectra same current previous
 
@@ -873,13 +902,15 @@ theorem activeStake_le_ceilingOn {g x y : ForkedBeaconState preset}
 theorem activeStake_le_ceiling {g x y : ForkedBeaconState preset}
     (shared : Run config checks g x) (genesis : Genesis (config := config) (checks := checks) g)
     (tail : Run config checks x y) (electra : .pectra ≤ x.fork)
-    (gloas : Bool) (flag : gloas = false → y.fork < .glamsterdam) (beforePq : y.fork < .pq)
+    (gloas : Bool) (flag : gloas = false → y.fork < .glamsterdam)
+    (within : PqUncrossed x.fork y.fork) (keys : ¬ LegacyKeyCollision shared.legacyKeys)
+    (delays : .pq ≤ y.fork → config.WithdrawalDelaysOrdered)
     (high : Nat) (endEpoch : (getCurrentEpoch y.state).toNat ≤ high + 1)
     (guard : aprioriGuardAtWith config gloas x high)
     (maxAligned : MaxEffectiveBalancesAligned preset)
     (unit : preset.EFFECTIVE_BALANCE_INCREMENT.toNat ≤ stakeCeilingAtWith config gloas x high 0)
     (others : ∀ {u : ForkedBeaconState preset} (head : Run config checks x u),
-      (gloas = false → u.fork < .glamsterdam) → u.fork < .pq →
+      (gloas = false → u.fork < .glamsterdam) → PqUncrossed x.fork u.fork →
         (getCurrentEpoch u.state).toNat ≤ high + 1 →
         ∀ found, head.balanceEvents high = .ok found → (found.map otherCredit).sum ≤
           whistleblowerAllowanceWith preset config gloas (referenceCount x)
@@ -900,8 +931,8 @@ theorem activeStake_le_ceiling {g x y : ForkedBeaconState preset}
         effectiveAt y i.toNat ≤
       stakeCeilingAtWith config gloas x high
         ((getCurrentEpoch y.state).toNat - (getCurrentEpoch x.state).toNat) :=
-  activeStake_le_ceilingOn shared genesis tail electra gloas flag beforePq high endEpoch guard
-    maxAligned unit others (fun head _ => floor head)
+  activeStake_le_ceilingOn shared genesis tail electra gloas flag within keys delays high endEpoch
+    guard maxAligned unit others (fun head _ => floor head)
 
 /-- The unassigned resource pot is exactly the stake `PreU`.
 
