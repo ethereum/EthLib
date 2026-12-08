@@ -362,104 +362,6 @@ private theorem exact_carry {fork : Fork}
   obtain ⟨_, _, rfl⟩ := ok
   exact initial
 
-/-- The replay of a block records no consolidation event. -/
-private theorem exact_block {fork : Fork} {s : BeaconState preset fork}
-    (early : fork < .glamsterdam) (engine : ExecutionEngine preset fork)
-    (block : BeaconBlock preset fork) {post : BalanceReplay preset fork}
-    (ok : blockBalanceReplay (config := config) (checks := checks)
-      early engine s block = .ok post) : ConsolidationsExact post.2 := by
-  unfold blockBalanceReplay at ok
-  obtain ⟨headed, headedOk, rest⟩ := bind_ok_iff.mp ok
-  have headedExact := exact_carry (fun _ member => by cases member) headedOk
-  by_cases bellatrix : .bellatrix ≤ fork
-  case' pos =>
-    simp only [bellatrix, ↓reduceDIte] at rest
-    obtain ⟨executed, executedOk, rest⟩ := bind_ok_iff.mp rest
-    have executedExact := exact_record (by decide) headedExact executedOk
-  case' neg =>
-    simp only [bellatrix, ↓reduceDIte, pure, Except.pure, bind_ok_iff,
-      Except.ok.injEq, exists_eq_left'] at rest
-    have executedExact := headedExact
-  all_goals
-    try simp only [bind_ok_iff] at rest
-    obtain ⟨randao, randaoOk, voted, votedOk, expected, _, _, _,
-      proposed, proposedOk, attested, attestedOk, rewarded, rewardedOk, deposited, depositOk,
-      exited, exitOk, changed, changedOk, rest⟩ := rest
-    have randaoExact := exact_carry executedExact randaoOk
-    have votedExact := exact_carry randaoExact votedOk
-    have proposedExact := foldlM_ok_invariant (fun p => ConsolidationsExact p.2)
-      (fun _ _ _ h ok => exact_record (by decide) h ok) votedExact proposedOk
-    have attestedExact := foldlM_ok_invariant (fun p => ConsolidationsExact p.2)
-      (fun _ _ _ h ok => exact_record (by decide) h ok) proposedExact attestedOk
-    have rewardedExact := foldlM_ok_invariant (fun p => ConsolidationsExact p.2)
-      (fun _ _ _ h ok => exact_record (by decide) h ok) attestedExact rewardedOk
-    have depositedExact := foldlM_ok_invariant (fun p => ConsolidationsExact p.2)
-      (fun _ _ _ h ok => exact_record (by decide) h ok) rewardedExact depositOk
-    have exitedExact := exact_carry depositedExact exitOk
-    have changedExact := exact_carry exitedExact changedOk
-    by_cases electra : .pectra ≤ fork
-    case' pos =>
-      simp only [electra, ↓reduceDIte, bind_ok_iff] at rest
-      obtain ⟨deposits, depositRequestOk, withdrawals, withdrawalOk,
-        requested, consolidations, rest⟩ := rest
-      have depositsExact := exact_carry changedExact depositRequestOk
-      have withdrawalsExact := exact_carry depositsExact withdrawalOk
-      have requestedExact := foldlM_ok_invariant (fun p => ConsolidationsExact p.2)
-        (fun _ _ _ h ok => exact_record (by decide) h ok) withdrawalsExact consolidations
-    case' neg =>
-      simp only [electra, ↓reduceDIte, pure, Except.pure, bind_ok_iff,
-        Except.ok.injEq, exists_eq_left'] at rest
-      have requestedExact := changedExact
-    all_goals
-      split at rest
-      · exact exact_record (by decide) requestedExact rest
-      · cases rest; exact requestedExact
-
-/-- From Gloas, the replay of a block records no consolidation event.
-
-The payload of the parent records only events of the excess source. -/
-private theorem exact_block_gloas {fork : Fork} {s : BeaconState preset fork}
-    (gloas : .glamsterdam ≤ fork) (engine : ExecutionEngine preset fork)
-    (block : BeaconBlock preset fork) {post : BalanceReplay preset fork}
-    (ok : gloasBlockBalanceReplay (config := config) (checks := checks)
-      gloas engine s block = .ok post) : ConsolidationsExact post.2 := by
-  unfold gloasBlockBalanceReplay at ok
-  obtain ⟨paid, paidOk, rest⟩ := bind_ok_iff.mp ok
-  have paidExact : ConsolidationsExact paid.2 := fun e member source => by
-    rcases parentBalanceReplay_sources paidOk e member with old | excess
-    · cases old
-    · rw [excess] at source
-      cases source
-  obtain ⟨headed, headedOk, rest⟩ := bind_ok_iff.mp rest
-  have headedExact := exact_carry paidExact headedOk
-  obtain ⟨withdrawn, withdrawnOk, rest⟩ := bind_ok_iff.mp rest
-  have withdrawnExact := exact_record (by decide) headedExact withdrawnOk
-  obtain ⟨revealed, revealedOk, rest⟩ := bind_ok_iff.mp rest
-  have revealedExact := exact_carry withdrawnExact revealedOk
-  obtain ⟨voted, votedOk, rest⟩ := bind_ok_iff.mp rest
-  -- The vote on the deposit contract, before Heze, records nothing.
-  have votedExact : ConsolidationsExact voted.2 := by
-    split at votedOk
-    · exact exact_carry revealedExact votedOk
-    · cases votedOk
-      exact revealedExact
-  obtain ⟨proposed, proposedOk, rest⟩ := bind_ok_iff.mp rest
-  have proposedExact := foldlM_ok_invariant (fun p => ConsolidationsExact p.2)
-    (fun _ _ _ h ok => exact_record (by decide) h ok) votedExact proposedOk
-  obtain ⟨attested, attestedOk, rest⟩ := bind_ok_iff.mp rest
-  have attestedExact := foldlM_ok_invariant (fun p => ConsolidationsExact p.2)
-    (fun _ _ _ h ok => exact_record (by decide) h ok) proposedExact attestedOk
-  obtain ⟨rewarded, rewardedOk, rest⟩ := bind_ok_iff.mp rest
-  have rewardedExact := foldlM_ok_invariant (fun p => ConsolidationsExact p.2)
-    (fun _ _ _ h ok => exact_record (by decide) h ok) attestedExact rewardedOk
-  obtain ⟨exited, exitedOk, rest⟩ := bind_ok_iff.mp rest
-  have exitedExact := exact_carry rewardedExact exitedOk
-  obtain ⟨changed, changedOk, rest⟩ := bind_ok_iff.mp rest
-  have changedExact := exact_carry exitedExact changedOk
-  obtain ⟨present, presentOk, rest⟩ := bind_ok_iff.mp rest
-  have presentExact := exact_carry changedExact presentOk
-  exact exact_record (by decide) presentExact rest
-
 /-- In the replay of an epoch, the pass of pending consolidations credits what it debits. -/
 private theorem exact_epoch {fork : Fork} {s : BeaconState preset fork}
     {post : BalanceReplay preset fork}
@@ -506,23 +408,10 @@ private theorem exact_step {x y : ForkedBeaconState preset} (step : Step config 
     {events : List (BalanceEvent preset)}
     (replayed : step.balanceEvents = .ok events) : ConsolidationsExact events := by
   cases step with
-  | @block fork start _ engine signed due ok =>
-    obtain ⟨run, rfl⟩ := applySignedBlock_steps ok
-    by_cases before : fork < .glamsterdam
-    · obtain ⟨recorded, replay⟩ := blockBalanceReplay_result _ _ before engine signed.message
-        run.processedOk
-      simp only [Step.balanceEvents, before, ↓reduceDIte, replay, bind, Except.bind,
-        pure, Except.pure, Except.ok.injEq] at replayed
-      subst events
-      exact exact_block before engine signed.message replay
-    · -- From Gloas the replay of the block records no consolidation event either.
-      have gloas : .glamsterdam ≤ fork := Nat.le_of_not_lt before
-      obtain ⟨recorded, replay⟩ := gloasBlockBalanceReplay_result _ _ gloas engine
-        signed.message run.processedOk
-      simp only [Step.balanceEvents, before, ↓reduceDIte, replay, bind, Except.bind,
-        pure, Except.pure, Except.ok.injEq] at replayed
-      subst events
-      exact exact_block_gloas gloas engine signed.message replay
+  | block engine signed due ok =>
+    -- At every fork, a block records no consolidation event.
+    exact fun e member source =>
+      absurd source (Step.block_balanceEvents_no_consolidations replayed e member)
   | slot ok =>
     obtain ⟨advanced, cached, crossings, -, -, -, crossingOk, split⟩ :=
       Step.balanceEvents_slot_any_fork ok replayed
