@@ -475,10 +475,8 @@ theorem created_ceiling (h : Setting config checks g split fin pulled anc counte
       exact congrArg Run.balancePath cut.symm
     rw [joined]
     exact List.mem_append_left _ mem
-  have pEarly : p.fork < .glamsterdam :=
-    Nat.lt_of_le_of_lt (fork_le_of_chainSteps r2.chainSteps) h.early
   have ceiling := Internal.Run.effective_ceiling_of_balance_ceiling r1
-    (Internal.indexable_of_early pEarly)
+    ((registryGrows_of_chainSteps r2.chainSteps).trans h.countedIndexable)
     (.inr ⟨Nat.le_trans h.altair backZ, Nat.le_trans (fork_le_of_chainSteps r2.chainSteps) backZ⟩)
     v.toNat inside
     (S + Cr + (D * (11 * (Cr + W + D * q + D) / (10 * preset.EFFECTIVE_BALANCE_INCREMENT.toNat) *

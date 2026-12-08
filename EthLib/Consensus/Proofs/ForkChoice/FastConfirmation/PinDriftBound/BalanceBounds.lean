@@ -3345,9 +3345,6 @@ private theorem floorC_stay (h : Setting config checks g split fin pulled anc co
       initial clean retained slack ρn ρd (low - (events.map (Internal.syncDebit i.toNat)).sum) start
         pass
       arith r1 r2 whole
-  have forkEnd : ∀ {p : ForkedBeaconState preset} (r2 : Run config checks p ⟨fork, counted⟩),
-      p.fork < .glamsterdam := fun r2 =>
-    Nat.lt_of_le_of_lt (fork_le_of_chainSteps r2.chainSteps) h.early
   have inside : i.toNat < fin.validators.data.size := (Array.getElem?_eq_some_iff.mp initial).1
   have cappedFin : effectiveAt (⟨fork, fin⟩ : ForkedBeaconState preset) i.toNat ≤
       (withdrawalMaxEffectiveBalance preset fork val).toNat :=
@@ -3355,7 +3352,7 @@ private theorem floorC_stay (h : Setting config checks g split fin pulled anc co
       initial
   rw [hfin]
   refine (Internal.Run.effective_floor_pair rp
-    (Internal.indexable_of_early (forkEnd rest))
+    ((registryGrows_of_chainSteps rest.chainSteps).trans h.countedIndexable)
     (.inr ⟨h.altair, (fork_le_of_chainSteps rest.chainSteps : z.fork ≤ fork)⟩) i.toNat
     inside 0 0 0 0 0
     0).2.1 alignedFin ?_ ?_

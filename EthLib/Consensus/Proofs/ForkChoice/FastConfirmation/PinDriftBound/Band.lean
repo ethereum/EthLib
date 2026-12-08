@@ -322,14 +322,15 @@ def syncCredit (v : ℕ) (event : BalanceEvent preset) : ℕ :=
 
 /-- The final balance plus debits covers the capped starting balance of a key that stays unslashed.
 
-Assume the run ends before Gloas.
+From Gloas, assume the registry at the end has at most `2^40` keys.
 
 Assume the key has an assigned activation, the run starts from Electra, or its fork is fixed. -/
 theorem Run.balanceFloor_events_of_route {g x y : ForkedBeaconState preset}
     (shared : Run config checks g x) (tail : Run config checks x y)
     (genesis : Genesis (config := config) (checks := checks) g) (caps : CapOrder preset)
     (delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
-    (early : y.fork < .glamsterdam) (high : ℕ)
+    -- From Gloas the registry at the end has at most `2^40` keys.
+    (small : .glamsterdam ≤ y.fork → y.state.validators.data.size ≤ 2 ^ 40) (high : ℕ)
     (endEpoch : (getCurrentEpoch y.state).toNat ≤ high + 1)
     (v : ValidatorIndex) (val : Validator) (initial : x.state.validators.data[v.toNat]? = some val)
     -- A key without an assigned activation is allowed from Electra or on a fixed fork.
@@ -361,7 +362,8 @@ theorem Run.balanceFloor_events_of_route {g x y : ForkedBeaconState preset}
     · obtain ⟨w, read, marked⟩ := tail.slashedPersistence v.toNat val initial flag
       simp [stays w read] at marked
   obtain ⟨last, trace, balance, debt, -, w, final, -, used, -⟩ :=
-    FloorTrace.run_of_le_cap_of_route shared tail genesis caps delay early high endEpoch v val
+    FloorTrace.run_of_le_cap_of_route_any_fork shared tail genesis caps delay small high endEpoch v
+      val
       initial
       unslashed
       route (min (actualBalanceAt x v.toNat)
