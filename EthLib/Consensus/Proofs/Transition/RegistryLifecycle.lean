@@ -1536,25 +1536,32 @@ private theorem newUnassigned_processBlock {block : BeaconBlock preset fork}
   · cases synced
     exact kept
 
-/-- At every fork before Gloas, a step leaves the validators it appends with no assigned epoch.
+/-- At every fork, a slot step leaves the validators it appends with no assigned epoch.
 
-A block appends them in its operations.
-
-A slot appends them in the pending deposits of its epoch step, after the registry updates.
+It appends them in the pending deposits of its epoch step, after the registry updates.
 
 The later stages of the epoch step and the upgrades keep them unassigned. -/
+theorem advanceSlotAcross_new_validators_unassigned {m n : ForkedBeaconState preset}
+    (ok : advanceSlotAcross config checks m = .ok n) :
+    ∀ (i : Nat) (w : Validator), m.state.validators.data.size ≤ i →
+      n.state.validators.data[i]? = some w →
+      w.activationEpoch = FAR_FUTURE_EPOCH ∧ w.exitEpoch = FAR_FUTURE_EPOCH := by
+  obtain ⟨advanced, slotOk, upgrades⟩ := bind_ok_iff.mp ok
+  exact processUpgrades_induction (forked := ⟨m.fork, advanced⟩)
+    (property := fun post => UnassignedFrom m.state.validators.data.size post.state)
+    (fun held next => UnassignedKept.upgradeNext next _ held)
+    (newUnassigned_advanceSlot slotOk) upgrades
+
+/-- At every fork before Gloas, a step leaves the validators it appends with no assigned epoch.
+
+A block appends them in its operations, and a slot in the pending deposits of its epoch step. -/
 theorem Step.new_validators_unassigned {m n : ForkedBeaconState preset}
     (step : Step config checks m n) (early : n.fork < .glamsterdam) :
     ∀ (i : Nat) (w : Validator), m.state.validators.data.size ≤ i →
       n.state.validators.data[i]? = some w →
       w.activationEpoch = FAR_FUTURE_EPOCH ∧ w.exitEpoch = FAR_FUTURE_EPOCH := by
   cases step with
-  | slot ok =>
-    obtain ⟨advanced, slotOk, upgrades⟩ := bind_ok_iff.mp ok
-    exact processUpgrades_induction (forked := ⟨m.fork, advanced⟩)
-      (property := fun post => UnassignedFrom m.state.validators.data.size post.state)
-      (fun held next => UnassignedKept.upgradeNext next _ held)
-      (newUnassigned_advanceSlot slotOk) upgrades
+  | slot ok => exact advanceSlotAcross_new_validators_unassigned ok
   | block engine signed due ok =>
     obtain ⟨run, rfl⟩ := applySignedBlock_steps ok
     exact newUnassigned_processBlock early run.processedOk
