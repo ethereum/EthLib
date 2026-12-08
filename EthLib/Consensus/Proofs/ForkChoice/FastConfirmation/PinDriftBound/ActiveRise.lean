@@ -294,7 +294,7 @@ private theorem registry_exited_pre
     effectiveAt a i ≤ Internal.whistleEnv (pinTerms config pulled anc fin) pulled anc fin i + slack
       := by
   obtain ⟨shared⟩ := h.toFin
-  obtain ⟨pre, post, -, -, -⟩ := Run.contains_step_facts member h.early
+  obtain ⟨pre, post, -, -⟩ := Run.contains_step_split_epoch member
   have sameFork : a.fork = fork :=
     Internal.fork_eq_of_run pre ((Run.nil.snoc step).append post) (Nat.le_refl _)
   -- the key is unslashed at `a` and slashed at `b`, so unslashed at the split and slashed at C
@@ -2315,8 +2315,8 @@ theorem registry_frozen (h : Setting config checks g split fin pulled anc counte
         eventsC eventsF events fin i := by
   -- The closing reads the cap of each state, so the cap is not read as frozen.
   classical
-  obtain ⟨pre, post, cut, -, aEpoch⟩ :=
-    DirectSafety.Apriori.Internal.Run.contains_step_facts member h.early
+  obtain ⟨pre, post, cut, aEpoch⟩ :=
+    DirectSafety.Apriori.Internal.Run.contains_step_split_epoch member
   obtain ⟨af, as⟩ := a
   have sameFork : fork = af :=
     (Internal.fork_eq_of_run pre ((Run.nil.snoc step).append post) (Nat.le_refl _)).symm
@@ -2396,8 +2396,8 @@ theorem registry_headroom (h : Setting config checks g split fin pulled anc coun
       := by
   obtain ⟨shared⟩ := h.toFin
   obtain ⟨fromFin⟩ := h.fromFin
-  obtain ⟨pre, -, -, aEarly, -⟩ :=
-    DirectSafety.Apriori.Internal.Run.contains_step_facts member h.early
+  obtain ⟨pre, -, -, -⟩ :=
+    DirectSafety.Apriori.Internal.Run.contains_step_split_epoch member
   have capped := Internal.effectiveAt_le_capMax ((shared.append fromFin).append pre) h.genesis
     h.caps i
   have headroom := Internal.rise_of_notKept h i notKept

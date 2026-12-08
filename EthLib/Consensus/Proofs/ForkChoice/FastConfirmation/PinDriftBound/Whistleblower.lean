@@ -573,8 +573,8 @@ private theorem created_active (h : Setting config checks g split fin pulled anc
   classical
   obtain ⟨shared⟩ := h.toFin
   obtain ⟨fromFin⟩ := h.fromFin
-  obtain ⟨pre', post', -, aEarly, -⟩ :=
-    DirectSafety.Apriori.Internal.Run.contains_step_facts member h.early
+  obtain ⟨pre', post', -, -⟩ :=
+    DirectSafety.Apriori.Internal.Run.contains_step_split_epoch member
   by_cases high : (pinTerms config pulled anc fin).gainHigh = true
   · simp only [createdCeil, high, ↓reduceIte]
     have aFork : a.fork ≤ fork :=
@@ -729,8 +729,8 @@ private theorem whistle_core (h : Setting config checks g split fin pulled anc c
         effectiveAt a i ≤ E i := by
     intro a b step member i inside flag
     rw [hE i]
-    obtain ⟨pre, post, -, aEarly, -⟩ :=
-      DirectSafety.Apriori.Internal.Run.contains_step_facts member h.early
+    obtain ⟨pre, post, -, -⟩ :=
+      DirectSafety.Apriori.Internal.Run.contains_step_split_epoch member
     have capped := (Internal.effectiveAt_le_drawCap ((shared.append fromFin).append pre)
       h.genesis h.caps i).trans (Internal.drawCap_le_of_le
         (Nat.le_trans step.chainStep.fork_le (fork_le_of_chainSteps post.chainSteps)) h.caps)
@@ -753,8 +753,8 @@ private theorem whistle_core (h : Setting config checks g split fin pulled anc c
         effectiveAt a i / (parameters preset fork).WHISTLEBLOWER_REWARD_QUOTIENT.toNat ≤ cr i := by
     intro a b step member i created flag
     rw [hcr i]
-    obtain ⟨pre, post, -, aEarly, -⟩ :=
-      DirectSafety.Apriori.Internal.Run.contains_step_facts member h.early
+    obtain ⟨pre, post, -, -⟩ :=
+      DirectSafety.Apriori.Internal.Run.contains_step_split_epoch member
     have capped := (Internal.effectiveAt_le_drawCap ((shared.append fromFin).append pre)
       h.genesis h.caps i).trans (Internal.drawCap_le_of_le
         (Nat.le_trans step.chainStep.fork_le (fork_le_of_chainSteps post.chainSteps)) h.caps)

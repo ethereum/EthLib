@@ -1449,8 +1449,8 @@ theorem registry_bounds (h : Setting config checks g split fin pulled anc counte
       obtain ⟨c, chargeMember, chargeIndex⟩ := List.any_eq_true.mp charged
       have priced := Internal.chargeAmt_of_pre tailC e ⟨c, chargeMember, by simpa using chargeIndex⟩
       obtain ⟨shared⟩ := h.toFin
-      obtain ⟨front, post, -, -, -⟩ :=
-        DirectSafety.Apriori.Internal.Run.contains_step_facts member h.early
+      obtain ⟨front, post, -, -⟩ :=
+        DirectSafety.Apriori.Internal.Run.contains_step_split_epoch member
       have aFork : a.fork ≤ fork :=
         Nat.le_trans step.chainStep.fork_le (fork_le_of_chainSteps post.chainSteps)
       have capped := Internal.effectiveAt_le_cap_pre ((shared.append fromFin).append front)
