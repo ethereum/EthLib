@@ -9,6 +9,33 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, from PQ an honest proposer gathers the votes that its block may carry (`Consensus/Proofs/LivenessWindow.lean`, [#5627](https://github.com/ethereum/EthLib/issues/5627)).
+  `IncludableSlot` names such a slot by two separate tests.
+  Its epoch is the current one, or the previous one where a selector `late` takes the slot.
+  It is before the state by at least the least inclusion delay and at most the gap.
+  From PQ that delay is `MIN_ATTESTATION_INCLUSION_DELAY_PQ`, 2 slots on the mainnet and minimal presets.
+  At the genesis epoch the previous epoch is the current one, so a vote has a strictly previous target only after it.
+  `exists_honestBlock_gathersIncludedVotes` concludes `ProposesIncluded` for one block at one state.
+  A block of the proposer, signed with leanXMSS, passes the step of a run, as a `Step.HonestRecent` whose votes are `HonestRecentVote`s.
+  It meets `GathersIncludedVotes`: each honest member of a committee of such a slot holds the timely target flag.
+  The theorem reads the conditions of a proposal and the leanXMSS key pairs of the honest members and of the proposer.
+  It also reads the STARK assumptions on the aggregator and the merger.
+  It asks that the proposer commits to its VRF seed, that the slot is in the VRF tree, and that the proofs of the selected slots build and merge.
+  The conditions state the payload votes, the room of the shuffle and the sizes of the committees for the current epoch only.
+  So the theorem also asks for them at the slots of the previous epoch.
+  It says nothing about a run of several blocks or about crossing an epoch.
+  `IncludableSlot.minAttestationInclusionDelay_le_gap` shows that a window holds a slot only when the gap is at least the delay.
+  `HonestVote.toRecent` and `Step.Honest.toRecent` show that an honest vote of the current epoch, and an honest step, are recent ones for any selector.
+  `committees_exists_ok` (`Consensus/Proofs/LivenessBlock.lean`) is now public, so the window proof can read it.
+
+- In Lean, from PQ an honest proposer's block passes the step of a run, and the honest aggregate of a slot is built (`Consensus/Proofs/HonestBlock.lean`, `Consensus/Proofs/HonestSlotAggregate.lean`, [#5627](https://github.com/ethereum/EthLib/issues/5627)).
+  `applySignedBlock_of_processBlock_of_pq_le` sets the state root of a block that passes its steps, and signs it with leanXMSS at a leaf.
+  The step of a run with the same checks then gives the same state.
+  It asks that the checks accept the proposer's leanXMSS signatures at that leaf, and that the state after the block be sized.
+  `honestSlotAggregate_exists_ok_of_pq_le` builds the honest aggregate of a slot from its committees, with no condition on signatures.
+  From PQ an attestation carries no signature, and the proof of the block covers it.
+  The forms before PQ, `applySignedBlock_of_processBlock` and `honestSlotAggregate_exists_ok`, keep their statements.
+
 - In Lean, the hash of a frame transaction of EIP-8141 binds the whole transaction (`Execution/Proofs/Transactions/FrameHashBinding.lean`).
   `frameTransactionHash_binding` (new) shows that two frame transactions with one hash are equal, or that Keccak-256 collides at one of its calls.
   These calls are the outer call, the signature hash, the witness hash and the digest of each proof.

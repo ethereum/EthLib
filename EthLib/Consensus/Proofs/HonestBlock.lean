@@ -1650,6 +1650,38 @@ theorem processBlock_honestBlock_honestSlotAggregate [LawfulSszType (BeaconBlock
       (marked data member rooted committeeIndex committee below committeeOk index inside
         honestIndex)⟩
 
+/-- A block that passes its steps has a signing root once its state root is that of the state after.
+
+The state after it must be sized, so that it has a root. -/
+private theorem exists_signingRoot_of_processBlock
+    [LawfulSszProjection (BeaconState preset fork)]
+    {checks : SignatureChecks}
+    {state after : BeaconState preset fork} {block : BeaconBlock preset fork}
+    {engine : ExecutionEngine preset fork}
+    (processed : processBlock config checks engine state block = .ok after)
+    (sized : Sized after) :
+    ∃ root domain signingRoot, hashTreeRoot after = .ok root ∧
+      getDomain config state DOMAIN_BEACON_PROPOSER
+        (some (computeEpochAtSlot preset block.slot)) = .ok domain ∧
+      computeSigningRoot { block with stateRoot := root } domain = .ok signingRoot := by
+  -- The header step computes the root of the body of the block.
+  obtain ⟨_, _, started, -⟩ := processBlock_operationsInput processed
+  obtain ⟨run, -⟩ := started.exists_run
+  obtain ⟨bodyRoot, bodied, -⟩ := processBlockHeader_eq run.headedOk
+  obtain ⟨root, rooted⟩ := hashTreeRoot_total sized
+  -- The block has the root of its header, so its signing root has a value.
+  obtain ⟨headerRoot, headerRooted⟩ := hashTreeRoot_total (AlwaysSized.sized
+    (BeaconBlockHeader.mk block.slot block.proposerIndex block.parentRoot root bodyRoot))
+  obtain ⟨domain, domained⟩ := getDomain_total config state DOMAIN_BEACON_PROPOSER
+    (some (computeEpochAtSlot preset block.slot))
+  obtain ⟨signingRoot, signingRooted⟩ :=
+    hashTreeRoot_total (sized_of_countsBounded (by decide) (SigningData.mk headerRoot domain))
+  refine ⟨root, domain, signingRoot, rooted, domained, ?_⟩
+  unfold computeSigningRoot
+  rw [← BeaconBlock.hashTreeRoot_header (block := { block with stateRoot := root }) bodied,
+    headerRooted]
+  exact signingRooted
+
 /-- Before PQ, a block at the slot of a state that passes its steps passes them with both checks.
 
 The proposer sets its state root to the root of the state after it, then signs it with BLS.
@@ -1681,28 +1713,12 @@ theorem applySignedBlock_of_processBlock [LawfulSszProjection (BeaconState prese
         ⟨{ block with stateRoot := root }, fun _ => signature, fun _ => Vector.replicate _ 0⟩
         true = .ok after := by
   obtain ⟨validator, found, pubkey⟩ := owned
-  -- The header step computes the root of the body of the block.
-  obtain ⟨_, _, started, -⟩ := processBlock_operationsInput processed
-  obtain ⟨run, -⟩ := started.exists_run
-  obtain ⟨bodyRoot, bodied, -⟩ := processBlockHeader_eq run.headedOk
   -- Before Gloas the preset bounds every count of the state.
   have afterSized : Sized after :=
     if before : fork < .glamsterdam then BeaconState.sized_of_lt before after
     else sized (Nat.le_of_not_lt before)
-  obtain ⟨root, rooted⟩ := hashTreeRoot_total afterSized
-  -- The block has the root of its header, so its signing root has a value.
-  obtain ⟨headerRoot, headerRooted⟩ := hashTreeRoot_total (AlwaysSized.sized
-    (BeaconBlockHeader.mk block.slot block.proposerIndex block.parentRoot root bodyRoot))
-  obtain ⟨domain, domained⟩ := getDomain_total config state DOMAIN_BEACON_PROPOSER
-    (some (computeEpochAtSlot preset block.slot))
-  obtain ⟨signingRoot, signingRooted⟩ :=
-    hashTreeRoot_total (sized_of_countsBounded (by decide) (SigningData.mk headerRoot domain))
-  have signingOk : computeSigningRoot { block with stateRoot := root } domain =
-      .ok signingRoot := by
-    unfold computeSigningRoot
-    rw [← BeaconBlock.hashTreeRoot_header (block := { block with stateRoot := root }) bodied,
-      headerRooted]
-    exact signingRooted
+  obtain ⟨root, domain, signingRoot, rooted, domained, signingOk⟩ :=
+    exists_signingRoot_of_processBlock processed afterSized
   obtain ⟨signature, made⟩ := Signatures.sign_ok key (packBytes signingRoot)
   have signatureOk : getBlockSignature config state { block with stateRoot := root } key =
       .ok signature := by
@@ -1724,5 +1740,53 @@ theorem applySignedBlock_of_processBlock [LawfulSszProjection (BeaconState prese
       rootOk := fun _ => rooted }
   simpa only [verifyBlockSignature, SignatureChecks.verifyAt, dite_eq_left before,
     blsChecked before, SignatureChecks.bls] using verified
+
+open Serialization.Ssz Serialization.Ssz.SszType Cryptography.Xmss Cryptography.Vrf in
+/-- From PQ, a block at the slot of a state that passes its steps passes them with both checks.
+
+The proposer sets its state root to the root of the state after it.
+
+It then signs the block with leanXMSS at a leaf.
+
+The proposer's leanXMSS key must accept the signatures of its secret key at that leaf.
+
+The state after it must be sized, so that it has a root. -/
+theorem applySignedBlock_of_processBlock_of_pq_le [LawfulSszProjection (BeaconState preset fork)]
+    {checks : SignatureChecks} {prover : XMSSProver} {state after : BeaconState preset fork}
+    {key : Bytes32} {leaf : UInt64} {block : BeaconBlock preset fork}
+    {engine : ExecutionEngine preset fork}
+    (pq : .pq ≤ fork) (slot : block.slot = state.slot)
+    (owned : ∃ validator, getValidator state block.proposerIndex = .ok validator ∧
+      ∀ root, checks.xmss.verify validator.xmssPubkey root (prover.sign key leaf root) = true)
+    (processed : processBlock config checks engine state block = .ok after)
+    (sized : Sized after) :
+    ∃ root signature, hashTreeRoot after = .ok root ∧
+      getBlockXmssSignature config state prover { block with stateRoot := root } key leaf =
+        .ok signature ∧
+      applySignedBlock config checks engine state
+        ⟨{ block with stateRoot := root }, fun before => absurd pq (Nat.not_le_of_lt before),
+          fun _ => signature⟩ true = .ok after := by
+  obtain ⟨validator, found, keyPair⟩ := owned
+  obtain ⟨root, domain, signingRoot, rooted, domained, signingOk⟩ :=
+    exists_signingRoot_of_processBlock processed sized
+  -- The proposer signs that root with leanXMSS at the leaf.
+  have signatureOk : getBlockXmssSignature config state prover { block with stateRoot := root }
+      key leaf = .ok (prover.sign key leaf signingRoot) := by
+    rw [getBlockXmssSignature, xmssSignAtEpoch, domained, mapError_ok_bind, signingOk,
+      mapError_ok_bind]
+    rfl
+  -- The proposer's key accepts it, at the epoch of the state.
+  have verified := verifyBlockSignature_of_getBlockXmssSignature
+    (signed := ⟨{ block with stateRoot := root }, fun before => absurd pq (Nat.not_le_of_lt before),
+      fun _ => prover.sign key leaf signingRoot⟩) pq found keyPair
+    (by rw [slot]; rfl) signatureOk
+  -- The block steps never read the state root of the block.
+  have same : processBlock config checks engine state { block with stateRoot := root } =
+      processBlock config checks engine state block := rfl
+  refine ⟨root, _, rooted, signatureOk, ?_⟩
+  -- The signature verifies, the block runs, and the state after it has the root of the block.
+  exact applySignedBlock_eq_result
+    { signatureOk := fun _ => verified, processed := after, processedOk := same.trans processed,
+      rootOk := fun _ => rooted }
 
 end EthLib.Consensus
