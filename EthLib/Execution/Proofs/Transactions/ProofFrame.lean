@@ -330,6 +330,128 @@ theorem processFrameTransaction_invalid_of_nonVerifier_proofFrame
   exact runFrames_claimFailed (by rfl) hmode
     (by rw [executeFrame_of_proof hmode, hst]; rfl) rfl
 
+/-- At a contract verifier whose call completes, the claim holds exactly when the call has no error.
+
+A delegation is an EIP-7702 indicator, or from Hegotá an EIP-7851 indicator, and is no verifier.
+
+The claim keeps the read of the verifier and the reads of the call, and no write. -/
+theorem proveClaim_of_contractVerifier {code : ByteArray}
+    {ended : { evm : Evm fork FrameGasMeter //
+      GasMeter.gasHeld evm.gas ≤
+        (proofMessage fork blockEnv env gasPrice precompiles index frame run code).gas }}
+    (hnotProto : isProtocolVerifier fork (env.tx.resolveTarget frame) = false)
+    (hnotPre : env.tx.resolveTarget frame ∉ precompileAddresses fork)
+    (hbudget : accountAccessCost fork
+      (env.tx.resolveTarget frame ∉ proofFrameWarm fork) ≤
+        frame.limits.execution.toNat)
+    (hnonempty : (run.state.getAccount (env.tx.resolveTarget frame)).codeHash ≠
+      State.EMPTY_CODE_HASH)
+    (hcode : run.state.getCode (run.state.getAccount (env.tx.resolveTarget frame)).codeHash =
+      .ok code)
+    (hnotDel : isDelegation fork code = false)
+    (hmsg : processMessage (Meter := FrameGasMeter) fork
+      (proofMessage fork blockEnv env gasPrice precompiles index frame run code)
+      (run.state.recordAccountRead (env.tx.resolveTarget frame))
+      (proofSubstate fork env frame run) = .ok ended) :
+    proveClaim fork blockEnv env gasPrice precompiles index frame run =
+      .ok (ended.val.error.isNone,
+        (run.state.recordAccountRead (env.tx.resolveTarget frame)).withReadsOf
+          ended.val.state) := by
+  -- Recording the read of the target changes no account and no code.
+  replace hnonempty : ((run.state.recordAccountRead (env.tx.resolveTarget frame)).getAccount
+      (env.tx.resolveTarget frame)).codeHash ≠ State.EMPTY_CODE_HASH := hnonempty
+  replace hcode : (run.state.recordAccountRead (env.tx.resolveTarget frame)).getCode
+      ((run.state.recordAccountRead (env.tx.resolveTarget frame)).getAccount
+        (env.tx.resolveTarget frame)).codeHash = .ok code := hcode
+  unfold proveClaim
+  generalize frame.resolveClaim (U256.fromBeBytes env.signatureHash) = claim
+  obtain ⟨key, msg, proof⟩ := claim
+  -- The frame pays the access, and its target is a contract verifier with code.
+  simp only [Nat.not_lt.mpr hbudget, hnotProto, hnotPre, hnonempty, hcode,
+    ite_false, Bool.false_eq_true]
+  simp only [Except.mapError, bind, Except.bind, hnotDel, Bool.false_eq_true, ite_false, hmsg, pure,
+    Except.pure]
+
+/-- From Hegotá, a verifier call is pure exactly when the frame at its index is a proof frame.
+
+The frame that the message is built from plays no part; only the frame at its index does. -/
+theorem proofMessage_pure_iff {code : ByteArray} (hfork : .hegota ≤ fork) :
+    (proofMessage fork blockEnv env gasPrice precompiles index frame run code).txEnv.pure = true ↔
+      (env.tx.frames[index]?).any (·.mode = .proof) = true := by
+  simp [proofMessage, TransactionEnvironment.pure, FrameView.frame?, hfork]
+
+/-- From Hegotá, a proof frame whose verifier call completes runs it as a pure static call.
+
+The frame must be the one at its index, since the pure context reads that frame.
+
+The data of the call is the claim of the frame: its key, then its message, then its proof.
+
+The frame is charged its whole execution limit, with no state gas, no refund and no logs.
+
+It keeps the receipts, the journal and the writes of the state.
+
+The frame succeeds exactly when the call ends with no error. -/
+theorem executeFrame_contract_proofFrame_isolation_of_frame {code : ByteArray}
+    {ended : { evm : Evm fork FrameGasMeter //
+      GasMeter.gasHeld evm.gas ≤
+        (proofMessage fork blockEnv env gasPrice precompiles index frame run code).gas }}
+    (hfork : .hegota ≤ fork)
+    (hmode : frame.mode = .proof)
+    (hframe : env.tx.frames[index]? = some frame)
+    (hnotProto : isProtocolVerifier fork (env.tx.resolveTarget frame) = false)
+    (hnotPre : env.tx.resolveTarget frame ∉ precompileAddresses fork)
+    (hbudget : accountAccessCost fork
+      (env.tx.resolveTarget frame ∉ proofFrameWarm fork) ≤
+        frame.limits.execution.toNat)
+    (hnonempty : (run.state.getAccount (env.tx.resolveTarget frame)).codeHash ≠
+      State.EMPTY_CODE_HASH)
+    (hcode : run.state.getCode (run.state.getAccount (env.tx.resolveTarget frame)).codeHash =
+      .ok code)
+    (hnotDel : isDelegation fork code = false)
+    (hmsg : processMessage (Meter := FrameGasMeter) fork
+      (proofMessage fork blockEnv env gasPrice precompiles index frame run code)
+      (run.state.recordAccountRead (env.tx.resolveTarget frame))
+      (proofSubstate fork env frame run) = .ok ended) :
+    (proofMessage fork blockEnv env gasPrice precompiles index frame run code).txEnv.pure =
+      true ∧
+      (proofMessage fork blockEnv env gasPrice precompiles index frame run code).isStatic =
+        true ∧
+      (proofMessage fork blockEnv env gasPrice precompiles index frame run code).data =
+        ⟨(frame.resolveClaim (U256.fromBeBytes env.signatureHash)).1.toBeBytes.toArray⟩ ++
+          ⟨(frame.resolveClaim (U256.fromBeBytes env.signatureHash)).2.1.toBeBytes.toArray⟩ ++
+          (frame.resolveClaim (U256.fromBeBytes env.signatureHash)).2.2 ∧
+      ∃ outcome : FrameOutcome,
+        executeFrame fork blockEnv env gasPrice precompiles index frame run = .ok outcome ∧
+        outcome.refund = 0 ∧
+        outcome.receipt.gasUsed = ⟨frame.limits.execution.toNat, 0⟩ ∧
+        outcome.receipt.logs = [] ∧
+        outcome.run.receipts = run.receipts ∧
+        outcome.run.journal = run.journal ∧
+        SameWrites outcome.run.state run.state ∧
+        (outcome.receipt.status = .success ↔ ended.val.error = none) := by
+  -- The pure context reads the frame at the index of the message, which is the frame that runs.
+  have hpure :
+      (proofMessage fork blockEnv env gasPrice precompiles index frame run code).txEnv.pure =
+        true :=
+    TransactionEnvironment.pure_of_proof (view := ⟨env, index, run.receipts⟩) hfork rfl hframe
+      hmode
+  -- The message sends the claim of the frame: its key, then its message, then its proof.
+  have hdata :
+      (proofMessage fork blockEnv env gasPrice precompiles index frame run code).data =
+        ⟨(frame.resolveClaim (U256.fromBeBytes env.signatureHash)).1.toBeBytes.toArray⟩ ++
+          ⟨(frame.resolveClaim (U256.fromBeBytes env.signatureHash)).2.1.toBeBytes.toArray⟩ ++
+          (frame.resolveClaim (U256.fromBeBytes env.signatureHash)).2.2 := by
+    unfold proofMessage
+    generalize frame.resolveClaim (U256.fromBeBytes env.signatureHash) = claim
+    obtain ⟨key, msg, proof⟩ := claim
+    rfl
+  refine ⟨hpure, rfl, hdata, ?_⟩
+  rw [executeFrame_of_proof hmode, proveClaim_of_contractVerifier hnotProto hnotPre hbudget
+    hnonempty hcode hnotDel hmsg]
+  refine ⟨_, rfl, rfl, rfl, rfl, rfl, rfl,
+    (SameWrites.withReadsOf _ _).trans (SameWrites.recordAccountRead _ _), ?_⟩
+  cases ended.val.error <;> simp
+
 end Transactions
 
 end EthLib.Execution
