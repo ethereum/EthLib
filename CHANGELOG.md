@@ -2732,6 +2732,7 @@ Not yet released.
   `nonceKeys_eq_nil_of_fork_le` is removed: use `checkFrameTransaction_nonceKeys` or `validateFrameTransaction_nonceKeys_eq_nil` (new).
   `frameIntrinsicGas_execution_eq` and `frameIntrinsicGas_calldataFloor_mono` take two forks on the same side of the provisional fork; `nonceCalldata_congr` and `nonceCalldata_of_lt` are new.
   The JSON-RPC object of a frame transaction shows `nonceKeys` only when the list is not empty.
+  The signature hash and the transaction hash of each EIP-8141 and EIP-8250 hash vector, read at EIPs d44d2fd4, match at Hegotá and at the provisional fork (`bindings/python/tests/eth/test_frame_hashes.py`); the pin of `ethereum/EIPs` moves from edba685d to d44d2fd4, which changes none of the files read before.
   Migration: build a frame transaction with `nonceKeys := []` where it had `nonceKeys? := none`, and pass the fork to `nonceCalldata` and `FrameTxEnv.txParam`.
 - In Lean on the PQ branch, the part `exitedClear` of `BuilderDebtCovered` and of `BuilderDebtSettled` reads `ExitedClear` (`Consensus/Proofs/Transition/BuilderDebt.lean`) ([#5627](https://github.com/ethereum/EthLib/issues/5627)).
   Before PQ a builder that has started to exit still owes nothing, with no reserve; `BuilderDebtCovered.exitedClear_iff_of_lt_pq` and `BuilderDebtSettled.exitedClear_iff_of_lt_pq` state that the new part is the old one there.
