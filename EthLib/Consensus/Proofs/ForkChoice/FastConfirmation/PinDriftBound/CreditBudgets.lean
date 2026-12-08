@@ -129,7 +129,7 @@ private theorem pending_key_claim (h : Setting config checks g split fin pulled 
   obtain ⟨c, cMember, cIndex⟩ := charged
   obtain ⟨a, b, pre, step, post, split', vv, w, found, foundB, unset, set, activated, amount,
     epoch⟩ := Internal.charge_activated (x := ⟨fork, split⟩) h.altair tailC
-      (.inl (Internal.Setting.beforePq h)) c
+      (.inl (h.beforePq)) c
     (tailC.departure_charge_site c cMember)
   rw [cIndex] at found foundB
   -- the charge counts, so `exitQ` is its amount
@@ -183,7 +183,7 @@ private theorem pending_key_claim (h : Setting config checks g split fin pulled 
     (fun before => Nat.lt_of_le_of_lt aFork before)
     (fun toM mFork inside =>
       Internal.Setting.small h toM (fun _ => Nat.le_trans mFork aFork) inside)
-    (.inr ⟨h.altair, aFork⟩) (Nat.lt_of_le_of_lt aFork (Internal.Setting.beforePq h)) aInside
+    (.inr ⟨h.altair, aFork⟩) (Nat.lt_of_le_of_lt aFork (h.beforePq)) aInside
     h.window (Internal.Setting.delay h) h.bands h.facts v.toNat
     pending active priorOk
   have toUInt : v.toNat.toUInt64 = v := by simp
@@ -196,7 +196,7 @@ private theorem pending_key_claim (h : Setting config checks g split fin pulled 
     · refine List.sum_eq_zero fun n member => ?_
       obtain ⟨e, eMember, rfl⟩ := List.mem_map.mp member
       have order := DirectSafety.replay_event_fork_le_any_fork toFin (fromFin.append pre)
-        h.genesis (.inl (Nat.lt_of_le_of_lt aFork (Internal.Setting.beforePq h)))
+        h.genesis (.inl (Nat.lt_of_le_of_lt aFork (h.beforePq)))
         (getCurrentEpoch pulled).toNat aInside
         prior
         priorOk e eMember
@@ -229,7 +229,7 @@ private theorem pending_key_claim (h : Setting config checks g split fin pulled 
       rfl
     have debits := Internal.Run.partialDebit_le (fromFin.append pre) electra
       (h.indexable_of_fin (fromFin.append pre))
-      (.of_lt_pq (Nat.lt_of_le_of_lt aFork (Internal.Setting.beforePq h)))
+      (.of_lt_pq (Nat.lt_of_le_of_lt aFork (h.beforePq)))
       (getCurrentEpoch pulled).toNat ((getCurrentEpoch pulled).toNat + 1) aInside
       (Internal.window_short h) v priorOk
     exact Nat.le_zero.mp (noEntry ▸ debits)
@@ -334,7 +334,7 @@ theorem syncDebits_window_le (h : Setting config checks g split fin pulled anc c
       run.Contains step → ∀ T : Gwei, getTotalActiveBalance w.state = .ok T →
         2 * T.toNat ≤ 3 * pulledTotal.toNat :=
     Internal.step_band_of_guard h run within pulledOk
-  have debits := (Internal.Run.syncDebits_le run h.altair (Internal.Setting.beforePq h)
+  have debits := (Internal.Run.syncDebits_le run h.altair (h.beforePq)
     (getCurrentEpoch pulled).toNat
     replayed pulledTotal.toNat (fun step member _ => band step member)
     (S.image fun v : ValidatorIndex => v.toNat)).1
@@ -524,7 +524,7 @@ theorem budget_queueRise (h : Setting config checks g split fin pulled anc count
         charged same
       have far : (getCurrentEpoch split).toNat + 1 + preset.MAX_SEED_LOOKAHEAD.toNat ≤ c.epoch :=
         DirectSafety.Run.departureCharges_epoch_ge_start_of_indexable tailC
-          (.inl (Internal.Setting.beforePq h))
+          (.inl (h.beforePq))
           (Internal.Run.steps_indexable tailC h.countedIndexable) c charged
       omega
     rw [Finset.sum_eq_zero none]
@@ -2143,7 +2143,7 @@ private theorem activated_ordered (h : Setting config checks g split fin pulled 
   · rw [exit]
     omega
   · have gap := (toFin.append (fromFin.append tailC)).exit_activation_gap h.genesis
-      (Internal.Setting.beforePq h) v.toNat vy
+      (h.beforePq) v.toNat vy
       found exit
     omega
 
@@ -2191,13 +2191,13 @@ theorem created_start (h : Setting config checks g split fin pulled anc counted 
     simp only [splitAbsent] at found
     cases found
   obtain ⟨z, pre, post, v0, vy, splitEq, found0, foundY, sameAct, actEq, -⟩ :=
-    Internal.Run.start_state tailC (.inl (Internal.Setting.beforePq h)) h.window v.toNat pending
+    Internal.Run.start_state tailC (.inl (h.beforePq)) h.window v.toNat pending
       ⟨w, foundC, neFar, lowC⟩ ordered
   obtain rfl := Option.some.inj (foundY.symm.trans foundC)
   have actNeFar : v0.activationEpoch ≠ FAR_FUTURE_EPOCH := fun same =>
     neFar (sameAct.symm.trans same)
   have zFork : z.fork ≤ fork := fork_le_of_chainSteps post.chainSteps
-  have zEarly : z.fork < .pq := Nat.lt_of_le_of_lt zFork (Internal.Setting.beforePq h)
+  have zEarly : z.fork < .pq := Nat.lt_of_le_of_lt zFork (h.beforePq)
   have actZ : (getCurrentEpoch z.state).toNat + 2 = v0.activationEpoch.toNat := by
     rw [sameAct]
     exact actEq
@@ -2317,7 +2317,7 @@ theorem cons_keys_le (h : Setting config checks g split fin pulled anc counted V
   have shallow := h.shallow
   obtain ⟨shared⟩ := h.toFin
   have each (v : ValidatorIndex) (hv : v ∈ T) : 1 ≤ Internal.dueAt fin highC {v} := by
-    have bound := Internal.cons_due_bound h.genesis shared h.caps (Internal.Setting.beforePq h)
+    have bound := Internal.cons_due_bound h.genesis shared h.caps (h.beforePq)
       fromFin tailC highC endEpochC (by omega) replayedF replayedC {v}
     rw [Internal.dueAt_eq fin highC]
     by_contra none
@@ -2422,7 +2422,7 @@ theorem consAmt_zero (h : Setting config checks g split fin pulled anc counted V
   rw [balanceEvents_eq_of_endpoint_le tailC (localHigh := hc) (by simp only; omega)
     (by simp only; omega)] at replayedC
   obtain ⟨shared⟩ := h.toFin
-  have bound := Internal.cons_due_bound h.genesis shared h.caps (Internal.Setting.beforePq h)
+  have bound := Internal.cons_due_bound h.genesis shared h.caps (h.beforePq)
     fromFin tailC hc (by omega) (by have := h.shallow; omega)
     replayedF replayedC {v}
   have empty : Internal.dueList fin hc {v} = [] := List.length_eq_zero_iff.mp (by
@@ -2554,9 +2554,9 @@ theorem budget_consolidations_base
         newlySlashed pulled counted split ∪
         createdSlashed counted split := ⟨_, rfl⟩
   obtain ⟨shared⟩ := h.toFin
-  have boundC := Internal.cons_due_bound h.genesis shared h.caps (Internal.Setting.beforePq h)
+  have boundC := Internal.cons_due_bound h.genesis shared h.caps (h.beforePq)
     fromFin tailC highC endEpochC (by omega) replayedFin replayedC Kall
-  have boundR := Internal.cons_due_bound h.genesis shared h.caps (Internal.Setting.beforePq h)
+  have boundR := Internal.cons_due_bound h.genesis shared h.caps (h.beforePq)
     fromFin tail high endEpoch (by omega) replayedF replayed V
   -- The shared segment's amounts of the newly slashed keys that exited before the finalized epoch.
   set S' := (newlySlashed pulled counted split).filter fun v =>
@@ -3030,7 +3030,7 @@ theorem late_of_withdrawable (h : Setting config checks g split fin pulled anc c
   obtain ⟨shared⟩ := h.toFin
   have far := getCurrentEpoch_succ_lt_farFuture h.twoSlots pulled
   rcases Run.withdrawable_eq_exit_delay (shared.append (fromFin.append tail)) h.genesis
-      (Internal.Setting.beforePq h) i w found
+      (h.beforePq) i w found
     clean with ⟨exitFar, -⟩ | eq
   · have := congrArg UInt64.toNat exitFar
     have farEq : FAR_FUTURE_EPOCH.toNat = 2 ^ 64 - 1 := rfl
@@ -3184,7 +3184,7 @@ theorem slash_floor_across (h : Setting config checks g split fin pulled anc cou
         (getCurrentEpoch mS).toNat - 1 + 1 < u.withdrawableEpoch.toNat := by
       intro m1 toM1 toM u foundU
       have low : m1.fork < .pq :=
-        Nat.lt_of_le_of_lt (fork_le_of_chainSteps toM.chainSteps) (Internal.Setting.beforePq h)
+        Nat.lt_of_le_of_lt (fork_le_of_chainSteps toM.chainSteps) (h.beforePq)
       have reach : (getCurrentEpoch mS).toNat ≤ (getCurrentEpoch pulled).toNat := by omega
       by_cases flag : u.slashed = true
       · have := slashed_beyond_horizon h v toC inside clean toM1 u
@@ -3200,14 +3200,14 @@ theorem slash_floor_across (h : Setting config checks g split fin pulled anc cou
           · rw [assigned] at eqW
             omega
           · obtain ⟨mm, foundMM, life⟩ :=
-              (toM.registryLifecycle (.inl (Internal.Setting.beforePq h))).validators v.toNat u
+              (toM.registryLifecycle (.inl (h.beforePq))).validators v.toNat u
                 foundU
             have mmEq : mm = valM := Option.some.inj (foundMM.symm.trans foundM)
             have exM : valM.exitEpoch = u.exitEpoch := by
               rw [← mmEq]
               exact life.exitEpoch assigned
             rcases (shared.append (toC.append (pre.append pre'))).withdrawable_eq_exit_delay
-                h.genesis (Internal.Setting.beforePq h) v.toNat valM foundM cleanM with
+                h.genesis (h.beforePq) v.toNat valM foundM cleanM with
               ⟨farM, -⟩ | exactM
             · exact absurd (exM.symm.trans farM) assigned
             · have lower := (shared.append (toC.append toM1)).exit_withdrawable_delay h.genesis
@@ -3771,7 +3771,7 @@ private theorem chargedNewlySlashed_not_exited
   rw [cIndex] at found foundB
   obtain ⟨at_a, foundA, lifeA⟩ := (front.registryLifecycle (.inl (Nat.lt_of_le_of_lt
     (Nat.le_trans step.chainStep.fork_le (fork_le_of_chainSteps post.chainSteps))
-      (Internal.Setting.beforePq h)))).validators v.toNat at_split foundSplit
+      (h.beforePq)))).validators v.toNat at_split foundSplit
   have same : at_a = vv := Option.some.inj (foundA.symm.trans found)
   have assignedSplit : at_split.exitEpoch ≠ FAR_FUTURE_EPOCH := by
     rw [keptSplit]
@@ -3969,9 +3969,9 @@ theorem bands_seats (h : Setting config checks g split fin pulled anc counted V)
     split) :=
     Finset.disjoint_of_subset_right (fun v hv => by simp [Finset.mem_union, hv]) cutApart
   obtain ⟨B, cardB, creditB⟩ := pre_credit_seat h.genesis h.parameters.lookahead h.altair
-    (Internal.Setting.beforePq h) (Internal.Setting.delay h) (by have := h.twoSlots; omega)
+    (h.beforePq) (Internal.Setting.delay h) (by have := h.twoSlots; omega)
     toB pre sameEpoch highC
-  have altairF : .altair ≤ fork ∧ fork < .pq := ⟨h.altair, Internal.Setting.beforePq h⟩
+  have altairF : .altair ≤ fork ∧ fork < .pq := ⟨h.altair, h.beforePq⟩
   have whistleblower := h.facts.whistleblower fork
   -- the charged newly slashed keys that were credited on `pre`
   set fP := (chargedNewlySlashed pulled counted split tailC).filter fun v =>

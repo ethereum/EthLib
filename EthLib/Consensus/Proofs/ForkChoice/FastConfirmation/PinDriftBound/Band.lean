@@ -20,7 +20,7 @@ A counting state C of another honest store may lie on another branch since the f
 
 The two branches leave one split state, at or after the finalized checkpoint's epoch.
 
-The pin reserve bounds quorum drift from R to C for `pectra ≤ fork < glamsterdam`.
+The pin reserve bounds quorum drift from R to C at every fork from Altair.
 -/
 
 @[expose] public section
@@ -714,7 +714,7 @@ theorem total_band_of_guard {g x y z : ForkedBeaconState preset} {high : ℕ}
 
 end PinDrift.Internal
 
-/-- The preset facts that the pin's drift bound needs.
+/-- The preset facts that the pin and its drift bound need.
 
 Each field is a fact about the preset alone, and a deployed preset has it.
 
@@ -789,6 +789,10 @@ structure PinPresetFacts (preset : Preset) : Prop where
 
   With the cap order, the two are equal, as the upgrade to Electra needs. -/
   activation : ActivationWithinMaxEffective preset
+  /-- (preset fact) The registry limit is at most `2^40`, the bound that the pin's setting reads.
+
+  It equals `2^40` on mainnet and minimal. -/
+  registryLimit : preset.VALIDATOR_REGISTRY_LIMIT.toNat ≤ 2 ^ 40
 
 namespace PinDrift.Internal
 
@@ -844,7 +848,7 @@ theorem PinPresetFacts.mainnet : PinPresetFacts Preset.mainnet :=
     by decide, fun fork => by cases fork <;> decide, fun fork => by cases fork <;> decide,
     fun fork => by cases fork <;> decide, fun fork => by cases fork <;> decide,
     fun fork => by cases fork <;> decide, by decide, by decide, by decide, by decide, by decide,
-    by decide, by decide, ActivationWithinMaxEffective.mainnet⟩
+    by decide, by decide, ActivationWithinMaxEffective.mainnet, by decide⟩
 
 /-- The minimal preset has the preset facts of the pin.
 
@@ -857,7 +861,7 @@ theorem PinPresetFacts.minimal : PinPresetFacts Preset.minimal :=
     by decide, fun fork => by cases fork <;> decide, fun fork => by cases fork <;> decide,
     fun fork => by cases fork <;> decide, fun fork => by cases fork <;> decide,
     fun fork => by cases fork <;> decide, by decide, by decide, by decide, by decide, by decide,
-    by decide, by decide, ActivationWithinMaxEffective.minimal⟩
+    by decide, by decide, ActivationWithinMaxEffective.minimal, by decide⟩
 
 namespace PinDrift.Internal
 
