@@ -427,7 +427,7 @@ theorem validateChain_with_blocks (node : Node) (fuel : Nat) (hash : Hash32) :
     simp only [validateChain]
     split
     · split
-      -- The run changes only the blocks of the validated chain of the parent.
+      -- The validation of the chain of the parent and the run each change only the known blocks.
       · exact (congrArg (fun later : Node => { later with blocks := node.blocks })
           (executeOn_with_blocks _ _ _ _ _ _)).trans (ih _ _)
       · exact ih _ _
