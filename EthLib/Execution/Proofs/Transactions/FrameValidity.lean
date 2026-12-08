@@ -15,6 +15,8 @@ Its fees are below `2^256`, it has at most 6 blobs, and its execution gas fits t
 Its gas limits sum below `2^64`.
 
 The intrinsic gas and the floor never fall below the gas that every frame transaction pays.
+
+Proof frames come first, with no value, no state gas, no flag and a claim with a nonzero key.
 -/
 
 @[expose] public section
@@ -194,5 +196,122 @@ theorem standardGasLimit_le_maxGas {fork : Fork} {tx : FrameTransaction} {v : Fr
     (h : validateFrameTransaction fork tx = .ok v) : v.standardGasLimit ≤ v.maxGas := by
   have := validateFrameTransaction_ok h
   omega
+
+/-! ## The proof frames -/
+
+/-- A checked proof frame is the first frame or follows a proof frame, and meets its rules. -/
+private theorem validateFrame_proofFrame {tx : FrameTransaction} {index : Nat} {frame : Frame}
+    {seenAssert seenExpiry : Bool} {flags : Bool × Bool}
+    (checked : validateFrame tx index frame seenAssert seenExpiry = .ok flags)
+    (isProof : frame.mode = .proof) :
+    (index = 0 ∨ (tx.frames[index - 1]?.map (·.mode)) = some .proof) ∧
+      frame.value = 0 ∧
+      frame.limits.state = 0 ∧
+      frame.flags = FrameFlags.none ∧
+      PROOF_CLAIM_LENGTH ≤ frame.data.size ∧
+      claimWord frame.data 0 ≠ 0 := by
+  unfold validateFrame at checked
+  dsimp only at checked
+  obtain ⟨_, hValue, rest⟩ := bind_ok_iff.mp checked
+  simp only [isProof, ↓reduceIte] at rest
+  obtain ⟨_, hLead, rest⟩ := bind_ok_iff.mp rest
+  obtain ⟨_, hFlags, rest⟩ := bind_ok_iff.mp rest
+  obtain ⟨_, hState, rest⟩ := bind_ok_iff.mp rest
+  obtain ⟨_, hLen, rest⟩ := bind_ok_iff.mp rest
+  obtain ⟨_, hKey, -⟩ := bind_ok_iff.mp rest
+  -- A proof frame is not a sender frame, so it sends no value.
+  have valueZero : frame.value = 0 := by
+    rcases ensure_ok_iff.mp hValue with isSender | zero
+    · rw [isProof] at isSender
+      cases isSender
+    · exact zero
+  exact ⟨ensure_ok_iff.mp hLead, valueZero, ensure_ok_iff.mp hState, ensure_ok_iff.mp hFlags,
+    ensure_ok_iff.mp hLen, ensure_ok_iff.mp hKey⟩
+
+/-- If the frames pass, each one passes its own check at the starting index plus its position. -/
+private theorem validateFrames_each_ok (tx : FrameTransaction) :
+    ∀ (frames : List Frame) (index total : Nat) (seenAssert seenExpiry : Bool),
+      validateFrames tx frames index total seenAssert seenExpiry = .ok () →
+      ∀ (k : Nat) (hk : k < frames.length),
+        ∃ sa se flags, validateFrame tx (index + k) (frames[k]'hk) sa se = .ok flags
+  | [], _, _, _, _, _, _, hk => by simp at hk
+  | frame :: rest, index, total, seenAssert, seenExpiry, checked, k, hk => by
+    unfold validateFrames at checked
+    dsimp only at checked
+    obtain ⟨_, -, afterTotal⟩ := bind_ok_iff.mp checked
+    obtain ⟨⟨sa1, se1⟩, hFrame, hTail⟩ := bind_ok_iff.mp afterTotal
+    cases k with
+    | zero =>
+      exact ⟨seenAssert, seenExpiry, (sa1, se1), by simpa using hFrame⟩
+    | succ k' =>
+      have hk' : k' < rest.length := by simpa using hk
+      obtain ⟨sa, se, flags, hRec⟩ :=
+        validateFrames_each_ok tx rest (index + 1) _ sa1 se1 hTail k' hk'
+      have hIdx : index + 1 + k' = index + (k' + 1) := by omega
+      rw [hIdx] at hRec
+      exact ⟨sa, se, flags, hRec⟩
+
+/-- A frame transaction that passes the static rules passes the check of its frames. -/
+private theorem validateFrameTransaction_frames_ok {fork : Fork} {tx : FrameTransaction}
+    {v : FrameValidation} (h : validateFrameTransaction fork tx = .ok v) :
+    validateFrames tx tx.frames 0 0 false false = .ok () := by
+  unfold validateFrameTransaction at h
+  obtain ⟨_, -, h⟩ := bind_ok_iff.mp h
+  obtain ⟨_, -, h⟩ := bind_ok_iff.mp h
+  obtain ⟨_, -, h⟩ := bind_ok_iff.mp h
+  obtain ⟨_, -, h⟩ := bind_ok_iff.mp h
+  obtain ⟨_, -, h⟩ := bind_ok_iff.mp h
+  obtain ⟨_, -, h⟩ := bind_ok_iff.mp h
+  obtain ⟨_, -, h⟩ := bind_ok_iff.mp h
+  obtain ⟨_, -, h⟩ := bind_ok_iff.mp h
+  obtain ⟨_, -, h⟩ := bind_ok_iff.mp h
+  obtain ⟨⟨⟩, hFrames, -⟩ := bind_ok_iff.mp h
+  exact hFrames
+
+/-- In a frame transaction that passes the static rules, the proof frames come first.
+
+Each proof frame meets the rules of a proof frame. -/
+theorem validateFrameTransaction_proofFrames {fork : Fork} {tx : FrameTransaction}
+    {v : FrameValidation} (h : validateFrameTransaction fork tx = .ok v) :
+    -- Every frame before a proof frame is a proof frame.
+    (∀ (i j : Nat) (hi : i < tx.frames.length) (hj : j < i),
+      tx.frames[i].mode = .proof →
+        (tx.frames[j]'(Nat.lt_trans hj hi)).mode = .proof) ∧
+    -- A proof frame sends no value, has no state gas and no flag, and holds a claim with a key.
+    (∀ frame ∈ tx.frames, frame.mode = .proof →
+      frame.value = 0 ∧
+      frame.limits.state = 0 ∧
+      frame.flags = FrameFlags.none ∧
+      PROOF_CLAIM_LENGTH ≤ frame.data.size ∧
+      claimWord frame.data 0 ≠ 0) := by
+  have hFrames := validateFrameTransaction_frames_ok h
+  have hEach : ∀ (k : Nat) (hk : k < tx.frames.length),
+      ∃ sa se flags, validateFrame tx k (tx.frames[k]'hk) sa se = .ok flags := fun k hk => by
+    simpa using validateFrames_each_ok tx tx.frames 0 0 false false hFrames k hk
+  constructor
+  · intro i
+    induction i with
+    | zero =>
+      intro j _ hj _
+      omega
+    | succ i' ih =>
+      intro j hi hj isProof
+      obtain ⟨_, _, _, hFrame⟩ := hEach (i' + 1) hi
+      have hLead := (validateFrame_proofFrame hFrame isProof).1
+      have prevLt : i' < tx.frames.length := by omega
+      have prevProof : (tx.frames[i']'prevLt).mode = .proof := by
+        rcases hLead with hZero | hPrev
+        · omega
+        · simp only [Nat.add_sub_cancel, List.getElem?_eq_getElem prevLt, Option.map_some,
+            Option.some.injEq] at hPrev
+          exact hPrev
+      by_cases hEq : j = i'
+      · subst hEq
+        exact prevProof
+      · exact ih j prevLt (by omega) prevProof
+  · intro frame mem isProof
+    obtain ⟨k, hk, rfl⟩ := List.mem_iff_getElem.mp mem
+    obtain ⟨_, _, _, hFrame⟩ := hEach k hk
+    exact (validateFrame_proofFrame hFrame isProof).2
 
 end EthLib.Execution.Transactions

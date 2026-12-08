@@ -25,7 +25,7 @@ The constants include the recent root contract of EIP-8272, which a frame of the
 
 The EVM and the transaction rules both read these types, so they sit below both.
 
-[eip-8141]: https://github.com/ethereum/EIPs/blob/7188434ff8a816c192663fb8b150ae344ad52fa3/EIPS/eip-8141.md#frame-transaction
+[eip-8141]: https://github.com/ethereum/EIPs/blob/6eb8de5011/EIPS/eip-8141.md#frame-transaction
 [eip-8250]: https://github.com/ethereum/EIPs/blob/75fa26cc90d42dbb34e34fa69e7363ae7cc4c7e0/EIPS/eip-8250.md#transaction-payload
 [eip-7906]: https://github.com/ethereum/EIPs/blob/75fa26cc90d42dbb34e34fa69e7363ae7cc4c7e0/EIPS/eip-7906.md#the-assert-frame-mode
 -/
@@ -134,12 +134,11 @@ end FrameMode
 /-- The flags of a frame:
 
 - its approval scope in bits 0 and 1;
-- the atomic batch in bit 2;
-- the committed proof in bit 3.
+- the atomic batch in bit 2.
 
-Bits 4 and above are reserved, so a frame that sets one does not decode.
+Bits 3 and above are reserved, so a frame that sets one does not decode.
 
-Which of the four bits a frame may set depends on its mode, which the static rules check. -/
+Which of the three bits a frame may set depends on its mode, which the static rules check. -/
 structure FrameFlags where
   /-- Bit 0: the frame may approve payment. -/
   approvePayment : Bool
@@ -147,25 +146,22 @@ structure FrameFlags where
   approveExecution : Bool
   /-- Bit 2: the frame is in an atomic batch with the next frame. -/
   atomicBatch : Bool
-  /-- Bit 3: the signature hash commits to the digest of the proof of the frame. -/
-  proofCommit : Bool
   deriving DecidableEq, Repr
 
 namespace FrameFlags
 
 /-- No flag set. -/
-def none : FrameFlags := ⟨false, false, false, false⟩
+def none : FrameFlags := ⟨false, false, false⟩
 
-/-- The flags as a number below 16. -/
+/-- The flags as a number below 8. -/
 def toNat (f : FrameFlags) : Nat :=
   -- EIP-8141, Flags: bit positions count from 0 at the least significant bit.
-  f.approvePayment.toNat + 2 * f.approveExecution.toNat + 4 * f.atomicBatch.toNat +
-    8 * f.proofCommit.toNat
+  f.approvePayment.toNat + 2 * f.approveExecution.toNat + 4 * f.atomicBatch.toNat
 
-/-- The flags of a number, or none when a reserved bit, 4 or above, is set. -/
+/-- The flags of a number, or none when a reserved bit, 3 or above, is set. -/
 def ofNat? (n : Nat) : Option FrameFlags :=
-  -- EIP-8141, Flags: bits 4 and above are reserved, so the flags are below 16.
-  if n < 16 then some ⟨n.testBit 0, n.testBit 1, n.testBit 2, n.testBit 3⟩ else Option.none
+  -- EIP-8141, Flags: bits 3 and above are reserved, so the flags are below 8.
+  if n < 8 then some ⟨n.testBit 0, n.testBit 1, n.testBit 2⟩ else Option.none
 
 /-- Whether the frame carries an approval scope: bit 0 or bit 1. -/
 def hasApprovalScope (f : FrameFlags) : Bool :=
