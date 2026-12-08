@@ -48,12 +48,6 @@ private theorem claimWord_toNat_eq_ofBE (bytes : ByteArray) (offset : Nat) :
     Nat.lt_of_lt_of_le (ByteOrder.ofBE_lt _) (by simpa using hpow)
   rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt hlt]
 
-/-- Converting an extracted slice to a list drops `start` bytes and takes `stop - start`. -/
-private theorem toList_extract (bytes : ByteArray) (start stop : Nat) :
-    (bytes.extract start stop).data.toList =
-      (bytes.data.toList.drop start).take (stop - start) := by
-  rw [ByteArray.data_extract, Array.toList_extract]
-
 /-! ## Characterization of the P-256 verifier -/
 
 /-- The P-256 verifier accepts a 128-byte proof under three conditions:
@@ -84,19 +78,20 @@ theorem p256Verifier_eq_true_iff (key msg : Bytes32) (proof : ByteArray) :
     have hdrop32 : ((msg.toList ++ proof.data.toList).drop 32).take 32 =
         (proof.extract 0 32).data.toList := by
       rw [List.drop_append, hmsgLen, List.drop_of_length_le (by omega), List.nil_append,
-        Nat.sub_self, List.drop_zero, toList_extract, List.drop_zero]
+        Nat.sub_self, List.drop_zero, ByteArray.data_extract, Array.toList_extract,
+        List.extract_eq_take_drop, List.drop_zero]
     have hdrop64 : ((msg.toList ++ proof.data.toList).drop 64).take 32 =
         (proof.extract 32 64).data.toList := by
       rw [List.drop_append, hmsgLen, List.drop_of_length_le (by omega), List.nil_append,
-        toList_extract]
+        ByteArray.data_extract, Array.toList_extract, List.extract_eq_take_drop]
     have hdrop96 : ((msg.toList ++ proof.data.toList).drop 96).take 32 =
         (proof.extract 64 96).data.toList := by
       rw [List.drop_append, hmsgLen, List.drop_of_length_le (by omega), List.nil_append,
-        toList_extract]
+        ByteArray.data_extract, Array.toList_extract, List.extract_eq_take_drop]
     have hdrop128 : (msg.toList ++ proof.data.toList).drop 128 =
         (proof.extract 96 128).data.toList := by
       rw [List.drop_append, hmsgLen, List.drop_of_length_le (by omega), List.nil_append,
-        toList_extract]
+        ByteArray.data_extract, Array.toList_extract, List.extract_eq_take_drop]
       have hrem : (proof.data.toList.drop 96).length ≤ 128 - 96 := by
         rw [List.length_drop, hproofLen]
       exact (List.take_of_length_le hrem).symm
