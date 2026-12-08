@@ -1,6 +1,6 @@
 module
 
-public import EthLib.Consensus.Proofs.ForkChoiceNetworkModel
+public import EthLib.Consensus.Proofs.ForkChoice.BlockAgreement
 
 /-!
 # Contexts of the fast confirmation proofs
