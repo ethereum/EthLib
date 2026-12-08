@@ -2702,6 +2702,15 @@ Not yet released.
   `XmssSignerRun.exists_of_room` (`Cryptography/Proofs/Xmss/Leaves.lean`) builds the run of a signer whose counter has room, `XmssDuty.exists_run_of_room` and `XmssSigning.Room.exists_run` draw a list of duties in it, and `XmssDuty.drawnLeaf_lt_keyLeaves`, `XmssDuty.drawnLeaf_ne` and `XmssDuty.verify_drawnLeaf` show that each duty gets its own leaf of the key, which a key pair accepts.
   Migration: pass an `XmssSigning` to the honest steps and runs and to the PQ conditions, and `signersRoom`; a statement that reads no leanXMSS signature may pass `default`; before PQ, close the new clause of an honest block step with `HonestXmssBlock.of_lt_pq`.
 
+- In Lean on the PQ branch, the upgrade to PQ succeeds under bounds and the end of the draws of its first window ([#5627](https://github.com/ethereum/EthLib/issues/5627)).
+  `upgradeToPq_exists_ok` (new, `Consensus/Proofs/Transition/Totality/UpgradePq.lean`) takes `PqUpgradeReady` (new): room for the indices, the delay for unregistered validators and the seeds, at least six slots in an epoch, a payload committee at PQ no larger than at Heze, `PaymentsInside` (new: each pending payment with an amount names a builder) and the end of the draws of the first window of aggregation committees.
+  `computeValidators_exists_ok`, `computeBuilderPendingPayments_exists_ok`, `computeBuilderPendingWithdrawals_exists_ok` (same file) and `initializeAggregationCommitteeWindow_ok` (`AggregationWindow.lean`) are new.
+  `UpgradeReady` (`UpgradeNext.lean`) is `PqUpgradeReady` at Heze in place of `False`, and `upgradeNext_exists_ok` covers the upgrade to PQ.
+  `UpgradeDraws` and `UpgradeDrawsEnd` (`RunHypotheses.lean`) are `PqWindowDrawsEnd` (new) at Heze in place of `True`: the draws of the first window end, on the new state; no fact at the cap makes them end.
+  `committeeWindowEntries_exists_ok` (new, `PtcWindow.lean`) is the part shared by the first windows of payload and aggregation committees; `mapIdxM_exists_ok`, `vector_mapM_exists_ok` and `vector_mapM_ne_error` (new, `Base/Proofs/MapM.lean`) are general.
+  `RunConditions.beforePq` and `ChainHolds.beforePq` stay: a chain across PQ still needs its potential, its departures, its participation flags and its queue of consolidations across the upgrade, and `PaymentsInside` at Heze, which a bounded run does not carry.
+  Migration: a proof of `UpgradeDraws` or `UpgradeDrawsEnd` at Heze gives `PqWindowDrawsEnd`; a run before PQ never reads it.
+
 - In Lean on the PQ branch, the epoch transition of a bounded run succeeds and keeps the bounds of the run at PQ too ([#5627](https://github.com/ethereum/EthLib/issues/5627)).
   `processEpoch_exists_ok_of_run` (`Consensus/Proofs/Transition/Totality/RunStep.lean`), `RunBounded.of_processEpoch_of_run`, `RunBounded.of_processEpoch` (`RunBounds.lean`) and `processEpoch_exits_of_electra` (`EpochExits.lean`) drop `fork < .pq`.
   From PQ a legacy deposit adds a validator that exits at the current epoch, which the exit ceiling of the run already covers.
