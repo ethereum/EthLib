@@ -6486,7 +6486,7 @@ It also takes these assumptions, which the conditions do not give.
 - Each committee that the window reads at a selected slot of the previous epoch fits the largest committee size.
   These are the committees at an index below the committee count of that epoch.
 The conditions state the last three only for the current epoch, so a caller supplies them.
-`exists_epochContinuationPqLate` takes the payload clause from its conditions and the other two from the end of the previous epoch.
+`exists_epochContinuationPqLate` takes the payload clause from its conditions; the other two are premises at its first state, which `previousCommittees_of_chainSteps` gives from the end of the previous epoch, but no theorem chains the two yet.
 The largest number of committees per slot at PQ must be positive.
 One aggregator proves the honest signatures of each committee, and its proof reaches the proposer in time.
 The model has no aggregation committee and no aggregation cutoff: it assumes that the honest votes of a committee all reach an honest aggregator.
@@ -6562,15 +6562,15 @@ The parameters of accountable safety are not hypotheses: the drift premise repla
 `exists_epochContinuationPqLate` (`Consensus/Proofs/LivenessPqLate.lean`) is the epoch continuation from PQ for blocks that also carry late votes.
 Those are the votes of the previous epoch at the slots that a selector `late` takes.
 It gathers the early votes of the epoch as `exists_epochContinuationPq` does.
-It also keeps each target flag of the previous epoch that its first state holds, and gathers the previous flags of each late slot with a proposal of the epoch in reach.
+It also keeps each target flag of the previous epoch that its first state holds inside its registry, and gathers the previous flags of each late slot with a proposal of the epoch in reach.
 Its states meet `PqLateContinuationConditions`, which differs from `PqContinuationConditions` in three points.
-- Each state bounds the committee sizes of its epoch, which the next epoch reads for the previous one.
+- Each state bounds the committee sizes of its epoch, for the next epoch to read for the previous one; that chaining is not yet proved.
 - A proposal meets the PQ conditions for a window with the late slots.
 - At a proposal, the payload vote of each late slot of the window is below 2, and 0 on the block of its own slot, as at its own slot.
   That is a choice of the model, as the payload votes are: the theorems hold for each such choice.
 The room in 64 bits and the committee sizes of the previous epoch are premises at the first state; the end of the previous epoch gives them by `previousCommittees_of_chainSteps`.
 `advanceSlotAcross_rotatesTargetFlags` shows that from PQ the slot step out of an epoch turns each target flag of the current epoch into one of the previous epoch.
-`previousVotesGathered_of_rotation` combines it with the continuation: at the end of the next epoch, every honest member of a committee of the epoch holds its previous target flag.
+`previousVotesGathered_of_rotation` combines it with the continuation: at a state of the next epoch reached by chain steps, every honest member of a committee of the epoch holds its previous target flag.
 `targetIndices_previous_of_gathered` then counts every active and unslashed honest validator in the test of the previous epoch.
 `processJustificationAndFinalization_justifiesPrevious` justifies the previous epoch with two thirds of the active stake, so no set is left out.
 The endpoint with these votes, which would finalize at the end of `e + 4`, is not yet proved.

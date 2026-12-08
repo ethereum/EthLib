@@ -535,7 +535,7 @@ theorem committeesKept_of_chainSteps
 
 The ring of RANDAO mixes spans more than the seed lookahead plus two epochs.
 
-The room in 64 bits and the committee sizes of the epoch of the first state hold there.
+Assume the room in 64 bits and the committee sizes of the epoch of the first state, at that state.
 
 They then hold at the last state for its previous epoch. -/
 theorem previousCommittees_of_chainSteps

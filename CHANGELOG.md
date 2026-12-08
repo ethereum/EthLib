@@ -26,14 +26,14 @@ Not yet released.
   It reads the committees of the previous epoch, so before each step it asks room in 64 bits for the current epoch, and for the previous one when the selector takes a slot of it.
   `justified_frame_of_chainSteps` shows that steps of a chain keep both justified checkpoints inside one epoch, and that entering the next epoch from one past the first two makes the old current justified checkpoint the previous one.
   `blockRoot_of_chainSteps` reads roots back across steps of a chain, and `runKept_of_chainSteps` turns steps of a chain inside one fork into a run that keeps the committees; `eq_of_mem_committees` is now public.
-  `previousCommittees_of_chainSteps` carries the room in 64 bits and the committee sizes of an epoch, stated at a state of it, to a state of the next epoch inside one fork, where they are the facts for the previous epoch.
+  `previousCommittees_of_chainSteps` carries the room in 64 bits and the committee sizes of an epoch, stated at a state of it, to a state of the next epoch inside one fork, where they are the facts for the previous epoch; it no longer states the equality of the epochs, which `getPreviousEpoch_eq_of_next` now gives.
   `committeesKept_of_chainSteps` carries the committees, their count and the active validators of that epoch, and `getPreviousEpoch_eq_of_next` names the previous epoch there.
 
 - In Lean, from PQ an honest epoch gathers the late votes of the epoch before it (`exists_epochContinuationPqLate`, `Consensus/Proofs/LivenessPqLate.lean`, [#5627](https://github.com/ethereum/EthLib/issues/5627)).
   `exists_epochContinuationLate` (`Consensus/Proofs/LivenessContinuation.lean`) is the continuation for any property of steps, `Run.Meets`, with blocks that also gather `GathersLateVotes`; `exists_epochContinuationWith` is its case with no late slot, and `previousCommittees_of_runKept` keeps the committees of the previous epoch inside an epoch.
   `PqLateContinuationConditions` adds the committee sizes of each state and, at a proposal, the payload clause for the late slots of the window, a choice of the model like the payload votes.
   `GathersIncludedVotes.current` and `GathersIncludedVotes.previous` split the votes that a block gathers by epoch (`Consensus/Proofs/LivenessPq.lean`).
-  `advanceSlotAcross_rotatesTargetFlags` moves the target flags to the previous epoch at the slot step out of an epoch, and `previousVotesGathered_of_rotation` gives `PreviousVotesGathered` at the end of the next epoch.
+  `advanceSlotAcross_rotatesTargetFlags`, from PQ, moves each target flag inside the registry to the previous epoch at the slot step out of an epoch, and `previousVotesGathered_of_rotation` gives `PreviousVotesGathered` at a state of the next epoch.
   `targetIndices_previous_of_gathered` and `processJustificationAndFinalization_justifiesPrevious` justify the previous epoch with two thirds of the active stake.
   `upgradeDue_of_pq`, `ChainStep.fork_eq_of_pq` and `fork_eq_of_chainSteps_of_pq` show that no upgrade follows PQ.
 

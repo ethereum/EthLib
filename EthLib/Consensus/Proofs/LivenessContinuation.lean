@@ -116,14 +116,14 @@ def Run.Meets (good : ∀ {before after : ForkedBeaconState preset},
     run.Contains step → good step
 
 /-- The empty run meets any property of steps. -/
-private theorem Run.Meets.nil
+theorem Run.Meets.nil
     {good : ∀ {before after : ForkedBeaconState preset}, Step config checks before after → Prop}
     {first : ForkedBeaconState preset} : (Run.nil : Run config checks first first).Meets good := by
   intro _ _ step member
   cases member
 
 /-- A run that meets a property of steps, then a step with it, meets it. -/
-private theorem Run.Meets.snoc
+theorem Run.Meets.snoc
     {good : ∀ {before after : ForkedBeaconState preset}, Step config checks before after → Prop}
     {first middle last : ForkedBeaconState preset}
     {run : Run config checks first middle} {step : Step config checks middle last}

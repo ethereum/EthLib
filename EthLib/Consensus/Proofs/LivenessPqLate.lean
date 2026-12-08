@@ -173,7 +173,7 @@ def PreviousVotesGathered (config : Config) (honest : Finset ValidatorIndex) {fo
       ∀ member ∈ members, member ∈ honest →
         TargetFlagAt (state.previousEpochParticipation altair) member.toNat
 
-/-- From PQ, at the end of an epoch, the votes of every slot of the epoch before are gathered.
+/-- From PQ, at a state of an epoch, the votes of every slot of the epoch before are gathered.
 
 The epoch before ended at a state with its early votes gathered, all but the last few slots.
 
@@ -279,7 +279,7 @@ structure PqLateContinuationConditions (config : Config) (checks : SignatureChec
       (fun position => getBeaconCommittee config w.state slot position.toUInt64) = .ok committees
   /-- Each committee of the current epoch has at most the largest size of a committee.
 
-  The blocks of the next epoch read it for the previous epoch. -/
+  It serves the next epoch, which reads it for the previous epoch. -/
   committeeSizes : ∀ (slot : Slot) (index : CommitteeIndex) committee,
     computeEpochAtSlot preset slot = getCurrentEpoch w.state →
     index < getCommitteeCountPerSlot config w.state (getCurrentEpoch w.state) →
@@ -617,7 +617,7 @@ Every target index that justification counts for the previous epoch must include
 theorem processJustificationAndFinalization_justifiesPrevious {fork : Fork}
     {state after : BeaconState preset fork}
     (computed : processJustificationAndFinalization config state = .ok after)
-    (late : GENESIS_EPOCH + 1 < getCurrentEpoch state)
+    (pastGenesis : GENESIS_EPOCH + 1 < getCurrentEpoch state)
     {honest : Finset ValidatorIndex}
     (counted : ∀ indices, targetIndices config state (getPreviousEpoch state) = .ok indices →
       honest ⊆ indices.toFinset)
@@ -629,7 +629,7 @@ theorem processJustificationAndFinalization_justifiesPrevious {fork : Fork}
         after.currentJustifiedCheckpoint.epoch = getCurrentEpoch state) := by
   rcases processJustificationAndFinalization_reads computed with ⟨early, -⟩ | ⟨-, indices, _,
     total, previousBalance, currentBalance, previousOk, -, totalOk, balanceOk, -, weighed⟩
-  · exact absurd early (UInt64.not_le.mpr late)
+  · exact absurd early (UInt64.not_le.mpr pastGenesis)
   refine weighJustificationAndFinalization_previousPassed weighed ?_
   -- The honest stake bounds the target stake, and each balance is a stake raised to one increment.
   have more := stake_mono (w := fun index => balanceAt state index.toNat)
