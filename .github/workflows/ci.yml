@@ -462,6 +462,26 @@ jobs:
           uv run --no-project --python 3.12 python scripts/mathlib_cache.py check-log
           "$BUILD_TIMING_LOG_DIR/exports_build.log" "$BUILD_TIMING_LOG_DIR/proofs_build.log"
 
+      # The site of the specification reads the `.olean` and `.ilean` files that the build wrote.
+      # `site.yml` publishes it once this workflow passes.
+      # A pull request builds its merge commit; its links name the head commit, which GitHub serves.
+      - name: site
+        id: site
+        if: ${{ !cancelled() && steps.proofs.outcome == 'success' }}
+        env:
+          SITE_NO_CAP: "1"
+          SITE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          SITE_BRANCH: ${{ github.event.pull_request.number && format('PR {0}', github.event.pull_request.number) || github.ref_name }}
+        run: bash site/build.sh EthLib.Base
+
+      - name: upload site
+        if: ${{ !cancelled() && steps.site.outcome == 'success' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: site
+          path: site/.build/dist
+          retention-days: 7
+
       # Elaborate each Lean file that the pull request adds or changes once more.
       # The job summary shows its time and its peak memory.
       # On the 16 GB runner, a file above 4 GiB warns, and a file above 6 GiB fails.

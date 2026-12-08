@@ -282,3 +282,36 @@ No check raises it, so a pull request that upgrades the toolchain raises it to t
 
 Only the library `EthLib` has pages, not `Proofs`, `Exports` or `PythonConversions`.
 Most of the output documents `Init`, `Lean`, `Lake` and `Std`, which doc-gen4 always includes.
+
+## The site of statements
+
+The site shows each definition of the specification with the theorems that state its properties.
+A reader can check what is proven without reading a proof.
+Each theorem shows its doc comment, its statement and its axioms, and links to its proof on GitHub at the commit of the build.
+
+```bash
+site/build.sh
+xdg-open site/.build/dist/index.html
+```
+
+The build reads only what `lake build` writes, so it elaborates no file again.
+The `.olean` files give the kind, the doc comment and the axioms of each declaration.
+The `.ilean` files give the range of each declaration and the position of each name that it refers to.
+`site/extract/Extract.lean` writes them as JSON into `site/.build/data`, and `site/build.py` renders one page per module into `site/.build/dist`.
+
+A theorem appears under a definition when its statement mentions that definition.
+So a new theorem appears on the right page without any annotation.
+A theorem that mentions no definition appears with the other theorems of its module.
+
+The script covers `EthLib.Base` for now.
+It takes a module prefix and the root modules to import, as in `site/build.sh EthLib.Base EthLib.Base EthLib.Base.Proofs`.
+
+CI builds the site after the proofs and keeps it as the `site` artifact of the run.
+The workflow `site.yml` then publishes it on the `gh-pages` branch, which GitHub Pages serves:
+
+- a passing run on `master` replaces the root of the site;
+- a passing pull request from a branch of this repository goes to `pr/<number>/`, and a comment gives its link;
+- a pull request from a fork goes there only when a maintainer adds the label `site-preview`, once per label;
+- closing a pull request removes its directory.
+
+The site of a fork runs on the domain of the repository, so a maintainer reads the change before adding the label.

@@ -1,0 +1,148 @@
+# Publish the site that CI builds on the gh-pages branch, which GitHub Pages serves.
+#
+# A passing run on master goes to the root of the site.
+# A passing pull request from a branch of this repository goes to pr/<number>/.
+# A pull request from a fork goes there only when a maintainer adds the label site-preview.
+# It then publishes the head commit of that moment, once, and removes the label.
+# Closing a pull request removes its directory.
+#
+# No step runs code of a pull request: the job copies the files that CI built.
+# The branch holds one commit, so the pages of past builds do not pile up in its history.
+
+name: site
+
+# Both triggers run with a token that can write, and neither checks out the pull request.
+on:
+  workflow_run: # zizmor: ignore[dangerous-triggers]
+    workflows: [ci]
+    types: [completed]
+  pull_request_target: # zizmor: ignore[dangerous-triggers]
+    types: [labeled, closed]
+
+permissions: {}
+
+# Each run rewrites the branch, so the runs take turns.
+concurrency:
+  group: site-publish
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write # push gh-pages
+      pull-requests: write # comment the link and remove the label
+      actions: read # download the site that CI built
+
+    steps:
+      # Every value from the event reaches the shell through the environment, never the script.
+      - name: choose what to publish
+        id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          EVENT: ${{ github.event_name }}
+          ACTION: ${{ github.event.action }}
+          LABEL: ${{ github.event.label.name }}
+          PR: ${{ github.event.pull_request.number }}
+          PR_SHA: ${{ github.event.pull_request.head.sha }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+          RUN_EVENT: ${{ github.event.workflow_run.event }}
+          RUN_CONCLUSION: ${{ github.event.workflow_run.conclusion }}
+          RUN_BRANCH: ${{ github.event.workflow_run.head_branch }}
+          RUN_REPO: ${{ github.event.workflow_run.head_repository.full_name }}
+          RUN_PR: ${{ github.event.workflow_run.pull_requests[0].number }}
+        run: |
+          set -euo pipefail
+          skip() { echo "$1"; echo "action=none" >> "$GITHUB_OUTPUT"; exit 0; }
+          if [ "$EVENT" = workflow_run ]; then
+            [ "$RUN_CONCLUSION" = success ] || skip "CI did not pass."
+            if [ "$RUN_EVENT" = push ] && [ "$RUN_BRANCH" = master ] && [ "$RUN_REPO" = "$REPO" ]; then
+              { echo "action=publish"; echo "target=."; echo "run=$RUN_ID"; } >> "$GITHUB_OUTPUT"
+            elif [ "$RUN_EVENT" = pull_request ] && [ "$RUN_REPO" = "$REPO" ] && [ -n "$RUN_PR" ]; then
+              { echo "action=publish"; echo "target=pr/$RUN_PR"; echo "run=$RUN_ID"; echo "pr=$RUN_PR"; } >> "$GITHUB_OUTPUT"
+            else
+              skip "A pull request from a fork needs the label site-preview."
+            fi
+          elif [ "$ACTION" = closed ]; then
+            { echo "action=remove"; echo "target=pr/$PR"; echo "pr=$PR"; } >> "$GITHUB_OUTPUT"
+          elif [ "$ACTION" = labeled ] && [ "$LABEL" = site-preview ]; then
+            # The label serves once: a later push needs a maintainer to add it again.
+            gh api -X DELETE "repos/$REPO/issues/$PR/labels/site-preview" > /dev/null || true
+            run=$(gh run list -R "$REPO" --workflow ci.yml --commit "$PR_SHA" --status success \
+              --json databaseId --jq '.[0].databaseId // empty')
+            if [ -z "$run" ]; then
+              gh pr comment "$PR" -R "$REPO" --body \
+                "No passing CI run of $PR_SHA yet, so the site is not published. Add the label site-preview again once CI passes."
+              skip "No passing CI run of $PR_SHA."
+            fi
+            { echo "action=publish"; echo "target=pr/$PR"; echo "run=$run"; echo "pr=$PR"; } >> "$GITHUB_OUTPUT"
+          else
+            skip "Nothing to publish."
+          fi
+
+      - name: download the site
+        if: steps.plan.outputs.action == 'publish'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN: ${{ steps.plan.outputs.run }}
+        run: gh run download "$RUN" -R "$REPO" -n site -D "$RUNNER_TEMP/site"
+
+      - name: update gh-pages
+        if: steps.plan.outputs.action != 'none'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          ACTION: ${{ steps.plan.outputs.action }}
+          TARGET: ${{ steps.plan.outputs.target }}
+        run: |
+          set -euo pipefail
+          remote="https://x-access-token:${GH_TOKEN}@github.com/${REPO}.git"
+          mkdir pages
+          cd pages
+          git init -q
+          # The other directories of the site stay as they are.
+          if git fetch -q --depth 1 "$remote" gh-pages; then
+            git checkout -q FETCH_HEAD
+          fi
+          if [ "$TARGET" = . ]; then
+            # The root holds master; pr/ holds the pull requests.
+            find . -mindepth 1 -maxdepth 1 ! -name .git ! -name pr -exec rm -rf {} +
+          else
+            rm -rf "$TARGET"
+          fi
+          if [ "$ACTION" = publish ]; then
+            mkdir -p "$TARGET"
+            cp -R "$RUNNER_TEMP/site/." "$TARGET/"
+          fi
+          touch .nojekyll
+          git checkout -q --orphan next
+          git add -A
+          git -c user.name="github-actions[bot]" \
+            -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit -q -m "Publish the site: $ACTION $TARGET"
+          git push -q -f "$remote" HEAD:gh-pages
+
+      # One comment per pull request, which each publication updates.
+      - name: comment the link
+        if: steps.plan.outputs.action == 'publish' && steps.plan.outputs.pr != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ steps.plan.outputs.pr }}
+          OWNER: ${{ github.repository_owner }}
+          NAME: ${{ github.event.repository.name }}
+        run: |
+          set -euo pipefail
+          url="https://${OWNER,,}.github.io/${NAME}/pr/${PR}/"
+          body="<!-- site-preview -->
+          The site of this pull request: ${url}"
+          id=$(gh api "repos/$REPO/issues/$PR/comments" --paginate \
+            --jq '.[] | select(.body | startswith("<!-- site-preview -->")) | .id' | head -n 1)
+          if [ -n "$id" ]; then
+            gh api -X PATCH "repos/$REPO/issues/comments/$id" -f body="$body" > /dev/null
+          else
+            gh api "repos/$REPO/issues/$PR/comments" -f body="$body" > /dev/null
+          fi
