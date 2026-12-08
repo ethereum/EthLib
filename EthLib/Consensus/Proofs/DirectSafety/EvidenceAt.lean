@@ -6,9 +6,9 @@ import EthLib.Consensus.Proofs.Transition.SlashedFlagsBlock
 /-!
 # Slashed validators come from evidence that names their index
 
-A slashed flag at the end of a run was set at its start, or a block of the run slashed it.
+A slashed flag at the end of a run was set at its start.
 
-That block carries a slashing that names the index of the flag.
+Otherwise a block of the run carries a slashing that names the index of the flag.
 
 The walk reads the flag at each position of the registry, never a key.
 

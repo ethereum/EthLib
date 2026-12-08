@@ -175,10 +175,10 @@ theorem CrossStoreDirectSafetyEvidence.apriori {anchor : Store preset fork}
     -- Assume also that from Gloas the registry limit is at most `2^40`, as on mainnet and minimal.
     (room : .glamsterdam ≤ fork → AnchorRegistryRoom preset anchorState horizon)
     (small : .glamsterdam ≤ fork → preset.VALIDATOR_REGISTRY_LIMIT.toNat ≤ 2 ^ 40)
-    -- Assume that no two keys of the run to the anchor derive one legacy key at the upgrade to PQ.
+    -- From PQ, assume that no two keys of the run to the anchor derive one legacy key.
     --
     -- Such a pair would be a collision of Keccak-256.
-    (keys : ¬ LegacyKeyCollision pre.legacyKeys)
+    (keys : .pq ≤ fork → ¬ LegacyKeyCollision pre.legacyKeys)
     -- From PQ, assume the delay for unregistered validators is at least the least withdrawal delay.
     (delays : .pq ≤ fork → config.WithdrawalDelaysOrdered)
     -- From PQ, assume that each consolidation backlog of the run to the anchor fits that delay.
@@ -208,7 +208,9 @@ theorem CrossStoreDirectSafetyEvidence.apriori {anchor : Store preset fork}
         timeA heldA left)
       (e.heldState_registry_small anchorStore anchored anchorSlot slots bounded room small honestB
         timeB heldB right)
-      (Nat.lt_or_ge _ _) (Nat.lt_or_ge _ _) keys delays backlog⟩
+      (Nat.lt_or_ge _ _) (Nat.lt_or_ge _ _)
+      ((show fork < .pq ∨ .pq ≤ fork from Nat.lt_or_ge _ _).elim
+        pre.not_legacyKeyCollision_of_lt_pq keys) delays backlog⟩
 
 /-- Cross-store justified evidence gives the a priori bound from the anchor, at every fork. -/
 theorem CrossStoreJustifiedEvidence.apriori {anchor : Store preset fork}
@@ -234,10 +236,10 @@ theorem CrossStoreJustifiedEvidence.apriori {anchor : Store preset fork}
     -- Assume also that from Gloas the registry limit is at most `2^40`, as on mainnet and minimal.
     (room : .glamsterdam ≤ fork → AnchorRegistryRoom preset anchorState horizon)
     (small : .glamsterdam ≤ fork → preset.VALIDATOR_REGISTRY_LIMIT.toNat ≤ 2 ^ 40)
-    -- Assume that no two keys of the run to the anchor derive one legacy key at the upgrade to PQ.
+    -- From PQ, assume that no two keys of the run to the anchor derive one legacy key.
     --
     -- Such a pair would be a collision of Keccak-256.
-    (keys : ¬ LegacyKeyCollision pre.legacyKeys)
+    (keys : .pq ≤ fork → ¬ LegacyKeyCollision pre.legacyKeys)
     -- From PQ, assume the delay for unregistered validators is at least the least withdrawal delay.
     (delays : .pq ≤ fork → config.WithdrawalDelaysOrdered)
     -- From PQ, assume that each consolidation backlog of the run to the anchor fits that delay.
@@ -267,7 +269,9 @@ theorem CrossStoreJustifiedEvidence.apriori {anchor : Store preset fork}
         timeA heldA left)
       (e.heldState_registry_small anchorStore anchored anchorSlot slots bounded room small honestB
         timeB heldB right)
-      (Nat.lt_or_ge _ _) (Nat.lt_or_ge _ _) keys delays backlog⟩
+      (Nat.lt_or_ge _ _) (Nat.lt_or_ge _ _)
+      ((show fork < .pq ∨ .pq ≤ fork from Nat.lt_or_ge _ _).elim
+        pre.not_legacyKeyCollision_of_lt_pq keys) delays backlog⟩
 
 /-- Historical direct-safety evidence gives the a priori bound from the anchor, at every fork. -/
 theorem HistoricalDirectSafetyEvidence.apriori {anchor : Store preset fork}
@@ -293,10 +297,10 @@ theorem HistoricalDirectSafetyEvidence.apriori {anchor : Store preset fork}
     -- Assume also that from Gloas the registry limit is at most `2^40`, as on mainnet and minimal.
     (room : .glamsterdam ≤ fork → AnchorRegistryRoom preset anchorState horizon)
     (small : .glamsterdam ≤ fork → preset.VALIDATOR_REGISTRY_LIMIT.toNat ≤ 2 ^ 40)
-    -- Assume that no two keys of the run to the anchor derive one legacy key at the upgrade to PQ.
+    -- From PQ, assume that no two keys of the run to the anchor derive one legacy key.
     --
     -- Such a pair would be a collision of Keccak-256.
-    (keys : ¬ LegacyKeyCollision pre.legacyKeys)
+    (keys : .pq ≤ fork → ¬ LegacyKeyCollision pre.legacyKeys)
     -- From PQ, assume the delay for unregistered validators is at least the least withdrawal delay.
     (delays : .pq ≤ fork → config.WithdrawalDelaysOrdered)
     -- From PQ, assume that each consolidation backlog of the run to the anchor fits that delay.
@@ -318,7 +322,9 @@ theorem HistoricalDirectSafetyEvidence.apriori {anchor : Store preset fork}
         timeI heldA left)
       (e.heldState_registry_small anchorStore anchored anchorSlot slots bounded room small honest
         timeK heldB right)
-      (Nat.lt_or_ge _ _) (Nat.lt_or_ge _ _) keys delays backlog⟩
+      (Nat.lt_or_ge _ _) (Nat.lt_or_ge _ _)
+      ((show fork < .pq ∨ .pq ≤ fork from Nat.lt_or_ge _ _).elim
+        pre.not_legacyKeyCollision_of_lt_pq keys) delays backlog⟩
 
 /-- Held-state finality evidence gives the a priori bound from the anchor, at every fork. -/
 theorem HeldStateFinalityEvidence.apriori {anchor : Store preset fork}
@@ -344,10 +350,10 @@ theorem HeldStateFinalityEvidence.apriori {anchor : Store preset fork}
     -- Assume also that from Gloas the registry limit is at most `2^40`, as on mainnet and minimal.
     (room : .glamsterdam ≤ fork → AnchorRegistryRoom preset anchorState horizon)
     (small : .glamsterdam ≤ fork → preset.VALIDATOR_REGISTRY_LIMIT.toNat ≤ 2 ^ 40)
-    -- Assume that no two keys of the run to the anchor derive one legacy key at the upgrade to PQ.
+    -- From PQ, assume that no two keys of the run to the anchor derive one legacy key.
     --
     -- Such a pair would be a collision of Keccak-256.
-    (keys : ¬ LegacyKeyCollision pre.legacyKeys)
+    (keys : .pq ≤ fork → ¬ LegacyKeyCollision pre.legacyKeys)
     -- From PQ, assume the delay for unregistered validators is at least the least withdrawal delay.
     (delays : .pq ≤ fork → config.WithdrawalDelaysOrdered)
     -- From PQ, assume that each consolidation backlog of the run to the anchor fits that delay.
@@ -369,7 +375,9 @@ theorem HeldStateFinalityEvidence.apriori {anchor : Store preset fork}
         timeA heldA left)
       (e.heldState_registry_small anchorStore anchored anchorSlot slots bounded room small honestB
         timeB ⟨root, held⟩ right)
-      (Nat.lt_or_ge _ _) (Nat.lt_or_ge _ _) keys delays backlog⟩
+      (Nat.lt_or_ge _ _) (Nat.lt_or_ge _ _)
+      ((show fork < .pq ∨ .pq ≤ fork from Nat.lt_or_ge _ _).elim
+        pre.not_legacyKeyCollision_of_lt_pq keys) delays backlog⟩
 
 /-- From the next slot, up-to-date honest heads descend from an honest caller's finalized root.
 
@@ -394,10 +402,10 @@ theorem Execution.finalized_ancestor_of_heads_or_apriori
     -- Assume also that from Gloas the registry limit is at most `2^40`, as on mainnet and minimal.
     (room : .glamsterdam ≤ fork → AnchorRegistryRoom preset anchorState horizon)
     (small : .glamsterdam ≤ fork → preset.VALIDATOR_REGISTRY_LIMIT.toNat ≤ 2 ^ 40)
-    -- Assume that no two keys of the run to the anchor derive one legacy key at the upgrade to PQ.
+    -- From PQ, assume that no two keys of the run to the anchor derive one legacy key.
     --
     -- Such a pair would be a collision of Keccak-256.
-    (keys : ¬ LegacyKeyCollision pre.legacyKeys)
+    (keys : .pq ≤ fork → ¬ LegacyKeyCollision pre.legacyKeys)
     -- From PQ, assume the delay for unregistered validators is at least the least withdrawal delay.
     (delays : .pq ≤ fork → config.WithdrawalDelaysOrdered)
     -- From PQ, assume that each consolidation backlog of the run to the anchor fits that delay.
@@ -432,7 +440,8 @@ theorem Execution.finalized_ancestor_of_heads_or_apriori
         ⟨((e.world n).state u).finalizedCheckpoint.root, .pending⟩ = .ok true ∨
       HonestCollision (e := e) last ∨ AnchorAprioriEvidence (e := e) pre horizon last := by
   rcases e.finalized_ancestor_of_heads_or_evidence pre
-      keys genesis
+      ((show fork < .pq ∨ .pq ≤ fork from Nat.lt_or_ge _ _).elim
+        pre.not_legacyKeyCollision_of_lt_pq keys) genesis
       parameters sync admitted fits anchored start anchorSlot boundary
       slots bounded roots absent early enough terminal caller
       receiver beginOk atStart nextOk followingOk afterNext byLast ready headOk with
@@ -465,10 +474,10 @@ theorem Execution.observedRestart_covers_or_apriori
     -- Assume also that from Gloas the registry limit is at most `2^40`, as on mainnet and minimal.
     (room : .glamsterdam ≤ fork → AnchorRegistryRoom preset anchorState horizon)
     (small : .glamsterdam ≤ fork → preset.VALIDATOR_REGISTRY_LIMIT.toNat ≤ 2 ^ 40)
-    -- Assume that no two keys of the run to the anchor derive one legacy key at the upgrade to PQ.
+    -- From PQ, assume that no two keys of the run to the anchor derive one legacy key.
     --
     -- Such a pair would be a collision of Keccak-256.
-    (keys : ¬ LegacyKeyCollision pre.legacyKeys)
+    (keys : .pq ≤ fork → ¬ LegacyKeyCollision pre.legacyKeys)
     -- From PQ, assume the delay for unregistered validators is at least the least withdrawal delay.
     (delays : .pq ≤ fork → config.WithdrawalDelaysOrdered)
     -- From PQ, assume that each consolidation backlog of the run to the anchor fits that delay.
@@ -507,7 +516,8 @@ theorem Execution.observedRestart_covers_or_apriori
     HonestCollision (e := e) limit ∨ AnchorAprioriEvidence (e := e) pre horizon limit := by
   have long : 1 < preset.SLOTS_PER_EPOCH := UInt64.lt_iff_toNat_lt.mpr (by simp; omega)
   rcases e.observedRestart_covers_or_evidence pre
-      keys genesis
+      ((show fork < .pq ∨ .pq ≤ fork from Nat.lt_or_ge _ _).elim
+        pre.not_legacyKeyCollision_of_lt_pq keys) genesis
       parameters sync admitted fits anchored start anchorSlot anchorBoundary
       slots long roots absent bounded heldEarly enough terminal
       signedAll caller anchorBefore atSlots calls nBound slotOk replaces with
