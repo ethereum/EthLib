@@ -150,7 +150,7 @@ commit = "f4c156194260dc4c7cf5545a7bde16e99e9701d4"
 directories = ["bindings/python/tests/ethash/spec"]
 
 [repositories."ethereum/execution-apis"]
-commit = "32fae20be73cdecc8881559682f533ec371e17d3"
+commit = "ea956d3f4e433b6896d5d7b23fd0e6f96aef424c"
 directories = ["bindings/python/tests/rpc/fixtures", "tests/engine"]
 
 [repositories."ethereum/yellowpaper"]
