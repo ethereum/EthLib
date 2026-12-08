@@ -12551,7 +12551,7 @@
       {"constructor": "shuffle", "code": 106}]}],
    "error_class": "ConsensusError",
    "docstring":
-   "The attestation subnets that a node subscribes to in an epoch.\n\nThe swap-or-not shuffle of the preset permutes the prefix of the node ID.\n\nThe number of subnets is that of the fork of the epoch."},
+   "The attestation subnets that a node subscribes to in an epoch.\n\nThe swap-or-not shuffle of the preset permutes the prefix of the node ID.\n\nThe number of subnets, and of subnets per node, are those of the fork of the epoch."},
   {"summary":
    "The most compressed bytes a reader accepts after a declared length `n`: `32 + n + n / 6`.",
    "signature": "(n: int) -> int",
