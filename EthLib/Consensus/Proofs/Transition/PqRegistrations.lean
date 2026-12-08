@@ -101,13 +101,14 @@ private theorem nodup_map_push {α β : Type} [BEq β] [LawfulBEq β] {keys : α
   simp only [List.map_cons, List.map_nil, List.mem_singleton] at named
   exact fun equal => key_not_mem fresh (named ▸ equal ▸ mem)
 
-/-- No registration of another validator has the key of a registration. -/
+/-- No registration of another validator has the key of the given registration. -/
 private def KeyFree (list : Array ValidatorPQRegistration) (item : ValidatorPQRegistration) :
     Prop :=
   ¬(list.any fun registration => registration.validatorIndex != item.validatorIndex &&
     pqKey registration.pqData == pqKey item.pqData) = true
 
-/-- A registration of another validator index than the owner's has a key other than the owner's.
+/-- If no other validator has the key of a registration, a registration of another validator has
+another key.
 
 Two positions of the list can hold one owner, so the index, not the position, is compared. -/
 private theorem pqKey_ne_of_keyFree {list : Array ValidatorPQRegistration}
@@ -140,7 +141,8 @@ private theorem keys_nodup_set_found {list : Array ValidatorPQRegistration}
       exact List.set_getElem_self inside
     rw [unchanged]
     exact keys
-  -- Otherwise no registration has the new key: another owner by `fresh`, the owner by `kept`.
+  -- Otherwise no registration has the new key: no other validator has it, and the old data of the
+  -- validator had another key.
   refine nodup_map_set (keys := fun r : ValidatorPQRegistration => pqKey r.pqData) keys
     fun hit => ?_
   obtain ⟨j, inside, -, same⟩ := Array.any_iff_exists.mp hit
@@ -172,9 +174,10 @@ private theorem keys_nodup_push_missing {list : Array ValidatorPQRegistration}
 
 /-- A validator PQ registration request keeps the first 32 bytes of the registered data distinct.
 
-So from distinct keys and distinct owners, no two validators come to hold one PQ key.
+So if no two registrations share a key or a validator, no two validators come to hold one PQ key.
 
-A validator may send its own key again, so the owners must be distinct as well. -/
+A validator may send its own key again, so two registrations of one validator could end with one
+key. -/
 theorem processValidatorPqRegistrationRequest_keys_nodup {heze : .hegota ≤ fork ∧ fork < .pq}
     {request : ValidatorPQRegistrationRequest}
     (computed : processValidatorPqRegistrationRequest state heze request = .ok after)

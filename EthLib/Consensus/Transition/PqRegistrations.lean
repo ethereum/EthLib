@@ -38,7 +38,7 @@ The validator must not have started to exit, and must have compounding credentia
 
 The request comes from the address of those credentials.
 
-No other validator has registered its key.
+No other validator has registered the key of the request.
 
 So a validator can keep its key and change the rest of its data. -/
 def processValidatorPqRegistrationRequest (state : BeaconState preset fork)
