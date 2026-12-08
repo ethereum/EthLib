@@ -1,6 +1,7 @@
 module
 
 public import EthLib.Cryptography.Xmss.Checks
+public import EthLib.Cryptography.Xmss.Leaves
 public import Mathlib.Data.List.Forall2
 
 /-!
@@ -81,6 +82,26 @@ theorem XMSSChecks.rejectAll_verifySoundOn
     (calls : XMSSPubkey × Bytes32 × XMSSSignature → Prop)
     (signed : XMSSPubkey → Bytes32 → Prop) : XMSSChecks.rejectAll.VerifySoundOn calls signed :=
   fun _ _ _ _ accepted => absurd accepted Bool.false_ne_true
+
+/-! ## The assumption on a key pair -/
+
+/-- The assumption on a key pair: the checks accept what the secret key signs at a leaf of the key.
+
+The prover signs, and the checks verify under the public key.
+
+The secret key is a seed, from which the leaves of the key and its public key derive.
+
+The assumption holds for one key pair, so it says nothing of a public key that an attacker chose. -/
+def XMSSChecks.KeyPairOn (checks : XMSSChecks) (prover : XMSSProver) (key : Bytes32)
+    (pubkey : XMSSPubkey) : Prop :=
+  ∀ leaf root, leaf < XMSS_KEY_LEAVES → checks.verify pubkey root (prover.sign key leaf root) = true
+
+/-- The assumption has content: the checks that reject every signature fail it, for any key pair.
+
+The key has a leaf. -/
+theorem XMSSChecks.not_keyPairOn_rejectAll (prover : XMSSProver) (key : Bytes32)
+    (pubkey : XMSSPubkey) : ¬XMSSChecks.rejectAll.KeyPairOn prover key pubkey :=
+  fun pair => Bool.false_ne_true (pair 0 default (by decide))
 
 /-! ## The assumptions on a prover -/
 

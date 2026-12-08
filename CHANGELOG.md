@@ -9,6 +9,11 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean on the PQ branch, an honest leanXMSS signer signs each duty at a fresh leaf of its key, and the signature verifies under a key pair ([#5627](https://github.com/ethereum/EthLib/issues/5627)).
+  `XmssDuty.verify_of_run` (`Consensus/Proofs/XmssLeaves.lean`) takes the duties whose leaves one signer run draws: the leaf of each is below `XMSS_KEY_LEAVES`, no other duty has it, and the checks accept its signature for the root that it signs.
+  `XMSSChecks.KeyPairOn` (`Cryptography/Proofs/Xmss/Checks.lean`) is the assumption on a key pair: the checks accept what the secret key signs at any leaf of the key; `XMSSChecks.not_keyPairOn_rejectAll` shows it has content.
+  `XmssSignerStep.lt_keyLeaves` and `XmssSignerRun.lt_keyLeaves` (`Cryptography/Proofs/Xmss/Leaves.lean`) show that a signer releases only leaves of its key, and `getNextXmssLeafIndex_error_of_le` that a draw fails past them.
+
 - In Lean, plausible liveness of the beacon chain holds from PQ for blocks that also carry the late votes of the epoch before (`plausible_liveness_beacon_pq_late`, `Consensus/Proofs/PlausibleLivenessPqLate.lean`, [#5627](https://github.com/ethereum/EthLib/issues/5627)).
   A run from a state `x` at PQ in an epoch `e` past the first, by honest steps with recent votes, finalizes an epoch of at least `e + 1`, above the justified epoch at `x`, and no honest validator becomes slashable.
   The run ends in `e + 5` or before.
@@ -2609,6 +2614,10 @@ Not yet released.
   Most of these proofs take the result to be the state after the block step, which the new step changes.
 
 ### Changes that break callers
+
+- On the PQ branch, the draw of a leanXMSS leaf fails once the counter reaches `XMSS_KEY_LEAVES` (`2^32`), the number of leaves of a key, as the PQ honest validator asks; it failed only past `2^64` ([#5627](https://github.com/ethereum/EthLib/issues/5627)).
+  `getNextXmssLeafIndex` (`Cryptography/Xmss/Leaves.lean`) returns the new `XmssLeafError.keyExhausted` in place of an `ArithError`.
+  `getNextXmssLeafIndex_ok_iff` states that the counter is below `XMSS_KEY_LEAVES`, `getNextXmssLeafIndex_ok_of_lt` takes that, and `XmssSignerStep.sign_of_lt` takes it of the counter in memory.
 
 - In Lean on the PQ branch, `plausible_liveness_beacon_pq`, `plausible_liveness_beacon_pq_of_share` (`Consensus/Proofs/PlausibleLivenessPq.lean`) and `plausible_liveness_beacon_pq_late` (`Consensus/Proofs/PlausibleLivenessPqLate.lean`) no longer take the drift premise ([#5627](https://github.com/ethereum/EthLib/issues/5627)).
   `quorum_of_stakeMarginWith` bounds the drift through `stateDrift_le_driftWith`.
