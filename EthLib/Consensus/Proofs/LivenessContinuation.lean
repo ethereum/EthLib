@@ -231,7 +231,9 @@ theorem Run.contains_same_or_before {x y u₁ v₁ u₂ v₂ : ForkedBeaconState
   · obtain ⟨between, -, -⟩ := post.contains_split one inPost
     exact .inr (.inr ⟨between⟩)
 
-/-- Two block steps of a run are one step, or carry blocks at two slots in strict order.
+/-- Two block steps of a run start at one state with one block, or come in order at two slots.
+
+The earlier step is followed by a run to the first state of the later one.
 
 The block of the earlier step has the lower slot. -/
 theorem Run.block_same_or_slot_lt {first last : ForkedBeaconState preset}
@@ -247,20 +249,22 @@ theorem Run.block_same_or_slot_lt {first last : ForkedBeaconState preset}
     (contained' : run.Contains (Step.block engine' signed' due' ok')) :
     ((⟨fork, before⟩ : ForkedBeaconState preset) = ⟨fork', before'⟩ ∧
         (⟨fork, signed⟩ : Σ fork, SignedBeaconBlock preset fork) = ⟨fork', signed'⟩) ∨
-      signed.message.slot.toNat < signed'.message.slot.toNat ∨
-      signed'.message.slot.toNat < signed.message.slot.toNat := by
+      (Nonempty (Run config checks ⟨fork, after⟩ ⟨fork', before'⟩) ∧
+        signed.message.slot.toNat < signed'.message.slot.toNat) ∨
+      (Nonempty (Run config checks ⟨fork', after'⟩ ⟨fork, before⟩) ∧
+        signed'.message.slot.toNat < signed.message.slot.toNat) := by
   rcases Run.contains_same_or_before contained contained' with ⟨starts, ends, steps⟩ |
       between | between
   · cases starts
     cases ends
     cases steps
     exact .inl ⟨rfl, rfl⟩
-  · exact .inr (.inl (Run.block_slot_lt ok between.some ok'))
-  · exact .inr (.inr (Run.block_slot_lt ok' between.some ok))
+  · exact .inr (.inl ⟨between, Run.block_slot_lt ok between.some ok'⟩)
+  · exact .inr (.inr ⟨between, Run.block_slot_lt ok' between.some ok⟩)
 
-/-- Two block steps of a run at one slot are one step: a run applies one block per slot.
+/-- A run applies one block per slot.
 
-The two steps start at the same state and carry the same signed block. -/
+Two block steps of a run at one slot start at one state and carry one signed block. -/
 theorem Run.block_eq_of_slot_eq {first last : ForkedBeaconState preset}
     {run : Run config checks first last}
     {fork : Fork} {before after : BeaconState preset fork} {engine : ExecutionEngine preset fork}
@@ -277,8 +281,8 @@ theorem Run.block_eq_of_slot_eq {first last : ForkedBeaconState preset}
       (⟨fork, signed⟩ : Σ fork, SignedBeaconBlock preset fork) = ⟨fork', signed'⟩ := by
   rcases Run.block_same_or_slot_lt contained contained' with same | lower | higher
   · exact same
-  · exact absurd (congrArg UInt64.toNat sameSlot) (Nat.ne_of_lt lower)
-  · exact absurd (congrArg UInt64.toNat sameSlot).symm (Nat.ne_of_lt higher)
+  · exact absurd (congrArg UInt64.toNat sameSlot) (Nat.ne_of_lt lower.2)
+  · exact absurd (congrArg UInt64.toNat sameSlot).symm (Nat.ne_of_lt higher.2)
 
 /-! ## The leanXMSS leaves of an honest run -/
 
@@ -400,7 +404,7 @@ theorem Run.Honest.voteLeaf_ne {honest : Finset ValidatorIndex} {payloadVote : S
 
 Two blocks of one honest run that one proposer signs at one leaf are one block.
 
-At two slots the leaves differ, and the run applies one block per slot. -/
+The leaf is the one drawn for the block of the slot of the state before each step. -/
 theorem Run.Honest.block_eq_of_blockLeaf_eq {honest : Finset ValidatorIndex}
     {payloadVote : Slot → UInt64} {key : ValidatorIndex → Signatures.SecretKey}
     {vrfSeed : ValidatorIndex → Bytes32} {first last : ForkedBeaconState preset}
