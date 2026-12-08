@@ -5103,7 +5103,7 @@ The ceiling of a key of the split's registry whose exit C's run charges leaves t
 The pin drift reads a departure charge at its price, what the queue window pays for it (`chargePrice`): its amount from Electra, and before Electra the cap, since the count churn pays one cap for each exit.
 Before Electra the cap also bounds the charged key's effective balance, so a charged key needs no ceiling there, and the pin reserve is the same at every fork.
 A key that exited before the finalized state, and that C slashes and R does not slash recently, is exited and slashable at R.
-From Electra its ceiling reads its finalized balance and its credits since; before Electra a deposit can top it up, so its ceiling is its cap, and the reward reserve's term for such keys already charges that cap, although `whistle_exited`, which covers these keys with that term, still takes Electra as a premise.
+From Electra its ceiling reads its finalized balance and its credits since; before Electra a deposit can top it up, so its ceiling is its cap, and the reward reserve's term for such keys already charges that cap, and `whistle_exited` covers these keys with that term at every fork of the setting.
 The whistleblower base of the reserve's credit gains (`otherCredits`) reads each such key at its cap before Electra too (`PinTerms.exitedCap`), so the reserve can charge the gains of that reward once a proof joins the case before Electra; from Electra `PinTerms.exitedCap` is zero, so the reserve is unchanged.
 The pin drift's bound on the consolidation credits of a run from the finalized state by the due entries of that state's queue holds at every fork: before Electra a run has no consolidation event, so those credits are zero.
 The pin drift's sums of those credits against the reserve's consolidation charge, and its bound on a key's queued partial withdrawals, also hold at every fork of the setting: before Electra there is no queue, so the due entries, the charge and the payments are all zero.
@@ -5118,7 +5118,7 @@ The bound on the rounding of the whistleblower reward of a key of the split's re
 R's credits to the voters since the split, counted against the branch budget, hold at every fork of the setting: their rounding bands read the reserve's deposit recipients per epoch, which the budget itself holds.
 `topUpC_sum_le_window_pre` bounds the cut deposits of a run before Electra by `MAX_DEPOSITS` times `MAX_EFFECTIVE_BALANCE` for each slot of its epochs.
 For C's run from the split to the counted state, and for a run from the finalized state to the pulled or counted state, those epochs are at most `depthFin`, so each such bound fits the reserve's deposit budget on its own.
-No theorem yet joins the two before Electra: the setting of the proof holds from Altair, but the lemmas that would join them still take Electra as their own premise.
+The drift bound `le_pinReserve` joins them at every fork of the setting.
 The count of the keys that C's run credits holds from Altair: it reads the reserve's deposit recipients per epoch, `MAX_PENDING_DEPOSITS_PER_EPOCH` from Electra and `MAX_DEPOSITS` for each slot before, and before Electra it counts the keys that a block deposit credits.
 The count of the keys that a deposit credits on C's run, which the whistleblower budget reads for the keys that C slashes, holds from Altair against the same deposit recipients.
 A key created on C's run and activated by C has a deposit credit on that run at every fork of the setting: before its activation it is idle, so only a deposit or a consolidation pays it; a consolidation's target is inside the finalized registry, so the payment is a deposit, and before Electra it can be a block deposit.
@@ -5126,11 +5126,11 @@ From Altair, a chain step assigns an exit only to a validator activated by the s
 A key that is not yet activated at the finalized state and activates on C's run keeps at least its new-key floor, two thirds of `MAX_EFFECTIVE_BALANCE` less the initial slashing penalty of the fork, the downward band and an increment, less its sync debits; this holds from Altair, since before Electra the run stays in one fork, no queued partial withdrawal pays it, and an eligible key keeps `MAX_EFFECTIVE_BALANCE` until it activates.
 The reserve also charges each key whose exit the call reads, or that exits and can be slashed, at least its cap, since a deposit can top it up on another branch.
 Before Electra the window's count churn bounds the departure charges of C's run, so it pays one cap for each, and the keys that C's run charges are at most the queue budget over the minimum counted charge, at every fork of the setting.
-No theorem yet shows that these charges bound the drift before Electra.
+These charges bound the drift at every fork of the setting (`le_pinReserve`).
 The bound of each charged key by its price holds at every fork of the setting, and so does their sum over the previous-only keys; so does the sum over the keys that C slashes (`budget_whistle_of`).
 The bound on the deposits that can raise a slashed key before its slashing (`depPreAt`) is, from Electra, the deposits applied while it is unslashed; before Electra a block deposit has no upper bound and can follow the slashing, so it is the key's block deposits cut at the cap.
 The credit budget pays them, with the deposits of the staying and joined keys, at every fork of the setting (`budget_credits`): from Electra within the deposit queue, before Electra within one cap for each deposit that the window's blocks can hold.
-The whistleblower budget bounds the whistleblower credits of every set of keys at every fork of the setting: each key that a deposit credits on C's branch, and each created key that C slashes, is read at the largest effective balance of the fork and counted against the deposit recipients of the window, which the reserve's deposit charge holds at that cap; it takes the bounds of R's registry keys as premises, which `registry_bounds` still proves only from Electra.
+The whistleblower budget bounds the whistleblower credits of every set of keys at every fork of the setting: each key that a deposit credits on C's branch, and each created key that C slashes, is read at the largest effective balance of the fork and counted against the deposit recipients of the window, which the reserve's deposit charge holds at that cap; it takes the bounds of R's registry keys as premises, which `registry_bounds` proves at every fork of the setting: before Electra the credits of such a key before its slashing read its cut block deposits.
 The run needs the justified epoch before the next fork.
 The theorem derives it from `HonestStoreEpochsBounded` and the premise that the horizon precedes the next fork, which the walk's endpoints already take, since a justified epoch is at most its store's epoch.
 So `MemberObligations` includes `RunDriftReserve` for the member's source in place of the drift bound.
@@ -5171,8 +5171,9 @@ Before Electra, the bound that `DirectSafety.ceilingFloor` gives on the previous
 `total_within_guard` under the a priori guard, and `total_band_of_guard` and the previous-epoch band of `ExitCharges.lean` under `pinGuardAt`, hold at every fork before Gloas.
 Before Altair, and for a state before Electra whose epoch has reached the Electra fork epoch, the a priori guard never holds, so these lemmas say nothing there.
 The setting (`PinDrift.Setting`) holds from Altair and takes `pinGuardAt` as its guard.
-Most lemmas under it still take Electra as their own premise, `PinDrift.le_pinReserve` among them, so the drift bound itself still needs Electra.
-`PinGuarded` still takes the a priori guard, and `justifiedPinned_of_setting` still takes Electra; moving them to Altair needs the pre-Electra deposit and exit charges of the reserve, which no theorem proves yet.
+The drift bound `PinDrift.le_pinReserve` holds under it at every fork of the setting; the lemmas that it calls with an Electra premise are used only after a case split on the fork.
+`PinGuarded` still takes the a priori guard, and `justifiedPinned_of_setting` still takes Electra.
+Before Electra `PinGuarded` does not give the ratio clause of `pinGuardAt`, which the setting needs.
 
 `Execution.confirmedWalk_end_on_honest_heads` in `Consensus/Proofs/ForkChoice/FastConfirmationSafety.lean` gives a bounded form of the confirming walk of [#2056](https://github.com/ethereum/EthLib/issues/2056) at every fork before Gloas, Phase 0 included.
 It is conditional on the premises below, and #2056 stays open.
