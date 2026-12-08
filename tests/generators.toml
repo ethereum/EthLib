@@ -536,6 +536,10 @@ cases = ["**"]
 subset = "Wycheproof tcId 253 to 262"
 generator = "Wycheproof, David Benjamin's scripts"
 
+[[directories."tests/cryptography/leansphincs"]]
+cases = ["**"]
+generator = "ethlib"
+
 [[directories."tests/cryptography/hash_to_curve"]]
 cases = ["**"]
 generator = "RFC 9380 proof of concept"

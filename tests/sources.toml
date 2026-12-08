@@ -213,6 +213,10 @@ commit = "9a1fbe8edadebea223f47102f1913b8026c23a1c"
 commit = "5f432e114507f910297e3c1093c0b9e0eed9a1f6"
 
 # The gossip RPC tests build their frames from the protobuf encoding guide at this commit.
+[repositories."leanEthereum/leanVM"]
+commit = "7784c66c30b7dd8e06423058190a7cb4f73511ef"
+directories = ["tests/cryptography/leansphincs"]
+
 [repositories."protocolbuffers/protocolbuffers.github.io"]
 commit = "7712b0c36f911534ef07b755900aa142efc39b9f"
 

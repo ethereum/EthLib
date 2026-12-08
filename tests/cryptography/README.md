@@ -72,6 +72,15 @@ Each operation's `format.md` says which set its cases come from.
 The `secp256r1/` cases come from the Wycheproof set `ecdsa_secp256r1_sha256_p1363_test.json`, at the same commit.
 Their outputs are Wycheproof's, and they keep its licence in `secp256r1/LICENSE`.
 
+## leanSPHINCS
+
+The `leansphincs/` cases come from `leanEthereum/leanVM`, at commit `7784c66c30b7dd8e06423058190a7cb4f73511ef`, the commit of leanVM that `lakefile.lean` pins.
+They are the 26 verification cases under `crates/lean_sphincs/tests/lean_sphincs/ethlib/verify/` there, byte for byte, and their digests match leanVM's `SHA256SUMS`.
+Three verify, nineteen are rejected signatures, and four have an input of the wrong length.
+An earlier EthLib computed them, before leanSPHINCS moved to leanVM, and the file `COMMIT` next to them in leanVM names that EthLib commit.
+leanVM checks them against its own implementation.
+No test reads them yet: the executable leanSPHINCS check of EIP-8141 still rejects every signature, so they wait for it.
+
 ## SHA-256
 
 The `sha256/` cases are pinned too.
