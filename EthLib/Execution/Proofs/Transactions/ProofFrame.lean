@@ -332,6 +332,8 @@ theorem processFrameTransaction_invalid_of_nonVerifier_proofFrame
 
 /-- At a contract verifier whose call completes, the claim holds exactly when the call has no error.
 
+A delegation is an EIP-7702 indicator, or from Hegotá an EIP-7851 indicator, and is no verifier.
+
 The claim keeps the read of the verifier and the reads of the call, and no write. -/
 theorem proveClaim_of_contractVerifier {code : ByteArray}
     {ended : { evm : Evm fork FrameGasMeter //
@@ -372,17 +374,21 @@ theorem proveClaim_of_contractVerifier {code : ByteArray}
 
 /-- From Hegotá, a verifier call is pure exactly when the frame at its index is a proof frame.
 
-The frame that the message names plays no part. -/
+The frame that the message is built from plays no part; only the frame at its index does. -/
 theorem proofMessage_pure_iff {code : ByteArray} (hfork : .hegota ≤ fork) :
     (proofMessage fork blockEnv env gasPrice precompiles index frame run code).txEnv.pure = true ↔
       (env.tx.frames[index]?).any (·.mode = .proof) = true := by
   simp [proofMessage, TransactionEnvironment.pure, FrameView.frame?, hfork]
 
-/-- From Hegotá, a proof frame whose contract verifier returns runs it as a pure static call.
+/-- From Hegotá, a proof frame whose verifier call completes runs it as a pure static call.
 
 The frame must be the one at its index, since the pure context reads that frame.
 
-The frame is charged its whole execution limit, logs nothing and keeps the writes of the state.
+The call reads the claim of the frame: its key, then its message, then its proof.
+
+The frame is charged its whole execution limit, with no state gas, no refund and no logs.
+
+It keeps the receipts, the journal and the writes of the state.
 
 The frame succeeds exactly when the call ends with no error. -/
 theorem executeFrame_contract_proofFrame_isolation_of_frame {code : ByteArray}
@@ -423,13 +429,13 @@ theorem executeFrame_contract_proofFrame_isolation_of_frame {code : ByteArray}
         outcome.run.journal = run.journal ∧
         SameWrites outcome.run.state run.state ∧
         (outcome.receipt.status = .success ↔ ended.val.error = none) := by
-  -- The pure context reads the frame at `index`, which is the frame that runs.
+  -- The pure context reads the frame at the index of the message, which is the frame that runs.
   have hpure :
       (proofMessage fork blockEnv env gasPrice precompiles index frame run code).txEnv.pure =
         true :=
     TransactionEnvironment.pure_of_proof (view := ⟨env, index, run.receipts⟩) hfork rfl hframe
       hmode
-  -- The message sends the claim that `Frame.resolveClaim` reads from the data of the frame.
+  -- The message sends the claim of the frame: its key, then its message, then its proof.
   have hdata :
       (proofMessage fork blockEnv env gasPrice precompiles index frame run code).data =
         ⟨(frame.resolveClaim (U256.fromBeBytes env.signatureHash)).1.toBeBytes.toArray⟩ ++
