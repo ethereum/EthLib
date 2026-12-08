@@ -80,53 +80,12 @@ A step comment is formal, short and precise, like the text of an RFC or a FIPS s
 
 Step comments never trace `ethereum/consensus-specs` or `ethereum/execution-specs`, and never name them or their functions.
 Where one of those texts is the only one that states a rule, the step comments state each step formally, in EthLib's own terms.
-A defect found while reading them is reported upstream, as [Defects found upstream](#defects-found-upstream) says, not copied into the code.
+A defect found while reading them is not copied into the code; record the divergence in `SOUNDNESS.md`.
 
 Where EthLib departs from the steps of its source, the comment says how and why.
 Examples are a fork branch folded into one function, an overflow check, a loop bound, or a value computed once and reused.
 In the RFC 6979 code, one comment above the shared value says that steps d and f reuse it.
 When the step comments describe a step-by-step procedure, the doc comment of the definition states what the procedure computes and does not repeat its steps.
-
-## Defects found upstream
-
-Formal work often finds defects in the documents that EthLib specifies.
-A proof that does not close, a vector that disagrees, or a definition that contradicts its source can show a bug in an EIP, a specification, an API or a test suite.
-Such a defect must never stay only in EthLib: report it to the repository that owns the document.
-
-- Confirm the defect first.
-  Reproduce it at the head of the target repository's default branch, and search its open and closed issues and pull requests.
-- If the fix is clear, open one small pull request in the target repository for each defect, in that repository's style.
-  A minor defect, such as a wrong example or a broken constant, gets a pull request too.
-- If the fix needs a design decision, open an issue there with a concrete example instead.
-- If the defect is a security vulnerability, do not disclose it in public.
-  Report it privately through the target repository's security policy, or through the [Ethereum bug bounty program](https://ethereum.org/bug-bounty/) for the protocol specifications.
-- Describe the defect from the documents alone: never name an implementation.
-- Link the upstream pull request or issue from the related EthLib issue, and record any divergence that remains in `SOUNDNESS.md`.
-
-Bugs come from EthLib's own work.
-Do not search the upstream repositories for bugs outside of it.
-
-### Implementations of an affected rule
-
-EthLib is a specification, and no implementation of the protocol is a source for its rules, as [Sources of truth](#sources-of-truth) says.
-Their code is worth reading as a check on EthLib's own work.
-A defect in a specification often lives on in the code built from it.
-An edge case that an implementation handles with care can point to a proof or a test vector that EthLib lacks.
-
-When EthLib work finds a defect, or a rule with a subtle edge case, look at how the implementations of that rule handle it.
-For the protocol, these are the consensus and execution clients in production on Ethereum mainnet.
-For a shared component, such as libp2p, BLS signatures or KZG commitments, they are the libraries that those clients depend on for it.
-No other project is in scope.
-Look only at the implementations of the rule that the work touches: do not scan their repositories for other bugs.
-
-- If the flaw is a security vulnerability, do not disclose it in public.
-  Report it privately through the security policy of that repository, or through the [Ethereum bug bounty program](https://ethereum.org/bug-bounty/) when the program covers it.
-- Otherwise, confirm the flaw at the head of the default branch of that repository, and search its open and closed issues and pull requests.
-  Then open a pull request or an issue there, in its style, as for a defect in a document.
-- If an implementation shows a case that EthLib does not prove or test, open an EthLib issue for the missing proof or vector.
-  Take the expected result from the specification, never from the implementation.
-  Describe the case from the documents alone: EthLib's own issues, pull requests and code never name an implementation.
-- Keep reports to an implementation out of EthLib: a link to one names the implementation, and a link to a private report discloses it.
 
 ## Layout
 
