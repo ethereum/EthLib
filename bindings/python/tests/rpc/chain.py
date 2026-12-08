@@ -238,7 +238,8 @@ def read_fixture(path: Path) -> Fixture:
 
 def fixture_answers(paths: Iterable[Path]) -> dict[str, dict[str, Any]]:
     """The response of the chain to each request of the fixtures, by its text."""
-    # Each call of `serve` replays the whole chain, so one call answers every fixture.
+    # Each call of `serve` replays the whole chain, then answers each request on its own.
+    # So one call answers every request, whatever the order or the duplicates.
     requests = sorted(
         {exchange.request for path in paths for exchange in read_fixture(path).exchanges}
     )
