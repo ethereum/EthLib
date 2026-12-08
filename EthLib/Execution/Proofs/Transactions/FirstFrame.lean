@@ -121,7 +121,9 @@ structure FirstFrameCallRun (chainId : Nat) (message : Message fork) (state : Tr
   code : ByteArray
   /-- At every fork, the read of the code of the recipient succeeds. -/
   codeOk :
-    -- It records the recipient in the state after the read of the recipient, then reads its code.
+    -- It records a read of the recipient after the authorizations, even for a call without value.
+    --
+    -- It then reads the code that the account of the recipient names.
     (read.recordAccountRead target).getCode
       ((read.recordAccountRead target).getAccount target).codeHash = .ok code
   /-- The delegate that the code of the recipient names, if any. -/
