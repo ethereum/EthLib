@@ -71,7 +71,7 @@ theorem referenceCount_le_activeCount (x : ForkedBeaconState preset) :
 /-- The active validators at `x` are at most its active keys, since registry keys are distinct. -/
 theorem activeCount_le_refCount {g x : ForkedBeaconState preset}
     (shared : Run config checks g x) (genesis : Genesis (config := config) (checks := checks) g)
-    (beforePq : x.fork < .pq) :
+    (keys : ¬ LegacyKeyCollision shared.legacyKeys) :
     activeCount x.state ≤ referenceCount x := by
   have indexable := (run_justified_separated shared genesis).1.registryIndexable
   have inside : ∀ i ∈ getActiveValidatorIndices x.state (getCurrentEpoch x.state),
@@ -83,7 +83,7 @@ theorem activeCount_le_refCount {g x : ForkedBeaconState preset}
       fun {a b} less (same : a = b) => by
       subst same; exact UInt64.lt_irrefl _ less
   rw [activeCount, referenceCount, activeKeys, Finset.card_eq_sum_ones,
-    keys_sum x.state _ (shared.pubkeysDistinct genesis beforePq) inside fun _ => 1,
+    keys_sum x.state _ (shared.pubkeysDistinct_of_keys genesis keys) inside fun _ => 1,
     ← List.toFinset_card_of_nodup nodup, Finset.card_eq_sum_ones]
   exact (Finset.sum_congr rfl fun i member => by
     simp [Array.getElem?_eq_getElem (inside i (List.mem_toFinset.mp member))]).ge
@@ -103,8 +103,9 @@ theorem windowActivations_le_countPath {g x z : ForkedBeaconState preset}
       activeCountPath config (referenceCount x + scheduledActivationCount x)
         ((getCurrentEpoch z.state).toNat - (getCurrentEpoch x.state).toNat) :=
   windowActivations_le tail early _
-    (Nat.add_le_add_right (activeCount_le_refCount shared genesis (Nat.lt_of_le_of_lt
-      (fork_le_of_chainSteps tail.chainSteps) (Nat.lt_trans early (by decide)))) _)
+    (Nat.add_le_add_right (activeCount_le_refCount shared genesis (shared.not_legacyKeyCollision_of_lt_pq
+      (Nat.lt_of_le_of_lt (fork_le_of_chainSteps tail.chainSteps)
+        (Nat.lt_trans early (by decide))))) _)
     fun _ => Nat.le_refl _
 
 /-- Before Electra, the active validators at each state of a branch from `x` follow `A_t`.

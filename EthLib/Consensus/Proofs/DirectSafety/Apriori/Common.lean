@@ -85,8 +85,11 @@ theorem composition_conditional_of_call_ledger
       have missing : c ∩ recentKeys one.state.state = ∅ ∧
           c ∩ recentKeys two.state.state = ∅ := by
         by_cases later : (getCurrentEpoch x.state).toNat < cutoff
-        · exact absence shared left right genesis parameters (Nat.lt_trans earlyA (by decide))
-            (Nat.lt_trans earlyB (by decide)) one two later
+        · exact absence shared left right genesis parameters
+            (.inl (Nat.lt_trans earlyA (by decide))) (.inl (Nat.lt_trans earlyB (by decide)))
+            (shared.not_legacyKeyCollision_of_lt_pq (Nat.lt_of_le_of_lt
+              (fork_le_of_chainSteps left.chainSteps) (Nat.lt_trans earlyA (by decide))))
+            one two later
         · have empty : c = ∅ := by simp [c, exitedBefore, cutoff, Nat.le_of_not_gt later]
           simp [empty]
       have ledger := callLedger shared left right parameters genesis caps aligned twoSlots
@@ -195,7 +198,7 @@ private theorem selected_call_absence {g x y : ForkedBeaconState preset}
     (shared : Run config checks g x) (tail : Run config checks x y)
     (genesis : Genesis (config := config) (checks := checks) g)
     (parameters : Parameters preset) (call : QuorumCall (shared.append tail))
-    (early : y.fork < .pq)
+    (within : PqUncrossed x.fork y.fork) (keys : ¬ LegacyKeyCollision shared.legacyKeys)
     (cutoff : Nat) (later : (getCurrentEpoch x.state).toNat < cutoff)
     (lower : cutoff ≤ call.target.epoch.toNat) :
     exitedBefore x cutoff ∩ recentKeys call.cached = ∅ := by
@@ -205,11 +208,11 @@ private theorem selected_call_absence {g x y : ForkedBeaconState preset}
     simpa only [getCurrentEpoch_toNat] using later
   obtain ⟨pre, post, _⟩ := tail.contains_split (.slot call.advanced)
     (call_after_reference shared tail parameters cutoff starts call lower)
-  have within : PqUncrossed x.fork call.before.fork :=
-    .inl (Nat.lt_of_le_of_lt (Nat.le_trans (Step.slot call.advanced).chainStep.fork_le
-      (fork_le_of_chainSteps post.chainSteps)) early)
+  have unique := call.toEpochCall.pubkeysDistinct_of_keys genesis
+    (shared.not_legacyKeyCollision_append tail keys within)
+  have within : PqUncrossed x.fork call.before.fork := within.prefix
+    (Nat.le_trans (Step.slot call.advanced).chainStep.fork_le (fork_le_of_chainSteps post.chainSteps))
   obtain ⟨_, _, _, _, validators, _⟩ := call.toEpochCall.selected_prefix
-  have unique := call.toEpochCall.pubkeysDistinct genesis early
   have epochLower : cutoff ≤ (getCurrentEpoch call.cached).toNat := by
     have target := call.targetEpoch
     cases current : call.current <;>
@@ -282,15 +285,15 @@ private theorem selected_call_absence {g x y : ForkedBeaconState preset}
 
 theorem cachedAbsence_proved :
     CachedAbsenceProducer (preset := preset) (config := config) (checks := checks) := by
-  intro g x a b shared left right genesis parameters earlyA earlyB one two later
+  intro g x a b shared left right genesis parameters withinA withinB keys one two later
   have selected (call : EitherCall (shared.append left) (shared.append right))
       (lower : min one.targetEpoch two.targetEpoch ≤ call.targetEpoch) :
       exitedBefore x (min one.targetEpoch two.targetEpoch) ∩ recentKeys call.state.state = ∅ := by
     cases call with
     | inl call =>
-      exact selected_call_absence shared left genesis parameters call earlyA _ later lower
+      exact selected_call_absence shared left genesis parameters call withinA keys _ later lower
     | inr call =>
-      exact selected_call_absence shared right genesis parameters call earlyB _ later lower
+      exact selected_call_absence shared right genesis parameters call withinB keys _ later lower
   exact ⟨selected one (Nat.min_le_left _ _), selected two (Nat.min_le_right _ _)⟩
 
 /-- The selected conflicting quorums transfer any reduced unslashed reference through the core. -/
@@ -1888,16 +1891,18 @@ The frame tags the actual pending queue at `x`, one initial tag per entry.
 
 No initial tag is fresh, so the assignment cut holds for any rounding.
 
-The initial ownership covers the endpoint and the future effective balances at `x`. -/
+The initial ownership covers the endpoint and the future effective balances at `x`.
+
+No two keys of the run may derive one legacy key at the upgrade to PQ. -/
 theorem reservedFrame_initial {g x : ForkedBeaconState preset}
     (shared : Run config checks g x) (genesis : Genesis (config := config) (checks := checks) g)
-    (beforePq : x.fork < .pq) (high : Nat) (electraX : .pectra ≤ x.fork) (rounding : Nat → Nat) :
+    (keys : ¬ LegacyKeyCollision shared.legacyKeys) (high : Nat) (electraX : .pectra ≤ x.fork) (rounding : Nat → Nat) :
     ∃ owned : Ownership, OwnedInitial x high owned ∧
       ReservedFrame (config := config) (checks := checks) x high rounding x x
         (getCurrentEpoch x.state) (getCurrentEpoch x.state)
         (initialTags (x.state.pendingConsolidations electraX).data.toList) owned owned ∧
       EndpointCoverAll x x owned ∧ FutureEffectiveCover x x owned := by
-  obtain ⟨_, rfl, initial, reserve⟩ := initialOwnership_exists shared genesis beforePq high
+  obtain ⟨_, rfl, initial, reserve⟩ := initialOwnership_exists shared genesis keys high
   have queueEq : pendingQueue x = (x.state.pendingConsolidations electraX).data.toList := by
     simp only [pendingQueue, electraX, ↓reduceDIte]
   have erasure : QueueErasure (initialTags (x.state.pendingConsolidations electraX).data.toList)
@@ -1912,7 +1917,7 @@ theorem reservedFrame_initial {g x : ForkedBeaconState preset}
     obtain ⟨_, _, rfl⟩ := member
     cases fresh
   refine ⟨_, initial, reservedFrame_refl ?_ assignment erasure,
-    initialOwnership_endpointCover shared genesis beforePq high,
+    initialOwnership_endpointCover shared genesis keys high,
     initialOwnership_futureCover x high⟩
   rw [initialTags_entries, ← queueEq]
   exact reserve

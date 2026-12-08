@@ -951,8 +951,8 @@ private theorem reservedReplay_run {g x y : ForkedBeaconState preset} {gloas : B
     exact increment
   -- The replay starts at `x` with the initial ownership and its initial reserved frame.
   obtain ⟨initialOwned, initial, frame, cover, future⟩ :=
-    reservedFrame_initial shared genesis
-      (Nat.lt_of_le_of_lt (fork_le_of_chainSteps tail.chainSteps) beforePq) high electraX rounding
+    reservedFrame_initial shared genesis (shared.not_legacyKeyCollision_of_lt_pq
+      (Nat.lt_of_le_of_lt (fork_le_of_chainSteps tail.chainSteps) beforePq)) high electraX rounding
   -- The sources of the queue at `x` have their exits assigned there.
   have initialSources := (shared.pendingConsolidation_invariant genesis electraX delay
     (fun pq => absurd pq (Nat.not_le_of_lt
@@ -1393,7 +1393,8 @@ private theorem selected_capacity_of_run {gloas : Bool}
     | initial p => simp [isFresh, kind] at picked
   -- Each call starts at or after `x` and reads a consolidation churn within the moved flow.
   have xPq := Nat.lt_of_le_of_lt (fork_le_of_chainSteps tail.chainSteps) beforePq
-  have unit := ceiling_unit_of_guardWith shared genesis xPq aligned electra guard
+  have unit := ceiling_unit_of_guardWith shared genesis
+    (shared.not_legacyKeyCollision_of_lt_pq xPq) aligned electra guard
   have notBefore : ¬ x.fork < .pectra := Nat.not_lt_of_ge electra
   have zero : preElectraEpochs config x high = 0 := by simp [preElectraEpochs, notBefore]
   have firsts : DepartureCallsFrom (getCurrentEpoch x.state).toNat calls := by
@@ -1547,7 +1548,8 @@ private theorem selectedReleaseProducer_of_run {gloas : Bool} {g x y : ForkedBea
         actual chosen queue consumed runCalls ⟨allPayments, coverReplay, tagsEq, paymentsEq⟩
         freshTags,
       by rw [releasesEq]; exact baselineSum, total⟩
-  have demand := endpointDemand_of_reserveCut_any_fork (shared.append tail) genesis beforePq cut
+  have demand := endpointDemand_of_reserveCut_any_fork (shared.append tail) genesis
+    ((shared.append tail).not_legacyKeyCollision_of_lt_pq beforePq) cut
   obtain ⟨tokens, terminal⟩ := terminalAllocation_of_demand cut.1 demand
   exact ⟨pairs.map Prod.snd, before, after, tokens, initial,
     ⟨allPayments, allAllocations, history, payEq, rfl⟩, funding, terminal,

@@ -1362,7 +1362,8 @@ private theorem deposit_churn_le_exits {gloas : Bool} {g x a : ForkedBeaconState
       ((getCurrentEpoch a.state).toNat - (getCurrentEpoch x.state).toNat) := by
   obtain ⟨genesis, _, _, aligned, flag, _, guard, _, beforePq⟩ := id supported
   have unit := ceiling_unit_of_guardWith shared genesis
-    (Nat.lt_of_le_of_lt (fork_le_of_chainSteps pre.chainSteps) beforePq) aligned electra guard
+    (shared.not_legacyKeyCollision_of_lt_pq
+      (Nat.lt_of_le_of_lt (fork_le_of_chainSteps pre.chainSteps) beforePq)) aligned electra guard
   have ceiling := (ceilingFloor_electraWith shared pre high gloas supported twoSlots electra).1
   -- The deposits read at most the exit churn envelope of the total at `a`.
   obtain ⟨total, readA, rate⟩ :=

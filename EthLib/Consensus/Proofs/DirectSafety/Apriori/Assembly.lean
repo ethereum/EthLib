@@ -283,13 +283,14 @@ Each recent key that is not previous-only names one supported validator at `y`.
 
 Its gain over the reference weight is paid by its held endpoint tokens.
 
-The end `y` is before PQ. -/
+No two keys of the run may derive one legacy key at the upgrade to PQ. -/
 theorem endpointDemand_of_reserveCut_any_fork {g x y : ForkedBeaconState preset} {high : Nat}
     {suffix : List PendingConsolidation} {o : Ownership}
     (reached : Run config checks g y) (genesis : Genesis (config := config) (checks := checks) g)
-    (beforePq : y.fork < .pq) (cut : ReserveCut x high y (getCurrentEpoch y.state) suffix o) :
+    (keys : ¬ LegacyKeyCollision reached.legacyKeys)
+    (cut : ReserveCut x high y (getCurrentEpoch y.state) suffix o) :
     EndpointDemand x y o := by
-  have unique := reached.pubkeysDistinct genesis beforePq
+  have unique := reached.pubkeysDistinct_of_keys genesis keys
   have indexable := (run_justified_separated reached genesis).1.registryIndexable
   obtain ⟨_, _, _, _, _, _, _, _, _, supportedPaid⟩ := cut
   intro k member
@@ -333,7 +334,8 @@ theorem endpointDemand_of_reserveCut {g x y : ForkedBeaconState preset} {high : 
     (early : y.fork < .glamsterdam)
     (cut : ReserveCut x high y (getCurrentEpoch y.state) suffix o) :
     EndpointDemand x y o :=
-  endpointDemand_of_reserveCut_any_fork reached genesis (Nat.lt_trans early (by decide)) cut
+  endpointDemand_of_reserveCut_any_fork reached genesis
+    (reached.not_legacyKeyCollision_of_lt_pq (Nat.lt_trans early (by decide))) cut
 
 /-- Take each recent key that is not previous-only.
 
@@ -402,15 +404,16 @@ private theorem NewCohortCuts.selected_of_terminal {g x y : ForkedBeaconState pr
     {tail : Run config checks x y} {ledger : LedgerCuts tail} {o : Ownership}
     {tokens : BLSPubkey → Finset TokenOrigin}
     (cohort : NewCohortCuts tail high ledger) (shared : Run config checks g x)
-    (genesis : Genesis (config := config) (checks := checks) g) (beforePq : y.fork < .pq)
+    (genesis : Genesis (config := config) (checks := checks) g)
+    (within : PqUncrossed x.fork y.fork) (keys : ¬ LegacyKeyCollision shared.legacyKeys)
     (terminal : TerminalAllocation x y o tokens) :
     ∀ i ∈ cohort.boundary, ∃ v, y.state.validators.data[i]? = some v ∧
       tokens v.pubkey ⊆ held o i ∩ o.endpoint ∧
       (tokens v.pubkey).card = effectiveAt y i - effectiveAt x i := by
   have xIndexable := (run_justified_separated shared genesis).1.registryIndexable
-  have uniqueX := shared.pubkeysDistinct genesis
-    (Nat.lt_of_le_of_lt (fork_le_of_chainSteps tail.chainSteps) beforePq)
-  have uniqueY := (shared.append tail).pubkeysDistinct genesis beforePq
+  have uniqueX := shared.pubkeysDistinct_of_keys genesis keys
+  have uniqueY := (shared.append tail).pubkeysDistinct_of_keys genesis
+    (shared.not_legacyKeyCollision_append tail keys within)
   intro i member
   rw [cohort.exactBoundary] at member
   obtain ⟨inCohort, boundary⟩ := Finset.mem_filter.mp member
@@ -426,7 +429,7 @@ private theorem NewCohortCuts.selected_of_terminal {g x y : ForkedBeaconState pr
     Bool.not_true, decide_eq_true_eq] at atX boundary
   obtain ⟨⟨active, clean⟩, _⟩ := atX
   obtain ⟨later, laterFound, sameKey⟩ := validators_getElem?_of_validatorKeys_prefix
-    (validatorKeys_prefix_and_distinct_of_chainSteps tail.chainSteps (.inl beforePq)).1 xFound
+    (validatorKeys_prefix_and_distinct_of_chainSteps tail.chainSteps within).1 xFound
   obtain rfl : later = v := Option.some.inj (laterFound.symm.trans yFound)
   have wListed : w ∈ x.state.validators.data.toList := by
     simpa using Array.mem_of_getElem? xFound
@@ -474,7 +477,8 @@ theorem newCohortAllocation_electraWith {g x y : ForkedBeaconState preset}
     (run_justified_separated (shared.append tail) genesis).1.registryIndexable (.inl beforePq)
     twoSlots endpoint
   have xPq := Nat.lt_of_le_of_lt (fork_le_of_chainSteps tail.chainSteps) beforePq
-  have unit := ceiling_unit_of_guardWith shared genesis xPq aligned electra guard
+  have unit := ceiling_unit_of_guardWith shared genesis
+    (shared.not_legacyKeyCollision_of_lt_pq xPq) aligned electra guard
   obtain ⟨_, _, allocation, _⟩ := cohort.allocation_electra_of_ceilingWith shared tail support
     ledger uniqueY electra twoSlots unit
     (fun head headFlag headPq within found read => otherCredit_le_allowanceWith_electra
@@ -487,7 +491,9 @@ theorem newCohortAllocation_electraWith {g x y : ForkedBeaconState preset}
       (Nat.lt_of_le_of_lt (fork_le_of_chainSteps rest.chainSteps) beforePq)
       (by omega) total read)
     replayed (penaltyProducer_electraWith shared tail high gloas support twoSlots electra events
-      replayed) o tokens (cohort.selected_of_terminal shared genesis beforePq terminal)
+      replayed) o tokens (cohort.selected_of_terminal shared genesis (.inl beforePq)
+        (shared.not_legacyKeyCollision_of_lt_pq
+          (Nat.lt_of_le_of_lt (fork_le_of_chainSteps tail.chainSteps) beforePq)) terminal)
   exact ⟨allocation⟩
 
 /-- From Electra, the new cohort allocation for any terminal allocation.
