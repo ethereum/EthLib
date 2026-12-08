@@ -348,7 +348,8 @@ theorem margin_without_of_honestStake {balance : ValidatorIndex → Nat}
     ∀ excluded ⊆ active, excluded.card ≤ bound →
       2 * total + margin ≤ 3 * stake balance (honest \ excluded) := by
   intro excluded inside small
-  have lost := stake_le_stake_sdiff_add (honest := honest) (fun i member => capped i (inside member))
+  have lost := stake_le_stake_sdiff_add (honest := honest)
+    (fun i member => capped i (inside member))
   have scaled := Nat.mul_le_mul_right cap small
   omega
 
