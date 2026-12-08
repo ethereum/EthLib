@@ -25,7 +25,7 @@ From Gloas they include the parent payload and the bid of the block.
 
 From Altair, the state they reach agrees with the first on what the attestations read.
 
-From PQ, the bid of another builder signed with leanXMSS passes and keeps those reads too.
+From PQ, the bid of an external builder signed with leanXMSS passes and keeps those reads too.
 -/
 
 @[expose] public section
@@ -951,7 +951,7 @@ theorem stateBeforeOperations_honestBlock [LawfulSszType (BeaconBlockBody preset
     withdraws
   exact ⟨input, computed, proposer, kept⟩
 
-/-! ## The bid of another builder from PQ -/
+/-! ## The bid of an external builder from PQ -/
 
 /-- A checked bid with a positive value passes its step and writes the payment and the bid. -/
 private theorem processExecutionPayloadBid_ok_of_pos
@@ -990,20 +990,19 @@ private theorem processExecutionPayloadBid_ok_of_not_pos
   rfl
 
 open Cryptography.Xmss in
-/-- From PQ, a bid of another builder signed with leanXMSS passes its step.
+/-- From PQ, a bid of an external builder signed with leanXMSS passes its step.
 
-The state after the bid keeps what the attestations of a block read.
+The builder's leanXMSS key must accept the signatures of the secret key at the leaf used.
 
-A positive bid records a pending payment of weight zero, so no pending payment gains weight. -/
+The state after the bid keeps what the attestations of a block read. -/
 theorem processExecutionPayloadBid_exists_ok_of_xmssSign
     {checks : SignatureChecks} {prover : XMSSProver}
     (gloas : .glamsterdam ≤ fork) (pq : .pq ≤ fork)
     {signerFork : Base.Fork} {signer : BeaconState preset signerFork}
     {state : BeaconState preset fork} {signed : SignedExecutionPayloadBid preset fork}
-    {xmssKey : Bytes32} {leaf : UInt64} {builder : Builder} {proposer : ValidatorIndex}
+    {xmssKey : Bytes32} {leaf : UInt64} {builder : Builder}
     (notSelf : signed.message.builderIndex ≠ BUILDER_INDEX_SELF_BUILD)
     (nonzeroSlots : preset.SLOTS_PER_EPOCH ≠ 0)
-    (proposerOk : getBeaconProposerIndex state = .ok proposer)
     (registered : getBuilder state gloas signed.message.builderIndex = .ok builder)
     (active : isActiveBuilder state gloas signed.message.builderIndex = .ok true)
     (version : builder.version = PAYLOAD_BUILDER_VERSION)
@@ -1026,7 +1025,7 @@ theorem processExecutionPayloadBid_exists_ok_of_xmssSign
     (randao : getRandaoMix state (getCurrentEpoch state) = .ok signed.message.prevRandao) :
     ∃ after, processExecutionPayloadBid config checks state gloas signed = .ok after ∧
       AttestationReadsKept config state after := by
-  -- The builder signs the bid with its leanXMSS key at the given leaf.
+  -- The leanXMSS signature of the builder at the given leaf passes the signature check of the bid.
   have verified : verifyExecutionPayloadBidSignature config checks state gloas signed = .ok true :=
     verifyExecutionPayloadBidSignature_of_xmssSign gloas pq registered keyPair chain scheduled
       signedBy
@@ -1039,7 +1038,12 @@ theorem processExecutionPayloadBid_exists_ok_of_xmssSign
     exact ⟨true, active, rfl, builder, registered, version, true, covered, rfl, true, verified,
       rfl⟩
   by_cases paid : 0 < signed.message.value
-  · -- A positive bid records a pending payment of weight zero at the position of the slot.
+  · -- From Fulu, a nonzero number of slots per epoch gives the proposer of the slot.
+    have fulu : .fusaka ≤ fork := Nat.le_trans (by decide) pq
+    obtain ⟨proposer, proposerOk⟩ : ∃ proposer, getBeaconProposerIndex state = .ok proposer := by
+      simp only [getBeaconProposerIndex, fulu, nonzeroSlots, dite_true, dite_false]
+      exact ⟨_, rfl⟩
+    -- A positive bid records a pending payment of weight zero at the position of the slot.
     have positionExists : ∃ position : Fin (2 * preset.SLOTS_PER_EPOCH.toNat),
         bidPaymentPosition preset signed.message.slot = .ok position := by
       unfold bidPaymentPosition
