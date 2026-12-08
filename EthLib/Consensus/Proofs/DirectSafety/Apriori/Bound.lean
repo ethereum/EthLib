@@ -404,12 +404,26 @@ def preActiveStake (x : ForkedBeaconState preset) : Nat :=
         (min (actualBalanceAt x i) (withdrawalMaxEffectiveBalance preset x.fork v).toNat)
     else 0).sum
 
-/-- `PreU`: Pre restricted to validators whose activation epoch is not assigned at `x`. -/
-def unassignedPreStake (x : ForkedBeaconState preset) : Nat :=
+/-- `Pre` restricted to validators whose activation epoch is not assigned at `x`. -/
+def unassignedPreActiveStake (x : ForkedBeaconState preset) : Nat :=
   (x.state.validators.data.toList.zipIdx.map fun (v, i) =>
     if !isActiveValidator v (getCurrentEpoch x.state) &&
         decide (getCurrentEpoch x.state < v.exitEpoch) &&
         v.activationEpoch == FAR_FUTURE_EPOCH then
+      max (effectiveAt x i)
+        (min (actualBalanceAt x i) (withdrawalMaxEffectiveBalance preset x.fork v).toNat)
+    else 0).sum
+
+/-- `PreU`: the stake of the validators whose activation epoch is not assigned at `x`.
+
+Each counts like in `Pre`.
+
+Along a run from genesis before PQ, with the current epoch before the sentinel, each is in `Pre`.
+
+At PQ it can also be a validator that exited without an activation epoch. -/
+def unassignedPreStake (x : ForkedBeaconState preset) : Nat :=
+  (x.state.validators.data.toList.zipIdx.map fun (v, i) =>
+    if v.activationEpoch == FAR_FUTURE_EPOCH then
       max (effectiveAt x i)
         (min (actualBalanceAt x i) (withdrawalMaxEffectiveBalance preset x.fork v).toNat)
     else 0).sum

@@ -2562,6 +2562,9 @@ Not yet released.
   `PassPendingDepositsFacts.statusOk` holds at every fork: it no longer takes `fork < .pq`.
   New: `ActivationExitOrPassed` (every validator activates no later than it exits, or its exit has passed), with `Run.activationExitOrPassed` and `Run.exit_activated_or_passed` (a validator with an assigned exit has reached its activation epoch, or its exit has passed) at every fork, PQ included, where a validator can exit before it activates.
   `Run.slashed_activated`, `Run.slashed_activation_assigned` and `newly_slashed_count_le` hold at every fork: they no longer take `beforePq`.
+  `unassignedPreStake` (`PreU`) counts every validator whose activation epoch is not assigned, exited ones included.
+  New: `unassignedPreActiveStake`, the former `PreU` (the validators that are neither active nor exited and have no assigned activation epoch), with `unassignedPreStake_eq_of_lt_pq` (along a run from genesis before PQ, with a current epoch before the sentinel, the two are equal) and `le_unassignedPreStake` (at every fork the former is at most `PreU`).
+  `windowAssignments_le_budget` no longer takes `finite`.
   `EpochStage.Edge.exit_withdrawable_delay` and `deposit_prefix_facts` no longer take `early`.
   New: `applyPendingDeposit_known_others`, at every fork a deposit to a known key changes no balance at another index.
   `step_weight`, `step_base_split`, the `intervalGain_*` theorems and `joining_growth_from_admission` no longer take `delay`.
