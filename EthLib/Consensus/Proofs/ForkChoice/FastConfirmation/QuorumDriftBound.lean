@@ -83,11 +83,11 @@ theorem quorumDrift_le_quorumReserve
     -- The counting state's registry is within the limit.
     --
     -- From Gloas the type of the registry does not give it.
-    --
-    -- An assumption on the run: its fork is from Altair to Heze.
-    --
-    -- The bounds read the epoch transition from Altair on, and the pending deposits before PQ.
-    (within : state.RegistryWithinLimit) (altair : .altair ≤ fork) (early : fork < .pq)
+    (within : state.RegistryWithinLimit)
+    -- The fork is before PQ: the bounds read the pending deposits before PQ.
+    (early : fork < .pq)
+    -- The least inclusion delay is positive, as on mainnet and minimal.
+    (inclusionDelay : 0 < preset.MIN_ATTESTATION_INCLUSION_DELAY.toNat)
     (bands : preset.IncrementWithinUpwardBand)
     (withdrawDelay : 1 ≤ config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
     -- The seed lookahead covers at least one epoch.
@@ -199,7 +199,7 @@ theorem quorumDrift_le_quorumReserve
   unfold quorumReserve
   extract_lets epoch inc slots p positions validator effective actual cap capMax current upcoming
     before recent slashed totalGwei' total' base num den flagWeight seatReward seats sync
-    depositChurn score delay inactivity credit penalty syncProposer proposerCredit
+    depositChurn score delay inactivity credit penalty syncProposer proposerCredit includerCredit
     whistleblower depositCredit due dueStake proposers depositRecipients recipients nP debited
     transfers depositGain slashBack syncP blockDeposits creditedP creditMax joining crossing
     headroom gain partials fall syncPMax whistleblowerP maskBudget loss
@@ -237,7 +237,7 @@ theorem quorumDrift_le_quorumReserve
       min headroom (crossing + (recipients + debited) * preset.upwardBand + debited * creditMax +
         transfers + depositGain) :=
     effectiveRise_le genesis history (edge.append tailP) (edge.append tailS) caps withdrawDelay
-      bands maxLookahead hysteresis within altair early callEpoch next
+      bands maxLookahead hysteresis within early inclusionDelay callEpoch next
       (n := nP) debitedKeys
       (debitedCard.trans (Nat.mul_le_mul_left _ blocksLe))
       (fun v off => (gainSide v off).trans

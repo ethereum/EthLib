@@ -198,11 +198,6 @@ theorem view_pair_index_bound {g x a b : ForkedBeaconState preset}
   unfold indexDriftOn
   omega
 
-/-- The state of a quorum call: the state of its run after caching the slot. -/
-def QuorumCall.state {g a : ForkedBeaconState preset} {run : Run config checks g a}
-    (call : QuorumCall run) : ForkedBeaconState preset :=
-  ⟨call.before.fork, call.cached⟩
-
 open Classical in
 /-- Accountable safety across a split at `x`, counted by index.
 

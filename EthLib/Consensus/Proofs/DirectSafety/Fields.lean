@@ -154,6 +154,11 @@ noncomputable def QuorumCall.voters {g a : ForkedBeaconState preset}
     {run : Run config checks g a} (call : QuorumCall run) : Finset BLSPubkey :=
   keysAt call.cached call.indices
 
+/-- The state of a quorum call: the state of its run after caching the slot. -/
+def QuorumCall.state {g a : ForkedBeaconState preset} {run : Run config checks g a}
+    (call : QuorumCall run) : ForkedBeaconState preset :=
+  ⟨call.before.fork, call.cached⟩
+
 /-- A target of the current or the previous epoch is at most one epoch behind the state. -/
 private theorem currentEpoch_le_target {fork : Fork} {state : BeaconState preset fork}
     {current : Bool} {target : Checkpoint}
