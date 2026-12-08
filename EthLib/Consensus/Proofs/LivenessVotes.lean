@@ -638,6 +638,18 @@ def Step.HonestlyBuilt (config : Config) {before after : ForkedBeaconState prese
   | .block _ signed _ _ => ∃ (key : Signatures.SecretKey) (vrfSeed : Bytes32),
       HonestBlock config before.state key vrfSeed signed.message
 
+/-- An honest proposer may build each block of an honest run. -/
+theorem Run.Honest.built {x y : ForkedBeaconState preset} {honest : Finset ValidatorIndex}
+    {payloadVote : Slot → UInt64} {key : ValidatorIndex → Signatures.SecretKey}
+    {vrfSeed : ValidatorIndex → Bytes32} {run : Run config checks x y}
+    (honestRun : run.Honest config honest payloadVote key vrfSeed) :
+    run.Meets (·.HonestlyBuilt config) := by
+  intro _ _ step member
+  have honestStep := honestRun step member
+  cases step with
+  | slot _ => trivial
+  | block _ signed _ _ => exact ⟨_, _, honestStep.2.1⟩
+
 /-- Each slashed flag of the second state was already set at its position in the first. -/
 private def FlagsBack {f g : Fork} (s : BeaconState preset f) (t : BeaconState preset g) : Prop :=
   ∀ position, slashedFlagAt t position = some true → slashedFlagAt s position = some true
@@ -805,11 +817,6 @@ theorem Run.Honest.slashed_of_slashed {x y : ForkedBeaconState preset}
     (position : Nat)
     (slashed : (y.state.validators.data[position]?).map (·.slashed) = some true) :
     (x.state.validators.data[position]?).map (·.slashed) = some true := by
-  refine Run.slashed_of_slashed_of_built (config := config) (run := run) ?_ position slashed
-  intro _ _ step member
-  have honestStep := honestRun step member
-  cases step with
-  | slot _ => trivial
-  | block _ signed _ _ => exact ⟨_, _, honestStep.2.1⟩
+  exact Run.slashed_of_slashed_of_built honestRun.built position slashed
 
 end EthLib.Consensus

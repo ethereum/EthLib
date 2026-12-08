@@ -293,12 +293,7 @@ private theorem counted_quorumPqLate (valid : config.CommitteeCountsValid preset
       active i member epoch (by have := UInt64.le_iff_toNat_le.mp below; omega) atLeast
   have unslashedZ : ∀ i ∈ honest,
       (z.state.validators.data[i.toNat]?).map (·.slashed) = some false :=
-    fun i member => unslashed_of_builtRun (run := run)
-      (fun step contained => by
-        have honestStep := honestRun step contained
-        cases step with
-        | slot _ => trivial
-        | block _ signed _ _ => exact ⟨_, _, honestStep.2.1⟩)
+    fun i member => unslashed_of_builtRun honestRun.built
       (activeZ i member _ (by omega) (UInt64.le_refl _)) (unslashed i member)
   have previousNat := getPreviousEpoch_toNat z.state
   have started : getPreviousEpoch z.state ≠ getCurrentEpoch z.state := fun equal => by

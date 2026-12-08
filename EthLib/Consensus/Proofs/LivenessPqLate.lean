@@ -315,38 +315,11 @@ structure PqLateContinuationConditions (config : Config) (checks : SignatureChec
 
 The late votes are those of the previous epoch at the slots that `late` takes.
 
-It leaves out the last `MIN_ATTESTATION_INCLUSION_DELAY_PQ` slots of the epoch itself.
-
-The preset meets the bounds of the honest block, and the committee counts are valid.
-
-The continuation starts at the first slot of the epoch, at PQ, with no upgrade due.
-
-Its first state has a slot after its latest block header.
-
-When `late` takes a slot of the previous epoch, past genesis, its committees fit the shuffle.
-
-They also fit the largest size.
-
-Each slot of the epoch but the last few must have a slot of a proposal at least the delay after it.
-
-That proposal must be in the epoch and within the gap.
-
-Each state that an honest run from the first state reaches in the epoch meets the conditions.
-
-Those runs apply blocks only at the slots of the proposals.
-
-The run then reaches the last slot of the epoch, in the same fork, with the early votes gathered.
-
-Its latest block header is at that slot or before.
-
-It keeps the current justified checkpoint and the bits of justification.
-
-It keeps each flag of the previous epoch that the first state holds.
-
-It holds the previous flags of each late slot with a proposal of the epoch in reach. -/
+It leaves out the last `MIN_ATTESTATION_INCLUSION_DELAY_PQ` slots of the epoch itself. -/
 theorem exists_epochContinuationPqLate
     [∀ fork, LawfulSszProjection (BeaconState preset fork)]
     [∀ fork, LawfulSszType (BeaconBlockBody preset fork)]
+    -- The committee counts are valid, and the preset meets the bounds of the honest block.
     [NeZero preset.SYNC_COMMITTEE_SIZE.toNat] (valid : config.CommitteeCountsValid preset)
     (apart : preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
     (periodFits :
@@ -359,9 +332,16 @@ theorem exists_epochContinuationPqLate
     (committeesPositive : 0 < preset.MAX_COMMITTEES_PER_SLOT_PQ)
     {s : ForkedBeaconState preset} {honest : Finset ValidatorIndex} {payloadVote : Slot → UInt64}
     {key : ValidatorIndex → Signatures.SecretKey} {vrfSeed : ValidatorIndex → Bytes32}
-    {late : Slot → Prop} {proposals : Set Slot} {gap : Nat} (pq : .pq ≤ s.fork)
+    {late : Slot → Prop} {proposals : Set Slot} {gap : Nat}
+    -- The continuation starts at the first slot of the epoch, at PQ.
+    --
+    -- Its first state has a slot after its latest block header.
+    (pq : .pq ≤ s.fork)
     (first : s.state.slot.toNat % preset.SLOTS_PER_EPOCH.toNat = 0)
     (fresh : s.state.latestBlockHeader.slot < s.state.slot)
+    -- Each slot of the epoch but the last few has a proposal at least the delay after it.
+    --
+    -- That proposal is in the epoch and within the gap.
     (covered : ∀ slot : Slot, computeEpochAtSlot preset slot = getCurrentEpoch s.state →
       slot.toNat % preset.SLOTS_PER_EPOCH.toNat + preset.MIN_ATTESTATION_INCLUSION_DELAY_PQ.toNat <
         preset.SLOTS_PER_EPOCH.toNat →
@@ -383,11 +363,19 @@ theorem exists_epochContinuationPqLate
       index < getCommitteeCountPerSlot config s.state (getPreviousEpoch s.state) →
       getBeaconCommittee config s.state slot index = .ok committee →
         committee.size ≤ preset.MAX_VALIDATORS_PER_COMMITTEE.toNat)
+    -- Each state that an honest run from the first state reaches in the epoch meets the conditions.
+    --
+    -- Those runs apply blocks only at the slots of the proposals.
     (continuation : ∀ (w : ForkedBeaconState preset) (run : Run config checks s w),
       run.HonestRecent config honest payloadVote late key vrfSeed → run.BlocksAt proposals →
       getCurrentEpoch w.state = getCurrentEpoch s.state →
         PqLateContinuationConditions config checks honest payloadVote key vrfSeed late proposals
           gap w) :
+    -- Then a run reaches the last slot of the epoch, in the same fork, with the early votes.
+    --
+    -- Its latest block header is at that slot or before.
+    --
+    -- It keeps the current justified checkpoint and the bits of justification.
     ∃ (v : BeaconState preset s.fork) (run : Run config checks s ⟨s.fork, v⟩),
       run.HonestRecent config honest payloadVote late key vrfSeed ∧ run.BlocksAt proposals ∧
       getCurrentEpoch v = getCurrentEpoch s.state ∧
