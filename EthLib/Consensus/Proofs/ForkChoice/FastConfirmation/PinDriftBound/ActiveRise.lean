@@ -65,7 +65,7 @@ private theorem block_proposer_credit_zero {g : ForkedBeaconState preset}
     (sources : ∀ x, blockP x = true → x = .rewards ∨ x = .slashings) :
     Internal.stepCredit blockP slotP v (Step.block engine signed due ok) = 0 := by
   obtain ⟨events, replayed⟩ := (Step.block engine signed due ok :
-    Step config checks ⟨f, s⟩ ⟨f, t⟩).balanceEvents_ok early
+    Step config checks ⟨f, s⟩ ⟨f, t⟩).balanceEvents_ok_any_fork
   obtain ⟨K, -, proposer, keys⟩ := Internal.block_gross_keys genesis apart shared altair early
     replayed
   simp only [Internal.stepCredit, replayed, Except.toOption, Option.getD_some]
@@ -158,8 +158,8 @@ private theorem exited_credit_ceiling
   subst sameFork
   have epochA : (getCurrentEpoch as).toNat ≤ highC + 1 := by omega
   -- the replays of the shared segment, and of the run from the finalized state to `a`
-  obtain ⟨eF, replayedF'⟩ := fromFin.balanceEvents_ok h.early highC
-  obtain ⟨eP, replayedP⟩ := pre.balanceEvents_ok aEarly highC
+  obtain ⟨eF, replayedF'⟩ := fromFin.balanceEvents_ok_any_fork highC
+  obtain ⟨eP, replayedP⟩ := pre.balanceEvents_ok_any_fork highC
   have sameF : eF = eventsF := by
     have splitC := UInt64.le_iff_toNat_le.mp (currentEpoch_le_of_chainSteps tailC.chainSteps)
     have calledNat := UInt64.le_iff_toNat_le.mp (Internal.Setting.called h)
@@ -207,8 +207,8 @@ private theorem exited_credit_ceiling
     (fromFin.append pre)
     electra aEarly highC wholeR i u foundFin exitLt
     (by rw [← constant]; exact lateA.le)
-  have index : i.toUInt64.toNat = i := toNat_toUInt64_of_lt
-    (BeaconState.registryWithinLimit_of_lt h.early fin) insideFin
+  have index : i.toUInt64.toNat = i := toNat_toUInt64_of_indexable
+    h.finIndexable insideFin
   have depScan : (Internal.creditScan (fun _ => false) (fun s => decide (s = .deposits)) i highC
       (fromFin.append pre)) = 0 := by
     have := Internal.scan_le_events (fun _ => false) (fun s => decide (s = .deposits)) (· =
@@ -294,7 +294,7 @@ private theorem registry_exited_pre
     effectiveAt a i ≤ Internal.whistleEnv (pinTerms config pulled anc fin) pulled anc fin i + slack
       := by
   obtain ⟨shared⟩ := h.toFin
-  obtain ⟨pre, post, -, -, -⟩ := Run.contains_step_facts member h.early
+  obtain ⟨pre, post, -, -⟩ := Run.contains_step_split_epoch member
   have sameFork : a.fork = fork :=
     Internal.fork_eq_of_run pre ((Run.nil.snoc step).append post) (Nat.le_refl _)
   -- the key is unslashed at `a` and slashed at `b`, so unslashed at the split and slashed at C
@@ -411,8 +411,8 @@ theorem registry_exited
         replayedC i sync
       unfold Internal.bandC
       split_ifs <;> omega
-    · have index : i.toUInt64.toNat = i := toNat_toUInt64_of_lt
-        (BeaconState.registryWithinLimit_of_lt h.early pulled)
+    · have index : i.toUInt64.toNat = i := toNat_toUInt64_of_indexable
+        h.pulledIndexable
         (Array.getElem?_eq_some_iff.mp foundPulled).1
       have replayedF' := Internal.replay_at_pulled pulled fromFin high endEpoch
           (Internal.Setting.called h)
@@ -549,7 +549,7 @@ theorem budget_units (h : Setting config checks g split fin pulled anc counted V
   have credited := Internal.credited_classes_le h tailC highC
   have five := card_previousOnlyKeys_le h tailC
   -- The consolidation counts read the pulled epoch as their horizon.
-  obtain ⟨eventsF', replayedF'⟩ := fromFin.balanceEvents_ok h.early (getCurrentEpoch pulled).toNat
+  obtain ⟨eventsF', replayedF'⟩ := fromFin.balanceEvents_ok_any_fork (getCurrentEpoch pulled).toNat
   have replayedC' : tailC.balanceEvents (getCurrentEpoch pulled).toNat = .ok eventsC :=
     (DirectSafety.Apriori.Internal.balanceEvents_eq_of_endpoint_le tailC
       (high := (getCurrentEpoch pulled).toNat) (localHigh := highC) h.near endEpochC).trans
@@ -1002,12 +1002,11 @@ private theorem whistle_of_close (h : Setting config checks g split fin pulled a
       (Internal.bandC pre highC i + Internal.bandR (eventsF ++ events) i + Internal.bandX fin highC
         i + Internal.slashR t i))
     -- The credits `Cr` and the sync debits are credits of the slack.
-    (hCr : Cr ≤ Internal.propN tailC highC i + Internal.depPre eventsC i + Internal.whistC tailC
-      highC i +
-      Internal.syncCr eventsC i + Internal.consAmt eventsC i)
+    (hCr : Cr ≤ Internal.propN tailC highC i + Internal.depPreAt tailC highC eventsC i +
+      Internal.whistC tailC highC i + Internal.syncCr eventsC i + Internal.consAmt eventsC i)
     (hcredC : Internal.credC pre highC i ≤ Internal.credC tailC highC i)
-    (hcredN : Internal.credC pre highC i ≤ Internal.propN tailC highC i + Internal.depPre eventsC i
-      + Internal.consAmt eventsC i)
+    (hcredN : Internal.credC pre highC i ≤ Internal.propN tailC highC i +
+      Internal.depPreAt tailC highC eventsC i + Internal.consAmt eventsC i)
     (hwhist : Internal.whistC pre highC i ≤ Internal.whistC tailC highC i)
     (hsync : Internal.syncCr eventsPre i ≤ Internal.syncCr eventsC i)
     -- The key's bands of the prefix are within those of the whole run.
@@ -1072,9 +1071,8 @@ private theorem whistle_of_close (h : Setting config checks g split fin pulled a
 
 The events of C's run are those of its prefix first.
 
-Each deposit of the prefix replay finds the key unslashed or gives it no credit. -/
+From Electra, each deposit of the prefix replay finds the key unslashed or gives it no credit. -/
 private theorem prefix_prologue (h : Setting config checks g split fin pulled anc counted V)
-    (electra : .pectra ≤ fork)
     {a b : ForkedBeaconState preset} (pre : Run config checks ⟨fork, split⟩ a)
     (step : Step config checks a b) (post : Run config checks b ⟨fork, counted⟩) (highC : ℕ)
     {eventsC : List (BalanceEvent preset)}
@@ -1083,8 +1081,8 @@ private theorem prefix_prologue (h : Setting config checks g split fin pulled an
       (b.state.validators.data[i]?.map (·.slashed)).getD false) = true) :
     ∃ v : ValidatorIndex, v.toNat = i ∧
       ∃ e1 t : List (BalanceEvent preset), pre.balanceEvents highC = .ok e1 ∧
-        eventsC = e1 ++ t ∧ ∀ e ∈ e1, e.source = .deposits →
-          Internal.keyCredit i e = 0 ∨ ¬ slashedFlagAt e.before.state i = some true := by
+        eventsC = e1 ++ t ∧ (.pectra ≤ fork → ∀ e ∈ e1, e.source = .deposits →
+          Internal.keyCredit i e = 0 ∨ ¬ slashedFlagAt e.before.state i = some true) := by
   have bEarly : b.fork < .glamsterdam :=
     Nat.lt_of_le_of_lt (fork_le_of_chainSteps post.chainSteps) h.early
   have aEarly : a.fork < .glamsterdam := Nat.lt_of_le_of_lt step.chainStep.fork_le bEarly
@@ -1094,21 +1092,29 @@ private theorem prefix_prologue (h : Setting config checks g split fin pulled an
     | none => simp [found] at flag
     | some _ => exact (Array.getElem?_eq_some_iff.mp found).1
   obtain ⟨v, rfl⟩ := Uint64.exists_toNat_eq
-    (inside.trans (BeaconState.validators_size_lt_of_lt_glamsterdam bEarly b.state))
+    (inside.trans_le ((registryGrows_of_chainSteps post.chainSteps).trans h.countedIndexable))
   rw [Run.snoc_append_eq] at replayedC
   obtain ⟨e1, replayed1, t, rfl⟩ := Run.balanceEvents_prefix pre _ highC _ replayedC
-  exact ⟨v, rfl, e1, t, replayed1, rfl, Internal.prefix_deposits_clean h electra pre aEarly highC
-      replayed1
-      v
-    (by simpa using (Bool.and_eq_true_iff.mp flag).1)⟩
+  exact ⟨v, rfl, e1, t, replayed1, rfl, fun electra => Internal.prefix_deposits_clean h electra pre
+    aEarly highC replayed1 v (by simpa using (Bool.and_eq_true_iff.mp flag).1)⟩
+
+/-- The credits of a key over the run before a step are at most those over the whole run. -/
+theorem creditScan_prefix_le (blockP slotP : BalanceSource → Bool) (v high : ℕ)
+    {x a b c : ForkedBeaconState preset} (pre : Run config checks x a)
+    (step : Step config checks a b) (post : Run config checks b c) :
+    (Internal.creditScan blockP slotP v high pre) ≤
+      (Internal.creditScan blockP slotP v high ((pre.snoc step).append post)) := by
+  rw [Internal.creditScan_append, Internal.creditScan_snoc]
+  split <;> omega
 
 /-- Credits before slashing on C's branch fit the reward budget's credit allowance.
 
 They are the key's block credits from rewards and its consolidation and deposit credits.
 
-They are those up to the step. -/
+They are those up to the step.
+
+Before Electra, the deposits are the cut block deposits, and the prefix's are within the run's. -/
 private theorem credC_prefix_le (h : Setting config checks g split fin pulled anc counted V)
-    (electra : .pectra ≤ fork)
     {a b : ForkedBeaconState preset} (pre : Run config checks ⟨fork, split⟩ a)
     (step : Step config checks a b) (post : Run config checks b ⟨fork, counted⟩) (highC : ℕ)
     {eventsC : List (BalanceEvent preset)}
@@ -1118,12 +1124,40 @@ private theorem credC_prefix_le (h : Setting config checks g split fin pulled an
     Internal.credC pre highC i ≤
       -- The proposer credits are at most those of the whole run.
       --
-      -- The deposit bound counts only deposits made before the key was slashed.
-      Internal.propN ((pre.snoc step).append post) highC i + Internal.depPre eventsC i +
+      -- From Electra the deposit bound counts the deposits applied before the slashing.
+      --
+      -- Before Electra it is the run's block deposits cut at the cap.
+      Internal.propN ((pre.snoc step).append post) highC i +
+        Internal.depPreAt ((pre.snoc step).append post) highC eventsC i +
         -- The consolidation credits are at most the total applied to the key.
         Internal.consAmt eventsC i := by
   obtain ⟨v, rfl, e1, t, replayed1, rfl, clean⟩ :=
-    prefix_prologue h electra pre step post highC replayedC i flag
+    prefix_prologue h pre step post highC replayedC i flag
+  by_cases electra : .pectra ≤ fork
+  swap
+  · -- Before Electra no epoch pass credits a deposit, and the prefix's scans are within the run's.
+    have before : fork < .pectra := Nat.lt_of_not_le electra
+    obtain ⟨toFin⟩ := h.toFin
+    obtain ⟨fromFin⟩ := h.fromFin
+    have aBefore : a.fork < .pectra := Nat.lt_of_le_of_lt
+      (fork_le_of_chainSteps ((Run.nil.snoc step).append post).chainSteps) before
+    have zero := Internal.slotDeposit_zero_pre h.genesis (toFin.append fromFin) pre aBefore
+      (Internal.Setting.delay h) v.toNat highC
+    have topUps := Internal.creditScan_prefix_le (fun s => decide (s = .deposits)) (fun _ => false)
+      v.toNat highC pre step post
+    have proposer := Internal.creditScan_prefix_le (fun s => decide (s = .rewards))
+      (fun _ => false) v.toNat highC pre step post
+    have consPrefix := Internal.creditScan_prefix_le (fun s => decide (s = .consolidations))
+      (fun s => decide (s = .consolidations)) v.toNat highC pre step post
+    have consEvents := Internal.scan_le_events (fun s => decide (s = .consolidations))
+      (fun s => decide (s = .consolidations)) (· = .consolidations) (by intro s; simp)
+      ((pre.snoc step).append post) highC v replayedC
+    rw [Internal.credC_split, Internal.credN_split, Internal.depPreAt_pre _ before]
+    beta_reduce at zero consEvents
+    unfold Internal.propN Internal.consAmt Internal.topUpC Internal.topUpScan
+    omega
+  rw [Internal.depPreAt_of_electra _ electra]
+  have clean := clean electra
   have whole := pre.snoc_append_eq step post
   rw [whole] at replayedC ⊢
   have depPreOk := Internal.deposits_le_depPre e1 v.toNat clean
@@ -1151,15 +1185,6 @@ private theorem credC_prefix_le (h : Setting config checks g split fin pulled an
   unfold Internal.propN at split2 ⊢
   unfold Internal.consAmt
   omega
-
-/-- The credits of a key over the run before a step are at most those over the whole run. -/
-theorem creditScan_prefix_le (blockP slotP : BalanceSource → Bool) (v high : ℕ)
-    {x a b c : ForkedBeaconState preset} (pre : Run config checks x a)
-    (step : Step config checks a b) (post : Run config checks b c) :
-    (Internal.creditScan blockP slotP v high pre) ≤
-      (Internal.creditScan blockP slotP v high ((pre.snoc step).append post)) := by
-  rw [Internal.creditScan_append, Internal.creditScan_snoc]
-  split <;> omega
 
 /-- The credits, whistleblower credits and credit band of a prefix are within the whole run's. -/
 private theorem prefix_credits_mono {a b : ForkedBeaconState preset}
@@ -2249,7 +2274,6 @@ private theorem key_core_cap (h : Setting config checks g split fin pulled anc c
 open DirectSafety.Apriori DirectSafety.Apriori.Internal in
 /-- A key of the split's registry, unslashed at the split and kept, is bounded at its slashing. -/
 theorem registry_frozen (h : Setting config checks g split fin pulled anc counted V)
-    (electra : .pectra ≤ fork)
     (tail : Run config checks ⟨fork, split⟩ ⟨fork, pulled⟩) (high : ℕ)
     (endEpoch : (getCurrentEpoch pulled).toNat ≤ high + 1)
     {events : List (BalanceEvent preset)} (replayed : tail.balanceEvents high = .ok events)
@@ -2291,8 +2315,8 @@ theorem registry_frozen (h : Setting config checks g split fin pulled anc counte
         eventsC eventsF events fin i := by
   -- The closing reads the cap of each state, so the cap is not read as frozen.
   classical
-  obtain ⟨pre, post, cut, aEarly, aEpoch⟩ :=
-    DirectSafety.Apriori.Internal.Run.contains_step_facts member h.early
+  obtain ⟨pre, post, cut, aEpoch⟩ :=
+    DirectSafety.Apriori.Internal.Run.contains_step_split_epoch member
   obtain ⟨af, as⟩ := a
   have sameFork : fork = af :=
     (Internal.fork_eq_of_run pre ((Run.nil.snoc step).append post) (Nat.le_refl _)).symm
@@ -2311,7 +2335,7 @@ theorem registry_frozen (h : Setting config checks g split fin pulled anc counte
   -- the replays are read at R's epoch
   obtain ⟨replayedF', replayed'⟩ :=
     Internal.replays_at_pulled tail high endEpoch replayed fromFin replayedF
-  obtain ⟨eventsPre, replayedPre⟩ := pre.balanceEvents_ok aEarly highC
+  obtain ⟨eventsPre, replayedPre⟩ := pre.balanceEvents_ok_any_fork highC
   subst cut
   -- the key as a validator index
   have sizeC : c.validators.data.size ≤ split.validators.data.size :=
@@ -2320,8 +2344,8 @@ theorem registry_frozen (h : Setting config checks g split fin pulled anc counte
     registryGrows_of_chainSteps ((pre.snoc step).append post).chainSteps
   have aEpoch' : (getCurrentEpoch as).toNat ≤ (getCurrentEpoch counted).toNat := aEpoch
   obtain ⟨v, rfl⟩ := Uint64.exists_toNat_eq
-    ((inside.trans_le (sizeC.trans sizeCounted)).trans
-      (BeaconState.validators_size_lt_of_lt_glamsterdam h.early counted))
+    ((inside.trans_le (sizeC.trans sizeCounted)).trans_le
+      h.countedIndexable)
   have core := key_core_frozen_from h tail replayed' fromFin replayedF' pre highC
     (by omega) (by omega) replayedPre v unslashed late
     toC fromC cutC inside before start
@@ -2339,7 +2363,7 @@ theorem registry_frozen (h : Setting config checks g split fin pulled anc counte
               capped
           ceiling floorC slack⟩)
     kept
-  have p1 := credC_prefix_le h electra pre step post highC replayedC v.toNat flag
+  have p1 := credC_prefix_le h pre step post highC replayedC v.toNat flag
   have p2 := prefix_credits_mono (counted := counted) pre step post highC v.toNat
   have p3 : (eventsPre.map (Internal.syncCredit v.toNat)).sum ≤ Internal.syncCr eventsC v.toNat :=
     Internal.syncCr_prefix_le pre step post highC replayedPre replayedC v.toNat
@@ -2372,8 +2396,8 @@ theorem registry_headroom (h : Setting config checks g split fin pulled anc coun
       := by
   obtain ⟨shared⟩ := h.toFin
   obtain ⟨fromFin⟩ := h.fromFin
-  obtain ⟨pre, -, -, aEarly, -⟩ :=
-    DirectSafety.Apriori.Internal.Run.contains_step_facts member h.early
+  obtain ⟨pre, -, -, -⟩ :=
+    DirectSafety.Apriori.Internal.Run.contains_step_split_epoch member
   have capped := Internal.effectiveAt_le_capMax ((shared.append fromFin).append pre) h.genesis
     h.caps i
   have headroom := Internal.rise_of_notKept h i notKept
@@ -2765,7 +2789,7 @@ theorem key_core (h : Setting config checks g split fin pulled anc counted V)
   obtain ⟨replayedF', replayed'⟩ :=
     Internal.replays_at_pulled tail high endEpoch replayed fromFin replayedF
   -- the key as a validator index
-  have below := inside.trans (BeaconState.validators_size_lt_of_lt_glamsterdam h.early pulled)
+  have below := inside.trans_le h.pulledIndexable
   generalize hv : (UInt64.ofNat i : ValidatorIndex) = v at voter
   have hvi : v.toNat = i := by
     rw [← hv]

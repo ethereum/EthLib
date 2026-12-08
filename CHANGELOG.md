@@ -15,6 +15,9 @@ Not yet released.
   Twenty-three places that case-split on that instruction now read it: `messageInstruction_decreases` (`Execution/Evm/Call/Create.lean`), and proofs in `Execution/Proofs/Evm/Call/` (`ChildGas`, `Create`, `Depth`, `Funded`, `Halts`, `LogsPaid`, `MeterSteps`, `MissingCode`, `NoncesFit`, `Noninterference`, `NoninterferenceRun`, `Rebuild`, `SimulatedLogsErase`, `SlotSurplusCalls`, `StateAborts`, `StateErrors`, `StaticMessage`, `StepRules`), `Execution/Proofs/Evm/Padding/Messages.lean` and `Execution/Proofs/Rpc/TraceGas.lean`.
   The statements of the theorems that contain them do not change.
 
+- In Lean, `DirectSafety.Apriori.Internal.Run.contains_step_split_epoch` (new, `Consensus/Proofs/Transition/Trace.lean`) splits a run at one of its steps and bounds the step's input epoch by the run's end epoch, at every fork; the existing `Run.contains_step_facts` also bounds the step's fork before Gloas (part of [#2056](https://github.com/ethereum/EthLib/issues/2056)).
+  The pin drift reads it at each place that needs no fork bound.
+
 - In Lean, from Gloas, under the flagged guard, the margin of the weak subjectivity period reads the flagged loss budget in place of the losses of the events (for [#1451](https://github.com/ethereum/EthLib/issues/1451)).
   `source_safety_of_weakSubjectivityPeriod_gloasEnvelope_of_guard` and `source_safety_of_weakSubjectivityPeriod_gloasEnvelope_mainnet_of_guard` (new, `Consensus/Proofs/DirectSafety/WeakSubjectivity.lean`) put `lossBudgetWith true` in the excess, with `gloasEnvelopeExcess_mono_loss` (new); the consolidation charge stays read from the events.
 
@@ -1909,7 +1912,7 @@ Not yet released.
 - `PinDrift.le_pinReserve` is public: under a `PinDrift.Setting`, it bounds the drift of the quorum from the call's pulled-up state to a counting state.
   It takes the setting and the two total active balances.
 
-- `PinGuarded` is public: the a priori guard at a call's finalized state, for the head that each honest store selects, within the withdrawal delay from that state.
+- `PinGuarded` is public: the pin's guard `pinGuardAt` at a call's finalized state, for the head that each honest store selects, within the withdrawal delay from that state.
 
 - `justifiedPinned_of_setting` is public: the voters of a call pin the justified checkpoints of the call's epoch.
   It assumes no bound on finality lag: past the withdrawal delay the reserve already covers three times the voters' stake.
@@ -2381,6 +2384,28 @@ Not yet released.
 
 - In Lean, `memoryAligned_callInstruction` (`Execution/Proofs/Evm/Call/Instructions.lean`) and `memoryAligned_createInstruction` (`Execution/Proofs/Evm/Call/Create.lean`) are removed (part of [#3635](https://github.com/ethereum/EthLib/issues/3635)).
   Use `memoryAligned_callStep` and `memoryAligned_createStep`, or `memoryAligned_messageInstruction`, which keeps its statement.
+
+- In Lean, `PinDrift.Internal.segment_passDebit_le_guarded` and `PinDrift.Internal.Run.passDebit_le` (`Consensus/Proofs/ForkChoice/FastConfirmation/PinDriftBound/Band.lean`) take the end state's `RegistryIndexable` in place of the premise that the run ends before Gloas (part of [#2056](https://github.com/ethereum/EthLib/issues/2056)).
+  The pin drift reads the registry bound of its states from runs from genesis instead of from the fork, and adds `Setting.splitIndexable`; the drift bound itself still holds only before Gloas.
+
+- In Lean, `PinDrift.Internal.step_balance_le` (`Consensus/Proofs/ForkChoice/FastConfirmation/PinDriftBound/Keys.lean`) and `PinDrift.Internal.step_flip_epoch` (`PinDriftBound/ExitCharges.lean`) drop the premise that the step ends before Gloas, which they did not read (part of [#2056](https://github.com/ethereum/EthLib/issues/2056)).
+  The pin drift reads its replays through the any-fork forms.
+
+- In Lean, from Gloas, the fast confirmation rule's pin reserve reads the deposit churn at `MAX_PER_EPOCH_ACTIVATION_CHURN_LIMIT_GLOAS` and the exit carry at the larger of the finalized state's carry and the window's exit churn (part of [#2056](https://github.com/ethereum/EthLib/issues/2056)).
+  `pinTerms` (`Consensus/Proofs/ForkChoice/FastConfirmation/QuorumReserve.lean`) changes only from Gloas, so `pinReserve` is unchanged before it.
+
+- In Lean, the voters of a call pin the justified checkpoints of its epoch from Altair, not only from Electra, which completes the pin drift's step from Electra to Altair (part of [#2056](https://github.com/ethereum/EthLib/issues/2056)).
+  `PinGuarded` (`Consensus/Proofs/ForkChoice/FastConfirmation/PinJustified.lean`) now asks the pin's guard `pinGuardAt`: the a priori guard, and before Electra twice the ceiling and previous-only stake at most three times the floor; from Electra the two guards agree (`pinGuardAt_of_electra`).
+  `justifiedPinned_of_setting`, its mainnet and minimal instances and `Execution.justified_eq_currentTarget_of_noConflictingCheckpoint_of_setting` take `.altair ≤ fork` in place of `.pectra ≤ fork`.
+  The `pinned` and `pinOrGuard` premises of `Execution.callInvariant_of_run` and the other endpoints of `FastConfirmation/ConfirmedCallStep.lean`, and of `Consensus/Proofs/ForkChoice/FastConfirmationSafety.lean`, now split at Altair instead of Electra: from Altair to before Gloas the pin may follow from the guard.
+
+- In Lean, the fast confirmation rule's pin drift bound `PinDrift.le_pinReserve` (`Consensus/Proofs/ForkChoice/FastConfirmation/PinDriftBound.lean`) holds at every fork of its setting, from Altair and before Gloas, and drops `.pectra ≤ fork` (part of [#2056](https://github.com/ethereum/EthLib/issues/2056)).
+  Before Electra the credits of a key of R's registry before its slashing read its cut block deposits, so `PinDrift.Internal.registry_frozen` (`PinDriftBound/ActiveRise.lean`) and `registry_bounds` (`PinDriftBound/PreviousEpochRise.lean`) drop `.pectra ≤ fork` too.
+- In Lean, the fast confirmation rule's pin drift bounds the credits of its classes by the credit budget at every fork of its setting, no longer only from Electra (part of [#2056](https://github.com/ethereum/EthLib/issues/2056)).
+  Before Electra a block deposit has no upper bound, so the shares of the keys that C slashes read `PinDrift.Internal.depPreAt` (new, `Consensus/Proofs/ForkChoice/FastConfirmation/PinDriftBound/Setting.lean`) in place of `depPre`: the deposits before the slashing from Electra, the cut block deposits `topUpC` before.
+  `whistleSlackBase`, `created_credC_le`, `budget_whistle_of`, `slack_le`, `whist_count` and `flow_whist_of` (`PinDriftBound/Whistleblower.lean`) read it; `budget_whistle_of` drops its separate share of the created slashed keys' `topUpC`.
+  `PinDrift.Internal.budget_credits` (`PinDriftBound/CreditBudgets.lean`) drops `.pectra ≤ fork`; before Electra it pays the deposits within one cap for each deposit that the window's blocks can hold.
+  `depPre_pos_scan` is replaced by `depPreAt_le_scan`.
 
 - In Lean, the fast confirmation rule's pin drift bounds the whistleblower credits of every set of keys by its whistleblower budget at every fork of its setting, given the bounds of R's registry keys, which still take Electra (part of [#2056](https://github.com/ethereum/EthLib/issues/2056)).
   The keys that a deposit credits on C's branch and the created keys that C slashes are now read at `drawCap preset fork`, the largest effective balance of the fork, instead of `MAX_EFFECTIVE_BALANCE_ELECTRA`, and counted against `depthFin * depositRecipients`.

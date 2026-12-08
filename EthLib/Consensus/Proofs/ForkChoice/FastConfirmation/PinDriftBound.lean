@@ -158,9 +158,8 @@ private theorem stake_le_total {state : BeaconState preset fork} {total : Gwei}
 
 /-- The quorum drifts from a call's pulled-up state to a counting state by at most the pin reserve.
 
-The bound holds under the drift setting and from Electra, so for `pectra ≤ fork < glamsterdam`. -/
+The bound holds under the drift setting, so for `altair ≤ fork < glamsterdam`. -/
 theorem le_pinReserve (h : Setting config checks g split fin pulled anc counted V)
-    (electra : .pectra ≤ fork)
     {total pulledTotal : Gwei} (totalOk : getTotalActiveBalance counted = .ok total)
     (pulledOk : getTotalActiveBalance pulled = .ok pulledTotal) :
     -- The quorum at the counting state and `V` at the pulled-up state weigh three each.
@@ -182,16 +181,16 @@ theorem le_pinReserve (h : Setting config checks g split fin pulled anc counted 
   have highLe : highC ≤ (getCurrentEpoch pulled).toNat := by omega
   have highLeR : high ≤ (getCurrentEpoch pulled).toNat := by omega
   clear hHigh hHighC
-  obtain ⟨events, replayed⟩ := tail.balanceEvents_ok h.early high
-  obtain ⟨eventsC, replayedC⟩ := tailC.balanceEvents_ok h.early highC
+  obtain ⟨events, replayed⟩ := tail.balanceEvents_ok_any_fork high
+  obtain ⟨eventsC, replayedC⟩ := tailC.balanceEvents_ok_any_fork highC
   have key := drift_le_costs h
   have tC := stake_le_total totalOk
   have tR := stake_le_total pulledOk
   obtain ⟨toFin⟩ := h.toFin
   obtain ⟨fromFin⟩ := h.fromFin
   obtain ⟨b, toB, pre, sameEpoch, link, earlier, shape⟩ := split_epoch_start toFin fromFin
-  obtain ⟨eventsF, replayedF⟩ := fromFin.balanceEvents_ok h.early high
-  obtain ⟨eventsP, replayedP⟩ := pre.balanceEvents_ok h.early highC
+  obtain ⟨eventsF, replayedF⟩ := fromFin.balanceEvents_ok_any_fork high
+  obtain ⟨eventsP, replayedP⟩ := pre.balanceEvents_ok_any_fork highC
   have sV := two_le_three (Internal.cV_le (config := config) h high endEpoch events fromFin
     replayedF
     tailC highC endEpochC replayedC)
@@ -204,7 +203,7 @@ theorem le_pinReserve (h : Setting config checks g split fin pulled anc counted 
   have sJ := Internal.joinedCost_le (config := config) h tail high endEpoch replayed fromFin
     replayedF tailC highC endEpochC replayedC
   -- The terms that `keyExtra` adds are paid by the flow split, the units and the induced leak.
-  have reg := Internal.registry_bounds (config := config) h electra tail high endEpoch replayed
+  have reg := Internal.registry_bounds (config := config) h tail high endEpoch replayed
       fromFin
     replayedF
     tailC highC endEpochC replayedC toB pre sameEpoch earlier replayedP
@@ -225,7 +224,7 @@ theorem le_pinReserve (h : Setting config checks g split fin pulled anc counted 
   have b1 := Internal.budget_exiting (config := config) h tailC
   have b2 := Internal.budget_late (config := config) h
   have b3 := Internal.budget_queues (config := config) h tailC
-  have b4 := Internal.budget_credits (config := config) h electra toB link pre sameEpoch tailC highC
+  have b4 := Internal.budget_credits (config := config) h toB link pre sameEpoch tailC highC
     endEpochC replayedC
   have b5 := Internal.budget_branchR (config := config) h tail high endEpoch replayed
       fromFin toB
@@ -273,14 +272,6 @@ theorem le_pinReserve (h : Setting config checks g split fin pulled anc counted 
     replayedF
     tailC highC endEpochC replayedC pre reg.1 reg.2
   simp only [Internal.whistleActiveRow] at b14
-  -- From Electra no block deposit credits a key, so the created slashed keys' top-ups are zero.
-  have topUpCS : Internal.wShare preset fork (∑ v ∈ Internal.createdSlashed counted split,
-      Internal.topUpC tailC highC v.toNat) = 0 := by
-    rw [Finset.sum_eq_zero fun v _ => Internal.topUpC_of_electra tailC electra h.early highC
-      v.toNat]
-    have quotient := h.facts.whistleblower fork
-    unfold Internal.wShare
-    exact Nat.div_eq_of_lt (by omega)
   have b19 := Internal.budget_joinRise (config := config) h
   have b20 := Internal.newlySlashed_active_split (config := config) h
   have b21 := Internal.budget_capSlots (config := config) h

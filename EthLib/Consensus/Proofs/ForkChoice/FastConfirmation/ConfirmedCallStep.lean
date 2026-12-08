@@ -989,15 +989,15 @@ private theorem Execution.stepCtx_good_of_run [DecidablePred (· ∈ J)] {Δ : �
     (enough : HeldRunStakeFloor (e := e) pre horizon limit)
     (terminal : HeldTerminalStakeFloor (e := e) horizon limit)
     (absent : AnchorParentAbsent (e := e) limit)
-    -- An assumption on the run outside Electra up to Gloas: each call's justification is pinned.
-    (pinned : ¬ (.pectra ≤ fork ∧ fork < .glamsterdam) →
+    -- An assumption on the run outside Altair up to Gloas: each call's justification is pinned.
+    (pinned : ¬ (.altair ≤ fork ∧ fork < .glamsterdam) →
       JustifiedPinned (e := e) anchorEpoch 0 0 limit)
-    -- An assumption on the run from Electra up to Gloas: the pin, or the guard and preset facts.
+    -- An assumption on the run from Altair up to Gloas: the pin, or the guard and preset facts.
     --
     -- With the guard, the preset facts and the other premises, the pin follows without evidence.
     --
     -- The preset facts hold on mainnet and minimal.
-    (pinOrGuard : .pectra ≤ fork → fork < .glamsterdam →
+    (pinOrGuard : .altair ≤ fork → fork < .glamsterdam →
       JustifiedPinned (e := e) anchorEpoch 0 0 limit ∨
         (PinGuarded (e := e) limit ∧ PinPresetFacts preset))
     -- An assumption on the run: the anchor's latest header is the anchor block's.
@@ -1060,9 +1060,9 @@ private theorem Execution.stepCtx_good_of_run [DecidablePred (· ∈ J)] {Δ : �
     afterAnchor byzantine
   by_cases bad : Bad (e := e) pre limit
   · exact .inr bad
-  -- From Electra up to Gloas, the voters of each call pin its justification.
+  -- From Altair up to Gloas, the voters of each call pin its justification.
   have pinnedRun : JustifiedPinned (e := e) anchorEpoch 0 0 limit := by
-    by_cases window : .pectra ≤ fork ∧ fork < .glamsterdam
+    by_cases window : .altair ≤ fork ∧ fork < .glamsterdam
     · rcases pinOrGuard window.1 window.2 with held | ⟨guarded, facts⟩
       · exact held
       -- Without evidence, each honest finalized checkpoint is on each honest justified chain.
@@ -1167,15 +1167,15 @@ theorem Execution.callInvariant_of_run [DecidablePred (· ∈ J)] {Δ : ℕ} {an
     (enough : HeldRunStakeFloor (e := e) pre horizon limit)
     (terminal : HeldTerminalStakeFloor (e := e) horizon limit)
     (absent : AnchorParentAbsent (e := e) limit)
-    -- An assumption on the run outside Electra up to Gloas: each call's justification is pinned.
-    (pinned : ¬ (.pectra ≤ fork ∧ fork < .glamsterdam) →
+    -- An assumption on the run outside Altair up to Gloas: each call's justification is pinned.
+    (pinned : ¬ (.altair ≤ fork ∧ fork < .glamsterdam) →
       JustifiedPinned (e := e) anchorEpoch 0 0 limit)
-    -- An assumption on the run from Electra up to Gloas: the pin, or the guard and preset facts.
+    -- An assumption on the run from Altair up to Gloas: the pin, or the guard and preset facts.
     --
     -- With the guard, the preset facts and the other premises, the pin follows without evidence.
     --
     -- The preset facts hold on mainnet and minimal.
-    (pinOrGuard : .pectra ≤ fork → fork < .glamsterdam →
+    (pinOrGuard : .altair ≤ fork → fork < .glamsterdam →
       JustifiedPinned (e := e) anchorEpoch 0 0 limit ∨
         (PinGuarded (e := e) limit ∧ PinPresetFacts preset))
     -- An assumption on the run: the anchor's latest header is the anchor block's.
@@ -1307,15 +1307,15 @@ theorem Execution.segmentMembers_cover_of_run [DecidablePred (· ∈ J)] {Δ : �
     (enough : HeldRunStakeFloor (e := e) pre horizon limit)
     (terminal : HeldTerminalStakeFloor (e := e) horizon limit)
     (absent : AnchorParentAbsent (e := e) limit)
-    -- An assumption on the run outside Electra up to Gloas: each call's justification is pinned.
-    (pinned : ¬ (.pectra ≤ fork ∧ fork < .glamsterdam) →
+    -- An assumption on the run outside Altair up to Gloas: each call's justification is pinned.
+    (pinned : ¬ (.altair ≤ fork ∧ fork < .glamsterdam) →
       JustifiedPinned (e := e) anchorEpoch 0 0 limit)
-    -- An assumption on the run from Electra up to Gloas: the pin, or the guard and preset facts.
+    -- An assumption on the run from Altair up to Gloas: the pin, or the guard and preset facts.
     --
     -- With the guard, the preset facts and the other premises, the pin follows without evidence.
     --
     -- The preset facts hold on mainnet and minimal.
-    (pinOrGuard : .pectra ≤ fork → fork < .glamsterdam →
+    (pinOrGuard : .altair ≤ fork → fork < .glamsterdam →
       JustifiedPinned (e := e) anchorEpoch 0 0 limit ∨
         (PinGuarded (e := e) limit ∧ PinPresetFacts preset))
     -- An assumption on the run: the anchor's latest header is the anchor block's.
@@ -1479,15 +1479,15 @@ theorem Execution.confirmedRoot_covers [DecidablePred (· ∈ J)] {Δ : ℕ} {an
     (enough : HeldRunStakeFloor (e := e) pre horizon limit)
     (terminal : HeldTerminalStakeFloor (e := e) horizon limit)
     (absent : AnchorParentAbsent (e := e) limit)
-    -- An assumption on the run outside Electra up to Gloas: each call's justification is pinned.
-    (pinned : ¬ (.pectra ≤ fork ∧ fork < .glamsterdam) →
+    -- An assumption on the run outside Altair up to Gloas: each call's justification is pinned.
+    (pinned : ¬ (.altair ≤ fork ∧ fork < .glamsterdam) →
       JustifiedPinned (e := e) anchorEpoch 0 0 limit)
-    -- An assumption on the run from Electra up to Gloas: the pin, or the guard and preset facts.
+    -- An assumption on the run from Altair up to Gloas: the pin, or the guard and preset facts.
     --
     -- With the guard, the preset facts and the other premises, the pin follows without evidence.
     --
     -- The preset facts hold on mainnet and minimal.
-    (pinOrGuard : .pectra ≤ fork → fork < .glamsterdam →
+    (pinOrGuard : .altair ≤ fork → fork < .glamsterdam →
       JustifiedPinned (e := e) anchorEpoch 0 0 limit ∨
         (PinGuarded (e := e) limit ∧ PinPresetFacts preset))
     -- An assumption on the run: the anchor's latest header is the anchor block's.
