@@ -131,7 +131,7 @@ private theorem frameLeaves (env : BlockEnvironment fork) (block : Block fork Tr
     · cases hc
   out _ _ _ _ _ _ _ _ _ := trivial
   inv hf _ _ _ _ _ ready h hf' keyed :=
-    applyFrameTransaction_hasNonceOrCode (Nat.le_trans (by decide) hf) h (ready hf' keyed)
+    applyFrameTransaction_hasNonceOrCode hf h (ready hf' keyed)
 
 /-- The body of a block never fails with the state error for an absent account.
 

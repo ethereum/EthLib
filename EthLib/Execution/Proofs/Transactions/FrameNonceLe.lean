@@ -1,6 +1,8 @@
 module
 
-public import EthLib.Execution.Proofs.Transactions.FrameSteps
+public import EthLib.Execution.Proofs.Transactions.FrameMarks
+public import EthLib.Execution.Proofs.Transactions.NoAccount
+public import EthLib.Execution.Proofs.Evm.Call.Fresh
 public import EthLib.Execution.Proofs.Transactions.ProofFrame
 
 /-!
@@ -76,7 +78,57 @@ theorem frameSteps_nonceLe (start : TransactionState) {blockEnv : BlockEnvironme
     ⟨vpoint.1.trans (nonceLe_restoreTxState (vrun.2.trans vpoint.2.symm)),
       vrun.2⟩
 
-/-- A frame transaction that passes its checks lowers no nonce of the block it runs on. -/
+/-- Every nonce of `start` is at most that of the state, which sits on the same block.
+
+Each account that the state created was created in `start`, or had nonce 0 there. -/
+def FrameCreatedFresh (start state : TransactionState) : Prop :=
+  FrameNonceLe start state ∧
+    ∀ address ∈ state.createdAccounts,
+      address ∈ start.createdAccounts ∨ (start.getAccount address).nonce = 0
+
+/-- Each step of a frame transaction keeps the order of nonces, and creates only fresh accounts. -/
+theorem frameSteps_createdFresh (start : TransactionState) {blockEnv : BlockEnvironment fork}
+    {env : FrameTxEnv} {gasPrice : Nat} {precompiles : Address → Option Address} :
+    FrameSteps fork blockEnv env gasPrice precompiles (FrameCreatedFresh start) := by
+  have N := frameSteps_nonceLe (blockEnv := blockEnv) (env := env) (gasPrice := gasPrice)
+    (precompiles := precompiles) start
+  exact {
+    read a valid := ⟨N.read a valid.1, by simpa using valid.2⟩
+    clearTransient valid := ⟨N.clearTransient valid.1, valid.2⟩
+    withReads valid h := ⟨N.withReads valid.1 h, valid.2⟩
+    claim valid h := ⟨N.claim valid.1 h,
+      (proveClaim_sameWrites h).2.2 ▸ valid.2⟩
+    approve henv valid h := ⟨N.approve henv valid.1 h,
+      (rel_of_approved (P := fun a b => b.createdAccounts = a.createdAccounts) (fun _ => rfl)
+        (fun hab hbc => hbc.trans hab) TransactionState.createdAccounts_modifyState
+        TransactionState.createdAccounts_modifyState TransactionState.createdAccounts_setStorage
+        h) ▸ valid.2⟩
+    call {index frame run state first ended} valid hprep hrun := by
+      refine ⟨N.call valid.1 hprep hrun, fun a ha => ?_⟩
+      -- The first frame only records reads, so it keeps the nonces and the created accounts.
+      have hle : NonceLe start first.state := valid.1.1.trans (framePrepare_rel (R := NonceLe)
+        NonceLe.refl (fun hab hbc => hab.trans hbc)
+        (fun _ _ => NonceLe.of_getAccountOptional fun _ => rfl) hprep)
+      have hcr := createdAccounts_prepareFirstFrame hprep
+      -- A call runs code only at an account that holds code.
+      have fr := createsFresh_processMessage hrun fun hs =>
+        .inl (codeHash_prepareFirstFrame rfl hprep hs)
+      by_cases hold : a ∈ first.state.createdAccounts
+      · exact valid.2 a (hcr ▸ hold)
+      · rcases fr.fresh a ha hold with h0 | h0
+        · exact .inr (Nat.le_zero.mp (h0.1 ▸ hle a))
+        · exact h0.elim
+    writePending valid hprep hrun hnone vrun :=
+      ⟨N.writePending valid.1 hprep hrun hnone vrun.1,
+        fun a ha => vrun.2 a (by
+          rwa [(TransactionState.writePendingCode_fields fork _).2.2.2.1] at ha)⟩
+    restore vrun vpoint _ :=
+      ⟨⟨vpoint.1.1.trans (nonceLe_restoreTxState (vrun.1.2.trans vpoint.1.2.symm)), vrun.1.2⟩,
+        vrun.2⟩ }
+
+/-- A frame transaction that passes its checks lowers no nonce of the block it runs on.
+
+The accounts that its frames mark were created in it, with nonce 0 in the block. -/
 theorem processFrameTransaction_nonceLe {blockEnv : BlockEnvironment fork}
     {validation : FrameValidation} {env : FrameTxEnv} {fees : FrameFees}
     {baseFee blobBaseFee : Nat} {precompiles : Address → Option Address}
@@ -87,12 +139,30 @@ theorem processFrameTransaction_nonceLe {blockEnv : BlockEnvironment fork}
       included.state precompiles = .ok out) :
     NonceLe (.ofBlock block) out.state := by
   obtain ⟨hw, hp⟩ := checkFrameInclusion_sameWrites hcheck
-  -- The checks only read.
-  have vin : FrameNonceLe (.ofBlock block) included.state :=
-    ⟨NonceLe.of_getAccountOptional fun address => hw.getAccountOptional hp address, hp⟩
-  -- A credit changes only a balance.
-  exact ((frameSteps_nonceLe _).processFrameTransaction (fun valid h =>
-    ⟨valid.1.trans (nonceLe_createEther h), (TransactionState.parent_createEther h).trans valid.2⟩)
-    h vin).1
+  have hfork : .dencun ≤ fork := Nat.le_trans (by decide) included.since
+  -- The checks only read, and create no account.
+  have hblock : NonceLe (.ofBlock block) included.state :=
+    NonceLe.of_getAccountOptional fun address => hw.getAccountOptional hp address
+  have hnone : ∀ address, address ∉ included.state.createdAccounts := fun address => by
+    rw [checkFrameInclusion_createdAccounts hcheck]
+    simp [TransactionState.ofBlock]
+  obtain ⟨run, payer, paid, hrun, -, hpaid, hdel⟩ := processFrameTransaction_eq_ok h
+  obtain ⟨-, keeps, -⟩ := hpaid.facts
+  have vrun := (frameSteps_createdFresh included.state).runFrames _ _ _ run hrun
+    (FrameSteps.loopHas_start ⟨⟨NonceLe.refl _, rfl⟩, fun a ha => .inl ha⟩)
+  -- The frames mark only accounts that the transaction created.
+  have created := (markSteps_created hfork).runFrames hfork _ _ _ run hrun
+    (loopMarks_start (fun _ h => nomatch h))
+  intro address
+  by_cases hmarked : address ∈ run.journal.marked
+  · -- A marked account had nonce 0 when the frames started.
+    rcases vrun.2 address (created address hmarked) with hc | h0
+    · exact absurd hc (hnone address)
+    · exact Nat.le_trans (hblock address) (Nat.le_trans (Nat.le_of_eq h0) (Nat.zero_le _))
+  · -- Another account keeps the nonce it had after the frames.
+    have hacc := (sameOutside_deleteMarkedAccounts hdel).getAccount_eq
+      (address := address) (by simpa using hmarked)
+    rw [hacc, (keeps address).1]
+    exact Nat.le_trans (hblock address) (vrun.1.1 address)
 
 end EthLib.Execution.Transactions

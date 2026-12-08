@@ -118,8 +118,8 @@ theorem applyTransaction_hasNonceOrCode (hfork : .provisional ≤ fork)
   obtain ⟨included, out, -, hout, -, -, hjoin⟩ := applyTransaction_eq_ok h
   exact hasNonceOrCode_join hjoin (Transactions.processTransaction_hasNonceOrCode hfork hout hnc)
 
-/-- From Spurious Dragon, a frame transaction that enters the body keeps a nonce or code. -/
-theorem applyFrameTransaction_hasNonceOrCode (hfork : .spuriousDragon ≤ fork)
+/-- From Hegotá, a frame transaction that enters the body keeps a nonce or code. -/
+theorem applyFrameTransaction_hasNonceOrCode (hfork : .hegota ≤ fork)
     {env : BlockEnvironment fork} {index : Nat} {before after : BodyOutput fork}
     {tx : FrameTransactions.FrameTransaction}
     (h : applyFrameTransaction (N := Except BlockError) env index before tx = .ok after)

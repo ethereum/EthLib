@@ -463,6 +463,7 @@ theorem processFrameTransaction_logs {env : BlockEnvironment fork} {validation :
   · rename_i payer _
     obtain ⟨_, -, h⟩ := bind_ok_iff.mp h
     obtain ⟨_, -, h⟩ := bind_ok_iff.mp h
+    obtain ⟨_, -, h⟩ := bind_ok_iff.mp h
     cases h
     simp [List.flatMap_def]
   · cases h
@@ -489,6 +490,7 @@ theorem processFrameTransaction_gasUsed_le {env : BlockEnvironment fork}
   obtain ⟨run, -, h⟩ := bind_ok_iff.mp h
   split at h
   · obtain ⟨_, -, h⟩ := bind_ok_iff.mp h
+    obtain ⟨_, -, h⟩ := bind_ok_iff.mp h
     obtain ⟨_, -, h⟩ := bind_ok_iff.mp h
     cases h
     exact settleFrameGas_gasUsed_le ..

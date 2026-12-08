@@ -200,6 +200,21 @@ theorem keepsAt_settleGas (hyp : CodeHyp code) {env : BlockEnvironment fork}
     · exact ⟨hold, rfl⟩
   · exact credit h2
 
+/-- The deletion of the marked accounts keeps every code. -/
+theorem getCode_deleteMarkedAccounts {state state' : TransactionState}
+    {marked : Std.ExtTreeSet Address}
+    (h : deleteMarkedAccounts fork state marked = .ok state') (codeHash : Hash32) :
+    state'.getCode codeHash = state.getCode codeHash :=
+  deleteMarkedAccounts_rel (R := fun a b => b.getCode codeHash = a.getCode codeHash)
+    (fun _ => rfl) (fun hab hbc => hbc.trans hab)
+    (fun _ _ _ hmid => by
+      unfold getCode
+      rw [TransactionState.parent_clearAccountPreservingBalance hmid]
+      dsimp only [clearAccountPreservingBalance] at hmid
+      rw [codeWrites_modifyState hmid]
+      rfl)
+    (fun _ _ _ _ => rfl) h
+
 /-- The deletions at the end of a transaction keep every code. -/
 theorem getCode_deleteAccounts {state state' : TransactionState} {output : CallOutput}
     (h : deleteAccounts fork state output = .ok state') (codeHash : Hash32) :
@@ -237,7 +252,7 @@ theorem getCode_deleteAccounts {state state' : TransactionState} {output : CallO
       dsimp only
       split <;> rfl
   have hparent : state'.parent = state.parent := by
-    unfold deleteAccounts at h
+    unfold deleteAccounts deleteMarkedAccounts at h
     obtain ⟨deleted, hdeleted, h⟩ := bind_ok_iff.mp h
     cases h
     rw [Std.ExtTreeSet.foldlM_eq_foldlM_toList] at hdeleted

@@ -100,7 +100,7 @@ theorem keptOrWiped_deleteAccounts {state state' : State.TransactionState} {outp
       · exact keptOrWiped_clearAccountPreservingBalance hmid
       · cases hmid
         exact keptOrWiped_destroyAccount _
-  unfold deleteAccounts at h
+  unfold deleteAccounts deleteMarkedAccounts at h
   obtain ⟨deleted, hdeleted, h⟩ := bind_ok_iff.mp h
   cases h
   rw [Std.ExtTreeSet.foldlM_eq_foldlM_toList] at hdeleted
@@ -202,7 +202,7 @@ theorem keptOrWipedEmpty_deleteAccounts {state state' : State.TransactionState}
       · exact .of_sameOutside (sameOutside_clearAccountPreservingBalance hmid) hout
       · cases hmid
         exact .of_sameOutside (sameOutside_destroyAccount _ _) hout
-  unfold deleteAccounts at h
+  unfold deleteAccounts deleteMarkedAccounts at h
   obtain ⟨deleted, hdeleted, h⟩ := bind_ok_iff.mp h
   cases h
   rw [Std.ExtTreeSet.foldlM_eq_foldlM_toList] at hdeleted

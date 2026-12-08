@@ -908,7 +908,7 @@ theorem runTransaction_gasUsed_le {env : BlockEnvironment fork} {block : State.B
 theorem deleteAccounts_ne_error (state : State.TransactionState) (output : CallOutput)
     (e : State.StateError) : deleteAccounts fork state output ≠ .error e := by
   intro h
-  unfold deleteAccounts at h
+  unfold deleteAccounts deleteMarkedAccounts at h
   rcases Base.bind_eq_error h with h | ⟨_, -, h⟩
   · rw [Std.ExtTreeSet.foldlM_eq_foldlM_toList] at h
     refine foldlM_ne_error_of_step (fun _ _ h => ?_) _ _ h

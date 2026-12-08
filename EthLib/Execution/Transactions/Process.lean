@@ -449,28 +449,36 @@ structure TransactionOutput where
 def TransactionOutput.block (output : TransactionOutput) : BlockState :=
   output.state.incorporateTxIntoBlock.parent
 
+/-- The state after the accounts that SELFDESTRUCT marked, `marked`, are deleted at `fork`.
+
+Before Glamsterdam, each one is deleted.
+
+From Glamsterdam, each one loses its nonce, code and storage, and keeps its balance.
+
+It goes only when that leaves it empty.
+
+That rule is [EIP-8246][eip8246], in Last Call.
+
+[eip8246]: https://eips.ethereum.org/EIPS/eip-8246#specification -/
+def deleteMarkedAccounts (fork : Fork) (state : TransactionState)
+    (marked : Std.ExtTreeSet Address) : Except State.StateError TransactionState :=
+  -- Each account to delete, the paper's `sigma'[i] = {}` for `i in A_s`.
+  marked.foldlM (init := state) fun state address =>
+    -- From Glamsterdam, it loses its nonce, code and storage, and keeps its balance.
+    if fork ≥ .glamsterdam then state.clearAccountPreservingBalance fork address
+    -- Before, it is deleted.
+    else pure (state.destroyAccount address)
+
 /-- The state after the end of a transaction at `fork`: the deletions of its accounts.
 
 Each account that SELFDESTRUCT marked is handled first.
 
 Then, from Spurious Dragon to Paris, each touched empty one goes, by [EIP-161][eip161].
 
-From Glamsterdam, a marked account loses its nonce, code and storage, and keeps its balance.
-
-It goes only when that leaves it empty.
-
-That rule is [EIP-8246][eip8246], in Last Call.
-
-[eip161]: https://eips.ethereum.org/EIPS/eip-161#specification
-[eip8246]: https://eips.ethereum.org/EIPS/eip-8246#specification -/
+[eip161]: https://eips.ethereum.org/EIPS/eip-161#specification -/
 def deleteAccounts (fork : Fork) (state : TransactionState) (output : CallOutput) :
     Except State.StateError TransactionState := do
-  -- Each account to delete, the paper's `sigma'[i] = {}` for `i in A_s`.
-  let state ← output.accountsToDelete.foldlM (init := state) fun state address =>
-    -- From Glamsterdam, it loses its nonce, code and storage, and keeps its balance.
-    if fork ≥ .glamsterdam then state.clearAccountPreservingBalance fork address
-    -- Before, it is deleted.
-    else pure (state.destroyAccount address)
+  let state ← deleteMarkedAccounts fork state output.accountsToDelete
   -- `sigma'[i] = {}` for `i in A_t` if `DEAD(sigma*, i)`, from Spurious Dragon to Paris.
   return state.destroyTouchedEmptyAccounts fork output.touchedAccounts.toList
 

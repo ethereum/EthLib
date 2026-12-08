@@ -9,6 +9,10 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean on the PQ branch, a frame transaction and a transaction delete their marked accounts by one rule ([#5604](https://github.com/ethereum/EthLib/issues/5604)).
+  `Execution/Proofs/Transactions/FrameMarks.lean` (new): `processFrameTransaction_deletesMarked` (from Glamsterdam, every marked account was created in the transaction and ends with nonce 0, no code and no storage, keeping the balance it has after the two credits of the fees, `FramePaid`; every other account reads as after those credits), `processFrameTransaction_deletesNone` (from the provisional fork, the state at the end is the state after the credits), and the loop facts `executeFrame_marked`, `markSteps_created`, `markSteps_none` and `processFrameTransaction_eq_ok`.
+  `Execution/Proofs/Transactions/Deletion.lean`: `deleteAccounts_eq_deleteMarkedAccounts`, `runTransaction_deleteMarkedAccounts`, `sameOutside_deleteMarkedAccounts` and `deleteMarkedAccounts_clears`.
+
 - In Lean on the PQ branch, the state transition before PQ does not read the PQ fork epoch ([#5627](https://github.com/ethereum/EthLib/issues/5627)).
   `Config.withoutPq` (new, `Consensus/Proofs/ForkSchedule.lean`) is the configuration with the upgrade to PQ at the far future epoch; `forkAtEpoch_of_lt_pq` now states its configuration through it.
   The processing of a slot before its upgrades (`advanceSlot`), a block before PQ and every upgrade run the same under it (`Consensus/Proofs/Transition/WithoutPq.lean`); away from Heze an upgrade is due under it exactly when it is due, and from Heze, with at least two slots per epoch, none is.
@@ -2723,6 +2727,13 @@ Not yet released.
   Most of these proofs take the result to be the state after the block step, which the new step changes.
 
 ### Changes that break callers
+
+- In Lean on the PQ branch, a frame transaction of EIP-8141 deletes the accounts that SELFDESTRUCT marked, once, after its last frame ([#5604](https://github.com/ethereum/EthLib/issues/5604)).
+  Before, `processFrameTransaction` (`Execution/Transactions/FrameProcess.lean`) dropped the marks, so at Hegotá and PQ a contract that a frame transaction created and destroyed kept its nonce, code and storage.
+  `FrameJournal` gains `marked`, the accounts that the frames that succeeded marked; a rollback restores the marks of its point.
+  `deleteMarkedAccounts` (new, `Execution/Transactions/Process.lean`) is the deletion of the marked accounts, and `deleteAccounts` now calls it before the deletion of the touched empty accounts.
+  `FrameSteps.processFrameTransaction` takes `delete`, that the deletion keeps the property; `processFrameTransaction_hasNonceOrCode` and `applyFrameTransaction_hasNonceOrCode` hold from Hegotá, where frame transactions start, in place of Spurious Dragon; `processFrameTransaction_rebuildState` takes `.dencun ≤ fork`; `processFrameTransaction_goodAt` takes `.dencun ≤ fork` and that the state has not created the account, and `FrameGood` adds that conjunct.
+  Migration: pass the deletion step to `FrameSteps.processFrameTransaction` (`deleteMarkedAccounts_rel` builds it from one step); pass Hegotá or Cancun where those theorems now ask for it.
 
 - In Lean on the PQ branch, the part `exitedClear` of `BuilderDebtCovered` and of `BuilderDebtSettled` reads `ExitedClear` (`Consensus/Proofs/Transition/BuilderDebt.lean`) ([#5627](https://github.com/ethereum/EthLib/issues/5627)).
   Before PQ a builder that has started to exit still owes nothing, with no reserve; `BuilderDebtCovered.exitedClear_iff_of_lt_pq` and `BuilderDebtSettled.exitedClear_iff_of_lt_pq` state that the new part is the old one there.
