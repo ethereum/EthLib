@@ -2506,6 +2506,15 @@ Not yet released.
   `processValidatorPqRegistrationRequest_keys_nodup` now also asks that the owners of the registrations be distinct, which `PqRegistrationsDistinct` already holds.
   Without it a second registration of the same validator could keep the key that the request writes over the first.
   Builder registrations do not change.
+- In Lean, `ProposalConditions` takes the signature checks of the run after the configuration ([#5627](https://github.com/ethereum/EthLib/issues/5627)).
+  From PQ, `complete` takes a STARK proof and returns a block that carries it, without assuming that it verifies.
+  The BLS key equation and the non-cancellation conditions apply only before PQ; the registry lookup still applies at every fork.
+  Before PQ, pass `Since.absent beforePq` to `complete`.
+  A proof of `complete` takes the STARK proof after the length bound and shows that the block carries it, which before PQ holds by `absurd`; `committeeKeys` and `slotKeys` take `fork < .pq` as their first premise, and `registered` asks for the key equation only under `fork < .pq`.
+  `ContinuationConditions.propose` and `ForkContinuationConditions.propose` read `ProposalConditions config .bls`, which before PQ is equivalent to the old conditions.
+  `exists_honestBlock_gathersVotes` and `applySignedBlock_of_processBlock` still stop before PQ.
+  They take the signature checks of the run, with the hypothesis that before PQ its signature check is BLS verification and, for gathering, that its aggregate check is BLS aggregate verification.
+
 - In Lean, on the PQ branch, the drift, replay and liveness results that hold at every fork up to Heze hold at every fork before PQ ([#5627](https://github.com/ethereum/EthLib/issues/5627)).
   Theorems whose run could reach PQ take a guard: `beforePq : y.fork < .pq`, an `early : _ < .pq` or a `PqUncrossed` argument.
   `Step.balanceEvents` (`DirectSafety/IntervalFunding.lean`) fails for a block at PQ and for a slot that reaches PQ, so a successful replay ends before PQ (`Step.balanceEvents_beforePq`, `Run.balanceEvents_beforePq`).
@@ -3847,7 +3856,8 @@ Not yet released.
   `processSyncCommitteeContributions` gives the sync aggregate with no bit set and the point at infinity as its signature.
   In Python, `get_aggregate_signature` and `compute_on_chain_aggregate` return `None` at that point.
   In Lean, `fastAggregateVerify_getAggregateSignature`, `honestAttestation_exists_ok` and `honestSlotAggregate_exists_ok` assume that the honest signatures do not aggregate to that point, with the new `Signatures.Apart` (`Cryptography/Proofs/Bls/SignaturesCorrect.lean`).
-  The fields `committeeKeys` and `slotKeys` of `ProposalConditions` (`Consensus/Proofs/LivenessBlock.lean`) assume the same of the honest signatures of each vote, at every fork for a committee; `sum_ne_zero_of_apart` derives the former sums of keys from them.
+  The fields `committeeKeys` and `slotKeys` of `ProposalConditions` (`Consensus/Proofs/LivenessBlock.lean`) assume the same for the honest signatures of each vote: `committeeKeys` before PQ and `slotKeys` from Electra until PQ.
+  `sum_ne_zero_of_apart` derives the former sums of keys from these conditions.
   `constructAggregate_spec`, `computeOnChainAggregate_spec`, `committeeBits_computeOnChainAggregate`, `processSyncCommitteeContributions_spec`, `exists_constructAggregate_eq_error_iff` and `exists_constructAggregateOfSingleAttestations_eq_error_iff` take or give the new forms; `computeOnChainAggregate_eq_ok_none` is new.
   `aggregateAttestation_internal_iff_faults_of_lt_electra`, `aggregateAttestation_internal_iff_faults_of_electra` and `produceSyncCommitteeContribution_internal_iff` gain the fault at infinity.
 

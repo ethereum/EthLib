@@ -55,8 +55,8 @@ structure ContinuationConditions (config : Config) (honest : Finset ValidatorInd
   propose : w.state.slot ∈ proposals → w.state.latestBlockHeader.slot < w.state.slot →
     ∃ (budget scoreBound : Nat) (proposer : ValidatorIndex),
       getBeaconProposerIndex w.state = .ok proposer ∧ proposer ∈ honest ∧
-        ProposalConditions config honest payloadVote key vrfSeed budget scoreBound gap w.state
-          proposer
+        ProposalConditions config .bls honest payloadVote key vrfSeed budget scoreBound gap
+          w.state proposer
 
 /-- The conditions on a state of the continuation, at every fork before PQ. -/
 structure ForkContinuationConditions (config : Config) (honest : Finset ValidatorIndex)
@@ -90,8 +90,8 @@ structure ForkContinuationConditions (config : Config) (honest : Finset Validato
   propose : w.state.slot ∈ proposals → w.state.latestBlockHeader.slot < w.state.slot →
     ∃ (budget scoreBound : Nat) (proposer : ValidatorIndex),
       getBeaconProposerIndex w.state = .ok proposer ∧ proposer ∈ honest ∧
-        ProposalConditions config honest payloadVote key vrfSeed budget scoreBound gap w.state
-          proposer
+        ProposalConditions config .bls honest payloadVote key vrfSeed budget scoreBound gap
+          w.state proposer
 
 /-- The conditions of a state before Gloas are its conditions at every fork. -/
 theorem ContinuationConditions.toFork {honest : Finset ValidatorIndex}
@@ -191,7 +191,8 @@ private theorem exists_epochStage
       conditions.propose proposed fresh'
     have altairW : .altair ≤ fork :=
       Nat.le_trans altair (fork_le_of_chainSteps (pre.append run).chainSteps)
-    exact exists_honestBlock_gathersVotes valid altairW conditions.beforePq parameters.lookahead
+    exact exists_honestBlock_gathersVotes valid (checks := .bls)
+      (blsChecked := fun _ => ⟨rfl, rfl⟩) altairW conditions.beforePq parameters.lookahead
       periodFits roots
       (gloasRoots ⟨fork, w⟩ (pre.append run) (honestPre.append honestRun)
         (blocksPre.append blocksRun) within) increment scaled
