@@ -1002,12 +1002,11 @@ private theorem whistle_of_close (h : Setting config checks g split fin pulled a
       (Internal.bandC pre highC i + Internal.bandR (eventsF ++ events) i + Internal.bandX fin highC
         i + Internal.slashR t i))
     -- The credits `Cr` and the sync debits are credits of the slack.
-    (hCr : Cr ≤ Internal.propN tailC highC i + Internal.depPre eventsC i + Internal.whistC tailC
-      highC i +
-      Internal.syncCr eventsC i + Internal.consAmt eventsC i)
+    (hCr : Cr ≤ Internal.propN tailC highC i + Internal.depPreAt tailC highC eventsC i +
+      Internal.whistC tailC highC i + Internal.syncCr eventsC i + Internal.consAmt eventsC i)
     (hcredC : Internal.credC pre highC i ≤ Internal.credC tailC highC i)
-    (hcredN : Internal.credC pre highC i ≤ Internal.propN tailC highC i + Internal.depPre eventsC i
-      + Internal.consAmt eventsC i)
+    (hcredN : Internal.credC pre highC i ≤ Internal.propN tailC highC i +
+      Internal.depPreAt tailC highC eventsC i + Internal.consAmt eventsC i)
     (hwhist : Internal.whistC pre highC i ≤ Internal.whistC tailC highC i)
     (hsync : Internal.syncCr eventsPre i ≤ Internal.syncCr eventsC i)
     -- The key's bands of the prefix are within those of the whole run.
@@ -1119,11 +1118,13 @@ private theorem credC_prefix_le (h : Setting config checks g split fin pulled an
       -- The proposer credits are at most those of the whole run.
       --
       -- The deposit bound counts only deposits made before the key was slashed.
-      Internal.propN ((pre.snoc step).append post) highC i + Internal.depPre eventsC i +
+      Internal.propN ((pre.snoc step).append post) highC i +
+        Internal.depPreAt ((pre.snoc step).append post) highC eventsC i +
         -- The consolidation credits are at most the total applied to the key.
         Internal.consAmt eventsC i := by
   obtain ⟨v, rfl, e1, t, replayed1, rfl, clean⟩ :=
     prefix_prologue h electra pre step post highC replayedC i flag
+  rw [Internal.depPreAt_of_electra _ electra]
   have whole := pre.snoc_append_eq step post
   rw [whole] at replayedC ⊢
   have depPreOk := Internal.deposits_le_depPre e1 v.toNat clean
