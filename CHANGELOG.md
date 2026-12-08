@@ -12,7 +12,13 @@ Not yet released.
 - In Lean, the slots of the blocks along steps of a chain strictly increase (`block_slot_lt_of_chainSteps`, `Consensus/Proofs/Transition/RootLinks.lean`, [#5627](https://github.com/ethereum/EthLib/issues/5627)).
   Two signed blocks that apply, with steps of a chain from the state after the first to the state before the second, have slots in strict order; `Run.block_slot_lt` (`ChainRoots.lean`) is its form for a run.
   `applySignedBlock_latestBlockHeader_slot` shows that a block that applies has a slot above that of the latest block header, and the header after it has that slot; `ChainStep.latestBlockHeader_slot_le` and `latestBlockHeader_slot_le_of_chainSteps` show that no step lowers that slot.
-  `getSeed_eq_of_mixesKeptBut` (`Committees.lean`) is now public, so the seed lemma of the honest block can read it.
+  `getSeed_eq_of_mixesKeptBut` (`Committees.lean`) is now public, and the honest block reads it in place of a private copy.
+
+- In Lean, a run applies at most one block per slot, and on the PQ branch a leaf of an honest proposer signs one block along an honest run ([#5627](https://github.com/ethereum/EthLib/issues/5627)).
+  `Run.block_same_or_slot_lt` (`Consensus/Proofs/LivenessContinuation.lean`) shows that two block steps of a run start at one state with one signed block, or come in order with the earlier block at the lower slot.
+  It reads `Run.contains_same_or_before`, which shows that two steps of a run are one step or come in order; `Run.steps_ordered` (`LivenessVotes.lean`) now follows from it.
+  `Run.block_eq_of_slot_eq` shows that two block steps of a run at one slot start at one state and carry one signed block.
+  `Run.Honest.block_eq_of_blockLeaf_eq` joins it with `Run.Honest.blockLeaf_ne`: from PQ, with room in the signers, two blocks of one proposer at one leaf are one block, at one state.
 
 - In Lean on the PQ branch, the proof of an honest PQ block passes its check on a state with the same block statements, and a leaf of an honest validator signs one vote along an honest run ([#5627](https://github.com/ethereum/EthLib/issues/5627)).
   `HonestXmssBlock.processStark_ok` (`Consensus/Proofs/LivenessBlock.lean`) shows that `processStark` accepts the block on any state that reads its statements as the state before it; the transition reads them after the slashings and the attestations of the block.
