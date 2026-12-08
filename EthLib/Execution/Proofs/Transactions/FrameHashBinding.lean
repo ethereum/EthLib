@@ -1,6 +1,7 @@
 module
 
 public import EthLib.Execution.Proofs.FrameTransactions.Codec
+public import EthLib.Execution.Proofs.Trie.Binding
 public import EthLib.Execution.Transactions.Envelope
 public import EthLib.Serialization.Proofs.Rlp.RoundTrip
 
@@ -259,35 +260,30 @@ def FrameHashCollision (tx1 tx2 : FrameTransaction) : Prop :=
     frameSignatureHash tx1 = .ok s1 ∧ frameSignatureHash tx2 = .ok s2 ∧
     encode (.list [Codec.toItem s1, Codec.toItem (frameWitnessHash tx1)]) = .ok p1 ∧
     encode (.list [Codec.toItem s2, Codec.toItem (frameWitnessHash tx2)]) = .ok p2 ∧
-    typedBytes FRAME_TX_TYPE p1 ≠ typedBytes FRAME_TX_TYPE p2 ∧
-    keccak256 (typedBytes FRAME_TX_TYPE p1) = keccak256 (typedBytes FRAME_TX_TYPE p2)) ∨
+    Trie.IsCollision keccak256 (typedBytes FRAME_TX_TYPE p1, typedBytes FRAME_TX_TYPE p2)) ∨
   -- EIP-8141, Signature Hash: the call on the type byte and the transaction, its proofs elided.
   (∃ p1 p2 : ByteArray,
     encode (tx1.itemWith elidedFrameItem) = .ok p1 ∧
     encode (tx2.itemWith elidedFrameItem) = .ok p2 ∧
-    typedBytes FRAME_TX_TYPE p1 ≠ typedBytes FRAME_TX_TYPE p2 ∧
-    keccak256 (typedBytes FRAME_TX_TYPE p1) = keccak256 (typedBytes FRAME_TX_TYPE p2)) ∨
+    Trie.IsCollision keccak256 (typedBytes FRAME_TX_TYPE p1, typedBytes FRAME_TX_TYPE p2)) ∨
   -- EIP-8141, Transaction Hash: the witness hash, on the digests of the proofs, joined in order.
-  (∃ j1 j2 : ByteArray,
-    ((tx1.frames.filter (·.mode = .proof)).map fun f =>
+  Trie.IsCollision keccak256
+    (((tx1.frames.filter (·.mode = .proof)).map fun f =>
       keccak256 (f.data.extract PROOF_CLAIM_LENGTH f.data.size)).foldl
-        (fun acc d => acc ++ ⟨d.toArray⟩) .empty = j1 ∧
+        (fun acc d => acc ++ ⟨d.toArray⟩) .empty,
     ((tx2.frames.filter (·.mode = .proof)).map fun f =>
       keccak256 (f.data.extract PROOF_CLAIM_LENGTH f.data.size)).foldl
-        (fun acc d => acc ++ ⟨d.toArray⟩) .empty = j2 ∧
-    j1 ≠ j2 ∧ keccak256 j1 = keccak256 j2) ∨
+        (fun acc d => acc ++ ⟨d.toArray⟩) .empty) ∨
   -- EIP-8141, Transaction Hash: the digest of one proof, from the proof frames at one position.
   (∃ (i : Nat) (f1 f2 : Frame), tx1.frames[i]? = some f1 ∧ tx2.frames[i]? = some f2 ∧
     f1.mode = .proof ∧ f2.mode = .proof ∧
-    f1.data.extract PROOF_CLAIM_LENGTH f1.data.size ≠
-      f2.data.extract PROOF_CLAIM_LENGTH f2.data.size ∧
-    keccak256 (f1.data.extract PROOF_CLAIM_LENGTH f1.data.size) =
-      keccak256 (f2.data.extract PROOF_CLAIM_LENGTH f2.data.size))
+    Trie.IsCollision keccak256 (f1.data.extract PROOF_CLAIM_LENGTH f1.data.size,
+      f2.data.extract PROOF_CLAIM_LENGTH f2.data.size))
 
 /-- No transaction collides with itself, since each call gets one input from it. -/
 theorem not_frameHashCollision_self (tx : FrameTransaction) : ¬FrameHashCollision tx tx := by
   rintro (⟨s1, s2, p1, p2, hs1, hs2, hp1, hp2, hne, -⟩ | ⟨p1, p2, hp1, hp2, hne, -⟩ |
-    ⟨j1, j2, hj1, hj2, hne, -⟩ | ⟨i, f1, f2, hf1, hf2, -, -, hne, -⟩)
+    ⟨hne, -⟩ | ⟨i, f1, f2, hf1, hf2, -, -, hne, -⟩)
   · rw [hs1] at hs2
     cases hs2
     rw [hp1] at hp2
@@ -296,7 +292,7 @@ theorem not_frameHashCollision_self (tx : FrameTransaction) : ¬FrameHashCollisi
   · rw [hp1] at hp2
     cases hp2
     exact hne rfl
-  · exact hne (hj1.symm.trans hj2)
+  · exact hne rfl
   · rw [hf1] at hf2
     cases hf2
     exact hne rfl
@@ -339,7 +335,7 @@ theorem frameTransactionHash_binding {tx1 tx2 : FrameTransaction} {d : Hash32}
       ((tx2.frames.filter (·.mode = .proof)).map fun f =>
         keccak256 (f.data.extract PROOF_CLAIM_LENGTH f.data.size)).foldl
           (fun (acc : ByteArray) d => acc ++ ⟨d.toArray⟩) .empty
-  case neg => exact .inr (.inr (.inr (.inl ⟨_, _, rfl, rfl, hj, hw⟩)))
+  case neg => exact .inr (.inr (.inr (.inl ⟨hj, hw⟩)))
   -- Each digest is 32 bytes, so the joined digests give the list of digests back.
   have hdigests := eq_of_foldl_append_chunks_eq (by decide) hj
   -- The frames: equal, or a collision on one proof.
