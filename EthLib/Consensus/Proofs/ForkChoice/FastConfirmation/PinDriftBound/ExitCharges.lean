@@ -1714,13 +1714,243 @@ theorem step_flip_not_slot {m n : ForkedBeaconState preset} (step : Step config 
   subst equal
   simp [switched, plain] at same
 
+/-- A fold of consolidation requests keeps a validator at each occupied position. -/
+private theorem excess_fold_found {electra : .pectra ≤ fork}
+    (lim : ConsolidationRequest → BeaconState preset fork → Except TransitionError (ℕ × ℕ))
+    (key : ValidatorIndex) :
+    ∀ (requests : List ConsolidationRequest) (r rN : BeaconState preset fork)
+      (E E' : List (BalanceEvent preset)),
+      requests.foldlM (fun pre request => recordBalance .excess (lim request)
+        (processConsolidationRequest config · electra request) pre) (r, E) = .ok (rN, E') →
+      ∀ v, r.validators.data[key.toNat]? = some v →
+        ∃ w, rN.validators.data[key.toNat]? = some w := by
+  intro requests
+  induction requests with
+  | nil =>
+    intro r rN E E' ok v found
+    simp only [List.foldlM_nil, pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at ok
+    obtain ⟨rfl, rfl⟩ := ok
+    exact ⟨v, found⟩
+  | cons request rest ih =>
+    intro r rN E E' ok v found
+    rw [List.foldlM_cons, bind_ok_iff] at ok
+    obtain ⟨⟨after, recorded⟩, step, others⟩ := ok
+    obtain ⟨_, _, -, actionOk, -⟩ := DirectSafety.Apriori.Internal.recordBalance_single step
+    obtain ⟨v', found', -⟩ := consolidationRequest_flip actionOk found
+    exact ih after rN _ E' others v' found'
+
+/-- Two states with one registry keep whether each validator compounds. -/
+private theorem CompKept.of_validators {f : Fork} {s t : BeaconState preset f}
+    (same : t.validators = s.validators) : CompKept s t :=
+  fun _ validator located => ⟨validator, by rw [same]; exact located, rfl⟩
+
+/-- From one replay pair to a later one, a key's balance rises by the credits of the new events.
+
+Whether each validator compounds is kept. -/
+private def Calm {f : Fork} (key : ℕ) (p q : BalanceReplay preset f) : Prop :=
+  (∃ extra, q.2 = p.2 ++ extra ∧
+    actualBalanceAt (⟨f, q.1⟩ : ForkedBeaconState preset) key ≤
+      actualBalanceAt (⟨f, p.1⟩ : ForkedBeaconState preset) key +
+        (extra.map (Internal.keyCredit key)).sum) ∧
+  CompKept p.1 q.1
+
+/-- Each replay pair is calm to itself. -/
+private theorem Calm.refl {f : Fork} (key : ℕ) (p : BalanceReplay preset f) : Calm key p p :=
+  ⟨⟨[], by simp, by simp⟩, fun _ validator located => ⟨validator, located, rfl⟩⟩
+
+/-- Two calm moves in a row are calm. -/
+private theorem Calm.trans {f : Fork} {key : ℕ} {p q r : BalanceReplay preset f}
+    (one : Calm key p q) (two : Calm key q r) : Calm key p r := by
+  obtain ⟨⟨x, xEq, xLe⟩, xKept⟩ := one
+  obtain ⟨⟨y, yEq, yLe⟩, yKept⟩ := two
+  refine ⟨⟨x ++ y, by rw [yEq, xEq, List.append_assoc], ?_⟩, xKept.trans yKept⟩
+  simp only [List.map_append, List.sum_append]
+  omega
+
+/-- A carried pass is calm when its action raises no balance of the key and keeps compounding. -/
+private theorem Calm.carry {f : Fork} {key : ℕ}
+    {action : BeaconState preset f → Except TransitionError (BeaconState preset f)}
+    {p q : BalanceReplay preset f} (ok : carryBalance action p = .ok q)
+    (quiet : action p.1 = .ok q.1 →
+      actualBalanceAt (⟨f, q.1⟩ : ForkedBeaconState preset) key ≤
+        actualBalanceAt (⟨f, p.1⟩ : ForkedBeaconState preset) key ∧ CompKept p.1 q.1) :
+    Calm key p q := by
+  obtain ⟨computed, events⟩ := Internal.carryBalance_cases ok
+  obtain ⟨le, kept⟩ := quiet computed
+  exact ⟨⟨[], by rw [events, List.append_nil], by simpa using le⟩, kept⟩
+
+/-- A recorded pass is calm when its action keeps compounding. -/
+private theorem Calm.record {f : Fork} {key : ℕ} {source : BalanceSource}
+    {limits : BeaconState preset f → Except TransitionError (Nat × Nat)}
+    {action : BeaconState preset f → Except TransitionError (BeaconState preset f)}
+    {p q : BalanceReplay preset f} (ok : recordBalance source limits action p = .ok q)
+    (kept : action p.1 = .ok q.1 → CompKept p.1 q.1) : Calm key p q := by
+  obtain ⟨credit, debit, -, computed, events⟩ := recordBalance_single ok
+  refine ⟨⟨_, events, ?_⟩, kept computed⟩
+  simp only [List.map_cons, List.map_nil, List.sum_cons, List.sum_nil, Internal.keyCredit]
+  omega
+
+/-- A pass with a ledger that converts no validator and credits nothing is quiet. -/
+private theorem quiet_of_ledger {f : Fork} {s t : BeaconState preset f} {key : ValidatorIndex}
+    {paid : Finset ValidatorIndex} {slash : ValidatorIndex → ℕ}
+    (ledger : BlockLedger.Ledger s t paid ∅ 0 0 slash) :
+    actualBalanceAt (⟨f, t⟩ : ForkedBeaconState preset) key.toNat ≤
+      actualBalanceAt (⟨f, s⟩ : ForkedBeaconState preset) key.toNat ∧ CompKept s t := by
+  have up := ledger.up key
+  simp only [Pi.zero_apply, add_zero] at up
+  exact ⟨up, CompKept.of_ledger ledger⟩
+
+/-- From Gloas, a block's replay leaves a switched key within activation balance.
+
+The key switches by a consolidation request of the parent's payload, the first pass of the replay.
+
+The events from the switch on then add their credits. -/
+private theorem gloas_block_flip_balance {engine : ExecutionEngine preset fork}
+    {s t : BeaconState preset fork} {block : BeaconBlock preset fork}
+    {events : List (BalanceEvent preset)} (gloas : .glamsterdam ≤ fork)
+    (replayed : gloasBlockBalanceReplay (config := config) (checks := checks) gloas engine s block =
+      .ok (t, events))
+    (key : ValidatorIndex) {v w : Validator} (found : s.validators.data[key.toNat]? = some v)
+    (plain : hasCompoundingWithdrawalCredential v = false)
+    (foundT : t.validators.data[key.toNat]? = some w)
+    (switched : hasCompoundingWithdrawalCredential w = true) :
+    actualBalanceAt (⟨fork, t⟩ : ForkedBeaconState preset) key.toNat ≤
+      preset.MIN_ACTIVATION_BALANCE.toNat + (events.map (Internal.keyCredit key.toNat)).sum := by
+  have electra : .pectra ≤ fork := Nat.le_trans (by decide) gloas
+  have normalized := replayed
+  unfold gloasBlockBalanceReplay at normalized
+  obtain ⟨paid, paidOk, rest⟩ := bind_ok_iff.mp normalized
+  -- Every pass after the payload of the parent is calm for the key.
+  obtain ⟨headed, headedOk, rest⟩ := bind_ok_iff.mp rest
+  have one : Calm key.toNat paid headed := Calm.carry headedOk fun ok =>
+    quiet_of_ledger (BlockLedger.ledger_processBlockHeader ok)
+  obtain ⟨withdrawn, withdrawnOk, rest⟩ := bind_ok_iff.mp rest
+  have two : Calm key.toNat headed withdrawn := Calm.record withdrawnOk fun ok => by
+    obtain ⟨_, ledger, -⟩ := BlockLedger.ledger_processBlockExecution ok
+    exact CompKept.of_ledger ledger
+  obtain ⟨revealed, revealedOk, rest⟩ := bind_ok_iff.mp rest
+  have three : Calm key.toNat withdrawn revealed := Calm.carry revealedOk fun ok =>
+    quiet_of_ledger (BlockLedger.ledger_processRandao ok)
+  obtain ⟨voted, votedOk, rest⟩ := bind_ok_iff.mp rest
+  have four : Calm key.toNat revealed voted := by
+    split at votedOk
+    · exact Calm.carry votedOk fun ok => quiet_of_ledger (BlockLedger.ledger_processEth1Data ok)
+    · cases votedOk
+      exact Calm.refl _ _
+  obtain ⟨proposed, proposedOk, rest⟩ := bind_ok_iff.mp rest
+  have five : Calm key.toNat voted proposed :=
+    foldlM_ok_invariant (fun q => Calm key.toNat voted q)
+      (fun _ _ _ held ok => held.trans (Calm.record ok fun computed => by
+        obtain ⟨_, _, _, _, _, _, _, ledger, -⟩ :=
+          BlockLedger.ledger_processProposerSlashing computed
+        exact CompKept.of_ledger ledger))
+      (Calm.refl _ _) proposedOk
+  obtain ⟨slashed, slashedOk, rest⟩ := bind_ok_iff.mp rest
+  have six : Calm key.toNat proposed slashed :=
+    foldlM_ok_invariant (fun q => Calm key.toNat proposed q)
+      (fun _ _ _ held ok => held.trans (Calm.record ok fun computed => by
+        obtain ⟨_, _, _, _, _, ledger⟩ := BlockLedger.ledger_processAttesterSlashing computed
+        exact CompKept.of_ledger ledger))
+      (Calm.refl _ _) slashedOk
+  obtain ⟨attested, attestedOk, rest⟩ := bind_ok_iff.mp rest
+  have seven : Calm key.toNat slashed attested :=
+    foldlM_ok_invariant (fun q => Calm key.toNat slashed q)
+      (fun _ _ _ held ok => held.trans (Calm.record ok fun computed =>
+        CompKept.of_validators (processAttestation_registry computed).1))
+      (Calm.refl _ _) attestedOk
+  obtain ⟨exited, exitedOk, rest⟩ := bind_ok_iff.mp rest
+  have eight : Calm key.toNat attested exited := Calm.carry exitedOk fun ok => by
+    rw [← Array.foldlM_toList] at ok
+    exact quiet_of_ledger (foldlM_ok_rel (fun u v => BlockLedger.Ledger u v ∅ ∅ 0 0 0)
+      BlockLedger.Ledger.refl
+      (fun one two => by simpa only [Finset.empty_union, add_zero] using one.trans two)
+      (fun _ _ _ step => BlockLedger.ledger_processVoluntaryExit step) ok)
+  obtain ⟨changed, changedOk, rest⟩ := bind_ok_iff.mp rest
+  have nine : Calm key.toNat exited changed := Calm.carry changedOk fun ok =>
+    quiet_of_ledger (BlockLedger.ledger_processBlsToExecutionChanges ok)
+  obtain ⟨present, presentOk, syncOk⟩ := bind_ok_iff.mp rest
+  have ten : Calm key.toNat changed present := Calm.carry presentOk fun ok => by
+    rw [← Array.foldlM_toList] at ok
+    have same := foldlM_ok_invariant (fun u => u = changed.1)
+      (fun _ _ _ held step => (processPayloadAttestation_eq step).trans held) rfl ok
+    rw [same]
+    exact ⟨le_refl _, fun _ validator located => ⟨validator, located, rfl⟩⟩
+  have eleven : Calm key.toNat present (t, events) := Calm.record syncOk fun ok =>
+    CompKept.of_validators (BlockLedger.processSyncAggregate_kept ok).1
+  have tail := one.trans (two.trans (three.trans (four.trans (five.trans (six.trans
+    (seven.trans (eight.trans (nine.trans (ten.trans eleven)))))))))
+  obtain ⟨⟨extra, eventsEq, rise⟩, toEnd⟩ := tail
+  -- The payload of the parent: only its consolidation requests can make the key compound.
+  unfold parentBalanceReplay at paidOk
+  obtain ⟨parented, parentedOk, paidOk⟩ := bind_ok_iff.mp paidOk
+  dsimp only at paidOk
+  split at paidOk
+  · -- An empty parent leaves the state as it is, so the key never compounds.
+    rename_i empty
+    cases paidOk
+    rcases processParentExecutionPayload_ok parentedOk with ⟨-, -, rfl⟩ | ⟨full, -⟩
+    · obtain ⟨later, laterFound, same⟩ := toEnd key v found
+      have equal := Option.some.inj (laterFound.symm.trans foundT)
+      subst equal
+      rw [same, plain] at switched
+      cases switched
+    · exact absurd full empty
+  obtain ⟨⟨c1, c2⟩, carriedOk, paidOk⟩ := bind_ok_iff.mp paidOk
+  obtain ⟨⟨r1, r2⟩, recordedOk, lastOk⟩ := bind_ok_iff.mp paidOk
+  -- The payment, then the deposit and withdrawal requests, keep compounding.
+  obtain ⟨carried, carriedEvents⟩ := Internal.carryBalance_cases carriedOk
+  simp only [bind_ok_iff] at carried
+  obtain ⟨settled, settledOk, deposited, depositsOk, withdrawalsOk⟩ := carried
+  have toCarried : CompKept s c1 :=
+    (CompKept.of_validators (by rw [settleParentPayment_eq settledOk])).trans
+      (CompKept.of_ledger (BlockLedger.ledger_depositWithdrawalRequests depositsOk withdrawalsOk))
+  obtain ⟨v0, found0, same0⟩ := toCarried key v found
+  -- The requests of builders and the record of the payload keep the registry and the balances.
+  obtain ⟨last, lastEvents⟩ := Internal.carryBalance_cases lastOk
+  simp only [bind_ok_iff, liftAccessor_ok] at last
+  obtain ⟨builderDeposited, buildersOk, builderExited, exitsOk, bits, -, last⟩ := last
+  simp only [pure, Except.pure, Except.ok.injEq] at last
+  have written : paid.1.validators = builderExited.validators ∧
+      paid.1.balances = builderExited.balances := by
+    rw [← last]
+    exact ⟨rfl, rfl⟩
+  have frozen : ∀ {α : Type} {g : BeaconState preset fork → α → Except TransitionError _}
+      (each : ∀ x a y, g x a = .ok y → y.validators = x.validators ∧ y.balances = x.balances)
+      {items : List α} {x y : BeaconState preset fork}, items.foldlM g x = .ok y →
+      y.validators = x.validators ∧ y.balances = x.balances := fun each _ x _ ok =>
+    foldlM_ok_invariant (fun y => y.validators = x.validators ∧ y.balances = x.balances)
+      (fun _ _ _ held step => ⟨(each _ _ _ step).1.trans held.1, (each _ _ _ step).2.trans held.2⟩)
+      ⟨rfl, rfl⟩ ok
+  have builders := frozen (fun _ _ _ step => by
+    obtain ⟨_, rfl⟩ := processBuilderDepositRequest_builders step
+    exact ⟨rfl, rfl⟩) buildersOk
+  have exits := frozen (fun _ _ _ step => by
+    obtain ⟨_, rfl⟩ := processBuilderExitRequest_builders step
+    exact ⟨rfl, rfl⟩) exitsOk
+  have paidVals : paid.1.validators = r1.validators := written.1.trans (exits.1.trans builders.1)
+  have paidBal : actualBalanceAt (⟨fork, paid.1⟩ : ForkedBeaconState preset) key.toNat =
+      actualBalanceAt (⟨fork, r1⟩ : ForkedBeaconState preset) key.toNat := by
+    simp only [actualBalanceAt, written.2, exits.2, builders.2]
+  -- The key compounds at the end of the consolidation requests, which bound its balance there.
+  obtain ⟨w0, found1⟩ := excess_fold_found _ key _ _ _ _ _ recordedOk v0 found0
+  obtain ⟨later, laterFound, same⟩ := toEnd key w0 (by rw [paidVals]; exact found1)
+  have equal := Option.some.inj (laterFound.symm.trans foundT)
+  subst equal
+  obtain ⟨Ec, rEq, -, switchedBound⟩ := excess_fold _ key _ _ _ _ _ recordedOk
+  have bound := switchedBound v0 found0 (same0.trans plain) w0 found1 (same.symm.trans switched)
+  dsimp only at eventsEq rise lastEvents carriedEvents
+  rw [eventsEq, lastEvents, rEq, carriedEvents]
+  simp only [List.nil_append, List.map_append, List.sum_append]
+  omega
+
 /-- A step makes a key compound.
 
 It leaves the balance of the key within the activation balance plus the credits of the step.
 
-The step starts at or after Electra and ends before Gloas. -/
+The step starts at or after Electra, at a state whose registry positions fit a 64-bit index. -/
 private theorem step_flip_balance {m n : ForkedBeaconState preset} (step : Step config checks m n)
-    (early : n.fork < .glamsterdam) (electra : .pectra ≤ m.fork) (sizes : BalancesMatch m.state)
+    (indexable : m.state.RegistryIndexable) (electra : .pectra ≤ m.fork)
+    (sizes : BalancesMatch m.state)
     (i : ℕ) (flat : ¬preset.MIN_ACTIVATION_BALANCE.toNat < PinTerms.capAt m i)
     (large : preset.MIN_ACTIVATION_BALANCE.toNat < PinTerms.capAt n i) :
     actualBalanceAt n i ≤ preset.MIN_ACTIVATION_BALANCE.toNat +
@@ -1758,14 +1988,17 @@ private theorem step_flip_balance {m n : ForkedBeaconState preset} (step : Step 
         rw [Internal.capAt_of_found electra found, yes] at flat
         simp at flat
         omega
-      have replay := Step.balanceEvents_block (fork := f) early replayed
       have inside : i < s.validators.data.size := (Array.getElem?_eq_some_iff.mp found).1
-      have bound := inside.trans (BeaconState.validators_size_lt_of_lt_glamsterdam early s)
+      have bound : i < 2 ^ 64 := inside.trans_le indexable
       obtain ⟨key, hkey⟩ : ∃ key : ValidatorIndex, key.toNat = i :=
         ⟨UInt64.ofNat i, UInt64.toNat_ofNat_of_lt' bound⟩
       subst hkey
-      exact block_flip_balance (fork := f) early electra sizes replay key found
-        plain foundN switched
+      by_cases early : f < .glamsterdam
+      · exact block_flip_balance (fork := f) early electra sizes
+          (Step.balanceEvents_block early replayed) key found plain foundN switched
+      · exact gloas_block_flip_balance (fork := f) (Nat.le_of_not_lt early)
+          (Step.balanceEvents_block_gloas (Nat.le_of_not_lt early) replayed) key found plain foundN
+          switched
 
 /-- A step that makes a key compound leaves its balance within the smaller of two bounds.
 
@@ -1773,9 +2006,10 @@ Those are its balance before the step and the activation balance, each plus the 
 
 Both bounds add the same credits, so the smaller of the two bases carries them.
 
-The step starts at or after Electra and ends before Gloas. -/
+The step starts at or after Electra, at a state whose registry positions fit a 64-bit index. -/
 theorem step_flip_min {m n : ForkedBeaconState preset} (step : Step config checks m n)
-    (early : n.fork < .glamsterdam) (electra : .pectra ≤ m.fork) (sizes : BalancesMatch m.state)
+    (indexable : m.state.RegistryIndexable) (electra : .pectra ≤ m.fork)
+    (sizes : BalancesMatch m.state)
     (i : ℕ) (flat : ¬preset.MIN_ACTIVATION_BALANCE.toNat < PinTerms.capAt m i)
     (large : preset.MIN_ACTIVATION_BALANCE.toNat < PinTerms.capAt n i) :
     actualBalanceAt n i ≤ min (actualBalanceAt m i) preset.MIN_ACTIVATION_BALANCE.toNat +
@@ -1785,7 +2019,7 @@ theorem step_flip_min {m n : ForkedBeaconState preset} (step : Step config check
   have credit : Internal.stepCredit (fun _ => true) (fun _ => true) i step =
       (events.map (Internal.keyCredit i)).sum := by
     cases step <;> simp [Internal.stepCredit, replayed, Except.toOption]
-  have flip := step_flip_balance step early electra sizes i flat large
+  have flip := step_flip_balance step indexable electra sizes i flat large
   rw [credit] at flip ⊢
   omega
 
@@ -1818,9 +2052,9 @@ It bounds the new balance by the smaller of the old balance and activation balan
 
 If the key is in the registry of the first state, the step does not cross an epoch.
 
-The run starts at or after Electra and ends before Gloas. -/
+The run starts at or after Electra. -/
 theorem Run.flip_split {x y : ForkedBeaconState preset} (tail : Run config checks x y)
-    (early : y.fork < .glamsterdam) (electra : .pectra ≤ x.fork) (invariant : Invariant x.state)
+    (electra : .pectra ≤ x.fork) (invariant : Invariant x.state)
     (i : ℕ) (flat : PinTerms.capAt x i ≤ preset.MIN_ACTIVATION_BALANCE.toNat)
     (compounding : preset.MIN_ACTIVATION_BALANCE.toNat < PinTerms.capAt y i) :
     ∃ (m n : ForkedBeaconState preset) (pre : Run config checks x m) (step : Step config checks m n)
@@ -1838,10 +2072,9 @@ theorem Run.flip_split {x y : ForkedBeaconState preset} (tail : Run config check
   have before : ¬preset.MIN_ACTIVATION_BALANCE.toNat < PinTerms.capAt m i := notYet
   have after : preset.MIN_ACTIVATION_BALANCE.toNat < PinTerms.capAt n i := arrived
   have electraM : .pectra ≤ m.fork := Nat.le_trans electra (fork_le_of_chainSteps pre.chainSteps)
-  have earlyN : n.fork < .glamsterdam :=
-    Nat.lt_of_le_of_lt (fork_le_of_chainSteps post.chainSteps) early
   exact ⟨m, n, pre, step, post, split.symm, Nat.le_of_not_lt before, after,
-    step_flip_min step earlyN electraM (Run.invariant invariant pre).balancesMatch i before after,
+    step_flip_min step (Run.invariant invariant pre).registryIndexable electraM
+      (Run.invariant invariant pre).balancesMatch i before after,
     fun inside => Internal.step_flip_epoch step electraM i
       (Nat.lt_of_lt_of_le inside (registryGrows_of_chainSteps pre.chainSteps)) before after⟩
 
@@ -3343,7 +3576,7 @@ theorem deposits_active_le (h : Setting config checks g split fin pulled anc cou
         := by
   obtain ⟨toFin⟩ := h.toFin
   obtain ⟨fromFin⟩ := h.fromFin
-  have located := (Internal.run_located tailC electra h.early highC
+  have located := (Internal.run_located tailC electra highC
     replayedC).1
   refine deposits_scan_le h electra tailC highC endEpochC replayedC S P fun e member dep => ?_
   rcases located e member dep with unconditional | ⟨u, w, ok, es, contained, replayedEs, inStep, -⟩

@@ -2379,6 +2379,11 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, the pin drift of the fast confirmation rule reads the events of a block step at every fork, through the Gloas block replay from Gloas (part of [#2056](https://github.com/ethereum/EthLib/issues/2056)).
+  `blockStep_unconditional`, `blockStep_noConsolidations` (new, `Consensus/Proofs/ForkChoice/FastConfirmation/PinDriftBound/Keys.lean`), `gloasBlockReplay_sync_split` and `blockStep_sync_split` (new, `PinDriftBound/SeatDebits.lean`) state the block facts it reads on the block step.
+  `PinDrift.Internal.step_topUp_of_electra`, `topUpScan_of_electra`, `topUpC_of_electra`, `topUpC_eq_or_pre`, `step_credit_le_sources`, `block_balance_le_gross`, `block_credit_le_gross`, `block_gross_keys`, `block_step_gross_keys`, `credits_le_sources`, `flip_credits_le_sources` (`PinDriftBound/Setting.lean`), `run_located`, `Run.exiting_deposit_credit_zero_of_exited` (`PinDriftBound/Keys.lean`), `block_deposit_zero`, `slot_noSync`, `slot_syncDebit_zero` (`PinDriftBound/SeatDebits.lean`) and `Run.flip_split` (`PinDriftBound/ExitCharges.lean`) drop the premise that the run or step ends before Gloas.
+  `epochRewards_le` (`PinDriftBound/Keys.lean`) and `step_flip_min` (`PinDriftBound/ExitCharges.lean`) take `RegistryIndexable` of the step's first state in its place.
+
 - In Lean, `Evm.callInstruction_decreases` (`Execution/Evm/Call/Instructions.lean`) and `Evm.createInstruction_decreases` (`Execution/Evm/Call/Create.lean`) are removed (part of [#3635](https://github.com/ethereum/EthLib/issues/3635)).
   Use `callStep_decreases` and `createStep_decreases`, or `messageInstruction_decreases`, which keeps its statement.
 

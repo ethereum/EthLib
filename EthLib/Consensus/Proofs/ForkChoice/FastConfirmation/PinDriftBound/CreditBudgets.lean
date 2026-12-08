@@ -716,7 +716,7 @@ private theorem propN_epoch_le (h : Setting config checks g split fin pulled anc
     Nat.le_trans (UInt64.le_iff_toNat_le.mp
       (currentEpoch_le_of_chainSteps (inner.append rest).chainSteps)) h.near
   obtain ⟨events, replayed, bounded⟩ :=
-    Run.balanceEvents_bounded toM inner h.genesis uEarly highC
+    Run.balanceEvents_bounded_any_fork toM inner h.genesis highC
   have scan : ∑ v ∈ S, (Internal.creditScan (fun s => decide (s = .rewards)) (fun _ => false)
     v.toNat highC
       inner) ≤ sourceCredits .rewards events := by
@@ -1666,7 +1666,7 @@ private theorem deposits_union_le (h : Setting config checks g split fin pulled 
       (Nat.mul_le_mul_right _ ?_)))
     omega
   -- From Electra no block deposit credits a key, and the deposits fit the queue at weight three.
-  have zero (v : ValidatorIndex) := Internal.topUpC_of_electra tailC electra h.early highC v.toNat
+  have zero (v : ValidatorIndex) := Internal.topUpC_of_electra tailC electra highC v.toNat
   simp only [zero, Nat.add_zero, Internal.depPreAt_of_electra tailC electra]
   have queued := Internal.deposits_active_le h electra tailC highC endEpochC replayedC _ _ apart
       (fun v member => ?_) fun v member => ?_
@@ -1925,7 +1925,7 @@ The credits are those of deposits and consolidations.
 The epoch rewards of such a key are 0, and the slot has no sync events. -/
 private theorem slot_idle_step {g m n : ForkedBeaconState preset}
     (shared : Run config checks g m) (genesis : Genesis config checks g)
-    (ok : advanceSlotAcross config checks m = .ok n) (early : n.fork < .glamsterdam)
+    (ok : advanceSlotAcross config checks m = .ok n)
     (altair : .altair ≤ m.fork) (v : ℕ)
     (known : v < m.state.validators.data.size ∨ BalancesMatch m.state)
     (idle : v.toUInt64 ∉ getActiveValidatorIndices m.state (getPreviousEpoch m.state)) :
@@ -1936,14 +1936,15 @@ private theorem slot_idle_step {g m n : ForkedBeaconState preset}
         (Step.slot ok : Step config checks m n) := by
   obtain ⟨events, replayed⟩ := (Step.slot ok : Step config checks m n).balanceEvents_ok_any_fork
   have base := Internal.step_balance_le (Step.slot ok : Step config checks m n) v
-  have rewards := Internal.epochRewards_le (Step.slot ok : Step config checks m n) altair early v
+  have rewards := Internal.epochRewards_le (Step.slot ok : Step config checks m n) altair
+    (shared.invariant genesis.invariant).registryIndexable v
     known 0 0 (.inl idle) (.inl idle)
   have rewardsZero : Internal.epochRewards v (Step.slot ok : Step config checks m n) = 0 := by
     simpa using rewards
   have sources := Internal.step_credit_le_sources shared genesis (Step.slot ok : Step config checks
     m n)
-    early v replayed
-  have syncZero := (Internal.slot_syncDebit_zero ok early replayed v).2
+    v replayed
+  have syncZero := (Internal.slot_syncDebit_zero ok replayed v).2
   have split := sum_filter_cons_dep_le events (Internal.keyCredit v)
   simp only [Internal.stepCredit, Internal.stepNet, replayed, Except.toOption, Option.getD_some,
     syncZero] at base sources ⊢
@@ -1962,7 +1963,7 @@ private theorem block_idle_step {g : ForkedBeaconState preset}
     {f : Fork} {s t : BeaconState preset f} {engine : ExecutionEngine preset f}
     {signed : SignedBeaconBlock preset f} {due : upgradeDue config ⟨f, s⟩ = false}
     {ok : applySignedBlock config checks engine s signed true = .ok t}
-    (shared : Run config checks g ⟨f, s⟩) (altair : .altair ≤ f) (early : f < .glamsterdam) (v : ℕ)
+    (shared : Run config checks g ⟨f, s⟩) (altair : .altair ≤ f) (v : ℕ)
     (notActive : ∀ w, s.validators.data[v]? = some w →
       isActiveValidator w (getCurrentEpoch s) = false)
     (notSeated : ∀ w, t.validators.data[v]? = some w → w.activationEpoch = FAR_FUTURE_EPOCH ∨
@@ -1970,7 +1971,7 @@ private theorem block_idle_step {g : ForkedBeaconState preset}
     Internal.stepCredit (fun s => decide (s = .rewards ∨ s = .slashings ∨ s = .sync)) (fun _ =>
       false) v
       (Step.block engine signed due ok) = 0 := by
-  obtain ⟨K, -, proposer, keys⟩ := Internal.block_step_gross_keys genesis apart shared altair early
+  obtain ⟨K, -, proposer, keys⟩ := Internal.block_step_gross_keys genesis apart shared altair
     (engine := engine) (signed := signed) (due := due) (ok := ok)
   by_contra nonzero
   rcases keys v (Nat.pos_of_ne_zero nonzero) with member | ⟨altair, w, found, seat⟩
@@ -2046,10 +2047,10 @@ private theorem key_idle_walk (h : Setting config checks g split fin pulled anc 
     | block engine signed due ok =>
       have gross := Internal.block_balance_le_gross (engine := engine) (signed := signed) (due :=
         due)
-        (ok := ok) shared h.genesis lastEarly v
+        (ok := ok) shared h.genesis v
       have zero := block_idle_step (engine := engine) (signed := signed) (due := due) (ok := ok)
         h.genesis h.parameters.lookahead h.facts.covers shared
-        (Nat.le_trans h.altair (fork_le_of_chainSteps pre.chainSteps)) lastEarly v
+        (Nat.le_trans h.altair (fork_le_of_chainSteps pre.chainSteps)) v
         (fun w found => inactive _ afterStep w found _ (Nat.le_refl _))
         (fun w found => by
           by_cases assigned : w.activationEpoch = FAR_FUTURE_EPOCH
@@ -2077,7 +2078,7 @@ private theorem key_idle_walk (h : Setting config checks g split fin pulled anc 
         .sync))
           (fun _ => false) v (Step.slot ok : Step config checks middle last) = 0 := by
         simp [Internal.stepCredit]
-      have step := slot_idle_step shared h.genesis ok lastEarly middleAltair v known idle
+      have step := slot_idle_step shared h.genesis ok middleAltair v known idle
       exact ⟨by omega, by omega⟩
 
 /-- A voter that is active at a state has its activation assigned and reached. -/
@@ -3621,7 +3622,7 @@ theorem syncCr_gross {x y : ForkedBeaconState preset} (early : y.fork < .glamste
     (Or.inr fun ok _ _ early replayed i =>
       (Base.sum_map_ite_eq_sum_filter (fun e : BalanceEvent preset => e.source = .sync)
         (Internal.keyCredit i) _).symm.trans
-        (Internal.slot_syncDebit_zero ok early replayed i).2) (Nat.le_refl _) early v
+        (Internal.slot_syncDebit_zero ok replayed i).2) (Nat.le_refl _) early v
   have conv : Internal.syncCr eventsC v = ((eventsC.filter (·.source = .sync)).map
     (Internal.keyCredit v)).sum :=
     Base.sum_map_ite_eq_sum_filter (fun e : BalanceEvent preset => e.source = .sync)

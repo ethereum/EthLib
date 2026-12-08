@@ -29,12 +29,12 @@ namespace Internal
 /-- The whistleblower credits of a set of keys over a run fit the limits of its slashing events. -/
 private theorem whistC_sum_le_limits {g m y : ForkedBeaconState preset}
     (shared : Run config checks g m) (genesis : Genesis config checks g)
-    (tail : Run config checks m y) (early : y.fork < .glamsterdam) (high : ℕ)
+    (tail : Run config checks m y) (high : ℕ)
     {events : List (BalanceEvent preset)} (replayed : tail.balanceEvents high = .ok events)
     (S : Finset ValidatorIndex) :
     ∑ v ∈ S, Internal.whistC tail high v.toNat ≤
       (events.map fun e => if e.source = .slashings then e.creditLimit else 0).sum := by
-  obtain ⟨found, foundOk, bounded⟩ := Run.balanceEvents_bounded shared tail genesis early high
+  obtain ⟨found, foundOk, bounded⟩ := Run.balanceEvents_bounded_any_fork shared tail genesis high
   rw [replayed] at foundOk
   cases foundOk
   simpa [Internal.whistC] using Internal.creditScan_sum_le S UInt64.toNat (fun s => decide (s =
@@ -364,7 +364,7 @@ theorem created_ceiling (h : Setting config checks g split fin pulled anc counte
   have flows : Internal.grossScan v.toNat highC tailC +
       (Internal.creditScan (fun _ => false) (fun s => decide (s ≠ .rewards)) v.toNat highC tailC) +
         Internal.topUpC tailC highC v.toNat ≤ Z :=
-    (Internal.credits_le_sources shared h.genesis tailC h.early v.toNat highC replayedC).1
+    (Internal.credits_le_sources shared h.genesis tailC v.toNat highC replayedC).1
   have alignedMax := (Internal.cap_values_aligned h.aligned).2
   obtain ⟨P', hP', rate⟩ := Internal.key_rate_pre h tailC h.near
   obtain rfl : P = P' := hP.trans hP'.symm
@@ -428,14 +428,14 @@ theorem created_ceiling (h : Setting config checks g split fin pulled anc counte
     .rewards))
     v.toNat highC pre post] at flows
   obtain ⟨e2, ok2⟩ := post.balanceEvents_ok_any_fork highC
-  have netLe := (Internal.credits_le_sources (shared.append pre) h.genesis post h.early v.toNat
+  have netLe := (Internal.credits_le_sources (shared.append pre) h.genesis post v.toNat
     highC ok2).2.1
   -- Before Electra the block deposits before and after `z` both count.
   have topUps : Internal.topUpScan (pre.append post) highC v.toNat =
       Internal.topUpScan pre highC v.toNat + Internal.topUpScan post highC v.toNat := by
     unfold Internal.topUpScan
     rw [Internal.creditScan_append]
-  rcases Internal.topUpC_eq_or_pre (pre.append post) h.early highC v.toNat with
+  rcases Internal.topUpC_eq_or_pre (pre.append post) highC v.toNat with
     fits | ⟨before, capped⟩
   swap
   · -- the cut is active only before Electra, where the cap bounds the effective balance
@@ -704,7 +704,7 @@ private theorem whistle_core (h : Setting config checks g split fin pulled anc c
   -- The bound for a charged key accounts for how `pre` joins the run.
   classical
   obtain ⟨shared⟩ := h.toFin
-  have limit := whistC_sum_le_limits (shared.append fromFin) h.genesis tailC h.early highC
+  have limit := whistC_sum_le_limits (shared.append fromFin) h.genesis tailC highC
     replayedC S
   obtain ⟨E, hE⟩ : ∃ E : ℕ → ℕ, ∀ i, E i =
       if (split.validators.data[i]?.map (·.slashed)).getD false = false then
@@ -1021,7 +1021,7 @@ theorem prefix_deposits_clean (h : Setting config checks g split fin pulled anc 
   obtain ⟨toFin⟩ := h.toFin
   obtain ⟨fromFin⟩ := h.fromFin
   intro e member dep
-  rcases (Internal.run_located pre electra aEarly highC replayed1).1 e member dep with
+  rcases (Internal.run_located pre electra highC replayed1).1 e member dep with
     unconditional | ⟨u, w, ok, es, contains, replayedEs, inEs, -⟩
   · have := unconditional v.toNat
     unfold Internal.keyCredit
@@ -2323,7 +2323,7 @@ private theorem created_credC_le (h : Setting config checks g split fin pulled a
     simp only [List.filter_append, List.map_append, List.sum_append]
     omega
   beta_reduce at scanPre scanRest consAll
-  rw [Internal.credC_split, Internal.credN_split, Internal.topUpC_of_electra _ electra h.early,
+  rw [Internal.credC_split, Internal.credN_split, Internal.topUpC_of_electra _ electra,
     Internal.depPreAt_of_electra _ electra]
   unfold Internal.consAmt
   omega
@@ -4451,7 +4451,7 @@ theorem deposit_scan_card_le (h : Setting config checks g split fin pulled anc c
       shared tailC h.altair periods
     have inD : T ⊆ D := fun i member => hD i (by
       have := positive i member
-      rw [Internal.topUpScan_of_electra tailC electra h.early] at this
+      rw [Internal.topUpScan_of_electra tailC electra] at this
       omega)
     have cardD' : D.card ≤ preset.MAX_PENDING_DEPOSITS_PER_EPOCH.toNat *
         ((getCurrentEpoch counted).toNat - (getCurrentEpoch split).toNat) := cardD
