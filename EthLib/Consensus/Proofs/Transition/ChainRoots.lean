@@ -759,4 +759,32 @@ theorem Run.zeroPreimage_or_finalized_le_currentJustified {β : Type*} [Preorder
   · exact absurd ⟨forked, toForked, fromForked.trans fromMiddle, hashed⟩ zero
   · exact links
 
+/-! ## The slots of the blocks along a run -/
+
+/-- A run never lowers the slot of the latest block header. -/
+theorem Run.latestBlockHeader_slot_le {first last : ForkedBeaconState preset}
+    (run : Run config checks first last) :
+    first.state.latestBlockHeader.slot.toNat ≤ last.state.latestBlockHeader.slot.toNat := by
+  induction run with
+  | nil => exact Nat.le_refl _
+  | snoc _ step ih => exact Nat.le_trans ih step.chainStep.latestBlockHeader_slot_le
+
+/-- Two signed blocks with a run between them have strictly increasing slots.
+
+The run leads from the state after the first block to the state before the second. -/
+theorem block_slot_lt_of_run {fork₁ fork₂ : Fork}
+    {engine₁ : ExecutionEngine preset fork₁} {engine₂ : ExecutionEngine preset fork₂}
+    {before₁ after₁ : BeaconState preset fork₁} {before₂ after₂ : BeaconState preset fork₂}
+    {signed₁ : SignedBeaconBlock preset fork₁} {signed₂ : SignedBeaconBlock preset fork₂}
+    {validate₁ validate₂ : Bool}
+    (first : applySignedBlock config checks engine₁ before₁ signed₁ validate₁ = .ok after₁)
+    (between : Run config checks ⟨fork₁, after₁⟩ ⟨fork₂, before₂⟩)
+    (second : applySignedBlock config checks engine₂ before₂ signed₂ validate₂ = .ok after₂) :
+    signed₁.message.slot.toNat < signed₂.message.slot.toNat := by
+  have kept := between.latestBlockHeader_slot_le
+  obtain ⟨-, same⟩ := applySignedBlock_latestBlockHeader_slot first
+  obtain ⟨newer, -⟩ := applySignedBlock_latestBlockHeader_slot second
+  simp only [same] at kept
+  exact Nat.lt_of_le_of_lt kept (UInt64.lt_iff_toNat_lt.mp newer)
+
 end EthLib.Consensus
