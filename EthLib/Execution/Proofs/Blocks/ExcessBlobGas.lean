@@ -105,7 +105,7 @@ theorem blobGasUsed_le_of_stateTransition {fork : Fork} (h : .dencun ≤ fork)
         block.header.timestamp.toNat h).max.toNat := by
   obtain ⟨-, -, -, hashes, output, roots, -, hApply, -, hChecks, -⟩ := stateTransition_eq_ok applied
   obtain ⟨run, rfl⟩ := applyBody_steps hApply
-  -- The gas counts of the output are those of its transactions.
+  -- The blob gas of the header is that of the output, whose gas counts are its transactions'.
   rw [← blobGasUsed_of_outputChecks h hChecks]
   have := applyTransactions_blob_le run.txsOk
   simpa [Transactions.maxBlobGasPerBlock, h, blockEnvironment] using this

@@ -579,11 +579,7 @@ theorem onBlock_eq_ok {block block' : BlockState}
   cases h
   exact ⟨tx, mapError_ok_iff.mp htx, rfl⟩
 
-/-- The values of a body that runs, each with the step that gives it.
-
-The withdrawals run from Shapella.
-
-Before Shapella, the body after the withdrawals is the body after the transactions. -/
+/-- The values of a body that runs, each with the step that gives it. -/
 structure ApplyBodyRun (config : ChainConfig) (env : BlockEnvironment fork)
     (block : Block fork Transaction) (start : BlockState) (overrides : BodyOverrides) where
   /-- The block state after the DAO transfer. -/
@@ -592,37 +588,37 @@ structure ApplyBodyRun (config : ChainConfig) (env : BlockEnvironment fork)
   transferredOk : daoTransfer config fork block.header.number start = .ok transferred
   /-- The body after the system calls at the start of the block. -/
   started : BodyState
-  /-- The system calls at the start succeed from a new body on the state after the transfer.
-
-  They are the calls of EIP-4788, from Dencun, and of EIP-2935, from Pectra. -/
-  startedOk : startSystemCalls env block.header.parentHash (.init transferred) = .ok started
+  /-- The system calls at the start succeed from a new body on the state after the transfer. -/
+  startedOk :
+    -- They are the calls of EIP-4788, from Dencun, and of EIP-2935, from Pectra.
+    startSystemCalls env block.header.parentHash (.init transferred) = .ok started
   /-- The output of the transactions. -/
   txs : BodyOutput fork
   /-- The transactions, with the overrides, succeed from the body after the system calls. -/
   txsOk : applyTransactions env started block.transactions overrides = .ok txs
   /-- The body after the withdrawals. -/
   withdrawn : BodyState
-  /-- From Shapella, the withdrawals of EIP-4895 succeed from the state after the transactions.
-
-  Their writes then join the body after the transactions, at the next position. -/
+  /-- From Shapella, the withdrawals of EIP-4895 succeed from the state after the transactions. -/
   withdrawnOk : ∀ shapella : .shapella ≤ fork, ∃ tx,
+    -- Their writes join the body after the transactions, at position `N + 1` for `N` transactions.
     withdrawalState fork txs.body.block (block.withdrawals shapella) = .ok tx ∧
     (txs.body.beginIndex (block.transactions.length + 1)).join tx = .ok withdrawn
-  /-- Before Shapella, no withdrawal runs, so it is the body after the transactions.
-
-  It is at the next position. -/
+  /-- Before Shapella, no withdrawal runs, and the body after the transactions moves on. -/
   withdrawnBefore : ¬.shapella ≤ fork →
+    -- The body after the withdrawals is that body, at position `N + 1` for `N` transactions.
     withdrawn = txs.body.beginIndex (block.transactions.length + 1)
   /-- The body after the requests. -/
   requested : BodyState
   /-- The requests of the block, each list with its type byte first. -/
   requests : List ByteArray
-  /-- The requests of EIP-7685 succeed from the body after the withdrawals.
-
-  The deposits among them come from the logs of the transactions. -/
-  requestedOk : blockRequests config.depositContractAddress env withdrawn txs.logs =
+  /-- The requests of the block succeed from the body after the withdrawals. -/
+  requestedOk :
+    -- From Pectra, they are those of EIP-7685, with the deposits from the logs of the transactions.
+    --
+    -- Before Pectra, the body is kept and there is no request.
+    blockRequests config.depositContractAddress env withdrawn txs.logs =
     .ok (requested, requests)
-  /-- The block state after the rewards of the beneficiary and the ommers. -/
+  /-- The block state after the rewards of the beneficiary and the ommers, before Paris. -/
   rewarded : BlockState
   /-- The rewards succeed from the block state after the requests. -/
   rewardedOk : onBlock requested.block (fun tx => payRewards fork tx block.header.coinbase
@@ -630,21 +626,19 @@ structure ApplyBodyRun (config : ChainConfig) (env : BlockEnvironment fork)
     .ok rewarded
   /-- The hash of the block access list, from Glamsterdam, and none before. -/
   accessListHash : Option Hash32
-  /-- The check and the hash of the block access list succeed from the body after the requests.
-
-  The block access list is that of EIP-7928. -/
+  /-- The block access list step succeeds from the body after the requests. -/
   accessListHashOk :
+    -- From Glamsterdam, the list of EIP-7928 fits the gas limit, unless the overrides lift it.
+    --
+    -- Its hash is then the hash of the run, and before Glamsterdam there is none.
     accessListHashOf fork requested block.header.gasLimit overrides.itemCap = .ok accessListHash
 
-/-- What a body gives: the output of its transactions, with the body after the requests.
-
-That body holds the block state after the rewards.
-
-The output also holds the requests and the hash of the block access list. -/
+/-- The output of a run: that of its transactions, with the steps after them. -/
 abbrev ApplyBodyRun.result {config : ChainConfig} {env : BlockEnvironment fork}
     {block : Block fork Transaction} {start : BlockState} {overrides : BodyOverrides}
     (run : ApplyBodyRun config env block start overrides) : BlockOutput fork :=
   { run.txs with
+    -- The body after the requests, with the block state after the rewards.
     body := { run.requested with block := run.rewarded }
     requests := run.requests
     accessListHash := run.accessListHash }
