@@ -14,7 +14,7 @@ Not yet released.
 
 - In Lean, the losses that the source envelope charges to the unslashed keys active at the reference state fit the loss budget at every fork, also past Gloas, with the flagged budget (for [#1451](https://github.com/ethereum/EthLib/issues/1451), part of [#5627](https://github.com/ethereum/EthLib/issues/5627)).
   `lossCorrection_le_lossBudgetWith` and `lossCorrection_le_lossBudgetWith_of_guard` (new, `Consensus/Proofs/DirectSafety/LossBudgetFork.lean`) take a branch supported with the Gloas flag; `lossBudgetWith` (new) reads the flagged penalties and withdrawal budget, and `lossBudget_eq_lossBudgetWith_false` (new) equates the old budget with the flag off.
-  `escapeDrop_le_floorWith` and `increment_lt_debits_of_escapesWith` (new) bound the escape drop of a key and the cost of an escape at every fork.
+  `escapeDrop_le_floorWith` and `increment_lt_debits_of_escapesWith` (new, `LeakFloor.lean`) bound the escape drop of a key and the cost of an escape at every fork.
   `withdrawal_site_floor` (`Apriori/Ceiling.lean`) is now public; `windowPenaltiesWith_eq_false_of_pre` and `withdrawalBudgetWith_eq_false_of_pre` (new, `Apriori/PreElectraFlag.lean`) drop the flag before Electra.
 
 - In Lean, from Gloas, two conflicting finalized checkpoints keep the margin of the weak subjectivity period less two thirds of an excess of the source envelope, at every later fork (for [#1451](https://github.com/ethereum/EthLib/issues/1451)).
