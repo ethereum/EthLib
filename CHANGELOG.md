@@ -10,10 +10,11 @@ Not yet released.
 ### Proof additions
 
 - In Lean, the hash of a frame transaction of EIP-8141 binds the whole transaction (`Execution/Proofs/Transactions/FrameHashBinding.lean`).
-  `frameTransactionHash_binding` (new) shows that two frame transactions with one hash are equal, or that Keccak-256 collides at one of the four calls of the hash.
-  These calls are the outer call, the signature hash, the witness hash and the digest of one proof.
+  `frameTransactionHash_binding` (new) shows that two frame transactions with one hash are equal, or that Keccak-256 collides at one of its calls.
+  These calls are the outer call, the signature hash, the witness hash and the digest of each proof.
   Each collision is on two distinct inputs of that call, one from each transaction.
   `FrameHashCollision` (new) names these collisions, and `not_frameHashCollision_self` (new) shows that no transaction collides with itself.
+  `typedBytes_injective` (new, `Execution/Proofs/Transactions/Envelope.lean`) shows that the type byte, then a payload, determines the payload.
   No rule of validity is needed, since the witness hash binds the proofs that the signature hash elides.
 
 - In Lean, from Gloas, under the flagged guard, the margin of the weak subjectivity period reads the flagged loss budget in place of the losses of the events (for [#1451](https://github.com/ethereum/EthLib/issues/1451)).

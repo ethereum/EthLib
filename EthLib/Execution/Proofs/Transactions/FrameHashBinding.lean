@@ -25,7 +25,7 @@ namespace EthLib.Execution.FrameTransactions
 
 open EthLib.Serialization.Rlp
 
-/-- Two frames whose items agree on the first five fields, and with the same data, are equal. -/
+/-- Two frames with one item, whatever data item each carries, and the same data, are equal. -/
 theorem Frame.eq_of_itemWith {f1 f2 : Frame} {x1 x2 : Item} (h : f1.itemWith x1 = f2.itemWith x2)
     (hd : f1.data = f2.data) : f1 = f2 := by
   unfold Frame.itemWith at h
@@ -54,7 +54,7 @@ theorem Frame.mode_eq_of_itemWith {f1 f2 : Frame} {x1 x2 : Item}
   rw [FrameMode.ofItem_scalar, FrameMode.ofItem_scalar] at this
   exact Except.ok.inj this
 
-/-- Two equal transaction items, with one item for each frame, have the same frame items. -/
+/-- Two transactions with one item, under one map of frames, have the same frame items. -/
 theorem FrameTransaction.frameItems_eq_of_itemWith {g : Frame → Item}
     {tx1 tx2 : FrameTransaction} (h : tx1.itemWith g = tx2.itemWith g) :
     tx1.frames.map g = tx2.frames.map g := by
@@ -64,7 +64,7 @@ theorem FrameTransaction.frameItems_eq_of_itemWith {g : Frame → Item}
   simp only [List.cons.injEq, Item.list.injEq] at ht
   exact ht.2.1
 
-/-- Transactions with the same frames, and one item for one map of frames to items, are equal. -/
+/-- Two transactions with the same frames and one item, under one map of frames, are equal. -/
 theorem FrameTransaction.eq_of_itemWith {g : Frame → Item} {tx1 tx2 : FrameTransaction}
     (h : tx1.itemWith g = tx2.itemWith g) (hf : tx1.frames = tx2.frames) : tx1 = tx2 := by
   unfold FrameTransaction.itemWith at h
@@ -178,9 +178,9 @@ theorem eq_of_elidedFrameItem {f1 f2 : Frame} (h : elidedFrameItem f1 = elidedFr
     rw [h, Frame.ofItem_toItem] at this
     exact (Except.ok.inj this).symm
 
-/-- Frames with the same elided items and the same digests of proofs are equal.
+/-- Two lists of frames with the same elided items and proof digests are equal, or collide.
 
-Otherwise two proof frames at one position have distinct proofs with one digest. -/
+A collision is two proof frames at one position, with distinct proofs and one digest. -/
 theorem frames_eq_or_proof_collision : ∀ {fs1 fs2 : List Frame},
     fs1.map elidedFrameItem = fs2.map elidedFrameItem →
     (fs1.filter (·.mode = .proof)).map
@@ -248,7 +248,9 @@ theorem exists_encode_of_frameTransactionHash {tx : FrameTransaction} {d : Hash3
 
 /-- The collisions of Keccak-256 inside the hash of a frame transaction, between `tx1` and `tx2`.
 
-Each is on two distinct inputs of one call, the first from `tx1` and the second from `tx2`. -/
+Each is on two distinct inputs of one call, the first from `tx1` and the second from `tx2`.
+
+The calls are the outer call, the signature hash, the witness hash and the digest of each proof. -/
 def FrameHashCollision (tx1 tx2 : FrameTransaction) : Prop :=
   -- EIP-8141, Transaction Hash: the outer call, on the type byte and the list of both hashes.
   (∃ (s1 s2 : Hash32) (p1 p2 : ByteArray),
