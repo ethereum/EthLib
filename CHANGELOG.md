@@ -2401,7 +2401,9 @@ Not yet released.
   In `Consensus/Proofs/BeaconApi/Debug.lean`, `mem_chainHeads_iff` takes a status after the root and states `(root, status) ∈ heads.map (fun head => (head.root, head.payloadStatus)) ↔ ∃ node ∈ viewNodes store config, node.root = root ∧ viewStatus store config node = status ∧ isViewLeaf store config node = .ok true`.
   `chainHeads_nodup` states `(heads.map fun head => (head.root, head.payloadStatus)).Nodup`, in place of `(heads.map (·.root)).Nodup`.
   `chainHeads_head` also states that the chain head has the status that `viewStatus` names for the head, and `chainHeads_preGloas_parent` keeps its statement.
+  In Python, each row of `consensus.api_chain_heads` gains the key `payload_status`, and from Gloas a root can appear in two rows.
   Migration: give `payloadStatus` when building a `ChainHead`, and allow the same root twice when both of its nodes are leaves.
+  A caller of `chainHeads_nodup` that needs distinct roots gets them only for blocks before Gloas.
 
 - In Lean, the partial payments that the fast confirmation rule's pin reads fit the due entries of the queue at every fork (part of [#2056](https://github.com/ethereum/EthLib/issues/2056)).
   `PinDrift.Internal.Run.partialDebit_net` and `Run.partialDebit_le` (`Consensus/Proofs/ForkChoice/FastConfirmation/PinDriftBound/Band.lean`) take that the registry at the end of the run fits 64-bit indices in place of `y.fork < .glamsterdam`; they read `run_partial_queue_net_any_fork` with `partialCostGloas_key`.
