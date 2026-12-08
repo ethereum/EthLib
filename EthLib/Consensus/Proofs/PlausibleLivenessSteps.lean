@@ -179,6 +179,36 @@ theorem Run.mem_votes_of_append {first middle last : ForkedBeaconState preset}
 
 /-! ## Activity and slashing along a run -/
 
+/-- Along a run from `x`, the epochs up to a horizon after that of `x` keep their activity.
+
+So an honest validator active at `x` in each such epoch is active at a later state in each.
+
+That holds from the epoch of `x` up to that of the later state.
+
+That epoch must be at most the horizon after that of `x`, and the seed lookahead must reach it.
+
+The run must not cross into PQ, whose upgrade exits each unregistered validator at the fork epoch.
+-/
+theorem active_of_runWith {x w : ForkedBeaconState preset} {honest : Finset ValidatorIndex}
+    {horizon : Nat} (lookahead : horizon ≤ preset.MAX_SEED_LOOKAHEAD.toNat)
+    (run : Run config checks x w) (within : PqUncrossed x.fork w.fork)
+    (high : (getCurrentEpoch w.state).toNat ≤ (getCurrentEpoch x.state).toNat + horizon)
+    (active : ∀ i ∈ honest, ∀ epoch : Epoch,
+      epoch.toNat ≤ (getCurrentEpoch x.state).toNat + horizon →
+      (getCurrentEpoch x.state).toNat ≤ epoch.toNat →
+        i ∈ getActiveValidatorIndices x.state epoch) :
+    getCurrentEpoch w.state ≤ activityFixedEpoch x.state ∧
+      ∀ i ∈ honest, ∀ epoch : Epoch, (getCurrentEpoch x.state).toNat ≤ epoch.toNat →
+        epoch ≤ getCurrentEpoch w.state → i ∈ getActiveValidatorIndices w.state epoch := by
+  have fixed : getCurrentEpoch w.state ≤ activityFixedEpoch x.state := by
+    rw [UInt64.le_iff_toNat_le, activityFixedEpoch_toNat]
+    have := (getCurrentEpoch w.state).toNat_lt
+    omega
+  refine ⟨fixed, fun i member epoch low below => ?_⟩
+  rw [(activeKept_of_chainSteps run.chainSteps within).getActiveValidatorIndices_eq
+    (UInt64.le_trans below fixed)]
+  exact active i member epoch (by have := UInt64.le_iff_toNat_le.mp below; omega) low
+
 /-- Along a run from `x`, the epochs up to two after that of `x` keep their activity.
 
 So an honest validator active at `x` in each such epoch is active in the epoch of a later state.
@@ -197,14 +227,15 @@ theorem active_of_run {x w : ForkedBeaconState preset} {honest : Finset Validato
         i ∈ getActiveValidatorIndices x.state epoch) :
     getCurrentEpoch w.state ≤ activityFixedEpoch x.state ∧
       ∀ i ∈ honest, i ∈ getActiveValidatorIndices w.state (getCurrentEpoch w.state) := by
-  have fixed : getCurrentEpoch w.state ≤ activityFixedEpoch x.state := by
-    rw [UInt64.le_iff_toNat_le, activityFixedEpoch_toNat]
-    have := (getCurrentEpoch w.state).toNat_lt
-    omega
-  refine ⟨fixed, fun i member => ?_⟩
-  rw [(activeKept_of_chainSteps run.chainSteps within).getActiveValidatorIndices_eq fixed]
-  exact active i member _ high
-    (UInt64.le_iff_toNat_le.mp (currentEpoch_le_of_chainSteps run.chainSteps))
+  obtain ⟨fixed, each⟩ := active_of_runWith lookahead run within high active
+  exact ⟨fixed, fun i member => each i member _
+    (UInt64.le_iff_toNat_le.mp (currentEpoch_le_of_chainSteps run.chainSteps)) (UInt64.le_refl _)⟩
+
+/-- The seed lookahead of mainnet reaches four epochs. -/
+theorem mainnet_seedLookahead : 4 ≤ Preset.mainnet.MAX_SEED_LOOKAHEAD.toNat := by decide
+
+/-- The seed lookahead of minimal reaches four epochs. -/
+theorem minimal_seedLookahead : 4 ≤ Preset.minimal.MAX_SEED_LOOKAHEAD.toNat := by decide
 
 /-- After an honest run, a validator active at its end and unslashed at its start is unslashed. -/
 theorem unslashed_of_honestRun {x w : ForkedBeaconState preset} {honest : Finset ValidatorIndex}

@@ -38,7 +38,9 @@ Not yet released.
   `upgradeDue_of_pq`, `ChainStep.fork_eq_of_pq` and `fork_eq_of_chainSteps_of_pq` show that no upgrade follows PQ.
 
 - In Lean, from PQ three ends of epochs in a row that each justify the previous epoch finalize a checkpoint of at least the epoch before the first of them (`advanceSlotAcross_finalizesPreviousPq`, `Consensus/Proofs/LivenessPqLate.lean`, [#5627](https://github.com/ethereum/EthLib/issues/5627)).
-  `advanceSlotAcross_justificationPq` reads justification inside the slot step out of an epoch from PQ, `weighJustificationAndFinalization_shifts` moves the current justified checkpoint and the bits back, and `weighJustificationAndFinalization_finalizesPrevious` gives the checkpoint that a rule of the old previous justified checkpoint finalizes.
+  `advanceSlotAcross_justificationPq` reads justification inside the slot step out of an epoch from PQ, `weighJustificationAndFinalization_shifts` moves the current justified checkpoint and the bits back, and `weighJustificationAndFinalization_finalizesPrevious` shows that when a rule of the old previous justified checkpoint applies, the new finalized checkpoint is the old previous or the old current justified checkpoint.
+  `active_of_runWith` keeps the activity along a run up to any horizon that the seed lookahead reaches (`Consensus/Proofs/PlausibleLivenessSteps.lean`), and `mainnet_seedLookahead` and `minimal_seedLookahead` show that both presets reach four epochs.
+  `exists_epochContinuationPqLate` now asks for the room and the committee sizes of the previous epoch only when the selector takes a slot of it.
 
 - In Lean, from PQ an honest continuation through an epoch gathers the votes of all its slots but the last `MIN_ATTESTATION_INCLUSION_DELAY_PQ` (`Consensus/Proofs/LivenessPq.lean`, [#5627](https://github.com/ethereum/EthLib/issues/5627)).
   Its blocks carry votes of the current epoch only, so the votes of the last slots never count for the epoch.
