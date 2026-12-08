@@ -169,7 +169,7 @@ private theorem foldlM_deltas_bounds {j : Nat} :
 It is at most the effective balance of all validators active then, in whole increments, and one.
 
 A balance below one increment is read as one increment. -/
-private theorem getTotalBalance_increments_le {fork : Fork} {state : BeaconState preset fork}
+theorem getTotalBalance_increments_le {fork : Fork} {state : BeaconState preset fork}
     (within : state.RegistryWithinLimit)
     {indices : List ValidatorIndex} {balance : Gwei}
     (weighed : getTotalBalance state indices = .ok balance)
