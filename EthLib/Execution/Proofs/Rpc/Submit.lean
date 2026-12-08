@@ -101,7 +101,7 @@ theorem decodeRawTransaction_eq_ok_iff (fork : Fork) (bytes : ByteArray) (raw : 
         (bytes.data[0]? = some FrameTransactions.FRAME_TX_TYPE ∧ .hegota ≤ fork ∧
           Network.startsWithList ⟨(bytes.data.toList.drop 1).toArray⟩ = true) := by
     have h0 := getElem?_zero_of_decodeNetwork h
-    have hf := ((decodeNetwork_eq_ok_iff _ _ _).mp h).1
+    have hf := hasNetworkForm_of_decodeNetwork h
     rw [hasNetworkForm_iff] at hf
     rcases hf with ⟨h3, hd3⟩ | ⟨h6, hd6⟩
     · exact .inl ⟨h0.trans (by rw [h3]), hd3⟩

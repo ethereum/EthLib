@@ -2733,6 +2733,11 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean and Python on the PQ branch, the network form of a frame transaction with blobs runs the fork check of a block, so it rejects an `ASSERT` frame before the provisional fork, as `decodeTransaction` does (part of [#5604](https://github.com/ethereum/EthLib/issues/5604)).
+  `BlobCarrier.ofItem` (`Execution/Transactions/Network.lean`) takes the fork and runs `checkFrameForm` on a frame transaction; before the provisional fork (Hegotá and PQ), `decodeNetwork` now fails on an `ASSERT` frame with `frameDecoding (unknownMode 4)`, code 17.
+  `decodeNetwork_eq_ok_iff` and `decodeNetwork_encodeNetwork` (`Execution/Proofs/Transactions/Network.lean`) take `w.tx.toTransaction.fork ≤ fork` in place of `hasNetworkForm fork w.tx.type = true`, and the iff states it after the encoding, as `decodeTransaction_eq_ok_iff` does; `NetworkBlobTransaction.ofItem_toItem` takes that premise too, `BlobCarrier.ofItem_toItem` takes `c.toTransaction.fork ≤ fork`, and `BlobCarrier.toItem_of_ofItem` takes the fork.
+  `hasNetworkForm_of_decodeNetwork`, `fork_le_of_decodeNetwork`, `BlobCarrier.hasNetworkForm_of_fork_le`, `checkFrameForm_of_fork_le` and the two `checkFrameForm_of_ofItem` are new.
+  Migration: where `decodeNetwork_eq_ok_iff` gave `hasNetworkForm`, use `hasNetworkForm_of_decodeNetwork`.
 - In Lean on the PQ branch, the constants of the PQ registration contracts that EIP-8483 names take the names of [EIP-8483 at 430e1563](https://github.com/ethereum/EIPs/blob/430e1563bfa9825a9b0d724d15a557196815e255/EIPS/eip-8483.md#execution-layer), and the contracts move to the addresses that hegota-devnet-0 deploys (part of [#5604](https://github.com/ethereum/EthLib/issues/5604)).
   `PQ_VALIDATOR_…` and `PQ_BUILDER_…` become `VALIDATOR_PQ_…` and `BUILDER_PQ_…`, and `MAX_PQ_VALIDATOR_…`/`MAX_PQ_BUILDER_…` become `MAX_VALIDATOR_PQ_…`/`MAX_BUILDER_PQ_…` (`Execution/SystemContracts.lean`); the system contracts carry the new names.
   `VALIDATOR_PQ_REGISTRATION_REQUEST_PREDEPLOY_ADDRESS` is `0x0000cb477fCdAFcE22307A89f990BFF8f87795Aa` and `BUILDER_PQ_REGISTRATION_REQUEST_PREDEPLOY_ADDRESS` is `0x000018973c6adDcd2AbdDE521F97BC7Bc5F4B9a3`; both change again with the code of the contracts.

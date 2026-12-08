@@ -78,13 +78,19 @@ def toItem : BlobCarrier → Item
   | .blob tx => Codec.toItem tx
   | .frame tx => tx.toItem
 
-/-- The payload body of a transaction of type `type` in the RLP list `item`. -/
-def ofItem (type : UInt8) (item : Item) : Except TransactionError BlobCarrier :=
+/-- The payload body of a transaction of type `type` in the RLP list `item`, at `fork`.
+
+A frame transaction must have a form that `fork` has, as in a block. -/
+def ofItem (fork : Fork) (type : UInt8) (item : Item) : Except TransactionError BlobCarrier :=
   -- EIP-4844: the payload body of type 3 is the blob transaction.
   if type = 3 then (.blob <$> Codec.ofItem item).mapError .decoding
   -- EIP-8141: the payload body of type 6 is the frame transaction.
   else if type = FrameTransactions.FRAME_TX_TYPE then
-    (.frame <$> FrameTransactions.FrameTransaction.ofItem item).mapError .frameDecoding
+    (BlobCarrier.frame <$> do
+      let tx ← FrameTransactions.FrameTransaction.ofItem item
+      -- The same form check as a block: no `ASSERT` frame before the provisional fork.
+      checkFrameForm fork tx
+      return tx).mapError .frameDecoding
   else .error (.unsupportedType type)
 
 end BlobCarrier
@@ -165,7 +171,9 @@ def sidecarOfItems (b c p : Item) :
   (do return (← Codec.ofItem b, ← Codec.ofItem c, ← Codec.ofItem p)
     : Except RlpError _).mapError (.transaction ∘ .decoding)
 
-/-- The network form at `fork` of a transaction of type `type`, in the RLP list `item`. -/
+/-- The network form at `fork` of a transaction of type `type`, in the RLP list `item`.
+
+A frame transaction must have a form that `fork` has, as in a block. -/
 def ofItem (fork : Fork) (type : UInt8) (item : Item) :
     Except NetworkError NetworkBlobTransaction :=
   if fork ≥ .fusaka then
@@ -174,7 +182,7 @@ def ofItem (fork : Fork) (type : UInt8) (item : Item) :
       let version ← (Codec.ofItem v : Except RlpError Nat).mapError (.transaction ∘ .decoding)
       -- EIP-7594 sets the wrapper version to 1, its only version, so any other version is rejected.
       if version ≠ WRAPPER_VERSION then throw (.wrongVersion version)
-      let tx ← (BlobCarrier.ofItem type tx).mapError .transaction
+      let tx ← (BlobCarrier.ofItem fork type tx).mapError .transaction
       let (blobs, commitments, proofs) ← sidecarOfItems b c p
       return ⟨tx, blobs, commitments, proofs⟩
     | .list items => .error (.transaction (.decoding (.wrongFieldCount 5 items.length)))
@@ -182,7 +190,7 @@ def ofItem (fork : Fork) (type : UInt8) (item : Item) :
   else
     match item with
     | .list [tx, b, c, p] => do
-      let tx ← (BlobCarrier.ofItem type tx).mapError .transaction
+      let tx ← (BlobCarrier.ofItem fork type tx).mapError .transaction
       let (blobs, commitments, proofs) ← sidecarOfItems b c p
       return ⟨tx, blobs, commitments, proofs⟩
     | .list items => .error (.transaction (.decoding (.wrongFieldCount 4 items.length)))
@@ -209,6 +217,8 @@ def hasNetworkForm (fork : Fork) (type : UInt8) : Bool :=
 The network form of a transaction with blobs that `bytes` encodes at `fork`.
 
 It fails on a type without a network form at that fork.
+
+It also fails on a frame transaction in a form that the fork lacks, as a block does.
 -/
 def decodeNetwork (fork : Fork) (bytes : ByteArray) :
     Except NetworkError NetworkBlobTransaction :=
