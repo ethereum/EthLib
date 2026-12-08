@@ -16,7 +16,7 @@ Its gas limits sum below `2^64`.
 
 The intrinsic gas and the floor never fall below the gas that every frame transaction pays.
 
-Its proof frames come first, and each sends no value, sets no flag and holds a claim with a key.
+Proof frames come first, with no value, no state gas, no flag and a claim with a nonzero key.
 -/
 
 @[expose] public section
