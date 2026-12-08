@@ -147,32 +147,41 @@ theorem processBlock_gloas_steps (gloas : .glamsterdam ≤ fork)
       headed.validators.data.size ≤ after.validators.data.size ∧
       -- The number of builders after the header is that after the block.
       (headed.builders gloas).data.size = (after.builders gloas).data.size := by
-  obtain ⟨parented, headed, withdrawn, bidded, revealed, voted, operated, _, parentOk, headedOk,
-    withdrawnOk, biddedOk, revealedOk, votedOk, kept, operatedOk, synced⟩ :=
-    processBlock_gloas_ok gloas computed
-  have revealedFrame : BuilderFrame bidded revealed := by
-    obtain ⟨_, rfl⟩ := processRandao_eq revealedOk
+  have bellatrix : .bellatrix ≤ fork := Nat.le_trans (by decide) gloas
+  obtain ⟨run, rfl⟩ := processBlock_ok computed
+  -- The execution part runs the withdrawals, then the bid step, which gives its result.
+  obtain ⟨execution, -, revealedOk⟩ := run.exists_execution bellatrix
+  have withdrawnOk := execution.withdrawnOk (Nat.le_trans (by decide) gloas)
+  have biddedOk := execution.bidOk gloas
+  have revealedFrame : BuilderFrame execution.result run.input.revealed := by
+    obtain ⟨_, revealed⟩ := processRandao_eq revealedOk
+    rw [revealed]
     exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
   -- Heze drops the vote on the deposit contract.
-  have votedFrame : BuilderFrame revealed voted ∧ BlockFrame revealed voted := by
+  have votedFrame : BuilderFrame run.input.revealed run.input.voted ∧
+      BlockFrame run.input.revealed run.input.voted := by
     by_cases before : fork < .hegota
-    · refine ⟨?_, frame_processEth1Data (votedOk before)⟩
-      obtain ⟨_, _, rest⟩ := processEth1Data_eq (votedOk before)
+    · refine ⟨?_, frame_processEth1Data (run.input.votedOk before)⟩
+      obtain ⟨_, _, rest⟩ := processEth1Data_eq (run.input.votedOk before)
       rw [← rest]
       exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
-    · rw [kept (Nat.le_of_not_lt before)]
+    · rw [run.input.votedSkipped (Nat.le_of_not_lt before)]
       exact ⟨BuilderFrame.refl _, BlockFrame.refl _⟩
+  -- Here, from Altair, the sync aggregate runs.
+  have synced := run.syncedOk (Nat.le_trans (by decide) gloas)
   have syncedFrame := builderFrame_processSyncAggregate synced
   have grows := Nat.le_trans (frame_processWithdrawals withdrawnOk).registryGrows <|
     Nat.le_trans (frame_processExecutionPayloadBid biddedOk).registryGrows <|
     Nat.le_trans (frame_processRandao revealedOk).registryGrows <|
     Nat.le_trans votedFrame.2.registryGrows <|
-    Nat.le_trans (frame_processOperations operatedOk).registryGrows
+    Nat.le_trans (frame_processOperations run.operatedOk).registryGrows
       (frame_processSyncAggregate synced).registryGrows
-  refine ⟨parented, headed, withdrawn, bidded, voted, operated, _, parentOk, headedOk,
-    withdrawnOk, biddedOk, revealedFrame.trans votedFrame.1, operatedOk, syncedFrame, grows, ?_⟩
+  refine ⟨run.input.parented, run.input.headed, execution.withdrawn, execution.result,
+    run.input.voted, run.operated, _, run.input.parentedOk gloas, run.input.headedOk,
+    withdrawnOk, biddedOk, revealedFrame.trans votedFrame.1, run.operatedOk, syncedFrame, grows,
+    ?_⟩
   rw [← processWithdrawals_builders_size (gloas := gloas) withdrawnOk, syncedFrame.builders,
-    processOperations_builders gloas operatedOk, votedFrame.1.builders, revealedFrame.builders,
+    processOperations_builders gloas run.operatedOk, votedFrame.1.builders, revealedFrame.builders,
     processExecutionPayloadBid_builders gloas biddedOk]
 
 /-- From Gloas, a block never shrinks the registry of builders. -/
