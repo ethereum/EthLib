@@ -2486,7 +2486,7 @@ Not yet released.
   With a Hegotá check of the block after its own checks, as its own function that can fail, it breaks 5, against 20 before.
   A Hegotá step after the body and before the roots writes the block state, as its own function that can fail.
   With it, the change breaks 31, against 46 before.
-  25 of these 31 proofs cite `runBody_eq_ok`, and the step adds a value and a fact to its statement.
+  25 of the 31 proofs that the step breaks cite `runBody_eq_ok`, whose statement gains a value and a fact from the step.
   No existing statement changes.
 
 ### Changes that break callers
