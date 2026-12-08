@@ -13,7 +13,7 @@ The RLP form of a frame transaction, the payload after the type byte `0x06`.
 
 A mode or a flag set outside its table does not decode, so no later rule checks it.
 
-[eip-8141]: https://github.com/ethereum/EIPs/blob/7188434ff8a816c192663fb8b150ae344ad52fa3/EIPS/eip-8141.md#payload-encoding
+[eip-8141]: https://github.com/ethereum/EIPs/blob/6eb8de5011/EIPS/eip-8141.md#payload-encoding
 [eip-8250]: https://github.com/ethereum/EIPs/blob/75fa26cc90d42dbb34e34fa69e7363ae7cc4c7e0/EIPS/eip-8250.md#transaction-payload
 -/
 
