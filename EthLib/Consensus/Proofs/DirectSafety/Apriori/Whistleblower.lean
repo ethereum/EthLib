@@ -1012,7 +1012,8 @@ private theorem pass_le_freed {g u v : ForkedBeaconState preset}
   have uPq : u.fork < .pq := Nat.lt_of_le_of_lt step.chainStep.fork_le beforePq
   have invariant := Run.pendingConsolidation_invariant shared genesis electra delay
     (fun pq => absurd pq (Nat.not_le_of_lt uPq))
-  have ordered := ((Run.pendingConsolidationsOrdered shared genesis delay uPq).2 electra).2
+  have ordered :=
+    ((Run.pendingConsolidationsOrdered_of_lt_pq shared genesis delay uPq).2 electra).2
   have sites := step.balanceEvents_sites_any_fork (.inl beforePq)
     (run_justified_separated shared genesis).1
     compounding replayed
@@ -1043,7 +1044,7 @@ private theorem pass_le_freed {g u v : ForkedBeaconState preset}
     have inQueue := sub.subset inFront
     have consumed : p c = true := List.all_eq_true.mp List.all_takeWhile c inFront
     obtain ⟨initial, initialFound, -, -, -⟩ := invariant.2 c inQueue
-    have late := (ordered c inQueue initial initialFound).2.2
+    have late := (ordered c inQueue initial initialFound).2
     cases depositedFound : deposited.validators.data[c.sourceIndex.toNat]? with
     | none => exact Nat.zero_le _
     | some w =>

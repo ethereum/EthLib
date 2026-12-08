@@ -2563,6 +2563,14 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean on the PQ branch, the order of the pending consolidations reads withdrawable epochs only, so that it holds at PQ ([#5627](https://github.com/ethereum/EthLib/issues/5627)).
+  `PendingConsolidationsOrdered` (`Consensus/Proofs/Transition/PendingConsolidations.lean`) now states that an unslashed source withdraws no later than each source behind it, and by the earliest consolidation epoch plus the minimum withdrawal delay; every source still withdraws after the bound.
+  The former order of exits and the delay after each exit do not hold after the upgrade to PQ, which lowers the exit and the withdrawable epoch of each source without a PQ registration.
+  `Run.pendingConsolidationsOrdered` takes, from PQ, the two withdrawal delays in order and `Run.ConsolidationBacklogsBounded` in place of the premise that the run ends before PQ; `Run.pendingConsolidationsOrdered_of_lt_pq` keeps the former statement.
+  `ConsolidationBacklogBounded` states that, before PQ, the earliest consolidation epoch plus the minimum withdrawal delay is at most the fork epoch of PQ plus the delay for unregistered validators; `Run.ConsolidationBacklogsBounded` asks it at each state of a run, with `.last`, `.prefix` and `.append`.
+  `Run.withdrawableEpoch_mono_epoch` shows that, from Electra and along a run that does not cross into PQ, a validator with an assigned exit withdraws no earlier; `PqMigrated.withdrawableEpoch_le` bounds the withdrawable epoch that the upgrade to PQ writes.
+  `reservedReplay_epochNext` (`Apriori/Reserved/Epoch.lean`) and `reservedReplay_epochNext_lowered` (`Apriori/Baseline.lean`) take `positive : config.WithdrawalDelayPositive` in place of the premise that the fork is before PQ, and a premise `assignedSpan` that withdrawable epochs of assigned exits do not fall from `x`; `reservedReplay_epochPrefixDeposits_facts` and `reservedReplay_processPendingDeposits_frame` (`Apriori/Reserved/Operations.lean`) take `positive` too.
+  The contract `SlotStepReplay` (`Apriori/Assembly.lean`) takes `PqUncrossed` of the ends of the branch, the two delays in order from PQ and the backlog of the shared run from PQ, in place of the premise that the step ends before PQ.
 - In Lean on the PQ branch, the theorems of the drift bound that read the fork only to keep a run on one side of the upgrade to PQ hold on any branch that does not cross it ([#5627](https://github.com/ethereum/EthLib/issues/5627)).
   Their premise that the branch ends before PQ becomes `PqUncrossed` of the two ends of the branch, or of the step for the step lemmas; a caller before PQ passes `.inl`.
   In `Consensus/Proofs/DirectSafety/IntervalBounds.lean`: `replay_event_provenance_any_fork`, `Run.consolidation_event_electra`, `Run.deposit_credit_le_funding_any_fork` and `effectiveFall_le_keyLoss_any_fork`.

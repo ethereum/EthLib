@@ -6811,6 +6811,17 @@ On mainnet the increment is then less than four times the fall, or less than the
 The budget is a factor, 6 on mainnet, times the slack, the window penalties and the withdrawal budget, plus the window penalties and the withdrawal budget once more, for the keys that escape inside the downward band.
 It reads only `x` and the window.
 The premise on the withdrawal delay comes from the proof, which reads the invariant of pending consolidations, not from the bound.
+
+`Run.pendingConsolidationsOrdered` (`Consensus/Proofs/Transition/PendingConsolidations.lean`) shows that the pending consolidations of a run withdraw in queue order and that none of their sources can withdraw at the current epoch.
+From PQ it makes two assumptions.
+The first is that the delay for unregistered validators is at least the minimum withdrawal delay (`Config.WithdrawalDelaysOrdered`); both configurations meet it.
+The second is an assumption on the run, which excludes a consolidation backlog that the upgrade to PQ overtakes (`Run.ConsolidationBacklogsBounded`).
+At each state before PQ, the earliest consolidation epoch plus the minimum withdrawal delay is at most the fork epoch of PQ plus the delay for unregistered validators.
+The earliest consolidation epoch only rises, so this bounds its value at the upgrade.
+The upgrade lowers the withdrawable epoch of an unslashed source without a PQ registration to the fork epoch plus the delay for unregistered validators, unless it is sooner.
+A registered source ahead of it in the queue keeps its withdrawable epoch.
+Without the assumption, that epoch can be later, so the pass of the queue stops there and keeps the unregistered source after it can withdraw.
+On mainnet the assumption fails only when the earliest consolidation epoch is more than 16128 epochs, about 72 days, past the fork epoch of PQ.
 `source_safety_of_weakSubjectivityPeriod` (`DirectSafety/WeakSubjectivity.lean`) puts the envelope into the weak subjectivity margin, from Electra and before Gloas.
 `sourceDrift_le_envelope` splits the envelope into three churns `c` per epoch of its window, with `c` the balance churn at `x`, and an excess, `envelopeExcess`.
 Exits take two envelope rates per epoch, and deposits and the consolidation charge share the third.

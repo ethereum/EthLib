@@ -2079,6 +2079,9 @@ private structure PassFacts (x : ForkedBeaconState preset) (high : ℕ) {f : For
   life : RegistryLifecycle x.state p
   cap : Internal.CapStep config x.state p
   orderedX : PendingConsolidationsOrdered config (getCurrentEpoch x.state).toNat x.state
+  keptX : ∀ (i : Nat) (v w : Validator), x.state.validators.data[i]? = some v →
+    p.validators.data[i]? = some w → v.exitEpoch ≠ FAR_FUTURE_EPOCH →
+      v.withdrawableEpoch ≤ w.withdrawableEpoch
   invariantP : PendingConsolidationInvariant config p
   cappedX : ∀ v ∈ x.state.validators.data,
     v.effectiveBalance ≤ withdrawalMaxEffectiveBalance preset x.fork v
@@ -2093,7 +2096,6 @@ private theorem old_entry_bound {x : ForkedBeaconState preset} {high : ℕ} {f :
     (inP : c ∈ (p.pendingConsolidations facts.electraP).data.toList) :
     sourceBound p (getCurrentEpoch p + 1) c ≤ capBound x high c := by
   obtain ⟨v, foundX, -, -, assignedX⟩ := (facts.orderedX.1 facts.electraX).2 c inX
-  obtain ⟨-, unslashedX, -⟩ := (facts.orderedX.2 facts.electraX).2 c inX v foundX
   obtain ⟨wP, foundP', -, exitDelayP, -⟩ := (facts.invariantP facts.electraP).2 c inP
   obtain ⟨w, foundP, lifecycle⟩ := facts.life.validators _ v foundX
   obtain rfl : w = wP := Option.some.inj (foundP.symm.trans foundP')
@@ -2108,7 +2110,7 @@ private theorem old_entry_bound {x : ForkedBeaconState preset} {high : ℕ} {f :
         rw [due.1] at this
         cases this
     have dueNat := UInt64.le_iff_toNat_le.mp due.2
-    have withdrawX := unslashedX slashedX
+    have withdrawX := UInt64.le_iff_toNat_le.mp (facts.keptX _ v w foundX foundP assignedX)
     rw [facts.nextNat] at dueNat
     have exitNat := congrArg UInt64.toNat exitEq
     have exitDelay : w.exitEpoch.toNat + config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat ≤
@@ -2346,8 +2348,8 @@ private theorem slot_step_targets {g x m last : ForkedBeaconState preset}
     have lifeXM : RegistryLifecycle x.state m.state := pre.registryLifecycle (.inl mPq)
     have capXM := (Internal.CapStep.run pre caps).1
     have orderedM : OrderedAt config m.state :=
-      (shared.append pre).pendingConsolidationsOrdered genesis delay mPq
-    have orderedX := shared.pendingConsolidationsOrdered genesis delay
+      (shared.append pre).pendingConsolidationsOrdered_of_lt_pq genesis delay mPq
+    have orderedX := shared.pendingConsolidationsOrdered_of_lt_pq genesis delay
       (Nat.lt_trans xEarly (by decide))
     have cappedX := shared.effectiveBalance_capped genesis caps
     -- The cached state is the state of the step, up to its roots.
@@ -2388,7 +2390,9 @@ private theorem slot_step_targets {g x m last : ForkedBeaconState preset}
     have facts : PassFacts (config := config) x high deposited :=
       { electraX := electra, electraP := mFork, caps := caps, delay := delay, within := within,
         life := lifeXM.trans (lifeMC.trans lifeCD), cap := capXM.trans (capMC.trans capCD),
-        orderedX := orderedX, invariantP := (orderedCD orderedC).1, cappedX := cappedX,
+        orderedX := orderedX,
+        keptX := Run.withdrawableEpoch_mono_epoch pre electra (.inl mPq) run.cachedOk trace7,
+        invariantP := (orderedCD orderedC).1, cappedX := cappedX,
         next := nextBound, nextNat := nextNat }
     have shapeD : Shape (queueX x electra) (getCurrentEpoch x.state) n deposited :=
       shapeCached.carry queueCD lifeCD

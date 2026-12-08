@@ -220,7 +220,7 @@ private theorem withdrawnConsolidationCredit_eq_zero_of_ordered {s t : BeaconSta
         beq_iff_eq] at due
       obtain ⟨withdrawable, c, mem, index⟩ := due
       -- Every pending source withdraws after the current epoch, slashed or not.
-      obtain ⟨-, -, late⟩ := sources c mem v (by rw [index]; exact read)
+      obtain ⟨-, late⟩ := sources c mem v (by rw [index]; exact read)
       omega
     · rfl
   · rfl
@@ -486,7 +486,7 @@ private theorem stepBalanceEvents_deposits {checks : SignatureChecks}
           run.cached := by
         obtain ⟨_, cachedEq⟩ := processSlot_ok run.cachedOk
         rw [cachedEq]
-        exact shared.pendingConsolidationsOrdered genesis delay
+        exact shared.pendingConsolidationsOrdered_of_lt_pq genesis delay
           (Nat.lt_of_le_of_lt (Step.slot across).chainStep.fork_le beforePq)
       refine ⟨fun _ e mem deposit => ?_,
         fun across' same => ⟨fun e mem deposit => ?_, fun _ => ?_, ?_⟩⟩

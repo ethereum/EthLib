@@ -1164,7 +1164,8 @@ private theorem reservedEvent_consolidations_suffix_retired {x : ForkedBeaconSta
 These are the stages before the payments, in the order of the epoch schedule. -/
 private theorem reservedReplay_epochPrefixDeposits_owned {fork : Fork}
     {s reset t : BeaconState preset fork}
-    (electra : .pectra ≤ fork) (indexable : s.RegistryIndexable) (beforePq : fork < .pq)
+    (electra : .pectra ≤ fork) (indexable : s.RegistryIndexable)
+    (positive : config.WithdrawalDelayPositive)
     (matched : BalancesMatch s)
     (epoch : ReplayedPrefix config checks s reset)
     (deposits : processPendingDeposits config checks reset electra = .ok t)
@@ -1286,7 +1287,7 @@ private theorem reservedReplay_epochPrefixDeposits_owned {fork : Fork}
     omega
   obtain ⟨last, finalFrame, finalCover, finalFuture⟩ :=
     reservedReplay_processPendingDeposits_frame (callPosition := callPosition) electra
-      (beforePq) resetMatched resetOrdered resetExits resetFinite resetDelay
+      positive resetMatched resetOrdered resetExits resetFinite resetDelay
       ((startLife.trans resetLife).size_le) deposits resetFrame slashedCounters
   have finalCounters := last.counters slashedCounters
   simp only [List.length_singleton, List.length_nil, Nat.add_zero] at finalCounters
@@ -1319,7 +1320,8 @@ private theorem reservedReplay_epochPrefixDeposits_owned {fork : Fork}
 
 theorem reservedReplay_epochPrefixDeposits_facts {fork : Fork}
     {s reset t : BeaconState preset fork}
-    (electra : .pectra ≤ fork) (indexable : s.RegistryIndexable) (beforePq : fork < .pq)
+    (electra : .pectra ≤ fork) (indexable : s.RegistryIndexable)
+    (positive : config.WithdrawalDelayPositive)
     (matched : BalancesMatch s)
     (epoch : ReplayedPrefix config checks s reset)
     (deposits : processPendingDeposits config checks reset electra = .ok t)
@@ -1359,7 +1361,7 @@ theorem reservedReplay_epochPrefixDeposits_facts {fork : Fork}
   obtain ⟨after, history, frame, erasureT, counters, matchedT, retiredT, cover, future, slotT,
       lifeT, exitsT, delayT, _⟩ :=
     reservedReplay_epochPrefixDeposits_owned (callPosition := callPosition) electra indexable
-      beforePq matched epoch deposits reserve
+      positive matched epoch deposits reserve
       assignment erasure prior retired startLife startFinite ordered exits finite delayed delayTwo
   exact ⟨after, history, frame, erasureT, counters, matchedT, retiredT, cover, future, slotT, lifeT,
     exitsT, delayT⟩
@@ -1448,7 +1450,8 @@ private theorem reservedReplay_consolidations_suffix {x : ForkedBeaconState pres
 private theorem reservedReplay_epoch_facts {fork : Fork}
     {s reset deposited consolidated z : BeaconState preset fork}
     {next : Epoch}
-    (electra : .pectra ≤ fork) (indexable : s.RegistryIndexable) (beforePq : fork < .pq)
+    (electra : .pectra ≤ fork) (indexable : s.RegistryIndexable)
+    (positive : config.WithdrawalDelayPositive)
     (matched : BalancesMatch s)
     (epoch : ReplayedPrefix config checks s reset)
     (depositsOk : EpochStage.Edge config checks .pendingDeposits reset deposited)
@@ -1528,7 +1531,7 @@ private theorem reservedReplay_epoch_facts {fork : Fork}
   obtain ⟨after, prefixReplay, prefixFrame, _, counters, matchedD, retiredD, cover, future,
       slotD, lifeD, exitsD, delayedD, originalSame⟩ :=
     reservedReplay_epochPrefixDeposits_owned (callPosition := callPosition) electra indexable
-      beforePq matched epoch deposits reserve
+      positive matched epoch deposits reserve
       assignment erasure prior retired startLife startFinite ordered exits finite delayed delayTwo
   refine ⟨after, prefixReplay, counters, originalSame, prefixFrame.2.2.2.2.2.2.2.2,
     future startFuture, exitsD, slotD, lifeD, delayedD, fun reserveNext initialZero => ?_⟩
@@ -1579,7 +1582,8 @@ private theorem reservedReplay_epoch_facts {fork : Fork}
 private theorem reservedReplay_epochReserved {fork : Fork}
     {s reset deposited consolidated z : BeaconState preset fork}
     {next : Epoch}
-    (electra : .pectra ≤ fork) (indexable : s.RegistryIndexable) (beforePq : fork < .pq)
+    (electra : .pectra ≤ fork) (indexable : s.RegistryIndexable)
+    (positive : config.WithdrawalDelayPositive)
     (matched : BalancesMatch s)
     (epoch : ReplayedPrefix config checks s reset)
     (depositsOk : EpochStage.Edge config checks .pendingDeposits reset deposited)
@@ -1691,7 +1695,7 @@ private theorem reservedReplay_epochReserved {fork : Fork}
     exact Array.mem_of_getElem? found
   obtain ⟨after, history, counters, originalSame, current, futureD, exitsD, slotD, lifeD,
       delayedD, rest⟩ :=
-    reservedReplay_epoch_facts (callPosition := callPosition) electra indexable beforePq matched
+    reservedReplay_epoch_facts (callPosition := callPosition) electra indexable positive matched
       epoch
       depositsOk consolidationsOk
       trace reserve assignment erasure prior retired startCover startFuture startLife startFinite
@@ -1868,17 +1872,12 @@ private theorem reserveCut_next_of_provenance {x : ForkedBeaconState preset} {fo
     (exits : ExitsOrdered u)
     (start : getCurrentEpoch x.state ≤ getCurrentEpoch u)
     (finite : getCurrentEpoch x.state < FAR_FUTURE_EPOCH)
-    (life : RegistryLifecycle x.state u)
     (ordered : PendingConsolidationsOrdered config (getCurrentEpoch x.state).toNat x.state)
     (slashedExit : ∀ (i : Nat) (v : Validator), x.state.validators.data[i]? = some v →
       v.slashed = true → v.exitEpoch ≠ FAR_FUTURE_EPOCH)
-    (delayed : ∀ (i : Nat) (w : Validator), u.validators.data[i]? = some w →
-      w.exitEpoch ≠ FAR_FUTURE_EPOCH →
-        w.exitEpoch.toNat + config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat ≤
-          w.withdrawableEpoch.toNat)
-    (slashedLater : ∀ (i : Nat) (v w : Validator), x.state.validators.data[i]? = some v →
-      u.validators.data[i]? = some w → v.slashed = true → v.exitEpoch ≠ FAR_FUTURE_EPOCH →
-        v.withdrawableEpoch ≤ w.withdrawableEpoch)
+    (assignedLater : .pectra ≤ x.fork → ∀ (i : Nat) (v w : Validator),
+      x.state.validators.data[i]? = some v → u.validators.data[i]? = some w →
+        v.exitEpoch ≠ FAR_FUTURE_EPOCH → v.withdrawableEpoch ≤ w.withdrawableEpoch)
     (provenance : ∀ c ∈ queue.map (·.entry), c ∈ pendingQueue x ∨
       (x.state.validators.data[c.sourceIndex.toNat]?).all (·.exitEpoch == FAR_FUTURE_EPOCH))
     (future : FutureEffectiveCover x ⟨fork, u⟩ owned)
@@ -1887,15 +1886,9 @@ private theorem reserveCut_next_of_provenance {x : ForkedBeaconState preset} {fo
   refine reserveCut_next nextOk exits start ?_ ?_ future reserve
   -- The first case is a source of the start's queue, which has its exit assigned at `x`.
   --
-  -- If it is unslashed at `x`, it withdraws there at most the delay after its exit.
+  -- Its withdrawable epoch does not decrease from `x` to `u`.
   --
-  -- The exit stays the same up to `u`, where the delay is at least met.
-  --
-  -- So the withdrawable epoch at `x` is at most the one at `u`.
-  --
-  -- If it is slashed at `x`, its withdrawable epoch does not decrease up to `u`.
-  --
-  -- Either way the source is due by `next`, and so by the horizon, already at `x`.
+  -- So the source is due by `next`, and so by the horizon, already at `x`.
   --
   -- A source of the start's queue that is due by `next` is initially pending.
   · intro q _ ⟨p, queued, sameIndex⟩ v found ready
@@ -1903,25 +1896,15 @@ private theorem reserveCut_next_of_provenance {x : ForkedBeaconState preset} {fo
     split at queued
     case isFalse => simp at queued
     rename_i electra
-    obtain ⟨initial, initialAt, _, delayedAt, assigned⟩ := (ordered.1 electra).2 p queued
-    obtain ⟨_, unslashedExact, _⟩ := (ordered.2 electra).2 p queued initial initialAt
+    obtain ⟨initial, initialAt, _, _, assigned⟩ := (ordered.1 electra).2 p queued
     rw [sameIndex] at initialAt
     refine ⟨p, by simpa only [pendingQueue, electra, ↓reduceDIte] using queued, sameIndex, ?_⟩
     rw [← sameIndex, show p.sourceIndex.toNat = q.sourceIndex.toNat from sameIndex, initialAt]
     simp only [Option.map_some, Option.getD_some]
     have readyNat := UInt64.le_iff_toNat_le.mp ready
-    cases flag : initial.slashed
-    · -- The exit is kept up to `u`, where the delay is at least met.
-      obtain ⟨later, located, epochs⟩ := life.validators _ initial initialAt
-      obtain rfl := Option.some.inj (located.symm.trans found)
-      have sameExit := epochs.exitEpoch assigned
-      have atU := delayed _ later located (sameExit ▸ assigned)
-      have atX := unslashedExact flag
-      rw [sameExit] at atU
-      omega
-    · have grown :=
-        UInt64.le_iff_toNat_le.mp (slashedLater _ initial v initialAt found flag assigned)
-      omega
+    have grown :=
+      UInt64.le_iff_toNat_le.mp (assignedLater electra _ initial v initialAt found assigned)
+    omega
   -- The second case is any other queued source, which had an unset exit at `x`.
   --
   -- That follows from the queue provenance.
@@ -1954,7 +1937,8 @@ private theorem reserveCut_next_of_provenance {x : ForkedBeaconState preset} {fo
 theorem reservedReplay_epochNext {fork : Fork}
     {s reset deposited consolidated z : BeaconState preset fork}
     {next : Epoch}
-    (electra : .pectra ≤ fork) (indexable : s.RegistryIndexable) (beforePq : fork < .pq)
+    (electra : .pectra ≤ fork) (indexable : s.RegistryIndexable)
+    (positive : config.WithdrawalDelayPositive)
     (matched : BalancesMatch s)
     (epoch : ReplayedPrefix config checks s reset)
     (depositsOk : EpochStage.Edge config checks .pendingDeposits reset deposited)
@@ -1997,6 +1981,9 @@ theorem reservedReplay_epochNext {fork : Fork}
     (orderedX : PendingConsolidationsOrdered config (getCurrentEpoch x.state).toNat x.state)
     (slashedExit : ∀ (i : Nat) (v : Validator), x.state.validators.data[i]? = some v →
       v.slashed = true → v.exitEpoch ≠ FAR_FUTURE_EPOCH)
+    (assignedSpan : .pectra ≤ x.fork → ∀ (i : Nat) (v w : Validator),
+      x.state.validators.data[i]? = some v → deposited.validators.data[i]? = some w →
+        v.exitEpoch ≠ FAR_FUTURE_EPOCH → v.withdrawableEpoch ≤ w.withdrawableEpoch)
     (provenance : ∀ c ∈ queue.map (·.entry), c ∈ pendingQueue x ∨
       (x.state.validators.data[c.sourceIndex.toNat]?).all (·.exitEpoch == FAR_FUTURE_EPOCH)) :
         ∃ u suffix consumed payments allocations final,
@@ -2032,8 +2019,8 @@ theorem reservedReplay_epochNext {fork : Fork}
   -- It also uses the queue provenance and the queue order at `x`.
   --
   -- It also uses the assigned exits of slashed keys at `x` and the horizon.
-  obtain ⟨_, _, _, current, futureD, exitsD, slotD, lifeD, delayedD, spanD, rest⟩ :=
-    reservedReplay_epochReserved (callPosition := callPosition) electra indexable beforePq matched
+  obtain ⟨_, _, _, current, futureD, exitsD, slotD, _, _, _, rest⟩ :=
+    reservedReplay_epochReserved (callPosition := callPosition) electra indexable positive matched
       epoch
       depositsOk consolidationsOk
         trace reserve assignment erasure prior retired startCover startFuture startLife startFinite
@@ -2043,8 +2030,7 @@ theorem reservedReplay_epochNext {fork : Fork}
   have epochD : getCurrentEpoch deposited = getCurrentEpoch s := by
     simp only [getCurrentEpoch, slotD]
   exact rest (reserveCut_next_of_provenance (by rw [epochD]; exact nextOk) horizon exitsD
-    (by rw [epochD]; exact startCurrent) startFinite lifeD orderedX slashedExit delayedD
-    (fun i v w initial later flag assigned => (spanD i v w initial later flag assigned).2.2)
+    (by rw [epochD]; exact startCurrent) startFinite orderedX slashedExit assignedSpan
     provenance futureD current)
 
 /-- The queue provenance at the end of the run's replay history from `x`.

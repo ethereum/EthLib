@@ -1932,7 +1932,11 @@ def BlockReplay : Prop :=
 
 The run facts at the epoch input come from the shared run and the branch prefix.
 
-The run-level replay supplies the queue provenance and the zero initial tags from its history. -/
+The run-level replay supplies the queue provenance and the zero initial tags from its history.
+
+The branch does not cross into PQ.
+
+From PQ it assumes the two withdrawal delays in order and a backlog of the shared run that fits. -/
 def SlotStepReplay : Prop :=
   ∀ {g x u v : ForkedBeaconState preset} {high : Nat} {rounding : Nat → Nat}
     {queue : List TaggedEntry} {owned : Ownership}
@@ -1941,7 +1945,10 @@ def SlotStepReplay : Prop :=
     (_genesis : Genesis (config := config) (checks := checks) g) (_caps : CapOrder preset)
     (_twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
     (_delayTwo : 2 ≤ config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
-    (_electraX : .pectra ≤ x.fork) (electra : .pectra ≤ u.fork) (_beforePq : v.fork < .pq)
+    (_electraX : .pectra ≤ x.fork) (electra : .pectra ≤ u.fork)
+    (_within : PqUncrossed x.fork v.fork)
+    (_delays : .pq ≤ v.fork → config.WithdrawalDelaysOrdered)
+    (_backlog : .pq ≤ v.fork → _shared.ConsolidationBacklogsBounded)
     (_endEpoch : (getCurrentEpoch u.state).toNat ≤ high + 1)
     (ok : advanceSlotAcross config checks u = .ok v) {events : List (BalanceEvent preset)}
     (_replayed : (Step.slot ok).balanceEvents = .ok events)

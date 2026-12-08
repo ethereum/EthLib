@@ -215,6 +215,27 @@ theorem PqMigrated.withdrawalDelay {pre : BeaconState preset .hegota}
     · simp only [↓reduceIte, UInt64.toNat_min]
       omega
 
+/-- A migrated validator withdraws no later than before.
+
+It keeps its withdrawable epoch, or withdraws at the current epoch plus the unregistered delay. -/
+theorem PqMigrated.withdrawableEpoch_le {pre : BeaconState preset .hegota}
+    {index : ValidatorIndex} {validator migrated : Validator}
+    (holds : PqMigrated config pre index validator migrated) :
+    migrated.withdrawableEpoch.toNat ≤ validator.withdrawableEpoch.toNat ∧
+      (migrated.withdrawableEpoch.toNat = validator.withdrawableEpoch.toNat ∨
+        migrated.withdrawableEpoch.toNat = (getCurrentEpoch pre).toNat +
+          config.UNREGISTERED_VALIDATOR_WITHDRAWABILITY_DELAY.toNat) := by
+  unfold PqMigrated at holds
+  split at holds
+  · subst holds
+    exact ⟨Nat.le_refl _, Or.inl rfl⟩
+  · obtain ⟨fits, rfl⟩ := holds
+    cases slashed : validator.slashed
+    · have sum := toNat_add_of_lt (fits (by simp [slashed]))
+      simp only [Bool.false_eq_true, ↓reduceIte, UInt64.toNat_min, sum]
+      omega
+    · simp
+
 /-- The delay for unregistered validators is at least the least withdrawal delay.
 
 The upgrade to PQ then keeps each assigned exit at least the least delay before its withdrawal. -/

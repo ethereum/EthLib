@@ -257,13 +257,19 @@ open Cryptography.Bls
 
 The cache step writes only roots and the latest header.
 
-So every fact of the run's end state holds at the epoch input as well. -/
+So every fact of the run's end state holds at the epoch input as well.
+
+The branch does not cross into PQ.
+
+From PQ it assumes the two withdrawal delays in order and a backlog of the shared run that fits. -/
 private theorem epochInput_facts {g x u : ForkedBeaconState preset}
     {s : BeaconState preset u.fork}
     (shared : Run config checks g x) (pre : Run config checks x u)
     (genesis : Genesis (config := config) (checks := checks) g) (caps : CapOrder preset)
     (delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
-    (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat) (early : u.fork < .pq)
+    (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat) (within : PqUncrossed x.fork u.fork)
+    (delays : .pq ≤ u.fork → config.WithdrawalDelaysOrdered)
+    (backlog : .pq ≤ u.fork → shared.ConsolidationBacklogsBounded)
     (cached : processSlot u.state = .ok s) :
     BalancesMatch s ∧ ExitsOrdered s ∧
       PendingConsolidationsOrdered config (getCurrentEpoch s).toNat s ∧
@@ -282,12 +288,18 @@ private theorem epochInput_facts {g x u : ForkedBeaconState preset}
   have start := currentEpoch_le_of_chainSteps pre.chainSteps
   have bounded := getCurrentEpoch_succ_lt_farFuture twoSlots u.state
   obtain ⟨_, rfl⟩ := processSlot_ok cached
+  -- At PQ the branch starts at PQ, so its states have a backlog that fits vacuously.
+  have runBacklog : .pq ≤ u.fork → (shared.append pre).ConsolidationBacklogsBounded := by
+    intro late
+    rcases within with early | started
+    · exact absurd late (Nat.not_le_of_lt early)
+    · exact (backlog late).append started pre
   exact ⟨invariant.balancesMatch, invariant.exitsOrdered,
-    run.pendingConsolidationsOrdered genesis delay early,
-    run.exit_withdrawable_delay genesis (absurd · (Nat.not_le_of_lt early)),
+    (shared.append pre).pendingConsolidationsOrdered genesis delay delays runBacklog,
+    run.exit_withdrawable_delay genesis delays,
     run.effectiveBalance_capped genesis caps,
     run.pendingConsolidations_apart genesis,
-    (pre.registryLifecycle (.inl early)).trans (.of_data rfl), start,
+    (pre.registryLifecycle within).trans (.of_data rfl), start,
     UInt64.lt_iff_toNat_lt.mpr (by
       change (getCurrentEpoch u.state).toNat < FAR_FUTURE_EPOCH.toNat
       omega)⟩
@@ -373,7 +385,11 @@ private theorem reservedReplay_slot_inside {x u v : ForkedBeaconState preset} {h
 
 /-- The last slot of an epoch, before any upgrade.
 
-It runs the cache, the epoch through its pending consolidations and suffix, and the slot write. -/
+It runs the cache, the epoch through its pending consolidations and suffix, and the slot write.
+
+The branch does not cross into PQ.
+
+From PQ it assumes the two withdrawal delays in order and a backlog of the shared run that fits. -/
 private theorem reservedReplay_slot_last {g x : ForkedBeaconState preset} {fork : Fork}
     {s cached epoched middle : BeaconState preset fork} {nextSlot : Slot}
     {recorded : List (BalanceEvent preset)} {high : Nat} {rounding : Nat → Nat}
@@ -383,7 +399,9 @@ private theorem reservedReplay_slot_last {g x : ForkedBeaconState preset} {fork 
     (genesis : Genesis (config := config) (checks := checks) g) (caps : CapOrder preset)
     (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
     (delayTwo : 2 ≤ config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
-    (electra : .pectra ≤ fork) (beforePq : fork < .pq)
+    (electra : .pectra ≤ fork) (within : PqUncrossed x.fork fork)
+    (delays : .pq ≤ fork → config.WithdrawalDelaysOrdered)
+    (backlog : .pq ≤ fork → shared.ConsolidationBacklogsBounded)
     (endEpoch : (getCurrentEpoch s).toNat ≤ high + 1)
     (cachedOk : processSlot s = .ok cached)
     (epochOk : processEpoch config checks cached = .ok epoched)
@@ -439,7 +457,8 @@ private theorem reservedReplay_slot_last {g x : ForkedBeaconState preset} {fork 
   have delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat := by omega
   obtain ⟨matched, exits, ordered, delayed, capped, apartAll, startLife,
     startCurrent, finite⟩ :=
-    epochInput_facts (u := ⟨fork, s⟩) shared pre genesis caps delay twoSlots beforePq cachedOk
+    epochInput_facts (u := ⟨fork, s⟩) shared pre genesis caps delay twoSlots within delays backlog
+      cachedOk
   -- The cache keeps the registry, the balances, the slot and the queue.
   obtain ⟨_, cachedEq⟩ := processSlot_ok cachedOk
   have sameEpoch : getCurrentEpoch cached = getCurrentEpoch s := by
@@ -518,14 +537,18 @@ private theorem reservedReplay_slot_last {g x : ForkedBeaconState preset} {fork 
     retiredEnd, coverEnd, futureEnd, effectiveBound⟩ :=
     reservedReplay_epochNext_lowered (x := x) (high := high) (rounding := rounding)
       (eventPosition := eventPosition) (paymentPosition := paymentPosition)
-      (callPosition := callPosition) electra cachedIndexable beforePq matched epoch depositsOk
+      (callPosition := callPosition) electra cachedIndexable delay matched epoch depositsOk
       consolidationsOk
       suffixTrace cachedReserve assignment cachedErasure prior cachedRetired cachedCover
       cachedFuture startLife (UInt64.lt_of_le_of_lt startCurrent finite) startCurrent ordered
       exits finite delayed delayTwo nextOk twoSlots capped unique apart sources
-      initialZero slashedSpan horizon (Run.pendingConsolidationsOrdered shared genesis delay
-      (Nat.lt_of_le_of_lt (fork_le_of_chainSteps pre.chainSteps) beforePq))
+      initialZero slashedSpan horizon
+      (shared.pendingConsolidationsOrdered genesis delay
+        (fun late => delays (Nat.le_trans late (fork_le_of_chainSteps pre.chainSteps)))
+        (fun late => backlog (Nat.le_trans late (fork_le_of_chainSteps pre.chainSteps))))
       (fun i v found flag => run_slashed_exit_assigned shared genesis caps delay i v found flag)
+      (fun electraX => Run.withdrawableEpoch_mono_epoch pre electraX within cachedOk
+        (epoch.toEpochPrefix.depositTrace depositsOk))
       provenance
   -- The pass keeps a sublist of the queue, and pays from states with the pass input's registry.
   have shape := pass.pass_shape
@@ -536,7 +559,7 @@ private theorem reservedReplay_slot_last {g x : ForkedBeaconState preset} {fork 
     reservedReplay_epochPrefixDeposits_facts (x := x) (high := high) (rounding := rounding)
       (eventPosition := eventPosition) (paymentPosition := paymentPosition)
       (callPosition := callPosition) electra
-      cachedIndexable beforePq matched epoch deposits cachedReserve assignment
+      cachedIndexable delay matched epoch deposits cachedReserve assignment
       cachedErasure prior cachedRetired startLife (UInt64.lt_of_le_of_lt startCurrent finite)
       ordered exits finite delayed delayTwo
   have freshDeposited : FreshExits deposited queue :=
@@ -655,11 +678,16 @@ The fork upgrades follow, and they record nothing from Electra. -/
 private theorem reservedReplay_slotStep :
     SlotStepReplay (preset := preset) (config := config) (checks := checks) := by
   intro g x u v high rounding queue owned eventPosition paymentPosition callPosition shared pre
-    genesis caps twoSlots delayTwo _ electra beforePq endEpoch ok events replayed reserve
-    assignment erasure prior retired cover future fresh provenance initialZero
+    genesis caps twoSlots delayTwo _ electra uncrossed delays backlog endEpoch ok events replayed
+    reserve assignment erasure prior retired cover future fresh provenance initialZero
   obtain ⟨fork, s⟩ := u
+  -- The branch up to the step and the step itself stay on one side of PQ.
+  have forward : fork ≤ v.fork := (Step.slot ok).chainStep.fork_le
+  have preWithin : PqUncrossed x.fork fork := uncrossed.prefix forward
+  have stepWithin : PqUncrossed fork v.fork :=
+    uncrossed.suffix (fork_le_of_chainSteps pre.chainSteps)
   have life : RegistryLifecycle s v.state :=
-    RegistryLifecycle.chainStep (Step.slot ok).chainStep (.inl beforePq)
+    RegistryLifecycle.chainStep (Step.slot ok).chainStep stepWithin
   -- The slot step keeps the consolidation queue, across its epoch and its upgrades.
   have trace : ∀ target : .pectra ≤ v.fork,
       DepartureQueueTrace (s.earliestConsolidationEpoch electra)
@@ -668,7 +696,7 @@ private theorem reservedReplay_slotStep :
         (v.state.consolidationBalanceToConsume target) := by
     intro target
     obtain ⟨epochEq, balanceEq⟩ := advanceSlotAcross_consolidationQueue (config := config)
-      (checks := checks) (u := ⟨fork, s⟩) electra target (.inl beforePq) ok
+      (checks := checks) (u := ⟨fork, s⟩) electra target stepWithin ok
     rw [epochEq, balanceEq]
     exact .nil _ _
   obtain ⟨advanced, advanceOk, upgrades⟩ := bind_ok_iff.mp ok
@@ -696,15 +724,16 @@ private theorem reservedReplay_slotStep :
       freshDelay, paying, lastBound⟩ :=
       reservedReplay_slot_last (eventPosition := eventPosition)
         (paymentPosition := paymentPosition) (callPosition := callPosition) shared pre genesis
-        caps twoSlots delayTwo electra (Nat.lt_of_le_of_lt
-          (Step.slot ok).chainStep.fork_le beforePq)
-        endEpoch run.cachedOk epochedOk sum last middleOk
+        caps twoSlots delayTwo electra preWithin
+        (fun late => delays (Nat.le_trans late forward))
+        (fun late => backlog (Nat.le_trans late forward)) endEpoch run.cachedOk epochedOk sum last
+        middleOk
         recordOk reserve assignment erasure prior retired cover future fresh provenance
         initialZero
     obtain ⟨_, _, upgraded, upgradeReplay, _, upgradeRetired, upgradeCover, upgradeFuture⟩ :=
       reservedReplay_upgrades (eventPosition := eventPosition + events.length)
         (paymentPosition := paymentPosition + payments.length) (callPosition := callPosition)
-        upgrades electra (.inl beforePq) crossingOk epochFrame epochRetired epochCover
+        upgrades electra stepWithin crossingOk epochFrame epochRetired epochCover
         epochFuture
     cases upgradeReplay with
     | nil upgradeFrame =>
@@ -722,7 +751,7 @@ private theorem reservedReplay_slotStep :
       · exact Nat.le_trans (paymentEpochs pair member) (UInt64.le_iff_toNat_le.mp later)
       · -- The upgrades keep the registry and only lower the originals.
         have upgradesData := processUpgrades_validators_of_electra (config := config)
-          (checks := checks) (s := ⟨fork, run.result⟩) (t := v) electra (.inl beforePq)
+          (checks := checks) (s := ⟨fork, run.result⟩) (t := v) electra stepWithin
           upgrades
         have sameV : effectiveAt v i = effectiveAt ⟨fork, run.result⟩ i := by
           simp only [effectiveAt, upgradesData]
@@ -1042,8 +1071,10 @@ private theorem reservedReplay_run {g x y : ForkedBeaconState preset} {gloas : B
         erasure', counted', retired', cover', future', fresh', _, paid', delayed', paying',
         bound, trace'⟩ :=
         @slotStep g x middle last high rounding queue owned prior.length payments.length
-          calls.length shared pre genesis caps twoSlots delayTwo electraX middleElectra beforePq
-          within ok added addedOk reserve assignment erasure counted retired coverM futureM fresh
+          calls.length shared pre genesis caps twoSlots delayTwo electraX middleElectra
+          (.inl beforePq) (fun late => absurd late (Nat.not_le_of_lt beforePq))
+          (fun late => absurd late (Nat.not_le_of_lt beforePq)) within ok added addedOk reserve
+          assignment erasure counted retired coverM futureM fresh
           provenance initialZero
       refine ⟨before, owned', queue', payments ++ stepPayments, allocations ++ stepAllocations,
         calls ++ [], initialB, history.append (by simpa only [Nat.zero_add] using replay),
