@@ -50,7 +50,8 @@ private theorem BuilderDebtCovered.of_empty {gloas : .glamsterdam ≤ fork}
   refine ⟨fun index => ?_, fun index _ _ _ => ?_, fun position _ => ?_, fun k _ => empty k⟩
   · rw [total, late]
     exact Nat.zero_le _
-  · rw [total, late]
+  · exact .of_zero (by rw [total, late])
+      (Nat.le_trans (pendingPaymentsOwed_le_total state gloas index) (Nat.le_add_right _ _))
   · rw [empty]
     exact ⟨rfl, .inl rfl⟩
 
@@ -84,7 +85,9 @@ theorem BuilderDebtCovered.upgradeToHeze {pre : BeaconState preset .glamsterdam}
   · rw [total, late, balance]
     exact holds.covered index
   · rw [total, late]
-    exact holds.exitedClear index builder found exited
+    -- Both forks are before PQ.
+    have clear := holds.exitedClear index builder found exited
+    exact ⟨fun _ => clear.1 (by decide), clear.2⟩
   · exact holds.parentFresh p (position ▸ found)
   · exact holds.laterEmpty k fun parent found => later parent (position ▸ found)
 

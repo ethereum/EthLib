@@ -16,6 +16,12 @@ Not yet released.
   `Run.Honest.voteLeaf_ne` (`Consensus/Proofs/LivenessContinuation.lean`) shows that a validator signs its votes for two target epochs, carried by blocks of one honest run from PQ, at two leaves.
   `Run.Honest.voteData_eq_of_leaf_eq` (`Consensus/Proofs/LivenessVotes.lean`) joins it with `Run.Honest.vote_eq`: two votes of one validator at one leaf are the same data.
 
+- In Lean on the PQ branch, the facts on the builder payments hold along a run from genesis at every fork, also from PQ ([#5627](https://github.com/ethereum/EthLib/issues/5627)).
+  `PaymentFacts.upgradeToPq` and `BuilderDebtCovered.upgradeToPq` (`Consensus/Proofs/Transition/PaymentFactsPq.lean`) show that the upgrade to PQ keeps them, with a positive payment quorum.
+  The upgrade clears each pending payment of a builder that did not register, queues it if it reached the quorum, and makes the builder withdrawable.
+  `upgradeToPq_exited` (`Consensus/Proofs/Transition/UpgradePq/Builders.lean`) shows that a builder that has started to exit after the upgrade had started before, or did not register.
+  `BuilderDebtSettled.processWithdrawals` now uses that the sweep of builders pays a builder only once the payload has read the whole queue of builder withdrawals.
+
 - In Lean on the PQ branch, the duties whose leaves an honest leanXMSS signer run draws each sign at a fresh leaf of its key, and each signature verifies under a key pair ([#5627](https://github.com/ethereum/EthLib/issues/5627)).
   `XmssDuty.verify_of_run` (`Consensus/Proofs/XmssLeaves.lean`) takes the duties whose leaves one signer run draws: the leaf of each is below `XMSS_KEY_LEAVES`, no other duty has it, and the checks accept its signature for the root that it signs.
   `XMSSChecks.KeyPairOn` (`Cryptography/Proofs/Xmss/Checks.lean`) is the assumption on a key pair: the checks accept what the secret key signs at any leaf of the key; `XMSSChecks.not_keyPairOn_rejectAll` shows it has content, and `XMSSChecks.acceptAll_keyPairOn` that it can hold.
@@ -2631,6 +2637,12 @@ Not yet released.
   Most of these proofs take the result to be the state after the block step, which the new step changes.
 
 ### Changes that break callers
+
+- In Lean on the PQ branch, the part `exitedClear` of `BuilderDebtCovered` and of `BuilderDebtSettled` reads `ExitedClear` (`Consensus/Proofs/Transition/BuilderDebt.lean`) ([#5627](https://github.com/ethereum/EthLib/issues/5627)).
+  Before PQ a builder that has started to exit still owes nothing, with no reserve; `BuilderDebtCovered.exitedClear_iff_of_lt_pq` and `BuilderDebtSettled.exitedClear_iff_of_lt_pq` state that the new part is the old one there.
+  From PQ it owes no pending payment, but it may still owe queued withdrawals and the reserve of the late path, which the upgrade to PQ leaves to a builder that did not register.
+  `pendingPaymentsOwed` is what the pending payments of a builder owe.
+  `ForkedPaymentFacts.processUpgrades` takes a positive payment quorum; it and `ForkedPaymentFacts.advanceSlotAcross` no longer take that the upgrades do not cross into PQ, and `ForkedPaymentFacts.chainStep`, `Run.paymentFacts` and `reachable_builderWithdrawalsInside` no longer take that the state is before PQ.
 
 - In Lean on the PQ branch, an honest step signs its block with leanXMSS at the leaf that its proposer's signer draws, and `PqProposalConditions` (`Consensus/Proofs/LivenessPq.lean`) takes leanXMSS key pairs at those leaves, in place of a valid signature at a leaf of each honest voter and of the proposer ([#5627](https://github.com/ethereum/EthLib/issues/5627)).
   The old field put no bound on the leaf, so it could assume a signature at a leaf that the key does not have.

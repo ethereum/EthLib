@@ -35,7 +35,9 @@ variable {preset : Preset} {fork : Base.Fork} {config : Config} {checks : Signat
 
 /-- From Gloas, inside a block: the balance of each builder covers its debt.
 
-A builder that has started to exit owes nothing.
+Before PQ, a builder that has started to exit owes nothing.
+
+From PQ, it owes no pending payment.
 
 Each position from that of the slot of the state, in the second half of the window, is empty. -/
 structure BuilderDebtSettled (state : BeaconState preset fork) (gloas : .glamsterdam ≤ fork) :
@@ -43,7 +45,9 @@ structure BuilderDebtSettled (state : BeaconState preset fork) (gloas : .glamste
   -- The reserve of the late path is not needed in this form.
   covered : ∀ index, pendingBuilderTotal state gloas index ≤ builderBalance state gloas index
   exitedClear : ∀ index builder, (state.builders gloas).data[index.toNat]? = some builder →
-    builder.withdrawableEpoch ≠ FAR_FUTURE_EPOCH → pendingBuilderTotal state gloas index = 0
+    builder.withdrawableEpoch ≠ FAR_FUTURE_EPOCH →
+      ExitedClear fork (pendingBuilderTotal state gloas index)
+        (pendingPaymentsOwed state gloas index)
   laterEmpty : ∀ position,
     preset.SLOTS_PER_EPOCH.toNat + state.slot.toNat % preset.SLOTS_PER_EPOCH.toNat ≤ position →
       paymentAt state gloas position = .empty
@@ -58,11 +62,28 @@ theorem BuilderDebtSettled.of_eq {gloas : .glamsterdam ≤ fork} (slot : after.s
   have total : ∀ index,
       pendingBuilderTotal after gloas index = pendingBuilderTotal state gloas index :=
     fun _ => by simp only [pendingBuilderTotal, payments, withdrawals]
+  have owed : ∀ index,
+      pendingPaymentsOwed after gloas index = pendingPaymentsOwed state gloas index :=
+    fun _ => by simp only [pendingPaymentsOwed, payments]
   refine ⟨fun index => ?_, fun index builder found exited => ?_, fun k later => ?_⟩
   · simpa only [total, builderBalance, builders] using holds.covered index
-  · rw [total]
+  · rw [total, owed]
     exact holds.exitedClear index builder (by rwa [builders] at found) exited
   · simpa only [paymentAt, payments] using holds.laterEmpty k (by rwa [slot] at later)
+
+/-- Before PQ, the form inside a block says that a builder that has started to exit owes nothing.
+-/
+theorem BuilderDebtSettled.exitedClear_iff_of_lt_pq {gloas : .glamsterdam ≤ fork}
+    (beforePq : fork < .pq) :
+    (∀ index builder, (state.builders gloas).data[index.toNat]? = some builder →
+      builder.withdrawableEpoch ≠ FAR_FUTURE_EPOCH →
+        ExitedClear fork (pendingBuilderTotal state gloas index)
+          (pendingPaymentsOwed state gloas index)) ↔
+    (∀ index builder, (state.builders gloas).data[index.toNat]? = some builder →
+      builder.withdrawableEpoch ≠ FAR_FUTURE_EPOCH → pendingBuilderTotal state gloas index = 0) :=
+  forall_congr' fun index => forall_congr' fun _ => imp_congr_right fun _ =>
+    imp_congr_right fun _ =>
+      ExitedClear.iff_of_lt_pq beforePq (pendingPaymentsOwed_le_total state gloas index)
 
 /-! ## The payload of the parent -/
 
@@ -102,12 +123,15 @@ private theorem parentPaymentPosition_lt (newer : state.latestBlockHeader.slot <
 
 /-- The invariant gives the form inside a block to a step that adds at most the reserve.
 
-The step must keep the slot and the builders, and must not fill a position after the parent. -/
+The step must keep the slot and the builders, and must not fill a position after the parent.
+
+It must not raise what the pending payments of a builder owe. -/
 private theorem BuilderDebtCovered.toSettled {gloas : .glamsterdam ≤ fork}
     (holds : BuilderDebtCovered state gloas) (newer : state.latestBlockHeader.slot < state.slot)
     (slot : after.slot = state.slot) (builders : after.builders = state.builders)
     (total : ∀ index, pendingBuilderTotal after gloas index ≤
       pendingBuilderTotal state gloas index + lateBidValue state gloas index)
+    (owed : ∀ index, pendingPaymentsOwed after gloas index ≤ pendingPaymentsOwed state gloas index)
     (later : ∀ position,
       (∀ parent, parentPaymentPosition state = some parent → parent.toNat < position) →
         paymentAt state gloas position = .empty → paymentAt after gloas position = .empty) :
@@ -117,9 +141,8 @@ private theorem BuilderDebtCovered.toSettled {gloas : .glamsterdam ≤ fork}
   refine ⟨fun index => ?_, fun index builder found exited => ?_, fun position past => ?_⟩
   · rw [balance]
     exact Nat.le_trans (total index) (holds.covered index)
-  · have := holds.exitedClear index builder (by rwa [builders] at found) exited
-    have := total index
-    omega
+  · exact (holds.exitedClear index builder (by rwa [builders] at found) exited).mono
+      (total index) (owed index)
   · rw [slot] at past
     have before := parentPaymentPosition_lt newer past
     exact later position before (holds.laterEmpty position before)
@@ -135,9 +158,14 @@ private theorem BuilderDebtCovered.settleParentPayment {gloas : .glamsterdam ≤
   · rename_i parent found
     have settled := liftAccessor_ok.mp computed
     obtain ⟨_, payments, -⟩ := settleBuilderPayment_spec settled
-    refine holds.toSettled newer slot builders (fun index => ?_) fun position before empty => ?_
+    refine holds.toSettled newer slot builders (fun index => ?_)
+      (pendingPaymentsOwed_le_of_read fun k => ?_) fun position before empty => ?_
     · rw [pendingBuilderTotal_settleBuilderPayment settled]
       exact Nat.le_add_right _ _
+    · rw [paymentAt_set payments]
+      split
+      · exact .inr rfl
+      · exact .inl rfl
     · have := before parent found
       rw [paymentAt_set payments, ite_eq_right (by omega)]
       exact empty
@@ -145,14 +173,16 @@ private theorem BuilderDebtCovered.settleParentPayment {gloas : .glamsterdam ≤
     dsimp only at computed
     split at computed
     · cases computed
-      refine holds.toSettled newer rfl rfl (fun index => ?_) fun _ _ empty => empty
+      refine holds.toSettled newer rfl rfl (fun index => ?_) (fun _ => Nat.le_refl _)
+        fun _ _ empty => empty
       have opened : latePaymentOpen state gloas = true := by
         simp only [latePaymentOpen, found]
       simp only [pendingBuilderTotal, lateBidValue, opened, and_true, Array.toList_push,
         owedBy_append]
       split <;> simp_all [owedBy] <;> omega
     · cases computed
-      exact holds.toSettled newer rfl rfl (fun _ => Nat.le_add_right _ _) fun _ _ empty => empty
+      exact holds.toSettled newer rfl rfl (fun _ => Nat.le_add_right _ _) (fun _ => Nat.le_refl _)
+        fun _ _ empty => empty
 
 /-- The payment of the parent keeps each pending payment, or empties it. -/
 theorem paymentAt_settleParentPayment {gloas : .glamsterdam ≤ fork}
@@ -318,6 +348,9 @@ private theorem BuilderDebtSettled.of_builders {gloas : .glamsterdam ≤ fork}
     have := holds.covered index
     simp only [builderBalance, none] at this
     omega
+  have owed : ∀ index,
+      pendingPaymentsOwed after gloas index = pendingPaymentsOwed state gloas index :=
+    fun _ => by simp only [pendingPaymentsOwed, payments]
   refine ⟨fun index => ?_, fun index builder found exited => ?_, fun k later => ?_⟩
   · rw [total]
     rcases each index with zero | kept
@@ -334,11 +367,11 @@ private theorem BuilderDebtSettled.of_builders {gloas : .glamsterdam ≤ fork}
         have := holds.covered index
         simp only [builderBalance, old, new] at this ⊢
         exact Nat.le_trans this (kept old' new' old new).1
-  · rw [total]
+  · rw [total, owed]
     rcases each index with zero | kept
-    · exact zero
+    · exact .of_zero zero (pendingPaymentsOwed_le_total state gloas index)
     cases old : (state.builders gloas).data[index.toNat]? with
-    | none => exact absent index old
+    | none => exact .of_zero (absent index old) (pendingPaymentsOwed_le_total state gloas index)
     | some old' => exact holds.exitedClear index old' old ((kept old' builder old found).2 exited)
   · simpa only [paymentAt, payments] using holds.laterEmpty k (by rwa [slot] at later)
 
@@ -521,7 +554,8 @@ theorem BuilderDebtCovered.processParentExecutionPayload {gloas : .glamsterdam �
     -- Its payload never pays.
     --
     -- The bid of the parent is about to be replaced.
-    exact holds.toSettled newer rfl rfl (fun _ => Nat.le_add_right _ _) fun _ _ empty => empty
+    exact holds.toSettled newer rfl rfl (fun _ => Nat.le_add_right _ _) (fun _ => Nat.le_refl _)
+      fun _ _ empty => empty
   -- On a full parent, the payment has settled, or the late path has queued the parent bid value.
   --
   -- The requests of validators keep the builder fields.
@@ -599,6 +633,13 @@ private theorem BuilderDebtSettled.recordBid {gloas : .glamsterdam ≤ fork}
   have owe : ∀ index, owedBy index [(bidPayment bid proposer).withdrawal] =
       if bid.builderIndex = index then bid.value.toNat else 0 :=
     fun _ => by simp [owedBy, bidPayment]
+  have owed : ∀ index, pendingPaymentsOwed after gloas index =
+      pendingPaymentsOwed state gloas index +
+        owedBy index [(bidPayment bid proposer).withdrawal] := by
+    intro index
+    have := total index
+    rw [pendingBuilderTotal_eq, pendingBuilderTotal_eq, withdrawals] at this
+    omega
   -- The parent payment now has an amount, so the reserve is closed.
   have late : ∀ index, lateBidValue after gloas index = 0 := by
     intro index
@@ -622,7 +663,7 @@ private theorem BuilderDebtSettled.recordBid {gloas : .glamsterdam ≤ fork}
       omega
     · simp only [same, ↓reduceIte, Nat.add_zero]
       exact holds.covered index
-  · rw [late, total, owe, Nat.add_zero]
+  · rw [late, total, owed, owe, Nat.add_zero]
     rw [builders] at present
     by_cases same : bid.builderIndex = index
     · subst same
