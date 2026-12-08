@@ -9,6 +9,8 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, `PinDrift.Internal.indexable_of_early` (new, `Consensus/Proofs/ForkChoice/FastConfirmation/PinDriftBound/Keys.lean`) gives 64-bit registry positions before Gloas (part of [#2056](https://github.com/ethereum/EthLib/issues/2056)).
+
 - In Lean, a step leaves the validators it appends with no assigned epoch at every fork (part of [#2056](https://github.com/ethereum/EthLib/issues/2056)).
   `Step.new_validators_unassigned_any_fork` (new, `Consensus/Proofs/ForkChoice/BlockRuns.lean`) states it: from Gloas a block appends no validator.
   `advanceSlotAcross_new_validators_unassigned` (new, `Consensus/Proofs/Transition/RegistryLifecycle.lean`) states the slot case, which holds at every fork.
@@ -2386,6 +2388,11 @@ Not yet released.
 
 
 ### Changes that break callers
+
+- In Lean, the floor of a key that the fast confirmation rule's pin activates in its window holds from Gloas too, with the flagged floor of the guard (part of [#2056](https://github.com/ethereum/EthLib/issues/2056)).
+  `PinDrift.Internal.Run.new_key_effective_floor` (`Consensus/Proofs/ForkChoice/FastConfirmation/PinDriftBound/Keys.lean`) no longer takes `y.fork < .glamsterdam`: it takes that the tail ends before Gloas when it starts before Gloas, and that from Gloas each state reached from `x` up to the fork of `y` and the epoch after `high` has at most `2^40` keys.
+  `PinDrift.Internal.epochFloor` (`SlashFloor.lean`) takes the `2^40` bound at the end of the run from Gloas in place of `n.fork < .glamsterdam`.
+  `Run.effective_floor_pair`, `Run.effective_floor_rounded` and `Run.effective_ceiling_of_balance_ceiling` (`Keys.lean`) take that the registry at the end of the run fits 64-bit indices in place of `y.fork < .glamsterdam`; `indexable_of_early` gives it before Gloas.
 
 - In Lean, `PinDrift.Internal.Run.charge_of_exit` (`Consensus/Proofs/ForkChoice/FastConfirmation/PinDriftBound/Keys.lean`) drops the premise that the run ends before Gloas (part of [#2056](https://github.com/ethereum/EthLib/issues/2056)).
 
