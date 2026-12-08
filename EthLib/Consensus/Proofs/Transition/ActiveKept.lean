@@ -1393,6 +1393,46 @@ theorem activeKept_upgradeNext {pre : ForkedBeaconState preset}
     simp only [upgradeNext] at computed
     cases computed
 
+/-- An upgrade keeps activity in each epoch before the current one, at every fork.
+
+The upgrade to PQ exits each unregistered validator at the current epoch, so not before it.
+
+The current epoch must be positive, so that the epoch before it exists. -/
+theorem activeKept_upgradeNext_before {pre : ForkedBeaconState preset}
+    {post : {post : ForkedBeaconState preset // pre.fork < post.fork}}
+    (computed : upgradeNext config checks pre = .ok post)
+    (started : 0 < (getCurrentEpoch pre.state).toNat) :
+    ActiveKept (getCurrentEpoch pre.state - 1) pre.state post.val.state := by
+  have pred : (getCurrentEpoch pre.state - 1).toNat = (getCurrentEpoch pre.state).toNat - 1 :=
+    UInt64.toNat_sub_of_le _ _ (UInt64.le_iff_toNat_le.mpr (by simp only [UInt64.toNat_one]; omega))
+  by_cases early : post.val.fork < .pq
+  · refine (activeKept_upgradeNext computed early).mono (UInt64.le_iff_toNat_le.mpr ?_)
+    have := UInt64.le_iff_toNat_le.mp (getCurrentEpoch_le_activityFixedEpoch pre.state)
+    omega
+  · obtain ⟨fork, state⟩ := pre
+    cases fork
+    case hegota =>
+      simp only [upgradeNext, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at computed
+      obtain ⟨after, upgraded, rfl⟩ := computed
+      intro epoch le position
+      rw [upgradeToPq_isActiveAt upgraded]
+      -- The epoch is before the fork epoch, so the registrations do not matter.
+      have before : epoch < getCurrentEpoch state := by
+        rw [UInt64.lt_iff_toNat_lt]
+        have := UInt64.le_iff_toNat_le.mp le
+        dsimp only at pred this started
+        omega
+      simp [before]
+    case altair | bellatrix | shapella =>
+      simp only [upgradeNext, pure, Except.pure, Except.ok.injEq] at computed
+      subst computed
+      exact (early (by dsimp only; decide)).elim
+    case phase0 | dencun | pectra | fusaka | glamsterdam =>
+      simp only [upgradeNext, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at computed
+      obtain ⟨_, -, rfl⟩ := computed
+      exact (early (by dsimp only; decide)).elim
+    all_goals simp only [upgradeNext] at computed; cases computed
+
 /-- One step of a chain never shrinks the registry, nor moves the current epoch back.
 
 It keeps activity when it does not cross into PQ. -/

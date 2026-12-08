@@ -2225,6 +2225,74 @@ private theorem pqUpgrade {s : BeaconState preset .hegota} {t : BeaconState pres
       omega
     · omega
 
+/-- The upgrades due at a slot keep the queue apart at every fork, and the order when tracked.
+
+The upgrade to PQ needs a positive withdrawal delay, the unregistered delay at least that, and a
+backlog that fits. -/
+private theorem upgrades {track : Prop} {forked y : ForkedBeaconState preset}
+    (holds : (track →
+        PendingConsolidationsOrdered config (getCurrentEpoch forked.state).toNat forked.state) ∧
+      PendingApart forked.state)
+    (ok : processUpgrades config checks forked = .ok y)
+    (delay : track → 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
+    (delays : track → .pq ≤ y.fork → config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat ≤
+      config.UNREGISTERED_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
+    (backlog : track → .pq ≤ y.fork → BacklogAt config forked.state) :
+    (track →
+        PendingConsolidationsOrdered config (getCurrentEpoch y.state).toNat y.state) ∧
+      PendingApart y.state := by
+  let D := config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat ≤
+    config.UNREGISTERED_VALIDATOR_WITHDRAWABILITY_DELAY.toNat
+  -- Each upgrade keeps the order, the queue apart, the slot and the fitting backlog.
+  --
+  -- The upgrade to PQ asks for the two delays in order and for the backlog.
+  have rest := processUpgrades_induction_due (forked := forked)
+    (property := fun post =>
+      (track → (.pq ≤ post.fork → D ∧ BacklogAt config forked.state) →
+        PendingConsolidationsOrdered config (getCurrentEpoch forked.state).toNat post.state) ∧
+        PendingApart post.state ∧ post.state.slot = forked.state.slot ∧
+        (BacklogAt config forked.state → BacklogAt config post.state))
+    (fun {pre post} due ⟨ordered, apart, slot, fits⟩ stepOk => by
+      have slotPost := (upgradeFrame_upgradeNext stepOk).slot.trans slot
+      have start := fork_lt_pq_of_upgradeNext stepOk
+      refine ⟨?_, (upgrade (track := False) (bound := 0) ⟨fun _ h => h.elim, apart⟩ stepOk).2,
+        slotPost, fun held => (fits held).upgrade stepOk⟩
+      rcases upgradeNext_cases stepOk with early | ⟨s, t, rfl, same, upgraded⟩
+      · have done := upgrade (track := track) (bound := (getCurrentEpoch forked.state).toNat)
+          ⟨fun _ tracked => ordered tracked fun late => absurd late (Nat.not_le_of_lt start),
+            apart⟩ stepOk
+        exact fun tracked _ => done.1 early tracked
+      · obtain ⟨⟨postFork, postState⟩, later⟩ := post
+        simp only [ForkedBeaconState.mk.injEq] at same
+        obtain ⟨rfl, same⟩ := same
+        obtain rfl := eq_of_heq same
+        intro tracked conditions
+        obtain ⟨ordersDelays, start⟩ := conditions (Nat.le_refl _)
+        have epochS : getCurrentEpoch s = getCurrentEpoch forked.state :=
+          congrArg (computeEpochAtSlot preset) slot
+        -- The upgrade is due at the fork epoch of PQ.
+        have atFork : (getCurrentEpoch s).toNat = config.PQ_FORK_EPOCH.toNat := by
+          simp only [upgradeDue, Config.nextFork, Option.any_some, Bool.and_eq_true,
+            beq_iff_eq] at due
+          exact congrArg UInt64.toNat due.2
+        have orderedS := ordered tracked fun late => absurd late (by dsimp only; decide)
+        rw [← epochS] at orderedS
+        have done := pqUpgrade upgraded orderedS (delay tracked) ordersDelays
+          (fun electra => by
+            rcases fits start electra (by dsimp only; decide) with empty | bounded
+            · exact .inl empty
+            · exact .inr (by rw [atFork]; exact bounded))
+        have epochT : getCurrentEpoch postState = getCurrentEpoch forked.state :=
+          congrArg (computeEpochAtSlot preset) slotPost
+        rw [← epochT]
+        exact done)
+    ⟨fun tracked _ => holds.1 tracked, holds.2, rfl, id⟩ ok
+  have epochY : getCurrentEpoch y.state = getCurrentEpoch forked.state :=
+    congrArg (computeEpochAtSlot preset) (processUpgrades_slot ok)
+  rw [epochY]
+  exact ⟨fun tracked => rest.1 tracked fun late => ⟨delays tracked late, backlog tracked late⟩,
+    rest.2.1⟩
+
 /-- A step keeps the queue apart at every fork, and keeps the order when tracked.
 
 The order needs a positive withdrawal delay.
@@ -2244,61 +2312,11 @@ private theorem step {track : Prop} {x y : ForkedBeaconState preset}
       PendingApart y.state := by
   cases step with
   | slot ok =>
-    obtain ⟨advanced, slotOk, upgrades⟩ := bind_ok_iff.mp ok
-    have initial := advance (track := track) holds slotOk
-    let D := config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat ≤
-      config.UNREGISTERED_VALIDATOR_WITHDRAWABILITY_DELAY.toNat
-    -- Each upgrade keeps the order, the queue apart, the slot and the fitting backlog.
-    --
-    -- The upgrade to PQ asks for the two delays in order and for the backlog.
-    have rest := processUpgrades_induction_due (forked := ⟨_, advanced⟩)
-      (property := fun post =>
-        (track → (.pq ≤ post.fork → D ∧ BacklogAt config advanced) →
-          PendingConsolidationsOrdered config (getCurrentEpoch advanced).toNat post.state) ∧
-          PendingApart post.state ∧ post.state.slot = advanced.slot ∧
-          (BacklogAt config advanced → BacklogAt config post.state))
-      (fun {pre post} due ⟨ordered, apart, slot, fits⟩ stepOk => by
-        have slotPost := (upgradeFrame_upgradeNext stepOk).slot.trans slot
-        have start := fork_lt_pq_of_upgradeNext stepOk
-        refine ⟨?_, (upgrade (track := False) (bound := 0) ⟨fun _ h => h.elim, apart⟩ stepOk).2,
-          slotPost, fun held => (fits held).upgrade stepOk⟩
-        rcases upgradeNext_cases stepOk with early | ⟨s, t, rfl, same, upgraded⟩
-        · have done := upgrade (track := track) (bound := (getCurrentEpoch advanced).toNat)
-            ⟨fun _ tracked => ordered tracked fun late => absurd late (Nat.not_le_of_lt start),
-              apart⟩ stepOk
-          exact fun tracked _ => done.1 early tracked
-        · obtain ⟨⟨postFork, postState⟩, later⟩ := post
-          simp only [ForkedBeaconState.mk.injEq] at same
-          obtain ⟨rfl, same⟩ := same
-          obtain rfl := eq_of_heq same
-          intro tracked conditions
-          obtain ⟨ordersDelays, start⟩ := conditions (Nat.le_refl _)
-          have epochS : getCurrentEpoch s = getCurrentEpoch advanced :=
-            congrArg (computeEpochAtSlot preset) slot
-          -- The upgrade is due at the fork epoch of PQ.
-          have atFork : (getCurrentEpoch s).toNat = config.PQ_FORK_EPOCH.toNat := by
-            simp only [upgradeDue, Config.nextFork, Option.any_some, Bool.and_eq_true,
-              beq_iff_eq] at due
-            exact congrArg UInt64.toNat due.2
-          have orderedS := ordered tracked fun late => absurd late (by dsimp only; decide)
-          rw [← epochS] at orderedS
-          have done := pqUpgrade upgraded orderedS (delay tracked) ordersDelays
-            (fun electra => by
-              rcases fits start electra (by dsimp only; decide) with empty | bounded
-              · exact .inl empty
-              · exact .inr (by rw [atFork]; exact bounded))
-          have epochT : getCurrentEpoch postState = getCurrentEpoch advanced :=
-            congrArg (computeEpochAtSlot preset) slotPost
-          rw [← epochT]
-          exact done)
-      ⟨fun tracked _ => initial.1 tracked, initial.2, rfl, id⟩ upgrades
-    have epochY : getCurrentEpoch y.state = getCurrentEpoch advanced :=
-      congrArg (computeEpochAtSlot preset) (processUpgrades_slot upgrades)
-    rw [epochY]
-    refine ⟨fun tracked => rest.1 tracked fun late => ⟨delays tracked late, ?_⟩, rest.2.1⟩
+    obtain ⟨advanced, slotOk, upgraded⟩ := bind_ok_iff.mp ok
     -- The backlog at the start of the slot carries to the slot it reaches.
-    intro electra early
-    exact .inr (by rw [advanceSlot_earliest slotOk]; exact backlog tracked late electra early)
+    exact upgrades (forked := ⟨_, advanced⟩) (advance (track := track) holds slotOk) upgraded
+      delay delays fun tracked late electra early =>
+        .inr (by rw [advanceSlot_earliest slotOk]; exact backlog tracked late electra early)
   | block engine signed due ok =>
     obtain ⟨run, rfl⟩ := applySignedBlock_steps ok
     exact block (track := track) holds delay run.processedOk
@@ -2330,27 +2348,21 @@ theorem advanceSlot (holds : PendingConsolidationsSound config state)
   let done := PendingConsolidationsOrdered.advance (track := True) ⟨fun _ => holds.1, holds.2⟩ ok
   ⟨done.1 trivial, done.2⟩
 
-/-- The upgrades due at a slot keep the queue sound.
+/-- The upgrades due at a slot keep the queue sound, when the withdrawal delay is positive.
 
-They must not cross into PQ.
-
-That upgrade keeps the order given the delays in order and a backlog that fits. -/
+The upgrade to PQ also needs the unregistered delay at least that, and a backlog that fits. -/
 theorem processUpgrades {forked upgraded : ForkedBeaconState preset}
     (holds : PendingConsolidationsSound config forked.state)
     (ok : processUpgrades config checks forked = .ok upgraded)
-    (within : PqUncrossed forked.fork upgraded.fork) :
-    PendingConsolidationsSound config upgraded.state := by
-  have rest := processUpgrades_induction_within
-    (property := fun post =>
-      PendingConsolidationsOrdered config (getCurrentEpoch forked.state).toNat post.state ∧
-        PendingApart post.state)
-    (fun h ok early =>
-      let done := PendingConsolidationsOrdered.upgrade (track := True)
-        ⟨fun _ _ => h.1, h.2⟩ ok
-      ⟨done.1 early trivial, done.2⟩) holds ok within
-  rw [PendingConsolidationsSound, show getCurrentEpoch upgraded.state = getCurrentEpoch forked.state
-    from congrArg (computeEpochAtSlot preset) (processUpgrades_slot ok)]
-  exact rest
+    (delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
+    (delays : .pq ≤ upgraded.fork → config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat ≤
+      config.UNREGISTERED_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
+    (backlog : .pq ≤ upgraded.fork → ConsolidationBacklogBounded config forked.state) :
+    PendingConsolidationsSound config upgraded.state :=
+  let done := PendingConsolidationsOrdered.upgrades (track := True) ⟨fun _ => holds.1, holds.2⟩ ok
+    (fun _ => delay) (fun _ => delays)
+    (fun _ late electra early => .inr (backlog late electra early))
+  ⟨done.1 trivial, done.2⟩
 
 end PendingConsolidationsSound
 

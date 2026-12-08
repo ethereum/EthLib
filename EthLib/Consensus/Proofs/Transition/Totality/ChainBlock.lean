@@ -534,8 +534,8 @@ private theorem ChainCharge.of_processBlock {fork : Fork} {engine : ExecutionEng
   -- The block keeps activity, so who left the active set, and who leaves now, stay.
   have kept := activeKept_processBlock computed
   have fixedLe := UInt64.le_iff_toNat_le.mp (getCurrentEpoch_le_activityFixedEpoch state)
-  have departed := departedSince_of_activeKept kept (congrArg UInt64.toNat epochEq) fixedLe
-    startEpoch
+  have departed := departedSince_of_activeKept kept (congrArg UInt64.toNat epochEq)
+    (Nat.le_succ_of_le fixedLe) startEpoch
   have departing := departingAt_of_activeKept kept (epoch := (getCurrentEpoch state).toNat)
     fixedLe
   -- The weight does not fall in the block.
@@ -748,8 +748,8 @@ theorem ChainHolds.of_stateTransitionAcross {fork : Fork} {engine : ExecutionEng
   -- The block keeps activity, so who left the active set, and who leaves now, stay.
   have kept := activeKept_processBlock blockOk
   have fixedLe := UInt64.le_iff_toNat_le.mp (getCurrentEpoch_le_activityFixedEpoch advanced)
-  have departedAfter := departedSince_of_activeKept kept (congrArg UInt64.toNat epochEq) fixedLe
-    startEpoch
+  have departedAfter := departedSince_of_activeKept kept (congrArg UInt64.toNat epochEq)
+    (Nat.le_succ_of_le fixedLe) startEpoch
   have departingAfter := departingAt_of_activeKept kept
     (epoch := (getCurrentEpoch advanced).toNat) fixedLe
   -- The block raises the slashed balances by at most the largest cap of each named validator.

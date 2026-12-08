@@ -156,12 +156,12 @@ theorem departingAt_of_activeKept {post : Fork} {bound : Epoch} {state : BeaconS
   funext p
   rw [kept _ (ofNat_le_of_le (by omega)), kept _ (ofNat_le_of_le le)]
 
-/-- A step within an epoch that keeps activity up to it keeps who left before it. -/
+/-- A step within an epoch that keeps activity before it keeps who left before it. -/
 theorem departedSince_of_activeKept {post : Fork} {bound : Epoch}
     {state : BeaconState preset fork} {after : BeaconState preset post}
     (kept : ActiveKept bound state after)
     (same : (getCurrentEpoch after).toNat = (getCurrentEpoch state).toNat)
-    (le : (getCurrentEpoch state).toNat ≤ bound.toNat) (first : Nat) :
+    (le : (getCurrentEpoch state).toNat ≤ bound.toNat + 1) (first : Nat) :
     departedSince after first = departedSince state first := by
   unfold departedSince
   rw [same]
