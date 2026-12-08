@@ -192,7 +192,7 @@ theorem le_pinReserve (h : Setting config checks g split fin pulled anc counted 
   obtain ⟨b, toB, pre, sameEpoch, link, earlier, shape⟩ := split_epoch_start toFin fromFin
   obtain ⟨eventsF, replayedF⟩ := fromFin.balanceEvents_ok h.early high
   obtain ⟨eventsP, replayedP⟩ := pre.balanceEvents_ok h.early highC
-  have sV := two_le_three (Internal.cV_le (config := config) h electra high endEpoch events fromFin
+  have sV := two_le_three (Internal.cV_le (config := config) h high endEpoch events fromFin
     replayedF
     tailC highC endEpochC replayedC)
   have sN := Internal.stayingRiseCost_le (config := config) h electra tail high endEpoch replayed
@@ -228,7 +228,7 @@ theorem le_pinReserve (h : Setting config checks g split fin pulled anc counted 
   have b3 := Internal.budget_queues (config := config) h tailC
   have b4 := Internal.budget_credits (config := config) h electra toB link pre sameEpoch tailC highC
     endEpochC replayedC
-  have b5 := Internal.budget_branchR (config := config) h electra tail high endEpoch replayed
+  have b5 := Internal.budget_branchR (config := config) h tail high endEpoch replayed
       fromFin toB
     pre sameEpoch replayedF tailC highC endEpochC replayedC replayedP
   have replayedPHigh : pre.balanceEvents high = .ok eventsP := by

@@ -3716,7 +3716,6 @@ private theorem V_active (h : Setting config checks g split fin pulled anc count
 
 /-- A V key that left C's active set is charged by its exit, its late activation or its floor. -/
 private theorem V_left (h : Setting config checks g split fin pulled anc counted V)
-    (electra : .pectra ≤ fork)
     (fromFin : Run config checks ⟨fork, fin⟩ ⟨fork, split⟩)
     (tailC : Run config checks ⟨fork, split⟩ ⟨fork, counted⟩)
     {eventsF eventsC : List (BalanceEvent preset)} (high highC : ℕ)
@@ -3803,8 +3802,23 @@ private theorem V_left (h : Setting config checks g split fin pulled anc counted
       have shallow := h.shallow
       have finOrder := UInt64.le_iff_toNat_le.mp (currentEpoch_le_of_chainSteps fromFin.chainSteps)
       simp only at finOrder
+      -- Before Electra the charge is priced at the cap.
+      --
+      -- The cap bounds the key's effective balance at R.
+      by_cases atElectra : .pectra ≤ fork
+      swap
+      · have priced : Internal.exitQ tailC v.toNat = preset.MAX_EFFECTIVE_BALANCE.toNat := by
+          rcases Internal.exitQ_cases tailC v.toNat with ⟨none, -⟩ | ⟨d, -, -, -, dQ⟩
+          · exact (none c mem idx (by rw [← exitC]; exact exited)).elim
+          · exact dQ.trans (Internal.chargePrice_of_pre atElectra d)
+        have capped := Internal.effectiveAt_le_cap_pre ((toFin.append fromFin).append toPulled)
+          h.genesis h.caps atElectra v.toNat
+        have eR : pulledBalance pulled v =
+            effectiveAt (⟨fork, pulled⟩ : ForkedBeaconState preset) v.toNat := rfl
+        refine Int.ofNat_le.mpr ?_
+        omega
       obtain ⟨sd, pre, post, cut, -, amount⟩ :=
-        exit_stop electra fromFin tailC v.toNat ⟨c, mem, idx⟩
+        exit_stop atElectra fromFin tailC v.toNat ⟨c, mem, idx⟩
         (fun c' mem' idx' => by have := exitOf c' mem' idx'; omega)
       have sync := V_sync_le eventsF eventsC v.toNat
       have clean : ∀ w, counted.validators.data[v.toNat]? = some w → w.slashed = false := by
@@ -3842,7 +3856,7 @@ private theorem V_left (h : Setting config checks g split fin pulled anc counted
 
 /-- The fall of the V keys, and the stake of the V keys that left C's active set. -/
 theorem cV_le (h : Setting config checks g split fin pulled anc counted V)
-    (electra : .pectra ≤ fork) (high : ℕ)
+    (high : ℕ)
     (endEpoch : (getCurrentEpoch pulled).toNat ≤ high + 1) (events : List (BalanceEvent preset))
     (fromFin : Run config checks ⟨fork, fin⟩ ⟨fork, split⟩)
     {eventsF : List (BalanceEvent preset)} (replayedF : fromFin.balanceEvents high = .ok eventsF)
@@ -3864,7 +3878,7 @@ theorem cV_le (h : Setting config checks g split fin pulled anc counted V)
           pulledBalance pulled v) : ℕ) := by
   have base := Internal.cV_le_of h tailC
     (V_active h fromFin tailC high highC endEpoch endEpochC replayedF replayedC)
-    (V_left h electra fromFin tailC high highC endEpoch endEpochC replayedF replayedC)
+    (V_left h fromFin tailC high highC endEpoch endEpochC replayedF replayedC)
   have sync : ∑ v ∈ V, ((eventsF.map (Internal.syncDebit v.toNat)).sum + Internal.syncF eventsC
     v.toNat) ≤
       ∑ v ∈ V, (Internal.syncD eventsF v.toNat + (Internal.syncF events v.toNat + Internal.syncF
