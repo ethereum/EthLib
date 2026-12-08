@@ -42,7 +42,7 @@ variable {fork : Fork} {blockEnv : BlockEnvironment fork} {env : FrameTxEnv} {ga
 
 /-- A frame keeps the marks of the journal, or it is a call that succeeds and adds its own.
 
-That call starts from the loop state with the reads of the frame, and its first frame marks nothing.
+That call starts from the loop state of the frame with another state, and marks nothing at first.
 
 Its state after the frame is the state of the call, with the pending code hashes written. -/
 theorem executeFrame_marked {index : Nat} {frame : Frame} {run : FrameRun}

@@ -126,9 +126,7 @@ theorem frameSteps_createdFresh (start : TransactionState) {blockEnv : BlockEnvi
       ⟨⟨vpoint.1.1.trans (nonceLe_restoreTxState (vrun.1.2.trans vpoint.1.2.symm)), vrun.1.2⟩,
         vrun.2⟩ }
 
-/-- A frame transaction that passes its checks lowers no nonce of the block it runs on.
-
-The accounts that its frames mark were created in it, with nonce 0 in the block. -/
+/-- A frame transaction that passes its checks lowers no nonce of the block it runs on. -/
 theorem processFrameTransaction_nonceLe {blockEnv : BlockEnvironment fork}
     {validation : FrameValidation} {env : FrameTxEnv} {fees : FrameFees}
     {baseFee blobBaseFee : Nat} {precompiles : Address → Option Address}
@@ -153,6 +151,7 @@ theorem processFrameTransaction_nonceLe {blockEnv : BlockEnvironment fork}
   -- The frames mark only accounts that the transaction created.
   have created := (markSteps_created hfork).runFrames hfork _ _ _ run hrun
     (loopMarks_start (fun _ h => nomatch h))
+  -- The accounts that the frames mark were created in the transaction, with nonce 0 in the block.
   intro address
   by_cases hmarked : address ∈ run.journal.marked
   · -- A marked account had nonce 0 when the frames started.

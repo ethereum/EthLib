@@ -157,12 +157,12 @@ theorem frameSteps_hasNonceOrCode_fresh (hfork : .spuriousDragon ≤ fork) (pare
         rwa [(TransactionState.writePendingCode_fields fork _).2.2.2.1] at hm)⟩
     restore vrun vpoint g := ⟨N.restore vrun.1 vpoint.1 g, vrun.2⟩ }
 
-/-- From Hegotá, a frame transaction that passes its checks keeps a nonce or code.
+/-- A frame transaction that passes its checks keeps a nonce or code.
 
 That holds at every address that has one in the block state.
 
 Such an account is never created, so its frames never mark it for deletion. -/
-theorem processFrameTransaction_hasNonceOrCode (hfork : .hegota ≤ fork)
+theorem processFrameTransaction_hasNonceOrCode
     {blockEnv : BlockEnvironment fork} {validation : FrameValidation} {env : FrameTxEnv}
     {fees : FrameFees} {baseFee blobBaseFee : Nat} {precompiles : Address → Option Address}
     {chainId : UInt64} {used : BlockGas} {block : BlockState} {tx : FrameTransaction}
@@ -172,6 +172,8 @@ theorem processFrameTransaction_hasNonceOrCode (hfork : .hegota ≤ fork)
     (h : processFrameTransaction fork blockEnv validation env fees baseFee blobBaseFee
       included.state precompiles = .ok out) :
     HasNonceOrCode out.state address := by
+  -- A frame transaction passes its checks only from Hegotá.
+  have hfork : .hegota ≤ fork := included.since
   obtain ⟨hw, hp⟩ := checkFrameInclusion_sameWrites hcheck
   -- The checks only read, and create no account.
   have vin : FrameHasNonceOrCode False block address included.state ∧

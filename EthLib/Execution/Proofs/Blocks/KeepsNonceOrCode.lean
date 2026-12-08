@@ -118,8 +118,8 @@ theorem applyTransaction_hasNonceOrCode (hfork : .provisional ≤ fork)
   obtain ⟨included, out, -, hout, -, -, hjoin⟩ := applyTransaction_eq_ok h
   exact hasNonceOrCode_join hjoin (Transactions.processTransaction_hasNonceOrCode hfork hout hnc)
 
-/-- From Hegotá, a frame transaction that enters the body keeps a nonce or code. -/
-theorem applyFrameTransaction_hasNonceOrCode (hfork : .hegota ≤ fork)
+/-- A frame transaction that enters the body keeps a nonce or code. -/
+theorem applyFrameTransaction_hasNonceOrCode
     {env : BlockEnvironment fork} {index : Nat} {before after : BodyOutput fork}
     {tx : FrameTransactions.FrameTransaction}
     (h : applyFrameTransaction (N := Except BlockError) env index before tx = .ok after)
@@ -127,6 +127,6 @@ theorem applyFrameTransaction_hasNonceOrCode (hfork : .hegota ≤ fork)
     HasNonceOrCode (.ofBlock after.block) address := by
   obtain ⟨included, out, hcheck, hout, hjoin, -⟩ := applyFrameTransaction_eq_ok h
   exact hasNonceOrCode_join hjoin
-    (Transactions.processFrameTransaction_hasNonceOrCode hfork hnc hcheck hout)
+    (Transactions.processFrameTransaction_hasNonceOrCode hnc hcheck hout)
 
 end EthLib.Execution.Blocks

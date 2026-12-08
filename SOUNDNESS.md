@@ -2389,7 +2389,7 @@ A frame transaction keeps the accounts that SELFDESTRUCT marked in each frame th
 From Cancun, `markSteps_created` proves that the frames mark only accounts that the transaction created; from the provisional fork, `markSteps_none` proves that they mark none, since EIP-4758 deletes no account.
 From Glamsterdam, `processFrameTransaction_deletesMarked` proves that a frame transaction clears each account its frames marked, keeping the balance it has after the two credits of the fees (`FramePaid`), and leaves every other account as those credits leave it.
 From the provisional fork, `processFrameTransaction_deletesNone` proves that a frame transaction deletes no account: its state at the end is the state after those credits.
-From Hegotá, `processFrameTransaction_hasNonceOrCode` (`Execution/Proofs/Transactions/FrameNoAccount.lean`) proves that an account with a nonce or code in the block keeps one, since no call creates it and so no frame marks it.
+`processFrameTransaction_hasNonceOrCode` (`Execution/Proofs/Transactions/FrameNoAccount.lean`) proves that an account with a nonce or code in the block keeps one, since no call creates it and so no frame marks it.
 These facts do not say that a given SELFDESTRUCT survives a later rollback: an atomic batch that fails, or a failed `ASSERT` frame, drops the marks of the frames it rolls back.
 
 The facts of `Logic/GasMono.lean` and `Logic/LessGas.lean` are for the one-counter meter, the meter of every fork before Glamsterdam.
