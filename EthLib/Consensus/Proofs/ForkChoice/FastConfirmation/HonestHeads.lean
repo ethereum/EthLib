@@ -295,14 +295,11 @@ private theorem Execution.justifiedState_of_anchor {anchor : Store preset fork}
 Otherwise bounded honest stores collide, or a store's finalized checkpoints give evidence.
 
 The evidence is that of direct safety, relative to the anchor. -/
-private theorem Execution.justifiedState_or_evidence {Δ : ℕ} (sync : e.Synchronous Δ)
-    (slots : 0 < config.SLOT_DURATION_MS)
-    {last : ℕ} (admitted : BlocksAdmitted e 0 Δ last)
-    (fits : DelayFits fork config genesisTimeMs Δ) (prompt : Prompt e last)
+private theorem Execution.justifiedState_or_evidence {Δ : ℕ}
+    {last : ℕ}
+    (dutyCtx : DutyCtx (e := e) Δ last)
     (votes : ValidatedDutyVotes (e := e) last) {anchor : Store preset fork}
-    (anchored : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
-    (start : ∀ w ∈ J, e.start w = anchor) (anchorSlot : anchorBlock.slot = anchorState.slot)
-    (anchorBoundary : isStartSlotAtEpoch preset anchorBlock.slot = .ok true)
+    (anchorCtx : AnchorCtx (e := e) anchor)
     (signed : JustifiedHonestlySigned (e := e) anchor.justifiedCheckpoint.epoch 0 last)
     (roots : HeldBlockStateRootsNonzero (e := e) last) (absent : AnchorParentAbsent (e := e) last)
     {horizon : Epoch} (bounded : HonestStoreEpochsBounded (e := e) horizon last)
@@ -318,6 +315,8 @@ private theorem Execution.justifiedState_or_evidence {Δ : ℕ} (sync : e.Synchr
         .ok state) ∨
     HonestCollision (e := e) last ∨
     HistoricalDirectSafetyEvidence (e := e) pre last := by
+  have ⟨sync, slots, admitted, fits, prompt⟩ := dutyCtx
+  have ⟨anchored, anchorSlot, anchorBoundary, start⟩ := anchorCtx
   classical
   -- With no honest event in time, every store claim is vacuous.
   by_cases some : ∃ u ∈ J, ∃ n, (e.world n).time ≤ last
@@ -514,14 +513,11 @@ Otherwise two honest stores collide by `last`, or direct-safety evidence holds.
 The evidence is relative to the anchor.
 
 The claim holds from every start time. -/
-theorem Execution.honestHeadsExist_or_evidence {Δ : ℕ} (sync : e.Synchronous Δ)
-    (slots : 0 < config.SLOT_DURATION_MS)
-    (preGloas : fork < .glamsterdam) {last : ℕ} (admitted : BlocksAdmitted e 0 Δ last)
-    (fits : DelayFits fork config genesisTimeMs Δ) (prompt : Prompt e last)
+theorem Execution.honestHeadsExist_or_evidence {Δ : ℕ}
+    (preGloas : fork < .glamsterdam) {last : ℕ}
+    (dutyCtx : DutyCtx (e := e) Δ last)
     (votes : ValidatedDutyVotes (e := e) last) {anchor : Store preset fork}
-    (anchored : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
-    (start : ∀ w ∈ J, e.start w = anchor) (anchorSlot : anchorBlock.slot = anchorState.slot)
-    (anchorBoundary : isStartSlotAtEpoch preset anchorBlock.slot = .ok true)
+    (anchorCtx : AnchorCtx (e := e) anchor)
     (signed : JustifiedHonestlySigned (e := e) anchor.justifiedCheckpoint.epoch 0 last)
     (roots : HeldBlockStateRootsNonzero (e := e) last) (absent : AnchorParentAbsent (e := e) last)
     {horizon : Epoch} (bounded : HonestStoreEpochsBounded (e := e) horizon last)
@@ -538,6 +534,8 @@ theorem Execution.honestHeadsExist_or_evidence {Δ : ℕ} (sync : e.Synchronous 
     HonestHeadsExist (e := e) first last ∨
     HonestCollision (e := e) last ∨
     HistoricalDirectSafetyEvidence (e := e) pre last := by
+  have ⟨sync, slots, admitted, fits, prompt⟩ := dutyCtx
+  have ⟨anchored, anchorSlot, anchorBoundary, start⟩ := anchorCtx
   -- The head computation needs the state of the justified checkpoint once it weighs a child.
   --
   -- The store moves its justified checkpoint without storing that state.
@@ -545,8 +543,8 @@ theorem Execution.honestHeadsExist_or_evidence {Δ : ℕ} (sync : e.Synchronous 
   -- So the state needs a reason.
   --
   -- The store holds the state of its justified checkpoint, through an honest vote for it.
-  rcases e.justifiedState_or_evidence sync slots admitted fits prompt votes anchored start
-      anchorSlot anchorBoundary signed roots absent bounded parameters genesis pre heldEarly
+  rcases e.justifiedState_or_evidence dutyCtx votes anchorCtx
+      signed roots absent bounded parameters genesis pre heldEarly
       enough terminal with states | alternative
   · left
     have sound : Invariant anchorState := (DirectSafety.run_justified_separated pre genesis).1
@@ -723,9 +721,7 @@ private def HonestActiveEquivocatorsRegistered (last : ℕ) : Prop :=
 
 The evidence is relative to the anchor. -/
 private theorem Execution.activeEquivocatorsRegistered_or_evidence {anchor : Store preset fork}
-    (anchored : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
-    (start : ∀ w ∈ J, e.start w = anchor) (anchorSlot : anchorBlock.slot = anchorState.slot)
-    (anchorBoundary : isStartSlotAtEpoch preset anchorBlock.slot = .ok true)
+    (anchorCtx : AnchorCtx (e := e) anchor)
     (slots : 0 < config.SLOT_DURATION_MS)
     {horizon : Epoch} {last : ℕ} (bounded : HonestStoreEpochsBounded (e := e) horizon last)
     (roots : HeldBlockStateRootsNonzero (e := e) last) (absent : AnchorParentAbsent (e := e) last)
@@ -736,6 +732,7 @@ private theorem Execution.activeEquivocatorsRegistered_or_evidence {anchor : Sto
     (terminal : HeldTerminalStakeFloor (e := e) horizon last) :
     HonestActiveEquivocatorsRegistered (e := e) last ∨
       HistoricalDirectSafetyEvidence (e := e) pre last := by
+  have ⟨anchored, anchorSlot, anchorBoundary, start⟩ := anchorCtx
   -- With no honest event in time, every store claim is vacuous.
   by_cases some : ∃ u ∈ J, ∃ n, (e.world n).time ≤ last
   swap
@@ -814,9 +811,7 @@ theorem Execution.honestHeadsExist_or_evidence_of_gloas {Δ : ℕ} (sync : e.Syn
     (gloas : .glamsterdam ≤ fork) {last : ℕ} (admitted : BlocksAdmitted e 0 Δ last)
     (fits : DelayFits fork config genesisTimeMs Δ) (prompt : Prompt e last)
     (votes : ValidatedDutyVotes (e := e) last) {anchor : Store preset fork}
-    (anchored : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
-    (start : ∀ w ∈ J, e.start w = anchor) (anchorSlot : anchorBlock.slot = anchorState.slot)
-    (anchorBoundary : isStartSlotAtEpoch preset anchorBlock.slot = .ok true)
+    (anchorCtx : AnchorCtx (e := e) anchor)
     (signed : JustifiedHonestlySigned (e := e) anchor.justifiedCheckpoint.epoch 0 last)
     (roots : HeldBlockStateRootsNonzero (e := e) last) (absent : AnchorParentAbsent (e := e) last)
     {horizon : Epoch} (bounded : HonestStoreEpochsBounded (e := e) horizon last)
@@ -841,16 +836,17 @@ theorem Execution.honestHeadsExist_or_evidence_of_gloas {Δ : ℕ} (sync : e.Syn
     HonestHeadsExist (e := e) first last ∨
     HonestCollision (e := e) last ∨
     HistoricalDirectSafetyEvidence (e := e) pre last := by
+  have ⟨anchored, anchorSlot, anchorBoundary, start⟩ := anchorCtx
   have slots : 0 < config.SLOT_DURATION_MS := UInt64.lt_trans (by decide) weights.slots
   have sound : Invariant anchorState := (DirectSafety.run_justified_separated pre genesis).1
   -- The store holds the state of its justified checkpoint, through an honest vote for it.
-  rcases e.justifiedState_or_evidence sync slots admitted fits prompt votes anchored start
-      anchorSlot anchorBoundary signed roots absent bounded parameters genesis pre heldEarly
+  rcases e.justifiedState_or_evidence ⟨sync, slots, admitted, fits, prompt⟩ votes anchorCtx
+      signed roots absent bounded parameters genesis pre heldEarly
       enough terminal with states | alternative
   swap
   · exact .inr alternative
   -- The justified state registers the equivocators that the head reads count.
-  rcases e.activeEquivocatorsRegistered_or_evidence anchored start anchorSlot anchorBoundary slots
+  rcases e.activeEquivocatorsRegistered_or_evidence anchorCtx slots
       bounded roots absent parameters genesis pre heldEarly enough terminal with
     registered | evidence
   swap
@@ -878,13 +874,11 @@ Otherwise two honest stores collide by `last`, or direct-safety evidence holds.
 The evidence is relative to the anchor.
 
 The claim holds from every start time. -/
-theorem Execution.honestHeadsExist_or_evidence_of_gated {Δ : ℕ} (sync : e.Synchronous Δ)
-    (slots : 0 < config.SLOT_DURATION_MS) {last : ℕ} (admitted : BlocksAdmitted e 0 Δ last)
-    (fits : DelayFits fork config genesisTimeMs Δ) (prompt : Prompt e last)
+theorem Execution.honestHeadsExist_or_evidence_of_gated {Δ : ℕ}
+    {last : ℕ}
+    (dutyCtx : DutyCtx (e := e) Δ last)
     (votes : ValidatedDutyVotes (e := e) last) {anchor : Store preset fork}
-    (anchored : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
-    (start : ∀ w ∈ J, e.start w = anchor) (anchorSlot : anchorBlock.slot = anchorState.slot)
-    (anchorBoundary : isStartSlotAtEpoch preset anchorBlock.slot = .ok true)
+    (anchorCtx : AnchorCtx (e := e) anchor)
     (signed : JustifiedHonestlySigned (e := e) anchor.justifiedCheckpoint.epoch 0 last)
     (roots : HeldBlockStateRootsNonzero (e := e) last) (absent : AnchorParentAbsent (e := e) last)
     {horizon : Epoch} (bounded : HonestStoreEpochsBounded (e := e) horizon last)
@@ -910,12 +904,14 @@ theorem Execution.honestHeadsExist_or_evidence_of_gated {Δ : ℕ} (sync : e.Syn
     HonestHeadsExist (e := e) first last ∨
     HonestCollision (e := e) last ∨
     HistoricalDirectSafetyEvidence (e := e) pre last := by
+  have ⟨sync, slots, admitted, fits, prompt⟩ := dutyCtx
+  have ⟨anchored, anchorSlot, anchorBoundary, start⟩ := anchorCtx
   by_cases gloas : .glamsterdam ≤ fork
-  · exact e.honestHeadsExist_or_evidence_of_gloas sync gloas admitted fits prompt votes anchored
-      start anchorSlot anchorBoundary signed roots absent bounded parameters genesis pre heldEarly
+  · exact e.honestHeadsExist_or_evidence_of_gloas sync gloas admitted fits prompt votes
+      anchorCtx signed roots absent bounded parameters genesis pre heldEarly
       enough terminal scoreFits (fit gloas) (weights gloas) (room gloas) (supply gloas) first
-  · exact e.honestHeadsExist_or_evidence sync slots (Nat.lt_of_not_le gloas) admitted fits prompt
-      votes anchored start anchorSlot anchorBoundary signed roots absent bounded parameters genesis
+  · exact e.honestHeadsExist_or_evidence (Nat.lt_of_not_le gloas) dutyCtx
+      votes anchorCtx signed roots absent bounded parameters genesis
       pre heldEarly enough terminal ceiling scoreFits seeds first
 
 /-- The caller of a checked call reads its head at each rollover up to `last`.
@@ -923,13 +919,11 @@ theorem Execution.honestHeadsExist_or_evidence_of_gated {Δ : ℕ} (sync : e.Syn
 Otherwise two honest stores collide by `last`, or direct-safety evidence holds.
 
 The evidence is relative to the anchor. -/
-theorem Execution.callRolloverRead_or_evidence {Δ : ℕ} (sync : e.Synchronous Δ)
-    (slots : 0 < config.SLOT_DURATION_MS) {last : ℕ} (admitted : BlocksAdmitted e 0 Δ last)
-    (fits : DelayFits fork config genesisTimeMs Δ) (prompt : Prompt e last)
+theorem Execution.callRolloverRead_or_evidence {Δ : ℕ}
+    {last : ℕ}
+    (dutyCtx : DutyCtx (e := e) Δ last)
     (votes : ValidatedDutyVotes (e := e) last) {anchor : Store preset fork}
-    (anchored : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
-    (start : ∀ w ∈ J, e.start w = anchor) (anchorSlot : anchorBlock.slot = anchorState.slot)
-    (anchorBoundary : isStartSlotAtEpoch preset anchorBlock.slot = .ok true)
+    (anchorCtx : AnchorCtx (e := e) anchor)
     (signed : JustifiedHonestlySigned (e := e) anchor.justifiedCheckpoint.epoch 0 last)
     (roots : HeldBlockStateRootsNonzero (e := e) last) (absent : AnchorParentAbsent (e := e) last)
     {horizon : Epoch} (bounded : HonestStoreEpochsBounded (e := e) horizon last)
@@ -960,8 +954,10 @@ theorem Execution.callRolloverRead_or_evidence {Δ : ℕ} (sync : e.Synchronous 
     CallRolloverRead (e := e) u n head last ∨
     HonestCollision (e := e) last ∨
     HistoricalDirectSafetyEvidence (e := e) pre last := by
-  rcases e.honestHeadsExist_or_evidence_of_gated sync slots admitted fits prompt votes anchored
-      start anchorSlot anchorBoundary signed roots absent bounded parameters genesis pre heldEarly
+  have ⟨sync, slots, admitted, fits, prompt⟩ := dutyCtx
+  have ⟨anchored, anchorSlot, anchorBoundary, start⟩ := anchorCtx
+  rcases e.honestHeadsExist_or_evidence_of_gated dutyCtx votes
+      anchorCtx signed roots absent bounded parameters genesis pre heldEarly
       enough terminal ceiling scoreFits seeds room weights supply fit 0 with heads | alternative
   swap
   · exact .inr alternative
@@ -982,16 +978,11 @@ The caller's head read at each rollover is derived, not assumed. -/
 theorem Execution.rootInFilteredTree_of_checked_or_evidence [DecidablePred (· ∈ J)]
     {anchor : Store preset fork} {Δ time T : ℕ} {anchorEpoch horizon : Epoch} {margin : ℕ}
     {g : ForkedBeaconState preset} (pre : Run config checks g ⟨fork, anchorState⟩)
-    (sync : e.Synchronous Δ) (slots : 0 < config.SLOT_DURATION_MS)
-    (admitted : BlocksAdmitted e 0 Δ time) (fits : DelayFits fork config genesisTimeMs Δ)
-    (prompt : Prompt e time) (votes : ValidatedDutyVotes (e := e) time)
+    (dutyCtx : DutyCtx (e := e) Δ time) (votes : ValidatedDutyVotes (e := e) time)
     (windows : AssignmentWindowAgreement (e := e) time)
     (fit : config.CommitteeWindowsFit preset)
     (ring : preset.MIN_SEED_LOOKAHEAD.toNat + 3 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
-    (anchorStore : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
-    (anchorSlot : anchorBlock.slot = anchorState.slot)
-    (anchorBoundary : isStartSlotAtEpoch preset anchorBlock.slot = .ok true)
-    (anchored : ∀ w ∈ J, e.start w = anchor)
+    (anchorCtx : AnchorCtx (e := e) anchor)
     (anchorOk : anchor.justifiedCheckpoint.epoch = anchorEpoch)
     (inHorizon : HonestStoreEpochsBounded (e := e) horizon time)
     -- From Gloas, the anchor's registry must leave room for pending deposits.
@@ -1046,9 +1037,11 @@ theorem Execution.rootInFilteredTree_of_checked_or_evidence [DecidablePred (· �
       HistoricalDirectSafetyEvidence (e := e) pre time ∨
         HeldStateFinalityEvidence (e := e) pre time ∨
           CrossStoreJustifiedEvidence (e := e) pre time := by
+  have ⟨sync, slots, admitted, fits, prompt⟩ := dutyCtx
+  have ⟨anchorStore, anchorSlot, anchorBoundary, anchored⟩ := anchorCtx
   have sound := (DirectSafety.run_justified_separated pre genesis).1
-  rcases e.callRolloverRead_or_evidence sync slots admitted fits prompt votes anchorStore anchored
-      anchorSlot anchorBoundary (anchorOk ▸ signed) roots anchorParent inHorizon params genesis pre
+  rcases e.callRolloverRead_or_evidence dutyCtx votes anchorCtx
+      (anchorOk ▸ signed) roots anchorParent inHorizon params genesis pre
       upgrade enough floor ceiling scoreFits fit.seeds caller n head.root room weights supply
       (fun _ => fit) with rollover | collision | historical
   · rcases e.rootInFilteredTree_of_checked pre ⟨sync, slots, admitted, fits, prompt⟩ votes
@@ -1073,15 +1066,11 @@ Otherwise two honest stores collide, or historical direct-safety evidence holds.
 
 The caller's head read, the lookahead bound and, from Gloas, the registry bound are derived. -/
 theorem Execution.honestTargetVotes_signed_of_checked_or_evidence {anchor : Store preset fork}
-    {Δ time : ℕ} {margin : ℕ} (slots : 0 < config.SLOT_DURATION_MS)
-    (fits : DelayFits fork config genesisTimeMs Δ)
-    (prompt : Prompt e time) (votes : ValidatedDutyVotes (e := e) time)
+    {Δ time : ℕ} {margin : ℕ}
+    (dutyCtx : DutyCtx (e := e) Δ time) (votes : ValidatedDutyVotes (e := e) time)
     (windows : AssignmentWindowAgreement (e := e) time) (fit : config.CommitteeWindowsFit preset)
     (nonzero : HeldBlockStateRootsNonzero (e := e) time)
-    (anchored : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
-    (anchorSlot : anchorBlock.slot = anchorState.slot)
-    (anchorAtBoundary : isStartSlotAtEpoch preset anchorBlock.slot = .ok true)
-    (start : ∀ w ∈ J, e.start w = anchor) {u : ValidatorIndex} (caller : u ∈ J) {n : ℕ}
+    (anchorCtx : AnchorCtx (e := e) anchor) {u : ValidatorIndex} (caller : u ∈ J) {n : ℕ}
     (upToDate : UpToDate config checks sources (e.world n).time ((e.world n).view u)
       ((e.world n).state u))
     (atSlotStart : ∃ slot begin, ((e.world n).state u).getCurrentSlot config = .ok slot ∧
@@ -1102,7 +1091,6 @@ theorem Execution.honestTargetVotes_signed_of_checked_or_evidence {anchor : Stor
     (beginLe : begin.toNat ≤ time)
     (covers : HonestHeadsCover (e := e) origin (e.world n).time (begin.toNat + 1))
     -- The caller's head read at the next epoch's start rests on these, up to two alternatives.
-    (sync : e.Synchronous Δ) (admitted : BlocksAdmitted e 0 Δ time)
     (signed : JustifiedHonestlySigned (e := e) anchor.justifiedCheckpoint.epoch 0 time)
     (absent : AnchorParentAbsent (e := e) time) {horizon : Epoch}
     (bounded : HonestStoreEpochsBounded (e := e) horizon time)
@@ -1123,14 +1111,16 @@ theorem Execution.honestTargetVotes_signed_of_checked_or_evidence {anchor : Stor
       2 * total.toNat + margin ≤ 3 * stake (fun v => balanceAt state v.toNat) voters ∧
       ∀ v ∈ voters, v ∈ J ∧ v ∈ activeVoters state ∧ SignsTarget e v target (begin.toNat - 1)) ∨
       HonestCollision (e := e) time ∨ HistoricalDirectSafetyEvidence (e := e) pre time := by
+  have ⟨sync, slots, admitted, fits, prompt⟩ := dutyCtx
+  have ⟨anchored, anchorSlot, anchorAtBoundary, start⟩ := anchorCtx
   have sound := (DirectSafety.run_justified_separated pre genesis).1
   have retained := parameters.lookahead
   have registries : .glamsterdam ≤ fork → ∀ w ∈ J, ∀ k, (e.world k).time ≤ time →
       HeldRegistriesWithinLimit ((e.world k).state w) := fun h w hw k hk =>
     (e.honestRegistries_of_room slots h anchored start (UInt64.le_of_eq anchorSlot) sound
       bounded (room h) w hw k hk).1
-  rcases e.callRolloverRead_or_evidence sync slots admitted fits prompt votes anchored start
-      anchorSlot anchorAtBoundary signed nonzero absent bounded parameters genesis pre heldEarly
+  rcases e.callRolloverRead_or_evidence dutyCtx votes anchorCtx
+      signed nonzero absent bounded parameters genesis pre heldEarly
       enough terminal ceiling scoreFits fit.seeds caller n head.root room weights supply
       (fun _ => fit) with read | collision | historical
   · exact (e.honestTargetVotes_signed_of_checked slots retained registries fits prompt votes

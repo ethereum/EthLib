@@ -2411,6 +2411,7 @@ Not yet released.
   `DutyCtx` (new) bundles synchrony with delay `Δ`, a positive slot duration and `DelayFits`, with `BlocksAdmitted` and `Prompt` up to a time.
   The theorems of `DutySupport.lean`, `SourceWindowMargin.lean`, `RootViability.lean` and `HistoricalCoverage.lean` (`Consensus/Proofs/ForkChoice/FastConfirmation/`) take `AnchorCtx` where they took all four anchor facts and `DutyCtx` where they took all five timing facts; no theorem gains or loses a hypothesis.
   `CallsCtx` now extends `AnchorCtx`, and `StepCtx` also extends `DutyCtx`, with unchanged field names.
+  The intermediate theorems of `HonestHeads.lean` and `HistoricalAnchor.lean` and `sourceOnParentChain_of_walk` (`ConfirmedCalls.lean`) take the contexts by the same rule, whatever the name of their time bound; the end theorems of `ConfirmedCallStep.lean` and `FastConfirmationSafety.lean` keep their separate premises.
   Migration: pass `⟨sync, slots, admitted, fits, prompt⟩` where `prompt` was and `⟨anchored, anchorSlot, anchorBoundary, start⟩` where the start premise was, drop the other seven arguments, and pass `sound`, when the theorem takes it, right after the anchor context.
   Build `CallsCtx` as `⟨⟨anchored, anchorSlot, anchorBoundary, start⟩, sound, …⟩`; `StepCtx` takes `sync`, `admitted`, `fits` and `prompt` through its `DutyCtx` parent.
 
