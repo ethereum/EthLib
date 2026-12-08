@@ -223,7 +223,7 @@ theorem norm_xi : Fp2.norm Fp2.xi = Fp.ofNat 2 := by
 
 open scoped EthLib.Cryptography.Bls.Fp in
 private theorem cube_ne_two_zmod (z : ZMod Fp.modulus) : z * z * z ≠ 2 := fun h =>
-  -- The kernel computes `2^((p-1)/3) ≠ 1`, so `2` is not a cube.
+  -- The kernel computes `2^((p - 1) / 3) ≠ 1`, so `2` is not a cube.
   PowMod.pow_ne_natCast 3 2 (by decide) (by decide) (by decide +kernel) z
     (by rw [Nat.cast_ofNat, ← h]; ring)
 

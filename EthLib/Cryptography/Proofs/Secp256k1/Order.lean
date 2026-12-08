@@ -88,10 +88,9 @@ theorem card_point_le : Nat.card curve.Point ≤ 2 * Fp.modulus + 1 :=
 /-- `-7` is not a cube mod `p`, so `x^3 + 7` has no root in `Fp`. -/
 theorem cube_ne_neg_seven (x : ZMod Fp.modulus) : x * x * x ≠ -7 := by
   intro h
-  -- Euler's criterion for cubes applies, since `3` divides `p - 1`.
-  --
-  -- The kernel computes that `(-7)^((p - 1) / 3)` is not 1, which rules out a cube.
+  -- `-7` is the natural number `p - 7` modulo `p`.
   have h7 : ((Fp.modulus - 7 : Nat) : ZMod Fp.modulus) = -7 := by decide
+  -- Since `3` divides `p - 1`, the kernel's power `(-7)^((p - 1) / 3) ≠ 1` rules out a cube.
   exact PowMod.pow_ne_natCast 3 (Fp.modulus - 7) (by decide) (by rw [h7]; decide) (by decide) x
     (by rw [h7, ← h]; ring)
 

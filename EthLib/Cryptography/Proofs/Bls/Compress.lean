@@ -586,8 +586,9 @@ private theorem cube_add_four_ne_zero_zmod (x : ZMod Fp.modulus) :
   -- - By Euler's criterion for cubes, a nonzero cube `a` must satisfy `a^((p - 1) / 3) = 1`.
   -- - The kernel evaluates `(-4)^((p - 1) / 3) mod p` and finds a value other than 1.
   intro h
-  -- Rewrite the root as a cube: x^3 = -4, with -4 written as the natural number p - 4.
+  -- `-4` is the natural number `p - 4` modulo `p`.
   have h4 : ((Fp.modulus - 4 : Nat) : ZMod Fp.modulus) = -4 := by decide
+  -- The root gives `x^3 = p - 4`, which the kernel's power refutes.
   exact PowMod.pow_ne_natCast 3 (Fp.modulus - 4) (by decide) (by rw [h4]; decide)
     (by decide +kernel) x (by rw [h4]; linear_combination h)
 
