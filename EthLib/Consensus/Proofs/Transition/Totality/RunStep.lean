@@ -126,8 +126,12 @@ structure RunConditions (preset : Preset) (config : Config) (start : RunStart)
   /-- The last epoch plus the lookahead and the buffers of mixes and slashings fits in 64 bits. -/
   epochRoom : lastEpoch + preset.MIN_SEED_LOOKAHEAD.toNat + 1 +
     preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat + preset.EPOCHS_PER_SLASHINGS_VECTOR.toNat < 2 ^ 64
-  /-- The last epoch is before the first epoch of PQ, whose upgrade is not yet specified. -/
-  beforePq : lastEpoch < config.PQ_FORK_EPOCH.toNat
+  /-- The last epoch plus the delay for unregistered validators is below `2^64`.
+
+  The upgrade to PQ adds that delay to its epoch. -/
+  unregisteredRoom : lastEpoch + config.UNREGISTERED_VALIDATOR_WITHDRAWABILITY_DELAY.toNat < 2 ^ 64
+  /-- A payload committee at PQ is no larger than before, so the upgrade to PQ can cut each one. -/
+  ptcCut : preset.PTC_SIZE_PQ.toNat ≤ preset.PTC_SIZE.toNat
   /-- The committee counts of the configuration are valid. -/
   valid : config.CommitteeCountsValid preset
 
@@ -583,6 +587,23 @@ theorem getAttestationParticipationFlagIndices_exists_ok_of_voted
   simp only [targetOk, slotOk, older, ↓reduceIte, source, notGloas, ↓reduceDIte]
   exact ⟨_, rfl⟩
 
+/-- A state whose upgrade is due before the first epoch of PQ is not at its upgrade to PQ.
+
+So the payments of a Heze state need not name builders. -/
+theorem ForkedPaymentsInside.of_lt_pq {forked : ForkedBeaconState preset}
+    (due : upgradeDue config forked = true)
+    (before : (getCurrentEpoch forked.state).toNat < config.PQ_FORK_EPOCH.toNat) :
+    ForkedPaymentsInside forked := by
+  obtain ⟨fork, pre⟩ := forked
+  cases fork
+  case hegota =>
+    simp only [upgradeDue, Config.nextFork, Bool.and_eq_true, Option.any_some, beq_iff_eq] at due
+    have epoch : getCurrentEpoch pre = config.PQ_FORK_EPOCH := due.2
+    dsimp only at before
+    rw [epoch] at before
+    exact absurd before (Nat.lt_irrefl _)
+  all_goals trivial
+
 /-- The upgrade from the fork of a bounded state to the next fork succeeds.
 
 The upgrade must be due, so the fork has a next fork. -/
@@ -601,7 +622,11 @@ theorem UpgradeReady.of_run {start : RunStart} {budget epochs lastEpoch elapsed 
     {votes : Set (ValidatorIndex × AttestationData)}
       (voted : PendingVoted config votes forked.state)
     -- Before Altair, the slot of the state must not be zero.
-    (started : forked.fork < .altair → forked.state.slot ≠ 0) :
+    (started : forked.fork < .altair → forked.state.slot ≠ 0)
+    -- At Heze, each pending payment with an amount names a builder.
+    --
+    -- A run from genesis gives it (`ForkedPaymentFacts.paymentsInside`); the bounds do not.
+    (paid : ForkedPaymentsInside forked) :
     UpgradeReady config forked := by
   have summedLe := holds.effective_le conditions counted
   have budgetLt := conditions.budget_lt
@@ -692,12 +717,38 @@ theorem UpgradeReady.of_run {start : RunStart} {budget epochs lastEpoch elapsed 
         by omega⟩
   | glamsterdam => exact draws
   | hegota =>
-    -- The upgrade to PQ is due only at the first epoch of PQ, which the run never reaches.
-    simp only [upgradeDue, Config.nextFork, Bool.and_eq_true, Option.any_some, beq_iff_eq] at due
-    have epoch : getCurrentEpoch pre = config.PQ_FORK_EPOCH := due.2
-    rw [epoch] at ended
-    exact absurd conditions.beforePq (by omega)
+    have few : pre.validators.data.size ≤ 2 ^ 40 := sizeLe.trans load.2.2
+    -- The cap of the draw is the same at Heze and at PQ.
+    have capEq : drawCap preset .pq = drawCap preset .hegota := by
+      simp only [drawCap, (by decide : Fork.pectra ≤ .pq), (by decide : Fork.pectra ≤ .hegota),
+        ↓reduceIte]
+    have delayRoom := conditions.unregisteredRoom
+    have ptcCut := conditions.ptcCut
+    exact {
+      valid := conditions.valid
+      seedRoom := by omega
+      lookahead := conditions.lookahead
+      slotRoom := by omega
+      slots := conditions.slots
+      few := few
+      within := sizeLe.trans load.1
+      committeeRoom := Nat.lt_of_le_of_lt (Nat.mul_le_mul_right _ (Nat.mul_le_mul
+        (Nat.succ_le_succ sizeLe) (Nat.succ_le_succ toNat_maxCommitteesPerSlot_le))) loadRoom.2.2
+      summed := by omega
+      delayRoom := by omega
+      cut := by
+        simpa only [ptcSize, (by decide : Fork.pq ≤ .pq), (by decide : ¬ Fork.pq ≤ .hegota),
+          ↓reduceIte] using ptcCut
+      paid := paid
+      ends := draws.ends (capEq ▸ shaped.le_drawCap_of_electra (by decide)
+        conditions.caps.compounding) few }
   | _ => simp [upgradeDue, Config.nextFork] at due
+
+/-- A payload committee at PQ is no larger than before, for the mainnet and minimal presets. -/
+theorem ptcSizePq_le_presets :
+    Preset.mainnet.PTC_SIZE_PQ.toNat ≤ Preset.mainnet.PTC_SIZE.toNat ∧
+      Preset.minimal.PTC_SIZE_PQ.toNat ≤ Preset.minimal.PTC_SIZE.toNat := by
+  decide
 
 /-- The bounds at the start of a run on mainnet, from a given epoch. -/
 def RunStart.mainnet (startEpoch : Nat) : RunStart :=
@@ -780,10 +831,12 @@ theorem runConditions_mainnet {startEpoch : Nat} (early : startEpoch ≤ 2 ^ 40)
     history := by dsimp only [RunStart.mainnet]; decide
     load := by dsimp only [RunStart.mainnet]; decide
     loadRoom := by dsimp only [RunStart.mainnet]; decide
-    beforePq := by
-      have far : Config.mainnet.PQ_FORK_EPOCH.toNat = 2 ^ 64 - 1 := by decide
-      rw [far]
+    unregisteredRoom := by
+      have delay : Config.mainnet.UNREGISTERED_VALIDATOR_WITHDRAWABILITY_DELAY.toNat = 2 ^ 14 := by
+        decide
+      rw [delay]
       omega
+    ptcCut := ptcSizePq_le_presets.1
     slotRoom := by
       have a : Preset.mainnet.MIN_SEED_LOOKAHEAD.toNat = 1 := by decide
       have b : Preset.mainnet.SLOTS_PER_EPOCH.toNat = 32 := by decide

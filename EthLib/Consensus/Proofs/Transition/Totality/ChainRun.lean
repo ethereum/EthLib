@@ -440,7 +440,7 @@ theorem chainConditions_mainnet {startEpoch : Nat} (early : startEpoch ≤ 2 ^ 4
     have blocks : Preset.mainnet.chainBlocks 6500 = 208032 := by decide
     simp only [RunStart.chainTop, RunStart.spend, RunStart.afterChain, RunStart.afterBlocks,
       RunStart.mainnet, BlockStep.mainnet, ChainSpend.add_deposits, ChainSpend.add_load, blocks]
-  refine ⟨?_, ?_⟩
+  refine ⟨?_, ?_, ?_⟩
   · rw [top]
     clear top
     refine { run with
@@ -457,7 +457,7 @@ theorem chainConditions_mainnet {startEpoch : Nat} (early : startEpoch ≤ 2 ^ 4
       loadRoom := ?_
       slotRoom := ?_
       epochRoom := ?_
-      beforePq := Nat.lt_of_le_of_lt (by omega) run.beforePq }
+      unregisteredRoom := Nat.lt_of_le_of_lt (by omega) run.unregisteredRoom }
     · simp only [increment]
       decide
     · simp only [Preset.epochIssuanceBeforeAltair, root]
@@ -489,6 +489,8 @@ theorem chainConditions_mainnet {startEpoch : Nat} (early : startEpoch ≤ 2 ^ 4
     · rw [seed, mixes, slashings]
       omega
   · simp only [RunStart.mainnet, longest]
+    omega
+  · have far : Config.mainnet.PQ_FORK_EPOCH.toNat = 2 ^ 64 - 1 := by decide
     omega
 
 /-- On mainnet, after a chain of blocks within the mainnet limits, the advance succeeds.

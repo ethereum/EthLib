@@ -88,7 +88,7 @@ The report itself also prints the number of rules at each fork.
 <!-- generated: proof-coverage -->
 | Fork | Rules touched | Rules characterized |
 |------|------|------|
-| phase0 | 1475 | 15 |
+| phase0 | 1476 | 15 |
 | altair | 1494 | 15 |
 | bellatrix | 1505 | 15 |
 | shapella | 1515 | 15 |
@@ -4931,7 +4931,8 @@ In place of the read they take its premises: `CheckpointStakeCeiling`, `Config.P
 The headlines and `Execution.confirmedRoot_covers` derive it through `Execution.rootViableAt_of_checked_or_evidence`, so they do not take it.
 `QuorumDriftWithin` assumes that an honest voter set of a call keeps its stake in each counting state, up to the call's quorum reserve.
 Its alternative is a collision of two honest stores.
-`Execution.quorumDriftWithin` proves it for an honest fork choice with BLS checks, from Altair.
+`Execution.quorumDriftWithin` proves it for an honest fork choice with BLS checks, at every fork before PQ.
+It reads a positive least inclusion delay (`InclusionDelayPositive`), as on mainnet and minimal.
 From Gloas it takes `room`: the anchor's registry leaves room for the pending deposits of each epoch up to the horizon.
 Its anchor store comes from a successful `getForkchoiceStore`, every honest participant starts at it, and `anchorBlock.slot = anchorState.slot`.
 `SLOT_DURATION_MS` is positive, and an epoch has at least one slot.
@@ -4943,9 +4944,9 @@ The withdrawal delay is at least one epoch, and the preset satisfies `CapOrder` 
 Together these make `MAX_EFFECTIVE_BALANCE` equal to `MIN_ACTIVATION_BALANCE`, as on both presets.
 The theorem bounds the drift by the reserve, but whether the reserve is small enough against the confirmation margin on mainnet is not established.
 `Execution.rootViable_of_checked_call` and `Execution.honestHeadsCover_of_checked_call` take `QuorumDriftWithin` as a premise at every fork.
-From Altair a caller with BLS checks discharges it with `Execution.quorumDriftWithin`, passing `room` from Gloas.
+A caller with BLS checks discharges it with `Execution.quorumDriftWithin` at every fork before PQ, passing `room` from Gloas.
 `Execution.heldStatesBeforeUpgrade_of_bounded` likewise discharges `HeldStatesBeforeUpgrade` from the horizon and `HonestStoreEpochsBounded`.
-`Execution.confirmedRoot_covers` derives quorum drift from Altair and assumes it before Altair; it does not assume `HeldStatesBeforeUpgrade`.
+`Execution.confirmedRoot_covers` derives quorum drift at every fork before PQ; it does not assume `HeldStatesBeforeUpgrade`.
 The model's genesis time must be the anchor state's (`secondsToMilliseconds anchorState.genesisTime = genesisTimeMs`), a fact of the configuration that holds for every real anchor.
 
 `JustifiedPinned` is a further premise, absent from the signed-justification headline.
@@ -5012,7 +5013,7 @@ That evidence is `HistoricalDirectSafetyEvidence`, `CrossStoreDirectSafetyEviden
 Each evidence alternative is relative to the anchor, so with enough churn since the anchor it holds with no accountable key.
 The theorem covers executions whose honest stores verify signatures with BLS (`checks = .bls`).
 The specification's pulled-up head state processes slots with BLS checks, and a run under other checks can differ from it.
-From Altair it derives `QuorumDriftWithin`; before Altair it takes it as an assumption that no theorem discharges.
+It derives `QuorumDriftWithin` at every fork before PQ.
 It assumes `JustifiedPinned` only before Altair.
 From Altair it assumes the pin, or `PinGuarded` and `PinPresetFacts`.
 From the guard and the preset facts, `justifiedPinned_of_setting` derives the pin with the endpoint's other premises, once the evidence alternatives are excluded.
@@ -5022,8 +5023,8 @@ From Gloas it takes three premises, each saying nothing before Gloas.
 `supply` is a `CheckpointHeadWeightCeiling`: each weight of the weak-head test at an honest justified state through the limit is at most 2·10^17 Gwei.
 A private step of the same file shows that each call keeps the call invariant, given the invariant at every earlier call.
 The call invariant and the walk of a call are in `ConfirmedCalls.lean`.
-From Altair the step derives quorum drift with `Execution.quorumDriftWithin`; at every fork it derives the honest target count with `Execution.honestTargetVotes_of_byzantineStakeAtMost`.
-The endpoint assumes quorum drift only before Altair and does not assume the honest target count.
+At every fork before PQ the step derives quorum drift with `Execution.quorumDriftWithin` and the honest target count with `Execution.honestTargetVotes_of_byzantineStakeAtMost`.
+The endpoint assumes neither.
 Its parameter facts include `CapOrder` and `ActivationWithinMaxEffective`, which the drift bound reads.
 For the seed lookahead it takes `Preset.SeedLookaheadAtLeastThree` instead, a lookahead of at least three epochs.
 The drift bound needs a lookahead of one epoch, and the near exit bound below needs three.
@@ -5274,8 +5275,8 @@ All three assume `CallObligations` of each call of the run.
 They are the target count bounds with the pin reserve and the realized guards.
 The step derives the source reads of later windows (`Execution.sourceWindowReadsAbove_of_sourceOnParentChain`), up to a collision of two honest stores.
 For each walked member they include the run drift reserve, the near exit reserve and the late and newly active voters.
-All three assume the quorum drift bound only before Altair and derive it from Altair.
-That premise is itself a disjunction: the bound, or a collision of two honest stores.
+All three derive the quorum drift bound at every fork before PQ.
+What they derive is a disjunction: the drift bound, or a collision of two honest stores.
 
 The three theorems differ in how they name the call and in two fixed values; on the PQ branch all three need a fork before PQ.
 `Execution.confirmedRoot_covers` takes the complete fold of the calls, the last event, its following slot start and that this start is at most the limit.
@@ -5287,7 +5288,7 @@ It writes the BLS checks and the anchor epoch `anchor.justifiedCheckpoint.epoch`
 The invariant at earlier calls and the start facts of each call are derived, not assumed.
 The obligations of later calls are not read, so a caller may end the run at the call.
 
-Besides the shared run premises listed above, six premises of this endpoint lack a proof on some fork it covers.
+Besides the shared run premises listed above, five premises of this endpoint lack a proof on some fork it covers.
 No theorem derives `CallObligations`.
 From Gloas no theorem derives `room` or `supply`.
 From Gloas the registry has no limit in its type, so no premise or theorem bounds the anchor's registry, and `room` stays an assumption on the anchor.
@@ -5296,14 +5297,18 @@ No rule caps the stake of a state, so `supply` stays an assumption on the run, a
 Before Altair the walk assumes `JustifiedPinned`.
 From Altair it assumes the pin, or `PinGuarded` and `PinPresetFacts`, and derives the pin from the second alternative.
 No theorem derives `PinGuarded`; it is an assumption on the run.
-No theorem derives `QuorumDriftWithin` before Altair.
-The rise bound of a Phase 0 epoch needs two facts on the pending attestations, which `Consensus/Proofs/Transition/PendingIncluders.lean` proves along a run from a genesis state built from deposits.
+`effectiveRise_le` bounds the rise of an epoch at every fork before PQ, so `Execution.quorumDriftWithin` derives `QuorumDriftWithin` before Altair too.
+Before Altair the end of an epoch has no inactivity update, and its rewards also pay a proposer share of each base reward to the includers of the previous epoch's pending attestations.
+`processRewardsAndPenalties_credit_le_of_lt_altair` (`Consensus/Proofs/Transition/RiseBeforeAltair.lean`) bounds each balance's gain by the Phase 0 credit of its votes and inclusion, plus an includer share.
+The shares sum to at most the proposer share of the base rewards of the validators active in the previous epoch, the `includerCredit` of `quorumReserve`.
+It reads two facts on the pending attestations, which `Consensus/Proofs/Transition/PendingIncluders.lean` proves along a run from a genesis state built from deposits.
 `Run.pending_signer_active` states that each signer of a list of pending attestations is active in the epoch of that list, the previous epoch for the list that the epoch transition rewards.
-`Run.includers_card_le` states that the includers of each list number at most `2 * SLOTS_PER_EPOCH`, the count of proposers that `quorumReserve` reads before Altair.
-Two pending attestations included at one slot name one proposer, and the inclusion slots of a list lie within two epochs of slots.
-Both read a positive least inclusion delay, as on mainnet and minimal; the activity of the signers does not need it, but the run invariant that gives the epochs of the lists bundles it.
-Both are stated at the states of the run; the epoch transition pays the rewards at a state inside it, with the same lists, which no theorem yet connects.
-No theorem yet bounds the rise of a Phase 0 epoch with them: `effectiveRise_le` still takes Altair, since its epoch step reads the inactivity update, which Phase 0 lacks.
+`Run.includers_card_le` states that the includers of each list number at most `2 * SLOTS_PER_EPOCH`.
+With the proposers of the epoch's blocks, which a slashing credits, `quorumReserve` counts `3 * SLOTS_PER_EPOCH` proposers before Altair.
+Both facts read a positive least inclusion delay, as on mainnet and minimal, so the drift bound reads `InclusionDelayPositive`, which the endpoints already take.
+A genesis state built from deposits is within the bands of hysteresis (`Genesis.hysteresis`), so a call in the genesis epoch also has a boundary state.
+The reserve is loose before Altair: a Phase 0 block pays no proposer for its attestations, yet `proposerCredit` still counts the recent base rewards, and the block proposers of an epoch are likely among its includers.
+So it may overstate the drift before Altair; whether it fits the confirmation margin is open at every fork.
 
 `ConfirmedCalls.segmentMembers_cover` in `Consensus/Proofs/ForkChoice/FastConfirmation/ConfirmedCalls.lean` covers a one-confirmed segment that the call need not store, as long as its base is recent.
 The segment is the blocks of the call's head chain above a base block `a`, up to a block `b`, and each passes the call's one-confirmation test with the call's balance source.
@@ -10377,6 +10382,8 @@ The advance applies no block, so the theorem covers a run of empty slots, with t
 The horizon is a number of epochs that the conditions of the run fix (`RunConditions`).
 It is at most the epochs in which the inactivity scores, which grow by the score bias, still fit with the largest cap (`Preset.horizon`).
 On mainnet, from scores of zero, that is 2251799 epochs, about 27 years, and the mainnet corollary uses `2.25 * 10^6`.
+On the PQ branch the run also ends before the first epoch of PQ (`beforePq`), since a chain does not yet carry its bounds across the upgrade to PQ.
+The upgrade itself succeeds from a bounded Heze state (`UpgradeReady.of_run`), given that each pending payment with an amount names a builder (`ForkedPaymentsInside`), which a run from genesis gives under the conditions of `Run.paymentFacts` and the bounds do not.
 The state at the start must keep the facts of a run (`RunHolds`).
 They are the invariant of the state transition, the shape of the state and the bounds of the start.
 They also include `JustifiedEarly`, and before Altair the facts that a block checked on each pending attestation.
