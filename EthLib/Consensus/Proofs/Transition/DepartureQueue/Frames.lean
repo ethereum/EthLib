@@ -356,9 +356,7 @@ private theorem processPendingConsolidations_departureQueues {fork : Fork}
     {s t : BeaconState preset fork} (electra : .pectra ≤ fork)
     (ok : processPendingConsolidations s electra = .ok t) :
     departureQueues electra t = departureQueues electra s := by
-  simp only [processPendingConsolidations, bind_ok_iff, pure, Except.pure,
-    Except.ok.injEq] at ok
-  obtain ⟨epoch, _, ⟨passed, read⟩, processed, rfl⟩ := ok
+  obtain ⟨-, _, _, _, processed, -, rfl⟩ := processPendingConsolidations_eq ok
   exact passPendingConsolidations_departureQueues electra processed
 
 private theorem inactivity_departureQueues {fork : Fork} {s t : BeaconState preset fork}

@@ -206,6 +206,13 @@ Not yet released.
   Twenty-three places that case-split on that instruction now read it: `Evm.messageInstruction_decreases` (`Execution/Evm/Call/Create.lean`), and proofs in `Execution/Proofs/Evm/Call/` (`ChildGas`, `Create`, `Depth`, `Funded`, `Halts`, `LogsPaid`, `MeterSteps`, `MissingCode`, `NoncesFit`, `Noninterference`, `NoninterferenceRun`, `Rebuild`, `SimulatedLogsErase`, `SlotSurplusCalls`, `StateAborts`, `StateErrors`, `StaticMessage`, `StepRules`), `Execution/Proofs/Evm/Padding/Messages.lean` and `Execution/Proofs/Rpc/TraceGas.lean`.
   The statements of the theorems that contain them do not change.
 
+- In Lean, `processPendingConsolidations_eq` (new, `Consensus/Proofs/Transition/Requests.lean`) states that a successful step of the pending consolidations runs one `passPendingConsolidations` at the next epoch over the whole queue (part of [#3635](https://github.com/ethereum/EthLib/issues/3635)).
+  The queue keeps the part that the pass did not read, and the next epoch fits in 64 bits.
+  `processPendingConsolidations_kept`, `processPendingConsolidations_proposerLookahead`, `processPendingConsolidations_pendingPartialWithdrawals`, `processPendingConsolidations_exitQueue` and `processPendingConsolidations_pass` (`Requests.lean`) read it instead of unfolding the step.
+  `processPendingConsolidations_balance_le` (`ConsolidationWindow.lean`), `processPendingConsolidations_fields` (`Totality/PendingDeposits.lean`) and `sharedPotential_processPendingConsolidations` (`Totality/PotentialEpochSteps.lean`) read it too, instead of unfolding the step or rebuilding its result from its parts.
+  `effectiveRise_le` (`EffectiveRise.lean`), `consolidation_transfer_bound` (`Consensus/Proofs/DirectSafety/BalanceSources.lean`) and `EpochBaseLaws.processPendingConsolidations` (`Invariants.lean`) read it in the same way.
+  Their statements are unchanged.
+
 - In Lean, `DirectSafety.Apriori.Internal.Run.contains_step_split_epoch` (new, `Consensus/Proofs/Transition/Trace.lean`) splits a run at one of its steps and bounds the step's input epoch by the run's end epoch, at every fork; the existing `Run.contains_step_facts` also bounds the step's fork before Gloas (part of [#2056](https://github.com/ethereum/EthLib/issues/2056)).
   The pin drift reads it at each place that needs no fork bound.
 
@@ -2716,6 +2723,15 @@ Not yet released.
   From PQ it owes no pending payment, but it may still owe queued withdrawals and the reserve of the late path, which the upgrade to PQ leaves to a builder that did not register.
   `pendingPaymentsOwed` is what the pending payments of a builder owe.
   `ForkedPaymentFacts.processUpgrades` takes a positive payment quorum; it and `ForkedPaymentFacts.advanceSlotAcross` no longer take that the upgrades do not cross into PQ, and `ForkedPaymentFacts.chainStep`, `Run.paymentFacts` and `reachable_builderWithdrawalsInside` no longer take that the state is before PQ.
+- In Lean, the fast confirmation proofs take the anchor facts and the network timing facts as two contexts (part of [#3602](https://github.com/ethereum/EthLib/issues/3602)).
+  `AnchorCtx` (new, `Consensus/Proofs/ForkChoice/FastConfirmation/Contexts.lean`) bundles that the anchor state and block initialize the anchor store, the anchor block's slot is the anchor state's and starts an epoch, and every honest store starts at the anchor store.
+  `DutyCtx` (new) bundles synchrony with delay `Δ`, a positive slot duration and `DelayFits`, with `BlocksAdmitted` and `Prompt` up to a time.
+  The theorems of `DutySupport.lean`, `SourceWindowMargin.lean`, `RootViability.lean` and `HistoricalCoverage.lean` (`Consensus/Proofs/ForkChoice/FastConfirmation/`) take `AnchorCtx` where they took all four anchor facts and `DutyCtx` where they took all five timing facts; no theorem gains or loses a hypothesis.
+  `CallsCtx` now extends `AnchorCtx`, and `StepCtx` also extends `DutyCtx`, with unchanged field names.
+  The intermediate theorems of `HonestHeads.lean` and `HistoricalAnchor.lean` and `sourceOnParentChain_of_walk` (`ConfirmedCalls.lean`) take the contexts by the same rule, whatever the name of their time bound; the end theorems of `ConfirmedCallStep.lean` and `FastConfirmationSafety.lean` keep their separate premises.
+  Migration: pass `⟨sync, slots, admitted, fits, prompt⟩` where `prompt` was and `⟨anchored, anchorSlot, anchorBoundary, start⟩` where the start premise was, drop the other seven arguments, and pass `sound`, when the theorem takes it, right after the anchor context.
+  Build `CallsCtx` as `⟨⟨anchored, anchorSlot, anchorBoundary, start⟩, sound, …⟩`; `StepCtx` takes `sync`, `admitted`, `fits` and `prompt` through its `DutyCtx` parent.
+
 - In Lean, the fast confirmation rule's quorum drift bound holds before Altair too, so its endpoints no longer assume it (part of [#2056](https://github.com/ethereum/EthLib/issues/2056)).
   `effectiveRise_le` (`Consensus/Proofs/Transition/EffectiveRise.lean`), `quorumDrift_le_quorumReserve` and `Execution.quorumDriftWithin` (`Consensus/Proofs/ForkChoice/FastConfirmation/`) drop `.altair ≤ fork` and take a positive least inclusion delay; `Execution.quorumDriftWithin` takes it as `InclusionDelayPositive`.
   Before Altair, `quorumReserve` (`QuorumReserve.lean`) counts `3 * SLOTS_PER_EPOCH` proposers in place of `2 * SLOTS_PER_EPOCH`, and its transfers add `includerCredit`: the proposer share of the base rewards of the validators active in the previous epoch, which the end of a Phase 0 epoch pays to includers; from Altair it is unchanged.

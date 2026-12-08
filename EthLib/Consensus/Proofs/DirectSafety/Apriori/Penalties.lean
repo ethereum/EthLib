@@ -1130,26 +1130,19 @@ private theorem retained_consolidations {fork : Fork} {s t : BeaconState preset 
     (ok : processPendingConsolidations s electra = .ok t) :
     retainedFundingPotential x t (fundingSources t) next ≤
       retainedFundingPotential x s (fundingSources s) next := by
-  simp only [processPendingConsolidations, bind_ok_iff, pure, Except.pure,
-    Except.ok.injEq] at ok
-  obtain ⟨computed, computedOk, result, passed, rfl⟩ := ok
-  have computedEq := (Uint64.addChecked_ok_iff.mp
-    (mapError_ok_iff.mp (liftAccessor_ok.mp computedOk))).2
-  have same : computed = next := UInt64.toNat_inj.mp (by simpa using computedEq.trans nextEq.symm)
-  subst computed
+  obtain ⟨fits, passed, read, left, pass, queue, rfl⟩ := processPendingConsolidations_eq ok
+  have same : getCurrentEpoch s + 1 = next := UInt64.toNat_inj.mp
+    ((Uint64.toNat_add_of_lt (by simpa using fits)).trans (by simpa using nextEq.symm))
+  subst same
   obtain ⟨distinct, sources⟩ := holds electra
-  have bound := retained_pass_consolidations x delay passed nextEq distinct
+  have bound := retained_pass_consolidations x delay pass nextEq distinct
     (fun c member => by
       obtain ⟨v, found, activated, ordered, -⟩ := sources c member
       exact ⟨v, found, activated, ordered⟩) indexable
   simp only [fundingSources, electra, ↓reduceDIte]
-  have takeEq : ((s.pendingConsolidations electra).data.toList.drop result.2).take
-      ((s.pendingConsolidations electra).data.size - result.2) =
-      (s.pendingConsolidations electra).data.toList.drop result.2 :=
-    List.take_of_length_le (by simp)
   convert bound using 1
-  simp only [retainedFundingPotential, Array.toList_extract, takeEq, effectiveAt, actualBalanceAt,
-    getCurrentEpoch]
+  simp only [retainedFundingPotential, queue, Array.toList_extract, List.drop_eq_extract,
+    Array.length_toList, effectiveAt, actualBalanceAt, getCurrentEpoch]
   congr 3
 
 private theorem retained_stage {fork : Fork} {k : EpochStage} {s t : BeaconState preset fork}

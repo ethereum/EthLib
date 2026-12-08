@@ -480,12 +480,8 @@ private theorem next_exists {store : Store preset fork} {optimistic : Optimistic
 
 /-- The premises of the run of calls, bundled once. -/
 structure CallsCtx (anchor : Store preset fork) (u : ValidatorIndex) (events : List ℕ)
-    (firstSlot : Slot) (limit : ℕ) : Prop where
-  anchored : getForkchoiceStore config anchorState anchorBlock = .ok anchor
+    (firstSlot : Slot) (limit : ℕ) : Prop extends AnchorCtx (e := e) anchor where
   sound : Invariant anchorState
-  anchorSlot : anchorBlock.slot = anchorState.slot
-  anchorBoundary : isStartSlotAtEpoch preset anchorBlock.slot = .ok true
-  start : ∀ w ∈ J, e.start w = anchor
   slots : 0 < config.SLOT_DURATION_MS
   positive : 0 < preset.SLOTS_PER_EPOCH.toNat
   long : 1 < preset.SLOTS_PER_EPOCH
@@ -1224,10 +1220,8 @@ The source is the call's observed checkpoint, and the walk is the accepted one.
 
 The proof carries recency facts of the stored root from call to call. -/
 theorem sourceOnParentChain_of_walk {anchor : Store preset fork}
-    (anchored : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
-    (sound : Invariant anchorState) (anchorSlot : anchorBlock.slot = anchorState.slot)
-    (anchorBoundary : isStartSlotAtEpoch preset anchorBlock.slot = .ok true)
-    (start : ∀ w ∈ J, e.start w = anchor)
+    (anchorCtx : AnchorCtx (e := e) anchor)
+    (sound : Invariant anchorState)
     (slots : 0 < config.SLOT_DURATION_MS) (positive : 0 < preset.SLOTS_PER_EPOCH.toNat)
     (long : 1 < preset.SLOTS_PER_EPOCH)
     (window : 2 * preset.SLOTS_PER_EPOCH.toNat ≤ preset.SLOTS_PER_HISTORICAL_ROOT.toNat)
@@ -1257,9 +1251,10 @@ theorem sourceOnParentChain_of_walk {anchor : Store preset fork}
       ((e.world n).state u).block block.parentRoot = .ok parent →
       SourceOnParentChain ((e.world n).state u) after.currentEpochObservedJustifiedCheckpoint
         block.parentRoot parent := by
+  have ⟨anchored, anchorSlot, anchorBoundary, start⟩ := anchorCtx
   have ctx : CallsCtx (e := e) anchor u events firstSlot limit :=
-    ⟨anchored, sound, anchorSlot, anchorBoundary, start, slots, positive, long, window,
-      roots, absent, caller, anchorEpochBefore, atSlots⟩
+    ⟨anchorCtx, sound, slots, positive, long, window, roots, absent, caller, anchorEpochBefore,
+      atSlots⟩
   obtain ⟨below, -, startRec⟩ := start_recent ctx calls nBound
     (fun j _ m fcr' c b => facts ctx j m fcr' fcr c b)
   obtain ⟨slotN, slotNOk, slotNNat, -⟩ := call_slot ctx calls.1
@@ -1333,23 +1328,19 @@ structure StepCtx {g : ForkedBeaconState preset}
     (pre : Run config checks g ⟨fork, anchorState⟩)
     (Δ : ℕ) (anchor : Store preset fork) (limit : ℕ) (horizon anchorEpoch : Epoch)
     (u : ValidatorIndex) (events : List ℕ) (firstSlot : Slot) : Prop
-    extends CallsCtx (e := e) anchor u events firstSlot limit where
+    extends CallsCtx (e := e) anchor u events firstSlot limit, DutyCtx (e := e) Δ limit where
   bls : checks = .bls
   anchorGenesis : secondsToMilliseconds anchorState.genesisTime = genesisTimeMs
-  sync : e.Synchronous Δ
   minLookahead : 1 ≤ preset.MIN_SEED_LOOKAHEAD.toNat
   exitWindow : preset.SeedLookaheadAtLeastThree
   ring : preset.MIN_SEED_LOOKAHEAD.toNat + 3 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat
   room : .glamsterdam ≤ fork → AnchorRegistryRoom preset anchorState horizon
   weights : .glamsterdam ≤ fork → config.HeadWeightsFit preset (2 * 10 ^ 17)
   supply : .glamsterdam ≤ fork → CheckpointHeadWeightCeiling (e := e) (2 * 10 ^ 17) limit
-  admitted : BlocksAdmitted e 0 Δ limit
   half : 2 * config.CONFIRMATION_BYZANTINE_THRESHOLD.toNat ≤ 100
   maxAligned : MaxEffectiveBalancesAligned preset
   incrementPositive : 0 < preset.EFFECTIVE_BALANCE_INCREMENT.toNat
   votes : ValidatedDutyVotes (e := e) limit
-  fits : DelayFits fork config genesisTimeMs Δ
-  prompt : Prompt e limit
   windows : AssignmentWindowAgreement (e := e) limit
   fit : config.CommitteeWindowsFit preset
   anchorEpochOk : anchor.justifiedCheckpoint.epoch = anchorEpoch
@@ -1658,8 +1649,8 @@ theorem walk_holds [DecidablePred (· ∈ J)] {Δ : ℕ} {anchor : Store preset 
   have reached := forwardWith.reachable
   have anchorLe : anchorBlock.slot ≤ anchorState.slot := UInt64.le_of_eq ctx.anchorSlot
   -- The balance source is on the chain of each walked member's parent.
-  have onChainAll := sourceOnParentChain_of_walk ctx.anchored ctx.sound ctx.anchorSlot
-    ctx.anchorBoundary ctx.start ctx.slots ctx.positive ctx.long ctx.window ctx.roots ctx.absent
+  have onChainAll := sourceOnParentChain_of_walk ctx.toAnchorCtx ctx.sound
+    ctx.slots ctx.positive ctx.long ctx.window ctx.roots ctx.absent
     ctx.caller ctx.anchorEpochBefore ctx.atSlots calls nBound headOk slotOk selects checked walked
   -- The root is above the start, and the call is at most one epoch after the start.
   obtain ⟨rootBlock, startBlock, rootBlockOk, startBlockOk, aboveStart⟩ :=
@@ -2070,13 +2061,13 @@ theorem segmentMembers_cover [DecidablePred (· ∈ J)] {Δ : ℕ} {anchor : Sto
       receiverNear ordered (targetEpoch ▸ boundLe)).resolve_right collision
   -- The member's step at time T.
   rcases Execution.honestHeadsCover_of_viableAt (keys := keys)
-      (room := ctx.room) ctx.sync ctx.slots
-      ctx.minLookahead maxLookahead ctx.ring
-      (fun v hv w hw n k le => ctx.admitted v hv w hw n k (le.trans hT)) ctx.half
-      (fun v hv s c d a b early le => ctx.votes v hv s c d a b early (le.trans hT)) ctx.fits
-      (fun w hw s st a b le => ctx.prompt w hw s st a b (le.trans hT))
+      (room := ctx.room)
+      ctx.minLookahead maxLookahead ctx.ring ctx.half
+      (fun v hv s c d a b early le => ctx.votes v hv s c d a b early (le.trans hT))
+      ⟨ctx.sync, ctx.slots, fun v hv w hw n k le => ctx.admitted v hv w hw n k (le.trans hT),
+        ctx.fits, fun w hw s st a b le => ctx.prompt w hw s st a b (le.trans hT)⟩
       (fun w hw k le => ctx.windows w hw k (le.trans hT)) membership
-      ctx.anchored ctx.sound ctx.anchorSlot ctx.anchorBoundary ctx.start ctx.caller upToDate
+      ctx.toAnchorCtx ctx.sound ctx.caller upToDate
       ⟨head, headOk, rfl⟩ slotOk beginOk timeEq blockOk parentOk sourceOk boostOk firstOk lastOk
       beforeOk maximumOk participantsOk within.indexable
       (Store.Reachable.checkpointState_aligned ctx.sound (reach n u ctx.caller) ctx.maxAligned
@@ -2177,10 +2168,8 @@ theorem walkMembers_cover [DecidablePred (· ∈ J)] {Δ : ℕ} {anchor : Store 
       HonestHeadsCover (e := e) after.confirmedRoot (e.world n).time T →
       RootViableAt (e := e) after.confirmedRoot T (computeEpochAtSlot preset slot) :=
     fun T low high covers =>
-    (e.rootViableAt_of_checked_or_evidence
-      (keys := keys) pre ctx.sync ctx.slots ctx.admitted ctx.fits
-      ctx.prompt ctx.votes ctx.windows ctx.fit ctx.ring ctx.incrementPositive ctx.anchored
-      ctx.anchorSlot ctx.anchorBoundary ctx.start ctx.anchorEpochOk ctx.bounded ctx.roots
+    (e.rootViableAt_of_checked_or_evidence (keys := keys) pre ctx.toDutyCtx ctx.votes ctx.windows
+      ctx.fit ctx.ring ctx.incrementPositive ctx.toAnchorCtx ctx.anchorEpochOk ctx.bounded ctx.roots
       ctx.absent ctx.pinned ctx.signedAll good.quorum ctx.unslashed ctx.terminal
       ctx.anchorGenesis ctx.parameters ctx.genesis ctx.heldEarly ctx.enough ctx.included
       ctx.ceiling ctx.scoreFits ctx.weights ctx.supply ctx.caller upToDate slotOk beginOk timeEq

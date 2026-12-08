@@ -647,13 +647,7 @@ private theorem kept_processPendingConsolidations {electra : .pectra ≤ fork}
       ((∀ consolidation ∈ (state.pendingConsolidations electra).data,
           consolidation.targetIndex.toNat ≠ index) → BalanceNotRaised index state after) ∧
       after.inactivityScores = state.inactivityScores := by
-  simp only [processPendingConsolidations, bind, Except.bind, pure, Except.pure] at computed
-  split at computed
-  · cases computed
-  split at computed
-  · cases computed
-  rename_i passed
-  cases computed
+  obtain ⟨-, _, _, _, passed, -, rfl⟩ := processPendingConsolidations_eq computed
   obtain ⟨same, lower, scores⟩ := kept_passPendingConsolidations (index := index) passed
   exact ⟨same, fun untargeted => lower fun c member => untargeted c (by simpa using member),
     scores⟩

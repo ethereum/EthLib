@@ -533,7 +533,7 @@ private theorem processPendingConsolidations_reserved {x : ForkedBeaconState pre
   -- The step runs one pass at the checked next epoch over the actual queue.
   --
   -- So the tagged pass and its reserved history follow that pass.
-  obtain ⟨result, passOk, balances, _⟩ := processPendingConsolidations_pass ok
+  obtain ⟨-, passed, _, _, passOk, -, rfl⟩ := processPendingConsolidations_eq ok
   -- The checked next epoch is the step's wrapping sum, and the tagged queue erases its queue.
   have sum := Uint64.addChecked_ok_iff.mp nextOk
   have nextEq : next = getCurrentEpoch s + 1 :=
@@ -546,9 +546,7 @@ private theorem processPendingConsolidations_reserved {x : ForkedBeaconState pre
     TaggedPass.reserved_of_pass (eventPosition := eventPosition) passOk reserve assignment
       counters nextOk finite twoSlots exits delay caps unique apart initialZero
       cover future retired sources
-  have validators : t.validators = result.1.validators :=
-    (processPendingConsolidations_kept ok).1.trans (passPendingConsolidations_kept passOk).1.symm
-  exact ⟨result.1, suffix, consumed, payments, allocations, after, tagged, validators, balances,
+  exact ⟨passed, suffix, consumed, payments, allocations, after, tagged, rfl, rfl,
     processPendingConsolidations_erasure ok tagged nextOk incoming, history, cut, assigned,
     counted, covered, activated, owned, baselines, slot, future'⟩
 

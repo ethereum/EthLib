@@ -308,23 +308,18 @@ private theorem consolidations_exact {fork : Fork} {s t : BeaconState preset for
     (⟨.consolidations, ⟨fork, s⟩, ⟨fork, t⟩, credit, debit⟩ : BalanceEvent preset).credits =
       (⟨.consolidations, ⟨fork, s⟩, ⟨fork, t⟩, credit, debit⟩ :
         BalanceEvent preset).debits := by
-  obtain ⟨⟨u, n⟩, processed, balances, -⟩ := processPendingConsolidations_pass ok
-  have facts := pass_total _ s.balances.data.size _ s u n processed rfl
-  have sizeT : t.balances.data.size = s.balances.data.size := by
-    rw [balances]
-    exact facts.1
-  have pointT (j : Nat) : actualBalanceAt ⟨fork, t⟩ j = actualBalanceAt ⟨fork, u⟩ j := by
-    simp [actualBalanceAt, balances]
+  obtain ⟨-, passed, read, -, pass, -, rfl⟩ := processPendingConsolidations_eq ok
+  have facts := pass_total _ s.balances.data.size _ s passed read pass rfl
   -- At each key, the credit and the start balance equal the debit and the end balance.
   have key (j : Nat) :
-      (actualBalanceAt ⟨fork, t⟩ j - actualBalanceAt ⟨fork, s⟩ j) + actualBalanceAt ⟨fork, s⟩ j =
-        (actualBalanceAt ⟨fork, s⟩ j - actualBalanceAt ⟨fork, t⟩ j) +
-          actualBalanceAt ⟨fork, u⟩ j := by
-    rw [← pointT]
+      (actualBalanceAt ⟨fork, passed⟩ j - actualBalanceAt ⟨fork, s⟩ j) +
+          actualBalanceAt ⟨fork, s⟩ j =
+        (actualBalanceAt ⟨fork, s⟩ j - actualBalanceAt ⟨fork, passed⟩ j) +
+          actualBalanceAt ⟨fork, passed⟩ j := by
     omega
   have both := Finset.sum_congr rfl fun j (_ : j ∈ Finset.range s.balances.data.size) => key j
   rw [Finset.sum_add_distrib, Finset.sum_add_distrib, facts.2] at both
-  simp only [BalanceEvent.credits, BalanceEvent.debits, sizeT]
+  simp only [BalanceEvent.credits, BalanceEvent.debits, actualBalanceAt, facts.1] at both ⊢
   omega
 
 /-- Each consolidation event of the list credits exactly what it debits. -/

@@ -2221,11 +2221,8 @@ private theorem admissionFunded_consolidations {f : Fork} {s t : BeaconState pre
     (old : ∀ entry ∈ (s.pendingConsolidations electra).data.toList,
       entry.sourceIndex.toNat < n)
     (ok : processPendingConsolidations s electra = .ok t) : AdmissionFunded n t := by
-  obtain ⟨result, passed, balances, _⟩ := processPendingConsolidations_pass ok
-  have funded := admissionFunded_passConsolidations holds old passed
-  intro i large
-  simpa only [effectiveAt, actualBalanceAt, (processPendingConsolidations_kept ok).1,
-    (passPendingConsolidations_kept passed).1, balances] using funded i large
+  obtain ⟨-, _, _, _, pass, -, rfl⟩ := processPendingConsolidations_eq ok
+  exact admissionFunded_passConsolidations holds old pass
 
 /-- Validators admitted by an epoch start with an effective balance funded by their balance.
 

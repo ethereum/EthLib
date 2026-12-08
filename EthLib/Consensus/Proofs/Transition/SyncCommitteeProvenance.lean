@@ -457,10 +457,8 @@ private theorem processPendingDeposits {electra : .pectra ≤ fork}
 private theorem processPendingConsolidations {electra : .pectra ≤ fork}
     (ok : Consensus.processPendingConsolidations state electra = .ok after) :
     SameSyncCommittees state after := by
-  unfold Consensus.processPendingConsolidations at ok
-  simp only [bind, Except.bind, pure, Except.pure] at ok
-  repeat' (split at ok <;> try cases ok)
-  exact passPendingConsolidations ‹_›
+  obtain ⟨-, _, _, _, passed, -, rfl⟩ := processPendingConsolidations_eq ok
+  exact passPendingConsolidations passed
 
 private theorem processInactivityUpdates {altair : .altair ≤ fork}
     (ok : Consensus.processInactivityUpdates config state altair = .ok after) :

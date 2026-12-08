@@ -4503,6 +4503,11 @@ The safety proofs read a confirmed block only through its support and its thresh
 The honest model lets each run of the rule read any optimistic store.
 The fork choice vectors run the rule with no optimistic block, since they give no payload an optimistic status.
 
+The safety proofs take the facts of the anchor as `AnchorCtx` and the network and duty timing as `DutyCtx` (`Consensus/Proofs/ForkChoice/FastConfirmation/Contexts.lean`).
+`AnchorCtx` says that the anchor state and block initialize the anchor store, that the anchor block is at the anchor state's slot, which starts an epoch, and that every honest store starts at the anchor store.
+`DutyCtx` says that the execution is synchronous with delay `Δ`, a slot lasts a positive time, `DelayFits` holds, and `BlocksAdmitted` and `Prompt` hold up to a time.
+Each is a bundle of premises that the theorems took one by one before; no theorem takes more or fewer premises for it.
+
 `Consensus/Proofs/Models/ForkChoice/HonestSupport.lean` proves Lemmas 1, 3 and 4 of Appendix A.1 of the paper on sets of validators weighed by stake.
 `lt_two_mul_honest_support_later` takes the honest ratio that Lemma 4 gives at one slot, and chains Lemmas 1 and 3 across slots.
 The honest ratio that Lemma 4 gives at one slot yields honest support above half the threshold at a later slot.

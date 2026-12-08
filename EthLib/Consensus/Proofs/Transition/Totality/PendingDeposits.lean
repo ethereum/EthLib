@@ -446,13 +446,7 @@ theorem processPendingConsolidations_fields {electra : .pectra ≤ fork}
       after.depositBalanceToConsume = state.depositBalanceToConsume ∧
       after.historicalSummaries = state.historicalSummaries ∧
       after.slashings = state.slashings ∧ after.historicalRoots = state.historicalRoots := by
-  simp only [processPendingConsolidations, bind, Except.bind, pure, Except.pure] at computed
-  split at computed
-  · cases computed
-  split at computed
-  · cases computed
-  rename_i passed
-  cases computed
+  obtain ⟨-, _, _, _, passed, -, rfl⟩ := processPendingConsolidations_eq computed
   exact passPendingConsolidations_fields passed
 
 /-- A validator from a deposit has an effective balance at most its largest one.
