@@ -9,6 +9,11 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, each chain head of the Beacon API has the payload status that the source allows, and its optimistic flag reads its own node (part of [#3619](https://github.com/ethereum/EthLib/issues/3619)).
+  `chainHeads_preGloas_full` (new, `Consensus/Proofs/BeaconApi/Debug.lean`) states that a chain head whose block is before Gloas is full, in a store of any fork.
+  `chainHeads_ne_pending` (new) states that no chain head is pending.
+  `chainHeads_flag` (new) states that the optimistic flag of a chain head is set exactly when its own node is optimistic.
+
 - In Lean, `PinDrift.Internal.indexable_of_early` (new, `Consensus/Proofs/ForkChoice/FastConfirmation/PinDriftBound/Keys.lean`) gives 64-bit registry positions before Gloas (part of [#2056](https://github.com/ethereum/EthLib/issues/2056)).
 
 - In Lean, a step leaves the validators it appends with no assigned epoch at every fork (part of [#2056](https://github.com/ethereum/EthLib/issues/2056)).
@@ -2388,6 +2393,18 @@ Not yet released.
 
 
 ### Changes that break callers
+
+- In Lean, the heads endpoint of the Beacon API lists each leaf node of the shown tree with its payload status, as ethereum/beacon-APIs#673 asks (part of [#3619](https://github.com/ethereum/EthLib/issues/3619)).
+  From Gloas a block can be listed twice, as its empty node and as its full node.
+  The optimistic flag of each row reads its own node, and a leaf before Gloas is listed as full.
+  `BeaconApi.ChainHead` (`Consensus/BeaconApi/Debug.lean`) has the new field `payloadStatus`, so its constructor changes, and `ChainHead.toJson` adds the key `payload_status`.
+  `chainHeads` gives one row per leaf node, in place of one row per block root, and `chainHeadsResponse` gives those rows as its JSON list.
+  In `Consensus/Proofs/BeaconApi/Debug.lean`, `mem_chainHeads_iff` takes a status after the root and states `(root, status) ∈ heads.map (fun head => (head.root, head.payloadStatus)) ↔ ∃ node ∈ viewNodes store config, node.root = root ∧ viewStatus store config node = status ∧ isViewLeaf store config node = .ok true`.
+  `chainHeads_nodup` states `(heads.map fun head => (head.root, head.payloadStatus)).Nodup`, in place of `(heads.map (·.root)).Nodup`.
+  `chainHeads_head` also states that the chain head has the status that `viewStatus` names for the head, and `chainHeads_preGloas_parent` keeps its statement.
+  In Python, each row of `consensus.api_chain_heads` gains the key `payload_status`, and from Gloas a root can appear in two rows.
+  Migration: give `payloadStatus` when building a `ChainHead`, and allow the same root twice when both of its nodes are leaves.
+  A caller of `chainHeads_nodup` that needs distinct roots gets them only for blocks before Gloas.
 
 - In Lean, more of the fast confirmation rule's pin reads hold at every fork (part of [#2056](https://github.com/ethereum/EthLib/issues/2056)).
   `PinDrift.Internal.created_start` (`Consensus/Proofs/ForkChoice/FastConfirmation/PinDriftBound/CreditBudgets.lean`) drops the conjunct `z.fork < .glamsterdam` from its conclusion, and `prefix_deposits_clean` (`Whistleblower.lean`) drops its argument `aEarly`, and its proof no longer reads `fork < .glamsterdam`; the setting still takes that premise.
