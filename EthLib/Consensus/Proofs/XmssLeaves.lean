@@ -333,7 +333,9 @@ theorem XmssDuty.verify_drawnLeaf {counter : XMSSLeafCounter} {duties : List Xms
 
 /-! ## The leanXMSS signing of the validators -/
 
-/-- How the validators sign with leanXMSS, from PQ.
+/-- How the validators sign with leanXMSS from PQ, and how their signatures are proved and merged.
+
+One aggregator and one merger serve every committee and every block.
 
 Each validator has one key and one signer.
 
@@ -358,7 +360,9 @@ structure XmssSigning where
 
 /-- A signing with the zero provers and no duties.
 
-A statement that reads no leanXMSS signature, such as one before PQ, may take it. -/
+A statement that reads no leanXMSS signature, such as one before PQ, may take it.
+
+From PQ no block step is honest for it, since it lists no duty. -/
 instance : Inhabited XmssSigning where
   default := ⟨.zero, .zero, .zero, fun _ => default, fun _ => ⟨0⟩, fun _ => []⟩
 

@@ -6586,6 +6586,7 @@ Its hypotheses differ from those of `plausible_liveness_beacon` in these points.
   That the honest signers can still draw the leaves of their duties is an assumption outside the statement; the premise states it when the counter is the one in the signer's memory at the start of the run.
   The run in the conclusion is honest for the signing, so each honest block is signed at the leaf drawn for it; that leaf is a leaf of the key (`Step.Honest.blockLeaf_lt_keyLeaves`), and two blocks of one proposer at two slots use two leaves (`Run.Honest.blockLeaf_ne`).
   A block that a validator proposes and a vote of it that a block of the run carries also use two leaves (`Run.Honest.blockLeaf_ne_voteLeaf`).
+  Two votes of one validator for two target epochs are not stated at the run level; `XmssSigning.Room.leaf_ne` gives them two leaves from their duties.
   A leaf belongs to a duty, not to a message, and one run holds at most one block per slot.
   Over the run the conditions require of a validator its vote for each epoch from `e` to `e + 2` (to `e + 4` for the late form) and its block at each slot where it proposes, a handful of leaves against `2^32`.
   `XmssSigning.Room.exists_run` builds one signer run that releases the leaves, and `XmssDuty.drawnLeaf_lt_keyLeaves` and `XmssDuty.drawnLeaf_ne` show that each is a leaf of the key that no other duty of the list has, so the key pair accepts what the key signs there.
