@@ -376,24 +376,19 @@ theorem sharedPotential_processPendingConsolidations {a b : BeaconState preset f
     (late : (getCurrentEpoch a).toNat + 1 ≤ epoch)
     (computed : processPendingConsolidations a electra = .ok b) :
     sharedPotential b epoch ≤ sharedPotential a epoch := by
-  obtain ⟨result, passed, balances, -⟩ := processPendingConsolidations_pass computed
-  have validators := (processPendingConsolidations_kept computed).1
   have pending := (processPendingConsolidations_effectiveSupply_eq computed).2
-  have resultValidators := (passPendingConsolidations_kept passed).1
-  -- The next epoch that the pass reads wraps at most down.
+  obtain ⟨fits, _, _, _, passed, -, rfl⟩ := processPendingConsolidations_eq computed
+  -- The next epoch that the pass reads is the sum, since it fits in 64 bits.
   have next : (getCurrentEpoch a + 1).toNat ≤ epoch := by
-    rw [UInt64.toNat_add]
-    exact (Nat.mod_le _ _).trans late
+    rw [Uint64.toNat_add_of_lt (by simpa using fits)]
+    simpa using late
   -- Each source has an exit in the registry.
   have shares := shareSum_passPendingConsolidations next (fun consolidation member =>
     let ⟨validator, found, _, _, exited⟩ := (consolidations electra).2 consolidation member
     ⟨validator, found, exited⟩) passed
-  have same : shareSum b epoch = shareSum result.1 epoch := by
-    unfold shareSum potentialShareAt
-    rw [balances, validators, resultValidators]
   unfold sharedPotential
-  rw [pending, same]
-  omega
+  rw [pending]
+  exact Nat.add_le_add_left shares _
 
 /-! ## The epoch -/
 

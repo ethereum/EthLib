@@ -1773,7 +1773,7 @@ private theorem preKeyCharge_consolidations {f : Fork} {s t : BeaconState preset
     {electra : .pectra ≤ f} (candidate : Nat → Bool) (sources : AssignedTargets s)
     (ok : processPendingConsolidations s electra = .ok t) :
     ∀ j, preKeyCharge candidate t j ≤ preKeyCharge candidate s j := by
-  obtain ⟨result, passed, balances, _⟩ := processPendingConsolidations_pass ok
+  obtain ⟨-, _, _, _, passed, -, rfl⟩ := processPendingConsolidations_eq ok
   let R := fun (a b : BeaconState preset f) =>
     a.validators.data = s.validators.data →
       b.validators.data = s.validators.data ∧
@@ -1801,10 +1801,7 @@ private theorem preKeyCharge_consolidations {f : Fork} {s t : BeaconState preset
       rw [preKeyCharge_increase_assigned candidate assigned credit j]
       exact preKeyCharge_decrease candidate debit j)
     (fun _ member => member) passed
-  have output := (composed.2 rfl).2
-  intro j
-  simpa only [preKeyCharge, balances, (composed.2 rfl).1,
-    (processPendingConsolidations_kept ok).1] using output j
+  exact (composed.2 rfl).2
 
 /-- Record writes compare only the live reserve or its permanent assignment charge. -/
 private theorem preKeyCharge_setValidatorAt {f : Fork} {s t : BeaconState preset f}

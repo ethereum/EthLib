@@ -113,17 +113,40 @@ theorem passPendingConsolidations_kept {nextEpoch : Epoch} :
   intro _ _ _ computed
   exact (passPendingConsolidations_kept_cache computed).1
 
-/-- The pending consolidations of an epoch keep the registry and the sum of the balances. -/
-theorem processPendingConsolidations_kept {electra : .pectra ≤ fork}
+/-- From Electra, a successful step of the pending consolidations runs one pass, and nothing else.
+
+The next epoch fits in 64 bits.
+
+The pass runs against the next epoch over the whole queue, and the queue keeps what it did not read.
+
+The state after is the state of the pass with that queue. -/
+theorem processPendingConsolidations_eq {electra : .pectra ≤ fork}
     (computed : processPendingConsolidations state electra = .ok after) :
-    after.validators = state.validators ∧ balanceSum after = balanceSum state := by
+    (getCurrentEpoch state).toNat + 1 < 2 ^ 64 ∧
+      ∃ passed read, ∃ left : PendingConsolidations preset fork,
+        passPendingConsolidations (getCurrentEpoch state + 1) state
+            (state.pendingConsolidations electra).data.toList = .ok (passed, read) ∧
+          left.data = (state.pendingConsolidations electra).data.extract read ∧
+          after = { passed with pendingConsolidations := fun _ => left } := by
   simp only [processPendingConsolidations, bind, Except.bind, pure, Except.pure] at computed
   split at computed
   · cases computed
+  rename_i nextEpoch next
   split at computed
   · cases computed
   rename_i passed
   cases computed
+  -- The next epoch that the step computes is the wrapping sum, since the step succeeds.
+  have added := liftAccessor_ok.mp next
+  rw [liftArith, mapError_ok_iff, addChecked_ok_iff] at added
+  obtain rfl := UInt64.toNat_inj.mp (added.2.trans (toNat_add_of_lt added.1).symm)
+  exact ⟨by simpa using added.1, _, _, _, passed, rfl, rfl⟩
+
+/-- The pending consolidations of an epoch keep the registry and the sum of the balances. -/
+theorem processPendingConsolidations_kept {electra : .pectra ≤ fork}
+    (computed : processPendingConsolidations state electra = .ok after) :
+    after.validators = state.validators ∧ balanceSum after = balanceSum state := by
+  obtain ⟨-, _, _, _, passed, -, rfl⟩ := processPendingConsolidations_eq computed
   -- The pass moves balance from one validator to another, so the sum of the balances stays.
   exact passPendingConsolidations_kept passed
 
@@ -131,26 +154,14 @@ theorem processPendingConsolidations_kept {electra : .pectra ≤ fork}
 theorem processPendingConsolidations_proposerLookahead {electra : .pectra ≤ fork}
     (computed : processPendingConsolidations state electra = .ok after) :
     after.proposerLookahead = state.proposerLookahead := by
-  simp only [processPendingConsolidations, bind, Except.bind, pure, Except.pure] at computed
-  split at computed
-  · cases computed
-  split at computed
-  · cases computed
-  rename_i passed
-  cases computed
+  obtain ⟨-, _, _, _, passed, -, rfl⟩ := processPendingConsolidations_eq computed
   exact (passPendingConsolidations_kept_cache passed).2.1
 
 /-- Processing pending consolidations leaves the pending partial withdrawals unchanged. -/
 theorem processPendingConsolidations_pendingPartialWithdrawals {electra : .pectra ≤ fork}
     (computed : processPendingConsolidations state electra = .ok after) :
     after.pendingPartialWithdrawals = state.pendingPartialWithdrawals := by
-  simp only [processPendingConsolidations, bind, Except.bind, pure, Except.pure] at computed
-  split at computed
-  · cases computed
-  split at computed
-  · cases computed
-  rename_i passed
-  cases computed
+  obtain ⟨-, _, _, _, passed, -, rfl⟩ := processPendingConsolidations_eq computed
   exact (passPendingConsolidations_kept_cache passed).2.2
 
 /-- A pass over the pending consolidations keeps the end of the exit queue and its balance. -/
@@ -185,13 +196,7 @@ theorem processPendingConsolidations_exitQueue {electra : .pectra ≤ fork}
     (computed : processPendingConsolidations state electra = .ok after) :
     after.earliestExitEpoch = state.earliestExitEpoch ∧
       after.exitBalanceToConsume = state.exitBalanceToConsume := by
-  simp only [processPendingConsolidations, bind, Except.bind, pure, Except.pure] at computed
-  split at computed
-  · cases computed
-  split at computed
-  · cases computed
-  rename_i passed
-  cases computed
+  obtain ⟨-, _, _, _, passed, -, rfl⟩ := processPendingConsolidations_eq computed
   exact passPendingConsolidations_exitQueue passed
 
 /-- A pass leaves its list from the first source that is unslashed and cannot withdraw.
@@ -320,21 +325,9 @@ theorem processPendingConsolidations_pass {electra : .pectra ≤ fork}
       after.balances = result.1.balances ∧
       (after.pendingConsolidations electra).data.toList =
         (state.pendingConsolidations electra).data.toList.drop result.2 := by
-  simp only [processPendingConsolidations, bind, Except.bind, pure, Except.pure] at computed
-  split at computed
-  · cases computed
-  rename_i nextEpoch next
-  split at computed
-  · cases computed
-  rename_i passed
-  cases computed
-  -- The next epoch that the step computes is the wrapping sum, since the step succeeds.
-  have added := liftAccessor_ok.mp next
-  rw [liftArith, mapError_ok_iff, addChecked_ok_iff] at added
-  obtain rfl := UInt64.toNat_inj.mp (added.2.trans (toNat_add_of_lt added.1).symm)
-  refine ⟨_, passed, rfl, ?_⟩
-  simp only [Array.toList_extract, List.extract_eq_take_drop]
-  exact List.take_of_length_le (by simp)
+  obtain ⟨-, passed, read, left, pass, queue, rfl⟩ := processPendingConsolidations_eq computed
+  refine ⟨_, pass, rfl, ?_⟩
+  simp only [queue, Array.toList_extract, List.drop_eq_extract, Array.length_toList]
 
 /-- From Electra, take a step of the pending consolidations that succeeds.
 

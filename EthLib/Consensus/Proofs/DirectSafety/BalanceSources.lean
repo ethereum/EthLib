@@ -579,19 +579,17 @@ theorem consolidation_transfer_bound {fork : Fork} (s t : BeaconState preset for
           simp only [List.take_succ_cons, List.map_cons, List.sum_cons, head]
           exact ⟨by simpa using Nat.succ_le_succ later.1,
             later.2.1.trans (size2.trans size1), by omega, by omega⟩
-  obtain ⟨⟨u, n⟩, processed, balances, queue⟩ := processPendingConsolidations_pass ok
-  have facts := pass _ _ s u n processed
-  have count : (s.pendingConsolidations electra).data.size -
-      (t.pendingConsolidations electra).data.size = n := by
-    have lengths := congrArg List.length queue
-    simp only [Array.length_toList, List.length_drop] at lengths
+  obtain ⟨-, passed, read, left, pass', queue, rfl⟩ := processPendingConsolidations_eq ok
+  have facts := pass _ _ s passed read pass'
+  have count : (s.pendingConsolidations electra).data.size - left.data.size = read := by
     have le := facts.1
     simp only [Array.length_toList] at le
+    rw [queue, Array.size_extract]
     omega
   refine ⟨?_, ?_⟩
-  · simpa only [consumedConsolidations, count, balanceCredits, actualBalanceAt, balances]
+  · simpa only [consumedConsolidations, count, balanceCredits, actualBalanceAt]
       using facts.2.2.1
-  · simpa only [consumedConsolidations, count, balanceDebits, actualBalanceAt, balances]
+  · simpa only [consumedConsolidations, count, balanceDebits, actualBalanceAt]
       using facts.2.2.2
 
 /-- Withdrawals debit at most their amounts, and credit nothing.
