@@ -986,9 +986,8 @@ private theorem retained_pending_funded {fork : Fork} {s t : BeaconState preset 
     (x : ForkedBeaconState preset) {next : Epoch}
     (nextEq : next.toNat = (getCurrentEpoch s).toNat + 1)
     (electra : .pectra ≤ fork) (gloas : Bool) (flag : gloas = false → fork < .glamsterdam)
-    (beforePq : fork < .pq) (indexable : s.RegistryIndexable)
+    (delay : .pq ≤ fork → config.WithdrawalDelayPositive) (indexable : s.RegistryIndexable)
     (matched : BalancesMatch s) (ordered : ExitsOrdered s)
-    (activation : ∀ v ∈ s.validators.data, v.activationEpoch ≤ v.exitEpoch)
     (oldSize : x.state.validators.data.size ≤ s.validators.data.size)
     (ok : processPendingDeposits config checks s electra = .ok t) :
     retainedFundingPotential x t (fundingSources t) next +
@@ -999,8 +998,7 @@ private theorem retained_pending_funded {fork : Fork} {s t : BeaconState preset 
   rw [retained_eq_funding_after x s t _ next indexable (retained_pending_registry ok)
       (fun i low _ => Array.getElem?_eq_none (by omega)),
     retained_eq_funding x s _ next indexable]
-  refine funding_pending_funded_extra electra gloas flag beforePq matched ordered activation _
-    ?_ ok
+  refine funding_pending_funded_extra electra gloas flag delay matched ordered _ ?_ ok
   -- Each virtual source is a key whose withdrawable epoch is after `next`.
   intro d member v read
   obtain ⟨i, chosen, rfl⟩ := List.mem_map.mp member
@@ -1067,7 +1065,7 @@ private theorem retained_registry {fork : Fork} {s t : BeaconState preset fork}
     obtain rfl : later = w := Option.some.inj (laterRead.symm.trans read)
     simp only [Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq, epoch] at chosen ⊢
     have recent := fun (support : isActiveValidator later (getCurrentEpoch s) = true ∨
-        getCurrentEpoch s < later.activationEpoch) =>
+        (getCurrentEpoch s < later.activationEpoch ∧ getCurrentEpoch s < later.exitEpoch)) =>
       funding_lifecycle_support lifecycle (Nat.le_refl _) support
     rcases chosen with ((active | future) | queued) | ⟨cohort, retained⟩
     · exact .inl (.inl (by simpa using recent (.inl active)))
@@ -1078,7 +1076,7 @@ private theorem retained_registry {fork : Fork} {s t : BeaconState preset fork}
     by_cases unassigned : v.exitEpoch = FAR_FUTURE_EPOCH
     · -- With no exit yet, the key was active or still to activate.
       by_cases ahead : getCurrentEpoch s < v.activationEpoch
-      · exact .inl (.inl (.inr ahead))
+      · exact .inl (.inl (.inr ⟨ahead, by rw [unassigned]; exact finite⟩))
       · refine .inl (.inl (.inl ?_))
         simp [isActiveValidator, UInt64.not_lt.mp ahead, unassigned, finite]
     -- An assigned exit keeps its withdrawable epoch.
@@ -1156,10 +1154,10 @@ private theorem retained_stage {fork : Fork} {k : EpochStage} {s t : BeaconState
 
 private theorem retained_pending_balances {fork : Fork} {s t : BeaconState preset fork}
     (x : ForkedBeaconState preset) (electra : .pectra ≤ fork) (gloas : Bool)
-    (flag : gloas = false → fork < .glamsterdam) (beforePq : fork < .pq)
+    (flag : gloas = false → fork < .glamsterdam)
     (indexable : s.RegistryIndexable)
     (delay : 2 ≤ config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
-    (matched : BalancesMatch s) (ordered : ExitsOrdered s) (activation : ActivationExitOrder s)
+    (matched : BalancesMatch s) (ordered : ExitsOrdered s)
     (pending : PendingConsolidationInvariant config s)
     (oldSize : x.state.validators.data.size ≤ s.validators.data.size) {next : Epoch}
     (nextEq : next.toNat = (getCurrentEpoch s).toNat + 1)
@@ -1173,8 +1171,9 @@ private theorem retained_pending_balances {fork : Fork} {s t : BeaconState prese
           withdrawnConsolidationCredit ⟨.deposits, ⟨fork, s⟩, ⟨fork, deposited⟩, 0, 0⟩ := by
   simp only [processPendingBalances, electra, ↓reduceDIte, bind_ok_iff] at ok
   obtain ⟨deposited, depositedOk, consolidatedOk⟩ := ok
-  have deposit := retained_pending_funded x nextEq electra gloas flag beforePq indexable matched
-    ordered activation oldSize depositedOk
+  have deposit := retained_pending_funded x nextEq electra gloas flag
+    (fun _ => by unfold Config.WithdrawalDelayPositive; omega) indexable matched ordered oldSize
+    depositedOk
   have depositedNext : next.toNat = (getCurrentEpoch deposited).toNat + 1 := by
     simpa only [getCurrentEpoch, (frame_processPendingDeposits depositedOk).slot] using nextEq
   have consolidate := retained_consolidations x electra
@@ -1192,10 +1191,10 @@ The other increase is the recorded credits.
 The churn is at most the deposit cap, whose flag must be set from Gloas on. -/
 private theorem retained_before {fork : Fork} {s t : BeaconState preset fork}
     (x : ForkedBeaconState preset) (electra : .pectra ≤ fork) (gloas : Bool)
-    (flag : gloas = false → fork < .glamsterdam) (beforePq : fork < .pq)
+    (flag : gloas = false → fork < .glamsterdam)
     (indexable : s.RegistryIndexable)
     (delay : 2 ≤ config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
-    (matched : BalancesMatch s) (ordered : ExitsOrdered s) (activation : ActivationExitOrder s)
+    (matched : BalancesMatch s) (ordered : ExitsOrdered s)
     (pending : PendingConsolidationInvariant config s)
     (oldSize : x.state.validators.data.size ≤ s.validators.data.size)
     (finite : getCurrentEpoch s < FAR_FUTURE_EPOCH) {next : Epoch}
@@ -1209,8 +1208,8 @@ private theorem retained_before {fork : Fork} {s t : BeaconState preset fork}
   apply funding_before_of (fun a => retainedFundingPotential x a (fundingSources a) next)
     (retained_stage x next) (fun {a b events} ok replayed => ?_)
     (fun {a b} slot ok => ?_) (fun {a b} _ ok => ?_)
-    (fun electra slot size matched ordered activation pending fits ok => ?_)
-    beforePq matched ordered activation pending ok events replayed
+    (fun electra slot size matched ordered pending fits ok => ?_)
+    matched ordered pending ok events replayed
   · have queue : fundingSources b = fundingSources a := by
       unfold fundingSources
       rw [processRewardsAndPenalties_frame ok]
@@ -1225,8 +1224,8 @@ private theorem retained_before {fork : Fork} {s t : BeaconState preset fork}
       unfold fundingSources
       rw [processSlashings_frame ok]
     simpa only [queue] using retained_slashings x (fundingSources a) next ok
-  · exact retained_pending_balances x electra gloas flag beforePq (fits indexable) delay matched
-      ordered activation pending (oldSize.trans size)
+  · exact retained_pending_balances x electra gloas flag (fits indexable) delay matched
+      ordered pending (oldSize.trans size)
       (by simpa only [getCurrentEpoch, slot] using nextEq) ok
 
 /-- The epoch passes raise the retained potential by one epoch of churn at most.
@@ -1236,10 +1235,10 @@ The other increase is the recorded credits.
 The churn is at most the deposit cap, whose flag must be set from Gloas on. -/
 private theorem retained_epoch {fork : Fork} {s t middle : BeaconState preset fork}
     (x : ForkedBeaconState preset) (electra : .pectra ≤ fork) (gloas : Bool)
-    (flag : gloas = false → fork < .glamsterdam) (beforePq : fork < .pq)
+    (flag : gloas = false → fork < .glamsterdam)
     (indexable : s.RegistryIndexable)
     (delay : 2 ≤ config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
-    (matched : BalancesMatch s) (ordered : ExitsOrdered s) (activation : ActivationExitOrder s)
+    (matched : BalancesMatch s) (ordered : ExitsOrdered s)
     (pending : PendingConsolidationInvariant config s)
     (oldSize : x.state.validators.data.size ≤ s.validators.data.size)
     (finite : getCurrentEpoch s < FAR_FUTURE_EPOCH) {next : Epoch}
@@ -1252,8 +1251,8 @@ private theorem retained_epoch {fork : Fork} {s t middle : BeaconState preset fo
         Apriori.depositCapFor config gloas + (events.map fundingCredit).sum := by
   apply funding_epoch_of (fun a => retainedFundingPotential x a (fundingSources a) next)
     (retained_stage x next)
-    (fun events ok replayed => retained_before x electra gloas flag beforePq indexable delay
-      matched ordered activation pending oldSize finite nextEq ok events replayed)
+    (fun events ok replayed => retained_before x electra gloas flag indexable delay
+      matched ordered pending oldSize finite nextEq ok events replayed)
     (fun {a b} matched ok => ?_) matched ok events replayed
   have queue : fundingSources b = fundingSources a := by
     unfold fundingSources
@@ -1322,7 +1321,6 @@ private theorem retained_slot {a b : ForkedBeaconState preset}
     (indexable : a.state.RegistryIndexable)
     (delay : 2 ≤ config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
     (matched : BalancesMatch a.state) (ordered : ExitsOrdered a.state)
-    (activation : ActivationExitOrder a.state)
     (pending : PendingConsolidationInvariant config a.state)
     (oldSize : x.state.validators.data.size ≤ a.state.validators.data.size)
     (ok : advanceSlotAcross config checks a = .ok b)
@@ -1362,11 +1360,10 @@ private theorem retained_slot {a b : ForkedBeaconState preset}
           change (getCurrentEpoch cached).toNat < (getCurrentEpoch b.state).toNat
           omega)
       exact retained_epoch x electra gloas before
-        (Nat.lt_of_le_of_lt (Step.slot ok).chainStep.fork_le beforePq)
         ((frame_processSlot cachedOk).registryIndexable indexable) delay
         ((frame_processSlot cachedOk).balancesMatch matched)
         ((frame_processSlot cachedOk).exitsOrdered ordered)
-        (by rw [cachedEq]; exact activation) (by rw [cachedEq]; exact pending)
+        (by rw [cachedEq]; exact pending)
         (by rw [cachedEq]; exact oldSize) finite nextEq epochOk added replay
   have cutoff := retainedFundingPotential_cutoff_mono x a.state (fundingSources a.state)
     (Step.slot ok).chainStep.currentEpoch_le
@@ -1545,7 +1542,6 @@ private theorem retained_run_bound {g x y : ForkedBeaconState preset}
       | slot ok =>
         simpa using retained_slot x aElectra gloas stepFlag bPq holds.registryIndexable delay
           holds.balancesMatch holds.exitsOrdered
-          (reached.activationExitOrder genesis aPq)
           (fun witness => reached.pendingConsolidation_invariant genesis witness (by omega)
             (fun pq => absurd pq (Nat.not_le_of_lt aPq)))
           (registryGrows_of_chainSteps pre.chainSteps) ok added addedOk
@@ -1674,7 +1670,16 @@ private theorem eligible_le_retained_anchor {g x r z y : ForkedBeaconState prese
       by_cases activeR : isActiveValidator v (getCurrentEpoch r.state) = true
       · simp [activeR]
       by_cases pending : getCurrentEpoch r.state < v.activationEpoch
-      · simp [pending]
+      · -- The exit is ahead: unassigned, or kept at `z` where the key is active.
+        have exitAhead : getCurrentEpoch r.state < v.exitEpoch := by
+          by_cases assigned : v.exitEpoch = FAR_FUTURE_EPOCH
+          · rw [assigned]
+            exact finite
+          · have bounds : getCurrentEpoch r.state < w'.exitEpoch := by
+              simp only [isActiveValidator, Bool.and_eq_true, decide_eq_true_eq] at active
+              exact active.2
+            rwa [kept.exitEpoch assigned] at bounds
+        simp [pending, exitAhead]
       exfalso
       have bounds : w'.activationEpoch ≤ getCurrentEpoch r.state ∧
           getCurrentEpoch r.state < w'.exitEpoch := by

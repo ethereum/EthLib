@@ -34,7 +34,8 @@ private theorem funding_block_change {fork : Fork} {s t : BeaconState preset for
     (pending : ∀ i, (fundingSources t).any (fun c => c.sourceIndex.toNat == i) = true →
       (fundingSources s).any (fun c => c.sourceIndex.toNat == i) = true ∨
       ∃ v, s.validators.data[i]? = some v ∧
-        (isActiveValidator v (getCurrentEpoch s) = true ∨ getCurrentEpoch s < v.activationEpoch)) :
+        (isActiveValidator v (getCurrentEpoch s) = true ∨
+          (getCurrentEpoch s < v.activationEpoch ∧ getCurrentEpoch s < v.exitEpoch))) :
     fundingPotential t (fundingSources t ++ extra) ≤
       fundingPotential s (fundingSources s ++ extra) + balanceCredits s t := by
   have bound := fundingPotential_change (fundingSources t ++ extra) (fundingSources s ++ extra)
@@ -91,14 +92,15 @@ private theorem funding_request_support {fork : Fork} {s t : BeaconState preset 
         (fun c => c.sourceIndex.toNat == i) = true ∨
       ∃ v, s.validators.data[i]? = some v ∧
         (isActiveValidator v (getCurrentEpoch s) = true ∨
-          getCurrentEpoch s < v.activationEpoch) := by
+          (getCurrentEpoch s < v.activationEpoch ∧ getCurrentEpoch s < v.exitEpoch)) := by
   have kept (queue : SamePendingQueue s t) : ∀ i,
       (t.pendingConsolidations electra).data.toList.any
         (fun c => c.sourceIndex.toNat == i) = true →
       (s.pendingConsolidations electra).data.toList.any
         (fun c => c.sourceIndex.toNat == i) = true ∨
       ∃ v, s.validators.data[i]? = some v ∧
-        (isActiveValidator v (getCurrentEpoch s) = true ∨ getCurrentEpoch s < v.activationEpoch) :=
+        (isActiveValidator v (getCurrentEpoch s) = true ∨
+          (getCurrentEpoch s < v.activationEpoch ∧ getCurrentEpoch s < v.exitEpoch)) :=
     fun _ h => Or.inl (by simpa only [show t.pendingConsolidations = s.pendingConsolidations
       from queue] using h)
   have queued {sourceIndex targetIndex : ValidatorIndex} {source : Validator}
@@ -111,7 +113,7 @@ private theorem funding_request_support {fork : Fork} {s t : BeaconState preset 
         (fun c => c.sourceIndex.toNat == i) = true ∨
       ∃ v, s.validators.data[i]? = some v ∧
         (isActiveValidator v (getCurrentEpoch s) = true ∨
-          getCurrentEpoch s < v.activationEpoch) := by
+          (getCurrentEpoch s < v.activationEpoch ∧ getCurrentEpoch s < v.exitEpoch)) := by
     obtain ⟨run, rfl⟩ := queueConsolidation_steps ok
     obtain ⟨_, written⟩ := setValidator_ok run.writtenOk
     have push := appendWithinLimit_data run.pendingOk

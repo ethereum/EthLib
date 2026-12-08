@@ -134,7 +134,7 @@ private theorem funding_upgradeToElectra {s : BeaconState preset .dencun}
   apply List.map_congr_left
   intro _ _
   congr 1
-  exact propext (or_congr_right decide_eq_true_iff.symm)
+  exact propext (or_congr_right (and_congr decide_eq_true_iff.symm decide_eq_true_iff.symm))
 
 /-- An upgrade does not raise the funded stake.
 
@@ -162,7 +162,7 @@ private theorem funding_slot_upgrade {s : ForkedBeaconState preset}
     apply List.map_congr_left
     intro _ _
     congr 1
-    exact propext (or_congr_right decide_eq_true_iff.symm)
+    exact propext (or_congr_right (and_congr decide_eq_true_iff.symm decide_eq_true_iff.symm))
   · subst ok
     exact Nat.le_refl _
   · subst ok
@@ -189,7 +189,8 @@ private theorem funding_slot_upgrade {s : ForkedBeaconState preset}
     apply List.map_congr_left
     intro _ _
     congr 1
-    exact propext (or_congr_left (or_congr_right decide_eq_true_iff.symm))
+    exact propext (or_congr_left (or_congr_right
+      (and_congr decide_eq_true_iff.symm decide_eq_true_iff.symm)))
   · obtain ⟨_, upgraded, rfl⟩ := ok
     obtain rfl := upgradeToHeze_ok_iff.mp upgraded
     exact Nat.le_refl _
@@ -296,7 +297,6 @@ theorem funding_slot {x y : ForkedBeaconState preset}
     (indexable : x.state.RegistryIndexable)
     (delay : 2 ≤ config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
     (matched : BalancesMatch x.state) (ordered : ExitsOrdered x.state)
-    (activation : ActivationExitOrder x.state)
     (pending : PendingConsolidationInvariant config x.state)
     (ok : advanceSlotAcross config checks x = .ok y)
     (events : List (BalanceEvent preset))
@@ -312,11 +312,10 @@ theorem funding_slot {x y : ForkedBeaconState preset}
   obtain ⟨_, cachedEq⟩ := processSlot_ok cachedOk
   exact funding_epoch gloas
     (fun off => Nat.lt_of_le_of_lt (Step.slot ok).chainStep.fork_le (flag off))
-    (Nat.lt_of_le_of_lt (Step.slot ok).chainStep.fork_le beforePq)
     (by rw [cachedEq]; exact indexable) delay
     ((frame_processSlot cachedOk).balancesMatch matched)
     ((frame_processSlot cachedOk).exitsOrdered ordered)
-    (by rw [cachedEq]; exact activation) (by rw [cachedEq]; exact pending)
+    (by rw [cachedEq]; exact pending)
     epochOk added replay
 
 end EthLib.Consensus.DirectSafety

@@ -1357,14 +1357,9 @@ theorem previousStake_le_ceiling {g z w : ForkedBeaconState preset}
   obtain ⟨middle, -, epochEvents, epochReplay, -⟩ :=
     epochBalanceReplay_result run.cached run.epoched epochOk
   have funded := funding_epoch gloas zFlag
-    (Nat.lt_of_le_of_lt (Step.slot boundary).chainStep.fork_le beforePq)
     (by rw [cachedZEq]; exact holds.registryIndexable) delay
     ((frame_processSlot run.cachedOk).balancesMatch holds.balancesMatch)
     ((frame_processSlot run.cachedOk).exitsOrdered holds.exitsOrdered)
-    (by
-      rw [cachedZEq]
-      exact shared.activationExitOrder genesis
-        (Nat.lt_of_le_of_lt (Step.slot boundary).chainStep.fork_le beforePq))
     (by
       rw [cachedZEq]
       exact fun witness => shared.pendingConsolidation_invariant genesis witness (by omega)

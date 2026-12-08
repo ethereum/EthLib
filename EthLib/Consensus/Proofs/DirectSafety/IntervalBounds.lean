@@ -64,7 +64,7 @@ theorem funding_step_of_run {g a b : ForkedBeaconState preset}
   cases step with
   | slot ok =>
     exact funding_slot gloas flag beforePq holds.registryIndexable delay holds.balancesMatch
-      holds.exitsOrdered (reachable.activationExitOrder genesis aEarly)
+      holds.exitsOrdered
       (fun witness => reachable.pendingConsolidation_invariant genesis witness (by omega)
         (fun pq => absurd pq (Nat.not_le_of_lt aEarly)))
       ok added addedOk

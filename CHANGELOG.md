@@ -2546,6 +2546,16 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean on the PQ branch, the funded stake of the drift bound counts a validator still to activate only while its exit is ahead too ([#5627](https://github.com/ethereum/EthLib/issues/5627)).
+  At PQ a validator can exit before it activates, and a deposit to it once withdrawn skips the churn, so the former count broke the bound.
+  `fundedStake` and `fundingPotential` (`Consensus/Proofs/DirectSafety/IntervalFunding.lean`) and `retainedFundingPotential` (`Consensus/Proofs/DirectSafety/Apriori/Contracts/Producers.lean`) change in this way.
+  `fundedStakeWithStranded` and `fundingPotentialWithStranded` (new) keep the former counts.
+  `fundedStake_eq_withStranded`, `fundingPotential_eq_withStranded`, `Run.fundedStake_eq_withStranded` and `Run.fundingPotential_eq_withStranded` (new) show that both counts agree when every validator activates no later than it exits, so along any run from genesis before PQ.
+  `funding_lifecycle_support` concludes that the earlier exit is ahead too.
+  `funding_pending_balances` (`IntervalFunding.lean`), `funding_epoch` and `funding_before_of` (`Consensus/Proofs/DirectSafety/FundingEpoch.lean`) drop their premises that every validator activates no later than it exits and that the fork is before PQ.
+  `funding_slot` (`Consensus/Proofs/DirectSafety/FundingSlot.lean`) drops the first premise only, since its upgrades still need the second.
+  `funding_pending_funded_extra` (`IntervalFunding.lean`) replaces both premises by a positive withdrawal delay from PQ.
+
 - In Lean, the reserves of the validators not yet active and the activation charge hold along any run from genesis, also at PQ ([#5627](https://github.com/ethereum/EthLib/issues/5627)).
   `run_scheduled_reserve`, `run_eligible_balance`, `run_unassigned_eligible_balance` and `preKeyCharge_run` (`Consensus/Proofs/Transition/ValidatorStep.lean`) and `Run.unassigned_assignment_resources_of_pending_law` (`Consensus/Proofs/Transition/ActivationReserve.lean`) drop their premise that the run ends before PQ.
   `CapStep.run` drops its `PqUncrossed` premise.

@@ -292,7 +292,8 @@ def retainedFundingPotential {fork : Fork} (x : ForkedBeaconState preset)
   ∑ i ∈ Finset.range s.validators.data.size,
     (s.validators.data[i]?.map fun v =>
       if isActiveValidator v (getCurrentEpoch s) ||
-          decide (getCurrentEpoch s < v.activationEpoch) ||
+          (decide (getCurrentEpoch s < v.activationEpoch) &&
+            decide (getCurrentEpoch s < v.exitEpoch)) ||
           queue.any (fun c => c.sourceIndex.toNat == i) ||
           ((x.state.validators.data[i]?).any (fun old =>
             isActiveValidator old (getCurrentEpoch x.state) && !old.slashed) &&
@@ -328,7 +329,8 @@ theorem retainedFundingPotential_cutoff_mono {fork : Fork}
     split
     · rename_i supported
       have prior : (isActiveValidator v (getCurrentEpoch s) ||
-          decide (getCurrentEpoch s < v.activationEpoch) ||
+          (decide (getCurrentEpoch s < v.activationEpoch) &&
+            decide (getCurrentEpoch s < v.exitEpoch)) ||
           queue.any (fun c => c.sourceIndex.toNat == i) ||
           ((x.state.validators.data[i]?).any (fun old =>
             isActiveValidator old (getCurrentEpoch x.state) && !old.slashed) &&
@@ -352,7 +354,8 @@ theorem retainedFundingPotential_eligible_le {fork' fork : Fork}
       isEligibleValidator (getPreviousEpoch z) w = .ok true →
       ∃ v, s.validators.data[i]? = some v ∧
         (isActiveValidator v (getCurrentEpoch s) ||
-          decide (getCurrentEpoch s < v.activationEpoch) ||
+          (decide (getCurrentEpoch s < v.activationEpoch) &&
+            decide (getCurrentEpoch s < v.exitEpoch)) ||
           queue.any (fun c => c.sourceIndex.toNat == i) ||
           ((x.state.validators.data[i]?).any (fun old =>
             isActiveValidator old (getCurrentEpoch x.state) && !old.slashed) &&
@@ -459,13 +462,15 @@ theorem retainedFundingPotential_change {fork : Fork}
     (support : ∀ i v w, s.validators.data[i]? = some v →
       t.validators.data[i]? = some w →
       (isActiveValidator w (getCurrentEpoch t) ||
-        decide (getCurrentEpoch t < w.activationEpoch) ||
+        (decide (getCurrentEpoch t < w.activationEpoch) &&
+          decide (getCurrentEpoch t < w.exitEpoch)) ||
         queue.any (fun c => c.sourceIndex.toNat == i) ||
         ((x.state.validators.data[i]?).any (fun old =>
           isActiveValidator old (getCurrentEpoch x.state) && !old.slashed) &&
             decide (cutoff < w.withdrawableEpoch))) = true →
       (isActiveValidator v (getCurrentEpoch s) ||
-        decide (getCurrentEpoch s < v.activationEpoch) ||
+        (decide (getCurrentEpoch s < v.activationEpoch) &&
+          decide (getCurrentEpoch s < v.exitEpoch)) ||
         beforeQueue.any (fun c => c.sourceIndex.toNat == i) ||
         ((x.state.validators.data[i]?).any (fun old =>
           isActiveValidator old (getCurrentEpoch x.state) && !old.slashed) &&
