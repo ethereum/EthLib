@@ -497,7 +497,8 @@ theorem runHypotheses_of_quiet_altair {forked : ForkedBeaconState preset} {count
         (getCurrentEpoch forked.state).toNat) (by omega) funded leftBound
     refine ⟨fun _ _ ready readyOk => ?_, fun _ _ ready readyOk => ?_,
       fun fulu => absurd (Nat.lt_of_le_of_lt fulu holds.before) (by decide),
-      fun gloas => absurd (Nat.lt_of_le_of_lt gloas holds.before) (by decide)⟩
+      fun gloas => absurd (Nat.lt_of_le_of_lt gloas holds.before) (by decide),
+      fun pq => absurd (Nat.lt_of_le_of_lt pq holds.before) (by decide)⟩
     -- Before Electra, the keys never change.
     · refine KeysValid.of_keys (run_readyStages_validatorKeys holds.before readyOk) ?_
       intro member contained

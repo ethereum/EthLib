@@ -148,6 +148,10 @@ Not yet released.
   `typedBytes_injective` (new, `Execution/Proofs/Transactions/Envelope.lean`) shows that the type byte, then a payload, determines the payload.
   No rule of validity is needed, since the witness hash binds the proofs that the signature hash elides.
 
+- In Lean, `isActiveAt_of_getPendingAttestingIndices` (`Consensus/Proofs/Transition/Totality/FlagsActive.lean`) is now public, with an unchanged statement (part of [#2056](https://github.com/ethereum/EthLib/issues/2056)).
+  It states that each signer of a pending attestation is active at the epoch of its slot.
+  `PendingWellFormed.signer_active` reads it in place of a private copy of the same fact, which is removed.
+
 - In Lean, the two facts on the pending attestations before Altair that the fast confirmation rule's rise bound of a Phase 0 epoch needs now hold (part of [#2056](https://github.com/ethereum/EthLib/issues/2056)).
   `PendingWellFormed.signer_active` and `Run.pending_signer_active` (new, `Consensus/Proofs/Transition/PendingIncluders.lean`) state that each signer of a list of pending attestations is active in the epoch of the list.
   `PendingIncluded` (new) says that each pending attestation was included at or before the latest block header, within one epoch of its slot, and that two included at one slot name one proposer; `Run.pendingIncluded` shows it along a run from a genesis state built from deposits.
@@ -2704,6 +2708,15 @@ Not yet released.
   `PqProposalConditions.voters_verify` and `PqProposalConditions.proposer_verify` give the per-leaf acceptance at the named leaves; `Step.Honest.blockLeaf_lt_keyLeaves` and `Run.Honest.blockLeaf_ne` (`Consensus/Proofs/LivenessContinuation.lean`) show that an honest run signs each block at a leaf of the key, and two blocks of one proposer at two slots at two leaves; `Run.Honest.blockLeaf_ne_voteLeaf` shows that a validator signs a block it proposes and a vote that a block of the run carries at two leaves.
   `XmssSignerRun.exists_of_room` (`Cryptography/Proofs/Xmss/Leaves.lean`) builds the run of a signer whose counter has room, `XmssDuty.exists_run_of_room` and `XmssSigning.Room.exists_run` draw a list of duties in it, and `XmssDuty.drawnLeaf_lt_keyLeaves`, `XmssDuty.drawnLeaf_ne` and `XmssDuty.verify_drawnLeaf` show that each duty gets its own leaf of the key, which a key pair accepts.
   Migration: pass an `XmssSigning` to the honest steps and runs and to the PQ conditions, and `signersRoom`; a statement that reads no leanXMSS signature may pass `default`; before PQ, close the new clause of an honest block step with `HonestXmssBlock.of_lt_pq`.
+
+- In Lean on the PQ branch, the epoch transition of a bounded run succeeds and keeps the bounds of the run at PQ too ([#5627](https://github.com/ethereum/EthLib/issues/5627)).
+  `processEpoch_exists_ok_of_run` (`Consensus/Proofs/Transition/Totality/RunStep.lean`), `RunBounded.of_processEpoch_of_run`, `RunBounded.of_processEpoch` (`RunBounds.lean`) and `processEpoch_exits_of_electra` (`EpochExits.lean`) drop `fork < .pq`.
+  From PQ a legacy deposit adds a validator that exits at the current epoch, which the exit ceiling of the run already covers.
+  `EpochDraws` and `EpochDrawsEnd` (`RunHypotheses.lean`) gain `aggregation`: from PQ, the draws of the aggregation committees of the epoch after the seed lookahead end, in the form that the epoch transition reads.
+  `RunConditions.loadRoom` bounds the larger of `PTC_SIZE` and `PTC_SIZE_PQ` times the registry load, in place of `PTC_SIZE`; `ptcSize_toNat_le_max` (new) bounds the size of a payload committee by it.
+  `RunConditions.beforePq` stays, until the upgrade to PQ is shown to succeed.
+  From PQ that end is an assumption, as for the epoch transition itself.
+  Migration: drop `early`; give `aggregation` as a function that is absurd before PQ, and prove `loadRoom` for the larger of `PTC_SIZE` and `PTC_SIZE_PQ`.
 
 - In Lean on the PQ branch, the epoch transition succeeds at PQ too ([#5627](https://github.com/ethereum/EthLib/issues/5627)).
   `processEpoch_total_of_electra` (`Consensus/Proofs/Transition/Totality/EpochElectra.lean`) drops `fork < .pq` and takes `aggregationEnd`: from PQ, the draws of the aggregation committees of the epoch after the seed lookahead end.
