@@ -96,6 +96,8 @@ Not yet released.
   `FrameHashCollision` (new) names these collisions, and `not_frameHashCollision_self` (new) shows that no transaction collides with itself.
   `typedBytes_injective` (new, `Execution/Proofs/Transactions/Envelope.lean`) shows that the type byte, then a payload, determines the payload.
   No rule of validity is needed, since the witness hash binds the proofs that the signature hash elides.
+- In Lean, the proof that the departure charges of the counting branch of the fast confirmation rule's pin fit the reserve's queue window no longer reads the setting's premise that it is before Gloas; its Gloas case reads the exit and consolidation churns of EIP-8061 (part of [#2056](https://github.com/ethereum/EthLib/issues/2056)).
+  `PinTerms.exitChurnGloas` (new, `Consensus/Proofs/ForkChoice/FastConfirmation/QuorumReserve.lean`) names the Gloas exit churn that `pinTerms` reads, with the same value; `pinTerms` reads the Gloas consolidation churn through `DirectSafety.Apriori.gloasConsolidationChurn`, also with the same value.
 
 - In Lean, `Evm.messageInstruction_eq_some` (new, `Execution/Evm/Call/Create.lean`) states that the instruction of an opcode that may send a message is the step of a call or of a creation (part of [#3635](https://github.com/ethereum/EthLib/issues/3635)).
   It is `callStep kind` for some `kind`, or `createStep create2` for some `create2`.
@@ -2813,6 +2815,14 @@ Not yet released.
   `Consensus/Xmss.lean` and `Consensus/Vrf.lean` are removed.
   No statement or definition changes.
   Migration: import the new module, and open `Cryptography.Xmss` or `Cryptography.Vrf`, or qualify the names.
+- In Lean, the pin's guard `pinGuardAt` of the fast confirmation rule reads the a priori guard with the churns of Gloas from Gloas, and its band holds at every fork (part of [#2056](https://github.com/ethereum/EthLib/issues/2056)).
+  `pinGuardAt` (`Consensus/Proofs/ForkChoice/FastConfirmation/PinDriftBound/Band.lean`) reads `aprioriGuardAtWith config (decide (.glamsterdam ≤ x.fork))`; before Gloas it is unchanged, and `pinGuardAt.apriori` reads the old guard from it.
+  `pinGuardAt_of_electra` takes the flagged guard; `ratio_of_pinGuard` and `PinDrift.Internal.first_floor_of_guard` conclude on the flagged ceiling and floor.
+  `PinDrift.Internal.total_within_guard` and `total_band_of_guard` take `pinGuardAt` and, for each bounded state, the premise that it is before Gloas when the guarded state is, and a `2^40` registry bound from Gloas, in place of the premise that it is before Gloas.
+  On the PQ branch they also take, for each bounded state, the premise that it is before PQ, and `first_floor_of_guard` takes the premise that the guarded state is before PQ: the a priori guard reads keys that the upgrade to PQ rewrites.
+  `PinDrift.Setting` (`PinDriftBound/Setting.lean`) gains the field `room`, and `PinDrift.Internal.total_band_of_setting` takes `.glamsterdam ≤ m.fork → m.fork ≤ fork` in place of `m.fork < .glamsterdam`.
+  `PinDrift.Internal.ratio_of_guard` is renamed `ratio_of_guardWith` and takes the flag `gloas`.
+  New: `stakeCeilingAtWith_mono`, `stakeFloorAtWith_anti`, `pinFlag_eq_false` (`Band.lean`) and `PinDrift.Internal.Setting.small` (`Setting.lean`); `run_validators_size_le_of_gloas` (`Consensus/Proofs/ForkChoice/BlockRuns.lean`) is no longer private.
 
 - In Lean, the pin drift of the fast confirmation rule reads the events of a block step at every fork, through the Gloas block replay from Gloas (part of [#2056](https://github.com/ethereum/EthLib/issues/2056)).
   `blockStep_unconditional`, `blockStep_noConsolidations` (new, `Consensus/Proofs/ForkChoice/FastConfirmation/PinDriftBound/Keys.lean`), `gloasBlockReplay_sync_split` and `blockStep_sync_split` (new, `PinDriftBound/SeatDebits.lean`) state the block facts it reads on the block step.

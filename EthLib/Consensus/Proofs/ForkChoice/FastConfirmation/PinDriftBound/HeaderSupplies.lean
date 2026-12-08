@@ -1747,7 +1747,7 @@ private theorem syncF_run_le (h : Setting config checks g split fin pulled anc c
               ⟨fun i m => lt_size_of_mem_getActiveValidatorIndices m, sameStake ▸ ltW,
                 by rw [valW, sameStake]⟩
           exact (total_band_of_setting h (Run.nil : Run config checks ⟨fork, fin⟩ ⟨fork, fin⟩)
-            h.early (by dsimp only; omega) okFin pulledOk).2
+            (fun _ => Nat.le_refl _) (by dsimp only; omega) okFin pulledOk).2
         · exact guarded step ((Run.contains_append _ _ _).mpr (.inl inFin)) T read
     · exact guarded step ((Run.contains_append _ _ _).mpr (.inr inTail)) T read
   have moves := (Internal.Run.syncDebits_le (pre.append t) h.altair

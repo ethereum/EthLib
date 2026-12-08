@@ -174,6 +174,9 @@ structure Setting (config : Config) (checks : SignatureChecks) (g : ForkedBeacon
   toCounted : Nonempty (Run config checks ⟨fork, split⟩ ⟨fork, counted⟩)
   early : fork < .glamsterdam
   altair : .altair ≤ fork
+  room : .glamsterdam ≤ fork → fin.validators.data.size +
+    preset.MAX_PENDING_DEPOSITS_PER_EPOCH.toNat *
+      ((getCurrentEpoch pulled).toNat + 1 - (getCurrentEpoch fin).toNat) ≤ 2 ^ 40
   bands : preset.IncrementWithinUpwardBand
   caps : CapOrder preset
   window : preset.SeedLookaheadAtLeastThree
@@ -267,16 +270,43 @@ section
 variable {g : ForkedBeaconState preset} {split fin pulled anc counted : BeaconState preset fork}
   {V : Finset ValidatorIndex}
 
+/-- From Gloas, a state of a run from the finalized state within the window has at most `2^40` keys.
+
+From Gloas the run stays at the fork of the setting.
+
+Each epoch adds at most one epoch of pending deposits to the registry.
+
+The setting's room covers that growth over the window. -/
+theorem Setting.small (h : Setting config checks g split fin pulled anc counted V)
+    {m : ForkedBeaconState preset} (toM : Run config checks ⟨fork, fin⟩ m)
+    (back : .glamsterdam ≤ m.fork → m.fork ≤ fork)
+    (inside : (getCurrentEpoch m.state).toNat ≤ (getCurrentEpoch pulled).toNat + 1) :
+    .glamsterdam ≤ m.fork → m.state.validators.data.size ≤ 2 ^ 40 := by
+  intro gloas
+  have kept := back gloas
+  have gloasFork : .glamsterdam ≤ fork := Nat.le_trans gloas kept
+  obtain ⟨-, size⟩ := run_validators_size_le_of_gloas (x := ⟨fork, fin⟩) gloasFork toM kept
+  have room := h.room gloasFork
+  have more : preset.MAX_PENDING_DEPOSITS_PER_EPOCH.toNat *
+      ((getCurrentEpoch m.state).toNat - (getCurrentEpoch fin).toNat) ≤
+      preset.MAX_PENDING_DEPOSITS_PER_EPOCH.toNat *
+        ((getCurrentEpoch pulled).toNat + 1 - (getCurrentEpoch fin).toNat) :=
+    Nat.mul_le_mul_left _ (by omega)
+  simp only at size
+  omega
+
 /-- In the pin's setting, the total at a state of a run from the finalized state is near R's.
 
-The state is before Gloas and at most one epoch past R's, and both totals read successfully.
+From Gloas the state stays at the fork of the setting, and it is at most one epoch past R's.
+
+Both totals read successfully.
 
 Then twice R's total is at most three times the state's.
 
 Twice the state's total is also at most three times R's. -/
 theorem total_band_of_setting (h : Setting config checks g split fin pulled anc counted V)
     {m : ForkedBeaconState preset} (toM : Run config checks ⟨fork, fin⟩ m)
-    (early : m.fork < .glamsterdam)
+    (back : .glamsterdam ≤ m.fork → m.fork ≤ fork)
     (inside : (getCurrentEpoch m.state).toNat ≤ (getCurrentEpoch pulled).toNat + 1)
     {total T : Gwei} (totalOk : getTotalActiveBalance m.state = .ok total)
     (pulledOk : getTotalActiveBalance pulled = .ok T) :
@@ -286,10 +316,19 @@ theorem total_band_of_setting (h : Setting config checks g split fin pulled anc 
   obtain ⟨toPulled⟩ := h.toPulled
   have toP := fromFin.append toPulled
   have guard := h.guard
+  have mFlag : fork < .glamsterdam → m.fork < .glamsterdam := fun early =>
+    Nat.lt_of_not_le fun gloas => absurd (Nat.lt_of_le_of_lt (back gloas) early)
+      (Nat.not_lt_of_le gloas)
+  have mSmall := Setting.small h toM back inside
+  have mBeforePq : m.fork < .pq := Nat.lt_trans (mFlag h.early) (by decide)
+  have pBeforePq : fork < .pq := Nat.lt_trans h.early (by decide)
+  have pSmall := Setting.small h toP (fun _ => Nat.le_refl _) (Nat.le_succ _)
   exact ⟨Internal.total_band_of_guard shared h.genesis h.parameters h.caps h.aligned h.twoSlots
-      guard toM early inside toP h.early (Nat.le_succ _) totalOk pulledOk,
+      guard toM mFlag mSmall mBeforePq inside toP id pSmall pBeforePq (Nat.le_succ _) totalOk
+      pulledOk,
     Internal.total_band_of_guard shared h.genesis h.parameters h.caps h.aligned h.twoSlots
-      guard toP h.early (Nat.le_succ _) toM early inside pulledOk totalOk⟩
+      guard toP id pSmall pBeforePq (Nat.le_succ _) toM mFlag mSmall mBeforePq inside pulledOk
+      totalOk⟩
 
 end
 

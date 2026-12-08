@@ -3431,10 +3431,9 @@ private structure Ctx (config : Config) (checks : SignatureChecks) {preset : Pre
   twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat
   top : Fork
   topEarly : top < .glamsterdam
-  -- The split state is before PQ.
-  beforePq : x.fork < .pq
   fits : .pectra ≤ x.fork ∨ (.altair ≤ x.fork ∧ top ≤ x.fork)
   guard : pinGuardAt config x high
+  early : x.fork < .glamsterdam
   delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat
   vector : 4 ≤ preset.EPOCHS_PER_SLASHINGS_VECTOR.toNat
   big : 9 * (EthLib.Consensus.parameters preset x.fork).MIN_SLASHING_PENALTY_QUOTIENT.toNat ≤
@@ -3462,9 +3461,11 @@ private theorem Ctx.ratio {g x : ForkedBeaconState preset} {high : ℕ}
     (inside : s ≤ high + 1 - (getCurrentEpoch x.state).toNat) :
     2 * stakeFloorAt config x high 0 ≤ 3 * stakeFloorAt config x high s := by
   have ratio := PinDrift.Internal.ratio_of_pinGuard c.guard
+  rw [pinFlag_eq_false c.early] at ratio
+  change 2 * stakeCeilingAt config x high _ ≤ 3 * stakeFloorAt config x high _ at ratio
   have first : stakeFloorAt config x high 0 ≤ stakeCeilingAt config x high 0 :=
     (floor_initial_le_reference x high).trans
-      (reference_le_ceiling_zero c.shared c.genesis c.caps c.beforePq)
+      (reference_le_ceiling_zero c.shared c.genesis c.caps (Nat.lt_trans c.early (by decide)))
   have anti : stakeFloorAt config x high (high + 1 - (getCurrentEpoch x.state).toNat) ≤
       stakeFloorAt config x high s := PinDrift.Internal.stakeFloorAt_anti inside
   have mono : stakeCeilingAt config x high 0 ≤
@@ -3669,15 +3670,20 @@ private theorem Ctx.cross {g x m n z : ForkedBeaconState preset} {high : ℕ}
         UInt64.lt_iff_toNat_lt.mpr (by omega)
       rw [ite_eq_left ⟨lt, total, totalOk⟩]
       have bounds := PinDrift.Internal.total_within_guard c.shared c.genesis c.parameters c.caps
-        c.aligned c.twoSlots c.guard.1 z'x z'Early (by omega) totalOk
+        c.aligned c.twoSlots c.guard z'x (fun _ => z'Early)
+        (fun gloas => absurd z'Early (Nat.not_lt_of_le gloas))
+        (Nat.lt_trans z'Early (by decide)) (by omega) totalOk
+      rw [pinFlag_eq_false c.early] at bounds
+      change stakeFloorAt config x high _ ≤ _ ∧ _ ≤ stakeCeilingAt config x high _ at bounds
       have ixeq : ix x z' = (getCurrentEpoch m.state).toNat - (getCurrentEpoch x.state).toNat := by
         simp only [ix]
         omega
       rw [ixeq] at bounds
       have positive : 0 < stakeFloorAt config x high
           ((getCurrentEpoch m.state).toNat - (getCurrentEpoch x.state).toNat + 1) :=
-        c.guard.1.2.2.2.2.2.2.2.2.2.2.2.1 _ (by unfold driftHorizon; omega)
-      have divisor : 0 < inactivityPenaltyDivisor preset config := c.guard.1.2.2.2.2.2.2.1
+        (c.guard.apriori c.early).2.2.2.2.2.2.2.2.2.2.2.1 _ (by unfold driftHorizon; omega)
+      have divisor : 0 < inactivityPenaltyDivisor preset config :=
+        (c.guard.apriori c.early).2.2.2.2.2.2.1
       have scored : (if altair : .altair ≤ z'.fork then
           (((z'.state.inactivityScores altair).data[i]?).map (·.toNat)).getD 0 else 0) +
             config.INACTIVITY_SCORE_BIAS.toNat ≤ startInactivityScore config x +
@@ -3880,7 +3886,7 @@ private theorem Ctx.slashed_window {g x z m : ForkedBeaconState preset} {high : 
   intro flag
   have lower := rm.newly_slashed_withdrawableEpoch c.caps
     c.delay i v0 val found0 found unslashed0 flag
-  have window := c.guard.1.2.2.2.2.2.2.2.2.2.2.1
+  have window := (c.guard.apriori c.early).2.2.2.2.2.2.2.2.2.2.1
   have xz := UInt64.le_iff_toNat_le.mp (currentEpoch_le_of_chainSteps hz.chainSteps)
   unfold driftHorizon at window
   omega
@@ -3946,7 +3952,7 @@ private theorem Ctx.advance {g x z m p n : ForkedBeaconState preset} {high : ℕ
   have cxIn : (getCurrentEpoch x.state).toNat ≤ high + 1 := by omega
   have pos : 0 < stakeFloorAt config x high
       ((getCurrentEpoch m.state).toNat - (getCurrentEpoch x.state).toNat) :=
-    c.guard.1.2.2.2.2.2.2.2.2.2.2.2.1 _ (by unfold driftHorizon; omega)
+    (c.guard.apriori c.early).2.2.2.2.2.2.2.2.2.2.2.1 _ (by unfold driftHorizon; omega)
   have hanti : stakeFloorAt config x high
       ((getCurrentEpoch m.state).toNat - (getCurrentEpoch x.state).toNat + 1) ≤
         stakeFloorAt config x high
@@ -4597,16 +4603,15 @@ theorem Run.new_key_effective_floor {g x y : ForkedBeaconState preset}
       omega
     · rw [← life.exitEpoch assigned]
       exact exitGt
+  have xEarly : x.fork < .glamsterdam :=
+    Nat.lt_of_le_of_lt (fork_le_of_chainSteps tail.chainSteps) early
   obtain ⟨room, big⟩ := PinDrift.Internal.first_floor_of_guard shared genesis caps aligned
-    guard (Nat.lt_trans (Nat.lt_of_le_of_lt (fork_le_of_chainSteps tail.chainSteps) early)
-      (by decide)) facts
+    guard (Nat.lt_trans xEarly (by decide)) facts
+  rw [pinFlag_eq_false xEarly] at room big
   let c : Ctx config checks g x high :=
     { shared := shared, genesis := genesis, parameters := parameters, caps := caps,
-      aligned := aligned, twoSlots := twoSlots, top := y.fork, topEarly := early,
-      beforePq := Nat.lt_trans
-        (Nat.lt_of_le_of_lt (fork_le_of_chainSteps tail.chainSteps) early) (by decide),
-      fits := fits,
-      guard := guard,
+      aligned := aligned, twoSlots := twoSlots, top := y.fork, topEarly := early, fits := fits,
+      guard := guard, early := xEarly,
       delay := delay, vector := facts.vector, big := big, factor :=
         (PinDrift.Internal.PinPresetFacts.reward facts),
       quotientTwo := facts.quotient x.fork, margin := facts.margin x.fork, room := room,
