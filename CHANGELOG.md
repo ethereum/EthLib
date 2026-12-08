@@ -9,6 +9,12 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, from PQ an honest continuation through an epoch gathers the votes of all its slots but the last `MIN_ATTESTATION_INCLUSION_DELAY_PQ` (`Consensus/Proofs/LivenessPq.lean`, [#5627](https://github.com/ethereum/EthLib/issues/5627)).
+  Its blocks carry votes of the current epoch only, so the votes of the last slots never count for the epoch.
+  `exists_epochContinuationWith` and `targetIndices_of_votesGatheredWith` take that delay; the former forms are their cases with a delay of one slot.
+  `PqProposalConditions` and `PqContinuationConditions` state the leanXMSS and STARK conditions of a state of the continuation.
+  `HonestRecentVote.toHonest` turns a vote of the current epoch back into an honest vote.
+
 - In Lean, from PQ an honest proposer gathers the votes that its block may carry (`Consensus/Proofs/LivenessWindow.lean`, [#5627](https://github.com/ethereum/EthLib/issues/5627)).
   `IncludableSlot` names such a slot by two separate tests.
   Its epoch is the current one, or the previous one where a selector `late` takes the slot.
