@@ -2510,7 +2510,6 @@ Not yet released.
   `FirstFrameCallRun.result` is the frame of the recipient, or with a delegate the frame of the delegate.
   `FirstFrameCallRun.read_of` states that a property holds after the read of the recipient when it holds after the authorizations, with and without that read.
   `FirstFrameCallRun.result_of` states that a property holds for the frame when it holds for the frame of the recipient and for the frame of each delegate that its code names.
-  It must also hold for the frame of each delegate that the code names.
   `prepareFirstFrame_call_steps` gives a run, and `prepareFirstFrame_call_eq_result` takes a given run and states that the preparation succeeds and returns `run.result`.
   28 proofs outside `Execution/Proofs/Transactions/FirstFrame.lean` took `prepareFirstFrame_call_eq_ok` apart by position, at 28 call sites in 22 files.
   They now cite `prepareFirstFrame_call_steps` and `FirstFrameCallRun.result_of`, and read the run by name.
