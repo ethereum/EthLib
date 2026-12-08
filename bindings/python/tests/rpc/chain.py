@@ -1,7 +1,7 @@
 """The test chain of ethereum/execution-apis, and the exchanges of its `.io` fixtures."""
 
 import json
-from collections.abc import Iterator, Mapping
+from collections.abc import Iterable, Iterator, Mapping
 from dataclasses import dataclass
 from functools import cache
 from pathlib import Path
@@ -234,6 +234,20 @@ def read_fixture(path: Path) -> Fixture:
         for request, response in zip(requests, responses, strict=True)
     )
     return Fixture(method=path.parent.name, exchanges=exchanges, speconly=speconly)
+
+
+def fixture_answers(paths: Iterable[Path]) -> dict[str, dict[str, Any]]:
+    """The response of the chain to each request of the fixtures, by its text."""
+    # Each call of `serve` replays the whole chain, so one call answers every fixture.
+    requests = sorted(
+        {exchange.request for path in paths for exchange in read_fixture(path).exchanges}
+    )
+    responses = replay_chain().serve(requests)
+    answers: dict[str, dict[str, Any]] = {}
+    for request, text in zip(requests, responses, strict=True):
+        assert text is not None, request
+        answers[request] = json.loads(text)
+    return answers
 
 
 def with_detail(error: Mapping[str, Any], detail: str) -> dict[str, Any]:

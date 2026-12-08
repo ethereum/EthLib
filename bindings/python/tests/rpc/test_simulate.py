@@ -16,6 +16,7 @@ from raising import raises
 from .chain import (
     FIXTURES,
     block_hash,
+    fixture_answers,
     genesis_block,
     genesis_state,
     read_fixture,
@@ -76,16 +77,7 @@ def test_every_fixture_is_vendored() -> None:
 @pytest.fixture(scope="module")
 def answers() -> dict[str, dict[str, Any]]:
     """The response of the chain to each request of the fixtures, by its text."""
-    # Each call of `serve` replays the whole chain, so one call answers every fixture.
-    requests = sorted(
-        {exchange.request for path in SIMULATE for exchange in read_fixture(path).exchanges}
-    )
-    responses = replay_chain().serve(requests)
-    answers = {}
-    for request, text in zip(requests, responses, strict=True):
-        assert text is not None, request
-        answers[request] = json.loads(text)
-    return answers
+    return fixture_answers(SIMULATE)
 
 
 @pytest.mark.parametrize("path", SIMULATE, ids=lambda path: path.stem)
