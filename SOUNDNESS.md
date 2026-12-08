@@ -6749,12 +6749,16 @@ Exits take two exit churns per epoch, deposits one activation churn, and consoli
 Each churn is the larger of its Electra and Gloas envelopes at the funded window, so the rate per epoch, `gloasEnvelopeRate`, is `2E + A + 3C` of that window.
 The excess holds the same carries, losses, credits, consolidation charge beyond its rate and twice the largest exit cohort as from Electra, with the carry net of the flagged rates (`gloasExitCarryExcess`).
 Last, it adds once per epoch the rate above `3 c`, which it takes as an argument; `gloasEnvelopeExcess_mono_rate` replaces it by a bound.
-The theorem keeps the consolidation charge of the events and the losses of the events, which include the inactivity leak; no loss budget is proved past Gloas.
+The theorem keeps the consolidation charge of the events and the losses of the events, which include the inactivity leak.
+`source_safety_of_weakSubjectivityPeriod_gloasEnvelope_of_guard` (same file) puts the flagged loss budget `lossBudgetWith true` in place of the losses, through `lossCorrection_le_lossBudgetWith_of_guard`.
+It asks for the guard `aprioriGuardAtWith` with the flag set, at `high + 1`, one increment within the upward band of hysteresis, and a registry of at most `2^40` keys at the end of each run.
+The consolidation charge stays read from the events, for the reason given above.
 `gloasEnvelopeRate_sub_le_mainnet` bounds the rate above `3 c` on mainnet by `9 (S - T) / 65536` plus six ether and 4 Gwei.
 Here `S` is the funded window, `T` the total active balance at `x`, and `9/65536` the shares of two exit churns, one activation churn and three consolidation churns.
 Each of the six churns adds at most one increment of rounding, and `3 c` is at most 4 Gwei below `2E + A + 3C` at `x`.
 On mainnet the Gloas envelopes bound the Electra ones, so the Electra churns add nothing.
 `source_safety_of_weakSubjectivityPeriod_gloasEnvelope_mainnet` (same file) is the margin on mainnet with this bound in the excess; it keeps the losses, the carries, the credits and the consolidation charge of the events.
+`source_safety_of_weakSubjectivityPeriod_gloasEnvelope_mainnet_of_guard` (same file) also puts the flagged loss budget in place of the losses, under the same flagged guard and registry bound.
 The funded window adds the deposit cap with the flag, 256 ether on mainnet, of deposits per epoch to the stake at `x`, so the rate term grows with the square of the window.
 An estimate outside Lean at 34 million ether, with a period of 1569 epochs and 1313 epochs of churn, takes every term of the excess.
 It assumes no inactivity leak, a balance above the effective balance of 0.1% of the stake, 2500 ether of pending activations, 12 ether of rewards per epoch and one churn of each queue in the carries and the exit cohort.
