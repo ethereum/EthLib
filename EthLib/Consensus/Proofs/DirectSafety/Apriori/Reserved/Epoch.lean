@@ -1249,7 +1249,7 @@ private theorem reservedReplay_epochPrefixDeposits_owned {fork : Fork}
   -- The actual stage trace from the epoch start to the deposit input.
   have trace := epoch.trace
   obtain ⟨resetSlot, resetOrdered, resetExits, resetDelayed⟩ :=
-    deposit_prefix_facts (beforePq) trace ordered exits delayed
+    deposit_prefix_facts trace ordered exits delayed
   obtain ⟨rewardedOwned, rewards, rewardedFrame, rewardedCounters, rewardedMatched,
       rewardedCover, rewardedFuture, retiredSame, registrySame, originalSame⟩ :=
     reservedReplay_epochRewardStart_owned (callPosition := callPosition) electra matched
@@ -1332,7 +1332,7 @@ private theorem reservedReplay_epochPrefixDeposits_owned {fork : Fork}
     fun initial => finalCover ?_, fun initial => finalFuture ?_,
     depositEdge.slot_eq.trans resetSlot, resetLife.trans depositEdge.registryLifecycle,
     (frame_processPendingDeposits deposits).toFrame.exitsOrdered resetExits,
-    depositEdge.exit_withdrawable_delay pqEarly resetDelayed, fun order => ?_,
+    depositEdge.exit_withdrawable_delay resetDelayed, fun order => ?_,
     -- The slashings and deposit credits keep the original balances.
     originalSame⟩
   rotate_left 2

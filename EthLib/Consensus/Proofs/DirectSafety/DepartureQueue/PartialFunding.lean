@@ -756,7 +756,7 @@ private theorem run_partial_sum (charged : PartialCost (config := config) (check
       (fun previous member => indexable previous (.earlier member _)) priorOk
     have later := step.chainStep.currentEpoch_le
     -- The last step takes only entries due at its start, whether or not its events are counted.
-    obtain ⟨stepEvents, stepOk⟩ := step.balanceEvents_ok_any_fork beforePq
+    obtain ⟨stepEvents, stepOk⟩ := step.balanceEvents_ok_any_fork
     have lastDue : ∀ entry ∈ step.partialsRemoved,
         entry.withdrawableEpoch ≤ getCurrentEpoch last.state := fun entry member =>
       UInt64.le_trans
@@ -1249,7 +1249,7 @@ private theorem step_exit_rates
   | slot ok =>
     obtain ⟨advanced, advancedOk, upgraded⟩ := bind_ok_iff.mp ok
     obtain ⟨frame, data⟩ := upgrades_departureQueues (s := ⟨u.fork, advanced⟩)
-      electra beforePq upgraded targetElectra
+      electra (.inl beforePq) upgraded targetElectra
     obtain ⟨calls, trace, covered, appended, firsts, rates⟩ :=
       slot_exit_rates gloas callRate electra sourceFlag indexable advancedOk ceiling
     have epoch := congrArg Prod.fst frame

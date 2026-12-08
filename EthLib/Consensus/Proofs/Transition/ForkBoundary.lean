@@ -93,6 +93,23 @@ theorem processUpgrades_eq_of_fork_le {forked after : ForkedBeaconState preset}
   · cases computed
     rfl
 
+/-- From PQ, the upgrades leave the state as it is.
+
+PQ has no next fork, and an upgrade from PQ or later is an error. -/
+theorem processUpgrades_eq_of_pq_le {forked after : ForkedBeaconState preset}
+    (computed : processUpgrades config checks forked = .ok after) (late : .pq ≤ forked.fork) :
+    after = forked := by
+  rw [processUpgrades] at computed
+  split at computed
+  · obtain ⟨next, nextOk, -⟩ := bind_ok_iff.mp computed
+    obtain ⟨fork, state⟩ := forked
+    -- The upgrade from a fork at PQ or later is an error.
+    cases fork <;> first
+      | exact absurd late (by dsimp only; decide)
+      | (simp only [upgradeNext] at nextOk; cases nextOk)
+  · cases computed
+    rfl
+
 /-- Before the first slot of the next fork epoch, no upgrade is due. -/
 theorem upgradeDue_of_before {forked : ForkedBeaconState preset}
     (before : ∀ next ∈ config.nextFork forked.fork,

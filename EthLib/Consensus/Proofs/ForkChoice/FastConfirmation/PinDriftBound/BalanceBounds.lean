@@ -3509,7 +3509,8 @@ theorem retained_of_exit (h : Setting config checks g split fin pulled anc count
     -- The step from `m` reaches the fork of the setting, which is before PQ.
     have mEarly : m.fork < .pq := Nat.lt_of_le_of_lt
       (fork_le_of_chainSteps (after.chainSteps.head step.chainStep)) (Internal.Setting.beforePq h)
-    have delayed := (toFin.append before).exit_withdrawable_delay h.genesis mEarly i.toNat u
+    have delayed := (toFin.append before).exit_withdrawable_delay h.genesis
+      (absurd · (Nat.not_le_of_lt mEarly)) i.toNat u
       foundU unset
     subst lastEq
     omega

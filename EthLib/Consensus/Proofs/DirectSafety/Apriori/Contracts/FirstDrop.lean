@@ -209,11 +209,11 @@ private theorem floor_slot_before_update {g x m y : ForkedBeaconState preset}
   subst second
   simp only [List.append_nil] at split
   subst first
-  have sites := step.balanceEvents_sites_any_fork beforePq holds caps.compounding replayed
-  have slash := slot_delayed_slashing_nondebit pre ok beforePq caps holds delay replayed
+  have sites := step.balanceEvents_sites_any_fork (.inl beforePq) holds caps.compounding replayed
+  have slash := slot_delayed_slashing_nondebit pre ok (.inl beforePq) caps holds delay replayed
     i v u initial middle unslashed short
   obtain ⟨before, folded, nil, finish, debt, kept, used⟩ := FloorTrace.step_events step caps
-    small beforePq holds replayed i u w middle final high
+    small (.inl beforePq) holds replayed i u w middle final high
     (fun e member => (sites e member).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1.trans endEpoch)
     (fun e member pending => by
       have bound := (sites e member).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 pending
@@ -274,7 +274,7 @@ theorem slot_update_deficit_resources {g x m y : ForkedBeaconState preset}
         ((prefixEvents ++ events).map (floorPenaltyDebit i.toNat)).sum +
         ((prefixEvents ++ events).map (floorPartialDebit i)).sum := by
   have holds := (run_justified_separated (shared.append pre) genesis).1
-  have count := floorSlash_step_bound (.slot ok) caps beforePq holds replayed
+  have count := floorSlash_step_bound (.slot ok) caps (.inl beforePq) holds replayed
     i.toNat u w located final
   have zero : events.countP (floorSlash i.toNat) = 0 := by
     simp only [clean, Bool.false_eq_true, ↓reduceIte] at count
@@ -787,7 +787,7 @@ private theorem hysteresis_of_crossing_slot_from_fulu {m n : ForkedBeaconState p
     have target : Fork.pectra ≤ n.fork := Nat.le_trans electra
       (processUpgrades_fork_le (forked := ⟨m.fork, next⟩) upgraded)
     obtain ⟨validators, balances, -⟩ :=
-      processUpgrades_retained_data (s := ⟨m.fork, next⟩) electra beforePq upgraded target
+      processUpgrades_retained_data (s := ⟨m.fork, next⟩) electra (.inl beforePq) upgraded target
     exact banded.of_data validators balances fun _ => by
       simp only [withdrawalMaxEffectiveBalance, target, electra, ↓reduceIte]
 
@@ -880,7 +880,7 @@ private theorem FloorTrace.run_of_le_cap_with_potential
     have middlePq : m.fork < .pq := Nat.lt_of_le_of_lt step.chainStep.fork_le beforePq
     obtain ⟨prior, priorOk, _⟩ := pre.balanceEvents_prefix (Run.nil.snoc step) high events
       (by simpa [Run.append] using replayed)
-    obtain ⟨added, addedOk⟩ := step.balanceEvents_ok_any_fork beforePq
+    obtain ⟨added, addedOk⟩ := step.balanceEvents_ok_any_fork
     have exactEvents : events = prior ++ added := by
       simp only [Run.balanceEvents, priorOk, middleEpoch, ↓reduceIte, addedOk,
         bind, Except.bind, pure, Except.pure, Except.ok.injEq] at replayed
@@ -919,7 +919,7 @@ private theorem FloorTrace.run_of_le_cap_with_potential
     obtain ⟨last, done, atEnd, exactDebt, highBound, capBound, used, later, stepHigh, marks,
       stepNone⟩ :=
       FloorTrace.step_general_of_route shared pre genesis caps step
-        small beforePq delay addedOk i v u w
+        small (.inl beforePq) delay addedOk i v u w
         initial middle final assignedStart assigned
         (by
           cases flag : v.slashed
@@ -986,7 +986,7 @@ private theorem FloorTrace.run_of_le_cap_with_potential
       let fresh : FloorAccount := ⟨actualBalanceAt m i.toNat, 0, effectiveAt m i.toNat, none⟩
       obtain ⟨last2, done2, balance2, debt2, -, -, used2, -, -, marks2, none2⟩ :=
         FloorTrace.step_general_of_route shared pre genesis caps step
-          small beforePq delay addedOk i v u w
+          small (.inl beforePq) delay addedOk i v u w
           initial middle final assignedStart assigned
           (by
             cases flag : v.slashed
@@ -1965,7 +1965,7 @@ theorem step_decrease_of_regime
         · have target : .pectra ≤ n.fork := Nat.le_trans electra
             (processUpgrades_fork_le (forked := ⟨m.fork, advanced⟩) upgraded)
           have data := processUpgrades_retained_data (s := ⟨m.fork, advanced⟩)
-            electra beforePq upgraded target
+            electra (.inl beforePq) upgraded target
           simp only [effectiveAt, data]
         · have data := upgrades_validators upgraded preElectra
           simp only [effectiveAt, data]

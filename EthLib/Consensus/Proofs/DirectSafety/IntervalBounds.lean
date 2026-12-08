@@ -2299,7 +2299,7 @@ private theorem intervalLoss_block_sites {fork : Fork} {start after : BeaconStat
     exact intervalLoss_sites_block_gloas gloas engine signed.message replay
 
 private theorem intervalLoss_step_sites {x y : ForkedBeaconState preset}
-    (step : Step config checks x y) (beforePq : y.fork < .pq) (holds : Invariant x.state)
+    (step : Step config checks x y) (within : PqUncrossed x.fork y.fork) (holds : Invariant x.state)
     {events : List (BalanceEvent preset)} (replayed : step.balanceEvents = .ok events) :
     (∀ e ∈ events, intervalLoss_EventBetween (config := config) (checks := checks) x y e) ∧
     ∀ i : Nat, (events.countP fun e =>
@@ -2320,7 +2320,7 @@ private theorem intervalLoss_step_sites {x y : ForkedBeaconState preset}
     obtain ⟨advanced, cached, crossings, advanceOk, upgrades, cachedOk, crossingOk, split⟩ :=
       Step.balanceEvents_slot_any_fork ok replayed
     obtain ⟨sited, sitedOk, crossingStep, crossingSites, crossingCounts, upgradeFlags⟩ :=
-      intervalLoss_sites_upgrades upgrades (.inl beforePq)
+      intervalLoss_sites_upgrades upgrades within
     obtain rfl : crossings = sited := Except.ok.inj (crossingOk.symm.trans sitedOk)
     obtain ⟨_, cachedEq⟩ := processSlot_ok cachedOk
     have cachedStep : intervalLoss_SiteStep x ⟨x.fork, cached⟩ := by
@@ -2435,7 +2435,7 @@ theorem replay_event_provenance_any_fork {g x y : ForkedBeaconState preset}
         (RegistryLifecycle.chainStep step.chainStep (.inl beforePq)),
         ordered, matched, lo, hi.trans (UInt64.le_iff_toNat_le.mp step.chainStep.currentEpoch_le)⟩
     · obtain ⟨first, during, final, ordered, matched, lo, hi, _⟩ :=
-        (intervalLoss_step_sites step beforePq
+        (intervalLoss_step_sites step (.inl beforePq)
           (run_justified_separated (shared.append pre) genesis).1 addedOk).1 event added
       exact ⟨(pre.registryLifecycle
         (.inl (Nat.lt_of_le_of_lt step.chainStep.fork_le beforePq))).trans first, during, final,
@@ -2499,7 +2499,7 @@ private theorem intervalLoss_event_slashed {g x y : ForkedBeaconState preset}
         ih (Nat.lt_of_le_of_lt step.chainStep.fork_le beforePq) selected prior priorOk old
       exact ⟨during, final.trans step.slashedPersistence, source⟩
     · obtain ⟨_, _, _, _, _, _, _, during, final, source, _, _⟩ :=
-        (intervalLoss_step_sites step beforePq
+        (intervalLoss_step_sites step (.inl beforePq)
           (run_justified_separated (shared.append pre) genesis).1 addedOk).1 event added
       exact ⟨during, final, source⟩
 
@@ -2524,7 +2524,7 @@ theorem replay_event_fork_le_any_fork {g x y : ForkedBeaconState preset}
         (ih (Nat.lt_of_le_of_lt step.chainStep.fork_le beforePq) selected prior priorOk old)
         step.chainStep.fork_le
     · obtain ⟨_, _, _, _, _, _, _, _, _, _, bound, -⟩ :=
-        (intervalLoss_step_sites step beforePq
+        (intervalLoss_step_sites step (.inl beforePq)
           (run_justified_separated (shared.append pre) genesis).1 addedOk).1 event added
       exact bound
 
@@ -3384,14 +3384,15 @@ private theorem intervalLoss_execution_balance {fork : Fork} {s t : BeaconState 
 /-- At every fork, only reward, sync, slashing, deposit and consolidation events have credit. -/
 theorem _root_.EthLib.Consensus.Step.balanceEvents_credit_sources_any_fork
     {x y : ForkedBeaconState preset} (step : Step config checks x y)
-    (beforePq : y.fork < .pq) (holds : Invariant x.state)
+    -- The step does not cross into PQ.
+    (within : PqUncrossed x.fork y.fork) (holds : Invariant x.state)
     {events : List (BalanceEvent preset)} (replayed : step.balanceEvents = .ok events) :
     ∀ e ∈ events, x.fork ≤ e.before.fork ∧
       (0 < e.creditLimit → e.source = .rewards ∨ e.source = .sync ∨
         e.source = .slashings ∨ e.source = .deposits ∨ e.source = .consolidations) := by
   intro e member
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, kind, _, _, _, fork, _⟩ :=
-    (intervalLoss_step_sites step beforePq holds replayed).1 e member
+    (intervalLoss_step_sites step within holds replayed).1 e member
   refine ⟨fork, ?_⟩
   intro positive
   have zero : (e.source = .withdrawals ∨ e.source = .excess ∨ e.source = .penalties ∨
@@ -3411,7 +3412,7 @@ theorem _root_.EthLib.Consensus.Step.balanceEvents_credit_sources_of_lt_hegota
     ∀ e ∈ events, x.fork ≤ e.before.fork ∧
       (0 < e.creditLimit → e.source = .rewards ∨ e.source = .sync ∨
         e.source = .slashings ∨ e.source = .deposits ∨ e.source = .consolidations) :=
-  step.balanceEvents_credit_sources_any_fork (Nat.lt_trans early (by decide)) holds replayed
+  step.balanceEvents_credit_sources_any_fork (.inl (Nat.lt_trans early (by decide))) holds replayed
 
 /-- Before Gloas, only reward, sync, slashing, deposit and consolidation events have credit. -/
 theorem _root_.EthLib.Consensus.Step.balanceEvents_credit_sources
@@ -3421,7 +3422,7 @@ theorem _root_.EthLib.Consensus.Step.balanceEvents_credit_sources
     ∀ e ∈ events, x.fork ≤ e.before.fork ∧
       (0 < e.creditLimit → e.source = .rewards ∨ e.source = .sync ∨
         e.source = .slashings ∨ e.source = .deposits ∨ e.source = .consolidations) :=
-  step.balanceEvents_credit_sources_any_fork (Nat.lt_trans early (by decide)) holds replayed
+  step.balanceEvents_credit_sources_any_fork (.inl (Nat.lt_trans early (by decide))) holds replayed
 
 /-- At every fork, the withdrawals event of a block starts after the header.
 
@@ -3432,7 +3433,8 @@ The event pays the expected withdrawals, or keeps the balances before Capella or
 From Gloas it pays each index that names no builder. -/
 theorem _root_.EthLib.Consensus.Step.balanceEvents_withdrawals_any_fork
     {x y : ForkedBeaconState preset} (step : Step config checks x y)
-    (beforePq : y.fork < .pq) (holds : Invariant x.state)
+    -- The step does not cross into PQ.
+    (within : PqUncrossed x.fork y.fork) (holds : Invariant x.state)
     {events : List (BalanceEvent preset)} (replayed : step.balanceEvents = .ok events) :
     ∀ e ∈ events, e.source = .withdrawals → ∃ (block : BeaconBlock preset x.fork)
       (s : BeaconState preset x.fork), e.before = ⟨x.fork, s⟩ ∧
@@ -3449,7 +3451,7 @@ theorem _root_.EthLib.Consensus.Step.balanceEvents_withdrawals_any_fork
               actualBalanceAt e.before i.toNat - withdrawnFrom expected.withdrawals i) := by
   intro e member source
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, kind, _⟩ :=
-    (intervalLoss_step_sites step beforePq holds replayed).1 e member
+    (intervalLoss_step_sites step within holds replayed).1 e member
   rcases kind with crossing | ⟨s, t, atStart, atEnd, -, paid, -, -, -⟩ | epoch
   · rw [crossing.1] at source; cases source
   · obtain ⟨block, engine, bellatrix, header, executed⟩ := paid source
@@ -3479,14 +3481,15 @@ private theorem intervalLoss_execution_parentEmpty {fork : Fork} {s t : BeaconSt
 /-- From Gloas, a withdrawals event keeps every balance after a parent without its payload. -/
 theorem _root_.EthLib.Consensus.Step.balanceEvents_withdrawals_parentEmpty
     {x y : ForkedBeaconState preset} (step : Step config checks x y)
-    (beforePq : y.fork < .pq) (holds : Invariant x.state)
+    -- The step does not cross into PQ.
+    (within : PqUncrossed x.fork y.fork) (holds : Invariant x.state)
     {events : List (BalanceEvent preset)} (replayed : step.balanceEvents = .ok events) :
     ∀ e ∈ events, e.source = .withdrawals → ∀ gloas : .glamsterdam ≤ e.before.fork,
       isParentBlockFull e.before.state gloas = false →
         ∀ i, actualBalanceAt e.after i = actualBalanceAt e.before i := by
   intro e member source gloas empty i
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, kind, _⟩ :=
-    (intervalLoss_step_sites step beforePq holds replayed).1 e member
+    (intervalLoss_step_sites step within holds replayed).1 e member
   rcases kind with crossing | ⟨s, t, atStart, atEnd, -, paid, -, -, -⟩ | epoch
   · rw [crossing.1] at source; cases source
   · obtain ⟨block, engine, bellatrix, header, executed⟩ := paid source
@@ -3500,7 +3503,8 @@ theorem _root_.EthLib.Consensus.Step.balanceEvents_withdrawals_parentEmpty
 theorem _root_.EthLib.Consensus.Step.balanceEvents_sites_any_fork
     {x y : ForkedBeaconState preset}
     (step : Step config checks x y)
-    (beforePq : y.fork < .pq) (holds : Invariant x.state)
+    -- The step does not cross into PQ.
+    (within : PqUncrossed x.fork y.fork) (holds : Invariant x.state)
     (compounding : preset.MIN_ACTIVATION_BALANCE ≤ preset.MAX_EFFECTIVE_BALANCE_ELECTRA)
     {events : List (BalanceEvent preset)} (replayed : step.balanceEvents = .ok events) :
     ∀ e ∈ events,
@@ -3591,7 +3595,7 @@ theorem _root_.EthLib.Consensus.Step.balanceEvents_sites_any_fork
   have final : y.state.RegistryIndexable :=
     (Run.invariant holds (Run.nil.snoc step)).registryIndexable
   intro e member
-  have sites := intervalLoss_step_sites step beforePq holds replayed
+  have sites := intervalLoss_step_sites step within holds replayed
   obtain ⟨grown, duringLife, finalLife, ordered, _, _, epochBound,
     duringSlashed, finalSlashed, site, forkLe, kind, prefixSlashed, pendingEpoch, crossed, _⟩ :=
       sites.1 e member
@@ -3670,7 +3674,7 @@ theorem _root_.EthLib.Consensus.Step.balanceEvents_sites_any_fork
         rw [getValidator_of_validators_eq same, unslashed] at newly
         cases newly
     · simpa [newly] using bound
-  · exact step.balanceEvents_withdrawals_any_fork beforePq holds replayed e member source
+  · exact step.balanceEvents_withdrawals_any_fork within holds replayed e member source
   · rcases kind with crossing | ⟨s, t, atStart, atEnd, keep, -, request, -, -⟩ | epoch
     · rw [crossing.1] at source; cases source
     · obtain ⟨electra, request, ok⟩ := request source
@@ -3773,8 +3777,8 @@ theorem _root_.EthLib.Consensus.Step.balanceEvents_sites {x y : ForkedBeaconStat
   have before : x.fork < .glamsterdam := Nat.lt_of_le_of_lt step.chainStep.fork_le early
   intro e member
   obtain ⟨slash, withdrawals, rest⟩ :=
-    step.balanceEvents_sites_any_fork (Nat.lt_trans early (by decide)) holds compounding replayed
-      e member
+    step.balanceEvents_sites_any_fork (.inl (Nat.lt_trans early (by decide))) holds compounding
+      replayed e member
   refine ⟨slash, fun source => ?_, rest⟩
   obtain ⟨block, s, atStart, ⟨-, header⟩ | ⟨gloas, -⟩, paid⟩ := withdrawals source
   · refine ⟨block, s, atStart, header, ?_⟩
@@ -3788,7 +3792,8 @@ theorem _root_.EthLib.Consensus.Step.balanceEvents_sites {x y : ForkedBeaconStat
 It caps only a key whose cap at the start of the request is at most the activation balance. -/
 theorem _root_.EthLib.Consensus.Step.balanceEvents_excess_cap {x y : ForkedBeaconState preset}
     (step : Step config checks x y)
-    (beforePq : y.fork < .pq) (holds : Invariant x.state)
+    -- The step does not cross into PQ.
+    (within : PqUncrossed x.fork y.fork) (holds : Invariant x.state)
     {events : List (BalanceEvent preset)} (replayed : step.balanceEvents = .ok events)
     (e : BalanceEvent preset) (member : e ∈ events) (source : e.source = .excess) (i : Nat) :
     actualBalanceAt e.after i = actualBalanceAt e.before i ∨
@@ -3798,7 +3803,7 @@ theorem _root_.EthLib.Consensus.Step.balanceEvents_excess_cap {x y : ForkedBeaco
           withdrawalMaxEffectiveBalance preset e.before.fork v ≤
             preset.MIN_ACTIVATION_BALANCE) := by
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, kind, -⟩ :=
-    (intervalLoss_step_sites step beforePq holds replayed).1 e member
+    (intervalLoss_step_sites step within holds replayed).1 e member
   rcases kind with crossing | ⟨s, t, atStart, atEnd, -, -, request, -, -⟩ | epoch
   · rw [crossing.1] at source; cases source
   · obtain ⟨electra, request, ok⟩ := request source
@@ -3819,7 +3824,8 @@ theorem _root_.EthLib.Consensus.Step.balanceEvents_excess_cap {x y : ForkedBeaco
 /-- At a pending-consolidation event, a key keeps its withdrawable epoch or has it set late. -/
 theorem _root_.EthLib.Consensus.Step.consolidation_withdrawable {x y : ForkedBeaconState preset}
     (step : Step config checks x y)
-    (beforePq : y.fork < .pq) (holds : Invariant x.state)
+    -- The step does not cross into PQ.
+    (within : PqUncrossed x.fork y.fork) (holds : Invariant x.state)
     (delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
     {events : List (BalanceEvent preset)} (replayed : step.balanceEvents = .ok events)
     {e : BalanceEvent preset} (member : e ∈ events) (source : e.source = .consolidations)
@@ -3828,7 +3834,7 @@ theorem _root_.EthLib.Consensus.Step.consolidation_withdrawable {x y : ForkedBea
       (u.withdrawableEpoch = v.withdrawableEpoch ∨
         (getCurrentEpoch e.before.state).toNat + 1 < u.withdrawableEpoch.toNat) := by
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, late⟩ :=
-    (intervalLoss_step_sites step beforePq holds replayed).1 e member
+    (intervalLoss_step_sites step within holds replayed).1 e member
   obtain ⟨u, read, same | after⟩ := late source i v found
   · exact ⟨u, read, .inl same⟩
   · exact ⟨u, read, .inr (by omega)⟩
@@ -4026,7 +4032,8 @@ private theorem intervalLoss_CapsAfter.sub {i : Nat} {p : ForkedBeaconState pres
 Each withdrawal or consolidation request of the step reads a cap at least the one at its start. -/
 private theorem intervalLoss_step_split {m n : ForkedBeaconState preset}
     (step : Step config checks m n)
-    (beforePq : n.fork < .pq) (holds : Invariant m.state)
+    -- The step does not cross into PQ.
+    (within : PqUncrossed m.fork n.fork) (holds : Invariant m.state)
     (caps : CapOrder preset) {events : List (BalanceEvent preset)}
     (replayed : step.balanceEvents = .ok events) (i : Nat) :
     ∃ p first second, (step.balancePath = [m, n] ∧ p = m ∨ step.balancePath = [m, p, n]) ∧
@@ -4044,7 +4051,7 @@ private theorem intervalLoss_step_split {m n : ForkedBeaconState preset}
       (fun e h => lastTwo e h i) chainTwo, crossings, ?_⟩
   intro e member source u found
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, kind, -⟩ :=
-    (intervalLoss_step_sites step beforePq holds replayed).1 e member
+    (intervalLoss_step_sites step within holds replayed).1 e member
   rcases kind with ⟨crossing, -⟩ | ⟨s, t, atStart, -, keep, -⟩ | ⟨notWithdrawal, notExcess, -⟩
   · -- A fork crossing is neither a withdrawal nor a request.
     rcases source with source | source <;> rw [source] at crossing <;> cases crossing
@@ -4109,7 +4116,7 @@ private theorem intervalLoss_run_split {g x : ForkedBeaconState preset}
       ih (Nat.lt_of_le_of_lt step.chainStep.fork_le beforePq) selected priorOk
     have holds := (run_justified_separated (shared.append pre) genesis).1
     obtain ⟨p', first, second, path, rfl, one, two, crossings, capped⟩ :=
-      intervalLoss_step_split step beforePq holds caps addedOk i
+      intervalLoss_step_split step (.inl beforePq) holds caps addedOk i
     have stepNet := Internal.Linked.append one two
     -- Each withdrawal or request of the step reads a cap at least that of an earlier state.
     have lift : ∀ p ∈ pre.balancePath, ∀ b, intervalLoss_CapsAfter i p b →
@@ -4665,6 +4672,7 @@ private theorem intervalGain_carry_cases {x y : ForkedBeaconState preset}
     (inactive : isActiveValidator v (getCurrentEpoch x.state) = false)
     (recent : isActiveValidator w (getCurrentEpoch y.state) = true ∨
       isActiveValidator w (getPreviousEpoch y.state) = true)
+    -- The run does not cross into PQ.
     (within : PqUncrossed x.fork y.fork) :
     isActiveValidator v (getPreviousEpoch x.state) = true ∨
       getCurrentEpoch x.state < v.activationEpoch := by
@@ -5490,7 +5498,7 @@ private theorem consolidationPool_event_facts {g x y : ForkedBeaconState preset}
         Nat.lt_of_lt_of_le lt (UInt64.le_iff_toNat_le.mp step.chainStep.currentEpoch_le),
         life.trans (RegistryLifecycle.chainStep step.chainStep (.inl beforePq)), plain⟩
     · obtain ⟨_, during, final, _, _, _, _, _, _, _, _, kind, _, pending, _⟩ :=
-        (intervalLoss_step_sites step beforePq
+        (intervalLoss_step_sites step (.inl beforePq)
           (run_justified_separated (shared.append pre) genesis).1 addedOk).1 e added
       refine ⟨fun delay => consolidationPool_step_invariant step
           ((shared.append pre).pendingConsolidationsOrdered genesis delay
@@ -5524,7 +5532,7 @@ theorem _root_.EthLib.Consensus.Run.consolidation_event_electra
     rcases List.mem_append.mp member with old | added
     · exact ih (Nat.lt_of_le_of_lt step.chainStep.fork_le beforePq) selected priorOk old
     · obtain ⟨_, _, _, _, _, _, _, _, _, _, _, kind, -⟩ :=
-        (intervalLoss_step_sites step beforePq
+        (intervalLoss_step_sites step (.inl beforePq)
           (run_justified_separated (shared.append pre) genesis).1 addedOk).1 e added
       rcases kind with crossing | block | epoch
       · rw [crossing.1] at source
@@ -5677,6 +5685,7 @@ private theorem intervalGain_joining_split {x y : ForkedBeaconState preset}
       (recentKeys y.state \ recentKeys x.state) ≤ newBound)
     (oldKeys : Models.stake (effectiveWeight y.state)
       ((recentKeys y.state ∩ recentKeys x.state) \ activeKeys x.state) ≤ carryBound)
+    -- The step does not cross into PQ.
     (within : PqUncrossed x.fork y.fork) :
     Models.stake (effectiveWeight y.state) (recentKeys y.state \ activeKeys x.state) ≤
       newBound + carryBound := by

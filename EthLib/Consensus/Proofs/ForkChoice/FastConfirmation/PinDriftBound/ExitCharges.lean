@@ -1501,7 +1501,8 @@ private theorem slot_compounding_kept {m n : ForkedBeaconState preset}
     ∃ w, n.state.validators.data[i]? = some w ∧
       hasCompoundingWithdrawalCredential w = hasCompoundingWithdrawalCredential v := by
   obtain ⟨advanced, advancedOk, upgraded⟩ := bind_ok_iff.mp ok
-  rw [processUpgrades_validators_of_electra (s := ⟨m.fork, advanced⟩) electra beforePq upgraded]
+  rw [processUpgrades_validators_of_electra (s := ⟨m.fork, advanced⟩) electra (.inl beforePq)
+    upgraded]
   obtain ⟨run, rfl⟩ := advanceSlot_steps advancedOk
   obtain ⟨_, cachedEq⟩ := processSlot_ok run.cachedOk
   rcases epochIfLast_cases run.epochedOk with ⟨_, epochOk⟩ | ⟨_, same⟩

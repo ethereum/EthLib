@@ -33,6 +33,18 @@ Not yet released.
   From PQ an attestation carries no signature, and the proof of the block covers it.
   The forms before PQ, `applySignedBlock_of_processBlock` and `honestSlotAggregate_exists_ok`, keep their statements.
 
+- In Lean, from Gloas, under the flagged guard, the margin of the weak subjectivity period reads the flagged loss budget in place of the losses of the events (for [#1451](https://github.com/ethereum/EthLib/issues/1451)).
+  `source_safety_of_weakSubjectivityPeriod_gloasEnvelope_of_guard` and `source_safety_of_weakSubjectivityPeriod_gloasEnvelope_mainnet_of_guard` (new, `Consensus/Proofs/DirectSafety/WeakSubjectivity.lean`) put `lossBudgetWith true` in the excess, with `gloasEnvelopeExcess_mono_loss` (new); the consolidation charge stays read from the events.
+
+- In Lean, the losses that the source envelope charges to the unslashed keys active at the reference state fit the loss budget at every fork, also past Gloas, with the flagged budget (for [#1451](https://github.com/ethereum/EthLib/issues/1451), part of [#5627](https://github.com/ethereum/EthLib/issues/5627)).
+  `lossCorrection_le_lossBudgetWith` and `lossCorrection_le_lossBudgetWith_of_guard` (new, `Consensus/Proofs/DirectSafety/LossBudgetFork.lean`) take a branch supported with the Gloas flag; `lossBudgetWith` (new) reads the flagged penalties and withdrawal budget, and `lossBudget_eq_lossBudgetWith_false` (new) equates the old budget with the flag off.
+  `escapeDrop_le_floorWith` and `increment_lt_debits_of_escapesWith` (new, `LeakFloor.lean`) bound the escape drop of a key and the cost of an escape at every fork.
+  `withdrawal_site_floor` (`Apriori/Ceiling.lean`) is now public; `windowPenaltiesWith_eq_false_of_pre` and `withdrawalBudgetWith_eq_false_of_pre` (new, `Apriori/PreElectraFlag.lean`) drop the flag before Electra.
+
+- In Lean, from Gloas, two conflicting finalized checkpoints keep the margin of the weak subjectivity period less two thirds of an excess of the source envelope, at every later fork (for [#1451](https://github.com/ethereum/EthLib/issues/1451)).
+  `source_safety_of_weakSubjectivityPeriod_gloasEnvelope` (new, `Consensus/Proofs/DirectSafety/WeakSubjectivity.lean`) reads the flagged source envelope of `source_safetyWith`; `sourceDriftWith_le_gloasEnvelope` (new) splits it into three weighted churns per epoch and `gloasEnvelopeExcess` (new), which charges the rate `gloasEnvelopeRate` (new, `2E + A + 3C` of the funded window) beyond them once per epoch, with the carries, the losses, the consolidation charge and the exit cohort as from Electra. `gloasExitCarryExcess` and `gloasEnvelopeExcess_mono_rate` (new) complete it.
+  `gloasEnvelopeRate_sub_le_mainnet` (new) bounds that rate on mainnet by `9/65536` of the growth of the funded window over the total at `x`, plus six ether and 4 Gwei of rounding per epoch, and `source_safety_of_weakSubjectivityPeriod_gloasEnvelope_mainnet` (new) is the margin on mainnet with that bound. The a priori form `source_safety_of_weakSubjectivityPeriod_gloas` is unchanged.
+
 - In Lean, `syncCommitteeRewardsResponse_of_not` (`Consensus/Proofs/BeaconApi/Rewards.lean`) shows that the sync committee rewards answer has code 400 outside Altair to Heze.
   Before Altair and from PQ a block has no sync aggregate, and from PQ a state has no sync committee either.
 
@@ -2553,6 +2565,15 @@ Not yet released.
   New: `crossesPq` with `pqUncrossed_of_not_crossesPq`, `depositExtras_cases` and `Run.Contains.fork_lt_pq`.
   `SupportedWith` gains a last conjunct `y.fork < .pq`, `DerivedProducerWith` assumes an end before PQ, `SlotStepReplay` takes `_beforePq`, and `ForkContinuationConditions` gains the field `beforePq`.
   `FrameStep` gains the constructor `pqRegistrations`.
+  `lossCorrection_le_lossBudgetWith_of_guard` takes `beforePq : y.fork < .pq` after `room`, and the four `source_safety_of_weakSubjectivityPeriod_gloasEnvelope*` theorems take `beforePqA : a.fork < .pq` and `beforePqB : b.fork < .pq` after `gloas`.
+  `Step.balanceEvents_credit_sources_any_fork`, `Step.balanceEvents_withdrawals_any_fork`, `Step.balanceEvents_withdrawals_parentEmpty`, `Step.balanceEvents_sites_any_fork`, `Step.balanceEvents_excess_cap` and `Step.consolidation_withdrawable` take `PqUncrossed x.fork y.fork` in place of `beforePq`, so they also hold for a step at PQ.
+  `Step.balanceEvents_ok_any_fork`, `Run.balanceEvents_ok_any_fork`, `segment_events_cases_any_fork` and `run_cuts_le_any_fork` no longer take `beforePq`, as on master.
+  `processUpgrades_validators_of_electra`, `processUpgrades_retained_data` and `advanceSlotAcross_consolidationQueue` take `PqUncrossed` of their two ends in place of `beforePq`; `processUpgrades_eq_of_pq_le` shows that no upgrade runs from PQ.
+  `slot_delayed_slashing_nondebit`, `slashing_step_count_le`, `floorSlash_step_bound`, `withdrawal_site_floor`, `FloorTrace.excess`, `FloorTrace.event_any_fork`, `FloorTrace.step_events`, `FloorTrace.step_general_of_route` and `FloorTrace.step` take `PqUncrossed` of the two ends of their step in place of `beforePq`.
+  `Run.exit_withdrawable_delay` holds at every fork: it takes `delays : .pq ≤ last.fork → config.WithdrawalDelaysOrdered` in place of `early`.
+  `Config.WithdrawalDelaysOrdered` (`Transition/UpgradePq.lean`) says that `UNREGISTERED_VALIDATOR_WITHDRAWABILITY_DELAY` is at least `MIN_VALIDATOR_WITHDRAWABILITY_DELAY`, and `Config.withdrawalDelaysOrdered_mainnet` and `Config.withdrawalDelaysOrdered_minimal` prove it for both configurations.
+  `EpochStage.Edge.exit_withdrawable_delay` and `deposit_prefix_facts` no longer take `early`.
+  New: `applyPendingDeposit_known_others`, at every fork a deposit to a known key changes no balance at another index.
   `step_weight`, `step_base_split`, the `intervalGain_*` theorems and `joining_growth_from_admission` no longer take `delay`.
   The delegated-branch lemmas of `Execution/Proofs/Evm/Call/Reads.lean` take `isProtocolVerifier fork address = false`.
 - In Lean, the execution layer calls the two PQ registration contracts of EIP-8483 at the end of each block from Hegotá ([#5689](https://github.com/ethereum/EthLib/issues/5689)).

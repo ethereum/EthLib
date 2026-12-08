@@ -3162,7 +3162,8 @@ theorem slash_floor_across (h : Setting config checks g split fin pulled anc cou
               ⟨farM, -⟩ | exactM
             · exact absurd (exM.symm.trans farM) assigned
             · have lower := (shared.append (toC.append toM1)).exit_withdrawable_delay h.genesis
-                (Nat.lt_trans low (by decide)) v.toNat u foundU assigned
+                (absurd · (Nat.not_le_of_lt (Nat.lt_trans low (by decide)))) v.toNat u foundU
+                assigned
               have gap := (shared.append (toC.append toM1)).exit_activation_gap h.genesis
                 (Nat.lt_trans low (by decide)) v.toNat u foundU assigned
               have delayPos := (Internal.Setting.delay h)

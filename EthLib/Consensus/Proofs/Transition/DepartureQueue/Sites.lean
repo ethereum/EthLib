@@ -2127,16 +2127,16 @@ theorem consolidationQueue_dispatch {fork : Fork} (electra : .pectra ≤ fork)
 
 /-- A slot step keeps the consolidation queue, across its epoch and its fork upgrades.
 
-It does so at every fork from Electra, before PQ. -/
+It does so at every fork from Electra, when the step does not cross into PQ. -/
 theorem advanceSlotAcross_consolidationQueue {u v : ForkedBeaconState preset}
-    (electra : .pectra ≤ u.fork) (target : .pectra ≤ v.fork) (beforePq : v.fork < .pq)
+    (electra : .pectra ≤ u.fork) (target : .pectra ≤ v.fork) (within : PqUncrossed u.fork v.fork)
     (ok : advanceSlotAcross config checks u = .ok v) :
     v.state.earliestConsolidationEpoch target = u.state.earliestConsolidationEpoch electra ∧
       v.state.consolidationBalanceToConsume target =
         u.state.consolidationBalanceToConsume electra := by
   obtain ⟨advanced, advancedOk, upgraded⟩ := bind_ok_iff.mp ok
   obtain ⟨frame, _, _, _⟩ := upgrades_departureQueues (s := ⟨u.fork, advanced⟩)
-    electra beforePq upgraded target
+    electra within upgraded target
   have both := (congrArg (fun q => q.2.2) frame).trans
     (slot_consolidationFrame electra advancedOk)
   exact ⟨congrArg Prod.fst both, congrArg (fun q => q.2.1) both⟩
@@ -2276,7 +2276,7 @@ private theorem step_indexedTrace_sites_cap {x y : ForkedBeaconState preset}
   | slot ok =>
     obtain ⟨advanced, advancedOk, upgraded⟩ := bind_ok_iff.mp ok
     obtain ⟨frame, data, _, _⟩ := upgrades_departureQueues (s := ⟨x.fork, advanced⟩)
-      electra beforePq upgraded targetElectra
+      electra (.inl beforePq) upgraded targetElectra
     obtain ⟨calls, firsts, trace, covered, exitRates, appended⟩ :=
       slot_indexedTrace electra indexable exitCap below advancedOk
     have consolidationFrame := slot_consolidationFrame electra advancedOk

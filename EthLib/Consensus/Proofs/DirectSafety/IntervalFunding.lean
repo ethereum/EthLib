@@ -2739,11 +2739,11 @@ theorem _root_.EthLib.Consensus.Run.balanceEvents_bounded {g x y : ForkedBeaconS
     ∃ events, tail.balanceEvents high = .ok events ∧ EventsBounded events :=
   shared.balanceEvents_bounded_of_lt_hegota tail genesis (Nat.lt_trans early (by decide)) high
 
-/-- Every step that ends before PQ has a replay of its balance events.
+/-- Every step has a replay of its balance events, at every fork.
 
 A block uses the replay of its fork; a slot replays the epoch stages before the payments. -/
 theorem _root_.EthLib.Consensus.Step.balanceEvents_ok_any_fork
-    {x y : ForkedBeaconState preset} (step : Step config checks x y) (beforePq : y.fork < .pq) :
+    {x y : ForkedBeaconState preset} (step : Step config checks x y) :
     ∃ events, step.balanceEvents = .ok events := by
   cases step with
   | @block fork _ _ engine signed due ok =>
@@ -2755,7 +2755,6 @@ theorem _root_.EthLib.Consensus.Step.balanceEvents_ok_any_fork
       simp only [Step.balanceEvents, pre, ↓reduceDIte, replay, bind, Except.bind, pure,
         Except.pure]
     · have gloas : .glamsterdam ≤ fork := Nat.le_of_not_lt pre
-      have beforePq : fork < .pq := beforePq
       obtain ⟨blockRun, rfl⟩ := applySignedBlock_steps ok
       obtain ⟨events, replay⟩ := gloasBlockBalanceReplay_result _ _ gloas engine
         signed.message blockRun.processedOk
@@ -2772,18 +2771,17 @@ theorem _root_.EthLib.Consensus.Step.balanceEvents_ok_any_fork
       obtain ⟨middle, paid, head, -, -⟩ := processEpoch_cut .payments epochOk
       rw [stagesBefore_payments] at head
       obtain ⟨added, replay⟩ := epochReplay_of_trace head (fun _ member => member) []
-      exact ⟨added ++ crossings, by simp only [Step.balanceEvents,
-        run.cachedOk, nextOk, last, ↓reduceIte, epochBalanceReplay,
-        EpochTrace.run_ok_iff.mpr replay, advanceOk, crossingOk, bind, Except.bind, pure,
-        Except.pure]⟩
-    · exact ⟨[] ++ crossings, by simp only [Step.balanceEvents, run.cachedOk,
-        nextOk, last, ↓reduceIte, advanceOk, crossingOk, bind, Except.bind, pure, Except.pure]⟩
+      exact ⟨added ++ crossings, by simp only [Step.balanceEvents, run.cachedOk, nextOk, last,
+        ↓reduceIte, epochBalanceReplay, EpochTrace.run_ok_iff.mpr replay, advanceOk, crossingOk,
+        bind, Except.bind, pure, Except.pure]⟩
+    · exact ⟨[] ++ crossings, by simp only [Step.balanceEvents, run.cachedOk, nextOk, last,
+        ↓reduceIte, advanceOk, crossingOk, bind, Except.bind, pure, Except.pure]⟩
 
 /-- Every step that ends before Heze has a replay of its balance events. -/
 theorem _root_.EthLib.Consensus.Step.balanceEvents_ok_of_lt_hegota
-    {x y : ForkedBeaconState preset} (step : Step config checks x y) (early : y.fork < .hegota) :
+    {x y : ForkedBeaconState preset} (step : Step config checks x y) (_early : y.fork < .hegota) :
     ∃ events, step.balanceEvents = .ok events :=
-  step.balanceEvents_ok_any_fork (Nat.lt_trans early (by decide))
+  step.balanceEvents_ok_any_fork
 
 /-- Every step that ends before Gloas has a replay of its balance events. -/
 theorem _root_.EthLib.Consensus.Step.balanceEvents_ok {x y : ForkedBeaconState preset}
@@ -2791,17 +2789,17 @@ theorem _root_.EthLib.Consensus.Step.balanceEvents_ok {x y : ForkedBeaconState p
     ∃ events, step.balanceEvents = .ok events :=
   step.balanceEvents_ok_of_lt_hegota (Nat.lt_trans early (by decide))
 
-/-- Every run that ends before PQ has a replay of its balance events, for every horizon.
+/-- Every run has a replay of its balance events, at every fork and for every horizon.
 
-So a premise that names the replay of such a run always holds for some list of events. -/
+So a premise that names the replay of a run always holds for some list of events. -/
 theorem _root_.EthLib.Consensus.Run.balanceEvents_ok_any_fork
-    {x y : ForkedBeaconState preset} (run : Run config checks x y) (beforePq : y.fork < .pq)
+    {x y : ForkedBeaconState preset} (run : Run config checks x y)
     (high : Nat) : ∃ events, run.balanceEvents high = .ok events := by
   induction run with
   | nil => exact ⟨[], rfl⟩
   | snoc pre step ih =>
-    obtain ⟨prior, priorOk⟩ := ih (Nat.lt_of_le_of_lt step.chainStep.fork_le beforePq)
-    obtain ⟨added, addedOk⟩ := step.balanceEvents_ok_any_fork beforePq
+    obtain ⟨prior, priorOk⟩ := ih
+    obtain ⟨added, addedOk⟩ := step.balanceEvents_ok_any_fork
     simp only [Run.balanceEvents, priorOk, addedOk, bind, Except.bind, pure, Except.pure]
     split <;> exact ⟨_, rfl⟩
 
@@ -2809,9 +2807,9 @@ theorem _root_.EthLib.Consensus.Run.balanceEvents_ok_any_fork
 
 So a premise that names the replay of such a run always holds for some list of events. -/
 theorem _root_.EthLib.Consensus.Run.balanceEvents_ok_of_lt_hegota
-    {x y : ForkedBeaconState preset} (run : Run config checks x y) (early : y.fork < .hegota)
+    {x y : ForkedBeaconState preset} (run : Run config checks x y) (_early : y.fork < .hegota)
     (high : Nat) : ∃ events, run.balanceEvents high = .ok events :=
-  run.balanceEvents_ok_any_fork (Nat.lt_trans early (by decide)) high
+  run.balanceEvents_ok_any_fork high
 
 /-- Every run that ends before Gloas has a replay of its balance events, for every horizon. -/
 theorem _root_.EthLib.Consensus.Run.balanceEvents_ok {x y : ForkedBeaconState preset}
@@ -4307,8 +4305,17 @@ private theorem funding_deposit_spending {fork : Fork} {s t : BeaconState preset
   exact ⟨nextEpoch, churn, available, finalizedSlot, pass, nextOk, churnOk, passed,
     validators, balances, by omega⟩
 
+/-- A deposit withdraws no validator by the next epoch that was not withdrawn by it before.
+
+The new validator of a deposit is not withdrawn by the next epoch either.
+
+From PQ a legacy deposit's validator is withdrawable the least delay after the current epoch.
+
+So from PQ the next epoch is at most the current epoch plus the least delay. -/
 private theorem funding_deposit_selection {fork : Fork} {s t : BeaconState preset fork}
-    {deposit : PendingDeposit} {nextEpoch : Epoch} (early : fork < .pq)
+    {deposit : PendingDeposit} {nextEpoch : Epoch}
+    (near : .pq ≤ fork → nextEpoch.toNat ≤
+      (getCurrentEpoch s).toNat + config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
     (ok : applyPendingDeposit config checks s deposit = .ok t)
     (i : Nat) (selected : ∀ v, s.validators.data[i]? = some v →
       ¬ v.withdrawableEpoch < nextEpoch) :
@@ -4324,20 +4331,28 @@ private theorem funding_deposit_selection {fork : Fork} {s t : BeaconState prese
   · exact selected v found
   · rw [increaseBalance_validators raised] at found
     exact selected v found
-  · rw [depositExtras_of_lt_pq early] at added
-    rcases addValidatorToRegistry_validator added found with old | rfl
+  · rcases addValidatorToRegistry_validator added found with old | rfl
     · exact selected v old
-    · exact fresh _ rfl
+    · rcases depositExtras_cases (config := config) (state := s) deposit with
+        ⟨-, far⟩ | ⟨late, -, -, withdrawable⟩
+      · exact fresh _ far
+      · -- A legacy deposit at PQ withdraws the least delay after the current epoch.
+        change ¬ (depositExtras config s deposit).withdrawableEpoch < nextEpoch
+        rw [UInt64.lt_iff_toNat_lt, withdrawable]
+        have := near late
+        omega
 
+/-- A deposit to a validator withdrawn by the next epoch changes no balance of one not withdrawn.
+
+It holds at every fork. -/
 private theorem funding_withdrawn_deposit {fork : Fork} {s t : BeaconState preset fork}
-    {deposit : PendingDeposit} {nextEpoch : Epoch} {exited : Bool} (early : fork < .pq)
+    {deposit : PendingDeposit} {nextEpoch : Epoch} {exited : Bool}
     (status : depositTargetStatus s nextEpoch deposit.pubkey = .ok (exited, true))
     (ok : applyPendingDeposit config checks s deposit = .ok t)
     (i : Nat) (selected : ∀ v, s.validators.data[i]? = some v →
       ¬ v.withdrawableEpoch < nextEpoch) :
     actualBalanceAt ⟨fork, t⟩ i = actualBalanceAt ⟨fork, s⟩ i := by
   unfold depositTargetStatus at status
-  rw [depositRegistryKey_of_lt_pq early] at status
   split at status
   · rename_i position found
     simp only [bind_ok_iff] at status
@@ -4352,7 +4367,7 @@ private theorem funding_withdrawn_deposit {fork : Fork} {s t : BeaconState prese
       subst i
       rw [indexEq] at read
       exact selected validator read withdrawn
-    have kept := (applyPendingDeposit_known_balances early found ok).2 i other
+    have kept := applyPendingDeposit_known_others found ok i other
     simp only [actualBalanceAt, kept]
   · cases status
 
@@ -4494,7 +4509,7 @@ private theorem funding_withdrawn_change {fork : Fork} {s t : BeaconState preset
     simp only [Option.map_some, Option.getD_some]
     by_cases withdrawn : v.withdrawableEpoch ≤ getCurrentEpoch s
     · simp [withdrawn]
-    · have unchanged := funding_withdrawn_deposit early status ok i (by
+    · have unchanged := funding_withdrawn_deposit status ok i (by
         intro w same
         have equal := Option.some.inj (read.symm.trans same)
         subst w
@@ -4602,7 +4617,8 @@ private theorem funding_pass_potential {fork : Fork} {stop : PendingDeposit → 
         (frame.balancesMatch matched) (frame.exitsOrdered ordered)
         (ActivationExitOrder.applyPendingDeposit early activation credited) (epoch ▸ nextEq)
         (fun i outside pending =>
-          funding_deposit_selection early credited i (selected i outside pending))
+          funding_deposit_selection
+            (absurd · (Nat.not_le_of_lt early)) credited i (selected i outside pending))
       have one := funding_withdrawn_selected queue indices (exited := status.1) early
         (by
           have equal : status = (status.1, true) := by cases status; simp_all
@@ -4645,7 +4661,8 @@ private theorem funding_pass_potential {fork : Fork} {stop : PendingDeposit → 
       (frame.balancesMatch matched) (frame.exitsOrdered ordered)
       (ActivationExitOrder.applyPendingDeposit early activation credited) (epoch ▸ nextEq)
       (fun i outside pending =>
-        funding_deposit_selection early credited i (selected i outside pending))
+        funding_deposit_selection
+          (absurd · (Nat.not_le_of_lt early)) credited i (selected i outside pending))
     have one := funding_pending_deposit queue matched credited
     have spent := (Uint64.addChecked_ok_iff.mp
       (mapError_ok_iff.mp (liftAccessor_ok.mp totalOk))).2
@@ -4843,13 +4860,14 @@ private theorem funding_pass_selected {fork : Fork} {stop : PendingDeposit → B
       · cases ok
       rename_i result passed
       cases ok
-      have chosen := fun i hi => funding_deposit_selection early credited i (selected i hi)
+      have chosen := fun i hi => funding_deposit_selection
+        (absurd · (Nat.not_le_of_lt early)) credited i (selected i hi)
       have ih := funding_pass_selected indices early (deposits := rest) passed
         ((applyPendingDeposit_kept credited).1 matched) chosen
       have unchanged : ∀ i ∈ indices,
           actualBalanceAt ⟨fork, t⟩ i = actualBalanceAt ⟨fork, s⟩ i := by
         intro i hi
-        apply funding_withdrawn_deposit (exited := status.1) early _ credited i (selected i hi)
+        apply funding_withdrawn_deposit (exited := status.1) _ credited i (selected i hi)
         have eq : status = (status.1, true) := by cases status; simp_all
         exact eq ▸ (liftAccessor_ok.mp statusOk)
       simpa only [Finset.sum_congr rfl (fun i hi => congrArg
@@ -4874,7 +4892,8 @@ private theorem funding_pass_selected {fork : Fork} {stop : PendingDeposit → B
     cases ok
     have ih := funding_pass_selected indices early (deposits := rest) passed
       ((applyPendingDeposit_kept credited).1 matched)
-      (fun i hi => funding_deposit_selection early credited i (selected i hi))
+      (fun i hi => funding_deposit_selection
+        (absurd · (Nat.not_le_of_lt early)) credited i (selected i hi))
     have spent := (Uint64.addChecked_ok_iff.mp
       (mapError_ok_iff.mp (liftAccessor_ok.mp totalOk))).2
     have credit := (funding_selected_credit s t indices).trans

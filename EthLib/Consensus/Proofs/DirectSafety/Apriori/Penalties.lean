@@ -135,12 +135,10 @@ private theorem contains_epochs {g a u w : ForkedBeaconState preset} (run : Run 
 
 /-- A segment of a branch that starts in an epoch either stays in it or ends it with one slot.
 
-It holds at every fork before PQ. -/
+It holds at every fork. -/
 theorem segment_events_cases_any_fork {m n : ForkedBeaconState preset}
     (mid : Run config checks m n) (altair : .altair ≤ m.fork)
     (high : Nat) (endEpoch : (getCurrentEpoch n.state).toNat ≤ high + 1)
-    -- The run ends before PQ.
-    (beforePq : n.fork < .pq)
     -- Every step of the segment `mid` starts at the epoch of its start `m`.
     (starts : ∀ {u w : ForkedBeaconState preset} (step : Step config checks u w),
       mid.Contains step → getCurrentEpoch u.state = getCurrentEpoch m.state)
@@ -171,9 +169,8 @@ theorem segment_events_cases_any_fork {m n : ForkedBeaconState preset}
   rcases segment_slot_cases mid starts with same | ⟨u, inner, boundary, rfl, uEpoch, crossing⟩
   · exact .inl same
   right
-  obtain ⟨added, addedOk⟩ := (Step.slot boundary).balanceEvents_ok_any_fork beforePq
-  obtain ⟨during, duringOk⟩ := inner.balanceEvents_ok_any_fork
-    (Nat.lt_of_le_of_lt (Step.slot boundary).chainStep.fork_le beforePq) high
+  obtain ⟨added, addedOk⟩ := (Step.slot boundary).balanceEvents_ok_any_fork
+  obtain ⟨during, duringOk⟩ := inner.balanceEvents_ok_any_fork high
   have split : found = during ++ added := by
     simp only [Run.balanceEvents, duringOk, addedOk, bind, Except.bind,
       show (getCurrentEpoch u.state).toNat ≤ high + 1 by
@@ -225,8 +222,7 @@ theorem segment_events_cases {m n : ForkedBeaconState preset}
               e.source = .slashings ∨ e.source = .deposits ∨ e.source = .consolidations) ∧
             (∀ e ∈ rewarded.2,
               e.source = .rewards ∨ e.source = .penalties ∨ e.source = .inactivity)) := by
-  rcases segment_events_cases_any_fork mid altair high endEpoch (Nat.lt_trans early (by decide))
-    starts replayed with same |
+  rcases segment_events_cases_any_fork mid altair high endEpoch starts replayed with same |
     ⟨u, inner, boundary, during, crossings, cached, split, rest⟩
   · exact .inl same
   · exact .inr ⟨u, inner, boundary, during, crossings, cached, split,
@@ -313,8 +309,7 @@ private theorem segment_penalties_core {g x m n : ForkedBeaconState preset}
     · exact sync_penalty_envelopeWith (syncCredits total totalOk) (totalBound total totalOk)
         floorCeiling floorPositive
     · exact quiet ▸ Nat.zero_le _
-  rcases segment_events_cases_any_fork mid mAltair high endEpoch beforePq starts replayed with
-    same |
+  rcases segment_events_cases_any_fork mid mAltair high endEpoch starts replayed with same |
     ⟨u, inner, boundary, during, crossings, cached, rfl, uEpoch, crossing, duringOk,
       cachedOk, crossingsFree, crossingsQuiet, kind⟩
   · -- A segment inside its epoch pays only the sync debits of its blocks.
@@ -606,7 +601,7 @@ theorem run_cuts_of_additive {x y : ForkedBeaconState preset}
 It holds at every fork. -/
 theorem run_cuts_le_any_fork {x y : ForkedBeaconState preset}
     (high : Nat)
-    (tail : Run config checks x y) (beforePq : y.fork < .pq)
+    (tail : Run config checks x y)
     (P : ForkedBeaconState preset → Prop) (cost : BalanceEvent preset → Nat) (bound : Nat → Nat)
     (eligible : ∀ {z : ForkedBeaconState preset} (pre : Run config checks x z)
       (post : Run config checks z y), tail = pre.append post →
@@ -626,16 +621,13 @@ theorem run_cuts_le_any_fork {x y : ForkedBeaconState preset}
     (events.map cost).sum ≤ ((List.range t).map bound).sum := by
   have total := run_cuts_of_additive_any_fork tail P
     (fun r => (((r.balanceEvents high).toOption.getD []).map cost).sum) bound
-    (fun {a m n} pre post rest => by
-      have nPq := Nat.lt_of_le_of_lt (fork_le_of_chainSteps rest.chainSteps) beforePq
-      obtain ⟨one, oneOk⟩ := pre.balanceEvents_ok_any_fork
-        (Nat.lt_of_le_of_lt (fork_le_of_chainSteps post.chainSteps) nPq) high
-      obtain ⟨two, twoOk⟩ := post.balanceEvents_ok_any_fork nPq high
+    (fun {a m n} pre post _ => by
+      obtain ⟨one, oneOk⟩ := pre.balanceEvents_ok_any_fork high
+      obtain ⟨two, twoOk⟩ := post.balanceEvents_ok_any_fork high
       simp [balanceEvents_append pre post high oneOk twoOk, oneOk, twoOk, Except.toOption])
     eligible
     (fun {m n} toM mid rest starts elig => by
-      obtain ⟨found, foundOk⟩ := mid.balanceEvents_ok_any_fork
-        (Nat.lt_of_le_of_lt (fork_le_of_chainSteps rest.chainSteps) beforePq) high
+      obtain ⟨found, foundOk⟩ := mid.balanceEvents_ok_any_fork high
       simpa [foundOk, Except.toOption] using segment toM mid rest starts elig foundOk)
     t bounded
   simpa [replayed, Except.toOption] using total
@@ -643,7 +635,7 @@ theorem run_cuts_le_any_fork {x y : ForkedBeaconState preset}
 /-- The costs of a branch's replayed events fit a bound summed over its first `t` epochs. -/
 theorem run_cuts_le {x y : ForkedBeaconState preset}
     (high : Nat)
-    (tail : Run config checks x y) (early : y.fork < .glamsterdam)
+    (tail : Run config checks x y) (_early : y.fork < .glamsterdam)
     (P : ForkedBeaconState preset → Prop) (cost : BalanceEvent preset → Nat) (bound : Nat → Nat)
     (eligible : ∀ {z : ForkedBeaconState preset} (pre : Run config checks x z)
       (post : Run config checks z y), tail = pre.append post →
@@ -661,15 +653,14 @@ theorem run_cuts_le {x y : ForkedBeaconState preset}
       tail.Contains step → (getCurrentEpoch u.state).toNat < (getCurrentEpoch x.state).toNat + t)
     {events : List (BalanceEvent preset)} (replayed : tail.balanceEvents high = .ok events) :
     (events.map cost).sum ≤ ((List.range t).map bound).sum :=
-  run_cuts_le_any_fork high tail (Nat.lt_trans early (by decide)) P cost bound eligible segment t
-    bounded replayed
+  run_cuts_le_any_fork high tail P cost bound eligible segment t bounded replayed
 
 /-- The penalty and sync debits of the cohort over a branch fit the penalties of `t` epochs.
 
 At each epoch cut the cohort must have eligible stake. -/
 private theorem run_penalties_core {x y : ForkedBeaconState preset}
     (high : Nat) (gloas : Bool)
-    (tail : Run config checks x y) (beforePq : y.fork < .pq)
+    (tail : Run config checks x y)
     (eligible : ∀ {z : ForkedBeaconState preset} (pre : Run config checks x z)
       (post : Run config checks z y), tail = pre.append post →
       (getCurrentEpoch z.state).toNat < (getCurrentEpoch y.state).toNat →
@@ -694,7 +685,7 @@ private theorem run_penalties_core {x y : ForkedBeaconState preset}
     {events : List (BalanceEvent preset)} (replayed : tail.balanceEvents high = .ok events) :
     (events.map fun e => ∑ j ∈ penaltyCohort x, floorPenaltyDebit j e).sum ≤
       windowPenaltiesWith (config := config) gloas x high t :=
-  run_cuts_le_any_fork high tail beforePq (fun z => ∑ j ∈ penaltyCohort x,
+  run_cuts_le_any_fork high tail (fun z => ∑ j ∈ penaltyCohort x,
       eligibleWeight z.state j ≤
       stakeCeilingAtWith config gloas x high (ix x z) + slashedUnwithdrawnStake x) _
     (fun t => epochPenalty preset config (startInactivityScore config x)
@@ -728,7 +719,7 @@ private theorem run_penalties_upto {g x y : ForkedBeaconState preset}
     {events : List (BalanceEvent preset)} (replayed : tail.balanceEvents high = .ok events) :
     (events.map fun e => ∑ j ∈ penaltyCohort x, floorPenaltyDebit j e).sum ≤
       windowPenaltiesWith (config := config) gloas x high t := by
-  apply run_penalties_core high gloas tail beforePq eligible ?_ t bounded replayed
+  apply run_penalties_core high gloas tail eligible ?_ t bounded replayed
   intro m n toM mid rest starts weights found ok
   have ny := UInt64.le_iff_toNat_le.mp (currentEpoch_le_of_chainSteps rest.chainSteps)
   exact segment_penalties_le shared genesis caps aligned electra twoSlots high gloas guard unit
@@ -837,7 +828,7 @@ private theorem LedgerCuts.roundLedger_of_floor (gloas : Bool)
   obtain ⟨genesis, -, caps, aligned, flag, endEpoch, guard, -, beforePq⟩ := id supported
   have xPq := Nat.lt_of_le_of_lt (fork_le_of_chainSteps tail.chainSteps) beforePq
   have unit := ceiling_unit_of_guardWith shared genesis xPq aligned electra guard
-  obtain ⟨events, replayed⟩ := tail.balanceEvents_ok_any_fork beforePq high
+  obtain ⟨events, replayed⟩ := tail.balanceEvents_ok_any_fork high
   have numeric := penaltyProducer_of_floor shared tail high gloas supported twoSlots
     electra unit floor eligible events replayed
   have horizon : ix x y + 1 ≤ driftHorizon x high + 1 := by
@@ -1278,7 +1269,8 @@ private theorem reached_exit_delay {g x z : ForkedBeaconState preset} {high : Na
       v.exitEpoch ≠ FAR_FUTURE_EPOCH → v.exitEpoch.toNat + 2 ≤ v.withdrawableEpoch.toNat := by
   obtain ⟨-, -, -, -, -, -, -, -, -, delay, -, -, -, -⟩ := guard
   intro i v found assigned
-  have delayed := (shared.append pre).exit_withdrawable_delay genesis early i v found assigned
+  have delayed := (shared.append pre).exit_withdrawable_delay genesis
+    (absurd · (Nat.not_le_of_lt early)) i v found assigned
   omega
 
 private theorem finite_of_earlier {z y : ForkedBeaconState preset}
@@ -1314,7 +1306,8 @@ private theorem retained_upgrades {s t : ForkedBeaconState preset}
     retainedFundingPotential x t.state (fundingSources t.state) cutoff =
       retainedFundingPotential x s.state (fundingSources s.state) cutoff := by
   have target : .pectra ≤ t.fork := Nat.le_trans electra (processUpgrades_fork_le ok)
-  obtain ⟨registry, balances, pending⟩ := processUpgrades_retained_data electra beforePq ok target
+  obtain ⟨registry, balances, pending⟩ :=
+    processUpgrades_retained_data electra (.inl beforePq) ok target
   simp only [retainedFundingPotential, fundingSources, electra, target, ↓reduceDIte,
     registry, effectiveAt, actualBalanceAt, balances, pending, getCurrentEpoch,
     processUpgrades_slot ok]
@@ -2220,7 +2213,7 @@ private theorem endpoint_floor_core {g x u : ForkedBeaconState preset} {high : N
   obtain ⟨r, pre, inner, split, same, starts⟩ := epoch_anchor tail
   rw [split] at whole
   have support : SupportedWith gloas shared pre high := whole.prefix
-  obtain ⟨events, replayed⟩ := pre.balanceEvents_ok_any_fork support.2.2.2.2.2.2.2.2 high
+  obtain ⟨events, replayed⟩ := pre.balanceEvents_ok_any_fork high
   let stops := fun i => Classical.choice (Stop.exists pre i)
   have read := budgets pre inner split same starts stops replayed
   have index : ix x u = ix x r := by simp only [ix, same]
@@ -3291,8 +3284,7 @@ theorem pre_run_penalties_upto (shared : Run config checks g x)
     {events : List (BalanceEvent preset)} (replayed : tail.balanceEvents high = .ok events) :
     (events.map fun e => ∑ j ∈ penaltyCohort x, floorPenaltyDebit j e).sum ≤
       windowPenalties (config := config) x high t := by
-  apply run_penalties_core high false tail (Nat.lt_trans early (by decide)) ?_ ?_ t bounded
-    replayed
+  apply run_penalties_core high false tail ?_ ?_ t bounded replayed
   · intro z pre post _ _
     have zEarly := Nat.lt_of_le_of_lt (fork_le_of_chainSteps post.chainSteps) early
     have supportedZ := pre_supported_prefix shared tail high supported pre post

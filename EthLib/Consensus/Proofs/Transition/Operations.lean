@@ -1659,6 +1659,29 @@ theorem applyPendingDeposit_known_balances {deposit : PendingDeposit} {index : N
     · simp [BeaconState.putBalance, same, Ne.symm other]
   · cases found
 
+/-- At every fork, a deposit to a known key changes no balance at another index.
+
+The key is in the form of the registry, and a refused top-up changes nothing. -/
+theorem applyPendingDeposit_known_others {deposit : PendingDeposit} {index : Nat}
+    (known : state.validators.data.findIdx? (·.pubkey == depositRegistryKey fork deposit.pubkey) =
+      some index)
+    (computed : applyPendingDeposit config checks state deposit = .ok after) :
+    ∀ i, i ≠ index → after.balances.data[i]? = state.balances.data[i]? := by
+  simp only [applyPendingDeposit, known, liftAccessor_ok, bind_ok_iff] at computed
+  obtain ⟨validatorIndex, indexOk, refused, _, computed⟩ := computed
+  intro i other
+  cases refused
+  · -- An accepted top-up raises the balance at the index of the key only.
+    simp only [Bool.false_eq_true, ↓reduceIte, increaseBalance, bind_ok_iff, liftArith,
+      mapError_ok_iff] at computed
+    simp only [liftArith, mapError_ok_iff, ofNatChecked_ok_iff] at indexOk
+    obtain ⟨_, same⟩ := indexOk
+    obtain ⟨_, _, _, _, set⟩ := computed
+    obtain ⟨_, rfl⟩ := setBalance_ok set
+    simp [BeaconState.putBalance, same, Ne.symm other]
+  · simp only [↓reduceIte, pure, Except.pure, Except.ok.injEq] at computed
+    rw [computed]
+
 /-- Applying deposits in order adds the amounts of some of them to the balances.
 
 The others are droppable at the start, and the sum of the balances rises by the amounts added.

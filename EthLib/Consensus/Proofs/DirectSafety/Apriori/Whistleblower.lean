@@ -78,7 +78,7 @@ private theorem slashing_step_support {config : Config} {checks : SignatureCheck
   let chosen (e : BalanceEvent preset) (i : Nat) : Bool :=
     !(e.before.state.validators.data[i]?.map (·.slashed)).getD true &&
       (e.after.state.validators.data[i]?.map (·.slashed)).getD false
-  have sites := step.balanceEvents_sites_any_fork beforePq holds compounding replayed
+  have sites := step.balanceEvents_sites_any_fork (.inl beforePq) holds compounding replayed
   by_cases source : e.source = .slashings
   · simp only [source, ↓reduceIte]
     by_cases positive : 0 < e.creditLimit
@@ -119,7 +119,7 @@ private theorem slashing_run_count_le {config : Config} {checks : SignatureCheck
     simp only [selected, ↓reduceIte, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at rest
     obtain ⟨added, addedOk, rfl⟩ := rest
     have previous := ih (Nat.lt_of_le_of_lt step.chainStep.fork_le beforePq) selected priorOk
-    have next := slashing_step_count_le step beforePq
+    have next := slashing_step_count_le step (.inl beforePq)
       (run_justified_separated (shared.append pre) genesis).1 compounding addedOk i
     rw [List.countP_append]
     cases flag : (middle.state.validators.data[i]?.map (·.slashed)).getD false with
@@ -205,7 +205,7 @@ private theorem slashing_run_support {config : Config} {checks : SignatureChecks
               !(event.before.state.validators.data[i]?.map (·.slashed)).getD true &&
                 (event.after.state.validators.data[i]?.map (·.slashed)).getD false) :=
             List.countP_pos_iff.mpr ⟨e, new, chosen⟩
-          have counted := slashing_step_count_le step beforePq
+          have counted := slashing_step_count_le step (.inl beforePq)
             (run_justified_separated (shared.append pre) genesis).1 compounding addedOk i
           have active : (!(middle.state.validators.data[i]?.map (·.slashed)).getD false &&
               (last.state.validators.data[i]?.map (·.slashed)).getD false) = true := by
@@ -697,7 +697,7 @@ private theorem step_slashing_le {g u v : ForkedBeaconState preset}
           (e.after.state.validators.data[i]?.map (·.slashed)).getD false) *
         (effectiveAt u i / quotientN)) ≤ freed i := by
     intro i _
-    have count := slashing_step_count_le step beforePq holds caps.compounding replayed i
+    have count := slashing_step_count_le step (.inl beforePq) holds caps.compounding replayed i
     split at count
     · rename_i newly
       simp only [Bool.and_eq_true, Bool.not_eq_true'] at newly
@@ -799,7 +799,7 @@ private theorem step_event_limits {g u v : ForkedBeaconState preset}
   rw [single_balanceEvents step replayed, Except.ok.injEq] at foundOk
   subst foundOk
   intro e member
-  have sources := step.balanceEvents_credit_sources_any_fork beforePq
+  have sources := step.balanceEvents_credit_sources_any_fork (.inl beforePq)
     (run_justified_separated shared genesis).1 replayed e member
   exact ⟨(bounded e member).1, sources.1, sources.2⟩
 
@@ -830,7 +830,7 @@ private theorem block_credits_le {g : ForkedBeaconState preset} {fork : Fork}
     · have gloas : .glamsterdam ≤ fork := Nat.le_of_not_lt early
       exact funding_block_events_gloas gloas engine signed.message
         (Step.balanceEvents_block_gloas gloas replayed)
-  have sites := step.balanceEvents_sites_any_fork beforePq
+  have sites := step.balanceEvents_sites_any_fork (.inl beforePq)
     (run_justified_separated shared genesis).1 compounding replayed
   obtain ⟨run, rfl⟩ := applySignedBlock_steps ok
   have slot : run.result.slot = s.slot := (frame_processBlock run.processedOk).slot
@@ -1019,7 +1019,7 @@ private theorem pass_le_freed {g u v : ForkedBeaconState preset}
   have invariant := Run.pendingConsolidation_invariant shared genesis electra delay
     (fun pq => absurd pq (Nat.not_le_of_lt uPq))
   have ordered := ((Run.pendingConsolidationsOrdered shared genesis delay uPq).2 electra).2
-  have sites := step.balanceEvents_sites_any_fork beforePq
+  have sites := step.balanceEvents_sites_any_fork (.inl beforePq)
     (run_justified_separated shared genesis).1
     compounding replayed
   obtain ⟨-, -, -, -, -, -, -, -, -, -, -, slashedInto, -⟩ := sites _ member
@@ -1243,8 +1243,8 @@ private theorem slot_credits_le {g u v : ForkedBeaconState preset}
     rw [← epochReset]
     simp [getCurrentEpoch, (frame_processPendingDeposits depositedOk).slot]
   have final : v.state.validators.data = updated.validators.data := by
-    rw [processUpgrades_validators_of_electra (s := ⟨u.fork, advanced⟩) electra beforePq upgrades,
-      advancedValidators]
+    rw [processUpgrades_validators_of_electra (s := ⟨u.fork, advanced⟩) electra (.inl beforePq)
+      upgrades, advancedValidators]
   have nextEpoch : (getCurrentEpoch v.state).toNat = (getCurrentEpoch u.state).toNat + 1 := by
     rw [getCurrentEpoch_toNat, getCurrentEpoch_toNat,
       show v.state.slot = next from (processUpgrades_slot upgrades).trans advancedSlot]

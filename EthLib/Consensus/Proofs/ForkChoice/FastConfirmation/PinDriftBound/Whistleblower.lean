@@ -2281,8 +2281,8 @@ private theorem created_credC_le (h : Setting config checks g split fin pulled a
   have exited := Internal.exitEpoch_toNat_lt_of_ne_far set
   have held : (getCurrentEpoch counted).toNat < w.withdrawableEpoch.toNat := by
     have delay := (((shared.append fromFin).append pre).snoc step).exit_withdrawable_delay
-      h.genesis (Nat.lt_of_le_of_lt (fork_le_of_chainSteps post.chainSteps)
-        (Internal.Setting.beforePq h)) v.toNat w foundB set
+      h.genesis (absurd · <| Nat.not_le_of_lt <| Nat.lt_of_le_of_lt
+        (fork_le_of_chainSteps post.chainSteps) (Internal.Setting.beforePq h)) v.toNat w foundB set
     have shallow := h.shallow
     have near := h.near
     have called := UInt64.le_iff_toNat_le.mp (Internal.Setting.called h)

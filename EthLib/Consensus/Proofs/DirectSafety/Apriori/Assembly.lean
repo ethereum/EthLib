@@ -1481,7 +1481,8 @@ private theorem upgrades_reserved_facts {x u v : ForkedBeaconState preset} {high
       QueueErasure queue (pendingQueue v) ∧ RetiredActivated v.state owned.retired ∧
       EndpointCoverAll x v owned ∧ FutureEffectiveCover x v owned := by
   have target : .pectra ≤ v.fork := Nat.le_trans electra (processUpgrades_fork_le ok)
-  obtain ⟨registry, balances, pending⟩ := processUpgrades_retained_data electra beforePq ok target
+  obtain ⟨registry, balances, pending⟩ :=
+    processUpgrades_retained_data electra (.inl beforePq) ok target
   have slot := processUpgrades_slot ok
   obtain ⟨f, s⟩ := u
   obtain ⟨g, t⟩ := v
