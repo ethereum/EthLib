@@ -13,8 +13,8 @@ Not yet released.
   A run from a state `x` at PQ in an epoch `e` past the first, by honest steps with recent votes, finalizes an epoch of at least `e + 1`, above the justified epoch at `x`, and no honest validator becomes slashable.
   The run ends in `e + 5` or before.
   `Run.Meets.append` joins two runs that meet a property of steps; `Run.Honest.built` and `Run.HonestRecent.built` show that an honest proposer may build each block of such a run.
-  The honest stake must cover two thirds of the active stake and the stake margin, with no set left out; the window, the guard and the drift premise reach `e + 4`, and the seed lookahead four epochs.
-  The drift bound and the absence of a legacy key collision are assumptions from PQ, as for `plausible_liveness_beacon_pq`.
+  The honest stake must cover two thirds of the active stake and the stake margin, with no set left out; the window and the guard reach `e + 4`, and the seed lookahead four epochs.
+  It takes the same assumptions from PQ as `plausible_liveness_beacon_pq`.
   `Run.HonestRecent.slashed_of_slashed` (`Consensus/Proofs/LivenessRecentVotes.lean`) shows that such a run slashes no validator; `Run.slashed_of_slashed_of_built` (`Consensus/Proofs/LivenessVotes.lean`) does so for any run whose blocks meet `Step.HonestlyBuilt`, and `unslashed_of_builtRun` (`Consensus/Proofs/PlausibleLivenessSteps.lean`) shows that a validator active at the end of such a run and unslashed at its start stays unslashed.
   `advanceSlotAcross_finalizesPreviousPq` now also names the finalized checkpoint, the current justified checkpoint after the first or the second end.
   `exists_epochContinuationPqLate` no longer asks for the previous-epoch room and committee sizes at a late slot of the genesis epoch, and `active_of_runWith` asks for the activity at `x` only up to the epoch of the later state.
@@ -22,9 +22,9 @@ Not yet released.
 - In Lean, plausible liveness of the beacon chain holds from PQ, for blocks that carry votes of the current epoch only (`plausible_liveness_beacon_pq`, `Consensus/Proofs/PlausibleLivenessPq.lean`, [#5627](https://github.com/ethereum/EthLib/issues/5627)).
   A run from a state `x` at PQ by honest steps finalizes the next epoch, and no honest validator becomes slashable.
   The honest stake without any set of at most the missed slots' share of the active validators, plus one each, must cover two thirds and the stake margin with the churns of Gloas; the missed slots are the last `MIN_ATTESTATION_INCLUSION_DELAY_PQ` of each tested epoch.
-  Two premises are assumptions from PQ: the drift of each branch is at most the a priori drift with the churns of Gloas, and no two keys of the run derive one legacy key.
+  `stateDrift_le_driftWith` bounds the drift of each branch from PQ; beyond the conditions on the preset and the guard, it assumes that no two keys of the run derive one legacy key, the withdrawal delays are ordered (`Config.WithdrawalDelaysOrdered`), and before PQ each consolidation backlog of the run fits the delay for unregistered validators (`Run.ConsolidationBacklogsBounded`).
   `plausible_liveness_beacon_pq_of_share` takes instead a cap on the active balances and room in the honest stake for those committees at the cap; with equal balances at the cap, the same active set over the window and the margin set aside, that is the honest share threshold plus two validators for the rounding.
-  `plausible_liveness_beacon_pq_of_quorum` takes the step that carries two thirds, at the states at the end of an epoch only, and a margin with any extra term, in place of the drift bound, the guard, the key assumption and the stake margin.
+  `plausible_liveness_beacon_pq_of_quorum` takes the step that carries two thirds, at the states at the end of an epoch only, and a margin with any extra term, in place of the drift assumptions, the guard and the stake margin.
 
 - In Lean, an honest run whose blocks also carry votes of the previous epoch keeps fresh sources in the order of the target epochs (`Run.HonestRecent`, `Run.HonestRecent.vote_fresh`, `Run.HonestRecent.source_le`, `Consensus/Proofs/LivenessRecentVotes.lean`, [#5627](https://github.com/ethereum/EthLib/issues/5627)).
   Such a late vote takes the previous justified checkpoint as its source.
@@ -2609,6 +2609,12 @@ Not yet released.
   Most of these proofs take the result to be the state after the block step, which the new step changes.
 
 ### Changes that break callers
+
+- In Lean on the PQ branch, `plausible_liveness_beacon_pq`, `plausible_liveness_beacon_pq_of_share` (`Consensus/Proofs/PlausibleLivenessPq.lean`) and `plausible_liveness_beacon_pq_late` (`Consensus/Proofs/PlausibleLivenessPqLate.lean`) no longer take the drift premise ([#5627](https://github.com/ethereum/EthLib/issues/5627)).
+  `quorum_of_stakeMarginWith` bounds the drift through `stateDrift_le_driftWith`.
+  They take instead `parameters` (`DirectSafety.Parameters`, in place of `apart` and `gloasRoots`), `aligned` (`MaxEffectiveBalancesAligned`), `delays` (`Config.WithdrawalDelaysOrdered`) and `backlog` (`Run.ConsolidationBacklogsBounded` of the run to `x`).
+  `DirectSafety.Parameters` asks for a buffer of block roots of four epochs, where `gloasRoots` asked for two, and for at least one slot an epoch.
+  The preset premises come in the order of `plausible_liveness_beacon`: `parameters caps aligned roots periodFits`.
 
 - In Lean on the PQ branch, the a priori drift bound and the quorum it keeps hold for a window at PQ ([#5627](https://github.com/ethereum/EthLib/issues/5627)).
   `stateDrift_le_driftWith`, `stateDrift_le_forkDrift`, `derivedDrift_le_driftWith`, `derivedDrift_le_forkDrift` (`Consensus/Proofs/DirectSafety/AprioriFork.lean`), `quorum_of_stakeMarginWith` and `quorum_of_forkStakeMargin` (`Consensus/Proofs/StakeMovement.lean`) take, in place of `beforePq`, that the branch does not cross into PQ (`within`), that no two keys of the run to `x` derive one legacy key (`keys`), and, from PQ at `x`, `Config.WithdrawalDelaysOrdered` (`delays`) and `Run.ConsolidationBacklogsBounded` (`backlog`).

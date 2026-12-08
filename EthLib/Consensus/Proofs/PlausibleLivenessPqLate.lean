@@ -246,12 +246,13 @@ The votes of every slot of the previous epoch are gathered there.
 
 The test of the previous epoch counts every honest validator, with two thirds of the stake. -/
 private theorem counted_quorumPqLate (valid : config.CommitteeCountsValid preset)
-    (caps : CapOrder preset)
-    (apart : preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
+    (parameters : DirectSafety.Parameters preset) (caps : CapOrder preset)
+    (aligned : MaxEffectiveBalancesAligned preset) (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
     (lookahead : 4 ≤ preset.MAX_SEED_LOOKAHEAD.toNat)
     {g x z : ForkedBeaconState preset} (shared : Run config checks g x)
     (genesis : Genesis (config := config) (checks := checks) g) (pq : .pq ≤ x.fork)
-    (keys : ¬ LegacyKeyCollision shared.legacyKeys)
+    (keys : ¬ LegacyKeyCollision shared.legacyKeys) (delays : config.WithdrawalDelaysOrdered)
+    (backlog : shared.ConsolidationBacklogsBounded)
     (guard : aprioriGuardAtWith config true x ((getCurrentEpoch x.state).toNat + 3))
     {honest : Finset ValidatorIndex} {payloadVote : Slot → UInt64}
     {key : ValidatorIndex → Signatures.SecretKey} {vrfSeed : ValidatorIndex → Bytes32}
@@ -271,11 +272,6 @@ private theorem counted_quorumPqLate (valid : config.CommitteeCountsValid preset
       (getCurrentEpoch w.state).toNat ≤ (getCurrentEpoch x.state).toNat + 4 →
         PqLateContinuationConditions config checks honest payloadVote key vrfSeed late proposals
           gap w)
-    (drift : ∀ (w : ForkedBeaconState preset) (run : Run config checks x w),
-      run.HonestRecent config honest payloadVote late key vrfSeed → run.BlocksAt proposals →
-      (getCurrentEpoch w.state).toNat ≤ (getCurrentEpoch x.state).toNat + 4 →
-        stateDrift x w ≤
-          driftWith (config := config) true x ((getCurrentEpoch x.state).toNat + 3))
     (run : Run config checks x z)
     (honestRun : run.HonestRecent config honest payloadVote late key vrfSeed)
     (blocksRun : run.BlocksAt proposals)
@@ -300,17 +296,20 @@ private theorem counted_quorumPqLate (valid : config.CommitteeCountsValid preset
     have := congrArg UInt64.toNat equal
     omega
   obtain ⟨room, slot, slotEpoch, committees, committeesOk⟩ :=
-    previousEpoch_of_run apart pq continuation run honestRun blocksRun high (by omega) started
+    previousEpoch_of_run parameters.lookahead pq continuation run honestRun blocksRun high
+      (by omega) started
   have altair : .altair ≤ z.fork :=
     Nat.le_trans (by decide) (Nat.le_trans pq (fork_le_of_chainSteps run.chainSteps))
   refine ⟨targetIndices_previous_of_gathered valid altair last started room gathered
     (fun i member => activeZ i member _ (by omega) (getPreviousEpoch_le _)) unslashedZ slotEpoch
     committeesOk, ?_⟩
-  exact quorum_of_stakeMarginWith_of_drift shared run genesis caps true (.inr pq) keys
-    (by omega) guard (fun i member => activeZ i member _ (by omega) (UInt64.le_refl _))
+  -- The a priori drift of the run carries two thirds from `x` to `z`.
+  exact quorum_of_stakeMarginWith shared run genesis parameters caps aligned twoSlots true
+    (fun flag => absurd flag Bool.noConfusion) (.of_pq_le pq) keys (fun _ => delays)
+    (fun _ => backlog) (fun _ => (continuation z run honestRun blocksRun high).room) (by omega)
+    guard (fun i member => activeZ i member _ (by omega) (UInt64.le_refl _))
     unslashedZ (fun i member => active i member _ (by omega) (Nat.le_refl _))
-    (fun i _ slashed => honestRun.slashed_of_slashed i.toNat slashed)
-    (drift z run honestRun blocksRun high) margin
+    (fun i _ slashed => honestRun.slashed_of_slashed i.toNat slashed) margin
 
 /-! ## Plausible liveness from PQ with late votes -/
 
@@ -322,22 +321,26 @@ So at the end of each of three epochs, the test of the previous epoch counts eve
 
 The honest stake must cover two thirds of the active stake and the margin, with no other room.
 
-The drift of each branch of the continuation is a premise: no theorem bounds it at PQ yet.
+The a priori drift bounds each branch of the continuation, under its assumptions at PQ.
 
 No two keys of the run may derive one legacy key at the upgrade to PQ.
+
+The withdrawal delays are ordered.
+
+Before PQ each consolidation backlog of the run to `x` fits the delay for unregistered validators.
 
 The committee counts of the configuration must be valid. -/
 theorem plausible_liveness_beacon_pq_late
     [∀ fork, LawfulSszProjection (BeaconState preset fork)]
     [∀ fork, LawfulSszType (BeaconBlockBody preset fork)]
     [NeZero preset.SYNC_COMMITTEE_SIZE.toNat] (valid : config.CommitteeCountsValid preset)
-    -- The preset orders its caps and meets the bounds of the honest block.
-    (caps : CapOrder preset)
-    (apart : preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
+    -- The preset meets the parameters of accountable safety and the bounds of the honest block.
+    --
+    -- It orders its caps, and its largest effective balances are whole numbers of increments.
+    (parameters : DirectSafety.Parameters preset) (caps : CapOrder preset)
+    (aligned : MaxEffectiveBalancesAligned preset) (roots : preset.RootsReachPreviousEpoch)
     (periodFits :
       preset.EPOCHS_PER_ETH1_VOTING_PERIOD.toNat * preset.SLOTS_PER_EPOCH.toNat < 2 ^ 64)
-    (roots : preset.RootsReachPreviousEpoch)
-    (gloasRoots : 2 * preset.SLOTS_PER_EPOCH.toNat ≤ preset.SLOTS_PER_HISTORICAL_ROOT.toNat)
     (increment : preset.EFFECTIVE_BALANCE_INCREMENT ≠ 0)
     (scaled : preset.EFFECTIVE_BALANCE_INCREMENT.toNat * preset.BASE_REWARD_FACTOR.toNat < 2 ^ 64)
     (incrementLe : preset.EFFECTIVE_BALANCE_INCREMENT.toNat ≤ preset.largestEffectiveBalance)
@@ -354,6 +357,12 @@ theorem plausible_liveness_beacon_pq_late
     --
     -- Such a pair would be a collision of Keccak-256.
     (keys : ¬ LegacyKeyCollision shared.legacyKeys)
+    -- Assume the delay for unregistered validators is at least the least withdrawal delay.
+    (delays : config.WithdrawalDelaysOrdered)
+    -- Assume that before PQ each consolidation backlog of the run to `x` fits that delay.
+    --
+    -- The states of the run from PQ on meet it vacuously.
+    (backlog : shared.ConsolidationBacklogsBounded)
     -- The guard of the a priori drift, with the churns of Gloas, holds at `x` through `e + 4`.
     (guard : aprioriGuardAtWith config true x ((getCurrentEpoch x.state).toNat + 3))
     {honest : Finset ValidatorIndex} {payloadVote : Slot → UInt64}
@@ -413,15 +422,7 @@ theorem plausible_liveness_beacon_pq_late
       run.HonestRecent config honest payloadVote late key vrfSeed → run.BlocksAt proposals →
       (getCurrentEpoch w.state).toNat ≤ (getCurrentEpoch x.state).toNat + 4 →
         PqLateContinuationConditions config checks honest payloadVote key vrfSeed late proposals
-          gap w)
-    -- Assume that the drift of each such run is at most the a priori drift with Gloas.
-    --
-    -- Before PQ a theorem gives it; from PQ it is an assumption.
-    (drift : ∀ (w : ForkedBeaconState preset) (run : Run config checks x w),
-      run.HonestRecent config honest payloadVote late key vrfSeed → run.BlocksAt proposals →
-      (getCurrentEpoch w.state).toNat ≤ (getCurrentEpoch x.state).toNat + 4 →
-        stateDrift x w ≤
-          driftWith (config := config) true x ((getCurrentEpoch x.state).toNat + 3)) :
+          gap w) :
     -- Then a run from `x` by honest steps finalizes `e + 1` or later, above the justified epoch.
     --
     -- It ends in `e + 5` or before.
@@ -434,8 +435,11 @@ theorem plausible_liveness_beacon_pq_late
       x.state.currentJustifiedCheckpoint.epoch < y.state.finalizedCheckpoint.epoch ∧
       (getCurrentEpoch y.state).toNat ≤ (getCurrentEpoch x.state).toNat + 5 ∧
       ∀ i ∈ honest, ¬SlashableIn (old ∪ run.votes) i := by
-  have positive : 0 < preset.SLOTS_PER_EPOCH.toNat := by
-    have := roots.twoSlots
+  have twoSlots := roots.twoSlots
+  have positive : 0 < preset.SLOTS_PER_EPOCH.toNat := by omega
+  have apart := parameters.lookahead
+  have fourRoots := parameters.roots
+  have gloasRoots : 2 * preset.SLOTS_PER_EPOCH.toNat ≤ preset.SLOTS_PER_HISTORICAL_ROOT.toNat := by
     omega
   have invariantX := Run.invariant (Genesis.invariant genesis) shared
   -- The slot step out of each state of the continuation stays in the fork of `x`.
@@ -539,16 +543,19 @@ theorem plausible_liveness_beacon_pq_late
   have blocksR4 : (r1.append t4).BlocksAt proposals := blocks1.append blocksT4
   obtain ⟨n4, ok4⟩ := nextOf (r1.append t4) honestR4 blocksR4 (by omega)
   -- At the ends of `e + 2`, `e + 3` and `e + 4` honest validators justify the previous epoch.
-  obtain ⟨counted2, quorum2⟩ := counted_quorumPqLate valid caps apart lookahead shared genesis pq
-    keys guard active unslashed margin continuation drift (r1.append t2) (honestR1.append honestT2)
+  obtain ⟨counted2, quorum2⟩ := counted_quorumPqLate valid parameters caps aligned twoSlots
+    lookahead shared genesis pq keys delays backlog guard active unslashed margin continuation
+    (r1.append t2) (honestR1.append honestT2)
     (blocks1.append blocksT2) (by dsimp only; omega) (by dsimp only; omega) lastZ2
     previousGatheredZ2
-  obtain ⟨counted3, quorum3⟩ := counted_quorumPqLate valid caps apart lookahead shared genesis pq
-    keys guard active unslashed margin continuation drift (r1.append t3) (honestR1.append honestT3)
+  obtain ⟨counted3, quorum3⟩ := counted_quorumPqLate valid parameters caps aligned twoSlots
+    lookahead shared genesis pq keys delays backlog guard active unslashed margin continuation
+    (r1.append t3) (honestR1.append honestT3)
     (blocks1.append blocksT3) (by dsimp only; omega) (by dsimp only; omega) lastZ3
     previousGatheredZ3
-  obtain ⟨counted4, quorum4⟩ := counted_quorumPqLate valid caps apart lookahead shared genesis pq
-    keys guard active unslashed margin continuation drift (r1.append t4) honestR4 blocksR4
+  obtain ⟨counted4, quorum4⟩ := counted_quorumPqLate valid parameters caps aligned twoSlots
+    lookahead shared genesis pq keys delays backlog guard active unslashed margin continuation
+    (r1.append t4) honestR4 blocksR4
     (by dsimp only; omega) (by dsimp only; omega) lastZ4 previousGatheredZ4
   have pastGenesis : GENESIS_EPOCH + 1 < getCurrentEpoch z2 := by
     rw [UInt64.lt_iff_toNat_lt, epochZ2Nat]
