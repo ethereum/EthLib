@@ -15,13 +15,13 @@ The [node type] fixes the fields of a view.
 
 Each block before Gloas has one node, which the source calls full, whatever the fork of the store.
 
-The [heads endpoint] gives the leaves of the tree.
+The [heads endpoint] gives the leaves of the tree, from Gloas as nodes, so a block can appear twice.
 
 SOUNDNESS.md records how this module reads the points that the source leaves open.
 
 [fork choice endpoint]: https://github.com/ethereum/beacon-APIs/blob/2178c8426a92d514d179a8c5ef7e00e948da3a50/apis/debug/fork_choice.v2.yaml
 [node type]: https://github.com/ethereum/beacon-APIs/blob/2178c8426a92d514d179a8c5ef7e00e948da3a50/types/fork_choice.yaml
-[heads endpoint]: https://github.com/ethereum/beacon-APIs/blob/2178c8426a92d514d179a8c5ef7e00e948da3a50/apis/debug/heads.v2.yaml
+[heads endpoint]: https://github.com/ethereum/beacon-APIs/blob/9341b5ce809aeff0d62ca3bbdd3f591fe020238a/apis/debug/heads.v2.yaml
 -/
 
 @[expose] public section
@@ -90,7 +90,9 @@ structure ChainHead where
   root : Root
   /-- The slot of that block. -/
   slot : Slot
-  /-- Whether the execution chain that one of its leaves ends at is not yet verified. -/
+  /-- The status of the payload of the leaf, as the API names it. -/
+  payloadStatus : PayloadStatus
+  /-- Whether the execution chain that the leaf ends at is not yet verified. -/
   executionOptimistic : Bool
   deriving DecidableEq, Repr
 
@@ -305,22 +307,21 @@ def nodeViews (config : Config) (store : Store preset fork)
   -- The weights read the votes of the justified state, tallied once and shared by every node.
   (viewNodes store config).mapM (nodeView config store optimistic store.justifiedTally)
 
-/-- The leaves of the tree that the API shows, by the roots of their blocks, each once. -/
+/-- The leaves of the tree that the API shows, one per node, with the status that the API names.
+
+The source says a beacon node should give the status, which must be full before Gloas. -/
 def chainHeads (config : Config) (store : Store preset fork)
     (optimistic : OptimisticStore preset fork) : Except ForkChoiceError (List ChainHead) := do
   let leaves ← viewLeaves store config
-  -- The source gives a root per head and no payload status; EthLib lists each block once.
-  --
-  -- A block of Gloas is listed when its empty or its full node is a leaf.
-  (leaves.map (·.root)).eraseDups.mapM fun root => do
-    let block ← store.block root
-    -- The flag is set when the chain that one of its leaves ends at is optimistic.
-    --
-    -- The chain ends where the node that the API names ends: a block before Gloas is full.
-    let validities ← (leaves.filter (·.root = root)).mapM fun leaf =>
-      nodeValidity optimistic ⟨leaf.root, viewStatus store config leaf⟩
-    -- The source: the root, the slot and the optimistic flag of the head.
-    return { root, slot := block.slot, executionOptimistic := validities.contains .optimistic }
+  -- The source: from Gloas a leaf is a node, so a block can be listed as empty and as full.
+  leaves.mapM fun leaf => do
+    let block ← store.block leaf.root
+    -- The status that the API names, which the source requires to be full before Gloas.
+    let status := viewStatus store config leaf
+    -- The flag reads the execution chain that this node ends at.
+    let validity ← nodeValidity optimistic ⟨leaf.root, status⟩
+    return { root := leaf.root, slot := block.slot, payloadStatus := status,
+             executionOptimistic := validity == .optimistic }
 
 /-! ## Responses -/
 
@@ -354,6 +355,8 @@ def ForkChoiceNodeView.toJson (view : ForkChoiceNodeView) : Json :=
 /-- The JSON object of a leaf. -/
 def ChainHead.toJson (head : ChainHead) : Json :=
   Json.mkObj [("root", .str (toHex ⟨head.root.toArray⟩)), ("slot", uintJson head.slot),
+    -- The source makes the status optional, but a beacon node should give it, so EthLib does.
+    ("payload_status", .str (payloadStatusName head.payloadStatus)),
     ("execution_optimistic", .bool head.executionOptimistic)]
 
 /-- The response of the fork choice endpoint, or the error with code 500. -/
