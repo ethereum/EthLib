@@ -16,7 +16,7 @@ Unlike the precompile of EIP-7951, it rejects every signature with `s` above hal
 
 Once the gas covers the verifier price, every low-`s` signature from signing proves its claim.
 
-With `s` normalized into the lower half and enough gas, every signature from signing proves its claim.
+With `s` normalized to the lower half and enough gas, every signature from signing proves its claim.
 
 Source: [EIP-8141][eip-8141] and [EIP-7951][eip-7951].
 
