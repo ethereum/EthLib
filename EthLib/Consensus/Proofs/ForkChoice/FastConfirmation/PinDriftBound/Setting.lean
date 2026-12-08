@@ -2262,7 +2262,7 @@ An epoch pass applies at most `MAX_PENDING_DEPOSITS_PER_EPOCH` deposits, in one 
 So the keys are at most that many for each epoch that the step leaves. -/
 private theorem step_deposit_keys {g : ForkedBeaconState preset}
     (genesis : Genesis config checks g) {x y : ForkedBeaconState preset}
-    (shared : Run config checks g x) (step : Step config checks x y)
+    (shared : Run config checks g x) (step : Step config checks x y) (beforePq : y.fork < .pq)
     (delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat) :
     ∃ D : Finset ℕ, D.card ≤ preset.MAX_PENDING_DEPOSITS_PER_EPOCH.toNat *
         ((getCurrentEpoch y.state).toNat - (getCurrentEpoch x.state).toNat) ∧
@@ -2299,7 +2299,7 @@ private theorem step_deposit_keys {g : ForkedBeaconState preset}
     by_cases any : ∃ e ∈ events, e.source = .deposits
     · obtain ⟨sites, ends, single⟩ :=
         DirectSafety.Apriori.Internal.Step.slot_deposit_site shared genesis across
-          (Nat.lt_trans early (by decide)) delay eventsOk
+          beforePq delay eventsOk
       have epochNext := ends any
       obtain ⟨e0, mem0, dep0⟩ := any
       obtain ⟨electra, a, b, matched, -, -, deposited, before0, after0⟩ := sites e0 mem0 dep0
@@ -2406,7 +2406,8 @@ theorem credited_piece {g : ForkedBeaconState preset}
         (c := max 1 preset.EPOCHS_PER_SYNC_COMMITTEE_PERIOD.toNat) low
       omega
     obtain ⟨B, D, cardB, cardD, hB, hDep, hS, hP⟩ := ih uEarly uSame
-    obtain ⟨Ds, cardDs, hDs⟩ := step_deposit_keys genesis (shared.append pre) step delay
+    obtain ⟨Ds, cardDs, hDs⟩ := step_deposit_keys genesis (shared.append pre) step
+      (Nat.lt_trans early (by decide)) delay
     have cardUnion : (D ∪ Ds).card ≤ preset.MAX_PENDING_DEPOSITS_PER_EPOCH.toNat *
         ((getCurrentEpoch l.state).toNat - (getCurrentEpoch x.state).toNat) := by
       have joined := Nat.mul_le_mul_left preset.MAX_PENDING_DEPOSITS_PER_EPOCH.toNat
@@ -2705,7 +2706,7 @@ theorem credited_pieces_seated {g : ForkedBeaconState preset}
     have vEarly : v.fork < .glamsterdam :=
       Nat.lt_of_le_of_lt (fork_le_of_chainSteps post.chainSteps) early
     obtain ⟨Ds, cardDs, hDs⟩ := step_deposit_keys genesis (shared.append pre) (Step.slot ok)
-      delay
+      (Nat.lt_trans vEarly (by decide)) delay
     have stepUp := UInt64.le_iff_toNat_le.mp
       (Step.slot ok : Step config checks m v).chainStep.currentEpoch_le
     have postUp := UInt64.le_iff_toNat_le.mp (currentEpoch_le_of_chainSteps post.chainSteps)

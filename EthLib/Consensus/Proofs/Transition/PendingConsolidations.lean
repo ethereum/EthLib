@@ -1381,7 +1381,7 @@ theorem _root_.EthLib.Consensus.EpochStage.Edge.pendingConsolidationInvariant
 
 end PendingConsolidationInvariant
 
-/-- From Electra, the pending consolidations withdraw in queue order, after the epoch `bound`.
+/-- From Electra, unslashed pending sources withdraw in queue order, all after the epoch `bound`.
 
 It adds three facts about each source to the invariant of the pending consolidations.
 
@@ -1423,7 +1423,9 @@ def PendingApart {f : Fork} (s : BeaconState preset f) : Prop :=
 
 Each names two different validators of the registry.
 
-A slot and the upgrades keep it, and so does a block when the withdrawal delay is positive. -/
+A slot and the upgrades that do not cross into PQ keep it.
+
+A block keeps it when the withdrawal delay is positive. -/
 def PendingConsolidationsSound (config : Config) {f : Fork} (s : BeaconState preset f) : Prop :=
   PendingConsolidationsOrdered config (getCurrentEpoch s).toNat s ∧ PendingApart s
 
@@ -2328,7 +2330,9 @@ theorem advanceSlot (holds : PendingConsolidationsSound config state)
 
 /-- The upgrades due at a slot keep the queue sound.
 
-They must not cross into PQ, whose upgrade lowers the exit epochs of unregistered validators. -/
+They must not cross into PQ.
+
+That upgrade keeps the order only with the delays in order and a backlog that fits. -/
 theorem processUpgrades {forked upgraded : ForkedBeaconState preset}
     (holds : PendingConsolidationsSound config forked.state)
     (ok : processUpgrades config checks forked = .ok upgraded)
@@ -2408,7 +2412,9 @@ So no pending source can withdraw at the current epoch, whether it is slashed or
 
 From PQ it assumes two delays in order and a backlog that fits before the upgrade.
 
-The upgrade lowers the withdrawable epoch of an unregistered source to the fork epoch plus a delay.
+The upgrade lowers the withdrawable epoch of an unslashed unregistered source.
+
+It lowers it to the fork epoch plus a delay.
 
 The delay is the one for unregistered validators.
 
