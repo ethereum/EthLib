@@ -256,9 +256,9 @@ theorem proofMessage_fields (code : ByteArray) :
       (proofMessage fork blockEnv env gasPrice precompiles index frame run code).code = code :=
   ⟨rfl, rfl, rfl, rfl, rfl⟩
 
-/-- A claim fails without a call when its target has no custom verifier code.
+/-- A claim fails when its target is neither a protocol verifier nor a contract verifier.
 
-This applies to precompiles, accounts without code, and EIP-7702 delegations. -/
+The target is a precompile, an account with no code, or an EIP-7702 delegation. -/
 theorem proveClaim_false_of_nonVerifier
     (hnotProto : isProtocolVerifier fork (env.tx.resolveTarget frame) = false)
     (hnone : env.tx.resolveTarget frame ∈ precompileAddresses fork ∨
@@ -300,9 +300,11 @@ theorem proveClaim_false_of_nonVerifier
       · simp only [hpre, hempty, ite_false, hcode, Except.mapError, hdel, ite_true]
         exact ⟨_, rfl⟩
 
-/-- A non-verifier proof frame with no custom code makes the transaction invalid.
+/-- A first proof frame whose target is no verifier makes the transaction invalid.
 
-This covers precompiles, codeless accounts, and EIP-7702 delegations at frame zero. -/
+The target is neither a protocol verifier nor a contract verifier.
+
+It is a precompile, an account with no code, or an EIP-7702 delegation. -/
 theorem processFrameTransaction_invalid_of_nonVerifier_proofFrame
     {validation : FrameValidation} {fees : FrameFees} {baseFee blobBaseFee : Nat}
     {state : State.TransactionState} {rest : List Frame}
