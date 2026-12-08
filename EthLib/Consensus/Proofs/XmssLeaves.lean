@@ -3,6 +3,7 @@ module
 public import EthLib.Consensus.HonestBuilder
 public import EthLib.Consensus.Proofs.HonestValidator
 public import EthLib.Cryptography.Proofs.Xmss.Leaves
+import EthLib.Consensus.Proofs.Signing
 
 /-!
 # Proofs: the leaves of the leanXMSS duties of an honest validator
@@ -12,6 +13,8 @@ From PQ a validator signs each message at a leaf of its leanXMSS key, which it c
 Each duty function signs the signing root of its object, under its domain, at the leaf given.
 
 A validator that draws the leaves of all its duties from one signer run gives each its own leaf.
+
+Duties of two kinds sign under two domain types, so they sign two roots unless SHA-256 collides.
 
 [EIP-8530][eip-8530] states the risk of a leaf used twice.
 
@@ -212,5 +215,122 @@ theorem XmssDuty.signsAt_ne {signer last : XmssSigner} {released : List UInt64}
       ∃ root, signatureOf other = prover.sign key (leafOf other) root :=
   ⟨XmssDuty.leaf_ne run drawn listed otherListed apart, (signed duty listed).signs,
     (signed other otherListed).signs⟩
+
+/-! ## Duties of two kinds sign two roots -/
+
+/-- The domain type under which a duty signs. -/
+def XmssDuty.domainType : XmssDuty → DomainType
+  | .attestation _ => DOMAIN_BEACON_ATTESTER
+  | .proposal _ => DOMAIN_BEACON_PROPOSER
+  | .aggregate _ => DOMAIN_AGGREGATE_AND_PROOF
+  | .payloadAttestation _ => DOMAIN_PTC_ATTESTER
+  | .preferences _ => DOMAIN_PROPOSER_PREFERENCES
+  | .envelope _ => DOMAIN_BEACON_BUILDER
+
+/-- Duties of two kinds sign under two domain types. -/
+theorem XmssDuty.domainType_ne {duty other : XmssDuty} (apart : duty.ctorIdx ≠ other.ctorIdx) :
+    duty.domainType ≠ other.domainType := by
+  cases duty <;> cases other <;>
+    first | exact absurd rfl apart | (dsimp only [XmssDuty.domainType]; decide)
+
+/-- The domain that a state gives for a domain type is that type, at a fork version. -/
+private theorem getDomain_computeDomain {state : BeaconState preset fork}
+    {domainType : DomainType} {epoch : Option Epoch} {domain : Domain}
+    (computed : getDomain config state domainType epoch = .ok domain) :
+    ∃ version,
+      computeDomain config domainType version state.genesisValidatorsRoot = .ok domain := by
+  unfold getDomain at computed
+  rw [mapError_ok_iff] at computed
+  exact ⟨_, computed⟩
+
+/-- A signed duty signs the signing root of an object, under a domain of its domain type. -/
+private theorem XmssDuty.SignedAt.signingRoot {state : BeaconState preset fork}
+    {prover : XMSSProver} {key : Bytes32} {leaf : UInt64} {signature : XMSSSignature}
+    {duty : XmssDuty} (signed : duty.SignedAt config state prover key leaf signature) :
+    ∃ (α : Type) (_ : SszType α) (object : α) (version : Version) (domain : Domain) (root : Root),
+      computeDomain config duty.domainType version state.genesisValidatorsRoot = .ok domain ∧
+      computeSigningRoot object domain = .ok root ∧
+      signature = prover.sign key leaf root := by
+  cases duty with
+  | attestation =>
+    obtain ⟨data, -, made⟩ := signed
+    obtain ⟨domain, root, dom, sr, signs⟩ := getAttestationXmssSignature_signsAt made
+    obtain ⟨version, dom⟩ := getDomain_computeDomain dom
+    exact ⟨_, _, data, version, domain, root, dom, sr, signs⟩
+  | proposal =>
+    obtain ⟨block, -, made⟩ := signed
+    obtain ⟨domain, root, dom, sr, signs⟩ := getBlockXmssSignature_signsAt made
+    obtain ⟨version, dom⟩ := getDomain_computeDomain dom
+    exact ⟨_, _, block, version, domain, root, dom, sr, signs⟩
+  | aggregate =>
+    obtain ⟨message, -, made⟩ := signed
+    obtain ⟨domain, root, dom, sr, signs⟩ := getAggregateAndProofXmssSignature_signsAt made
+    obtain ⟨version, dom⟩ := getDomain_computeDomain dom
+    exact ⟨_, _, message, version, domain, root, dom, sr, signs⟩
+  | payloadAttestation =>
+    obtain ⟨message, -, made⟩ := signed
+    obtain ⟨domain, root, dom, sr, signs⟩ :=
+      getPayloadAttestationMessageXmssSignature_signsAt made
+    obtain ⟨version, dom⟩ := getDomain_computeDomain dom
+    exact ⟨_, _, message.data, version, domain, root, dom, sr, signs⟩
+  | preferences =>
+    obtain ⟨preferences, -, made⟩ := signed
+    obtain ⟨root, pr, signs⟩ := getProposerPreferencesXmssSignature_signsAt made
+    unfold proposerPreferencesSigningRoot at pr
+    obtain ⟨domain, dom, sr⟩ := bind_ok_iff.mp pr
+    exact ⟨_, _, preferences, _, domain, root, dom, sr, signs⟩
+  | envelope =>
+    obtain ⟨envelope, -, -, made⟩ := signed
+    unfold getExecutionPayloadEnvelopeXmssSignature at made
+    obtain ⟨root, br, ret⟩ := bind_ok_iff.mp made
+    rw [mapError_ok_iff] at br
+    simp only [pure, Except.pure, Except.ok.injEq] at ret
+    unfold builderSigningRoot at br
+    obtain ⟨domain, dom, sr⟩ := bind_ok_iff.mp br
+    unfold liftAccessor at dom
+    rw [mapError_ok_iff] at dom
+    unfold liftSsz at sr
+    rw [mapError_ok_iff] at sr
+    obtain ⟨version, dom⟩ := getDomain_computeDomain dom
+    exact ⟨_, _, envelope, version, domain, root, dom, sr, ret.symm⟩
+
+/-- Two duties of two kinds, signed with one key, sign two different roots, or SHA-256 collides.
+
+Each root is that of signing data under a domain of the domain type of its duty.
+
+The forks, configurations, states and leaves of the two signatures may differ.
+
+The collision is between messages of the two signing data. -/
+theorem XmssDuty.SignedAt.root_ne_or_collision {otherFork : Base.Fork} {otherConfig : Config}
+    {state : BeaconState preset fork} {otherState : BeaconState preset otherFork}
+    {prover : XMSSProver} {key : Bytes32} {leaf otherLeaf : UInt64}
+    {signature otherSignature : XMSSSignature} {duty other : XmssDuty}
+    (signed : duty.SignedAt config state prover key leaf signature)
+    (otherSigned : other.SignedAt otherConfig otherState prover key otherLeaf otherSignature)
+    (apart : duty.ctorIdx ≠ other.ctorIdx) :
+    ∃ (domain otherDomain : Domain) (objectRoot otherObjectRoot root otherRoot : Root),
+      -- Each domain is one of the domain type of its duty.
+      (∃ version, computeDomain config duty.domainType version state.genesisValidatorsRoot =
+        .ok domain) ∧
+      (∃ version, computeDomain otherConfig other.domainType version
+        otherState.genesisValidatorsRoot = .ok otherDomain) ∧
+      -- Each root is that of the signing data of an object root under its domain.
+      SszType.hashTreeRoot (SigningData.mk objectRoot domain) = .ok root ∧
+      SszType.hashTreeRoot (SigningData.mk otherObjectRoot otherDomain) = .ok otherRoot ∧
+      -- Each signature signs its root with the key, at its leaf.
+      signature = prover.sign key leaf root ∧
+      otherSignature = prover.sign key otherLeaf otherRoot ∧
+      (root ≠ otherRoot ∨ ∃ x ∈ signingDataMessages objectRoot domain,
+        ∃ y ∈ signingDataMessages otherObjectRoot otherDomain, MessageCollision x y) := by
+  obtain ⟨_, _, object, version, domain, root, dom, sr, signs⟩ := signed.signingRoot
+  obtain ⟨_, _, otherObject, otherVersion, otherDomain, otherRoot, otherDom, otherSr,
+    otherSigns⟩ := otherSigned.signingRoot
+  -- Each signing root is the root of the signing data of the root of its object.
+  obtain ⟨objectRoot, objectRooted, rooted⟩ := bind_ok_iff.mp sr
+  obtain ⟨otherObjectRoot, otherObjectRooted, otherRooted⟩ := bind_ok_iff.mp otherSr
+  refine ⟨domain, otherDomain, objectRoot, otherObjectRoot, root, otherRoot, ⟨version, dom⟩,
+    ⟨otherVersion, otherDom⟩, rooted, otherRooted, signs, otherSigns, ?_⟩
+  exact computeSigningRoot_ne_or_collision_of_domainType_ne (XmssDuty.domainType_ne apart) dom
+    otherDom objectRooted otherObjectRooted sr otherSr
 
 end EthLib.Consensus
