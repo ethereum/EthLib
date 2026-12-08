@@ -5204,6 +5204,7 @@ The partial payments of the window fit the due entries of the finalized state's 
 The credited keys of the window fit its proposers, sync seats and deposit passes at every fork (`credited_piece` and its period sums `credited_pieces_seated`), and the cut of its proposer credits reads `run_cuts_of_additive_any_fork`.
 The deposit events of the window fit the reserve's deposit term at every fork: from Gloas each epoch's deposit churn is the exit churn capped at `MAX_PER_EPOCH_ACTIVATION_CHURN_LIMIT_GLOAS`, the cap that the term reads.
 A window that starts before Gloas must end before Gloas, so one that crosses the Gloas fork epoch is not covered.
+No proof of the pin's drift bound reads the setting's `fork < .glamsterdam` any more: a key that a step of the window newly slashes was activated by the epoch at the step's start, at every fork from Altair (`Step.slashed_activated_any_fork`).
 No theorem bounds the drift from Gloas yet: the setting takes `fork < .glamsterdam`.
 
 `Execution.confirmedWalk_end_on_honest_heads` in `Consensus/Proofs/ForkChoice/FastConfirmationSafety.lean` gives a bounded form of the confirming walk of [#2056](https://github.com/ethereum/EthLib/issues/2056) at every fork before Gloas, Phase 0 included.
