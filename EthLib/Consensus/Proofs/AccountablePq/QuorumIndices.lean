@@ -13,7 +13,9 @@ So a quorum is read as a set of indices.
 
 A test of justification that passes gives its indices at least two thirds of the active stake.
 
-For a run, the count needs floors weighed by key and the assumption on legacy keys.
+For a run, floors weighed by index give the count with no key read.
+
+Floors weighed by key give it too, under the assumption on legacy keys.
 
 With distinct keys at the state of a quorum, its keys and its indices weigh the same.
 -/
@@ -145,5 +147,52 @@ theorem view_quorum_count_indices {g a : ForkedBeaconState preset} (run : Run co
   rw [call.voters_eq_keysAt, stake_keysAt unique] at count
   unfold activeKeys at count
   rwa [stake_keysAt unique, registryIndices_active, stake_registryIndices] at count
+
+/-- Epoch calls through the epoch after `high` weigh their active indices above 1.5 increments.
+
+The floor reads no key, so it holds or fails alike on both sides of PQ. -/
+def EnoughIndexStake {g a : ForkedBeaconState preset} (run : Run config checks g a)
+    (high : Nat) : Prop :=
+  ∀ call : EpochCall run, (getCurrentEpoch call.cached).toNat ≤ high + 1 →
+    3 * preset.EFFECTIVE_BALANCE_INCREMENT.toNat <
+      2 * Models.stake (indexWeight call.cached)
+        (getActiveValidatorIndices call.cached (getCurrentEpoch call.cached)).toFinset
+
+/-- The step of the view, if any, weighs its active indices above 1.5 increments.
+
+This is required through the epoch after `high` and after epoch 1. -/
+def TerminalView.enoughIndices {a : ForkedBeaconState preset} (view : TerminalView config a)
+    (high : Nat) : Prop :=
+  match view with
+  | .realized => True
+  | .pulled _ _ => (getCurrentEpoch a.state).toNat ≤ high + 1 →
+      GENESIS_EPOCH + 1 < getCurrentEpoch a.state →
+      3 * preset.EFFECTIVE_BALANCE_INCREMENT.toNat <
+        2 * Models.stake (indexWeight a.state)
+          (getActiveValidatorIndices a.state (getCurrentEpoch a.state)).toFinset
+
+/-- The indices that a quorum counts weigh at least two thirds of the active stake at its state.
+
+The stake floors are weighed by index, and cover the calls and the step through `high + 1`.
+
+The target of the quorum is at most `high`.
+
+No key is read, so the run may cross the upgrade to PQ. -/
+theorem view_quorum_index_count {g a : ForkedBeaconState preset} {run : Run config checks g a}
+    {high : Nat} (enough : EnoughIndexStake run high) {view : TerminalView config a}
+    (terminal : view.enoughIndices high) (call : ViewQuorum run view)
+    (within : call.target.epoch.toNat ≤ high) :
+    2 * Models.stake (indexWeight call.state.state)
+        (getActiveValidatorIndices call.state.state (getCurrentEpoch call.state.state)).toFinset ≤
+      3 * Models.stake (indexWeight call.state.state) call.indices.toFinset := by
+  cases call with
+  | inl c =>
+    exact c.passes.stake_le_indices
+      (enough c.toEpochCall (c.currentEpoch_le.trans (Nat.add_le_add_right within 1)))
+  | inr c =>
+    rw [c.selected] at terminal
+    -- The step counts at most one epoch past its target, so within the horizon of the floor.
+    exact c.passes.stake_le_indices
+      (terminal (c.currentEpoch_le.trans (Nat.add_le_add_right within 1)) c.later)
 
 end EthLib.Consensus.DirectSafety
