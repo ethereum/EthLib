@@ -357,7 +357,7 @@ private theorem reservedReplay_slot_inside {x u v : ForkedBeaconState preset} {h
     rw [upgradeBalanceReplay.eq_def]
     simp only [notDue, Bool.false_eq_true, ↓reduceIte, pure, Except.pure]
   have nextOk := run.liftedNextOk
-  simp only [Step.balanceEvents, Step.balanceEvents_beforePq replayed, dite_true, run.cachedOk,
+  simp only [Step.balanceEvents, run.cachedOk,
     nextOk, notLast, ↓reduceIte, advanceOk, noCrossing, bind, Except.bind, pure, Except.pure,
     List.append_nil, Except.ok.injEq] at replayed
   have sameEpoch : getCurrentEpoch advanced = getCurrentEpoch s := by
@@ -686,7 +686,7 @@ private theorem reservedReplay_slotStep :
     obtain ⟨crossings, crossingOk, -⟩ := upgradeBalanceReplay_bounded upgrades
     have nextOk := run.liftedNextOk
     have eventsEq := Except.ok.inj (replayed.symm.trans
-      (Step.balanceEvents_epoch_slot ok (Step.balanceEvents_beforePq replayed) run.cachedOk
+      (Step.balanceEvents_epoch_slot ok run.cachedOk
         nextOk last recordOk advanceOk crossingOk))
     subst advancedEq
     obtain rfl := upgradeBalanceReplay_electra_nil (config := config) (checks := checks)
@@ -1005,8 +1005,8 @@ private theorem reservedReplay_run {g x y : ForkedBeaconState preset} {gloas : B
       Nat.le_trans electraX (fork_le_of_chainSteps pre.chainSteps)
     have whole := shared.append pre
     -- The replay so far keeps its queue provenanced.
-    have provenance := run_queue_provenance_any_fork shared pre genesis within priorOk electraX
-      history initialB.counters
+    have provenance := run_queue_provenance_any_fork shared pre middlePq genesis within priorOk
+      electraX history initialB.counters
     obtain ⟨_, _, lowered, initialFrom, _⟩ := history.counters_original
     -- An initial tag names a source whose exit is assigned at `x`, so its original is zero.
     have initialZero : ∀ tag ∈ queue, ∀ n, tag.tag = .initial n →
@@ -1071,7 +1071,7 @@ private theorem reservedReplay_run {g x y : ForkedBeaconState preset} {gloas : B
     | block engine signed due ok =>
       obtain ⟨queue', calls', owned', replay, reserve', assignment', erasure', retired', cover',
         future', _, fresh', trace', sites'⟩ :=
-        block x high rounding middleElectra delay caps.compounding engine signed due ok
+        block x high rounding middleElectra middlePq delay caps.compounding engine signed due ok
           addedOk queue owned prior.length payments.length calls.length
           (blockAssigned_of_originalDown pre down reserve
             (roundingAt pre (Step.block engine signed due ok) .nil rfl))
@@ -1433,8 +1433,8 @@ private theorem selected_capacity_of_run {gloas : Bool}
       omega
     have ceiling := (stepTotal_le_ceilingOn shared genesis tail electra gloas flag high endEpoch
       guard aligned unit
-      (fun head headFlag within found ok => otherCredit_le_allowanceWith_electra shared genesis
-        head caps aligned electra gloas headFlag (head.balanceEvents_beforePq xPq within ok)
+      (fun head headFlag headPq within found ok => otherCredit_le_allowanceWith_electra
+        shared genesis head caps aligned electra gloas headFlag headPq
         twoSlots high within guard ok)
       strict step contained (Nat.lt_of_le_of_lt (fork_le_of_chainSteps post.chainSteps) beforePq)
       totalRead).trans (ceilingAtWith_mono electra gloas high index)

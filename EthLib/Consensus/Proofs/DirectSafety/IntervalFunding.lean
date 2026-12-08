@@ -1235,7 +1235,9 @@ decreasing_by
 
 /-- The balance events of one step.
 
-No replay is specified from PQ: a block at PQ, or a slot that reaches PQ, fails. -/
+From Gloas, PQ included, a block step takes the Gloas replay of its block.
+
+A slot step takes the epoch replay at an epoch boundary, then the upgrades of the slot. -/
 def _root_.EthLib.Consensus.Step.balanceEvents {x y : ForkedBeaconState preset}
     (step : Step config checks x y) :
     Except TransitionError (List (BalanceEvent preset)) :=
@@ -1244,23 +1246,18 @@ def _root_.EthLib.Consensus.Step.balanceEvents {x y : ForkedBeaconState preset}
     if early : x.fork < .glamsterdam then
       return (← blockBalanceReplay (config := config) (checks := checks)
         early engine x.state signed.message).2
-    else if _beforePq : x.fork < .pq then
+    else
       return (← gloasBlockBalanceReplay (config := config) (checks := checks)
         (Nat.le_of_not_lt early) engine x.state signed.message).2
-    -- From PQ the events of a block step are not specified.
-    else throw (.accessor (.forkNotYetSpecified x.fork))
-  | .slot _ =>
-    if _beforePq : y.fork < .pq then do
-      let cached ← processSlot x.state
-      let next ← liftAccessor (liftArith (Uint64.addChecked x.state.slot 1))
-      let events ← if next % preset.SLOTS_PER_EPOCH = 0 then do
-          pure (← epochBalanceReplay (config := config) (checks := checks) cached).2
-        else pure []
-      let advanced ← advanceSlot config checks x.state
-      return events ++
-        (← upgradeBalanceReplay (config := config) (checks := checks) ⟨x.fork, advanced⟩)
-    -- A slot that reaches PQ has no replay either.
-    else throw (.accessor (.forkNotYetSpecified y.fork))
+  | .slot _ => do
+    let cached ← processSlot x.state
+    let next ← liftAccessor (liftArith (Uint64.addChecked x.state.slot 1))
+    let events ← if next % preset.SLOTS_PER_EPOCH = 0 then do
+        pure (← epochBalanceReplay (config := config) (checks := checks) cached).2
+      else pure []
+    let advanced ← advanceSlot config checks x.state
+    return events ++
+      (← upgradeBalanceReplay (config := config) (checks := checks) ⟨x.fork, advanced⟩)
 
 /-- Before Gloas, the events of a block step are those of the replay of its block.
 
@@ -1411,27 +1408,6 @@ theorem gloasBlockBalanceReplay_result {fork : Fork} (s t : BeaconState preset f
       payloadReplay, beforePq, ↓reduceDIte, bind, Except.bind]
     rfl
 
-/-- A block step with a replay is before PQ, where the events of a block step are not specified. -/
-theorem _root_.EthLib.Consensus.Step.block_balanceEvents_beforePq {fork : Fork}
-    {s t : BeaconState preset fork} {engine : ExecutionEngine preset fork}
-    {signed : SignedBeaconBlock preset fork} {due : upgradeDue config ⟨fork, s⟩ = false}
-    {ok : applySignedBlock config checks engine s signed true = .ok t}
-    {events : List (BalanceEvent preset)}
-    (replayed : (Step.block engine signed due ok).balanceEvents = .ok events) : fork < .pq := by
-  by_contra late
-  have notEarly : ¬ fork < .glamsterdam := fun early => late (Nat.lt_trans early (by decide))
-  simp [Step.balanceEvents, notEarly, late, throw, throwThe, MonadExceptOf.throw] at replayed
-
-/-- A step with a replay ends before PQ, where no replay is specified. -/
-theorem _root_.EthLib.Consensus.Step.balanceEvents_beforePq {x y : ForkedBeaconState preset}
-    {step : Step config checks x y} {events : List (BalanceEvent preset)}
-    (replayed : step.balanceEvents = .ok events) : y.fork < .pq := by
-  cases step with
-  | block engine signed due ok => exact Step.block_balanceEvents_beforePq replayed
-  | slot ok =>
-    by_contra late
-    simp [Step.balanceEvents, late, throw, throwThe, MonadExceptOf.throw] at replayed
-
 /-- From Gloas, the events of a block step are those of the Gloas replay.
 
 That replay ends at the state after the block. -/
@@ -1444,11 +1420,10 @@ theorem _root_.EthLib.Consensus.Step.balanceEvents_block_gloas {fork : Fork}
     gloasBlockBalanceReplay (config := config) (checks := checks) gloas engine s
       signed.message = .ok (t, events) := by
   have notEarly : ¬ fork < .glamsterdam := Nat.not_lt_of_le gloas
-  have beforePq := Step.block_balanceEvents_beforePq replayed
   obtain ⟨run, rfl⟩ := applySignedBlock_steps ok
   obtain ⟨blockEvents, blockReplay⟩ := gloasBlockBalanceReplay_result _ _ gloas engine
     signed.message run.processedOk
-  simp only [Step.balanceEvents, notEarly, beforePq, ↓reduceDIte, blockReplay,
+  simp only [Step.balanceEvents, notEarly, ↓reduceDIte, blockReplay,
     bind, Except.bind, pure, Except.pure, Except.ok.injEq] at replayed
   subst replayed
   exact blockReplay
@@ -1470,7 +1445,6 @@ theorem _root_.EthLib.Consensus.Step.block_balanceEvents_no_consolidations {fork
 /-- An epoch-boundary slot records its epoch passes and the subsequent fork-upgrade passes. -/
 theorem _root_.EthLib.Consensus.Step.balanceEvents_epoch_slot
     {x y : ForkedBeaconState preset} (ok : advanceSlotAcross config checks x = .ok y)
-    (beforePq : y.fork < .pq)
     {cached middle advanced : BeaconState preset x.fork} {next : Slot}
     {events crossings : List (BalanceEvent preset)}
     (cachedOk : processSlot x.state = .ok cached)
@@ -1483,7 +1457,7 @@ theorem _root_.EthLib.Consensus.Step.balanceEvents_epoch_slot
     (crossed : upgradeBalanceReplay (config := config) (checks := checks)
       ⟨x.fork, advanced⟩ = .ok crossings) :
     (Step.slot ok).balanceEvents = .ok (events ++ crossings) := by
-  simp [Step.balanceEvents, beforePq, cachedOk, nextOk, last, replayed, advancedOk, crossed,
+  simp [Step.balanceEvents, cachedOk, nextOk, last, replayed, advancedOk, crossed,
     pure, Except.pure, bind, Except.bind]
 
 /-- The balance events of the run, for each step that starts at an epoch of at most `high + 1`. -/
@@ -1517,67 +1491,13 @@ theorem _root_.EthLib.Consensus.Run.balanceEvents_prefix {x m y : ForkedBeaconSt
     · cases remaining
       exact initial
 
-/-- A run that ends by the horizon and has a replay ends before PQ, if it starts before PQ.
-
-Each of its steps then starts by the horizon, so each has a replay. -/
-theorem _root_.EthLib.Consensus.Run.balanceEvents_beforePq {x y : ForkedBeaconState preset}
-    (run : Run config checks x y) (start : x.fork < .pq) {high : Nat}
-    (endEpoch : (getCurrentEpoch y.state).toNat ≤ high + 1)
-    {events : List (BalanceEvent preset)} (ok : run.balanceEvents high = .ok events) :
-    y.fork < .pq := by
-  cases run with
-  | nil => exact start
-  | @snoc middle _ pre step =>
-    simp only [Run.balanceEvents, bind_ok_iff] at ok
-    obtain ⟨_, _, rest⟩ := ok
-    have counted : (getCurrentEpoch middle.state).toNat ≤ high + 1 :=
-      (UInt64.le_iff_toNat_le.mp step.chainStep.currentEpoch_le).trans endEpoch
-    simp only [counted, ↓reduceIte, bind_ok_iff] at rest
-    obtain ⟨added, addedOk, _⟩ := rest
-    exact Step.balanceEvents_beforePq addedOk
-
-/-- A run that ends by the horizon and has a replay ends before PQ, or records no event.
-
-A run with a step replays its last step, and no replay is specified from PQ. -/
-theorem _root_.EthLib.Consensus.Run.balanceEvents_beforePq_or_nil
-    {x y : ForkedBeaconState preset} (run : Run config checks x y) {high : Nat}
-    (endEpoch : (getCurrentEpoch y.state).toNat ≤ high + 1)
-    {events : List (BalanceEvent preset)} (ok : run.balanceEvents high = .ok events) :
-    y.fork < .pq ∨ events = [] := by
-  cases run with
-  | nil =>
-    simp only [Run.balanceEvents, pure, Except.pure, Except.ok.injEq] at ok
-    exact .inr ok.symm
-  | @snoc middle _ pre step =>
-    simp only [Run.balanceEvents, bind_ok_iff] at ok
-    obtain ⟨_, _, rest⟩ := ok
-    have counted : (getCurrentEpoch middle.state).toNat ≤ high + 1 :=
-      (UInt64.le_iff_toNat_le.mp step.chainStep.currentEpoch_le).trans endEpoch
-    simp only [counted, ↓reduceIte, bind_ok_iff] at rest
-    obtain ⟨added, addedOk, _⟩ := rest
-    exact .inl (Step.balanceEvents_beforePq addedOk)
-
-/-- Each step of a run that ends by the horizon and has a replay ends before PQ.
-
-Each such step starts by the horizon, so it has a replay, and no replay is specified from PQ. -/
-theorem _root_.EthLib.Consensus.Run.Contains.balanceEvents_beforePq
+/-- Each step of a run that ends before PQ ends before PQ. -/
+theorem _root_.EthLib.Consensus.Run.Contains.fork_lt_pq
     {x y u v : ForkedBeaconState preset} {run : Run config checks x y}
-    {step : Step config checks u v} (member : run.Contains step) {high : Nat}
-    (endEpoch : (getCurrentEpoch y.state).toNat ≤ high + 1)
-    {events : List (BalanceEvent preset)} (ok : run.balanceEvents high = .ok events) :
+    {step : Step config checks u v} (member : run.Contains step) (beforePq : y.fork < .pq) :
     v.fork < .pq := by
-  induction member generalizing events with
-  | last pre step =>
-    simp only [Run.balanceEvents, bind_ok_iff] at ok
-    obtain ⟨_, _, rest⟩ := ok
-    have counted := (UInt64.le_iff_toNat_le.mp step.chainStep.currentEpoch_le).trans endEpoch
-    simp only [counted, ↓reduceIte, bind_ok_iff] at rest
-    obtain ⟨added, addedOk, _⟩ := rest
-    exact Step.balanceEvents_beforePq addedOk
-  | earlier member next ih =>
-    simp only [Run.balanceEvents, bind_ok_iff] at ok
-    obtain ⟨_, priorOk, _⟩ := ok
-    exact ih ((UInt64.le_iff_toNat_le.mp next.chainStep.currentEpoch_le).trans endEpoch) priorOk
+  obtain ⟨-, post, -⟩ := run.contains_split step member
+  exact Nat.lt_of_le_of_lt (fork_le_of_chainSteps post.chainSteps) beforePq
 
 /-- A property of a replay that each recorded reward and each recorded penalty keep.
 
@@ -2643,7 +2563,7 @@ theorem _root_.EthLib.Consensus.Step.balanceEvents_slot_any_fork
     refine .inr ⟨middle, paid, updated, recorded, recordOk, paidEdge, paidSame.1, paidSame.2.1,
       paidSame.2.2, updatedEdge, ?_, ?_, Except.ok.inj
       (replayed.symm.trans (Step.balanceEvents_epoch_slot ok
-        (Step.balanceEvents_beforePq replayed) run.cachedOk nextOk last recordOk
+        run.cachedOk nextOk last recordOk
         advanceOk crossingOk)), run.next, ?_, ?_, last, cutOk⟩
     · rw [afterEq]
       exact validators.symm
@@ -2652,7 +2572,7 @@ theorem _root_.EthLib.Consensus.Step.balanceEvents_slot_any_fork
     · exact run.next_toNat
     · rw [afterEq]
   · refine .inl ⟨by rw [afterEq, AdvanceSlotRun.result, same], ?_⟩
-    simpa [Step.balanceEvents, Step.balanceEvents_beforePq replayed, run.cachedOk, nextOk, last,
+    simpa [Step.balanceEvents, run.cachedOk, nextOk, last,
       advanceOk, crossingOk, pure, Except.pure, bind, Except.bind] using replayed.symm
 
 /-- The balance events of a slot, before Heze: its epoch passes, then its fork upgrades. -/
@@ -2751,7 +2671,7 @@ private theorem stepBalanceEvents_bounded {x y : ForkedBeaconState preset}
         signed.message blockRun.processedOk
       refine ⟨events, ?_,
         gloasBlockBalanceReplay_bounded gloas engine signed.message matched replay⟩
-      simp only [Step.balanceEvents, pre, beforePq, ↓reduceDIte, replay, bind, Except.bind, pure,
+      simp only [Step.balanceEvents, pre, ↓reduceDIte, replay, bind, Except.bind, pure,
         Except.pure]
   | slot ok =>
     obtain ⟨advanced, advanceOk, upgrades⟩ := bind_ok_iff.mp ok
@@ -2770,10 +2690,10 @@ private theorem stepBalanceEvents_bounded {x y : ForkedBeaconState preset}
         simp only [epochBalanceReplay, EpochTrace.run_ok_iff.mpr replay]
       refine ⟨events ++ crossings, ?_, eventsBounded_append
         (epochBalanceReplay_bounded cachedMatch cachedIndexable replayOk) crossingBound⟩
-      simp only [Step.balanceEvents, beforePq, dite_true, run.cachedOk, nextOk, last, ↓reduceIte,
+      simp only [Step.balanceEvents, run.cachedOk, nextOk, last, ↓reduceIte,
         replayOk, advanceOk, crossingOk, bind, Except.bind, pure, Except.pure]
     · refine ⟨crossings, ?_, crossingBound⟩
-      simp [Step.balanceEvents, beforePq, run.cachedOk, nextOk, last, advanceOk, crossingOk,
+      simp [Step.balanceEvents, run.cachedOk, nextOk, last, advanceOk, crossingOk,
         pure, Except.pure, bind, Except.bind]
 
 /-- Before PQ, a run from genesis has a replay, and every event stays within its own limits.
@@ -2840,7 +2760,7 @@ theorem _root_.EthLib.Consensus.Step.balanceEvents_ok_any_fork
       obtain ⟨events, replay⟩ := gloasBlockBalanceReplay_result _ _ gloas engine
         signed.message blockRun.processedOk
       refine ⟨events, ?_⟩
-      simp only [Step.balanceEvents, pre, beforePq, ↓reduceDIte, replay, bind, Except.bind, pure,
+      simp only [Step.balanceEvents, pre, ↓reduceDIte, replay, bind, Except.bind, pure,
         Except.pure]
   | slot ok =>
     obtain ⟨advanced, advanceOk, upgrades⟩ := bind_ok_iff.mp ok
@@ -2852,11 +2772,11 @@ theorem _root_.EthLib.Consensus.Step.balanceEvents_ok_any_fork
       obtain ⟨middle, paid, head, -, -⟩ := processEpoch_cut .payments epochOk
       rw [stagesBefore_payments] at head
       obtain ⟨added, replay⟩ := epochReplay_of_trace head (fun _ member => member) []
-      exact ⟨added ++ crossings, by simp only [Step.balanceEvents, beforePq, dite_true,
+      exact ⟨added ++ crossings, by simp only [Step.balanceEvents,
         run.cachedOk, nextOk, last, ↓reduceIte, epochBalanceReplay,
         EpochTrace.run_ok_iff.mpr replay, advanceOk, crossingOk, bind, Except.bind, pure,
         Except.pure]⟩
-    · exact ⟨[] ++ crossings, by simp only [Step.balanceEvents, beforePq, dite_true, run.cachedOk,
+    · exact ⟨[] ++ crossings, by simp only [Step.balanceEvents, run.cachedOk,
         nextOk, last, ↓reduceIte, advanceOk, crossingOk, bind, Except.bind, pure, Except.pure]⟩
 
 /-- Every step that ends before Heze has a replay of its balance events. -/
@@ -3421,10 +3341,9 @@ private theorem step_balanceChain {x y : ForkedBeaconState preset}
         coverage_block before engine signed.message replay, by simp [Step.balancePath]⟩
     -- From Gloas the block replays its parent payload first.
     · have gloas := Nat.le_of_not_lt before
-      have beforePq := Step.block_balanceEvents_beforePq replayed
       obtain ⟨recorded, replay⟩ := gloasBlockBalanceReplay_result _ _ gloas engine
         signed.message run.processedOk
-      simp only [Step.balanceEvents, before, beforePq, ↓reduceDIte, replay, bind, Except.bind,
+      simp only [Step.balanceEvents, before, ↓reduceDIte, replay, bind, Except.bind,
         pure, Except.pure, Except.ok.injEq] at replayed
       subst events
       exact ⟨_, [], _, .inl ⟨rfl, rfl⟩, rfl, .refl _,
@@ -5553,7 +5472,7 @@ private theorem funding_step_capacity_rate {x y : ForkedBeaconState preset}
     obtain ⟨last, epochOk⟩ | ⟨last, same⟩ := epochIfLast_cases run.epochedOk
     · obtain ⟨middle, updated, added, replay, _⟩ :=
         epochBalanceReplay_result run.cached run.epoched epochOk
-      simp only [Step.balanceEvents, beforePq, dite_true, run.cachedOk, nextOk, last, ↓reduceIte,
+      simp only [Step.balanceEvents, run.cachedOk, nextOk, last, ↓reduceIte,
         replay, advanceOk, crossingOk, bind, Except.bind, pure, Except.pure,
         Except.ok.injEq] at replayed
       subst events
@@ -5582,7 +5501,7 @@ private theorem funding_step_capacity_rate {x y : ForkedBeaconState preset}
       · have zero := funding_epoch_early (Nat.lt_of_not_le electra) cachedMatch replay
         simp only [fundingCarry, electra, ↓reduceDIte, zero, Nat.zero_add]
         exact Nat.zero_le _
-    · simp only [Step.balanceEvents, beforePq, dite_true, run.cachedOk, nextOk, last, ↓reduceIte,
+    · simp only [Step.balanceEvents, run.cachedOk, nextOk, last, ↓reduceIte,
         advanceOk, crossingOk, bind, Except.bind, pure, Except.pure,
         List.nil_append, Except.ok.injEq] at replayed
       subst events

@@ -596,7 +596,9 @@ private theorem block_partial_sum_gloas (charged : PartialCost (config := config
     {engine : ExecutionEngine preset fork} {signed : SignedBeaconBlock preset fork}
     {due : upgradeDue config ⟨fork, s⟩ = false}
     {applied : applySignedBlock config checks engine s signed true = .ok finish}
-    (gloas : .glamsterdam ≤ fork) (indexable : s.RegistryIndexable)
+    (gloas : .glamsterdam ≤ fork)
+    -- The step ends before PQ.
+    (beforePq : fork < .pq) (indexable : s.RegistryIndexable)
     {events : List (BalanceEvent preset)}
     (replayed : (Step.block engine signed due applied).balanceEvents = .ok events) :
     (events.map cost).sum ≤
@@ -636,11 +638,11 @@ private theorem block_partial_sum_gloas (charged : PartialCost (config := config
   -- Those entries were queued before the block: the parent payload appends only later ones.
   obtain ⟨blockRun, -⟩ := applySignedBlock_steps applied
   obtain ⟨_, _, _, witnessed⟩ := block_departure_sites electra
-    (Step.block_balanceEvents_beforePq replayed) indexable blockRun.processedOk
+    beforePq indexable blockRun.processedOk
   have bound := witnessed.partialCount
   rw [taken] at bound
   obtain ⟨_, _, parentExits, _, _, _, _, parentAppended, -⟩ :=
-    parentPayload_sites electra gloas (Step.block_balanceEvents_beforePq replayed) indexable
+    parentPayload_sites electra gloas beforePq indexable
       parentedOk
   obtain ⟨_, _, headedEq⟩ := processBlockHeader_eq header
   have front : (headed.pendingPartialWithdrawals electra).data.toList.take
@@ -693,7 +695,9 @@ private theorem block_partial_sum_any_fork (charged : PartialCost (config := con
     {engine : ExecutionEngine preset fork} {signed : SignedBeaconBlock preset fork}
     {due : upgradeDue config ⟨fork, s⟩ = false}
     {applied : applySignedBlock config checks engine s signed true = .ok finish}
-    (electra : .pectra ≤ fork) (indexable : s.RegistryIndexable)
+    (electra : .pectra ≤ fork)
+    -- The step ends before PQ.
+    (beforePq : fork < .pq) (indexable : s.RegistryIndexable)
     {events : List (BalanceEvent preset)}
     (replayed : (Step.block engine signed due applied).balanceEvents = .ok events) :
     (events.map cost).sum ≤
@@ -702,12 +706,14 @@ private theorem block_partial_sum_any_fork (charged : PartialCost (config := con
     ∀ entry ∈ (Step.block engine signed due applied).partialsRemoved,
       entry.withdrawableEpoch ≤ getCurrentEpoch s :=
   if gloas : .glamsterdam ≤ fork then
-    block_partial_sum_gloas charged (atGloas gloas) gloas indexable replayed
+    block_partial_sum_gloas charged (atGloas gloas) gloas beforePq indexable replayed
   else block_partial_sum charged electra (Nat.lt_of_not_le gloas) replayed
 private theorem step_partial_sum (charged : PartialCost (config := config) (checks := checks)
       cost keep) {x y : ForkedBeaconState preset}
     (atGloas : .glamsterdam ≤ y.fork → PartialCostGloas cost keep)
     (step : Step config checks x y) (electra : .pectra ≤ x.fork)
+    -- The step ends before PQ.
+    (beforePq : y.fork < .pq)
     (indexable : x.state.RegistryIndexable) {events : List (BalanceEvent preset)}
     (replayed : step.balanceEvents = .ok events) :
     (events.map cost).sum ≤ ((step.partialsRemoved.filter keep).map (·.amount.toNat)).sum ∧
@@ -722,7 +728,7 @@ private theorem step_partial_sum (charged : PartialCost (config := config) (chec
     rw [zero]
     exact ⟨Nat.zero_le _, by simp [Step.partialsRemoved, electra, Step.partialsTaken]⟩
   | block engine signed due applied =>
-    exact block_partial_sum_any_fork charged atGloas electra indexable replayed
+    exact block_partial_sum_any_fork charged atGloas electra beforePq indexable replayed
 private theorem run_partial_sum (charged : PartialCost (config := config) (checks := checks)
       cost keep) {x y : ForkedBeaconState preset}
     (atGloas : .glamsterdam ≤ y.fork → PartialCostGloas cost keep)
@@ -754,13 +760,15 @@ private theorem run_partial_sum (charged : PartialCost (config := config) (check
     have lastDue : ∀ entry ∈ step.partialsRemoved,
         entry.withdrawableEpoch ≤ getCurrentEpoch last.state := fun entry member =>
       UInt64.le_trans
-        ((step_partial_sum charged atGloas step middleElectra stepIndexable stepOk).2 entry member)
+        ((step_partial_sum charged atGloas step middleElectra beforePq stepIndexable stepOk).2 entry
+          member)
         later
     constructor
     · split at rest
       · simp only [bind_ok_iff, pure, Except.pure, Except.ok.injEq] at rest
         obtain ⟨added, addedOk, rfl⟩ := rest
-        have one := (step_partial_sum charged atGloas step middleElectra stepIndexable addedOk).1
+        have one :=
+          (step_partial_sum charged atGloas step middleElectra beforePq stepIndexable addedOk).1
         simp only [List.map_append, List.sum_append, Run.partialsRemoved, List.filter_append]
         omega
       · cases rest
@@ -1692,7 +1700,9 @@ private theorem block_partial_paid {fork : Fork} {s finish : BeaconState preset 
     {engine : ExecutionEngine preset fork} {signed : SignedBeaconBlock preset fork}
     {due : upgradeDue config ⟨fork, s⟩ = false}
     {applied : applySignedBlock config checks engine s signed true = .ok finish}
-    (electra : .pectra ≤ fork) (indexable : s.RegistryIndexable)
+    (electra : .pectra ≤ fork)
+    -- The step ends before PQ.
+    (beforePq : fork < .pq) (indexable : s.RegistryIndexable)
     {events : List (BalanceEvent preset)}
     (replayed : (Step.block engine signed due applied).balanceEvents = .ok events) :
     ∃ paid : Finset ValidatorIndex,
@@ -1724,7 +1734,7 @@ private theorem block_partial_paid {fork : Fork} {s finish : BeaconState preset 
     exact cover i positive
   · -- The key's debit fits the entries of the key that the block takes.
     have bound := block_partial_sum_any_fork (partialCost_key i)
-      (fun _ => partialCostGloas_key i) electra indexable replayed
+      (fun _ => partialCostGloas_key i) electra beforePq indexable replayed
     have sumPos : 0 < (((Step.block engine signed due applied).partialsRemoved.filter
         (fun entry => decide (entry.validatorIndex = i))).map (·.amount.toNat)).sum :=
       Nat.lt_of_lt_of_le (Nat.lt_of_lt_of_le positive
@@ -1743,6 +1753,8 @@ It holds at every fork when each step starts with 64-bit registry positions. -/
 private theorem run_partial_paid_split
     (high cutoff horizon : Nat) {x y : ForkedBeaconState preset}
     (electra : .pectra ≤ x.fork) (tail : Run config checks x y)
+    -- The run ends before PQ.
+    (beforePq : y.fork < .pq)
     (indexable : ∀ {u w : ForkedBeaconState preset} (step : Step config checks u w),
       tail.Contains step → u.state.RegistryIndexable)
     {events : List (BalanceEvent preset)} (replayed : tail.balanceEvents high = .ok events)
@@ -1766,7 +1778,8 @@ private theorem run_partial_paid_split
     simp only [Run.balanceEvents, bind_ok_iff] at replayed
     obtain ⟨prior, priorOk, rest⟩ := replayed
     obtain ⟨latePrior, cardPrior, coverPrior⟩ :=
-      ih (fun previous member => indexable previous (.earlier member _)) priorOk middleEpoch
+      ih (Nat.lt_of_le_of_lt step.chainStep.fork_le beforePq)
+        (fun previous member => indexable previous (.earlier member _)) priorOk middleEpoch
     have coverPriorLift : ∀ e ∈ prior, ∀ i : ValidatorIndex, 0 < floorPartialDebit i e →
         (∃ entry ∈ (pre.snoc step).partialsRemoved,
           entry.withdrawableEpoch.toNat ≤ horizon ∧
@@ -1789,7 +1802,7 @@ private theorem run_partial_paid_split
           simp [floorPartialDebit, quiet] at positive
       | @block fork before after engine signed due applied =>
         obtain ⟨stepPaid, stepCard, stepCover⟩ :=
-          block_partial_paid middleElectra (indexable _ (.last _ _)) addedOk
+          block_partial_paid middleElectra beforePq (indexable _ (.last _ _)) addedOk
         by_cases reached : cutoff ≤ (getCurrentEpoch before).toNat
         · refine ⟨latePrior ∪ stepPaid, ?_, ?_⟩
           · calc
@@ -1876,7 +1889,7 @@ theorem run_partial_paid_card_le_any_fork
   let keep : PendingPartialWithdrawal → Bool := fun w =>
     decide (w.withdrawableEpoch.toNat ≤ horizon) && decide (w.withdrawableEpoch.toNat < cutoff)
   obtain ⟨latePaid, lateCard, cover⟩ := run_partial_paid_split
-    high cutoff horizon electra tail indexable replayed endpoint
+    high cutoff horizon electra tail beforePq indexable replayed endpoint
   let earlyPaid : Finset ValidatorIndex :=
     ((tail.partialsRemoved.filter keep).map (·.validatorIndex)).toFinset
   refine ⟨earlyPaid ∪ latePaid, ?_, ?_⟩

@@ -2162,7 +2162,7 @@ theorem slotDeposit_zero_pre {g : ForkedBeaconState preset} (genesis : Genesis c
     obtain ⟨events, eventsOk⟩ := (Step.slot across : Step config checks m n).balanceEvents_ok
       (Nat.lt_trans nBefore (by decide))
     obtain ⟨sites, -, -⟩ := DirectSafety.Apriori.Internal.Step.slot_deposit_site
-      (shared.append pre) genesis across (Step.balanceEvents_beforePq eventsOk) delay eventsOk
+      (shared.append pre) genesis across (Nat.lt_trans nBefore (by decide)) delay eventsOk
     show (((((Step.slot (config := config) (checks := checks)
       across).balanceEvents.toOption.getD []).filter
         ((fun s => decide (s = .deposits)) ·.source))).map (Internal.keyCredit i)).sum = 0
@@ -2266,7 +2266,7 @@ private theorem step_deposit_keys {g : ForkedBeaconState preset}
     by_cases any : ∃ e ∈ events, e.source = .deposits
     · obtain ⟨sites, ends, single⟩ :=
         DirectSafety.Apriori.Internal.Step.slot_deposit_site shared genesis across
-          (Step.balanceEvents_beforePq eventsOk) delay eventsOk
+          (Nat.lt_trans early (by decide)) delay eventsOk
       have epochNext := ends any
       obtain ⟨e0, mem0, dep0⟩ := any
       obtain ⟨electra, a, b, matched, -, -, deposited, before0, after0⟩ := sites e0 mem0 dep0

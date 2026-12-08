@@ -981,6 +981,8 @@ private theorem gloasWithdrawalLimits_credit {fork : Fork} {gloas : .glamsterdam
 /-- From Gloas, the replay of a block is one operation under the block's assignment bound. -/
 private theorem blockReplay_gloas (x : ForkedBeaconState preset) (high : Nat)
     (rounding : Nat → Nat) {fork : Fork} (electra : .pectra ≤ fork) (gloas : .glamsterdam ≤ fork)
+    -- The step ends before PQ.
+    (beforePq : fork < .pq)
     (delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
     (compounding : preset.MIN_ACTIVATION_BALANCE ≤ preset.MAX_EFFECTIVE_BALANCE_ELECTRA)
     {s t : BeaconState preset fork} (engine : ExecutionEngine preset fork)
@@ -993,8 +995,6 @@ private theorem blockReplay_gloas (x : ForkedBeaconState preset) (high : Nat)
   have capella : Fork.shapella ≤ fork := Nat.le_trans (by decide) electra
   have whole := Step.balanceEvents_block_gloas (config := config) (checks := checks) gloas
     replayed
-  -- A block with a replay is before PQ, so it holds its sync aggregate.
-  have beforePq := Step.block_balanceEvents_beforePq replayed
   -- The stages of the replay, in order.
   have replay := whole
   unfold gloasBlockBalanceReplay at replay
@@ -1286,12 +1286,13 @@ private theorem blockReplay_gloas (x : ForkedBeaconState preset) (high : Nat)
 /-- The replay of a block is one operation under the block's assignment bound. -/
 theorem blockReplay_proved :
     BlockReplay (preset := preset) (config := config) (checks := checks) := by
-  intro x high rounding fork electra delay compounding s t engine signed due ok events replayed
+  intro x high rounding fork electra beforePq delay compounding s t engine signed due ok events
+    replayed
   by_cases early : fork < .glamsterdam
   · exact blockReplay_early x high rounding electra early delay compounding engine signed due ok
       replayed
-  · exact blockReplay_gloas x high rounding electra (Nat.le_of_not_lt early) delay compounding
-      engine signed due ok replayed
+  · exact blockReplay_gloas x high rounding electra (Nat.le_of_not_lt early) beforePq delay
+      compounding engine signed due ok replayed
 
 end
 

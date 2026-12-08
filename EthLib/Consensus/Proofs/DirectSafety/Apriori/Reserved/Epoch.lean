@@ -2091,6 +2091,8 @@ Each recorded event of the run has the registry lifecycle from `x` to its state.
 So each event keeps the provenance. -/
 theorem run_queue_provenance_any_fork {g x outer : ForkedBeaconState preset}
     (shared : Run config checks g x) (pre : Run config checks x outer)
+    -- The run ends before PQ.
+    (beforePq : outer.fork < .pq)
     (genesis : Genesis (config := config) (checks := checks) g)
     (endEpoch : (getCurrentEpoch outer.state).toNat ≤ high + 1)
     {events : List (BalanceEvent preset)} (replayed : pre.balanceEvents high = .ok events)
@@ -2104,11 +2106,6 @@ theorem run_queue_provenance_any_fork {g x outer : ForkedBeaconState preset}
       (x.state.validators.data[c.sourceIndex.toNat]?).all (·.exitEpoch == FAR_FUTURE_EPOCH) := by
   refine (history.counters_provenance prior).2
     (fun e member =>
-      -- A recorded event shows that the run ends before PQ.
-      have beforePq : outer.fork < .pq := by
-        rcases pre.balanceEvents_beforePq_or_nil endEpoch replayed with beforePq | empty
-        · exact beforePq
-        · simp [empty] at member
       (replay_event_provenance_any_fork shared pre genesis beforePq high endEpoch events replayed
         e member).1)
     ?_
@@ -2141,7 +2138,8 @@ theorem run_queue_provenance {g x outer : ForkedBeaconState preset}
     (prior : OwnershipBefore eventPosition paymentPosition before) :
     ∀ c ∈ queue.map (·.entry), c ∈ pendingQueue x ∨
       (x.state.validators.data[c.sourceIndex.toNat]?).all (·.exitEpoch == FAR_FUTURE_EPOCH) :=
-  run_queue_provenance_any_fork shared pre genesis endEpoch replayed electraX history prior
+  run_queue_provenance_any_fork shared pre (Nat.lt_trans _early (by decide)) genesis endEpoch
+    replayed electraX history prior
 
 end
 

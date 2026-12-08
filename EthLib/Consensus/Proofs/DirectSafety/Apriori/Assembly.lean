@@ -477,8 +477,8 @@ theorem newCohortAllocation_electraWith {g x y : ForkedBeaconState preset}
   have unit := ceiling_unit_of_guardWith shared genesis xPq aligned electra guard
   obtain ⟨_, _, allocation, _⟩ := cohort.allocation_electra_of_ceilingWith shared tail support
     ledger uniqueY electra twoSlots unit
-    (fun head headFlag within found read => otherCredit_le_allowanceWith_electra shared genesis
-      head caps aligned electra gloas headFlag (head.balanceEvents_beforePq xPq within read)
+    (fun head headFlag headPq within found read => otherCredit_le_allowanceWith_electra
+      shared genesis head caps aligned electra gloas headFlag headPq
       twoSlots high within guard read)
     (fun head rest headFlag before total read => floor_all_runs_electraWith shared genesis
       parameters caps aligned gloas guard electra twoSlots head headFlag
@@ -1910,6 +1910,8 @@ Its sites are the block's consolidation sites. -/
 def BlockReplay : Prop :=
   ∀ (x : ForkedBeaconState preset) (high : Nat) (rounding : Nat → Nat) {fork : Fork}
     (electra : .pectra ≤ fork)
+    -- The step ends before PQ.
+    (_beforePq : fork < .pq)
     (_delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
     (_compounding : preset.MIN_ACTIVATION_BALANCE ≤ preset.MAX_EFFECTIVE_BALANCE_ELECTRA)
     {s t : BeaconState preset fork} (engine : ExecutionEngine preset fork)

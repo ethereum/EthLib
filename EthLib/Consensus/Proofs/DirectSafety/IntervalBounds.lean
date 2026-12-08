@@ -2290,11 +2290,10 @@ private theorem intervalLoss_block_sites {fork : Fork} {start after : BeaconStat
     subst replayed
     exact intervalLoss_sites_block pre engine signed.message replay
   · have gloas : .glamsterdam ≤ fork := Nat.le_of_not_lt pre
-    have beforePq := Step.block_balanceEvents_beforePq replayed
     obtain ⟨run, rfl⟩ := applySignedBlock_steps ok
     obtain ⟨recorded, replay⟩ := gloasBlockBalanceReplay_result _ _ gloas engine
       signed.message run.processedOk
-    simp only [Step.balanceEvents, pre, beforePq, ↓reduceDIte, replay, bind,
+    simp only [Step.balanceEvents, pre, ↓reduceDIte, replay, bind,
       Except.bind, pure, Except.pure, Except.ok.injEq] at replayed
     subst replayed
     exact intervalLoss_sites_block_gloas gloas engine signed.message replay
@@ -2611,7 +2610,7 @@ private theorem intervalLoss_step_deposit_epoch {x y : ForkedBeaconState preset}
     · obtain ⟨middle, updated, recorded, recordOk, _⟩ :=
         epochBalanceReplay_result run.cached run.epoched epochOk
       have eventEq := Except.ok.inj (replayed.symm.trans
-        (Step.balanceEvents_epoch_slot ok (Step.balanceEvents_beforePq replayed) run.cachedOk
+        (Step.balanceEvents_epoch_slot ok run.cachedOk
           nextOk boundary recordOk advanceOk crossingOk))
       rw [eventEq] at member
       rcases List.mem_append.mp member with member | member
@@ -2629,7 +2628,7 @@ private theorem intervalLoss_step_deposit_epoch {x y : ForkedBeaconState preset}
       · have := sources e member
         simp_all
     · have eventEq : events = crossings := by
-        simpa [Step.balanceEvents, Step.balanceEvents_beforePq replayed, run.cachedOk, nextOk,
+        simpa [Step.balanceEvents, run.cachedOk, nextOk,
           boundary, advanceOk, crossingOk, pure, Except.pure, bind, Except.bind] using
           replayed.symm
       have := sources e (eventEq ▸ member)

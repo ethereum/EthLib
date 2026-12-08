@@ -384,12 +384,14 @@ theorem no_crossing_of_regime_any_fork
     (shared : Run config checks g x) (pre : Run config checks x m)
     (genesis : Genesis (config := config) (checks := checks) g) (caps : CapOrder preset)
     (step : Step config checks m n) (regime : .pectra ≤ m.fork ∨ n.fork < .pectra)
+    -- The step ends before PQ.
+    (beforePq : n.fork < .pq)
     (replayed : step.balanceEvents = .ok events) :
     ∀ e ∈ events, e.source ≠ .crossing := by
   have holds := (run_justified_separated (shared.append pre) genesis).1
   intro e member crossing
-  have facts := step.balanceEvents_sites_any_fork (Step.balanceEvents_beforePq replayed) holds
-    caps.compounding replayed e member
+  have facts := step.balanceEvents_sites_any_fork beforePq holds caps.compounding replayed e
+    member
   have window := facts.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 crossing
   rcases regime with later | before
   · exact Nat.not_lt_of_ge later window.1
@@ -405,7 +407,8 @@ theorem no_crossing_of_regime
     (regime : .pectra ≤ m.fork ∨ n.fork < .pectra)
     (replayed : step.balanceEvents = .ok events) :
     ∀ e ∈ events, e.source ≠ .crossing :=
-  no_crossing_of_regime_any_fork shared pre genesis caps step regime replayed
+  no_crossing_of_regime_any_fork shared pre genesis caps step regime
+    (Nat.lt_trans _early (by decide)) replayed
 /-- A guarded branch starts at Electra or ends before it, with either value of the Gloas flag. -/
 theorem regime_of_supportedWith {gloas : Bool} (shared : Run config checks g x)
     (tail : Run config checks x y) (supported : SupportedWith gloas shared tail high) :
@@ -533,7 +536,8 @@ private theorem prefix_account_regime
         (regime_prefix regime ((Run.nil.snoc step).append post)), ?_⟩
     intro added addedOk
     exact no_crossing_of_regime_any_fork shared head genesis caps step
-      (step_regime regime head post) addedOk
+      (step_regime regime head post)
+      (Nat.lt_of_le_of_lt (fork_le_of_chainSteps post.chainSteps) beforePq) addedOk
   obtain ⟨account, trace, balance, debt, covered, unmarked, cap, _path⟩ :=
     unslashed_floor_run shared pre genesis caps (by omega)
       small beforePq localHigh localEndpoint
@@ -600,7 +604,7 @@ private theorem firstUpdate_of_guarded_slot_regime
     decreases
     ordered prefixReplay (short_window_of_guardWith guard endpoint edge) localEndpoint retained
     (fun found replay => no_crossing_of_regime_any_fork shared pre genesis caps (.slot ok)
-      (step_regime regime pre .nil) replay) trace balance unflagged debt capped covered
+      (step_regime regime pre .nil) beforePq replay) trace balance unflagged debt capped covered
   exact ⟨first⟩
 private theorem firstUpdate_of_firstDown_regime
     (shared : Run config checks g x) (tail : Run config checks x y)
@@ -778,7 +782,8 @@ private theorem retained_effective_loss_positive_regime
         (regime_prefix regime ((Run.nil.snoc step).append post)), ?_⟩
     intro added addedOk
     exact no_crossing_of_regime_any_fork shared pre genesis caps step
-      (step_regime regime pre post) addedOk
+      (step_regime regime pre post)
+      (Nat.lt_of_le_of_lt (fork_le_of_chainSteps post.chainSteps) beforePq) addedOk
   obtain ⟨last, _, _, debt, _, _, _, path⟩ := unslashed_floor_run shared tail genesis caps
     (by omega) small beforePq
     ((getCurrentEpoch y.state).toNat - 1) (by omega)
@@ -1048,7 +1053,7 @@ private theorem source_resource_budgets
           ∑ i ∈ carrier, ((parts i).map (floorPenaltyDebit i)).sum := Finset.sum_add_distrib
       _ ≤ _ := Nat.add_le_add slack (prefixPenalty.trans (allPenalty.trans penaltyBound))
   · have partials := stopped_partial_occurrences_any_fork shared supported.1 tail
-      supported.2.2.2.2.2.1 replayed carrier parts indices included
+      supported.2.2.2.2.2.2.2.2 supported.2.2.2.2.2.1 replayed carrier parts indices included
     rw [Finset.sum_congr rfl exactP]
     exact partials.trans partialBound
 private theorem source_rounding_of_resources
@@ -1699,7 +1704,9 @@ theorem NewCohortCuts.stopped_debit_regimeWith {gloas : Bool}
       (regime_prefix regime ((Run.nil.snoc step).append (post.append (ledger.stops i).post)))
   · intro added addedOk
     exact no_crossing_of_regime_any_fork shared pre genesis caps step
-      (step_regime regime pre (post.append (ledger.stops i).post)) addedOk
+      (step_regime regime pre (post.append (ledger.stops i).post))
+      (Nat.lt_of_le_of_lt (fork_le_of_chainSteps (post.append (ledger.stops i).post).chainSteps)
+        beforePq) addedOk
 theorem NewCohortCuts.stopped_debit_regime
     {g x y : ForkedBeaconState preset} {tail : Run config checks x y}
     {ledger : RoundLedger tail high} (cohort : NewCohortCuts tail high ledger.toLedgerCuts)
@@ -1744,7 +1751,8 @@ theorem NewCohortCuts.ledger_budget_of_ceilingWith
     (maxAligned : MaxEffectiveBalancesAligned preset)
     (unit : preset.EFFECTIVE_BALANCE_INCREMENT.toNat ≤ stakeCeilingAtWith config gloas x high 0)
     (others : ∀ {u : ForkedBeaconState preset} (head : Run config checks x u),
-      (gloas = false → u.fork < .glamsterdam) → (getCurrentEpoch u.state).toNat ≤ high + 1 →
+      (gloas = false → u.fork < .glamsterdam) → u.fork < .pq →
+        (getCurrentEpoch u.state).toNat ≤ high + 1 →
         ∀ found, head.balanceEvents high = .ok found → (found.map otherCredit).sum ≤
           whistleblowerAllowanceWith preset config gloas (referenceCount x)
             (scheduledActivationCount x) (unassignedPreStake x) (fundingCarry x)
@@ -1774,11 +1782,11 @@ theorem NewCohortCuts.ledger_budget_of_ceilingWith
     rw [allocation.exactUniverse, Finset.mem_filter] at member
     exact Finset.mem_range.mp member.1
   have indexable := (run_justified_separated (shared.append tail) genesis).1.registryIndexable
-  have partials := stopped_partial_occurrences_any_fork shared genesis tail endpoint replayed
-    allocation.cohort parts indices (fun i _ => included i)
+  have partials := stopped_partial_occurrences_any_fork shared genesis tail beforePq endpoint
+    replayed allocation.cohort parts indices (fun i _ => included i)
   refine ⟨parts, reads, ?_⟩
-  apply stopped_joint_budget_of_ceilingOn shared genesis tail electra gloas flag high endpoint
-    guard maxAligned unit others floor replayed ledger.stops
+  apply stopped_joint_budget_of_ceilingOn shared genesis tail electra gloas flag beforePq high
+    endpoint guard maxAligned unit others floor replayed ledger.stops
     (allocation.boundary ∪ allocation.departed) allocation.charge ?_ _ partials
   intro i member
   obtain ⟨c, chosen, amount⟩ := allocation.actualCharge i member
@@ -1817,7 +1825,7 @@ theorem NewCohortCuts.ledger_budget_of_ceiling
                 duePartialWithdrawals x (driftHorizon x high) :=
   allocation.ledger_budget_of_ceilingWith shared genesis electra false (fun _ => early)
     (Nat.lt_trans early (by decide)) unique
-    endpoint guard maxAligned unit (fun head flag => others head (flag rfl))
+    endpoint guard maxAligned unit (fun head flag _ => others head (flag rfl))
     (fun path _ flag => floor path (flag rfl)) replayed
 theorem NewCohortCuts.slack_penalty_bounds
     {x y : ForkedBeaconState preset} {tail : Run config checks x y}

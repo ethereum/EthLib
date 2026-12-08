@@ -2414,8 +2414,7 @@ private theorem slot_step_targets {g x m last : ForkedBeaconState preset}
       exact upgrades_shape (advanced := ⟨m.fork, advanced⟩) mFork early shapeAdvanced upgrades
     · have eventsEq : events = recorded ++ crossings :=
         Except.ok.inj (replayed.symm.trans (Step.balanceEvents_epoch_slot ok
-          (Step.balanceEvents_beforePq replayed) run.cachedOk nextOk boundary recordOk slotOk
-          crossingOk))
+          run.cachedOk nextOk boundary recordOk slotOk crossingOk))
       have rewardsNo := rewards_noConsolidations (pre := (stages.scored, [])) (by simp) rewardReplay
       have f1 : rewardEvents.filter (fun e => decide (e.source = .consolidations)) = [] :=
         List.filter_eq_nil_iff.mpr fun e member => by simpa using rewardsNo e member
@@ -2433,7 +2432,7 @@ private theorem slot_step_targets {g x m last : ForkedBeaconState preset}
         exact shapeCached.carry rfl (.of_data rfl)
       exact upgrades_shape (advanced := ⟨m.fork, advanced⟩) mFork early shapeAdvanced upgrades
     · have eventsEq : events = crossings := by
-        simpa [Step.balanceEvents, Step.balanceEvents_beforePq replayed, run.cachedOk, nextOk,
+        simpa [Step.balanceEvents, run.cachedOk, nextOk,
           boundary, slotOk, crossingOk, pure, Except.pure, bind, Except.bind] using replayed.symm
       subst eventsEq
       have none : (events.filter (·.source = .consolidations)) = [] := by

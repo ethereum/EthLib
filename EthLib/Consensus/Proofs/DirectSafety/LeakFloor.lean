@@ -440,7 +440,7 @@ private theorem step_floor_capped {g x m n : ForkedBeaconState preset}
     omega
   | excess =>
     -- A capped request stops at the activation balance, at least the cap of the key.
-    rcases step.balanceEvents_excess_cap (Step.balanceEvents_beforePq replayed) holds replayed e
+    rcases step.balanceEvents_excess_cap (Nat.lt_trans early (by decide)) holds replayed e
         member source i with
       unchanged | ⟨capped, bound⟩
     · omega
@@ -459,7 +459,7 @@ private theorem step_floor_capped {g x m n : ForkedBeaconState preset}
     omega
   | consolidations =>
     -- A key that cannot withdraw next epoch keeps its balance through pending consolidations.
-    obtain ⟨w, read, arm⟩ := step.consolidation_withdrawable (Step.balanceEvents_beforePq replayed)
+    obtain ⟨w, read, arm⟩ := step.consolidation_withdrawable (Nat.lt_trans early (by decide))
       holds (by omega) replayed member source i u atM
     have waiting : getCurrentEpoch e.before.state + 1 < w.withdrawableEpoch := by
       apply UInt64.lt_iff_toNat_lt.mpr

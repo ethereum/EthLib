@@ -726,7 +726,8 @@ theorem NewCohortCuts.allocation_electra_of_ceilingWith {gloas : Bool}
     (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
     (unit : preset.EFFECTIVE_BALANCE_INCREMENT.toNat ≤ stakeCeilingAtWith config gloas x high 0)
     (others : ∀ {u : ForkedBeaconState preset} (head : Run config checks x u),
-      (gloas = false → u.fork < .glamsterdam) → (getCurrentEpoch u.state).toNat ≤ high + 1 →
+      (gloas = false → u.fork < .glamsterdam) → u.fork < .pq →
+        (getCurrentEpoch u.state).toNat ≤ high + 1 →
         ∀ found, head.balanceEvents high = .ok found → (found.map otherCredit).sum ≤
           whistleblowerAllowanceWith preset config gloas (referenceCount x)
             (scheduledActivationCount x) (unassignedPreStake x) (fundingCarry x)
@@ -802,7 +803,7 @@ theorem NewCohortCuts.allocation_electra_of_ceiling
           ((parts i).map (floorPartialDebit (UInt64.ofNat i))).sum) := by
   obtain ⟨parts, reads, allocation, same, debit, partials⟩ :=
     cohort.allocation_electra_of_ceilingWith shared tail supported.toWith ledger unique electra
-      twoSlots unit (fun head flag => others head (flag rfl))
+      twoSlots unit (fun head flag _ => others head (flag rfl))
       (fun path _ flag => floor path (flag rfl)) replayed
       (producer shared tail high supported twoSlots events replayed) owned tokens selected
   exact ⟨parts, reads, allocation, same, debit, partials⟩

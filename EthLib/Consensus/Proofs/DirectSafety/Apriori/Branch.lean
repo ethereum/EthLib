@@ -460,7 +460,7 @@ private theorem stepBalanceEvents_deposits {checks : SignatureChecks}
     obtain ⟨last, epochedOk⟩ | ⟨last, -⟩ := epochIfLast_cases run.epochedOk
     · obtain ⟨middle, updated, epochEvents, replayOk, updateOk, updatedValidators, -⟩ :=
         epochBalanceReplay_result run.cached run.epoched epochedOk
-      rw [Step.balanceEvents_epoch_slot across beforePq run.cachedOk nextOk last replayOk advanceOk
+      rw [Step.balanceEvents_epoch_slot across run.cachedOk nextOk last replayOk advanceOk
         crossingOk] at ok
       cases ok
       have matched : BalancesMatch run.cached :=
@@ -525,7 +525,7 @@ private theorem stepBalanceEvents_deposits {checks : SignatureChecks}
               simpa using fun deposit => any ⟨e, mem, deposit⟩)
           omega
     · have replayed : (Step.slot across).balanceEvents = .ok ([] ++ crossings) := by
-        simp only [Step.balanceEvents, beforePq, dite_true, run.cachedOk, nextOk, last,
+        simp only [Step.balanceEvents, run.cachedOk, nextOk, last,
           ↓reduceIte, advanceOk, crossingOk, bind, Except.bind, pure, Except.pure]
       rw [replayed] at ok
       cases ok
@@ -1372,7 +1372,7 @@ theorem previousStake_le_ceiling {g z w : ForkedBeaconState preset}
           (Nat.lt_of_le_of_lt (Step.slot boundary).chainStep.fork_le beforePq))))
     epochOk epochEvents epochReplay
   obtain ⟨crossings, crossingOk, _⟩ := upgradeBalanceReplay_bounded upgrades
-  have split := Step.balanceEvents_epoch_slot boundary beforePq run.cachedOk nextOk last
+  have split := Step.balanceEvents_epoch_slot boundary run.cachedOk nextOk last
     epochReplay advanceOk crossingOk
   obtain rfl := Except.ok.inj (replayed.symm.trans split)
   have startFunded : fundedStake ⟨z.fork, run.cached⟩ = fundedStake z := by rw [cachedZEq]; rfl

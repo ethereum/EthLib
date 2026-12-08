@@ -795,7 +795,7 @@ private theorem slot_same_epoch_data {m l : ForkedBeaconState preset}
       unfold upgradeBalanceReplay
       simp [due, pure, Except.pure]
     have nextOk := run.liftedNextOk
-    simp only [Step.balanceEvents, Step.balanceEvents_beforePq addedOk, dite_true, run.cachedOk,
+    simp only [Step.balanceEvents, run.cachedOk,
       nextOk, notLast, ↓reduceIte, advanceOk, crossings, bind, Except.bind, pure, Except.pure,
       List.append_nil,
       Except.ok.injEq] at addedOk
@@ -822,6 +822,8 @@ private theorem step_credits_generic {r m l : ForkedBeaconState preset}
     (pre : Run config checks r m)
     (step : Step config checks m l) (altairR : .altair ≤ r.fork)
     (same : getCurrentEpoch l.state = getCurrentEpoch r.state)
+    -- The step ends before PQ.
+    (beforePq : l.fork < .pq)
     (prefixEffective : ∀ i, i < r.state.validators.data.size → effectiveAt m i = effectiveAt r i)
     {added : List (BalanceEvent preset)} (addedOk : step.balanceEvents = .ok added) :
     (∀ i, i < r.state.validators.data.size → effectiveAt l i = effectiveAt r i) ∧
@@ -884,8 +886,7 @@ private theorem step_credits_generic {r m l : ForkedBeaconState preset}
     have altair : .altair ≤ f := mAltair
     obtain ⟨run, rfl⟩ := applySignedBlock_steps ok
     have processed := run.processedOk
-    -- A block with a replay is before PQ.
-    have fPq : f < .pq := Step.block_balanceEvents_beforePq addedOk
+    have fPq : f < .pq := beforePq
     -- Before Gloas the block replays its operations; from Gloas the payload of the parent first.
     have blockCredits := if mEarly : f < .glamsterdam then
         block_credits_generic mEarly altair (Step.balanceEvents_block mEarly addedOk)
@@ -1063,7 +1064,7 @@ private theorem epoch_credits_generic {r s : ForkedBeaconState preset}
         exact beforePq
       obtain ⟨added, addedOk⟩ := step.balanceEvents_ok_any_fork lPq
       obtain ⟨endEffective, addedReads, addedBound⟩ :=
-        step_credits_generic pre step altairR lEpoch prefixEffective addedOk
+        step_credits_generic pre step altairR lEpoch lPq prefixEffective addedOk
       -- The step's events count only if it starts by `high + 1`.
       have events : ∃ taken, found = prior ++ taken ∧
           (taken = [] ∨ taken = added) := by

@@ -269,7 +269,7 @@ theorem funding_slot_of {x y : ForkedBeaconState preset}
       simp only [getCurrentEpoch_toNat, cachedSlot]
       exact epochs
     have bound := epochBound run.cachedOk epochNext epochOk middle added replay
-    simp only [Step.balanceEvents, Step.balanceEvents_beforePq replayed, dite_true, run.cachedOk,
+    simp only [Step.balanceEvents, run.cachedOk,
       nextOk, last, ↓reduceIte, replay, advanceOk, crossingOk, bind, Except.bind, pure,
       Except.pure, Except.ok.injEq] at replayed
     subst events

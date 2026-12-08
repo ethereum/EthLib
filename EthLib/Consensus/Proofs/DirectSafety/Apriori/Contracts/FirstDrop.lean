@@ -210,10 +210,10 @@ private theorem floor_slot_before_update {g x m y : ForkedBeaconState preset}
   simp only [List.append_nil] at split
   subst first
   have sites := step.balanceEvents_sites_any_fork beforePq holds caps.compounding replayed
-  have slash := slot_delayed_slashing_nondebit pre ok caps holds delay replayed
+  have slash := slot_delayed_slashing_nondebit pre ok beforePq caps holds delay replayed
     i v u initial middle unslashed short
   obtain ⟨before, folded, nil, finish, debt, kept, used⟩ := FloorTrace.step_events step caps
-    small holds replayed i u w middle final high
+    small beforePq holds replayed i u w middle final high
     (fun e member => (sites e member).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1.trans endEpoch)
     (fun e member pending => by
       have bound := (sites e member).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 pending
@@ -274,7 +274,7 @@ theorem slot_update_deficit_resources {g x m y : ForkedBeaconState preset}
         ((prefixEvents ++ events).map (floorPenaltyDebit i.toNat)).sum +
         ((prefixEvents ++ events).map (floorPartialDebit i)).sum := by
   have holds := (run_justified_separated (shared.append pre) genesis).1
-  have count := floorSlash_step_bound (.slot ok) caps holds replayed
+  have count := floorSlash_step_bound (.slot ok) caps beforePq holds replayed
     i.toNat u w located final
   have zero : events.countP (floorSlash i.toNat) = 0 := by
     simp only [clean, Bool.false_eq_true, ↓reduceIte] at count
@@ -919,7 +919,7 @@ private theorem FloorTrace.run_of_le_cap_with_potential
     obtain ⟨last, done, atEnd, exactDebt, highBound, capBound, used, later, stepHigh, marks,
       stepNone⟩ :=
       FloorTrace.step_general_of_route shared pre genesis caps step
-        small delay addedOk i v u w
+        small beforePq delay addedOk i v u w
         initial middle final assignedStart assigned
         (by
           cases flag : v.slashed
@@ -986,7 +986,7 @@ private theorem FloorTrace.run_of_le_cap_with_potential
       let fresh : FloorAccount := ⟨actualBalanceAt m i.toNat, 0, effectiveAt m i.toNat, none⟩
       obtain ⟨last2, done2, balance2, debt2, -, -, used2, -, -, marks2, none2⟩ :=
         FloorTrace.step_general_of_route shared pre genesis caps step
-          small delay addedOk i v u w
+          small beforePq delay addedOk i v u w
           initial middle final assignedStart assigned
           (by
             cases flag : v.slashed
@@ -1101,8 +1101,7 @@ private theorem FloorTrace.run_of_le_cap_with_potential
           omega
         have ok := slot_of_crossing step crossing
         have succ := (ChainStep.slot ok).epoch_le_succ
-        have hyst := hysteresis_of_crossing_slot_from_fulu ok
-          (Step.balanceEvents_beforePq addedOk) bands stable crossing
+        have hyst := hysteresis_of_crossing_slot_from_fulu ok beforePq bands stable crossing
         have matched : n.state.balances.data.size = n.state.validators.data.size :=
           reachable_balancesMatch (shared.append (pre.snoc step)) genesis
         have insideN : i.toNat < n.state.validators.data.size :=
@@ -1990,7 +1989,7 @@ theorem advanceSlot_decrease_last
     simp only [effectiveAt, AdvanceSlotRun.result, same, cachedEq, Nat.lt_irrefl] at decreases
 theorem slot_epoch_events_eq
     {m y : ForkedBeaconState preset}
-    (ok : advanceSlotAcross config checks m = .ok y) (beforePq : y.fork < .pq)
+    (ok : advanceSlotAcross config checks m = .ok y) (_beforePq : y.fork < .pq)
     {cached middle advanced : BeaconState preset m.fork} {next : Slot}
     {events : List (BalanceEvent preset)}
     (cachedOk : processSlot m.state = .ok cached)
@@ -2009,7 +2008,7 @@ theorem slot_epoch_events_eq
   have checked : liftAccessor (liftArith (addChecked m.state.slot 1)) =
       (Except.ok next : Except TransitionError Slot) := by
     simp [nextOk, liftArith, liftAccessor, Except.mapError]
-  have full := Step.balanceEvents_epoch_slot ok beforePq cachedOk checked last replayed advancedOk
+  have full := Step.balanceEvents_epoch_slot ok cachedOk checked last replayed advancedOk
     crossed
   have empty : crossings = [] := List.eq_nil_iff_forall_not_mem.mpr (by
     intro e member
