@@ -198,23 +198,10 @@ theorem norm_mul (a b : Fp12) : norm (a * b) = norm a * norm b := by
 /-! ## `v` is not a square, so the norm is zero only at zero -/
 
 open scoped EthLib.Cryptography.Bls.Fp in
-private theorem sq_ne_two_zmod (z : ZMod Fp.modulus) : z * z ≠ 2 := by
-  -- If `z^2 = 2`, then `2^((p-1)/2) = z^(p-1) = 1`, which the kernel refutes.
-  intro h
-  have h2 : z ^ 2 = ((2 : Nat) : ZMod Fp.modulus) := by
-    have h2' : (2 : ZMod Fp.modulus) = ((2 : Nat) : ZMod Fp.modulus) := rfl
-    rw [← h2']
-    linear_combination h
-  have hz : z ≠ 0 := by
-    intro hz0
-    rw [hz0] at h
-    revert h; decide
-  have hfermat : z ^ (Fp.modulus - 1) = 1 :=
-    ZMod.pow_card_sub_one_eq_one hz
-  rw [show Fp.modulus - 1 = 2 * ((Fp.modulus - 1) / 2) by decide,
-    pow_mul, h2] at hfermat
-  exact PowMod.natCast_pow_div_ne_one Fp.modulus 2 2
-    (by decide +kernel) hfermat
+private theorem sq_ne_two_zmod (z : ZMod Fp.modulus) : z * z ≠ 2 := fun h =>
+  -- The kernel computes `2^((p-1)/2) ≠ 1`, so `2` is not a square.
+  PowMod.pow_ne_natCast 2 2 (by decide) (by decide) (by decide +kernel) z
+    (by rw [Nat.cast_ofNat, ← h]; ring)
 
 open scoped EthLib.Cryptography.Bls.Fp in
 /-- If `u^2 = 2 w^2` in `Fp`, then `w = 0`, because 2 is not a square. -/

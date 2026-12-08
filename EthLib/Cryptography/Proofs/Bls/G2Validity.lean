@@ -58,24 +58,10 @@ theorem isOnTwist_generator : isOnTwist generator = true :=
 
 /-- `32` is not a cube modulo `Fp.modulus`, checked via Euler's cubic criterion. -/
 private theorem cube_ne_32_zmod (n : ZMod Fp.modulus) :
-    n * n * n ≠ 32 := by
-  intro h
-  -- Rewrite `n^3 = 32` over `Nat` cast so Fermat's little theorem factors through `3 * ((p - 1) / 3)`.
-  have h3 : n ^ 3 = ((32 : Nat) : ZMod Fp.modulus) := by
-    have h32 : (32 : ZMod Fp.modulus) = ((32 : Nat) : ZMod Fp.modulus) := by decide
-    rw [← h32]
-    linear_combination h
-  have hn : n ≠ 0 := by
-    intro hn0
-    rw [hn0] at h
-    revert h; decide
-  have hfermat : n ^ (Fp.modulus - 1) = 1 :=
-    ZMod.pow_card_sub_one_eq_one hn
-  rw [show Fp.modulus - 1 = 3 * ((Fp.modulus - 1) / 3) by decide,
-    pow_mul, h3] at hfermat
+    n * n * n ≠ 32 := fun h =>
   -- The kernel evaluates `32^((p - 1) / 3) mod p` and confirms it is not `1`.
-  exact PowMod.natCast_pow_div_ne_one Fp.modulus 32 3
-    (by decide +kernel) hfermat
+  PowMod.pow_ne_natCast 3 32 (by decide) (by decide) (by decide +kernel) n
+    (by rw [Nat.cast_ofNat, ← h]; ring)
 
 /-- The twist right-hand side `x^3 + bTwist` never vanishes in `Fp2`.
 
