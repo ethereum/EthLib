@@ -41,9 +41,12 @@ def IsVoteRoot (config : Config) (payloadVote : Slot → UInt64) (state : Beacon
 
 /-- The conditions on a state for its honest proposer to carry the votes of the gap before it.
 
-Block completion uses the signature checks of the run.
+The completion condition runs the block steps with the signature checks of the run.
 
-The slot conditions read slots of the current epoch only. -/
+Only the theorems before PQ use these conditions.
+
+From PQ they name no leanXMSS key of an honest validator, so they do not yet suffice to gather
+votes. -/
 structure ProposalConditions (config : Config) (checks : SignatureChecks)
     (honest : Finset ValidatorIndex)
     (payloadVote : Slot → UInt64) (key : ValidatorIndex → Signatures.SecretKey)
@@ -141,7 +144,7 @@ structure ProposalConditions (config : Config) (checks : SignatureChecks)
 
   Completion assumes facts about the execution layer and the deposit data.
 
-  From PQ the block carries any given STARK proof, with no assumption that the proof verifies.
+  From PQ the block carries the given STARK proof, which need not verify.
 
   From Gloas it also assumes the withdrawals, and the sizes of the body and of the state after.
 
