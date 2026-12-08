@@ -111,14 +111,12 @@ variable (address code) in
 It runs with the gas meter of its fork.
 
 From Hegotá, its run leaves no pending code hash at `address` other than the hash of `code`. -/
-def SystemCallApart (env : BlockEnvironment fork) (block : BlockState)
-    (created : Std.ExtTreeSet Address) (target : Address) (data : ByteArray) : Prop :=
+def SystemCallApart (env : BlockEnvironment fork) (block : BlockState) (target : Address)
+    (data : ByteArray) : Prop :=
   (fork < .glamsterdam → CallApart (Meter := Nat) address code env.chainId.toNat
-    (systemMessage env created target data) (.ofBlock block)
-    (systemSubstate env target) [] ∅) ∧
+    (systemMessage env target data) (.ofBlock block) (systemSubstate env target) [] ∅) ∧
   (.glamsterdam ≤ fork → CallApart (Meter := StateGasMeter) address code env.chainId.toNat
-    (systemMessage env created target data) (.ofBlock block)
-    (systemSubstate env target) [] ∅)
+    (systemMessage env target data) (.ofBlock block) (systemSubstate env target) [] ∅)
 
 /-- A system call keeps the invariant and the account at `address`.
 
@@ -128,18 +126,16 @@ The call must output or set no code that collides with `code`. -/
 theorem goodAt_systemCall (hyp : CodeHyp code)
     (frames : fork < .glamsterdam → FramesKeepCode address code fork Nat Inv)
     (framesState : .glamsterdam ≤ fork → FramesKeepCode address code fork StateGasMeter Inv)
-    {env : BlockEnvironment fork} {block : BlockState} {created : Std.ExtTreeSet Address}
-    {target : Address} {data : ByteArray} {out : SystemCallOutput}
-    (h : systemCall env block created target data = .ok out)
-    (apart : SystemCallApart address code env block created target data)
+    {env : BlockEnvironment fork} {block : BlockState} {target : Address} {data : ByteArray}
+    {out : SystemCallOutput} (h : systemCall env block target data = .ok out)
+    (apart : SystemCallApart address code env block target data)
     (good : GoodAt address code Inv (.ofBlock block)) : GoodAt address code Inv out.state := by
   -- The message of the call runs at its target.
-  have recipient : ∀ to, (systemMessage env created target data).target = some to →
-      to = (systemMessage env created target data).currentTarget := fun _ hto =>
-        (Option.some.inj hto).symm
+  have recipient : ∀ to, (systemMessage env target data).target = some to →
+      to = (systemMessage env target data).currentTarget := fun _ hto => (Option.some.inj hto).symm
   -- It is a call, so it creates nothing.
-  have creates : (systemMessage env created target data).target = none →
-      (systemMessage env created target data).codeAddress = none := fun hnone => by
+  have creates : (systemMessage env target data).target = none →
+      (systemMessage env target data).codeAddress = none := fun hnone => by
     simp [systemMessage] at hnone
   -- A system call starts from the block, where no account is created yet.
   have fresh : address ∉ (TransactionState.ofBlock block).createdAccounts := by
@@ -170,15 +166,15 @@ def BodyApart (config : ChainConfig) (env : BlockEnvironment fork)
     -- The calls run after the nonces of EIP-8253.
     ∀ bumped, bumpBody env (.init state) = .ok bumped →
     -- From Dencun, the call to the beacon roots contract.
-    (∀ hDencun : .dencun ≤ fork, SystemCallApart address code env bumped.block bumped.created
-      BEACON_ROOTS_ADDRESS ⟨(env.parentBeaconBlockRoot hDencun).toArray⟩) ∧
+    (∀ hDencun : .dencun ≤ fork, SystemCallApart address code env bumped.block BEACON_ROOTS_ADDRESS
+      ⟨(env.parentBeaconBlockRoot hDencun).toArray⟩) ∧
     -- From Pectra, the call to the history storage contract, from the body after the first call.
     (∀ mid : BodyState, (∀ hDencun : .dencun ≤ fork, ∃ out,
-        systemCall env bumped.block bumped.created BEACON_ROOTS_ADDRESS
+        systemCall env bumped.block BEACON_ROOTS_ADDRESS
           ⟨(env.parentBeaconBlockRoot hDencun).toArray⟩ = .ok out ∧
           bumped.join out.state = .ok mid) →
       (¬.dencun ≤ fork → mid = bumped) → .pectra ≤ fork →
-      SystemCallApart address code env mid.block mid.created HISTORY_STORAGE_ADDRESS
+      SystemCallApart address code env mid.block HISTORY_STORAGE_ADDRESS
         ⟨block.header.parentHash.toArray⟩) ∧
     ∀ body, startSystemCalls env block.header.parentHash (.init state) = .ok body →
       -- Each transaction, from the body before it.
@@ -207,7 +203,7 @@ def BodyApart (config : ChainConfig) (env : BlockEnvironment fork)
         (¬.shapella ≤ fork → withdrawn = txs.body.beginIndex (block.transactions.length + 1)) →
         .pectra ≤ fork → ∀ before contract,
           FoldVisits (readRequest env) (withdrawn, []) (requestContracts fork) before contract →
-          SystemCallApart address code env before.1.block before.1.created contract.2 .empty
+          SystemCallApart address code env before.1.block contract.2 .empty
 
 variable (address code) in
 /-- Every system call and transaction of a block outputs or sets no code that collides with `code`.
@@ -262,11 +258,9 @@ theorem goodAt_applyBody {config : ChainConfig} {env : BlockEnvironment fork}
     (good : GoodAt address code Inv (.ofBlock start)) :
     GoodAt address code Inv (.ofBlock output.block) := by
   let P : BlockState → Prop := fun b => GoodAt address code Inv (.ofBlock b)
-  have call : ∀ {b : BlockState} {created : Std.ExtTreeSet Address} {target : Address}
-      {data : ByteArray} {out : SystemCallOutput},
-      P b → systemCall env b created target data = .ok out →
-        SystemCallApart address code env b created target data →
-          GoodAt address code Inv out.state :=
+  have call : ∀ {b : BlockState} {target : Address} {data : ByteArray} {out : SystemCallOutput},
+      P b → systemCall env b target data = .ok out →
+        SystemCallApart address code env b target data → GoodAt address code Inv out.state :=
     fun hb hout hapart => goodAt_systemCall hyp frames framesState hout hapart hb
   obtain ⟨state, body, txs, withdrawn, requested, hState, hBody, hTxs, hW, hNotW, hRequests,
     hRewards, -⟩ := applyBody_eq_ok h
@@ -329,9 +323,13 @@ theorem goodAt_applyBody {config : ChainConfig} {env : BlockEnvironment fork}
         -- Before the provisional fork, the static rules leave the transaction no key.
         · exact absurd (Transactions.checkFrameTransaction_nonceKeys
             (Transactions.checkFrameInclusion_ok hi).1 (Nat.lt_of_not_le late)) hk
-      exact goodAt_join (processFrameTransaction_goodAt hyp (framesFrame hf ⟨frame, hmem⟩) safe
-        (hFrameApart before (Transaction.frame frame, index) visits frame rfl included hi)
-        (hb.of_keepsAt (KeepsAt.of_sameWrites hw hp)) ho) hJoin
+      -- A frame transaction starts with no created account.
+      have fresh : address ∉ included.state.createdAccounts := by
+        rw [Transactions.checkFrameInclusion_createdAccounts hi]
+        simp [TransactionState.ofBlock]
+      exact goodAt_join (processFrameTransaction_goodAt hyp (framesFrame hf ⟨frame, hmem⟩) hfork
+        safe (hFrameApart before (Transaction.frame frame, index) visits frame rfl included hi)
+        (hb.of_keepsAt (KeepsAt.of_sameWrites hw hp)) fresh ho) hJoin
   -- The withdrawals.
   have h₃ : P withdrawn.block := by
     by_cases hShapella : .shapella ≤ fork

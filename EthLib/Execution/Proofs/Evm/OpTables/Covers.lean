@@ -439,40 +439,18 @@ theorem frameStep_covers {op : Op}
       omega
   · cases hf
 
-/-- SETCODEFROM had the gas left for its price, or halted before it charged anything.
-
-It pays for the source before it reads it, but a frame that runs other code halts first. -/
-theorem setcodefromStep_covers {evm after : Evm fork StateGasMeter}
-    (h : setcodefromStep fork evm = .ok after) :
-    externalBaseCost fork false ≤ GasMeter.gasLeft evm.gas ∨
-      ∃ mid e, e.aborts = false ∧ after = exceptionalHalt mid e := by
-  unfold setcodefromStep at h
+/-- SETSELFDELEGATE had the gas left for its price. -/
+theorem setselfdelegateStep_covers {evm after : Evm fork StateGasMeter}
+    (h : setselfdelegateStep fork evm = .ok after) :
+    OPCODE_SETSELFDELEGATE ≤ GasMeter.gasLeft evm.gas := by
+  unfold setselfdelegateStep at h
   by_cases hs : evm.message.isStatic = true
   · rw [ite_eq_left_of_eq_true _ _ (eq_true hs)] at h
     cases h
   rw [ite_eq_right_of_eq_false _ _ (eq_false hs)] at h
-  by_cases hc : Blocks.isSystemContract fork evm.message.currentTarget = true
-  · rw [ite_eq_left_of_eq_true _ _ (eq_true hc)] at h
-    cases h
-  rw [ite_eq_right_of_eq_false _ _ (eq_false hc)] at h
   obtain ⟨⟨word, e1⟩, h1, h⟩ := Base.bind_ok_iff.mp h
-  dsimp only at h
-  obtain ⟨⟨own, e1'⟩, ho, h⟩ := Base.bind_ok_iff.mp h
-  dsimp only at h
-  -- A halt from here on is a halted frame, which the second case covers.
-  rcases keepReads_eq_ok_halt h with h | ⟨e, -, hab, rfl⟩
-  rotate_left
-  · exact .inr ⟨_, e, hab, rfl⟩
-  cases own
-  · simp [throw, throwThe, MonadExceptOf.throw, bind, Except.bind] at h
-  simp only [↓reduceIte] at h
   obtain ⟨_, h2, -⟩ := Base.bind_ok_iff.mp h
-  have p1 : e1'.gas = e1.gas := by
-    rcases runsOwnCode_frame ho with rfl | ⟨d, rfl⟩
-    · rfl
-    · rfl
-  have := pops_covers (((gas_accessAddress _ _).trans p1).trans (gas_popWord h1)) h2
-  exact .inl (Nat.le_trans (externalBaseCost_le _ _) this)
+  exact pops_covers (gas_popWord h1) h2
 
 /-- Each instruction that gives the next frame had the gas left for its price, or halted. -/
 theorem instruction_covers {op : Op}
@@ -531,9 +509,9 @@ theorem instruction_covers {op : Op}
     exact selfdestructStep_covers h
   rcases orElse_eq_some hrun with hf | hf
   · exact .inl (frameStep_covers hf h)
-  · cases op <;> simp only [setcodefromOpStep, Option.some.injEq, reduceCtorEq] at hf
+  · cases op <;> simp only [setselfdelegateOpStep, Option.some.injEq, reduceCtorEq] at hf
     subst hf
-    exact setcodefromStep_covers h
+    exact .inl (setselfdelegateStep_covers h)
 
 /-! ## The calls and the creations -/
 

@@ -314,7 +314,7 @@ theorem staticcall_returnsWord (hfork : .berlin ≤ fork) {calleeCode : ByteArra
     {cold : Bool} (hlt : pc + 1 < code.size) (hbyte : code[pc] = 0xfa)
     (hbyteNext : code[pc + 1] = 0x3d)
     (hcode : state.getCode (state.getAccount (toAddressMasked to)).codeHash = .ok calleeCode)
-    (hdel : .pectra ≤ fork → delegatedAddress calleeCode = none)
+    (hdel : .pectra ≤ fork → delegatedAddress fork calleeCode = none)
     (hpre : ∀ address, message.txEnv.precompiles (toAddressMasked to) = some address →
       Precompiles.isPrecompile fork address.toU256.toNat = false)
     -- From Hegotá, a protocol verifier at `to` runs no code, by EIP-8141.
@@ -463,7 +463,7 @@ theorem staticcall_returnsWord_meter (hfork : .berlin ≤ fork) {calleeCode : By
     {cold : Bool} (hlt : pc + 1 < code.size) (hbyte : code[pc] = 0xfa)
     (hbyteNext : code[pc + 1] = 0x3d)
     (hcode : state.getCode (state.getAccount (toAddressMasked to)).codeHash = .ok calleeCode)
-    (hdel : .pectra ≤ fork → delegatedAddress calleeCode = none)
+    (hdel : .pectra ≤ fork → delegatedAddress fork calleeCode = none)
     (hpre : ∀ address, message.txEnv.precompiles (toAddressMasked to) = some address →
       Precompiles.isPrecompile fork address.toU256.toNat = false)
     -- From Hegotá, a protocol verifier at `to` runs no code, by EIP-8141.

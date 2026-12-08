@@ -16,7 +16,7 @@ So it never aborts for a missing code, and its checks never fail for one.
 
 Source: [EIP-8141][eip-8141].
 
-[eip-8141]: https://github.com/ethereum/EIPs/blob/7188434ff8a816c192663fb8b150ae344ad52fa3/EIPS/eip-8141.md#behavior
+[eip-8141]: https://github.com/ethereum/EIPs/blob/d44d2fd4d748a6b5620529e377349d865e9fc7f0/EIPS/eip-8141.md#behavior
 -/
 
 @[expose] public section
@@ -155,6 +155,24 @@ theorem frameSteps_codes (parent : BlockState) {blockEnv : BlockEnvironment fork
     exact ⟨⟨hasCodes_restoreTxState hp vpoint.1.1, hasPreCodes_restoreTxState hp vpoint.1.2⟩,
       vrun.2.1, pendingCodesValid_restoreTxState hp vpoint.2.2⟩
 
+/-- The deletion of the marked accounts keeps the pending code hashes, the codes and the block. -/
+private theorem fields_deleteMarkedAccounts {state state' : TransactionState}
+    {marked : Std.ExtTreeSet Address}
+    (h : deleteMarkedAccounts fork state marked = .ok state') :
+    state'.pendingCode = state.pendingCode ∧ state'.codeWrites = state.codeWrites ∧
+      state'.parent = state.parent :=
+  deleteMarkedAccounts_rel
+    (R := fun a b => b.pendingCode = a.pendingCode ∧ b.codeWrites = a.codeWrites ∧
+      b.parent = a.parent)
+    (fun _ => ⟨rfl, rfl, rfl⟩)
+    (fun hab hbc => ⟨hbc.1.trans hab.1, hbc.2.1.trans hab.2.1, hbc.2.2.trans hab.2.2⟩)
+    (fun _ _ _ hmid => by
+      refine ⟨?_, ?_, TransactionState.parent_clearAccountPreservingBalance hmid⟩ <;>
+        dsimp only [TransactionState.clearAccountPreservingBalance] at hmid
+      · exact (TransactionState.pendingCode_modifyState hmid).trans rfl
+      · exact (codeWrites_modifyState hmid).trans rfl)
+    (fun _ _ _ _ => ⟨rfl, rfl, rfl⟩) h
+
 /-- A frame transaction that passes its checks keeps every code, when its block holds every code.
 
 That holds for the accounts at its end and for those before it. -/
@@ -176,7 +194,14 @@ theorem processFrameTransaction_codes {blockEnv : BlockEnvironment fork}
   exact ((frameSteps_codes block).processFrameTransaction (fun valid h =>
     ⟨⟨hasCodes_createEther h valid.1.1, hasPreCodes_modifyState h valid.1.2⟩,
       (TransactionState.parent_createEther h).trans valid.2.1,
-      pendingCodesValid_modifyState h valid.2.2⟩) h vin).1
+      pendingCodesValid_modifyState h valid.2.2⟩)
+    -- The deletion of the marked accounts leaves the empty code.
+    (fun valid h =>
+      have f := fields_deleteMarkedAccounts h
+      ⟨allCodes_deleteMarkedAccounts valid.1 h, f.2.2.trans valid.2.1,
+        pendingCodesValid_of_codes f.1
+          (fun _ _ read => by simp only [TransactionState.getCode, f.2.1, f.2.2]; exact read)
+          valid.2.2⟩) h vin).1
 
 /-- A frame transaction never aborts for a missing code, when its block holds every code. -/
 theorem processFrameTransaction_ne_missingCode {blockEnv : BlockEnvironment fork}

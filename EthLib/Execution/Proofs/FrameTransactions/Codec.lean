@@ -182,34 +182,14 @@ private theorem map_eq_of_mapM {ε α β : Type} {f : α → β} {g : β → Exc
     (hm : items.mapM g = .ok xs) : xs.map f = items := by
   simpa using map_of_mapM_ok (p := f) (q := id) (fun y x hx => h hx) hm
 
-/-- Reading the item of a frame transaction gives the transaction, in either form. -/
+/-- Reading the item of a frame transaction gives the transaction. -/
 theorem FrameTransaction.ofItem_toItem (tx : FrameTransaction) :
     FrameTransaction.ofItem tx.toItem = .ok tx := by
-  rcases tx with ⟨chainId, _ | keys, nonceSeq, sender, frames, fees, blobs⟩ <;>
-  · simp [FrameTransaction.ofItem, FrameTransaction.toItem, FrameTransaction.itemWith,
-      FrameTransaction.nonceItems, FrameTransaction.ofTail, Item.toItems, Item.field_toItem,
-      mapM_map_of_left Frame.ofItem_toItem, bind, Except.bind, Except.mapError, pure,
-      Except.pure]
-    simp [Function.comp_def]
-
-/-- The fields that a frame transaction read from its last four items has. -/
-private theorem ofTail_ok {c : UInt64} {k : Option (List U256)} {n : UInt64} {first : Nat}
-    {s fr fe bl : Item} {tx : FrameTransaction}
-    (h : FrameTransaction.ofTail c k n first s fr fe bl = .ok tx) :
-    tx.chainId = c ∧ tx.nonceKeys? = k ∧ tx.nonceSeq = n ∧ Codec.toItem tx.sender = s ∧
-      Item.list (tx.frames.map Frame.toItem) = fr ∧ Codec.toItem tx.fees = fe ∧
-      Codec.toItem (tx.blobVersionedHashes.map (·.bytes)) = bl := by
-  unfold FrameTransaction.ofTail at h
-  simp only [bind, Except.bind] at h
-  repeat' split at h
-  all_goals first | (cases h; done) | skip
-  rename_i _ sd hsd _ fi hfi _ frs hfrs _ fe' hfe _ bl' hbl
-  simp only [pure, Except.pure, Except.ok.injEq] at h
-  subst h
-  refine ⟨rfl, rfl, rfl, rlp_field hsd, ?_, rlp_field hfe, ?_⟩
-  · rw [map_eq_of_mapM Frame.toItem_of_ofItem _ _ hfrs, eq_list_of_toItems hfi]
-  · rw [← rlp_field hbl]
-    simp only [List.map_map, Function.comp_def, List.map_id']
+  rcases tx with ⟨chainId, keys, nonceSeq, sender, frames, fees, blobs⟩
+  simp [FrameTransaction.ofItem, FrameTransaction.toItem, FrameTransaction.itemWith,
+    Item.toItems, Item.field_toItem, mapM_map_of_left Frame.ofItem_toItem, bind, Except.bind,
+    Except.mapError, pure, Except.pure]
+  simp [Function.comp_def]
 
 /-- An item that holds a frame transaction is the item of that transaction. -/
 theorem FrameTransaction.toItem_of_ofItem {item : Item} {tx : FrameTransaction}
@@ -221,23 +201,16 @@ theorem FrameTransaction.toItem_of_ofItem {item : Item} {tx : FrameTransaction}
     simp only [hf, bind, Except.bind] at h
     rw [eq_list_of_toItems hf]
     split at h
-    · -- Six fields: the nonce of EIP-8141.
-      repeat' split at h
+    · repeat' split at h
       all_goals first | (cases h; done) | skip
-      rename_i _ c hc _ ns hns
-      obtain ⟨h0, h1, h2, h3, h4, h5, h6⟩ := ofTail_ok h
-      simp only [FrameTransaction.toItem, FrameTransaction.itemWith,
-        FrameTransaction.nonceItems, h1, h0, h2, h3, h4, h5, h6, rlp_field hc, rlp_field hns]
-      rfl
-    · -- Seven fields: the nonce keys of EIP-8250.
-      repeat' split at h
-      all_goals first | (cases h; done) | skip
-      rename_i _ c hc _ nk hnk _ ns hns
-      obtain ⟨h0, h1, h2, h3, h4, h5, h6⟩ := ofTail_ok h
-      simp only [FrameTransaction.toItem, FrameTransaction.itemWith,
-        FrameTransaction.nonceItems, h1, h0, h2, h3, h4, h5, h6, rlp_field hc, rlp_field hnk,
-        rlp_field hns]
-      rfl
+      rename_i _ c hc _ nk hnk _ ns hns _ sd hsd _ fi hfi _ frs hfrs _ fe' hfe _ bl' hbl
+      simp only [pure, Except.pure, Except.ok.injEq] at h
+      subst h
+      simp only [FrameTransaction.toItem, FrameTransaction.itemWith, rlp_field hc, rlp_field hnk,
+        rlp_field hns, rlp_field hsd, rlp_field hfe,
+        map_eq_of_mapM Frame.toItem_of_ofItem _ _ hfrs, ← eq_list_of_toItems hfi]
+      rw [← rlp_field hbl]
+      simp only [List.map_map, Function.comp_def, List.map_id']
     · cases h
 
 /-- Decoding the payload of a frame transaction gives the transaction. -/

@@ -11,7 +11,7 @@ from raising import raises
 # Section: Test Cases
 # Files: EIPS/eip-2124.md, EIPS/eip-6122.md
 # Repository: ethereum/EIPs
-# Commit: edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d
+# Commit: d44d2fd4d748a6b5620529e377349d865e9fc7f0
 # Licence: CC0-1.0
 #
 # Each genesis hash is checked by the first fork hash of its chain, the CRC-32 of the hash alone.
@@ -290,7 +290,7 @@ def test_malformed_identifier(remote: str) -> None:
 #
 # File: EIPS/eip-7910.md
 # Repository: ethereum/EIPs
-# Commit: edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d
+# Commit: d44d2fd4d748a6b5620529e377349d865e9fc7f0
 # Licence: CC0-1.0
 #
 # Hoodi starts with every fork up to Cancun at genesis, so none of them is a fork.

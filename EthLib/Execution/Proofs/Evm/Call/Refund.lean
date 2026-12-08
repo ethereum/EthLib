@@ -98,6 +98,17 @@ theorem RefundKept.of_eq {a b : Evm fork Meter} (hk : KeepsPlain a b)
     unfold clearedSurplus clearedRefund
     rw [hr, hs]
 
+/-- The record of an indicator counts the same cleared slots. -/
+private theorem nonceOrCodeClearedSlots_selfDelegateState (state : TransactionState)
+    (authority delegate : Address) :
+    nonceOrCodeClearedSlots (selfDelegateState state authority delegate) =
+      nonceOrCodeClearedSlots state :=
+  nonceOrCodeSlots_congr slotsOf_clearedSlots
+    (fun _ => HasNonceOrCode.congr (getAccount_selfDelegateState _ _ _ _)) fun _ _ _ => by
+    obtain ⟨_, e⟩ := selfDelegateState_eq state authority delegate
+    rw [e]
+    exact ⟨rfl, rfl⟩
+
 /-- The rules of a frame keep the refund. -/
 theorem frameStepRules_refundKept :
     FrameStepRules fork (RefundKept (fork := fork) (Meter := Meter)) where
@@ -136,9 +147,10 @@ theorem frameStepRules_refundKept :
     .of_keepsPlain (stepRules_keepsPlain.incrementNonce evm state hn h) fun hc => by
       unfold clearedSurplus clearedRefund nonceOrCodeClearedSlots
       rw [nonceOrCodeSlots_incrementNonce slotsOf_clearedSlots hc h]
-  setPendingCode hf evm source hv hr :=
-    -- A pending code hash changes no account, slot or refund.
-    .of_eq (stepRules_keepsPlain.setPendingCode hf evm source hv hr) rfl rfl
+  selfDelegate hf evm delegate code hc hd :=
+    -- A pending indicator changes no account, slot or refund.
+    .of_eq (stepRules_keepsPlain.selfDelegate hf evm delegate code hc hd) rfl
+      (nonceOrCodeClearedSlots_selfDelegateState _ _ _)
 
 /-- The end of a successful SELFDESTRUCT keeps the refund: it adds a refund and clears no slot. -/
 theorem refundKept_finishSelfdestruct {beneficiary : Address} {refund : Nat}
@@ -695,11 +707,11 @@ private theorem frameStepRules_frameRefund :
       frameRefund_of (K.incrementNonce evm state hn h) (C.incrementNonce evm state hn h).1
         (C.incrementNonce evm state hn h).2
         fun address => ((stepRules_keptOrWipedEmpty address).incrementNonce evm state hn h).2
-    setPendingCode := fun hf evm source hv hr =>
-      frameRefund_of (K.setPendingCode hf evm source hv hr)
-        (C.setPendingCode hf evm source hv hr).1 (C.setPendingCode hf evm source hv hr).2
+    selfDelegate := fun hf evm delegate code hc hd =>
+      frameRefund_of (K.selfDelegate hf evm delegate code hc hd)
+        (C.selfDelegate hf evm delegate code hc hd).1 (C.selfDelegate hf evm delegate code hc hd).2
         fun address =>
-          ((stepRules_keptOrWipedEmpty address).setPendingCode hf evm source hv hr).2 }
+          ((stepRules_keptOrWipedEmpty address).selfDelegate hf evm delegate code hc hd).2 }
 
 /-- The end of a successful SELFDESTRUCT keeps the relation. -/
 private theorem frameRefund_finishSelfdestruct {beneficiary : Address} {refund : Nat}
@@ -912,16 +924,13 @@ theorem callRefund_rollbackOnError {message : Message fork}
 
 It may put back the state, with an error.
 
-It may keep the state, the substate and no error, and may then store the code.
-
-From Hegotá, it may instead write the pending code hash of the account. -/
+It may keep the state, the substate and no error, and may then store the code. -/
 private theorem depositCode_refund {snapshot : TransactionState} {evm after : Evm fork Meter}
     (h : depositCode fork snapshot evm = .ok after) :
     (after.state = evm.state.restoreTxState snapshot ∧ after.error ≠ none) ∨
       (evm.error = none ∧ after.error = none ∧ after.substate = evm.substate ∧
         (after.state = evm.state ∨
-          evm.state.setCode fork evm.message.currentTarget evm.output = .ok after.state ∨
-          after.state = evm.state.writePendingCodeOf evm.message.currentTarget)) := by
+          evm.state.setCode fork evm.message.currentTarget evm.output = .ok after.state)) := by
   unfold depositCode at h
   dsimp only at h
   split at h
@@ -930,14 +939,6 @@ private theorem depositCode_refund {snapshot : TransactionState} {evm after : Ev
     exact .inl ⟨rfl, Option.isSome_iff_ne_none.mp hs⟩
   rename_i hok
   have hnone : evm.error = none := by simpa using hok
-  -- From Hegotá, a pending code hash fails with return data, else it is written.
-  split at h
-  · split at h
-    · cases h
-      exact .inl ⟨rfl, by simp⟩
-    · obtain ⟨_, -, h⟩ := Base.bind_ok_iff.mp h
-      cases h
-      exact .inr ⟨hnone, hnone, rfl, .inr (.inr rfl)⟩
   split at h
   · cases h
     exact .inl ⟨rfl, by simp⟩
@@ -954,7 +955,7 @@ private theorem depositCode_refund {snapshot : TransactionState} {evm after : Ev
     exact .inl ⟨rfl, by simp⟩
   obtain ⟨st, hst, h⟩ := Base.bind_ok_iff.mp h
   cases h
-  exact .inr ⟨hnone, hnone, rfl, .inr (.inl (Base.mapError_ok_iff.mp hst))⟩
+  exact .inr ⟨hnone, hnone, rfl, .inr (Base.mapError_ok_iff.mp hst)⟩
 
 /-- From Spurious Dragon, the start of a creation gives its address a nonce. -/
 theorem nonce_prepareCreation (hfork : .spuriousDragon ≤ fork) {target : Address}
@@ -1006,14 +1007,10 @@ theorem createRefund_depositCode (hfork : .spuriousDragon ≤ fork)
         (nonceOrCodeClearedSlots after.state = nonceOrCodeClearedSlots evm.state ∧
           after.state.createdAccounts = evm.state.createdAccounts ∧
           TransactionState.SameOutside [evm.message.currentTarget] evm.state after.state) := by
-      rcases hs with hs | hs | hs
+      rcases hs with hs | hs
       · exact .inl hs
       · exact .inr ⟨nonceOrCodeSlots_setCode slotsOf_clearedSlots hnonce_evm hs,
           TransactionState.createdAccounts_setCode hs, TransactionState.sameOutside_setCode hs⟩
-      · rw [hs]
-        exact .inr ⟨nonceOrCodeSlots_writePendingCodeOf slotsOf_clearedSlots hnonce_evm,
-          (TransactionState.writePendingCodeOf_fields _ _).2.2.2.1,
-          TransactionState.sameOutside_writePendingCodeOf _ _⟩
     have hafter : fillableRefund fork message.txEnv after.state ≤
         fillableRefund fork message.txEnv evm.state := by
       rcases hwrite with hs | ⟨hslots, hcr, hso⟩
@@ -1140,7 +1137,9 @@ private theorem frameStepRules_counterLe (hfork : fork < .istanbul) :
   tstore _ _ _ _ := Int.le_refl _
   log _ _ hsub _ _ := by rw [CounterLe, hsub]
   incrementNonce _ _ _ _ := Int.le_refl _
-  setPendingCode _ _ _ _ _ := Int.le_refl _
+  selfDelegate _ evm delegate _ _ _ := by
+    obtain ⟨_, e⟩ := selfDelegateState_eq evm.state evm.message.currentTarget delegate
+    rw [e]
 
 /-- Before Istanbul, a step never lowers the counter, when no message that it sends does. -/
 theorem counterLe_step (hfork : fork < .istanbul) {evm : Evm fork Meter}

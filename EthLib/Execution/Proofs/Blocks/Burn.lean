@@ -179,22 +179,20 @@ They pay no fees and perform no transaction-end deletion.
 -/
 
 /-- A certificate of the message of a system call, with the gas meter of its fork. -/
-def SystemCallBurns (env : BlockEnvironment fork) (block : BlockState)
-    (created : Std.ExtTreeSet Address) (target : Address) (data : ByteArray)
-    (out : SystemCallOutput) (log : BurnLog) : Prop :=
+def SystemCallBurns (env : BlockEnvironment fork) (block : BlockState) (target : Address)
+    (data : ByteArray) (out : SystemCallOutput) (log : BurnLog) : Prop :=
   if .glamsterdam ≤ fork then
-    MessageCallBurns (Meter := StateGasMeter) env.chainId.toNat
-      (systemMessage env created target data) (.ofBlock block) (systemSubstate env target) [] ∅
-      out.state log
+    MessageCallBurns (Meter := StateGasMeter) env.chainId.toNat (systemMessage env target data)
+      (.ofBlock block) (systemSubstate env target) [] ∅ out.state log
   else
-    MessageCallBurns (Meter := Nat) env.chainId.toNat (systemMessage env created target data)
+    MessageCallBurns (Meter := Nat) env.chainId.toNat (systemMessage env target data)
       (.ofBlock block) (systemSubstate env target) [] ∅ out.state log
 
 /-- Each system call that runs has a certificate of the surviving burns of its message. -/
 theorem systemCall_systemCallBurns {env : BlockEnvironment fork} {block : BlockState}
-    {created : Std.ExtTreeSet Address} {target : Address} {data : ByteArray}
-    {out : SystemCallOutput} (h : systemCall env block created target data = .ok out) :
-    ∃ log, SystemCallBurns env block created target data out log := by
+    {target : Address} {data : ByteArray} {out : SystemCallOutput}
+    (h : systemCall env block target data = .ok out) :
+    ∃ log, SystemCallBurns env block target data out log := by
   rw [systemCall_unfold] at h
   dsimp only at h
   split at h <;>
@@ -206,18 +204,17 @@ theorem systemCall_systemCallBurns {env : BlockEnvironment fork} {block : BlockS
 
 /-- A system call lowers the supply by exactly the surviving burns of its message. -/
 theorem SystemCallBurns.supply_eq {env : BlockEnvironment fork} {block : BlockState}
-    {created : Std.ExtTreeSet Address} {target : Address} {data : ByteArray}
-    {out : SystemCallOutput} {log : BurnLog}
-    (h : SystemCallBurns env block created target data out log) :
+    {target : Address} {data : ByteArray} {out : SystemCallOutput} {log : BurnLog}
+    (h : SystemCallBurns env block target data out log) :
     out.state.supply + log.total = (TransactionState.ofBlock block).supply := by
   unfold SystemCallBurns at h
   split at h <;> exact h.supply (.inr (NoPayment.of_none rfl))
 
 /-- From Glamsterdam, a certified system call burns nothing. -/
 theorem SystemCallBurns.total_eq_zero_of_glamsterdam {env : BlockEnvironment fork}
-    {block : BlockState} {created : Std.ExtTreeSet Address} {target : Address}
-    {data : ByteArray} {out : SystemCallOutput} {log : BurnLog} (hfork : .glamsterdam ≤ fork)
-    (h : SystemCallBurns env block created target data out log) : log.total = 0 := by
+    {block : BlockState} {target : Address} {data : ByteArray} {out : SystemCallOutput}
+    {log : BurnLog} (hfork : .glamsterdam ≤ fork)
+    (h : SystemCallBurns env block target data out log) : log.total = 0 := by
   unfold SystemCallBurns at h
   simp only [hfork, ↓reduceIte] at h
   exact h.total_eq_zero_of_glamsterdam hfork
@@ -245,18 +242,16 @@ def StartSystemCallsBurns (env : BlockEnvironment fork) (parentHash : Hash32)
     (body0 after : BodyState) (log : BurnLog) : Prop :=
   ∃ body mid first second, bumpBody env body0 = .ok body ∧
     (if h : .dencun ≤ fork then ∃ out,
-      systemCall env body.block body.created BEACON_ROOTS_ADDRESS
+      systemCall env body.block BEACON_ROOTS_ADDRESS
         ⟨(env.parentBeaconBlockRoot h).toArray⟩ = .ok out ∧
       body.join out.state = .ok mid ∧
-      SystemCallBurns env body.block body.created BEACON_ROOTS_ADDRESS
+      SystemCallBurns env body.block BEACON_ROOTS_ADDRESS
         ⟨(env.parentBeaconBlockRoot h).toArray⟩ out first
     else mid = body ∧ first = .empty) ∧
     (if .pectra ≤ fork then ∃ out,
-      systemCall env mid.block mid.created HISTORY_STORAGE_ADDRESS ⟨parentHash.toArray⟩ =
-        .ok out ∧
+      systemCall env mid.block HISTORY_STORAGE_ADDRESS ⟨parentHash.toArray⟩ = .ok out ∧
       mid.join out.state = .ok after ∧
-      SystemCallBurns env mid.block mid.created HISTORY_STORAGE_ADDRESS ⟨parentHash.toArray⟩ out
-        second
+      SystemCallBurns env mid.block HISTORY_STORAGE_ADDRESS ⟨parentHash.toArray⟩ out second
     else after = mid ∧ second = .empty) ∧
     log = .append first second
 
@@ -267,10 +262,10 @@ theorem startSystemCalls_startSystemCallsBurns {env : BlockEnvironment fork} {pa
   obtain ⟨body, mid, hBump, first, noFirst, second, noSecond⟩ := startSystemCalls_eq_ok h
   have firstRun : ∃ log,
       (if h : .dencun ≤ fork then ∃ out,
-        systemCall env body.block body.created BEACON_ROOTS_ADDRESS
+        systemCall env body.block BEACON_ROOTS_ADDRESS
           ⟨(env.parentBeaconBlockRoot h).toArray⟩ = .ok out ∧
         body.join out.state = .ok mid ∧
-        SystemCallBurns env body.block body.created BEACON_ROOTS_ADDRESS
+        SystemCallBurns env body.block BEACON_ROOTS_ADDRESS
           ⟨(env.parentBeaconBlockRoot h).toArray⟩ out log
       else mid = body ∧ log = .empty) := by
     by_cases hd : .dencun ≤ fork
@@ -476,8 +471,8 @@ inductive RequestsBurns (env : BlockEnvironment fork) :
   | nil (body) : RequestsBurns env body [] body .empty
   | cons {before after last contract rest first later out}
       (step : readRequest env before contract = .ok after)
-      (call : checkedSystemCall env before.1.block before.1.created contract.2 .empty = .ok out)
-      (burns : SystemCallBurns env before.1.block before.1.created contract.2 .empty out first)
+      (call : checkedSystemCall env before.1.block contract.2 .empty = .ok out)
+      (burns : SystemCallBurns env before.1.block contract.2 .empty out first)
       (tail : RequestsBurns env after rest last later) :
       RequestsBurns env before (contract :: rest) last (.append first later)
 

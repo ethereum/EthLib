@@ -466,7 +466,7 @@ theorem getAccount_setCode {fork : Fork} {tx tx' : TransactionState} {address : 
     tx'.getAccount address =
         { tx.getAccount address with codeHash := Cryptography.Hash.Keccak.keccak256 code } ∧
       ∀ other, other ≠ address → tx'.getAccountOptional other = tx.getAccountOptional other := by
-  dsimp only [setCode] at h
+  dsimp only [setCode, storeCode] at h
   -- Storing the code changes no account, so both branches read as `tx` does.
   split at h <;>
   · obtain ⟨account, hf, hself, -⟩ := modifyState_eq_ok h
@@ -476,7 +476,7 @@ theorem getAccount_setCode {fork : Fork} {tx tx' : TransactionState} {address : 
 /-- Setting the code of an address never fails. -/
 theorem setCode_isOk (fork : Fork) (tx : TransactionState) (address : Address)
     (code : ByteArray) : ∃ tx', tx.setCode fork address code = .ok tx' := by
-  dsimp only [setCode]
+  dsimp only [setCode, storeCode]
   split <;> exact modifyState_isOk rfl
 
 /-- Setting the code of an address keeps the pending code hashes. -/
@@ -485,6 +485,7 @@ theorem pendingCode_setCode {fork : Fork} {tx tx' : TransactionState} {address :
     tx'.pendingCode = tx.pendingCode := by
   unfold setCode at h
   rw [pendingCode_modifyState h]
+  dsimp only [storeCode]
   split <;> rfl
 
 /-- Adding one to the nonce of an address changes no other field and no other account. -/
@@ -683,14 +684,11 @@ theorem createdAccounts_moveEther {fork : Fork} {tx tx' : TransactionState}
 
 /-! ## Pending code hashes -/
 
-/-- An adoption of code changes nothing, or sets the code hash of an existing account.
-
-The address then joins those that adopted code. -/
+/-- An adoption of code changes nothing, or sets the code hash of an existing account. -/
 theorem adoptCode_cases (tx : TransactionState) (address : Address) (codeHash : Hash32) :
     tx.adoptCode address codeHash = tx ∨
       ∃ account, tx.getAccountOptional address = some account ∧ account.codeHash ≠ codeHash ∧
-        tx.adoptCode address codeHash = { tx.setAccount address (some { account with codeHash })
-          with adoptedCode := tx.adoptedCode.insert address } := by
+        tx.adoptCode address codeHash = tx.setAccount address (some { account with codeHash }) := by
   unfold adoptCode
   split
   · next account hacc =>
@@ -699,7 +697,7 @@ theorem adoptCode_cases (tx : TransactionState) (address : Address) (codeHash : 
       · next hne => exact .inr ⟨account, hacc, hne, rfl⟩
   · exact .inl rfl
 
-/-- An adoption of code keeps every field but the account writes and the adopters. -/
+/-- An adoption of code keeps every field but the account writes. -/
 @[simp] theorem adoptCode_fields (tx : TransactionState) (address : Address) (codeHash : Hash32) :
     (tx.adoptCode address codeHash).parent = tx.parent ∧
       (tx.adoptCode address codeHash).storageWrites = tx.storageWrites ∧
@@ -737,7 +735,7 @@ theorem getAccountOptional_adoptCode_self (tx : TransactionState) (address : Add
       · exact getAccountOptional_setAccount_self _ _ _
   · next hacc => rw [hacc]; rfl
 
-/-- A write of pending code hashes keeps every field but the accounts, adopters and pending ones. -/
+/-- A write of pending code hashes keeps every field but the accounts and the pending ones. -/
 theorem writePendingCode_fields (fork : Fork) (tx : TransactionState) :
     (tx.writePendingCode fork).parent = tx.parent ∧
       (tx.writePendingCode fork).storageWrites = tx.storageWrites ∧
@@ -799,25 +797,6 @@ theorem writePendingCode_of_pendingCode_eq_empty {tx : TransactionState} (fork :
     subst h
     rfl
 
-/-- The write of the pending code hash of one address keeps every field but three.
-
-Those are the accounts, the adopters, and the pending code hashes. -/
-theorem writePendingCodeOf_fields (tx : TransactionState) (address : Address) :
-    (tx.writePendingCodeOf address).parent = tx.parent ∧
-      (tx.writePendingCodeOf address).storageWrites = tx.storageWrites ∧
-      (tx.writePendingCodeOf address).codeWrites = tx.codeWrites ∧
-      (tx.writePendingCodeOf address).createdAccounts = tx.createdAccounts ∧
-      (tx.writePendingCodeOf address).storageClears = tx.storageClears ∧
-      (tx.writePendingCodeOf address).transientStorage = tx.transientStorage ∧
-      (tx.writePendingCodeOf address).accountReads = tx.accountReads ∧
-      (tx.writePendingCodeOf address).storageReads = tx.storageReads := by
-  unfold writePendingCodeOf
-  split
-  · next codeHash _ =>
-      obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8, -⟩ := adoptCode_fields tx address codeHash
-      exact ⟨h1, h2, h3, h4, h5, h6, h7, h8⟩
-  · exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-
 /-- An adoption of code keeps the record of the accounts that the transaction created. -/
 theorem createdAccounts_adoptCode (tx : TransactionState) (address : Address)
     (codeHash : Hash32) : (tx.adoptCode address codeHash).createdAccounts = tx.createdAccounts :=
@@ -839,6 +818,7 @@ theorem createdAccounts_setCode {fork : Fork} {tx tx' : TransactionState} {addre
     tx'.createdAccounts = tx.createdAccounts := by
   unfold setCode at h
   rw [createdAccounts_modifyState h]
+  dsimp only [storeCode]
   split <;> rfl
 
 /-- A touch of an account keeps the record of the accounts that the transaction created. -/
@@ -939,7 +919,7 @@ theorem getStorage_setCode_self {fork : Fork} {tx tx' : TransactionState} {addre
     {code : ByteArray} (h : tx.setCode fork address code = .ok tx')
     (hkeep : fork < .paris ∨ tx'.getAccount address ≠ EMPTY_ACCOUNT) (key : Bytes32) :
     tx'.getStorage address key = tx.getStorage address key := by
-  dsimp only [setCode] at h
+  dsimp only [setCode, storeCode] at h
   split at h <;> exact getStorage_modifyState_self h hkeep key
 
 /-- A change of an account changes no code. -/
@@ -949,6 +929,36 @@ theorem getCode_modifyState {fork : Fork} {tx tx' : TransactionState} {address :
   obtain ⟨account, -, rfl⟩ := modifyState_eq_ok_iff.mp h
   split <;> rfl
 
+/-- Storing a code keeps it under its hash, which must differ from the hash of the empty code. -/
+theorem getCode_storeCode_self (tx : TransactionState) {code : ByteArray}
+    (hne : Cryptography.Hash.Keccak.keccak256 code ≠ EMPTY_CODE_HASH) :
+    (tx.storeCode code).getCode (Cryptography.Hash.Keccak.keccak256 code) = .ok code := by
+  dsimp only [storeCode]
+  -- Naming the hash at the key type of the code map lets the insert lemma match it.
+  obtain ⟨k, hk⟩ : ∃ k : Hash32, k = Cryptography.Hash.Keccak.keccak256 code := ⟨_, rfl⟩
+  rw [← hk] at hne ⊢
+  split
+  · contradiction
+  · simp only [getCode, Std.ExtTreeMap.getElem?_insert_self]
+    exact ite_eq_right_iff.mpr fun he => absurd he hne
+
+/-- Storing a code leaves the code under every other hash. -/
+theorem getCode_storeCode_of_ne (tx : TransactionState) {code : ByteArray} {codeHash : Hash32}
+    (hne : codeHash ≠ Cryptography.Hash.Keccak.keccak256 code) :
+    (tx.storeCode code).getCode codeHash = tx.getCode codeHash := by
+  dsimp only [storeCode]
+  obtain ⟨k, hk⟩ : ∃ k : Hash32, k = Cryptography.Hash.Keccak.keccak256 code := ⟨_, rfl⟩
+  rw [← hk] at hne ⊢
+  split
+  · rfl
+  · simp [getCode, Std.ExtTreeMap.getElem?_insert, Ne.symm hne]
+
+/-- Recording a pending code hash keeps the code under every hash. -/
+theorem getCode_setPendingCode (tx : TransactionState) (address : Address) (pending : Hash32)
+    (codeHash : Hash32) :
+    (tx.setPendingCode address pending).getCode codeHash = tx.getCode codeHash :=
+  rfl
+
 /-- Setting the code of an address keeps the code under its hash.
 
 The hash must differ from the hash of the empty code. -/
@@ -956,7 +966,7 @@ theorem getCode_setCode_self {fork : Fork} {tx tx' : TransactionState} {address 
     {code : ByteArray} (h : tx.setCode fork address code = .ok tx')
     (hne : Cryptography.Hash.Keccak.keccak256 code ≠ EMPTY_CODE_HASH) :
     tx'.getCode (Cryptography.Hash.Keccak.keccak256 code) = .ok code := by
-  dsimp only [setCode] at h
+  dsimp only [setCode, storeCode] at h
   -- Naming the hash at the key type of the code map lets the insert lemma match it.
   obtain ⟨k, hk⟩ : ∃ k : Hash32, k = Cryptography.Hash.Keccak.keccak256 code := ⟨_, rfl⟩
   rw [← hk] at h hne ⊢
@@ -971,7 +981,7 @@ theorem getCode_setCode_of_ne {fork : Fork} {tx tx' : TransactionState} {address
     {code : ByteArray} (h : tx.setCode fork address code = .ok tx') {codeHash : Hash32}
     (hne : codeHash ≠ Cryptography.Hash.Keccak.keccak256 code) :
     tx'.getCode codeHash = tx.getCode codeHash := by
-  dsimp only [setCode] at h
+  dsimp only [setCode, storeCode] at h
   obtain ⟨k, hk⟩ : ∃ k : Hash32, k = Cryptography.Hash.Keccak.keccak256 code := ⟨_, rfl⟩
   rw [← hk] at h hne
   split at h
@@ -1789,7 +1799,7 @@ theorem reads_setCode {fork : Fork} {tx tx' : TransactionState} {address : Addre
     tx'.accountReads = tx.accountReads.insert address ∧
       (∀ other, other ≠ address → tx'.storageReads[other]? = tx.storageReads[other]?) ∧
       (fork < .paris → tx'.storageReads = tx.storageReads) := by
-  unfold setCode at h
+  unfold setCode storeCode at h
   dsimp only at h
   have := reads_modifyState_eq_insert h
   -- The code goes into the store of codes, which holds no read.

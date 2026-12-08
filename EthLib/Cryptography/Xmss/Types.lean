@@ -23,12 +23,19 @@ leanVM's [leanXMSS][xmss] fixes this size.
 [xmss]: https://github.com/leanEthereum/leanVM/blob/7784c66c30b7dd8e06423058190a7cb4f73511ef/formal/Statement/LeanXmss.lean -/
 def XMSS_SIGNATURE_SIZE : UInt64 := 1556
 
+/-- The bytes of a leanXMSS public key.
+
+leanVM's [leanXMSS][xmss] fixes this size.
+
+[xmss]: https://github.com/leanEthereum/leanVM/blob/7784c66c30b7dd8e06423058190a7cb4f73511ef/formal/Statement/LeanXmss.lean -/
+abbrev XMSS_PUBKEY_SIZE : Nat := 32
+
 /-- A leanXMSS public key: the 16-byte Merkle root, then the 16-byte public parameter.
 
 The type names the role of the bytes, not their validity as a key. -/
 structure XMSSPubkey where
-  /-- The 32 bytes of the key. -/
-  bytes : Vector UInt8 32
+  /-- The bytes of the key. -/
+  bytes : Vector UInt8 XMSS_PUBKEY_SIZE
 deriving DecidableEq, Repr, Inhabited
 
 /-- A leanXMSS signature, as its bytes.

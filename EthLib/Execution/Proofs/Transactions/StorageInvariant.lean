@@ -151,7 +151,7 @@ theorem prepareFirstFrame_keepsAt (hyp : CodeHyp code) {chainId : Nat} {message 
       -- A call to `address` finds no delegate, since its code names none.
       obtain ⟨rfl, rfl⟩ := hcode hat hold
       split at hdel
-      · rw [hyp.noDelegate] at hdel
+      · rw [hyp.noDelegate fork] at hdel
         cases hdel
       · cases hdel
 
@@ -200,6 +200,21 @@ theorem keepsAt_settleGas (hyp : CodeHyp code) {env : BlockEnvironment fork}
     · exact ⟨hold, rfl⟩
   · exact credit h2
 
+/-- The deletion of the marked accounts keeps every code. -/
+theorem getCode_deleteMarkedAccounts {state state' : TransactionState}
+    {marked : Std.ExtTreeSet Address}
+    (h : deleteMarkedAccounts fork state marked = .ok state') (codeHash : Hash32) :
+    state'.getCode codeHash = state.getCode codeHash :=
+  deleteMarkedAccounts_rel (R := fun a b => b.getCode codeHash = a.getCode codeHash)
+    (fun _ => rfl) (fun hab hbc => hbc.trans hab)
+    (fun _ _ _ hmid => by
+      unfold getCode
+      rw [TransactionState.parent_clearAccountPreservingBalance hmid]
+      dsimp only [clearAccountPreservingBalance] at hmid
+      rw [codeWrites_modifyState hmid]
+      rfl)
+    (fun _ _ _ _ => rfl) h
+
 /-- The deletions at the end of a transaction keep every code. -/
 theorem getCode_deleteAccounts {state state' : TransactionState} {output : CallOutput}
     (h : deleteAccounts fork state output = .ok state') (codeHash : Hash32) :
@@ -237,7 +252,7 @@ theorem getCode_deleteAccounts {state state' : TransactionState} {output : CallO
       dsimp only
       split <;> rfl
   have hparent : state'.parent = state.parent := by
-    unfold deleteAccounts at h
+    unfold deleteAccounts deleteMarkedAccounts at h
     obtain ⟨deleted, hdeleted, h⟩ := bind_ok_iff.mp h
     cases h
     rw [Std.ExtTreeSet.foldlM_eq_foldlM_toList] at hdeleted
@@ -309,7 +324,7 @@ From Hegotá, its run keeps the pending code hash at `address`. -/
 def CallApart (chainId : Nat) (message : Message fork) (state : TransactionState)
     (substate : Substate) (auths : List Authorization) (paid : Std.ExtTreeSet Address) : Prop :=
   (∀ auth ∈ auths, ¬Collides code (delegationCode auth)) ∧
-    CallAll (Meter := Meter) (fun reached => ¬Collides code reached.output) chainId message state
+    CallAll (Meter := Meter) (FrameApart code) chainId message state
       substate auths paid ∧
     RunKeepsPending (Meter := Meter) address code chainId message state substate auths paid
 
@@ -322,7 +337,7 @@ From Hegotá, its run keeps the pending code hash at `address`. -/
 def TransactionApartWith (env : BlockEnvironment fork) (block : State.BlockState)
     (included : Included) (tx : Transaction) (out : TransactionOutput) : Prop :=
   (∀ auth ∈ tx.authorizations, ¬Collides code (delegationCode auth)) ∧
-    TransactionAll Meter (fun reached => ¬Collides code reached.output) env block included tx out ∧
+    TransactionAll Meter (FrameApart code) env block included tx out ∧
     ∀ {target bought message output settled},
       TransactionRun Meter env block included tx out target bought message output settled →
       RunKeepsPending (Meter := Meter) address code env.chainId.toNat

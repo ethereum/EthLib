@@ -1,6 +1,7 @@
 module
 
 public import EthLib.Execution.Proofs.Evm.Call.StaticMessage
+public import EthLib.Execution.Proofs.Evm.Instructions.SetSelfDelegate
 
 /-!
 # Proofs: a relation of frames that each write keeps holds for every step and every message
@@ -9,7 +10,7 @@ Many facts about a message are relations between two frames, such as a block tha
 
 Most steps keep the state and the substate up to the records of their reads.
 
-Only a few writes change more: storage, transient storage, a log, SELFDESTRUCT, nonces, code hashes.
+Only a few writes change more: storage, transient storage, a log, SELFDESTRUCT, nonces, indicators.
 
 A relation that holds of each of these holds of every step, every run and every message.
 -/
@@ -73,16 +74,18 @@ structure FrameStepRules (fork : Fork) (R : Evm fork Meter → Evm fork Meter �
   incrementNonce : ∀ (evm : Evm fork Meter) (state : TransactionState),
     (evm.state.getAccount evm.message.currentTarget).nonce ≠ MAX_NONCE →
     evm.state.incrementNonce fork evm.message.currentTarget = .ok state → R evm { evm with state }
-  /-- Recording the code hash of a valid source as pending keeps the relation.
+  /-- From Hegotá, the record of an indicator of EIP-7851 by SETSELFDELEGATE keeps the relation.
 
-  The hash is pending for the account of the frame.
+  The account of the frame holds a delegation indicator.
 
-  From Hegotá, SETCODEFROM makes this write, and no earlier fork has it. -/
-  setPendingCode : .hegota ≤ fork →
-    ∀ (evm : Evm fork Meter) (source : Address),
-    validSource evm source = .ok true → source ∈ evm.state.accountReads →
-    R evm { evm with state := (evm.state.setPendingCode evm.message.currentTarget
-      (evm.state.getAccount source).codeHash) }
+  The record stores the indicator of the delegate under its hash.
+
+  It then records that hash as pending for the account of the frame. -/
+  selfDelegate : .hegota ≤ fork →
+    ∀ (evm : Evm fork Meter) (delegate : Address) (code : ByteArray),
+    evm.state.getCode (evm.state.getAccount evm.message.currentTarget).codeHash = .ok code →
+    isDelegation fork code = true →
+    R evm { evm with state := selfDelegateState evm.state evm.message.currentTarget delegate }
 
 /-- The rules for a relation `R` of two frames to hold of every step other than SELFDESTRUCT.
 
@@ -133,7 +136,7 @@ theorem stepRules_messageCode :
   log _ _ _ hm hc := ⟨hm, hc⟩
   selfdestruct _ _ h := ⟨message_finishSelfdestruct h, code_finishSelfdestruct h⟩
   incrementNonce _ _ _ _ := ⟨rfl, rfl⟩
-  setPendingCode _ _ _ _ _ := ⟨rfl, rfl⟩
+  selfDelegate _ _ _ _ _ _ := ⟨rfl, rfl⟩
   incorporate _ := ⟨message_incorporateChild _ _, code_incorporateChild _ _⟩
 
 /-- APPROVE never succeeds in a frame of no frame transaction. -/
@@ -215,100 +218,20 @@ theorem tstoreStep (rules : FrameStepRules fork R) {evm after : Evm fork Meter}
     exact rules.trans (rules.sameContext ((popWord_sameContext h1).trans
       ((popWord_sameContext h2).trans (chargeGas_sameContext h3)))) (rules.tstore _ _ _ _)
 
-/-- A successful SETCODEFROM, which exists from Hegotá, keeps the relation. -/
-theorem setcodefromStep (rules : FrameStepRules fork R) {evm after : Evm fork Meter}
-    (hfork : .hegota ≤ fork) (h : Evm.setcodefromStep fork evm = .ok after) : R evm after := by
-  unfold Evm.setcodefromStep at h
-  -- A static frame and the frame of a system contract halt.
-  by_cases hs : evm.message.isStatic = true
-  · rw [ite_eq_left_of_eq_true _ _ (eq_true hs)] at h
-    cases h
-  rw [ite_eq_right_of_eq_false _ _ (eq_false hs)] at h
-  by_cases hc : Blocks.isSystemContract fork evm.message.currentTarget = true
-  · rw [ite_eq_left_of_eq_true _ _ (eq_true hc)] at h
-    cases h
-  rw [ite_eq_right_of_eq_false _ _ (eq_false hc)] at h
-  obtain ⟨⟨w, e1⟩, h1, h⟩ := Base.bind_ok_iff.mp h
-  dsimp only at h
-  obtain ⟨⟨own, e1'⟩, ho, h⟩ := Base.bind_ok_iff.mp h
-  dsimp only at h
-  -- The check of the own code adds at most the read of a delegate.
-  have c1 : StaticStep e1 e1' := by
-    rcases runsOwnCode_frame ho with rfl | ⟨d, rfl⟩
-    · exact StaticStep.refl _
-    · exact staticStep_recordAccountRead _ d
-  -- A halt from here keeps the frame of the check, which adds only reads.
-  rcases keepReads_eq_ok h with h | ⟨e, rfl⟩
-  rotate_left
-  · exact rules.static (((StaticStep.of_sameContext (popWord_sameContext h1)).trans c1).trans
-      (staticStep_exceptionalHalt _ _))
-  cases own
-  · simp [throw, throwThe, MonadExceptOf.throw, bind, Except.bind] at h
-  simp only [↓reduceIte] at h
-  obtain ⟨e3, h3, h⟩ := Base.bind_ok_iff.mp h
-  -- The pop, the access, the charge and the read of the source add only reads.
-  have c3 : StaticStep evm (recordAccountRead e3 (toAddressMasked w)) :=
-    ((((StaticStep.of_sameContext (popWord_sameContext h1)).trans c1).trans
-      (staticStep_accessAddress e1' _)).trans
-      (StaticStep.of_sameContext (chargeGas_sameContext h3))).trans
-      (staticStep_recordAccountRead _ _)
-  rcases keepReads_eq_ok h with h | ⟨e, rfl⟩
-  · obtain ⟨valid, hvalid, h⟩ := Base.bind_ok_iff.mp h
-    split at h
-    · -- An invalid source pushes 0 and changes nothing.
-      obtain ⟨e4, h4, h⟩ := Base.bind_ok_iff.mp h
-      cases h
-      exact rules.static ((c3.trans (.of_sameContext (pushWord_sameContext h4))).advance)
-    · have hv : validSource (recordAccountRead e3 (toAddressMasked w)) (toAddressMasked w) =
-          .ok true := by
-        cases valid <;> simp_all
-      obtain ⟨e5, h5, h⟩ := Base.bind_ok_iff.mp h
-      have c5 : StaticStep evm (recordAccountRead e5 e5.message.currentTarget) :=
-        (c3.trans (.of_sameContext (chargeGas_sameContext h5))).trans
-          (staticStep_recordAccountRead _ _)
-      split at h
-      · -- A new code hash is recorded once paid.
-        obtain ⟨e8, h8, h⟩ := Base.bind_ok_iff.mp h
-        obtain ⟨e7, h7, h⟩ := Base.bind_ok_iff.mp h
-        cases h
-        have c8 : StaticStep evm e8 := c5.trans (.of_sameContext (chargeGas_sameContext h8))
-        -- The steps after the read of the source add only reads, so the source stays valid.
-        have m8 : StaticStep (recordAccountRead e3 (toAddressMasked w)) e8 :=
-          ((StaticStep.of_sameContext (chargeGas_sameContext h5)).trans
-            (staticStep_recordAccountRead _ _)).trans
-            (.of_sameContext (chargeGas_sameContext h8))
-        have m58 : StaticStep (recordAccountRead e5 e5.message.currentTarget) e8 :=
-          .of_sameContext (chargeGas_sameContext h8)
-        have key := rules.setPendingCode hfork e8 (toAddressMasked w)
-          (by rw [validSource_of_readsMore m8.tracker (by rw [m8.message])]; exact hv)
-          (m8.tracker.accountReads _
-            ((TransactionState.mem_accountReads_recordAccountRead _ _ _).mpr (.inl rfl)))
-        have hX : ({ e8 with state := (e8.state.setPendingCode e8.message.currentTarget
-            (e8.state.getAccount (toAddressMasked w)).codeHash) } : Evm fork Meter) =
-            { e8 with state := (e8.state.setPendingCode e5.message.currentTarget
-              ((recordAccountRead e5 e5.message.currentTarget).state.getAccount
-                (toAddressMasked w)).codeHash) } := by
-          rw [m58.message, m58.tracker.getAccount]
-          rfl
-        rw [hX] at key
-        exact rules.trans (rules.static c8) (rules.trans key
-          (rules.static (.advance (.of_sameContext (pushWord_sameContext h7)))))
-      · obtain ⟨e9, h9, h⟩ := Base.bind_ok_iff.mp h
-        cases h9
-        obtain ⟨e7, h7, h⟩ := Base.bind_ok_iff.mp h
-        cases h
-        have m5 : StaticStep (recordAccountRead e3 (toAddressMasked w))
-            (recordAccountRead e5 e5.message.currentTarget) :=
-          (StaticStep.of_sameContext (chargeGas_sameContext h5)).trans
-            (staticStep_recordAccountRead _ _)
-        have key := rules.setPendingCode hfork (recordAccountRead e5 e5.message.currentTarget)
-          (toAddressMasked w)
-          (by rw [validSource_of_readsMore m5.tracker (by rw [m5.message])]; exact hv)
-          (m5.tracker.accountReads _
-            ((TransactionState.mem_accountReads_recordAccountRead _ _ _).mpr (.inl rfl)))
-        exact rules.trans (rules.static c5) (rules.trans key
-          (rules.static (.advance (.of_sameContext (pushWord_sameContext h7)))))
-  · exact rules.static (c3.trans (staticStep_exceptionalHalt _ _))
+/-- A successful SETSELFDELEGATE, which exists from Hegotá, keeps the relation. -/
+theorem setselfdelegateStep (rules : FrameStepRules fork R) {evm after : Evm fork Meter}
+    (hfork : .hegota ≤ fork) (h : Evm.setselfdelegateStep fork evm = .ok after) : R evm after := by
+  obtain ⟨-, word, e1, e2, code, h1, h2, hc, hd, h⟩ := setselfdelegateStep_eq_ok h
+  -- The pop and the charge keep the context.
+  have c2 : SameContext evm e2 := (popWord_sameContext h1).trans (chargeGas_sameContext h2)
+  rcases h with ⟨-, e3, h3, rfl⟩ | ⟨-, e3, h3, rfl⟩
+  -- The zero address changes nothing.
+  · exact rules.static ((StaticStep.of_sameContext (c2.trans (pushWord_sameContext h3))).advance)
+  -- Any other address records its indicator.
+  · have key := rules.selfDelegate hfork e2 (toAddressMasked word) code
+      (Base.mapError_ok_iff.mp hc) hd
+    exact rules.trans (rules.static (.of_sameContext c2)) (rules.trans key
+      (rules.static (.advance (.of_sameContext (pushWord_sameContext h3)))))
 
 /-- Each successful instruction that gives the next frame keeps the relation.
 
@@ -362,9 +285,9 @@ theorem instruction_of_approveSince (rules : FrameStepRules fork R) {op : Op}
         exact approve hfork _ h
       · cases hf
     · exact rules.sameContext (frameStep_sameContext hf hop h)
-  · cases op <;> simp only [setcodefromOpStep, Option.some.injEq, reduceCtorEq] at hf
+  · cases op <;> simp only [setselfdelegateOpStep, Option.some.injEq, reduceCtorEq] at hf
     subst hf
-    exact rules.setcodefromStep hsince h
+    exact rules.setselfdelegateStep hsince h
 
 /-- Each successful instruction that gives the next frame keeps the relation.
 
@@ -741,8 +664,8 @@ theorem and {S : Evm fork Meter → Evm fork Meter → Prop} (r : StepRules fork
     ⟨r.selfdestruct beneficiary refund h, s.selfdestruct beneficiary refund h⟩
   incrementNonce evm state hn h :=
     ⟨r.incrementNonce evm state hn h, s.incrementNonce evm state hn h⟩
-  setPendingCode hf evm source hv hr :=
-    ⟨r.setPendingCode hf evm source hv hr, s.setPendingCode hf evm source hv hr⟩
+  selfDelegate hf evm delegate code hc hd :=
+    ⟨r.selfDelegate hf evm delegate code hc hd, s.selfDelegate hf evm delegate code hc hd⟩
   incorporate h := ⟨r.incorporate h.1, s.incorporate h.2⟩
 
 /-- A successful SELFDESTRUCT keeps the relation. -/
@@ -915,7 +838,7 @@ end StepRules
 theorem accessDelegation_code {evm after : Evm fork Meter} {address : Address} {known : Nat}
     {callee : Callee} (h : accessDelegation evm address known = .ok (callee, after))
     {code : ByteArray} (hc : evm.state.getCode (evm.state.getAccount address).codeHash = .ok code)
-    (hnone : (if fork ≥ .pectra then delegatedAddress code else none) = none) :
+    (hnone : (if fork ≥ .pectra then delegatedAddress fork code else none) = none) :
     callee.code = code := by
   unfold accessDelegation at h
   obtain ⟨read, hread, h⟩ := Base.bind_ok_iff.mp h
@@ -942,7 +865,7 @@ theorem accessDelegation_code {evm after : Evm fork Meter} {address : Address} {
 It is asked only of a code that names no delegate at the fork. -/
 def CallsCode (state : TransactionState) (message : Message fork) : Prop :=
   ∀ code, state.getCode (state.getAccount message.currentTarget).codeHash = .ok code →
-    (if fork ≥ .pectra then delegatedAddress code else none) = none → message.code = code
+    (if fork ≥ .pectra then delegatedAddress fork code else none) = none → message.code = code
 
 omit [GasMeter Meter] in
 /-- A message that runs the code of a frame after a static step runs that of the frame before. -/
@@ -1010,7 +933,7 @@ private theorem sends_finishCall {kind : CallKind} {call : CallOperands}
       (evm.state.getAccount call.address).codeHash ≠ State.EMPTY_CODE_HASH)
     (hread : call.address ∈ evm.state.accountReads)
     (hcode : ∀ code, evm.state.getCode (evm.state.getAccount call.address).codeHash = .ok code →
-      (if fork ≥ .pectra then delegatedAddress code else none) = none → callee.code = code)
+      (if fork ≥ .pectra then delegatedAddress fork code else none) = none → callee.code = code)
     (h : finishCall kind call callee subCall newAccount expandBy evm = .ok result) :
     Sends evm result := by
   unfold Evm.finishCall finishCallUsing at h

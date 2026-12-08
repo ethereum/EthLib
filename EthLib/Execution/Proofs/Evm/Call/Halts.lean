@@ -2,6 +2,7 @@ module
 
 public import EthLib.Execution.Proofs.Evm.Call.Run
 public import EthLib.Base.Proofs.Except
+public import EthLib.Execution.Proofs.Evm.Instructions.SetSelfDelegate
 import EthLib.Execution.Proofs.Evm.Step
 
 /-!
@@ -108,7 +109,7 @@ local macro "errkept_tac" : tactic => `(tactic| (
     accessAddress, accessStorageKey, accountCode, sloadStep, sstoreStep, tloadStep, tstoreStep,
     logStep, selfdestructStep, finishSelfdestruct, checkGas, txparamStep, framedataloadStep,
     frameCopy, frameparamStep, hasclaimStep,
-    assertView, txtraceStep, eventdatacopyStep, approveStep, available, setcodefromStep,
+    assertView, txtraceStep, eventdatacopyStep, approveStep, available, setselfdelegateStep,
     bind_assoc, pure_bind] at h
   repeat' (first
     | (obtain ⟨_, _, h⟩ := Base.bind_ok_iff.mp h)
@@ -266,34 +267,24 @@ private theorem error_popWord {evm : Evm fork Meter} {r : Base.U256 × Evm fork 
   cases h
   rfl
 
-/-- SETCODEFROM keeps the error, or halts without abort. -/
-private theorem errKept_setcodefrom {op : Op}
+/-- SETSELFDELEGATE keeps the error. -/
+private theorem errKept_setselfdelegate {op : Op}
     {f : Evm fork Meter → Except EvmError (Evm fork Meter)}
-    (hf : setcodefromOpStep fork op = some f) {evm after : Evm fork Meter}
+    (hf : setselfdelegateOpStep fork op = some f) {evm after : Evm fork Meter}
     (h : f evm = .ok after) : ErrKept evm after := by
-  cases op <;> simp only [setcodefromOpStep, Option.some.injEq, reduceCtorEq] at hf
+  cases op <;> simp only [setselfdelegateOpStep, Option.some.injEq, reduceCtorEq] at hf
   subst hf
-  unfold setcodefromStep at h
-  by_cases hs : evm.message.isStatic = true
-  · rw [ite_eq_left_of_eq_true _ _ (eq_true hs)] at h
-    cases h
-  rw [ite_eq_right_of_eq_false _ _ (eq_false hs)] at h
-  by_cases hc : Blocks.isSystemContract fork evm.message.currentTarget = true
-  · rw [ite_eq_left_of_eq_true _ _ (eq_true hc)] at h
-    cases h
-  rw [ite_eq_right_of_eq_false _ _ (eq_false hc)] at h
-  obtain ⟨⟨w, e1⟩, h1, h⟩ := Base.bind_ok_iff.mp h
-  dsimp only at h
-  obtain ⟨⟨own, e1'⟩, h0, h⟩ := Base.bind_ok_iff.mp h
-  dsimp only at h
-  -- The check of the own code keeps the error.
-  have he : e1'.error = e1.error := by
-    rcases runsOwnCode_frame h0 with rfl | ⟨d, rfl⟩ <;> rfl
-  cases own
-  · cases h
-    exact .inr ⟨_, rfl, rfl⟩
-  refine ErrKept.of_error_eq (a' := e1') (he.trans (error_popWord h1)) ?_
-  errkept_tac
+  obtain ⟨-, word, e1, e2, code, h1, h2, -, -, h⟩ := setselfdelegateStep_eq_ok h
+  -- The pop, the charge and the push keep the error.
+  have e2e : e2.error = evm.error := by
+    obtain ⟨_, -, h2⟩ := Base.bind_ok_iff.mp h2
+    cases h2
+    exact error_popWord h1
+  left
+  rcases h with ⟨-, e3, h3, rfl⟩ | ⟨-, e3, h3, rfl⟩ <;>
+  · obtain ⟨_, -, h3⟩ := Base.bind_ok_iff.mp h3
+    cases h3
+    exact e2e
 
 /-- Each instruction that gives the next frame keeps the error, or halts without abort. -/
 private theorem errKept_instruction {op : Op}
@@ -323,7 +314,7 @@ private theorem errKept_instruction {op : Op}
   · exact errKept_selfdestruct hf h
   rcases orElse_eq_some hrun with hf | hf
   · exact errKept_frame hf h
-  · exact errKept_setcodefrom hf h
+  · exact errKept_setselfdelegate hf h
 
 /-! ## Calls and creations -/
 
@@ -610,16 +601,6 @@ private theorem noAbort_depositCode [LawfulGasMeter Meter] {snapshot : Transacti
   split at h
   · cases h
     exact start
-  -- From Hegotá, a pending code hash is written with the frame as it ended, or the creation fails.
-  split at h
-  · split at h
-    · cases h
-      intro e he
-      cases he
-      rfl
-    · obtain ⟨_, -, h⟩ := Base.bind_ok_iff.mp h
-      cases h
-      exact start
   split at h
   · cases h
     intro e he

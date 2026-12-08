@@ -205,7 +205,7 @@ theorem codeHyp_CODE : CodeHyp CODE where
     have := congrArg (fun v : Vector UInt8 32 => v[0]) h
     revert this
     decide +kernel
-  noDelegate := delegatedAddress_CODE
+  noDelegate := fun _ => delegatedAddress_CODE
 
 /-- From Shapella, each call that runs the code keeps the ring, with one counter of gas. -/
 theorem framesKeepCode (hyp : CodeHyp CODE) (hfork : .shapella ≤ fork) :

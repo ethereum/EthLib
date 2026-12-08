@@ -117,14 +117,6 @@ private theorem nonceLe_setCode_rev {tx tx' : TransactionState} {address : Addre
     rw [hother other hne]
     exact Nat.le_refl _
 
-/-- The write of the pending code hash of one address raises no nonce. -/
-private theorem nonceLe_writePendingCodeOf_rev (tx : TransactionState) (address : Address) :
-    NonceLe (tx.writePendingCodeOf address) tx := by
-  unfold TransactionState.writePendingCodeOf
-  split
-  · exact nonceLe_adoptCode_rev tx address _
-  · exact NonceLe.refl _
-
 /-- The state that a message starts its frame from has the nonces of the state it is sent from. -/
 private theorem nonceLe_startState_rev (message : Message fork) (state : TransactionState) :
     NonceLe (startState fork message state) state := by
@@ -162,7 +154,10 @@ theorem stepRules_noncesFit :
   selfdestruct _ _ h := NoncesFit.of_nonceLe (nonceLe_finishSelfdestruct_rev h)
   -- CREATE and CREATE2 raise the nonce of the creator only when it is below the bound.
   incrementNonce _ _ hn h hfit := noncesFit_incrementNonce hfit hn h
-  setPendingCode _ _ _ _ _ h := h
+  selfDelegate _ evm delegate _ _ _ := by
+    obtain ⟨_, e⟩ := selfDelegateState_eq evm.state evm.message.currentTarget delegate
+    rw [e]
+    exact fun h => h
   incorporate h := by rw [state_incorporateChild]; exact h
 
 /-- The address of a creation that a launch sends has nonce at most 1 in its caller. -/
@@ -272,14 +267,12 @@ private theorem noncesFit_prepareCreation_depositCode {state prepared : Transact
     · cases hp
       exact h0
   have hevm := hm.1 hprep
-  rcases (depositCode_cases hd).2.2 with hs | hs | hs | hs
+  rcases (depositCode_cases hd).2.2 with hs | hs | hs
   · rw [hs]
     exact NoncesFit.of_nonceLe (nonceLe_restoreTxState_rev hpar) hfit
   · rw [hs]
     exact hevm
   · exact NoncesFit.of_nonceLe (nonceLe_setCode_rev hs) hevm
-  · rw [hs]
-    exact NoncesFit.of_nonceLe (nonceLe_writePendingCodeOf_rev _ _) hevm
 
 /-- An approval keeps every nonce within the bound.
 

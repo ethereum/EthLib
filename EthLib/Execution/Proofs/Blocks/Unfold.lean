@@ -25,9 +25,9 @@ open EthLib.Cryptography.Hash.Keccak (keccak256)
 
 /-- A system call with no observer unfolds to the message of a transaction from the system. -/
 theorem systemCall_unfold {fork : Fork} (env : BlockEnvironment fork) (block : BlockState)
-    (created : Std.ExtTreeSet Address) (target : Address) (data : ByteArray) :
-    systemCall env block created target data = (do
-      let message := systemMessage env created target data
+    (target : Address) (data : ByteArray) :
+    systemCall env block target data = (do
+      let message := systemMessage env target data
       let state := TransactionState.ofBlock block
       let substate := systemSubstate env target
       let out ← if fork ≥ .glamsterdam then
@@ -44,12 +44,11 @@ theorem BodyObserver.none_eq_ofRun {fork : Fork} :
 
 /-- A checked system call with no observer unfolds to its checks around the system call. -/
 theorem checkedSystemCall_unfold {fork : Fork} (env : BlockEnvironment fork)
-    (block : BlockState) (created : Std.ExtTreeSet Address) (target : Address)
-    (data : ByteArray) :
-    checkedSystemCall env block created target data = (do
+    (block : BlockState) (target : Address) (data : ByteArray) :
+    checkedSystemCall env block target data = (do
       let code ← (codeAt block target).mapError .aborted
       if code.size = 0 then throw (.systemContractEmpty target)
-      let out ← (systemCall env block created target data).mapError .aborted
+      let out ← (systemCall env block target data).mapError .aborted
       match out.error with
       | some error => throw (.systemCallFailed target error)
       | none => return out) := by
@@ -63,13 +62,12 @@ theorem startSystemCalls_unfold {fork : Fork} (env : BlockEnvironment fork) (par
     startSystemCalls env parentHash body = (do
       let body ← (bumpBody env body).mapError .state
       let body ← if h : BEACON_ROOTS_CONTRACT.since ≤ fork then do
-          let out ← systemCall env body.block body.created BEACON_ROOTS_CONTRACT.address
+          let out ← systemCall env body.block BEACON_ROOTS_CONTRACT.address
             ⟨(env.parentBeaconBlockRoot h).toArray⟩
           (body.join out.state).mapError .state
         else pure body
       if HISTORY_STORAGE_CONTRACT.since ≤ fork then do
-        let out ← systemCall env body.block body.created HISTORY_STORAGE_CONTRACT.address
-          ⟨parentHash.toArray⟩
+        let out ← systemCall env body.block HISTORY_STORAGE_CONTRACT.address ⟨parentHash.toArray⟩
         (body.join out.state).mapError .state
       else pure body) := by
   rw [startSystemCalls, startSystemCallsWith]
@@ -80,7 +78,7 @@ theorem startSystemCalls_unfold {fork : Fork} (env : BlockEnvironment fork) (par
 theorem readRequest_unfold {fork : Fork} (env : BlockEnvironment fork)
     (state : BodyState × List ByteArray) (contract : UInt8 × Address) :
     readRequest env state contract = (do
-      let out ← checkedSystemCall env state.1.block state.1.created contract.2 .empty
+      let out ← checkedSystemCall env state.1.block contract.2 .empty
       let body ← (state.1.join out.state).mapError .state
       return (body, state.2 ++ requestList contract.1 out.output)) := by
   rw [readRequest, readRequestWith]

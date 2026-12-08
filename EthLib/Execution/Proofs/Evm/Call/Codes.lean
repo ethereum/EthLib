@@ -17,17 +17,18 @@ The same holds for the accounts before the transaction, whose code hashes stay.
 
 namespace EthLib.Execution.Evm
 
-open EthLib.Base (Address Fork)
+open EthLib.Base (Address Fork Hash32)
+open EthLib.Cryptography.Hash.Keccak (keccak256)
 open EthLib.Execution.State (TransactionState)
 open EthLib.Execution.Transactions (HasCodes HasPreCodes PendingCodesValid hasCodes_createEther
   hasCodes_incrementNonce hasCodes_moveEther hasCodes_of_getCode hasCodes_restoreTxState
   hasCodes_setAccountBalance hasCodes_setCode hasCodes_setStorage hasCodes_touchAccount
-  hasCodes_writePendingCodeOf hasPreCodes_modifyState hasPreCodes_moveEther
+  hasPreCodes_modifyState hasPreCodes_moveEther
   hasPreCodes_of_getCode hasPreCodes_restoreTxState hasPreCodes_setCode hasPreCodes_setStorage
-  hasPreCodes_touchAccount hasPreCodes_writePendingCodeOf pendingCodesValid_modifyState
+  hasPreCodes_touchAccount pendingCodesValid_modifyState
   pendingCodesValid_moveEther pendingCodesValid_of_codes pendingCodesValid_restoreTxState
-  pendingCodesValid_setCode pendingCodesValid_setPendingCode pendingCodesValid_setStorage
-  pendingCodesValid_touchAccount pendingCodesValid_writePendingCodeOf)
+  pendingCodesValid_setCode pendingCodesValid_setStorage
+  pendingCodesValid_touchAccount)
 
 variable {fork : Fork} {Meter : Type} [GasMeter Meter]
 
@@ -110,6 +111,50 @@ private theorem hasCodes_finishSelfdestruct {beneficiary : Address} {refund : Na
   exact codesKept_of (parent_finishSelfdestruct h) (hasCodes_selfdestructTransfer hst)
     (hasPreCodes_selfdestructTransfer hst) (pendingCodesValid_selfdestructTransfer hst)
 
+/-- The record of an indicator of EIP-7851 keeps the code under every hash available. -/
+private theorem exists_getCode_selfDelegateState (state : TransactionState)
+    (authority delegate : Address) {hash : Hash32}
+    (available : ∃ old, state.getCode hash = .ok old) :
+    ∃ stored, (selfDelegateState state authority delegate).getCode hash = .ok stored := by
+  by_cases changed : hash = keccak256 (ecdsaDisabledIndicator delegate)
+  · by_cases empty : hash = State.EMPTY_CODE_HASH
+    · exact ⟨.empty, by simp [TransactionState.getCode, empty]⟩
+    · subst changed
+      exact ⟨_, getCode_selfDelegateState_self state authority delegate empty⟩
+  · obtain ⟨old, read⟩ := available
+    exact ⟨old, (getCode_selfDelegateState_of_ne state authority delegate changed).trans read⟩
+
+/-- The record of an indicator of EIP-7851 keeps the block and the code of each account.
+
+The indicator is stored under its hash, which becomes pending, and no account changes. -/
+private theorem codesKept_selfDelegateState (state : TransactionState)
+    (authority delegate : Address) :
+    CodesKept fork state (selfDelegateState state authority delegate) := by
+  refine codesKept_of (selfDelegateState_fields state authority delegate).1
+    (fun available address => ?_) (fun available address => ?_) (fun valid a h ha => ?_)
+  · rw [getAccount_selfDelegateState]
+    exact exists_getCode_selfDelegateState state authority delegate (available address)
+  · have pre : (selfDelegateState state authority delegate).getPreStateAccount address =
+        state.getPreStateAccount address := by
+      simp only [TransactionState.getPreStateAccount, TransactionState.getPreStateAccountOptional,
+        (selfDelegateState_fields state authority delegate).1]
+    rw [pre]
+    exact exists_getCode_selfDelegateState state authority delegate (available address)
+  · rw [pendingCode_selfDelegateState] at ha
+    -- Naming the hash at the value type of the map lets the insert lemma match it.
+    obtain ⟨k, hk⟩ : ∃ k : Hash32, k = keccak256 (ecdsaDisabledIndicator delegate) := ⟨_, rfl⟩
+    rw [← hk] at ha
+    rw [Std.ExtTreeMap.getElem?_insert] at ha
+    split at ha
+    · cases ha
+      refine ⟨⟨delegate, hk⟩, ?_⟩
+      subst hk
+      by_cases empty : keccak256 (ecdsaDisabledIndicator delegate) = State.EMPTY_CODE_HASH
+      · exact ⟨.empty, by simp [TransactionState.getCode, empty]⟩
+      · exact ⟨_, getCode_selfDelegateState_self state authority delegate empty⟩
+    · obtain ⟨indicator, held⟩ := valid a h ha
+      exact ⟨indicator, exists_getCode_selfDelegateState state authority delegate held⟩
+
 /-! ## A step -/
 
 /-- Each part of a step keeps the block, and keeps the code of each account available.
@@ -139,11 +184,8 @@ theorem stepRules_hasCodes :
   -- A rise of a nonce keeps every code hash.
   incrementNonce _ _ _ h := codesKept_of (TransactionState.parent_incrementNonce h)
     (hasCodes_incrementNonce h) (hasPreCodes_modifyState h) (pendingCodesValid_modifyState h)
-  -- A pending code hash is that of a valid source, which is not empty and whose code is held.
-  setPendingCode _ evm source hv _ := by
-    obtain ⟨nonempty, -, code, hcode, -⟩ := validSource_eq_true hv
-    exact codesKept_of rfl (fun h => h) (fun h => h)
-      (pendingCodesValid_setPendingCode nonempty ⟨code, hcode⟩)
+  -- The indicator is stored under its hash, which becomes pending, and no account changes.
+  selfDelegate _ evm delegate _ _ _ := codesKept_selfDelegateState evm.state _ delegate
   incorporate h := by
     rw [state_incorporateChild]
     exact h
@@ -234,43 +276,6 @@ private theorem hasCodes_rollback {snapshot after : TransactionState} {evm : Evm
       (hasPreCodes_restoreTxState kept.1) (pendingCodesValid_restoreTxState kept.1)
   · exact kept
 
-/-- The state after a successful deposit of code, with the fork of a written pending code hash. -/
-private theorem depositCode_state {snapshot : TransactionState} {evm after : Evm fork Meter}
-    (h : depositCode fork snapshot evm = .ok after) :
-    after.state = evm.state.restoreTxState snapshot ∨ after.state = evm.state ∨
-      evm.state.setCode fork evm.message.currentTarget evm.output = .ok after.state ∨
-      (.hegota ≤ fork ∧ after.state = evm.state.writePendingCodeOf evm.message.currentTarget) := by
-  unfold depositCode at h
-  dsimp only at h
-  split at h
-  · cases h
-    exact .inl rfl
-  split at h
-  · next hp =>
-    split at h
-    · cases h
-      exact .inl rfl
-    · obtain ⟨_, -, h⟩ := Base.bind_ok_iff.mp h
-      cases h
-      exact .inr (.inr (.inr ⟨hp.1, rfl⟩))
-  split at h
-  · cases h
-    exact .inl rfl
-  split at h
-  · cases h
-    exact .inl rfl
-  split at h
-  · cases h
-    split
-    · exact .inl rfl
-    · exact .inr (.inl rfl)
-  split at h
-  · cases h
-    exact .inl rfl
-  obtain ⟨st, hst, h⟩ := Base.bind_ok_iff.mp h
-  cases h
-  exact .inr (.inr (.inl (Base.mapError_ok_iff.mp hst)))
-
 /-- Every successful call and creation keeps the code of each account available.
 
 Pending code hashes must be valid.
@@ -305,17 +310,12 @@ theorem processMessage_hasCodes [LawfulGasMeter Meter] (n : Nat) :
       obtain ⟨codes, preCodes, valid⟩ := hasCodes_prepareCreation hp
       have ran : CodesKept fork state _ :=
         (codesKept_of (parent_prepareCreation hp) codes preCodes valid).trans hm
-      rcases depositCode_state hd with hs | hs | hs | ⟨hf, hs⟩
+      rcases (depositCode_cases hd).2.2 with hs | hs | hs
       · exact hasCodes_rollback (.inl hs) ran
       · exact hasCodes_rollback (.inr hs) ran
       -- A creation stores its code under the hash that the account receives.
       · exact ran.trans (codesKept_of (TransactionState.parent_setCode hs) (hasCodes_setCode hs)
-          (hasPreCodes_setCode hs) (pendingCodesValid_setCode hs))
-      -- A written pending code hash names code that the state holds.
-      · rw [hs]
-        refine ran.trans ⟨(TransactionState.writePendingCodeOf_fields _ _).1,
-          fun h v => hasCodes_writePendingCodeOf h (v hf).held, hasPreCodes_writePendingCodeOf,
-          pendingCodesValid_writePendingCodeOf⟩)
+          (hasPreCodes_setCode hs) (pendingCodesValid_setCode hs)))
     (fun h => h) n
 
 /-- A successful call keeps the code of each account available.

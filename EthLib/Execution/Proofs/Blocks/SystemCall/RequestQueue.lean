@@ -820,8 +820,8 @@ structure RequestContract where
   size_ne_zero : code.size ≠ 0
   /-- The code passes the opcode check of Glamsterdam. -/
   supported : SupportedCode code = true
-  /-- The code is not a delegation indicator. -/
-  delegatedAddress_eq_none : delegatedAddress code = none
+  /-- The code is not a delegation indicator, at any fork. -/
+  delegatedAddress_eq_none : ∀ fork, delegatedAddress fork code = none
 
 namespace RequestContract
 
@@ -883,8 +883,7 @@ def Dequeues (fork : Fork) (budget : Nat) : Prop :=
 
 /-- From Paris, the system call of a block to the contract takes its requests. -/
 theorem systemCall_dequeue {fork : Fork} {env : BlockEnvironment fork}
-    {block : State.BlockState} {created : Std.ExtTreeSet EthLib.Base.Address} {data : ByteArray}
-    {budget : Nat} (hfork : .paris ≤ fork)
+    {block : State.BlockState} {data : ByteArray} {budget : Nat} (hfork : .paris ≤ fork)
     -- The code takes the requests from a frame with the budget.
     --
     -- The scaled budget fits in the gas of a system call.
@@ -897,7 +896,7 @@ theorem systemCall_dequeue {fork : Fork} {env : BlockEnvironment fork}
     -- The call runs with the gas meter of its fork.
     --
     -- It succeeds, whatever its data, and returns the records of the requests it takes.
-    ∃ out, systemCall env block created c.entry.address data = .ok out ∧ out.error = none ∧
+    ∃ out, systemCall env block c.entry.address data = .ok out ∧ out.error = none ∧
       out.output = dequeued c.maxPerBlock c.record (storageOf (.ofBlock block) c.entry.address) ∧
       -- The storage of the contract is then the storage after the requests are taken.
       --
@@ -906,7 +905,7 @@ theorem systemCall_dequeue {fork : Fork} {env : BlockEnvironment fork}
         (afterDequeue c.maxPerBlock c.targetPerBlock (storageOf (.ofBlock block) c.entry.address))
         (.ofBlock block) out.state :=
   SystemContract.systemCall_of_writesStorage (P := Bounded) _ _ hfork (fun _ => c.supported)
-    hcode c.size_ne_zero c.addedAt c.notVerifier c.delegatedAddress_eq_none hbounded
+    hcode c.size_ne_zero c.addedAt c.notVerifier (c.delegatedAddress_eq_none _) hbounded
     fun message state substate hcaller htarget hstatic _ _ hpure hgas hacc hread => by
       rw [← htarget]
       exact hdeq message state substate _ hcaller hstatic hpure (htarget ▸ hacc) (htarget ▸ hread)

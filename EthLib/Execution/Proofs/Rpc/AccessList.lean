@@ -123,76 +123,27 @@ theorem nonceChangeOfJson_nonceChangeJson (c : NonceChange) :
     uint32_quantityJson,
     uint64_toDigits, pure, Except.pure]
 
-/-- Every `CodeChange` reads back from its JSON object, with its adopted code hash if any. -/
+/-- Every `CodeChange` reads back from its JSON object. -/
 theorem codeChangeOfJson_codeChangeJson (c : CodeChange) :
     codeChangeOfJson (codeChangeJson c) = .ok c := by
-  obtain ⟨index, code, codeHash⟩ := c
-  cases codeHash with
-  | none =>
-    let pairs : List (String × Json) := [("index", quantityJson index.toNat),
-      ("code", dataJson code.data.toList)]
-    have hd : pairs.Pairwise (fun a b => a.1 ≠ b.1) := by simp [pairs]
-    obtain ⟨fs, hfs, hp⟩ := blockAccessFields_mkObj hd
-    have f0 := field_of_perm (what := "block access list") hp hd
-      (k := "index") (v := quantityJson index.toNat) (by simp [pairs])
-    have f1 := field_of_perm (what := "block access list") hp hd
-      (k := "code") (v := dataJson code.data.toList) (by simp [pairs])
-    -- Two fields are not the three of an adopted code hash.
-    obtain ⟨e, he⟩ : ∃ e,
-        blockAccessFields ["index", "code", "newCodeHash"] (Json.mkObj pairs) = .error e := by
-      obtain ⟨kvs, hobj, hlen, -, -⟩ := toList_mkObj hd
-      rw [hobj]
-      unfold blockAccessFields
-      dsimp only
-      rw [show hasExactly kvs.toList ["index", "code", "newCodeHash"] = false by
-        simp [hasExactly, hlen, pairs]]
-      exact ⟨_, rfl⟩
-    have hj : codeChangeJson ⟨index, code, none⟩ = Json.mkObj pairs := rfl
-    unfold codeChangeOfJson
-    rw [hj, he]
-    change (do
-      let fs ← blockAccessFields (pairs.map Prod.fst) (Json.mkObj pairs)
-      return {
-        index := ← uint32 "index" (← field "block access list" fs "index")
-        code := ← bytes "code" (← field "block access list" fs "code") } : Read CodeChange) =
-      .ok ⟨index, code, none⟩
-    rw [hfs]
-    simp only [bind, Except.bind, f0, f1,
-      uint32_quantityJson,
-      bytes_dataJson, pure, Except.pure]
-  | some codeHash =>
-    let pairs : List (String × Json) := [("index", quantityJson index.toNat),
-      ("code", dataJson code.data.toList), ("newCodeHash", dataJson codeHash.toList)]
-    have hd : pairs.Pairwise (fun a b => a.1 ≠ b.1) := by simp [pairs]
-    obtain ⟨fs, hfs, hp⟩ := blockAccessFields_mkObj hd
-    have f0 := field_of_perm (what := "block access list") hp hd
-      (k := "index") (v := quantityJson index.toNat) (by simp [pairs])
-    have f1 := field_of_perm (what := "block access list") hp hd
-      (k := "code") (v := dataJson code.data.toList) (by simp [pairs])
-    have f2 := field_of_perm (what := "block access list") hp hd
-      (k := "newCodeHash") (v := dataJson codeHash.toList) (by simp [pairs])
-    have hj : codeChangeJson ⟨index, code, some codeHash⟩ = Json.mkObj pairs := rfl
-    have hh : hash32 "newCodeHash" (dataJson codeHash.toList) = .ok codeHash :=
-      fixed_dataJson "newCodeHash" codeHash false
-    unfold codeChangeOfJson
-    rw [hj]
-    change (match blockAccessFields (pairs.map Prod.fst) (Json.mkObj pairs) with
-      | .ok fs => do
-        return {
-          index := ← uint32 "index" (← field "block access list" fs "index")
-          code := ← bytes "code" (← field "block access list" fs "code")
-          codeHash := some (← hash32 "newCodeHash"
-            (← field "block access list" fs "newCodeHash")) }
-      | .error _ => do
-        let fs ← blockAccessFields ["index", "code"] (Json.mkObj pairs)
-        return {
-          index := ← uint32 "index" (← field "block access list" fs "index")
-          code := ← bytes "code" (← field "block access list" fs "code") } : Read CodeChange) =
-      .ok ⟨index, code, some codeHash⟩
-    rw [hfs]
-    simp only [bind, Except.bind, f0, f1, f2, hh,
-      uint32_quantityJson,
-      bytes_dataJson, pure, Except.pure]
+  let pairs : List (String × Json) := [("index", quantityJson c.index.toNat),
+    ("code", dataJson c.code.data.toList)]
+  have hd : pairs.Pairwise (fun a b => a.1 ≠ b.1) := by simp [pairs]
+  obtain ⟨fs, hfs, hp⟩ := blockAccessFields_mkObj hd
+  have f0 := field_of_perm (what := "block access list") hp hd
+    (k := "index") (v := quantityJson c.index.toNat) (by simp [pairs])
+  have f1 := field_of_perm (what := "block access list") hp hd
+    (k := "code") (v := dataJson c.code.data.toList) (by simp [pairs])
+  unfold codeChangeOfJson codeChangeJson
+  change (do
+    let fs ← blockAccessFields (pairs.map Prod.fst) (Json.mkObj pairs)
+    return {
+      index := ← uint32 "index" (← field "block access list" fs "index")
+      code := ← bytes "code" (← field "block access list" fs "code") } : Read CodeChange) = .ok c
+  rw [hfs]
+  simp only [bind, Except.bind, f0, f1,
+    uint32_quantityJson,
+    bytes_dataJson, pure, Except.pure]
 
 /-- A `SlotChanges` value reads back from its JSON object, including an empty change list. -/
 theorem slotChangesOfJson_slotChangesJson (c : SlotChanges) :

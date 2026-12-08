@@ -136,14 +136,6 @@ theorem nonceLe_adoptCode_rev (tx : TransactionState) (address : Address)
   · rw [TransactionState.getAccountOptional_adoptCode_of_ne tx codeHash hne]
     exact Nat.le_refl _
 
-/-- The write of the pending code hash of one address lowers no nonce. -/
-theorem nonceLe_writePendingCodeOf (tx : TransactionState) (address : Address) :
-    NonceLe tx (tx.writePendingCodeOf address) := by
-  unfold TransactionState.writePendingCodeOf
-  split
-  · exact nonceLe_adoptCode tx address _
-  · exact NonceLe.refl _
-
 /-- A new code lowers no nonce. -/
 theorem nonceLe_setCode {tx tx' : TransactionState} {address : Address} {code : ByteArray}
     (h : tx.setCode fork address code = .ok tx') : NonceLe tx tx' := by
@@ -220,7 +212,10 @@ theorem stepRules_nonceLe :
   selfdestruct _ _ h := nonceLe_finishSelfdestruct h
   -- A creation raises the nonce of the creator.
   incrementNonce _ _ _ h := nonceLe_incrementNonce h
-  setPendingCode _ _ _ _ _ := NonceLe.refl _
+  selfDelegate _ evm delegate _ _ _ := by
+    obtain ⟨_, e⟩ := selfDelegateState_eq evm.state evm.message.currentTarget delegate
+    rw [e]
+    exact NonceLe.refl _
   incorporate h := by rw [state_incorporateChild]; exact h
 
 /-- A successful APPROVE keeps or raises every nonce: it consumes the nonce of the sender. -/
@@ -273,14 +268,12 @@ The frame that ends the init code must have those nonces and the block of that s
 theorem nonceLe_depositCode {snapshot : TransactionState} {evm after : Evm fork Meter}
     (hle : NonceLe snapshot evm.state) (hp : evm.state.parent = snapshot.parent)
     (h : depositCode fork snapshot evm = .ok after) : NonceLe snapshot after.state := by
-  rcases (depositCode_cases h).2.2 with hs | hs | hs | hs
+  rcases (depositCode_cases h).2.2 with hs | hs | hs
   · rw [hs]
     exact nonceLe_restoreTxState hp
   · rw [hs]
     exact hle
   · exact hle.trans (nonceLe_setCode hs)
-  · rw [hs]
-    exact hle.trans (nonceLe_writePendingCodeOf _ _)
 
 /-- The state that a message starts its frame from has every nonce of the state it is sent from. -/
 theorem nonceLe_startState (message : Message fork) (state : TransactionState) :

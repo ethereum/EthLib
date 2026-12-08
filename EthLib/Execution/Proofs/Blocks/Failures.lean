@@ -219,20 +219,18 @@ structure BodyLeaves (config : ChainConfig) (env : BlockEnvironment fork)
   /-- The read of the code of a request contract aborts in the property. -/
   code : ∀ s target, Inv' s → ∀ e, codeAt s target = .error e → P (.aborted e)
   /-- A call to a request contract aborts in the property. -/
-  call : ∀ s created target data, Inv' s →
-    ∀ e, systemCall env s created target data = .error e → P (.aborted e)
+  call : ∀ s target data, Inv' s →
+    ∀ e, systemCall env s target data = .error e → P (.aborted e)
   /-- A call to a request contract that stops with an error fails in the property. -/
-  call_failed : ∀ s created target data out, Inv' s →
-    systemCall env s created target data = .ok out →
+  call_failed : ∀ s target data out, Inv' s → systemCall env s target data = .ok out →
     ∀ e, out.error = some e → P (.systemCallFailed target e)
   /-- A call to a request contract ends on a state of the third invariant. -/
-  call_out : ∀ s created target data out, Inv' s →
-    systemCall env s created target data = .ok out → Out out.state := by
+  call_out : ∀ s target data out, Inv' s → systemCall env s target data = .ok out →
+    Out out.state := by
     intros; trivial
   /-- A call to a request contract, once it joins the body, keeps the second invariant. -/
   call_inv : ∀ (b b' : BodyState) target data out, Inv' b.block →
-    systemCall env b.block b.created target data = .ok out → b.join out.state = .ok b' →
-      Inv' b'.block := by
+    systemCall env b.block target data = .ok out → b.join out.state = .ok b' → Inv' b'.block := by
     intros; trivial
   /-- The rewards fail in the property. -/
   rewards : ∀ s, Inv' s → ∀ e,
@@ -392,22 +390,21 @@ private theorem errorsMeet_applyTransactions
 
 /-- A checked call to a request contract meets the property. -/
 private theorem errorsMeet_checkedSystemCall
-    (leaves : BodyLeaves config env block P Inv Inv' Out) {s : BlockState}
-    (created : Std.ExtTreeSet Address) (target : Address) (data : ByteArray) (inv : Inv' s) :
-    ErrorsMeet P (checkedSystemCall env s created target data) := by
+    (leaves : BodyLeaves config env block P Inv Inv' Out) {s : BlockState} (target : Address)
+    (data : ByteArray) (inv : Inv' s) :
+    ErrorsMeet P (checkedSystemCall env s target data) := by
   rw [checkedSystemCall_unfold]
   refine ErrorsMeet.bind (ErrorsMeet.aborted (leaves.code s target inv)) fun _ _ => ?_
   have rest : ErrorsMeet P (do
-      let out ← (systemCall env s created target data).mapError BlockError.aborted
+      let out ← (systemCall env s target data).mapError BlockError.aborted
       match out.error with
       | some error => throw (BlockError.systemCallFailed target error)
       | none => pure out) := by
-    refine ErrorsMeet.bind (ErrorsMeet.aborted (leaves.call s created target data inv))
-      fun out hout => ?_
+    refine ErrorsMeet.bind (ErrorsMeet.aborted (leaves.call s target data inv)) fun out hout => ?_
     split
     · rename_i e he
       exact ErrorsMeet.throw
-        (leaves.call_failed s created target data out inv (mapError_ok_iff.mp hout) e he)
+        (leaves.call_failed s target data out inv (mapError_ok_iff.mp hout) e he)
     · exact ErrorsMeet.pure _
   dsimp only
   split
@@ -428,9 +425,9 @@ private theorem errorsMeet_readRequest (leaves : BodyLeaves config env block P I
     {state : BodyState × List ByteArray} (contract : UInt8 × Address) (inv : Inv' state.1.block) :
     ErrorsMeet P (readRequest env state contract) := by
   rw [readRequest_unfold]
-  refine ErrorsMeet.bind (leaves.errorsMeet_checkedSystemCall _ _ _ inv) fun out hout => ?_
+  refine ErrorsMeet.bind (leaves.errorsMeet_checkedSystemCall _ _ inv) fun out hout => ?_
   exact ErrorsMeet.bind (leaves.errorsMeet_join _
-    (leaves.call_out _ _ _ _ out inv (checkedSystemCall_ok hout).2.1)) fun _ _ => ErrorsMeet.pure _
+    (leaves.call_out _ _ _ out inv (checkedSystemCall_ok hout).2.1)) fun _ _ => ErrorsMeet.pure _
 
 /-- The reads of the request contracts meet the property, and keep the second invariant. -/
 private theorem errorsMeet_readRequests (leaves : BodyLeaves config env block P Inv Inv' Out)
@@ -644,8 +641,6 @@ theorem BodyState.join_ne_error (body : BodyState) {tx : TransactionState} {e : 
     unfold AccessListBuilder.recordAccountWrite at h
     dsimp only at h
     split at h
-    · cases h
-    split at h
     · rcases Base.bind_eq_error h with h | ⟨_, -, h⟩
       · exact code _ h
       · cases h
@@ -695,13 +690,11 @@ No call and no join may fail with it, from a block state that holds an invariant
 Each call, followed by its join, must keep the invariant, and so must the nonces of EIP-8253. -/
 theorem startSystemCalls_ne_error {env : BlockEnvironment fork} {parentHash : Hash32}
     {body : BodyState} {e : State.StateError} (Inv : BlockState → Prop)
-    (call : ∀ block created target data, Inv block →
-      systemCall env block created target data ≠ .error (.state e))
+    (call : ∀ block target data, Inv block → systemCall env block target data ≠ .error (.state e))
     (join : ∀ (b : BodyState) target data out, Inv b.block →
-      systemCall env b.block b.created target data = .ok out → b.join out.state ≠ .error e)
+      systemCall env b.block target data = .ok out → b.join out.state ≠ .error e)
     (keep : ∀ (b b' : BodyState) target data out, Inv b.block →
-      systemCall env b.block b.created target data = .ok out → b.join out.state = .ok b' →
-        Inv b'.block)
+      systemCall env b.block target data = .ok out → b.join out.state = .ok b' → Inv b'.block)
     (bumpJoin : ∀ tx, Inv body.block →
       bumpNonces fork body.block env.zeroNonceAccounts = .ok tx → body.join tx ≠ .error e)
     (bumpKeep : ∀ tx b, Inv body.block →
@@ -712,14 +705,13 @@ theorem startSystemCalls_ne_error {env : BlockEnvironment fork} {parentHash : Ha
   -- The second call, from the body that the first one leaves.
   have second : ∀ mid : BodyState, Inv mid.block →
       (if Fork.pectra ≤ fork then do
-        let out ← systemCall env mid.block mid.created HISTORY_STORAGE_ADDRESS
-          ⟨parentHash.toArray⟩
+        let out ← systemCall env mid.block HISTORY_STORAGE_ADDRESS ⟨parentHash.toArray⟩
         Except.mapError EvmError.state (mid.join out.state)
       else pure mid) ≠ .error (.state e) := by
     intro mid hm h
     split at h
     · rcases Base.bind_eq_error h with h | ⟨out, hout, h⟩
-      · exact call _ _ _ _ hm h
+      · exact call _ _ _ hm h
       · obtain ⟨_, h, ⟨⟩⟩ := mapError_eq_error h
         exact join _ _ _ _ hm hout h
     · cases h
@@ -746,7 +738,7 @@ theorem startSystemCalls_ne_error {env : BlockEnvironment fork} {parentHash : Ha
   dsimp only at h
   split at h
   · rcases Base.bind_eq_error h with h | ⟨out, hout, h⟩
-    · exact call _ _ _ _ start h
+    · exact call _ _ _ start h
     · rcases Base.bind_eq_error h with h | ⟨mid, hmid, h⟩
       · obtain ⟨_, h, ⟨⟩⟩ := mapError_eq_error h
         exact join _ _ _ _ start hout h

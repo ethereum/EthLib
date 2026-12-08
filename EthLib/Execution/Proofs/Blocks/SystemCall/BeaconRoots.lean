@@ -429,20 +429,21 @@ theorem isProtocolVerifier_BEACON_ROOTS_ADDRESS :
     (by simp [SYSTEM_CONTRACTS])
 
 /-- The code is not a delegation indicator: it has 97 bytes, not 23. -/
-theorem delegatedAddress_CODE : delegatedAddress CODE = none := by
-  simp [delegatedAddress, isValidDelegation, CODE, NatCode.size_ofNat, DELEGATION_SIZE]
+theorem delegatedAddress_CODE {fork : EthLib.Base.Fork} : delegatedAddress fork CODE = none := by
+  simp [delegatedAddress, isDelegation, isValidDelegation, isEcdsaDisabledDelegation, CODE,
+    NatCode.size_ofNat, DELEGATION_SIZE]
 
 /-- From Dencun, a system call to the contract sets a root, with the gas meter of its fork.
 
 It writes the first 32 bytes of its data as the root.
 
 A block passes the root of its parent beacon block as that data, by EIP-4788. -/
-theorem systemCall_set {env : BlockEnvironment fork} {block : State.BlockState}
-    {created : Std.ExtTreeSet Address} {data : ByteArray} (hfork : .dencun ≤ fork)
+theorem systemCall_set {env : BlockEnvironment fork} {block : State.BlockState} {data : ByteArray}
+    (hfork : .dencun ≤ fork)
     -- The account at the beacon roots address must hold the code of EIP-4788.
     (hcode : codeAt block BEACON_ROOTS_ADDRESS = .ok CODE) :
     -- The call succeeds with no output, whatever its data.
-    ∃ out, systemCall env block created BEACON_ROOTS_ADDRESS data = .ok out ∧ out.error = none ∧
+    ∃ out, systemCall env block BEACON_ROOTS_ADDRESS data = .ok out ∧ out.error = none ∧
       out.output = .empty ∧
       -- The storage of the contract is the storage after the block timestamp and the data are set.
       --
@@ -480,8 +481,7 @@ theorem startSystemCalls_of_empty {env : BlockEnvironment fork} {body : BodyStat
     startSystemCalls env parentHash body = (do
       let mid := { body with builder := body.builder.record BEACON_ROOTS_ADDRESS id }
       if .pectra ≤ fork then do
-        let out ← systemCall env mid.block mid.created HISTORY_STORAGE_ADDRESS
-          ⟨parentHash.toArray⟩
+        let out ← systemCall env mid.block HISTORY_STORAGE_ADDRESS ⟨parentHash.toArray⟩
         (mid.join out.state).mapError EvmError.state
       else pure mid) := by
   simp only [startSystemCalls_unfold, bumpBody_of_isEmpty hbump, BEACON_ROOTS_CONTRACT,

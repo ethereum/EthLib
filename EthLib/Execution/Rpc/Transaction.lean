@@ -126,8 +126,8 @@ def transactionFields (gasPrice : Nat) : Transaction → List (String × Json)
   | .frame tx =>
     [("type", byteJson FrameTransactions.FRAME_TX_TYPE), ("chainId", quantityJson tx.chainId.toNat),
       ("sender", dataJson tx.sender.toList), ("nonce", quantityJson tx.nonceSeq.toNat)] ++
-      -- The nonce keys of EIP-8250, only in a transaction that has them.
-      (tx.nonceKeys?.map fun keys => [("nonceKeys", listJson u256Json keys)]).getD [] ++
+      -- The nonce keys of EIP-8250, only in a transaction that has some.
+      (if tx.nonceKeys.isEmpty then [] else [("nonceKeys", listJson u256Json tx.nonceKeys)]) ++
       [("gasPrice", quantityJson gasPrice), ("maxFee", quantityJson tx.fees.maxFee),
       ("maxPriorityFeePerGas", quantityJson tx.fees.maxPriorityFeePerGas),
       ("blobVersionedHashes", listJson versionedHashJson tx.blobVersionedHashes)]

@@ -177,13 +177,13 @@ private theorem decodeClaimEntry_encodeClaimEntry (entry : XMSSClaim × XMSSSign
   simp only [decodeClaimEntry, encodeClaimEntry, Prod.mk.injEq, XMSSPubkey.mk.injEq]
   refine ⟨⟨?_, ?_⟩, ?_⟩
   · ext i bound
-    simp (disch := (simp only [List.length_append, Vector.length_toList]; omega))
+    simp (disch := (simp only [List.length_append, Vector.length_toList, XMSS_PUBKEY_SIZE]; omega))
       [List.getD_eq_getElem?_getD]
   · ext i bound
-    simp (disch := (simp only [List.length_append, Vector.length_toList]; omega))
+    simp (disch := (simp only [List.length_append, Vector.length_toList, XMSS_PUBKEY_SIZE]; omega))
       [List.getD_eq_getElem?_getD]
   · ext i bound
-    simp (disch := (simp only [List.length_append, Vector.length_toList]; omega))
+    simp (disch := (simp only [List.length_append, Vector.length_toList, XMSS_PUBKEY_SIZE]; omega))
       [List.getD_eq_getElem?_getD, show 64 + i - 32 - 32 = i by omega]
 
 /-- The bytes of an entry decode to that entry alone. -/

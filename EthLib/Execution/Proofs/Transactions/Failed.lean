@@ -158,14 +158,6 @@ theorem processCreateMessage_reads_of_error [LawfulGasMeter Meter]
   · cases hdeposit
     exact restored
   rename_i hok
-  -- From Hegotá, a pending code hash rolls back with return data, or is written with no error.
-  split at hdeposit
-  · split at hdeposit
-    · cases hdeposit
-      exact restored
-    · obtain ⟨_, -, hdeposit⟩ := Base.bind_ok_iff.mp hdeposit
-      cases hdeposit
-      exact absurd herr hok
   split at hdeposit
   · cases hdeposit
     exact restored
@@ -327,7 +319,8 @@ theorem runTransaction_sameOutside_of_error {Meter : Type} [GasMeter Meter]
     have hnil : (∅ : Std.ExtTreeSet Address).toList = [] :=
       Std.ExtTreeSet.toList_eq_nil_iff.mpr rfl
     rw [mapError_ok_iff] at hdeleted
-    simpa [deleteAccounts, hdelete, htouched, Std.ExtTreeSet.foldlM_eq_foldlM_toList, hnil,
+    simpa [deleteAccounts, deleteMarkedAccounts, hdelete, htouched,
+      Std.ExtTreeSet.foldlM_eq_foldlM_toList, hnil,
       eq_comm, pure, Except.pure, bind, Except.bind] using hdeleted
   subst hdeleted
   exact ((((sameOutside_buyGas (mapError_ok_iff.mp hbought)).trans hmessage).trans
@@ -768,7 +761,8 @@ theorem runTransaction_values_of_error {Meter : Type} [GasMeter Meter] [LawfulGa
     have hd : settled.destroyTouchedEmptyAccounts fork [] = settled := by
       unfold destroyTouchedEmptyAccounts
       split <;> rfl
-    simpa [deleteAccounts, hdelete, htouched, Std.ExtTreeSet.foldlM_eq_foldlM_toList, hnil, hd,
+    simpa [deleteAccounts, deleteMarkedAccounts, hdelete, htouched,
+      Std.ExtTreeSet.foldlM_eq_foldlM_toList, hnil, hd,
       eq_comm, pure, Except.pure, bind, Except.bind] using hdeleted
   subst hdeleted_eq
   have hmsg_target : ({ message with reservoir :=

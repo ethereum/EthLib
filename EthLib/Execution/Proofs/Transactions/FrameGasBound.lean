@@ -13,7 +13,7 @@ So the gas that the payer pays for is at most the inclusion anchor of the transa
 
 Source: [EIP-8141][eip-8141].
 
-[eip-8141]: https://github.com/ethereum/EIPs/blob/7188434ff8a816c192663fb8b150ae344ad52fa3/EIPS/eip-8141.md#gas-accounting
+[eip-8141]: https://github.com/ethereum/EIPs/blob/d44d2fd4d748a6b5620529e377349d865e9fc7f0/EIPS/eip-8141.md#gas-accounting
 -/
 
 @[expose] public section
@@ -318,6 +318,7 @@ theorem processFrameTransaction_stateGas_le_sum
   split at h
   · obtain ⟨paid, -, h⟩ := bind_ok_iff.mp h
     obtain ⟨tipped, -, h⟩ := bind_ok_iff.mp h
+    obtain ⟨_, -, h⟩ := bind_ok_iff.mp h
     cases h
     exact hcap.sum_le
   · cases h
@@ -340,6 +341,7 @@ theorem processFrameTransaction_stateGas
   split at h
   · obtain ⟨paid, -, h⟩ := bind_ok_iff.mp h
     obtain ⟨tipped, -, h⟩ := bind_ok_iff.mp h
+    obtain ⟨_, -, h⟩ := bind_ok_iff.mp h
     cases h
     rfl
   · cases h
@@ -359,6 +361,7 @@ theorem processFrameTransaction_gasUsed_le
     split at h
     · obtain ⟨paid, -, h⟩ := bind_ok_iff.mp h
       obtain ⟨tipped, -, h⟩ := bind_ok_iff.mp h
+      obtain ⟨_, -, h⟩ := bind_ok_iff.mp h
       cases h
       exact ⟨_, _, rfl⟩
     · cases h
@@ -411,6 +414,7 @@ theorem processFrameTransaction_executionGas_le {chainId : UInt64}
   split at h
   · obtain ⟨paid, -, h⟩ := bind_ok_iff.mp h
     obtain ⟨tipped, -, h⟩ := bind_ok_iff.mp h
+    obtain ⟨_, -, h⟩ := bind_ok_iff.mp h
     cases h
     simp only [settleFrameGas]
     unfold stateLimits at hStd

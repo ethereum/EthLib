@@ -5,8 +5,10 @@ public import EthLib.Execution.Proofs.Evm.Instructions.Comparison
 public import EthLib.Execution.Proofs.Evm.Instructions.Bitwise
 public import EthLib.Execution.Proofs.Evm.Instructions.Keccak
 public import EthLib.Execution.Proofs.Evm.Precompiles
+public import EthLib.Execution.Proofs.Evm.FrameContext
 public import EthLib.Execution.Proofs.Evm.P256Verifier
 public import EthLib.Execution.Proofs.Evm.ProtocolVerifiers
+public import EthLib.Execution.Proofs.Evm.Secp256k1Verifier
 public import EthLib.Execution.Proofs.Evm.Machine.Memory
 public import EthLib.Execution.Proofs.Evm.Reads
 public import EthLib.Execution.Proofs.Evm.FrameAgreement
@@ -41,7 +43,7 @@ public import EthLib.Execution.Proofs.Evm.Interpreter
 public import EthLib.Execution.Proofs.Evm.Logic
 public import EthLib.Execution.Proofs.Evm.MemorySize
 public import EthLib.Execution.Proofs.Evm.Instructions.SelfDestruct
-public import EthLib.Execution.Proofs.Evm.Instructions.SetCodeFrom
+public import EthLib.Execution.Proofs.Evm.Instructions.SetSelfDelegate
 public import EthLib.Execution.Proofs.Evm.Instructions.Static
 
 /-!

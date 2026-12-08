@@ -93,7 +93,7 @@ namespace Validator
 
 
 /-- The zero leanXMSS key, which the layout of Phase 0 reads back. -/
-def zeroXmssPubkey : XMSSPubkey := ⟨Vector.replicate 32 0⟩
+def zeroXmssPubkey : XMSSPubkey := ⟨Vector.replicate XMSS_PUBKEY_SIZE 0⟩
 
 /-- Before PQ: the eight fields of Phase 0, with the BLS key; the PQ fields read back as zero. -/
 @[instance_reducible] def sszPhase0 : SszType Validator :=

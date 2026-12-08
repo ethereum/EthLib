@@ -178,7 +178,7 @@ theorem prepareFirstFrame_of_applyAuthorizations {target : Address} {c : ByteArr
     -- The recipient `target` holds the code `c` in the state of `done`.
     (hcode : done.state.getCode (done.state.getAccount target).codeHash = .ok c)
     -- From Pectra, `c` must not be a delegation indicator.
-    (hdelegate : fork ≥ .pectra → delegatedAddress c = none) :
+    (hdelegate : fork ≥ .pectra → delegatedAddress fork c = none) :
     prepareFirstFrame (Meter := Meter) chainId message state substate auths paid =
       -- The frame runs `c` with the gas that its meter holds.
       --
@@ -190,7 +190,7 @@ theorem prepareFirstFrame_of_applyAuthorizations {target : Address} {c : ByteArr
         (GasMeter.commit done.meter)) := by
   have hcode' : (done.state.recordAccountRead target).getCode
       ((done.state.recordAccountRead target).getAccount target).codeHash = .ok c := hcode
-  have hnone : (if fork ≥ .pectra ∧ !isProtocolVerifier fork target then delegatedAddress c
+  have hnone : (if fork ≥ .pectra ∧ !isProtocolVerifier fork target then delegatedAddress fork c
       else none) = none := by
     split
     · exact hdelegate (‹_ ∧ _›).1
@@ -255,7 +255,7 @@ theorem prepareFirstFrame_of_value_eq_zero {target : Address} {c : ByteArray}
     -- The recipient `target` holds the code `c`.
     (hcode : state.getCode (state.getAccount target).codeHash = .ok c)
     -- From Pectra, `c` is no delegation indicator.
-    (hdelegate : fork ≥ .pectra → delegatedAddress c = none) :
+    (hdelegate : fork ≥ .pectra → delegatedAddress fork c = none) :
     prepareFirstFrame (Meter := Meter) chainId message state substate [] paid =
       -- The frame runs `c` with the gas that its meter holds.
       --
@@ -474,8 +474,7 @@ def TransactionRun (Meter : Type) [GasMeter Meter] [LawfulGasMeter Meter]
       ((State.TransactionState.ofBlock block).getAccount included.sender).nonce tx = .ok target ∧
     -- The sender buys the gas, which gives the state `bought`.
     buyGas env (State.TransactionState.ofBlock block) included.sender tx = .ok bought ∧
-    transactionMessage env
-        ⟨included.sender, included.gasPrice, fun _ => tx.blobHashes, some, none, ∅⟩
+    transactionMessage env ⟨included.sender, included.gasPrice, fun _ => tx.blobHashes, some, none⟩
         included.sender target gas.execution tx = .ok message ∧
     -- The message call gives `output`.
     processMessageCall (Meter := Meter) env.chainId.toNat
@@ -568,7 +567,7 @@ private theorem processTransaction_eq_ok_of_lt {env : BlockEnvironment fork}
         .ok target ∧
       buyGas env (State.TransactionState.ofBlock block) included.sender tx = .ok bought ∧
       transactionMessage env
-          ⟨included.sender, included.gasPrice, fun _ => tx.blobHashes, some, none, ∅⟩
+          ⟨included.sender, included.gasPrice, fun _ => tx.blobHashes, some, none⟩
           included.sender target (tx.gas.toNat - included.intrinsicGas) tx = .ok message ∧
       processMessageCall (Meter := Nat) env.chainId.toNat { message with reservoir := 0 } bought
           (startSubstate fork env.coinbase included.sender target tx) tx.authorizations
@@ -600,7 +599,7 @@ theorem processTransaction_gasUsed_of_lt_london {env : BlockEnvironment fork}
       buyGas env (State.TransactionState.ofBlock block) included.sender tx = .ok bought ∧
       -- It gets the gas limit minus the intrinsic gas.
       transactionMessage env
-          ⟨included.sender, included.gasPrice, fun _ => tx.blobHashes, some, none, ∅⟩
+          ⟨included.sender, included.gasPrice, fun _ => tx.blobHashes, some, none⟩
           included.sender target (tx.gas.toNat - included.intrinsicGas) tx = .ok message ∧
       -- It runs on the state after the sender buys the gas.
       processMessageCall (Meter := Nat) env.chainId.toNat { message with reservoir := 0 } bought
@@ -644,7 +643,7 @@ theorem processTransaction_gasUsed_of_london_of_lt_pectra {env : BlockEnvironmen
       buyGas env (State.TransactionState.ofBlock block) included.sender tx = .ok bought ∧
       -- It gets the gas limit minus the intrinsic gas.
       transactionMessage env
-          ⟨included.sender, included.gasPrice, fun _ => tx.blobHashes, some, none, ∅⟩
+          ⟨included.sender, included.gasPrice, fun _ => tx.blobHashes, some, none⟩
           included.sender target (tx.gas.toNat - included.intrinsicGas) tx = .ok message ∧
       -- It runs on the state after the sender buys the gas.
       processMessageCall (Meter := Nat) env.chainId.toNat { message with reservoir := 0 } bought
@@ -688,7 +687,7 @@ theorem processTransaction_gasUsed {env : BlockEnvironment fork} {block : State.
       buyGas env (State.TransactionState.ofBlock block) included.sender tx = .ok bought ∧
       -- It gets the gas limit minus the intrinsic gas.
       transactionMessage env
-          ⟨included.sender, included.gasPrice, fun _ => tx.blobHashes, some, none, ∅⟩
+          ⟨included.sender, included.gasPrice, fun _ => tx.blobHashes, some, none⟩
           included.sender target (tx.gas.toNat - included.intrinsicGas) tx = .ok message ∧
       -- It runs on the state after the sender buys the gas.
       processMessageCall (Meter := Nat) env.chainId.toNat { message with reservoir := 0 } bought
@@ -738,7 +737,7 @@ theorem processTransaction_gasUsed_of_glamsterdam {env : BlockEnvironment fork}
         .ok target ∧
       buyGas env (State.TransactionState.ofBlock block) included.sender tx = .ok bought ∧
       transactionMessage env
-          ⟨included.sender, included.gasPrice, fun _ => tx.blobHashes, some, none, ∅⟩
+          ⟨included.sender, included.gasPrice, fun _ => tx.blobHashes, some, none⟩
           included.sender target gas.execution tx = .ok message ∧
       processMessageCall (Meter := StateGasMeter) env.chainId.toNat
           { message with reservoir := gas.reservoir } bought
@@ -908,7 +907,7 @@ theorem runTransaction_gasUsed_le {env : BlockEnvironment fork} {block : State.B
 theorem deleteAccounts_ne_error (state : State.TransactionState) (output : CallOutput)
     (e : State.StateError) : deleteAccounts fork state output ≠ .error e := by
   intro h
-  unfold deleteAccounts at h
+  unfold deleteAccounts deleteMarkedAccounts at h
   rcases Base.bind_eq_error h with h | ⟨_, -, h⟩
   · rw [Std.ExtTreeSet.foldlM_eq_foldlM_toList] at h
     refine foldlM_ne_error_of_step (fun _ _ h => ?_) _ _ h

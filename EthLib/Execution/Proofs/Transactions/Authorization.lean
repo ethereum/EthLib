@@ -25,8 +25,8 @@ namespace EthLib.Execution.Transactions
 
 open EthLib.Base
 open EthLib.Cryptography.Secp256k1
-open EthLib.Execution.Evm (GasMeter delegatedAddress delegatedAddress_delegationIndicator
-  isValidDelegation)
+open EthLib.Execution.Evm (GasMeter NULL_ADDRESS delegatedAddress
+  delegatedAddress_delegationIndicator isValidDelegation)
 open EthLib.Execution.Evm.GasCosts (ACCOUNT_WRITE AUTH_BASE_STATE_GAS NEW_ACCOUNT_STATE_GAS)
 open EthLib.Execution.State (EMPTY_CODE_HASH TransactionState)
 open EthLib.Execution.State.TransactionState
@@ -43,9 +43,9 @@ theorem delegationCode_of_eq_null (h : auth.address = NULL_ADDRESS) :
 
 /-- The code an authorization to another address sets delegates to that address. -/
 theorem delegatedAddress_delegationCode (h : auth.address ≠ NULL_ADDRESS) :
-    delegatedAddress (delegationCode auth) = some auth.address := by
+    delegatedAddress fork (delegationCode auth) = some auth.address := by
   simp only [delegationCode, h, ↓reduceIte]
-  exact delegatedAddress_delegationIndicator _
+  exact delegatedAddress_delegationIndicator _ _
 
 /-! ## A valid authorization -/
 
