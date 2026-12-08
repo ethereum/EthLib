@@ -73,14 +73,26 @@ def test_every_fixture_is_vendored() -> None:
     assert len(SIMULATE) == 105
 
 
+@pytest.fixture(scope="module")
+def answers() -> dict[str, dict[str, Any]]:
+    """The response of the chain to each request of the fixtures, by its text."""
+    # Each call of `serve` replays the whole chain, so one call answers every fixture.
+    requests = sorted(
+        {exchange.request for path in SIMULATE for exchange in read_fixture(path).exchanges}
+    )
+    responses = replay_chain().serve(requests)
+    answers = {}
+    for request, text in zip(requests, responses, strict=True):
+        assert text is not None, request
+        answers[request] = json.loads(text)
+    return answers
+
+
 @pytest.mark.parametrize("path", SIMULATE, ids=lambda path: path.stem)
-def test_fixture(path: Path) -> None:
+def test_fixture(path: Path, answers: dict[str, dict[str, Any]]) -> None:
     """The view answers the code or the blocks of each request; the source fixes no message."""
-    exchanges = read_fixture(path).exchanges
-    texts = replay_chain().serve([exchange.request for exchange in exchanges])
-    for exchange, text in zip(exchanges, texts, strict=True):
-        assert text is not None
-        response = json.loads(text)
+    for exchange in read_fixture(path).exchanges:
+        response = answers[exchange.request]
         if "error" in exchange.response:
             assert response["error"]["code"] == exchange.response["error"]["code"]
         else:
