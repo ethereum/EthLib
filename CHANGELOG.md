@@ -2415,7 +2415,7 @@ Not yet released.
 
 - In Lean and Python, the custody requirement of a node skips a validator index outside the registry, as consensus-specs#5918 asks, in place of failing (part of [#3633](https://github.com/ethereum/EthLib/issues/3633)).
   `EthLib.Consensus.totalEffectiveBalance` and `EthLib.Consensus.getValidatorsCustodyRequirement` (`Consensus/HonestProposer.lean`) add no balance for such an index, where they failed with `ProposerError.accessor`; a repeated index is still counted again.
-  `EthLib.Consensus.totalEffectiveBalance_eq_ok_iff` (`Consensus/Proofs/HonestProposer.lean`) loses its first conjunct, that every index is in the registry, and its sum counts such an index as zero.
+  `EthLib.Consensus.totalEffectiveBalance_eq_ok_iff` (`Consensus/Proofs/HonestProposer.lean`) loses its first conjunct, that every index is in the registry; its sum, unchanged, already counts such an index as zero.
   The C export `eth_consensus_get_validators_custody_requirement` no longer returns the error result with code 2 for the missing index.
   `consensus.get_validators_custody_requirement` no longer raises `ProposerError` for that lookup.
   An index of exactly `2^64` is still rejected with code 0 by the conversion to `UInt64` in Lean, before the requirement is computed.
