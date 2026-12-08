@@ -146,9 +146,7 @@ The rest needs the first guard.
 
 The first guard is false at PQ, where a validator without a PQ registration exits at the fork.
 
-The second one holds for a step that cannot reach PQ.
-
-A step that reaches PQ needs the ordered delays and the unassigned withdrawals before it.
+The second guard holds for a step that reaches PQ, and is false before PQ.
 
 The activated validators need the gap before the step.
 
@@ -1144,7 +1142,9 @@ private theorem justification (valid : Invariant state)
 
 It keeps the eligibility and the unassigned withdrawals at every fork.
 
-It keeps the withdrawal delay under the second guard, and the rest under the first. -/
+It keeps the withdrawal delay given the facts that the second guard asks for.
+
+It keeps the rest under the first guard. -/
 private theorem processEpoch (valid : Invariant state) (early : full → fork < .pq)
     (ok : Consensus.processEpoch config checks state = .ok after) :
     Kept full delayed config state after := by
@@ -1291,7 +1291,7 @@ private theorem genesis_unassigned {g : ForkedBeaconState preset}
 
 It keeps the withdrawal delay when it ends before PQ.
 
-So it does when the delays are ordered and the unassigned withdrawals hold before it.
+It also does when the delays are ordered and the unassigned withdrawals hold before it.
 
 It keeps the rest when it ends before PQ. -/
 private theorem chainStep_kept {first last : ForkedBeaconState preset}

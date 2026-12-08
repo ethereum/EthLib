@@ -4305,11 +4305,13 @@ private theorem funding_deposit_spending {fork : Fork} {s t : BeaconState preset
   exact ⟨nextEpoch, churn, available, finalizedSlot, pass, nextOk, churnOk, passed,
     validators, balances, by omega⟩
 
-/-- A deposit keeps every validator not yet withdrawn by the next epoch out of that set.
+/-- A deposit withdraws no validator by the next epoch that was not withdrawn by it before.
 
-From PQ, a legacy deposit adds a validator withdrawable the least delay after the current epoch.
+The new validator of a deposit is not withdrawn by the next epoch either.
 
-So from PQ the next epoch must be at most that epoch. -/
+From PQ a legacy deposit's validator is withdrawable the least delay after the current epoch.
+
+So from PQ the next epoch is at most the current epoch plus the least delay. -/
 private theorem funding_deposit_selection {fork : Fork} {s t : BeaconState preset fork}
     {deposit : PendingDeposit} {nextEpoch : Epoch}
     (near : .pq ≤ fork → nextEpoch.toNat ≤
@@ -4340,7 +4342,7 @@ private theorem funding_deposit_selection {fork : Fork} {s t : BeaconState prese
         have := near late
         omega
 
-/-- A deposit to a validator withdrawn by the next epoch changes no selected balance.
+/-- A deposit to a validator withdrawn by the next epoch changes no balance of one not withdrawn.
 
 It holds at every fork. -/
 private theorem funding_withdrawn_deposit {fork : Fork} {s t : BeaconState preset fork}
