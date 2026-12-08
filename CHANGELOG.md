@@ -2575,6 +2575,11 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean on the PQ branch, the departure sites and the partial withdrawal funding hold at PQ, where the parent payload also runs the voluntary exit requests, and the credit bounds of an epoch read the totals of a PQ block from a premise ([#5627](https://github.com/ethereum/EthLib/issues/5627)).
+  The exit calls of a parent payload at PQ are those of the withdrawal requests and then those of the voluntary exit requests, in queue order.
+  In `Consensus/Proofs/Transition/DepartureQueue/Window.lean`, `departure_charges_le_window_electra_cap`, `queueCarry_le_of_tail` and `departure_charges_le_window_from_cap` take `PqUncrossed` of the ends of the run in place of the premise that it ends before PQ.
+  So do `run_joint_partial_window_cap`, `run_partial_queue_trace_any_fork`, `run_partial_queue_net_any_fork` and `run_partial_paid_card_le_any_fork` (`Consensus/Proofs/DirectSafety/DepartureQueue/PartialFunding.lean`); a caller before PQ passes `.of_lt_pq`.
+  From PQ a block has no sync aggregate, so `epoch_credits_data_of_altair`, `epoch_credits_data`, `epoch_sync_data` and `epoch_total_transport` (`Apriori/Credits.lean`) take, from PQ, the total active balance and the base reward per increment of the first state as a premise, in place of the premise that the run is before PQ.
 - In Lean on the PQ branch, the order of the pending consolidations reads withdrawable epochs only, so that it holds at PQ ([#5627](https://github.com/ethereum/EthLib/issues/5627)).
   `PendingConsolidationsOrdered` (`Consensus/Proofs/Transition/PendingConsolidations.lean`) now states that an unslashed source withdraws no later than each source behind it, and by the earliest consolidation epoch plus the minimum withdrawal delay; every source still withdraws after the bound.
   The former order of exits and the delay after each exit do not hold after the upgrade to PQ, which lowers the exit and the withdrawable epoch of each source without a PQ registration.

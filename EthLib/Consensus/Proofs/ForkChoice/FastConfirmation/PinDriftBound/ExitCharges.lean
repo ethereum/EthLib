@@ -2920,7 +2920,7 @@ private theorem charges_le_queueWindow (h : Setting config checks g split fin pu
           (Apriori.consolidationChurn preset config (PinTerms.wide pulled)) :=
     queueCarry_le_of_run shared h.genesis fromFin electra h.early electra _ consFin
   have window := departure_charges_le_window_electra_cap tailC electra
-    (Internal.Setting.beforePq h) ((getCurrentEpoch counted).toNat - 1)
+    (.of_lt_pq (Internal.Setting.beforePq h)) ((getCurrentEpoch counted).toNat - 1)
     (Apriori.consolidationChurn preset config (PinTerms.wide pulled))
     (Apriori.activationExitChurn preset config (PinTerms.wide pulled))
     (fun {u _} _ contained =>
