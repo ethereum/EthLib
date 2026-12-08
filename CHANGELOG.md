@@ -9,6 +9,15 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, from PQ an honest continuation through an epoch gathers the votes of all its slots but the last `MIN_ATTESTATION_INCLUSION_DELAY_PQ` (`Consensus/Proofs/LivenessPq.lean`, [#5627](https://github.com/ethereum/EthLib/issues/5627)).
+  Its blocks carry votes of the current epoch only, so the votes of the last slots never count for the epoch.
+  `exists_epochContinuationWith` and `targetIndices_of_votesGatheredWith` take that delay; the former forms are their cases with a delay of one slot.
+  `PqProposalConditions` and `PqContinuationConditions` state the leanXMSS and STARK conditions of a state of the continuation.
+  `HonestRecentVote.toHonest` turns a vote of the current epoch back into an honest vote.
+  With equal balances and the margin set aside, the honest share threshold is two thirds plus the share of the missed slots: `35 / 48` on mainnet and `11 / 12` on minimal from PQ, against `67 / 96` on mainnet before PQ.
+  `margin_without_of_honestStake` and `enough_of_honestShare` give the margin from an honest count above it, when the excluded set has at most the missed slots' share plus one each; the bound on the committees of the last slots is not proved yet.
+  The shares `32 / 45` and `8 / 9` hold only on average under a uniform shuffle, and no theorem guarantees them.
+
 - In Lean, from PQ an honest proposer gathers the votes that its block may carry (`Consensus/Proofs/LivenessWindow.lean`, [#5627](https://github.com/ethereum/EthLib/issues/5627)).
   `IncludableSlot` names such a slot by two separate tests.
   Its epoch is the current one, or the previous one where a selector `late` takes the slot.
@@ -2555,6 +2564,12 @@ Not yet released.
   Also `nonreference_boundary_leWith` (`Apriori/Common.lean`), `run_queue_provenance_any_fork` (`Apriori/Reserved/Epoch.lean`) and `reservedReplay_upgrades` (`Apriori/Assembly.lean`).
   `Run.balanceEvents_bounded_any_fork` (`Consensus/Proofs/DirectSafety/IntervalFunding.lean`) drops the premise, which it did not use.
 
+- In Lean on the PQ branch, the two stake-movement bounds behind the honest quorum hold on any branch that does not cross the upgrade to PQ ([#5627](https://github.com/ethereum/EthLib/issues/5627)).
+  `stake_le_add_referenceLoss` and `activeStake_le_add_referenceGain_any_fork` (`Consensus/Proofs/StakeMovement.lean`) replace their premise that the branch ends before PQ by two premises.
+  The branch does not cross the upgrade to PQ, and no two keys of the run derive one legacy key at that upgrade, which would be a collision of Keccak-256.
+  `quorum_of_stakeMarginWith_of_drift` (new) keeps two thirds of honest stake on such a branch, with the drift of the branch as a premise.
+  `quorum_of_stakeMarginWith` is unchanged and follows from it.
+
 - In Lean on the PQ branch, the future cover of the drift bound guards a validator still to activate only while its exit is ahead too ([#5627](https://github.com/ethereum/EthLib/issues/5627)).
   At PQ a validator can exit before it activates, so keeping the former guard needed the activation order, which fails there.
   `FutureEffectiveCover` (`Consensus/Proofs/DirectSafety/Apriori/Reserved/Operations.lean`) gains that premise, and `futureCover_mono` reads and gives it.
@@ -2694,6 +2709,12 @@ Not yet released.
   `Consensus/Xmss.lean` and `Consensus/Vrf.lean` are removed.
   No statement or definition changes.
   Migration: import the new module, and open `Cryptography.Xmss` or `Cryptography.Vrf`, or qualify the names.
+
+- In Lean, the fast confirmation rule's pin drift bounds the credits of its classes by the credit budget at every fork of its setting, no longer only from Electra (part of [#2056](https://github.com/ethereum/EthLib/issues/2056)).
+  Before Electra a block deposit has no upper bound, so the shares of the keys that C slashes read `PinDrift.Internal.depPreAt` (new, `Consensus/Proofs/ForkChoice/FastConfirmation/PinDriftBound/Setting.lean`) in place of `depPre`: the deposits before the slashing from Electra, the cut block deposits `topUpC` before.
+  `whistleSlackBase`, `created_credC_le`, `budget_whistle_of`, `slack_le`, `whist_count` and `flow_whist_of` (`PinDriftBound/Whistleblower.lean`) read it; `budget_whistle_of` drops its separate share of the created slashed keys' `topUpC`.
+  `PinDrift.Internal.budget_credits` (`PinDriftBound/CreditBudgets.lean`) drops `.pectra ≤ fork`; before Electra it pays the deposits within one cap for each deposit that the window's blocks can hold.
+  `depPre_pos_scan` is replaced by `depPreAt_le_scan`.
 
 - In Lean, the fast confirmation rule's pin drift bounds the whistleblower credits of every set of keys by its whistleblower budget at every fork of its setting, given the bounds of R's registry keys, which still take Electra (part of [#2056](https://github.com/ethereum/EthLib/issues/2056)).
   The keys that a deposit credits on C's branch and the created keys that C slashes are now read at `drawCap preset fork`, the largest effective balance of the fork, instead of `MAX_EFFECTIVE_BALANCE_ELECTRA`, and counted against `depthFin * depositRecipients`.

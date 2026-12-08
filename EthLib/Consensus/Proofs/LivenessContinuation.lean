@@ -170,6 +170,81 @@ def VotesGathered (config : Config) (honest : Finset ValidatorIndex) {fork : For
       ∀ member ∈ members, member ∈ honest →
         TargetFlagAt (state.currentEpochParticipation altair) member.toNat
 
+/-- From Altair, the flags that a step gives to the slots at least a delay before it.
+
+It is the gathering of the gap, for the slots of the current epoch that the delay lets in.
+
+From PQ a vote waits the least inclusion delay, so the gap holds no slot just before the state. -/
+def GathersVotesWith (config : Config) (honest : Finset ValidatorIndex) (delay gap : Nat)
+    {fork : Fork} (state after : BeaconState preset fork) : Prop :=
+  ∀ (altair : .altair ≤ fork) (slot : Slot),
+    computeEpochAtSlot preset slot = getCurrentEpoch state → slot < state.slot →
+    slot.toNat + delay ≤ state.slot.toNat → state.slot.toNat ≤ slot.toNat + gap →
+    ∀ (index : CommitteeIndex) (members : Array ValidatorIndex),
+      index < getCommitteeCountPerSlot config state (getCurrentEpoch state) →
+      getBeaconCommittee config state slot index = .ok members →
+      ∀ member ∈ members, member ∈ honest →
+        TargetFlagAt (after.currentEpochParticipation altair) member.toNat
+
+/-- A step that gathers the votes of the gap gathers them for any delay. -/
+theorem GathersVotes.withDelay {honest : Finset ValidatorIndex} {gap : Nat} {fork : Fork}
+    {state after : BeaconState preset fork} (delay : Nat)
+    (gathers : GathersVotes config honest gap state after) :
+    GathersVotesWith config honest delay gap state after :=
+  fun altair slot epoch before _ within => gathers altair slot epoch before within
+
+/-- The flags of every slot of the current epoch but the last few, at a state.
+
+The delay counts the slots left out at the end of the epoch.
+
+Each honest member of each committee of such a slot holds the timely target flag. -/
+def VotesGatheredWith (config : Config) (honest : Finset ValidatorIndex) (delay : Nat)
+    {fork : Fork} (state : BeaconState preset fork) : Prop :=
+  ∀ (altair : .altair ≤ fork) (slot : Slot),
+    computeEpochAtSlot preset slot = getCurrentEpoch state →
+    slot.toNat % preset.SLOTS_PER_EPOCH.toNat + delay < preset.SLOTS_PER_EPOCH.toNat →
+    ∀ (index : CommitteeIndex) (members : Array ValidatorIndex),
+      index < getCommitteeCountPerSlot config state (getCurrentEpoch state) →
+      getBeaconCommittee config state slot index = .ok members →
+      ∀ member ∈ members, member ∈ honest →
+        TargetFlagAt (state.currentEpochParticipation altair) member.toNat
+
+/-- A slot is not the last of its epoch exactly when one more slot fits in the epoch. -/
+theorem mod_add_one_lt_iff {slot epochLength : Nat} (positive : 0 < epochLength) :
+    slot % epochLength + 1 < epochLength ↔ (slot + 1) % epochLength ≠ 0 := by
+  have below := Nat.mod_lt slot positive
+  rw [Nat.add_mod]
+  rcases Nat.lt_or_ge 1 epochLength with big | small
+  · rw [Nat.mod_eq_of_lt big]
+    constructor
+    · intro fits
+      rw [Nat.mod_eq_of_lt fits]
+      omega
+    · intro notLast
+      by_contra full
+      have last : slot % epochLength + 1 = epochLength := by omega
+      rw [last, Nat.mod_self] at notLast
+      exact notLast rfl
+  · have one : epochLength = 1 := by omega
+    subst one
+    simp [Nat.mod_one]
+
+/-- The gathering of every slot but the last is the gathering with a delay of one slot. -/
+theorem VotesGathered.withDelayOne {honest : Finset ValidatorIndex} {fork : Fork}
+    {state : BeaconState preset fork} (positive : 0 < preset.SLOTS_PER_EPOCH.toNat)
+    (gathered : VotesGathered config honest state) :
+    VotesGatheredWith config honest 1 state :=
+  fun altair slot epoch fits =>
+    gathered altair slot epoch ((mod_add_one_lt_iff positive).mp fits)
+
+/-- With a delay of one slot, the gathering of every slot but the last is the plain one. -/
+theorem VotesGatheredWith.toVotesGathered {honest : Finset ValidatorIndex} {fork : Fork}
+    {state : BeaconState preset fork} (positive : 0 < preset.SLOTS_PER_EPOCH.toNat)
+    (gathered : VotesGatheredWith config honest 1 state) :
+    VotesGathered config honest state :=
+  fun altair slot epoch notLast =>
+    gathered altair slot epoch ((mod_add_one_lt_iff positive).mpr notLast)
+
 /-! ## Walks of slot steps -/
 
 /-- The empty run applies no block. -/
@@ -323,7 +398,7 @@ private theorem slotStep_inside {fork : Fork} {w : BeaconState preset fork}
     split <;> rfl
 
 /-- The facts that a walk through an epoch keeps, from its first state to a later state. -/
-private def EpochKept (config : Config) (honest : Finset ValidatorIndex) (gap : Nat)
+private def EpochKept (config : Config) (honest : Finset ValidatorIndex) (delay gap : Nat)
   (proposals : Set Slot)
     {fork : Fork} (altair : .altair ≤ fork) (start w : BeaconState preset fork) (bound : Nat) :
     Prop :=
@@ -336,12 +411,14 @@ private def EpochKept (config : Config) (honest : Finset ValidatorIndex) (gap : 
     w.justificationBits = start.justificationBits ∧
     -- Take a slot of the epoch with a proposal after it, before a bound and within the gap.
     --
+    -- The proposal is at least the delay after the slot.
+    --
     -- Each honest member of each committee of that slot then holds the timely target flag.
     --
     -- The committees and their count are those of the first state.
     ∀ slot : Slot, computeEpochAtSlot preset slot = getCurrentEpoch start →
-      (∃ proposal ∈ proposals, slot < proposal ∧ proposal.toNat < bound ∧
-        proposal.toNat ≤ slot.toNat + gap) →
+      (∃ proposal ∈ proposals, slot < proposal ∧ slot.toNat + delay ≤ proposal.toNat ∧
+        proposal.toNat < bound ∧ proposal.toNat ≤ slot.toNat + gap) →
       ∀ (index : CommitteeIndex) (members : Array ValidatorIndex),
         index < getCommitteeCountPerSlot config start (getCurrentEpoch start) →
         getBeaconCommittee config start slot index = .ok members →
@@ -371,7 +448,7 @@ private theorem exists_blockPhase {fork : Fork}
     {honest : Finset ValidatorIndex} {payloadVote : Slot → UInt64}
     {key : ValidatorIndex → Signatures.SecretKey}
     {vrfSeed : ValidatorIndex → Bytes32}
-    {proposals : Set Slot} {gap : Nat}
+    {proposals : Set Slot} {delay gap : Nat}
     (apart : preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
     (altair : .altair ≤ fork)
     (propose : ∀ {fork' : Fork} (w : BeaconState preset fork')
@@ -383,17 +460,17 @@ private theorem exists_blockPhase {fork : Fork}
         (signed : SignedBeaconBlock preset fork') (due : upgradeDue config ⟨fork', w⟩ = false)
         (ok : applySignedBlock config checks engine w signed true = .ok after),
         (Step.block engine signed due ok).Honest config honest payloadVote key vrfSeed ∧
-          GathersVotes config honest gap w after)
+          GathersVotesWith config honest delay gap w after)
     (run : Run config checks ⟨fork, start⟩ ⟨fork, u⟩)
     (honestRun : run.Honest config honest payloadVote key vrfSeed)
     (blocksRun : run.BlocksAt proposals)
-    (kept : EpochKept config honest gap proposals altair start u u.slot.toNat)
+    (kept : EpochKept config honest delay gap proposals altair start u u.slot.toNat)
     (fresh : u.latestBlockHeader.slot < u.slot) :
     ∃ (v : BeaconState preset fork) (walked : Run config checks ⟨fork, start⟩ ⟨fork, v⟩),
       walked.Honest config honest payloadVote key vrfSeed ∧ walked.BlocksAt proposals ∧
         v.slot = u.slot ∧
       v.latestBlockHeader.slot ≤ v.slot ∧
-      EpochKept config honest gap proposals altair start v (u.slot.toNat + 1) := by
+      EpochKept config honest delay gap proposals altair start v (u.slot.toNat + 1) := by
   obtain ⟨same, runKept, justified, bits, flags⟩ := kept
   by_cases proposed : u.slot ∈ proposals
   · obtain ⟨after, engine, signed, due, ok, honestStep, gathers⟩ :=
@@ -412,65 +489,68 @@ private theorem exists_blockPhase {fork : Fork}
         frame.currentJustified.trans justified, frame.justificationBits.trans bits, ?_⟩⟩
     · rw [header, frame.slot, atSlot]
       exact UInt64.le_refl _
-    intro slot epoch ⟨proposal, member, after', below, within⟩ index members inside committee
-      voter mem good
+    intro slot epoch ⟨proposal, member, after', delayed, below, within⟩ index members inside
+      committee voter mem good
     rcases Nat.lt_or_ge proposal.toNat u.slot.toNat with earlier | atLeast
     · -- An earlier proposal set the flag, and the block keeps it.
       have active := mem_getActiveValidatorIndices_of_getBeaconCommittee committee mem
       have position := Nat.lt_of_lt_of_le (lt_size_of_mem_getActiveValidatorIndices active)
         runKept.grows
       exact TargetFlagAt.of_processBlock processed altair true position
-        (flags slot epoch ⟨proposal, member, after', earlier, within⟩ index members inside
-          committee voter mem good)
+        (flags slot epoch ⟨proposal, member, after', delayed, earlier, within⟩ index members
+          inside committee voter mem good)
     · -- The proposal is this block, which gathers the votes of the slot.
       have equal : proposal.toNat = u.slot.toNat := by omega
-      refine gathers altair slot (epoch.trans same.symm) ?_ (by omega) index members
+      refine gathers altair slot (epoch.trans same.symm) ?_ (by omega) (by omega) index members
         (by rw [same, count]; exact inside) (by rw [committees slot index epoch]; exact committee)
         voter mem good
       rw [UInt64.lt_iff_toNat_lt, ← equal]
       exact UInt64.lt_iff_toNat_lt.mp after'
   · refine ⟨u, run, honestRun, blocksRun, rfl, UInt64.le_of_lt fresh,
       ⟨same, runKept, justified, bits, ?_⟩⟩
-    intro slot epoch ⟨proposal, member, after', below, within⟩
+    intro slot epoch ⟨proposal, member, after', delayed, below, within⟩
     -- No proposal sits at this slot, so the proposal is before it.
     have earlier : proposal.toNat < u.slot.toNat := by
       rcases Nat.lt_or_ge proposal.toNat u.slot.toNat with earlier | atLeast
       · exact earlier
       · have equal : proposal = u.slot := UInt64.toNat_inj.mp (by omega)
         exact absurd (equal ▸ member) proposed
-    exact flags slot epoch ⟨proposal, member, after', earlier, within⟩
+    exact flags slot epoch ⟨proposal, member, after', delayed, earlier, within⟩
 
-/-- At the last slot of the epoch, the walk has gathered the votes of every other slot.
+/-- At the last slot of the epoch, the walk has gathered the votes of the slots that it covers.
 
-Each such slot has a proposal after it in the epoch, so before the end of the walk. -/
+Each such slot has a proposal at least the delay after it in the epoch.
+
+That proposal is before the end of the walk. -/
 private theorem votesGathered_of_last {fork : Fork} {start v : BeaconState preset fork}
-    {honest : Finset ValidatorIndex} {proposals : Set Slot} {gap : Nat}
+    {honest : Finset ValidatorIndex} {proposals : Set Slot} {delay gap : Nat}
     (positive : 0 < preset.SLOTS_PER_EPOCH.toNat)
     (apart : preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
     (altair : .altair ≤ fork)
     (covered : ∀ slot : Slot, computeEpochAtSlot preset slot = getCurrentEpoch start →
-      (slot.toNat + 1) % preset.SLOTS_PER_EPOCH.toNat ≠ 0 →
-      ∃ proposal ∈ proposals, slot < proposal ∧
+      slot.toNat % preset.SLOTS_PER_EPOCH.toNat + delay < preset.SLOTS_PER_EPOCH.toNat →
+      ∃ proposal ∈ proposals, slot < proposal ∧ slot.toNat + delay ≤ proposal.toNat ∧
         computeEpochAtSlot preset proposal = getCurrentEpoch start ∧
         proposal.toNat ≤ slot.toNat + gap)
-    (kept : EpochKept config honest gap proposals altair start v (v.slot.toNat + 1))
+    (kept : EpochKept config honest delay gap proposals altair start v (v.slot.toNat + 1))
     (last : (v.slot.toNat + 1) % preset.SLOTS_PER_EPOCH.toNat = 0) :
-    VotesGathered config honest v := by
+    VotesGatheredWith config honest delay v := by
   obtain ⟨same, runKept, -, -, flags⟩ := kept
   obtain ⟨committees, count⟩ := committees_of_runKept apart runKept same
   intro _ slot epoch notLast index members inside committee voter mem good
   rw [same] at epoch inside
   rw [count] at inside
   rw [committees slot index epoch] at committee
-  obtain ⟨proposal, member, after, inEpoch, gapped⟩ := covered slot epoch notLast
+  obtain ⟨proposal, member, after, delayed, inEpoch, gapped⟩ := covered slot epoch notLast
   -- The proposal is in the epoch of the last slot, so it is at most that slot.
   have epochNat : proposal.toNat / preset.SLOTS_PER_EPOCH.toNat =
       v.slot.toNat / preset.SLOTS_PER_EPOCH.toNat := by
     have := congrArg UInt64.toNat (inEpoch.trans same.symm)
     rw [getCurrentEpoch_toNat] at this
     exact (UInt64.toNat_div _ _).symm.trans this
-  exact flags slot epoch ⟨proposal, member, after, lt_succ_of_same_epoch positive epochNat last,
-    gapped⟩ index members inside committee voter mem good
+  exact flags slot epoch ⟨proposal, member, after, delayed,
+    lt_succ_of_same_epoch positive epochNat last, gapped⟩ index members inside committee voter mem
+    good
 
 /-- Honest blocks and slot steps walk from a state of the epoch to its last slot.
 
@@ -484,7 +564,7 @@ private theorem exists_epochWalk {fork : Fork}
     {honest : Finset ValidatorIndex} {payloadVote : Slot → UInt64}
     {key : ValidatorIndex → Signatures.SecretKey}
     {vrfSeed : ValidatorIndex → Bytes32}
-    {proposals : Set Slot} {gap : Nat}
+    {proposals : Set Slot} {delay gap : Nat}
     (positive : 0 < preset.SLOTS_PER_EPOCH.toNat)
     (apart : preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
     (altair : .altair ≤ fork)
@@ -493,8 +573,8 @@ private theorem exists_epochWalk {fork : Fork}
       getCurrentEpoch w.state = getCurrentEpoch start →
         ∃ next, advanceSlotAcross config checks w = .ok next)
     (covered : ∀ slot : Slot, computeEpochAtSlot preset slot = getCurrentEpoch start →
-      (slot.toNat + 1) % preset.SLOTS_PER_EPOCH.toNat ≠ 0 →
-      ∃ proposal ∈ proposals, slot < proposal ∧
+      slot.toNat % preset.SLOTS_PER_EPOCH.toNat + delay < preset.SLOTS_PER_EPOCH.toNat →
+      ∃ proposal ∈ proposals, slot < proposal ∧ slot.toNat + delay ≤ proposal.toNat ∧
         computeEpochAtSlot preset proposal = getCurrentEpoch start ∧
         proposal.toNat ≤ slot.toNat + gap)
     (propose : ∀ {fork' : Fork} (w : BeaconState preset fork')
@@ -506,10 +586,10 @@ private theorem exists_epochWalk {fork : Fork}
         (signed : SignedBeaconBlock preset fork') (due : upgradeDue config ⟨fork', w⟩ = false)
         (ok : applySignedBlock config checks engine w signed true = .ok after),
         (Step.block engine signed due ok).Honest config honest payloadVote key vrfSeed ∧
-          GathersVotes config honest gap w after) (n : Nat) :
+          GathersVotesWith config honest delay gap w after) (n : Nat) :
     ∀ (u : BeaconState preset fork) (run : Run config checks ⟨fork, start⟩ ⟨fork, u⟩),
       run.Honest config honest payloadVote key vrfSeed → run.BlocksAt proposals →
-      EpochKept config honest gap proposals altair start u u.slot.toNat →
+      EpochKept config honest delay gap proposals altair start u u.slot.toNat →
       u.latestBlockHeader.slot < u.slot →
       preset.SLOTS_PER_EPOCH.toNat * ((getCurrentEpoch start).toNat + 1) -
         (u.slot.toNat + 1) = n →
@@ -520,7 +600,7 @@ private theorem exists_epochWalk {fork : Fork}
         v.latestBlockHeader.slot ≤ v.slot ∧
         v.currentJustifiedCheckpoint = start.currentJustifiedCheckpoint ∧
         v.justificationBits = start.justificationBits ∧
-        VotesGathered config honest v := by
+        VotesGatheredWith config honest delay v := by
   induction n with
   | zero =>
     intro u run honestRun blocksRun kept fresh left
@@ -592,6 +672,99 @@ theorem exists_slotsContinuation {s : ForkedBeaconState preset}
       z.state.latestBlockHeader.slot < z.state.slot :=
   exists_slotsWalk positive slots _ s .nil Run.Honest.nil rfl rfl behind rfl
 
+/-- An honest continuation through an epoch gathers the votes of all its slots but the last few.
+
+The delay sets how many slots it leaves out at the end of the epoch.
+
+From PQ it is the least inclusion delay, since a block carries a vote no earlier.
+
+With a delay of zero the conditions cannot hold, since the last slot has no proposal after it.
+
+The continuation starts at the first slot of the epoch, from Altair.
+
+The ring of RANDAO mixes spans more than the seed lookahead plus two epochs.
+
+Its first state has a slot after its latest block header.
+
+The conditions below read the states that honest runs from the first state reach in the epoch.
+
+Those runs apply blocks only at the slots of the proposals.
+
+Each slot step from such a state must succeed, also the step out of the last slot.
+
+Each slot of the epoch but the last few must have a slot of a proposal at least the delay after it.
+
+That proposal must be in the epoch and within the gap.
+
+At each slot of a proposal, an honest block must pass from such a state.
+
+That block must gather the votes of the slots at least the delay before it, within the gap.
+
+The run then reaches the last slot of the epoch, at the same fork, with those votes gathered.
+
+Its latest block header is at that slot or before.
+
+It keeps the current justified checkpoint and the bits of justification. -/
+theorem exists_epochContinuationWith {s : ForkedBeaconState preset}
+    {honest : Finset ValidatorIndex} {payloadVote : Slot → UInt64}
+    {key : ValidatorIndex → Signatures.SecretKey}
+    {vrfSeed : ValidatorIndex → Bytes32}
+    {proposals : Set Slot} {delay gap : Nat}
+    (positive : 0 < preset.SLOTS_PER_EPOCH.toNat)
+    (apart : preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
+    (altair : .altair ≤ s.fork)
+    (first : s.state.slot.toNat % preset.SLOTS_PER_EPOCH.toNat = 0)
+    (fresh : s.state.latestBlockHeader.slot < s.state.slot)
+    (slots : ∀ (w : ForkedBeaconState preset) (run : Run config checks s w),
+      run.Honest config honest payloadVote key vrfSeed → run.BlocksAt proposals →
+      getCurrentEpoch w.state = getCurrentEpoch s.state →
+        ∃ next, advanceSlotAcross config checks w = .ok next)
+    (covered : ∀ slot : Slot, computeEpochAtSlot preset slot = getCurrentEpoch s.state →
+      slot.toNat % preset.SLOTS_PER_EPOCH.toNat + delay < preset.SLOTS_PER_EPOCH.toNat →
+      ∃ proposal ∈ proposals, slot < proposal ∧ slot.toNat + delay ≤ proposal.toNat ∧
+        computeEpochAtSlot preset proposal = getCurrentEpoch s.state ∧
+        proposal.toNat ≤ slot.toNat + gap)
+    (propose : ∀ {fork : Fork} (w : BeaconState preset fork) (run : Run config checks s ⟨fork, w⟩),
+      run.Honest config honest payloadVote key vrfSeed → run.BlocksAt proposals →
+      getCurrentEpoch w = getCurrentEpoch s.state →
+      w.slot ∈ proposals → w.latestBlockHeader.slot < w.slot →
+      ∃ (after : BeaconState preset fork) (engine : ExecutionEngine preset fork)
+        (signed : SignedBeaconBlock preset fork) (due : upgradeDue config ⟨fork, w⟩ = false)
+        (ok : applySignedBlock config checks engine w signed true = .ok after),
+        (Step.block engine signed due ok).Honest config honest payloadVote key vrfSeed ∧
+          GathersVotesWith config honest delay gap w after) :
+    ∃ (z : ForkedBeaconState preset) (run : Run config checks s z),
+      run.Honest config honest payloadVote key vrfSeed ∧ run.BlocksAt proposals ∧ z.fork = s.fork ∧
+      getCurrentEpoch z.state = getCurrentEpoch s.state ∧
+      (z.state.slot.toNat + 1) % preset.SLOTS_PER_EPOCH.toNat = 0 ∧
+      z.state.latestBlockHeader.slot ≤ z.state.slot ∧
+      z.state.currentJustifiedCheckpoint = s.state.currentJustifiedCheckpoint ∧
+      z.state.justificationBits = s.state.justificationBits ∧
+      VotesGatheredWith config honest delay z.state := by
+  obtain ⟨fork, start⟩ := s
+  dsimp only at *
+  -- At the first slot of the epoch no slot of the epoch is before, so no flag is owed yet.
+  have initial : EpochKept config honest delay gap proposals altair start start
+      start.slot.toNat := by
+    refine ⟨rfl, RunKept.refl start, rfl, rfl, ?_⟩
+    intro slot epoch ⟨proposal, _, after, _, below, _⟩
+    exfalso
+    have epochNat : slot.toNat / preset.SLOTS_PER_EPOCH.toNat =
+        start.slot.toNat / preset.SLOTS_PER_EPOCH.toNat := by
+      have := congrArg UInt64.toNat epoch
+      rw [getCurrentEpoch_toNat] at this
+      exact (UInt64.toNat_div _ _).symm.trans this
+    have low := Nat.div_mul_le_self slot.toNat preset.SLOTS_PER_EPOCH.toNat
+    have split := Nat.div_add_mod start.slot.toNat preset.SLOTS_PER_EPOCH.toNat
+    rw [first, ← epochNat, Nat.mul_comm] at split
+    have := UInt64.lt_iff_toNat_lt.mp after
+    omega
+  obtain ⟨v, walked, honestWalked, blocksWalked, same, last, behind, justified, bits, gathered⟩ :=
+    exists_epochWalk positive apart altair slots covered propose _ start
+      .nil Run.Honest.nil Run.BlocksAt.nil initial fresh rfl
+  exact ⟨⟨fork, v⟩, walked, honestWalked, blocksWalked, rfl, same, last, behind, justified, bits,
+    gathered⟩
+
 /-- An honest continuation through an epoch gathers the target votes of all its slots but the last.
 
 The continuation starts at the first slot of the epoch, from Altair.
@@ -656,27 +829,17 @@ theorem exists_epochContinuation {s : ForkedBeaconState preset}
       z.state.currentJustifiedCheckpoint = s.state.currentJustifiedCheckpoint ∧
       z.state.justificationBits = s.state.justificationBits ∧
       VotesGathered config honest z.state := by
-  obtain ⟨fork, start⟩ := s
-  dsimp only at *
-  -- At the first slot of the epoch no slot of the epoch is before, so no flag is owed yet.
-  have initial : EpochKept config honest gap proposals altair start start start.slot.toNat := by
-    refine ⟨rfl, RunKept.refl start, rfl, rfl, ?_⟩
-    intro slot epoch ⟨proposal, _, after, below, _⟩
-    exfalso
-    have epochNat : slot.toNat / preset.SLOTS_PER_EPOCH.toNat =
-        start.slot.toNat / preset.SLOTS_PER_EPOCH.toNat := by
-      have := congrArg UInt64.toNat epoch
-      rw [getCurrentEpoch_toNat] at this
-      exact (UInt64.toNat_div _ _).symm.trans this
-    have low := Nat.div_mul_le_self slot.toNat preset.SLOTS_PER_EPOCH.toNat
-    have split := Nat.div_add_mod start.slot.toNat preset.SLOTS_PER_EPOCH.toNat
-    rw [first, ← epochNat, Nat.mul_comm] at split
-    have := UInt64.lt_iff_toNat_lt.mp after
-    omega
-  obtain ⟨v, walked, honestWalked, blocksWalked, same, last, behind, justified, bits, gathered⟩ :=
-    exists_epochWalk positive apart altair slots covered propose _ start
-      .nil Run.Honest.nil Run.BlocksAt.nil initial fresh rfl
-  exact ⟨⟨fork, v⟩, walked, honestWalked, blocksWalked, rfl, same, last, behind, justified, bits,
-    gathered⟩
+  obtain ⟨z, run, honestRun, blocksRun, forkEq, same, last, behind, justified, bits, gathered⟩ :=
+    exists_epochContinuationWith (delay := 1) positive apart altair first fresh slots
+      (fun slot epoch notLast => by
+        obtain ⟨proposal, member, after, inEpoch, within⟩ :=
+          covered slot epoch ((mod_add_one_lt_iff positive).mp notLast)
+        exact ⟨proposal, member, after, UInt64.lt_iff_toNat_lt.mp after, inEpoch, within⟩)
+      (fun w run honestRun blocksRun same proposed fresh' => by
+        obtain ⟨after, engine, signed, due, ok, honestStep, gathers⟩ :=
+          propose w run honestRun blocksRun same proposed fresh'
+        exact ⟨after, engine, signed, due, ok, honestStep, gathers.withDelay 1⟩)
+  exact ⟨z, run, honestRun, blocksRun, forkEq, same, last, behind, justified, bits,
+    gathered.toVotesGathered positive⟩
 
 end EthLib.Consensus

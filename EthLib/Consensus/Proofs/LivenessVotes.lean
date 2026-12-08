@@ -146,24 +146,31 @@ private theorem mem_currentTarget {fork : Fork} {state : BeaconState preset fork
   simp only [List.mem_map, List.mem_filter]
   exact ⟨_, ⟨listed, by simp [set, clean]⟩, rfl⟩
 
-/-- From Altair, the target test of an epoch counts every honest validator outside its last slot.
+/-- From Altair, the target test of an epoch counts every honest validator outside its last slots.
 
-The state is at the last slot of its epoch, and the votes of its other slots are gathered.
+The delay sets how many slots end the epoch without gathered votes.
+
+The state is at the last slot of its epoch.
+
+The votes of its slots but the last few are gathered.
+
+The excluded set holds each member of each committee of those last slots.
+
+A committee of the last slot has a value at the state.
 
 Each honest validator is active in the epoch and not slashed.
 
 The active validators times the committees fit in 64 bits.
 
-The committees of the last slot are read at the state.
-
 The committee counts of the configuration must be valid, though only PQ reads them. -/
-theorem targetIndices_of_votesGathered (valid : config.CommitteeCountsValid preset) {fork : Fork}
-    {state : BeaconState preset fork} (altair : .altair ≤ fork)
+theorem targetIndices_of_votesGatheredWith (valid : config.CommitteeCountsValid preset)
+    {fork : Fork} {state : BeaconState preset fork} (altair : .altair ≤ fork)
     (last : (state.slot.toNat + 1) % preset.SLOTS_PER_EPOCH.toNat = 0)
     (shuffleRoom : (getActiveValidatorIndices state (getCurrentEpoch state)).length *
       ((getCommitteeCountPerSlot config state (getCurrentEpoch state)).toNat *
         preset.SLOTS_PER_EPOCH.toNat) < 2 ^ 64)
-    {honest : Finset ValidatorIndex} (gathered : VotesGathered config honest state)
+    {honest : Finset ValidatorIndex} {delay : Nat}
+    (gathered : VotesGatheredWith config honest delay state)
     (active : ∀ i ∈ honest, i ∈ getActiveValidatorIndices state (getCurrentEpoch state))
     (unslashed : ∀ i ∈ honest,
       (state.validators.data[i.toNat]?).map (·.slashed) = some false)
@@ -171,9 +178,16 @@ theorem targetIndices_of_votesGathered (valid : config.CommitteeCountsValid pres
     (committeesOk : (List.range
         (getCommitteeCountPerSlot config state (getCurrentEpoch state)).toNat).mapM
       (fun position => getBeaconCommittee config state state.slot position.toUInt64) =
-        .ok committees) :
+        .ok committees)
+    {excluded : Finset ValidatorIndex}
+    (covers : ∀ (slot : Slot) (position : CommitteeIndex) (committee : Array ValidatorIndex),
+      computeEpochAtSlot preset slot = getCurrentEpoch state →
+      preset.SLOTS_PER_EPOCH.toNat ≤ slot.toNat % preset.SLOTS_PER_EPOCH.toNat + delay →
+      position < getCommitteeCountPerSlot config state (getCurrentEpoch state) →
+      getBeaconCommittee config state slot position = .ok committee →
+      ∀ i ∈ committee, i ∈ excluded) :
     ∀ indices, targetIndices config state (getCurrentEpoch state) = .ok indices →
-      honest \ (committees.flatMap Array.toList).toFinset ⊆ indices.toFinset := by
+      honest \ excluded ⊆ indices.toFinset := by
   -- The last slot ends an epoch, so an epoch has a slot.
   have positive : 0 < preset.SLOTS_PER_EPOCH.toNat := by
     rcases Nat.eq_zero_or_pos preset.SLOTS_PER_EPOCH.toNat with zero | positive
@@ -229,25 +243,72 @@ theorem targetIndices_of_votesGathered (valid : config.CommitteeCountsValid pres
       shuffleRoom epochActive
   refine List.mem_toFinset.mpr (mem_currentTarget altair participating epochActive
     (unslashed index isHonest) ?_)
-  by_cases lastSlot : (slot.toNat + 1) % preset.SLOTS_PER_EPOCH.toNat = 0
-  · -- A committee of the last slot is one of the committees read at the state.
-    have sameNat := congrArg UInt64.toNat slotEpoch
-    rw [getCurrentEpoch_toNat] at sameNat
-    simp only [computeEpochAtSlot, UInt64.toNat_div] at sameNat
-    have atSlot : slot = state.slot :=
-      UInt64.toNat_inj.mp (eq_of_last_of_same_epoch sameNat lastSlot last)
-    subst atSlot
-    have positionNat := UInt64.lt_iff_toNat_lt.mp positionLt
-    have read := each position.toNat (by simpa using positionNat)
-    have back : position.toNat.toUInt64 = position := by simp
-    simp only [List.getElem_range] at read
-    rw [back, committeeOk, Except.ok.injEq] at read
-    subst read
-    exact absurd (List.mem_toFinset.mpr (List.mem_flatMap.mpr
-      ⟨_, List.getElem_mem _, Array.mem_toList_iff.mpr inCommittee⟩)) outside
-  -- In any other slot, the honest continuation through the epoch gave it the flag.
-  · exact gathered altair slot slotEpoch lastSlot position committee positionLt committeeOk
+  by_cases lateSlot :
+      slot.toNat % preset.SLOTS_PER_EPOCH.toNat + delay < preset.SLOTS_PER_EPOCH.toNat
+  · -- Outside the last slots, the honest continuation through the epoch gave it the flag.
+    exact gathered altair slot slotEpoch lateSlot position committee positionLt committeeOk
       index inCommittee isHonest
+  · -- A member of a committee of the last slots is excluded.
+    exact absurd (covers slot position committee slotEpoch (by omega) positionLt committeeOk
+      index inCommittee) outside
+
+/-- From Altair, the target test of an epoch counts every honest validator outside its last slot.
+
+The state is at the last slot of its epoch, and the votes of its other slots are gathered.
+
+Each honest validator is active in the epoch and not slashed.
+
+The active validators times the committees fit in 64 bits.
+
+The committees of the last slot are read at the state.
+
+The committee counts of the configuration must be valid, though only PQ reads them. -/
+theorem targetIndices_of_votesGathered (valid : config.CommitteeCountsValid preset) {fork : Fork}
+    {state : BeaconState preset fork} (altair : .altair ≤ fork)
+    (last : (state.slot.toNat + 1) % preset.SLOTS_PER_EPOCH.toNat = 0)
+    (shuffleRoom : (getActiveValidatorIndices state (getCurrentEpoch state)).length *
+      ((getCommitteeCountPerSlot config state (getCurrentEpoch state)).toNat *
+        preset.SLOTS_PER_EPOCH.toNat) < 2 ^ 64)
+    {honest : Finset ValidatorIndex} (gathered : VotesGathered config honest state)
+    (active : ∀ i ∈ honest, i ∈ getActiveValidatorIndices state (getCurrentEpoch state))
+    (unslashed : ∀ i ∈ honest,
+      (state.validators.data[i.toNat]?).map (·.slashed) = some false)
+    {committees : List (Array ValidatorIndex)}
+    (committeesOk : (List.range
+        (getCommitteeCountPerSlot config state (getCurrentEpoch state)).toNat).mapM
+      (fun position => getBeaconCommittee config state state.slot position.toUInt64) =
+        .ok committees) :
+    ∀ indices, targetIndices config state (getCurrentEpoch state) = .ok indices →
+      honest \ (committees.flatMap Array.toList).toFinset ⊆ indices.toFinset := by
+  -- The last slot ends an epoch, so an epoch has a slot.
+  have positive : 0 < preset.SLOTS_PER_EPOCH.toNat := by
+    rcases Nat.eq_zero_or_pos preset.SLOTS_PER_EPOCH.toNat with zero | positive
+    · rw [zero, Nat.mod_zero] at last
+      omega
+    · exact positive
+  obtain ⟨length, each⟩ := mapM_eq_ok_iff.mp committeesOk
+  refine targetIndices_of_votesGatheredWith valid altair last shuffleRoom
+    (gathered.withDelayOne positive) active unslashed committeesOk ?_
+  -- A committee of the last slot is one of the committees read at the state.
+  intro slot position committee slotEpoch full positionLt committeeOk index inCommittee
+  have lastSlot : (slot.toNat + 1) % preset.SLOTS_PER_EPOCH.toNat = 0 := by
+    by_contra notLast
+    have := (mod_add_one_lt_iff positive).mpr notLast
+    omega
+  have sameNat := congrArg UInt64.toNat slotEpoch
+  rw [getCurrentEpoch_toNat] at sameNat
+  simp only [computeEpochAtSlot, UInt64.toNat_div] at sameNat
+  have atSlot : slot = state.slot :=
+    UInt64.toNat_inj.mp (eq_of_last_of_same_epoch sameNat lastSlot last)
+  subst atSlot
+  have positionNat := UInt64.lt_iff_toNat_lt.mp positionLt
+  have read := each position.toNat (by simpa using positionNat)
+  have back : position.toNat.toUInt64 = position := by simp
+  simp only [List.getElem_range] at read
+  rw [back, committeeOk, Except.ok.injEq] at read
+  subst read
+  exact List.mem_toFinset.mpr (List.mem_flatMap.mpr
+    ⟨_, List.getElem_mem _, Array.mem_toList_iff.mpr inCommittee⟩)
 
 /-! ## One vote for each validator and epoch -/
 
