@@ -9,6 +9,14 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, from PQ an honest proposer's block passes the step of a run, and the honest aggregate of a slot is built (`Consensus/Proofs/HonestBlock.lean`, `Consensus/Proofs/HonestSlotAggregate.lean`, [#5627](https://github.com/ethereum/EthLib/issues/5627)).
+  `applySignedBlock_of_processBlock_of_pq_le` sets the state root of a block that passes its steps, and signs it with leanXMSS at a leaf.
+  The step of a run with the same checks then gives the same state.
+  It asks that the checks accept the proposer's leanXMSS signatures at that leaf, and that the state after the block be sized.
+  `honestSlotAggregate_exists_ok_of_pq_le` builds the honest aggregate of a slot from its committees, with no condition on signatures.
+  From PQ an attestation carries no signature, and the proof of the block covers it.
+  The forms before PQ, `applySignedBlock_of_processBlock` and `honestSlotAggregate_exists_ok`, keep their statements.
+
 - In Lean, `syncCommitteeRewardsResponse_of_not` (`Consensus/Proofs/BeaconApi/Rewards.lean`) shows that the sync committee rewards answer has code 400 outside Altair to Heze.
   Before Altair and from PQ a block has no sync aggregate, and from PQ a state has no sync committee either.
 
