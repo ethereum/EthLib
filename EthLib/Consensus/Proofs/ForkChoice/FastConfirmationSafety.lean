@@ -40,15 +40,9 @@ local notation "Ready" i:arg x:arg =>
 It covers heads from the start of the call's following slot through the inclusive time limit.
 
 The alternatives are a collision of two honest stores and four kinds of accountable-safety evidence.
-
-Before Altair it assumes the quorum drift bound, which also accepts a collision of honest stores.
 -/
 theorem Execution.confirmedWalk_end_on_honest_heads [DecidablePred (· ∈ J)]
     {Δ limit : ℕ} {horizon : Epoch} {anchor : Store preset fork} {g : ForkedBeaconState preset}
-    -- An assumption on the run: before Altair its quorum drift is within each call's reserve.
-    --
-    -- No theorem derives it before Altair.
-    (drift : fork < .altair → QuorumDriftWithin (e := e) horizon limit)
     -- The run starts from genesis, verifies signatures with BLS and reaches the anchor state.
     (pre : Run config .bls g ⟨fork, anchorState⟩) (genesis : Genesis config .bls g)
     (anchorGenesis : secondsToMilliseconds anchorState.genesisTime = genesisTimeMs)
@@ -169,7 +163,7 @@ theorem Execution.confirmedWalk_end_on_honest_heads [DecidablePred (· ∈ J)]
       fit anchored anchorSlot anchorBoundary initial rfl increment bounded roots unslashed ceiling
       scoreFits parameters genesis enough terminal absent
       (fun window => pinned (Nat.lt_of_not_le window)) pinOrGuard
-      anchorHeader anchorZero delay byzantine drift band
+      anchorHeader anchorZero delay byzantine band
       withdrawDelay caps activation forkWindow included stale reference
       caller confirmationEpoch anchorEpochBefore upToDate atSlots obligations calls bound with
       holds | bad
