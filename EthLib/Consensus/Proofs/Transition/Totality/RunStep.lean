@@ -140,14 +140,6 @@ structure RunConditions (preset : Preset) (config : Config) (start : RunStart)
   delays : config.PQ_FORK_EPOCH.toNat ≤ lastEpoch →
     config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat ≤
       config.UNREGISTERED_VALIDATOR_WITHDRAWABILITY_DELAY.toNat
-  /-- If the run reaches PQ, the exit ceiling at its end, plus the least delay, is within a sum.
-
-  The sum is the fork epoch of PQ plus the delay for unregistered validators.
-
-  The end of the consolidation queue is at most that ceiling, so its backlog fits at PQ. -/
-  backlog : config.PQ_FORK_EPOCH.toNat ≤ lastEpoch →
-    start.ceilingAt preset budget epochs + config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat ≤
-      config.PQ_FORK_EPOCH.toNat + config.UNREGISTERED_VALIDATOR_WITHDRAWABILITY_DELAY.toNat
   /-- The committee counts of the configuration are valid. -/
   valid : config.CommitteeCountsValid preset
 
@@ -859,9 +851,6 @@ theorem runConditions_mainnet {startEpoch : Nat} (early : startEpoch ≤ 2 ^ 40)
       omega
     ptcCut := fun _ => ptcSizePq_le_presets.1
     delays := fun _ => by decide
-    backlog := fun late => by
-      have far : Config.mainnet.PQ_FORK_EPOCH.toNat = 2 ^ 64 - 1 := by decide
-      omega
     slotRoom := by
       have a : Preset.mainnet.MIN_SEED_LOOKAHEAD.toNat = 1 := by decide
       have b : Preset.mainnet.SLOTS_PER_EPOCH.toNat = 32 := by decide

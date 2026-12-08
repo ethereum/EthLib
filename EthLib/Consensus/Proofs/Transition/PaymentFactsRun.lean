@@ -85,7 +85,7 @@ def ForkedPaymentFacts (forked : ForkedBeaconState preset) : Prop :=
   ∀ gloas : .glamsterdam ≤ forked.fork, PaymentFacts forked.state gloas
 
 /-- With a positive quorum, an upgrade keeps the facts on the payments, from Gloas. -/
-private theorem upgradeNext_paymentFacts (positive : preset.PaymentQuorumPositive)
+theorem upgradeNext_paymentFacts (positive : preset.PaymentQuorumPositive)
     {pre : ForkedBeaconState preset}
     {post : {post : ForkedBeaconState preset // pre.fork < post.fork}}
     (holds : ForkedPaymentFacts pre) (computed : upgradeNext config checks pre = .ok post) :

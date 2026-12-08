@@ -10289,13 +10289,15 @@ Each hypothesis narrows the states, presets or runs that the result covers.
 On the PQ branch a run, and a chain of slots and blocks, may cross the upgrade to PQ.
 There the theorems take that each valued pending payment of the Heze state names a builder (`UpgradesPaid`), which a run from genesis gives and the bounds of a run do not.
 When the run reaches PQ, they also take the delay for unregistered validators at least the least withdrawal delay (`RunConditions.delays`).
-They take an exit ceiling at the end of the run that, plus the least delay, is at most the PQ fork epoch plus the delay for unregistered validators (`RunConditions.backlog`).
+At the slot whose upgrades reach PQ, they take a consolidation backlog that fits (`SlotBacklogsBounded`).
+That is, at the state before that slot, the earliest consolidation epoch plus the least delay is at most the PQ fork epoch plus the delay for unregistered validators.
 That bounds the end of the consolidation queue, so the upgrade keeps the order of the pending consolidations; without such a bound the upgrade can break that order.
-The exit ceiling grows in each epoch by the budget in increments plus the registry load plus one.
-A run that crosses PQ starts before the fork epoch, so it spans at least one epoch.
-With the mainnet delays and lookahead, `firstStart` and `backlog` together then ask that the budget in increments plus the load be at most 16123.
-So the crossing theorems cover only registries of about 500 validators of 32 ETH; at the mainnet budget of `2^57` Gwei the conditions fail.
-A bound on the consolidation queue tighter than the exit ceiling would lift this limit; no theorem gives one yet.
+The bounds of a run do not give it: they bound the end of the queue only by the exit ceiling, which grows with the budget.
+The hypothesis reads the queue of that one state, so it does not depend on the budget or on the length of the run.
+[EIP-7251](https://eips.ethereum.org/EIPS/eip-7251#specification) moves the earliest consolidation epoch to at least the activation exit epoch, and beyond it by the balance of each consolidation over the consolidation churn of an epoch.
+With the mainnet delays of 256 and `2^14` epochs, the backlog then fits unless the consolidations queued at the crossing take more than about 16,000 epochs of that churn, about 71 days.
+`SlotBacklogsBounded.of_lt_pq` gives it for a run whose last slot is before PQ, `SlotBacklogsBounded.of_fork_lt_pq` for a run that ends before PQ, and `SlotBacklogsBounded.mainnet` for the mainnet configuration, which sets no PQ fork epoch.
+No theorem derives it for a run that crosses PQ; it stays a hypothesis.
 Justification and finalization need two slots an epoch and a buffer of block roots that reaches the epoch before (`Preset.RootsReachPreviousEpoch`).
 With one slot an epoch the specification itself can fail there.
 Before Altair they also assume that the committees of the pending attestations can be computed (`PendingResolved`), which a block checked when it included them.

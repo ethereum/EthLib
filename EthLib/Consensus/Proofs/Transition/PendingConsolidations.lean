@@ -2012,6 +2012,13 @@ private theorem advanceSlot_earliest (ok : advanceSlot config checks state = .ok
     · rfl
   exact kept.trans (by rw [cacheEq])
 
+/-- A slot keeps a backlog that fits, since it keeps the earliest consolidation epoch. -/
+theorem ConsolidationBacklogBounded.of_advanceSlot (holds : ConsolidationBacklogBounded config state)
+    (ok : advanceSlot config checks state = .ok after) : ConsolidationBacklogBounded config after :=
+  fun electra early => by
+    rw [advanceSlot_earliest ok]
+    exact holds electra early
+
 /-- Every upgrade keeps the queue empty or the backlog fitting, up to PQ. -/
 private theorem BacklogAt.upgrade {pre : ForkedBeaconState preset}
     {post : {post : ForkedBeaconState preset // pre.fork < post.fork}}
@@ -2235,18 +2242,19 @@ private theorem upgrades {track : Prop} {forked y : ForkedBeaconState preset}
         PendingConsolidationsOrdered config (getCurrentEpoch forked.state).toNat forked.state) ∧
       PendingApart forked.state)
     (ok : processUpgrades config checks forked = .ok y)
-    (delay : track → 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
+    (delay : track → .pq ≤ y.fork → 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
     (delays : track → .pq ≤ y.fork → config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat ≤
       config.UNREGISTERED_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
     (backlog : track → .pq ≤ y.fork → BacklogAt config forked.state) :
     (track →
         PendingConsolidationsOrdered config (getCurrentEpoch y.state).toNat y.state) ∧
       PendingApart y.state := by
-  let D := config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat ≤
-    config.UNREGISTERED_VALIDATOR_WITHDRAWABILITY_DELAY.toNat
+  let D := 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat ∧
+    config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat ≤
+      config.UNREGISTERED_VALIDATOR_WITHDRAWABILITY_DELAY.toNat
   -- Each upgrade keeps the order, the queue apart, the slot and the fitting backlog.
   --
-  -- The upgrade to PQ asks for the two delays in order and for the backlog.
+  -- The upgrade to PQ asks for a positive delay, the two delays in order and the backlog.
   have rest := processUpgrades_induction_due (forked := forked)
     (property := fun post =>
       (track → (.pq ≤ post.fork → D ∧ BacklogAt config forked.state) →
@@ -2268,7 +2276,7 @@ private theorem upgrades {track : Prop} {forked y : ForkedBeaconState preset}
         obtain ⟨rfl, same⟩ := same
         obtain rfl := eq_of_heq same
         intro tracked conditions
-        obtain ⟨ordersDelays, start⟩ := conditions (Nat.le_refl _)
+        obtain ⟨⟨positive, ordersDelays⟩, start⟩ := conditions (Nat.le_refl _)
         have epochS : getCurrentEpoch s = getCurrentEpoch forked.state :=
           congrArg (computeEpochAtSlot preset) slot
         -- The upgrade is due at the fork epoch of PQ.
@@ -2278,7 +2286,7 @@ private theorem upgrades {track : Prop} {forked y : ForkedBeaconState preset}
           exact congrArg UInt64.toNat due.2
         have orderedS := ordered tracked fun late => absurd late (by dsimp only; decide)
         rw [← epochS] at orderedS
-        have done := pqUpgrade upgraded orderedS (delay tracked) ordersDelays
+        have done := pqUpgrade upgraded orderedS positive ordersDelays
           (fun electra => by
             rcases fits start electra (by dsimp only; decide) with empty | bounded
             · exact .inl empty
@@ -2291,7 +2299,8 @@ private theorem upgrades {track : Prop} {forked y : ForkedBeaconState preset}
   have epochY : getCurrentEpoch y.state = getCurrentEpoch forked.state :=
     congrArg (computeEpochAtSlot preset) (processUpgrades_slot ok)
   rw [epochY]
-  exact ⟨fun tracked => rest.1 tracked fun late => ⟨delays tracked late, backlog tracked late⟩,
+  exact ⟨fun tracked => rest.1 tracked fun late =>
+      ⟨⟨delay tracked late, delays tracked late⟩, backlog tracked late⟩,
     rest.2.1⟩
 
 /-- A step keeps the queue apart at every fork, and keeps the order when tracked.
@@ -2316,7 +2325,7 @@ private theorem step {track : Prop} {x y : ForkedBeaconState preset}
     obtain ⟨advanced, slotOk, upgraded⟩ := bind_ok_iff.mp ok
     -- The backlog at the start of the slot carries to the slot it reaches.
     exact upgrades (forked := ⟨_, advanced⟩) (advance (track := track) holds slotOk) upgraded
-      delay delays fun tracked late electra early =>
+      (fun tracked _ => delay tracked) delays fun tracked late electra early =>
         .inr (by rw [advanceSlot_earliest slotOk]; exact backlog tracked late electra early)
   | block engine signed due ok =>
     obtain ⟨run, rfl⟩ := applySignedBlock_steps ok
@@ -2349,13 +2358,15 @@ theorem advanceSlot (holds : PendingConsolidationsSound config state)
   let done := PendingConsolidationsOrdered.advance (track := True) ⟨fun _ => holds.1, holds.2⟩ ok
   ⟨done.1 trivial, done.2⟩
 
-/-- The upgrades due at a slot keep the queue sound, when the withdrawal delay is positive.
+/-- The upgrades due at a slot keep the queue sound.
 
-The upgrade to PQ also needs the unregistered delay at least that, and a backlog that fits. -/
+The upgrade to PQ needs a positive withdrawal delay, and the unregistered delay at least that.
+
+It also needs a backlog that fits. -/
 theorem processUpgrades {forked upgraded : ForkedBeaconState preset}
     (holds : PendingConsolidationsSound config forked.state)
     (ok : processUpgrades config checks forked = .ok upgraded)
-    (delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
+    (delay : .pq ≤ upgraded.fork → 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
     (delays : .pq ≤ upgraded.fork → config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat ≤
       config.UNREGISTERED_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
     (backlog : .pq ≤ upgraded.fork → ConsolidationBacklogBounded config forked.state) :

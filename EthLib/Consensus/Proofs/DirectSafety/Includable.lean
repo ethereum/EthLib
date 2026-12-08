@@ -635,7 +635,8 @@ private theorem attesterSlashing_accepted_of_lifetime {config : Config} {checks 
       rw [numeric]
       exact (Array.getElem?_eq_some_iff.mp currentFound).1
     obtain ⟨after, slashed⟩ := slashValidator_total_of_block conditions fits covers withdrawable
-      activationIncrement holds advancedOk later turned bounded blockWithin signers atJ
+      activationIncrement holds advancedOk later turned bounded blockWithin signers
+      (.of_fork_lt_pq advancedOk beforePq) atJ
       (by rfl) insideTurn
     refine ⟨after, ?_⟩
     rw [accepted, slashed]

@@ -26,23 +26,6 @@ open Base
 
 variable {preset : Preset} {config : Config} {checks : SignatureChecks}
 
-/-- An index is active in an epoch exactly when some position active in that epoch names it. -/
-theorem mem_getActiveValidatorIndices_iff_isActiveAt {fork : Fork} {s : BeaconState preset fork}
-    {epoch : Epoch} {i : ValidatorIndex} :
-    i ∈ getActiveValidatorIndices s epoch ↔
-      ∃ position, isActiveAt s epoch position = true ∧ position.toUInt64 = i := by
-  constructor
-  · intro member
-    simp only [getActiveValidatorIndices, List.mem_filterMap, Option.ite_none_right_eq_some,
-      Option.some.injEq, List.mem_zipIdx_iff_getElem?, Prod.exists] at member
-    obtain ⟨v, position, found, active, named⟩ := member
-    exact ⟨position, isActiveAt_eq_true_iff.mpr ⟨v, by simpa using found, active⟩, named⟩
-  · rintro ⟨position, active, rfl⟩
-    obtain ⟨v, found, isActive⟩ := isActiveAt_eq_true_iff.mp active
-    simp only [getActiveValidatorIndices, List.mem_filterMap, Option.ite_none_right_eq_some,
-      Option.some.injEq, List.mem_zipIdx_iff_getElem?, Prod.exists]
-    exact ⟨v, position, by simpa using found, isActive, rfl⟩
-
 open Classical in
 /-- A drift by index grows by at most twice the stake of a set `E` from a state `p` to a state `a`.
 

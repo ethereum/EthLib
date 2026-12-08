@@ -7,11 +7,11 @@ public import EthLib.Consensus.Transition.Genesis
 /-!
 # Proofs: the hypotheses that a run of slots takes on the states it reaches
 
-A run of slots succeeds under bounds that each epoch keeps, and under five more hypotheses.
+A run of slots succeeds under bounds that each epoch keeps, and under six more hypotheses.
 
 They are not consequences of the bounds, so a run takes them as assumptions.
 
-There are five of them:
+There are six of them:
 
 - The signers of the first two epochs hold at most the total active balance.
 - Each draw of committees and proposers ends.
@@ -19,6 +19,8 @@ There are five of them:
 - A run that starts before Altair ends at an epoch within a limit.
 - At Heze, each state that the upgrades pass has each valued pending payment name a builder.
   Before PQ this holds by itself (`UpgradesPaid.of_lt_pq`).
+- At the slot whose upgrades reach PQ, the consolidation backlog fits.
+  Before PQ this holds by itself (`SlotBacklogsBounded.of_lt_pq`).
 
 The run applies no block, so from the third epoch no one has signed and the first bound holds.
 

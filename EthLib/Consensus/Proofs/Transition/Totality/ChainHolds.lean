@@ -404,12 +404,7 @@ theorem ChainConditions.atSpend {start : RunStart} {step : BlockStep}
     loadRoom := ⟨lt_of_le_of_lt (Nat.mul_le_mul_left _ load) loadRoom.1,
       lt_of_le_of_lt (Nat.mul_le_mul_left _ load) loadRoom.2.1,
       lt_of_le_of_lt (Nat.mul_le_mul_right _ (Nat.mul_le_mul_right _ (Nat.succ_le_succ load)))
-        loadRoom.2.2⟩
-    backlog := fun late => by
-      have backlog := run.backlog late
-      unfold RunStart.ceilingAt at backlog ⊢
-      exact le_trans (Nat.add_le_add_right
-        (Nat.add_le_add ceiling (Nat.mul_le_mul_left epochs exitStep)) _) backlog }
+        loadRoom.2.2⟩ }
 
 /-- The conditions of a chain hold for its start raised by blocks and the rewards of epochs.
 
@@ -966,7 +961,9 @@ private theorem processUpgrades_activeKept {forked after : ForkedBeaconState pre
 
 At the first slot of an epoch, the stronger bound on the supply must hold.
 
-There no one may have signed in the current epoch, and that epoch must not be the first. -/
+There no one may have signed in the current epoch, and that epoch must not be the first.
+
+If the upgrades reach PQ, the consolidation backlog must fit before them. -/
 private theorem ChainHolds.of_processUpgrades {start : RunStart} {step : BlockStep}
     {budget epochs lastEpoch startEpoch blocks : Nat} {forked after : ForkedBeaconState preset}
     (conditions : ChainConditions preset config start step budget epochs lastEpoch)
@@ -976,6 +973,7 @@ private theorem ChainHolds.of_processUpgrades {start : RunStart} {step : BlockSt
     (fresh : forked.state.slot.toNat % preset.SLOTS_PER_EPOCH.toNat = 0 →
       (∃ whistled raised, FreshCharge start step budget startEpoch blocks forked.state whistled
         raised) ∧ QuietCurrent forked.state ∧ 0 < (getCurrentEpoch forked.state).toNat)
+    (backlog : .pq ≤ after.fork → ConsolidationBacklogBounded config forked.state)
     (computed : processUpgrades config checks forked = .ok after) :
     ChainHolds config start step budget startEpoch blocks after.state := by
   by_cases due : upgradeDue config forked = true
@@ -1017,16 +1015,6 @@ private theorem ChainHolds.of_processUpgrades {start : RunStart} {step : BlockSt
     have : config.PQ_FORK_EPOCH.toNat ≤ (getCurrentEpoch forked.state).toNat := by
       simpa only [getCurrentEpoch, slotEq] using atFork
     omega
-  -- The end of the consolidation queue is within the exit ceiling, so its backlog fits at PQ.
-  have backlog : .pq ≤ after.fork → ConsolidationBacklogBounded config forked.state :=
-    fun late electra _ => by
-      have below := bounded.consolidations electra
-      have fitsAt := run.backlog (reached late)
-      have grows := Nat.mul_le_mul_right
-        ((start.afterChain step blocks ((getCurrentEpoch forked.state).toNat - startEpoch)).exitStep
-          preset budget) (by omega : (getCurrentEpoch forked.state).toNat - startEpoch ≤ epochs)
-      unfold RunStart.ceilingAt at below fitsAt
-      omega
   have potentialLe := processUpgrades_sharedPotential_le (budget := budget) run.caps holds.shaped
     (by omega) computed (getCurrentEpoch forked.state).toNat
   obtain ⟨supplyLe, slashedEq⟩ := processUpgrades_supply_le computed
@@ -1048,8 +1036,8 @@ private theorem ChainHolds.of_processUpgrades {start : RunStart} {step : BlockSt
     by rw [slotEq]; exact holds.counted, ?_, ⟨whistled, raised, fresh.charge⟩,
     (Internal.CapStep.processUpgrades run.caps computed).slashed_exit_assigned
       run.withdrawable holds.exiting,
-    holds.queued.processUpgrades computed run.withdrawable (fun late => run.delays (reached late))
-      backlog,
+    holds.queued.processUpgrades computed (fun _ => run.withdrawable)
+      (fun late => run.delays (reached late)) backlog,
     holds.flagged.of_processUpgrades holds.wellFormed computed fun _ _ => ⟨quiet, positive⟩⟩
   · rw [epochEq]
     exact holds.started
@@ -1062,7 +1050,9 @@ The epoch of the next slot is at most the first epoch of the chain plus the numb
 
 The chain then ends by the last epoch of the conditions.
 
-At the end of an epoch, the signers hold at most the active balance. -/
+At the end of an epoch, the signers hold at most the active balance.
+
+If the slot reaches PQ, the consolidation backlog fits before it. -/
 theorem ChainHolds.of_advanceSlotAcross {start : RunStart} {step : BlockStep}
     {budget epochs lastEpoch startEpoch blocks : Nat} {forked next : ForkedBeaconState preset}
     (conditions : ChainConditions preset config start step budget epochs lastEpoch)
@@ -1071,6 +1061,7 @@ theorem ChainHolds.of_advanceSlotAcross {start : RunStart} {step : BlockStep}
     (within : (forked.state.slot.toNat + 1) / preset.SLOTS_PER_EPOCH.toNat ≤ startEpoch + epochs)
     (signers : (forked.state.slot.toNat + 1) % preset.SLOTS_PER_EPOCH.toNat = 0 →
       ∀ cached, processSlot forked.state = .ok cached → SignersWithinActive config cached)
+    (backlog : .pq ≤ next.fork → ConsolidationBacklogBounded config forked.state)
     (computed : advanceSlotAcross config checks forked = .ok next) :
     ChainHolds config start step budget startEpoch blocks next.state := by
   obtain ⟨advanced, advancedOk, upgraded⟩ := bind_ok_iff.mp computed
@@ -1080,7 +1071,8 @@ theorem ChainHolds.of_advanceSlotAcross {start : RunStart} {step : BlockStep}
   obtain ⟨advancedHolds, fresh⟩ :=
     ChainHolds.of_advanceSlot conditions fits holds within signers advancedOk
   exact ChainHolds.of_processUpgrades (forked := ⟨forked.fork, advanced⟩) conditions fits
-    advancedEpoch advancedHolds fresh upgraded
+    advancedEpoch advancedHolds fresh (fun late => (backlog late).of_advanceSlot advancedOk)
+    upgraded
 
 /-- A run of slots ends that many slots after its first state. -/
 theorem advanceSlotsAcross_slot :
@@ -1133,6 +1125,122 @@ theorem UpgradesPaid.of_lt_pq {forked : ForkedBeaconState preset} {count : Nat}
   dsimp only
   rw [advanceSlot_slot advancedOk, advanceSlotsAcross_slot steps reachedOk]
   exact Nat.div_le_div_right (by omega)
+
+/-- With a positive quorum, a run of slots keeps the facts on the payments. -/
+private theorem paymentFacts_advanceSlotsAcross (positive : preset.PaymentQuorumPositive) :
+    ∀ {steps : Nat} {forked reached : ForkedBeaconState preset}, ForkedPaymentFacts forked →
+      advanceSlotsAcross config checks steps forked = .ok reached → ForkedPaymentFacts reached
+  | 0, _, _, holds, computed => by
+    simp only [advanceSlotsAcross, pure, Except.pure, Except.ok.injEq] at computed
+    subst computed
+    exact holds
+  | _ + 1, _, _, holds, computed => by
+    obtain ⟨next, nextOk, rest⟩ := bind_ok_iff.mp computed
+    exact paymentFacts_advanceSlotsAcross positive (holds.advanceSlotAcross positive nextOk)
+      rest
+
+/-- With a positive quorum, the upgrades that a slot passes keep the facts on the payments. -/
+private theorem ForkedPaymentFacts.upgradesPass (positive : preset.PaymentQuorumPositive)
+    {first reached : ForkedBeaconState preset} (pass : UpgradesPass config checks first reached)
+    (holds : ForkedPaymentFacts first) : ForkedPaymentFacts reached := by
+  induction pass with
+  | refl => exact holds
+  | step _ computed _ ih => exact ih (upgradeNext_paymentFacts positive holds computed)
+
+/-- A run of slots from a state with the facts on the payments has its payments named.
+
+The preset needs a positive payment quorum. -/
+theorem UpgradesPaid.of_paymentFacts (positive : preset.PaymentQuorumPositive)
+    {forked : ForkedBeaconState preset} {count : Nat} (holds : ForkedPaymentFacts forked) :
+    UpgradesPaid config checks forked count := by
+  intro _ _ reached reachedOk advanced advancedOk upgrading passes _
+  have reachedHolds := paymentFacts_advanceSlotsAcross positive holds reachedOk
+  exact ForkedPaymentFacts.paymentsInside (ForkedPaymentFacts.upgradesPass positive passes
+    fun gloas => (reachedHolds gloas).advanceSlot positive advancedOk)
+
+/-- A run of slots from the last state of a run from genesis has its payments named.
+
+The preset needs a positive payment quorum and at least two slots in an epoch.
+
+From Gloas, each registry of that state must hold at most 2^40 entries. -/
+theorem UpgradesPaid.of_run (positive : preset.PaymentQuorumPositive)
+    (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat) {g x : ForkedBeaconState preset} {count : Nat}
+    (genesis : Genesis config checks g) (run : Run config checks g x)
+    (validatorsFit : .glamsterdam ≤ x.fork → x.state.validators.data.size ≤ 2 ^ 40)
+    (buildersFit : ∀ gloas : .glamsterdam ≤ x.fork,
+      (x.state.builders gloas).data.size ≤ 2 ^ 40) :
+    UpgradesPaid config checks x count :=
+  .of_paymentFacts positive (run.paymentFacts positive twoSlots genesis validatorsFit buildersFit)
+
+/-- At each slot of a run of slots whose upgrades reach PQ, the consolidation backlog fits.
+
+The backlog is read at the state before the slot, which is before PQ.
+
+The bounds do not give it: they bound the end of the queue only by the exit ceiling.
+
+A run whose last slot is before the first epoch of PQ has it by itself.
+-/
+def SlotBacklogsBounded (config : Config) (checks : SignatureChecks)
+    (forked : ForkedBeaconState preset) (count : Nat) : Prop :=
+  ∀ steps < count, ∀ reached, advanceSlotsAcross config checks steps forked = .ok reached →
+    ∀ next, advanceSlotAcross config checks reached = .ok next → .pq ≤ next.fork →
+      ConsolidationBacklogBounded config reached.state
+
+/-- A run of slots whose last slot is before the first epoch of PQ has its backlogs fit. -/
+theorem SlotBacklogsBounded.of_lt_pq {forked : ForkedBeaconState preset} {count : Nat}
+    (before : (forked.state.slot.toNat + count) / preset.SLOTS_PER_EPOCH.toNat <
+      config.PQ_FORK_EPOCH.toNat) :
+    SlotBacklogsBounded config checks forked count := by
+  intro steps below reached reachedOk next nextOk late electra early
+  exfalso
+  obtain ⟨advanced, advancedOk, upgraded⟩ := bind_ok_iff.mp nextOk
+  -- Upgrades that reach PQ run at an epoch from the first epoch of PQ on.
+  have atFork := (processUpgrades_epoch_of_pq (forked := ⟨reached.fork, advanced⟩) (.inl early)
+    upgraded).resolve_left (Nat.not_lt_of_le late)
+  have epochNext : (computeEpochAtSlot preset next.state.slot).toNat =
+      next.state.slot.toNat / preset.SLOTS_PER_EPOCH.toNat := getCurrentEpoch_toNat next.state
+  have slotNext : next.state.slot.toNat = forked.state.slot.toNat + steps + 1 := by
+    rw [processUpgrades_slot upgraded]
+    dsimp only
+    rw [advanceSlot_slot advancedOk, advanceSlotsAcross_slot steps reachedOk]
+  rw [epochNext, slotNext] at atFork
+  have := Nat.div_le_div_right (c := preset.SLOTS_PER_EPOCH.toNat)
+    (by omega : forked.state.slot.toNat + steps + 1 ≤ forked.state.slot.toNat + count)
+  omega
+
+/-- On mainnet, every run of slots has its backlogs fit, since PQ has no epoch set there. -/
+theorem SlotBacklogsBounded.mainnet {preset : Preset} {forked : ForkedBeaconState preset}
+    {count : Nat} : SlotBacklogsBounded Config.mainnet checks forked count := by
+  intro _ _ reached _ _ _ _ electra _
+  have far : Config.mainnet.PQ_FORK_EPOCH.toNat = 2 ^ 64 - 1 := by decide
+  have least : Config.mainnet.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat = 256 := by decide
+  have unregistered :
+      Config.mainnet.UNREGISTERED_VALIDATOR_WITHDRAWABILITY_DELAY.toNat = 2 ^ 14 := by decide
+  have := (reached.state.earliestConsolidationEpoch electra).toNat_lt
+  omega
+
+/-- A run of slots that ends before PQ has its backlogs fit, since no slot reaches PQ. -/
+theorem SlotBacklogsBounded.of_fork_lt_pq :
+    ∀ {count : Nat} {forked final : ForkedBeaconState preset},
+      advanceSlotsAcross config checks count forked = .ok final → final.fork < .pq →
+      SlotBacklogsBounded config checks forked count
+  | 0, _, _, _, _ => fun _ below => absurd below (Nat.not_lt_zero _)
+  | count + 1, forked, final, computed, early => by
+    obtain ⟨first, firstOk, rest⟩ := bind_ok_iff.mp computed
+    intro steps below reached reachedOk next nextOk late
+    cases steps with
+    | zero =>
+      simp only [advanceSlotsAcross, pure, Except.pure, Except.ok.injEq] at reachedOk
+      subst reachedOk
+      rw [firstOk] at nextOk
+      cases nextOk
+      exact absurd (Nat.le_trans late (fork_le_of_chainSteps (advanceSlotsAcross_chainSteps rest)))
+        (Nat.not_le_of_lt early)
+    | succ steps =>
+      have shifted : advanceSlotsAcross config checks steps first = .ok reached := by
+        simpa only [advanceSlotsAcross, firstOk, bind, Except.bind] using reachedOk
+      exact SlotBacklogsBounded.of_fork_lt_pq rest early steps (by omega) reached shifted next
+        nextOk late
 
 /-- One slot of a chain succeeds, with the upgrades due at the slot it reaches. -/
 theorem ChainHolds.advanceSlotAcross_exists_ok

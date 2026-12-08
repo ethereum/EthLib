@@ -189,7 +189,9 @@ The epoch of the next slot is at most the first epoch of the run plus the number
 
 The run then ends by the last epoch of the conditions.
 
-In the first two epochs of the run, the signers hold at most the active balance. -/
+In the first two epochs of the run, the signers hold at most the active balance.
+
+If the slot reaches PQ, the consolidation backlog fits before it. -/
 theorem RunHolds.of_advanceSlotAcross {start : RunStart}
     {budget epochs lastEpoch startEpoch : Nat} {forked next : ForkedBeaconState preset}
     (conditions : RunConditions preset config start budget epochs lastEpoch)
@@ -199,12 +201,14 @@ theorem RunHolds.of_advanceSlotAcross {start : RunStart}
     (signers : (getCurrentEpoch forked.state).toNat < startEpoch + 2 →
       (forked.state.slot.toNat + 1) % preset.SLOTS_PER_EPOCH.toNat = 0 →
       ∀ cached, processSlot forked.state = .ok cached → SignersWithinActive config cached)
+    (backlog : .pq ≤ next.fork → ConsolidationBacklogBounded config forked.state)
     (computed : advanceSlotAcross config checks forked = .ok next) :
     RunHolds config start budget startEpoch next.state := by
   obtain ⟨quietCurrent, quiet⟩ := holds.quiet_of_advanceSlotAcross computed
   exact RunHolds.of_chainHolds
     (ChainHolds.of_advanceSlotAcross conditions.toChain fits
-    (holds.toChainHolds (holds.budgeted conditions within)) within (holds.signers signers) computed)
+    (holds.toChainHolds (holds.budgeted conditions within)) within (holds.signers signers) backlog
+      computed)
     quietCurrent quiet
 
 /-- A run of slots succeeds and keeps a fact when each of its slot advances does. -/
@@ -283,10 +287,11 @@ private theorem advanceSlotsAcross_run
         (reached.state.slot.toNat + 1) % preset.SLOTS_PER_EPOCH.toNat = 0 →
         ∀ cached, processSlot reached.state = .ok cached → SignersWithinActive config cached) →
       DrawsEnd config checks forked count → UpgradesPaid config checks forked count →
+      SlotBacklogsBounded config checks forked count →
       StatesSized config checks forked count → EpochLimitBeforeAltair forked count →
       ∃ after, advanceSlotsAcross config checks count forked = .ok after ∧
         RunHolds config start budget startEpoch after.state :=
-  fun count _ holds within signers draws paid sized limit =>
+  fun count _ holds within signers draws paid backlogs sized limit =>
   advanceSlotsAcross_of_step
     (Holds := fun f => RunHolds config start budget startEpoch f.state)
     (Ahead := fun f =>
@@ -301,17 +306,19 @@ private theorem advanceSlotsAcross_run
       (∀ advanced, advanceSlot config checks f.state = .ok advanced →
         ∀ upgrading, UpgradesPass config checks ⟨f.fork, advanced⟩ upgrading →
           upgradeDue config upgrading = true → ForkedPaymentsInside upgrading) ∧
+      (∀ next, advanceSlotAcross config checks f = .ok next → .pq ≤ next.fork →
+        ConsolidationBacklogBounded config f.state) ∧
       (.glamsterdam ≤ f.fork → Serialization.Ssz.SszType.Sized f.state))
     (fun {forked} holds stepWithin ahead stepLimit => by
-      obtain ⟨stepSigners, stepDraws, stepUpgradeDraws, stepPaid, stepSized⟩ := ahead
+      obtain ⟨stepSigners, stepDraws, stepUpgradeDraws, stepPaid, stepBacklog, stepSized⟩ := ahead
       obtain ⟨next, nextOk⟩ := RunHolds.advanceSlotAcross_exists_ok conditions fits holds
         stepSized stepWithin stepSigners stepDraws stepUpgradeDraws stepPaid stepLimit
       exact ⟨next, nextOk, RunHolds.of_advanceSlotAcross conditions fits holds stepWithin
-        stepSigners nextOk⟩)
+        stepSigners (stepBacklog next nextOk) nextOk⟩)
     count holds within (fun steps below reached reachedOk =>
       ⟨signers steps below reached reachedOk, (draws steps below reached reachedOk).1,
         (draws steps below reached reachedOk).2, paid steps below reached reachedOk,
-        sized steps below reached reachedOk⟩) limit
+        backlogs steps below reached reachedOk, sized steps below reached reachedOk⟩) limit
 
 /-! ## The run -/
 
@@ -319,7 +326,7 @@ private theorem advanceSlotsAcross_run
 
 The run starts at the epoch of the state, and its last slot is at most that many epochs later.
 
-The run takes its five hypotheses on the states it reaches. -/
+The run takes its six hypotheses on the states it reaches. -/
 theorem advanceSlotsAcross_exists_ok_of_run
     [∀ fork, Serialization.Ssz.LawfulSszProjection (BeaconState preset fork)]
     [NeZero preset.SLOTS_PER_HISTORICAL_ROOT.toNat]
@@ -334,14 +341,15 @@ theorem advanceSlotsAcross_exists_ok_of_run
       (getCurrentEpoch forked.state).toNat + epochs)
     (signers : SignersEarly config checks forked count)
     (draws : DrawsEnd config checks forked count) (paid : UpgradesPaid config checks forked count)
+    (backlogs : SlotBacklogsBounded config checks forked count)
     (sized : StatesSized config checks forked count) (limit : EpochLimitBeforeAltair forked count) :
     ∃ after, advanceSlotsAcross config checks count forked = .ok after ∧
       RunHolds config start budget (getCurrentEpoch forked.state).toNat after.state :=
-  advanceSlotsAcross_run conditions fits count holds within signers draws paid sized limit
+  advanceSlotsAcross_run conditions fits count holds within signers draws paid backlogs sized limit
 
 /-- Every slot advance within the horizon succeeds from a bounded state.
 
-The run takes five hypotheses on the states it reaches.
+The run takes six hypotheses on the states it reaches.
 
 The state that the advance returns keeps the facts of the run. -/
 theorem processSlotsAcross_exists_ok_of_run
@@ -367,6 +375,8 @@ theorem processSlotsAcross_exists_ok_of_run
     (draws : DrawsEnd config checks forked (slot.toNat - forked.state.slot.toNat))
     -- At Heze, the states that its upgrades pass have their payments named.
     (paid : UpgradesPaid config checks forked (slot.toNat - forked.state.slot.toNat))
+    -- At a slot that reaches PQ, the consolidation backlog fits.
+    (backlogs : SlotBacklogsBounded config checks forked (slot.toNat - forked.state.slot.toNat))
     -- The states it reaches are sized.
     (sized : StatesSized config checks forked (slot.toNat - forked.state.slot.toNat))
     -- Before Altair, the run ends within the epoch limit.
@@ -375,7 +385,7 @@ theorem processSlotsAcross_exists_ok_of_run
       RunHolds config start budget (getCurrentEpoch forked.state).toNat after.state := by
   have ahead := UInt64.lt_iff_toNat_lt.mp later
   obtain ⟨after, afterOk, afterHolds⟩ := advanceSlotsAcross_exists_ok_of_run conditions fits
-    holds (by rwa [Nat.add_sub_cancel' ahead.le]) signers draws paid sized limit
+    holds (by rwa [Nat.add_sub_cancel' ahead.le]) signers draws paid backlogs sized limit
   refine ⟨after, ?_, afterHolds⟩
   have ensured : ensure (forked.state.slot < slot)
       (TransitionError.slotNotAfter slot forked.state.slot) = .ok () := ensure_ok_iff.mpr later
@@ -419,7 +429,7 @@ theorem processSlotsAcross_exists_ok_mainnet {forked : ForkedBeaconState Preset.
       have far : Config.mainnet.PQ_FORK_EPOCH.toNat = 2 ^ 64 - 1 := by decide
       have ahead := UInt64.lt_iff_toNat_lt.mp later
       rw [Nat.add_sub_cancel' ahead.le]
-      omega)) sized limit
+      omega)) .mainnet sized limit
 
 /-! ## A start that meets the facts -/
 
