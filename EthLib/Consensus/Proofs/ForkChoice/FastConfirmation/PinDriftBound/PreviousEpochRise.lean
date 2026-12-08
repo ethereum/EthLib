@@ -1868,7 +1868,6 @@ Each of them was created by a deposit of C's run, so its flows are positive and 
 
 The reserve already counts a rounding unit for the deposit that creates the key. -/
 theorem budget_csUnits (h : Setting config checks g split fin pulled anc counted V)
-    (electra : .pectra ≤ fork)
     {events eventsF : List (BalanceEvent preset)}
     (fromFin : Run config checks ⟨fork, fin⟩ ⟨fork, split⟩)
     (tailC : Run config checks ⟨fork, split⟩ ⟨fork, counted⟩) (highC : ℕ)
@@ -1895,26 +1894,30 @@ theorem budget_csUnits (h : Setting config checks g split fin pulled anc counted
   have deposit := Internal.created_deposit h fromFin replayedF tailC highC endEpochC
       replayedC
     ⟨w, found, Consensus.Internal.assigned_of_active live, activationLe_of_active live⟩ absent
-  rw [Internal.topUpScan_of_electra tailC electra h.early, Nat.add_zero] at deposit
+  -- A block deposit before Electra is a top-up, which the cut keeps positive.
+  have capPos := Internal.maxEffectiveBalance_pos h
   have cSplit := Internal.credC_split tailC highC v.toNat
   have nSplit := Internal.credN_split tailC highC v.toNat
+  have topUp : Internal.topUpC tailC highC v.toNat =
+      min (Internal.topUpScan tailC highC v.toNat) preset.MAX_EFFECTIVE_BALANCE.toNat := rfl
   unfold Internal.flowCredit
   omega
 
-/-- Joined keys beyond R's registry and the active created slashed keys fit the deposit slots.
+/-- Joined keys beyond R's registry and the active created slashed keys fit the deposit recipients.
 
 Each is created after the split and activated by C, so a deposit of C's run credits it.
 
 The two sets are apart, since joined keys are unslashed at C and created slashed keys slashed.
 
-The deposits of C's run credit at most one epoch's slots in each epoch since the split. -/
-private theorem created_slots_le (h : Setting config checks g split fin pulled anc counted V)
-    (electra : .pectra ≤ fork) :
+C's run spans at most `depthFin` epochs, from the finalized state's to the epoch after R's.
+
+Its deposits credit at most the deposit recipients of each. -/
+private theorem created_slots_le (h : Setting config checks g split fin pulled anc counted V) :
     ((joinedKeys pulled counted).filter fun v => pulled.validators.data.size ≤ v.toNat).card +
       ((createdSlashed counted split).filter fun v =>
         isActiveAt counted (getCurrentEpoch counted) v.toNat = true).card ≤
-      ((getCurrentEpoch pulled).toNat + 2 - (getCurrentEpoch fin).toNat) *
-        preset.MAX_PENDING_DEPOSITS_PER_EPOCH.toNat := by
+      (pinTerms config pulled anc fin).depthFin *
+        (pinTerms config pulled anc fin).depositRecipients := by
   classical
   obtain ⟨fromFin⟩ := h.fromFin
   obtain ⟨toPulled⟩ := h.toPulled
@@ -1927,10 +1930,10 @@ private theorem created_slots_le (h : Setting config checks g split fin pulled a
       w.activationEpoch ≠ FAR_FUTURE_EPOCH ∧ w.activationEpoch ≤ getCurrentEpoch counted) →
       split.validators.data.size ≤ v.toNat →
         0 < (Internal.creditScan (fun _ => false) (fun s => decide (s = .deposits)) v.toNat
-          (getCurrentEpoch counted).toNat tailC) := fun v activated absent => by
-    have deposit := Internal.created_deposit h fromFin replayedF tailC
+          (getCurrentEpoch counted).toNat tailC) +
+            Internal.topUpScan tailC (getCurrentEpoch counted).toNat v.toNat :=
+    fun v activated absent => Internal.created_deposit h fromFin replayedF tailC
       (getCurrentEpoch counted).toNat (Nat.le_succ _) replayedC activated absent
-    rwa [Internal.topUpScan_of_electra tailC electra h.early, Nat.add_zero] at deposit
   have apart := (createdSlashed_disjoint h).1
   rw [← Finset.card_union_of_disjoint (Finset.disjoint_left.mpr fun v inK6 inCS =>
     Finset.disjoint_left.mp apart (Finset.mem_union_left _ (Finset.mem_union_right _
@@ -1944,9 +1947,7 @@ private theorem created_slots_le (h : Setting config checks g split fin pulled a
               isActiveAt counted (getCurrentEpoch counted) v.toNat = true)).card :=
     Finset.card_image_of_injOn fun a _ b _ same => UInt64.toNat_inj.mp same
   rw [← image]
-  rw [← Internal.depositRecipients_of_electra config pulled anc fin electra]
-  refine Internal.deposit_scan_card_le h tailC (getCurrentEpoch counted).toNat _ fun i hi
-      => Nat.lt_of_lt_of_le ?_ (Nat.le_add_right _ _)
+  refine Internal.deposit_scan_card_le h tailC (getCurrentEpoch counted).toNat _ fun i hi => ?_
   obtain ⟨v, hv, rfl⟩ := Finset.mem_image.mp hi
   rcases Finset.mem_union.mp hv with inK6 | inCS
   · obtain ⟨member, beyond⟩ := Finset.mem_filter.mp inK6
@@ -1959,27 +1960,26 @@ private theorem created_slots_le (h : Setting config checks g split fin pulled a
       ⟨w, found, Consensus.Internal.assigned_of_active isActive, activationLe_of_active isActive⟩
       (Finset.mem_filter.mp member).2.1
 
-/-- The created slashed keys active at C fit the deposit slots that the keys beyond R leave.
+/-- The created slashed keys active at C fit the deposit recipients that the keys beyond R leave.
 
-At a high gain rate each deposit slot is charged at the largest cap.
+At a high gain rate each deposit recipient is charged at the largest cap of the fork.
 
-The joined keys outside R's registry share that budget without counting any slot twice.
+The joined keys outside R's registry share that budget without counting any recipient twice.
 
-Each key created after R's registry came through a pending deposit of the window. -/
-theorem budget_capSlots (h : Setting config checks g split fin pulled anc counted V)
-    (electra : .pectra ≤ fork) :
+Each key created after R's registry came through a deposit of the window. -/
+theorem budget_capSlots (h : Setting config checks g split fin pulled anc counted V) :
     Internal.capUse config pulled anc fin counted +
       (if (pinTerms config pulled anc fin).gainHigh = true then
         ((createdSlashed counted split).filter fun v =>
           isActiveAt counted (getCurrentEpoch counted) v.toNat = true).card *
-            preset.MAX_EFFECTIVE_BALANCE_ELECTRA.toNat else 0) ≤
+            drawCap preset fork else 0) ≤
       (pinTerms config pulled anc fin).creditCap := by
   classical
   by_cases high : (pinTerms config pulled anc fin).gainHigh = true
-  · have cap : (pinTerms config pulled anc fin).creditCap =
-        ((getCurrentEpoch pulled).toNat + 2 - (getCurrentEpoch fin).toNat) *
-          preset.MAX_PENDING_DEPOSITS_PER_EPOCH.toNat *
-            preset.MAX_EFFECTIVE_BALANCE_ELECTRA.toNat := by
+  · -- The cap budget is the deposit recipients of the window at the largest cap, at every fork.
+    have cap : (pinTerms config pulled anc fin).creditCap =
+        (pinTerms config pulled anc fin).depthFin *
+          (pinTerms config pulled anc fin).depositRecipients * drawCap preset fork := by
       have low := gainHigh_eq_true_iff.mp high
       show (if 11 * (pinTerms config pulled anc fin).depth *
           ((pinTerms config pulled anc fin).gainRateMax + 1) ≤
@@ -1989,13 +1989,15 @@ theorem budget_capSlots (h : Setting config checks g split fin pulled anc counte
                   preset.MAX_EFFECTIVE_BALANCE_ELECTRA.toNat
               else (pinTerms config pulled anc fin).depthFin * preset.SLOTS_PER_EPOCH.toNat *
                 preset.MAX_DEPOSITS.toNat * preset.MAX_EFFECTIVE_BALANCE.toNat) = _
-      rw [ite_eq_right_of_eq_false _ _ (eq_false low), ite_eq_left electra]
-      rfl
+      rw [ite_eq_right_of_eq_false _ _ (eq_false low), Internal.depositRecipients_eq]
+      unfold drawCap
+      by_cases electra : .pectra ≤ fork
+      · simp only [electra, ↓reduceIte]
+      · simp only [electra, ↓reduceIte]
+        ring
     unfold Internal.capUse
     rw [ite_eq_left high, ite_eq_left high, cap, ← Nat.add_mul]
-    exact Nat.mul_le_mul_right _ (by
-      rw [Nat.mul_comm _ preset.MAX_PENDING_DEPOSITS_PER_EPOCH.toNat]
-      exact (created_slots_le h electra).trans (Nat.le_of_eq (Nat.mul_comm _ _)))
+    exact Nat.mul_le_mul_right _ (created_slots_le h)
   · unfold Internal.capUse
     rw [ite_eq_right high, ite_eq_right high]
     exact Nat.zero_le _
@@ -2733,16 +2735,15 @@ private theorem beyond_keys (h : Setting config checks g split fin pulled anc co
       inK6 beyond
   · -- Each key is at most the cap, and `capUse` is that cap for each key, at a high rate.
     obtain ⟨shared⟩ := h.toFin
-    have capped (v : ValidatorIndex) : countedBalance counted v ≤
-      preset.MAX_EFFECTIVE_BALANCE_ELECTRA.toNat :=
-      Internal.effectiveAt_le_capMax (shared.append (fromFin.append tailC)) h.genesis h.caps
+    have capped (v : ValidatorIndex) : countedBalance counted v ≤ drawCap preset fork :=
+      Internal.effectiveAt_le_drawCap (shared.append (fromFin.append tailC)) h.genesis h.caps
         v.toNat
     have highGain : (pinTerms config pulled anc fin).gainHigh = true :=
       gainHigh_eq_true_iff.mpr low
     have total := Finset.sum_le_card_nsmul
       ((joinedKeys pulled counted).filter fun v => pulled.validators.data.size ≤ v.toNat)
         (countedBalance counted)
-      preset.MAX_EFFECTIVE_BALANCE_ELECTRA.toNat fun v _ => capped v
+      (drawCap preset fork) fun v _ => capped v
     rw [smul_eq_mul] at total
     unfold Internal.capUse
     rw [ite_eq_left highGain]
