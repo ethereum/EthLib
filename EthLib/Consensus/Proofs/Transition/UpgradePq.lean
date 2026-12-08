@@ -232,6 +232,22 @@ theorem Config.withdrawalDelaysOrdered_minimal : Config.minimal.WithdrawalDelays
   unfold Config.WithdrawalDelaysOrdered
   decide
 
+/-- The least withdrawal delay is at least one epoch.
+
+From PQ a legacy deposit then makes a validator that is not withdrawable at the next epoch. -/
+def Config.WithdrawalDelayPositive (config : Config) : Prop :=
+  1 ≤ config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat
+
+/-- The least withdrawal delay of the mainnet configuration is 256 epochs, so at least one. -/
+theorem Config.withdrawalDelayPositive_mainnet : Config.mainnet.WithdrawalDelayPositive := by
+  unfold Config.WithdrawalDelayPositive
+  decide
+
+/-- The least withdrawal delay of the minimal configuration is 256 epochs, so at least one. -/
+theorem Config.withdrawalDelayPositive_minimal : Config.minimal.WithdrawalDelayPositive := by
+  unfold Config.WithdrawalDelayPositive
+  decide
+
 /-- A migrated validator withdraws no earlier than it exits, when it did so before. -/
 private theorem PqMigrated.exitsOrdered {pre : BeaconState preset .hegota}
     {index : ValidatorIndex} {validator migrated : Validator}

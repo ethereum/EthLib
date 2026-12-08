@@ -2549,6 +2549,7 @@ Not yet released.
   `slot_delayed_slashing_nondebit`, `slashing_step_count_le`, `floorSlash_step_bound`, `withdrawal_site_floor`, `FloorTrace.excess`, `FloorTrace.event_any_fork`, `FloorTrace.step_events`, `FloorTrace.step_general_of_route` and `FloorTrace.step` take `PqUncrossed` of the two ends of their step in place of `beforePq`.
   `Run.exit_withdrawable_delay` holds at every fork: it takes `delays : .pq ≤ last.fork → config.WithdrawalDelaysOrdered` in place of `early`.
   `Config.WithdrawalDelaysOrdered` (`Transition/UpgradePq.lean`) says that `UNREGISTERED_VALIDATOR_WITHDRAWABILITY_DELAY` is at least `MIN_VALIDATOR_WITHDRAWABILITY_DELAY`, and `Config.withdrawalDelaysOrdered_mainnet` and `Config.withdrawalDelaysOrdered_minimal` prove it for both configurations.
+  `Config.WithdrawalDelayPositive` says that `MIN_VALIDATOR_WITHDRAWABILITY_DELAY` is at least one epoch, so that from PQ a legacy deposit makes a validator that is not withdrawable at the next epoch; `Config.withdrawalDelayPositive_mainnet` and `Config.withdrawalDelayPositive_minimal` prove it.
   `EpochStage.Edge.exit_withdrawable_delay` and `deposit_prefix_facts` no longer take `early`.
   New: `applyPendingDeposit_known_others`, at every fork a deposit to a known key changes no balance at another index.
   `step_weight`, `step_base_split`, the `intervalGain_*` theorems and `joining_growth_from_admission` no longer take `delay`.

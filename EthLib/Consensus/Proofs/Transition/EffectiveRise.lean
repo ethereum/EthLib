@@ -115,15 +115,17 @@ private theorem pendingDeposits_pass {f : Fork} {s t : BeaconState preset f}
   exact ⟨_, _, _, _, read, applied, moved, churned, avail.2, facts,
     passPendingDeposits_processed_le passed UInt64.zero_le, balances⟩
 
-/-- The status that the pending deposits read of a key is that of its first validator. -/
+/-- The status that the pending deposits read of a key is that of its first validator.
+
+The key is in the form of the registry. -/
 private theorem depositTargetStatus_of_found {f : Fork} {s : BeaconState preset f} {next : Epoch}
-    {pubkey : Cryptography.Bls.BLSPubkey} {i : ℕ} {status : Bool × Bool} (early : f < .pq)
-    (found : s.validators.data.findIdx? (·.pubkey == pubkey) = some i)
+    {pubkey : Cryptography.Bls.BLSPubkey} {i : ℕ} {status : Bool × Bool}
+    (found : s.validators.data.findIdx? (·.pubkey == depositRegistryKey f pubkey) = some i)
     (ok : depositTargetStatus s next pubkey = .ok status) :
     ∃ v, s.validators.data[i]? = some v ∧
       status = (decide (v.exitEpoch < FAR_FUTURE_EPOCH), decide (v.withdrawableEpoch < next)) := by
   unfold depositTargetStatus at ok
-  rw [depositRegistryKey_of_lt_pq early, found] at ok
+  rw [found] at ok
   simp only [bind, Except.bind, liftArith, Except.mapError] at ok
   split at ok
   · cases ok
@@ -316,7 +318,8 @@ private theorem rise_pendingDeposits {f : Fork} {s t : BeaconState preset f}
         | none => simp [inU, hd] at inside
         | some j =>
           simp only [inU, hd, decide_eq_true_eq] at inside
-          obtain ⟨v, read, rfl⟩ := depositTargetStatus_of_found early hd statusOk
+          obtain ⟨v, read, rfl⟩ := depositTargetStatus_of_found
+            (by rw [depositRegistryKey_of_lt_pq early]; exact hd) statusOk
           obtain ⟨v', read', notWithdrawn⟩ := hU j inside
           rw [read, Option.some.injEq] at read'
           subst v'

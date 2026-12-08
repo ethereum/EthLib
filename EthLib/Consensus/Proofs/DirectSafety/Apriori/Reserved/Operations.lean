@@ -1568,28 +1568,34 @@ The pass applies it only under one condition.
 
 The status of the deposit target must find its validator not yet withdrawable at the next epoch.
 
-So that validator is not due at the current epoch, and the deposit raises only its balance. -/
+So that validator is not due at the current epoch, and the deposit raises only its balance.
+
+The key is in the form of the registry; a refused top-up raises nothing. -/
 private theorem applyPendingDeposit_churn_eligible {fork : Fork} {s t : BeaconState preset fork}
     {deposit : PendingDeposit} {nextEpoch : Epoch} {exited : Bool} {position : Nat}
-    (early : fork < .pq)
     (status : depositTargetStatus s nextEpoch deposit.pubkey = .ok (exited, false))
     (next : nextEpoch.toNat = (getCurrentEpoch s).toNat + 1)
-    (known : s.validators.data.findIdx? (·.pubkey == deposit.pubkey) = some position)
+    (known : s.validators.data.findIdx? (·.pubkey == depositRegistryKey fork deposit.pubkey) =
+      some position)
     (ok : applyPendingDeposit config checks s deposit = .ok t) :
     t.validators.data = s.validators.data ∧ getCurrentEpoch t = getCurrentEpoch s ∧
       ∀ i, actualBalanceAt (⟨fork, s⟩ : ForkedBeaconState preset) i <
           actualBalanceAt (⟨fork, t⟩ : ForkedBeaconState preset) i →
         (s.validators.data[i]?.map (fun v =>
           decide (v.withdrawableEpoch.toNat ≤ (getCurrentEpoch s).toNat))).getD false = false := by
-  simp only [applyPendingDeposit, depositRegistryKey_of_lt_pq early, known, liftAccessor_ok,
-    bind_ok_iff, topUpRefused_of_lt_pq early] at ok
-  obtain ⟨index, converted, _, refused, raised⟩ := ok
+  simp only [applyPendingDeposit, known, liftAccessor_ok, bind_ok_iff] at ok
+  obtain ⟨index, converted, refused, _, raised⟩ := ok
   cases refused
+  swap
+  · -- A refused top-up changes nothing.
+    simp only [↓reduceIte, pure, Except.pure, Except.ok.injEq] at raised
+    subst raised
+    exact ⟨rfl, rfl, fun _ grew => absurd grew (Nat.lt_irrefl _)⟩
   simp only [Bool.false_eq_true, ↓reduceIte] at raised
   have indexEq := (Uint64.ofNatChecked_ok_iff.mp (mapError_ok_iff.mp converted)).2
   apply increaseBalance_credit_eligible raised
   -- The status read the same position and found the validator not withdrawable.
-  simp only [depositTargetStatus, depositRegistryKey_of_lt_pq early, known, bind_ok_iff] at status
+  simp only [depositTargetStatus, known, bind_ok_iff] at status
   obtain ⟨read, readConverted, validator, found, status⟩ := status
   have readEq := (Uint64.ofNatChecked_ok_iff.mp (mapError_ok_iff.mp readConverted)).2
   rw [indexEq, ← readEq, getValidator_eq_ok_iff.mp found]
@@ -1785,7 +1791,8 @@ private theorem pass_deposit_shape_appended {fork : Fork} {stop : PendingDeposit
       | false =>
         -- A churned deposit raises only a validator not due at the current epoch.
         have nextU : nextEpoch.toNat = (getCurrentEpoch u).toNat + 1 := by rw [epoch]; exact next
-        obtain ⟨_, _, eligible⟩ := applyPendingDeposit_churn_eligible early statusU nextU found ok
+        obtain ⟨_, _, eligible⟩ := applyPendingDeposit_churn_eligible statusU nextU
+          (by rwa [depositRegistryKey_of_lt_pq early]) ok
         have notDue := eligible i step
         rw [sameValidator, epoch] at notDue
         exact Or.inr (Or.inl notDue)

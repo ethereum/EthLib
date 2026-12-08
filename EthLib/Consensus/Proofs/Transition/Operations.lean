@@ -1628,37 +1628,6 @@ theorem applyPendingDeposit_validators_size_le_and_mem {deposit : PendingDeposit
   · rw [addValidatorToRegistry_validators_eq_push added]
     exact ⟨by simp, fun _ member => Array.mem_push.mpr (.inl member)⟩
 
-/-- A deposit to a known key raises the balance at the index of that key by its amount.
-
-No other balance changes. -/
-theorem applyPendingDeposit_known_balances {deposit : PendingDeposit} {index : Nat}
-    (early : fork < .pq)
-    (known : state.validators.data.findIdx? (·.pubkey == deposit.pubkey) = some index)
-    (computed : applyPendingDeposit config checks state deposit = .ok after) :
-    (∃ balance raised : Gwei, state.balances.data[index]? = some balance ∧
-      after.balances.data[index]? = some raised ∧
-        raised.toNat = balance.toNat + deposit.amount.toNat) ∧
-      ∀ i, i ≠ index → after.balances.data[i]? = state.balances.data[i]? := by
-  simp only [applyPendingDeposit, depositRegistryKey_of_lt_pq early, known, liftAccessor_ok,
-    bind_ok_iff, topUpRefused_of_lt_pq early] at computed
-  obtain ⟨validatorIndex, indexOk, _, refused, computed⟩ := computed
-  cases refused
-  simp only [Bool.false_eq_true, ↓reduceIte, increaseBalance, bind_ok_iff, liftArith,
-    mapError_ok_iff, addChecked_ok_iff] at computed
-  simp only [liftArith, mapError_ok_iff, ofNatChecked_ok_iff] at indexOk
-  obtain ⟨_, same⟩ := indexOk
-  obtain ⟨balance, found, raised, ⟨_, summed⟩, set⟩ := computed
-  obtain ⟨inside, rfl⟩ := setBalance_ok set
-  unfold getBalance at found
-  split at found
-  · rename_i read
-    cases found
-    rw [same] at read inside
-    refine ⟨⟨_, raised, read, ?_, summed⟩, fun i other => ?_⟩
-    · simp [BeaconState.putBalance, same, inside]
-    · simp [BeaconState.putBalance, same, Ne.symm other]
-  · cases found
-
 /-- At every fork, a deposit to a known key changes no balance at another index.
 
 The key is in the form of the registry, and a refused top-up changes nothing. -/
@@ -1681,6 +1650,38 @@ theorem applyPendingDeposit_known_others {deposit : PendingDeposit} {index : Nat
     simp [BeaconState.putBalance, same, Ne.symm other]
   · simp only [↓reduceIte, pure, Except.pure, Except.ok.injEq] at computed
     rw [computed]
+
+/-- A deposit to a known key raises the balance at the index of that key by its amount.
+
+No other balance changes. -/
+theorem applyPendingDeposit_known_balances {deposit : PendingDeposit} {index : Nat}
+    (early : fork < .pq)
+    (known : state.validators.data.findIdx? (·.pubkey == deposit.pubkey) = some index)
+    (computed : applyPendingDeposit config checks state deposit = .ok after) :
+    (∃ balance raised : Gwei, state.balances.data[index]? = some balance ∧
+      after.balances.data[index]? = some raised ∧
+        raised.toNat = balance.toNat + deposit.amount.toNat) ∧
+      ∀ i, i ≠ index → after.balances.data[i]? = state.balances.data[i]? := by
+  refine ⟨?_, applyPendingDeposit_known_others (by rwa [depositRegistryKey_of_lt_pq early])
+    computed⟩
+  simp only [applyPendingDeposit, depositRegistryKey_of_lt_pq early, known, liftAccessor_ok,
+    bind_ok_iff, topUpRefused_of_lt_pq early] at computed
+  obtain ⟨validatorIndex, indexOk, _, refused, computed⟩ := computed
+  cases refused
+  simp only [Bool.false_eq_true, ↓reduceIte, increaseBalance, bind_ok_iff, liftArith,
+    mapError_ok_iff, addChecked_ok_iff] at computed
+  simp only [liftArith, mapError_ok_iff, ofNatChecked_ok_iff] at indexOk
+  obtain ⟨_, same⟩ := indexOk
+  obtain ⟨balance, found, raised, ⟨_, summed⟩, set⟩ := computed
+  obtain ⟨inside, rfl⟩ := setBalance_ok set
+  unfold getBalance at found
+  split at found
+  · rename_i read
+    cases found
+    rw [same] at read inside
+    refine ⟨_, raised, read, ?_, summed⟩
+    simp [BeaconState.putBalance, same, inside]
+  · cases found
 
 /-- Applying deposits in order adds the amounts of some of them to the balances.
 
