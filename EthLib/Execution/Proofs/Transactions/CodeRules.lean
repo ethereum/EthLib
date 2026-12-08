@@ -2,6 +2,7 @@ module
 
 public import EthLib.Execution.Proofs.Evm.Call.CodeRules
 public import EthLib.Execution.Proofs.Evm.Call.Delegation
+public import EthLib.Execution.Proofs.Transactions.EcdsaDisabled
 public import EthLib.Execution.Proofs.Transactions.Authorization
 public import EthLib.Execution.Proofs.Transactions.Process
 public import EthLib.Execution.Proofs.Transactions.Replay
@@ -27,9 +28,20 @@ open EthLib.Execution.State (BlockState TransactionState)
 
 /-- A code that a transaction may write at `fork`.
 
-It meets the rules of a deployed code, or from Pectra it is a delegation indicator. -/
+It meets the rules of a deployed code, or from Pectra it is a delegation indicator.
+
+That is an indicator of EIP-7702, or from Hegotá an indicator of EIP-7851. -/
 def TxCodeRules (fork : Fork) (code : ByteArray) : Prop :=
-  CodeRules fork code ∨ (.pectra ≤ fork ∧ isValidDelegation code = true)
+  CodeRules fork code ∨ (.pectra ≤ fork ∧ isDelegation fork code = true)
+
+/-- A code that a message may write may be written by a transaction.
+
+From Hegotá, an indicator of EIP-7851 is a delegation. -/
+theorem txCodeRules_of_messageCodeRules {fork : Fork} {code : ByteArray}
+    (h : MessageCodeRules fork code) : TxCodeRules fork code :=
+  h.imp_right fun ⟨hf, delegate, hd⟩ => ⟨Nat.le_trans (by decide) hf,
+    hd ▸ isDelegation_of_isEcdsaDisabledDelegation hf
+      (isEcdsaDisabledDelegation_ecdsaDisabledIndicator delegate)⟩
 
 section
 
@@ -46,7 +58,7 @@ private theorem txCodeRules_delegationCode (hp : .pectra ≤ fork) (auth : Autho
   split
   -- A delegation to the null address writes the empty code, which meets the rules.
   · exact .inl ⟨fun _ _ => by simp, fun _ => by simp⟩
-  · exact .inr ⟨hp, isValidDelegation_delegationIndicator _⟩
+  · exact .inr ⟨hp, by simp [isDelegation, isValidDelegation_delegationIndicator]⟩
 
 /-- From Pectra, an authorization that sets the code of its authority keeps the rules. -/
 private theorem keepsCodeRules_delegate (hp : .pectra ≤ fork) {state state' : TransactionState}
@@ -130,7 +142,8 @@ theorem keepsCodeRules_processMessageCall [LawfulGasMeter Meter] {chainId : Nat}
     (h : processMessageCall (Meter := Meter) chainId message state substate auths paid =
       .ok output) :
     KeepsCodeRules (TxCodeRules fork) state output.state := by
-  have hmono : ∀ code, CodeRules fork code → TxCodeRules fork code := fun _ => .inl
+  have hmono : ∀ code, MessageCodeRules fork code → TxCodeRules fork code :=
+    fun _ => txCodeRules_of_messageCodeRules
   rw [processMessageCall_unfold] at h
   rcases hprep : prepareFirstFrame (Meter := Meter) chainId message state substate auths paid
     with ⟨e, read⟩ | first
@@ -275,6 +288,8 @@ end
 /-- Each code that a transaction writes at a fork meets the rules of that fork.
 
 From Pectra, it may also be a delegation indicator.
+
+From Hegotá, that includes an indicator of EIP-7851.
 
 The type of the transaction must exist at that fork, as the block checks. -/
 theorem codeRules_processTransaction {fork : Fork} {env : BlockEnvironment fork}

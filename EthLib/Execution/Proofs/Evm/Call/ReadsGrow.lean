@@ -76,12 +76,6 @@ theorem readsLe_adoptCode (tx : TransactionState) (address : Address)
   obtain ⟨-, -, -, -, -, -, h7, h8, -⟩ := TransactionState.adoptCode_fields tx address codeHash
   exact ⟨fun _ h => h7 ▸ h, fun _ _ h => h8 ▸ h⟩
 
-/-- The write of the pending code hash of one address keeps every read. -/
-theorem readsLe_writePendingCodeOf (tx : TransactionState) (address : Address) :
-    tx.ReadsLe (tx.writePendingCodeOf address) := by
-  obtain ⟨-, -, -, -, -, -, h7, h8⟩ := TransactionState.writePendingCodeOf_fields tx address
-  exact ⟨fun _ h => h7 ▸ h, fun _ _ h => h8 ▸ h⟩
-
 /-- The write of the pending code hashes keeps every read. -/
 theorem readsLe_writePendingCode (tx : TransactionState) :
     tx.ReadsLe (tx.writePendingCode fork) := by
@@ -99,11 +93,12 @@ theorem readsLe_moveEther {tx tx' : TransactionState} {sender recipient : Addres
 theorem readsLe_setCode {tx tx' : TransactionState} {address : Address}
     {code : ByteArray} (h : tx.setCode fork address code = .ok tx') : tx.ReadsLe tx' := by
   unfold TransactionState.setCode at h
-  dsimp only at h
-  split at h
-  · exact readsLe_modifyState h
-  · have := readsLe_modifyState h
-    exact ⟨this.accountReads, this.storageReads⟩
+  have := readsLe_modifyState h
+  revert this
+  dsimp only [TransactionState.storeCode]
+  split
+  · exact id
+  · exact fun this => ⟨this.accountReads, this.storageReads⟩
 
 /-- A write of storage keeps every read. -/
 theorem readsLe_setStorage {tx tx' : TransactionState} {address : Address}
@@ -148,7 +143,10 @@ theorem stepRules_readsLe :
   log _ hs _ _ _ := by rw [hs]; exact .refl _
   selfdestruct _ _ h := readsLe_finishSelfdestruct h
   incrementNonce _ _ _ h := readsLe_modifyState h
-  setPendingCode _ _ _ _ _ := ⟨fun _ h => h, fun _ _ h => h⟩
+  selfDelegate _ evm delegate _ _ _ := by
+    obtain ⟨_, e⟩ := selfDelegateState_eq evm.state evm.message.currentTarget delegate
+    rw [e]
+    exact ⟨fun _ h => h, fun _ _ h => h⟩
   incorporate h := by rw [state_incorporateChild]; exact h
 
 /-- A successful APPROVE keeps every read of its state. -/
@@ -206,14 +204,12 @@ theorem readsLe_prepareCreation {tx tx' : TransactionState} {address : Address}
 /-- A successful deposit of code keeps every read of the frame that ends the init code. -/
 theorem readsLe_depositCode {snapshot : TransactionState} {evm after : Evm fork Meter}
     (h : depositCode fork snapshot evm = .ok after) : evm.state.ReadsLe after.state := by
-  rcases (depositCode_cases h).2.2 with hs | hs | hs | hs
+  rcases (depositCode_cases h).2.2 with hs | hs | hs
   · rw [hs]
     exact ⟨fun _ h => h, fun _ _ h => h⟩
   · rw [hs]
     exact .refl _
   · exact readsLe_setCode hs
-  · rw [hs]
-    exact readsLe_writePendingCodeOf _ _
 
 /-- Every successful call and creation keeps every read of the state it is sent from.
 

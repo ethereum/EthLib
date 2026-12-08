@@ -84,7 +84,7 @@ theorem instruction_or_messageInstruction_isSome {op : Op} (h : op.since ≤ for
     (try have hegota : Fork.hegota ≤ fork := Nat.le_trans (by decide) h) <;>
     simp [instruction, messageInstruction, stackOnlyStep, controlFlowStep, memoryDataStep,
       returnOpStep, environmentStep, accountStep, storageStep, transientStorageStep, logOpStep,
-      selfdestructOpStep, frameStep, setcodefromOpStep, callInstruction, callInstructionFor,
+      selfdestructOpStep, frameStep, setselfdelegateOpStep, callInstruction, callInstructionFor,
       createInstruction, *, HOrElse.hOrElse, OrElse.orElse, Option.orElse] <;>
     by_cases hp : Fork.paris ≤ fork <;> simp [hp]
 

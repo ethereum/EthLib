@@ -27,10 +27,10 @@ The failure of one reverts the execution body.
 
 A failed claim or `VERIFY` frame, a `SENDER` frame before approval, or no payer makes it invalid.
 
-[eip-8141]: https://github.com/ethereum/EIPs/blob/7188434ff8a816c192663fb8b150ae344ad52fa3/EIPS/eip-8141.md#behavior
+[eip-8141]: https://github.com/ethereum/EIPs/blob/d44d2fd4d748a6b5620529e377349d865e9fc7f0/EIPS/eip-8141.md#behavior
 [eip-7906]: https://github.com/ethereum/EIPs/blob/25ac2920ea3a958911e380498bb7c8fbca201542/EIPS/eip-7906.md#the-assert-frame-mode
-[eip-6780]: https://eips.ethereum.org/EIPS/eip-6780#specification
-[eip-8246]: https://eips.ethereum.org/EIPS/eip-8246#specification
+[eip-6780]: https://github.com/ethereum/EIPs/blob/3dd83967d8cda1310c450fd65c48c119ab2da323/EIPS/eip-6780.md#specification
+[eip-8246]: https://github.com/ethereum/EIPs/blob/f1ade090fd315895461fc3e249cb1a675aeb55a9/EIPS/eip-8246.md#specification
 -/
 
 @[expose] public section
@@ -212,7 +212,8 @@ def proveClaim (fork : Fork) (blockEnv : BlockEnvironment fork) (env : FrameTxEn
   let account := state.getAccount target
   if account.codeHash = EMPTY_CODE_HASH then return (false, state)
   let code ← (state.getCode account.codeHash).mapError .state
-  if isValidDelegation code then return (false, state)
+  -- From Hegotá, an indicator of EIP-7851 is a delegation as well.
+  if isDelegation fork code then return (false, state)
   -- A contract verifier runs on the claim, and the claim holds when the call succeeds.
   --
   -- What it returns does not matter.
@@ -287,7 +288,7 @@ def executeFrame (fork : Fork) (blockEnv : BlockEnvironment fork) (env : FrameTx
       --
       -- It keeps the accounts that SELFDESTRUCT marked, which are deleted after the last frame.
       --
-      -- It ends a top-level frame, so from Hegotá it writes the pending code hashes, by EIP-8298.
+      -- It ends a top-level frame, so from Hegotá it writes the pending indicators, by EIP-7851.
       let receipt : FrameReceipt :=
         ⟨.success, ⟨used, stateBudget - GasMeter.reservoir evm.gas⟩, evm.substate.logs.toList⟩
       return ⟨receipt, evm.substate.refundCounter, { run with

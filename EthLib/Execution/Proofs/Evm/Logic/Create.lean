@@ -170,13 +170,15 @@ theorem resumeCreate_eq {caller child : Evm fork Nat} {address : Address}
 theorem instruction_create : instruction (Meter := Nat) fork .create = none := by
   simp [instruction, stackOnlyStep, controlFlowStep, memoryDataStep, returnOpStep,
     environmentStep, accountStep, storageStep, transientStorageStep, logOpStep,
-    selfdestructOpStep, frameStep, setcodefromOpStep, HOrElse.hOrElse, OrElse.orElse, Option.orElse]
+    selfdestructOpStep, frameStep, setselfdelegateOpStep, HOrElse.hOrElse, OrElse.orElse,
+    Option.orElse]
 
 /-- CREATE2 is no instruction of the frame alone: it sends a message. -/
 theorem instruction_create2 : instruction (Meter := Nat) fork .create2 = none := by
   simp [instruction, stackOnlyStep, controlFlowStep, memoryDataStep, returnOpStep,
     environmentStep, accountStep, storageStep, transientStorageStep, logOpStep,
-    selfdestructOpStep, frameStep, setcodefromOpStep, HOrElse.hOrElse, OrElse.orElse, Option.orElse]
+    selfdestructOpStep, frameStep, setselfdelegateOpStep, HOrElse.hOrElse, OrElse.orElse,
+    Option.orElse]
 
 /-- CREATE runs the step of a creation. -/
 theorem messageInstruction_create :

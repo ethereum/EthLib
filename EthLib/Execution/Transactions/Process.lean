@@ -35,7 +35,7 @@ The run records what it reads, for the block access list of EIP-7928.
 [eip7702]: https://eips.ethereum.org/EIPS/eip-7702#behavior
 [eip2780]: https://eips.ethereum.org/EIPS/eip-2780#runtime-gas-costs
 [eip8037]: https://eips.ethereum.org/EIPS/eip-8037#transaction-level-gas-accounting-reservoir-model
-[eip8246]: https://eips.ethereum.org/EIPS/eip-8246#specification
+[eip8246]: https://github.com/ethereum/EIPs/blob/f1ade090fd315895461fc3e249cb1a675aeb55a9/EIPS/eip-8246.md#specification
 -/
 
 @[expose] public section
@@ -185,11 +185,11 @@ variable {Meter : Type} [GasMeter Meter]
 
 A message that fails keeps its gas left and the earlier refund, and nothing else.
 
-A message that succeeds ends a top-level frame, so from Hegotá it writes the pending code hashes.
+A message that succeeds ends a top-level frame, so from Hegotá it writes the pending indicators.
 
-That is [EIP-8298][eip8298].
+That is [EIP-7851][eip7851].
 
-[eip8298]: https://github.com/ethereum/EIPs/blob/06f4e92ed06a8a123e39df4e437119583b621e86/EIPS/eip-8298.md#deferred-effect
+[eip7851]: https://github.com/ethereum/EIPs/blob/2531ce094ea203db1999382143aa12b081b524e1/EIPS/eip-7851.md#setselfdelegate
 -/
 def CallOutput.ofFrame {fork : Fork} (evm : Evm fork Meter) (refund : Nat)
     (touched : Std.ExtTreeSet Address) : CallOutput :=
@@ -327,7 +327,7 @@ def prepareFirstFrame {fork : Fork} (chainId : Nat) (message : Message fork)
     -- From Pectra, a code that is a delegation indicator names a delegate.
     --
     -- From Hegotá, an indicator at a protocol verifier names none, by EIP-8141.
-    match if fork ≥ .pectra ∧ !isProtocolVerifier fork target then delegatedAddress code
+    match if fork ≥ .pectra ∧ !isProtocolVerifier fork target then delegatedAddress fork code
       else none with
     | some delegate =>
       -- The access to the delegate costs the price of a warm access if it is accessed, else cold.
@@ -459,7 +459,7 @@ It goes only when that leaves it empty.
 
 That rule is [EIP-8246][eip8246], in Last Call.
 
-[eip8246]: https://eips.ethereum.org/EIPS/eip-8246#specification -/
+[eip8246]: https://github.com/ethereum/EIPs/blob/f1ade090fd315895461fc3e249cb1a675aeb55a9/EIPS/eip-8246.md#specification -/
 def deleteMarkedAccounts (fork : Fork) (state : TransactionState)
     (marked : Std.ExtTreeSet Address) : Except State.StateError TransactionState :=
   -- Each account to delete, the paper's `sigma'[i] = {}` for `i in A_s`.

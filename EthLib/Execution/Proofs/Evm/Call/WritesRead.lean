@@ -149,11 +149,12 @@ theorem restoreTxState {snapshot : TransactionState} (w : WritesRead fork frame 
 theorem setCode (w : WritesRead fork frame tx) {address : Address} {code : ByteArray}
     (h : tx.setCode fork address code = .ok tx') : WritesRead fork frame tx' := by
   unfold TransactionState.setCode at h
-  dsimp only at h
-  split at h
-  · exact w.modifyState h
+  revert h
+  dsimp only [TransactionState.storeCode]
+  split
+  · exact w.modifyState
   · exact (show WritesRead fork frame { tx with codeWrites := tx.codeWrites.insert _ code } from
-      ⟨w.account, w.slot⟩).modifyState h
+      ⟨w.account, w.slot⟩).modifyState
 
 /-- An adoption of code at an account read from Paris keeps every write read. -/
 theorem adoptCode (w : WritesRead fork frame tx) {address : Address} (codeHash : Base.Hash32)
@@ -165,17 +166,6 @@ theorem adoptCode (w : WritesRead fork frame tx) {address : Address} (codeHash :
   · rw [h]
     exact ⟨fun hp => (w.setAccount (ha hp) (some { account with codeHash })).account hp,
       fun hp => (w.setAccount (ha hp) (some { account with codeHash })).slot hp⟩
-
-/-- The write of the pending code hash of an account read from Paris keeps every write read. -/
-theorem writePendingCodeOf (w : WritesRead fork frame tx) {address : Address}
-    (ha : .paris ≤ fork → address ∈ tx.accountReads) :
-    WritesRead fork frame (tx.writePendingCodeOf address) := by
-  unfold TransactionState.writePendingCodeOf
-  split
-  · next codeHash _ =>
-    have w' := w.adoptCode codeHash ha
-    exact ⟨w'.account, w'.slot⟩
-  · exact w
 
 /-- A move of ether keeps every write read. -/
 theorem moveEther (w : WritesRead fork frame tx) {sender recipient : Address} {amount : U256}
@@ -240,7 +230,10 @@ theorem stepRules_writesRead (frame : Option FrameView) :
     obtain ⟨-, st, hst, rfl⟩ := finishSelfdestruct_eq_ok h
     exact w.selfdestructTransfer hst
   incrementNonce _ _ _ h w := w.modifyState h
-  setPendingCode _ _ _ _ _ w := ⟨w.account, w.slot⟩
+  selfDelegate _ evm delegate _ _ _ := by
+    obtain ⟨_, e⟩ := selfDelegateState_eq evm.state evm.message.currentTarget delegate
+    rw [e]
+    exact fun w => ⟨w.account, w.slot⟩
   incorporate h w := by
     rw [state_incorporateChild]
     exact h w
@@ -348,16 +341,12 @@ private theorem writesRead_message_induction [LawfulGasMeter Meter] (frame : Opt
       refine ⟨⟨(hprep.trans hm.1.1).trans (readsLe_depositCode hd), fun w => ?_⟩,
         (message_depositCode hd).trans hm.2⟩
       have wend := hm.1.2 (writesRead_prepareCreation hp w)
-      rcases (depositCode_cases hd).2.2 with hs | hs | hs | hs
+      rcases (depositCode_cases hd).2.2 with hs | hs | hs
       · rw [hs]
         exact w.restoreTxState (hprep.trans hm.1.1)
       · rw [hs]
         exact wend
-      · exact wend.setCode hs
-      -- The account of the creation is the one that the preparation read.
-      · rw [hs, hm.2]
-        exact wend.writePendingCodeOf fun hpa =>
-          hm.1.1.accountReads _ (mem_accountReads_prepareCreation hpa hp))
+      · exact wend.setCode hs)
     (fun h => ⟨by rw [state_incorporateChild]; exact h.1, message_incorporateChild _ _,
       code_incorporateChild _ _⟩) n
 

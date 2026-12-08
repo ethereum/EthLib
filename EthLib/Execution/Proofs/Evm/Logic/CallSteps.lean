@@ -169,7 +169,7 @@ theorem callStep_fails_of_missing {kind : CallKind}
     (hst : evm.stack.val =
       g :: a :: ((if kind.sendsValue then [0] else []) ++ i :: isz :: o :: osz :: rest))
     (hcode : evm.state.getCode (evm.state.getAccount (toAddressMasked a)).codeHash = .ok calleeCode)
-    (hpectra : .pectra ≤ fork) (hdelegate : delegatedAddress calleeCode = some d)
+    (hpectra : .pectra ≤ fork) (hdelegate : delegatedAddress fork calleeCode = some d)
     (hmissing : evm.state.getCode (evm.state.getAccount d).codeHash = .error e)
     -- From Hegotá, a call to a protocol verifier follows no delegation, by EIP-8141.
     (hverifier : isProtocolVerifier fork (toAddressMasked a) = false) :
@@ -181,7 +181,7 @@ theorem callStep_fails_of_missing {kind : CallKind}
   simp only at hcode hmissing ⊢
   have hfork : Fork.berlin ≤ fork := Nat.le_trans (by decide) hpectra
   have hdel' : (if Fork.pectra ≤ fork ∧ isProtocolVerifier fork (toAddressMasked a) = false
-      then delegatedAddress calleeCode else none) = some d := by
+      then delegatedAddress fork calleeCode else none) = some d := by
     simp [hpectra, hdelegate, hverifier]
   -- A pure frame halts on a call to an address that is no allowed precompile.
   by_cases himpure : message.txEnv.pure = true ∧ pureCallee fork (toAddressMasked a) = false

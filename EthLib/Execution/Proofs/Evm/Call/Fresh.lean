@@ -12,7 +12,7 @@ The one exception is the address of a creation itself, which its sender checked 
 
 No nonce drops, so an account with a nonce is never created by a message.
 
-From Hegotá, SETCODEFROM also gives code to the account that runs it, by EIP-8298.
+From Hegotá, SETSELFDELEGATE also gives code to the account that runs it, by EIP-7851.
 
 So a call must run code only at an account that holds code or was created.
 
@@ -134,23 +134,11 @@ theorem NoNewCodeBut.trans {address : Address} {a b c : TransactionState}
   ⟨hbc.1.trans hab.1, fun other hne => (hbc.2.1 other hne).trans (hab.2.1 other hne),
     fun h => hab.2.2 (hbc.2.2 h)⟩
 
-/-- The write of the pending code hash of one address keeps every other account. -/
-private theorem getAccount_writePendingCodeOf_of_ne (tx : TransactionState)
-    {address other : Address} (hne : other ≠ address) :
-    (tx.writePendingCodeOf address).getAccount other = tx.getAccount other := by
-  unfold TransactionState.writePendingCodeOf
-  split
-  · next codeHash _ =>
-    show ((tx.adoptCode address codeHash).getAccountOptional other).getD _ = _
-    rw [TransactionState.getAccountOptional_adoptCode_of_ne tx codeHash hne]
-    rfl
-  · rfl
-
 /-- Each write of a step keeps the message and the created accounts of its transaction.
 
 No step gives code to an account without code, other than the current account of the frame.
 
-From Hegotá, SETCODEFROM only records a pending code hash for that account, by EIP-8298. -/
+From Hegotá, SETSELFDELEGATE only records a pending code hash for that account, by EIP-7851. -/
 theorem stepRules_noNewCode :
     StepRules fork (fun a b : Evm fork Meter =>
       b.message = a.message ∧ NoNewCodeBut a.message.currentTarget a.state b.state) where
@@ -162,7 +150,10 @@ theorem stepRules_noNewCode :
   selfdestruct _ _ h := ⟨message_finishSelfdestruct h, (noNewCode_finishSelfdestruct h).but _⟩
   incrementNonce _ _ _ h :=
     ⟨rfl, (noNewCode_modifyState (fun _ _ hf => by cases hf; rfl) h).but _⟩
-  setPendingCode _ _ _ _ _ := ⟨rfl, (NoNewCode.of_getAccount rfl fun _ => rfl).but _⟩
+  selfDelegate _ evm delegate _ _ _ := by
+    obtain ⟨_, e⟩ := selfDelegateState_eq evm.state evm.message.currentTarget delegate
+    rw [e]
+    exact ⟨rfl, (NoNewCode.of_getAccount rfl fun _ => rfl).but _⟩
   incorporate h := ⟨message_incorporateChild _ _, by rw [state_incorporateChild]; exact h.2⟩
 
 /-! ## The relation -/
@@ -283,7 +274,7 @@ theorem createsFresh_of_staticStep {a b : Evm fork Meter} (h : StaticStep a b) :
 
 That needs the current account of the frame to hold code or to have been created.
 
-From Hegotá, SETCODEFROM gives code to that account, by EIP-8298. -/
+From Hegotá, SETSELFDELEGATE gives code to that account, by EIP-7851. -/
 theorem stepRules_createsFresh :
     StepRules fork (fun a b : Evm fork Meter => b.message = a.message ∧
       (CodeOrCreated a.state a.message.currentTarget →
@@ -307,7 +298,8 @@ theorem stepRules_createsFresh :
     selfdestruct := fun beneficiary refund h => conv (T.selfdestruct beneficiary refund h)
     incrementNonce := fun evm state hn h =>
       conv (T.incrementNonce evm state hn h)
-    setPendingCode := fun hf evm source hv hr => conv (T.setPendingCode hf evm source hv hr)
+    selfDelegate := fun hf evm delegate code hc hd =>
+      conv (T.selfDelegate hf evm delegate code hc hd)
     incorporate := fun h =>
       ⟨message_incorporateChild _ _, by rw [state_incorporateChild]; exact h.2⟩ }
 
@@ -437,7 +429,7 @@ theorem createsFresh_depositCode {state prepared : TransactionState} {address : 
   refine ⟨hn, hpar, fun x hx => hc ▸ h.created x hx, fun x hx hnot => h.fresh x (hc ▸ hx) hnot,
     fun x hx hcode => ?_, fun x hx hcode => ?_⟩
   · rw [hc] at hx
-    rcases (depositCode_cases hd).2.2 with hs | hs | hs | hs
+    rcases (depositCode_cases hd).2.2 with hs | hs | hs
     · rw [hs]
       unfold TransactionState.getAccount
       rw [TransactionState.getAccountOptional_restoreTxState h.parent]
@@ -453,14 +445,7 @@ theorem createsFresh_depositCode {state prepared : TransactionState} {address : 
       unfold TransactionState.getAccount
       rw [(TransactionState.getAccount_setCode hs).2 x hne]
       exact h.code x hx hcode
-    · have hne : x ≠ evm.message.currentTarget := by
-        rintro rfl
-        apply hx
-        rw [htarget]
-        exact hm.created _ ((prepareCreation_eq hp).1 ▸ Std.ExtTreeSet.mem_insert_self)
-      rw [hs, getAccount_writePendingCodeOf_of_ne _ hne]
-      exact h.code x hx hcode
-  · rcases (depositCode_cases hd).2.2 with hs | hs | hs | hs
+  · rcases (depositCode_cases hd).2.2 with hs | hs | hs
     · rw [hs] at hcode
       unfold TransactionState.getAccount at hcode
       rw [TransactionState.getAccountOptional_restoreTxState h.parent] at hcode
@@ -473,11 +458,6 @@ theorem createsFresh_depositCode {state prepared : TransactionState} {address : 
         exact hx
       unfold TransactionState.getAccount at hcode
       rw [(TransactionState.getAccount_setCode hs).2 x hne] at hcode
-      exact h.kept x hx hcode
-    · have hne : x ≠ evm.message.currentTarget := by
-        rw [htarget]
-        exact hx
-      rw [hs, getAccount_writePendingCodeOf_of_ne _ hne] at hcode
       exact h.kept x hx hcode
 
 /-- The frame that resumes after a message creates only fresh accounts from the frame that sends it.

@@ -38,11 +38,9 @@ private theorem stateAbort_aborted {e : EvmError} (h : ∃ error, e = .state err
 /-- The message of a system call has the numbers of its block, and the base fee as gas price.
 
 So its numbers fit words when those of the block do. -/
-private theorem wordsFit_systemMessage {env : BlockEnvironment fork}
-    {created : Std.ExtTreeSet Address} (target : Address) (data : ByteArray)
-    (hwords : env.WordsFit) :
-    WordsFit (systemMessage env created target data).blockEnv
-      (systemMessage env created target data).txEnv := by
+private theorem wordsFit_systemMessage {env : BlockEnvironment fork} (target : Address)
+    (data : ByteArray) (hwords : env.WordsFit) :
+    WordsFit (systemMessage env target data).blockEnv (systemMessage env target data).txEnv := by
   refine ⟨hwords, ?_⟩
   simp only [systemMessage]
   split
@@ -51,9 +49,9 @@ private theorem wordsFit_systemMessage {env : BlockEnvironment fork}
 
 /-- A system call on a block within the bound aborts only with an error of the state. -/
 private theorem systemCall_eq_error {env : BlockEnvironment fork} {block : BlockState}
-    {created : Std.ExtTreeSet Address} {target : Address} {data : ByteArray} {e : EvmError}
-    (hfit : block.NoncesFit) (hwords : env.WordsFit)
-    (h : systemCall env block created target data = .error e) : ∃ error, e = .state error := by
+    {target : Address} {data : ByteArray} {e : EvmError} (hfit : block.NoncesFit)
+    (hwords : env.WordsFit)
+    (h : systemCall env block target data = .error e) : ∃ error, e = .state error := by
   simp only [systemCall_unfold] at h
   split at h <;>
   · rcases Base.bind_eq_error h with h | ⟨_, -, h⟩
@@ -65,7 +63,7 @@ private theorem systemCall_join_eq_error {env : BlockEnvironment fork} {body : B
     {target : Address} {data : ByteArray} {e : EvmError} (hfit : body.block.NoncesFit)
     (hwords : env.WordsFit)
     (h : (do
-      let out ← systemCall env body.block body.created target data
+      let out ← systemCall env body.block target data
       (body.join out.state).mapError EvmError.state : Except EvmError BodyState) = .error e) :
     ∃ error, e = .state error := by
   rcases Base.bind_eq_error h with h | ⟨out, -, h⟩
@@ -86,8 +84,7 @@ private theorem startSystemCalls_eq_error {env : BlockEnvironment fork} {parentH
   have hfit : body.block.NoncesFit := bumpBody_noncesFit hfit0 (mapError_ok_iff.mp hBump)
   have second : ∀ mid : BodyState, mid.block.NoncesFit →
       (if Fork.pectra ≤ fork then do
-        let out ← systemCall env mid.block mid.created HISTORY_STORAGE_ADDRESS
-          ⟨parentHash.toArray⟩
+        let out ← systemCall env mid.block HISTORY_STORAGE_ADDRESS ⟨parentHash.toArray⟩
         Except.mapError EvmError.state (mid.join out.state)
       else pure mid) = .error e → ∃ error, e = .state error := by
     intro mid fit h
@@ -141,8 +138,8 @@ private theorem leaves (config : ChainConfig) (env : BlockEnvironment fork)
     obtain ⟨e, -, rfl⟩ := mapError_eq_error h
     exact ⟨e, rfl⟩
   -- A call on a block state within the bound aborts only with an error of the state.
-  call _ _ _ _ fit _ h := stateAbort_aborted (systemCall_eq_error fit hwords h)
-  call_failed _ _ _ _ _ _ _ _ _ _ h := by cases h
+  call _ _ _ fit _ h := stateAbort_aborted (systemCall_eq_error fit hwords h)
+  call_failed _ _ _ _ _ _ _ _ _ h := by cases h
   call_inv _ _ _ _ _ fit called joined :=
     BodyState.noncesFit_join joined (systemCall_noncesFit fit called)
   rewards _ _ _ _ _ h := by cases h

@@ -40,26 +40,37 @@ Its hash is not that of the empty code, and it names no delegate. -/
 structure CodeHyp (code : ByteArray) : Prop where
   /-- The hash of the code is not the hash of the empty code. -/
   hash_ne : keccak256 code ≠ EMPTY_CODE_HASH
-  /-- The code is no delegation indicator. -/
-  noDelegate : delegatedAddress code = none
+  /-- The code is no delegation indicator, at any fork. -/
+  noDelegate : ∀ fork, delegatedAddress fork code = none
 
 /-- `other` is a code other than `code` with the Keccak-256 hash of `code`: a collision. -/
 def Collides (code other : ByteArray) : Prop :=
   other ≠ code ∧ keccak256 other = keccak256 code
 
+/-- A frame outputs no code that collides with `code`.
+
+From Hegotá, no indicator of EIP-7851 collides with `code` either.
+
+SETSELFDELEGATE stores such an indicator under its hash.
+
+It fails only for an explicit collision of Keccak-256. -/
+def FrameApart (code : ByteArray) (reached : Evm fork Meter) : Prop :=
+  ¬Collides code reached.output ∧
+    (.hegota ≤ fork → ∀ delegate, ¬Collides code (ecdsaDisabledIndicator delegate))
+
 /-- No frame that a run from `start` reaches outputs a code that collides with `code`.
 
 Each code that a creation deposits is the output of such a frame.
 
-It fails only if a frame of the run outputs an explicit collision of Keccak-256. -/
+From Hegotá, no indicator of EIP-7851 collides with `code` either. -/
 def NoCollision (code : ByteArray) (start : BurnStart fork Meter) : Prop :=
-  ReachesAll (fun reached => ¬Collides code reached.output) start
+  ReachesAll (FrameApart code) start
 
 /-- The code names no delegate at any fork. -/
 theorem CodeHyp.noDelegateAt {code : ByteArray} (hyp : CodeHyp code) :
-    (if fork ≥ .pectra then delegatedAddress code else none) = none := by
+    (if fork ≥ .pectra then delegatedAddress fork code else none) = none := by
   split
-  · exact hyp.noDelegate
+  · exact hyp.noDelegate fork
   · rfl
 
 /-- The code is not empty. -/
@@ -84,11 +95,13 @@ theorem CodeHyp.not_collides_empty {code : ByteArray} (hyp : CodeHyp code) :
 /-- The code is no delegation indicator. -/
 theorem CodeHyp.not_valid {code : ByteArray} (hyp : CodeHyp code) :
     isValidDelegation code = false := by
-  have h := hyp.noDelegate
+  have h := hyp.noDelegate .frontier
   unfold delegatedAddress at h
   split at h
   · cases h
-  · simpa using ‹¬isValidDelegation code = true›
+  · have hn := ‹¬isDelegation .frontier code = true›
+    simp only [isDelegation, Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq, not_or] at hn
+    simpa using hn.1
 
 /-- A change keeps the code of `address` and its storage, when the account holds `code`. -/
 def KeepsAt (address : Address) (code : ByteArray) (tx tx' : TransactionState) : Prop :=
@@ -182,14 +195,6 @@ theorem keepsAt_adoptCode {other : Address} {codeHash : EthLib.Base.Hash32}
       simp only [getCode, h1, h3])
     (getStorage_adoptCode tx other codeHash address)
 
-/-- The write of the pending code hash of another address keeps the account that holds `code`. -/
-theorem keepsAt_writePendingCodeOf {other : Address} (hne : address ≠ other) :
-    KeepsAt address code tx (tx.writePendingCodeOf other) := by
-  unfold writePendingCodeOf
-  split
-  · exact keepsAt_adoptCode hne
-  · exact .refl _
-
 /-- New code at another address keeps the account that holds `code`, if they do not collide.
 
 A code with the hash of `code` is then `code`. -/
@@ -207,7 +212,7 @@ theorem keepsAt_setCode (hyp : CodeHyp code) {other : Address} {code' : ByteArra
       exact hcode
   · -- The new code changes only the account at `other`, so it keeps the storage at `address`.
     funext key
-    dsimp only [setCode] at h
+    dsimp only [setCode, storeCode] at h
     split at h
     · rw [getStorage_modifyState h, ite_eq_right fun hc => hne hc.1]
     · rw [getStorage_modifyState h, ite_eq_right fun hc => hne hc.1]
@@ -306,8 +311,32 @@ theorem keepsAt_restoreTxState {tx snapshot : TransactionState}
 
 /-! ## The steps of frames at other accounts -/
 
-/-- Each step of a frame at another account keeps the account that holds `code`. -/
-theorem stepRules_keepsAt (hyp : CodeHyp code) :
+/-- The record of an indicator of EIP-7851 keeps the account that holds `code`.
+
+The indicator must not collide with `code`. -/
+theorem keepsAt_selfDelegateState (hyp : CodeHyp code) (authority delegate : Address)
+    (apart : ¬Collides code (ecdsaDisabledIndicator delegate)) :
+    KeepsAt address code tx (selfDelegateState tx authority delegate) := by
+  intro ⟨hhash, hcode⟩
+  obtain ⟨hp, -, hsw, -, hsc, -, -, -⟩ := selfDelegateState_fields tx authority delegate
+  refine ⟨⟨by rw [getAccount_selfDelegateState]; exact hhash, ?_⟩, ?_⟩
+  · by_cases hk : keccak256 code = keccak256 (ecdsaDisabledIndicator delegate)
+    · have hsame : ecdsaDisabledIndicator delegate = code :=
+        Classical.byContradiction fun hc => apart ⟨hc, hk.symm⟩
+      have hne := hyp.hash_ne
+      rw [hk] at hne ⊢
+      rw [getCode_selfDelegateState_self tx authority delegate hne, hsame]
+    · rw [getCode_selfDelegateState_of_ne tx authority delegate hk]
+      exact hcode
+  · funext key
+    unfold TransactionState.getStorage
+    rw [hsw, hsc, hp]
+
+/-- Each step of a frame at another account keeps the account that holds `code`.
+
+From Hegotá, no indicator of EIP-7851 may collide with `code`. -/
+theorem stepRules_keepsAt (hyp : CodeHyp code)
+    (indicators : .hegota ≤ fork → ∀ delegate, ¬Collides code (ecdsaDisabledIndicator delegate)) :
     StepRules fork (fun a b : Evm fork Meter => b.message = a.message ∧
       (a.message.currentTarget ≠ address → KeepsAt address code a.state b.state)) where
   trans hab hbc := ⟨hbc.1.trans hab.1, fun hne =>
@@ -321,7 +350,8 @@ theorem stepRules_keepsAt (hyp : CodeHyp code) :
     obtain ⟨-, st, hst, rfl⟩ := finishSelfdestruct_eq_ok h
     exact keepsAt_selfdestructTransfer hyp hst⟩
   incrementNonce _ _ _ h := ⟨rfl, fun _ => keepsAt_incrementNonce hyp h⟩
-  setPendingCode _ _ _ _ _ := ⟨rfl, fun _ => .of_eq rfl (fun _ => rfl) rfl⟩
+  selfDelegate hf evm delegate _ _ _ :=
+    ⟨rfl, fun _ => keepsAt_selfDelegateState hyp _ delegate (indicators hf delegate)⟩
   incorporate h := ⟨message_incorporateChild _ _, fun hne => by
     rw [state_incorporateChild]
     exact h.2 hne⟩
@@ -548,7 +578,9 @@ theorem goodAt_runFrame (hyp : CodeHyp code) {bound : Nat}
     (apart : NoCollision code (.frame evm))
     (h : runFrame (step fork) (step_decreases fork) bound runChild evm within = .ok after) :
     GoodAt address code Inv after.state := by
-  let T := stepRules_keepsAt (fork := fork) (Meter := Meter) (address := address) hyp
+  -- From Hegotá, no indicator of EIP-7851 collides with the code.
+  have indicators := (apart evm (.here evm)).2
+  let T := stepRules_keepsAt (fork := fork) (Meter := Meter) (address := address) hyp indicators
   -- A frame at another account keeps the invariant, at each step and at APPROVE.
   let G : Evm fork Meter → Evm fork Meter → Prop := fun a b => b.message = a.message ∧
     (ApproveSafe address Inv a.message → a.message.currentTarget ≠ address →
@@ -564,7 +596,7 @@ theorem goodAt_runFrame (hyp : CodeHyp code) {bound : Nat}
       tstore := fun e a k v => conv (T.tstore e a k v)
       log := fun l hs hsub hm hc => conv (T.log l hs hsub hm hc)
       incrementNonce := fun e st hn h => conv (T.incrementNonce e st hn h)
-      setPendingCode := fun hf e src hv hr => conv (T.setPendingCode hf e src hv hr)
+      selfDelegate := fun hf e d c hc hd => conv (T.selfDelegate hf e d c hc hd)
       incorporate := fun h => ⟨message_incorporateChild _ _, fun hs hne g => by
         rw [state_incorporateChild]
         exact h.2 hs hne g⟩
@@ -654,7 +686,7 @@ theorem goodAt_depositCode (hyp : CodeHyp code) {message : Message fork}
     (hd : depositCode fork state evm = .ok after) : GoodAt address code Inv after.state := by
   -- A deposit after an error rolls the state back.
   by_cases herr : evm.error = none
-  · rcases (depositCode_cases hd).2.2 with hs | hs | hs | hs
+  · rcases (depositCode_cases hd).2.2 with hs | hs | hs
     · rw [hs]
       exact good.of_keepsAt (keepsAt_restoreTxState hparent)
     · rw [hs]
@@ -663,11 +695,9 @@ theorem goodAt_depositCode (hyp : CodeHyp code) {message : Message fork}
         simp [precompileAddress, hcode]
       have plain : message.codeAddress.filter (isProtocolVerifier fork) = none := by
         simp [hcode]
-      have hout := apart evm (run.reaches_of_call selected plain herr)
+      have hout := (apart evm (run.reaches_of_call selected plain herr)).1
       rw [hmessage] at hs
       exact hgood.of_keepsAt (keepsAt_setCode hyp hs (Ne.symm hne) hout)
-    · rw [hs, hmessage]
-      exact hgood.of_keepsAt (keepsAt_writePendingCodeOf (Ne.symm hne))
   · have hs : after.state = evm.state.restoreTxState state := by
       unfold depositCode at hd
       have hsome : evm.error.isSome = true := Option.isSome_iff_ne_none.mpr herr
@@ -757,11 +787,10 @@ theorem goodAt_processMessage_induction (hyp : CodeHyp code)
     obtain ⟨hmessage, hp', ⟨log, run⟩, hgood⟩ := hm
     have hparent : evm.state.parent = state.parent := hp'.trans (parent_prepareCreation hp)
     refine ⟨(parent_depositCode hd).trans hparent, ?_, fun hs apart hcode good hne => ?_⟩
-    · rcases (depositCode_cases hd).2.2 with rolled | kept | coded | pending
+    · rcases (depositCode_cases hd).2.2 with rolled | kept | coded
       · exact ⟨_, .createRollback hp run hd rolled hparent⟩
       · exact ⟨_, .createKeep hp run hd (.inl kept)⟩
-      · exact ⟨_, .createKeep hp run hd (.inr (.inl coded))⟩
-      · exact ⟨_, .createKeep hp run hd (.inr (.inr pending))⟩
+      · exact ⟨_, .createKeep hp run hd (.inr coded)⟩
     have runApart : NoCollision code (.call message prepared substate meter) :=
       fun r hr => apart r (.create hp hr)
     exact goodAt_depositCode hyp run hmessage hparent runApart hcode hne good

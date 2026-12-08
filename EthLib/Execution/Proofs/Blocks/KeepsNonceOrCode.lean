@@ -37,16 +37,16 @@ private theorem hasNonceOrCode_join {body body' : BodyState} {tx : TransactionSt
 
 /-- From Spurious Dragon, a system call keeps a nonce or code at every address. -/
 private theorem systemCall_hasNonceOrCode (hfork : .spuriousDragon ≤ fork)
-    {env : BlockEnvironment fork} {block : BlockState} {created : Std.ExtTreeSet Address}
-    {target : Address} {data : ByteArray} {out : SystemCallOutput}
-    (h : systemCall env block created target data = .ok out)
+    {env : BlockEnvironment fork} {block : BlockState} {target : Address} {data : ByteArray}
+    {out : SystemCallOutput} (h : systemCall env block target data = .ok out)
+    (apart : .hegota ≤ fork → Transactions.IndicatorsNotEmpty)
     {address : Address} (hnc : HasNonceOrCode (.ofBlock block) address) :
     HasNonceOrCode out.state address := by
   simp only [systemCall_unfold] at h
   split at h <;>
   · obtain ⟨call, hcall, h⟩ := bind_ok_iff.mp h
     cases h
-    exact Transactions.processMessageCall_hasNonceOrCode hfork hcall (fun _ => rfl) hnc
+    exact Transactions.processMessageCall_hasNonceOrCode hfork hcall (fun _ => rfl) apart hnc
 
 /-- The nonces of EIP-8253 keep a nonce or code, since they set nonces to 1. -/
 private theorem bumpNonces_hasNonceOrCode {block : BlockState} {accounts : List Address}
@@ -85,10 +85,13 @@ theorem daoTransfer_hasNonceOrCode {config : ChainConfig} {number : Nat}
   · cases h
     exact hnc
 
-/-- The system calls at the start of a block keep a nonce or code. -/
+/-- The system calls at the start of a block keep a nonce or code.
+
+From Hegotá, no indicator of EIP-7851 may have the hash of the empty code. -/
 theorem startSystemCalls_hasNonceOrCode
     {env : BlockEnvironment fork} {parentHash : Hash32} {body body' : BodyState}
-    (h : startSystemCalls env parentHash body = .ok body') {address : Address}
+    (h : startSystemCalls env parentHash body = .ok body')
+    (apart : .hegota ≤ fork → Transactions.IndicatorsNotEmpty) {address : Address}
     (hnc : HasNonceOrCode (.ofBlock body.block) address) :
     HasNonceOrCode (.ofBlock body'.block) address := by
   obtain ⟨bumped, mid, hBump, hFirst, hNoFirst, hSecond, hNoSecond⟩ := startSystemCalls_eq_ok h
@@ -98,35 +101,42 @@ theorem startSystemCalls_hasNonceOrCode
     by_cases hd : .dencun ≤ fork
     · obtain ⟨out, hout, hjoin⟩ := hFirst hd
       exact hasNonceOrCode_join hjoin
-        (systemCall_hasNonceOrCode (Nat.le_trans (by decide) hd) hout hb)
+        (systemCall_hasNonceOrCode (Nat.le_trans (by decide) hd) hout apart hb)
     · rw [hNoFirst hd]
       exact hb
   -- From Pectra, the history storage contract runs.
   by_cases hp : .pectra ≤ fork
   · obtain ⟨out, hout, hjoin⟩ := hSecond hp
     exact hasNonceOrCode_join hjoin
-      (systemCall_hasNonceOrCode (Nat.le_trans (by decide) hp) hout first)
+      (systemCall_hasNonceOrCode (Nat.le_trans (by decide) hp) hout apart first)
   · rw [hNoSecond hp]
     exact first
 
-/-- From the provisional fork, a transaction that enters the body keeps a nonce or code. -/
+/-- From the provisional fork, a transaction that enters the body keeps a nonce or code.
+
+From Hegotá, no indicator of EIP-7851 may have the hash of the empty code. -/
 theorem applyTransaction_hasNonceOrCode (hfork : .provisional ≤ fork)
     {env : BlockEnvironment fork} {index : Nat} {before after : BodyOutput fork}
     {tx : Transaction} (h : applyTransaction env index before tx = .ok after)
+    (apart : .hegota ≤ fork → Transactions.IndicatorsNotEmpty)
     {address : Address} (hnc : HasNonceOrCode (.ofBlock before.block) address) :
     HasNonceOrCode (.ofBlock after.block) address := by
   obtain ⟨included, out, -, hout, -, -, hjoin⟩ := applyTransaction_eq_ok h
-  exact hasNonceOrCode_join hjoin (Transactions.processTransaction_hasNonceOrCode hfork hout hnc)
+  exact hasNonceOrCode_join hjoin
+    (Transactions.processTransaction_hasNonceOrCode hfork hout apart hnc)
 
-/-- A frame transaction that enters the body keeps a nonce or code. -/
+/-- A frame transaction that enters the body keeps a nonce or code.
+
+From Hegotá, no indicator of EIP-7851 may have the hash of the empty code. -/
 theorem applyFrameTransaction_hasNonceOrCode
     {env : BlockEnvironment fork} {index : Nat} {before after : BodyOutput fork}
     {tx : FrameTransactions.FrameTransaction}
     (h : applyFrameTransaction (N := Except BlockError) env index before tx = .ok after)
+    (apart : .hegota ≤ fork → Transactions.IndicatorsNotEmpty)
     {address : Address} (hnc : HasNonceOrCode (.ofBlock before.block) address) :
     HasNonceOrCode (.ofBlock after.block) address := by
   obtain ⟨included, out, hcheck, hout, hjoin, -⟩ := applyFrameTransaction_eq_ok h
   exact hasNonceOrCode_join hjoin
-    (Transactions.processFrameTransaction_hasNonceOrCode hnc hcheck hout)
+    (Transactions.processFrameTransaction_hasNonceOrCode hnc (apart included.since) hcheck hout)
 
 end EthLib.Execution.Blocks

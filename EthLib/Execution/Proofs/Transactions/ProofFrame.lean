@@ -16,7 +16,7 @@ The pure context of a contract verifier runs only the opcodes that the EIP admit
 
 Source: [EIP-8141][eip-8141].
 
-[eip-8141]: https://github.com/ethereum/EIPs/blob/7188434ff8a816c192663fb8b150ae344ad52fa3/EIPS/eip-8141.md#proof-frames
+[eip-8141]: https://github.com/ethereum/EIPs/blob/d44d2fd4d748a6b5620529e377349d865e9fc7f0/EIPS/eip-8141.md#proof-frames
 -/
 
 @[expose] public section
@@ -258,13 +258,15 @@ theorem proofMessage_fields (code : ByteArray) :
 
 /-- A claim fails when its target is neither a protocol verifier nor a contract verifier.
 
-The target is a precompile, an account with no code, or an EIP-7702 delegation. -/
+The target is a precompile, an account with no code, or a delegation.
+
+A delegation is an EIP-7702 indicator, or from Hegotá an EIP-7851 indicator. -/
 theorem proveClaim_false_of_nonVerifier
     (hnotProto : isProtocolVerifier fork (env.tx.resolveTarget frame) = false)
     (hnone : env.tx.resolveTarget frame ∈ precompileAddresses fork ∨
       (run.state.getAccount (env.tx.resolveTarget frame)).codeHash = State.EMPTY_CODE_HASH ∨
       ∃ code, run.state.getCode (run.state.getAccount (env.tx.resolveTarget frame)).codeHash
-          = .ok code ∧ isValidDelegation code = true) :
+          = .ok code ∧ isDelegation fork code = true) :
     ∃ state, proveClaim fork blockEnv env gasPrice precompiles index frame run =
       .ok (false, state) := by
   -- Recording the read of the target changes no account and no code.
@@ -274,7 +276,7 @@ theorem proveClaim_false_of_nonVerifier
       ∃ code, (run.state.recordAccountRead (env.tx.resolveTarget frame)).getCode
           ((run.state.recordAccountRead (env.tx.resolveTarget frame)).getAccount
             (env.tx.resolveTarget frame)).codeHash = .ok code ∧
-        isValidDelegation code = true := hnone
+        isDelegation fork code = true := hnone
   unfold proveClaim
   generalize frame.resolveClaim (U256.fromBeBytes env.signatureHash) = claim
   obtain ⟨key, msg, proof⟩ := claim
@@ -304,7 +306,9 @@ theorem proveClaim_false_of_nonVerifier
 
 The target is neither a protocol verifier nor a contract verifier.
 
-It is a precompile, an account with no code, or an EIP-7702 delegation. -/
+It is a precompile, an account with no code, or a delegation.
+
+A delegation is an EIP-7702 indicator, or from Hegotá an EIP-7851 indicator. -/
 theorem processFrameTransaction_invalid_of_nonVerifier_proofFrame
     {validation : FrameValidation} {fees : FrameFees} {baseFee blobBaseFee : Nat}
     {state : State.TransactionState} {rest : List Frame}
@@ -313,7 +317,7 @@ theorem processFrameTransaction_invalid_of_nonVerifier_proofFrame
     (hnone : env.tx.resolveTarget frame ∈ precompileAddresses fork ∨
       (state.getAccount (env.tx.resolveTarget frame)).codeHash = State.EMPTY_CODE_HASH ∨
       ∃ code, state.getCode (state.getAccount (env.tx.resolveTarget frame)).codeHash =
-          .ok code ∧ isValidDelegation code = true) :
+          .ok code ∧ isDelegation fork code = true) :
     processFrameTransaction fork blockEnv validation env fees baseFee blobBaseFee state
       precompiles = .error (.invalid (.claimFailed 0)) := by
   apply processFrameTransaction_of_runFrames_invalid

@@ -114,7 +114,8 @@ inductive InclusionError where
   | nonceTooHigh (expected nonce : Nat)
   /-- The balance `balance` of the sender is below the most `cost` that the transaction costs. -/
   | insufficientBalance (balance cost : Nat)
-  /-- The sender `sender` has code, and that code is not a delegation indicator the fork allows. -/
+  /-- The sender `sender` has code, and that code is not an indicator that its key may sign for.
+  -/
   | senderNotEoa (sender : Address)
   /-- The state does not hold the code of the sender, whose hash is `codeHash`. -/
   | missingCode (codeHash : Hash32)
@@ -226,9 +227,15 @@ def checkBlockGas {fork : Fork} (env : BlockEnvironment fork) (used : BlockGas)
 
 - The nonce is the nonce of the sender.
 - The sender holds the most that the transaction can cost, with the value it sends.
-- The sender has no code, and from Pectra it may have a delegation indicator.
+- The sender has no code, and from Pectra it may have a delegation indicator of EIP-7702.
+
+From Hegotá, a sender whose code is an indicator of [EIP-7851][eip7851] fails that check.
+
+Its ECDSA key, which signs the transaction, may no longer sign for it.
 
 A sender that no signature names, as in a simulation, may have code, which is then not read.
+
+[eip7851]: https://github.com/ethereum/EIPs/blob/2531ce094ea203db1999382143aa12b081b524e1/EIPS/eip-7851.md#validation
 -/
 def checkSender (fork : Fork) (state : TransactionState) (sender : Address) (tx : Transaction)
     (signed : Bool := true) (skipNonce : Bool := false) : Except InclusionError Unit := do
@@ -260,7 +267,9 @@ def checkSender (fork : Fork) (state : TransactionState) (sender : Address) (tx 
     let code ← (state.getCode account.codeHash).mapError fun _ => .missingCode account.codeHash
     -- `sigma[S(T)]_c = KEC(())`, by EIP-3607, which EIP-7702 relaxes from Pectra.
     --
-    -- From Pectra, a code that is a delegation indicator passes too.
+    -- From Pectra, a code that is a delegation indicator of EIP-7702 passes too.
+    --
+    -- EIP-7851: from Hegotá, an indicator that starts `0xef0101` fails, as any other code does.
     failIf (account.codeHash ≠ EMPTY_CODE_HASH ∧ !(fork ≥ .pectra ∧ isValidDelegation code))
       (.senderNotEoa sender)
 

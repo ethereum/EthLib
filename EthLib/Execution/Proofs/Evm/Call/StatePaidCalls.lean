@@ -20,7 +20,7 @@ It comes with at least 12000 execution gas for a creation.
 
 Source: [EIP-8141][eip-8141], the frame gas pools, and [EIP-8037][eip-8037], the state gas prices.
 
-[eip-8141]: https://github.com/ethereum/EIPs/blob/7188434ff8a816c192663fb8b150ae344ad52fa3/EIPS/eip-8141.md#frame-gas-pools
+[eip-8141]: https://github.com/ethereum/EIPs/blob/d44d2fd4d748a6b5620529e377349d865e9fc7f0/EIPS/eip-8141.md#frame-gas-pools
 [eip-8037]: https://eips.ethereum.org/EIPS/eip-8037#parameter-changes
 -/
 

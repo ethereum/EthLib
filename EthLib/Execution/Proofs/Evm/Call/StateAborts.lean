@@ -143,16 +143,6 @@ private theorem fine_available {α : Type} (o : Option α) : Fine (available o) 
   subst he
   trivial
 
-omit [GasMeter Meter] in
-/-- The check of the own code fails only with an error of the state. -/
-private theorem fine_runsOwnCode (evm : Evm fork Meter) : Fine (runsOwnCode evm) := by
-  unfold runsOwnCode
-  dsimp only
-  split
-  · exact ErrorsMeet.pure _
-  · refine ErrorsMeet.bind (Fine.mapError_state _) fun _ _ => ?_
-    split <;> exact ErrorsMeet.pure _
-
 /-- Walk a sequence of fine parts. -/
 local macro "fine" : tactic =>
   `(tactic| repeat' (first
@@ -166,7 +156,6 @@ local macro "fine" : tactic =>
     | exact fine_checkGas _ _
     | exact fine_popTopics _ _
     | exact fine_available _
-    | exact fine_runsOwnCode _
     | exact Fine.mapError_state _
     | exact ErrorsMeet.throw trivial
     | exact ErrorsMeet.error trivial
@@ -278,14 +267,25 @@ private theorem fine_selfdestructOpStep [LawfulGasMeter Meter] {op : Op}
   simp only [selfdestructStep, finishSelfdestruct]
   fine
 
-/-- SETCODEFROM is fine. -/
-private theorem fine_setcodefromOpStep [LawfulGasMeter Meter] {op : Op}
+/-- SETSELFDELEGATE is fine. -/
+private theorem fine_setselfdelegateOpStep [LawfulGasMeter Meter] {op : Op}
     {run : Evm fork Meter → Except EvmError (Evm fork Meter)}
-    (hstep : setcodefromOpStep fork op = some run) (evm : Evm fork Meter) : Fine (run evm) := by
-  cases op <;> simp only [setcodefromOpStep, Option.some.injEq, reduceCtorEq] at hstep
+    (hstep : setselfdelegateOpStep fork op = some run) (evm : Evm fork Meter) : Fine (run evm) := by
+  cases op <;> simp only [setselfdelegateOpStep, Option.some.injEq, reduceCtorEq] at hstep
   subst hstep
-  simp only [setcodefromStep, validSource]
-  fine
+  unfold setselfdelegateStep
+  split
+  · exact ErrorsMeet.throw trivial
+  refine ErrorsMeet.bind (fine_popWord _) fun _ _ => ?_
+  refine ErrorsMeet.bind (fine_chargeGas _ _) fun _ _ => ?_
+  refine ErrorsMeet.bind ?_ fun _ _ => ?_
+  · unfold accountCode
+    exact Fine.mapError_state _
+  split
+  · exact ErrorsMeet.throw trivial
+  split
+  · exact ErrorsMeet.bind (fine_pushWord _ _) fun _ _ => ErrorsMeet.pure _
+  · exact ErrorsMeet.bind (fine_pushWord _ _) fun _ _ => ErrorsMeet.pure _
 
 /-- Each instruction of a frame transaction is fine. -/
 private theorem fine_frameStep [LawfulGasMeter Meter] {op : Op}
@@ -330,7 +330,7 @@ private theorem fine_instruction [LawfulGasMeter Meter] {op : Op}
   · exact fine_selfdestructOpStep hf evm
   rcases orElse_eq_some hrun with hf | hf
   · exact fine_frameStep hf evm
-  · exact fine_setcodefromOpStep hf evm
+  · exact fine_setselfdelegateOpStep hf evm
 
 /-! ## The calls and the creations -/
 

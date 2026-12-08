@@ -158,14 +158,6 @@ theorem processCreateMessage_reads_of_error [LawfulGasMeter Meter]
   · cases hdeposit
     exact restored
   rename_i hok
-  -- From Hegotá, a pending code hash rolls back with return data, or is written with no error.
-  split at hdeposit
-  · split at hdeposit
-    · cases hdeposit
-      exact restored
-    · obtain ⟨_, -, hdeposit⟩ := Base.bind_ok_iff.mp hdeposit
-      cases hdeposit
-      exact absurd herr hok
   split at hdeposit
   · cases hdeposit
     exact restored

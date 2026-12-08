@@ -22,7 +22,7 @@ An approval of EIP-8141 triggers those writes.
 
 Source: [EIP-8141][eip-8141].
 
-[eip-8141]: https://github.com/ethereum/EIPs/blob/7188434ff8a816c192663fb8b150ae344ad52fa3/EIPS/eip-8141.md#behavior
+[eip-8141]: https://github.com/ethereum/EIPs/blob/d44d2fd4d748a6b5620529e377349d865e9fc7f0/EIPS/eip-8141.md#behavior
 [eip-8250]: https://github.com/ethereum/EIPs/blob/247fb3ff622b0f7b652bdfcb8d58d20170b51e89/EIPS/eip-8250.md#nonce-state
 -/
 
@@ -113,11 +113,14 @@ theorem _root_.EthLib.Execution.Evm.RebuildState.attemptApproval {block : BlockS
 
 From Hegotá, it also keeps each pending code hash valid and apart from the indicators.
 
-Keyed nonces need a nonce or code at the nonce manager. -/
+Keyed nonces need a nonce or code at the nonce manager.
+
+From Hegotá, no indicator of EIP-7851 may have the hash of the empty code. -/
 theorem frameSteps_rebuildState (hfork : .spuriousDragon ≤ fork) {block : BlockState}
     {blockEnv : BlockEnvironment fork} {env : FrameTxEnv} {gasPrice : Nat}
     {precompiles : Address → Option Address}
-    (nm : env.tx.nonceKeys = [] ∨ NonceManagerReady block) :
+    (nm : env.tx.nonceKeys = [] ∨ NonceManagerReady block)
+    (nonempty : .hegota ≤ fork → IndicatorsNotEmpty) :
     FrameSteps fork blockEnv env gasPrice precompiles
       (fun s => RebuildState fork block s ∧ PendingRebuild fork s) where
   read _ valid := ⟨valid.1.of_sameWrites (SameWrites.recordAccountRead _ _) rfl rfl,
@@ -155,7 +158,7 @@ theorem frameSteps_rebuildState (hfork : .spuriousDragon ≤ fork) {block : Bloc
       PendingApart.processMessage hf hrun (pfirst hf).2⟩
   -- From Hegotá, the write leaves no pending code hash.
   writePending {index frame run state first ended} _ _ _ _ vrun := by
-    refine ⟨vrun.1.writePendingCode_of vrun.2, fun hf => ?_⟩
+    refine ⟨vrun.1.writePendingCode_of vrun.2 nonempty, fun hf => ?_⟩
     have hempty : (ended.val.state.writePendingCode fork).pendingCode = ∅ := by
       have hn : ¬fork < .hegota := Nat.not_lt_of_le hf
       simp [TransactionState.writePendingCode, hn]
@@ -174,19 +177,23 @@ Its frames and its fees keep it, and so does the deletion of the accounts that i
 
 Keyed nonces need a nonce or code at the nonce manager, since an approval writes their slots.
 
-From Hegotá, the state must hold no pending code hash. -/
+From Hegotá, the state must hold no pending code hash.
+
+From Hegotá, no indicator of EIP-7851 may have the hash of the empty code. -/
 theorem processFrameTransaction_rebuildState (hfork : .dencun ≤ fork)
     {blockEnv : BlockEnvironment fork} {validation : FrameValidation} {env : FrameTxEnv}
     {fees : FrameFees} {baseFee blobBaseFee : Nat} {state : TransactionState}
     {precompiles : Address → Option Address} {block : BlockState} {out : FrameTxOutput}
     (valid : RebuildState fork block state)
     (hpending : .hegota ≤ fork → state.pendingCode = ∅)
+    (nonempty : .hegota ≤ fork → IndicatorsNotEmpty)
     (nm : env.tx.nonceKeys = [] ∨ NonceManagerReady block)
     (h : processFrameTransaction fork blockEnv validation env fees baseFee blobBaseFee state
       precompiles = .ok out) :
     RebuildState fork block out.state := by
   have steps := frameSteps_rebuildState (blockEnv := blockEnv) (env := env)
     (gasPrice := fees.gasPrice) (precompiles := precompiles) (Nat.le_trans (by decide) hfork) nm
+    nonempty
   unfold processFrameTransaction at h
   obtain ⟨run, hrun, h⟩ := bind_ok_iff.mp h
   have vrun := (steps.runFrames _ _ _ run hrun (FrameSteps.loopHas_start

@@ -104,8 +104,9 @@ def record (read : U256 → U256) (index : U256) : ByteArray :=
     wordBytes (read (slot + 2)) ++ wordBytes (read (slot + 3))
 
 /-- The code is not a delegation indicator: it has 414 bytes, not 23. -/
-theorem delegatedAddress_CODE : delegatedAddress CODE = none := by
-  simp [delegatedAddress, isValidDelegation, CODE, NatCode.size_ofNat, DELEGATION_SIZE]
+theorem delegatedAddress_CODE {fork : EthLib.Base.Fork} : delegatedAddress fork CODE = none := by
+  simp [delegatedAddress, isDelegation, isValidDelegation, isEcdsaDisabledDelegation, CODE,
+    NatCode.size_ofNat, DELEGATION_SIZE]
 
 /-- The contract as a request contract, with the code, the constants and the record of EIP-7251. -/
 def CONSOLIDATION_REQUEST : RequestContract where
@@ -122,7 +123,7 @@ def CONSOLIDATION_REQUEST : RequestContract where
   kind_eq := rfl
   size_ne_zero := by simp [CODE, NatCode.size_ofNat]
   supported := supportedCode_CODE
-  delegatedAddress_eq_none := delegatedAddress_CODE
+  delegatedAddress_eq_none := fun _ => delegatedAddress_CODE
 
 /-- What a call with the input `input` and the value `value` gets, when it adds no request.
 
@@ -671,13 +672,13 @@ theorem dequeues (hfork : .shapella ≤ fork) : CONSOLIDATION_REQUEST.Dequeues f
 
 It runs with the gas meter of its fork. -/
 theorem systemCall_dequeue {env : BlockEnvironment fork} {block : State.BlockState}
-    {created : Std.ExtTreeSet Address} {data : ByteArray} (hfork : .pectra ≤ fork)
+    {data : ByteArray} (hfork : .pectra ≤ fork)
     -- The account at the consolidation request address must hold the code of EIP-7251.
     (hcode : codeAt block CONSOLIDATION_REQUEST_PREDEPLOY_ADDRESS = .ok CODE)
     -- The counters of its storage meet the bounds under which the code computes as the EIP.
     (hbounded : Bounded (storageOf (.ofBlock block) CONSOLIDATION_REQUEST_PREDEPLOY_ADDRESS)) :
     -- The call succeeds, whatever its data, and returns the records of at most 2 requests.
-    ∃ out, systemCall env block created CONSOLIDATION_REQUEST_PREDEPLOY_ADDRESS data = .ok out ∧
+    ∃ out, systemCall env block CONSOLIDATION_REQUEST_PREDEPLOY_ADDRESS data = .ok out ∧
       out.error = none ∧
       out.output = dequeued MAX_CONSOLIDATION_REQUESTS_PER_BLOCK record
         (storageOf (.ofBlock block) CONSOLIDATION_REQUEST_PREDEPLOY_ADDRESS) ∧

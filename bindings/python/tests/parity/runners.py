@@ -88,7 +88,10 @@ _HEZE: dict[str, str] = dict.fromkeys(
     _DROPPED_7805,
 )
 # The Bogota of the Bogota devnet holds the EIPs of EthLib's provisional fork, so its cases run.
-# They are EIP-8141 (G90 to G93) and EIP-8250, 8272, 7906, 8298, 8151, 4758 and 8253 (G95 to G101).
+# They are EIP-8141 (G90 to G93) and EIP-8250, 8272, 7906, 8151, 4758 and 8253 (G95 to G101).
+# Its cases of EIP-8298 stay planned: hegota-devnet-0 replaced it with EIP-7851 at the opcode 0xA7.
+_DROPPED_8298_DIR = "/eip8298_setcodefrom/"
+_DROPPED_8298 = "EIP-8298, which hegota-devnet-0 replaced with EIP-7851 at the opcode 0xA7"
 # The plan for the Bogota networks of every other suite, by suite.
 _OTHER_BOGOTA = {HEZE_DEVNET: "the Bogota of the Heze devnet: EIP-7805 (G89) and EIP-8198 (G94)"}
 # The plan for the formats of the Bogota devnet that no runner covers at Hegotá yet.
@@ -942,7 +945,9 @@ RUNNERS = {
 
 def runner(case: Case):
     """The runner of a case, or `None` if EthLib cannot run it yet."""
-    if case.fork in BOGOTA_NETWORKS and (case.suite != BOGOTA_DEVNET or case.group in _BOGOTA):
+    if case.fork in BOGOTA_NETWORKS and (
+        case.suite != BOGOTA_DEVNET or case.group in _BOGOTA or _DROPPED_8298_DIR in case.path
+    ):
         return None
     run = RUNNERS.get(case.group)
     if run is _ssz_static and case.fork not in case_forks(case.group.split("/")[1]):
@@ -975,7 +980,9 @@ def runner(case: Case):
 def plan(case: Case) -> str | None:
     """The plan for a case that no runner covers: its fork's entry first, then the general one."""
     if case.fork in BOGOTA_NETWORKS:
-        return _BOGOTA.get(case.group) if case.suite == BOGOTA_DEVNET else _OTHER_BOGOTA[case.suite]
+        if case.suite != BOGOTA_DEVNET:
+            return _OTHER_BOGOTA[case.suite]
+        return _DROPPED_8298 if _DROPPED_8298_DIR in case.path else _BOGOTA.get(case.group)
     for table in (NOT_YET_AT.get(case.fork, {}), NOT_YET):
         for key in (case.group, case.group.split("/")[0]):
             if (entry := table.get(key)) is not None:

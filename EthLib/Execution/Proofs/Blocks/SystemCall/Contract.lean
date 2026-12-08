@@ -112,7 +112,6 @@ def Answer {fork : Fork} (state : TransactionState) (result : Option U256) (evm 
 
 variable {fork : Fork} {code : ByteArray} {message : Message fork} {pc : Nat} {gas : Nat}
   {state : TransactionState} {substate : Substate} {returnData : ByteArray}
-  {created : Std.ExtTreeSet Address}
 
 /-- An answer from a state that reads as `state` is an answer from `state`. -/
 theorem Answer.of_readsAs {after : TransactionState} {result : Option U256} {evm : Evm fork Nat}
@@ -228,7 +227,7 @@ private theorem processSystemMessage_of_run (Meter : Type) [GasMeter Meter]
     (hparis : .paris ≤ fork) (hcode : codeAt block target = .ok code)
     (hpre : Precompiles.addedAt target.toU256.toNat = none)
     (hverifier : isProtocolVerifier fork target = false)
-    (hdelegate : delegatedAddress code = none)
+    (hdelegate : delegatedAddress fork code = none)
     (hrun : ∀ (message : Message fork) (state : TransactionState) (substate : Substate)
       (meter : Meter) (held : GasMeter.gasHeld meter ≤ message.gas),
       -- The first frame comes from the system address, to the contract.
@@ -250,12 +249,12 @@ private theorem processSystemMessage_of_run (Meter : Type) [GasMeter Meter]
             -- A top-level success writes the pending code hashes.
             Q state (stopped.state.writePendingCode fork) stopped.output) :
     ∃ out, (processMessageCall (Meter := Meter) env.chainId.toNat
-      (systemMessage env created target data) (.ofBlock block) (systemSubstate env target)).map
+      (systemMessage env target data) (.ofBlock block) (systemSubstate env target)).map
         (fun out => SystemCallOutput.mk out.state out.output out.error) = .ok out ∧
       out.error = none ∧
       Q ((TransactionState.ofBlock block).recordAccountRead target) out.state out.output := by
   have hfirst := prepareFirstFrame_of_value_eq_zero (Meter := Meter)
-    (chainId := env.chainId.toNat) (message := systemMessage env created target data)
+    (chainId := env.chainId.toNat) (message := systemMessage env target data)
     (state := .ofBlock block) (substate := systemSubstate env target) (paid := ∅) rfl rfl
     (EthLib.Base.mapError_ok_iff.mp hcode) (fun _ => hdelegate)
   generalize hF : Transactions.FirstFrame.ofMeter (Meter := Meter) _ _ _ _ _ = first at hfirst
@@ -288,7 +287,7 @@ private theorem processSystemMessage_of_run (Meter : Type) [GasMeter Meter]
   | ok ended =>
     rw [hc] at hp
     have hv : ended.val = stopped := Except.ok.inj hp
-    have ht : (systemMessage env created target data).target = some target := rfl
+    have ht : (systemMessage env target data).target = some target := rfl
     simp only [processMessageCall_unfold, hfirst, ht, hc, bind, Except.bind, pure, Except.pure,
       Except.map]
     refine ⟨_, rfl, ?_⟩
@@ -324,7 +323,7 @@ theorem systemCall_of_spec {env : BlockEnvironment fork} {block : State.BlockSta
     (hpre : Precompiles.addedAt target.toU256.toNat = none)
     -- From Hegotá, the address is not a protocol verifier, whose message runs no code.
     (hverifier : isProtocolVerifier fork target = false)
-    (hdelegate : delegatedAddress code = none)
+    (hdelegate : delegatedAddress fork code = none)
     -- The code must stop with no error, from every frame that a system call starts.
     (hspec : ∀ (message : Message fork) (state : TransactionState) (substate : Substate),
       -- Such a frame comes from the system address, to the contract, with the block and the data.
@@ -344,7 +343,7 @@ theorem systemCall_of_spec {env : BlockEnvironment fork} {block : State.BlockSta
           -- From Hegotá, it keeps the pending code hashes, so the call adopts no code.
           (.hegota ≤ fork → evm.state.pendingCode = state.pendingCode)) :
     -- The system call then succeeds, and its state and output meet `Q`.
-    ∃ out, systemCall env block created target data = .ok out ∧ out.error = none ∧
+    ∃ out, systemCall env block target data = .ok out ∧ out.error = none ∧
       -- In the conclusion, `Q` gets that start state.
       Q ((TransactionState.ofBlock block).recordAccountRead target) out.state out.output := by
   have hacc : ∀ state : TransactionState,
@@ -404,7 +403,7 @@ theorem systemCall_of_writesStorage {env : BlockEnvironment fork} {block : State
     (hpre : Precompiles.addedAt target.toU256.toNat = none)
     -- From Hegotá, the address is not a protocol verifier, whose message runs no code.
     (hverifier : isProtocolVerifier fork target = false)
-    (hdelegate : delegatedAddress code = none)
+    (hdelegate : delegatedAddress fork code = none)
     -- The storage of the contract in the block meets `P`.
     (hread : P (storageOf (.ofBlock block) target))
     -- From every frame that a system call starts on a storage that meets `P`, the code stops.
@@ -423,7 +422,7 @@ theorem systemCall_of_writesStorage {env : BlockEnvironment fork} {block : State
         -- From Hegotá, it keeps the pending code hashes, so the call adopts no code.
         (.hegota ≤ fork → evm.state.pendingCode = state.pendingCode)) :
     -- The system call then succeeds and returns `output` of the storage in the block.
-    ∃ out, systemCall env block created target data = .ok out ∧ out.error = none ∧
+    ∃ out, systemCall env block target data = .ok out ∧ out.error = none ∧
       out.output = output (storageOf (.ofBlock block) target) ∧
       -- Its state holds `store` of the storage in the block at the contract, and keeps the rest.
       WritesStorage target (store (storageOf (.ofBlock block) target)) (.ofBlock block)
@@ -491,7 +490,7 @@ theorem systemCall_of_mem_systemContracts {env : BlockEnvironment fork}
     --
     -- The code is not a delegation indicator.
     (supported : .glamsterdam ≤ fork → SupportedCode code = true)
-    (hdelegate : delegatedAddress code = none)
+    (hdelegate : delegatedAddress fork code = none)
     -- The code must stop with no error, from every frame that a system call starts.
     (hspec : ∀ (message : Message fork) (state : TransactionState) (substate : Substate),
       message.caller = SYSTEM_ADDRESS → message.currentTarget = contract.address →
@@ -503,7 +502,7 @@ theorem systemCall_of_mem_systemContracts {env : BlockEnvironment fork}
         fun evm => evm.error = none ∧ Q state evm.state evm.output ∧
           (.hegota ≤ fork → evm.state.pendingCode = state.pendingCode)) :
     -- The system call then succeeds, and its state and output meet `Q`.
-    ∃ out, systemCall env block created contract.address data = .ok out ∧ out.error = none ∧
+    ∃ out, systemCall env block contract.address data = .ok out ∧ out.error = none ∧
       Q ((TransactionState.ofBlock block).recordAccountRead contract.address) out.state
         out.output :=
   systemCall_of_spec (paris_le_of_mem_systemContracts hmem) supported hcode hsize
@@ -517,7 +516,7 @@ private theorem processSystemMessage_empty (Meter : Type) [GasMeter Meter] [Lawf
     {data : ByteArray} (hfork : .paris ≤ fork) (hcode : codeAt block target = .ok .empty)
     (hpre : Precompiles.addedAt target.toU256.toNat = none)
     (hverifier : isProtocolVerifier fork target = false) :
-    (processMessageCall (Meter := Meter) env.chainId.toNat (systemMessage env created target data)
+    (processMessageCall (Meter := Meter) env.chainId.toNat (systemMessage env target data)
       (.ofBlock block) (systemSubstate env target)).map (fun out =>
         SystemCallOutput.mk out.state out.output out.error) =
       .ok ⟨(TransactionState.ofBlock block).recordAccountRead target, .empty, none⟩ := by
@@ -540,7 +539,7 @@ theorem systemCall_of_empty {env : BlockEnvironment fork} {block : State.BlockSt
     (hpre : Precompiles.addedAt target.toU256.toNat = none)
     -- From Hegotá, the address is not a protocol verifier, whose message runs no code.
     (hverifier : isProtocolVerifier fork target = false) :
-    systemCall env block created target data =
+    systemCall env block target data =
       .ok ⟨(TransactionState.ofBlock block).recordAccountRead target, .empty, none⟩ := by
   by_cases hglam : .glamsterdam ≤ fork
   · rw [systemCall_of_glamsterdam hglam]

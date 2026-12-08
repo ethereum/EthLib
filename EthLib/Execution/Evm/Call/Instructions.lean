@@ -97,7 +97,7 @@ structure Callee where
   --
   -- From Hegotá, an indicator at a protocol verifier names none: a call to it halts, by EIP-8141.
   let delegate :=
-    if fork ≥ .pectra ∧ !isProtocolVerifier fork address then delegatedAddress code else none
+    if fork ≥ .pectra ∧ !isProtocolVerifier fork address then delegatedAddress fork code else none
   match delegate with
   | some delegate =>
     -- The access to the delegate costs a warm access if the delegate is accessed, else a cold one.

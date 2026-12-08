@@ -172,11 +172,13 @@ inductive Fork where
 
   EthLib leaves out EIP-7805, which the consensus specification of Heze does not hold.
 
-  On the execution layer it holds EIP-8141 with its proof frames, EIP-8151 and EIP-8298.
+  On the execution layer it holds EIP-8141 with its proof frames and its reserved nonce keys.
+
+  It also holds EIP-7851, EIP-8151 and the execution side of EIP-8483.
 
   That is the scope of the execution layer of hegota-devnet-0.
 
-  Heze also holds EIP-8015 and EIP-8365, which EIP-8081 only considers or proposes.
+  Heze also holds EIP-8015 and EIP-8365, and the consensus side of EIP-8483.
 
   On 2026-11-03 all of these EIPs are Drafts, and so is EIP-8081.
 

@@ -91,33 +91,20 @@ def nonceChangeOfJson (j : Json) : Read NonceChange := do
     index := ← uint32 "index" (← field "block access list" fs "index")
     nonce := ← uint64 "value" (← field "block access list" fs "value") }
 
-/-- The JSON object of a `CodeChange`, with the fields of the access-list schema.
-
-An adopted code hash of EIP-8298 adds a field, which no RPC schema publishes yet. -/
+/-- The JSON object of a `CodeChange`, with the fields of the access-list schema. -/
 def codeChangeJson (c : CodeChange) : Json :=
   -- The index as a quantity, and the code as data.
-  --
-  -- The adopted code hash, if any, as 32 bytes of data, named after the item of the list.
-  Json.mkObj ([("index", quantityJson c.index.toNat), ("code", dataJson c.code.data.toList)] ++
-    match c.codeHash with
-    | none => []
-    | some codeHash => [("newCodeHash", dataJson codeHash.toList)])
+  Json.mkObj [
+    ("index", quantityJson c.index.toNat),
+    ("code", dataJson c.code.data.toList)]
 
-/-- Read a `CodeChange` from the fields of its JSON schema, with an adopted code hash if any. -/
-def codeChangeOfJson (j : Json) : Read CodeChange :=
-  match blockAccessFields ["index", "code", "newCodeHash"] j with
-  -- EIP-8298: code that SETCODEFROM adopted carries its code hash in a third field.
-  | .ok fs => do
-    return {
-      index := ← uint32 "index" (← field "block access list" fs "index")
-      code := ← bytes "code" (← field "block access list" fs "code")
-      codeHash := some (← hash32 "newCodeHash" (← field "block access list" fs "newCodeHash")) }
-  | .error _ => do
-    let fs ← blockAccessFields ["index", "code"] j
-    -- The index fits 32 bits, and the code is any bytes.
-    return {
-      index := ← uint32 "index" (← field "block access list" fs "index")
-      code := ← bytes "code" (← field "block access list" fs "code") }
+/-- Read a `CodeChange` from the fields of its JSON schema. -/
+def codeChangeOfJson (j : Json) : Read CodeChange := do
+  let fs ← blockAccessFields ["index", "code"] j
+  -- The index fits 32 bits, and the code is any bytes.
+  return {
+    index := ← uint32 "index" (← field "block access list" fs "index")
+    code := ← bytes "code" (← field "block access list" fs "code") }
 
 /-- The JSON object of a `SlotChanges`, with the fields of the access-list schema. -/
 def slotChangesJson (c : SlotChanges) : Json :=

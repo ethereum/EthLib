@@ -17,7 +17,7 @@ From Hegotá, a delegation to a protocol verifier is followed the same way, and 
 Sources: [EIP-7702, Delegation indicator][eip7702] and [EIP-8141, Protocol verifiers][eip8141].
 
 [eip7702]: https://eips.ethereum.org/EIPS/eip-7702#delegation-indicator
-[eip8141]: https://github.com/ethereum/EIPs/blob/7188434ff8a816c192663fb8b150ae344ad52fa3/EIPS/eip-8141.md#protocol-verifiers
+[eip8141]: https://github.com/ethereum/EIPs/blob/d44d2fd4d748a6b5620529e377349d865e9fc7f0/EIPS/eip-8141.md#protocol-verifiers
 -/
 
 @[expose] public section
@@ -41,7 +41,7 @@ theorem processMessageCall_of_delegatedPrecompile {target delegate precompile : 
       .ok first)
     -- The recipient holds code that delegates to `delegate` when its frame starts.
     (hcode : first.state.getCode (first.state.getAccount target).codeHash = .ok code)
-    (hdel : delegatedAddress code = some delegate)
+    (hdel : delegatedAddress fork code = some delegate)
     -- The transaction maps `delegate` to a precompile of the fork.
     (hmap : message.txEnv.precompiles delegate = some precompile)
     (hpre : Precompiles.isPrecompile fork precompile.toU256.toNat = true)
@@ -83,7 +83,7 @@ theorem processMessageCall_of_delegatedVerifier {target delegate : Address}
       .ok first)
     -- The recipient holds code that delegates to `delegate` when its frame starts.
     (hcode : first.state.getCode (first.state.getAccount target).codeHash = .ok code)
-    (hdel : delegatedAddress code = some delegate)
+    (hdel : delegatedAddress fork code = some delegate)
     -- The delegate is a protocol verifier.
     (hverifier : isProtocolVerifier fork delegate = true)
     (h : processMessageCall (Meter := Meter) chainId message state substate auths paid =

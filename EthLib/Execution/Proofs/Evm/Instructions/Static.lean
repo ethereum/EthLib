@@ -8,7 +8,7 @@ public import EthLib.Execution.Proofs.Evm.Instructions.LogData
 public import EthLib.Execution.Proofs.Evm.Instructions.MemoryData
 public import EthLib.Execution.Proofs.Evm.Instructions.Return
 public import EthLib.Execution.Proofs.Evm.Instructions.SelfDestruct
-public import EthLib.Execution.Evm.Instructions.SetCodeFrom
+public import EthLib.Execution.Evm.Instructions.SetSelfDelegate
 public import EthLib.Execution.Proofs.Evm.Instructions.StackOnly
 public import EthLib.Execution.Proofs.Evm.Instructions.Storage
 public import EthLib.Execution.Proofs.Evm.Instructions.TransientStorage
@@ -348,59 +348,6 @@ theorem staticStep_accessStorageKey (evm : Evm fork Meter) (address : Address) (
   exact ⟨by rw [h]; exact .refl _, by rw [h], by rw [h], by rw [h], by rw [h], by rw [h],
     by rw [h], accessesLe_accessStorageKey evm address key, by rw [h], by rw [h]⟩
 
-omit [GasMeter Meter] in
-/-- A source of SETCODEFROM is valid in a frame exactly when it is valid with more reads.
-
-The two frames count the same accounts as created before the message. -/
-theorem validSource_of_readsMore {a b : Evm fork Meter} (h : a.state.ReadsMore b.state)
-    (earlier : b.message.txEnv.createdEarlier = a.message.txEnv.createdEarlier)
-    (source : Address) : validSource b source = validSource a source := by
-  unfold validSource
-  simp only [h.getAccountOptional, h.getCode, h.createdAccounts, earlier]
-
-omit [GasMeter Meter] in
-/-- A valid source of SETCODEFROM exists, holds code, and is not created in the state. -/
-theorem validSource_eq_true {evm : Evm fork Meter} {source : Address}
-    (h : validSource evm source = .ok true) :
-    (evm.state.getAccount source).codeHash ≠ State.EMPTY_CODE_HASH ∧
-      source ∉ evm.state.createdAccounts ∧
-      ∃ code, evm.state.getCode (evm.state.getAccount source).codeHash = .ok code ∧
-        code[0]? ≠ some 0xef := by
-  unfold validSource at h
-  unfold State.TransactionState.getAccount
-  split at h
-  · cases h
-  · rename_i account hacc
-    simp only [hacc, Option.getD_some]
-    split at h
-    · cases h
-    · rename_i hne
-      cases hc : evm.state.getCode account.codeHash with
-      | error e => simp [hc, bind, Except.bind, Except.mapError] at h
-      | ok code =>
-        simp only [hc, bind, Except.bind, Except.mapError, pure, Except.pure, Except.ok.injEq,
-          Bool.and_eq_true, decide_eq_true_eq, ne_eq] at h
-        exact ⟨hne, h.1.2, code, rfl, h.1.1⟩
-
-omit [GasMeter Meter] in
-/-- A valid source of SETCODEFROM is not among the accounts that its environment counts as created.
-
-From Hegotá, a system call counts there the accounts that earlier calls at its position created. -/
-theorem not_mem_createdEarlier_of_validSource {evm : Evm fork Meter} {source : Address}
-    (h : validSource evm source = .ok true) : source ∉ evm.message.txEnv.createdEarlier := by
-  unfold validSource at h
-  split at h
-  · cases h
-  · split at h
-    · cases h
-    · rename_i account _ _
-      cases hc : evm.state.getCode account.codeHash with
-      | error e => simp [hc, bind, Except.bind, Except.mapError] at h
-      | ok code =>
-        simp only [hc, bind, Except.bind, Except.mapError, pure, Except.pure, Except.ok.injEq,
-          Bool.and_eq_true, decide_eq_true_eq] at h
-        exact h.2
-
 /-- An exceptional halt is a static step. -/
 theorem staticStep_exceptionalHalt (evm : Evm fork Meter) (e : EvmError) :
     StaticStep evm (exceptionalHalt evm e) :=
@@ -719,10 +666,10 @@ theorem staticStep_instruction_of_isStatic {op : Op}
         exact staticStep_approveStep_of_hegota hfork hp h
       · cases hf
     · exact StaticStep.of_sameContext (frameStep_sameContext hf hop h)
-  · -- SETCODEFROM fails in a static frame.
-    cases op <;> simp only [setcodefromOpStep, Option.some.injEq, reduceCtorEq] at hf
+  · -- SETSELFDELEGATE fails in a static frame.
+    cases op <;> simp only [setselfdelegateOpStep, Option.some.injEq, reduceCtorEq] at hf
     subst hf
-    unfold setcodefromStep at h
+    unfold setselfdelegateStep at h
     rw [ite_eq_left_of_eq_true _ _ (eq_true static)] at h
     cases h
 

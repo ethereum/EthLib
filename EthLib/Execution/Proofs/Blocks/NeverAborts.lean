@@ -46,6 +46,10 @@ theorem stateTransition_eq_error_invalid {chain : BlockChain} {block : Block for
     (nonceManager : .provisional ≤ fork →
       (∃ frame, .frame frame ∈ block.transactions ∧ frame.nonceKeys ≠ []) →
       NonceManagerReady ⟨chain.state, ∅, ∅, ∅, ∅⟩)
+    -- From Hegotá, no indicator of EIP-7851 has the hash of the empty code.
+    --
+    -- It is an assumption on Keccak-256, which fails only for an explicit collision.
+    (apart : .hegota ≤ fork → Transactions.IndicatorsNotEmpty)
     -- Every nonce of the state is at most `2^64 - 1`, by EIP-2681.
     --
     -- The state holds the code of every account.
@@ -68,7 +72,7 @@ theorem stateTransition_eq_error_invalid {chain : BlockChain} {block : Block for
     intro error
     cases error with
     | noAccount a =>
-      exact stateTransition_ne_noAccount chain block nonceManager checkSeal a |>.imp
+      exact stateTransition_ne_noAccount chain block nonceManager apart checkSeal a |>.imp
         (· ∘ (· ▸ h)) (· ∘ (· ▸ h))
     | missingCode c =>
       exact stateTransition_ne_missingCode chain block checkSeal available c |>.imp

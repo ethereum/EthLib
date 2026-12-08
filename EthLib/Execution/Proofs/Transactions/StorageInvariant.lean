@@ -151,7 +151,7 @@ theorem prepareFirstFrame_keepsAt (hyp : CodeHyp code) {chainId : Nat} {message 
       -- A call to `address` finds no delegate, since its code names none.
       obtain ⟨rfl, rfl⟩ := hcode hat hold
       split at hdel
-      · rw [hyp.noDelegate] at hdel
+      · rw [hyp.noDelegate fork] at hdel
         cases hdel
       · cases hdel
 
@@ -324,7 +324,7 @@ From Hegotá, its run keeps the pending code hash at `address`. -/
 def CallApart (chainId : Nat) (message : Message fork) (state : TransactionState)
     (substate : Substate) (auths : List Authorization) (paid : Std.ExtTreeSet Address) : Prop :=
   (∀ auth ∈ auths, ¬Collides code (delegationCode auth)) ∧
-    CallAll (Meter := Meter) (fun reached => ¬Collides code reached.output) chainId message state
+    CallAll (Meter := Meter) (FrameApart code) chainId message state
       substate auths paid ∧
     RunKeepsPending (Meter := Meter) address code chainId message state substate auths paid
 
@@ -337,7 +337,7 @@ From Hegotá, its run keeps the pending code hash at `address`. -/
 def TransactionApartWith (env : BlockEnvironment fork) (block : State.BlockState)
     (included : Included) (tx : Transaction) (out : TransactionOutput) : Prop :=
   (∀ auth ∈ tx.authorizations, ¬Collides code (delegationCode auth)) ∧
-    TransactionAll Meter (fun reached => ¬Collides code reached.output) env block included tx out ∧
+    TransactionAll Meter (FrameApart code) env block included tx out ∧
     ∀ {target bought message output settled},
       TransactionRun Meter env block included tx out target bought message output settled →
       RunKeepsPending (Meter := Meter) address code env.chainId.toNat

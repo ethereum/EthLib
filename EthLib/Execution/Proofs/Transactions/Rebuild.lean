@@ -4,6 +4,7 @@ public import EthLib.Execution.Proofs.Evm.Call.Codes
 public import EthLib.Execution.Proofs.Transactions.Unfold
 public import EthLib.Execution.Proofs.Transactions.Authorization
 public import EthLib.Execution.Proofs.Transactions.Deletion
+public import EthLib.Execution.Proofs.Transactions.EcdsaDisabled
 public import EthLib.Execution.Proofs.Transactions.FirstFrameRel
 public import EthLib.Execution.Proofs.Transactions.SettlementRebuild
 
@@ -62,7 +63,7 @@ theorem storage_setCode {tx tx' : TransactionState} {address : Address}
       ({ tx.getAccount address with codeHash := keccak256 code } = EMPTY_ACCOUNT ∧
         tx'.storageWrites = tx.storageWrites.erase address ∧
         tx'.storageClears = tx.storageClears.insert address) := by
-  dsimp only [TransactionState.setCode] at h
+  dsimp only [TransactionState.setCode, TransactionState.storeCode] at h
   split at h <;>
   · rcases storage_modifyState h with hs | ⟨hf, hs⟩
     · exact .inl hs
@@ -135,15 +136,15 @@ The other is the codes that the block wrote.
 
 So they are finitely many.
 
-SETCODEFROM, by [EIP-8298][eip8298], makes this needed from Hegotá.
+SETSELFDELEGATE, by [EIP-7851][eip7851], makes this needed from Hegotá.
 
 It is an assumption on Keccak-256: it fails only for an explicit collision.
 
-It can give an account with nonce 0 such a code.
+It can give an account with nonce 0 the hash of its indicator.
 
-An authorization would then store the indicator under the hash of that account.
+An authorization would then store its own indicator under that hash, if the two hashes collide.
 
-[eip8298]: https://github.com/ethereum/EIPs/blob/06f4e92ed06a8a123e39df4e437119583b621e86/EIPS/eip-8298.md#setcodefrom
+[eip7851]: https://github.com/ethereum/EIPs/blob/2531ce094ea203db1999382143aa12b081b524e1/EIPS/eip-7851.md#setselfdelegate
 -/
 def IndicatorsApart (auths : List Authorization) (tx : TransactionState) : Prop :=
   ∀ auth ∈ auths, ∀ code, tx.getCode (keccak256 (delegationCode auth)) = .ok code →
@@ -477,18 +478,18 @@ theorem prepareFirstFrame_rebuildState {block : BlockState} {chainId : Nat}
 
 /-! ## The pending code hashes
 
-From Hegotá, SETCODEFROM records the code hash of a valid source as pending.
+From Hegotá, SETSELFDELEGATE records the hash of an indicator of EIP-7851 as pending.
 
-That code does not start with 0xef, so it is no delegation indicator.
+That indicator is no indicator of EIP-7702, whose marker differs.
 
 The end of the message adopts each pending code hash, at an account that may have nonce 0. -/
 
 section Pending
 
-/-- Each code read at a pending code hash does not start with 0xef. -/
+/-- Each code read at a pending code hash is no indicator of EIP-7702. -/
 def PendingApart (tx : TransactionState) : Prop :=
   ∀ (address : Address) (codeHash : Hash32), tx.pendingCode[address]? = some codeHash →
-    ∀ code, tx.getCode codeHash = .ok code → code[0]? ≠ some 0xef
+    ∀ code, tx.getCode codeHash = .ok code → isValidDelegation code = false
 
 /-- The same pending code hashes and the same codes keep the invariant. -/
 theorem PendingApart.of_same {tx tx' : TransactionState}
@@ -551,21 +552,36 @@ private theorem stepRules_apartKept :
     exact apartKept_of_same (parent_selfdestructTransfer hst) hp (congrFun hc)
   incrementNonce _ _ _ h := apartKept_of_same (TransactionState.parent_incrementNonce h)
     (TransactionState.pendingCode_modifyState h) (congrFun (TransactionState.getCode_modifyState h))
-  -- The new pending code hash is that of a valid source, whose code does not start with 0xef.
-  setPendingCode _ evm source hv _ := by
-    obtain ⟨-, -, code, hcode, hef⟩ := validSource_eq_true hv
-    refine ⟨rfl, fun _ v address codeHash hpend stored hread => ?_⟩
-    simp only [TransactionState.setPendingCode, Std.ExtTreeMap.getElem?_insert] at hpend
-    split at hpend
-    · cases hpend
-      have hsame : stored = code := by
-        have hread' : evm.state.getCode (evm.state.getAccount source).codeHash = .ok stored :=
-          hread
-        rw [hcode] at hread'
-        exact (Except.ok.inj hread').symm
-      rw [hsame]
-      exact hef
-    · exact v address codeHash hpend stored hread
+  -- The new pending code hash is that of an indicator of EIP-7851, stored under it.
+  selfDelegate _ evm delegate _ _ _ := by
+    refine ⟨(selfDelegateState_fields _ _ _).1, fun _ v address codeHash hpend stored hread => ?_⟩
+    have hind : isValidDelegation (ecdsaDisabledIndicator delegate) = false :=
+      isValidDelegation_eq_false_of_isEcdsaDisabledDelegation
+        (isEcdsaDisabledDelegation_ecdsaDisabledIndicator delegate)
+    rcases getCode_selfDelegateState evm.state evm.message.currentTarget delegate codeHash with
+      e | ⟨-, -, e⟩
+    -- The code under the hash did not change.
+    · rw [e] at hread
+      rw [pendingCode_selfDelegateState] at hpend
+      obtain ⟨k, hk⟩ : ∃ k : Hash32, k = keccak256 (ecdsaDisabledIndicator delegate) := ⟨_, rfl⟩
+      rw [← hk, Std.ExtTreeMap.getElem?_insert] at hpend
+      split at hpend
+      · have hc : codeHash = k := (Option.some.inj hpend).symm
+        -- The hash is that of the indicator: its code is empty, or the indicator.
+        by_cases he : codeHash = EMPTY_CODE_HASH
+        · rw [he, getCode_empty_hash] at hread
+          cases hread
+          exact isValidDelegation_empty
+        · have hself := getCode_selfDelegateState_self evm.state evm.message.currentTarget
+            delegate (by rw [← hk, ← hc]; exact he)
+          rw [← hk, ← hc, e, hread] at hself
+          cases hself
+          exact hind
+      · exact v address codeHash hpend stored hread
+    -- The code under the hash is the indicator.
+    · rw [e] at hread
+      cases hread
+      exact hind
   incorporate h := by
     rw [state_incorporateChild]
     exact h
@@ -624,12 +640,12 @@ private theorem apartKept_restoreTxState {snapshot tx : TransactionState}
 private theorem apartKept_depositCode {state : TransactionState} {evm after : Evm fork Meter}
     (kept : ApartKept fork state evm.state) (h : depositCode fork state evm = .ok after) :
     ApartKept fork state after.state := by
-  rcases depositCode_cases_rules h with hs | hs | ⟨hrules, hs⟩ | hs
+  rcases depositCode_cases_rules h with hs | hs | ⟨hrules, hs⟩
   · rw [hs]
     exact apartKept_restoreTxState kept.1
   · rw [hs]
     exact kept
-  -- From London, a deployed code does not start with 0xef.
+  -- From London, a deployed code does not start with 0xef, so it is no indicator.
   · refine kept.trans ⟨TransactionState.parent_setCode hs, fun hf v => ?_⟩
     intro address codeHash hpend code hread
     rw [TransactionState.pendingCode_setCode hs] at hpend
@@ -638,24 +654,11 @@ private theorem apartKept_depositCode {state : TransactionState} {evm after : Ev
       exact v address codeHash hpend code hread
     · rw [heq] at hread
       cases hread
-      exact hrules.2 (Nat.le_trans (by decide) hf)
-  -- The write of one pending code hash drops it and keeps every code.
-  · rw [hs]
-    refine kept.trans ⟨(TransactionState.writePendingCodeOf_fields _ _).1, fun _ v => ?_⟩
-    unfold TransactionState.writePendingCodeOf
-    split
-    · next codeHash _ =>
-      intro other hash hpend code hread
-      rw [Std.ExtTreeMap.getElem?_erase] at hpend
-      split at hpend
-      · cases hpend
-      · have hc : ({ evm.state.adoptCode evm.message.currentTarget codeHash with
-            pendingCode := evm.state.pendingCode.erase evm.message.currentTarget } :
-              TransactionState).getCode hash = evm.state.getCode hash :=
-          getCode_adoptCode _ _ _ hash
-        rw [hc] at hread
-        exact v other hash hpend code hread
-    · exact v
+      cases hv : isValidDelegation evm.output with
+      | false => rfl
+      | true =>
+        exact absurd (getElem?_zero_of_isValidDelegation hv)
+          (hrules.2 (Nat.le_trans (by decide) hf))
 
 /-- Every successful call and creation keeps the relation from the state it starts from.
 
@@ -699,10 +702,15 @@ theorem PendingApart.processCreateMessage [LawfulGasMeter Meter] (hfork : .hegot
 
 /-- From Hegotá, the write of the pending code hashes keeps the property.
 
-Each pending code hash names code that the state holds and that does not start with 0xef. -/
+Each pending code hash is that of an indicator of EIP-7851, and names code that the state holds.
+
+That code is no indicator of EIP-7702.
+
+No indicator of EIP-7851 may have the hash of the empty code. -/
 theorem _root_.EthLib.Execution.Evm.RebuildState.writePendingCode_of
     {block : BlockState} {tx : TransactionState} (valid : RebuildState fork block tx)
-    (pending : .hegota ≤ fork → PendingCodesValid tx ∧ PendingApart tx) :
+    (pending : .hegota ≤ fork → PendingCodesValid tx ∧ PendingApart tx)
+    (nonempty : .hegota ≤ fork → IndicatorsNotEmpty) :
     RebuildState fork block (tx.writePendingCode fork) := by
   by_cases hfork : fork < .hegota
   · rw [TransactionState.writePendingCode_of_lt tx hfork]
@@ -713,8 +721,9 @@ theorem _root_.EthLib.Execution.Evm.RebuildState.writePendingCode_of
     (P := fun t => RebuildState fork block t ∧ t.getCode = tx.getCode) fork ⟨valid, rfl⟩
     ?_ ?_).1
   · intro t address codeHash hp ⟨vt, ht⟩
-    obtain ⟨nonempty, code, hread⟩ := pv address codeHash hp
-    refine ⟨(vt.adoptCode hf (ht ▸ hread) (pa address codeHash hp code hread) nonempty).1, ?_⟩
+    obtain ⟨-, code, hread⟩ := pv address codeHash hp
+    refine ⟨(vt.adoptCode hf (ht ▸ hread) (pa address codeHash hp code hread)
+      (pv.ne_empty (nonempty hf) hp)).1, ?_⟩
     funext hash
     rw [getCode_adoptCode, ht]
   -- Clearing the pending code hashes changes no account, code or write.
@@ -731,7 +740,9 @@ In a frame transaction, keyed nonces need a nonce or code at the nonce manager.
 
 From Hegotá, no code that the state returns may collide with an indicator of the list.
 
-From Hegotá, the state must hold no pending code hash. -/
+From Hegotá, the state must hold no pending code hash.
+
+From Hegotá, no indicator of EIP-7851 may have the hash of the empty code. -/
 theorem processMessageCall_rebuildState [LawfulGasMeter Meter]
     (hfork : .spuriousDragon ≤ fork) {block : BlockState}
     {chainId : Nat}
@@ -739,6 +750,7 @@ theorem processMessageCall_rebuildState [LawfulGasMeter Meter]
     {auths : List Authorization} {paid : Std.ExtTreeSet Address} {output : CallOutput}
     (apart : .hegota ≤ fork → IndicatorsApart auths state)
     (hpending : .hegota ≤ fork → state.pendingCode = ∅)
+    (nonempty : .hegota ≤ fork → IndicatorsNotEmpty)
     (valid : RebuildState fork block state)
     (htarget : ∀ target, message.target = some target → message.currentTarget = target)
     (approve : ∀ view, message.txEnv.frame = some view →
@@ -779,7 +791,7 @@ theorem processMessageCall_rebuildState [LawfulGasMeter Meter]
       rw [state_ofFrame]
       split
       · exact v
-      · exact v.writePendingCode_of p
+      · exact v.writePendingCode_of p nonempty
     split at h
     · rename_i hnone
       obtain ⟨⟨evm, used⟩, hrun, h⟩ := bind_ok_iff.mp h
@@ -1028,12 +1040,15 @@ theorem IndicatorsApart.buyGas {env : BlockEnvironment fork} {state state' : Tra
   rw [getCode_buyGas h]
   exact apart
 
-/-- From Dencun, a run of a transaction with any gas meter keeps what its end needs. -/
+/-- From Dencun, a run of a transaction with any gas meter keeps what its end needs.
+
+From Hegotá, no indicator of EIP-7851 may have the hash of the empty code. -/
 private theorem runTransaction_rebuildEnd [LawfulGasMeter Meter] (hfork : .dencun ≤ fork)
     {env : BlockEnvironment fork} {block : BlockState}
     {included : Included}
     {tx : Transaction} {output : TransactionOutput}
     (apart : .hegota ≤ fork → IndicatorsApart tx.authorizations (.ofBlock block))
+    (nonempty : .hegota ≤ fork → IndicatorsNotEmpty)
     (code : ∀ hash code, (TransactionState.ofBlock block).getCode hash = .ok code →
       keccak256 code = hash)
     (delegations : DelegationsHaveNonce fork (.ofBlock block))
@@ -1047,7 +1062,7 @@ private theorem runTransaction_rebuildEnd [LawfulGasMeter Meter] (hfork : .dencu
   -- So do its authorizations and its message, on the codes of the block state.
   have vout := processMessageCall_rebuildState (Nat.le_trans (by decide) hfork)
     (fun hfork => (apart hfork).buyGas hBought)
-    (fun _ => pendingCode_buyGas hBought)
+    (fun _ => pendingCode_buyGas hBought) nonempty
     (message := { message with reservoir := (allocateGas fork tx included.intrinsicGas).reservoir })
     vb htarget (fun _ hv => by simp_all) hOutput
   -- So does the settlement of the gas.
@@ -1073,11 +1088,14 @@ Each code read in the block state before it must have its hash.
 
 That state must hold no delegation at an account with nonce 0.
 
-From Hegotá, no code that it returns may collide with an indicator that the transaction lists. -/
+From Hegotá, no code that it returns may collide with an indicator that the transaction lists.
+
+From Hegotá, no indicator of EIP-7851 may have the hash of the empty code. -/
 theorem processTransaction_rebuildEnd (hfork : .dencun ≤ fork)
     {env : BlockEnvironment fork}
     {block : BlockState} {included : Included} {tx : Transaction} {output : TransactionOutput}
     (apart : .hegota ≤ fork → IndicatorsApart tx.authorizations (.ofBlock block))
+    (nonempty : .hegota ≤ fork → IndicatorsNotEmpty)
     (code : ∀ hash code, (TransactionState.ofBlock block).getCode hash = .ok code →
       keccak256 code = hash)
     (delegations : DelegationsHaveNonce fork (.ofBlock block))
@@ -1085,7 +1103,7 @@ theorem processTransaction_rebuildEnd (hfork : .dencun ≤ fork)
     RebuildEnd fork block output.state := by
   rw [processTransaction_unfold] at h
   split at h
-  · exact runTransaction_rebuildEnd hfork apart code delegations h
-  · exact runTransaction_rebuildEnd hfork apart code delegations h
+  · exact runTransaction_rebuildEnd hfork apart nonempty code delegations h
+  · exact runTransaction_rebuildEnd hfork apart nonempty code delegations h
 
 end EthLib.Execution.Transactions

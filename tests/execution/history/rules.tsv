@@ -242,6 +242,7 @@ Execution.Evm.GasCosts.OPCODE_RETURNDATASIZE	-	2
 Execution.Evm.GasCosts.OPCODE_SAR	-	3
 Execution.Evm.GasCosts.OPCODE_SDIV	-	5
 Execution.Evm.GasCosts.OPCODE_SELFBALANCE	-	5
+Execution.Evm.GasCosts.OPCODE_SETSELFDELEGATE	-	9500
 Execution.Evm.GasCosts.OPCODE_SGT	-	3
 Execution.Evm.GasCosts.OPCODE_SHL	-	3
 Execution.Evm.GasCosts.OPCODE_SHR	-	3

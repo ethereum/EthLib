@@ -25,7 +25,7 @@ The sets play the part of a block access list in [EIP-7928, Scope and Inclusion]
 The frames follow [EIP-8141][eip-8141].
 
 [bal]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7928.md#scope-and-inclusion
-[eip-8141]: https://github.com/ethereum/EIPs/blob/7188434ff8a816c192663fb8b150ae344ad52fa3/EIPS/eip-8141.md#behavior
+[eip-8141]: https://github.com/ethereum/EIPs/blob/d44d2fd4d748a6b5620529e377349d865e9fc7f0/EIPS/eip-8141.md#behavior
 -/
 
 @[expose] public section
@@ -204,7 +204,7 @@ end Checks
 
 /-! ## The pending code hashes
 
-From Hegotá, SETCODEFROM records a pending code hash for the account of its frame.
+From Hegotá, SETSELFDELEGATE records a pending code hash for the account of its frame.
 
 The end of a frame that succeeds adopts each one, so each such account must be in the sets.
 
@@ -288,8 +288,8 @@ theorem frameSteps_frameKeeps (block : BlockState) {blockEnv : BlockEnvironment 
     valid.2.1.of_readsMore (.recordAccountRead _ _),
     pendingRead_of_readsMore (.recordAccountRead _ _) valid.2.2⟩
   clearTransient valid := ⟨valid.1.trans ⟨⟨fun _ h => h, fun _ _ h => h⟩, rfl, fun _ h => h,
-    fun _ => .inr (.inr (.inl rfl)), .of_same fun _ => rfl, .of_sub fun _ _ h => h,
-    .of_sub fun _ _ h => h⟩, ⟨valid.2.1.account, valid.2.1.slot⟩, valid.2.2⟩
+    fun _ => .inr (.inr (.inl rfl)), .of_sub fun _ _ h => h⟩, ⟨valid.2.1.account,
+    valid.2.1.slot⟩, valid.2.2⟩
   withReads := fun {_ _ _ state read _} valid hprep => by
     have hr := readsLe_prepareFirstFrame_error hprep
     have hm : state.ReadsMore (state.withReadsOf read) := ⟨rfl, hr.accountReads, hr.storageReads⟩
@@ -462,14 +462,11 @@ theorem proveClaim_agrees {block : BlockState} (covers : CoversBlock block accou
         ((run.state.recordAccountRead (env.tx.resolveTarget frame)).getAccount
           (env.tx.resolveTarget frame)).codeHash := by
     refine hag1.getCode_eq ?_
-    rcases horigin1.1 (env.tx.resolveTarget frame) with
-      he | hw | heq | ⟨-, source, hs, heq⟩ | ⟨-, _, hp⟩
+    rcases horigin1.1 (env.tx.resolveTarget frame) with he | hw | heq | ⟨-, _, hp⟩
     · exact .inl he
     · exact .inr (.inl hw)
     · rw [heq]
       exact .inr (.inr (covers.code (env.tx.resolveTarget frame) ht))
-    · rw [heq]
-      exact .inr (.inr (covers.code source (hin source hs)))
     -- The fresh state of the block has no pending code hash.
     · simp [TransactionState.ofBlock] at hp
   rw [hcode]
@@ -480,7 +477,7 @@ theorem proveClaim_agrees {block : BlockState} (covers : CoversBlock block accou
   rcases fetched with _ | verifierCode
   · cases h
   dsimp only at h ⊢
-  by_cases hdel : isValidDelegation verifierCode = true
+  by_cases hdel : isDelegation fork verifierCode = true
   · rw [ite_eq_left_of_eq_true _ _ (eq_true hdel)] at h ⊢
     cases h
     exact ⟨_, rfl, hag1⟩
@@ -1013,8 +1010,8 @@ theorem runFrames_agrees {block : BlockState} (covers : CoversBlock block accoun
       ⟨fun a ha => g.accountReads a ha, fun a k hk => g.storageReads a k hk⟩
     have hclear : AgreesOn account slot code { loop.run.state with transientStorage := ∅ }
         { s with transientStorage := ∅ } := by
-      obtain ⟨aw, sw, cw, ca, sc, -, ar, sr, ac, pc⟩ := has.tracker
-      exact ⟨has.parent, ⟨aw, sw, cw, ca, sc, rfl, ar, sr, ac, pc⟩⟩
+      obtain ⟨aw, sw, cw, ca, sc, -, ar, sr, pc⟩ := has.tracker
+      exact ⟨has.parent, ⟨aw, sw, cw, ca, sc, rfl, ar, sr, pc⟩⟩
     -- Every read of the frame stays to the end of the run.
     have hgrowO : outcome.run.state.ReadsLe run.state := by
       have h' := h

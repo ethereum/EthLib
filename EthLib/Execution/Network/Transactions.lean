@@ -136,7 +136,7 @@ That hash binds its signature hash to its proofs, and it reads the transaction, 
 A frame transaction with blobs comes in the network form too, and its body is the transaction.
 
 [eip-4844]: https://eips.ethereum.org/EIPS/eip-4844#networking
-[eip-8141]: https://github.com/ethereum/EIPs/blob/7188434ff8a816c192663fb8b150ae344ad52fa3/EIPS/eip-8141.md#networking
+[eip-8141]: https://github.com/ethereum/EIPs/blob/d44d2fd4d748a6b5620529e377349d865e9fc7f0/EIPS/eip-8141.md#networking
 -/
 def wireHash (tx : Encoded) : Hash32 :=
   match tx.item with
@@ -192,7 +192,7 @@ def mayBroadcastType (type : UInt8) : Bool :=
 
 A payload that does not decode to a frame transaction is held back too, such as a network form.
 
-[eip-8141]: https://github.com/ethereum/EIPs/blob/7188434ff8a816c192663fb8b150ae344ad52fa3/EIPS/eip-8141.md#networking -/
+[eip-8141]: https://github.com/ethereum/EIPs/blob/d44d2fd4d748a6b5620529e377349d865e9fc7f0/EIPS/eip-8141.md#networking -/
 def mayBroadcastFrame (payload : ByteArray) : Bool :=
   match FrameTransactions.FrameTransaction.decode payload with
   | .ok tx => tx.blobVersionedHashes.isEmpty

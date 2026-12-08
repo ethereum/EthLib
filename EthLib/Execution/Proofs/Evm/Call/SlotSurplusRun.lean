@@ -236,14 +236,6 @@ private theorem keepsStuck_setCode {tx tx' : TransactionState} {address other : 
   simp only [TransactionState.getStorageOriginal, TransactionState.createdAccounts_setCode h,
     TransactionState.parent_setCode h]
 
-/-- The write of the pending code hash of an address keeps every other account. -/
-private theorem keepsStuck_writePendingCodeOf (tx : TransactionState) {address other : Address}
-    (hne : other ≠ address) : KeepsStuck other tx (tx.writePendingCodeOf address) := by
-  unfold TransactionState.writePendingCodeOf
-  split
-  · exact keepsStuck_adoptCode tx hne
-  · exact .refl _ _
-
 /-- A step past the end of the code keeps the state. -/
 private theorem state_of_step_code_empty {evm after : Evm fork StateGasMeter}
     (hc : evm.code.size = 0) (h : step fork evm = .ok (.next after)) : after.state = evm.state := by
@@ -314,8 +306,9 @@ private theorem frameStepRules_held : FrameStepRules fork (Held (fork := fork)) 
       fun x => ((stepRules_keptOrWipedEmpty x).log log hs hsub hm hc).2
     incrementNonce := fun evm state hn h => conv (T.incrementNonce evm state hn h)
       fun x => ((stepRules_keptOrWipedEmpty x).incrementNonce evm state hn h).2
-    setPendingCode := fun hf evm source hv hr => conv (T.setPendingCode hf evm source hv hr)
-      fun x => ((stepRules_keptOrWipedEmpty x).setPendingCode hf evm source hv hr).2 }
+    selfDelegate := fun hf evm delegate code hc hd =>
+      conv (T.selfDelegate hf evm delegate code hc hd)
+        fun x => ((stepRules_keptOrWipedEmpty x).selfDelegate hf evm delegate code hc hd).2 }
 
 /-- The end of a successful SELFDESTRUCT keeps the relation. -/
 private theorem held_finishSelfdestruct {beneficiary : Address} {refund : Nat}
@@ -768,32 +761,20 @@ It may put back the state, with the meter of an init code that failed, or with a
 
 It may keep the state and the meter.
 
-It may store the code, and then its net state gas does not drop.
-
-From Hegotá, it may instead write the pending code hash of the account and keep the meter. -/
+It may store the code, and then its net state gas does not drop. -/
 private theorem depositCode_slots {snapshot : TransactionState}
     {evm after : Evm fork StateGasMeter} (h : depositCode fork snapshot evm = .ok after) :
     (after.state = evm.state.restoreTxState snapshot ∧
         (evm.error ≠ none ∧ after.gas = evm.gas ∨ after.gas = evm.gas.halt)) ∨
       (after.state = evm.state ∧ after.gas = evm.gas) ∨
       (evm.state.setCode fork evm.message.currentTarget evm.output = .ok after.state ∧
-        evm.gas.stateGasUsed ≤ after.gas.stateGasUsed) ∨
-      (after.state = evm.state.writePendingCodeOf evm.message.currentTarget ∧
-        after.gas = evm.gas) := by
+        evm.gas.stateGasUsed ≤ after.gas.stateGasUsed) := by
   unfold depositCode at h
   dsimp only at h
   split at h
   · rename_i hs
     cases h
     exact .inl ⟨rfl, .inl ⟨Option.isSome_iff_ne_none.mp hs, rfl⟩⟩
-  -- From Hegotá, a pending code hash fails with return data, else it is written, by EIP-8298.
-  split at h
-  · split at h
-    · cases h
-      exact .inl ⟨rfl, .inr rfl⟩
-    · obtain ⟨_, -, h⟩ := Base.bind_ok_iff.mp h
-      cases h
-      exact .inr (.inr (.inr ⟨rfl, rfl⟩))
   split at h
   · cases h
     exact .inl ⟨rfl, .inr rfl⟩
@@ -811,7 +792,7 @@ private theorem depositCode_slots {snapshot : TransactionState}
     exact .inl ⟨rfl, .inr rfl⟩
   obtain ⟨st, hst, h⟩ := Base.bind_ok_iff.mp h
   cases h
-  exact .inr (.inr (.inl ⟨Base.mapError_ok_iff.mp hst, stateGasUsed_le_chargeCodeDeposit hc⟩))
+  exact .inr (.inr ⟨Base.mapError_ok_iff.mp hst, stateGasUsed_le_chargeCodeDeposit hc⟩)
 
 /-- From Glamsterdam, a creation ends as it should, once its init code ends as a call does. -/
 private theorem createPays_depositCode (hfork : .glamsterdam ≤ fork) {message : Message fork}
@@ -860,7 +841,7 @@ private theorem createPays_depositCode (hfork : .glamsterdam ≤ fork) {message 
     rw [← hother address hne]
     exact hcodeM address hcd
   simp only [Int.mul_sub] at hprep hfloor
-  rcases depositCode_slots hd with ⟨hs, hg⟩ | ⟨hs, hg⟩ | ⟨hs, hg⟩ | ⟨hs, hg⟩
+  rcases depositCode_slots hd with ⟨hs, hg⟩ | ⟨hs, hg⟩ | ⟨hs, hg⟩
   · -- A failed creation puts back the state, and its meter is rolled back.
     have hres := keepsStuck_restoreTxState pevm cevm.1 cevm.2
     have hcard := counted_le_of (txEnv := message.txEnv) (here := message.currentTarget)
@@ -908,30 +889,6 @@ private theorem createPays_depositCode (hfork : .glamsterdam ≤ fork) {message 
         unfold TransactionState.getAccount
         rw [(TransactionState.getAccount_setCode hs).2 address (by rw [htarget]; exact hne)]
       rwa [hacc] at hcd
-    · intro view hv hf hkeys _ hn hcs
-      have hne : view.env.tx.sender ≠ message.currentTarget := fun heq => hnc (heq ▸ .inl hn)
-      exact (hsenderE view hv hf hkeys trivial).trans (hset _ hne) hn hcs
-  · -- The pending code hash goes to the address, which keeps its nonce, and the meter stays.
-    have htarget : evm.message.currentTarget = message.currentTarget := by rw [hmsg]
-    have hso : ∀ address, address ≠ message.currentTarget →
-        after.state.getAccount address = evm.state.getAccount address := fun address hne => by
-      unfold TransactionState.getAccount
-      rw [hs, (TransactionState.sameOutside_writePendingCodeOf _ _ address
-        (by simpa [htarget] using hne)).1]
-    have hset : ∀ address, address ≠ message.currentTarget →
-        KeepsStuck address evm.state after.state :=
-      fun address hne => hs ▸ keepsStuck_writePendingCodeOf _ (by rw [htarget]; exact hne)
-    have hcard := counted_le_of (txEnv := message.txEnv) (here := message.currentTarget)
-      (here' := message.currentTarget)
-      (hs ▸ nonceOrCodeFreshSlots_writePendingCodeOf hnonce_evm)
-      (stuckFreshSlots_subset_of fun _ _ _ _ hne => ⟨hne, hset _ (Ne.symm hne)⟩)
-    refine ⟨⟨kcreate, cevm.of_created (by
-        rw [hs]; exact (TransactionState.writePendingCodeOf_fields _ _).2.2.2.1)⟩,
-      ⟨hmeter.1.trans hgrant, hmeter.2.1.trans hcomm, ?_⟩, fun address hne hcd => ?_, ?_⟩
-    · rw [hg]
-      simp only [Int.mul_sub] at hcard ⊢
-      omega
-    · exact hcodeE address hne (by rwa [hso address hne] at hcd)
     · intro view hv hf hkeys _ hn hcs
       have hne : view.env.tx.sender ≠ message.currentTarget := fun heq => hnc (heq ▸ .inl hn)
       exact (hsenderE view hv hf hkeys trivial).trans (hset _ hne) hn hcs

@@ -85,14 +85,6 @@ theorem sameOutside_setPendingCode (tx : TransactionState) (address : Address)
     (codeHash : Hash32) : SameOutside [] tx (tx.setPendingCode address codeHash) :=
   SameOutside.refl _ tx
 
-/-- Writing the pending code hash of an address touches that address only. -/
-theorem sameOutside_writePendingCodeOf (tx : TransactionState) (address : Address) :
-    SameOutside [address] tx (tx.writePendingCodeOf address) := by
-  unfold writePendingCodeOf
-  split
-  · exact fun other hmem => sameOutside_adoptCode tx address _ other hmem
-  · exact SameOutside.refl _ tx
-
 /-- Writing the pending code hashes touches the addresses that have one only. -/
 theorem sameOutside_writePendingCode (fork : Fork) (tx : TransactionState) :
     SameOutside (tx.pendingCode.toList.map (·.1)) tx (tx.writePendingCode fork) := by
@@ -246,7 +238,7 @@ The code itself is kept under its hash, so the statement leaves it out. -/
 theorem sameOutside_setCode {fork : Fork} {tx tx' : TransactionState} {address : Address}
     {code : ByteArray} (h : tx.setCode fork address code = .ok tx') :
     SameOutside [address] tx tx' := by
-  dsimp only [setCode] at h
+  dsimp only [setCode, storeCode] at h
   split at h
   · exact sameOutside_modifyState h
   · -- Storing the code changes no account, storage or transient storage.
@@ -473,11 +465,6 @@ theorem parent_setPendingCode (tx : TransactionState) (address : Address) (codeH
     (tx.setPendingCode address codeHash).parent = tx.parent :=
   rfl
 
-/-- Writing the pending code hash of an address keeps the block of the state. -/
-theorem parent_writePendingCodeOf (tx : TransactionState) (address : Address) :
-    (tx.writePendingCodeOf address).parent = tx.parent :=
-  (writePendingCodeOf_fields tx address).1
-
 /-- Writing the pending code hashes keeps the block of the state. -/
 theorem parent_writePendingCode (fork : Fork) (tx : TransactionState) :
     (tx.writePendingCode fork).parent = tx.parent :=
@@ -487,7 +474,7 @@ theorem parent_writePendingCode (fork : Fork) (tx : TransactionState) :
 theorem parent_setCode {fork : Fork} {tx tx' : TransactionState} {address : Address}
     {code : ByteArray} (h : tx.setCode fork address code = .ok tx') :
     tx'.parent = tx.parent := by
-  dsimp only [setCode] at h
+  dsimp only [setCode, storeCode] at h
   split at h
   · exact parent_modifyState h
   · exact (parent_modifyState h).trans rfl

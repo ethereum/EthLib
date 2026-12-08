@@ -504,7 +504,9 @@ With nonce keys, `address` must not be the nonce manager, unless the run starts 
 
 There an approval with payment writes its slots by EIP-8250, though no frame runs there.
 
-From Hegotá, the run starts with no pending code hash. -/
+From Hegotá, the run starts with no pending code hash.
+
+From Hegotá, no indicator of EIP-7851 may have the hash of the empty code. -/
 theorem keptOrWipedEmpty_processMessageCall_of_away {chainId : Nat} {message : Message fork}
     {state : State.TransactionState} {substate : Substate} {auths : List Authorization}
     {paid : Std.ExtTreeSet Address} {output : CallOutput}
@@ -515,7 +517,8 @@ theorem keptOrWipedEmpty_processMessageCall_of_away {chainId : Nat} {message : M
     (creates : message.target = none → message.codeAddress = none)
     (codeless : CodelessAtZero address state auths)
     (keys : KeyedNoncesElsewhere address message.txEnv ∨ substate.frame.payer.isSome)
-    (pending : .hegota ≤ fork → state.pendingCode = ∅) :
+    (pending : .hegota ≤ fork → state.pendingCode = ∅)
+    (apart : .hegota ≤ fork → IndicatorsNotEmpty) :
     KeptOrWipedEmpty address state output.state ∧
       (address ∉ substate.accountsToDelete → address ∉ output.accountsToDelete) := by
   rw [processMessageCall_unfold] at h
@@ -563,7 +566,8 @@ theorem keptOrWipedEmpty_processMessageCall_of_away {chainId : Nat} {message : M
       rw [state_ofFrame]
       split
       · exact k
-      · exact k.trans (keptOrWipedEmpty_writePendingCode fun hf o c hp => (valid hf o c hp).1)
+      · exact k.trans (keptOrWipedEmpty_writePendingCode fun hf _ _ hp =>
+        (valid hf).ne_empty (apart hf) hp)
     split at h
     · rename_i hnone
       rw [hnone] at hfar
@@ -611,12 +615,15 @@ An authorization from `address` at nonce 0 must find no code there.
 
 An account empty at the end was empty at the start.
 
+From Hegotá, no indicator of EIP-7851 may have the hash of the empty code.
+
 It runs with the gas meter `Meter`. -/
 theorem keptOrWipedEmpty_runTransaction_of_away {env : BlockEnvironment fork}
     {block : State.BlockState} {included : Included} {tx : Transaction} {out : TransactionOutput}
     (h : runTransaction Meter env block included tx = .ok out)
     (away : TransactionAway Meter address env block included tx out)
-    (codeless : CodelessAtZero address (.ofBlock block) tx.authorizations) :
+    (codeless : CodelessAtZero address (.ofBlock block) tx.authorizations)
+    (apart : .hegota ≤ fork → IndicatorsNotEmpty) :
     KeptOrWipedEmpty address (.ofBlock block) out.state := by
   obtain ⟨target, bought, message, output, settled, run⟩ := runTransaction_eq_ok h
   have far := away run
@@ -636,7 +643,7 @@ theorem keptOrWipedEmpty_runTransaction_of_away {env : BlockEnvironment fork}
   obtain ⟨km, unmarked⟩ := keptOrWipedEmpty_processMessageCall_of_away houtput far hfunded
     (fun hn => codeAddress_transactionMessage (message := message) hmessage hn) hcodeless
     (.inl (.of_none (by show message.txEnv.frame = none; rw [txEnv_transactionMessage hmessage])))
-    (fun _ => (pendingCode_buyGas hbought).trans rfl)
+    (fun _ => (pendingCode_buyGas hbought).trans rfl) apart
   -- The transaction starts with no account to delete.
   have hmarks := unmarked (by simp [startSubstate, Substate.empty])
   exact kb.trans (km.trans ((keptOrWipedEmpty_settleGas hsettle).trans
@@ -650,6 +657,8 @@ An authorization from `address` at nonce 0 must find no code there.
 
 An account empty at the end was empty at the start.
 
+From Hegotá, no indicator of EIP-7851 may have the hash of the empty code.
+
 It runs with the gas meter of its fork. -/
 theorem keptOrWipedEmpty_processTransaction_of_away {env : BlockEnvironment fork}
     {block : State.BlockState} {included : Included} {tx : Transaction} {out : TransactionOutput}
@@ -657,12 +666,13 @@ theorem keptOrWipedEmpty_processTransaction_of_away {env : BlockEnvironment fork
     (away : fork < .glamsterdam → TransactionAway Nat address env block included tx out)
     (awayState : .glamsterdam ≤ fork →
       TransactionAway StateGasMeter address env block included tx out)
-    (codeless : CodelessAtZero address (.ofBlock block) tx.authorizations) :
+    (codeless : CodelessAtZero address (.ofBlock block) tx.authorizations)
+    (apart : .hegota ≤ fork → IndicatorsNotEmpty) :
     KeptOrWipedEmpty address (.ofBlock block) out.state := by
   by_cases hglam : .glamsterdam ≤ fork
   · rw [processTransaction_of_glamsterdam hglam ] at h
-    exact keptOrWipedEmpty_runTransaction_of_away h (awayState hglam) codeless
+    exact keptOrWipedEmpty_runTransaction_of_away h (awayState hglam) codeless apart
   · rw [processTransaction_of_lt_glamsterdam (Nat.lt_of_not_le hglam)] at h
-    exact keptOrWipedEmpty_runTransaction_of_away h (away (Nat.lt_of_not_le hglam)) codeless
+    exact keptOrWipedEmpty_runTransaction_of_away h (away (Nat.lt_of_not_le hglam)) codeless apart
 
 end EthLib.Execution.Transactions

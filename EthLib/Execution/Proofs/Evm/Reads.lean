@@ -354,7 +354,7 @@ So is APPROVE, which reads the accounts it writes, by EIP-8141. -/
 theorem reads_instruction {op : Op} {run : Evm fork Meter → Except EvmError (Evm fork Meter)}
     {evm after : Evm fork Meter} (hrun : instruction fork op = some run)
     (ordinary : op ∉ [.balance, .selfbalance, .extcodesize, .extcodecopy, .extcodehash,
-      .sload, .sstore, .selfdestruct, .setcodefrom,
+      .sload, .sstore, .selfdestruct, .setselfdelegate,
       .approve])
     (h : run evm = .ok after) :
     after.state.accountReads = evm.state.accountReads ∧
@@ -416,7 +416,7 @@ theorem reads_instruction {op : Op} {run : Evm fork Meter → Except EvmError (E
   rcases orElse_eq_some hrun with hf | hf
   · have hs := (frameStep_sameContext hf (fun e => ordinary (by simp [e])) h).state
     exact ⟨by rw [hs], by rw [hs]⟩
-  · cases op <;> simp only [setcodefromOpStep, Option.some.injEq, reduceCtorEq] at hf
+  · cases op <;> simp only [setselfdelegateOpStep, Option.some.injEq, reduceCtorEq] at hf
     exact absurd (by simp) ordinary
 
 end EthLib.Execution.Evm

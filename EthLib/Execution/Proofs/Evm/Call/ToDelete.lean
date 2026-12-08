@@ -157,7 +157,10 @@ theorem stepRules_deletesCreated (hfork : .dencun ≤ fork) :
   log _ hs hsub _ _ := .of_eq (by rw [hs]) (by rw [hsub])
   selfdestruct _ _ h := deletesCreated_finishSelfdestruct hfork h
   incrementNonce _ _ _ h := .of_eq (TransactionState.createdAccounts_modifyState h) rfl
-  setPendingCode _ _ _ _ _ := .of_eq rfl rfl
+  selfDelegate _ evm delegate _ _ _ := by
+    obtain ⟨_, e⟩ := selfDelegateState_eq evm.state evm.message.currentTarget delegate
+    rw [e]
+    exact .of_eq rfl rfl
   incorporate h := deletesCreated_incorporateChild h
 
 /-- From Cancun, every successful step of every frame keeps the relation.
@@ -217,13 +220,6 @@ theorem message_depositCode {snapshot : TransactionState} {evm after : Evm fork 
   · cases h
     rfl
   split at h
-  · split at h
-    · cases h
-      rfl
-    · obtain ⟨_, -, h⟩ := Base.bind_ok_iff.mp h
-      cases h
-      rfl
-  split at h
   · cases h
     rfl
   split at h
@@ -245,13 +241,11 @@ theorem createdAccounts_depositCode {snapshot : TransactionState} {evm after : E
     after.state.createdAccounts = evm.state.createdAccounts ∧ after.substate = evm.substate := by
   obtain ⟨hsub, -, hstate⟩ := depositCode_cases h
   refine ⟨?_, hsub⟩
-  rcases hstate with hs | hs | hs | hs
+  rcases hstate with hs | hs | hs
   · rw [hs]
     rfl
   · rw [hs]
   · exact TransactionState.createdAccounts_setCode hs
-  · rw [hs]
-    exact (TransactionState.writePendingCodeOf_fields _ _).2.2.2.1
 
 /-- From Cancun, every call and creation that returns a frame keeps the created accounts.
 
@@ -367,7 +361,10 @@ theorem stepRules_noNewMarks (hfork : .provisional ≤ fork) :
   log _ _ hsub _ _ x hx := by rw [hsub] at hx; exact hx
   selfdestruct _ _ h x hx := (finishSelfdestruct_keeps_of_provisional hfork h) ▸ hx
   incrementNonce _ _ _ _ x hx := hx
-  setPendingCode _ _ _ _ _ x hx := hx
+  selfDelegate _ evm delegate _ _ _ := by
+    obtain ⟨_, e⟩ := selfDelegateState_eq evm.state evm.message.currentTarget delegate
+    rw [e]
+    exact fun x hx => hx
   incorporate h x hx := by
     rcases mem_accountsToDelete_incorporateChild.mp hx with hx | ⟨-, hx⟩
     · exact hx

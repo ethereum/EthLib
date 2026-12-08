@@ -93,9 +93,10 @@ private theorem stepRules_createdRel : StepRules fork (CreatedRel (fork := fork)
     ⟨stepRules_readsLe.incrementNonce evm state hn h,
       CreatedRead.of_readsLe (stepRules_readsLe.incrementNonce evm state hn h)
         (TransactionState.createdAccounts_modifyState h)⟩
-  setPendingCode hf evm source hv hr :=
-    ⟨stepRules_readsLe.setPendingCode hf evm source hv hr,
-      CreatedRead.of_readsLe (stepRules_readsLe.setPendingCode hf evm source hv hr) rfl⟩
+  selfDelegate hf evm delegate code hc hd :=
+    ⟨stepRules_readsLe.selfDelegate hf evm delegate code hc hd,
+      CreatedRead.of_readsLe (stepRules_readsLe.selfDelegate hf evm delegate code hc hd)
+        (selfDelegateState_fields _ _ _).2.2.2.1⟩
   incorporate h := by
     unfold CreatedRel
     rw [state_incorporateChild]

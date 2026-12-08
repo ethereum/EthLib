@@ -1,5 +1,6 @@
 module
 
+public import EthLib.Execution.Evm.Delegation
 public import EthLib.Execution.Proofs.State.Frame
 
 /-!
@@ -19,6 +20,8 @@ namespace EthLib.Execution.Transactions
 open EthLib.Base (Address Bytes32 Fork Hash32 U256)
 open EthLib.Execution.State (Account EMPTY_CODE_HASH TransactionState)
 open EthLib.Execution.State.TransactionState
+open EthLib.Cryptography.Hash.Keccak (keccak256)
+open EthLib.Execution.Evm (ecdsaDisabledIndicator)
 
 /-- Whether the state holds the code of every account. -/
 def HasCodes (state : TransactionState) : Prop :=
@@ -219,23 +222,6 @@ theorem pendingCodesHeld_setPendingCode {state : TransactionState} {address : Ad
     exact held
   · exact pending other hash h
 
-/-- The write of the pending code hash of one address keeps the code of every account available. -/
-theorem hasCodes_writePendingCodeOf {state : TransactionState} {address : Address}
-    (available : HasCodes state) (pending : PendingCodesHeld state) :
-    HasCodes (state.writePendingCodeOf address) := by
-  unfold writePendingCodeOf
-  split
-  · next codeHash hp => exact hasCodes_adoptCode available (pending address codeHash hp)
-  · exact available
-
-/-- The write of the pending code hash of one address keeps pre-transaction availability. -/
-theorem hasPreCodes_writePendingCodeOf {state : TransactionState} {address : Address}
-    (available : HasPreCodes state) : HasPreCodes (state.writePendingCodeOf address) := by
-  unfold writePendingCodeOf
-  split
-  · exact hasPreCodes_adoptCode available
-  · exact available
-
 /-- The write of every pending code hash keeps the code of every account available. -/
 theorem hasCodes_writePendingCode {fork : Fork} {state : TransactionState}
     (available : HasCodes state) (pending : PendingCodesHeld state) :
@@ -382,12 +368,28 @@ theorem hasPreCodes_incorporateTxIntoBlock {state : TransactionState}
 
 /-! ## Pending code hashes -/
 
-/-- Each pending code hash is not the empty code hash, and names code that the state holds.
+/-- Each pending code hash is the hash of an indicator of EIP-7851, and names code the state holds.
 
-SETCODEFROM records only the code hash of a valid source, whose code it has read. -/
+SETSELFDELEGATE records only such a hash, and stores the indicator under it. -/
 def PendingCodesValid (state : TransactionState) : Prop :=
   ∀ (address : Address) (codeHash : Hash32), state.pendingCode[address]? = some codeHash →
-    codeHash ≠ EMPTY_CODE_HASH ∧ ∃ code, state.getCode codeHash = .ok code
+    (∃ delegate, codeHash = keccak256 (ecdsaDisabledIndicator delegate)) ∧
+      ∃ code, state.getCode codeHash = .ok code
+
+/-- No indicator of EIP-7851 has the Keccak-256 hash of the empty code.
+
+It is an assumption on Keccak-256: it fails only for an explicit collision with the empty code.
+
+From Hegotá, the write of a pending indicator needs it to leave the account some code. -/
+def IndicatorsNotEmpty : Prop :=
+  ∀ delegate, keccak256 (ecdsaDisabledIndicator delegate) ≠ EMPTY_CODE_HASH
+
+/-- A valid pending code hash is not the hash of the empty code, when no indicator has it. -/
+theorem PendingCodesValid.ne_empty {state : TransactionState} (valid : PendingCodesValid state)
+    (apart : IndicatorsNotEmpty) {address : Address} {codeHash : Hash32}
+    (h : state.pendingCode[address]? = some codeHash) : codeHash ≠ EMPTY_CODE_HASH := by
+  obtain ⟨⟨delegate, rfl⟩, -⟩ := valid address codeHash h
+  exact apart delegate
 
 /-- Valid pending code hashes name code that the state holds. -/
 theorem PendingCodesValid.held {state : TransactionState} (valid : PendingCodesValid state) :
@@ -408,12 +410,14 @@ theorem pendingCodesValid_of_codes {state state' : TransactionState}
     (valid : PendingCodesValid state) : PendingCodesValid state' := by
   intro address codeHash hp
   rw [pending] at hp
-  obtain ⟨nonempty, code, read⟩ := valid address codeHash hp
-  exact ⟨nonempty, code, codes codeHash code read⟩
+  obtain ⟨indicator, code, read⟩ := valid address codeHash hp
+  exact ⟨indicator, code, codes codeHash code read⟩
 
-/-- A pending code hash that is not empty, and whose code the state holds, keeps them valid. -/
+/-- A pending hash of an indicator of EIP-7851, whose code the state holds, keeps them valid. -/
 theorem pendingCodesValid_setPendingCode {state : TransactionState} {address : Address}
-    {codeHash : Hash32} (nonempty : codeHash ≠ EMPTY_CODE_HASH)
+    {codeHash : Hash32}
+    (indicator : ∃ delegate,
+      codeHash = keccak256 (ecdsaDisabledIndicator delegate))
     (held : ∃ code, state.getCode codeHash = .ok code) (valid : PendingCodesValid state) :
     PendingCodesValid (state.setPendingCode address codeHash) := by
   intro other hash h
@@ -422,7 +426,7 @@ theorem pendingCodesValid_setPendingCode {state : TransactionState} {address : A
   simp only [setPendingCode, Std.ExtTreeMap.getElem?_insert] at h
   split at h
   · cases h
-    exact ⟨nonempty, held⟩
+    exact ⟨indicator, held⟩
   · exact valid other hash h
 
 /-- A rollback to a snapshot of the same block brings back its valid pending code hashes. -/
@@ -431,26 +435,6 @@ theorem pendingCodesValid_restoreTxState {state snapshot : TransactionState}
     PendingCodesValid (state.restoreTxState snapshot) :=
   pendingCodesValid_of_codes (state := snapshot) rfl
     (fun codeHash _ read => (getCode_restoreTxState parent codeHash).trans read) valid
-
-/-- The write of the pending code hash of one address keeps the others valid. -/
-theorem pendingCodesValid_writePendingCodeOf {state : TransactionState} {address : Address}
-    (valid : PendingCodesValid state) : PendingCodesValid (state.writePendingCodeOf address) := by
-  unfold writePendingCodeOf
-  split
-  · next codeHash _ =>
-      intro other hash h
-      obtain ⟨h1, -, h3, -⟩ := adoptCode_fields state address codeHash
-      have code : ({ state.adoptCode address codeHash with
-          pendingCode := state.pendingCode.erase address } : TransactionState).getCode =
-          state.getCode := by
-        funext hash
-        simp only [getCode, h1, h3]
-      rw [code]
-      simp only [Std.ExtTreeMap.getElem?_erase] at h
-      split at h
-      · cases h
-      · exact valid other hash h
-  · exact valid
 
 /-- The write of every pending code hash keeps them valid: from Hegotá, none is left. -/
 theorem pendingCodesValid_writePendingCode {fork : Fork} {state : TransactionState}
@@ -469,8 +453,8 @@ theorem pendingCodesValid_of_held {state state' : TransactionState}
     (valid : PendingCodesValid state) : PendingCodesValid state' := by
   intro address codeHash hp
   rw [pending] at hp
-  obtain ⟨nonempty, available⟩ := valid address codeHash hp
-  exact ⟨nonempty, held codeHash available⟩
+  obtain ⟨indicator, available⟩ := valid address codeHash hp
+  exact ⟨indicator, held codeHash available⟩
 
 /-- A change of an account keeps the pending code hashes valid. -/
 theorem pendingCodesValid_modifyState {fork : Fork} {state state' : TransactionState}
@@ -509,10 +493,7 @@ theorem pendingCodesValid_moveEther {fork : Fork} {state state' : TransactionSta
 theorem pendingCodesValid_setCode {fork : Fork} {state state' : TransactionState}
     {address : Address} {code : ByteArray} (h : state.setCode fork address code = .ok state')
     (valid : PendingCodesValid state) : PendingCodesValid state' := by
-  have pending : state'.pendingCode = state.pendingCode := by
-    unfold setCode at h
-    rw [pendingCode_modifyState h]
-    split <;> rfl
+  have pending : state'.pendingCode = state.pendingCode := pendingCode_setCode h
   exact pendingCodesValid_of_held pending (fun _ available => exists_getCode_setCode h available)
     valid
 
