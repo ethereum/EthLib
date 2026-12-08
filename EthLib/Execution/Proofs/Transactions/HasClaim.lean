@@ -36,21 +36,27 @@ open EthLib.Execution.State
 
 /-! ## Leading proof frames -/
 
-/-- Every frame in a leading prefix of proof frames without the batch flag proves its claim. -/
+/-- Every frame in a leading prefix of proof frames without the batch flag proves its claim.
+
+Each claim runs on the writes and the block of `base`, since a claim before it only reads. -/
 private theorem runFrames_leading_proof {fork : Fork} {blockEnv : BlockEnvironment fork}
-    {env : FrameTxEnv} {gasPrice : Nat} {precompiles : Address → Option Address} :
+    {env : FrameTxEnv} {gasPrice : Nat} {precompiles : Address → Option Address}
+    {base : TransactionState} :
     ∀ (frames : List Frame) (index : Nat) (loop : FrameLoop) (run : FrameRun),
       runFrames fork blockEnv env gasPrice precompiles frames index loop = .ok run →
       loop.skip = false → loop.batch = none →
+      SameWrites { loop.run.state with transientStorage := ∅ } base →
+      loop.run.state.parent = base.parent →
       ∀ (k : Nat) (hk : k < frames.length),
         (∀ (j : Nat) (hj : j ≤ k),
           (frames[j]'(Nat.lt_of_le_of_lt hj hk)).mode = .proof ∧
             (frames[j]'(Nat.lt_of_le_of_lt hj hk)).flags.atomicBatch = false) →
         ∃ (run0 : FrameRun) (state1 : TransactionState),
-          proveClaim fork blockEnv env gasPrice precompiles (index + k) (frames[k]'hk) run0 =
-            .ok (true, state1)
-  | [], _, _, _, _, _, _, _, hk, _ => absurd hk (Nat.not_lt_zero _)
-  | frame :: rest, index, loop, run, hrun, hskip, hbatch, k, hk, hpre => by
+          SameWrites run0.state base ∧ run0.state.parent = base.parent ∧
+            proveClaim fork blockEnv env gasPrice precompiles (index + k) (frames[k]'hk) run0 =
+              .ok (true, state1)
+  | [], _, _, _, _, _, _, _, _, _, hk, _ => absurd hk (Nat.not_lt_zero _)
+  | frame :: rest, index, loop, run, hrun, hskip, hbatch, hwrites, hparent, k, hk, hpre => by
     obtain ⟨hmode, hflag⟩ := hpre 0 (Nat.zero_le _)
     dsimp only [List.getElem_cons_zero] at hmode hflag
     rw [runFrames] at hrun
@@ -88,7 +94,8 @@ private theorem runFrames_leading_proof {fork : Fork} {blockEnv : BlockEnvironme
         cases k with
         | zero =>
           rw [Nat.add_zero]
-          exact ⟨_, state1, hclaim⟩
+          exact ⟨{ loop.run with state := { loop.run.state with transientStorage := ∅ } }, state1,
+            hwrites, hparent, hclaim⟩
         | succ k1 =>
           have hnoClaimFail : ¬(frame.mode = .proof ∧ FrameStatus.success = .failure) :=
             fun hc => FrameStatus.noConfusion hc.2
@@ -98,9 +105,17 @@ private theorem runFrames_leading_proof {fork : Fork} {blockEnv : BlockEnvironme
             fun hc => FrameStatus.noConfusion hc.2
           simp only [↓reduceIte, hnoClaimFail, hnoVerify, hnoAssert, hbatch] at htail
           have hk1 : k1 < rest.length := Nat.lt_of_succ_lt_succ hk
+          -- The claim only reads, so the next frame starts from the same writes and block.
+          obtain ⟨hsame, hsameParent, -⟩ := proveClaim_sameWrites hclaim
+          have hnext : SameWrites { state1 with transientStorage := ∅ } base :=
+            ⟨hsame.accountWrites.trans hwrites.accountWrites,
+              hsame.storageWrites.trans hwrites.storageWrites,
+              hsame.codeWrites.trans hwrites.codeWrites,
+              hsame.storageClears.trans hwrites.storageClears, hwrites.transientStorage⟩
           obtain ⟨run0, state2, hrec⟩ :=
             runFrames_leading_proof rest (index + 1) _ run htail (by split <;> rfl)
-              (by split <;> rfl) k1 hk1 fun j hj => by
+              (by split <;> rfl) (by split <;> exact hnext)
+              (by split <;> exact hsameParent.trans hparent) k1 hk1 fun j hj => by
                 have hstep := hpre (j + 1) (Nat.succ_le_succ hj)
                 simpa only [List.getElem_cons_succ] using hstep
           have hidx : index + 1 + k1 = index + (k1 + 1) := by omega
@@ -126,7 +141,9 @@ private theorem leading_proof_of_validateFrameTransaction {fork : Fork} {tx : Fr
 
 /-! ## `HASCLAIM` soundness -/
 
-/-- Any `HASCLAIM` query that holds in an accepted frame transaction comes from a proved claim. -/
+/-- Any `HASCLAIM` query that holds in an accepted frame transaction comes from a proved claim.
+
+The claim runs on the writes and the block of the starting state, which fix the verifier's code. -/
 theorem processFrameTransaction_hasClaim {fork : Fork} {blockEnv : BlockEnvironment fork}
     {validation : FrameValidation} {env : FrameTxEnv} {fees : FrameFees}
     {baseFee blobBaseFee : Nat} {state : TransactionState}
@@ -137,7 +154,9 @@ theorem processFrameTransaction_hasClaim {fork : Fork} {blockEnv : BlockEnvironm
       state precompiles = .ok out)
     (hclaim : env.hasClaim verifier key msg = true) :
     ∃ (i : Nat) (hi : i < env.tx.frames.length) (run0 : FrameRun) (state1 : TransactionState),
-      (env.tx.frames[i]'hi).mode = .proof ∧
+      SameWrites run0.state { state with transientStorage := ∅ } ∧
+        run0.state.parent = state.parent ∧
+        (env.tx.frames[i]'hi).mode = .proof ∧
         (env.tx.resolveTarget (env.tx.frames[i]'hi)).toU256 = verifier ∧
         ((env.tx.frames[i]'hi).resolveClaim (U256.fromBeBytes env.signatureHash)).1 = key ∧
         ((env.tx.frames[i]'hi).resolveClaim (U256.fromBeBytes env.signatureHash)).2.1 = msg ∧
@@ -151,11 +170,11 @@ theorem processFrameTransaction_hasClaim {fork : Fork} {blockEnv : BlockEnvironm
   obtain ⟨⟨hmode, htarget⟩, hkey, hmsg⟩ := hmatch
   unfold processFrameTransaction at hproc
   obtain ⟨run, hrun, -⟩ := bind_ok_iff.mp hproc
-  obtain ⟨run0, state1, hproved⟩ :=
-    runFrames_leading_proof env.tx.frames 0 (.start env.tx state) run hrun rfl rfl i hi
-      (leading_proof_of_validateFrameTransaction hval hi hmode)
+  obtain ⟨run0, state1, hwrites, hparent, hproved⟩ :=
+    runFrames_leading_proof env.tx.frames 0 (.start env.tx state) run hrun rfl rfl
+      (SameWrites.refl _) rfl i hi (leading_proof_of_validateFrameTransaction hval hi hmode)
   rw [Nat.zero_add] at hproved
-  exact ⟨i, hi, run0, state1, hmode, htarget, hkey, hmsg, hproved⟩
+  exact ⟨i, hi, run0, state1, hwrites, hparent, hmode, htarget, hkey, hmsg, hproved⟩
 
 /-- At a protocol verifier, a `HASCLAIM` match paid warm access and passed the check. -/
 theorem processFrameTransaction_hasClaim_of_isProtocolVerifier {fork : Fork}
@@ -177,7 +196,7 @@ theorem processFrameTransaction_hasClaim_of_isProtocolVerifier {fork : Fork}
         proveWithProtocolVerifier blockEnv.verifiers address key.toBeBytes msg.toBeBytes
           (frame.data.extract PROOF_CLAIM_LENGTH frame.data.size)
           (frame.limits.execution.toNat - accountAccessCost fork false) = true := by
-  obtain ⟨i, hi, run0, state1, hmode, htargetU, hkey, hmsg, hproved⟩ :=
+  obtain ⟨i, hi, run0, state1, -, -, hmode, htargetU, hkey, hmsg, hproved⟩ :=
     processFrameTransaction_hasClaim hval hproc hclaim
   have htarget : env.tx.resolveTarget (env.tx.frames[i]'hi) = address :=
     Address.toU256_injective htargetU
