@@ -174,7 +174,9 @@ theorem CrossStoreDirectSafetyEvidence.apriori {anchor : Store preset fork}
     --
     -- Assume also that from Gloas the registry limit is at most `2^40`, as on mainnet and minimal.
     (room : .glamsterdam ≤ fork → AnchorRegistryRoom preset anchorState horizon)
-    (small : .glamsterdam ≤ fork → preset.VALIDATOR_REGISTRY_LIMIT.toNat ≤ 2 ^ 40) :
+    (small : .glamsterdam ≤ fork → preset.VALIDATOR_REGISTRY_LIMIT.toNat ≤ 2 ^ 40)
+    -- The anchor is before PQ.
+    (beforePq : fork < .pq) :
     AnchorAprioriEvidence (e := e) pre horizon last := by
   obtain ⟨a, honestA, b, honestB, i, j, timeA, timeB, second, selected, -, -, stateA, stateB,
     left, right, -, -, heldA, heldB, -, -, bound⟩ := evidence
@@ -199,7 +201,10 @@ theorem CrossStoreDirectSafetyEvidence.apriori {anchor : Store preset fork}
       (e.heldState_registry_small anchorStore anchored anchorSlot slots bounded room small honestA
         timeA heldA left)
       (e.heldState_registry_small anchorStore anchored anchorSlot slots bounded room small honestB
-        timeB heldB right)⟩
+        timeB heldB right)
+      (.inl beforePq) (.inl beforePq) (pre.not_legacyKeyCollision_of_lt_pq beforePq)
+      (fun late => absurd beforePq (Nat.not_lt_of_le late))
+      (fun late => absurd beforePq (Nat.not_lt_of_le late))⟩
 
 /-- Cross-store justified evidence gives the a priori bound from the anchor, at every fork. -/
 theorem CrossStoreJustifiedEvidence.apriori {anchor : Store preset fork}
@@ -224,7 +229,9 @@ theorem CrossStoreJustifiedEvidence.apriori {anchor : Store preset fork}
     --
     -- Assume also that from Gloas the registry limit is at most `2^40`, as on mainnet and minimal.
     (room : .glamsterdam ≤ fork → AnchorRegistryRoom preset anchorState horizon)
-    (small : .glamsterdam ≤ fork → preset.VALIDATOR_REGISTRY_LIMIT.toNat ≤ 2 ^ 40) :
+    (small : .glamsterdam ≤ fork → preset.VALIDATOR_REGISTRY_LIMIT.toNat ≤ 2 ^ 40)
+    -- The anchor is before PQ.
+    (beforePq : fork < .pq) :
     AnchorAprioriEvidence (e := e) pre horizon last := by
   obtain ⟨a, honestA, b, honestB, i, j, timeA, timeB, first, second, selected, -, -, -,
     stateA, stateB, left, right, -, -, heldA, heldB, -, -, bound⟩ := evidence
@@ -249,7 +256,10 @@ theorem CrossStoreJustifiedEvidence.apriori {anchor : Store preset fork}
       (e.heldState_registry_small anchorStore anchored anchorSlot slots bounded room small honestA
         timeA heldA left)
       (e.heldState_registry_small anchorStore anchored anchorSlot slots bounded room small honestB
-        timeB heldB right)⟩
+        timeB heldB right)
+      (.inl beforePq) (.inl beforePq) (pre.not_legacyKeyCollision_of_lt_pq beforePq)
+      (fun late => absurd beforePq (Nat.not_lt_of_le late))
+      (fun late => absurd beforePq (Nat.not_lt_of_le late))⟩
 
 /-- Historical direct-safety evidence gives the a priori bound from the anchor, at every fork. -/
 theorem HistoricalDirectSafetyEvidence.apriori {anchor : Store preset fork}
@@ -274,7 +284,9 @@ theorem HistoricalDirectSafetyEvidence.apriori {anchor : Store preset fork}
     --
     -- Assume also that from Gloas the registry limit is at most `2^40`, as on mainnet and minimal.
     (room : .glamsterdam ≤ fork → AnchorRegistryRoom preset anchorState horizon)
-    (small : .glamsterdam ≤ fork → preset.VALIDATOR_REGISTRY_LIMIT.toNat ≤ 2 ^ 40) :
+    (small : .glamsterdam ≤ fork → preset.VALIDATOR_REGISTRY_LIMIT.toNat ≤ 2 ^ 40)
+    -- The anchor is before PQ.
+    (beforePq : fork < .pq) :
     AnchorAprioriEvidence (e := e) pre horizon last := by
   obtain ⟨w, honest, i, k, ordered, timeK, -, -, stateA, stateB, left, right, -, -, heldA, heldB,
     -, -, bound⟩ := evidence
@@ -291,7 +303,10 @@ theorem HistoricalDirectSafetyEvidence.apriori {anchor : Store preset fork}
       (e.heldState_registry_small anchorStore anchored anchorSlot slots bounded room small honest
         timeI heldA left)
       (e.heldState_registry_small anchorStore anchored anchorSlot slots bounded room small honest
-        timeK heldB right)⟩
+        timeK heldB right)
+      (.inl beforePq) (.inl beforePq) (pre.not_legacyKeyCollision_of_lt_pq beforePq)
+      (fun late => absurd beforePq (Nat.not_lt_of_le late))
+      (fun late => absurd beforePq (Nat.not_lt_of_le late))⟩
 
 /-- Held-state finality evidence gives the a priori bound from the anchor, at every fork. -/
 theorem HeldStateFinalityEvidence.apriori {anchor : Store preset fork}
@@ -316,7 +331,9 @@ theorem HeldStateFinalityEvidence.apriori {anchor : Store preset fork}
     --
     -- Assume also that from Gloas the registry limit is at most `2^40`, as on mainnet and minimal.
     (room : .glamsterdam ≤ fork → AnchorRegistryRoom preset anchorState horizon)
-    (small : .glamsterdam ≤ fork → preset.VALIDATOR_REGISTRY_LIMIT.toNat ≤ 2 ^ 40) :
+    (small : .glamsterdam ≤ fork → preset.VALIDATOR_REGISTRY_LIMIT.toNat ≤ 2 ^ 40)
+    -- The anchor is before PQ.
+    (beforePq : fork < .pq) :
     AnchorAprioriEvidence (e := e) pre horizon last := by
   obtain ⟨a, honestA, b, honestB, i, j, timeA, timeB, stateA, stateB, left, right, -, -, heldA,
     heldB, -, -, -, -, bound⟩ := evidence
@@ -333,7 +350,10 @@ theorem HeldStateFinalityEvidence.apriori {anchor : Store preset fork}
       (e.heldState_registry_small anchorStore anchored anchorSlot slots bounded room small honestA
         timeA heldA left)
       (e.heldState_registry_small anchorStore anchored anchorSlot slots bounded room small honestB
-        timeB ⟨root, held⟩ right)⟩
+        timeB ⟨root, held⟩ right)
+      (.inl beforePq) (.inl beforePq) (pre.not_legacyKeyCollision_of_lt_pq beforePq)
+      (fun late => absurd beforePq (Nat.not_lt_of_le late))
+      (fun late => absurd beforePq (Nat.not_lt_of_le late))⟩
 
 /-- From the next slot, up-to-date honest heads descend from an honest caller's finalized root.
 
@@ -358,6 +378,8 @@ theorem Execution.finalized_ancestor_of_heads_or_apriori
     -- Assume also that from Gloas the registry limit is at most `2^40`, as on mainnet and minimal.
     (room : .glamsterdam ≤ fork → AnchorRegistryRoom preset anchorState horizon)
     (small : .glamsterdam ≤ fork → preset.VALIDATOR_REGISTRY_LIMIT.toNat ≤ 2 ^ 40)
+    -- The anchor is before PQ.
+    (beforePq : fork < .pq)
     (sync : e.Synchronous Δ)
     (admitted : BlocksAdmitted e 0 Δ last) (fits : DelayFits fork config genesisTimeMs Δ)
     -- Honest stores start from the anchor, whose block and state share a slot that starts an epoch.
@@ -388,7 +410,7 @@ theorem Execution.finalized_ancestor_of_heads_or_apriori
         ⟨((e.world n).state u).finalizedCheckpoint.root, .pending⟩ = .ok true ∨
       HonestCollision (e := e) last ∨ AnchorAprioriEvidence (e := e) pre horizon last := by
   rcases e.finalized_ancestor_of_heads_or_evidence pre
-      (pre.not_legacyKeyCollision_of_lt_pq (Nat.lt_trans beforeGloas (by decide))) genesis
+      (pre.not_legacyKeyCollision_of_lt_pq beforePq) genesis
       parameters sync admitted fits anchored start anchorSlot boundary
       slots bounded roots absent early enough terminal caller
       receiver beginOk atStart nextOk followingOk afterNext byLast ready headOk with
@@ -396,7 +418,7 @@ theorem Execution.finalized_ancestor_of_heads_or_apriori
   · exact .inl descends
   · exact .inr (.inl collision)
   · exact .inr (.inr (direct.apriori anchored start anchorSlot slots bounded genesis parameters
-      caps aligned twoSlots room small))
+      caps aligned twoSlots room small beforePq))
 
 /-- From the restart through the limit, up-to-date honest heads descend from the observed root.
 
@@ -421,6 +443,8 @@ theorem Execution.observedRestart_covers_or_apriori
     -- Assume also that from Gloas the registry limit is at most `2^40`, as on mainnet and minimal.
     (room : .glamsterdam ≤ fork → AnchorRegistryRoom preset anchorState horizon)
     (small : .glamsterdam ≤ fork → preset.VALIDATOR_REGISTRY_LIMIT.toNat ≤ 2 ^ 40)
+    -- The anchor is before PQ.
+    (beforePq : fork < .pq)
     (sync : e.Synchronous Δ)
     (admitted : BlocksAdmitted e 0 Δ limit) (fits : DelayFits fork config genesisTimeMs Δ)
     -- Honest stores start from the anchor, whose block and state share a slot that starts an epoch.
@@ -455,7 +479,7 @@ theorem Execution.observedRestart_covers_or_apriori
     HonestCollision (e := e) limit ∨ AnchorAprioriEvidence (e := e) pre horizon limit := by
   have long : 1 < preset.SLOTS_PER_EPOCH := UInt64.lt_iff_toNat_lt.mpr (by simp; omega)
   rcases e.observedRestart_covers_or_evidence pre
-      (pre.not_legacyKeyCollision_of_lt_pq (Nat.lt_trans beforeGloas (by decide))) genesis
+      (pre.not_legacyKeyCollision_of_lt_pq beforePq) genesis
       parameters sync admitted fits anchored start anchorSlot anchorBoundary
       slots long roots absent bounded heldEarly enough terminal
       signedAll caller anchorBefore atSlots calls nBound slotOk replaces with
@@ -463,8 +487,8 @@ theorem Execution.observedRestart_covers_or_apriori
   · exact .inl cover
   · exact .inr (.inl collision)
   · exact .inr (.inr (direct.apriori anchored start anchorSlot slots bounded genesis parameters
-      caps aligned twoSlots room small))
+      caps aligned twoSlots room small beforePq))
   · exact .inr (.inr (justified.apriori anchored start anchorSlot slots bounded genesis
-      parameters caps aligned twoSlots room small))
+      parameters caps aligned twoSlots room small beforePq))
 
 end EthLib.Consensus.Models.Network

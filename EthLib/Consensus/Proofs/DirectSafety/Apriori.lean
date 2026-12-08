@@ -183,7 +183,17 @@ theorem AccountableOrHashEvidence.aprioriWith_of_any {g x a b : ForkedBeaconStat
     (flagB : gloas = false → b.fork < .glamsterdam)
     -- Assume that from Gloas the registry at the end of each run has at most `2^40` keys.
     (roomA : .glamsterdam ≤ a.fork → a.state.validators.data.size ≤ 2 ^ 40)
-    (roomB : .glamsterdam ≤ b.fork → b.state.validators.data.size ≤ 2 ^ 40) :
+    (roomB : .glamsterdam ≤ b.fork → b.state.validators.data.size ≤ 2 ^ 40)
+    -- Neither run crosses into PQ, whose upgrade rewrites the key of every validator.
+    (withinA : PqUncrossed x.fork a.fork) (withinB : PqUncrossed x.fork b.fork)
+    -- Assume that no two keys of the shared run derive one legacy key at that upgrade.
+    --
+    -- Such a pair would be a collision of Keccak-256.
+    (keys : ¬ LegacyKeyCollision shared.legacyKeys)
+    -- From PQ, assume the delay for unregistered validators is at least the least withdrawal delay.
+    (delays : .pq ≤ x.fork → config.WithdrawalDelaysOrdered)
+    -- From PQ, assume that each consolidation backlog of the shared run fits that delay.
+    (backlog : .pq ≤ x.fork → shared.ConsolidationBacklogsBounded) :
     -- The unslashed stake at `x` is at most three times the accountable stake.
     --
     -- The bound adds twice the a priori drift with the flag, read at the later epoch.
@@ -193,7 +203,7 @@ theorem AccountableOrHashEvidence.aprioriWith_of_any {g x a b : ForkedBeaconStat
             (max high ((getCurrentEpoch x.state).toNat - 1)) ∨
       HashEvidence ((shared.append left).hashObjects ++ (shared.append right).hashObjects) :=
   (evidence.mono (le_max_left _ _)).aprioriWith genesis parameters caps aligned twoSlots gloas
-    flagA flagB roomA roomB (by omega)
+    flagA flagB roomA roomB withinA withinB keys delays backlog (by omega)
 
 /-- Direct-safety evidence from `x` gives the bound for any epoch of `x`, before Gloas.
 
@@ -226,8 +236,17 @@ theorem AccountableOrHashEvidence.apriori_of_any {g x a b : ForkedBeaconState pr
           2 * drift (config := config) x (max high ((getCurrentEpoch x.state).toNat - 1)) ∨
       HashEvidence ((shared.append left).hashObjects ++ (shared.append right).hashObjects) :=
   -- Without the flag the drift is the drift before Gloas, and the room says nothing.
+  --
+  -- The runs stay before PQ, so the premises of the upgrade to PQ hold or say nothing.
+  have early : x.fork < .pq :=
+    Nat.lt_of_le_of_lt (fork_le_of_chainSteps left.chainSteps)
+      (Nat.lt_trans earlyA (by decide))
   evidence.aprioriWith_of_any genesis parameters caps aligned twoSlots false (fun _ => earlyA)
     (fun _ => earlyB) (fun gloas => absurd earlyA (Nat.not_lt_of_le gloas))
     (fun gloas => absurd earlyB (Nat.not_lt_of_le gloas))
+    (.inl (Nat.lt_trans earlyA (by decide))) (.inl (Nat.lt_trans earlyB (by decide)))
+    (shared.not_legacyKeyCollision_of_lt_pq early)
+    (fun late => absurd early (Nat.not_lt_of_le late))
+    (fun late => absurd early (Nat.not_lt_of_le late))
 
 end EthLib.Consensus.DirectSafety
