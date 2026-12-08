@@ -236,6 +236,7 @@ public import EthLib.Consensus.Proofs.LivenessContinuation
 public import EthLib.Consensus.Proofs.LivenessGloasReach
 public import EthLib.Consensus.Proofs.LivenessPq
 public import EthLib.Consensus.Proofs.LivenessPqQuorum
+public import EthLib.Consensus.Proofs.LivenessRecentVotes
 public import EthLib.Consensus.Proofs.LivenessVotes
 public import EthLib.Consensus.Proofs.LivenessWindow
 public import EthLib.Consensus.Proofs.Models.Ffg.AccountableSafety
