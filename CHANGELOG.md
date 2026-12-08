@@ -2389,6 +2389,10 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, the consolidation credits that the fast confirmation rule's pin reads fit the due entries of the finalized state's queue at every fork (part of [#2056](https://github.com/ethereum/EthLib/issues/2056)).
+  `PinDrift.Internal.Run.consolidation_credits_le_X_targets` (`Consensus/Proofs/ForkChoice/FastConfirmation/PinDriftBound/Keys.lean`) takes that the run ends before Gloas or stays in the fork of its start, in place of `y.fork < .glamsterdam`.
+  `PinDrift.Internal.cons_due_bound` (`CreditBudgets.lean`) drops the premise `fork < .glamsterdam`, since its runs stay in one fork.
+
 - In Lean, the deposit events that the fast confirmation rule's pin reads keep their facts at every fork (part of [#2056](https://github.com/ethereum/EthLib/issues/2056)).
   `PinDrift.Internal.Step.deposit_input` and `Run.events_kept` (`Consensus/Proofs/ForkChoice/FastConfirmation/PinDriftBound/EventsKept.lean`) drop the premise that the slot ends before Gloas; from Gloas the builder payments of the epoch keep the validators.
   `Run.exiting_deposit_credit_zero` and `Run.charge_deposit_credit_zero` (`Keys.lean`) drop the premise that the run ends before Gloas, and `short_in_fin` (`Whistleblower.lean`) drops its setting, which it did not read; callers now name `pulled` and `anc`.

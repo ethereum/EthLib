@@ -88,7 +88,7 @@ Its slashings and rewards credit only the proposer. -/
 private theorem exited_proposer_credits_zero
     (h : Setting config checks g split fin pulled anc counted V)
     {u : ForkedBeaconState preset}
-    (run : Run config checks ⟨fork, fin⟩ u) (early : u.fork < .glamsterdam) (high i : ℕ)
+    (run : Run config checks ⟨fork, fin⟩ u) (high i : ℕ)
     {w : Validator} (foundPulled : pulled.validators.data[i]? = some w)
     (exited : w.exitEpoch.toNat ≤ (getCurrentEpoch fin).toNat) :
     Internal.propN run high i = 0 ∧ Internal.whistC run high i = 0 := by
@@ -100,8 +100,7 @@ private theorem exited_proposer_credits_zero
       cases step with
       | slot ok => simp [Internal.stepCredit]
       | @block f s t engine signed due ok =>
-        obtain ⟨pre, -, -, mEarly, -⟩ :=
-          DirectSafety.Apriori.Internal.Run.contains_step_facts member early
+        obtain ⟨pre, -, -, -⟩ := DirectSafety.Apriori.Internal.Run.contains_step_split_epoch member
         exact block_proposer_credit_zero h.genesis h.parameters.lookahead (toFin.append pre)
           (Nat.le_trans h.altair (fork_le_of_chainSteps pre.chainSteps))
           i
@@ -146,15 +145,15 @@ private theorem exited_credit_ceiling
                 preset.EFFECTIVE_BALANCE_INCREMENT.toNat)) := by
   classical
   obtain ⟨shared⟩ := h.toFin
-  obtain ⟨pre, post, cut, aEarly, aEpoch⟩ :=
-    DirectSafety.Apriori.Internal.Run.contains_step_facts member h.early
+  obtain ⟨pre, post, cut, aEpoch⟩ :=
+    DirectSafety.Apriori.Internal.Run.contains_step_split_epoch member
   obtain ⟨u, foundFin, sameExit⟩ := Internal.exit_kept_of_le_fin h foundPulled (by omega)
   have exitedFin : u.exitEpoch.toNat + 1 ≤ (getCurrentEpoch fin).toNat := by
     rw [sameExit]; exact exited
   have sameFork : a.fork = fork :=
     Internal.fork_eq_of_run pre ((Run.nil.snoc step).append post) (Nat.le_refl _)
   obtain ⟨af, as⟩ := a
-  simp only at sameFork aEarly aEpoch
+  simp only at sameFork aEpoch
   subst sameFork
   have epochA : (getCurrentEpoch as).toNat ≤ highC + 1 := by omega
   -- the replays of the shared segment, and of the run from the finalized state to `a`
@@ -175,7 +174,7 @@ private theorem exited_credit_ceiling
   rw [Internal.topUpScan_of_electra _ electra, Nat.add_zero] at cred
   -- the key has no proposer, whistleblower or deposit credit on the run
   obtain ⟨propZero, whistZero⟩ := exited_proposer_credits_zero h (fromFin.append pre)
-      aEarly highC
+      highC
     i foundPulled (by omega)
   have insideFin : i < fin.validators.data.size := (Array.getElem?_eq_some_iff.mp foundFin).1
   have inA : i < as.validators.data.size :=

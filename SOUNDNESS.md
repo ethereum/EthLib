@@ -5196,6 +5196,7 @@ The proof of the bound of the departure charges of the counting branch by the re
 The floor of a key that the window activates (`Run.new_key_effective_floor`) does not read `fork < .glamsterdam` either: from Gloas it reads the guard's floor with the Gloas churns and the `2^40` bound of `Setting.small`.
 The pin's bound of the reward per increment (`rate_of_guard`) reads the previous-epoch stake under the flagged guard from Gloas, with the `2^40` bound of `Setting.small`.
 The deposit events of a slot keep the facts that the pin reads at every fork (`Step.deposit_input`, `Run.events_kept`): from Gloas the builder payments of the epoch keep the validators (`Step.balanceEvents_slot_any_fork`).
+The consolidation credits of the window fit the due entries of the finalized state's queue at every fork (`cons_due_bound`): from Gloas the window stays in one fork, so no upgrade moves the queue.
 A window that starts before Gloas must end before Gloas, so one that crosses the Gloas fork epoch is not covered.
 No theorem bounds the drift from Gloas yet: the setting takes `fork < .glamsterdam`.
 
