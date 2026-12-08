@@ -1001,7 +1001,7 @@ theorem indexable_of_early {x : ForkedBeaconState preset} (early : x.fork < .gla
 
 /-- A balance ceiling, an envelope or a floor on a key's balance bounds its effective balance.
 
-Each position of the registry at the end fits a 64-bit index.
+Each position of the registry at the end fits a 64-bit index, and it ends before PQ.
 
 It starts at or after Electra, or it stays in one fork from Altair. -/
 theorem Run.effective_floor_pair {x y : ForkedBeaconState preset}
@@ -1318,7 +1318,7 @@ Its effective balance at the end is at least the least of three values.
 
 They are its effective balance at the start, `capLow`, and `floor` rounded down to an increment.
 
-Each position of the registry at the end fits a 64-bit index.
+Each position of the registry at the end fits a 64-bit index, and it ends before PQ.
 
 It starts at or after Electra, or it stays in one fork from Altair. -/
 theorem Run.effective_floor_rounded {x y : ForkedBeaconState preset}
@@ -1340,7 +1340,7 @@ The key's effective balance at the end is at least the least of three values.
 
 They are its starting effective balance, `capLow`, and `floor` less one increment of rounding.
 
-Each position of the registry at the end fits a 64-bit index.
+Each position of the registry at the end fits a 64-bit index, and it ends before PQ.
 
 It starts at or after Electra, or it stays in one fork from Altair. -/
 private theorem Run.effective_floor_of_balance_floor {x y : ForkedBeaconState preset}
@@ -1367,7 +1367,7 @@ The key's effective balance at the end is at most the greater of two values.
 
 They are its effective balance at the start, and the ceiling rounded down, at most the cap.
 
-Each position of the registry at the end fits a 64-bit index.
+Each position of the registry at the end fits a 64-bit index, and it ends before PQ.
 
 It starts at or after Electra, or it stays in one fork from Altair. -/
 theorem Run.effective_ceiling_of_balance_ceiling {x y : ForkedBeaconState preset}
@@ -3399,11 +3399,12 @@ private def newBq (preset : Preset) (fork : Fork) : ℕ :=
     (EthLib.Consensus.parameters preset fork).MIN_SLASHING_PENALTY_QUOTIENT.toNat - 1) /
       (EthLib.Consensus.parameters preset fork).MIN_SLASHING_PENALTY_QUOTIENT.toNat
 
-/-- At every fork, the reference stake of a state reached from genesis fits the first ceiling.
+/-- At every fork before PQ, the reference stake of a state reached from genesis fits the first
+ceiling.
 
 Before Electra each active key holds at most the activation balance.
 
-The state is before PQ, where the keys of the run stay distinct. -/
+Before PQ the keys of the run stay distinct. -/
 private theorem reference_le_ceiling_zero {g x : ForkedBeaconState preset} {high : ℕ}
     (shared : Run config checks g x) (genesis : Genesis (config := config) (checks := checks) g)
     (caps : CapOrder preset) (gloas : Bool) (beforePq : x.fork < .pq) :
@@ -3660,7 +3661,8 @@ private theorem Ctx.cross {g x m n z : ForkedBeaconState preset} {high : ℕ}
   obtain ⟨z', pre', post', -, hz', ineq⟩ := PinDrift.Internal.epochFloor shared' c.genesis c.caps
     c.delay
     positiveM (pre.snoc (Step.slot ok)) (c.fits_at hm below) small
-    (Nat.lt_of_le_of_lt below c.beforePq) (Or.inr ⟨z, pre, ok, rfl, same, step⟩) i val found
+    (.of_lt_pq (Nat.lt_of_le_of_lt below c.beforePq)) (Or.inr ⟨z, pre, ok, rfl, same, step⟩) i val
+    found
     (Or.inl activated)
     (fun _ => by have := c.vector; omega) exit
     (fun slashed => by
@@ -3819,7 +3821,7 @@ private theorem Ctx.inside {g x m n : ForkedBeaconState preset} {high : ℕ}
   obtain ⟨z', pre', post', -, -, ineq⟩ := PinDrift.Internal.epochFloor shared' c.genesis c.caps
     c.delay
     positiveM seg (c.fits_at hm below) (c.small (hm.append seg) below within)
-    (Nat.lt_of_le_of_lt below c.beforePq) (Or.inl same) i val found
+    (.of_lt_pq (Nat.lt_of_le_of_lt below c.beforePq)) (Or.inl same) i val found
     (Or.inl activated) (fun _ => by have := c.vector; omega) exit
     (fun slashed => by
       -- The run stays in its starting epoch, so the end guard is the start guard.

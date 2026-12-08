@@ -2640,7 +2640,7 @@ Not yet released.
   `PinDrift.Internal.Run.new_key_effective_floor` (`Consensus/Proofs/ForkChoice/FastConfirmation/PinDriftBound/Keys.lean`) no longer takes `y.fork < .glamsterdam`: it takes that the tail ends before Gloas when it starts before Gloas, and that from Gloas each state reached from `x` up to the fork of `y` and the epoch after `high` has at most `2^40` keys.
   `PinDrift.Internal.epochFloor` (`SlashFloor.lean`) takes the `2^40` bound at the end of the run from Gloas in place of `n.fork < .glamsterdam`.
   `Run.effective_floor_pair`, `Run.effective_floor_rounded` and `Run.effective_ceiling_of_balance_ceiling` (`Keys.lean`) take that the registry at the end of the run fits 64-bit indices in place of `y.fork < .glamsterdam`; `indexable_of_early` gives it before Gloas.
-  On the PQ branch these five also take that the run ends before PQ, whose upgrade rewrites the keys and makes each unregistered validator exit, as the other statements of the pin there do.
+  On the PQ branch they also take that the run, or the tail, ends before PQ, whose upgrade rewrites the keys and makes each unregistered validator exit, as the other statements of the pin there do; `epochFloor` takes instead that the run does not cross into PQ.
 
 - In Lean, `PinDrift.Internal.Run.charge_of_exit` (`Consensus/Proofs/ForkChoice/FastConfirmation/PinDriftBound/Keys.lean`) drops the premise that the run ends before Gloas (part of [#2056](https://github.com/ethereum/EthLib/issues/2056)).
 

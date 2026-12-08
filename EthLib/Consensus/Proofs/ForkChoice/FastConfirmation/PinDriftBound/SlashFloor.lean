@@ -99,8 +99,8 @@ theorem epochFloor {g m n : ForkedBeaconState preset} (shared : Run config check
     (fits : .pectra ≤ m.fork ∨ (.altair ≤ m.fork ∧ n.fork ≤ m.fork))
     -- From Gloas the registry at `n` has at most `2^40` keys.
     (small : .glamsterdam ≤ n.fork → n.state.validators.data.size ≤ 2 ^ 40)
-    -- The run ends before PQ, whose upgrade rewrites the keys and exits unregistered validators.
-    (beforePq : n.fork < .pq)
+    -- The run does not cross into PQ, whose upgrade rewrites each key.
+    (within : PqUncrossed m.fork n.fork)
     -- The run stays in the epoch of `m`.
     --
     -- Or it ends with the slot step that leaves that epoch, at the first slot of the next epoch.
@@ -234,7 +234,7 @@ theorem epochFloor {g m n : ForkedBeaconState preset} (shared : Run config check
       preset.EPOCHS_PER_SLASHINGS_VECTOR.toNat / 2 := by simp
   obtain ⟨last, trace, balance, debt, -, w, final, -, used, -, bounded, startSlashed⟩ :=
     FloorTrace.run_of_le_cap_general_any_fork shared r genesis caps delay small
-      (.of_lt_pq beforePq) (getCurrentEpoch m.state).toNat endEpoch iv val hval
+      within (getCurrentEpoch m.state).toNat endEpoch iv val hval
       (.inl (hact.imp_right (Nat.le_trans (by decide : Fork.pectra ≤ .fusaka))))
       (min (actualBalanceAt m iv.toNat) C) (effectiveAt m iv.toNat)
       (EthLib.Consensus.parameters preset m.fork).MIN_SLASHING_PENALTY_QUOTIENT.toNat
@@ -247,10 +247,11 @@ theorem epochFloor {g m n : ForkedBeaconState preset} (shared : Run config check
           ((Run.nil.snoc step).append post').chainSteps)
         refine ⟨Or.inl ?_, ⟨fun clean => ?_, fun slashed => ?_⟩, ?_,
           fun evs hevs => no_crossing_of_regime_any_fork shared pre' genesis caps step regime
-            (.of_lt_pq (Nat.lt_of_le_of_lt (fork_le_of_chainSteps post'.chainSteps) beforePq))
+            ((pre'.pqUncrossed_suffix within).prefix (fork_le_of_chainSteps post'.chainSteps))
             hevs⟩
         · obtain ⟨w', found', life⟩ :=
-            (post'.registryLifecycle (.inl beforePq)).validators iv.toNat w found
+            (post'.registryLifecycle ((pre'.snoc step).pqUncrossed_suffix within)).validators
+              iv.toNat w found
           have kept := hexit w' found'
           have small := w'.exitEpoch.toNat_lt
           by_cases assigned : w.exitEpoch = FAR_FUTURE_EPOCH
