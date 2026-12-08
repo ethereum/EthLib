@@ -156,8 +156,7 @@ theorem Execution.confirmedWalk_end_on_honest_heads [DecidablePred (· ∈ J)]
       (fun gloas => absurd gloas early) admitted half long maxAligned votes fits prompt windows
       fit anchored anchorSlot anchorBoundary initial rfl increment bounded roots unslashed ceiling
       scoreFits parameters genesis enough terminal absent
-      (fun window => pinned (Nat.lt_of_not_le fun altair => window ⟨altair, before⟩))
-      (fun altair _ => pinOrGuard altair)
+      (fun window => pinned (Nat.lt_of_not_le window)) pinOrGuard
       anchorHeader anchorZero delay byzantine drift band
       withdrawDelay caps activation forkWindow included stale reference
       caller confirmationEpoch anchorEpochBefore upToDate atSlots obligations calls bound with

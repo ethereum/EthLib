@@ -956,10 +956,15 @@ private theorem Execution.stepCtx_good_of_run [DecidablePred (· ∈ J)] {Δ : �
     (minLookahead : 1 ≤ preset.MIN_SEED_LOOKAHEAD.toNat)
     (exitWindow : preset.SeedLookaheadAtLeastThree)
     (ring : preset.MIN_SEED_LOOKAHEAD.toNat + 3 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
-    -- From Gloas, the anchor's registry leaves room up to the horizon, an assumption on the anchor.
+    -- From Gloas, an assumption on the anchor: its registry leaves room for the deposits.
+    --
+    -- The room covers a full deposit pass in each epoch through the one after the horizon.
     --
     -- Like the weak-head bound below, it says nothing before Gloas.
-    (room : .glamsterdam ≤ fork → AnchorRegistryRoom preset anchorState horizon)
+    (room : .glamsterdam ≤ fork → anchorState.validators.data.size +
+        preset.MAX_PENDING_DEPOSITS_PER_EPOCH.toNat *
+          (horizon.toNat + 1 - (getCurrentEpoch anchorState).toNat) ≤
+        preset.VALIDATOR_REGISTRY_LIMIT.toNat)
     -- From Gloas the head weights of the configuration fit, a configuration fact.
     (weights : .glamsterdam ≤ fork → config.HeadWeightsFit preset (2 * 10 ^ 17))
     -- From Gloas, honest justified states through the limit bound each weak-head weight.
@@ -989,15 +994,15 @@ private theorem Execution.stepCtx_good_of_run [DecidablePred (· ∈ J)] {Δ : �
     (enough : HeldRunStakeFloor (e := e) pre horizon limit)
     (terminal : HeldTerminalStakeFloor (e := e) horizon limit)
     (absent : AnchorParentAbsent (e := e) limit)
-    -- An assumption on the run outside Altair up to Gloas: each call's justification is pinned.
-    (pinned : ¬ (.altair ≤ fork ∧ fork < .glamsterdam) →
+    -- An assumption on the run before Altair: each call's justification is pinned.
+    (pinned : ¬ .altair ≤ fork →
       JustifiedPinned (e := e) anchorEpoch 0 0 limit)
-    -- An assumption on the run from Altair up to Gloas: the pin, or the guard and preset facts.
+    -- An assumption on the run from Altair: the pin, or the guard and preset facts.
     --
     -- With the guard, the preset facts and the other premises, the pin follows without evidence.
     --
     -- The preset facts hold on mainnet and minimal.
-    (pinOrGuard : .altair ≤ fork → fork < .glamsterdam →
+    (pinOrGuard : .altair ≤ fork →
       JustifiedPinned (e := e) anchorEpoch 0 0 limit ∨
         (PinGuarded (e := e) limit ∧ PinPresetFacts preset))
     -- An assumption on the run: the anchor's latest header is the anchor block's.
@@ -1060,10 +1065,19 @@ private theorem Execution.stepCtx_good_of_run [DecidablePred (· ∈ J)] {Δ : �
     afterAnchor byzantine
   by_cases bad : Bad (e := e) pre limit
   · exact .inr bad
-  -- From Altair up to Gloas, the voters of each call pin its justification.
+  -- From Gloas the room through the epoch after the horizon covers the horizon.
+  have roomHorizon : .glamsterdam ≤ fork → AnchorRegistryRoom preset anchorState horizon :=
+    fun gloas => by
+      have wide := room gloas
+      unfold AnchorRegistryRoom
+      have := Nat.mul_le_mul_left preset.MAX_PENDING_DEPOSITS_PER_EPOCH.toNat
+        (show horizon.toNat - (getCurrentEpoch anchorState).toNat ≤
+          horizon.toNat + 1 - (getCurrentEpoch anchorState).toNat by omega)
+      omega
+  -- From Altair, the voters of each call pin its justification.
   have pinnedRun : JustifiedPinned (e := e) anchorEpoch 0 0 limit := by
-    by_cases window : .altair ≤ fork ∧ fork < .glamsterdam
-    · rcases pinOrGuard window.1 window.2 with held | ⟨guarded, facts⟩
+    by_cases window : .altair ≤ fork
+    · rcases pinOrGuard window with held | ⟨guarded, facts⟩
       · exact held
       -- Without evidence, each honest finalized checkpoint is on each honest justified chain.
       have finality := (e.crossStoreFinality_or_evidence anchored start anchorSlot anchorBoundary
@@ -1071,8 +1085,8 @@ private theorem Execution.stepCtx_good_of_run [DecidablePred (· ∈ J)] {Δ : �
         fun evidence => bad (.inr (.inr (.inl evidence)))
       exact justifiedPinned_of_setting bls anchored start anchorSlot anchorEpochOk anchorHeader
         anchorZero parameters delay genesis pre roots absent bounded enough terminal unslashed
-        (fun a ha b hb i j ti tj => finality a ha b hb i j ti tj _ (.inl rfl)) guarded window.2
-        window.1 forkWindow band caps exitWindow maxAligned long facts
+        (fun a ha b hb i j ti tj => finality a ha b hb i j ti tj _ (.inl rfl)) guarded window
+        room forkWindow band caps exitWindow maxAligned long facts
     · exact pinned window
   have positive := fit.positive
   have window : 2 * preset.SLOTS_PER_EPOCH.toNat ≤ preset.SLOTS_PER_HISTORICAL_ROOT.toNat := by
@@ -1081,7 +1095,8 @@ private theorem Execution.stepCtx_good_of_run [DecidablePred (· ∈ J)] {Δ : �
   have incrementPositive := band.1
   have sound : Invariant anchorState := (DirectSafety.run_justified_separated pre genesis).1
   have ctx : StepCtx (e := e) pre Δ anchor limit horizon anchorEpoch u events firstSlot :=
-    { bls, anchorGenesis, sync, slots, positive, minLookahead, exitWindow, ring, room, weights,
+    { bls, anchorGenesis, sync, slots, positive, minLookahead, exitWindow, ring,
+      room := roomHorizon, weights,
       supply,
       admitted, half, long, window, maxAligned, incrementPositive, votes, fits, prompt,
       windows, fit, anchored, sound, anchorSlot, anchorBoundary, start,
@@ -1113,8 +1128,8 @@ private theorem Execution.stepCtx_good_of_run [DecidablePred (· ∈ J)] {Δ : �
     have maxLookahead : 1 ≤ preset.MAX_SEED_LOOKAHEAD.toNat := by
       have : 3 ≤ preset.MAX_SEED_LOOKAHEAD.toNat := exitWindow
       omega
-    exact e.quorumDriftWithin anchored start anchorSlot slots positive genesis pre room altair
-      forkWindow bounded maxLookahead band withdrawDelay caps activation
+    exact e.quorumDriftWithin anchored start anchorSlot slots positive genesis pre roomHorizon
+      altair forkWindow bounded maxLookahead band withdrawDelay caps activation
   exact .inl ⟨ctx, agree, finality, blocks, quorum⟩
 
 /-- The call invariant holds at each call of one honest validator by the limit, or evidence holds.
@@ -1134,10 +1149,15 @@ theorem Execution.callInvariant_of_run [DecidablePred (· ∈ J)] {Δ : ℕ} {an
     (minLookahead : 1 ≤ preset.MIN_SEED_LOOKAHEAD.toNat)
     (exitWindow : preset.SeedLookaheadAtLeastThree)
     (ring : preset.MIN_SEED_LOOKAHEAD.toNat + 3 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
-    -- From Gloas, the anchor's registry leaves room up to the horizon, an assumption on the anchor.
+    -- From Gloas, an assumption on the anchor: its registry leaves room for the deposits.
+    --
+    -- The room covers a full deposit pass in each epoch through the one after the horizon.
     --
     -- Like the weak-head bound below, it says nothing before Gloas.
-    (room : .glamsterdam ≤ fork → AnchorRegistryRoom preset anchorState horizon)
+    (room : .glamsterdam ≤ fork → anchorState.validators.data.size +
+        preset.MAX_PENDING_DEPOSITS_PER_EPOCH.toNat *
+          (horizon.toNat + 1 - (getCurrentEpoch anchorState).toNat) ≤
+        preset.VALIDATOR_REGISTRY_LIMIT.toNat)
     -- From Gloas the head weights of the configuration fit, a configuration fact.
     (weights : .glamsterdam ≤ fork → config.HeadWeightsFit preset (2 * 10 ^ 17))
     -- From Gloas, honest justified states through the limit bound each weak-head weight.
@@ -1167,15 +1187,15 @@ theorem Execution.callInvariant_of_run [DecidablePred (· ∈ J)] {Δ : ℕ} {an
     (enough : HeldRunStakeFloor (e := e) pre horizon limit)
     (terminal : HeldTerminalStakeFloor (e := e) horizon limit)
     (absent : AnchorParentAbsent (e := e) limit)
-    -- An assumption on the run outside Altair up to Gloas: each call's justification is pinned.
-    (pinned : ¬ (.altair ≤ fork ∧ fork < .glamsterdam) →
+    -- An assumption on the run before Altair: each call's justification is pinned.
+    (pinned : ¬ .altair ≤ fork →
       JustifiedPinned (e := e) anchorEpoch 0 0 limit)
-    -- An assumption on the run from Altair up to Gloas: the pin, or the guard and preset facts.
+    -- An assumption on the run from Altair: the pin, or the guard and preset facts.
     --
     -- With the guard, the preset facts and the other premises, the pin follows without evidence.
     --
     -- The preset facts hold on mainnet and minimal.
-    (pinOrGuard : .altair ≤ fork → fork < .glamsterdam →
+    (pinOrGuard : .altair ≤ fork →
       JustifiedPinned (e := e) anchorEpoch 0 0 limit ∨
         (PinGuarded (e := e) limit ∧ PinPresetFacts preset))
     -- An assumption on the run: the anchor's latest header is the anchor block's.
@@ -1274,10 +1294,15 @@ theorem Execution.segmentMembers_cover_of_run [DecidablePred (· ∈ J)] {Δ : �
     (minLookahead : 1 ≤ preset.MIN_SEED_LOOKAHEAD.toNat)
     (exitWindow : preset.SeedLookaheadAtLeastThree)
     (ring : preset.MIN_SEED_LOOKAHEAD.toNat + 3 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
-    -- From Gloas, the anchor's registry leaves room up to the horizon, an assumption on the anchor.
+    -- From Gloas, an assumption on the anchor: its registry leaves room for the deposits.
+    --
+    -- The room covers a full deposit pass in each epoch through the one after the horizon.
     --
     -- Like the weak-head bound below, it says nothing before Gloas.
-    (room : .glamsterdam ≤ fork → AnchorRegistryRoom preset anchorState horizon)
+    (room : .glamsterdam ≤ fork → anchorState.validators.data.size +
+        preset.MAX_PENDING_DEPOSITS_PER_EPOCH.toNat *
+          (horizon.toNat + 1 - (getCurrentEpoch anchorState).toNat) ≤
+        preset.VALIDATOR_REGISTRY_LIMIT.toNat)
     -- From Gloas the head weights of the configuration fit, a configuration fact.
     (weights : .glamsterdam ≤ fork → config.HeadWeightsFit preset (2 * 10 ^ 17))
     -- From Gloas, honest justified states through the limit bound each weak-head weight.
@@ -1307,15 +1332,15 @@ theorem Execution.segmentMembers_cover_of_run [DecidablePred (· ∈ J)] {Δ : �
     (enough : HeldRunStakeFloor (e := e) pre horizon limit)
     (terminal : HeldTerminalStakeFloor (e := e) horizon limit)
     (absent : AnchorParentAbsent (e := e) limit)
-    -- An assumption on the run outside Altair up to Gloas: each call's justification is pinned.
-    (pinned : ¬ (.altair ≤ fork ∧ fork < .glamsterdam) →
+    -- An assumption on the run before Altair: each call's justification is pinned.
+    (pinned : ¬ .altair ≤ fork →
       JustifiedPinned (e := e) anchorEpoch 0 0 limit)
-    -- An assumption on the run from Altair up to Gloas: the pin, or the guard and preset facts.
+    -- An assumption on the run from Altair: the pin, or the guard and preset facts.
     --
     -- With the guard, the preset facts and the other premises, the pin follows without evidence.
     --
     -- The preset facts hold on mainnet and minimal.
-    (pinOrGuard : .altair ≤ fork → fork < .glamsterdam →
+    (pinOrGuard : .altair ≤ fork →
       JustifiedPinned (e := e) anchorEpoch 0 0 limit ∨
         (PinGuarded (e := e) limit ∧ PinPresetFacts preset))
     -- An assumption on the run: the anchor's latest header is the anchor block's.
@@ -1446,10 +1471,15 @@ theorem Execution.confirmedRoot_covers [DecidablePred (· ∈ J)] {Δ : ℕ} {an
     (minLookahead : 1 ≤ preset.MIN_SEED_LOOKAHEAD.toNat)
     (exitWindow : preset.SeedLookaheadAtLeastThree)
     (ring : preset.MIN_SEED_LOOKAHEAD.toNat + 3 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
-    -- From Gloas, the anchor's registry leaves room up to the horizon, an assumption on the anchor.
+    -- From Gloas, an assumption on the anchor: its registry leaves room for the deposits.
+    --
+    -- The room covers a full deposit pass in each epoch through the one after the horizon.
     --
     -- Like the weak-head bound below, it says nothing before Gloas.
-    (room : .glamsterdam ≤ fork → AnchorRegistryRoom preset anchorState horizon)
+    (room : .glamsterdam ≤ fork → anchorState.validators.data.size +
+        preset.MAX_PENDING_DEPOSITS_PER_EPOCH.toNat *
+          (horizon.toNat + 1 - (getCurrentEpoch anchorState).toNat) ≤
+        preset.VALIDATOR_REGISTRY_LIMIT.toNat)
     -- From Gloas the head weights of the configuration fit, a configuration fact.
     (weights : .glamsterdam ≤ fork → config.HeadWeightsFit preset (2 * 10 ^ 17))
     -- From Gloas, honest justified states through the limit bound each weak-head weight.
@@ -1479,15 +1509,15 @@ theorem Execution.confirmedRoot_covers [DecidablePred (· ∈ J)] {Δ : ℕ} {an
     (enough : HeldRunStakeFloor (e := e) pre horizon limit)
     (terminal : HeldTerminalStakeFloor (e := e) horizon limit)
     (absent : AnchorParentAbsent (e := e) limit)
-    -- An assumption on the run outside Altair up to Gloas: each call's justification is pinned.
-    (pinned : ¬ (.altair ≤ fork ∧ fork < .glamsterdam) →
+    -- An assumption on the run before Altair: each call's justification is pinned.
+    (pinned : ¬ .altair ≤ fork →
       JustifiedPinned (e := e) anchorEpoch 0 0 limit)
-    -- An assumption on the run from Altair up to Gloas: the pin, or the guard and preset facts.
+    -- An assumption on the run from Altair: the pin, or the guard and preset facts.
     --
     -- With the guard, the preset facts and the other premises, the pin follows without evidence.
     --
     -- The preset facts hold on mainnet and minimal.
-    (pinOrGuard : .altair ≤ fork → fork < .glamsterdam →
+    (pinOrGuard : .altair ≤ fork →
       JustifiedPinned (e := e) anchorEpoch 0 0 limit ∨
         (PinGuarded (e := e) limit ∧ PinPresetFacts preset))
     -- An assumption on the run: the anchor's latest header is the anchor block's.

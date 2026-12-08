@@ -2397,6 +2397,11 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, the fast confirmation rule's pin of the justified checkpoints holds from Altair at every fork, Gloas included (part of [#2056](https://github.com/ethereum/EthLib/issues/2056)).
+  `justifiedPinned_of_setting`, its `.mainnet` and `.minimal` instances and `Execution.justified_eq_currentTarget_of_noConflictingCheckpoint_of_setting` (`Consensus/Proofs/ForkChoice/FastConfirmation/PinJustified.lean`) drop `fork < .glamsterdam` and take, from Gloas, that the anchor's registry plus `MAX_PENDING_DEPOSITS_PER_EPOCH` validators for each epoch through the one after the horizon is within `VALIDATOR_REGISTRY_LIMIT`.
+  `PinPresetFacts` (`PinDriftBound/Band.lean`) gains `registryLimit : VALIDATOR_REGISTRY_LIMIT ≤ 2^40`, which mainnet and minimal meet; `setting_runs_of_call` (`QuorumDrift.lean`) also gives a run from the anchor state to the finalized state.
+  The call-invariant endpoints of `ConfirmedCallStep.lean` split their pin premises at Altair only: `pinned` holds before Altair and `pinOrGuard` from Altair; their `room` premise takes the same registry room through the epoch after the horizon, from which they derive `AnchorRegistryRoom` at the horizon.
+
 - In Lean, the setting of the fast confirmation rule's pin drift bound is stated at every fork from Altair (part of [#2056](https://github.com/ethereum/EthLib/issues/2056)).
   `PinDrift.Setting` (`Consensus/Proofs/ForkChoice/FastConfirmation/PinDriftBound/Setting.lean`) drops its field `early : fork < .glamsterdam`, so `PinDrift.le_pinReserve` bounds the drift from Gloas too, under the setting's `room`.
 
