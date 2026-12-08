@@ -106,20 +106,24 @@ def EitherCall.state {g a b : ForkedBeaconState preset} {left : Run config check
   | .inl c => ⟨c.before.fork, c.cached⟩
   | .inr c => ⟨c.before.fork, c.cached⟩
 
-/-- The runs cast two votes by index `i` that a slashing punishes, both targeting `epoch` or later.
+/-- The runs cast two votes by index `i` whose data the slashing rule matches.
 
-Each vote may come from either run.
+Both votes target `epoch` or later, and each may come from either run.
 
-No key is read, so the votes may lie on either side of PQ. -/
+No key is read, so one vote may be before PQ and the other after it.
+
+Then no slashing in protocol carries the pair: the index is attributable, not slashable.
+
+Past the registry at the split, an index can name a different validator on each run. -/
 def SlashableAtFrom {g a b : ForkedBeaconState preset} (left : Run config checks g a)
     (right : Run config checks g b) (epoch : Nat) (i : ValidatorIndex) : Prop :=
   ∃ d₁ d₂, ((i, d₁) ∈ left.votes ∨ (i, d₁) ∈ right.votes) ∧
     ((i, d₂) ∈ left.votes ∨ (i, d₂) ∈ right.votes) ∧ isSlashableAttestationData d₁ d₂ = true ∧
     epoch ≤ d₁.target.epoch.toNat ∧ epoch ≤ d₂.target.epoch.toNat
 
-/-- A slashing punishes a vote for the first link together with a vote for the second link.
+/-- The slashing rule matches a vote for the first link together with a vote for the second link.
 
-The first vote is given first, as a slashing gives the outer vote of a surround first. -/
+The first vote is given first, as the rule takes the outer vote of a surround first. -/
 def SlashableLinks (source₁ target₁ source₂ target₂ : Checkpoint) : Prop :=
   ∀ d₁ d₂ : AttestationData, d₁.source = source₁ → d₁.target = target₁ → d₂.source = source₂ →
     d₂.target = target₂ → isSlashableAttestationData d₁ d₂ = true
@@ -179,9 +183,13 @@ theorem view_overlap_slashableFrom {g a b : ForkedBeaconState preset}
   · exact ⟨d₂, d₁, .inr accepted₂, .inl accepted₁,
       links d₂ d₁ source₂ target₂ source₁ target₁, late₂, late₁⟩
 
-/-- The common indices of two quorums whose links a slashing punishes are slashable by index.
+/-- Two quorums whose links the slashing rule matches give each common index two such votes.
 
 Both of the two votes of each common index target an epoch from `low` on.
+
+The votes are read by index, so they attribute the index and need not be slashable in protocol.
+
+Past the registry at the split, an index can name a different validator on each run.
 
 The runs start at one genesis built from deposits, and the preset meets the parameters.
 
@@ -260,8 +268,9 @@ private theorem checkpointPath_zero {g a : ForkedBeaconState preset}
 
 /-- A finalized field of the left view conflicts with a right field at its epoch or later.
 
-Then two quorums between the two epochs have links that a slashing punishes, or there is hash
-evidence.
+Then two quorums between the two epochs have links that the slashing rule matches.
+
+Otherwise the hashes of the runs show evidence.
 
 No key is read, so the runs may cross the upgrade to PQ. -/
 theorem view_conflicting_quorum_pair {g a b : ForkedBeaconState preset}
@@ -409,10 +418,15 @@ theorem view_conflicting_fields_quorums {g a b : ForkedBeaconState preset}
 
 /-- A finalized field of the left view conflicts with a right field at its epoch or later.
 
-Then two quorums between the two epochs have common indices slashable by index, or there is hash
-evidence.
+Then two quorums between the epochs give each common index two votes the slashing rule matches.
+
+Otherwise the hashes of the runs show evidence.
 
 Both of the two votes of each common index target the left finalized epoch or later.
+
+The votes are read by index, so they attribute the index and need not be slashable in protocol.
+
+Past the registry at the split, an index can name a different validator on each run.
 
 No key is read, so the runs may cross the upgrade to PQ. -/
 theorem view_conflicting_fields_quorum_indices {g a b : ForkedBeaconState preset}

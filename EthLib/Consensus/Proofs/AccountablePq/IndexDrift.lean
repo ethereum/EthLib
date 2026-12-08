@@ -86,12 +86,36 @@ theorem stake_recentIndices_sdiff_le (y : ForkedBeaconState preset) :
   · rfl
   · exact absurd ⟨_, Array.getElem?_eq_getElem small, flag⟩ fresh
 
-/-- Two votes by an index that a slashing punishes from an epoch on are such votes. -/
+/-- Votes by an index that the slashing rule matches from an epoch on are such votes. -/
 theorem SlashableAtFrom.slashableAt {g a b : ForkedBeaconState preset}
     {left : Run config checks g a} {right : Run config checks g b} {epoch : Nat}
     {i : ValidatorIndex} (slashable : SlashableAtFrom left right epoch i) :
     SlashableAt left right i :=
   have ⟨d₁, d₂, one, two, punished, _, _⟩ := slashable
   ⟨d₁, d₂, one, two, punished⟩
+
+/-- An index of the registry of `x` is accountable on the two tails from `epoch` on.
+
+The runs cast two of its votes that the slashing rule matches, both targeting `epoch` or later.
+
+Otherwise a block of a tail carries a slashing that names it.
+
+An index past the registry of `x` is never accountable, since it can name two validators.
+
+Votes across PQ attribute the index, but no slashing in protocol carries them. -/
+def AccountableAtFrom {g x a b : ForkedBeaconState preset} (shared : Run config checks g x)
+    (left : Run config checks x a) (right : Run config checks x b) (epoch : Nat)
+    (i : ValidatorIndex) : Prop :=
+  i.toNat < x.state.validators.data.size ∧
+    (SlashableAtFrom (shared.append left) (shared.append right) epoch i ∨
+      left.SlashingEvidenceAt i ∨ right.SlashingEvidenceAt i)
+
+/-- An index accountable from an epoch is accountable. -/
+theorem AccountableAtFrom.accountableAt {g x a b : ForkedBeaconState preset}
+    {shared : Run config checks g x} {left : Run config checks x a}
+    {right : Run config checks x b} {epoch : Nat} {i : ValidatorIndex}
+    (accountable : AccountableAtFrom shared left right epoch i) :
+    AccountableAt shared left right i :=
+  ⟨accountable.1, accountable.2.imp_left SlashableAtFrom.slashableAt⟩
 
 end EthLib.Consensus.DirectSafety
