@@ -14,6 +14,8 @@ Each duty function signs the signing root of its object, under its domain, at th
 
 A validator that draws the leaves of all its duties from one signer run gives each its own leaf.
 
+Duties of two kinds sign under two domain types, so they sign two roots unless SHA-256 collides.
+
 [EIP-8530][eip-8530] states the risk of a leaf used twice.
 
 [eip-8530]: https://github.com/ethereum/EIPs/blob/94433ac718cc93de3a0cc1ce674c019ccd4d1d5f/EIPS/eip-8530.md#leaf-reuse
