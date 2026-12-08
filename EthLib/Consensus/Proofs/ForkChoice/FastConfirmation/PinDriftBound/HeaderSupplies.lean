@@ -28,7 +28,9 @@ namespace Internal
 
 It holds at every fork before PQ, since such a step appends no key with an assigned exit.
 
-From PQ a legacy deposit appends a key that exits at once, and the upgrade to PQ exits keys.
+From PQ a legacy deposit appends a key that exits at once.
+
+The upgrade to PQ exits each unregistered key.
 
 The key is unslashed at the start, or absent from the registry there. -/
 theorem Step.slashed_activated_any_fork {a b : ForkedBeaconState preset}

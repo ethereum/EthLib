@@ -118,7 +118,7 @@ Not yet released.
 
 - In Lean, `PinDrift.Internal.Step.slashed_activated_any_fork` (new, `Consensus/Proofs/ForkChoice/FastConfirmation/PinDriftBound/HeaderSupplies.lean`) states that a key a step newly slashes was activated by the epoch of its start, at every fork from Altair, since a step appends no key with an assigned exit (part of [#2056](https://github.com/ethereum/EthLib/issues/2056)).
   With it no proof of the fast confirmation rule's pin drift bound reads the setting's premise `fork < .glamsterdam`.
-  On the PQ branch it takes `beforePq : b.fork < .pq`, since from PQ a legacy deposit appends a key that exits at once and the upgrade to PQ exits keys, and the proofs of the pin read `Setting.beforePq`.
+  On the PQ branch it takes `beforePq : b.fork < .pq`, since from PQ a legacy deposit appends a key that exits at once and the upgrade to PQ exits each unregistered key, and the proofs of the pin read `Setting.beforePq`.
 
 - In Lean, each chain head of the Beacon API has the payload status that the source allows, and its optimistic flag reads its own node (part of [#3619](https://github.com/ethereum/EthLib/issues/3619)).
   `chainHeads_preGloas_full` (new, `Consensus/Proofs/BeaconApi/Debug.lean`) states that a chain head whose block is before Gloas is full, in a store of any fork.
@@ -2709,7 +2709,7 @@ Not yet released.
   `PinDrift.Internal.Run.syncDebits_le` (`Consensus/Proofs/ForkChoice/FastConfirmation/PinDriftBound/SeatDebits.lean`) drops the premise that the run ends before Gloas, which it never read.
   `PinDrift.Internal.c_ceiling_abstract` (`BalanceBounds.lean`) and `key_credit_ceiling` (`ExitCharges.lean`) take that the registry at the end of the run fits 64-bit indices in place of `y.fork < .glamsterdam`; a caller before Gloas passes `indexable_of_early early`, and a run from genesis gives it through `run_justified_separated`.
   On the PQ branch `Run.syncDebits_le` takes `beforePq : y.fork < .pq`, since a block's sync aggregate reads the sync committee, which PQ does not have.
-  `c_ceiling_abstract` and `key_credit_ceiling` take it too, for the effective balance floors (`Run.effective_floor_pair`) that take it there.
+  `c_ceiling_abstract` and `key_credit_ceiling` take it too, for the effective balance ceilings of `Run.effective_floor_pair`, which takes it there.
   `Run.fork_lt_pq_of_lt_pq` (new, `Consensus/Proofs/Transition/Trace.lean`) states that the first state of a run is before PQ when its last state is.
 
 - In Lean, the consolidation credits that the fast confirmation rule's pin reads fit the due entries of the finalized state's queue at every fork (part of [#2056](https://github.com/ethereum/EthLib/issues/2056)).
