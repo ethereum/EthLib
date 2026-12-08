@@ -179,7 +179,10 @@ private theorem pending_key_claim (h : Setting config checks g split fin pulled 
       rw [far]
       exact getCurrentEpoch_succ_lt_farFuture h.twoSlots fin
   have floor := Internal.Run.new_key_effective_floor toFin h.genesis h.parameters h.caps h.aligned
-    h.twoSlots (getCurrentEpoch pulled).toNat h.guard (fromFin.append pre) aEarly
+    h.twoSlots (getCurrentEpoch pulled).toNat h.guard (fromFin.append pre)
+    (fun before => Nat.lt_of_le_of_lt aFork before)
+    (fun toM mFork inside =>
+      Internal.Setting.small h toM (fun _ => Nat.le_trans mFork aFork) inside)
     (.inr ⟨h.altair, aFork⟩) aInside h.window (Internal.Setting.delay h) h.bands h.facts v.toNat
     pending active priorOk
   have toUInt : v.toNat.toUInt64 = v := by simp

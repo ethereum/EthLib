@@ -2332,7 +2332,8 @@ private theorem ceiling_run (h : Setting config checks g split fin pulled anc co
       UInt64.le_iff_toNat_le.mp (currentEpoch_le_of_chainSteps r2.chainSteps)
     exact rateAll z (toC.append r1) (Nat.le_trans (fork_le_of_chainSteps r2.chainSteps) aFork)
       (by omega)
-  obtain ⟨-, -, third, fourth⟩ := Internal.Run.effective_floor_pair tail aEarly
+  obtain ⟨-, -, third, fourth⟩ := Internal.Run.effective_floor_pair tail
+    (Internal.indexable_of_early aEarly)
     (.inl (Nat.le_trans electra cFork)) i inside 0 0 capHigh highC
     preset.MAX_EFFECTIVE_BALANCE_ELECTRA.toNat P
   have balances := fourth alignedCap startCap capCeil

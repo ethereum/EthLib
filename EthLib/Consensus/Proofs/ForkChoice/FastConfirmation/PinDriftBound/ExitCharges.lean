@@ -810,7 +810,8 @@ private theorem cfloor_endpoint_of (h : Setting config checks g split fin pulled
     obtain ⟨r1, r2, whole⟩ := Internal.balancePath_endpoint rp rest (Nat.le_refl _) member
     exact ⟨r1, r2, whole.trans cut⟩
   have inside : i.toNat < fin.validators.data.size := (Array.getElem?_eq_some_iff.mp initial).1
-  refine Internal.Run.effective_floor_rounded rp (forkEnd rest)
+  refine Internal.Run.effective_floor_rounded rp
+    (Internal.indexable_of_early (forkEnd rest))
     (.inr ⟨h.altair, (fork_le_of_chainSteps rest.chainSteps : z.fork ≤ fork)⟩) i.toNat
     inside floor
     (withdrawalMaxEffectiveBalance preset fork val).toNat ?_ ?_
@@ -1438,7 +1439,8 @@ theorem key_credit_ceiling {n y : ForkedBeaconState preset}
         Internal.creditBound post i high E P preset.MAX_EFFECTIVE_BALANCE_ELECTRA.toNat %
           preset.EFFECTIVE_BALANCE_INCREMENT.toNat)
       preset.MAX_EFFECTIVE_BALANCE_ELECTRA.toNat) := by
-  obtain ⟨-, -, third, fourth⟩ := Internal.Run.effective_floor_pair post early (.inl electra) i
+  obtain ⟨-, -, third, fourth⟩ := Internal.Run.effective_floor_pair post
+    (Internal.indexable_of_early early) (.inl electra) i
     inside 0 0
     preset.MAX_EFFECTIVE_BALANCE_ELECTRA.toNat high E P
   -- The starting balance, epoch rewards and other credits bound the actual balance at every state.

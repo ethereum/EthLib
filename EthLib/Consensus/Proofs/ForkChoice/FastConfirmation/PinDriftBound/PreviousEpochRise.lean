@@ -807,7 +807,8 @@ private theorem charge_effective_bound_of
         simpa [PinTerms.capAt, foundA] using capped
       have alignedCap := Internal.capAt_aligned h.aligned (z := a) v.toNat
       have ceil := Internal.Run.effective_ceiling_of_balance_ceiling
-        ((Run.nil.snoc step).append post) yEarly (.inl (aFork ▸ electra)) v.toNat hin
+        ((Run.nil.snoc step).append post) (Internal.indexable_of_early yEarly)
+        (.inl (aFork ▸ electra)) v.toNat hin
         (effectiveAt a v.toNat + preset.upwardBand + (Internal.propC TC
           highC v.toNat + Internal.whistC TC highC v.toNat +
           Internal.syncCr eventsY v.toNat) +
@@ -848,7 +849,8 @@ private theorem charge_effective_bound_of
       have startCap : effectiveAt b v.toNat ≤ PinTerms.capAt b v.toNat := by
         simpa [PinTerms.capAt, foundB] using capped
       have alignedCap := Internal.capAt_aligned h.aligned (z := b) v.toNat
-      have ceil := Internal.Run.effective_ceiling_of_balance_ceiling post yEarly
+      have ceil := Internal.Run.effective_ceiling_of_balance_ceiling post
+        (Internal.indexable_of_early yEarly)
         (.inl (bFork ▸ electra)) v.toNat insideB
         (effectiveAt a v.toNat + preset.upwardBand + (Internal.propC TC
           highC v.toNat + Internal.whistC TC highC v.toNat +
