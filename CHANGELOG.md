@@ -46,7 +46,7 @@ Not yet released.
   The queue keeps the part that the pass did not read, and the next epoch fits in 64 bits.
   `processPendingConsolidations_kept`, `processPendingConsolidations_proposerLookahead`, `processPendingConsolidations_pendingPartialWithdrawals`, `processPendingConsolidations_exitQueue` and `processPendingConsolidations_pass` (`Requests.lean`) read it instead of unfolding the step.
   `processPendingConsolidations_balance_le` (`ConsolidationWindow.lean`), `processPendingConsolidations_fields` (`Totality/PendingDeposits.lean`) and `sharedPotential_processPendingConsolidations` (`Totality/PotentialEpochSteps.lean`) read it too, instead of unfolding the step or rebuilding its result from its parts.
-  `effectiveRise_le` (`EffectiveRise.lean`), `consolidation_transfer_bound` (`DirectSafety/BalanceSources.lean`) and `EpochBaseLaws.processPendingConsolidations` (`Invariants.lean`) read it in the same way.
+  `effectiveRise_le` (`EffectiveRise.lean`), `consolidation_transfer_bound` (`Consensus/Proofs/DirectSafety/BalanceSources.lean`) and `EpochBaseLaws.processPendingConsolidations` (`Invariants.lean`) read it in the same way.
   Their statements are unchanged.
 
 - In Lean, `DirectSafety.Apriori.Internal.Run.contains_step_split_epoch` (new, `Consensus/Proofs/Transition/Trace.lean`) splits a run at one of its steps and bounds the step's input epoch by the run's end epoch, at every fork; the existing `Run.contains_step_facts` also bounds the step's fork before Gloas (part of [#2056](https://github.com/ethereum/EthLib/issues/2056)).
