@@ -116,7 +116,7 @@ structure RunConditions (preset : Preset) (config : Config) (start : RunStart)
     start.load ≤ preset.PENDING_DEPOSITS_LIMIT.toNat ∧ start.load ≤ 2 ^ 40
   /-- The draws of committees fit in 64 bits for the registry load. -/
   loadRoom : preset.SYNC_COMMITTEE_SIZE.toNat * start.load < 2 ^ 64 ∧
-    preset.PTC_SIZE.toNat * start.load < 2 ^ 64 ∧
+    max preset.PTC_SIZE.toNat preset.PTC_SIZE_PQ.toNat * start.load < 2 ^ 64 ∧
     (start.load + 1) *
         (max preset.MAX_COMMITTEES_PER_SLOT.toNat preset.MAX_COMMITTEES_PER_SLOT_PQ.toNat + 1) *
       preset.SLOTS_PER_EPOCH.toNat < 2 ^ 64
@@ -307,6 +307,14 @@ private theorem Shaped.le_drawCap_of_electra (shaped : Shaped state) (electra : 
   simp only [drawCap, electra, ↓reduceIte]
   split at this <;> omega
 
+/-- The payload committee has at most the larger of its sizes before and from PQ. -/
+theorem ptcSize_toNat_le_max (preset : Preset) (fork : Fork) :
+    (ptcSize preset fork).toNat ≤ max preset.PTC_SIZE.toNat preset.PTC_SIZE_PQ.toNat := by
+  unfold ptcSize
+  split
+  · exact le_max_right _ _
+  · exact le_max_left _ _
+
 /-- The increment is positive. -/
 theorem increment_pos (positive : preset.DivisorsPositive) :
     0 < preset.EFFECTIVE_BALANCE_INCREMENT.toNat := by
@@ -324,9 +332,8 @@ theorem processEpoch_exists_ok_of_run [NeZero preset.EPOCHS_PER_SLASHINGS_VECTOR
     {start : RunStart} {budget epochs lastEpoch elapsed : Nat}
     {state : BeaconState preset fork}
     (conditions : RunConditions preset config start budget epochs lastEpoch)
-    -- The state keeps the invariant of the state transition, and is before PQ.
+    -- The state keeps the invariant of the state transition.
     (holds : RunBounded config start budget elapsed state) (invariant : Invariant state)
-    (early : fork < .pq)
     -- It keeps the shape and the facts on pending attestations.
     (shaped : Shaped state) (wellFormed : PendingWellFormed state)
     (resolved : PendingResolved config state)
@@ -457,11 +464,11 @@ theorem processEpoch_exists_ok_of_run [NeZero preset.EPOCHS_PER_SLASHINGS_VECTOR
         conditions.caps.compounding (loadLe.trans load.2.2)
         (Nat.lt_of_le_of_lt (Nat.mul_le_mul_left _ loadLe) loadRoom.1)
         (fun _ => ⟨Nat.lt_of_le_of_lt
-            (by rw [ptcSize_of_lt_pq early]; exact Nat.mul_le_mul_left _ loadLe) loadRoom.2.1,
+            (Nat.mul_le_mul (ptcSize_toNat_le_max preset fork) loadLe) loadRoom.2.1,
           Nat.lt_of_le_of_lt (Nat.mul_le_mul_right _ (Nat.mul_le_mul (Nat.succ_le_succ loadLe)
             (Nat.succ_le_succ toNat_maxCommitteesPerSlot_le))) loadRoom.2.2⟩)
         (fun _ => draws.keys altair) (fun _ => draws.sync altair) draws.proposers draws.ptc
-        (fun pq => absurd pq (Nat.not_le_of_lt early))
+        draws.aggregation
     · -- Before Electra, the cap of the draw is the cap of every validator.
       have before : fork < .pectra := Nat.lt_of_not_le electra
       have drawCapped := shaped.le_drawCap_of_lt_electra before
@@ -495,7 +502,6 @@ theorem RunBounded.of_processEpoch_of_run {start : RunStart}
     {budget epochs lastEpoch elapsed : Nat} {state after : BeaconState preset fork}
     (conditions : RunConditions preset config start budget epochs lastEpoch)
     (holds : RunBounded config start budget elapsed state) (invariant : Invariant state)
-    (early : fork < .pq)
     (shaped : Shaped state) (resolved : PendingResolved config state)
     (counted : elapsed < epochs)
     (first : (getCurrentEpoch state).toNat + 1 + preset.MAX_SEED_LOOKAHEAD.toNat ≤
@@ -507,7 +513,7 @@ theorem RunBounded.of_processEpoch_of_run {start : RunStart}
   have budgetLt := conditions.budget_lt
   have stepLe := start.ceilingAt_succ_le (preset := preset) (budget := budget) counted
   have exitRoom := conditions.exitRoom
-  exact holds.of_processEpoch invariant early conditions.aligned
+  exact holds.of_processEpoch invariant conditions.aligned
     (holds.size_le.trans conditions.load.1) (increment_pos conditions.positive)
     conditions.fit.perIncrement (by omega)
     (max_le ((le_max_left _ _).trans conditions.effectiveStart) summedLe)
@@ -678,7 +684,8 @@ theorem UpgradeReady.of_run {start : RunStart} {budget epochs lastEpoch elapsed 
     refine ⟨by omega, conditions.lookahead, by omega, conditions.positive.slotsPerEpoch,
       fun offset within => ⟨draws offset within
         (shaped.le_drawCap_of_electra (by decide) conditions.caps.compounding)
-        (sizeLe.trans load.2.2) (Nat.lt_of_le_of_lt (Nat.mul_le_mul_left _ sizeLe) loadRoom.2.1),
+        (sizeLe.trans load.2.2)
+        (Nat.lt_of_le_of_lt (Nat.mul_le_mul (le_max_left _ _) sizeLe) loadRoom.2.1),
         sizeLe.trans load.2.2,
         Nat.lt_of_le_of_lt (Nat.mul_le_mul_right _ (Nat.mul_le_mul (Nat.succ_le_succ sizeLe)
           (Nat.succ_le_succ toNat_maxCommitteesPerSlot_le))) loadRoom.2.2, conditions.valid⟩,

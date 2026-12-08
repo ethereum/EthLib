@@ -2698,6 +2698,14 @@ Not yet released.
   `XmssSignerRun.exists_of_room` (`Cryptography/Proofs/Xmss/Leaves.lean`) builds the run of a signer whose counter has room, `XmssDuty.exists_run_of_room` and `XmssSigning.Room.exists_run` draw a list of duties in it, and `XmssDuty.drawnLeaf_lt_keyLeaves`, `XmssDuty.drawnLeaf_ne` and `XmssDuty.verify_drawnLeaf` show that each duty gets its own leaf of the key, which a key pair accepts.
   Migration: pass an `XmssSigning` to the honest steps and runs and to the PQ conditions, and `signersRoom`; a statement that reads no leanXMSS signature may pass `default`; before PQ, close the new clause of an honest block step with `HonestXmssBlock.of_lt_pq`.
 
+- In Lean on the PQ branch, the epoch transition of a bounded run succeeds and keeps the bounds of the run at PQ too ([#5627](https://github.com/ethereum/EthLib/issues/5627)).
+  `processEpoch_exists_ok_of_run` (`Consensus/Proofs/Transition/Totality/RunStep.lean`), `RunBounded.of_processEpoch_of_run`, `RunBounded.of_processEpoch` (`RunBounds.lean`) and `processEpoch_exits_of_electra` (`EpochExits.lean`) drop `fork < .pq`.
+  From PQ a legacy deposit adds a validator that exits at the current epoch, which the exit ceiling of the run already covers.
+  `EpochDraws` and `EpochDrawsEnd` (`RunHypotheses.lean`) gain `aggregation`: from PQ, the draws of the aggregation committees of the epoch after the seed lookahead end, in the form that the epoch transition reads.
+  `RunConditions.loadRoom` bounds the larger of `PTC_SIZE` and `PTC_SIZE_PQ` times the registry load, in place of `PTC_SIZE`; `ptcSize_toNat_le_max` (new) bounds the size of a payload committee by it.
+  `RunConditions.beforePq` stays, until the upgrade to PQ is shown to succeed.
+  Migration: drop `early`; give `aggregation` as a function that is absurd before PQ.
+
 - In Lean on the PQ branch, the epoch transition succeeds at PQ too ([#5627](https://github.com/ethereum/EthLib/issues/5627)).
   `processEpoch_total_of_electra` (`Consensus/Proofs/Transition/Totality/EpochElectra.lean`) drops `fork < .pq` and takes `aggregationEnd`: from PQ, the draws of the aggregation committees of the epoch after the seed lookahead end.
   Its premises on the keys and the draw of a sync committee now apply only before PQ, since PQ has no sync committee and its keys are leanXMSS keys.

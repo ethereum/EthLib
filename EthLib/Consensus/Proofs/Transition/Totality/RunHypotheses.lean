@@ -86,6 +86,19 @@ structure EpochDraws (config : Config) (checks : SignatureChecks)
         ∀ members, slotCommitteeMembers config moved slot = .ok members →
           ∃ index ∈ members, ∃ validator, getValidator moved index = .ok validator ∧
             validator.effectiveBalance.toNat = drawCap preset fork
+  /-- From PQ, the draws of the aggregation committees of that epoch end.
+
+  They read the state after the payload committee window moves. -/
+  aggregation : .pq ≤ fork → ∀ windowed,
+    run (action config checks)
+        (readyStages ++ [.syncCommittees, .proposerLookahead, .ptcWindow]) state = .ok windowed →
+      -- No effective balance is above the cap of the draw.
+      --
+      -- The registry holds at most `2^40` validators.
+      (∀ validator ∈ windowed.validators.data,
+        validator.effectiveBalance.toNat ≤ drawCap preset fork) →
+      windowed.validators.data.size ≤ 2 ^ 40 →
+      AggregationDrawsEnd config windowed (getCurrentEpoch state + preset.MIN_SEED_LOOKAHEAD + 1)
 
 /-- The draws of the upgrade from the fork of a state stop at a validator at the cap. -/
 def UpgradeDraws (config : Config) (forked : ForkedBeaconState preset) : Prop :=
@@ -202,6 +215,19 @@ structure EpochDrawsEnd (config : Config) (checks : SignatureChecks)
       moved.validators.data.size ≤ 2 ^ 40 →
       (ptcSize preset fork).toNat * moved.validators.data.size < 2 ^ 64 →
       PtcDrawsEnd config moved (getCurrentEpoch state + preset.MIN_SEED_LOOKAHEAD + 1)
+  /-- From PQ, the draws of the aggregation committees of that epoch end.
+
+  They read the state after the payload committee window moves. -/
+  aggregation : .pq ≤ fork → ∀ windowed,
+    run (action config checks)
+        (readyStages ++ [.syncCommittees, .proposerLookahead, .ptcWindow]) state = .ok windowed →
+      -- No effective balance is above the cap of the draw.
+      --
+      -- The registry holds at most `2^40` validators.
+      (∀ validator ∈ windowed.validators.data,
+        validator.effectiveBalance.toNat ≤ drawCap preset fork) →
+      windowed.validators.data.size ≤ 2 ^ 40 →
+      AggregationDrawsEnd config windowed (getCurrentEpoch state + preset.MIN_SEED_LOOKAHEAD + 1)
 
 /-- The draws of the upgrade from the fork of a state end, under the bounds that it reads.
 
@@ -306,6 +332,7 @@ theorem EpochDraws.drawsEnd {state : BeaconState preset fork} (fits : DrawFits p
     ProposersDrawEnd.of_atCap fits capped (draws.proposers fulu synced ran) few
   ptc gloas moved ran capped few room :=
     PtcDrawsEnd.of_atCap fits capped (draws.ptc gloas moved ran) few room
+  aggregation := draws.aggregation
 
 /-- The draws of an upgrade end when each meets a validator at the cap of its fork.
 
@@ -486,7 +513,8 @@ theorem runHypotheses_of_quiet {state : BeaconState preset .phase0} {count : Nat
     refine ⟨fun _ _ _ => ⟨fun altair => absurd altair (by decide : ¬ Fork.altair ≤ .phase0),
       fun altair => absurd altair (by decide : ¬ Fork.altair ≤ .phase0),
       fun fulu => absurd fulu (by decide : ¬ Fork.fusaka ≤ .phase0),
-      fun gloas => absurd gloas (by decide : ¬ Fork.glamsterdam ≤ .phase0)⟩, ?_⟩
+      fun gloas => absurd gloas (by decide : ¬ Fork.glamsterdam ≤ .phase0),
+      fun pq => absurd pq (by decide : ¬ Fork.pq ≤ .phase0)⟩, ?_⟩
     intro advanced advancedOk upgrading passes due
     have slot : advanced.slot.toNat = ended.slot.toNat + 1 := advanceSlot_slot advancedOk
     have notDue : upgradeDue config (⟨.phase0, advanced⟩ : ForkedBeaconState preset) = false :=

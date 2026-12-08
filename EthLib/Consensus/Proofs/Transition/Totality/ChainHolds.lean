@@ -829,7 +829,7 @@ private theorem ChainHolds.of_advanceSlot {start : RunStart} {step : BlockStep}
       rwa [UInt64.toNat_mod, sum] at this
     -- The epoch keeps the bounds at the rewards of the epochs so far, one epoch further on.
     have epochBounded := RunBounded.of_processEpoch_of_run run cachedBounded
-      cachedHolds.invariant cachedHolds.beforePq cachedHolds.shaped cachedHolds.resolved (by omega)
+      cachedHolds.invariant cachedHolds.shaped cachedHolds.resolved (by omega)
       (by rw [cachedEpoch]; exact run.first_le_ceilingAt fits holds.started)
       (signers boundaryNat slotRun.cached slotRun.cachedOk) epochedOk
     have elapsed : (getCurrentEpoch slotRun.result).toNat - startEpoch =
@@ -1129,7 +1129,6 @@ theorem ChainHolds.advanceSlotAcross_exists_ok
         rw [stateEpoch]
         exact Nat.succ_div_of_dvd (Nat.dvd_of_mod_eq_zero boundary)
       exact processEpoch_exists_ok_of_run run cachedBounded cachedHolds.invariant
-        cachedHolds.beforePq
         cachedHolds.shaped cachedHolds.wellFormed cachedHolds.resolved
         (by omega) (by omega) (by rwa [processSlot_slot cachedOk])
         (by rw [cachedEpoch]; exact run.first_le_ceilingAt fits holds.started)
