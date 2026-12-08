@@ -9,9 +9,9 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, the slots of the blocks along a run strictly increase (`block_slot_lt_of_run`, `Consensus/Proofs/Transition/ChainRoots.lean`, [#5627](https://github.com/ethereum/EthLib/issues/5627)).
-  Two signed blocks that apply, with a run from the state after the first to the state before the second, have slots in strict order.
-  `applySignedBlock_latestBlockHeader_slot` and `ChainStep.latestBlockHeader_slot_le` (`RootLinks.lean`) and `Run.latestBlockHeader_slot_le` show that a block is after the latest block header and becomes it, and that no step lowers its slot.
+- In Lean, the slots of the blocks along a run strictly increase (`block_slot_lt_of_chainSteps`, `Consensus/Proofs/Transition/RootLinks.lean`, [#5627](https://github.com/ethereum/EthLib/issues/5627)).
+  Two signed blocks that apply, with steps of a chain from the state after the first to the state before the second, have slots in strict order; `Run.block_slot_lt` (`ChainRoots.lean`) is its form for a run.
+  `applySignedBlock_latestBlockHeader_slot` shows that a block that applies has a slot above that of the latest block header, which then has that slot; `ChainStep.latestBlockHeader_slot_le` and `latestBlockHeader_slot_le_of_chainSteps` show that no step lowers that slot.
   `getSeed_eq_of_mixesKeptBut` (`Committees.lean`) is now public, so the seed lemma of the honest block can read it.
 
 - In Lean on the PQ branch, the proof of an honest PQ block passes its check on a state with the same block statements, and a leaf of an honest validator signs one vote along an honest run ([#5627](https://github.com/ethereum/EthLib/issues/5627)).
