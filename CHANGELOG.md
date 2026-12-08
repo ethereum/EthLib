@@ -14,7 +14,7 @@ Not yet released.
   The honest stake without any set of at most the missed slots' share of the active validators, plus one each, must cover two thirds and the stake margin with the churns of Gloas; the missed slots are the last `MIN_ATTESTATION_INCLUSION_DELAY_PQ` of each tested epoch.
   Two premises are assumptions from PQ: the drift of each branch is at most the a priori drift with the churns of Gloas, and no two keys of the run derive one legacy key.
   `plausible_liveness_beacon_pq_of_share` takes instead a cap on the active balances and room in the honest stake for those committees at the cap; with equal balances at the cap, the same active set over the window and the margin set aside, that is the honest share threshold plus two validators for the rounding.
-  `plausible_liveness_beacon_pq_of_quorum` takes the step that carries two thirds and a margin with any extra term, in place of the drift bound, the guard, the key assumption and the stake margin.
+  `plausible_liveness_beacon_pq_of_quorum` takes the step that carries two thirds, at the states at the end of an epoch only, and a margin with any extra term, in place of the drift bound, the guard, the key assumption and the stake margin.
 
 - In Lean, from PQ an honest continuation through an epoch gathers the votes of all its slots but the last `MIN_ATTESTATION_INCLUSION_DELAY_PQ` (`Consensus/Proofs/LivenessPq.lean`, [#5627](https://github.com/ethereum/EthLib/issues/5627)).
   Its blocks carry votes of the current epoch only, so the votes of the last slots never count for the epoch.

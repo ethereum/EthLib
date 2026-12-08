@@ -6554,7 +6554,7 @@ Its hypotheses differ from those of `plausible_liveness_beacon` in these points.
 - The drift bound: the drift of each honest run from `x` up to `e + 2` is at most the a priori drift with the churns of Gloas.
   This premise is discharged only before PQ, by `stateDrift_le_driftWith`, until the DirectSafety PQ work lands.
   From PQ it is an assumption.
-`plausible_liveness_beacon_pq_of_quorum` states the same result with the step that carries two thirds as a premise, in place of the drift bound, the guard and the key assumption; its margin takes any extra term in place of the stake margin, without the order of the caps.
+`plausible_liveness_beacon_pq_of_quorum` states the same result with the step that carries two thirds as a premise, at the states at the end of an epoch only, in place of the drift bound, the guard and the key assumption; its margin takes any extra term in place of the stake margin, without the order of the caps.
 With a delay of two slots, the third-last slot of each tested epoch is covered only by a proposal at its last slot, so the last proposer of both epochs must be honest, as before PQ.
 The parameters of accountable safety are not hypotheses: the drift premise replaces the bound that they give before PQ.
 

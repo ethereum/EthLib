@@ -153,7 +153,6 @@ theorem exists_counted_quorumPq (valid : config.CommitteeCountsValid preset)
         2 * stake (fun i => balanceAt x.state i.toNat)
             (getActiveValidatorIndices x.state (getCurrentEpoch x.state)).toFinset + extra ≤
         3 * stake (fun i => balanceAt x.state i.toNat) (honest \ excluded))
-    (altair : .altair ≤ z.fork)
     (low : (getCurrentEpoch x.state).toNat < (getCurrentEpoch z.state).toNat)
     (high : (getCurrentEpoch z.state).toNat ≤ (getCurrentEpoch x.state).toNat + 2)
     (last : (z.state.slot.toNat + 1) % preset.SLOTS_PER_EPOCH.toNat = 0)
@@ -181,12 +180,20 @@ theorem exists_counted_quorumPq (valid : config.CommitteeCountsValid preset)
       (z.state.validators.data[i.toNat]?).map (·.slashed) = some false :=
     fun i member => unslashed_of_honestRun honestTail (activeZ i member) (unslashed i member)
   obtain ⟨list, listOk⟩ := committees z.state.slot rfl
+  have altair : .altair ≤ z.fork :=
+    Nat.le_trans (by decide) (Nat.le_trans pq (fork_le_of_chainSteps tail.chainSteps))
+  have positive : 0 < preset.SLOTS_PER_EPOCH.toNat := by
+    rcases Nat.eq_zero_or_pos preset.SLOTS_PER_EPOCH.toNat with zero | positive
+    · rw [zero, Nat.mod_zero] at last
+      omega
+    · exact positive
   -- The test counts every honest validator outside the committees of the last slots.
   refine ⟨honest \ lastSlotsMembers config preset.MIN_ATTESTATION_INCLUSION_DELAY_PQ.toNat z.state,
     targetIndices_of_votesGatheredWith valid altair last shuffleRoom gathered activeZ unslashedZ
       listOk (fun _ _ _ epoch lastSlot below computed => mem_lastSlotsMembers epoch lastSlot below
         computed), ?_⟩
-  exact quorum_without_lastSlots tail (.inr pq) fixed last committees quorum (margin _ low high)
+  exact quorum_without_lastSlots tail (.inr pq) fixed positive committees quorum
+    (margin _ low high)
 
 /-! ## The continuation through two epochs -/
 
@@ -194,7 +201,9 @@ theorem exists_counted_quorumPq (valid : config.CommitteeCountsValid preset)
 
 The blocks carry votes of the current epoch only, so each epoch misses its last slots.
 
-The quorum premise holds for each part of the honest set, at each state of the continuation.
+The quorum premise holds for each part of the honest set.
+
+It holds at each state of the continuation at the end of an epoch.
 
 There it turns two thirds and an extra term at `x` into two thirds.
 
@@ -270,10 +279,13 @@ theorem plausible_liveness_beacon_pq_of_quorum
       run.Honest config honest payloadVote key vrfSeed → run.BlocksAt proposals →
       (getCurrentEpoch w.state).toNat ≤ (getCurrentEpoch x.state).toNat + 2 →
         PqContinuationConditions config checks honest payloadVote key vrfSeed proposals gap w)
-    -- At each state of such a run up to `e + 2`, the quorum step holds for each honest part.
+    -- At each state of such a run up to `e + 2` and at the end of an epoch, the quorum step holds.
+    --
+    -- It holds for each honest part.
     (quorum : ∀ (w : ForkedBeaconState preset) (run : Run config checks x w),
       run.Honest config honest payloadVote key vrfSeed → run.BlocksAt proposals →
       (getCurrentEpoch w.state).toNat ≤ (getCurrentEpoch x.state).toNat + 2 →
+      (w.state.slot.toNat + 1) % preset.SLOTS_PER_EPOCH.toNat = 0 →
       ∀ part ⊆ honest,
         2 * stake (fun i => balanceAt x.state i.toNat)
             (getActiveValidatorIndices x.state (getCurrentEpoch x.state)).toFinset + extra ≤
@@ -362,11 +374,11 @@ theorem plausible_liveness_beacon_pq_of_quorum
   obtain ⟨counted1, counted1Ok, quorum1⟩ :=
     exists_counted_quorumPq valid (r1.append q1) pq lookahead (honest1.append honestQ1) active
       unslashed (quorum z1 (r1.append q1) (honest1.append honestQ1) (blocks1.append blocksQ1)
-        (by omega)) margin altairZ1 (by omega) (by omega) lastZ1 conditions1.shuffleRoom
+        (by omega) lastZ1) margin (by omega) (by omega) lastZ1 conditions1.shuffleRoom
       conditions1.committees gatheredZ1
   obtain ⟨counted2, counted2Ok, quorum2⟩ :=
     exists_counted_quorumPq valid (r1.append tail) pq lookahead honest3 active unslashed
-      (quorum z2 (r1.append tail) honest3 blocks3 (by omega)) margin altairZ2 (by omega)
+      (quorum z2 (r1.append tail) honest3 blocks3 (by omega) lastZ2) margin (by omega)
       (by omega) lastZ2 conditions2.shuffleRoom conditions2.committees gatheredZ2
   have lateZ1 : GENESIS_EPOCH + 1 < getCurrentEpoch z1.state := by
     rw [UInt64.lt_iff_toNat_lt, epochZ1Nat]
@@ -545,7 +557,7 @@ theorem plausible_liveness_beacon_pq
     scaled incrementLe committeesPositive lookahead shared genesis pq late active unslashed margin
     safe fresh covered continuation ?_
   -- The drift of the run carries two thirds from `x` to each state of the continuation.
-  intro w run honestRun blocksRun within part inside enough
+  intro w run honestRun blocksRun within _ part inside enough
   obtain ⟨-, activeW⟩ := active_of_run lookahead run (.inr pq) within active
   exact quorum_of_stakeMarginWith_of_drift shared run genesis caps true (.inr pq) keys
     (by omega) guard (fun i member => activeW i (inside member))

@@ -65,12 +65,9 @@ theorem mem_lastSlotsMembers {delay : Nat} {fork : Fork} {state : BeaconState pr
 
 Each share is the active count over the slots of an epoch, plus one.
 
-The state is at the last slot of its epoch.
-
-The committees of each slot of the epoch have values.
--/
+An epoch has at least one slot, and the committees of each slot of the epoch have values. -/
 theorem card_lastSlotsMembers_le {delay : Nat} {fork : Fork} {state : BeaconState preset fork}
-    (last : (state.slot.toNat + 1) % preset.SLOTS_PER_EPOCH.toNat = 0)
+    (positive : 0 < preset.SLOTS_PER_EPOCH.toNat)
     (committees : ∀ slot : Slot, computeEpochAtSlot preset slot = getCurrentEpoch state →
       ∃ committees : List (Array ValidatorIndex), (List.range
           (getCommitteeCountPerSlot config state (getCurrentEpoch state)).toNat).mapM
@@ -78,8 +75,9 @@ theorem card_lastSlotsMembers_le {delay : Nat} {fork : Fork} {state : BeaconStat
     (lastSlotsMembers config delay state).card ≤
       delay * ((getActiveValidatorIndices state (getCurrentEpoch state)).length /
         preset.SLOTS_PER_EPOCH.toNat + 1) := by
-  -- The slot `k` slots before that of the state.
-  let slotOf : Nat → Slot := fun k => UInt64.ofNat (state.slot.toNat - k)
+  -- The slot `k` slots before the last slot of the current epoch.
+  let slotOf : Nat → Slot := fun k => UInt64.ofNat ((getCurrentEpoch state).toNat *
+    preset.SLOTS_PER_EPOCH.toNat + (preset.SLOTS_PER_EPOCH.toNat - 1 - k))
   -- The members of the committees of that slot, when it is in the current epoch.
   let membersOf : Nat → Finset ValidatorIndex := fun k =>
     if inEpoch : computeEpochAtSlot preset (slotOf k) = getCurrentEpoch state then
@@ -108,23 +106,15 @@ theorem card_lastSlotsMembers_le {delay : Nat} {fork : Fork} {state : BeaconStat
     intro i member
     obtain ⟨-, slot, position, committee, epoch, lastSlot, below, computed, listed⟩ :=
       Finset.mem_filter.mp member
-    have positive : 0 < preset.SLOTS_PER_EPOCH.toNat := by
-      rcases Nat.eq_zero_or_pos preset.SLOTS_PER_EPOCH.toNat with zero | positive
-      · rw [zero, Nat.mod_zero] at last
-        omega
-      · exact positive
-    -- The slot and the state share their epoch, and the state is at its last slot.
-    have epochNat : slot.toNat / preset.SLOTS_PER_EPOCH.toNat =
-        state.slot.toNat / preset.SLOTS_PER_EPOCH.toNat := by
+    -- The slot is in the current epoch.
+    have epochNat : slot.toNat / preset.SLOTS_PER_EPOCH.toNat = (getCurrentEpoch state).toNat := by
       have same := congrArg UInt64.toNat epoch
-      rwa [getCurrentEpoch_toNat, computeEpochAtSlot, UInt64.toNat_div] at same
+      rwa [computeEpochAtSlot, UInt64.toNat_div] at same
     have slotSplit := Nat.div_add_mod slot.toNat preset.SLOTS_PER_EPOCH.toNat
-    rw [epochNat] at slotSplit
-    have stateSplit := Nat.div_add_mod (state.slot.toNat + 1) preset.SLOTS_PER_EPOCH.toNat
-    rw [last, Nat.succ_div_of_dvd (Nat.dvd_of_mod_eq_zero last), Nat.mul_succ] at stateSplit
+    rw [epochNat, Nat.mul_comm] at slotSplit
     have remainder := Nat.mod_lt slot.toNat positive
-    have stateLt := state.slot.toNat_lt
-    -- The slot is `k` slots before that of the state, for `k` below the delay.
+    have slotLt := slot.toNat_lt
+    -- The slot is `k` slots before the last slot of the epoch, for `k` below the delay.
     have slotEq : slotOf (preset.SLOTS_PER_EPOCH.toNat - 1 -
         slot.toNat % preset.SLOTS_PER_EPOCH.toNat) = slot := by
       apply UInt64.toNat_inj.mp
@@ -168,9 +158,9 @@ theorem card_lastSlotsMembers_le {delay : Nat} {fork : Fork} {state : BeaconStat
 
 A run continues `x` to `w`, and does not cross into PQ unless `x` is already there.
 
-The state `w` is at the last slot of its epoch, and that epoch's activity is fixed at `x`.
+The activity of the epoch of `w` is fixed at `x`.
 
-The committees of each slot of that epoch have values at `w`.
+An epoch has at least one slot, and the committees of each slot of that epoch have values at `w`.
 
 The quorum premise is the drift step.
 
@@ -186,7 +176,7 @@ The set may hold at most `delay` shares of their count over the slots, plus one 
 theorem quorum_without_lastSlots {x w : ForkedBeaconState preset}
     (tail : Run config checks x w) (within : PqUncrossed x.fork w.fork)
     (fixed : getCurrentEpoch w.state ≤ activityFixedEpoch x.state)
-    (last : (w.state.slot.toNat + 1) % preset.SLOTS_PER_EPOCH.toNat = 0)
+    (positive : 0 < preset.SLOTS_PER_EPOCH.toNat)
     (committees : ∀ slot : Slot, computeEpochAtSlot preset slot = getCurrentEpoch w.state →
       ∃ committees : List (Array ValidatorIndex), (List.range
           (getCommitteeCountPerSlot config w.state (getCurrentEpoch w.state)).toNat).mapM
@@ -214,7 +204,7 @@ theorem quorum_without_lastSlots {x w : ForkedBeaconState preset}
   -- The run keeps the active validators of the epoch of `w`, so they are those of `x`.
   have same := (activeKept_of_chainSteps tail.chainSteps within).getActiveValidatorIndices_eq fixed
   have inside := lastSlotsMembers_subset (config := config) (delay := delay) w.state
-  have counted := card_lastSlotsMembers_le (config := config) (delay := delay) last committees
+  have counted := card_lastSlotsMembers_le (config := config) (delay := delay) positive committees
   rw [same] at inside counted
   exact quorum _ Finset.sdiff_subset (margin _ inside counted)
 
