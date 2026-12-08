@@ -42,8 +42,7 @@ private theorem slashedIndex_iff {fork : Fork} {s : BeaconState preset fork} {i 
   rw [found]
   simp
 
-/-- The image of a set difference, when no member of the first set shares an image with the
-second. -/
+/-- No member of the first set shares an image with the second, so images keep the difference. -/
 private theorem image_sdiff_of_inj {α β : Type*} [DecidableEq α] [DecidableEq β] (f : α → β)
     (A B : Finset α) (inj : ∀ i ∈ A, ∀ j ∈ B, f i = f j → i = j) :
     A.image f \ B.image f = (A \ B).image f := by
@@ -54,13 +53,6 @@ private theorem image_sdiff_of_inj {α β : Type*} [DecidableEq α] [DecidableEq
     exact ⟨i, ⟨hi, fun hb => none i hb rfl⟩, rfl⟩
   · rintro ⟨i, ⟨hi, hb⟩, rfl⟩
     exact ⟨⟨i, hi, rfl⟩, fun j hj same => hb (inj i hi j hj same.symm ▸ hj)⟩
-
-/-- The recent indices lie inside the registry. -/
-private theorem recentIndices_inside {fork : Fork} {s : BeaconState preset fork}
-    {i : ValidatorIndex} (member : i ∈ recentIndices s) : i.toNat < s.validators.data.size := by
-  classical
-  rcases Finset.mem_union.mp (Finset.mem_filter.mp member).1 with h | h <;>
-    exact lt_size_of_mem_getActiveValidatorIndices (List.mem_toFinset.mp h)
 
 /-- With distinct keys, the position of a key inside the registry is unique. -/
 private theorem keyAt_inj {fork : Fork} {s : BeaconState preset fork} (unique : PubkeysDistinct s)
@@ -151,14 +143,10 @@ theorem boundaryStake_eq_indexBoundaryStake {y : ForkedBeaconState preset}
   unfold boundaryStake indexBoundaryStake
   rw [recentKeys_eq_image unique, active, image_sdiff_of_inj]
   · exact stake_image_keyAt unique _ fun i member =>
-      recentIndices_inside (Finset.mem_sdiff.mp member).1
+      lt_size_of_mem_recentIndices (Finset.mem_sdiff.mp member).1
   · intro i hi j hj same
-    have small := recentIndices_inside hi
-    have otherSmall := lt_size_of_mem_getActiveValidatorIndices (List.mem_toFinset.mp hj)
-    have found : y.state.validators.data[j.toNat]? =
-        some y.state.validators.data[j.toNat] := by simp [otherSmall]
-    exact UInt64.toNat_inj.mp ((index_eq_of_keyAt (List.prefix_refl _) unique small found
-      (by simpa [keyAt, small, otherSmall] using same.symm)).symm)
+    exact keyAt_inj unique (lt_size_of_mem_recentIndices hi)
+      (lt_size_of_mem_getActiveValidatorIndices (List.mem_toFinset.mp hj)) same
 
 open Classical in
 /-- The loss term by key is the loss term by index. -/
@@ -194,10 +182,10 @@ private theorem loss_eq {x y : ForkedBeaconState preset} (unique : PubkeysDistin
   rw [weightX i (Finset.mem_filter.mp member).1, recentKeys_eq_image unique]
   have agree : ∀ j ∈ recentIndices y.state,
       effectiveWeight y.state (keyAt y.state j.toNat) = indexWeight y.state j :=
-    fun j member => effectiveWeight_keyAt unique (recentIndices_inside member)
+    fun j member => effectiveWeight_keyAt unique (lt_size_of_mem_recentIndices member)
   rw [supported_image_apply (fun i => keyAt y.state i.toNat)
     (fun i : ValidatorIndex => i.toNat < y.state.validators.data.size) inj _
-    (fun i member => recentIndices_inside member) small _ _ agree]
+    (fun i member => lt_size_of_mem_recentIndices member) small _ _ agree]
 
 open Classical in
 /-- The gain term by key is the gain term by index. -/
@@ -216,9 +204,9 @@ private theorem gain_eq {x y : ForkedBeaconState preset} (unique : PubkeysDistin
       keyAt y.state i.toNat = keyAt y.state j.toNat → i = j :=
     fun i j small otherSmall same => keyAt_inj unique small otherSmall same
   rw [recentKeys_eq_image unique, Finset.sum_image fun i member j other eq =>
-    inj i j (recentIndices_inside member) (recentIndices_inside other) eq]
+    inj i j (lt_size_of_mem_recentIndices member) (lt_size_of_mem_recentIndices other) eq]
   refine Finset.sum_congr rfl fun i member => ?_
-  have small := recentIndices_inside member
+  have small := lt_size_of_mem_recentIndices member
   rw [effectiveWeight_keyAt unique small,
     supported_image_apply (fun i => keyAt y.state i.toNat)
       (fun i : ValidatorIndex => i.toNat < y.state.validators.data.size) inj reference insideY

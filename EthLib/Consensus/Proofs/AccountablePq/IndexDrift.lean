@@ -33,6 +33,13 @@ noncomputable def recentIndices {fork : Fork} (s : BeaconState preset fork) :
   exact ((getActiveValidatorIndices s (getCurrentEpoch s)).toFinset ∪
     (getActiveValidatorIndices s (getPreviousEpoch s)).toFinset).filter (¬ SlashedIndex s ·)
 
+/-- A recent index lies inside the registry. -/
+theorem lt_size_of_mem_recentIndices {fork : Fork} {s : BeaconState preset fork}
+    {i : ValidatorIndex} (member : i ∈ recentIndices s) : i.toNat < s.validators.data.size := by
+  classical
+  rcases Finset.mem_union.mp (Finset.mem_filter.mp member).1 with h | h <;>
+    exact lt_size_of_mem_getActiveValidatorIndices (List.mem_toFinset.mp h)
+
 /-- The stake of the recent indices that are not active at the current epoch. -/
 noncomputable def indexBoundaryStake (y : ForkedBeaconState preset) : Nat :=
   Models.stake (indexWeight y.state)
@@ -132,7 +139,7 @@ theorem stake_recentIndices_sdiff_le (y : ForkedBeaconState preset) :
   · rfl
   · exact absurd ⟨_, Array.getElem?_eq_getElem small, flag⟩ fresh
 
-/-- Two matching votes at an index that target an epoch or later are two matching votes there. -/
+/-- Two matching votes at an index that both target an epoch or later match at that index. -/
 theorem SlashableAtFrom.slashableAt {g a b : ForkedBeaconState preset}
     {left : Run config checks g a} {right : Run config checks g b} {epoch : Nat}
     {i : ValidatorIndex} (slashable : SlashableAtFrom left right epoch i) :
@@ -154,7 +161,7 @@ The index is attributable, but the pair need not be slashable in protocol.
 
 A pair across PQ, or under keys that differ between the branches, is not.
 
-The votes name one validator only if the BLS checks before PQ and its STARK checks are sound.
+The votes name one validator only if the checks of signatures and of key registrations are sound.
 -/
 def AccountableAtFrom {g x a b : ForkedBeaconState preset} (shared : Run config checks g x)
     (left : Run config checks x a) (right : Run config checks x b) (epoch : Nat)

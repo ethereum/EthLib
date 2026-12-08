@@ -6,7 +6,7 @@ public import EthLib.Consensus.Proofs.DirectSafety.EvidenceAt
 /-!
 # Accountable safety across PQ, counted by index
 
-Two branches split at a state `x` before PQ, and either may cross the upgrade.
+Two branches split at a state `x`, at any fork, and either may cross the upgrade to PQ.
 
 A finalized checkpoint of one conflicts with a justified or finalized checkpoint of the other.
 
@@ -14,10 +14,14 @@ Then a reference set of unslashed indices of `x` weighs at most three times its 
 
 The drift by index at the state of each of two quorums is added, or the hashes show evidence.
 
-The accountable indices are attributable, not slashable in protocol.
+Accountable here means attributable, not slashable in protocol.
 
-Reading their votes as the validator's needs sound BLS checks before PQ and sound STARK checks
-from PQ.
+A pair of votes across PQ, or under keys that differ between the branches, has no slashing.
+
+Votes name one validator only under assumptions on the checks that the runs applied.
+
+- The BLS checks before PQ and the STARK checks from PQ are sound.
+- The execution layer authenticates the source address of each key registration soundly.
 -/
 
 @[expose] public section
@@ -96,16 +100,10 @@ private theorem view_index_facts {g x z : ForkedBeaconState preset}
   · intros
     exact Nat.zero_le _
 
-/-- An unslashed active index of a state lies inside its registry. -/
-private theorem lt_size_of_mem_unslashedIndices {fork : Fork} {s : BeaconState preset fork}
-    {i : ValidatorIndex} (member : i ∈ unslashedIndices s) : i.toNat < s.validators.data.size :=
-  lt_size_of_mem_getActiveValidatorIndices (List.mem_toFinset.mp (Finset.mem_filter.mp member).1)
-
 open Classical in
 /-- Two quorums whose common indices have matching votes bound a reference set of indices of `x`.
 
-The bound is three times the stake of the accountable indices, plus the drift by index at the state
-of each quorum.
+The bound is three times the stake of the accountable indices, plus the drift at each quorum.
 
 Both quorums target epoch `low` or later, and `x` is no later than the first slot of `low`.
 
@@ -134,7 +132,7 @@ theorem view_pair_index_bound {g x a b : ForkedBeaconState preset}
   classical
   let bad := reference.filter (AccountableAtFrom shared left right low)
   have size {i : ValidatorIndex} (fresh : i ∈ reference) : i.toNat < x.state.validators.data.size :=
-    lt_size_of_mem_unslashedIndices (referenceSubset fresh)
+    lt_size_of_mem_recentIndices (unslashedIndices_subset_recentIndices _ (referenceSubset fresh))
   obtain ⟨recentOne, quorumOne, lossOne⟩ :=
     view_index_facts shared left parameters genesis starts enoughA terminalA one lowerOne
       withinOne referenceSubset (bad := bad)
@@ -196,23 +194,23 @@ theorem view_pair_index_bound {g x a b : ForkedBeaconState preset}
   omega
 
 open Classical in
-/-- Accountable safety across a split before PQ, counted by index.
+/-- Accountable safety across a split at `x`, counted by index.
 
-A finalized checkpoint of the left run conflicts with a field of the right run at its epoch or
-later.
+A finalized checkpoint of the left run conflicts with a right field at its epoch or later.
 
-Then two quorum calls between the two epochs bound a reference set of unslashed active indices
-of `x`.
+Then two quorum calls between the two epochs bound a reference set of indices of `x`.
 
-The bound is three times the stake of its accountable indices, plus the drift by index at the
-state of each call.
+The bound is three times the stake of its accountable indices, plus the drift at each call.
 
 Otherwise SHA-256 collides in a root of the runs, or a root is zero.
 
-The accountable indices are attributable, not slashable in protocol.
+Accountable here means attributable, not slashable in protocol.
 
-Their votes name one validator only if the BLS checks before PQ and the STARK checks from PQ that
-the runs applied are sound.
+The votes name one validator only if the checks of signatures and of key registrations are sound.
+
+Those checks are BLS before PQ, STARK from PQ, and the source address of each registration.
+
+This premise is on the checks that the runs applied, not a hypothesis of the statement.
 
 Neither tail is kept on one side of PQ, and no assumption on keys is made. -/
 theorem accountable_safety_across_pq {g x a b : ForkedBeaconState preset}

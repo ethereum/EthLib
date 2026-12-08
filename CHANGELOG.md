@@ -23,9 +23,9 @@ Not yet released.
   Two branches that split before PQ can name one validator of the shared registry by two keys, but by one index.
   `keysAt_eq_image` and `stake_keysAt` show that the keys of a list of indices are the keys at its indices in the registry, of the same weight when the keys are distinct; `ViewQuorum.pubkeysDistinct` gives distinct keys at the state of a quorum.
 
-- In Lean on the PQ branch, accountable safety holds across a split before PQ when it is counted by index ([#5627](https://github.com/ethereum/EthLib/issues/5627)).
-  `accountable_safety_across_pq` (`Consensus/Proofs/AccountablePq/AcrossPq.lean`) bounds a reference set of unslashed active indices of the split state by three times its accountable indices plus the drift by index at two quorum calls, or gives hash evidence.
-  Either branch may cross the upgrade to PQ, and no assumption on keys is made: the accountable indices are attributable, not slashable in protocol, and their votes name one validator only if the BLS checks before PQ and the STARK checks from PQ are sound.
+- In Lean on the PQ branch, accountable safety holds across a split at any fork, either branch crossing PQ, when it is counted by index ([#5627](https://github.com/ethereum/EthLib/issues/5627)).
+  `accountable_safety_across_pq` (`Consensus/Proofs/AccountablePq/AcrossPq.lean`) bounds a reference set of unslashed active indices of the split state by three times the stake of its accountable indices plus the drift by index at two quorum calls, or gives hash evidence.
+  Either branch may cross the upgrade to PQ, and no assumption on keys is made: accountable means attributable, not slashable in protocol, and the votes name one validator only if the BLS checks before PQ, the STARK checks from PQ and the source-address checks of key registrations are sound.
   `view_pair_index_bound` is the bound for two quorums of the runs or their views; `EnoughIndexStake`, `TerminalView.enoughIndices` and `view_quorum_index_count` give the quorum count under stake floors weighed by index.
   `counted_indices_recent` (`Consensus/Proofs/DirectSafety/Core.lean`) and `ViewQuorum.indices_subset_recentIndices` show that counted indices are active and unslashed at the state of their count.
   `indexDriftOn_eq_stateDriftOn` (`Consensus/Proofs/AccountablePq/DriftBridge.lean`) shows that the drift by index equals the drift by key while the keys stay a prefix and are distinct, so nothing changes before PQ.

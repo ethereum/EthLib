@@ -112,7 +112,7 @@ Both votes target `epoch` or later, and each may come from either run.
 
 No key is read, so one vote may be before PQ and the other after it.
 
-The votes name one validator only if the BLS checks before PQ and its STARK checks are sound.
+The votes name one validator only if the checks of signatures and of key registrations are sound.
 
 The index must also lie in the registry where the runs split. -/
 def SlashableAtFrom {g a b : ForkedBeaconState preset} (left : Run config checks g a)
@@ -191,7 +191,7 @@ The index is attributable, but the pair need not be slashable in protocol.
 
 A pair across PQ, or under keys that differ between the runs, is not.
 
-The votes name one validator only if the BLS checks before PQ and its STARK checks are sound.
+The votes name one validator only if the checks of signatures and of key registrations are sound.
 
 An index can name a different validator on each run unless it lies in the registry at the split.
 
@@ -432,7 +432,7 @@ The index is attributable, but the pair need not be slashable in protocol.
 
 A pair across PQ, or under keys that differ between the runs, is not.
 
-The votes name one validator only if the BLS checks before PQ and its STARK checks are sound.
+The votes name one validator only if the checks of signatures and of key registrations are sound.
 
 An index can name a different validator on each run unless it lies in the registry at the split.
 
