@@ -174,7 +174,7 @@ private theorem exited_credit_ceiling
   subst sameF
   have wholeR := balanceEvents_append fromFin pre highC replayedF' replayedP
   have cred := Internal.credits_le_sources shared h.genesis (fromFin.append pre)
-    (Internal.Setting.beforePq h) i highC wholeR
+    (.of_lt_pq (Internal.Setting.beforePq h)) i highC wholeR
   rw [Internal.topUpScan_of_electra _ electra, Nat.add_zero] at cred
   -- the key has no proposer, whistleblower or deposit credit on the run
   obtain ⟨propZero, whistZero⟩ := exited_proposer_credits_zero h (fromFin.append pre)
@@ -1964,7 +1964,7 @@ private theorem key_core_frozen_from (h : Setting config checks g split fin pull
         (getTotalActiveBalance pulled).toOption.getD 0 / 4
       else preset.EFFECTIVE_BALANCE_INCREMENT / 5)).toOption.getD 0).toNat := ⟨_, rfl⟩
   obtain ⟨credits, netLe, -⟩ := Internal.credits_le_sources (toFin.append fromFin) h.genesis tailC
-    (Internal.Setting.beforePq h) v.toNat highC replayedC
+    (.of_lt_pq (Internal.Setting.beforePq h)) v.toNat highC replayedC
   rcases Internal.topUpC_eq_or_pre tailC highC v.toNat with fits | ⟨before, capped⟩
   swap
   · -- the cut is active only before Electra, where the cap bounds the effective balance

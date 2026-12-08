@@ -364,8 +364,8 @@ theorem created_ceiling (h : Setting config checks g split fin pulled anc counte
   have flows : Internal.grossScan v.toNat highC tailC +
       (Internal.creditScan (fun _ => false) (fun s => decide (s ≠ .rewards)) v.toNat highC tailC) +
         Internal.topUpC tailC highC v.toNat ≤ Z :=
-    (Internal.credits_le_sources shared h.genesis tailC (Internal.Setting.beforePq h) v.toNat highC
-      replayedC).1
+    (Internal.credits_le_sources shared h.genesis tailC
+      (.of_lt_pq (Internal.Setting.beforePq h)) v.toNat highC replayedC).1
   have alignedMax := (Internal.cap_values_aligned h.aligned).2
   obtain ⟨P', hP', rate⟩ := Internal.key_rate_pre h tailC h.near
   obtain rfl : P = P' := hP.trans hP'.symm
@@ -430,7 +430,7 @@ theorem created_ceiling (h : Setting config checks g split fin pulled anc counte
     v.toNat highC pre post] at flows
   obtain ⟨e2, ok2⟩ := post.balanceEvents_ok_any_fork highC
   have netLe := (Internal.credits_le_sources (shared.append pre) h.genesis post
-    (Internal.Setting.beforePq h) v.toNat highC ok2).2.1
+    (.of_lt_pq (Internal.Setting.beforePq h)) v.toNat highC ok2).2.1
   -- Before Electra the block deposits before and after `z` both count.
   have topUps : Internal.topUpScan (pre.append post) highC v.toNat =
       Internal.topUpScan pre highC v.toNat + Internal.topUpScan post highC v.toNat := by

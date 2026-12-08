@@ -2500,7 +2500,7 @@ theorem earlier_charge (h : Setting config checks g split fin pulled anc counted
       Internal.creditScan_snoc]
     split_ifs <;> omega
   have sources := Internal.credits_le_sources (shared.append fromFin) h.genesis tailC
-    (Internal.Setting.beforePq h) i highC replayedC
+    (.of_lt_pq (Internal.Setting.beforePq h)) i highC replayedC
   rcases Internal.topUpC_eq_or_pre tailC highC i with fits | ⟨before, capped⟩
   swap
   · -- the cut is active only before Electra, where the cap bounds the effective balance
@@ -2597,7 +2597,8 @@ theorem earlier_charge (h : Setting config checks g split fin pulled anc counted
       omega
     have around := Internal.flip_credits_le_sources (shared.append (fromFin.append toCC)) h.genesis
       pre1
-      step1 post1 (Nat.lt_trans aEarly (by decide)) notSlot (Nat.le_trans electra cFork) i highC
+      step1 post1 (.of_lt_pq (Nat.lt_trans aEarly (by decide))) notSlot
+      (Nat.le_trans electra cFork) i highC
       (by omega)
       (by rw [eq1]; exact replayedT)
     rw [eq1] at around

@@ -1948,7 +1948,7 @@ private theorem slot_idle_step {g m n : ForkedBeaconState preset}
   have rewardsZero : Internal.epochRewards v (Step.slot ok : Step config checks m n) = 0 := by
     simpa using rewards
   have sources := Internal.step_credit_le_sources shared genesis (Step.slot ok : Step config checks
-    m n) beforePq
+    m n) (.of_lt_pq beforePq)
     v replayed
   have syncZero := (Internal.slot_syncDebit_zero ok replayed v).2
   have split := sum_filter_cons_dep_le events (Internal.keyCredit v)

@@ -1674,7 +1674,7 @@ theorem c_ceiling (h : Setting config checks g split fin pulled anc counted V)
       simp only at this
       omega
     have fc := Internal.flip_credits_le_sources (shared.append fromFin) h.genesis pre step post
-      (Nat.lt_trans h.early (by decide)) notSlot
+      (.of_lt_pq (Nat.lt_trans h.early (by decide))) notSlot
       electra i highC epochM (by rw [cut]; exact replayedC)
     rw [cut] at fc
     have minLe : preset.MIN_ACTIVATION_BALANCE.toNat ≤ capI := capMin ▸ capSP

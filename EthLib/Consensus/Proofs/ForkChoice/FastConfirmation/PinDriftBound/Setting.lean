@@ -1005,10 +1005,11 @@ private theorem block_event_credit {g : ForkedBeaconState preset} {fork : Fork}
 
 /-- Outside epoch rewards, a slot event credits only deposits, consolidations or sync rewards.
 
-The slot ends before PQ. -/
+The step does not cross into PQ. -/
 private theorem slot_event_credit {g m n : ForkedBeaconState preset}
     {ok : advanceSlotAcross config checks m = .ok n}
-    (shared : Run config checks g m) (genesis : Genesis config checks g) (beforePq : n.fork < .pq)
+    (shared : Run config checks g m) (genesis : Genesis config checks g)
+    (within : PqUncrossed m.fork n.fork)
     (i : ℕ) {events : List (BalanceEvent preset)}
     (replayed : (Step.slot ok).balanceEvents = .ok events)
     (bounded : ∀ e ∈ events, e.credits ≤ e.creditLimit) :
@@ -1017,7 +1018,7 @@ private theorem slot_event_credit {g m n : ForkedBeaconState preset}
         Internal.syncCredit i e := by
   intro e member notRewards
   obtain ⟨-, positive⟩ := Step.balanceEvents_credit_sources_any_fork (Step.slot ok)
-    (.of_lt_pq beforePq) (run_justified_separated shared genesis).1 replayed e member
+    within (run_justified_separated shared genesis).1 replayed e member
   have limit := keyCredit_le_creditLimit i e (bounded e member)
   by_cases cd : e.source = .consolidations ∨ e.source = .deposits
   · simp [cd]
@@ -1089,17 +1090,18 @@ private theorem block_credit_split {g : ForkedBeaconState preset} {fork : Fork}
 
 /-- The slot credits of a step to a key, other than rewards, fit consolidations, deposits, sync.
 
-The slot ends before PQ. -/
+The step does not cross into PQ. -/
 private theorem slot_credit_split {g m n : ForkedBeaconState preset}
     {ok : advanceSlotAcross config checks m = .ok n}
-    (shared : Run config checks g m) (genesis : Genesis config checks g) (beforePq : n.fork < .pq)
+    (shared : Run config checks g m) (genesis : Genesis config checks g)
+    (within : PqUncrossed m.fork n.fork)
     (i : ℕ) {events : List (BalanceEvent preset)}
     (replayed : (Step.slot ok).balanceEvents = .ok events)
     (bounded : ∀ e ∈ events, e.credits ≤ e.creditLimit) :
     ((events.filter fun x => decide (x.source ≠ .rewards)).map (Internal.keyCredit i)).sum ≤
       ((events.filter fun x => decide (x.source = .consolidations ∨ x.source = .deposits)).map
         (Internal.keyCredit i)).sum + (events.map (Internal.syncCredit i)).sum := by
-  have each := slot_event_credit shared genesis beforePq i replayed bounded
+  have each := slot_event_credit shared genesis within i replayed bounded
   -- No source passes the third test, so its sum is zero.
   simpa using sum_credits_split events (Internal.keyCredit i) (Internal.syncCredit i)
     (fun s => decide (s ≠ .rewards)) (fun s => decide (s = .consolidations ∨ s = .deposits))
@@ -1206,10 +1208,10 @@ theorem block_balance_le_gross {g : ForkedBeaconState preset} {f : Fork}
 
 The block deposits count apart.
 
-The step ends before PQ. -/
+The step does not cross into PQ. -/
 theorem step_credit_le_sources {g m n : ForkedBeaconState preset}
     (shared : Run config checks g m) (genesis : Genesis config checks g)
-    (step : Step config checks m n) (beforePq : n.fork < .pq)
+    (step : Step config checks m n) (within : PqUncrossed m.fork n.fork)
     (i : ℕ) {events : List (BalanceEvent preset)} (replayed : step.balanceEvents = .ok events) :
     Internal.stepNet i step + Internal.stepCredit (fun _ => false) (fun s => decide (s ≠ .rewards))
       i step ≤
@@ -1228,7 +1230,7 @@ theorem step_credit_le_sources {g m n : ForkedBeaconState preset}
       List.filter_false, List.map_nil, List.sum_nil, List.filter_true] at base split ⊢
     omega
   | slot ok =>
-    have split := slot_credit_split shared genesis beforePq i replayed bounded
+    have split := slot_credit_split shared genesis within i replayed bounded
     simp only [Internal.stepNet, Internal.stepCredit, replayed, Except.toOption, Option.getD_some,
       List.filter_false, List.map_nil, List.sum_nil] at split ⊢
     omega
@@ -1241,10 +1243,10 @@ A block step's net rise is within its gross credits and its block deposits.
 
 Its slot credits other than rewards are at most those of consolidations and deposits.
 
-The step ends before PQ. -/
+The step does not cross into PQ. -/
 private theorem step_gross_le_sources {g m n : ForkedBeaconState preset}
     (shared : Run config checks g m) (genesis : Genesis config checks g)
-    (step : Step config checks m n) (beforePq : n.fork < .pq)
+    (step : Step config checks m n) (within : PqUncrossed m.fork n.fork)
     (i : ℕ) {events : List (BalanceEvent preset)} (replayed : step.balanceEvents = .ok events) :
     Internal.stepCredit (fun s => decide (s = .rewards ∨ s = .slashings ∨ s = .sync)) (fun _ =>
       false) i
@@ -1275,7 +1277,7 @@ private theorem step_gross_le_sources {g m n : ForkedBeaconState preset}
       List.filter_false, List.map_nil, List.sum_nil] at gross split ⊢
     omega
   | slot ok =>
-    have split := slot_credit_split shared genesis beforePq i replayed bounded
+    have split := slot_credit_split shared genesis within i replayed bounded
     have zero := (Internal.slot_syncDebit_zero ok replayed i).2
     simp only [Internal.stepNet, Internal.stepCredit, replayed, Except.toOption, Option.getD_some,
       List.filter_false, List.map_nil, List.sum_nil] at split ⊢
@@ -1289,10 +1291,10 @@ A block step's net rise is within its gross credits and its uncut block deposits
 
 Its slot credits other than epoch rewards are at most those of consolidations and deposits.
 
-The run ends before PQ. -/
+The run does not cross into PQ. -/
 private theorem credits_le_scans {g x y : ForkedBeaconState preset}
     (shared : Run config checks g x) (genesis : Genesis config checks g)
-    (tail : Run config checks x y) (beforePq : y.fork < .pq)
+    (tail : Run config checks x y) (within : PqUncrossed x.fork y.fork)
     (i high : ℕ) {events : List (BalanceEvent preset)}
     (replayed : tail.balanceEvents high = .ok events) :
     Internal.grossScan i high tail + (Internal.creditScan (fun _ => false) (fun s => decide (s ≠
@@ -1314,13 +1316,13 @@ private theorem credits_le_scans {g x y : ForkedBeaconState preset}
     simp only [Run.balanceEvents, bind_ok_iff] at replayed
     obtain ⟨prior, priorOk, rest⟩ := replayed
     obtain ⟨previous, previousNet, previousSlot⟩ :=
-      ih (Nat.lt_of_le_of_lt step.chainStep.fork_le beforePq) priorOk
+      ih (within.prefix step.chainStep.fork_le) priorOk
     simp only [Internal.whistC, Internal.grossScan, Internal.topUpScan] at previous previousNet ⊢
     by_cases selected : (getCurrentEpoch middle.state).toNat ≤ high + 1
     · simp only [selected, ↓reduceIte, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at rest
       obtain ⟨added, addedOk, rfl⟩ := rest
       obtain ⟨one, oneNet, oneSlot⟩ := step_gross_le_sources (shared.append pre) genesis step
-        beforePq i addedOk
+        (pre.pqUncrossed_suffix within) i addedOk
       simp only [Internal.netScan_snoc, Internal.creditScan_snoc, selected, ↓reduceIte,
         List.map_append, List.sum_append]
       exact ⟨by omega, by omega, by omega⟩
@@ -1339,10 +1341,10 @@ So the net credits of the run are within its gross credits and its uncut block d
 
 Its slot credits other than epoch rewards are at most those of consolidations and deposits.
 
-The run ends before PQ. -/
+The run does not cross into PQ. -/
 theorem credits_le_sources {g x y : ForkedBeaconState preset}
     (shared : Run config checks g x) (genesis : Genesis config checks g)
-    (tail : Run config checks x y) (beforePq : y.fork < .pq)
+    (tail : Run config checks x y) (within : PqUncrossed x.fork y.fork)
     (i high : ℕ) {events : List (BalanceEvent preset)}
     (replayed : tail.balanceEvents high = .ok events) :
     Internal.grossScan i high tail + (Internal.creditScan (fun _ => false) (fun s => decide (s ≠
@@ -1353,7 +1355,7 @@ theorem credits_le_sources {g x y : ForkedBeaconState preset}
     (Internal.creditScan (fun _ => false) (fun s => decide (s ≠ .rewards)) i high tail) ≤
       (Internal.creditScan (fun _ => false)
         (fun s => decide (s = .consolidations ∨ s = .deposits)) i high tail) := by
-  obtain ⟨scans, net, slot⟩ := credits_le_scans shared genesis tail beforePq i high replayed
+  obtain ⟨scans, net, slot⟩ := credits_le_scans shared genesis tail within i high replayed
   refine ⟨?_, net, slot⟩
   unfold Internal.credC
   omega
@@ -1362,11 +1364,11 @@ theorem credits_le_sources {g x y : ForkedBeaconState preset}
 
 The credits before the step are read net, and then gross.
 
-The run ends before PQ. -/
+The run does not cross into PQ. -/
 theorem flip_credits_le_sources {g x s s' y : ForkedBeaconState preset}
     (shared : Run config checks g x) (genesis : Genesis config checks g)
     (pre : Run config checks x s) (step : Step config checks s s') (post : Run config checks s' y)
-    (beforePq : y.fork < .pq)
+    (within : PqUncrossed x.fork y.fork)
     (notSlot : ∀ ok, step ≠ Step.slot ok)
     (electra : .pectra ≤ x.fork) (i high : ℕ) (inside : (getCurrentEpoch s.state).toNat ≤ high + 1)
     {events : List (BalanceEvent preset)}
@@ -1398,10 +1400,9 @@ theorem flip_credits_le_sources {g x s s' y : ForkedBeaconState preset}
   rw [whole] at replayed
   obtain rfl := Except.ok.inj replayed
   have first := Internal.credits_le_sources shared genesis pre
-    (Nat.lt_of_le_of_lt (fork_le_of_chainSteps ((Run.nil.snoc step).append post).chainSteps)
-      beforePq) i high replayed1
-  have last := Internal.credits_le_sources (shared.append (pre.snoc step)) genesis post beforePq
-    i high replayed2
+    (((Run.nil.snoc step).append post).pqUncrossed_prefix within) i high replayed1
+  have last := Internal.credits_le_sources (shared.append (pre.snoc step)) genesis post
+    ((pre.snoc step).pqUncrossed_suffix within) i high replayed2
   have middle := block_credit_le_sources (shared.append pre) genesis step notSlot i
     replayedS
   -- from Electra a block deposit credits nothing

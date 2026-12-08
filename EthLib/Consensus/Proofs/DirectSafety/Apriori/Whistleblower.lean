@@ -1417,7 +1417,9 @@ The Gloas flag must be set when `y` is from Gloas.
 
 The window does not cross into PQ; from PQ the delays are in order and the backlogs fit.
 
-No two keys of the run to `x` derive one legacy key. -/
+Assume that no two keys of the run to `x` derive one legacy key.
+
+Such a pair would be a collision of Keccak-256. -/
 theorem otherCredit_le_allowanceAtWith_electra {g x y : ForkedBeaconState preset}
     (shared : Run config checks g x) (genesis : Genesis (config := config) (checks := checks) g)
     (tail : Run config checks x y) (caps : CapOrder preset)
