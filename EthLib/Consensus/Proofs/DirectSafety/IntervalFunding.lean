@@ -4846,7 +4846,7 @@ private theorem funding_pass_selected {fork : Fork} {stop : PendingDeposit → B
           processed.toNat ≤ pass.1.processed.toNat
   | [], _, _, _, _, _, ok, _, _, _ => by cases ok; simp
   | deposit :: rest, s, processed, count, postponed, pass, ok, matched, nextEq, selected => by
-    -- From PQ a legacy deposit withdraws its validator after the next epoch.
+    -- From PQ a legacy deposit's validator is withdrawable no earlier than the next epoch.
     have near : .pq ≤ fork → nextEpoch.toNat ≤
         (getCurrentEpoch s).toNat + config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat := by
       intro pq

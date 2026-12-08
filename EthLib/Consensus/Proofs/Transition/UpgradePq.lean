@@ -234,7 +234,7 @@ theorem Config.withdrawalDelaysOrdered_minimal : Config.minimal.WithdrawalDelays
 
 /-- The least withdrawal delay is at least one epoch.
 
-From PQ a legacy deposit then makes a validator that is not withdrawable at the next epoch. -/
+From PQ a legacy deposit then makes a validator that is not yet withdrawn at the next epoch. -/
 def Config.WithdrawalDelayPositive (config : Config) : Prop :=
   1 ≤ config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat
 
