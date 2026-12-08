@@ -2679,6 +2679,13 @@ Not yet released.
   `XmssSignerRun.exists_of_room` (`Cryptography/Proofs/Xmss/Leaves.lean`) builds the run of a signer whose counter has room, `XmssDuty.exists_run_of_room` and `XmssSigning.Room.exists_run` draw a list of duties in it, and `XmssDuty.drawnLeaf_lt_keyLeaves`, `XmssDuty.drawnLeaf_ne` and `XmssDuty.verify_drawnLeaf` show that each duty gets its own leaf of the key, which a key pair accepts.
   Migration: pass an `XmssSigning` to the honest steps and runs and to the PQ conditions, and `signersRoom`; a statement that reads no leanXMSS signature may pass `default`; before PQ, close the new clause of an honest block step with `HonestXmssBlock.of_lt_pq`.
 
+- In Lean on the PQ branch, the epoch transition succeeds at PQ too ([#5627](https://github.com/ethereum/EthLib/issues/5627)).
+  `processEpoch_total_of_electra` (`Consensus/Proofs/Transition/Totality/EpochElectra.lean`) drops `fork < .pq` and takes `aggregationEnd`: from PQ, the draws of the aggregation committees of the epoch after the seed lookahead end.
+  Its premises on the keys and the draw of a sync committee hold only before PQ, since PQ has no sync committee and its keys are leanXMSS keys.
+  At PQ the sync committee stage keeps the state, and the legacy deposits read the withdrawal delay within the room of the exit ceiling, which the other premises give.
+  `AggregationDrawsEnd` and `processAggregationCommitteeWindow_ok` (`Totality/AggregationWindow.lean`, new) state the draws and the move of the window; `committeeWindowSlot_ok` (`Totality/PtcWindow.lean`) is shared by both windows.
+  Migration: pass a function that is absurd before PQ, or the end of the draws from PQ.
+
 - In Lean, the pending deposits of an epoch succeed at PQ too ([#5627](https://github.com/ethereum/EthLib/issues/5627)).
   `processPendingDeposits_total` and `processPendingBalances_total` (`Consensus/Proofs/Transition/Totality/PendingDeposits.lean`) take, from PQ, that the current epoch plus `MIN_VALIDATOR_WITHDRAWABILITY_DELAY` fits in 64 bits, in place of the premise that the fork is before PQ.
   A legacy deposit at PQ reads that sum as the withdrawable epoch of the validator it makes; from PQ no deposit signature is checked, and a legacy top-up reads the validator it finds.

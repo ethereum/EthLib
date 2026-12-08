@@ -214,10 +214,13 @@ theorem processEpoch_total_of_electra {config : Config} {checks : SignatureCheck
     (ptcRoom : .glamsterdam ≤ fork → (ptcSize preset fork).toNat * registryLoad state < 2 ^ 64 ∧
       (registryLoad state + 1) * ((maxCommitteesPerSlot preset fork).toNat + 1) *
         preset.SLOTS_PER_EPOCH.toNat < 2 ^ 64)
-    -- When the next epoch starts a sync committee period, take the state reached before that draw.
+    -- Before PQ, when the next epoch starts a sync committee period, take the state of the draw.
     --
     -- Every key of that state must pass validation.
-    (keys : (getCurrentEpoch state + 1) % preset.EPOCHS_PER_SYNC_COMMITTEE_PERIOD = 0 →
+    --
+    -- From PQ there is no sync committee, and the keys are leanXMSS keys.
+    (keys : fork < .pq →
+      (getCurrentEpoch state + 1) % preset.EPOCHS_PER_SYNC_COMMITTEE_PERIOD = 0 →
       ∀ ready, run (action config checks) readyStages state = .ok ready →
         ∀ validator ∈ ready.validators.data,
           ∃ point, Cryptography.Bls.G1.keyValidatePoint validator.pubkey.bytes = .ok point)
@@ -226,7 +229,8 @@ theorem processEpoch_total_of_electra {config : Config} {checks : SignatureCheck
     -- No bound on the state makes a draw end, so that is assumed.
     --
     -- Each draw also needs a validator at its cap, which the steps take as an assumption.
-    (syncEnds : (getCurrentEpoch state + 1) % preset.EPOCHS_PER_SYNC_COMMITTEE_PERIOD = 0 →
+    (syncEnds : fork < .pq →
+      (getCurrentEpoch state + 1) % preset.EPOCHS_PER_SYNC_COMMITTEE_PERIOD = 0 →
       ∀ ready, run (action config checks) readyStages state = .ok ready →
         (∀ validator ∈ ready.validators.data,
           validator.effectiveBalance.toNat ≤ drawCap preset fork) →
@@ -622,9 +626,10 @@ theorem processEpoch_total_of_electra {config : Config} {checks : SignatureCheck
           have fewFlagged : flagged.validators.data.size ≤ 2 ^ 40 := by
             rw [validatorsFlagged]
             omega
-          refine ⟨keys boundary flagged ran, fewFlagged, ?_⟩
+          refine ⟨keys during.2 boundary flagged ran, fewFlagged, ?_⟩
           rw [currentEpochFlagged]
-          exact syncEnds boundary flagged ran (by rw [validatorsFlagged]; exact capped10)
+          exact syncEnds during.2 boundary flagged ran
+            (by rw [validatorsFlagged]; exact capped10)
             fewFlagged
             (by
               rw [validatorsFlagged]

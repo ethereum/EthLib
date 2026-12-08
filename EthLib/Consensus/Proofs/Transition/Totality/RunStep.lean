@@ -460,7 +460,7 @@ theorem processEpoch_exists_ok_of_run [NeZero preset.EPOCHS_PER_SLASHINGS_VECTOR
             (by rw [ptcSize_of_lt_pq early]; exact Nat.mul_le_mul_left _ loadLe) loadRoom.2.1,
           Nat.lt_of_le_of_lt (Nat.mul_le_mul_right _ (Nat.mul_le_mul (Nat.succ_le_succ loadLe)
             (Nat.succ_le_succ toNat_maxCommitteesPerSlot_le))) loadRoom.2.2⟩)
-        (draws.keys altair) (draws.sync altair) draws.proposers draws.ptc
+        (fun _ => draws.keys altair) (fun _ => draws.sync altair) draws.proposers draws.ptc
         (fun pq => absurd pq (Nat.not_le_of_lt early))
     · -- Before Electra, the cap of the draw is the cap of every validator.
       have before : fork < .pectra := Nat.lt_of_not_le electra

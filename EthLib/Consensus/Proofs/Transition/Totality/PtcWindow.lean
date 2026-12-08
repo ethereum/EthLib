@@ -290,7 +290,7 @@ theorem computePtc_ok (valid : config.CommitteeCountsValid preset)
   simp only [computePtc, computePtcOf, seedOk, shuffleOk, membersOk, bind, Except.bind]
   exact ends seed seedOk slot rfl members found
 
-/-- Each offset within an epoch names a slot of that epoch, when its slots fit in 64 bits. -/
+/-- Each offset within an epoch names a slot, when the slots of that epoch fit in 64 bits. -/
 theorem committeeWindowSlot_ok {epoch : Epoch} (epochPos : 0 < preset.SLOTS_PER_EPOCH.toNat)
     (startFits : epoch.toNat * preset.SLOTS_PER_EPOCH.toNat + preset.SLOTS_PER_EPOCH.toNat ≤
       2 ^ 64)

@@ -110,7 +110,7 @@ The epoch it draws is the one after the seed lookahead, and its draws must end.
 The step changes only the window. -/
 theorem processAggregationCommitteeWindow_ok (valid : config.CommitteeCountsValid preset)
     (pq : .pq ≤ fork) {state : BeaconState preset fork}
-    -- That epoch plus the length of the history of mixes stays below `2^64`.
+    -- The epoch after the seed lookahead plus the length of the history of mixes is below `2^64`.
     (seedRoom : (getCurrentEpoch state).toNat + preset.MIN_SEED_LOOKAHEAD.toNat + 1 +
       preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat < 2 ^ 64)
     -- The seed lookahead is shorter than that history.
