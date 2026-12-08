@@ -14,7 +14,7 @@ A frame transaction runs every proof frame before any other frame, and rejects a
 
 So any `HASCLAIM` query that holds in an accepted transaction comes from a proved claim.
 
-At a protocol verifier, the claim paid its warm access and passed the verifier check.
+At a protocol verifier, the frame's limit covered the warm access, and the verifier check passed.
 
 At the leanSPHINCS verifier under leanVM's check, the proof is a verifying signature.
 
@@ -176,7 +176,7 @@ theorem processFrameTransaction_hasClaim {fork : Fork} {blockEnv : BlockEnvironm
   rw [Nat.zero_add] at hproved
   exact ⟨i, hi, run0, state1, hwrites, hparent, hmode, htarget, hkey, hmsg, hproved⟩
 
-/-- At a protocol verifier, a `HASCLAIM` match paid warm access and passed the check. -/
+/-- At a protocol verifier, a `HASCLAIM` match covered warm access and passed the check. -/
 theorem processFrameTransaction_hasClaim_of_isProtocolVerifier {fork : Fork}
     {blockEnv : BlockEnvironment fork} {validation : FrameValidation} {env : FrameTxEnv}
     {fees : FrameFees} {baseFee blobBaseFee : Nat} {state : TransactionState}
