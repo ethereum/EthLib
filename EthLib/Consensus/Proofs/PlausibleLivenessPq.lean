@@ -454,9 +454,11 @@ The honest stake without any small set must cover two thirds and the margin.
 
 The set holds at most the missed slots' share of the active validators, plus one each.
 
-The drift of each branch of the continuation is a premise: no theorem bounds it at PQ yet.
+The a priori drift bounds each branch of the continuation, under its assumptions at PQ.
 
 No two keys of the run may derive one legacy key at the upgrade to PQ.
+
+The withdrawal delays are ordered, and before PQ the consolidation backlogs of the run fit them.
 
 The committee counts of the configuration must be valid. -/
 theorem plausible_liveness_beacon_pq
@@ -464,12 +466,15 @@ theorem plausible_liveness_beacon_pq
     [∀ fork, LawfulSszType (BeaconBlockBody preset fork)]
     [NeZero preset.SYNC_COMMITTEE_SIZE.toNat] (valid : config.CommitteeCountsValid preset)
     -- The preset orders its caps and meets the bounds of the honest block.
-    (caps : CapOrder preset)
+    --
+    -- Its largest effective balances are whole numbers of increments.
+    (caps : CapOrder preset) (aligned : MaxEffectiveBalancesAligned preset)
     (apart : preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
     (periodFits :
       preset.EPOCHS_PER_ETH1_VOTING_PERIOD.toNat * preset.SLOTS_PER_EPOCH.toNat < 2 ^ 64)
     (roots : preset.RootsReachPreviousEpoch)
-    (gloasRoots : 2 * preset.SLOTS_PER_EPOCH.toNat ≤ preset.SLOTS_PER_HISTORICAL_ROOT.toNat)
+    -- The buffer of block roots covers four epochs, as the a priori drift asks.
+    (fourRoots : 4 * preset.SLOTS_PER_EPOCH.toNat ≤ preset.SLOTS_PER_HISTORICAL_ROOT.toNat)
     (increment : preset.EFFECTIVE_BALANCE_INCREMENT ≠ 0)
     (scaled : preset.EFFECTIVE_BALANCE_INCREMENT.toNat * preset.BASE_REWARD_FACTOR.toNat < 2 ^ 64)
     (incrementLe : preset.EFFECTIVE_BALANCE_INCREMENT.toNat ≤ preset.largestEffectiveBalance)
@@ -484,6 +489,12 @@ theorem plausible_liveness_beacon_pq
     --
     -- Such a pair would be a collision of Keccak-256.
     (keys : ¬ LegacyKeyCollision shared.legacyKeys)
+    -- Assume the delay for unregistered validators is at least the least withdrawal delay.
+    (delays : config.WithdrawalDelaysOrdered)
+    -- Assume that before PQ each consolidation backlog of the run fits that delay.
+    --
+    -- The states of the run from PQ on meet it vacuously.
+    (backlog : shared.ConsolidationBacklogsBounded)
     -- The guard of the a priori drift, with the churns of Gloas, holds at `x` through `e + 2`.
     (guard : aprioriGuardAtWith config true x ((getCurrentEpoch x.state).toNat + 1))
     {honest : Finset ValidatorIndex} {payloadVote : Slot → UInt64}
@@ -536,15 +547,7 @@ theorem plausible_liveness_beacon_pq
     (continuation : ∀ (w : ForkedBeaconState preset) (run : Run config checks x w),
       run.Honest config honest payloadVote key vrfSeed → run.BlocksAt proposals →
       (getCurrentEpoch w.state).toNat ≤ (getCurrentEpoch x.state).toNat + 2 →
-        PqContinuationConditions config checks honest payloadVote key vrfSeed proposals gap w)
-    -- Assume that the drift of each such run is at most the a priori drift with Gloas.
-    --
-    -- Before PQ a theorem gives it; from PQ it is an assumption.
-    (drift : ∀ (w : ForkedBeaconState preset) (run : Run config checks x w),
-      run.Honest config honest payloadVote key vrfSeed → run.BlocksAt proposals →
-      (getCurrentEpoch w.state).toNat ≤ (getCurrentEpoch x.state).toNat + 2 →
-        stateDrift x w ≤
-          driftWith (config := config) true x ((getCurrentEpoch x.state).toNat + 1)) :
+        PqContinuationConditions config checks honest payloadVote key vrfSeed proposals gap w) :
     -- Then a run from `x` by honest steps finalizes `e + 1`, above the justified epoch at `x`.
     --
     -- Its votes are votes of honest validators, and no honest validator becomes slashable.
@@ -553,19 +556,22 @@ theorem plausible_liveness_beacon_pq
       y.state.finalizedCheckpoint.epoch.toNat = (getCurrentEpoch x.state).toNat + 1 ∧
       x.state.currentJustifiedCheckpoint.epoch < y.state.finalizedCheckpoint.epoch ∧
       ∀ i ∈ honest, ¬SlashableIn (old ∪ run.votes) i := by
-  refine plausible_liveness_beacon_pq_of_quorum valid apart periodFits roots gloasRoots increment
+  have twoSlots := roots.twoSlots
+  have parameters : DirectSafety.Parameters preset := ⟨by omega, fourRoots, apart⟩
+  refine plausible_liveness_beacon_pq_of_quorum valid apart periodFits roots (by omega) increment
     scaled incrementLe committeesPositive lookahead shared genesis pq late active unslashed margin
     safe fresh covered continuation ?_
-  -- The drift of the run carries two thirds from `x` to each state of the continuation.
+  -- The a priori drift of the run carries two thirds from `x` to each state of the continuation.
   intro w run honestRun blocksRun within _ part inside enough
   obtain ⟨-, activeW⟩ := active_of_run lookahead run (.inr pq) within active
-  exact quorum_of_stakeMarginWith_of_drift shared run genesis caps true (.inr pq) keys
-    (by omega) guard (fun i member => activeW i (inside member))
+  exact quorum_of_stakeMarginWith shared run genesis parameters caps aligned twoSlots true
+    (fun flag => absurd flag Bool.noConfusion) (.of_pq_le pq) keys (fun _ => delays)
+    (fun _ => backlog) (fun _ => (continuation w run honestRun blocksRun within).room) (by omega)
+    guard (fun i member => activeW i (inside member))
     (fun i member => unslashed_of_honestRun honestRun (activeW i (inside member))
       (unslashed i (inside member)))
     (fun i member => active i (inside member) _ (by omega) (Nat.le_refl _))
-    (fun i _ slashed => honestRun.slashed_of_slashed i.toNat slashed)
-    (drift w run honestRun blocksRun within) enough
+    (fun i _ slashed => honestRun.slashed_of_slashed i.toNat slashed) enough
 
 /-- Plausible liveness of the beacon chain from PQ, from the honest share.
 
@@ -585,12 +591,15 @@ theorem plausible_liveness_beacon_pq_of_share
     [∀ fork, LawfulSszType (BeaconBlockBody preset fork)]
     [NeZero preset.SYNC_COMMITTEE_SIZE.toNat] (valid : config.CommitteeCountsValid preset)
     -- The preset orders its caps and meets the bounds of the honest block.
-    (caps : CapOrder preset)
+    --
+    -- Its largest effective balances are whole numbers of increments.
+    (caps : CapOrder preset) (aligned : MaxEffectiveBalancesAligned preset)
     (apart : preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
     (periodFits :
       preset.EPOCHS_PER_ETH1_VOTING_PERIOD.toNat * preset.SLOTS_PER_EPOCH.toNat < 2 ^ 64)
     (roots : preset.RootsReachPreviousEpoch)
-    (gloasRoots : 2 * preset.SLOTS_PER_EPOCH.toNat ≤ preset.SLOTS_PER_HISTORICAL_ROOT.toNat)
+    -- The buffer of block roots covers four epochs, as the a priori drift asks.
+    (fourRoots : 4 * preset.SLOTS_PER_EPOCH.toNat ≤ preset.SLOTS_PER_HISTORICAL_ROOT.toNat)
     (increment : preset.EFFECTIVE_BALANCE_INCREMENT ≠ 0)
     (scaled : preset.EFFECTIVE_BALANCE_INCREMENT.toNat * preset.BASE_REWARD_FACTOR.toNat < 2 ^ 64)
     (incrementLe : preset.EFFECTIVE_BALANCE_INCREMENT.toNat ≤ preset.largestEffectiveBalance)
@@ -605,6 +614,12 @@ theorem plausible_liveness_beacon_pq_of_share
     --
     -- Such a pair would be a collision of Keccak-256.
     (keys : ¬ LegacyKeyCollision shared.legacyKeys)
+    -- Assume the delay for unregistered validators is at least the least withdrawal delay.
+    (delays : config.WithdrawalDelaysOrdered)
+    -- Assume that before PQ each consolidation backlog of the run fits that delay.
+    --
+    -- The states of the run from PQ on meet it vacuously.
+    (backlog : shared.ConsolidationBacklogsBounded)
     -- The guard of the a priori drift, with the churns of Gloas, holds at `x` through `e + 2`.
     (guard : aprioriGuardAtWith config true x ((getCurrentEpoch x.state).toNat + 1))
     {honest : Finset ValidatorIndex} {payloadVote : Slot → UInt64}
@@ -662,15 +677,7 @@ theorem plausible_liveness_beacon_pq_of_share
     (continuation : ∀ (w : ForkedBeaconState preset) (run : Run config checks x w),
       run.Honest config honest payloadVote key vrfSeed → run.BlocksAt proposals →
       (getCurrentEpoch w.state).toNat ≤ (getCurrentEpoch x.state).toNat + 2 →
-        PqContinuationConditions config checks honest payloadVote key vrfSeed proposals gap w)
-    -- Assume that the drift of each such run is at most the a priori drift with Gloas.
-    --
-    -- Before PQ a theorem gives it; from PQ it is an assumption.
-    (drift : ∀ (w : ForkedBeaconState preset) (run : Run config checks x w),
-      run.Honest config honest payloadVote key vrfSeed → run.BlocksAt proposals →
-      (getCurrentEpoch w.state).toNat ≤ (getCurrentEpoch x.state).toNat + 2 →
-        stateDrift x w ≤
-          driftWith (config := config) true x ((getCurrentEpoch x.state).toNat + 1)) :
+        PqContinuationConditions config checks honest payloadVote key vrfSeed proposals gap w) :
     -- Then a run from `x` by honest steps finalizes `e + 1`, above the justified epoch at `x`.
     --
     -- Its votes are votes of honest validators, and no honest validator becomes slashable.
@@ -679,10 +686,10 @@ theorem plausible_liveness_beacon_pq_of_share
       y.state.finalizedCheckpoint.epoch.toNat = (getCurrentEpoch x.state).toNat + 1 ∧
       x.state.currentJustifiedCheckpoint.epoch < y.state.finalizedCheckpoint.epoch ∧
       ∀ i ∈ honest, ¬SlashableIn (old ∪ run.votes) i :=
-  plausible_liveness_beacon_pq valid caps apart periodFits roots gloasRoots increment scaled
-    incrementLe committeesPositive lookahead shared genesis pq late keys guard active unslashed
-    (fun epoch low high => margin_without_of_honestStake (capped epoch low high)
+  plausible_liveness_beacon_pq valid caps aligned apart periodFits roots fourRoots increment scaled
+    incrementLe committeesPositive lookahead shared genesis pq late keys delays backlog guard active
+    unslashed (fun epoch low high => margin_without_of_honestStake (capped epoch low high)
       (share epoch low high))
-    safe fresh covered continuation drift
+    safe fresh covered continuation
 
 end EthLib.Consensus

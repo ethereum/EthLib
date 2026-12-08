@@ -66,8 +66,8 @@ Some of them state a security property.
 The unforgeability of BLS signatures holds for a scheme that EthLib's signing and verification compute.
 The accountable safety and the plausible liveness of Casper FFG hold for an abstract model of votes.
 Plausible liveness also holds on the beacon chain from Altair to Fulu, outside the epochs just before the Electra upgrade, under conditions on the states of the continuation.
-From PQ it holds with votes of the current epoch only, under two more assumptions: a bound on the drift of the stake, and no collision of Keccak-256 among the legacy keys.
-From PQ it also holds with the late votes of the epoch before, under the same two assumptions, with the plain two thirds of the stake and the margin, over four epochs.
+From PQ it holds with votes of the current epoch only, under three more assumptions: no collision of Keccak-256 among the legacy keys, ordered withdrawal delays, and consolidation backlogs before PQ that fit the delay for unregistered validators.
+From PQ it also holds with the late votes of the epoch before, under the same three assumptions, with the plain two thirds of the stake and the margin, over four epochs.
 The evaluation binding of single KZG proofs reduces to the strong Diffie–Hellman problem.
 The binding of the batch check of KZG openings reduces to the same problem, or to a challenge that is a root of a nonzero polynomial.
 The binding of the batch check of KZG cells reduces to the bilinear variant of that problem, or to such a root.
@@ -6564,13 +6564,19 @@ Its hypotheses differ from those of `plausible_liveness_beacon` in these points.
   With equal balances at the cap, the same active set over the window and the margin set aside, that room is the honest share threshold, plus two validators for the rounding: `35 / 48` on mainnet and `11 / 12` on minimal (`enough_of_honestShare`).
   With unequal balances the cap is the largest balance, so the room grows with it.
 - Assume that no two keys of the run derive one legacy key at the upgrade to PQ (`LegacyKeyCollision`); such a pair would be a collision of Keccak-256.
+- Assume that the delay for unregistered validators is at least the least withdrawal delay (`Config.WithdrawalDelaysOrdered`).
+  Mainnet and minimal meet it (`Config.withdrawalDelaysOrdered_mainnet`, `Config.withdrawalDelaysOrdered_minimal`).
+- Assume that each state of the run from genesis to `x` has a consolidation backlog that fits (`Run.ConsolidationBacklogsBounded`).
+  A state from PQ on meets it vacuously, so it is an assumption about the states between Electra and PQ.
+  There the earliest consolidation epoch plus the least withdrawal delay must be at most the fork epoch of PQ plus the delay for unregistered validators.
+  No theorem derives it: a consolidation queue that is long enough at the upgrade breaks it.
 - The guard of the a priori drift with the churns of Gloas holds at `x` through `e + 2`.
-- The drift bound: the drift of each honest run from `x` up to `e + 2` is at most the a priori drift with the churns of Gloas.
-  `stateDrift_le_driftWith` gives it for a window that does not cross into PQ, at PQ under its PQ assumptions: ordered withdrawal delays, consolidation backlogs that fit, and no collision of legacy keys.
-  The endpoint still takes it as a premise.
-`plausible_liveness_beacon_pq_of_quorum` states the same result with the step that carries two thirds as a premise, at the states at the end of an epoch only, in place of the drift bound, the guard and the key assumption; its margin takes any extra term in place of the stake margin, without the order of the caps.
+- The preset meets the parameters of accountable safety, its largest effective balances are whole numbers of increments, and its buffer of block roots covers four epochs.
+The drift of each honest run from `x` up to `e + 2` is no longer a premise.
+`quorum_of_stakeMarginWith` bounds it by the a priori drift with the churns of Gloas, through `stateDrift_le_driftWith`, under the assumptions above and the registry bound of `PqContinuationConditions`.
+`plausible_liveness_beacon_pq_of_quorum` states the same result with the step that carries two thirds as a premise, at the states at the end of an epoch only, in place of the drift assumptions, the guard and the key assumption; its margin takes any extra term in place of the stake margin, without the order of the caps.
 With a delay of two slots, the third-last slot of each tested epoch is covered only by a proposal at its last slot, so the last proposer of both epochs must be honest, as before PQ.
-The parameters of accountable safety are not hypotheses of the endpoint: it takes the drift bound itself as a premise, which `stateDrift_le_driftWith` gives from them.
+The named premises left on the drift side are the key assumption, the ordered delays, the backlogs before PQ, and the guard; the honest share enters through the margin.
 
 `exists_epochContinuationPqLate` (`Consensus/Proofs/LivenessPqLate.lean`) is the epoch continuation from PQ for blocks that also carry late votes.
 Those are the votes of the previous epoch at the slots that a selector `late` takes.
@@ -6594,7 +6600,7 @@ Its votes are votes of honest validators, and no honest validator becomes slasha
 The run goes through `e + 1` to `e + 4`; at the ends of `e + 2`, `e + 3` and `e + 4` the test of the previous epoch counts every honest validator, and `advanceSlotAcross_finalizesPreviousPq` finalizes.
 The finalized checkpoint is the current justified checkpoint after the end of `e + 2` or after that of `e + 3`, so the theorem states only its lower bound.
 Its hypotheses differ from those of `plausible_liveness_beacon_pq` in these points.
-- The window is `e` to `e + 4`: the activity of the honest validators at `x`, the conditions of the continuation, the covered slots and the drift premise all reach `e + 4`.
+- The window is `e` to `e + 4`: the activity of the honest validators at `x`, the conditions of the continuation and the covered slots all reach `e + 4`.
   The seed lookahead must reach four epochs; mainnet and minimal meet it (`Preset.seedLookaheadAtLeastFour_mainnet`, `Preset.seedLookaheadAtLeastFour_minimal`).
 - The guard of the a priori drift, with the churns of Gloas, holds at `x` through `e + 4`, and the margin takes the stake margin through `e + 4`.
 - The epoch `e` is past the first, so that each late slot is past the first two epochs, as `Run.HonestRecent.vote_eq` needs.
@@ -6602,9 +6608,8 @@ Its hypotheses differ from those of `plausible_liveness_beacon_pq` in these poin
 - Each state of the continuation meets `PqLateContinuationConditions` for a selector `late`, whose slots are all in epochs after `e`.
 - Each of the last `MIN_ATTESTATION_INCLUSION_DELAY_PQ` slots of `e + 1` to `e + 3` is one that `late` takes, with a proposal at least that delay after it, in the next epoch and within the gap.
   The other slots of `e + 1` to `e + 4` are covered as before.
-- The drift bound: the drift of each honest run from `x` with recent votes up to `e + 4` is at most the a priori drift with the churns of Gloas, read at `e + 3`.
-  As for `plausible_liveness_beacon_pq`, `stateDrift_le_driftWith` gives it at PQ under its PQ assumptions, and the endpoint still takes it as a premise.
-- Assume that no two keys of the run derive one legacy key at the upgrade to PQ (`LegacyKeyCollision`), as for `plausible_liveness_beacon_pq`.
+- The drift of each honest run from `x` with recent votes up to `e + 4` is bounded by the a priori drift with the churns of Gloas, read at `e + 3`, as for `plausible_liveness_beacon_pq`.
+  The endpoint takes the same drift assumptions: no collision of legacy keys, ordered withdrawal delays, and consolidation backlogs before PQ that fit.
 The previous-epoch room and committee sizes that `exists_epochContinuationPqLate` asks for come from the end of the epoch before, by `previousCommittees_of_chainSteps`; they are not premises of the endpoint.
 In `e + 1` no slot of `e` is late, so they hold there without a premise.
 `Run.HonestRecent.vote_fresh`, `Run.HonestRecent.vote_eq` and `Run.HonestRecent.source_le` show that the new votes make no honest validator slashable, and `Run.HonestRecent.slashed_of_slashed` that the run slashes no validator.
