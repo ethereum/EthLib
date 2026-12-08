@@ -67,7 +67,13 @@ structure Preset where
   EPOCHS_PER_SLASHINGS_VECTOR : Epoch
   /-- The most historical roots that the state can hold. -/
   HISTORICAL_ROOTS_LIMIT : UInt64
-  /-- The most validators that the registry can hold. -/
+  /-- Before Gloas: the most validators that the registry can hold.
+
+  From Gloas the registry has no limit, and an added validator needs only a 64-bit index.
+
+  A validator at a position of 2^40 or more would then read as a builder in a withdrawal.
+
+  At every fork the value bounds the lists with one entry per validator in the API messages. -/
   VALIDATOR_REGISTRY_LIMIT : UInt64
   /-- The factor that scales the base reward. -/
   BASE_REWARD_FACTOR : UInt64
@@ -145,7 +151,9 @@ structure Preset where
   MIN_SLASHING_PENALTY_QUOTIENT_ELECTRA : UInt64
   /-- From Electra: the slashed effective balance divided by this is the whistleblower reward. -/
   WHISTLEBLOWER_REWARD_QUOTIENT_ELECTRA : UInt64
-  /-- From Electra: the most pending deposits that the state can hold. -/
+  /-- From Electra to before Gloas: the most pending deposits that the state can hold.
+
+  From Gloas the queue of pending deposits has no limit. -/
   PENDING_DEPOSITS_LIMIT : UInt64
   /-- From Electra: the most pending partial withdrawals that the state can hold. -/
   PENDING_PARTIAL_WITHDRAWALS_LIMIT : UInt64
