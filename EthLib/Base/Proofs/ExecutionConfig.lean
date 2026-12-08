@@ -3,7 +3,7 @@ module
 public import EthLib.Base.ExecutionConfig
 import EthLib.Base.Except
 public import EthLib.Base.Proofs.ChainConfig
-public import EthLib.Base.Proofs.Json
+public import EthLib.Base.Proofs.Json.Object
 import EthLib.Base.Proofs.List
 import EthLib.Base.Proofs.MapM
 
