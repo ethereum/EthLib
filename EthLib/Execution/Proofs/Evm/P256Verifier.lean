@@ -20,8 +20,8 @@ Normalizing `s` into the lower half makes every signature from signing prove its
 
 Source: [EIP-8141][eip-8141] and [EIP-7951][eip-7951].
 
-[eip-8141]: https://github.com/ethereum/EIPs/blob/7188434ff8a816c192663fb8b150ae344ad52fa3/EIPS/eip-8141.md#protocol-verifiers
-[eip-7951]: https://eips.ethereum.org/EIPS/eip-7951#specification
+[eip-8141]: https://github.com/ethereum/EIPs/blob/6eb8de50116f976c10c943acf149802e95592834/EIPS/eip-8141.md#protocol-verifiers
+[eip-7951]: https://github.com/ethereum/EIPs/blob/b55cdb0ee78a696327cf76d1c5cf8088d73499ca/EIPS/eip-7951.md#specification
 -/
 
 @[expose] public section
