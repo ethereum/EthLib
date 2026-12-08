@@ -926,7 +926,7 @@ That is an assumption: the checks accept what its key signs, under its key in th
 
 The signers of the honest validators must have room for their duties.
 
-The aggregator of the signing must prove its signatures, and its merger must keep proofs valid. -/
+The prover of the signing must prove the signatures, and keep proofs valid when it merges them. -/
 theorem HonestXmssBlock.processStark_ok (pq : .pq ≤ fork) {checks : SignatureChecks}
     {honest : Finset ValidatorIndex} {key : ValidatorIndex → Signatures.SecretKey}
     {state other : BeaconState preset fork} {signed : SignedBeaconBlock preset fork}
@@ -939,8 +939,8 @@ theorem HonestXmssBlock.processStark_ok (pq : .pq ≤ fork) {checks : SignatureC
         ∀ index ∈ committee, index ∈ honest → ∃ validator,
           getValidator state index = .ok validator ∧
           checks.xmss.KeyPairOn signing.prover (signing.key index) validator.xmssPubkey)
-    (proves : signing.aggregator.ProveCompleteOn checks.xmss)
-    (merges : signing.merger.MergeSoundOn checks.xmss)
+    (proves : signing.prover.ProveCompleteOn checks.xmss)
+    (merges : signing.prover.MergeSoundOn checks.xmss)
     (same : getBlockStatements config other signed.message.body pq =
       getBlockStatements config state signed.message.body pq) :
     processStark config checks other signed.message.body pq = .ok () := by

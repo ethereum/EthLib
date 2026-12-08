@@ -112,7 +112,7 @@ theorem Run.Meets.append
 - It proves each at the leaf of the member's vote.
 - The proof of the block merges those proofs, in the order of the attestations.
 
-The provers are those of the signing, and the checks of their proofs stay abstract.
+The prover is that of the signing, and the checks of its proofs stay abstract.
 
 Before PQ it says nothing. -/
 def HonestXmssBlock (config : Config) (honest : Finset ValidatorIndex)
@@ -132,9 +132,9 @@ def HonestXmssBlock (config : Config) (honest : Finset ValidatorIndex)
         datas signed.message.body.attestations.data.toList ∧
       List.Forall₂ (fun data slotProofs =>
           honestSlotProofs pq config state honest key signing.prover signing.sinceKey
-            (drawnAttestationLeaf signing) signing.aggregator data = .ok slotProofs)
+            (drawnAttestationLeaf signing) signing.prover data = .ok slotProofs)
         datas proofs ∧
-      getBlockProof signing.merger proofs.flatten.toArray = .ok (signed.message.body.proof pq)
+      getBlockProof signing.prover proofs.flatten.toArray = .ok (signed.message.body.proof pq)
 
 /-- Before PQ, every block meets the leanXMSS facts of an honest block. -/
 theorem HonestXmssBlock.of_lt_pq {honest : Finset ValidatorIndex}

@@ -6575,13 +6575,13 @@ The theorem leaves out every member of the committees of those slots (`lastSlots
 Its hypotheses differ from those of `plausible_liveness_beacon` in these points.
 - Each state of the continuation meets `PqContinuationConditions`: the state is at PQ, the registry has at most 2^40 keys, and at a proposal the state meets both the conditions of the proposal and `PqProposalConditions` (VRF commitment, leanXMSS key pairs, provers).
   `PqProposalConditions` takes a key pair (`KeyPairOn`) for each honest voter of the window and for the proposer, not a valid signature at one leaf.
-  The keys and leaves are those of one `XmssSigning`, a parameter of the theorem, the same at every state of the run: the provers that sign, aggregate and merge, and for each validator one key, a counter and a list of duties.
+  The keys and leaves are those of one `XmssSigning`, a parameter of the theorem, the same at every state of the run: the prover that signs, proves the signatures of a committee and merges proofs, and for each validator one key, a counter and a list of duties.
   The leaf of a duty is the one that the validator's signer draws in order from the counter for the list (`XmssSigning.leaf`).
   At each proposal, the vote of each honest voter for the epoch of its slot and the block of the proposer must be among those duties.
   The run that the theorem gives is honest for that signing: from PQ each of its blocks carries the signature of its proposer at the leaf of its block (`HonestXmssBlock`).
-  Its attestations are the honest aggregates of slots, and its proof is the merge, by the merger of the signing, of the proofs of its aggregator, which prove each voter's signature at the leaf of its vote.
+  Its attestations are the honest aggregates of slots, and its proof is the merge, by the prover of the signing, of the proofs that the prover makes for each committee, which prove each voter's signature at the leaf of its vote.
   The checks of those proofs stay an abstract relation, so the conclusion says how the proof is built, not what the checks accept beyond the step that passed.
-  Under a key pair for each honest member of the committees of its attestations, and the laws of the aggregator and the merger, `processStark` accepts the block on any state that reads its statements as the state before it (`HonestXmssBlock.processStark_ok`).
+  Under a key pair for each honest member of the committees of its attestations, and the laws of the prover for proofs and merges, `processStark` accepts the block on any state that reads its statements as the state before it (`HonestXmssBlock.processStark_ok`).
   With `signersRoom` (below), every leaf that the theorem reads is a leaf of the key, below `2^32`, where the key pair accepts what the key signs.
 - The signers of the honest validators have room for their duties (`signersRoom`, `XmssSigning.Room`): the duties of each are all different, and its counter plus their number is at most `XMSS_KEY_LEAVES`, `2^32`.
   The counter is an argument of the theorem, not read from the state, which holds no counter; the consensus specification leaves the counter to the validator client (`get_next_xmss_leaf_index` is a minimal example there).
