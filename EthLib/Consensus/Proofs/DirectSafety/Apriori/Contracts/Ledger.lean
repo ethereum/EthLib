@@ -662,7 +662,7 @@ theorem run_partials_le_paid_of_endpoint_floorOn
     (shared : Run config checks g x) (genesis : Genesis (config := config) (checks := checks) g)
     (tail : Run config checks x y) (electra : .pectra ≤ x.fork)
     (gloas : Bool) (flag : gloas = false → y.fork < .glamsterdam)
-    -- The run does not cross into PQ.
+    -- The run meets the guard of PQ.
     (pq : PqGuard shared tail) (high : Nat)
     (endpoint : (getCurrentEpoch y.state).toNat ≤ high + 1)
     (guard : aprioriGuardAtWith config gloas x high)
@@ -697,7 +697,7 @@ theorem run_partials_le_paid_of_endpoint_floorWith
     (shared : Run config checks g x) (genesis : Genesis (config := config) (checks := checks) g)
     (tail : Run config checks x y) (electra : .pectra ≤ x.fork)
     (gloas : Bool) (flag : gloas = false → y.fork < .glamsterdam)
-    -- The run does not cross into PQ.
+    -- The run meets the guard of PQ.
     (pq : PqGuard shared tail) (high : Nat)
     (endpoint : (getCurrentEpoch y.state).toNat ≤ high + 1)
     (guard : aprioriGuardAtWith config gloas x high)
@@ -847,7 +847,7 @@ private theorem run_joint_departures_budget_of_ceiling {g x y : ForkedBeaconStat
     (shared : Run config checks g x) (genesis : Genesis (config := config) (checks := checks) g)
     (tail : Run config checks x y) (electra : .pectra ≤ x.fork)
     (gloas : Bool) (flag : gloas = false → y.fork < .glamsterdam)
-    -- The run does not cross into PQ.
+    -- The run meets the guard of PQ.
     (pq : PqGuard shared tail) (high : Nat)
     (endpoint : (getCurrentEpoch y.state).toNat ≤ high + 1)
     (guard : aprioriGuardAtWith config gloas x high)
@@ -1068,7 +1068,7 @@ theorem stopped_joint_budget_of_ceilingOn {g x y : ForkedBeaconState preset}
     (shared : Run config checks g x) (genesis : Genesis (config := config) (checks := checks) g)
     (tail : Run config checks x y) (electra : .pectra ≤ x.fork)
     (gloas : Bool) (flag : gloas = false → y.fork < .glamsterdam)
-    -- The run does not cross into PQ.
+    -- The run meets the guard of PQ.
     (pq : PqGuard shared tail) (high : Nat)
     (endpoint : (getCurrentEpoch y.state).toNat ≤ high + 1)
     (guard : aprioriGuardAtWith config gloas x high)
@@ -1109,7 +1109,7 @@ theorem stopped_joint_budget_of_ceilingWith {g x y : ForkedBeaconState preset}
     (shared : Run config checks g x) (genesis : Genesis (config := config) (checks := checks) g)
     (tail : Run config checks x y) (electra : .pectra ≤ x.fork)
     (gloas : Bool) (flag : gloas = false → y.fork < .glamsterdam)
-    -- The run does not cross into PQ.
+    -- The run meets the guard of PQ.
     (pq : PqGuard shared tail) (high : Nat)
     (endpoint : (getCurrentEpoch y.state).toNat ≤ high + 1)
     (guard : aprioriGuardAtWith config gloas x high)

@@ -1792,7 +1792,11 @@ private theorem gloasBlockReplay_sources {f : Fork} (gloas : .glamsterdam ≤ f)
   have changedQuiet := carry exitedQuiet changedOk
   obtain ⟨present, presentOk, rest⟩ := bind_ok_iff.mp rest
   have presentQuiet := carry changedQuiet presentOk
-  exact record (by decide) (by decide) presentQuiet rest
+  -- The sync aggregate, before PQ, records a sync event.
+  split at rest
+  · exact record (by decide) (by decide) presentQuiet rest
+  · cases rest
+    exact presentQuiet
 
 /-- From Electra, the deposit events of a block step raise no balance, past Gloas too.
 
@@ -1873,9 +1877,11 @@ private theorem epochReplay_quiet {f : Fork} {s : BeaconState preset f}
     · cases step; exact held
   all_goals simp [EpochStage.prefixStages] at member
 
-/-- The deposit events of a slot step leave the balance of an exiting key alone. -/
+/-- The deposit events of a slot step leave the balance of an exiting key alone.
+
+The step ends before PQ. -/
 private theorem slot_quiet {x y : ForkedBeaconState preset}
-    (ok : advanceSlotAcross config checks x = .ok y)
+    (ok : advanceSlotAcross config checks x = .ok y) (beforePq : y.fork < .pq)
     {events : List (BalanceEvent preset)} (replayed : (Step.slot ok).balanceEvents = .ok events) :
     Quiet events := by
   obtain ⟨advanced, cached, crossings, -, -, -, crossingOk, split⟩ :=
@@ -1887,7 +1893,7 @@ private theorem slot_quiet {x y : ForkedBeaconState preset}
   · intro e member sourceEq
     rcases List.mem_append.mp member with old | new
     · have xEarly : x.fork < .pq :=
-        Nat.lt_trans (Nat.lt_of_le_of_lt (Step.slot ok).chainStep.fork_le early) (by decide)
+        Nat.lt_of_le_of_lt (Step.slot ok).chainStep.fork_le beforePq
       exact epochReplay_quiet xEarly recordOk e old sourceEq
     · exact crossed e new sourceEq
 
@@ -1905,9 +1911,11 @@ def Located {x y : ForkedBeaconState preset} (tail : Run config checks x y)
 
 A deposit event raises no balance, or it is in the events of a slot step of the run.
 
-A consolidation event is in the events of a slot step of the run, since no block records one. -/
+A consolidation event is in the events of a slot step of the run, since no block records one.
+
+The run ends before PQ. -/
 theorem run_located {x y : ForkedBeaconState preset} (tail : Run config checks x y)
-    (electra : .pectra ≤ x.fork) (high : ℕ)
+    (beforePq : y.fork < .pq) (electra : .pectra ≤ x.fork) (high : ℕ)
     {events : List (BalanceEvent preset)} (replayed : tail.balanceEvents high = .ok events) :
     (∀ e ∈ events, e.source = .deposits → PinDrift.Internal.Located tail e) ∧
       (∀ e ∈ events, e.source = .consolidations →
@@ -1921,7 +1929,8 @@ theorem run_located {x y : ForkedBeaconState preset} (tail : Run config checks x
   | @snoc middle last pre step ih =>
     simp only [Run.balanceEvents, bind_ok_iff] at replayed
     obtain ⟨prior, priorOk, rest⟩ := replayed
-    obtain ⟨priorLocated, priorSlot⟩ := ih priorOk
+    obtain ⟨priorLocated, priorSlot⟩ := ih (Nat.lt_of_le_of_lt step.chainStep.fork_le beforePq)
+      priorOk
     have lift : ∀ e, PinDrift.Internal.Located pre e → PinDrift.Internal.Located (pre.snoc step) e
       := by
       rintro e (unconditional | ⟨u, w, ok, es, contains, replayedEs, member, keeps⟩)
@@ -1950,7 +1959,7 @@ theorem run_located {x y : ForkedBeaconState preset} (tail : Run config checks x
             exact .inl (PinDrift.Internal.blockStep_unconditional inFork addedOk e new sourceEq)
           | slot ok =>
             exact .inr ⟨_, _, ok, added, .last pre _, addedOk, new,
-              slot_quiet ok addedOk e new sourceEq⟩
+              slot_quiet ok beforePq addedOk e new sourceEq⟩
       · rcases List.mem_append.mp member with old | new
         · exact liftSlot e (priorSlot e old sourceEq)
         · cases step with
@@ -2666,9 +2675,11 @@ private theorem capBound_sum (x : ForkedBeaconState preset) (high : ℕ)
 
 `exitedAt` is that fact at the state before each deposit event of a slot step.
 
-A block deposit needs none: from Electra it raises no balance. -/
+A block deposit needs none: from Electra it raises no balance.
+
+The run ends before PQ. -/
 theorem Run.exiting_deposit_credit_zero_of_exited {x y : ForkedBeaconState preset}
-    (tail : Run config checks x y) (electra : .pectra ≤ x.fork)
+    (tail : Run config checks x y) (beforePq : y.fork < .pq) (electra : .pectra ≤ x.fork)
     (high : ℕ) {events : List (BalanceEvent preset)}
     (replayed : tail.balanceEvents high = .ok events) (i : ℕ)
     (exitedAt : ∀ {u w : ForkedBeaconState preset} (ok : advanceSlotAcross config checks u = .ok w),
@@ -2678,7 +2689,7 @@ theorem Run.exiting_deposit_credit_zero_of_exited {x y : ForkedBeaconState prese
           e.before.state.validators.data[i]? = some v ∧ v.exitEpoch.toNat < 2 ^ 64 - 1 ∧
           (getCurrentEpoch e.before.state).toNat < v.withdrawableEpoch.toNat) :
     ((events.filter (·.source = .deposits)).map (PinDrift.Internal.keyCredit i)).sum = 0 := by
-  have located := (PinDrift.Internal.run_located tail electra high replayed).1
+  have located := (PinDrift.Internal.run_located tail beforePq electra high replayed).1
   apply List.sum_eq_zero
   intro n member
   obtain ⟨e, filtered, rfl⟩ := List.mem_map.mp member
@@ -2695,9 +2706,11 @@ theorem Run.exiting_deposit_credit_zero_of_exited {x y : ForkedBeaconState prese
 
 /-- Deposits credit nothing to an assigned exit when the slot events keep its registry facts.
 
-The key's withdrawable epoch is at least the run's end epoch. -/
+The key's withdrawable epoch is at least the run's end epoch.
+
+The run ends before PQ. -/
 private theorem Run.exiting_deposit_credit_zero_of_kept {x y : ForkedBeaconState preset}
-    (tail : Run config checks x y) (electra : .pectra ≤ x.fork)
+    (tail : Run config checks x y) (beforePq : y.fork < .pq) (electra : .pectra ≤ x.fork)
     (high : ℕ) {events : List (BalanceEvent preset)}
     (replayed : tail.balanceEvents high = .ok events)
     -- This is the withdrawable-kept fact at the state before each deposit event of a slot step.
@@ -2721,7 +2734,7 @@ private theorem Run.exiting_deposit_credit_zero_of_kept {x y : ForkedBeaconState
     -- The key's withdrawable epoch is at least the run's end epoch.
     (held : (getCurrentEpoch y.state).toNat ≤ v.withdrawableEpoch.toNat) :
     ((events.filter (·.source = .deposits)).map (PinDrift.Internal.keyCredit i)).sum = 0 :=
-  PinDrift.Internal.Run.exiting_deposit_credit_zero_of_exited tail electra high replayed i
+  PinDrift.Internal.Run.exiting_deposit_credit_zero_of_exited tail beforePq electra high replayed i
     (by
       intro u w ok contains es replayedEs e inStep sourceEq
       obtain ⟨life, withdrawal, epoch⟩ := kept ok contains replayedEs e inStep sourceEq
@@ -2753,7 +2766,8 @@ theorem Run.exiting_deposit_credit_zero {x y : ForkedBeaconState preset}
     (exited : v.exitEpoch.toNat < 2 ^ 64 - 1)
     (held : (getCurrentEpoch y.state).toNat ≤ v.withdrawableEpoch.toNat) :
     ((events.filter (·.source = .deposits)).map (PinDrift.Internal.keyCredit i)).sum = 0 :=
-  Run.exiting_deposit_credit_zero_of_kept tail electra high replayed
+  Run.exiting_deposit_credit_zero_of_kept tail (Nat.lt_trans early (by decide)) electra high
+    replayed
     (fun {_ w} ok contained {_} replayedEs e member source => by
       -- The contained slot ends no later in the fork order than the run.
       obtain ⟨-, post, -⟩ := Run.contains_split tail (Step.slot ok) contained
@@ -2777,7 +2791,7 @@ private theorem Step.charge_deposit_credit_zero {a b : ForkedBeaconState preset}
     (held : (getCurrentEpoch b.state).toNat ≤ w.withdrawableEpoch.toNat) :
     ((events.filter (·.source = .deposits)).map (PinDrift.Internal.keyCredit i)).sum = 0 := by
   refine PinDrift.Internal.Run.exiting_deposit_credit_zero_of_exited (Run.nil.snoc step)
-    electra (getCurrentEpoch b.state).toNat
+    (Nat.lt_trans early (by decide)) electra (getCurrentEpoch b.state).toNat
     (DirectSafety.Apriori.Internal.single_balanceEvents step replayed) i ?_
   intro u w' ok contains es replayedEs e member source
   cases contains with

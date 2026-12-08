@@ -518,6 +518,7 @@ theorem budget_queueRise (h : Setting config checks g split fin pulled anc count
         charged same
       have far : (getCurrentEpoch split).toNat + 1 + preset.MAX_SEED_LOOKAHEAD.toNat ≤ c.epoch :=
         DirectSafety.Run.departureCharges_epoch_ge_start_of_indexable tailC
+          (.inl (Internal.Setting.beforePq h))
           (Internal.Run.steps_indexable tailC h.countedIndexable) c charged
       omega
     rw [Finset.sum_eq_zero none]
@@ -1925,11 +1926,13 @@ private theorem sum_filter_cons_dep_le (events : List (BalanceEvent preset))
 
 The credits are those of deposits and consolidations.
 
-The epoch rewards of such a key are 0, and the slot has no sync events. -/
+The epoch rewards of such a key are 0, and the slot has no sync events.
+
+The slot ends before PQ. -/
 private theorem slot_idle_step {g m n : ForkedBeaconState preset}
     (shared : Run config checks g m) (genesis : Genesis config checks g)
     (ok : advanceSlotAcross config checks m = .ok n)
-    (altair : .altair ≤ m.fork) (v : ℕ)
+    (altair : .altair ≤ m.fork) (beforePq : n.fork < .pq) (v : ℕ)
     (known : v < m.state.validators.data.size ∨ BalancesMatch m.state)
     (idle : v.toUInt64 ∉ getActiveValidatorIndices m.state (getPreviousEpoch m.state)) :
     actualBalanceAt n v ≤ actualBalanceAt m v +
@@ -1945,7 +1948,7 @@ private theorem slot_idle_step {g m n : ForkedBeaconState preset}
   have rewardsZero : Internal.epochRewards v (Step.slot ok : Step config checks m n) = 0 := by
     simpa using rewards
   have sources := Internal.step_credit_le_sources shared genesis (Step.slot ok : Step config checks
-    m n)
+    m n) beforePq
     v replayed
   have syncZero := (Internal.slot_syncDebit_zero ok replayed v).2
   have split := sum_filter_cons_dep_le events (Internal.keyCredit v)
@@ -1958,7 +1961,9 @@ private theorem slot_idle_step {g m n : ForkedBeaconState preset}
 
 A key that is not active at the epoch of the step is not its proposer.
 
-A key whose activation is too late for a committee to sample it holds no seat. -/
+A key whose activation is too late for a committee to sample it holds no seat.
+
+The block is before PQ. -/
 private theorem block_idle_step {g : ForkedBeaconState preset}
     (genesis : Genesis config checks g)
     (apart : preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
@@ -1966,7 +1971,7 @@ private theorem block_idle_step {g : ForkedBeaconState preset}
     {f : Fork} {s t : BeaconState preset f} {engine : ExecutionEngine preset f}
     {signed : SignedBeaconBlock preset f} {due : upgradeDue config ⟨f, s⟩ = false}
     {ok : applySignedBlock config checks engine s signed true = .ok t}
-    (shared : Run config checks g ⟨f, s⟩) (altair : .altair ≤ f) (v : ℕ)
+    (shared : Run config checks g ⟨f, s⟩) (altair : .altair ≤ f) (beforePq : f < .pq) (v : ℕ)
     (notActive : ∀ w, s.validators.data[v]? = some w →
       isActiveValidator w (getCurrentEpoch s) = false)
     (notSeated : ∀ w, t.validators.data[v]? = some w → w.activationEpoch = FAR_FUTURE_EPOCH ∨
@@ -1975,12 +1980,12 @@ private theorem block_idle_step {g : ForkedBeaconState preset}
       false) v
       (Step.block engine signed due ok) = 0 := by
   obtain ⟨K, -, proposer, keys⟩ := Internal.block_step_gross_keys genesis apart shared altair
-    (engine := engine) (signed := signed) (due := due) (ok := ok)
+    beforePq (engine := engine) (signed := signed) (due := due) (ok := ok)
   by_contra nonzero
   rcases keys v (Nat.pos_of_ne_zero nonzero) with member | ⟨altair, w, found, seat⟩
   · obtain ⟨p, read, same⟩ := proposer v member
     have active := (Run.lookaheadActive covers genesis shared
-      (Nat.lt_trans early (by decide))).proposer_active read
+      beforePq).proposer_active read
     rw [same] at active
     obtain ⟨w, found, isActive⟩ := isActiveAt_eq_true_iff.mp active
     rw [notActive w found] at isActive
@@ -1988,7 +1993,7 @@ private theorem block_idle_step {g : ForkedBeaconState preset}
   · have run := shared.snoc (Step.block engine signed due ok)
     obtain ⟨j, w', found', keyed, assigned, late⟩ :=
       (run.syncCommittee_activation_bounded genesis altair).1 w.pubkey seat
-    obtain rfl := (run.pubkeysDistinct genesis (Nat.lt_trans early (by decide))).index_eq found
+    obtain rfl := (run.pubkeysDistinct genesis beforePq).index_eq found
       found' keyed.symm
     obtain rfl := Option.some.inj (found.symm.trans found')
     rcases notSeated w found with far | later
@@ -2055,7 +2060,8 @@ private theorem key_idle_walk (h : Setting config checks g split fin pulled anc 
         (ok := ok) shared h.genesis v
       have zero := block_idle_step (engine := engine) (signed := signed) (due := due) (ok := ok)
         h.genesis h.parameters.lookahead h.facts.covers shared
-        (Nat.le_trans h.altair (fork_le_of_chainSteps pre.chainSteps)) v
+        (Nat.le_trans h.altair (fork_le_of_chainSteps pre.chainSteps))
+        (Nat.lt_trans lastEarly (by decide)) v
         (fun w found => inactive _ afterStep w found _ (Nat.le_refl _))
         (fun w found => by
           by_cases assigned : w.activationEpoch = FAR_FUTURE_EPOCH
@@ -2083,7 +2089,8 @@ private theorem key_idle_walk (h : Setting config checks g split fin pulled anc 
         .sync))
           (fun _ => false) v (Step.slot ok : Step config checks middle last) = 0 := by
         simp [Internal.stepCredit]
-      have step := slot_idle_step shared h.genesis ok middleAltair v known idle
+      have step := slot_idle_step shared h.genesis ok middleAltair
+        (Nat.lt_trans lastEarly (by decide)) v known idle
       exact ⟨by omega, by omega⟩
 
 /-- A voter that is active at a state has its activation assigned and reached. -/

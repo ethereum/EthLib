@@ -40,11 +40,10 @@ No two keys of the branch may derive one legacy key at that upgrade.
 
 Such a pair would be a collision of Keccak-256.
 
-If the tail is at PQ, the shared run crossed the upgrade, under two more assumptions.
+From PQ it assumes the delay for unregistered validators is at least the least withdrawal delay.
 
-The delay for unregistered validators is at least the least withdrawal delay.
-
-Before PQ, every consolidation backlog of the shared run fits the delay for unregistered validators. -/
+From PQ it also assumes that every consolidation backlog of the shared run fits the delay for
+unregistered validators, at each of its states before PQ. -/
 def PqGuard (shared : Run config checks g x) (tail : Run config checks x y) : Prop :=
   PqUncrossed x.fork y.fork ∧ ¬ LegacyKeyCollision (shared.append tail).legacyKeys ∧
     (.pq ≤ y.fork → config.WithdrawalDelaysOrdered) ∧

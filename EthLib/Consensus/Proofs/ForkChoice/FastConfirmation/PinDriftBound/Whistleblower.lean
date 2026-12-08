@@ -364,7 +364,8 @@ theorem created_ceiling (h : Setting config checks g split fin pulled anc counte
   have flows : Internal.grossScan v.toNat highC tailC +
       (Internal.creditScan (fun _ => false) (fun s => decide (s ≠ .rewards)) v.toNat highC tailC) +
         Internal.topUpC tailC highC v.toNat ≤ Z :=
-    (Internal.credits_le_sources shared h.genesis tailC v.toNat highC replayedC).1
+    (Internal.credits_le_sources shared h.genesis tailC (Internal.Setting.beforePq h) v.toNat highC
+      replayedC).1
   have alignedMax := (Internal.cap_values_aligned h.aligned).2
   obtain ⟨P', hP', rate⟩ := Internal.key_rate_pre h tailC h.near
   obtain rfl : P = P' := hP.trans hP'.symm
@@ -428,8 +429,8 @@ theorem created_ceiling (h : Setting config checks g split fin pulled anc counte
     .rewards))
     v.toNat highC pre post] at flows
   obtain ⟨e2, ok2⟩ := post.balanceEvents_ok_any_fork highC
-  have netLe := (Internal.credits_le_sources (shared.append pre) h.genesis post v.toNat
-    highC ok2).2.1
+  have netLe := (Internal.credits_le_sources (shared.append pre) h.genesis post
+    (Internal.Setting.beforePq h) v.toNat highC ok2).2.1
   -- Before Electra the block deposits before and after `z` both count.
   have topUps : Internal.topUpScan (pre.append post) highC v.toNat =
       Internal.topUpScan pre highC v.toNat + Internal.topUpScan post highC v.toNat := by
@@ -951,6 +952,7 @@ private theorem slashedC_retained (h : Setting config checks g split fin pulled 
           cases found
           exact unset) wC foundC slashC.1
       have start := DirectSafety.Run.departureCharges_epoch_ge_start_of_indexable tailC
+        (.inl (Internal.Setting.beforePq h))
         (Internal.Run.steps_indexable tailC h.countedIndexable) c mem
       simp only at start
       omega
@@ -1027,7 +1029,8 @@ theorem prefix_deposits_clean (h : Setting config checks g split fin pulled anc 
   obtain ⟨toFin⟩ := h.toFin
   obtain ⟨fromFin⟩ := h.fromFin
   intro e member dep
-  rcases (Internal.run_located pre electra highC replayed1).1 e member dep with
+  rcases (Internal.run_located pre (Nat.lt_trans aEarly (by decide)) electra highC
+    replayed1).1 e member dep with
     unconditional | ⟨u, w, ok, es, contains, replayedEs, inEs, -⟩
   · have := unconditional v.toNat
     unfold Internal.keyCredit
@@ -2268,6 +2271,7 @@ private theorem created_credC_le (h : Setting config checks g split fin pulled a
   obtain ⟨c, inRun, index, -⟩ := Internal.Run.charge_of_exit tailC h.early i
     (fun v found => absurd (Array.getElem?_eq_some_iff.mp found).1 created) wc foundC assignedC
   have late := DirectSafety.Run.departureCharges_epoch_ge_start_of_indexable tailC
+    (.inl (Internal.Setting.beforePq h))
     (Internal.Run.steps_indexable tailC h.countedIndexable) c inRun
   simp only at late
   obtain ⟨a, b, pre, step, post, site, u, w, foundA, foundB, unset, set, -, epochW⟩ :=
@@ -2655,7 +2659,9 @@ private theorem charge_due (h : Setting config checks g split fin pulled anc cou
   have toCounted := UInt64.le_iff_toNat_le.mp (currentEpoch_le_of_chainSteps stop.post.chainSteps)
   simp only at toCounted
   have stepLow := DirectSafety.Run.departureCharges_epoch_ge_start_of_indexable
-    (Run.nil.snoc step) (Internal.Run.steps_indexable (Run.nil.snoc step)
+    (Run.nil.snoc step) (.inl (Nat.lt_of_le_of_lt (fork_le_of_chainSteps remaining.chainSteps)
+      (Internal.Setting.beforePq h)))
+    (Internal.Run.steps_indexable (Run.nil.snoc step)
       ((registryGrows_of_chainSteps remaining.chainSteps).trans h.countedIndexable)) c
     (by simpa [Run.departureCharges] using inStep)
   obtain ⟨last, located, kept⟩ :=
@@ -2680,6 +2686,7 @@ private theorem charge_due (h : Setting config checks g split fin pulled anc cou
     · exact absurd (UInt64.le_iff_toNat_le.mpr (by rw [sameActivation]; omega)) late
     · exact Nat.le_of_not_lt fun lt => exited (UInt64.lt_iff_toNat_lt.mpr lt)
   refine ⟨DirectSafety.Run.departureCharges_epoch_ge_start_of_indexable tailC
+    (.inl (Internal.Setting.beforePq h))
     (Internal.Run.steps_indexable tailC h.countedIndexable) c member, due,
     fun wC' found => ?_⟩
   obtain rfl : wC' = last := Option.some.inj (found.symm.trans located)

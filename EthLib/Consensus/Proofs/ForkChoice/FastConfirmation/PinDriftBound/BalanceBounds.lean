@@ -1358,7 +1358,7 @@ theorem effective_ceiling_flip (h : Setting config checks g split fin pulled anc
         (by have := capped _ headMem; omega) all balanceCeil
     · -- the cap is the activation balance until the step that makes the key compound
       obtain ⟨m, n, pre, step, post, cut, flatM, largeN, -, sameEpoch⟩ :=
-        Internal.Run.flip_split tail electra invariant i
+        Internal.Run.flip_split tail (Nat.lt_trans h.early (by decide)) electra invariant i
           (by omega) compoundsEnd
       obtain ⟨mf, ms⟩ := m
       obtain ⟨nf, ns⟩ := n
@@ -1646,7 +1646,8 @@ theorem c_ceiling (h : Setting config checks g split fin pulled anc counted V)
     have electra := Internal.electra_of_cap_rise tailC i inside (by omega)
     have invariantS := Run.invariant h.genesis.invariant (shared.append fromFin)
     obtain ⟨m, n, pre, step, post, cut, flatM, largeN, junction, sameEpoch⟩ :=
-      Internal.Run.flip_split tailC electra invariantS i flipped.1 flipped.2
+      Internal.Run.flip_split tailC (Nat.lt_trans h.early (by decide)) electra invariantS i
+        flipped.1 flipped.2
     obtain ⟨mf, ms⟩ := m
     have sameM : fork = mf :=
       (Internal.fork_eq_of_run pre ((Run.nil.snoc step).append post) (Nat.le_refl _)).symm
@@ -1673,7 +1674,7 @@ theorem c_ceiling (h : Setting config checks g split fin pulled anc counted V)
       simp only at this
       omega
     have fc := Internal.flip_credits_le_sources (shared.append fromFin) h.genesis pre step post
-      notSlot
+      (Nat.lt_trans h.early (by decide)) notSlot
       electra i highC epochM (by rw [cut]; exact replayedC)
     rw [cut] at fc
     have minLe : preset.MIN_ACTIVATION_BALANCE.toNat ≤ capI := capMin ▸ capSP
@@ -3534,6 +3535,7 @@ theorem exit_kept_of_le_fin (h : Setting config checks g split fin pulled anc co
   have late : ∀ c ∈ (fromFin.append toPulled).departureCharges,
       (getCurrentEpoch fin).toNat + 1 + preset.MAX_SEED_LOOKAHEAD.toNat ≤ c.epoch :=
     DirectSafety.Run.departureCharges_epoch_ge_start_of_indexable (fromFin.append toPulled)
+      (.inl (Internal.Setting.beforePq h))
       (Internal.Run.steps_indexable _ h.pulledIndexable)
   cases foundFin : fin.validators.data[i]? with
   | none =>
@@ -3818,6 +3820,7 @@ private theorem V_left (h : Setting config checks g split fin pulled anc counted
         obtain rfl : x = u := Option.some.inj (found.symm.trans foundU)
         exact epoch
       have startC := DirectSafety.Run.departureCharges_epoch_ge_start_of_indexable tailC
+        (.inl (Internal.Setting.beforePq h))
         (Internal.Run.steps_indexable tailC h.countedIndexable) c mem
       simp only at startC
       have exitC := exitOf c mem idx

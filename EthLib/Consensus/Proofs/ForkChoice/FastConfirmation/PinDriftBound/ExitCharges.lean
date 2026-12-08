@@ -1809,10 +1809,12 @@ private theorem quiet_of_ledger {f : Fork} {s t : BeaconState preset f} {key : V
 
 The key switches by a consolidation request of the parent's payload, the first pass of the replay.
 
-The events from the switch on then add their credits. -/
+The events from the switch on then add their credits.
+
+The block is before PQ. -/
 private theorem gloas_block_flip_balance {engine : ExecutionEngine preset fork}
     {s t : BeaconState preset fork} {block : BeaconBlock preset fork}
-    {events : List (BalanceEvent preset)} (gloas : .glamsterdam ≤ fork)
+    {events : List (BalanceEvent preset)} (gloas : .glamsterdam ≤ fork) (beforePq : fork < .pq)
     (replayed : gloasBlockBalanceReplay (config := config) (checks := checks) gloas engine s block =
       .ok (t, events))
     (key : ValidatorIndex) {v w : Validator} (found : s.validators.data[key.toNat]? = some v)
@@ -1880,6 +1882,7 @@ private theorem gloas_block_flip_balance {engine : ExecutionEngine preset fork}
       (fun _ _ _ held step => (processPayloadAttestation_eq step).trans held) rfl ok
     rw [same]
     exact ⟨le_refl _, fun _ validator located => ⟨validator, located, rfl⟩⟩
+  rw [dite_eq_left beforePq] at syncOk
   have eleven : Calm key.toNat present (t, events) := Calm.record syncOk fun ok =>
     CompKept.of_validators (BlockLedger.processSyncAggregate_kept ok).1
   have tail := one.trans (two.trans (three.trans (four.trans (five.trans (six.trans
@@ -1913,8 +1916,17 @@ private theorem gloas_block_flip_balance {engine : ExecutionEngine preset fork}
   -- The requests of builders and the record of the payload keep the registry and the balances.
   obtain ⟨last, lastEvents⟩ := Internal.carryBalance_cases lastOk
   simp only [bind_ok_iff, liftAccessor_ok] at last
-  obtain ⟨builderDeposited, buildersOk, builderExited, exitsOk, bits, -, last⟩ := last
+  obtain ⟨builderDeposited, buildersOk, builderExited, exitsOk, registered, registeredOk,
+    preregistered, preregisteredOk, requested, requestedOk, bits, -, last⟩ := last
   simp only [pure, Except.pure, Except.ok.injEq] at last
+  -- Before PQ the voluntary exits and the preregistrations of the payload change nothing.
+  --
+  -- The PQ registrations write only their own records.
+  obtain rfl : preregistered = requested := Except.ok.inj
+    ((processParentVoluntaryExits_of_lt_pq beforePq _).symm.trans requestedOk)
+  obtain rfl : registered = preregistered := Except.ok.inj
+    ((processParentPreregistrations_of_lt_pq beforePq _).symm.trans preregisteredOk)
+  obtain ⟨_, _, rfl⟩ := processParentPqRegistrations_eq registeredOk
   have written : paid.1.validators = builderExited.validators ∧
       paid.1.balances = builderExited.balances := by
     rw [← last]
@@ -1927,10 +1939,10 @@ private theorem gloas_block_flip_balance {engine : ExecutionEngine preset fork}
       (fun _ _ _ held step => ⟨(each _ _ _ step).1.trans held.1, (each _ _ _ step).2.trans held.2⟩)
       ⟨rfl, rfl⟩ ok
   have builders := frozen (fun _ _ _ step => by
-    obtain ⟨_, rfl⟩ := processBuilderDepositRequest_builders step
+    obtain ⟨_, _, rfl⟩ := processBuilderDepositRequest_builders step
     exact ⟨rfl, rfl⟩) buildersOk
   have exits := frozen (fun _ _ _ step => by
-    obtain ⟨_, rfl⟩ := processBuilderExitRequest_builders step
+    obtain ⟨_, _, rfl⟩ := processBuilderExitRequest_builders step
     exact ⟨rfl, rfl⟩) exitsOk
   have paidVals : paid.1.validators = r1.validators := written.1.trans (exits.1.trans builders.1)
   have paidBal : actualBalanceAt (⟨fork, paid.1⟩ : ForkedBeaconState preset) key.toNat =
@@ -1952,9 +1964,11 @@ private theorem gloas_block_flip_balance {engine : ExecutionEngine preset fork}
 
 It leaves the balance of the key within the activation balance plus the credits of the step.
 
-The step starts at or after Electra, at a state whose registry positions fit a 64-bit index. -/
+The step starts at or after Electra, at a state whose registry positions fit a 64-bit index.
+
+It ends before PQ. -/
 private theorem step_flip_balance {m n : ForkedBeaconState preset} (step : Step config checks m n)
-    (indexable : m.state.RegistryIndexable) (electra : .pectra ≤ m.fork)
+    (indexable : m.state.RegistryIndexable) (electra : .pectra ≤ m.fork) (beforePq : n.fork < .pq)
     (sizes : BalancesMatch m.state)
     (i : ℕ) (flat : ¬preset.MIN_ACTIVATION_BALANCE.toNat < PinTerms.capAt m i)
     (large : preset.MIN_ACTIVATION_BALANCE.toNat < PinTerms.capAt n i) :
@@ -1979,7 +1993,7 @@ private theorem step_flip_balance {m n : ForkedBeaconState preset} (step : Step 
     | slot ok =>
       have inside := (Array.getElem?_eq_some_iff.mp found).1
       exact absurd rfl (Internal.step_flip_not_slot (Step.slot ok) electra
-        (Nat.lt_trans early (by decide)) i inside flat large ok)
+        beforePq i inside flat large ok)
     | @block f s t engine signed due ok =>
       have electraF : .pectra ≤ f := electra
       obtain ⟨w, foundN, switched⟩ := compounding_of_cap electraF large
@@ -2001,7 +2015,7 @@ private theorem step_flip_balance {m n : ForkedBeaconState preset} (step : Step 
       by_cases early : f < .glamsterdam
       · exact block_flip_balance (fork := f) early electra sizes
           (Step.balanceEvents_block early replayed) key found plain foundN switched
-      · exact gloas_block_flip_balance (fork := f) (Nat.le_of_not_lt early)
+      · exact gloas_block_flip_balance (fork := f) (Nat.le_of_not_lt early) beforePq
           (Step.balanceEvents_block_gloas (Nat.le_of_not_lt early) replayed) key found plain foundN
           switched
 
@@ -2011,9 +2025,11 @@ Those are its balance before the step and the activation balance, each plus the 
 
 Both bounds add the same credits, so the smaller of the two bases carries them.
 
-The step starts at or after Electra, at a state whose registry positions fit a 64-bit index. -/
+The step starts at or after Electra, at a state whose registry positions fit a 64-bit index.
+
+It ends before PQ. -/
 theorem step_flip_min {m n : ForkedBeaconState preset} (step : Step config checks m n)
-    (indexable : m.state.RegistryIndexable) (electra : .pectra ≤ m.fork)
+    (indexable : m.state.RegistryIndexable) (electra : .pectra ≤ m.fork) (beforePq : n.fork < .pq)
     (sizes : BalancesMatch m.state)
     (i : ℕ) (flat : ¬preset.MIN_ACTIVATION_BALANCE.toNat < PinTerms.capAt m i)
     (large : preset.MIN_ACTIVATION_BALANCE.toNat < PinTerms.capAt n i) :
@@ -2024,7 +2040,7 @@ theorem step_flip_min {m n : ForkedBeaconState preset} (step : Step config check
   have credit : Internal.stepCredit (fun _ => true) (fun _ => true) i step =
       (events.map (Internal.keyCredit i)).sum := by
     cases step <;> simp [Internal.stepCredit, replayed, Except.toOption]
-  have flip := step_flip_balance step indexable electra sizes i flat large
+  have flip := step_flip_balance step indexable electra beforePq sizes i flat large
   rw [credit] at flip ⊢
   omega
 
@@ -2058,9 +2074,9 @@ It bounds the new balance by the smaller of the old balance and activation balan
 
 If the key is in the registry of the first state, the step does not cross an epoch.
 
-The run starts at or after Electra. -/
+The run starts at or after Electra and ends before PQ. -/
 theorem Run.flip_split {x y : ForkedBeaconState preset} (tail : Run config checks x y)
-    (electra : .pectra ≤ x.fork) (invariant : Invariant x.state)
+    (beforePq : y.fork < .pq) (electra : .pectra ≤ x.fork) (invariant : Invariant x.state)
     (i : ℕ) (flat : PinTerms.capAt x i ≤ preset.MIN_ACTIVATION_BALANCE.toNat)
     (compounding : preset.MIN_ACTIVATION_BALANCE.toNat < PinTerms.capAt y i) :
     ∃ (m n : ForkedBeaconState preset) (pre : Run config checks x m) (step : Step config checks m n)
@@ -2080,8 +2096,10 @@ theorem Run.flip_split {x y : ForkedBeaconState preset} (tail : Run config check
   have electraM : .pectra ≤ m.fork := Nat.le_trans electra (fork_le_of_chainSteps pre.chainSteps)
   exact ⟨m, n, pre, step, post, split.symm, Nat.le_of_not_lt before, after,
     step_flip_min step (Run.invariant invariant pre).registryIndexable electraM
+      (Nat.lt_of_le_of_lt (fork_le_of_chainSteps post.chainSteps) beforePq)
       (Run.invariant invariant pre).balancesMatch i before after,
-    fun inside => Internal.step_flip_epoch step electraM (Nat.lt_trans earlyN (by decide)) i
+    fun inside => Internal.step_flip_epoch step electraM
+      (Nat.lt_of_le_of_lt (fork_le_of_chainSteps post.chainSteps) beforePq) i
       (Nat.lt_of_lt_of_le inside (registryGrows_of_chainSteps pre.chainSteps)) before after⟩
 
 /-- The penalty rate of a rewards pass at a state of a run from the finalized state is bounded.
@@ -2327,6 +2345,7 @@ theorem no_charge_of_settled {g : ForkedBeaconState preset}
       wAssigned (.inl (Internal.Setting.beforePq h))
     have late : (getCurrentEpoch split).toNat + 1 + preset.MAX_SEED_LOOKAHEAD.toNat ≤ c.epoch :=
       DirectSafety.Run.departureCharges_epoch_ge_start_of_indexable rp
+        (.inl (Internal.Setting.beforePq h))
         (Internal.Run.steps_indexable rp h.pulledIndexable) c member
     omega
   intro c member
@@ -3296,6 +3315,7 @@ theorem budget_queues (h : Setting config checks g split fin pulled anc counted 
         intro c member
         have far : (getCurrentEpoch split).toNat + 1 + preset.MAX_SEED_LOOKAHEAD.toNat ≤ c.epoch :=
           DirectSafety.Run.departureCharges_epoch_ge_start_of_indexable tailC
+            (.inl (Internal.Setting.beforePq h))
             (Internal.Run.steps_indexable tailC h.countedIndexable) c member
         simp only [Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq, not_and]
         intro _
@@ -3603,7 +3623,7 @@ theorem deposits_active_le (h : Setting config checks g split fin pulled anc cou
         := by
   obtain ⟨toFin⟩ := h.toFin
   obtain ⟨fromFin⟩ := h.fromFin
-  have located := (Internal.run_located tailC electra highC
+  have located := (Internal.run_located tailC (Internal.Setting.beforePq h) electra highC
     replayedC).1
   refine deposits_scan_le h electra tailC highC endEpochC replayedC S P fun e member dep => ?_
   rcases located e member dep with unconditional | ⟨u, w, ok, es, contained, replayedEs, inStep, -⟩

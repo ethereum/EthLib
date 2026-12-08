@@ -169,7 +169,8 @@ private theorem same_epoch_no_epoch_credits (v : ValidatorIndex) (high : ℕ)
   --
   -- So the run has none.
   obtain ⟨events, replayed⟩ := r.balanceEvents_ok_any_fork high
-  obtain ⟨deposits, consolidations⟩ := Internal.run_located r electra high replayed
+  obtain ⟨deposits, consolidations⟩ :=
+    Internal.run_located r (Nat.lt_trans early (by decide)) electra high replayed
   -- a slot step of the run starts and ends in the epoch of the run, so it records no event
   have quiet : ∀ (u w : ForkedBeaconState preset) (ok : advanceSlotAcross config checks u = .ok w)
       (es : List (BalanceEvent preset)), r.Contains (Step.slot ok) →
@@ -345,8 +346,8 @@ private theorem charge_flip (h : Setting config checks g split fin pulled anc co
       effectiveAt (⟨fork, cs⟩ : ForkedBeaconState preset) i := by omega
   -- the run splits at the step that makes the key compound
   obtain ⟨m, n, pre, step, post, cut, flatM, largeN, balN, sameEpoch⟩ :=
-    Internal.Run.flip_split r electra (Run.invariant (Genesis.invariant h.genesis)
-      toC) i (by omega) strict
+    Internal.Run.flip_split r (Nat.lt_trans h.early (by decide)) electra
+      (Run.invariant (Genesis.invariant h.genesis) toC) i (by omega) strict
   have balSwitch := balN.trans (Nat.add_le_add_right (Nat.min_le_right _ _) _)
   obtain ⟨mf, ms⟩ := m
   obtain ⟨nf, ns⟩ := n
@@ -381,7 +382,7 @@ private theorem charge_flip (h : Setting config checks g split fin pulled anc co
     endEpoch
   obtain ⟨eventsPost, replayedPost⟩ := post.balanceEvents_ok_any_fork highC
   have net := (Internal.credits_le_sources (toC.append (pre.snoc step)) h.genesis post
-    i highC replayedPost).2.1
+    (Nat.lt_trans h.early (by decide)) i highC replayedPost).2.1
   rw [Internal.topUpScan_of_electra post electra, Nat.add_zero] at net
   subst cut
   have grossAll := Internal.grossScan_append i highC (pre.snoc step) post
@@ -673,7 +674,8 @@ private theorem charge_credits_to (h : Setting config checks g split fin pulled 
     refine Nat.le_zero.mp
       ((Internal.scan_le_events (fun _ => false) (fun s => decide (s = .deposits)) (· = .deposits)
         (by intro s; simp) r highC v hr).trans (Nat.le_of_eq ?_))
-    refine Internal.Run.exiting_deposit_credit_zero_of_exited r cElectra highC hr v.toNat ?_
+    refine Internal.Run.exiting_deposit_credit_zero_of_exited r (Nat.lt_trans aEarly (by decide))
+      cElectra highC hr v.toNat ?_
     intro u' w' ok contains es' replayedEs e inStep sourceEq
     exfalso
     obtain ⟨pre', post', -⟩ := Run.contains_split r (Step.slot ok) contains
@@ -699,10 +701,11 @@ private theorem charge_credits_to (h : Setting config checks g split fin pulled 
       v.toNat inside w foundB exited (held w foundB).le
   -- the credits of the run from the epoch's start, by source
   have gross := Internal.credits_le_sources (toX.append before) h.genesis
-    (r.append ((Run.nil.snoc step).append post)) v.toNat highC hX
+    (r.append ((Run.nil.snoc step).append post)) (Nat.lt_trans yEarly (by decide)) v.toNat highC
+    hX
   rw [Internal.topUpScan_of_electra _ cElectra, Nat.add_zero] at gross
   have netR := (Internal.credits_le_sources (toX.append (before.append r)) h.genesis
-    ((Run.nil.snoc step).append post) v.toNat highC hR).2.1
+    ((Run.nil.snoc step).append post) (Nat.lt_trans yEarly (by decide)) v.toNat highC hR).2.1
   rw [Internal.topUpScan_of_electra _ aElectra, Nat.add_zero] at netR
   have split := Internal.credC_split (r.append ((Run.nil.snoc step).append post)) highC v.toNat
   have splitN := Internal.credN_split (r.append ((Run.nil.snoc step).append post)) highC v.toNat
@@ -719,7 +722,8 @@ private theorem charge_credits_to (h : Setting config checks g split fin pulled 
   simp only [Internal.creditScan_append, Internal.netScan_append] at depR' ⊢
   refine ⟨by omega, fun notSlot => ?_⟩
   have flip := (Internal.flip_credits_le_sources (toX.append before) h.genesis r step
-    post notSlot cElectra v.toNat highC aEpoch (events := er ++ (es ++ ep))
+    post (Nat.lt_trans yEarly (by decide)) notSlot cElectra v.toNat highC aEpoch
+    (events := er ++ (es ++ ep))
     (by rw [← eqX]; exact hX)).2
   rw [← eqX] at flip
   unfold Internal.whistC at flip
@@ -783,7 +787,7 @@ private theorem charge_effective_bound_of
     (r.append ((Run.nil.snoc step).append post)) yBack
   obtain ⟨er, hr⟩ := r.balanceEvents_ok (aFork ▸ h.early) highC
   have netLe := (Internal.credits_le_sources (toX.append before) h.genesis r
-    v.toNat highC hr).2.1
+    (Nat.lt_trans (aFork ▸ h.early) (by decide)) v.toNat highC hr).2.1
   rw [Internal.topUpScan_of_electra r (cFork ▸ electra), Nat.add_zero] at netLe
   have start : min (actualBalanceAt a v.toNat) (PinTerms.capAt a v.toNat) ≤
       effectiveAt a v.toNat + preset.upwardBand + (Internal.grossScan v.toNat highC r +
@@ -851,7 +855,7 @@ private theorem charge_effective_bound_of
         (UInt64.toNat_inj.mp (by omega)) v.toNat hin
       have bound := Internal.step_flip_min step
         ((toX.append (before.append r)).invariant h.genesis.invariant).registryIndexable
-        (aFork ▸ electra)
+        (aFork ▸ electra) (Nat.lt_trans (bFork ▸ h.early) (by decide))
         ((toX.append (before.append r)).invariant h.genesis.invariant).balancesMatch
         v.toNat flat large
       have capped := DirectSafety.Apriori.Internal.effectiveAt_le_withdrawalMax

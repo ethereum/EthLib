@@ -52,14 +52,16 @@ private theorem credit_gate {x y : ForkedBeaconState preset} (tail : Run config 
     simp only [Internal.creditedKey, decide_eq_true_eq]
     rcases source with rfl | rfl <;> omega
 
-/-- A block step gives no reward or slashing credit to a key that is not its proposer. -/
+/-- A block step gives no reward or slashing credit to a key that is not its proposer.
+
+The block is before PQ. -/
 private theorem block_proposer_credit_zero {g : ForkedBeaconState preset}
     (genesis : Genesis config checks g)
     (apart : preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
     {f : Fork} {s t : BeaconState preset f} {engine : ExecutionEngine preset f}
     {signed : SignedBeaconBlock preset f} {due : upgradeDue config ⟨f, s⟩ = false}
     {ok : applySignedBlock config checks engine s signed true = .ok t}
-    (shared : Run config checks g ⟨f, s⟩) (altair : .altair ≤ f) (v : ℕ)
+    (shared : Run config checks g ⟨f, s⟩) (altair : .altair ≤ f) (beforePq : f < .pq) (v : ℕ)
     (notProposer : ∀ p, getBeaconProposerIndex s = .ok p → p.toNat ≠ v)
     (blockP slotP : BalanceSource → Bool)
     (sources : ∀ x, blockP x = true → x = .rewards ∨ x = .slashings) :
@@ -67,7 +69,7 @@ private theorem block_proposer_credit_zero {g : ForkedBeaconState preset}
   obtain ⟨events, replayed⟩ := (Step.block engine signed due ok :
     Step config checks ⟨f, s⟩ ⟨f, t⟩).balanceEvents_ok_any_fork
   obtain ⟨K, -, proposer, keys⟩ := Internal.block_gross_keys genesis apart shared altair
-    replayed
+    beforePq replayed
   simp only [Internal.stepCredit, replayed, Except.toOption, Option.getD_some]
   refine List.sum_eq_zero fun c member => ?_
   obtain ⟨e, inEvents, rfl⟩ := List.mem_map.mp member
@@ -104,7 +106,7 @@ private theorem exited_proposer_credits_zero
           DirectSafety.Apriori.Internal.Run.contains_step_facts member early
         exact block_proposer_credit_zero h.genesis h.parameters.lookahead (toFin.append pre)
           (Nat.le_trans h.altair (fork_le_of_chainSteps pre.chainSteps))
-          i
+          (Nat.lt_trans mEarly (by decide)) i
           (fun p read => Internal.exited_not_proposer h foundPulled exited _ pre p
             (Nat.lt_trans mEarly (by decide)) read)
             blockP _
@@ -171,8 +173,8 @@ private theorem exited_credit_ceiling
     exact (Except.ok.inj replayedF').symm
   subst sameF
   have wholeR := balanceEvents_append fromFin pre highC replayedF' replayedP
-  have cred := Internal.credits_le_sources shared h.genesis (fromFin.append pre) i highC
-    wholeR
+  have cred := Internal.credits_le_sources shared h.genesis (fromFin.append pre)
+    (Internal.Setting.beforePq h) i highC wholeR
   rw [Internal.topUpScan_of_electra _ electra, Nat.add_zero] at cred
   -- the key has no proposer, whistleblower or deposit credit on the run
   obtain ⟨propZero, whistZero⟩ := exited_proposer_credits_zero h (fromFin.append pre)
@@ -1962,7 +1964,7 @@ private theorem key_core_frozen_from (h : Setting config checks g split fin pull
         (getTotalActiveBalance pulled).toOption.getD 0 / 4
       else preset.EFFECTIVE_BALANCE_INCREMENT / 5)).toOption.getD 0).toNat := ⟨_, rfl⟩
   obtain ⟨credits, netLe, -⟩ := Internal.credits_le_sources (toFin.append fromFin) h.genesis tailC
-    v.toNat highC replayedC
+    (Internal.Setting.beforePq h) v.toNat highC replayedC
   rcases Internal.topUpC_eq_or_pre tailC highC v.toNat with fits | ⟨before, capped⟩
   swap
   · -- the cut is active only before Electra, where the cap bounds the effective balance
