@@ -1467,7 +1467,7 @@ private theorem credit_band_bounds (h : Setting config checks g split fin pulled
       fun s h => by simp at h; simp [h]
   · rcases Nat.eq_zero_or_pos (Internal.syncCr eventsC i) with none | positive
     · exact .inl none
-    · exact .inr (Internal.syncCr_gross h.early tailC highC
+    · exact .inr (Internal.syncCr_gross tailC highC
       replayedC i
         positive)
   · unfold Internal.bandC
@@ -1601,14 +1601,14 @@ private theorem newlySlashed_key_round (h : Setting config checks g split fin pu
     (fun s => decide (s = .deposits)) (fun s => decide (s = .deposits)) highC (fun _ => 0) tailC
     replayedC (fun e _ _ => by simp)
   have dep := credits .altair (fun s => decide (s = .deposits))
-    (Or.inl fun _ covered => covered) (Or.inl fun _ covered => covered) h.altair h.early i
+    (Or.inl fun _ covered => covered) (Or.inl fun _ covered => covered) h.altair i
   have scans := Internal.creditScan_or (fun s => decide (s = .deposits))
     (fun s => decide (s = .deposits)) (fun s => decide (s = .deposits)) (fun _ => false)
     (fun _ => false) (fun s => decide (s = .deposits)) (fun s => by simp) (fun s => by simp)
     (fun s => by simp) (fun s => by simp) i highC tailC
   have topUpEq : Internal.topUpScan tailC highC i = Internal.creditScan
       (fun s => decide (s = .deposits)) (fun _ => false) i highC tailC := rfl
-  have deposits := Internal.depPreAt_le_scan h.early tailC highC replayedC i
+  have deposits := Internal.depPreAt_le_scan tailC highC replayedC i
   have bandXZero : ∀ hh, Internal.bandX fin hh i = 0 ∨ preset.upwardBand ≤ Internal.bandX fin hh i
     := by
     intro hh
@@ -4527,7 +4527,7 @@ theorem whist_count (h : Setting config checks g split fin pulled anc counted V)
     fun i member => by
       rcases Finset.mem_union.mp member with deposited | beyond
       · exact Nat.lt_of_lt_of_le (Finset.mem_filter.mp deposited).2
-          (Internal.depPreAt_le_scan h.early tailC highC replayedC i)
+          (Internal.depPreAt_le_scan tailC highC replayedC i)
       · exact created i beyond
   rw [Finset.card_union_of_disjoint apart] at all
   have split2 := Finset.card_filter_add_card_filter_not

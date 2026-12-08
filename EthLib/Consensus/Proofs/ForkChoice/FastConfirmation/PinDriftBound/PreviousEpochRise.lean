@@ -2136,7 +2136,7 @@ private theorem whist_seat (h : Setting config checks g split fin pulled anc cou
         have credit : 0 < Internal.syncCr eventsF i := by
           by_contra none
           simp [none] at nonzero
-        have gross := Internal.syncCr_gross_shared h fromFin tail high replayedF i credit
+        have gross := Internal.syncCr_gross_shared fromFin tail high replayedF i credit
         rcases hBS i gross with proposer | seat
         · exfalso
           obtain ⟨u, run, p, -, found, same⟩ := hProposer i proposer

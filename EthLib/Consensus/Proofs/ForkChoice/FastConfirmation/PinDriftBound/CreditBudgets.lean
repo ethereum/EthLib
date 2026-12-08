@@ -3612,7 +3612,7 @@ theorem scan_le_gross {x y : ForkedBeaconState preset} (tail : Run config checks
   omega
 
 /-- A key with a sync credit over a run's replayed events has a gross credit on the run. -/
-theorem syncCr_gross {x y : ForkedBeaconState preset} (early : y.fork < .glamsterdam)
+theorem syncCr_gross {x y : ForkedBeaconState preset}
     (tailC : Run config checks x y) (highC : ℕ)
     {eventsC : List (BalanceEvent preset)} (replayedC : tailC.balanceEvents highC = .ok eventsC)
     (v : ℕ) (positive : 0 < Internal.syncCr eventsC v) : 0 < Internal.grossScan v highC tailC := by
@@ -3622,10 +3622,10 @@ theorem syncCr_gross {x y : ForkedBeaconState preset} (early : y.fork < .glamste
   have bound := sync x.fork (fun s => decide (s = .sync)) (Or.inl fun s covered => by
       simp only [decide_eq_true_eq] at covered ⊢
       exact Or.inr (Or.inr covered))
-    (Or.inr fun ok _ _ early replayed i =>
+    (Or.inr fun ok _ _ replayed i =>
       (Base.sum_map_ite_eq_sum_filter (fun e : BalanceEvent preset => e.source = .sync)
         (Internal.keyCredit i) _).symm.trans
-        (Internal.slot_syncDebit_zero ok replayed i).2) (Nat.le_refl _) early v
+        (Internal.slot_syncDebit_zero ok replayed i).2) (Nat.le_refl _) v
   have conv : Internal.syncCr eventsC v = ((eventsC.filter (·.source = .sync)).map
     (Internal.keyCredit v)).sum :=
     Base.sum_map_ite_eq_sum_filter (fun e : BalanceEvent preset => e.source = .sync)
@@ -3637,13 +3637,13 @@ theorem syncCr_gross {x y : ForkedBeaconState preset} (early : y.fork < .glamste
 /-- A key with a sync credit over the events of the shared segment has a gross credit on a run.
 
 The run is the shared segment followed by a tail from the split. -/
-theorem syncCr_gross_shared (h : Setting config checks g split fin pulled anc counted V)
+theorem syncCr_gross_shared
     {z : BeaconState preset fork} (fromFin : Run config checks ⟨fork, fin⟩ ⟨fork, split⟩)
     (tailC : Run config checks ⟨fork, split⟩ ⟨fork, z⟩) (high : ℕ)
     {eventsF : List (BalanceEvent preset)} (replayedF : fromFin.balanceEvents high = .ok eventsF)
     (v : ℕ) (positive : 0 < Internal.syncCr eventsF v) :
     0 < Internal.grossScan v high (fromFin.append tailC) := by
-  have shared := Internal.syncCr_gross h.early fromFin high
+  have shared := Internal.syncCr_gross fromFin high
     replayedF v
     positive
   have split := Internal.creditScan_append (fun s => decide (s = .rewards ∨ s = .slashings ∨ s =
@@ -3744,7 +3744,7 @@ private theorem chargedNewlySlashed_not_exited
 
 /-- A key with a proposer, whistleblower or sync credit on a run has a gross credit. -/
 private theorem credit_gross {x y : ForkedBeaconState preset}
-    (early : y.fork < .glamsterdam) (r : Run config checks x y) (highC : ℕ)
+    (r : Run config checks x y) (highC : ℕ)
     {eventsP : List (BalanceEvent preset)} (replayedP : r.balanceEvents highC = .ok eventsP)
     (v : ℕ) (positive : 0 < Internal.propN r highC v + Internal.whistC r highC v + Internal.syncCr
       eventsP v) :
@@ -3754,7 +3754,7 @@ private theorem credit_gross {x y : ForkedBeaconState preset}
   have whist := Internal.scan_le_gross r highC v (fun s => decide (s = .slashings))
     fun s h => by simp at h; simp [h]
   by_cases sync : 0 < Internal.syncCr eventsP v
-  · exact Internal.syncCr_gross early r highC replayedP v sync
+  · exact Internal.syncCr_gross r highC replayedP v sync
   · unfold Internal.propN Internal.whistC at positive
     omega
 
@@ -3958,7 +3958,7 @@ theorem bands_seats (h : Setting config checks g split fin pulled anc counted V)
     intro v hv
     obtain ⟨hvP, notB⟩ := Finset.mem_filter.mp hv
     obtain ⟨-, credit⟩ := Finset.mem_filter.mp hvP
-    have gross := credit_gross h.early pre highC replayedP v.toNat credit
+    have gross := credit_gross pre highC replayedP v.toNat credit
     rcases creditB v.toNat gross with inB | seat
     · exact absurd inB notB
     · exact seat
@@ -4077,7 +4077,7 @@ theorem bands_seats (h : Setting config checks g split fin pulled anc counted V)
       · exact .inl debit
       · obtain ⟨w, found, exited⟩ := exited_of_exitBeforeFin exit
         exact .inr
-            (.inl ⟨Internal.syncCr_gross_shared h fromFin tailC highC replayedFC v.toNat
+            (.inl ⟨Internal.syncCr_gross_shared fromFin tailC highC replayedFC v.toNat
           credit,
           fun u run p _ proposer => Internal.exited_not_proposer h found exited u run p
               proposer⟩)
