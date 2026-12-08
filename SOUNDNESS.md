@@ -6336,7 +6336,7 @@ From PQ each honest member signs at its leaf for the target epoch, a parameter t
 `xmssLeaf_ne_of_run` shows that a validator that draws those leaves from its counter, across crashes and restarts, gives two target epochs two different leaves.
 `XmssDuty.leaf_ne` (`Consensus/Proofs/XmssLeaves.lean`) extends this to every duty that signs with the key, drawn from one run: votes, blocks, aggregates and proofs, payload attestations, preferences, and the envelope of a self-built payload.
 A leaf then signs one message only if an honest validator signs at most one message for each duty.
-For votes along an honest run from PQ, `Run.Honest.voteData_eq_of_leaf_eq` (`Consensus/Proofs/LivenessVotes.lean`) proves it: two votes of one validator at one leaf are the same data.
+For the votes that blocks of an honest run carry from PQ, `Run.Honest.voteData_eq_of_leaf_eq` (`Consensus/Proofs/LivenessVotes.lean`) proves it: two such votes of one validator at one leaf are the same data.
 For the other duties it is not proved.
 With the BLS checks, the signature verifies when the secret keys of the honest members do not sum to zero, and the block accepts the attestation from Altair; from PQ the attestation carries no signature.
 Each honest member of the committee then holds the timely target flag, under the same condition on the target root.
@@ -6575,7 +6575,7 @@ From PQ a block carries a vote at least `MIN_ATTESTATION_INCLUSION_DELAY_PQ` slo
 The theorem leaves out every member of the committees of those slots (`lastSlotsMembers`, `Consensus/Proofs/LivenessPqQuorum.lean`).
 `card_lastSlotsMembers_le` bounds that set by the missed slots' share of the active validators, plus one each.
 Its hypotheses differ from those of `plausible_liveness_beacon` in these points.
-- Each state of the continuation meets `PqContinuationConditions`: the state is at PQ, the registry has at most 2^40 keys, and at a proposal the state meets both the conditions of the proposal and `PqProposalConditions` (VRF commitment, leanXMSS key pairs, provers).
+- Each state of the continuation meets `PqContinuationConditions`: the state is at PQ, the registry has at most 2^40 keys, and at a proposal the state meets both the conditions of the proposal and `PqProposalConditions` (VRF commitment, leanXMSS key pairs, prover).
   `PqProposalConditions` takes a key pair (`KeyPairOn`) for each honest voter of the window and for the proposer, not a valid signature at one leaf.
   The keys and leaves are those of one `XmssSigning`, a parameter of the theorem, the same at every state of the run: the prover that signs, proves the signatures of a committee and merges proofs, and for each validator one key, a counter and a list of duties.
   The leaf of a duty is the one that the validator's signer draws in order from the counter for the list (`XmssSigning.leaf`).
@@ -6592,7 +6592,7 @@ Its hypotheses differ from those of `plausible_liveness_beacon` in these points.
   The run in the conclusion is honest for the signing, so each honest block is signed at the leaf drawn for it; that leaf is a leaf of the key (`Step.Honest.blockLeaf_lt_keyLeaves`), and two blocks of one proposer at two slots use two leaves (`Run.Honest.blockLeaf_ne`).
   A block that a validator proposes and a vote of it that a block of the run carries also use two leaves (`Run.Honest.blockLeaf_ne_voteLeaf`).
   Two votes of one validator for two target epochs, carried by blocks of the run, also use two leaves (`Run.Honest.voteLeaf_ne`).
-  With `Run.Honest.vote_eq`, two votes of one validator at one leaf are the same data (`Run.Honest.voteData_eq_of_leaf_eq`), so a leaf of a vote signs one attestation data.
+  With `Run.Honest.vote_eq`, two votes of one validator at one leaf are the same data (`Run.Honest.voteData_eq_of_leaf_eq`), so a leaf of a vote that the run carries signs one attestation data.
   A leaf belongs to a duty, not to a message, and one run holds at most one block per slot.
   Over the run the conditions require of a validator its vote for each epoch from `e` to `e + 2` (to `e + 4` for the late form) and its block at each slot where it proposes, a handful of leaves against `2^32`.
   `XmssSigning.Room.exists_run` builds one signer run that releases the leaves, and `XmssDuty.drawnLeaf_lt_keyLeaves` and `XmssDuty.drawnLeaf_ne` show that each is a leaf of the key that no other duty of the list has, so the key pair accepts what the key signs there.

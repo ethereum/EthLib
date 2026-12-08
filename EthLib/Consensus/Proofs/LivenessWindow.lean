@@ -465,7 +465,7 @@ theorem exists_honestBlock_gathersIncludedVotes [LawfulSszType (BeaconBlockBody 
   have countedPq : datas.length ≤ preset.MAX_ATTESTATIONS_PQ.toNat := by
     rw [← attestationsEq]
     exact lengthFits
-  -- The aggregator proves the signatures of each slot, and the proposer merges the proofs.
+  -- The prover of the signing proves the signatures of each slot and merges the proofs.
   obtain ⟨proofs, proofsOk⟩ := mapM_exists_ok
       (f := honestSlotProofs pq config state honest key signing.prover signing.sinceKey
           (drawnAttestationLeaf signing) signing.prover)

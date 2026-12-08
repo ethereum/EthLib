@@ -108,7 +108,7 @@ theorem Run.Meets.append
 - The proposer signs the block at the leaf of that duty.
 - The duties of each voter take its vote, for its target epoch.
 - Each attestation of the block is the honest aggregate of the committees of a slot.
-- The aggregator proves, for each committee, the signatures of its honest members.
+- The prover of the signing proves, for each committee, the signatures of its honest members.
 - It proves each at the leaf of the member's vote.
 - The proof of the block merges those proofs, in the order of the attestations.
 

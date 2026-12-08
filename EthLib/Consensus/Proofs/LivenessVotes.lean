@@ -597,8 +597,9 @@ The ring of RANDAO mixes spans more than the seed lookahead plus two epochs.
 
 Before each step of the run, the active validators times the committees fit in 64 bits. -/
 theorem Run.Honest.voteData_eq_of_leaf_eq {x y : ForkedBeaconState preset}
-    {honest : Finset ValidatorIndex} {payloadVote : Slot → UInt64} {key : ValidatorIndex → Signatures.SecretKey}
-    {vrfSeed : ValidatorIndex → Bytes32} {run : Run config checks x y}
+    {honest : Finset ValidatorIndex} {payloadVote : Slot → UInt64}
+    {key : ValidatorIndex → Signatures.SecretKey} {vrfSeed : ValidatorIndex → Bytes32}
+    {run : Run config checks x y}
     (honestRun : run.Honest config honest payloadVote key vrfSeed signing)
     (signersRoom : signing.Room honest)
     (apart : preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)

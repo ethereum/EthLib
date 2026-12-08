@@ -343,8 +343,9 @@ The signer starts with a counter in its memory, and draws its leaves for a list 
 
 It draws them in the order of the list, from the counter. -/
 structure XmssSigning where
-  /-- The algorithms that sign at a leaf with a key, prove the signatures of a committee, and merge
-  the proofs of the attestations of a block into one proof. -/
+  /-- The algorithms that sign, prove the signatures of a committee, and merge proofs.
+
+  It signs at a leaf with a key, and merges the proofs of the attestations of a block into one. -/
   prover : XMSSProver
   /-- The secret leanXMSS key of each validator. -/
   key : ValidatorIndex → Bytes32
