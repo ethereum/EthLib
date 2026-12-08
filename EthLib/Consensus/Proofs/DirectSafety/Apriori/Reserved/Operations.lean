@@ -127,7 +127,7 @@ private theorem initialOwnership_valid (x : ForkedBeaconState preset) (high : Na
 
 So it issues at most their sum. -/
 private theorem initialOwnership_card {x : ForkedBeaconState preset} (high : Nat)
-    (early : x.fork < .glamsterdam) :
+    (indexable : x.state.RegistryIndexable) :
     (initialOwnership x high).issued.card ≤ initialCappedExcess x + preActiveStake x +
         dueConsolidationCredits x (driftHorizon x high) + pendingSourceExcess x high := by
   -- Its first pot is the capped excess of the keys active at `x`.
@@ -176,7 +176,7 @@ private theorem initialOwnership_card {x : ForkedBeaconState preset} (high : Nat
       rw [Finset.sum_filter]
       exact Finset.sum_congr rfl fun i _ => by simp [initialPot]
     rw [rewrite]
-    apply initial_active_sum_le _ early _ fun i => potential x i - effectiveAt x i
+    apply initial_active_sum_le _ indexable _ fun i => potential x i - effectiveAt x i
     intro i member
     obtain ⟨_, active⟩ := Finset.mem_filter.mp member
     cases found : x.state.validators.data[i]? with
@@ -314,20 +314,20 @@ private theorem initialOwnership_potential {x : ForkedBeaconState preset} {high 
 /-- An unslashed key active at the start is supported at its effective balance. -/
 private theorem initialOwnership_weight {g x : ForkedBeaconState preset}
     (shared : Run config checks g x) (genesis : Genesis (config := config) (checks := checks) g)
-    (early : x.fork < .glamsterdam) {i : Nat} {v : Validator}
+    (beforePq : x.fork < .pq) {i : Nat} {v : Validator}
     (found : x.state.validators.data[i]? = some v)
     (now : isActiveValidator v (getCurrentEpoch x.state) = true) (clean : v.slashed = false) :
     Models.supported (unslashedKeys x.state) (effectiveWeight x.state) v.pubkey =
       v.effectiveBalance.toNat := by
-  have within := x.state.validators.bound early
-  have unique := shared.pubkeysDistinct genesis (Nat.lt_trans early (by decide))
+  have indexable := (run_justified_separated shared genesis).1.registryIndexable
+  have unique := shared.pubkeysDistinct genesis beforePq
   have member := Array.mem_toList_iff.mpr (Array.mem_of_getElem? found)
   have inside := (Array.getElem?_eq_some_iff.mp found).1
-  have back := toNat_toUInt64_of_lt within inside
+  have back := toNat_toUInt64_of_indexable indexable inside
   have keyAt : v.pubkey ∈ keysAt x.state (getActiveValidatorIndices x.state
       (getCurrentEpoch x.state)) := by
     simp only [keysAt, List.mem_toFinset, List.mem_filterMap]
-    exact ⟨i.toUInt64, (mem_getActiveValidatorIndices within).mpr
+    exact ⟨i.toUInt64, (mem_getActiveValidatorIndices_of_indexable indexable).mpr
       ⟨v, by rw [back]; exact found, now⟩, by simp [back, found]⟩
   have unslashed : v.pubkey ∈ unslashedKeys x.state :=
     Finset.mem_filter.mpr ⟨keyAt, not_slashedAt unique member clean⟩
@@ -338,7 +338,7 @@ private theorem initialOwnership_weight {g x : ForkedBeaconState preset}
 It meets the initial ownership facts and the reserve cut at `x` itself. -/
 theorem initialOwnership_exists {g x : ForkedBeaconState preset}
     (shared : Run config checks g x) (genesis : Genesis (config := config) (checks := checks) g)
-    (early : x.fork < .glamsterdam) (high : Nat) :
+    (beforePq : x.fork < .pq) (high : Nat) :
     ∃ owned : Ownership, owned = initialOwnership x high ∧ OwnedInitial x high owned ∧
       ReserveCut x high x (getCurrentEpoch x.state) (pendingQueue x) owned := by
   -- The reserve cut reads the actual pending queue.
@@ -347,8 +347,8 @@ theorem initialOwnership_exists {g x : ForkedBeaconState preset}
   --
   -- The entries are its capped excess, its potential, and its due pending principal and headroom.
   have valid := initialOwnership_valid x high
-  have within := x.state.validators.bound early
-  have unique := shared.pubkeysDistinct genesis (Nat.lt_trans early (by decide))
+  have indexable := (run_justified_separated shared genesis).1.registryIndexable
+  have unique := shared.pubkeysDistinct genesis beforePq
   -- The capped excess of an active key is held at its endpoint.
   have excess : ∀ i v, x.state.validators.data[i]? = some v →
       isActiveValidator v (getCurrentEpoch x.state) = true →
@@ -431,7 +431,7 @@ theorem initialOwnership_exists {g x : ForkedBeaconState preset}
     obtain ⟨j, inside, atJ⟩ := List.getElem_of_mem member
     exact ⟨j, by rw [List.getElem?_eq_getElem inside, atJ]⟩
   have epochLe : (getCurrentEpoch x.state).toNat ≤ horizonEnd x high := by unfold horizonEnd; omega
-  refine ⟨initialOwnership x high, rfl, ⟨valid, rfl, initialOwnership_card high early,
+  refine ⟨initialOwnership x high, rfl, ⟨valid, rfl, initialOwnership_card high indexable,
     fun token member => ?_, fun token member => ?_, fun i => rfl⟩,
     valid, by simp [initialOwnership], fun i => ?_, fun i ref _ _ => ?_,
     fun i initial v found active _ _ readU _ => ?_, fun i pending _ _ v found => ?_,
@@ -489,15 +489,15 @@ theorem initialOwnership_exists {g x : ForkedBeaconState preset}
   · -- A supported key outside the previous-only keys is an unslashed key active at `x`.
     have member := Array.mem_toList_iff.mpr (Array.mem_of_getElem? found)
     have inside := (Array.getElem?_eq_some_iff.mp found).1
-    have back := toNat_toUInt64_of_lt within inside
+    have back := toNat_toUInt64_of_indexable indexable inside
     have keyAt : ∀ epoch, isActiveValidator v epoch = true →
         v.pubkey ∈ keysAt x.state (getActiveValidatorIndices x.state epoch) := by
       intro epoch active
       simp only [keysAt, List.mem_toFinset, List.mem_filterMap]
-      exact ⟨i.toUInt64, (mem_getActiveValidatorIndices within).mpr
+      exact ⟨i.toUInt64, (mem_getActiveValidatorIndices_of_indexable indexable).mpr
         ⟨v, by rw [back]; exact found, active⟩, by simp [back, found]⟩
     by_cases now : isActiveValidator v (getCurrentEpoch x.state) = true
-    · have weight := initialOwnership_weight shared genesis early found now supp.1
+    · have weight := initialOwnership_weight shared genesis beforePq found now supp.1
       rw [weight, effective found]
       omega
     · -- Only previously active, its key would be previous-only.
@@ -507,7 +507,8 @@ theorem initialOwnership_exists {g x : ForkedBeaconState preset}
       refine Finset.mem_sdiff.mpr ⟨keyAt _ before, fun current => ?_⟩
       simp only [activeKeys, keysAt, List.mem_toFinset, List.mem_filterMap] at current
       obtain ⟨index, listed, key⟩ := current
-      obtain ⟨w, located, active⟩ := (mem_getActiveValidatorIndices within).mp listed
+      obtain ⟨w, located, active⟩ :=
+        (mem_getActiveValidatorIndices_of_indexable indexable).mp listed
       simp only [located, Option.map_some, Option.some.injEq] at key
       have same : w = v := List.inj_on_of_nodup_map unique
         (Array.mem_toList_iff.mpr (Array.mem_of_getElem? located)) member key
@@ -2064,11 +2065,11 @@ An active key is supported at its effective balance and holds its capped excess 
 A key still to activate holds its potential at the endpoint. -/
 theorem initialOwnership_endpointCover {g x : ForkedBeaconState preset}
     (shared : Run config checks g x) (genesis : Genesis (config := config) (checks := checks) g)
-    (early : x.fork < .glamsterdam) (high : Nat) :
+    (beforePq : x.fork < .pq) (high : Nat) :
     EndpointCoverAll x x (initialOwnership x high) := by
   intro i v found clean notExited _
   by_cases now : isActiveValidator v (getCurrentEpoch x.state) = true
-  · have weight := initialOwnership_weight shared genesis early found now clean
+  · have weight := initialOwnership_weight shared genesis beforePq found now clean
     have kept := initialOwnership_excess (high := high) found now
     simp only [potential, found, Option.map_some, Option.getD_some] at kept
     have effective : effectiveAt x i = v.effectiveBalance.toNat := by simp [effectiveAt, found]
@@ -4118,7 +4119,7 @@ private theorem reservedFrame_registry {fork : Fork} {s t : BeaconState preset f
     erasure, sameQueue ▸ erasure, reserve, after⟩
 
 private theorem reservedReplay_slashings_frame {fork : Fork} {s t : BeaconState preset fork}
-    (electra : .pectra ≤ fork) (early : fork < .glamsterdam) (matched : BalancesMatch s)
+    (electra : .pectra ≤ fork) (indexable : s.RegistryIndexable) (matched : BalancesMatch s)
     (ok : processSlashings s = .ok t) (limitOk : delayedSlashingLimit s = .ok limit)
     (frame : ReservedFrame (config := config) (checks := checks) x high rounding
       start ⟨fork, s⟩ startEpoch (getCurrentEpoch s) queue before eventOwned)
@@ -4140,8 +4141,7 @@ private theorem reservedReplay_slashings_frame {fork : Fork} {s t : BeaconState 
           ⟨.slashings, ⟨fork, s⟩, ⟨fork, t⟩, 0, limit⟩ eventOwned)) := by
   have records := processSlashings_frame ok
   obtain ⟨limit', computed, credits, _⟩ :=
-    delayed_slashing_bounds s t
-      (BeaconState.RegistryWithinLimit.indexable (s.validators.bound early)) ok
+    delayed_slashing_bounds s t indexable ok
   have sameLimit : limit' = limit := Except.ok.inj (computed.symm.trans limitOk)
   subst limit'
   have sameSlot : t.slot = s.slot := by
@@ -4183,7 +4183,7 @@ private theorem reservedReplay_slashings_frame {fork : Fork} {s t : BeaconState 
 
 theorem reservedReplay_registrySlashings_frame {fork : Fork}
     {s registered slashed : BeaconState preset fork}
-    (electra : .pectra ≤ fork) (early : fork < .glamsterdam)
+    (electra : .pectra ≤ fork) (indexable : s.RegistryIndexable)
     (matched : BalancesMatch s)
     (registry : processRegistryUpdates config s = .ok registered)
     (slashings : processSlashings registered = .ok slashed)
@@ -4226,8 +4226,9 @@ theorem reservedReplay_registrySlashings_frame {fork : Fork}
     (show EpochStage.Edge config checks .registry s registered from
           registry).balancesMatch_of_not_justification
       (by simp) matched
-  obtain ⟨replay, last, cover, future⟩ := reservedReplay_slashings_frame electra early
-    registeredMatch slashings limitOk registeredFrame prior
+  obtain ⟨replay, last, cover, future⟩ := reservedReplay_slashings_frame electra
+    ((frame_processRegistryUpdates registry).registryIndexable indexable) registeredMatch slashings
+    limitOk registeredFrame prior
   exact ⟨replay, last, fun initial => cover (endpointCover_registry registry initial),
     fun initial => future (futureCover_registry registry initial)⟩
 

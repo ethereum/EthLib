@@ -1,5 +1,6 @@
 module
 
+public import EthLib.Consensus.Proofs.DirectSafety.AprioriFork
 public import EthLib.Consensus.Proofs.DirectSafety.LeakBudget
 public import EthLib.Consensus.Proofs.DirectSafety.SourceSafety
 public import EthLib.Consensus.Proofs.WeakSubjectivity
@@ -13,6 +14,12 @@ From Electra, the source envelope is at most three envelope rates per epoch plus
 When its window fits in the period less the withdrawal delay, the margin holds less the excess.
 
 The margin is `1/3 - SAFETY_DECAY/100` of the stake, and it loses two thirds of the excess.
+
+The consolidation charge stays read from the events.
+
+A bound read at `x` alone would charge each consolidating key its whole balance.
+
+Past Gloas the margin holds less two thirds of the a priori drift beyond three churns per epoch.
 -/
 
 @[expose] public section
@@ -284,7 +291,7 @@ theorem envelopeExcess_mono_transfer (x : ForkedBeaconState preset) (high bounda
 open Classical in
 /-- From Electra, under the guard, the margin of the period holds less an excess of budgets.
 
-In the excess, the leak budget through two epochs past the later finalized epoch bounds the losses.
+In the excess, the loss budget through two epochs past the later finalized epoch bounds the losses.
 
 Otherwise the hashes of the runs show evidence. -/
 theorem source_safety_of_weakSubjectivityPeriod_of_guard {g x a b : ForkedBeaconState preset}
@@ -320,15 +327,14 @@ theorem source_safety_of_weakSubjectivityPeriod_of_guard {g x a b : ForkedBeacon
           200 * max
             (envelopeExcess (config := config) x b.state.finalizedCheckpoint.epoch.toNat
               (boundaryWindow b.state.finalizedCheckpoint.epoch.toNat left) eventsA churn.toNat
-              (leakBudget (config := config) x (b.state.finalizedCheckpoint.epoch.toNat + 1)
-                eventsA)
+              (lossBudget (config := config) x (b.state.finalizedCheckpoint.epoch.toNat + 1))
               (exitCarryExcess (config := config) x
                 b.state.finalizedCheckpoint.epoch.toNat eventsA)
+              -- Both runs keep the consolidation charge of the events; no bound from `x` is proved.
               (consolidationCharge x eventsA))
             (envelopeExcess (config := config) x b.state.finalizedCheckpoint.epoch.toNat
               (boundaryWindow b.state.finalizedCheckpoint.epoch.toNat right) eventsB churn.toNat
-              (leakBudget (config := config) x (b.state.finalizedCheckpoint.epoch.toNat + 1)
-                eventsB)
+              (lossBudget (config := config) x (b.state.finalizedCheckpoint.epoch.toNat + 1))
               (exitCarryExcess (config := config) x
                 b.state.finalizedCheckpoint.epoch.toNat eventsB)
               (consolidationCharge x eventsB)) ∨
@@ -338,13 +344,118 @@ theorem source_safety_of_weakSubjectivityPeriod_of_guard {g x a b : ForkedBeacon
     startEpoch enoughA enoughB ordered conflict periodOk totalOk churnOk within
   refine ⟨eventsA, eventsB, replayedA, replayedB, bound.imp_left fun margin => margin.trans ?_⟩
   -- Each run is cut after its last step from epoch `high + 1`, where its losses fit the budget.
-  have lossA := lossCorrection_le_leakBudget_of_guard shared left genesis parameters caps aligned
+  have lossA := lossCorrection_le_lossBudget_of_guard shared left genesis parameters caps aligned
     earlyA startEpoch guard twoSlots bands replayedA
-  have lossB := lossCorrection_le_leakBudget_of_guard shared right genesis parameters caps aligned
+  have lossB := lossCorrection_le_lossBudget_of_guard shared right genesis parameters caps aligned
     earlyB startEpoch guard twoSlots bands replayedB
   gcongr
   · exact envelopeExcess_mono_loss _ _ _ _ _ lossA
   · exact envelopeExcess_mono_loss _ _ _ _ _ lossB
+
+/-! ## From Electra, also past Gloas -/
+
+/-- The a priori drift of a window beyond `churn` three times per epoch, at every fork.
+
+The a priori drift charges departures twice and gains three times.
+
+Each is read at the churns of the stake ceiling `T_plus`.
+
+From Gloas that is at least five exit churns and five consolidation churns per epoch.
+
+It adds penalties and rounding that grow faster with the window.
+
+Three weighted churns are about two exit, one activation and three consolidation churns.
+
+So while the guard holds, this excess grows with the window.
+
+It can pass the budget of the period.
+
+When the guard fails, it is the unslashed stake less the churns, and the margin says nothing.
+-/
+noncomputable def aprioriExcess (x : ForkedBeaconState preset) (high churn : Nat) : Nat :=
+  Apriori.forkDrift (config := config) x high - 3 * (driftHorizon x high * churn)
+
+open Classical in
+/-- From Electra, also past Gloas, conflicting finalized checkpoints keep the margin of the period.
+
+The margin is `1/3 - SAFETY_DECAY/100` of the stake, less two thirds of the a priori excess.
+
+Its window, from `x` to one epoch past the later finalized epoch, fits in the period less the delay.
+
+From Gloas, the period counts the weighted churn of EIP-8061.
+
+It is the a priori bound with three churns per epoch charged to the budget of the period.
+
+So the margin is whole only when the excess is zero.
+
+Otherwise the hashes of the runs show evidence. -/
+theorem source_safety_of_weakSubjectivityPeriod_gloas {g x a b : ForkedBeaconState preset}
+    (shared : Run config checks g x) (left : Run config checks x a) (right : Run config checks x b)
+    -- The preset meets the parameters.
+    (parameters : Parameters preset) (genesis : Genesis config checks g)
+    -- The preset has at least two slots per epoch and orders its caps.
+    (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat) (caps : CapOrder preset)
+    -- The largest effective balances of the preset are whole numbers of increments.
+    (aligned : MaxEffectiveBalancesAligned preset)
+    -- The reference state is from Electra.
+    (electra : .pectra ≤ x.fork)
+    -- Assume that from Gloas the registry at the end of each run has at most `2^40` keys.
+    (roomA : .glamsterdam ≤ a.fork → a.state.validators.data.size ≤ 2 ^ 40)
+    (roomB : .glamsterdam ≤ b.fork → b.state.validators.data.size ≤ 2 ^ 40)
+    -- Both runs end before PQ.
+    (beforePqA : a.fork < .pq) (beforePqB : b.fork < .pq)
+    -- Each run keeps enough active stake through one epoch past its finalized epoch.
+    (enoughA : EnoughStake (shared.append left) b.state.finalizedCheckpoint.epoch.toNat)
+    (enoughB : EnoughStake (shared.append right) b.state.finalizedCheckpoint.epoch.toNat)
+    -- The runs finalize conflicting checkpoints, and the right one is no earlier.
+    (ordered : a.state.finalizedCheckpoint.epoch ≤ b.state.finalizedCheckpoint.epoch)
+    (conflict : Conflict (shared.append left) (shared.append right)
+      a.state.finalizedCheckpoint b.state.finalizedCheckpoint)
+    -- The period at `x`, its total active balance and its churn.
+    {period total churn : UInt64}
+    (periodOk : computeWeakSubjectivityPeriod config x.state = .ok period)
+    (totalOk : getTotalActiveBalance x.state = .ok total)
+    -- From Gloas the churn is the weighted churn, and before it the balance churn.
+    (churnOk : if .glamsterdam ≤ x.fork then gloasWeightedChurn config x.state = .ok churn
+      else getBalanceChurnLimit config x.state = .ok churn)
+    -- The epochs from `x` to one epoch past the later finalized epoch are epochs of churn.
+    (within : driftHorizon x b.state.finalizedCheckpoint.epoch.toNat ≤
+      period.toNat - config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat) :
+    -- A third of the unslashed stake, less `SAFETY_DECAY` percent of the total, is bounded.
+    --
+    -- It is at most the accountable stake plus two thirds of the a priori excess.
+    100 * Models.stake (effectiveWeight x.state) (unslashedKeys x.state) ≤
+        300 * Models.stake (effectiveWeight x.state) (accountableKeys shared left right) +
+          3 * SAFETY_DECAY.toNat * total.toNat +
+          200 * aprioriExcess (config := config) x b.state.finalizedCheckpoint.epoch.toNat
+            churn.toNat ∨
+      HashEvidence ((shared.append left).hashObjects ++ (shared.append right).hashObjects) := by
+  -- The conflict puts `x` at or before the earlier finalized epoch.
+  have start : (getCurrentEpoch x.state).toNat ≤ b.state.finalizedCheckpoint.epoch.toNat + 1 := by
+    have early := epoch_le_of_conflict shared left right ordered conflict
+    have later := UInt64.le_iff_toNat_le.mp ordered
+    omega
+  rcases (accountable_safety_of_lt_pq shared left right parameters genesis beforePqA beforePqB
+    enoughA enoughB ordered
+    conflict).aprioriFork genesis parameters caps aligned twoSlots roomA roomB beforePqA beforePqB
+    start with bound | hashes
+  swap
+  · exact .inr hashes
+  refine .inl ?_
+  -- The period at `x` is the balance churn period of its churn.
+  obtain ⟨total', totalOk', periodOk'⟩ :=
+    balanceChurnPeriod_of_computeWeakSubjectivityPeriod_eq_ok electra periodOk churnOk
+  rw [totalOk, Except.ok.injEq] at totalOk'
+  subst totalOk'
+  -- The period spends `SAFETY_DECAY` percent of the total on its epochs of churn.
+  have spent := churn_le_of_balanceChurnPeriod_eq_ok periodOk'
+  have decay : SAFETY_DECAY.toNat = 10 := rfl
+  rw [decay] at spent ⊢
+  have fits : driftHorizon x b.state.finalizedCheckpoint.epoch.toNat * churn.toNat ≤
+      (period.toNat - config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat) * churn.toNat :=
+    Nat.mul_le_mul_right _ within
+  unfold aprioriExcess
+  omega
 
 /-! ## Phase 0 to Deneb -/
 
@@ -598,7 +709,7 @@ theorem countEnvelopeExcess_mono_loss (x : ForkedBeaconState preset) (high bound
 open Classical in
 /-- Before Electra, under the guard, the margin of the period holds less an excess of budgets.
 
-In the excess, the leak budget through two epochs past the later finalized epoch bounds the losses.
+In the excess, the loss budget through two epochs past the later finalized epoch bounds the losses.
 
 Otherwise the hashes of the runs show evidence. -/
 theorem source_safety_of_weakSubjectivityPeriod_before_electra_of_guard
@@ -640,13 +751,11 @@ theorem source_safety_of_weakSubjectivityPeriod_before_electra_of_guard
             (countEnvelopeExcess (config := config) x b.state.finalizedCheckpoint.epoch.toNat
               (boundaryWindow b.state.finalizedCheckpoint.epoch.toNat left) eventsA
               (delta.toNat * preset.MAX_EFFECTIVE_BALANCE.toNat)
-              (leakBudget (config := config) x (b.state.finalizedCheckpoint.epoch.toNat + 1)
-                eventsA))
+              (lossBudget (config := config) x (b.state.finalizedCheckpoint.epoch.toNat + 1)))
             (countEnvelopeExcess (config := config) x b.state.finalizedCheckpoint.epoch.toNat
               (boundaryWindow b.state.finalizedCheckpoint.epoch.toNat right) eventsB
               (delta.toNat * preset.MAX_EFFECTIVE_BALANCE.toNat)
-              (leakBudget (config := config) x (b.state.finalizedCheckpoint.epoch.toNat + 1)
-                eventsB)) ∨
+              (lossBudget (config := config) x (b.state.finalizedCheckpoint.epoch.toNat + 1))) ∨
         HashEvidence ((shared.append left).hashObjects ++ (shared.append right).hashObjects)) := by
   obtain ⟨eventsA, eventsB, replayedA, replayedB, bound⟩ :=
     source_safety_of_weakSubjectivityPeriod_before_electra shared left right parameters genesis
@@ -654,9 +763,9 @@ theorem source_safety_of_weakSubjectivityPeriod_before_electra_of_guard
       ordered conflict periodOk totalOk deltaOk largeBalances within
   refine ⟨eventsA, eventsB, replayedA, replayedB, bound.imp_left fun margin => margin.trans ?_⟩
   -- Each run is cut after its last step from epoch `high + 1`, where its losses fit the budget.
-  have lossA := lossCorrection_le_leakBudget_of_guard shared left genesis parameters caps aligned
+  have lossA := lossCorrection_le_lossBudget_of_guard shared left genesis parameters caps aligned
     earlyA startEpoch guard twoSlots bands replayedA
-  have lossB := lossCorrection_le_leakBudget_of_guard shared right genesis parameters caps aligned
+  have lossB := lossCorrection_le_lossBudget_of_guard shared right genesis parameters caps aligned
     earlyB startEpoch guard twoSlots bands replayedB
   gcongr
   · exact countEnvelopeExcess_mono_loss _ _ _ _ _ lossA

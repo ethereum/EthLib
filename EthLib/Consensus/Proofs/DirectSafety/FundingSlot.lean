@@ -6,7 +6,7 @@ public import EthLib.Consensus.Proofs.DirectSafety.FundingEpoch
 /-!
 # Funding across a slot
 
-Before Gloas, one slot conserves the funded stake and the deposit carry.
+One slot conserves the funded stake and the deposit carry.
 
 An upgrade can only lower the funded stake.
 
@@ -136,12 +136,16 @@ private theorem funding_upgradeToElectra {s : BeaconState preset .dencun}
   congr 1
   exact propext (or_congr_right decide_eq_true_iff.symm)
 
-/-- An upgrade before Gloas does not raise the funded stake.
+/-- An upgrade does not raise the funded stake.
 
-The other upgrades keep the registry, the balances and the slot. -/
+The other upgrades keep the registry, the balances and the slot.
+
+From Fulu on they also keep the queue of consolidations.
+
+The upgrade to PQ is left out. -/
 private theorem funding_slot_upgrade {s : ForkedBeaconState preset}
     {t : {t : ForkedBeaconState preset // s.fork < t.fork}}
-    (ok : upgradeNext config checks s = .ok t) (early : t.val.fork < .glamsterdam) :
+    (ok : upgradeNext config checks s = .ok t) (beforePq : t.val.fork < .pq) :
     fundedStake t.val ≤ fundedStake s := by
   have slot := (upgradeFrame_upgradeNext ok).slot
   obtain ⟨fork, state⟩ := s
@@ -173,25 +177,36 @@ private theorem funding_slot_upgrade {s : ForkedBeaconState preset}
       Except.ok.injEq] at upgraded
     obtain ⟨_, _, rfl⟩ := upgraded
     exact Nat.le_refl _
+  -- Onboarding the builders at Gloas changes only the builders and the pending deposits.
+  · obtain ⟨_, upgraded, rfl⟩ := ok
+    obtain ⟨validators, balances, -⟩ := upgradeToGloas_spec upgraded
+    obtain ⟨slotEq, consolidations, -⟩ := upgradeToGloas_kept upgraded
+    apply Nat.le_of_eq
+    simp [fundedStake, effectiveAt, actualBalanceAt, getCurrentEpoch, validators, balances,
+      slotEq, consolidations, (by decide : Fork.pectra ≤ Fork.glamsterdam),
+      (by decide : Fork.pectra ≤ Fork.fusaka)]
+    apply congrArg List.sum
+    apply List.map_congr_left
+    intro _ _
+    congr 1
+    exact propext (or_congr_left (or_congr_right decide_eq_true_iff.symm))
+  · obtain ⟨_, upgraded, rfl⟩ := ok
+    obtain rfl := upgradeToHeze_ok_iff.mp upgraded
+    exact Nat.le_refl _
   · obtain ⟨_, _, rfl⟩ := ok
-    exact False.elim (Nat.lt_irrefl _ early)
-  · obtain ⟨_, _, rfl⟩ := ok
-    exact False.elim ((by decide : ¬Fork.hegota < Fork.glamsterdam) early)
-  · obtain ⟨_, _, rfl⟩ := ok
-    exact False.elim ((by decide : ¬Fork.pq < Fork.glamsterdam) early)
+    exact False.elim (Nat.lt_irrefl _ beforePq)
 
 private theorem funding_slot_upgrades {s t : ForkedBeaconState preset}
-    (ok : processUpgrades config checks s = .ok t)
-    (early : t.fork < .glamsterdam) : fundedStake t ≤ fundedStake s :=
-  processUpgrades_induction (property := fun u => u.fork < .glamsterdam →
-      fundedStake u ≤ fundedStake s)
+    (ok : processUpgrades config checks s = .ok t) (beforePq : t.fork < .pq) :
+    fundedStake t ≤ fundedStake s :=
+  processUpgrades_induction (property := fun u => u.fork < .pq → fundedStake u ≤ fundedStake s)
     (fun {_ post} held nextOk later =>
       (funding_slot_upgrade nextOk later).trans (held (Nat.lt_trans post.property later)))
-    (fun _ => Nat.le_refl _) ok early
+    (fun _ => Nat.le_refl _) ok beforePq
 
 /-- Bounds for caching, epochs and upgrades give the funding bound of a slot. -/
 theorem funding_slot_of {x y : ForkedBeaconState preset}
-    (potential : ForkedBeaconState preset → Nat)
+    (potential : ForkedBeaconState preset → Nat) {cap : Nat}
     (cachedBound : ∀ {cached}, processSlot x.state = .ok cached →
       potential ⟨x.fork, cached⟩ = potential x)
     (incrementBound : ∀ (s : BeaconState preset x.fork) next,
@@ -207,22 +222,17 @@ theorem funding_slot_of {x y : ForkedBeaconState preset}
         epochBalanceReplay (config := config) (checks := checks) cached = .ok (middle, added) →
         potential ⟨x.fork, epoched⟩ + fundingCarry ⟨x.fork, epoched⟩ ≤
           potential ⟨x.fork, cached⟩ + fundingCarry ⟨x.fork, cached⟩ +
-            config.MAX_PER_EPOCH_ACTIVATION_EXIT_CHURN_LIMIT.toNat +
-            (added.map fundingCredit).sum)
-    (early : y.fork < .glamsterdam)
+            cap + (added.map fundingCredit).sum)
     (ok : advanceSlotAcross config checks x = .ok y)
     (events : List (BalanceEvent preset))
     (replayed : (Step.slot ok).balanceEvents = .ok events) :
     potential y + fundingCarry y ≤ potential x + fundingCarry x +
-      ((getCurrentEpoch y.state).toNat - (getCurrentEpoch x.state).toNat) *
-        config.MAX_PER_EPOCH_ACTIVATION_EXIT_CHURN_LIMIT.toNat +
+      ((getCurrentEpoch y.state).toNat - (getCurrentEpoch x.state).toNat) * cap +
       (events.map fundingCredit).sum := by
-  have before : x.fork < .glamsterdam :=
-    Nat.lt_of_le_of_lt (Step.slot ok).chainStep.fork_le early
   obtain ⟨advanced, advanceOk, upgrades⟩ := bind_ok_iff.mp ok
   obtain ⟨crossings, crossingOk, _⟩ := upgradeBalanceReplay_bounded upgrades
   have fundedUpgrade := upgradeBound upgrades
-  have carryUpgrade := depositCarry_processUpgrades upgrades early
+  have carryUpgrade := depositCarry_processUpgrades upgrades
   change fundingCarry y = fundingCarry ⟨x.fork, advanced⟩ at carryUpgrade
   rw [carryUpgrade]
   apply (Nat.add_le_add_right fundedUpgrade _).trans
@@ -251,7 +261,7 @@ theorem funding_slot_of {x y : ForkedBeaconState preset}
   -- Only a boundary slot spends one epoch's churn allowance.
   obtain ⟨last, epochOk⟩ | ⟨_, same⟩ := epochIfLast_cases epochOk
   · obtain ⟨middle, updated, added, replay, _⟩ :=
-      epochBalanceReplay_result run.cached run.epoched before epochOk
+      epochBalanceReplay_result run.cached run.epoched epochOk
     have epochNext : (getCurrentEpoch y.state).toNat = (getCurrentEpoch run.cached).toNat + 1 := by
       have epochs := nextSlot_epoch_of_boundary sum last
       rw [getCurrentEpoch_toNat, slotUpgrade]
@@ -259,9 +269,9 @@ theorem funding_slot_of {x y : ForkedBeaconState preset}
       simp only [getCurrentEpoch_toNat, cachedSlot]
       exact epochs
     have bound := epochBound run.cachedOk epochNext epochOk middle added replay
-    simp only [Step.balanceEvents, run.cachedOk, nextOk, last, ↓reduceIte,
-      replay, advanceOk, crossingOk, bind, Except.bind, pure, Except.pure,
-      Except.ok.injEq] at replayed
+    simp only [Step.balanceEvents, Step.balanceEvents_beforePq replayed, dite_true, run.cachedOk,
+      nextOk, last, ↓reduceIte, replay, advanceOk, crossingOk, bind, Except.bind, pure,
+      Except.pure, Except.ok.injEq] at replayed
     subst events
     have epochDiff : (getCurrentEpoch y.state).toNat -
         (getCurrentEpoch x.state).toNat = 1 := by
@@ -276,9 +286,14 @@ theorem funding_slot_of {x y : ForkedBeaconState preset}
   · rw [same, cachedFund, cachedCarry]
     omega
 
-/-- One slot before Gloas conserves funding up to epoch churn and recorded source credits. -/
+/-- One slot conserves funding up to epoch churn and recorded source credits.
+
+The churn is at most the deposit cap, whose flag must be set from Gloas on.
+
+The slot ends before PQ. -/
 theorem funding_slot {x y : ForkedBeaconState preset}
-    (early : y.fork < .glamsterdam)
+    (gloas : Bool) (flag : gloas = false → y.fork < .glamsterdam) (beforePq : y.fork < .pq)
+    (indexable : x.state.RegistryIndexable)
     (delay : 2 ≤ config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
     (matched : BalancesMatch x.state) (ordered : ExitsOrdered x.state)
     (activation : ActivationExitOrder x.state)
@@ -288,16 +303,17 @@ theorem funding_slot {x y : ForkedBeaconState preset}
     (replayed : (Step.slot ok).balanceEvents = .ok events) :
     fundedStake y + fundingCarry y ≤ fundedStake x + fundingCarry x +
       ((getCurrentEpoch y.state).toNat - (getCurrentEpoch x.state).toNat) *
-        config.MAX_PER_EPOCH_ACTIVATION_EXIT_CHURN_LIMIT.toNat +
+        Apriori.depositCapFor config gloas +
       (events.map fundingCredit).sum := by
   apply funding_slot_of fundedStake
     (fun cachedOk => by obtain ⟨_, eq⟩ := processSlot_ok cachedOk; rw [eq]; rfl)
-    funding_slot_increment (fun upgrades => funding_slot_upgrades upgrades early)
-    (fun cachedOk _ epochOk middle added replay => ?_) early ok events replayed
-  have before : x.fork < .glamsterdam :=
-    Nat.lt_of_le_of_lt (Step.slot ok).chainStep.fork_le early
+    funding_slot_increment (fun upgrades => funding_slot_upgrades upgrades beforePq)
+    (fun cachedOk _ epochOk middle added replay => ?_) ok events replayed
   obtain ⟨_, cachedEq⟩ := processSlot_ok cachedOk
-  exact funding_epoch before delay
+  exact funding_epoch gloas
+    (fun off => Nat.lt_of_le_of_lt (Step.slot ok).chainStep.fork_le (flag off))
+    (Nat.lt_of_le_of_lt (Step.slot ok).chainStep.fork_le beforePq)
+    (by rw [cachedEq]; exact indexable) delay
     ((frame_processSlot cachedOk).balancesMatch matched)
     ((frame_processSlot cachedOk).exitsOrdered ordered)
     (by rw [cachedEq]; exact activation) (by rw [cachedEq]; exact pending)

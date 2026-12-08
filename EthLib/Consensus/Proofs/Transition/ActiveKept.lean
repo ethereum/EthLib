@@ -63,7 +63,7 @@ theorem StepKeeps.of_validators
 
 /-! ## Exits start from activity
 
-From Electra, a step also assigns an exit only to a validator that is already activated. -/
+From Altair, a step also assigns an exit only to a validator that is already activated. -/
 
 /-- Each exit that a step assigns is of a validator whose activation epoch has come at its start. -/
 private def ExitsStart {f g : Fork} (state : BeaconState preset f) (after : BeaconState preset g) :
@@ -82,22 +82,22 @@ private theorem ExitsStart.of_data {f g : Fork} {state : BeaconState preset f}
 
 /-- A step that keeps the slot, and activity up to the fixed epoch.
 
-From Electra it also starts exits only of activated validators. -/
+From Altair it also starts exits only of activated validators. -/
 private def BlockKeeps (state after : BeaconState preset fork) : Prop :=
-  StepKeeps state after ∧ (Fork.pectra ≤ fork → ExitsStart state after)
+  StepKeeps state after ∧ (Fork.altair ≤ fork → ExitsStart state after)
 
 private theorem BlockKeeps.refl (state : BeaconState preset fork) : BlockKeeps state state :=
   ⟨StepKeeps.refl state, fun _ => ExitsStart.of_data⟩
 
 private theorem BlockKeeps.trans {first second third : BeaconState preset fork}
     (one : BlockKeeps first second) (two : BlockKeeps second third) : BlockKeeps first third := by
-  refine ⟨one.1.trans two.1, fun electra i v w found read far assigned => ?_⟩
+  refine ⟨one.1.trans two.1, fun altair i v w found read far assigned => ?_⟩
   have inside : i < second.validators.data.size :=
     Nat.lt_of_lt_of_le (Array.getElem?_eq_some_iff.mp found).1 one.1.1
   obtain ⟨z, middle⟩ : ∃ z, second.validators.data[i]? = some z :=
     ⟨_, Array.getElem?_eq_some_iff.mpr ⟨inside, rfl⟩⟩
   by_cases still : z.exitEpoch = FAR_FUTURE_EPOCH
-  · have activated := two.2 electra i z w middle read still assigned
+  · have activated := two.2 altair i z w middle read still assigned
     have epoch : getCurrentEpoch second = getCurrentEpoch first := by
       simp only [getCurrentEpoch, one.1.2.1]
     rw [epoch] at activated
@@ -125,7 +125,7 @@ private theorem BlockKeeps.trans {first second third : BeaconState preset fork}
       obtain rfl := Option.some.inj (found.symm.trans found')
       simp only [isActiveValidator, Bool.and_eq_true, decide_eq_true_eq] at active
       exact active.1
-  · exact one.2 electra i v z found middle far still
+  · exact one.2 altair i v z found middle far still
 
 /-- An active validator was activated at or before the epoch. -/
 theorem activationLe_of_active {v : Validator} {e : Epoch}
@@ -144,6 +144,17 @@ theorem assigned_of_active {v : Validator} {epoch : Epoch}
   rw [far] at less
   have bound := v.exitEpoch.toNat_lt
   change (2 ^ 64 - 1 : Nat) < v.exitEpoch.toNat at less
+  omega
+
+/-- A slashable validator's activation is before the far-future epoch. -/
+theorem assigned_of_slashable {v : Validator} {epoch : Epoch}
+    (slashable : isSlashableValidator v epoch = true) : v.activationEpoch ≠ FAR_FUTURE_EPOCH := by
+  simp only [isSlashableValidator, Bool.and_eq_true, decide_eq_true_eq] at slashable
+  intro far
+  have less := UInt64.lt_iff_toNat_lt.mp (UInt64.lt_of_le_of_lt slashable.1.2 slashable.2)
+  rw [far] at less
+  have bound := v.withdrawableEpoch.toNat_lt
+  change (2 ^ 64 - 1 : Nat) < v.withdrawableEpoch.toNat at less
   omega
 
 end Internal
@@ -818,6 +829,80 @@ private theorem blockKeeps_updateRegistryEntryElectra {activationEpoch : Epoch} 
   · simp only [pure, Except.pure, Except.ok.injEq] at computed
     exact computed ▸ BlockKeeps.refl _
 
+/-- Before Electra, the registry updates of one validator keep activity up to the fixed epoch.
+
+Joining the queue changes only the eligibility epoch, and an ejected validator is active. -/
+private theorem blockKeeps_updateRegistryEntry {index : Nat}
+    (computed : updateRegistryEntry config state index = .ok after) : BlockKeeps state after := by
+  simp only [updateRegistryEntry, bind_ok_iff, liftAccessor_ok] at computed
+  obtain ⟨validator, found, queued, queuedOk, marked, markedOk, computed⟩ := computed
+  -- Joining the queue changes only the eligibility epoch.
+  have same : queued.activationEpoch = validator.activationEpoch ∧
+      queued.exitEpoch = validator.exitEpoch := by
+    unfold queueForActivation at queuedOk
+    split at queuedOk
+    · simp only [bind_ok_iff, liftAccessor_ok, pure, Except.pure, Except.ok.injEq] at queuedOk
+      obtain ⟨_, _, rfl⟩ := queuedOk
+      exact ⟨rfl, rfl⟩
+    · simp only [pure, Except.pure, Except.ok.injEq] at queuedOk
+      exact queuedOk ▸ ⟨rfl, rfl⟩
+  have first : BlockKeeps state marked := blockKeeps_setValidatorAt found markedOk
+    (fun _ _ => by simp only [isActiveValidator, same.1, same.2])
+    (fun far assigned => absurd (same.2.trans far) assigned)
+  split at computed
+  · rename_i active
+    simp only [bind_ok_iff, liftAccessor_ok] at computed
+    obtain ⟨i, converted, exited⟩ := computed
+    have indexEq : i.toNat = index := (ofNatChecked_ok_iff.mp (mapError_ok_iff.mp converted)).2
+    have set : state.setValidator i queued = .ok marked := by
+      simpa [setValidator_eq_setValidatorAt, indexEq] using markedOk
+    refine first.trans (blockKeeps_initiateValidatorExit (fun v read _ => ?_) exited)
+    obtain rfl := Except.ok.inj (read.symm.trans (getValidator_setValidator_self set))
+    simp only [Bool.and_eq_true] at active
+    exact activationLe_of_active active.1
+  · simp only [pure, Except.pure, Except.ok.injEq] at computed
+    exact computed ▸ first
+
+/-- Activating validators that are not yet active keeps activity up to the fixed epoch.
+
+Each must have the far-future activation epoch, or one after the fixed epoch.
+
+An activation writes no exit. -/
+private theorem blockKeeps_foldlM_activateValidator :
+    ∀ {indices : List ValidatorIndex} {state after : BeaconState preset fork},
+      (∀ index ∈ indices, ∀ validator, getValidator state index = .ok validator →
+        validator.activationEpoch = FAR_FUTURE_EPOCH ∨
+          activityFixedEpoch state < validator.activationEpoch) →
+      indices.foldlM activateValidator state = .ok after → BlockKeeps state after
+  | [], state, after, _, computed => by
+    simp only [List.foldlM_nil, pure, Except.pure, Except.ok.injEq] at computed
+    exact computed ▸ BlockKeeps.refl _
+  | index :: rest, state, after, pending, computed => by
+    rw [List.foldlM_cons, bind_ok_iff] at computed
+    obtain ⟨middle, step, computed⟩ := computed
+    simp only [activateValidator, bind_ok_iff, liftAccessor_ok, liftArith,
+      mapError_ok_iff] at step
+    obtain ⟨validator, found, activation, activationOk, set⟩ := step
+    have activationEq := (computeActivationExitEpoch_ok_iff.mp activationOk).2
+    have farNat : FAR_FUTURE_EPOCH.toNat = 2 ^ 64 - 1 := rfl
+    -- Neither the old nor the new activation epoch is at or before the fixed epoch.
+    have first : BlockKeeps state middle := blockKeeps_setValidator found set (fun _ le =>
+      isActiveValidator_eq_of_activation (pending index List.mem_cons_self validator found)
+        (activityFixedEpoch_lt_of_toNat_lt (by simp only [activationEq]; omega)) le)
+      (fun far assigned => absurd far assigned)
+    refine first.trans (blockKeeps_foldlM_activateValidator (fun other member written ok => ?_)
+      computed)
+    rw [activityFixedEpoch_eq_of_slot first.1.2.1]
+    by_cases same : other = index
+    · subst same
+      rw [getValidator_setValidator_self set] at ok
+      cases ok
+      refine .inr (activityFixedEpoch_lt_of_toNat_lt ?_)
+      simp only [activationEq]
+      omega
+    · rw [getValidator_setValidator_of_ne set same] at ok
+      exact pending other (List.mem_cons_of_mem index member) written ok
+
 private theorem blockKeeps_processRegistryUpdates
     (computed : processRegistryUpdates config state = .ok after) : BlockKeeps state after := by
   have grows := (frame_processRegistryUpdates computed).registryGrows
@@ -835,9 +920,19 @@ private theorem blockKeeps_processRegistryUpdates
       simp only [getCurrentEpoch, before.2]
     rw [epoch, activationEq]
     omega
-  · exact ⟨StepKeeps.of_step grows
-      (activeStep_processRegistryUpdates (Nat.lt_of_not_le electra) computed),
-      fun h => absurd h electra⟩
+  · -- Each validator in turn may join the queue and be ejected, then the queue is activated.
+    obtain ⟨updated, _, updatedOk, _, activated⟩ :=
+      processRegistryUpdates_ok_of_lt_electra (Nat.lt_of_not_le electra) computed
+    have first := foldlM_ok_rel BlockKeeps BlockKeeps.refl BlockKeeps.trans
+      (fun _ _ _ ok => blockKeeps_updateRegistryEntry ok) updatedOk
+    refine first.trans (blockKeeps_foldlM_activateValidator (fun index member validator found => ?_)
+      activated)
+    -- The queue holds only validators whose activation epoch is still the far future.
+    have queued := activationEpochAt_of_mem_activationQueue
+      (updated.validators.bound (Nat.lt_trans (Nat.lt_of_not_le electra) (by decide)))
+      (List.mem_of_mem_take member)
+    simp only [activationEpochAt, found, Except.map] at queued
+    exact .inl (Except.ok.inj queued)
 
 /-- Registry updates keep the slot and activity through the fixed epoch.
 
@@ -859,7 +954,8 @@ private theorem ExitsStart.of_same {f g : Fork} {state : BeaconState preset f}
   obtain rfl := Option.some.inj (found.symm.trans found')
   exact absurd (equal.trans far) assigned
 
-private theorem ExitsSame.setValidatorAt {state current after : BeaconState preset fork}
+private theorem ExitsSame.setValidatorAt {f : Fork} {state : BeaconState preset f}
+    {current after : BeaconState preset fork}
     {i : Nat} {old v : Validator} (kept : ExitsSame state current)
     (found : getValidatorAt current i = .ok old) (set : current.setValidatorAt i v = .ok after)
     (same : v.exitEpoch = old.exitEpoch) : ExitsSame state after := by
@@ -941,9 +1037,14 @@ private theorem blockKeeps_processEpochAltair {altair : .altair ≤ fork}
       repeat' (split at edge <;> try cases edge)
       all_goals exact BlockKeeps.refl _
     · rename_i early
-      exact ⟨StepKeeps.of_step (frame_processHistoricalRootsUpdate edge).registryGrows
-        (activeStep_processHistoricalRootsUpdate edge),
-        fun electra => absurd (Nat.le_trans (by decide) electra) early⟩
+      -- The historical roots change no validator.
+      refine ⟨StepKeeps.of_step (frame_processHistoricalRootsUpdate edge).registryGrows
+        (activeStep_processHistoricalRootsUpdate edge), fun _ => ExitsStart.of_data ?_⟩
+      obtain ⟨-, written⟩ := processHistoricalRootsUpdate_eq (Nat.lt_of_not_le early) edge
+      split at written
+      · obtain ⟨_, _, _, same⟩ := written
+        exact congrArg (fun s => s.validators.data) same
+      · rw [written]
   · subst b
     exact BlockKeeps.of_validators
   · split at edge
@@ -1421,20 +1522,19 @@ private theorem ExitsStart.of_data_right {f g h : Fork} {state : BeaconState pre
   rw [same] at read
   exact starts i v w found read far assigned
 
-/-- One slot starts exits only of activated validators, from Electra. -/
-private theorem exitsStart_advanceSlot (electra : .pectra ≤ fork)
+/-- One slot starts exits only of activated validators, from Altair. -/
+private theorem exitsStart_advanceSlot (altair : .altair ≤ fork)
     (computed : advanceSlot config checks state = .ok after) : ExitsStart state after := by
   obtain ⟨run, rfl⟩ := advanceSlot_steps computed
   obtain ⟨_, cachedEq⟩ := processSlot_ok run.cachedOk
   have first : BlockKeeps state run.cached :=
     BlockKeeps.of_validators (by rw [cachedEq]) (by rw [cachedEq])
   obtain ⟨_, epochedOk⟩ | ⟨_, same⟩ := epochIfLast_cases run.epochedOk
-  · have altair : .altair ≤ fork := Nat.le_trans (by decide) electra
-    rw [processEpoch_of_altair altair] at epochedOk
+  · rw [processEpoch_of_altair altair] at epochedOk
     exact ExitsStart.of_data_right
-      ((first.trans (blockKeeps_processEpochAltair epochedOk)).2 electra)
+      ((first.trans (blockKeeps_processEpochAltair epochedOk)).2 altair)
   · rw [AdvanceSlotRun.result, same]
-    exact ExitsStart.of_data_right (first.2 electra)
+    exact ExitsStart.of_data_right (first.2 altair)
 
 /-- From Electra and before PQ, an upgrade keeps the validators as the same sequence. -/
 theorem upgradeNext_validators_of_electra {pre : ForkedBeaconState preset}
@@ -1467,11 +1567,106 @@ theorem upgradeNext_validators_of_electra {pre : ForkedBeaconState preset}
     simp only [upgradeNext] at computed
     cases computed
 
-/-- From Electra, a chain step assigns an exit only to a validator activated by its start epoch.
+/-- Keeping every exit across two steps keeps every exit across both. -/
+private theorem ExitsSame.trans {f g h : Fork} {a : BeaconState preset f}
+    {b : BeaconState preset g} {c : BeaconState preset h} (one : ExitsSame a b)
+    (two : ExitsSame b c) : ExitsSame a c := by
+  intro j w read
+  obtain ⟨v, found, equal⟩ := two j w read
+  obtain ⟨u, found', equal'⟩ := one j v found
+  exact ⟨u, found', equal.trans equal'⟩
+
+/-- A step that starts exits only of activated validators, then keeps every exit, does too. -/
+private theorem ExitsStart.of_same_right {f g h : Fork} {s : BeaconState preset f}
+    {m : BeaconState preset g} {a : BeaconState preset h} (starts : ExitsStart s m)
+    (same : ExitsSame m a) : ExitsStart s a := by
+  intro i v w found read far assigned
+  obtain ⟨z, middle, equal⟩ := same i w read
+  exact starts i v z found middle far fun unset => assigned (equal.trans unset)
+
+/-- Queueing a validator that is not yet active, at the Electra upgrade, keeps every exit. -/
+private theorem ExitsSame.queuePreActivation {f : Fork} {first : BeaconState preset f}
+    {state after : BeaconState preset fork} {electra : .pectra ≤ fork} {index : ValidatorIndex}
+    (kept : ExitsSame first state) (computed : queuePreActivation state electra index = .ok after) :
+    ExitsSame first after := by
+  simp only [Consensus.queuePreActivation, bind_ok_iff, liftAccessor_ok, pure, Except.pure,
+    Except.ok.injEq] at computed
+  obtain ⟨validator, found, _, -, _, -, _, set₁, _, set₂, rfl⟩ := computed
+  obtain ⟨_, rfl⟩ := setBalance_ok set₁
+  rw [getValidator_eq_getValidatorAt] at found
+  rw [setValidator_eq_setValidatorAt] at set₂
+  -- The validator write keeps its exit epoch; the last write changes only the pending deposits.
+  have written := ExitsSame.setValidatorAt (old := validator) (set := set₂)
+    (kept := by exact kept) (found := by exact found) (same := by rfl)
+  exact written
+
+/-- Queueing the excess balance of a validator, at the Electra upgrade, keeps every exit. -/
+private theorem ExitsSame.queueCompoundingExcess {f : Fork} {first : BeaconState preset f}
+    {state after : BeaconState preset fork} {electra : .pectra ≤ fork} {index : Nat}
+    (kept : ExitsSame first state)
+    (computed : queueCompoundingExcess state electra index = .ok after) :
+    ExitsSame first after := by
+  unfold Consensus.queueCompoundingExcess at computed
+  split at computed
+  · split at computed
+    · obtain ⟨_, rfl⟩ := queueExcessActiveBalance_writes (liftAccessor_ok.mp computed)
+      exact kept
+    · cases computed
+      exact kept
+  · cases computed
+    exact kept
+
+/-- The upgrade to Electra keeps every exit. -/
+private theorem upgradeToElectra_exitsSame {pre : BeaconState preset .dencun}
+    {after : BeaconState preset .pectra} (computed : upgradeToElectra config pre = .ok after) :
+    ExitsSame pre after := by
+  simp only [upgradeToElectra, bind_ok_iff] at computed
+  obtain ⟨_, -, _, -, _, -, _, -, middle, queued, compounded⟩ := computed
+  refine foldlM_ok_invariant (ExitsSame pre)
+    (fun _ _ _ before step => before.queueCompoundingExcess step)
+    (foldlM_ok_invariant (ExitsSame pre)
+      (fun _ _ _ before step => before.queuePreActivation step) ?_ queued) compounded
+  -- The fields carry over, so each validator is the one at its position before.
+  intro j w read
+  exact ⟨w, by simpa [carryFields, carryRooted] using read, rfl⟩
+
+/-- From Altair and before PQ, an upgrade keeps every exit. -/
+private theorem upgradeNext_exitsSame {pre : ForkedBeaconState preset}
+    {post : {post : ForkedBeaconState preset // pre.fork < post.fork}}
+    (altair : .altair ≤ pre.fork) (computed : upgradeNext config checks pre = .ok post)
+    (early : post.val.fork < .pq) :
+    ExitsSame pre.state post.val.state := by
+  by_cases electra : .pectra ≤ pre.fork
+  · have same := upgradeNext_validators_of_electra electra computed early
+    exact fun _ w read => ⟨w, by rw [← same]; exact read, rfl⟩
+  obtain ⟨fork, state⟩ := pre
+  change .altair ≤ fork at altair
+  change ¬ .pectra ≤ fork at electra
+  cases fork
+  case phase0 => exact absurd altair (by decide)
+  case pectra | fusaka | glamsterdam | hegota | pq => exact absurd (by decide) electra
+  case dencun =>
+    simp only [upgradeNext, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at computed
+    obtain ⟨_, upgraded, rfl⟩ := computed
+    exact upgradeToElectra_exitsSame upgraded
+  case altair | bellatrix | shapella =>
+    simp only [upgradeNext, pure, Except.pure, Except.ok.injEq] at computed
+    subst computed
+    intro j w read
+    exact ⟨w, by simpa [carryFields, carryRooted] using read, rfl⟩
+  -- Every other fork either comes before Altair or has no upgrade.
+  all_goals
+    first
+    | exact absurd altair (by decide)
+    | simp [upgradeNext, throw, throwThe, MonadExceptOf.throw] at computed
+
+/-- From Altair, a chain step assigns an exit only to a validator activated by its start epoch.
+
+Altair is where the proof starts: the epoch step before it has a proof of its own.
 
 The step must not cross into PQ, whose upgrade exits each unregistered validator. -/
 theorem ChainStep.exit_assigned_activated {forked after : ForkedBeaconState preset}
-    (electra : .pectra ≤ forked.fork) (step : ChainStep config checks forked after)
+    (altair : .altair ≤ forked.fork) (step : ChainStep config checks forked after)
     (within : PqUncrossed forked.fork after.fork)
     {i : Nat} {v w : Validator} (before : forked.state.validators.data[i]? = some v)
     (later : after.state.validators.data[i]? = some w) (unset : v.exitEpoch = FAR_FUTURE_EPOCH)
@@ -1481,18 +1676,19 @@ theorem ChainStep.exit_assigned_activated {forked after : ForkedBeaconState pres
     cases step with
     | slot computed =>
       obtain ⟨advanced, advancedOk, upgraded⟩ := bind_ok_iff.mp computed
-      -- Before PQ the upgrades keep the validators.
+      -- Before PQ the upgrades keep every exit, so they start none.
       have same := processUpgrades_induction_within
-        (property := fun upgraded => .pectra ≤ upgraded.fork ∧
-          upgraded.state.validators.data = advanced.validators.data)
-        (fun {pre post} ⟨kept, validators⟩ stepOk early => ⟨Nat.le_trans kept (Nat.le_of_lt post.2),
-          (upgradeNext_validators_of_electra kept stepOk early).trans validators⟩)
-        (forked := (⟨_, advanced⟩ : ForkedBeaconState preset)) ⟨electra, rfl⟩ upgraded within
-      exact ExitsStart.of_data_right (exitsStart_advanceSlot electra advancedOk) same.2
+        (property := fun upgraded => .altair ≤ upgraded.fork ∧
+          ExitsSame advanced upgraded.state)
+        (fun {pre post} ⟨kept, exits⟩ stepOk early => ⟨Nat.le_trans kept (Nat.le_of_lt post.2),
+          exits.trans (upgradeNext_exitsSame kept stepOk early)⟩)
+        (forked := (⟨_, advanced⟩ : ForkedBeaconState preset))
+        ⟨altair, fun _ w read => ⟨w, read, rfl⟩⟩ upgraded within
+      exact (exitsStart_advanceSlot altair advancedOk).of_same_right same.2
     | block engine signed validateResult computed =>
       obtain ⟨run, rfl⟩ := applySignedBlock_steps computed
       have blockOk := run.processedOk
-      exact (blockKeeps_processBlock blockOk).2 electra
+      exact (blockKeeps_processBlock blockOk).2 altair
   exact starts i v w before later unset set
 
 /-! ## Activity through block operations -/

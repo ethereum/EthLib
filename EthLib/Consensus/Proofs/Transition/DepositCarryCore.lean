@@ -10,7 +10,7 @@ import EthLib.Consensus.Proofs.Transition.RegistryLifecycle
 
 The epoch operations other than pending deposits keep the carry.
 
-The Electra upgrade initializes it to zero, and later upgrades before Gloas keep it.
+The Electra upgrade initializes it to zero, and every later upgrade keeps it.
 -/
 
 @[expose] public section
@@ -134,7 +134,7 @@ private theorem depositCarry_upgradeToElectra {s : BeaconState preset .dencun}
 
 private theorem kept_upgradeNext {s : ForkedBeaconState preset}
     {t : {t : ForkedBeaconState preset // s.fork < t.fork}}
-    (ok : upgradeNext config checks s = .ok t) (early : t.val.fork < .glamsterdam) :
+    (ok : upgradeNext config checks s = .ok t) :
     (if h : .pectra ≤ t.val.fork then (t.val.state.depositBalanceToConsume h).toNat else 0) =
       (if h : .pectra ≤ s.fork then (s.state.depositBalanceToConsume h).toNat else 0) := by
   obtain ⟨fork, state⟩ := s
@@ -155,22 +155,26 @@ private theorem kept_upgradeNext {s : ForkedBeaconState preset}
       Except.ok.injEq] at upgraded
     obtain ⟨_, _, rfl⟩ := upgraded
     rfl
-  · obtain ⟨_, _, rfl⟩ := ok
-    exact False.elim (Nat.lt_irrefl _ early)
-  · obtain ⟨_, _, rfl⟩ := ok
-    exact False.elim ((by decide : ¬Fork.hegota < Fork.glamsterdam) early)
-  · obtain ⟨_, _, rfl⟩ := ok
-    exact False.elim ((by decide : ¬Fork.pq < Fork.glamsterdam) early)
+  -- Onboarding the builders at Gloas leaves the carry alone, and Heze and PQ carry it.
+  · obtain ⟨_, upgraded, rfl⟩ := ok
+    simp only [show Fork.pectra ≤ .glamsterdam from by decide,
+      show Fork.pectra ≤ .fusaka from by decide, ↓reduceDIte]
+    rw [(upgradeToGloas_kept upgraded).2.2]
+  · obtain ⟨_, upgraded, rfl⟩ := ok
+    obtain rfl := upgradeToHeze_ok_iff.mp upgraded
+    rfl
+  · obtain ⟨_, upgraded, rfl⟩ := ok
+    obtain ⟨_, _, _, _, _, -, -, -, -, -, rfl⟩ := upgradeToPq_ok_iff.mp upgraded
+    rfl
 
+/-- The upgrades of a slot keep the deposit carry, at every fork. -/
 theorem depositCarry_processUpgrades {s t : ForkedBeaconState preset}
-    (ok : processUpgrades config checks s = .ok t) (early : t.fork < .glamsterdam) :
+    (ok : processUpgrades config checks s = .ok t) :
     (if h : .pectra ≤ t.fork then (t.state.depositBalanceToConsume h).toNat else 0) =
       (if h : .pectra ≤ s.fork then (s.state.depositBalanceToConsume h).toNat else 0) :=
-  processUpgrades_induction (property := fun u => u.fork < .glamsterdam →
+  processUpgrades_induction (property := fun u =>
       (if h : .pectra ≤ u.fork then (u.state.depositBalanceToConsume h).toNat else 0) =
         (if h : .pectra ≤ s.fork then (s.state.depositBalanceToConsume h).toNat else 0))
-    (fun {_ post} held nextOk later =>
-      (kept_upgradeNext nextOk later).trans (held (Nat.lt_trans post.property later)))
-    (fun _ => rfl) ok early
+    (fun held nextOk => (kept_upgradeNext nextOk).trans held) rfl ok
 
 end EthLib.Consensus

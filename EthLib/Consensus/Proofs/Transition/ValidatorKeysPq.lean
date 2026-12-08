@@ -154,7 +154,7 @@ theorem upgradeToPq_pubkeysDistinct {pre : BeaconState preset .hegota}
 theorem advanceSlot_pqRegistrationsDistinct {state after : BeaconState preset fork}
     (computed : advanceSlot config checks state = .ok after) (heze : .hegota ≤ fork ∧ fork < .pq)
     (distinct : PqRegistrationsDistinct state heze) : PqRegistrationsDistinct after heze := by
-  obtain ⟨next, cached, epoched, _, cachedOk, epochedOk, rfl⟩ := advanceSlot_ok computed
+  obtain ⟨⟨next, -, cached, cachedOk, epoched, epochedOk⟩, rfl⟩ := advanceSlot_steps computed
   have first := (frame_processSlot cachedOk).pqRegistrationsDistinct heze distinct
   -- The epoch step is justification, which writes only checkpoints, then an epoch frame.
   obtain ⟨_, epochedOk⟩ | ⟨_, rfl⟩ := epochIfLast_cases epochedOk
@@ -213,8 +213,9 @@ theorem Run.pqRegistrationsDistinct {g a : ForkedBeaconState preset}
         (fun _ stepOk heze => upgradeNext_pqRegistrationsDistinct stepOk heze)
         (fun heze => advanceSlot_pqRegistrationsDistinct advancedOk heze (ih heze)) upgraded
     | block engine signed due applied =>
+      obtain ⟨blockRun, rfl⟩ := applySignedBlock_steps applied
       exact fun heze =>
-        (frame_processBlock (applySignedBlock_ok applied).2.1).pqRegistrationsDistinct heze
+        (frame_processBlock blockRun.processedOk).pqRegistrationsDistinct heze
           (ih heze)
 
 /-! ## The keys of the registry along a run -/
@@ -307,7 +308,8 @@ theorem Run.pubkeysDistinct_or_legacyKeyCollision {g a : ForkedBeaconState prese
     have registrations := pre.pqRegistrationsDistinct genesis
     cases step with
     | block engine signed due applied =>
-      exact .inl ((frame_processBlock (applySignedBlock_ok applied).2.1).pubkeysDistinct distinct)
+      obtain ⟨blockRun, rfl⟩ := applySignedBlock_steps applied
+      exact .inl ((frame_processBlock blockRun.processedOk).pubkeysDistinct distinct)
     | slot computed =>
       obtain ⟨advanced, advancedOk, upgraded⟩ := bind_ok_iff.mp computed
       obtain ⟨-, advancedDistinct⟩ := keys_advanceSlot advancedOk

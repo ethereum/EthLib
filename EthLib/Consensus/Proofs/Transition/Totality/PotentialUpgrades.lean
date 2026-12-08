@@ -327,7 +327,8 @@ private theorem queuePreActivations_le {start middle : BeaconState preset .pectr
     ?_ ⟨le_rfl, capped, fun _ => rfl⟩ computed).imp_right And.left
   intro state index after member ⟨bound, least, epochs⟩ step
   -- The validator at the index is still not active.
-  obtain ⟨waiting, found, far⟩ := preActivation_waiting (by decide) member
+  obtain ⟨waiting, found, far⟩ := preActivation_waiting
+    (BeaconState.RegistryWithinLimit.indexable (start.validators.bound (by decide))) member
   have still : ∀ validator, state.validators.data[index.toNat]? = some validator →
       validator.activationEpoch = FAR_FUTURE_EPOCH := by
     intro validator read

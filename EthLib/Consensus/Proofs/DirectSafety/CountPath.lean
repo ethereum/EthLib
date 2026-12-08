@@ -53,21 +53,37 @@ theorem countPath_monotone (config : Config) (start : Nat) :
     Monotone (activeCountPath config start) :=
   monotone_nat_of_le_succ fun _ => Nat.le_add_right _ _
 
+/-- The count path from a larger start stays larger. -/
+theorem countPath_start_mono (config : Config) {a b : Nat} (le : a ≤ b) (t : Nat) :
+    activeCountPath config a t ≤ activeCountPath config b t := by
+  induction t with
+  | zero => exact le
+  | succ t ih =>
+    exact Nat.add_le_add ih (max_le_max_left _ (Nat.div_le_div_right ih))
+
+/-- The active keys at `x` are at most the active validators at `x`. -/
+theorem referenceCount_le_activeCount (x : ForkedBeaconState preset) :
+    referenceCount x ≤ activeCount x.state := by
+  classical
+  unfold referenceCount activeKeys keysAt activeCount
+  exact (List.toFinset_card_le _).trans (List.length_filterMap_le _ _)
+
 /-- The active validators at `x` are at most its active keys, since registry keys are distinct. -/
 theorem activeCount_le_refCount {g x : ForkedBeaconState preset}
     (shared : Run config checks g x) (genesis : Genesis (config := config) (checks := checks) g)
-    (early : x.fork < .glamsterdam) : activeCount x.state ≤ referenceCount x := by
-  have within := x.state.validators.bound early
+    (beforePq : x.fork < .pq) :
+    activeCount x.state ≤ referenceCount x := by
+  have indexable := (run_justified_separated shared genesis).1.registryIndexable
   have inside : ∀ i ∈ getActiveValidatorIndices x.state (getCurrentEpoch x.state),
       i.toNat < x.state.validators.data.size := fun i member => by
-    obtain ⟨v, found, _⟩ := (mem_getActiveValidatorIndices within).mp member
+    obtain ⟨v, found, _⟩ := (mem_getActiveValidatorIndices_of_indexable indexable).mp member
     exact (Array.getElem?_eq_some_iff.mp found).1
   have nodup : (getActiveValidatorIndices x.state (getCurrentEpoch x.state)).Nodup :=
-    (getActiveValidatorIndices_sorted within _).imp fun {a b} less (same : a = b) => by
+    (getActiveValidatorIndices_sorted_of_indexable indexable _).imp
+      fun {a b} less (same : a = b) => by
       subst same; exact UInt64.lt_irrefl _ less
   rw [activeCount, referenceCount, activeKeys, Finset.card_eq_sum_ones,
-    keys_sum x.state _ (shared.pubkeysDistinct genesis (Nat.lt_trans early
-      (by decide))) inside fun _ => 1,
+    keys_sum x.state _ (shared.pubkeysDistinct genesis beforePq) inside fun _ => 1,
     ← List.toFinset_card_of_nodup nodup, Finset.card_eq_sum_ones]
   exact (Finset.sum_congr rfl fun i member => by
     simp [Array.getElem?_eq_getElem (inside i (List.mem_toFinset.mp member))]).ge
@@ -86,9 +102,10 @@ theorem windowActivations_le_countPath {g x z : ForkedBeaconState preset}
           decide (getCurrentEpoch x.state < w.exitEpoch)).card ≤
       activeCountPath config (referenceCount x + scheduledActivationCount x)
         ((getCurrentEpoch z.state).toNat - (getCurrentEpoch x.state).toNat) :=
-  windowActivations_le tail early _ (Nat.add_le_add_right (activeCount_le_refCount shared genesis
-    (Nat.lt_of_le_of_lt (fork_le_of_chainSteps tail.chainSteps) (Nat.lt_trans early (by decide))))
-    _) fun _ => Nat.le_refl _
+  windowActivations_le tail early _
+    (Nat.add_le_add_right (activeCount_le_refCount shared genesis (Nat.lt_of_le_of_lt
+      (fork_le_of_chainSteps tail.chainSteps) (Nat.lt_trans early (by decide)))) _)
+    fun _ => Nat.le_refl _
 
 /-- Before Electra, the active validators at each state of a branch from `x` follow `A_t`.
 

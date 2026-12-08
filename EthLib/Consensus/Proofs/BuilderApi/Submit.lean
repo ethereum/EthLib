@@ -112,7 +112,7 @@ theorem payloadTimeMatches_of_stateTransition {full : SignedBeaconBlock preset f
     have started : ∃ start,
         stateBeforeOperations config checks engine transitionRun.advanced full.message =
           .ok start := by
-      have blockOk := transitionRun.processedOk
+      have blockOk := transitionRun.block.processedOk
       unfold processBlock at blockOk
       split at blockOk
       · simp only [processBlockAltair, bind_ok_iff] at blockOk

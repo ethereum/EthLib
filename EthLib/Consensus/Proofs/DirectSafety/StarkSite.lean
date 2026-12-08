@@ -123,7 +123,9 @@ theorem _root_.EthLib.Consensus.Run.xmssSignedIn_of_vote {g a : ForkedBeaconStat
   | slot ok => simp [Step.votes] at vote
   | @block fork before after engine signed due applied =>
     have pq : .pq ≤ fork := pq
-    obtain ⟨_, processed, _⟩ := applySignedBlock_ok applied
+    have processed : processBlock config checks engine before signed.message = .ok after := by
+      obtain ⟨blockRun, rfl⟩ := applySignedBlock_steps applied
+      exact blockRun.processedOk
     obtain ⟨attestation, included, dataEq, indices, indicesOk, iMem⟩ := vote
     -- From PQ the operations of the block run the attestations, then check the proof.
     obtain ⟨input, last, started, operated, -, -⟩ := processBlock_operationsInput processed

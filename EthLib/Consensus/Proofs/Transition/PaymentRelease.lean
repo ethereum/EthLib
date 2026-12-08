@@ -110,6 +110,26 @@ structure PaymentRelease (state after : BeaconState preset fork) (gloas : .glams
   -- The slot of the state does not go back.
   forward : state.slot ≤ after.slot
 
+/-- The withdrawal that pays an open payment has a positive amount. -/
+theorem openWithdrawal_amount_pos {gloas : .glamsterdam ≤ fork} {slot : Slot}
+    (opened : PaymentOpen state gloas slot) :
+    0 < (openWithdrawal state gloas slot).amount := by
+  unfold openWithdrawal
+  rcases opened with ⟨position, located, valued⟩ | ⟨-, -, -, valued⟩
+  · rw [located]
+    dsimp only
+    rw [ite_eq_left_of_eq_true _ _ (eq_true valued)]
+    exact valued
+  -- On the late path, the withdrawal is that of the payment when it has an amount.
+  --
+  -- Otherwise it is that of the latest bid, whose value is positive.
+  · split
+    · dsimp only
+      split
+      · assumption
+      · exact valued
+    · exact valued
+
 /-- The withdrawal of the latest bid reads only the latest bid. -/
 theorem latestBidWithdrawal_congr {gloas : .glamsterdam ≤ fork}
     (bid : after.latestExecutionPayloadBid gloas = state.latestExecutionPayloadBid gloas) :

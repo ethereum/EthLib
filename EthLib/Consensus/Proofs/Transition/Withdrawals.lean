@@ -1520,4 +1520,57 @@ theorem getExpectedWithdrawals_latestBlockHeader {state : BeaconState preset for
     getValidatorsSweepWithdrawals_loop_latestBlockHeader]
   rfl
 
+/-- An append below the last index returns the withdrawals with one more and the next index. -/
+theorem appendWithdrawal_eq {withdrawals : Array Withdrawal} {next : WithdrawalIndex}
+    {index : ValidatorIndex} {address : ExecutionAddress} {amount : Gwei}
+    (room : next.toNat + 1 < 2 ^ 64) :
+    appendWithdrawal withdrawals next index address amount =
+      .ok (withdrawals.push ⟨next, index, address, amount⟩, next + 1) := by
+  have one : (1 : UInt64).toNat = 1 := rfl
+  simp only [appendWithdrawal, liftArith, Uint64.addChecked, one, room, ↓reduceIte,
+    Except.mapError]
+  rfl
+
+/-- A checked sum of what withdrawals take from one index passes below 2^64. -/
+theorem foldlM_withdrawnFrom_ok {index : ValidatorIndex} :
+    ∀ (withdrawals : List Withdrawal) (start : Gwei),
+    start.toNat + withdrawnFrom withdrawals.toArray index < 2 ^ 64 →
+    ∃ total, withdrawals.foldlM (m := Except AccessorError) (fun sum withdrawal =>
+      if withdrawal.validatorIndex = index then liftArith (Uint64.addChecked sum withdrawal.amount)
+      else pure sum) start = .ok total
+  | [], start, _ => ⟨start, rfl⟩
+  | withdrawal :: rest, start, fits => by
+    rw [withdrawnFrom_cons] at fits
+    rw [List.foldlM_cons]
+    by_cases same : withdrawal.validatorIndex = index
+    · simp only [same, ↓reduceIte] at fits ⊢
+      have sum : (start + withdrawal.amount).toNat = start.toNat + withdrawal.amount.toNat := by
+        rw [UInt64.toNat_add, Nat.mod_eq_of_lt (by simp; omega)]
+      have added : liftArith (Uint64.addChecked start withdrawal.amount) =
+          .ok (start + withdrawal.amount) := by
+        have fits : start.toNat + withdrawal.amount.toNat < 2 ^ 64 := by omega
+        simp only [liftArith, Uint64.addChecked, fits, ↓reduceIte, Except.mapError]
+      rw [added, ok_bind]
+      exact foldlM_withdrawnFrom_ok rest _ (by omega)
+    · simp only [same, ↓reduceIte, Nat.zero_add] at fits ⊢
+      exact foldlM_withdrawnFrom_ok rest start fits
+
+/-- The balance left after withdrawals within the balance is read. -/
+theorem getBalanceAfterWithdrawals_exists {state : BeaconState preset fork} {index : ValidatorIndex}
+    {withdrawals : Array Withdrawal} {balance : Gwei}
+    (found : state.balances.data[index.toNat]? = some balance)
+    (bounded : withdrawnFrom withdrawals index ≤ balance.toNat) :
+    ∃ left, getBalanceAfterWithdrawals state index withdrawals = .ok left := by
+  have small := balance.toNat_lt
+  obtain ⟨total, folded⟩ := foldlM_withdrawnFrom_ok (index := index) withdrawals.toList 0
+    (by simp only [Array.toArray_toList, UInt64.toNat_zero]; simp at small; omega)
+  have value := foldlM_withdrawnFrom _ _ _ folded
+  simp only [Array.toArray_toList, UInt64.toNat_zero, Nat.zero_add] at value
+  have read : getBalance state index = .ok balance := by simp [getBalance, found]
+  have le : total ≤ balance := UInt64.le_iff_toNat_le.mpr (by omega)
+  refine ⟨balance - total, ?_⟩
+  unfold getBalanceAfterWithdrawals
+  rw [read, ok_bind, ← Array.foldlM_toList, folded, ok_bind]
+  simp only [liftArith, Uint64.subChecked, le, ↓reduceIte, Except.mapError]
+
 end EthLib.Consensus

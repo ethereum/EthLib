@@ -48,7 +48,7 @@ theorem processBlock_of_onBlock {after : Store preset fork}
       processBlock config checks sources.engine advanced signed.message = .ok computed := by
   obtain ⟨-, -, pre, _, found, transition, -⟩ := Store.onBlock_new root new added
   obtain ⟨run, -⟩ := stateTransition_steps transition
-  exact ⟨pre, run.advanced, _, found, run.advancedOk, run.advanced_slot, run.processedOk⟩
+  exact ⟨pre, run.advanced, _, found, run.advancedOk, run.advanced_slot, run.block.processedOk⟩
 
 /-- From Gloas, a new block that the block handler accepts passes the operation checks of the topic.
 

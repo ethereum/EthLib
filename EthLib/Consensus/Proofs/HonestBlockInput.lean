@@ -904,6 +904,7 @@ They need these facts:
 - From Gloas the parent payload carries no request, a restriction of the model.
 - From Gloas the withdrawals must pass after the parent payload and the header, an assumption.
   A parent with no payload skips them, so the assumption holds then.
+  Conditions on the state before the block give it, by a proved lemma; some are assumptions.
 - The mixes must span more than the seed lookahead plus two epochs.
 - The encoding of a block body must be lawful, so that the body has a root.
   It is lawful for every preset whose sizes of lists and vectors are not zero.

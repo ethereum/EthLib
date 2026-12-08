@@ -349,7 +349,7 @@ private abbrev unslashedStake (state : BeaconState preset fork) : ℕ :=
 
 A validator unslashed in the later state was unslashed in the earlier one, if it was active. -/
 private theorem unslashedStake_le_add_activeRise {before after : BeaconState preset fork}
-    (withinBefore : before.RegistryWithinLimit) (withinAfter : after.RegistryWithinLimit)
+    (indexableBefore : before.RegistryIndexable) (indexableAfter : after.RegistryIndexable)
     (kept : SlashedPersistence before after) :
     unslashedStake after ≤ unslashedStake before + activeRise before after := by
   set U := ((unslashedActiveBalances after).map (·.1)).toFinset
@@ -358,12 +358,12 @@ private theorem unslashedStake_le_add_activeRise {before after : BeaconState pre
       (activeBalanceAt after v.toNat - activeBalanceAt before v.toNat) := by
     intro v member
     obtain ⟨w, found, active, clean⟩ :=
-      (mem_unslashedActiveBalances_iff withinAfter).mp (List.mem_toFinset.mp member)
+      (mem_unslashedActiveBalances_iff indexableAfter).mp (List.mem_toFinset.mp member)
     have now : activeBalanceAt after v.toNat = balanceAt after v.toNat := by
       simp [activeBalanceAt, isActiveAt, found, active]
     by_cases earlier : v ∈ ((unslashedActiveBalances before).map (·.1)).toFinset
     · obtain ⟨a, foundA, activeA, -⟩ :=
-        (mem_unslashedActiveBalances_iff withinBefore).mp (List.mem_toFinset.mp earlier)
+        (mem_unslashedActiveBalances_iff indexableBefore).mp (List.mem_toFinset.mp earlier)
       have was : activeBalanceAt before v.toNat = balanceAt before v.toNat := by
         simp [activeBalanceAt, isActiveAt, foundA, activeA]
       simp only [unslashedActiveBalanceAt, earlier, ↓reduceIte]
@@ -403,7 +403,7 @@ private theorem unslashedStake_le_add_activeRise {before after : BeaconState pre
     refine Finset.sum_le_sum_of_subset fun i member => ?_
     obtain ⟨v, inU, rfl⟩ := Finset.mem_image.mp member
     obtain ⟨w, found, -, -⟩ :=
-      (mem_unslashedActiveBalances_iff withinAfter).mp (List.mem_toFinset.mp inU)
+      (mem_unslashedActiveBalances_iff indexableAfter).mp (List.mem_toFinset.mp inU)
     exact Finset.mem_range.mpr (Array.getElem?_eq_some_iff.mp found).1
   omega
 
@@ -449,12 +449,12 @@ private theorem score_sub_le {before after : BeaconState preset fork} {score sou
 
 The proposer score's rise follows from the active rise.
 
-Each state that the runs reach within four epochs keeps its registry within the preset's limit. -/
+Each position of each registry that the runs reach within four epochs fits a 64-bit index. -/
 theorem runDriftReserve_of_within {source : BeaconState preset fork} {fall rise : ℕ}
-    (within : ∀ state : BeaconState preset fork,
+    (indexable : ∀ state : BeaconState preset fork,
       Nonempty (Run config checks ⟨fork, source⟩ ⟨fork, state⟩) →
       (getCurrentEpoch state).toNat ≤ (getCurrentEpoch source).toNat + 4 →
-      state.RegistryWithinLimit)
+      state.RegistryIndexable)
     (falls : RunFallWithin (config := config) (checks := checks) (J := J) source fall)
     (rises : RunRiseWithin (config := config) (checks := checks) (J := J) source rise) :
     RunDriftReserve (config := config) (checks := checks) (J := J) source
@@ -462,8 +462,8 @@ theorem runDriftReserve_of_within {source : BeaconState preset fork} {fall rise 
   intro state score sourceScore run gap clean scoreOk sourceScoreOk p honest
   have fallLe := falls state run gap clean p honest
   have riseLe := rises state run gap clean
-  have stakeLe := unslashedStake_le_add_activeRise (within source ⟨.nil⟩ (Nat.le_add_right _ _))
-    (within state run gap)
+  have stakeLe := unslashedStake_le_add_activeRise
+    (indexable source ⟨.nil⟩ (Nat.le_add_right _ _)) (indexable state run gap)
     run.some.slashedPersistence
   have scoreLe := score_sub_le scoreOk sourceScoreOk (stakeLe.trans (Nat.add_le_add_left riseLe _))
   omega
@@ -502,19 +502,43 @@ def RunBalanceFallWithin (source : BeaconState preset fork) (fall : ℕ) : Prop 
     stake (fun v => if isActiveAt state (getCurrentEpoch state) v.toNat then
       unslashedActiveBalanceAt source v - balanceAt state v.toNat else 0) p ≤ fall
 
-/-- An assumption on the runs from a source: active positions rise by at most `rise`.
+/-- An assumption on the runs from a source: unslashed active positions rise by at most `rise`.
 
 It asks of the same states as the drift reserve.
 
-Each position active in the later state counts the rise of its effective balance over the source.
--/
+Each position active and unslashed in the later state counts the rise of its effective balance.
+
+The rise is over the effective balance at the source, active or not.
+
+A position absent from the source rises from zero. -/
 def RunBalanceRiseWithin (source : BeaconState preset fork) (rise : ℕ) : Prop :=
   ∀ state : BeaconState preset fork,
     Nonempty (Run config checks ⟨fork, source⟩ ⟨fork, state⟩) →
     (getCurrentEpoch state).toNat ≤ (getCurrentEpoch source).toNat + 4 →
     (∀ v ∈ J, (slashedFlagAt state v.toNat).getD false = false) →
     ∑ i ∈ Finset.range state.validators.data.size,
-      (activeBalanceAt state i - balanceAt source i) ≤ rise
+      (if (state.validators.data[i]?).any (!·.slashed) then
+        activeBalanceAt state i - balanceAt source i else 0) ≤ rise
+
+/-- An assumption on the runs from a source: slashed active positions rise by at most `rise`.
+
+It asks of the same states as the drift reserve.
+
+Each position active and slashed in the later state counts the rise of its effective balance.
+
+It may be slashed at the source already; honest validators are unslashed in the later state.
+
+The rise is over the effective balance at the source, as in the unslashed rise.
+
+The window weights count these positions, but the unslashed stake does not. -/
+def RunSlashedRiseWithin (source : BeaconState preset fork) (rise : ℕ) : Prop :=
+  ∀ state : BeaconState preset fork,
+    Nonempty (Run config checks ⟨fork, source⟩ ⟨fork, state⟩) →
+    (getCurrentEpoch state).toNat ≤ (getCurrentEpoch source).toNat + 4 →
+    (∀ v ∈ J, (slashedFlagAt state v.toNat).getD false = false) →
+    ∑ i ∈ Finset.range state.validators.data.size,
+      (if (state.validators.data[i]?).any (·.slashed) then
+        activeBalanceAt state i - balanceAt source i else 0) ≤ rise
 
 /-- A run from the source keeps its activity in each epoch up to four after it. -/
 private theorem activeKept_four {source state : BeaconState preset fork}
@@ -534,9 +558,9 @@ private theorem activeKept_four {source state : BeaconState preset fork}
 
 /-- A seed lookahead of at least four bounds the honest fall by exits plus the effective fall.
 
-The source's registry must stay within the preset's limit. -/
+Each position of the source's registry must fit a 64-bit index. -/
 theorem runFallWithin_of_balanceFall {source : BeaconState preset fork} {fall : ℕ}
-    (lookahead : 4 ≤ preset.MAX_SEED_LOOKAHEAD.toNat) (within : source.RegistryWithinLimit)
+    (lookahead : 4 ≤ preset.MAX_SEED_LOOKAHEAD.toNat) (indexable : source.RegistryIndexable)
     (falls : RunBalanceFallWithin (config := config) (checks := checks) (J := J) source fall) :
     RunFallWithin (config := config) (checks := checks) (J := J) source
       (exitReserveWithin source 4 + fall) := by
@@ -557,7 +581,7 @@ theorem runFallWithin_of_balanceFall {source : BeaconState preset fork} {fall : 
     swap
     · simp [unslashedActiveBalanceAt, counted]
     obtain ⟨a, found, active, -⟩ :=
-      (mem_unslashedActiveBalances_iff within).mp (List.mem_toFinset.mp counted)
+      (mem_unslashedActiveBalances_iff indexable).mp (List.mem_toFinset.mp counted)
     cases now : isActiveAt state (getCurrentEpoch state) v.toNat
     · -- Inactive later: the source already scheduled its exit within four epochs.
       have gone := (kept v.toNat).symm.trans now
@@ -597,12 +621,27 @@ theorem runFallWithin_of_balanceFall {source : BeaconState preset fork} {fall : 
       exact ite_eq_left member
   omega
 
-/-- A seed lookahead of at least four bounds the active rise by joins plus the effective rise. -/
-theorem runRiseWithin_of_balanceRise {source : BeaconState preset fork} {rise : ℕ}
+/-- The rise of a position over the source splits by its slashed flag in the later state. -/
+private theorem rise_le_split (source state : BeaconState preset fork) (i : ℕ) :
+    activeBalanceAt state i - balanceAt source i ≤
+      (if (state.validators.data[i]?).any (!·.slashed) then
+        activeBalanceAt state i - balanceAt source i else 0) +
+      (if (state.validators.data[i]?).any (·.slashed) then
+        activeBalanceAt state i - balanceAt source i else 0) := by
+  cases found : state.validators.data[i]? with
+  | none => simp [activeBalanceAt, isActiveAt, found]
+  | some v => cases flag : v.slashed <;> simp [flag]
+
+/-- A seed lookahead of at least four bounds the active rise by joins plus the effective rises.
+
+The effective rises are those of the positions unslashed and slashed in the later state. -/
+theorem runRiseWithin_of_balanceRise {source : BeaconState preset fork} {rise slashedRise : ℕ}
     (lookahead : 4 ≤ preset.MAX_SEED_LOOKAHEAD.toNat)
-    (rises : RunBalanceRiseWithin (config := config) (checks := checks) (J := J) source rise) :
+    (rises : RunBalanceRiseWithin (config := config) (checks := checks) (J := J) source rise)
+    (slashedRises : RunSlashedRiseWithin (config := config) (checks := checks) (J := J) source
+      slashedRise) :
     RunRiseWithin (config := config) (checks := checks) (J := J) source
-      (activationReserveWithin source 4 + rise) := by
+      (activationReserveWithin source 4 + (rise + slashedRise)) := by
   intro state run gap clean
   obtain ⟨later, kept⟩ := activeKept_four lookahead run gap
   set joining := fun i => if (source.validators.data[i]?).any (fun v =>
@@ -654,27 +693,36 @@ theorem runRiseWithin_of_balanceRise {source : BeaconState preset fork} {rise : 
     simp only [Finset.mem_range]
     by_contra out
     exact ne (by simp [joiningEq, Array.getElem?_eq_none (Nat.le_of_not_lt out)])
-  have rose := rises state run gap clean
+  -- The effective rise of each position is its unslashed part plus its slashed part.
+  have parts : ∑ i ∈ Finset.range state.validators.data.size,
+      (activeBalanceAt state i - balanceAt source i) ≤ rise + slashedRise := by
+    refine (Finset.sum_le_sum fun i _ => rise_le_split source state i).trans ?_
+    rw [Finset.sum_add_distrib]
+    exact Nat.add_le_add (rises state run gap clean) (slashedRises state run gap clean)
   omega
 
 /-- With a seed lookahead of at least four, bounds on the effective balances give the reserve.
 
 The scheduled exits and activations are read from the source.
 
-Each state that the runs reach within four epochs keeps its registry within the preset's limit. -/
-theorem runDriftReserve_of_balances {source : BeaconState preset fork} {fall rise : ℕ}
+Each position of each registry that the runs reach within four epochs fits a 64-bit index. -/
+theorem runDriftReserve_of_balances {source : BeaconState preset fork}
+    {fall rise slashedRise : ℕ}
     (lookahead : 4 ≤ preset.MAX_SEED_LOOKAHEAD.toNat)
-    (within : ∀ state : BeaconState preset fork,
+    (indexable : ∀ state : BeaconState preset fork,
       Nonempty (Run config checks ⟨fork, source⟩ ⟨fork, state⟩) →
       (getCurrentEpoch state).toNat ≤ (getCurrentEpoch source).toNat + 4 →
-      state.RegistryWithinLimit)
+      state.RegistryIndexable)
     (falls : RunBalanceFallWithin (config := config) (checks := checks) (J := J) source fall)
-    (rises : RunBalanceRiseWithin (config := config) (checks := checks) (J := J) source rise) :
+    (rises : RunBalanceRiseWithin (config := config) (checks := checks) (J := J) source rise)
+    (slashedRises : RunSlashedRiseWithin (config := config) (checks := checks) (J := J) source
+      slashedRise) :
     RunDriftReserve (config := config) (checks := checks) (J := J) source
-      (3 * (exitReserveWithin source 4 + fall) + (activationReserveWithin source 4 + rise) +
-        scoreRiseBound preset config (activationReserveWithin source 4 + rise)) :=
-  runDriftReserve_of_within within
-    (runFallWithin_of_balanceFall lookahead (within source ⟨.nil⟩ (Nat.le_add_right _ _)) falls)
-    (runRiseWithin_of_balanceRise lookahead rises)
+      (3 * (exitReserveWithin source 4 + fall) +
+        (activationReserveWithin source 4 + (rise + slashedRise)) +
+        scoreRiseBound preset config (activationReserveWithin source 4 + (rise + slashedRise))) :=
+  runDriftReserve_of_within indexable
+    (runFallWithin_of_balanceFall lookahead (indexable source ⟨.nil⟩ (Nat.le_add_right _ _)) falls)
+    (runRiseWithin_of_balanceRise lookahead rises slashedRises)
 
 end EthLib.Consensus.Models.Network

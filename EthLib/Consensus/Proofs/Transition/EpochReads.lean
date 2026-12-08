@@ -287,11 +287,11 @@ private theorem processRewardsAndPenalties_balance_le_of_altair
   simp only [Option.map_some, Option.getD_some, List.cons_append, List.nil_append]
   -- The reads of the deltas: the participants, the total and the base reward.
   obtain ⟨source, sourceBalance, total', sourceOk', sourceWeighed, totalOk, sourceFacts⟩ :=
-    getFlagIndexDeltas_getD within sourceOk
+    getFlagIndexDeltas_getD within.indexable sourceOk
   obtain ⟨target, targetBalance, total'', targetOk', targetWeighed, totalOk', targetFacts⟩ :=
-    getFlagIndexDeltas_getD within targetOk
+    getFlagIndexDeltas_getD within.indexable targetOk
   obtain ⟨head, headBalance, total''', headOk', headWeighed, totalOk'', headFacts⟩ :=
-    getFlagIndexDeltas_getD within headOk
+    getFlagIndexDeltas_getD within.indexable headOk
   obtain rfl : total' = total'' := Except.ok.inj (totalOk.symm.trans totalOk')
   obtain rfl : total' = total''' := Except.ok.inj (totalOk.symm.trans totalOk'')
   have totalValue : total'.toNat = total := getTotalActiveBalance_toNat totalOk
@@ -386,8 +386,8 @@ private theorem processRewardsAndPenalties_balance_le_of_altair
       base + effective j * score /
         (config.INACTIVITY_SCORE_BIAS.toNat *
           (parameters preset fork).INACTIVITY_PENALTY_QUOTIENT.toNat) := by
-    rcases penaltyEntries_le (config := config) altair within totalOk sourceOk targetOk headOk
-      penalized inside with zero | ⟨base', -, based, bound⟩
+    rcases penaltyEntries_le (config := config) altair within.indexable totalOk sourceOk targetOk
+      headOk penalized inside with zero | ⟨base', -, based, bound⟩
     · simp only at zero
       have := Nat.zero_le (effective j * score / (config.INACTIVITY_SCORE_BIAS.toNat *
         (parameters preset fork).INACTIVITY_PENALTY_QUOTIENT.toNat))

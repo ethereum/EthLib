@@ -122,7 +122,7 @@ def PinGuarded (last : ℕ) : Prop :=
 
 /-- Past the withdrawal delay the reserve covers three times the stake of any active voters. -/
 private theorem voterStake_le_deepReserve {pulled anc fin : BeaconState preset fork}
-    {voters : Finset ValidatorIndex} (early : fork < .glamsterdam)
+    {voters : Finset ValidatorIndex} (indexable : pulled.RegistryIndexable)
     (active : voters ⊆ activeVoters pulled)
     (deep : ¬ (getCurrentEpoch pulled).toNat + 2 - (getCurrentEpoch fin).toNat ≤
       config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat) :
@@ -134,7 +134,7 @@ private theorem voterStake_le_deepReserve {pulled anc fin : BeaconState preset f
   have sumLe := voters_sum_le (voters := voters) (positions := t.positions.filter
     fun i => t.current i = true) (balanceAt pulled) fun v hv => by
       obtain ⟨w, found, enabled⟩ :=
-        (mem_getActiveValidatorIndices (pulled.validators.bound early)).mp
+        (mem_getActiveValidatorIndices_of_indexable indexable).mp
           (List.mem_toFinset.mp (active hv))
       exact Finset.mem_filter.mpr ⟨Finset.mem_range.mpr (Array.getElem?_eq_some_iff.mp found).1,
         isActiveAt_eq_true_iff.mpr ⟨w, found, enabled⟩⟩
@@ -214,7 +214,8 @@ theorem justifiedPinned_of_setting [DecidablePred (· ∈ J)] {anchor : Store pr
   by_cases lag : (getCurrentEpoch pulled).toNat + 2 - (getCurrentEpoch fin).toNat ≤
       config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat
   swap
-  · have bound := voterStake_le_deepReserve (anc := anc) preGloas
+  · have bound := voterStake_le_deepReserve (anc := anc)
+      (BeaconState.RegistryWithinLimit.indexable (pulled.validators.bound preGloas))
       (fun {_} hv => (votersOk _ hv).2) lag
     omega
   obtain ⟨anchorRoot, -, -, -, anchorJustified, -⟩ := getForkchoiceStore_anchor anchored
@@ -280,12 +281,13 @@ theorem justifiedPinned_of_setting [DecidablePred (· ∈ J)] {anchor : Store pr
     have guard := guarded u caller n node pulled anc fin target callTime nodeOk pulledOk targetOk
       ancOk finHeld finAnchor lag
     have setting : Setting config .bls g split fin pulled anc state voters :=
-      ⟨genesis, ⟨toFin⟩, ⟨fromFin⟩, ⟨toPulled⟩, ⟨toCounted⟩, preGloas, electra, bands, caps,
-        exitWindow, parameters, maxAligned, twoSlots, lag, ⟨total, totalOk⟩,
-        facts, guard, finalizedS, laterS, nearPulled,
+      ⟨genesis, ⟨toFin⟩, ⟨fromFin⟩, ⟨toPulled⟩, ⟨toCounted⟩, preGloas,
+        Nat.le_trans (by decide) electra, bands, caps, exitWindow, parameters, maxAligned, twoSlots,
+        lag, ⟨total, totalOk⟩, facts, pinGuardAt_of_electra electra guard, finalizedS, laterS,
+        nearPulled,
         fun v member => ⟨(votersOk v member).2,
           unslashed w receiver k state high counts v (votersOk v member).1⟩⟩
-    have pin := PinDrift.le_pinReserve setting totalOkC totalOk
+    have pin := PinDrift.le_pinReserve setting electra totalOkC totalOk
     have splitStake := Finset.sum_filter_add_sum_filter_not (quorumVoters state) (· ∈ voters)
       (fun v => balanceAt state v.toNat)
     unfold Models.stake at pin quorum ⊢

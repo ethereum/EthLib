@@ -342,7 +342,7 @@ theorem BuilderDebtCovered.stateTransition (positive : preset.PaymentQuorumPosit
     BuilderDebtCovered after gloas := by
   obtain ⟨run, rfl⟩ := stateTransition_steps computed
   exact (holds.processSlots positive run.advancedOk).processBlock positive twoSlots validatorsFit
-    buildersFit run.processedOk
+    buildersFit run.block.processedOk
 
 /-- A chain of valid blocks never shrinks the registry of validators. -/
 private theorem stateTransitions_registryGrows {validateResult : Bool} :
@@ -360,7 +360,8 @@ private theorem stateTransitions_registryGrows {validateResult : Bool} :
     obtain ⟨_, stepOk, restOk⟩ := bind_ok_iff.mp computed
     obtain ⟨run, rfl⟩ := stateTransition_steps stepOk
     exact Nat.le_trans (Nat.le_trans (processSlots_registryGrows run.advancedOk)
-      (frame_processBlock run.processedOk).registryGrows) (stateTransitions_registryGrows restOk)
+      (frame_processBlock run.block.processedOk).registryGrows)
+      (stateTransitions_registryGrows restOk)
 
 /-- From Gloas, a chain of valid blocks never shrinks the registry of builders. -/
 theorem stateTransitions_buildersGrow (gloas : .glamsterdam ≤ fork) {validateResult : Bool} :
@@ -378,7 +379,8 @@ theorem stateTransitions_buildersGrow (gloas : .glamsterdam ≤ fork) {validateR
     obtain ⟨_, stepOk, restOk⟩ := bind_ok_iff.mp computed
     obtain ⟨run, rfl⟩ := stateTransition_steps stepOk
     have builders := processSlots_builders gloas run.advancedOk
-    exact Nat.le_trans (by rw [← builders]; exact processBlock_buildersGrow gloas run.processedOk)
+    exact Nat.le_trans
+      (by rw [← builders]; exact processBlock_buildersGrow gloas run.block.processedOk)
       (stateTransitions_buildersGrow gloas restOk)
 
 /-- From Gloas, a chain of valid blocks keeps each builder's debt covered.
@@ -416,14 +418,21 @@ theorem BuilderDebtCovered.stateTransitions (positive : preset.PaymentQuorumPosi
 def ForkedBuilderDebtCovered (forked : ForkedBeaconState preset) : Prop :=
   ∀ gloas : .glamsterdam ≤ forked.fork, BuilderDebtCovered forked.state gloas
 
-/-- An upgrade to a fork before PQ keeps each builder's debt covered.
+/-- An upgrade to a fork before PQ keeps a property of the states from Gloas that Heze keeps.
 
-The upgrade to PQ makes each unregistered builder withdrawable, and may queue its payments. -/
-private theorem ForkedBuilderDebtCovered.upgradeNext {pre : ForkedBeaconState preset}
+The upgrade to Gloas must establish it. -/
+private theorem upgradeNext_fromGloas
+    {property : (fork : Base.Fork) → BeaconState preset fork → .glamsterdam ≤ fork → Prop}
+    (toGloas : ∀ {pre : BeaconState preset .fusaka} {post : BeaconState preset .glamsterdam},
+      upgradeToGloas config checks pre = .ok post → property _ post (by decide))
+    (toHeze : ∀ {pre : BeaconState preset .glamsterdam} {post : BeaconState preset .hegota},
+      property _ pre (by decide) → upgradeToHeze config pre = .ok post →
+        property _ post (by decide))
+    {pre : ForkedBeaconState preset}
     {post : {post : ForkedBeaconState preset // pre.fork < post.fork}}
-    (holds : ForkedBuilderDebtCovered pre)
+    (holds : ∀ gloas : .glamsterdam ≤ pre.fork, property _ pre.state gloas)
     (computed : Consensus.upgradeNext config checks pre = .ok post) (early : post.val.fork < .pq) :
-    ForkedBuilderDebtCovered post.val := by
+    ∀ gloas : .glamsterdam ≤ post.val.fork, property _ post.val.state gloas := by
   obtain ⟨fork, state⟩ := pre
   cases fork <;>
     simp only [Consensus.upgradeNext, bind_ok_iff, pure, Except.pure, Except.ok.injEq, throw,
@@ -434,9 +443,32 @@ private theorem ForkedBuilderDebtCovered.upgradeNext {pre : ForkedBeaconState pr
     | (obtain ⟨_, upgraded, rfl⟩ := computed
        first
         | (intro gloas; dsimp only at gloas; exact absurd gloas (by decide))
-        | exact fun _ => builderDebtCovered_upgradeToGloas upgraded
-        | exact fun _ => (holds (Nat.le_refl _)).upgradeToHeze upgraded
+        | exact fun _ => toGloas upgraded
+        | exact fun _ => toHeze (holds (Nat.le_refl _)) upgraded
         | exact absurd early (Nat.lt_irrefl _))
+
+/-- The upgrades due at a slot keep a property of the states from Gloas.
+
+The upgrade to Gloas must establish it, and the upgrade to Heze keep it.
+
+The upgrades must not cross into PQ. -/
+theorem processUpgrades_fromGloas
+    {property : (fork : Base.Fork) → BeaconState preset fork → .glamsterdam ≤ fork → Prop}
+    (toGloas : ∀ {pre : BeaconState preset .fusaka} {post : BeaconState preset .glamsterdam},
+      upgradeToGloas config checks pre = .ok post → property _ post (by decide))
+    (toHeze : ∀ {pre : BeaconState preset .glamsterdam} {post : BeaconState preset .hegota},
+      property _ pre (by decide) → upgradeToHeze config pre = .ok post →
+        property _ post (by decide))
+    {forked after : ForkedBeaconState preset}
+    (holds : ∀ gloas : .glamsterdam ≤ forked.fork, property _ forked.state gloas)
+    (computed : Consensus.processUpgrades config checks forked = .ok after)
+    (within : PqUncrossed forked.fork after.fork) :
+    ∀ gloas : .glamsterdam ≤ after.fork, property _ after.state gloas :=
+  processUpgrades_induction_within
+    (property := fun upgraded => ∀ gloas : .glamsterdam ≤ upgraded.fork,
+      property _ upgraded.state gloas)
+    (fun held stepOk early => upgradeNext_fromGloas toGloas toHeze held stepOk early) holds
+    computed within
 
 /-- The upgrades due at a slot keep each builder's debt covered, when they do not cross into PQ.
 -/
@@ -445,7 +477,8 @@ theorem ForkedBuilderDebtCovered.processUpgrades {forked after : ForkedBeaconSta
     (computed : Consensus.processUpgrades config checks forked = .ok after)
     (within : PqUncrossed forked.fork after.fork) :
     ForkedBuilderDebtCovered after :=
-  processUpgrades_induction_within (fun held stepOk early => held.upgradeNext stepOk early) holds
+  processUpgrades_fromGloas (property := fun _ state gloas => BuilderDebtCovered state gloas)
+    builderDebtCovered_upgradeToGloas (fun held upgraded => held.upgradeToHeze upgraded) holds
     computed within
 
 /-- With a positive quorum, one slot keeps each builder's debt covered, with its upgrades.

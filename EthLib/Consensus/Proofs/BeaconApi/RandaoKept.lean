@@ -139,7 +139,7 @@ theorem stateRandao_stateTransition {signed : SignedBeaconBlock preset fork}
   obtain ⟨run, rfl⟩ := stateTransition_steps computed
   -- The block keeps the slot, so the current epoch.
   have same : getCurrentEpoch run.result = getCurrentEpoch run.advanced := by
-    simp only [getCurrentEpoch, (frame_processBlock run.processedOk).slot]
+    simp only [getCurrentEpoch, (frame_processBlock run.block.processedOk).slot]
   have heldAdvanced : holdsRandaoMix run.advanced epoch = true := by
     rwa [holdsRandaoMix, ← same]
   rw [← stateRandao_processSlots run.advancedOk reached heldAdvanced]
@@ -150,6 +150,6 @@ theorem stateRandao_stateTransition {signed : SignedBeaconBlock preset fork}
   -- The block writes only the entry of its own epoch, which is not the past one.
   apply stateRandao_congr
   · rw [holdsRandaoMix, holdsRandaoMix, same]
-  · exact read_of_mixesKeptBut (mixesKeptBut_processBlock run.processedOk) (by omega) near.2
+  · exact read_of_mixesKeptBut (mixesKeptBut_processBlock run.block.processedOk) (by omega) near.2
 
 end EthLib.Consensus.BeaconApi

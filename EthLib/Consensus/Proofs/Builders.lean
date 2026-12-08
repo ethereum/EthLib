@@ -502,6 +502,18 @@ theorem owedBy_append {index : BuilderIndex}
     owedBy index (first ++ second) = owedBy index first + owedBy index second := by
   simp [owedBy]
 
+/-- A queued withdrawal is part of what its builder owes. -/
+theorem amount_le_owedBy : ∀ {queue : List BuilderPendingWithdrawal}
+    {pending : BuilderPendingWithdrawal}, pending ∈ queue →
+    pending.amount.toNat ≤ owedBy pending.builderIndex queue
+  | [], _, member => absurd member List.not_mem_nil
+  | first :: rest, pending, member => by
+    rcases List.mem_cons.mp member with rfl | member
+    · simp [owedBy]
+    · have := amount_le_owedBy member
+      simp only [owedBy, List.map_cons, List.sum_cons] at this ⊢
+      omega
+
 /-- What a builder owes in the payments that pass a filter is at most what it owes in all of them.
 -/
 theorem owedBy_filter_le {index : BuilderIndex} {keep : BuilderPendingPayment → Bool}

@@ -196,8 +196,8 @@ theorem ChainStep.epoch_of_pq {x y : ForkedBeaconState preset} (step : ChainStep
     exact Nat.div_le_div_right (Nat.le_succ _)
   | block engine signed _ computed =>
     -- A block keeps the slot and the fork.
-    obtain ⟨-, blockOk, -⟩ := applySignedBlock_ok computed
-    simp only [getCurrentEpoch, (frame_processBlock blockOk).slot] at holds ⊢
+    obtain ⟨blockRun, rfl⟩ := applySignedBlock_steps computed
+    simp only [getCurrentEpoch, (frame_processBlock blockRun.processedOk).slot] at holds ⊢
     exact holds
 
 /-- Steps of a chain from a state before PQ stay before PQ until the PQ fork epoch. -/

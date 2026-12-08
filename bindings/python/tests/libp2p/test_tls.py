@@ -7,7 +7,7 @@ import pytest
 from ethlib.networking.libp2p import tls
 from raising import raises
 
-# libp2p/specs dbb98ec63ed3e371e56151dfea694319ab65ed87, tls/tls.md, "Test vectors" 1 to 4.
+# libp2p/specs 5f432e114507f910297e3c1093c0b9e0eed9a1f6, tls/tls.md, "Test vectors" 1 to 4.
 # Vector 3 authenticates a secp256k1 identity.
 # Vector 4 pairs a peer ID with a key that did not sign it, so its host signature fails.
 CERTIFICATE = bytes.fromhex(

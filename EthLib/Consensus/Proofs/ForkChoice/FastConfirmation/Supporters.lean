@@ -84,7 +84,7 @@ theorem VotesHaveOrigins.slot_mem_range_of_mem_supportersOf (holds : store.Votes
 
 /-- The tally indices are the registry positions of the active, unslashed validators. -/
 private theorem tally_indices {state : BeaconState preset fork}
-    (within : state.RegistryWithinLimit) :
+    (indexable : state.RegistryIndexable) :
     ((unslashedActiveBalances state).map (·.1)).toFinset.image UInt64.toNat =
       voters state := by
   ext i
@@ -97,25 +97,25 @@ private theorem tally_indices {state : BeaconState preset fork}
     have found := List.mem_zipIdx_iff_getElem?.mp inZip
     have lt : j < state.validators.data.size := by
       simpa using (List.getElem?_eq_some_iff.mp found).1
-    rw [toNat_toUInt64_of_lt within lt]
+    rw [toNat_toUInt64_of_indexable indexable lt]
     exact ⟨lt, by simpa [counts, ← Array.getElem?_toList, found] using active⟩
   · rintro ⟨lt, active⟩
     cases found : state.validators.data[i]? with
     | none => simp [counts, found] at active
     | some validator =>
       refine ⟨i.toUInt64, ⟨i.toUInt64, validator.effectiveBalance, ?_, rfl⟩,
-        toNat_toUInt64_of_lt within lt⟩
+        toNat_toUInt64_of_indexable indexable lt⟩
       refine ⟨validator, i, ?_, ?_, rfl, rfl⟩
       · exact List.mem_zipIdx_iff_getElem?.mpr (by simpa using found)
       · simpa [counts, found] using active
 
 /-- Reindexing the tally preserves the stake of every selected set of validators. -/
 private theorem tally_stake {state : BeaconState preset fork}
-    (within : state.RegistryWithinLimit) (P : ValidatorIndex → Prop) [DecidablePred P] :
+    (indexable : state.RegistryIndexable) (P : ValidatorIndex → Prop) [DecidablePred P] :
     Models.stake (balanceAt state) {i ∈ voters state | P i.toUInt64} =
       Models.stake (fun v => balanceAt state v.toNat)
         {v ∈ ((unslashedActiveBalances state).map (·.1)).toFinset | P v} := by
-  rw [← tally_indices within]
+  rw [← tally_indices indexable]
   have selected :
       {i ∈ ((unslashedActiveBalances state).map (·.1)).toFinset.image UInt64.toNat |
         P i.toUInt64} =
@@ -165,9 +165,9 @@ private theorem justified_below_parent (lower : store.ParentsBelow)
 open Models.ForkChoice in
 /-- From Gloas, the stake of selected supporters of a known node is at most its weight over nodes.
 
-The registry of the state must stay within the limit of the preset. -/
+Each position of the state's registry must fit a 64-bit index. -/
 private theorem stake_le_weight_of_gloas (lower : store.ParentsBelow) (gloas : .glamsterdam ≤ fork)
-    {state : BeaconState preset fork} (within : state.RegistryWithinLimit)
+    {state : BeaconState preset fork} (indexable : state.RegistryIndexable)
     {nodes : List ForkChoiceNode} {target : ForkChoiceNode} {block : BeaconBlock preset fork}
     (found : store.blocks[target.root]? = some block)
     (P : ValidatorIndex → Prop) [DecidablePred P]
@@ -178,11 +178,11 @@ private theorem stake_le_weight_of_gloas (lower : store.ParentsBelow) (gloas : .
       Models.ForkChoice.weight (voters state) (balanceAt state) (nodeView lower nodes)
         target.toModel := by
   classical
-  rw [← tally_stake within P]
+  rw [← tally_stake indexable P]
   apply Models.stake_mono
   intro i member
   obtain ⟨voter, passes⟩ := Finset.mem_filter.mp member
-  rw [← tally_indices within, Finset.mem_image] at voter
+  rw [← tally_indices indexable, Finset.mem_image] at voter
   obtain ⟨v, active, rfl⟩ := voter
   have same : v.toNat.toUInt64 = v := UInt64.ofNat_toNat
   rw [same] at passes
@@ -190,7 +190,7 @@ private theorem stake_le_weight_of_gloas (lower : store.ParentsBelow) (gloas : .
     store.exists_of_voteCountsFor
       (store.voteCountsFor_of_mem_supportersOf (supported v active passes))
   have voterIn : v.toNat ∈ voters state := by
-    rw [← tally_indices within]
+    rw [← tally_indices indexable]
     exact Finset.mem_image.mpr ⟨v, active, rfl⟩
   refine Finset.mem_filter.mpr ⟨voterIn, supportedNode.toModel, ?_,
     (isAncestor_iff_of_gloas (lower := lower) gloas found descends).mp rfl⟩
@@ -207,7 +207,7 @@ theorem isAncestor_getHead_of_duty_support
     {state : BeaconState preset fork} {nodes : List ForkChoiceNode}
     {root : Root} {head : ForkChoiceNode} {J : Set ValidatorIndex}
     [DecidablePred (· ∈ J)] (duty : ValidatorIndex → Prop) [DecidablePred duty]
-    (within : state.RegistryWithinLimit) (lower : store.ParentsBelow)
+    (indexable : state.RegistryIndexable) (lower : store.ParentsBelow)
     (stateOk : store.checkpointState store.justifiedCheckpoint = .ok state)
     (tree : store.getFilteredNodeTree config = .ok nodes)
     (viable : (⟨root, .pending⟩ : ForkChoiceNode) ∈ nodes)
@@ -226,7 +226,7 @@ theorem isAncestor_getHead_of_duty_support
     (headOk : store.getHead config = .ok head) :
     store.isAncestor head ⟨root, .pending⟩ = .ok true := by
   classical
-  have total := tally_stake within (fun _ => True)
+  have total := tally_stake indexable (fun _ => True)
   simp only [Finset.filter_true] at total
   by_cases gloas : .glamsterdam ≤ fork
   · -- From Gloas the walk stays on the path to the block, which no payload decision crosses.
@@ -259,7 +259,7 @@ theorem isAncestor_getHead_of_duty_support
           omega
         simp [isPreviousSlotPayloadDecision, block_ok_iff.mpr nFound, add, currentOk, notCurrent,
           bind, Except.bind, pure, Except.pure, Except.mapError]
-    have counted := stake_le_weight_of_gloas lower gloas within known (nodes := nodes)
+    have counted := stake_le_weight_of_gloas lower gloas indexable known (nodes := nodes)
       (fun v => v ∈ J ∧ duty v) fun v active ⟨honest, dutied⟩ => supported v active honest dutied
     have boosts := boostScoreOfGloas_le_boostScore (store := store) (config := config) gloas
     have notEmpty : ¬ (.glamsterdam ≤ fork ∧ nodes.isEmpty = true) :=
@@ -294,7 +294,7 @@ theorem isAncestor_getHead_of_duty_support
   have counted : Models.stake (fun v => balanceAt state v.toNat)
       {v ∈ ((unslashedActiveBalances state).map (·.1)).toFinset | v ∈ J ∧ duty v} ≤
       score.toNat := by
-    rw [← stake_supportersOf within scoreOk]
+    rw [← stake_supportersOf indexable scoreOk]
     apply Models.stake_mono
     intro v member
     obtain ⟨inside, honest, dutied⟩ := Finset.mem_filter.mp member

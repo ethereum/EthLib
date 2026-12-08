@@ -359,8 +359,8 @@ theorem Execution.sourceWindowReadsAbove_of_sourceOnParentChain
   intro uncovered participants windowOk v member
   obtain ⟨heldWithin, -⟩ := honestRegistries_of_gated registries w receiver k highK
   obtain ⟨slot, -, slotLe, active⟩ := active_at_slot_of_committeeWindow
-    (heldWithin _ _ headStateFound) (Store.blockState_ok_iff.mpr headStateFound) windowOk v
-    member
+    (BeaconState.RegistryWithinLimit.indexable (heldWithin _ _ headStateFound))
+    (Store.blockState_ok_iff.mpr headStateFound) windowOk v member
   -- That epoch is at most the epoch after the parent's, at most three epochs after the source.
   --
   -- The head state keeps the source's activity there, so the source holds the member.

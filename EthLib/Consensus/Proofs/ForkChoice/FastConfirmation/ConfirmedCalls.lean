@@ -182,7 +182,7 @@ theorem Execution.lt_two_mul_honest_supportersOf_of_isOneConfirmed
     {currentSlot firstSlot lastSlot startSlot : Slot} {block parentBlock : BeaconBlock preset fork}
     {participants : Std.TreeSet ValidatorIndex}
     {proposerScore maximumSupport discount adversary : Gwei}
-    (within : balanceSource.RegistryWithinLimit)
+    (indexable : balanceSource.RegistryIndexable)
     (slotOk : ((e.world n).state u).getCurrentSlot config = .ok currentSlot)
     (blockOk : ((e.world n).state u).block root = .ok block)
     (parentOk : ((e.world n).state u).block block.parentRoot = .ok parentBlock)
@@ -212,7 +212,7 @@ theorem Execution.lt_two_mul_honest_supportersOf_of_isOneConfirmed
     maximumSupport.toNat + proposerScore.toNat <
       discount.toNat + 2 * stake (fun v => balanceAt balanceSource v.toNat)
         {v ∈ ((e.world n).state u).supportersOf balanceSource ⟨root, .pending⟩ | v ∈ J} :=
-  Store.lt_two_mul_honest_supportersOf_of_isOneConfirmed within slotOk blockOk parentOk boostOk
+  Store.lt_two_mul_honest_supportersOf_of_isOneConfirmed indexable slotOk blockOk parentOk boostOk
     firstOk lastOk maximumOk discountOk adversaryOk rangeOk participantsOk confirmed supportersIn
     -- The store-level form of Lemmas 4 and 3 assumes that no known equivocator is honest.
     --
@@ -1746,8 +1746,8 @@ theorem walk_holds [DecidablePred (· ∈ J)] {Δ : ℕ} {anchor : Store preset 
     rw [ctx.start w hw, Store.getForkchoiceStore_equivocatingIndices ctx.anchored] at member
     simp at member
   have positive := e.lt_two_mul_honest_supportersOf_of_isOneConfirmed ctx.slots noEquivocator n
-    ctx.caller (source_within ctx nBound sourceOk parentOk
-      (onChainAll _ rootMem block parent blockOk parentOk).1) slotOk blockOk
+    ctx.caller (BeaconState.RegistryWithinLimit.indexable <| source_within ctx nBound sourceOk
+      parentOk (onChainAll _ rootMem block parent blockOk parentOk).1) slotOk blockOk
     parentOk boostOk firstOk lastOk maximumOk discountOk adversaryOk rangeOk participantsOk
     confirmed inside (reached.checkpointState_aligned ctx.sound ctx.maxAligned sourceOk)
     ctx.increment byzantine
@@ -2078,7 +2078,7 @@ theorem segmentMembers_cover [DecidablePred (· ∈ J)] {Δ : ℕ} {anchor : Sto
       (fun w hw k le => ctx.windows w hw k (le.trans hT)) membership
       ctx.anchored ctx.sound ctx.anchorSlot ctx.anchorBoundary ctx.start ctx.caller upToDate
       ⟨head, headOk, rfl⟩ slotOk beginOk timeEq blockOk parentOk sourceOk boostOk firstOk lastOk
-      beforeOk maximumOk participantsOk within
+      beforeOk maximumOk participantsOk within.indexable
       (Store.Reachable.checkpointState_aligned ctx.sound (reach n u ctx.caller) ctx.maxAligned
         sourceOk)
       ctx.increment supportOk discountOk adversaryOk margin callerTime

@@ -596,6 +596,6 @@ theorem pendingAtOwnEpoch_stateTransition {anchorEpoch : Epoch} {config : Config
     (fun s t => PendingAtOwnEpoch anchorEpoch s → PendingAtOwnEpoch anchorEpoch t) (fun _ kept =>
         kept)
     (fun _ one two kept => two (one kept)) (fun _ ok kept => pendingAtOwnEpoch_advanceSlot kept ok)
-    sound advancing).2.2 holds) run.processedOk
+    sound advancing).2.2 holds) run.block.processedOk
 
 end EthLib.Consensus
