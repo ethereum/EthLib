@@ -5249,7 +5249,13 @@ Before Altair the walk assumes `JustifiedPinned`.
 From Altair it assumes the pin, or `PinGuarded` and `PinPresetFacts`, and derives the pin from the second alternative.
 No theorem derives `PinGuarded`; it is an assumption on the run.
 No theorem derives `QuorumDriftWithin` before Altair.
-The rise bound of a Phase 0 epoch needs two facts on the pending attestations that no theorem proves: their includers are proposers of blocks of the previous or current epoch, and their attesters are active in the previous epoch.
+The rise bound of a Phase 0 epoch needs two facts on the pending attestations, which `Consensus/Proofs/Transition/PendingIncluders.lean` proves along a run from a genesis state built from deposits.
+`Run.pending_signer_active` states that each signer of a list of pending attestations is active in the epoch of that list, the previous epoch for the list that the epoch transition rewards.
+`Run.includers_card_le` states that the includers of each list number at most `2 * SLOTS_PER_EPOCH`, the count of proposers that `quorumReserve` reads before Altair.
+Two pending attestations included at one slot name one proposer, and the inclusion slots of a list lie within two epochs of slots.
+Both read a positive least inclusion delay, as on mainnet and minimal; the activity of the signers does not need it, but the run invariant that gives the epochs of the lists bundles it.
+Both are stated at the states of the run; the epoch transition pays the rewards at a state inside it, with the same lists, which no theorem yet connects.
+No theorem yet bounds the rise of a Phase 0 epoch with them: `effectiveRise_le` still takes Altair, since its epoch step reads the inactivity update, which Phase 0 lacks.
 
 `ConfirmedCalls.segmentMembers_cover` in `Consensus/Proofs/ForkChoice/FastConfirmation/ConfirmedCalls.lean` covers a one-confirmed segment that the call need not store, as long as its base is recent.
 The segment is the blocks of the call's head chain above a base block `a`, up to a block `b`, and each passes the call's one-confirmation test with the call's balance source.
