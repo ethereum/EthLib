@@ -527,6 +527,36 @@ theorem fork_lt_glamsterdam_of_not_reachesGloas {config : Config} {checks : Sign
   obtain ⟨first, second⟩ := epoch_lt_gloas_of_run tail (Nat.lt_of_not_le before) reached
   omega
 
+/-- Whether a branch from `x` through epoch `high + 1` may cross the upgrade to PQ.
+
+It is set when `x` is before PQ and the PQ fork epoch is within the window.
+
+The upgrade rewrites the key of every validator, and the drift compares keys.
+
+So across the upgrade the whole stake drifts, and a crossing window has no useful bound. -/
+def crossesPq (config : Config) (x : ForkedBeaconState preset) (high : Nat) : Bool :=
+  decide (x.fork < .pq) && decide (config.PQ_FORK_EPOCH.toNat ≤ high + 1)
+
+/-- A window from a state at PQ or later does not cross the upgrade to PQ. -/
+theorem crossesPq_eq_false_of_pq_le {config : Config} {x : ForkedBeaconState preset}
+    (late : .pq ≤ x.fork) (high : Nat) : crossesPq config x high = false := by
+  have notBefore : ¬ x.fork < .pq := Nat.not_lt_of_le late
+  simp [crossesPq, notBefore]
+
+/-- A run within a window that does not cross PQ stays on the side of PQ of its start. -/
+theorem pqUncrossed_of_not_crossesPq {config : Config} {checks : SignatureChecks}
+    {x y : ForkedBeaconState preset} (tail : Run config checks x y) {high : Nat}
+    (window : (getCurrentEpoch y.state).toNat ≤ high + 1)
+    (uncrossed : crossesPq config x high = false) : PqUncrossed x.fork y.fork := by
+  by_cases late : .pq ≤ x.fork
+  · exact .of_pq_le late
+  refine .of_lt_pq (fork_lt_pq_of_epoch tail.chainSteps (Nat.lt_of_not_le late) ?_)
+  -- Before PQ, the fork epoch lies past the window, so past the epoch of `y`.
+  simp only [crossesPq, Bool.and_eq_false_iff, decide_eq_false_iff_not] at uncrossed
+  rcases uncrossed with early | outside
+  · exact absurd (Nat.lt_of_not_le late) early
+  · omega
+
 /-- The guard of a branch from `x` through `high + 1`, with or without Gloas.
 
 It reads every observable at `x`. -/

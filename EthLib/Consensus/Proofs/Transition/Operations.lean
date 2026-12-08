@@ -912,6 +912,42 @@ theorem checkDepositExtras_of_lt_pq (before : fork < .pq) (deposit : PendingDepo
   have notPq : ¬Fork.pq ≤ fork := Nat.not_le_of_lt before
   simp [checkDepositExtras, notPq, pure, Except.pure]
 
+/-- The validator of a deposit neither exits nor withdraws, or it is from a legacy deposit at PQ.
+
+That one exits at the current epoch, and withdraws after the least withdrawal delay. -/
+theorem depositExtras_cases (deposit : PendingDeposit) :
+    -- The first case holds at every fork.
+    ((depositExtras config state deposit).exitEpoch = FAR_FUTURE_EPOCH ∧
+      (depositExtras config state deposit).withdrawableEpoch = FAR_FUTURE_EPOCH) ∨
+    -- The second case is a legacy deposit at PQ, with the withdrawable epoch within 64 bits.
+    (.pq ≤ fork ∧ isLegacyPubkey deposit.pubkey.bytes = true ∧
+      (depositExtras config state deposit).exitEpoch = getCurrentEpoch state ∧
+      (depositExtras config state deposit).withdrawableEpoch.toNat =
+        (getCurrentEpoch state).toNat + config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat) := by
+  by_cases late : Fork.pq ≤ fork
+  · by_cases legacy : isLegacyPubkey deposit.pubkey.bytes = true ∧
+        (getCurrentEpoch state).toNat + config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat < 2 ^ 64
+    · refine .inr ⟨late, legacy.1, ?_, ?_⟩ <;>
+        simp only [depositExtras, late, legacy, ↓reduceIte, ↓reduceDIte, UInt64.toNat_add,
+          Nat.mod_eq_of_lt legacy.2, and_self]
+    · refine .inl ⟨?_, ?_⟩ <;>
+        simp only [depositExtras, late, legacy, ↓reduceIte, ↓reduceDIte] <;> rfl
+  · refine .inl ⟨?_, ?_⟩ <;> simp only [depositExtras, late, ↓reduceIte] <;> rfl
+
+/-- The validator that a deposit creates is active at no epoch.
+
+Its activation epoch is the far future, which no epoch before its exit reaches. -/
+theorem isActiveValidator_getValidatorFromDeposit (pubkey : BLSPubkey) (credentials : Bytes32)
+    (amount : Gwei) (extras : DepositExtras) (epoch : Epoch) :
+    isActiveValidator (getValidatorFromDeposit preset fork pubkey credentials amount extras)
+      epoch = false := by
+  -- An active validator would have `FAR_FUTURE_EPOCH ≤ epoch < exit`, past every 64-bit value.
+  have exitSmall := extras.exitEpoch.toNat_lt
+  simp only [isActiveValidator, getValidatorFromDeposit, Bool.and_eq_false_iff,
+    decide_eq_false_iff_not, UInt64.lt_iff_toNat_lt, UInt64.le_iff_toNat_le]
+  have : FAR_FUTURE_EPOCH.toNat = 2 ^ 64 - 1 := rfl
+  omega
+
 /-- Before PQ, a successful deposit to a key that validators have raises the balance of the first.
 
 It adds the amount of the deposit at the index of that position, which is below `2^64`. -/
