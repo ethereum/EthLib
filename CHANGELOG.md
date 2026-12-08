@@ -15,8 +15,8 @@ Not yet released.
   `getSeed_eq_of_mixesKeptBut` (`Committees.lean`) is now public, and the honest block reads it in place of a private copy.
 
 - In Lean, a run applies at most one block per slot, and on the PQ branch a leaf of an honest proposer signs one block along an honest run ([#5627](https://github.com/ethereum/EthLib/issues/5627)).
-  `Run.block_same_or_slot_lt` (`Consensus/Proofs/LivenessContinuation.lean`) shows that two block steps of a run start at one state with one signed block, or come in order with the earlier block at the lower slot.
-  It reads `Run.contains_same_or_before`, which shows that two steps of a run are one step or come in order; `Run.steps_ordered` (`LivenessVotes.lean`) now follows from it.
+  `Run.block_same_or_slot_lt` (`Consensus/Proofs/Transition/ChainRoots.lean`) shows that two block steps of a run start at one state with one signed block, or come in order with the earlier block at the lower slot.
+  It reads `Run.contains_same_or_before` (`Consensus/Proofs/Transition/Trace.lean`), which shows that two steps of a run are one step or come in order; `Run.steps_ordered` (`LivenessVotes.lean`) now follows from it.
   `Run.block_eq_of_slot_eq` shows that two block steps of a run at one slot start at one state and carry one signed block.
   `Run.Honest.block_eq_of_blockLeaf_eq` joins it with `Run.Honest.blockLeaf_ne`: from PQ, with room in the signers, two blocks of one proposer at one leaf are one block, at one state.
 
