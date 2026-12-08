@@ -1,0 +1,232 @@
+module
+
+public import EthLib.Consensus.AggregationCommittee
+public import EthLib.Consensus.Proofs.Transition.Totality.PtcWindow
+
+/-!
+# Proofs: the window of aggregation committees moves at PQ
+
+From PQ the epoch moves the window of aggregation committees by one epoch.
+
+Each beacon committee of the new epoch draws its aggregation committee by effective balance.
+
+A run assumes that each draw ends, as it does for the payload timeliness committees.
+-/
+
+@[expose] public section
+
+namespace EthLib.Consensus
+
+open Base
+
+variable {preset : Preset} {fork : Base.Fork} {config : Config}
+
+/-- The draws of the aggregation committees of an epoch end, at the seed of that epoch.
+
+Each beacon committee of each slot of the epoch draws up to four members by effective balance.
+
+While a remaining member has a positive balance, each draw ends with high probability.
+
+That is a bound in the random oracle model, not a fact about the hash, so a run assumes the end. -/
+def AggregationDrawsEnd (config : Config) (state : BeaconState preset fork) (epoch : Epoch) :
+    Prop :=
+  -- The seed and the shuffle of the epoch are those that its committees read.
+  ∀ epochSeed, getSeed state epoch DOMAIN_SELECTION_PROOF = .ok epochSeed →
+    ∀ shuffled, attesterShuffle state epoch =
+        .ok ((getActiveValidatorIndices state epoch).toArray, shuffled) →
+      -- Each beacon committee of a slot of the epoch draws its aggregation committee.
+      ∀ slot, computeEpochAtSlot preset slot = epoch →
+        ∀ index < (getCommitteeCountPerSlot config state epoch).toNat, ∀ committee,
+          beaconCommitteeOf preset slot index.toUInt64 (getCommitteeCountPerSlot config state epoch)
+              (getActiveValidatorIndices state epoch).toArray shuffled = .ok committee →
+            ∃ aggregation, computeAggregationCommitteeOf state
+              (aggregationCommitteeSeed epochSeed slot index.toUInt64) committee = .ok aggregation
+
+/-- The aggregation committees of a slot are drawn under bounds on the state.
+
+The draws of the epoch of the slot must end.
+
+The registry holds at most `2^40` validators. -/
+theorem computeAggregationCommittees_ok (valid : config.CommitteeCountsValid preset)
+    {state : BeaconState preset fork} {slot : Slot}
+    -- The epoch of the slot plus the length of the history of mixes stays below `2^64`.
+    (seedRoom : (computeEpochAtSlot preset slot).toNat +
+      preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat < 2 ^ 64)
+    -- The seed lookahead is shorter than that history.
+    (lookahead : preset.MIN_SEED_LOOKAHEAD.toNat < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
+    -- An epoch has at least one slot.
+    (perEpoch : preset.SLOTS_PER_EPOCH ≠ 0)
+    (ends : AggregationDrawsEnd config state (computeEpochAtSlot preset slot))
+    (few : state.validators.data.size ≤ 2 ^ 40)
+    -- Let `n` be the number of validators and `c` the most committees of a slot.
+    --
+    -- Then `(n + 1) * (c + 1) * SLOTS_PER_EPOCH` is below `2^64`.
+    (committeeRoom : (state.validators.data.size + 1) *
+      ((maxCommitteesPerSlot preset fork).toNat + 1) * preset.SLOTS_PER_EPOCH.toNat < 2 ^ 64) :
+    ∃ committees, computeAggregationCommittees config state slot = .ok committees := by
+  have epochPos : 0 < preset.SLOTS_PER_EPOCH.toNat := by
+    refine Nat.pos_of_ne_zero fun zero => perEpoch ?_
+    exact UInt64.toNat_inj.mp zero
+  obtain ⟨countFits, activeFits⟩ := committeeCount_fits valid (state := state)
+    (computeEpochAtSlot preset slot) committeeRoom
+  obtain ⟨seed, seedOk⟩ := getSeed_ok (state := state) (epoch := computeEpochAtSlot preset slot)
+    DOMAIN_SELECTION_PROOF seedRoom lookahead
+  obtain ⟨shuffled, shuffleOk⟩ := attesterShuffle_ok_of_le (state := state)
+    (epoch := computeEpochAtSlot preset slot) seedRoom lookahead few
+  -- Each beacon committee of the slot is cut, then draws its aggregation committee.
+  obtain ⟨committees, committeesOk⟩ := mapM_exists_ok
+    (f := fun index => (do
+      let committee ← beaconCommitteeOf preset slot index.toUInt64
+        (getCommitteeCountPerSlot config state (computeEpochAtSlot preset slot))
+        (getActiveValidatorIndices state (computeEpochAtSlot preset slot)).toArray shuffled
+      computeAggregationCommitteeOf state (aggregationCommitteeSeed seed slot index.toUInt64)
+        committee : Except AccessorError AggregationCommittee))
+    (xs := List.range
+      (getCommitteeCountPerSlot config state (computeEpochAtSlot preset slot)).toNat)
+    fun index member => by
+      have lt := List.mem_range.mp member
+      obtain ⟨committee, cutOk⟩ := beaconCommitteeOf_ok_of_lt (slot := slot)
+        (index := index.toUInt64)
+        (active := (getActiveValidatorIndices state (computeEpochAtSlot preset slot)).toArray)
+        (shuffled := shuffled) epochPos countFits
+        (by simpa only [List.size_toArray] using activeFits) (Base.Uint64.toUInt64_lt_of_lt lt)
+      obtain ⟨aggregation, drawn⟩ := ends seed seedOk shuffled shuffleOk slot rfl index lt
+        committee cutOk
+      refine ⟨aggregation, ?_⟩
+      simp only [bind, Except.bind]
+      rw [cutOk]
+      exact drawn
+  unfold computeAggregationCommittees aggregationCommitteesAt aggregationInputs
+    computeAggregationCommitteesOf
+  split
+  · exact ⟨_, rfl⟩
+  simp only [bind, Except.bind] at committeesOk
+  simp only [seedOk, shuffleOk, bind, Except.bind, pure, Except.pure]
+  rw [committeesOk]
+  exact ⟨_, rfl⟩
+
+/-- From PQ, the move of the window of aggregation committees succeeds under bounds.
+
+The epoch it draws is the one after the seed lookahead, and its draws must end.
+
+The step changes only the window. -/
+theorem processAggregationCommitteeWindow_ok (valid : config.CommitteeCountsValid preset)
+    (pq : .pq ≤ fork) {state : BeaconState preset fork}
+    -- The epoch after the seed lookahead plus the length of the history of mixes is below `2^64`.
+    (seedRoom : (getCurrentEpoch state).toNat + preset.MIN_SEED_LOOKAHEAD.toNat + 1 +
+      preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat < 2 ^ 64)
+    -- The seed lookahead is shorter than that history.
+    (lookahead : preset.MIN_SEED_LOOKAHEAD.toNat < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
+    -- The first slot of the epoch after it is at most `2^64`, so every slot of it fits in 64 bits.
+    (slotRoom : ((getCurrentEpoch state).toNat + preset.MIN_SEED_LOOKAHEAD.toNat + 2) *
+      preset.SLOTS_PER_EPOCH.toNat ≤ 2 ^ 64)
+    (perEpoch : preset.SLOTS_PER_EPOCH ≠ 0)
+    (ends : AggregationDrawsEnd config state
+      (getCurrentEpoch state + preset.MIN_SEED_LOOKAHEAD + 1))
+    (few : state.validators.data.size ≤ 2 ^ 40)
+    -- Let `n` be the number of validators and `c` the most committees of a slot.
+    --
+    -- Then `(n + 1) * (c + 1) * SLOTS_PER_EPOCH` is below `2^64`.
+    (committeeRoom : (state.validators.data.size + 1) *
+      ((maxCommitteesPerSlot preset fork).toNat + 1) * preset.SLOTS_PER_EPOCH.toNat < 2 ^ 64) :
+    ∃ after, processAggregationCommitteeWindow config state pq = .ok after ∧
+      after = { state with aggregationCommitteeWindow :=
+        fun _ => after.aggregationCommitteeWindow pq } := by
+  have one : (1 : UInt64).toNat = 1 := rfl
+  have epochPos : 0 < preset.SLOTS_PER_EPOCH.toNat := by
+    refine Nat.pos_of_ne_zero fun zero => perEpoch ?_
+    exact UInt64.toNat_inj.mp zero
+  have firstFits : (getCurrentEpoch state).toNat + preset.MIN_SEED_LOOKAHEAD.toNat < 2 ^ 64 := by
+    omega
+  have first := Base.Uint64.toNat_add_of_lt firstFits
+  have secondFits : (getCurrentEpoch state + preset.MIN_SEED_LOOKAHEAD).toNat +
+      (1 : UInt64).toNat < 2 ^ 64 := by omega
+  have second := Base.Uint64.toNat_add_of_lt secondFits
+  have epochNat : (getCurrentEpoch state + preset.MIN_SEED_LOOKAHEAD + 1).toNat =
+      (getCurrentEpoch state).toNat + preset.MIN_SEED_LOOKAHEAD.toNat + 1 := by omega
+  have startFits : (getCurrentEpoch state + preset.MIN_SEED_LOOKAHEAD + 1).toNat *
+      preset.SLOTS_PER_EPOCH.toNat + preset.SLOTS_PER_EPOCH.toNat ≤ 2 ^ 64 := by
+    rw [epochNat, ← Nat.succ_mul]
+    exact slotRoom
+  unfold processAggregationCommitteeWindow shiftAggregationCommitteeWindow
+  rw [shiftCommitteeWindow_eq state _ (aggregationInputs config state)
+    (aggregationCommitteesAt config state) (computeAggregationCommittees config state)
+    fun _ => rfl]
+  simp only [liftArith, Base.Uint64.addChecked_of_lt firstFits,
+    Base.Uint64.addChecked_of_lt secondFits, bind, Except.bind, Except.mapError]
+  obtain ⟨fresh, freshOk⟩ : ∃ fresh, (Vector.range preset.SLOTS_PER_EPOCH.toNat).mapM
+      (fun offset => (do
+        computeAggregationCommittees config state
+          (← committeeWindowSlot preset
+            (getCurrentEpoch state + preset.MIN_SEED_LOOKAHEAD + 1) offset) :
+        Except AccessorError AggregationCommittees)) = .ok fresh := by
+    have each : ∀ offset ∈ (Vector.range preset.SLOTS_PER_EPOCH.toNat).toList, ∃ y,
+        (do
+          computeAggregationCommittees config state
+            (← committeeWindowSlot preset (getCurrentEpoch state + preset.MIN_SEED_LOOKAHEAD + 1)
+              offset) : Except AccessorError AggregationCommittees) = .ok y := by
+      intro offset member
+      have lt : offset < preset.SLOTS_PER_EPOCH.toNat := by simpa using member
+      obtain ⟨slot, slotEq⟩ := committeeWindowSlot_ok epochPos startFits lt
+      have epochEq := computeEpochAtSlot_committeeWindowSlot lt slotEq
+      obtain ⟨committees, ok⟩ := computeAggregationCommittees_ok valid (state := state)
+        (slot := slot) (by rw [epochEq, epochNat]; omega) lookahead perEpoch
+        (by rw [epochEq]; exact ends) few committeeRoom
+      exact ⟨committees, by simp only [slotEq, bind, Except.bind, ok]⟩
+    -- An empty list of committees stands for the outputs past the range.
+    have : Inhabited AggregationCommittees := ⟨⟨#[]⟩⟩
+    choose! out outOk using each
+    refine ⟨Vector.ofFn fun i => out i.val, vector_mapM_eq_ok_iff.mpr fun i hi => ?_⟩
+    simpa using outOk i (by simpa using hi)
+  simp only [bind, Except.bind] at freshOk
+  rw [freshOk]
+  exact ⟨_, rfl, rfl⟩
+
+/-- The first window of aggregation committees succeeds under bounds.
+
+The upgrade to PQ computes it.
+
+The committees of the previous epoch are empty, and need no bound.
+
+The window then covers the current epoch and each epoch of the seed lookahead after it.
+
+The draws of each of these epochs must end. -/
+theorem initializeAggregationCommitteeWindow_ok (valid : config.CommitteeCountsValid preset)
+    {state : BeaconState preset fork}
+    -- The last epoch drawn plus the length of the history of mixes stays below `2^64`.
+    (seedRoom : (getCurrentEpoch state).toNat + preset.MIN_SEED_LOOKAHEAD.toNat +
+      preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat < 2 ^ 64)
+    -- The seed lookahead is shorter than that history.
+    (lookahead : preset.MIN_SEED_LOOKAHEAD.toNat < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
+    -- The first slot of the epoch after the last one drawn is at most `2^64`.
+    (slotRoom : ((getCurrentEpoch state).toNat + preset.MIN_SEED_LOOKAHEAD.toNat + 1) *
+      preset.SLOTS_PER_EPOCH.toNat ≤ 2 ^ 64)
+    (perEpoch : preset.SLOTS_PER_EPOCH ≠ 0)
+    (ends : ∀ offset ≤ preset.MIN_SEED_LOOKAHEAD.toNat,
+      AggregationDrawsEnd config state (getCurrentEpoch state + offset.toUInt64))
+    (few : state.validators.data.size ≤ 2 ^ 40)
+    -- Let `n` be the number of validators and `c` the most committees of a slot.
+    --
+    -- Then `(n + 1) * (c + 1) * SLOTS_PER_EPOCH` is below `2^64`.
+    (committeeRoom : (state.validators.data.size + 1) *
+      ((maxCommitteesPerSlot preset fork).toNat + 1) * preset.SLOTS_PER_EPOCH.toNat < 2 ^ 64) :
+    ∃ window, initializeAggregationCommitteeWindow config state = .ok window := by
+  have size : UInt64.size = 2 ^ 64 := rfl
+  obtain ⟨entries, ok⟩ := committeeWindowEntries_exists_ok (state := state)
+    (⟨#[]⟩ : AggregationCommittees) (computeAggregationCommittees config state) slotRoom perEpoch
+    fun offset le slot epochEq => by
+      have offsetNat : offset.toUInt64.toNat = offset := by
+        rw [Nat.toUInt64_eq, UInt64.toNat_ofNat_of_lt' (by
+          have := preset.MIN_SEED_LOOKAHEAD.toNat_lt
+          omega)]
+      exact computeAggregationCommittees_ok valid (state := state) (slot := slot)
+        (by rw [epochEq, Base.Uint64.toNat_add_of_lt (by rw [offsetNat]; omega), offsetNat]; omega)
+        lookahead perEpoch (epochEq ▸ ends offset le) few committeeRoom
+  -- The committees of a slot from the inputs of its epoch are those computed directly.
+  unfold initializeAggregationCommitteeWindow
+  rw [initializeCommitteeWindow_eq state _ (aggregationInputs config state)
+    (aggregationCommitteesAt config state) _ (computeAggregationCommittees config state)
+    fun _ => rfl, ok]
+  exact ⟨_, rfl⟩
+
+end EthLib.Consensus

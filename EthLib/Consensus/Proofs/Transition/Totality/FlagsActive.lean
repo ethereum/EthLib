@@ -540,7 +540,7 @@ private theorem FlagsActive.of_upgrade {post : Fork} {other : BeaconState preset
       present
 
 /-- Each signer of a pending attestation is active at the epoch of its slot, at its position. -/
-private theorem isActiveAt_of_getPendingAttestingIndices {attestation : PendingAttestation preset}
+theorem isActiveAt_of_getPendingAttestingIndices {attestation : PendingAttestation preset}
     {attesters : List ValidatorIndex}
     (computed : getPendingAttestingIndices config state attestation = .ok attesters)
     {attester : ValidatorIndex} (mem : attester ∈ attesters) :

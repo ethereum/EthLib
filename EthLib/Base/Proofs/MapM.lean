@@ -393,6 +393,24 @@ theorem array_mapM_ne_error {xs : Array α} {e : ε} (h : ∀ x ∈ xs, ∃ y, f
   rw [hys]
   exact fun h => nomatch h
 
+/-- A map over a vector succeeds when the function succeeds on every entry. -/
+theorem vector_mapM_exists_ok {n : Nat} {xs : Vector α n} (h : ∀ x ∈ xs, ∃ y, f x = .ok y) :
+    ∃ ys, xs.mapM f = .ok ys := by
+  obtain ⟨ys, hys⟩ := array_mapM_exists_ok (xs := xs.toArray) (f := f) fun x member =>
+    h x (by simpa using member)
+  have onArray := Vector.toArray_mapM (xs := xs) (f := f)
+  rw [hys] at onArray
+  cases mapped : xs.mapM f with
+  | error e => rw [mapped] at onArray; cases onArray
+  | ok zs => exact ⟨zs, rfl⟩
+
+/-- A map over a vector that succeeds on every entry returns no error. -/
+theorem vector_mapM_ne_error {n : Nat} {xs : Vector α n} {e : ε} (h : ∀ x ∈ xs, ∃ y, f x = .ok y) :
+    xs.mapM f ≠ .error e := by
+  obtain ⟨ys, hys⟩ := vector_mapM_exists_ok h
+  rw [hys]
+  exact fun h => nomatch h
+
 /-- Every output of a successful map over an array is the image of some input. -/
 theorem array_mapM_ok_mem {xs : Array α} {ys : Array β} (h : xs.mapM f = .ok ys) :
     ∀ y ∈ ys, ∃ x ∈ xs, f x = .ok y := by
@@ -970,5 +988,38 @@ theorem mapIdxM_ok_getElem {ε α β : Type} {g : Nat → α → Except ε β} {
   rw [Array.getElem_toList] at mapped
   rw [Array.getElem?_toList, Array.getElem?_eq_getElem (same ▸ inside)] at found
   rw [mapped, Option.some.inj found]
+
+/-- An indexed map over a list succeeds when each step succeeds, at its index. -/
+private theorem mapIdxM_go_exists_ok {ε α β : Type} {g : Nat → α → Except ε β} :
+    ∀ (inputs : List α) (acc : Array β),
+      (∀ (k : Nat) (inside : k < inputs.length),
+        ∃ output, g (acc.size + k) inputs[k] = .ok output) →
+        ∃ outputs, List.mapIdxM.go g inputs acc = .ok outputs := by
+  intro inputs
+  induction inputs with
+  | nil => exact fun acc _ => ⟨_, rfl⟩
+  | cons input rest ih =>
+    intro acc each
+    obtain ⟨output, step⟩ := each 0 (by simp)
+    obtain ⟨outputs, done⟩ := ih (acc.push output) fun k inside => by
+      obtain ⟨image, mapped⟩ := each (k + 1) (by simpa using inside)
+      exact ⟨image, by simpa [Nat.add_assoc, Nat.add_comm 1 k] using mapped⟩
+    refine ⟨outputs, ?_⟩
+    simp only [Nat.add_zero, List.getElem_cons_zero] at step
+    simp only [List.mapIdxM.go, bind, Except.bind, step]
+    exact done
+
+/-- An indexed map over an array succeeds when each step succeeds, at its index. -/
+theorem mapIdxM_exists_ok {ε α β : Type} {g : Nat → α → Except ε β} {inputs : Array α}
+    (each : ∀ (k : Nat) (inside : k < inputs.size), ∃ output, g k inputs[k] = .ok output) :
+    ∃ outputs, inputs.mapIdxM g = .ok outputs := by
+  obtain ⟨outputs, done⟩ := mapIdxM_go_exists_ok (g := g) inputs.toList #[] fun k inside => by
+    simpa using each k (by simpa using inside)
+  have listed := Array.toList_mapIdxM (xs := inputs) (f := g)
+  have viaList : inputs.toList.mapIdxM g = .ok outputs := done
+  rw [viaList] at listed
+  cases mapped : inputs.mapIdxM g with
+  | error e => rw [mapped] at listed; cases listed
+  | ok out => exact ⟨out, rfl⟩
 
 end EthLib.Base

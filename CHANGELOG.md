@@ -9,6 +9,27 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean on the PQ branch, a validator slashed at the end of a run at an index was slashed there at its start, or a block of the run carries a slashing that names the index ([#5627](https://github.com/ethereum/EthLib/issues/5627)).
+  `Run.slashed_evidenceAt` (`Consensus/Proofs/DirectSafety/EvidenceAt.lean`, new) reads the flag at the position of the index, so the run may cross the upgrade to PQ, which rewrites every key but keeps each flag; `Run.slashed_evidence` follows keys and stays on one side of PQ.
+  `Step.slashedFlagAt_evidenceAt` is its form for one step.
+  `SlashedFlagsBack` (`Consensus/Proofs/Transition/SlashedFlagsBlock.lean`, new) says that each slashed flag of the second state is set at its position in the first; `SlashedFlagsBack.of_advanceSlotAcross` shows it for a slot step at any fork and across any upgrade.
+  `slashedFlagAt_processBlock` shows that a flag set after a block was set before it, or a proposer slashing or an attester slashing of the block names its position.
+
+- In Lean on the PQ branch, a quorum of a run is read as a set of registry indices, and those indices weigh at least two thirds of the active stake at its state, weighed by index ([#5627](https://github.com/ethereum/EthLib/issues/5627)).
+  `view_quorum_count_indices` (`Consensus/Proofs/AccountablePq/QuorumIndices.lean`) asks for no premise that the run stays on one side of PQ.
+  Its stake floors are weighed by key, so it keeps a genesis built from deposits and the assumption that no two keys of the run derive one legacy key, which turn them into index weight.
+  `JustificationPasses.stake_le_indices` is the count at one state with a floor by index, and reads no key.
+  `registryIndices` keeps the indices of a list that lie in the registry, and `ViewQuorum.indices` reads the indices of a quorum.
+  Two branches that split before PQ can name one validator of the shared registry by two keys, but by one index.
+  `keysAt_eq_image` and `stake_keysAt` show that the keys of a list of indices are the keys at its indices in the registry, of the same weight when the keys are distinct; `ViewQuorum.pubkeysDistinct` gives distinct keys at the state of a quorum.
+
+- In Lean on the PQ branch, accountable safety holds across a split at any fork, either branch crossing PQ, when it is counted by index ([#5627](https://github.com/ethereum/EthLib/issues/5627)).
+  `accountable_safety_across_pq` (`Consensus/Proofs/AccountablePq/AcrossPq.lean`) bounds a reference set of unslashed active indices of the split state by three times the stake of its accountable indices plus the drift by index at two quorum calls, or gives hash evidence.
+  Either branch may cross the upgrade to PQ, and no assumption on keys is made: accountable means attributable, not slashable in protocol, and the votes name one validator only if the BLS checks before PQ, the STARK checks from PQ and the source-address checks of key registrations are sound.
+  `view_pair_index_bound` is the bound for two quorums of the runs or their views; `EnoughIndexStake`, `TerminalView.enoughIndices` and `view_quorum_index_count` give the quorum count under stake floors weighed by index.
+  `counted_indices_recent` (`Consensus/Proofs/DirectSafety/Core.lean`) and `ViewQuorum.indices_subset_recentIndices` show that counted indices are active and unslashed at the state of their count.
+  `indexDriftOn_eq_stateDriftOn` (`Consensus/Proofs/AccountablePq/DriftBridge.lean`) shows that the drift by index equals the drift by key while the keys stay a prefix and are distinct, so nothing changes before PQ; `recentKeys_eq_image` and `boundaryStake_eq_indexBoundaryStake` are its pieces, and `lt_size_of_mem_recentIndices` (`Consensus/Proofs/AccountablePq/IndexDrift.lean`) puts recent indices inside the registry.
+
 - In Lean, the slots of the blocks along steps of a chain strictly increase (`block_slot_lt_of_chainSteps`, `Consensus/Proofs/Transition/RootLinks.lean`, [#5627](https://github.com/ethereum/EthLib/issues/5627)).
   Two signed blocks that apply, with steps of a chain from the state after the first to the state before the second, have slots in strict order; `Run.block_slot_lt` (`ChainRoots.lean`) is its form for a run.
   `applySignedBlock_latestBlockHeader_slot` shows that a block that applies has a slot above that of the latest block header, and the header after it has that slot; `ChainStep.latestBlockHeader_slot_le` and `latestBlockHeader_slot_le_of_chainSteps` show that no step lowers that slot.
@@ -126,6 +147,15 @@ Not yet released.
   `FrameHashCollision` (new) names these collisions, and `not_frameHashCollision_self` (new) shows that no transaction collides with itself.
   `typedBytes_injective` (new, `Execution/Proofs/Transactions/Envelope.lean`) shows that the type byte, then a payload, determines the payload.
   No rule of validity is needed, since the witness hash binds the proofs that the signature hash elides.
+
+- In Lean, `isActiveAt_of_getPendingAttestingIndices` (`Consensus/Proofs/Transition/Totality/FlagsActive.lean`) is now public, with an unchanged statement (part of [#2056](https://github.com/ethereum/EthLib/issues/2056)).
+  It states that each signer of a pending attestation is active at the epoch of its slot.
+  `PendingWellFormed.signer_active` reads it in place of a private copy of the same fact, which is removed.
+
+- In Lean, the two facts on the pending attestations before Altair that the fast confirmation rule's rise bound of a Phase 0 epoch needs now hold (part of [#2056](https://github.com/ethereum/EthLib/issues/2056)).
+  `PendingWellFormed.signer_active` and `Run.pending_signer_active` (new, `Consensus/Proofs/Transition/PendingIncluders.lean`) state that each signer of a list of pending attestations is active in the epoch of the list.
+  `PendingIncluded` (new) says that each pending attestation was included at or before the latest block header, within one epoch of its slot, and that two included at one slot name one proposer; `Run.pendingIncluded` shows it along a run from a genesis state built from deposits.
+  `PendingIncluded.includers_card_le` and `Run.includers_card_le` (new) bound the includers of each list by `2 * SLOTS_PER_EPOCH`.
 
 - In Lean, `PinDrift.Internal.Step.slashed_activated_any_fork` (new, `Consensus/Proofs/ForkChoice/FastConfirmation/PinDriftBound/HeaderSupplies.lean`) states that a key a step newly slashes was activated by the epoch of its start, at every fork from Altair, since a step appends no key with an assigned exit (part of [#2056](https://github.com/ethereum/EthLib/issues/2056)).
   With it no proof of the fast confirmation rule's pin drift bound reads the setting's premise `fork < .glamsterdam`.
@@ -2679,11 +2709,50 @@ Not yet released.
   `XmssSignerRun.exists_of_room` (`Cryptography/Proofs/Xmss/Leaves.lean`) builds the run of a signer whose counter has room, `XmssDuty.exists_run_of_room` and `XmssSigning.Room.exists_run` draw a list of duties in it, and `XmssDuty.drawnLeaf_lt_keyLeaves`, `XmssDuty.drawnLeaf_ne` and `XmssDuty.verify_drawnLeaf` show that each duty gets its own leaf of the key, which a key pair accepts.
   Migration: pass an `XmssSigning` to the honest steps and runs and to the PQ conditions, and `signersRoom`; a statement that reads no leanXMSS signature may pass `default`; before PQ, close the new clause of an honest block step with `HonestXmssBlock.of_lt_pq`.
 
+- In Lean on the PQ branch, `processEpoch_total_of_electra` no longer asks for a sync committee at PQ ([#5627](https://github.com/ethereum/EthLib/issues/5627)).
+  `processEpoch_total_of_electra` (`Consensus/Proofs/Transition/Totality/EpochElectra.lean`) takes `members` and `syncRoom` only before PQ, which has no sync committee.
+  `RunConditions` keeps `members` and the sync part of `loadRoom` unguarded, since one run can start before PQ.
+  Migration: pass `members` and `syncRoom` as functions of `fork < .pq`.
+
+- In Lean on the PQ branch, `Run.not_legacyKeyCollision_of_pq` (new, `Consensus/Proofs/DirectSafety/Settled.lean`) discharges a premise on legacy keys that is guarded from PQ ([#5627](https://github.com/ethereum/EthLib/issues/5627)).
+  The a priori anchor theorems use it; their statements do not change.
+
+- In Lean on the PQ branch, the upgrade to PQ succeeds under bounds and the end of the draws of its first window ([#5627](https://github.com/ethereum/EthLib/issues/5627)).
+  `upgradeToPq_exists_ok` (new, `Consensus/Proofs/Transition/Totality/UpgradePq.lean`) takes `PqUpgradeReady` (new): valid committee counts, room for the seeds and slots of the window, a seed lookahead shorter than the history of mixes, at most `2^40` validators within the registry limit, room for the committees, an effective-balance sum below `2^64`, room for the delay for unregistered validators, at least six slots in an epoch, a payload committee at PQ no larger than at Heze, `PaymentsInside` (new: each pending payment with an amount names a builder) and the end of the draws of the first window of aggregation committees.
+  `computeValidators_exists_ok`, `computeBuilderPendingPayments_exists_ok`, `computeBuilderPendingWithdrawals_exists_ok` (same file) and `initializeAggregationCommitteeWindow_ok` (`AggregationWindow.lean`) are new.
+  `UpgradeReady` (`UpgradeNext.lean`) is `PqUpgradeReady` at Heze in place of `False`, and `upgradeNext_exists_ok` covers the upgrade to PQ.
+  `UpgradeDraws` and `UpgradeDrawsEnd` (`RunHypotheses.lean`) are `PqWindowDrawsEnd` (new) at Heze in place of `True`: the draws of the first window end, on the new state; no fact at the cap makes them end.
+  `committeeWindowEntries_exists_ok` (new, `PtcWindow.lean`) is the part shared by the first windows of payload and aggregation committees; `mapIdxM_exists_ok`, `vector_mapM_exists_ok` and `vector_mapM_ne_error` (new, `Base/Proofs/MapM.lean`) are general.
+  `RunConditions.beforePq` and `ChainHolds.beforePq` stay: a chain across PQ still needs its potential, its departures, its participation flags and its queue of consolidations across the upgrade, and `PaymentsInside` at Heze, which a bounded run does not carry.
+  Migration: a proof of `UpgradeDraws` or `UpgradeDrawsEnd` at Heze gives `PqWindowDrawsEnd`; a run before PQ never reads it.
+
+- In Lean on the PQ branch, the epoch transition of a bounded run succeeds and keeps the bounds of the run at PQ too ([#5627](https://github.com/ethereum/EthLib/issues/5627)).
+  `processEpoch_exists_ok_of_run` (`Consensus/Proofs/Transition/Totality/RunStep.lean`), `RunBounded.of_processEpoch_of_run`, `RunBounded.of_processEpoch` (`RunBounds.lean`) and `processEpoch_exits_of_electra` (`EpochExits.lean`) drop `fork < .pq`.
+  From PQ a legacy deposit adds a validator that exits at the current epoch, which the exit ceiling of the run already covers.
+  `EpochDraws` and `EpochDrawsEnd` (`RunHypotheses.lean`) gain `aggregation`: from PQ, the draws of the aggregation committees of the epoch after the seed lookahead end, in the form that the epoch transition reads.
+  `RunConditions.loadRoom` bounds the larger of `PTC_SIZE` and `PTC_SIZE_PQ` times the registry load, in place of `PTC_SIZE`; `ptcSize_toNat_le_max` (new) bounds the size of a payload committee by it.
+  `RunConditions.beforePq` stays, until the upgrade to PQ is shown to succeed.
+  From PQ that end is an assumption, as for the epoch transition itself.
+  Migration: drop `early`; give `aggregation` as a function that is absurd before PQ, and prove `loadRoom` for the larger of `PTC_SIZE` and `PTC_SIZE_PQ`.
+
+- In Lean on the PQ branch, the epoch transition succeeds at PQ too ([#5627](https://github.com/ethereum/EthLib/issues/5627)).
+  `processEpoch_total_of_electra` (`Consensus/Proofs/Transition/Totality/EpochElectra.lean`) drops `fork < .pq` and takes `aggregationEnd`: from PQ, the draws of the aggregation committees of the epoch after the seed lookahead end.
+  Its premises on the keys and the draw of a sync committee now apply only before PQ, since PQ has no sync committee and its keys are leanXMSS keys.
+  At PQ the sync committee stage keeps the state, and the legacy deposits read the withdrawal delay within the room of the exit ceiling, which the other premises give.
+  `AggregationDrawsEnd`, `computeAggregationCommittees_ok` and `processAggregationCommitteeWindow_ok` (`Totality/AggregationWindow.lean`, new) state the draws and the move of the window; `committeeWindowSlot_ok` (`Totality/PtcWindow.lean`) is shared by both windows.
+  Migration: drop `early`; wrap `keys` and `syncEnds` in `fun _ =>`; pass for `aggregationEnd` a function that is absurd before PQ, or the end of the draws from PQ.
+
 - In Lean, the pending deposits of an epoch succeed at PQ too ([#5627](https://github.com/ethereum/EthLib/issues/5627)).
   `processPendingDeposits_total` and `processPendingBalances_total` (`Consensus/Proofs/Transition/Totality/PendingDeposits.lean`) take, from PQ, that the current epoch plus `MIN_VALIDATOR_WITHDRAWABILITY_DELAY` fits in 64 bits, in place of the premise that the fork is before PQ.
   A legacy deposit at PQ reads that sum as the withdrawable epoch of the validator it makes; from PQ no deposit signature is checked, and a legacy top-up reads the validator it finds.
   `applyPendingDeposit_exists_ok_any_fork` (new) states one deposit at every fork, and `applyPendingDeposit_exists_ok` is its case before PQ.
   Migration: pass the absurd function of the old premise.
+- In Lean, the a priori evidence of the fast confirmation rule's start theorems holds at every fork, Gloas included; on the PQ branch, at PQ too under the assumptions of the upgrade (part of [#2056](https://github.com/ethereum/EthLib/issues/2056)).
+  `AnchorAprioriBound` (`Consensus/Proofs/ForkChoice/FastConfirmation/AnchorApriori.lean`) reads the drift with the churns of Gloas exactly when the anchor's fork is Gloas or later; before Gloas it is unchanged.
+  `CrossStoreDirectSafetyEvidence.apriori`, `CrossStoreJustifiedEvidence.apriori`, `HistoricalDirectSafetyEvidence.apriori`, `HeldStateFinalityEvidence.apriori`, `Execution.finalized_ancestor_of_heads_or_apriori` and `Execution.observedRestart_covers_or_apriori` drop `fork < .glamsterdam` and take, from Gloas, `AnchorRegistryRoom` at the horizon and `VALIDATOR_REGISTRY_LIMIT ≤ 2^40`; on the PQ branch they also take, from PQ, guarded forms of the premises of `AccountableOrHashEvidence.aprioriWith` for the upgrade to PQ: no collision among the legacy keys of the run to the anchor, ordered withdrawal delays and bounded consolidation backlogs.
+  `Execution.heldState_epoch_le_horizon` and `Execution.heldState_registry_small` (new) bound a held state's epoch by the horizon and, from Gloas, its registry by `2^40` keys; `AccountableOrHashEvidence.aprioriWith_of_any` (new, `Consensus/Proofs/DirectSafety/Apriori.lean`) is the any-epoch form of `AccountableOrHashEvidence.aprioriWith` and, on the PQ branch, takes the same premises as it for the upgrade to PQ, and `AccountableOrHashEvidence.apriori_of_any` is now its instance with the flag off.
+  Migration: on the PQ branch, pass `fun _ => keys` for an existing `keys`; before PQ, pass `fun late => absurd late (Nat.not_le_of_lt early)` for `keys`, `delays` and `backlog`.
+
 - In Lean, the confirming walk of the fast confirmation rule holds at every fork, Gloas included; on the PQ branch, only before PQ (part of [#2056](https://github.com/ethereum/EthLib/issues/2056)).
   `Execution.confirmedWalk_end_on_honest_heads` (`Consensus/Proofs/ForkChoice/FastConfirmationSafety.lean`) drops `fork < .glamsterdam` and takes, from Gloas, the three premises of `Execution.callInvariant_of_run`: the anchor's registry room through the epoch after the horizon, `Config.HeadWeightsFit` and `CheckpointHeadWeightCeiling`.
 
