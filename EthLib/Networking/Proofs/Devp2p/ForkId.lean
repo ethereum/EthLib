@@ -70,7 +70,7 @@ theorem flatMap_toBE_inj :
   have hlen := congrArg List.length h
   simp only [ByteOrder.length_flatMap_toBE] at hlen
   have hcount : l.length = l'.length := by omega
-  -- Reading the same blocks gives both lists.
+  -- The shared bytes, read back block by block, give the first list and also the second.
   have readBack := ByteOrder.map_range_ofBE_flatMap_toBE (w := 8) hl
   rw [hcount, h] at readBack
   exact readBack.symm.trans (ByteOrder.map_range_ofBE_flatMap_toBE (w := 8) hl')
