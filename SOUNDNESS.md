@@ -1459,7 +1459,8 @@ It also flips each checksum bit of each vector and checks that the sentence is r
 
 ### scrypt
 
-The scrypt proofs state the length each step returns, the inputs each step accepts, and the table of ROMix and the integer that picks its index (`Proofs/Hash/Scrypt.lean`).
+The scrypt proofs state the length each step returns and the inputs each step accepts (`Proofs/Hash/Scrypt.lean`).
+They also state the table of ROMix, the integer that picks its index, ROMix itself and the blocks that mixing returns.
 `validCost_iff` states the cost test as the bound of RFC 7914 §2: a power of two above 1 and below `2^(16 r)`.
 `salsa208_ok_iff`, `blockMix_ok_iff`, `romix_ok_iff` and `scrypt_ok_iff` state which inputs each step accepts.
 `scrypt_ok_iff` also carries the bounds that PBKDF2 needs on the password and the salt.
@@ -1470,9 +1471,16 @@ It holds for every `j` below `N`, and `romixFill_fst_get` holds for a fill that 
 `romixFill_fst_get_lt` states that the fill leaves the entries below its starting index unchanged.
 `romixFill_snd` states that the value the fill returns is BlockMix applied `count` times to its start value, so `N` times in ROMix.
 ROMix reads its table at indices that depend on its input, so a test vector checks only the entries that it reaches.
+`romixRead_eq_repeat` states the read loop of RFC 7914 §5, step 3: `count` times, so `N` times in ROMix, `j = Integerify(X) mod N` and then `X = BlockMix(X xor V_j)`.
+`romixCore_eq` states that ROMix fills its table and then reads it, starting from BlockMix applied `N` times to the input, the value that the fill returns.
+`romixCore_eq_repeat` combines them with `romixFill_replicate_fst_get`: for every input, ROMix composes BlockMix and Integerify as RFC 7914 §5 does, with `V_j` BlockMix applied `j` times to the input.
+`romix_eq` states that `romix` returns the bytes of `romixCore` when its parameters and its input are valid.
 `mixBlocks_append` states that mixing a block appends to the output it is given.
 `mixBlocks_eq_append` states that when mixing from an empty output succeeds, mixing from any output puts that output before the same blocks.
-No theorem states the read loop of RFC 7914 §5, step 3, or that block `k` of the mixed output is ROMix of block `k` of the input.
+`mixBlocks_prefix` states that the result of mixing starts with the output it is given.
+`mixBlocks_extract` states that when mixing succeeds, block `k` of the mixed output is ROMix of block `k` of the input.
+`mixBlocks_ok_extract` states that mixing as scrypt calls it, RFC 7914 §6, step 2, succeeds with valid parameters and enough input, and that block `k` of its output is ROMix of block `k` of its input.
+These theorems state ROMix in terms of BlockMix as the code computes it, and no theorem states the values of Salsa20/8 and BlockMix.
 No theorem relates Salsa20/8, BlockMix or the derivation to an independent model of RFC 7914.
 The Python tests (`bindings/python/tests/hmac_kdf/test_password_kdf.py`) check the Salsa20/8, BlockMix, ROMix, PBKDF2-HMAC-SHA256 and scrypt vectors of RFC 7914 §§8 to 12.
 
