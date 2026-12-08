@@ -46,7 +46,7 @@ def IncludableSlot (late : Slot → Prop) (gap : Nat) {fork : Fork}
 
 /-- A window holds a slot only when the gap is at least the least inclusion delay.
 
-From PQ a gap below 2 slots leaves the window empty. -/
+From PQ, on the mainnet and minimal presets, a gap below 2 slots leaves the window empty. -/
 theorem IncludableSlot.minAttestationInclusionDelay_le_gap {late : Slot → Prop} {gap : Nat}
     {fork : Fork} {state : BeaconState preset fork} {slot : Slot}
     (includable : IncludableSlot late gap state slot) :
@@ -142,7 +142,7 @@ theorem Step.Honest.toRecent {honest : Finset ValidatorIndex} {payloadVote : Slo
 
 /-! ## The votes that a block gathers -/
 
-/-- From Altair, a step from a state gives each honest voter of its window the timely target flag.
+/-- From Altair, the state after a block holds the timely target flag of each honest window voter.
 
 The committees and the flag are those of the target epoch, the epoch of the slot.
 

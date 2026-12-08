@@ -6466,7 +6466,7 @@ The conditions state the last three only for the current epoch, so a caller supp
 The largest number of committees per slot at PQ must be positive.
 One aggregator proves the honest signatures of each committee, and its proof reaches the proposer in time.
 The model has no aggregation committee and no aggregation cutoff: it assumes that the honest votes of a committee all reach an honest aggregator.
-A window holds a slot only when the gap is at least the least inclusion delay (`IncludableSlot.minAttestationInclusionDelay_le_gap`), so from PQ a gap below 2 slots gathers nothing.
+A window holds a slot only when the gap is at least the least inclusion delay (`IncludableSlot.minAttestationInclusionDelay_le_gap`), so from PQ, on the mainnet and minimal presets, a gap below 2 slots gathers nothing.
 `HonestVote.toRecent` and `Step.Honest.toRecent` show that an honest vote of the current epoch, and an honest step, are recent ones for any selector.
 
 `targetIndices_of_votesGathered` (`Consensus/Proofs/LivenessVotes.lean`) reads the flags of `VotesGathered` in the justification test, from Altair.
