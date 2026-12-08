@@ -631,6 +631,13 @@ theorem Run.Honest.vote_fresh {x y : ForkedBeaconState preset} {honest : Finset 
 
 /-! ## Slashed flags along an honest run -/
 
+/-- A step that is a slot, or a block that an honest proposer may build with some secrets. -/
+def Step.HonestlyBuilt (config : Config) {before after : ForkedBeaconState preset} :
+    Step config checks before after → Prop
+  | .slot _ => True
+  | .block _ signed _ _ => ∃ (key : Signatures.SecretKey) (vrfSeed : Bytes32),
+      HonestBlock config before.state key vrfSeed signed.message
+
 /-- Each slashed flag of the second state was already set at its position in the first. -/
 private def FlagsBack {f g : Fork} (s : BeaconState preset f) (t : BeaconState preset g) : Prop :=
   ∀ position, slashedFlagAt t position = some true → slashedFlagAt s position = some true
@@ -747,12 +754,9 @@ private theorem of_processBlock {fork : Fork} {state after : BeaconState preset 
   · cases synced
     exact operatedBack
 
-/-- A step of an honest run sets no slashed flag. -/
-private theorem of_step {honest : Finset ValidatorIndex} {payloadVote : Slot → UInt64}
-    {key : ValidatorIndex → Signatures.SecretKey} {vrfSeed : ValidatorIndex → Bytes32}
-    {x y : ForkedBeaconState preset}
-    (step : Step config checks x y)
-    (honestStep : step.Honest config honest payloadVote key vrfSeed) :
+/-- A step whose block, if any, is one an honest proposer may build, sets no slashed flag. -/
+private theorem of_step {x y : ForkedBeaconState preset}
+    (step : Step config checks x y) (built : step.HonestlyBuilt config) :
     FlagsBack x.state y.state := by
   cases step with
   | slot ok =>
@@ -762,12 +766,31 @@ private theorem of_step {honest : Finset ValidatorIndex} {payloadVote : Slot →
         (fun held ok => held.trans (of_flags (upgradeFrame_upgradeNext ok).slashed))
         (refl _) upgraded
   | block engine signed due ok =>
-    obtain ⟨-, built, -⟩ := honestStep
+    obtain ⟨_, _, honestBlock⟩ := built
     obtain ⟨blockRun, rfl⟩ := applySignedBlock_steps ok
-    exact of_processBlock blockRun.processedOk built.proposerSlashings
-      built.attesterSlashings
+    exact of_processBlock blockRun.processedOk honestBlock.proposerSlashings
+      honestBlock.attesterSlashings
 
 end FlagsBack
+
+/-- A run whose blocks an honest proposer may build slashes no validator.
+
+An honest block, as modelled, carries no slashing.
+
+A validator slashed at its end was already slashed at its start. -/
+theorem Run.slashed_of_slashed_of_built {x y : ForkedBeaconState preset}
+    {run : Run config checks x y} (built : run.Meets (·.HonestlyBuilt config))
+    (position : Nat)
+    (slashed : (y.state.validators.data[position]?).map (·.slashed) = some true) :
+    (x.state.validators.data[position]?).map (·.slashed) = some true := by
+  have back : FlagsBack x.state y.state := by
+    clear slashed
+    induction run with
+    | nil => exact .refl _
+    | snoc pre step ih =>
+      exact (ih fun other member => built other (.earlier member step)).trans
+        (FlagsBack.of_step step (built step (.last pre step)))
+  exact back position slashed
 
 /-- An honest run slashes no validator.
 
@@ -782,13 +805,11 @@ theorem Run.Honest.slashed_of_slashed {x y : ForkedBeaconState preset}
     (position : Nat)
     (slashed : (y.state.validators.data[position]?).map (·.slashed) = some true) :
     (x.state.validators.data[position]?).map (·.slashed) = some true := by
-  have back : FlagsBack x.state y.state := by
-    clear slashed
-    induction run with
-    | nil => exact .refl _
-    | snoc pre step ih =>
-      exact (ih fun other member => honestRun other (.earlier member step)).trans
-        (FlagsBack.of_step step (honestRun step (.last pre step)))
-  exact back position slashed
+  refine Run.slashed_of_slashed_of_built (config := config) (run := run) ?_ position slashed
+  intro _ _ step member
+  have honestStep := honestRun step member
+  cases step with
+  | slot _ => trivial
+  | block _ signed _ _ => exact ⟨_, _, honestStep.2.1⟩
 
 end EthLib.Consensus

@@ -710,3 +710,23 @@ theorem Run.HonestRecent.vote_eq {x y : ForkedBeaconState preset}
       .head two.chainStep backward
     exact (recentVote_eq_of_chainSteps apart lateStarted reach vote₂ vote₁ room₂
       same.symm).symm
+
+/-- An honest run with recent votes slashes no validator.
+
+An honest block, as modelled, carries no slashing.
+
+A validator slashed at its end was already slashed at its start. -/
+theorem Run.HonestRecent.slashed_of_slashed {x y : ForkedBeaconState preset}
+    {honest : Finset ValidatorIndex} {payloadVote : Slot → UInt64} {late : Slot → Prop}
+    {key : ValidatorIndex → Signatures.SecretKey} {vrfSeed : ValidatorIndex → Bytes32}
+    {run : Run config checks x y}
+    (honestRun : run.HonestRecent config honest payloadVote late key vrfSeed)
+    (position : Nat)
+    (slashed : (y.state.validators.data[position]?).map (·.slashed) = some true) :
+    (x.state.validators.data[position]?).map (·.slashed) = some true := by
+  refine Run.slashed_of_slashed_of_built (config := config) (run := run) ?_ position slashed
+  intro _ _ step member
+  have honestStep := honestRun step member
+  cases step with
+  | slot _ => trivial
+  | block _ signed _ _ => exact ⟨_, _, honestStep.2.1⟩
