@@ -43,10 +43,11 @@ def IsVoteRoot (config : Config) (payloadVote : Slot → UInt64) (state : Beacon
 
 The completion condition runs the block steps with the signature checks of the run.
 
-Only the theorems before PQ use these conditions.
+From PQ they name no leanXMSS key, and the proof that a block carries need not verify.
 
-From PQ they name no leanXMSS key of an honest validator, so they do not yet suffice to gather
-votes. -/
+So `exists_honestBlock_gathersIncludedVotes` also asks for the leanXMSS keys and the STARK proofs.
+
+It also asks for the facts of the previous epoch at its selected slots. -/
 structure ProposalConditions (config : Config) (checks : SignatureChecks)
     (honest : Finset ValidatorIndex)
     (payloadVote : Slot → UInt64) (key : ValidatorIndex → Signatures.SecretKey)
@@ -235,7 +236,7 @@ private theorem exists_window (state : BeaconState preset fork) (gap : Nat)
 /-- The committees of a slot all have values, when one of them has a member.
 
 The active validators times the committees of the epoch of the slot must fit in 64 bits. -/
-private theorem committees_exists_ok {state : BeaconState preset fork} {slot : Slot}
+theorem committees_exists_ok {state : BeaconState preset fork} {slot : Slot}
     {index : CommitteeIndex} {members : Array ValidatorIndex} {member : ValidatorIndex}
     (committeeOk : getBeaconCommittee config state slot index = .ok members)
       (seated : member ∈ members)

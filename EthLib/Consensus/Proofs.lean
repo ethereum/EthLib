@@ -232,6 +232,7 @@ public import EthLib.Consensus.Proofs.LightClient.Upgrade
 public import EthLib.Consensus.Proofs.LivenessBlock
 public import EthLib.Consensus.Proofs.LivenessContinuation
 public import EthLib.Consensus.Proofs.LivenessGloasReach
+public import EthLib.Consensus.Proofs.LivenessWindow
 public import EthLib.Consensus.Proofs.LivenessVotes
 public import EthLib.Consensus.Proofs.Models.Ffg.AccountableSafety
 public import EthLib.Consensus.Proofs.Models.Ffg.Monotonicity
