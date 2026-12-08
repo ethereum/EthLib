@@ -71,6 +71,20 @@ theorem BuilderDebtSettled.of_eq {gloas : .glamsterdam ≤ fork} (slot : after.s
     exact holds.exitedClear index builder (by rwa [builders] at found) exited
   · simpa only [paymentAt, payments] using holds.laterEmpty k (by rwa [slot] at later)
 
+/-- Before PQ, the form inside a block says that a builder that has started to exit owes nothing.
+-/
+theorem BuilderDebtSettled.exitedClear_iff_of_lt_pq {gloas : .glamsterdam ≤ fork}
+    (beforePq : fork < .pq) :
+    (∀ index builder, (state.builders gloas).data[index.toNat]? = some builder →
+      builder.withdrawableEpoch ≠ FAR_FUTURE_EPOCH →
+        ExitedClear fork (pendingBuilderTotal state gloas index)
+          (pendingPaymentsOwed state gloas index)) ↔
+    (∀ index builder, (state.builders gloas).data[index.toNat]? = some builder →
+      builder.withdrawableEpoch ≠ FAR_FUTURE_EPOCH → pendingBuilderTotal state gloas index = 0) :=
+  forall_congr' fun index => forall_congr' fun _ => imp_congr_right fun _ =>
+    imp_congr_right fun _ =>
+      ExitedClear.iff_of_lt_pq beforePq (pendingPaymentsOwed_le_total state gloas index)
+
 /-! ## The payload of the parent -/
 
 /-- Below a newer slot, the parent payment sits before each position from that of the slot. -/

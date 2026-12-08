@@ -2632,7 +2632,7 @@ Not yet released.
 ### Changes that break callers
 
 - In Lean on the PQ branch, the part `exitedClear` of `BuilderDebtCovered` and of `BuilderDebtSettled` reads `ExitedClear` (`Consensus/Proofs/Transition/BuilderDebt.lean`) ([#5627](https://github.com/ethereum/EthLib/issues/5627)).
-  Before PQ a builder that has started to exit still owes nothing, with no reserve; `BuilderDebtCovered.exitedClear_iff_of_lt_pq` states that the new part is the old one there.
+  Before PQ a builder that has started to exit still owes nothing, with no reserve; `BuilderDebtCovered.exitedClear_iff_of_lt_pq` and `BuilderDebtSettled.exitedClear_iff_of_lt_pq` state that the new part is the old one there.
   From PQ it owes no pending payment, but it may still owe queued withdrawals and the reserve of the late path, which the upgrade to PQ leaves to a builder that did not register.
   `pendingPaymentsOwed` is what the pending payments of a builder owe.
   `ForkedPaymentFacts.processUpgrades` takes a positive payment quorum; it and `ForkedPaymentFacts.advanceSlotAcross` no longer take that the upgrades do not cross into PQ, and `ForkedPaymentFacts.chainStep`, `Run.paymentFacts` and `reachable_builderWithdrawalsInside` no longer take that the state is before PQ.

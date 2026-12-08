@@ -13,7 +13,7 @@ Such a payment joins the builder withdrawals if it reached the quorum.
 
 The builder also becomes withdrawable.
 
-So, from PQ, a builder that has started to exit may still owe queued withdrawals.
+So, from PQ, a builder that has started to exit may still owe queued withdrawals and the reserve.
 
 It owes no pending payment.
 
@@ -94,8 +94,9 @@ private theorem paymentAt_upgradeToPq {pre : BeaconState preset .hegota}
   · left
     simp [paymentAt, Nat.not_lt.mp inside]
 
-/-- At the upgrade to PQ, a payment that settles has an amount, an unregistered builder and the
-quorum. -/
+/-- At the upgrade to PQ, a payment that settles has an amount, the quorum and a new builder.
+
+Its builder did not register. -/
 private theorem settlesAtPq_spec {pre : BeaconState preset .hegota}
     {registered : Array Cryptography.Bls.BLSPubkey} {quorum : Gwei}
     {payment : BuilderPendingPayment} (settled : settlesAtPq pre registered quorum payment = true) :

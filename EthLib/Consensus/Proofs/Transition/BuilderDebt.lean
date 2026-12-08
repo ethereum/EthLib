@@ -160,7 +160,7 @@ theorem pendingPaymentsOwed_le_total (state : BeaconState preset fork)
   rw [pendingBuilderTotal_eq]
   exact Nat.le_add_left _ _
 
-/-- What a builder that has started to exit may still owe: before PQ nothing, from PQ no payment.
+/-- What a builder that has started to exit may owe: before PQ nothing, from PQ no pending payment.
 
 The first amount is what the builder owes, the second what its pending payments owe. -/
 def ExitedClear (fork : Base.Fork) (owed payments : Nat) : Prop :=
@@ -180,10 +180,10 @@ theorem ExitedClear.mono {owed payments owed' payments' : Nat} (owedLe : owed' �
   ⟨fun beforePq => Nat.eq_zero_of_le_zero (holds.1 beforePq ▸ owedLe),
     Nat.eq_zero_of_le_zero (holds.2 ▸ paymentsLe)⟩
 
-/-- Before PQ, a builder that has started to exit owes nothing.
+/-- Before PQ, the condition is that the builder owes nothing.
 
 The payments must be part of what it owes. -/
-theorem exitedClear_iff_of_lt_pq {owed payments : Nat} (beforePq : fork < .pq)
+theorem ExitedClear.iff_of_lt_pq {owed payments : Nat} (beforePq : fork < .pq)
     (part : payments ≤ owed) : ExitedClear fork owed payments ↔ owed = 0 :=
   ⟨fun holds => holds.1 beforePq, fun zero => ⟨fun _ => zero, by omega⟩⟩
 
@@ -507,7 +507,7 @@ theorem owedBy_le_of_forall {index : BuilderIndex} :
       List.getElem_cons_zero] at head tail ⊢
     omega
 
-/-- A step that keeps each pending payment, or leaves it with no amount, lowers what they owe.
+/-- A step that keeps each pending payment, or leaves it with no amount, does not raise their debt.
 
 The step may change the fork, as an upgrade does. -/
 theorem pendingPaymentsOwed_le_of_read {gloas : .glamsterdam ≤ fork} {later : Base.Fork}
@@ -685,6 +685,6 @@ theorem BuilderDebtCovered.exitedClear_iff_of_lt_pq {gloas : .glamsterdam ≤ fo
       pendingBuilderTotal state gloas index + lateBidValue state gloas index :=
     fun index => by rw [pendingBuilderTotal_eq]; omega
   exact forall_congr' fun index => forall_congr' fun _ => imp_congr_right fun _ =>
-    imp_congr_right fun _ => Consensus.exitedClear_iff_of_lt_pq beforePq (part index)
+    imp_congr_right fun _ => ExitedClear.iff_of_lt_pq beforePq (part index)
 
 end EthLib.Consensus
