@@ -4305,8 +4305,15 @@ private theorem funding_deposit_spending {fork : Fork} {s t : BeaconState preset
   exact ⟨nextEpoch, churn, available, finalizedSlot, pass, nextOk, churnOk, passed,
     validators, balances, by omega⟩
 
+/-- A deposit keeps every validator not yet withdrawn by the next epoch out of that set.
+
+From PQ, a legacy deposit adds a validator withdrawable the least delay after the current epoch.
+
+So from PQ the next epoch must be at most that epoch. -/
 private theorem funding_deposit_selection {fork : Fork} {s t : BeaconState preset fork}
-    {deposit : PendingDeposit} {nextEpoch : Epoch} (early : fork < .pq)
+    {deposit : PendingDeposit} {nextEpoch : Epoch}
+    (near : .pq ≤ fork → nextEpoch.toNat ≤
+      (getCurrentEpoch s).toNat + config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
     (ok : applyPendingDeposit config checks s deposit = .ok t)
     (i : Nat) (selected : ∀ v, s.validators.data[i]? = some v →
       ¬ v.withdrawableEpoch < nextEpoch) :
@@ -4322,20 +4329,28 @@ private theorem funding_deposit_selection {fork : Fork} {s t : BeaconState prese
   · exact selected v found
   · rw [increaseBalance_validators raised] at found
     exact selected v found
-  · rw [depositExtras_of_lt_pq early] at added
-    rcases addValidatorToRegistry_validator added found with old | rfl
+  · rcases addValidatorToRegistry_validator added found with old | rfl
     · exact selected v old
-    · exact fresh _ rfl
+    · rcases depositExtras_cases (config := config) (state := s) deposit with
+        ⟨-, far⟩ | ⟨late, -, -, withdrawable⟩
+      · exact fresh _ far
+      · -- A legacy deposit at PQ withdraws the least delay after the current epoch.
+        change ¬ (depositExtras config s deposit).withdrawableEpoch < nextEpoch
+        rw [UInt64.lt_iff_toNat_lt, withdrawable]
+        have := near late
+        omega
 
+/-- A deposit to a validator withdrawn by the next epoch changes no selected balance.
+
+It holds at every fork. -/
 private theorem funding_withdrawn_deposit {fork : Fork} {s t : BeaconState preset fork}
-    {deposit : PendingDeposit} {nextEpoch : Epoch} {exited : Bool} (early : fork < .pq)
+    {deposit : PendingDeposit} {nextEpoch : Epoch} {exited : Bool}
     (status : depositTargetStatus s nextEpoch deposit.pubkey = .ok (exited, true))
     (ok : applyPendingDeposit config checks s deposit = .ok t)
     (i : Nat) (selected : ∀ v, s.validators.data[i]? = some v →
       ¬ v.withdrawableEpoch < nextEpoch) :
     actualBalanceAt ⟨fork, t⟩ i = actualBalanceAt ⟨fork, s⟩ i := by
   unfold depositTargetStatus at status
-  rw [depositRegistryKey_of_lt_pq early] at status
   split at status
   · rename_i position found
     simp only [bind_ok_iff] at status
@@ -4350,7 +4365,7 @@ private theorem funding_withdrawn_deposit {fork : Fork} {s t : BeaconState prese
       subst i
       rw [indexEq] at read
       exact selected validator read withdrawn
-    have kept := (applyPendingDeposit_known_balances early found ok).2 i other
+    have kept := applyPendingDeposit_known_others found ok i other
     simp only [actualBalanceAt, kept]
   · cases status
 
@@ -4492,7 +4507,7 @@ private theorem funding_withdrawn_change {fork : Fork} {s t : BeaconState preset
     simp only [Option.map_some, Option.getD_some]
     by_cases withdrawn : v.withdrawableEpoch ≤ getCurrentEpoch s
     · simp [withdrawn]
-    · have unchanged := funding_withdrawn_deposit early status ok i (by
+    · have unchanged := funding_withdrawn_deposit status ok i (by
         intro w same
         have equal := Option.some.inj (read.symm.trans same)
         subst w
@@ -4600,7 +4615,8 @@ private theorem funding_pass_potential {fork : Fork} {stop : PendingDeposit → 
         (frame.balancesMatch matched) (frame.exitsOrdered ordered)
         (ActivationExitOrder.applyPendingDeposit early activation credited) (epoch ▸ nextEq)
         (fun i outside pending =>
-          funding_deposit_selection early credited i (selected i outside pending))
+          funding_deposit_selection
+            (absurd · (Nat.not_le_of_lt early)) credited i (selected i outside pending))
       have one := funding_withdrawn_selected queue indices (exited := status.1) early
         (by
           have equal : status = (status.1, true) := by cases status; simp_all
@@ -4643,7 +4659,8 @@ private theorem funding_pass_potential {fork : Fork} {stop : PendingDeposit → 
       (frame.balancesMatch matched) (frame.exitsOrdered ordered)
       (ActivationExitOrder.applyPendingDeposit early activation credited) (epoch ▸ nextEq)
       (fun i outside pending =>
-        funding_deposit_selection early credited i (selected i outside pending))
+        funding_deposit_selection
+          (absurd · (Nat.not_le_of_lt early)) credited i (selected i outside pending))
     have one := funding_pending_deposit queue matched credited
     have spent := (Uint64.addChecked_ok_iff.mp
       (mapError_ok_iff.mp (liftAccessor_ok.mp totalOk))).2
@@ -4841,13 +4858,14 @@ private theorem funding_pass_selected {fork : Fork} {stop : PendingDeposit → B
       · cases ok
       rename_i result passed
       cases ok
-      have chosen := fun i hi => funding_deposit_selection early credited i (selected i hi)
+      have chosen := fun i hi => funding_deposit_selection
+        (absurd · (Nat.not_le_of_lt early)) credited i (selected i hi)
       have ih := funding_pass_selected indices early (deposits := rest) passed
         ((applyPendingDeposit_kept credited).1 matched) chosen
       have unchanged : ∀ i ∈ indices,
           actualBalanceAt ⟨fork, t⟩ i = actualBalanceAt ⟨fork, s⟩ i := by
         intro i hi
-        apply funding_withdrawn_deposit (exited := status.1) early _ credited i (selected i hi)
+        apply funding_withdrawn_deposit (exited := status.1) _ credited i (selected i hi)
         have eq : status = (status.1, true) := by cases status; simp_all
         exact eq ▸ (liftAccessor_ok.mp statusOk)
       simpa only [Finset.sum_congr rfl (fun i hi => congrArg
@@ -4872,7 +4890,8 @@ private theorem funding_pass_selected {fork : Fork} {stop : PendingDeposit → B
     cases ok
     have ih := funding_pass_selected indices early (deposits := rest) passed
       ((applyPendingDeposit_kept credited).1 matched)
-      (fun i hi => funding_deposit_selection early credited i (selected i hi))
+      (fun i hi => funding_deposit_selection
+        (absurd · (Nat.not_le_of_lt early)) credited i (selected i hi))
     have spent := (Uint64.addChecked_ok_iff.mp
       (mapError_ok_iff.mp (liftAccessor_ok.mp totalOk))).2
     have credit := (funding_selected_credit s t indices).trans
