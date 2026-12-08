@@ -1269,7 +1269,8 @@ private theorem reached_exit_delay {g x z : ForkedBeaconState preset} {high : Na
       v.exitEpoch ≠ FAR_FUTURE_EPOCH → v.exitEpoch.toNat + 2 ≤ v.withdrawableEpoch.toNat := by
   obtain ⟨-, -, -, -, -, -, -, -, -, delay, -, -, -, -⟩ := guard
   intro i v found assigned
-  have delayed := (shared.append pre).exit_withdrawable_delay genesis early i v found assigned
+  have delayed := (shared.append pre).exit_withdrawable_delay genesis
+    (absurd · (Nat.not_le_of_lt early)) i v found assigned
   omega
 
 private theorem finite_of_earlier {z y : ForkedBeaconState preset}

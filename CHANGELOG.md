@@ -2545,6 +2545,9 @@ Not yet released.
   `Step.balanceEvents_ok_any_fork`, `Run.balanceEvents_ok_any_fork`, `segment_events_cases_any_fork` and `run_cuts_le_any_fork` no longer take `beforePq`, as on master.
   `processUpgrades_validators_of_electra`, `processUpgrades_retained_data` and `advanceSlotAcross_consolidationQueue` take `PqUncrossed` of their two ends in place of `beforePq`; `processUpgrades_eq_of_pq_le` shows that no upgrade runs from PQ.
   `slot_delayed_slashing_nondebit`, `slashing_step_count_le`, `floorSlash_step_bound`, `withdrawal_site_floor`, `FloorTrace.excess`, `FloorTrace.event_any_fork`, `FloorTrace.step_events`, `FloorTrace.step_general_of_route` and `FloorTrace.step` take `PqUncrossed` of the two ends of their step in place of `beforePq`.
+  `Run.exit_withdrawable_delay` holds at every fork: it takes `delays : .pq ≤ last.fork → config.WithdrawalDelaysOrdered` in place of `early`.
+  `Config.WithdrawalDelaysOrdered` (`Transition/UpgradePq.lean`) says that `UNREGISTERED_VALIDATOR_WITHDRAWABILITY_DELAY` is at least `MIN_VALIDATOR_WITHDRAWABILITY_DELAY`, and `Config.withdrawalDelaysOrdered_mainnet` and `Config.withdrawalDelaysOrdered_minimal` prove it for both configurations.
+  `EpochStage.Edge.exit_withdrawable_delay` and `deposit_prefix_facts` no longer take `early`.
   `step_weight`, `step_base_split`, the `intervalGain_*` theorems and `joining_growth_from_admission` no longer take `delay`.
   The delegated-branch lemmas of `Execution/Proofs/Evm/Call/Reads.lean` take `isProtocolVerifier fork address = false`.
 - In Lean, the execution layer calls the two PQ registration contracts of EIP-8483 at the end of each block from Hegotá ([#5689](https://github.com/ethereum/EthLib/issues/5689)).

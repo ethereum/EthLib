@@ -2563,7 +2563,7 @@ private theorem reservedEvent_processPendingDeposits_cover {fork : Fork}
     rw [epoch]
     exact transported.1
 
-theorem deposit_prefix_facts {fork : Fork} {s t : BeaconState preset fork} (early : fork < .pq)
+theorem deposit_prefix_facts {fork : Fork} {s t : BeaconState preset fork}
     (trace : EpochTrace (EpochStage.action config checks)
       [.justification, .inactivity, .rewards, .registry, .slashings, .eth1Reset] s t)
     (ordered : PendingConsolidationsOrdered config (getCurrentEpoch s).toNat s)
@@ -2593,7 +2593,7 @@ theorem deposit_prefix_facts {fork : Fork} {s t : BeaconState preset fork} (earl
     have member := prior.1 k List.mem_cons_self
     refine ⟨fun j inside => prior.1 j (List.mem_cons_of_mem k inside),
       edge.slot_eq.trans prior.2.1, edge.pendingConsolidationsOrdered prior.2.2.1,
-      ?_, edge.exit_withdrawable_delay early prior.2.2.2.2⟩
+      ?_, edge.exit_withdrawable_delay prior.2.2.2.2⟩
     by_cases justification : k = .justification
     · subst k
       have registry := (edge.records ⟨nofun, nofun, nofun, nofun, nofun, nofun⟩).1

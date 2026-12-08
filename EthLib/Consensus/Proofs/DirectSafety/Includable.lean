@@ -415,7 +415,8 @@ private theorem slashable_of_nextEpoch {config : Config} {checks : SignatureChec
       exact slashable_of_active turned ordered epochTurn midFound midActiveNext currentFound
         unslashed
     · -- An exit set by `advanced` is after the epoch of `x`, and the delay follows it.
-      have delay := extended.exit_withdrawable_delay genesis early i mid midFound midFar
+      have delay := extended.exit_withdrawable_delay genesis (absurd · (Nat.not_le_of_lt early))
+        i mid midFound midFar
       have rises := (stays.withdrawable midFar).1
       have exitAfter := UInt64.lt_iff_toNat_lt.mp midActive.2
       rw [UInt64.le_iff_toNat_le] at rises
@@ -424,7 +425,8 @@ private theorem slashable_of_nextEpoch {config : Config} {checks : SignatureChec
     have exact := shared.withdrawable_eq_exit_delay genesis early i validator found xUnslashed
     have midExit := midLife.exitEpoch far
     have midFar : mid.exitEpoch ≠ FAR_FUTURE_EPOCH := by rw [midExit]; exact far
-    have delay := extended.exit_withdrawable_delay genesis early i mid midFound midFar
+    have delay := extended.exit_withdrawable_delay genesis (absurd · (Nat.not_le_of_lt early))
+      i mid midFound midFar
     have rises := (stays.withdrawable midFar).1
     rw [UInt64.le_iff_toNat_le] at rises
     rw [midExit] at delay

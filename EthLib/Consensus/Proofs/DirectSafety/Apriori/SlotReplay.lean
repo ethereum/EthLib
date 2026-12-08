@@ -285,7 +285,7 @@ private theorem epochInput_facts {g x u : ForkedBeaconState preset}
   obtain ⟨_, rfl⟩ := processSlot_ok cached
   exact ⟨invariant.balancesMatch, invariant.exitsOrdered,
     run.pendingConsolidationsOrdered genesis delay early,
-    run.exit_withdrawable_delay genesis early,
+    run.exit_withdrawable_delay genesis (absurd · (Nat.not_le_of_lt early)),
     run.activationExitOrder genesis early,
     run.effectiveBalance_capped genesis caps,
     run.pendingConsolidations_apart genesis,
