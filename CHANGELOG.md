@@ -2370,6 +2370,9 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, `PinDrift.Internal.step_balance_le` (`Consensus/Proofs/ForkChoice/FastConfirmation/PinDriftBound/Keys.lean`) and `PinDrift.Internal.step_flip_epoch` (`PinDriftBound/ExitCharges.lean`) drop the premise that the step ends before Gloas, which they did not read (part of [#2056](https://github.com/ethereum/EthLib/issues/2056)).
+  The pin drift reads its replays through the any-fork forms.
+
 - In Lean, from Gloas, the fast confirmation rule's pin reserve reads the deposit churn at `MAX_PER_EPOCH_ACTIVATION_CHURN_LIMIT_GLOAS` and the exit carry at the larger of the finalized state's carry and the window's exit churn (part of [#2056](https://github.com/ethereum/EthLib/issues/2056)).
   `pinTerms` (`Consensus/Proofs/ForkChoice/FastConfirmation/QuorumReserve.lean`) changes only from Gloas, so `pinReserve` is unchanged before it.
 

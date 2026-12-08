@@ -181,16 +181,16 @@ theorem le_pinReserve (h : Setting config checks g split fin pulled anc counted 
   have highLe : highC ≤ (getCurrentEpoch pulled).toNat := by omega
   have highLeR : high ≤ (getCurrentEpoch pulled).toNat := by omega
   clear hHigh hHighC
-  obtain ⟨events, replayed⟩ := tail.balanceEvents_ok h.early high
-  obtain ⟨eventsC, replayedC⟩ := tailC.balanceEvents_ok h.early highC
+  obtain ⟨events, replayed⟩ := tail.balanceEvents_ok_any_fork high
+  obtain ⟨eventsC, replayedC⟩ := tailC.balanceEvents_ok_any_fork highC
   have key := drift_le_costs h
   have tC := stake_le_total totalOk
   have tR := stake_le_total pulledOk
   obtain ⟨toFin⟩ := h.toFin
   obtain ⟨fromFin⟩ := h.fromFin
   obtain ⟨b, toB, pre, sameEpoch, link, earlier, shape⟩ := split_epoch_start toFin fromFin
-  obtain ⟨eventsF, replayedF⟩ := fromFin.balanceEvents_ok h.early high
-  obtain ⟨eventsP, replayedP⟩ := pre.balanceEvents_ok h.early highC
+  obtain ⟨eventsF, replayedF⟩ := fromFin.balanceEvents_ok_any_fork high
+  obtain ⟨eventsP, replayedP⟩ := pre.balanceEvents_ok_any_fork highC
   have sV := two_le_three (Internal.cV_le (config := config) h high endEpoch events fromFin
     replayedF
     tailC highC endEpochC replayedC)
