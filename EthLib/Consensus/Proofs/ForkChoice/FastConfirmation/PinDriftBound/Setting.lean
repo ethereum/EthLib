@@ -197,6 +197,14 @@ theorem Setting.finIndexable {g : ForkedBeaconState preset}
   obtain ⟨toFin⟩ := h.toFin
   exact (run_justified_separated toFin h.genesis).1.registryIndexable
 
+/-- Each position of the registry of the split state fits a 64-bit index. -/
+theorem Setting.splitIndexable {g : ForkedBeaconState preset}
+    {split fin pulled anc counted : BeaconState preset fork} {V : Finset ValidatorIndex}
+    (h : Setting config checks g split fin pulled anc counted V) : split.RegistryIndexable := by
+  obtain ⟨toFin⟩ := h.toFin
+  obtain ⟨fromFin⟩ := h.fromFin
+  exact (run_justified_separated (toFin.append fromFin) h.genesis).1.registryIndexable
+
 /-- Each position of the registry of the pulled state fits a 64-bit index. -/
 theorem Setting.pulledIndexable {g : ForkedBeaconState preset}
     {split fin pulled anc counted : BeaconState preset fork} {V : Finset ValidatorIndex}
@@ -2163,8 +2171,7 @@ theorem slotDeposit_zero_pre {g : ForkedBeaconState preset} (genesis : Genesis c
     (delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat) (i high : ℕ) :
     Internal.creditScan (fun _ => false) (fun s => decide (s = .deposits)) i high tail = 0 := by
   refine Internal.creditScan_eq_zero_of_steps _ _ i high tail fun {m n} step member => ?_
-  obtain ⟨pre, post, -, -, -⟩ := DirectSafety.Apriori.Internal.Run.contains_step_facts member
-    (Nat.lt_trans before (by decide))
+  obtain ⟨pre, post, -, -⟩ := DirectSafety.Apriori.Internal.Run.contains_step_split_epoch member
   have nBefore : n.fork < .pectra :=
     Nat.lt_of_le_of_lt (fork_le_of_chainSteps post.chainSteps) before
   cases step with

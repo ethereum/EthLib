@@ -1262,7 +1262,7 @@ private theorem cut_whistle (h : Setting config checks g split fin pulled anc co
         (UInt64.ofNat z).toNat = z := by
       have inside := Finset.mem_range.mp (Finset.mem_filter.mp hz).1
       exact UInt64.toNat_ofNat_of_lt'
-        (inside.trans (BeaconState.validators_size_lt_of_lt_glamsterdam h.early pulled))
+        (inside.trans_le h.pulledIndexable)
     refine Finset.sum_le_sum_of_injOn UInt64.ofNat ?_ ?_ ?_ (fun _ _ _ => Nat.zero_le _)
     · intro x hx y hy same
       rw [← round x hx, ← round y hy, same]
@@ -1735,7 +1735,7 @@ private theorem syncF_run_le (h : Setting config checks g split fin pulled anc c
               .ok (getActiveValidatorIndices fin (getCurrentEpoch fin)) := by
             rw [getActiveValidatorIndicesChecked_eq_ok_iff]
             intro position inside _
-            exact inside.trans (BeaconState.validators_size_lt_of_lt_glamsterdam h.early fin)
+            exact inside.trans_le h.finIndexable
           have okFin : getTotalActiveBalance fin = .ok T := by
             unfold getTotalActiveBalance
             rw [checked]
@@ -2063,8 +2063,8 @@ theorem budget_sync (h : Setting config checks g split fin pulled anc counted V)
     cases step with
     | slot _ => trivial
     | @block f before after engine signed due ok =>
-      obtain ⟨pre, -, -, -, -⟩ :=
-        DirectSafety.Apriori.Internal.Run.contains_step_facts member h.early
+      obtain ⟨pre, -, -, -⟩ :=
+        DirectSafety.Apriori.Internal.Run.contains_step_split_epoch member
       intro p found inK
       obtain ⟨v, inEK, same⟩ := Finset.mem_image.mp (hPK ▸ inK)
       -- v exits at R by the finalized epoch, so the finalized state has its record and exit
