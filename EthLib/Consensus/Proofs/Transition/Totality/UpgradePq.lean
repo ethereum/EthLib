@@ -16,7 +16,9 @@ The upgrade to PQ does five things that can fail:
 - It cuts each payload committee of the window to the size of PQ.
 - It draws the first window of aggregation committees, on the new state.
 
-Each succeeds under a bound on the state, except the draws, whose end stays an assumption.
+Each succeeds under a bound on the state or the preset.
+
+The draws are the exception: their end stays an assumption.
 -/
 
 @[expose] public section
@@ -88,7 +90,7 @@ theorem computeBuilderPendingPayments_exists_ok {pre : BeaconState preset .hegot
 
 /-- The builder withdrawals of a Heze state are computed under bounds.
 
-The registry is within its limit, and the effective balances sum to less than `2^64`.
+The validator registry is within its limit, and the effective balances sum to less than `2^64`.
 
 An epoch has at least six slots, so the quorum of a payment fits in 64 bits.
 
@@ -141,7 +143,9 @@ def PqWindowDrawsEnd (config : Config) (pre : BeaconState preset .hegota) : Prop
 
 /-- The conditions under which the upgrade of a Heze state to PQ succeeds.
 
-They are bounds on the state, except the end of the draws of the first window.
+They are bounds on the state and conditions on the preset.
+
+The exception is the end of the draws of the first window.
 
 That window holds the aggregation committees of the current epoch and of the seed lookahead.
 
@@ -163,7 +167,7 @@ structure PqUpgradeReady (config : Config) (pre : BeaconState preset .hegota) : 
   slots : 6 ≤ preset.SLOTS_PER_EPOCH.toNat
   /-- The registry holds at most `2^40` validators. -/
   few : pre.validators.data.size ≤ 2 ^ 40
-  /-- The registry is within its limit. -/
+  /-- The validator registry is within its limit. -/
   within : pre.RegistryWithinLimit
   /-- Let `n` be the number of validators and `c` the most committees of a slot at PQ.
 

@@ -989,7 +989,6 @@ theorem mapIdxM_ok_getElem {ε α β : Type} {g : Nat → α → Except ε β} {
   rw [Array.getElem?_toList, Array.getElem?_eq_getElem (same ▸ inside)] at found
   rw [mapped, Option.some.inj found]
 
-
 /-- An indexed map over a list succeeds when each step succeeds, at its index. -/
 private theorem mapIdxM_go_exists_ok {ε α β : Type} {g : Nat → α → Except ε β} :
     ∀ (inputs : List α) (acc : Array β),

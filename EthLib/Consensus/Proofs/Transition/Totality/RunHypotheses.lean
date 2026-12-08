@@ -104,9 +104,9 @@ structure EpochDraws (config : Config) (checks : SignatureChecks)
       windowed.validators.data.size ≤ 2 ^ 40 →
       AggregationDrawsEnd config windowed (getCurrentEpoch state + preset.MIN_SEED_LOOKAHEAD + 1)
 
-/-- The draws of the upgrade from the fork of a state stop at a validator at the cap.
+/-- The draws of the upgrade from the fork of a state end.
 
-The draws of the upgrade to PQ are the exception: no fact at the cap makes them end. -/
+They stop at a validator at the cap, except those of the upgrade to PQ, whose end is assumed. -/
 def UpgradeDraws (config : Config) (forked : ForkedBeaconState preset) : Prop :=
   match forked with
   -- The upgrade to Altair draws a sync committee.
