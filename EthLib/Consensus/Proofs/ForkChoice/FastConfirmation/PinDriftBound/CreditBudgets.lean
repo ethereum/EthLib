@@ -193,7 +193,8 @@ private theorem pending_key_claim (h : Setting config checks g split fin pulled 
     · refine List.sum_eq_zero fun n member => ?_
       obtain ⟨e, eMember, rfl⟩ := List.mem_map.mp member
       have order := DirectSafety.replay_event_fork_le_any_fork toFin (fromFin.append pre)
-        h.genesis (Nat.lt_trans aEarly (by decide)) (getCurrentEpoch pulled).toNat aInside prior
+        h.genesis (.inl (Nat.lt_trans aEarly (by decide))) (getCurrentEpoch pulled).toNat aInside
+        prior
         priorOk e eMember
       have before : ¬ .pectra ≤ e.before.fork := fun later =>
         electra (Nat.le_trans later (Nat.le_trans order aFork))

@@ -2896,11 +2896,11 @@ theorem Run.consolidation_credits_le_X_targets {g x y : ForkedBeaconState preset
 
 /-! ## An exit assigned along a run has a departure charge -/
 
-/-- Along a run before Gloas, a validator can gain an exit epoch only through a departure charge.
+/-- Along a run before PQ, a validator can gain an exit epoch only through a departure charge.
 
 The charge is at that exit epoch. -/
 theorem Run.charge_of_exit {x y : ForkedBeaconState preset}
-    (tail : Run config checks x y) (early : y.fork < .glamsterdam)
+    (tail : Run config checks x y) (beforePq : y.fork < .pq)
     (i : ℕ) (unset : ∀ v, x.state.validators.data[i]? = some v → v.exitEpoch = FAR_FUTURE_EPOCH)
     (v : Validator) (found : y.state.validators.data[i]? = some v)
     (assigned : v.exitEpoch ≠ FAR_FUTURE_EPOCH) :
@@ -2908,19 +2908,18 @@ theorem Run.charge_of_exit {x y : ForkedBeaconState preset}
   cases initial : x.state.validators.data[i]? with
   | some w =>
     exact tail.departure_charge_of_assigned i w v initial found (unset w initial) assigned
-      (.inl (Nat.lt_trans early (by decide)))
+      (.inl beforePq)
   | none =>
     obtain ⟨m, n, pre, step, post, rfl, absent, arrived⟩ := Run.split_at_flip tail
       (fun z => i < z.state.validators.data.size)
       (Nat.not_lt.mpr (Array.getElem?_eq_none_iff.mp initial))
       (Array.getElem?_eq_some_iff.mp found).1
-    have earlyN : n.fork < .glamsterdam :=
-      Nat.lt_of_le_of_lt (fork_le_of_chainSteps post.chainSteps) early
     have read := Array.getElem?_eq_getElem arrived
-    have pending := (step.new_validators_unassigned earlyN i _ (Nat.le_of_not_lt absent) read).2
+    have pending := (step.new_validators_unassigned_any_fork
+      (Nat.lt_of_le_of_lt (fork_le_of_chainSteps post.chainSteps) beforePq) i _
+      (Nat.le_of_not_lt absent) read).2
     obtain ⟨c, member, index, epoch⟩ :=
-      post.departure_charge_of_assigned i _ v read found pending assigned
-        (.inl (Nat.lt_trans early (by decide)))
+      post.departure_charge_of_assigned i _ v read found pending assigned (.inl beforePq)
     exact ⟨c, by rw [Run.departureCharges_append]; exact List.mem_append_right _ member, index,
       epoch⟩
 

@@ -946,7 +946,8 @@ private theorem slashedC_retained (h : Setting config checks g split fin pulled 
   have late : (getCurrentEpoch pulled).toNat + 1 <
       wC.exitEpoch.toNat + config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat := by
     by_cases unset : vS.exitEpoch = FAR_FUTURE_EPOCH
-    · obtain ⟨c, mem, -, epoch⟩ := Internal.Run.charge_of_exit tailC h.early i.toNat
+    · obtain ⟨c, mem, -, epoch⟩ := Internal.Run.charge_of_exit tailC
+        (Nat.lt_trans h.early (by decide)) i.toNat
         (fun v found => by
           rw [foundS] at found
           cases found
@@ -2268,7 +2269,8 @@ private theorem created_credC_le (h : Setting config checks g split fin pulled a
   have markedC : wc.slashed = true := by simpa [foundC] using slashedC
   have assignedC := run_slashed_exit_assigned ((shared.append fromFin).append tailC) h.genesis
     h.caps (Internal.Setting.delay h) i wc foundC markedC
-  obtain ⟨c, inRun, index, -⟩ := Internal.Run.charge_of_exit tailC h.early i
+  obtain ⟨c, inRun, index, -⟩ := Internal.Run.charge_of_exit tailC
+      (Nat.lt_trans h.early (by decide)) i
     (fun v found => absurd (Array.getElem?_eq_some_iff.mp found).1 created) wc foundC assignedC
   have late := DirectSafety.Run.departureCharges_epoch_ge_start_of_indexable tailC
     (.inl (Internal.Setting.beforePq h))
@@ -2852,7 +2854,8 @@ private theorem whistle_exited (h : Setting config checks g split fin pulled anc
       have marked : w.slashed = true := by simpa [foundC] using flags.2
       have assigned := (Internal.CapStep.run tailC h.caps).1.appended
         (Internal.Setting.delay h) i w (Nat.le_of_not_lt created) foundC marked
-      obtain ⟨c, inRun, index, -⟩ := Internal.Run.charge_of_exit tailC h.early i
+      obtain ⟨c, inRun, index, -⟩ := Internal.Run.charge_of_exit tailC
+          (Nat.lt_trans h.early (by decide)) i
         (fun v found => absurd (Array.getElem?_eq_some_iff.mp found).1 created) w foundC assigned
       exact ⟨c, inRun, index⟩
   set T2 := S2.filter fun i => ∃ c ∈ tailC.departureCharges, c.index = i with hT2

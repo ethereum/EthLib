@@ -1142,7 +1142,7 @@ private theorem source_rounding_of_resources
         positive numeric gap aBound fun i member pos => by
           obtain ⟨e, eMem, ePos⟩ := positiveEvent i member pos
           have order := replay_event_fork_le_any_fork shared tail supported.1
-            (Nat.lt_trans pre (by decide)) high supported.2.2.2.2.2.1 events replayed e eMem
+            (.inl (Nat.lt_trans pre (by decide))) high supported.2.2.2.2.2.1 events replayed e eMem
           have before : ¬ .pectra ≤ e.before.fork :=
             Nat.not_le_of_lt (Nat.lt_of_le_of_lt order pre)
           simp [floorPartialDebit, before] at ePos

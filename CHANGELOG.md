@@ -102,6 +102,13 @@ Not yet released.
   `FrameHashCollision` (new) names these collisions, and `not_frameHashCollision_self` (new) shows that no transaction collides with itself.
   `typedBytes_injective` (new, `Execution/Proofs/Transactions/Envelope.lean`) shows that the type byte, then a payload, determines the payload.
   No rule of validity is needed, since the witness hash binds the proofs that the signature hash elides.
+
+- In Lean, a step leaves the validators it appends with no assigned epoch at every fork before PQ (part of [#2056](https://github.com/ethereum/EthLib/issues/2056)).
+  `Step.new_validators_unassigned_any_fork` (new, `Consensus/Proofs/ForkChoice/BlockRuns.lean`) states it: from Gloas a block appends no validator.
+  `advanceSlotAcross_new_validators_unassigned` (new, `Consensus/Proofs/Transition/RegistryLifecycle.lean`) states the slot case.
+  On the PQ branch both take the premise that the step ends before PQ: from PQ a pending deposit may make its new validator exit in the same epoch step, and the upgrade to PQ makes each validator that did not register exit.
+  The pin of the fast confirmation rule reads it where it read the before-Gloas form.
+
 - In Lean, the proof that the departure charges of the counting branch of the fast confirmation rule's pin fit the reserve's queue window no longer reads the setting's premise that it is before Gloas; its Gloas case reads the exit and consolidation churns of EIP-8061 (part of [#2056](https://github.com/ethereum/EthLib/issues/2056)).
   `PinTerms.exitChurnGloas` (new, `Consensus/Proofs/ForkChoice/FastConfirmation/QuorumReserve.lean`) names the Gloas exit churn that `pinTerms` reads, with the same value; `pinTerms` reads the Gloas consolidation churn through `DirectSafety.Apriori.gloasConsolidationChurn`, also with the same value.
 
@@ -2624,6 +2631,18 @@ Not yet released.
   `PqProposalConditions.exists_leafKeyPairs` gives the former form, so `plausible_liveness_beacon_pq`, `plausible_liveness_beacon_pq_of_share` and `plausible_liveness_beacon_pq_late` keep their shape and take the new conditions.
   `XmssSignerRun.exists_of_room` (`Cryptography/Proofs/Xmss/Leaves.lean`) builds the run of a signer whose counter has room, `XmssDuty.exists_run_of_room` draws a list of duties in it, and `XmssDuty.drawnLeaf_fresh` (`Consensus/Proofs/XmssLeaves.lean`) shows that each duty gets a fresh leaf of the key.
 
+- In Lean, the pending deposits of an epoch succeed at PQ too ([#5627](https://github.com/ethereum/EthLib/issues/5627)).
+  `processPendingDeposits_total` and `processPendingBalances_total` (`Consensus/Proofs/Transition/Totality/PendingDeposits.lean`) take, from PQ, that the current epoch plus `MIN_VALIDATOR_WITHDRAWABILITY_DELAY` fits in 64 bits, in place of the premise that the fork is before PQ.
+  A legacy deposit at PQ reads that sum as the withdrawable epoch of the validator it makes; from PQ no deposit signature is checked, and a legacy top-up reads the validator it finds.
+  `applyPendingDeposit_exists_ok_any_fork` (new) states one deposit at every fork, and `applyPendingDeposit_exists_ok` is its case before PQ.
+  Migration: pass the absurd function of the old premise.
+
+- In Lean, three a priori lemmas that took an end before PQ hold across it now ([#5627](https://github.com/ethereum/EthLib/issues/5627)).
+  `DirectSafety.increment_le_ceiling_of_guard` (`Consensus/Proofs/DirectSafety/CeilingFloor.lean`) takes the assumption that no two keys of the run derive one legacy key at the upgrade to PQ, in place of the premise that the fork is before PQ.
+  `DirectSafety.replay_event_fork_le_any_fork` (`Consensus/Proofs/DirectSafety/IntervalBounds.lean`) takes `PqUncrossed x.fork y.fork`, so a run that starts at PQ is covered.
+  `DirectSafety.funding_deposit_capacity_rate` (`Consensus/Proofs/DirectSafety/IntervalFunding.lean`) takes from PQ a positive least withdrawal delay (`Config.WithdrawalDelayPositive`), as `funding_deposit_run_rate` does.
+  Migration: pass `shared.not_legacyKeyCollision_of_lt_pq`, `.inl` of the old premise, or the absurd function of it.
+
 - On the PQ branch, the draw of a leanXMSS leaf fails once the counter reaches `XMSS_KEY_LEAVES` (`2^32`), the number of leaves of a key, as the PQ honest validator asks; it failed only at the last 64-bit counter, `2^64 - 1` ([#5627](https://github.com/ethereum/EthLib/issues/5627)).
   `getNextXmssLeafIndex` (`Cryptography/Xmss/Leaves.lean`) returns the new `XmssLeafError.keyExhausted` in place of an `ArithError`.
   `getNextXmssLeafIndex_ok_iff` states that the counter is below `XMSS_KEY_LEAVES`, `getNextXmssLeafIndex_ok_of_lt` takes that, and `XmssSignerStep.sign_of_lt` takes it of the counter in memory.
@@ -2840,6 +2859,10 @@ Not yet released.
   `Consensus/Xmss.lean` and `Consensus/Vrf.lean` are removed.
   No statement or definition changes.
   Migration: import the new module, and open `Cryptography.Xmss` or `Cryptography.Vrf`, or qualify the names.
+
+- In Lean, `PinDrift.Internal.Run.charge_of_exit` (`Consensus/Proofs/ForkChoice/FastConfirmation/PinDriftBound/Keys.lean`) drops the premise that the run ends before Gloas (part of [#2056](https://github.com/ethereum/EthLib/issues/2056)).
+  On the PQ branch it takes instead the premise that the run ends before PQ: from PQ a pending deposit may make its new validator exit in the same epoch step.
+
 - In Lean, the pin's guard `pinGuardAt` of the fast confirmation rule reads the a priori guard with the churns of Gloas from Gloas, and its band holds at every fork, under the PQ guard on the PQ branch (part of [#2056](https://github.com/ethereum/EthLib/issues/2056)).
   `pinGuardAt` (`Consensus/Proofs/ForkChoice/FastConfirmation/PinDriftBound/Band.lean`) reads `aprioriGuardAtWith config (decide (.glamsterdam ≤ x.fork))`; before Gloas it is unchanged, and `pinGuardAt.apriori` reads the old guard from it.
   `pinGuardAt_of_electra` takes the flagged guard; `ratio_of_pinGuard` and `PinDrift.Internal.first_floor_of_guard` conclude on the flagged ceiling and floor.

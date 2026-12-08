@@ -1711,28 +1711,38 @@ private theorem newUnassigned_processBlock {block : BeaconBlock preset fork}
   · cases synced
     exact kept
 
+/-- At every fork before PQ, a slot step leaves the validators it appends with no assigned epoch.
+
+It appends them in the pending deposits of its epoch step, after the registry updates.
+
+The later stages of the epoch step and the upgrades before PQ keep them unassigned.
+
+From PQ a pending deposit may make its new validator exit in the same epoch step.
+
+The upgrade to PQ also makes each validator that did not register exit. -/
+theorem advanceSlotAcross_new_validators_unassigned {m n : ForkedBeaconState preset}
+    (ok : advanceSlotAcross config checks m = .ok n) (beforePq : n.fork < .pq) :
+    ∀ (i : Nat) (w : Validator), m.state.validators.data.size ≤ i →
+      n.state.validators.data[i]? = some w →
+      w.activationEpoch = FAR_FUTURE_EPOCH ∧ w.exitEpoch = FAR_FUTURE_EPOCH := by
+  have mEarly : m.fork < .pq :=
+    Nat.lt_of_le_of_lt (ChainStep.slot ok).fork_le beforePq
+  obtain ⟨advanced, slotOk, upgrades⟩ := bind_ok_iff.mp ok
+  exact processUpgrades_induction_within (forked := ⟨m.fork, advanced⟩)
+    (property := fun post => UnassignedFrom m.state.validators.data.size post.state)
+    (fun held next before => UnassignedKept.upgradeNext next before _ held)
+    (newUnassigned_advanceSlot mEarly slotOk) upgrades (.inl beforePq)
+
 /-- At every fork before Gloas, a step leaves the validators it appends with no assigned epoch.
 
-A block appends them in its operations.
-
-A slot appends them in the pending deposits of its epoch step, after the registry updates.
-
-The later stages of the epoch step and the upgrades keep them unassigned. -/
+A block appends them in its operations, and a slot in the pending deposits of its epoch step. -/
 theorem Step.new_validators_unassigned {m n : ForkedBeaconState preset}
     (step : Step config checks m n) (early : n.fork < .glamsterdam) :
     ∀ (i : Nat) (w : Validator), m.state.validators.data.size ≤ i →
       n.state.validators.data[i]? = some w →
       w.activationEpoch = FAR_FUTURE_EPOCH ∧ w.exitEpoch = FAR_FUTURE_EPOCH := by
-  have mEarly : m.fork < .pq :=
-    Nat.lt_trans (Nat.lt_of_le_of_lt step.chainStep.fork_le early) (by decide)
   cases step with
-  | slot ok =>
-    obtain ⟨advanced, slotOk, upgrades⟩ := bind_ok_iff.mp ok
-    exact processUpgrades_induction_within (forked := ⟨m.fork, advanced⟩)
-      (property := fun post => UnassignedFrom m.state.validators.data.size post.state)
-      (fun held next before => UnassignedKept.upgradeNext next before _ held)
-      (newUnassigned_advanceSlot mEarly slotOk) upgrades
-      (.inl (Nat.lt_trans early (by decide)))
+  | slot ok => exact advanceSlotAcross_new_validators_unassigned ok (Nat.lt_trans early (by decide))
   | block engine signed due ok =>
     obtain ⟨run, rfl⟩ := applySignedBlock_steps ok
     exact newUnassigned_processBlock early run.processedOk
