@@ -2738,10 +2738,10 @@ Not yet released.
   `UpgradeReady` (`UpgradeNext.lean`) is `PqUpgradeReady` at Heze in place of `False`, and `upgradeNext_exists_ok` covers the upgrade to PQ.
   `UpgradeDraws` and `UpgradeDrawsEnd` (`RunHypotheses.lean`) are `PqWindowDrawsEnd` (new) at Heze in place of `True`: the draws of the first window end, on the new state; no fact at the cap makes them end.
   `committeeWindowEntries_exists_ok` (new, `PtcWindow.lean`) is the part shared by the first windows of payload and aggregation committees; `mapIdxM_exists_ok`, `vector_mapM_exists_ok` and `vector_mapM_ne_error` (new, `Base/Proofs/MapM.lean`) are general.
-  `RunConditions.beforePq` and `ChainHolds.beforePq` stay: a chain across PQ still needs its potential, its departures, its participation flags and its queue of consolidations across the upgrade, and `PaymentsInside` at Heze, which a bounded run does not carry.
+  `ChainHolds.beforePq` stays: a chain across PQ still needs its potential, its departures, its participation flags and its queue of consolidations across the upgrade.
   Migration: a proof of `UpgradeDraws` or `UpgradeDrawsEnd` at Heze gives `PqWindowDrawsEnd`; a run before PQ never reads it.
 
-- In Lean on the PQ branch, a bounded run is ready for the upgrade to PQ, and its conditions no longer end before PQ ([#5627](https://github.com/ethereum/EthLib/issues/5627)).
+- In Lean on the PQ branch, a bounded Heze state is ready for the upgrade to PQ, and `beforePq` moves from `RunConditions` to `ChainConditions` and the run theorems ([#5627](https://github.com/ethereum/EthLib/issues/5627)).
   `UpgradeReady.of_run` (`Consensus/Proofs/Transition/Totality/RunStep.lean`) proves `PqUpgradeReady` at Heze in place of an absurd case, and takes `paid : ForkedPaymentsInside forked` (new, `UpgradePq.lean`): at Heze each pending payment with an amount names a builder, at other forks nothing.
   A run from genesis gives it (`ForkedPaymentFacts.paymentsInside`, through `BuilderDebtCovered.paymentsInside`, both new); the bounds of a run do not, so it stays a premise.
   `PqWindowDrawsEnd.ends` and `computeValidators_effective_le` (new) carry the cap of the draw from the Heze validators to the new ones.
@@ -2756,7 +2756,6 @@ Not yet released.
   From PQ a legacy deposit adds a validator that exits at the current epoch, which the exit ceiling of the run already covers.
   `EpochDraws` and `EpochDrawsEnd` (`RunHypotheses.lean`) gain `aggregation`: from PQ, the draws of the aggregation committees of the epoch after the seed lookahead end, in the form that the epoch transition reads.
   `RunConditions.loadRoom` bounds the larger of `PTC_SIZE` and `PTC_SIZE_PQ` times the registry load, in place of `PTC_SIZE`; `ptcSize_toNat_le_max` (new) bounds the size of a payload committee by it.
-  `RunConditions.beforePq` stays, until the upgrade to PQ is shown to succeed.
   From PQ that end is an assumption, as for the epoch transition itself.
   Migration: drop `early`; give `aggregation` as a function that is absurd before PQ, and prove `loadRoom` for the larger of `PTC_SIZE` and `PTC_SIZE_PQ`.
 

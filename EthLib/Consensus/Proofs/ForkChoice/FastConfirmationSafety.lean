@@ -43,7 +43,7 @@ The alternatives are a collision of two honest stores and four kinds of accounta
 -/
 theorem Execution.confirmedWalk_end_on_honest_heads [DecidablePred (· ∈ J)]
     {Δ limit : ℕ} {horizon : Epoch} {anchor : Store preset fork} {g : ForkedBeaconState preset}
-    -- Every fork before PQ, Phase 0 included: the quorum drift bound reads BLS keys.
+    -- Every fork before PQ, Phase 0 included: the drift bound reads the pending deposits and keys.
     (beforePq : fork < .pq)
     -- The run starts from genesis, verifies signatures with BLS and reaches the anchor state.
     (pre : Run config .bls g ⟨fork, anchorState⟩) (genesis : Genesis config .bls g)

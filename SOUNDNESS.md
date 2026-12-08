@@ -10380,10 +10380,10 @@ These theorems take the same positive quorum and at least two slots in an epoch,
 `processSlotsAcross_exists_ok_of_run` (`Proofs/Transition/Totality/Run.lean`) puts these steps together: from a bounded state, every slot advance within a horizon succeeds.
 The advance applies no block, so the theorem covers a run of empty slots, with the upgrades on the way.
 The horizon is a number of epochs that the conditions of the run fix (`RunConditions`).
-On the PQ branch the run also ends before the first epoch of PQ (`beforePq`), since a chain does not yet carry its bounds across the upgrade to PQ.
-The upgrade itself succeeds from a bounded Heze state (`UpgradeReady.of_run`), given that each pending payment with an amount names a builder (`ForkedPaymentsInside`), which a run from genesis gives and the bounds do not.
 It is at most the epochs in which the inactivity scores, which grow by the score bias, still fit with the largest cap (`Preset.horizon`).
 On mainnet, from scores of zero, that is 2251799 epochs, about 27 years, and the mainnet corollary uses `2.25 * 10^6`.
+On the PQ branch the run also ends before the first epoch of PQ (`beforePq`), since a chain does not yet carry its bounds across the upgrade to PQ.
+The upgrade itself succeeds from a bounded Heze state (`UpgradeReady.of_run`), given that each pending payment with an amount names a builder (`ForkedPaymentsInside`), which a run from genesis gives under the conditions of `Run.paymentFacts` and the bounds do not.
 The state at the start must keep the facts of a run (`RunHolds`).
 They are the invariant of the state transition, the shape of the state and the bounds of the start.
 They also include `JustifiedEarly`, and before Altair the facts that a block checked on each pending attestation.

@@ -59,8 +59,8 @@ def PaymentsInside (pre : BeaconState preset .hegota) : Prop :=
     payment.withdrawal.amount ≠ 0 →
       payment.withdrawal.builderIndex.toNat < (pre.builders (by decide)).data.size
 
-/-- When the balance of each builder covers its debt, each pending payment with an amount names a
-builder. -/
+/-- If each builder balance covers its debt, each pending payment with an amount names a builder.
+-/
 theorem BuilderDebtCovered.paymentsInside {pre : BeaconState preset .hegota}
     (covered : BuilderDebtCovered pre (by decide)) : PaymentsInside pre := by
   intro payment member valued
@@ -287,8 +287,7 @@ def ForkedPaymentsInside : ForkedBeaconState preset → Prop
   | ⟨.hegota, pre⟩ => PaymentsInside pre
   | _ => True
 
-/-- The facts on the payments put in the registry the builder of each pending payment with an
-amount.
+/-- The facts on the payments put the builder of each valued pending payment in the registry.
 
 A run from genesis has these facts (`Run.paymentFacts`). -/
 theorem ForkedPaymentFacts.paymentsInside {forked : ForkedBeaconState preset}

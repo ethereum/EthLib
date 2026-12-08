@@ -75,8 +75,7 @@ def _root_.EthLib.Consensus.Run.SlashingEvidenceAt {g a : ForkedBeaconState pres
     (run : Run config checks g a) (i : ValidatorIndex) : Prop :=
   ∃ x y, ∃ step : Step config checks x y, run.Contains step ∧ step.SlashingEvidenceAt i
 
-/-- The two runs together cast two votes by the validator at index `i` whose data the slashing rule
-matches.
+/-- The two runs cast two votes at index `i` whose data the slashing rule matches.
 
 Each vote may come from either run. -/
 def SlashableAt {g a b : ForkedBeaconState preset} (left : Run config checks g a)
@@ -86,7 +85,7 @@ def SlashableAt {g a b : ForkedBeaconState preset} (left : Run config checks g a
 
 /-- An index of the registry of `x` is accountable on the two tails.
 
-The runs cast two of its votes whose data the slashing rule matches, or a block of a tail slashes it.
+The runs cast two of its votes whose data the slashing rule matches, or a tail block slashes it.
 
 An index past the registry of `x` is never accountable.
 
