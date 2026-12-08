@@ -345,7 +345,7 @@ The Gloas flag must be set when `y` is from Gloas.
 
 The window does not cross the upgrade to PQ, and at PQ the withdrawal delay must be positive.
 
-It assumes that no two keys of the run derive one legacy key at the upgrade to PQ.
+It assumes that no two keys of the run to `x` derive one legacy key at the upgrade to PQ.
 
 At PQ a key that exits before it activates may still be slashed, and it is counted too. -/
 private theorem slashing_credits_le_allowance {g x y : ForkedBeaconState preset}

@@ -1,6 +1,7 @@
 module
 
 public import EthLib.Execution.Evm.Delegation
+public import EthLib.Execution.Evm.Delegation
 public import EthLib.Execution.Evm.Instructions.AccountData
 public import EthLib.Execution.Evm.Measure
 public import EthLib.Execution.SystemContracts
@@ -90,57 +91,74 @@ def runsOwnCode (evm : Evm fork Meter) : Except EvmError (Bool × Evm fork Meter
   -- The own code of any other account is the code it holds.
   | none => return (decide (digest = account.codeHash), evm)
 
+/-- Whether the frame runs the own code of its current account, which SETCODEFROM requires.
+
+An account with no code owns its init code, which only its creation frame runs.
+
+An account with a delegation indicator owns the code of the account that the indicator names.
+
+Any other account owns the code it holds.
+
+Code is compared by hash, so the frame may have loaded it from any account.
+
+The check reads the code of the current account, so it fails when the state lacks it. -/
+def runsOwnCode (evm : Evm fork Meter) : Except EvmError Bool := do
+  let account := evm.state.getAccount evm.message.currentTarget
+  -- An account with no code adopts only in its creation frame, the one frame with no code address.
+  if account.codeHash = EMPTY_CODE_HASH then return evm.message.codeAddress.isNone
+  let code ← (evm.state.getCode account.codeHash).mapError .state
+  -- The own code of a delegated account is the code of its delegate, by hash.
+  let ownHash := match delegatedAddress code with
+    | some delegate => (evm.state.getAccount delegate).codeHash
+    | none => account.codeHash
+  -- The code that the frame loaded must have that hash.
+  return Cryptography.Hash.Keccak.keccak256 evm.code = ownHash
+
 /-- SETCODEFROM: pop a source, then record its code hash for the current account if it is valid.
 
 It pushes 1 for a valid source and 0 for any other.
 
 The recorded hash replaces any earlier one, and a revert of the frame undoes it.
 
-It fails before the pop in a static frame and in the frame of a system contract.
-
-It halts after the pop, before any charge, in a frame that runs other code than its own.
-
-That halt keeps the read that the check made. -/
+It fails before the pop in a static frame, in the frame of a system contract, and in a frame that
+does not run the own code of its account. -/
 def setcodefromStep (fork : Fork) (evm : Evm fork Meter) : Except EvmError (Evm fork Meter) := do
   -- A static frame halts, before the pop.
   if evm.message.isStatic then throw .writeInStaticContext
   -- The frame of a system contract halts too, before the pop.
   if Blocks.isSystemContract fork evm.message.currentTarget then
     throw .codeChangeInSystemContract
+  -- So does a frame that runs other code than the own code of its account.
+  unless (← runsOwnCode evm) do throw .codeChangeInDelegatedContext
   let (word, evm) ← popWord evm
-  -- So does a frame that runs other code than the own code of its account, before any charge.
-  let (own, evm) ← runsOwnCode evm
-  -- EIP-7928: a halt from here keeps the read that the check made.
+  -- The source is the low 160 bits of the word.
+  let source := toAddressMasked word
+  -- `SETCODEFROM_SOURCE_GAS`: a cold or warm access to the source, then a warm access for its code.
+  --
+  -- The source joins the accessed addresses whether or not it is valid.
+  let (cold, evm) := accessAddress evm source
+  let evm ← chargeGas evm (externalBaseCost fork cold)
+  -- The read of the source, which the block access list records once paid.
+  let evm := recordAccountRead evm source
   keepReads evm id do
-    unless own do throw .codeChangeInDelegatedContext
-    -- The source is the low 160 bits of the word.
-    let source := toAddressMasked word
-    -- `SETCODEFROM_SOURCE_GAS`: a cold or warm access to the source, then a warm one to its code.
-    --
-    -- The source joins the accessed addresses whether or not it is valid.
-    let (cold, evm) := accessAddress evm source
-    let evm ← chargeGas evm (externalBaseCost fork cold)
-    -- The read of the source, which the block access list records once paid.
-    let evm := recordAccountRead evm source
-    keepReads evm id do
-      if !(← validSource evm source) then
-        -- An invalid source changes nothing, and pushes 0.
-        let evm ← pushWord evm 0
-        return advance evm
-      -- `SETCODEFROM_CURRENT_ACCESS_GAS`: a warm access to the current account.
-      let evm ← chargeGas evm WARM_ACCESS
-      let current := evm.message.currentTarget
-      let evm := recordAccountRead evm current
-      let codeHash := (evm.state.getAccount source).codeHash
-      -- `SETCODEFROM_WRITE_GAS`, by EIP-8038, when the hash changes what the write would set.
-      --
-      -- That is the pending code hash of the account if it has one, and else its code hash.
-      let replaced := evm.state.pendingCode.getD current (evm.state.getAccount current).codeHash
-      let evm ← if replaced ≠ codeHash then chargeGas evm ACCOUNT_WRITE else pure evm
-      -- The hash becomes the pending code hash of the account, even when it changes nothing.
-      let evm := { evm with state := evm.state.setPendingCode current codeHash }
-      let evm ← pushWord evm 1
+    if !(← validSource evm source) then
+      -- An invalid source changes nothing, and pushes 0.
+      let evm ← pushWord evm 0
       return advance evm
+    -- `SETCODEFROM_CURRENT_ACCESS_GAS`: a warm access to the current account.
+    let evm ← chargeGas evm WARM_ACCESS
+    let current := evm.message.currentTarget
+    let evm := recordAccountRead evm current
+    let codeHash := (evm.state.getAccount source).codeHash
+    -- `SETCODEFROM_WRITE_GAS`, by EIP-8038, when the hash changes what the write would set.
+    --
+    -- That is the pending code hash of the account if it has one, and else its code hash.
+    let replaced := evm.state.pendingCode.getD current (evm.state.getAccount current).codeHash
+    let evm ← if replaced ≠ codeHash then chargeGas evm ACCOUNT_WRITE else pure evm
+    -- The hash becomes the pending code hash of the account, even when it changes nothing.
+    let evm := { evm with state := evm.state.setPendingCode current codeHash }
+    let evm ← pushWord evm 1
+    return advance evm
 
 /-- The instruction of SETCODEFROM at fork `fork`, and none for any other opcode. -/
 def setcodefromOpStep (fork : Fork) :

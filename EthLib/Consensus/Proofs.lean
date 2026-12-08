@@ -107,6 +107,7 @@ public import EthLib.Consensus.Proofs.Participation
 public import EthLib.Consensus.Proofs.PayloadTimeliness
 public import EthLib.Consensus.Proofs.PlausibleLiveness
 public import EthLib.Consensus.Proofs.PlausibleLivenessPq
+public import EthLib.Consensus.Proofs.PlausibleLivenessPqLate
 public import EthLib.Consensus.Proofs.PlausibleLivenessSteps
 public import EthLib.Consensus.Proofs.Preset
 public import EthLib.Consensus.Proofs.Proposers
@@ -235,6 +236,7 @@ public import EthLib.Consensus.Proofs.LivenessBlock
 public import EthLib.Consensus.Proofs.LivenessContinuation
 public import EthLib.Consensus.Proofs.LivenessGloasReach
 public import EthLib.Consensus.Proofs.LivenessPq
+public import EthLib.Consensus.Proofs.LivenessPqLate
 public import EthLib.Consensus.Proofs.LivenessPqQuorum
 public import EthLib.Consensus.Proofs.LivenessRecentVotes
 public import EthLib.Consensus.Proofs.LivenessVotes
