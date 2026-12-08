@@ -1526,7 +1526,8 @@ def api_chain_heads(
 ) -> dict[str, Any]:
     """The Beacon API chain heads: the leaves of the fork choice tree, or ForkChoiceError."""
     # The store is built from the steps of a fork choice case, with its own config if it has one.
-    # Each leaf node appears once, with its payload status; before Gloas each leaf is "full".
+    # Each leaf node appears once, with its payload status.
+    # A leaf whose block is before Gloas is "full", in a store of any fork.
     # A store that cannot be read raises code 500.
     return _native.consensus_api_chain_heads(
         name, fork, anchor_state, anchor_block, list(steps), verify, list(optimistic_roots), config
