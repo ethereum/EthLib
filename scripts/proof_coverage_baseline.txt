@@ -9063,6 +9063,15 @@ characterized pectra EthLib.Consensus.checkAttestationSigning
 characterized fusaka EthLib.Consensus.checkAttestationSigning
 characterized glamsterdam EthLib.Consensus.checkAttestationSigning
 characterized hegota EthLib.Consensus.checkAttestationSigning
+touched phase0 EthLib.Consensus.checkAttestingIndices
+touched altair EthLib.Consensus.checkAttestingIndices
+touched bellatrix EthLib.Consensus.checkAttestingIndices
+touched shapella EthLib.Consensus.checkAttestingIndices
+touched dencun EthLib.Consensus.checkAttestingIndices
+touched pectra EthLib.Consensus.checkAttestingIndices
+touched fusaka EthLib.Consensus.checkAttestingIndices
+touched glamsterdam EthLib.Consensus.checkAttestingIndices
+touched hegota EthLib.Consensus.checkAttestingIndices
 touched glamsterdam EthLib.Consensus.checkBidBuilder
 touched hegota EthLib.Consensus.checkBidBuilder
 touched glamsterdam EthLib.Consensus.checkBlockBodyLimits

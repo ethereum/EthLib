@@ -87,7 +87,31 @@ def isSlashableIndex (state : BeaconState preset fork) (index : ValidatorIndex) 
   -- An index that names no validator is not slashable.
   | none => false
 
-/-- The checks of an attester slashing on its topic. -/
+/-- From PQ, the checks of the indices of one attestation of a slashing, numbered `number`.
+
+They reject an attestation with no index, more than `maxAttesters` indices, or unsorted indices.
+
+Each reason names the attestation. -/
+def checkAttestingIndices (number : Nat) (attestation : IndexedAttestation preset fork) :
+    ValidationResult :=
+  let indices := attestation.attestingIndices.data.toList
+  -- REJECT unless the attestation has at least one index.
+  (rejectUnless (!indices.isEmpty) s!"indexed attestation {number} has no indices").andThen
+    fun _ =>
+  -- REJECT unless it has at most `MAX_VALIDATORS_PER_COMMITTEE * MAX_COMMITTEES_PER_SLOT_PQ`.
+  (rejectUnless (decide (indices.length ≤ maxAttesters preset fork))
+    s!"indexed attestation {number} has too many indices").andThen fun _ =>
+  -- REJECT unless its indices are sorted, each once.
+  rejectUnless (indices == sortedSet indices)
+    s!"indexed attestation {number} indices are not sorted and unique"
+
+/-- The checks of an attester slashing on its topic.
+
+From PQ each validity check verifies a STARK proof, so the cheaper checks run first.
+
+They are the range of the second attestation, the indices of both, and the slashable validator.
+
+The outcome is then the same, and only the reason of a rejection can differ. -/
 def validateAttesterSlashing (config : Config) (checks : SignatureChecks) (seen : Seen)
     (store : Store preset fork) (slashing : AttesterSlashing preset fork) :
     Except ForkChoiceError ValidationResult :=
@@ -104,20 +128,39 @@ def validateAttesterSlashing (config : Config) (checks : SignatureChecks) (seen 
   -- REJECT unless every index of the first attestation names a validator of that state.
   (rejectUnless (indicesInRange state slashing.attestation1)
     "validator index out of range in indexed attestation 1").andThenM fun _ => do
-  -- REJECT unless the first attestation is valid in that state, its signature included.
-  let valid1 ← (isValidIndexedAttestation config checks state slashing.attestation1).mapError
-    .transition
-  (rejectUnless valid1 "invalid indexed attestation 1").andThenM fun _ =>
-  -- REJECT unless every index of the second attestation names a validator of that state.
-  (rejectUnless (indicesInRange state slashing.attestation2)
-    "validator index out of range in indexed attestation 2").andThenM fun _ => do
-  -- REJECT unless the second attestation is valid in that state, its signature included.
-  let valid2 ← (isValidIndexedAttestation config checks state slashing.attestation2).mapError
-    .transition
-  (rejectUnless valid2 "invalid indexed attestation 2").andThenM fun _ =>
-  -- REJECT unless one validator that both name is slashable at the current epoch.
-  return rejectUnless (slashable.any (isSlashableIndex state))
-    "no slashable validators in intersection"
+  if fork < .pq then
+    -- REJECT unless the first attestation is valid in that state, its signature included.
+    let valid1 ← (isValidIndexedAttestation config checks state slashing.attestation1).mapError
+      .transition
+    (rejectUnless valid1 "invalid indexed attestation 1").andThenM fun _ =>
+    -- REJECT unless every index of the second attestation names a validator of that state.
+    (rejectUnless (indicesInRange state slashing.attestation2)
+      "validator index out of range in indexed attestation 2").andThenM fun _ => do
+    -- REJECT unless the second attestation is valid in that state, its signature included.
+    let valid2 ← (isValidIndexedAttestation config checks state slashing.attestation2).mapError
+      .transition
+    (rejectUnless valid2 "invalid indexed attestation 2").andThenM fun _ =>
+    -- REJECT unless one validator that both name is slashable at the current epoch.
+    return rejectUnless (slashable.any (isSlashableIndex state))
+      "no slashable validators in intersection"
+  else
+    -- From PQ: REJECT unless every index of the second attestation names a validator.
+    (rejectUnless (indicesInRange state slashing.attestation2)
+      "validator index out of range in indexed attestation 2").andThenM fun _ =>
+    -- REJECT unless the indices of each attestation are nonempty, few enough, sorted and unique.
+    (checkAttestingIndices 1 slashing.attestation1).andThenM fun _ =>
+    (checkAttestingIndices 2 slashing.attestation2).andThenM fun _ =>
+    -- REJECT unless one validator that both name is slashable at the current epoch.
+    (rejectUnless (slashable.any (isSlashableIndex state))
+      "no slashable validators in intersection").andThenM fun _ => do
+    -- REJECT unless the proof of the first attestation is valid in that state.
+    let valid1 ← (isValidIndexedAttestation config checks state slashing.attestation1).mapError
+      .transition
+    (rejectUnless valid1 "invalid indexed attestation 1 stark").andThenM fun _ => do
+    -- REJECT unless the proof of the second attestation is valid in that state.
+    let valid2 ← (isValidIndexedAttestation config checks state slashing.attestation2).mapError
+      .transition
+    return rejectUnless valid2 "invalid indexed attestation 2 stark"
 
 /-- The keys after a valid attester slashing: every validator that both attestations name. -/
 def Seen.recordAttesterSlashing (seen : Seen) (slashing : AttesterSlashing preset fork) : Seen :=

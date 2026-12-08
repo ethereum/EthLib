@@ -1,6 +1,7 @@
 module
 
 public import EthLib.Consensus.Gossip.Operations
+public import EthLib.Consensus.Proofs.Transition.AttesterSlashingEpoch
 public import EthLib.Networking.Proofs.Gossip.Validation
 
 /-!
@@ -267,7 +268,8 @@ theorem validateAttesterSlashing_recordAttesterSlashing :
 /-- The outcome of an attester slashing is its chain of checks, in order.
 
 This holds once the head state and the validity of both attestations are computed. -/
-theorem validateAttesterSlashing_eq (head : store.headState config = .ok state)
+theorem validateAttesterSlashing_eq (before : fork < .pq)
+    (head : store.headState config = .ok state)
     (attestation1 : isValidIndexedAttestation config checks state slashing.attestation1 =
       .ok valid1)
     (attestation2 : isValidIndexedAttestation config checks state slashing.attestation2 =
@@ -287,10 +289,96 @@ theorem validateAttesterSlashing_eq (head : store.headState config = .ok state)
         rejectUnless ((slashableIndices slashing).any (isSlashableIndex state))
           "no slashable validators in intersection") := by
   unfold validateAttesterSlashing
-  simp only [head, attestation1, attestation2, bind, Except.bind, pure, Except.pure,
-    Except.mapError,
+  simp only [head, attestation1, attestation2, before, ↓reduceIte, bind, Except.bind, pure,
+    Except.pure, Except.mapError,
     ignoreUnless_andThenM, ignoreUnless_andThen, rejectUnless_andThenM, rejectUnless_andThen,
     apply_ite (Except.ok (ε := ForkChoiceError))]
+
+/-- The checks of the indices of an attestation pass exactly when the indices are well shaped.
+
+The indices are nonempty, strictly increasing and at most `maxAttesters` in number.
+
+Before Gloas the type of the list already bounds their number. -/
+theorem checkAttestingIndices_eq_accept_iff {number : Nat}
+    {attestation : IndexedAttestation preset fork} :
+    checkAttestingIndices number attestation = accept ↔ indicesWellShaped attestation = true := by
+  -- Before Gloas the list type bounds the count of indices.
+  have bounded : ¬ .glamsterdam ≤ fork →
+      attestation.attestingIndices.data.toList.length ≤ maxAttesters preset fork :=
+    fun early => by simpa using attestation.attestingIndices.bound (Nat.lt_of_not_le early)
+  rw [← Bool.not_eq_false, indicesWellShaped_eq_false_iff]
+  unfold checkAttestingIndices
+  generalize attestation.attestingIndices.data.toList = indices at bounded ⊢
+  by_cases empty : indices = []
+  · subst empty
+    simp [rejectUnless, andThen]
+  by_cases sorted : indices = sortedSet indices
+  · by_cases fits : indices.length ≤ maxAttesters preset fork
+    · simp [rejectUnless, andThen, empty, ← sorted, fits]
+    · -- Too many indices: from Gloas the shape check rejects them too.
+      have gloas := Classical.byContradiction fun early => fits (bounded early)
+      simp [rejectUnless, andThen, empty, fits, gloas, Nat.lt_of_not_le fits]
+  · by_cases fits : indices.length ≤ maxAttesters preset fork <;>
+      simp [rejectUnless, andThen, empty, sorted, fits]
+
+/-- The checks of the indices of an attestation accept or reject; they never ignore. -/
+private theorem checkAttestingIndices_cases {number : Nat}
+    {attestation : IndexedAttestation preset fork} :
+    checkAttestingIndices number attestation = accept ∨
+      ∃ reason, checkAttestingIndices number attestation = reject reason := by
+  unfold checkAttestingIndices
+  simp only [rejectUnless, andThen]
+  repeat' split
+  all_goals simp_all
+
+/-- From PQ, a valid attestation passes the checks of its indices. -/
+private theorem checkAttestingIndices_of_valid {number : Nat}
+    {attestation : IndexedAttestation preset fork} {valid : Bool}
+    (computed : isValidIndexedAttestation config checks state attestation = .ok valid)
+    (holds : valid = true) : checkAttestingIndices number attestation = accept := by
+  rw [checkAttestingIndices_eq_accept_iff]
+  cases shaped : indicesWellShaped attestation
+  · have := computed.symm.trans (isValidIndexedAttestation_of_indicesWellShaped_eq_false shaped)
+    rw [Except.ok.injEq] at this
+    rw [this] at holds
+    cases holds
+  · rfl
+
+/-- From PQ, the outcome of an attester slashing is its chain of checks, cheapest first.
+
+This holds once the head state and the validity of both attestations are computed. -/
+theorem validateAttesterSlashing_eq_of_pq (pq : .pq ≤ fork)
+    (head : store.headState config = .ok state)
+    (attestation1 : isValidIndexedAttestation config checks state slashing.attestation1 =
+      .ok valid1)
+    (attestation2 : isValidIndexedAttestation config checks state slashing.attestation2 =
+      .ok valid2) :
+    validateAttesterSlashing config checks seen store slashing =
+      .ok ((ignoreUnless ((slashableIndices slashing).any
+          (!seen.attesterSlashingIndices.contains ·))
+          "all attester slashing indices already seen").andThen fun _ =>
+        (rejectUnless (isSlashableAttestationData slashing.attestation1.data
+          slashing.attestation2.data) "attestation data is not slashable").andThen fun _ =>
+        (rejectUnless (indicesInRange state slashing.attestation1)
+          "validator index out of range in indexed attestation 1").andThen fun _ =>
+        (rejectUnless (indicesInRange state slashing.attestation2)
+          "validator index out of range in indexed attestation 2").andThen fun _ =>
+        (checkAttestingIndices 1 slashing.attestation1).andThen fun _ =>
+        (checkAttestingIndices 2 slashing.attestation2).andThen fun _ =>
+        (rejectUnless ((slashableIndices slashing).any (isSlashableIndex state))
+          "no slashable validators in intersection").andThen fun _ =>
+        (rejectUnless valid1 "invalid indexed attestation 1 stark").andThen fun _ =>
+        rejectUnless valid2 "invalid indexed attestation 2 stark") := by
+  have early : ¬ fork < .pq := Nat.not_lt_of_ge pq
+  unfold validateAttesterSlashing
+  simp only [head, attestation1, attestation2, early, ↓reduceIte, bind, Except.bind, pure,
+    Except.pure, Except.mapError,
+    ignoreUnless_andThenM, ignoreUnless_andThen, rejectUnless_andThenM, rejectUnless_andThen,
+    apply_ite (Except.ok (ε := ForkChoiceError))]
+  generalize checkAttestingIndices 1 slashing.attestation1 = first
+  generalize checkAttestingIndices 2 slashing.attestation2 = second
+  cases first <;> cases second <;>
+    simp [andThenM, andThen, pure, Except.pure, apply_ite (Except.ok (ε := ForkChoiceError))]
 
 /-- An attester slashing is ignored only when it names no new validator.
 
@@ -303,10 +391,22 @@ theorem validateAttesterSlashing_ignored (head : store.headState config = .ok st
     (∃ reason, validateAttesterSlashing config checks seen store slashing =
         .ok (.ignore reason)) ↔
       ∀ index ∈ slashableIndices slashing, index ∈ seen.attesterSlashingIndices := by
-  rw [validateAttesterSlashing_eq head attestation1 attestation2]
-  simp only [Except.ok.injEq, ignoreUnless_andThen, rejectUnless_andThen]
-  repeat' split
-  all_goals simp_all [seenKeys_contains_eq_false]
+  by_cases before : fork < .pq
+  · rw [validateAttesterSlashing_eq before head attestation1 attestation2]
+    simp only [Except.ok.injEq, ignoreUnless_andThen, rejectUnless_andThen]
+    repeat' split
+    all_goals simp_all [seenKeys_contains_eq_false]
+  · rw [validateAttesterSlashing_eq_of_pq (Nat.le_of_not_lt before) head attestation1
+      attestation2]
+    simp only [Except.ok.injEq, ignoreUnless_andThen, rejectUnless_andThen]
+    -- The checks of the indices accept or reject, so only the first check ignores.
+    rcases checkAttestingIndices_cases (number := 1) (attestation := slashing.attestation1) with
+      first | ⟨_, first⟩ <;>
+    rcases checkAttestingIndices_cases (number := 2) (attestation := slashing.attestation2) with
+      second | ⟨_, second⟩ <;>
+    rw [first, second] <;>
+    repeat' split
+    all_goals simp_all [seenKeys_contains_eq_false, andThen]
 
 /-- Once its inputs are computed, an attester slashing is valid exactly when each check passes. -/
 theorem validateAttesterSlashing_eq_accept (head : store.headState config = .ok state)
@@ -321,10 +421,33 @@ theorem validateAttesterSlashing_eq_accept (head : store.headState config = .ok 
         indicesInRange state slashing.attestation1 = true ∧ valid1 = true ∧
         indicesInRange state slashing.attestation2 = true ∧ valid2 = true ∧
         ∃ index ∈ slashableIndices slashing, isSlashableIndex state index = true := by
-  rw [validateAttesterSlashing_eq head attestation1 attestation2]
-  simp only [Except.ok.injEq, ignoreUnless_andThen, rejectUnless_andThen]
-  repeat' split
-  all_goals simp_all [seenKeys_contains_eq_false]
+  by_cases before : fork < .pq
+  · rw [validateAttesterSlashing_eq before head attestation1 attestation2]
+    simp only [Except.ok.injEq, ignoreUnless_andThen, rejectUnless_andThen]
+    repeat' split
+    all_goals simp_all [seenKeys_contains_eq_false]
+  · rw [validateAttesterSlashing_eq_of_pq (Nat.le_of_not_lt before) head attestation1
+      attestation2]
+    simp only [Except.ok.injEq, ignoreUnless_andThen, rejectUnless_andThen]
+    -- A valid attestation passes the checks of its indices, so they add no condition.
+    by_cases ok1 : valid1 = true
+    · rw [checkAttestingIndices_of_valid attestation1 ok1]
+      by_cases ok2 : valid2 = true
+      · rw [checkAttestingIndices_of_valid attestation2 ok2]
+        repeat' split
+        all_goals simp_all [seenKeys_contains_eq_false]
+      · rcases checkAttestingIndices_cases (number := 2) (attestation := slashing.attestation2)
+          with second | ⟨_, second⟩ <;>
+        rw [second] <;>
+        repeat' split
+        all_goals simp_all [seenKeys_contains_eq_false, andThen]
+    · rcases checkAttestingIndices_cases (number := 1) (attestation := slashing.attestation1) with
+        first | ⟨_, first⟩ <;>
+      rcases checkAttestingIndices_cases (number := 2) (attestation := slashing.attestation2) with
+        second | ⟨_, second⟩ <;>
+      rw [first, second] <;>
+      repeat' split
+      all_goals simp_all [seenKeys_contains_eq_false, andThen]
 
 end AttesterSlashing
 
