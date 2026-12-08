@@ -82,6 +82,41 @@ private theorem upgradeToPq_builders_eq {config : Config} {pre : BeaconState pre
   obtain ⟨_, _, _, _, _, -, -, -, -, -, rfl⟩ := upgradeToPq_ok_iff.mp upgraded
   rfl
 
+/-- A key that no registration names is not among the registered keys. -/
+private theorem contains_eq_false_of_findRev? {regs : Array BuilderPQRegistration}
+    {key : BLSPubkey} (none : regs.findRev? (·.builderPubkey == key) = none) :
+    (regs.map (·.builderPubkey)).contains key = false := by
+  rw [Array.findRev?_eq_find?_reverse, Array.find?_eq_none] at none
+  rw [Bool.eq_false_iff]
+  intro contained
+  simp only [Array.contains_iff_mem, Array.mem_map] at contained
+  obtain ⟨r, member, rfl⟩ := contained
+  exact none r (Array.mem_reverse.mpr member) (by simp)
+
+/-- After a successful upgrade to PQ, a builder that has started to exit is at the same position.
+
+The builder there before had started to exit, or did not register. -/
+theorem upgradeToPq_exited {config : Config} {pre : BeaconState preset .hegota}
+    {post : BeaconState preset .pq} (upgraded : upgradeToPq config pre = .ok post) {i : Nat}
+    {builder : Builder} (found : (post.builders (by decide)).data[i]? = some builder)
+    (exited : builder.withdrawableEpoch ≠ FAR_FUTURE_EPOCH) :
+    ∃ old, (pre.builders (by decide)).data[i]? = some old ∧
+      (old.withdrawableEpoch ≠ FAR_FUTURE_EPOCH ∨
+        ((getBuilderPqRegistrations pre).map (·.builderPubkey)).contains old.pubkey = false) := by
+  rw [upgradeToPq_builders_eq upgraded] at found
+  obtain ⟨size, each⟩ := computeBuilders_getElem? pre
+  have inside : i < (pre.builders (by decide)).data.size :=
+    size ▸ (Array.getElem?_eq_some_iff.mp found).1
+  refine ⟨_, Array.getElem?_eq_getElem inside, ?_⟩
+  have entry := each ⟨i, inside⟩
+  simp only [Fin.getElem_fin] at entry
+  rw [found, Option.some.injEq] at entry
+  split at entry
+  · -- A registered builder keeps its withdrawable epoch.
+    exact .inl (by rw [entry] at exited; exact exited)
+  · rename_i none
+    exact .inr (contains_eq_false_of_findRev? none)
+
 /-- After a successful upgrade to PQ, the builder registry has the same length.
 
 Each builder keeps its position, version, execution address, balance and deposit epoch.

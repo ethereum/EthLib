@@ -22,25 +22,6 @@ variable {preset : Preset} {fork : Base.Fork} {config : Config} {checks : Signat
 
 /-! ## Cancelled payments -/
 
-/-- A list owes a builder at most a list of the same length that owes as much at each position.
--/
-private theorem owedBy_le_of_forall {index : BuilderIndex} :
-    ∀ {first second : List BuilderPendingWithdrawal}, first.length = second.length →
-      (∀ k (inFirst : k < first.length) (inSecond : k < second.length),
-        owedBy index [first[k]] ≤ owedBy index [second[k]]) →
-      owedBy index first ≤ owedBy index second
-  | [], [], _, _ => Nat.le_refl _
-  | [], _ :: _, same, _ => by simp at same
-  | _ :: _, [], same, _ => by simp at same
-  | a :: first, b :: second, same, each => by
-    have head := each 0 (by simp) (by simp)
-    have tail := owedBy_le_of_forall (index := index) (first := first) (second := second)
-      (by simpa using same) fun k inFirst inSecond =>
-        each (k + 1) (by simpa using inFirst) (by simpa using inSecond)
-    simp only [owedBy, List.map_cons, List.sum_cons, List.map_nil, List.sum_nil,
-      List.getElem_cons_zero] at head tail ⊢
-    omega
-
 /-- Cancelling the payments of a proposer empties each of its payments and keeps the others. -/
 theorem paymentAt_cancelProposerPayments {gloas : .glamsterdam ≤ fork}
     {proposer : ValidatorIndex} (position : Nat) :
@@ -172,10 +153,13 @@ theorem BuilderDebtCovered.cancelProposerPayments {gloas : .glamsterdam ≤ fork
   · exact Nat.le_trans
       (pendingBuilderTotal_add_lateBidValue_cancelProposerPayments_le holds.parentFresh index)
       (holds.covered index)
-  · have lower := pendingBuilderTotal_add_lateBidValue_cancelProposerPayments_le
-      (proposer := proposer) holds.parentFresh index
-    have := holds.exitedClear index builder found exited
-    omega
+  · refine (holds.exitedClear index builder found exited).mono
+      (pendingBuilderTotal_add_lateBidValue_cancelProposerPayments_le holds.parentFresh index)
+      (pendingPaymentsOwed_le_of_read (fun k => ?_) index)
+    rw [paymentAt_cancelProposerPayments]
+    split
+    · exact .inr rfl
+    · exact .inl rfl
   · rw [position] at found
     rw [paymentAt_cancelProposerPayments]
     split
@@ -376,6 +360,11 @@ private theorem BuilderDebtCovered.recordPaymentWeight (positive : preset.Paymen
   have bid : after.latestExecutionPayloadBid = state.latestExecutionPayloadBid := by rw [rest]
   have late : ∀ index, lateBidValue after gloas index = lateBidValue state gloas index :=
     fun _ => by simp only [lateBidValue, opened, bid]
+  have owed : ∀ index,
+      pendingPaymentsOwed after gloas index = pendingPaymentsOwed state gloas index := by
+    intro index
+    unfold pendingPaymentsOwed
+    rw [recordPaymentWeight_withdrawals computed]
   have builders : after.builders = state.builders := by rw [rest]
   have balance : ∀ index, builderBalance after gloas index = builderBalance state gloas index :=
     fun _ => by simp only [builderBalance, builders]
@@ -410,7 +399,7 @@ private theorem BuilderDebtCovered.recordPaymentWeight (positive : preset.Paymen
     fun k later => ?_⟩
   · rw [total, late, balance]
     exact holds.covered index
-  · rw [total, late]
+  · rw [total, late, owed]
     exact holds.exitedClear index builder (by rwa [builders] at found) exited
   · rw [position, parentAt] at found
     cases found

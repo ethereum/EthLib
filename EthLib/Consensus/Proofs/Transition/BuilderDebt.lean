@@ -18,7 +18,8 @@ The invariant has four parts.
 
 * For each builder, the debt plus the reserved value is at most the balance.
 * In the window, the parent payment has no weight, and it pays the latest bid or has no amount.
-* A builder that has started to exit owes nothing and has no reserved value.
+* Before PQ, a builder that has started to exit owes nothing and has no reserved value.
+  From PQ, it owes no pending payment.
 * Each position of the window after that of the parent holds the payment of no bid.
 
 Most steps keep the builders, their payments, their withdrawals and the latest bid.
@@ -140,6 +141,57 @@ def LaterPaymentsEmpty (state : BeaconState preset fork) (gloas : .glamsterdam �
   ∀ position, (∀ parent, parentPaymentPosition state = some parent → parent.toNat < position) →
     paymentAt state gloas position = .empty
 
+/-- What a builder owes through its pending payments, on natural numbers. -/
+def pendingPaymentsOwed (state : BeaconState preset fork) (gloas : .glamsterdam ≤ fork)
+    (index : BuilderIndex) : Nat :=
+  owedBy index ((state.builderPendingPayments gloas).elements.toList.map (·.withdrawal))
+
+/-- What a builder owes is its queued withdrawals plus its pending payments. -/
+theorem pendingBuilderTotal_eq (state : BeaconState preset fork) (gloas : .glamsterdam ≤ fork)
+    (index : BuilderIndex) :
+    pendingBuilderTotal state gloas index =
+      owedBy index (state.builderPendingWithdrawals gloas).data.toList +
+        pendingPaymentsOwed state gloas index := rfl
+
+/-- What the pending payments of a builder owe is part of what it owes. -/
+theorem pendingPaymentsOwed_le_total (state : BeaconState preset fork)
+    (gloas : .glamsterdam ≤ fork) (index : BuilderIndex) :
+    pendingPaymentsOwed state gloas index ≤ pendingBuilderTotal state gloas index := by
+  rw [pendingBuilderTotal_eq]
+  exact Nat.le_add_left _ _
+
+/-- What a builder that has started to exit may still owe: before PQ nothing, from PQ no payment.
+
+The first amount is what the builder owes, the second what its pending payments owe. -/
+def ExitedClear (fork : Base.Fork) (owed payments : Nat) : Prop :=
+  -- The upgrade to PQ makes each builder that did not register withdrawable.
+  --
+  -- It queues the payments of such a builder that reached the quorum, and clears the others.
+  --
+  -- So from PQ the builder may still owe those withdrawals, and the late path its latest bid.
+  --
+  -- The sweep of builders pays it what is left only once the payload has read the whole queue.
+  (fork < .pq → owed = 0) ∧ payments = 0
+
+/-- Lower amounts keep what a builder that has started to exit may owe. -/
+theorem ExitedClear.mono {owed payments owed' payments' : Nat} (owedLe : owed' ≤ owed)
+    (paymentsLe : payments' ≤ payments) (holds : ExitedClear fork owed payments) :
+    ExitedClear fork owed' payments' :=
+  ⟨fun beforePq => Nat.eq_zero_of_le_zero (holds.1 beforePq ▸ owedLe),
+    Nat.eq_zero_of_le_zero (holds.2 ▸ paymentsLe)⟩
+
+/-- Before PQ, a builder that has started to exit owes nothing.
+
+The payments must be part of what it owes. -/
+theorem exitedClear_iff_of_lt_pq {owed payments : Nat} (beforePq : fork < .pq)
+    (part : payments ≤ owed) : ExitedClear fork owed payments ↔ owed = 0 :=
+  ⟨fun holds => holds.1 beforePq, fun zero => ⟨fun _ => zero, by omega⟩⟩
+
+/-- An amount of zero is cleared at every fork. -/
+theorem ExitedClear.of_zero {owed payments : Nat} (zero : owed = 0) (part : payments ≤ owed) :
+    ExitedClear fork owed payments :=
+  ⟨fun _ => zero, by omega⟩
+
 /-- From Gloas: the balance of each builder covers what it owes and what the late path may add.
 
 Blocks and slots keep it, but not each step inside them.
@@ -156,12 +208,17 @@ structure BuilderDebtCovered (state : BeaconState preset fork) (gloas : .glamste
   covered : ∀ index,
     pendingBuilderTotal state gloas index + lateBidValue state gloas index ≤
       builderBalance state gloas index
-  -- A builder that has started to exit owes nothing, and the late path adds nothing for it.
+  -- Before PQ, a builder that has started to exit owes nothing, and the late path adds nothing.
   --
-  -- This part covers the sweep of builders, which pays a withdrawable builder its whole balance.
+  -- From PQ, it owes no pending payment, but may still owe queued withdrawals and the reserve.
+  --
+  -- This part covers the sweep of builders, which pays a withdrawable builder what is left.
+  --
+  -- The sweep runs only once the payload has read the whole queue of builder withdrawals.
   exitedClear : ∀ index builder, (state.builders gloas).data[index.toNat]? = some builder →
     builder.withdrawableEpoch ≠ FAR_FUTURE_EPOCH →
-      pendingBuilderTotal state gloas index + lateBidValue state gloas index = 0
+      ExitedClear fork (pendingBuilderTotal state gloas index + lateBidValue state gloas index)
+        (pendingPaymentsOwed state gloas index)
   -- While the payment of the parent is in the window, it has no weight.
   --
   -- It then pays the latest bid or has no amount.
@@ -431,6 +488,48 @@ theorem paymentAt_of_lt {gloas : .glamsterdam ≤ fork} {position : Nat}
   simp [paymentAt, inside]
   rfl
 
+/-- A list owes a builder at most a list of the same length that owes as much at each position.
+-/
+theorem owedBy_le_of_forall {index : BuilderIndex} :
+    ∀ {first second : List BuilderPendingWithdrawal}, first.length = second.length →
+      (∀ k (inFirst : k < first.length) (inSecond : k < second.length),
+        owedBy index [first[k]] ≤ owedBy index [second[k]]) →
+      owedBy index first ≤ owedBy index second
+  | [], [], _, _ => Nat.le_refl _
+  | [], _ :: _, same, _ => by simp at same
+  | _ :: _, [], same, _ => by simp at same
+  | a :: first, b :: second, same, each => by
+    have head := each 0 (by simp) (by simp)
+    have tail := owedBy_le_of_forall (index := index) (first := first) (second := second)
+      (by simpa using same) fun k inFirst inSecond =>
+        each (k + 1) (by simpa using inFirst) (by simpa using inSecond)
+    simp only [owedBy, List.map_cons, List.sum_cons, List.map_nil, List.sum_nil,
+      List.getElem_cons_zero] at head tail ⊢
+    omega
+
+/-- A step that keeps each pending payment, or leaves it with no amount, lowers what they owe.
+
+The step may change the fork, as an upgrade does. -/
+theorem pendingPaymentsOwed_le_of_read {gloas : .glamsterdam ≤ fork} {later : Base.Fork}
+    {next : BeaconState preset later} {since : .glamsterdam ≤ later}
+    (read : ∀ position,
+      (paymentAt next since position).withdrawal = (paymentAt state gloas position).withdrawal ∨
+        (paymentAt next since position).withdrawal.amount = 0)
+    (index : BuilderIndex) :
+    pendingPaymentsOwed next since index ≤ pendingPaymentsOwed state gloas index := by
+  unfold pendingPaymentsOwed
+  refine owedBy_le_of_forall (by simp) fun k inAfter _ => ?_
+  have inside : k < 2 * preset.SLOTS_PER_EPOCH.toNat := by simpa using inAfter
+  have afterAt := paymentAt_of_lt (state := next) (gloas := since) inside
+  have stateAt := paymentAt_of_lt (state := state) (gloas := gloas) inside
+  simp only [List.getElem_map, Vector.getElem_toList]
+  change owedBy index [(next.builderPendingPayments since)[k].withdrawal] ≤
+    owedBy index [(state.builderPendingPayments gloas)[k].withdrawal]
+  rw [← afterAt, ← stateAt]
+  rcases read k with same | zero
+  · exact same ▸ Nat.le_refl _
+  · simp [owedBy, zero]
+
 /-- The released withdrawals are those of the positions of the first epoch that reach the quorum.
 
 They follow the order of the positions. -/
@@ -516,11 +615,14 @@ theorem BuilderDebtCovered.of_position {gloas : .glamsterdam ≤ fork}
     fun _ => by simp only [lateBidValue, opened, bid]
   have balance : ∀ index, builderBalance after gloas index = builderBalance state gloas index :=
     fun _ => by simp only [builderBalance, builders]
+  have owed : ∀ index,
+      pendingPaymentsOwed after gloas index = pendingPaymentsOwed state gloas index :=
+    fun _ => by simp only [pendingPaymentsOwed, payments]
   refine ⟨fun index => ?_, fun index builder found exited => ?_, fun p found => ?_,
     fun k later => ?_⟩
   · rw [total, late, balance]
     exact holds.covered index
-  · rw [total, late]
+  · rw [total, late, owed]
     exact holds.exitedClear index builder (by rwa [builders] at found) exited
   · simp only [paymentAt, latestBidWithdrawal, payments, bid]
     exact holds.parentFresh p (position ▸ found)
@@ -566,5 +668,23 @@ theorem BuilderDebtCovered.builderWithdrawalsInside {gloas : .glamsterdam ≤ fo
   fun pending member => withdrawal_builderIndex_lt_of_covered
     (fun index => Nat.le_trans (Nat.le_add_right _ _) (holds.covered index)) member
     (funded pending member)
+
+/-- Before PQ, the invariant says that a builder that has started to exit owes nothing.
+
+That is the form of the part before PQ, with no reserve and no queued withdrawal left. -/
+theorem BuilderDebtCovered.exitedClear_iff_of_lt_pq {gloas : .glamsterdam ≤ fork}
+    (beforePq : fork < .pq) :
+    (∀ index builder, (state.builders gloas).data[index.toNat]? = some builder →
+      builder.withdrawableEpoch ≠ FAR_FUTURE_EPOCH →
+        ExitedClear fork (pendingBuilderTotal state gloas index + lateBidValue state gloas index)
+          (pendingPaymentsOwed state gloas index)) ↔
+    (∀ index builder, (state.builders gloas).data[index.toNat]? = some builder →
+      builder.withdrawableEpoch ≠ FAR_FUTURE_EPOCH →
+        pendingBuilderTotal state gloas index + lateBidValue state gloas index = 0) := by
+  have part : ∀ index, pendingPaymentsOwed state gloas index ≤
+      pendingBuilderTotal state gloas index + lateBidValue state gloas index :=
+    fun index => by rw [pendingBuilderTotal_eq]; omega
+  exact forall_congr' fun index => forall_congr' fun _ => imp_congr_right fun _ =>
+    imp_congr_right fun _ => Consensus.exitedClear_iff_of_lt_pq beforePq (part index)
 
 end EthLib.Consensus

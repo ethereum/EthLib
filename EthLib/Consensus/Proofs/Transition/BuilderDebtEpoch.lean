@@ -144,6 +144,15 @@ private theorem processBuilderPendingPayments_of_noWrap (positive : preset.Payme
       owedBy index (((state.builderPendingPayments gloas).elements.toList.take
         preset.SLOTS_PER_EPOCH.toNat).map (·.withdrawal)) :=
     fun _ => owedBy_filter_le _
+  -- The shift keeps the payments of the current epoch and drops those of the previous one.
+  have owedLe : ∀ index,
+      pendingPaymentsOwed moved gloas index ≤ pendingPaymentsOwed state gloas index := by
+    intro index
+    have := totalBefore index
+    unfold pendingPaymentsOwed
+    rw [movedPayments, owedBy_shiftPayments]
+    unfold pendingBuilderTotal at this
+    omega
   suffices step : (∀ index, pendingBuilderTotal moved gloas index +
       lateBidValue moved gloas index ≤
         pendingBuilderTotal state gloas index + lateBidValue state gloas index) ∧
@@ -151,9 +160,8 @@ private theorem processBuilderPendingPayments_of_noWrap (positive : preset.Payme
     refine ⟨fun index => ?_, fun index builder found exited => ?_, step.2.1, step.2.2⟩
     · rw [balance]
       exact Nat.le_trans (step.1 index) (holds.covered index)
-    · have := holds.exitedClear index builder (by rwa [movedBuilders] at found) exited
-      have := step.1 index
-      omega
+    · exact (holds.exitedClear index builder (by rwa [movedBuilders] at found) exited).mono
+        (step.1 index) (owedLe index)
   suffices step : (∀ index, owedBy index (releasedPayments
       (state.builderPendingPayments gloas).elements.toList preset.SLOTS_PER_EPOCH.toNat quorum) +
         lateBidValue moved gloas index ≤

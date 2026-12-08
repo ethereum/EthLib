@@ -341,6 +341,7 @@ public import EthLib.Consensus.Proofs.Transition.ParticipationFlagsKept
 public import EthLib.Consensus.Proofs.Transition.ParticipationFrames
 public import EthLib.Consensus.Proofs.Transition.Payload
 public import EthLib.Consensus.Proofs.Transition.PaymentFactsRun
+public import EthLib.Consensus.Proofs.Transition.PaymentFactsPq
 public import EthLib.Consensus.Proofs.Transition.PaymentRelease
 public import EthLib.Consensus.Proofs.Transition.PaymentReleaseBlock
 public import EthLib.Consensus.Proofs.Transition.PaymentReleaseChain

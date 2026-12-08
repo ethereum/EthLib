@@ -108,6 +108,78 @@ private theorem getBuilderWithdrawals_loop_paid {prior : Array Withdrawal} {limi
       simp only [paidUnder, List.take_succ_cons, List.map_cons, List.sum_cons]
       omega
 
+/-- The loop of the queued builder withdrawals reads the whole queue, or fills the payload. -/
+private theorem getBuilderWithdrawals_loop_stops {prior : Array Withdrawal} {limit : UInt64} :
+    ∀ (queue : List BuilderPendingWithdrawal) (withdrawals : Array Withdrawal)
+      (next : WithdrawalIndex) (processed : Nat)
+      {result : Array Withdrawal × WithdrawalIndex × Nat},
+    getBuilderWithdrawals.loop prior limit queue withdrawals next processed = .ok result →
+    result.2.2 = processed + queue.length ∨ limit.toNat ≤ prior.size + result.1.size
+  | [], _, _, _, _, computed => by
+    simp only [getBuilderWithdrawals.loop, pure, Except.pure, Except.ok.injEq] at computed
+    subst computed
+    exact .inl rfl
+  | pending :: rest, withdrawals, _, processed, _, computed => by
+    simp only [getBuilderWithdrawals.loop] at computed
+    split at computed
+    · rename_i full
+      simp only [pure, Except.pure, Except.ok.injEq] at computed
+      subst computed
+      exact .inr full
+    · simp only [bind_ok_iff, liftAccessor_ok] at computed
+      obtain ⟨⟨appended, following⟩, -, loopOk⟩ := computed
+      rcases getBuilderWithdrawals_loop_stops rest _ _ _ loopOk with all | full
+      · exact .inl (by rw [all, List.length_cons]; omega)
+      · exact .inr full
+
+/-- From Gloas, the queued builder withdrawals of a payload are the whole queue, or fill it.
+
+A full payload holds `MAX_WITHDRAWALS_PER_PAYLOAD - 1` withdrawals. -/
+private theorem getBuilderWithdrawals_stops {gloas : .glamsterdam ≤ fork}
+    {start : WithdrawalIndex} {result : Array Withdrawal × WithdrawalIndex × Nat}
+    (computed : getBuilderWithdrawals state gloas start #[] = .ok result) :
+    result.2.2 = (state.builderPendingWithdrawals gloas).data.toList.length ∨
+      preset.MAX_WITHDRAWALS_PER_PAYLOAD.toNat - 1 ≤ result.1.size := by
+  unfold getBuilderWithdrawals at computed
+  simp only [bind_ok_iff, ensure_ok_iff] at computed
+  obtain ⟨limit, limitOk, _, _, loopOk⟩ := computed
+  simp only [liftAccessor_ok, liftArith, mapError_ok_iff, Uint64.subChecked_ok_iff] at limitOk
+  rcases getBuilderWithdrawals_loop_stops _ _ _ _ loopOk with all | full
+  · exact .inl (by rw [all]; simp)
+  · right
+    simp only [Array.size_empty, Nat.zero_add] at full
+    simp only [UInt64.toNat_one] at limitOk
+    omega
+
+/-- From Gloas, the sweep of builders pays nothing once the withdrawals before it fill the payload.
+-/
+private theorem getBuildersSweepWithdrawals_of_full {gloas : .glamsterdam ≤ fork}
+    {start : WithdrawalIndex} {prior swept : Array Withdrawal} {next : WithdrawalIndex}
+    {processed : Nat}
+    (computed : getBuildersSweepWithdrawals state gloas start prior =
+      .ok (swept, next, processed))
+    (full : preset.MAX_WITHDRAWALS_PER_PAYLOAD.toNat - 1 ≤ prior.size) : swept = #[] := by
+  unfold getBuildersSweepWithdrawals at computed
+  simp only [bind_ok_iff, ensure_ok_iff] at computed
+  obtain ⟨limit, limitOk, _, _, loopOk⟩ := computed
+  simp only [liftAccessor_ok, liftArith, mapError_ok_iff, Uint64.subChecked_ok_iff,
+    UInt64.toNat_one] at limitOk
+  generalize (min (state.builders gloas).data.size
+    preset.MAX_BUILDERS_PER_WITHDRAWALS_SWEEP.toNat : Nat) = visits at loopOk
+  cases visits with
+  | zero =>
+    simp only [getBuildersSweepWithdrawals.loop, pure, Except.pure, Except.ok.injEq,
+      Prod.mk.injEq] at loopOk
+    exact loopOk.1.symm
+  | succ visits =>
+    simp only [getBuildersSweepWithdrawals.loop] at loopOk
+    split at loopOk
+    · simp only [pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at loopOk
+      exact loopOk.1.symm
+    · rename_i room
+      simp only [Array.size_empty, Nat.add_zero] at room
+      omega
+
 /-- Each withdrawal of the loop of the sweep of validators names a validator of the registry. -/
 private theorem getValidatorsSweepWithdrawals_loop_registry {prior : Array Withdrawal}
     {epoch : Epoch} {count limit : Nat} :
@@ -263,6 +335,8 @@ Before the sweep of builders, they take what it owes in the queued withdrawals t
 
 The sweep of builders then reads those withdrawals before it.
 
+The sweep of builders pays nothing unless the payload has read the whole queue.
+
 The sweep of validators takes nothing. -/
 private theorem getExpectedWithdrawals_builder (gloas : .glamsterdam ≤ fork)
     {capella : .shapella ≤ fork} {expected : ExpectedWithdrawals}
@@ -277,7 +351,9 @@ private theorem getExpectedWithdrawals_builder (gloas : .glamsterdam ≤ fork)
         owedBy index ((state.builderPendingWithdrawals gloas).data.toList.take
           expected.processedBuilderWithdrawalsCount.toNat) ∧
       withdrawnFrom expected.withdrawals (convertBuilderIndexToValidatorIndex index) =
-        withdrawnFrom (before ++ swept) (convertBuilderIndexToValidatorIndex index) := by
+        withdrawnFrom (before ++ swept) (convertBuilderIndexToValidatorIndex index) ∧
+      (swept = #[] ∨ (state.builderPendingWithdrawals gloas).data.toList.length ≤
+        expected.processedBuilderWithdrawalsCount.toNat) := by
   have electra : .pectra ≤ fork := Nat.le_trans (by decide) gloas
   obtain ⟨builders, partials, swept, sweep, _, index2, index3, _, builderCount, _, sweptCount, _,
     whole, counted, buildersOk, -, partialsOk, -, sweptOk, -, sweepOk⟩ :=
@@ -285,7 +361,8 @@ private theorem getExpectedWithdrawals_builder (gloas : .glamsterdam ≤ fork)
   replace buildersOk := buildersOk gloas
   replace partialsOk := partialsOk electra
   replace sweptOk := sweptOk gloas
-  refine ⟨builders ++ partials, swept, index2, index3, sweptCount, sweptOk, ?_, ?_⟩
+  have stops := getBuilderWithdrawals_stops buildersOk
+  refine ⟨builders ++ partials, swept, index2, index3, sweptCount, sweptOk, ?_, ?_, ?_⟩
   · -- The queued builder withdrawals come first.
     --
     -- They pay what the builder owes in those that are read.
@@ -323,6 +400,12 @@ private theorem getExpectedWithdrawals_builder (gloas : .glamsterdam ≤ fork)
         ne_convertBuilderIndexToValidatorIndex_of_lt
           (by have := registry withdrawal listed; omega) index
     rw [whole, withdrawnFrom_append, none, Nat.add_zero]
+  · -- The sweep of builders runs only once the queue is read.
+    rcases stops with all | full
+    · exact .inr (by rw [counted]; simp only at all; omega)
+    · refine .inl (getBuildersSweepWithdrawals_of_full sweptOk ?_)
+      simp only [Array.size_append] at full ⊢
+      omega
 
 /-! ## What the step keeps -/
 
@@ -439,7 +522,7 @@ theorem BuilderDebtSettled.processWithdrawals {gloas : .glamsterdam ≤ fork}
       by_cases far : builder.withdrawableEpoch = FAR_FUTURE_EPOCH
       · -- A builder that has not started to exit withdraws only what it owes.
         have found : getBuilder state gloas index = .ok builder := by simp [getBuilder, read]
-        obtain ⟨prior, swept, _, _, _, sweptOk, owed, whole⟩ :=
+        obtain ⟨prior, swept, _, _, _, sweptOk, owed, whole, -⟩ :=
           getExpectedWithdrawals_builder gloas holds validatorsFit buildersFit expectedOk member
         -- A builder that has not started to exit is then not yet withdrawable.
         have none := getBuildersSweepWithdrawals_withdrawnFrom_zero sweptOk buildersFit found far
@@ -448,9 +531,27 @@ theorem BuilderDebtSettled.processWithdrawals {gloas : .glamsterdam ≤ fork}
         have covered := holds.covered index
         simp only [builderBalance, read] at covered
         omega
-      · -- A builder that has started to exit owes nothing.
-        have := holds.exitedClear index builder read far
-        omega
+      · -- A builder that has started to exit owes no pending payment.
+        --
+        -- The sweep pays it only once the payload has read the whole queue.
+        have clear := (holds.exitedClear index builder read far).2
+        obtain ⟨prior, swept, _, _, _, -, owed, whole, drained⟩ :=
+          getExpectedWithdrawals_builder gloas holds validatorsFit buildersFit expectedOk member
+        have afterTotal : pendingBuilderTotal after gloas index =
+            owedBy index ((state.builderPendingWithdrawals gloas).data.toList.drop
+              expected.processedBuilderWithdrawalsCount.toNat) +
+              pendingPaymentsOwed state gloas index := by
+          unfold pendingBuilderTotal pendingPaymentsOwed
+          rw [payments, queue]
+        rcases drained with rfl | all
+        · -- With no sweep, the step pays only queued withdrawals.
+          rw [whole, Array.append_empty, owed]
+          have covered := holds.covered index
+          simp only [builderBalance, read] at covered
+          omega
+        · -- The whole queue is paid, so the builder owes nothing after the step.
+          rw [afterTotal, List.drop_eq_nil_of_le all, clear]
+          simp [owedBy]
   · -- The exit epoch of each builder is kept.
     have epoch := epochs index.toNat
     rw [found] at epoch
@@ -458,9 +559,10 @@ theorem BuilderDebtSettled.processWithdrawals {gloas : .glamsterdam ≤ fork}
     | none => rw [read] at epoch; cases epoch
     | some old =>
       rw [read, Option.map_some, Option.map_some, Option.some.injEq] at epoch
-      have := holds.exitedClear index old read (epoch ▸ exited)
-      have := total index
-      omega
+      refine (holds.exitedClear index old read (epoch ▸ exited)).mono
+        (by have := total index; omega) (Nat.le_of_eq ?_)
+      unfold pendingPaymentsOwed
+      rw [payments]
   · rw [slot] at later
     simpa only [paymentAt, payments] using holds.laterEmpty position later
 
@@ -493,7 +595,7 @@ theorem BuilderDebtSettled.withdrawnFrom_le {gloas : .glamsterdam ≤ fork}
   have found : getBuilder state gloas index = .ok builder := by simp [getBuilder, read]
   have balance : builderBalance state gloas index = builder.balance.toNat := by
     simp [builderBalance, read]
-  obtain ⟨before, swept, _, _, _, sweptOk, prior, total⟩ :=
+  obtain ⟨before, swept, _, _, _, sweptOk, prior, total, -⟩ :=
     getExpectedWithdrawals_builder gloas holds validatorsFit buildersFit expectedOk member
   rw [total, balance]
   refine getBuildersSweepWithdrawals_withdrawnFrom_le sweptOk buildersFit found ?_

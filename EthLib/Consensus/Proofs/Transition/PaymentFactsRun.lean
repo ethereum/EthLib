@@ -1,12 +1,12 @@
 module
 
-public import EthLib.Consensus.Proofs.Transition.PaymentReleaseRun
+public import EthLib.Consensus.Proofs.Transition.PaymentFactsPq
 public import EthLib.Consensus.Proofs.Transition.Trace
 
 /-!
 # Proofs: along a run from genesis, each queued builder withdrawal names a builder
 
-Each step of a chain keeps the facts on the payments, through the upgrades to Gloas and to Heze.
+Each step of a chain keeps the facts on the payments, through the upgrades to Gloas, Heze and PQ.
 
 So each queued builder withdrawal of a state of a run from genesis names a builder.
 
@@ -84,43 +84,57 @@ theorem ChainStep.buildersGrowAcross {forked after : ForkedBeaconState preset}
 def ForkedPaymentFacts (forked : ForkedBeaconState preset) : Prop :=
   ∀ gloas : .glamsterdam ≤ forked.fork, PaymentFacts forked.state gloas
 
-/-- The upgrades due at a slot keep the facts on the payments, when they do not cross into PQ. -/
-theorem ForkedPaymentFacts.processUpgrades {forked after : ForkedBeaconState preset}
-    (holds : ForkedPaymentFacts forked)
-    (computed : Consensus.processUpgrades config checks forked = .ok after)
-    (within : PqUncrossed forked.fork after.fork) :
+/-- With a positive quorum, an upgrade keeps the facts on the payments, from Gloas. -/
+private theorem upgradeNext_paymentFacts (positive : preset.PaymentQuorumPositive)
+    {pre : ForkedBeaconState preset}
+    {post : {post : ForkedBeaconState preset // pre.fork < post.fork}}
+    (holds : ForkedPaymentFacts pre) (computed : upgradeNext config checks pre = .ok post) :
+    ForkedPaymentFacts post.val := by
+  obtain ⟨fork, state⟩ := pre
+  cases fork <;>
+    simp only [Consensus.upgradeNext, bind_ok_iff, pure, Except.pure, Except.ok.injEq, throw,
+      throwThe, MonadExceptOf.throw, reduceCtorEq] at computed
+  -- The upgrade to Gloas starts the facts, and those to Heze and to PQ keep them.
+  all_goals first
+    | (subst computed; intro gloas; dsimp only at gloas; exact absurd gloas (by decide))
+    | (obtain ⟨_, upgraded, rfl⟩ := computed
+       first
+        | (intro gloas; dsimp only at gloas; exact absurd gloas (by decide))
+        | exact fun _ => paymentFacts_upgradeToGloas upgraded
+        | exact fun _ => (holds (by dsimp only; decide)).upgradeToHeze upgraded
+        | exact fun _ => (holds (by dsimp only; decide)).upgradeToPq positive upgraded)
+
+/-- With a positive quorum, the upgrades due at a slot keep the facts on the payments. -/
+theorem ForkedPaymentFacts.processUpgrades (positive : preset.PaymentQuorumPositive)
+    {forked after : ForkedBeaconState preset} (holds : ForkedPaymentFacts forked)
+    (computed : Consensus.processUpgrades config checks forked = .ok after) :
     ForkedPaymentFacts after :=
-  processUpgrades_fromGloas (property := fun _ state gloas => PaymentFacts state gloas)
-    paymentFacts_upgradeToGloas (fun held upgraded => held.upgradeToHeze upgraded) holds computed
-    within
+  processUpgrades_induction (fun held stepOk => upgradeNext_paymentFacts positive held stepOk)
+    holds computed
 
 /-- With a positive quorum, one slot keeps the facts on the payments, with its upgrades. -/
 theorem ForkedPaymentFacts.advanceSlotAcross (positive : preset.PaymentQuorumPositive)
     {forked after : ForkedBeaconState preset} (holds : ForkedPaymentFacts forked)
-    (computed : Consensus.advanceSlotAcross config checks forked = .ok after)
-    (within : PqUncrossed forked.fork after.fork) :
+    (computed : Consensus.advanceSlotAcross config checks forked = .ok after) :
     ForkedPaymentFacts after := by
   obtain ⟨advanced, advancedOk, upgraded⟩ := bind_ok_iff.mp computed
-  exact ForkedPaymentFacts.processUpgrades (forked := ⟨forked.fork, advanced⟩)
-    (fun gloas => (holds gloas).advanceSlot positive advancedOk) upgraded within
+  exact ForkedPaymentFacts.processUpgrades (forked := ⟨forked.fork, advanced⟩) positive
+    (fun gloas => (holds gloas).advanceSlot positive advancedOk) upgraded
 
 /-- One step of a chain keeps the facts on the payments, across forks.
 
 The preset needs a positive payment quorum and at least two slots in an epoch.
 
-From Gloas, each registry must hold at most 2^40 entries after the step.
-
-The step must end before PQ. -/
+From Gloas, each registry must hold at most 2^40 entries after the step. -/
 theorem ForkedPaymentFacts.chainStep (positive : preset.PaymentQuorumPositive)
     (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat) {forked after : ForkedBeaconState preset}
     (holds : ForkedPaymentFacts forked) (step : ChainStep config checks forked after)
-    (beforePq : after.fork < .pq)
     (validatorsFit : .glamsterdam ≤ after.fork → after.state.validators.data.size ≤ 2 ^ 40)
     (buildersFit : ∀ gloas : .glamsterdam ≤ after.fork,
       (after.state.builders gloas).data.size ≤ 2 ^ 40) :
     ForkedPaymentFacts after := by
   cases step with
-  | slot computed => exact holds.advanceSlotAcross positive computed (.inl beforePq)
+  | slot computed => exact holds.advanceSlotAcross positive computed
   | block engine signed validateResult applied =>
     obtain ⟨run, rfl⟩ := applySignedBlock_steps applied
     exact fun gloas => (holds gloas).processBlock positive twoSlots (validatorsFit gloas)
@@ -130,12 +144,10 @@ theorem ForkedPaymentFacts.chainStep (positive : preset.PaymentQuorumPositive)
 
 The preset needs a positive payment quorum and at least two slots in an epoch.
 
-From Gloas, each registry of the last state must hold at most 2^40 entries.
-
-The last state must be before PQ. -/
+From Gloas, each registry of the last state must hold at most 2^40 entries. -/
 theorem Run.paymentFacts (positive : preset.PaymentQuorumPositive)
     (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat) {g x : ForkedBeaconState preset}
-    (genesis : Genesis config checks g) (run : Run config checks g x) (beforePq : x.fork < .pq)
+    (genesis : Genesis config checks g) (run : Run config checks g x)
     (validatorsFit : .glamsterdam ≤ x.fork → x.state.validators.data.size ≤ 2 ^ 40)
     (buildersFit : ∀ gloas : .glamsterdam ≤ x.fork,
       (x.state.builders gloas).data.size ≤ 2 ^ 40) :
@@ -146,8 +158,8 @@ theorem Run.paymentFacts (positive : preset.PaymentQuorumPositive)
   | snoc pre step ih =>
     have chained := step.chainStep
     -- No step shrinks a registry, so the registries before the last step fit too.
-    refine (ih (Nat.lt_of_le_of_lt chained.fork_le beforePq) (fun gloas => ?_)
-      fun gloas => ?_).chainStep positive twoSlots chained beforePq validatorsFit buildersFit
+    refine (ih (fun gloas => ?_) fun gloas => ?_).chainStep positive twoSlots chained
+      validatorsFit buildersFit
     · exact Nat.le_trans chained.registryGrows
         (validatorsFit (Nat.le_trans gloas chained.fork_le))
     · exact Nat.le_trans (chained.buildersGrowAcross gloas _)
@@ -157,15 +169,14 @@ theorem Run.paymentFacts (positive : preset.PaymentQuorumPositive)
 
 The preset needs a positive payment quorum and at least two slots in an epoch.
 
-Each registry of the state must hold at most 2^40 entries, and the state must be before PQ. -/
+Each registry of the state must hold at most 2^40 entries. -/
 theorem reachable_builderWithdrawalsInside (positive : preset.PaymentQuorumPositive)
     (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat) {g x : ForkedBeaconState preset}
-    (genesis : Genesis config checks g) (run : Run config checks g x) (beforePq : x.fork < .pq)
+    (genesis : Genesis config checks g) (run : Run config checks g x)
     (gloas : .glamsterdam ≤ x.fork) (validatorsFit : x.state.validators.data.size ≤ 2 ^ 40)
     (buildersFit : (x.state.builders gloas).data.size ≤ 2 ^ 40) :
     BuilderWithdrawalsInside x.state gloas :=
-  (run.paymentFacts positive twoSlots genesis beforePq (fun _ => validatorsFit)
-    (fun _ => buildersFit)
+  (run.paymentFacts positive twoSlots genesis (fun _ => validatorsFit) (fun _ => buildersFit)
     gloas).builderWithdrawalsInside
 
 end EthLib.Consensus

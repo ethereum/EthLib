@@ -6469,6 +6469,8 @@ From Gloas it also needs the conditions of the honest block of Gloas.
   With `QueuedWithdrawalsFunded`, that each queued builder withdrawal has a positive amount, `BuilderDebtCovered` also gives that each names a builder of the registry.
   `Run.paymentFacts` (`Consensus/Proofs/Transition/PaymentFactsRun.lean`) proves `QueuedWithdrawalsFunded` and `BuilderDebtCovered` along a run from genesis, so `reachable_builderWithdrawalsInside` gives the bound on the builder index.
   It needs a positive payment quorum, at least two slots in an epoch and at most 2^40 entries in each registry of the last state.
+  On the PQ branch it holds at every fork: from PQ, `BuilderDebtCovered` lets a builder that has started to exit still owe queued withdrawals and the reserve of the late path, but no pending payment.
+  The upgrade to PQ queues the payments of a builder that did not register and that reached the quorum, and makes that builder withdrawable; the sweep of builders pays such a builder only once the payload has read the whole queue.
   The others are assumptions with no proof of preservation yet: each registry has at most 2^40 entries, the next withdrawal index leaves room for one payload, and the queue of partial withdrawals has fewer than 2^64 entries.
 Its execution part is then not assumed to pass, since from Gloas the payload runs outside the block.
 The number of aggregates and the attesters of each meet the other Gloas conditions of the honest block by construction, and the payload votes give the index condition.
