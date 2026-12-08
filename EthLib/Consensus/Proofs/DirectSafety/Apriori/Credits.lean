@@ -1014,6 +1014,29 @@ private theorem flagPotential_le (previous current : Finset ValidatorIndex)
       (Finset.sum_le_sum fun i _ => Nat.mul_le_mul_right _ (entryWeight_le _))
   · exact Nat.zero_le _
 
+/-- The events of a run inside one epoch hold no penalty or inactivity event, at every fork. -/
+theorem epoch_penaltyFree {r s : ForkedBeaconState preset} (inner : Run config checks r s)
+    (same : getCurrentEpoch s.state = getCurrentEpoch r.state)
+    (high : Nat) {events : List (BalanceEvent preset)}
+    (replayed : inner.balanceEvents high = .ok events) : PenaltyFree events := by
+  induction inner generalizing events with
+  | nil =>
+    cases replayed
+    simp [PenaltyFree]
+  | @snoc m l pre step ih =>
+    have mEpoch : getCurrentEpoch m.state = getCurrentEpoch r.state :=
+      UInt64.le_antisymm (same ▸ step.chainStep.currentEpoch_le)
+        (currentEpoch_le_of_chainSteps pre.chainSteps)
+    simp only [Run.balanceEvents, bind_ok_iff] at replayed
+    obtain ⟨prior, priorOk, rest⟩ := replayed
+    have priorFree := ih mEpoch priorOk
+    split at rest
+    · simp only [bind_ok_iff, pure, Except.pure, Except.ok.injEq] at rest
+      obtain ⟨added, addedOk, rfl⟩ := rest
+      exact priorFree.append (step_same_epoch_penaltyFree step (same.trans mEpoch.symm) addedOk)
+    · cases rest
+      simpa only [List.append_nil] using priorFree
+
 /-- The proposer and sync credits of the blocks of a run inside one epoch, from Altair. -/
 private theorem epoch_credits_generic {r s : ForkedBeaconState preset}
     (inner : Run config checks r s)
@@ -1067,7 +1090,7 @@ private theorem epoch_credits_generic {r s : ForkedBeaconState preset}
       ((∃ total perIncrement, getTotalActiveBalance r.state = .ok total ∧
         getBaseRewardPerIncrement preset total = .ok perIncrement) ∨
         (sourceCredits .rewards found = 0 ∧ sourceCredits .sync found = 0 ∧
-          sourceDebits .sync found = 0 ∧ PenaltyFree found)) ∧
+          sourceDebits .sync found = 0)) ∧
       ∀ (total perIncrement : Gwei) (_totalOk : getTotalActiveBalance r.state = .ok total)
         (_per : getBaseRewardPerIncrement preset total = .ok perIncrement),
       flagPotential previous current (base perIncrement) r + 448 * sourceCredits .rewards found ≤
@@ -1078,8 +1101,7 @@ private theorem epoch_credits_generic {r s : ForkedBeaconState preset}
           count + r.state.slot.toNat ≤ u.state.slot.toNat + 1 ∧
           (count + r.state.slot.toNat = u.state.slot.toNat + 1 →
             u.state.latestBlockHeader.slot.toNat = u.state.slot.toNat) ∧
-          (sourceCredits .sync found = 0 ∨ 0 < preset.SLOTS_PER_EPOCH.toNat)) ∧
-        PenaltyFree found := by
+          (sourceCredits .sync found = 0 ∨ 0 < preset.SLOTS_PER_EPOCH.toNat)) := by
     intro u tail
     induction tail with
     | nil =>
@@ -1087,10 +1109,10 @@ private theorem epoch_credits_generic {r s : ForkedBeaconState preset}
       cases ok
       refine ⟨fun _ _ => rfl, ?_⟩
       refine ⟨.inr ⟨by simp [sourceCredits], by simp [sourceCredits],
-        by simp [sourceDebits], by simp [PenaltyFree]⟩, ?_⟩
+        by simp [sourceDebits]⟩, ?_⟩
       intro total perIncrement totalOk per
       exact ⟨by simp [sourceCredits], by simp [sourceDebits], ⟨0, by simp [sourceCredits],
-        by omega, by omega, .inl (by simp [sourceCredits])⟩, by simp [PenaltyFree]⟩
+        by omega, by omega, .inl (by simp [sourceCredits])⟩⟩
     | @snoc m l pre step ih =>
       intro lEpoch found ok
       have mEpoch : getCurrentEpoch m.state = getCurrentEpoch r.state :=
@@ -1122,7 +1144,7 @@ private theorem epoch_credits_generic {r s : ForkedBeaconState preset}
           getBaseRewardPerIncrement preset total = .ok perIncrement) ∨
           (sourceCredits .rewards (prior ++ taken) = 0 ∧
             sourceCredits .sync (prior ++ taken) = 0 ∧
-            sourceDebits .sync (prior ++ taken) = 0 ∧ PenaltyFree (prior ++ taken)) := by
+            sourceDebits .sync (prior ++ taken) = 0) := by
         rcases priorReads with one | zero
         · exact .inl one
         rcases addedReads with one | quiet
@@ -1132,13 +1154,12 @@ private theorem epoch_credits_generic {r s : ForkedBeaconState preset}
         · simpa only [List.append_nil] using zero
         · exact ⟨by rw [sourceCredits_append, zero.1, quiet.1],
             by rw [sourceCredits_append, zero.2.1, quiet.2.1],
-            by rw [sourceDebits_append, zero.2.2.1, quiet.2.2.1],
-            zero.2.2.2.append quiet.2.2.2⟩
+            by rw [sourceDebits_append, zero.2.2, quiet.2.2.1]⟩
       refine ⟨endEffective, reads, ?_⟩
       intro total perIncrement totalOk per
-      obtain ⟨potential, debits, ⟨count, sync, counted, full, positive⟩, priorFree⟩ :=
+      obtain ⟨potential, debits, ⟨count, sync, counted, full, positive⟩⟩ :=
         priorBound total perIncrement totalOk per
-      obtain ⟨raised, mute, kind, addedFree⟩ := addedBound total perIncrement totalOk per
+      obtain ⟨raised, mute, kind, _⟩ := addedBound total perIncrement totalOk per
         previous current (base perIncrement) rfl rfl (fun _ => rfl)
       have bounded : sourceCredits .rewards taken ≤ sourceCredits .rewards added ∧
           sourceCredits .sync taken ≤ sourceCredits .sync added := by
@@ -1149,12 +1170,8 @@ private theorem epoch_credits_generic {r s : ForkedBeaconState preset}
         rcases choice with rfl | rfl
         · simp [sourceDebits]
         · exact mute
-      have takenFree : PenaltyFree taken := by
-        rcases choice with rfl | rfl
-        · simp [PenaltyFree]
-        · exact addedFree
       simp only [sourceCredits_append, sourceDebits_append]
-      refine ⟨by omega, by omega, ?_, priorFree.append takenFree⟩
+      refine ⟨by omega, by omega, ?_⟩
       rcases kind with ⟨silent, slot, header⟩ | ⟨blockSync, slotsPositive, slot, newer, header⟩
       · have none : sourceCredits .sync taken = 0 := by omega
         refine ⟨count, by rw [none, Nat.add_zero]; exact sync, by omega, by omega, ?_⟩
@@ -1179,9 +1196,11 @@ private theorem epoch_credits_generic {r s : ForkedBeaconState preset}
           · exact .inr holds
   obtain ⟨effective, reads, bounds⟩ :=
     key inner same events replayed
-  refine ⟨effective, reads, ?_⟩
+  -- No step of the epoch charges a penalty, whatever the totals.
+  have free := epoch_penaltyFree inner same high replayed
+  refine ⟨effective, reads.imp_right fun zero => ⟨zero.1, zero.2.1, zero.2.2, free⟩, ?_⟩
   intro total perIncrement totalOk per
-  obtain ⟨potential, debits, ⟨count, sync, counted, _, positive⟩, free⟩ :=
+  obtain ⟨potential, debits, ⟨count, sync, counted, _, positive⟩⟩ :=
     bounds total perIncrement totalOk per
   have syncBound : sourceCredits .sync events * 28 ≤
       preset.epochIssuanceBeforeAltair total.toNat := by
@@ -1321,29 +1340,6 @@ theorem epoch_total_transport {r s : ForkedBeaconState preset}
     ((activeKept_of_chainSteps inner.chainSteps (inner.within_of_same_epoch same)).mono
       (getCurrentEpoch_le_activityFixedEpoch _)) same
     (run_same_epoch_effective inner same)).symm.trans computed
-
-/-- The events of a run inside one epoch hold no penalty or inactivity event, at every fork. -/
-theorem epoch_penaltyFree {r s : ForkedBeaconState preset} (inner : Run config checks r s)
-    (same : getCurrentEpoch s.state = getCurrentEpoch r.state)
-    (high : Nat) {events : List (BalanceEvent preset)}
-    (replayed : inner.balanceEvents high = .ok events) : PenaltyFree events := by
-  induction inner generalizing events with
-  | nil =>
-    cases replayed
-    simp [PenaltyFree]
-  | @snoc m l pre step ih =>
-    have mEpoch : getCurrentEpoch m.state = getCurrentEpoch r.state :=
-      UInt64.le_antisymm (same ▸ step.chainStep.currentEpoch_le)
-        (currentEpoch_le_of_chainSteps pre.chainSteps)
-    simp only [Run.balanceEvents, bind_ok_iff] at replayed
-    obtain ⟨prior, priorOk, rest⟩ := replayed
-    have priorFree := ih mEpoch priorOk
-    split at rest
-    · simp only [bind_ok_iff, pure, Except.pure, Except.ok.injEq] at rest
-      obtain ⟨added, addedOk, rfl⟩ := rest
-      exact priorFree.append (step_same_epoch_penaltyFree step (same.trans mEpoch.symm) addedOk)
-    · cases rest
-      simpa only [List.append_nil] using priorFree
 
 end
 
