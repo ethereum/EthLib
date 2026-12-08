@@ -8,11 +8,9 @@ public import EthLib.Consensus.Proofs.Transition.ValidatorStep
 /-!
 # Exits, withdrawals and slashings along a run, at every fork
 
-A cap step keeps the exit epoch of a validator once it is set.
+A cap step keeps a set exit epoch set, and does not raise it.
 
-The upgrade to PQ does not: a validator without a PQ registration exits by the fork epoch.
-
-It only lowers an exit epoch, and keeps a set one set.
+The upgrade to PQ lowers the exits of the validators without a PQ registration to the fork epoch.
 
 It keeps the slashed flag, the credentials and the withdrawable epoch of a slashed validator.
 
@@ -33,9 +31,7 @@ namespace Internal
 
 /-- The facts about exits, withdrawals and slashings that every step keeps, at every fork.
 
-They are the exit, withdrawal and slashing facts of a cap step.
-
-The exception is that a set exit epoch may fall. -/
+They are the exit, withdrawal and slashing facts of a cap step, with the size of the registry. -/
 structure ExitStep (config : Config) {f h : Fork} (s : BeaconState preset f)
     (t : BeaconState preset h) : Prop where
   forward : getCurrentEpoch s ≤ getCurrentEpoch t
@@ -77,9 +73,7 @@ theorem CapStep.toExitStep {f h : Fork} {s : BeaconState preset f} {t : BeaconSt
   retired := step.retired
   withdrawal := step.withdrawal
   appended := step.appended
-  exits i v w before after assigned := by
-    obtain ⟨same, compounding⟩ := step.frozen i v w before after assigned
-    exact ⟨same ▸ assigned, same ▸ UInt64.le_refl _, compounding⟩
+  exits := step.frozen
 
 /-- A state keeps the facts about exits, withdrawals and slashings, with no step. -/
 theorem ExitStep.refl {f : Fork} (s : BeaconState preset f) : ExitStep config s s :=
@@ -143,101 +137,17 @@ end Internal
 
 open Internal
 
-/-- The upgrade to PQ moves the exit epoch of a validator only down.
-
-It keeps each epoch that the validator has reached.
-
-A slashed validator keeps its withdrawable epoch. -/
-private theorem PqMigrated.epochs {pre : BeaconState preset .hegota} {index : ValidatorIndex}
-    {v w : Validator} (holds : PqMigrated config pre index v w) :
-    w.exitEpoch ≤ v.exitEpoch ∧
-      (v.exitEpoch ≤ getCurrentEpoch pre → w.exitEpoch = v.exitEpoch) ∧
-      (v.slashed = true → w.withdrawableEpoch = v.withdrawableEpoch) ∧
-      (v.withdrawableEpoch ≤ getCurrentEpoch pre → w.withdrawableEpoch = v.withdrawableEpoch) := by
-  unfold PqMigrated at holds
-  split at holds
-  · subst holds
-    exact ⟨UInt64.le_refl _, fun _ => rfl, fun _ => rfl, fun _ => rfl⟩
-  · obtain ⟨fits, rfl⟩ := holds
-    refine ⟨?_, fun reached => ?_, fun slashed => by simp [slashed], fun reached => ?_⟩
-    · simp only [UInt64.le_iff_toNat_le, UInt64.toNat_min]
-      omega
-    · apply UInt64.toNat_inj.mp
-      simp only [UInt64.toNat_min]
-      rw [UInt64.le_iff_toNat_le] at reached
-      omega
-    · cases slashed : v.slashed
-      · apply UInt64.toNat_inj.mp
-        simp only [Bool.false_eq_true, ↓reduceIte, UInt64.toNat_min,
-          toNat_add_of_lt (fits (by simp [slashed]))]
-        rw [UInt64.le_iff_toNat_le] at reached
-        omega
-      · simp
-
 /-- The upgrade to PQ keeps the facts about exits, withdrawals and slashings. -/
 theorem upgradeToPq_exitStep {pre : BeaconState preset .hegota} {after : BeaconState preset .pq}
-    (computed : upgradeToPq config pre = .ok after) : ExitStep config pre after := by
-  -- The upgrade keeps the slot, and so the epoch.
-  have epoch : getCurrentEpoch after = getCurrentEpoch pre := by
-    obtain ⟨_, _, _, _, _, -, -, -, -, -, rfl⟩ := upgradeToPq_ok_iff.mp computed
-    rfl
-  have size := upgradeToPq_validators_size computed
-  -- Each validator after it is the migrated one at its position.
-  have migrated : ∀ (i : Nat) (v w : Validator), pre.validators.data[i]? = some v →
-      after.validators.data[i]? = some w → PqMigrated config pre i.toUInt64 v w := by
-    intro i v w before found
-    obtain ⟨m, found', holds⟩ := upgradeToPq_validator computed before
-    obtain rfl := Option.some.inj (found.symm.trans found')
-    exact holds
-  refine ⟨epoch ▸ UInt64.le_refl _, Nat.le_of_eq size.symm, ?_, ?_, ?_, ?_⟩
-  · intro i v w before found exited unslashed withdrawn
-    have holds := migrated i v w before found
-    obtain ⟨flag, -, -⟩ := holds.kept
-    obtain ⟨-, exit, -, withdrawable⟩ := holds.epochs
-    exact ⟨flag.trans unslashed, exit exited, withdrawable withdrawn⟩
-  · intro i v w before found
-    have holds := migrated i v w before found
-    obtain ⟨flag, -, -⟩ := holds.kept
-    obtain ⟨-, -, kept, -⟩ := holds.epochs
-    refine ⟨fun slashed assigned => ⟨flag.trans slashed, ?_, kept slashed⟩,
-      fun _ unslashed slashed => absurd (flag.symm.trans slashed) (by simp [unslashed])⟩
-    exact holds.exitEpoch_ne assigned
-  · intro _ j w outside found
-    have inside := (Array.getElem?_eq_some_iff.mp found).1
-    omega
-  · intro i v w before found assigned
-    have holds := migrated i v w before found
-    obtain ⟨-, -, credentials⟩ := holds.kept
-    obtain ⟨lower, -, -, -⟩ := holds.epochs
-    refine ⟨fun far => ?_, lower, fun compounding => ?_⟩
-    · exact holds.exitEpoch_ne assigned far
-    · simpa only [hasCompoundingWithdrawalCredential, credentials] using compounding
+    (computed : upgradeToPq config pre = .ok after) : ExitStep config pre after :=
+  (CapStep.upgradeToPq computed).toExitStep
 
 /-- An upgrade keeps the facts about exits, withdrawals and slashings, at every fork. -/
 theorem upgradeNext_exitStep {pre : ForkedBeaconState preset}
     {post : {post : ForkedBeaconState preset // pre.fork < post.fork}} (caps : CapOrder preset)
     (computed : upgradeNext config checks pre = .ok post) :
-    ExitStep config pre.state post.val.state := by
-  by_cases early : post.val.fork < .pq
-  · exact (CapStep.upgrade caps computed early).1.toExitStep
-  -- Only the upgrade from Heze reaches PQ.
-  obtain ⟨fork, state⟩ := pre
-  cases fork
-  case hegota =>
-    simp only [upgradeNext, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at computed
-    obtain ⟨_, upgraded, rfl⟩ := computed
-    exact upgradeToPq_exitStep upgraded
-  case phase0 | dencun | pectra | fusaka | glamsterdam =>
-    simp only [upgradeNext, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at computed
-    obtain ⟨_, -, rfl⟩ := computed
-    exact absurd (by dsimp only; decide) early
-  case altair | bellatrix | shapella =>
-    simp only [upgradeNext, pure, Except.pure, Except.ok.injEq] at computed
-    subst computed
-    exact absurd (by dsimp only; decide) early
-  all_goals
-    simp only [upgradeNext] at computed
-    cases computed
+    ExitStep config pre.state post.val.state :=
+  (CapStep.upgrade caps computed).1.toExitStep
 
 /-- The upgrades due at a slot keep the facts about exits, withdrawals and slashings. -/
 theorem processUpgrades_exitStep {s t : ForkedBeaconState preset} (caps : CapOrder preset)

@@ -157,30 +157,8 @@ theorem upgradeNext_capped {s : ForkedBeaconState preset}
     {t : {t : ForkedBeaconState preset // s.fork < t.fork}}
     (caps : CapOrder preset)
     (ok : upgradeNext config checks s = .ok t) (capped : EffectiveBalancesCapped s.state) :
-    EffectiveBalancesCapped t.val.state := by
-  by_cases beforePq : t.val.fork < .pq
-  · exact (CapStep.upgrade caps ok beforePq).1.capped capped
-  -- Only the upgrade from Heze reaches PQ, and it keeps balances and credentials.
-  obtain ⟨fork, state⟩ := s
-  cases fork <;>
-    simp only [upgradeNext, bind_ok_iff, pure, Except.pure, Except.ok.injEq, throw,
-      throwThe, MonadExceptOf.throw, reduceCtorEq] at ok
-  case hegota =>
-    obtain ⟨after, upgraded, rfl⟩ := ok
-    intro w member
-    obtain ⟨position, inside, rfl⟩ := Array.mem_iff_getElem.mp member
-    have size := upgradeToPq_validators_size upgraded
-    obtain ⟨migrated, found, holds⟩ :=
-      upgradeToPq_validator upgraded (Array.getElem?_eq_getElem (size ▸ inside))
-    obtain rfl := Option.some.inj ((Array.getElem?_eq_getElem inside).symm.trans found)
-    obtain ⟨-, balance, credentials⟩ := holds.kept
-    have old := capped _ (Array.getElem_mem (size ▸ inside))
-    simp only [withdrawalMaxEffectiveBalance, getMaxEffectiveBalance,
-      hasCompoundingWithdrawalCredential] at old
-    simp only [withdrawalMaxEffectiveBalance, getMaxEffectiveBalance,
-      hasCompoundingWithdrawalCredential, balance, credentials]
-    exact old
-  all_goals (obtain ⟨_, _, rfl⟩ := ok; exact absurd (by dsimp only; decide) beforePq)
+    EffectiveBalancesCapped t.val.state :=
+  (CapStep.upgrade caps ok).1.capped capped
 
 /-- An upgrade keeps each validator, and does not lower its cap. -/
 theorem upgradeNext_validatorCap_mono {s : ForkedBeaconState preset}
@@ -189,23 +167,8 @@ theorem upgradeNext_validatorCap_mono {s : ForkedBeaconState preset}
     (i : Nat) (v : Validator) (found : s.state.validators.data[i]? = some v) :
     ∃ w, t.val.state.validators.data[i]? = some w ∧
       withdrawalMaxEffectiveBalance preset s.fork v ≤
-        withdrawalMaxEffectiveBalance preset t.val.fork w := by
-  by_cases beforePq : t.val.fork < .pq
-  · exact (CapStep.upgrade caps ok beforePq).1.monotone i v found
-  -- Only the upgrade from Heze reaches PQ, and it keeps the credentials.
-  obtain ⟨fork, state⟩ := s
-  cases fork <;>
-    simp only [upgradeNext, bind_ok_iff, pure, Except.pure, Except.ok.injEq, throw,
-      throwThe, MonadExceptOf.throw, reduceCtorEq] at ok
-  case hegota =>
-    obtain ⟨after, upgraded, rfl⟩ := ok
-    obtain ⟨migrated, read, holds⟩ := upgradeToPq_validator upgraded found
-    obtain ⟨-, -, credentials⟩ := holds.kept
-    refine ⟨migrated, read, ?_⟩
-    simp +decide only [withdrawalMaxEffectiveBalance, getMaxEffectiveBalance,
-      hasCompoundingWithdrawalCredential, credentials]
-    exact UInt64.le_refl _
-  all_goals (obtain ⟨_, _, rfl⟩ := ok; exact absurd (by dsimp only; decide) beforePq)
+        withdrawalMaxEffectiveBalance preset t.val.fork w :=
+  (CapStep.upgrade caps ok).1.monotone i v found
 
 /-- The fork upgrades of a slot lower no cap of an existing validator. -/
 theorem processUpgrades_validatorCap_mono {s t : ForkedBeaconState preset}

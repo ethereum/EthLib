@@ -2567,6 +2567,9 @@ Not yet released.
   `windowAssignments_le_budget` no longer takes `finite`.
   `preKeyCharge` charges nothing to a validator whose exit comes before its activation; such a validator is never active, and from PQ a legacy deposit or the upgrade makes one.
   `UnassignedEligibleBalance`, `ScheduledEligibleBalance` and `ScheduledEligibleBalanceElectra` hold for the validators without an exit: each takes the premise `exitEpoch = FAR_FUTURE_EPOCH` after the validator lookup, and so do `run_eligible_balance`, `run_scheduled_reserve` and `run_unassigned_eligible_balance`.
+  `CapStep` holds across the PQ upgrade: its field `frozen` says that a set exit stays set and does not rise, in place of staying equal, since the upgrade lowers the future exits of the validators without a PQ key to the current epoch.
+  `CapStep.upgrade` no longer takes `beforePq`, and `CapStep.processUpgrades` no longer takes `PqUncrossed`.
+  New: `CapStep.upgradeToPq` (the upgrade to PQ is a cap step) and `PqMigrated.epochs` (the upgrade to PQ only lowers an exit, never unsets one, and keeps the eligibility epoch, the passed epochs and the withdrawable epoch of a slashed validator).
   New: `Run.windowAssignments_ordered_eq`, before PQ the window assignments that activate no later than they exit are all the window assignments.
   The charge part of `CapStep.registry` takes `ActivationExitOrPassed` of the state before the registry updates.
   `Run.unassigned_assignment_resources` and `Run.unassigned_assignment_resources_of_pending_law` count at `u` only the validators that activate no later than they exit, and so does `windowAssignments_le_budget`; `Run.windowAssignments_le_initial_add_new` takes a test `keep` on the validator at `u`.
