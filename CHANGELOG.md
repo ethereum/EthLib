@@ -2608,6 +2608,12 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean on the PQ branch, the a priori drift bound and the quorum it keeps hold for a window at PQ ([#5627](https://github.com/ethereum/EthLib/issues/5627)).
+  `stateDrift_le_driftWith`, `stateDrift_le_forkDrift`, `derivedDrift_le_driftWith`, `derivedDrift_le_forkDrift` (`Consensus/Proofs/DirectSafety/AprioriFork.lean`), `quorum_of_stakeMarginWith` and `quorum_of_forkStakeMargin` (`Consensus/Proofs/StakeMovement.lean`) take, in place of `beforePq`, that the branch does not cross into PQ (`within`), that no two keys of the run to `x` derive one legacy key (`keys`), and, from PQ at `x`, `Config.WithdrawalDelaysOrdered` (`delays`) and `Run.ConsolidationBacklogsBounded` (`backlog`).
+  `AccountableOrHashEvidence.aprioriWith` and `AccountableOrHashEvidence.aprioriFork` take the same for both runs (`withinA`, `withinB`).
+  `Internal.PqGuard.of_start` builds the guard of the drift chain from these premises.
+  Callers before PQ pass `.of_lt_pq`, `Run.not_legacyKeyCollision_of_lt_pq` and two absurd cases; the weak subjectivity theorems and `quorum_of_stakeMargin` stay before PQ.
+
 - In Lean on the PQ branch, `plausible_liveness_beacon_pq_late` (`Consensus/Proofs/PlausibleLivenessPqLate.lean`) also states that its run ends in `e + 5` or before, as a new conjunct before the one on slashing ([#5627](https://github.com/ethereum/EthLib/issues/5627)).
 - In Lean on the PQ branch, `Run.Honest`, `Run.BlocksAt` and `Run.HonestRecent` are abbreviations of `Run.Meets` of their step property, with the same meaning ([#5627](https://github.com/ethereum/EthLib/issues/5627)).
 
@@ -2622,7 +2628,7 @@ Not yet released.
   The other public theorems that take the guard or its parts are `lossCorrection_le_lossBudgetWith_of_guard`, `selected_call_commonLedgerWith`, `NewCohortCuts.ledger_budget_of_ceilingWith`, `recent_inactive_same_epoch_any_fork` (`within`, `keys`), `consolidationSite_epoch_total_any_fork` (`within`), `Step.slot_deposit_site` (`within`, delays, backlog) and `ReservedReplay.fresh_not_initial` (delays in place of `early`).
   `floor_all_runs_electraWith` quantifies over runs that meet the guard in place of runs that end before PQ, and `NewCohortCuts.allocation_electra_of_ceilingWith` takes the lifted `others` premise.
   `epoch_credits_data_of_altair`, `epoch_credits_data` and `epoch_sync_data` drop the premise that the totals of the first state can be read from PQ: a PQ block that cannot read them records no reward or sync credit, so the alternative of zero credits holds.
-  The top-level theorems of `DirectSafety/AprioriFork.lean`, `DirectSafety/WeakSubjectivity.lean` and `StakeMovement.lean` still ask that the window end before PQ; a later change lifts them.
+  The top-level theorems of `DirectSafety/AprioriFork.lean`, `DirectSafety/WeakSubjectivity.lean` and `StakeMovement.lean` asked then that the window end before PQ; the entry above lifts those of `AprioriFork.lean` and `StakeMovement.lean`.
 
 - In Lean on the PQ branch, the slashing count and the window assignment budget hold at PQ, and the activation ledger charges a validator that exits before it activates until it can withdraw ([#5627](https://github.com/ethereum/EthLib/issues/5627)).
   The whistleblower allowance itself asked then that the window end before PQ; the entry above extends it.

@@ -188,9 +188,14 @@ theorem quorum_without_slot_of_stakeMarginWith {g x w : ForkedBeaconState preset
     refine (List.toFinset_card_le _).trans ?_
     rw [List.length_flatMap]
     simpa using sum_size_le_of_mapM_getBeaconCommittee committeesOk
+  have xEarly : x.fork < .pq :=
+    Nat.lt_of_le_of_lt (fork_le_of_chainSteps tail.chainSteps) beforePq
   -- The margin at the first state of the run asks two thirds without any such small set.
   exact quorum_of_stakeMarginWith shared tail genesis parameters caps aligned twoSlots gloas flag
-    beforePq room window guard (fun i member => active i (Finset.mem_sdiff.mp member).1)
+    (.of_lt_pq beforePq) (shared.not_legacyKeyCollision_of_lt_pq xEarly)
+    (fun late => absurd xEarly (Nat.not_lt_of_le late))
+    (fun late => absurd xEarly (Nat.not_lt_of_le late)) room window guard
+    (fun i member => active i (Finset.mem_sdiff.mp member).1)
     (fun i member => unslashed i (Finset.mem_sdiff.mp member).1)
     (fun i member => activeBefore i (Finset.mem_sdiff.mp member).1) noSlashing
     (margin _ inside counted)

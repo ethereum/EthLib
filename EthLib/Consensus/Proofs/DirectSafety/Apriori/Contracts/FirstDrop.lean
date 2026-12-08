@@ -55,6 +55,19 @@ theorem PqGuard.of_lt_pq {shared : Run config checks g x} {tail : Run config che
     fun late => absurd early (Nat.not_lt_of_le late),
     fun late => absurd early (Nat.not_lt_of_le late)⟩
 
+/-- A branch meets the PQ guard from conditions on its shared run and the start of its tail.
+
+The tail does not cross into PQ, and no two keys of the shared run derive one legacy key.
+
+From PQ at the start of the tail, the delays are in order and the backlogs fit. -/
+theorem PqGuard.of_start {shared : Run config checks g x} {tail : Run config checks x y}
+    (within : PqUncrossed x.fork y.fork) (keys : ¬ LegacyKeyCollision shared.legacyKeys)
+    (delays : .pq ≤ x.fork → config.WithdrawalDelaysOrdered)
+    (backlog : .pq ≤ x.fork → shared.ConsolidationBacklogsBounded) : PqGuard shared tail :=
+  ⟨within, shared.not_legacyKeyCollision_append tail keys within,
+    fun late => delays (within.resolve_left (Nat.not_lt_of_le late)),
+    fun late => backlog (within.resolve_left (Nat.not_lt_of_le late))⟩
+
 /-- No two keys of the shared run of a guarded branch derive one legacy key. -/
 theorem PqGuard.sharedKeys {shared : Run config checks g x} {tail : Run config checks x y}
     (guard : PqGuard shared tail) : ¬ LegacyKeyCollision shared.legacyKeys :=

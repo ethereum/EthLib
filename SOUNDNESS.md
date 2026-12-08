@@ -6566,8 +6566,8 @@ Its hypotheses differ from those of `plausible_liveness_beacon` in these points.
 - Assume that no two keys of the run derive one legacy key at the upgrade to PQ (`LegacyKeyCollision`); such a pair would be a collision of Keccak-256.
 - The guard of the a priori drift with the churns of Gloas holds at `x` through `e + 2`.
 - The drift bound: the drift of each honest run from `x` up to `e + 2` is at most the a priori drift with the churns of Gloas.
-  This premise is discharged only before PQ, by `stateDrift_le_driftWith`, until the DirectSafety PQ work lands.
-  From PQ it is an assumption.
+  `stateDrift_le_driftWith` gives it at every fork, at PQ under its PQ assumptions: ordered withdrawal delays, consolidation backlogs that fit, and no collision of legacy keys.
+  The endpoint still takes it as a premise.
 `plausible_liveness_beacon_pq_of_quorum` states the same result with the step that carries two thirds as a premise, at the states at the end of an epoch only, in place of the drift bound, the guard and the key assumption; its margin takes any extra term in place of the stake margin, without the order of the caps.
 With a delay of two slots, the third-last slot of each tested epoch is covered only by a proposal at its last slot, so the last proposer of both epochs must be honest, as before PQ.
 The parameters of accountable safety are not hypotheses: the drift premise replaces the bound that they give before PQ.
@@ -6603,7 +6603,7 @@ Its hypotheses differ from those of `plausible_liveness_beacon_pq` in these poin
 - Each of the last `MIN_ATTESTATION_INCLUSION_DELAY_PQ` slots of `e + 1` to `e + 3` is one that `late` takes, with a proposal at least that delay after it, in the next epoch and within the gap.
   The other slots of `e + 1` to `e + 4` are covered as before.
 - The drift bound: the drift of each honest run from `x` with recent votes up to `e + 4` is at most the a priori drift with the churns of Gloas, read at `e + 3`.
-  As for `plausible_liveness_beacon_pq`, this premise is discharged only before PQ, until the DirectSafety PQ work lands; from PQ it is an assumption.
+  As for `plausible_liveness_beacon_pq`, `stateDrift_le_driftWith` gives it at PQ under its PQ assumptions, and the endpoint still takes it as a premise.
 - Assume that no two keys of the run derive one legacy key at the upgrade to PQ (`LegacyKeyCollision`), as for `plausible_liveness_beacon_pq`.
 The previous-epoch room and committee sizes that `exists_epochContinuationPqLate` asks for come from the end of the epoch before, by `previousCommittees_of_chainSteps`; they are not premises of the endpoint.
 In `e + 1` no slot of `e` is late, so they hold there without a premise.

@@ -523,7 +523,7 @@ theorem quorum_of_stakeMarginWith_of_drift {g x w : ForkedBeaconState preset}
 
 The margin and the guard take the Gloas flag; with the flag off, `w` must be before Gloas.
 
-The branch ends before PQ. -/
+The branch does not cross into PQ, under the assumptions of the a priori drift there. -/
 theorem quorum_of_stakeMarginWith {g x w : ForkedBeaconState preset}
     -- A run from a genesis state `g` reaches `x`, and a branch continues it to `w`.
     (shared : Run config checks g x) (tail : Run config checks x w)
@@ -533,8 +533,16 @@ theorem quorum_of_stakeMarginWith {g x w : ForkedBeaconState preset}
     (aligned : MaxEffectiveBalancesAligned preset) (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
     -- With the Gloas flag off, `w` is before Gloas.
     (gloas : Bool) (flag : gloas = false → w.fork < .glamsterdam)
-    -- The branch ends before PQ.
-    (beforePq : w.fork < .pq)
+    -- The branch does not cross into PQ, whose upgrade rewrites the key of every validator.
+    (within : PqUncrossed x.fork w.fork)
+    -- Assume that no two keys of the run to `x` derive one legacy key at that upgrade.
+    --
+    -- Such a pair would be a collision of Keccak-256.
+    (keys : ¬ LegacyKeyCollision shared.legacyKeys)
+    -- From PQ, assume the delay for unregistered validators is at least the least withdrawal delay.
+    (delays : .pq ≤ x.fork → config.WithdrawalDelaysOrdered)
+    -- From PQ, assume that each consolidation backlog of the run to `x` fits that delay.
+    (backlog : .pq ≤ x.fork → shared.ConsolidationBacklogsBounded)
     -- Assume that from Gloas the registry at `w` has at most `2^40` keys.
     --
     -- Then no index carries the flag of a builder index.
@@ -560,12 +568,10 @@ theorem quorum_of_stakeMarginWith {g x w : ForkedBeaconState preset}
         (getActiveValidatorIndices w.state (getCurrentEpoch w.state)).toFinset ≤
       3 * stake (fun i => balanceAt w.state i.toNat) honest :=
   -- The a priori drift of accountable safety bounds the movement, from the first state alone.
-  quorum_of_stakeMarginWith_of_drift shared tail genesis caps gloas (.inl beforePq)
-    (shared.not_legacyKeyCollision_of_lt_pq
-      (Nat.lt_of_le_of_lt (fork_le_of_chainSteps tail.chainSteps) beforePq))
+  quorum_of_stakeMarginWith_of_drift shared tail genesis caps gloas within keys
     window guard active unslashed activeBefore noSlashing
     (stateDrift_le_driftWith shared tail genesis parameters caps aligned twoSlots gloas flag room
-      beforePq window guard)
+      within keys delays backlog window guard)
     margin
 
 /-- Honest validators with two thirds of the active stake and the margin keep two thirds later.
@@ -604,14 +610,21 @@ theorem quorum_of_stakeMargin {g x w : ForkedBeaconState preset}
     2 * stake (fun i => balanceAt w.state i.toNat)
         (getActiveValidatorIndices w.state (getCurrentEpoch w.state)).toFinset ≤
       3 * stake (fun i => balanceAt w.state i.toNat) honest :=
+  have xEarly : x.fork < .pq :=
+    Nat.lt_of_le_of_lt (fork_le_of_chainSteps tail.chainSteps) (Nat.lt_trans early (by decide))
   quorum_of_stakeMarginWith shared tail genesis parameters caps aligned twoSlots false
-    (fun _ => early) (Nat.lt_trans early (by decide))
+    (fun _ => early) (.of_lt_pq (Nat.lt_trans early (by decide)))
+    (shared.not_legacyKeyCollision_of_lt_pq xEarly)
+    (fun late => absurd xEarly (Nat.not_lt_of_le late))
+    (fun late => absurd xEarly (Nat.not_lt_of_le late))
     (fun gloas => absurd gloas (Nat.not_le_of_lt early)) window guard active unslashed
     activeBefore noSlashing margin
 
 /-- Honest validators with two thirds of the active stake and the margin keep two thirds later.
 
-This holds at every fork before PQ; the window sets the Gloas flag of the margin and the guard. -/
+This holds at every fork; the window sets the Gloas flag of the margin and the guard.
+
+The branch does not cross into PQ, under the assumptions of the a priori drift there. -/
 theorem quorum_of_forkStakeMargin {g x w : ForkedBeaconState preset}
     -- A run from a genesis state `g` reaches `x`, and a branch continues it to `w`.
     (shared : Run config checks g x) (tail : Run config checks x w)
@@ -619,8 +632,16 @@ theorem quorum_of_forkStakeMargin {g x w : ForkedBeaconState preset}
     -- The preset meets the parameters of the a priori drift, as its accountable safety asks.
     (parameters : DirectSafety.Parameters preset) (caps : CapOrder preset)
     (aligned : MaxEffectiveBalancesAligned preset) (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
-    -- The branch ends before PQ.
-    (beforePq : w.fork < .pq)
+    -- The branch does not cross into PQ, whose upgrade rewrites the key of every validator.
+    (within : PqUncrossed x.fork w.fork)
+    -- Assume that no two keys of the run to `x` derive one legacy key at that upgrade.
+    --
+    -- Such a pair would be a collision of Keccak-256.
+    (keys : ¬ LegacyKeyCollision shared.legacyKeys)
+    -- From PQ, assume the delay for unregistered validators is at least the least withdrawal delay.
+    (delays : .pq ≤ x.fork → config.WithdrawalDelaysOrdered)
+    -- From PQ, assume that each consolidation backlog of the run to `x` fits that delay.
+    (backlog : .pq ≤ x.fork → shared.ConsolidationBacklogsBounded)
     -- Assume that from Gloas the registry at `w` has at most `2^40` keys.
     --
     -- Then no index carries the flag of a builder index.
@@ -646,7 +667,8 @@ theorem quorum_of_forkStakeMargin {g x w : ForkedBeaconState preset}
         (getActiveValidatorIndices w.state (getCurrentEpoch w.state)).toFinset ≤
       3 * stake (fun i => balanceAt w.state i.toNat) honest :=
   quorum_of_stakeMarginWith shared tail genesis parameters caps aligned twoSlots _
-    (fork_lt_glamsterdam_of_not_reachesGloas tail window) beforePq room window guard active
+    (fork_lt_glamsterdam_of_not_reachesGloas tail window) within keys delays backlog room window
+    guard active
     unslashed activeBefore noSlashing margin
 
 end EthLib.Consensus

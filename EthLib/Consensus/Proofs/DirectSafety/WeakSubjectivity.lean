@@ -446,7 +446,14 @@ theorem source_safety_of_weakSubjectivityPeriod_gloas {g x a b : ForkedBeaconSta
     omega
   rcases (accountable_safety_of_lt_pq shared left right parameters genesis beforePqA beforePqB
     enoughA enoughB ordered
-    conflict).aprioriFork genesis parameters caps aligned twoSlots roomA roomB beforePqA beforePqB
+    conflict).aprioriFork genesis parameters caps aligned twoSlots roomA roomB
+      (.of_lt_pq beforePqA) (.of_lt_pq beforePqB)
+      (shared.not_legacyKeyCollision_of_lt_pq
+        (Nat.lt_of_le_of_lt (fork_le_of_chainSteps left.chainSteps) beforePqA))
+      (fun late => absurd (Nat.lt_of_le_of_lt (fork_le_of_chainSteps left.chainSteps) beforePqA)
+        (Nat.not_lt_of_le late))
+      (fun late => absurd (Nat.lt_of_le_of_lt (fork_le_of_chainSteps left.chainSteps) beforePqA)
+        (Nat.not_lt_of_le late))
     start with bound | hashes
   swap
   · exact .inr hashes
