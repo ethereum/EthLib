@@ -364,15 +364,15 @@ theorem processParentExecutionPayload_pq_preFork_ok {body : BeaconBlockBody pres
     (early : computeEpochAtSlot preset (state.latestExecutionPayloadBid gloas).slot <
       config.PQ_FORK_EPOCH)
     (pqOnly : (body.parentExecutionRequests gloas).pqOnlyCount = 0)
-    {root : Root}
     (rooted : Serialization.Ssz.SszType.hashTreeRoot
-        ((body.parentExecutionRequests gloas).toFork .hegota (by decide)) = .ok root)
-    (sameRoot : root = (state.latestExecutionPayloadBid gloas).executionRequestsRoot)
+        ((body.parentExecutionRequests gloas).toFork .hegota (by decide)) =
+      .ok (state.latestExecutionPayloadBid gloas).executionRequestsRoot)
     (applied : applyParentExecutionPayload config checks state gloas
       (body.parentExecutionRequests gloas) = .ok after) :
     processParentExecutionPayload config checks state gloas body = .ok after := by
   have requestsRoot : parentRequestsRoot config (state.latestExecutionPayloadBid gloas)
-      (body.parentExecutionRequests gloas) = .ok root := by
+      (body.parentExecutionRequests gloas) =
+        .ok (state.latestExecutionPayloadBid gloas).executionRequestsRoot := by
     rw [parentRequestsRoot_of_before_pq pq early, ite_eq_left pqOnly]
     exact liftSsz_ok.mpr rooted
   unfold processParentExecutionPayload
@@ -380,7 +380,7 @@ theorem processParentExecutionPayload_pq_preFork_ok {body : BeaconBlockBody pres
       (state.latestExecutionPayloadBid gloas).blockHash) := by
     intro h
     exact h full
-  simp only [hfull, ↓reduceIte, requestsRoot, ensure, sameRoot, bind, Except.bind]
+  simp only [hfull, ↓reduceIte, requestsRoot, ensure, bind, Except.bind]
   exact applied
 
 /-- A full parent makes the hash of its bid the latest block hash. -/
