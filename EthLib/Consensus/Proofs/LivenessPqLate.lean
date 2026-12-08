@@ -376,7 +376,7 @@ theorem exists_epochContinuationPqLate
       (getActiveValidatorIndices s.state (getPreviousEpoch s.state)).length *
         ((getCommitteeCountPerSlot config s.state (getPreviousEpoch s.state)).toNat *
           preset.SLOTS_PER_EPOCH.toNat) < 2 ^ 64)
-    -- Each committee of a late slot of the previous epoch, past genesis, has at most that size.
+    -- Each committee of such a late slot has at most the largest size of a committee.
     (previousCommitteeSizes : ∀ (slot : Slot) (index : CommitteeIndex) committee, late slot →
       computeEpochAtSlot preset slot = getPreviousEpoch s.state →
       computeEpochAtSlot preset slot ≠ getCurrentEpoch s.state →

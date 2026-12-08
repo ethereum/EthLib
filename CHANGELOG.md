@@ -10,10 +10,10 @@ Not yet released.
 ### Proof additions
 
 - In Lean, plausible liveness of the beacon chain holds from PQ for blocks that also carry the late votes of the epoch before (`plausible_liveness_beacon_pq_late`, `Consensus/Proofs/PlausibleLivenessPqLate.lean`, [#5627](https://github.com/ethereum/EthLib/issues/5627)).
-  A run from a state `x` at PQ in an epoch `e` past the first, by honest steps with recent votes, finalizes an epoch of at least `e + 1` at the end of `e + 4`, above the justified epoch at `x`, and no honest validator becomes slashable.
+  A run from a state `x` at PQ in an epoch `e` past the first, by honest steps with recent votes, finalizes an epoch of at least `e + 1` after the end of `e + 4`, above the justified epoch at `x`, and no honest validator becomes slashable.
   The honest stake must cover two thirds of the active stake and the stake margin, with no set left out; the window, the guard and the drift premise reach `e + 4`, and the seed lookahead four epochs.
   The drift bound and the absence of a legacy key collision are assumptions from PQ, as for `plausible_liveness_beacon_pq`.
-  `Run.HonestRecent.slashed_of_slashed` (`Consensus/Proofs/LivenessRecentVotes.lean`) shows that such a run slashes no validator; `Run.slashed_of_slashed_of_built` (`Consensus/Proofs/LivenessVotes.lean`) does so for any run whose blocks meet `Step.HonestlyBuilt`.
+  `Run.HonestRecent.slashed_of_slashed` (`Consensus/Proofs/LivenessRecentVotes.lean`) shows that such a run slashes no validator; `Run.slashed_of_slashed_of_built` (`Consensus/Proofs/LivenessVotes.lean`) does so for any run whose blocks meet `Step.HonestlyBuilt`, and `unslashed_of_builtRun` (`Consensus/Proofs/PlausibleLivenessSteps.lean`) keeps such a run's active validators unslashed.
   `advanceSlotAcross_finalizesPreviousPq` now also names the finalized checkpoint, the current justified checkpoint after the first or the second end.
   `exists_epochContinuationPqLate` no longer asks for the previous-epoch room and committee sizes at a late slot of the genesis epoch, and `active_of_runWith` asks for the activity at `x` only up to the epoch of the later state.
 

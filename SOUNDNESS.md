@@ -6579,7 +6579,7 @@ The room in 64 bits and the committee sizes of the previous epoch are premises a
 `processJustificationAndFinalization_justifiesPrevious` justifies the previous epoch with two thirds of the active stake, so no set is left out.
 
 `plausible_liveness_beacon_pq_late` (`Consensus/Proofs/PlausibleLivenessPqLate.lean`) is the endpoint with these votes.
-From a state `x` at PQ in an epoch `e` past the first, an honest run with recent votes finalizes an epoch of at least `e + 1` at the end of `e + 4`, above the justified epoch at `x`.
+From a state `x` at PQ in an epoch `e` past the first, an honest run with recent votes finalizes an epoch of at least `e + 1` after the end of `e + 4`, above the justified epoch at `x`.
 Its votes are votes of honest validators, and no honest validator becomes slashable.
 The run goes through `e + 1` to `e + 4`; at the ends of `e + 2`, `e + 3` and `e + 4` the test of the previous epoch counts every honest validator, and `advanceSlotAcross_finalizesPreviousPq` finalizes.
 The finalized checkpoint is the current justified checkpoint after the end of `e + 2` or after that of `e + 3`, so the theorem states only its lower bound.
@@ -6587,6 +6587,7 @@ Its hypotheses differ from those of `plausible_liveness_beacon_pq` in these poin
 - The window is `e` to `e + 4`: the activity of the honest validators at `x`, the conditions of the continuation, the covered slots and the drift premise all reach `e + 4`.
   The seed lookahead must reach four epochs; mainnet and minimal meet it (`Preset.seedLookaheadAtLeastFour_mainnet`, `Preset.seedLookaheadAtLeastFour_minimal`).
 - The guard of the a priori drift, with the churns of Gloas, holds at `x` through `e + 4`, and the margin takes the stake margin through `e + 4`.
+- The epoch `e` is past the first, so that each late slot is past the first two epochs, as `Run.HonestRecent.vote_eq` needs.
 - The margin is the plain one: three times the honest stake at `x` covers twice the active stake plus the stake margin, with no set left out.
 - Each state of the continuation meets `PqLateContinuationConditions` for a selector `late`, whose slots are all in epochs after `e`.
 - Each of the last `MIN_ATTESTATION_INCLUSION_DELAY_PQ` slots of `e + 1` to `e + 3` is one that `late` takes, with a proposal at least that delay after it, in the next epoch and within the gap.
@@ -6595,6 +6596,7 @@ Its hypotheses differ from those of `plausible_liveness_beacon_pq` in these poin
   As for `plausible_liveness_beacon_pq`, this premise is discharged only before PQ, until the DirectSafety PQ work lands; from PQ it is an assumption.
 - Assume that no two keys of the run derive one legacy key at the upgrade to PQ (`LegacyKeyCollision`), as for `plausible_liveness_beacon_pq`.
 The previous-epoch room and committee sizes that `exists_epochContinuationPqLate` asks for come from the end of the epoch before, by `previousCommittees_of_chainSteps`; they are not premises of the endpoint.
+In `e + 1` no slot of `e` is late, so they hold there without a premise.
 `Run.HonestRecent.vote_fresh`, `Run.HonestRecent.vote_eq` and `Run.HonestRecent.source_le` show that the new votes make no honest validator slashable, and `Run.HonestRecent.slashed_of_slashed` that the run slashes no validator.
 
 `processJustificationAndFinalization_slackJustifiedCheckpoints` (`Consensus/Proofs/Transition/FfgSlack.lean`) turns one step into a slack link of the model.

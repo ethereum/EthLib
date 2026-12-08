@@ -713,6 +713,8 @@ theorem Run.HonestRecent.vote_eq {x y : ForkedBeaconState preset}
 
 /-- An honest run with recent votes slashes no validator.
 
+An honest block, as modelled, carries no slashing.
+
 A validator slashed at its end was already slashed at its start. -/
 theorem Run.HonestRecent.slashed_of_slashed {x y : ForkedBeaconState preset}
     {honest : Finset ValidatorIndex} {payloadVote : Slot → UInt64} {late : Slot → Prop}

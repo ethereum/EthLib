@@ -41,8 +41,9 @@ The previous epoch is not the current one, and is that of `x` or later.
 
 Each state of such a run up to four epochs on meets the conditions of the continuation.
 
-Then the previous epoch fits the shuffle in 64 bits, and the committees of one of its slots have
-values. -/
+Then the previous epoch fits the shuffle in 64 bits.
+
+The committees of one of its slots also have values. -/
 private theorem previousEpoch_of_run
     (apart : preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
     {x w : ForkedBeaconState preset} (pq : .pq ≤ x.fork)
@@ -111,27 +112,6 @@ private theorem previousEpoch_of_run
   congr 1
   funext position
   exact kept _ _ rfl
-
-/-- After an honest run with recent votes, a validator active at its end and unslashed at its start
-is unslashed. -/
-private theorem unslashed_of_honestRecentRun {x w : ForkedBeaconState preset}
-    {honest : Finset ValidatorIndex} {payloadVote : Slot → UInt64} {late : Slot → Prop}
-    {key : ValidatorIndex → Signatures.SecretKey} {vrfSeed : ValidatorIndex → Bytes32}
-    {run : Run config checks x w}
-    (honestRun : run.HonestRecent config honest payloadVote late key vrfSeed)
-    {i : ValidatorIndex} {epoch : Epoch}
-    (active : i ∈ getActiveValidatorIndices w.state epoch)
-    (unslashed : (x.state.validators.data[i.toNat]?).map (·.slashed) = some false) :
-    (w.state.validators.data[i.toNat]?).map (·.slashed) = some false := by
-  have inside := lt_size_of_mem_getActiveValidatorIndices active
-  rw [Array.getElem?_eq_getElem inside]
-  cases flag : w.state.validators.data[i.toNat].slashed with
-  | false => simp [flag]
-  | true =>
-    have back := honestRun.slashed_of_slashed i.toNat
-      (by rw [Array.getElem?_eq_getElem inside]; simp [flag])
-    rw [unslashed] at back
-    cases back
 
 /-! ## One epoch with late votes -/
 
@@ -313,7 +293,12 @@ private theorem counted_quorumPqLate (valid : config.CommitteeCountsValid preset
       active i member epoch (by have := UInt64.le_iff_toNat_le.mp below; omega) atLeast
   have unslashedZ : ∀ i ∈ honest,
       (z.state.validators.data[i.toNat]?).map (·.slashed) = some false :=
-    fun i member => unslashed_of_honestRecentRun honestRun
+    fun i member => unslashed_of_builtRun (run := run)
+      (fun step contained => by
+        have honestStep := honestRun step contained
+        cases step with
+        | slot _ => trivial
+        | block _ signed _ _ => exact ⟨_, _, honestStep.2.1⟩)
       (activeZ i member _ (by omega) (UInt64.le_refl _)) (unslashed i member)
   have previousNat := getPreviousEpoch_toNat z.state
   have started : getPreviousEpoch z.state ≠ getCurrentEpoch z.state := fun equal => by
@@ -338,7 +323,7 @@ private theorem counted_quorumPqLate (valid : config.CommitteeCountsValid preset
 
 The blocks of each epoch carry the votes of the last slots of the epoch before.
 
-So the test of the previous epoch counts every honest validator, at the end of each epoch.
+So at the end of each epoch from `e + 2` to `e + 4`, the test of the previous epoch counts them all.
 
 The honest stake must cover two thirds of the active stake and the margin, with no other room.
 
@@ -364,7 +349,7 @@ theorem plausible_liveness_beacon_pq_late
     (committeesPositive : 0 < preset.MAX_COMMITTEES_PER_SLOT_PQ)
     -- A seed lookahead of four epochs fixes the activity of `e + 1` to `e + 4` at `x`.
     --
-    -- Mainnet and minimal meet it (`Preset.seedLookaheadAtLeastFour_mainnet`).
+    -- Mainnet and minimal meet it.
     (lookahead : 4 ≤ preset.MAX_SEED_LOOKAHEAD.toNat)
     -- A run from a genesis state `g` reaches `x`, at PQ, in an epoch `e` past the first.
     {g x : ForkedBeaconState preset} (shared : Run config checks g x)
