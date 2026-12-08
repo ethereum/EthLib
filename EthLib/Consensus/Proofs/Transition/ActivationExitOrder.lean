@@ -1477,7 +1477,7 @@ private theorem chainStep {first last : ForkedBeaconState preset}
     kept.eligible holds.2.2.2.1, kept.upper early holds.2.2.2.2.1,
     kept.activated early holds.1 holds.2.2.2.2.2⟩
 
-/-- Every epoch stage keeps the order. -/
+/-- Before PQ, every epoch stage keeps the order. -/
 theorem _root_.EthLib.Consensus.EpochStage.Edge.activationExitOrder {k : EpochStage}
     {s t : BeaconState preset fork} (early : fork < .pq)
     (edge : EpochStage.Edge config checks k s t)

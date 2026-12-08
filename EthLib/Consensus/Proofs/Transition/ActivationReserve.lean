@@ -27,7 +27,7 @@ The pending-deposit and block-carry laws are discharged by the funding layer.
 
 The terms at `u` count only the validators that do not exit before they activate.
 
-It holds at every fork.
+From Electra, it holds at every later fork, PQ included.
 -/
 theorem Run.unassigned_assignment_resources_of_pending_law {g x u : ForkedBeaconState preset}
     (shared : Run config checks g x)
@@ -159,8 +159,8 @@ theorem Run.scheduled_activation_reserve {g x : ForkedBeaconState preset}
     intro exited
     have reached := run.exit_activated genesis (Nat.lt_trans early (by decide)) i v found exited
     exact absurd (UInt64.lt_of_lt_of_le future reached) (UInt64.lt_irrefl _)
-  have reserve := (run_scheduled_reserve run genesis caps aligned epochFinite) early i v found noExit
-      (UInt64.lt_iff_toNat_lt.mp future) assigned
+  have reserve := (run_scheduled_reserve run genesis caps aligned epochFinite) early i v found
+    noExit (UInt64.lt_iff_toNat_lt.mp future) assigned
   exact reserve.1
 
 end EthLib.Consensus

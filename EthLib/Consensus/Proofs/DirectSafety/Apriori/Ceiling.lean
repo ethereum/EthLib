@@ -1035,7 +1035,9 @@ The flag must be set when the window reaches Gloas.
 
 The deposit cap then also covers the activation cap of Gloas.
 
-The window starts before PQ, since the initial keys are counted by their BLS keys.
+The window starts before PQ, where the BLS keys of the registry are distinct.
+
+The initial keys are counted by them.
 
 It may end at PQ when the withdrawal delay is positive. -/
 theorem windowAssignments_le_budget {g x u : ForkedBeaconState preset}

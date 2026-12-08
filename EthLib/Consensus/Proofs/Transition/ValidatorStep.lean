@@ -5465,7 +5465,9 @@ private theorem preKeyCharge_assigned {f h : Fork} {s : BeaconState preset f}
   simp only [preKeyCharge, found, read, Option.map_some, assigned,
     kept.activationEpoch assigned, kept.exitEpoch exited, ↓reduceIte, Option.getD_some]
 
-/-- The pending deposits keep each validator at its index; they only append new ones. -/
+/-- The pending deposits keep each validator at its index.
+
+They only append new ones. -/
 private theorem processPendingDeposits_entries {f : Fork} {s t : BeaconState preset f}
     {electra : .pectra ≤ f} (ok : processPendingDeposits config checks s electra = .ok t) :
     ∀ (j : Nat) (v : Validator), s.validators.data[j]? = some v → t.validators.data[j]? = some v :=
@@ -5748,7 +5750,9 @@ private theorem preKeyCharge_step {s t : ForkedBeaconState preset}
 
 /-- Along a run from `x`, the charges and the deposit carry grow by at most `cap` per epoch.
 
-It holds at every fork. -/
+Each pass of the pending deposits adds at most `cap`, and no block moves the carry.
+
+From Electra, it holds at every later fork, PQ included. -/
 theorem preKeyCharge_run {g x u : ForkedBeaconState preset}
     (shared : Run config checks g x)
     (genesis : Genesis (config := config) (checks := checks) g)
