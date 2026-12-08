@@ -449,6 +449,7 @@ private theorem attesterSlashing_accepted_of_lifetime {config : Config} {checks 
     (withdrawable : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
     (activationIncrement : preset.EFFECTIVE_BALANCE_INCREMENT ≤ preset.MIN_ACTIVATION_BALANCE)
     (holds : ChainHolds config start step budget startEpoch blocks x.state)
+    (beforePq : x.fork < .pq)
     (within : (getCurrentEpoch x.state).toNat ≤ startEpoch + epochs)
     -- The validator is a validator of `x`, activated and not yet withdrawable at its epoch.
     {i : Nat} {validator : Validator} (found : x.state.validators.data[i]? = some validator)
@@ -506,10 +507,10 @@ private theorem attesterSlashing_accepted_of_lifetime {config : Config} {checks 
     (bounded : BlockBounded limits block.body)
     -- Its body contains the slashing of the validator by those votes, at a position.
     (atJ : block.body.attesterSlashings.data.toList[j]? =
-      some (singleAttesterSlashing i.toUInt64 d1 d2 s1 s2 attesters holds.beforePq)) :
+      some (singleAttesterSlashing i.toUInt64 d1 d2 s1 s2 attesters beforePq)) :
     ∃ later, turn.validators.data[i]? = some later ∧ later.pubkey = validator.pubkey ∧
       (later.slashed = true ∨ ∃ after, processAttesterSlashing config checks turn
-        (singleAttesterSlashing i.toUInt64 d1 d2 s1 s2 attesters holds.beforePq) =
+        (singleAttesterSlashing i.toUInt64 d1 d2 s1 s2 attesters beforePq) =
           .ok after) := by
   -- The registry of `x` is within its limit, so the position is the index.
   have registry : x.state.RegistryWithinLimit :=
@@ -541,7 +542,7 @@ private theorem attesterSlashing_accepted_of_lifetime {config : Config} {checks 
     ((advanceSlotsAcross_invariant holds.invariant advancedOk).1.exitsOrdered)
   -- The validator keeps its key at the turn.
   have prefixTurn : validatorKeys x.state <+: validatorKeys turn :=
-    ((validatorKeys_prefix_and_distinct_of_chainSteps slotsSteps (.inl holds.beforePq)).1.trans
+    ((validatorKeys_prefix_and_distinct_of_chainSteps slotsSteps (.inl beforePq)).1.trans
       frameTurn.pubkeysPrefix)
   obtain ⟨current, currentFound, currentKey⟩ :=
     validators_getElem?_of_validatorKeys_prefix prefixTurn found
@@ -578,7 +579,7 @@ private theorem attesterSlashing_accepted_of_lifetime {config : Config} {checks 
         · -- With no exit yet at `x`, it is active at the epoch of `x`, up to `advanced`.
           have below := getCurrentEpoch_succ_lt_farFuture conditions.run.roots.twoSlots x.state
           obtain ⟨mid, midFound, midActive⟩ := active_of_unexited slotsSteps found lifetime.1 far
-            (by rw [UInt64.lt_iff_toNat_lt]; omega) (.inl holds.beforePq)
+            (by rw [UInt64.lt_iff_toNat_lt]; omega) (.inl beforePq)
           exact slashable_of_active turned ordered epochTurn midFound
             (epochAdvanced ▸ midActive) currentFound unslashed
         · -- With an exit set, it keeps its activation, and its withdrawable epoch only rises.
@@ -598,14 +599,14 @@ private theorem attesterSlashing_accepted_of_lifetime {config : Config} {checks 
           block.slot.toNat / preset.SLOTS_PER_EPOCH.toNat := by omega
       obtain ⟨blockWithin, signers, withdrawableNext⟩ := crossing crossed
       refine ⟨blockWithin, signers, fun unslashed => slashable_of_nextEpoch shared genesis
-        holds.beforePq withdrawable found lifetime.1 slots (by omega)
+        beforePq withdrawable found lifetime.1 slots (by omega)
         (fun flag => advancedEpoch ▸ withdrawableNext flag) turned ordered epochTurn
         currentFound unslashed⟩
   refine ⟨current, currentFound, currentKey, ?_⟩
   cases slashedFlag : current.slashed
   · right
     have slashable := slashableTurn slashedFlag
-    have bls : x.fork < .pq := holds.beforePq
+    have bls : x.fork < .pq := beforePq
     -- The versions and the genesis root of the turn are those of the signatures.
     obtain ⟨hash, time, deposits, _, initialized⟩ := genesis
     obtain ⟨run1⟩ := pair.run1
@@ -688,6 +689,8 @@ theorem processAttesterSlashing_single_slashed_or_accepted_at {config : Config}
     (activationIncrement : preset.EFFECTIVE_BALANCE_INCREMENT ≤ preset.MIN_ACTIVATION_BALANCE)
     -- The facts of a chain hold at `x`, and the epoch of `x` is within the epochs of the chain.
     (holds : ChainHolds config start step budget startEpoch blocks x.state)
+    -- The state `x` is before PQ, where attester slashings carry BLS signatures.
+    (beforePq : x.fork < .pq)
     (within : (getCurrentEpoch x.state).toNat ≤ startEpoch + epochs)
     -- A key names a validator of `x` that is activated and not yet withdrawable at its epoch.
     --
@@ -771,12 +774,12 @@ theorem processAttesterSlashing_single_slashed_or_accepted_at {config : Config}
         BlockBounded limits block.body →
         -- Its body contains the slashing of that validator by those votes, at a position.
         block.body.attesterSlashings.data.toList[j]? =
-          some (singleAttesterSlashing index d1 d2 s1 s2 attesters holds.beforePq) →
+          some (singleAttesterSlashing index d1 d2 s1 s2 attesters beforePq) →
         -- At the state that those steps reach, the validator still has the key.
         ∃ later, getValidator turn index = .ok later ∧ later.pubkey = key ∧
           -- The slashing succeeds there, or else the validator is already slashed there.
           (later.slashed = true ∨ ∃ after slashed, processAttesterSlashing config checks turn
-            (singleAttesterSlashing index d1 d2 s1 s2 attesters holds.beforePq) =
+            (singleAttesterSlashing index d1 d2 s1 s2 attesters beforePq) =
               .ok after ∧
               -- Right after that operation, the validator still has the key and is slashed.
               getValidator after index = .ok slashed ∧ slashed.pubkey = key ∧
@@ -790,7 +793,7 @@ theorem processAttesterSlashing_single_slashed_or_accepted_at {config : Config}
   refine ⟨i.toUInt64, validator, ⟨getValidator_eq_ok_iff.mpr (by rwa [numeric]), rfl⟩, ?_⟩
   intro engine block advanced turn j advancedOk later nextAtMost crossing turned bounded atJ
   obtain ⟨current, currentFound, currentKey, outcome⟩ := attesterSlashing_accepted_of_lifetime
-    shared genesis conditions fits covers withdrawable activationIncrement holds within found
+    shared genesis conditions fits covers withdrawable activationIncrement holds beforePq within found
     ⟨activation, withdrawal⟩ pair sameFork1 sameFork2 s1 s2 verified1 verified2 attesters
     advancedOk later nextAtMost crossing turned bounded atJ
   have found : getValidator turn i.toUInt64 = .ok current :=

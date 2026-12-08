@@ -131,11 +131,11 @@ private theorem advanceSlotsAcross_chain
       ChainHolds config start step budget startEpoch blocks forked.state →
       (forked.state.slot.toNat + count) / preset.SLOTS_PER_EPOCH.toNat ≤ startEpoch + epochs →
       SignersAtEnds config checks forked count →
-      DrawsEnd config checks forked count → StatesSized config checks forked count →
-      EpochLimitBeforeAltair forked count →
+      DrawsEnd config checks forked count → UpgradesPaid config checks forked count →
+      StatesSized config checks forked count → EpochLimitBeforeAltair forked count →
       ∃ after, advanceSlotsAcross config checks count forked = .ok after ∧
         ChainHolds config start step budget startEpoch blocks after.state :=
-  fun count _ holds within signers draws sized limit =>
+  fun count _ holds within signers draws paid sized limit =>
   advanceSlotsAcross_of_step
     (Holds := fun f => ChainHolds config start step budget startEpoch blocks f.state)
     (Ahead := fun f =>
@@ -146,16 +146,20 @@ private theorem advanceSlotsAcross_chain
       (∀ advanced, advanceSlot config checks f.state = .ok advanced →
         ∀ upgrading, UpgradesPass config checks ⟨f.fork, advanced⟩ upgrading →
           upgradeDue config upgrading = true → UpgradeDrawsEnd config upgrading) ∧
+      (∀ advanced, advanceSlot config checks f.state = .ok advanced →
+        ∀ upgrading, UpgradesPass config checks ⟨f.fork, advanced⟩ upgrading →
+          upgradeDue config upgrading = true → ForkedPaymentsInside upgrading) ∧
       (.glamsterdam ≤ f.fork → Serialization.Ssz.SszType.Sized f.state))
     (fun {forked} holds stepWithin ahead stepLimit => by
-      obtain ⟨stepSigners, stepDraws, stepUpgradeDraws, stepSized⟩ := ahead
+      obtain ⟨stepSigners, stepDraws, stepUpgradeDraws, stepPaid, stepSized⟩ := ahead
       obtain ⟨next, nextOk⟩ := ChainHolds.advanceSlotAcross_exists_ok conditions fits holds
-        stepSized stepWithin stepSigners stepDraws stepUpgradeDraws stepLimit
+        stepSized stepWithin stepSigners stepDraws stepUpgradeDraws stepPaid stepLimit
       exact ⟨next, nextOk, ChainHolds.of_advanceSlotAcross conditions fits holds stepWithin
         stepSigners nextOk⟩)
     count holds within (fun steps below reached reachedOk =>
       ⟨signers steps below reached reachedOk, (draws steps below reached reachedOk).1,
-        (draws steps below reached reachedOk).2, sized steps below reached reachedOk⟩) limit
+        (draws steps below reached reachedOk).2, paid steps below reached reachedOk,
+        sized steps below reached reachedOk⟩) limit
 
 /-- Every slot advance within the epochs of a chain succeeds, from a state of the chain.
 
@@ -178,6 +182,7 @@ theorem ChainHolds.processSlotsAcross_exists_ok
     (within : slot.toNat / preset.SLOTS_PER_EPOCH.toNat ≤ startEpoch + epochs)
     (signers : SignersAtEnds config checks forked (slot.toNat - forked.state.slot.toNat))
     (draws : DrawsEnd config checks forked (slot.toNat - forked.state.slot.toNat))
+    (paid : UpgradesPaid config checks forked (slot.toNat - forked.state.slot.toNat))
     (sized : StatesSized config checks forked (slot.toNat - forked.state.slot.toNat))
     (limit : EpochLimitBeforeAltair forked (slot.toNat - forked.state.slot.toNat)) :
     ∃ after, processSlotsAcross config checks forked slot = .ok after ∧
@@ -185,7 +190,7 @@ theorem ChainHolds.processSlotsAcross_exists_ok
   have ahead := UInt64.lt_iff_toNat_lt.mp later
   obtain ⟨after, afterOk, afterHolds⟩ := advanceSlotsAcross_chain conditions fits
     (slot.toNat - forked.state.slot.toNat) holds (by rwa [Nat.add_sub_cancel' ahead.le])
-    signers draws sized limit
+    signers draws paid sized limit
   refine ⟨after, ?_, afterHolds⟩
   have ensured : ensure (forked.state.slot < slot)
       (TransitionError.slotNotAfter slot forked.state.slot) = .ok () := ensure_ok_iff.mpr later
@@ -228,6 +233,8 @@ theorem processSlotsAcross_exists_ok_of_chain
     (signers : SignersAtEnds config checks reached (slot.toNat - reached.state.slot.toNat))
     -- The draws end, and before Altair the advance ends within the epoch limit.
     (draws : DrawsEnd config checks reached (slot.toNat - reached.state.slot.toNat))
+    -- At Heze, the states that its upgrades pass have their payments named.
+    (paid : UpgradesPaid config checks reached (slot.toNat - reached.state.slot.toNat))
     -- The states of the advance are sized.
     (sized : StatesSized config checks reached (slot.toNat - reached.state.slot.toNat))
     (limit : EpochLimitBeforeAltair reached (slot.toNat - reached.state.slot.toNat)) :
@@ -239,7 +246,7 @@ theorem processSlotsAcross_exists_ok_of_chain
     (Nat.div_le_div_right (UInt64.lt_iff_toNat_lt.mp later).le).trans within
   exact ChainHolds.processSlotsAcross_exists_ok (conditions.spend spentLe) fits
     (ChainHolds.of_chainReaches conditions fits covers inclusion withdrawable activationIncrement
-      holds reaches spentLe reachedWithin) later within signers draws sized limit
+      holds reaches spentLe reachedWithin) later within signers draws paid sized limit
 
 /-! ## Mainnet -/
 
@@ -440,7 +447,7 @@ theorem chainConditions_mainnet {startEpoch : Nat} (early : startEpoch ≤ 2 ^ 4
     have blocks : Preset.mainnet.chainBlocks 6500 = 208032 := by decide
     simp only [RunStart.chainTop, RunStart.spend, RunStart.afterChain, RunStart.afterBlocks,
       RunStart.mainnet, BlockStep.mainnet, ChainSpend.add_deposits, ChainSpend.add_load, blocks]
-  refine ⟨?_, ?_, ?_⟩
+  refine ⟨?_, ?_⟩
   · rw [top]
     clear top
     refine { run with
@@ -457,7 +464,12 @@ theorem chainConditions_mainnet {startEpoch : Nat} (early : startEpoch ≤ 2 ^ 4
       loadRoom := ?_
       slotRoom := ?_
       epochRoom := ?_
-      unregisteredRoom := Nat.lt_of_le_of_lt (by omega) run.unregisteredRoom }
+      unregisteredRoom := Nat.lt_of_le_of_lt (by omega) run.unregisteredRoom
+      ptcCut := fun late => run.ptcCut (by omega)
+      delays := fun late => run.delays (by omega)
+      backlog := fun late => by
+        have far : Config.mainnet.PQ_FORK_EPOCH.toNat = 2 ^ 64 - 1 := by decide
+        omega }
     · simp only [increment]
       decide
     · simp only [Preset.epochIssuanceBeforeAltair, root]
@@ -490,8 +502,6 @@ theorem chainConditions_mainnet {startEpoch : Nat} (early : startEpoch ≤ 2 ^ 4
       omega
   · simp only [RunStart.mainnet, longest]
     omega
-  · have far : Config.mainnet.PQ_FORK_EPOCH.toNat = 2 ^ 64 - 1 := by decide
-    omega
 
 /-- On mainnet, after a chain of blocks within the mainnet limits, the advance succeeds.
 
@@ -523,7 +533,11 @@ theorem processSlotsAcross_exists_ok_of_chain_mainnet {startEpoch blocks count :
         (BlockStep.mainnet.spend spent) (2 ^ 57) startEpoch (blocks + count) after.state :=
   processSlotsAcross_exists_ok_of_chain (chainConditions_mainnet early) (Nat.le_refl _)
     (blockStep_covers_mainnet startEpoch) (by decide) (by decide) (by decide) holds reaches spentLe
-    later within signers draws sized limit
+    later within signers draws (UpgradesPaid.of_lt_pq (by
+      have far : Config.mainnet.PQ_FORK_EPOCH.toNat = 2 ^ 64 - 1 := by decide
+      have ahead := UInt64.lt_iff_toNat_lt.mp later
+      rw [Nat.add_sub_cancel' ahead.le]
+      omega)) sized limit
 
 /-- A state that keeps the facts of a run keeps those of a chain with any step, before any block.
 
@@ -545,7 +559,7 @@ theorem RunHolds.toChainHolds_step {start : RunStart} {step : BlockStep} {budget
     intro elapsed
     cases start
     simp [RunStart.afterChain, RunStart.afterBlocks]
-  refine ⟨chain.started, chain.invariant, chain.beforePq, chain.shaped, chain.wellFormed,
+  refine ⟨chain.started, chain.invariant, chain.shaped, chain.wellFormed,
     chain.resolved, chain.early, chain.voted, chain.counted, ?_, ⟨0, 0, ?_⟩, chain.exiting,
     chain.queued, chain.flagged⟩
   · rw [raised]

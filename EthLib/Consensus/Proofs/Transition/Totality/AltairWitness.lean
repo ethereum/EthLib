@@ -162,7 +162,6 @@ theorem runHolds_altairWitnessState :
   refine
     { started := by rw [witness_epoch]
       invariant := ?_
-      beforePq := by decide
       shaped := ?_
       wellFormed := fun before => (altair before).elim
       resolved := fun before => (altair before).elim

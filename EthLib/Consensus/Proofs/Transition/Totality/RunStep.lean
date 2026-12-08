@@ -130,8 +130,24 @@ structure RunConditions (preset : Preset) (config : Config) (start : RunStart)
 
   The upgrade to PQ adds that delay to its epoch. -/
   unregisteredRoom : lastEpoch + config.UNREGISTERED_VALIDATOR_WITHDRAWABILITY_DELAY.toNat < 2 ^ 64
-  /-- A payload committee at PQ is no larger than before, so the upgrade to PQ can cut each one. -/
-  ptcCut : preset.PTC_SIZE_PQ.toNat ≤ preset.PTC_SIZE.toNat
+  /-- If the run reaches PQ, a payload committee at PQ is no larger than before.
+
+  So the upgrade to PQ can cut each one. -/
+  ptcCut : config.PQ_FORK_EPOCH.toNat ≤ lastEpoch → preset.PTC_SIZE_PQ.toNat ≤ preset.PTC_SIZE.toNat
+  /-- If the run reaches PQ, the delay for unregistered validators is at least the least delay.
+
+  The upgrade to PQ then keeps the order of the pending consolidations. -/
+  delays : config.PQ_FORK_EPOCH.toNat ≤ lastEpoch →
+    config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat ≤
+      config.UNREGISTERED_VALIDATOR_WITHDRAWABILITY_DELAY.toNat
+  /-- If the run reaches PQ, the exit ceiling at its end, plus the least delay, is within a sum.
+
+  The sum is the fork epoch of PQ plus the delay for unregistered validators.
+
+  The end of the consolidation queue is at most that ceiling, so its backlog fits at PQ. -/
+  backlog : config.PQ_FORK_EPOCH.toNat ≤ lastEpoch →
+    start.ceilingAt preset budget epochs + config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat ≤
+      config.PQ_FORK_EPOCH.toNat + config.UNREGISTERED_VALIDATOR_WITHDRAWABILITY_DELAY.toNat
   /-- The committee counts of the configuration are valid. -/
   valid : config.CommitteeCountsValid preset
 
@@ -723,7 +739,12 @@ theorem UpgradeReady.of_run {start : RunStart} {budget epochs lastEpoch elapsed 
       simp only [drawCap, (by decide : Fork.pectra ≤ .pq), (by decide : Fork.pectra ≤ .hegota),
         ↓reduceIte]
     have delayRoom := conditions.unregisteredRoom
-    have ptcCut := conditions.ptcCut
+    -- The upgrade is due at the fork epoch of PQ, which is then within the run.
+    have atFork : (getCurrentEpoch pre).toNat = config.PQ_FORK_EPOCH.toNat := by
+      simp only [upgradeDue, Config.nextFork, Option.any_some, Bool.and_eq_true,
+        beq_iff_eq] at due
+      exact congrArg UInt64.toNat due.2
+    have ptcCut := conditions.ptcCut (by omega)
     exact {
       valid := conditions.valid
       seedRoom := by omega
@@ -836,7 +857,11 @@ theorem runConditions_mainnet {startEpoch : Nat} (early : startEpoch ≤ 2 ^ 40)
         decide
       rw [delay]
       omega
-    ptcCut := ptcSizePq_le_presets.1
+    ptcCut := fun _ => ptcSizePq_le_presets.1
+    delays := fun _ => by decide
+    backlog := fun late => by
+      have far : Config.mainnet.PQ_FORK_EPOCH.toNat = 2 ^ 64 - 1 := by decide
+      omega
     slotRoom := by
       have a : Preset.mainnet.MIN_SEED_LOOKAHEAD.toNat = 1 := by decide
       have b : Preset.mainnet.SLOTS_PER_EPOCH.toNat = 32 := by decide
