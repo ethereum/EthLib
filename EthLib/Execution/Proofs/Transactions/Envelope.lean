@@ -135,6 +135,10 @@ theorem extract_typedBytes (type : UInt8) (payload : ByteArray) :
   simp [typedBytes, ByteArray.data_extract, ByteArray.data_append, -ByteArray.size_data,
     ByteArray.size]
 
+/-- Two payloads with one typed encoding are equal. -/
+theorem typedBytes_injective (type : UInt8) : Function.Injective (typedBytes type) :=
+  fun _ _ h => (ByteArray.append_right_inj _).mp h
+
 /-- Bytes that are not empty are their first byte, then the bytes after it. -/
 theorem typedBytes_getElem_extract (bytes : ByteArray) (h : 0 < bytes.size) :
     typedBytes bytes[0] (bytes.extract 1 bytes.size) = bytes := by

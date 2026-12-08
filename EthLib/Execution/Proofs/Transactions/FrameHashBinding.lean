@@ -1,8 +1,7 @@
 module
 
-public import EthLib.Execution.Proofs.FrameTransactions.Codec
+public import EthLib.Execution.Proofs.Transactions.Envelope
 public import EthLib.Execution.Proofs.Trie.Binding
-public import EthLib.Execution.Transactions.Envelope
 public import EthLib.Serialization.Proofs.Rlp.RoundTrip
 
 /-!
@@ -93,10 +92,6 @@ open EthLib.Serialization.Rlp
 open EthLib.Cryptography.Hash.Keccak
 
 /-! ## Bytes -/
-
-/-- The type byte, then a payload, gives the payload back. -/
-theorem typedBytes_injective (type : UInt8) : Function.Injective (typedBytes type) :=
-  fun _ _ h => (ByteArray.append_right_inj _).mp h
 
 /-- The claim of the data of a frame, then its proof, is the data, at every length. -/
 theorem claim_append_proof (data : ByteArray) :
