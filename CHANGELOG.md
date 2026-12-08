@@ -9,6 +9,11 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, the losses that the source envelope charges to the unslashed keys active at the reference state fit the loss budget at every fork, also past Gloas, with the flagged budget (for [#1451](https://github.com/ethereum/EthLib/issues/1451), part of [#5627](https://github.com/ethereum/EthLib/issues/5627)).
+  `lossCorrection_le_lossBudgetWith` and `lossCorrection_le_lossBudgetWith_of_guard` (new, `Consensus/Proofs/DirectSafety/LossBudgetFork.lean`) take a branch supported with the Gloas flag; `lossBudgetWith` (new) reads the flagged penalties and withdrawal budget, and `lossBudget_eq_lossBudgetWith_false` (new) equates the old budget with the flag off.
+  `escapeDrop_le_floorWith` and `increment_lt_debits_of_escapesWith` (new) bound the escape drop of a key and the cost of an escape at every fork.
+  `withdrawal_site_floor` (`Apriori/Ceiling.lean`) is now public; `windowPenaltiesWith_eq_false_of_pre` and `withdrawalBudgetWith_eq_false_of_pre` (new, `Apriori/PreElectraFlag.lean`) drop the flag before Electra.
+
 - In Lean, from Gloas, two conflicting finalized checkpoints keep the margin of the weak subjectivity period less two thirds of an excess of the source envelope, at every later fork (for [#1451](https://github.com/ethereum/EthLib/issues/1451)).
   `source_safety_of_weakSubjectivityPeriod_gloasEnvelope` (new, `Consensus/Proofs/DirectSafety/WeakSubjectivity.lean`) reads the flagged source envelope of `source_safetyWith`; `sourceDriftWith_le_gloasEnvelope` (new) splits it into three weighted churns per epoch and `gloasEnvelopeExcess` (new), which charges the rate `gloasEnvelopeRate` (new, `2E + A + 3C` of the funded window) beyond them once per epoch, with the carries, the losses, the consolidation charge and the exit cohort as from Electra. `gloasExitCarryExcess` and `gloasEnvelopeExcess_mono_rate` (new) complete it.
   `gloasEnvelopeRate_sub_le_mainnet` (new) bounds that rate on mainnet by `9/65536` of the growth of the funded window over the total at `x`, plus six ether and 4 Gwei of rounding per epoch, and `source_safety_of_weakSubjectivityPeriod_gloasEnvelope_mainnet` (new) is the margin on mainnet with that bound. The a priori form `source_safety_of_weakSubjectivityPeriod_gloas` is unchanged.

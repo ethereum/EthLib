@@ -258,6 +258,20 @@ theorem gainBudgetWith_eq_false_of_pre (guard : aprioriGuardAtWith config gloas 
       gainBudgetWith (config := config) false x high :=
   gainBudgetWith_pre gloas pre (window_of_guard pre guard)
 
+omit window in
+/-- Before Electra, under the guard, the penalties of the window do not read the flag. -/
+theorem windowPenaltiesWith_eq_false_of_pre (guard : aprioriGuardAtWith config gloas x high) :
+    windowPenaltiesWith (config := config) gloas x high (driftHorizon x high + 1) =
+      windowPenaltiesWith (config := config) false x high (driftHorizon x high + 1) :=
+  windowPenaltiesWith_pre gloas pre (window_of_guard pre guard)
+
+omit window in
+/-- Before Electra, under the guard, the withdrawal budget does not read the flag. -/
+theorem withdrawalBudgetWith_eq_false_of_pre (guard : aprioriGuardAtWith config gloas x high) :
+    withdrawalBudgetWith (config := config) gloas x high =
+      withdrawalBudgetWith (config := config) false x high :=
+  withdrawalBudgetWith_pre gloas (window_of_guard pre guard)
+
 end At
 
 end EthLib.Consensus.DirectSafety.Apriori
