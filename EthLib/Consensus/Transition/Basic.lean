@@ -294,7 +294,9 @@ inductive TransitionError where
   | preForkParentPqRegistrations (count : Nat)
   /-- From PQ: the proof of a block does not prove the signatures of its attestations.
 
-  It holds the number of statements that the proof had to prove. -/
+  It holds the number of statements that the proof had to prove.
+
+  A block without attestations whose proof is not empty fails with a count of zero statements. -/
   | invalidStarkProof (statements : Nat)
   /-- From PQ: the full parent is of Heze, but the block carries requests that PQ adds for it.
 

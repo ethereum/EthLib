@@ -52,9 +52,11 @@ structure StarkSite {g a : ForkedBeaconState preset} (run : Run config checks g 
       .ok attested
   stark : processStark config checks attested signed.message.body pq = .ok ()
 
-/-- The calls of the accepted proof checks that the blocks of the run made from PQ.
+/-- The statements and proof bytes of the blocks of the run from PQ that pass the step of the proof.
 
-Each call holds the statements of the attestations of a block and the bytes of its proof. -/
+Each call holds the statements of the attestations of a block and the bytes of its proof.
+
+A block without attestations runs no check, and it adds a call with no statement and no byte. -/
 def starkCalls {g a : ForkedBeaconState preset} (run : Run config checks g a) :
     Set (Array XMSSAggregateStatement × ByteArray) :=
   {call | ∃ site : StarkSite run,
@@ -137,7 +139,9 @@ theorem _root_.EthLib.Consensus.Run.xmssSignedIn_of_vote {g a : ForkedBeaconStat
         ops.proposerSlashed, ops.attesterSlashed, ops.attested, ops.proposerSlashedOk,
         ops.attesterSlashedOk, ops.attestedOk, ops.starkOk pq⟩
     have stark := ops.starkOk pq
+    -- The block holds the attestation, so the check of its proof runs.
     unfold processStark at stark
+    rw [ite_eq_right (Array.size_pos_of_mem included).ne'] at stark
     obtain ⟨statements, statementsOk, verified⟩ := bind_ok_iff.mp stark
     -- The call of the check is one of the proof calls of the run, and it accepted.
     have call : (statements, (⟨(signed.message.body.proof pq).data⟩ : ByteArray)) ∈

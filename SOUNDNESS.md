@@ -6449,13 +6449,13 @@ It also takes these assumptions, which the conditions do not give.
 - Each honest member of each committee of the window owns its leanXMSS key at its leaf for the epoch of the slot.
   That is, the run's leanXMSS check accepts the signatures that the prover makes with it.
 - The proposer owns its leanXMSS key at the leaf that signs the block, in the same sense.
-- The aggregator proves every set of valid signatures that it is given (`ProveCompleteOn`).
+- The aggregator proves every nonempty set of valid signatures that it is given, each statement with a key (`ProveCompleteOn`).
   The merger keeps the proofs of its parts valid (`MergeSoundOn`).
   These are assumptions on the provers.
 - When the honest aggregate of a selected slot builds, the construction of its proofs (`honestSlotProofs`) succeeds.
   This premise is separate from the two laws above: they say that the proofs verify, not that they are built.
 - Take a list of vote data of selected slots, ordered by slot, of length at most `MAX_ATTESTATIONS_PQ`, and the proofs that the construction gives for each.
-  The merge of these proofs then fits in a proof; the empty list is such a list.
+  The merge of these proofs then fits in a proof; at the empty list the block keeps the empty proof, so this holds there.
   The checks give no bound on the bytes of a proof, so this is an assumption.
 - At each selected slot of the previous epoch, the payload vote is below 2, and 0 on the block of its own slot.
 - If the window holds a slot of the previous epoch, the active validators of that epoch times its committees fit in 64 bits.

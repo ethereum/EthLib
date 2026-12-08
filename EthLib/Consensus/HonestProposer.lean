@@ -338,14 +338,19 @@ The proofs come in the order of the attestations of the block, and within each b
 
 The merged proof then proves the statements of those attestations, in that order.
 
+Without a proof to merge it returns the empty proof, which a block without attestations keeps.
+
 A merged proof past the limit of a proof is an error. -/
 def getBlockProof (prover : XMSSProver) (proofs : Array (AttestationProof preset)) :
     Except ProposerError (AttestationProof preset) :=
-  -- One proof of the union of the claims of the proofs.
-  let merged := prover.mergeProofs (proofs.map fun proof => ⟨proof.data⟩)
-  -- It fits in the limit of a proof.
-  if fits : merged.data.size ≤ preset.MAX_STARK_PROOF_SIZE.toNat then .ok ⟨merged.data, fits⟩
-  else .error (.proofTooLarge merged.data.size preset.MAX_STARK_PROOF_SIZE.toNat)
+  -- Without a proof to merge, the proof is empty, since a STARK cannot prove an empty set.
+  if proofs.size = 0 then .ok ⟨#[], Nat.zero_le _⟩
+  else
+    -- One proof of the union of the claims of the proofs.
+    let merged := prover.mergeProofs (proofs.map fun proof => ⟨proof.data⟩)
+    -- It fits in the limit of a proof.
+    if fits : merged.data.size ≤ preset.MAX_STARK_PROOF_SIZE.toNat then .ok ⟨merged.data, fits⟩
+    else .error (.proofTooLarge merged.data.size preset.MAX_STARK_PROOF_SIZE.toNat)
 
 /-! ## The sync aggregate -/
 

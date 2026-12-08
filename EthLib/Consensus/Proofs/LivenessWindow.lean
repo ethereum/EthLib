@@ -268,7 +268,7 @@ theorem exists_honestBlock_gathersIncludedVotes [LawfulSszType (BeaconBlockBody 
         aggregator data = .ok slotProofs)
     -- The merge of the proofs of a selected list, ordered by slot, fits in a proof.
     --
-    -- The empty list is such a list: the merge of no proof must fit too.
+    -- At the empty list it holds, since a block without attestations keeps the empty proof.
     --
     -- The acceptance of the checks gives no bound on the bytes, so this is an assumption.
     (merged : ∀ (datas : List AttestationData) (proofs : List (List (AttestationProof preset))),

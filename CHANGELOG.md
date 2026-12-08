@@ -2546,6 +2546,20 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, from PQ a block without attestations must carry the empty proof, as consensus-specs [#5957](https://github.com/ethereum/consensus-specs/pull/5957) specifies ([#5627](https://github.com/ethereum/EthLib/issues/5627)).
+  A STARK cannot prove an empty set of claims.
+  `processStark` (`Consensus/Transition/Operations.lean`) then checks only that the proof is empty, and fails with `invalidStarkProof 0` otherwise; it runs no check of a proof.
+  `getBlockProof` (`Consensus/HonestProposer.lean`) returns the empty proof when it has no proof to merge.
+  The prover assumptions (`Cryptography/Proofs/Xmss/Checks.lean`) no longer ask the checks to accept a proof of no claim, which a real STARK cannot give.
+  `XMSSProver.ProveCompleteOn` takes two premises after the statements and the signatures: there is a statement, and each statement has a key.
+  `XMSSProver.MergeSoundOn` takes a premise `parts ≠ #[]` after the parts.
+  Both assumptions are weaker, so the honest-block and liveness results, such as `exists_honestBlock_gathersIncludedVotes`, keep their statements and hold for more provers.
+  `XMSSProver.not_proveCompleteOn_rejectAll` and `XMSSProver.not_mergeSoundOn_rejectAll` are removed, since checks that reject everything now meet both assumptions.
+  `XMSSProver.not_proveCompleteOn_rejectProofs` and `XMSSProver.not_mergeSoundOn_oneStatement` (new) show instead that every prover fails them, against checks that reject every proof, and against checks that accept a proof for exactly one statement.
+  `verifyAggregates_getAggregateStark` (`Consensus/Proofs/HonestAggregation.lean`) takes a premise `keyed`: the statement of the aggregate has a key.
+  `committeeSingles_ne_nil_of_constructAggregateOfSingleAttestations` (new) shows that an aggregate of single attestations has one, which gives that key.
+  `processStark_ok_of_getBlockProof` (`Consensus/Proofs/HonestProposer.lean`) takes a premise `present`: the block has attestations exactly when there are parts.
+
 - In Lean, `gloasBlockBalanceReplay_result` (`Consensus/Proofs/DirectSafety/IntervalFunding.lean`) drops its premise that the fork is before PQ ([#5627](https://github.com/ethereum/EthLib/issues/5627)).
   From PQ a block that the transition accepts also replays to the state after it: its proof changes no state, and no sync aggregate follows.
   Callers drop the `beforePq` argument.

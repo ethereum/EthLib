@@ -1685,17 +1685,28 @@ end Advertise
 
 The proof of each part proves its statements, and the merge proves the claims of the parts.
 
-The statements of the attestations of the block are those of the parts, one after another. -/
+The statements of the attestations of the block are those of the parts, one after another.
+
+The block has attestations exactly when there are parts. -/
 theorem processStark_ok_of_getBlockProof {config : Config} {checks : SignatureChecks}
     {prover : XMSSProver} {state : BeaconState preset fork} {body : BeaconBlockBody preset fork}
     (pq : .pq ≤ fork) (merges : prover.MergeSoundOn checks.xmss)
     (parts : Array (Array XMSSAggregateStatement × AttestationProof preset))
     (proved : ∀ part ∈ parts, checks.xmss.verifyAggregates part.1 ⟨part.2.data⟩ = true)
+    (present : body.attestations.data.size = 0 ↔ parts.size = 0)
     (statements : getBlockStatements config state body pq = .ok (parts.flatMap (·.1)))
     (merged : getBlockProof prover (parts.map (·.2)) = .ok (body.proof pq)) :
     processStark config checks state body pq = .ok () := by
-  -- The merge of the parts, as bytes, proves their statements one after another.
-  have accepted := merges (parts.map fun part => (part.1, ⟨part.2.data⟩)) (by
+  unfold getBlockProof at merged
+  unfold processStark
+  by_cases none : parts.size = 0
+  -- Without parts the block has no attestation, and its proof is the empty proof.
+  · rw [ite_eq_left (by simpa using none)] at merged
+    rw [ite_eq_left (present.mpr none), ← Except.ok.inj merged]
+    rfl
+  -- With parts, the merge of the parts, as bytes, proves their statements one after another.
+  have accepted := merges (parts.map fun part => (part.1, ⟨part.2.data⟩))
+    (by simpa [← Array.size_eq_zero_iff] using none) (by
     intro part member
     obtain ⟨original, inParts, rfl⟩ := Array.mem_map.mp member
     exact proved original inParts)
@@ -1707,12 +1718,11 @@ theorem processStark_ok_of_getBlockProof {config : Config} {checks : SignatureCh
     simp [Array.map_map, Function.comp_def]
   rw [flat, bytes] at accepted
   -- The proof of the block is that merge.
-  unfold getBlockProof at merged
+  rw [ite_eq_right (by simpa using none)] at merged
   dsimp only at merged
   split at merged
   · simp only [Except.ok.injEq] at merged
-    unfold processStark
-    rw [statements]
+    rw [ite_eq_right (mt present.mp none), statements]
     simp only [bind, Except.bind, ensure, ← merged]
     rw [Array.map_map] at accepted
     simp [accepted]

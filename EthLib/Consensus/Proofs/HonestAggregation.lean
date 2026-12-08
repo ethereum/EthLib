@@ -968,11 +968,26 @@ theorem constructSyncCommitteeContribution_spec {state : BeaconState preset fork
       exact ⟨validator.pubkey, message, entryMember, owned⟩
   · simp [throw, throwThe, MonadExceptOf.throw] at built
 
+/-- An aggregate of single attestations has at least one of them, for its committee and data. -/
+theorem committeeSingles_ne_nil_of_constructAggregateOfSingleAttestations
+    {state : BeaconState preset fork} {data : AttestationData} {committeeIndex : CommitteeIndex}
+    {singles : List (SingleAttestation fork)} {aggregate : Attestation preset fork}
+    (built : constructAggregateOfSingleAttestations config state data committeeIndex singles =
+      .ok aggregate) :
+    committeeSingles data committeeIndex singles ≠ [] := by
+  intro none
+  unfold constructAggregateOfSingleAttestations at built
+  split at built
+  · simp [none, throw, throwThe, MonadExceptOf.throw] at built
+  · simp [throw, throwThe, MonadExceptOf.throw] at built
+
 /-! ## The STARK proof of an aggregator -/
 
 /-- From PQ the STARK proof of an aggregator passes the check of the proof of its aggregate.
 
 When the aggregate covers one committee, it has one statement.
+
+The statement has a key.
 
 The signatures must be one for each key of that statement, in order, that the checks accept.
 
@@ -982,6 +997,7 @@ theorem verifyAggregates_getAggregateStark {checks : XMSSChecks} {prover : XMSSP
     {signatures : Array XMSSSignature} {statement : XMSSAggregateStatement}
     {proof : AttestationProof preset} (pq : .pq ≤ fork) (proves : prover.ProveCompleteOn checks)
     (one : getAttestationStatements config state pq aggregate = .ok #[statement])
+    (keyed : statement.pubkeys ≠ #[])
     (signed : List.Forall₂
       (fun pubkey signature => checks.verify pubkey statement.message signature = true)
       statement.pubkeys.toList signatures.toList)
@@ -993,7 +1009,7 @@ theorem verifyAggregates_getAggregateStark {checks : XMSSChecks} {prover : XMSSP
   split at made
   · simp only [pure, Except.pure, Except.ok.injEq] at made
     subst made
-    exact proves #[statement] #[signatures] (.cons signed .nil)
+    exact proves #[statement] #[signatures] (by simp) (by simpa using keyed) (.cons signed .nil)
   · simp [throw, throwThe, MonadExceptOf.throw] at made
 
 /-! ## Aggregators -/

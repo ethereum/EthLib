@@ -314,7 +314,7 @@ theorem XMSSProver.claimSet_mergeSoundOn
     (verify : XMSSPubkey → Bytes32 → XMSSSignature → Bool)
     (sign : Bytes32 → UInt64 → Bytes32 → XMSSSignature) :
     (XMSSProver.claimSet sign).MergeSoundOn (XMSSChecks.claimSet verify) := by
-  intro parts valid
+  intro parts _ valid
   -- The proof of each part decodes.
   have each : ∀ part ∈ parts.toList, decodeClaimEntries part.2.data.toList =
       some ((decodeClaimEntries part.2.data.toList).getD []) := by
@@ -353,7 +353,7 @@ theorem XMSSProver.claimSet_proveCompleteOn
     (verify : XMSSPubkey → Bytes32 → XMSSSignature → Bool)
     (sign : Bytes32 → UInt64 → Bytes32 → XMSSSignature) :
     (XMSSProver.claimSet sign).ProveCompleteOn (XMSSChecks.claimSet verify) := by
-  intro statements signatures signed
+  intro statements signatures _ _ signed
   obtain ⟨statements⟩ := statements
   obtain ⟨signatures⟩ := signatures
   obtain ⟨claims, verified⟩ :=

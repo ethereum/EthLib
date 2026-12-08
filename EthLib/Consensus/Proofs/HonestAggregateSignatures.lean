@@ -465,7 +465,21 @@ theorem verifyAggregates_constructAggregateOfSingleAttestations {state : BeaconS
   obtain ⟨other, otherOk, listed⟩ := getAggregateXmssSignatures_ok signed
   rw [committeeOk, Except.ok.injEq] at otherOk
   subst otherOk
-  refine ⟨_, stated, verifyAggregates_getAggregateStark pq proves stated ?_ proved⟩
+  refine ⟨_, stated, verifyAggregates_getAggregateStark pq proves stated ?_ ?_ proved⟩
+  -- The statement has a key: some single attestation of the committee has a member as attester.
+  · obtain ⟨single, member⟩ := List.exists_mem_of_ne_nil _
+      (committeeSingles_ne_nil_of_constructAggregateOfSingleAttestations built)
+    obtain ⟨-, seats, seatsOk, seated, -⟩ := constructAggregateOfSingleAttestations_spec built
+    rw [committeeOk, Except.ok.injEq] at seatsOk
+    subst seatsOk
+    intro empty
+    have sized := keys.length_eq
+    rw [empty] at sized
+    have held : single.attesterIndex ∈ committee.toList.filter fun member =>
+        (committeeSingles data committeeIndex singles).any (·.attesterIndex = member) :=
+      List.mem_filter.mpr ⟨Array.mem_toList_iff.mpr (seated single member),
+        List.any_eq_true.mpr ⟨single, member, by simp⟩⟩
+    simp [List.length_eq_zero_iff.mp sized] at held
   rw [listed]
   -- Each member that attests has the signature of its first single attestation.
   have picked := forall₂_filter_filterMap

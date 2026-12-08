@@ -788,17 +788,23 @@ def getBlockStatements (config : Config) (state : BeaconState preset fork)
 
 The statements of the attestations follow one another, in the order of the block.
 
+A block without attestations carries the empty proof, since a STARK cannot prove an empty set.
+
 [EIP-8530][eip-8530] describes the proof of a block.
 
 [eip-8530]: https://github.com/ethereum/EIPs/blob/94433ac718cc93de3a0cc1ce674c019ccd4d1d5f/EIPS/eip-8530.md#attestation-proofs
 -/
 def processStark (config : Config) (checks : SignatureChecks) (state : BeaconState preset fork)
-    (body : BeaconBlockBody preset fork) (pq : .pq ≤ fork) : Except TransitionError Unit := do
-  -- The statements of the attestations of the block.
-  let statements ← getBlockStatements config state body pq
-  -- The proof of the block proves them all.
-  ensure (checks.xmss.verifyAggregates statements ⟨(body.proof pq).data⟩ = true)
-    (.invalidStarkProof statements.size)
+    (body : BeaconBlockBody preset fork) (pq : .pq ≤ fork) : Except TransitionError Unit :=
+  -- Without attestations the proof is empty, and no check of a proof runs.
+  if body.attestations.data.size = 0 then
+    ensure ((body.proof pq).data.size = 0) (.invalidStarkProof 0)
+  else do
+    -- The statements of the attestations of the block.
+    let statements ← getBlockStatements config state body pq
+    -- The proof of the block proves them all.
+    ensure (checks.xmss.verifyAggregates statements ⟨(body.proof pq).data⟩ = true)
+      (.invalidStarkProof statements.size)
 
 /-- From Gloas: the state after the operations of a block.
 

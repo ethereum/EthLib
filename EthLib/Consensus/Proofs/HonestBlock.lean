@@ -444,7 +444,9 @@ Each attestation has a group of parts, whose statements are those of the attesta
 
 The checks accept the proof of each part for its statements, and the merge keeps them valid.
 
-The statements of the block are read on a state that agrees with the state of the parts. -/
+The statements of the block are read on a state that agrees with the state of the parts.
+
+Each group has a part. -/
 private theorem processStark_of_groups (pq : .pq ≤ fork) {checks : SignatureChecks}
     {merger : XMSSProver} (merges : merger.MergeSoundOn checks.xmss)
     {state other : BeaconState preset fork} {body : BeaconBlockBody preset fork}
@@ -454,19 +456,25 @@ private theorem processStark_of_groups (pq : .pq ≤ fork) {checks : SignatureCh
         .ok (group.flatMap (·.1.toList)).toArray) body.attestations.data.toList groups)
     (proved : ∀ group ∈ groups, ∀ part ∈ group,
       checks.xmss.verifyAggregates part.1 ⟨part.2.data⟩ = true)
+    (filled : ∀ group ∈ groups, group ≠ [])
     (same : getBlockStatements config other body pq = getBlockStatements config state body pq)
     (merged : getBlockProof merger (groups.map (·.map (·.2))).flatten.toArray =
       .ok (body.proof pq)) :
     processStark config checks other body pq = .ok () := by
   refine processStark_ok_of_getBlockProof pq merges groups.flatten.toArray
-    (fun part member => ?_) ?_ ?_
+    (fun part member => ?_) ?_ ?_ ?_
   · obtain ⟨group, listed, inside⟩ := List.mem_flatten.mp (List.mem_toArray.mp member)
     exact proved group listed part inside
+  -- The block has one group for each attestation, and each group has a part.
+  · rw [← Array.length_toList, stated.length_eq, List.size_toArray, List.length_eq_zero_iff,
+      List.length_eq_zero_iff, List.flatten_eq_nil_iff]
+    exact ⟨fun none => by simp [none], fun empty => List.eq_nil_iff_forall_not_mem.mpr
+      fun group member => filled group member (empty group member)⟩
   · rw [same, getBlockStatements_eq_of_forall₂ pq (List.forall₂_map_right_iff.mpr stated)]
     congr 1
     apply Array.toList_inj.mp
     simp only [Array.toList_flatMap]
-    clear stated proved merged same
+    clear stated proved merged same filled
     induction groups with
     | nil => rfl
     | cons group rest ih => simp [ih]
@@ -503,23 +511,53 @@ private theorem groups_of_honestAttestations (pq : .pq ≤ fork) {state : Beacon
             .ok (group.flatMap (·.1.toList)).toArray) attestations groups ∧
         (∀ group ∈ groups, ∀ part ∈ group,
           checks.verifyAggregates part.1 ⟨part.2.data⟩ = true) ∧
+        (∀ group ∈ groups, group ≠ []) ∧
         (groups.map (·.map (·.2))).flatten = proofs
   | [], _, _, _, built, proven => by
     rw [List.forall₂_nil_left_iff.mp built, List.forall₂_nil_left_iff.mp proven]
-    exact ⟨[], .nil, nofun, rfl⟩
+    exact ⟨[], .nil, nofun, nofun, rfl⟩
   | vote :: votes, _, _, keyPairs, .cons made built, .cons proofMade proven => by
     rename_i attestation attestations proof proofs
-    obtain ⟨groups, stated, verified, proved⟩ := groups_of_honestAttestations pq proves
+    obtain ⟨groups, stated, verified, filled, proved⟩ := groups_of_honestAttestations pq proves
       (fun other listed => keyPairs other (List.mem_cons_of_mem _ listed)) built proven
     obtain ⟨-, -, -, statement, -, -, -, -, -, verifies, statementsOf⟩ :=
       honestAttestationProof_spec pq (keyPairs vote List.mem_cons_self) proves proofMade
     refine ⟨[(#[statement], proof)] :: groups, .cons (by simpa using statementsOf _ made) stated,
-      fun group member => ?_, by simp [proved]⟩
-    rcases List.mem_cons.mp member with rfl | member
-    · intro part inside
-      rw [List.mem_singleton.mp inside]
-      exact verifies
-    · exact verified group member
+      fun group member => ?_, fun group member => ?_, by simp [proved]⟩
+    · rcases List.mem_cons.mp member with rfl | member
+      · intro part inside
+        rw [List.mem_singleton.mp inside]
+        exact verifies
+      · exact verified group member
+    · rcases List.mem_cons.mp member with rfl | member
+      · simp
+      · exact filled group member
+
+/-- From PQ, an honest aggregate of a slot covers a committee, so the slot has a proof.
+
+Without a committee there is no aggregate to join. -/
+private theorem honestSlotProofs_ne_nil (electra : .pectra ≤ fork) (pq : .pq ≤ fork)
+    {state : BeaconState preset fork} {honest : Finset ValidatorIndex}
+    {key : ValidatorIndex → Signatures.SecretKey} {prover aggregator : XMSSProver}
+    {xmssKey : ValidatorIndex → Since .pq fork Bytes32}
+    {xmssLeaf : ValidatorIndex → Epoch → Since .pq fork UInt64} {data : AttestationData}
+    {attestation : Attestation preset fork} {proofs : List (AttestationProof preset)}
+    (built : honestSlotAggregate electra config state honest key prover xmssKey xmssLeaf data =
+      .ok attestation)
+    (proven : honestSlotProofs pq config state honest key prover xmssKey xmssLeaf aggregator data
+      = .ok proofs) :
+    proofs ≠ [] := by
+  rintro rfl
+  unfold honestSlotProofs at proven
+  unfold honestSlotAggregate at built
+  obtain ⟨committees, committeesOk, proven⟩ := bind_ok_iff.mp proven
+  -- No proof means no committee.
+  have none := List.forall₂_nil_right_iff.mp
+    (List.mapM_eq_ok_iff_forall₂.mp (mapError_ok_iff.mp proven))
+  subst none
+  rw [committeesOk] at built
+  simp [computeOnChainAggregate, throw, throwThe, MonadExceptOf.throw, bind, Except.bind,
+    Except.mapError, pure, Except.pure] at built
 
 /-- From PQ, the honest aggregates of slots and the proofs of their committees form groups of parts.
 
@@ -553,21 +591,27 @@ private theorem groups_of_honestSlotAggregates (electra : .pectra ≤ fork) (pq 
             .ok (group.flatMap (·.1.toList)).toArray) attestations groups ∧
         (∀ group ∈ groups, ∀ part ∈ group,
           checks.verifyAggregates part.1 ⟨part.2.data⟩ = true) ∧
+        (∀ group ∈ groups, group ≠ []) ∧
         (groups.map (·.map (·.2))).flatten = proofs.flatten
   | [], _, _, _, built, proven => by
     rw [List.forall₂_nil_left_iff.mp built, List.forall₂_nil_left_iff.mp proven]
-    exact ⟨[], .nil, nofun, rfl⟩
+    exact ⟨[], .nil, nofun, nofun, rfl⟩
   | data :: datas, _, _, keyPairs, .cons made built, .cons proofsMade proven => by
     rename_i attestation attestations slotProofs proofs
-    obtain ⟨groups, stated, verified, proved⟩ := groups_of_honestSlotAggregates electra pq proves
-      (fun other listed => keyPairs other (List.mem_cons_of_mem _ listed)) built proven
+    obtain ⟨groups, stated, verified, filled, proved⟩ := groups_of_honestSlotAggregates electra pq
+      proves (fun other listed => keyPairs other (List.mem_cons_of_mem _ listed)) built proven
     obtain ⟨parts, statementsOf, verifies, partsProofs⟩ :=
       honestSlotProofs_spec pq (keyPairs data List.mem_cons_self) proves made proofsMade
     refine ⟨parts :: groups, .cons statementsOf stated, fun group member => ?_,
-      by simp [proved, partsProofs]⟩
-    rcases List.mem_cons.mp member with rfl | member
-    · exact verifies
-    · exact verified group member
+      fun group member => ?_, by simp [proved, partsProofs]⟩
+    · rcases List.mem_cons.mp member with rfl | member
+      · exact verifies
+      · exact verified group member
+    · rcases List.mem_cons.mp member with rfl | member
+      -- The aggregate covers a committee, and each committee it covers has a proof.
+      · rintro rfl
+        exact honestSlotProofs_ne_nil electra pq made proofsMade (by simpa using partsProofs.symm)
+      · exact filled group member
 
 /-! ## The operations of an honest block -/
 
@@ -1231,9 +1275,9 @@ theorem processBlock_honestBlock [LawfulSszType (BeaconBlockBody preset fork)]
     (countedGloas_of_counted lengths counted countedPq)
     -- From PQ the proof merges the proofs of the parts, whose statements are those of the block.
     (fun pq other validatorsO slotO versionsO genesisO mixesO => by
-      obtain ⟨groups, stated, proved, proofsOf⟩ :=
+      obtain ⟨groups, stated, proved, filled, proofsOf⟩ :=
         groups_of_honestAttestations pq (proves pq) (keyPairs pq) built (aggregated pq)
-      refine processStark_of_groups pq (merges pq) stated proved
+      refine processStark_of_groups pq (merges pq) stated proved filled
         (getBlockStatements_eq_of_kept apart pq validatorsO slotO versionsO genesisO mixesO
           (recentB pq)) ?_
       rw [proofsOf]
@@ -1535,11 +1579,11 @@ theorem processBlock_honestBlock_honestSlotAggregate [LawfulSszType (BeaconBlock
     (countedGloas_of_counted lengths counted countedPq)
     -- From PQ the proof merges the proofs of the parts, whose statements are those of the block.
     (fun pq other validatorsO slotO versionsO genesisO mixesO => by
-      obtain ⟨groups, stated, proved, proofsOf⟩ :=
+      obtain ⟨groups, stated, proved, filled, proofsOf⟩ :=
         groups_of_honestSlotAggregates electra pq (proves pq)
           (keyPairs pq)
           built (aggregated pq)
-      refine processStark_of_groups pq (merges pq) stated proved
+      refine processStark_of_groups pq (merges pq) stated proved filled
         (getBlockStatements_eq_of_kept apart pq validatorsO slotO versionsO genesisO mixesO
           (recentB pq)) ?_
       rw [proofsOf]

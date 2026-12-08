@@ -10,7 +10,7 @@ A check of proofs accepts only signed statements, and a check of signatures only
 
 A prover proves the signatures that it is given, and it merges proofs into a proof of their claims.
 
-Each assumption has content: checks that accept, or reject, everything fail it.
+Each assumption has content: some checks fail it.
 -/
 
 @[expose] public section
@@ -86,22 +86,29 @@ theorem XMSSChecks.rejectAll_verifySoundOn
 
 /-- The assumption on the proofs of a prover: it proves the signatures that it is given.
 
+There is a statement, and each statement has a key.
+
+A STARK cannot prove an empty set of claims.
+
 The signatures of each statement are one for each key, in order, that the checks accept.
 
 The checks then accept the proof for the statements.
 
 The assumption is on the prover, not on the checks: it says the prover is complete. -/
 def XMSSProver.ProveCompleteOn (checks : XMSSChecks) (prover : XMSSProver) : Prop :=
-  ∀ statements signatures,
+  ∀ statements signatures, statements ≠ #[] → (∀ statement ∈ statements, statement.pubkeys ≠ #[]) →
     List.Forall₂ (fun statement signed => List.Forall₂
         (fun pubkey signature => checks.verify pubkey statement.message signature = true)
         statement.pubkeys.toList signed.toList) statements.toList signatures.toList →
       checks.verifyAggregates statements (prover.proveAggregates statements signatures) = true
 
-/-- The assumption has content: checks that reject every proof fail it, even for no statement. -/
-theorem XMSSProver.not_proveCompleteOn_rejectAll (prover : XMSSProver) :
-    ¬prover.ProveCompleteOn .rejectAll :=
-  fun proves => Bool.false_ne_true (proves #[] #[] .nil)
+/-- The assumption has content: every prover fails it against checks that reject every proof.
+
+The checks accept every signature, so one statement with one key and its signature is enough. -/
+theorem XMSSProver.not_proveCompleteOn_rejectProofs (prover : XMSSProver) :
+    ¬prover.ProveCompleteOn ⟨fun _ _ _ => true, fun _ _ => false⟩ :=
+  fun proves => Bool.false_ne_true (proves #[⟨#[default], default⟩] #[#[default]] (by simp)
+    (by simp) (.cons (.cons rfl .nil) .nil))
 
 /-- The assumption on the merge of STARK proofs: the merge proves the claims of its parts.
 
@@ -111,16 +118,23 @@ The checks then accept the merged proof for the statements of the parts, one aft
 
 The statements of the parts keep their order and repeats, and they hold the union of the claims.
 
-Checks that reject every proof fail it, even for no part. -/
+There is at least one part, since a STARK cannot prove an empty set of claims. -/
 def XMSSProver.MergeSoundOn (checks : XMSSChecks) (prover : XMSSProver) : Prop :=
-  ∀ parts : Array (Array XMSSAggregateStatement × ByteArray),
+  ∀ parts : Array (Array XMSSAggregateStatement × ByteArray), parts ≠ #[] →
     (∀ part ∈ parts, checks.verifyAggregates part.1 part.2 = true) →
       checks.verifyAggregates (parts.flatMap (·.1)) (prover.mergeProofs (parts.map (·.2))) = true
 
-/-- The assumption has content: checks that reject every proof fail it. -/
-theorem XMSSProver.not_mergeSoundOn_rejectAll (prover : XMSSProver) :
-    ¬prover.MergeSoundOn .rejectAll :=
-  -- With no part, the checks must accept the merge of no proof.
-  fun merges => Bool.false_ne_true (merges #[] (by simp))
+/-- The assumption has content: every prover fails it against checks of one statement per proof.
+
+The checks accept a proof exactly when it is for one statement, and reject every signature.
+
+Two parts each hold the one statement, and the merge must prove both. -/
+theorem XMSSProver.not_mergeSoundOn_oneStatement (prover : XMSSProver) :
+    ¬prover.MergeSoundOn ⟨fun _ _ _ => false, fun statements _ => statements.size == 1⟩ := by
+  intro merges
+  -- Each part is one statement with one key, and an empty proof.
+  let part : Array XMSSAggregateStatement × ByteArray := (#[⟨#[default], default⟩], .empty)
+  have accepted := merges #[part, part] (by simp) (by simp [part])
+  simp [part] at accepted
 
 end EthLib.Cryptography.Xmss
