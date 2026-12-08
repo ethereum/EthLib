@@ -243,7 +243,9 @@ A run from a genesis state reaches `x`, and a branch continues it to `w`.
 
 The branch does not cross the upgrade to PQ.
 
-No two keys of the run derive one legacy key at that upgrade.
+Assume that no two keys of the run derive one legacy key at that upgrade.
+
+Such a pair would be a collision of Keccak-256.
 
 Each honest validator is active at `x`, and active and unslashed at `w`. -/
 theorem stake_le_add_referenceLoss {g x w : ForkedBeaconState preset}
@@ -329,7 +331,9 @@ A run from a genesis state reaches `x`, and a branch continues it to `w`.
 
 The branch does not cross the upgrade to PQ.
 
-No two keys of the run derive one legacy key at that upgrade.
+Assume that no two keys of the run derive one legacy key at that upgrade.
+
+Such a pair would be a collision of Keccak-256.
 
 Both states are from Electra, or both are before it, and the preset orders its caps.
 
@@ -341,8 +345,12 @@ theorem activeStake_le_add_referenceGain_any_fork {g x w : ForkedBeaconState pre
     (genesis : Genesis (config := config) (checks := checks) g) (caps : CapOrder preset)
     -- A positive withdrawal delay makes a slashing assign an exit.
     (delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
-    -- The keys of the run stay distinct when no two of them derive one legacy key at PQ.
-    (within : PqUncrossed x.fork w.fork) (keys : ¬ LegacyKeyCollision shared.legacyKeys)
+    -- The branch does not cross the upgrade to PQ.
+    (within : PqUncrossed x.fork w.fork)
+    -- Assume that no two keys of the run derive one legacy key at that upgrade.
+    --
+    -- Such a pair would be a collision of Keccak-256.
+    (keys : ¬ LegacyKeyCollision shared.legacyKeys)
     (regime : .pectra ≤ x.fork ∨ w.fork < .pectra)
     (noSlashing : ∀ i ∈ getActiveValidatorIndices w.state (getCurrentEpoch w.state),
       (w.state.validators.data[i.toNat]?).map (·.slashed) = some true →
@@ -458,7 +466,9 @@ theorem activeStake_le_add_referenceGain {g x w : ForkedBeaconState preset}
 
 /-- Honest validators with two thirds of the active stake and the margin keep two thirds later.
 
-The drift of the branch is a premise, so the branch may end at PQ.
+The drift of the branch is a premise, so the branch may lie at PQ.
+
+It does not cross the upgrade to PQ.
 
 The margin and the guard take the Gloas flag. -/
 theorem quorum_of_stakeMarginWith_of_drift {g x w : ForkedBeaconState preset}
@@ -468,7 +478,9 @@ theorem quorum_of_stakeMarginWith_of_drift {g x w : ForkedBeaconState preset}
     (gloas : Bool)
     -- The branch does not cross the upgrade to PQ.
     (within : PqUncrossed x.fork w.fork)
-    -- No two keys of the run derive one legacy key at that upgrade.
+    -- Assume that no two keys of the run derive one legacy key at that upgrade.
+    --
+    -- Such a pair would be a collision of Keccak-256.
     (keys : ¬ LegacyKeyCollision shared.legacyKeys) {high : ℕ}
     -- The epoch of `w` is at most `high + 1`, and the guard with the flag holds at `x` and `high`.
     (window : (getCurrentEpoch w.state).toNat ≤ high + 1)

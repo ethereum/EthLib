@@ -2548,7 +2548,7 @@ Not yet released.
 
 - In Lean on the PQ branch, the two stake-movement bounds behind the honest quorum hold on any branch that does not cross the upgrade to PQ ([#5627](https://github.com/ethereum/EthLib/issues/5627)).
   `stake_le_add_referenceLoss` and `activeStake_le_add_referenceGain_any_fork` (`Consensus/Proofs/StakeMovement.lean`) replace their premise that the branch ends before PQ by two premises.
-  The branch does not cross the upgrade to PQ, and no two keys of the run derive one legacy key at that upgrade.
+  The branch does not cross the upgrade to PQ, and no two keys of the run derive one legacy key at that upgrade, which would be a collision of Keccak-256.
   `quorum_of_stakeMarginWith_of_drift` (new) keeps two thirds of honest stake on such a branch, with the drift of the branch as a premise.
   `quorum_of_stakeMarginWith` is unchanged and follows from it.
 
