@@ -290,7 +290,7 @@ The vote on the deposit contract runs only before Heze.
 
 The operations follow the Gloas list.
 
-Before PQ the sync aggregate follows; a step replay never reaches the branch from PQ.
+Before PQ the sync aggregate follows; from PQ nothing does.
 -/
 def gloasBlockBalanceReplay {fork : Fork} (gloas : .glamsterdam ≤ fork)
     (engine : ExecutionEngine preset fork) (s : BeaconState preset fork)
@@ -1281,16 +1281,16 @@ theorem _root_.EthLib.Consensus.Step.balanceEvents_block {fork : Fork}
   subst replayed
   exact blockReplay
 
-/-- From Gloas and before PQ, a block that the transition accepts replays to the state after it. -/
+/-- From Gloas, a block that the transition accepts replays to the state after it.
+
+From PQ the proof of the block changes no state, and no sync aggregate follows. -/
 theorem gloasBlockBalanceReplay_result {fork : Fork} (s t : BeaconState preset fork)
-    (gloas : .glamsterdam ≤ fork) (beforePq : fork < .pq) (engine : ExecutionEngine preset fork)
+    (gloas : .glamsterdam ≤ fork) (engine : ExecutionEngine preset fork)
     (block : BeaconBlock preset fork)
     (ok : processBlock config checks engine s block = .ok t) :
     ∃ events, gloasBlockBalanceReplay (config := config) (checks := checks)
       gloas engine s block = .ok (t, events) := by
   have bellatrix : .bellatrix ≤ fork := Nat.le_trans (by decide) gloas
-  -- Before PQ the block holds its sync aggregate.
-  have altair : .altair ≤ fork ∧ fork < .pq := ⟨Nat.le_trans (by decide) gloas, beforePq⟩
   obtain ⟨_, operated, started, operationsOk, _, syncOk⟩ := processBlock_operationsInput ok
   obtain ⟨run, rfl⟩ := started.exists_run
   -- From Gloas, each step before the operations runs, except the vote from Heze.
@@ -1298,14 +1298,39 @@ theorem gloasBlockBalanceReplay_result {fork : Fork} (s t : BeaconState preset f
   have headerOk := run.headedOk
   have executionOk := run.executedOk bellatrix
   have randaoOk := run.revealedOk
-  rw [dite_eq_left altair] at syncOk
-  -- Before PQ the operations check no proof.
-  have notPq : ¬.pq ≤ fork := Nat.not_le.mpr beforePq
-  simp only [processOperations, gloas, ↓reduceDIte, processOperationsGloas, notPq,
+  simp only [processOperations, gloas, ↓reduceDIte, processOperationsGloas,
     bind_ok_iff, ← Array.foldlM_toList] at operationsOk
-  obtain ⟨_, -, _, -, _, -, _, -, _, -, _, -, _, -, proposed, proposedOk, attestedSlashes,
-    attestedSlashesOk, attested, attestedOk, exited, exitedOk, changed, changedOk,
-    payloadOk⟩ := operationsOk
+  -- The steps of the operations; from PQ the proof check between them changes no state.
+  obtain ⟨proposed, proposedOk, attestedSlashes, attestedSlashesOk, attested, attestedOk, exited,
+      exitedOk, changed, changedOk, last, payloadOk, rest⟩ : ∃ proposed,
+      block.body.proposerSlashings.data.toList.foldlM (processProposerSlashing config checks)
+        run.result = .ok proposed ∧ ∃ attestedSlashes,
+      block.body.attesterSlashings.data.toList.foldlM (processAttesterSlashing config checks)
+        proposed = .ok attestedSlashes ∧ ∃ attested,
+      block.body.attestations.data.toList.foldlM
+        (processAttestation config checks · s.latestBlockHeader.slot ·) attestedSlashes =
+          .ok attested ∧ ∃ exited,
+      block.body.exits.toList.foldlM (processVoluntaryExit config checks) attested =
+        .ok exited ∧ ∃ changed,
+      processBlsToExecutionChanges config checks exited block.body = .ok changed ∧ ∃ last,
+      block.body.payloadVotes.toList.foldlM (processPayloadAttestation config checks · gloas ·)
+        changed = .ok last ∧
+      (if altair : .altair ≤ fork ∧ fork < .pq then
+          processSyncAggregate config checks last altair (block.body.syncAggregate altair)
+        else pure last) = .ok t := by
+    by_cases pq : .pq ≤ fork
+    · simp only [pq, ↓reduceDIte, bind_ok_iff] at operationsOk
+      obtain ⟨_, -, _, -, _, -, _, -, _, -, _, -, _, -, proposed, proposedOk, attestedSlashes,
+        attestedSlashesOk, attested, attestedOk, _, -, exited, exitedOk, changed, changedOk,
+        payloadOk⟩ := operationsOk
+      exact ⟨proposed, proposedOk, attestedSlashes, attestedSlashesOk, attested, attestedOk,
+        exited, exitedOk, changed, changedOk, _, payloadOk, syncOk⟩
+    · simp only [pq, ↓reduceDIte, bind_ok_iff] at operationsOk
+      obtain ⟨_, -, _, -, _, -, _, -, _, -, _, -, _, -, proposed, proposedOk, attestedSlashes,
+        attestedSlashesOk, attested, attestedOk, exited, exitedOk, changed, changedOk,
+        payloadOk⟩ := operationsOk
+      exact ⟨proposed, proposedOk, attestedSlashes, attestedSlashesOk, attested, attestedOk,
+        exited, exitedOk, changed, changedOk, _, payloadOk, syncOk⟩
   -- The payload of the parent records a limit for each consolidation request it carries.
   obtain ⟨paidEvents, paidReplay⟩ := parentBalanceReplay_result (config := config)
     (checks := checks) paidOk []
@@ -1364,15 +1389,27 @@ theorem gloasBlockBalanceReplay_result {fork : Fork} (s t : BeaconState preset f
     (action := fun site => block.body.payloadVotes.foldlM
       (processPayloadAttestation config checks · gloas ·) site)
     (by simpa only [← Array.foldlM_toList] using payloadOk) attestedEvents
-  obtain ⟨events, synced⟩ := recordBalance_result
-    (action := (processSyncAggregate config checks · altair (block.body.syncAggregate altair)))
-    syncOk (syncAggregateLimits_result syncOk)
-    .sync attestedEvents
-  refine ⟨events, ?_⟩
   simp only [bind, Except.bind] at executionReplay attestedReplay
-  simp only [gloasBlockBalanceReplay, paidReplay, headerReplay, executionReplay, randaoReplay,
-    eth1Replay, proposedReplay, slashedReplay, attestedReplay, exitReplay, changeReplay,
-    payloadReplay, beforePq, ↓reduceDIte, synced, bind, Except.bind]
+  by_cases beforePq : fork < .pq
+  · -- Before PQ the block holds its sync aggregate.
+    have altair : .altair ≤ fork ∧ fork < .pq := ⟨Nat.le_trans (by decide) gloas, beforePq⟩
+    rw [dite_eq_left altair] at rest
+    obtain ⟨events, synced⟩ := recordBalance_result
+      (action := (processSyncAggregate config checks · altair (block.body.syncAggregate altair)))
+      rest (syncAggregateLimits_result rest)
+      .sync attestedEvents
+    refine ⟨events, ?_⟩
+    simp only [gloasBlockBalanceReplay, paidReplay, headerReplay, executionReplay, randaoReplay,
+      eth1Replay, proposedReplay, slashedReplay, attestedReplay, exitReplay, changeReplay,
+      payloadReplay, beforePq, ↓reduceDIte, synced, bind, Except.bind]
+  · -- From PQ nothing follows the operations.
+    rw [dite_eq_right fun altair => beforePq altair.2] at rest
+    cases rest
+    refine ⟨attestedEvents, ?_⟩
+    simp only [gloasBlockBalanceReplay, paidReplay, headerReplay, executionReplay, randaoReplay,
+      eth1Replay, proposedReplay, slashedReplay, attestedReplay, exitReplay, changeReplay,
+      payloadReplay, beforePq, ↓reduceDIte, bind, Except.bind]
+    rfl
 
 /-- A block step with a replay is before PQ, where the replay of a block is not specified. -/
 theorem _root_.EthLib.Consensus.Step.block_balanceEvents_beforePq {fork : Fork}
@@ -1409,7 +1446,7 @@ theorem _root_.EthLib.Consensus.Step.balanceEvents_block_gloas {fork : Fork}
   have notEarly : ¬ fork < .glamsterdam := Nat.not_lt_of_le gloas
   have beforePq := Step.block_balanceEvents_beforePq replayed
   obtain ⟨run, rfl⟩ := applySignedBlock_steps ok
-  obtain ⟨blockEvents, blockReplay⟩ := gloasBlockBalanceReplay_result _ _ gloas beforePq engine
+  obtain ⟨blockEvents, blockReplay⟩ := gloasBlockBalanceReplay_result _ _ gloas engine
     signed.message run.processedOk
   simp only [Step.balanceEvents, notEarly, beforePq, ↓reduceDIte, blockReplay,
     bind, Except.bind, pure, Except.pure, Except.ok.injEq] at replayed
@@ -2710,7 +2747,7 @@ private theorem stepBalanceEvents_bounded {x y : ForkedBeaconState preset}
     · have gloas : .glamsterdam ≤ fork := Nat.le_of_not_lt pre
       have beforePq : fork < .pq := beforePq
       obtain ⟨blockRun, rfl⟩ := applySignedBlock_steps ok
-      obtain ⟨events, replay⟩ := gloasBlockBalanceReplay_result _ _ gloas beforePq engine
+      obtain ⟨events, replay⟩ := gloasBlockBalanceReplay_result _ _ gloas engine
         signed.message blockRun.processedOk
       refine ⟨events, ?_,
         gloasBlockBalanceReplay_bounded gloas engine signed.message matched replay⟩
@@ -2800,7 +2837,7 @@ theorem _root_.EthLib.Consensus.Step.balanceEvents_ok_any_fork
     · have gloas : .glamsterdam ≤ fork := Nat.le_of_not_lt pre
       have beforePq : fork < .pq := beforePq
       obtain ⟨blockRun, rfl⟩ := applySignedBlock_steps ok
-      obtain ⟨events, replay⟩ := gloasBlockBalanceReplay_result _ _ gloas beforePq engine
+      obtain ⟨events, replay⟩ := gloasBlockBalanceReplay_result _ _ gloas engine
         signed.message blockRun.processedOk
       refine ⟨events, ?_⟩
       simp only [Step.balanceEvents, pre, beforePq, ↓reduceDIte, replay, bind, Except.bind, pure,
@@ -3385,7 +3422,7 @@ private theorem step_balanceChain {x y : ForkedBeaconState preset}
     -- From Gloas the block replays its parent payload first.
     · have gloas := Nat.le_of_not_lt before
       have beforePq := Step.block_balanceEvents_beforePq replayed
-      obtain ⟨recorded, replay⟩ := gloasBlockBalanceReplay_result _ _ gloas beforePq engine
+      obtain ⟨recorded, replay⟩ := gloasBlockBalanceReplay_result _ _ gloas engine
         signed.message run.processedOk
       simp only [Step.balanceEvents, before, beforePq, ↓reduceDIte, replay, bind, Except.bind,
         pure, Except.pure, Except.ok.injEq] at replayed

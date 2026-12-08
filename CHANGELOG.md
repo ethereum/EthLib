@@ -2499,6 +2499,10 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, `gloasBlockBalanceReplay_result` (`Consensus/Proofs/DirectSafety/IntervalFunding.lean`) drops its premise that the fork is before PQ ([#5627](https://github.com/ethereum/EthLib/issues/5627)).
+  From PQ a block that the transition accepts also replays to the state after it: its proof changes no state, and no sync aggregate follows.
+  Callers drop the `beforePq` argument.
+
 - In Lean, a validator can send its registered PQ key again with a new second half of its PQ data, as consensus-specs [#5956](https://github.com/ethereum/consensus-specs/pull/5956) specifies ([#5697](https://github.com/ethereum/EthLib/issues/5697)).
   In `processValidatorPqRegistrationRequest` (`Consensus/Transition/PqRegistrations.lean`), the duplicate-key check ignores a request when another validator has registered the same first 32 bytes.
   The other conditions of the request still ignore it when they fail.

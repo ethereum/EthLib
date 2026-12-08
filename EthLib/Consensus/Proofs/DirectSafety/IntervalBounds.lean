@@ -2292,7 +2292,7 @@ private theorem intervalLoss_block_sites {fork : Fork} {start after : BeaconStat
   · have gloas : .glamsterdam ≤ fork := Nat.le_of_not_lt pre
     have beforePq := Step.block_balanceEvents_beforePq replayed
     obtain ⟨run, rfl⟩ := applySignedBlock_steps ok
-    obtain ⟨recorded, replay⟩ := gloasBlockBalanceReplay_result _ _ gloas beforePq engine
+    obtain ⟨recorded, replay⟩ := gloasBlockBalanceReplay_result _ _ gloas engine
       signed.message run.processedOk
     simp only [Step.balanceEvents, pre, beforePq, ↓reduceDIte, replay, bind,
       Except.bind, pure, Except.pure, Except.ok.injEq] at replayed
