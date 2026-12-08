@@ -39,7 +39,8 @@ theorem natCast_pow_div_ne_one (m b q : Nat)
     ((b : ZMod m) ^ ((m - 1) / q)) ≠ 1 := fun h =>
   hne ((natCast_pow_eq_one_iff m b _).mp h)
 
-/-- `b` has no `k`-th root modulo the prime `p` when `b ^ ((p - 1) / k) mod p` is not 1.
+/-- `b` has no `k`-th root modulo the prime `p` if `k` divides `p - 1`, `b` is nonzero modulo `p`
+and `b ^ ((p - 1) / k) mod p` is not 1.
 
 This is the easy half of Euler's criterion for `k`-th powers. -/
 theorem pow_ne_natCast {p : Nat} [Fact p.Prime] (k b : Nat) (hk : k ∣ p - 1)
