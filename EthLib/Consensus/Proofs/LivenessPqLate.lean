@@ -24,6 +24,8 @@ There they set the target flags of the previous epoch, which the next epoch step
 The flags of the other slots of the epoch move there at the epoch step.
 
 So at the end of the next epoch, every slot of the epoch has its honest votes gathered.
+
+Three ends of epochs in a row that justify the previous epoch then finalize.
 -/
 
 @[expose] public section
@@ -638,5 +640,270 @@ theorem processJustificationAndFinalization_justifiesPrevious {fork : Fork}
   obtain ⟨-, -, balanceEq⟩ := getTotalBalance_ok_iff_stake.mp balanceOk
   rw [totalEq, balanceEq]
   omega
+
+/-! ## Finalization after three tests of the previous epoch -/
+
+/-- From PQ, the slot step out of the last slot of an epoch runs justification inside it.
+
+Justification runs on the state with the roots of the slot cached.
+
+That state has the epoch, the stake, the target votes, the checkpoints and the bits of the state.
+
+The state after the step keeps the checkpoints and the bits that justification left. -/
+theorem advanceSlotAcross_justificationPq {fork : Fork} {z after : BeaconState preset fork}
+    (pq : .pq ≤ fork) (ok : advanceSlotAcross config checks ⟨fork, z⟩ = .ok ⟨fork, after⟩)
+    (last : (z.slot.toNat + 1) % preset.SLOTS_PER_EPOCH.toNat = 0) :
+    ∃ cached justified : BeaconState preset fork,
+      processJustificationAndFinalization config cached = .ok justified ∧
+      getCurrentEpoch cached = getCurrentEpoch z ∧
+      getActiveValidatorIndices cached = getActiveValidatorIndices z ∧
+      balanceAt cached = balanceAt z ∧
+      targetIndices config cached = targetIndices config z ∧
+      cached.previousJustifiedCheckpoint = z.previousJustifiedCheckpoint ∧
+      cached.currentJustifiedCheckpoint = z.currentJustifiedCheckpoint ∧
+      cached.justificationBits = z.justificationBits ∧
+      after.previousJustifiedCheckpoint = justified.previousJustifiedCheckpoint ∧
+      after.currentJustifiedCheckpoint = justified.currentJustifiedCheckpoint ∧
+      after.justificationBits = justified.justificationBits ∧
+      after.finalizedCheckpoint = justified.finalizedCheckpoint := by
+  obtain ⟨advanced, advancedOk, upgraded⟩ := bind_ok_iff.mp ok
+  rw [processUpgrades_of_not_due (upgradeDue_of_pq (forked := ⟨fork, advanced⟩) pq)] at upgraded
+  cases upgraded
+  obtain ⟨run, rfl⟩ := advanceSlot_steps advancedOk
+  have boundary : run.next % preset.SLOTS_PER_EPOCH = 0 := by
+    apply UInt64.toNat_inj.mp
+    simpa [UInt64.toNat_mod, run.next_toNat] using last
+  have altair : .altair ≤ fork := Nat.le_trans (by decide) pq
+  obtain ⟨writes, cachedEq⟩ := processSlot_ok run.cachedOk
+  have epochedOk := run.epochedOk
+  rw [epochIfLast_of_boundary boundary, cachedEq] at epochedOk
+  obtain ⟨justified, justifiedOk, frame⟩ := processEpoch_frame epochedOk
+  -- From Altair the target votes are flags, which caching the roots keeps.
+  have targets : targetIndices config (writes.apply z) = targetIndices config z := by
+    funext epoch
+    unfold targetIndices
+    simp only [altair, ↓reduceDIte]
+    rfl
+  exact ⟨_, justified, justifiedOk, rfl, rfl, rfl, targets, rfl, rfl, rfl,
+    frame.previousJustified, frame.currentJustified, frame.justificationBits, frame.finalized⟩
+
+/-- A rule of finalization whose epochs are justified and whose gap matches applies. -/
+private theorem finalizes_true {source gap currentEpoch : Epoch}
+    (sum : source.toNat + gap.toNat = currentEpoch.toNat) :
+    finalizes true source gap currentEpoch = .ok true := by
+  have sumOk : Uint64.addChecked source gap = .ok currentEpoch :=
+    Uint64.addChecked_ok_iff.mpr ⟨by have := currentEpoch.toNat_lt; omega, sum.symm⟩
+  simp [finalizes, liftArith, liftAccessor, sumOk, pure, Except.pure, bind, Except.bind,
+    Except.mapError]
+
+/-- Weighing moves the current justified checkpoint to the previous one, and the bits back. -/
+theorem weighJustificationAndFinalization_shifts {fork : Fork}
+    {state after : BeaconState preset fork} {total previous current : Gwei}
+    (computed : weighJustificationAndFinalization state total previous current = .ok after) :
+    after.previousJustifiedCheckpoint = state.currentJustifiedCheckpoint ∧
+      after.justificationBits.bits[2] = state.justificationBits.bits[1] ∧
+      after.justificationBits.bits[3] = state.justificationBits.bits[2] := by
+  simp only [weighJustificationAndFinalization, bind_ok_iff, liftAccessor_ok, liftArith,
+    mapError_ok_iff, pure, Except.pure, Except.ok.injEq] at computed
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, rfl⟩ := computed
+  simp [shiftJustificationBits]
+
+/-- A rule of the old previous justified checkpoint that applies finalizes a justified one.
+
+The new finalized checkpoint is then the old previous or the old current justified checkpoint. -/
+theorem weighJustificationAndFinalization_finalizesPrevious {fork : Fork}
+    {state after : BeaconState preset fork} {total previous current : Gwei}
+    (computed : weighJustificationAndFinalization state total previous current = .ok after)
+    (bit1 : after.justificationBits.bits[1] = true)
+    (bit2 : after.justificationBits.bits[2] = true)
+    (rule : state.previousJustifiedCheckpoint.epoch.toNat + 2 = (getCurrentEpoch state).toNat ∨
+      (after.justificationBits.bits[3] = true ∧
+        state.previousJustifiedCheckpoint.epoch.toNat + 3 = (getCurrentEpoch state).toNat)) :
+    after.finalizedCheckpoint = state.previousJustifiedCheckpoint ∨
+      after.finalizedCheckpoint = state.currentJustifiedCheckpoint := by
+  simp only [weighJustificationAndFinalization, bind_ok_iff, liftAccessor_ok, liftArith,
+    mapError_ok_iff, pure, Except.pure, Except.ok.injEq] at computed
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, b₃, h₃, b₂, h₂, _, _, _, _, rfl⟩ := computed
+  dsimp only at bit1 bit2 rule ⊢
+  split
+  · exact .inr rfl
+  split
+  · exact .inl rfl
+  rename_i notPrevious
+  rcases rule with two | ⟨bit3, three⟩
+  · rw [bit1, bit2, Bool.and_true, finalizes_true (by simpa using two)] at h₂
+    cases h₂
+    simp at notPrevious
+  · rw [bit1, bit2, bit3, Bool.and_true, Bool.and_true, finalizes_true (by simpa using three)]
+      at h₃
+    cases h₃
+    simp at notPrevious
+
+/-- One end of an epoch where honest validators with two thirds justify the previous epoch.
+
+The second bit is set, and the current justified checkpoint is that of one of the two epochs.
+
+The old current justified checkpoint becomes the previous one, and the bits move back.
+
+When two bits were set before and a rule of the old previous checkpoint matches, it finalizes.
+
+The finalized checkpoint is then the old previous or the old current justified checkpoint. -/
+private theorem processJustificationAndFinalization_previousRound {fork : Fork}
+    {state after : BeaconState preset fork}
+    (computed : processJustificationAndFinalization config state = .ok after)
+    (pastGenesis : GENESIS_EPOCH + 1 < getCurrentEpoch state)
+    {honest : Finset ValidatorIndex}
+    (counted : ∀ indices, targetIndices config state (getPreviousEpoch state) = .ok indices →
+      honest ⊆ indices.toFinset)
+    (quorum : 2 * stake (fun index => balanceAt state index.toNat)
+        (getActiveValidatorIndices state (getCurrentEpoch state)).toFinset ≤
+      3 * stake (fun index => balanceAt state index.toNat) honest) :
+    after.justificationBits.bits[1] = true ∧
+      (after.currentJustifiedCheckpoint.epoch = getPreviousEpoch state ∨
+        after.currentJustifiedCheckpoint.epoch = getCurrentEpoch state) ∧
+      after.previousJustifiedCheckpoint = state.currentJustifiedCheckpoint ∧
+      after.justificationBits.bits[2] = state.justificationBits.bits[1] ∧
+      (state.justificationBits.bits[1] = true →
+        (state.previousJustifiedCheckpoint.epoch.toNat + 2 = (getCurrentEpoch state).toNat ∨
+          (state.justificationBits.bits[2] = true ∧
+            state.previousJustifiedCheckpoint.epoch.toNat + 3 =
+              (getCurrentEpoch state).toNat)) →
+        after.finalizedCheckpoint = state.previousJustifiedCheckpoint ∨
+          after.finalizedCheckpoint = state.currentJustifiedCheckpoint) := by
+  obtain ⟨bit1, justified⟩ :=
+    processJustificationAndFinalization_justifiesPrevious computed pastGenesis counted quorum
+  rcases processJustificationAndFinalization_reads computed with ⟨early, -⟩ | ⟨-, _, _, _, _, _,
+    -, -, -, -, -, weighed⟩
+  · exact absurd early (UInt64.not_le.mpr pastGenesis)
+  obtain ⟨previousEq, bit2, bit3⟩ := weighJustificationAndFinalization_shifts weighed
+  refine ⟨bit1, justified, previousEq, bit2, fun set rule => ?_⟩
+  refine weighJustificationAndFinalization_finalizesPrevious weighed bit1 (bit2.trans set) ?_
+  rcases rule with two | ⟨set2, three⟩
+  · exact .inl two
+  · exact .inr ⟨bit3.trans set2, three⟩
+
+/-- From PQ, three ends of epochs in a row that justify the previous epoch finalize.
+
+At the end of each of three epochs in a row, honest validators justify the previous epoch.
+
+They hold two thirds of the active stake and count for the target of that epoch.
+
+Between two such ends, the justified checkpoints and the bits stay.
+
+The first epoch is past the first two, so that justification runs.
+
+The finalized checkpoint after the third end is then at least the epoch before the first one. -/
+theorem advanceSlotAcross_finalizesPreviousPq {fork : Fork} (pq : .pq ≤ fork)
+    {z₂ n₂ z₃ n₃ z₄ n₄ : BeaconState preset fork} {honest₂ honest₃ honest₄ : Finset ValidatorIndex}
+    (ok₂ : advanceSlotAcross config checks ⟨fork, z₂⟩ = .ok ⟨fork, n₂⟩)
+    (last₂ : (z₂.slot.toNat + 1) % preset.SLOTS_PER_EPOCH.toNat = 0)
+    (pastGenesis : GENESIS_EPOCH + 1 < getCurrentEpoch z₂)
+    (counted₂ : ∀ indices, targetIndices config z₂ (getPreviousEpoch z₂) = .ok indices →
+      honest₂ ⊆ indices.toFinset)
+    (quorum₂ : 2 * stake (fun index => balanceAt z₂ index.toNat)
+        (getActiveValidatorIndices z₂ (getCurrentEpoch z₂)).toFinset ≤
+      3 * stake (fun index => balanceAt z₂ index.toNat) honest₂)
+    (justified₃ : z₃.currentJustifiedCheckpoint = n₂.currentJustifiedCheckpoint)
+    (bits₃ : z₃.justificationBits = n₂.justificationBits)
+    (next₃ : (getCurrentEpoch z₃).toNat = (getCurrentEpoch z₂).toNat + 1)
+    (ok₃ : advanceSlotAcross config checks ⟨fork, z₃⟩ = .ok ⟨fork, n₃⟩)
+    (last₃ : (z₃.slot.toNat + 1) % preset.SLOTS_PER_EPOCH.toNat = 0)
+    (counted₃ : ∀ indices, targetIndices config z₃ (getPreviousEpoch z₃) = .ok indices →
+      honest₃ ⊆ indices.toFinset)
+    (quorum₃ : 2 * stake (fun index => balanceAt z₃ index.toNat)
+        (getActiveValidatorIndices z₃ (getCurrentEpoch z₃)).toFinset ≤
+      3 * stake (fun index => balanceAt z₃ index.toNat) honest₃)
+    (justified₄ : z₄.currentJustifiedCheckpoint = n₃.currentJustifiedCheckpoint)
+    (previous₄ : z₄.previousJustifiedCheckpoint = n₃.previousJustifiedCheckpoint)
+    (bits₄ : z₄.justificationBits = n₃.justificationBits)
+    (next₄ : (getCurrentEpoch z₄).toNat = (getCurrentEpoch z₃).toNat + 1)
+    (ok₄ : advanceSlotAcross config checks ⟨fork, z₄⟩ = .ok ⟨fork, n₄⟩)
+    (last₄ : (z₄.slot.toNat + 1) % preset.SLOTS_PER_EPOCH.toNat = 0)
+    (counted₄ : ∀ indices, targetIndices config z₄ (getPreviousEpoch z₄) = .ok indices →
+      honest₄ ⊆ indices.toFinset)
+    (quorum₄ : 2 * stake (fun index => balanceAt z₄ index.toNat)
+        (getActiveValidatorIndices z₄ (getCurrentEpoch z₄)).toFinset ≤
+      3 * stake (fun index => balanceAt z₄ index.toNat) honest₄) :
+    (getCurrentEpoch z₂).toNat ≤ n₄.finalizedCheckpoint.epoch.toNat + 1 := by
+  -- Each end runs justification on a state with the epoch, stake and votes of the state before.
+  have round : ∀ {z n : BeaconState preset fork} {honest : Finset ValidatorIndex},
+      advanceSlotAcross config checks ⟨fork, z⟩ = .ok ⟨fork, n⟩ →
+      (z.slot.toNat + 1) % preset.SLOTS_PER_EPOCH.toNat = 0 →
+      GENESIS_EPOCH + 1 < getCurrentEpoch z →
+      (∀ indices, targetIndices config z (getPreviousEpoch z) = .ok indices →
+        honest ⊆ indices.toFinset) →
+      2 * stake (fun index => balanceAt z index.toNat)
+          (getActiveValidatorIndices z (getCurrentEpoch z)).toFinset ≤
+        3 * stake (fun index => balanceAt z index.toNat) honest →
+      n.justificationBits.bits[1] = true ∧
+        (n.currentJustifiedCheckpoint.epoch = getPreviousEpoch z ∨
+          n.currentJustifiedCheckpoint.epoch = getCurrentEpoch z) ∧
+        n.previousJustifiedCheckpoint = z.currentJustifiedCheckpoint ∧
+        n.justificationBits.bits[2] = z.justificationBits.bits[1] ∧
+        (z.justificationBits.bits[1] = true →
+          (z.previousJustifiedCheckpoint.epoch.toNat + 2 = (getCurrentEpoch z).toNat ∨
+            (z.justificationBits.bits[2] = true ∧
+              z.previousJustifiedCheckpoint.epoch.toNat + 3 = (getCurrentEpoch z).toNat)) →
+          n.finalizedCheckpoint = z.previousJustifiedCheckpoint ∨
+            n.finalizedCheckpoint = z.currentJustifiedCheckpoint) := by
+    intro z n honest ok last pastGenesis counted quorum
+    obtain ⟨cached, justified, justifiedOk, epoch, active, balances, targets, cachedPrevious,
+      current, bits, afterPrevious, afterCurrent, afterBits, afterFinalized⟩ :=
+      advanceSlotAcross_justificationPq pq ok last
+    have previousEq : getPreviousEpoch cached = getPreviousEpoch z :=
+      UInt64.toNat_inj.mp (by rw [getPreviousEpoch_toNat, getPreviousEpoch_toNat, epoch])
+    obtain ⟨bit1, justifiedEpoch, previous, bit2, finalizes⟩ :=
+      processJustificationAndFinalization_previousRound justifiedOk
+        (by rw [epoch]; exact pastGenesis) (by rw [previousEq, targets]; exact counted)
+        (by rw [epoch, active, balances]; exact quorum)
+    rw [previousEq, epoch] at justifiedEpoch
+    refine ⟨afterBits ▸ bit1, afterCurrent ▸ justifiedEpoch, afterPrevious ▸ previous.trans current,
+      by rw [afterBits, bit2, bits], fun set rule => ?_⟩
+    rw [afterFinalized, ← cachedPrevious, ← current]
+    refine finalizes (by rw [bits]; exact set) ?_
+    rw [cachedPrevious, epoch, bits]
+    exact rule
+  obtain ⟨set₂, -, -, -, -⟩ := round ok₂ last₂ pastGenesis counted₂ quorum₂
+  have epochNat := UInt64.lt_iff_toNat_lt.mp pastGenesis
+  have one : (GENESIS_EPOCH + 1 : Epoch).toNat = 1 := rfl
+  have pastGenesis₃ : GENESIS_EPOCH + 1 < getCurrentEpoch z₃ := by
+    rw [UInt64.lt_iff_toNat_lt, next₃]
+    omega
+  obtain ⟨set₃, justifiedEpoch₃, previous₃, shifted₃, -⟩ :=
+    round ok₃ last₃ pastGenesis₃ counted₃ quorum₃
+  have pastGenesis₄ : GENESIS_EPOCH + 1 < getCurrentEpoch z₄ := by
+    rw [UInt64.lt_iff_toNat_lt, next₄, next₃]
+    omega
+  obtain ⟨-, -, -, -, finalizes₄⟩ := round ok₄ last₄ pastGenesis₄ counted₄ quorum₄
+  -- At the third end, the old previous justified checkpoint is the one that the first end left.
+  have bit1 : z₄.justificationBits.bits[1] = true := by rw [bits₄]; exact set₃
+  have bit2 : z₄.justificationBits.bits[2] = true := by rw [bits₄, shifted₃, bits₃]; exact set₂
+  have previousEq : z₄.previousJustifiedCheckpoint = n₂.currentJustifiedCheckpoint := by
+    rw [previous₄, previous₃, justified₃]
+  obtain ⟨-, justifiedEpoch₂, -, -, -⟩ := round ok₂ last₂ pastGenesis counted₂ quorum₂
+  have previousNat₂ := getPreviousEpoch_toNat z₂
+  have previousNat₃ := getPreviousEpoch_toNat z₃
+  have source : n₂.currentJustifiedCheckpoint.epoch.toNat = (getCurrentEpoch z₂).toNat - 1 ∨
+      n₂.currentJustifiedCheckpoint.epoch.toNat = (getCurrentEpoch z₂).toNat := by
+    rcases justifiedEpoch₂ with equal | equal
+    · exact .inl (by rw [equal, previousNat₂])
+    · exact .inr (by rw [equal])
+  have rule : z₄.previousJustifiedCheckpoint.epoch.toNat + 2 = (getCurrentEpoch z₄).toNat ∨
+      (z₄.justificationBits.bits[2] = true ∧
+        z₄.previousJustifiedCheckpoint.epoch.toNat + 3 = (getCurrentEpoch z₄).toNat) := by
+    rw [previousEq, next₄, next₃]
+    rcases source with equal | equal
+    · exact .inr ⟨bit2, by omega⟩
+    · exact .inl (by omega)
+  -- The checkpoint finalized is the old previous one, or the old current one, from later.
+  rcases finalizes₄ bit1 rule with finalized | finalized
+  · rw [finalized, previousEq]
+    omega
+  · rw [finalized, justified₄]
+    rcases justifiedEpoch₃ with equal | equal
+    · rw [equal, previousNat₃, next₃]
+      omega
+    · rw [equal, next₃]
+      omega
 
 end EthLib.Consensus

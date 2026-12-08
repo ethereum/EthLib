@@ -37,6 +37,9 @@ Not yet released.
   `targetIndices_previous_of_gathered` and `processJustificationAndFinalization_justifiesPrevious` justify the previous epoch with two thirds of the active stake.
   `upgradeDue_of_pq`, `ChainStep.fork_eq_of_pq` and `fork_eq_of_chainSteps_of_pq` show that no upgrade follows PQ.
 
+- In Lean, from PQ three ends of epochs in a row that each justify the previous epoch finalize a checkpoint of at least the epoch before the first of them (`advanceSlotAcross_finalizesPreviousPq`, `Consensus/Proofs/LivenessPqLate.lean`, [#5627](https://github.com/ethereum/EthLib/issues/5627)).
+  `advanceSlotAcross_justificationPq` reads justification inside the slot step out of an epoch from PQ, `weighJustificationAndFinalization_shifts` moves the current justified checkpoint and the bits back, and `weighJustificationAndFinalization_finalizesPrevious` gives the checkpoint that a rule of the old previous justified checkpoint finalizes.
+
 - In Lean, from PQ an honest continuation through an epoch gathers the votes of all its slots but the last `MIN_ATTESTATION_INCLUSION_DELAY_PQ` (`Consensus/Proofs/LivenessPq.lean`, [#5627](https://github.com/ethereum/EthLib/issues/5627)).
   Its blocks carry votes of the current epoch only, so the votes of the last slots never count for the epoch.
   `exists_epochContinuationWith` and `targetIndices_of_votesGatheredWith` take that delay; the former forms are their cases with a delay of one slot.
