@@ -1224,7 +1224,9 @@ private theorem rate_arith {I c M T S : ℕ} (scale : 2 ^ 35 ≤ I * c) (size : 
 open DirectSafety.Apriori DirectSafety.Apriori.Internal in
 /-- Under the pin's guard, the previous-epoch stake of a state in the window is within the band.
 
-Twice it is at most three times the state's total, before Gloas.
+Twice it is at most three times the state's total.
+
+The state is before Gloas if the guarded state is, and from Gloas it has at most `2^40` keys.
 
 The guard never holds before Altair, so the bound says nothing there. -/
 private theorem prevStake_band_of_guard {g x z : ForkedBeaconState preset} {high : ℕ}
@@ -1232,24 +1234,38 @@ private theorem prevStake_band_of_guard {g x z : ForkedBeaconState preset} {high
     (parameters : DirectSafety.Parameters preset) (caps : CapOrder preset)
     (aligned : MaxEffectiveBalancesAligned preset) (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
     (guard : pinGuardAt config x high)
-    (toZ : Run config checks x z) (zEarly : z.fork < .glamsterdam)
+    (toZ : Run config checks x z) (flag : x.fork < .glamsterdam → z.fork < .glamsterdam)
+    (small : .glamsterdam ≤ z.fork → z.state.validators.data.size ≤ 2 ^ 40)
     (zWithin : (getCurrentEpoch z.state).toNat ≤ high + 1) {total : Gwei}
     (totalOk : getTotalActiveBalance z.state = .ok total) :
     2 * ∑ i ∈ (getActiveValidatorIndices z.state (getPreviousEpoch z.state)).toFinset,
         effectiveAt z i.toNat ≤ 3 * total.toNat := by
-  have xEarly : x.fork < .glamsterdam :=
-    Nat.lt_of_le_of_lt (fork_le_of_chainSteps toZ.chainSteps) zEarly
-  have apriori := guard.apriori xEarly
   have ratio := Internal.ratio_of_pinGuard guard
   obtain ⟨low, -⟩ := Internal.total_within_guard shared genesis parameters caps aligned twoSlots
-    guard toZ (fun _ => zEarly) (fun gloas => absurd zEarly (Nat.not_lt_of_le gloas)) zWithin
-    totalOk
-  rw [pinFlag_eq_false xEarly] at ratio low
-  change 2 * stakeCeilingAt config x high _ ≤ 3 * stakeFloorAt config x high _ at ratio
-  change stakeFloorAt config x high _ ≤ _ at low
+    guard toZ flag small zWithin totalOk
   have index : ix x z ≤ high + 1 - (getCurrentEpoch x.state).toNat := by
     simp only [ix]
     omega
+  by_cases gloas : .glamsterdam ≤ x.fork
+  · -- From Gloas the previous-epoch stake fits the ceiling with the churns of Gloas.
+    have on : decide (Fork.glamsterdam ≤ x.fork) = true := decide_eq_true gloas
+    have electra : .pectra ≤ x.fork := Nat.le_trans (by decide) gloas
+    have apriori := guard.1
+    rw [on] at apriori ratio low
+    obtain ⟨-, previous, -⟩ := ceilingFloor_electraWith shared toZ high true
+      ⟨genesis, parameters, caps, aligned, fun off => absurd off (by decide), zWithin, apriori,
+        small⟩ twoSlots electra
+    have mono := Internal.stakeCeilingAtWith_mono (config := config) (gloas := true) (x := x)
+      (high := high) index
+    have anti := Internal.stakeFloorAtWith_anti (config := config) (gloas := true) (x := x)
+      (high := high) index
+    omega
+  have xEarly : x.fork < .glamsterdam := Nat.lt_of_not_le gloas
+  have zEarly := flag xEarly
+  have apriori := guard.apriori xEarly
+  rw [pinFlag_eq_false xEarly] at ratio low
+  change 2 * stakeCeilingAt config x high _ ≤ 3 * stakeFloorAt config x high _ at ratio
+  change stakeFloorAt config x high _ ≤ _ at low
   have mono := Internal.stakeCeilingAt_mono (config := config) (x := x) (high := high) index
   have anti := Internal.stakeFloorAt_anti (config := config) (x := x) (high := high) index
   by_cases electra : .pectra ≤ x.fork
@@ -1301,7 +1317,7 @@ theorem rate_of_guard
       effectiveAt (⟨fork, m⟩ : ForkedBeaconState preset) i.toNat ≤ 3 * total.toNat := by
     rcases which with rfl | rfl
     · exact prevStake_band_of_guard shared h.genesis h.parameters h.caps h.aligned h.twoSlots
-        h.guard toM h.early inside totalOk
+        h.guard toM id (Setting.small h toM (fun _ => Nat.le_refl _) inside) inside totalOk
     · have current := le_max_right preset.EFFECTIVE_BALANCE_INCREMENT.toNat
         (stake (fun index => balanceAt m index.toNat)
           (getActiveValidatorIndices m (getCurrentEpoch m)).toFinset)

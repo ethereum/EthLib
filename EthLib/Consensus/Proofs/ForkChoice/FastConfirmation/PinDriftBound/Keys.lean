@@ -131,22 +131,22 @@ theorem creditScan_bounds {ι : Type} (S : Finset ι) (key : ι → ℕ)
     --
     -- From the fork `lo` on, each kind of step counts all of `src` or records no credit from it.
     --
-    -- That holds for a run from the fork `lo` to before Glamsterdam.
+    -- The run starts at or after the fork `lo`, at any fork.
     (∀ (lo : Fork) (src : BalanceSource → Bool),
       ((∀ s, src s = true → blockP s = true) ∨
         ∀ {f : Fork} {u w : BeaconState preset f} {engine : ExecutionEngine preset f}
           {signed : SignedBeaconBlock preset f} {due : upgradeDue config ⟨f, u⟩ = false}
           {ok : applySignedBlock config checks engine u signed true = .ok w}
-          {es : List (BalanceEvent preset)}, lo ≤ f → f < .glamsterdam →
+          {es : List (BalanceEvent preset)}, lo ≤ f →
           (Step.block engine signed due ok : Step config checks ⟨f, u⟩ ⟨f, w⟩).balanceEvents =
             .ok es → ∀ i, ((es.filter (src ·.source)).map (PinDrift.Internal.keyCredit i)).sum = 0)
               →
       ((∀ s, src s = true → slotP s = true) ∨
         ∀ {u w : ForkedBeaconState preset} (ok : advanceSlotAcross config checks u = .ok w)
-          {es : List (BalanceEvent preset)}, lo ≤ u.fork → w.fork < .glamsterdam →
+          {es : List (BalanceEvent preset)}, lo ≤ u.fork →
           (Step.slot ok : Step config checks u w).balanceEvents = .ok es →
             ∀ i, ((es.filter (src ·.source)).map (PinDrift.Internal.keyCredit i)).sum = 0) →
-      lo ≤ x.fork → y.fork < .glamsterdam →
+      lo ≤ x.fork →
       ∀ v, ((events.filter (src ·.source)).map (PinDrift.Internal.keyCredit v)).sum ≤
         (PinDrift.Internal.creditScan blockP slotP v high tail)) := by
   induction tail generalizing events with
@@ -197,12 +197,11 @@ theorem creditScan_bounds {ι : Type} (S : Finset ι) (key : ι → ℕ)
         | block engine signed due ok =>
           simp only [PinDrift.Internal.stepCredit, addedOk, Except.toOption, Option.getD_some]
           exact part blockP fun _ h => Or.inl h
-      refine ⟨?_, fun lo src blockKind slotKind start early v => ?_⟩
+      refine ⟨?_, fun lo src blockKind slotKind start v => ?_⟩
       · simp only [PinDrift.Internal.creditScan_snoc, selected, ↓reduceIte, Finset.sum_add_distrib,
           List.map_append, List.sum_append]
         omega
-      · have prior := previousSrc lo src blockKind slotKind start
-          (Nat.lt_of_le_of_lt step.chainStep.fork_le early) v
+      · have prior := previousSrc lo src blockKind slotKind start v
         have stepSrc : ((added.filter (src ·.source)).map (PinDrift.Internal.keyCredit v)).sum ≤
             PinDrift.Internal.stepCredit blockP slotP v step := by
           have inRun := Nat.le_trans start (fork_le_of_chainSteps pre.chainSteps)
@@ -211,13 +210,13 @@ theorem creditScan_bounds {ι : Type} (S : Finset ι) (key : ι → ℕ)
             simp only [PinDrift.Internal.stepCredit, addedOk, Except.toOption, Option.getD_some]
             rcases slotKind with covered | quiet
             · exact sum_filter_credit_le src slotP covered v added
-            · rw [quiet ok inRun early addedOk v]
+            · rw [quiet ok inRun addedOk v]
               exact Nat.zero_le _
           | block engine signed due ok =>
             simp only [PinDrift.Internal.stepCredit, addedOk, Except.toOption, Option.getD_some]
             rcases blockKind with covered | quiet
             · exact sum_filter_credit_le src blockP covered v added
-            · rw [quiet inRun early addedOk v]
+            · rw [quiet inRun addedOk v]
               exact Nat.zero_le _
         simp only [PinDrift.Internal.creditScan_snoc, selected, ↓reduceIte, List.filter_append,
           List.map_append,
@@ -226,12 +225,11 @@ theorem creditScan_bounds {ι : Type} (S : Finset ι) (key : ι → ℕ)
     · simp only [selected, ↓reduceIte, pure, Except.pure, Except.ok.injEq] at rest
       obtain rfl := rest
       obtain ⟨previous, previousSrc⟩ := ih priorOk each
-      refine ⟨?_, fun lo src blockKind slotKind start early v => ?_⟩
+      refine ⟨?_, fun lo src blockKind slotKind start v => ?_⟩
       · simp only [PinDrift.Internal.creditScan_snoc, selected, ↓reduceIte]
         exact previous
       · simp only [PinDrift.Internal.creditScan_snoc, selected, ↓reduceIte]
-        exact previousSrc lo src blockKind slotKind start
-          (Nat.lt_of_le_of_lt step.chainStep.fork_le early) v
+        exact previousSrc lo src blockKind slotKind start v
 
 /-- The credits of a set of keys over a run, read as a scan, fit one bound for each replayed event.
 

@@ -2389,6 +2389,11 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, more reads of the fast confirmation rule's pin hold at every fork (part of [#2056](https://github.com/ethereum/EthLib/issues/2056)).
+  `PinDrift.Internal.creditScan_bounds` (`Consensus/Proofs/ForkChoice/FastConfirmation/PinDriftBound/Keys.lean`) drops the premises that the run and its quiet steps end before Gloas.
+  `PinDrift.Internal.syncCr_gross` and `depPreAt_le_scan` drop the premise that the run ends before Gloas, and `syncCr_gross_shared` drops its setting (`CreditBudgets.lean`, `Setting.lean`).
+  `PinDrift.Internal.rate_of_guard` (`ExitCharges.lean`) keeps its statement and reads the previous-epoch stake under the flagged guard from Gloas.
+
 - In Lean, the floor of a key that the fast confirmation rule's pin activates in its window holds from Gloas too, with the flagged floor of the guard (part of [#2056](https://github.com/ethereum/EthLib/issues/2056)).
   `PinDrift.Internal.Run.new_key_effective_floor` (`Consensus/Proofs/ForkChoice/FastConfirmation/PinDriftBound/Keys.lean`) no longer takes `y.fork < .glamsterdam`: it takes that the tail ends before Gloas when it starts before Gloas, and that from Gloas each state reached from `x` up to the fork of `y` and the epoch after `high` has at most `2^40` keys.
   `PinDrift.Internal.epochFloor` (`SlashFloor.lean`) takes the `2^40` bound at the end of the run from Gloas in place of `n.fork < .glamsterdam`.
