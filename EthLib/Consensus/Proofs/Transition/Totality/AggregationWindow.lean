@@ -25,7 +25,9 @@ variable {preset : Preset} {fork : Base.Fork} {config : Config}
 
 Each beacon committee of each slot of the epoch draws up to four members by effective balance.
 
-In the random oracle model each draw ends with high probability, so a run assumes the end. -/
+While a remaining member has a positive balance, each draw ends with high probability.
+
+That is a bound in the random oracle model, not a fact about the hash, so a run assumes the end. -/
 def AggregationDrawsEnd (config : Config) (state : BeaconState preset fork) (epoch : Epoch) :
     Prop :=
   -- The seed and the shuffle of the epoch are those that its committees read.

@@ -2689,10 +2689,10 @@ Not yet released.
 
 - In Lean on the PQ branch, the epoch transition succeeds at PQ too ([#5627](https://github.com/ethereum/EthLib/issues/5627)).
   `processEpoch_total_of_electra` (`Consensus/Proofs/Transition/Totality/EpochElectra.lean`) drops `fork < .pq` and takes `aggregationEnd`: from PQ, the draws of the aggregation committees of the epoch after the seed lookahead end.
-  Its premises on the keys and the draw of a sync committee hold only before PQ, since PQ has no sync committee and its keys are leanXMSS keys.
+  Its premises on the keys and the draw of a sync committee now apply only before PQ, since PQ has no sync committee and its keys are leanXMSS keys.
   At PQ the sync committee stage keeps the state, and the legacy deposits read the withdrawal delay within the room of the exit ceiling, which the other premises give.
-  `AggregationDrawsEnd` and `processAggregationCommitteeWindow_ok` (`Totality/AggregationWindow.lean`, new) state the draws and the move of the window; `committeeWindowSlot_ok` (`Totality/PtcWindow.lean`) is shared by both windows.
-  Migration: pass a function that is absurd before PQ, or the end of the draws from PQ.
+  `AggregationDrawsEnd`, `computeAggregationCommittees_ok` and `processAggregationCommitteeWindow_ok` (`Totality/AggregationWindow.lean`, new) state the draws and the move of the window; `committeeWindowSlot_ok` (`Totality/PtcWindow.lean`) is shared by both windows.
+  Migration: drop `early`; wrap `keys` and `syncEnds` in `fun _ =>`; pass for `aggregationEnd` a function that is absurd before PQ, or the end of the draws from PQ.
 
 - In Lean, the pending deposits of an epoch succeed at PQ too ([#5627](https://github.com/ethereum/EthLib/issues/5627)).
   `processPendingDeposits_total` and `processPendingBalances_total` (`Consensus/Proofs/Transition/Totality/PendingDeposits.lean`) take, from PQ, that the current epoch plus `MIN_VALIDATOR_WITHDRAWABILITY_DELAY` fits in 64 bits, in place of the premise that the fork is before PQ.

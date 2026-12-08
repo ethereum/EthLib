@@ -19,7 +19,9 @@ From Gloas it pays builders and moves the window of payload timeliness committee
 
 From Heze it skips the reset of the deposit votes.
 
-From PQ it skips the update of the sync committees and moves the window of aggregation committees.
+From PQ it skips the update of the sync committees.
+
+It also moves the window of aggregation committees and removes the expired preregistrations.
 
 The supply and the size of the registry stay bounded from the start, so the draws can succeed.
 -/
