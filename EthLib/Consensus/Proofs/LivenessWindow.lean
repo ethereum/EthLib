@@ -9,7 +9,9 @@ From PQ a vote is included `MIN_ATTESTATION_INCLUSION_DELAY_PQ` slots after its 
 
 [EIP-8530] sets that delay, and it is 2 slots on the mainnet and minimal presets.
 
-So a block may carry votes of the previous epoch, at the slots that a selector `late` takes.
+So the votes of the last slots of an epoch reach a block only in the next epoch.
+
+A block then carries votes of the previous epoch, at the slots that a selector `late` takes.
 
 [EIP-8530]: https://github.com/ethereum/EIPs/blob/94433ac718cc93de3a0cc1ce674c019ccd4d1d5f/EIPS/eip-8530.md#attestation-inclusion-delay
 -/
@@ -27,22 +29,17 @@ variable {preset : Preset} {config : Config} {checks : SignatureChecks}
 
 /-- A slot whose votes a block at the slot of a state may carry, from Deneb.
 
-Its epoch is the current one, or the previous one where `late` takes the slot.
-
-Separately, it is before the state by at least the least inclusion delay and at most the gap.
-
-At the genesis epoch the previous epoch is the current one, so every such slot counts as current.
--/
+At the genesis epoch the previous epoch is the current one, so every such slot counts as current. -/
 def IncludableSlot (late : Slot → Prop) (gap : Nat) {fork : Fork}
     (state : BeaconState preset fork) (slot : Slot) : Prop :=
-  -- The test of the epoch and of the selector.
+  -- The epoch is the current one, or the previous one where `late` takes the slot.
   (computeEpochAtSlot preset slot = getCurrentEpoch state ∨
       (computeEpochAtSlot preset slot = getPreviousEpoch state ∧ late slot)) ∧
     -- Before Deneb the attestation step also needs the state within an epoch after the slot.
     --
     -- So before Deneb, with a gap above one epoch, this window is wider than the step allows.
     --
-    -- The test of the delay and of the gap.
+    -- The slot is before the state by at least the least inclusion delay and at most the gap.
     slot < state.slot ∧
     slot.toNat + (minAttestationInclusionDelay preset fork).toNat ≤ state.slot.toNat ∧
     state.slot.toNat ≤ slot.toNat + gap
@@ -51,11 +48,11 @@ def IncludableSlot (late : Slot → Prop) (gap : Nat) {fork : Fork}
 
 /-- The vote of an honest validator, as a block carries it, for the current or the previous epoch.
 
-It reads the same chain as `HonestVote`, at the state that carries it.
+It reads the chain as an honest vote of the current epoch does, at the state that carries it.
 
 A vote for the previous epoch is at a slot that `late` takes.
 
-Its source is the previous justified checkpoint. -/
+The source of such a vote is the previous justified checkpoint. -/
 structure HonestRecentVote (config : Config) (honest : Finset ValidatorIndex)
     (payloadVote : Slot → UInt64) (late : Slot → Prop) {fork : Fork}
     (state : BeaconState preset fork) (vote : ValidatorIndex × AttestationData) : Prop where
@@ -101,9 +98,7 @@ def Step.HonestRecent (config : Config) (honest : Finset ValidatorIndex)
 
 /-! ## The votes that a block gathers -/
 
-/-- From Altair, the flags that a step from a state gives to the slots of its window.
-
-Each honest member of each committee of such a slot then holds the timely target flag.
+/-- From Altair, a step from a state gives each honest voter of its window the timely target flag.
 
 The committees and the flag are those of the target epoch, the epoch of the slot.
 
@@ -170,7 +165,9 @@ variable {fork : Base.Fork}
 
 It reads the conditions of a proposal, and the PQ conditions of the honest block.
 
-The window spans the current and the previous epoch.
+It also takes assumptions on the leanXMSS keys and on the STARK provers.
+
+The window reaches the previous epoch at the slots that `late` takes.
 
 So the facts that the conditions state for the current epoch are also asked for the previous one. -/
 theorem exists_honestBlock_gathersIncludedVotes [LawfulSszType (BeaconBlockBody preset fork)]
@@ -198,10 +195,11 @@ theorem exists_honestBlock_gathersIncludedVotes [LawfulSszType (BeaconBlockBody 
     (notDue : upgradeDue config ⟨fork, state⟩ = false)
     (conditions : ProposalConditions config checks honest payloadVote key vrfSeed budget
       scoreBound gap state proposer)
-    -- The PQ conditions of the honest block, as the whole-block theorem takes them.
+    -- The PQ conditions of the honest block: the proposer's VRF commitment and the VRF tree size.
     (committed : ∀ validator, getValidator state proposer = .ok validator →
       validator.vrfRoot = computeVrfRoot (vrfSeed proposer))
     (inTree : state.slot.toNat < 2 ^ VRF_TREE_DEPTH.toNat)
+    -- An assumption: each honest voter of the window owns its leanXMSS key at its leaf.
     (keyPairs : ∀ slot : Slot, IncludableSlot late gap state slot →
       ∀ (committeeIndex : CommitteeIndex) (committee : Array ValidatorIndex),
         committeeIndex < getCommitteeCountPerSlot config state (computeEpochAtSlot preset slot) →
@@ -211,12 +209,14 @@ theorem exists_honestBlock_gathersIncludedVotes [LawfulSszType (BeaconBlockBody 
             checks.xmss.verify validator.xmssPubkey root
               (prover.sign (xmssKey index pq)
                 (xmssLeaf index (computeEpochAtSlot preset slot) pq) root) = true)
+    -- An assumption: the proposer owns its leanXMSS key at the leaf of the block.
     (blockKeyPair : ∃ validator, getValidator state proposer = .ok validator ∧
       ∀ root, checks.xmss.verify validator.xmssPubkey root
         (prover.sign (xmssKey proposer pq) blockLeaf root) = true)
+    -- Assumptions on the provers: the aggregator is complete and the merger keeps proofs valid.
     (proves : aggregator.ProveCompleteOn checks.xmss)
     (merges : merger.MergeSoundOn checks.xmss)
-    -- Proof construction, for the vote data of the selected slots only.
+    -- An assumption: the aggregator's proofs of each selected slot build.
     (aggregated : ∀ data attestation, IncludableSlot late gap state data.slot →
       honestSlotAggregate (Nat.le_trans (by decide) pq) config state honest key prover xmssKey
         xmssLeaf data = .ok attestation →
@@ -235,6 +235,8 @@ theorem exists_honestBlock_gathersIncludedVotes [LawfulSszType (BeaconBlockBody 
         xmssKey xmssLeaf aggregator data = .ok slotProofs) datas proofs →
       ∃ proof, getBlockProof merger proofs.flatten.toArray = .ok proof)
     -- The facts that the conditions state for the current epoch, for the previous-epoch slots.
+    --
+    -- These are assumptions, as the conditions are for the current epoch.
     (previousPayloadVotes : ∀ slot : Slot, IncludableSlot late gap state slot →
       computeEpochAtSlot preset slot = getPreviousEpoch state →
         payloadVote slot < 2 ∧ ∀ data : AttestationData, data.slot = slot →
@@ -400,7 +402,7 @@ theorem exists_honestBlock_gathersIncludedVotes [LawfulSszType (BeaconBlockBody 
   have countedPq : datas.length ≤ preset.MAX_ATTESTATIONS_PQ.toNat := by
     rw [← attestationsEq]
     exact lengthFits
-  -- The aggregators prove the signatures of each slot, and the proposer merges the proofs.
+  -- The aggregator proves the signatures of each slot, and the proposer merges the proofs.
   obtain ⟨proofs, proofsOk⟩ := mapM_exists_ok
       (f := honestSlotProofs pq config state honest key prover xmssKey xmssLeaf aggregator)
       (xs := datas)

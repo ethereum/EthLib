@@ -642,13 +642,11 @@ theorem committees_of_honestSlotAggregate (electra : .pectra ≤ fork)
   obtain ⟨committees, committeesOk, -⟩ := bind_ok_iff.mp (mapError_ok_iff.mp keysOk)
   exact ⟨committees, committeesOk⟩
 
-/-- From Electra, the honest attestations of the committees of a slot are built.
+/-- From Electra, the honest attestations of the committees of a slot are built, ready to join.
 
 The committees must have values.
 
-They join to the honest aggregate of the slot once their signatures join, which matters before PQ.
-
-That happens when the honest signatures of the slot are apart. -/
+Before PQ they join once the honest signatures of the slot are apart. -/
 private theorem honestSlotAggregate_exists_ok_core (valid : config.CommitteeCountsValid preset)
     (electra : .pectra ≤ fork)
     (positive : 0 < maxCommitteesPerSlot preset fork)
@@ -811,7 +809,7 @@ theorem honestSlotAggregate_exists_ok (valid : config.CommitteeCountsValid prese
 
 The committees of the slot have values and one of them has an honest member.
 
-The data may be of the previous or the current epoch: the committees are those of its slot.
+It asks nothing of the epoch of the data: the committees are those of its slot.
 
 The honest signers are leanXMSS, so no condition on their signatures is needed. -/
 theorem honestSlotAggregate_exists_ok_of_pq_le {state : BeaconState preset fork}

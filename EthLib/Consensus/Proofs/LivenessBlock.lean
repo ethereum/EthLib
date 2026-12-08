@@ -43,11 +43,13 @@ def IsVoteRoot (config : Config) (payloadVote : Slot → UInt64) (state : Beacon
 
 The completion condition runs the block steps with the signature checks of the run.
 
-From PQ they name no leanXMSS key, and the proof that a block carries need not verify.
+From PQ they name no leanXMSS key, and they do not ask the proof of a block to verify.
 
-So `exists_honestBlock_gathersIncludedVotes` also asks for the leanXMSS keys and the STARK proofs.
+So the result from PQ also asks for the leanXMSS keys and the STARK proofs.
 
-It also asks for the facts of the previous epoch at its selected slots. -/
+It also asks for some facts at the selected slots of the previous epoch.
+
+These conditions state those facts for the current epoch only. -/
 structure ProposalConditions (config : Config) (checks : SignatureChecks)
     (honest : Finset ValidatorIndex)
     (payloadVote : Slot → UInt64) (key : ValidatorIndex → Signatures.SecretKey)
