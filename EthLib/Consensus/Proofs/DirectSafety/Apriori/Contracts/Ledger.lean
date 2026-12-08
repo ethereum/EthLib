@@ -66,9 +66,11 @@ structure FirstUpdate {x y : ForkedBeaconState preset}
     (effectiveAt x i - actualBalanceAt x i) +
       ((prefixEvents ++ events).map (floorPenaltyDebit i)).sum +
       ((prefixEvents ++ events).map (floorPartialDebit (UInt64.ofNat i))).sum
-/-- A first drop at a slot step yields the first update of the key, at every fork.
+/-- A first drop at a slot step yields the first update of the key.
 
-From Gloas the registry after the slot must have at most `2^40` keys. -/
+From Gloas the registry after the slot must have at most `2^40` keys.
+
+The step does not cross the upgrade to PQ. -/
 theorem firstUpdate_of_slot_replay_any_fork
     {g x outer after y : ForkedBeaconState preset} {tail : Run config checks x y}
     (shared : Run config checks g x) (pre : Run config checks x outer)
@@ -78,7 +80,7 @@ theorem firstUpdate_of_slot_replay_any_fork
     (genesis : Genesis (config := config) (checks := checks) g)
     (caps : CapOrder preset) (aligned : MaxEffectiveBalancesAligned preset)
     (small : .glamsterdam ≤ after.fork → after.state.validators.data.size ≤ 2 ^ 40)
-    (beforePq : after.fork < .pq)
+    (within : PqUncrossed outer.fork after.fork)
     (delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
     (i : ValidatorIndex) (v u w : Validator)
     (initial : x.state.validators.data[i.toNat]? = some v)
@@ -127,7 +129,7 @@ theorem firstUpdate_of_slot_replay_any_fork
   have stepReplay := slot_epoch_events_eq ok cachedOk checked last replay advanceOk
     noCrossing
   have resource := slot_update_deficit_resources shared pre genesis caps ok
-    small beforePq delay
+    small within delay
     stepReplay i v u w initial located final unslashed clean short high endEpoch retained
     (noCrossing _ stepReplay) trace balance unmarked debt capped covered advanceOk finalBalances
   refine ⟨{
@@ -184,8 +186,8 @@ theorem firstUpdate_of_slot_replay
     (covered : effectiveAt outer i.toNat ≤ account.high) :
     Nonempty (FirstUpdate tail replayHigh i.toNat) :=
   firstUpdate_of_slot_replay_any_fork shared pre post ok split genesis caps aligned
-    (registry_small_of_early early) (Nat.lt_trans early (by decide)) delay i v u w initial located
-    final unslashed clean advanceOk decreases ordered prefixReplay short endEpoch retained
+    (registry_small_of_early early) (.inl (Nat.lt_trans early (by decide))) delay i v u w initial
+    located final unslashed clean advanceOk decreases ordered prefixReplay short endEpoch retained
       noCrossing trace balance unmarked debt
     capped covered
 theorem FirstUpdate.events_prefix
@@ -1006,12 +1008,12 @@ theorem Stop.inactive_charge_cutoff {x y : ForkedBeaconState preset}
     initial_active_exit_cutoff tail before active found noActive⟩
 /-- A prefix of the events per key debits no more partials than the whole branch.
 
-It holds at every fork before PQ. -/
+It holds at every fork, on a run that does not cross the upgrade to PQ. -/
 theorem stopped_partial_occurrences_any_fork {g x y : ForkedBeaconState preset}
     (shared : Run config checks g x) (genesis : Genesis config checks g)
     (tail : Run config checks x y)
-    -- The run ends before PQ.
-    (beforePq : y.fork < .pq)
+    -- The run does not cross the upgrade to PQ.
+    (within : PqUncrossed x.fork y.fork)
     (endEpoch : (getCurrentEpoch y.state).toNat ≤ high + 1)
     (replayed : tail.balanceEvents high = .ok events)
     (carrier : Finset Nat) (parts : Nat → List (BalanceEvent preset))
@@ -1024,7 +1026,7 @@ theorem stopped_partial_occurrences_any_fork {g x y : ForkedBeaconState preset}
     (fun i => floorPartialDebit (UInt64.ofNat i)) prefixes
   have subset (e : BalanceEvent preset) (member : e ∈ events) :
       carrier ⊆ Finset.range e.before.state.validators.data.size := by
-    have life := (replay_event_provenance_any_fork shared tail genesis beforePq high endEpoch
+    have life := (replay_event_provenance_any_fork shared tail genesis within high endEpoch
       events replayed e member).1
     intro i inside
     exact Finset.mem_range.mpr ((indices i inside).trans_le life.size_le)
@@ -1052,7 +1054,7 @@ theorem stopped_partial_occurrences {g x y : ForkedBeaconState preset}
     (∑ i ∈ carrier, ((parts i).map (floorPartialDebit (UInt64.ofNat i))).sum) ≤
       (events.map fun e => ∑ i ∈ Finset.range e.before.state.validators.data.size,
         floorPartialDebit (UInt64.ofNat i) e).sum :=
-  stopped_partial_occurrences_any_fork shared genesis tail (Nat.lt_trans _early (by decide))
+  stopped_partial_occurrences_any_fork shared genesis tail (.inl (Nat.lt_trans _early (by decide)))
     endEpoch replayed carrier parts indices prefixes
 /-- Departure charges and partial payments of a branch from Electra fit the departure budget.
 

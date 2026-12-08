@@ -433,6 +433,32 @@ def depPre (events : List (BalanceEvent preset)) (v : ℕ) : ℕ :=
   ((events.filter fun e => e.source = .deposits ∧
       ¬ (slashedFlagAt e.before.state v = some true)).map (Internal.keyCredit v)).sum
 
+/-- A bound on the deposits that can raise a key's effective balance before its slashing.
+
+It reads the fork where the run starts; the reserve reads it on runs within one fork.
+
+From Electra, it is the deposits applied while the key is unslashed.
+
+Before Electra, a deposit's amount has no bound, and the deposits can follow the slashing.
+
+It is then the run's block deposits, cut at the cap, which bounds their rise. -/
+def depPreAt {x y : ForkedBeaconState preset} (tail : Run config checks x y) (high : ℕ)
+    (events : List (BalanceEvent preset)) (v : ℕ) : ℕ :=
+  if .pectra ≤ x.fork then Internal.depPre events v else Internal.topUpC tail high v
+
+/-- From Electra, the bound is the deposits applied while the key is unslashed. -/
+theorem depPreAt_of_electra {x y : ForkedBeaconState preset} (tail : Run config checks x y)
+    (electra : .pectra ≤ x.fork) (high : ℕ) (events : List (BalanceEvent preset)) (v : ℕ) :
+    Internal.depPreAt tail high events v = Internal.depPre events v := by
+  rw [Internal.depPreAt, ite_eq_left electra]
+
+/-- Before Electra, the bound is the run's block deposits, cut at the cap. -/
+theorem depPreAt_pre {x y : ForkedBeaconState preset} (tail : Run config checks x y)
+    (before : x.fork < .pectra) (high : ℕ) (events : List (BalanceEvent preset)) (v : ℕ) :
+    Internal.depPreAt tail high events v = Internal.topUpC tail high v := by
+  unfold Internal.depPreAt
+  exact ite_eq_right (fun electra => absurd before (Nat.not_lt_of_le electra))
+
 /-- Non-attestation credits to the key on C's branch since the split.
 
 Whistleblower and sync credits are excluded.
@@ -1871,17 +1897,25 @@ private theorem list_eq_of_length_le_one {α : Type} {L : List α} (short : L.le
       rw [ha, hb]
     | cons d rest => exact absurd short (by simp)
 
-/-- A key that a deposit credits on C's run has a positive deposit scan.
+/-- The bound on the deposits that can raise a key before its slashing is within its scans.
 
-The deposit is a block's, read by the block-deposit scan, or an epoch pass's, read by the slot scan.
+From Electra, the deposit is a block's, read by the block-deposit scan, or an epoch pass's.
 
-The scans read the deposit events of the replay, which reads the same steps. -/
-theorem depPre_pos_scan (early : fork < .glamsterdam)
+The scans read the deposit events of the replay, which reads the same steps.
+
+Before Electra, the cut block deposits are within the block-deposit scan. -/
+theorem depPreAt_le_scan (early : fork < .glamsterdam)
     (tailC : Run config checks ⟨fork, split⟩ ⟨fork, counted⟩) (highC : ℕ)
     {eventsC : List (BalanceEvent preset)} (replayedC : tailC.balanceEvents highC = .ok eventsC)
-    (i : ℕ) (pos : 0 < Internal.depPre eventsC i) :
-    0 < (Internal.creditScan (fun _ => false) (fun s => decide (s = .deposits)) i highC tailC) +
-      Internal.topUpScan tailC highC i := by
+    (i : ℕ) :
+    Internal.depPreAt tailC highC eventsC i ≤
+      (Internal.creditScan (fun _ => false) (fun s => decide (s = .deposits)) i highC tailC) +
+        Internal.topUpScan tailC highC i := by
+  by_cases electra : .pectra ≤ fork
+  swap
+  · rw [Internal.depPreAt_pre tailC (Nat.lt_of_not_le electra)]
+    exact (min_le_left _ _).trans (Nat.le_add_left _ _)
+  rw [Internal.depPreAt_of_electra tailC electra]
   -- The credits of the deposit events of the replay are at most the scan of both kinds of step.
   obtain ⟨-, reads⟩ := Internal.creditScan_bounds (∅ : Finset ℕ) id
     (fun s => decide (s = .deposits)) (fun s => decide (s = .deposits)) highC (fun _ => 0) tailC

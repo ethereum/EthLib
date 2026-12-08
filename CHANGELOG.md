@@ -2563,6 +2563,15 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean on the PQ branch, the theorems of the drift bound that read the fork only to keep a run on one side of the upgrade to PQ hold on any branch that does not cross it ([#5627](https://github.com/ethereum/EthLib/issues/5627)).
+  Their premise that the branch ends before PQ becomes `PqUncrossed` of the two ends of the branch, or of the step for the step lemmas; a caller before PQ passes `.inl`.
+  In `Consensus/Proofs/DirectSafety/IntervalBounds.lean`: `replay_event_provenance_any_fork`, `Run.consolidation_event_electra`, `Run.deposit_credit_le_funding_any_fork` and `effectiveFall_le_keyLoss_any_fork`.
+  In `Consensus/Proofs/DirectSafety/Apriori/Contracts/Cohorts.lean`: `no_crossing_of_regime_any_fork`, `NewCohortCuts.exists_of_indexable` and `NewCohortCuts.charged_cohort_of_indexable`.
+  In `Consensus/Proofs/DirectSafety/Apriori/Contracts/FirstDrop.lean`: `slot_update_deficit_resources`, `step_decrease_of_regime`, `FloorTrace.run_of_le_cap_general_any_fork`, `FloorTrace.run_of_le_cap_of_route_any_fork`, `FloorTrace.run_potential_floor_once_any_fork`, `FloorTrace.run_potential_floor_slash_any_fork`, `FloorTrace.run`, `unslashed_floor_run` and `Stop.selected_charge_loss_of_small`.
+  In `Consensus/Proofs/DirectSafety/Apriori/Contracts/Ledger.lean`: `firstUpdate_of_slot_replay_any_fork` and `stopped_partial_occurrences_any_fork`.
+  Also `nonreference_boundary_leWith` (`Apriori/Common.lean`), `run_queue_provenance_any_fork` (`Apriori/Reserved/Epoch.lean`) and `reservedReplay_upgrades` (`Apriori/Assembly.lean`).
+  `Run.balanceEvents_bounded_any_fork` (`Consensus/Proofs/DirectSafety/IntervalFunding.lean`) drops the premise, which it did not use.
+
 - In Lean on the PQ branch, the two stake-movement bounds behind the honest quorum hold on any branch that does not cross the upgrade to PQ ([#5627](https://github.com/ethereum/EthLib/issues/5627)).
   `stake_le_add_referenceLoss` and `activeStake_le_add_referenceGain_any_fork` (`Consensus/Proofs/StakeMovement.lean`) replace their premise that the branch ends before PQ by two premises.
   The branch does not cross the upgrade to PQ, and no two keys of the run derive one legacy key at that upgrade, which would be a collision of Keccak-256.
@@ -2708,6 +2717,12 @@ Not yet released.
   `Consensus/Xmss.lean` and `Consensus/Vrf.lean` are removed.
   No statement or definition changes.
   Migration: import the new module, and open `Cryptography.Xmss` or `Cryptography.Vrf`, or qualify the names.
+
+- In Lean, the fast confirmation rule's pin drift bounds the credits of its classes by the credit budget at every fork of its setting, no longer only from Electra (part of [#2056](https://github.com/ethereum/EthLib/issues/2056)).
+  Before Electra a block deposit has no upper bound, so the shares of the keys that C slashes read `PinDrift.Internal.depPreAt` (new, `Consensus/Proofs/ForkChoice/FastConfirmation/PinDriftBound/Setting.lean`) in place of `depPre`: the deposits before the slashing from Electra, the cut block deposits `topUpC` before.
+  `whistleSlackBase`, `created_credC_le`, `budget_whistle_of`, `slack_le`, `whist_count` and `flow_whist_of` (`PinDriftBound/Whistleblower.lean`) read it; `budget_whistle_of` drops its separate share of the created slashed keys' `topUpC`.
+  `PinDrift.Internal.budget_credits` (`PinDriftBound/CreditBudgets.lean`) drops `.pectra ≤ fork`; before Electra it pays the deposits within one cap for each deposit that the window's blocks can hold.
+  `depPre_pos_scan` is replaced by `depPreAt_le_scan`.
 
 - In Lean, the fast confirmation rule's pin drift bounds the whistleblower credits of every set of keys by its whistleblower budget at every fork of its setting, given the bounds of R's registry keys, which still take Electra (part of [#2056](https://github.com/ethereum/EthLib/issues/2056)).
   The keys that a deposit credits on C's branch and the created keys that C slashes are now read at `drawCap preset fork`, the largest effective balance of the fork, instead of `MAX_EFFECTIVE_BALANCE_ELECTRA`, and counted against `depthFin * depositRecipients`.

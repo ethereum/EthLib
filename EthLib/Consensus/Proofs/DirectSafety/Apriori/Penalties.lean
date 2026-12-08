@@ -282,7 +282,7 @@ private theorem segment_penalties_core {g x m n : ForkedBeaconState preset}
   have mn := UInt64.le_iff_toNat_le.mp (currentEpoch_le_of_chainSteps mid.chainSteps)
   -- Every event is within its limits, so the sync debits of the cohort are sync debit limits.
   obtain ⟨found, foundOk, bounded⟩ :=
-    Run.balanceEvents_bounded_any_fork (shared.append toM) mid genesis beforePq high
+    Run.balanceEvents_bounded_any_fork (shared.append toM) mid genesis high
   obtain rfl := Except.ok.inj (foundOk.symm.trans replayed)
   have debits := cohort_debits_le (penaltyCohort x) bounded
   obtain ⟨-, -, -, -, -, -, divisor, -, -, -, -, positiveFloor, -, -⟩ := id guard
@@ -1300,13 +1300,13 @@ private theorem retained_credits_le_allowance {g x y : ForkedBeaconState preset}
 
 private theorem retained_upgrades {s t : ForkedBeaconState preset}
     (x : ForkedBeaconState preset) (cutoff : Epoch)
-    (electra : .pectra ≤ s.fork) (beforePq : t.fork < .pq)
+    (electra : .pectra ≤ s.fork) (within : PqUncrossed s.fork t.fork)
     (ok : processUpgrades config checks s = .ok t) :
     retainedFundingPotential x t.state (fundingSources t.state) cutoff =
       retainedFundingPotential x s.state (fundingSources s.state) cutoff := by
   have target : .pectra ≤ t.fork := Nat.le_trans electra (processUpgrades_fork_le ok)
   obtain ⟨registry, balances, pending⟩ :=
-    processUpgrades_retained_data electra (.inl beforePq) ok target
+    processUpgrades_retained_data electra within ok target
   simp only [retainedFundingPotential, fundingSources, electra, target, ↓reduceDIte,
     registry, effectiveAt, actualBalanceAt, balances, pending, getCurrentEpoch,
     processUpgrades_slot ok]
@@ -1317,7 +1317,8 @@ private theorem retained_upgrades {s t : ForkedBeaconState preset}
 The churn is at most the deposit cap, whose flag must be set from Gloas on. -/
 private theorem retained_slot {a b : ForkedBeaconState preset}
     (x : ForkedBeaconState preset) (electra : .pectra ≤ a.fork)
-    (gloas : Bool) (flag : gloas = false → b.fork < .glamsterdam) (beforePq : b.fork < .pq)
+    (gloas : Bool) (flag : gloas = false → b.fork < .glamsterdam)
+    (within : PqUncrossed a.fork b.fork)
     (indexable : a.state.RegistryIndexable)
     (delay : 2 ≤ config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
     (matched : BalancesMatch a.state) (ordered : ExitsOrdered a.state)
@@ -1346,7 +1347,7 @@ private theorem retained_slot {a b : ForkedBeaconState preset}
       (fun cachedOk => by obtain ⟨_, eq⟩ := processSlot_ok cachedOk; rw [eq]; rfl)
       (fun s next later => ?_)
       (fun {advanced} upgrades =>
-        (retained_upgrades (s := ⟨a.fork, advanced⟩) x _ electra beforePq upgrades).le)
+        (retained_upgrades (s := ⟨a.fork, advanced⟩) x _ electra within upgrades).le)
       (fun {cached epoched} cachedOk nextEq epochOk middle added replay => ?_)
       ok events replayed
     · exact retained_epoch_change x (fundingSources s) _ rfl rfl (by
@@ -1540,7 +1541,7 @@ private theorem retained_run_bound {g x y : ForkedBeaconState preset}
         omega
       cases step with
       | slot ok =>
-        simpa using retained_slot x aElectra gloas stepFlag bPq holds.registryIndexable delay
+        simpa using retained_slot x aElectra gloas stepFlag (.inl bPq) holds.registryIndexable delay
           holds.balancesMatch holds.exitsOrdered
           (fun witness => reached.pendingConsolidation_invariant genesis witness (by omega)
             (fun pq => absurd pq (Nat.not_le_of_lt aPq)))
@@ -2130,7 +2131,8 @@ private theorem electra_anchor_budgets {g x r : ForkedBeaconState preset} {high 
       (fun step member => by have := starts step member; simp only [ix]; omega) replayed⟩
   exact stopped_joint_budget_of_ceilingOn shared genesis pre electra gloas flag beforePq high
     endEpoch guard aligned unit others floor replayed stops carrier charge selected _
-    (stopped_partial_occurrences_any_fork shared genesis pre beforePq endEpoch replayed keys parts
+    (stopped_partial_occurrences_any_fork shared genesis pre (.inl beforePq) endEpoch replayed keys
+      parts
       (fun i member => penaltyCohort_inside (inside member)) prefixes)
 
 /-- From Electra, the slashing penalty base of a key is the larger of two values.
@@ -2371,7 +2373,7 @@ private theorem floor_bound_of_guards {g x y : ForkedBeaconState preset}
     refine ⟨?_, short_window_of_guardWith guard endEpoch ((Run.nil.snoc step).append post),
       quotients pre step post, fun added addedOk =>
         no_crossing_of_regime_any_fork shared pre genesis caps step (regime pre step post)
-          (Nat.lt_of_le_of_lt (fork_le_of_chainSteps post.chainSteps) beforePq) addedOk⟩
+          (.inl (Nat.lt_of_le_of_lt (fork_le_of_chainSteps post.chainSteps) beforePq)) addedOk⟩
     -- An assigned exit stays until `y`; an unassigned one is past the window.
     by_cases assigned : u.exitEpoch = FAR_FUTURE_EPOCH
     · rw [assigned]; exact far
@@ -2382,7 +2384,7 @@ private theorem floor_bound_of_guards {g x y : ForkedBeaconState preset}
       rw [← life.exitEpoch assigned]
       exact later
   obtain ⟨last, _, _, debt, _, z, located, _, _, path⟩ :=
-    FloorTrace.run shared tail genesis caps (by omega) small beforePq high endEpoch
+    FloorTrace.run shared tail genesis caps (by omega) small (.inl beforePq) high endEpoch
       (UInt64.ofNat i) v
       (by rwa [back]) unslashed activated (min (effectiveAt x i) (actualBalanceAt x i))
       (base x i) (minSlashingPenaltyQuotient preset (preElectraEpochs config x high))

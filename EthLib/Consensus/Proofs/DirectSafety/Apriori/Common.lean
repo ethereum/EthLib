@@ -603,13 +603,13 @@ private theorem NewCohortCuts.boundary_keys {x y : ForkedBeaconState preset}
     {tail : Run config checks x y} {high : Nat} {ledger : LedgerCuts tail}
     (cuts : NewCohortCuts tail high ledger)
     (uniqueX : PubkeysDistinct x.state) (uniqueY : PubkeysDistinct y.state)
-    (indexable : x.state.RegistryIndexable) (beforePq : y.fork < .pq) :
+    (indexable : x.state.RegistryIndexable) (within : PqUncrossed x.fork y.fork) :
     ∃ keys : Finset BLSPubkey,
       keys ⊆ (recentKeys y.state \ previousOnly x) ∩ unslashedKeys x.state ∧
       ∑ i ∈ cuts.boundary, (effectiveAt y i - effectiveAt x i) =
         ∑ k ∈ keys, (effectiveWeight y.state k - effectiveWeight x.state k) := by
   have kept := (validatorKeys_prefix_and_distinct_of_chainSteps tail.chainSteps
-    (.inl beforePq)).1
+    within).1
   have reads (i : Nat) (member : i ∈ cuts.boundary) : ∃ v w,
       x.state.validators.data[i]? = some v ∧ y.state.validators.data[i]? = some w ∧
       w.pubkey = v.pubkey ∧ isActiveValidator v (getCurrentEpoch x.state) = true ∧
@@ -663,18 +663,18 @@ private theorem NewCohortCuts.boundary_keys {x y : ForkedBeaconState preset}
 
 The sum is within twice the new-boundary term of the drift with the Gloas flag `gloas`.
 
-The registry at `x` must fit 64-bit indices, and `y` is before PQ. -/
+The registry at `x` must fit 64-bit indices, and the branch must not cross the upgrade to PQ. -/
 theorem nonreference_boundary_leWith {x y : ForkedBeaconState preset}
     {tail : Run config checks x y} {high : Nat} {ledger : LedgerCuts tail}
     (cuts : NewCohortCuts tail high ledger)
     (uniqueX : PubkeysDistinct x.state) (uniqueY : PubkeysDistinct y.state)
-    (indexable : x.state.RegistryIndexable) (beforePq : y.fork < .pq) (gloas : Bool)
+    (indexable : x.state.RegistryIndexable) (within : PqUncrossed x.fork y.fork) (gloas : Bool)
     (funded : gainWithoutPreviousOnly x y ≤ gainBudgetWith (config := config) gloas x high) :
     2 * (Models.stake (effectiveWeight y.state) (newBoundary x y) +
       ∑ i ∈ cuts.boundary, (effectiveAt y i - effectiveAt x i)) ≤
     2 * max (windowEdgeLoadWith (config := config) gloas x high)
       (gainBudgetWith (config := config) gloas x high) := by
-  obtain ⟨keys, inside, same⟩ := cuts.boundary_keys uniqueX uniqueY indexable beforePq
+  obtain ⟨keys, inside, same⟩ := cuts.boundary_keys uniqueX uniqueY indexable within
   have gain := nonreference_boundary_gain_le keys inside
   have right := le_max_right (windowEdgeLoadWith (config := config) gloas x high)
     (gainBudgetWith (config := config) gloas x high)
@@ -696,7 +696,7 @@ theorem nonreference_boundary_le {x y : ForkedBeaconState preset}
   nonreference_boundary_leWith cuts uniqueX uniqueY
     (BeaconState.RegistryWithinLimit.indexable (x.state.validators.bound
       (Nat.lt_of_le_of_lt (fork_le_of_chainSteps tail.chainSteps) early)))
-    (Nat.lt_trans early (by decide)) false funded
+    (.inl (Nat.lt_trans early (by decide))) false funded
 end
 
 /-- Before Electra, this is the penalty bound of a branch with every floor proved.

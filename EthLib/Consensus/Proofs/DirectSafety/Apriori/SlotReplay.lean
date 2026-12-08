@@ -237,8 +237,8 @@ private theorem selectedInputs_of_history {g x y : ForkedBeaconState preset} {gl
       paying _ member, ⟨n, kind⟩, source.symm, target.symm, ?_, ?_, ?_, ?_⟩ <;> simp
   · -- The fresh payments are the payments from sources outside the initial queue.
     have lifecycle : ∀ e ∈ events, RegistryLifecycle x.state e.before.state := fun e member =>
-      (replay_event_provenance_any_fork shared tail genesis beforePq high endEpoch events replayed e
-        member).1
+      (replay_event_provenance_any_fork shared tail genesis (.inl beforePq) high endEpoch events
+        replayed e member).1
     have notInitial := history.fresh_not_initial shared genesis electra
       (Nat.lt_of_le_of_lt (fork_le_of_chainSteps tail.chainSteps) beforePq) delay lifecycle
     have covered := history.actual_payment_coverage electra notInitial
@@ -704,7 +704,7 @@ private theorem reservedReplay_slotStep :
     obtain ⟨_, _, upgraded, upgradeReplay, _, upgradeRetired, upgradeCover, upgradeFuture⟩ :=
       reservedReplay_upgrades (eventPosition := eventPosition + events.length)
         (paymentPosition := paymentPosition + payments.length) (callPosition := callPosition)
-        upgrades electra beforePq crossingOk epochFrame epochRetired epochCover
+        upgrades electra (.inl beforePq) crossingOk epochFrame epochRetired epochCover
         epochFuture
     cases upgradeReplay with
     | nil upgradeFrame =>
@@ -1005,8 +1005,8 @@ private theorem reservedReplay_run {g x y : ForkedBeaconState preset} {gloas : B
       Nat.le_trans electraX (fork_le_of_chainSteps pre.chainSteps)
     have whole := shared.append pre
     -- The replay so far keeps its queue provenanced.
-    have provenance := run_queue_provenance_any_fork shared pre middlePq genesis within priorOk
-      electraX history initialB.counters
+    have provenance := run_queue_provenance_any_fork shared pre (.inl middlePq) genesis within
+      priorOk electraX history initialB.counters
     obtain ⟨_, _, lowered, initialFrom, _⟩ := history.counters_original
     -- An initial tag names a source whose exit is assigned at `x`, so its original is zero.
     have initialZero : ∀ tag ∈ queue, ∀ n, tag.tag = .initial n →

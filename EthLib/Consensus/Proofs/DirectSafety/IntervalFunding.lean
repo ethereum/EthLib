@@ -2652,7 +2652,7 @@ theorem _root_.EthLib.Consensus.Step.balanceEvents_slot {x y : ForkedBeaconState
       .inr ⟨middle, updated, recorded, recordOk, updatedOk, rest⟩⟩
 
 private theorem stepBalanceEvents_bounded {x y : ForkedBeaconState preset}
-    (step : Step config checks x y) (beforePq : y.fork < .pq) (matched : BalancesMatch x.state)
+    (step : Step config checks x y) (matched : BalancesMatch x.state)
     (indexable : x.state.RegistryIndexable) :
     ∃ events, step.balanceEvents = .ok events ∧ EventsBounded events := by
   cases step with
@@ -2665,7 +2665,6 @@ private theorem stepBalanceEvents_bounded {x y : ForkedBeaconState preset}
       simp only [Step.balanceEvents, pre, ↓reduceDIte, replay, bind, Except.bind, pure,
         Except.pure]
     · have gloas : .glamsterdam ≤ fork := Nat.le_of_not_lt pre
-      have beforePq : fork < .pq := beforePq
       obtain ⟨blockRun, rfl⟩ := applySignedBlock_steps ok
       obtain ⟨events, replay⟩ := gloasBlockBalanceReplay_result _ _ gloas engine
         signed.message blockRun.processedOk
@@ -2696,21 +2695,22 @@ private theorem stepBalanceEvents_bounded {x y : ForkedBeaconState preset}
       simp [Step.balanceEvents, run.cachedOk, nextOk, last, advanceOk, crossingOk,
         pure, Except.pure, bind, Except.bind]
 
-/-- Before PQ, a run from genesis has a replay, and every event stays within its own limits.
+/-- A run from genesis has a replay, and every event stays within its own limits.
+
+This holds at every fork.
 
 No caller supplies a credit or a debit cap. -/
 theorem _root_.EthLib.Consensus.Run.balanceEvents_bounded_any_fork
     {g x y : ForkedBeaconState preset}
     (shared : Run config checks g x) (tail : Run config checks x y)
-    (genesis : Genesis (config := config) (checks := checks) g) (beforePq : y.fork < .pq)
-    (high : Nat) :
+    (genesis : Genesis (config := config) (checks := checks) g) (high : Nat) :
     ∃ events, tail.balanceEvents high = .ok events ∧ EventsBounded events := by
   induction tail with
   | nil => exact ⟨[], rfl, by simp [EventsBounded]⟩
   | @snoc middle last pre step ih =>
-    obtain ⟨prior, priorOk, priorBound⟩ := ih (Nat.lt_of_le_of_lt step.chainStep.fork_le beforePq)
+    obtain ⟨prior, priorOk, priorBound⟩ := ih
     by_cases selected : (getCurrentEpoch middle.state).toNat ≤ high + 1
-    · obtain ⟨added, addedOk, addedBound⟩ := stepBalanceEvents_bounded step beforePq
+    · obtain ⟨added, addedOk, addedBound⟩ := stepBalanceEvents_bounded step
         (run_justified_separated (shared.append pre) genesis).1.balancesMatch
         (run_justified_separated (shared.append pre) genesis).1.registryIndexable
       refine ⟨prior ++ added, ?_, eventsBounded_append priorBound addedBound⟩
@@ -2720,14 +2720,16 @@ theorem _root_.EthLib.Consensus.Run.balanceEvents_bounded_any_fork
 
 /-- Before Heze, the replay of a run from genesis succeeds, and every event stays within its limits.
 
+The fork bound is not used: the replay succeeds at every fork.
+
 No caller supplies a credit or a debit cap. -/
 theorem _root_.EthLib.Consensus.Run.balanceEvents_bounded_of_lt_hegota
     {g x y : ForkedBeaconState preset}
     (shared : Run config checks g x) (tail : Run config checks x y)
     (genesis : Genesis (config := config) (checks := checks) g)
-    (early : y.fork < .hegota) (high : Nat) :
+    (_early : y.fork < .hegota) (high : Nat) :
     ∃ events, tail.balanceEvents high = .ok events ∧ EventsBounded events :=
-  shared.balanceEvents_bounded_any_fork tail genesis (Nat.lt_trans early (by decide)) high
+  shared.balanceEvents_bounded_any_fork tail genesis high
 
 /-- Before Gloas, a run from genesis has a replay, and every event stays within its own limits.
 
