@@ -18,9 +18,10 @@ At a protocol verifier, the claim paid its warm access and passed the verifier c
 
 At the leanSPHINCS verifier under leanVM's check, the proof is a verifying signature.
 
-Source: [EIP-8141][eip-8141].
+Source: [EIP-8141, Proof Frames][proof-frames] and [EIP-8141, `HASCLAIM`][hasclaim].
 
-[eip-8141]: https://github.com/ethereum/EIPs/blob/7188434ff8a816c192663fb8b150ae344ad52fa3/EIPS/eip-8141.md#proof-frames
+[proof-frames]: https://github.com/ethereum/EIPs/blob/6eb8de50116f976c10c943acf149802e95592834/EIPS/eip-8141.md#proof-frames
+[hasclaim]: https://github.com/ethereum/EIPs/blob/6eb8de50116f976c10c943acf149802e95592834/EIPS/eip-8141.md#hasclaim-instruction-0xb4
 -/
 
 @[expose] public section
