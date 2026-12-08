@@ -161,7 +161,9 @@ end Internal
 
 /-- The setting of the pin's drift bound for one call.
 
-It holds from Altair to before Gloas.
+It is stated from Altair, at every fork.
+
+From Gloas it asks that the finalized registry leave room for the window's deposits.
 
 The call's own-epoch runs are left out. -/
 structure Setting (config : Config) (checks : SignatureChecks) (g : ForkedBeaconState preset)
@@ -172,8 +174,10 @@ structure Setting (config : Config) (checks : SignatureChecks) (g : ForkedBeacon
   fromFin : Nonempty (Run config checks ⟨fork, fin⟩ ⟨fork, split⟩)
   toPulled : Nonempty (Run config checks ⟨fork, split⟩ ⟨fork, pulled⟩)
   toCounted : Nonempty (Run config checks ⟨fork, split⟩ ⟨fork, counted⟩)
-  early : fork < .glamsterdam
   altair : .altair ≤ fork
+  -- An assumption from Gloas: the finalized registry has room for a full deposit pass each epoch.
+  --
+  -- With those keys it stays within `2^40` through the epoch after the call.
   room : .glamsterdam ≤ fork → fin.validators.data.size +
     preset.MAX_PENDING_DEPOSITS_PER_EPOCH.toNat *
       ((getCurrentEpoch pulled).toNat + 1 - (getCurrentEpoch fin).toNat) ≤ 2 ^ 40
@@ -228,17 +232,15 @@ theorem Setting.countedIndexable {g : ForkedBeaconState preset}
   exact (run_justified_separated ((toFin.append fromFin).append toCounted)
     h.genesis).1.registryIndexable
 
+/-- Each state reached from the finalized state has 64-bit registry positions. -/
+theorem Setting.indexable_of_fin {g : ForkedBeaconState preset}
+    {split fin pulled anc counted : BeaconState preset fork} {V : Finset ValidatorIndex}
+    (h : Setting config checks g split fin pulled anc counted V) {m : ForkedBeaconState preset}
+    (run : Run config checks ⟨fork, fin⟩ m) : m.state.RegistryIndexable := by
+  obtain ⟨toFin⟩ := h.toFin
+  exact (run_justified_separated (toFin.append run) h.genesis).1.registryIndexable
+
 namespace Internal
-
-/-- Each step of a run starts with 64-bit registry positions when the run ends with them.
-
-The registry only grows along a run. -/
-theorem Run.steps_indexable {x y : ForkedBeaconState preset} (tail : Run config checks x y)
-    (indexable : y.state.RegistryIndexable) :
-    ∀ {u w : ForkedBeaconState preset} (step : Step config checks u w), tail.Contains step →
-      u.state.RegistryIndexable := fun step member =>
-  let ⟨_, post, _⟩ := tail.contains_split step member
-  (registryGrows_of_chainSteps (.head step.chainStep post.chainSteps)).trans indexable
 
 /-- The call's epoch is at or after the split's, since a run leads from one to the other. -/
 theorem Setting.called {g : ForkedBeaconState preset}
@@ -2105,7 +2107,7 @@ From Electra, the deposit is a block's, read by the block-deposit scan, or an ep
 The scans read the deposit events of the replay, which reads the same steps.
 
 Before Electra, the cut block deposits are within the block-deposit scan. -/
-theorem depPreAt_le_scan (early : fork < .glamsterdam)
+theorem depPreAt_le_scan
     (tailC : Run config checks ⟨fork, split⟩ ⟨fork, counted⟩) (highC : ℕ)
     {eventsC : List (BalanceEvent preset)} (replayedC : tailC.balanceEvents highC = .ok eventsC)
     (i : ℕ) :
@@ -2122,7 +2124,7 @@ theorem depPreAt_le_scan (early : fork < .glamsterdam)
     (fun s => decide (s = .deposits)) (fun s => decide (s = .deposits)) highC (fun _ => 0) tailC
     replayedC (fun _ _ _ => by simp)
   have all := reads fork (fun s => decide (s = .deposits)) (.inl fun _ h => h) (.inl fun _ h => h)
-    (Nat.le_refl _) early i
+    (Nat.le_refl _) i
   -- That scan splits into the block deposits and the deposits of the epoch passes.
   have split := Internal.creditScan_or (fun s => decide (s = .deposits))
     (fun s => decide (s = .deposits)) (fun s => decide (s = .deposits)) (fun _ => false)
@@ -2554,13 +2556,13 @@ Block deposits, which credit a key before Electra, are not counted here.
 
 The block count and the elapsed epochs in these bounds are those of the whole run.
 
-The run starts at or after Altair at a state reached from genesis and ends before Gloas. -/
+The run starts at or after Altair at a state reached from genesis. -/
 theorem credited_piece {g : ForkedBeaconState preset}
     (genesis : Genesis config checks g)
     (apart : preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
     {x y : ForkedBeaconState preset}
     (shared : Run config checks g x) (r : Run config checks x y)
-    (altair : .altair ≤ x.fork) (early : y.fork < .glamsterdam)
+    (altair : .altair ≤ x.fork)
     -- The count of deposit keys reads a positive withdrawal delay.
     (delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat) (high : ℕ)
     (same : (getCurrentEpoch y.state).toNat / max 1 preset.EPOCHS_PER_SYNC_COMMITTEE_PERIOD.toNat =
@@ -2578,7 +2580,7 @@ theorem credited_piece {g : ForkedBeaconState preset}
         ∃ w, y.state.validators.data[i]? = some w ∧
           w.pubkey ∈ (x.state.currentSyncCommittee altair).value.pubkeys.toList) ∧
       ∀ i ∈ B, ∃ (u : ForkedBeaconState preset) (_ : Run config checks x u) (p : ValidatorIndex),
-        u.fork < .glamsterdam ∧ getBeaconProposerIndex u.state = .ok p ∧ p.toNat = i := by
+        getBeaconProposerIndex u.state = .ok p ∧ p.toNat = i := by
   classical
   induction r with
   | nil =>
@@ -2589,7 +2591,6 @@ theorem credited_piece {g : ForkedBeaconState preset}
     subst replayed
     simp at pos
   | @snoc u l pre step ih =>
-    have uEarly : u.fork < .glamsterdam := Nat.lt_of_le_of_lt step.chainStep.fork_le early
     have low := UInt64.le_iff_toNat_le.mp (currentEpoch_le_of_chainSteps pre.chainSteps)
     have up := UInt64.le_iff_toNat_le.mp step.chainStep.currentEpoch_le
     have uSame : (getCurrentEpoch u.state).toNat /
@@ -2601,7 +2602,7 @@ theorem credited_piece {g : ForkedBeaconState preset}
       have under := Nat.div_le_div_right
         (c := max 1 preset.EPOCHS_PER_SYNC_COMMITTEE_PERIOD.toNat) low
       omega
-    obtain ⟨B, D, cardB, cardD, hB, hDep, hS, hP⟩ := ih uEarly uSame
+    obtain ⟨B, D, cardB, cardD, hB, hDep, hS, hP⟩ := ih uSame
     obtain ⟨Ds, cardDs, hDs⟩ := step_deposit_keys genesis (shared.append pre) step delay
     have cardUnion : (D ∪ Ds).card ≤ preset.MAX_PENDING_DEPOSITS_PER_EPOCH.toNat *
         ((getCurrentEpoch l.state).toNat - (getCurrentEpoch x.state).toNat) := by
@@ -2702,7 +2703,7 @@ theorem credited_piece {g : ForkedBeaconState preset}
         rcases Finset.mem_union.mp hi with earlier | here
         · exact hP i earlier
         · obtain ⟨p, found, same⟩ := hKp i here
-          exact ⟨⟨f, s⟩, pre, p, uEarly, found, same⟩
+          exact ⟨⟨f, s⟩, pre, p, found, same⟩
 
 /-- The positions that hold a key of a committee of a list are at most the keys of the list.
 
@@ -2773,12 +2774,11 @@ Block deposits, which credit a key before Electra, are not counted here.
 
 The cardinality bounds use the whole run, with a committee witnessed in each of its `n + 1` periods.
 
-The run starts at or after Altair at a state reached from genesis and ends before Gloas. -/
+The run starts at or after Altair at a state reached from genesis. -/
 theorem credited_pieces_seated {g : ForkedBeaconState preset}
     (genesis : Genesis config checks g)
     (apart : preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
     {y : ForkedBeaconState preset}
-    (early : y.fork < .glamsterdam)
     -- The count of deposit keys reads a positive withdrawal delay.
     (delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat) (high : ℕ) :
     ∀ (n : ℕ) {x : ForkedBeaconState preset}, Run config checks g x →
@@ -2795,7 +2795,7 @@ theorem credited_pieces_seated {g : ForkedBeaconState preset}
       (∀ i, 0 < Internal.grossScan i high r → i ∈ B ∨
         ∃ w j, y.state.validators.data[i]? = some w ∧ j ≤ n ∧ w.pubkey ∈ Ls j) ∧
       (∀ i ∈ B, ∃ (u : ForkedBeaconState preset) (_ : Run config checks x u) (p : ValidatorIndex),
-        u.fork < .glamsterdam ∧ getBeaconProposerIndex u.state = .ok p ∧ p.toNat = i) ∧
+        getBeaconProposerIndex u.state = .ok p ∧ p.toNat = i) ∧
       (∀ events, r.balanceEvents high = .ok events → ∀ i, 0 < (events.map (Internal.syncDebit
         i)).sum →
         i ∈ S ∧ ∃ w j, y.state.validators.data[i]? = some w ∧ j ≤ n ∧ w.pubkey ∈ Ls j) ∧
@@ -2811,7 +2811,7 @@ theorem credited_pieces_seated {g : ForkedBeaconState preset}
   | zero =>
     intro x shared r altair count
     obtain ⟨B, D, cardB, cardD, hB, hDep, hD, hP⟩ := Internal.credited_piece genesis apart shared r
-      altair early delay high (by simpa using count)
+      altair delay high (by simpa using count)
     obtain ⟨S, cardS, hS⟩ := seat_positions genesis shared r altair
     refine ⟨fun _ => (x.state.currentSyncCommittee altair).value.pubkeys.toList, B, S, D, cardB,
       by simpa using cardS, cardD, fun i pos => ?_, hDep,
@@ -2850,14 +2850,11 @@ theorem credited_pieces_seated {g : ForkedBeaconState preset}
         (c := max 1 preset.EPOCHS_PER_SYNC_COMMITTEE_PERIOD.toNat) up
       rw [Nat.succ_div] at above
       split at above <;> omega
-    have mEarly : m.fork < .glamsterdam :=
-      Nat.lt_of_le_of_lt (Nat.le_trans step.chainStep.fork_le
-        (fork_le_of_chainSteps post.chainSteps)) early
     have vAltair : .altair ≤ v.fork :=
       Nat.le_trans altair (fork_le_of_chainSteps (pre.snoc step).chainSteps)
     obtain ⟨B₁, D₁, cardB₁, cardD₁, hB₁, hDep₁, hD₁, hP₁⟩ := Internal.credited_piece genesis apart
       shared pre
-      altair mEarly delay high (by simpa using mSame)
+      altair delay high (by simpa using mSame)
     obtain ⟨S₁, cardS₁, hS₁⟩ := seat_positions genesis shared pre altair
     obtain ⟨Ls₂, B₂, S₂, D₂, cardB₂, cardS₂, cardD₂, hB₂, hDep₂, hG₂, hP₂, hD₂, hz₂⟩ := ih (x := v)
       (shared.append (pre.snoc step)) post vAltair
@@ -2884,8 +2881,6 @@ theorem credited_pieces_seated {g : ForkedBeaconState preset}
         exact hm' hv'
     obtain ⟨ok, rfl⟩ := slotStep
     subst split
-    have vEarly : v.fork < .glamsterdam :=
-      Nat.lt_of_le_of_lt (fork_le_of_chainSteps post.chainSteps) early
     obtain ⟨Ds, cardDs, hDs⟩ := step_deposit_keys genesis (shared.append pre) (Step.slot ok)
       delay
     have stepUp := UInt64.le_iff_toNat_le.mp
@@ -2946,8 +2941,8 @@ theorem credited_pieces_seated {g : ForkedBeaconState preset}
         · exact .inr ⟨w, j + 1, found, by omega, by simpa using mem⟩
     · rcases Finset.mem_union.mp hi with first | later
       · exact hP₁ i first
-      · obtain ⟨u, q, p, early', found, same⟩ := hP₂ i later
-        exact ⟨u, (pre.snoc (Step.slot ok)).append q, p, early', found, same⟩
+      · obtain ⟨u, q, p, found, same⟩ := hP₂ i later
+        exact ⟨u, (pre.snoc (Step.slot ok)).append q, p, found, same⟩
     · intro events replayed i pos
       obtain ⟨e1, ok1⟩ := (pre.snoc (Step.slot ok)).balanceEvents_ok_any_fork high
       obtain ⟨e2, ok2⟩ := post.balanceEvents_ok_any_fork high
@@ -3005,12 +3000,11 @@ Their cardinality bounds use the block count, seats across all periods and elaps
 
 Each of those counts is of the whole run.
 
-The run starts at or after Altair at a state reached from genesis and ends before Gloas. -/
+The run starts at or after Altair at a state reached from genesis. -/
 theorem credited_pieces {g : ForkedBeaconState preset}
     (genesis : Genesis config checks g)
     (apart : preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
     {y : ForkedBeaconState preset}
-    (early : y.fork < .glamsterdam)
     -- The count of deposit keys reads a positive withdrawal delay.
     (delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat) (high : ℕ) :
     ∀ (n : ℕ) {x : ForkedBeaconState preset}, Run config checks g x →
@@ -3029,7 +3023,7 @@ theorem credited_pieces {g : ForkedBeaconState preset}
         i ∈ S := by
   intro n x shared r altair count
   obtain ⟨_, B, S, D, cardB, cardS, cardD, hBS, hDep, -, -, hSD, _⟩ :=
-    Internal.credited_pieces_seated genesis apart early delay high n shared r altair count
+    Internal.credited_pieces_seated genesis apart delay high n shared r altair count
   exact ⟨B, S, D, cardB, cardS, cardD, hBS, hDep,
     fun events replayed i pos => (hSD events replayed i pos).1⟩
 
@@ -3069,7 +3063,7 @@ theorem seat_union_card (h : Setting config checks g split fin pulled anc counte
     (debitsC : ∀ i ∈ AV, 0 < ((eventsF ++ eventsC).map (Internal.syncDebit i)).sum ∨
       (0 < Internal.grossScan i highC (fromFin.append tailC) ∧
         ∀ (u : ForkedBeaconState preset) (_ : Run config checks ⟨fork, fin⟩ u) (p : ValidatorIndex),
-          u.fork < .glamsterdam → getBeaconProposerIndex u.state = .ok p → p.toNat ≠ i) ∨
+          getBeaconProposerIndex u.state = .ok p → p.toNat ≠ i) ∨
       ∃ w, split.validators.data[i]? = some w ∧
         w.pubkey ∈ (split.currentSyncCommittee h.altair).value.pubkeys.toList)
     (debitsR : ∀ i ∈ AK, 0 < (events.map (Internal.syncDebit i)).sum) :
@@ -3126,14 +3120,14 @@ theorem seat_union_card (h : Setting config checks g split fin pulled anc counte
       (getCurrentEpoch fin).toNat / P +
         ((getCurrentEpoch counted).toNat / P - (getCurrentEpoch fin).toNat / P) := by omega
   obtain ⟨LsR, BR, SR, DR, -, -, -, -, -, -, -, debitR, familyR⟩ :=
-    Internal.credited_pieces_seated h.genesis apart (y := ⟨fork, pulled⟩) h.early
+    Internal.credited_pieces_seated h.genesis apart (y := ⟨fork, pulled⟩)
       (Internal.Setting.delay h) high
       ((getCurrentEpoch pulled).toNat / max 1 preset.EPOCHS_PER_SYNC_COMMITTEE_PERIOD.toNat -
         (getCurrentEpoch split).toNat / max 1 preset.EPOCHS_PER_SYNC_COMMITTEE_PERIOD.toNat)
       (toFin.append fromFin) tail h.altair
       (by rw [hP]; exact periodsR)
   obtain ⟨LsC, BC, SC, DC, -, -, -, -, -, grossC, propC, debitC, familyC⟩ :=
-    Internal.credited_pieces_seated h.genesis apart (y := ⟨fork, counted⟩) h.early
+    Internal.credited_pieces_seated h.genesis apart (y := ⟨fork, counted⟩)
       (Internal.Setting.delay h) highC
       ((getCurrentEpoch counted).toNat / max 1 preset.EPOCHS_PER_SYNC_COMMITTEE_PERIOD.toNat -
         (getCurrentEpoch fin).toNat / max 1 preset.EPOCHS_PER_SYNC_COMMITTEE_PERIOD.toNat)
@@ -3241,8 +3235,8 @@ theorem seat_union_card (h : Setting config checks g split fin pulled anc counte
         · obtain ⟨-, w, j, found, hj, mem⟩ := debitC (eventsF ++ eventsC) replayedRC i spent
           exact ⟨w, j, found, hj, mem⟩
         · rcases grossC i seen with proposed | ⟨w, j, found, hj, mem⟩
-          · obtain ⟨u, q, p, early', found, same⟩ := propC i proposed
-            exact absurd same (notProposer u q p early' found)
+          · obtain ⟨u, q, p, found, same⟩ := propC i proposed
+            exact absurd same (notProposer u q p found)
           · exact ⟨w, j, found, hj, mem⟩
         · -- a seat of the split's current committee, which C's committees hold
           obtain ⟨jc, hjc, e⟩ := firstC
@@ -3330,7 +3324,7 @@ private theorem banded_keys_le (h : Setting config checks g split fin pulled anc
           (getCurrentEpoch split).toNat /
             max 1 preset.EPOCHS_PER_SYNC_COMMITTEE_PERIOD.toNat) := by omega
   obtain ⟨B, S, D, cardB, cardS, cardD, hBS, hD, hSD⟩ := Internal.credited_pieces h.genesis apart
-    (y := ⟨fork, x⟩) h.early (Internal.Setting.delay h) high
+    (y := ⟨fork, x⟩) (Internal.Setting.delay h) high
     ((getCurrentEpoch x).toNat / max 1 preset.EPOCHS_PER_SYNC_COMMITTEE_PERIOD.toNat -
       (getCurrentEpoch split).toNat / max 1 preset.EPOCHS_PER_SYNC_COMMITTEE_PERIOD.toNat)
     shared tail h.altair periods

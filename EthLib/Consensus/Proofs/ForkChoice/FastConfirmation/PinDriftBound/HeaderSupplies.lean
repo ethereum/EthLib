@@ -24,6 +24,55 @@ variable {g : ForkedBeaconState preset} {split fin pulled anc counted : BeaconSt
 
 namespace Internal
 
+/-- From Altair, a key that a step newly slashes was activated by the epoch of its start.
+
+It holds at every fork, since a step appends no key with an assigned exit.
+
+The key is unslashed at the start, or absent from the registry there. -/
+theorem Step.slashed_activated_any_fork {a b : ForkedBeaconState preset}
+    (step : Step config checks a b) (altair : .altair ≤ a.fork) (caps : CapOrder preset)
+    (delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
+    (finite : getCurrentEpoch a.state < FAR_FUTURE_EPOCH) (i : Nat)
+    -- A key that has begun to exit at the start is activated there.
+    (exited : ∀ v, a.state.validators.data[i]? = some v → v.exitEpoch ≠ FAR_FUTURE_EPOCH →
+      v.activationEpoch ≤ getCurrentEpoch a.state)
+    (flip : (!(a.state.validators.data[i]?.map (·.slashed)).getD false &&
+      (b.state.validators.data[i]?.map (·.slashed)).getD false) = true) :
+    ∃ v, a.state.validators.data[i]? = some v ∧ v.activationEpoch ≠ FAR_FUTURE_EPOCH ∧
+      v.activationEpoch.toNat ≤ (getCurrentEpoch a.state).toNat := by
+  have capped := (EthLib.Consensus.Internal.CapStep.run (Run.nil.snoc step) caps).1
+  obtain ⟨before, after⟩ : (a.state.validators.data[i]?.map (·.slashed)).getD false = false ∧
+      (b.state.validators.data[i]?.map (·.slashed)).getD false = true := by
+    simpa only [Bool.and_eq_true, Bool.not_eq_true'] using flip
+  obtain ⟨w, later, slashed⟩ : ∃ w, b.state.validators.data[i]? = some w ∧ w.slashed = true := by
+    cases found : b.state.validators.data[i]? with
+    | none => simp [found] at after
+    | some w => exact ⟨w, rfl, by simpa [found] using after⟩
+  cases found : a.state.validators.data[i]? with
+  -- A step appends its new keys unassigned, so it does not append a slashed key.
+  | none =>
+    have outside := Array.getElem?_eq_none_iff.mp found
+    exact absurd (step.new_validators_unassigned_any_fork i w outside later).2
+      (capped.appended delay i w outside later slashed)
+  -- A key unslashed at the start gets an exit with its flag, so it was activated by then.
+  | some v =>
+    have unslashed : v.slashed = false := by simpa [found] using before
+    have set := ((capped.withdrawal i v w found later).2 delay unslashed slashed).1
+    have reached : v.activationEpoch ≤ getCurrentEpoch a.state := by
+      by_cases unset : v.exitEpoch = FAR_FUTURE_EPOCH
+      -- The step assigns the exit, so the key is activated at its start.
+      · exact step.chainStep.exit_assigned_activated altair found later unset set
+      -- A key that has begun to exit at the start is activated there, by the hypothesis.
+      · exact exited v found unset
+    have bound : (getCurrentEpoch a.state).toNat < FAR_FUTURE_EPOCH.toNat :=
+      UInt64.lt_iff_toNat_lt.mp finite
+    refine ⟨v, rfl, fun far => ?_, UInt64.le_iff_toNat_le.mp reached⟩
+    have := UInt64.le_iff_toNat_le.mp reached
+    rw [far] at this
+    change 18446744073709551615 ≤ _ at this
+    change _ < 18446744073709551615 at bound
+    omega
+
 /-! ### The supplies of the header terms for the newly slashed and the created slashed keys
 
 The quorum classes and the keys slashed on C can draw on the same reserve terms.
@@ -643,7 +692,7 @@ theorem created_first_state (h : Setting config checks g split fin pulled anc co
   obtain ⟨vn, foundN⟩ : ∃ vn, ns.validators.data[v.toNat]? = some vn :=
     ⟨_, Array.getElem?_eq_getElem presentN⟩
   -- a step that appends the key leaves it unassigned, so it is funded and unslashed there
-  obtain ⟨far, -⟩ := Step.new_validators_unassigned step h.early v.toNat vn
+  obtain ⟨far, -⟩ := Step.new_validators_unassigned_any_fork step v.toNat vn
     (Nat.le_of_not_lt sizeM) foundN
   have finite : getCurrentEpoch ns < FAR_FUTURE_EPOCH :=
     UInt64.lt_iff_toNat_lt.mpr (by
@@ -1573,9 +1622,8 @@ theorem budget_branchR (h : Setting config checks g split fin pulled anc counted
           have := (getCurrentEpoch m.state).toNat_lt
           have far : FAR_FUTURE_EPOCH.toNat = 2 ^ 64 - 1 := rfl
           omega
-        obtain ⟨_, recorded, -⟩ := step.slashed_activated
+        obtain ⟨_, recorded, -⟩ := Step.slashed_activated_any_fork step
           (by rw [mFork]; exact h.altair)
-          (Nat.lt_of_le_of_lt (fork_le_of_chainSteps after.chainSteps) h.early)
           h.caps (Internal.Setting.delay h) finite v.toNat
           (fun u read => by simp [found] at read) (by simp [found, foundN, slashedN])
         simp [found] at recorded
@@ -1747,7 +1795,7 @@ private theorem syncF_run_le (h : Setting config checks g split fin pulled anc c
         · exact guarded step ((Run.contains_append _ _ _).mpr (.inl inFin)) T read
     · exact guarded step ((Run.contains_append _ _ _).mpr (.inr inTail)) T read
   have moves := (Internal.Run.syncDebits_le (pre.append t) h.altair
-    h.early highE replayed
+    highE replayed
     pulledTotal.toNat (fun step member _ => band step member) keys).2.1
   refine (Finset.sum_le_sum fun i _ => (Internal.syncF_eq evs i).le).trans (moves.trans (le_of_eq
       ?_))
@@ -2082,7 +2130,7 @@ theorem budget_sync (h : Setting config checks g split fin pulled anc counted V)
       exact Internal.exited_not_proposer h foundPulled exited _
         (pre.snoc (Step.block engine signed due ok)) p found same.symm
   have sharedRun := (Internal.Run.syncDebits_le fromFin h.altair
-    h.early high replayedF
+    high replayedF
     pulledTotal.toNat (fun step member _ => band step member) ∅).2.2 PD PK dP
     fun step member _ => apartK step member
   unfold Internal.syncSeatMoves at sharedRun
@@ -2286,7 +2334,7 @@ open DirectSafety.Apriori DirectSafety.Apriori.Internal in
 private theorem ceiling_run (h : Setting config checks g split fin pulled anc counted V)
     (electra : .pectra ≤ fork)
     {c a : ForkedBeaconState preset} (toC : Run config checks ⟨fork, split⟩ c)
-    (tail : Run config checks c a) (aEarly : a.fork < .glamsterdam) (aFork : a.fork ≤ fork)
+    (tail : Run config checks c a) (aFork : a.fork ≤ fork)
     (i : ℕ) (inside : i < c.state.validators.data.size) (highC : ℕ)
     (endEpoch : (getCurrentEpoch a.state).toNat ≤ highC + 1)
     (near : (getCurrentEpoch a.state).toNat ≤ (getCurrentEpoch pulled).toNat + 1)
@@ -2312,6 +2360,11 @@ private theorem ceiling_run (h : Setting config checks g split fin pulled anc co
       (Internal.netScan i highC tail +
         (Internal.creditScan (fun _ => false) (fun s => decide (s ≠ .rewards)) i highC tail))) := by
   classical
+  have indexable : a.state.RegistryIndexable := by
+    obtain ⟨toFin⟩ := h.toFin
+    obtain ⟨fromFin⟩ := h.fromFin
+    exact (run_justified_separated ((toFin.append fromFin).append (toC.append tail))
+      h.genesis).1.registryIndexable
   obtain ⟨P, hP, gainLe, -⟩ := Internal.pin_rate_exists h
   obtain ⟨P', hP', rateAll⟩ := Internal.key_rate_forked h
   rw [hP'.trans hP.symm] at rateAll
@@ -2332,7 +2385,8 @@ private theorem ceiling_run (h : Setting config checks g split fin pulled anc co
       UInt64.le_iff_toNat_le.mp (currentEpoch_le_of_chainSteps r2.chainSteps)
     exact rateAll z (toC.append r1) (Nat.le_trans (fork_le_of_chainSteps r2.chainSteps) aFork)
       (by omega)
-  obtain ⟨-, -, third, fourth⟩ := Internal.Run.effective_floor_pair tail aEarly
+  obtain ⟨-, -, third, fourth⟩ := Internal.Run.effective_floor_pair tail
+    indexable
     (.inl (Nat.le_trans electra cFork)) i inside 0 0 capHigh highC
     preset.MAX_EFFECTIVE_BALANCE_ELECTRA.toNat P
   have balances := fourth alignedCap startCap capCeil
@@ -2377,8 +2431,8 @@ theorem earlier_charge (h : Setting config checks g split fin pulled anc counted
   classical
   obtain ⟨shared⟩ := h.toFin
   obtain ⟨fromFin⟩ := h.fromFin
-  obtain ⟨pre, post, cut, aEarly, aEpoch⟩ :=
-    DirectSafety.Apriori.Internal.Run.contains_step_facts member h.early
+  obtain ⟨pre, post, cut, aEpoch⟩ :=
+    DirectSafety.Apriori.Internal.Run.contains_step_split_epoch member
   have aFork : a.fork ≤ fork :=
     Nat.le_trans step.chainStep.fork_le (fork_le_of_chainSteps post.chainSteps)
   -- the key is absent at the split, so it has a charge on the run before `a`
@@ -2386,7 +2440,7 @@ theorem earlier_charge (h : Setting config checks g split fin pulled anc counted
       some v → v.exitEpoch = FAR_FUTURE_EPOCH := fun v found =>
     absurd (Array.getElem?_eq_some_iff.mp found).1 (by simp only; omega)
   obtain ⟨c0, c0Mem, c0Index, -⟩ :=
-    Internal.Run.charge_of_exit pre aEarly i unset old foundA assigned
+    Internal.Run.charge_of_exit pre i unset old foundA assigned
   obtain ⟨p, q, pre', step', post', cut', v, w, foundP, foundQ, unsetP, setQ, actP, amount, -⟩ :=
     Internal.charge_activated (x := ⟨fork, split⟩) h.altair pre c0 (pre.departure_charge_site c0
       c0Mem)
@@ -2521,9 +2575,6 @@ theorem earlier_charge (h : Setting config checks g split fin pulled anc counted
     have balSwitch := balS'.trans (Nat.add_le_add_right (Nat.min_le_right _ _) _)
     have sFork : s.fork ≤ fork := Nat.le_trans step1.chainStep.fork_le
       (Nat.le_trans (fork_le_of_chainSteps post1.chainSteps) aFork)
-    have s'Fork : s'.fork ≤ fork := Nat.le_trans (fork_le_of_chainSteps post1.chainSteps) aFork
-    have sEarly : s.fork < .glamsterdam := Nat.lt_of_le_of_lt sFork h.early
-    have s'Early : s'.fork < .glamsterdam := Nat.lt_of_le_of_lt s'Fork h.early
     have insideS : i < s.state.validators.data.size :=
       Nat.lt_of_lt_of_le insideC pre1.registryLifecycle.size_le
     have insideS' : i < s'.state.validators.data.size := Nat.lt_of_lt_of_le insideS
@@ -2544,13 +2595,13 @@ theorem earlier_charge (h : Setting config checks g split fin pulled anc counted
         preset.EFFECTIVE_BALANCE_INCREMENT.toNat = 0 := by
       simpa [UInt64.toNat_mod] using congrArg UInt64.toNat h.aligned.2.1
     -- the run from the epoch start to the switch, at the activation balance as cap
-    obtain ⟨-, ceil1⟩ := ceiling_run h electra toCC pre1 sEarly sFork i insideC highC (by omega)
+    obtain ⟨-, ceil1⟩ := ceiling_run h electra toCC pre1 sFork i insideC highC (by omega)
       (by omega) preset.MIN_ACTIVATION_BALANCE.toNat minLe alignedMin (by omega)
       (effectiveAt cc i + preset.upwardBand) (by omega)
       (fun z member => Nat.le_trans
         (Internal.capCeil_path pre1 h.caps (Nat.le_trans sFork cFork) i z member) capS)
     -- the run from the switch to the key's state, at its cap
-    obtain ⟨-, ceil2⟩ := ceiling_run h electra (toCC.append (pre1.snoc step1)) post1 aEarly aFork i
+    obtain ⟨-, ceil2⟩ := ceiling_run h electra (toCC.append (pre1.snoc step1)) post1 aFork i
       insideS' highC (by omega) near (PinTerms.capAt a i) capEnd alignedCap
       (Nat.le_trans (Internal.effective_le_cap_at (shared.append (fromFin.append
         (toCC.append (pre1.snoc step1)))) h.genesis h.caps i)
@@ -2610,7 +2661,7 @@ theorem earlier_charge (h : Setting config checks g split fin pulled anc counted
           exact flipCase ⟨below, ne⟩
         have := Nat.min_le_right (actualBalanceAt cc i) (PinTerms.capAt a i)
         omega
-    obtain ⟨-, ceiling⟩ := ceiling_run h electra toCC tail2 aEarly aFork i insideC highC (by omega)
+    obtain ⟨-, ceiling⟩ := ceiling_run h electra toCC tail2 aFork i insideC highC (by omega)
         near
       (PinTerms.capAt a i) capEnd alignedCap (Nat.le_trans startEff capCC)
       (effectiveAt cc i + preset.upwardBand) startBal capCeil

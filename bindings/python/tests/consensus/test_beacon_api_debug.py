@@ -11,6 +11,7 @@ from ethlib import consensus
 from json_values import as_str
 
 from .containers import FORKS
+from .test_beacon_api_chain_events import PAYLOAD_STATUS
 from .test_data_column import replacements
 from .test_fork_choice import _hex, _inputs, _load, _read
 
@@ -161,7 +162,10 @@ def test_blocks_of_the_case(fork: str, path: str) -> None:
 def test_heads_are_the_blocks_without_children_before_gloas(fork: str, path: str) -> None:
     blocks = _blocks(fork, path)
     parents = {parent for _, parent in blocks.values()}
-    assert {entry["root"] for entry in _heads(fork, path)} == set(blocks) - parents
+    heads = _heads(fork, path)
+    # Each block before Gloas has one node, so each root is listed once, as full.
+    assert sorted(entry["root"] for entry in heads) == sorted(set(blocks) - parents)
+    assert {entry["payload_status"] for entry in heads} == {"full"}
 
 
 def test_weights_lead_to_the_head() -> None:
@@ -210,10 +214,11 @@ def test_one_full_node_per_block_before_the_gloas_fork_epoch() -> None:
     (view,) = (node for node in nodes if node["block_root"] == head)
     assert view["execution_block_hash"] == gloas[head, "full"]["execution_block_hash"]
     assert view["parent_root"] == gloas[head, "pending"]["parent_root"]
-    # The heads are the blocks that no block builds on.
+    # The heads are the blocks that no block builds on, each once, as full.
     heads = consensus.api_chain_heads(*case, optimistic_roots=(), config=later)["data"]
     parents = {parent for _, parent in _blocks(fork, path).values()}
-    assert {entry["root"] for entry in heads} == set(_blocks(fork, path)) - parents
+    assert sorted(entry["root"] for entry in heads) == sorted(set(_blocks(fork, path)) - parents)
+    assert {entry["payload_status"] for entry in heads} == {"full"}
 
 
 @pytest.mark.parametrize(("fork", "path"), GLOAS)
@@ -270,17 +275,43 @@ def test_full_node_after_its_payload() -> None:
 def test_head_is_a_chain_head(fork: str, path: str) -> None:
     head = _last_check(fork, path, "head")
     heads = _heads(fork, path)
-    roots = [entry["root"] for entry in heads]
-    assert len(set(roots)) == len(roots)
-    assert {"root": head["root"], "slot": str(head["slot"]), "execution_optimistic": False} in heads
+    keys = [(entry["root"], entry["payload_status"]) for entry in heads]
+    assert len(set(keys)) == len(keys)
+    assert "pending" not in {status for _, status in keys}
+    # The node of a block before Gloas is full.
+    status = PAYLOAD_STATUS[head["payload_status"]] if fork == "gloas" else "full"
+    assert {
+        "root": head["root"],
+        "slot": str(head["slot"]),
+        "payload_status": status,
+        "execution_optimistic": False,
+    } in heads
 
 
-def test_gloas_heads_are_blocks_with_a_leaf() -> None:
+def test_gloas_heads_are_nodes_without_a_child() -> None:
     # The anchor is built on through its empty node, and the block after it has two leaves.
     fork, path = ENVELOPE
     head = _last_check(fork, path, "head")
     assert _heads(fork, path) == [
-        {"root": head["root"], "slot": str(head["slot"]), "execution_optimistic": False}
+        {
+            "root": head["root"],
+            "slot": str(head["slot"]),
+            "payload_status": status,
+            "execution_optimistic": False,
+        }
+        for status in ("empty", "full")
+    ]
+    # Before its envelope arrives, the block has a single leaf, its empty node.
+    (name, fork_name, state, block, steps), config = _store_case(fork, path)
+    before = steps[: [step[0] for step in steps].index("execution_payload")]
+    heads = consensus.api_chain_heads(name, fork_name, state, block, before, config=config)
+    assert heads["data"] == [
+        {
+            "root": head["root"],
+            "slot": str(head["slot"]),
+            "payload_status": "empty",
+            "execution_optimistic": False,
+        }
     ]
 
 
@@ -289,8 +320,16 @@ def test_optimistic_head(fork: str, path: str) -> None:
     head = _last_check(fork, path, "head")
     optimistic = [_hex(head["root"])]
     heads = _heads(fork, path, optimistic)
-    flags = [entry["execution_optimistic"] for entry in heads if entry["root"] == head["root"]]
-    assert flags == [True]
+    rows = [entry for entry in heads if entry["root"] == head["root"]]
+    # From Gloas the head block is listed as empty and as full.
+    #
+    # Only the full node ends at the payload of the head block, so only it is optimistic.
+    if fork == "gloas":
+        assert [entry["payload_status"] for entry in rows] == ["empty", "full"]
+        assert [entry["execution_optimistic"] for entry in rows] == [False, True]
+    else:
+        assert [entry["payload_status"] for entry in rows] == ["full"]
+        assert [entry["execution_optimistic"] for entry in rows] == [True]
     nodes = _fork_choice(fork, path, optimistic)["fork_choice_nodes"]
     # Only the node that ends at the payload of the head block is optimistic.
     assert {_key(node) for node in nodes if node["validity"] == "optimistic"} == {

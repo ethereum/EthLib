@@ -1,6 +1,7 @@
 module
 
 public import EthLib.Consensus.Proofs.DirectSafety.Apriori.Bound
+public import EthLib.Consensus.Proofs.DirectSafety.AprioriFork
 
 import EthLib.Consensus.Proofs.DirectSafety.Apriori.BlockFold
 
@@ -154,6 +155,46 @@ theorem AccountableOrHashEvidence.apriori {g x a b : ForkedBeaconState preset}
     exact .inl (by omega)
 
 open Classical in
+/-- Direct-safety evidence from `x` gives the bound for any epoch of `x`, with the Gloas flag.
+
+The drift is read at the later of `high` and the epoch before that of `x`, zero at epoch zero.
+
+That is `high` itself when the epoch of `x` is at most `high + 1`.
+
+With the flag off both runs must end before Gloas.
+
+Either way, the bound holds or the runs contain hash evidence. -/
+theorem AccountableOrHashEvidence.aprioriWith_of_any {g x a b : ForkedBeaconState preset}
+    {shared : Run config checks g x} {left : Run config checks x a}
+    {right : Run config checks x b} {high : Nat}
+    -- Two runs from `x` give the direct-safety bound up to `high`, or hash evidence.
+    (evidence : AccountableOrHashEvidence shared left right high)
+    -- The shared run starts at a genesis state `g`.
+    (genesis : Genesis (config := config) (checks := checks) g)
+    -- The preset meets the parameters of the bound and orders its caps.
+    --
+    -- Its largest effective balances are whole numbers of increments.
+    --
+    -- It has at least two slots per epoch.
+    (parameters : Parameters preset) (caps : CapOrder preset)
+    (aligned : MaxEffectiveBalancesAligned preset) (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
+    -- With the Gloas flag off, both runs end before Gloas.
+    (gloas : Bool) (flagA : gloas = false → a.fork < .glamsterdam)
+    (flagB : gloas = false → b.fork < .glamsterdam)
+    -- Assume that from Gloas the registry at the end of each run has at most `2^40` keys.
+    (roomA : .glamsterdam ≤ a.fork → a.state.validators.data.size ≤ 2 ^ 40)
+    (roomB : .glamsterdam ≤ b.fork → b.state.validators.data.size ≤ 2 ^ 40) :
+    -- The unslashed stake at `x` is at most three times the accountable stake.
+    --
+    -- The bound adds twice the a priori drift with the flag, read at the later epoch.
+    Models.stake (effectiveWeight x.state) (unslashedKeys x.state) ≤
+        3 * Models.stake (effectiveWeight x.state) (accountableKeys shared left right) +
+          2 * driftWith (config := config) gloas x
+            (max high ((getCurrentEpoch x.state).toNat - 1)) ∨
+      HashEvidence ((shared.append left).hashObjects ++ (shared.append right).hashObjects) :=
+  (evidence.mono (le_max_left _ _)).aprioriWith genesis parameters caps aligned twoSlots gloas
+    flagA flagB roomA roomB (by omega)
+
 /-- Direct-safety evidence from `x` gives the bound for any epoch of `x`, before Gloas.
 
 The drift is read at the later of `high` and the epoch before that of `x`, zero at epoch zero.
@@ -184,7 +225,9 @@ theorem AccountableOrHashEvidence.apriori_of_any {g x a b : ForkedBeaconState pr
         3 * Models.stake (effectiveWeight x.state) (accountableKeys shared left right) +
           2 * drift (config := config) x (max high ((getCurrentEpoch x.state).toNat - 1)) ∨
       HashEvidence ((shared.append left).hashObjects ++ (shared.append right).hashObjects) :=
-  (evidence.mono (le_max_left _ _)).apriori genesis parameters caps aligned twoSlots earlyA earlyB
-    (by omega)
+  -- Without the flag the drift is the drift before Gloas, and the room says nothing.
+  evidence.aprioriWith_of_any genesis parameters caps aligned twoSlots false (fun _ => earlyA)
+    (fun _ => earlyB) (fun gloas => absurd earlyA (Nat.not_lt_of_le gloas))
+    (fun gloas => absurd earlyB (Nat.not_lt_of_le gloas))
 
 end EthLib.Consensus.DirectSafety

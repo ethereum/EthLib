@@ -88,7 +88,7 @@ Its slashings and rewards credit only the proposer. -/
 private theorem exited_proposer_credits_zero
     (h : Setting config checks g split fin pulled anc counted V)
     {u : ForkedBeaconState preset}
-    (run : Run config checks ⟨fork, fin⟩ u) (early : u.fork < .glamsterdam) (high i : ℕ)
+    (run : Run config checks ⟨fork, fin⟩ u) (high i : ℕ)
     {w : Validator} (foundPulled : pulled.validators.data[i]? = some w)
     (exited : w.exitEpoch.toNat ≤ (getCurrentEpoch fin).toNat) :
     Internal.propN run high i = 0 ∧ Internal.whistC run high i = 0 := by
@@ -100,8 +100,7 @@ private theorem exited_proposer_credits_zero
       cases step with
       | slot ok => simp [Internal.stepCredit]
       | @block f s t engine signed due ok =>
-        obtain ⟨pre, -, -, mEarly, -⟩ :=
-          DirectSafety.Apriori.Internal.Run.contains_step_facts member early
+        obtain ⟨pre, -, -, -⟩ := DirectSafety.Apriori.Internal.Run.contains_step_split_epoch member
         exact block_proposer_credit_zero h.genesis h.parameters.lookahead (toFin.append pre)
           (Nat.le_trans h.altair (fork_le_of_chainSteps pre.chainSteps))
           i
@@ -146,15 +145,15 @@ private theorem exited_credit_ceiling
                 preset.EFFECTIVE_BALANCE_INCREMENT.toNat)) := by
   classical
   obtain ⟨shared⟩ := h.toFin
-  obtain ⟨pre, post, cut, aEarly, aEpoch⟩ :=
-    DirectSafety.Apriori.Internal.Run.contains_step_facts member h.early
+  obtain ⟨pre, post, cut, aEpoch⟩ :=
+    DirectSafety.Apriori.Internal.Run.contains_step_split_epoch member
   obtain ⟨u, foundFin, sameExit⟩ := Internal.exit_kept_of_le_fin h foundPulled (by omega)
   have exitedFin : u.exitEpoch.toNat + 1 ≤ (getCurrentEpoch fin).toNat := by
     rw [sameExit]; exact exited
   have sameFork : a.fork = fork :=
     Internal.fork_eq_of_run pre ((Run.nil.snoc step).append post) (Nat.le_refl _)
   obtain ⟨af, as⟩ := a
-  simp only at sameFork aEarly aEpoch
+  simp only at sameFork aEpoch
   subst sameFork
   have epochA : (getCurrentEpoch as).toNat ≤ highC + 1 := by omega
   -- the replays of the shared segment, and of the run from the finalized state to `a`
@@ -175,7 +174,7 @@ private theorem exited_credit_ceiling
   rw [Internal.topUpScan_of_electra _ electra, Nat.add_zero] at cred
   -- the key has no proposer, whistleblower or deposit credit on the run
   obtain ⟨propZero, whistZero⟩ := exited_proposer_credits_zero h (fromFin.append pre)
-      aEarly highC
+      highC
     i foundPulled (by omega)
   have insideFin : i < fin.validators.data.size := (Array.getElem?_eq_some_iff.mp foundFin).1
   have inA : i < as.validators.data.size :=
@@ -205,7 +204,7 @@ private theorem exited_credit_ceiling
   have exitLt := Internal.exitEpoch_toNat_lt_of_ne_far unset
   have deposits := Internal.Run.exiting_deposit_credit_zero (shared.invariant h.genesis.invariant)
     (fromFin.append pre)
-    electra aEarly highC wholeR i u foundFin exitLt
+    electra highC wholeR i u foundFin exitLt
     (by rw [← constant]; exact lateA.le)
   have index : i.toUInt64.toNat = i := toNat_toUInt64_of_indexable
     h.finIndexable insideFin
@@ -407,7 +406,7 @@ theorem registry_exited
     rcases positive credited with sharedSync | sync | cons
     · simp only [sharedSync, ↓reduceIte]
       omega
-    · have gross := Internal.syncCr_gross h.early tailC highC
+    · have gross := Internal.syncCr_gross tailC highC
         replayedC i sync
       unfold Internal.bandC
       split_ifs <;> omega
@@ -451,7 +450,7 @@ theorem registry_exited
 /-- A key with a flow credit is credited.
 
 Or a consolidation of X, a seat debit or R's slashing takes it. -/
-private theorem unit_gate (h : Setting config checks g split fin pulled anc counted V)
+private theorem unit_gate
     (tailC : Run config checks ⟨fork, split⟩ ⟨fork, counted⟩) (highC : ℕ)
     {eventsC : List (BalanceEvent preset)} (replayedC : tailC.balanceEvents highC = .ok eventsC)
     (events eventsF : List (BalanceEvent preset)) (v : ValidatorIndex) {cred : ℕ}
@@ -471,7 +470,7 @@ private theorem unit_gate (h : Setting config checks g split fin pulled anc coun
           replayedC)))
   by_cases seat : 0 < Internal.syncCr eventsC v.toNat
   · left
-    have := Internal.syncCr_gross h.early tailC highC replayedC
+    have := Internal.syncCr_gross tailC highC replayedC
       v.toNat seat
     simp only [Internal.creditedKey, decide_eq_true_eq]
     omega
@@ -617,7 +616,7 @@ theorem budget_units (h : Setting config checks g split fin pulled anc counted V
         v.toNat cred →
       Internal.creditedKey tailC highC v = true ∨ v ∈ Co ∪ (A ∪ B) ∪ Sl := by
     intro v cred inAll source positive
-    rcases unit_gate h tailC highC replayedC events eventsF v source positive with
+    rcases unit_gate tailC highC replayedC events eventsF v source positive with
       credit | consolidated | debitF | debitR | slashed
     · exact .inl credit
     · exact .inr (Finset.mem_union_left _ (Finset.mem_union_left _
@@ -1083,9 +1082,6 @@ private theorem prefix_prologue (h : Setting config checks g split fin pulled an
       ∃ e1 t : List (BalanceEvent preset), pre.balanceEvents highC = .ok e1 ∧
         eventsC = e1 ++ t ∧ (.pectra ≤ fork → ∀ e ∈ e1, e.source = .deposits →
           Internal.keyCredit i e = 0 ∨ ¬ slashedFlagAt e.before.state i = some true) := by
-  have bEarly : b.fork < .glamsterdam :=
-    Nat.lt_of_le_of_lt (fork_le_of_chainSteps post.chainSteps) h.early
-  have aEarly : a.fork < .glamsterdam := Nat.lt_of_le_of_lt step.chainStep.fork_le bEarly
   -- The key is in the registry at `b`, so its position is an index.
   have inside : i < b.state.validators.data.size := by
     cases found : b.state.validators.data[i]? with
@@ -1096,7 +1092,7 @@ private theorem prefix_prologue (h : Setting config checks g split fin pulled an
   rw [Run.snoc_append_eq] at replayedC
   obtain ⟨e1, replayed1, t, rfl⟩ := Run.balanceEvents_prefix pre _ highC _ replayedC
   exact ⟨v, rfl, e1, t, replayed1, rfl, fun electra => Internal.prefix_deposits_clean h electra pre
-    aEarly highC replayed1 v (by simpa using (Bool.and_eq_true_iff.mp flag).1)⟩
+    highC replayed1 v (by simpa using (Bool.and_eq_true_iff.mp flag).1)⟩
 
 /-- The credits of a key over the run before a step are at most those over the whole run. -/
 theorem creditScan_prefix_le (blockP slotP : BalanceSource → Bool) (v high : ℕ)
@@ -2143,7 +2139,7 @@ private theorem key_core_frozen_from (h : Setting config checks g split fin pull
         omega
       · omega
     have noSeat : ¬ 0 < Internal.syncCr eventsC v.toNat := fun pos => by
-      have := Internal.syncCr_gross h.early tailC highC replayedC
+      have := Internal.syncCr_gross tailC highC replayedC
         v.toNat pos
       omega
     unfold Internal.syncCr at noSeat
@@ -2326,7 +2322,8 @@ theorem registry_frozen (h : Setting config checks g split fin pulled anc counte
       (effectiveAt (⟨fork, c⟩ : ForkedBeaconState preset) i ≤
           (pinTerms config pulled anc fin).ebUp i ∧
         effectiveAt (⟨fork, c⟩ : ForkedBeaconState preset) i ≤ balanceAt fin i)
-  · have bound := Internal.short_in_fin h fromC tailC step member i inside leftShort.2.2
+  · have bound := Internal.short_in_fin (pulled := pulled) (anc := anc) fromC tailC step member i
+      inside leftShort.2.2
       (Internal.whistleSlack (pinTerms config pulled anc fin) tailC (fromFin.append tail) highC high
         eventsC eventsF events fin i) leftShort.1.2
     omega
@@ -2826,7 +2823,6 @@ theorem stayingRiseCost_le (h : Setting config checks g split fin pulled anc cou
       Internal.slashR (pinTerms config pulled anc fin) v.toNat + Internal.bandC tailC highC v.toNat
         +
       Internal.bandR (eventsF ++ events) v.toNat + Internal.bandX fin highC v.toNat)) : ℕ) := by
-  have early := h.early
   have term : ∀ v ∈ stayingKeys pulled counted V, ((countedBalance counted v : ℤ) - pulledBalance
       pulled
     v) ≤
