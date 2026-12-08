@@ -271,7 +271,9 @@ theorem XmssDuty.verify_of_run {signer last : XmssSigner} {released : List UInt6
 
 /-- The leaf of a duty when a signer draws the leaves of a list of duties in order from a counter.
 
-The duty at place `i` of the list gets the counter plus `i`. -/
+The duty at place `i` of the list gets the counter plus `i`.
+
+A duty not in the list gets the counter plus the length of the list, which no theorem reads. -/
 def XmssDuty.drawnLeaf (counter : XMSSLeafCounter) (duties : List XmssDuty) (duty : XmssDuty) :
     UInt64 :=
   counter.nextLeafIndex + (duties.idxOf duty).toUInt64

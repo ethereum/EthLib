@@ -2623,13 +2623,14 @@ Not yet released.
 
 ### Changes that break callers
 
-- In Lean on the PQ branch, `PqProposalConditions` (`Consensus/Proofs/LivenessPq.lean`) takes leanXMSS key pairs and the room of the signers, in place of a valid signature at a leaf of each honest voter and of the proposer ([#5627](https://github.com/ethereum/EthLib/issues/5627)).
+- In Lean on the PQ branch, `PqProposalConditions` (`Consensus/Proofs/LivenessPq.lean`) takes leanXMSS key pairs and leaves that signers draw, in place of a valid signature at a leaf of each honest voter and of the proposer ([#5627](https://github.com/ethereum/EthLib/issues/5627)).
   The old field put no bound on the leaf, so it could assume a signature at a leaf that the key does not have.
-  The field `provers` now names a signer, a counter in memory and a list of different duties for each validator, with the counter plus the number of duties at most `XMSS_KEY_LEAVES`.
-  The vote of each honest voter for the epoch of its slot and the block of the proposer are among those duties, and each of them owns its key pair (`XMSSChecks.KeyPairOn`).
-  The leaves are those that the signer draws in order from its counter (`XmssDuty.drawnLeaf`, `drawnAttestationLeaf`).
-  `PqProposalConditions.exists_leafKeyPairs` gives the former form, so `plausible_liveness_beacon_pq`, `plausible_liveness_beacon_pq_of_share` and `plausible_liveness_beacon_pq_late` keep their shape and take the new conditions.
+  `PqProposalConditions`, `PqContinuationConditions` and `PqLateContinuationConditions` take a counter and a list of duties for each validator; the leaves are those that its signer draws in order from that counter (`XmssDuty.drawnLeaf`, `drawnAttestationLeaf`).
+  The vote of each honest voter for the epoch of its slot and the block of the proposer must be among those duties, and each of them owns its key pair (`XMSSChecks.KeyPairOn`).
+  `plausible_liveness_beacon_pq`, `plausible_liveness_beacon_pq_of_share`, `plausible_liveness_beacon_pq_late`, `exists_epochContinuationPq` and `exists_epochContinuationPqLate` take the new premise `room` (`XmssSignersRoom`): the duties of each honest validator are all different, and its counter plus their number is at most `XMSS_KEY_LEAVES`.
+  `PqProposalConditions.exists_leafKeyPairs` gives the former per-leaf form from that premise.
   `XmssSignerRun.exists_of_room` (`Cryptography/Proofs/Xmss/Leaves.lean`) builds the run of a signer whose counter has room, `XmssDuty.exists_run_of_room` draws a list of duties in it, and `XmssDuty.drawnLeaf_fresh` (`Consensus/Proofs/XmssLeaves.lean`) shows that each duty gets a fresh leaf of the key.
+  Migration: pass the counters and the duties of the validators, and the room of their signers.
 
 - In Lean, the pending deposits of an epoch succeed at PQ too ([#5627](https://github.com/ethereum/EthLib/issues/5627)).
   `processPendingDeposits_total` and `processPendingBalances_total` (`Consensus/Proofs/Transition/Totality/PendingDeposits.lean`) take, from PQ, that the current epoch plus `MIN_VALIDATOR_WITHDRAWABILITY_DELAY` fits in 64 bits, in place of the premise that the fork is before PQ.

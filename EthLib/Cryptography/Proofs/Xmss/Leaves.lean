@@ -426,7 +426,7 @@ private theorem exists_of_covered : ∀ {count : Nat} {signer : XmssSigner}
 
 It draws `count` leaves from the counter in memory, if the key has `count` leaves left there.
 
-It persists a counter past them first, so its record covers each leaf that it draws. -/
+If its record does not cover them, the run first persists a counter past them. -/
 theorem exists_of_room {signer : XmssSigner} {counter : XMSSLeafCounter}
     (running : signer.memory = some counter) {count : Nat}
     (room : counter.nextLeafIndex.toNat + count ≤ XMSS_KEY_LEAVES.toNat) :

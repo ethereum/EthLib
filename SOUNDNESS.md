@@ -6568,13 +6568,16 @@ The theorem leaves out every member of the committees of those slots (`lastSlots
 Its hypotheses differ from those of `plausible_liveness_beacon` in these points.
 - Each state of the continuation meets `PqContinuationConditions`: the state is at PQ, the registry has at most 2^40 keys, and at a proposal the state meets both the conditions of the proposal and `PqProposalConditions` (VRF commitment, leanXMSS key pairs, provers).
   `PqProposalConditions` takes a key pair (`KeyPairOn`) for each honest voter of the window and for the proposer, not a valid signature at one leaf.
-  The signer of each validator runs with a counter in memory and draws the leaves of a list of its duties in order from it (`XmssDuty.drawnLeaf`).
-  The vote of each honest voter for the epoch of its slot, and the block of the proposer, are among those duties.
-  The duties are all different, and the counter plus their number is at most `XMSS_KEY_LEAVES`, `2^32`.
-  That room is an assumption on the operation of the signers: from PQ a draw fails at `2^32`, so a key with no leaf left signs nothing.
-  A proposal window asks at most three leaves of a validator: its votes for the previous and the current epoch, and its block.
-  From these, `XmssDuty.exists_run_of_room` builds one signer run that releases those leaves, and `XmssDuty.drawnLeaf_fresh` shows that each is a leaf of the key that no other duty of the list has, so the key pair accepts what the key signs there.
-  The conditions bind the counters at one state only; they do not tie the counters of two states of the run.
+  Its leaves are those that the signer of each validator draws in order from a counter for a list of duties (`XmssDuty.drawnLeaf`).
+  The counters and the lists are parameters of the theorem, the same at every state of the run.
+  At each proposal, the vote of each honest voter for the epoch of its slot and the block of the proposer must be among those duties.
+  So two duties of a validator in the run, such as its votes for two epochs, get two different leaves.
+- The signers of the honest validators have room for their duties (`XmssSignersRoom`): the duties of each are all different, and its counter plus their number is at most `XMSS_KEY_LEAVES`, `2^32`.
+  The counter is the one in the memory of the validator's signer when the run starts.
+  This is an assumption on the operation of the signers: from PQ a draw fails at `2^32`, so a key with no leaf left signs nothing.
+  The duties that the conditions require of a validator in an epoch are at most three: its votes for the previous and the current epoch, and its block.
+  `XmssDuty.exists_run_of_room` builds one signer run that releases the leaves, and `XmssDuty.drawnLeaf_fresh` shows that each is a leaf of the key that no other duty of the list has, so the key pair accepts what the key signs there.
+  The state holds no counter, so the theorem does not check the counter against the signatures that the validator made before the run.
 - Every slot of `e + 1` and `e + 2` but the last `MIN_ATTESTATION_INCLUSION_DELAY_PQ` has a proposal at least that delay after it, in its epoch and within the gap.
 - For `e + 1` and `e + 2`, three times the honest stake outside any set of at most the missed slots' share of the active validators, plus one each, covers twice the active stake plus the stake margin at `x`, with the churns of Gloas.
   `plausible_liveness_beacon_pq_of_share` derives that from a cap on the active balances and room in the honest stake for those validators at the cap.
