@@ -1138,7 +1138,7 @@ theorem getValidatorsCustodyRequirement_eq_ok_iff {config : Config}
 
 /-- The custody requirement is at most the number of custody groups.
 
-It is at least the minimum for a node with validators, when that minimum is at most the number. -/
+It is at least the validator custody minimum, when that minimum is at most the number. -/
 theorem getValidatorsCustodyRequirement_bounds {config : Config}
     {state : BeaconState preset fork} {validatorIndices : List ValidatorIndex} {count : UInt64}
     (made : getValidatorsCustodyRequirement config state validatorIndices = .ok count) :

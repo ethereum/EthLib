@@ -5611,7 +5611,8 @@ Its signature is never the point at infinity: at that point there is no aggregat
 `getExecutionRequests_eq_ok_iff` shows that the requests read from a list are exactly the requests that give that list.
 It rests on the canonical SSZ decoder and on the empty bytes being the only encoding of an empty list.
 `signedHeader_eq_ok_iff` (`Consensus/Proofs/DataAvailability/Blob.lean`) shows that the signed header of a block carries the root of its body.
-`getValidatorsCustodyRequirement_bounds` shows that the custody requirement is at most the number of custody groups, and at least the minimum for a node with validators when that minimum is at most that number.
+`getValidatorsCustodyRequirement_bounds` shows that the custody requirement is at most the number of custody groups.
+It is also at least the validator custody minimum, whenever that minimum is at most the number of groups.
 `totalEffectiveBalance_eq_ok_iff` shows that the balance behind that requirement is the sum of the effective balances of the validators, with a repeated index counted again.
 An index outside the registry adds nothing.
 That rule follows [consensus-specs#5918](https://github.com/ethereum/consensus-specs/pull/5918), at commit `029d4c8c8`, which comes after the `v1.7.0-beta.5` release that EthLib pins.
