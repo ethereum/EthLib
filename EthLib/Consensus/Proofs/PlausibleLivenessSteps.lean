@@ -185,7 +185,9 @@ So an honest validator active at `x` in each such epoch is active at a later sta
 
 That holds from the epoch of `x` up to that of the later state.
 
-That epoch must be at most the horizon after that of `x`, and the seed lookahead must reach it.
+That epoch is at most the horizon after that of `x`.
+
+The seed lookahead must reach the horizon.
 
 The run must not cross into PQ, whose upgrade exits each unregistered validator at the fork epoch.
 -/
@@ -232,10 +234,14 @@ theorem active_of_run {x w : ForkedBeaconState preset} {honest : Finset Validato
     (UInt64.le_iff_toNat_le.mp (currentEpoch_le_of_chainSteps run.chainSteps)) (UInt64.le_refl _)⟩
 
 /-- The seed lookahead of mainnet reaches four epochs. -/
-theorem mainnet_seedLookahead : 4 ≤ Preset.mainnet.MAX_SEED_LOOKAHEAD.toNat := by decide
+theorem Preset.seedLookaheadAtLeastFour_mainnet :
+    4 ≤ Preset.mainnet.MAX_SEED_LOOKAHEAD.toNat := by
+  decide
 
 /-- The seed lookahead of minimal reaches four epochs. -/
-theorem minimal_seedLookahead : 4 ≤ Preset.minimal.MAX_SEED_LOOKAHEAD.toNat := by decide
+theorem Preset.seedLookaheadAtLeastFour_minimal :
+    4 ≤ Preset.minimal.MAX_SEED_LOOKAHEAD.toNat := by
+  decide
 
 /-- After an honest run, a validator active at its end and unslashed at its start is unslashed. -/
 theorem unslashed_of_honestRun {x w : ForkedBeaconState preset} {honest : Finset ValidatorIndex}

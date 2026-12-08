@@ -323,7 +323,7 @@ The continuation starts at the first slot of the epoch, at PQ, with no upgrade d
 
 Its first state has a slot after its latest block header.
 
-When `late` takes a slot of the previous epoch, its committees there fit the shuffle and the size.
+When `late` takes a slot of the previous epoch, its committees fit the shuffle and the largest size.
 
 Each slot of the epoch but the last few must have a slot of a proposal at least the delay after it.
 
@@ -367,15 +367,13 @@ theorem exists_epochContinuationPqLate
         slot.toNat + preset.MIN_ATTESTATION_INCLUSION_DELAY_PQ.toNat ≤ proposal.toNat ∧
         computeEpochAtSlot preset proposal = getCurrentEpoch s.state ∧
         proposal.toNat ≤ slot.toNat + gap)
-    -- When `late` takes a slot of the previous epoch, the active validators of that epoch times
-    -- its committees fit in 64 bits.
+    -- When `late` takes a slot of the previous epoch, that epoch fits the shuffle in 64 bits.
     (previousShuffleRoom : (∃ slot : Slot, late slot ∧
         computeEpochAtSlot preset slot = getPreviousEpoch s.state) →
       (getActiveValidatorIndices s.state (getPreviousEpoch s.state)).length *
         ((getCommitteeCountPerSlot config s.state (getPreviousEpoch s.state)).toNat *
           preset.SLOTS_PER_EPOCH.toNat) < 2 ^ 64)
-    -- Each committee of a slot of the previous epoch that `late` takes has at most the largest
-    -- size of a committee.
+    -- Each committee of a late slot of the previous epoch has at most the largest size.
     (previousCommitteeSizes : ∀ (slot : Slot) (index : CommitteeIndex) committee, late slot →
       computeEpochAtSlot preset slot = getPreviousEpoch s.state →
       index < getCommitteeCountPerSlot config s.state (getPreviousEpoch s.state) →
@@ -804,7 +802,7 @@ They hold two thirds of the active stake and count for the target of that epoch.
 
 Between two such ends, the current justified checkpoint and the bits stay.
 
-Before the third end the previous justified checkpoint stays too.
+Between the last two ends, the previous justified checkpoint stays too.
 
 The first epoch is past the first two, so that justification runs.
 
