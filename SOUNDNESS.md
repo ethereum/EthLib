@@ -6571,10 +6571,10 @@ Its hypotheses differ from those of `plausible_liveness_beacon` in these points.
   Its leaves are those that the signer of each validator draws in order from a counter for a list of duties (`XmssDuty.drawnLeaf`).
   The counters and the lists are parameters of the theorem, the same at every state of the run.
   At each proposal, the vote of each honest voter for the epoch of its slot and the block of the proposer must be among those duties.
-  So every leaf that the theorem reads is a leaf of the key, below `2^32`, where the key pair accepts what the key signs.
+  With `signersRoom` (below), every leaf that the theorem reads is a leaf of the key, below `2^32`, where the key pair accepts what the key signs.
 - The signers of the honest validators have room for their duties (`signersRoom`, `XmssSignersRoom`): the duties of each are all different, and its counter plus their number is at most `XMSS_KEY_LEAVES`, `2^32`.
   The counter is an argument of the theorem, not read from the state, which holds no counter.
-  So a counter of zero always meets the premise, and the theorem does not model a key with no leaf left: from PQ a draw fails at `2^32`, and such a key signs nothing.
+  So a counter of zero meets the premise for any list of at most `2^32` different duties, and the theorem does not model a key without room for its duties: from PQ a draw fails at `2^32`, and a key with no leaf left signs nothing.
   That the honest signers can still draw the leaves of their duties is an assumption outside the statement; the premise states it when the counter is the one in the signer's memory at the start of the run and the list holds every duty that the signer draws in the run.
   Over the run the conditions require of a validator its vote for each epoch from `e` to `e + 2` (to `e + 4` for the late form) and its block at each slot where it proposes, a handful of leaves against `2^32`.
   `XmssDuty.exists_run_of_room` builds one signer run that releases the leaves, and `XmssDuty.drawnLeaf_fresh` shows that each is a leaf of the key that no other duty of the list has, so the key pair accepts what the key signs there.

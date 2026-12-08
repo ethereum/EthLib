@@ -124,11 +124,14 @@ The counter plus the number of duties is at most `XMSS_KEY_LEAVES`.
 
 The counter is an argument of the theorems, not read from the state, which holds no counter.
 
-So a counter of zero always meets the premise, and the theorems do not model an exhausted key.
+So a counter of zero meets it for any list of at most `2^32` different duties.
 
-The premise says that the signer can still draw its leaves when the counter is that of its memory.
+The theorems then do not model a key without room for its duties.
 
-The list then holds every duty that the signer draws in the run. -/
+The premise says that the signer can still draw its leaves when two things hold.
+
+- The counter is the one in its memory at the start of the run.
+- The list holds every duty that the signer draws in the run. -/
 def XmssSignersRoom (honest : Finset ValidatorIndex) (counter : ValidatorIndex → XMSSLeafCounter)
     (duties : ValidatorIndex → List XmssDuty) : Prop :=
   ∀ index ∈ honest, (duties index).Nodup ∧

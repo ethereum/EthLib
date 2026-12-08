@@ -767,7 +767,7 @@ The most committees in a slot is at most the number of committee bits.
 
 Each count of the rotation is from one up to that most.
 
-Only the state transition from PQ reads these counts.
+No rule before PQ reads these counts.
 
 So a configuration for an earlier fork can meet them by its defaults. -/
 structure Config.CommitteeCountsValid (config : Config) (preset : Preset) : Prop where
