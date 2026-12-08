@@ -9,6 +9,9 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, from Gloas, under the flagged guard, the margin of the weak subjectivity period reads the flagged loss budget in place of the losses of the events (for [#1451](https://github.com/ethereum/EthLib/issues/1451)).
+  `source_safety_of_weakSubjectivityPeriod_gloasEnvelope_of_guard` and `source_safety_of_weakSubjectivityPeriod_gloasEnvelope_mainnet_of_guard` (new, `Consensus/Proofs/DirectSafety/WeakSubjectivity.lean`) put `lossBudgetWith true` in the excess, with `gloasEnvelopeExcess_mono_loss` (new); the consolidation charge stays read from the events.
+
 - In Lean, the losses that the source envelope charges to the unslashed keys active at the reference state fit the loss budget at every fork, also past Gloas, with the flagged budget (for [#1451](https://github.com/ethereum/EthLib/issues/1451), part of [#5627](https://github.com/ethereum/EthLib/issues/5627)).
   `lossCorrection_le_lossBudgetWith` and `lossCorrection_le_lossBudgetWith_of_guard` (new, `Consensus/Proofs/DirectSafety/LossBudgetFork.lean`) take a branch supported with the Gloas flag; `lossBudgetWith` (new) reads the flagged penalties and withdrawal budget, and `lossBudget_eq_lossBudgetWith_false` (new) equates the old budget with the flag off.
   `escapeDrop_le_floorWith` and `increment_lt_debits_of_escapesWith` (new) bound the escape drop of a key and the cost of an escape at every fork.
