@@ -292,11 +292,20 @@ def test_custody_index_out_of_range():
         consensus.get_validators_custody_requirement("mainnet", "fusaka", state, [-1])
 
 
-def test_custody_of_an_unknown_validator():
-    state = state_at("fusaka", [32 * GWEI])
-    message = "a state accessor fails: EthLib.Consensus.AccessorError.indexOutOfRange 1"
-    with raises(ProposerError, message):
-        consensus.get_validators_custody_requirement("mainnet", "fusaka", state, [1])
+def test_custody_skips_an_index_outside_the_registry():
+    # Ten validators of 32 ETH make ten groups, above the floor of eight.
+    state = state_at("fusaka", [32 * GWEI] * 10)
+    # The only index is outside the registry, so the requirement is the floor.
+    assert consensus.get_validators_custody_requirement("mainnet", "fusaka", state, [10]) == 8
+    # The index equal to the registry length adds nothing to the ten that count.
+    indices = [*range(10), 10]
+    assert consensus.get_validators_custody_requirement("mainnet", "fusaka", state, indices) == 10
+    # An unknown index among the known ones adds nothing and does not end the sum early.
+    indices = [0, 1, 10, *range(2, 10)]
+    assert consensus.get_validators_custody_requirement("mainnet", "fusaka", state, indices) == 10
+    # The largest index that converts is skipped as well.
+    indices = [*range(10), 2**64 - 1]
+    assert consensus.get_validators_custody_requirement("mainnet", "fusaka", state, indices) == 10
 
 
 # ---- Execution requests ------------------------------------------------------------------------
