@@ -1066,8 +1066,7 @@ theorem windowAssignments_le_budget {g x u : ForkedBeaconState preset}
       (unassigned_assignment_count shared genesis head caps aligned electra gloas flag delay
         positive))
 
-/-- Before PQ, the window assignments that activate no later than they exit, or are slashed, are all.
--/
+/-- Before PQ, the window assignments that activate no later than they exit, or slashed, are all. -/
 theorem _root_.EthLib.Consensus.Run.windowAssignments_ordered_eq
     {g x y : ForkedBeaconState preset} (run : Run config checks g y)
     (genesis : Genesis (config := config) (checks := checks) g) (beforePq : y.fork < .pq) :
