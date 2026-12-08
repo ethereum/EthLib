@@ -256,6 +256,76 @@ theorem proofMessage_fields (code : ByteArray) :
       (proofMessage fork blockEnv env gasPrice precompiles index frame run code).code = code :=
   ⟨rfl, rfl, rfl, rfl, rfl⟩
 
+/-- A claim fails when its target is neither a protocol verifier nor a contract verifier.
+
+The target is a precompile, an account with no code, or an EIP-7702 delegation. -/
+theorem proveClaim_false_of_nonVerifier
+    (hnotProto : isProtocolVerifier fork (env.tx.resolveTarget frame) = false)
+    (hnone : env.tx.resolveTarget frame ∈ precompileAddresses fork ∨
+      (run.state.getAccount (env.tx.resolveTarget frame)).codeHash = State.EMPTY_CODE_HASH ∨
+      ∃ code, run.state.getCode (run.state.getAccount (env.tx.resolveTarget frame)).codeHash
+          = .ok code ∧ isValidDelegation code = true) :
+    ∃ state, proveClaim fork blockEnv env gasPrice precompiles index frame run =
+      .ok (false, state) := by
+  -- Recording the read of the target changes no account and no code.
+  replace hnone : env.tx.resolveTarget frame ∈ precompileAddresses fork ∨
+      ((run.state.recordAccountRead (env.tx.resolveTarget frame)).getAccount
+        (env.tx.resolveTarget frame)).codeHash = State.EMPTY_CODE_HASH ∨
+      ∃ code, (run.state.recordAccountRead (env.tx.resolveTarget frame)).getCode
+          ((run.state.recordAccountRead (env.tx.resolveTarget frame)).getAccount
+            (env.tx.resolveTarget frame)).codeHash = .ok code ∧
+        isValidDelegation code = true := hnone
+  unfold proveClaim
+  generalize frame.resolveClaim (U256.fromBeBytes env.signatureHash) = claim
+  obtain ⟨key, msg, proof⟩ := claim
+  simp only [bind, Except.bind, pure, Except.pure]
+  split
+  · exact ⟨_, rfl⟩
+  simp only [hnotProto, Bool.false_eq_true, ite_false]
+  rcases hnone with hpre | hempty | ⟨code, hcode, hdel⟩
+  · simp only [hpre, ite_true]
+    exact ⟨_, rfl⟩
+  · by_cases hpre : env.tx.resolveTarget frame ∈ precompileAddresses fork
+    · simp only [hpre, ite_true]
+      exact ⟨_, rfl⟩
+    · simp only [hpre, hempty, ite_false, ite_true]
+      exact ⟨_, rfl⟩
+  · by_cases hpre : env.tx.resolveTarget frame ∈ precompileAddresses fork
+    · simp only [hpre, ite_true]
+      exact ⟨_, rfl⟩
+    · by_cases hempty : ((run.state.recordAccountRead (env.tx.resolveTarget frame)).getAccount
+          (env.tx.resolveTarget frame)).codeHash = State.EMPTY_CODE_HASH
+      · simp only [hpre, hempty, ite_false, ite_true]
+        exact ⟨_, rfl⟩
+      · simp only [hpre, hempty, ite_false, hcode, Except.mapError, hdel, ite_true]
+        exact ⟨_, rfl⟩
+
+/-- A first proof frame whose target is no verifier makes the transaction invalid.
+
+The target is neither a protocol verifier nor a contract verifier.
+
+It is a precompile, an account with no code, or an EIP-7702 delegation. -/
+theorem processFrameTransaction_invalid_of_nonVerifier_proofFrame
+    {validation : FrameValidation} {fees : FrameFees} {baseFee blobBaseFee : Nat}
+    {state : State.TransactionState} {rest : List Frame}
+    (hframes : env.tx.frames = frame :: rest) (hmode : frame.mode = .proof)
+    (hnotProto : isProtocolVerifier fork (env.tx.resolveTarget frame) = false)
+    (hnone : env.tx.resolveTarget frame ∈ precompileAddresses fork ∨
+      (state.getAccount (env.tx.resolveTarget frame)).codeHash = State.EMPTY_CODE_HASH ∨
+      ∃ code, state.getCode (state.getAccount (env.tx.resolveTarget frame)).codeHash =
+          .ok code ∧ isValidDelegation code = true) :
+    processFrameTransaction fork blockEnv validation env fees baseFee blobBaseFee state
+      precompiles = .error (.invalid (.claimFailed 0)) := by
+  apply processFrameTransaction_of_runFrames_invalid
+  rw [hframes]
+  obtain ⟨st, hst⟩ := proveClaim_false_of_nonVerifier (blockEnv := blockEnv)
+    (gasPrice := fees.gasPrice) (precompiles := precompiles) (index := 0)
+    (run := { (FrameLoop.start env.tx state).run with
+      state := { (FrameLoop.start env.tx state).run.state with transientStorage := ∅ } })
+    hnotProto hnone
+  exact runFrames_claimFailed (by rfl) hmode
+    (by rw [executeFrame_of_proof hmode, hst]; rfl) rfl
+
 end Transactions
 
 end EthLib.Execution
