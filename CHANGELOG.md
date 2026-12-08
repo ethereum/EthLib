@@ -2370,6 +2370,9 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, from Gloas, the fast confirmation rule's pin reserve reads the deposit churn at `MAX_PER_EPOCH_ACTIVATION_CHURN_LIMIT_GLOAS` and the exit carry at the larger of the finalized state's carry and the window's exit churn (part of [#2056](https://github.com/ethereum/EthLib/issues/2056)).
+  `pinTerms` (`Consensus/Proofs/ForkChoice/FastConfirmation/QuorumReserve.lean`) changes only from Gloas, so `pinReserve` is unchanged before it.
+
 - In Lean, the voters of a call pin the justified checkpoints of its epoch from Altair, not only from Electra, which completes the pin drift's step from Electra to Altair (part of [#2056](https://github.com/ethereum/EthLib/issues/2056)).
   `PinGuarded` (`Consensus/Proofs/ForkChoice/FastConfirmation/PinJustified.lean`) now asks the pin's guard `pinGuardAt`: the a priori guard, and before Electra twice the ceiling and previous-only stake at most three times the floor; from Electra the two guards agree (`pinGuardAt_of_electra`).
   `justifiedPinned_of_setting`, its mainnet and minimal instances and `Execution.justified_eq_currentTarget_of_noConflictingCheckpoint_of_setting` take `.altair ≤ fork` in place of `.pectra ≤ fork`.
