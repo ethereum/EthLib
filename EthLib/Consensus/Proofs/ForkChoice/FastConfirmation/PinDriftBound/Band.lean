@@ -163,8 +163,8 @@ def passPenaltyRate (config : Config) (z : ForkedBeaconState preset) (v : ℕ) :
 
 This holds if the segment ends an epoch, and the penalties are zero otherwise. -/
 theorem segment_passDebit_le_guarded {m n : ForkedBeaconState preset}
-    (mid : Run config checks m n) (early : n.fork < .glamsterdam) (altair : .altair ≤ m.fork)
-    (high : ℕ) (endEpoch : (getCurrentEpoch n.state).toNat ≤ high + 1)
+    (mid : Run config checks m n) (indexable : n.state.RegistryIndexable)
+    (altair : .altair ≤ m.fork) (high : ℕ) (endEpoch : (getCurrentEpoch n.state).toNat ≤ high + 1)
     -- Every step of the segment starts at the epoch of its start `m`.
     (starts : ∀ {u w : ForkedBeaconState preset} (step : Step config checks u w),
       mid.Contains step → getCurrentEpoch u.state = getCurrentEpoch m.state)
@@ -183,8 +183,8 @@ theorem segment_passDebit_le_guarded {m n : ForkedBeaconState preset}
     {found : List (BalanceEvent preset)} (replayed : mid.balanceEvents high = .ok found) :
     (found.map (penaltyDebit v)).sum ≤
       if getCurrentEpoch m.state < getCurrentEpoch n.state then pen else 0 := by
-  rcases DirectSafety.Apriori.Internal.segment_events_cases mid early altair high endEpoch starts
-      replayed with same | ⟨u, inner, boundary, during, crossings, cached, rfl, uEarly, uEpoch,
+  rcases DirectSafety.Apriori.Internal.segment_events_cases_any_fork mid altair high endEpoch
+      starts replayed with same | ⟨u, inner, boundary, during, crossings, cached, rfl, uEpoch,
       crossing, duringOk, cachedOk, crossingsFree, -, kind⟩
   · -- A segment inside its epoch runs only blocks, which record no penalty.
     --
@@ -219,8 +219,11 @@ theorem segment_passDebit_le_guarded {m n : ForkedBeaconState preset}
   have justScores := processJustificationAndFinalization_inactivityScores justified
   have grows := registryGrows_of_chainSteps inner.chainSteps
   have insidePass : v < pass.validators.data.size := by rw [validators]; omega
-  have passIndexable : pass.RegistryIndexable :=
-    BeaconState.RegistryWithinLimit.indexable (pass.validators.bound uEarly)
+  have passIndexable : pass.RegistryIndexable := by
+    have uSize := registryGrows_of_chainSteps (Run.nil.snoc (Step.slot boundary)).chainSteps
+    show pass.validators.data.size ≤ 2 ^ 64
+    rw [validators]
+    exact uSize.trans indexable
   rcases replayRewards_penalty_scalar_cases altairU passIndexable rewardedOk {v}
       (fun j member => by rw [Finset.mem_singleton.mp member]; exact insidePass) with
     ⟨total, perIncrement, passTotal, perOk⟩ | quiet
@@ -266,7 +269,7 @@ The branch ends `epoch y - epoch x` epochs, and each runs one rewards pass.
 
 Summing the bounds for the segments covers the entire run. -/
 theorem Run.passDebit_le {x y : ForkedBeaconState preset} (tail : Run config checks x y)
-    (early : y.fork < .glamsterdam) (altair : .altair ≤ x.fork) (high : ℕ)
+    (indexable : y.state.RegistryIndexable) (altair : .altair ≤ x.fork) (high : ℕ)
     (endEpoch : (getCurrentEpoch y.state).toNat ≤ high + 1)
     {v : ℕ} (inside : v < x.state.validators.data.size) (pen : ℕ)
     (rate : ∀ {z : ForkedBeaconState preset} (pre : Run config checks x z)
@@ -284,9 +287,10 @@ theorem Run.passDebit_le {x y : ForkedBeaconState preset} (tail : Run config che
       PinDrift.Internal.passPenaltyRate config z v ≤ pen)
     (penaltyDebit v) (fun t => if t < ix x y then pen else 0) rate
     (fun {m n} toM mid rest starts rates {found} found_ok => by
-      have nEarly := Nat.lt_of_le_of_lt (fork_le_of_chainSteps rest.chainSteps) early
+      have nIndexable : n.state.RegistryIndexable :=
+        (registryGrows_of_chainSteps rest.chainSteps).trans indexable
       have ny := UInt64.le_iff_toNat_le.mp (currentEpoch_le_of_chainSteps rest.chainSteps)
-      have segment := PinDrift.Internal.segment_passDebit_le_guarded mid nEarly
+      have segment := PinDrift.Internal.segment_passDebit_le_guarded mid nIndexable
         (Nat.le_trans altair (fork_le_of_chainSteps toM.chainSteps)) high (by omega) starts
         (Nat.lt_of_lt_of_le inside (registryGrows_of_chainSteps toM.chainSteps)) pen
         (fun {z} preZ ok split before totals =>

@@ -949,8 +949,8 @@ theorem proposer_rewards_le (h : Setting config checks g split fin pulled anc co
         (fun a _ => Nat.le_trans (Nat.le_add_right _ _) (le_max_left _ _)) fun j =>
           Nat.dvd_of_mod_eq_zero (((toFin.append (fromFin.append toPulled)).invariant
             h.genesis.invariant).effective_aligned h.aligned j)
-      obtain ⟨w, found, active⟩ := (mem_getActiveValidatorIndices
-        (pulled.validators.bound h.early)).mp (List.mem_toFinset.mp member)
+      obtain ⟨w, found, active⟩ := (mem_getActiveValidatorIndices_of_indexable
+        h.pulledIndexable).mp (List.mem_toFinset.mp member)
       simp only [isActiveValidator, Bool.and_eq_true, decide_eq_true_eq] at active
       have exit := UInt64.lt_iff_toNat_lt.mp active.2
       have fin' := UInt64.le_iff_toNat_le.mp h.finalized
@@ -2834,7 +2834,7 @@ theorem voter_late (h : Setting config checks g split fin pulled anc counted V)
   have laterNat := UInt64.le_iff_toNat_le.mp h.later
   have finSplit : (getCurrentEpoch fin).toNat ≤ (getCurrentEpoch split).toNat :=
     epoch_le_of_slot_le fin.slot split.slot (Run.slot_le fromFin)
-  have within := BeaconState.registryWithinLimit_of_lt h.early counted
+  have within := h.countedIndexable
   have inQ := voter
   simp only [countedQuorum, quorumVoters, Finset.mem_filter, List.mem_toFinset,
       List.mem_append] at inQ
@@ -2843,9 +2843,9 @@ theorem voter_late (h : Setting config checks g split fin pulled anc counted V)
       (isActiveValidator uC (getCurrentEpoch counted) = true ∨
         isActiveValidator uC (getPreviousEpoch counted) = true) := by
     rcases listed with now | before
-    · obtain ⟨u, foundU, act⟩ := (mem_getActiveValidatorIndices within).mp now
+    · obtain ⟨u, foundU, act⟩ := (mem_getActiveValidatorIndices_of_indexable within).mp now
       exact ⟨u, foundU, .inl act⟩
-    · obtain ⟨u, foundU, act⟩ := (mem_getActiveValidatorIndices within).mp before
+    · obtain ⟨u, foundU, act⟩ := (mem_getActiveValidatorIndices_of_indexable within).mp before
       exact ⟨u, foundU, .inr act⟩
   -- the voter's exit at R is not before the finalized epoch, so it is late for the whole run
   have short := Internal.window_short h

@@ -2370,6 +2370,9 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, `PinDrift.Internal.segment_passDebit_le_guarded` and `PinDrift.Internal.Run.passDebit_le` (`Consensus/Proofs/ForkChoice/FastConfirmation/PinDriftBound/Band.lean`) take the end state's `RegistryIndexable` in place of the premise that the run ends before Gloas (part of [#2056](https://github.com/ethereum/EthLib/issues/2056)).
+  The pin drift reads the registry bound of its states from runs from genesis instead of from the fork, and adds `Setting.splitIndexable`; the drift bound itself still holds only before Gloas.
+
 - In Lean, `PinDrift.Internal.step_balance_le` (`Consensus/Proofs/ForkChoice/FastConfirmation/PinDriftBound/Keys.lean`) and `PinDrift.Internal.step_flip_epoch` (`PinDriftBound/ExitCharges.lean`) drop the premise that the step ends before Gloas, which they did not read (part of [#2056](https://github.com/ethereum/EthLib/issues/2056)).
   The pin drift reads its replays through the any-fork forms.
 

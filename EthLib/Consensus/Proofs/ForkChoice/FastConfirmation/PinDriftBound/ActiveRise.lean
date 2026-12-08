@@ -207,8 +207,8 @@ private theorem exited_credit_ceiling
     (fromFin.append pre)
     electra aEarly highC wholeR i u foundFin exitLt
     (by rw [← constant]; exact lateA.le)
-  have index : i.toUInt64.toNat = i := toNat_toUInt64_of_lt
-    (BeaconState.registryWithinLimit_of_lt h.early fin) insideFin
+  have index : i.toUInt64.toNat = i := toNat_toUInt64_of_indexable
+    h.finIndexable insideFin
   have depScan : (Internal.creditScan (fun _ => false) (fun s => decide (s = .deposits)) i highC
       (fromFin.append pre)) = 0 := by
     have := Internal.scan_le_events (fun _ => false) (fun s => decide (s = .deposits)) (· =
@@ -411,8 +411,8 @@ theorem registry_exited
         replayedC i sync
       unfold Internal.bandC
       split_ifs <;> omega
-    · have index : i.toUInt64.toNat = i := toNat_toUInt64_of_lt
-        (BeaconState.registryWithinLimit_of_lt h.early pulled)
+    · have index : i.toUInt64.toNat = i := toNat_toUInt64_of_indexable
+        h.pulledIndexable
         (Array.getElem?_eq_some_iff.mp foundPulled).1
       have replayedF' := Internal.replay_at_pulled pulled fromFin high endEpoch
           (Internal.Setting.called h)
@@ -1092,7 +1092,7 @@ private theorem prefix_prologue (h : Setting config checks g split fin pulled an
     | none => simp [found] at flag
     | some _ => exact (Array.getElem?_eq_some_iff.mp found).1
   obtain ⟨v, rfl⟩ := Uint64.exists_toNat_eq
-    (inside.trans (BeaconState.validators_size_lt_of_lt_glamsterdam bEarly b.state))
+    (inside.trans_le ((registryGrows_of_chainSteps post.chainSteps).trans h.countedIndexable))
   rw [Run.snoc_append_eq] at replayedC
   obtain ⟨e1, replayed1, t, rfl⟩ := Run.balanceEvents_prefix pre _ highC _ replayedC
   exact ⟨v, rfl, e1, t, replayed1, rfl, fun electra => Internal.prefix_deposits_clean h electra pre
@@ -2344,8 +2344,8 @@ theorem registry_frozen (h : Setting config checks g split fin pulled anc counte
     registryGrows_of_chainSteps ((pre.snoc step).append post).chainSteps
   have aEpoch' : (getCurrentEpoch as).toNat ≤ (getCurrentEpoch counted).toNat := aEpoch
   obtain ⟨v, rfl⟩ := Uint64.exists_toNat_eq
-    ((inside.trans_le (sizeC.trans sizeCounted)).trans
-      (BeaconState.validators_size_lt_of_lt_glamsterdam h.early counted))
+    ((inside.trans_le (sizeC.trans sizeCounted)).trans_le
+      h.countedIndexable)
   have core := key_core_frozen_from h tail replayed' fromFin replayedF' pre highC
     (by omega) (by omega) replayedPre v unslashed late
     toC fromC cutC inside before start
@@ -2789,7 +2789,7 @@ theorem key_core (h : Setting config checks g split fin pulled anc counted V)
   obtain ⟨replayedF', replayed'⟩ :=
     Internal.replays_at_pulled tail high endEpoch replayed fromFin replayedF
   -- the key as a validator index
-  have below := inside.trans (BeaconState.validators_size_lt_of_lt_glamsterdam h.early pulled)
+  have below := inside.trans_le h.pulledIndexable
   generalize hv : (UInt64.ofNat i : ValidatorIndex) = v at voter
   have hvi : v.toNat = i := by
     rw [← hv]

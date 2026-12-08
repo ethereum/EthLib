@@ -1770,7 +1770,7 @@ theorem debits_le_top (h : Setting config checks g split fin pulled anc counted 
   have passes : (events.map (penaltyDebit v.toNat)).sum ≤
       ((getCurrentEpoch pulled).toNat - (getCurrentEpoch s).toNat) *
         (pinTerms config pulled anc fin).leakAt M v.toNat :=
-    Internal.Run.passDebit_le tail h.early altair high endEpoch inside
+    Internal.Run.passDebit_le tail h.pulledIndexable altair high endEpoch inside
     ((pinTerms config pulled anc fin).leakAt M v.toNat)
     (fun {z} pre post cut before totals => by
       obtain ⟨T, perIncrement, totalOk, perOk⟩ := totals
@@ -2124,19 +2124,18 @@ theorem exited_ceiling (h : Setting config checks g split fin pulled anc counted
   have idle : ∀ z ∈ run.balancePath,
       i.toUInt64 ∉ getActiveValidatorIndices z.state (getPreviousEpoch z.state) := by
     intro z member active
-    obtain ⟨r1, r2, -⟩ := Internal.balancePath_endpoint run
+    obtain ⟨r1, -, -⟩ := Internal.balancePath_endpoint run
       (Run.nil : Run config checks ⟨fork, a⟩ ⟨fork, a⟩) (Nat.le_refl _) member
+    have within := ((shared.append r1).invariant h.genesis.invariant).registryIndexable
     obtain ⟨zf, zs⟩ := z
-    have within := BeaconState.registryWithinLimit_of_lt
-      (Nat.lt_of_le_of_lt (fork_le_of_chainSteps r2.chainSteps) h.early) zs
-    have index : i.toUInt64.toNat = i := toNat_toUInt64_of_lt within
+    have index : i.toUInt64.toNat = i := toNat_toUInt64_of_indexable within
       (Nat.lt_of_lt_of_le (Array.getElem?_eq_some_iff.mp found).1 r1.registryLifecycle.size_le)
     have previous := getPreviousEpoch_toNat zs
     have epochs := UInt64.le_iff_toNat_le.mp (currentEpoch_le_of_chainSteps r1.chainSteps)
     simp only at epochs
     have inactive := Internal.inactive_from_exit r1 found notFar (e := getPreviousEpoch zs)
       (UInt64.le_iff_toNat_le.mpr (by omega))
-    obtain ⟨v, foundV, isActive⟩ := (mem_getActiveValidatorIndices within).mp active
+    obtain ⟨v, foundV, isActive⟩ := (mem_getActiveValidatorIndices_of_indexable within).mp active
     rw [index] at foundV
     have := isActiveAt_eq_true_iff.mpr ⟨v, foundV, isActive⟩
     rw [inactive] at this
@@ -2383,7 +2382,7 @@ namespace Internal
 
 /-- The penalties of one key in one step fit a rate read at the start of the step. -/
 private theorem step_passDebit_le {m n : ForkedBeaconState preset} (step : Step config checks m n)
-    (early : n.fork < .glamsterdam) (altair : .altair ≤ m.fork) (high : ℕ)
+    (indexable : n.state.RegistryIndexable) (altair : .altair ≤ m.fork) (high : ℕ)
     (endEpoch : (getCurrentEpoch n.state).toNat ≤ high + 1)
     (startEpoch : (getCurrentEpoch m.state).toNat ≤ high + 1) {v : ℕ}
     (inside : v < m.state.validators.data.size) (pen : ℕ)
@@ -2396,7 +2395,7 @@ private theorem step_passDebit_le {m n : ForkedBeaconState preset} (step : Step 
   have run : (Run.nil.snoc step : Run config checks m n).balanceEvents high = .ok evs := by
     simp [Run.balanceEvents, startEpoch, replayed, bind, Except.bind, pure, Except.pure]
   have bound := Internal.segment_passDebit_le_guarded (Run.nil.snoc step : Run config checks m n)
-    early
+    indexable
     altair high endEpoch
     (fun {u w} step' member => by
       cases member with
@@ -2496,14 +2495,14 @@ private theorem pass_of_leak (h : Setting config checks g split fin pulled anc c
     have := UInt64.le_iff_toNat_le.mp (currentEpoch_le_of_chainSteps post.chainSteps)
     simp only at this
     omega
-  have nEarly : n.fork < .glamsterdam :=
-    Nat.lt_of_le_of_lt (fork_le_of_chainSteps post.chainSteps) h.early
+  have nIndexable : n.state.RegistryIndexable :=
+    (((shared.append pre).snoc step).invariant h.genesis.invariant).registryIndexable
   have mSize := registryGrows_of_chainSteps pre.chainSteps
   obtain ⟨mf, ms⟩ := m
   obtain rfl : mf = fork := same
   have inside : i.toNat < ms.validators.data.size :=
     Nat.lt_of_lt_of_le (Array.getElem?_eq_some_iff.mp initial).1 mSize
-  refine step_passDebit_le step nEarly altair (getCurrentEpoch pulled).toNat endE startE inside
+  refine step_passDebit_le step nIndexable altair (getCurrentEpoch pulled).toNat endE startE inside
     (ρn * effectiveAt ⟨mf, ms⟩ i.toNat / ρd) (fun _ total => ?_) ok
   obtain ⟨T, perIncrement, totalOk, perOk⟩ := total
   obtain ⟨pq, pqOk⟩ :=
