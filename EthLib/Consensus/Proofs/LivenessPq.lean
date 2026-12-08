@@ -1,7 +1,7 @@
 module
 
 public import EthLib.Consensus.Proofs.LivenessWindow
-public import EthLib.Consensus.Proofs.Models.Stake
+public import EthLib.Consensus.Proofs.Transition.FfgStake
 import EthLib.Consensus.Proofs.Participation
 import EthLib.Consensus.Proofs.PlausibleLivenessSteps
 
