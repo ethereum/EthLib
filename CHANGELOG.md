@@ -11,7 +11,7 @@ Not yet released.
 
 - In Lean, `StateBeforeOperationsRun.parentedStepOk` (new, `Consensus/Proofs/Transition/StateTransition.lean`) gives the state after the parent payload step of a block from its run.
   Before Gloas the step returns the input state; from Gloas it processes the parent payload.
-  `stateBeforeOperations_eq_result`, the private proofs `block_floor` and `block_partialLedger` (`EffectiveFall.lean`), and `operationsInput_parented` (`Totality/RegistryLoadBlock.lean`) read it with no change to their statements.
+  `stateBeforeOperations_eq_result` and the private proofs `block_floor`, `block_partialLedger` (`EffectiveFall.lean`) and `operationsInput_parented` (`Totality/RegistryLoadBlock.lean`) read it with no change to their statements.
 
 - In Lean, `PowMod.pow_ne_natCast` (new, `Cryptography/Proofs/PowMod.lean`) states that `b` has no `k`-th root modulo a prime `p`, by the easy half of Euler's criterion (part of [#3635](https://github.com/ethereum/EthLib/issues/3635)).
   If `k` divides `p - 1`, `b` is nonzero modulo `p` and `b^((p - 1) / k) mod p` is not 1, then no `z` has `z^k = b`.
