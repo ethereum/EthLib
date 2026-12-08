@@ -205,7 +205,7 @@ private theorem exited_credit_ceiling
   have exitLt := Internal.exitEpoch_toNat_lt_of_ne_far unset
   have deposits := Internal.Run.exiting_deposit_credit_zero (shared.invariant h.genesis.invariant)
     (fromFin.append pre)
-    electra aEarly highC wholeR i u foundFin exitLt
+    electra highC wholeR i u foundFin exitLt
     (by rw [← constant]; exact lateA.le)
   have index : i.toUInt64.toNat = i := toNat_toUInt64_of_indexable
     h.finIndexable insideFin
@@ -2326,7 +2326,8 @@ theorem registry_frozen (h : Setting config checks g split fin pulled anc counte
       (effectiveAt (⟨fork, c⟩ : ForkedBeaconState preset) i ≤
           (pinTerms config pulled anc fin).ebUp i ∧
         effectiveAt (⟨fork, c⟩ : ForkedBeaconState preset) i ≤ balanceAt fin i)
-  · have bound := Internal.short_in_fin h fromC tailC step member i inside leftShort.2.2
+  · have bound := Internal.short_in_fin (pulled := pulled) (anc := anc) fromC tailC step member i
+      inside leftShort.2.2
       (Internal.whistleSlack (pinTerms config pulled anc fin) tailC (fromFin.append tail) highC high
         eventsC eventsF events fin i) leftShort.1.2
     omega
@@ -2826,7 +2827,6 @@ theorem stayingRiseCost_le (h : Setting config checks g split fin pulled anc cou
       Internal.slashR (pinTerms config pulled anc fin) v.toNat + Internal.bandC tailC highC v.toNat
         +
       Internal.bandR (eventsF ++ events) v.toNat + Internal.bandX fin highC v.toNat)) : ℕ) := by
-  have early := h.early
   have term : ∀ v ∈ stayingKeys pulled counted V, ((countedBalance counted v : ℤ) - pulledBalance
       pulled
     v) ≤

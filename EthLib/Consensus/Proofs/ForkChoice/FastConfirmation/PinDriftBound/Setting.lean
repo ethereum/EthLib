@@ -2884,8 +2884,6 @@ theorem credited_pieces_seated {g : ForkedBeaconState preset}
         exact hm' hv'
     obtain ⟨ok, rfl⟩ := slotStep
     subst split
-    have vEarly : v.fork < .glamsterdam :=
-      Nat.lt_of_le_of_lt (fork_le_of_chainSteps post.chainSteps) early
     obtain ⟨Ds, cardDs, hDs⟩ := step_deposit_keys genesis (shared.append pre) (Step.slot ok)
       delay
     have stepUp := UInt64.le_iff_toNat_le.mp
