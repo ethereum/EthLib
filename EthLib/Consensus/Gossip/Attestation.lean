@@ -31,6 +31,8 @@ The checks that read the committee read the voted block's state, advanced to the
 
 So the committee is the vote's own, on its branch, even after empty epochs since the head.
 
+From PQ that state advances only when the vote's epoch is past the lookahead of the state.
+
 From Gloas the index in the data says whether the vote sees the payload of its block, 0 or 1.
 
 A vote in the slot of its block must say 0, since the payload cannot be there yet.
@@ -65,6 +67,28 @@ def votedBlockOutcome (store : Store preset fork) (root : Root) : ValidationResu
     fun _ =>
   -- REJECT unless the store holds its state, since a block without one failed validation.
   rejectUnless (store.blockStates.contains root) "block being voted for failed validation"
+
+/-- The state that the checks of a vote read: the voted block's state, advanced for an epoch.
+
+Before PQ it is advanced to the start of the epoch whenever it is earlier.
+
+From PQ it is advanced only when the epoch is past the lookahead of the state's epoch.
+
+Within the lookahead the state already fixes the committees of the epoch. -/
+def Store.voteState (config : Config) (checks : SignatureChecks) (store : Store preset fork)
+    (root : Root) (epoch : Epoch) : Except ForkChoiceError (BeaconState preset fork) :=
+  if .pq ≤ fork then do
+    let base ← store.blockState root
+    -- Let `e` be the epoch of the state.
+    --
+    -- The state advances to the start of the epoch only when `e + MIN_SEED_LOOKAHEAD` is earlier.
+    let lookahead ← (addChecked (getCurrentEpoch base) preset.MIN_SEED_LOOKAHEAD).mapError .arith
+    if lookahead < epoch then
+      let start ← (computeStartSlotAtEpoch preset epoch).mapError .arith
+      (processSlots config checks base start).mapError .transition
+    else pure base
+  -- Before PQ the state advances to the start of the epoch whenever it is earlier.
+  else store.blockStateAtEpoch config checks root epoch
 
 /-- The checks of the clock on the slot of a vote, with the reasons of the topic from Deneb. -/
 def voteTimeOutcome (config : Config) (store : Store preset fork) (slot : Slot)
@@ -270,7 +294,9 @@ def validateSingleAttestation (config : Config) (checks : SignatureChecks) (seen
   -- The checks that follow read the state of the voted block, advanced to the target epoch.
   --
   -- So the committee is the committee of the vote's epoch on its branch, not the head's.
-  let state ← store.blockStateAtEpoch config checks data.beaconBlockRoot data.target.epoch
+  --
+  -- From PQ the state advances only when the target epoch is past its lookahead.
+  let state ← store.voteState config checks data.beaconBlockRoot data.target.epoch
   -- REJECT unless the committee index is below the committee count per slot of the target epoch.
   let committees := getCommitteeCountPerSlot config state data.target.epoch
   (rejectUnless (index < committees) "committee index out of range").andThenM fun _ => do
@@ -413,7 +439,9 @@ def validateAggregateInCommittee (config : Config) (checks : SignatureChecks) (s
   -- The checks that follow read the state of the voted block, advanced to the target epoch.
   --
   -- So the committee is the committee of the vote's epoch on its branch, not the head's.
-  let state ← store.blockStateAtEpoch config checks data.beaconBlockRoot data.target.epoch
+  --
+  -- From PQ the state advances only when the target epoch is past its lookahead.
+  let state ← store.voteState config checks data.beaconBlockRoot data.target.epoch
   -- REJECT unless the committee index is below the committee count per slot of the target epoch.
   (rejectUnless (index < getCommitteeCountPerSlot config state data.target.epoch)
     "committee index out of range").andThenM fun _ => do

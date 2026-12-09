@@ -2770,6 +2770,11 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean on the PQ branch, from PQ the gossip checks of a single attestation and of an aggregate advance the voted block's state only when the target epoch is past `e + MIN_SEED_LOOKAHEAD`, for the epoch `e` of that state, as consensus-specs `pq` at [901d0903](https://github.com/ethereum/consensus-specs/blob/901d0903e7f59fba1243f9ad3bd8e2d490560360/specs/_features/pq/p2p-interface.md#modified-beacon_attestation_subnet_id) does (part of [#5566](https://github.com/ethereum/EthLib/issues/5566)).
+  They advanced it to the start of the target epoch whenever it was earlier; a failure of that advance within the lookahead no longer rejects the message.
+  `Store.voteState` (`Consensus/Gossip/Attestation.lean`, new) gives that state, and is `Store.blockStateAtEpoch` before PQ (`voteState_of_lt_pq`); `voteState_of_within` gives the block's own state within the lookahead.
+  `validateSingleAttestation_eq`, `_eq_accept`, `_ignored`, `validateAggregateInCommittee_eq_accessors`, `validateAggregateInCommittee_eq`, `_eq_accept`, `_ignored` (`Consensus/Proofs/Gossip/Attestation.lean`) and the two `validateAggregateInCommittee_constructAggregate…_eq_accept` theorems (`Consensus/Proofs/HonestAggregateSignatures.lean`) take their `head` premise on `Store.voteState`.
+
 - In Lean on the PQ branch, from PQ a vote of the payload committee is always checked as one from the wire: its slot is the current slot and its signature verifies, whatever `isFromBlock` says (part of [#5566](https://github.com/ethereum/EthLib/issues/5566)).
   `Store.onPayloadAttestationMessage` (`Consensus/ForkChoice/Handlers.lean`) skips those checks for a vote from a block only before PQ; from PQ a block carries no such vote, so no outcome changes.
   `onPayloadAttestationMessage_from_block` (`Consensus/Proofs/ForkChoice/Handlers.lean`) takes `before : fork < .pq`.
