@@ -512,7 +512,7 @@ def block (root : Root) : Except ForkChoiceError (ForkedBeaconBlock preset) :=
   | some block => return block
   | none => throw (.unknownBlock root)
 
-/-- The block of a root, which must be of the fork of the store. -/
+/-- The block of a root at the fork of the store, or an error for none or another fork. -/
 def blockAt (root : Root) : Except ForkChoiceError (BeaconBlock preset fork) := do
   let block ← store.block root
   -- The block, when it is of the fork of the store.
@@ -527,19 +527,17 @@ def isPayloadVerified (gloas : .glamsterdam ≤ fork) (root : Root) : Bool :=
   -- The root is a key of the verified payloads.
   (store.payloads gloas).contains root
 
-/-- The status of the payload of a parent, as a child block builds on it, under the rules of a fork.
-
-Before Gloas a block has no separate payload, so the parent is pending.
-
-From Gloas the parent is full when the bid of the child builds on the payload of the parent.
-
-Otherwise it is empty, also when the child or the parent has no bid. -/
+/-- The status of the payload of a parent that a child builds on, under the rules of a fork. -/
 def parentPayloadStatus (fork : Fork) (block parent : ForkedBeaconBlock preset) : PayloadStatus :=
   if .glamsterdam ≤ fork then
     match block.bidParentBlockHash with
     -- The parent is full when the child's bid builds on the block hash of its bid.
+    --
+    -- EthLib's choice: a parent without a bid, before Gloas, is empty.
+    --
+    -- The source reads the bid of the parent unguarded, so it leaves that case open.
     | some parentBlockHash => if some parentBlockHash = parent.bidBlockHash then .full else .empty
-    -- A child before Gloas has no bid, so it builds on its parent as on an empty parent.
+    -- EthLib's choice: a child without a bid, before Gloas, builds on an empty parent.
     | none => .empty
   -- Before Gloas a block has no separate payload, so the parent is pending.
   else .pending

@@ -81,7 +81,9 @@ def validateExecutionPayloadEnvelope (config : Config) (checks : SignatureChecks
   match store.blocks[root]? with
   | none => return .ignore "envelope's block has not been seen"
   | some forked =>
-  -- REJECT unless the block is of the fork of the envelope.
+  -- EthLib's choice: REJECT unless the block is of the fork of the envelope.
+  --
+  -- A block of another fork has a slot of that fork, which the slot check rejects too.
   match forked.get? fork with
   | none => return .reject "envelope's block is of another fork"
   | some block =>

@@ -3033,7 +3033,8 @@ Not yet released.
   `Store.blocks` maps a root to a `ForkedBeaconBlock`; `addBlock` and `getForkchoiceStore` insert the block with the fork of the store.
   `Store.parentPayloadStatus` takes the fork of its rules first: pending before Gloas, and from Gloas full when the bid of the child builds on the bid of the parent, else empty, also for a block without a bid.
   `Store.blockAt` (new) gives the block of a root at the fork of the store, and the new error `blockOfOtherFork` (code 56) a block of another fork; the safe and finalized execution block hashes, the fast confirmation check, the head check of a bid and the node view of the debug API read through it.
-  The gossip checks of an envelope and of a column sidecar reject a block of another fork, and the light client bootstrap of such a block gives code 404.
+  The gossip checks of an envelope, a column sidecar and a partial column sidecar reject a block of another fork, and the light client bootstrap of such a block gives code 404.
+  `Store.block` gives a forked block, and `getParentPayloadStatus`, `isParentNodeFull`, `validatePayloadVote`, `firstInvalidPayload`, the rival check of the publish API and `blockFork` of the debug API take forked blocks; `optimisticOf` keeps the blocks of its fork.
   `Store.block_ok_iff` takes a forked block, `Store.blockAt_ok_iff` and `Store.parentPayloadStatus_mk` are new, and the theorems about the blocks of a store take forked blocks, or `some ⟨fork, block⟩` for a block that a rule reads at the fork of the store.
   `Store.Reachable.block_of_fork` (new) shows that a reachable store holds only blocks of its fork; the block states of a store, the block rewards and the light client bootstrap read a block with `some ⟨fork, block⟩`, and the optimistic removal lemmas read the bid parent hash through `bidParentBlockHash`.
 

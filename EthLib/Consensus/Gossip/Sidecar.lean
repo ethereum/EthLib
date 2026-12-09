@@ -241,7 +241,9 @@ def validateGloasDataColumnSidecar (config : Config) (setup : TrustedSetup) (see
   match store.blocks[root]? with
   | none => return .ignore "block for sidecar's beacon block root has not been seen"
   | some forked =>
-  -- Reject it unless the block is of the fork of the sidecar.
+  -- EthLib's choice: reject it unless the block is of the fork of the sidecar.
+  --
+  -- A block of another fork has a slot of that fork, which the slot check rejects too.
   match forked.get? fork with
   | none => return .reject "sidecar's block is of another fork"
   | some block =>
@@ -439,7 +441,9 @@ def validateGloasPartialDataColumnSidecar (setup : TrustedSetup) (store : Store 
   match store.blocks[root]? with
   | none => return .ignore "group id's block has not been seen"
   | some forked =>
-  -- Reject it unless the block is of the fork of the sidecar.
+  -- EthLib's choice: reject it unless the block is of the fork of the sidecar.
+  --
+  -- A block of another fork has a slot of that fork, which the slot check rejects too.
   match forked.get? fork with
   | none => return .reject "group id's block is of another fork"
   | some block =>

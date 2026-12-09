@@ -92,13 +92,13 @@ theorem blockAt_ok_iff {root : Root} {block : BeaconBlock preset fork} :
       simp [bind, Except.bind, pure, Except.pure]
     · simp [bind, Except.bind, pure, Except.pure, throw, throwThe, MonadExceptOf.throw, same]
 
-/-- Before Gloas a parent is pending. -/
+/-- Under the rules of a fork before Gloas, a parent is pending. -/
 theorem parentPayloadStatus_of_lt {block parent : ForkedBeaconBlock preset}
     (before : fork < .glamsterdam) : parentPayloadStatus fork block parent = .pending := by
   have notGloas : ¬ .glamsterdam ≤ fork := Nat.not_le_of_lt before
   simp only [parentPayloadStatus, notGloas, ↓reduceIte]
 
-/-- From Gloas a parent is empty or full, never pending. -/
+/-- Under the rules from Gloas, a parent is empty or full, never pending. -/
 theorem parentPayloadStatus_ne_pending {block parent : ForkedBeaconBlock preset}
     (gloas : .glamsterdam ≤ fork) : parentPayloadStatus fork block parent ≠ .pending := by
   simp only [parentPayloadStatus, gloas, ↓reduceIte]
