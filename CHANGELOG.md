@@ -2607,7 +2607,7 @@ Not yet released.
 
 ### Changes that break callers
 
-- In Lean and Python, from Gloas a progressive list of a block, a payload, an attestation or a column keeps a limit, and decoding refuses a list past it (#5829).
+- In Lean and Python, from Gloas a progressive list of a block, a payload, an attestation, a column or an inclusion list keeps a limit, and decoding refuses a list past it (#5829).
   `ForkList`, `ForkBitlist` and `RootedForkList` (`Serialization/Ssz/Typed/`) take the limit of the progressive side as a new parameter `progressive : Option Nat`, and their `bound` reads `forkLimit`.
   `ForkList.size_le`, `ForkList.size_le_limit` and `withinBound_forkLimit_none` (new) give and build the bounds; a list of the state takes `none`.
   The deposits of a Gloas block have the limit 0, a transaction and the deposit requests have none, and every other list keeps its limit from before Gloas.
@@ -2615,7 +2615,8 @@ Not yet released.
   The operations, the parent payload and gossip no longer check these counts: `checkCount`, `TransitionError.tooManyOperations` (code 80), `checkBlockBodyLimits` and `checkExecutionRequestsLimits` are removed, and so is the Gloas length clause of `isValidIndexedAttestation`.
   `MAX_SIGNED_AGGREGATE_AND_PROOF_SIZE`, `MAX_ATTESTER_SLASHING_SIZE`, `MAX_SIGNED_EXECUTION_PAYLOAD_BID_SIZE` and `MAX_SIGNED_EXECUTION_PAYLOAD_BID_SIZE_HEZE` leave the preset and the beacon API configuration; the gossip bound of those topics now comes from their types.
   `updatePayloadExpectedWithdrawals` fails on more than `MAX_WITHDRAWALS_PER_PAYLOAD` withdrawals, and the column builder on more cells than the limit.
-  `Deposits.size_of_gloas`, `AttesterSlashings.size_le` and `Attestations.size_le` (new, `Consensus/Containers/Block.lean`) read the counts from the types.
+  `Deposits.size_of_gloas`, `AttesterSlashings.size_le` and `Attestations.size_le` (new, `Consensus/Proofs/Transition/Block.lean`) read the counts from the types.
+  `InclusionList`, `SignedInclusionList`, `InclusionListEntry`, `InclusionListStore` and `SignedInclusionLists` take the preset, since the transactions of an inclusion list keep the limit of those of a payload; `getSignedInclusionList` fails past it.
   The theorems that took a Gloas bound on the attesters or the attestations drop that premise, and the honest aggregate theorems take the bound at every fork.
 
 - In Lean, `ProofTrie.obj` (`Execution/Trie/Proof.lean`) is removed.

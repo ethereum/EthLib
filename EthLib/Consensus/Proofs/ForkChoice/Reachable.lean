@@ -231,7 +231,7 @@ inductive Reachable (config : Config) (anchorState : BeaconState preset fork)
       Reachable config anchorState anchorBlock after
   /-- From Heze, the store after an inclusion list. -/
   | inclusionList {store after : Store preset fork} {checks : SignatureChecks}
-      {heze : .hegota ≤ fork} {signed : SignedInclusionList} :
+      {heze : .hegota ≤ fork} {signed : SignedInclusionList preset} :
     Reachable config anchorState anchorBlock store →
       store.onInclusionList config checks heze signed = .ok after →
       Reachable config anchorState anchorBlock after

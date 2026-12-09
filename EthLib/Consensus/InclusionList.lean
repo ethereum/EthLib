@@ -22,13 +22,13 @@ The lists of equivocators count for nothing.
 
 namespace EthLib.Consensus
 
-/-- From Heze: one transaction of an inclusion list, as opaque bytes without a limit. -/
+/-- From Heze: one transaction of an inclusion list, as opaque bytes, without a limit of its own. -/
 abbrev InclusionListTransaction := Serialization.Ssz.ProgressiveList UInt8
 
 /-- From Heze: a signed inclusion list, with whether it came before the deadline. -/
-structure InclusionListEntry where
+structure InclusionListEntry (preset : Preset) where
   /-- The signed list. -/
-  signedInclusionList : SignedInclusionList
+  signedInclusionList : SignedInclusionList preset
   /-- Whether the list came before the inclusion list deadline of its slot. -/
   timely : Bool
   deriving DecidableEq
@@ -36,16 +36,18 @@ structure InclusionListEntry where
 /-- From Heze: the inclusion lists a node keeps, by slot and dependent root.
 
 For each key, the entries keep the order in which they arrived. -/
-structure InclusionListStore where
+structure InclusionListStore (preset : Preset) where
   /-- The first list of each committee member, with the member, in order of arrival. -/
-  inclusionLists : Slot → Root → List (ValidatorIndex × InclusionListEntry)
+  inclusionLists : Slot → Root → List (ValidatorIndex × InclusionListEntry preset)
   /-- The members that sent two different lists. -/
   equivocators : Slot → Root → List ValidatorIndex
 
 namespace InclusionListStore
 
+variable {preset : Preset}
+
 /-- The store of a node that has received no inclusion list. -/
-def empty : InclusionListStore := ⟨fun _ _ => [], fun _ _ => []⟩
+def empty : InclusionListStore preset := ⟨fun _ _ => [], fun _ _ => []⟩
 
 /-- A map with a new value at one slot and root, read from the old one. -/
 def modify {α : Type} (map : Slot → Root → α) (slot : Slot) (root : Root) (change : α → α) :
@@ -54,8 +56,8 @@ def modify {α : Type} (map : Slot → Root → α) (slot : Slot) (root : Root) 
   fun slot' root' => if slot' = slot ∧ root' = root then change (map slot root) else map slot' root'
 
 /-- The store after a signed inclusion list arrives. -/
-def process (store : InclusionListStore) (signed : SignedInclusionList) (timely : Bool) :
-    InclusionListStore :=
+def process (store : InclusionListStore preset) (signed : SignedInclusionList preset)
+    (timely : Bool) : InclusionListStore preset :=
   let list := signed.message
   let member := list.validatorIndex
   -- The list kept for the member at the slot and dependent root of the list, if any.
@@ -75,8 +77,9 @@ def process (store : InclusionListStore) (signed : SignedInclusionList) (timely 
         (· ++ [(member, ⟨signed, timely⟩)]) }
 
 /-- The entries that count at a slot and root: no equivocator's, and only timely ones if asked. -/
-def counted (store : InclusionListStore) (slot : Slot) (root : Root) (onlyTimely : Bool) :
-    List (ValidatorIndex × InclusionListEntry) :=
+def counted (store : InclusionListStore preset) (slot : Slot) (root : Root)
+    (onlyTimely : Bool) :
+    List (ValidatorIndex × InclusionListEntry preset) :=
   -- The kept entries whose member is no equivocator, and that are timely when asked.
   (store.inclusionLists slot root).filter fun (member, entry) =>
     member ∉ store.equivocators slot root && (!onlyTimely || entry.timely)
@@ -84,20 +87,21 @@ def counted (store : InclusionListStore) (slot : Slot) (root : Root) (onlyTimely
 /-- The transactions of the entries that count, each once.
 
 The source leaves the order open, so here each transaction keeps its first place. -/
-def transactions (store : InclusionListStore) (slot : Slot) (root : Root) (onlyTimely : Bool) :
+def transactions (store : InclusionListStore preset) (slot : Slot) (root : Root)
+    (onlyTimely : Bool) :
     List InclusionListTransaction :=
   -- The transactions of those entries in order, each kept at its first place.
   ((store.counted slot root onlyTimely).flatMap fun (_, entry) =>
     entry.signedInclusionList.message.transactions.data.toList).eraseDups
 
 /-- One bit for each seat of a committee, set when the seat's member has an entry that counts. -/
-def bits {preset : Preset} (store : InclusionListStore) (committee : InclusionListCommittee preset)
+def bits (store : InclusionListStore preset) (committee : InclusionListCommittee preset)
     (slot : Slot) (root : Root) (onlyTimely : Bool) : InclusionListBits preset :=
   -- Bit `i` is set when the member at seat `i` has an entry that counts.
   ⟨committee.map fun member => (store.counted slot root onlyTimely).any (·.1 == member)⟩
 
 /-- Whether some bits set every bit that the store sets for a committee. -/
-def isInclusive {preset : Preset} (store : InclusionListStore)
+def isInclusive (store : InclusionListStore preset)
     (committee : InclusionListCommittee preset) (slot : Slot) (root : Root)
     (bits : InclusionListBits preset) (onlyTimely : Bool) : Bool :=
   -- For each seat `i`, bit `i` of the store implies bit `i` of the bits given.

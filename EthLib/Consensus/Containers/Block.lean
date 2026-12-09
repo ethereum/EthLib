@@ -21,7 +21,9 @@ A field that a later fork adds holds nothing at the forks before it, and its cod
 
 So does a field that a later fork removes, from that fork on.
 
-From Gloas the body is a progressive container, and its lists have no limit in their type.
+From Gloas the body is a progressive container, and its lists are progressive with their limits.
+
+The deposits then have the limit 0.
 
 [EIP-7688] makes that change.
 

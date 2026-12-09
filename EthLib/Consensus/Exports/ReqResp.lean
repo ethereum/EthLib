@@ -88,7 +88,8 @@ def reqRespMessageOf (preset : Preset) (config : Config) (fork : Fork) :
     if .glamsterdam ≤ fork then some ⟨ExecutionPayloadEnvelopesByRootRequest config⟩ else none
   | "InclusionListsByIndicesRequest" =>
     if .hegota ≤ fork then some ⟨InclusionListsByIndicesRequest preset⟩ else none
-  | "SignedInclusionLists" => if .hegota ≤ fork then some ⟨SignedInclusionLists config⟩ else none
+  | "SignedInclusionLists" =>
+    if .hegota ≤ fork then some ⟨SignedInclusionLists preset config⟩ else none
   | _ => none
 
 /-- The root of the message that the bytes encode, and the bytes of that message. -/
@@ -293,7 +294,7 @@ def reqRespResponseValidOf
       UnreadArgument.mk s!"the committee has {count} seats, not {seats}")
     let lists ← decodeItems (Slot × ValidatorIndex × Root)
       (fun (slot, validatorIndex, dependentRoot) =>
-        InclusionList.mk slot validatorIndex dependentRoot ⟨#[]⟩) items
+        InclusionList.mk slot validatorIndex dependentRoot ⟨#[], Nat.zero_le _⟩) items
     return isValidInclusionListsByIndicesResponse config request committee lists
   | _ => rejectArgument none s!"{id.toString} has no response check"
 

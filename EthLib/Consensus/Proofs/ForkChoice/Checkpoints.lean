@@ -247,7 +247,7 @@ theorem onExecutionPayloadEnvelope_ordered {checks : SignatureChecks}
 
 /-- From Heze, an accepted inclusion list keeps the checkpoints. -/
 theorem onInclusionList_ordered {checks : SignatureChecks} {heze : .hegota ≤ fork}
-    {signed : SignedInclusionList} (ordered : store.EpochsOrdered)
+    {signed : SignedInclusionList preset} (ordered : store.EpochsOrdered)
     (accepted : store.onInclusionList config checks heze signed = .ok after) :
     after.EpochsOrdered := by
   obtain ⟨_, _, rfl⟩ := onInclusionList_ok heze accepted

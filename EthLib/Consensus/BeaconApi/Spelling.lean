@@ -141,8 +141,8 @@ instance : ApiSpelling (BuilderSubmitNewBlockRequest preset fork) :=
 /-- From Heze, the transactions of an inclusion list are hex.
 
 The API defines no inclusion list yet, so this follows its form of a transaction. -/
-instance : ApiSpelling InclusionList :=
-  .ofFields InclusionList [("transactions", transactionsSpelling)]
+instance {preset : Preset} : ApiSpelling (InclusionList preset) :=
+  .ofFields (InclusionList preset) [("transactions", transactionsSpelling)]
 
 /-- The URL of a builder entry is text. -/
 -- The source types the URL of a builder entry as a string.
@@ -155,8 +155,8 @@ instance : ApiSpelling BuilderConfig :=
   .ofFields BuilderConfig [("builders", .plain [ApiSpelling.spelling BuilderEntry])]
 
 /-- A signed inclusion list holds a list. -/
-instance : ApiSpelling SignedInclusionList :=
-  .ofFields SignedInclusionList [("message", ApiSpelling.spelling InclusionList)]
+instance {preset : Preset} : ApiSpelling (SignedInclusionList preset) :=
+  .ofFields (SignedInclusionList preset) [("message", ApiSpelling.spelling (InclusionList preset))]
 
 -- No other container holds a field where a byte and a one-byte integer are written differently.
 instance : ApiSpelling ForkVersions := .unmarked

@@ -75,7 +75,7 @@ theorem getInclusionListCommittee_mem {committee : InclusionListCommittee preset
 
 The member must be in the registry with the public key of that secret key. -/
 theorem isValidInclusionListSignature_of_sign {config : Config}
-    {signed : SignedInclusionList} {key : Signatures.SecretKey} {validator : Validator}
+    {signed : SignedInclusionList preset} {key : Signatures.SecretKey} {validator : Validator}
     (registered : getValidator state signed.message.validatorIndex = .ok validator)
     (owned : validator.pubkey = Signatures.skToPk key)
     (signedBy : getInclusionListSignature config state signed.message key =

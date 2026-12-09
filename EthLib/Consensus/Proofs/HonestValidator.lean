@@ -1283,7 +1283,7 @@ The member must have the public key of the secret key in that state. -/
 theorem getSignedInclusionList_ok {config : Config}
     {store : Store preset fork} {state : BeaconState preset fork} {headRoot : Root} {slot : Slot}
     {validatorIndex : ValidatorIndex} {transactions : List InclusionListTransaction}
-    {key : Signatures.SecretKey} {signed : SignedInclusionList}
+    {key : Signatures.SecretKey} {signed : SignedInclusionList preset}
     (made : getSignedInclusionList config store state headRoot slot validatorIndex transactions
       key = .ok signed)
     {validator : Validator} (registered : getValidator state validatorIndex = .ok validator)
@@ -1296,15 +1296,21 @@ theorem getSignedInclusionList_ok {config : Config}
   unfold getSignedInclusionList at made
   obtain ⟨dependentRoot, rooted, made⟩ := bind_ok_iff.mp made
   rw [mapError_ok_iff] at rooted
+  dsimp only at made
+  -- A list past the limit of the transactions is an error, so the list is within it.
+  split at made
+  case isFalse => cases made
+  rename_i within
   obtain ⟨signature, signedBy, made⟩ := bind_ok_iff.mp made
   simp only [pure, Except.pure, Except.ok.injEq] at made
   subst made
   have signs : getInclusionListSignature config state
-      { slot, validatorIndex, dependentRoot, transactions := ⟨transactions.toArray⟩ } key =
+      { slot, validatorIndex, dependentRoot, transactions := ⟨transactions.toArray, within⟩ } key =
         .ok signature := by
     revert signedBy
     cases getInclusionListSignature config state
-      { slot, validatorIndex, dependentRoot, transactions := ⟨transactions.toArray⟩ } key with
+      { slot, validatorIndex, dependentRoot, transactions := ⟨transactions.toArray, within⟩ }
+        key with
     | error e => cases e <;> simp [Except.mapError]
     | ok value => simp [Except.mapError]
   exact ⟨rooted, rfl, rfl, by simp,

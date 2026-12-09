@@ -21,7 +21,7 @@ namespace EthLib.Consensus
 open Base Uint64 Networking.Gossip Networking.Gossip.ValidationResult
 
 variable {preset : Preset} {fork : Fork} {config : Config} {checks : SignatureChecks}
-  {seen : Seen} {store : Store preset fork} {signed : SignedInclusionList}
+  {seen : Seen} {store : Store preset fork} {signed : SignedInclusionList preset}
   {currentTimeMs : UInt64}
 
 /-- A list whose member has two valid lists for its slot and dependent root already is ignored. -/
@@ -38,7 +38,7 @@ theorem validateInclusionList_of_seen_twice
 /-- After two valid lists of a member for a slot and a dependent root, a third is ignored.
 
 The three lists may differ in every other field. -/
-theorem validateInclusionList_recordInclusionList_twice {first second : SignedInclusionList}
+theorem validateInclusionList_recordInclusionList_twice {first second : SignedInclusionList preset}
     (firstSlot : first.message.slot = signed.message.slot)
     (firstRoot : first.message.dependentRoot = signed.message.dependentRoot)
     (firstMember : first.message.validatorIndex = signed.message.validatorIndex)

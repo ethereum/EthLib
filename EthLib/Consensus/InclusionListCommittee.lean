@@ -76,7 +76,7 @@ def getInclusionListCommitteeAssignment (state : BeaconState preset fork) (epoch
 
 The domain is that of the inclusion list committee, at the fork version of the list's epoch. -/
 def inclusionListSigningRoot (config : Config) (state : BeaconState preset fork)
-    (list : InclusionList) : Except Err Root := do
+    (list : InclusionList preset) : Except Err Root := do
   -- The domain of the committee at the fork version of the epoch of the list.
   let version := config.computeForkVersion (computeEpochAtSlot preset list.slot)
   let domain ← computeDomain config DOMAIN_INCLUSION_LIST_COMMITTEE version
@@ -87,7 +87,7 @@ def inclusionListSigningRoot (config : Config) (state : BeaconState preset fork)
 
 A member index outside the registry is an error. -/
 def isValidInclusionListSignature (config : Config) (state : BeaconState preset fork)
-    (signed : SignedInclusionList) : Except AccessorError Bool := do
+    (signed : SignedInclusionList preset) : Except AccessorError Bool := do
   -- The signature verifies under the key of the member that the list names.
   let validator ← getValidator state signed.message.validatorIndex
   let root ← (inclusionListSigningRoot config state signed.message).mapError .ssz
@@ -103,7 +103,7 @@ inductive InclusionListSigningError where
 
 /-- The signature of an inclusion list by a member with a secret key. -/
 def getInclusionListSignature (config : Config) (state : BeaconState preset fork)
-    (list : InclusionList) (key : Signatures.SecretKey) :
+    (list : InclusionList preset) (key : Signatures.SecretKey) :
     Except InclusionListSigningError BLSSignature := do
   -- The BLS signature of the signing root of the list.
   let root ← (inclusionListSigningRoot config state list).mapError .root

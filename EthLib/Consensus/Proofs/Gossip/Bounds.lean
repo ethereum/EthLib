@@ -227,7 +227,8 @@ theorem decodePayload_message {α : Type} [SszType α] [LawfulSszType α] {a : �
 
 /-- From Heze, the topic of inclusion lists carries a signed inclusion list. -/
 theorem topicDesc_inclusionList (heze : .hegota ≤ fork) :
-    topicDesc preset config fork .inclusionList = some (SszType.desc SignedInclusionList) := by
+    topicDesc preset config fork .inclusionList =
+      some (SszType.desc (SignedInclusionList preset)) := by
   simp [topicDesc, Topics.gossipTopics_heze heze, GossipTopic.messageDesc]
 
 end EthLib.Consensus.Proofs.Gossip.Bounds

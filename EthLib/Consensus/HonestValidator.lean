@@ -474,22 +474,29 @@ The member sends it during that slot, by the deadline of inclusion lists.
 
 The dependent root is the block that fixes the committees of the epoch of the slot, on that chain.
 
-The transactions are those that the execution layer offers from its mempool. -/
+The transactions are those that the execution layer offers from its mempool.
+
+More of them than the limit of the transactions of a payload are an error. -/
 def getSignedInclusionList (config : Config) (store : Store preset fork)
     (state : BeaconState preset fork) (headRoot : Root) (slot : Slot)
     (validatorIndex : ValidatorIndex) (transactions : List InclusionListTransaction)
-    (key : Signatures.SecretKey) : Except ValidatorDutyError SignedInclusionList := do
+    (key : Signatures.SecretKey) : Except ValidatorDutyError (SignedInclusionList preset) := do
   -- The dependent root of the epoch of the slot, on the chain of the head.
   let dependentRoot ← (store.getShufflingDependentRoot headRoot
     (computeEpochAtSlot preset slot)).mapError .forkChoice
   -- The list names the slot, the member, that root and the transactions.
-  let message : InclusionList :=
-    { slot, validatorIndex, dependentRoot, transactions := ⟨transactions.toArray⟩ }
-  -- The signature of the list by the member.
-  let signature ← (getInclusionListSignature config state message key).mapError fun
-    | .root error => .ssz error
-    | .bls error => .bls error
-  return { message, signature }
+  --
+  -- More transactions than the limit of a payload are an error.
+  let limit := preset.MAX_TRANSACTIONS_PER_PAYLOAD.toNat
+  if within : transactions.toArray.size ≤ limit then
+    let message : InclusionList preset :=
+      { slot, validatorIndex, dependentRoot, transactions := ⟨transactions.toArray, within⟩ }
+    -- The signature of the list by the member.
+    let signature ← (getInclusionListSignature config state message key).mapError fun
+      | .root error => .ssz error
+      | .bls error => .bls error
+    return { message, signature }
+  else throw (.ssz (.overLimit limit transactions.length))
 
 /-- From Heze: the key of the inclusion lists that a payload of a slot answers to.
 

@@ -64,7 +64,7 @@ def GossipTopic.messageDesc (preset : Preset) (fork : Fork) : GossipTopic → De
   | .executionPayload => SszType.desc (SignedExecutionPayloadEnvelope preset fork)
   | .payloadAttestationMessage => SszType.desc PayloadAttestationMessage
   | .proposerPreferences => SszType.desc SignedProposerPreferences
-  | .inclusionList => SszType.desc SignedInclusionList
+  | .inclusionList => SszType.desc (SignedInclusionList preset)
 
 /-- The SSZ type of the message of a topic at a fork, if the fork lists the topic. -/
 def topicDesc (preset : Preset) (config : Config) (fork : Fork) (topic : GossipTopic) :

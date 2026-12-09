@@ -70,7 +70,7 @@ inductive ForwardReachable (config : Config) (anchorState : BeaconState preset f
       ForwardReachable config anchorState anchorBlock after
   /-- From Heze, the store after an inclusion list. -/
   | inclusionList {store after : Store preset fork} {checks : SignatureChecks}
-      {heze : .hegota ≤ fork} {signed : SignedInclusionList} :
+      {heze : .hegota ≤ fork} {signed : SignedInclusionList preset} :
     ForwardReachable config anchorState anchorBlock store →
       store.onInclusionList config checks heze signed = .ok after →
       ForwardReachable config anchorState anchorBlock after
@@ -125,7 +125,7 @@ inductive ForwardReachableWith (config : Config) (checks : SignatureChecks)
       ForwardReachableWith config checks anchorState anchorBlock after
   /-- From Heze, the store after an inclusion list. -/
   | inclusionList {store after : Store preset fork} {heze : .hegota ≤ fork}
-      {signed : SignedInclusionList} :
+      {signed : SignedInclusionList preset} :
     ForwardReachableWith config checks anchorState anchorBlock store →
       store.onInclusionList config checks heze signed = .ok after →
       ForwardReachableWith config checks anchorState anchorBlock after

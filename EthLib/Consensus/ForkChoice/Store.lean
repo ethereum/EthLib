@@ -480,7 +480,7 @@ structure Store where
   The payload of the next slot reads them, and it can arrive one slot late.
 
   This store keeps every list. -/
-  inclusionLists : Since .hegota fork InclusionListStore
+  inclusionLists : Since .hegota fork (InclusionListStore preset)
   /-- From Heze: whether the payload of each block satisfied the inclusion lists of the slot before.
 
   A verified payload of Heze has its answer recorded.

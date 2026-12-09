@@ -551,7 +551,7 @@ def InclusionListsByIndicesRequest.asksFor {preset : Preset}
 The committee is the inclusion list committee of the slot, on the chain of the dependent root. -/
 def isValidInclusionListsByIndicesResponse {preset : Preset} (config : Config)
     (request : InclusionListsByIndicesRequest preset) (committee : InclusionListCommittee preset)
-    (lists : List InclusionList) : Bool :=
+    (lists : List (InclusionList preset)) : Bool :=
   -- At most as many lists as requested seats, and at most `MAX_REQUEST_INCLUSION_LIST`.
   lists.length ≤ request.listCount &&
     lists.length ≤ config.MAX_REQUEST_INCLUSION_LIST.toNat &&

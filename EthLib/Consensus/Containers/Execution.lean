@@ -19,7 +19,7 @@ A field that a later fork adds holds nothing at the forks before it, and its cod
 
 From Gloas the payload is a progressive container, as [EIP-7688] specifies.
 
-Its lists then have no limit in their type.
+The transactions and the withdrawals keep their limits, and a transaction has none.
 
 Gloas drops the header, since the beacon state then keeps a bid in its place.
 

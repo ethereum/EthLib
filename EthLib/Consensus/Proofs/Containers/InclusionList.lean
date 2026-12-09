@@ -18,10 +18,10 @@ namespace EthLib.Consensus
 
 open Serialization.Ssz
 
-instance : LawfulSszType InclusionList :=
-  .container (by decide) (fun _ => rfl) (fun _ => rfl)
+instance {preset : Preset} : LawfulSszType (InclusionList preset) :=
+  .container ⟨rfl, by simp, by decide⟩ (fun _ => rfl) (fun _ => rfl)
 
-instance : LawfulSszType SignedInclusionList :=
-  .container (by decide) (fun _ => rfl) (fun _ => rfl)
+instance {preset : Preset} : LawfulSszType (SignedInclusionList preset) :=
+  .container ⟨rfl, by simp, by decide⟩ (fun _ => rfl) (fun _ => rfl)
 
 end EthLib.Consensus

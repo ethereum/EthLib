@@ -15,7 +15,9 @@ From Electra: the requests that an execution block passes to the beacon chain, a
 
 [EIP-7251] adds consolidations, and queues deposits and partial withdrawals by their balance.
 
-From Gloas the request lists have no limit in their type, as [EIP-7688] specifies.
+From Gloas the request lists are progressive, as [EIP-7688] specifies.
+
+Each keeps its limit, except the deposit requests, which have none.
 
 Gloas also adds the deposit and exit requests of builders, as [EIP-8282] specifies.
 

@@ -39,7 +39,7 @@ abbrev InclusionListCommittee (preset : Preset) :=
 Its third field is the dependent root, of the block whose state fixes the committees of the slot.
 
 [eip7805-new-containers]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7805.md#new-containers -/
-structure InclusionList where
+structure InclusionList (preset : Preset) where
   /-- The slot of the committee. -/
   slot : Slot
   /-- The committee member that sends the list. -/
@@ -48,25 +48,26 @@ structure InclusionList where
   dependentRoot : Root
   /-- The transactions, each as opaque bytes.
 
-  From Gloas, neither the list nor a transaction has a limit, as EIP-7688 asks. -/
-  transactions : ProgressiveList (ProgressiveList UInt8)
+  The list keeps the limit of the transactions of a payload, and a transaction has none. -/
+  transactions :
+    LimitedProgressiveList (ProgressiveList UInt8) preset.MAX_TRANSACTIONS_PER_PAYLOAD.toNat
   deriving DecidableEq
 
-instance : SszType InclusionList :=
+instance {preset : Preset} : SszType (InclusionList preset) :=
   .container ["slot", "validator_index", "dependent_root", "transactions"]
     (fun l => (l.slot, l.validatorIndex, l.dependentRoot, l.transactions))
     (fun (slot, validatorIndex, dependentRoot, transactions) =>
       ⟨slot, validatorIndex, dependentRoot, transactions⟩)
 
 /-- From Heze: an inclusion list with the signature of the member that sends it. -/
-structure SignedInclusionList where
+structure SignedInclusionList (preset : Preset) where
   /-- The list. -/
-  message : InclusionList
+  message : InclusionList preset
   /-- The signature of the list by the member. -/
   signature : BLSSignature
   deriving DecidableEq
 
-instance : SszType SignedInclusionList :=
+instance {preset : Preset} : SszType (SignedInclusionList preset) :=
   .container ["message", "signature"] (fun s => (s.message, s.signature))
     (fun (message, signature) => ⟨message, signature⟩)
 
