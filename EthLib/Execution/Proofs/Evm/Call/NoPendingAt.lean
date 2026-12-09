@@ -10,9 +10,9 @@ From Hegotá, SETSELFDELEGATE records a pending code hash for the account of its
 
 It does so only when that account holds a delegation indicator.
 
-Take an account that holds a code that is no indicator, with no pending code hash.
+Take an account whose code is no indicator and not empty, with no pending code hash.
 
-Every call and every creation keeps that account, its code, and the lack of a pending hash.
+Every call, and every creation elsewhere, keeps the account, its code and no pending hash.
 
 That holds for the frames that run at the account too.
 

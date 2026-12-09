@@ -132,9 +132,7 @@ theorem FrameGood.attemptApproval (hyp : CodeHyp code) {parent : BlockState}
       TransactionState.pendingCode_modifyState TransactionState.pendingCode_setStorage
       h) ▸ good.2.2.2⟩
 
-/-- A state with the same writes, block, created accounts and pending code hashes keeps them all.
-
-It keeps the invariant and the account. -/
+/-- A state with the same writes, block, created accounts and pending hashes keeps the property. -/
 theorem FrameGood.of_sameWrites {parent : BlockState} {state state' : TransactionState}
     (h : SameWrites state' state) (hp : state'.parent = state.parent)
     (hc : state'.createdAccounts = state.createdAccounts)

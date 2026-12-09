@@ -2759,8 +2759,8 @@ Not yet released.
 ### Changes that break callers
 
 - In Lean on the PQ branch, the storage invariant of a contract no longer assumes that a run keeps the pending code hash of the contract; it proves it.
-  From Hegotá, SETSELFDELEGATE records a pending code hash only for an account that holds a delegation indicator, and the contract holds other code.
-  `NoPendingAt`, `noPendingAt_processMessage` and `noPendingAt_processCreateMessage` (`Execution/Proofs/Evm/Call/NoPendingAt.lean`, new) show that every call and creation keeps the account at its code with no pending code hash, even a frame that runs there.
+  From Hegotá, SETSELFDELEGATE records a pending code hash only for an account that holds a delegation indicator, by [EIP-7851 at 2531ce09](https://github.com/ethereum/EIPs/blob/2531ce094ea203db1999382143aa12b081b524e1/EIPS/eip-7851.md#setselfdelegate), and the contract holds other code.
+  `NoPendingAt`, `noPendingAt_processMessage` and `noPendingAt_processCreateMessage` (`Execution/Proofs/Evm/Call/NoPendingAt.lean`, new) show that every call, and every creation at another address, keeps the account at its code with no pending code hash, even a frame that runs there.
   `RunKeepsPending` (`Execution/Proofs/Transactions/StorageInvariant.lean`) is removed, and so is the pending clause of `FrameCallApart`.
   `CallApart`, `TransactionApartWith`, `TransactionApart`, `FrameCallApart`, `FrameTransactionApart`, `SystemCallApart`, `BodyApart` and `BlockApart` lose their `address` argument: they only read the code.
   `goodAt_processMessageCall` and `processFrameTransaction_goodAt` take `pending`: no code hash is pending at the account where the run starts.
