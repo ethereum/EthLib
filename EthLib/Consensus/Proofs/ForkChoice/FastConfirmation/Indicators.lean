@@ -116,7 +116,7 @@ theorem computeAdversarialWeight_share {head : Root} {balanceSource : BeaconStat
 
 The range of slots ends at the last slot before the current one. -/
 theorem getAdversarialWeight_of_lt {head root : Root} {balanceSource : BeaconState preset fork}
-    {currentSlot startSlot lastSlot : Slot} {block : BeaconBlock preset fork}
+    {currentSlot startSlot lastSlot : Slot} {block : ForkedBeaconBlock preset}
     {epoch parentEpoch : Epoch}
     (slotOk : store.getCurrentSlot config = .ok currentSlot)
     (blockOk : store.block root = .ok block)
@@ -134,7 +134,7 @@ theorem getAdversarialWeight_of_lt {head root : Root} {balanceSource : BeaconSta
 
 The range of slots ends at the last slot before the current one. -/
 theorem getAdversarialWeight_of_not_lt {head root : Root} {balanceSource : BeaconState preset fork}
-    {currentSlot lastSlot : Slot} {block : BeaconBlock preset fork} {epoch parentEpoch : Epoch}
+    {currentSlot lastSlot : Slot} {block : ForkedBeaconBlock preset} {epoch parentEpoch : Epoch}
     (slotOk : store.getCurrentSlot config = .ok currentSlot)
     (blockOk : store.block root = .ok block)
     (epochOk : store.getBlockEpoch root = .ok epoch)
@@ -149,7 +149,7 @@ theorem getAdversarialWeight_of_not_lt {head root : Root} {balanceSource : Beaco
 /-- The store's safety threshold from its terms, each from its own step. -/
 theorem computeSafetyThreshold_of_steps {head root : Root}
     {balanceSource : BeaconState preset fork} {currentSlot firstSlot lastSlot : Slot}
-    {block parentBlock : BeaconBlock preset fork}
+    {block parentBlock : ForkedBeaconBlock preset}
     {proposerScore maximumSupport discount adversary : Gwei}
     (slotOk : store.getCurrentSlot config = .ok currentSlot)
     (blockOk : store.block root = .ok block)
@@ -189,7 +189,7 @@ theorem computeSafetyThreshold_of_steps {head root : Root}
 -/
 theorem discount_le_of_computeSafetyThreshold {head root : Root}
     {balanceSource : BeaconState preset fork} {currentSlot firstSlot lastSlot : Slot}
-    {block parentBlock : BeaconBlock preset fork}
+    {block parentBlock : ForkedBeaconBlock preset}
     {proposerScore maximumSupport discount adversary threshold : Gwei}
     (slotOk : store.getCurrentSlot config = .ok currentSlot)
     (blockOk : store.block root = .ok block)
@@ -218,7 +218,7 @@ The terms are the committee weight since the parent, the boost and twice the adv
 
 The halving of the threshold rounds down, which loses at most one Gwei. -/
 theorem computeSafetyThreshold_bound {head root : Root} {balanceSource : BeaconState preset fork}
-    {currentSlot firstSlot lastSlot : Slot} {block parentBlock : BeaconBlock preset fork}
+    {currentSlot firstSlot lastSlot : Slot} {block parentBlock : ForkedBeaconBlock preset}
     {proposerScore maximumSupport discount adversary threshold : Gwei}
     (slotOk : store.getCurrentSlot config = .ok currentSlot)
     (blockOk : store.block root = .ok block)
@@ -578,7 +578,7 @@ theorem getNodeSupportBetweenSlots_le {head : Root} {balanceSource : BeaconState
 This is the store's form of the discount of arXiv 2405.00549v4, Definition 5. -/
 theorem computeEmptySlotSupportDiscount_steps {head root : Root}
     {balanceSource : BeaconState preset fork} {firstSlot : Slot}
-    {block parentBlock : BeaconBlock preset fork} {discount : Gwei}
+    {block parentBlock : ForkedBeaconBlock preset} {discount : Gwei}
     (blockOk : store.block root = .ok block)
     (parentOk : store.block block.parentRoot = .ok parentBlock)
     (firstOk : addChecked parentBlock.slot 1 = .ok firstSlot)
@@ -643,7 +643,7 @@ Those slots then lie in the range since the parent, which ends at the slot befor
 -/
 theorem computeEmptySlotSupportDiscount_le {head root : Root}
     {balanceSource : BeaconState preset fork} {currentSlot firstSlot lastSlot : Slot}
-    {block parentBlock : BeaconBlock preset fork} {maximumSupport discount : Gwei}
+    {block parentBlock : ForkedBeaconBlock preset} {maximumSupport discount : Gwei}
     (blockOk : store.block root = .ok block)
     (parentOk : store.block block.parentRoot = .ok parentBlock)
     (firstOk : addChecked parentBlock.slot 1 = .ok firstSlot)
@@ -671,7 +671,7 @@ theorem computeEmptySlotSupportDiscount_le {head root : Root}
 /-- The store's check on the discount of a block passes when the block is not in the future. -/
 theorem computeSafetyThreshold_of_le_currentSlot {head root : Root}
     {balanceSource : BeaconState preset fork} {currentSlot firstSlot lastSlot : Slot}
-    {block parentBlock : BeaconBlock preset fork}
+    {block parentBlock : ForkedBeaconBlock preset}
     {proposerScore maximumSupport discount adversary : Gwei}
     (slotOk : store.getCurrentSlot config = .ok currentSlot)
     (blockOk : store.block root = .ok block)
@@ -761,7 +761,7 @@ The discount is taken off it, and is added to the other side so that nothing tru
 theorem lt_two_mul_honest_support_of_isOneConfirmed {J : Set ValidatorIndex}
     [DecidablePred (· ∈ J)] {W supporters equivocators : Finset ValidatorIndex} {head root : Root}
     {balanceSource : BeaconState preset fork} {tally : VoteTally}
-    {currentSlot firstSlot lastSlot startSlot : Slot} {block parentBlock : BeaconBlock preset fork}
+    {currentSlot firstSlot lastSlot startSlot : Slot} {block parentBlock : ForkedBeaconBlock preset}
     {proposerScore maximumSupport discount adversary threshold support weight equivocation : Gwei}
     (slotOk : store.getCurrentSlot config = .ok currentSlot)
     (blockOk : store.block root = .ok block)

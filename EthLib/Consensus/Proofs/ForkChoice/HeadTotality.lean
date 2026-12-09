@@ -61,7 +61,7 @@ It is active there at the epoch of that block's slot.
 The weak-head test reads the justified state's balance of each equivocator in a held committee. -/
 def ActiveEquivocatorsRegistered (store : Store preset fork) (state : BeaconState preset fork) :
     Prop :=
-  ∀ (root : Root) (block : BeaconBlock preset fork) (held : BeaconState preset fork),
+  ∀ (root : Root) (block : ForkedBeaconBlock preset) (held : BeaconState preset fork),
     store.blocks[root]? = some block → store.blockStates[root]? = some held →
     ∀ i ∈ store.equivocatingIndices, ∀ validator : Validator,
       held.validators.data[i.toNat]? = some validator →
@@ -82,7 +82,7 @@ private theorem getAttestationScore_exists
     (forward : ForwardReachable config anchorState anchorBlock store)
     (anchorSlot : anchorBlock.slot ≤ anchorState.slot)
     (unknown : store.blocks[anchorBlock.parentRoot]? = none)
-    {node : ForkChoiceNode} {block : BeaconBlock preset fork}
+    {node : ForkChoiceNode} {block : ForkedBeaconBlock preset}
     (found : store.blocks[node.root]? = some block) {state : BeaconState preset fork}
     (within : state.RegistryWithinLimit)
     (small : stake (fun v => balanceAt state v.toNat)
@@ -129,11 +129,11 @@ private theorem getAttestationScore_exists
 /-- The walk from a held node can be computed when every held node weighs and has a tiebreaker. -/
 private theorem getHeadFrom_exists (lower : store.ParentsBelow)
     {tally : Except ForkChoiceError VoteTally} {nodes : List ForkChoiceNode}
-    (weighs : ∀ (n : ForkChoiceNode) (block : BeaconBlock preset fork),
+    (weighs : ∀ (n : ForkChoiceNode) (block : ForkedBeaconBlock preset),
       store.blocks[n.root]? = some block → ∃ w, store.getWeight config tally n = .ok w)
-    (breaks : ∀ (n : ForkChoiceNode) (block : BeaconBlock preset fork),
+    (breaks : ∀ (n : ForkChoiceNode) (block : ForkedBeaconBlock preset),
       store.blocks[n.root]? = some block → ∃ t, store.tiebreaker config n = .ok t) :
-    ∀ (head : ForkChoiceNode) (block : BeaconBlock preset fork),
+    ∀ (head : ForkChoiceNode) (block : ForkedBeaconBlock preset),
       store.blocks[head.root]? = some block →
       ∃ result, store.getHeadFrom config tally nodes head = .ok result := by
   intro head
@@ -338,11 +338,11 @@ private theorem Reachable.boostHeld {anchorState : BeaconState preset fork}
     have pBlocks := (computePulledUpTip_frame pulledOk).2.1
     rw [pBoost, pBlocks, updateCheckpoints_boost, updateCheckpoints_blocks, bBlocks, tBlocks]
     -- Every block held before stays held, and the new block's parent is held.
-    have kept : ∀ {r : Root} {b : BeaconBlock preset fork}, s.blocks[r]? = some b →
-        ∃ b', (s.blocks.insert blockRoot sg.message)[r]? = some b' := by
+    have kept : ∀ {r : Root} {b : ForkedBeaconBlock preset}, s.blocks[r]? = some b →
+        ∃ b', (s.blocks.insert blockRoot ⟨fork, sg.message⟩)[r]? = some b' := by
       intro r b found
       by_cases eq : blockRoot = r
-      · exact ⟨sg.message, by simp [eq]⟩
+      · exact ⟨⟨fork, sg.message⟩, by simp [eq]⟩
       · exact ⟨b, by simp [Std.TreeMap.getElem?_insert, eq, found]⟩
     rcases bBoost with same | inserted
     · rw [same, tBoost]
@@ -356,7 +356,7 @@ private theorem Reachable.boostHeld {anchorState : BeaconState preset fork}
         exact ⟨b, p', by simp [Std.TreeMap.getElem?_insert, fresh, held], parentHeld'⟩
     · right
       obtain ⟨p', parentHeld'⟩ := kept parentFound
-      exact ⟨sg.message, p', by simp [inserted], parentHeld'⟩
+      exact ⟨⟨fork, sg.message⟩, p', by simp [inserted], parentHeld'⟩
   | attestation _ attested ih =>
     exact keep (onAttestation_boost attested) (onAttestation_frame attested).2.1 ih
   | attesterSlashing _ slashed ih =>
@@ -389,7 +389,7 @@ theorem getWeight_exists (before : fork < .glamsterdam)
     -- That state must have active stake at most `2 * 10^17` Gwei.
     (bounded : stake (fun v => balanceAt state v.toNat)
       (getActiveValidatorIndices state (getCurrentEpoch state)).toFinset ≤ 2 * 10 ^ 17)
-    {node : ForkChoiceNode} {block : BeaconBlock preset fork}
+    {node : ForkChoiceNode} {block : ForkedBeaconBlock preset}
     (found : store.blocks[node.root]? = some block) :
     ∃ weight, store.getWeight config store.justifiedTally node = .ok weight := by
   have notGloas : ¬ .glamsterdam ≤ fork := Nat.not_le_of_lt before
@@ -468,7 +468,7 @@ private theorem nextSlot_of_held {anchorState : BeaconState preset fork}
     {anchorBlock : BeaconBlock preset fork}
     (forward : ForwardReachable config anchorState anchorBlock store)
     (anchorSlot : anchorBlock.slot ≤ anchorState.slot) (slots : 1 < config.SLOT_DURATION_MS)
-    {root : Root} {block : BeaconBlock preset fork} (found : store.blocks[root]? = some block) :
+    {root : Root} {block : ForkedBeaconBlock preset} (found : store.blocks[root]? = some block) :
     ∃ current, store.getCurrentSlot config = .ok current ∧ block.slot ≤ current ∧
       addChecked block.slot 1 = .ok (block.slot + 1) := by
   have long := UInt64.lt_iff_toNat_lt.mp slots
@@ -489,7 +489,7 @@ private theorem isPreviousSlotPayloadDecision_ok {anchorState : BeaconState pres
     {anchorBlock : BeaconBlock preset fork}
     (forward : ForwardReachable config anchorState anchorBlock store)
     (anchorSlot : anchorBlock.slot ≤ anchorState.slot) (slots : 1 < config.SLOT_DURATION_MS)
-    {node : ForkChoiceNode} {block : BeaconBlock preset fork}
+    {node : ForkChoiceNode} {block : ForkedBeaconBlock preset}
     (found : store.blocks[node.root]? = some block) :
     ∃ current, store.getCurrentSlot config = .ok current ∧
       addChecked block.slot 1 = .ok (block.slot + 1) ∧
@@ -507,7 +507,7 @@ The votes of the payload committee, the boosted block and its parent are held. -
 private theorem shouldExtendPayload_ok {anchorState : BeaconState preset fork}
     {anchorBlock : BeaconBlock preset fork} (gloas : .glamsterdam ≤ fork)
     (reachable : Reachable config anchorState anchorBlock store) {root : Root}
-    {block : BeaconBlock preset fork} (found : store.blocks[root]? = some block) {current : Slot}
+    {block : ForkedBeaconBlock preset} (found : store.blocks[root]? = some block) {current : Slot}
     (currentOk : store.getCurrentSlot config = .ok current)
     (previous : addChecked block.slot 1 = .ok current) :
     ∃ extend, store.shouldExtendPayload config gloas root = .ok extend := by
@@ -566,7 +566,7 @@ private theorem shouldExtendPayload_ok {anchorState : BeaconState preset fork}
       simp only [boostOk]
       split
       · exact ⟨_, rfl⟩
-      exact ⟨parentPayloadStatus boostBlock parent == .full, by
+      exact ⟨parentPayloadStatus fork boostBlock parent == .full, by
         simp [isParentNodeFull, getParentPayloadStatus, parentOk, bind, Except.bind, pure,
           Except.pure]⟩
     exact tail
@@ -577,7 +577,7 @@ private theorem tiebreaker_exists_of_gloas {anchorState : BeaconState preset for
     {anchorBlock : BeaconBlock preset fork} (gloas : .glamsterdam ≤ fork)
     (forward : ForwardReachable config anchorState anchorBlock store)
     (anchorSlot : anchorBlock.slot ≤ anchorState.slot) (slots : 1 < config.SLOT_DURATION_MS)
-    {node : ForkChoiceNode} {block : BeaconBlock preset fork}
+    {node : ForkChoiceNode} {block : ForkedBeaconBlock preset}
     (found : store.blocks[node.root]? = some block) :
     ∃ t, store.tiebreaker config node = .ok t := by
   obtain ⟨current, currentOk, nextOk, decided⟩ :=
@@ -673,10 +673,12 @@ private theorem isHeadWeak_exists {anchorState : BeaconState preset fork}
     --
     -- It needs a place in the justified state.
     (registered : ActiveEquivocatorsRegistered store state) {root : Root}
-    {block : BeaconBlock preset fork} (found : store.blocks[root]? = some block) :
+    {block : ForkedBeaconBlock preset} (found : store.blocks[root]? = some block) :
     ∃ weak, store.isHeadWeak config root = .ok weak := by
   have justifiedFound := checkpointState_ok_iff.mp stateOk
-  obtain ⟨headState, headFound, -, -⟩ := forward.reachable.blockStatesFromParents found
+  obtain ⟨value, atFork⟩ := forward.reachable.block_of_fork found
+  obtain ⟨headState, headFound, -, -⟩ :=
+    forward.reachable.blockStatesFromParents (atFork ▸ found)
   have headWithin := held root headState headFound
   -- The reorg threshold is the proposer score of a config whose boost is that threshold.
   obtain ⟨threshold, thresholdOk⟩ := computeProposerScore_exists
@@ -770,7 +772,7 @@ private theorem shouldApplyProposerBoost_exists {anchorState : BeaconState prese
   by_cases zero : store.proposerBoostRoot = Vector.replicate 32 0
   · exact ⟨false, shouldApplyProposerBoost_of_zero gloas zero⟩
   -- The slot after each held block fits in 64 bits.
-  have nextFits : ∀ (root : Root) (other : BeaconBlock preset fork),
+  have nextFits : ∀ (root : Root) (other : ForkedBeaconBlock preset),
       store.blocks[root]? = some other → other.slot.toNat + 1 < 2 ^ 64 := by
     intro root other otherFound
     obtain ⟨-, -, -, nextOk⟩ := nextSlot_of_held forward anchorSlot weights.slots otherFound
@@ -795,7 +797,7 @@ private theorem shouldApplyProposerBoost_exists {anchorState : BeaconState prese
       (by omega) fits weakOk⟩
   -- After a weak parent, every held block has its timeliness for the payload committee.
   classical
-  refine ⟨decide (∀ (root : Root) (other : BeaconBlock preset fork),
+  refine ⟨decide (∀ (root : Root) (other : ForkedBeaconBlock preset),
       store.blocks[root]? = some other → (store.ptcTimeliness gloas)[root]? = some true →
       other.proposerIndex = parent.proposerIndex →
       other.slot.toNat + 1 = block.slot.toNat → root = block.parentRoot),
@@ -833,7 +835,7 @@ theorem getWeight_exists_of_gloas {anchorState : BeaconState preset fork}
     (heads : store.HeadWeightAtMost (2 * 10 ^ 17) state)
     -- An equivocator active in a held block's state has a place in the justified state.
     (registered : ActiveEquivocatorsRegistered store state) {node : ForkChoiceNode}
-    {block : BeaconBlock preset fork} (found : store.blocks[node.root]? = some block) :
+    {block : ForkedBeaconBlock preset} (found : store.blocks[node.root]? = some block) :
     ∃ weight, store.getWeight config store.justifiedTally node = .ok weight := by
   -- The active stake is one of the weights that the head bounds.
   have bounded : stake (fun v => balanceAt state v.toNat)

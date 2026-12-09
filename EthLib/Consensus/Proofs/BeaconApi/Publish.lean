@@ -70,7 +70,7 @@ private theorem treeMap_any {α β : Type} {cmp : α → α → Ordering} (t : S
 
 /-- A store holds a rival of a block exactly when it holds another root with its slot and proposer.
 -/
-theorem hasRival_iff {store : Store preset fork} {root : Root} {block : BeaconBlock preset fork} :
+theorem hasRival_iff {store : Store preset fork} {root : Root} {block : ForkedBeaconBlock preset} :
     hasRival store root block = true ↔
       ∃ other held, store.blocks[other]? = some held ∧ other ≠ root ∧
         held.slot = block.slot ∧ held.proposerIndex = block.proposerIndex := by
@@ -248,7 +248,7 @@ theorem publishBlock_noRival {root : Root}
     (rooted : Serialization.Ssz.SszType.hashTreeRoot signed.message = .ok root)
     (notRefused : ∀ reason, (publishBlock context sources seen .consensusAndEquivocation
       signed).1 ≠ .refused reason) :
-    hasRival context.store root signed.message = false := by
+    hasRival context.store root ⟨fork, signed.message⟩ = false := by
   have none := publish_rival_false notRefused
   simpa [blockHasRival, rooted] using none
 
@@ -325,7 +325,7 @@ theorem publishEnvelope_consensus (above : level ≠ .gossip)
   checkFailure_eq_none (publish_consensus_none above notRefused)
 
 /-- An envelope that is not refused at the highest level names a block with no rival. -/
-theorem publishEnvelope_noRival {block : BeaconBlock preset fork}
+theorem publishEnvelope_noRival {block : ForkedBeaconBlock preset}
     (notRefused : ∀ reason, (publishEnvelope context sources seen .consensusAndEquivocation gloas
       envelope).1 ≠ .refused reason)
     (held : context.store.blocks[envelope.message.beaconBlockRoot]? = some block) :

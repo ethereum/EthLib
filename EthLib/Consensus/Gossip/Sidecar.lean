@@ -240,6 +240,10 @@ def validateGloasDataColumnSidecar (config : Config) (setup : TrustedSetup) (see
   -- Ignore it unless the block `r` is known.
   match store.blocks[root]? with
   | none => return .ignore "block for sidecar's beacon block root has not been seen"
+  | some forked =>
+  -- Reject it unless the block is of the fork of the sidecar.
+  match forked.get? fork with
+  | none => return .reject "sidecar's block is of another fork"
   | some block =>
   -- Reject it unless that block passed validation: the store holds its state.
   match store.blockStates[root]? with
@@ -434,6 +438,10 @@ def validateGloasPartialDataColumnSidecar (setup : TrustedSetup) (store : Store 
   -- Ignore it unless the block `r` is known.
   match store.blocks[root]? with
   | none => return .ignore "group id's block has not been seen"
+  | some forked =>
+  -- Reject it unless the block is of the fork of the sidecar.
+  match forked.get? fork with
+  | none => return .reject "group id's block is of another fork"
   | some block =>
   -- Reject it unless that block passed validation: the store holds its state.
   match store.blockStates[root]? with

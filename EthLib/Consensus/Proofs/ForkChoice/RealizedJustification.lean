@@ -282,7 +282,7 @@ private theorem walk_realized_le_unrealized {store : Store preset fork}
 private theorem walk_realized_mono {store : Store preset fork}
     (reachable : Store.Reachable config anchorState anchorBlock store)
     (sound : Invariant anchorState) (anchorSlot : anchorBlock.slot ≤ anchorState.slot)
-    {root tip : Root} {block : BeaconBlock preset fork}
+    {root tip : Root} {block : ForkedBeaconBlock preset}
     {base state : BeaconState preset fork}
     (known : store.blocks[root]? = some block)
     (baseStored : store.blockStates[root]? = some base)
@@ -309,7 +309,7 @@ theorem Store.Reachable.realized_le_source {config : Config}
     {anchorBlock : BeaconBlock preset fork} {store : Store preset fork}
     (reachable : Store.Reachable config anchorState anchorBlock store)
     (sound : Invariant anchorState) (anchorSlot : anchorBlock.slot ≤ anchorState.slot)
-    {root tip : Root} {block : BeaconBlock preset fork} {base : BeaconState preset fork}
+    {root tip : Root} {block : ForkedBeaconBlock preset} {base : BeaconState preset fork}
     {source : Checkpoint}
     (known : store.blocks[root]? = some block)
     (stored : store.blockStates[root]? = some base)
@@ -319,8 +319,9 @@ theorem Store.Reachable.realized_le_source {config : Config}
   unfold Store.getVotingSource at read
   simp only [bind_ok_iff] at read
   obtain ⟨tipBlock, tipRead, current, _, read⟩ := read
+  obtain ⟨value, atFork⟩ := reachable.block_of_fork (Store.block_ok_iff.mp tipRead)
   obtain ⟨state, held, _⟩ := reachable.blockStatesFromParents
-    (Store.block_ok_iff.mp tipRead)
+    (atFork ▸ Store.block_ok_iff.mp tipRead)
   have mono := walk_realized_mono reachable sound anchorSlot known stored held descends
   split at read
   · cases entry : store.unrealizedJustifications[tip]? with

@@ -120,7 +120,7 @@ def getProposerHead (headNode : ForkChoiceNode) (slot : Slot) :
   let parentRoot := headBlock.parentRoot
   let parentBlock ← store.block parentRoot
   -- The parent node keeps the payload status that the head builds on, pending before Gloas.
-  let parentNode : ForkChoiceNode := ⟨parentRoot, parentPayloadStatus headBlock parentBlock⟩
+  let parentNode : ForkChoiceNode := ⟨parentRoot, parentPayloadStatus fork headBlock parentBlock⟩
   -- The head arrived after the attestations of its slot were due.
   let headLate ← store.isHeadLate headNode.root
   -- Before Fulu the slot does not start an epoch, where the proposer shuffling could change.

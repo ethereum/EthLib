@@ -139,7 +139,7 @@ theorem shouldBuildOnFull_of_pending {gloas : .glamsterdam ≤ fork} {head : For
 
 /-- A payload of the previous slot that the store has not verified is not extended. -/
 theorem shouldExtendPayload_of_not_verified {gloas : .glamsterdam ≤ fork} {root : Root}
-    {block : BeaconBlock preset fork} {next : Slot}
+    {block : ForkedBeaconBlock preset} {next : Slot}
     (found : store.blocks[root]? = some block) (nextOk : addChecked block.slot 1 = .ok next)
     (current : store.getCurrentSlot config = .ok next)
     (unverified : store.isPayloadVerified gloas root = false) :
@@ -156,7 +156,7 @@ theorem shouldExtendPayload_of_unknown {gloas : .glamsterdam ≤ fork} {root : R
 
 /-- A block at the last slot has no next slot, so the rule overflows before it reads the clock. -/
 theorem shouldExtendPayload_of_last_slot {gloas : .glamsterdam ≤ fork} {root : Root}
-    {block : BeaconBlock preset fork} (found : store.blocks[root]? = some block)
+    {block : ForkedBeaconBlock preset} (found : store.blocks[root]? = some block)
     (last : block.slot.toNat = 2 ^ 64 - 1) :
     store.shouldExtendPayload config gloas root = .error (.arith .overflow) := by
   have overflow : addChecked block.slot 1 = .error .overflow := by
@@ -166,7 +166,7 @@ theorem shouldExtendPayload_of_last_slot {gloas : .glamsterdam ≤ fork} {root :
 
 /-- For a held block whose next slot fits, an error of the clock is the error of the rule. -/
 theorem shouldExtendPayload_of_clock_error {gloas : .glamsterdam ≤ fork} {root : Root}
-    {block : BeaconBlock preset fork} {next : Slot} {e : ForkChoiceError}
+    {block : ForkedBeaconBlock preset} {next : Slot} {e : ForkChoiceError}
     (found : store.blocks[root]? = some block) (nextOk : addChecked block.slot 1 = .ok next)
     (clock : store.getCurrentSlot config = .error e) :
     store.shouldExtendPayload config gloas root = .error e := by
@@ -175,7 +175,7 @@ theorem shouldExtendPayload_of_clock_error {gloas : .glamsterdam ≤ fork} {root
 
 /-- A block whose next slot is not the current slot is an error: it is not of the previous slot. -/
 theorem shouldExtendPayload_of_not_previous_slot {gloas : .glamsterdam ≤ fork} {root : Root}
-    {block : BeaconBlock preset fork} {next current : Slot}
+    {block : ForkedBeaconBlock preset} {next current : Slot}
     (found : store.blocks[root]? = some block) (nextOk : addChecked block.slot 1 = .ok next)
     (clock : store.getCurrentSlot config = .ok current) (other : next ≠ current) :
     store.shouldExtendPayload config gloas root =
@@ -185,7 +185,7 @@ theorem shouldExtendPayload_of_not_previous_slot {gloas : .glamsterdam ≤ fork}
 
 /-- A payload that passes the first checks but has no timeliness votes is an error. -/
 theorem shouldExtendPayload_of_unknown_timeliness {gloas : .glamsterdam ≤ fork} {root : Root}
-    {block : BeaconBlock preset fork} {next : Slot}
+    {block : ForkedBeaconBlock preset} {next : Slot}
     (found : store.blocks[root]? = some block) (nextOk : addChecked block.slot 1 = .ok next)
     (current : store.getCurrentSlot config = .ok next)
     (verified : store.isPayloadVerified gloas root = true)
@@ -196,7 +196,7 @@ theorem shouldExtendPayload_of_unknown_timeliness {gloas : .glamsterdam ≤ fork
 
 /-- A payload that passes the first checks but has no availability votes is an error. -/
 theorem shouldExtendPayload_of_unknown_availability {gloas : .glamsterdam ≤ fork} {root : Root}
-    {block : BeaconBlock preset fork} {next : Slot}
+    {block : ForkedBeaconBlock preset} {next : Slot}
     {timelyVotes : Array (Option Bool)}
     (found : store.blocks[root]? = some block) (nextOk : addChecked block.slot 1 = .ok next)
     (current : store.getCurrentSlot config = .ok next)
@@ -213,7 +213,7 @@ theorem shouldExtendPayload_of_unknown_availability {gloas : .glamsterdam ≤ fo
 
 The answers `timely` and `available` are those of the two votes of the committee. -/
 theorem shouldExtendPayload_of_votes {gloas : .glamsterdam ≤ fork} {root : Root}
-    {block : BeaconBlock preset fork} {next : Slot} {timely available : Bool}
+    {block : ForkedBeaconBlock preset} {next : Slot} {timely available : Bool}
     (found : store.blocks[root]? = some block) (nextOk : addChecked block.slot 1 = .ok next)
     (current : store.getCurrentSlot config = .ok next)
     (verified : store.isPayloadVerified gloas root = true)
@@ -235,7 +235,7 @@ theorem shouldExtendPayload_of_votes {gloas : .glamsterdam ≤ fork} {root : Roo
 
 /-- Votes that both pass, or no boosted block, extend a payload that passes the first checks. -/
 theorem shouldExtendPayload_of_votes_or_no_boost {gloas : .glamsterdam ≤ fork} {root : Root}
-    {block : BeaconBlock preset fork} {next : Slot} {timely available : Bool}
+    {block : ForkedBeaconBlock preset} {next : Slot} {timely available : Bool}
     (found : store.blocks[root]? = some block) (nextOk : addChecked block.slot 1 = .ok next)
     (current : store.getCurrentSlot config = .ok next)
     (verified : store.isPayloadVerified gloas root = true)
@@ -248,7 +248,7 @@ theorem shouldExtendPayload_of_votes_or_no_boost {gloas : .glamsterdam ≤ fork}
 
 /-- A boosted block that the store does not hold is an error, once the votes do not decide. -/
 theorem shouldExtendPayload_of_unknown_boost {gloas : .glamsterdam ≤ fork} {root : Root}
-    {block : BeaconBlock preset fork} {next : Slot} {timely available : Bool}
+    {block : ForkedBeaconBlock preset} {next : Slot} {timely available : Bool}
     (found : store.blocks[root]? = some block) (nextOk : addChecked block.slot 1 = .ok next)
     (current : store.getCurrentSlot config = .ok next)
     (verified : store.isPayloadVerified gloas root = true)
@@ -265,7 +265,7 @@ theorem shouldExtendPayload_of_unknown_boost {gloas : .glamsterdam ≤ fork} {ro
 
 /-- A payload that passes the first checks is extended when the boosted block builds elsewhere. -/
 theorem shouldExtendPayload_of_boost_elsewhere {gloas : .glamsterdam ≤ fork} {root : Root}
-    {block proposerBlock : BeaconBlock preset fork} {next : Slot} {timely available : Bool}
+    {block proposerBlock : ForkedBeaconBlock preset} {next : Slot} {timely available : Bool}
     (found : store.blocks[root]? = some block) (nextOk : addChecked block.slot 1 = .ok next)
     (current : store.getCurrentSlot config = .ok next)
     (verified : store.isPayloadVerified gloas root = true)
@@ -281,7 +281,7 @@ theorem shouldExtendPayload_of_boost_elsewhere {gloas : .glamsterdam ≤ fork} {
 
 /-- When the votes do not decide and a boosted child exists, it decides by its parent's status. -/
 theorem shouldExtendPayload_of_boost_child {gloas : .glamsterdam ≤ fork} {root : Root}
-    {block proposerBlock : BeaconBlock preset fork} {next : Slot} {timely available : Bool}
+    {block proposerBlock : ForkedBeaconBlock preset} {next : Slot} {timely available : Bool}
     (found : store.blocks[root]? = some block) (nextOk : addChecked block.slot 1 = .ok next)
     (current : store.getCurrentSlot config = .ok next)
     (verified : store.isPayloadVerified gloas root = true)

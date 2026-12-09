@@ -73,7 +73,7 @@ def consensusEngine (engine : ExecutionEngine preset fork) :
     verifyAndNotify engine.isValidBlockHash engine.isValidVersionedHashes fun _ _ _ => true
 
 /-- Whether the store holds a rival of a block: another root with the same slot and proposer. -/
-def hasRival (store : Store preset fork) (root : Root) (block : BeaconBlock preset fork) : Bool :=
+def hasRival (store : Store preset fork) (root : Root) (block : ForkedBeaconBlock preset) : Bool :=
   -- The source names an equivocation and does not define it.
   --
   -- EthLib's reading: a held block of another root, with the same slot and the same proposer.
@@ -142,7 +142,7 @@ def blockConsensus (context : SubmitContext preset fork) (sources : BlockSources
 /-- Whether the store holds a rival of a block, which then fails the highest level. -/
 def blockHasRival (store : Store preset fork) (block : BeaconBlock preset fork) : Bool :=
   match SszType.hashTreeRoot block with
-  | .ok root => hasRival store root block
+  | .ok root => hasRival store root ⟨fork, block⟩
   -- A block whose root cannot be computed has no rival.
   | .error _ => false
 

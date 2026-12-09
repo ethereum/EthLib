@@ -65,7 +65,7 @@ When the block is after the start of the target epoch, the target state runs to 
 private theorem Store.ForwardReachableWith.runs_of_voteOrigin {checks : SignatureChecks}
     (anchorSlot : anchorBlock.slot ≤ anchorState.slot)
     (reached : Store.ForwardReachableWith config checks anchorState anchorBlock store)
-    {root head : Root} {block : BeaconBlock preset fork} {voted : ForkChoiceNode}
+    {root head : Root} {block : ForkedBeaconBlock preset} {voted : ForkChoiceNode}
     {validator : ValidatorIndex} {attestation : Attestation preset fork}
     {targetState headState base : BeaconState preset fork} {start : Slot}
     (found : store.blocks[root]? = some block)
@@ -81,7 +81,7 @@ private theorem Store.ForwardReachableWith.runs_of_voteOrigin {checks : Signatur
         store.blockStates[root]? = some common ∧
         store.blocks[attestation.data.target.root]? = some targetBlock ∧
         targetBlock.slot ≤ start ∧ RunKept common base ∧ RunKept common headState ∧
-        (targetBlock = anchorBlock → RunKept base headState)) ∨
+        (targetBlock = ⟨fork, anchorBlock⟩ → RunKept base headState)) ∨
       (start < block.slot ∧ RunKept targetState headState) := by
   have reachable := reached.reachable
   -- The target is the ancestor of the voted block at the start of the epoch of the vote.
@@ -103,6 +103,7 @@ private theorem Store.ForwardReachableWith.runs_of_voteOrigin {checks : Signatur
   · -- The block is the ancestor of the target block at its slot: both states run from its state.
     rw [Store.getAncestor_trans low walk] at voteWalk
     obtain ⟨targetBlock, targetBlockFound, targetBlockLe⟩ := Store.getAncestor_le walk
+    obtain ⟨block, rfl⟩ := reachable.block_of_fork found
     obtain ⟨common, commonFound, -, -⟩ := reachable.blockStatesFromParents found
     have commonAt := commonFound
     rw [← votedRooted, ← voteRooted] at commonFound
@@ -152,7 +153,7 @@ theorem Store.ForwardReachableWith.committeesKept_of_voteOrigin {checks : Signat
     (maxLookahead : 1 ≤ preset.MAX_SEED_LOOKAHEAD.toNat)
     -- The ring of mixes is longer than the minimum lookahead plus one epoch.
     (ring : preset.MIN_SEED_LOOKAHEAD.toNat + 1 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
-    {root head : Root} {block : BeaconBlock preset fork} {voted : ForkChoiceNode}
+    {root head : Root} {block : ForkedBeaconBlock preset} {voted : ForkChoiceNode}
     {validator : ValidatorIndex} {attestation : Attestation preset fork}
     {targetState headState : BeaconState preset fork}
     -- The voted node and the head descend from a known block.
@@ -198,9 +199,10 @@ theorem Store.ForwardReachableWith.committeesKept_of_voteOrigin {checks : Signat
     have fixed := le_activityFixedEpoch (state := common)
       (epoch := computeEpochAtSlot preset attestation.data.slot) maxLookahead (by omega)
     rcases fromBlock with ⟨baseLe, rfl⟩ | ⟨-, _, -, slotsOk⟩
-    · by_cases anchor : targetBlock = anchorBlock
+    · obtain ⟨targetBlock, rfl⟩ := reachable.block_of_fork targetBlockFound
+      by_cases anchor : targetBlock = anchorBlock
       · -- The target block is the anchor, and its state runs on to the head.
-        exact (anchorRun anchor).committees_count (by omega)
+        exact (anchorRun (anchor ▸ rfl)).committees_count (by omega)
           (le_activityFixedEpoch maxLookahead (by omega)) headInRing
       · -- Otherwise the target state is at the slot of the target block, the start.
         obtain ⟨kept, keptFound, -, notAnchor⟩ := reachable.blockStatesFromParents targetBlockFound
@@ -225,7 +227,7 @@ theorem Store.ForwardReachableWith.active_or_newlyActive_of_voteOrigin {checks :
     -- The store must run every handler with one setting of the signature checks.
     (reached : Store.ForwardReachableWith config checks anchorState anchorBlock store)
     (maxLookahead : 1 ≤ preset.MAX_SEED_LOOKAHEAD.toNat)
-    {root head : Root} {block : BeaconBlock preset fork} {validator : ValidatorIndex}
+    {root head : Root} {block : ForkedBeaconBlock preset} {validator : ValidatorIndex}
     {attestation : Attestation preset fork} {targetState headState : BeaconState preset fork}
     {previous : Epoch}
     (found : store.blocks[root]? = some block)

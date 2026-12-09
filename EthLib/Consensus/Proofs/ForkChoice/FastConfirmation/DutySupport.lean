@@ -63,7 +63,7 @@ theorem Execution.mem_supportersOf_of_latest_signed {anchor : Store preset fork}
         ((e.world n).state u) →
       ((e.world n).state u).getHead config = .ok head →
       ((e.world n).state u).isAncestor head ⟨root, .pending⟩ = .ok true)
-    {rootBlock : BeaconBlock preset fork}
+    {rootBlock : ForkedBeaconBlock preset}
     (known : ((e.world k).state w).blocks[root]? = some rootBlock)
     (aboveAnchor : anchorBlock.slot ≤ rootBlock.slot) {state : BeaconState preset fork}
     (active : v ∈ ((unslashedActiveBalances state).map (·.1)).toFinset) :
@@ -168,7 +168,7 @@ private theorem blocks_or_justified_covers {Δ : ℕ} (sync : e.Synchronous Δ) 
     (late : (e.world n).time + Δ ≤ (e.world arrival).time)
     (upToDate : UpToDate config checks sources (e.world arrival).time
       ((e.world arrival).view w) ((e.world arrival).state w))
-    {head : ForkChoiceNode} {root : Root} {headBlock rootBlock : BeaconBlock preset fork}
+    {head : ForkChoiceNode} {root : Root} {headBlock rootBlock : ForkedBeaconBlock preset}
     (headKnown : ((e.world n).state v).blocks[head.root]? = some headBlock)
     (sourceKnown : ((e.world n).state v).blocks[root]? = some rootBlock)
     (known : ((e.world endpoint).state w).blocks[root]? = some rootBlock)
@@ -273,7 +273,7 @@ theorem Execution.latest_rank_of_voteAt {Δ time : ℕ} (dutyCtx : DutyCtx (e :=
         ((e.world i).state w).finalizedCheckpoint.epoch =
           .ok ((e.world i).state w).finalizedCheckpoint.root)
     (nonzero : ∀ w ∈ J, ∀ k, (e.world k).time ≤ time →
-      ∀ (r : Root) (b : BeaconBlock preset fork),
+      ∀ (r : Root) (b : ForkedBeaconBlock preset),
         ((e.world k).state w).blocks[r]? = some b → b.stateRoot ≠ Vector.replicate 32 0)
     {v w : ValidatorIndex} (honest : v ∈ J) (receiver : w ∈ J)
     {slot followingSlot : Slot} {committee : CommitteeIndex} {deadline n : ℕ}
@@ -294,7 +294,7 @@ theorem Execution.latest_rank_of_voteAt {Δ time : ℕ} (dutyCtx : DutyCtx (e :=
     {k : ℕ} (boundaryLe : followingTime.toNat ≤ (e.world k).time)
     (atTime : (e.world k).time = time)
     (upToDate : UpToDate config checks sources (e.world k).time ((e.world k).view w)
-      ((e.world k).state w)) {root : Root} {rootBlock : BeaconBlock preset fork}
+      ((e.world k).state w)) {root : Root} {rootBlock : ForkedBeaconBlock preset}
     (known : ((e.world k).state w).blocks[root]? = some rootBlock)
     (supports : ∀ head, ((e.world n).state v).getHead config = .ok head →
       ((e.world n).state v).isAncestor head ⟨root, .pending⟩ = .ok true)
@@ -447,7 +447,7 @@ theorem Execution.mem_supportersOf_of_duty_interval_core {Δ first time : ℕ}
           .ok ((e.world i).state w).finalizedCheckpoint.root)
     -- Nonzero state roots of held blocks are assumed.
     (nonzero : ∀ w ∈ J, ∀ k, (e.world k).time ≤ time →
-      ∀ (r : Root) (b : BeaconBlock preset fork),
+      ∀ (r : Root) (b : ForkedBeaconBlock preset),
         ((e.world k).state w).blocks[r]? = some b → b.stateRoot ≠ Vector.replicate 32 0)
     {begin next : Slot} {beginTime endTime : UInt64}
     -- The interval runs over the slots from `begin`, included, to `next`, excluded.
@@ -465,7 +465,7 @@ theorem Execution.mem_supportersOf_of_duty_interval_core {Δ first time : ℕ}
       ((e.world n).state u).isAncestor head ⟨root, .pending⟩ = .ok true)
     {w : ValidatorIndex} (receiver : w ∈ J) {k : ℕ} (atTime : (e.world k).time = time)
     (upToDate : UpToDate config checks sources (e.world k).time ((e.world k).view w)
-      ((e.world k).state w)) {rootBlock : BeaconBlock preset fork}
+      ((e.world k).state w)) {rootBlock : ForkedBeaconBlock preset}
     (known : ((e.world k).state w).blocks[root]? = some rootBlock)
     -- The root is assumed to fit each finalized checkpoint seen since the safe interval starts.
     (rootFinal : ∀ k' ≤ k, first ≤ (e.world k').time →
@@ -552,7 +552,7 @@ private theorem Execution.mem_supportersOf_of_duty_epoch_core {Δ first time : �
           .ok ((e.world i).state w).finalizedCheckpoint.root)
     -- Nonzero state roots of held blocks are assumed.
     (nonzero : ∀ w ∈ J, ∀ k, (e.world k).time ≤ time →
-      ∀ (r : Root) (b : BeaconBlock preset fork),
+      ∀ (r : Root) (b : ForkedBeaconBlock preset),
         ((e.world k).state w).blocks[r]? = some b → b.stateRoot ≠ Vector.replicate 32 0)
     {epoch : Epoch} {begin next : Slot} {beginTime endTime : UInt64}
     -- Each honest vote it assumes also passes the committee check in its target state.
@@ -570,7 +570,7 @@ private theorem Execution.mem_supportersOf_of_duty_epoch_core {Δ first time : �
       ((e.world n).state u).isAncestor head ⟨root, .pending⟩ = .ok true)
     {w : ValidatorIndex} (receiver : w ∈ J) {k : ℕ} (atTime : (e.world k).time = time)
     (upToDate : UpToDate config checks sources (e.world k).time ((e.world k).view w)
-      ((e.world k).state w)) {rootBlock : BeaconBlock preset fork}
+      ((e.world k).state w)) {rootBlock : ForkedBeaconBlock preset}
     (known : ((e.world k).state w).blocks[root]? = some rootBlock)
     -- The root is assumed to fit each finalized checkpoint seen since the safe interval starts.
     (rootFinal : ∀ k' ≤ k, first ≤ (e.world k').time →
@@ -712,7 +712,7 @@ theorem Execution.mem_supportersOf_of_duty_epoch {Δ first time : ℕ}
       ((e.world k).state w).getCurrentStoreEpoch config = .ok epoch → epoch ≤ horizon)
     -- Nonzero state roots of held blocks are assumed.
     (nonzero : ∀ w ∈ J, ∀ k, (e.world k).time ≤ time →
-      ∀ (r : Root) (b : BeaconBlock preset fork),
+      ∀ (r : Root) (b : ForkedBeaconBlock preset),
         ((e.world k).state w).blocks[r]? = some b → b.stateRoot ≠ Vector.replicate 32 0)
     {epoch : Epoch} {begin next : Slot} {beginTime endTime : UInt64}
     -- Each honest vote it assumes also passes the committee check in its target state.
@@ -730,7 +730,7 @@ theorem Execution.mem_supportersOf_of_duty_epoch {Δ first time : ℕ}
       ((e.world n).state u).isAncestor head ⟨root, .pending⟩ = .ok true)
     {w : ValidatorIndex} (receiver : w ∈ J) {k : ℕ} (atTime : (e.world k).time = time)
     (upToDate : UpToDate config checks sources (e.world k).time ((e.world k).view w)
-      ((e.world k).state w)) {rootBlock : BeaconBlock preset fork}
+      ((e.world k).state w)) {rootBlock : ForkedBeaconBlock preset}
     (known : ((e.world k).state w).blocks[root]? = some rootBlock)
     -- The root is assumed to fit each finalized checkpoint seen since the safe interval starts.
     (rootFinal : ∀ k' ≤ k, first ≤ (e.world k').time →
@@ -823,7 +823,7 @@ theorem rootFinal_or_justified_covers {anchor : Store preset fork}
           .ok ((e.world i).state w).finalizedCheckpoint.root)
     {w : ValidatorIndex} (receiver : w ∈ J) {k : ℕ} (bounded : (e.world k).time ≤ last)
     (lower : ((e.world k).state w).ParentsBelow)
-    {root : Root} {rootBlock : BeaconBlock preset fork}
+    {root : Root} {rootBlock : ForkedBeaconBlock preset}
     (known : ((e.world k).state w).blocks[root]? = some rootBlock)
     {nodes : List ForkChoiceNode}
     (treeOk : ((e.world k).state w).getFilteredNodeTree config = .ok nodes)
@@ -850,7 +850,7 @@ theorem rootFinal_or_justified_covers {anchor : Store preset fork}
     simp only [bind_ok_iff, pure, Except.pure, Except.ok.injEq] at read
     obtain ⟨boundary, boundaryOk, anc, walk, eq⟩ := read
     exact ⟨boundary, anc, mapError_ok_iff.mp boundaryOk, walk, eq⟩
-  have walkTo {tip node : Root} {tipBlock nodeBlock : BeaconBlock preset fork}
+  have walkTo {tip node : Root} {tipBlock nodeBlock : ForkedBeaconBlock preset}
       (tipFound : ((e.world k).state w).blocks[tip]? = some tipBlock)
       (nodeFound : ((e.world k).state w).blocks[node]? = some nodeBlock)
       (above : (Store.blockTree lower).Ancestor (some node) (some tip)) :
@@ -980,7 +980,7 @@ private theorem Execution.isAncestor_getHead_of_duty_epoch_core {Δ first time :
           .ok ((e.world i).state w).finalizedCheckpoint.root)
     -- Nonzero state roots of held blocks are assumed.
     (nonzero : ∀ w ∈ J, ∀ k, (e.world k).time ≤ time →
-      ∀ (r : Root) (b : BeaconBlock preset fork),
+      ∀ (r : Root) (b : ForkedBeaconBlock preset),
         ((e.world k).state w).blocks[r]? = some b → b.stateRoot ≠ Vector.replicate 32 0)
     -- The anchor parent is assumed absent.
     (anchorParent : ∀ w ∈ J, ∀ k, (e.world k).time ≤ time →
@@ -992,7 +992,7 @@ private theorem Execution.isAncestor_getHead_of_duty_epoch_core {Δ first time :
         ((e.world n).state u) →
       ((e.world n).state u).getHead config = .ok head →
       ((e.world n).state u).isAncestor head ⟨root, .pending⟩ = .ok true)
-    {block : BeaconBlock preset fork}
+    {block : ForkedBeaconBlock preset}
     (parentSafe : ∀ u ∈ J, ∀ n head, (e.world n).time = time →
       UpToDate config checks sources (e.world n).time ((e.world n).view u)
         ((e.world n).state u) →
@@ -1117,7 +1117,7 @@ theorem Execution.isAncestor_getHead_of_duty_epoch {Δ first time : ℕ}
     (room : .glamsterdam ≤ fork → AnchorRegistryRoom preset anchorState horizon)
     -- Nonzero state roots of held blocks are assumed.
     (nonzero : ∀ w ∈ J, ∀ k, (e.world k).time ≤ time →
-      ∀ (r : Root) (b : BeaconBlock preset fork),
+      ∀ (r : Root) (b : ForkedBeaconBlock preset),
         ((e.world k).state w).blocks[r]? = some b → b.stateRoot ≠ Vector.replicate 32 0)
     -- The anchor parent is assumed absent.
     (anchorParent : ∀ w ∈ J, ∀ k, (e.world k).time ≤ time →
@@ -1129,7 +1129,7 @@ theorem Execution.isAncestor_getHead_of_duty_epoch {Δ first time : ℕ}
         ((e.world n).state u) →
       ((e.world n).state u).getHead config = .ok head →
       ((e.world n).state u).isAncestor head ⟨root, .pending⟩ = .ok true)
-    {block : BeaconBlock preset fork}
+    {block : ForkedBeaconBlock preset}
     (parentSafe : ∀ u ∈ J, ∀ n head, (e.world n).time = time →
       UpToDate config checks sources (e.world n).time ((e.world n).view u)
         ((e.world n).state u) →
@@ -1184,7 +1184,7 @@ private theorem duty_prefix_bounds {anchor : Store preset fork} {time : ℕ} {ho
     (inHorizon : ∀ u ∈ J, ∀ j epoch, (e.world j).time ≤ time →
       ((e.world j).state u).getCurrentStoreEpoch config = .ok epoch → epoch ≤ horizon)
     (nonzero : ∀ u ∈ J, ∀ j, (e.world j).time ≤ time →
-      ∀ (r : Root) (b : BeaconBlock preset fork),
+      ∀ (r : Root) (b : ForkedBeaconBlock preset),
         ((e.world j).state u).blocks[r]? = some b → b.stateRoot ≠ Vector.replicate 32 0)
     {w : ValidatorIndex} (receiver : w ∈ J) {k : ℕ} (atTime : (e.world k).time = time) :
     anchorBlock.stateRoot ≠ Vector.replicate 32 0 ∧
@@ -1193,7 +1193,7 @@ private theorem duty_prefix_bounds {anchor : Store preset fork} {time : ℕ} {ho
   have forward := fun u hu j => e.forwardReachable
     (fun u hu => (start u hu) ▸ Store.ForwardReachable.anchor anchored) j u hu
   obtain ⟨anchorRoot, _, anchorKnown⟩ := (forward w receiver k).reachable.anchor_known
-  refine ⟨nonzero w receiver k (by omega) anchorRoot anchorBlock anchorKnown, ?_⟩
+  refine ⟨nonzero w receiver k (by omega) anchorRoot ⟨fork, anchorBlock⟩ anchorKnown, ?_⟩
   intro u hu j before
   exact justified_epoch_in_horizon anchored start sound slots anchorSlot inHorizon hu before
 
@@ -1233,7 +1233,7 @@ theorem Execution.mem_supportersOf_of_duty_epoch_or_accountable {Δ first time :
     (inHorizon : ∀ w ∈ J, ∀ k epoch, (e.world k).time ≤ time →
       ((e.world k).state w).getCurrentStoreEpoch config = .ok epoch → epoch ≤ horizon)
     (nonzero : ∀ w ∈ J, ∀ k, (e.world k).time ≤ time →
-      ∀ (r : Root) (b : BeaconBlock preset fork),
+      ∀ (r : Root) (b : ForkedBeaconBlock preset),
         ((e.world k).state w).blocks[r]? = some b → b.stateRoot ≠ Vector.replicate 32 0)
     {epoch : Epoch} {begin next : Slot} {beginTime endTime : UInt64}
     (votes : VotesInSlots e begin next)
@@ -1250,7 +1250,7 @@ theorem Execution.mem_supportersOf_of_duty_epoch_or_accountable {Δ first time :
       ((e.world n).state u).isAncestor head ⟨root, .pending⟩ = .ok true)
     {w : ValidatorIndex} (receiver : w ∈ J) {k : ℕ} (atTime : (e.world k).time = time)
     (upToDate : UpToDate config checks sources (e.world k).time ((e.world k).view w)
-      ((e.world k).state w)) {rootBlock : BeaconBlock preset fork}
+      ((e.world k).state w)) {rootBlock : ForkedBeaconBlock preset}
     (known : ((e.world k).state w).blocks[root]? = some rootBlock)
     (rootFinal : ∀ k' ≤ k, first ≤ (e.world k').time →
       UpToDate config checks sources (e.world k').time ((e.world k').view w)
@@ -1351,7 +1351,7 @@ theorem Execution.isAncestor_getHead_of_duty_epoch_or_accountable {Δ first time
     -- The room covers the deposits of each epoch from the anchor's epoch to the horizon.
     (room : .glamsterdam ≤ fork → AnchorRegistryRoom preset anchorState horizon)
     (nonzero : ∀ w ∈ J, ∀ k, (e.world k).time ≤ time →
-      ∀ (r : Root) (b : BeaconBlock preset fork),
+      ∀ (r : Root) (b : ForkedBeaconBlock preset),
         ((e.world k).state w).blocks[r]? = some b → b.stateRoot ≠ Vector.replicate 32 0)
     (anchorParent : ∀ w ∈ J, ∀ k, (e.world k).time ≤ time →
       ((e.world k).state w).blocks[anchorBlock.parentRoot]? = none)
@@ -1362,7 +1362,7 @@ theorem Execution.isAncestor_getHead_of_duty_epoch_or_accountable {Δ first time
         ((e.world n).state u) →
       ((e.world n).state u).getHead config = .ok head →
       ((e.world n).state u).isAncestor head ⟨root, .pending⟩ = .ok true)
-    {block : BeaconBlock preset fork}
+    {block : ForkedBeaconBlock preset}
     (parentSafe : ∀ u ∈ J, ∀ n head, (e.world n).time = time →
       UpToDate config checks sources (e.world n).time ((e.world n).view u)
         ((e.world n).state u) →

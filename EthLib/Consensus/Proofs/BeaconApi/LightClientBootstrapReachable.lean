@@ -59,12 +59,19 @@ theorem bootstrapFor_valid_of_reachable [NeZero preset.BYTES_PER_LOGS_BLOOM.toNa
   | none =>
     rw [bootstrapFor_of_missing (.inl held)] at served
     cases served
-  | some block =>
+  | some forked =>
     cases heldState : store.blockStates[root]? with
     | none =>
       rw [bootstrapFor_of_missing (.inr heldState)] at served
       cases served
     | some state =>
+      obtain ⟨other, block⟩ := forked
+      -- A block held at another fork gets no bootstrap.
+      by_cases same : other = fork
+      swap
+      · simp [bootstrapFor, held, heldState, Forked.get?_eq_none (forked := ⟨other, block⟩) same]
+          at served
+      subst same
       -- The store holds the block under its own root.
       --
       -- It holds the state after the block with the state root that the block names.
@@ -99,7 +106,8 @@ theorem bootstrapFor_ok_of_reachable [NeZero preset.BYTES_PER_LOGS_BLOOM.toNat]
     (gloasHeze : config.GLOAS_FORK_EPOCH ≤ config.HEZE_FORK_EPOCH)
     (hezePq : config.HEZE_FORK_EPOCH ≤ config.PQ_FORK_EPOCH)
     {root : Root} {block : BeaconBlock preset fork} {state : BeaconState preset fork}
-    (held : store.blocks[root]? = some block) (heldState : store.blockStates[root]? = some state)
+    (held : store.blocks[root]? = some ⟨fork, block⟩)
+    (heldState : store.blockStates[root]? = some state)
     -- That state is from the Altair fork epoch on.
     (fromAltair : config.ALTAIR_FORK_EPOCH ≤ computeEpochAtSlot preset state.slot)
     -- The schedule gives the fork of the store at the slot of the block, a fork before PQ.
@@ -157,8 +165,9 @@ theorem bootstrapFor_error_iff_of_reachable [NeZero preset.BYTES_PER_LOGS_BLOOM.
     (gloasHeze : config.GLOAS_FORK_EPOCH ≤ config.HEZE_FORK_EPOCH)
     (hezePq : config.HEZE_FORK_EPOCH ≤ config.PQ_FORK_EPOCH)
     {root : Root} {block : BeaconBlock preset fork} {state : BeaconState preset fork}
-    -- The store holds the block and the post state of the root.
-    (held : store.blocks[root]? = some block) (heldState : store.blockStates[root]? = some state)
+    -- The store holds the block at its fork, and the post state of the root.
+    (held : store.blocks[root]? = some ⟨fork, block⟩)
+    (heldState : store.blockStates[root]? = some state)
     -- That state is from the Altair fork epoch on.
     (fromAltair : config.ALTAIR_FORK_EPOCH ≤ computeEpochAtSlot preset state.slot)
     -- The store is of a fork before PQ, which has no sync committee.

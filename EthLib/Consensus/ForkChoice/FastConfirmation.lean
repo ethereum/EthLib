@@ -376,7 +376,7 @@ def isOneConfirmed (optimistic : OptimisticStore preset fork) (head : Root)
   let support ← store.scoreFromTally tally ⟨root, .pending⟩
   let threshold ← store.computeSafetyThreshold config head root balanceSource
   -- The pending node of the block is not optimistic.
-  let block ← store.block root
+  let block ← store.blockAt root
   return support > threshold && !optimistic.isPendingOptimistic root block
 
 /-- Whether every block of the confirmed chain is still safe, from the observed justified block.
@@ -693,10 +693,10 @@ def onFastConfirmation (optimistic : OptimisticStore preset fork) (fcr : FastCon
 
 /-- From Bellatrix: the hash of the execution block that a block of the store stands for.
 
-It fails when the store does not hold the block. -/
+It fails when the store does not hold the block at the fork of the store. -/
 def executionBlockHashAt (root : Root) (bellatrix : .bellatrix ≤ fork) :
     Except ForkChoiceError Hash32 := do
-  let block ← store.block root
+  let block ← store.blockAt root
   -- From Gloas a block carries a bid instead of a payload.
   --
   -- The hash is that of the parent payload that the bid builds on.

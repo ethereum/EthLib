@@ -150,7 +150,7 @@ A validator weighs its effective balance in the source of balances. -/
 theorem lt_two_mul_honest_supportersOf_of_weighed {J : Set ValidatorIndex}
     [DecidablePred (· ∈ J)] {W : Finset ValidatorIndex} {head root : Root}
     {balanceSource : BeaconState preset fork}
-    {currentSlot firstSlot lastSlot startSlot : Slot} {block parentBlock : BeaconBlock preset fork}
+    {currentSlot firstSlot lastSlot startSlot : Slot} {block parentBlock : ForkedBeaconBlock preset}
     {proposerScore maximumSupport discount adversary : Gwei}
     -- Each position of the registry of the source of balances must fit a 64-bit index.
     (indexable : balanceSource.RegistryIndexable)
@@ -236,7 +236,7 @@ This is the usual `W`, as in Section 2.1 of the paper.
 A validator weighs its effective balance in the source of balances, and is active there. -/
 theorem lt_two_mul_honest_supportersOf_of_isOneConfirmed {J : Set ValidatorIndex}
     [DecidablePred (· ∈ J)] {head root : Root} {balanceSource : BeaconState preset fork}
-    {currentSlot firstSlot lastSlot startSlot : Slot} {block parentBlock : BeaconBlock preset fork}
+    {currentSlot firstSlot lastSlot startSlot : Slot} {block parentBlock : ForkedBeaconBlock preset}
     {participants : Std.TreeSet ValidatorIndex}
     {proposerScore maximumSupport discount adversary : Gwei}
     -- Each position of the registry of the source of balances must fit a 64-bit index.
@@ -308,7 +308,7 @@ So `W` can be the set of validators active in that source, which holds each supp
 The hypothesis that each supporter is a committee member then drops. -/
 theorem lt_two_mul_honest_supportersOf_of_covered {J : Set ValidatorIndex}
     [DecidablePred (· ∈ J)] {head root : Root} {balanceSource : BeaconState preset fork}
-    {currentSlot firstSlot lastSlot startSlot : Slot} {block parentBlock : BeaconBlock preset fork}
+    {currentSlot firstSlot lastSlot startSlot : Slot} {block parentBlock : ForkedBeaconBlock preset}
     {proposerScore maximumSupport discount adversary : Gwei}
     -- Each position of the registry of the source of balances must fit a 64-bit index.
     (indexable : balanceSource.RegistryIndexable)
@@ -379,7 +379,7 @@ This set differs from the supporters of the parent that Lemmas 4 and 3 count.
 
 These voters supply the discount of arXiv 2405.00549v4, Definition 5. -/
 def parentVotersOf (balanceSource : BeaconState preset fork)
-    (participants : Std.TreeSet ValidatorIndex) (block parentBlock : BeaconBlock preset fork) :
+    (participants : Std.TreeSet ValidatorIndex) (block parentBlock : ForkedBeaconBlock preset) :
     Finset ValidatorIndex :=
   (activeMembers balanceSource participants).filter fun v =>
     -- The source of balances holds it, not slashed and active in its epoch.
@@ -396,13 +396,13 @@ def parentVotersOf (balanceSource : BeaconState preset fork)
       store.latestMessages[v]?.any fun message =>
         (store.getSupportedNode message).toOption.any
           (· ∈ [⟨block.parentRoot, .pending⟩,
-            ⟨block.parentRoot, parentPayloadStatus block parentBlock⟩])
+            ⟨block.parentRoot, parentPayloadStatus fork block parentBlock⟩])
 
 /-- A validator is a voter for the parent of a block exactly when four conditions hold.
 
 These are the voters counted by arXiv 2405.00549v4, Definition 5. -/
 theorem mem_parentVotersOf {balanceSource : BeaconState preset fork}
-    {participants : Std.TreeSet ValidatorIndex} {block parentBlock : BeaconBlock preset fork}
+    {participants : Std.TreeSet ValidatorIndex} {block parentBlock : ForkedBeaconBlock preset}
     {v : ValidatorIndex} :
     v ∈ store.parentVotersOf balanceSource participants block parentBlock ↔
       -- The validator is a member of the committees.
@@ -417,16 +417,16 @@ theorem mem_parentVotersOf {balanceSource : BeaconState preset fork}
       ∃ message supported, store.latestMessages[v]? = some message ∧
         store.getSupportedNode message = .ok supported ∧
         (supported = ⟨block.parentRoot, .pending⟩ ∨
-          supported = ⟨block.parentRoot, parentPayloadStatus block parentBlock⟩) := by
+          supported = ⟨block.parentRoot, parentPayloadStatus fork block parentBlock⟩) := by
   rw [parentVotersOf, Finset.mem_filter, mem_activeMembers]
   have supports : (store.latestMessages[v]?.any fun message =>
       (store.getSupportedNode message).toOption.any
         (· ∈ [⟨block.parentRoot, .pending⟩,
-          ⟨block.parentRoot, parentPayloadStatus block parentBlock⟩])) = true ↔
+          ⟨block.parentRoot, parentPayloadStatus fork block parentBlock⟩])) = true ↔
       ∃ message supported, store.latestMessages[v]? = some message ∧
         store.getSupportedNode message = .ok supported ∧
         (supported = ⟨block.parentRoot, .pending⟩ ∨
-          supported = ⟨block.parentRoot, parentPayloadStatus block parentBlock⟩) := by
+          supported = ⟨block.parentRoot, parentPayloadStatus fork block parentBlock⟩) := by
     cases latest : store.latestMessages[v]? with
     | none => simp
     | some message =>
@@ -447,7 +447,7 @@ This is the store's form of the discount of arXiv 2405.00549v4, Definition 5.
 No hypothesis orders the slots of the two blocks. -/
 theorem exists_stake_parentVotersOf_of_computeEmptySlotSupportDiscount {head root : Root}
     {balanceSource : BeaconState preset fork} {firstSlot : Slot}
-    {block parentBlock : BeaconBlock preset fork} {discount : Gwei}
+    {block parentBlock : ForkedBeaconBlock preset} {discount : Gwei}
     (blockOk : store.block root = .ok block)
     (parentOk : store.block block.parentRoot = .ok parentBlock)
     (firstOk : addChecked parentBlock.slot 1 = .ok firstSlot)
@@ -474,11 +474,11 @@ theorem exists_stake_parentVotersOf_of_computeEmptySlotSupportDiscount {head roo
       -- That child is the pending node of the block.
       (parentBlock.slot < block.slot →
         ∀ node ∈ [⟨block.parentRoot, .pending⟩,
-          ⟨block.parentRoot, parentPayloadStatus block parentBlock⟩],
+          ⟨block.parentRoot, parentPayloadStatus fork block parentBlock⟩],
           store.isAncestor ⟨root, .pending⟩ node = .ok true) := by
   have ancestry : parentBlock.slot < block.slot →
       ∀ node ∈ [⟨block.parentRoot, .pending⟩,
-        ⟨block.parentRoot, parentPayloadStatus block parentBlock⟩],
+        ⟨block.parentRoot, parentPayloadStatus fork block parentBlock⟩],
         store.isAncestor ⟨root, .pending⟩ node = .ok true := by
     intro lower node member
     rcases List.mem_pair.mp member with rfl | rfl
@@ -538,7 +538,7 @@ No hypothesis says which votes the store holds.
 So an honest voter may have cast a later vote that the store does not hold. -/
 theorem le_honest_parentVotersOf_of_computeEmptySlotSupportDiscount {J : Set ValidatorIndex}
     [DecidablePred (· ∈ J)] {head root : Root} {balanceSource : BeaconState preset fork}
-    {firstSlot lastSlot : Slot} {block parentBlock : BeaconBlock preset fork}
+    {firstSlot lastSlot : Slot} {block parentBlock : ForkedBeaconBlock preset}
     {participants : Std.TreeSet ValidatorIndex} {discount : Gwei}
     (blockOk : store.block root = .ok block)
     (parentOk : store.block block.parentRoot = .ok parentBlock)

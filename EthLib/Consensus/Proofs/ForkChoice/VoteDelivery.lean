@@ -95,7 +95,8 @@ theorem HonestVoteData.target_read {store other : Store preset fork}
     -- The anchor starts at an epoch boundary.
     (anchorAtBoundary : isStartSlotAtEpoch preset anchorBlock.slot = .ok true)
     -- Nonzero state roots prevent repeated header filling.
-    (nonzero : ∀ (root : Root) (block : BeaconBlock preset fork), store.blocks[root]? = some block →
+    (nonzero : ∀ (root : Root) (block : ForkedBeaconBlock preset),
+      store.blocks[root]? = some block →
       block.stateRoot ≠ Vector.replicate 32 0)
     {slot : Slot} {committeeIndex : CommitteeIndex} {data : AttestationData}
     (made : HonestVoteData config checks store slot committeeIndex data)
@@ -105,7 +106,7 @@ theorem HonestVoteData.target_read {store other : Store preset fork}
     --
     -- So a target read from lookahead at the anchor names the anchor only when that block is held.
     (holder : Store.Reachable config anchorState anchorBlock other)
-    {targetBlock : BeaconBlock preset fork}
+    {targetBlock : ForkedBeaconBlock preset}
     (known : other.blocks[data.target.root]? = some targetBlock) :
     ∃ head, store.getHead config = .ok head ∧
       store.getCheckpointBlock head.root data.target.epoch = .ok data.target.root := by
@@ -168,7 +169,7 @@ theorem VoteAt.data_target {anchor : Store preset fork}
     {committeeIndex : CommitteeIndex} {time n : ℕ} {attestation : Attestation preset fork}
     {indexed : IndexedAttestation preset fork}
     (vote : VoteAt e v slot committeeIndex time n attestation indexed)
-    (nonzero : ∀ (root : Root) (block : BeaconBlock preset fork),
+    (nonzero : ∀ (root : Root) (block : ForkedBeaconBlock preset),
       ((e.world n).state v).blocks[root]? = some block →
         block.stateRoot ≠ Vector.replicate 32 0) :
     ((e.world n).state v).getCheckpointBlock attestation.data.beaconBlockRoot
@@ -564,7 +565,7 @@ private theorem epoch_recent_at_next_slot {slot next : Slot}
 open EthLib.Consensus.Store in
 /-- Known blocks, a recent target and a past slot discharge the wire attestation checks. -/
 private theorem validateOnAttestation_of_facts {store : Store preset fork}
-    {attestation : Attestation preset fork} {target voted : BeaconBlock preset fork}
+    {attestation : Attestation preset fork} {target voted : ForkedBeaconBlock preset}
     {current : Slot} (currentOk : store.getCurrentSlot config = .ok current)
     (recent : attestation.data.target.epoch = computeEpochAtSlot preset current ∨
       attestation.data.target.epoch = saturatingSub (computeEpochAtSlot preset current) 1)
@@ -633,7 +634,7 @@ theorem VoteAt.accepted_of_target_known {anchor : Store preset fork}
       withTarget.checkpointState attestation.data.target = .ok targetState →
       checkAttestationCommittees config targetState attestation = .ok ())
     (nBound : (e.world n).time ≤ last) (kBound : (e.world k).time ≤ last)
-    {targetBlock : BeaconBlock preset fork}
+    {targetBlock : ForkedBeaconBlock preset}
     (known : ((e.world k).state w).blocks[attestation.data.target.root]? = some targetBlock)
     (valid : ((e.world k).state w).validateOnAttestation config attestation false = .ok ()) :
     ((∃ after, ((e.world k).state w).onAttestation config checks attestation .wire = .ok after) ∧
@@ -652,7 +653,8 @@ theorem VoteAt.accepted_of_target_known {anchor : Store preset fork}
     e.targetState_fixedChecks anchored start honest sourceStored sourceRead
   have reached := e.reachable
     (fun u hu => (start u hu).symm ▸ EthLib.Consensus.Store.Reachable.anchor anchored) k w receiver
-  obtain ⟨receiverBase, receiverBaseFound, _, _⟩ := reached.blockStatesFromParents known
+  obtain ⟨value, atFork⟩ := reached.block_of_fork known
+  obtain ⟨receiverBase, receiverBaseFound, _, _⟩ := reached.blockStatesFromParents (atFork ▸ known)
   have baseEq := e.blockStates_eq anchored (start v honest) (start w receiver)
     (agree (v, n) ⟨honest, nBound⟩ (w, k) ⟨receiver, kBound⟩) baseFound receiverBaseFound
   subst receiverBase
@@ -713,7 +715,7 @@ theorem VoteAt.accepted_at_slot_of_payloadVote {anchor : Store preset fork}
       attestation.data.target.epoch = saturatingSub (computeEpochAtSlot preset current) 1)
     (past : attestation.data.slot < current)
     (arrivalBound : (e.world arrival).time ≤ last) (nBound : (e.world n).time ≤ last)
-    {voted : BeaconBlock preset fork}
+    {voted : ForkedBeaconBlock preset}
     (votedKnown : ((e.world arrival).state w).blocks[attestation.data.beaconBlockRoot]? =
       some voted)
     (notFuture : voted.slot ≤ attestation.data.slot)
@@ -759,7 +761,7 @@ theorem VoteAt.accepted_at_next_slot_of_payloadVote {anchor : Store preset fork}
     (nextOk : addChecked slot 1 = .ok next)
     (currentOk : ((e.world arrival).state w).getCurrentSlot config = .ok next)
     (arrivalBound : (e.world arrival).time ≤ last) (nBound : (e.world n).time ≤ last)
-    {voted : BeaconBlock preset fork}
+    {voted : ForkedBeaconBlock preset}
     (votedKnown : ((e.world arrival).state w).blocks[attestation.data.beaconBlockRoot]? =
       some voted)
     (notFuture : voted.slot ≤ slot)
@@ -805,7 +807,7 @@ theorem VoteAt.validatePayloadVote_or_collision {Δ : ℕ} (sync : e.Synchronous
       ((e.world arrival).state w).onExecutionPayloadEnvelope config checks sources gloas signed =
         .ok after →
       ((e.world arrival).state w).isPayloadVerified gloas signed.message.beaconBlockRoot = true)
-    {voted : BeaconBlock preset fork}
+    {voted : ForkedBeaconBlock preset}
     (votedKnown : ((e.world arrival).state w).blocks[attestation.data.beaconBlockRoot]? =
       some voted) :
     ((e.world arrival).state w).validatePayloadVote gloas attestation voted = .ok () ∨
@@ -832,9 +834,9 @@ theorem VoteAt.validatePayloadVote_or_collision {Δ : ℕ} (sync : e.Synchronous
   -- A full head has its payload verified at the voter, and synchrony delivers it.
   have verified := Store.isPayloadVerified_of_getHead gloas headOk status
   rw [← rootEq] at verified
-  obtain ⟨st, stFound, -⟩ :=
-    Store.Reachable.blockStatesFromParents
-      (e.reachable_of_start (startReceiver ▸ Store.Reachable.anchor anchored) arrival) votedKnown
+  have arrived := e.reachable_of_start (startReceiver ▸ Store.Reachable.anchor anchored) arrival
+  obtain ⟨value, atFork⟩ := arrived.block_of_fork votedKnown
+  obtain ⟨st, stFound, -⟩ := arrived.blockStatesFromParents (atFork ▸ votedKnown)
   rcases e.payloadVerified_of_partiallySynchronous sync gloas anchored honest receiver
       startVoter startReceiver (by rw [vote.atTime, Nat.max_zero]; exact late) arrivalBound
       closed verified ⟨st, stFound⟩ with delivered | collision
@@ -864,7 +866,7 @@ theorem VoteAt.accepted_at_next_slot (preGloas : fork < .glamsterdam) {anchor : 
     (nextOk : addChecked slot 1 = .ok next)
     (currentOk : ((e.world arrival).state w).getCurrentSlot config = .ok next)
     (arrivalBound : (e.world arrival).time ≤ last) (nBound : (e.world n).time ≤ last)
-    {voted : BeaconBlock preset fork}
+    {voted : ForkedBeaconBlock preset}
     (votedKnown : ((e.world arrival).state w).blocks[attestation.data.beaconBlockRoot]? =
       some voted)
     (notFuture : voted.slot ≤ slot)
@@ -909,7 +911,7 @@ theorem VoteAt.recorded_at_slot {Δ : ℕ} (sync : e.Synchronous Δ)
       ((e.world arrival).view w) ((e.world arrival).state w))
     (counted : v ∉ ((e.world arrival).state w).equivocatingIndices)
     (later : arrival ≤ endpoint) (arrivalBound : (e.world arrival).time ≤ last)
-    {voted : BeaconBlock preset fork}
+    {voted : ForkedBeaconBlock preset}
     (votedKnown : ((e.world arrival).state w).blocks[attestation.data.beaconBlockRoot]? =
       some voted)
     (notFuture : voted.slot ≤ attestation.data.slot)
@@ -967,7 +969,7 @@ theorem VoteAt.recorded_at_next_slot {Δ : ℕ} (sync : e.Synchronous Δ)
       ((e.world arrival).view w) ((e.world arrival).state w))
     (counted : v ∉ ((e.world arrival).state w).equivocatingIndices)
     (later : arrival ≤ endpoint) (arrivalBound : (e.world arrival).time ≤ last)
-    {voted : BeaconBlock preset fork}
+    {voted : ForkedBeaconBlock preset}
     (votedKnown : ((e.world arrival).state w).blocks[attestation.data.beaconBlockRoot]? =
       some voted)
     (notFuture : voted.slot ≤ slot)
@@ -1113,7 +1115,7 @@ local notation "FitsFinal" n:arg v:arg a:arg j:arg w:arg =>
   ((S n v).getCheckpointBlock (Attestation.data a).beaconBlockRoot
     (S j w).finalizedCheckpoint.epoch = .ok (S j w).finalizedCheckpoint.root)
 local notation "Nonzero" n:arg v:arg =>
-  (∀ (r : Root) (b : BeaconBlock preset fork), (S n v).blocks[r]? = some b →
+  (∀ (r : Root) (b : ForkedBeaconBlock preset), (S n v).blocks[r]? = some b →
     b.stateRoot ≠ Vector.replicate 32 0)
 local notation "Held" k:arg w:arg v:arg s:arg =>
   (∃ (a : Attestation preset fork) (m : Message preset fork), m ∈ (e.world k).view w ∧

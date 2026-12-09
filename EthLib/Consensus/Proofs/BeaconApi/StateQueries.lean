@@ -54,10 +54,11 @@ private theorem reachable_anchor_stateRoot
 
 /-- In a reachable store, the state after a known block has the state root of the block. -/
 theorem stateRoot_blockStates (reachable : Store.Reachable config anchorState anchorBlock store)
-    {root : Root} {state : BeaconState preset fork} {block : BeaconBlock preset fork}
+    {root : Root} {state : BeaconState preset fork} {block : ForkedBeaconBlock preset}
     (stateFound : store.blockStates[root]? = some state)
     (blockFound : store.blocks[root]? = some block) :
     stateRoot state = .ok block.stateRoot := by
+  obtain ⟨block, rfl⟩ := reachable.block_of_fork blockFound
   obtain ⟨kept, keptFound, isAnchor, notAnchor⟩ := reachable.blockStatesFromParents blockFound
   rw [stateFound, Option.some.injEq] at keptFound
   subst keptFound

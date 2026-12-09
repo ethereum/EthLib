@@ -47,7 +47,7 @@ The head slot is the slot of the head block, and the distance runs from it to th
 The optimistic flag is that of the head node, and the two flags of the node are those given. -/
 theorem syncingStatus_eq {config : Config} {store : Store preset fork}
     {optimistic : OptimisticStore preset fork} {isSyncing elOffline : Bool}
-    {head : ForkChoiceNode} {block : BeaconBlock preset fork} {current : Slot}
+    {head : ForkChoiceNode} {block : ForkedBeaconBlock preset} {current : Slot}
     (headed : store.getHead config = .ok head) (known : store.blocks[head.root]? = some block)
     (clock : store.getCurrentSlot config = .ok current) :
     syncingStatus config store optimistic isSyncing elOffline =
@@ -76,7 +76,7 @@ theorem syncingStatus_of_unknown_head {config : Config} {store : Store preset fo
 /-- The answer fails when the clock of the store cannot give a slot, and then with code 500. -/
 theorem syncingStatus_of_getCurrentSlot_error {config : Config} {store : Store preset fork}
     {optimistic : OptimisticStore preset fork} {isSyncing elOffline : Bool}
-    {head : ForkChoiceNode} {block : BeaconBlock preset fork} {fault : ForkChoiceError}
+    {head : ForkChoiceNode} {block : ForkedBeaconBlock preset} {fault : ForkChoiceError}
     (headed : store.getHead config = .ok head) (known : store.blocks[head.root]? = some block)
     (failed : store.getCurrentSlot config = .error fault) :
     syncingStatus config store optimistic isSyncing elOffline =

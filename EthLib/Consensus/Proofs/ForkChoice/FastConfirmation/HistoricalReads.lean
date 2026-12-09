@@ -286,7 +286,7 @@ public theorem Execution.carrier_delivered {Δ : ℕ} {anchor : Store preset for
     (sound : Invariant anchorState) (anchorSlot : anchorBlock.slot = anchorState.slot)
     (start : ∀ w ∈ J, e.start w = anchor) (nonzero : HeldBlockStateRootsNonzero (e := e) last)
     (agree : ∀ a ∈ J, ∀ b ∈ J, ∀ i j, (e.world i).time ≤ last → (e.world j).time ≤ last →
-      ∀ (r : Root) (left right : BeaconBlock preset fork),
+      ∀ (r : Root) (left right : ForkedBeaconBlock preset),
       ((e.world i).state a).blocks[r]? = some left →
       ((e.world j).state b).blocks[r]? = some right → left = right)
     {u w : ValidatorIndex} (sender : u ∈ J) (receiver : w ∈ J) {m k : ℕ}
@@ -294,7 +294,7 @@ public theorem Execution.carrier_delivered {Δ : ℕ} {anchor : Store preset for
     (bounded : (e.world k).time ≤ last)
     (upToDate : UpToDate config checks sources (e.world k).time ((e.world k).view w)
       ((e.world k).state w))
-    {root : Root} {block : BeaconBlock preset fork} {state : BeaconState preset fork}
+    {root : Root} {block : ForkedBeaconBlock preset} {state : BeaconState preset fork}
     (known : ((e.world m).state u).blocks[root]? = some block)
     (stored : ((e.world m).state u).blockStates[root]? = some state)
     (final : ((e.world m).state u).getCheckpointBlock root
@@ -311,7 +311,8 @@ public theorem Execution.carrier_delivered {Δ : ℕ} {anchor : Store preset for
       (start w receiver) (by simpa using late) bounded upToDate finalizedKnown known final with
     ⟨held, -⟩ | ⟨a, ha, b, hb, i, j, hi, hj, _, ⟨r, left, right⟩, found⟩
   · -- The receiver's state for the block is the sender's.
-    obtain ⟨post, postFound, -, -⟩ := reachedW.blockStatesFromParents held
+    obtain ⟨value, atFork⟩ := reachedW.block_of_fork held
+    obtain ⟨post, postFound, -, -⟩ := reachedW.blockStatesFromParents (atFork ▸ held)
     have same := e.blockStates_eq anchored (start u sender) (start w receiver)
       (agree u sender w receiver m k mBound bounded) stored postFound
     subst post
@@ -330,7 +331,7 @@ private theorem Execution.held_epoch_le_justified_of_late {Δ : ℕ}
     (sound : Invariant anchorState) (anchorSlot : anchorBlock.slot = anchorState.slot)
     (start : ∀ w ∈ J, e.start w = anchor) (nonzero : HeldBlockStateRootsNonzero (e := e) last)
     (agree : ∀ a ∈ J, ∀ b ∈ J, ∀ i j, (e.world i).time ≤ last → (e.world j).time ≤ last →
-      ∀ (r : Root) (left right : BeaconBlock preset fork),
+      ∀ (r : Root) (left right : ForkedBeaconBlock preset),
       ((e.world i).state a).blocks[r]? = some left →
       ((e.world j).state b).blocks[r]? = some right → left = right)
     {u w : ValidatorIndex} (sender : u ∈ J) (receiver : w ∈ J) {m k : ℕ}
@@ -349,7 +350,7 @@ private theorem Execution.held_epoch_le_justified_of_late {Δ : ℕ}
         checkpoint = state.currentJustifiedCheckpoint) ∨
       -- Or it is that checkpoint after justification and finalization on a held block's state.
       ∃ (root : Root) (block : BeaconBlock preset fork) (state pulled : BeaconState preset fork),
-        ((e.world m).state u).blocks[root]? = some block ∧
+        ((e.world m).state u).blocks[root]? = some ⟨fork, block⟩ ∧
         ((e.world m).state u).blockStates[root]? = some state ∧
         processJustificationAndFinalization config state = .ok pulled ∧
         checkpoint = pulled.currentJustifiedCheckpoint ∧
@@ -377,7 +378,7 @@ private theorem Execution.held_epoch_le_justified_of_late {Δ : ℕ}
   have notZero := anchorState_hash_nonzero anchored start nonzero sender mBound
   have finalRead := final below
   -- A held block that reads the checkpoint reaches the receiver.
-  have carry {root : Root} {state : BeaconState preset fork} {block : BeaconBlock preset fork}
+  have carry {root : Root} {state : BeaconState preset fork} {block : ForkedBeaconBlock preset}
       (known : ((e.world m).state u).blocks[root]? = some block)
       (stored : ((e.world m).state u).blockStates[root]? = some state)
       (read : ((e.world m).state u).getCheckpointBlock root checkpoint.epoch =
@@ -419,7 +420,7 @@ private theorem Execution.finalized_epoch_le_justified_of_late {Δ : ℕ} {ancho
     (sound : Invariant anchorState) (anchorSlot : anchorBlock.slot = anchorState.slot)
     (start : ∀ w ∈ J, e.start w = anchor) (nonzero : HeldBlockStateRootsNonzero (e := e) last)
     (agree : ∀ a ∈ J, ∀ b ∈ J, ∀ i j, (e.world i).time ≤ last → (e.world j).time ≤ last →
-      ∀ (r : Root) (left right : BeaconBlock preset fork),
+      ∀ (r : Root) (left right : ForkedBeaconBlock preset),
       ((e.world i).state a).blocks[r]? = some left →
       ((e.world j).state b).blocks[r]? = some right → left = right)
     -- Through `last`, a justified root reads each honest finalized checkpoint of no later epoch.
@@ -477,7 +478,7 @@ public theorem Execution.unrealized_epoch_le_justified_of_late {Δ : ℕ}
     (sound : Invariant anchorState) (anchorSlot : anchorBlock.slot = anchorState.slot)
     (start : ∀ w ∈ J, e.start w = anchor) (nonzero : HeldBlockStateRootsNonzero (e := e) last)
     (agree : ∀ a ∈ J, ∀ b ∈ J, ∀ i j, (e.world i).time ≤ last → (e.world j).time ≤ last →
-      ∀ (r : Root) (left right : BeaconBlock preset fork),
+      ∀ (r : Root) (left right : ForkedBeaconBlock preset),
       ((e.world i).state a).blocks[r]? = some left →
       ((e.world j).state b).blocks[r]? = some right → left = right)
     {u w : ValidatorIndex} (sender : u ∈ J) (receiver : w ∈ J) {m k : ℕ}
@@ -523,7 +524,7 @@ public theorem Execution.finalized_ancestor_of_heads {Δ last : ℕ} {anchor : S
     (start : ∀ w ∈ J, e.start w = anchor) (roots : HeldBlockStateRootsNonzero (e := e) last)
     -- Through `last`, honest stores agree on the block at each common root.
     (agree : ∀ a ∈ J, ∀ b ∈ J, ∀ i j, (e.world i).time ≤ last → (e.world j).time ≤ last →
-      ∀ (r : Root) (left right : BeaconBlock preset fork),
+      ∀ (r : Root) (left right : ForkedBeaconBlock preset),
       ((e.world i).state a).blocks[r]? = some left →
       ((e.world j).state b).blocks[r]? = some right → left = right)
     -- Through `last`, a justified root reads each honest finalized checkpoint of no later epoch.

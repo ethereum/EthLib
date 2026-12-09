@@ -65,7 +65,7 @@ Blocks and checkpoint states are only ever added. -/
 The clock of the later store must not be behind. -/
 theorem VoteOrigin.mono {validator : ValidatorIndex} {attestation : Attestation preset fork}
     (origin : store.VoteOrigin config validator attestation)
-    (blocks : ∀ {root : Root} {block : BeaconBlock preset fork},
+    (blocks : ∀ {root : Root} {block : ForkedBeaconBlock preset},
       store.blocks[root]? = some block → after.blocks[root]? = some block)
     (states : ∀ {checkpoint : Checkpoint} {state : BeaconState preset fork},
       store.checkpointStates[checkpoint]? = some state →
@@ -103,7 +103,7 @@ theorem VoteOrigin.exists_mem_committee {validator : ValidatorIndex}
 
 The latest votes of the store must come from attestations, with the facts behind them. -/
 theorem VotesHaveOrigins.exists_attestation_of_voteCountsFor (holds : store.VotesHaveOrigins config)
-    {node : ForkChoiceNode} {block : BeaconBlock preset fork} {v : ValidatorIndex}
+    {node : ForkChoiceNode} {block : ForkedBeaconBlock preset} {v : ValidatorIndex}
     (found : store.blocks[node.root]? = some block)
     (counts : store.voteCountsFor node v = true) :
     ∃ attestation, store.latestMessages[v]? = some (LatestMessage.ofAttestation attestation) ∧
@@ -125,7 +125,7 @@ theorem VotesHaveOrigins.exists_attestation_of_voteCountsFor (holds : store.Vote
 
 The latest votes of the store must come from attestations, with the facts behind them. -/
 theorem VotesHaveOrigins.slot_lt_of_voteCountsFor (holds : store.VotesHaveOrigins config)
-    {current : Slot} {node : ForkChoiceNode} {block : BeaconBlock preset fork}
+    {current : Slot} {node : ForkChoiceNode} {block : ForkedBeaconBlock preset}
     (slotOk : store.getCurrentSlot config = .ok current)
     (found : store.blocks[node.root]? = some block) {v : ValidatorIndex}
     (counts : store.voteCountsFor node v = true) :
@@ -210,7 +210,7 @@ theorem onAttestation_latestMessages_read_cases {checks : SignatureChecks}
   rcases foldl_recordVote_cases _ _ found with old | ⟨voter, rfl⟩
   · exact .inl (keptMessages ▸ old)
   obtain ⟨voted, epoch, root, past⟩ := validateOnAttestation_ok valid
-  have blocks : ∀ {root : Root} {block : BeaconBlock preset fork},
+  have blocks : ∀ {root : Root} {block : ForkedBeaconBlock preset},
       store.blocks[root]? = some block →
         (stored.updateLatestMessages attesters attestation).blocks[root]? = some block := by
     intro root block known

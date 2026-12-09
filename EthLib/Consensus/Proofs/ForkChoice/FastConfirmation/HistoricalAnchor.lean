@@ -50,13 +50,13 @@ public theorem Execution.isAncestor_getHead_of_historical_anchor_with [Decidable
     (callerUpToDate : UpToDate config checks sources (e.world n).time ((e.world n).view u)
       ((e.world n).state u))
     {head root : Root} {source : BeaconState preset fork}
-    {slot first last beforeBlock : Slot} {parent : BeaconBlock preset fork}
+    {slot first last beforeBlock : Slot} {parent : ForkedBeaconBlock preset}
     {parentParticipants : Std.TreeSet ValidatorIndex} {boost maximum : Gwei}
     (headNode : ∃ node, ((e.world n).state u).getHead config = .ok node ∧ node.root = head)
     (slotOk : ((e.world n).state u).getCurrentSlot config = .ok slot) {begin : UInt64}
     (beginOk : computeTimeAtSlotMs config genesisTimeMs slot = .ok begin)
     (timeEq : (e.world n).time = begin.toNat)
-    (blockOk : ((e.world n).state u).block root = .ok block)
+    (blockOk : ((e.world n).state u).block root = .ok ⟨fork, block⟩)
     (parentOk : ((e.world n).state u).block block.parentRoot = .ok parent)
     {checkpoint : Checkpoint}
     (sourceOk : ((e.world n).state u).checkpointState checkpoint = .ok source)
@@ -113,7 +113,7 @@ public theorem Execution.isAncestor_getHead_of_historical_anchor_with [Decidable
     {w : ValidatorIndex} (receiver : w ∈ J) {k : ℕ} (atTime : (e.world k).time = time)
     (upToDate : UpToDate config checks sources (e.world k).time ((e.world k).view w)
       ((e.world k).state w))
-    (known : ((e.world k).state w).blocks[root]? = some block)
+    (known : ((e.world k).state w).blocks[root]? = some ⟨fork, block⟩)
     (finality : ReceiverFinalityCovers (e := e) w k root block)
     {receiverHead : ForkChoiceNode} {state : BeaconState preset fork}
     {current : Slot} {receiverEpoch : Epoch} {score : Gwei}
@@ -156,7 +156,8 @@ public theorem Execution.isAncestor_getHead_of_historical_anchor_with [Decidable
     epochStartTimeOk historyCovers receiver atTime upToDate known finality receiverHeadOk
     receiverParent stateOk currentOk receiverEpochOk receiverNear receiverLastOk windowOk
     participantsOk exit absent registries
-  have applyHead (headRoute) := ancestor_head_of_window_margin anchored start membership
+  have applyHead (headRoute) := ancestor_head_of_window_margin (block := ⟨fork, block⟩) anchored
+    start membership
     receiver (by rw [atTime]) (UInt64.le_of_eq anchorSlot) absent receiverHeadOk stateOk
     tree known caller callerTime (by rw [atTime]; exact callerTime) drift reads upToDate
     (Store.block_ok_iff.mp parentOk) currentOk receiverEpochOk receiverNear firstOk receiverLastOk
@@ -191,13 +192,13 @@ public theorem Execution.isAncestor_getHead_of_historical_anchor [DecidablePred 
     (callerUpToDate : UpToDate config checks sources (e.world n).time ((e.world n).view u)
       ((e.world n).state u))
     {head root : Root} {source : BeaconState preset fork}
-    {slot first last beforeBlock : Slot} {parent : BeaconBlock preset fork}
+    {slot first last beforeBlock : Slot} {parent : ForkedBeaconBlock preset}
     {parentParticipants : Std.TreeSet ValidatorIndex} {boost maximum : Gwei}
     (headNode : ∃ node, ((e.world n).state u).getHead config = .ok node ∧ node.root = head)
     (slotOk : ((e.world n).state u).getCurrentSlot config = .ok slot) {begin : UInt64}
     (beginOk : computeTimeAtSlotMs config genesisTimeMs slot = .ok begin)
     (timeEq : (e.world n).time = begin.toNat)
-    (blockOk : ((e.world n).state u).block root = .ok block)
+    (blockOk : ((e.world n).state u).block root = .ok ⟨fork, block⟩)
     (parentOk : ((e.world n).state u).block block.parentRoot = .ok parent)
     {checkpoint : Checkpoint}
     (sourceOk : ((e.world n).state u).checkpointState checkpoint = .ok source)
@@ -255,7 +256,7 @@ public theorem Execution.isAncestor_getHead_of_historical_anchor [DecidablePred 
     {w : ValidatorIndex} (receiver : w ∈ J) {k : ℕ} (atTime : (e.world k).time = time)
     (upToDate : UpToDate config checks sources (e.world k).time ((e.world k).view w)
       ((e.world k).state w))
-    (known : ((e.world k).state w).blocks[root]? = some block)
+    (known : ((e.world k).state w).blocks[root]? = some ⟨fork, block⟩)
     (finality : ReceiverFinalityCovers (e := e) w k root block)
     {receiverHead : ForkChoiceNode} {state : BeaconState preset fork}
     {current : Slot} {receiverEpoch : Epoch} {score : Gwei}

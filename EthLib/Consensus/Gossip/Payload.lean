@@ -45,16 +45,16 @@ abbrev BlockHashOf (preset : Preset) (fork : Fork) :=
 /-- From Gloas: the highest gas limit that the payload of a block may have. -/
 def Store.getMaxPayloadGasLimit (store : Store preset fork) (gloas : .glamsterdam ≤ fork)
     (block : BeaconBlock preset fork) : Except ForkChoiceError UInt64 :=
-  walk block
+  walk ⟨fork, block⟩
 where
   /-- The walk from a block up to the closest ancestor that is full for its child. -/
-  walk (child : BeaconBlock preset fork) : Except ForkChoiceError UInt64 :=
+  walk (child : ForkedBeaconBlock preset) : Except ForkChoiceError UInt64 :=
     match store.blocks[child.parentRoot]? with
     -- The walk leaves the store, so the bid of the block bounds its payload.
     | none => pure (block.body.signedExecutionPayloadBid gloas).message.gasLimit
     | some parent =>
       -- The child builds on the payload of its parent, so the store holds that payload.
-      if parentPayloadStatus child parent = .full then do
+      if parentPayloadStatus fork child parent = .full then do
         let some envelope := (store.payloads gloas)[child.parentRoot]?
           | throw (.payloadNotVerified child.parentRoot)
         -- EIP-1559 bounds the next gas limit by that of the parent payload.
@@ -80,6 +80,10 @@ def validateExecutionPayloadEnvelope (config : Config) (checks : SignatureChecks
   -- IGNORE unless the block is known.
   match store.blocks[root]? with
   | none => return .ignore "envelope's block has not been seen"
+  | some forked =>
+  -- REJECT unless the block is of the fork of the envelope.
+  match forked.get? fork with
+  | none => return .reject "envelope's block is of another fork"
   | some block =>
   -- REJECT unless the block has a state, since a block without one failed validation.
   match store.blockStates[root]? with

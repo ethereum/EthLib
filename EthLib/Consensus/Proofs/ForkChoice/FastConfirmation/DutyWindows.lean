@@ -91,7 +91,7 @@ public theorem signerHead_of_duty {anchor : Store preset fork}
     (duty : MaySign config checks sources anchorState anchorBlock assignment genesisTimeMs v
       (e.world k').time ((e.world k').view v) ((e.world k').state v) data)
     (low : first ≤ (e.world k').time) (lt : (e.world k').time < T)
-    (k'Bound : (e.world k').time ≤ time) {checkpointBlock : BeaconBlock preset fork}
+    (k'Bound : (e.world k').time ≤ time) {checkpointBlock : ForkedBeaconBlock preset}
     (checkpointKnown : ((e.world k).state w).blocks[data.target.root]? = some checkpointBlock) :
     ∃ head, ((e.world k').state v).isAncestor ⟨head, .pending⟩ ⟨root, .pending⟩ = .ok true ∧
       ((e.world k').state v).getCheckpointBlock head data.target.epoch = .ok data.target.root := by
@@ -110,7 +110,7 @@ public theorem signerHead_of_duty {anchor : Store preset fork}
 
 Otherwise two honest stores collide on a block. -/
 public theorem justified_descends_of_duty {anchor : Store preset fork} {time T : ℕ}
-    {root : Root} {u : ValidatorIndex} {n : ℕ} {block : BeaconBlock preset fork}
+    {root : Root} {u : ValidatorIndex} {n : ℕ} {block : ForkedBeaconBlock preset}
     (anchored : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
     (start : ∀ w ∈ J, e.start w = anchor) (anchorSlot : anchorBlock.slot = anchorState.slot)
     (anchorBoundary : isStartSlotAtEpoch preset anchorBlock.slot = .ok true)

@@ -154,11 +154,11 @@ private theorem observedStart {Δ : ℕ} {anchor : Store preset fork} {limit : �
       ⟨epochEq, hashed, -⟩ | ⟨later, -⟩ | zero
     · obtain ⟨anchorRoot, anchorHashed, held⟩ := reachedN.anchor_known
       have rootEq := Except.ok.inj (hashed.symm.trans anchorHashed)
-      have blockEq : observedBlock = anchorBlock := by
+      have blockEq : observedBlock = ⟨fork, anchorBlock⟩ := by
         have found := Store.block_ok_iff.mp foundN
         rw [rootEq, held, Option.some.injEq] at found
         exact found.symm
-      rw [blockEq, epochEq, anchorSlot]
+      rw [blockEq, ForkedBeaconBlock.slot_mk, epochEq, anchorSlot]
       exact Nat.le_refl _
     · have fromRead {root : Root}
           (read : ((e.world m).state u).getCheckpointBlock root
@@ -217,7 +217,8 @@ private theorem observedStart {Δ : ℕ} {anchor : Store preset fork} {limit : �
         ((e.world n).state u).blockStates[root]? = some state := by
     obtain ⟨block, known⟩ := reachedM.known_of_blockState stored
     have knownN := e.blocks_of_le order known
-    obtain ⟨post, storedN, -, -⟩ := reachedN.blockStatesFromParents knownN
+    obtain ⟨_, atFork⟩ := reachedN.block_of_fork knownN
+    obtain ⟨post, storedN, -, -⟩ := reachedN.blockStatesFromParents (atFork ▸ knownN)
     have same := e.blockStates_eq anchored (start u caller) (start u caller)
       (agree u caller u caller m n mBound callBound) stored storedN
     subst post
@@ -535,7 +536,7 @@ private theorem finalized_start_anchor {Δ : ℕ}
 private theorem replaces_facts {store : Store preset fork} {after : FastConfirmationStore}
     {head base : Root} {slot : Slot} (slotOk : store.getCurrentSlot config = .ok slot)
     (replaces : store.ReplacesBase config after head base slot) :
-    ∃ observedBlock : BeaconBlock preset fork,
+    ∃ observedBlock : ForkedBeaconBlock preset,
       store.blocks[after.currentEpochObservedJustifiedCheckpoint.root]? = some observedBlock ∧
       (computeEpochAtSlot preset observedBlock.slot).toNat + 1 =
         (computeEpochAtSlot preset slot).toNat ∧
@@ -1422,8 +1423,9 @@ theorem Execution.segmentMembers_cover_of_run [DecidablePred (· ∈ J)] {Δ : �
     -- The call's observed justified checkpoint is on the chain of each member's parent.
     --
     -- It is at most two epochs before the parent's epoch.
-    (onChainAll : ∀ member ∈ members, ∀ (block parent : BeaconBlock preset fork),
-      ((e.world n).state u).block member = .ok block →
+    (onChainAll : ∀ member ∈ members,
+      ∀ (block : BeaconBlock preset fork) (parent : ForkedBeaconBlock preset),
+      ((e.world n).state u).block member = .ok ⟨fork, block⟩ →
       ((e.world n).state u).block block.parentRoot = .ok parent →
       SourceOnParentChain ((e.world n).state u) after.currentEpochObservedJustifiedCheckpoint
         block.parentRoot parent)

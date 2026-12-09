@@ -134,7 +134,8 @@ theorem eventsOfBlockImport_block {signed : SignedBeaconBlock preset fork}
       .ok (after, events))
     (emitted : .block event ∈ events) :
     SszType.hashTreeRoot signed.message = .ok event.block ∧ event.slot = signed.message.slot ∧
-      store.blocks[event.block]? = none ∧ after.blocks[event.block]? = some signed.message := by
+      store.blocks[event.block]? = none ∧
+        after.blocks[event.block]? = some ⟨fork, signed.message⟩ := by
   obtain ⟨root, rooted, handled, rfl⟩ := eventsOfBlockImport_ok imported
   cases known : store.blocks.contains root
   · simp only [known, Bool.false_eq_true, ↓reduceIte, List.mem_singleton,

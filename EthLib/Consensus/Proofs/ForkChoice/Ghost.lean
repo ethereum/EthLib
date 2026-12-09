@@ -107,7 +107,7 @@ variable (store : Store preset fork)
 
 /-- Each known block whose parent is known sits at a later slot than its parent. -/
 def ParentsBelow : Prop :=
-  ∀ (root : Root) (block parent : BeaconBlock preset fork), store.blocks[root]? = some block →
+  ∀ (root : Root) (block parent : ForkedBeaconBlock preset), store.blocks[root]? = some block →
     store.blocks[block.parentRoot]? = some parent → parent.slot < block.slot
 
 /-- The height of a root in the tree of the store.
@@ -154,12 +154,12 @@ def blockTree (lower : store.ParentsBelow) : BlockTree (Option Root) where
 
 variable {lower : store.ParentsBelow}
 
-theorem blockTree_parent_of {root : Root} {block : BeaconBlock preset fork}
+theorem blockTree_parent_of {root : Root} {block : ForkedBeaconBlock preset}
     (found : store.blocks[root]? = some block) :
     (blockTree lower).parent (some root) = some block.parentRoot := by
   simp [blockTree, treeParent, found]
 
-theorem blockTree_height_of {root : Root} {block : BeaconBlock preset fork}
+theorem blockTree_height_of {root : Root} {block : ForkedBeaconBlock preset}
     (found : store.blocks[root]? = some block) :
     (blockTree lower).height (some root) = block.slot.toNat + 2 := by
   simp [blockTree, treeHeight, found]
@@ -175,12 +175,12 @@ theorem blockTree_isChild_iff {child root : Root} :
 
 Each child is a held node of lower rank. -/
 theorem getNodeChildren_held (lower : store.ParentsBelow) {node : ForkChoiceNode}
-    {block : BeaconBlock preset fork} (found : store.blocks[node.root]? = some block) :
+    {block : ForkedBeaconBlock preset} (found : store.blocks[node.root]? = some block) :
     ∃ children, store.getNodeChildren node = .ok children ∧ ∀ child ∈ children,
       ∃ childBlock, store.blocks[child.root]? = some childBlock ∧
         store.nodeRank child < store.nodeRank node := by
   -- A child block sits at a later slot than its parent, so its rank is lower.
-  have climbs : ∀ (child : ForkChoiceNode) (childBlock : BeaconBlock preset fork),
+  have climbs : ∀ (child : ForkChoiceNode) (childBlock : ForkedBeaconBlock preset),
       child.payloadStatus = .pending → store.blocks[child.root]? = some childBlock →
       childBlock.parentRoot = node.root → store.nodeRank child < store.nodeRank node := by
     intro child childBlock pending childFound parent
@@ -216,7 +216,7 @@ theorem getNodeChildren_held (lower : store.ParentsBelow) {node : ForkChoiceNode
 
 /-- Before Gloas, the ancestor walk from a known block above the slot moves to its parent. -/
 theorem getAncestor_of_gt {node : ForkChoiceNode} {slot : Slot}
-    {block parent : BeaconBlock preset fork} (before : fork < .glamsterdam)
+    {block parent : ForkedBeaconBlock preset} (before : fork < .glamsterdam)
     (found : store.blocks[node.root]? = some block) (above : ¬ block.slot ≤ slot)
     (parentFound : store.blocks[block.parentRoot]? = some parent)
     (parentLower : parent.slot < block.slot) :
@@ -226,7 +226,7 @@ theorem getAncestor_of_gt {node : ForkChoiceNode} {slot : Slot}
 /-- A block whose parent descends from a node descends from it too.
 
 That needs the parent at an earlier slot than the block. -/
-theorem isAncestor_of_parent {root : Root} {block parent : BeaconBlock preset fork}
+theorem isAncestor_of_parent {root : Root} {block parent : ForkedBeaconBlock preset}
     {ancestor : ForkChoiceNode}
     (found : store.blocks[root]? = some block)
     (parentFound : store.blocks[block.parentRoot]? = some parent)
@@ -243,13 +243,13 @@ Each known parent must sit below its child.
 
 Each known block whose parent is unknown must sit at or below the slot. -/
 theorem getAncestor_ok_of_orphans_le (lower : store.ParentsBelow) {slot : Slot}
-    (orphansLe : ∀ (root : Root) (block : BeaconBlock preset fork),
+    (orphansLe : ∀ (root : Root) (block : ForkedBeaconBlock preset),
       store.blocks[root]? = some block → store.blocks[block.parentRoot]? = none →
       block.slot ≤ slot)
-    {node : ForkChoiceNode} {block : BeaconBlock preset fork}
+    {node : ForkChoiceNode} {block : ForkedBeaconBlock preset}
     (found : store.blocks[node.root]? = some block) :
     ∃ ancestor, store.getAncestor node slot = .ok ancestor := by
-  suffices ∀ (n : ℕ) (node : ForkChoiceNode) (block : BeaconBlock preset fork),
+  suffices ∀ (n : ℕ) (node : ForkChoiceNode) (block : ForkedBeaconBlock preset),
       block.slot.toNat = n → store.blocks[node.root]? = some block →
       ∃ ancestor, store.getAncestor node slot = .ok ancestor from
     this _ node block rfl found
@@ -277,10 +277,10 @@ Every block it climbs past, strictly between the start and the result, sits abov
 theorem getAncestor_climbs {node ancestor : ForkChoiceNode} {slot : Slot}
     (walk : store.getAncestor node slot = .ok ancestor) :
     (blockTree lower).Ancestor (some ancestor.root) (some node.root) ∧
-      (ancestor = node ∨ ∃ child, ∃ block parent : BeaconBlock preset fork,
+      (ancestor = node ∨ ∃ child, ∃ block parent : ForkedBeaconBlock preset,
         store.blocks[child]? = some block ∧ store.blocks[block.parentRoot]? = some parent ∧
         block.parentRoot = ancestor.root ∧
-        ancestor.payloadStatus = parentPayloadStatus block parent ∧
+        ancestor.payloadStatus = parentPayloadStatus fork block parent ∧
         (blockTree lower).Ancestor (some child) (some node.root)) ∧
       ∀ a, (blockTree lower).Ancestor (some ancestor.root) a →
         (blockTree lower).Ancestor a (some node.root) → a ≠ some ancestor.root →
@@ -306,7 +306,7 @@ theorem getAncestor_climbs {node ancestor : ForkChoiceNode} {slot : Slot}
 
 /-- The walk to the slot of a known block reaches that block when the block is in its chain. -/
 theorem getAncestor_root_eq {start node ancestor : ForkChoiceNode}
-    {block : BeaconBlock preset fork} (found : store.blocks[node.root]? = some block)
+    {block : ForkedBeaconBlock preset} (found : store.blocks[node.root]? = some block)
     (walk : store.getAncestor start block.slot = .ok ancestor)
     (above : (blockTree lower).Ancestor (some node.root) (some start.root)) :
     ancestor.root = node.root := by
@@ -327,7 +327,7 @@ theorem getAncestor_root_eq {start node ancestor : ForkChoiceNode}
     exact absurd rAbove (UInt64.lt_irrefl _)
 
 /-- A pending node descends from a known pending node exactly as in the tree. -/
-theorem isAncestor_iff {root : Root} {node : ForkChoiceNode} {block : BeaconBlock preset fork}
+theorem isAncestor_iff {root : Root} {node : ForkChoiceNode} {block : ForkedBeaconBlock preset}
     {result : Bool} (found : store.blocks[node.root]? = some block)
     (pending : node.payloadStatus = .pending)
     (computed : store.isAncestor ⟨root, .pending⟩ node = .ok result) :
@@ -493,7 +493,7 @@ end Votes
 /-- Before Gloas, the votes for a known pending node are its weight in the model.
 
 The voters are those that count in the given state, with their effective balances. -/
-theorem getAttestationScore_eq_weight {node : ForkChoiceNode} {block : BeaconBlock preset fork}
+theorem getAttestationScore_eq_weight {node : ForkChoiceNode} {block : ForkedBeaconBlock preset}
     {state : BeaconState preset fork} {score : Gwei} (before : fork < .glamsterdam)
     (found : store.blocks[node.root]? = some block) (pending : node.payloadStatus = .pending)
     (nodes : List ForkChoiceNode) (computed : store.getAttestationScore node state = .ok score) :
@@ -669,7 +669,7 @@ private theorem filterNodeTree_parent_of_gloas {config : Config} (gloas : .glams
 
 The store holds the parent at an earlier slot, and the parent descends from that root too. -/
 private theorem isAncestor_parentRoot_of_ne {root ancestor : Root}
-    {block : BeaconBlock preset fork}
+    {block : ForkedBeaconBlock preset}
     (found : store.blocks[root]? = some block)
     (descends : store.isAncestor ⟨root, .pending⟩ ⟨ancestor, .pending⟩ = .ok true)
     (ne : root ≠ ancestor) :
@@ -690,7 +690,7 @@ private theorem isAncestor_parentRoot_of_ne {root ancestor : Root}
   by_cases gloas : .glamsterdam ≤ fork
   · -- From Gloas the parent's pending node walks to the root that the stepped walk reaches.
     have same := getAncestor_root (store := store)
-      ⟨block.parentRoot, parentPayloadStatus block parent⟩ .pending ancestorBlock.slot
+      ⟨block.parentRoot, parentPayloadStatus fork block parent⟩ .pending ancestorBlock.slot
     rw [walk] at same
     cases pendingWalk : store.getAncestor ⟨block.parentRoot, .pending⟩ ancestorBlock.slot with
     | error e => simp [pendingWalk, Functor.map, Except.map] at same
@@ -738,7 +738,7 @@ theorem viable_of_ancestor {config : Config} {root member : Root}
       · exact .inr rest
   -- Walk down the filtered tree from the root, by the slot of the node, until the member.
   have walkDown : ∀ s, ∀ r : Root, (⟨r, .pending⟩ : ForkChoiceNode) ∈ nodes →
-      ∀ block : BeaconBlock preset fork, store.blocks[r]? = some block → block.slot.toNat = s →
+      ∀ block : ForkedBeaconBlock preset, store.blocks[r]? = some block → block.slot.toNat = s →
       store.isAncestor ⟨r, .pending⟩ ⟨member, .pending⟩ = .ok true →
       store.isAncestor ⟨store.justifiedCheckpoint.root, .pending⟩ ⟨member, .pending⟩ =
           .ok true ∨ (⟨member, .pending⟩ : ForkChoiceNode) ∈ nodes := by
@@ -970,7 +970,7 @@ def boostScore : ℕ :=
 /-- Before Gloas and without a boost, the weight of a known pending node is its weight in the model.
 
 The weights read a tally of the votes of the given state. -/
-theorem getWeight_eq_weight {node : ForkChoiceNode} {block : BeaconBlock preset fork}
+theorem getWeight_eq_weight {node : ForkChoiceNode} {block : ForkedBeaconBlock preset}
     {weightValue : Gwei} (before : fork < .glamsterdam)
     (noBoost : store.proposerBoostRoot = Vector.replicate 32 0)
     (tallied : tally = .ok (store.tallyVotes state))
@@ -986,7 +986,7 @@ theorem getWeight_eq_weight {node : ForkChoiceNode} {block : BeaconBlock preset 
 The boost is a vote for the boosted block, with the score of the boost as its stake.
 
 The weights read a tally of the votes of the given state. -/
-theorem getWeight_eq_weight_withBoost {node : ForkChoiceNode} {block : BeaconBlock preset fork}
+theorem getWeight_eq_weight_withBoost {node : ForkChoiceNode} {block : ForkedBeaconBlock preset}
     {weightValue : Gwei} (before : fork < .glamsterdam)
     (tallied : tally = .ok (store.tallyVotes state))
     (found : store.blocks[node.root]? = some block) (pending : node.payloadStatus = .pending)
@@ -1083,7 +1083,7 @@ private theorem getHeadFrom_eq_ghost_of_weights {ν : Type} {V : Finset ν} {w :
     {G : View ν (Option Root) (blockTree lower)} {nodes : List ForkChoiceNode}
     (before : fork < .glamsterdam) (tree : store.getFilteredNodeTree config = .ok nodes)
     (blocks : G.blocks = (view lower nodes).blocks)
-    (weighs : ∀ {node : ForkChoiceNode} {block : BeaconBlock preset fork} {weightValue : Gwei},
+    (weighs : ∀ {node : ForkChoiceNode} {block : ForkedBeaconBlock preset} {weightValue : Gwei},
       store.blocks[node.root]? = some block → node.payloadStatus = .pending →
       store.getWeight config tally node = .ok weightValue →
         weightValue.toNat = weight V w G (some node.root)) :
@@ -1381,7 +1381,7 @@ theorem getHead_eq_ghost_withBoost {nodes : List ForkChoiceNode} {head : ForkCho
 private theorem getAncestor_ok_of_viable_ancestor {nodes : List ForkChoiceNode}
     (before : fork < .glamsterdam) (tree : store.getFilteredNodeTree config = .ok nodes) :
     ∀ {n : ℕ} {start : Root}, (∃ m ∈ nodes, m.root = start) →
-      ∀ {root : Root} {rootBlock : BeaconBlock preset fork},
+      ∀ {root : Root} {rootBlock : ForkedBeaconBlock preset},
         (blockTree lower).parent^[n] (some start) = some root →
         store.blocks[root]? = some rootBlock →
         (blockTree lower).Ancestor (some store.justifiedCheckpoint.root) (some root) →

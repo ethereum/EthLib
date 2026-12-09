@@ -346,7 +346,7 @@ def getNodeChildren (node : ForkChoiceNode) : Except ForkChoiceError (List ForkC
     if .glamsterdam ≤ fork ∧ !built.isEmpty then do
       let parent ← store.block node.root
       return built.filterMap fun (root, block) =>
-        if parentPayloadStatus block parent = node.payloadStatus then some ⟨root, .pending⟩
+        if parentPayloadStatus fork block parent = node.payloadStatus then some ⟨root, .pending⟩
         else none
     -- Before Gloas, the pending nodes of those blocks.
     else return built.map fun (root, _) => ⟨root, .pending⟩

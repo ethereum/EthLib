@@ -38,7 +38,7 @@ variable {config : Config} {store : Store preset fork} {optimistic : OptimisticS
 Each latest vote of the store must come from an attestation, with the facts behind it. -/
 theorem VotesHaveOrigins.exists_attestation_of_mem_supportersOf
     (holds : store.VotesHaveOrigins config) {state : BeaconState preset fork}
-    {node : ForkChoiceNode} {block : BeaconBlock preset fork} {v : ValidatorIndex}
+    {node : ForkChoiceNode} {block : ForkedBeaconBlock preset} {v : ValidatorIndex}
     (found : store.blocks[node.root]? = some block)
     (supporter : v ∈ store.supportersOf state node) :
     ∃ attestation, store.latestMessages[v]? = some (LatestMessage.ofAttestation attestation) ∧
@@ -55,7 +55,7 @@ theorem VotesHaveOrigins.exists_attestation_of_mem_supportersOf
 
 Each latest vote of the store must come from an attestation, with the facts behind it. -/
 theorem VotesHaveOrigins.slot_mem_range_of_mem_supportersOf (holds : store.VotesHaveOrigins config)
-    {state : BeaconState preset fork} {root : Root} {block : BeaconBlock preset fork}
+    {state : BeaconState preset fork} {root : Root} {block : ForkedBeaconBlock preset}
     {currentSlot startSlot lastSlot : Slot} {v : ValidatorIndex}
     -- The range starts at or before the slot of the block.
     (blockOk : store.block root = .ok block) (startLe : startSlot ≤ block.slot)
@@ -136,7 +136,7 @@ private theorem tally_stake {state : BeaconState preset fork}
 /-- A viable block not covered by justification has its parent at or above justification. -/
 private theorem justified_below_parent (lower : store.ParentsBelow)
     (before : fork < .glamsterdam)
-    {nodes : List ForkChoiceNode} {root : Root} {block parent : BeaconBlock preset fork}
+    {nodes : List ForkChoiceNode} {root : Root} {block parent : ForkedBeaconBlock preset}
     (known : store.blocks[root]? = some block)
     (parentKnown : store.blocks[block.parentRoot]? = some parent)
     (tree : store.getFilteredNodeTree config = .ok nodes)
@@ -168,7 +168,7 @@ open Models.ForkChoice in
 Each position of the state's registry must fit a 64-bit index. -/
 private theorem stake_le_weight_of_gloas (lower : store.ParentsBelow) (gloas : .glamsterdam ≤ fork)
     {state : BeaconState preset fork} (indexable : state.RegistryIndexable)
-    {nodes : List ForkChoiceNode} {target : ForkChoiceNode} {block : BeaconBlock preset fork}
+    {nodes : List ForkChoiceNode} {target : ForkChoiceNode} {block : ForkedBeaconBlock preset}
     (found : store.blocks[target.root]? = some block)
     (P : ValidatorIndex → Prop) [DecidablePred P]
     (supported : ∀ v ∈ ((unslashedActiveBalances state).map (·.1)).toFinset, P v →
@@ -211,7 +211,7 @@ theorem isAncestor_getHead_of_duty_support
     (stateOk : store.checkpointState store.justifiedCheckpoint = .ok state)
     (tree : store.getFilteredNodeTree config = .ok nodes)
     (viable : (⟨root, .pending⟩ : ForkChoiceNode) ∈ nodes)
-    {block parent : BeaconBlock preset fork}
+    {block parent : ForkedBeaconBlock preset}
     (known : store.blocks[root]? = some block)
     (early : .glamsterdam ≤ fork →
       ∃ current, store.getCurrentSlot config = .ok current ∧ block.slot < current)
@@ -310,7 +310,7 @@ This holds under the tally of any balance source. -/
 theorem not_isOneConfirmed_of_slot_eq_current
     {anchorState : BeaconState preset fork} {anchorBlock : BeaconBlock preset fork}
     (forward : Store.ForwardReachable config anchorState anchorBlock store)
-    {current : Slot} {root head : Root} {block : BeaconBlock preset fork}
+    {current : Slot} {root head : Root} {block : ForkedBeaconBlock preset}
     {source : BeaconState preset fork}
     (slotOk : store.getCurrentSlot config = .ok current)
     (found : store.blocks[root]? = some block) (atCurrent : block.slot = current) :

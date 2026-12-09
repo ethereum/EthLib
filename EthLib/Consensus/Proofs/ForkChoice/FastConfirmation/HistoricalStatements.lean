@@ -31,7 +31,7 @@ def CountedState (store : Store preset fork) (config : Config)
     (state : BeaconState preset fork) : Prop :=
   ∃ (root : Root) (base : BeaconState preset fork), store.blockStates[root]? = some base ∧
     (state = base ∨ ∃ (checks : SignatureChecks) (slot : Slot) (childRoot : Root)
-      (child : BeaconBlock preset fork), store.blocks[childRoot]? = some child ∧
+      (child : ForkedBeaconBlock preset), store.blocks[childRoot]? = some child ∧
       child.parentRoot = root ∧ slot ≤ child.slot ∧
       processSlots config checks base slot = .ok state)
 
@@ -65,7 +65,7 @@ def exitReserve (config : Config) (source : BeaconState preset fork) : Nat :=
 
 /-- Every block held by the store has a nonzero state root. -/
 def HeldStateRootsNonzero (store : Store preset fork) : Prop :=
-  ∀ (r : Root) (b : BeaconBlock preset fork), store.blocks[r]? = some b →
+  ∀ (r : Root) (b : ForkedBeaconBlock preset), store.blocks[r]? = some b →
     b.stateRoot ≠ Vector.replicate 32 0
 
 variable {e : Execution (honestForkChoice config checks sources anchorState anchorBlock
@@ -105,7 +105,7 @@ The receiver's head descends from the parent, and the window starts at the slot 
 The window ends at the slot before the receiver's current slot.
 
 A theorem derives it from a source on the parent's chain, or two honest stores collide. -/
-def SourceWindowReadsAbove (parentRoot : Root) (parent : BeaconBlock preset fork)
+def SourceWindowReadsAbove (parentRoot : Root) (parent : ForkedBeaconBlock preset)
     (call last : Nat) (source : BeaconState preset fork) : Prop :=
   ∀ w ∈ J, ∀ k (head : ForkChoiceNode) state current first finish maximum,
     (e.world call).time ≤ (e.world k).time → (e.world k).time ≤ last →
@@ -121,7 +121,7 @@ def SourceWindowReadsAbove (parentRoot : Root) (parent : BeaconBlock preset fork
         finish = .ok sourceMaximum
 
 /-- The source reads above a parent up to a horizon hold up to any earlier horizon. -/
-theorem SourceWindowReadsAbove.of_le {parentRoot : Root} {parent : BeaconBlock preset fork}
+theorem SourceWindowReadsAbove.of_le {parentRoot : Root} {parent : ForkedBeaconBlock preset}
     {call last earlier : Nat} {source : BeaconState preset fork}
     (reads : SourceWindowReadsAbove (e := e) parentRoot parent call last source)
     (le : earlier ≤ last) :
@@ -142,7 +142,7 @@ The window ends at the slot before the store's current slot.
 
 The vote has an origin, and the members are the committees of the head state in the window. -/
 def VoteInHeadWindow (config : Config) (store : Store preset fork) (parentRoot : Root)
-    (parent : BeaconBlock preset fork) (members : Std.TreeSet ValidatorIndex)
+    (parent : ForkedBeaconBlock preset) (members : Std.TreeSet ValidatorIndex)
     (v : ValidatorIndex) (attestation : Attestation preset fork) : Prop :=
   ∃ (head : ForkChoiceNode) (current first finish : Slot) (epoch : Epoch),
     store.getHead config = .ok head ∧
@@ -192,7 +192,7 @@ The receiver's epoch is at most two epochs after the parent's.
 Its justified epoch is at least the source checkpoint's, and its justified block reads it.
 
 The window starts at the slot after the parent and ends at the slot before the receiver's slot. -/
-def WindowMarginDriftNear (parentRoot : Root) (parent : BeaconBlock preset fork)
+def WindowMarginDriftNear (parentRoot : Root) (parent : ForkedBeaconBlock preset)
     (call last : Nat) (checkpoint : Checkpoint) (source : BeaconState preset fork) (shift : Nat) :
     Prop :=
   ∀ w ∈ J, ∀ k (head : ForkChoiceNode) state score sourceScore current epoch first finish maximum
@@ -226,7 +226,7 @@ def WindowMarginDriftNear (parentRoot : Root) (parent : BeaconBlock preset fork)
         sourceScore.toNat + shift
 
 /-- The drift bound above a parent up to a horizon holds up to any earlier horizon. -/
-theorem WindowMarginDriftNear.of_le {parentRoot : Root} {parent : BeaconBlock preset fork}
+theorem WindowMarginDriftNear.of_le {parentRoot : Root} {parent : ForkedBeaconBlock preset}
     {call last earlier : Nat} {checkpoint : Checkpoint} {source : BeaconState preset fork}
     {shift : Nat}
     (drift : WindowMarginDriftNear (e := e) parentRoot parent call last checkpoint source shift)
@@ -245,7 +245,7 @@ It asks it only of the receivers that the drift bound reads.
 The read is the source's block at the source's epoch, on the justified block's own chain.
 
 Two honest stores may collide instead. -/
-def EarlyJustifiedReadsSource (parentRoot : Root) (parent : BeaconBlock preset fork)
+def EarlyJustifiedReadsSource (parentRoot : Root) (parent : ForkedBeaconBlock preset)
     (call last : Nat) (checkpoint target : Checkpoint) : Prop :=
   ∀ w ∈ J, ∀ k (head : ForkChoiceNode) epoch,
     (e.world call).time ≤ (e.world k).time → (e.world k).time ≤ last →
@@ -269,7 +269,7 @@ Its justified epoch is at least the checkpoint's, and its justified block reads 
 It asks it only of the receivers that the drift bound reads.
 
 Two honest stores may collide instead. -/
-def NearJustifiedReadsSource (parentRoot : Root) (parent : BeaconBlock preset fork)
+def NearJustifiedReadsSource (parentRoot : Root) (parent : ForkedBeaconBlock preset)
     (call last : Nat) (checkpoint : Checkpoint) (bound : Epoch) : Prop :=
   ∀ w ∈ J, ∀ k (head : ForkChoiceNode) epoch,
     (e.world call).time ≤ (e.world k).time → (e.world k).time ≤ last →
@@ -285,7 +285,7 @@ def NearJustifiedReadsSource (parentRoot : Root) (parent : BeaconBlock preset fo
         checkpoint.epoch = .ok checkpoint.root) ∨ HonestCollision (e := e) last
 
 /-- With no collision up to a horizon, the reads hold up to any earlier horizon. -/
-theorem NearJustifiedReadsSource.of_le {parentRoot : Root} {parent : BeaconBlock preset fork}
+theorem NearJustifiedReadsSource.of_le {parentRoot : Root} {parent : ForkedBeaconBlock preset}
     {call last earlier : Nat} {checkpoint : Checkpoint} {bound : Epoch}
     (reads : NearJustifiedReadsSource (e := e) parentRoot parent call last checkpoint bound)
     (le : earlier ≤ last) (clear : ¬HonestCollision (e := e) last) :
@@ -420,7 +420,7 @@ theorem Execution.anchor_stateRoot_nonzero {anchor : Store preset fork}
   obtain ⟨root, _, anchorFound⟩ := (e.forwardReachableWith
     (fun w hw => (anchored w hw) ▸ Store.ForwardReachableWith.anchor anchorStore) n u
       honest).reachable.anchor_known
-  exact roots u honest n inTime root anchorBlock anchorFound
+  exact roots u honest n inTime root ⟨fork, anchorBlock⟩ anchorFound
 
 omit [DecidablePred (· ∈ J)] in
 open Serialization.Ssz SszType in
@@ -466,7 +466,7 @@ theorem honestHeadsCover_mono {root : Root} {first first' last last' : ℕ}
 def HonestHoldsFrom (root : Root) (first last : Nat) : Prop :=
   ∀ w ∈ J, ∀ k, first ≤ (e.world k).time → (e.world k).time ≤ last →
     UpToDate config checks sources (e.world k).time ((e.world k).view w) ((e.world k).state w) →
-    ∃ block : BeaconBlock preset fork, ((e.world k).state w).blocks[root]? = some block
+    ∃ block : ForkedBeaconBlock preset, ((e.world k).state w).blocks[root]? = some block
 
 /-- The root is viable at one time in every up-to-date honest store at that time.
 

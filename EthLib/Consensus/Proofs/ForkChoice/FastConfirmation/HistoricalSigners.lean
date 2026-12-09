@@ -45,7 +45,7 @@ private theorem counted_stake_large {anchor : Store preset fork} {g : ForkedBeac
     {root : Root} {base counted : BeaconState preset fork}
     (held : ((e.world k).state w).blockStates[root]? = some base)
     (shape : counted = base ∨
-      ∃ (state : BeaconState preset fork) (childRoot : Root) (child : BeaconBlock preset fork),
+      ∃ (state : BeaconState preset fork) (childRoot : Root) (child : ForkedBeaconBlock preset),
         ((e.world k).state w).blocks[childRoot]? = some child ∧ child.parentRoot = root ∧
         state.slot < child.slot ∧
         (state = base ∨ ∃ slot, processSlots config checks base slot = .ok state) ∧
@@ -121,7 +121,7 @@ theorem Execution.justifiedSigned_at [DecidablePred (· ∈ J)] {anchor : Store 
     -- That bound must hold for each state that the store counts in.
     (fewCounted : ∀ (root : Root) (base state : BeaconState preset fork) (total : Gwei),
       ((e.world k).state w).blockStates[root]? = some base →
-      (state = base ∨ ∃ (slot : Slot) (childRoot : Root) (child : BeaconBlock preset fork),
+      (state = base ∨ ∃ (slot : Slot) (childRoot : Root) (child : ForkedBeaconBlock preset),
         ((e.world k).state w).blocks[childRoot]? = some child ∧ child.parentRoot = root ∧
         slot ≤ child.slot ∧ processSlots config checks base slot = .ok state) →
       ((e.world k).state w).getCheckpointBlock root
@@ -275,7 +275,9 @@ theorem Execution.justifiedSigned_at [DecidablePred (· ∈ J)] {anchor : Store 
         countedEpoch.1 (insideHeld held) totalOk
     · -- Caching a slot keeps the registry, the balances and the slot that the count reads.
       obtain ⟨_, rfl⟩ := processSlot_ok countedOk
-      obtain ⟨childState, childStored, -⟩ := reached.reachable.blockStatesFromParents childFound
+      obtain ⟨value, atFork⟩ := reached.reachable.block_of_fork childFound
+      obtain ⟨childState, childStored, -⟩ :=
+        reached.reachable.blockStatesFromParents (atFork ▸ childFound)
       have childSlot := reached.reachable.blockState_slot_eq anchorSlot childFound childStored
       rcases path with rfl | ⟨reachedSlot, slotsOk⟩
       · exact fewCounted root state state total held (.inl rfl) walk epochLt justifiedLe

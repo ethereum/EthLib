@@ -28,7 +28,7 @@ Some checks accept every signature, so this says nothing on signatures. -/
 def BlockStatesFromParents (config : Config) (allowed : SignatureChecks → Prop)
     (anchorState : BeaconState preset fork) (anchorBlock : BeaconBlock preset fork)
     (store : Store preset fork) : Prop :=
-  ∀ ⦃root : Root⦄ ⦃block : BeaconBlock preset fork⦄, store.blocks[root]? = some block →
+  ∀ ⦃root : Root⦄ ⦃block : BeaconBlock preset fork⦄, store.blocks[root]? = some ⟨fork, block⟩ →
     ∃ state, store.blockStates[root]? = some state ∧
       -- A known anchor block has the anchor state.
       --
@@ -56,7 +56,7 @@ variable {config : Config} {anchorState : BeaconState preset fork}
 theorem Store.Reachable.anchor_known
     (reachable : Store.Reachable config anchorState anchorBlock store) :
     ∃ root, SszType.hashTreeRoot anchorBlock = .ok root ∧
-      store.blocks[root]? = some anchorBlock := by
+      store.blocks[root]? = some ⟨fork, anchorBlock⟩ := by
   induction reachable with
   | anchor made =>
     obtain ⟨anchorRoot, hashed, blocks, -⟩ := getForkchoiceStore_maps made
@@ -85,6 +85,42 @@ theorem Store.Reachable.anchor_known
     obtain ⟨r, h, f⟩ := ih
     exact ⟨r, h, blocks ▸ f⟩
 
+/-- Each block of a reachable store is a block of the store's fork. -/
+theorem Store.Reachable.block_of_fork
+    (reachable : Store.Reachable config anchorState anchorBlock store) {root : Root}
+    {block : ForkedBeaconBlock preset} (found : store.blocks[root]? = some block) :
+    ∃ value : BeaconBlock preset fork, block = ⟨fork, value⟩ := by
+  induction reachable generalizing root block with
+  | anchor made =>
+    obtain ⟨anchorRoot, -, blocks, -⟩ := getForkchoiceStore_maps made
+    rw [blocks, getElem?_insert_root] at found
+    split at found
+    · exact ⟨anchorBlock, (Option.some.inj found).symm⟩
+    · simp at found
+  | tick _ ticked ih =>
+    obtain ⟨-, -, blocks, -⟩ := Store.onTick_frame ticked
+    exact ih (blocks ▸ found)
+  | @block _ _ _ _ _ _ added ih =>
+    rcases Store.onBlock_same_or_insert added with same | ⟨_, -, -, blocks, -⟩
+    · subst same
+      exact ih found
+    · rw [blocks, getElem?_insert_root] at found
+      split at found
+      · exact ⟨_, (Option.some.inj found).symm⟩
+      · exact ih found
+  | attestation _ attested ih =>
+    obtain ⟨-, blocks, -⟩ := Store.onAttestation_frame attested
+    exact ih (blocks ▸ found)
+  | attesterSlashing _ slashed ih =>
+    obtain ⟨-, blocks, -⟩ := Store.onAttesterSlashing_frame slashed
+    exact ih (blocks ▸ found)
+  | payloadAttestation _ voted ih =>
+    obtain ⟨-, blocks, -⟩ := (onPayloadAttestationMessage_onlyPtcVotes voted).frame
+    exact ih (blocks ▸ found)
+  | envelope _ accepted ih =>
+    obtain ⟨-, blocks, -⟩ := Store.onExecutionPayloadEnvelope_frame accepted
+    exact ih (blocks ▸ found)
+
 /-- A handler that keeps the blocks and the block states keeps the states from the parents. -/
 private theorem Store.BlockStatesFromParents.of_maps {allowed : SignatureChecks → Prop}
     {after : Store preset fork} (blocks : after.blocks = store.blocks)
@@ -105,7 +141,7 @@ private theorem Store.BlockStatesFromParents.anchor {allowed : SignatureChecks �
   rw [blocks, getElem?_insert_root] at found
   rw [states, getElem?_insert_root]
   by_cases same : anchorRoot = root
-  · simp only [same, ↓reduceIte, Option.some.injEq] at found
+  · simp only [same, ↓reduceIte, Option.some.injEq, Forked.mk.injEq, heq_eq_eq, true_and] at found
     simp only [same, ↓reduceIte]
     subst found
     exact ⟨_, rfl, fun _ => rfl, fun ne => absurd rfl ne⟩
@@ -133,7 +169,7 @@ private theorem Store.BlockStatesFromParents.onBlock {allowed : SignatureChecks 
   rw [blocks, getElem?_insert_root] at found
   rw [states, getElem?_insert_root]
   by_cases same : blockRoot = root
-  · simp only [same, ↓reduceIte, Option.some.injEq] at found
+  · simp only [same, ↓reduceIte, Option.some.injEq, Forked.mk.injEq, heq_eq_eq, true_and] at found
     subst found
     simp only [same, ↓reduceIte]
     have notAnchor : signed.message ≠ anchorBlock := by
@@ -193,11 +229,12 @@ theorem Store.Reachable.blockState_induction {allowed : SignatureChecks → Prop
     (reachable : Store.Reachable config anchorState anchorBlock store)
     (imported : store.BlockStatesFromParents config allowed anchorState anchorBlock)
     (P : Root → BeaconState preset fork → Prop)
-    (anchor : ∀ ⦃root : Root⦄, store.blocks[root]? = some anchorBlock → P root anchorState)
+    (anchor : ∀ ⦃root : Root⦄, store.blocks[root]? = some ⟨fork, anchorBlock⟩ →
+      P root anchorState)
     (step : ∀ ⦃root : Root⦄ ⦃block : BeaconBlock preset fork⦄
       ⦃parentState state : BeaconState preset fork⦄ ⦃checks : SignatureChecks⦄
       ⦃engine : ExecutionEngine preset fork⦄ ⦃signed : SignedBeaconBlock preset fork⦄,
-      store.blocks[root]? = some block → store.blockStates[root]? = some state →
+      store.blocks[root]? = some ⟨fork, block⟩ → store.blockStates[root]? = some state →
       block ≠ anchorBlock → allowed checks → signed.message = block →
       store.blockStates[block.parentRoot]? = some parentState →
       stateTransition config checks engine parentState signed true = .ok state →
@@ -206,7 +243,8 @@ theorem Store.Reachable.blockState_induction {allowed : SignatureChecks → Prop
     (held : store.blockStates[root]? = some state) : P root state := by
   induction hslot : state.slot.toNat using Nat.strong_induction_on generalizing root state with
   | _ n ih =>
-  obtain ⟨block, found⟩ := reachable.known_of_blockState held
+  obtain ⟨forked, found⟩ := reachable.known_of_blockState held
+  obtain ⟨block, rfl⟩ := reachable.block_of_fork found
   obtain ⟨kept, keptFound, isAnchor, notAnchor⟩ := imported found
   rw [held, Option.some.injEq] at keptFound
   subst keptFound
@@ -226,9 +264,11 @@ The anchor block must not be after the anchor state. -/
 theorem Store.Reachable.slot_le_of_blockState
     (anchorSlot : anchorBlock.slot ≤ anchorState.slot)
     (reachable : Store.Reachable config anchorState anchorBlock store) {root : Root}
-    {block : BeaconBlock preset fork} {state : BeaconState preset fork}
+    {block : ForkedBeaconBlock preset} {state : BeaconState preset fork}
     (found : store.blocks[root]? = some block)
     (stateFound : store.blockStates[root]? = some state) : block.slot ≤ state.slot := by
+  obtain ⟨block, rfl⟩ := reachable.block_of_fork found
+  rw [ForkedBeaconBlock.slot_mk]
   obtain ⟨kept, keptFound, isAnchor, notAnchor⟩ := reachable.blockStatesFromParents found
   rw [stateFound, Option.some.injEq] at keptFound
   subst keptFound
@@ -245,9 +285,11 @@ The anchor block must be at the anchor state's slot, since its state is the anch
 theorem Store.Reachable.blockState_slot_eq
     (reachable : Store.Reachable config anchorState anchorBlock store)
     (anchorSlot : anchorBlock.slot = anchorState.slot) {root : Root}
-    {block : BeaconBlock preset fork} {state : BeaconState preset fork}
+    {block : ForkedBeaconBlock preset} {state : BeaconState preset fork}
     (found : store.blocks[root]? = some block)
     (stateFound : store.blockStates[root]? = some state) : state.slot = block.slot := by
+  obtain ⟨block, rfl⟩ := reachable.block_of_fork found
+  rw [ForkedBeaconBlock.slot_mk]
   obtain ⟨kept, keptFound, isAnchor, notAnchor⟩ := reachable.blockStatesFromParents found
   rw [stateFound, Option.some.injEq] at keptFound
   subst keptFound
@@ -363,7 +405,7 @@ theorem Store.ForwardReachable.slots_le_current
     (forward : Store.ForwardReachable config anchorState anchorBlock store)
     (positive : 0 < config.SLOT_DURATION_MS) (anchorSlot : anchorBlock.slot ≤ anchorState.slot) :
     ∃ current, store.getCurrentSlot config = .ok current ∧
-      (∀ (root : Root) (block : BeaconBlock preset fork),
+      (∀ (root : Root) (block : ForkedBeaconBlock preset),
         store.blocks[root]? = some block → block.slot ≤ current) ∧
       (∀ (root : Root) (state : BeaconState preset fork),
         store.blockStates[root]? = some state → state.slot ≤ current) := by
@@ -371,7 +413,8 @@ theorem Store.ForwardReachable.slots_le_current
   have states := fun root state found =>
     forward.slot_le_of_blockState_of_getCurrentSlot (root := root) (state := state) found slotOk
   refine ⟨current, slotOk, ?_, states⟩
-  intro root block found
+  intro root forked found
+  obtain ⟨block, rfl⟩ := forward.reachable.block_of_fork found
   obtain ⟨state, stateFound, -⟩ := forward.reachable.blockStatesFromParents found
   exact UInt64.le_trans
     (forward.reachable.slot_le_of_blockState anchorSlot found stateFound)
@@ -382,7 +425,7 @@ theorem Store.ForwardReachable.block_epoch_le_current
     (forward : Store.ForwardReachable config anchorState anchorBlock store)
     (slots : 0 < config.SLOT_DURATION_MS) (anchorSlot : anchorBlock.slot ≤ anchorState.slot)
     {slot : Slot} (slotOk : store.getCurrentSlot config = .ok slot) {root : Root}
-    {block : BeaconBlock preset fork} (found : store.blocks[root]? = some block) :
+    {block : ForkedBeaconBlock preset} (found : store.blocks[root]? = some block) :
     (computeEpochAtSlot preset block.slot).toNat ≤ (computeEpochAtSlot preset slot).toNat := by
   obtain ⟨current, currentOk, blocksLe, -⟩ := forward.slots_le_current slots anchorSlot
   obtain rfl : current = slot := Except.ok.inj (currentOk.symm.trans slotOk)
@@ -402,8 +445,8 @@ theorem Store.Reachable.anchorState_root
 theorem Store.Reachable.blockState_header
     (reachable : Store.Reachable config anchorState anchorBlock store)
     {root : Root} {block : BeaconBlock preset fork} {state : BeaconState preset fork}
-    (found : store.blocks[root]? = some block) (stored : store.blockStates[root]? = some state)
-    (other : block ≠ anchorBlock) :
+    (found : store.blocks[root]? = some ⟨fork, block⟩)
+    (stored : store.blockStates[root]? = some state) (other : block ≠ anchorBlock) :
     state.slot = block.slot ∧ SszType.hashTreeRoot state = .ok block.stateRoot ∧
       ∃ bodyRoot, SszType.hashTreeRoot block.body = .ok bodyRoot ∧
         state.latestBlockHeader =
@@ -421,9 +464,11 @@ theorem Store.Reachable.blockState_header
 /-- Every held block state hashes to the state root of its block, including the anchor. -/
 theorem Store.Reachable.blockState_root
     (reachable : Store.Reachable config anchorState anchorBlock store)
-    {root : Root} {block : BeaconBlock preset fork} {state : BeaconState preset fork}
+    {root : Root} {block : ForkedBeaconBlock preset} {state : BeaconState preset fork}
     (found : store.blocks[root]? = some block) (stored : store.blockStates[root]? = some state) :
     SszType.hashTreeRoot state = .ok block.stateRoot := by
+  obtain ⟨block, rfl⟩ := reachable.block_of_fork found
+  rw [ForkedBeaconBlock.stateRoot_mk]
   by_cases same : block = anchorBlock
   · obtain ⟨post, postOk, anchored, -⟩ := reachable.blockStatesFromParents found
     rw [stored, Option.some.injEq] at postOk
@@ -445,7 +490,8 @@ theorem Store.Reachable.blockState_latestBlockHeader
       anchorState.latestBlockHeader.parentRoot = anchorBlock.parentRoot ∧
       SszType.hashTreeRoot anchorBlock.body = .ok anchorState.latestBlockHeader.bodyRoot)
     {root : Root} {block : BeaconBlock preset fork} {state : BeaconState preset fork}
-    (found : store.blocks[root]? = some block) (stored : store.blockStates[root]? = some state) :
+    (found : store.blocks[root]? = some ⟨fork, block⟩)
+    (stored : store.blockStates[root]? = some state) :
     state.slot = block.slot ∧ state.latestBlockHeader.slot = block.slot ∧
       state.latestBlockHeader.proposerIndex = block.proposerIndex ∧
       state.latestBlockHeader.parentRoot = block.parentRoot ∧
@@ -465,14 +511,15 @@ theorem Store.Reachable.blockState_latestBlockHeader
 theorem Store.Reachable.blockState_history_ancestor
     (reachable : Store.Reachable config anchorState anchorBlock store)
     (anchorSlot : anchorBlock.slot ≤ anchorState.slot)
-    (nonzero : ∀ (root : Root) (block : BeaconBlock preset fork), store.blocks[root]? = some block →
-      block.stateRoot ≠ Vector.replicate 32 0)
+    (nonzero : ∀ (root : Root) (block : ForkedBeaconBlock preset),
+      store.blocks[root]? = some block → block.stateRoot ≠ Vector.replicate 32 0)
     {root readRoot : Root} {state : BeaconState preset fork} {query : Slot}
     (stored : store.blockStates[root]? = some state)
     (read : getBlockRootAtSlot state query = .ok readRoot)
     (later : anchorState.slot ≤ query) (status : PayloadStatus) :
     (·.root) <$> store.getAncestor ⟨root, status⟩ query = .ok readRoot := by
-  obtain ⟨block, found⟩ := reachable.known_of_blockState stored
+  obtain ⟨forked, found⟩ := reachable.known_of_blockState stored
+  obtain ⟨block, rfl⟩ := reachable.block_of_fork found
   obtain ⟨post, postOk, anchored, produced⟩ := reachable.blockStatesFromParents found
   rw [stored, Option.some.injEq] at postOk
   subst post
@@ -504,7 +551,8 @@ theorem Store.Reachable.blockState_history_ancestor
       have before := (getBlockRootAtSlot_ok_iff.mp read).1
       rw [atSlot] at before
       exact UInt64.not_le.mpr (UInt64.lt_iff_toNat_lt.mpr before)
-    rw [Store.getAncestor_step found above parentKnown (UInt64.lt_of_le_of_lt parentLe parentLt)]
+    rw [Store.getAncestor_step (block := ⟨fork, block⟩) found above parentKnown
+      (UInt64.lt_of_le_of_lt parentLe parentLt)]
     by_cases old : query < parent.slot
     · have run := steps.advancedOk
       simp only [processSlots, bind_ok_iff, ensure_ok_iff] at run
@@ -518,7 +566,7 @@ theorem Store.Reachable.blockState_history_ancestor
       rw [message] at parentHash
       have eq := Except.ok.inj (cached.symm.trans parentHash)
       rw [Store.getAncestor_of_le parentKnown (UInt64.le_trans parentLe (UInt64.not_lt.mp old))]
-      simp only [Functor.map, Except.map, eq]
+      simp only [Functor.map, Except.map, eq, ForkedBeaconBlock.parentRoot_mk]
 termination_by state.slot.toNat
 decreasing_by
   have bounds := stateTransition_slot transitioned
@@ -531,7 +579,8 @@ private theorem Store.Reachable.anchor_processSlots_header
     (nonzero : anchorBlock.stateRoot ≠ Vector.replicate 32 0)
     {root : Root} {block : BeaconBlock preset fork} {state advanced : BeaconState preset fork}
     {checks : SignatureChecks} {slot : Slot}
-    (found : store.blocks[root]? = some block) (stored : store.blockStates[root]? = some state)
+    (found : store.blocks[root]? = some ⟨fork, block⟩)
+    (stored : store.blockStates[root]? = some state)
     (other : block ≠ anchorBlock)
     (computed : processSlots config checks anchorState slot = .ok advanced) :
     SszType.hashTreeRoot advanced.latestBlockHeader = SszType.hashTreeRoot anchorBlock := by
@@ -540,7 +589,8 @@ private theorem Store.Reachable.anchor_processSlots_header
   subst post
   obtain ⟨parent, childChecks, engine, signed, -, message, parentFound, transitioned⟩ :=
     produced other
-  obtain ⟨parentBlock, parentKnown⟩ := reachable.known_of_blockState parentFound
+  obtain ⟨parentForked, parentKnown⟩ := reachable.known_of_blockState parentFound
+  obtain ⟨parentBlock, rfl⟩ := reachable.block_of_fork parentKnown
   by_cases same : parentBlock = anchorBlock
   · obtain ⟨parentState, parentOk, anchored, -⟩ := reachable.blockStatesFromParents parentKnown
     rw [parentFound, Option.some.injEq] at parentOk
@@ -565,13 +615,14 @@ private theorem Store.Reachable.anchor_processSlots_root
     (reachable : Store.Reachable config anchorState anchorBlock store)
     (nonzero : anchorBlock.stateRoot ≠ Vector.replicate 32 0)
     {root readRoot : Root} {advanced : BeaconState preset fork}
-    {readBlock : BeaconBlock preset fork}
+    {readBlock : ForkedBeaconBlock preset}
     {checks : SignatureChecks} {slot query : Slot}
-    (found : store.blocks[root]? = some anchorBlock)
+    (found : store.blocks[root]? = some ⟨fork, anchorBlock⟩)
     (known : store.blocks[readRoot]? = some readBlock)
     (computed : processSlots config checks anchorState slot = .ok advanced)
     (read : getBlockRootAtSlot advanced query = .ok readRoot)
     (later : anchorState.slot ≤ query) : readRoot = root := by
+  obtain ⟨readBlock, rfl⟩ := reachable.block_of_fork known
   by_cases same : readBlock = anchorBlock
   · have hashed := reachable.root known
     rw [same, reachable.root found, Except.ok.injEq] at hashed
@@ -593,11 +644,11 @@ So in lookahead from the anchor, only a held root shows that the header is the a
 theorem Store.Reachable.lookahead_history_ancestor_of_held
     (reachable : Store.Reachable config anchorState anchorBlock store)
     (anchorSlot : anchorBlock.slot ≤ anchorState.slot)
-    (nonzero : ∀ (root : Root) (block : BeaconBlock preset fork), store.blocks[root]? = some block →
-      block.stateRoot ≠ Vector.replicate 32 0)
+    (nonzero : ∀ (root : Root) (block : ForkedBeaconBlock preset),
+      store.blocks[root]? = some block → block.stateRoot ≠ Vector.replicate 32 0)
     {other : Store preset fork} (holder : Store.Reachable config anchorState anchorBlock other)
     {root readRoot : Root} {state advanced : BeaconState preset fork}
-    {readBlock : BeaconBlock preset fork} {checks : SignatureChecks} {slot query : Slot}
+    {readBlock : ForkedBeaconBlock preset} {checks : SignatureChecks} {slot query : Slot}
     (stored : store.blockStates[root]? = some state)
     (known : other.blocks[readRoot]? = some readBlock)
     (computed : lookaheadState config checks state slot = .ok advanced)
@@ -613,7 +664,8 @@ theorem Store.Reachable.lookahead_history_ancestor_of_held
       obtain ⟨_, -, advancedOk⟩ := run
       exact reachable.blockState_history_ancestor anchorSlot nonzero stored
         (getBlockRootAtSlot_of_advanceSlots advancedOk read old) later status
-    · obtain ⟨block, found⟩ := reachable.known_of_blockState stored
+    · obtain ⟨forked, found⟩ := reachable.known_of_blockState stored
+      obtain ⟨block, rfl⟩ := reachable.block_of_fork found
       obtain ⟨post, postOk, anchored, -⟩ := reachable.blockStatesFromParents found
       rw [stored, Option.some.injEq] at postOk
       subst post
@@ -636,7 +688,9 @@ theorem Store.Reachable.lookahead_history_ancestor_of_held
           (reachable.blockState_root found stored) (nonzero _ _ found) slotsOk
         have body := (reachable.blockState_header found stored same).2.2.choose_spec
         have blockHash := (BeaconBlock.hashTreeRoot_header body.1).trans (reachable.root found)
-        rw [filled, body.2, blockHash, Except.ok.injEq] at eq
+        rw [filled, body.2] at eq
+        simp only [ForkedBeaconBlock.stateRoot_mk] at eq
+        rw [blockHash, Except.ok.injEq] at eq
         rw [Store.getAncestor_of_le found (UInt64.le_trans
           (Store.Reachable.slot_le_of_blockState anchorSlot reachable found stored)
           (UInt64.not_lt.mp old))]
@@ -649,10 +703,10 @@ theorem Store.Reachable.lookahead_history_ancestor_of_held
 theorem Store.Reachable.lookahead_history_ancestor
     (reachable : Store.Reachable config anchorState anchorBlock store)
     (anchorSlot : anchorBlock.slot ≤ anchorState.slot)
-    (nonzero : ∀ (root : Root) (block : BeaconBlock preset fork), store.blocks[root]? = some block →
-      block.stateRoot ≠ Vector.replicate 32 0)
+    (nonzero : ∀ (root : Root) (block : ForkedBeaconBlock preset),
+      store.blocks[root]? = some block → block.stateRoot ≠ Vector.replicate 32 0)
     {root readRoot : Root} {state advanced : BeaconState preset fork}
-    {readBlock : BeaconBlock preset fork} {checks : SignatureChecks} {slot query : Slot}
+    {readBlock : ForkedBeaconBlock preset} {checks : SignatureChecks} {slot query : Slot}
     (stored : store.blockStates[root]? = some state)
     (known : store.blocks[readRoot]? = some readBlock)
     (computed : lookaheadState config checks state slot = .ok advanced)
@@ -673,7 +727,8 @@ theorem Store.getAncestor_of_same_blocks {store receiver : Store preset fork}
     (walk : store.getAncestor node slot = .ok ancestor) :
     receiver.getAncestor node slot = .ok ancestor := by
   apply Store.getAncestor_of_parent_chain same ?_ known walk
-  intro r block parent found parentFound above held
+  intro r forked parent found parentFound above held
+  obtain ⟨block, rfl⟩ := reachable.block_of_fork held
   have notAnchor : block ≠ anchorBlock := by
     intro eq
     exact UInt64.not_le.mpr above (eq ▸ aboveAnchor)
@@ -691,7 +746,7 @@ theorem Store.isAncestor_of_same_blocks {store receiver : Store preset fork}
     (reachable : Store.Reachable config anchorState anchorBlock receiver)
     (same : ∀ (r : Root) b c, store.blocks[r]? = some b →
       receiver.blocks[r]? = some c → b = c)
-    {node ancestor : ForkChoiceNode} {block : BeaconBlock preset fork}
+    {node ancestor : ForkChoiceNode} {block : ForkedBeaconBlock preset}
     (sourceKnown : store.blocks[ancestor.root]? = some block)
     (aboveAnchor : anchorBlock.slot ≤ block.slot)
     (known : ∃ tip, receiver.blocks[node.root]? = some tip)

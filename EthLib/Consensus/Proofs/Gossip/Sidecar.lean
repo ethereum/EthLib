@@ -1,6 +1,7 @@
 module
 
 public import EthLib.Consensus.Gossip.Sidecar
+public import EthLib.Consensus.Proofs.Containers.Forked
 public import EthLib.Networking.Proofs.Gossip.Validation
 
 /-!
@@ -68,7 +69,7 @@ section Header
 
 variable {noun signedNoun : String} {signed : SignedBeaconBlockHeader fork}
   {proofs : Unit → Except ForkChoiceError ValidationResult} {future : Bool}
-  {finalizedSlot : Slot} {parent : BeaconBlock preset fork}
+  {finalizedSlot : Slot} {parent : ForkedBeaconBlock preset}
   {parentState state : BeaconState preset fork} {proposer : Validator} {valid : Bool}
   {finalizedBlock : Root} {checked : ValidationResult} {expected : ValidatorIndex}
 
@@ -212,7 +213,7 @@ theorem validateBlobSidecar_of_limit_le (unseen : blobSidecarKey sidecar ∉ see
   simp [validateBlobSidecar, unseen, this, pure, Except.pure]
 
 variable {subnet : SubnetID} {future : Bool} {finalizedSlot : Slot}
-  {parent : BeaconBlock preset fork} {parentState state : BeaconState preset fork}
+  {parent : ForkedBeaconBlock preset} {parentState state : BeaconState preset fork}
   {proposer : Validator} {valid kzgValid : Bool} {finalizedBlock : Root}
   {expected : ValidatorIndex}
 
@@ -522,7 +523,7 @@ theorem validateDataColumnSidecar_of_invalid
   simp [validateDataColumnSidecar, unseen, invalid, pure, Except.pure]
 
 variable {signed : SignedBeaconBlockHeader fork} {subnet : SubnetID} {future : Bool}
-  {finalizedSlot : Slot} {parent : BeaconBlock preset fork}
+  {finalizedSlot : Slot} {parent : ForkedBeaconBlock preset}
   {parentState state : BeaconState preset fork}
   {proposer : Validator} {valid kzgValid : Bool} {finalizedBlock : Root}
   {expected : ValidatorIndex}
@@ -766,7 +767,7 @@ It holds once the subnet, the clock, the block with its state and the KZG check 
 theorem validateGloasDataColumnSidecar_eq
     (subnetOf : computeSubnetForDataColumnSidecar config sidecar.index = .ok subnet)
     (clock : store.isFutureSlot config (sidecar.slot gloas) currentTimeMs = .ok future)
-    (known : store.blocks[sidecar.beaconBlockRoot gloas]? = some block)
+    (known : store.blocks[sidecar.beaconBlockRoot gloas]? = some ⟨fork, block⟩)
     (held : store.blockStates[sidecar.beaconBlockRoot gloas]? = some state)
     (proofs : verifyDataColumnSidecarKzgProofs setup sidecar block.bidCommitments = valid) :
     validateGloasDataColumnSidecar config setup seen store gloas sidecar currentTimeMs subnetId =
@@ -781,7 +782,8 @@ theorem validateGloasDataColumnSidecar_eq
           "invalid sidecar").andThen fun _ =>
         rejectUnless valid "invalid sidecar kzg proofs") := by
   unfold validateGloasDataColumnSidecar
-  simp only [subnetOf, clock, known, held, proofs, bind, Except.bind, pure, Except.pure,
+  simp only [subnetOf, clock, known, Forked.get?_self, held, proofs, bind, Except.bind, pure,
+    Except.pure,
     Except.mapError, ignoreUnless_andThenM, ignoreUnless_andThen, rejectUnless_andThenM,
     rejectUnless_andThen, apply_ite (Except.ok (ε := ForkChoiceError))]
 
@@ -790,7 +792,7 @@ theorem validateGloasDataColumnSidecar_eq
 theorem validateGloasDataColumnSidecar_eq_accept
     (subnetOf : computeSubnetForDataColumnSidecar config sidecar.index = .ok subnet)
     (clock : store.isFutureSlot config (sidecar.slot gloas) currentTimeMs = .ok future)
-    (known : store.blocks[sidecar.beaconBlockRoot gloas]? = some block)
+    (known : store.blocks[sidecar.beaconBlockRoot gloas]? = some ⟨fork, block⟩)
     (held : store.blockStates[sidecar.beaconBlockRoot gloas]? = some state)
     (proofs : verifyDataColumnSidecarKzgProofs setup sidecar block.bidCommitments = valid) :
     validateGloasDataColumnSidecar config setup seen store gloas sidecar currentTimeMs subnetId =
@@ -807,7 +809,7 @@ theorem validateGloasDataColumnSidecar_eq_accept
 
 It also has one cell per commitment of the bid of its block, and at least one. -/
 theorem validateGloasDataColumnSidecar_shape
-    (known : store.blocks[sidecar.beaconBlockRoot gloas]? = some block)
+    (known : store.blocks[sidecar.beaconBlockRoot gloas]? = some ⟨fork, block⟩)
     (accepted : validateGloasDataColumnSidecar config setup seen store gloas sidecar currentTimeMs
       subnetId = .ok accept) :
     sidecar.slot gloas = block.slot ∧
@@ -815,7 +817,8 @@ theorem validateGloasDataColumnSidecar_shape
         ((block.body.signedExecutionPayloadBid gloas).message.blobKzgCommitments).data.size ∧
       sidecar.column.data.size ≠ 0 := by
   unfold validateGloasDataColumnSidecar at accepted
-  simp only [known, ignoreUnless_andThenM, rejectUnless_andThenM, bind, Except.bind] at accepted
+  simp only [known, Forked.get?_self, ignoreUnless_andThenM, rejectUnless_andThenM, bind,
+    Except.bind] at accepted
   revert accepted
   repeat' (first | split | intro)
   all_goals simp_all [pure, Except.pure, Except.mapError, verifyDataColumnSidecar,
@@ -929,7 +932,7 @@ theorem partialCountsOutcome_bit_without_cell :
 /-! ### The header, against the headers seen and the store -/
 
 variable {config : Config} {setup : TrustedSetup} {currentTimeMs : UInt64}
-  {blockRoot : Root} {future : Bool} {finalizedSlot : Slot} {parent : BeaconBlock preset fork}
+  {blockRoot : Root} {future : Bool} {finalizedSlot : Slot} {parent : ForkedBeaconBlock preset}
   {parentState state : BeaconState preset fork} {proposer : Validator} {valid kzgValid : Bool}
   {finalizedBlock : Root} {expected : ValidatorIndex}
   {columnIndex : DataAvailability.ColumnIndex}
@@ -1342,7 +1345,7 @@ variable {gloas : .glamsterdam ≤ fork} {sidecar : PartialDataColumnSidecar pre
 
 It holds once the block of the group, its state and the KZG check are computed. -/
 theorem validateGloasPartialDataColumnSidecar_eq
-    (known : store.blocks[group.beaconBlockRoot]? = some block)
+    (known : store.blocks[group.beaconBlockRoot]? = some ⟨fork, block⟩)
     (held : store.blockStates[group.beaconBlockRoot]? = some state)
     (proofs : verifyPartialDataColumnSidecarKzgProofs setup sidecar (block.bidCommitments gloas)
       columnIndex = valid) :
@@ -1356,7 +1359,7 @@ theorem validateGloasPartialDataColumnSidecar_eq
         rejectUnless valid "invalid sidecar kzg proofs") := by
   unfold validateGloasPartialDataColumnSidecar
   by_cases counts : partialCountsOutcome sidecar = .accept
-  · simp only [counts, known, held, proofs, ValidationResult.accept_andThenM,
+  · simp only [counts, known, Forked.get?_self, held, proofs, ValidationResult.accept_andThenM,
       ValidationResult.accept_andThen, pure, Except.pure,
       rejectUnless_andThenM, rejectUnless_andThen, apply_ite (Except.ok (ε := ForkChoiceError))]
   · simp only [ValidationResult.andThenM_of_ne_accept counts, ValidationResult.andThen_of_ne_accept
@@ -1365,7 +1368,7 @@ theorem validateGloasPartialDataColumnSidecar_eq
 /-- From Gloas a partial sidecar is valid exactly when every check passes, once its inputs are set.
 -/
 theorem validateGloasPartialDataColumnSidecar_eq_accept
-    (known : store.blocks[group.beaconBlockRoot]? = some block)
+    (known : store.blocks[group.beaconBlockRoot]? = some ⟨fork, block⟩)
     (held : store.blockStates[group.beaconBlockRoot]? = some state)
     (proofs : verifyPartialDataColumnSidecarKzgProofs setup sidecar (block.bidCommitments gloas)
       columnIndex = valid) :
@@ -1391,20 +1394,23 @@ theorem validateGloasPartialDataColumnSidecar_eq_ignore :
   · simp only [counts, ValidationResult.accept_andThenM, true_and]
     cases known : store.blocks[group.beaconBlockRoot]? with
     | none => simp [pure, Except.pure, eq_comm]
-    | some block =>
-      cases held : store.blockStates[group.beaconBlockRoot]? with
-      | none => simp [pure, Except.pure]
-      | some state =>
-        simp only [reduceCtorEq, false_and, iff_false]
-        simp only [pure, Except.pure, rejectUnless_andThenM]
-        -- The slot check and the bitmap check reject, so they never ignore.
-        split
-        · split
-          · -- The KZG check accepts or rejects, and never ignores.
-            cases verifyPartialDataColumnSidecarKzgProofs setup sidecar
-                (block.bidCommitments gloas) columnIndex <;> simp [rejectUnless]
+    | some forked =>
+      cases hg : Forked.get? forked fork with
+      | none => simp [hg, pure, Except.pure]
+      | some block =>
+        cases held : store.blockStates[group.beaconBlockRoot]? with
+        | none => simp [hg, pure, Except.pure]
+        | some state =>
+          simp only [reduceCtorEq, false_and, iff_false]
+          simp only [hg, pure, Except.pure, rejectUnless_andThenM]
+          -- The slot check and the bitmap check reject, so they never ignore.
+          split
+          · split
+            · -- The KZG check accepts or rejects, and never ignores.
+              cases verifyPartialDataColumnSidecarKzgProofs setup sidecar
+                  (block.bidCommitments gloas) columnIndex <;> simp [rejectUnless]
+            · simp
           · simp
-        · simp
   · simp only [ValidationResult.andThenM_of_ne_accept counts, pure, Except.pure, Except.ok.injEq]
     cases h : partialCountsOutcome sidecar <;> simp_all [partialCountsOutcome_ne_ignore]
 
@@ -1413,7 +1419,7 @@ theorem validateGloasPartialDataColumnSidecar_eq_ignore :
 That holds once its counts pass, since its block failed validation. -/
 theorem validateGloasPartialDataColumnSidecar_of_failed
     (counts : partialCountsOutcome sidecar = .accept)
-    (known : store.blocks[group.beaconBlockRoot]? = some block)
+    (known : store.blocks[group.beaconBlockRoot]? = some ⟨fork, block⟩)
     (failed : store.blockStates[group.beaconBlockRoot]? = none) :
     validateGloasPartialDataColumnSidecar setup store gloas sidecar group columnIndex =
       .ok (.reject "group id's block failed validation") := by

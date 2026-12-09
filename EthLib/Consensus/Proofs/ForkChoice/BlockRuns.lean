@@ -48,8 +48,9 @@ The anchor block must not be after the anchor state. -/
 theorem Store.Reachable.anchorSlot_le
     (anchorSlot : anchorBlock.slot ≤ anchorState.slot)
     (reachable : Store.Reachable config anchorState anchorBlock store) {root : Root}
-    {block : BeaconBlock preset fork} (found : store.blocks[root]? = some block) :
+    {block : ForkedBeaconBlock preset} (found : store.blocks[root]? = some block) :
     anchorBlock.slot ≤ block.slot := by
+  obtain ⟨block, rfl⟩ := reachable.block_of_fork found
   obtain ⟨_, -, -, notAnchor⟩ := reachable.blockStatesFromParents found
   by_cases same : block = anchorBlock
   · rw [same]
@@ -84,6 +85,7 @@ private theorem Store.Reachable.relation_of_getAncestor_with {allowed : Signatur
     rw [stateFound, Option.some.injEq] at ancestorFound
     exact ancestorFound ▸ refl _
   | step node ancestor block parent blockFound above parentFound lower walk ih =>
+    obtain ⟨block, rfl⟩ := reachable.block_of_fork blockFound
     obtain ⟨kept, keptFound, -, notAnchor⟩ := imported blockFound
     rw [stateFound, Option.some.injEq] at keptFound
     subst keptFound
@@ -134,7 +136,7 @@ Otherwise it ends at the parent of a block above the slot.
 
 The walk to the slot of that block reaches it. -/
 private theorem Store.getAncestor_last {node ancestor : ForkChoiceNode} {slot : Slot}
-    {block : BeaconBlock preset fork} (found : store.blocks[node.root]? = some block)
+    {block : ForkedBeaconBlock preset} (found : store.blocks[node.root]? = some block)
     (walk : store.getAncestor node slot = .ok ancestor) :
     (block.slot ≤ slot ∧ ancestor = node) ∨
       ∃ child childBlock, store.blocks[child.root]? = some childBlock ∧
@@ -175,7 +177,7 @@ theorem Store.ForwardReachableWith.relation_of_checkpointPrefix_with {checks : S
       stateTransition config checks engine s signed true = .ok t → R mid t)
     (anchorSlot : anchorBlock.slot ≤ anchorState.slot)
     (reached : Store.ForwardReachableWith config checks anchorState anchorBlock store)
-    {checkpoint : Checkpoint} {root : Root} {block : BeaconBlock preset fork} {start : Slot}
+    {checkpoint : Checkpoint} {root : Root} {block : ForkedBeaconBlock preset} {start : Slot}
     {base state : BeaconState preset fork}
     (target : store.getCheckpointBlock root checkpoint.epoch = .ok checkpoint.root)
     (found : store.blocks[root]? = some block)
@@ -205,6 +207,7 @@ theorem Store.ForwardReachableWith.relation_of_checkpointPrefix_with {checks : S
       -, above, parentRoot, childWalk⟩
   · have := reachable.slot_le_of_blockState anchorSlot found baseFound
     exact absurd (UInt64.le_trans atOrAfter this) (UInt64.not_le.mpr below)
+  obtain ⟨childBlock, rfl⟩ := reachable.block_of_fork childFound
   obtain ⟨childState, childStateFound, -, notAnchor⟩ :=
     reached.blockStatesFromParents childFound
   have notAnchorBlock : childBlock ≠ anchorBlock := by
@@ -213,7 +216,7 @@ theorem Store.ForwardReachableWith.relation_of_checkpointPrefix_with {checks : S
     exact absurd (UInt64.le_trans this (UInt64.le_of_lt below)) (UInt64.not_le.mpr above)
   obtain ⟨parentState, checks', engine, signed, rfl, message, parentFound, transition⟩ :=
     notAnchor notAnchorBlock
-  rw [parentRoot, baseFound, Option.some.injEq] at parentFound
+  rw [show childBlock.parentRoot = _ from parentRoot, baseFound, Option.some.injEq] at parentFound
   subst parentFound
   obtain ⟨run, -⟩ := stateTransition_steps transition
   obtain ⟨boundary, prefixOk, _⟩ := processSlots_split below (message ▸ above) run.advancedOk
@@ -237,7 +240,7 @@ theorem Store.ForwardReachableWith.relation_of_checkpointPrefix {checks : Signat
       stateTransition config checks engine s signed true = .ok t → R mid t)
     (anchorSlot : anchorBlock.slot ≤ anchorState.slot)
     (reached : Store.ForwardReachableWith config checks anchorState anchorBlock store)
-    {checkpoint : Checkpoint} {root : Root} {block : BeaconBlock preset fork} {start : Slot}
+    {checkpoint : Checkpoint} {root : Root} {block : ForkedBeaconBlock preset} {start : Slot}
     {base state : BeaconState preset fork}
     (target : store.getCheckpointBlock root checkpoint.epoch = .ok checkpoint.root)
     (found : store.blocks[root]? = some block)
@@ -263,7 +266,7 @@ theorem Store.ForwardReachableWith.relation_of_checkpointState {checks : Signatu
       stateTransition config checks engine s signed true = .ok t → R mid t)
     (anchorSlot : anchorBlock.slot ≤ anchorState.slot)
     (reached : Store.ForwardReachableWith config checks anchorState anchorBlock store)
-    {checkpoint : Checkpoint} {root : Root} {block : BeaconBlock preset fork} {start : Slot}
+    {checkpoint : Checkpoint} {root : Root} {block : ForkedBeaconBlock preset} {start : Slot}
     {checkpointState state : BeaconState preset fork}
     (target : store.getCheckpointBlock root checkpoint.epoch = .ok checkpoint.root)
     (found : store.blocks[root]? = some block)
@@ -294,7 +297,7 @@ The anchor block must not be after the anchor state. -/
 theorem Store.ForwardReachableWith.runKept_of_checkpointState {checks : SignatureChecks}
     (anchorSlot : anchorBlock.slot ≤ anchorState.slot)
     (reached : Store.ForwardReachableWith config checks anchorState anchorBlock store)
-    {checkpoint : Checkpoint} {root : Root} {block : BeaconBlock preset fork} {start : Slot}
+    {checkpoint : Checkpoint} {root : Root} {block : ForkedBeaconBlock preset} {start : Slot}
     {checkpointState state : BeaconState preset fork}
     (target : store.getCheckpointBlock root checkpoint.epoch = .ok checkpoint.root)
     (found : store.blocks[root]? = some block)

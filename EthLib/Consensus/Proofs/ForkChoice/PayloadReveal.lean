@@ -28,7 +28,7 @@ variable {tally : Except ForkChoiceError VoteTally}
 
 /-- A verified payload of the previous slot is extended when it is timely and its data available. -/
 theorem shouldExtendPayload_of_timely {gloas : .glamsterdam ≤ fork} {root : Root}
-    {block : BeaconBlock preset fork} {next : Slot}
+    {block : ForkedBeaconBlock preset} {next : Slot}
     {timelyVotes availableVotes : Array (Option Bool)}
     (found : store.blocks[root]? = some block)
     (nextOk : Uint64.addChecked block.slot 1 = .ok next)
@@ -76,7 +76,7 @@ private theorem getHeadFrom_decided (lower : store.ParentsBelow) (gloas : .glams
 
 The payload must extend, and the full node must be among the given nodes. -/
 private theorem heaviestChild_full {gloas : .glamsterdam ≤ fork}
-    {nodes : List ForkChoiceNode} {root : Root} {block : BeaconBlock preset fork} {next : Slot}
+    {nodes : List ForkChoiceNode} {root : Root} {block : ForkedBeaconBlock preset} {next : Slot}
     (found : store.blocks[root]? = some block)
     (nextOk : Uint64.addChecked block.slot 1 = .ok next)
     (current : store.getCurrentSlot config = .ok next)
@@ -105,7 +105,7 @@ private theorem heaviestChild_full {gloas : .glamsterdam ≤ fork}
 
 The payload must not extend, and the empty node must be among the given nodes. -/
 private theorem heaviestChild_empty {gloas : .glamsterdam ≤ fork}
-    {nodes : List ForkChoiceNode} {root : Root} {block : BeaconBlock preset fork} {next : Slot}
+    {nodes : List ForkChoiceNode} {root : Root} {block : ForkedBeaconBlock preset} {next : Slot}
     (found : store.blocks[root]? = some block)
     (nextOk : Uint64.addChecked block.slot 1 = .ok next)
     (current : store.getCurrentSlot config = .ok next)
@@ -141,7 +141,7 @@ Its full node must be among the viable nodes.
 Each known block must sit at a later slot than its known parent. -/
 theorem isAncestor_full_getHead_of_shouldExtendPayload (lower : store.ParentsBelow)
     {gloas : .glamsterdam ≤ fork} {nodes : List ForkChoiceNode} {head : ForkChoiceNode}
-    {root : Root} {block : BeaconBlock preset fork} {next : Slot}
+    {root : Root} {block : ForkedBeaconBlock preset} {next : Slot}
     (found : store.blocks[root]? = some block)
     (nextOk : Uint64.addChecked block.slot 1 = .ok next)
     (current : store.getCurrentSlot config = .ok next)
@@ -181,7 +181,7 @@ From two slots after the block, the votes weigh both nodes, and this no longer h
 Each known block must sit at a later slot than its known parent. -/
 theorem isAncestor_empty_getHead_of_not_shouldExtendPayload (lower : store.ParentsBelow)
     {gloas : .glamsterdam ≤ fork} {nodes : List ForkChoiceNode} {head : ForkChoiceNode}
-    {root : Root} {block : BeaconBlock preset fork} {next : Slot}
+    {root : Root} {block : ForkedBeaconBlock preset} {next : Slot}
     (found : store.blocks[root]? = some block)
     (nextOk : Uint64.addChecked block.slot 1 = .ok next)
     (current : store.getCurrentSlot config = .ok next)
@@ -231,7 +231,7 @@ theorem isAncestor_empty_getHead_of_not_shouldExtendPayload (lower : store.Paren
 Each known block must sit at a later slot than its known parent. -/
 theorem isAncestor_full_getHead_of_timely (lower : store.ParentsBelow)
     {gloas : .glamsterdam ≤ fork} {nodes : List ForkChoiceNode} {head : ForkChoiceNode}
-    {root : Root} {block : BeaconBlock preset fork} {next : Slot}
+    {root : Root} {block : ForkedBeaconBlock preset} {next : Slot}
     {timelyVotes availableVotes : Array (Option Bool)}
     (found : store.blocks[root]? = some block)
     -- The block is of the previous slot.
@@ -269,7 +269,7 @@ theorem Reachable.isAncestor_full_getHead_of_timely {anchorState : BeaconState p
     (anchorSlot : anchorBlock.slot ≤ anchorState.slot)
     (unknown : store.blocks[anchorBlock.parentRoot]? = none)
     {gloas : .glamsterdam ≤ fork} {nodes : List ForkChoiceNode} {head : ForkChoiceNode}
-    {root : Root} {block : BeaconBlock preset fork} {next : Slot}
+    {root : Root} {block : ForkedBeaconBlock preset} {next : Slot}
     {timelyVotes availableVotes : Array (Option Bool)}
     (found : store.blocks[root]? = some block)
     (nextOk : Uint64.addChecked block.slot 1 = .ok next)

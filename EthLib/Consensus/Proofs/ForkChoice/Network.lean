@@ -173,7 +173,7 @@ theorem Execution.blocks_of_le {ν κ : Type*} [DecidableEq ν] {checks : Signat
     {sources : BlockSources preset fork} {signed : Message preset fork → Set (ν × κ)}
     {sends : ν → ℕ → Set (Message preset fork) → Store preset fork → Message preset fork → Prop}
     {J : Set ν} (e : Execution (forkChoice config checks sources signed sends) J)
-    {u : ν} {n k : ℕ} (later : n ≤ k) {root : Root} {block : BeaconBlock preset fork}
+    {u : ν} {n k : ℕ} (later : n ≤ k) {root : Root} {block : ForkedBeaconBlock preset}
     (found : ((e.world n).state u).blocks[root]? = some block) :
     ((e.world k).state u).blocks[root]? = some block := by
   induction k, later using Nat.le_induction with
@@ -215,7 +215,7 @@ theorem Execution.isAncestor_of_le {ν κ : Type*} [DecidableEq ν] {checks : Si
     {u : ν} {n k : ℕ} (later : n ≤ k) {node ancestor : ForkChoiceNode}
     (descends : ((e.world n).state u).isAncestor node ancestor = .ok true) :
     ((e.world k).state u).isAncestor node ancestor = .ok true := by
-  have blocks {root : Root} {block : BeaconBlock preset fork}
+  have blocks {root : Root} {block : ForkedBeaconBlock preset}
       (found : ((e.world n).state u).blocks[root]? = some block) :
       ((e.world k).state u).blocks[root]? = some block :=
     e.blocks_of_le later found
@@ -370,11 +370,11 @@ theorem Execution.exists_validated_of_blocks {ν κ : Type*} [DecidableEq ν]
     {signed : Message preset fork → Set (ν × κ)}
     {sends : ν → ℕ → Set (Message preset fork) → Store preset fork → Message preset fork → Prop}
     {J : Set ν} (e : Execution (forkChoice config checks sources signed sends) J)
-    {v : ν} {n : ℕ} {r : Root} {b : BeaconBlock preset fork}
+    {v : ν} {n : ℕ} {r : Root} {b : ForkedBeaconBlock preset}
     (found : ((e.world n).state v).blocks[r]? = some b) :
     (e.start v).blocks[r]? = some b ∨
       ∃ i, i < n ∧ ∃ sb post,
-        .block sb ∈ (e.world i).view v ∧ sb.message = b ∧
+        .block sb ∈ (e.world i).view v ∧ ⟨fork, sb.message⟩ = b ∧
         SszType.hashTreeRoot sb.message = .ok r ∧
         ((e.world i).state v).validateOnBlock config checks sources sb r = .ok post := by
   induction n with

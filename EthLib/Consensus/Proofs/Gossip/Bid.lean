@@ -3,6 +3,7 @@ module
 public import EthLib.Base.Except
 public import EthLib.Base.Proofs.GasLimit
 public import EthLib.Consensus.Gossip.Bid
+public import EthLib.Consensus.Proofs.Containers.Forked
 public import EthLib.Base.Proofs.Uint64
 public import EthLib.Networking.Proofs.Gossip.Validation
 
@@ -124,7 +125,7 @@ A failure of that decision is a failure of the check. -/
 theorem isBidCompatibleWithHead_eq_ok_iff {bid : ExecutionPayloadBid preset fork}
     {head : ForkChoiceNode} {headBlock : BeaconBlock preset fork} {compatible : Bool}
     (chosen : store.getHead config = .ok head)
-    (stored : store.blocks[head.root]? = some headBlock) :
+    (stored : store.blocks[head.root]? = some ⟨fork, headBlock⟩) :
     store.isBidCompatibleWithHead config gloas bid = .ok compatible ↔
       if bid.parentBlockRoot = headBlock.parentRoot ∧ bid.parentBlockHash =
           (headBlock.body.signedExecutionPayloadBid gloas).message.parentBlockHash then
@@ -137,8 +138,8 @@ theorem isBidCompatibleWithHead_eq_ok_iff {bid : ExecutionPayloadBid preset fork
         (compatible = true ↔ bid.parentBlockHash =
           if full then (headBlock.body.signedExecutionPayloadBid gloas).message.blockHash
           else (headBlock.body.signedExecutionPayloadBid gloas).message.parentBlockHash) := by
-  simp only [Store.isBidCompatibleWithHead, chosen, Store.block, stored, bind, Except.bind, pure,
-    Except.pure]
+  simp only [Store.isBidCompatibleWithHead, chosen, Store.blockAt, Store.block, stored,
+    Forked.get?_self, bind, Except.bind, pure, Except.pure]
   by_cases onParent : bid.parentBlockRoot = headBlock.parentRoot ∧ bid.parentBlockHash =
       (headBlock.body.signedExecutionPayloadBid gloas).message.parentBlockHash
   · have both : (bid.parentBlockRoot == headBlock.parentRoot &&
@@ -177,7 +178,8 @@ On the parent, its parent payload is the one that the head block builds on.
 The head and its block are then known. -/
 theorem exists_head_of_isBidCompatibleWithHead {bid : ExecutionPayloadBid preset fork}
     (compatible : store.isBidCompatibleWithHead config gloas bid = .ok true) :
-    ∃ head headBlock, store.getHead config = .ok head ∧ store.blocks[head.root]? = some headBlock ∧
+    ∃ head headBlock, store.getHead config = .ok head ∧
+      store.blocks[head.root]? = some ⟨fork, headBlock⟩ ∧
       (bid.parentBlockRoot = head.root ∧
           (bid.parentBlockHash =
               (headBlock.body.signedExecutionPayloadBid gloas).message.blockHash ∨
@@ -191,9 +193,19 @@ theorem exists_head_of_isBidCompatibleWithHead {bid : ExecutionPayloadBid preset
   | ok head =>
     cases stored : store.blocks[head.root]? with
     | none =>
-      simp [Store.isBidCompatibleWithHead, chosen, Store.block, stored, bind, Except.bind,
-        throw, throwThe, MonadExceptOf.throw] at compatible
-    | some headBlock =>
+      simp [Store.isBidCompatibleWithHead, chosen, Store.blockAt, Store.block, stored, bind,
+        Except.bind, throw, throwThe, MonadExceptOf.throw] at compatible
+    | some forked =>
+      obtain ⟨other, headBlock⟩ := forked
+      -- A block of another fork fails the lookup, so the check fails.
+      obtain rfl : other = fork := by
+        refine Classical.byContradiction fun same => ?_
+        have elsewhere : (⟨other, headBlock⟩ : ForkedBeaconBlock preset).get? fork = none :=
+          Forked.get?_eq_none _ same
+        have failed : store.blockAt head.root = .error (.blockOfOtherFork head.root other) := by
+          simp [Store.blockAt, Store.block, stored, bind, Except.bind, throw, throwThe,
+            MonadExceptOf.throw, pure, Except.pure, elsewhere]
+        simp [Store.isBidCompatibleWithHead, chosen, failed, bind, Except.bind] at compatible
       refine ⟨head, headBlock, rfl, stored, ?_⟩
       have value := (isBidCompatibleWithHead_eq_ok_iff chosen stored).mp compatible
       by_cases onParent : bid.parentBlockRoot = headBlock.parentRoot ∧ bid.parentBlockHash =
@@ -237,7 +249,8 @@ On the parent, its parent payload is the one that the head block builds on. -/
 theorem exists_head_of_validateExecutionPayloadBid_eq_accept
     (valid : validateExecutionPayloadBid config checks seen store gloas signed currentTimeMs =
       .ok accept) :
-    ∃ head headBlock, store.getHead config = .ok head ∧ store.blocks[head.root]? = some headBlock ∧
+    ∃ head headBlock, store.getHead config = .ok head ∧
+      store.blocks[head.root]? = some ⟨fork, headBlock⟩ ∧
       (signed.message.parentBlockRoot = head.root ∧
           (signed.message.parentBlockHash =
               (headBlock.body.signedExecutionPayloadBid gloas).message.blockHash ∨
@@ -468,7 +481,7 @@ theorem exists_envelope_of_validateExecutionPayloadBid_eq_accept
 section Chain
 
 variable {timely onHead compatible active covered exiting valid : Bool}
-  {parent : BeaconBlock preset fork} {state advanced : BeaconState preset fork}
+  {parent : ForkedBeaconBlock preset} {state advanced : BeaconState preset fork}
   {lookahead : Epoch} {dependentRoot : Root} {preferences : ProposerPreferences}
   {parentGasLimit due : UInt64} {randao : Bytes32} {builder : Builder} {limit : UInt64}
 

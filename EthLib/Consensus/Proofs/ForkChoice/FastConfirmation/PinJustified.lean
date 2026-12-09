@@ -47,7 +47,7 @@ private theorem pin_finRead {A B : Store preset fork}
     (reachedB : Store.Reachable config anchorState anchorBlock B)
     (anchorSlot : anchorBlock.slot = anchorState.slot)
     (unknownParent : A.blocks[anchorBlock.parentRoot]? = none)
-    (same : ∀ (r : Root) (b c : BeaconBlock preset fork),
+    (same : ∀ (r : Root) (b c : ForkedBeaconBlock preset),
       A.blocks[r]? = some b → B.blocks[r]? = some c → b = c)
     (chain : A.getCheckpointBlock A.justifiedCheckpoint.root A.finalizedCheckpoint.epoch =
       .ok A.finalizedCheckpoint.root)

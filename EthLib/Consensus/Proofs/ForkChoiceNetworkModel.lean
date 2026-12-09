@@ -70,7 +70,7 @@ def BlocksAdmitted
       genesisTimeMs) J) (GST Δ last : ℕ) : Prop :=
   ∀ v ∈ J, ∀ u ∈ J, ∀ n k, (e.world k).time ≤ last → ∀ signedBlock blockRoot state,
     .block signedBlock ∈ (e.world n).view v →
-    ((e.world n).state v).blocks[blockRoot]? = some signedBlock.message →
+    ((e.world n).state v).blocks[blockRoot]? = some ⟨fork, signedBlock.message⟩ →
     max (e.world n).time GST + Δ ≤ (e.world k).time →
     UpToDate config checks sources (e.world k).time ((e.world k).view u)
       ((e.world k).state u) →

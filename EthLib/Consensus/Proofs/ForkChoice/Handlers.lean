@@ -995,7 +995,7 @@ theorem validateParentPayload_ok_iff {block : BeaconBlock preset fork}
     (gloas : .glamsterdam ≤ fork) :
     store.validateParentPayload block = .ok () ↔
       ∃ parent, store.blocks[block.parentRoot]? = some parent ∧
-        (parentPayloadStatus block parent = .full →
+        (parentPayloadStatus fork ⟨fork, block⟩ parent = .full →
           store.isPayloadVerified gloas block.parentRoot = true) := by
   unfold validateParentPayload isParentNodeFull getParentPayloadStatus
   cases found : store.blocks[block.parentRoot]? with
@@ -1003,7 +1003,7 @@ theorem validateParentPayload_ok_iff {block : BeaconBlock preset fork}
     simp [gloas, Store.block, found, throw, throwThe, MonadExceptOf.throw, bind, Except.bind]
   | some parent =>
     cases verified : store.isPayloadVerified gloas block.parentRoot <;>
-      by_cases full : parentPayloadStatus block parent = .full <;>
+      by_cases full : parentPayloadStatus fork ⟨fork, block⟩ parent = .full <;>
       simp [gloas, Store.block, found, verified, full, bind, Except.bind, pure, Except.pure,
         throw, throwThe, MonadExceptOf.throw]
 
@@ -1474,7 +1474,7 @@ theorem addBlock_ok {checks : SignatureChecks} {sources : BlockSources preset fo
     {signed : SignedBeaconBlock preset fork}
     {blockRoot : Root} {after : Store preset fork}
     (added : store.addBlock config checks sources signed blockRoot = .ok after) :
-    store.CheckpointsAdvance after ∧ after.blocks[blockRoot]? = some signed.message ∧
+    store.CheckpointsAdvance after ∧ after.blocks[blockRoot]? = some ⟨fork, signed.message⟩ ∧
       ∃ pre state, store.blockStates[signed.message.parentRoot]? = some pre ∧
         stateTransition config checks sources.engine pre signed true = .ok state ∧
         after.blockStates[blockRoot]? = some state := by
@@ -1610,7 +1610,7 @@ theorem onBlock_new {checks : SignatureChecks} {sources : BlockSources preset fo
     (root : SszType.hashTreeRoot signed.message = .ok blockRoot)
     (new : ¬ store.blocks.contains blockRoot)
     (added : store.onBlock config checks sources signed = .ok after) :
-    store.CheckpointsAdvance after ∧ after.blocks[blockRoot]? = some signed.message ∧
+    store.CheckpointsAdvance after ∧ after.blocks[blockRoot]? = some ⟨fork, signed.message⟩ ∧
       ∃ pre state, store.blockStates[signed.message.parentRoot]? = some pre ∧
         stateTransition config checks sources.engine pre signed true = .ok state ∧
         after.blockStates[blockRoot]? = some state := by
@@ -1648,7 +1648,7 @@ theorem onBlock_insert {checks : SignatureChecks} {sources : BlockSources preset
     (root : SszType.hashTreeRoot signed.message = .ok blockRoot)
     (new : ¬ store.blocks.contains blockRoot)
     (added : store.onBlock config checks sources signed = .ok after) :
-    after.blocks = store.blocks.insert blockRoot signed.message ∧
+    after.blocks = store.blocks.insert blockRoot ⟨fork, signed.message⟩ ∧
       ∃ pre state, store.blockStates[signed.message.parentRoot]? = some pre ∧
         stateTransition config checks sources.engine pre signed true = .ok state ∧
         after.blockStates = store.blockStates.insert blockRoot state := by
@@ -1883,7 +1883,7 @@ private theorem ite_throw_ok {ε : Type} {c : Prop} [Decidable c] {e : ε} :
 
 /-- The checks that an attestation passes give the facts on its vote, target and slot. -/
 private theorem validateOnAttestation_facts {attestation : Attestation preset fork}
-    {voted : BeaconBlock preset fork} {checkpoint : Root} {due current : Slot}
+    {voted : ForkedBeaconBlock preset} {checkpoint : Root} {due current : Slot}
     (epoch : ¬ attestation.data.target.epoch ≠ computeEpochAtSlot preset attestation.data.slot)
     (votedOk : store.block attestation.data.beaconBlockRoot = .ok voted)
     (notFuture : ¬ attestation.data.slot < voted.slot)
@@ -2031,7 +2031,7 @@ theorem onAttestation_voted {checks : SignatureChecks} {attestation : Attestatio
 
 Its index is 0 or 1, it is 0 in the slot of the block, and 1 only with a verified payload. -/
 theorem validatePayloadVote_ok_iff {gloas : .glamsterdam ≤ fork}
-    {attestation : Attestation preset fork} {voted : BeaconBlock preset fork} :
+    {attestation : Attestation preset fork} {voted : ForkedBeaconBlock preset} :
     store.validatePayloadVote gloas attestation voted = .ok () ↔
       (attestation.data.index = 0 ∨ attestation.data.index = 1) ∧
       (voted.slot = attestation.data.slot → attestation.data.index = 0) ∧
@@ -2284,7 +2284,8 @@ The rule fails exactly when the head fails. -/
 theorem isValidDependentRoot_ok_iff {root : Root} {dependentSlot : Slot} {possible : Bool} :
     store.isValidDependentRoot config root dependentSlot = .ok possible ↔
       ∃ head, store.getHead config = .ok head ∧
-        (possible = true ↔ root = head.root ∨ ∃ childRoot : Root, ∃ child : BeaconBlock preset fork,
+        (possible = true ↔ root = head.root ∨ ∃ childRoot : Root,
+          ∃ child : ForkedBeaconBlock preset,
           store.blocks[childRoot]? = some child ∧ child.parentRoot = root ∧
             dependentSlot < child.slot) := by
   unfold isValidDependentRoot

@@ -330,7 +330,7 @@ theorem getHead_anchor_of_epoch {config : Config} {store : Store preset fork}
     {anchorState : BeaconState preset fork} {anchorBlock : BeaconBlock preset fork}
     {anchorRoot : Root} (before : fork < .glamsterdam)
     (blocks : store.blocks =
-      (∅ : Std.TreeMap Root (BeaconBlock preset fork)).insert anchorRoot anchorBlock)
+      (∅ : Std.TreeMap Root (ForkedBeaconBlock preset)).insert anchorRoot ⟨fork, anchorBlock⟩)
     (states : store.blockStates =
       (∅ : Std.TreeMap Root (BeaconState preset fork)).insert anchorRoot anchorState)
     (justified : store.justifiedCheckpoint = ⟨getCurrentEpoch anchorState, anchorRoot⟩)
@@ -347,7 +347,7 @@ theorem getHead_anchor_of_epoch {config : Config} {store : Store preset fork}
       Std.TreeMap.getElem?_insert]
     exact parent
   have ancestor : store.getAncestor ⟨anchorRoot, .pending⟩ 0 = .ok ⟨anchorRoot, .pending⟩ :=
-    Store.getAncestor_of_le (block := anchorBlock) (by simp [blocks]) (by simp [blockZero])
+    Store.getAncestor_of_le (block := ⟨fork, anchorBlock⟩) (by simp [blocks]) (by simp [blockZero])
   -- Both checkpoints sit at the genesis epoch, so the anchor is a viable leaf.
   have viable : store.isViableLeaf config ⟨anchorRoot, .pending⟩ = .ok true := by
     simp [Store.isViableLeaf, epoch, Store.getVotingSource, Store.block, blocks, states,
@@ -372,7 +372,7 @@ theorem getHead_anchor {config : Config} {store : Store preset fork}
     {anchorState : BeaconState preset fork} {anchorBlock : BeaconBlock preset fork}
     {anchorRoot : Root} (before : fork < .glamsterdam)
     (blocks : store.blocks =
-      (∅ : Std.TreeMap Root (BeaconBlock preset fork)).insert anchorRoot anchorBlock)
+      (∅ : Std.TreeMap Root (ForkedBeaconBlock preset)).insert anchorRoot ⟨fork, anchorBlock⟩)
     (states : store.blockStates =
       (∅ : Std.TreeMap Root (BeaconState preset fork)).insert anchorRoot anchorState)
     (justified : store.justifiedCheckpoint = ⟨getCurrentEpoch anchorState, anchorRoot⟩)
@@ -581,7 +581,7 @@ theorem exists_votes_execution {anchorState : BeaconState preset fork}
       source := anchorState.currentJustifiedCheckpoint
       target := ⟨getCurrentEpoch anchorState, anchorRoot⟩ }
   have honestData : HonestVoteData config .acceptAll ticked 0 0 data := by
-    refine ⟨_, anchorBlock, anchorState, anchorState, head, by simp [ticked, blocks], ?_,
+    refine ⟨_, ⟨fork, anchorBlock⟩, anchorState, anchorState, head, by simp [ticked, blocks], ?_,
       by simp [lookaheadState, stateZero, pure, Except.pure], ?_⟩
     · simp [Store.blockState, ticked, states, pure, Except.pure]
     · have notElectra : ¬ .pectra ≤ fork := Nat.not_le_of_lt before

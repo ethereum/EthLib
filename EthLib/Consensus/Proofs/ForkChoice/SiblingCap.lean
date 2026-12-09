@@ -65,7 +65,7 @@ variable {lower : store.ParentsBelow}
 
 The other block must be known too. -/
 theorem isAncestor_of_blockTree_ancestor {root ancestor : Root}
-    {block ancestorBlock : BeaconBlock preset fork} (found : store.blocks[root]? = some block)
+    {block ancestorBlock : ForkedBeaconBlock preset} (found : store.blocks[root]? = some block)
     (ancestorFound : store.blocks[ancestor]? = some ancestorBlock)
     (above : (blockTree lower).Ancestor (some ancestor) (some root)) :
     store.isAncestor ⟨root, .pending⟩ ⟨ancestor, .pending⟩ = .ok true := by
@@ -141,7 +141,7 @@ private theorem stake_le_of_active_of_reads {head : Root} {state : BeaconState p
 
 Those are the slots from the one after the parent to the one before the current slot. -/
 theorem Store.slot_mem_range_of_voteOrigin (lower : store.ParentsBelow)
-    {child parentRoot : Root} {childBlock parentBlock : BeaconBlock preset fork}
+    {child parentRoot : Root} {childBlock parentBlock : ForkedBeaconBlock preset}
     {currentSlot firstSlot lastSlot : Slot} {v : ValidatorIndex}
     {attestation : Attestation preset fork}
     (parentFound : store.blocks[parentRoot]? = some parentBlock)
@@ -183,7 +183,7 @@ private theorem mem_committees_of_voteOrigin {checks : SignatureChecks}
     (maxLookahead : 1 ≤ preset.MAX_SEED_LOOKAHEAD.toNat)
     -- The ring of mixes must be longer than the minimum lookahead plus two epochs.
     (ring : preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
-    {head child parentRoot : Root} {childBlock parentBlock : BeaconBlock preset fork}
+    {head child parentRoot : Root} {childBlock parentBlock : ForkedBeaconBlock preset}
     {currentSlot firstSlot lastSlot : Slot} {participants : Std.TreeSet ValidatorIndex}
     {v : ValidatorIndex} {attestation : Attestation preset fork}
     (parentFound : store.blocks[parentRoot]? = some parentBlock)
@@ -214,7 +214,9 @@ private theorem mem_committees_of_voteOrigin {checks : SignatureChecks}
     parentFound (isChild.ancestor.trans above)
   -- The head has a state, at or before the current slot.
   obtain ⟨headBlock, headBlockFound, -⟩ := Store.slot_le_of_isAncestor parentFound descends
-  obtain ⟨headState, headFound, -, -⟩ := reached.reachable.blockStatesFromParents headBlockFound
+  obtain ⟨value, atFork⟩ := reached.reachable.block_of_fork headBlockFound
+  obtain ⟨headState, headFound, -, -⟩ :=
+    reached.reachable.blockStatesFromParents (atFork ▸ headBlockFound)
   have headLe := reached.forwardReachable.slot_le_of_blockState_of_getCurrentSlot headFound
     slotOk
   -- The vote and the head state are each at most one epoch after the parent.
@@ -305,7 +307,7 @@ private theorem not_mem_supporters_of_latest {lower : store.ParentsBelow}
 /-- A voter counted for a parent supports no child of that parent. -/
 theorem Store.not_mem_supporters_of_mem_parentVotersOf {lower : store.ParentsBelow}
     {state : BeaconState preset fork} {nodes : List ForkChoiceNode} {c : Option Root}
-    {block parentBlock : BeaconBlock preset fork} {participants : Std.TreeSet ValidatorIndex}
+    {block parentBlock : ForkedBeaconBlock preset} {participants : Std.TreeSet ValidatorIndex}
     {v : ValidatorIndex}
     (isChild : (Store.blockTree lower).IsChild c (some block.parentRoot))
     (member : v ∈ store.parentVotersOf state participants block parentBlock) :
@@ -423,7 +425,7 @@ theorem Store.weight_add_weight_add_stake_le_stake_withBoost
     (lower : store.ParentsBelow) {state : BeaconState preset fork}
     (indexable : state.RegistryIndexable)
     (nodes : List ForkChoiceNode) (boosted : Option (Option Root)) (score : ℕ)
-    {root parent : Root} {sibling : Option Root} {block : BeaconBlock preset fork}
+    {root parent : Root} {sibling : Option Root} {block : ForkedBeaconBlock preset}
     {N window : Finset ValidatorIndex}
     (found : store.blocks[root]? = some block) (parentRoot : block.parentRoot = parent)
     (siblingChild : sibling ∈ children (view lower nodes) (some parent))
@@ -473,7 +475,7 @@ theorem Store.ForwardReachableWith.weight_add_weight_add_stake_le_withBoost
     --
     -- They hold for any boosted block and score.
     (nodes : List ForkChoiceNode) (boosted : Option (Option Root)) (score : ℕ)
-    {head root : Root} {sibling : Option Root} {block parentBlock : BeaconBlock preset fork}
+    {head root : Root} {sibling : Option Root} {block parentBlock : ForkedBeaconBlock preset}
     {currentSlot firstSlot lastSlot : Slot} {maximumSupport : Gwei}
     (found : store.blocks[root]? = some block)
     (parentFound : store.blocks[block.parentRoot]? = some parentBlock)
@@ -587,7 +589,7 @@ theorem Store.ForwardReachableWith.weight_add_weight_le_withBoost
     --
     -- They hold for any boosted block and score.
     (nodes : List ForkChoiceNode) (boosted : Option (Option Root)) (score : ℕ)
-    {head root : Root} {sibling : Option Root} {block parentBlock : BeaconBlock preset fork}
+    {head root : Root} {sibling : Option Root} {block parentBlock : ForkedBeaconBlock preset}
     {currentSlot firstSlot lastSlot : Slot} {maximumSupport discount : Gwei}
     (found : store.blocks[root]? = some block)
     (parentFound : store.blocks[block.parentRoot]? = some parentBlock)
@@ -610,7 +612,9 @@ theorem Store.ForwardReachableWith.weight_add_weight_le_withBoost
     Store.exists_stake_parentVotersOf_of_computeEmptySlotSupportDiscount
       (Store.block_ok_iff.mpr found) (Store.block_ok_iff.mpr parentFound) firstOk discountOk
   -- The block is at or before the current slot, so the range of the discount ends in the count.
-  obtain ⟨blockState, blockStateFound, -, -⟩ := reached.reachable.blockStatesFromParents found
+  obtain ⟨value, atFork⟩ := reached.reachable.block_of_fork found
+  obtain ⟨blockState, blockStateFound, -, -⟩ :=
+    reached.reachable.blockStatesFromParents (atFork ▸ found)
   have blockLe := Store.Reachable.slot_le_of_blockState anchorSlot reached.reachable found
     blockStateFound
   have stateLe := reached.forwardReachable.slot_le_of_blockState_of_getCurrentSlot

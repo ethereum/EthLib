@@ -219,7 +219,7 @@ The store must hold the parent, at an earlier slot than the block.
 
 Both nodes are pending, so this holds at every fork. -/
 theorem isAncestor_parentRoot_of_isAncestor {node root : Root}
-    {block parent : BeaconBlock preset fork}
+    {block parent : ForkedBeaconBlock preset}
     (descends : store.isAncestor ⟨node, .pending⟩ ⟨root, .pending⟩ = .ok true)
     (found : store.blocks[root]? = some block)
     (parentFound : store.blocks[block.parentRoot]? = some parent)
@@ -236,13 +236,13 @@ The roots `acc` that the walk already holds must hang off `root` in the same way
 private theorem parentRoot_of_getAncestorRoots_aux {head root terminal : Root}
     {acc roots : List Root}
     (walked : store.getAncestorRoots root terminal acc = .ok roots)
-    (accParents : ∀ (older newer : List Root) (member : Root) (block : BeaconBlock preset fork),
+    (accParents : ∀ (older newer : List Root) (member : Root) (block : ForkedBeaconBlock preset),
       acc = older ++ member :: newer → store.block member = .ok block →
       block.parentRoot = older.getLast?.getD root)
     (accBelow : ∀ m ∈ acc, store.isAncestor ⟨head, .pending⟩ ⟨m, .pending⟩ = .ok true)
-    (rootBelow : ∀ block : BeaconBlock preset fork, store.blocks[root]? = some block →
+    (rootBelow : ∀ block : ForkedBeaconBlock preset, store.blocks[root]? = some block →
       store.isAncestor ⟨head, .pending⟩ ⟨root, .pending⟩ = .ok true) :
-    (∀ (older newer : List Root) (member : Root) (block : BeaconBlock preset fork),
+    (∀ (older newer : List Root) (member : Root) (block : ForkedBeaconBlock preset),
       roots = older ++ member :: newer → store.block member = .ok block →
       block.parentRoot = older.getLast?.getD terminal) ∧
     ∀ m ∈ roots, store.isAncestor ⟨head, .pending⟩ ⟨m, .pending⟩ = .ok true := by
@@ -251,7 +251,7 @@ private theorem parentRoot_of_getAncestorRoots_aux {head root terminal : Root}
   | case2 root acc block found ih =>
     -- Putting the root in front of `acc` keeps the parents, with the root's parent as base.
     have consParents : ∀ (older newer : List Root) (member : Root)
-        (memberBlock : BeaconBlock preset fork), root :: acc = older ++ member :: newer →
+        (memberBlock : ForkedBeaconBlock preset), root :: acc = older ++ member :: newer →
         store.block member = .ok memberBlock →
         memberBlock.parentRoot = older.getLast?.getD block.parentRoot := by
       intro older newer member memberBlock split memberOk
@@ -312,7 +312,7 @@ private theorem isAncestor_terminal_of_getAncestorRoots_aux {root terminal : Roo
       simp
     · rename_i higher
       -- Each root held so far, and the root itself, descends from the root's known parent.
-      have consAbove : ∀ (parent : BeaconBlock preset fork),
+      have consAbove : ∀ (parent : ForkedBeaconBlock preset),
           store.blocks[block.parentRoot]? = some parent → parent.slot < block.slot →
           ∀ m ∈ root :: acc,
             store.isAncestor ⟨m, .pending⟩ ⟨block.parentRoot, .pending⟩ = .ok true := by
@@ -352,7 +352,7 @@ The head of the walk descends from each of its roots.
 
 Each root descends from the terminal block. -/
 theorem parentRoot_of_getAncestorRoots {head terminal member : Root}
-    {older newer : List Root} {block : BeaconBlock preset fork}
+    {older newer : List Root} {block : ForkedBeaconBlock preset}
     (walked : store.getAncestorRoots head terminal = .ok (older ++ member :: newer))
     (found : store.block member = .ok block) :
     block.parentRoot = older.getLast?.getD terminal ∧

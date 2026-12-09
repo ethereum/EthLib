@@ -2,6 +2,7 @@ module
 
 public import EthLib.Base.Hex
 public import EthLib.Consensus.Accessors
+public import EthLib.Consensus.Containers.Forked
 public import EthLib.Consensus.Containers.State
 public import EthLib.Consensus.Time
 public import EthLib.Consensus.Transition.Basic
@@ -247,6 +248,10 @@ inductive ForkChoiceError where
 
   The error gives the root of the block, then the position. -/
   | ptcPositionOutOfRange (root : Root) (position : Nat)
+  /-- The block with the root is of another fork than the rule that reads it.
+
+  The error gives the root of the block, then its fork. -/
+  | blockOfOtherFork (root : Root) (fork : Fork)
   deriving Repr
 
 /-- The stable code of an error, one per constructor, for the C exports.
@@ -302,6 +307,7 @@ def ForkChoiceError.code : ForkChoiceError → UInt32
   | .supportDiscountAboveMaximum _ => 53
   | .shufflingMismatch .. => 54
   | .ptcPositionOutOfRange .. => 55
+  | .blockOfOtherFork .. => 56
 
 /-- A root or a hash in hex, for the message of an error. -/
 def ForkChoiceError.hex {n : Nat} (bytes : Vector UInt8 n) : String :=
@@ -385,6 +391,7 @@ instance : ToString ForkChoiceError where
         s!"its attestation's target {hex targetDependentRoot}"
     | .ptcPositionOutOfRange root position =>
       s!"no payload committee vote at position {position} for the block {hex root}"
+    | .blockOfOtherFork root fork => s!"the block {hex root} is of the other fork {fork.name}"
 
 variable (preset : Preset) (fork : Fork)
 
@@ -406,8 +413,8 @@ structure Store where
   proposerBoostRoot : Root
   /-- The validators known to have voted for two blocks at one target. -/
   equivocatingIndices : List ValidatorIndex
-  /-- The known blocks, by root. -/
-  blocks : Std.TreeMap Root (BeaconBlock preset fork)
+  /-- The known blocks, each with its fork, by root. -/
+  blocks : Std.TreeMap Root (ForkedBeaconBlock preset)
   /-- The state after each known block, by root. -/
   blockStates : Std.TreeMap Root (BeaconState preset fork)
   /-- Whether each block arrived in its slot before the attestation deadline. -/
@@ -466,7 +473,7 @@ def getForkchoiceStore (config : Config) (anchorState : BeaconState preset fork)
     unrealizedFinalizedCheckpoint := checkpoint
     proposerBoostRoot := Vector.replicate 32 0
     equivocatingIndices := []
-    blocks := Std.TreeMap.empty.insert anchorRoot anchorBlock
+    blocks := Std.TreeMap.empty.insert anchorRoot ⟨fork, anchorBlock⟩
     blockStates := Std.TreeMap.empty.insert anchorRoot anchorState
     -- From Gloas the anchor is timely for the attestation deadline.
     blockTimeliness := if .glamsterdam ≤ fork then Std.TreeMap.empty.insert anchorRoot true else ∅
@@ -500,35 +507,51 @@ def getTimeIntoSlotMs : Except ForkChoiceError UInt64 := do
   return store.timeMs - start
 
 /-- The block of a root, or an error when the store holds none. -/
-def block (root : Root) : Except ForkChoiceError (BeaconBlock preset fork) :=
+def block (root : Root) : Except ForkChoiceError (ForkedBeaconBlock preset) :=
   match store.blocks[root]? with
   | some block => return block
   | none => throw (.unknownBlock root)
+
+/-- The block of a root, which must be of the fork of the store. -/
+def blockAt (root : Root) : Except ForkChoiceError (BeaconBlock preset fork) := do
+  let block ← store.block root
+  -- The block, when it is of the fork of the store.
+  --
+  -- A block of another fork is an error.
+  match block.get? fork with
+  | some value => return value
+  | none => throw (.blockOfOtherFork root block.fork)
 
 /-- Whether the store holds the verified payload of the block with a root, from Gloas. -/
 def isPayloadVerified (gloas : .glamsterdam ≤ fork) (root : Root) : Bool :=
   -- The root is a key of the verified payloads.
   (store.payloads gloas).contains root
 
-/-- The status of the payload of a parent, as a child block builds on it. -/
-def parentPayloadStatus (block parent : BeaconBlock preset fork) : PayloadStatus :=
-  -- From Gloas the parent is full when the child's bid builds on the block hash of its bid.
-  if gloas : .glamsterdam ≤ fork then
-    if (block.body.signedExecutionPayloadBid gloas).message.parentBlockHash =
-        (parent.body.signedExecutionPayloadBid gloas).message.blockHash then .full
-    -- Otherwise the child builds on the parent without its payload, so the parent is empty.
-    else .empty
+/-- The status of the payload of a parent, as a child block builds on it, under the rules of a fork.
+
+Before Gloas a block has no separate payload, so the parent is pending.
+
+From Gloas the parent is full when the bid of the child builds on the payload of the parent.
+
+Otherwise it is empty, also when the child or the parent has no bid. -/
+def parentPayloadStatus (fork : Fork) (block parent : ForkedBeaconBlock preset) : PayloadStatus :=
+  if .glamsterdam ≤ fork then
+    match block.bidParentBlockHash with
+    -- The parent is full when the child's bid builds on the block hash of its bid.
+    | some parentBlockHash => if some parentBlockHash = parent.bidBlockHash then .full else .empty
+    -- A child before Gloas has no bid, so it builds on its parent as on an empty parent.
+    | none => .empty
   -- Before Gloas a block has no separate payload, so the parent is pending.
   else .pending
 
 /-- The status of the payload of the parent of a block, which the store must hold. -/
-def getParentPayloadStatus (block : BeaconBlock preset fork) :
+def getParentPayloadStatus (block : ForkedBeaconBlock preset) :
     Except ForkChoiceError PayloadStatus :=
   -- The parent is the block of the parent root, which the store must hold.
-  return parentPayloadStatus block (← store.block block.parentRoot)
+  return parentPayloadStatus fork block (← store.block block.parentRoot)
 
 /-- Whether a block builds on the full parent: its parent with its payload. -/
-def isParentNodeFull (block : BeaconBlock preset fork) : Except ForkChoiceError Bool :=
+def isParentNodeFull (block : ForkedBeaconBlock preset) : Except ForkChoiceError Bool :=
   -- The status of the parent is full.
   return (← store.getParentPayloadStatus block) == .full
 
@@ -549,7 +572,7 @@ def getAncestor (node : ForkChoiceNode) (slot : Slot) : Except ForkChoiceError F
         --
         -- A parent at a slot no lower than its block fails, so that the walk ends.
         if _lower : parent.slot < block.slot then
-          getAncestor ⟨block.parentRoot, parentPayloadStatus block parent⟩ slot
+          getAncestor ⟨block.parentRoot, parentPayloadStatus fork block parent⟩ slot
         else throw (.parentSlotNotLower node.root)
 termination_by (store.blocks[node.root]?.map (·.slot.toNat)).getD 0
 decreasing_by

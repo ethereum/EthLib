@@ -42,7 +42,7 @@ open Classical in
 
 Blocks have no decidable equality, so the search compares them classically. -/
 noncomputable def findBlockCollision (first second : Store preset fork) :
-    List Root → Option (Root × BeaconBlock preset fork × BeaconBlock preset fork)
+    List Root → Option (Root × ForkedBeaconBlock preset × ForkedBeaconBlock preset)
   | [] => none
   | root :: roots =>
     match first.blocks[root]?, second.blocks[root]? with
@@ -56,7 +56,7 @@ variable {config : Config} {anchorState₁ anchorState₂ : BeaconState preset f
 
 /-- Without a collision over the roots, stores hold equal blocks wherever both hold one. -/
 private theorem eq_of_findBlockCollision_none {roots : List Root} {root : Root}
-    {b₁ b₂ : BeaconBlock preset fork} (none : findBlockCollision first second roots = none)
+    {b₁ b₂ : ForkedBeaconBlock preset} (none : findBlockCollision first second roots = none)
     (mem : root ∈ roots) (h₁ : first.blocks[root]? = some b₁)
     (h₂ : second.blocks[root]? = some b₂) : b₁ = b₂ := by
   induction roots with
@@ -80,7 +80,7 @@ private theorem eq_of_findBlockCollision_none {roots : List Root} {root : Root}
 theorem blocks_agree_or_collision {ι : Type*}
     (stores : ι → Store preset fork) (selected : ι → Prop) :
     (∀ i, selected i → ∀ j, selected j → ∀ (root : Root)
-      (left right : BeaconBlock preset fork),
+      (left right : ForkedBeaconBlock preset),
       (stores i).blocks[root]? = some left →
       (stores j).blocks[root]? = some right → left = right) ∨
     ∃ i, selected i ∧ ∃ j, selected j ∧ ∃ root collision,
@@ -111,7 +111,7 @@ private theorem agree_of_findBlockCollision_none {node : ForkChoiceNode} {slot :
 
 /-- A collision names a root where the two stores hold different blocks. -/
 theorem findBlockCollision_held {roots : List Root} {root : Root}
-    {left right : BeaconBlock preset fork}
+    {left right : ForkedBeaconBlock preset}
     (found : findBlockCollision first second roots = some (root, left, right)) :
     first.blocks[root]? = some left ∧ second.blocks[root]? = some right ∧ left ≠ right := by
   induction roots with
@@ -134,11 +134,12 @@ In a reachable store each known block is keyed by its own hash tree root. -/
 theorem findBlockCollision_valid (reachable₁ : Reachable config anchorState₁ anchorBlock₁ first)
     (reachable₂ : Reachable config anchorState₂ anchorBlock₂ second) {roots : List Root}
     {root : Root} {block₁ block₂ : BeaconBlock preset fork}
-    (found : findBlockCollision first second roots = some (root, block₁, block₂)) :
+    (found :
+      findBlockCollision first second roots = some (root, ⟨fork, block₁⟩, ⟨fork, block₂⟩)) :
     block₁ ≠ block₂ ∧ SszType.hashTreeRoot block₁ = .ok root ∧
       SszType.hashTreeRoot block₂ = .ok root := by
   obtain ⟨h₁, h₂, ne⟩ := findBlockCollision_held found
-  exact ⟨ne, reachable₁.root h₁, reachable₂.root h₂⟩
+  exact ⟨fun same => ne (same ▸ rfl), reachable₁.root h₁, reachable₂.root h₂⟩
 
 /-- A search finds no collision between a store and itself. -/
 theorem findBlockCollision_self (store : Store preset fork) (roots : List Root) :
@@ -176,7 +177,7 @@ theorem getAncestor_of_agree {node ancestor : ForkChoiceNode} {slot : Slot}
       by_cases le : slot ≤ parent.slot
       · exact agree _ _ le (getAncestor_parent_of_slot_lt found parentFound lower)
       · have h : first.getAncestor node slot =
-            .ok ⟨block.parentRoot, parentPayloadStatus block parent⟩ := by
+            .ok ⟨block.parentRoot, parentPayloadStatus fork block parent⟩ := by
           rw [getAncestor_step found above parentFound lower]
           exact getAncestor_of_le parentFound (UInt64.le_of_lt (UInt64.not_le.mp le))
         exact agree _ _ (UInt64.le_refl _) h
@@ -217,7 +218,7 @@ It carries over, or the search over a list of roots names a collision.
 
 The list must hold the root of the ancestor and each root of the walk. -/
 theorem isAncestor_transport_or_collision {node ancestor : ForkChoiceNode}
-    {ancestorBlock : BeaconBlock preset fork} {result : Bool} {roots : List Root}
+    {ancestorBlock : ForkedBeaconBlock preset} {result : Bool} {roots : List Root}
     (found : first.blocks[ancestor.root]? = some ancestorBlock)
     (knownAncestor : second.blocks.contains ancestor.root) (coverAncestor : ancestor.root ∈ roots)
     (cover : ∀ later visited, ancestorBlock.slot ≤ later →

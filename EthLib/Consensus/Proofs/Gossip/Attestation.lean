@@ -171,7 +171,7 @@ A vote in the slot of its block says 0.
 
 A vote that says 1 has its payload verified, with a status neither unvalidated nor invalid. -/
 theorem attestationPayloadOutcome_eq_accept {data : AttestationData}
-    {voted : BeaconBlock preset fork} (gloas : .glamsterdam ≤ fork)
+    {voted : ForkedBeaconBlock preset} (gloas : .glamsterdam ≤ fork)
     (known : store.block data.beaconBlockRoot = .ok voted) :
     attestationPayloadOutcome store statuses data = .ok accept ↔
       (voted.slot = data.slot → data.index = 0) ∧
@@ -192,7 +192,7 @@ theorem attestationPayloadOutcome_eq_accept {data : AttestationData}
 
 The fork choice checks the payload that the vote sees, on the same block. -/
 theorem validatePayloadVote_of_attestationPayloadOutcome {attestation : Attestation preset fork}
-    {voted : BeaconBlock preset fork} (gloas : .glamsterdam ≤ fork)
+    {voted : ForkedBeaconBlock preset} (gloas : .glamsterdam ≤ fork)
     (known : store.block attestation.data.beaconBlockRoot = .ok voted)
     (index : isValidDataIndex fork attestation.data.index = true)
     (accepted : attestationPayloadOutcome store statuses attestation.data = .ok accept) :

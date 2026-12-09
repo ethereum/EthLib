@@ -131,7 +131,7 @@ It is timely when the clock is in its slot, before the attestations are due.
 The store must hold its parent, at an earlier slot, and not the block itself. -/
 theorem addBlock_proposerBoostRoot {checks : SignatureChecks} {sources : BlockSources preset fork}
     {signed : SignedBeaconBlock preset fork} {blockRoot : Root} {after : Store preset fork}
-    {head : ForkChoiceNode} {parent : BeaconBlock preset fork} {time due : UInt64}
+    {head : ForkChoiceNode} {parent : ForkedBeaconBlock preset} {time due : UInt64}
     {dependent : Root}
     (unboosted : store.proposerBoostRoot = Vector.replicate 32 0)
     (current : store.getCurrentSlot config = .ok signed.message.slot)
@@ -176,7 +176,7 @@ theorem addBlock_proposerBoostRoot {checks : SignatureChecks} {sources : BlockSo
     exact (Except.ok.inj epochOk).symm
   subst epochEq
   -- The new store keeps every block of the old one, since the block is new.
-  have keeps : ∀ {root : Root} {block : BeaconBlock preset fork},
+  have keeps : ∀ {root : Root} {block : ForkedBeaconBlock preset},
       store.blocks[root]? = some block → recorded.blocks[root]? = some block := by
     intro root block held
     rw [blocks, getElem?_insert_root]
@@ -211,17 +211,19 @@ theorem addBlock_proposerBoostRoot {checks : SignatureChecks} {sources : BlockSo
     · rw [loop, parentWalk', Except.ok.injEq] at blockWalk
       rw [← blockWalk, parentRoot]
     · have step := getAncestor_step (store := recorded) (node := ⟨blockRoot, .pending⟩)
-        (slot := slot)
+        (slot := slot) (block := ⟨fork, signed.message⟩)
         (by rw [blocks]; simp)
         (UInt64.not_le.mpr before)
         (by rw [blocks, getElem?_insert_root]; simp [loop, parentFound])
         lower
       have roots := getAncestor_root (store := recorded)
-        ⟨signed.message.parentRoot, parentPayloadStatus signed.message parent⟩ .pending slot
+        ⟨signed.message.parentRoot, parentPayloadStatus fork ⟨fork, signed.message⟩ parent⟩
+        .pending slot
+      rw [ForkedBeaconBlock.parentRoot_mk] at step
       rw [← step, blockWalk, parentWalk'] at roots
       simpa [parentRoot] using roots
-  simp only [unboosted, kept, same, early, decide_true, and_self, ↓reduceIte, pure,
-    Except.pure, Except.ok.injEq] at boost
+  simp only [unboosted, kept, same, early, ForkedBeaconBlock.slot_mk, decide_true, and_self,
+    ↓reduceIte, pure, Except.pure, Except.ok.injEq] at boost
   rw [← boost]
 
 /-- No held block builds on a held block of the current slot, in a store with a forward clock.
@@ -231,10 +233,10 @@ theorem ForwardReachable.not_parentRoot_of_current {anchorState : BeaconState pr
     {anchorBlock : BeaconBlock preset fork}
     (forward : ForwardReachable config anchorState anchorBlock store)
     (positive : 0 < config.SLOT_DURATION_MS) (anchorSlot : anchorBlock.slot ≤ anchorState.slot)
-    (lower : store.ParentsBelow) {root : Root} {block : BeaconBlock preset fork}
+    (lower : store.ParentsBelow) {root : Root} {block : ForkedBeaconBlock preset}
     (found : store.blocks[root]? = some block)
     (current : store.getCurrentSlot config = .ok block.slot) :
-    ∀ (child : Root) (other : BeaconBlock preset fork), store.blocks[child]? = some other →
+    ∀ (child : Root) (other : ForkedBeaconBlock preset), store.blocks[child]? = some other →
       other.parentRoot ≠ root := by
   intro child other childFound builds
   obtain ⟨now, nowOk, blocksLe, -⟩ := forward.slots_le_current positive anchorSlot
@@ -346,7 +348,7 @@ private theorem Handles.blocks_or_onBlock
 /-- A move of the store keeps each block that the store holds. -/
 private theorem Handles.blocks_of_found
     (handles : Handles config checks sources time view store after) {root : Root}
-    {block : BeaconBlock preset fork} (found : store.blocks[root]? = some block) :
+    {block : ForkedBeaconBlock preset} (found : store.blocks[root]? = some block) :
     after.blocks[root]? = some block := by
   rcases handles.blocks_or_onBlock with same | ⟨_, step⟩
   · rw [same]
@@ -394,7 +396,7 @@ The block is at or before the current slot.
 
 The block is timely when the clock is still in its slot, before the attestations are due. -/
 private def RecordsTimely (initial store : Store preset fork) : Prop :=
-  ∀ (root : Root) (block : BeaconBlock preset fork), store.blocks[root]? = some block →
+  ∀ (root : Root) (block : ForkedBeaconBlock preset), store.blocks[root]? = some block →
     initial.blocks[root]? = none →
     (∃ current, store.getCurrentSlot config = .ok current ∧ block.slot ≤ current) ∧
     ∀ time due, store.getCurrentSlot config = .ok block.slot →
@@ -475,7 +477,7 @@ The deadline is the time into the slot at which the attestations are due.
 The store must not hold the block at the start of the execution. -/
 theorem Execution.blockTimeliness_eq_true
     (e : Execution (forkChoice config checks sources signed sends) J) {u : ν} {n : ℕ}
-    {root : Root} {block : BeaconBlock preset fork} {elapsed due : UInt64}
+    {root : Root} {block : ForkedBeaconBlock preset} {elapsed due : UInt64}
     (fresh : (e.start u).blocks[root]? = none)
     (held : ((e.world n).state u).blocks[root]? = some block)
     (current : ((e.world n).state u).getCurrentSlot config = .ok block.slot)
@@ -568,7 +570,7 @@ It assumes that then its head shares the dependent root of the parent of the blo
 theorem Execution.proposerBoostRoot_of_held
     (e : Execution (forkChoice config checks sources signed sends) J) {u : ν} {k n : ℕ}
     (later : k ≤ n) (lower : ∀ m ≤ k, ((e.world m).state u).ParentsBelow) {root : Root}
-    (nonzero : root ≠ Vector.replicate 32 0) {block : BeaconBlock preset fork}
+    (nonzero : root ≠ Vector.replicate 32 0) {block : ForkedBeaconBlock preset}
     {elapsed due : UInt64} (fresh : (e.start u).blocks[root]? = none)
     (held : ((e.world k).state u).blocks[root]? = some block)
     (current : ((e.world k).state u).getCurrentSlot config = .ok block.slot)
@@ -653,7 +655,7 @@ theorem Execution.proposerBoostRoot_of_held
   obtain ⟨⟨head, dependent, headOk, headDependent, parentDependent⟩, unboosted⟩ :=
     headed m (by omega) new nowOk
   obtain ⟨parent, parentFound⟩ := Store.exists_of_getShufflingDependentRoot parentDependent
-  have below := lower (m + 1) (by omega) blockRoot sb.message parent
+  have below := lower (m + 1) (by omega) blockRoot ⟨fork, sb.message⟩ parent
     (by rw [blocks, getElem?_insert_root]; simp)
     (moved.blocks_of_found parentFound)
   simp only [Store.onBlock, hashed, new', bind, Except.bind, Except.mapError, ↓reduceIte,
@@ -719,7 +721,7 @@ structure ProposalAt {J : Set ValidatorIndex}
   onHead : ∃ head parent, ((e.world n).state v).getHead config = .ok head ∧
     head.root = signed.message.parentRoot ∧
     ((e.world n).state v).blocks[signed.message.parentRoot]? = some parent ∧
-    Store.parentPayloadStatus signed.message parent = head.payloadStatus
+    Store.parentPayloadStatus fork ⟨fork, signed.message⟩ parent = head.payloadStatus
   -- The store does not hold the block yet, and its block handler accepts it.
   fresh : ∀ root, SszType.hashTreeRoot signed.message = .ok root →
     ((e.world n).state v).blocks.contains root = false
@@ -995,7 +997,8 @@ private theorem exists_takes_execution {anchorState : BeaconState preset fork}
   have onTicked : store.onTick config start.toUInt64 = .ok ticked :=
     tickedDef ▸ onTick_slotOne startSlot startOk slotted epochs
   have tickedBlocks : ticked.blocks =
-      (∅ : Std.TreeMap Root (BeaconBlock preset fork)).insert parentRoot anchorBlock := by
+      (∅ : Std.TreeMap Root (ForkedBeaconBlock preset)).insert parentRoot
+        ⟨fork, anchorBlock⟩ := by
     rw [tickedDef, ← blocks]
   have tickedStates : ticked.blockStates =
       (∅ : Std.TreeMap Root (BeaconState preset fork)).insert parentRoot anchorState := by
@@ -1025,7 +1028,7 @@ private theorem exists_takes_execution {anchorState : BeaconState preset fork}
   have head : ticked.getHead config = .ok ⟨parentRoot, .pending⟩ :=
     getHead_anchor_of_epoch notGloas tickedBlocks tickedStates tickedJustified tickedFinalized
       tickedEpoch stateZero blockZero parent
-  have anchorHeld : ticked.blocks[parentRoot]? = some anchorBlock := by
+  have anchorHeld : ticked.blocks[parentRoot]? = some ⟨fork, anchorBlock⟩ := by
     simp [tickedBlocks]
   -- The transition goes through slot one, whose state names the validator as proposer.
   obtain ⟨run, -⟩ := stateTransition_steps transition
@@ -1034,7 +1037,7 @@ private theorem exists_takes_execution {anchorState : BeaconState preset fork}
   have slotsOk := run.advancedOk
   rw [slotOne] at slotsOk
   have names : IsProposer config .acceptAll ticked 1 v :=
-    ⟨_, anchorBlock, anchorState, run.advanced, head, anchorHeld, by simp [blockZero],
+    ⟨_, ⟨fork, anchorBlock⟩, anchorState, run.advanced, head, anchorHeld, by simp [blockZero],
       by simp [Store.blockState, tickedStates, pure, Except.pure],
       by simp [lookaheadState, stateZero, slotsOk, Except.mapError], proposerOk⟩
   -- The store holds only the anchor, so the block is new, and the handler accepts it.
@@ -1060,23 +1063,24 @@ private theorem exists_takes_execution {anchorState : BeaconState preset fork}
       exact absurd (by decide) notBellatrix
     have postSlot : post.slot = 1 := slotOne ▸ (stateTransition_slot transition).2
     -- With the block, the walk from either node down to slot zero ends at the anchor.
-    have anchorFound : ∀ blocks : Std.TreeMap Root (BeaconBlock preset fork),
-        blocks = ticked.blocks.insert root signed.message →
-        blocks[signed.message.parentRoot]? = some anchorBlock := by
+    have anchorFound : ∀ blocks : Std.TreeMap Root (ForkedBeaconBlock preset),
+        blocks = ticked.blocks.insert root ⟨fork, signed.message⟩ →
+        blocks[signed.message.parentRoot]? = some ⟨fork, anchorBlock⟩ := by
       rintro _ rfl
       rw [← parentRootDef, Std.TreeMap.getElem?_insert]
       split
       · exact absurd (Std.LawfulEqCmp.eq_of_compare ‹_›) fresh
       · exact anchorHeld
     have anchorWalk : ∀ added : Store preset fork,
-        added.blocks = ticked.blocks.insert root signed.message →
+        added.blocks = ticked.blocks.insert root ⟨fork, signed.message⟩ →
         added.getAncestor ⟨parentRoot, .pending⟩ 0 = .ok ⟨parentRoot, .pending⟩ :=
       fun _ added => Store.getAncestor_of_le (anchorFound _ added) (by simp [blockZero])
     have blockWalk : ∀ added : Store preset fork,
-        added.blocks = ticked.blocks.insert root signed.message →
+        added.blocks = ticked.blocks.insert root ⟨fork, signed.message⟩ →
         added.getAncestor ⟨root, .pending⟩ 0 = .ok ⟨parentRoot, .pending⟩ := by
       intro added addedBlocks
-      have found : added.blocks[root]? = some signed.message := by simp [addedBlocks]
+      have found : added.blocks[root]? = some ⟨fork, signed.message⟩ := by
+        simp [addedBlocks]
       rw [Store.getAncestor_step found (by simp [slotOne]) (anchorFound _ addedBlocks)
         (by simp [blockZero, slotOne]), Store.getAncestor_of_le (anchorFound _ addedBlocks)
           (by simp [blockZero])]
@@ -1098,23 +1102,22 @@ private theorem exists_takes_execution {anchorState : BeaconState preset fork}
       slotted, startOk, dueOk, Store.updateProposerBoostRoot, Store.getCurrentStoreEpoch,
       computeEpochAtSlot_one epochs, Store.getShufflingDependentRoot, dependent,
       anchorWalk, blockWalk, notMem, Store.computePulledUpTip, Store.blockState,
-      bind, Except.bind, pure, Except.pure, Except.mapError]
+      ForkedBeaconBlock.slot_mk, bind, Except.bind, pure, Except.pure, Except.mapError]
     -- Whether or not the block takes the boost, the store then has a pulled-up tip.
     have slotted' : computeSlotAtTimeMs config store.genesisTimeMs (UInt64.ofNat start) = .ok 1 :=
       slotted
-    by_cases boosted : (1 = signed.message.slot ∧ 0 < due) ∧
-        ticked.proposerBoostRoot = Vector.replicate 32 0 <;>
-    · simp only [boosted, ↓reduceIte]
-      simp [justifiedPost, slotted', computeEpochAtSlot_one epochs, slotOne]
+    split_ifs <;>
+    · simp [justifiedPost, slotted', computeEpochAtSlot_one epochs, slotOne]
   have silent : statements config .acceptAll anchorState anchorBlock (.block signed) = ∅ := by
     simp [statements, noAttestations, noSlashings]
   have slotNat : start ≠ store.timeMs.toNat := by
     omega
   obtain ⟨taken, takenOk⟩ := accepted
   have takenClock := Store.onBlock_sameClock takenOk
-  have takenBlocks : taken.blocks = ticked.blocks.insert root signed.message :=
+  have takenBlocks : taken.blocks = ticked.blocks.insert root ⟨fork, signed.message⟩ :=
     (Store.onBlock_insert rooted (by simp [notHeld]) takenOk).1
-  have takenHas : taken.blocks[root]? = some signed.message := by simp [takenBlocks]
+  have takenHas : taken.blocks[root]? = some ⟨fork, signed.message⟩ := by
+    simp [takenBlocks]
   have takenSlot : taken.getCurrentSlot config = .ok 1 :=
     takenClock.getCurrentSlot.trans tickedSlot
   -- Later in slot one, the validator ticks again, which only sets the clock of its store.
@@ -1136,7 +1139,7 @@ private theorem exists_takes_execution {anchorState : BeaconState preset fork}
   have caughtSlot : caught.getCurrentSlot config = .ok 1 := by
     rw [caughtDef]
     simp [Store.getCurrentSlot, takenClock.2, tickedGenesis, slottedL, Except.mapError]
-  have caughtHas : caught.blocks[root]? = some signed.message := by
+  have caughtHas : caught.blocks[root]? = some ⟨fork, signed.message⟩ := by
     rw [caughtDef]
     exact takenHas
   have caughtContains : caught.blocks.contains root :=
@@ -1237,7 +1240,7 @@ private theorem exists_takes_execution {anchorState : BeaconState preset fork}
       genesis := by rw [stateTwo, tickedGenesis]
       upToDate := upToDateTwo
       names := stateTwo ▸ names
-      onHead := stateTwo ▸ ⟨_, anchorBlock, head, rfl, anchorHeld,
+      onHead := stateTwo ▸ ⟨_, ⟨fork, anchorBlock⟩, head, rfl, anchorHeld,
         by simp [Store.parentPayloadStatus, notGloas']⟩
       fresh := fun other hashed => by
         rw [rooted, Except.ok.injEq] at hashed

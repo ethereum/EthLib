@@ -29,7 +29,7 @@ open EthLib.Exports (Result PyValue pyExport toResult)
 /-- An optimistic store with the blocks of a store and the roots not yet verified. -/
 def optimisticWithBlocks {preset : Preset} {fork : Fork} (store : Store preset fork)
     (roots : List Root) : OptimisticStore preset fork :=
-  { (optimisticOf roots : OptimisticStore preset fork) with blocks := store.blocks }
+  optimisticOf roots store.blocks
 
 /-- The JSON response of the fork choice endpoint. -/
 def apiForkChoiceOf (args : StoreCaseArgs (List Root × Option PyValue)) : Result PyValue := do

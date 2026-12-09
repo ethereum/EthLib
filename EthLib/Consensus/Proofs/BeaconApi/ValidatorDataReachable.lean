@@ -34,7 +34,8 @@ theorem Reachable.blockState_of_getHead
     (found : store.getHead config = .ok head) :
     ∃ state, store.blockStates[head.root]? = some state := by
   obtain ⟨block, held⟩ := getHead_known found
-  obtain ⟨state, stateHeld, -⟩ := reachable.blockStatesFromParents held
+  obtain ⟨_, atFork⟩ := reachable.block_of_fork held
+  obtain ⟨state, stateHeld, -⟩ := reachable.blockStatesFromParents (atFork ▸ held)
   exact ⟨state, stateHeld⟩
 
 end Store

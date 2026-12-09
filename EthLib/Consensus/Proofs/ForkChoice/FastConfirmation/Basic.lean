@@ -805,7 +805,7 @@ The next checkpoint is at the first epoch that starts at or after the slot of th
 The block is due from the first slot two epochs after that one.
 
 It fails when its slot plus the length of an epoch, or that first slot, is `2^64` or more. -/
-theorem blockShouldBeFinalized_eq_ok_iff {root : Root} {block : BeaconBlock preset fork}
+theorem blockShouldBeFinalized_eq_ok_iff {root : Root} {block : ForkedBeaconBlock preset}
     {currentSlot : Slot} {due : Bool} (positive : 0 < preset.SLOTS_PER_EPOCH)
     (stored : store.blocks[root]? = some block)
     (now : store.getCurrentSlot config = .ok currentSlot) :
@@ -860,7 +860,7 @@ The block confirmed before the restart replaces the confirmed block exactly when
 
 Otherwise the confirmed block stays. -/
 theorem getRestartResilientConfirmedRoot_eq_ok_iff {fcr : FastConfirmationStore}
-    {head rootBeforeRestart root : Root} {before confirmed : BeaconBlock preset fork}
+    {head rootBeforeRestart root : Root} {before confirmed : ForkedBeaconBlock preset}
     {currentSlot : Slot} (positive : 0 < preset.SLOTS_PER_EPOCH)
     (storedBefore : store.blocks[rootBeforeRestart]? = some before)
     (storedConfirmed : store.blocks[fcr.confirmedRoot]? = some confirmed)
@@ -966,7 +966,7 @@ theorem executionBlockHashAt_of_lt {root : Root} {bellatrix : .bellatrix ≤ for
     (before : fork < .glamsterdam) :
     store.executionBlockHashAt root bellatrix =
       (fun block => (block.body.executionPayload ⟨bellatrix, before⟩).blockHash) <$>
-        store.block root := by
+        store.blockAt root := by
   have notGloas : ¬ .glamsterdam ≤ fork := Nat.not_le.mpr before
   simp only [executionBlockHashAt, notGloas, ↓reduceDIte, bind, Except.bind, pure,
     Except.pure, Functor.map, Except.map]
@@ -976,7 +976,7 @@ theorem executionBlockHashAt_of_gloas {root : Root} {bellatrix : .bellatrix ≤ 
     (gloas : .glamsterdam ≤ fork) :
     store.executionBlockHashAt root bellatrix =
       (fun block => (block.body.signedExecutionPayloadBid gloas).message.parentBlockHash) <$>
-        store.block root := by
+        store.blockAt root := by
   simp only [executionBlockHashAt, gloas, ↓reduceDIte, bind, Except.bind, pure,
     Except.pure, Functor.map, Except.map]
 
@@ -985,7 +985,7 @@ theorem getSafeExecutionBlockHash_of_lt {fcr : FastConfirmationStore}
     {bellatrix : .bellatrix ≤ fork} (before : fork < .glamsterdam) :
     store.getSafeExecutionBlockHash fcr bellatrix =
       (fun block => (block.body.executionPayload ⟨bellatrix, before⟩).blockHash) <$>
-        store.block fcr.confirmedRoot :=
+        store.blockAt fcr.confirmedRoot :=
   store.executionBlockHashAt_of_lt before
 
 /-- From Gloas the safe execution block is the parent payload of the bid of the confirmed block. -/
@@ -993,7 +993,7 @@ theorem getSafeExecutionBlockHash_of_gloas {fcr : FastConfirmationStore}
     {bellatrix : .bellatrix ≤ fork} (gloas : .glamsterdam ≤ fork) :
     store.getSafeExecutionBlockHash fcr bellatrix =
       (fun block => (block.body.signedExecutionPayloadBid gloas).message.parentBlockHash) <$>
-        store.block fcr.confirmedRoot :=
+        store.blockAt fcr.confirmedRoot :=
   store.executionBlockHashAt_of_gloas gloas
 
 /-- Before Gloas the finalized execution block is the payload of the finalized block. -/
@@ -1001,7 +1001,7 @@ theorem getFinalizedExecutionBlockHash_of_lt {bellatrix : .bellatrix ≤ fork}
     (before : fork < .glamsterdam) :
     store.getFinalizedExecutionBlockHash bellatrix =
       (fun block => (block.body.executionPayload ⟨bellatrix, before⟩).blockHash) <$>
-        store.block store.finalizedCheckpoint.root :=
+        store.blockAt store.finalizedCheckpoint.root :=
   store.executionBlockHashAt_of_lt before
 
 /-- From Gloas the finalized execution block is the parent payload of the finalized bid. -/
@@ -1009,7 +1009,7 @@ theorem getFinalizedExecutionBlockHash_of_gloas {bellatrix : .bellatrix ≤ fork
     (gloas : .glamsterdam ≤ fork) :
     store.getFinalizedExecutionBlockHash bellatrix =
       (fun block => (block.body.signedExecutionPayloadBid gloas).message.parentBlockHash) <$>
-        store.block store.finalizedCheckpoint.root :=
+        store.blockAt store.finalizedCheckpoint.root :=
   store.executionBlockHashAt_of_gloas gloas
 
 end Store

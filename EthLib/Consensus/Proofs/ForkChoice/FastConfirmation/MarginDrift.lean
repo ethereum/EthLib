@@ -256,7 +256,7 @@ theorem Execution.windowMarginDriftNear_of_runDriftReserve {anchor : Store prese
     {u : ValidatorIndex} (caller : u ∈ J) {n : ℕ} (callTime : (e.world n).time ≤ last)
     -- The call's source is a checkpoint on the parent's chain, recent for the parent.
     {checkpoint : Checkpoint} {source : BeaconState preset fork} {parentRoot : Root}
-    {parent : BeaconBlock preset fork}
+    {parent : ForkedBeaconBlock preset}
     (sourceOk : ((e.world n).state u).checkpointState checkpoint = .ok source)
     (onChain : SourceOnParentChain ((e.world n).state u) checkpoint parentRoot parent)
     {shift : ℕ}

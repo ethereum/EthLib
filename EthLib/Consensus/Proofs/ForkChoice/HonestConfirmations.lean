@@ -356,8 +356,8 @@ theorem onFastConfirmation_anchor {store : Store preset fork}
   have epoch : store.getCurrentStoreEpoch config = .ok 0 := by
     simp [Store.getCurrentStoreEpoch, current, computeEpochAtSlot, bind, Except.bind, pure,
       Except.pure]
-  have found : store.blocks[anchorRoot]? = some anchorBlock := by simp [blocks]
-  have blockOk : store.block anchorRoot = .ok anchorBlock := by
+  have found : store.blocks[anchorRoot]? = some ⟨fork, anchorBlock⟩ := by simp [blocks]
+  have blockOk : store.block anchorRoot = .ok ⟨fork, anchorBlock⟩ := by
     simp [Store.block, found, pure, Except.pure]
   have blockEpoch : store.getBlockEpoch anchorRoot = .ok 0 := by
     simp [Store.getBlockEpoch, blockOk, blockZero, computeEpochAtSlot, bind, Except.bind, pure,
@@ -527,8 +527,9 @@ theorem exists_votes_and_confirmations_execution {store : Store preset fork}
   obtain ⟨e₀, startTime₀, start₀, -, votes₀, ⟨-, unbounded₀, deliver₀⟩, reachable₀⟩ :=
     exists_votes_execution (sources := sources) anchored stateZero blockZero before parent
       committeeOk first small slots dueOk inSlot fits positive
-  obtain ⟨fcr, confirmed⟩ := onFastConfirmation_anchor ⟨[], default, store.blocks⟩ anchored
-    stateZero blockZero (Nat.lt_trans before (by decide)) parent slots
+  obtain ⟨fcr, confirmed⟩ := onFastConfirmation_anchor
+    ⟨[], default, store.blocks.filterMap fun _ (block : ForkedBeaconBlock preset) =>
+      block.get? fork⟩ anchored stateZero blockZero (Nat.lt_trans before (by decide)) parent slots
   -- The anchor sits at slot zero, so the clock of the store starts at genesis.
   have clock : store.timeMs = store.genesisTimeMs := by
     have timeOk := (getForkchoiceStore_timeMs anchored).2

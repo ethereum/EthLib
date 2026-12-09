@@ -66,10 +66,10 @@ def MemberObligations [DecidablePred (· ∈ J)] (u : ValidatorIndex) (n : ℕ) 
     (checkpoint : Checkpoint) (source : BeaconState preset fork) (slot : Slot) (member : Root)
     (limit : ℕ) : Prop :=
   -- They read the member's block, its parent, the proposer score and the windows of the parent.
-  ∀ (block parent : BeaconBlock preset fork) (first last beforeBlock : Slot)
-    (boost maximum support discount adversary : Gwei)
+  ∀ (block : BeaconBlock preset fork) (parent : ForkedBeaconBlock preset)
+    (first last beforeBlock : Slot) (boost maximum support discount adversary : Gwei)
     (parentParticipants : Std.TreeSet ValidatorIndex),
-    ((e.world n).state u).block member = .ok block →
+    ((e.world n).state u).block member = .ok ⟨fork, block⟩ →
     ((e.world n).state u).block block.parentRoot = .ok parent →
     computeProposerScore config source = .ok boost →
     addChecked parent.slot 1 = .ok first → subChecked slot 1 = .ok last →
@@ -179,7 +179,7 @@ theorem Execution.lt_two_mul_honest_supportersOf_of_isOneConfirmed
     (slots : 0 < config.SLOT_DURATION_MS)
     (start : ∀ u ∈ J, ∀ v ∈ (e.start u).equivocatingIndices, v ∉ J) (n : ℕ) {u : ValidatorIndex}
     (receiver : u ∈ J) {head root : Root} {balanceSource : BeaconState preset fork}
-    {currentSlot firstSlot lastSlot startSlot : Slot} {block parentBlock : BeaconBlock preset fork}
+    {currentSlot firstSlot lastSlot startSlot : Slot} {block parentBlock : ForkedBeaconBlock preset}
     {participants : Std.TreeSet ValidatorIndex}
     {proposerScore maximumSupport discount adversary : Gwei}
     (indexable : balanceSource.RegistryIndexable)
@@ -247,7 +247,7 @@ private theorem chainSafe_read {store : Store preset fork}
 /-- A block epoch read names a held block. -/
 theorem found_of_blockEpoch {store : Store preset fork} {root : Root} {epoch : Epoch}
     (read : store.getBlockEpoch root = .ok epoch) :
-    ∃ block : BeaconBlock preset fork, store.blocks[root]? = some block ∧
+    ∃ block : ForkedBeaconBlock preset, store.blocks[root]? = some block ∧
       computeEpochAtSlot preset block.slot = epoch := by
   unfold Store.getBlockEpoch at read
   obtain ⟨block, found, eq⟩ := bind_ok_iff.mp read
@@ -256,7 +256,7 @@ theorem found_of_blockEpoch {store : Store preset fork} {root : Root} {epoch : E
 
 /-- A held block has an epoch. -/
 private theorem blockEpoch_of_found {store : Store preset fork} {root : Root}
-    {block : BeaconBlock preset fork} (found : store.blocks[root]? = some block) :
+    {block : ForkedBeaconBlock preset} (found : store.blocks[root]? = some block) :
     ∃ epoch, store.getBlockEpoch root = .ok epoch :=
   ⟨computeEpochAtSlot preset block.slot, by
     simp [Store.getBlockEpoch, Store.block_ok_iff.mpr found, bind, Except.bind, pure,
@@ -309,7 +309,7 @@ private theorem checked_start {store : Store preset fork} {E : ℕ} {c : Checkpo
     {fcr : FastConfirmationStore} {head start root : Root}
     (startRec : Recent store E c start)
     (checked : store.FastConfirmationChecked config fcr head start root) :
-    ∃ startBlock : BeaconBlock preset fork, store.blocks[start]? = some startBlock ∧
+    ∃ startBlock : ForkedBeaconBlock preset, store.blocks[start]? = some startBlock ∧
       E ≤ (computeEpochAtSlot preset startBlock.slot).toNat + 1 ∧
       E ≤ c.epoch.toNat + 2 ∧ store.getCheckpointBlock start c.epoch = .ok c.root := by
   obtain ⟨epoch, slot', rootEpoch, startEpoch, epochOk, slotOk', -, startOk, recent, -⟩ :=
@@ -322,7 +322,7 @@ private theorem checked_start {store : Store preset fork} {E : ℕ} {c : Checkpo
 
 /-- Each walked member's parent is the start or a root of the walk, so it is above the start. -/
 private theorem parent_above {store : Store preset fork} {head start member : Root}
-    {members later : List Root} {startBlock block : BeaconBlock preset fork}
+    {members later : List Root} {startBlock block : ForkedBeaconBlock preset}
     (startFound : store.blocks[start]? = some startBlock)
     (walked : store.getAncestorRoots head start = .ok (members ++ later))
     (mem : member ∈ members) (blockOk : store.block member = .ok block) :
@@ -348,7 +348,7 @@ private theorem parent_source {store : Store preset fork}
     (startRec : Recent store E c start)
     (checked : store.FastConfirmationChecked config fcr head start root)
     (walked : store.getAncestorRoots head start = .ok (chain ++ root :: later))
-    {member : Root} (mem : member ∈ chain ++ [root]) {block parent : BeaconBlock preset fork}
+    {member : Root} (mem : member ∈ chain ++ [root]) {block parent : ForkedBeaconBlock preset}
     (blockOk : store.block member = .ok block)
     (parentOk : store.block block.parentRoot = .ok parent) :
     SourceOnParentChain store c block.parentRoot parent := by
@@ -677,7 +677,7 @@ theorem observed_epoch_le_justified
     (admitted : BlocksAdmitted e 0 Δ limit) (fits : DelayFits fork config genesisTimeMs Δ)
     -- Honest stores agree on their blocks by the limit.
     (agree : ∀ a ∈ J, ∀ b ∈ J, ∀ i j, (e.world i).time ≤ limit → (e.world j).time ≤ limit →
-      ∀ (r : Root) (left right : BeaconBlock preset fork),
+      ∀ (r : Root) (left right : ForkedBeaconBlock preset),
       ((e.world i).state a).blocks[r]? = some left →
       ((e.world j).state b).blocks[r]? = some right → left = right)
     {i n : ℕ} {fcr after : FastConfirmationStore}
@@ -754,7 +754,7 @@ theorem observed_epoch_le_justified_of_finality
     (ctx : CallsCtx (e := e) anchor u events firstSlot limit) {Δ : ℕ} (sync : e.Synchronous Δ)
     (admitted : BlocksAdmitted e 0 Δ limit) (fits : DelayFits fork config genesisTimeMs Δ)
     (agree : ∀ a ∈ J, ∀ b ∈ J, ∀ i j, (e.world i).time ≤ limit → (e.world j).time ≤ limit →
-      ∀ (r : Root) (left right : BeaconBlock preset fork),
+      ∀ (r : Root) (left right : ForkedBeaconBlock preset),
       ((e.world i).state a).blocks[r]? = some left →
       ((e.world j).state b).blocks[r]? = some right → left = right)
     (finality : ∀ a ∈ J, ∀ b ∈ J, ∀ i j, (e.world i).time ≤ limit → (e.world j).time ≤ limit →
@@ -868,7 +868,7 @@ theorem justifiedRead_of_call (ctx : CallsCtx (e := e) anchor u events firstSlot
     (calls : CallAt (e := e) u optimistic events (getFastConfirmationStore anchor) i n fcr after)
     (callBound : (e.world n).time ≤ limit)
     -- The call's source is on the parent's chain, and the call's head descends from the parent.
-    {parentRoot head : Root} {parent : BeaconBlock preset fork}
+    {parentRoot head : Root} {parent : ForkedBeaconBlock preset}
     (onChain : SourceOnParentChain ((e.world n).state u)
       after.currentEpochObservedJustifiedCheckpoint parentRoot parent)
     (callerParent : ((e.world n).state u).blocks[parentRoot]? = some parent)
@@ -939,8 +939,8 @@ private theorem anchor_epoch {store : Store preset fork}
   obtain ⟨b, bFound, rfl⟩ := found_of_blockEpoch read
   obtain ⟨key, keyHash, aFound⟩ := reached.anchor_known
   obtain rfl : key = anchorRoot := Except.ok.inj (keyHash.symm.trans hashed)
-  obtain rfl : b = anchorBlock := Option.some.inj (bFound.symm.trans aFound)
-  rw [anchorSlot]
+  obtain rfl : b = ⟨fork, anchorBlock⟩ := Option.some.inj (bFound.symm.trans aFound)
+  rw [ForkedBeaconBlock.slot_mk, anchorSlot]
   rfl
 
 /-- The anchor root has the recency facts against the anchor's finalized checkpoint.
@@ -1246,8 +1246,9 @@ theorem sourceOnParentChain_of_walk {anchor : Store preset fork}
       after.confirmedRoot)
     (walked : ((e.world n).state u).getAncestorRoots head.root startRoot =
       .ok (chain ++ after.confirmedRoot :: later)) :
-    ∀ member ∈ chain ++ [after.confirmedRoot], ∀ (block parent : BeaconBlock preset fork),
-      ((e.world n).state u).block member = .ok block →
+    ∀ member ∈ chain ++ [after.confirmedRoot], ∀ (block : BeaconBlock preset fork)
+      (parent : ForkedBeaconBlock preset),
+      ((e.world n).state u).block member = .ok ⟨fork, block⟩ →
       ((e.world n).state u).block block.parentRoot = .ok parent →
       SourceOnParentChain ((e.world n).state u) after.currentEpochObservedJustifiedCheckpoint
         block.parentRoot parent := by
@@ -1316,7 +1317,7 @@ structure Good (horizon : Epoch) (limit : ℕ) : Prop where
       ((e.world i).state a).finalizedCheckpoint.epoch =
         .ok ((e.world i).state a).finalizedCheckpoint.root
   blocks : ∀ a ∈ J, ∀ b ∈ J, ∀ i j, (e.world i).time ≤ limit → (e.world j).time ≤ limit →
-    ∀ (r : Root) (left right : BeaconBlock preset fork),
+    ∀ (r : Root) (left right : ForkedBeaconBlock preset),
     ((e.world i).state a).blocks[r]? = some left →
     ((e.world j).state b).blocks[r]? = some right → left = right
   quorum : QuorumDriftWithin (e := e) horizon limit
@@ -1380,7 +1381,7 @@ private theorem source_within {Δ : ℕ} {anchor : Store preset fork} {limit : �
     {n : ℕ} (nBound : (e.world n).time ≤ limit) {checkpoint : Checkpoint}
     {source : BeaconState preset fork}
     (sourceOk : ((e.world n).state u).checkpointState checkpoint = .ok source)
-    {parent : Root} {parentBlock : BeaconBlock preset fork}
+    {parent : Root} {parentBlock : ForkedBeaconBlock preset}
     (parentOk : ((e.world n).state u).block parent = .ok parentBlock)
     (notAfter : checkpoint.epoch.toNat ≤ (computeEpochAtSlot preset parentBlock.slot).toNat) :
     source.RegistryWithinLimit := by
@@ -1637,6 +1638,8 @@ theorem walk_holds [DecidablePred (· ∈ J)] {Δ : ℕ} {anchor : Store preset 
   obtain ⟨-, realized, -, members⟩ :=
     obligations head slot start source chain later headOk slotOk selects sourceOk walked
   obtain ⟨block, rootState, blockFound, stateFound, recent⟩ := realized _ rootMem
+  obtain ⟨block, rfl⟩ := (ctx.forward n).reachable.block_of_fork blockFound
+  simp only [ForkedBeaconBlock.slot_mk] at recent
   have blockOk := Store.block_ok_iff.mpr blockFound
   -- The call's time is the start of its slot.
   obtain ⟨callSlot, begin, callSlotOk, -, beginOk, timeEq⟩ := ctx.atSlots i n calls.1
@@ -1700,9 +1703,10 @@ theorem walk_holds [DecidablePred (· ∈ J)] {Δ : ℕ} {anchor : Store preset 
     (by omega) xCurrent slotOk referenceOk lastOk finishOk
   -- The range of the adversary and its committees.
   have lower := reached.parentsBelow anchorLe (ctx.absent u ctx.caller n nBound)
-    after.confirmedRoot block parent blockFound (Store.block_ok_iff.mp parentOk)
+    after.confirmedRoot ⟨fork, block⟩ parent blockFound (Store.block_ok_iff.mp parentOk)
   obtain ⟨startSlot, firstLe, startLe, startEpochLe, rangeOk⟩ :=
     Store.adversaryRange_start slotOk blockOk parentOk firstOk lastOk lower adversaryOk
+  simp only [ForkedBeaconBlock.slot_mk] at startEpochLe
   obtain ⟨weight, equivocation, -, equivocationOk⟩ :=
     Store.computeAdversarialWeight_eq_ok rangeOk
   obtain ⟨participants, participantsOk, -⟩ :=
@@ -1798,7 +1802,7 @@ private def parentOrSelf (store : Store preset fork) (r : Root) : Root :=
 The only held block with an unknown parent is the anchor, before the call's epoch. -/
 private theorem currentTarget_exists (ctx : CallsCtx (e := e) anchor u events firstSlot limit)
     {i n : ℕ} (event : events[i]? = some n) (bound : (e.world n).time ≤ limit) {head : Root}
-    {headBlock : BeaconBlock preset fork}
+    {headBlock : ForkedBeaconBlock preset}
     (headHeld : ((e.world n).state u).blocks[head]? = some headBlock) :
     ∃ target, ((e.world n).state u).getCurrentTarget config head = .ok target := by
   obtain ⟨slot, -, slotOk, slotEq, -, -⟩ := ctx.atSlots i n event
@@ -1918,8 +1922,9 @@ theorem segmentMembers_cover [DecidablePred (· ∈ J)] {Δ : ℕ} {anchor : Sto
     -- The call's observed justified checkpoint is on the chain of each member's parent.
     --
     -- It is at most two epochs before the parent's epoch.
-    (onChainAll : ∀ member ∈ members, ∀ (block parent : BeaconBlock preset fork),
-      ((e.world n).state u).block member = .ok block →
+    (onChainAll : ∀ member ∈ members, ∀ (block : BeaconBlock preset fork)
+      (parent : ForkedBeaconBlock preset),
+      ((e.world n).state u).block member = .ok ⟨fork, block⟩ →
       ((e.world n).state u).block block.parentRoot = .ok parent →
       SourceOnParentChain ((e.world n).state u) after.currentEpochObservedJustifiedCheckpoint
         block.parentRoot parent)
@@ -1976,6 +1981,7 @@ theorem segmentMembers_cover [DecidablePred (· ∈ J)] {Δ : ℕ} {anchor : Sto
   obtain ⟨s, block, parent, boost, first, last, maximum, discount, adversary, sOk, blockOk,
     parentOk, boostOk, firstOk, lastOk, maximumOk, discountOk, adversaryOk⟩ :=
     Store.computeSafetyThreshold_eq_ok thresholdOk
+  obtain ⟨block, rfl⟩ := (reach n u ctx.caller).block_of_fork (Store.block_ok_iff.mp blockOk)
   obtain rfl : slot = s := Except.ok.inj (slotOk.symm.trans sOk)
   obtain ⟨beforeBlock, participants, -, beforeOk, participantsOk, -, -⟩ :=
     Store.exists_stake_parentVotersOf_of_computeEmptySlotSupportDiscount blockOk parentOk
@@ -2040,7 +2046,7 @@ theorem segmentMembers_cover [DecidablePred (· ∈ J)] {Δ : ℕ} {anchor : Sto
     Store.isAncestor_trans memberHeld parentHeld headDescends
       (Store.isAncestor_pending_parent_of_slot_lt memberHeld parentHeld
         ((reach n u ctx.caller).parentsBelow (UInt64.le_of_eq ctx.anchorSlot)
-          (ctx.absent u ctx.caller n nBound) m block parent memberHeld parentHeld))
+          (ctx.absent u ctx.caller n nBound) m ⟨fork, block⟩ parent memberHeld parentHeld))
   obtain ⟨headBlock, headHeld, -⟩ := Store.slot_le_of_isAncestor memberHeld headDescends
   obtain ⟨target, targetOk⟩ := currentTarget_exists ctx.toCallsCtx calls.1 nBound headHeld
   have targetEpoch : target.epoch = computeEpochAtSlot preset slot :=
@@ -2141,8 +2147,8 @@ theorem walkMembers_cover [DecidablePred (· ∈ J)] {Δ : ℕ} {anchor : Store 
       start after.confirmedRoot)
     (holds : HonestHoldsFrom (e := e) after.confirmedRoot (e.world n).time limit)
     (onChainAll : ∀ member ∈ chain ++ [after.confirmedRoot],
-      ∀ (block parent : BeaconBlock preset fork),
-      ((e.world n).state u).block member = .ok block →
+      ∀ (block : BeaconBlock preset fork) (parent : ForkedBeaconBlock preset),
+      ((e.world n).state u).block member = .ok ⟨fork, block⟩ →
       ((e.world n).state u).block block.parentRoot = .ok parent →
       SourceOnParentChain ((e.world n).state u) after.currentEpochObservedJustifiedCheckpoint
         block.parentRoot parent) :

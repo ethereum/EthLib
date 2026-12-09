@@ -386,7 +386,7 @@ The index of the attestation is that vote: 1 when the payload is present, else 0
 [EIP-7732]: https://eips.ethereum.org/EIPS/eip-7732#state-transition
 -/
 def validatePayloadVote (gloas : .glamsterdam ≤ fork) (attestation : Attestation preset fork)
-    (voted : BeaconBlock preset fork) : Except ForkChoiceError Unit :=
+    (voted : ForkedBeaconBlock preset) : Except ForkChoiceError Unit :=
   let index := attestation.data.index
   -- The index is 0 or 1.
   if index ≠ 0 ∧ index ≠ 1 then throw (.invalidAttestationIndex index)
@@ -723,7 +723,7 @@ Before Gloas a block holds its own payload, and the check passes. -/
 def validateParentPayload (block : BeaconBlock preset fork) : Except ForkChoiceError Unit :=
   if gloas : .glamsterdam ≤ fork then do
     -- A block that builds on the full parent node needs the payload of the parent verified.
-    let full ← store.isParentNodeFull block
+    let full ← store.isParentNodeFull ⟨fork, block⟩
     if full ∧ !store.isPayloadVerified gloas block.parentRoot then
       throw (.payloadNotVerified block.parentRoot)
   else pure ()
@@ -797,7 +797,7 @@ def addBlock (checks : SignatureChecks) (sources : BlockSources preset fork)
   let head ← store.getHead config
   -- The store keeps the block and the state after it.
   let store := { store with
-    blocks := store.blocks.insert blockRoot signed.message
+    blocks := store.blocks.insert blockRoot ⟨fork, signed.message⟩
     blockStates := store.blockStates.insert blockRoot state }
   -- From Gloas, the votes of the payload committee.
   let store ← store.recordBlockPtcVotes config checks signed blockRoot state

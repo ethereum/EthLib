@@ -182,7 +182,7 @@ theorem parentSlot_of_onBlock {after : Store preset fork} {orphanParent : Root}
     (root : SszType.hashTreeRoot signed.message = .ok blockRoot)
     (new : ¬ store.blocks.contains blockRoot)
     (added : store.onBlock config checks sources signed = .ok after)
-    {parent : BeaconBlock preset fork}
+    {parent : ForkedBeaconBlock preset}
     (parentKnown : store.blocks[signed.message.parentRoot]? = some parent) :
     parent.slot < signed.message.slot := by
   obtain ⟨pre, _, _, stored, slots, -, -⟩ := processBlock_of_onBlock root new added
@@ -229,11 +229,11 @@ theorem bidParentHash_of_onBlock (gloas : .glamsterdam ≤ fork) {after : Store 
     (root : SszType.hashTreeRoot signed.message = .ok blockRoot)
     (new : ¬ store.blocks.contains blockRoot)
     (added : store.onBlock config checks sources signed = .ok after)
-    {parent : BeaconBlock preset fork} {parentState advanced : BeaconState preset fork}
+    {parent : ForkedBeaconBlock preset} {parentState advanced : BeaconState preset fork}
     (parentKnown : store.blocks[signed.message.parentRoot]? = some parent)
     (stateKnown : store.blockStates[signed.message.parentRoot]? = some parentState)
     (advancedOk : processSlots config checks parentState signed.message.slot = .ok advanced)
-    (empty : Store.parentPayloadStatus signed.message parent ≠ .full) :
+    (empty : Store.parentPayloadStatus fork ⟨fork, signed.message⟩ parent ≠ .full) :
     (signed.message.body.signedExecutionPayloadBid gloas).message.parentBlockHash =
       advanced.latestBlockHash gloas := by
   obtain ⟨pre, advanced', _, stored, slots, -, computed⟩ := processBlock_of_onBlock root new added
@@ -244,12 +244,12 @@ theorem bidParentHash_of_onBlock (gloas : .glamsterdam ≤ fork) {after : Store 
   subst sameAdvanced
   -- The parent state has the bid hash of the parent block, or a latest hash equal to its own.
   obtain ⟨block, blockFound, sameBid⟩ := bids stored
-  have sameBlock : parent = block := Option.some.inj (parentKnown.symm.trans blockFound)
+  have sameBlock : parent = ⟨fork, block⟩ := Option.some.inj (parentKnown.symm.trans blockFound)
   subst sameBlock
   -- The slots keep the latest bid of the parent state, which the handler reads.
   have kept := processSlots_latestBid slots
   -- The topic finds the parent empty from the bid of the parent block.
-  simp only [Store.parentPayloadStatus, gloas, ↓reduceDIte] at empty
+  simp only [Store.parentPayloadStatus_mk, gloas, ↓reduceDIte] at empty
   by_cases emptyHere :
       (signed.message.body.signedExecutionPayloadBid gloas).message.parentBlockHash ≠
         (advanced.latestExecutionPayloadBid gloas).blockHash
@@ -433,10 +433,10 @@ theorem validateGloasBeaconBlock_reject_of_onBlock (gloas : .glamsterdam ≤ for
     parentSlot, decide_true, beq_self_eq_true, ite_true,
     rejectUnless, bind, Except.bind, Except.mapError, pure, Except.pure, ignoreUnless_andThenM,
     ValidationResult.accept_andThenM] at rejected
-  have onHead : (Store.parentPayloadStatus signed.message parent == .full ||
+  have onHead : (Store.parentPayloadStatus fork ⟨fork, signed.message⟩ parent == .full ||
       (signed.message.body.signedExecutionPayloadBid gloas).message.parentBlockHash ==
         advanced.latestBlockHash gloas) = true := by
-    by_cases full : Store.parentPayloadStatus signed.message parent = .full
+    by_cases full : Store.parentPayloadStatus fork ⟨fork, signed.message⟩ parent = .full
     · simp [full]
     · simp [bidHash full]
   simp only [onHead, ite_true] at rejected

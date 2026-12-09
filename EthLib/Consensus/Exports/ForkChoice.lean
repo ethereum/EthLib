@@ -206,8 +206,12 @@ def replayForkChoiceConfirming {preset : Preset} {fork : Fork} (config : Config)
           -- The fast confirmation vectors give no payload an optimistic status.
           --
           -- So no block of the store is optimistic.
+          --
+          -- The optimistic store holds the blocks of the fork of the store.
           let optimistic : OptimisticStore preset fork :=
-            { optimisticRoots := [], head := default, blocks := store.blocks }
+            { optimisticRoots := [], head := default,
+              blocks :=
+                store.blocks.filterMap fun _ (block : ForkedBeaconBlock preset) => block.get? fork }
           let next ← store.onFastConfirmation config optimistic fcr
           return (next, ← fastConfirmationRead store next) with
       | .ok (next, read) =>
@@ -277,7 +281,9 @@ def replayForkChoiceConfirming {preset : Preset} {fork : Fork} (config : Config)
         | .executionPayload data => do
           let signed ← decodeInput (SignedExecutionPayloadEnvelope preset fork) data
           if gloas : .glamsterdam ≤ fork then
-            pure (after.blocks[signed.message.beaconBlockRoot]?.filter fun block =>
+            -- The stored block at the fork of the envelope.
+            let stored := after.blocks[signed.message.beaconBlockRoot]?.bind (·.get? fork)
+            pure (stored.filter fun block =>
               (block.body.signedExecutionPayloadBid gloas).message.blockHash ==
                 signed.message.payload.blockHash)
           else pure none

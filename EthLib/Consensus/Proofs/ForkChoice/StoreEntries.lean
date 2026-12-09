@@ -332,7 +332,7 @@ private theorem onBlock_entries {checks : SignatureChecks} {sources : BlockSourc
     {signed : SignedBeaconBlock preset fork} {after : Store preset fork}
     (added : a.onBlock config checks sources signed = .ok after) :
     after = a ∨ ∃ blockRoot, Keeps a after ∧
-      after.blocks = a.blocks.insert blockRoot signed.message ∧
+      after.blocks = a.blocks.insert blockRoot ⟨fork, signed.message⟩ ∧
       (after.unrealizedJustifications[blockRoot]?).isSome ∧
       (after.blockTimeliness[blockRoot]?).isSome ∧
       (∀ gloas : .glamsterdam ≤ fork, ((after.ptcTimeliness gloas)[blockRoot]?).isSome ∧
@@ -647,9 +647,9 @@ namespace Store
 When the block builds on that parent's full node, the parent's payload is verified. -/
 private abbrev ParentsVerifiedOrAnchor (anchorBlock : BeaconBlock preset fork)
     (store : Store preset fork) (gloas : .glamsterdam ≤ fork) : Prop :=
-  ∀ (root : Root) (block : BeaconBlock preset fork), store.blocks[root]? = some block →
-    block = anchorBlock ∨ ∃ parent, store.blocks[block.parentRoot]? = some parent ∧
-      (parentPayloadStatus block parent = .full →
+  ∀ (root : Root) (block : ForkedBeaconBlock preset), store.blocks[root]? = some block →
+    block = ⟨fork, anchorBlock⟩ ∨ ∃ parent, store.blocks[block.parentRoot]? = some parent ∧
+      (parentPayloadStatus fork block parent = .full →
         store.isPayloadVerified gloas block.parentRoot = true)
 
 /-- A step that keeps the blocks and every verified payload keeps the invariant. -/
@@ -670,14 +670,14 @@ private theorem ParentsVerifiedOrAnchor.insert {gloas : .glamsterdam ≤ fork}
     {store after : Store preset fork} {root : Root} {block : BeaconBlock preset fork}
     (holds : ParentsVerifiedOrAnchor anchorBlock store gloas)
     (fresh : store.blocks[root]? = none)
-    (blocks : after.blocks = store.blocks.insert root block)
+    (blocks : after.blocks = store.blocks.insert root ⟨fork, block⟩)
     (payloads : after.payloads gloas = store.payloads gloas)
     (checked : store.validateParentPayload block = .ok ()) :
     ParentsVerifiedOrAnchor anchorBlock after gloas := by
   have sameVerified : ∀ r, after.isPayloadVerified gloas r = store.isPayloadVerified gloas r :=
     fun r => by simp only [isPayloadVerified, payloads]
   -- A held parent is not at the new root, so the insertion keeps it.
-  have keepsParent : ∀ {r : Root} {p : BeaconBlock preset fork}, store.blocks[r]? = some p →
+  have keepsParent : ∀ {r : Root} {p : ForkedBeaconBlock preset}, store.blocks[r]? = some p →
       after.blocks[r]? = some p := by
     intro r p found
     have differ : root ≠ r := fun same => by rw [same, found] at fresh; cases fresh
@@ -740,8 +740,8 @@ theorem Store.Reachable.fullParentsVerified
   intro root block parent found parentFound full
   rcases holds root block found with same | ⟨parent', parentFound', verified⟩
   · subst same
-    rw [parentFound] at absent
-    cases absent
+    have clash := parentFound.symm.trans absent
+    cases clash
   · rw [parentFound, Option.some.injEq] at parentFound'
     subst parentFound'
     exact verified full
@@ -1097,7 +1097,7 @@ The head must not be the anchor before Gloas.
 The other tests and conditions are those of the choice in any store. -/
 theorem Store.Reachable.getProposerHead_eq
     (reachable : Store.Reachable config anchorState anchorBlock store)
-    {headNode : ForkChoiceNode} {slot : Slot} {head parent : BeaconBlock preset fork}
+    {headNode : ForkChoiceNode} {slot : Slot} {head parent : ForkedBeaconBlock preset}
     {shuffling recent onTime weak strong equivocation : Bool}
     (notAnchor : .glamsterdam ≤ fork ∨ SszType.hashTreeRoot anchorBlock ≠ .ok headNode.root)
     (unboosted : store.proposerBoostRoot ≠ headNode.root)
@@ -1117,7 +1117,7 @@ theorem Store.Reachable.getProposerHead_eq
               (parent.slot.toNat + 1 = head.slot.toNat ∧ head.slot.toNat + 1 = slot.toNat) ∧
               weak ∧ strong) ∨
             (weak ∧ head.slot.toNat + 1 = slot.toNat ∧ equivocation)
-          then ⟨head.parentRoot, parentPayloadStatus head parent⟩
+          then ⟨head.parentRoot, parentPayloadStatus fork head parent⟩
           else headNode) := by
   have headContains : store.blocks.contains headNode.root = true := by
     rw [Std.TreeMap.contains_eq_isSome_getElem?, headKnown]
