@@ -81,6 +81,10 @@ public import EthLib.Cryptography.Proofs.HashSignatures
 public import EthLib.Cryptography.Proofs.Xmss
 -- The Keccak-f[1600] permutations of a leanSPHINCS verification.
 public import EthLib.Cryptography.Proofs.LeanSphincs.Permutations
+-- leanVM's Keccak-f[1600] and Keccak-256 equal EthLib's.
+public import EthLib.Cryptography.Proofs.Hash.Keccak.LeanVM
+-- Each verification of leanXMSS and leanSPHINCS as deployed, over EthLib's Keccak-f[1600].
+public import EthLib.Cryptography.Proofs.HashSignatures.Keccak
 
 /-!
 # `EthLib.Cryptography.Proofs`

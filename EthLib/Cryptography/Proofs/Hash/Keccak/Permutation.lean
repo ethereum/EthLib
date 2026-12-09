@@ -80,6 +80,14 @@ theorem rotl_sixtyFour (v : UInt64) : rotl v 64 = v :=
     simp only [UInt64.reduceToNat]
     omega
 
+/-- A rotation by 0 bits is the identity. -/
+theorem rotl_zero (v : UInt64) : rotl v 0 = v :=
+  lane_ext fun i hi => by
+    rw [getLsbD_rotl _ _ (by decide) _ hi]
+    congr 1
+    simp only [UInt64.reduceToNat]
+    omega
+
 /-! ## XOR of lanes -/
 
 /-- Three pairs cancel in a sum of nine lanes. -/
