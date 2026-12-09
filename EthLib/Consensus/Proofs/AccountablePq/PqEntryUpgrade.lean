@@ -8,9 +8,11 @@ import Batteries.Data.UInt
 /-!
 # The observables of the a priori drift across the upgrade to PQ
 
-The upgrade to PQ keeps the epoch, the queues, the deposit carry, the scores and the balances.
+The upgrade to PQ keeps the epoch, the queue starts and carries, and the deposit carry.
 
-So it keeps most observables that the a priori drift reads, and the others do not grow.
+It also keeps the scores and the balances.
+
+So it keeps many observables that the a priori drift reads, and several others do not grow.
 
 A validator without a PQ registration exits at once, so it leaves every sum over active validators.
 -/

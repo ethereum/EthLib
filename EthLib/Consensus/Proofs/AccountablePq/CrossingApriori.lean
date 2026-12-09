@@ -296,7 +296,7 @@ The first is the stake at `x` of the indices that a slashing in the branch names
 
 The second is three times the a priori drift at `x` plus twice its unregistered stake.
 
-The branch keeps the PQ registrations of `x` until the slot where it enters PQ. -/
+Assume that the branch keeps the PQ registrations of `x` until the slot where it enters PQ. -/
 theorem stake_unslashedIndices_le_of_enterPq {g x s t : ForkedBeaconState preset}
     -- A run from a genesis state `g` reaches `x`, and a branch continues it to `s`.
     (shared : Run config checks g x) (first : Run config checks x s)
@@ -316,9 +316,10 @@ theorem stake_unslashedIndices_le_of_enterPq {g x s t : ForkedBeaconState preset
     -- The epoch of `t` is at most `high + 1`, and the guard of the window holds at `x` and `high`.
     (window : (getCurrentEpoch t.state).toNat ≤ high + 1)
     (guard : forkGuardAt config x high)
-    -- The Heze state that the upgrade to PQ reads keeps the registrations of `x`.
+    -- Assume that the Heze state that the upgrade to PQ reads keeps the registrations of `x`.
     (kept : ∀ pre : BeaconState preset .hegota,
-      advanceSlotAcross config.withoutPq checks s = .ok ⟨.hegota, pre⟩ → RegistrationsKeptAt x pre) :
+      advanceSlotAcross config.withoutPq checks s = .ok ⟨.hegota, pre⟩ →
+        RegistrationsKeptAt x pre) :
     Models.stake (indexWeight x.state) (unslashedIndices x.state) ≤
       Models.stake (indexWeight x.state)
           ((unslashedIndices x.state).filter ((first.snoc (.slot ok)).SlashingEvidenceAt ·)) +

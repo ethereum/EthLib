@@ -8,7 +8,7 @@ public import EthLib.Consensus.Proofs.Transition.ChainRoots
 
 Along a run, the finalized epoch never decreases.
 
-So along a run from Electra, the start score of the a priori drift grows by at most the bias per epoch.
+So along a run from Electra, the start score grows by at most the bias per epoch.
 
 This holds across the upgrade to PQ, which keeps the scores and the finalized checkpoint.
 -/
