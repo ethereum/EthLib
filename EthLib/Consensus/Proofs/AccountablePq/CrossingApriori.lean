@@ -289,6 +289,70 @@ theorem forkDrift_eq_stake_of_not_guard {g t : ForkedBeaconState preset}
     lt_size_of_mem_recentIndices (unslashedIndices_subset_recentIndices _ member)] at total
   exact total.symm
 
+open Classical in
+/-- The unslashed active stake at `x` is at most that of the PQ entry state plus two terms.
+
+The first is the stake at `x` of the indices that a slashing in the branch names.
+
+The second is three times the a priori drift at `x` plus twice its unregistered stake.
+
+The branch keeps the PQ registrations of `x` until the slot where it enters PQ. -/
+theorem stake_unslashedIndices_le_of_enterPq {g x s t : ForkedBeaconState preset}
+    -- A run from a genesis state `g` reaches `x`, and a branch continues it to `s`.
+    (shared : Run config checks g x) (first : Run config checks x s)
+    (genesis : Genesis config checks g)
+    -- The preset meets the parameters of the bound and orders its caps.
+    --
+    -- Its largest effective balances are whole numbers of increments.
+    --
+    -- It has at least two slots per epoch.
+    (parameters : Parameters preset) (caps : CapOrder preset)
+    (aligned : MaxEffectiveBalancesAligned preset) (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
+    -- The slot after `s` enters PQ at `t`.
+    (ok : advanceSlotAcross config checks s = .ok t) (early : s.fork < .pq)
+    (entered : .pq ≤ t.fork)
+    -- Assume that the registry at `t` has at most `2^40` keys.
+    (room : t.state.validators.data.size ≤ 2 ^ 40) {high : Nat}
+    -- The epoch of `t` is at most `high + 1`, and the guard of the window holds at `x` and `high`.
+    (window : (getCurrentEpoch t.state).toNat ≤ high + 1)
+    (guard : forkGuardAt config x high)
+    -- The Heze state that the upgrade to PQ reads keeps the registrations of `x`.
+    (kept : ∀ pre : BeaconState preset .hegota,
+      advanceSlotAcross config.withoutPq checks s = .ok ⟨.hegota, pre⟩ → RegistrationsKeptAt x pre) :
+    Models.stake (indexWeight x.state) (unslashedIndices x.state) ≤
+      Models.stake (indexWeight x.state)
+          ((unslashedIndices x.state).filter ((first.snoc (.slot ok)).SlashingEvidenceAt ·)) +
+        (3 * forkDrift (config := config) x high + 2 * unregisteredStake x) +
+        Models.stake (indexWeight t.state) (unslashedIndices t.state) := by
+  obtain ⟨hz, after, slot, upgraded, same, firstDrift⟩ :=
+    indexDriftOn_le_forkDrift_of_enterPq shared first genesis parameters caps aligned
+      twoSlots ok early entered room window guard (Finset.Subset.refl _)
+  rw [referenceGap_unslashedIndices] at firstDrift
+  -- The upgrade adds at most twice its exits, which the kept registrations bound.
+  have upgrade := indexDriftOn_upgradeToPq_le upgraded (unslashedIndices x.state) x
+  rw [← same] at upgrade
+  have exits := upgradeExitStake_le_of_kept (kept hz slot)
+  have remaining := stake_unslashedAt_le_indexDriftOn (unslashedIndices x.state) x t
+  -- An index of `x` slashed at `t` is slashed by a block of the branch.
+  have slashed : Models.stake (indexWeight x.state)
+      ((unslashedIndices x.state).filter (SlashedIndex t.state ·)) ≤
+      Models.stake (indexWeight x.state)
+        ((unslashedIndices x.state).filter ((first.snoc (.slot ok)).SlashingEvidenceAt ·)) := by
+    refine Models.stake_mono fun i chosen => ?_
+    obtain ⟨fresh, v, found, flag⟩ := Finset.mem_filter.mp chosen
+    refine Finset.mem_filter.mpr ⟨fresh, ?_⟩
+    rcases (first.snoc (.slot ok)).slashed_evidenceAt i v found flag with atX | evidence
+    · exact absurd atX (not_slashedIndex_of_mem_unslashedIndices fresh)
+    · exact evidence
+  have parts := Finset.sum_filter_add_sum_filter_not (unslashedIndices x.state)
+    (SlashedIndex t.state ·) (indexWeight x.state)
+  change Models.stake (indexWeight x.state)
+      ((unslashedIndices x.state).filter (SlashedIndex t.state ·)) +
+    Models.stake (indexWeight x.state)
+      ((unslashedIndices x.state).filter (¬ SlashedIndex t.state ·)) =
+    Models.stake (indexWeight x.state) (unslashedIndices x.state) at parts
+  omega
+
 /-! ## Accountable safety across PQ, bounded in advance -/
 
 /-- A run from a state before PQ to a state at PQ or later has a slot step that enters PQ. -/
@@ -394,39 +458,22 @@ private theorem call_indexDrift_le_across {g x y : ForkedBeaconState preset}
       have roomT : t.state.validators.data.size ≤ 2 ^ 40 :=
         (registryGrows_of_chainSteps middle.chainSteps).trans
           (roomAt (Nat.le_trans (by decide) late))
-      obtain ⟨hz, after, slot, upgraded, same, firstDrift⟩ :=
-        indexDriftOn_le_forkDrift_of_enterPq shared first genesis parameters caps aligned
-          twoSlots ok early entered roomT windowT guard (Finset.Subset.refl _)
-      rw [referenceGap_unslashedIndices] at firstDrift
-      -- The upgrade adds at most twice its exits, which the kept registrations bound.
-      have upgrade := indexDriftOn_upgradeToPq_le upgraded (unslashedIndices x.state) x
-      rw [← same] at upgrade
-      have exits := upgradeExitStake_le_of_kept (kept ok member early entered windowT hz slot)
+      have floor := stake_unslashedIndices_le_of_enterPq shared first genesis parameters caps
+        aligned twoSlots ok early entered roomT windowT guard
+        (kept ok member early entered windowT)
       have whole := forkDrift_eq_stake_of_not_guard ((shared.append first).snoc (.slot ok))
         genesis keysT guardPq
-      have remaining := stake_unslashedAt_le_indexDriftOn (unslashedIndices x.state) x t
-      -- An index of `x` slashed at `t` is slashed by a block of the tail.
-      have slashed : Models.stake (indexWeight x.state)
-          ((unslashedIndices x.state).filter (SlashedIndex t.state ·)) ≤
+      -- Evidence in the branch to `t` is evidence in the tail.
+      have lifted : Models.stake (indexWeight x.state)
+          ((unslashedIndices x.state).filter ((first.snoc (.slot ok)).SlashingEvidenceAt ·)) ≤
           Models.stake (indexWeight x.state)
             ((unslashedIndices x.state).filter (tail.SlashingEvidenceAt ·)) := by
         refine Models.stake_mono fun i chosen => ?_
-        obtain ⟨fresh, v, found, flag⟩ := Finset.mem_filter.mp chosen
-        refine Finset.mem_filter.mpr ⟨fresh, ?_⟩
-        rcases (first.snoc (.slot ok)).slashed_evidenceAt i v found flag with atX | evidence
-        · exact absurd atX (not_slashedIndex_of_mem_unslashedIndices fresh)
-        · obtain ⟨u, w, step, inside, evidence⟩ := evidence
-          refine ⟨u, w, step, ?_, evidence⟩
-          rw [split, cut]
-          exact (Run.contains_append _ post _).mpr
-            (.inl (.earlier ((Run.contains_append _ middle _).mpr (.inl inside)) _))
-      have parts := Finset.sum_filter_add_sum_filter_not (unslashedIndices x.state)
-        (SlashedIndex t.state ·) (indexWeight x.state)
-      change Models.stake (indexWeight x.state)
-          ((unslashedIndices x.state).filter (SlashedIndex t.state ·)) +
-        Models.stake (indexWeight x.state)
-          ((unslashedIndices x.state).filter (¬ SlashedIndex t.state ·)) =
-        Models.stake (indexWeight x.state) (unslashedIndices x.state) at parts
+        obtain ⟨fresh, u, w, step, inside, evidence⟩ := Finset.mem_filter.mp chosen
+        refine Finset.mem_filter.mpr ⟨fresh, u, w, step, ?_, evidence⟩
+        rw [split, cut]
+        exact (Run.contains_append _ post _).mpr
+          (.inl (.earlier ((Run.contains_append _ middle _).mpr (.inl inside)) _))
       omega
   · -- The call is before PQ, so the branch to it does not cross PQ.
     have bounded := indexDriftOn_le_forkDrift shared pre genesis parameters caps aligned twoSlots
