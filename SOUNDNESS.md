@@ -1354,9 +1354,17 @@ The DER codec of ECDSA signatures has its own theorems (`Serialization/Proofs/De
 `exists_derByteCount` shows that such a byte count, from 1 to 33, exists for every number below `2 ^ 256`.
 So a positive number gets a leading zero byte exactly when its first nonzero byte is `0x80` or more, and zero is the single byte `0x00`.
 `decodeEcdsaScalars_eq_some_iff` proves that the reader accepts exactly the encodings of r and s in [1, 2 ^ 256), and returns them.
+`IsEcdsaSignature` states, without reading the encoder, the DER bytes of a pair r, s in [1, 2 ^ 256).
+`isEcdsaSignature_iff` proves that the encoder gives the unique byte string that meets it.
+RFC 3279 §2.2.3 places the INTEGER for r before the INTEGER for s in the SEQUENCE.
+Each INTEGER uses the shortest signed big-endian representation of its value (X.690 §8.3).
+With 1 to 33 content octets per INTEGER and three two-octet headers, the complete signature occupies 8 to 72 octets.
+All three lengths use the short form (X.690 §§8.1.3.4 and 10.1).
+`decodeEcdsaScalars_eq_some_iff_isEcdsaSignature` proves that the reader returns (r, s) exactly when the entire input has this encoding for the pair.
+`IsEcdsaSignature.unique` proves that one byte string encodes at most one pair.
+This byte specification is written for ECDSA signatures alone, and no theorem relates it to the general DER reader of the same module.
 `decodeSignature_eq_ok_iff` (`Networking/Proofs/Libp2p/PeerId.lean`) proves that the identity decoder accepts exactly the encodings of r in [1, N) and s in [1, N/2], where N is the order of the secp256k1 group, and returns r and s.
 So each accepted pair r, s has exactly one byte encoding.
-No theorem relates the encoder to an independent model of X.690.
 `verify_sign` (`Networking/Proofs/Libp2p/PeerId.lean`) proves that a signature that a secret makes verifies under the key protobuf of that secret, since signing returns a low s that the strict decoder accepts.
 
 The bindings take explicit keys and state tuples.

@@ -13,7 +13,9 @@ This module proves what the DER reader accepts, value by value and type by type.
 
 The reader is stated against X.690 itself, in terms of octets and numbers.
 
-The ECDSA signature codec is checked against its own encoder, not against X.690.
+For r and s in [1, 2 ^ 256), the ECDSA encoder gives the unique DER signature of `(r, s)`.
+
+The ECDSA decoder accepts exactly these encodings.
 -/
 
 @[expose] public section
@@ -2003,7 +2005,7 @@ theorem validate_set_ok_iff {value : Value} (tag : value.tag = 49) :
 
 Rule 1 of BIP 62 asks for strict DER, which its section [DER encoding][bip62der] spells out.
 
-An INTEGER content starts with `0x00` only when the next byte is `0x80` or more.
+X.690 §8.3.2 forbids a leading `0x00` before a byte below `0x80`.
 
 So a positive number gets a leading zero byte exactly when its first nonzero byte is `0x80` or more.
 
@@ -2103,6 +2105,66 @@ theorem exists_derByteCount {n : Nat} (hn : n < 2 ^ 256) :
     · exact ih (by omega) (by omega)
         (by rw [show 8 * k - 1 = 8 * (k + 1 - 1) - 1 by omega]; omega)
 
+/-- The minimal DER INTEGER content of `n` (X.690 §8.3), for EthLib's range `0 < n < 2 ^ 256`. -/
+def IsScalarContent (n : Nat) (bytes : List UInt8) : Prop :=
+  0 < n ∧ n < 2 ^ 256 ∧ ByteOrder.ofBE bytes = n ∧
+    -- `n` is below `2 ^ (8 * length - 1)`, so the first content bit is 0.
+    --
+    -- One octet fewer would not hold `n` with that bit clear.
+    --
+    -- The two length bounds follow from the rest, and keep every length octet visibly short.
+    1 ≤ bytes.length ∧ bytes.length ≤ 33 ∧ n < 2 ^ (8 * bytes.length - 1) ∧
+    (bytes.length = 1 ∨ 2 ^ (8 * (bytes.length - 1) - 1) ≤ n)
+
+/-- The complete DER encoding of two positive 256-bit scalars (RFC 3279 §2.2.3). -/
+def IsEcdsaSignature (r s : Nat) (signature : ByteArray) : Prop :=
+  ∃ rb sb : List UInt8, IsScalarContent r rb ∧ IsScalarContent s sb ∧
+    -- Each INTEGER adds a tag and a short length, four octets in all (X.690 §§8.1, 8.9.2).
+    --
+    -- The SEQUENCE length is at most 70 and each INTEGER length at most 33.
+    --
+    -- So all three lengths use the short form (X.690 §§8.1.3.4, 10.1).
+    signature = ⟨([0x30, UInt8.ofNat (rb.length + sb.length + 4), 0x02, UInt8.ofNat rb.length]
+      ++ rb ++ [0x02, UInt8.ofNat sb.length] ++ sb).toArray⟩
+
+/-- The INTEGER encoder writes exactly the given minimal content after its tag and length. -/
+private theorem ecdsaInteger_eq_of_isScalarContent {n : Nat} {bytes : List UInt8}
+    (h : IsScalarContent n bytes) :
+    ecdsaInteger n = [0x02, UInt8.ofNat bytes.length] ++ bytes := by
+  obtain ⟨_, hn, rfl, _, _, high, low⟩ := h
+  rw [ecdsaInteger_eq hn high low, ByteOrder.toList_toBE_ofBE]
+
+/-- Every scalar in range has a minimal signed representation. -/
+private theorem exists_isScalarContent {n : Nat} (pos : 0 < n) (hn : n < 2 ^ 256) :
+    ∃ bytes, IsScalarContent n bytes := by
+  obtain ⟨k, hk, hk33, high, low⟩ := exists_derByteCount hn
+  have fits : n < 256 ^ k := by
+    rw [show (256 : Nat) = 2 ^ 8 by rfl, ← Nat.pow_mul]
+    exact Nat.lt_of_lt_of_le high (Nat.pow_le_pow_right (by decide) (by omega))
+  refine ⟨(ByteOrder.toBE k n).toList, pos, hn, ByteOrder.ofBE_toBE_of_lt fits, ?_⟩
+  simpa only [ByteOrder.length_toList_toBE] using And.intro hk ⟨hk33, high, low⟩
+
+/-- The SEQUENCE encoder writes the two minimal contents with their tags and lengths. -/
+private theorem encodeEcdsaSignature_eq_of_content {r s : Nat} {rb sb : List UInt8}
+    (hr : IsScalarContent r rb) (hs : IsScalarContent s sb) :
+    encodeEcdsaSignature r s = ⟨([0x30, UInt8.ofNat (rb.length + sb.length + 4),
+      0x02, UInt8.ofNat rb.length] ++ rb ++ [0x02, UInt8.ofNat sb.length] ++ sb).toArray⟩ := by
+  simp [encodeEcdsaSignature, ecdsaInteger_eq_of_isScalarContent hr,
+    ecdsaInteger_eq_of_isScalarContent hs, List.append_assoc, Nat.add_comm, Nat.add_left_comm,
+    Nat.add_assoc]
+
+/-- For positive scalars below `2 ^ 256`, the encoder gives the unique DER signature. -/
+theorem isEcdsaSignature_iff {r s : Nat} {signature : ByteArray}
+    (hr : 0 < r) (hr256 : r < 2 ^ 256) (hs : 0 < s) (hs256 : s < 2 ^ 256) :
+    IsEcdsaSignature r s signature ↔ encodeEcdsaSignature r s = signature := by
+  constructor
+  · rintro ⟨rb, sb, hrc, hsc, rfl⟩
+    exact encodeEcdsaSignature_eq_of_content hrc hsc
+  · rintro rfl
+    obtain ⟨rb, hrc⟩ := exists_isScalarContent hr hr256
+    obtain ⟨sb, hsc⟩ := exists_isScalarContent hs hs256
+    exact ⟨rb, sb, hrc, hsc, encodeEcdsaSignature_eq_of_content hrc hsc⟩
+
 /-- Every number below `2 ^ 256` has its DER INTEGER on at most 33 content bytes. -/
 private theorem exists_ecdsaInteger_eq {n : Nat} (hn : n < 2 ^ 256) :
     ∃ k, 1 ≤ k ∧ k ≤ 33 ∧ n < 256 ^ k ∧
@@ -2172,5 +2234,25 @@ theorem decodeEcdsaScalars_eq_some_iff {signature : ByteArray} {r s : Nat} :
       ByteOrder.ofBE_toBE_of_lt hrk, ByteOrder.ofBE_toBE_of_lt hsk]
     simp only [hcond, and_self, ite_true]
     simp
+
+/-- The decoder returns `(r, s)` exactly when the input is the DER encoding of that pair. -/
+theorem decodeEcdsaScalars_eq_some_iff_isEcdsaSignature {signature : ByteArray} {r s : Nat} :
+    decodeEcdsaScalars signature = some (r, s) ↔ IsEcdsaSignature r s signature := by
+  rw [decodeEcdsaScalars_eq_some_iff]
+  constructor
+  · rintro ⟨hr, hr256, hs, hs256, h⟩
+    exact (isEcdsaSignature_iff hr hr256 hs hs256).mpr h
+  · rintro ⟨_, _, hr, hs, rfl⟩
+    exact ⟨hr.1, hr.2.1, hs.1, hs.2.1, encodeEcdsaSignature_eq_of_content hr hs⟩
+
+/-- A DER signature encodes one pair only. -/
+theorem IsEcdsaSignature.unique {r s r' s' : Nat} {signature : ByteArray}
+    (h : IsEcdsaSignature r s signature) (h' : IsEcdsaSignature r' s' signature) :
+    r = r' ∧ s = s' := by
+  -- The decoder is a function, and it returns each pair whose encoding the input is.
+  have e := (decodeEcdsaScalars_eq_some_iff_isEcdsaSignature.mpr h).symm.trans
+    (decodeEcdsaScalars_eq_some_iff_isEcdsaSignature.mpr h')
+  cases e
+  exact ⟨rfl, rfl⟩
 
 end EthLib.Serialization.Proofs.Der
