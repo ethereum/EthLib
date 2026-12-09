@@ -2,6 +2,7 @@ module
 
 public import EthLib.Consensus.Transition.ParentPayload
 import EthLib.Base.Proofs.MapM
+import EthLib.Base.Proofs.Uint64
 import Mathlib.Data.List.Nodup
 
 /-!
@@ -336,5 +337,478 @@ theorem processParentPqRegistrations_distinct {requests : ExecutionRequests pres
     exact ⟨keys, indices, processBuilderPqRegistrationRequest_data_nodup step data,
       processBuilderPqRegistrationRequest_pubkeys_nodup step pubkeys⟩) builders
   exact second (first distinct)
+
+/-! ## Payload provenance -/
+
+/-- A validator PQ registration request keeps non-registration fields and builder registrations.
+
+It either leaves the state unchanged, or appends or replaces one entry for its key. -/
+private theorem processValidatorPqRegistrationRequest_cases {state next : BeaconState preset fork}
+    {heze : .hegota ≤ fork ∧ fork < .pq} {request : ValidatorPQRegistrationRequest}
+    (h : processValidatorPqRegistrationRequest state heze request = .ok next) :
+    next = state ∨
+      (next.validators = state.validators ∧ next.builders = state.builders ∧
+        next.builderPqRegistrations = state.builderPqRegistrations ∧
+        ∃ (pos : Fin state.validators.data.size) (index : ValidatorIndex),
+          findValidatorByPubkey state request.validatorPubkey = some pos ∧
+            Uint64.ofNatChecked pos.val = .ok index ∧
+              (next.validatorPqRegistrations =
+                  (fun _ => ⟨(state.validatorPqRegistrations heze).data.push
+                    (⟨index, request.pqData⟩ : ValidatorPQRegistration)⟩) ∨
+                ∃ f : Fin (state.validatorPqRegistrations heze).data.size,
+                  (state.validatorPqRegistrations heze).data.findFinIdx?
+                      (fun x => x.validatorIndex == index) = some f ∧
+                    next.validatorPqRegistrations =
+                      (fun _ => ⟨(state.validatorPqRegistrations heze).data.set f
+                        (⟨index, request.pqData⟩ : ValidatorPQRegistration)⟩))) := by
+  dsimp only [processValidatorPqRegistrationRequest] at h
+  cases hfind : findValidatorByPubkey state request.validatorPubkey with
+  | none =>
+    rw [hfind] at h
+    dsimp only [bind, Except.bind, pure, Except.pure] at h
+    exact Or.inl ((Except.ok.injEq _ _).mp h).symm
+  | some pos =>
+    rw [hfind] at h
+    dsimp only at h
+    cases hidx : Uint64.ofNatChecked pos.val with
+    | error _ =>
+      rw [hidx] at h
+      dsimp only [liftAccessor, liftArith, Except.mapError, bind, Except.bind] at h
+      cases h
+    | ok validatorIndex =>
+      rw [hidx] at h
+      dsimp only [liftAccessor, liftArith, Except.mapError, bind, Except.bind, pure,
+        Except.pure] at h
+      by_cases hexit :
+          (state.validators.data[pos].exitEpoch == FAR_FUTURE_EPOCH) = true
+      · rw [hexit] at h
+        simp only [↓reduceIte] at h
+        by_cases hcomp :
+            hasExecutionWithdrawalCredential (state.validators.data[pos]) = true
+        · rw [hcomp] at h
+          simp only [↓reduceIte] at h
+          by_cases haddr :
+              (credentialAddress state.validators.data[pos].withdrawalCredentials ==
+                request.sourceAddress) = true
+          · rw [haddr] at h
+            simp only [↓reduceIte] at h
+            by_cases hany :
+                ((state.validatorPqRegistrations heze).data.any fun registration =>
+                  registration.validatorIndex != validatorIndex &&
+                    pqKey registration.pqData == pqKey request.pqData) = true
+            · rw [hany] at h
+              simp only [↓reduceIte] at h
+              exact Or.inl ((Except.ok.injEq _ _).mp h).symm
+            · have hanyF :
+                  ((state.validatorPqRegistrations heze).data.any fun registration =>
+                    registration.validatorIndex != validatorIndex &&
+                      pqKey registration.pqData == pqKey request.pqData) = false :=
+                Bool.eq_false_iff.mpr hany
+              rw [hanyF] at h
+              simp only [Bool.false_eq_true, ↓reduceIte] at h
+              cases hslot :
+                  (state.validatorPqRegistrations heze).data.findFinIdx?
+                    (fun x => x.validatorIndex == validatorIndex) with
+              | none =>
+                rw [hslot] at h
+                dsimp only at h
+                exact Or.inr
+                  ⟨by rw [← (Except.ok.injEq _ _).mp h],
+                    by rw [← (Except.ok.injEq _ _).mp h],
+                    by rw [← (Except.ok.injEq _ _).mp h], pos, validatorIndex, rfl, hidx,
+                    Or.inl (by rw [← (Except.ok.injEq _ _).mp h])⟩
+              | some found =>
+                rw [hslot] at h
+                dsimp only at h
+                exact Or.inr
+                  ⟨by rw [← (Except.ok.injEq _ _).mp h],
+                    by rw [← (Except.ok.injEq _ _).mp h],
+                    by rw [← (Except.ok.injEq _ _).mp h], pos, validatorIndex, rfl, hidx,
+                    Or.inr ⟨found, hslot, by rw [← (Except.ok.injEq _ _).mp h]⟩⟩
+          · have haddrF :
+                (credentialAddress state.validators.data[pos].withdrawalCredentials ==
+                  request.sourceAddress) = false :=
+              Bool.eq_false_iff.mpr haddr
+            rw [haddrF] at h
+            simp only [Bool.false_eq_true, ↓reduceIte] at h
+            exact Or.inl ((Except.ok.injEq _ _).mp h).symm
+        · have hcompF :
+              hasExecutionWithdrawalCredential (state.validators.data[pos]) = false :=
+            Bool.eq_false_iff.mpr hcomp
+          rw [hcompF] at h
+          simp only [Bool.false_eq_true, ↓reduceIte] at h
+          exact Or.inl ((Except.ok.injEq _ _).mp h).symm
+      · have hexitF :
+            (state.validators.data[pos].exitEpoch == FAR_FUTURE_EPOCH) = false :=
+          Bool.eq_false_iff.mpr hexit
+        rw [hexitF] at h
+        simp only [Bool.false_eq_true, ↓reduceIte] at h
+        exact Or.inl ((Except.ok.injEq _ _).mp h).symm
+
+/-- A builder PQ registration request either keeps the state or appends or replaces one entry. -/
+private theorem processBuilderPqRegistrationRequest_cases {state next : BeaconState preset fork}
+    {heze : .hegota ≤ fork ∧ fork < .pq} {request : BuilderPQRegistrationRequest}
+    (h : processBuilderPqRegistrationRequest state heze request = .ok next) :
+    next = state ∨
+      (next.validators = state.validators ∧ next.builders = state.builders ∧
+        next.validatorPqRegistrations = state.validatorPqRegistrations ∧
+        (next.builderPqRegistrations =
+            (fun _ => ⟨(state.builderPqRegistrations heze).data.push
+              (⟨request.builderPubkey, request.pqData⟩ : BuilderPQRegistration)⟩) ∨
+          ∃ f : Fin (state.builderPqRegistrations heze).data.size,
+            (state.builderPqRegistrations heze).data.findFinIdx?
+                (fun x => x.builderPubkey == request.builderPubkey) = some f ∧
+              next.builderPqRegistrations =
+                (fun _ => ⟨(state.builderPqRegistrations heze).data.set f
+                  (⟨request.builderPubkey, request.pqData⟩ : BuilderPQRegistration)⟩))) := by
+  dsimp only [processBuilderPqRegistrationRequest] at h
+  have gloas : .glamsterdam ≤ fork := Nat.le_trans (by decide) heze.1
+  cases hfind : findBuilderByPubkey state gloas request.builderPubkey with
+  | none =>
+    rw [hfind] at h
+    dsimp only [bind, Except.bind, pure, Except.pure] at h
+    exact Or.inl ((Except.ok.injEq _ _).mp h).symm
+  | some pos =>
+    rw [hfind] at h
+    dsimp only at h
+    cases hidx : Uint64.ofNatChecked pos.val with
+    | error _ =>
+      rw [hidx] at h
+      dsimp only [liftAccessor, liftArith, Except.mapError, bind, Except.bind] at h
+      cases h
+    | ok _ =>
+      rw [hidx] at h
+      dsimp only [liftAccessor, liftArith, Except.mapError, bind, Except.bind, pure,
+        Except.pure] at h
+      by_cases hexit :
+          ((state.builders gloas).data[pos].withdrawableEpoch == FAR_FUTURE_EPOCH) = true
+      · rw [hexit] at h
+        simp only [↓reduceIte] at h
+        by_cases haddr :
+            ((state.builders gloas).data[pos].executionAddress == request.sourceAddress) = true
+        · rw [haddr] at h
+          simp only [↓reduceIte] at h
+          by_cases hany :
+              (state.builderPqRegistrations heze).data.any
+                (fun x => x.pqData == request.pqData) = true
+          · rw [hany] at h
+            simp only [↓reduceIte] at h
+            exact Or.inl ((Except.ok.injEq _ _).mp h).symm
+          · have hanyF :
+                (state.builderPqRegistrations heze).data.any
+                  (fun x => x.pqData == request.pqData) = false :=
+              Bool.eq_false_iff.mpr hany
+            rw [hanyF] at h
+            simp only [Bool.false_eq_true, ↓reduceIte] at h
+            cases hslot :
+                (state.builderPqRegistrations heze).data.findFinIdx?
+                  (fun x => x.builderPubkey == request.builderPubkey) with
+            | none =>
+              rw [hslot] at h
+              dsimp only at h
+              exact Or.inr
+                ⟨by rw [← (Except.ok.injEq _ _).mp h],
+                  by rw [← (Except.ok.injEq _ _).mp h],
+                  by rw [← (Except.ok.injEq _ _).mp h],
+                  Or.inl (by rw [← (Except.ok.injEq _ _).mp h])⟩
+            | some found =>
+              rw [hslot] at h
+              dsimp only at h
+              exact Or.inr
+                ⟨by rw [← (Except.ok.injEq _ _).mp h],
+                  by rw [← (Except.ok.injEq _ _).mp h],
+                  by rw [← (Except.ok.injEq _ _).mp h],
+                  Or.inr ⟨found, rfl, by rw [← (Except.ok.injEq _ _).mp h]⟩⟩
+        · have haddrF :
+              ((state.builders gloas).data[pos].executionAddress ==
+                request.sourceAddress) = false :=
+            Bool.eq_false_iff.mpr haddr
+          rw [haddrF] at h
+          simp only [Bool.false_eq_true, ↓reduceIte] at h
+          exact Or.inl ((Except.ok.injEq _ _).mp h).symm
+      · have hexitF :
+            ((state.builders gloas).data[pos].withdrawableEpoch == FAR_FUTURE_EPOCH) = false :=
+          Bool.eq_false_iff.mpr hexit
+        rw [hexitF] at h
+        simp only [Bool.false_eq_true, ↓reduceIte] at h
+        exact Or.inl ((Except.ok.injEq _ _).mp h).symm
+
+/-- An element other than the replaced entry stays in the updated list. -/
+private theorem mem_set_of_mem_of_ne {α : Type} (l : List α) {i : Nat} (hi : i < l.length)
+    {v a : α} (hmem : a ∈ l) (hne : a ≠ l[i]) : a ∈ l.set i v := by
+  obtain ⟨j, hj, hje⟩ := List.mem_iff_getElem.mp hmem
+  have hji : j ≠ i := by
+    intro h
+    subst h
+    exact hne hje.symm
+  rw [List.mem_iff_getElem]
+  refine ⟨j, ?_, ?_⟩
+  · rw [List.length_set]; exact hj
+  · rw [List.getElem_set (by rw [List.length_set]; exact hj)]
+    rw [ite_eq_right (Ne.symm hji)]
+    exact hje
+
+/-- A validator PQ registration request changes validator registrations only for its named key. -/
+theorem processValidatorPqRegistrationRequest_provenance {state next : BeaconState preset fork}
+    {heze : .hegota ≤ fork ∧ fork < .pq} {request : ValidatorPQRegistrationRequest}
+    (h : processValidatorPqRegistrationRequest state heze request = .ok next) :
+    next.validators = state.validators ∧ next.builders = state.builders ∧
+      next.builderPqRegistrations = state.builderPqRegistrations ∧
+      (∀ e ∈ (next.validatorPqRegistrations heze).data,
+          e ∈ (state.validatorPqRegistrations heze).data ∨
+          (e.pqData = request.pqData ∧
+            (findValidatorByPubkey state request.validatorPubkey).map (·.val) =
+              some e.validatorIndex.toNat)) ∧
+      (∀ e ∈ (state.validatorPqRegistrations heze).data,
+          e ∈ (next.validatorPqRegistrations heze).data ∨
+          (findValidatorByPubkey state request.validatorPubkey).map (·.val) =
+            some e.validatorIndex.toNat) := by
+  rcases processValidatorPqRegistrationRequest_cases h with
+    hnext | ⟨hv, hb, hbr, pos, index, hfind, hidx, hpush | hset⟩
+  · rw [hnext]
+    exact ⟨rfl, rfl, rfl, (fun _ he => Or.inl he), (fun _ he => Or.inl he)⟩
+  · refine ⟨hv, hb, hbr, ?_, ?_⟩
+    · rw [hpush]
+      intro e he
+      rw [Array.mem_push] at he
+      rcases he with he | rfl
+      · exact Or.inl he
+      · exact Or.inr
+          ⟨rfl, by rw [hfind]; exact congrArg some (Uint64.ofNatChecked_ok_iff.mp hidx).2.symm⟩
+    · rw [hpush]
+      intro e he
+      exact Or.inl (Array.mem_push.mpr (Or.inl he))
+  · rcases hset with ⟨f, hslot, hset⟩
+    refine ⟨hv, hb, hbr, ?_, ?_⟩
+    · rw [hset]
+      intro e he
+      rcases Array.mem_or_eq_of_mem_set
+          (xs := (state.validatorPqRegistrations heze).data) (i := (f : Nat)) (w := f.isLt)
+          (b := (⟨index, request.pqData⟩ : ValidatorPQRegistration)) he with he | rfl
+      · exact Or.inl he
+      · exact Or.inr
+          ⟨rfl, by rw [hfind]; exact congrArg some (Uint64.ofNatChecked_ok_iff.mp hidx).2.symm⟩
+    · rw [hset]
+      intro e he
+      by_cases hin : e ∈ (state.validatorPqRegistrations heze).data.set (f : Nat)
+          (⟨index, request.pqData⟩ : ValidatorPQRegistration) f.isLt
+      · exact Or.inl hin
+      · refine Or.inr ?_
+        have hplace : e =
+            ((state.validatorPqRegistrations heze).data.toList)[f.val] := by
+          by_cases hne : e =
+              ((state.validatorPqRegistrations heze).data.toList)[f.val]
+          · exact hne
+          · exfalso
+            exact hin (Array.mem_toList_iff.mp (by
+              rw [Array.toList_set]
+              exact mem_set_of_mem_of_ne _ (by simp)
+                (Array.mem_toList_iff.mpr he) hne))
+        have hpred := (Array.findFinIdx?_eq_some_iff.mp hslot).1
+        have hvi :
+            (state.validatorPqRegistrations heze).data[f].validatorIndex = index :=
+          beq_iff_eq.mp hpred
+        have hei : e.validatorIndex = index := by
+          rw [hplace]
+          exact hvi
+        rw [hei, hfind]
+        exact congrArg some (Uint64.ofNatChecked_ok_iff.mp hidx).2.symm
+
+/-- A builder PQ registration request changes builder registrations only for its named key. -/
+theorem processBuilderPqRegistrationRequest_provenance {state next : BeaconState preset fork}
+    {heze : .hegota ≤ fork ∧ fork < .pq} {request : BuilderPQRegistrationRequest}
+    (h : processBuilderPqRegistrationRequest state heze request = .ok next) :
+    next.validators = state.validators ∧ next.builders = state.builders ∧
+      next.validatorPqRegistrations = state.validatorPqRegistrations ∧
+      (∀ e ∈ (next.builderPqRegistrations heze).data,
+          e ∈ (state.builderPqRegistrations heze).data ∨
+          e = (⟨request.builderPubkey, request.pqData⟩ : BuilderPQRegistration)) ∧
+      (∀ e ∈ (state.builderPqRegistrations heze).data,
+          e ∈ (next.builderPqRegistrations heze).data ∨
+          e.builderPubkey = request.builderPubkey) := by
+  rcases processBuilderPqRegistrationRequest_cases h with hnext | ⟨hv, hb, hbr, hpush | hset⟩
+  · rw [hnext]
+    exact ⟨rfl, rfl, rfl, (fun _ he => Or.inl he), (fun _ he => Or.inl he)⟩
+  · refine ⟨hv, hb, hbr, ?_, ?_⟩
+    · rw [hpush]
+      intro e he
+      rw [Array.mem_push] at he
+      rcases he with he | rfl
+      · exact Or.inl he
+      · exact Or.inr rfl
+    · rw [hpush]
+      intro e he
+      exact Or.inl (Array.mem_push.mpr (Or.inl he))
+  · rcases hset with ⟨f, hslot, hset⟩
+    refine ⟨hv, hb, hbr, ?_, ?_⟩
+    · rw [hset]
+      intro e he
+      rcases Array.mem_or_eq_of_mem_set
+          (xs := (state.builderPqRegistrations heze).data) (i := (f : Nat)) (w := f.isLt)
+          (b := (⟨request.builderPubkey, request.pqData⟩ : BuilderPQRegistration)) he with
+        he | rfl
+      · exact Or.inl he
+      · exact Or.inr rfl
+    · rw [hset]
+      intro e he
+      by_cases hin : e ∈ (state.builderPqRegistrations heze).data.set (f : Nat)
+          (⟨request.builderPubkey, request.pqData⟩ : BuilderPQRegistration) f.isLt
+      · exact Or.inl hin
+      · refine Or.inr ?_
+        have hplace : e =
+            ((state.builderPqRegistrations heze).data.toList)[f.val] := by
+          by_cases hne : e =
+              ((state.builderPqRegistrations heze).data.toList)[f.val]
+          · exact hne
+          · exfalso
+            exact hin (Array.mem_toList_iff.mp (by
+              rw [Array.toList_set]
+              exact mem_set_of_mem_of_ne _ (by simp)
+                (Array.mem_toList_iff.mpr he) hne))
+        have hpred := (Array.findFinIdx?_eq_some_iff.mp hslot).1
+        rw [hplace]
+        exact beq_iff_eq.mp hpred
+
+/-- With the same validator registry, a public key names the same position. -/
+private theorem findValidatorByPubkey_val_of_validators_eq {fork : Base.Fork}
+    {s u : BeaconState preset fork} (h : u.validators = s.validators)
+    (key : Cryptography.Bls.BLSPubkey) :
+    (findValidatorByPubkey u key).map Fin.val = (findValidatorByPubkey s key).map Fin.val := by
+  unfold findValidatorByPubkey
+  cases hv : s.validators
+  rw [h, hv]
+
+/-- A fold of validator PQ registration requests writes only entries named by its requests. -/
+private theorem fold_validator_provenance (heze : .hegota ≤ fork ∧ fork < .pq) :
+    ∀ (requests : List ValidatorPQRegistrationRequest) {s t : BeaconState preset fork},
+      requests.foldlM (processValidatorPqRegistrationRequest · heze ·) s = .ok t →
+      t.validators = s.validators ∧ t.builders = s.builders ∧
+        t.builderPqRegistrations = s.builderPqRegistrations ∧
+        (∀ e ∈ (t.validatorPqRegistrations heze).data,
+            e ∈ (s.validatorPqRegistrations heze).data ∨
+            ∃ r ∈ requests, e.pqData = r.pqData ∧
+              (findValidatorByPubkey s r.validatorPubkey).map (·.val) =
+                some e.validatorIndex.toNat) ∧
+        (∀ e ∈ (s.validatorPqRegistrations heze).data,
+            e ∈ (t.validatorPqRegistrations heze).data ∨
+            ∃ r ∈ requests,
+              (findValidatorByPubkey s r.validatorPubkey).map (·.val) =
+                some e.validatorIndex.toNat)
+  | [], s, t, h => by
+    simp only [List.foldlM_nil, pure, Except.pure, Except.ok.injEq] at h
+    subst h
+    exact ⟨rfl, rfl, rfl, (fun _ he => Or.inl he), (fun _ he => Or.inl he)⟩
+  | r :: rest, s, t, h => by
+    rw [List.foldlM_cons, bind_ok_iff] at h
+    obtain ⟨mid, hstep, hrest⟩ := h
+    obtain ⟨hval, hbld, hbr, hnew, hold⟩ := fold_validator_provenance heze rest hrest
+    obtain ⟨sv, sb, sbr, snew, sold⟩ := processValidatorPqRegistrationRequest_provenance hstep
+    have hsame : ∀ key, (findValidatorByPubkey mid key).map Fin.val =
+        (findValidatorByPubkey s key).map Fin.val :=
+      fun key => findValidatorByPubkey_val_of_validators_eq sv key
+    refine ⟨hval.trans sv, hbld.trans sb, hbr.trans sbr, ?_, ?_⟩
+    · intro e he
+      rcases hnew e he with he | ⟨q, hq, hd, hf⟩
+      · rcases snew e he with he | ⟨hd, hf⟩
+        · exact Or.inl he
+        · exact Or.inr ⟨r, List.mem_cons_self, hd, hf⟩
+      · rw [hsame q.validatorPubkey] at hf
+        exact Or.inr ⟨q, List.mem_cons_of_mem r hq, hd, hf⟩
+    · intro e he
+      rcases sold e he with he | hf
+      · rcases hold e he with he | ⟨q, hq, hf⟩
+        · exact Or.inl he
+        · rw [hsame q.validatorPubkey] at hf
+          exact Or.inr ⟨q, List.mem_cons_of_mem r hq, hf⟩
+      · exact Or.inr ⟨r, List.mem_cons_self, hf⟩
+
+/-- A fold of builder PQ registration requests writes only entries named by its requests. -/
+private theorem fold_builder_provenance (heze : .hegota ≤ fork ∧ fork < .pq) :
+    ∀ (requests : List BuilderPQRegistrationRequest) {s t : BeaconState preset fork},
+      requests.foldlM (processBuilderPqRegistrationRequest · heze ·) s = .ok t →
+      t.validators = s.validators ∧ t.builders = s.builders ∧
+        t.validatorPqRegistrations = s.validatorPqRegistrations ∧
+        (∀ e ∈ (t.builderPqRegistrations heze).data,
+            e ∈ (s.builderPqRegistrations heze).data ∨
+            ∃ r ∈ requests, e = (⟨r.builderPubkey, r.pqData⟩ : BuilderPQRegistration)) ∧
+        (∀ e ∈ (s.builderPqRegistrations heze).data,
+            e ∈ (t.builderPqRegistrations heze).data ∨
+            ∃ r ∈ requests, r.builderPubkey = e.builderPubkey)
+  | [], s, t, h => by
+    simp only [List.foldlM_nil, pure, Except.pure, Except.ok.injEq] at h
+    subst h
+    exact ⟨rfl, rfl, rfl, (fun _ he => Or.inl he), (fun _ he => Or.inl he)⟩
+  | r :: rest, s, t, h => by
+    rw [List.foldlM_cons, bind_ok_iff] at h
+    obtain ⟨mid, hstep, hrest⟩ := h
+    obtain ⟨hval, hbld, hbr, hnew, hold⟩ := fold_builder_provenance heze rest hrest
+    obtain ⟨sv, sb, sbr, snew, sold⟩ := processBuilderPqRegistrationRequest_provenance hstep
+    refine ⟨hval.trans sv, hbld.trans sb, hbr.trans sbr, ?_, ?_⟩
+    · intro e he
+      rcases hnew e he with he | ⟨q, hq, hqeq⟩
+      · rcases snew e he with he | he
+        · exact Or.inl he
+        · exact Or.inr ⟨r, List.mem_cons_self, he⟩
+      · exact Or.inr ⟨q, List.mem_cons_of_mem r hq, hqeq⟩
+    · intro e he
+      rcases sold e he with he | hf
+      · rcases hold e he with he | ⟨q, hq, hf⟩
+        · exact Or.inl he
+        · exact Or.inr ⟨q, List.mem_cons_of_mem r hq, hf⟩
+      · exact Or.inr ⟨r, List.mem_cons_self, hf.symm⟩
+
+/-- Every PQ registration added or changed by a payload comes from a request naming its owner.
+
+Any existing entry survives unless a request of the payload names its validator or builder key. -/
+theorem processParentPqRegistrations_provenance {requests : ExecutionRequests preset fork}
+    (heze : .hegota ≤ fork ∧ fork < .pq)
+    (computed : processParentPqRegistrations state requests = .ok after) :
+    (∀ e ∈ (after.validatorPqRegistrations heze).data,
+        e ∈ (state.validatorPqRegistrations heze).data ∨
+        ∃ r ∈ (requests.validatorPqRegistrations heze.1).data,
+          e.pqData = r.pqData ∧
+            (findValidatorByPubkey state r.validatorPubkey).map (·.val) =
+              some e.validatorIndex.toNat) ∧
+    (∀ e ∈ (state.validatorPqRegistrations heze).data,
+        e ∈ (after.validatorPqRegistrations heze).data ∨
+        ∃ r ∈ (requests.validatorPqRegistrations heze.1).data,
+          (findValidatorByPubkey state r.validatorPubkey).map (·.val) =
+            some e.validatorIndex.toNat) ∧
+    (∀ e ∈ (after.builderPqRegistrations heze).data,
+        e ∈ (state.builderPqRegistrations heze).data ∨
+        ∃ r ∈ (requests.builderPqRegistrations heze.1).data,
+          e = (⟨r.builderPubkey, r.pqData⟩ : BuilderPQRegistration)) ∧
+    (∀ e ∈ (state.builderPqRegistrations heze).data,
+        e ∈ (after.builderPqRegistrations heze).data ∨
+        ∃ r ∈ (requests.builderPqRegistrations heze.1).data,
+          r.builderPubkey = e.builderPubkey) := by
+  unfold processParentPqRegistrations at computed
+  simp only [heze, and_self, ↓reduceDIte] at computed
+  obtain ⟨mid, hval, hbld⟩ := bind_ok_iff.mp computed
+  rw [← Array.foldlM_toList] at hval hbld
+  obtain ⟨_, _, hbr, hnew, hold⟩ :=
+    fold_validator_provenance heze (requests.validatorPqRegistrations heze.1).data.toList hval
+  obtain ⟨_, _, bvr, bnew, bold⟩ :=
+    fold_builder_provenance heze (requests.builderPqRegistrations heze.1).data.toList hbld
+  have hsame : after.validatorPqRegistrations = mid.validatorPqRegistrations := bvr
+  refine ⟨?_, ?_, ?_, ?_⟩
+  · intro e he
+    rw [hsame] at he
+    rcases hnew e he with he | ⟨r, hr, hd, hf⟩
+    · exact Or.inl he
+    · exact Or.inr ⟨r, Array.mem_toList_iff.mp hr, hd, hf⟩
+  · intro e he
+    rcases hold e he with he | ⟨r, hr, hf⟩
+    · exact Or.inl (by rw [hsame]; exact he)
+    · exact Or.inr ⟨r, Array.mem_toList_iff.mp hr, hf⟩
+  · intro e he
+    rcases bnew e he with he | ⟨r, hr, hq⟩
+    · exact Or.inl (by rw [hbr] at he; exact he)
+    · exact Or.inr ⟨r, Array.mem_toList_iff.mp hr, hq⟩
+  · intro e he
+    rw [← hbr] at he
+    rcases bold e he with he | ⟨r, hr, hf⟩
+    · exact Or.inl he
+    · exact Or.inr ⟨r, Array.mem_toList_iff.mp hr, hf⟩
 
 end EthLib.Consensus
