@@ -16,6 +16,10 @@ The exits weigh at most the unregistered stake at `x` plus that drift, if regist
 Kept means for each registered index of `x` still unslashed and active at the Heze state.
 
 The drift at the PQ state is assumed at most a number, so the bound is fixed at `x` up to it.
+
+The guard at the PQ state is not assumed.
+
+Where it fails, that drift is the unslashed active stake there, which also bounds the stake at `x`.
 -/
 
 @[expose] public section
@@ -207,11 +211,15 @@ def _root_.EthLib.Consensus.Run.RegistrationsKept {x y : ForkedBeaconState prese
         advanceSlotAcross config.withoutPq checks s = .ok ⟨.hegota, pre⟩ →
           RegistrationsKeptAt x pre
 
-/-- At the PQ state of the branch, the guard of the window holds and its a priori drift is small.
+/-- At the PQ state of the branch, the a priori drift of the window is at most `bound`.
 
 The state is the one after the slot where the branch enters PQ, and `bound` is a fixed number.
 
 The a priori bound is read at that state, so the bound is assumed here, not derived from `x`.
+
+The guard of the window at that state is not assumed.
+
+Where it fails, the drift is the unslashed active stake at that state.
 
 Only a slot that enters PQ by epoch `high + 1` counts. -/
 def _root_.EthLib.Consensus.Run.PqEntryDriftWithin {x y : ForkedBeaconState preset}
@@ -219,7 +227,63 @@ def _root_.EthLib.Consensus.Run.PqEntryDriftWithin {x y : ForkedBeaconState pres
   ∀ {s t : ForkedBeaconState preset} (ok : advanceSlotAcross config checks s = .ok t),
     tail.Contains (.slot ok) → s.fork < .pq → .pq ≤ t.fork →
       (getCurrentEpoch t.state).toNat ≤ high + 1 →
-      forkGuardAt config t high ∧ forkDrift (config := config) t high ≤ bound
+      forkDrift (config := config) t high ≤ bound
+
+/-! ## A PQ state where the guard fails -/
+
+open Classical in
+/-- The stake at `x` of the reference indices not slashed at `y` is at most a sum of two terms.
+
+They are the drift by index from `x` to `y`, and the unslashed active stake at `y`. -/
+theorem stake_unslashedAt_le_indexDriftOn (reference : Finset ValidatorIndex)
+    (x y : ForkedBeaconState preset) :
+    Models.stake (indexWeight x.state) (reference.filter (¬ SlashedIndex y.state ·)) ≤
+      indexDriftOn reference x y +
+        Models.stake (indexWeight y.state) (unslashedIndices y.state) := by
+  -- Each weight at `x` is its loss plus its weight at `y` among the recent indices of `y`.
+  have split : Models.stake (indexWeight x.state) (reference.filter (¬ SlashedIndex y.state ·)) ≤
+      (∑ i ∈ reference.filter (¬ SlashedIndex y.state ·), (indexWeight x.state i -
+          Models.supported (recentIndices y.state) (indexWeight y.state) i)) +
+        ∑ i ∈ reference.filter (¬ SlashedIndex y.state ·),
+          Models.supported (recentIndices y.state) (indexWeight y.state) i := by
+    unfold Models.stake
+    rw [← Finset.sum_add_distrib]
+    exact Finset.sum_le_sum fun i _ => by omega
+  have inside : (∑ i ∈ reference.filter (¬ SlashedIndex y.state ·),
+      Models.supported (recentIndices y.state) (indexWeight y.state) i) =
+      Models.stake (indexWeight y.state)
+        (reference.filter (¬ SlashedIndex y.state ·) ∩ recentIndices y.state) := by
+    unfold Models.supported Models.stake
+    rw [Finset.sum_ite_mem]
+  -- The recent indices of `y` weigh at most its unslashed active stake plus its boundary stake.
+  have recent : Models.stake (indexWeight y.state)
+      (reference.filter (¬ SlashedIndex y.state ·) ∩ recentIndices y.state) ≤
+      Models.stake (indexWeight y.state) (recentIndices y.state) :=
+    Models.stake_mono Finset.inter_subset_right
+  have parts : Models.stake (indexWeight y.state) (recentIndices y.state) =
+      Models.stake (indexWeight y.state) (recentIndices y.state \ unslashedIndices y.state) +
+        Models.stake (indexWeight y.state) (unslashedIndices y.state) := by
+    unfold Models.stake
+    exact (Finset.sum_sdiff (unslashedIndices_subset_recentIndices _)).symm
+  have boundary := stake_recentIndices_sdiff_le y
+  unfold indexDriftOn
+  omega
+
+/-- Where the guard fails, the a priori drift is the unslashed active stake, weighed by index.
+
+The run to the state starts at a genesis built from deposits, with no collision of legacy keys. -/
+theorem forkDrift_eq_stake_of_not_guard {g t : ForkedBeaconState preset}
+    (run : Run config checks g t) (genesis : Genesis config checks g)
+    (keys : ¬ LegacyKeyCollision run.legacyKeys) {high : Nat}
+    (guard : ¬ forkGuardAt config t high) :
+    forkDrift (config := config) t high =
+      Models.stake (indexWeight t.state) (unslashedIndices t.state) := by
+  have unique := run.pubkeysDistinct_of_keys genesis keys
+  have total := stake_eq_driftWith_of_not_guard (config := config)
+    (reachesGloas config t high) t high guard
+  rw [unslashedKeys_eq_image unique, stake_image_keyAt unique _ fun i member =>
+    lt_size_of_mem_recentIndices (unslashedIndices_subset_recentIndices _ member)] at total
+  exact total.symm
 
 /-! ## Accountable safety across PQ, bounded in advance -/
 
@@ -235,11 +299,16 @@ private theorem Run.split_enterPq {x y : ForkedBeaconState preset} (run : Run co
   | slot ok => exact ⟨m, n, pre, ok, post, split, Nat.lt_of_not_le missing, held⟩
   | block => exact absurd held missing
 
+open Classical in
 /-- A quorum call of a tail from `x` before PQ drifts within a bound fixed in advance.
 
 The bound is three times the a priori drift at `x`, plus twice the unregistered stake at `x`.
 
 It adds the bound assumed at the PQ state of the tail.
+
+Otherwise the guard fails at that state.
+
+Then the unslashed active stake at `x` is at most that bound plus the indices that the tail slashes.
 
 The call targets an epoch from `low` to `high`, and `x` is no later than the first slot of `low`.
 -/
@@ -257,7 +326,11 @@ private theorem call_indexDrift_le_across {g x y : ForkedBeaconState preset}
     (call : QuorumCall (shared.append tail)) (lower : low ≤ call.target.epoch.toNat)
     (upper : call.target.epoch.toNat ≤ high) :
     indexDriftOn (unslashedIndices x.state) x call.state ≤
-      3 * forkDrift (config := config) x high + 2 * unregisteredStake x + bound := by
+        3 * forkDrift (config := config) x high + 2 * unregisteredStake x + bound ∨
+      Models.stake (indexWeight x.state) (unslashedIndices x.state) ≤
+        Models.stake (indexWeight x.state)
+            ((unslashedIndices x.state).filter (tail.SlashingEvidenceAt ·)) +
+          (3 * forkDrift (config := config) x high + 2 * unregisteredStake x + bound) := by
   -- The call is in the tail, so a run from `x` reaches the state it caches.
   obtain ⟨pre, post, split⟩ := tail.contains_split (.slot call.advanced)
     (call_after_reference shared tail parameters low starts call lower)
@@ -299,20 +372,60 @@ private theorem call_indexDrift_le_across {g x y : ForkedBeaconState preset}
     have windowT : (getCurrentEpoch t.state).toNat ≤ high + 1 :=
       Nat.le_trans (UInt64.le_iff_toNat_le.mp (currentEpoch_le_of_chainSteps middle.chainSteps))
         window
-    obtain ⟨guardPq, small⟩ := entry ok member early entered windowT
-    obtain ⟨hz, slot, firstDrift, drift⟩ :=
-      indexDriftOn_le_of_enterPq shared first genesis parameters caps aligned twoSlots ok early
-        entered middle (roomAt (Nat.le_trans (by decide) late)) keysT delays backlogT window
-        guard guardPq (Finset.Subset.refl _)
-    have exits := upgradeExitStake_le_of_kept (kept ok member early entered windowT hz slot)
-    rw [referenceGap_unslashedIndices] at firstDrift drift
-    omega
+    have small := entry ok member early entered windowT
+    by_cases guardPq : forkGuardAt config t high
+    · obtain ⟨hz, slot, firstDrift, drift⟩ :=
+        indexDriftOn_le_of_enterPq shared first genesis parameters caps aligned twoSlots ok early
+          entered middle (roomAt (Nat.le_trans (by decide) late)) keysT delays backlogT window
+          guard guardPq (Finset.Subset.refl _)
+      have exits := upgradeExitStake_le_of_kept (kept ok member early entered windowT hz slot)
+      rw [referenceGap_unslashedIndices] at firstDrift drift
+      exact .inl (by omega)
+    · -- The guard fails at `t`, so the bound at `t` covers the unslashed active stake at `t`.
+      refine .inr ?_
+      have roomT : t.state.validators.data.size ≤ 2 ^ 40 :=
+        (registryGrows_of_chainSteps middle.chainSteps).trans
+          (roomAt (Nat.le_trans (by decide) late))
+      obtain ⟨hz, after, slot, upgraded, same, firstDrift⟩ :=
+        indexDriftOn_le_forkDrift_of_enterPq shared first genesis parameters caps aligned
+          twoSlots ok early entered roomT windowT guard (Finset.Subset.refl _)
+      rw [referenceGap_unslashedIndices] at firstDrift
+      -- The upgrade adds at most twice its exits, which the kept registrations bound.
+      have upgrade := indexDriftOn_upgradeToPq_le upgraded (unslashedIndices x.state) x
+      rw [← same] at upgrade
+      have exits := upgradeExitStake_le_of_kept (kept ok member early entered windowT hz slot)
+      have whole := forkDrift_eq_stake_of_not_guard ((shared.append first).snoc (.slot ok))
+        genesis keysT guardPq
+      have remaining := stake_unslashedAt_le_indexDriftOn (unslashedIndices x.state) x t
+      -- An index of `x` slashed at `t` is slashed by a block of the tail.
+      have slashed : Models.stake (indexWeight x.state)
+          ((unslashedIndices x.state).filter (SlashedIndex t.state ·)) ≤
+          Models.stake (indexWeight x.state)
+            ((unslashedIndices x.state).filter (tail.SlashingEvidenceAt ·)) := by
+        refine Models.stake_mono fun i chosen => ?_
+        obtain ⟨fresh, v, found, flag⟩ := Finset.mem_filter.mp chosen
+        refine Finset.mem_filter.mpr ⟨fresh, ?_⟩
+        rcases (first.snoc (.slot ok)).slashed_evidenceAt i v found flag with atX | evidence
+        · exact absurd atX (not_slashedIndex_of_mem_unslashedIndices fresh)
+        · obtain ⟨u, w, step, inside, evidence⟩ := evidence
+          refine ⟨u, w, step, ?_, evidence⟩
+          rw [split, cut]
+          exact (Run.contains_append _ post _).mpr
+            (.inl (.earlier ((Run.contains_append _ middle _).mpr (.inl inside)) _))
+      have parts := Finset.sum_filter_add_sum_filter_not (unslashedIndices x.state)
+        (SlashedIndex t.state ·) (indexWeight x.state)
+      change Models.stake (indexWeight x.state)
+          ((unslashedIndices x.state).filter (SlashedIndex t.state ·)) +
+        Models.stake (indexWeight x.state)
+          ((unslashedIndices x.state).filter (¬ SlashedIndex t.state ·)) =
+        Models.stake (indexWeight x.state) (unslashedIndices x.state) at parts
+      omega
   · -- The call is before PQ, so the branch to it does not cross PQ.
     have bounded := indexDriftOn_le_forkDrift shared pre genesis parameters caps aligned twoSlots
       roomAt (.of_lt_pq (Nat.lt_of_not_le late)) (Run.not_legacyKeyCollision_prefix _ _ keys)
       (fun _ => delays) (fun _ => backlog.prefix) window guard (Finset.Subset.refl _)
     rw [referenceGap_unslashedIndices] at bounded
-    omega
+    exact .inl (by omega)
 
 open Classical in
 /-- Accountable safety across a split at `x` before PQ, by index, with a bound fixed at `x`.
@@ -325,7 +438,7 @@ Both read only a slot of the tail that enters PQ by epoch `j.epoch + 1`.
 
 The tail keeps the PQ registrations of the indices of `x` still unslashed and active then.
 
-At its PQ state, the guard holds and the a priori drift is at most `bound`.
+At its PQ state, the a priori drift is at most `bound`; the guard there is not assumed.
 
 Then the unslashed active stake at `x` is at most three times the stake of its accountable indices.
 
@@ -380,7 +493,7 @@ theorem accountable_safety_across_pq_crossing {g x a b : ForkedBeaconState prese
     -- This reads only a slot that enters PQ by epoch `j.epoch + 1`.
     (keptA : left.RegistrationsKept j.epoch.toNat)
     (keptB : right.RegistrationsKept j.epoch.toNat)
-    -- Assume that at the PQ state of each tail the guard holds and the drift is at most `bound`.
+    -- Assume that at the PQ state of each tail the a priori drift is at most `bound`.
     --
     -- This reads only a PQ state by epoch `j.epoch + 1`.
     {bound : Nat} (entryA : left.PqEntryDriftWithin j.epoch.toNat bound)
@@ -417,7 +530,25 @@ theorem accountable_safety_across_pq_crossing {g x a b : ForkedBeaconState prese
       have driftTwo := call_indexDrift_le_across shared right genesis parameters caps aligned
         twoSlots roomB keysB delays backlogB starts before guard keptB entryB two lowerTwo
         upperTwo
-      omega
+      -- A tail slashes only accountable indices.
+      have slashedLeft : Models.stake (indexWeight x.state)
+          ((unslashedIndices x.state).filter (left.SlashingEvidenceAt ·)) ≤
+          Models.stake (indexWeight x.state) ((unslashedIndices x.state).filter
+            (AccountableAtFrom shared left right a.state.finalizedCheckpoint.epoch.toNat)) :=
+        Models.stake_mono fun i chosen => by
+          obtain ⟨fresh, evidence⟩ := Finset.mem_filter.mp chosen
+          exact Finset.mem_filter.mpr ⟨fresh, lt_size_of_mem_recentIndices
+            (unslashedIndices_subset_recentIndices _ fresh), .inr (.inl evidence)⟩
+      have slashedRight : Models.stake (indexWeight x.state)
+          ((unslashedIndices x.state).filter (right.SlashingEvidenceAt ·)) ≤
+          Models.stake (indexWeight x.state) ((unslashedIndices x.state).filter
+            (AccountableAtFrom shared left right a.state.finalizedCheckpoint.epoch.toNat)) :=
+        Models.stake_mono fun i chosen => by
+          obtain ⟨fresh, evidence⟩ := Finset.mem_filter.mp chosen
+          exact Finset.mem_filter.mpr ⟨fresh, lt_size_of_mem_recentIndices
+            (unslashedIndices_subset_recentIndices _ fresh), .inr (.inr evidence)⟩
+      rcases driftOne with driftOne | driftOne <;> rcases driftTwo with driftTwo | driftTwo <;>
+        omega
     · -- The a priori drift is then the whole unslashed active stake at `x`.
       have uniqueX := shared.pubkeysDistinct_of_keys genesis
         (Run.not_legacyKeyCollision_prefix _ _ keysA)
