@@ -2642,6 +2642,16 @@
    "error_class": "Secp256r1Error",
    "docstring":
    "Whether `(r, s)` is a valid signature on the hash integer `e` under the public key `q`.\n\nIt is the verifying operation of SEC 1 v2 §4.1.4, that of every curve of cofactor 1.\n\n`e` acts mod `n`, like every scalar.\n\nThe signature is valid when `R = (e / s) G + (r / s) q` is not `O` and its `x` is `r` mod `n`."},
+  {"summary":
+   "leanSPHINCS verification of a signature of a message under a public key, by leanVM.",
+   "signature": "(public_key: bytes, message: bytes, signature: bytes) -> bool",
+   "sequence_reader": null,
+   "operation": "EthLib.Execution.Evm.Exports.leanSphincsVerifyExport",
+   "method": "leansphincs_verify",
+   "errors": [],
+   "error_class": "BindingError",
+   "docstring":
+   "leanSPHINCS verification of a signature of a message under a public key, by leanVM.\n\nThe key and the message are 32 bytes each, and the signature 7740 bytes.\n\nBytes of any other length are rejected with code 0."},
   {"summary": "The record of a text form.",
    "signature": "(text: str) -> bytes",
    "sequence_reader": null,
@@ -14825,7 +14835,7 @@
    "errors": [],
    "error_class": "EthWireError",
    "docstring":
-   "The hash of a transaction as it crosses the wire, from its item and the bytes it was read from.\n\nA legacy transaction hashes its RLP list, and a typed one its bytes `tx-type || tx-data`.\n\nA blob transaction in PooledTransactions can come in its network form, as [EIP-4844][eip-4844] says.\n\nThat form is the type 3 followed by `rlp([tx_payload_body, ...])`.\n\nIts hash is the hash of `0x03 || rlp(tx_payload_body)`, the transaction without its blobs.\n\nEach of these encodings is a slice of the bytes read, so nothing is encoded again.\n\nA frame transaction hashes as its transaction hash instead, by [EIP-8141][eip-8141].\n\nThat hash binds its signature hash to its proofs, and it reads the transaction, whatever its form.\n\nA frame transaction with blobs comes in the network form too, and its body is the transaction.\n\n[eip-4844]: https://eips.ethereum.org/EIPS/eip-4844#networking\n[eip-8141]: https://github.com/ethereum/EIPs/blob/7188434ff8a816c192663fb8b150ae344ad52fa3/EIPS/eip-8141.md#networking"},
+   "The hash of a transaction as it crosses the wire, from its item and the bytes it was read from.\n\nA legacy transaction hashes its RLP list, and a typed one its bytes `tx-type || tx-data`.\n\nA blob transaction in PooledTransactions can come in its network form, as [EIP-4844][eip-4844] says.\n\nThat form is the type 3 followed by `rlp([tx_payload_body, ...])`.\n\nIts hash is the hash of `0x03 || rlp(tx_payload_body)`, the transaction without its blobs.\n\nEach of these encodings is a slice of the bytes read, so nothing is encoded again.\n\nA frame transaction hashes as its transaction hash instead, by [EIP-8141][eip-8141].\n\nThat hash binds its signature hash to its proofs, and it reads the transaction, whatever its form.\n\nA frame transaction with blobs comes in the network form too, and its body is the transaction.\n\n[eip-4844]: https://eips.ethereum.org/EIPS/eip-4844#networking\n[eip-8141]: https://github.com/ethereum/EIPs/blob/d44d2fd4d748a6b5620529e377349d865e9fc7f0/EIPS/eip-8141.md#networking"},
   {"summary":
    "Whether the receipts of a block, as a version sends them, match the receipts root of its header.",
    "signature":
@@ -16689,7 +16699,7 @@
       {"constructor": "balanceOverflow", "code": 104}]}],
    "error_class": "TransactionError",
    "docstring":
-   "Run one transaction on a state, in a block with no transaction before.\n\nThe arguments are the name of the fork, the chain ID, the transaction, the state and the block.\n\nThe state takes the form of the state root export, and the block is a list of ten items.\n\nA transaction that may not enter the block fails with the code of its inclusion error.\n\nAn error that aborts the run has the code of its state error, or 0.\n\nIt returns the state root, the hash of the encoding of the logs, the gas used and the success.\n\nA frame transaction has no success, since each of its frames has a status.\n\nThen come the bytes of the receipt, and the accounts of the state after it.\n\nEach account comes with its code and its storage.\n\nThe state after it has no beneficiary reward, since a block pays that."},
+   "Run one transaction on a state, in a block with no transaction before.\n\nThe arguments are the name of the fork, the chain ID, the transaction, the state and the block.\n\nThe state takes the form of the state root export, and the block is a list of ten items.\n\nProof frames run leanVM's leanSPHINCS check.\n\nA transaction that may not enter the block fails with the code of its inclusion error.\n\nAn error that aborts the run has the code of its state error, or 0.\n\nIt returns the state root, the hash of the encoding of the logs, the gas used and the success.\n\nA frame transaction has no success, since each of its frames has a status.\n\nThen come the bytes of the receipt, and the accounts of the state after it.\n\nEach account comes with its code and its storage.\n\nThe state after it has no beneficiary reward, since a block pays that."},
   {"summary":
    "The trace of one transaction in the lines of EIP-3155: one per step, then the summary.",
    "signature":
@@ -17124,7 +17134,7 @@
       {"constructor": "excessBlobGasOverflow", "code": 257}]}],
    "error_class": "BlockError",
    "docstring":
-   "Run the state transition of a block on a chain, and give the state after it.\n\nThe arguments are the configuration of the chain, its state and its recent blocks.\n\nThen come the fork and the block, and whether to check the seal of the proof of work.\n\nIt returns the state root, and the RLP list of the accounts of the state, as the chain takes it."},
+   "Run the state transition of a block on a chain, and give the state after it.\n\nThe arguments are the configuration of the chain, its state and its recent blocks.\n\nThen come the fork and the block, and whether to check the seal of the proof of work.\n\nProof frames run leanVM's leanSPHINCS check.\n\nIt returns the state root, and the RLP list of the accounts of the state, as the chain takes it."},
   {"summary": "The genesis block at a fork, in RLP form.",
    "signature":
    "(fork: str, params: tuple[bytes, int, int, int, bytes, bytes, bytes, int, int, int], state: bytes) -> bytes",

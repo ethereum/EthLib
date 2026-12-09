@@ -86,6 +86,20 @@ class MathlibCacheTests(unittest.TestCase):
             self.needed("module\nimport VCVio\n")
         self.assertIn("several packages", str(raised.exception))
 
+    def test_a_package_in_a_subdirectory_of_its_clone(self) -> None:
+        # A quoted name, a clone subdirectory and a library source directory locate the sources.
+        packages = self.root / PACKAGES
+        entries = [
+            {"name": "mathlib"},
+            {"name": "batteries"},
+            {"name": "«lean-vm»", "type": "git", "subDir": "formal/Statement"},
+        ]
+        write(self.root / "lake-manifest.json", json.dumps({"packages": entries}))
+        clone = packages / "lean-vm" / "formal"
+        write(clone / "Statement" / "lakefile.toml", '[[lean_lib]]\nname = "S"\nsrcDir = ".."\n')
+        write(clone / "Statement" / "Sig.lean", "module\npublic import Mathlib.Order.Basic\n")
+        self.assertEqual(self.needed("module\nimport Statement.Sig\n"), ["Mathlib.Order.Basic"])
+
     def test_tracked_lean_files(self) -> None:
         write(self.root / "EthLib" / "A.lean", "module\n")
         write(self.root / "notes.md", "text\n")

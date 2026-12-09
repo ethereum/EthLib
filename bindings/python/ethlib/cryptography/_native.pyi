@@ -446,6 +446,10 @@ def secp256r1_verify(public_key: bytes, msg_hash: bytes, signature: bytes, /) ->
     """Whether `(r, s)` is a valid signature on the hash integer `e` under the public key `q`."""
     ...
 
+def leansphincs_verify(public_key: bytes, message: bytes, signature: bytes, /) -> bool:
+    """leanSPHINCS verification of a signature of a message under a public key, by leanVM."""
+    ...
+
 def enr_from_text(text: str, /) -> bytes:
     """The record of a text form."""
     ...

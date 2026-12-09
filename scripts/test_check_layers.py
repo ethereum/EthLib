@@ -257,6 +257,24 @@ class Rules(unittest.TestCase):
             "a C export imports only EthLib",
         )
 
+    def test_one_export_imports_leanvm(self):
+        # The export of leanSPHINCS may import leanVM's package, and only a property imports it.
+        leanvm = "EthLib.Execution.Exports.LeanSphincs"
+        tree = with_imports("EthLib.Proofs", "EthLib.Execution.Proofs.V")
+        tree[leanvm] = ["EthLib.Execution.A", "Statement.LeanSphincs"]
+        tree["EthLib.Execution.Proofs.V"] = [leanvm]
+        self.assertEqual(Tree(tree).problems(), [])
+        self.assert_fails(
+            with_imports("EthLib.Execution.Exports.A", "Statement.LeanSphincs"),
+            "a C export imports only EthLib",
+        )
+        mathlib = dict(tree)
+        mathlib[leanvm] = ["EthLib.Execution.A", "Mathlib.Tactic"]
+        self.assert_fails(mathlib, "a C export imports only EthLib")
+        exported = dict(tree)
+        exported["EthLib.Execution.Exports.A"] = ["EthLib.Execution.A", leanvm]
+        self.assert_fails(exported, "only a property imports the export that imports leanVM")
+
     def test_export_meta_imports_the_specification(self):
         tree: dict[str, list[str] | str] = dict(with_imports("EthLib.Exports"))
         tree["EthLib.Execution.Exports.A"] = (

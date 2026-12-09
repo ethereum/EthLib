@@ -180,7 +180,7 @@ jobs:
             .lake/config
           key: ethlib-packages-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('lean-toolchain', 'lake-manifest.json') }}
 
-      # The library and the exports import no module of Mathlib or of the other packages.
+      # The library and the library `Exports` import no module of Mathlib or of the other packages.
       # So this step only loads the workspace, and clones the packages when their cache missed.
       - name: fetch the dependencies
         if: matrix.bindings
@@ -190,8 +190,52 @@ jobs:
         if: matrix.bindings
         run: lake build --wfail EthLib Exports
 
+      # The one export that imports leanVM reaches part of Mathlib through leanVM and VCVio.
+      - name: fetch the Mathlib cache of the leanVM export
+        if: matrix.bindings
+        shell: bash
+        run: |
+          listed=$(uv run --no-project --python 3.12 python scripts/mathlib_cache.py modules \
+            EthLib/Execution/Exports/LeanSphincs.lean)
+          mapfile -t modules <<< "$listed"
+          lake exe cache get "${modules[@]}"
+
+      # The dependency builds that the `proofs` jobs of `ci.yml` save, read only.
+      - name: restore dependency builds
+        if: matrix.bindings
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            .lake/packages/VCVio/.lake/build
+            .lake/packages/PolyFun/.lake/build
+            .lake/packages/cslib/.lake/build
+          key: ethlib-deps-v2-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('lean-toolchain') }}-${{ hashFiles('lake-manifest.json') }}-${{ github.run_id }}
+          restore-keys: |
+            ethlib-deps-v2-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('lean-toolchain') }}-${{ hashFiles('lake-manifest.json') }}-
+            ethlib-deps-v2-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('lean-toolchain') }}-
+
+      - name: leanVM export
+        if: matrix.bindings
+        run: lake build --wfail LeanSphincsExports
+
+      # The archive that the `spec-exports` job of `ci.yml` saves, read only.
+      - name: restore the archive of leanVM's packages
+        id: leanvm-deps
+        if: matrix.bindings
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .lake/build/lib/libEthLib_LeanSphincsDeps.a
+          key: ethlib-leanvm-deps-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('lean-toolchain', 'lake-manifest.json', 'EthLib/Execution/Exports/LeanSphincs.lean', 'scripts/leanvm_deps.py') }}
+
+      - name: archive of leanVM's packages
+        if: matrix.bindings && steps.leanvm-deps.outputs.cache-hit != 'true'
+        run: uv run --no-project --python 3.12 python scripts/leanvm_deps.py
+
+      # The steps above built every Lean input of the extension, so `setup.py` runs no Lake.
       - name: bindings
         if: matrix.bindings
+        env:
+          ETHLIB_SKIP_LAKE: "1"
         run: uv sync --frozen --extra test
 
       - name: ${{ matrix.suite }}

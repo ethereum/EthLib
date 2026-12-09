@@ -11,6 +11,12 @@ include EthLib/Cryptography/Unicode/LICENSE
 include bindings/python/wrappers.h
 include bindings/python/docstrings.h
 
+# `setup.py` runs these scripts to fetch and archive the packages that the leanVM export reaches.
+include scripts/leanvm_deps.py
+include scripts/mathlib_cache.py
+include scripts/check_layers.py
+include scripts/soundness_facts.py
+
 recursive-include EthLib *.lean
 include EthLib.lean
 

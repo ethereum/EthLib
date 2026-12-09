@@ -296,6 +296,9 @@
 #define DOC_secp256r1_verify \
   "Whether `(r, s)` is a valid signature on the hash integer `e` under the public key `q`."
 
+#define DOC_leansphincs_verify \
+  "leanSPHINCS verification of a signature of a message under a public key, by leanVM."
+
 #define DOC_enr_from_text \
   "The record of a text form."
 

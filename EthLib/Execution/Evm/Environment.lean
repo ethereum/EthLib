@@ -51,7 +51,7 @@ leanSPHINCS is leanVM's scheme, which the specification cannot import.
 
 The proofs tie a check to leanVM's verification.
 
-The bindings run the default checks, which reject every leanSPHINCS proof. -/
+The bindings pass leanVM's checks to runs of blocks and transactions, but not yet to RPC or Engine. -/
 structure ProofVerifiers where
   /-- Whether a leanSPHINCS signature of a message verifies under a public key.
 

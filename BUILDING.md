@@ -70,7 +70,9 @@ A downstream file without a `module` header sees hidden bodies, so the module sy
 
 The `EthLib` library holds the specification, and `Proofs` holds its properties.
 `PythonConversions` holds the shared Python conversion core and the proofs of its laws, with the hex reader that the core shares with the specification.
-`Exports` holds the remaining C exports that the Python bindings call.
+`Exports` holds the remaining C exports that the Python bindings call, except one.
+`LeanSphincsExports` holds that one export, which imports leanVM's statement package, and with it Mathlib and VCVio.
+It precompiles nothing, so Lake builds no shared library of Mathlib or VCVio for it.
 The conversion library imports only the Lean toolchain, so both exports and properties can use it without a cycle between native libraries.
 
 The exports library has one root and a library name that matches its module initializer.
@@ -81,6 +83,9 @@ This load order lets a property module import a C export.
 
 Conversion laws enter the exports through `public meta import` during elaboration.
 The Python extension links only ordinary runtime imports and calls the runtime initializer of `EthLib.Exports`.
+It then calls the runtime initializer of the leanVM export, which `EthLib.Exports` does not import.
+`scripts/leanvm_deps.py` archives the objects of the other packages that this export reaches.
+The linker takes only the members of the archive that the extension needs, and hides their symbols.
 The linker discards EthLib's unused compile-time and legacy initializers while preserving runtime initializers and the C exports.
 
 Import property theorems from the `Proofs` tree.
@@ -126,9 +131,11 @@ With no such entry, it restores the newest entry for its toolchain, and Lake reb
 It never restores an entry of another toolchain, since each module's trace holds the Lean version and Lake could use none of it.
 Pull requests read the cache but never publish one.
 
-The library and the exports import no module of Mathlib, VCVio or their dependencies.
-So the jobs that build only the library and the exports do not fetch the Mathlib cache: the `spec-exports` job and the workflow `vectors-slow`.
-They run `lake env true`, which loads the workspace.
+The library and the library `Exports` import no module of Mathlib, VCVio or their dependencies.
+So the jobs that build only those two first run `lake env true`, which loads the workspace: the `spec-exports` job and the workflow `vectors-slow`.
+Then they fetch the part of the Mathlib cache that the leanVM export reaches, which `scripts/mathlib_cache.py modules EthLib/Execution/Exports/LeanSphincs.lean` lists, and build that export.
+The archive of `scripts/leanvm_deps.py` has a cache of its own, whose key holds the toolchain, the manifest, the export and the script.
+On a miss, the `spec-exports` job builds the archive and saves it.
 
 Before Lake can build anything, it clones the packages of the manifest and compiles their Lake configurations into `.lake/config`.
 Both depend only on the toolchain and the manifest, so CI caches the package sources and `.lake/config`.
@@ -154,6 +161,7 @@ Lake compares content hashes, so it rebuilds a restored module whose inputs diff
 The jobs that build proofs fetch only the part of the Mathlib cache that EthLib reaches.
 `scripts/mathlib_cache.py modules` lists each module of Mathlib, or of a package that Mathlib requires, that a Lean file of the repository imports.
 It follows the imports of the other packages, such as VCVio, whose builds the Mathlib cache does not hold.
+Given Lean files, it starts from the imports of those files alone.
 `lake exe cache get` then fetches the listed modules and the modules that they import.
 After the build, `scripts/mathlib_cache.py check-log` reads the Lake logs.
 It fails the job if Lake built a module of Mathlib from source.
@@ -186,7 +194,7 @@ The spec and full caches use version `v3`, so they do not restore entries saved 
 Native objects are platform-specific.
 The build therefore does not claim the platform independence that CompPoly's library-only release archive relies on.
 
-CI builds `EthLib` and `Exports` once in the `spec-exports` job and uploads their artifacts.
+CI builds `EthLib`, `Exports` and `LeanSphincsExports` once in the `spec-exports` job and uploads their artifacts, with the archive of leanVM's packages.
 The six Python `suites` jobs and `parity-sample` download those artifacts and set `ETHLIB_SKIP_LAKE=1`.
 `setup.py` then compiles the C wrappers in parallel without running Lake again.
 In parallel, the `proofs` shards that `scripts/proof_shards.py` defines build their proof targets.
