@@ -121,7 +121,7 @@ theorem reachesGloas_of_enterPq {x s t : ForkedBeaconState preset}
 
 It takes the churns of Gloas, since the window reaches Gloas.
 
-It reads the guard of the window at `x`, and at most `2^40` keys at the PQ entry state. -/
+It takes the guard of the window at `x`, and assumes at most `2^40` keys at the PQ entry state. -/
 theorem heze_supported_of_enterPq {g x s t : ForkedBeaconState preset}
     -- A run from a genesis state `g` reaches `x`, and a branch continues it to `s`.
     (shared : Run config checks g x) (tail : Run config checks x s)

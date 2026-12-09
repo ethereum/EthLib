@@ -7,13 +7,15 @@ public import EthLib.Consensus.Proofs.DirectSafety.Apriori.Bound
 
 At the PQ entry state the window has no epoch before Electra, and it takes the churns of Gloas.
 
-So the drift there is monotone in each observable that it reads, in a fixed direction.
+So the drift there is at most a formula that is monotone in each number of a record.
 
-A record of numbers bounds each observable: a floor for the unslashed active stake, and ceilings.
+The record bounds each observable: a floor for the unslashed active stake, and ceilings.
 
 The envelope is the formula of the drift on that record, made looser where the formula branches.
 
 It drops the queue starts, the conditions on them, and one term of each least value.
+
+It reads the unslashed floor in place of the active stake, with no slashed stake.
 
 The guard of the record is the guard of the formula on its numbers.
 
@@ -62,7 +64,7 @@ structure PqEntryCeilings where
   exitCarry : Nat
   /-- A ceiling of the consolidation balance to consume. -/
   consolidationCarry : Nat
-  /-- A ceiling of the stake of validators not yet active, with an activation epoch set. -/
+  /-- A ceiling of the stake of validators neither active nor exited. -/
   preActive : Nat
   /-- A ceiling of the capped excess of the balances of the active keys. -/
   cappedExcess : Nat
@@ -70,7 +72,7 @@ structure PqEntryCeilings where
   credits : Nat
   /-- A ceiling of the excess of the pending consolidation sources that count. -/
   sourceExcess : Nat
-  /-- A ceiling of the stake that exits at the two ends of the window. -/
+  /-- A ceiling of the largest stake that exits in two adjacent epochs of the window. -/
   adjacent : Nat
   /-- A ceiling of the stake active only at the previous epoch. -/
   previousOnly : Nat
@@ -169,7 +171,9 @@ def edgeLoad (horizon : Nat) : Nat :=
       R.consolidationFlow (preset := preset) (config := config) horizon (horizon + 1)) +
     preset.MAX_EFFECTIVE_BALANCE_ELECTRA.toNat
 
-/-- The envelope: the formula of the drift on the record, made looser where it branches. -/
+/-- The envelope: the formula of the drift on the record, made looser where it branches.
+
+It reads the unslashed floor in place of the active stake. -/
 def envelope (horizon : Nat) : Nat :=
   2 * (R.budget (preset := preset) (config := config) horizon + R.partials + R.exits + R.slack +
       R.penalties (preset := preset) (config := config) horizon +

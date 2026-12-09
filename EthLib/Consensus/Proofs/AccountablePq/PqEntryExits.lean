@@ -14,7 +14,13 @@ Either its exit was already set at the start, or a step of the run set it and ch
 
 So the scheduled exits at the end are at most those at the start, the charges and a rise.
 
-The rise is how far the effective balance at the end exceeds the one that each part counted.
+They also add the slashed exits at the end as they are, so the bound is on the unslashed part.
+
+The rise counts only the validators active and unslashed at the end.
+
+It is how far the effective balance at the end exceeds the one that each part counted.
+
+It is at most a gain and a loss, which the gain and loss budgets bound on a supported branch.
 
 The windows of a branch from `x` through `high + 1` all end at epoch `high + 3`.
 
@@ -788,6 +794,8 @@ theorem scheduledExitRise_le {g x u : ForkedBeaconState preset}
 
 The bound is four terms read at `x`, and the slashed exits at the end.
 
+Those are part of the scheduled exits at the end, so only the unslashed part is bounded from `x`.
+
 The terms at `x` are the scheduled exits, the gain budget, the loss budget and the queue bound.
 
 The queue bound is the carries of both queues and their churns through `high + 3`.
@@ -827,17 +835,6 @@ theorem scheduledExitStake_le_of_supported {gloas : Bool} {g x u : ForkedBeaconS
 
 /-! ## The slot that enters PQ -/
 
-/-- A migrated validator keeps its balance, flag and activation, and moves its exit no later.
-
-If it is active at the current epoch after the upgrade, it keeps its exit. -/
-private theorem migrated_kept {pre : BeaconState preset .hegota} {index : ValidatorIndex}
-    {v w : Validator} (holds : PqMigrated config pre index v w) :
-    w.effectiveBalance = v.effectiveBalance ∧ w.slashed = v.slashed ∧
-      w.activationEpoch = v.activationEpoch ∧ w.exitEpoch ≤ v.exitEpoch ∧
-      (isActiveValidator w (getCurrentEpoch pre) = true → w.exitEpoch = v.exitEpoch) := by
-  obtain ⟨effective, slashed, activation, -, exit, -, kept⟩ := migrated_facts holds
-  exact ⟨effective, slashed, activation, exit, fun active => (kept active).1⟩
-
 /-- The upgrade to PQ grows the scheduled exits of a window by at most its slashed exits.
 
 The window ends at epoch `last`. -/
@@ -860,13 +857,13 @@ private theorem scheduledExitStake_upgradeToPq_add_le {pre : BeaconState preset 
   obtain ⟨w, found, holds⟩ := upgradeToPq_validator upgraded (Array.getElem?_eq_getElem inside)
   simp only [Array.getElem?_toList, Array.getElem?_eq_getElem inside, found, Option.map_some,
     Option.getD_some]
-  obtain ⟨balance, flag, -, -, exit⟩ := migrated_kept holds
+  obtain ⟨balance, flag, activation, -, -, -, kept⟩ := migrated_facts holds
+  have exit := fun active => (kept active).1
   rw [balance, flag]
   rw [← ends]
   by_cases active : isActiveValidator w (getCurrentEpoch pre) = true
   · -- An active validator was active before, with the same exit.
     have before : isActiveValidator pre.validators.data[i] (getCurrentEpoch pre) = true := by
-      obtain ⟨-, -, activation, -, -⟩ := migrated_kept holds
       have same := exit active
       unfold isActiveValidator at active ⊢
       rwa [activation, same] at active
@@ -910,15 +907,7 @@ private theorem lossBudgetWith_withoutPq (gloas : Bool) (x : ForkedBeaconState p
 
 /-- From Electra, the scheduled exits at the PQ entry state are at most a bound read at `x`.
 
-The bound is the scheduled exits at `x`, the gain and loss budgets and the queue bound.
-
-All three take the churns of Gloas, and the queue bound is that of the branch through `high + 3`.
-
-It adds the slashed exits at the PQ entry state.
-
-It assumes the guard of the window at `x`, and at most `2^40` keys at the PQ entry state.
-
-The preset keeps one increment in the upward band, and the window ends before the far future. -/
+The bound adds the slashed exits at the PQ entry state. -/
 theorem scheduledExitStake_le_of_enterPq {g x s t : ForkedBeaconState preset}
     -- A run from a genesis state `g` reaches `x`, and a branch continues it to `s`.
     (shared : Run config checks g x) (tail : Run config checks x s)
