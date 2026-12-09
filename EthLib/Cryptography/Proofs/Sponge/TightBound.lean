@@ -894,15 +894,6 @@ theorem visEnd_le_visPot (b : ℕ) (s : VState Dg E C Msg × ACache Msg Dg E C) 
           Nat.mul_le_mul_right _ (by omega)
       _ ≤ _ := Nat.le_add_right _ _
 
-omit [DecidableEq C] [DecidableEq Msg] [SampleableType Dg] [SampleableType E] [SampleableType C]
-  [Fintype E] [Fintype C] [Zero Dg] [Zero E] [LawfulXor Dg] [LawfulXor E] in
-/-- Before the end phase, no hidden path has an answer of the oracle on paths. -/
-theorem hidden_none_of_vStruct {vs : VState Dg E C Msg} {c : ACache Msg Dg E C}
-    (hV : VStruct P iv vs.1 c) : ∀ γ ∈ hiddenSet P vs, c (.inr γ) = none := by
-  intro γ hγ
-  by_contra h
-  exact ((mem_hiddenSet P).mp hγ).2 (hV.tFresh γ h)
-
 open Classical in
 /-- **The collision bound of the tight sponge bound.**
 

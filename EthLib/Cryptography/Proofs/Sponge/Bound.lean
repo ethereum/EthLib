@@ -430,12 +430,20 @@ theorem coll_of_hiddenCollision {vs : VState Dg E C Msg} {c : ACache Msg Dg E C}
   · obtain ⟨t', ht', htw⟩ := cachedPathValue_cap P hw
     exact Or.inr ⟨γ, (mem_hiddenSet P).mpr hγ, hne, t', ht', by rw [htw, hwv, htv]⟩
 
+/-- Before the end phase, no hidden path has an answer of the oracle on paths. -/
+theorem hidden_none_of_vStruct [XorOp Dg] [XorOp E] {vs : VState Dg E C Msg}
+    {c : ACache Msg Dg E C} (hV : VStruct P iv vs.1 c) :
+    ∀ γ ∈ hiddenSet P vs, c (.inr γ) = none := by
+  intro γ hγ
+  by_contra h
+  exact ((mem_hiddenSet P).mp hγ).2 (hV.tFresh γ h)
+
 /-- No hidden path has an answer of the oracle on paths before the end phase. -/
 theorem not_coll_of_vStruct [XorOp Dg] [XorOp E] {vs : VState Dg E C Msg}
     {c : ACache Msg Dg E C}
     (hV : VStruct P iv vs.1 c) (K : List C) : ¬Coll (hiddenSet P vs) K c := by
   rintro ⟨β, hβ, t, ht, -⟩
-  exact ((mem_hiddenSet P).mp hβ).2 (hV.tFresh β (by rw [ht]; simp))
+  simp [hidden_none_of_vStruct P iv hV β hβ] at ht
 
 end Hidden
 
