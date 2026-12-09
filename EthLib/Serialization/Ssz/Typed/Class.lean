@@ -63,6 +63,15 @@ def hashTreeRoot (a : α) : Except Err (Vector UInt8 32) := do
   -- The root of the type, read as one 32-byte chunk; a node of another width is refused.
   toChunk (← root a)
 
+/--
+A type that declares a limit below 2^256 for every count that its values mix in.
+
+The root of a value of a lawful such type refuses no count, since every count fits its length word.
+-/
+class CountsBounded (α : Type) [SszType α] : Prop where
+  /-- Every count of the type has a declared limit below 2^256. -/
+  bounded : (desc α).countsBounded = true
+
 end SszType
 
 end EthLib.Serialization.Ssz

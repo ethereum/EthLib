@@ -1526,15 +1526,17 @@ private theorem newUnassigned_processBlock {block : BeaconBlock preset fork}
     {engine : ExecutionEngine preset fork} (early : fork < .glamsterdam)
     (computed : processBlock config checks engine state block = .ok after) :
     UnassignedFrom state.validators.data.size after := by
-  obtain ⟨input, last, started, operated, -, synced⟩ := processBlock_operationsInput computed
-  have kept : UnassignedFrom state.validators.data.size last := by
-    rw [← congrArg (·.data.size) (started.validators_eq early)]
-    exact processOperations_new_validator_epochs_unassigned operated
-  split at synced
-  · obtain ⟨_, rfl⟩ := processSyncAggregate_eq synced
-    exact UnassignedKept.of_data (same := rfl) _ kept
-  · cases synced
-    exact kept
+  obtain ⟨run, rfl⟩ := processBlock_ok computed
+  have kept : UnassignedFrom state.validators.data.size run.operated := by
+    rw [← congrArg (·.data.size) ((OperationsInput.of_run run.input).validators_eq early)]
+    exact processOperations_new_validator_epochs_unassigned run.operatedOk
+  -- From Altair the sync aggregate follows, and it keeps the registry.
+  exact run.syncedStep_of
+    (fun a b => UnassignedFrom state.validators.data.size a →
+      UnassignedFrom state.validators.data.size b) (fun _ => id)
+    (fun _ synced => by
+      obtain ⟨_, rfl⟩ := processSyncAggregate_eq synced
+      exact UnassignedKept.of_data (same := rfl) _) kept
 
 /-- At every fork, a slot step leaves the validators it appends with no assigned epoch.
 

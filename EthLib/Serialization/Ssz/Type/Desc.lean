@@ -191,6 +191,31 @@ def Desc.deepestNesting : List Desc → Nat
 
 end
 
+mutual
+
+/--
+Whether a declared limit below 2^256 bounds every count that a value of the type mixes in.
+
+The root of a value that fits such a type refuses no count: each count fits its length word.
+-/
+def Desc.countsBounded : Desc → Bool
+  | .byteList limit | .bitList limit => decide (limit < 2 ^ 256)
+  | .progressiveBitList limit => limit.any (· < 2 ^ 256)
+  | .vector element _ => element.countsBounded
+  | .list element limit => decide (limit < 2 ^ 256) && element.countsBounded
+  | .progressiveList element limit => limit.any (· < 2 ^ 256) && element.countsBounded
+  | .container _ fields | .progressiveContainer _ _ fields => Desc.allCountsBounded fields
+  | .compatibleUnion _ options => Desc.allCountsBounded options
+  -- A boolean, an integer and a fixed byte or bit count mix in no count.
+  | _ => true
+
+/-- Whether every type in a list has its counts bounded. -/
+def Desc.allCountsBounded : List Desc → Bool
+  | [] => true
+  | shape :: rest => shape.countsBounded && Desc.allCountsBounded rest
+
+end
+
 /--
 The six unsigned integers SSZ defines, uintN for N in 8, 16, 32, 64, 128 and 256.
 

@@ -1090,21 +1090,19 @@ private theorem processBlock_exits_churn {engine : ExecutionEngine preset fork}
         (after.earliestConsolidationEpoch electra).toNat ≤ reached ∧
         (after.exitBalanceToConsume electra).toNat ≤
           max (state.exitBalanceToConsume electra).toNat (exitChurnCeiling config after) := by
-  obtain ⟨input, last, started, operated, -, synced⟩ := processBlock_operationsInput computed
+  obtain ⟨run, rfl⟩ := processBlock_ok computed
+  have started := OperationsInput.of_run run.input
   have rates : Rates preset config := ⟨increment, minimum, maximum, activation, delay⟩
-  have tail : Plain last after := by
-    split at synced
-    · obtain ⟨_, rfl⟩ := processSyncAggregate_eq synced
-      exact Plain.of_validators
-    · cases synced
-      exact Plain.refl _
+  have tail : Plain run.operated run.result := run.syncedStep_of Plain Plain.refl fun _ synced => by
+    obtain ⟨_, rfl⟩ := processSyncAggregate_eq synced
+    exact Plain.of_validators
   have whole := ((moves_operationsInput (start := state) (ceiling := ceiling) rates
     (Nat.le_trans (Nat.le_add_right _ _) (Nat.le_trans (Nat.le_add_right _ _)
       (Nat.le_trans (Nat.le_add_right _ _) (Nat.le_trans (Nat.le_add_right _ _) capped))))
     started).trans (moves_operations rates (fun _ _ reached =>
       Nat.le_trans (Nat.le_trans (Nat.le_add_right _ _)
         (processBlock_supply_le_cap_of_requestsStart computed started reached)) capped)
-      operated)).trans tail.moves
+      run.operatedOk)).trans tail.moves
   obtain ⟨reached, final⟩ := whole ceiling 0 (Holds.initial first exits queues)
   have spent : 0 + ((if .glamsterdam ≤ fork then partialExitCost preset cap block.body else 0) +
       (if .glamsterdam ≤ fork then 0 else partialExitCost preset cap block.body) + 0) =

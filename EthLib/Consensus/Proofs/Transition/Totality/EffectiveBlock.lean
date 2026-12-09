@@ -143,9 +143,9 @@ private theorem processBlock_cut_of (R : BeaconState preset fork → BeaconState
   have sized {s t : BeaconState preset fork} (keeps : EffectiveKept s t) (sizes : SameSizes s t) :
       R s t :=
     kept keeps sizes.1
-  obtain ⟨input, last, started, operated, -, synced⟩ := processBlock_operationsInput computed
-  have head : R state input :=
-    started.step_of _ refl trans
+  obtain ⟨run, rfl⟩ := processBlock_ok computed
+  have head : R state run.input.result :=
+    (OperationsInput.of_run run.input).step_of _ refl trans
       (fun _ paid => by
         obtain ⟨keeps, size⟩ := effectiveKept_parentPayload paid
         exact kept keeps size)
@@ -160,12 +160,9 @@ private theorem processBlock_cut_of (R : BeaconState preset fork → BeaconState
         obtain ⟨_, _, rest⟩ := processEth1Data_eq voted
         rw [← rest]
         exact same rfl)
-  have tail : R last after := by
-    split at synced
-    · obtain ⟨_, rfl⟩ := processSyncAggregate_eq synced
-      exact same rfl
-    · cases synced
-      exact refl _
+  have tail : R run.operated run.result := run.syncedStep_of R refl fun _ synced => by
+    obtain ⟨_, rfl⟩ := processSyncAggregate_eq synced
+    exact same rfl
   rcases processOperations_cut_of R refl trans
       (fun slashed => sized (effectiveKept_proposerSlashing slashed)
         (sameSizes_processProposerSlashing slashed))
@@ -177,7 +174,7 @@ private theorem processBlock_cut_of (R : BeaconState preset fork → BeaconState
         (sameSizes_processVoluntaryExit exited))
       (fun changed => sized (effectiveKept_blsChange changed)
         (sameSizes_processBlsToExecutionChange changed))
-      operated with
+      run.operatedOk with
     ⟨-, whole⟩ | ⟨_, attested, deposited, changed, toAttested, depositedOk, toChanged, requested⟩
   · exact .inl (trans head (trans whole tail))
   refine .inr ⟨_, attested, deposited, trans head toAttested, depositedOk,

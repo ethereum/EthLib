@@ -806,72 +806,76 @@ theorem cappedNotLowered_processBlock {block : BeaconBlock preset fork}
         now.effectiveBalance = validator.effectiveBalance ∧
         withdrawalMaxEffectiveBalance preset fork now =
           withdrawalMaxEffectiveBalance preset fork validator := by
-  obtain ⟨_, last, started, operated, -, synced⟩ := processBlock_operationsInput computed
-  obtain ⟨run, rfl⟩ := started.exists_run
+  obtain ⟨run, processed⟩ := processBlock_ok computed
   -- From Gloas the payload of the parent runs first, and keeps the validator and its balance.
-  have paid : Still index state run.parented ∧ BlockFixed state run.parented := by
+  have paid : Still index state run.input.parented ∧ BlockFixed state run.input.parented := by
     by_cases gloas : .glamsterdam ≤ fork
-    · have paidOk := run.parentedOk gloas
+    · have paidOk := run.input.parentedOk gloas
       exact ⟨still_processParentExecutionPayload paidOk found (unrequestedParent gloas),
         (down_processParentExecutionPayload (index := index) paidOk).2⟩
-    · rw [run.parentedBefore (Nat.lt_of_not_le gloas)]
+    · rw [run.input.parentedBefore (Nat.lt_of_not_le gloas)]
       exact ⟨Still.refl _ _, BlockFixed.refl _⟩
   -- The header keeps everything that the withdrawals read of the validator.
-  have header : Still index run.parented run.headed ∧ run.headed.slot = run.parented.slot ∧
-      run.headed.currentSyncCommittee = run.parented.currentSyncCommittee := by
-    obtain ⟨_, _, same⟩ := processBlockHeader_eq run.headedOk
+  have header : Still index run.input.parented run.input.headed ∧
+      run.input.headed.slot = run.input.parented.slot ∧
+      run.input.headed.currentSyncCommittee = run.input.parented.currentSyncCommittee := by
+    obtain ⟨_, _, same⟩ := processBlockHeader_eq run.input.headedOk
     rw [same]
     exact ⟨Still.of_eq rfl rfl rfl index, rfl, rfl⟩
   have early := paid.1.trans header.1
-  have atHeaded : run.headed.validators.data[index]? = some validator := early.2.1.trans found
-  have epoch : getCurrentEpoch run.headed = getCurrentEpoch state := by
+  have atHeaded : run.input.headed.validators.data[index]? = some validator := early.2.1.trans found
+  have epoch : getCurrentEpoch run.input.headed = getCurrentEpoch state := by
     simp only [getCurrentEpoch, header.2.1, paid.2.1]
   -- From Bellatrix the execution part runs, with the withdrawals from Capella.
   have execution : CappedNotLowered index (withdrawalMaxEffectiveBalance preset fork validator)
-      run.headed run.executed ∧ run.executed.validators = run.headed.validators ∧
-      run.executed.currentSyncCommittee = run.headed.currentSyncCommittee := by
+      run.input.headed run.input.executed ∧
+      run.input.executed.validators = run.input.headed.validators ∧
+      run.input.executed.currentSyncCommittee = run.input.headed.currentSyncCommittee := by
     by_cases bellatrix : .bellatrix ≤ fork
-    · have executionOk := run.executedOk bellatrix
+    · have executionOk := run.input.executedOk bellatrix
       exact ⟨capped_processBlockExecution executionOk atHeaded
         (by rw [epoch]; exact unwithdrawable) (early.2.2 unqueued),
         processBlockExecution_validators executionOk,
         (down_processBlockExecution (index := index) executionOk).2.2.2.1⟩
-    · rw [run.executedBefore (Nat.lt_of_not_le bellatrix)]
+    · rw [run.input.executedBefore (Nat.lt_of_not_le bellatrix)]
       exact ⟨CappedNotLowered.refl _ _ _, rfl, rfl⟩
   -- The RANDAO reveal and the vote on the deposit contract keep the balances and the registry.
-  have late : run.result.balances = run.executed.balances ∧
-      run.result.validators = run.executed.validators ∧
-      run.result.currentSyncCommittee = run.executed.currentSyncCommittee := by
-    obtain ⟨_, revealedEq⟩ := processRandao_eq run.revealedOk
+  have late : run.input.result.balances = run.input.executed.balances ∧
+      run.input.result.validators = run.input.executed.validators ∧
+      run.input.result.currentSyncCommittee = run.input.executed.currentSyncCommittee := by
+    obtain ⟨_, revealedEq⟩ := processRandao_eq run.input.revealedOk
     by_cases voting : fork < .hegota
-    · obtain ⟨_, _, rest⟩ := processEth1Data_eq (run.votedOk voting)
+    · obtain ⟨_, _, rest⟩ := processEth1Data_eq (run.input.votedOk voting)
       rw [revealedEq] at rest
       exact ⟨congrArg (·.balances) rest, congrArg (·.validators) rest,
         congrArg (·.currentSyncCommittee) rest⟩
-    · rw [StateBeforeOperationsRun.result, run.votedSkipped (Nat.le_of_not_lt voting), revealedEq]
+    · rw [StateBeforeOperationsRun.result, run.input.votedSkipped (Nat.le_of_not_lt voting),
+        revealedEq]
       exact ⟨rfl, rfl, rfl⟩
-  have atExecuted : run.executed.validators.data[index]? = some validator := by
+  have atExecuted : run.input.executed.validators.data[index]? = some validator := by
     rw [execution.2.1]
     exact atHeaded
-  have atInput : run.result.validators.data[index]? = some validator := by
+  have atInput : run.input.result.validators.data[index]? = some validator := by
     rw [late.2.1]
     exact atExecuted
-  have operations := rise_processOperations operated atInput unproposed unattested unrequested
+  have operations :=
+    rise_processOperations run.operatedOk atInput unproposed unattested unrequested
   -- From Altair the sync aggregate reads the committee of the state before the block.
-  have sync : Rise index last after := by
-    split at synced
-    · rename_i altair
-      obtain ⟨now, atNow, key⟩ := operations.keyed atInput
-      have committee : last.currentSyncCommittee = state.currentSyncCommittee :=
-        (fixed_processOperations operated).2.2.1.trans <| late.2.2.trans <|
+  have sync : Rise index run.operated after := by
+    rw [processed]
+    by_cases altair : .altair ≤ fork
+    · obtain ⟨now, atNow, key⟩ := operations.keyed atInput
+      have committee : run.operated.currentSyncCommittee = state.currentSyncCommittee :=
+        (fixed_processOperations run.operatedOk).2.2.1.trans <| late.2.2.trans <|
           execution.2.2.trans <| header.2.2.trans paid.2.2.2.1
-      refine rise_processSyncAggregate synced atNow ?_
+      refine rise_processSyncAggregate (run.syncedOk altair) atNow ?_
       rw [committee, key]
       exact signed altair
-    · cases synced
+    -- Before Altair no sync aggregate runs, so the result is the state after the operations.
+    · rw [run.result_of_lt_altair (Nat.lt_of_not_le altair)]
       exact Rise.refl _ _
   -- Every other step of a block raises a balance or keeps it.
-  have whole : Rise index run.executed after :=
+  have whole : Rise index run.input.executed after :=
     (Rise.of_eq late.1 late.2.1 index).trans (operations.trans sync)
   refine ⟨(early.rise.capped _).trans (execution.1.trans (whole.capped _)), ?_⟩
   obtain ⟨now, atNow, key, cap⟩ := whole.2 validator atExecuted

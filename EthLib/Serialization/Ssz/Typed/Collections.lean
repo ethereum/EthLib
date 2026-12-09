@@ -145,6 +145,11 @@ instance {α : Type} [SszType α] {length : Nat} : SszType (Vector α length) wh
     if (desc α).isFixed then encodeFixedElements v.toArray
     else Ssz.serialize (.vector (desc α) length) (.seq (v.toList.map toValue))
 
+/-- A vector has a fixed count, so it mixes in only the counts of its elements. -/
+instance {α : Type} [SszType α] [CountsBounded α] {length : Nat} :
+    CountsBounded (Vector α length) :=
+  ⟨CountsBounded.bounded (α := α)⟩
+
 instance {α : Type} [SszType α] {limit : Nat} : SszType (SszList α limit) where
   desc := .list (desc α) limit
   toValue l := .seq (l.data.toList.map toValue)

@@ -283,19 +283,17 @@ private theorem processBlock {block : BeaconBlock preset fork}
     {engine : ExecutionEngine preset fork}
     (ok : Consensus.processBlock config checks engine state block = .ok after) :
     SameSyncCommittees state after := by
-  obtain ⟨input, last, started, operated, -, synced⟩ := processBlock_operationsInput ok
-  have head : SameSyncCommittees state input :=
+  obtain ⟨run, rfl⟩ := processBlock_ok ok
+  have head : SameSyncCommittees state run.input.result :=
     OperationsInput.step_of SameSyncCommittees .refl (fun one two => one.trans two)
       (fun _ paid => processParentExecutionPayload paid) processBlockHeader
       (fun _ executed => processBlockExecution executed) processRandao
-      (fun _ voted => processEth1Data voted) started
-  have tail : SameSyncCommittees last after := by
-    split at synced
-    · obtain ⟨_, rfl⟩ := processSyncAggregate_eq synced
+      (fun _ voted => processEth1Data voted) (.of_run run.input)
+  have tail : SameSyncCommittees run.operated run.result :=
+    run.syncedStep_of SameSyncCommittees .refl fun _ synced => by
+      obtain ⟨_, rfl⟩ := processSyncAggregate_eq synced
       exact .refl _
-    · cases synced
-      exact .refl _
-  exact head.trans ((processOperations operated).1.trans tail)
+  exact head.trans ((processOperations run.operatedOk).1.trans tail)
 
 private theorem applyDeltas {rewards penalties : Array Gwei} {index : Nat}
     (ok : Consensus.applyDeltas rewards penalties state index = .ok after) :

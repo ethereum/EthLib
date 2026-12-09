@@ -175,7 +175,7 @@ namespace RootedForkList
 variable {switch fork : Fork} {limit : Nat}
 
 /-- The root of a rooted list is the root of its elements as a fork-chosen list. -/
-theorem root_eq [AlwaysSized α] (l : RootedForkList switch fork α limit) :
+theorem root_eq [CountsBounded α] (l : RootedForkList switch fork α limit) :
     root l = Ssz.hashTreeRoot (desc (RootedForkList switch fork α limit)) (toValue l) := by
   by_cases before : fork < switch
   · simp only [root, before, ite_true, desc, toValue, toForkList, not_switch_of_lt before,
@@ -199,8 +199,8 @@ end RootedForkList
 
 variable {switch fork : Fork} {limit : Nat}
 
-/-- A rooted list is lawful when its elements are, all sized. -/
-instance [AlwaysSized α] : LawfulSszType (RootedForkList switch fork α limit) where
+/-- A rooted list is lawful when its elements are lawful and bound their counts. -/
+instance [CountsBounded α] : LawfulSszType (RootedForkList switch fork α limit) where
   wellFormed := LawfulSszType.wellFormed (α := ForkList switch fork α limit)
   fits l := LawfulSszType.fits (α := ForkList switch fork α limit) l.toForkList
   ofValue_toValue l := by

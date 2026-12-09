@@ -363,13 +363,8 @@ theorem payCall_gasHeld [LawfulGasMeter Meter] {kind : CallKind} {call : CallOpe
       GasMeter.gasHeld after.gas + subCall +
           (if call.value = 0 then 0 else transferAllowance fork) ≤
         GasMeter.gasHeld evm.gas := by
-  rw [payCall_eq] at h
-  split at h
-  · obtain ⟨e1, h1, h⟩ := Base.bind_ok_iff.mp h
-    obtain ⟨e2, h2, h⟩ := Base.bind_ok_iff.mp h
-    obtain ⟨e3, h3, h⟩ := Base.bind_ok_iff.mp h
-    cases h
-    refine ⟨(chargeGas_sameContext h3).logs.trans ((chargeStateGas_sameContext h2).logs.trans
+  rcases payCall_steps h with ⟨-, e1, e2, h1, h2, h3, rfl⟩ | ⟨-, h1, rfl⟩
+  · refine ⟨(chargeGas_sameContext h3).logs.trans ((chargeStateGas_sameContext h2).logs.trans
       (chargeGas_sameContext h1).logs), ?_⟩
     have paid := (((chargeGas_pays h1).trans (chargeStateGas_pays h2)).trans
       (chargeGas_pays h3)).gasHeld
@@ -380,9 +375,7 @@ theorem payCall_gasHeld [LawfulGasMeter Meter] {kind : CallKind} {call : CallOpe
     · have := stipend_add_transferAllowance_le (fork := fork) hv
       simp only [hv, ↓reduceIte] at paid ⊢
       omega
-  · obtain ⟨e1, h1, h⟩ := Base.bind_ok_iff.mp h
-    cases h
-    refine ⟨(chargeGas_sameContext h1).logs, ?_⟩
+  · refine ⟨(chargeGas_sameContext h1).logs, ?_⟩
     have paid := (chargeGas_pays h1).gasHeld
     simp only [messageCallGas, messageCallGasUsing] at paid ⊢
     by_cases hv : call.value = 0
