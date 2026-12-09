@@ -76,8 +76,7 @@ theorem ethSessionOf_eq_error_of_activeFork_eq_pq {version number timestamp : Na
     EthLib.Exports.toResult, Except.mapError, ite_true]
   rfl
 
-/-- A message that the node sends and the session sends at the fork is sent, and the rest
-runs from the session after it. -/
+/-- A sent event that the session sends at the fork is one step of the session. -/
 theorem ethOutcomesFrom_sent {v : EthVersion} {s : Schedule} {number timestamp index id : Nat}
     {fork : Base.Fork} {session next : EthSession} {data : ByteArray}
     {events : List (Bool × Nat × ByteArray)} {m : Message}
@@ -87,8 +86,7 @@ theorem ethOutcomesFrom_sent {v : EthVersion} {s : Schedule} {number timestamp i
         ethOutcomesFrom v s number timestamp fork next (index + 1) events := by
   simp [ethOutcomesFrom, hm, h, bind, Except.bind, EthLib.Exports.toResult, Except.mapError]
 
-/-- A message that the node sends and the session refuses at the fork is refused, and the rest
-runs from the same session. -/
+/-- A sent event that the session refuses at the fork leaves the session as it is. -/
 theorem ethOutcomesFrom_refused {v : EthVersion} {s : Schedule}
     {number timestamp index id : Nat} {fork : Base.Fork} {session : EthSession}
     {data : ByteArray} {events : List (Bool × Nat × ByteArray)} {m : Message}
@@ -98,8 +96,7 @@ theorem ethOutcomesFrom_refused {v : EthVersion} {s : Schedule}
         ethOutcomesFrom v s number timestamp fork session (index + 1) events := by
   simp [ethOutcomesFrom, hm, h, bind, Except.bind, EthLib.Exports.toResult, Except.mapError]
 
-/-- A message that the node receives is judged by the session at the fork, and the rest runs
-from the session after it. -/
+/-- A received event that the session takes at the fork is one step of the session. -/
 theorem ethOutcomesFrom_received {v : EthVersion} {s : Schedule}
     {number timestamp index id : Nat} {fork : Base.Fork} {session next : EthSession}
     {data : ByteArray} {events : List (Bool × Nat × ByteArray)} {m : Message}
