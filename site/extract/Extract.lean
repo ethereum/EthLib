@@ -105,10 +105,12 @@ def declJson (env : Environment) (mod : Name) (name : Name) : IO (Option Json) :
   let some ci := env.find? name | return none
   if isTooling name ci then return none
   -- The constants of the statement say which definitions a theorem is about.
+
   -- Those of its conclusion come first, and only those of EthLib can be a subject.
   let ethlib := (`EthLib).isPrefixOf
   let conclusion := ci.type.getForallBody.getUsedConstants.filter ethlib
-  let consts := conclusion ++ (ci.type.getUsedConstants.filter ethlib).filter (!conclusion.contains ·)
+  let others := (ci.type.getUsedConstants.filter ethlib).filter (!conclusion.contains ·)
+  let consts := conclusion ++ others
   return some <| Json.mkObj [
     ("name", toString name),
     ("module", toString mod),
@@ -174,7 +176,9 @@ unsafe def main (args : List String) : IO UInt32 := do
     | IO.eprintln "usage: Extract <out dir> <module prefix> <root module> ..."; return 1
   initSearchPath (← findSysroot)
   enableInitializersExecution
-  -- The server level loads the doc comments, and no proof: each `.olean` file records the axioms of its theorems.
+  -- The server level loads the doc comments, and no proof.
+
+  -- Each `.olean` file records the axioms of its theorems.
   let env ← importModules (roots.toArray.map ({ module := ·.toName })) {} (trustLevel := 1024)
     (loadExts := true) (level := .server)
   IO.FS.createDirAll outDir
