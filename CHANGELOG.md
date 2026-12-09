@@ -2532,11 +2532,12 @@ Not yet released.
 
 - In Lean, a rooted vector and a rooted list have an SSZ type only when their element type bounds its counts ([#5559](https://github.com/ethereum/EthLib/issues/5559)).
   Each count that the element type mixes in must have a declared limit below 2^256.
-  An element whose root is refused could otherwise give a zero leaf, and a root where the SSZ root is refused.
+  Without that bound, an element whose root is refused became a zero leaf, so the rooted sequence gave a root where the SSZ root is refused.
+  The zero leaf remains only for an element type that is not lawful.
   - `SszType.CountsBounded α` (`Serialization/Ssz/Typed/Class.lean`) is new: `(desc α).countsBounded = true`.
     The `SszType` instances of `RootedVector` and `RootedForkList` require it.
   - The basic types, `Vector UInt8 n`, `Vector α n` of such an `α`, `Validator` and `BuilderPendingPayment` have instances.
-    A caller with another element type adds one, usually `⟨by decide⟩`, or a short proof when the type depends on a preset.
+    A caller with another element type adds one, usually `⟨by decide⟩`.
   - `Desc.countsBounded` and `Desc.allCountsBounded` move from `Serialization/Proofs/Ssz/Codec/RootDomain.lean` to `Serialization/Ssz/Type/Desc.lean`, with the same names and bodies.
   - `RootedVector.root_eq`, `RootedForkList.root_eq` and the lawful instances of both types take `[CountsBounded α]` instead of `[AlwaysSized α]`.
     A new instance in `Proofs/Ssz/Typed/Root.lean` derives `AlwaysSized α` from `CountsBounded α`.
