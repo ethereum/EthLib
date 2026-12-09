@@ -1060,7 +1060,10 @@ private theorem checkSignerCode_prepend (logs : Array Blocks.Log) (signer : Addr
     | error e => rfl
     | ok code =>
       dsimp only
-      split <;> rfl
+      split
+      · rfl
+      · simp only [prepend_proj]
+        split <;> rfl
 
 /-- A precompile keeps the logs in front. -/
 private theorem runPrecompile_prepend (logs : Array Blocks.Log) (address : Nat)

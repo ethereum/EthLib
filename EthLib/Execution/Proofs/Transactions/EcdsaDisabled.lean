@@ -8,21 +8,23 @@ public import EthLib.Execution.Transactions.Inclusion
 /-!
 # Proofs: the accounts whose ECDSA key is disabled
 
-From Hegotá, an account whose code is an indicator of EIP-7851 has no ECDSA authority left.
+From Hegotá, an account whose code is an indicator of EIP-7851 loses its ECDSA authority.
 
 This file proves the three rules of validation of that EIP, and the rule of EIP-8151:
 
 - a transaction that such an account signs fails its inclusion check;
 - an authorization that such an account signs is skipped;
-- ECRECOVER returns nothing for such an account;
+- ECRECOVER returns nothing for such an account, unless its own code vouched for the call;
 - each such indicator is still a delegation, so calls run its delegate.
 
 [EIP-7851][eip7851] states the rules of validation.
 
 [EIP-8151][eip8151] keeps the address only for empty code or an indicator of EIP-7702.
 
+It keeps it too when the account vouches in its transient storage, which only its own code writes.
+
 [eip7851]: https://github.com/ethereum/EIPs/blob/2531ce094ea203db1999382143aa12b081b524e1/EIPS/eip-7851.md#validation
-[eip8151]: https://github.com/ethereum/EIPs/blob/8194528a2ee9a4893a398a5871c470ab0ac3b09a/EIPS/eip-8151.md#modified-ecrecover-behavior
+[eip8151]: https://github.com/ethereum/EIPs/blob/78597b809ff30dec636687e60885710b3d227972/EIPS/eip-8151.md#modified-ecrecover-behavior
 -/
 
 @[expose] public section
@@ -100,33 +102,41 @@ theorem authorityAccepts_of_isEcdsaDisabledDelegation {state : TransactionState}
 
 /-! ## ECRECOVER -/
 
-/-- From Hegotá, ECRECOVER returns nothing for a signer whose code is an indicator of EIP-7851.
+/-- From Hegotá, ECRECOVER returns a signer whose code is an indicator of EIP-7851 only on a vouch.
 
-The check of the code of the signer leaves an empty output, or halts the frame with none. -/
+The check of the code of the signer leaves an empty output, or halts the frame with none.
+
+Otherwise the signer vouches for the call in its own transient storage, and the output stays. -/
 theorem output_checkSignerCode_of_isEcdsaDisabledDelegation {fork : Fork} {Meter : Type}
     [GasMeter Meter] {signer : Address} {evm after : Evm fork Meter} {code : ByteArray}
     (hcode : evm.state.getCode (evm.state.getAccount signer).codeHash = .ok code)
     (hd : isEcdsaDisabledDelegation code = true)
-    (h : checkSignerCode signer evm = .ok after) : after.output = .empty := by
+    (h : checkSignerCode signer evm = .ok after) :
+    after.output = .empty ∨
+      (evm.state.getTransientStorage signer
+          (Precompiles.Ecrecover.vouchSlot evm.message.data) ≠ 0 ∧
+        after.output = evm.output) := by
   have hv := isValidDelegation_eq_false_of_isEcdsaDisabledDelegation hd
   have hsize := size_of_isEcdsaDisabledDelegation hd
   unfold checkSignerCode at h
   dsimp only at h
   split at h
   · cases h
-    rfl
+    exact .inl rfl
   · next paid hpaid =>
       obtain ⟨c, hc, h⟩ := Base.bind_ok_iff.mp h
-      -- The charge and the access keep the state, so the code read is that of the start.
-      have hs : paid.state = evm.state := by
-        obtain ⟨_, -, hp⟩ := Base.bind_ok_iff.mp hpaid
-        cases hp
-        show (accessAddress evm signer).2.state = evm.state
+      -- The charge and the access keep the frame but its gas and accesses.
+      obtain ⟨g, -, hp⟩ := Base.bind_ok_iff.mp hpaid
+      cases hp
+      have hs : (accessAddress evm signer).2.state = evm.state := by
+        unfold accessAddress
+        split <;> rfl
+      have hm : (accessAddress evm signer).2.output = evm.output := by
         unfold accessAddress
         split <;> rfl
       -- A read of an account changes no account and no code.
-      have hr : accountCode (recordAccountRead paid signer) signer =
-          (evm.state.getCode (evm.state.getAccount signer).codeHash).mapError .state := by
+      have hr : accountCode (recordAccountRead { (accessAddress evm signer).2 with gas := g }
+          signer) signer = (evm.state.getCode (evm.state.getAccount signer).codeHash).mapError .state := by
         rw [← hs]
         rfl
       rw [hr, hcode] at hc
@@ -134,7 +144,27 @@ theorem output_checkSignerCode_of_isEcdsaDisabledDelegation {fork : Fork} {Meter
       have hne : code.isEmpty = false := by
         simp [ByteArray.isEmpty, hsize, DELEGATION_SIZE]
       simp only [hne, hv, Bool.or_false, Bool.false_eq_true, ↓reduceIte] at h
-      cases h
-      rfl
+      split at h
+      · rename_i hvouch
+        cases h
+        refine .inr ⟨?_, hm⟩
+        rw [← hs]
+        exact hvouch
+      · cases h
+        exact .inl rfl
+
+/-- From Hegotá, ECRECOVER returns nothing for a signer at an indicator of EIP-7851 with no vouch.
+
+The signer holds 0 at the slot of the call in its own transient storage. -/
+theorem output_checkSignerCode_of_isEcdsaDisabledDelegation_of_unvouched {fork : Fork}
+    {Meter : Type} [GasMeter Meter] {signer : Address} {evm after : Evm fork Meter}
+    {code : ByteArray}
+    (hcode : evm.state.getCode (evm.state.getAccount signer).codeHash = .ok code)
+    (hd : isEcdsaDisabledDelegation code = true)
+    (unvouched : evm.state.getTransientStorage signer
+      (Precompiles.Ecrecover.vouchSlot evm.message.data) = 0)
+    (h : checkSignerCode signer evm = .ok after) : after.output = .empty :=
+  (output_checkSignerCode_of_isEcdsaDisabledDelegation hcode hd h).resolve_right
+    fun vouched => vouched.1 unvouched
 
 end EthLib.Execution.Transactions

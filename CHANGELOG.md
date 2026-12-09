@@ -2752,6 +2752,11 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean on the PQ branch, from Hegotá ECRECOVER returns a signer whose code check fails when the signer vouches for the call, by [EIP-8151 at 78597b80](https://github.com/ethereum/EIPs/blob/78597b809ff30dec636687e60885710b3d227972/EIPS/eip-8151.md#vouched-signatures) (part of [#5604](https://github.com/ethereum/EthLib/issues/5604)).
+  `checkSignerCode` (`Execution/Evm/Call/MessageCall.lean`) keeps the address when the transient storage of the signer holds a non-zero word at `vouchSlot` of the call data; the read costs no gas, adds no accessed address and records nothing in the block access list.
+  `VOUCH_PREFIX` and `vouchSlot` (`Execution/Evm/Precompiles/Ecrecover.lean`, new): the slot is `keccak256(VOUCH_PREFIX ‖ hash ‖ v ‖ r ‖ s)` over the four words as the precompile reads them.
+  `output_checkSignerCode_of_isEcdsaDisabledDelegation` (`Execution/Proofs/Transactions/EcdsaDisabled.lean`) now concludes an empty output or a vouch that keeps the output; `output_checkSignerCode_of_isEcdsaDisabledDelegation_of_unvouched` (new) gives the empty output when there is no vouch.
+  The citations of EIP-8151 move to 78597b80.
 - In Lean on the PQ branch, `HonestBlock.parentRequests` (`Consensus/Proofs/HonestBlockInput.lean`) holds from Gloas to Heze, and from PQ on an empty parent only, where it held from Gloas (part of [#5627](https://github.com/ethereum/EthLib/issues/5627)).
   From PQ the full parent payload of an honest block may carry execution requests.
   `stateBeforeOperations_honestBlock`, `stateBeforeOperations_honestBlock_deposits`, `processBlock_honestBlock` and `processBlock_honestBlock_honestSlotAggregate` take `noParentRequests`: from PQ the parent payload carries no request.

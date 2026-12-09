@@ -2080,6 +2080,9 @@ The write of the pending code hashes keeps it too (`ecdsaDisabled_writePendingCo
 That assumption fails only for an explicit collision of Keccak-256 with an indicator.
 From Cancun, a transaction, a frame transaction and a block keep each account that holds an indicator (`processTransaction_holdsIndicator`, `processFrameTransaction_holdsIndicator`, `stateTransition_holdsIndicator`, in `Proofs/Transactions/IndicatorsKept.lean` and `Proofs/Blocks/IndicatorsKept.lean`).
 So a key that EIP-7851 disabled before a block stays disabled after it (`stateTransition_ecdsaDisabled`).
+Disabled means that the key signs no transaction and no authorization (`Proofs/Transactions/EcdsaDisabled.lean`).
+From Hegotá, ECRECOVER returns the address of such an account only when the account vouches for the call in its own transient storage, by EIP-8151 (`output_checkSignerCode_of_isEcdsaDisabledDelegation`).
+As EIP-8151 notes, only TSTORE in code that runs as the account writes that storage, so the key alone gets no address back; no theorem here states that.
 These theorems assume `IndicatorsStored` before each transaction, and the last one after the block too.
 The frame-transaction and block theorems also take `IndicatorsNotEmpty`.
 SETSELFDELEGATE may change the delegate of such an account, never its marker, so the key stays disabled.

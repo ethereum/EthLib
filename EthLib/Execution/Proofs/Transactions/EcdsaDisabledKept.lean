@@ -9,7 +9,13 @@ public import EthLib.Execution.Proofs.Transactions.EcdsaDisabled
 
 From Hegotá, an account whose code is an indicator of EIP-7851 has no ECDSA authority left.
 
+Its key signs no transaction and no authorization of EIP-7702.
+
 [EIP-7851][eip7851] makes that final: no rule gives the key its authority back.
+
+ECRECOVER still returns the address for a signature that the account vouches for, by EIP-8151.
+
+As EIP-8151 notes, only code that runs as the account writes that vouch.
 
 Three steps keep such an account at such an indicator:
 
