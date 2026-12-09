@@ -3,6 +3,7 @@ module
 public import EthLib.Consensus.Proofs.AccountablePq.PqEntryUpgrade
 public import EthLib.Consensus.Proofs.DirectSafety.Apriori.Ceiling
 public import EthLib.Consensus.Proofs.Transition.WithoutPq
+public import EthLib.Consensus.Proofs.Transition.EffectiveKept
 import EthLib.Consensus.Proofs.Transition.ActiveKept
 
 /-!
@@ -19,6 +20,14 @@ This holds along a run that does not cross the upgrade to PQ.
 The upgrade to PQ adds no active validator.
 
 So the bound also holds for the active keys at the PQ entry state, with the churns of Gloas.
+
+Before PQ, the validators scheduled to activate count with the active ones in the same bound.
+
+The PQ entry state is at the first slot of an epoch.
+
+So its effective balances are within the bands of hysteresis around its balances.
+
+So its slack is at most one downward band per key of that bound.
 -/
 
 @[expose] public section
@@ -28,6 +37,179 @@ namespace EthLib.Consensus.DirectSafety
 open Base Apriori Apriori.Internal
 
 variable {preset : Preset} {config : Config} {checks : SignatureChecks}
+
+/-- The window assignments: assigned keys at `u` that activate no later than they exit.
+
+Each had no entry at `x`, was not assigned at `x`, or had not exited at `x`.
+
+A slashed key counts too. -/
+private def windowAssignmentSet (x u : ForkedBeaconState preset) : Finset Nat :=
+  (Finset.range u.state.validators.data.size).filter fun i =>
+    (u.state.validators.data[i]?).any (fun v => v.activationEpoch != FAR_FUTURE_EPOCH &&
+        (decide (v.activationEpoch ≤ v.exitEpoch) || v.slashed)) &&
+      (x.state.validators.data[i]?).all fun w => w.activationEpoch == FAR_FUTURE_EPOCH ||
+        decide (getCurrentEpoch x.state < w.exitEpoch)
+
+/-- A count over a list is a count over the positions of the list. -/
+private theorem countP_eq_card_positions {α : Type} (p : α → Bool) (l : List α) :
+    l.countP p = ((Finset.range l.length).filter fun i => (l[i]?).any p).card := by
+  induction l using List.reverseRecOn with
+  | nil => simp
+  | append_singleton l a ih =>
+    have same : ((Finset.range l.length).filter fun i => ((l ++ [a])[i]?).any p) =
+        (Finset.range l.length).filter fun i => (l[i]?).any p :=
+      Finset.filter_congr fun i member => by
+        rw [List.getElem?_append_left (Finset.mem_range.mp member)]
+    rw [List.countP_append, ih, List.length_append, List.length_singleton, Finset.range_add_one,
+      Finset.filter_insert, same]
+    cases pa : p a <;> simp [pa, Finset.card_insert_of_notMem]
+
+/-- An assigned key at `u` that activates no later than it exits, and exits after `u`, counts.
+
+A key that had exited at `x` keeps its exit epoch, so it has exited at `u` too. -/
+private theorem mem_windowAssignmentSet {x u : ForkedBeaconState preset}
+    (life : RegistryLifecycle x.state u.state)
+    (later : (getCurrentEpoch x.state).toNat ≤ (getCurrentEpoch u.state).toNat)
+    {i : Nat} {v : Validator} (found : u.state.validators.data[i]? = some v)
+    (assigned : v.activationEpoch ≠ FAR_FUTURE_EPOCH) (ordered : v.activationEpoch ≤ v.exitEpoch)
+    (alive : getCurrentEpoch u.state < v.exitEpoch) : i ∈ windowAssignmentSet x u := by
+  have far : FAR_FUTURE_EPOCH.toNat = 2 ^ 64 - 1 := rfl
+  have bounded := v.exitEpoch.toNat_lt_size
+  have after := UInt64.lt_iff_toNat_lt.mp alive
+  simp only [windowAssignmentSet, Finset.mem_filter, Finset.mem_range, found, Option.any_some,
+    bne_iff_ne, ne_eq, Bool.and_eq_true, Bool.or_eq_true, decide_eq_true_eq]
+  refine ⟨(Array.getElem?_eq_some_iff.mp found).1, ⟨assigned, .inl ordered⟩, ?_⟩
+  -- A validator that had exited at `x` keeps its exit epoch.
+  cases old : x.state.validators.data[i]? with
+  | none => rfl
+  | some w =>
+    obtain ⟨v', found', kept⟩ := life.validators _ w old
+    obtain rfl : v' = v := Option.some.inj (found'.symm.trans found)
+    simp only [Option.all_some, Bool.or_eq_true, beq_iff_eq, decide_eq_true_eq]
+    right
+    by_cases exiting : w.exitEpoch = FAR_FUTURE_EPOCH
+    · rw [UInt64.lt_iff_toNat_lt, exiting, far]
+      have size : UInt64.size = 2 ^ 64 := rfl
+      omega
+    · rw [UInt64.lt_iff_toNat_lt, ← kept.exitEpoch exiting]
+      omega
+
+/-- The positions of the active validators, counted by the active count. -/
+private theorem activeCount_eq_card_positions {s : ForkedBeaconState preset}
+    (indexable : s.state.RegistryIndexable) :
+    activeCount s.state =
+      ((getActiveValidatorIndices s.state (getCurrentEpoch s.state)).toFinset.image
+        UInt64.toNat).card := by
+  have nodup : (getActiveValidatorIndices s.state (getCurrentEpoch s.state)).Nodup :=
+    (getActiveValidatorIndices_sorted_of_indexable indexable _).imp
+      fun {a b} less (same : a = b) => by
+        subst same
+        exact UInt64.lt_irrefl _ less
+  rw [activeCount, ← List.toFinset_card_of_nodup nodup,
+    Finset.card_image_of_injective _ (fun a b same => UInt64.toNat_inj.mp same)]
+
+/-- A position of an active validator holds a validator active at the current epoch. -/
+private theorem active_of_mem_positions {s : ForkedBeaconState preset}
+    (indexable : s.state.RegistryIndexable) {i : Nat}
+    (member : i ∈ (getActiveValidatorIndices s.state (getCurrentEpoch s.state)).toFinset.image
+      UInt64.toNat) :
+    ∃ v, s.state.validators.data[i]? = some v ∧
+      isActiveValidator v (getCurrentEpoch s.state) = true := by
+  obtain ⟨j, chosen, rfl⟩ := Finset.mem_image.mp member
+  exact (mem_getActiveValidatorIndices_of_indexable indexable).mp (List.mem_toFinset.mp chosen)
+
+/-- The window assignments of a run from Electra fit the keys plus the activations of the window.
+
+It assumes a positive withdrawal delay if the run reaches PQ.
+
+The run ends by epoch `high + 1`. -/
+private theorem windowAssignmentSet_card_le {g x u : ForkedBeaconState preset}
+    (shared : Run config checks g x) (genesis : Genesis config checks g)
+    (head : Run config checks x u)
+    (caps : CapOrder preset) (aligned : MaxEffectiveBalancesAligned preset)
+    (electra : .pectra ≤ x.fork) (gloas : Bool) (flag : gloas = false → u.fork < .glamsterdam)
+    (keys : ¬ LegacyKeyCollision shared.legacyKeys)
+    (delay : .pq ≤ u.fork → config.WithdrawalDelayPositive)
+    (positive : 0 < preset.MAX_EFFECTIVE_BALANCE.toNat) {high : Nat}
+    (endEpoch : (getCurrentEpoch u.state).toNat ≤ high + 1) :
+    (windowAssignmentSet x u).card ≤ referenceCount x +
+      windowActivationsWith preset config gloas (referenceCount x) (scheduledActivationCount x)
+        (unassignedPreStake x) (fundingCarry x) (driftHorizon x high) 0 := by
+  have later := UInt64.le_iff_toNat_le.mp (currentEpoch_le_of_chainSteps head.chainSteps)
+  have budget := windowAssignments_le_budget shared genesis head caps aligned electra gloas flag
+    keys delay positive
+  -- The epochs of the run fit the window of the bound.
+  have epochs : (getCurrentEpoch u.state).toNat - (getCurrentEpoch x.state).toNat + 1 ≤
+      driftHorizon x high + 2 := by
+    unfold driftHorizon
+    omega
+  have funding := Nat.div_le_div_right (c := preset.MAX_EFFECTIVE_BALANCE.toNat)
+    (Nat.add_le_add_left (Nat.mul_le_mul_left (depositCapFor config gloas) epochs)
+      (unassignedPreStake x + fundingCarry x))
+  refine Nat.le_trans budget ?_
+  -- From Electra, the activations of the window read the funding of the window.
+  simp only [windowActivationsWith, Nat.lt_irrefl, ↓reduceIte]
+  omega
+
+/-- From Electra, the active and scheduled counts at the end of a run fit the window.
+
+Their sum is at most the keys active at the start plus the activations of the window from it.
+
+The run ends before the upgrade to PQ, and by epoch `high + 1`. -/
+theorem activeCount_add_scheduled_le_windowActivations {g x u : ForkedBeaconState preset}
+    -- A run from a genesis state `g` reaches `x`, and a run from `x` reaches `u`.
+    (shared : Run config checks g x) (genesis : Genesis config checks g)
+    (head : Run config checks x u)
+    -- The preset orders its caps, and its largest effective balances are whole increments.
+    (caps : CapOrder preset) (aligned : MaxEffectiveBalancesAligned preset)
+    -- The start is from Electra, and the flag is set when the end is from Gloas.
+    (electra : .pectra ≤ x.fork) (gloas : Bool) (flag : gloas = false → u.fork < .glamsterdam)
+    -- The largest effective balance is positive.
+    (positive : 0 < preset.MAX_EFFECTIVE_BALANCE.toNat)
+    -- The run ends before PQ, and it ends by epoch `high + 1`.
+    (early : u.fork < .pq) {high : Nat}
+    (endEpoch : (getCurrentEpoch u.state).toNat ≤ high + 1) :
+    activeCount u.state + scheduledActivationCount u ≤ referenceCount x +
+      windowActivationsWith preset config gloas (referenceCount x) (scheduledActivationCount x)
+        (unassignedPreStake x) (fundingCarry x) (driftHorizon x high) 0 := by
+  have indexable := (run_justified_separated (shared.append head) genesis).1.registryIndexable
+  have later := UInt64.le_iff_toNat_le.mp (currentEpoch_le_of_chainSteps head.chainSteps)
+  have life := head.registryLifecycle (.inl early)
+  -- Before PQ, the run to `x` derives no legacy keys, so no two of them collide.
+  have keys : ¬ LegacyKeyCollision shared.legacyKeys := by
+    rw [Run.legacyKeys_eq_nil _ (Nat.lt_of_le_of_lt (fork_le_of_chainSteps head.chainSteps) early)]
+    simp [LegacyKeyCollision]
+  refine Nat.le_trans ?_ (windowAssignmentSet_card_le shared genesis head caps aligned electra
+    gloas flag keys (fun late => absurd late (Nat.not_le_of_lt early)) positive endEpoch)
+  -- Before PQ, every validator at `u` activates no later than it exits.
+  have order := (shared.append head).activationExitOrder genesis early
+  rw [activeCount_eq_card_positions indexable, scheduledActivationCount,
+    countP_eq_card_positions, Array.length_toList, ← Finset.card_union_of_disjoint ?_]
+  · refine Finset.card_le_card fun i member => ?_
+    rcases Finset.mem_union.mp member with activeMember | scheduledMember
+    · -- Each validator active at `u` is a window assignment.
+      obtain ⟨v, found, active⟩ := active_of_mem_positions indexable activeMember
+      have assigned := Consensus.Internal.assigned_of_active active
+      simp only [isActiveValidator, Bool.and_eq_true, decide_eq_true_eq] at active
+      exact mem_windowAssignmentSet life later found assigned
+        (UInt64.le_of_lt (UInt64.lt_of_le_of_lt active.1 active.2)) active.2
+    · -- Each validator scheduled at `u` exits after its activation, so after `u`.
+      obtain ⟨inside, chosen⟩ := Finset.mem_filter.mp scheduledMember
+      obtain ⟨v, found⟩ : ∃ v, u.state.validators.data[i]? = some v :=
+        ⟨_, Array.getElem?_eq_getElem (by simpa using inside)⟩
+      simp only [Array.getElem?_toList, found, Option.any_some, Bool.and_eq_true,
+        decide_eq_true_eq, bne_iff_ne, ne_eq] at chosen
+      have ordered := order v (Array.mem_of_getElem? found)
+      exact mem_windowAssignmentSet life later found chosen.2 ordered
+        (UInt64.lt_of_lt_of_le chosen.1 ordered)
+  · -- A validator active at `u` has activated by then, so it is not scheduled.
+    refine Finset.disjoint_left.mpr fun i activeMember scheduledMember => ?_
+    obtain ⟨v, found, active⟩ := active_of_mem_positions indexable activeMember
+    obtain ⟨-, chosen⟩ := Finset.mem_filter.mp scheduledMember
+    simp only [Array.getElem?_toList, found, Option.any_some, Bool.and_eq_true,
+      decide_eq_true_eq] at chosen
+    simp only [isActiveValidator, Bool.and_eq_true, decide_eq_true_eq] at active
+    exact absurd chosen.1 (UInt64.not_lt.mpr active.1)
 
 /-- From Electra, the active count at the end of a run is at most the keys plus the activations.
 
@@ -58,56 +240,63 @@ theorem activeCount_le_windowActivations {g x u : ForkedBeaconState preset}
       windowActivationsWith preset config gloas (referenceCount x) (scheduledActivationCount x)
         (unassignedPreStake x) (fundingCarry x) (driftHorizon x high) 0 := by
   have indexable := (run_justified_separated (shared.append head) genesis).1.registryIndexable
-  have far : FAR_FUTURE_EPOCH.toNat = 2 ^ 64 - 1 := rfl
   have later := UInt64.le_iff_toNat_le.mp (currentEpoch_le_of_chainSteps head.chainSteps)
   have life := head.registryLifecycle within
-  have budget := windowAssignments_le_budget shared genesis head caps aligned electra gloas flag
-    keys delay positive
-  -- The epochs of the run fit the window of the bound.
-  have epochs : (getCurrentEpoch u.state).toNat - (getCurrentEpoch x.state).toNat + 1 ≤
-      driftHorizon x high + 2 := by
-    unfold driftHorizon
-    omega
-  have funding := Nat.div_le_div_right (c := preset.MAX_EFFECTIVE_BALANCE.toNat)
-    (Nat.add_le_add_left (Nat.mul_le_mul_left (depositCapFor config gloas) epochs)
-      (unassignedPreStake x + fundingCarry x))
-  refine Nat.le_trans ?_ (Nat.le_trans budget ?_)
-  · -- Each validator active at `u` is given an activation epoch in the window.
-    have nodup : (getActiveValidatorIndices u.state (getCurrentEpoch u.state)).Nodup :=
-      (getActiveValidatorIndices_sorted_of_indexable indexable _).imp
-        fun {a b} less (same : a = b) => by
-          subst same
-          exact UInt64.lt_irrefl _ less
-    rw [activeCount, ← List.toFinset_card_of_nodup nodup,
-      ← Finset.card_image_of_injective _ (fun a b same => UInt64.toNat_inj.mp same)]
-    refine Finset.card_le_card fun i member => ?_
-    obtain ⟨j, chosen, rfl⟩ := Finset.mem_image.mp member
-    obtain ⟨v, found, active⟩ := (mem_getActiveValidatorIndices_of_indexable indexable).mp
-      (List.mem_toFinset.mp chosen)
-    have activated := Consensus.Internal.assigned_of_active active
-    have bounded := v.exitEpoch.toNat_lt_size
-    simp only [isActiveValidator, Bool.and_eq_true, decide_eq_true_eq,
-      UInt64.le_iff_toNat_le, UInt64.lt_iff_toNat_lt] at active
-    simp only [Finset.mem_filter, Finset.mem_range, found, Option.any_some, bne_iff_ne, ne_eq,
-      Bool.and_eq_true, Bool.or_eq_true, decide_eq_true_eq, UInt64.le_iff_toNat_le]
-    refine ⟨(Array.getElem?_eq_some_iff.mp found).1, ⟨activated, .inl (by omega)⟩, ?_⟩
-    -- A validator that had exited at `x` keeps its exit epoch, so it is not active at `u`.
-    cases old : x.state.validators.data[j.toNat]? with
-    | none => rfl
-    | some w =>
-      obtain ⟨v', found', kept⟩ := life.validators _ w old
-      obtain rfl : v' = v := Option.some.inj (found'.symm.trans found)
-      simp only [Option.all_some, Bool.or_eq_true, beq_iff_eq, decide_eq_true_eq]
-      right
-      by_cases assigned : w.exitEpoch = FAR_FUTURE_EPOCH
-      · rw [UInt64.lt_iff_toNat_lt, assigned, far]
-        have size : UInt64.size = 2 ^ 64 := rfl
-        omega
-      · rw [UInt64.lt_iff_toNat_lt, ← kept.exitEpoch assigned]
-        omega
-  · -- From Electra, the activations of the window read the funding of the window.
+  refine Nat.le_trans ?_ (windowAssignmentSet_card_le shared genesis head caps aligned electra
+    gloas flag keys delay positive endEpoch)
+  -- Each validator active at `u` is a window assignment.
+  rw [activeCount_eq_card_positions indexable]
+  refine Finset.card_le_card fun i member => ?_
+  obtain ⟨v, found, active⟩ := active_of_mem_positions indexable member
+  have assigned := Consensus.Internal.assigned_of_active active
+  simp only [isActiveValidator, Bool.and_eq_true, decide_eq_true_eq] at active
+  exact mem_windowAssignmentSet life later found assigned
+    (UInt64.le_of_lt (UInt64.lt_of_le_of_lt active.1 active.2)) active.2
+
+/-- From Electra, the active and scheduled counts at the PQ entry state fit the window from `x`.
+
+Their sum is at most the keys active at `x` plus the activations of the window from `x`.
+
+The window takes the churns of Gloas, since the run to the PQ entry state reaches Gloas. -/
+theorem activeCount_add_scheduled_le_of_enterPq {g x s t : ForkedBeaconState preset}
+    -- A run from a genesis state `g` reaches `x`, and a branch continues it to `s`.
+    (shared : Run config checks g x) (tail : Run config checks x s)
+    (genesis : Genesis config checks g)
+    -- The preset orders its caps, and its largest effective balances are whole increments.
+    (caps : CapOrder preset) (aligned : MaxEffectiveBalancesAligned preset)
+    -- It has at least two slots per epoch, and a positive largest effective balance.
+    (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
+    (positive : 0 < preset.MAX_EFFECTIVE_BALANCE.toNat)
+    -- The start is from Electra, and the slot after `s` enters PQ at `t`.
+    (electra : .pectra ≤ x.fork)
+    (crossing : advanceSlotAcross config checks s = .ok t) (early : s.fork < .pq)
+    (entered : .pq ≤ t.fork) {high : Nat}
+    -- The epoch of `t` is at most `high + 1`.
+    (window : (getCurrentEpoch t.state).toNat ≤ high + 1) :
+    activeCount t.state + scheduledActivationCount t ≤ referenceCount x +
+      windowActivationsWith preset config true (referenceCount x) (scheduledActivationCount x)
+        (unassignedPreStake x) (fundingCarry x) (driftHorizon x high) 0 := by
+  obtain ⟨pre, slot, post, upgraded, rfl⟩ :=
+    advanceSlotAcross_withoutPq_of_pq twoSlots crossing early entered
+  have before : x.fork < .pq := Nat.lt_of_le_of_lt (fork_le_of_chainSteps tail.chainSteps) early
+  -- Without PQ, the branch through the slot is a run from `x` to the Heze state.
+  have counted := activeCount_add_scheduled_le_windowActivations (config := config.withoutPq)
+    (shared.withoutPq twoSlots before) genesis.withoutPq
+    ((tail.withoutPq twoSlots early).snoc (.slot slot)) caps aligned electra true
+    (fun off => absurd off (by decide))
+    positive (show Fork.hegota < .pq by decide) (high := high)
+    (by simpa only [getCurrentEpoch, (upgradeFrame_upgradeToPq upgraded).slot] using window)
+  -- The windows read the same deposit cap with and without PQ.
+  have same : windowActivationsWith preset config.withoutPq true (referenceCount x)
+      (scheduledActivationCount x) (unassignedPreStake x) (fundingCarry x) (driftHorizon x high) 0 =
+      windowActivationsWith preset config true (referenceCount x) (scheduledActivationCount x)
+        (unassignedPreStake x) (fundingCarry x) (driftHorizon x high) 0 := by
     simp only [windowActivationsWith, Nat.lt_irrefl, ↓reduceIte]
-    omega
+    rfl
+  rw [same] at counted
+  -- The upgrade to PQ adds no active validator and keeps the scheduled activations.
+  rw [scheduledActivationCount_upgradeToPq upgraded]
+  exact (Nat.add_le_add_right (activeCount_upgradeToPq_le upgraded) _).trans counted
 
 /-- From Electra, the active keys at the PQ entry state are at most the keys plus the activations.
 
@@ -131,30 +320,84 @@ theorem referenceCount_le_of_enterPq {g x s t : ForkedBeaconState preset}
     (window : (getCurrentEpoch t.state).toNat ≤ high + 1) :
     referenceCount t ≤ referenceCount x +
       windowActivationsWith preset config true (referenceCount x) (scheduledActivationCount x)
-        (unassignedPreStake x) (fundingCarry x) (driftHorizon x high) 0 := by
-  obtain ⟨pre, slot, post, upgraded, rfl⟩ :=
-    advanceSlotAcross_withoutPq_of_pq twoSlots crossing early entered
-  have before : x.fork < .pq := Nat.lt_of_le_of_lt (fork_le_of_chainSteps tail.chainSteps) early
-  -- Without PQ, the branch through the slot is a run from `x` to the Heze state.
-  have counted := activeCount_le_windowActivations (config := config.withoutPq)
-    (shared.withoutPq twoSlots before) genesis.withoutPq
-    ((tail.withoutPq twoSlots early).snoc (.slot slot)) caps aligned electra true
-    (fun off => absurd off (by decide))
-    (by
-      rw [Run.legacyKeys_eq_nil _ before]
-      simp [LegacyKeyCollision])
-    (fun late => absurd late (show ¬ Fork.pq ≤ Fork.hegota by decide)) positive
-    (.of_lt_pq (show Fork.hegota < .pq by decide)) (high := high)
-    (by simpa only [getCurrentEpoch, (upgradeFrame_upgradeToPq upgraded).slot] using window)
-  -- The windows read the same deposit cap with and without PQ.
-  have same : windowActivationsWith preset config.withoutPq true (referenceCount x)
-      (scheduledActivationCount x) (unassignedPreStake x) (fundingCarry x) (driftHorizon x high) 0 =
+        (unassignedPreStake x) (fundingCarry x) (driftHorizon x high) 0 :=
+  (referenceCount_le_activeCount _).trans ((Nat.le_add_right _ _).trans
+    (activeCount_add_scheduled_le_of_enterPq shared tail genesis caps aligned twoSlots positive
+      electra crossing early entered window))
+
+/-- Within the bands of hysteresis, the slack is at most the downward band per active validator.
+
+The registry and the balances must have the same length. -/
+theorem startSlack_le_of_hysteresis (x : ForkedBeaconState preset)
+    -- The effective balances at `x` are within the bands of hysteresis.
+    (bands : Hysteresis x.state)
+    -- The registry and the balances have the same length.
+    (matched : x.state.balances.data.size = x.state.validators.data.size) :
+    startSlack x ≤ activeCount x.state * preset.downwardBand := by
+  -- Each active validator has a balance, so its term is at most the downward band.
+  have each : ∀ term ∈ (getActiveValidatorIndices x.state (getCurrentEpoch x.state)).map
+      (fun i => effectiveAt x i.toNat - actualBalanceAt x i.toNat), term ≤ preset.downwardBand := by
+    intro term member
+    obtain ⟨i, -, rfl⟩ := List.mem_map.mp member
+    cases found : x.state.validators.data[i.toNat]? with
+    | none => simp [effectiveAt, found]
+    | some v =>
+      obtain ⟨b, read⟩ : ∃ b, x.state.balances.data[i.toNat]? = some b :=
+        ⟨_, Array.getElem?_eq_getElem
+          (by rw [matched]; exact (Array.getElem?_eq_some_iff.mp found).1)⟩
+      have down := bands.down _ v b found read
+      simp only [effectiveAt, actualBalanceAt, found, read, Option.map_some, Option.getD_some]
+      omega
+  simpa [startSlack, activeCount] using List.sum_le_length_nsmul _ _ each
+
+/-- From Electra, the slack at the PQ entry state is at most a downward band per key of a bound.
+
+The PQ entry state is at the first slot of an epoch, so its effective balances are within the bands.
+
+The bound is the keys active at `x` plus the activations of the window from `x`.
+
+The window takes the churns of Gloas.
+
+The preset has one increment within the upward band.
+
+Its activation balance is within its largest effective balance before Electra. -/
+theorem startSlack_le_of_enterPq {g x s t : ForkedBeaconState preset}
+    -- A run from a genesis state `g` reaches `x`, and a branch continues it to `s`.
+    (shared : Run config checks g x) (tail : Run config checks x s)
+    (genesis : Genesis config checks g)
+    -- The preset orders its caps, and its largest effective balances are whole increments.
+    (caps : CapOrder preset) (aligned : MaxEffectiveBalancesAligned preset)
+    -- It has at least two slots per epoch, and a positive largest effective balance.
+    (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
+    (positive : 0 < preset.MAX_EFFECTIVE_BALANCE.toNat)
+    -- One increment is within the upward band, and the activation balance within the cap.
+    (bands : preset.IncrementWithinUpwardBand) (activation : ActivationWithinMaxEffective preset)
+    -- The start is from Electra, and the slot after `s` enters PQ at `t`.
+    (electra : .pectra ≤ x.fork)
+    (crossing : advanceSlotAcross config checks s = .ok t) (early : s.fork < .pq)
+    (entered : .pq ≤ t.fork) {high : Nat}
+    -- The epoch of `t` is at most `high + 1`.
+    (window : (getCurrentEpoch t.state).toNat ≤ high + 1) :
+    startSlack t ≤ (referenceCount x +
       windowActivationsWith preset config true (referenceCount x) (scheduledActivationCount x)
-        (unassignedPreStake x) (fundingCarry x) (driftHorizon x high) 0 := by
-    simp only [windowActivationsWith, Nat.lt_irrefl, ↓reduceIte]
-    rfl
-  rw [same] at counted
-  exact (referenceCount_le_activeCount _).trans
-    ((activeCount_upgradeToPq_le upgraded).trans counted)
+        (unassignedPreStake x) (fundingCarry x) (driftHorizon x high) 0) *
+      preset.downwardBand := by
+  -- The slot that enters PQ ends at the first slot of an epoch, since an upgrade is due there.
+  have first : t.state.slot % preset.SLOTS_PER_EPOCH = 0 := by
+    obtain ⟨advanced, -, upgraded⟩ := bind_ok_iff.mp crossing
+    rw [processUpgrades_slot upgraded]
+    by_contra inside
+    rw [processUpgrades_of_not_due (upgradeDue_of_not_first inside)] at upgraded
+    obtain rfl := Except.ok.inj upgraded
+    exact absurd entered (Nat.not_le_of_lt early)
+  have bands := hysteresis_of_run_slot genesis bands caps activation (shared.append tail) crossing
+    first
+  have matched :=
+    (run_justified_separated ((shared.append tail).snoc (.slot crossing)) genesis).1.balancesMatch
+  change t.state.balances.data.size = t.state.validators.data.size at matched
+  -- The active count at `t` is at most the active count plus the scheduled activations.
+  have count := (Nat.le_add_right _ _).trans (activeCount_add_scheduled_le_of_enterPq shared tail
+    genesis caps aligned twoSlots positive electra crossing early entered window)
+  exact (startSlack_le_of_hysteresis t bands matched).trans (Nat.mul_le_mul_right _ count)
 
 end EthLib.Consensus.DirectSafety
