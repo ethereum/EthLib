@@ -98,9 +98,9 @@ private theorem keccak256_num_le (N : ℕ) :
   rw [← hL, hS]
   exact ENNReal.ofReal_le_ofReal hcore
 
-/-- **The tight sponge bound of Keccak-256 is below the closed form of Bertoni et al.**
+/-- **The product sponge bound of Keccak-256 is below the closed form of Bertoni et al.**
 
-It holds at every cost, and both sides are `2^-512` at cost 1. -/
+It holds at every cost. -/
 theorem spongeTightBound_keccak256_le (N : ℕ) :
     spongeTightBound (2 ^ 1600) (2 ^ 512) (2 ^ 832 * 2 ^ 512) N ≤ spongeBound 1088 512 N := by
   have h := keccak256_num_le N

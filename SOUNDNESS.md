@@ -1560,9 +1560,10 @@ So `keccak256Indifferentiable_of_spongeExact` derives it from the same statement
 EthLib does not prove it with the exact term, and no theorem of the trie proofs uses it.
 It is the Keccak-256 instance of `indifferentiable_spongeHash_tight` (`Proofs/Sponge/TightIndifferentiability.lean`), whose simulator is the one of the weaker bound below.
 For a cost `N`, its bound is `C(N, 2) / 2^1600 + G + C(N, 2) / 2^1344`, with `G = 1 - prod_{j = 1}^{N} (1 - j / 2^512)`.
-`spongeTightBound_keccak256_le` proves that this bound is at most the closed form at the sizes of Keccak-256, with equality at `N = 1`.
+`spongeTightBound_keccak256_le` proves that this bound is at most the closed form at the sizes of Keccak-256.
+The bound is above the exact term of Lemma 5, so EthLib reaches the closed form and not that term.
 Its collision event charges a new state only for the capacities of the rooted states and of the recorded queries.
-There is at most one such capacity for each pair, as for the sets `R` and `O` of the source's §4.1.
+There are at most `e + 1` such capacities for `e` pairs, one for each pair and that of the initial state, as for the sets `R` and `O` of the source's §4.1.
 `keccak256_realProb_le_spongeBound` carries a random-oracle bound to the sponge with the closed form.
 The source writes its proof for the padding of its §3.3, while Keccak-256 pads with pad10*1.
 Its §3.3 asks only for an injective padding whose last block is not zero, which pad10*1 meets.

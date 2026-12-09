@@ -8,7 +8,9 @@ public import EthLib.Cryptography.Proofs.Sponge.TightBound
 
 A game of cost `N` has advantage at most `C(N, 2) / |S| + G + C(N, 2) / |E x C|`.
 
-Here `G = 1 - prod_{j = 1}^{N} (1 - j / |C|)` is the bound of Lemma 4 of [Bertoni et al.][sponge].
+Here `G = 1 - prod_{j = 1}^{N} (1 - j / |C|)`.
+
+It is the bound of Lemma 4 of [Bertoni et al.][sponge], §4.2.
 
 The simulator is the one of the weaker bound.
 
@@ -23,7 +25,11 @@ namespace EthLib.Cryptography.Sponge
 
 open OracleComp OracleSpec ENNReal LazyPermutation Indifferentiability Indiff
 
-/-- The tight advantage bound for a cost `N`.
+/-- The product advantage bound for a cost `N`, tighter than the union bound.
+
+It lies above the exact term of Lemma 5 of Bertoni et al.
+
+For Keccak-256, it is at most their equation (6).
 
 There are `cardS` states, `cardC` capacities, and `cardEC` pairs of a rate rest and a capacity. -/
 noncomputable def spongeTightBound (cardS cardC cardEC N : ℕ) : ℝ≥0∞ :=
