@@ -49,9 +49,12 @@ theorem staticStep_checkSignerCode {signer : Address} {evm after : Evm fork Mete
     have step := ((staticStep_accessAddress evm signer).trans
       (StaticStep.of_sameContext (chargeGas_sameContext hc))).trans
       (staticStep_recordAccountRead paid signer)
-    split at h <;> cases h
-    · exact step
-    · exact step.trans ⟨.refl _, rfl, rfl, rfl, rfl, rfl, rfl, .refl _, rfl, rfl⟩
+    split at h
+    · cases h
+      exact step
+    · split at h <;> cases h
+      · exact step
+      · exact step.trans ⟨.refl _, rfl, rfl, rfl, rfl, rfl, rfl, .refl _, rfl, rfl⟩
 
 /-- A precompile is a static step. -/
 theorem staticStep_runPrecompile {address : Nat} {evm after : Evm fork Meter}

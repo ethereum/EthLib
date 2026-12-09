@@ -9,6 +9,9 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean on the PQ branch, every call and creation keeps each code under the hash of an EIP-7851 indicator an indicator (part of [#5604](https://github.com/ethereum/EthLib/issues/5604)).
+  `indicatorsStored_processMessage` and `indicatorsStored_processCreateMessage` (`Execution/Proofs/Evm/Call/IndicatorsStored.lean`, new) keep `IndicatorsStored`, whether or not the message ends with an error, under `OutputsApart`: no frame of the run outputs a code that collides with an indicator, an assumption on Keccak-256.
+  `IndicatorsStored` and `IndicatorsStored.notEmpty` move from `Execution/Proofs/Transactions/EcdsaDisabledKept.lean` to `Execution/Proofs/State/CodeAvailability.lean`, in the same namespace.
 - In Lean on the PQ branch, from PQ an honest block passes after a parent payload that may carry execution requests (part of [#5627](https://github.com/ethereum/EthLib/issues/5627)).
   `processBlock_honestBlock_of_pq_le` (`Consensus/Proofs/HonestBlock.lean`, new) runs the block of honest attestations from PQ, with the parent payload and the withdrawals as assumptions, and flags each honest member of each committee.
   `stateBeforeOperations_honestBlock_of_pq_le` (`Consensus/Proofs/HonestBlockInput.lean`, new) runs the steps before the operations after such a payload, and keeps what the attestations read of the state after it.
@@ -2761,6 +2764,11 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean on the PQ branch, from Hegotá ECRECOVER returns a signer whose code check fails when the signer vouches for the call, by [EIP-8151 at 78597b80](https://github.com/ethereum/EIPs/blob/78597b809ff30dec636687e60885710b3d227972/EIPS/eip-8151.md#vouched-signatures) (part of [#5604](https://github.com/ethereum/EthLib/issues/5604)).
+  `checkSignerCode` (`Execution/Evm/Call/MessageCall.lean`) keeps the address when the transient storage of the signer holds a non-zero word at `vouchSlot` of the call data; the read costs no gas, adds no accessed address and records nothing in the block access list.
+  `VOUCH_PREFIX` and `vouchSlot` (`Execution/Evm/Precompiles/Ecrecover.lean`, new): the slot is `keccak256(VOUCH_PREFIX ‖ hash ‖ v ‖ r ‖ s)` over the four words as the precompile reads them.
+  `output_checkSignerCode_of_isEcdsaDisabledDelegation` (`Execution/Proofs/Transactions/EcdsaDisabled.lean`) now concludes an empty output or a vouch that keeps the output; `output_checkSignerCode_of_isEcdsaDisabledDelegation_of_unvouched` (new) gives the empty output when there is no vouch.
+  The citations of EIP-8151 move to 78597b80.
 - In Lean on the PQ branch, `HonestBlock.parentRequests` (`Consensus/Proofs/HonestBlockInput.lean`) holds from Gloas to Heze, and from PQ on an empty parent only, where it held from Gloas (part of [#5627](https://github.com/ethereum/EthLib/issues/5627)).
   From PQ the full parent payload of an honest block may carry execution requests.
   `stateBeforeOperations_honestBlock`, `stateBeforeOperations_honestBlock_deposits`, `processBlock_honestBlock` and `processBlock_honestBlock_honestSlotAggregate` take `noParentRequests`: from PQ the parent payload carries no request.

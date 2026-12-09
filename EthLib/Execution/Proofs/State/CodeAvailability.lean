@@ -21,7 +21,7 @@ open EthLib.Base (Address Bytes32 Fork Hash32 U256)
 open EthLib.Execution.State (Account EMPTY_CODE_HASH TransactionState)
 open EthLib.Execution.State.TransactionState
 open EthLib.Cryptography.Hash.Keccak (keccak256)
-open EthLib.Execution.Evm (ecdsaDisabledIndicator)
+open EthLib.Execution.Evm (DELEGATION_SIZE ecdsaDisabledIndicator isEcdsaDisabledDelegation)
 
 /-- Whether the state holds the code of every account. -/
 def HasCodes (state : TransactionState) : Prop :=
@@ -383,6 +383,26 @@ It is an assumption on Keccak-256: it fails only for an explicit collision with 
 From Hegotá, the write of a pending indicator needs it to leave the account some code. -/
 def IndicatorsNotEmpty : Prop :=
   ∀ delegate, keccak256 (ecdsaDisabledIndicator delegate) ≠ EMPTY_CODE_HASH
+
+/-- Each code stored under the hash of an indicator of EIP-7851 is such an indicator.
+
+The statements over a transaction and a block assume it before each transaction.
+
+A message keeps it when no frame of its run outputs a code that collides with an indicator.
+
+Where each code is under its own hash, it fails only for an explicit collision of Keccak-256.
+
+It includes the assumption that no indicator has the hash of the empty code. -/
+def IndicatorsStored (tx : TransactionState) : Prop :=
+  ∀ delegate code, tx.getCode (keccak256 (ecdsaDisabledIndicator delegate)) = .ok code →
+    isEcdsaDisabledDelegation code = true
+
+/-- Codes stored as indicators rule out an indicator with the hash of the empty code. -/
+theorem IndicatorsStored.notEmpty {tx : TransactionState} (h : IndicatorsStored tx) :
+    IndicatorsNotEmpty := by
+  intro delegate he
+  have := h delegate .empty (by rw [he]; simp [TransactionState.getCode])
+  simp [isEcdsaDisabledDelegation, DELEGATION_SIZE] at this
 
 /-- A valid pending code hash is not the hash of the empty code, when no indicator has it. -/
 theorem PendingCodesValid.ne_empty {state : TransactionState} (valid : PendingCodesValid state)
