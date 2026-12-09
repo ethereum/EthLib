@@ -1006,3 +1006,979 @@ source = "EIP-684: a creation collides on a nonce or code only. Yellow Paper, Sh
 class = "sources-disagree"
 reproduce = 'pytest -m archive "bindings/python/tests/parity/test_legacy.py::test_case[legacy_blockchain:Cancun/BlockchainTests/GeneralStateTests/stSStoreTest/InitCollisionParis.json::InitCollisionParis_d3g0v0_London]"'
 upstream = "As of 2026-11-28, ethereum/legacytests#18, which restores the expectations from before EIP-7610, is open"
+
+# From Gloas the progressive lists of a block, a payload and an attestation take a limit.
+# A list past it no longer decodes, so the checks of these counts left the state transition and gossip.
+# The pinned release still holds the cases of those checks, which the later rule removes.
+
+[[disagreement]]
+suite = "consensus-spec-tests"
+case = "tests/mainnet/gloas/networking/gossip_beacon_block/pyspec_tests/gossip_beacon_block__reject_contains_deposits"
+reason = "EthLib refuses the message at decoding, since its list type has a limit from Gloas, where the case expects a named gossip rejection"
+source = "consensus-specs 2465d6c (#5642), merged on master on 2026-12-08: each such list type declares LIMIT, the count checks and their test cases are removed. The pin of tests/sources.toml is v1.7.0-beta.5, before it"
+class = "fixture-defect"
+reproduce = 'pytest -m archive "bindings/python/tests/parity/test_consensus.py::test_case[tests/mainnet/gloas/networking/gossip_beacon_block/pyspec_tests/gossip_beacon_block__reject_contains_deposits]"'
+upstream = "As of 2026-12-09, consensus-specs#5642 removes the case, and no release carries that change yet"
+
+[[disagreement]]
+suite = "consensus-spec-tests"
+case = "tests/mainnet/gloas/networking/gossip_beacon_block/pyspec_tests/gossip_beacon_block__reject_too_many_attestations"
+reason = "EthLib refuses the message at decoding, since its list type has a limit from Gloas, where the case expects a named gossip rejection"
+source = "consensus-specs 2465d6c (#5642), merged on master on 2026-12-08: each such list type declares LIMIT, the count checks and their test cases are removed. The pin of tests/sources.toml is v1.7.0-beta.5, before it"
+class = "fixture-defect"
+reproduce = 'pytest -m archive "bindings/python/tests/parity/test_consensus.py::test_case[tests/mainnet/gloas/networking/gossip_beacon_block/pyspec_tests/gossip_beacon_block__reject_too_many_attestations]"'
+upstream = "As of 2026-12-09, consensus-specs#5642 removes the case, and no release carries that change yet"
+
+[[disagreement]]
+suite = "consensus-spec-tests"
+case = "tests/mainnet/gloas/networking/gossip_beacon_block/pyspec_tests/gossip_beacon_block__reject_too_many_attester_slashings"
+reason = "EthLib refuses the message at decoding, since its list type has a limit from Gloas, where the case expects a named gossip rejection"
+source = "consensus-specs 2465d6c (#5642), merged on master on 2026-12-08: each such list type declares LIMIT, the count checks and their test cases are removed. The pin of tests/sources.toml is v1.7.0-beta.5, before it"
+class = "fixture-defect"
+reproduce = 'pytest -m archive "bindings/python/tests/parity/test_consensus.py::test_case[tests/mainnet/gloas/networking/gossip_beacon_block/pyspec_tests/gossip_beacon_block__reject_too_many_attester_slashings]"'
+upstream = "As of 2026-12-09, consensus-specs#5642 removes the case, and no release carries that change yet"
+
+[[disagreement]]
+suite = "consensus-spec-tests"
+case = "tests/mainnet/gloas/networking/gossip_beacon_block/pyspec_tests/gossip_beacon_block__reject_too_many_bls_to_execution_changes"
+reason = "EthLib refuses the message at decoding, since its list type has a limit from Gloas, where the case expects a named gossip rejection"
+source = "consensus-specs 2465d6c (#5642), merged on master on 2026-12-08: each such list type declares LIMIT, the count checks and their test cases are removed. The pin of tests/sources.toml is v1.7.0-beta.5, before it"
+class = "fixture-defect"
+reproduce = 'pytest -m archive "bindings/python/tests/parity/test_consensus.py::test_case[tests/mainnet/gloas/networking/gossip_beacon_block/pyspec_tests/gossip_beacon_block__reject_too_many_bls_to_execution_changes]"'
+upstream = "As of 2026-12-09, consensus-specs#5642 removes the case, and no release carries that change yet"
+
+[[disagreement]]
+suite = "consensus-spec-tests"
+case = "tests/mainnet/gloas/networking/gossip_beacon_block/pyspec_tests/gossip_beacon_block__reject_too_many_parent_builder_deposit_requests"
+reason = "EthLib refuses the message at decoding, since its list type has a limit from Gloas, where the case expects a named gossip rejection"
+source = "consensus-specs 2465d6c (#5642), merged on master on 2026-12-08: each such list type declares LIMIT, the count checks and their test cases are removed. The pin of tests/sources.toml is v1.7.0-beta.5, before it"
+class = "fixture-defect"
+reproduce = 'pytest -m archive "bindings/python/tests/parity/test_consensus.py::test_case[tests/mainnet/gloas/networking/gossip_beacon_block/pyspec_tests/gossip_beacon_block__reject_too_many_parent_builder_deposit_requests]"'
+upstream = "As of 2026-12-09, consensus-specs#5642 removes the case, and no release carries that change yet"
+
+[[disagreement]]
+suite = "consensus-spec-tests"
+case = "tests/mainnet/gloas/networking/gossip_beacon_block/pyspec_tests/gossip_beacon_block__reject_too_many_parent_builder_exit_requests"
+reason = "EthLib refuses the message at decoding, since its list type has a limit from Gloas, where the case expects a named gossip rejection"
+source = "consensus-specs 2465d6c (#5642), merged on master on 2026-12-08: each such list type declares LIMIT, the count checks and their test cases are removed. The pin of tests/sources.toml is v1.7.0-beta.5, before it"
+class = "fixture-defect"
+reproduce = 'pytest -m archive "bindings/python/tests/parity/test_consensus.py::test_case[tests/mainnet/gloas/networking/gossip_beacon_block/pyspec_tests/gossip_beacon_block__reject_too_many_parent_builder_exit_requests]"'
+upstream = "As of 2026-12-09, consensus-specs#5642 removes the case, and no release carries that change yet"
+
+[[disagreement]]
+suite = "consensus-spec-tests"
+case = "tests/mainnet/gloas/networking/gossip_beacon_block/pyspec_tests/gossip_beacon_block__reject_too_many_parent_consolidation_requests"
+reason = "EthLib refuses the message at decoding, since its list type has a limit from Gloas, where the case expects a named gossip rejection"
+source = "consensus-specs 2465d6c (#5642), merged on master on 2026-12-08: each such list type declares LIMIT, the count checks and their test cases are removed. The pin of tests/sources.toml is v1.7.0-beta.5, before it"
+class = "fixture-defect"
+reproduce = 'pytest -m archive "bindings/python/tests/parity/test_consensus.py::test_case[tests/mainnet/gloas/networking/gossip_beacon_block/pyspec_tests/gossip_beacon_block__reject_too_many_parent_consolidation_requests]"'
+upstream = "As of 2026-12-09, consensus-specs#5642 removes the case, and no release carries that change yet"
+
+[[disagreement]]
+suite = "consensus-spec-tests"
+case = "tests/mainnet/gloas/networking/gossip_beacon_block/pyspec_tests/gossip_beacon_block__reject_too_many_parent_withdrawal_requests"
+reason = "EthLib refuses the message at decoding, since its list type has a limit from Gloas, where the case expects a named gossip rejection"
+source = "consensus-specs 2465d6c (#5642), merged on master on 2026-12-08: each such list type declares LIMIT, the count checks and their test cases are removed. The pin of tests/sources.toml is v1.7.0-beta.5, before it"
+class = "fixture-defect"
+reproduce = 'pytest -m archive "bindings/python/tests/parity/test_consensus.py::test_case[tests/mainnet/gloas/networking/gossip_beacon_block/pyspec_tests/gossip_beacon_block__reject_too_many_parent_withdrawal_requests]"'
+upstream = "As of 2026-12-09, consensus-specs#5642 removes the case, and no release carries that change yet"
+
+[[disagreement]]
+suite = "consensus-spec-tests"
+case = "tests/mainnet/gloas/networking/gossip_beacon_block/pyspec_tests/gossip_beacon_block__reject_too_many_payload_attestations"
+reason = "EthLib refuses the message at decoding, since its list type has a limit from Gloas, where the case expects a named gossip rejection"
+source = "consensus-specs 2465d6c (#5642), merged on master on 2026-12-08: each such list type declares LIMIT, the count checks and their test cases are removed. The pin of tests/sources.toml is v1.7.0-beta.5, before it"
+class = "fixture-defect"
+reproduce = 'pytest -m archive "bindings/python/tests/parity/test_consensus.py::test_case[tests/mainnet/gloas/networking/gossip_beacon_block/pyspec_tests/gossip_beacon_block__reject_too_many_payload_attestations]"'
+upstream = "As of 2026-12-09, consensus-specs#5642 removes the case, and no release carries that change yet"
+
+[[disagreement]]
+suite = "consensus-spec-tests"
+case = "tests/mainnet/gloas/networking/gossip_beacon_block/pyspec_tests/gossip_beacon_block__reject_too_many_proposer_slashings"
+reason = "EthLib refuses the message at decoding, since its list type has a limit from Gloas, where the case expects a named gossip rejection"
+source = "consensus-specs 2465d6c (#5642), merged on master on 2026-12-08: each such list type declares LIMIT, the count checks and their test cases are removed. The pin of tests/sources.toml is v1.7.0-beta.5, before it"
+class = "fixture-defect"
+reproduce = 'pytest -m archive "bindings/python/tests/parity/test_consensus.py::test_case[tests/mainnet/gloas/networking/gossip_beacon_block/pyspec_tests/gossip_beacon_block__reject_too_many_proposer_slashings]"'
+upstream = "As of 2026-12-09, consensus-specs#5642 removes the case, and no release carries that change yet"
+
+[[disagreement]]
+suite = "consensus-spec-tests"
+case = "tests/mainnet/gloas/networking/gossip_beacon_block/pyspec_tests/gossip_beacon_block__reject_too_many_voluntary_exits"
+reason = "EthLib refuses the message at decoding, since its list type has a limit from Gloas, where the case expects a named gossip rejection"
+source = "consensus-specs 2465d6c (#5642), merged on master on 2026-12-08: each such list type declares LIMIT, the count checks and their test cases are removed. The pin of tests/sources.toml is v1.7.0-beta.5, before it"
+class = "fixture-defect"
+reproduce = 'pytest -m archive "bindings/python/tests/parity/test_consensus.py::test_case[tests/mainnet/gloas/networking/gossip_beacon_block/pyspec_tests/gossip_beacon_block__reject_too_many_voluntary_exits]"'
+upstream = "As of 2026-12-09, consensus-specs#5642 removes the case, and no release carries that change yet"
+
+[[disagreement]]
+suite = "consensus-spec-tests"
+case = "tests/mainnet/gloas/networking/gossip_execution_payload_envelope/pyspec_tests/gossip_execution_payload_envelope__reject_too_many_builder_deposit_requests"
+reason = "EthLib refuses the message at decoding, since its list type has a limit from Gloas, where the case expects a named gossip rejection"
+source = "consensus-specs 2465d6c (#5642), merged on master on 2026-12-08: each such list type declares LIMIT, the count checks and their test cases are removed. The pin of tests/sources.toml is v1.7.0-beta.5, before it"
+class = "fixture-defect"
+reproduce = 'pytest -m archive "bindings/python/tests/parity/test_consensus.py::test_case[tests/mainnet/gloas/networking/gossip_execution_payload_envelope/pyspec_tests/gossip_execution_payload_envelope__reject_too_many_builder_deposit_requests]"'
+upstream = "As of 2026-12-09, consensus-specs#5642 removes the case, and no release carries that change yet"
+
+[[disagreement]]
+suite = "consensus-spec-tests"
+case = "tests/mainnet/gloas/networking/gossip_execution_payload_envelope/pyspec_tests/gossip_execution_payload_envelope__reject_too_many_builder_exit_requests"
+reason = "EthLib refuses the message at decoding, since its list type has a limit from Gloas, where the case expects a named gossip rejection"
+source = "consensus-specs 2465d6c (#5642), merged on master on 2026-12-08: each such list type declares LIMIT, the count checks and their test cases are removed. The pin of tests/sources.toml is v1.7.0-beta.5, before it"
+class = "fixture-defect"
+reproduce = 'pytest -m archive "bindings/python/tests/parity/test_consensus.py::test_case[tests/mainnet/gloas/networking/gossip_execution_payload_envelope/pyspec_tests/gossip_execution_payload_envelope__reject_too_many_builder_exit_requests]"'
+upstream = "As of 2026-12-09, consensus-specs#5642 removes the case, and no release carries that change yet"
+
+[[disagreement]]
+suite = "consensus-spec-tests"
+case = "tests/mainnet/gloas/networking/gossip_execution_payload_envelope/pyspec_tests/gossip_execution_payload_envelope__reject_too_many_consolidation_requests"
+reason = "EthLib refuses the message at decoding, since its list type has a limit from Gloas, where the case expects a named gossip rejection"
+source = "consensus-specs 2465d6c (#5642), merged on master on 2026-12-08: each such list type declares LIMIT, the count checks and their test cases are removed. The pin of tests/sources.toml is v1.7.0-beta.5, before it"
+class = "fixture-defect"
+reproduce = 'pytest -m archive "bindings/python/tests/parity/test_consensus.py::test_case[tests/mainnet/gloas/networking/gossip_execution_payload_envelope/pyspec_tests/gossip_execution_payload_envelope__reject_too_many_consolidation_requests]"'
+upstream = "As of 2026-12-09, consensus-specs#5642 removes the case, and no release carries that change yet"
+
+[[disagreement]]
+suite = "consensus-spec-tests"
+case = "tests/mainnet/gloas/networking/gossip_execution_payload_envelope/pyspec_tests/gossip_execution_payload_envelope__reject_too_many_withdrawal_requests"
+reason = "EthLib refuses the message at decoding, since its list type has a limit from Gloas, where the case expects a named gossip rejection"
+source = "consensus-specs 2465d6c (#5642), merged on master on 2026-12-08: each such list type declares LIMIT, the count checks and their test cases are removed. The pin of tests/sources.toml is v1.7.0-beta.5, before it"
+class = "fixture-defect"
+reproduce = 'pytest -m archive "bindings/python/tests/parity/test_consensus.py::test_case[tests/mainnet/gloas/networking/gossip_execution_payload_envelope/pyspec_tests/gossip_execution_payload_envelope__reject_too_many_withdrawal_requests]"'
+upstream = "As of 2026-12-09, consensus-specs#5642 removes the case, and no release carries that change yet"
+
+[[disagreement]]
+suite = "consensus-spec-tests"
+case = "tests/mainnet/gloas/networking/gossip_execution_payload_envelope/pyspec_tests/gossip_execution_payload_envelope__reject_too_many_withdrawals"
+reason = "EthLib refuses the message at decoding, since its list type has a limit from Gloas, where the case expects a named gossip rejection"
+source = "consensus-specs 2465d6c (#5642), merged on master on 2026-12-08: each such list type declares LIMIT, the count checks and their test cases are removed. The pin of tests/sources.toml is v1.7.0-beta.5, before it"
+class = "fixture-defect"
+reproduce = 'pytest -m archive "bindings/python/tests/parity/test_consensus.py::test_case[tests/mainnet/gloas/networking/gossip_execution_payload_envelope/pyspec_tests/gossip_execution_payload_envelope__reject_too_many_withdrawals]"'
+upstream = "As of 2026-12-09, consensus-specs#5642 removes the case, and no release carries that change yet"
+
+[[disagreement]]
+suite = "consensus-spec-tests"
+case = "tests/mainnet/gloas/operations/parent_execution_payload/pyspec_tests/invalid_too_many_builder_deposit_requests"
+reason = "EthLib refuses the input at decoding, since its list type has a limit from Gloas, where the case expects the transition to reject it"
+source = "consensus-specs 2465d6c (#5642), merged on master on 2026-12-08: each such list type declares LIMIT, the count checks and their test cases are removed. The pin of tests/sources.toml is v1.7.0-beta.5, before it"
+class = "fixture-defect"
+reproduce = 'pytest -m archive "bindings/python/tests/parity/test_consensus.py::test_case[tests/mainnet/gloas/operations/parent_execution_payload/pyspec_tests/invalid_too_many_builder_deposit_requests]"'
+upstream = "As of 2026-12-09, consensus-specs#5642 removes the case, and no release carries that change yet"
+
+[[disagreement]]
+suite = "consensus-spec-tests"
+case = "tests/mainnet/gloas/operations/parent_execution_payload/pyspec_tests/invalid_too_many_builder_exit_requests"
+reason = "EthLib refuses the input at decoding, since its list type has a limit from Gloas, where the case expects the transition to reject it"
+source = "consensus-specs 2465d6c (#5642), merged on master on 2026-12-08: each such list type declares LIMIT, the count checks and their test cases are removed. The pin of tests/sources.toml is v1.7.0-beta.5, before it"
+class = "fixture-defect"
+reproduce = 'pytest -m archive "bindings/python/tests/parity/test_consensus.py::test_case[tests/mainnet/gloas/operations/parent_execution_payload/pyspec_tests/invalid_too_many_builder_exit_requests]"'
+upstream = "As of 2026-12-09, consensus-specs#5642 removes the case, and no release carries that change yet"
+
+[[disagreement]]
+suite = "consensus-spec-tests"
+case = "tests/mainnet/gloas/operations/parent_execution_payload/pyspec_tests/invalid_too_many_consolidation_requests"
+reason = "EthLib refuses the input at decoding, since its list type has a limit from Gloas, where the case expects the transition to reject it"
+source = "consensus-specs 2465d6c (#5642), merged on master on 2026-12-08: each such list type declares LIMIT, the count checks and their test cases are removed. The pin of tests/sources.toml is v1.7.0-beta.5, before it"
+class = "fixture-defect"
+reproduce = 'pytest -m archive "bindings/python/tests/parity/test_consensus.py::test_case[tests/mainnet/gloas/operations/parent_execution_payload/pyspec_tests/invalid_too_many_consolidation_requests]"'
+upstream = "As of 2026-12-09, consensus-specs#5642 removes the case, and no release carries that change yet"
+
+[[disagreement]]
+suite = "consensus-spec-tests"
+case = "tests/mainnet/gloas/operations/parent_execution_payload/pyspec_tests/invalid_too_many_withdrawal_requests"
+reason = "EthLib refuses the input at decoding, since its list type has a limit from Gloas, where the case expects the transition to reject it"
+source = "consensus-specs 2465d6c (#5642), merged on master on 2026-12-08: each such list type declares LIMIT, the count checks and their test cases are removed. The pin of tests/sources.toml is v1.7.0-beta.5, before it"
+class = "fixture-defect"
+reproduce = 'pytest -m archive "bindings/python/tests/parity/test_consensus.py::test_case[tests/mainnet/gloas/operations/parent_execution_payload/pyspec_tests/invalid_too_many_withdrawal_requests]"'
+upstream = "As of 2026-12-09, consensus-specs#5642 removes the case, and no release carries that change yet"
+
+[[disagreement]]
+suite = "consensus-spec-tests"
+case = "tests/mainnet/gloas/sanity/blocks/pyspec_tests/invalid_old_style_deposit_rejected"
+reason = "EthLib refuses the input at decoding, since its list type has a limit from Gloas, where the case expects the transition to reject it"
+source = "consensus-specs 2465d6c (#5642), merged on master on 2026-12-08: each such list type declares LIMIT, the count checks and their test cases are removed. The pin of tests/sources.toml is v1.7.0-beta.5, before it"
+class = "fixture-defect"
+reproduce = 'pytest -m archive "bindings/python/tests/parity/test_consensus.py::test_case[tests/mainnet/gloas/sanity/blocks/pyspec_tests/invalid_old_style_deposit_rejected]"'
+upstream = "As of 2026-12-09, consensus-specs#5642 removes the case, and no release carries that change yet"
+
+[[disagreement]]
+suite = "consensus-spec-tests"
+case = "tests/mainnet/gloas/sanity/blocks/pyspec_tests/invalid_too_many_attestations"
+reason = "EthLib refuses the input at decoding, since its list type has a limit from Gloas, where the case expects the transition to reject it"
+source = "consensus-specs 2465d6c (#5642), merged on master on 2026-12-08: each such list type declares LIMIT, the count checks and their test cases are removed. The pin of tests/sources.toml is v1.7.0-beta.5, before it"
+class = "fixture-defect"
+reproduce = 'pytest -m archive "bindings/python/tests/parity/test_consensus.py::test_case[tests/mainnet/gloas/sanity/blocks/pyspec_tests/invalid_too_many_attestations]"'
+upstream = "As of 2026-12-09, consensus-specs#5642 removes the case, and no release carries that change yet"
+
+[[disagreement]]
+suite = "consensus-spec-tests"
+case = "tests/mainnet/gloas/sanity/blocks/pyspec_tests/invalid_too_many_attester_slashings"
+reason = "EthLib refuses the input at decoding, since its list type has a limit from Gloas, where the case expects the transition to reject it"
+source = "consensus-specs 2465d6c (#5642), merged on master on 2026-12-08: each such list type declares LIMIT, the count checks and their test cases are removed. The pin of tests/sources.toml is v1.7.0-beta.5, before it"
+class = "fixture-defect"
+reproduce = 'pytest -m archive "bindings/python/tests/parity/test_consensus.py::test_case[tests/mainnet/gloas/sanity/blocks/pyspec_tests/invalid_too_many_attester_slashings]"'
+upstream = "As of 2026-12-09, consensus-specs#5642 removes the case, and no release carries that change yet"
+
+[[disagreement]]
+suite = "consensus-spec-tests"
+case = "tests/mainnet/gloas/sanity/blocks/pyspec_tests/invalid_too_many_bls_to_execution_changes"
+reason = "EthLib refuses the input at decoding, since its list type has a limit from Gloas, where the case expects the transition to reject it"
+source = "consensus-specs 2465d6c (#5642), merged on master on 2026-12-08: each such list type declares LIMIT, the count checks and their test cases are removed. The pin of tests/sources.toml is v1.7.0-beta.5, before it"
+class = "fixture-defect"
+reproduce = 'pytest -m archive "bindings/python/tests/parity/test_consensus.py::test_case[tests/mainnet/gloas/sanity/blocks/pyspec_tests/invalid_too_many_bls_to_execution_changes]"'
+upstream = "As of 2026-12-09, consensus-specs#5642 removes the case, and no release carries that change yet"
+
+[[disagreement]]
+suite = "consensus-spec-tests"
+case = "tests/mainnet/gloas/sanity/blocks/pyspec_tests/invalid_too_many_deposits"
+reason = "EthLib refuses the input at decoding, since its list type has a limit from Gloas, where the case expects the transition to reject it"
+source = "consensus-specs 2465d6c (#5642), merged on master on 2026-12-08: each such list type declares LIMIT, the count checks and their test cases are removed. The pin of tests/sources.toml is v1.7.0-beta.5, before it"
+class = "fixture-defect"
+reproduce = 'pytest -m archive "bindings/python/tests/parity/test_consensus.py::test_case[tests/mainnet/gloas/sanity/blocks/pyspec_tests/invalid_too_many_deposits]"'
+upstream = "As of 2026-12-09, consensus-specs#5642 removes the case, and no release carries that change yet"
+
+[[disagreement]]
+suite = "consensus-spec-tests"
+case = "tests/mainnet/gloas/sanity/blocks/pyspec_tests/invalid_too_many_payload_attestations"
+reason = "EthLib refuses the input at decoding, since its list type has a limit from Gloas, where the case expects the transition to reject it"
+source = "consensus-specs 2465d6c (#5642), merged on master on 2026-12-08: each such list type declares LIMIT, the count checks and their test cases are removed. The pin of tests/sources.toml is v1.7.0-beta.5, before it"
+class = "fixture-defect"
+reproduce = 'pytest -m archive "bindings/python/tests/parity/test_consensus.py::test_case[tests/mainnet/gloas/sanity/blocks/pyspec_tests/invalid_too_many_payload_attestations]"'
+upstream = "As of 2026-12-09, consensus-specs#5642 removes the case, and no release carries that change yet"
+
+[[disagreement]]
+suite = "consensus-spec-tests"
+case = "tests/mainnet/gloas/sanity/blocks/pyspec_tests/invalid_too_many_proposer_slashings"
+reason = "EthLib refuses the input at decoding, since its list type has a limit from Gloas, where the case expects the transition to reject it"
+source = "consensus-specs 2465d6c (#5642), merged on master on 2026-12-08: each such list type declares LIMIT, the count checks and their test cases are removed. The pin of tests/sources.toml is v1.7.0-beta.5, before it"
+class = "fixture-defect"
+reproduce = 'pytest -m archive "bindings/python/tests/parity/test_consensus.py::test_case[tests/mainnet/gloas/sanity/blocks/pyspec_tests/invalid_too_many_proposer_slashings]"'
+upstream = "As of 2026-12-09, consensus-specs#5642 removes the case, and no release carries that change yet"
+
+[[disagreement]]
+suite = "consensus-spec-tests"
+case = "tests/mainnet/gloas/sanity/blocks/pyspec_tests/invalid_too_many_voluntary_exits"
+reason = "EthLib refuses the input at decoding, since its list type has a limit from Gloas, where the case expects the transition to reject it"
+source = "consensus-specs 2465d6c (#5642), merged on master on 2026-12-08: each such list type declares LIMIT, the count checks and their test cases are removed. The pin of tests/sources.toml is v1.7.0-beta.5, before it"
+class = "fixture-defect"
+reproduce = 'pytest -m archive "bindings/python/tests/parity/test_consensus.py::test_case[tests/mainnet/gloas/sanity/blocks/pyspec_tests/invalid_too_many_voluntary_exits]"'
+upstream = "As of 2026-12-09, consensus-specs#5642 removes the case, and no release carries that change yet"
+
+[[disagreement]]
+suite = "consensus-spec-tests"
+case = "tests/mainnet/heze/networking/gossip_beacon_block/pyspec_tests/gossip_beacon_block__reject_too_many_attestations"
+reason = "EthLib refuses the message at decoding, since its list type has a limit from Gloas, where the case expects a named gossip rejection"
+source = "consensus-specs 2465d6c (#5642), merged on master on 2026-12-08: each such list type declares LIMIT, the count checks and their test cases are removed. The pin of tests/sources.toml is v1.7.0-beta.5, before it"
+class = "fixture-defect"
+reproduce = 'pytest -m archive "bindings/python/tests/parity/test_consensus.py::test_case[tests/mainnet/heze/networking/gossip_beacon_block/pyspec_tests/gossip_beacon_block__reject_too_many_attestations]"'
+upstream = "As of 2026-12-09, consensus-specs#5642 removes the case, and no release carries that change yet"
+
+[[disagreement]]
+suite = "consensus-spec-tests"
+case = "tests/mainnet/heze/networking/gossip_beacon_block/pyspec_tests/gossip_beacon_block__reject_too_many_attester_slashings"
+reason = "EthLib refuses the message at decoding, since its list type has a limit from Gloas, where the case expects a named gossip rejection"
+source = "consensus-specs 2465d6c (#5642), merged on master on 2026-12-08: each such list type declares LIMIT, the count checks and their test cases are removed. The pin of tests/sources.toml is v1.7.0-beta.5, before it"
+class = "fixture-defect"
+reproduce = 'pytest -m archive "bindings/python/tests/parity/test_consensus.py::test_case[tests/mainnet/heze/networking/gossip_beacon_block/pyspec_tests/gossip_beacon_block__reject_too_many_attester_slashings]"'
+upstream = "As of 2026-12-09, consensus-specs#5642 removes the case, and no release carries that change yet"
+
+[[disagreement]]
+suite = "consensus-spec-tests"
+case = "tests/mainnet/heze/networking/gossip_beacon_block/pyspec_tests/gossip_beacon_block__reject_too_many_bls_to_execution_changes"
+reason = "EthLib refuses the message at decoding, since its list type has a limit from Gloas, where the case expects a named gossip rejection"
+source = "consensus-specs 2465d6c (#5642), merged on master on 2026-12-08: each such list type declares LIMIT, the count checks and their test cases are removed. The pin of tests/sources.toml is v1.7.0-beta.5, before it"
+class = "fixture-defect"
+reproduce = 'pytest -m archive "bindings/python/tests/parity/test_consensus.py::test_case[tests/mainnet/heze/networking/gossip_beacon_block/pyspec_tests/gossip_beacon_block__reject_too_many_bls_to_execution_changes]"'
+upstream = "As of 2026-12-09, consensus-specs#5642 removes the case, and no release carries that change yet"
+
+[[disagreement]]
+suite = "consensus-spec-tests"
+case = "tests/mainnet/heze/networking/gossip_beacon_block/pyspec_tests/gossip_beacon_block__reject_too_many_parent_builder_deposit_requests"
+reason = "EthLib refuses the message at decoding, since its list type has a limit from Gloas, where the case expects a named gossip rejection"
+source = "consensus-specs 2465d6c (#5642), merged on master on 2026-12-08: each such list type declares LIMIT, the count checks and their test cases are removed. The pin of tests/sources.toml is v1.7.0-beta.5, before it"
+class = "fixture-defect"
+reproduce = 'pytest -m archive "bindings/python/tests/parity/test_consensus.py::test_case[tests/mainnet/heze/networking/gossip_beacon_block/pyspec_tests/gossip_beacon_block__reject_too_many_parent_builder_deposit_requests]"'
+upstream = "As of 2026-12-09, consensus-specs#5642 removes the case, and no release carries that change yet"
+
+[[disagreement]]
+suite = "consensus-spec-tests"
+case = "tests/mainnet/heze/networking/gossip_beacon_block/pyspec_tests/gossip_beacon_block__reject_too_many_parent_builder_exit_requests"
+reason = "EthLib refuses the message at decoding, since its list type has a limit from Gloas, where the case expects a named gossip rejection"
+source = "consensus-specs 2465d6c (#5642), merged on master on 2026-12-08: each such list type declares LIMIT, the count checks and their test cases are removed. The pin of tests/sources.toml is v1.7.0-beta.5, before it"
+class = "fixture-defect"
+reproduce = 'pytest -m archive "bindings/python/tests/parity/test_consensus.py::test_case[tests/mainnet/heze/networking/gossip_beacon_block/pyspec_tests/gossip_beacon_block__reject_too_many_parent_builder_exit_requests]"'
+upstream = "As of 2026-12-09, consensus-specs#5642 removes the case, and no release carries that change yet"
+
+[[disagreement]]
+suite = "consensus-spec-tests"
+case = "tests/mainnet/heze/networking/gossip_beacon_block/pyspec_tests/gossip_beacon_block__reject_too_many_parent_consolidation_requests"
+reason = "EthLib refuses the message at decoding, since its list type has a limit from Gloas, where the case expects a named gossip rejection"
+source = "consensus-specs 2465d6c (#5642), merged on master on 2026-12-08: each such list type declares LIMIT, the count checks and their test cases are removed. The pin of tests/sources.toml is v1.7.0-beta.5, before it"
+class = "fixture-defect"
+reproduce = 'pytest -m archive "bindings/python/tests/parity/test_consensus.py::test_case[tests/mainnet/heze/networking/gossip_beacon_block/pyspec_tests/gossip_beacon_block__reject_too_many_parent_consolidation_requests]"'
+upstream = "As of 2026-12-09, consensus-specs#5642 removes the case, and no release carries that change yet"
+
+[[disagreement]]
+suite = "consensus-spec-tests"
+case = "tests/mainnet/heze/networking/gossip_beacon_block/pyspec_tests/gossip_beacon_block__reject_too_many_parent_withdrawal_requests"
+reason = "EthLib refuses the message at decoding, since its list type has a limit from Gloas, where the case expects a named gossip rejection"
+source = "consensus-specs 2465d6c (#5642), merged on master on 2026-12-08: each such list type declares LIMIT, the count checks and their test cases are removed. The pin of tests/sources.toml is v1.7.0-beta.5, before it"
+class = "fixture-defect"
+reproduce = 'pytest -m archive "bindings/python/tests/parity/test_consensus.py::test_case[tests/mainnet/heze/networking/gossip_beacon_block/pyspec_tests/gossip_beacon_block__reject_too_many_parent_withdrawal_requests]"'
+upstream = "As of 2026-12-09, consensus-specs#5642 removes the case, and no release carries that change yet"
+
+[[disagreement]]
+suite = "consensus-spec-tests"
+case = "tests/mainnet/heze/networking/gossip_beacon_block/pyspec_tests/gossip_beacon_block__reject_too_many_payload_attestations"
+reason = "EthLib refuses the message at decoding, since its list type has a limit from Gloas, where the case expects a named gossip rejection"
+source = "consensus-specs 2465d6c (#5642), merged on master on 2026-12-08: each such list type declares LIMIT, the count checks and their test cases are removed. The pin of tests/sources.toml is v1.7.0-beta.5, before it"
+class = "fixture-defect"
+reproduce = 'pytest -m archive "bindings/python/tests/parity/test_consensus.py::test_case[tests/mainnet/heze/networking/gossip_beacon_block/pyspec_tests/gossip_beacon_block__reject_too_many_payload_attestations]"'
+upstream = "As of 2026-12-09, consensus-specs#5642 removes the case, and no release carries that change yet"
+
+[[disagreement]]
+suite = "consensus-spec-tests"
+case = "tests/mainnet/heze/networking/gossip_beacon_block/pyspec_tests/gossip_beacon_block__reject_too_many_proposer_slashings"
+reason = "EthLib refuses the message at decoding, since its list type has a limit from Gloas, where the case expects a named gossip rejection"
+source = "consensus-specs 2465d6c (#5642), merged on master on 2026-12-08: each such list type declares LIMIT, the count checks and their test cases are removed. The pin of tests/sources.toml is v1.7.0-beta.5, before it"
+class = "fixture-defect"
+reproduce = 'pytest -m archive "bindings/python/tests/parity/test_consensus.py::test_case[tests/mainnet/heze/networking/gossip_beacon_block/pyspec_tests/gossip_beacon_block__reject_too_many_proposer_slashings]"'
+upstream = "As of 2026-12-09, consensus-specs#5642 removes the case, and no release carries that change yet"
+
+[[disagreement]]
+suite = "consensus-spec-tests"
+case = "tests/mainnet/heze/networking/gossip_beacon_block/pyspec_tests/gossip_beacon_block__reject_too_many_voluntary_exits"
+reason = "EthLib refuses the message at decoding, since its list type has a limit from Gloas, where the case expects a named gossip rejection"
+source = "consensus-specs 2465d6c (#5642), merged on master on 2026-12-08: each such list type declares LIMIT, the count checks and their test cases are removed. The pin of tests/sources.toml is v1.7.0-beta.5, before it"
+class = "fixture-defect"
+reproduce = 'pytest -m archive "bindings/python/tests/parity/test_consensus.py::test_case[tests/mainnet/heze/networking/gossip_beacon_block/pyspec_tests/gossip_beacon_block__reject_too_many_voluntary_exits]"'
+upstream = "As of 2026-12-09, consensus-specs#5642 removes the case, and no release carries that change yet"
+
+[[disagreement]]
+suite = "consensus-spec-tests"
+case = "tests/mainnet/heze/networking/gossip_execution_payload_envelope/pyspec_tests/gossip_execution_payload_envelope__reject_too_many_builder_deposit_requests"
+reason = "EthLib refuses the message at decoding, since its list type has a limit from Gloas, where the case expects a named gossip rejection"
+source = "consensus-specs 2465d6c (#5642), merged on master on 2026-12-08: each such list type declares LIMIT, the count checks and their test cases are removed. The pin of tests/sources.toml is v1.7.0-beta.5, before it"
+class = "fixture-defect"
+reproduce = 'pytest -m archive "bindings/python/tests/parity/test_consensus.py::test_case[tests/mainnet/heze/networking/gossip_execution_payload_envelope/pyspec_tests/gossip_execution_payload_envelope__reject_too_many_builder_deposit_requests]"'
+upstream = "As of 2026-12-09, consensus-specs#5642 removes the case, and no release carries that change yet"
+
+[[disagreement]]
+suite = "consensus-spec-tests"
+case = "tests/mainnet/heze/networking/gossip_execution_payload_envelope/pyspec_tests/gossip_execution_payload_envelope__reject_too_many_builder_exit_requests"
+reason = "EthLib refuses the message at decoding, since its list type has a limit from Gloas, where the case expects a named gossip rejection"
+source = "consensus-specs 2465d6c (#5642), merged on master on 2026-12-08: each such list type declares LIMIT, the count checks and their test cases are removed. The pin of tests/sources.toml is v1.7.0-beta.5, before it"
+class = "fixture-defect"
+reproduce = 'pytest -m archive "bindings/python/tests/parity/test_consensus.py::test_case[tests/mainnet/heze/networking/gossip_execution_payload_envelope/pyspec_tests/gossip_execution_payload_envelope__reject_too_many_builder_exit_requests]"'
+upstream = "As of 2026-12-09, consensus-specs#5642 removes the case, and no release carries that change yet"
+
+[[disagreement]]
+suite = "consensus-spec-tests"
+case = "tests/mainnet/heze/networking/gossip_execution_payload_envelope/pyspec_tests/gossip_execution_payload_envelope__reject_too_many_consolidation_requests"
+reason = "EthLib refuses the message at decoding, since its list type has a limit from Gloas, where the case expects a named gossip rejection"
+source = "consensus-specs 2465d6c (#5642), merged on master on 2026-12-08: each such list type declares LIMIT, the count checks and their test cases are removed. The pin of tests/sources.toml is v1.7.0-beta.5, before it"
+class = "fixture-defect"
+reproduce = 'pytest -m archive "bindings/python/tests/parity/test_consensus.py::test_case[tests/mainnet/heze/networking/gossip_execution_payload_envelope/pyspec_tests/gossip_execution_payload_envelope__reject_too_many_consolidation_requests]"'
+upstream = "As of 2026-12-09, consensus-specs#5642 removes the case, and no release carries that change yet"
+
+[[disagreement]]
+suite = "consensus-spec-tests"
+case = "tests/mainnet/heze/networking/gossip_execution_payload_envelope/pyspec_tests/gossip_execution_payload_envelope__reject_too_many_withdrawal_requests"
+reason = "EthLib refuses the message at decoding, since its list type has a limit from Gloas, where the case expects a named gossip rejection"
+source = "consensus-specs 2465d6c (#5642), merged on master on 2026-12-08: each such list type declares LIMIT, the count checks and their test cases are removed. The pin of tests/sources.toml is v1.7.0-beta.5, before it"
+class = "fixture-defect"
+reproduce = 'pytest -m archive "bindings/python/tests/parity/test_consensus.py::test_case[tests/mainnet/heze/networking/gossip_execution_payload_envelope/pyspec_tests/gossip_execution_payload_envelope__reject_too_many_withdrawal_requests]"'
+upstream = "As of 2026-12-09, consensus-specs#5642 removes the case, and no release carries that change yet"
+
+[[disagreement]]
+suite = "consensus-spec-tests"
+case = "tests/mainnet/heze/networking/gossip_execution_payload_envelope/pyspec_tests/gossip_execution_payload_envelope__reject_too_many_withdrawals"
+reason = "EthLib refuses the message at decoding, since its list type has a limit from Gloas, where the case expects a named gossip rejection"
+source = "consensus-specs 2465d6c (#5642), merged on master on 2026-12-08: each such list type declares LIMIT, the count checks and their test cases are removed. The pin of tests/sources.toml is v1.7.0-beta.5, before it"
+class = "fixture-defect"
+reproduce = 'pytest -m archive "bindings/python/tests/parity/test_consensus.py::test_case[tests/mainnet/heze/networking/gossip_execution_payload_envelope/pyspec_tests/gossip_execution_payload_envelope__reject_too_many_withdrawals]"'
+upstream = "As of 2026-12-09, consensus-specs#5642 removes the case, and no release carries that change yet"
+
+[[disagreement]]
+suite = "consensus-spec-tests"
+case = "tests/mainnet/heze/operations/parent_execution_payload/pyspec_tests/invalid_too_many_builder_deposit_requests"
+reason = "EthLib refuses the input at decoding, since its list type has a limit from Gloas, where the case expects the transition to reject it"
+source = "consensus-specs 2465d6c (#5642), merged on master on 2026-12-08: each such list type declares LIMIT, the count checks and their test cases are removed. The pin of tests/sources.toml is v1.7.0-beta.5, before it"
+class = "fixture-defect"
+reproduce = 'pytest -m archive "bindings/python/tests/parity/test_consensus.py::test_case[tests/mainnet/heze/operations/parent_execution_payload/pyspec_tests/invalid_too_many_builder_deposit_requests]"'
+upstream = "As of 2026-12-09, consensus-specs#5642 removes the case, and no release carries that change yet"
+
+[[disagreement]]
+suite = "consensus-spec-tests"
+case = "tests/mainnet/heze/operations/parent_execution_payload/pyspec_tests/invalid_too_many_builder_exit_requests"
+reason = "EthLib refuses the input at decoding, since its list type has a limit from Gloas, where the case expects the transition to reject it"
+source = "consensus-specs 2465d6c (#5642), merged on master on 2026-12-08: each such list type declares LIMIT, the count checks and their test cases are removed. The pin of tests/sources.toml is v1.7.0-beta.5, before it"
+class = "fixture-defect"
+reproduce = 'pytest -m archive "bindings/python/tests/parity/test_consensus.py::test_case[tests/mainnet/heze/operations/parent_execution_payload/pyspec_tests/invalid_too_many_builder_exit_requests]"'
+upstream = "As of 2026-12-09, consensus-specs#5642 removes the case, and no release carries that change yet"
+
+[[disagreement]]
+suite = "consensus-spec-tests"
+case = "tests/mainnet/heze/operations/parent_execution_payload/pyspec_tests/invalid_too_many_consolidation_requests"
+reason = "EthLib refuses the input at decoding, since its list type has a limit from Gloas, where the case expects the transition to reject it"
+source = "consensus-specs 2465d6c (#5642), merged on master on 2026-12-08: each such list type declares LIMIT, the count checks and their test cases are removed. The pin of tests/sources.toml is v1.7.0-beta.5, before it"
+class = "fixture-defect"
+reproduce = 'pytest -m archive "bindings/python/tests/parity/test_consensus.py::test_case[tests/mainnet/heze/operations/parent_execution_payload/pyspec_tests/invalid_too_many_consolidation_requests]"'
+upstream = "As of 2026-12-09, consensus-specs#5642 removes the case, and no release carries that change yet"
+
+[[disagreement]]
+suite = "consensus-spec-tests"
+case = "tests/mainnet/heze/operations/parent_execution_payload/pyspec_tests/invalid_too_many_withdrawal_requests"
+reason = "EthLib refuses the input at decoding, since its list type has a limit from Gloas, where the case expects the transition to reject it"
+source = "consensus-specs 2465d6c (#5642), merged on master on 2026-12-08: each such list type declares LIMIT, the count checks and their test cases are removed. The pin of tests/sources.toml is v1.7.0-beta.5, before it"
+class = "fixture-defect"
+reproduce = 'pytest -m archive "bindings/python/tests/parity/test_consensus.py::test_case[tests/mainnet/heze/operations/parent_execution_payload/pyspec_tests/invalid_too_many_withdrawal_requests]"'
+upstream = "As of 2026-12-09, consensus-specs#5642 removes the case, and no release carries that change yet"
+
+[[disagreement]]
+suite = "consensus-spec-tests"
+case = "tests/mainnet/heze/sanity/blocks/pyspec_tests/invalid_too_many_attestations"
+reason = "EthLib refuses the input at decoding, since its list type has a limit from Gloas, where the case expects the transition to reject it"
+source = "consensus-specs 2465d6c (#5642), merged on master on 2026-12-08: each such list type declares LIMIT, the count checks and their test cases are removed. The pin of tests/sources.toml is v1.7.0-beta.5, before it"
+class = "fixture-defect"
+reproduce = 'pytest -m archive "bindings/python/tests/parity/test_consensus.py::test_case[tests/mainnet/heze/sanity/blocks/pyspec_tests/invalid_too_many_attestations]"'
+upstream = "As of 2026-12-09, consensus-specs#5642 removes the case, and no release carries that change yet"
+
+[[disagreement]]
+suite = "consensus-spec-tests"
+case = "tests/mainnet/heze/sanity/blocks/pyspec_tests/invalid_too_many_attester_slashings"
+reason = "EthLib refuses the input at decoding, since its list type has a limit from Gloas, where the case expects the transition to reject it"
+source = "consensus-specs 2465d6c (#5642), merged on master on 2026-12-08: each such list type declares LIMIT, the count checks and their test cases are removed. The pin of tests/sources.toml is v1.7.0-beta.5, before it"
+class = "fixture-defect"
+reproduce = 'pytest -m archive "bindings/python/tests/parity/test_consensus.py::test_case[tests/mainnet/heze/sanity/blocks/pyspec_tests/invalid_too_many_attester_slashings]"'
+upstream = "As of 2026-12-09, consensus-specs#5642 removes the case, and no release carries that change yet"
+
+[[disagreement]]
+suite = "consensus-spec-tests"
+case = "tests/mainnet/heze/sanity/blocks/pyspec_tests/invalid_too_many_bls_to_execution_changes"
+reason = "EthLib refuses the input at decoding, since its list type has a limit from Gloas, where the case expects the transition to reject it"
+source = "consensus-specs 2465d6c (#5642), merged on master on 2026-12-08: each such list type declares LIMIT, the count checks and their test cases are removed. The pin of tests/sources.toml is v1.7.0-beta.5, before it"
+class = "fixture-defect"
+reproduce = 'pytest -m archive "bindings/python/tests/parity/test_consensus.py::test_case[tests/mainnet/heze/sanity/blocks/pyspec_tests/invalid_too_many_bls_to_execution_changes]"'
+upstream = "As of 2026-12-09, consensus-specs#5642 removes the case, and no release carries that change yet"
+
+[[disagreement]]
+suite = "consensus-spec-tests"
+case = "tests/mainnet/heze/sanity/blocks/pyspec_tests/invalid_too_many_payload_attestations"
+reason = "EthLib refuses the input at decoding, since its list type has a limit from Gloas, where the case expects the transition to reject it"
+source = "consensus-specs 2465d6c (#5642), merged on master on 2026-12-08: each such list type declares LIMIT, the count checks and their test cases are removed. The pin of tests/sources.toml is v1.7.0-beta.5, before it"
+class = "fixture-defect"
+reproduce = 'pytest -m archive "bindings/python/tests/parity/test_consensus.py::test_case[tests/mainnet/heze/sanity/blocks/pyspec_tests/invalid_too_many_payload_attestations]"'
+upstream = "As of 2026-12-09, consensus-specs#5642 removes the case, and no release carries that change yet"
+
+[[disagreement]]
+suite = "consensus-spec-tests"
+case = "tests/mainnet/heze/sanity/blocks/pyspec_tests/invalid_too_many_proposer_slashings"
+reason = "EthLib refuses the input at decoding, since its list type has a limit from Gloas, where the case expects the transition to reject it"
+source = "consensus-specs 2465d6c (#5642), merged on master on 2026-12-08: each such list type declares LIMIT, the count checks and their test cases are removed. The pin of tests/sources.toml is v1.7.0-beta.5, before it"
+class = "fixture-defect"
+reproduce = 'pytest -m archive "bindings/python/tests/parity/test_consensus.py::test_case[tests/mainnet/heze/sanity/blocks/pyspec_tests/invalid_too_many_proposer_slashings]"'
+upstream = "As of 2026-12-09, consensus-specs#5642 removes the case, and no release carries that change yet"
+
+[[disagreement]]
+suite = "consensus-spec-tests"
+case = "tests/mainnet/heze/sanity/blocks/pyspec_tests/invalid_too_many_voluntary_exits"
+reason = "EthLib refuses the input at decoding, since its list type has a limit from Gloas, where the case expects the transition to reject it"
+source = "consensus-specs 2465d6c (#5642), merged on master on 2026-12-08: each such list type declares LIMIT, the count checks and their test cases are removed. The pin of tests/sources.toml is v1.7.0-beta.5, before it"
+class = "fixture-defect"
+reproduce = 'pytest -m archive "bindings/python/tests/parity/test_consensus.py::test_case[tests/mainnet/heze/sanity/blocks/pyspec_tests/invalid_too_many_voluntary_exits]"'
+upstream = "As of 2026-12-09, consensus-specs#5642 removes the case, and no release carries that change yet"
+
+[[disagreement]]
+suite = "consensus-spec-tests"
+case = "tests/minimal/gloas/networking/gossip_beacon_block/pyspec_tests/gossip_beacon_block__reject_contains_deposits"
+reason = "EthLib refuses the message at decoding, since its list type has a limit from Gloas, where the case expects a named gossip rejection"
+source = "consensus-specs 2465d6c (#5642), merged on master on 2026-12-08: each such list type declares LIMIT, the count checks and their test cases are removed. The pin of tests/sources.toml is v1.7.0-beta.5, before it"
+class = "fixture-defect"
+reproduce = 'pytest -m archive "bindings/python/tests/parity/test_consensus.py::test_case[tests/minimal/gloas/networking/gossip_beacon_block/pyspec_tests/gossip_beacon_block__reject_contains_deposits]"'
+upstream = "As of 2026-12-09, consensus-specs#5642 removes the case, and no release carries that change yet"
+
+[[disagreement]]
+suite = "consensus-spec-tests"
+case = "tests/minimal/gloas/networking/gossip_beacon_block/pyspec_tests/gossip_beacon_block__reject_too_many_attestations"
+reason = "EthLib refuses the message at decoding, since its list type has a limit from Gloas, where the case expects a named gossip rejection"
+source = "consensus-specs 2465d6c (#5642), merged on master on 2026-12-08: each such list type declares LIMIT, the count checks and their test cases are removed. The pin of tests/sources.toml is v1.7.0-beta.5, before it"
+class = "fixture-defect"
+reproduce = 'pytest -m archive "bindings/python/tests/parity/test_consensus.py::test_case[tests/minimal/gloas/networking/gossip_beacon_block/pyspec_tests/gossip_beacon_block__reject_too_many_attestations]"'
+upstream = "As of 2026-12-09, consensus-specs#5642 removes the case, and no release carries that change yet"
+
+[[disagreement]]
+suite = "consensus-spec-tests"
+case = "tests/minimal/gloas/networking/gossip_beacon_block/pyspec_tests/gossip_beacon_block__reject_too_many_attester_slashings"
+reason = "EthLib refuses the message at decoding, since its list type has a limit from Gloas, where the case expects a named gossip rejection"
+source = "consensus-specs 2465d6c (#5642), merged on master on 2026-12-08: each such list type declares LIMIT, the count checks and their test cases are removed. The pin of tests/sources.toml is v1.7.0-beta.5, before it"
+class = "fixture-defect"
+reproduce = 'pytest -m archive "bindings/python/tests/parity/test_consensus.py::test_case[tests/minimal/gloas/networking/gossip_beacon_block/pyspec_tests/gossip_beacon_block__reject_too_many_attester_slashings]"'
+upstream = "As of 2026-12-09, consensus-specs#5642 removes the case, and no release carries that change yet"
+
+[[disagreement]]
+suite = "consensus-spec-tests"
+case = "tests/minimal/gloas/networking/gossip_beacon_block/pyspec_tests/gossip_beacon_block__reject_too_many_bls_to_execution_changes"
+reason = "EthLib refuses the message at decoding, since its list type has a limit from Gloas, where the case expects a named gossip rejection"
+source = "consensus-specs 2465d6c (#5642), merged on master on 2026-12-08: each such list type declares LIMIT, the count checks and their test cases are removed. The pin of tests/sources.toml is v1.7.0-beta.5, before it"
+class = "fixture-defect"
+reproduce = 'pytest -m archive "bindings/python/tests/parity/test_consensus.py::test_case[tests/minimal/gloas/networking/gossip_beacon_block/pyspec_tests/gossip_beacon_block__reject_too_many_bls_to_execution_changes]"'
+upstream = "As of 2026-12-09, consensus-specs#5642 removes the case, and no release carries that change yet"
+
+[[disagreement]]
+suite = "consensus-spec-tests"
+case = "tests/minimal/gloas/networking/gossip_beacon_block/pyspec_tests/gossip_beacon_block__reject_too_many_parent_builder_deposit_requests"
+reason = "EthLib refuses the message at decoding, since its list type has a limit from Gloas, where the case expects a named gossip rejection"
+source = "consensus-specs 2465d6c (#5642), merged on master on 2026-12-08: each such list type declares LIMIT, the count checks and their test cases are removed. The pin of tests/sources.toml is v1.7.0-beta.5, before it"
+class = "fixture-defect"
+reproduce = 'pytest -m archive "bindings/python/tests/parity/test_consensus.py::test_case[tests/minimal/gloas/networking/gossip_beacon_block/pyspec_tests/gossip_beacon_block__reject_too_many_parent_builder_deposit_requests]"'
+upstream = "As of 2026-12-09, consensus-specs#5642 removes the case, and no release carries that change yet"
+
+[[disagreement]]
+suite = "consensus-spec-tests"
+case = "tests/minimal/gloas/networking/gossip_beacon_block/pyspec_tests/gossip_beacon_block__reject_too_many_parent_builder_exit_requests"
+reason = "EthLib refuses the message at decoding, since its list type has a limit from Gloas, where the case expects a named gossip rejection"
+source = "consensus-specs 2465d6c (#5642), merged on master on 2026-12-08: each such list type declares LIMIT, the count checks and their test cases are removed. The pin of tests/sources.toml is v1.7.0-beta.5, before it"
+class = "fixture-defect"
+reproduce = 'pytest -m archive "bindings/python/tests/parity/test_consensus.py::test_case[tests/minimal/gloas/networking/gossip_beacon_block/pyspec_tests/gossip_beacon_block__reject_too_many_parent_builder_exit_requests]"'
+upstream = "As of 2026-12-09, consensus-specs#5642 removes the case, and no release carries that change yet"
+
+[[disagreement]]
+suite = "consensus-spec-tests"
+case = "tests/minimal/gloas/networking/gossip_beacon_block/pyspec_tests/gossip_beacon_block__reject_too_many_parent_consolidation_requests"
+reason = "EthLib refuses the message at decoding, since its list type has a limit from Gloas, where the case expects a named gossip rejection"
+source = "consensus-specs 2465d6c (#5642), merged on master on 2026-12-08: each such list type declares LIMIT, the count checks and their test cases are removed. The pin of tests/sources.toml is v1.7.0-beta.5, before it"
+class = "fixture-defect"
+reproduce = 'pytest -m archive "bindings/python/tests/parity/test_consensus.py::test_case[tests/minimal/gloas/networking/gossip_beacon_block/pyspec_tests/gossip_beacon_block__reject_too_many_parent_consolidation_requests]"'
+upstream = "As of 2026-12-09, consensus-specs#5642 removes the case, and no release carries that change yet"
+
+[[disagreement]]
+suite = "consensus-spec-tests"
+case = "tests/minimal/gloas/networking/gossip_beacon_block/pyspec_tests/gossip_beacon_block__reject_too_many_parent_withdrawal_requests"
+reason = "EthLib refuses the message at decoding, since its list type has a limit from Gloas, where the case expects a named gossip rejection"
+source = "consensus-specs 2465d6c (#5642), merged on master on 2026-12-08: each such list type declares LIMIT, the count checks and their test cases are removed. The pin of tests/sources.toml is v1.7.0-beta.5, before it"
+class = "fixture-defect"
+reproduce = 'pytest -m archive "bindings/python/tests/parity/test_consensus.py::test_case[tests/minimal/gloas/networking/gossip_beacon_block/pyspec_tests/gossip_beacon_block__reject_too_many_parent_withdrawal_requests]"'
+upstream = "As of 2026-12-09, consensus-specs#5642 removes the case, and no release carries that change yet"
+
+[[disagreement]]
+suite = "consensus-spec-tests"
+case = "tests/minimal/gloas/networking/gossip_beacon_block/pyspec_tests/gossip_beacon_block__reject_too_many_payload_attestations"
+reason = "EthLib refuses the message at decoding, since its list type has a limit from Gloas, where the case expects a named gossip rejection"
+source = "consensus-specs 2465d6c (#5642), merged on master on 2026-12-08: each such list type declares LIMIT, the count checks and their test cases are removed. The pin of tests/sources.toml is v1.7.0-beta.5, before it"
+class = "fixture-defect"
+reproduce = 'pytest -m archive "bindings/python/tests/parity/test_consensus.py::test_case[tests/minimal/gloas/networking/gossip_beacon_block/pyspec_tests/gossip_beacon_block__reject_too_many_payload_attestations]"'
+upstream = "As of 2026-12-09, consensus-specs#5642 removes the case, and no release carries that change yet"
+
+[[disagreement]]
+suite = "consensus-spec-tests"
+case = "tests/minimal/gloas/networking/gossip_beacon_block/pyspec_tests/gossip_beacon_block__reject_too_many_proposer_slashings"
+reason = "EthLib refuses the message at decoding, since its list type has a limit from Gloas, where the case expects a named gossip rejection"
+source = "consensus-specs 2465d6c (#5642), merged on master on 2026-12-08: each such list type declares LIMIT, the count checks and their test cases are removed. The pin of tests/sources.toml is v1.7.0-beta.5, before it"
+class = "fixture-defect"
+reproduce = 'pytest -m archive "bindings/python/tests/parity/test_consensus.py::test_case[tests/minimal/gloas/networking/gossip_beacon_block/pyspec_tests/gossip_beacon_block__reject_too_many_proposer_slashings]"'
+upstream = "As of 2026-12-09, consensus-specs#5642 removes the case, and no release carries that change yet"
+
+[[disagreement]]
+suite = "consensus-spec-tests"
+case = "tests/minimal/gloas/networking/gossip_beacon_block/pyspec_tests/gossip_beacon_block__reject_too_many_voluntary_exits"
+reason = "EthLib refuses the message at decoding, since its list type has a limit from Gloas, where the case expects a named gossip rejection"
+source = "consensus-specs 2465d6c (#5642), merged on master on 2026-12-08: each such list type declares LIMIT, the count checks and their test cases are removed. The pin of tests/sources.toml is v1.7.0-beta.5, before it"
+class = "fixture-defect"
+reproduce = 'pytest -m archive "bindings/python/tests/parity/test_consensus.py::test_case[tests/minimal/gloas/networking/gossip_beacon_block/pyspec_tests/gossip_beacon_block__reject_too_many_voluntary_exits]"'
+upstream = "As of 2026-12-09, consensus-specs#5642 removes the case, and no release carries that change yet"
+
+[[disagreement]]
+suite = "consensus-spec-tests"
+case = "tests/minimal/gloas/networking/gossip_execution_payload_envelope/pyspec_tests/gossip_execution_payload_envelope__reject_too_many_builder_deposit_requests"
+reason = "EthLib refuses the message at decoding, since its list type has a limit from Gloas, where the case expects a named gossip rejection"
+source = "consensus-specs 2465d6c (#5642), merged on master on 2026-12-08: each such list type declares LIMIT, the count checks and their test cases are removed. The pin of tests/sources.toml is v1.7.0-beta.5, before it"
+class = "fixture-defect"
+reproduce = 'pytest -m archive "bindings/python/tests/parity/test_consensus.py::test_case[tests/minimal/gloas/networking/gossip_execution_payload_envelope/pyspec_tests/gossip_execution_payload_envelope__reject_too_many_builder_deposit_requests]"'
+upstream = "As of 2026-12-09, consensus-specs#5642 removes the case, and no release carries that change yet"
+
+[[disagreement]]
+suite = "consensus-spec-tests"
+case = "tests/minimal/gloas/networking/gossip_execution_payload_envelope/pyspec_tests/gossip_execution_payload_envelope__reject_too_many_builder_exit_requests"
+reason = "EthLib refuses the message at decoding, since its list type has a limit from Gloas, where the case expects a named gossip rejection"
+source = "consensus-specs 2465d6c (#5642), merged on master on 2026-12-08: each such list type declares LIMIT, the count checks and their test cases are removed. The pin of tests/sources.toml is v1.7.0-beta.5, before it"
+class = "fixture-defect"
+reproduce = 'pytest -m archive "bindings/python/tests/parity/test_consensus.py::test_case[tests/minimal/gloas/networking/gossip_execution_payload_envelope/pyspec_tests/gossip_execution_payload_envelope__reject_too_many_builder_exit_requests]"'
+upstream = "As of 2026-12-09, consensus-specs#5642 removes the case, and no release carries that change yet"
+
+[[disagreement]]
+suite = "consensus-spec-tests"
+case = "tests/minimal/gloas/networking/gossip_execution_payload_envelope/pyspec_tests/gossip_execution_payload_envelope__reject_too_many_consolidation_requests"
+reason = "EthLib refuses the message at decoding, since its list type has a limit from Gloas, where the case expects a named gossip rejection"
+source = "consensus-specs 2465d6c (#5642), merged on master on 2026-12-08: each such list type declares LIMIT, the count checks and their test cases are removed. The pin of tests/sources.toml is v1.7.0-beta.5, before it"
+class = "fixture-defect"
+reproduce = 'pytest -m archive "bindings/python/tests/parity/test_consensus.py::test_case[tests/minimal/gloas/networking/gossip_execution_payload_envelope/pyspec_tests/gossip_execution_payload_envelope__reject_too_many_consolidation_requests]"'
+upstream = "As of 2026-12-09, consensus-specs#5642 removes the case, and no release carries that change yet"
+
+[[disagreement]]
+suite = "consensus-spec-tests"
+case = "tests/minimal/gloas/networking/gossip_execution_payload_envelope/pyspec_tests/gossip_execution_payload_envelope__reject_too_many_withdrawal_requests"
+reason = "EthLib refuses the message at decoding, since its list type has a limit from Gloas, where the case expects a named gossip rejection"
+source = "consensus-specs 2465d6c (#5642), merged on master on 2026-12-08: each such list type declares LIMIT, the count checks and their test cases are removed. The pin of tests/sources.toml is v1.7.0-beta.5, before it"
+class = "fixture-defect"
+reproduce = 'pytest -m archive "bindings/python/tests/parity/test_consensus.py::test_case[tests/minimal/gloas/networking/gossip_execution_payload_envelope/pyspec_tests/gossip_execution_payload_envelope__reject_too_many_withdrawal_requests]"'
+upstream = "As of 2026-12-09, consensus-specs#5642 removes the case, and no release carries that change yet"
+
+[[disagreement]]
+suite = "consensus-spec-tests"
+case = "tests/minimal/gloas/networking/gossip_execution_payload_envelope/pyspec_tests/gossip_execution_payload_envelope__reject_too_many_withdrawals"
+reason = "EthLib refuses the message at decoding, since its list type has a limit from Gloas, where the case expects a named gossip rejection"
+source = "consensus-specs 2465d6c (#5642), merged on master on 2026-12-08: each such list type declares LIMIT, the count checks and their test cases are removed. The pin of tests/sources.toml is v1.7.0-beta.5, before it"
+class = "fixture-defect"
+reproduce = 'pytest -m archive "bindings/python/tests/parity/test_consensus.py::test_case[tests/minimal/gloas/networking/gossip_execution_payload_envelope/pyspec_tests/gossip_execution_payload_envelope__reject_too_many_withdrawals]"'
+upstream = "As of 2026-12-09, consensus-specs#5642 removes the case, and no release carries that change yet"
+
+[[disagreement]]
+suite = "consensus-spec-tests"
+case = "tests/minimal/gloas/operations/attester_slashing/pyspec_tests/invalid_too_many_attesting_indices"
+reason = "EthLib refuses the input at decoding, since its list type has a limit from Gloas, where the case expects the transition to reject it"
+source = "consensus-specs 2465d6c (#5642), merged on master on 2026-12-08: each such list type declares LIMIT, the count checks and their test cases are removed. The pin of tests/sources.toml is v1.7.0-beta.5, before it"
+class = "fixture-defect"
+reproduce = 'pytest -m archive "bindings/python/tests/parity/test_consensus.py::test_case[tests/minimal/gloas/operations/attester_slashing/pyspec_tests/invalid_too_many_attesting_indices]"'
+upstream = "As of 2026-12-09, consensus-specs#5642 removes the case, and no release carries that change yet"
+
+[[disagreement]]
+suite = "consensus-spec-tests"
+case = "tests/minimal/gloas/operations/parent_execution_payload/pyspec_tests/invalid_too_many_builder_deposit_requests"
+reason = "EthLib refuses the input at decoding, since its list type has a limit from Gloas, where the case expects the transition to reject it"
+source = "consensus-specs 2465d6c (#5642), merged on master on 2026-12-08: each such list type declares LIMIT, the count checks and their test cases are removed. The pin of tests/sources.toml is v1.7.0-beta.5, before it"
+class = "fixture-defect"
+reproduce = 'pytest -m archive "bindings/python/tests/parity/test_consensus.py::test_case[tests/minimal/gloas/operations/parent_execution_payload/pyspec_tests/invalid_too_many_builder_deposit_requests]"'
+upstream = "As of 2026-12-09, consensus-specs#5642 removes the case, and no release carries that change yet"
+
+[[disagreement]]
+suite = "consensus-spec-tests"
+case = "tests/minimal/gloas/operations/parent_execution_payload/pyspec_tests/invalid_too_many_builder_exit_requests"
+reason = "EthLib refuses the input at decoding, since its list type has a limit from Gloas, where the case expects the transition to reject it"
+source = "consensus-specs 2465d6c (#5642), merged on master on 2026-12-08: each such list type declares LIMIT, the count checks and their test cases are removed. The pin of tests/sources.toml is v1.7.0-beta.5, before it"
+class = "fixture-defect"
+reproduce = 'pytest -m archive "bindings/python/tests/parity/test_consensus.py::test_case[tests/minimal/gloas/operations/parent_execution_payload/pyspec_tests/invalid_too_many_builder_exit_requests]"'
+upstream = "As of 2026-12-09, consensus-specs#5642 removes the case, and no release carries that change yet"
+
+[[disagreement]]
+suite = "consensus-spec-tests"
+case = "tests/minimal/gloas/operations/parent_execution_payload/pyspec_tests/invalid_too_many_consolidation_requests"
+reason = "EthLib refuses the input at decoding, since its list type has a limit from Gloas, where the case expects the transition to reject it"
+source = "consensus-specs 2465d6c (#5642), merged on master on 2026-12-08: each such list type declares LIMIT, the count checks and their test cases are removed. The pin of tests/sources.toml is v1.7.0-beta.5, before it"
+class = "fixture-defect"
+reproduce = 'pytest -m archive "bindings/python/tests/parity/test_consensus.py::test_case[tests/minimal/gloas/operations/parent_execution_payload/pyspec_tests/invalid_too_many_consolidation_requests]"'
+upstream = "As of 2026-12-09, consensus-specs#5642 removes the case, and no release carries that change yet"
+
+[[disagreement]]
+suite = "consensus-spec-tests"
+case = "tests/minimal/gloas/operations/parent_execution_payload/pyspec_tests/invalid_too_many_withdrawal_requests"
+reason = "EthLib refuses the input at decoding, since its list type has a limit from Gloas, where the case expects the transition to reject it"
+source = "consensus-specs 2465d6c (#5642), merged on master on 2026-12-08: each such list type declares LIMIT, the count checks and their test cases are removed. The pin of tests/sources.toml is v1.7.0-beta.5, before it"
+class = "fixture-defect"
+reproduce = 'pytest -m archive "bindings/python/tests/parity/test_consensus.py::test_case[tests/minimal/gloas/operations/parent_execution_payload/pyspec_tests/invalid_too_many_withdrawal_requests]"'
+upstream = "As of 2026-12-09, consensus-specs#5642 removes the case, and no release carries that change yet"
+
+[[disagreement]]
+suite = "consensus-spec-tests"
+case = "tests/minimal/gloas/sanity/blocks/pyspec_tests/invalid_old_style_deposit_rejected"
+reason = "EthLib refuses the input at decoding, since its list type has a limit from Gloas, where the case expects the transition to reject it"
+source = "consensus-specs 2465d6c (#5642), merged on master on 2026-12-08: each such list type declares LIMIT, the count checks and their test cases are removed. The pin of tests/sources.toml is v1.7.0-beta.5, before it"
+class = "fixture-defect"
+reproduce = 'pytest -m archive "bindings/python/tests/parity/test_consensus.py::test_case[tests/minimal/gloas/sanity/blocks/pyspec_tests/invalid_old_style_deposit_rejected]"'
+upstream = "As of 2026-12-09, consensus-specs#5642 removes the case, and no release carries that change yet"
+
+[[disagreement]]
+suite = "consensus-spec-tests"
+case = "tests/minimal/gloas/sanity/blocks/pyspec_tests/invalid_too_many_attestations"
+reason = "EthLib refuses the input at decoding, since its list type has a limit from Gloas, where the case expects the transition to reject it"
+source = "consensus-specs 2465d6c (#5642), merged on master on 2026-12-08: each such list type declares LIMIT, the count checks and their test cases are removed. The pin of tests/sources.toml is v1.7.0-beta.5, before it"
+class = "fixture-defect"
+reproduce = 'pytest -m archive "bindings/python/tests/parity/test_consensus.py::test_case[tests/minimal/gloas/sanity/blocks/pyspec_tests/invalid_too_many_attestations]"'
+upstream = "As of 2026-12-09, consensus-specs#5642 removes the case, and no release carries that change yet"
+
+[[disagreement]]
+suite = "consensus-spec-tests"
+case = "tests/minimal/gloas/sanity/blocks/pyspec_tests/invalid_too_many_attester_slashings"
+reason = "EthLib refuses the input at decoding, since its list type has a limit from Gloas, where the case expects the transition to reject it"
+source = "consensus-specs 2465d6c (#5642), merged on master on 2026-12-08: each such list type declares LIMIT, the count checks and their test cases are removed. The pin of tests/sources.toml is v1.7.0-beta.5, before it"
+class = "fixture-defect"
+reproduce = 'pytest -m archive "bindings/python/tests/parity/test_consensus.py::test_case[tests/minimal/gloas/sanity/blocks/pyspec_tests/invalid_too_many_attester_slashings]"'
+upstream = "As of 2026-12-09, consensus-specs#5642 removes the case, and no release carries that change yet"
+
+[[disagreement]]
+suite = "consensus-spec-tests"
+case = "tests/minimal/gloas/sanity/blocks/pyspec_tests/invalid_too_many_bls_to_execution_changes"
+reason = "EthLib refuses the input at decoding, since its list type has a limit from Gloas, where the case expects the transition to reject it"
+source = "consensus-specs 2465d6c (#5642), merged on master on 2026-12-08: each such list type declares LIMIT, the count checks and their test cases are removed. The pin of tests/sources.toml is v1.7.0-beta.5, before it"
+class = "fixture-defect"
+reproduce = 'pytest -m archive "bindings/python/tests/parity/test_consensus.py::test_case[tests/minimal/gloas/sanity/blocks/pyspec_tests/invalid_too_many_bls_to_execution_changes]"'
+upstream = "As of 2026-12-09, consensus-specs#5642 removes the case, and no release carries that change yet"
+
+[[disagreement]]
+suite = "consensus-spec-tests"
+case = "tests/minimal/gloas/sanity/blocks/pyspec_tests/invalid_too_many_deposits"
+reason = "EthLib refuses the input at decoding, since its list type has a limit from Gloas, where the case expects the transition to reject it"
+source = "consensus-specs 2465d6c (#5642), merged on master on 2026-12-08: each such list type declares LIMIT, the count checks and their test cases are removed. The pin of tests/sources.toml is v1.7.0-beta.5, before it"
+class = "fixture-defect"
+reproduce = 'pytest -m archive "bindings/python/tests/parity/test_consensus.py::test_case[tests/minimal/gloas/sanity/blocks/pyspec_tests/invalid_too_many_deposits]"'
+upstream = "As of 2026-12-09, consensus-specs#5642 removes the case, and no release carries that change yet"
+
+[[disagreement]]
+suite = "consensus-spec-tests"
+case = "tests/minimal/gloas/sanity/blocks/pyspec_tests/invalid_too_many_payload_attestations"
+reason = "EthLib refuses the input at decoding, since its list type has a limit from Gloas, where the case expects the transition to reject it"
+source = "consensus-specs 2465d6c (#5642), merged on master on 2026-12-08: each such list type declares LIMIT, the count checks and their test cases are removed. The pin of tests/sources.toml is v1.7.0-beta.5, before it"
+class = "fixture-defect"
+reproduce = 'pytest -m archive "bindings/python/tests/parity/test_consensus.py::test_case[tests/minimal/gloas/sanity/blocks/pyspec_tests/invalid_too_many_payload_attestations]"'
+upstream = "As of 2026-12-09, consensus-specs#5642 removes the case, and no release carries that change yet"
+
+[[disagreement]]
+suite = "consensus-spec-tests"
+case = "tests/minimal/gloas/sanity/blocks/pyspec_tests/invalid_too_many_proposer_slashings"
+reason = "EthLib refuses the input at decoding, since its list type has a limit from Gloas, where the case expects the transition to reject it"
+source = "consensus-specs 2465d6c (#5642), merged on master on 2026-12-08: each such list type declares LIMIT, the count checks and their test cases are removed. The pin of tests/sources.toml is v1.7.0-beta.5, before it"
+class = "fixture-defect"
+reproduce = 'pytest -m archive "bindings/python/tests/parity/test_consensus.py::test_case[tests/minimal/gloas/sanity/blocks/pyspec_tests/invalid_too_many_proposer_slashings]"'
+upstream = "As of 2026-12-09, consensus-specs#5642 removes the case, and no release carries that change yet"
+
+[[disagreement]]
+suite = "consensus-spec-tests"
+case = "tests/minimal/gloas/sanity/blocks/pyspec_tests/invalid_too_many_voluntary_exits"
+reason = "EthLib refuses the input at decoding, since its list type has a limit from Gloas, where the case expects the transition to reject it"
+source = "consensus-specs 2465d6c (#5642), merged on master on 2026-12-08: each such list type declares LIMIT, the count checks and their test cases are removed. The pin of tests/sources.toml is v1.7.0-beta.5, before it"
+class = "fixture-defect"
+reproduce = 'pytest -m archive "bindings/python/tests/parity/test_consensus.py::test_case[tests/minimal/gloas/sanity/blocks/pyspec_tests/invalid_too_many_voluntary_exits]"'
+upstream = "As of 2026-12-09, consensus-specs#5642 removes the case, and no release carries that change yet"
+
+[[disagreement]]
+suite = "consensus-spec-tests"
+case = "tests/minimal/heze/networking/gossip_beacon_block/pyspec_tests/gossip_beacon_block__reject_too_many_attestations"
+reason = "EthLib refuses the message at decoding, since its list type has a limit from Gloas, where the case expects a named gossip rejection"
+source = "consensus-specs 2465d6c (#5642), merged on master on 2026-12-08: each such list type declares LIMIT, the count checks and their test cases are removed. The pin of tests/sources.toml is v1.7.0-beta.5, before it"
+class = "fixture-defect"
+reproduce = 'pytest -m archive "bindings/python/tests/parity/test_consensus.py::test_case[tests/minimal/heze/networking/gossip_beacon_block/pyspec_tests/gossip_beacon_block__reject_too_many_attestations]"'
+upstream = "As of 2026-12-09, consensus-specs#5642 removes the case, and no release carries that change yet"
+
+[[disagreement]]
+suite = "consensus-spec-tests"
+case = "tests/minimal/heze/networking/gossip_beacon_block/pyspec_tests/gossip_beacon_block__reject_too_many_attester_slashings"
+reason = "EthLib refuses the message at decoding, since its list type has a limit from Gloas, where the case expects a named gossip rejection"
+source = "consensus-specs 2465d6c (#5642), merged on master on 2026-12-08: each such list type declares LIMIT, the count checks and their test cases are removed. The pin of tests/sources.toml is v1.7.0-beta.5, before it"
+class = "fixture-defect"
+reproduce = 'pytest -m archive "bindings/python/tests/parity/test_consensus.py::test_case[tests/minimal/heze/networking/gossip_beacon_block/pyspec_tests/gossip_beacon_block__reject_too_many_attester_slashings]"'
+upstream = "As of 2026-12-09, consensus-specs#5642 removes the case, and no release carries that change yet"
+
+[[disagreement]]
+suite = "consensus-spec-tests"
+case = "tests/minimal/heze/networking/gossip_beacon_block/pyspec_tests/gossip_beacon_block__reject_too_many_bls_to_execution_changes"
+reason = "EthLib refuses the message at decoding, since its list type has a limit from Gloas, where the case expects a named gossip rejection"
+source = "consensus-specs 2465d6c (#5642), merged on master on 2026-12-08: each such list type declares LIMIT, the count checks and their test cases are removed. The pin of tests/sources.toml is v1.7.0-beta.5, before it"
+class = "fixture-defect"
+reproduce = 'pytest -m archive "bindings/python/tests/parity/test_consensus.py::test_case[tests/minimal/heze/networking/gossip_beacon_block/pyspec_tests/gossip_beacon_block__reject_too_many_bls_to_execution_changes]"'
+upstream = "As of 2026-12-09, consensus-specs#5642 removes the case, and no release carries that change yet"
+
+[[disagreement]]
+suite = "consensus-spec-tests"
+case = "tests/minimal/heze/networking/gossip_beacon_block/pyspec_tests/gossip_beacon_block__reject_too_many_parent_builder_deposit_requests"
+reason = "EthLib refuses the message at decoding, since its list type has a limit from Gloas, where the case expects a named gossip rejection"
+source = "consensus-specs 2465d6c (#5642), merged on master on 2026-12-08: each such list type declares LIMIT, the count checks and their test cases are removed. The pin of tests/sources.toml is v1.7.0-beta.5, before it"
+class = "fixture-defect"
+reproduce = 'pytest -m archive "bindings/python/tests/parity/test_consensus.py::test_case[tests/minimal/heze/networking/gossip_beacon_block/pyspec_tests/gossip_beacon_block__reject_too_many_parent_builder_deposit_requests]"'
+upstream = "As of 2026-12-09, consensus-specs#5642 removes the case, and no release carries that change yet"
+
+[[disagreement]]
+suite = "consensus-spec-tests"
+case = "tests/minimal/heze/networking/gossip_beacon_block/pyspec_tests/gossip_beacon_block__reject_too_many_parent_builder_exit_requests"
+reason = "EthLib refuses the message at decoding, since its list type has a limit from Gloas, where the case expects a named gossip rejection"
+source = "consensus-specs 2465d6c (#5642), merged on master on 2026-12-08: each such list type declares LIMIT, the count checks and their test cases are removed. The pin of tests/sources.toml is v1.7.0-beta.5, before it"
+class = "fixture-defect"
+reproduce = 'pytest -m archive "bindings/python/tests/parity/test_consensus.py::test_case[tests/minimal/heze/networking/gossip_beacon_block/pyspec_tests/gossip_beacon_block__reject_too_many_parent_builder_exit_requests]"'
+upstream = "As of 2026-12-09, consensus-specs#5642 removes the case, and no release carries that change yet"
+
+[[disagreement]]
+suite = "consensus-spec-tests"
+case = "tests/minimal/heze/networking/gossip_beacon_block/pyspec_tests/gossip_beacon_block__reject_too_many_parent_consolidation_requests"
+reason = "EthLib refuses the message at decoding, since its list type has a limit from Gloas, where the case expects a named gossip rejection"
+source = "consensus-specs 2465d6c (#5642), merged on master on 2026-12-08: each such list type declares LIMIT, the count checks and their test cases are removed. The pin of tests/sources.toml is v1.7.0-beta.5, before it"
+class = "fixture-defect"
+reproduce = 'pytest -m archive "bindings/python/tests/parity/test_consensus.py::test_case[tests/minimal/heze/networking/gossip_beacon_block/pyspec_tests/gossip_beacon_block__reject_too_many_parent_consolidation_requests]"'
+upstream = "As of 2026-12-09, consensus-specs#5642 removes the case, and no release carries that change yet"
+
+[[disagreement]]
+suite = "consensus-spec-tests"
+case = "tests/minimal/heze/networking/gossip_beacon_block/pyspec_tests/gossip_beacon_block__reject_too_many_parent_withdrawal_requests"
+reason = "EthLib refuses the message at decoding, since its list type has a limit from Gloas, where the case expects a named gossip rejection"
+source = "consensus-specs 2465d6c (#5642), merged on master on 2026-12-08: each such list type declares LIMIT, the count checks and their test cases are removed. The pin of tests/sources.toml is v1.7.0-beta.5, before it"
+class = "fixture-defect"
+reproduce = 'pytest -m archive "bindings/python/tests/parity/test_consensus.py::test_case[tests/minimal/heze/networking/gossip_beacon_block/pyspec_tests/gossip_beacon_block__reject_too_many_parent_withdrawal_requests]"'
+upstream = "As of 2026-12-09, consensus-specs#5642 removes the case, and no release carries that change yet"
+
+[[disagreement]]
+suite = "consensus-spec-tests"
+case = "tests/minimal/heze/networking/gossip_beacon_block/pyspec_tests/gossip_beacon_block__reject_too_many_payload_attestations"
+reason = "EthLib refuses the message at decoding, since its list type has a limit from Gloas, where the case expects a named gossip rejection"
+source = "consensus-specs 2465d6c (#5642), merged on master on 2026-12-08: each such list type declares LIMIT, the count checks and their test cases are removed. The pin of tests/sources.toml is v1.7.0-beta.5, before it"
+class = "fixture-defect"
+reproduce = 'pytest -m archive "bindings/python/tests/parity/test_consensus.py::test_case[tests/minimal/heze/networking/gossip_beacon_block/pyspec_tests/gossip_beacon_block__reject_too_many_payload_attestations]"'
+upstream = "As of 2026-12-09, consensus-specs#5642 removes the case, and no release carries that change yet"
+
+[[disagreement]]
+suite = "consensus-spec-tests"
+case = "tests/minimal/heze/networking/gossip_beacon_block/pyspec_tests/gossip_beacon_block__reject_too_many_proposer_slashings"
+reason = "EthLib refuses the message at decoding, since its list type has a limit from Gloas, where the case expects a named gossip rejection"
+source = "consensus-specs 2465d6c (#5642), merged on master on 2026-12-08: each such list type declares LIMIT, the count checks and their test cases are removed. The pin of tests/sources.toml is v1.7.0-beta.5, before it"
+class = "fixture-defect"
+reproduce = 'pytest -m archive "bindings/python/tests/parity/test_consensus.py::test_case[tests/minimal/heze/networking/gossip_beacon_block/pyspec_tests/gossip_beacon_block__reject_too_many_proposer_slashings]"'
+upstream = "As of 2026-12-09, consensus-specs#5642 removes the case, and no release carries that change yet"
+
+[[disagreement]]
+suite = "consensus-spec-tests"
+case = "tests/minimal/heze/networking/gossip_beacon_block/pyspec_tests/gossip_beacon_block__reject_too_many_voluntary_exits"
+reason = "EthLib refuses the message at decoding, since its list type has a limit from Gloas, where the case expects a named gossip rejection"
+source = "consensus-specs 2465d6c (#5642), merged on master on 2026-12-08: each such list type declares LIMIT, the count checks and their test cases are removed. The pin of tests/sources.toml is v1.7.0-beta.5, before it"
+class = "fixture-defect"
+reproduce = 'pytest -m archive "bindings/python/tests/parity/test_consensus.py::test_case[tests/minimal/heze/networking/gossip_beacon_block/pyspec_tests/gossip_beacon_block__reject_too_many_voluntary_exits]"'
+upstream = "As of 2026-12-09, consensus-specs#5642 removes the case, and no release carries that change yet"
+
+[[disagreement]]
+suite = "consensus-spec-tests"
+case = "tests/minimal/heze/networking/gossip_execution_payload_envelope/pyspec_tests/gossip_execution_payload_envelope__reject_too_many_builder_deposit_requests"
+reason = "EthLib refuses the message at decoding, since its list type has a limit from Gloas, where the case expects a named gossip rejection"
+source = "consensus-specs 2465d6c (#5642), merged on master on 2026-12-08: each such list type declares LIMIT, the count checks and their test cases are removed. The pin of tests/sources.toml is v1.7.0-beta.5, before it"
+class = "fixture-defect"
+reproduce = 'pytest -m archive "bindings/python/tests/parity/test_consensus.py::test_case[tests/minimal/heze/networking/gossip_execution_payload_envelope/pyspec_tests/gossip_execution_payload_envelope__reject_too_many_builder_deposit_requests]"'
+upstream = "As of 2026-12-09, consensus-specs#5642 removes the case, and no release carries that change yet"
+
+[[disagreement]]
+suite = "consensus-spec-tests"
+case = "tests/minimal/heze/networking/gossip_execution_payload_envelope/pyspec_tests/gossip_execution_payload_envelope__reject_too_many_builder_exit_requests"
+reason = "EthLib refuses the message at decoding, since its list type has a limit from Gloas, where the case expects a named gossip rejection"
+source = "consensus-specs 2465d6c (#5642), merged on master on 2026-12-08: each such list type declares LIMIT, the count checks and their test cases are removed. The pin of tests/sources.toml is v1.7.0-beta.5, before it"
+class = "fixture-defect"
+reproduce = 'pytest -m archive "bindings/python/tests/parity/test_consensus.py::test_case[tests/minimal/heze/networking/gossip_execution_payload_envelope/pyspec_tests/gossip_execution_payload_envelope__reject_too_many_builder_exit_requests]"'
+upstream = "As of 2026-12-09, consensus-specs#5642 removes the case, and no release carries that change yet"
+
+[[disagreement]]
+suite = "consensus-spec-tests"
+case = "tests/minimal/heze/networking/gossip_execution_payload_envelope/pyspec_tests/gossip_execution_payload_envelope__reject_too_many_consolidation_requests"
+reason = "EthLib refuses the message at decoding, since its list type has a limit from Gloas, where the case expects a named gossip rejection"
+source = "consensus-specs 2465d6c (#5642), merged on master on 2026-12-08: each such list type declares LIMIT, the count checks and their test cases are removed. The pin of tests/sources.toml is v1.7.0-beta.5, before it"
+class = "fixture-defect"
+reproduce = 'pytest -m archive "bindings/python/tests/parity/test_consensus.py::test_case[tests/minimal/heze/networking/gossip_execution_payload_envelope/pyspec_tests/gossip_execution_payload_envelope__reject_too_many_consolidation_requests]"'
+upstream = "As of 2026-12-09, consensus-specs#5642 removes the case, and no release carries that change yet"
+
+[[disagreement]]
+suite = "consensus-spec-tests"
+case = "tests/minimal/heze/networking/gossip_execution_payload_envelope/pyspec_tests/gossip_execution_payload_envelope__reject_too_many_withdrawal_requests"
+reason = "EthLib refuses the message at decoding, since its list type has a limit from Gloas, where the case expects a named gossip rejection"
+source = "consensus-specs 2465d6c (#5642), merged on master on 2026-12-08: each such list type declares LIMIT, the count checks and their test cases are removed. The pin of tests/sources.toml is v1.7.0-beta.5, before it"
+class = "fixture-defect"
+reproduce = 'pytest -m archive "bindings/python/tests/parity/test_consensus.py::test_case[tests/minimal/heze/networking/gossip_execution_payload_envelope/pyspec_tests/gossip_execution_payload_envelope__reject_too_many_withdrawal_requests]"'
+upstream = "As of 2026-12-09, consensus-specs#5642 removes the case, and no release carries that change yet"
+
+[[disagreement]]
+suite = "consensus-spec-tests"
+case = "tests/minimal/heze/networking/gossip_execution_payload_envelope/pyspec_tests/gossip_execution_payload_envelope__reject_too_many_withdrawals"
+reason = "EthLib refuses the message at decoding, since its list type has a limit from Gloas, where the case expects a named gossip rejection"
+source = "consensus-specs 2465d6c (#5642), merged on master on 2026-12-08: each such list type declares LIMIT, the count checks and their test cases are removed. The pin of tests/sources.toml is v1.7.0-beta.5, before it"
+class = "fixture-defect"
+reproduce = 'pytest -m archive "bindings/python/tests/parity/test_consensus.py::test_case[tests/minimal/heze/networking/gossip_execution_payload_envelope/pyspec_tests/gossip_execution_payload_envelope__reject_too_many_withdrawals]"'
+upstream = "As of 2026-12-09, consensus-specs#5642 removes the case, and no release carries that change yet"
+
+[[disagreement]]
+suite = "consensus-spec-tests"
+case = "tests/minimal/heze/operations/attester_slashing/pyspec_tests/invalid_too_many_attesting_indices"
+reason = "EthLib refuses the input at decoding, since its list type has a limit from Gloas, where the case expects the transition to reject it"
+source = "consensus-specs 2465d6c (#5642), merged on master on 2026-12-08: each such list type declares LIMIT, the count checks and their test cases are removed. The pin of tests/sources.toml is v1.7.0-beta.5, before it"
+class = "fixture-defect"
+reproduce = 'pytest -m archive "bindings/python/tests/parity/test_consensus.py::test_case[tests/minimal/heze/operations/attester_slashing/pyspec_tests/invalid_too_many_attesting_indices]"'
+upstream = "As of 2026-12-09, consensus-specs#5642 removes the case, and no release carries that change yet"
+
+[[disagreement]]
+suite = "consensus-spec-tests"
+case = "tests/minimal/heze/operations/parent_execution_payload/pyspec_tests/invalid_too_many_builder_deposit_requests"
+reason = "EthLib refuses the input at decoding, since its list type has a limit from Gloas, where the case expects the transition to reject it"
+source = "consensus-specs 2465d6c (#5642), merged on master on 2026-12-08: each such list type declares LIMIT, the count checks and their test cases are removed. The pin of tests/sources.toml is v1.7.0-beta.5, before it"
+class = "fixture-defect"
+reproduce = 'pytest -m archive "bindings/python/tests/parity/test_consensus.py::test_case[tests/minimal/heze/operations/parent_execution_payload/pyspec_tests/invalid_too_many_builder_deposit_requests]"'
+upstream = "As of 2026-12-09, consensus-specs#5642 removes the case, and no release carries that change yet"
+
+[[disagreement]]
+suite = "consensus-spec-tests"
+case = "tests/minimal/heze/operations/parent_execution_payload/pyspec_tests/invalid_too_many_builder_exit_requests"
+reason = "EthLib refuses the input at decoding, since its list type has a limit from Gloas, where the case expects the transition to reject it"
+source = "consensus-specs 2465d6c (#5642), merged on master on 2026-12-08: each such list type declares LIMIT, the count checks and their test cases are removed. The pin of tests/sources.toml is v1.7.0-beta.5, before it"
+class = "fixture-defect"
+reproduce = 'pytest -m archive "bindings/python/tests/parity/test_consensus.py::test_case[tests/minimal/heze/operations/parent_execution_payload/pyspec_tests/invalid_too_many_builder_exit_requests]"'
+upstream = "As of 2026-12-09, consensus-specs#5642 removes the case, and no release carries that change yet"
+
+[[disagreement]]
+suite = "consensus-spec-tests"
+case = "tests/minimal/heze/operations/parent_execution_payload/pyspec_tests/invalid_too_many_consolidation_requests"
+reason = "EthLib refuses the input at decoding, since its list type has a limit from Gloas, where the case expects the transition to reject it"
+source = "consensus-specs 2465d6c (#5642), merged on master on 2026-12-08: each such list type declares LIMIT, the count checks and their test cases are removed. The pin of tests/sources.toml is v1.7.0-beta.5, before it"
+class = "fixture-defect"
+reproduce = 'pytest -m archive "bindings/python/tests/parity/test_consensus.py::test_case[tests/minimal/heze/operations/parent_execution_payload/pyspec_tests/invalid_too_many_consolidation_requests]"'
+upstream = "As of 2026-12-09, consensus-specs#5642 removes the case, and no release carries that change yet"
+
+[[disagreement]]
+suite = "consensus-spec-tests"
+case = "tests/minimal/heze/operations/parent_execution_payload/pyspec_tests/invalid_too_many_withdrawal_requests"
+reason = "EthLib refuses the input at decoding, since its list type has a limit from Gloas, where the case expects the transition to reject it"
+source = "consensus-specs 2465d6c (#5642), merged on master on 2026-12-08: each such list type declares LIMIT, the count checks and their test cases are removed. The pin of tests/sources.toml is v1.7.0-beta.5, before it"
+class = "fixture-defect"
+reproduce = 'pytest -m archive "bindings/python/tests/parity/test_consensus.py::test_case[tests/minimal/heze/operations/parent_execution_payload/pyspec_tests/invalid_too_many_withdrawal_requests]"'
+upstream = "As of 2026-12-09, consensus-specs#5642 removes the case, and no release carries that change yet"
+
+[[disagreement]]
+suite = "consensus-spec-tests"
+case = "tests/minimal/heze/sanity/blocks/pyspec_tests/invalid_too_many_attestations"
+reason = "EthLib refuses the input at decoding, since its list type has a limit from Gloas, where the case expects the transition to reject it"
+source = "consensus-specs 2465d6c (#5642), merged on master on 2026-12-08: each such list type declares LIMIT, the count checks and their test cases are removed. The pin of tests/sources.toml is v1.7.0-beta.5, before it"
+class = "fixture-defect"
+reproduce = 'pytest -m archive "bindings/python/tests/parity/test_consensus.py::test_case[tests/minimal/heze/sanity/blocks/pyspec_tests/invalid_too_many_attestations]"'
+upstream = "As of 2026-12-09, consensus-specs#5642 removes the case, and no release carries that change yet"
+
+[[disagreement]]
+suite = "consensus-spec-tests"
+case = "tests/minimal/heze/sanity/blocks/pyspec_tests/invalid_too_many_attester_slashings"
+reason = "EthLib refuses the input at decoding, since its list type has a limit from Gloas, where the case expects the transition to reject it"
+source = "consensus-specs 2465d6c (#5642), merged on master on 2026-12-08: each such list type declares LIMIT, the count checks and their test cases are removed. The pin of tests/sources.toml is v1.7.0-beta.5, before it"
+class = "fixture-defect"
+reproduce = 'pytest -m archive "bindings/python/tests/parity/test_consensus.py::test_case[tests/minimal/heze/sanity/blocks/pyspec_tests/invalid_too_many_attester_slashings]"'
+upstream = "As of 2026-12-09, consensus-specs#5642 removes the case, and no release carries that change yet"
+
+[[disagreement]]
+suite = "consensus-spec-tests"
+case = "tests/minimal/heze/sanity/blocks/pyspec_tests/invalid_too_many_bls_to_execution_changes"
+reason = "EthLib refuses the input at decoding, since its list type has a limit from Gloas, where the case expects the transition to reject it"
+source = "consensus-specs 2465d6c (#5642), merged on master on 2026-12-08: each such list type declares LIMIT, the count checks and their test cases are removed. The pin of tests/sources.toml is v1.7.0-beta.5, before it"
+class = "fixture-defect"
+reproduce = 'pytest -m archive "bindings/python/tests/parity/test_consensus.py::test_case[tests/minimal/heze/sanity/blocks/pyspec_tests/invalid_too_many_bls_to_execution_changes]"'
+upstream = "As of 2026-12-09, consensus-specs#5642 removes the case, and no release carries that change yet"
+
+[[disagreement]]
+suite = "consensus-spec-tests"
+case = "tests/minimal/heze/sanity/blocks/pyspec_tests/invalid_too_many_payload_attestations"
+reason = "EthLib refuses the input at decoding, since its list type has a limit from Gloas, where the case expects the transition to reject it"
+source = "consensus-specs 2465d6c (#5642), merged on master on 2026-12-08: each such list type declares LIMIT, the count checks and their test cases are removed. The pin of tests/sources.toml is v1.7.0-beta.5, before it"
+class = "fixture-defect"
+reproduce = 'pytest -m archive "bindings/python/tests/parity/test_consensus.py::test_case[tests/minimal/heze/sanity/blocks/pyspec_tests/invalid_too_many_payload_attestations]"'
+upstream = "As of 2026-12-09, consensus-specs#5642 removes the case, and no release carries that change yet"
+
+[[disagreement]]
+suite = "consensus-spec-tests"
+case = "tests/minimal/heze/sanity/blocks/pyspec_tests/invalid_too_many_proposer_slashings"
+reason = "EthLib refuses the input at decoding, since its list type has a limit from Gloas, where the case expects the transition to reject it"
+source = "consensus-specs 2465d6c (#5642), merged on master on 2026-12-08: each such list type declares LIMIT, the count checks and their test cases are removed. The pin of tests/sources.toml is v1.7.0-beta.5, before it"
+class = "fixture-defect"
+reproduce = 'pytest -m archive "bindings/python/tests/parity/test_consensus.py::test_case[tests/minimal/heze/sanity/blocks/pyspec_tests/invalid_too_many_proposer_slashings]"'
+upstream = "As of 2026-12-09, consensus-specs#5642 removes the case, and no release carries that change yet"
+
+[[disagreement]]
+suite = "consensus-spec-tests"
+case = "tests/minimal/heze/sanity/blocks/pyspec_tests/invalid_too_many_voluntary_exits"
+reason = "EthLib refuses the input at decoding, since its list type has a limit from Gloas, where the case expects the transition to reject it"
+source = "consensus-specs 2465d6c (#5642), merged on master on 2026-12-08: each such list type declares LIMIT, the count checks and their test cases are removed. The pin of tests/sources.toml is v1.7.0-beta.5, before it"
+class = "fixture-defect"
+reproduce = 'pytest -m archive "bindings/python/tests/parity/test_consensus.py::test_case[tests/minimal/heze/sanity/blocks/pyspec_tests/invalid_too_many_voluntary_exits]"'
+upstream = "As of 2026-12-09, consensus-specs#5642 removes the case, and no release carries that change yet"

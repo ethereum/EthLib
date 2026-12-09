@@ -52,7 +52,18 @@ REPLACED = (
     "WHISTLEBLOWER_REWARD_QUOTIENT",
     "MAX_ATTESTER_SLASHINGS",
     "MAX_ATTESTATIONS",
-    "MAX_SIGNED_EXECUTION_PAYLOAD_BID_SIZE",
+)
+
+# The size bounds of gossip messages that the pinned release still lists.
+# Later the list types of those messages took their limits, and the bounds were removed.
+# EthLib follows the later rule, so it holds none of them.
+REMOVED_AFTER_PIN = frozenset(
+    {
+        "MAX_SIGNED_AGGREGATE_AND_PROOF_SIZE",
+        "MAX_ATTESTER_SLASHING_SIZE",
+        "MAX_SIGNED_EXECUTION_PAYLOAD_BID_SIZE",
+        "MAX_SIGNED_EXECUTION_PAYLOAD_BID_SIZE_HEZE",
+    }
 )
 
 # A suffixed preset value that is a new value, not a replacement.
@@ -94,7 +105,18 @@ def _canonical(value):
 
 
 def _preset_files(name: str) -> dict[str, dict[str, JsonValue]]:
-    return {fork: _load(f"presets/{name}/{fork}.yaml") for fork in FORKS}
+    files = {fork: _load(f"presets/{name}/{fork}.yaml") for fork in FORKS}
+    return {
+        fork: {key: value for key, value in values.items() if key not in REMOVED_AFTER_PIN}
+        for fork, values in files.items()
+    }
+
+
+def test_removed_values_are_in_the_pinned_files() -> None:
+    """Each value dropped after the pin is in a pinned preset, so the list names no stale key."""
+    for name in PRESETS:
+        pinned = {key for fork in FORKS for key in _load(f"presets/{name}/{fork}.yaml")}
+        assert pinned >= REMOVED_AFTER_PIN
 
 
 def test_files_match_their_digests() -> None:

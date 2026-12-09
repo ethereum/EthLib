@@ -149,9 +149,9 @@ def test_response_protocol_not_at_fork() -> None:
     assert info.value.code == 301
 
 
-# From Gloas the cells and proofs of a sidecar are lists without a limit.
+# From Gloas the cells and proofs of a sidecar keep the limit of the blob commitments of a block.
 #
-# So the specification sets a size limit on a sidecar, from the largest blob limit.
+# The blob schedule keeps a sidecar far below it, so the specification sets a lower size limit.
 #
 # A sidecar with no blob takes 56 bytes: its index, two offsets, its slot and its block root.
 #
@@ -223,11 +223,7 @@ def test_voluntary_exit_topic_at_heze() -> None:
     assert consensus.gossip_topic_bound("hegota", "voluntary_exit") == 8 + 8 + 96
 
 
-# These messages hold lists without a limit, so the specification sets a size limit on each.
-#
-# Aggregates, attester slashings, data column sidecars and bids have one from Gloas.
-#
-# Inclusion lists have one from Heze.
+# From Gloas the lists of these messages keep their limits, so their types bound them.
 #
 # A committee has at most 2048 members, and a slot has 64 committees on mainnet and 4 on minimal.
 COMMITTEES = [("mainnet", 64), ("minimal", 4)]

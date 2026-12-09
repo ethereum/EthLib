@@ -15,6 +15,7 @@ from raising import raises
 from . import rejections
 from .containers import FORKS
 from .test_data_column import replacements
+from .test_gossip_validation import disagreement
 
 FILES = Path(__file__).resolve().parents[4] / "tests" / "consensus" / "operations"
 
@@ -127,9 +128,8 @@ def _cases() -> list[pytest.ParameterSet]:
     for pre in sorted(FILES.rglob("pre.ssz_snappy")):
         case = pre.parent
         preset, fork, _, handler = case.relative_to(FILES).parts[:4]
-        cases.append(
-            pytest.param(preset, fork, handler, case, id=case.relative_to(FILES).as_posix())
-        )
+        path = case.relative_to(FILES).as_posix()
+        cases.append(pytest.param(preset, fork, handler, case, id=path, marks=disagreement(path)))
     return cases
 
 
@@ -157,7 +157,10 @@ def _archive_cases() -> list[pytest.ParameterSet]:
                         handler,
                         case,
                         id=f"{preset}/{case.relative_to(base).as_posix()}",
-                        marks=pytest.mark.archive(name),
+                        marks=[
+                            pytest.mark.archive(name),
+                            *disagreement(f"{preset}/{case.relative_to(base).as_posix()}"),
+                        ],
                     )
                 )
     # An empty list would skip the test in silence, so a wrong path in an archive fails here.
@@ -350,15 +353,21 @@ def test_attester_slashing_of_one_vote():
     assert info.value.code == 15
 
 
-@pytest.mark.parametrize(
-    ("fork", "name"),
-    [("gloas", "invalid_too_many_attesting_indices"), ("heze", "invalid_all_empty_indices")],
-)
-def test_invalid_indexed_attestation_names_its_position(fork, name):
-    pre, slashing = vector(fork, "attester_slashing", name)
+def test_invalid_indexed_attestation_names_its_position():
+    pre, slashing = vector("heze", "attester_slashing", "invalid_all_empty_indices")
     with raises(consensus.TransitionError, f"{REJECTED}invalidIndexedAttestation 1") as info:
-        consensus.process_operation("minimal", FORKS[fork], "attester_slashing", pre, slashing)
+        consensus.process_operation("minimal", FORKS["heze"], "attester_slashing", pre, slashing)
     assert info.value.code == 16
+
+
+def test_too_many_attesting_indices_do_not_decode():
+    """From Gloas the list of indices has a limit, so a slashing past it fails at decoding."""
+    pre, slashing = vector("gloas", "attester_slashing", "invalid_too_many_attesting_indices")
+    # The minimal preset allows 2048 * 4 = 8192 indices, and the first attestation has one more.
+    message = "input rejected: EthLib.Serialization.Ssz.Err.overLimit 8192 8193"
+    with raises(consensus.TransitionError, message) as info:
+        consensus.process_operation("minimal", FORKS["gloas"], "attester_slashing", pre, slashing)
+    assert info.value.code == 0
 
 
 def test_invalid_second_attestation_names_position_two():
