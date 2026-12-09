@@ -2758,6 +2758,15 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean on the PQ branch, the storage invariant of a contract no longer assumes that a run keeps the pending code hash of the contract; it proves it.
+  From Hegotá, SETSELFDELEGATE records a pending code hash only for an account that holds a delegation indicator, and the contract holds other code.
+  `NoPendingAt`, `noPendingAt_processMessage` and `noPendingAt_processCreateMessage` (`Execution/Proofs/Evm/Call/NoPendingAt.lean`, new) show that every call and creation keeps the account at its code with no pending code hash, even a frame that runs there.
+  `RunKeepsPending` (`Execution/Proofs/Transactions/StorageInvariant.lean`) is removed, and so is the pending clause of `FrameCallApart`.
+  `CallApart`, `TransactionApartWith`, `TransactionApart`, `FrameCallApart`, `FrameTransactionApart`, `SystemCallApart`, `BodyApart` and `BlockApart` lose their `address` argument: they only read the code.
+  `goodAt_processMessageCall` and `processFrameTransaction_goodAt` take `pending`: no code hash is pending at the account where the run starts.
+  `FrameGood` adds that no code hash is pending at the account, and `FrameGood.of_sameWrites` takes the equality of the pending code hashes.
+  `PendingKeeps.of_none` (new) gives the hypothesis of `goodAt_writePendingCode` from no pending code hash.
+  Callers drop the address from the bundles and their pending proofs; a transaction or a system call starts with no pending code hash, so `pending` holds by `rfl` after `pendingCode_buyGas` or `checkFrameInclusion_pendingCode`.
 - In Lean on the PQ branch, from Hegotá ECRECOVER returns a signer whose code check fails when the signer vouches for the call, by [EIP-8151 at 78597b80](https://github.com/ethereum/EIPs/blob/78597b809ff30dec636687e60885710b3d227972/EIPS/eip-8151.md#vouched-signatures) (part of [#5604](https://github.com/ethereum/EthLib/issues/5604)).
   `checkSignerCode` (`Execution/Evm/Call/MessageCall.lean`) keeps the address when the transient storage of the signer holds a non-zero word at `vouchSlot` of the call data; the read costs no gas, adds no accessed address and records nothing in the block access list.
   `VOUCH_PREFIX` and `vouchSlot` (`Execution/Evm/Precompiles/Ecrecover.lean`, new): the slot is `keccak256(VOUCH_PREFIX ‖ hash ‖ v ‖ r ‖ s)` over the four words as the precompile reads them.

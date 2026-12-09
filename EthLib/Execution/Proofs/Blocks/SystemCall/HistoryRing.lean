@@ -226,7 +226,7 @@ The chain must start where the contract holds its code and its storage meets the
 No block on the way may output or set a code that collides with the code of the contract. -/
 theorem ring_of_reaches {chain chain' : BlockChain}
     (reaches : chain.Reaches (fun chain fork block => .dencun ≤ fork ∧ fork < .glamsterdam ∧
-      BlockApart HISTORY_STORAGE_ADDRESS CODE chain block) chain')
+      BlockApart CODE chain block) chain')
     (start : GoodAt HISTORY_STORAGE_ADDRESS CODE Ring (.ofBlock ⟨chain.state, ∅, ∅, ∅, ∅⟩)) :
     GoodAt HISTORY_STORAGE_ADDRESS CODE Ring (.ofBlock ⟨chain'.state, ∅, ∅, ∅, ∅⟩) :=
   reaches.goodAt codeHyp_CODE (fun _ _ _ h => h.1)
