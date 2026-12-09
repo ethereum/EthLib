@@ -478,22 +478,6 @@ def depositSignatureAccepted (config : Config) (checks : SignatureChecks) (fork 
   else isValidDepositSignature config checks deposit.pubkey deposit.withdrawalCredentials
     deposit.amount deposit.signature
 
-/-- From PQ: whether a legacy deposit to a known key is refused, since its credentials differ.
-
-Anyone can make a regular deposit for the leanXMSS key derived from a BLS key.
-
-So a legacy deposit tops up only a validator with the same withdrawal credentials.
-
-A change to EIP-8530 proposes this rule ([ethereum/EIPs#12817][pr]); the pinned EIP lacks it.
-
-[pr]: https://github.com/tcoratger/EIPs/blob/12ff5c07f9b1db0d14515708a349c27758c68a13/EIPS/eip-8530.md#execution-requests -/
-def topUpRefused (state : BeaconState preset fork) (index : ValidatorIndex)
-    (deposit : PendingDeposit) : Except AccessorError Bool :=
-  if .pq ≤ fork ∧ isLegacyPubkey deposit.pubkey.bytes = true then do
-    let validator ← getValidator state index
-    return validator.withdrawalCredentials != deposit.withdrawalCredentials
-  else pure false
-
 /-- The extras of the validator that a deposit creates.
 
 From PQ they hold its VRF root.
@@ -560,11 +544,12 @@ def applyPendingDeposit (config : Config) (checks : SignatureChecks)
         addValidatorToRegistry state deposit.pubkey deposit.withdrawalCredentials deposit.amount
           (depositExtras config state deposit)
       else return state
-  -- A known key adds the amount to the balance of that validator, unless the top-up is refused.
+  -- A known key adds the amount to the balance of that validator.
+  --
+  -- From PQ a legacy deposit tops up the validator of its derived key, whatever its credentials.
   | some position => liftAccessor do
     let index ← liftArith (ofNatChecked position)
-    if ← topUpRefused state index deposit then pure state
-    else increaseBalance state index deposit.amount
+    increaseBalance state index deposit.amount
 
 /-- From Electra: the state after the deposit of an amount to a key, as [EIP-7251] specifies.
 

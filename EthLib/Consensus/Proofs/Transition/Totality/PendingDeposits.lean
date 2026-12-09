@@ -131,25 +131,13 @@ theorem applyPendingDeposit_exists_ok_any_fork (config : Config) (checks : Signa
     have converted := ofNatChecked_of_lt (Nat.lt_trans inside small)
     have toNat : position.toUInt64.toNat = position := by
       simpa using Nat.lt_trans inside small
-    -- The check of a legacy top-up reads the validator at the found position.
-    obtain ⟨refused, refusedOk⟩ : ∃ refused,
-        topUpRefused state position.toUInt64 deposit = .ok refused := by
-      unfold topUpRefused
-      split
-      · have read : getValidator state position.toUInt64 = .ok state.validators.data[position] :=
-          getValidator_eq_ok_iff.mpr (by rw [toNat]; exact Array.getElem?_eq_getElem inside)
-        simp [read, bind, Except.bind, pure, Except.pure]
-      · exact ⟨_, rfl⟩
     unfold BalancesMatch at matched
     have insideBalances : position.toUInt64.toNat < state.balances.data.size := by omega
     have le := balance_le_balanceSum state insideBalances
     have raised : increaseBalance state position.toUInt64 deposit.amount = .ok _ :=
       increaseBalance_eq_ok_iff.mpr ⟨insideBalances, by omega, rfl⟩
-    simp only [liftAccessor, liftArith, converted, Except.mapError, bind, Except.bind, refusedOk]
-    cases refused
-    · simp only [Bool.false_eq_true, ↓reduceIte, raised]
-      exact ⟨_, rfl⟩
-    · exact ⟨_, rfl⟩
+    simp only [liftAccessor, liftArith, converted, Except.mapError, bind, Except.bind, raised]
+    exact ⟨_, rfl⟩
 
 /-- A pending deposit succeeds in a registry with room.
 
