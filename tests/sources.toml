@@ -213,6 +213,7 @@ commit = "9a1fbe8edadebea223f47102f1913b8026c23a1c"
 commit = "5f432e114507f910297e3c1093c0b9e0eed9a1f6"
 
 # The leanSPHINCS verification cases, byte for byte, at the commit of leanVM that the lakefile pins.
+# The leanSPHINCS signing case is a signature by its Python bindings, built at that commit.
 [repositories."leanEthereum/leanVM"]
 commit = "7784c66c30b7dd8e06423058190a7cb4f73511ef"
 directories = ["tests/cryptography/leansphincs"]

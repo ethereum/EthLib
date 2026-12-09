@@ -220,7 +220,7 @@ jobs:
 
       - name: leanVM exports
         if: matrix.bindings
-        run: lake build --wfail LeanSphincsExports
+        run: lake build --wfail LeanVMExports
 
       # The archive that the `spec-exports` job of `ci.yml` saves, read only.
       - name: restore the archive of leanVM's packages
@@ -228,8 +228,8 @@ jobs:
         if: matrix.bindings
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: .lake/build/lib/libEthLib_LeanSphincsDeps.a
-          key: ethlib-leanvm-deps-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('lean-toolchain', 'lake-manifest.json', 'EthLib/Cryptography/Exports/LeanXmss.lean', 'EthLib/Execution/Exports/LeanSphincs.lean', 'scripts/leanvm_deps.py', 'scripts/mathlib_cache.py') }}
+          path: .lake/build/lib/libEthLib_LeanVMDeps.a
+          key: ethlib-leanvm-deps-v2-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('lean-toolchain', 'lake-manifest.json', 'EthLib/Cryptography/Exports/LeanXmss.lean', 'EthLib/Execution/Exports/LeanSphincs.lean', 'scripts/leanvm_deps.py', 'scripts/mathlib_cache.py') }}
 
       - name: archive of leanVM's packages
         if: matrix.bindings && steps.leanvm-deps.outputs.cache-hit != 'true'

@@ -13,6 +13,9 @@ public import EthLib.Consensus.Proofs.AccountablePq.CrossingApriori
 public import EthLib.Consensus.Proofs.AccountablePq.DriftBridge
 public import EthLib.Consensus.Proofs.AccountablePq.IndexApriori
 public import EthLib.Consensus.Proofs.AccountablePq.IndexDrift
+public import EthLib.Consensus.Proofs.AccountablePq.PqEntryCount
+public import EthLib.Consensus.Proofs.AccountablePq.PqEntryScore
+public import EthLib.Consensus.Proofs.AccountablePq.PqEntryUpgrade
 public import EthLib.Consensus.Proofs.AccountablePq.QuorumIndices
 public import EthLib.Consensus.Proofs.AccountablePq.UpgradeDrift
 public import EthLib.Consensus.Proofs.AggregationCommittee
@@ -134,6 +137,7 @@ public import EthLib.Consensus.Proofs.Containers.Block
 public import EthLib.Consensus.Proofs.Containers.BuilderApi
 public import EthLib.Consensus.Proofs.Containers.Builder
 public import EthLib.Consensus.Proofs.Containers.Execution
+public import EthLib.Consensus.Proofs.Containers.Forked
 public import EthLib.Consensus.Proofs.Containers.Misc
 public import EthLib.Consensus.Proofs.Containers.Preregistration
 public import EthLib.Consensus.Proofs.Containers.ProposerPreferences
@@ -342,6 +346,7 @@ public import EthLib.Consensus.Proofs.Transition.InactivityLeakVoterRun
 public import EthLib.Consensus.Proofs.Transition.IncludedTargetVotes
 public import EthLib.Consensus.Proofs.Transition.Invariants
 public import EthLib.Consensus.Proofs.Transition.LookaheadActive
+public import EthLib.Consensus.Proofs.Transition.LookaheadActivePq
 public import EthLib.Consensus.Proofs.Transition.MixesKept
 public import EthLib.Consensus.Proofs.Transition.Operations
 public import EthLib.Consensus.Proofs.Transition.ParentPayload
@@ -362,6 +367,7 @@ public import EthLib.Consensus.Proofs.Transition.PendingConsolidations
 public import EthLib.Consensus.Proofs.Transition.PendingIncluders
 public import EthLib.Consensus.Proofs.Transition.PendingTail
 public import EthLib.Consensus.Proofs.Transition.PqRegistrations
+public import EthLib.Consensus.Proofs.Transition.PqRegistrationRefresh
 public import EthLib.Consensus.Proofs.Transition.PqRegistrationSuppression
 public import EthLib.Consensus.Proofs.Transition.Preregistrations
 public import EthLib.Consensus.Proofs.Transition.RequestKeys

@@ -13,7 +13,7 @@ Usage:
 Labels:
   library_build
   exports_build
-  leansphincs_build
+  leanvm_build
   leanvm_deps
   gas_coverage_build
   bindings_build
@@ -66,7 +66,7 @@ run_command() {
   shift 2
 
   case "$label" in
-    library_build | exports_build | leansphincs_build | leanvm_deps | gas_coverage_build | bindings_build | test_path | proofs_build | declarations) ;;
+    library_build | exports_build | leanvm_build | leanvm_deps | gas_coverage_build | bindings_build | test_path | proofs_build | declarations) ;;
     *) usage; exit 2 ;;
   esac
 
@@ -146,7 +146,7 @@ source_repo = os.environ.get("GITHUB_REPOSITORY")
 display = {
     "library_build": ("Specification build", "lake build --wfail EthLib"),
     "exports_build": ("Exports build", "lake build --wfail Exports"),
-    "leansphincs_build": ("leanVM export build", "lake build --wfail LeanSphincsExports"),
+    "leanvm_build": ("leanVM export build", "lake build --wfail LeanVMExports"),
     "leanvm_deps": ("Archive of leanVM's packages", "python scripts/leanvm_deps.py"),
     "gas_coverage_build": ("Gas coverage runner build", "lake build --wfail gas-coverage"),
     "bindings_build": ("Bindings build", "uv sync --frozen --extra test"),

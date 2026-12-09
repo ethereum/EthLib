@@ -49,7 +49,7 @@ require PolyFun from git "https://github.com/Verified-zkEVM/PolyFun" @
 --
 -- It imports Mathlib and VCVio.
 --
--- So only a module of the properties, or an export of `LeanSphincsExports`, may import it.
+-- So only a module of the properties, or an export of `LeanVMExports`, may import it.
 --
 -- The package turns warnings into errors, also as a dependency.
 --
@@ -189,12 +189,12 @@ That would build the shared libraries of Mathlib and VCVio.
 
 `setup.py` links its objects, and `scripts/leanvm_deps.py` archives those of the other packages. -/
 @[default_target]
-lean_lib «LeanSphincsExports» where
+lean_lib «LeanVMExports» where
   requiresModuleSystem := true
   roots := #[`EthLib.Engine.Exports.LeanVM]
   globs := #[.one `EthLib.Engine.Exports.LeanVM, .one `EthLib.Execution.Exports.LeanSphincs,
     .one `EthLib.Cryptography.Exports.LeanXmss]
-  libName := "EthLib_LeanSphincsExports"
+  libName := "EthLib_LeanVMExports"
   -- Off, so that no shared library of Mathlib or VCVio is built.
   precompileModules := false
   -- The export re-elaborates only when a module that it imports changes, as in `Exports`.
@@ -266,7 +266,7 @@ lean_lib «KernelVectors» where
 
 /-- Writes the binding contract from the Lean docstrings and error codes.
 
-Run it after `lake build Exports LeanSphincsExports` with `lake exe gen-bindings`.
+Run it after `lake build Exports LeanVMExports` with `lake exe gen-bindings`.
 
 With `--check`, it fails when a generated file is stale. -/
 lean_exe «gen-bindings» where

@@ -54,24 +54,41 @@ private theorem lookahead_le_fixed (covers : preset.MIN_SEED_LOOKAHEAD.toNat + 1
   generalize k / preset.SLOTS_PER_EPOCH.toNat = q at he div
   omega
 
+/-- From Fulu, each lookahead entry is active in its epoch, or that epoch is excused.
+
+The excuse reads only the epoch, so the steps that keep the activity keep the invariant. -/
+def LookaheadActiveOr (excused : Epoch → Prop) (state : BeaconState preset fork) : Prop :=
+  ∀ fulu : .fusaka ≤ fork,
+    ∀ (k : Nat) (inside : k < (preset.MIN_SEED_LOOKAHEAD.toNat + 1) * preset.SLOTS_PER_EPOCH.toNat),
+      ∀ epoch : Epoch,
+        epoch.toNat = (getCurrentEpoch state).toNat + k / preset.SLOTS_PER_EPOCH.toNat →
+        isActiveAt state epoch ((state.proposerLookahead fulu)[k]'inside).toNat = true ∨
+          excused epoch
+
+/-- With no epoch excused, the weaker invariant is the invariant. -/
+private theorem lookaheadActive_iff_or {state : BeaconState preset fork} :
+    LookaheadActive state ↔ LookaheadActiveOr (fun _ => False) state :=
+  ⟨fun h fulu k inside e he => .inl (h fulu k inside e he),
+    fun h fulu k inside e he => (h fulu k inside e he).resolve_right id⟩
+
 /-- A state of the same epoch and lookahead, with the activity of the first, keeps the invariant. -/
-private theorem LookaheadActive.keep {s t : BeaconState preset fork}
+private theorem LookaheadActiveOr.keep {excused : Epoch → Prop} {s t : BeaconState preset fork}
     (covers : preset.MIN_SEED_LOOKAHEAD.toNat + 1 ≤ preset.MAX_SEED_LOOKAHEAD.toNat)
-    (h : LookaheadActive s) (epoch : getCurrentEpoch t = getCurrentEpoch s)
+    (h : LookaheadActiveOr excused s) (epoch : getCurrentEpoch t = getCurrentEpoch s)
     (look : t.proposerLookahead = s.proposerLookahead)
-    (kept : ActiveKept (activityFixedEpoch s) s t) : LookaheadActive t := by
+    (kept : ActiveKept (activityFixedEpoch s) s t) : LookaheadActiveOr excused t := by
   intro fulu k inside e he
   rw [epoch] at he
   rw [look, kept e (lookahead_le_fixed covers inside 0 (by simpa using he) (Nat.zero_le _))]
   exact h fulu k inside e he
 
 /-- A block keeps the invariant. -/
-private theorem LookaheadActive.processBlock
+theorem LookaheadActiveOr.processBlock {excused : Epoch → Prop}
     (covers : preset.MIN_SEED_LOOKAHEAD.toNat + 1 ≤ preset.MAX_SEED_LOOKAHEAD.toNat)
     {engine : ExecutionEngine preset fork} {state after : BeaconState preset fork}
-    {block : BeaconBlock preset fork} (h : LookaheadActive state)
+    {block : BeaconBlock preset fork} (h : LookaheadActiveOr excused state)
     (ok : Consensus.processBlock config checks engine state block = .ok after) :
-    LookaheadActive after :=
+    LookaheadActiveOr excused after :=
   -- Every step other than the upgrade to Fulu and the epoch step keeps the lookahead.
   h.keep covers (by simp only [getCurrentEpoch, (frame_processBlock ok).slot])
     (processBlock_proposerLookahead ok) (activeKept_processBlock ok)
@@ -91,10 +108,11 @@ private theorem LookaheadActive.upgradeToFulu {pre : BeaconState preset .pectra}
   exact isActiveAt_eq_true_iff.mpr ⟨validator, found, active⟩
 
 /-- A slot keeps the invariant. -/
-private theorem LookaheadActive.advanceSlot
+theorem LookaheadActiveOr.advanceSlot {excused : Epoch → Prop}
     (covers : preset.MIN_SEED_LOOKAHEAD.toNat + 1 ≤ preset.MAX_SEED_LOOKAHEAD.toNat)
-    {state after : BeaconState preset fork} (h : LookaheadActive state)
-    (ok : Consensus.advanceSlot config checks state = .ok after) : LookaheadActive after := by
+    {state after : BeaconState preset fork} (h : LookaheadActiveOr excused state)
+    (ok : Consensus.advanceSlot config checks state = .ok after) :
+    LookaheadActiveOr excused after := by
   obtain ⟨run, rfl⟩ := advanceSlot_steps ok
   obtain ⟨_, cachedEq⟩ := processSlot_ok run.cachedOk
   have epochedOk := run.epochedOk
@@ -137,6 +155,7 @@ private theorem LookaheadActive.advanceSlot
       obtain rfl : e = ahead := UInt64.toNat_inj.mp (by
         rw [he, epochNext, top, aheadEq, curM]
         omega)
+      left
       rw [isActiveAt_eq_true_iff,
         show run.result.validators.data =
           m.validators.data from validators]
@@ -190,11 +209,13 @@ private theorem LookaheadActive.chainStep
     obtain ⟨advanced, advancedOk, upgraded⟩ := bind_ok_iff.mp ok
     exact processUpgrades_induction_within (config := config) (checks := checks)
       (forked := ⟨x.fork, advanced⟩) (property := fun u => LookaheadActive u.state)
-      (fun held stepOk later => held.upgradeNext stepOk later) (h.advanceSlot covers advancedOk)
+      (fun held stepOk later => held.upgradeNext stepOk later)
+      (lookaheadActive_iff_or.mpr ((lookaheadActive_iff_or.mp h).advanceSlot covers advancedOk))
       upgraded within
   | block engine signed validated ok =>
     obtain ⟨blockRun, rfl⟩ := applySignedBlock_steps ok
-    exact h.processBlock covers blockRun.processedOk
+    exact lookaheadActive_iff_or.mpr
+      ((lookaheadActive_iff_or.mp h).processBlock covers blockRun.processedOk)
 
 /-- Along a run from genesis, each proposer of the lookahead is active in its epoch.
 
