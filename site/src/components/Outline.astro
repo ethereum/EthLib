@@ -23,5 +23,22 @@ const { page } = Astro.props;
         </li>
       ))
     }
+    {
+      page.proofs.map((p) => (
+        <>
+          <li class="outline-group">
+            <a href={`#${p.module}`} data-target={p.module}>Proofs · {short(p.module)}</a>
+          </li>
+          {p.items.map((i) => (
+            <li>
+              <a href={`#${i.name}`} data-target={i.name}>
+                <span class={`dot k-${i.kind}`} />
+                {short(i.name)}
+              </a>
+            </li>
+          ))}
+        </>
+      ))
+    }
   </ol>
 </nav>

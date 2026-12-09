@@ -593,6 +593,13 @@ svg .fill {
   text-decoration: none;
 }
 
+.outline-group a {
+  margin-top: 10px;
+  color: var(--text-soft);
+  font-family: inherit;
+  font-weight: 650;
+}
+
 .outline a.active {
   border-left-color: var(--accent);
   color: var(--text);
@@ -1005,6 +1012,31 @@ h1 {
 .folder,
 .changes {
   padding-top: 36px;
+}
+
+/* The theorems of a proof module that mirrors the module of the page. */
+
+.proofs {
+  padding-top: 40px;
+}
+
+.proofs > h2 {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+  margin: 0 0 14px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--line);
+  font-size: 20px;
+  letter-spacing: -0.01em;
+}
+
+.proofs-file {
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: 12.5px;
+  font-weight: 500;
 }
 
 .folder > h2,

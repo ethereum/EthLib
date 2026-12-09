@@ -37,6 +37,15 @@ export interface Definition {
   source: string;
 }
 
+/** A proof module that mirrors the module of a page, such as `Base/Proofs/Address` for `Base/Address`. */
+export interface Proofs {
+  module: string;
+  path: string;
+  source: string;
+  /** Its definitions and theorems, in the order of its file. */
+  items: (Definition | Theorem)[];
+}
+
 export interface Page {
   module: string;
   path: string;
@@ -45,8 +54,8 @@ export interface Page {
   proofModule: boolean;
   /** The definitions and theorems of the module, in the order of its file. */
   items: (Definition | Theorem)[];
-  /** The modules that mirror this one, with their paths: its specification, or its proofs. */
-  related: [string, string][];
+  /** The proof modules that mirror this module, shown after its own declarations. */
+  proofs: Proofs[];
   source: string;
 }
 
@@ -107,6 +116,9 @@ export const modulePath = (module: string): string => `${module.split(".").slice
 
 /** Whether an item of a page is a theorem rather than a definition. */
 export const isTheorem = (item: Definition | Theorem): item is Theorem => item.kind === "theorem";
+
+/** The declarations of a page: its own, then those of the proof modules that it shows. */
+export const allItems = (page: Page): (Definition | Theorem)[] => page.items.concat(page.proofs.flatMap((p) => p.items));
 
 /** The last component of a name. */
 export const short = (name: string): string => name.slice(name.lastIndexOf(".") + 1);
