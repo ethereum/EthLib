@@ -31,7 +31,7 @@ FIXTURE_ROOTS = {
     "EthLib": ["EthLib"],
     "Proofs": ["EthLib.Base.Proofs"],
     "Exports": ["EthLib.Exports"],
-    "LeanSphincsExports": ["EthLib.Engine.Exports.LeanVM"],
+    "LeanVMExports": ["EthLib.Engine.Exports.LeanVM"],
 }
 
 

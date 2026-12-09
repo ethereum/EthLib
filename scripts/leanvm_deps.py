@@ -11,7 +11,7 @@ from mathlib_cache import manifest_entries, package_dir
 
 ROOT = Path(__file__).resolve().parent.parent
 # The archive that `setup.py` links, beside the static libraries of the exports.
-ARCHIVE = Path(".lake/build/lib/libEthLib_LeanSphincsDeps.a")
+ARCHIVE = Path(".lake/build/lib/libEthLib_LeanVMDeps.a")
 # The packages of the Lean toolchain, whose code the shared runtime of Lean holds.
 TOOLCHAIN = {"Init", "Std", "Lean", "Lake"}
 # The objects that one call of `ar` appends.

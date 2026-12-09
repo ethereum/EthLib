@@ -2991,6 +2991,9 @@ Not yet released.
 
 ### Changes that break callers
 
+- On the PQ branch, the Lake library `LeanSphincsExports` is now `LeanVMExports`, and the archive of leanVM's packages is now `.lake/build/lib/libEthLib_LeanVMDeps.a`, since both hold the leanXMSS exports too (part of [#5604](https://github.com/ethereum/EthLib/issues/5604)).
+  A build that ran `lake build Exports LeanSphincsExports` runs `lake build Exports LeanVMExports`; `setup.py`, `scripts/leanvm_deps.py`, CI and the docs use the new names, and the CI cache key of the archive moves to `v2`.
+
 - On the PQ branch, the list limits move into the types at PQ too, as consensus-specs `pq` at 901d0903 has them, and decoding rejects a list past its limit.
   `ValidatorPQRegistrationRequests` and `BuilderPQRegistrationRequests` (Heze), and `ValidatorPreregistrationRequests`, `BuilderPreregistrationRequests` and `VoluntaryExitRequests` (PQ), become `LimitedProgressiveList`s and take the preset.
   `ExecutionRequests.checkPqCounts` and `ExecutionRequests.checkPqOnlyCounts` are removed with the count checks of the block body at PQ.

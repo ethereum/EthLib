@@ -564,7 +564,7 @@ EthLib is one Lake package, and five libraries hold its code.
 - The library `EthLib` holds the specifications.
 - The library `Proofs` holds the properties and the models, in the `Proofs/` directory of each layer.
 - The library `Exports` holds the C exports that the Python bindings call.
-- The library `LeanSphincsExports` holds the exports that import leanVM's statement package, and their root.
+- The library `LeanVMExports` holds the exports that import leanVM's statement package, and their root.
   `Exports` precompiles its modules, so a module of `Exports` that imported leanVM would build the shared libraries of Mathlib and VCVio.
   This library precompiles nothing, so no shared library of another package is built.
 - The library `PythonConversions` holds the Python conversion core and its law proofs, which import only that core and the Lean toolchain.

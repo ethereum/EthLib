@@ -176,7 +176,7 @@ class ProofShardsTests(unittest.TestCase):
                 "lib/lean/EthLib/Consensus/Proofs/Transition/Epochs.olean",
                 "lib/lean/EthLib/Engine/Proofs/Jwt.olean",
                 "lib/libEthLib_EthLib_Exports.a",
-                "lib/libEthLib_LeanSphincsDeps.a",
+                "lib/libEthLib_LeanVMDeps.a",
                 "bin/check-decls",
             ]
             for rel in files:
@@ -200,7 +200,7 @@ class ProofShardsTests(unittest.TestCase):
 
             self.assertEqual(seen[Path("lib/lean/EthLib/Base/Bytes.olean")], "spec-exports")
             self.assertEqual(seen[Path("lib/libEthLib_EthLib_Exports.a")], "spec-exports")
-            self.assertEqual(seen[Path("lib/libEthLib_LeanSphincsDeps.a")], "leanvm-deps")
+            self.assertEqual(seen[Path("lib/libEthLib_LeanVMDeps.a")], "leanvm-deps")
             self.assertEqual(
                 seen[Path("lib/lean/EthLib/Base/Proofs/Exports/PyValue.olean")], "spec-exports"
             )

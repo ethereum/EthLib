@@ -47,7 +47,7 @@ SHARDS = tuple(dict.fromkeys(owner for _, owner in OWNERS if owner != "build"))
 
 # The archive of the packages that the leanVM export reaches, which only the Python extension links.
 # It has an artifact of its own, so the proof shards do not download it with `spec-exports`.
-LEANVM_DEPS = Path("lib/libEthLib_LeanSphincsDeps.a")
+LEANVM_DEPS = Path("lib/libEthLib_LeanVMDeps.a")
 
 
 def direct_imports(root: Path, module: str) -> list[str]:

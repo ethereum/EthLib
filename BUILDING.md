@@ -71,7 +71,7 @@ A downstream file without a `module` header sees hidden bodies, so the module sy
 The `EthLib` library holds the specification, and `Proofs` holds its properties.
 `PythonConversions` holds the shared Python conversion core and the proofs of its laws, with the hex reader that the core shares with the specification.
 `Exports` holds the remaining C exports that the Python bindings call, except those that import leanVM.
-`LeanSphincsExports` holds those, which import leanVM's statement package, and with it Mathlib and VCVio.
+`LeanVMExports` holds those, which import leanVM's statement package, and with it Mathlib and VCVio.
 It precompiles nothing, so Lake builds no shared library of Mathlib or VCVio for it.
 The conversion library imports only the Lean toolchain, so both exports and properties can use it without a cycle between native libraries.
 
@@ -79,7 +79,7 @@ The exports library has one root and a library name that matches its module init
 Lake then treats it as a plugin, and Lean loads the specification plugin before it.
 The export globs assign each domain's export modules to that library, except for the separately owned conversion core.
 So each module of `Base/Exports/` is listed by name; a missing entry fails the build with a cycle.
-The modules of `Cryptography/Exports/`, `Execution/Exports/` and `Engine/Exports/` are listed by name too, since each of these directories holds a module of `LeanSphincsExports`.
+The modules of `Cryptography/Exports/`, `Execution/Exports/` and `Engine/Exports/` are listed by name too, since each of these directories holds a module of `LeanVMExports`.
 This load order lets a property module import a C export.
 
 Conversion laws enter the exports through `public meta import` during elaboration.
@@ -196,7 +196,7 @@ The spec and full caches use version `v3`, so they do not restore entries saved 
 Native objects are platform-specific.
 The build therefore does not claim the platform independence that CompPoly's library-only release archive relies on.
 
-CI builds `EthLib`, `Exports` and `LeanSphincsExports` once in the `spec-exports` job and uploads their artifacts, with the archive of leanVM's packages.
+CI builds `EthLib`, `Exports` and `LeanVMExports` once in the `spec-exports` job and uploads their artifacts, with the archive of leanVM's packages.
 The six Python `suites` jobs and `parity-sample` download those artifacts and set `ETHLIB_SKIP_LAKE=1`.
 `setup.py` then compiles the C wrappers in parallel without running Lake again.
 In parallel, the `proofs` shards that `scripts/proof_shards.py` defines build their proof targets.
