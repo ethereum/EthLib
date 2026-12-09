@@ -60,14 +60,14 @@ def check_body(fork: str, header: bytes, body: bytes) -> None:
     _native.eth_check_body(fork, header, body)
 
 
-def check_pooled(version: int, request: bytes, response: bytes) -> None:
-    """Accept the PooledTransactions data `response` as an answer to the GetPooledTransactions."""
-    _native.eth_check_pooled(version, request, response)
+def check_pooled(version: int, fork: str, request: bytes, response: bytes) -> None:
+    """Accept the PooledTransactions `response` to the GetPooledTransactions `request` at `fork`."""
+    _native.eth_check_pooled(version, fork, request, response)
 
 
-def wire_hash(tx: bytes) -> bytes:
-    """The hash of the RLP item `tx` of a transaction, as it crosses the wire."""
-    return _native.eth_wire_hash(tx)
+def wire_hash(fork: str, tx: bytes) -> bytes:
+    """The hash at `fork` of the RLP item `tx` of a transaction, as it crosses the wire."""
+    return _native.eth_wire_hash(fork, tx)
 
 
 def receipts_match(version: int, fork: str, receipts_root: bytes, receipts: bytes) -> bool:

@@ -558,8 +558,8 @@ theorem answers_of_checkHeaderResponse {request response : Message}
   · simp [throw, throwThe, MonadExceptOf.throw] at h
 
 /-- A response of transactions that passes the check answers the request, with its request ID. -/
-theorem answers_of_checkPooledResponse {request response : Message}
-    (h : checkPooledResponse request response = .ok ()) : answers request response := by
+theorem answers_of_checkPooledResponse {fork : Fork} {request response : Message}
+    (h : checkPooledResponse fork request response = .ok ()) : answers request response := by
   unfold checkPooledResponse at h
   split at h
   · rename_i i hs j txs

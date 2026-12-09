@@ -316,12 +316,14 @@ def checkHeaderResponse (request response : Message) : Except HeadersError Unit 
 
 /-- Whether `response` is PooledTransactions that answers the GetPooledTransactions `request`.
 
-It must repeat the request ID, and its transactions must be requested ones, in order. -/
-def checkPooledResponse (request response : Message) : Except PoolError Unit :=
+It must repeat the request ID, and its transactions must be requested ones, in order.
+
+The hashes of its transactions are those of the fork `fork` of this node. -/
+def checkPooledResponse (fork : Fork) (request response : Message) : Except PoolError Unit :=
   match request, response with
   -- The response mirrors the request ID, by EIP-2481, then its transactions match the request.
   | getPooledTransactions i hs, pooledTransactions j txs =>
-    if i = j then checkPooled hs txs else throw .notAnswer
+    if i = j then checkPooled fork hs txs else throw .notAnswer
   | _, _ => throw .notAnswer
 
 /-- Whether `response` is Cells that answers the GetCells `request`.

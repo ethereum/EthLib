@@ -2783,6 +2783,13 @@ Not yet released.
 
 ### Changes that break callers
 
+- On the PQ branch, the network layer reads the type 6 as a frame transaction only from Hegotá, and only in a form that the fork has (part of [#5604](https://github.com/ethereum/EthLib/issues/5604)).
+  Before, `wireHash` and `mayBroadcastWire` decoded a frame payload at every fork, with no form check, so before the provisional fork an `ASSERT` frame was hashed and sent whole although the envelope rejects it.
+  `wireHash`, `mayBroadcastFrame`, `mayBroadcastWire`, `checkPooled` and `checkPooledResponse` (`Execution/Network/Transactions.lean`, `Message.lean`) take the fork, and decode with `Transactions.decodeFramePayload`.
+  `Message.transactionHashes`, `sendEth`, `receiveEth`, `EthSession.run`, `EthEvent.sentHashes` and `EthEvent.receivedHashes` (`Execution/Network/Session.lean`) take the fork of the head, and so do their theorems; `wireHash_frame` takes `.hegota ≤ fork` and a payload that `decodeFramePayload` accepts, and `mayBroadcastWire_of_encodeTransaction` takes `t.fork ≤ fork`.
+  `Execution/Proofs/Network/Transactions.lean` (new theorems): the wire hash of bytes that the envelope decodes to a frame transaction is its transaction hash, in the form of a block (`wireHash_of_decodeTransaction_frame`) and in the network form (`wireHash_of_decodeNetwork_frame`); bytes of type 6 that the envelope rejects stay back (`mayBroadcastWire_of_decodeTransaction_error`).
+  `wireHash_frame_of_error` and `mayBroadcastWire_frame_of_error` cover a payload that the frame decoder rejects at the fork, and `wireHash_of_lt_hegota` and `mayBroadcastWire_of_lt_hegota` the forks before Hegotá.
+  In Python, `wire_hash` and `check_pooled` take the fork name; `session` reads the fork of the head from the schedule, and raises `EthWireError` with code 0 when the head reaches no fork or is at PQ.
 - In Lean on the PQ branch, the threshold of the votes of the payload committee reads the denominators `PAYLOAD_TIMELY_THRESHOLD_DENOMINATOR` and `DATA_AVAILABILITY_THRESHOLD_DENOMINATOR` (both 2, new in `Consensus/ForkChoice/PayloadVotes.lean`), as consensus-specs `pq` at [901d0903](https://github.com/ethereum/consensus-specs/blob/901d0903e7f59fba1243f9ad3bd8e2d490560360/specs/gloas/fork-choice.md#constants) names them, in place of a written 2 (part of [#5566](https://github.com/ethereum/EthLib/issues/5566)).
   `ptcMajority` takes the denominator first; `ptcMajority_iff` reads it, and `ptcMajority_not_both` takes `within : denominator.toNat = 1 ∨ denominator.toNat = 2`.
   No outcome changes.
