@@ -32,6 +32,10 @@ That needs no authorization to store a code under such a hash.
 
 No frame may output a code that collides with an indicator.
 
+The default code of a `VERIFY` frame runs only at an account with no code.
+
+So a frame at an account whose key is disabled succeeds only by its call, which runs its delegate.
+
 [EIP-7851][eip7851] makes a disabled key final.
 
 [eip7851]: https://github.com/ethereum/EIPs/blob/2531ce094ea203db1999382143aa12b081b524e1/EIPS/eip-7851.md#specification
@@ -887,5 +891,68 @@ theorem processFrameTransaction_indicatorsStored {blockEnv : BlockEnvironment fo
     (indicatorsStored_of_getCode (congrFun (TransactionState.getCode_modifyState hpaid))
       (indicatorsStored_of_getCode (congrFun (TransactionState.getCode_modifyState hmid))
         vrun.1))
+
+/-! ## The default code of a frame -/
+
+/-- A frame at an account whose key is disabled succeeds only when its call ends with no error.
+
+The default code of a `VERIFY` frame runs only at an account with no code, so never there.
+
+So such a key approves no frame through the default code, as EIP-7851 makes it final.
+
+The frame must be no proof frame, and the key disabled in the state where the frame starts. -/
+theorem executeFrame_call_of_ecdsaDisabled {blockEnv : BlockEnvironment fork} {env : FrameTxEnv}
+    {gasPrice : Nat} {precompiles : Address → Option Address} {index : Nat} {frame : Frame}
+    {run : FrameRun} {outcome : FrameOutcome} (hmode : frame.mode ≠ .proof)
+    (disabled : EcdsaDisabled run.state (env.tx.resolveTarget frame))
+    (h : executeFrame fork blockEnv env gasPrice precompiles index frame run = .ok outcome)
+    (success : outcome.receipt.status = .success) :
+    ∃ first ended,
+      framePrepare fork blockEnv env gasPrice precompiles index frame run
+        (if frame.value ≠ 0 then
+          (run.state.recordAccountRead (env.tx.resolveTarget frame)).recordAccountRead
+            (frameOrigin env frame)
+        else run.state.recordAccountRead (env.tx.resolveTarget frame)) = .ok first ∧
+      processMessage fork first.message first.state first.substate first.meter first.held =
+        .ok ended ∧
+      ended.val.error = none := by
+  obtain ⟨code, hcode, hd⟩ := disabled
+  unfold executeFrame at h
+  dsimp only at h
+  -- The frame reads its target, then its caller when it sends value.
+  generalize (if frame.value ≠ 0 then
+      (run.state.recordAccountRead (env.tx.resolveTarget frame)).recordAccountRead
+        (frameOrigin env frame)
+    else run.state.recordAccountRead (env.tx.resolveTarget frame)) = s2 at h ⊢
+  generalize env.tx.resolveTarget frame = target at h hcode
+  split at h
+  · exact absurd ‹_› hmode
+  split at h
+  · cases h
+    simp [failedReceipt] at success
+  split at h
+  · -- The default code needs the hash of the empty code, under which no indicator is stored.
+    rename_i hguard
+    obtain ⟨-, -, -, hempty⟩ := hguard
+    simp only [TransactionState.getAccount_recordAccountRead] at hempty
+    rw [hempty] at hcode
+    simp only [TransactionState.getCode, ↓reduceIte, Except.ok.injEq] at hcode
+    subst hcode
+    simp [isEcdsaDisabledDelegation, DELEGATION_SIZE] at hd
+  split at h
+  · cases h
+    simp at success
+  split at h
+  · split at h
+    · cases h
+    · cases h
+      simp [failedReceipt] at success
+  · rename_i first hfirst
+    obtain ⟨⟨evm, used⟩, hrun, h⟩ := bind_ok_iff.mp h
+    split at h
+    · rename_i herr
+      exact ⟨first, ⟨evm, used⟩, hfirst, hrun, Option.isNone_iff_eq_none.mp herr⟩
+    · cases h
+      simp at success
 
 end EthLib.Execution.Transactions

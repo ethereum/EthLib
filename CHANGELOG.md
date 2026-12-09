@@ -16,6 +16,19 @@ Not yet released.
   The fields that every fork shares read without the fork: `slot`, `proposerIndex`, `parentRoot` and `stateRoot` of a block, and `beaconBlockRoot`, `parentBeaconBlockRoot` and `builderIndex` of an envelope, each with a `_mk` lemma for a value of a known fork.
   `bidParentBlockHash` and `bidBlockHash` give the hashes of the bid of a block from Gloas, and none before (`_mk`, `_mk_of_lt`, `isSome_..._iff`).
 
+- In Lean on the PQ branch, the default code of an EIP-8141 `VERIFY` frame never runs at an account whose key EIP-7851 disabled (part of [#5604](https://github.com/ethereum/EthLib/issues/5604)).
+  `executeFrame_call_of_ecdsaDisabled` (`Execution/Proofs/Transactions/IndicatorsKept.lean`, new): a frame other than a proof frame, at such an account, succeeds only when its call starts and ends with no error.
+  The default code runs only at an account whose code hash is that of the empty code, and the state reads the empty code under that hash, which is no indicator.
+
+- In Lean on the PQ branch, from Cancun an EIP-7851 indicator once held stays held along a run of blocks, and the key stays disabled (part of [#5604](https://github.com/ethereum/EthLib/issues/5604)).
+  `HoldsAlong` (`Execution/Proofs/Blocks/IndicatorsKept.lean`, new): a property of the chain before each block of a list and after the last, for every transition that passes, and nothing past a block whose transition fails; `HoldsAlong.imp₂` combines two.
+  `RunOutputsApart` (new) asks `BlockOutputsApart` of each block, on the chain before it.
+  `holdsAlong_indicatorsStored` (at every fork), `holdsAlong_holdsIndicator` and `holdsAlong_ecdsaDisabled` (each block from Cancun) assume `IndicatorsStored` only before the first block.
+
+- In Lean on the PQ branch, the check that ECRECOVER runs from Hegotá keeps the address that it recovered when the signer vouches for the call, by [EIP-8151 at 78597b80](https://github.com/ethereum/EIPs/blob/78597b809ff30dec636687e60885710b3d227972/EIPS/eip-8151.md#vouched-signatures) (part of [#5604](https://github.com/ethereum/EthLib/issues/5604)).
+  `output_checkSignerCode_of_vouched` (`Execution/Proofs/Transactions/EcdsaDisabled.lean`, new): with a non-zero word at `vouchSlot` in the transient storage of the signer, and the gas for the access to the signer and its code, the check keeps the output, whatever the code of the signer.
+  It pairs with `output_checkSignerCode_of_isEcdsaDisabledDelegation_of_unvouched`, which gives the empty output for an indicator of EIP-7851 with no vouch.
+
 - In Lean on the PQ branch, a vote of the payload committee in a reachable store never fails on a position past the votes of its block (part of [#5566](https://github.com/ethereum/EthLib/issues/5566)).
   `Store.Reachable.onPayloadAttestationMessage_ne_ptcPositionOutOfRange` and `Store.recordPtcVotes_error_of_votesSized` (`Consensus/Proofs/ForkChoice/StoreEntries.lean`): with sized votes, recording a vote fails only without votes for the block.
   `setPtcVotes_exists_ok_iff` (`Consensus/Proofs/ForkChoice/Handlers.lean`): setting the votes succeeds exactly when each position is within them; `setPtcVotes_eq_error_iff`: it fails exactly with the first position past them.
@@ -2990,6 +3003,10 @@ Not yet released.
   No existing statement changes.
 
 ### Changes that break callers
+
+- In Lean on the PQ branch, the codes stored as EIP-7851 indicators are kept by every block, at every fork (part of [#5604](https://github.com/ethereum/EthLib/issues/5604)).
+  `applyBody_indicatorsStored` and `stateTransition_indicatorsStored` (`Execution/Proofs/Blocks/IndicatorsKept.lean`) no longer take `.dencun ≤ fork`: before Paris the DAO transfer and the rewards change only balances.
+  The clause of `BodyOutputsApart` for a transaction now covers only a transaction that is not a frame transaction (`item.1.isFrame = false`); frame transactions keep their own clause.
 
 - On the PQ branch, the list limits move into the types at PQ too, as consensus-specs `pq` at 901d0903 has them, and decoding rejects a list past its limit.
   `ValidatorPQRegistrationRequests` and `BuilderPQRegistrationRequests` (Heze), and `ValidatorPreregistrationRequests`, `BuilderPreregistrationRequests` and `VoluntaryExitRequests` (PQ), become `LimitedProgressiveList`s and take the preset.
