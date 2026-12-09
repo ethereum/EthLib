@@ -10986,7 +10986,7 @@ The names in `EthLib/Cryptography/Proofs/HashSignatures.lean` stand for its defi
 So a use of them trusts leanVM's definitions, and EthLib proves no security property of the two schemes yet.
 Their verification runs over leanVM's own Keccak-f[1600].
 `State.ofLeanVM_keccakF1600` (`EthLib/Cryptography/Proofs/Hash/Keccak/LeanVM.lean`) proves that permutation equal to EthLib's `keccakF`, lane by lane.
-So `Xmss.verify_eq_verify_keccakF` and `Sphincs.verify_eq_verify_keccakF` (`EthLib/Cryptography/Proofs/HashSignatures/Keccak.lean`) state each verification as deployed over `keccakF`.
+So `Xmss.verify_eq_verify_keccakF` and `Sphincs.verify_eq_verify_keccakF` (`EthLib/Cryptography/Proofs/HashSignatures/Keccak.lean`) prove each verification as deployed equal to the same verification over `keccakF`.
 `toList_keccak256_eq_digestBytes` also proves that leanVM's Keccak-256 returns the bytes of EthLib's `keccak256` on every input.
 
 ### D3. The KZG trusted setup

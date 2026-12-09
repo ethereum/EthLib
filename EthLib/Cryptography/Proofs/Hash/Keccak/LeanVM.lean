@@ -14,7 +14,7 @@ import Statement.Fast.Keccak
 /-!
 # Proofs: the Keccak of leanVM's statement package
 
-leanVM's Keccak-f[1600] and Keccak-256, over which leanXMSS and leanSPHINCS verify, are those here.
+leanVM's Keccak-f[1600] and Keccak-256, over which leanXMSS and leanSPHINCS verify, are EthLib's.
 
 leanVM defines both in [`formal/Statement/Keccak.lean`][keccak].
 
@@ -29,33 +29,33 @@ open LeanVM.Semantics (KeccakState keccakF1600)
 
 /-! ## The two states -/
 
-/-- leanVM's state as a state here: lane `i` of one is lane `i` of the other. -/
+/-- leanVM's state as an EthLib state: both put lane `(x, y)` at index `x + 5y`. -/
 def State.ofLeanVM (a : KeccakState) : State :=
   State.ofFn fun i => LeanVM.Semantics.Keccak.lane a i
 
-/-- A state here as leanVM's state: lane `i` of one is lane `i` of the other. -/
+/-- An EthLib state as leanVM's state: lane `i` of one is lane `i` of the other. -/
 def State.toLeanVM (A : State) : KeccakState :=
   Vector.ofFn A.get
 
-/-- Lane `i` of leanVM's state, as a state here, is lane `i` of that state. -/
+/-- Lane `i` of leanVM's state, as an EthLib state, is lane `i` of that state. -/
 @[simp] theorem State.get_ofLeanVM (a : KeccakState) (i : Fin 25) :
     (State.ofLeanVM a).get i = a[i] := by
   rw [State.ofLeanVM, State.get_ofFn, LeanVM.Semantics.Keccak.lane, Array.getD_eq_getD_getElem?,
     Vector.getElem?_toArray, Vector.getElem?_eq_getElem i.isLt, Option.getD_some]
   rfl
 
-/-- A state here, taken to leanVM's state and back, is the same state. -/
+/-- An EthLib state, taken to leanVM's state and back, is the same state. -/
 @[simp] theorem State.ofLeanVM_toLeanVM (A : State) : State.ofLeanVM A.toLeanVM = A :=
   State.ext_get fun i => by
     rw [State.get_ofLeanVM, State.toLeanVM, Fin.getElem_fin, Vector.getElem_ofFn]
 
-/-- leanVM's state, taken to a state here and back, is the same state. -/
+/-- leanVM's state, taken to an EthLib state and back, is the same state. -/
 @[simp] theorem State.toLeanVM_ofLeanVM (a : KeccakState) : (State.ofLeanVM a).toLeanVM = a :=
   Vector.ext fun i hi => by
     rw [State.toLeanVM, Vector.getElem_ofFn, State.get_ofLeanVM]
     rfl
 
-/-- The states here and leanVM's states, matched lane by lane. -/
+/-- EthLib's states and leanVM's states, matched lane by lane. -/
 def State.equivLeanVM : State ≃ KeccakState where
   toFun := State.toLeanVM
   invFun := State.ofLeanVM
@@ -64,21 +64,21 @@ def State.equivLeanVM : State ≃ KeccakState where
 
 /-! ## The permutation -/
 
-/-- leanVM's round with the constant `rc` is θ, ρ, π, χ, then ι with `rc`, here. -/
+/-- leanVM's round with the constant `rc` is EthLib's θ, ρ, π, χ, then ι with `rc`. -/
 theorem State.ofLeanVM_round (a : KeccakState) (rc : UInt64) :
     State.ofLeanVM (LeanVM.Semantics.Keccak.round a rc) =
       iotaWith rc (chi (lambda (State.ofLeanVM a))) := by
-  -- leanVM proves its round equal to the round with its lanes written out, as the steps here are.
+  -- leanVM proves its round equal to a form with each lane written out, as EthLib's steps are.
   rw [LeanVM.Fast.Keccak.round_eq_roundLanes]
   unfold LeanVM.Fast.Keccak.roundLanes lambda rho
-  -- ρ rotates lane `(0, 0)` by 0 here, and leanVM leaves it as it is.
+  -- EthLib's ρ rotates lane `(0, 0)` by 0, and leanVM leaves it as it is.
   rw [rotl_zero]
   rfl
 
-/-- leanVM's Keccak-f[1600] is Keccak-f[1600] here, on the same lanes. -/
+/-- leanVM's Keccak-f[1600] is EthLib's Keccak-f[1600], on the same lanes. -/
 theorem State.ofLeanVM_keccakF1600 (a : KeccakState) :
     State.ofLeanVM (keccakF1600 a) = keccakF (State.ofLeanVM a) := by
-  -- leanVM's 24 round constants are those of FIPS 202, in order.
+  -- leanVM's 24 round constants are those of FIPS 202, §3.2.5, in order.
   have constants : LeanVM.Parameters.keccakRC = (List.finRange ROUNDS).map (RC[·]) := by
     decide
   have fold : ∀ (l : List (Fin ROUNDS)) (a : KeccakState),
@@ -93,7 +93,7 @@ theorem State.ofLeanVM_keccakF1600 (a : KeccakState) :
   rw [keccakF_eq_rounds, rounds, keccakF1600, constants, List.foldl_map, fold, List.drop_zero,
     List.take_of_length_le (by rw [List.length_finRange])]
 
-/-- leanVM's Keccak-f[1600] is Keccak-f[1600] here, read and written back on leanVM's lanes. -/
+/-- leanVM's Keccak-f[1600] is EthLib's, read and written back on leanVM's lanes. -/
 theorem keccakF1600_eq_toLeanVM (a : KeccakState) :
     keccakF1600 a = (keccakF (State.ofLeanVM a)).toLeanVM := by
   rw [← State.ofLeanVM_keccakF1600, State.toLeanVM_ofLeanVM]
@@ -115,7 +115,7 @@ private theorem foldl_range_eight (g : Nat → UInt8) :
   rw [first]
   rfl
 
-/-- Lane `i` of a block, as leanVM reads it, is lane `i` of the same bytes here. -/
+/-- Lane `i` of a block, as leanVM reads it, is EthLib's lane `i` of the same bytes. -/
 private theorem littleEndianLane_eq_laneAt (B : List UInt8) (i : Nat) (P : ByteArray) (s : Nat)
     (h : ∀ k < 8, B.getD (8 * i + k) 0 = byteAtOrZero P (s + 8 * i + k)) :
     littleEndianLane B i = Internal.laneAt P (s + 8 * i) := by
@@ -138,7 +138,7 @@ private def absorbInput (V : KeccakState) (B : List UInt8) : KeccakState :=
       LeanVM.Semantics.Keccak.lane V i ^^^ littleEndianLane B i
     else LeanVM.Semantics.Keccak.lane V i
 
-/-- leanVM's absorbing of a block is the absorbing here of the same 136 bytes. -/
+/-- leanVM's absorbing of a block is EthLib's absorbing of the same 136 bytes. -/
 private theorem ofLeanVM_absorbInput (V : KeccakState) (B : List UInt8) (P : ByteArray) (s : Nat)
     (h : ∀ j < 136, B.getD j 0 = byteAtOrZero P (s + j)) :
     State.ofLeanVM (absorbInput V B) =
@@ -193,9 +193,9 @@ private theorem byteAtOrZero_pad_tail (msg : ByteArray) (s j : Nat) (hs : s % 13
   have h2 : (s + j - msg.size + 1 = 136 - msg.size % 136) = (j = 135) := propext (by omega)
   simp only [h1, h2]
 
-/-- From byte `s`, a multiple of 136, leanVM's absorbing is the absorbing of the padded bytes here.
+/-- From offset `s`, a multiple of 136, leanVM's absorbing is EthLib's, of the padded message.
 
-Before its last block, leanVM absorbs `n` whole blocks. -/
+leanVM absorbs `n` whole blocks and then its last block, and EthLib the same `n + 1` blocks. -/
 private theorem ofLeanVM_absorbWith (msg : ByteArray) : ∀ n s V,
     (msg.data.toList.drop s).length / 136 = n → s % 136 = 0 → s ≤ msg.size →
     State.ofLeanVM (Id.run (absorbWith (m := Id) (fun x => pure (keccakF1600 x)) n V
@@ -241,7 +241,7 @@ private theorem ofLeanVM_absorbWith (msg : ByteArray) : ∀ n s V,
       List.getElem?_take, List.getElem?_drop]
     simp only [show j < rate from hj, ↓reduceIte]
 
-/-- leanVM's Keccak-256 of the bytes of `data` has the 32 bytes of the Keccak-256 here. -/
+/-- The 32 bytes of EthLib's Keccak-256 of `data` are the bytes of leanVM's digest of them. -/
 theorem toList_keccak256_eq_digestBytes (data : ByteArray) :
     (keccak256 data).toList =
       digestBytes (LeanVM.Protocol.KeccakHash.keccak256 data.data.toList) := by
