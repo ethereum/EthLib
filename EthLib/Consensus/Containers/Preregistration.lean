@@ -98,9 +98,12 @@ instance : SszType BuilderPreregistration :=
 
 The system contract checks the signature of the exit by the key, so the request carries none.
 
-[EIP-8531] adds the request, and its contract takes only a signature at one of the reserved leaves.
+[EIP-8531] adds the request.
 
-[EIP-8531]: https://github.com/ethereum/EIPs/blob/2bf5d81f7350f936619cea70e623af2d41388630/EIPS/eip-8531.md#request-types-and-encoding -/
+[Its contract][entry point] takes only a signature at one of the reserved leaves.
+
+[EIP-8531]: https://github.com/ethereum/EIPs/blob/caebdb20acad081f068a882f6b834838aa5fe421/EIPS/eip-8531.md#request-types-and-encoding
+[entry point]: https://github.com/ethereum/EIPs/blob/caebdb20acad081f068a882f6b834838aa5fe421/EIPS/eip-8531.md#entry-point -/
 structure VoluntaryExitRequest where
   /-- The leanXMSS key of the validator. -/
   pubkey : XMSSPubkey

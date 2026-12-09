@@ -73,7 +73,7 @@ theorem setPtcVotes_ok {root : Root} {votes out : Array (Option Bool)} {value : 
     · cases set
 
 /-- Setting the votes at some positions succeeds exactly when each position is within them. -/
-theorem setPtcVotes_isOk_iff {root : Root} {votes : Array (Option Bool)} {value : Bool}
+theorem setPtcVotes_exists_ok_iff {root : Root} {votes : Array (Option Bool)} {value : Bool}
     {positions : List Nat} :
     (∃ out, setPtcVotes root votes value positions = .ok out) ↔
       ∀ position ∈ positions, position < votes.size := by
@@ -897,7 +897,7 @@ theorem recordPtcVotes_onlyPtcVotes {gloas : .glamsterdam ≤ fork}
   obtain ⟨_, _, _, _, _, _, _, _, rfl⟩ := recordPtcVotes_ok recorded
   exact ⟨_, _, rfl⟩
 
-/-- The check of a vote of the payload committee from the wire never names a vote position. -/
+/-- The check of a vote of the payload committee from the wire never fails on a vote position. -/
 theorem validatePtcMessage_ne_ptcPositionOutOfRange {checks : SignatureChecks}
     {state : BeaconState preset fork} {message : PayloadAttestationMessage fork}
     {bound : 0 < (ptcSize preset fork).toNat} (root : Root) (position : Nat) :

@@ -954,18 +954,38 @@ variable {root : Root} {epoch : Epoch} {state : BeaconState preset fork} {start 
 
 /-- Before PQ, the state that the checks of a vote read is the block's state at the epoch. -/
 theorem voteState_of_lt_pq (before : fork < .pq) :
-    store.voteState config checks root epoch = store.blockStateAtEpoch config checks root epoch := by
+    store.voteState config checks root epoch =
+      store.blockStateAtEpoch config checks root epoch := by
   simp [Store.voteState, show ¬ Fork.pq ≤ fork from Nat.not_le_of_gt before]
 
 /-- From PQ, the state that the checks of a vote read is the block's own state within the lookahead.
 
-That is, when the epoch is at most `e + MIN_SEED_LOOKAHEAD`, for the epoch `e` of that state. -/
+That is, when the epoch is at most the epoch of that state plus the seed lookahead.
+
+That sum must fit in 64 bits. -/
 theorem voteState_of_within {base : BeaconState preset fork} (pq : .pq ≤ fork)
     (found : store.blockStates[root]? = some base)
     (within : (getCurrentEpoch base).toNat + preset.MIN_SEED_LOOKAHEAD.toNat < 2 ^ 64)
     (near : epoch ≤ getCurrentEpoch base + preset.MIN_SEED_LOOKAHEAD) :
     store.voteState config checks root epoch = .ok base := by
   simp [Store.voteState, pq, Store.blockState, found, addChecked, within, UInt64.not_lt.mpr near,
+    bind, Except.bind, Except.mapError, pure, Except.pure]
+
+/-- From PQ, past the lookahead, the state that the checks of a vote read is advanced.
+
+That is, when the epoch is after the epoch of the block's state plus the seed lookahead.
+
+The block's state then advances to the first slot of the epoch.
+
+That sum must fit in 64 bits. -/
+theorem voteState_of_past {base : BeaconState preset fork} (pq : .pq ≤ fork)
+    (found : store.blockStates[root]? = some base)
+    (within : (getCurrentEpoch base).toNat + preset.MIN_SEED_LOOKAHEAD.toNat < 2 ^ 64)
+    (past : getCurrentEpoch base + preset.MIN_SEED_LOOKAHEAD < epoch)
+    (startOf : computeStartSlotAtEpoch preset epoch = .ok start) :
+    store.voteState config checks root epoch =
+      (processSlots config checks base start).mapError .transition := by
+  simp [Store.voteState, pq, Store.blockState, found, addChecked, within, past, startOf,
     bind, Except.bind, Except.mapError, pure, Except.pure]
 
 /-- A block's state advanced this way is at the start of the epoch, or later.

@@ -50,7 +50,9 @@ def DATA_AVAILABILITY_THRESHOLD_DENOMINATOR : UInt64 := 2
 
 Each entry is the vote at one position of the committee, and the threshold reads their number.
 
-An entry without a vote counts for neither side. -/
+An entry without a vote counts for neither side.
+
+The denominators passed are positive; a zero one would let a single vote win. -/
 def ptcMajority (denominator : UInt64) (votes : Array (Option Bool)) (value : Bool) : Bool :=
   -- The number of entries that hold the value exceeds `n / D`, rounded down.
   votes.size / denominator.toNat < votes.toList.countP (· == some value)

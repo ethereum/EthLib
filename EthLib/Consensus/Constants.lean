@@ -289,7 +289,7 @@ def BUILDER_PREREGISTRATION_REQUEST_TYPE : Vector UInt8 1 := #v[0x08]
 
 [EIP-8531] gives `0x09` as a provisional value.
 
-[EIP-8531]: https://github.com/ethereum/EIPs/blob/2bf5d81f7350f936619cea70e623af2d41388630/EIPS/eip-8531.md#constants -/
+[EIP-8531]: https://github.com/ethereum/EIPs/blob/caebdb20acad081f068a882f6b834838aa5fe421/EIPS/eip-8531.md#constants -/
 def VOLUNTARY_EXIT_REQUEST_TYPE : Vector UInt8 1 := #v[0x09]
 
 end EthLib.Consensus

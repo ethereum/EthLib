@@ -32,7 +32,7 @@ A 64-bit overflow is an error, and so is a known key at a position of `2^64` or 
 
 [EIP-7002]: https://eips.ethereum.org/EIPS/eip-7002#consensus-layer
 [EIP-7251]: https://eips.ethereum.org/EIPS/eip-7251#consensus-layer-1
-[EIP-8531]: https://github.com/ethereum/EIPs/blob/2bf5d81f7350f936619cea70e623af2d41388630/EIPS/eip-8531.md#consensus-layer
+[EIP-8531]: https://github.com/ethereum/EIPs/blob/caebdb20acad081f068a882f6b834838aa5fe421/EIPS/eip-8531.md#consensus-layer
 -/
 
 @[expose] public section
@@ -126,7 +126,7 @@ The system contract checked the signature of the exit, so the request carries no
 
 A known key at a position of `2^64` or more is an overflow.
 
-[EIP-8531]: https://github.com/ethereum/EIPs/blob/2bf5d81f7350f936619cea70e623af2d41388630/EIPS/eip-8531.md#request-processing -/
+[EIP-8531]: https://github.com/ethereum/EIPs/blob/caebdb20acad081f068a882f6b834838aa5fe421/EIPS/eip-8531.md#request-processing -/
 def processVoluntaryExitRequest (config : Config) (state : BeaconState preset fork)
     (pq : .pq ≤ fork) (request : VoluntaryExitRequest) :
     Except TransitionError (BeaconState preset fork) := do
