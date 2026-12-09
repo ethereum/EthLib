@@ -243,8 +243,8 @@ FORK_CHOICE: dict[int, tuple[str, Kind]] = {
     # That bound is in phase0/fast-confirmation.md line 599.
     53: ("supportDiscountAboveMaximum", None),
     54: ("shufflingMismatch", AssertionError),
-    # A list index past the votes of the block; in a store that the handlers build, each vote
-    # has one entry per position of the committee.
+    # A list index past the votes of the block.
+    # In a store that the handlers build, each vote has one entry per committee position.
     55: ("ptcPositionOutOfRange", IndexError),
 }
 

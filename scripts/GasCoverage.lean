@@ -127,7 +127,7 @@ def encodeHex (bytes : ByteArray) : Json :=
 def stateRequest (request : Json) (forkName : String) : Result Json := do
   let chainId : Nat ← field request "chainId"
   let some chainId := Uint64.ofNat? chainId | throw (0, "chain ID is not below 2^64")
-  let (fork, tx) ← Transactions.Exports.decodeAt .glamsterdam forkName.toUTF8
+  let (fork, tx) ← Transactions.Exports.decodeAt (forkUpTo .glamsterdam) forkName.toUTF8
     (← fromHexField request "tx")
   let pre ← toResult none (Execution.State.Exports.ofInput (← fromHexField request "state"))
   let env ← toResult "block environment rejected"
@@ -159,7 +159,7 @@ def blockRequest (request : Json) (forkName : String) : Result Json := do
   let config ← ChainConfig.Exports.configOfJson (← asResult (request.getObjVal? "config"))
   let pre ← toResult none (Execution.State.Exports.ofInput (← fromHexField request "state"))
   let recent : List (Array Json) ← field request "recent"
-  let chain : BlockChain := ⟨config, pre, ← recent.mapM (recentBlock config)⟩
+  let chain : BlockChain := { config, state := pre, recent := ← recent.mapM (recentBlock config) }
   let ⟨fork, block⟩ ← Blocks.Exports.blockOf config forkName (← fromHexField request "block")
   let checkSeal : Bool ← field request "checkSeal"
   let observer : BodyObserver (StateT Counts (Except EvmError))
