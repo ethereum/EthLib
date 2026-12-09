@@ -26,7 +26,9 @@ On mainnet a block holds at most 128 attestations before Electra, 8 from Electra
 
 From Gloas the honest block builds its own payload.
 
-Before PQ the parent payload carries no request, and from PQ it may carry requests.
+Before PQ its parent payload carries no request, a restriction of the model.
+
+From PQ that payload may carry requests.
 
 From PQ its proof merges proofs of the signatures of its attestations, and no sync aggregate runs.
 -/
