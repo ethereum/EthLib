@@ -176,6 +176,12 @@ computes = "tests/vector-gen of noise-c, a separate handshake on the primitives 
 version = "not recorded, the file from 2016"
 source = "https://github.com/rweather/noise-c/blob/cfe25410979a87391bb9ac8d4d4bef64e9f268c6/tests/vector-gen/README"
 
+[generators."py-lean-pq 0.22.0 at leanVM 7784c66c"]
+computes = "leanVM's Python bindings to its lean_sphincs crate, built from bindings/python at leanVM 7784c66c30b7dd8e06423058190a7cb4f73511ef"
+version = "py-lean-pq 0.22.0"
+source = "tests/cryptography/leansphincs/sign/format.md"
+imports = ["py_lean_pq"]
+
 [generators."RFC 9380 proof of concept"]
 computes = "the Sage and Python proof of concept of the RFC 9380 authors, in cfrg/draft-irtf-cfrg-hash-to-curve"
 version = "the commit run for the RFC not recorded"
@@ -537,8 +543,12 @@ subset = "Wycheproof tcId 253 to 262"
 generator = "Wycheproof, David Benjamin's scripts"
 
 [[directories."tests/cryptography/leansphincs"]]
-cases = ["**"]
+cases = ["verify/**"]
 generator = "ethlib"
+
+[[directories."tests/cryptography/leansphincs"]]
+cases = ["sign/**"]
+generator = "py-lean-pq 0.22.0 at leanVM 7784c66c"
 
 [[directories."tests/cryptography/hash_to_curve"]]
 cases = ["**"]

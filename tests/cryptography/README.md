@@ -74,7 +74,7 @@ Their outputs are Wycheproof's, and they keep its licence in `secp256r1/LICENSE`
 
 ## leanSPHINCS
 
-The `leansphincs/` cases come from `leanEthereum/leanVM`, at commit `7784c66c30b7dd8e06423058190a7cb4f73511ef`, the commit of leanVM that `lakefile.lean` pins.
+The `verify/` cases of `leansphincs/` come from `leanEthereum/leanVM`, at commit `7784c66c30b7dd8e06423058190a7cb4f73511ef`, the commit of leanVM that `lakefile.lean` pins.
 They are the 26 verification cases under `crates/lean_sphincs/tests/lean_sphincs/ethlib/verify/` there, byte for byte, and their digests match leanVM's `SHA256SUMS`.
 Three verify, nineteen are rejected signatures, and four have an input of the wrong length.
 An earlier EthLib computed them, before leanSPHINCS moved to leanVM, and the file `COMMIT` next to them in leanVM names that EthLib commit.
@@ -82,6 +82,10 @@ Their verdicts are EthLib's, but the bytes of `verify_valid_known_answer`, and o
 EIP-8141 names leanVM's `lean_sphincs` crate as the definition of leanSPHINCS, and `crates/lean_sphincs` is the same at the leanVM commit that it names and at this one.
 leanVM checks them against its own implementation.
 `bindings/python/tests/leansphincs/test_verify.py` reads them through the bindings, which run leanVM's verification.
+
+The case under `sign/` is no copy.
+leanVM's Python bindings, built from that commit, signed the signature hash of a frame transaction, as `sign/format.md` says.
+`bindings/python/tests/rpc/test_proof_frames.py` runs it as a proof in a block.
 
 ## SHA-256
 
