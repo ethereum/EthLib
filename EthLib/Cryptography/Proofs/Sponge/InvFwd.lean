@@ -307,7 +307,50 @@ theorem combInv_fwd_recorded {cs : CState Dg E C Msg} {c : ACache Msg Dg E C}
   refine ⟨hC.vis, hC.allMem, ?_⟩
   simp [hC.noDiff]
 
+/-- **The path of a new rooted query was not rooted**, when the rooted capacities are distinct. -/
+theorem notMem_vPaths_of_chainOf {cs : CState Dg E C Msg} {c : ACache Msg Dg E C}
+    (hS : CombStruct P iv cs c) (hcap : (cs.sim.chains.map fun p => p.1.2).Nodup)
+    {x s : SpongeState Dg E C} {β : List (Dg × E)}
+    (hy : cs.sim.edges.lookup x = none) (hch : chainOf cs.sim.chains x = some (s, β)) :
+    β ++ [blockTo s x] ∉ vPaths cs.sim := by
+  have hxB : absorb s (blockTo s x) = x := absorb_blockTo (cap_eq_of_chainOf_eq_some hch)
+  intro h
+  obtain ⟨v₀, hv₀⟩ := exists_chain_of_mem_vPaths h
+  obtain ⟨q, hq, B', h1, h2⟩ := hS.chainEdge _ hv₀ (by simp)
+  obtain ⟨h3, h4⟩ := List.append_inj' h1 rfl
+  obtain rfl : blockTo s x = B' := List.singleton_inj.mp h4
+  obtain rfl := chain_eq_of_path_of_nodup hS hcap hq (mem_of_chainOf_eq_some hch) h3.symm
+  exact notMem_of_lookup_eq_none hy _ (by simpa [hxB] using h2)
+
 variable [DecidableEq Msg] [SampleableType Dg] [SampleableType E] [SampleableType C]
+
+/-- **A new rooted query keeps the facts of every run.** -/
+theorem combStruct_fwd_rooted {cs : CState Dg E C Msg} {c c' : ACache Msg Dg E C}
+    (hS : CombStruct P iv cs c) {x s v : SpongeState Dg E C} {β : List (Dg × E)}
+    (hch : chainOf cs.sim.chains x = some (s, β))
+    (hv : (v, c') ∈ support ((simulateQ (ASpec Msg Dg E C).romImpl
+      (pathValue P (β ++ [blockTo s x]))).run c)) :
+    CombStruct P iv (fwdOut P iv cs x u (v,
+      cs.sim.recordRooted x v (β ++ [blockTo s x]), some (β ++ [blockTo s x], v))).2 c' := by
+  have hsβ := mem_of_chainOf_eq_some hch
+  set B := blockTo s x
+  have hxB : absorb s B = x := absorb_blockTo (cap_eq_of_chainOf_eq_some hch)
+  obtain ⟨hcc, hvv, -⟩ := pathValue_support P (β ++ [B]) c hv
+  simp only at hcc hvv
+  have hne : β ++ [B] ≠ [] := by simp
+  refine ⟨List.mem_cons_of_mem _ hS.root, fun p hp => ?_, fun p hp hpne => ?_,
+    fun δ hδ => ?_⟩
+  · rcases List.mem_cons.mp hp with rfl | hp
+    · simpa [svC, hne] using hvv
+    · exact svC_mono hcc (hS.chainVal p hp)
+  · rcases List.mem_cons.mp hp with rfl | hp
+    · exact ⟨(s, β), List.mem_cons_of_mem _ hsβ, B, rfl, by
+        rw [hxB]; exact List.mem_cons_self⟩
+    · obtain ⟨q, hq, B', h1, h2⟩ := hS.chainEdge p hp hpne
+      exact ⟨q, List.mem_cons_of_mem _ hq, B', h1, List.mem_cons_of_mem _ h2⟩
+  · obtain ⟨w, hw⟩ := Option.ne_none_iff_exists'.mp (hS.hCached δ hδ)
+    rw [cachedPathValue_mono P hcc hw]
+    simp
 
 /-- **A new rooted query keeps the facts that need no collision**, if they held before it.
 
@@ -455,22 +498,8 @@ theorem combInv_fwd_rooted {cs : CState Dg E C Msg} {c c' : ACache Msg Dg E C}
     cs.sim.recordRooted x v (β ++ [B]), some (β ++ [B], v))).2 with hcs'
   have hhashed : cs'.hashed = cs.hashed := rfl
   have hvP : vPaths cs'.sim = (β ++ [B]) :: vPaths cs.sim := rfl
-  have hne : β ++ [B] ≠ [] := by simp
   -- The facts of every run.
-  have hS' : CombStruct P iv cs' c' := by
-    refine ⟨List.mem_cons_of_mem _ hS.root, fun p hp => ?_, fun p hp hpne => ?_,
-      fun δ hδ => ?_⟩
-    · rcases List.mem_cons.mp hp with rfl | hp
-      · simpa [svC, hne] using hvv
-      · exact svC_mono hcc (hS.chainVal p hp)
-    · rcases List.mem_cons.mp hp with rfl | hp
-      · exact ⟨(s, β), List.mem_cons_of_mem _ hsβ, B, rfl, by
-          rw [hxB]; exact List.mem_cons_self⟩
-      · obtain ⟨q, hq, B', h1, h2⟩ := hS.chainEdge p hp hpne
-        exact ⟨q, List.mem_cons_of_mem _ hq, B', h1, List.mem_cons_of_mem _ h2⟩
-    · obtain ⟨w, hw⟩ := Option.ne_none_iff_exists'.mp (hS.hCached δ hδ)
-      rw [cachedPathValue_mono P hcc hw]
-      simp
+  have hS' : CombStruct P iv cs' c' := combStruct_fwd_rooted u hS hch hv
   refine ⟨hS', fun hbad hEC' => ?_⟩
   have hbad0 : cs.bad = false ∧ v.2 ∉ knownC iv cs.sim := by
     simpa [hcs', fwdOut, hy] using hbad
@@ -503,14 +532,7 @@ theorem combInv_fwd_rooted {cs : CState Dg E C Msg} {c c' : ACache Msg Dg E C}
         · exact Or.inr ⟨γ, w, (hHid' γ).mpr ⟨hγ, hγ0⟩, hγne, cachedPathValue_mono P hcc hw, hwv⟩
   have hC := hcond hbad0.1 hEC
   -- The new path was not rooted.
-  have hnotV : β ++ [B] ∉ vPaths cs.sim := by
-    intro h
-    obtain ⟨v₀, hv₀⟩ := exists_chain_of_mem_vPaths h
-    obtain ⟨q, hq, B', h1, h2⟩ := hS.chainEdge _ hv₀ hne
-    obtain ⟨h3, h4⟩ := List.append_inj' h1 rfl
-    obtain rfl : B = B' := List.singleton_inj.mp h4
-    obtain rfl := chain_eq_of_path hS hC.vis hq hsβ h3.symm
-    exact notMem_of_lookup_eq_none hy _ (by simpa [hxB] using h2)
+  have hnotV : β ++ [B] ∉ vPaths cs.sim := notMem_vPaths_of_chainOf hS hC.vis.chainCap hy hch
   have hcap : ∀ p ∈ cs.sim.chains, p.1.2 ∈ knownC iv cs.sim := fun p hp =>
     chain_cap_mem_knownC iv P hS hp
   have hvis : VisCons cs'.sim :=
