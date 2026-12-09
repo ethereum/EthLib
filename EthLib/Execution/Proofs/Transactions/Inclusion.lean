@@ -131,7 +131,7 @@ structure CheckInclusionRun {fork : Fork} (chainId : UInt64) (env : BlockEnviron
     validateTransaction fork sender tx = .ok intrinsicGas
   /-- The gas limit, capped from Glamsterdam, fits in the execution gas left. -/
   gasOk :
-    -- The cap is `2^24`, the limit of EIP-7825.
+    -- The cap is `2^24`, the limit of EIP-7825, which EIP-8037 sets on execution gas.
     executionCapacity fork tx ≤ env.gasLimit - used.execution
   /-- From Glamsterdam, the gas limit also fits in the state gas left. -/
   stateGasOk :
@@ -405,7 +405,7 @@ theorem checkInclusion_no_overdraw {fork : Fork} {chainId : UInt64}
     · simp [h0]
     · exact Nat.mul_le_mul_left _ (run.blobFeeOk hPos)
   unfold Transaction.maxGasFee at hBal
-  -- The result holds the sender, the price per gas and the blob gas of the run.
+  -- The result is the sender of the run, with the gas price and blob gas of the transaction.
   dsimp only [CheckInclusionRun.result] at hGas ⊢
   omega
 

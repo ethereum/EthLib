@@ -226,7 +226,9 @@ theorem processTransaction_ne_insufficientBalance {fork : Fork} {env : BlockEnvi
     processTransaction env block included tx ≠ .error (.state (.insufficientBalance address)) := by
   -- The checks ask the sender to hold its most costly fee and its value.
   have funds := checkInclusion_no_overdraw checked
-  -- The check returns the result of a run.
+  -- The check returns the result of a run, so the fee is at the effective gas price.
+  --
+  -- Its blob gas is that of the transaction.
   obtain ⟨run, rfl⟩ := checkInclusion_steps checked
   rw [processTransaction_unfold]
   split
