@@ -175,6 +175,8 @@ class ProofShardsTests(unittest.TestCase):
                 "lib/lean/EthLib/Consensus/Proofs/ForkChoice/Ghost.olean",
                 "lib/lean/EthLib/Consensus/Proofs/Transition/Epochs.olean",
                 "lib/lean/EthLib/Engine/Proofs/Jwt.olean",
+                "lib/libEthLib_EthLib_Exports.a",
+                "lib/libEthLib_LeanSphincsDeps.a",
                 "bin/check-decls",
             ]
             for rel in files:
@@ -183,7 +185,7 @@ class ProofShardsTests(unittest.TestCase):
                 path.write_text(rel, encoding="utf-8")
 
             seen: dict[Path, str] = {}
-            for owner in ("spec-exports", *SHARDS):
+            for owner in ("spec-exports", "leanvm-deps", *SHARDS):
                 out = root / f"out-{owner}"
                 stage_owner(build, out, owner)
                 for staged in out.rglob("*"):
@@ -197,6 +199,8 @@ class ProofShardsTests(unittest.TestCase):
                     seen[rel] = owner
 
             self.assertEqual(seen[Path("lib/lean/EthLib/Base/Bytes.olean")], "spec-exports")
+            self.assertEqual(seen[Path("lib/libEthLib_EthLib_Exports.a")], "spec-exports")
+            self.assertEqual(seen[Path("lib/libEthLib_LeanSphincsDeps.a")], "leanvm-deps")
             self.assertEqual(
                 seen[Path("lib/lean/EthLib/Base/Proofs/Exports/PyValue.olean")], "spec-exports"
             )

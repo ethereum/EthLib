@@ -185,6 +185,22 @@ jobs:
           compression-level: 1
           retention-days: 1
 
+      # Only the jobs that link the Python extension need the archive of leanVM's packages.
+      # So it has an artifact of its own, and the proof shards do not download it.
+      - name: stage the archive of leanVM's packages
+        run: >-
+          uv run --no-project --python 3.12 python scripts/proof_shards.py stage leanvm-deps
+          --out-dir "$RUNNER_TEMP/ethlib-leanvm-deps"
+
+      - name: upload the archive of leanVM's packages
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ethlib-leanvm-deps
+          path: ${{ runner.temp }}/ethlib-leanvm-deps
+          if-no-files-found: error
+          compression-level: 1
+          retention-days: 1
+
       - name: prepare EthLib spec cache
         if: success() && github.event_name == 'push' && github.ref == 'refs/heads/master'
         run: bash scripts/prepare_build_cache.sh
@@ -426,6 +442,12 @@ jobs:
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: ethlib-spec-exports
+          path: .lake/build
+
+      - name: download the archive of leanVM's packages
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ethlib-leanvm-deps
           path: .lake/build
 
       - name: download proof shard artifacts
@@ -721,6 +743,12 @@ jobs:
           name: ethlib-spec-exports
           path: .lake/build
 
+      - name: download the archive of leanVM's packages
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ethlib-leanvm-deps
+          path: .lake/build
+
       # `setup.py` needs the Lean toolchain headers and `libleanshared` to link the extension.
       - name: install Lean
         env:
@@ -927,6 +955,12 @@ jobs:
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: ethlib-spec-exports
+          path: .lake/build
+
+      - name: download the archive of leanVM's packages
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ethlib-leanvm-deps
           path: .lake/build
 
       - name: install Lean

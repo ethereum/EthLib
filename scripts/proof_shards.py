@@ -45,6 +45,10 @@ OWNERS = (
 
 SHARDS = tuple(dict.fromkeys(owner for _, owner in OWNERS if owner != "build"))
 
+# The archive of the packages that the leanVM export reaches, which only the Python extension links.
+# It has an artifact of its own, so the proof shards do not download it with `spec-exports`.
+LEANVM_DEPS = Path("lib/libEthLib_LeanSphincsDeps.a")
+
 
 def direct_imports(root: Path, module: str) -> list[str]:
     """The direct `EthLib.*` imports of one Lean module, in source order."""
@@ -117,8 +121,10 @@ def stage_owner(build_dir: Path, out_dir: Path, owner: str) -> int:
         if rel.parts[0] == "bin":
             continue
         module = module_of_artifact(rel)
-        if module is None:
-            # Non-module files (such as static libraries and metadata) belong to `spec-exports`.
+        if rel == LEANVM_DEPS:
+            file_owner = "leanvm-deps"
+        elif module is None:
+            # Other non-module files (static libraries, metadata) belong to `spec-exports`.
             file_owner = "spec-exports" if rel.parts[0] in ("lib", "ir") else None
         else:
             file_owner = owner_of_module(module)
@@ -188,7 +194,7 @@ def main(argv: list[str] | None = None) -> int:
     p_stage = sub.add_parser(
         "stage", help="copy one owner's build artifacts to an output directory"
     )
-    p_stage.add_argument("owner", choices=("spec-exports", *SHARDS))
+    p_stage.add_argument("owner", choices=("spec-exports", "leanvm-deps", *SHARDS))
     p_stage.add_argument("--build-dir", type=Path, default=ROOT / ".lake" / "build")
     p_stage.add_argument("--out-dir", type=Path, required=True)
 

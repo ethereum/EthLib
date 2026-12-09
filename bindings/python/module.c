@@ -195,6 +195,21 @@ eth_secp256r1_const_signature_len(
 );
 
 extern uint64_t
+eth_leansphincs_const_public_key_len(
+  lean_object* unit
+);
+
+extern uint64_t
+eth_leansphincs_const_message_len(
+  lean_object* unit
+);
+
+extern uint64_t
+eth_leansphincs_const_signature_len(
+  lean_object* unit
+);
+
+extern uint64_t
 eth_enr_const_max_record_size(
   lean_object* unit
 );
@@ -1476,5 +1491,8 @@ PyInit__native(void) {
   PyModule_AddIntConstant(m, "CHACHAPOLY_NONCE_SIZE", (long) eth_chachapoly_const_nonce_size(lean_box(0)));
   PyModule_AddIntConstant(m, "CHACHAPOLY_TAG_SIZE", (long) eth_chachapoly_const_tag_size(lean_box(0)));
   PyModule_AddIntConstant(m, "CHACHA20_BLOCK_SIZE", (long) eth_chacha20_const_block_size(lean_box(0)));
+  PyModule_AddIntConstant(m, "LEANSPHINCS_PUBLIC_KEY_LEN", (long) eth_leansphincs_const_public_key_len(lean_box(0)));
+  PyModule_AddIntConstant(m, "LEANSPHINCS_MESSAGE_LEN", (long) eth_leansphincs_const_message_len(lean_box(0)));
+  PyModule_AddIntConstant(m, "LEANSPHINCS_SIGNATURE_LEN", (long) eth_leansphincs_const_signature_len(lean_box(0)));
   return m;
 }

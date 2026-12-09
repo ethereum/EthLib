@@ -48,6 +48,24 @@ namespace EthLib.Execution.Evm.Exports
 
 open EthLib.Exports (Result rejectArgument)
 
+/-! ## Sizes
+
+The Python C extension reads every size through these at module-init time. -/
+
+/-- The bytes of a leanSPHINCS public key. -/
+@[export eth_leansphincs_const_public_key_len]
+def constPublicKeyLen (_ : Unit) : UInt64 := 32
+
+/-- The bytes of a message that leanSPHINCS signs. -/
+@[export eth_leansphincs_const_message_len]
+def constMessageLen (_ : Unit) : UInt64 := 32
+
+/-- The bytes of a leanSPHINCS signature. -/
+@[export eth_leansphincs_const_signature_len]
+def constSignatureLen (_ : Unit) : UInt64 := UInt64.ofNat LEANSPHINCS_SIGNATURE_LENGTH
+
+/-! ## Verification -/
+
 /-- leanSPHINCS verification of a signature of a message under a public key, by leanVM.
 
 The key and the message are 32 bytes each, and the signature 7740 bytes.

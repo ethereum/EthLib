@@ -349,7 +349,7 @@ def test_frame_versioned_hash_mismatch() -> None:
 def test_frame_with_assert_frame() -> None:
     # An ASSERT frame of EIP-7906 needs the provisional fork in the network form, as in a block.
     blobs, commitments = _blobs()
-    assert_frame = [_int(4), _int(0), b"", [_int(100_000), _int(0)], _int(0), b""]
+    assert_frame: rlp.Item = [_int(4), _int(0), b"", [_int(100_000), _int(0)], _int(0), b""]
     body = _frame_body([_versioned_hash(c) for c in commitments])
     body[4] = [assert_frame]
     network = _frame(body, blobs, commitments)

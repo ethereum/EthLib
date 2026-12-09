@@ -350,7 +350,9 @@ def frameWitnessHash (tx : FrameTransaction) : Hash32 :=
 
 It fails only when the transaction has no RLP encoding. -/
 def frameTransactionHash (tx : FrameTransaction) : Except RlpError Hash32 := do
-  -- EIP-8141, Transaction Hash: `keccak256(0x06 || RLP([sig_hash, witness_hash]))`.
+  -- EIP-8141, Transaction Hash: Keccak-256 of the byte 0x06 followed by the RLP list of two hashes.
+  --
+  -- The list holds the signature hash, then the witness hash.
   let item : Item := .list [Codec.toItem (← frameSignatureHash tx),
     Codec.toItem (frameWitnessHash tx)]
   return Cryptography.Hash.Keccak.keccak256

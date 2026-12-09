@@ -19,9 +19,10 @@ from raising import raises
 
 ROOT = Path(__file__).resolve().parents[4] / "tests" / "cryptography" / "leansphincs" / "verify"
 
-PUBLIC_KEY_LEN = 32
-MESSAGE_LEN = 32
-SIGNATURE_LEN = 7740
+# The sizes come from the Lean constants, through the bindings.
+PUBLIC_KEY_LEN = leansphincs.PUBLIC_KEY_LEN
+MESSAGE_LEN = leansphincs.MESSAGE_LEN
+SIGNATURE_LEN = leansphincs.SIGNATURE_LEN
 
 
 def b(hex_str: str) -> bytes:
@@ -55,15 +56,24 @@ def verdict(case: JsonValue) -> bool | None:
 def rejection(public_key: bytes, message: bytes, signature: bytes) -> str:
     """The message of the rejection of an input of a wrong length, for its first wrong field."""
     if len(public_key) != PUBLIC_KEY_LEN:
-        return "public key is not 32 bytes"
+        return f"public key is not {PUBLIC_KEY_LEN} bytes"
     if len(message) != MESSAGE_LEN:
-        return "message is not 32 bytes"
+        return f"message is not {MESSAGE_LEN} bytes"
     assert len(signature) != SIGNATURE_LEN
-    return "signature is not 7740 bytes"
+    return f"signature is not {SIGNATURE_LEN} bytes"
 
 
 CASES = documents()
 VALID = [inputs(case) for _, case in CASES if verdict(case) is True]
+
+
+def test_sizes_match_the_valid_cases() -> None:
+    # EIP-8141 gives the verifier a 32-byte key and a 32-byte message.
+    # The valid cases of leanVM fix all three lengths.
+    assert (PUBLIC_KEY_LEN, MESSAGE_LEN) == (32, 32)
+    assert {tuple(map(len, case)) for case in VALID} == {
+        (PUBLIC_KEY_LEN, MESSAGE_LEN, SIGNATURE_LEN)
+    }
 
 
 def test_the_suite_has_its_26_cases() -> None:
@@ -108,16 +118,21 @@ def test_a_flipped_bit_of_a_valid_signature_fails(index: int) -> None:
         assert not leansphincs.verify(public_key, message, flip(signature, index))
 
 
+KEY = bytes(PUBLIC_KEY_LEN)
+MESSAGE = bytes(MESSAGE_LEN)
+SIGNATURE = bytes(SIGNATURE_LEN)
+
 # Inputs of wrong lengths beyond the pinned cases: longer, empty, and several fields wrong at once.
 # The first wrong field, in the order key, message, signature, names the rejection.
+
 WRONG_LENGTHS = [
-    pytest.param(b"\0" * 33, b"\0" * 32, b"\0" * SIGNATURE_LEN, id="long_public_key"),
-    pytest.param(b"", b"\0" * 32, b"\0" * SIGNATURE_LEN, id="empty_public_key"),
-    pytest.param(b"\0" * 32, b"\0" * 33, b"\0" * SIGNATURE_LEN, id="long_message"),
-    pytest.param(b"\0" * 32, b"", b"\0" * SIGNATURE_LEN, id="empty_message"),
-    pytest.param(b"\0" * 32, b"\0" * 32, b"", id="empty_signature"),
+    pytest.param(KEY + b"\0", MESSAGE, SIGNATURE, id="long_public_key"),
+    pytest.param(b"", MESSAGE, SIGNATURE, id="empty_public_key"),
+    pytest.param(KEY, MESSAGE + b"\0", SIGNATURE, id="long_message"),
+    pytest.param(KEY, b"", SIGNATURE, id="empty_message"),
+    pytest.param(KEY, MESSAGE, b"", id="empty_signature"),
     pytest.param(b"", b"", b"", id="all_empty"),
-    pytest.param(b"\0" * 32, b"", b"", id="message_and_signature"),
+    pytest.param(KEY, b"", b"", id="message_and_signature"),
 ]
 
 

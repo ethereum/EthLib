@@ -56,6 +56,12 @@ Not yet released.
   `bindings/python/tests/leansphincs/test_verify.py` reads the 26 pinned cases, and flips bits of the valid ones.
   The Engine API methods keep the default checks, since they take no payload from Hegotá (`exists_acceptsFork_iff`, `buildPayload_eq_error_of_hegota_le`); the JSON-RPC export runs leanVM's checks too (below).
   `scripts/leanvm_deps.py` (new) archives the objects of the other packages that the export reaches, and `setup.py` links that archive with hidden symbols; `scripts/mathlib_cache.py modules` takes Lean files to start from.
+- On the PQ branch, `ethlib.cryptography.leansphincs` exports `PUBLIC_KEY_LEN`, `MESSAGE_LEN` and `SIGNATURE_LEN`, read from Lean (part of [#5604](https://github.com/ethereum/EthLib/issues/5604)).
+  The extension reads them at import from `eth_leansphincs_const_*` (`Execution/Exports/LeanSphincs.lean`).
+  `test_verify.py` reads them, and pins the key and message lengths to 32 and the signature length to the valid cases.
+- On the PQ branch, CI uploads the archive of leanVM's packages as the artifact `ethlib-leanvm-deps`, apart from `ethlib-spec-exports` (part of [#5604](https://github.com/ethereum/EthLib/issues/5604)).
+  Only the jobs that link the Python extension download it, and the proof shards no longer do.
+  `scripts/proof_shards.py stage leanvm-deps` stages it.
 - In Lean on the PQ branch, a frame transaction and a transaction delete their marked accounts by one rule ([#5604](https://github.com/ethereum/EthLib/issues/5604)).
   `Execution/Proofs/Transactions/FrameMarks.lean` (new): `processFrameTransaction_deletesMarked` (from Glamsterdam, every marked account was created in the transaction and ends with nonce 0, no code and no storage, keeping the balance it has after the two credits of the fees, `FramePaid`; every other account reads as after those credits), `processFrameTransaction_deletesNone` (from the provisional fork, the state at the end is the state after the credits), and the loop facts `executeFrame_marked`, `markSteps_created`, `markSteps_none` and `processFrameTransaction_eq_ok`.
   `Execution/Proofs/Transactions/Deletion.lean`: `deleteAccounts_eq_deleteMarkedAccounts`, `runTransaction_deleteMarkedAccounts`, `sameOutside_deleteMarkedAccounts` and `deleteMarkedAccounts_clears`.
