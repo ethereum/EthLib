@@ -394,7 +394,7 @@ instance {switch fork : Fork} {α : Type} [SszType α] [SszType.CountsBounded α
   ofValue value := ofForkList <$> ofValue value
   -- A lawful element type that bounds its counts gives every element a root.
   --
-  -- So no leaf falls back to the zero node.
+  -- So for a lawful element type, no leaf falls back to the zero node.
   root l := do
     -- List[type, N]: `H(r || len)`, `r` the root of the leaves at the depth of the capacity.
     --

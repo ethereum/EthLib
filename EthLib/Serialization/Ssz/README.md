@@ -180,7 +180,7 @@ So a field type may keep the tree of its values and give its root without hashin
 A rooted vector does this: it keeps every level of the tree over the roots of its elements.
 Writing one element then rehashes one node per level, on the path above that element.
 A rooted vector or list requires its element type to declare a limit below 2^256 for every count that it mixes in.
-Then every element that fits the type has a root.
+Then every element of a lawful such type has a root.
 
 The basic types, byte vectors, byte lists, bitfields, vectors, lists, progressive lists and progressive bitlists have typed values.
 A progressive list or bitlist has them with a limit too, which bounds its count but not its tree.

@@ -2550,6 +2550,7 @@ Not yet released.
   - `Desc.countsBounded` and `Desc.allCountsBounded` move from `Serialization/Proofs/Ssz/Codec/RootDomain.lean` to `Serialization/Ssz/Type/Desc.lean`, with the same names and bodies.
   - `RootedVector.root_eq`, `RootedForkList.root_eq` and the lawful instances of both types take `[CountsBounded α]` instead of `[AlwaysSized α]`.
     A new instance in `Proofs/Ssz/Typed/Root.lean` derives `AlwaysSized α` from `CountsBounded α`.
+  - The explicit `AlwaysSized` instances of `Validator` and `BuilderPendingPayment` are removed, since that instance derives them.
 
 - In Lean, `Node.executeOn_forkchoice`, `Node.executeOn_transition`, `Node.executeOn_builds`, `Node.executeOn_config`, `Node.validateChain_transition`, `Node.validateChain_forkchoice` and `Node.validateChain_builds` (`Engine/Proofs/Node.lean`) are removed (part of [#3635](https://github.com/ethereum/EthLib/issues/3635)).
   Use `Node.executeOn_with_blocks` for a run and `Node.validateChain_with_blocks` for a validation, with `congrArg` on the field.

@@ -572,7 +572,7 @@ instance {α : Type} [SszType α] [SszType.CountsBounded α] {length : Nat} :
   --
   -- A lawful element type that bounds its counts gives every element a root.
   --
-  -- So no leaf falls back to the zero node.
+  -- So for a lawful element type, no leaf falls back to the zero node.
   root v := .ok (topOfLevels (depthFor (leafCapacity α length)) v.levels.get)
   encode v := encode v.elements
 

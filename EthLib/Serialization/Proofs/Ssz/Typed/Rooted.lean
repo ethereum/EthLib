@@ -367,7 +367,9 @@ theorem root_eq [CountsBounded α] (v : RootedVector α length) :
 end RootedVector
 
 /--
-A rooted vector is lawful when its elements are and bound their counts, and its length is positive.
+A rooted vector is lawful when its elements are lawful and bound their counts.
+
+Its length must also be positive.
 -/
 instance [CountsBounded α] {length : Nat} [NeZero length] :
     LawfulSszType (RootedVector α length) where
