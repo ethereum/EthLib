@@ -2942,7 +2942,7 @@ Not yet released.
 
 - In Lean, the pending deposits of an epoch succeed at PQ too ([#5627](https://github.com/ethereum/EthLib/issues/5627)).
   `processPendingDeposits_total` and `processPendingBalances_total` (`Consensus/Proofs/Transition/Totality/PendingDeposits.lean`) take, from PQ, that the current epoch plus `MIN_VALIDATOR_WITHDRAWABILITY_DELAY` fits in 64 bits, in place of the premise that the fork is before PQ.
-  A legacy deposit at PQ reads that sum as the withdrawable epoch of the validator it makes; from PQ no deposit signature is checked, and a legacy top-up reads the validator it finds.
+  A legacy deposit at PQ reads that sum as the withdrawable epoch of the validator it makes; from PQ no deposit signature is checked.
   `applyPendingDeposit_exists_ok_any_fork` (new) states one deposit at every fork, and `applyPendingDeposit_exists_ok` is its case before PQ.
   Migration: pass the absurd function of the old premise.
 - In Lean, the a priori evidence of the fast confirmation rule's start theorems holds at every fork, Gloas included; on the PQ branch, at PQ too under the assumptions of the upgrade (part of [#2056](https://github.com/ethereum/EthLib/issues/2056)).
@@ -3190,7 +3190,7 @@ Not yet released.
   `Config.WithdrawalDelaysOrdered` (`Transition/UpgradePq.lean`) says that `UNREGISTERED_VALIDATOR_WITHDRAWABILITY_DELAY` is at least `MIN_VALIDATOR_WITHDRAWABILITY_DELAY`, and `Config.withdrawalDelaysOrdered_mainnet` and `Config.withdrawalDelaysOrdered_minimal` prove it for both configurations.
   `Config.WithdrawalDelayPositive` says that `MIN_VALIDATOR_WITHDRAWABILITY_DELAY` is at least one epoch, so that from PQ a legacy deposit makes a validator that is not yet withdrawn at the next epoch; `Config.withdrawalDelayPositive_mainnet` and `Config.withdrawalDelayPositive_minimal` prove it.
   The pending-deposit funding lemmas take it from PQ, and `BlockReplay` takes it in place of `0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat` (the same statement), so the replay has one withdrawal-delay assumption.
-  New at every fork: `applyPendingDeposit_known_registry` (a deposit to a key that a validator has keeps the registry, and adds its amount or changes nothing), `depositTargetStatus_applyPendingDeposit_of_ne_or_held` (a deposit keeps the status of a key that a validator already had, and of any key whose registry form differs from that of the deposit) and `depositTargetStatus_ok_of_applyPendingDeposit` (the status at a key succeeds before a deposit when it succeeds after it, with the same result or both tests negative).
+  New at every fork: `applyPendingDeposit_known_registry` (a deposit to a key that a validator has keeps the registry and adds its amount), `depositTargetStatus_applyPendingDeposit_of_ne_or_held` (a deposit keeps the status of a key that a validator already had, and of any key whose registry form differs from that of the deposit) and `depositTargetStatus_ok_of_applyPendingDeposit` (the status at a key succeeds before a deposit when it succeeds after it, with the same result or both tests negative).
   `PassPendingDepositsFacts.statusOk` holds at every fork: it no longer takes `fork < .pq`.
   New: `ActivationExitOrPassed` (every validator activates no later than it exits, or its exit has passed), with `Run.activationExitOrPassed` and `Run.exit_activated_or_passed` (a validator with an assigned exit has reached its activation epoch, or its exit has passed) at every fork, PQ included, where a validator can exit before it activates.
   `Run.slashed_activated`, `Run.slashed_activation_assigned` and `newly_slashed_count_le` hold at every fork: they no longer take `beforePq`.
@@ -4062,11 +4062,11 @@ Not yet released.
   - From PQ a deposit to a new key needs no signature (`depositSignatureAccepted`).
     Its validator takes the VRF root of the deposit, and the validator of a legacy deposit exits at once and becomes withdrawable after `MIN_VALIDATOR_WITHDRAWABILITY_DELAY` epochs, without churn (`DepositExtras`, `depositExtras`, `checkDepositExtras`, `computeDepositVrfRoot`).
     `getValidatorFromDeposit`, `addValidatorToRegistryAltair` and `addValidatorToRegistry` take these extras as a last argument, `DepositExtras.none` by default.
-  - From PQ a legacy deposit tops up only a validator with the same withdrawal credentials, since anyone can make a regular deposit for the derived key (`topUpRefused`), as a proposed change to EIP-8530 states (ethereum/EIPs#12817).
+  - From PQ a legacy deposit to a known key tops up its validator, whatever its withdrawal credentials; `SOUNDNESS.md` describes what that allows.
   - From PQ the excess balance that the chain queues as a deposit carries a zero signature field (`internalDepositSignature`).
   - `Frame.keysOfFork` now holds at every fork, and `Validator.zeroPubkey` is removed.
     The law `addValidatorToRegistry` of `EpochFrameBaseLaws` takes any extras, and the freshness of `depositRegistryKey fork pubkey`.
-  - `applyPendingDeposit_cases` states the third case with `depositRegistryKey`, `depositSignatureAccepted` and `depositExtras`, and `DepositDroppable` also holds for a legacy deposit of PQ.
+  - `applyPendingDeposit_cases` states the third case with `depositRegistryKey`, `depositSignatureAccepted` and `depositExtras`.
   - Some theorems now take that the fork is before PQ, since from PQ a legacy deposit makes its validator exit within the epoch: `depositTargetStatus_applyPendingDeposit`, `processPendingDeposits_postponed`, `processPendingDeposits_postponed_epochs`, `applyPendingDeposit_known`, `applyPendingDeposit_known_balances`, `applyPendingDeposit_exists_ok`, `processPendingDeposits_total`, `processPendingBalances_total`, `processEpoch_exits_of_electra`, `EpochStage.Edge.activationExitOrder`, `EpochStage.Edge.exit_withdrawable_delay`, `ActivationExitOrder.applyPendingDeposit`, `deposit_prefix_facts`, `reservedReplay_processPendingDeposits_frame` and `PinDrift.Internal.processPendingDeposits_exited_balance`.
     The fields `used`, `appliedFilter`, `movedFilter` and `statusOk` of `PassPendingDepositsFacts` hold before PQ.
   - `balanceNotRaised_processPendingDeposits` and the inactivity leak theorems that read the pending deposits name each deposit by `depositRegistryKey`.
@@ -4076,7 +4076,7 @@ Not yet released.
     A request whose credentials differ from those of the preregistration changes nothing, and a matching request removes the preregistration.
   - `applyBuilderDeposit` finds the builder by `depositRegistryKey`, so the 48-byte key field of a builder holds the request form from PQ.
     From PQ a new builder needs no signature, and the builder of a legacy deposit starts to exit at once.
-  - From PQ a legacy deposit tops up only a builder with the same execution address, as a proposed change to EIP-8530 states (ethereum/EIPs#12817).
+  - From PQ a legacy deposit to a known key tops up its builder, whatever its execution address.
   - `processBuilderDepositRequest_builders` and `processBuilderDepositRequest_eq` also let the preregistrations of builders change.
   - `builderBalanceSum_processBuilderDepositRequest_known` and `builderBalanceSum_processBuilderDepositRequest_new` become `builderBalanceSum_applyBuilderDeposit_known` and `builderBalanceSum_applyBuilderDeposit_new`, and `processBuilderDepositRequest_error_of_le` becomes `applyBuilderDeposit_error_of_le`.
     `processBuilderDepositRequest_of_invalid` takes that the fork is before PQ.

@@ -170,21 +170,14 @@ theorem processBuilderDepositRequest_of_unused {request : BuilderDepositRequest}
   simp only [processBuilderDepositRequest, computed]
   split <;> rfl
 
-/-- A deposit to a known key adds its amount to the sum of the builder balances.
-
-From PQ a legacy deposit must name the address of that builder. -/
+/-- A deposit to a known key adds its amount to the sum of the builder balances. -/
 theorem builderBalanceSum_applyBuilderDeposit_known {request : BuilderDepositRequest}
     {index : Fin (state.builders gloas).data.size}
     (found : findBuilderByPubkey state gloas (depositRegistryKey fork request.pubkey) = some index)
-    (accepted : ¬(.pq ≤ fork ∧ isLegacyPubkey request.pubkey.bytes = true ∧
-      credentialAddress request.withdrawalCredentials ≠
-        ((state.builders gloas).data[index]).executionAddress))
     (computed : applyBuilderDeposit config checks state gloas request = .ok after) :
     builderBalanceSum after gloas = builderBalanceSum state gloas + request.amount.toNat := by
   simp only [applyBuilderDeposit, found] at computed
   obtain ⟨_, _, computed⟩ := bind_ok_iff.mp computed
-  split at computed
-  · contradiction
   -- Both branches end by adding the amount to the balance of the builder at the position.
   have added : ∃ balance : Gwei, balance.toNat =
       ((state.builders gloas).data[index]).balance.toNat + request.amount.toNat ∧
@@ -354,14 +347,11 @@ theorem applyBuilderDeposit_builders {request : BuilderDepositRequest}
   · obtain ⟨_, -, computed⟩ := bind_ok_iff.mp computed
     dsimp only at computed
     split at computed
-    · cases computed
-      exact ⟨state.builders, rfl, Nat.le_refl _⟩
-    · split at computed
-      all_goals
-        obtain ⟨_, -, computed⟩ := bind_ok_iff.mp computed
-        obtain ⟨_, -, computed⟩ := bind_ok_iff.mp computed
-        cases computed
-        exact ⟨_, rfl, by simp⟩
+    all_goals
+      obtain ⟨_, -, computed⟩ := bind_ok_iff.mp computed
+      obtain ⟨_, -, computed⟩ := bind_ok_iff.mp computed
+      cases computed
+      exact ⟨_, rfl, by simp⟩
 
 /-- A successful request keeps the state, or applies the deposit once its preregistration is met. -/
 theorem processBuilderDepositRequest_cases {request : BuilderDepositRequest}
@@ -479,14 +469,11 @@ theorem applyBuilderDeposit_builderKeys {request : BuilderDepositRequest}
   · obtain ⟨_, -, computed⟩ := bind_ok_iff.mp computed
     dsimp only at computed
     split at computed
-    · cases computed
-      exact keys
-    · split at computed
-      all_goals
-        obtain ⟨_, -, computed⟩ := bind_ok_iff.mp computed
-        obtain ⟨_, -, computed⟩ := bind_ok_iff.mp computed
-        cases computed
-        exact keys.putBuilder _ (keys.getElem gloas _)
+    all_goals
+      obtain ⟨_, -, computed⟩ := bind_ok_iff.mp computed
+      obtain ⟨_, -, computed⟩ := bind_ok_iff.mp computed
+      cases computed
+      exact keys.putBuilder _ (keys.getElem gloas _)
 
 /-- A builder deposit keeps every builder fitting the layout of the fork. -/
 theorem processBuilderDepositRequest_builderKeys {request : BuilderDepositRequest}

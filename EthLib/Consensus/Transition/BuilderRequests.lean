@@ -28,7 +28,7 @@ From PQ a deposit names a leanXMSS key and carries no signature that is checked.
 
 A legacy deposit names the key derived from its BLS key, and its new builder exits at once.
 
-A legacy deposit tops up only a builder with the execution address of its credentials.
+A legacy deposit tops up the builder of that key, whatever the address of its credentials.
 
 A 64-bit overflow is an error.
 
@@ -146,13 +146,8 @@ def useBuilderPreregistration (state : BeaconState preset fork) (request : Build
 
 [EIP-8530] states the changes from PQ.
 
-A change to EIP-8530 proposes the check of the address on a legacy top-up.
-
-That change is [ethereum/EIPs#12817][pr].
-
 [EIP-8282]: https://eips.ethereum.org/EIPS/eip-8282#consensus-layer-processing
 [EIP-8530]: https://github.com/ethereum/EIPs/blob/94433ac718cc93de3a0cc1ce674c019ccd4d1d5f/EIPS/eip-8530.md#execution-requests
-[pr]: https://github.com/tcoratger/EIPs/blob/12ff5c07f9b1db0d14515708a349c27758c68a13/EIPS/eip-8530.md#execution-requests
 -/
 def applyBuilderDeposit (config : Config) (checks : SignatureChecks)
     (state : BeaconState preset fork) (gloas : .glamsterdam ≤ fork)
@@ -177,10 +172,6 @@ def applyBuilderDeposit (config : Config) (checks : SignatureChecks)
   | some index =>
     let _ ← liftAccessor (liftArith (ofNatChecked index.val))
     let builder := (state.builders gloas).data[index]
-    -- From PQ a legacy deposit tops up only a builder with the same execution address.
-    if .pq ≤ fork ∧ isLegacyPubkey request.pubkey.bytes ∧
-        credentialAddress request.withdrawalCredentials ≠ builder.executionAddress then
-      return state
     -- Let `e` be the current epoch.
     --
     -- A builder that has exited with a balance of 0 gets the withdrawable epoch `e + D`.

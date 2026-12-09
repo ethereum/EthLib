@@ -527,9 +527,6 @@ private theorem BuilderDebtSettled.processBuilderDepositRequest {gloas : .glamst
   · obtain ⟨_, _, computed⟩ := bind_ok_iff.mp computed
     dsimp only at computed
     split at computed
-    · simp only [pure, Except.pure, Except.ok.injEq] at computed
-      exact computed ▸ holds
-    split at computed
     all_goals
       simp only [bind_ok_iff, liftAccessor_ok, liftArith, mapError_ok_iff,
         Uint64.addChecked_ok_iff, pure, Except.pure, Except.ok.injEq] at computed
