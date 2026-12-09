@@ -142,6 +142,14 @@ theorem lookup_swap_all_none {cs : CState Dg E C Msg} {c : ACache Msg Dg E C}
 
 variable (u : SpongeState Dg E C)
 
+/-- **A new query that is not rooted keeps the facts of every run.** -/
+theorem combStruct_fwd_unrooted {cs : CState Dg E C Msg} {c : ACache Msg Dg E C}
+    (hS : CombStruct P iv cs c) {x : SpongeState Dg E C} :
+    CombStruct P iv (fwdOut P iv cs x u (u, cs.sim.record x u, none)).2 c :=
+  ⟨hS.root, hS.chainVal, fun p hp hne => by
+    obtain ⟨q, hq, B, h1, h2⟩ := hS.chainEdge p hp hne
+    exact ⟨q, hq, B, h1, List.mem_cons_of_mem _ h2⟩, hS.hCached⟩
+
 /-- **A new query that is not rooted.**
 
 Answering it with the uniform draw keeps the invariant. -/
@@ -153,10 +161,7 @@ theorem combInv_fwd_unrooted {cs : CState Dg E C Msg} {c : ACache Msg Dg E C}
   set cs' := (fwdOut P iv cs x u (u, cs.sim.record x u, none)).2
     with hcs'
   have hHid : ∀ β, Hidden P cs'.vis β ↔ Hidden P cs.vis β := fun β => Iff.rfl
-  have hS' : CombStruct P iv cs' c :=
-    ⟨hS.root, hS.chainVal, fun p hp hne => by
-      obtain ⟨q, hq, B, h1, h2⟩ := hS.chainEdge p hp hne
-      exact ⟨q, hq, B, h1, List.mem_cons_of_mem _ h2⟩, hS.hCached⟩
+  have hS' : CombStruct P iv cs' c := combStruct_fwd_unrooted u hS
   refine ⟨hS', fun hbad hEC' => ?_⟩
   have hbad0 : cs.bad = false ∧ u.2 ∉ knownC iv cs.sim := by
     simpa [hcs', fwdOut, hy] using hbad

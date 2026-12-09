@@ -277,11 +277,7 @@ theorem combInvUsed_fwd_unrooted (hI : CombInvUsed P iv cs c) {x : SpongeState D
   have hhashed : (fwdOut P iv cs x u (u, cs.sim.record x u, none)).2.hashed = cs.hashed := rfl
   have hHid : ∀ β, Hidden P (fwdOut P iv cs x u (u, cs.sim.record x u, none)).2.vis β ↔
       Hidden P cs.vis β := fun β => Iff.rfl
-  have hS' : CombStruct P iv (fwdOut P iv cs x u (u, cs.sim.record x u, none)).2 c :=
-    ⟨hS.root, hS.chainVal, fun p hp hne => by
-      obtain ⟨q, hq, B, h1, h2⟩ := hS.chainEdge p hp hne
-      exact ⟨q, hq, B, h1, List.mem_cons_of_mem _ h2⟩, hS.hCached⟩
-  refine ⟨hS', fun hVis' hEC' => ?_⟩
+  refine ⟨combStruct_fwd_unrooted u hS, fun hVis' hEC' => ?_⟩
   have hVis : VisCons cs.sim := VisCons.of_record (x := x) (y := u) hVis'
   -- The used capacities and the answers only grow, so there was no collision before.
   have hEC : ¬ UsedCollision P cs.vis c := by
