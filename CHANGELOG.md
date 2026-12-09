@@ -9,6 +9,12 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean on the PQ branch, from PQ a block keeps the votes of the payload committee on every block that the store holds (part of [#5566](https://github.com/ethereum/EthLib/issues/5566)).
+  `addBlock_votes_of_pq` (`Consensus/Proofs/ForkChoice/Handlers.lean`): the new block gets one empty entry per position of its committee, and no other entry changes; `onBlock_votes_of_pq`: the votes on each known block stay.
+  `onBlock_payloadVerdicts_of_pq` (`Consensus/Proofs/ForkChoice/StoreEntries.lean`): the timeliness and data availability verdicts on each known block stay.
+  `ptcMajority_iff` (`Consensus/Proofs/ForkChoice/PayloadVotes.lean`) reads the threshold at the length of the votes; `setPtcVotes_ok`, `recordPtcVotes_ok`, `SameVotes` and its frame lemmas are new too.
+  `Store.VotesSized` and `Store.Reachable.votesSized` (`StoreEntries.lean`): in a reachable store each vote has one entry per position of the committee at the fork of the store; `ptcCounts_le_of_reachable` (`Consensus/Proofs/BeaconApi/Debug.lean`) uses it.
+
 - In Lean on the PQ branch, every call and creation keeps each code under the hash of an EIP-7851 indicator an indicator (part of [#5604](https://github.com/ethereum/EthLib/issues/5604)).
   `indicatorsStored_processMessage` and `indicatorsStored_processCreateMessage` (`Execution/Proofs/Evm/Call/IndicatorsStored.lean`, new) keep `IndicatorsStored`, whether or not the message ends with an error, under `OutputsApart`: no frame of the run outputs a code that collides with an indicator, an assumption on Keccak-256.
   `IndicatorsStored` and `IndicatorsStored.notEmpty` move from `Execution/Proofs/Transactions/EcdsaDisabledKept.lean` to `Execution/Proofs/State/CodeAvailability.lean`, in the same namespace.
@@ -2764,6 +2770,10 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean on the PQ branch, the votes of the payload committee in the fork-choice store are an `Array (Option Bool)` per block, as the spec's unsized list, not a `Vector` of the store's committee size (part of [#5566](https://github.com/ethereum/EthLib/issues/5566)).
+  `ptcMajority` takes an array and reads its size; `setPtcVotes` takes the root and positions as numbers, and fails with the new `ForkChoiceError.ptcPositionOutOfRange` (code 55) on a position past the votes, as the spec's list index does.
+  `setPtcVotes_ok` replaces `setPtcVotes_get_of_mem` and `setPtcVotes_get_of_not_mem`; the vote result of `onPayloadAttestationMessage` reads votes with `[i]?`; `shouldExtendPayload_of_timely` and the `isAncestor_full_getHead_of_timely` theorems take the threshold at the length of the votes.
+  `ptcCounts_le` (`Consensus/Proofs/BeaconApi/Debug.lean`) takes `store.VotesSized`.
 - In Lean on the PQ branch, the EIP-7851 irreversibility over a block assumes the stored indicators only before the block (part of [#5604](https://github.com/ethereum/EthLib/issues/5604)).
   `processTransaction_indicatorsStored`, `processFrameTransaction_indicatorsStored` and `indicatorsStored_processMessageCall` (`Execution/Proofs/Transactions/IndicatorsKept.lean`), and `applyBody_indicatorsStored` and `stateTransition_indicatorsStored` (`Execution/Proofs/Blocks/IndicatorsKept.lean`), (all new) carry `IndicatorsStored` along a run, under `TransactionOutputsApart`, `FrameOutputsApart`, `SystemCallOutputsApart`, `BodyOutputsApart` and `BlockOutputsApart` (new: no frame output collides with an indicator, an assumption on Keccak-256) and, for transactions, `AuthorizationsApart` (bundled in `BodyOutputsApart` for a block).
   `applyBody_holdsIndicator`, `stateTransition_holdsIndicator` and `stateTransition_ecdsaDisabled` take `IndicatorsStored` before the block and `BodyOutputsApart` or `BlockOutputsApart`, in place of `IndicatorsNotEmpty` and `IndicatorsStoredIn` (the latter removed); `stateTransition_ecdsaDisabled` no longer takes `IndicatorsStored` after the block.

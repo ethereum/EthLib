@@ -207,7 +207,7 @@ def ptcCounts (config : Config) (root : Root) : UInt64 × UInt64 × UInt64 :=
     -- The source: zero for a block before Gloas, whatever the fork of the store.
     if isGloasBlock store config root then
       -- A block without recorded votes has no vote at any position.
-      let noVotes := Vector.replicate (ptcSize preset fork).toNat (none : Option Bool)
+      let noVotes := Array.replicate (ptcSize preset fork).toNat (none : Option Bool)
       let timely := ((store.payloadTimelinessVote gloas)[root]?).getD noVotes
       let available := ((store.payloadDataAvailabilityVote gloas)[root]?).getD noVotes
       -- The positions with a recorded vote.

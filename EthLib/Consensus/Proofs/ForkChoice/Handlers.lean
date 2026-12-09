@@ -38,33 +38,38 @@ theorem lookaheadState_slot {config : Config} {checks : SignatureChecks}
     cases computed
     exact UInt64.le_antisymm early (UInt64.not_lt.mp notBelow)
 
-/-- Setting the votes at some positions leaves every other position as it was. -/
-theorem setPtcVotes_get_of_not_mem {n : Nat} {votes : Vector (Option Bool) n}
-    {positions : List (Fin n)} {value : Bool} {position : Fin n} (notMem : position ∉ positions) :
-    (setPtcVotes votes positions value)[position] = votes[position] := by
-  unfold setPtcVotes
-  induction positions generalizing votes with
-  | nil => rfl
-  | cons p rest ih =>
-    rw [List.foldl_cons, ih (fun h => notMem (List.mem_cons_of_mem _ h))]
-    have other : p.val ≠ position.val := fun same => notMem (by simp [Fin.ext same])
-    simp [Fin.getElem_fin, other]
+/-- Setting the votes at some positions keeps their number, and needs each position within them.
 
-/-- Setting the votes at some positions puts the value at each of them. -/
-theorem setPtcVotes_get_of_mem {n : Nat} {votes : Vector (Option Bool) n}
-    {positions : List (Fin n)} {value : Bool} {position : Fin n} (mem : position ∈ positions) :
-    (setPtcVotes votes positions value)[position] = some value := by
+Each of those positions then holds the value, and every other position stays as it was. -/
+theorem setPtcVotes_ok {root : Root} {votes out : Array (Option Bool)} {value : Bool}
+    {positions : List Nat} (set : setPtcVotes root votes value positions = .ok out) :
+    out.size = votes.size ∧ (∀ position ∈ positions, position < votes.size) ∧
+      ∀ position, out[position]? =
+        if position ∈ positions then some (some value) else votes[position]? := by
   induction positions generalizing votes with
-  | nil => cases mem
+  | nil =>
+    simp only [setPtcVotes, pure, Except.pure, Except.ok.injEq] at set
+    subst set
+    simp
   | cons first rest ih =>
-    by_cases later : position ∈ rest
-    · exact ih later
-    · obtain rfl : position = first := by simpa [later] using mem
-      -- No later position writes this one again.
-      have step : setPtcVotes votes (position :: rest) value =
-          setPtcVotes (votes.set position.val (some value) position.isLt) rest value := rfl
-      rw [step, setPtcVotes_get_of_not_mem later]
-      simp [Fin.getElem_fin]
+    unfold setPtcVotes at set
+    split at set
+    · rename_i within
+      obtain ⟨size, inside, values⟩ := ih set
+      simp only [Array.size_set] at size inside
+      refine ⟨size, ?_, fun position => ?_⟩
+      · intro position mem
+        rcases List.mem_cons.mp mem with rfl | later
+        · exact within
+        · exact inside position later
+      · rw [values position]
+        by_cases later : position ∈ rest
+        · simp [later]
+        · by_cases same : position = first
+          · subst same
+            simp [later, within]
+          · simp [later, same, Ne.symm same]
+    · cases set
 
 /-- The positions of a validator in a committee are the positions that hold it. -/
 theorem mem_ptcPositions {committee : PayloadTimelinessCommittee preset fork}
@@ -813,15 +818,48 @@ theorem OnlyPtcVotes.frame {a b : Store preset fork} (only : OnlyPtcVotes a b) :
   obtain ⟨_, _, rfl⟩ := only
   exact ⟨CheckpointsAdvance.refl _, rfl, rfl⟩
 
+/-- Recording a payload vote finds both votes of its block, and sets the vote at its positions.
+
+The store after holds both votes of the block so set. -/
+theorem recordPtcVotes_ok {gloas : .glamsterdam ≤ fork}
+    {data : PayloadAttestationData} {positions : List (Fin (ptcSize preset fork).toNat)}
+    {after : Store preset fork}
+    (recorded : store.recordPtcVotes gloas data positions = .ok after) :
+    ∃ timeliness availability timelinessSet availabilitySet,
+      (store.payloadTimelinessVote gloas)[data.beaconBlockRoot]? = some timeliness ∧
+      (store.payloadDataAvailabilityVote gloas)[data.beaconBlockRoot]? = some availability ∧
+      setPtcVotes data.beaconBlockRoot timeliness data.payloadPresent (positions.map (·.val)) =
+        .ok timelinessSet ∧
+      setPtcVotes data.beaconBlockRoot availability data.blobDataAvailable
+        (positions.map (·.val)) = .ok availabilitySet ∧
+      after = { store with
+        payloadTimelinessVote := fun _ =>
+          (store.payloadTimelinessVote gloas).insert data.beaconBlockRoot timelinessSet
+        payloadDataAvailabilityVote := fun _ =>
+          (store.payloadDataAvailabilityVote gloas).insert data.beaconBlockRoot
+            availabilitySet } := by
+  unfold recordPtcVotes at recorded
+  simp only [bind_ok_iff, pure, Except.pure, Except.ok.injEq] at recorded
+  obtain ⟨timeliness, timelyOk, availability, availableOk, timelinessSet, timelySet,
+    availabilitySet, availableSet, rfl⟩ := recorded
+  have timelyFound : (store.payloadTimelinessVote gloas)[data.beaconBlockRoot]? =
+      some timeliness := by
+    unfold ptcVotes at timelyOk
+    split at timelyOk <;> simp_all [pure, Except.pure, throw, throwThe, MonadExceptOf.throw]
+  have availableFound : (store.payloadDataAvailabilityVote gloas)[data.beaconBlockRoot]? =
+      some availability := by
+    unfold ptcVotes at availableOk
+    split at availableOk <;> simp_all [pure, Except.pure, throw, throwThe, MonadExceptOf.throw]
+  exact ⟨timeliness, availability, timelinessSet, availabilitySet, timelyFound, availableFound,
+    timelySet, availableSet, rfl⟩
+
 /-- Recording the votes of a payload vote changes only the vote maps. -/
 theorem recordPtcVotes_onlyPtcVotes {gloas : .glamsterdam ≤ fork}
     {data : PayloadAttestationData} {positions : List (Fin (ptcSize preset fork).toNat)}
     {after : Store preset fork}
     (recorded : store.recordPtcVotes gloas data positions = .ok after) :
     OnlyPtcVotes store after := by
-  unfold recordPtcVotes at recorded
-  simp only [bind_ok_iff, pure, Except.pure, Except.ok.injEq] at recorded
-  obtain ⟨_, _, _, _, rfl⟩ := recorded
+  obtain ⟨_, _, _, _, _, _, _, _, rfl⟩ := recordPtcVotes_ok recorded
   exact ⟨_, _, rfl⟩
 
 /-- A vote of the payload committee changes only the vote maps. -/
@@ -1401,6 +1439,105 @@ theorem addBlock_ok {checks : SignatureChecks} {sources : BlockSources preset fo
     rw [bs3, updateCheckpoints_blockStates, bs2, bs1, bs0]
     simp
 
+/-- Two stores have the same votes of the payload committee, in both vote maps. -/
+def SameVotes (before after : Store preset fork) : Prop :=
+  ∀ gloas : .glamsterdam ≤ fork,
+    after.payloadTimelinessVote gloas = before.payloadTimelinessVote gloas ∧
+      after.payloadDataAvailabilityVote gloas = before.payloadDataAvailabilityVote gloas
+
+/-- Recording the timeliness of a block keeps the votes. -/
+theorem recordBlockTimeliness_sameVotes {root : Root} {after : Store preset fork}
+    (recorded : store.recordBlockTimeliness config root = .ok after) : SameVotes store after := by
+  unfold recordBlockTimeliness at recorded
+  simp only [bind_ok_iff, pure, Except.pure] at recorded
+  obtain ⟨_, _, _, _, _, _, _, _, recorded⟩ := recorded
+  split at recorded
+  · simp only [bind_ok_iff, Except.ok.injEq] at recorded
+    obtain ⟨_, _, rfl⟩ := recorded
+    exact fun _ => ⟨rfl, rfl⟩
+  · cases recorded
+    exact fun _ => ⟨rfl, rfl⟩
+
+/-- Updating the boost keeps the votes. -/
+theorem updateProposerBoostRoot_sameVotes {head root : Root} {after : Store preset fork}
+    (updated : store.updateProposerBoostRoot config head root = .ok after) :
+    SameVotes store after := by
+  unfold updateProposerBoostRoot at updated
+  split at updated
+  rotate_left
+  · simp [throw, throwThe, MonadExceptOf.throw, bind, Except.bind] at updated
+  simp only [bind_ok_iff, pure_bind] at updated
+  obtain ⟨_, _, _, _, _, _, updated⟩ := updated
+  split at updated <;> simp only [pure, Except.pure, Except.ok.injEq] at updated <;>
+    subst updated <;> exact fun _ => ⟨rfl, rfl⟩
+
+/-- Updating the checkpoints keeps the votes. -/
+theorem updateCheckpoints_sameVotes (justified finalized : Checkpoint) :
+    SameVotes store (store.updateCheckpoints justified finalized) := by
+  rw [updateCheckpoints_eq]
+  exact fun _ => ⟨rfl, rfl⟩
+
+/-- Updating the unrealized checkpoints keeps the votes. -/
+theorem updateUnrealizedCheckpoints_sameVotes (justified finalized : Checkpoint) :
+    SameVotes store (store.updateUnrealizedCheckpoints justified finalized) := by
+  rw [updateUnrealizedCheckpoints_eq]
+  exact fun _ => ⟨rfl, rfl⟩
+
+/-- Pulling up the checkpoints of a tip keeps the votes. -/
+theorem computePulledUpTip_sameVotes {root : Root} {after : Store preset fork}
+    (pulled : store.computePulledUpTip config root = .ok after) : SameVotes store after := by
+  unfold computePulledUpTip at pulled
+  simp only [bind_ok_iff] at pulled
+  obtain ⟨_, _, _, _, _, _, _, _, pulled⟩ := pulled
+  split at pulled <;> simp only [pure, Except.pure, Except.ok.injEq] at pulled <;> subst pulled
+  · simp only [SameVotes, updateCheckpoints_eq, updateUnrealizedCheckpoints_eq, and_self,
+      implies_true]
+  · simp only [SameVotes, updateUnrealizedCheckpoints_eq, and_self, implies_true]
+
+/-- From PQ a block carries no vote of the payload committee.
+
+So its votes enter the store empty, and the votes of every other block stay as they were. -/
+theorem recordBlockPtcVotes_of_pq {checks : SignatureChecks}
+    {signed : SignedBeaconBlock preset fork} {blockRoot : Root}
+    {state : BeaconState preset fork} {after : Store preset fork} (pq : .pq ≤ fork)
+    (recorded : store.recordBlockPtcVotes config checks signed blockRoot state = .ok after)
+    (gloas : .glamsterdam ≤ fork) :
+    after.payloadTimelinessVote gloas = (store.payloadTimelinessVote gloas).insert blockRoot
+        (Array.replicate (ptcSize preset fork).toNat none) ∧
+      after.payloadDataAvailabilityVote gloas = (store.payloadDataAvailabilityVote gloas).insert
+        blockRoot (Array.replicate (ptcSize preset fork).toNat none) := by
+  have none : signed.message.body.payloadVotes = #[] := by
+    have notDuring : ¬ (.glamsterdam ≤ fork ∧ fork < .pq) := fun ⟨_, lt⟩ =>
+      absurd pq (Nat.not_le_of_lt lt)
+    simp [BeaconBlockBody.payloadVotes, notDuring]
+  unfold recordBlockPtcVotes at recorded
+  simp only [gloas, ↓reduceDIte, none, Array.toList_empty] at recorded
+  unfold notifyPtcMessages at recorded
+  split at recorded <;>
+    simp only [List.foldlM_nil, pure, Except.pure, Except.ok.injEq] at recorded <;>
+    subst recorded <;> exact ⟨rfl, rfl⟩
+
+/-- From PQ a new block enters the store with empty votes, one per position of its committee.
+
+The votes of every other block stay as they were. -/
+theorem addBlock_votes_of_pq {checks : SignatureChecks} {sources : BlockSources preset fork}
+    {signed : SignedBeaconBlock preset fork} {blockRoot : Root} {after : Store preset fork}
+    (pq : .pq ≤ fork) (added : store.addBlock config checks sources signed blockRoot = .ok after)
+    (gloas : .glamsterdam ≤ fork) :
+    after.payloadTimelinessVote gloas = (store.payloadTimelinessVote gloas).insert blockRoot
+        (Array.replicate (ptcSize preset fork).toNat none) ∧
+      after.payloadDataAvailabilityVote gloas = (store.payloadDataAvailabilityVote gloas).insert
+        blockRoot (Array.replicate (ptcSize preset fork).toNat none) := by
+  unfold addBlock at added
+  simp only [bind_ok_iff] at added
+  obtain ⟨_, -, _, -, _, vote, _, record, _, boost, added⟩ := added
+  obtain ⟨t0, a0⟩ := recordBlockPtcVotes_of_pq pq vote gloas
+  obtain ⟨t1, a1⟩ := recordBlockTimeliness_sameVotes record gloas
+  obtain ⟨t2, a2⟩ := updateProposerBoostRoot_sameVotes boost gloas
+  obtain ⟨t3, a3⟩ := updateCheckpoints_sameVotes (store := ‹Store preset fork›) _ _ gloas
+  obtain ⟨t4, a4⟩ := computePulledUpTip_sameVotes added gloas
+  exact ⟨by rw [t4, t3, t2, t1, t0], by rw [a4, a3, a2, a1, a0]⟩
+
 /-- A block that the store holds already leaves the store as it was. -/
 theorem onBlock_known {checks : SignatureChecks} {sources : BlockSources preset fork}
     {signed : SignedBeaconBlock preset fork}
@@ -1425,6 +1562,27 @@ theorem onBlock_new {checks : SignatureChecks} {sources : BlockSources preset fo
   simp only [onBlock, root, new, bind, Except.bind, Except.mapError, ↓reduceIte,
     Bool.false_eq_true] at added
   exact addBlock_ok added
+
+/-- From PQ a block leaves the votes of each block that the store holds as they were. -/
+theorem onBlock_votes_of_pq {checks : SignatureChecks} {sources : BlockSources preset fork}
+    {signed : SignedBeaconBlock preset fork} {after : Store preset fork} {root : Root}
+    (pq : .pq ≤ fork) (accepted : store.onBlock config checks sources signed = .ok after)
+    (known : store.blocks.contains root) (gloas : .glamsterdam ≤ fork) :
+    (after.payloadTimelinessVote gloas)[root]? = (store.payloadTimelinessVote gloas)[root]? ∧
+      (after.payloadDataAvailabilityVote gloas)[root]? =
+        (store.payloadDataAvailabilityVote gloas)[root]? := by
+  unfold onBlock at accepted
+  simp only [bind_ok_iff, mapError_ok_iff] at accepted
+  obtain ⟨blockRoot, -, accepted⟩ := accepted
+  split at accepted
+  · cases accepted
+    exact ⟨rfl, rfl⟩
+  · rename_i new
+    -- The new block is not one that the store holds, so its root is another root.
+    have other : blockRoot ≠ root := fun same => new (same ▸ known)
+    obtain ⟨timeliness, availability⟩ := addBlock_votes_of_pq pq accepted gloas
+    rw [timeliness, availability, Std.TreeMap.getElem?_insert, Std.TreeMap.getElem?_insert]
+    simp [Std.LawfulEqCmp.compare_eq_iff_eq, other]
 
 /-- A new block enters the store at its root, with the state that the transition computes for it.
 
@@ -1888,8 +2046,8 @@ theorem onPayloadAttestationMessage_votes {checks : SignatureChecks}
       (after.payloadDataAvailabilityVote gloas)[message.data.beaconBlockRoot]? =
         some availability ∧
       ∀ position ∈ ptcPositions ptc message.validatorIndex,
-        timeliness[position] = some message.data.payloadPresent ∧
-        availability[position] = some message.data.blobDataAvailable := by
+        timeliness[position.val]? = some (some message.data.payloadPresent) ∧
+        availability[position.val]? = some (some message.data.blobDataAvailable) := by
   unfold onPayloadAttestationMessage at accepted
   rw [bind_ok_iff] at accepted
   obtain ⟨_, stateOk, accepted⟩ := accepted
@@ -1909,14 +2067,13 @@ theorem onPayloadAttestationMessage_votes {checks : SignatureChecks}
       obtain ⟨_, -, accepted⟩ := accepted
       exact accepted
     · simpa using accepted
-  unfold recordPtcVotes at accepted
-  simp only [bind_ok_iff, pure, Except.pure, Except.ok.injEq] at accepted
-  obtain ⟨timeliness, -, availability, -, rfl⟩ := accepted
-  refine ⟨ptc, setPtcVotes timeliness (ptcPositions ptc message.validatorIndex)
-    message.data.payloadPresent, setPtcVotes availability
-    (ptcPositions ptc message.validatorIndex) message.data.blobDataAvailable,
-    same ▸ ptcOk, nonempty, by simp, by simp, fun position mem =>
-    ⟨setPtcVotes_get_of_mem mem, setPtcVotes_get_of_mem mem⟩⟩
+  obtain ⟨_, _, timeliness, availability, _, _, timelySet, availableSet, rfl⟩ :=
+    recordPtcVotes_ok accepted
+  refine ⟨ptc, timeliness, availability, same ▸ ptcOk, nonempty, by simp, by simp,
+    fun position mem => ?_⟩
+  have listed := List.mem_map_of_mem (f := (·.val)) mem
+  rw [(setPtcVotes_ok timelySet).2.2, (setPtcVotes_ok availableSet).2.2]
+  simp [listed]
 
 /-- The votes of the payload committee in a block change nothing at slot 0. -/
 theorem notifyPtcMessages_of_zero {checks : SignatureChecks} {gloas : .glamsterdam ≤ fork}

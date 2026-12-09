@@ -186,9 +186,7 @@ private theorem recordPtcVotes_keeps {gloas : .glamsterdam ≤ fork}
     {data : PayloadAttestationData} {positions : List (Fin (ptcSize preset fork).toNat)}
     {after : Store preset fork}
     (recorded : a.recordPtcVotes gloas data positions = .ok after) : Fixes a after := by
-  unfold recordPtcVotes at recorded
-  simp only [bind_ok_iff, pure, Except.pure, Except.ok.injEq] at recorded
-  obtain ⟨_, _, _, _, rfl⟩ := recorded
+  obtain ⟨_, _, _, _, _, _, _, _, rfl⟩ := recordPtcVotes_ok recorded
   exact ⟨⟨fun _ h => h, fun _ h => h, fun g =>
     ⟨fun _ h => h, fun _ h => isSome_insert_of h, fun _ h => isSome_insert_of h⟩⟩, rfl,
       fun _ => rfl⟩
@@ -512,6 +510,23 @@ theorem onBlock_payloads {checks : SignatureChecks} {sources : BlockSources pres
   · rw [same]
   · exact kept gloas
 
+/-- From PQ a block keeps the verdicts of the payload committee on each block that the store holds.
+
+Each verdict reads the votes of its own block, which the new block leaves as they were. -/
+theorem onBlock_payloadVerdicts_of_pq {checks : SignatureChecks}
+    {sources : BlockSources preset fork} {signed : SignedBeaconBlock preset fork}
+    {after : Store preset fork} {root : Root} (pq : .pq ≤ fork)
+    (accepted : store.onBlock config checks sources signed = .ok after)
+    (known : store.blocks.contains root) (gloas : .glamsterdam ≤ fork) (value : Bool) :
+    after.payloadTimeliness gloas root value = store.payloadTimeliness gloas root value ∧
+      after.payloadDataAvailability gloas root value =
+        store.payloadDataAvailability gloas root value := by
+  obtain ⟨timeliness, availability⟩ := onBlock_votes_of_pq pq accepted known gloas
+  have verified : after.isPayloadVerified gloas root = store.isPayloadVerified gloas root := by
+    simp only [isPayloadVerified, onBlock_payloads accepted gloas]
+  simp only [payloadTimeliness, payloadDataAvailability, ptcVotes, timeliness, availability,
+    verified, and_self]
+
 /-- An attestation keeps the verified payloads. -/
 theorem onAttestation_payloads {checks : SignatureChecks} {attestation : Attestation preset fork}
     {source : AttestationSource fork} {after : Store preset fork}
@@ -767,6 +782,195 @@ theorem Store.Reachable.ptcTimeliness_isSome
     (known : store.blocks.contains root) (gloas : .glamsterdam ≤ fork) :
     ((store.ptcTimeliness gloas)[root]?).isSome :=
   ((reachable.entries_aux known).2.2 gloas).1
+
+/-- Each vote of the store has one entry per position of the committee at the fork of the store. -/
+def Store.VotesSized (store : Store preset fork) : Prop :=
+  ∀ (gloas : .glamsterdam ≤ fork) (root : Root) (votes : Array (Option Bool)),
+    ((store.payloadTimelinessVote gloas)[root]? = some votes ∨
+      (store.payloadDataAvailabilityVote gloas)[root]? = some votes) →
+      votes.size = (ptcSize preset fork).toNat
+
+namespace Store
+
+private theorem VotesSized.of_sameVotes {a b : Store preset fork} (same : SameVotes a b)
+    (sized : a.VotesSized) : b.VotesSized := by
+  intro g root votes found
+  rw [(same g).1, (same g).2] at found
+  exact sized g root votes found
+
+/-- Inserting a sized vote of each kind at a root keeps the votes sized. -/
+private theorem VotesSized.insert {a : Store preset fork} {gloas : .glamsterdam ≤ fork}
+    {root : Root} {timeliness availability : Array (Option Bool)} (sized : a.VotesSized)
+    (timelySize : timeliness.size = (ptcSize preset fork).toNat)
+    (availableSize : availability.size = (ptcSize preset fork).toNat) :
+    VotesSized { a with
+      payloadTimelinessVote := fun _ => (a.payloadTimelinessVote gloas).insert root timeliness
+      payloadDataAvailabilityVote := fun _ =>
+        (a.payloadDataAvailabilityVote gloas).insert root availability } := by
+  intro g r votes found
+  simp only [getElem?_insert_root] at found
+  rcases found with found | found <;> split at found
+  · cases found
+    exact timelySize
+  · exact sized g r votes (.inl found)
+  · cases found
+    exact availableSize
+  · exact sized g r votes (.inr found)
+
+private theorem onTickPerSlot_sameVotes {a after : Store preset fork} {timeMs : UInt64}
+    (ticked : a.onTickPerSlot config timeMs = .ok after) : SameVotes a after := by
+  unfold onTickPerSlot at ticked
+  simp only [bind_ok_iff] at ticked
+  obtain ⟨previous, -, current, -, ticked⟩ := ticked
+  split at ticked <;>
+    · obtain ⟨_, _, ticked⟩ := ticked
+      split at ticked <;>
+        · simp only [pure, Except.pure, Except.ok.injEq] at ticked
+          subst ticked
+          simp [SameVotes, updateCheckpoints_eq]
+
+private theorem onTick_votesSized {a after : Store preset fork} {timeMs : UInt64}
+    (ticked : a.onTick config timeMs = .ok after) (sized : a.VotesSized) : after.VotesSized := by
+  obtain ⟨_, caught, -, caughtUp, ticked⟩ := onTick_ok ticked
+  exact (catchUp_preserves (P := VotesSized)
+    (fun held tick => held.of_sameVotes (onTickPerSlot_sameVotes tick)) sized caughtUp).of_sameVotes
+    (onTickPerSlot_sameVotes ticked)
+
+private theorem onAttestation_sameVotes {a after : Store preset fork} {checks : SignatureChecks}
+    {attestation : Attestation preset fork} {source : AttestationSource fork}
+    (attested : a.onAttestation config checks attestation source = .ok after) :
+    SameVotes a after := by
+  obtain ⟨stored, -, -, -, -, storing, -, -, -, -, -, rfl⟩ := onAttestation_steps attested
+  unfold storeTargetCheckpointState at storing
+  split at storing
+  · simp only [pure, Except.pure, Except.ok.injEq] at storing
+    subst storing
+    exact fun _ => ⟨rfl, rfl⟩
+  · simp only [bind_ok_iff] at storing
+    obtain ⟨_, _, storing⟩ := storing
+    simp only [pure, Except.pure, Except.ok.injEq] at storing
+    subst storing
+    exact fun _ => ⟨rfl, rfl⟩
+
+private theorem onAttesterSlashing_sameVotes {a after : Store preset fork}
+    {checks : SignatureChecks} {slashing : AttesterSlashing preset fork}
+    (slashed : a.onAttesterSlashing config checks slashing = .ok after) : SameVotes a after := by
+  unfold onAttesterSlashing at slashed
+  simp only [bind_ok_iff, pure, Except.pure, Except.ok.injEq] at slashed
+  obtain ⟨_, _, slashed⟩ := slashed
+  subst slashed
+  exact fun _ => ⟨rfl, rfl⟩
+
+private theorem recordPtcVotes_votesSized {a after : Store preset fork}
+    {gloas : .glamsterdam ≤ fork} {data : PayloadAttestationData}
+    {positions : List (Fin (ptcSize preset fork).toNat)}
+    (recorded : a.recordPtcVotes gloas data positions = .ok after) (sized : a.VotesSized) :
+    after.VotesSized := by
+  obtain ⟨timeliness, availability, _, _, timelyFound, availableFound, timelySet, availableSet,
+    rfl⟩ := recordPtcVotes_ok recorded
+  refine sized.insert ?_ ?_
+  · rw [(setPtcVotes_ok timelySet).1]
+    exact sized gloas _ _ (.inl timelyFound)
+  · rw [(setPtcVotes_ok availableSet).1]
+    exact sized gloas _ _ (.inr availableFound)
+
+private theorem onPayloadAttestationMessage_votesSized {a after : Store preset fork}
+    {checks : SignatureChecks} {gloas : .glamsterdam ≤ fork}
+    {message : PayloadAttestationMessage fork} {isFromBlock : Bool}
+    (accepted : a.onPayloadAttestationMessage config checks gloas message isFromBlock =
+      .ok after) (sized : a.VotesSized) : after.VotesSized := by
+  unfold onPayloadAttestationMessage at accepted
+  simp only [bind_ok_iff] at accepted
+  obtain ⟨_, _, accepted⟩ := accepted
+  split at accepted
+  · simp only [pure, Except.pure, Except.ok.injEq] at accepted
+    subst accepted
+    exact sized
+  · simp only [bind_ok_iff] at accepted
+    obtain ⟨_, _, _, _, accepted⟩ := accepted
+    cases isFromBlock
+    · simp only [Bool.false_eq_true, ↓reduceIte, bind_ok_iff] at accepted
+      obtain ⟨_, -, accepted⟩ := accepted
+      exact recordPtcVotes_votesSized accepted sized
+    · exact recordPtcVotes_votesSized (by simpa using accepted) sized
+
+private theorem notifyPtcMessages_votesSized {a after : Store preset fork}
+    {checks : SignatureChecks} {gloas : .glamsterdam ≤ fork} {state : BeaconState preset fork}
+    {attestations : List (PayloadAttestation preset)}
+    (notified : a.notifyPtcMessages config checks gloas state attestations = .ok after)
+    (sized : a.VotesSized) : after.VotesSized := by
+  unfold notifyPtcMessages at notified
+  split at notified
+  · simp only [pure, Except.pure, Except.ok.injEq] at notified
+    subst notified
+    exact sized
+  · refine foldlM_ok_invariant VotesSized (fun other attestation next held step => ?_)
+      sized notified
+    simp only [bind_ok_iff] at step
+    obtain ⟨_, _, step⟩ := step
+    exact foldlM_ok_invariant VotesSized (fun _ _ _ held step =>
+      onPayloadAttestationMessage_votesSized step held) held step
+
+private theorem recordBlockPtcVotes_votesSized {a after : Store preset fork}
+    {checks : SignatureChecks} {signed : SignedBeaconBlock preset fork} {blockRoot : Root}
+    {state : BeaconState preset fork}
+    (recorded : a.recordBlockPtcVotes config checks signed blockRoot state = .ok after)
+    (sized : a.VotesSized) : after.VotesSized := by
+  unfold recordBlockPtcVotes at recorded
+  split at recorded
+  · dsimp only at recorded
+    exact notifyPtcMessages_votesSized recorded (sized.insert Array.size_replicate
+      Array.size_replicate)
+  · simp only [pure, Except.pure, Except.ok.injEq] at recorded
+    subst recorded
+    exact sized
+
+private theorem onBlock_votesSized {a after : Store preset fork} {checks : SignatureChecks}
+    {sources : BlockSources preset fork} {signed : SignedBeaconBlock preset fork}
+    (added : a.onBlock config checks sources signed = .ok after) (sized : a.VotesSized) :
+    after.VotesSized := by
+  cases root : SszType.hashTreeRoot signed.message with
+  | error e => simp [onBlock, root, bind, Except.bind, Except.mapError] at added
+  | ok blockRoot =>
+    by_cases known : a.blocks.contains blockRoot
+    · rw [onBlock_known root known] at added
+      cases added
+      exact sized
+    · simp only [onBlock, root, known, bind, Except.bind, Except.mapError, ↓reduceIte,
+        Bool.false_eq_true] at added
+      unfold addBlock at added
+      simp only [bind_ok_iff] at added
+      obtain ⟨state, valid, head, -, voted, vote, recorded, record, boosted, boost, added⟩ :=
+        added
+      have voted := recordBlockPtcVotes_votesSized vote
+        (sized.of_sameVotes (fun _ => ⟨rfl, rfl⟩))
+      exact (((voted.of_sameVotes (recordBlockTimeliness_sameVotes record)).of_sameVotes
+        (updateProposerBoostRoot_sameVotes boost)).of_sameVotes
+        (updateCheckpoints_sameVotes _ _)).of_sameVotes (computePulledUpTip_sameVotes added)
+
+end Store
+
+/-- In a reachable store, each vote has one entry per position of the committee of the store. -/
+theorem Store.Reachable.votesSized
+    (reachable : Store.Reachable config anchorState anchorBlock store) : store.VotesSized := by
+  induction reachable with
+  | anchor made =>
+    obtain ⟨_, -, -, -, fields⟩ := getForkchoiceStore_fields made
+    intro g root votes found
+    obtain ⟨-, -, timely, available⟩ := fields g
+    rw [timely, available] at found
+    simp only [getElem?_insert_root, Std.TreeMap.getElem?_emptyc] at found
+    rcases found with found | found <;> split at found <;> cases found <;>
+      exact Array.size_replicate
+  | tick _ ticked ih => exact Store.onTick_votesSized ticked ih
+  | block _ added ih => exact Store.onBlock_votesSized added ih
+  | attestation _ attested ih => exact ih.of_sameVotes (Store.onAttestation_sameVotes attested)
+  | attesterSlashing _ slashed ih =>
+    exact ih.of_sameVotes (Store.onAttesterSlashing_sameVotes slashed)
+  | payloadAttestation _ voted ih => exact Store.onPayloadAttestationMessage_votesSized voted ih
+  | envelope _ accepted ih =>
+    obtain ⟨_, rfl⟩ := Store.onExecutionPayloadEnvelope_changes accepted
+    exact ih
 
 /-- From Gloas, in a reachable store, each known block has its timeliness votes of the committee.
 -/
