@@ -10,11 +10,13 @@ import Batteries.Data.UInt
 
 The upgrade to PQ keeps the epoch, the queue starts and carries, and the deposit carry.
 
-It also keeps the scores and the balances.
+It also keeps the start score.
 
-So it keeps many observables that the a priori drift reads, and several others do not grow.
+A validator without a PQ registration exits at the current epoch.
 
-A validator without a PQ registration exits at once, so it leaves every sum over active validators.
+So it leaves every sum over the validators active from that epoch on.
+
+The stake active only at the previous epoch can grow, so it is not among these facts.
 -/
 
 @[expose] public section
@@ -130,7 +132,6 @@ private theorem migrated_facts {index : ValidatorIndex} {v w : Validator}
     simp only [isActiveValidator, Bool.and_eq_true, decide_eq_true_eq, UInt64.lt_iff_toNat_lt,
       UInt64.toNat_min] at active
     omega
-
 
 /-- A migrated validator active in an epoch was active in it before. -/
 private theorem migrated_active {index : ValidatorIndex} {v w : Validator}

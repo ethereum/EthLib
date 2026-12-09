@@ -296,7 +296,9 @@ The first is the stake at `x` of the indices that a slashing in the branch names
 
 The second is three times the a priori drift at `x` plus twice its unregistered stake.
 
-Assume that the branch keeps the PQ registrations of `x` until the slot where it enters PQ. -/
+Assume that the Heze state that the upgrade to PQ reads keeps the PQ registrations of `x`.
+
+That is asked only for each index still unslashed and active there. -/
 theorem stake_unslashedIndices_le_of_enterPq {g x s t : ForkedBeaconState preset}
     -- A run from a genesis state `g` reaches `x`, and a branch continues it to `s`.
     (shared : Run config checks g x) (first : Run config checks x s)
