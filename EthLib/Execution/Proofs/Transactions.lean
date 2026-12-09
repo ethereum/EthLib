@@ -69,6 +69,7 @@ public import EthLib.Execution.Proofs.Transactions.StorageAt
 public import EthLib.Execution.Proofs.Transactions.StorageInvariant
 public import EthLib.Execution.Proofs.Transactions.Supply
 public import EthLib.Execution.Proofs.Transactions.Types
+public import EthLib.Execution.Proofs.Transactions.TransactionDiff
 public import EthLib.Execution.Proofs.Transactions.TransactionDiffRollback
 public import EthLib.Execution.Proofs.Transactions.Unfold
 public import EthLib.Execution.Proofs.Transactions.Unsigned
