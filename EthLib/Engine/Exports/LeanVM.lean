@@ -12,13 +12,21 @@ public import EthLib.Engine.ExecutionEngine
 /-!
 # `Exports.LeanVM`
 
-The root of the C exports that import leanVM, and the consensus exports that check leanXMSS.
+The root of the C exports that import leanVM, and the consensus exports that check signatures.
 
 Those exports check BLS signatures before PQ, and from PQ leanXMSS signatures with leanVM.
 
 leanVM gives no check of the bytes of a STARK proof, so they accept every proof.
 
-The aggregate is then an abstract relation: a case that turns on a proof is not checked here.
+The aggregate is then an abstract relation: the bytes of a proof that is not empty go unchecked.
+
+The six transition exports and gossip validation accept PQ.
+
+At PQ five of the transition exports run the leanXMSS check, and the upgrade checks no signature.
+
+Gossip validation at PQ takes only attester slashings, which carry STARK proofs alone.
+
+The other exports answer up to Heze, and pass the same checks so that every export passes one.
 
 Gossip validation and the publish endpoints need the block hash of an execution header.
 
@@ -47,6 +55,8 @@ The preset, the configuration and the fork are named by `str`, and the handler t
 
 The signature checks run unless the verify flag is false.
 
+From PQ the checks verify leanXMSS signatures with leanVM, and accept every STARK proof.
+
 The last argument is the answer of the execution layer to a payload. -/
 @[export eth_consensus_process_operation]
 def processOperationExport (args : PyValue) : Result PyValue :=
@@ -57,6 +67,8 @@ def processOperationExport (args : PyValue) : Result PyValue :=
 The preset, the configuration and the fork are named by `str`.
 
 The signature checks run unless the last argument is false.
+
+From PQ the checks verify leanXMSS signatures with leanVM, and accept every STARK proof.
 
 The execution layer accepts every payload, as in the vectors, which fix no answer for blocks. -/
 @[export eth_consensus_state_transition]
@@ -87,6 +99,8 @@ The preset, the configuration and both forks are named by `str`, each fork up to
 
 The signature checks run unless the last argument is false.
 
+From PQ the checks verify leanXMSS signatures with leanVM, and accept every STARK proof.
+
 The execution layer accepts every payload, as in the vectors, which fix no answer for blocks. -/
 @[export eth_consensus_state_transition_across]
 def stateTransitionAcrossExport (args : PyValue) : Result PyValue :=
@@ -99,6 +113,8 @@ The preset, the configuration and the fork are named by `str`, and every block i
 The first block that fails stops the call with its error.
 
 The signature checks run unless the last argument is false.
+
+From PQ the checks verify leanXMSS signatures with leanVM, and accept every STARK proof.
 
 The execution layer accepts every payload, as in the vectors, which fix no answer for blocks. -/
 @[export eth_consensus_state_transitions]
@@ -118,6 +134,8 @@ The preset, the configuration and every fork are named by `str`, each fork up to
 The first block that fails stops the call with its error, as does a count of forks that differs.
 
 The signature checks run unless the last argument is false.
+
+From PQ the checks verify leanXMSS signatures with leanVM, and accept every STARK proof.
 
 The execution layer accepts every payload, as in the vectors, which fix no answer for blocks. -/
 @[export eth_consensus_state_transitions_across]
@@ -176,7 +194,9 @@ Then come the later blocks, the finalized checkpoint or none, the topic and the 
 
 Then come replacements of values of the configuration, and whether the signature checks run.
 
-Every topic is specified here up to Heze, and the attester slashings at PQ. -/
+Every topic is specified here up to Heze, and the attester slashings at PQ.
+
+At PQ the checks accept every STARK proof, since leanVM gives no verifier of one. -/
 @[export eth_consensus_gossip_validation]
 def gossipValidationExport (args : PyValue) : Result PyValue :=
   pyExport (gossipValidationOf .leanVM envelopeBlockHash) args

@@ -74,7 +74,8 @@ REJECTIONS = {
 }
 
 # The checks of the bindings verify leanXMSS signatures, but accept every STARK proof.
-# leanVM gives no verifier of the bytes of a proof, so these cases expect a rejection in vain.
+# leanVM gives no verifier of the bytes of a proof.
+# So where a meta file expects a rejection for an invalid proof, the bindings give valid.
 # Each one carries an invalid proof, and the gossip outcome that the checks give instead.
 STARK_GOSSIP = {
     "networking/gossip_attester_slashing/gossip_attester_slashing__reject_invalid_stark_1": [
@@ -255,6 +256,9 @@ def test_tables_name_cases() -> None:
         if not (case / "post.ssz_snappy").exists()
     }
     assert names == set(REJECTIONS)
+    # Each block case that runs with the checks on has its test of a flipped signature.
+    blocks = [*_suites("sanity", "blocks"), *_suites("random", "random")]
+    assert {_name(case) for case in blocks if _verify(case)} == set(PQ_SIGNED)
 
 
 @pytest.mark.parametrize("case", _cases("fork", "fork"))
@@ -311,23 +315,27 @@ def test_gossip(case: Path) -> None:
     assert _gossip(case, _verify(case)) == _expected(case)
 
 
-def _flip_signature(block: bytes) -> bytes:
-    """A signed block with one byte of its signature flipped.
-
-    The signed block starts with the offset of its message, then its signature.
-    Byte 40 is a byte of the signature of each fork: of BLS, and of a chain value of leanXMSS.
-    """
-    return block[:40] + bytes([block[40] ^ 1]) + block[41:]
+# A byte in each field of a leanXMSS signature, as a byte of the signed block.
+# The signed block starts with the 4-byte offset of its message, then its signature.
+# The signature holds the leaf index, the randomizer, 64 chain values, then the path.
+XMSS_FIELD_BYTES = {"leaf_index": 4, "randomizer": 8, "chain_value": 40, "path": 4 + 20 + 16 * 64}
 
 
+def _flip_signature(block: bytes, at: int = 40) -> bytes:
+    """A signed block with one byte of its signature flipped."""
+    # Byte 40 is in the signature of each fork: of BLS, and of a chain value of leanXMSS.
+    return block[:at] + bytes([block[at] ^ 1]) + block[at + 1 :]
+
+
+@pytest.mark.parametrize("at", XMSS_FIELD_BYTES.values(), ids=XMSS_FIELD_BYTES)
 @pytest.mark.parametrize("name", sorted(PQ_SIGNED))
-def test_pq_signatures_are_checked(name: str) -> None:
+def test_pq_signatures_are_checked(name: str, at: int) -> None:
     # With the checks on, the case runs to its post state in the test above.
-    # A flipped byte of the leanXMSS signature of its first block fails that block.
+    # A flipped byte in any field of the leanXMSS signature of its first block fails that block.
     case = _case(name)
     assert _verify(case)
     blocks = _blocks(case)
-    blocks[0] = _flip_signature(blocks[0])
+    blocks[0] = _flip_signature(blocks[0], at)
     pre = _read(case / "pre.ssz_snappy")
 
     def run(verify: bool) -> bytes:
@@ -439,3 +447,14 @@ def test_pq_block_signature_is_checked() -> None:
             config=_fork_epochs(transition.fork_epoch),
         )
     assert error.value.code == 54
+    # With the checks off, the same blocks give the post state: only the signature changed.
+    corrupted = consensus.state_transitions_across(
+        PRESET,
+        "hegota",
+        transition.pre,
+        forks,
+        blocks,
+        verify=False,
+        config=_fork_epochs(transition.fork_epoch),
+    )
+    assert corrupted == _read(case / "post.ssz_snappy")

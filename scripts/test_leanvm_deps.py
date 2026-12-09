@@ -39,7 +39,7 @@ class OutsideModulesTests(unittest.TestCase):
             LEANVM_ROOT,
             [("EthLib.Spec", False), ("EthLib.Meta", True), ("Statement.Sig", False)],
         )
-        # An EthLib module that the export reaches: its own outside import counts too.
+        # An EthLib module that the root reaches: its own outside import counts too.
         ilean(self.ethlib, "EthLib.Spec", [("Init", False), ("Fields.Word", False)])
         # A meta import of EthLib is not followed, so its outside import does not count.
         ilean(self.ethlib, "EthLib.Meta", [("Fields.Unused", False)])

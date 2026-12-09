@@ -7820,7 +7820,7 @@
       {"constructor": "preForkParentPqRequests", "code": 92}]}],
    "error_class": "TransitionError",
    "docstring":
-   "The state after a block operation of a handler of the vectors, as SSZ bytes.\n\nThe preset, the configuration and the fork are named by `str`, and the handler too.\n\nThe signature checks run unless the verify flag is false.\n\nThe last argument is the answer of the execution layer to a payload."},
+   "The state after a block operation of a handler of the vectors, as SSZ bytes.\n\nThe preset, the configuration and the fork are named by `str`, and the handler too.\n\nThe signature checks run unless the verify flag is false.\n\nFrom PQ the checks verify leanXMSS signatures with leanVM, and accept every STARK proof.\n\nThe last argument is the answer of the execution layer to a payload."},
   {"summary":
    "The state after one step of the epoch transition of a handler of the vectors, as SSZ bytes.",
    "signature":
@@ -8314,7 +8314,7 @@
       {"constructor": "preForkParentPqRequests", "code": 92}]}],
    "error_class": "TransitionError",
    "docstring":
-   "The state after a signed block, as SSZ bytes, with the signature and the state root checked.\n\nThe preset, the configuration and the fork are named by `str`.\n\nThe signature checks run unless the last argument is false.\n\nThe execution layer accepts every payload, as in the vectors, which fix no answer for blocks."},
+   "The state after a signed block, as SSZ bytes, with the signature and the state root checked.\n\nThe preset, the configuration and the fork are named by `str`.\n\nThe signature checks run unless the last argument is false.\n\nFrom PQ the checks verify leanXMSS signatures with leanVM, and accept every STARK proof.\n\nThe execution layer accepts every payload, as in the vectors, which fix no answer for blocks."},
   {"summary":
    "The state after a signed block of a fork, from a state of that fork or an earlier one.",
    "signature":
@@ -8413,7 +8413,7 @@
       {"constructor": "preForkParentPqRequests", "code": 92}]}],
    "error_class": "TransitionError",
    "docstring":
-   "The state after a signed block of a fork, from a state of that fork or an earlier one.\n\nThe state advances to the slot of the block and upgrades at each fork epoch on the way.\n\nThe fork epochs are those of the configuration, with its replacements.\n\nThe block must be of the fork that the state then has.\n\nThe preset, the configuration and both forks are named by `str`, each fork up to PQ.\n\nThe signature checks run unless the last argument is false.\n\nThe execution layer accepts every payload, as in the vectors, which fix no answer for blocks."},
+   "The state after a signed block of a fork, from a state of that fork or an earlier one.\n\nThe state advances to the slot of the block and upgrades at each fork epoch on the way.\n\nThe fork epochs are those of the configuration, with its replacements.\n\nThe block must be of the fork that the state then has.\n\nThe preset, the configuration and both forks are named by `str`, each fork up to PQ.\n\nThe signature checks run unless the last argument is false.\n\nFrom PQ the checks verify leanXMSS signatures with leanVM, and accept every STARK proof.\n\nThe execution layer accepts every payload, as in the vectors, which fix no answer for blocks."},
   {"summary":
    "The state after signed blocks in order, as SSZ bytes, with each state root checked.",
    "signature":
@@ -8512,7 +8512,7 @@
       {"constructor": "preForkParentPqRequests", "code": 92}]}],
    "error_class": "TransitionError",
    "docstring":
-   "The state after signed blocks in order, as SSZ bytes, with each state root checked.\n\nThe preset, the configuration and the fork are named by `str`, and every block is of that fork.\n\nThe first block that fails stops the call with its error.\n\nThe signature checks run unless the last argument is false.\n\nThe execution layer accepts every payload, as in the vectors, which fix no answer for blocks."},
+   "The state after signed blocks in order, as SSZ bytes, with each state root checked.\n\nThe preset, the configuration and the fork are named by `str`, and every block is of that fork.\n\nThe first block that fails stops the call with its error.\n\nThe signature checks run unless the last argument is false.\n\nFrom PQ the checks verify leanXMSS signatures with leanVM, and accept every STARK proof.\n\nThe execution layer accepts every payload, as in the vectors, which fix no answer for blocks."},
   {"summary":
    "The state after signed blocks in order, as SSZ bytes, across the fork epochs on the way.",
    "signature":
@@ -8611,7 +8611,7 @@
       {"constructor": "preForkParentPqRequests", "code": 92}]}],
    "error_class": "TransitionError",
    "docstring":
-   "The state after signed blocks in order, as SSZ bytes, across the fork epochs on the way.\n\nThe state may be of the fork of the first block or of an earlier one.\n\nBefore each block, the state advances to the slot of the block and upgrades at each fork epoch.\n\nEach block names its fork, which must be the fork that the state then has.\n\nThe preset, the configuration and every fork are named by `str`, each fork up to PQ.\n\nThe first block that fails stops the call with its error, as does a count of forks that differs.\n\nThe signature checks run unless the last argument is false.\n\nThe execution layer accepts every payload, as in the vectors, which fix no answer for blocks."},
+   "The state after signed blocks in order, as SSZ bytes, across the fork epochs on the way.\n\nThe state may be of the fork of the first block or of an earlier one.\n\nBefore each block, the state advances to the slot of the block and upgrades at each fork epoch.\n\nEach block names its fork, which must be the fork that the state then has.\n\nThe preset, the configuration and every fork are named by `str`, each fork up to PQ.\n\nThe first block that fails stops the call with its error, as does a count of forks that differs.\n\nThe signature checks run unless the last argument is false.\n\nFrom PQ the checks verify leanXMSS signatures with leanVM, and accept every STARK proof.\n\nThe execution layer accepts every payload, as in the vectors, which fix no answer for blocks."},
   {"summary":
    "The candidate genesis state of a block of the proof-of-work chain, as SSZ bytes.",
    "signature":
@@ -10606,7 +10606,7 @@
       {"constructor": "ptcPositionOutOfRange", "code": 55}]}],
    "error_class": "ForkChoiceError",
    "docstring":
-   "Validate the messages of a topic in turn, against the store of an anchor and later blocks.\n\nThe arguments are the names of the preset and the fork, the anchor state and the anchor block.\n\nThen come the later blocks, the finalized checkpoint or none, the topic and the messages.\n\nThen come replacements of values of the configuration, and whether the signature checks run.\n\nEvery topic is specified here up to Heze, and the attester slashings at PQ."},
+   "Validate the messages of a topic in turn, against the store of an anchor and later blocks.\n\nThe arguments are the names of the preset and the fork, the anchor state and the anchor block.\n\nThen come the later blocks, the finalized checkpoint or none, the topic and the messages.\n\nThen come replacements of values of the configuration, and whether the signature checks run.\n\nEvery topic is specified here up to Heze, and the attester slashings at PQ.\n\nAt PQ the checks accept every STARK proof, since leanVM gives no verifier of one."},
   {"summary": "Answer the requests to pool and publish endpoints in turn.",
    "signature":
    "(name: str, fork: str, anchor_state: bytes, anchor_block: bytes, blocks: list[tuple[int, int | None, bytes] | tuple[int, int | None, bytes, bytes | None] | tuple[int, int | None, bytes, bytes | None, bool]] | tuple[tuple[int, int | None, bytes] | tuple[int, int | None, bytes, bytes | None] | tuple[int, int | None, bytes, bytes | None, bool], ...], finalized: tuple[int, bytes] | None, requests: list[tuple[int, str, list[bytes]] | tuple[int, str, list[bytes], str | None]] | tuple[tuple[int, str, list[bytes] | tuple[bytes, ...]] | tuple[int, str, list[bytes] | tuple[bytes, ...], str | None], ...], config: dict[str, Any] | None, verify: bool) -> list[tuple[int, list[tuple[int, str]], list[tuple[str, str]]]]",

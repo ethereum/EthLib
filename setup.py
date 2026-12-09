@@ -22,7 +22,7 @@ LEANVM_SOURCES = (
     "EthLib/Cryptography/Exports/LeanXmss.lean",
     "EthLib/Execution/Exports/LeanSphincs.lean",
 )
-# The objects of the other packages that it reaches, which `scripts/leanvm_deps.py` archives.
+# The objects of the other packages that the root reaches, which `scripts/leanvm_deps.py` archives.
 LEANVM_DEPS = REPO_ROOT / ".lake" / "build" / "lib" / "libEthLib_LeanSphincsDeps.a"
 
 

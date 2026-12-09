@@ -12,7 +12,7 @@ Before PQ they check a signature as the BLS checks do.
 
 From PQ they check a signature with leanVM's leanXMSS verification of the same bytes.
 
-They accept every STARK proof, so no export checks the aggregate of a proof.
+They accept every STARK proof, so no export checks the bytes of a proof that is not empty.
 -/
 
 @[expose] public section
@@ -20,6 +20,16 @@ They accept every STARK proof, so no export checks the aggregate of a proof.
 namespace EthLib.Consensus
 
 open Base Cryptography.Xmss
+
+/-- The checks of the bindings check a BLS signature as the BLS checks do. -/
+theorem SignatureChecks.leanVM_verify :
+    SignatureChecks.leanVM.verify = SignatureChecks.bls.verify :=
+  rfl
+
+/-- The checks of the bindings check a BLS signature of many keys as the BLS checks do. -/
+theorem SignatureChecks.leanVM_fastAggregateVerify :
+    SignatureChecks.leanVM.fastAggregateVerify = SignatureChecks.bls.fastAggregateVerify :=
+  rfl
 
 /-- Before PQ, the checks of the bindings check a signature as the BLS checks do. -/
 theorem SignatureChecks.leanVM_verifyAt_of_lt_pq {fork : Fork} (before : fork < .pq)
