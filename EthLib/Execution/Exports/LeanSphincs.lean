@@ -112,13 +112,4 @@ The state after it has no beneficiary reward, since a block pays that. -/
 def runExport (args : PyValue) : Result PyValue :=
   pyExport (runOf .leanVM) args
 
-/-- The trace of one transaction in the lines of EIP-3155: one per step, then the summary.
-
-The arguments are those of the run export.
-
-They are the name of the fork, the chain ID, the transaction, the state and the block. -/
-@[export eth_tx_trace_eip3155]
-def traceEip3155Export (args : PyValue) : Result PyValue :=
-  pyExport (traceEip3155Of .leanVM) args
-
 end EthLib.Execution.Transactions.Exports

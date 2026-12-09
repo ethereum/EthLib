@@ -46,8 +46,8 @@ Not yet released.
 - On the PQ branch, the Python bindings run leanVM's leanSPHINCS verification, from leanVM's statement package (part of [#5604](https://github.com/ethereum/EthLib/issues/5604)).
   `Execution/Exports/LeanSphincs.lean` (new) is the one export that imports leanVM, in a Lake library of its own, `LeanSphincsExports`; `ARCHITECTURE.md` and `scripts/check_layers.py` allow that one export.
   It defines `ProofVerifiers.leanVM`, which moved there from `Execution/Proofs/Evm/ProtocolVerifiers.lean`, and the new method `leansphincs_verify` (`ethlib.cryptography.leansphincs.verify`), which rejects an input of a wrong length with `BindingError`.
-  The exports `state_transition`, `tx_run` and `tx_trace_eip3155` moved there with the same names, and run proof frames with `ProofVerifiers.leanVM` in place of `ProofVerifiers.rejectAll`; `stateTransitionOf`, `runOf` and `traceEip3155Of` take the checks as their first argument.
-  `leanSphincsVerifyExport_eq`, `stateTransitionExport_eq`, `runExport_eq` and `traceEip3155Export_eq` (`Execution/Proofs/Evm/ProtocolVerifiers.lean`) tie these exports to leanVM's verification.
+  The exports `state_transition` and `tx_run` moved there with the same names, and run proof frames with `ProofVerifiers.leanVM` in place of `ProofVerifiers.rejectAll`; `stateTransitionOf` and `runOf` take the checks as their first argument.
+  `leanSphincsVerifyExport_eq`, `leanSphincsVerifyExport_error_of_size`, `stateTransitionExport_eq` and `runExport_eq` (`Execution/Proofs/Evm/ProtocolVerifiers.lean`) tie these exports to leanVM's verification.
   `bindings/python/tests/leansphincs/test_verify.py` reads the 26 pinned cases, and flips bits of the valid ones.
   The RPC and Engine methods still run the default checks, which reject every leanSPHINCS proof.
   `scripts/leanvm_deps.py` (new) archives the objects of the other packages that the export reaches, and `setup.py` links that archive with hidden symbols; `scripts/mathlib_cache.py modules` takes Lean files to start from.

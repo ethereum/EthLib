@@ -24,13 +24,15 @@ No EIP specifies leanSPHINCS on its own, so EthLib takes leanVM as its source.
 
 The verification is `Sphincs.verifyWithKeccak` of leanVM's [statement package][sphincs].
 
-That package sits in the same repository, and the crate is the same at its pinned commit.
+That package sits in the same repository.
+
+The crate is the same at the commit of leanVM that the lakefile pins.
 
 The specification cannot import that package, so the block environment supplies the check.
 
 The bindings pass leanVM's verification to their runs of blocks and transactions.
 
-A property proves that they do.
+The definitions pass it, and properties restate that.
 
 Their RPC and Engine methods still run the specification's default, which rejects every proof.
 

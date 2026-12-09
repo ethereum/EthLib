@@ -30,9 +30,11 @@ A rejection comes back as the code and the message of its error.
 
 The message of an error names the rule that failed, so a test can match it.
 
-The run of a transaction and its trace take the checks of the protocol verifiers.
+The run of a transaction takes the checks of the protocol verifiers.
 
-Their exports sit in `Exports.LeanSphincs`, which passes leanVM's checks.
+Its export sits in `Exports.LeanSphincs`, which passes leanVM's checks.
+
+The trace rejects a frame transaction, so it runs no proof frame.
 -/
 
 public section
@@ -391,16 +393,13 @@ def objectLine (fields : List (String × Lean.Json)) : String :=
 
 /-- The trace of one transaction in the lines of EIP-3155, run as the run export runs it.
 
-`verifiers` are the checks of the protocol verifiers that proof frames run.
-
 The logger records what the lines require, as their configuration says. -/
-def traceEip3155Of (verifiers : Evm.ProofVerifiers) (args : RunArgs) : Result (List String) := do
+def traceEip3155Of (args : RunArgs) : Result (List String) := do
   let (fork, chainId, tx, state, env) := args
   let (fork, tx) ← decodeAt executionForkOfName fork.toUTF8 tx
   let pre ← toResult none (State.Exports.ofInput state)
   let env ← toResult none ((decode env >>= ofEnvironmentItem fork chainId).mapError
     fun e => UnreadArgument.mk s!"block environment rejected: {rlpMessage e}")
-  let env := { env with verifiers }
   let block : State.BlockState := ⟨pre, ∅, ∅, ∅, ∅⟩
   let inc ← toResult none
     (checkInclusion chainId env ⟨0, 0, 0⟩ (.ofBlock block) tx)
@@ -408,6 +407,15 @@ def traceEip3155Of (verifiers : Evm.ProofVerifiers) (args : RunArgs) : Result (L
   let root ← State.Exports.rootOf out.block.applyChanges
   let some root := Base.exactBytes? 32 root | rejectArgument none "a state root is not 32 bytes"
   return (Rpc.eip3155Lines fork (.ofRun out tracer) root).map objectLine
+
+/-- The trace of one transaction in the lines of EIP-3155: one per step, then the summary.
+
+The arguments are those of the run export.
+
+They are the name of the fork, the chain ID, the transaction, the state and the block. -/
+@[export eth_tx_trace_eip3155]
+def traceEip3155Export (args : PyValue) : Result PyValue :=
+  pyExport traceEip3155Of args
 
 /-! ## The network form of transactions with blobs -/
 

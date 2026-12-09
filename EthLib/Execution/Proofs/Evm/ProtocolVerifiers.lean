@@ -15,7 +15,9 @@ Here that check is leanVM's verification of the same bytes, and nothing else.
 
 A claim of the leanSPHINCS verifier then holds exactly when leanVM's verification accepts.
 
-The exports that run blocks and transactions, and the verification export, pass these checks.
+The state transition export, the run export of a transaction and the verification export pass them.
+
+The RPC and Engine exports still run the default.
 -/
 
 @[expose] public section
@@ -128,12 +130,6 @@ theorem stateTransitionExport_eq :
 theorem runExport_eq :
     Transactions.Exports.runExport =
       EthLib.Exports.pyExport (Transactions.Exports.runOf .leanVM) :=
-  rfl
-
-/-- The trace export of a transaction passes leanVM's checks to the trace of the exports. -/
-theorem traceEip3155Export_eq :
-    Transactions.Exports.traceEip3155Export =
-      EthLib.Exports.pyExport (Transactions.Exports.traceEip3155Of .leanVM) :=
   rfl
 
 end EthLib.Execution.Evm

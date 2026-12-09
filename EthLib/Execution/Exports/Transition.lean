@@ -92,7 +92,7 @@ abbrev TransitionArgs :=
 
 It is the transition of the specification with these checks.
 
-With the default checks, it is the transition that takes none.
+With the default checks, which reject every leanSPHINCS proof, it is the specification's transition.
 
 Without the seal check, the proof of work is left out, as for test chains that run without one.
 
