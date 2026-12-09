@@ -93,19 +93,24 @@ def main() -> int:
         raise SystemExit(f"Lake built no object at {missing[0]}")
     archive = root / ARCHIVE
     archive.parent.mkdir(parents=True, exist_ok=True)
-    archive.unlink(missing_ok=True)
+    # The archive is written aside and moved into place last, so a failed run leaves none.
+    partial = archive.with_suffix(".a.partial")
+    partial.unlink(missing_ok=True)
     # Many objects share a file name, so `q` appends each one where `r` would replace it.
     # GNU `ar` reads `qS` and `qs` as `r`, so neither modifier is given.
     # A few hundred at a time keep the command line short on every platform.
     for start in range(0, len(objects), CHUNK):
         chunk = [str(path) for path in objects[start : start + CHUNK]]
-        subprocess.run(["ar", "qc", str(archive), *chunk], check=True)
+        subprocess.run(["ar", "qc", str(partial), *chunk], check=True)
     # The linker reads the index of the symbols to pick the members that it needs.
-    subprocess.run(["ranlib", str(archive)], check=True)
+    subprocess.run(["ranlib", str(partial)], check=True)
     # A member that replaced another of the same name would leave its symbols out.
-    members = subprocess.run(["ar", "t", str(archive)], capture_output=True, text=True, check=True)
-    if len(members.stdout.splitlines()) != len(objects):
-        raise SystemExit(f"{ARCHIVE} holds fewer members than the {len(objects)} objects")
+    # The `ar` of macOS lists the index as a member `__.SYMDEF`, which is no object.
+    listed = subprocess.run(["ar", "t", str(partial)], capture_output=True, text=True, check=True)
+    names = [name for name in listed.stdout.splitlines() if not name.startswith("__.SYMDEF")]
+    if len(names) != len(objects):
+        raise SystemExit(f"{ARCHIVE} holds {len(names)} members, not the {len(objects)} objects")
+    partial.replace(archive)
     print(f"{len(objects)} objects in {ARCHIVE}")
     return 0
 

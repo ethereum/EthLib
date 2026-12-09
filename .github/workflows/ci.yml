@@ -141,7 +141,7 @@ jobs:
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .lake/build/lib/libEthLib_LeanSphincsDeps.a
-          key: ethlib-leanvm-deps-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('lean-toolchain', 'lake-manifest.json', 'EthLib/Execution/Exports/LeanSphincs.lean', 'scripts/leanvm_deps.py') }}
+          key: ethlib-leanvm-deps-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('lean-toolchain', 'lake-manifest.json', 'EthLib/Execution/Exports/LeanSphincs.lean', 'scripts/leanvm_deps.py', 'scripts/mathlib_cache.py') }}
 
       # Lake compiles each object from the C file of its module, which the caches above hold.
       - name: archive of leanVM's packages
@@ -150,13 +150,13 @@ jobs:
           bash scripts/build_timing_report.sh run leanvm_deps "$BUILD_TIMING_RESULTS" --
           uv run --no-project --python 3.12 python scripts/leanvm_deps.py
 
-      # The key names the content, so a pull request may save it too, and no run must build it twice.
+      # The key names the content, so a run of a pull request saves it too, for its own later runs.
       - name: save the archive of leanVM's packages
         if: steps.leanvm-deps.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .lake/build/lib/libEthLib_LeanSphincsDeps.a
-          key: ethlib-leanvm-deps-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('lean-toolchain', 'lake-manifest.json', 'EthLib/Execution/Exports/LeanSphincs.lean', 'scripts/leanvm_deps.py') }}
+          key: ethlib-leanvm-deps-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('lean-toolchain', 'lake-manifest.json', 'EthLib/Execution/Exports/LeanSphincs.lean', 'scripts/leanvm_deps.py', 'scripts/mathlib_cache.py') }}
 
       - name: build the gas coverage runner
         run: |

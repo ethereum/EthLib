@@ -456,7 +456,7 @@ class KindsError(ValueError):
 def read_kinds(text: str) -> Kinds:
     """The declarations of a kinds file, or a `KindsError` that says what is wrong."""
     # Imported here, since `setup.py` imports this module through `mathlib_cache` on Python 3.10.
-    import tomllib  # noqa: PLC0415
+    import tomllib
 
     try:
         declared: dict[str, object] = tomllib.loads(text)

@@ -52,7 +52,7 @@ class OutsideModulesTests(unittest.TestCase):
             [
                 ("Fields.Tactic", self.fields.resolve()),
                 ("Fields.Word", self.fields.resolve()),
-                ("Statement.Sig", self.statement),
+                ("Statement.Sig", self.statement.resolve()),
             ],
         )
 

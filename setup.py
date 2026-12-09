@@ -75,7 +75,7 @@ def _collect_lean_objects(root: str = "EthLib.Exports") -> list[str]:
 
 
 def _should_run_lake() -> bool:
-    """Whether `setup.py` runs `lake build Exports` before collecting objects."""
+    """Whether `setup.py` runs Lake and the archive script before collecting objects."""
     return os.environ.get("ETHLIB_SKIP_LAKE") != "1"
 
 

@@ -37,7 +37,7 @@ HEADER_WORD = re.compile(r"(module|prelude|public|meta|import|all)\b")
 MODULE_NAME = re.compile(r"(?:«[^»]*»|[^\s«/-])+")
 
 # A `srcDir` line of a `lakefile.toml`, such as `srcDir = ".."`.
-SRC_DIR = re.compile(r'^srcDir\s*=\s*"([^"]*)"', re.MULTILINE)
+SRC_DIR = re.compile(r'srcDir\s*=\s*"([^"]*)"')
 
 
 def manifest_entries(directory: Path) -> list[dict[str, str]]:
@@ -70,7 +70,7 @@ def package_dir(root: Path, entry: dict[str, str]) -> Path:
     """
     if entry.get("type") == "path":
         return (root / entry["dir"]).resolve()
-    return root / PACKAGES / package_name(entry) / (entry.get("subDir") or "")
+    return (root / PACKAGES / package_name(entry) / (entry.get("subDir") or "")).resolve()
 
 
 def source_dirs(root: Path, entry: dict[str, str]) -> list[Path]:
