@@ -73,20 +73,20 @@ REJECTIONS = {
     ),
 }
 
-# The checks of the bindings verify leanXMSS signatures, but accept every STARK proof.
-# leanVM gives no verifier of the bytes of a proof.
-# So where a meta file expects a rejection for an invalid proof, the bindings give valid.
-# Each one carries an invalid proof, and the gossip outcome that the checks give instead.
-STARK_GOSSIP = {
-    "networking/gossip_attester_slashing/gossip_attester_slashing__reject_invalid_stark_1": [
-        ("valid", None)
-    ],
+# The gossip cases that carry an invalid STARK proof, and that the bindings must reject.
+# The checks of the bindings verify leanXMSS signatures, but leanVM gives no STARK verifier.
+# So these cases fail against their meta file until the bindings hold one.
+STARK_GOSSIP = (
+    "networking/gossip_attester_slashing/gossip_attester_slashing__reject_invalid_stark_1",
     "networking/gossip_attester_slashing/"
-    "gossip_attester_slashing__reject_invalid_stark_1_before_stark_2": [("valid", None)],
-    "networking/gossip_attester_slashing/gossip_attester_slashing__reject_invalid_stark_2": [
-        ("valid", None)
-    ],
-}
+    "gossip_attester_slashing__reject_invalid_stark_1_before_stark_2",
+    "networking/gossip_attester_slashing/gossip_attester_slashing__reject_invalid_stark_2",
+)
+NO_STARK_VERIFIER = pytest.mark.xfail(
+    strict=True,
+    raises=AssertionError,
+    reason="the bindings have no STARK verifier, so an invalid aggregate proof is accepted",
+)
 
 # The block cases whose first block carries the leanXMSS signature of its proposer.
 # Each one comes with the error that a flipped byte of that signature raises.
@@ -248,6 +248,13 @@ def test_tables_name_cases() -> None:
     # A case that a table names, and that the vectors lack, would never run.
     for name in (*REJECTIONS, *STARK_GOSSIP, *PQ_SIGNED):
         assert _case(name).is_dir(), name
+    # Each case that fails for want of a STARK verifier runs with the checks on.
+    # Its meta file expects a rejection of the invalid proof.
+    for name in STARK_GOSSIP:
+        assert _verify(_case(name)), name
+        # A failed setup check would also count as the expected failure.
+        assert "finalized_checkpoint" not in gossip_meta(_case(name)), name
+        assert any(outcome != "valid" for outcome, _ in _expected(_case(name))), name
     # Each case without a post state has its rejection.
     names = {
         _name(case)
@@ -306,9 +313,10 @@ def _expected(case: Path) -> list[tuple[str, str | None]]:
 @pytest.mark.parametrize(
     "case",
     [
-        case
-        for case in _cases("networking", "gossip_attester_slashing")
-        if case.id not in STARK_GOSSIP
+        pytest.param(
+            case, id=_name(case), marks=[NO_STARK_VERIFIER] if _name(case) in STARK_GOSSIP else []
+        )
+        for case in _suites("networking", "gossip_attester_slashing")
     ],
 )
 def test_gossip(case: Path) -> None:
@@ -345,19 +353,6 @@ def test_pq_signatures_are_checked(name: str, at: int) -> None:
     # With the checks off, the same blocks give the post state.
     # A signature is not part of the state, so it alone made the difference.
     assert run(False) == _read(case / "post.ssz_snappy")
-
-
-@pytest.mark.parametrize("name", sorted(STARK_GOSSIP))
-def test_stark_gossip(name: str) -> None:
-    # With the checks on, the invalid proof passes, so the slashing is valid.
-    #
-    # This test fails once the checks of the bindings hold a STARK verifier.
-    case = _case(name)
-    assert _verify(case)
-    got = _gossip(case, True)
-    assert got == STARK_GOSSIP[name]
-    # The outcome differs from the expected one: the table must not copy the meta file.
-    assert got != _expected(case)
 
 
 @pytest.mark.parametrize("case", _cases("transition", "core"))
