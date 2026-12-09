@@ -897,7 +897,7 @@ theorem recordPtcVotes_onlyPtcVotes {gloas : .glamsterdam ≤ fork}
   obtain ⟨_, _, _, _, _, _, _, _, rfl⟩ := recordPtcVotes_ok recorded
   exact ⟨_, _, rfl⟩
 
-/-- The check of a vote of the payload committee from the wire never fails on a vote position. -/
+/-- The check of a payload committee vote from the wire never fails on a position past the votes. -/
 theorem validatePtcMessage_ne_ptcPositionOutOfRange {checks : SignatureChecks}
     {state : BeaconState preset fork} {message : PayloadAttestationMessage fork}
     {bound : 0 < (ptcSize preset fork).toNat} (root : Root) (position : Nat) :
@@ -2082,6 +2082,13 @@ theorem onPayloadAttestationMessage_from_block {checks checks' : SignatureChecks
     store.onPayloadAttestationMessage config checks gloas message true =
       store.onPayloadAttestationMessage config checks' gloas message true := by
   simp [onPayloadAttestationMessage, before]
+
+/-- From PQ, a vote of the payload committee from a block is checked as one from the wire. -/
+theorem onPayloadAttestationMessage_of_pq {checks : SignatureChecks}
+    {gloas : .glamsterdam ≤ fork} {message : PayloadAttestationMessage fork} (pq : .pq ≤ fork) :
+    store.onPayloadAttestationMessage config checks gloas message true =
+      store.onPayloadAttestationMessage config checks gloas message false := by
+  simp [onPayloadAttestationMessage, show ¬ fork < .pq from Nat.not_lt_of_le pq]
 
 /-- An accepted vote of the payload committee for the slot of its block sets its votes.
 

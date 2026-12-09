@@ -1001,10 +1001,12 @@ theorem Store.recordPtcVotes_error_of_votesSized {store : Store preset fork}
       exact failed.symm
     | some availability =>
       obtain ⟨_, timelySet⟩ :=
-        (setPtcVotes_exists_ok_iff (root := data.beaconBlockRoot) (value := data.payloadPresent)).mpr
+        (setPtcVotes_exists_ok_iff (root := data.beaconBlockRoot)
+          (value := data.payloadPresent)).mpr
         (inside timeliness (sized gloas _ _ (.inl timely)))
       obtain ⟨_, availableSet⟩ :=
-        (setPtcVotes_exists_ok_iff (root := data.beaconBlockRoot) (value := data.blobDataAvailable)).mpr
+        (setPtcVotes_exists_ok_iff (root := data.beaconBlockRoot)
+          (value := data.blobDataAvailable)).mpr
         (inside availability (sized gloas _ _ (.inr available)))
       simp [timely, available, timelySet, availableSet, bind, Except.bind, pure,
         Except.pure] at failed

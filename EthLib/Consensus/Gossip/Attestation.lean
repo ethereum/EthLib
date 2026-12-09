@@ -74,7 +74,9 @@ Before PQ it is advanced to the start of the epoch whenever it is earlier.
 
 From PQ it is advanced only when the epoch is past the lookahead of the state's epoch.
 
-Within the lookahead the state already fixes the committees of the epoch. -/
+Within the lookahead the state already fixes the committees of the epoch.
+
+From PQ, a state whose epoch plus the lookahead overflows 64 bits is an error. -/
 def Store.voteState (config : Config) (checks : SignatureChecks) (store : Store preset fork)
     (root : Root) (epoch : Epoch) : Except ForkChoiceError (BeaconState preset fork) :=
   if .pq ≤ fork then do
