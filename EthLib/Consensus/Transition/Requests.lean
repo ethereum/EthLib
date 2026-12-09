@@ -24,12 +24,15 @@ A request with one key for both source and target switches that validator to com
 
 From PQ the execution layer also requests voluntary exits, by the leanXMSS key of the validator.
 
+[EIP-8531] adds those requests.
+
 A request that fails a condition changes nothing.
 
 A 64-bit overflow is an error, and so is a known key at a position of `2^64` or more.
 
 [EIP-7002]: https://eips.ethereum.org/EIPS/eip-7002#consensus-layer
 [EIP-7251]: https://eips.ethereum.org/EIPS/eip-7251#consensus-layer-1
+[EIP-8531]: https://github.com/ethereum/EIPs/blob/2bf5d81f7350f936619cea70e623af2d41388630/EIPS/eip-8531.md#consensus-layer
 -/
 
 @[expose] public section
@@ -119,7 +122,11 @@ def processWithdrawalRequest (config : Config) (state : BeaconState preset fork)
 
 The system contract checked the signature of the exit, so the request carries none.
 
-A known key at a position of `2^64` or more is an overflow. -/
+[EIP-8531] gives the checks below, which leave the state unchanged when one fails.
+
+A known key at a position of `2^64` or more is an overflow.
+
+[EIP-8531]: https://github.com/ethereum/EIPs/blob/2bf5d81f7350f936619cea70e623af2d41388630/EIPS/eip-8531.md#request-processing -/
 def processVoluntaryExitRequest (config : Config) (state : BeaconState preset fork)
     (pq : .pq ≤ fork) (request : VoluntaryExitRequest) :
     Except TransitionError (BeaconState preset fork) := do

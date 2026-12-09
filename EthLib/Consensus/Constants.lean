@@ -285,7 +285,11 @@ def VALIDATOR_PREREGISTRATION_REQUEST_TYPE : Vector UInt8 1 := #v[0x07]
 [EIP-8205]: https://github.com/ethereum/EIPs/blob/26eb9245919439fad389fc6802a34f9589aa1929/EIPS/eip-8205.md#execution-layer -/
 def BUILDER_PREREGISTRATION_REQUEST_TYPE : Vector UInt8 1 := #v[0x08]
 
-/-- From PQ: the type of a voluntary exit request, which has no EIP of its own yet. -/
+/-- From PQ: the type of a voluntary exit request.
+
+[EIP-8531] gives `0x09` as a provisional value.
+
+[EIP-8531]: https://github.com/ethereum/EIPs/blob/2bf5d81f7350f936619cea70e623af2d41388630/EIPS/eip-8531.md#constants -/
 def VOLUNTARY_EXIT_REQUEST_TYPE : Vector UInt8 1 := #v[0x09]
 
 end EthLib.Consensus
