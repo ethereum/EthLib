@@ -530,15 +530,27 @@ theorem keccak256Over_eq_spongeHash :
 
 /-! ## Indifferentiability -/
 
+/-- **Indifferentiability of the abstract sponge carries to Keccak-256**, with the same bound.
+
+The sponge is the one of Keccak-256: its padding, the zero state, and the bound on the cost. -/
+theorem keccak256_indifferentiable_of_spongeHash {ε : ℕ → ℝ≥0∞}
+    (h : Indifferentiable (spongeHash keccakPadding (((0, 0), 0) : SpongeState256))
+      (fun m => (keccakPadding.pad m).length) ε) :
+    Indifferentiable (fun π msg => Id.run (keccak256With (fun S => pure (π S)) msg))
+      keccak256Cost ε := by
+  have h' := (h.relabel_state spongeEquiv.symm).relabel_digest digestEquiv
+  rw [← keccak256Over_eq_spongeHash, keccakPadding_length] at h'
+  exact h'
+
 /-- **Keccak-256 is indifferentiable from a random oracle**, over a uniform permutation. -/
 theorem keccak256_indifferentiable :
     Indifferentiable (fun π msg => Id.run (keccak256With (fun S => pure (π S)) msg))
       keccak256Cost (spongeIndiffBound (2 ^ 1600) (2 ^ 512)) := by
-  have h := ((indifferentiable_spongeHash keccakPadding ((0, 0), 0)).relabel_state
-    spongeEquiv.symm).relabel_digest digestEquiv
+  have h := keccak256_indifferentiable_of_spongeHash
+    (indifferentiable_spongeHash keccakPadding ((0, 0), 0))
   -- The bound of the instance is at the cardinalities of the sponge state and of the capacity.
   rw [Fintype.card_eq_nat_card, Fintype.card_eq_nat_card, natCard_spongeState256,
-    natCard_bitVec512, ← keccak256Over_eq_spongeHash, keccakPadding_length] at h
+    natCard_bitVec512] at h
   exact h
 
 /-- **A random-oracle bound on Keccak-256 holds over a uniform permutation.**

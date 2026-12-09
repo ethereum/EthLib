@@ -180,4 +180,75 @@ theorem chain_cap_mem_knownC [XorOp Dg] [XorOp E] (P : Padding Msg (Dg × E))
 
 end Known
 
+/-! ## Used capacities
+
+A hidden collision needs only the capacities that a rooted state or a recorded query uses.
+-/
+
+/-- The used capacities: those of the rooted states, then those of the recorded queries.
+
+They are the sets `R` and `O` of [Bertoni et al., 2008][sponge], §4.1.
+
+[sponge]: https://keccak.team/files/SpongeIndifferentiability.pdf -/
+def usedC (σ : SimState Dg E C) : List C :=
+  σ.chains.map (fun p => p.1.2) ++ σ.edges.map (fun e => e.1.2)
+
+/-- **A hidden collision at a used capacity.**
+
+The value of a hidden path has a used capacity, or it is an answer of the simulator.
+
+Or it has the capacity of the value of another hidden path. -/
+def UsedCollision (P : Padding Msg (Dg × E)) (vs : VState Dg E C Msg) (c : ACache Msg Dg E C) :
+    Prop :=
+  ∃ β v, Hidden P vs β ∧ cachedPathValue P c β = some v ∧
+    (v.2 ∈ usedC vs.1 ∨ v ∈ vs.1.edges.map Prod.snd ∨
+      ∃ γ w, Hidden P vs γ ∧ γ ≠ β ∧ cachedPathValue P c γ = some w ∧ w.2 = v.2)
+
+/-- The capacity of a rooted state is used. -/
+theorem chain_cap_mem_usedC {σ : SimState Dg E C} {p : SpongeState Dg E C × List (Dg × E)}
+    (hp : p ∈ σ.chains) : p.1.2 ∈ usedC σ :=
+  List.mem_append_left _ (List.mem_map.mpr ⟨p, hp, rfl⟩)
+
+/-- The capacity of a recorded query is used. -/
+theorem fst_mem_usedC {σ : SimState Dg E C} {e : SpongeState Dg E C × SpongeState Dg E C}
+    (he : e ∈ σ.edges) : e.1.2 ∈ usedC σ :=
+  List.mem_append_right _ (List.mem_map.mpr ⟨e, he, rfl⟩)
+
+/-- A hidden collision stays as the cache grows. -/
+theorem HiddenCollision.mono {P : Padding Msg (Dg × E)} {iv : SpongeState Dg E C}
+    {vs : VState Dg E C Msg} {c c' : ACache Msg Dg E C} (hle : c ≤ c')
+    (h : HiddenCollision P iv vs c) : HiddenCollision P iv vs c' := by
+  obtain ⟨β, v, hβ, hv, h⟩ := h
+  refine ⟨β, v, hβ, cachedPathValue_mono P hle hv, ?_⟩
+  rcases h with h | ⟨γ, w, hγ, hne, hw, hwv⟩
+  · exact Or.inl h
+  · exact Or.inr ⟨γ, w, hγ, hne, cachedPathValue_mono P hle hw, hwv⟩
+
+/-- A hidden collision at a used capacity stays as the cache grows. -/
+theorem UsedCollision.mono {P : Padding Msg (Dg × E)} {vs : VState Dg E C Msg}
+    {c c' : ACache Msg Dg E C} (hle : c ≤ c') (h : UsedCollision P vs c) :
+    UsedCollision P vs c' := by
+  obtain ⟨β, v, hβ, hv, h⟩ := h
+  refine ⟨β, v, hβ, cachedPathValue_mono P hle hv, ?_⟩
+  rcases h with h | h | ⟨γ, w, hγ, hne, hw, hwv⟩
+  · exact Or.inl h
+  · exact Or.inr (Or.inl h)
+  · exact Or.inr (Or.inr ⟨γ, w, hγ, hne, cachedPathValue_mono P hle hw, hwv⟩)
+
+/-- A hidden collision at a used capacity is a hidden collision. -/
+theorem hiddenCollision_of_usedCollision [XorOp Dg] [XorOp E] {P : Padding Msg (Dg × E)}
+    {iv : SpongeState Dg E C} {cs : CState Dg E C Msg} {c : ACache Msg Dg E C}
+    (hS : CombStruct P iv cs c) (h : UsedCollision P cs.vis c) : HiddenCollision P iv cs.vis c := by
+  obtain ⟨β, v, hβ, hv, h⟩ := h
+  refine ⟨β, v, hβ, hv, ?_⟩
+  rcases h with h | h | h
+  · rcases List.mem_append.mp h with h | h
+    · obtain ⟨p, hp, hpv⟩ := List.mem_map.mp h
+      exact Or.inl (hpv ▸ chain_cap_mem_knownC iv P hS hp)
+    · obtain ⟨e, he, hev⟩ := List.mem_map.mp h
+      exact Or.inl (hev ▸ fst_mem_knownC iv he)
+  · obtain ⟨e, he, rfl⟩ := List.mem_map.mp h
+    exact Or.inl (snd_mem_knownC iv he)
+  · exact Or.inr h
+
 end EthLib.Cryptography.Sponge.Indiff

@@ -1556,14 +1556,21 @@ Their Theorem 2 rests on the exact term of their Lemma 5, `spongeExact`.
 Their equation (6) approximates that term by the closed form, for `N` well below `2^512`.
 `spongeExact_le_spongeBound` (`Proofs/Indifferentiability.lean`) proves that the closed form bounds the exact term, at every rate, capacity and cost.
 So `keccak256Indifferentiable_of_spongeExact` derives the hypothesis from the same statement with the exact term.
-EthLib proves the hypothesis in neither form, and no theorem of the trie proofs uses it yet.
+EthLib proves the hypothesis with the closed form, but not with the exact term, and no theorem of the trie proofs uses it yet.
+`keccak256Indifferentiable` (`Proofs/Hash/Keccak/SpongeTight.lean`) proves it, with no hypothesis beyond the uniform permutation.
+It is the Keccak-256 instance of `indifferentiable_spongeHash_tight` (`Proofs/Sponge/TightIndifferentiability.lean`), whose simulator is the one of the weaker bound below.
+For a cost `N`, its bound is `C(N, 2) / 2^1600 + G + C(N, 2) / 2^1344`, with `G = 1 - prod_{j = 1}^{N} (1 - j / 2^512)`.
+`spongeTightBound_keccak256_le` proves that this bound is at most the closed form at the sizes of Keccak-256, with equality at `N = 1`.
+Its collision event charges a new state only for the capacities of the rooted states and of the recorded queries.
+There is at most one such capacity for each pair, as for the sets `R` and `O` of the source's §4.1.
+`keccak256_realProb_le_spongeBound` carries a random-oracle bound to the sponge with the closed form.
 The source writes its proof for the padding of its §3.3, while Keccak-256 pads with pad10*1.
 Its §3.3 asks only for an injective padding whose last block is not zero, which pad10*1 meets.
+The proofs here are for pad10*1 itself.
 `keccak256_indifferentiable` (`Proofs/Hash/Keccak/Sponge.lean`) proves indifferentiability of the same hash with a weaker bound, with no hypothesis beyond the uniform permutation.
 For a cost `N`, its bound is `N (N - 1) / 2^1601 + (N^2 + N) / 2^512`, about twice the closed form in its capacity term, so it does not give the hypothesis.
 It is the Keccak-256 instance of `indifferentiable_spongeHash` (`Proofs/Sponge/Indifferentiability.lean`), whose simulator draws every fresh answer from all states.
 `keccak256_realProb_le_spongeIndiffBound` carries a random-oracle bound to the sponge with that bound.
-Its proof is for pad10*1 itself.
 The distinguisher here asks only for 256-bit outputs of byte strings.
 The definition bounds no running time, so only random-oracle bounds that count queries alone carry over.
 

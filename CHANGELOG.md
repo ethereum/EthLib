@@ -9,6 +9,20 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, `keccak256Indifferentiable` (new, `Cryptography/Proofs/Hash/Keccak/SpongeTight.lean`) proves the hypothesis `Keccak256Indifferentiable`.
+  It states that Keccak-256 over a uniform permutation is indifferentiable from a random oracle.
+  Its bound is the closed form of Bertoni et al., equation (6).
+  `indifferentiable_spongeHash_tight` (new, `Cryptography/Proofs/Sponge/TightIndifferentiability.lean`) gives every sponge the bound `spongeTightBound`, and `spongeTightBound_keccak256_le` (new) places it below `spongeBound 1088 512` for Keccak-256.
+  `keccak256_realProb_le_spongeBound` (new) carries a random-oracle bound on Keccak-256 to the uniform permutation with the closed form.
+  The proof charges a new state only for the used capacities (`usedC`, new, `Cryptography/Proofs/Sponge/Inv.lean`) and bounds the collisions with a product potential (`capPot`, new, `Cryptography/Proofs/Sponge/Potential.lean`).
+  `sv_cap_inj`, `unrooted_ne_node`, `gEdge_snd_inj`, `node_inj`, `gEdge_fst_inj`, `lookup_all` and `lookup_swap_all` read new versions that assume no collision at a used capacity, such as `sv_cap_inj_of_not_usedCollision`.
+  `chain_eq_of_path` reads `chain_eq_of_path_of_nodup`, and `combInv_fwd_rooted` reads `combCons_fwd_rooted`.
+  `combInv_combHash` reads `combHash_spec`, and `prEvent_foldIdeal_diff_le` reads `prEvent_foldIdeal_diff_le_visRun`.
+  `prEvent_real_le_ideal`, `prEvent_ideal_le_real` and `indifferentiable_spongeHash` read their `_of_diff_le` versions, and `keccak256_indifferentiable` reads `keccak256_indifferentiable_of_spongeHash`.
+  These shared lemmas are all new.
+  `spongeBound_eq_ofReal` is now public.
+  The statements of the existing theorems do not change.
+
 - In Lean, `Node.newPayloadStep_with_blocks` (new, `Engine/Proofs/Node.lean`) states that a step of `engine_newPayload` changes only the known blocks of a node (part of [#3635](https://github.com/ethereum/EthLib/issues/3635)).
   Setting the blocks of the next node back to those of the node gives the node again.
   `Node.newPayloadStep_config` (`Engine/Proofs/Node.lean`) and the private `newPayloadStep_forkchoice` in `Engine/Proofs/Node/ReplayRuns.lean` read it in place of their own walk of the step.

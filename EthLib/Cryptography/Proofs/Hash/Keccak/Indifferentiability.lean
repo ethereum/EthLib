@@ -53,7 +53,7 @@ Their §3.3 asks only for an injective padding whose last block is not zero, whi
 
 Their distinguisher may ask for outputs of any length, and the one here only for 256 bits.
 
-EthLib does not prove it.
+EthLib proves it over a uniform permutation, for pad10*1 itself.
 
 Theorems that use it take it as an argument. -/
 def Keccak256Indifferentiable : Prop :=
