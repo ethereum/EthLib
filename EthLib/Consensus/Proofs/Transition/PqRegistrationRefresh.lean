@@ -1,17 +1,14 @@
 module
 
 public import EthLib.Consensus.Transition.ParentPayload
-public import EthLib.Consensus.Transition.PqRegistrations
-import EthLib.Consensus.Proofs.Transition.PqRegistrations
+import EthLib.Base.Proofs.MapM
 
 /-!
-# Proofs: permutation invariance for validator PQ key refreshes
+# Proofs: validator PQ key refreshes are order independent
 
-An authorized refresh batch for distinct occupied positions and fresh keys is order independent.
+A batch of authorized refreshes of existing registrations, with fresh keys, succeeds in any order.
 
-Each permutation produces the same beacon state with the requested key data at each position.
-
-The parent payload registration step is unchanged when its builder requests are held fixed.
+Every order gives one state, which holds the data of each request at its registration.
 -/
 
 @[expose] public section
@@ -22,37 +19,53 @@ open EthLib.Base EthLib.Base.Uint64
 
 variable {preset : Preset} {fork : Base.Fork}
 
+/-- A validator PQ registration request that refreshes the first registration of its validator.
+
+The validator at `index` holds the key of the request and has not started to exit.
+
+Its execution credentials name the source address.
+
+The first registration of `index` is at `position`.
+
+No registration holds the new key, the one of the validator included. -/
+def ValidatorPqRefreshReady (state : BeaconState preset fork)
+    (heze : .hegota ≤ fork ∧ fork < .pq) (position : Nat) (index : ValidatorIndex)
+    (request : ValidatorPQRegistrationRequest) : Prop :=
+  (∃ p : Fin state.validators.data.size,
+    findValidatorByPubkey state request.validatorPubkey = some p ∧
+      ofNatChecked p.val = .ok index ∧
+      state.validators.data[p].exitEpoch = FAR_FUTURE_EPOCH ∧
+      hasExecutionWithdrawalCredential state.validators.data[p] = true ∧
+      credentialAddress state.validators.data[p].withdrawalCredentials =
+        request.sourceAddress) ∧
+    (state.validatorPqRegistrations heze).data.findIdx? (·.validatorIndex == index) =
+      some position ∧
+    ∀ entry ∈ (state.validatorPqRegistrations heze).data,
+      pqKey entry.pqData ≠ pqKey request.pqData
+
+/-- A refresh: the position it writes, its validator and its request. -/
 private abbrev Refresh := Nat × ValidatorIndex × ValidatorPQRegistrationRequest
 
-private def refreshAuthorized (s : BeaconState preset fork) (item : Refresh) : Prop :=
-  ∃ p : Fin s.validators.data.size,
-    findValidatorByPubkey s item.2.2.validatorPubkey = some p ∧
-    liftAccessor (liftArith (ofNatChecked p.val)) = .ok item.2.1 ∧
-    (s.validators.data[p.val]'p.isLt).exitEpoch = FAR_FUTURE_EPOCH ∧
-    hasExecutionWithdrawalCredential (s.validators.data[p.val]'p.isLt) = true ∧
-    credentialAddress (s.validators.data[p.val]'p.isLt).withdrawalCredentials =
-      item.2.2.sourceAddress
-
-private def refreshReady (s : BeaconState preset fork) (forkRange : .hegota ≤ fork ∧ fork < .pq)
+/-- A refresh, read as its position, its validator and its request, is ready. -/
+private abbrev refreshReady (s : BeaconState preset fork) (forkRange : .hegota ≤ fork ∧ fork < .pq)
     (item : Refresh) : Prop :=
-  refreshAuthorized s item ∧
-    (s.validatorPqRegistrations forkRange).data.findIdx?
-      (·.validatorIndex == item.2.1) = some item.1 ∧
-    ∀ entry ∈ (s.validatorPqRegistrations forkRange).data,
-      pqKey entry.pqData ≠ pqKey item.2.2.pqData
+  ValidatorPqRefreshReady s forkRange item.1 item.2.1 item.2.2
 
+/-- The state after a refresh: the registration at its position takes the new data. -/
 private def refreshReplace (s : BeaconState preset fork)
     (forkRange : .hegota ≤ fork ∧ fork < .pq) (item : Refresh) : BeaconState preset fork :=
   { s with validatorPqRegistrations := fun _ =>
     ⟨(s.validatorPqRegistrations forkRange).data.setIfInBounds item.1
       ⟨item.2.1, item.2.2.pqData⟩⟩ }
 
+/-- A ready refresh writes its registration and nothing else. -/
 private theorem refreshReplace_of_ready {s : BeaconState preset fork}
     {forkRange : .hegota ≤ fork ∧ fork < .pq} {item : Refresh}
     (h : refreshReady s forkRange item) :
     processValidatorPqRegistrationRequest s forkRange item.2.2 =
       .ok (refreshReplace s forkRange item) := by
   obtain ⟨⟨p, found, cast, live, execCred, owner⟩, selected, fresh⟩ := h
+  simp only [Fin.getElem_fin] at live execCred owner
   rw [Array.findIdx?_eq_map_findFinIdx?_val, Option.map_eq_some_iff] at selected
   obtain ⟨position, hit, index⟩ := selected
   have unused : ((s.validatorPqRegistrations forkRange).data.any fun registration =>
@@ -65,10 +78,11 @@ private theorem refreshReplace_of_ready {s : BeaconState preset fork}
   have bound : item.1 < (s.validatorPqRegistrations forkRange).data.size :=
     index ▸ position.isLt
   unfold processValidatorPqRegistrationRequest
-  simp [found, cast, live, execCred, owner, unused, hit, refreshReplace, index,
-    Array.setIfInBounds, bound, bind, Except.bind, pure]
+  simp [found, cast, liftAccessor, liftArith, Except.mapError, live, execCred, owner, unused, hit,
+    refreshReplace, index, Array.setIfInBounds, bound, bind, Except.bind, pure]
   rfl
 
+/-- A refresh keeps the validator of every registration. -/
 private theorem indices_after_refreshReplace {s : BeaconState preset fork}
     {forkRange : .hegota ≤ fork ∧ fork < .pq} {item : Refresh}
     (h : refreshReady s forkRange item) :
@@ -87,13 +101,16 @@ private theorem indices_after_refreshReplace {s : BeaconState preset fork}
     simp [bound, atIndex]
   · simp [Ne.symm hk]
 
+/-- Two refreshes write different positions and carry different keys. -/
 private def refreshIndependent (a b : Refresh) : Prop :=
   a.1 ≠ b.1 ∧ pqKey a.2.2.pqData ≠ pqKey b.2.2.pqData
 
+/-- Independence is symmetric. -/
 private theorem refreshIndependent_symm {a b : Refresh} (h : refreshIndependent a b) :
     refreshIndependent b a :=
   ⟨Ne.symm h.1, Ne.symm h.2⟩
 
+/-- A refresh keeps another, independent one ready. -/
 private theorem refreshReady_after_replace {s : BeaconState preset fork}
     {forkRange : .hegota ≤ fork ∧ fork < .pq} {a b : Refresh}
     (ha : refreshReady s forkRange a) (hb : refreshReady s forkRange b)
@@ -112,6 +129,7 @@ private theorem refreshReady_after_replace {s : BeaconState preset fork}
     · cases new
       exact apart.2
 
+/-- Two independent refreshes commute. -/
 private theorem refreshReplace_comm {s : BeaconState preset fork}
     {forkRange : .hegota ≤ fork ∧ fork < .pq} {a b : Refresh} (apart : refreshIndependent a b) :
     refreshReplace (refreshReplace s forkRange a) forkRange b =
@@ -123,6 +141,24 @@ private theorem refreshReplace_comm {s : BeaconState preset fork}
     (b := (⟨b.2.1, b.2.2.pqData⟩ : ValidatorPQRegistration)) apart.1
   simp only [arrays]
 
+/-- Two different refreshes of an independent batch are independent. -/
+private theorem refreshIndependent_of_mem {l : List Refresh} (apart : l.Pairwise refreshIndependent)
+    {x y : Refresh} (hx : x ∈ l) (hy : y ∈ l) (different : x ≠ y) : refreshIndependent x y := by
+  induction l with
+  | nil => cases hx
+  | cons a l ih =>
+    obtain ⟨head, tail⟩ := List.pairwise_cons.mp apart
+    rcases List.mem_cons.mp hx with hxa | hxl
+    · rcases List.mem_cons.mp hy with hya | hyl
+      · exact absurd (hxa.trans hya.symm) different
+      · rw [hxa]
+        exact head y hyl
+    · rcases List.mem_cons.mp hy with hya | hyl
+      · rw [hya]
+        exact refreshIndependent_symm (head x hxl)
+      · exact ih tail hxl hyl
+
+/-- The first refresh of a ready, independent batch keeps the others ready. -/
 private theorem refreshReady_tail {s : BeaconState preset fork}
     {forkRange : .hegota ≤ fork ∧ fork < .pq} {item : Refresh} {rest : List Refresh}
     (valid : ∀ a ∈ item :: rest, refreshReady s forkRange a)
@@ -133,12 +169,14 @@ private theorem refreshReady_tail {s : BeaconState preset fork}
     (valid item List.mem_cons_self) (valid a (List.mem_cons_of_mem _ mem))
     ((List.pairwise_cons.mp apart).1 a mem)
 
+/-- The registration requests of a batch, in order. -/
 private def refreshRun (forkRange : .hegota ≤ fork ∧ fork < .pq)
     (schedule : List Refresh) (s : BeaconState preset fork) :
     Except TransitionError (BeaconState preset fork) :=
   (schedule.map fun a => a.2.2).foldlM
     (fun t request => processValidatorPqRegistrationRequest t forkRange request) s
 
+/-- A ready first refresh succeeds with its write. -/
 private theorem refreshRun_cons {s : BeaconState preset fork}
     {forkRange : .hegota ≤ fork ∧ fork < .pq} {item : Refresh} {rest : List Refresh}
     (valid : refreshReady s forkRange item) :
@@ -147,130 +185,89 @@ private theorem refreshRun_cons {s : BeaconState preset fork}
   simp only [refreshRun, List.map_cons, List.foldlM, bind, Except.bind,
     refreshReplace_of_ready valid]
 
-private theorem refreshRun_succeeds {forkRange : .hegota ≤ fork ∧ fork < .pq}
+/-- A ready, independent batch succeeds with the writes of its refreshes, in order. -/
+private theorem refreshRun_eq_foldl {forkRange : .hegota ≤ fork ∧ fork < .pq}
     (schedule : List Refresh) (s : BeaconState preset fork)
     (valid : ∀ a ∈ schedule, refreshReady s forkRange a)
     (apart : schedule.Pairwise refreshIndependent) :
-    ∃ after, refreshRun forkRange schedule s = .ok after := by
+    refreshRun forkRange schedule s = .ok (schedule.foldl (refreshReplace · forkRange) s) := by
   induction schedule generalizing s with
-  | nil => exact ⟨s, rfl⟩
-  | cons item rest ih =>
-    rw [refreshRun_cons (valid item List.mem_cons_self)]
-    exact ih _ (refreshReady_tail valid apart) (List.pairwise_cons.mp apart).2
-
-private theorem refreshRun_untouched {forkRange : .hegota ≤ fork ∧ fork < .pq}
-    {schedule : List Refresh} {s after : BeaconState preset fork} {i : Nat}
-    (valid : ∀ a ∈ schedule, refreshReady s forkRange a)
-    (apart : schedule.Pairwise refreshIndependent)
-    (untouched : ∀ a ∈ schedule, a.1 ≠ i) (finished : refreshRun forkRange schedule s = .ok after) :
-    (after.validatorPqRegistrations forkRange).data[i]? =
-      (s.validatorPqRegistrations forkRange).data[i]? := by
-  induction schedule generalizing s with
-  | nil =>
-    have same : s = after := Except.ok.inj finished
-    rw [same]
-  | cons a rest ih =>
-    rw [refreshRun_cons (valid a List.mem_cons_self)] at finished
-    rw [ih (refreshReady_tail valid apart) (List.pairwise_cons.mp apart).2
-      (fun b mem => untouched b (List.mem_cons_of_mem _ mem)) finished]
-    simp [refreshReplace, untouched a List.mem_cons_self]
-
-private theorem refreshRun_writes {forkRange : .hegota ≤ fork ∧ fork < .pq}
-    {schedule : List Refresh} {s after : BeaconState preset fork}
-    (valid : ∀ a ∈ schedule, refreshReady s forkRange a)
-    (apart : schedule.Pairwise refreshIndependent)
-    (finished : refreshRun forkRange schedule s = .ok after) :
-    ∀ a ∈ schedule, (after.validatorPqRegistrations forkRange).data[a.1]? =
-      some ⟨a.2.1, a.2.2.pqData⟩ := by
-  induction schedule generalizing s with
-  | nil => simp
-  | cons a rest ih =>
-    have ha := valid a List.mem_cons_self
-    have tail := refreshReady_tail valid apart
-    have ⟨different, tailApart⟩ := List.pairwise_cons.mp apart
-    rw [refreshRun_cons ha] at finished
-    intro b mem
-    rcases List.mem_cons.mp mem with rfl | tailMem
-    · rw [refreshRun_untouched tail tailApart (fun c hc => Ne.symm (different c hc).1) finished]
-      have ⟨inside, _, _⟩ := Array.findIdx?_eq_some_iff_getElem.mp ha.2.1
-      simp [refreshReplace, inside]
-    · exact ih tail tailApart finished b tailMem
-
-private theorem refreshRun_perm {forkRange : .hegota ≤ fork ∧ fork < .pq}
-    {schedule reordered : List Refresh} (perm : schedule.Perm reordered)
-    (s : BeaconState preset fork)
-    (valid : ∀ a ∈ schedule, refreshReady s forkRange a)
-    (apart : schedule.Pairwise refreshIndependent) :
-    refreshRun forkRange schedule s = refreshRun forkRange reordered s := by
-  induction perm generalizing s with
   | nil => rfl
-  | cons item perm ih =>
-    have h := valid item List.mem_cons_self
-    rw [refreshRun_cons h, refreshRun_cons h]
+  | cons item rest ih =>
+    rw [refreshRun_cons (valid item List.mem_cons_self), List.foldl_cons]
     exact ih _ (refreshReady_tail valid apart) (List.pairwise_cons.mp apart).2
-  | swap a b rest =>
-    have hb := valid b List.mem_cons_self
-    have ha := valid a (by simp)
-    have distinct : refreshIndependent b a := (List.pairwise_cons.mp apart).1 a List.mem_cons_self
-    rw [refreshRun_cons hb, refreshRun_cons ha,
-      refreshRun_cons (refreshReady_after_replace hb ha distinct),
-      refreshRun_cons (refreshReady_after_replace ha hb (refreshIndependent_symm distinct)),
-      refreshReplace_comm distinct]
-  | trans first _ ihFirst ihSecond =>
-    exact (ihFirst s valid apart).trans
-      (ihSecond s (fun a mem => valid a (first.mem_iff.mpr mem))
-        ((first.pairwise_iff refreshIndependent_symm).mp apart))
 
-/-- An authorized refresh batch for distinct occupied positions and fresh keys is order independent.
+/-- A batch of ready, independent refreshes succeeds in every order, with one state.
 
-Each permutation writes the requested data at the specified positions in one common beacon state.
-
-The parent payload registration result is unchanged when its builder requests are held fixed. -/
-theorem validatorPqRegistration_refresh_permutation
-    (s : BeaconState preset fork) (forkRange : .hegota ≤ fork ∧ fork < .pq)
-    (schedule reordered : List (Nat × ValidatorIndex × ValidatorPQRegistrationRequest))
+That state holds the data of each request at the position of its refresh. -/
+theorem foldlM_processValidatorPqRegistrationRequest_perm
+    (s : BeaconState preset fork) (heze : .hegota ≤ fork ∧ fork < .pq)
+    {schedule reordered : List (Nat × ValidatorIndex × ValidatorPQRegistrationRequest)}
     (perm : schedule.Perm reordered)
+    (ready : ∀ a ∈ schedule, ValidatorPqRefreshReady s heze a.1 a.2.1 a.2.2)
+    -- The positions are distinct, and so are the new keys.
+    (distinct : schedule.Pairwise fun a b =>
+      a.1 ≠ b.1 ∧ pqKey a.2.2.pqData ≠ pqKey b.2.2.pqData) :
+    ∃ after : BeaconState preset fork,
+      (schedule.map (·.2.2)).foldlM
+          (fun t r => processValidatorPqRegistrationRequest t heze r) s = .ok after ∧
+        (reordered.map (·.2.2)).foldlM
+          (fun t r => processValidatorPqRegistrationRequest t heze r) s = .ok after ∧
+        ∀ a ∈ schedule,
+          (after.validatorPqRegistrations heze).data[a.1]? = some ⟨a.2.1, a.2.2.pqData⟩ := by
+  have readyRe : ∀ a ∈ reordered, refreshReady s heze a :=
+    fun a mem => ready a (perm.mem_iff.mpr mem)
+  have apartRe := (perm.pairwise_iff refreshIndependent_symm).mp distinct
+  refine ⟨schedule.foldl (refreshReplace · heze) s, refreshRun_eq_foldl schedule s ready distinct,
+    ?_, fun a mem => ?_⟩
+  · -- Independent refreshes commute, so every order writes the same state.
+    rw [show (reordered.map (·.2.2)).foldlM _ s = refreshRun heze reordered s from rfl,
+      refreshRun_eq_foldl reordered s readyRe apartRe]
+    refine congrArg Except.ok (perm.foldl_eq' (fun x hx y hy z => ?_) s).symm
+    by_cases same : x = y
+    · rw [same]
+    · exact refreshReplace_comm (refreshIndependent_of_mem distinct hx hy same)
+  · -- Each refresh writes its own position, and the others keep it.
+    have inside := (Array.findIdx?_eq_some_iff_getElem.mp (ready a mem).2.1).1
+    refine (foldl_pointwise (refreshReplace · heze)
+      (fun t => (t.validatorPqRegistrations heze).data.size =
+        (s.validatorPqRegistrations heze).data.size)
+      (fun t => (t.validatorPqRegistrations heze).data[a.1]?) Prod.fst a.1
+      (fun x _ => some ⟨x.2.1, x.2.2.pqData⟩)
+      (List.pairwise_map.mpr (distinct.imp fun h => h.1))
+      (fun _ _ _ size => by simpa [refreshReplace] using size)
+      (fun _ _ _ _ other => by simp [refreshReplace, other])
+      (fun x hx t size here => ?_) rfl).2.2 a mem rfl
+    have bound := (Array.findIdx?_eq_some_iff_getElem.mp (ready x hx).2.1).1
+    simp only [refreshReplace, here]
+    exact Array.getElem?_setIfInBounds_self_of_lt (by rw [size, ← here]; exact bound)
+
+/-- The parent payload step gives one result whichever order fills its validator requests.
+
+The batch must meet the conditions of the order independence above, and fit in one payload. -/
+theorem processParentPqRegistrations_perm
+    (s : BeaconState preset fork) (heze : .hegota ≤ fork ∧ fork < .pq)
+    {schedule reordered : List (Nat × ValidatorIndex × ValidatorPQRegistrationRequest)}
+    (perm : schedule.Perm reordered)
+    (ready : ∀ a ∈ schedule, ValidatorPqRefreshReady s heze a.1 a.2.1 a.2.2)
     (distinct : schedule.Pairwise fun a b =>
       a.1 ≠ b.1 ∧ pqKey a.2.2.pqData ≠ pqKey b.2.2.pqData)
-    (owners : ∀ a ∈ schedule, ∃ p : Fin s.validators.data.size,
-      findValidatorByPubkey s a.2.2.validatorPubkey = some p ∧
-      liftAccessor (liftArith (ofNatChecked p.val)) = .ok a.2.1 ∧
-      (s.validators.data[p.val]'p.isLt).exitEpoch = FAR_FUTURE_EPOCH ∧
-      hasExecutionWithdrawalCredential (s.validators.data[p.val]'p.isLt) = true ∧
-      credentialAddress (s.validators.data[p.val]'p.isLt).withdrawalCredentials =
-        a.2.2.sourceAddress)
-    (positions : ∀ a ∈ schedule, (s.validatorPqRegistrations forkRange).data.findIdx?
-      (·.validatorIndex == a.2.1) = some a.1)
-    (fresh : ∀ a ∈ schedule, ∀ entry ∈ (s.validatorPqRegistrations forkRange).data,
-      pqKey entry.pqData ≠ pqKey a.2.2.pqData)
-    (hbound : schedule.length ≤
-      preset.MAX_VALIDATOR_PQ_REGISTRATION_REQUESTS_PER_PAYLOAD.toNat) :
-    (∃ after : BeaconState preset fork,
-        (schedule.map fun a => a.2.2).foldlM
-          (fun t r => processValidatorPqRegistrationRequest t forkRange r) s = .ok after ∧
-        (reordered.map fun a => a.2.2).foldlM
-          (fun t r => processValidatorPqRegistrationRequest t forkRange r) s = .ok after ∧
-        ∀ a ∈ schedule, (after.validatorPqRegistrations forkRange).data[a.1]? =
-          some ⟨a.2.1, a.2.2.pqData⟩) ∧
-    (∀ payload : ExecutionRequests preset fork,
+    (fits : schedule.length ≤ preset.MAX_VALIDATOR_PQ_REGISTRATION_REQUESTS_PER_PAYLOAD.toNat)
+    (payload : ExecutionRequests preset fork) :
+    processParentPqRegistrations s
+        { payload with
+          validatorPqRegistrations := fun _ =>
+            ⟨(schedule.map (·.2.2)).toArray, by simpa using fits⟩ } =
       processParentPqRegistrations s
         { payload with
           validatorPqRegistrations := fun _ =>
-            ⟨(schedule.map (·.2.2)).toArray, by simpa using hbound⟩ } =
-      processParentPqRegistrations s
-        { payload with
-          validatorPqRegistrations := fun _ =>
-            ⟨(reordered.map (·.2.2)).toArray, by simpa [perm.length_eq] using hbound⟩ }) := by
-  have valid : ∀ a ∈ schedule, refreshReady s forkRange a :=
-    fun a mem => ⟨owners a mem, positions a mem, fresh a mem⟩
-  have same := refreshRun_perm perm s valid distinct
-  obtain ⟨after, result⟩ := refreshRun_succeeds schedule s valid distinct
-  refine ⟨⟨after, result, same.symm.trans result, refreshRun_writes valid distinct result⟩, ?_⟩
-  intro payload
+            ⟨(reordered.map (·.2.2)).toArray, by simpa [perm.length_eq] using fits⟩ } := by
+  obtain ⟨after, first, second, -⟩ :=
+    foldlM_processValidatorPqRegistrationRequest_perm s heze perm ready distinct
   unfold processParentPqRegistrations
-  simp only [dite_eq_left forkRange, ← Array.foldlM_toList]
+  simp only [dite_eq_left heze, ← Array.foldlM_toList]
   exact congrArg (fun r => r >>= fun t =>
-    (payload.builderPqRegistrations forkRange.1).data.toList.foldlM
-      (fun t r => processBuilderPqRegistrationRequest t forkRange r) t) same
+    (payload.builderPqRegistrations heze.1).data.toList.foldlM
+      (fun t r => processBuilderPqRegistrationRequest t heze r) t) (first.trans second.symm)
 
 end EthLib.Consensus
