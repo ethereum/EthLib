@@ -147,33 +147,34 @@ instance : ExportError EthSessionError where
 
 /-- The outcomes of the eth messages that a session on version `v` sends and receives in turn.
 
-The node has the schedule `s`, and its head has the number, the time and the fork given.
+The node has the schedule `s`, and the caller gives the number, the time and the fork of its head.
+
+The session starts in the state given, and the events from the index given.
 
 Each event says whether this node sends it, then gives its message ID and its RLP data.
 
 Each outcome is the verdict on the message and the number of pending requests after it. -/
-def ethOutcomesOf (v : EthVersion) (s : Schedule) (number timestamp : Nat) (fork : Base.Fork)
-    (events : List (Bool × Nat × ByteArray)) : Result (List (String × Nat)) := do
-  let mut session := EthSession.init v
-  let mut outcomes := #[]
-  -- The eth session takes its messages as events, each sent or received, in order.
-  for ((sent, id, data), index) in events.zipIdx do
+def ethOutcomesFrom (v : EthVersion) (s : Schedule) (number timestamp : Nat) (fork : Base.Fork) :
+    EthSession → Nat → List (Bool × Nat × ByteArray) → Result (List (String × Nat))
+  | _, _, [] => pure []
+  | session, index, (sent, id, data) :: events => do
     let m ← toResult s!"event {index}" (Message.decode v id data)
     if sent then
       match sendEth fork session m with
       | some next =>
-        session := next
-        outcomes := outcomes.push ("sent", session.pending.length)
-      | none => outcomes := outcomes.push ("refused", session.pending.length)
+        (("sent", next.pending.length) :: ·) <$>
+          ethOutcomesFrom v s number timestamp fork next (index + 1) events
+      | none =>
+        (("refused", session.pending.length) :: ·) <$>
+          ethOutcomesFrom v s number timestamp fork session (index + 1) events
     else
       let (next, verdict) ←
         toResult s!"event {index}" (receiveEth s number timestamp fork session m)
-      session := next
       let name := match verdict with
         | .accept => "accept"
         | .discard => "discard"
-      outcomes := outcomes.push (name, session.pending.length)
-  return outcomes.toList
+      ((name, next.pending.length) :: ·) <$>
+        ethOutcomesFrom v s number timestamp fork next (index + 1) events
 
 /-- The outcomes of the eth messages that a session sends and receives in turn.
 
@@ -193,7 +194,8 @@ def ethSessionOf (args : Nat × ByteArray × Nat × Nat × List (Bool × Nat × 
     | rejectArgument none "the head reaches no fork of the schedule"
   -- PQ changes only the consensus layer, and the execution exports reject it.
   if fork = .pq then rejectArgument none s!"fork {fork.name} not yet specified"
-  ethOutcomesOf v s number timestamp fork events
+  -- The eth session takes its messages as events, each sent or received, in order.
+  ethOutcomesFrom v s number timestamp fork (EthSession.init v) 0 events
 
 /-- The outcomes of the eth messages that a session sends and receives in turn.
 

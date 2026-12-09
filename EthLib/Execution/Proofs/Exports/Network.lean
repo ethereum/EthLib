@@ -16,7 +16,7 @@ Once the version and the message read, each decoding export returns its data.
 
 That data is what encoding the decoded message gives.
 
-The session export runs the session at the fork that the schedule activates at the head.
+The session export runs the session at the fork of the head, one event at a time.
 -/
 
 @[expose] public section
@@ -42,20 +42,18 @@ theorem decodeExport_eq_encode {version id : UInt64} {data : ByteArray} {v : Eth
 
 open EthLib.Networking.Devp2p (Schedule)
 
-/-- The session export runs the session at the fork that the schedule activates at the head.
-
-It holds below PQ, which the execution exports reject. -/
+/-- Below PQ, the session export runs the session at the fork of the head in the schedule. -/
 theorem ethSessionOf_eq_of_activeFork {version number timestamp : Nat} {schedule : ByteArray}
     {events : List (Bool × Nat × ByteArray)} {v : EthVersion} {s : Schedule}
     {fork : Base.Fork} (hv : EthVersion.ofNumber? version = some v)
     (hs : Networking.Devp2p.Exports.readSchedule schedule = .ok s)
     (hf : s.config.activeFork number timestamp = some fork) (hpq : fork ≠ .pq) :
     ethSessionOf (version, schedule, number, timestamp, events) =
-      ethOutcomesOf v s number timestamp fork events := by
+      ethOutcomesFrom v s number timestamp fork (EthSession.init v) 0 events := by
   simp [ethSessionOf, hv, hs, hf, hpq, bind, Except.bind]
 
 /-- A head that reaches no fork of the schedule makes the session export fail with code 0. -/
-theorem ethSessionOf_eq_error_of_activeFork {version number timestamp : Nat}
+theorem ethSessionOf_eq_error_of_activeFork_eq_none {version number timestamp : Nat}
     {schedule : ByteArray} {events : List (Bool × Nat × ByteArray)} {v : EthVersion}
     {s : Schedule} (hv : EthVersion.ofNumber? version = some v)
     (hs : Networking.Devp2p.Exports.readSchedule schedule = .ok s)
@@ -66,23 +64,53 @@ theorem ethSessionOf_eq_error_of_activeFork {version number timestamp : Nat}
     EthLib.Exports.toResult, Except.mapError]
   rfl
 
-/-- A message that the node sends first is sent exactly when the session sends it at the fork
-that the schedule activates at the head. -/
-theorem ethSessionOf_send_of_activeFork {version number timestamp id : Nat}
-    {schedule data : ByteArray} {v : EthVersion} {s : Schedule} {fork : Base.Fork}
-    {m : Message}
-    (hv : EthVersion.ofNumber? version = some v)
+/-- A head at PQ makes the session export fail with code 0. -/
+theorem ethSessionOf_eq_error_of_activeFork_eq_pq {version number timestamp : Nat}
+    {schedule : ByteArray} {events : List (Bool × Nat × ByteArray)} {v : EthVersion}
+    {s : Schedule} (hv : EthVersion.ofNumber? version = some v)
     (hs : Networking.Devp2p.Exports.readSchedule schedule = .ok s)
-    (hf : s.config.activeFork number timestamp = some fork) (hpq : fork ≠ .pq)
-    (hm : Message.decode v id data = .ok m) :
-    ethSessionOf (version, schedule, number, timestamp, [(true, id, data)]) =
-      .ok [match sendEth fork (EthSession.init v) m with
-        | some next => ("sent", next.pending.length)
-        | none => ("refused", (EthSession.init v).pending.length)] := by
-  rw [ethSessionOf_eq_of_activeFork hv hs hf hpq]
-  cases h : sendEth fork (EthSession.init v) m <;>
-    simp [ethOutcomesOf, hm, h, bind, Except.bind, pure, Except.pure, EthLib.Exports.toResult,
-      Except.mapError, forIn, List.zipIdx]
+    (hf : s.config.activeFork number timestamp = some .pq) :
+    ethSessionOf (version, schedule, number, timestamp, events) =
+      .error (0, s!"fork {Base.Fork.pq.name} not yet specified") := by
+  simp only [ethSessionOf, hv, hs, hf, bind, Except.bind, EthLib.Exports.rejectArgument,
+    EthLib.Exports.toResult, Except.mapError, ite_true]
+  rfl
+
+/-- A message that the node sends and the session sends at the fork is sent, and the rest
+runs from the session after it. -/
+theorem ethOutcomesFrom_sent {v : EthVersion} {s : Schedule} {number timestamp index id : Nat}
+    {fork : Base.Fork} {session next : EthSession} {data : ByteArray}
+    {events : List (Bool × Nat × ByteArray)} {m : Message}
+    (hm : Message.decode v id data = .ok m) (h : sendEth fork session m = some next) :
+    ethOutcomesFrom v s number timestamp fork session index ((true, id, data) :: events) =
+      (("sent", next.pending.length) :: ·) <$>
+        ethOutcomesFrom v s number timestamp fork next (index + 1) events := by
+  simp [ethOutcomesFrom, hm, h, bind, Except.bind, EthLib.Exports.toResult, Except.mapError]
+
+/-- A message that the node sends and the session refuses at the fork is refused, and the rest
+runs from the same session. -/
+theorem ethOutcomesFrom_refused {v : EthVersion} {s : Schedule}
+    {number timestamp index id : Nat} {fork : Base.Fork} {session : EthSession}
+    {data : ByteArray} {events : List (Bool × Nat × ByteArray)} {m : Message}
+    (hm : Message.decode v id data = .ok m) (h : sendEth fork session m = none) :
+    ethOutcomesFrom v s number timestamp fork session index ((true, id, data) :: events) =
+      (("refused", session.pending.length) :: ·) <$>
+        ethOutcomesFrom v s number timestamp fork session (index + 1) events := by
+  simp [ethOutcomesFrom, hm, h, bind, Except.bind, EthLib.Exports.toResult, Except.mapError]
+
+/-- A message that the node receives is judged by the session at the fork, and the rest runs
+from the session after it. -/
+theorem ethOutcomesFrom_received {v : EthVersion} {s : Schedule}
+    {number timestamp index id : Nat} {fork : Base.Fork} {session next : EthSession}
+    {data : ByteArray} {events : List (Bool × Nat × ByteArray)} {m : Message}
+    {verdict : EthVerdict} (hm : Message.decode v id data = .ok m)
+    (h : receiveEth s number timestamp fork session m = .ok (next, verdict)) :
+    ethOutcomesFrom v s number timestamp fork session index ((false, id, data) :: events) =
+      ((match verdict with | .accept => "accept" | .discard => "discard",
+        next.pending.length) :: ·) <$>
+        ethOutcomesFrom v s number timestamp fork next (index + 1) events := by
+  cases verdict <;>
+    simp [ethOutcomesFrom, hm, h, bind, Except.bind, EthLib.Exports.toResult, Except.mapError]
 
 end EthLib.Execution.Network.Exports
 

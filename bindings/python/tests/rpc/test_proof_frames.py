@@ -4,7 +4,7 @@ import json
 import re
 from functools import cache
 from pathlib import Path
-from typing import Final
+from typing import Final, NamedTuple
 
 import pytest
 
@@ -33,7 +33,8 @@ SENDER_KEY: Final = bytes(31) + b"\x01"
 SENDER: Final = secp256k1.address(SENDER_KEY)
 
 # EIP-8141: the modes of the frames, the approval of execution and payment, and two verifiers.
-VERIFY, PROOF = 1, 3
+VERIFY: Final = 1
+PROOF: Final = 3
 APPROVE_EXECUTION_AND_PAYMENT: Final = 3
 SECP256K1_VERIFIER: Final = (0x81A1).to_bytes(20, "big")
 LEANSPHINCS_VERIFIER: Final = (0x81A3).to_bytes(20, "big")
@@ -49,12 +50,20 @@ REQUEST_CONTRACTS: Final = [
     "000018973c6addcd2abdde521f97bc7bc5f4b9a3",
 ]
 
-# The positions of the header fields that the test sets, in a header of Hegotá.
-PARENT_HASH, NUMBER, GAS_LIMIT, TIMESTAMP, BASE_FEE = 0, 8, 9, 11, 15
-EXCESS_BLOB_GAS, PARENT_BEACON_BLOCK_ROOT, SLOT_NUMBER = 18, 19, 22
+# The positions of the header fields that the test sets, as `Blocks/Header.lean` orders them.
+PARENT_HASH: Final = 0
+NUMBER: Final = 8
+GAS_LIMIT: Final = 9
+TIMESTAMP: Final = 11
+BASE_FEE: Final = 15
+EXCESS_BLOB_GAS: Final = 18
+PARENT_BEACON_BLOCK_ROOT: Final = 19
+SLOT_NUMBER: Final = 22
 
 # The header fields that the run of the body gives, by the block error that reports each.
 # The error gives the value in the header, then the value that the run computed.
+# No export builds a block at Hegotá, so the run is its own oracle for these fields.
+# This test checks that the block with the proof is accepted, not its roots.
 OUTPUT_FIELDS: Final = {
     "wrongGasUsed": 10,
     "wrongTransactionsRoot": 4,
@@ -70,7 +79,7 @@ OUTPUT_ERROR: Final = re.compile(
     r"block invalid: (\w+) \(expected := [^)]*\) \(actual := (?:some )?(0x[0-9a-f]*|[0-9]+)\)"
 )
 
-# The code of the block error of a transaction that the block may not include.
+# The code of `BlockError.invalidTransaction` (`EthLib/Execution/Blocks/Validate.lean`).
 INVALID_TRANSACTION: Final = 224
 
 CONFIG: Final = {
@@ -82,17 +91,31 @@ CONFIG: Final = {
 
 
 def _int(value: int) -> bytes:
+    """The minimal big-endian bytes of an integer, as RLP takes it."""
     return value.to_bytes((value.bit_length() + 7) // 8, "big")
 
 
+class Case(NamedTuple):
+    """The pinned leanSPHINCS signature: its public key, its message and its bytes."""
+
+    public_key: bytes
+    message: bytes
+    signature: bytes
+
+
+def _hex(text: str) -> bytes:
+    assert text.startswith("0x"), text
+    return bytes.fromhex(text[2:])
+
+
 @cache
-def _case() -> tuple[bytes, bytes, bytes]:
-    """The public key, the message and the signature of the pinned case."""
+def _case() -> Case:
+    """The pinned case."""
     case = as_object(yaml_values.load(SIGNATURE_CASE))
-    return (
-        bytes.fromhex(as_str(case, "output", "public_key")[2:]),
-        bytes.fromhex(as_str(case, "input", "message")[2:]),
-        bytes.fromhex(as_str(case, "output", "signature")[2:]),
+    return Case(
+        public_key=_hex(as_str(case, "output", "public_key")),
+        message=_hex(as_str(case, "input", "message")),
+        signature=_hex(as_str(case, "output", "signature")),
     )
 
 
@@ -119,6 +142,7 @@ def _genesis() -> bytes:
 
 
 def _header(block: bytes) -> list[Item]:
+    """The header of a block in RLP form."""
     return as_list(rlp.decode(block), 0)
 
 
@@ -129,7 +153,7 @@ def _proof_frame(verifier: bytes, key: bytes, proof: bytes, gas: int) -> list[It
 
 def _transaction(leansphincs_proof: bytes, secp256k1_proof: bytes) -> list[Item]:
     """The seven fields of the frame transaction, with its two proofs."""
-    public_key = _case()[0]
+    public_key = _case().public_key
     frames: list[Item] = [
         _proof_frame(LEANSPHINCS_VERIFIER, public_key, leansphincs_proof, 20_000),
         _proof_frame(SECP256K1_VERIFIER, bytes(12) + SENDER, secp256k1_proof, 10_000),
@@ -154,13 +178,14 @@ def _signature_hash(fields: list[Item]) -> bytes:
 def _signed(leansphincs_proof: bytes) -> bytes:
     """The frame transaction with this leanSPHINCS proof, and the sender's secp256k1 proof."""
     # The signature hash holds the length of each proof, not its bytes.
-    sig_hash = _signature_hash(_transaction(leansphincs_proof, bytes(65)))
-    signature = secp256k1.sign(SENDER_KEY, sig_hash)
+    message = _signature_hash(_transaction(leansphincs_proof, bytes(65)))
+    signature = secp256k1.sign(SENDER_KEY, message)
     # The secp256k1 verifier takes `v || r || s`, and the signer gives `r || s || v`.
     return b"\x06" + rlp.encode(_transaction(leansphincs_proof, signature[64:] + signature[:64]))
 
 
 def _parent() -> list[tuple[str, bytes, list[bytes]]]:
+    """The recent blocks of the chain before block 1: genesis."""
     return [(FORK, rlp.encode(_header(_genesis())), [])]
 
 
@@ -194,6 +219,7 @@ def _block(tx: bytes) -> bytes:
 
 
 def _serve(block: bytes, requests: list[str]) -> list[str | None]:
+    """The answers of the chain of genesis and the block, with the block as its head."""
     head = blocks.header_hash(FORK, rlp.encode(_header(block)))
     chain = [(FORK, _genesis()), (FORK, block)]
     return rpc.serve(CONFIG, _state(), chain, (head, bytes(32), bytes(32)), CHAIN_ID, requests)
@@ -201,7 +227,8 @@ def _serve(block: bytes, requests: list[str]) -> list[str | None]:
 
 @cache
 def _valid_block() -> bytes:
-    return _block(_signed(_case()[2]))
+    """The block of the transaction with the pinned signature as its proof."""
+    return _block(_signed(_case().signature))
 
 
 def _with_proof(block: bytes, proof: bytes) -> bytes:
@@ -211,6 +238,7 @@ def _with_proof(block: bytes, proof: bytes) -> bytes:
 
 
 def _request(method: str, params: list[object]) -> str:
+    """The text of a JSON-RPC request."""
     return json.dumps({"jsonrpc": "2.0", "id": 1, "method": method, "params": params})
 
 
@@ -228,15 +256,19 @@ def test_block_with_the_proof_is_served() -> None:
     result = json.loads(answer)["result"]
     assert result["number"] == "0x1"
     assert result["hash"] == "0x" + blocks.header_hash(FORK, rlp.encode(_header(block))).hex()
-    tx_hash = transactions.tx_hash(FORK, _signed(_case()[2]))
+    tx_hash = transactions.tx_hash(FORK, _signed(_case().signature))
     assert result["transactions"] == ["0x" + tx_hash.hex()]
 
 
-@pytest.mark.parametrize("position", [0, 3870, 7739])
+# The first byte of the signature, one in its middle, and its last.
+@pytest.mark.parametrize(
+    "position", [0, leansphincs.SIGNATURE_LEN // 2, leansphincs.SIGNATURE_LEN - 1]
+)
 def test_flipped_proof_byte_is_rejected(position: int) -> None:
-    proof = bytearray(_case()[2])
+    proof = bytearray(_case().signature)
     proof[position] ^= 0x01
     # The signature hash leaves out the proof, so the secp256k1 claim of frame 1 still holds.
+    # The transaction fails before the roots are compared, so the kept header is never checked.
     block = _with_proof(_valid_block(), bytes(proof))
     message = (
         "block 1: transaction 0 rejected: frameExecution "

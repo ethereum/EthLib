@@ -9,9 +9,14 @@ SEED = bytes(range(32))
 
 
 def main() -> None:
+    if len(sys.argv) != 2:
+        raise SystemExit("usage: generate.py <32-byte message in hex>")
     message = bytes.fromhex(sys.argv[1].removeprefix("0x"))
+    if len(message) != 32:
+        raise SystemExit("the message is not 32 bytes")
     key = py_lean_pq.SphincsSecretKey.from_seed(SEED)
     signature = key.sign(message)
+    # It raises on an invalid signature, so no case is written for one.
     py_lean_pq.sphincs_verify(key.public_key, message, signature)
     print("input:")
     print(f"  seed: '0x{SEED.hex()}'")

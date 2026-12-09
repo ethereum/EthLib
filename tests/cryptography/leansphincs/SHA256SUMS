@@ -1,4 +1,5 @@
 # Source: leanEthereum/leanVM at 7784c66c30b7dd8e06423058190a7cb4f73511ef
+# The sign/ case is no copy: leanVM's Python bindings, built at that commit, signed it.
 b1e6d468f1332a70bc1d7bd26ebbe9d7a70b20fdffc80ff06ad1ae887b6f4c9e  sign/sign_frame_signature_hash/data.yaml
 17647f6f7c35c85d0f188f52da0c52495805b372e3d87c3cb5d2a25303f7161e  verify/verify_long_signature/data.yaml
 f0e75e85c18818d0a04faa32a35f70ae2857dc2f36c15dcbc8ec3d78bcc518e8  verify/verify_other_key/data.yaml

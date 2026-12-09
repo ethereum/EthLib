@@ -9,9 +9,10 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean on the PQ branch, the `eth_session` export runs the eth session at the fork that the schedule activates at the head (part of [#5604](https://github.com/ethereum/EthLib/issues/5604)).
-  `ethSessionOf_eq_of_activeFork` (`Execution/Proofs/Exports/Network.lean`): below PQ, the export is `ethOutcomesOf` at that fork, the loop over the events that `Execution/Exports/Session.lean` now names.
-  `ethSessionOf_eq_error_of_activeFork`: a head that reaches no fork fails with code 0; `ethSessionOf_send_of_activeFork`: a first sent message is sent exactly when `sendEth` at that fork sends it.
+- In Lean on the PQ branch, the `eth_session` export is proved to run the eth session at the fork that the schedule activates at the head, one event at a time (part of [#5604](https://github.com/ethereum/EthLib/issues/5604)).
+  `ethSessionOf_eq_of_activeFork` (`Execution/Proofs/Exports/Network.lean`): below PQ, the export is `ethOutcomesFrom` (`Execution/Exports/Session.lean`, new), the loop over the events, at that fork.
+  `ethOutcomesFrom_sent`, `ethOutcomesFrom_refused` and `ethOutcomesFrom_received`: each event is one step of `sendEth` or `receiveEth` at that fork, and the rest runs from the session after it.
+  `ethSessionOf_eq_error_of_activeFork_eq_none` and `ethSessionOf_eq_error_of_activeFork_eq_pq`: a head that reaches no fork, or that is at PQ, fails with code 0.
 
 - In Lean on the PQ branch, the default code of an EIP-8141 `VERIFY` frame never runs at an account whose key EIP-7851 disabled (part of [#5604](https://github.com/ethereum/EthLib/issues/5604)).
   `executeFrame_call_of_ecdsaDisabled` (`Execution/Proofs/Transactions/IndicatorsKept.lean`, new): a frame other than a proof frame, at such an account, succeeds only when its call starts and ends with no error.
