@@ -880,9 +880,11 @@ private theorem foldlM_blob {fork : Fork} {env : Evm.BlockEnvironment fork} :
   | tx :: txs, n, init, out, h => by
     simp only [List.zipIdx_cons, List.foldlM_cons] at h
     obtain ⟨mid, hMid, h⟩ := bind_ok_iff.mp h
-    obtain ⟨_, run, -, hRun, hGas, -⟩ := applyTransaction_eq_ok hMid
-    rw [foldlM_blob txs (n + 1) mid out h, hGas, BlockGas.add,
-      processTransaction_blockGas_blob hRun]
+    obtain ⟨txRun, rfl⟩ := applyTransaction_steps hMid
+    rw [foldlM_blob txs (n + 1) _ out h]
+    -- The gas counts after the run are those before it, with those of the run added.
+    dsimp only [ApplyTransactionRun.result]
+    rw [BlockGas.add, processTransaction_blockGas_blob txRun.outOk]
     simp only [List.map_cons, List.sum_cons]
     omega
 
@@ -938,18 +940,18 @@ private theorem applyTransaction_simulated_gas {fork : Fork} {env : Evm.BlockEnv
     (hExecution : before.gas.execution ≤ env.gasLimit) (hState : before.gas.state ≤ env.gasLimit)
     (h : applyTransaction env index before tx overrides = .ok after) :
     after.gas.execution ≤ env.gasLimit ∧ after.gas.state ≤ env.gasLimit := by
-  rw [applyTransaction_unfold] at h
-  rw [hs, hl, hp, checkInclusion_totalGasCap hGas] at h
-  simp only [processTransaction_totalGasCap] at h
-  obtain ⟨included, hIncluded, h⟩ := bind_ok_iff.mp h
-  obtain ⟨out, hOut, h⟩ := bind_ok_iff.mp h
-  obtain ⟨body, -, h⟩ := bind_ok_iff.mp h
-  have hAfter : after.gas = before.gas.add out.blockGas := by
-    split at h <;> (obtain ⟨_, -, h⟩ := bind_ok_iff.mp h; cases h; rfl)
-  obtain ⟨hValid, hBlock⟩ := checkInclusion_some_ok (mapError_ok_iff.mp hIncluded)
+  obtain ⟨txRun, rfl⟩ := applyTransaction_steps h
+  have hIncluded := txRun.includedOk
+  -- The simulation gives the sender, and lifts only the cap on gas, which the gas limit meets.
+  rw [hs, hl, checkInclusion_totalGasCap hGas] at hIncluded
+  have hRun := txRun.outOk
+  -- The simulation lifts only the cap on gas, and keeps each precompile.
+  rw [hl, hp, processTransaction_totalGasCap] at hRun
+  obtain ⟨hValid, hBlock⟩ := checkInclusion_some_ok hIncluded
   obtain ⟨hFits, hStateFits, -⟩ := checkBlockGas_ok_iff.mp hBlock
-  have hRun := mapError_ok_iff.mp hOut
-  rw [hAfter, BlockGas.add]
+  -- The gas counts after the run are those before it, with those of the run added.
+  dsimp only [ApplyTransactionRun.result]
+  rw [BlockGas.add]
   dsimp only
   by_cases hGlam : .glamsterdam ≤ fork
   · have h1 := processTransaction_blockGas_execution_le_of_glamsterdam hGlam hValid hRun

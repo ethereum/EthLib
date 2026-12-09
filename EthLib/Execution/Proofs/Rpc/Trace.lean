@@ -55,24 +55,18 @@ private theorem traceTransaction_receipt {fork : Fork} (config : TraceConfig)
     ∃ trace, traceTransaction config env index before tx = .ok trace ∧
       ∃ receipt, after.receipts = before.receipts ++ [(tx.type, receipt)] ∧
         receipt.outcome = .status since (!trace.failed) := by
-  rw [applyTransaction_unfold] at h
-  obtain ⟨included, hinc, h⟩ := bind_ok_iff.mp h
-  obtain ⟨out, hout, h⟩ := bind_ok_iff.mp h
-  have hrun := traceRun_output config env before.block included tx some {}
-  rw [mapError_ok_iff.mp hout] at hrun
+  obtain ⟨txRun, rfl⟩ := applyTransaction_steps h
+  have hrun := traceRun_output config env before.block txRun.included tx some {}
+  rw [txRun.outOk] at hrun
   obtain ⟨⟨out', tracer⟩, htr, hfst⟩ := map_ok_iff.mp hrun
-  dsimp only at hfst
-  subst hfst
-  have hinc := mapError_ok_iff.mp hinc
-  dsimp only at hinc
+  have hinc := txRun.includedOk
+  dsimp only at hfst hinc
   refine ⟨.ofRun out' tracer, ?_, ?_⟩
   · simp only [traceTransaction, hinc, htr, bind, Except.bind, Except.mapError, pure,
       Except.pure]
-  obtain ⟨body, -, h⟩ := bind_ok_iff.mp h
-  simp only [since, dite_true, pure, bind, Except.bind, Except.pure, Except.ok.injEq] at h
-  subst h
   refine ⟨_, rfl, ?_⟩
-  simp only [makeReceipt, TransactionTrace.ofRun]
+  -- From Byzantium the outcome is the status of the run, which the trace gives.
+  simp only [makeReceipt, TransactionTrace.ofRun, txRun.outcomeOk since, ← hfst]
   cases out'.error <;> rfl
 
 /-- A transaction that the body of a block runs has a trace, at every fork. -/
@@ -80,13 +74,11 @@ theorem traceTransaction_ok {fork : Fork} (config : TraceConfig) (env : BlockEnv
     {index : Nat} {before after : BodyOutput fork} {tx : Transaction}
     (h : applyTransaction env index before tx = .ok after) :
     ∃ trace, traceTransaction config env index before tx = .ok trace := by
-  rw [applyTransaction_unfold] at h
-  obtain ⟨included, hinc, h⟩ := bind_ok_iff.mp h
-  obtain ⟨out, hout, -⟩ := bind_ok_iff.mp h
-  have hrun := traceRun_output config env before.block included tx some {}
-  rw [mapError_ok_iff.mp hout] at hrun
+  obtain ⟨txRun, -⟩ := applyTransaction_steps h
+  have hrun := traceRun_output config env before.block txRun.included tx some {}
+  rw [txRun.outOk] at hrun
   obtain ⟨⟨out', tracer⟩, htr, -⟩ := map_ok_iff.mp hrun
-  have hinc := mapError_ok_iff.mp hinc
+  have hinc := txRun.includedOk
   dsimp only at hinc
   exact ⟨.ofRun out' tracer, by
     simp only [traceTransaction, hinc, htr, bind, Except.bind, Except.mapError, pure,

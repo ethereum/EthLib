@@ -361,30 +361,110 @@ theorem daoTransfer_of_lt_paris {config : ChainConfig} {number : Nat} {start : B
 
 /-! ## The transactions -/
 
-/-- A transaction that enters the body passes the inclusion check, and its run succeeds.
+/-- The values of a transaction that enters the body, each with the step that gives it. -/
+structure ApplyTransactionRun (env : BlockEnvironment fork) (index : Nat)
+    (before : BodyOutput fork) (tx : Transaction) (overrides : BodyOverrides) where
+  /-- What the inclusion check returns. -/
+  included : Included
+  /-- The inclusion check succeeds against the gas counts and the block state of the body before. -/
+  includedOk :
+    -- The overrides of a simulation can give the sender and lift rules of the check.
+    checkInclusion env.chainId env before.gas (.ofBlock before.block) tx (overrides.senders index)
+      overrides.lifted = .ok included
+  /-- What the transaction leaves once it has run. -/
+  out : TransactionOutput
+  /-- The run of the transaction succeeds on the block state of the body before. -/
+  outOk :
+    -- The overrides can also move a precompile, and they lift the same rules.
+    processTransaction env before.block included tx overrides.precompiles overrides.lifted =
+      .ok out
+  /-- The body after the transaction. -/
+  body : BodyState
+  /-- The state of the run joins the body before, at position `index + 1`. -/
+  bodyOk :
+    -- Position 0 of the block access list of EIP-7928 comes before the transactions.
+    --
+    -- So this transaction is at position `index + 1`.
+    (before.body.beginIndex (index + 1)).join out.state = .ok body
+  /-- The outcome of the receipt of the transaction. -/
+  outcome : Outcome fork
+  /-- From Byzantium, the outcome is a status, true when the run has no error. -/
+  outcomeOk :
+    -- The status is that of EIP-658.
+    ∀ byzantium : .byzantium ≤ fork, outcome = .status byzantium out.error.isNone
+  /-- Before Byzantium, the state root of the body succeeds, and the outcome holds that root. -/
+  outcomeBefore : ∀ pre : ¬.byzantium ≤ fork, ∃ root,
+    stateRoot keccak256 body.block.applyChanges = .ok root ∧
+      outcome = .postState (Nat.lt_of_not_le pre) root
 
-The gas counts of the block then grow by those of that run.
+/-- The output after a run: its body, with the counts, receipt, logs and result of the run added. -/
+abbrev ApplyTransactionRun.result {env : BlockEnvironment fork} {index : Nat}
+    {before : BodyOutput fork} {tx : Transaction} {overrides : BodyOverrides}
+    (run : ApplyTransactionRun env index before tx overrides) : BodyOutput fork :=
+  { body := run.body
+    -- The gas counts of the block grow by those of the run.
+    gas := before.gas.add run.out.blockGas
+    -- The gas used that the receipts add up grows by the gas used of the run, after its refund.
+    cumulativeGasUsed := before.cumulativeGasUsed + run.out.gasUsed
+    -- The receipt holds the outcome, the new gas used of the receipts and the logs of the run.
+    receipts := before.receipts ++ [(tx.type,
+      makeReceipt run.outcome (before.cumulativeGasUsed + run.out.gasUsed) run.out.logs.toList)]
+    -- The logs of the block grow by those of the run.
+    logs := before.logs ++ run.out.logs.toList
+    -- The result holds the message output, the gas before the refund, the error and simulated logs.
+    results := before.results ++ [⟨run.out.messageOutput, run.out.gasBeforeRefund, run.out.error,
+      run.out.simulatedLogs.toList⟩] }
 
-The gas used that the receipts add up grows by the gas used of the run.
-
-The body before it begins position `index + 1`, and the run then joins it. -/
-theorem applyTransaction_eq_ok {env : BlockEnvironment fork} {index : Nat}
-    {before after : BodyOutput fork} {tx : Transaction}
-    (h : applyTransaction env index before tx = .ok after) :
-    ∃ included out,
-      checkInclusion env.chainId env before.gas (.ofBlock before.block) tx = .ok included ∧
-      processTransaction env before.block included tx = .ok out ∧
-      after.gas = before.gas.add out.blockGas ∧
-      after.cumulativeGasUsed = before.cumulativeGasUsed + out.gasUsed ∧
-      (before.body.beginIndex (index + 1)).join out.state = .ok after.body := by
+/-- A transaction that enters the body gives a run whose result is the output it returns. -/
+theorem applyTransaction_steps {env : BlockEnvironment fork} {index : Nat}
+    {before after : BodyOutput fork} {tx : Transaction} {overrides : BodyOverrides}
+    (h : applyTransaction env index before tx overrides = .ok after) :
+    ∃ run : ApplyTransactionRun env index before tx overrides, after = run.result := by
   rw [applyTransaction_unfold] at h
-  obtain ⟨included, hIncluded, h⟩ := bind_ok_iff.mp h
-  obtain ⟨out, hOut, h⟩ := bind_ok_iff.mp h
-  obtain ⟨body, hBody, h⟩ := bind_ok_iff.mp h
-  refine ⟨included, out, mapError_ok_iff.mp hIncluded, mapError_ok_iff.mp hOut, ?_⟩
+  obtain ⟨included, includedOk, h⟩ := bind_ok_iff.mp h
+  obtain ⟨out, outOk, h⟩ := bind_ok_iff.mp h
+  obtain ⟨body, bodyOk, h⟩ := bind_ok_iff.mp h
+  -- The gas counts are local definitions, so the outcome is the next bind.
   dsimp only at h
-  split at h <;>
-    (obtain ⟨_, -, h⟩ := bind_ok_iff.mp h; cases h; exact ⟨rfl, rfl, mapError_ok_iff.mp hBody⟩)
+  -- From Byzantium the outcome is a status, and before it the state root of the body.
+  split at h
+  · rename_i byzantium
+    obtain ⟨outcome, outcomeOk, h⟩ := bind_ok_iff.mp h
+    -- From Byzantium the step returns the status, with nothing that can fail.
+    cases outcomeOk
+    -- The output is the result of the run.
+    cases h
+    exact ⟨⟨included, mapError_ok_iff.mp includedOk, out, mapError_ok_iff.mp outOk, body,
+      mapError_ok_iff.mp bodyOk, _, fun _ => rfl, fun pre => absurd byzantium pre⟩, rfl⟩
+  · rename_i pre
+    obtain ⟨outcome, outcomeOk, h⟩ := bind_ok_iff.mp h
+    -- The state root succeeds, and the outcome holds it.
+    obtain ⟨root, rootOk, rfl⟩ := map_ok_iff.mp outcomeOk
+    -- The output is the result of the run.
+    cases h
+    exact ⟨⟨included, mapError_ok_iff.mp includedOk, out, mapError_ok_iff.mp outOk, body,
+      mapError_ok_iff.mp bodyOk, _, fun byzantium => absurd byzantium pre,
+      fun _ => ⟨root, mapError_ok_iff.mp rootOk, rfl⟩⟩, rfl⟩
+
+/-- Given a run, the transaction enters the body and returns its result. -/
+theorem applyTransaction_eq_result {env : BlockEnvironment fork} {index : Nat}
+    {before : BodyOutput fork} {tx : Transaction} {overrides : BodyOverrides}
+    (run : ApplyTransactionRun env index before tx overrides) :
+    applyTransaction env index before tx overrides = .ok run.result := by
+  rw [applyTransaction_unfold]
+  -- The inclusion check, the run and the join give the values of the run.
+  simp only [run.includedOk, run.outOk, run.bodyOk, Except.mapError, bind, Except.bind]
+  -- The outcome is the status from Byzantium, and the state root of the body before Byzantium.
+  split
+  · rename_i byzantium
+    -- From Byzantium the outcome of the run is the status that the step returns.
+    simp only [ApplyTransactionRun.result, run.outcomeOk byzantium]
+    rfl
+  · rename_i pre
+    obtain ⟨root, rootOk, outcomeEq⟩ := run.outcomeBefore pre
+    -- Before Byzantium the state root succeeds, and the outcome of the run holds it.
+    simp only [ApplyTransactionRun.result, rootOk, outcomeEq, Functor.map, Except.map]
+    rfl
 
 /-- A transaction that enters the body adds one receipt, with the new cumulative gas. -/
 theorem applyTransaction_receipts {env : BlockEnvironment fork} {index : Nat}
@@ -392,13 +472,8 @@ theorem applyTransaction_receipts {env : BlockEnvironment fork} {index : Nat}
     (h : applyTransaction env index before tx = .ok after) :
     ∃ outcome logs, after.receipts =
       before.receipts ++ [(tx.type, makeReceipt outcome after.cumulativeGasUsed logs)] := by
-  rw [applyTransaction_unfold] at h
-  obtain ⟨included, -, h⟩ := bind_ok_iff.mp h
-  obtain ⟨out, -, h⟩ := bind_ok_iff.mp h
-  obtain ⟨body, -, h⟩ := bind_ok_iff.mp h
-  dsimp only at h
-  split at h <;>
-    (obtain ⟨_, -, h⟩ := bind_ok_iff.mp h; cases h; exact ⟨_, _, rfl⟩)
+  obtain ⟨run, rfl⟩ := applyTransaction_steps h
+  exact ⟨run.outcome, run.out.logs.toList, rfl⟩
 
 /-- A transaction that enters the body adds one receipt and one result, the result of its run.
 
@@ -416,14 +491,9 @@ theorem applyTransaction_results {env : BlockEnvironment fork} {index : Nat}
       after.receipts.length = before.receipts.length + 1 ∧
       after.results = before.results ++
         [⟨out.messageOutput, out.gasBeforeRefund, out.error, out.simulatedLogs.toList⟩] := by
-  rw [applyTransaction_unfold] at h
-  obtain ⟨included, hIncluded, h⟩ := bind_ok_iff.mp h
-  obtain ⟨out, hOut, h⟩ := bind_ok_iff.mp h
-  obtain ⟨body, -, h⟩ := bind_ok_iff.mp h
-  refine ⟨included, out, mapError_ok_iff.mp hIncluded, mapError_ok_iff.mp hOut, ?_⟩
-  dsimp only at h
-  split at h <;>
-    (obtain ⟨_, -, h⟩ := bind_ok_iff.mp h; cases h; exact ⟨by simp, rfl⟩)
+  obtain ⟨run, rfl⟩ := applyTransaction_steps h
+  -- The run adds one receipt and one result.
+  exact ⟨run.included, run.out, run.includedOk, run.outOk, by simp, rfl⟩
 
 /-- From Byzantium, a transaction that enters the body adds a receipt and a result that agree.
 
@@ -435,16 +505,9 @@ theorem applyTransaction_status {env : BlockEnvironment fork} {index : Nat}
       after.results = before.results ++ [result] ∧
       after.receipts = before.receipts ++ [(tx.type, receipt)] ∧
       receipt.outcome = .status hb result.error.isNone := by
-  rw [applyTransaction_unfold] at h
-  obtain ⟨included, -, h⟩ := bind_ok_iff.mp h
-  obtain ⟨out, -, h⟩ := bind_ok_iff.mp h
-  obtain ⟨body, -, h⟩ := bind_ok_iff.mp h
-  dsimp only at h
-  simp only [hb, ↓reduceDIte] at h
-  obtain ⟨_, hOutcome, h⟩ := bind_ok_iff.mp h
-  cases hOutcome
-  cases h
-  exact ⟨_, _, rfl, rfl, rfl⟩
+  obtain ⟨run, rfl⟩ := applyTransaction_steps h
+  -- From Byzantium the outcome of the receipt is the status of the run.
+  exact ⟨_, _, rfl, rfl, run.outcomeOk hb⟩
 
 /-- The transactions of a body that runs give as many results as receipts. -/
 theorem applyTransactions_results_length {env : BlockEnvironment fork} {body : BodyState}
@@ -532,9 +595,10 @@ theorem applyTransactions_receipts {fork : Fork} {env : Evm.BlockEnvironment for
         ∀ p ∈ after.receipts, p.2.cumulativeGasUsed ≤ after.cumulativeGasUsed)) := by
     intro index before after tx hstep hinv
     obtain ⟨outcome, logs, hr⟩ := applyTransaction_receipts hstep
-    obtain ⟨_, _, -, -, -, hcum, -⟩ := applyTransaction_eq_ok hstep
+    obtain ⟨run, rfl⟩ := applyTransaction_steps hstep
     obtain ⟨hb, hp, hl⟩ := hinv
-    have hle : before.cumulativeGasUsed ≤ after.cumulativeGasUsed := by omega
+    -- The gas used that the receipts add up grows by the gas used of the run.
+    have hle : before.cumulativeGasUsed ≤ run.result.cumulativeGasUsed := Nat.le_add_right _ _
     rw [hr]
     refine ⟨?_, ?_, ?_⟩
     · intro p hp

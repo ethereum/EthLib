@@ -246,9 +246,10 @@ theorem goodAt_applyBody {config : ChainConfig} {env : BlockEnvironment fork}
     refine foldlM_ok_invariant_of_visits (fun before : BodyOutput fork => P before.body.block)
       (fun before item after visits hb hstep => ?_) h₁ hTxs'
     obtain ⟨tx, index⟩ := item
-    obtain ⟨included, out, hInclusion, hRun, -, -, hJoin⟩ := applyTransaction_eq_ok hstep
-    exact goodAt_join (goodAt_processTransaction hyp hfork frames framesState hRun
-      (hTxApart before (tx, index) visits included out hInclusion hRun) hb) hJoin
+    obtain ⟨txRun, rfl⟩ := applyTransaction_steps hstep
+    exact goodAt_join (goodAt_processTransaction hyp hfork frames framesState txRun.outOk
+      (hTxApart before (tx, index) visits txRun.included txRun.out txRun.includedOk txRun.outOk)
+      hb) txRun.bodyOk
   -- The withdrawals.
   have h₃ : P run.withdrawn.block := by
     by_cases hShapella : .shapella ≤ fork

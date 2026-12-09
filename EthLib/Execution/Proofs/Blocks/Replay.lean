@@ -98,11 +98,11 @@ theorem applyTransaction_keepsNonces {env : BlockEnvironment fork} {index : Nat}
     {before after : BodyOutput fork} {tx : Transaction}
     (h : applyTransaction env index before tx = .ok after) :
     KeepsNonces fork before.block after.block := by
-  obtain ⟨included, out, hcheck, hout, -, -, hjoin⟩ := applyTransaction_eq_ok h
+  obtain ⟨txRun, rfl⟩ := applyTransaction_steps h
   intro address n above
-  show NonceAbove fork n ((TransactionState.ofBlock after.body.block).getAccount address)
-  rw [BodyState.getAccount_join hjoin]
-  exact processTransaction_nonceAbove (checkInclusion_fork_le hcheck) hout above
+  show NonceAbove fork n ((TransactionState.ofBlock txRun.body.block).getAccount address)
+  rw [BodyState.getAccount_join txRun.bodyOk]
+  exact processTransaction_nonceAbove (checkInclusion_fork_le txRun.includedOk) txRun.outOk above
 
 /-! ## The transactions of a block -/
 
@@ -133,8 +133,8 @@ theorem applyTransactions_nonce_gt {env : BlockEnvironment fork} {body : BodySta
     n < tx.nonce.toNat := by
   obtain ⟨i, hi, rfl⟩ := List.mem_iff_getElem.mp mem
   obtain ⟨before, next, hBefore, hNext, -⟩ := (applyTransactions_keepsNonces_steps h).2 i hi
-  obtain ⟨included, -, hcheck, -⟩ := applyTransaction_eq_ok hNext
-  obtain ⟨run, -⟩ := checkInclusion_steps hcheck
+  obtain ⟨txRun, -⟩ := applyTransaction_steps hNext
+  obtain ⟨run, -⟩ := checkInclusion_steps txRun.includedOk
   rw [run.nonceOk, show run.sender = sender from Except.ok.inj (run.senderOk.symm.trans hs)]
   exact (applyTransactions_keepsNonces hBefore sender n above).1
 
@@ -146,14 +146,15 @@ theorem applyTransactions_sender_nonceAbove {env : BlockEnvironment fork} {body 
     NonceAbove fork transactions[i].nonce.toNat
       ((TransactionState.ofBlock output.block).getAccount sender) := by
   obtain ⟨before, next, -, hNext, hEnd⟩ := (applyTransactions_keepsNonces_steps h).2 i hi
-  obtain ⟨included, out, hcheck, hout, -, -, hjoin⟩ := applyTransaction_eq_ok hNext
-  obtain rfl : sender = included.sender := by
-    obtain ⟨run, rfl⟩ := checkInclusion_steps hcheck
+  obtain ⟨txRun, rfl⟩ := applyTransaction_steps hNext
+  obtain rfl : sender = txRun.included.sender := by
+    obtain ⟨run, hrun⟩ := checkInclusion_steps txRun.includedOk
+    rw [hrun]
     exact Except.ok.inj (hs.symm.trans run.senderOk)
   apply hEnd
-  show NonceAbove fork _ ((TransactionState.ofBlock next.body.block).getAccount _)
-  rw [BodyState.getAccount_join hjoin]
-  exact processTransaction_sender_nonceAbove hcheck hout
+  show NonceAbove fork _ ((TransactionState.ofBlock txRun.body.block).getAccount _)
+  rw [BodyState.getAccount_join txRun.bodyOk]
+  exact processTransaction_sender_nonceAbove txRun.includedOk txRun.outOk
 
 /-- Of two transactions of one sender in a block, the later one has the higher nonce. -/
 theorem applyTransactions_nonce_lt {env : BlockEnvironment fork} {body : BodyState}
@@ -164,8 +165,8 @@ theorem applyTransactions_nonce_lt {env : BlockEnvironment fork} {body : BodySta
     (hs' : recoverSender fork transactions[i'] = .ok sender) :
     (transactions[i]'(Nat.lt_trans lt hi')).nonce.toNat < transactions[i'].nonce.toNat := by
   obtain ⟨before, next, hBefore, hNext, -⟩ := (applyTransactions_keepsNonces_steps h).2 i' hi'
-  obtain ⟨included, -, hcheck, -⟩ := applyTransaction_eq_ok hNext
-  obtain ⟨run, -⟩ := checkInclusion_steps hcheck
+  obtain ⟨txRun, -⟩ := applyTransaction_steps hNext
+  obtain ⟨run, -⟩ := checkInclusion_steps txRun.includedOk
   have hnonce := run.nonceOk
   rw [show run.sender = sender from Except.ok.inj (run.senderOk.symm.trans hs')] at hnonce
   have hlen : i < (transactions.take i').length := by simp [lt, Nat.lt_trans lt hi']
@@ -365,8 +366,8 @@ theorem applyBody_exists_recoverSender {config : ChainConfig} {env : BlockEnviro
   obtain ⟨_, _, -, htxs, -⟩ := applyBody_split h
   obtain ⟨i, hi, rfl⟩ := List.mem_iff_getElem.mp mem
   obtain ⟨_, _, -, hNext, -⟩ := (applyTransactions_keepsNonces_steps htxs).2 i hi
-  obtain ⟨included, -, hcheck, -⟩ := applyTransaction_eq_ok hNext
-  obtain ⟨run, -⟩ := checkInclusion_steps hcheck
+  obtain ⟨txRun, -⟩ := applyTransaction_steps hNext
+  obtain ⟨run, -⟩ := checkInclusion_steps txRun.includedOk
   exact ⟨run.sender, run.senderOk⟩
 
 /-! ## A chain of blocks -/

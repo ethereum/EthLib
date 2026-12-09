@@ -31,19 +31,10 @@ theorem applyTransaction_simulatedLogs {env : BlockEnvironment fork} {index : Na
       after.results = before.results ++ [result] ∧
       after.receipts = before.receipts ++ [(tx.type, receipt)] ∧
       result.simulatedLogs = receipt.logs := by
-  rw [applyTransaction_unfold] at h
-  obtain ⟨included, -, h⟩ := bind_ok_iff.mp h
-  obtain ⟨out, hOut, h⟩ := bind_ok_iff.mp h
-  obtain ⟨body, -, h⟩ := bind_ok_iff.mp h
-  dsimp only at h
-  have hb : .byzantium ≤ fork := Nat.le_trans (by decide) hfork
-  simp only [hb, ↓reduceDIte] at h
-  obtain ⟨_, hOutcome, h⟩ := bind_ok_iff.mp h
-  cases hOutcome
-  cases h
+  obtain ⟨txRun, rfl⟩ := applyTransaction_steps h
   refine ⟨_, _, rfl, rfl, ?_⟩
-  simp [makeReceipt,
-    Transactions.simulatedLogs_processTransaction hfork (mapError_ok_iff.mp hOut)]
+  -- From Glamsterdam, the run reports the logs that its receipt holds.
+  simp [makeReceipt, Transactions.simulatedLogs_processTransaction hfork txRun.outOk]
 
 /-- From Glamsterdam, the result of each transaction of a body reports the logs of its receipt. -/
 theorem applyTransactions_simulatedLogs {env : BlockEnvironment fork} {body : BodyState}

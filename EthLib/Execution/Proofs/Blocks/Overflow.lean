@@ -129,14 +129,14 @@ private theorem supply_applyTransaction_le {env : BlockEnvironment fork} {index 
     (h : applyTransaction env index before tx = .ok after) :
     (TransactionState.ofBlock after.block).supply ≤
       (TransactionState.ofBlock before.block).supply := by
-  obtain ⟨included, out, inclusion, run, -, -, join⟩ := applyTransaction_eq_ok h
-  obtain ⟨checks, -⟩ := Transactions.checkInclusion_steps inclusion
+  obtain ⟨txRun, rfl⟩ := applyTransaction_steps h
+  obtain ⟨checks, -⟩ := Transactions.checkInclusion_steps txRun.includedOk
   have := Transactions.processTransaction_supply_le
     (Transactions.validateTransaction_ok
-      (Transactions.checkInclusion_validateTransaction inclusion)).2.1
-    (Transactions.le_effectiveGasPrice checks.baseFeeOk) run
-  have joined := BodyState.supply_join join
-  change (TransactionState.ofBlock after.block).supply = out.state.supply at joined
+      (Transactions.checkInclusion_validateTransaction txRun.includedOk)).2.1
+    (Transactions.le_effectiveGasPrice checks.baseFeeOk) txRun.outOk
+  have joined := BodyState.supply_join txRun.bodyOk
+  change (TransactionState.ofBlock txRun.result.block).supply = txRun.out.state.supply at joined
   omega
 
 /-! ## The body of a block -/

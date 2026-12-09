@@ -253,18 +253,17 @@ private theorem applyTransactions_priorityFees {env : BlockEnvironment fork} {bo
     obtain ⟨before, hBefore, hStep⟩ := bind_ok_iff.mp h
     obtain ⟨hLast, outs, hOuts, hSum, hRuns⟩ := ih hBefore
     have hLen := applyTransactions_receipts_length hBefore
-    obtain ⟨included, out, hInc, hProc, -, hCum, -⟩ := applyTransaction_eq_ok hStep
-    obtain ⟨outcome, logs, hReceipts⟩ := applyTransaction_receipts hStep
-    refine ⟨by simp [hReceipts, makeReceipt], outs ++ [out], by simp [hOuts], ?_, ?_⟩
+    obtain ⟨txRun, rfl⟩ := applyTransaction_steps hStep
+    refine ⟨by simp [makeReceipt], outs ++ [txRun.out], by simp [hOuts], ?_, ?_⟩
     · have hUsed : (List.zipWith (· - ·) (before.receipts.map (·.2.cumulativeGasUsed))
           (0 :: before.receipts.map (·.2.cumulativeGasUsed))).length = l.length := by
         simp [hLen]
-      simp only [priorityFees, hReceipts, List.map_append, List.map_cons, List.map_nil]
+      simp only [priorityFees, List.map_append, List.map_cons, List.map_nil]
       rw [zipWith_sub_append, List.zipWith_append hUsed.symm,
         List.zipWith_append hOuts.symm, List.sum_append, List.sum_append]
       simp only [priorityFees] at hSum
       rw [hSum]
-      simp only [makeReceipt, hLast, hCum, Nat.add_sub_cancel_left, List.zipWith_cons_cons,
+      simp only [makeReceipt, hLast, Nat.add_sub_cancel_left, List.zipWith_cons_cons,
         List.zipWith_nil_left, List.sum_cons, List.sum_nil]
     · intro i hi
       simp only [List.length_append, List.length_cons, List.length_nil] at hi
@@ -279,9 +278,10 @@ private theorem applyTransactions_priorityFees {env : BlockEnvironment fork} {bo
           exact hproc
       · have hi' : i = l.length := by omega
         subst hi'
-        refine ⟨before, included, out, by simp [hOuts], by simpa using hBefore, ?_, ?_⟩
-        · simpa using hInc
-        · simpa using hProc
+        refine ⟨before, txRun.included, txRun.out, by simp [hOuts], by simpa using hBefore, ?_,
+          ?_⟩
+        · simpa using txRun.includedOk
+        · simpa using txRun.outOk
 
 /-- The value of a built block sums the priority fee of each transaction, at the gas its run uses.
 

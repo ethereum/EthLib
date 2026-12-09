@@ -414,9 +414,10 @@ private theorem Carried.applyTransaction {pre : State} {env : BlockEnvironment f
     {index : Nat} {before after : BodyOutput fork} {tx : Transaction}
     (carried : Carried pre fork before.block)
     (h : applyTransaction env index before tx = .ok after) : Carried pre fork after.block := by
-  obtain ⟨included, out, hincluded, hout, -, -, hjoin⟩ := applyTransaction_eq_ok h
+  obtain ⟨txRun, rfl⟩ := applyTransaction_steps h
   exact Carried.join (body := before.body.beginIndex (index + 1)) carried
-    (keeps_processTransaction (Transactions.checkInclusion_fork_le hincluded) hout) hjoin
+    (keeps_processTransaction (Transactions.checkInclusion_fork_le txRun.includedOk) txRun.outOk)
+    txRun.bodyOk
 
 /-- The transactions of a block carry the codes. -/
 private theorem Carried.applyTransactions {pre : State} {env : BlockEnvironment fork}
