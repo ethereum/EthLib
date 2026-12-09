@@ -9,6 +9,8 @@ public import VCVio.CryptoFoundations.HardnessAssumptions.DiffieHellman
 
 This case wins at most as often as a solver of the discrete logarithm.
 
+It also compares the solver's success on a key from all scalars and on a nonzero key.
+
 It is the step from Game G2 to Game G3 of the proof of Theorem 2 of the source.
 
 Source: [Fersch, Kiltz, Poettering, CCS 2016][fkp], Theorem 2, Figure 7.
@@ -26,10 +28,10 @@ section DLogSampling
 
 variable {F G : Type} [Field F] [DecidableEq F] [AddCommGroup G] [Module F G] [FinEnum F]
 
-/-- Draw a nonzero scalar as in Definition 1 of the source and test the solver's guess. -/
+/-- Draw a uniform nonzero scalar, as in Definition 1 of the source, and test the solver's guess. -/
 def dlogNonzeroExperiment (g : G)
     (adversary : DiffieHellman.DLogAdversary F G) : ProbComp Bool := do
-  -- The scalar `1` remains in the list, so the draw always has an entry.
+  -- The list keeps `1`, so it is never empty and the default `1` is never drawn.
   let x ← uniformOutside [0] 1
   let guess ← adversary g (x • g)
   return decide (guess = x)
@@ -83,7 +85,7 @@ theorem prEvent_dlogExperiment_eq (g : G) (adversary : DiffieHellman.DLogAdversa
   rw [hall, hnonzero, ← hlen, mul_add, ENNReal.div_eq_inv_mul, mul_assoc,
     ENNReal.mul_inv_cancel_left hlength (ENNReal.natCast_ne_top _)]
 
-/-- Either success probability is at most the other plus `1 / n`, for `n` scalars. -/
+/-- Either success probability is at most the other plus `1 / n`, where `n` counts the scalars. -/
 theorem prEvent_dlogExperiment_le_add_inv_card (g : G)
     (adversary : DiffieHellman.DLogAdversary F G) :
     let all := Pr{let b ← DiffieHellman.dlogExperiment g adversary}[b = true]
@@ -534,7 +536,13 @@ theorem prEvent_inverse_le_dlog {scheme : Scheme F G A M} {inImage : A → Bool}
 
 /-- The chance of an inverse-pair forgery is at most the solver's nonzero-key success plus `1 / n`.
 
-The number `n` counts all scalars. -/
+The number `n` counts all scalars.
+
+The base point must be nonzero, and `2` must be nonzero in the scalars.
+
+The encoding must be semi-injective, and opposite points must share their encoding.
+
+The test must agree with the search over all scalars. -/
 theorem prEvent_inverse_le_dlog_nonzero {scheme : Scheme F G A M} {inImage : A → Bool}
     (hImage : ∀ α, inImage α = encodesPoint scheme α)
     (hg : scheme.g ≠ 0) (h2 : (2 : F) ≠ 0) (hsemi : scheme.SemiInjective) (hneg : scheme.EncodeNeg)
