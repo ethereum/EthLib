@@ -15,6 +15,7 @@ This file proves the three rules of validation of that EIP, and the rule of EIP-
 - a transaction that such an account signs fails its inclusion check;
 - an authorization that such an account signs is skipped;
 - ECRECOVER returns nothing for such an account, unless code running as it vouched for the call;
+- with a vouch and the gas for the check, ECRECOVER keeps the address that it recovered;
 - each such indicator is still a delegation, so calls run its delegate.
 
 [EIP-7851][eip7851] states the rules of validation.
@@ -169,5 +170,51 @@ theorem output_checkSignerCode_of_isEcdsaDisabledDelegation_of_unvouched {fork :
     (h : checkSignerCode signer evm = .ok after) : after.output = .empty :=
   (output_checkSignerCode_of_isEcdsaDisabledDelegation hcode hd h).resolve_right
     fun vouched => vouched.1 unvouched
+
+/-- From Hegotá, ECRECOVER keeps the address that it recovered when the signer vouches for the call.
+
+The signer holds a non-zero word at the slot of the call in its own transient storage.
+
+The frame must pay for the access to the signer and its code.
+
+Whatever the code of the signer, the check then keeps the output, as for an indicator of EIP-7851. -/
+theorem output_checkSignerCode_of_vouched {fork : Fork} {Meter : Type} [GasMeter Meter]
+    {signer : Address} {evm after : Evm fork Meter}
+    (vouched : evm.state.getTransientStorage signer
+      (Precompiles.Ecrecover.vouchSlot evm.message.data) ≠ 0)
+    (enough : ∃ gas, GasMeter.charge evm.gas
+      (externalBaseCost fork (accessAddress evm signer).1) = .ok gas)
+    (h : checkSignerCode signer evm = .ok after) : after.output = evm.output := by
+  -- The access changes only the accessed addresses.
+  have hg : (accessAddress evm signer).2.gas = evm.gas := by
+    unfold accessAddress
+    split <;> rfl
+  have hs : (accessAddress evm signer).2.state = evm.state := by
+    unfold accessAddress
+    split <;> rfl
+  have hm : (accessAddress evm signer).2.output = evm.output := by
+    unfold accessAddress
+    split <;> rfl
+  unfold checkSignerCode at h
+  dsimp only at h
+  split at h
+  · -- The frame pays the charge, so it does not halt.
+    rename_i e he
+    obtain ⟨gas, hgas⟩ := enough
+    simp [chargeGas, hg, hgas, bind, Except.bind, pure, Except.pure] at he
+  · next paid hpaid =>
+      obtain ⟨c, -, h⟩ := Base.bind_ok_iff.mp h
+      obtain ⟨g, -, hp⟩ := Base.bind_ok_iff.mp hpaid
+      cases hp
+      split at h
+      · cases h
+        exact hm
+      · split at h
+        · cases h
+          exact hm
+        · -- The read of the account keeps the transient storage, which holds the vouch.
+          rename_i hnot
+          rw [← hs] at vouched
+          exact absurd vouched hnot
 
 end EthLib.Execution.Transactions

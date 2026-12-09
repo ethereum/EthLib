@@ -9,6 +9,10 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean on the PQ branch, from Hegotá ECRECOVER keeps the address that it recovered when the signer vouches for the call, by [EIP-8151 at 78597b80](https://github.com/ethereum/EIPs/blob/78597b809ff30dec636687e60885710b3d227972/EIPS/eip-8151.md#vouched-signatures) (part of [#5604](https://github.com/ethereum/EthLib/issues/5604)).
+  `output_checkSignerCode_of_vouched` (`Execution/Proofs/Transactions/EcdsaDisabled.lean`, new): with a non-zero word at `vouchSlot` in the transient storage of the signer, and the gas for the access to the signer and its code, the check keeps the output, whatever the code of the signer.
+  It pairs with `output_checkSignerCode_of_isEcdsaDisabledDelegation_of_unvouched`, which gives the empty output for an indicator of EIP-7851 with no vouch.
+
 - In Lean on the PQ branch, a vote of the payload committee in a reachable store never fails on a position past the votes of its block (part of [#5566](https://github.com/ethereum/EthLib/issues/5566)).
   `Store.Reachable.onPayloadAttestationMessage_ne_ptcPositionOutOfRange` and `Store.recordPtcVotes_error_of_votesSized` (`Consensus/Proofs/ForkChoice/StoreEntries.lean`): with sized votes, recording a vote fails only without votes for the block.
   `setPtcVotes_exists_ok_iff` (`Consensus/Proofs/ForkChoice/Handlers.lean`): setting the votes succeeds exactly when each position is within them; `setPtcVotes_eq_error_iff`: it fails exactly with the first position past them.
