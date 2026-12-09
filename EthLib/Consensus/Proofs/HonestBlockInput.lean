@@ -28,7 +28,9 @@ From Altair, the state they reach agrees with the first on what the attestations
 
 From PQ, the bid of an external builder signed with leanXMSS passes and keeps those reads too.
 
-From PQ, they also pass after a parent payload with requests, and keep its reads.
+From PQ, they also pass after a parent payload with any requests.
+
+The state they reach then agrees with the state after that payload on what the attestations read.
 -/
 
 @[expose] public section
@@ -940,7 +942,7 @@ theorem stateBeforeOperations_honestBlock [LawfulSszType (BeaconBlockBody preset
     withdraws noParentRequests
   exact ⟨input, computed, proposer, kept⟩
 
-/-- From PQ the steps of an honest block before its operations pass after a payload with requests.
+/-- From PQ the steps of an honest block before its operations pass whatever its parent requests.
 
 The state they reach names the proposer.
 

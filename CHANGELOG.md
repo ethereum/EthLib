@@ -9,7 +9,7 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean on the PQ branch, from PQ an honest block passes after a full parent payload that carries execution requests (part of [#5627](https://github.com/ethereum/EthLib/issues/5627)).
+- In Lean on the PQ branch, from PQ an honest block passes after a parent payload that may carry execution requests (part of [#5627](https://github.com/ethereum/EthLib/issues/5627)).
   `processBlock_honestBlock_of_pq_le` (`Consensus/Proofs/HonestBlock.lean`, new) runs the block of honest attestations from PQ, with the parent payload and the withdrawals as assumptions, and flags each honest member of each committee.
   `stateBeforeOperations_honestBlock_of_pq_le` (`Consensus/Proofs/HonestBlockInput.lean`, new) runs the steps before the operations after such a payload, and keeps what the attestations read of the state after it.
   `Consensus/Proofs/Transition/ParentRequests.lean` (new): `processParentExecutionPayload_withinBudget` carries the budget across a full parent payload, raised by `blockDepositAmount`.

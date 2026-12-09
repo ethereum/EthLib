@@ -1192,7 +1192,7 @@ The block is that of the proposer of the slot, built with its key on the state a
 
 From Gloas the proposer builds its own payload, and the parent payload carries no request.
 
-From PQ that is an assumption here, which the theorem for a parent with requests drops.
+From PQ the absence of parent requests is assumed here; the theorem for any parent drops it.
 
 Each honest member of each committee then holds the timely target flag of its target epoch.
 
@@ -1510,7 +1510,7 @@ The block and the state meet the conditions of an honest block, except those on 
 
 From Gloas the proposer builds its own payload, and the parent payload carries no request.
 
-From PQ that is an assumption here, which the theorem for a parent with requests drops.
+From PQ the absence of parent requests is assumed here; the theorem for any parent drops it.
 
 Before Gloas the execution part of the block must pass on the state after its header, an assumption.
 
@@ -1821,7 +1821,7 @@ theorem processBlock_honestBlock_honestSlotAggregate [LawfulSszType (BeaconBlock
       (marked data member rooted committeeIndex committee below committeeOk index inside
         honestIndex)⟩
 
-/-- From PQ, an honest block with honest attestations passes after a parent payload with requests.
+/-- From PQ, an honest block with honest attestations passes whatever its parent requests.
 
 Each honest member of each committee then holds the timely target flag of its target epoch.
 

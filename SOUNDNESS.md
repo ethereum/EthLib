@@ -6459,7 +6459,7 @@ From Altair, that is everything the attestations read; before Altair they also r
 It has the same registry, checkpoints, block roots, flags, and committees of the previous and current epoch.
 Every budget of the state before the block bounds it too.
 From Gloas the parent payload of that block carries no request: before PQ the honest block says so, and from PQ it is an assumption of the theorem.
-`stateBeforeOperations_honestBlock_of_pq_le` runs the same steps from PQ after a full parent payload that carries execution requests.
+`stateBeforeOperations_honestBlock_of_pq_le` runs the same steps from PQ after a parent payload that may carry execution requests.
 That payload must pass, and so must the withdrawals after it and after the header.
 Both are assumptions, as the requests come from the execution layer; the header passes by proof.
 The requests set exit epochs and switch credentials, so the state reached agrees on what the attestations read with the state after the payload, not with the state before the block.
@@ -6491,7 +6491,7 @@ Both theorems take as an assumption that from PQ the parent payload carries no r
 A block holds at most 128 attestations before Electra and 8 from Electra on mainnet; which honest blocks carry which attestations is left to the assembled theorem.
 Satisfiability of the state hypotheses on a run from genesis is also left to the assembled theorem.
 
-`processBlock_honestBlock_of_pq_le` (`Consensus/Proofs/HonestBlock.lean`) runs the block of honest attestations from PQ after a full parent payload that carries execution requests.
+`processBlock_honestBlock_of_pq_le` (`Consensus/Proofs/HonestBlock.lean`) runs the block of honest attestations from PQ after a parent payload that may carry execution requests.
 The parent payload and the withdrawals must pass, two assumptions.
 `processParentExecutionPayload_withinBudget` (`Consensus/Proofs/Transition/ParentRequests.lean`) carries the budget across that payload, raised by the amounts of the deposits of the block.
 A deposit request adds at most its amount to the pending deposits.

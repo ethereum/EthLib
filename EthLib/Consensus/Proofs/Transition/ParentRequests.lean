@@ -705,7 +705,7 @@ private theorem PayloadCarried.deposits {scoreBound : Nat} {first : BeaconState 
     simp only [List.map_cons, List.sum_cons]
     rwa [Nat.add_assoc] at this
 
-/-- From Gloas a full parent payload keeps the budget bounds that the attestation steps read.
+/-- From Gloas the parent payload keeps the budget bounds that the attestation steps read.
 
 The budget rises by the amounts of the deposits of the block.
 
