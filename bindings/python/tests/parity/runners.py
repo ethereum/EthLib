@@ -22,6 +22,7 @@ from consensus.test_fork_choice import (
 from consensus.test_genesis import HANDLERS as GENESIS, runs as runs_genesis
 from consensus.test_gossip_validation import TOPICS as GOSSIP_TOPICS, runs as runs_gossip
 from consensus.test_light_client_data_collection import runs_data_collection
+from consensus.test_light_client_proofs import SPECIFIED as LIGHT_CLIENT_PROOF_FORKS
 from consensus.test_light_client_sync import SPECIFIED as LIGHT_CLIENT_FORKS, runs_sync
 from consensus.test_operations import HANDLERS as OPERATIONS, runs as runs_operation
 from consensus.test_rewards import HANDLERS as REWARDS, runs as runs_rewards
@@ -779,18 +780,6 @@ def _custody_columns(root: Path, case: Case) -> None:
     )
 
 
-def _gossip_data_column_sidecar(root: Path, case: Case) -> None:
-    from consensus.test_data_column import run_gossip_case
-    from consensus.test_gossip_validation import run_case
-
-    # Where the store is specified, the whole validation runs.
-    # Elsewhere only the sidecar checks that read no store do.
-    if runs_gossip(case.fork, "gossip_data_column_sidecar"):
-        run_case(case.preset, case.fork, root / case.path)
-    else:
-        run_gossip_case(root / case.path, case.preset)
-
-
 def _gossip(root: Path, case: Case) -> None:
     from consensus.test_gossip_validation import run_case
 
@@ -909,13 +898,7 @@ RUNNERS = {
     "shuffling/core": _shuffle,
     "networking/get_custody_groups": _custody_groups,
     "networking/compute_columns_for_custody_group": _custody_columns,
-    # The whole validation before Gloas; from Gloas the checks of the sidecar alone.
-    "networking/gossip_data_column_sidecar": _gossip_data_column_sidecar,
-    **{
-        f"networking/gossip_{topic}": _gossip
-        for topic in GOSSIP_TOPICS
-        if topic != "data_column_sidecar"
-    },
+    **{f"networking/gossip_{topic}": _gossip for topic in GOSSIP_TOPICS},
     **{f"ssz_static/{container}": _ssz_static for container in CONTAINERS},
     "light_client/single_merkle_proof": _single_merkle_proof,
     "merkle_proof/single_merkle_proof": _merkle_proof,
@@ -953,6 +936,8 @@ def runner(case: Case):
     if run is _ssz_static and case.fork not in case_forks(case.group.split("/")[1]):
         return None
     if run is _operation and not runs_operation(case.fork, case.group.split("/")[1]):
+        return None
+    if run is _single_merkle_proof and case.fork not in LIGHT_CLIENT_PROOF_FORKS:
         return None
     if run is _light_client_sync and not runs_sync(case.fork, Path(case.path).name):
         return None

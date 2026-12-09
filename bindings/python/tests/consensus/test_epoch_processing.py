@@ -18,7 +18,7 @@ FILES = Path(__file__).resolve().parents[4] / "tests" / "consensus" / "epoch_pro
 
 # The forks at which EthLib runs each handler.
 # No case runs at Heze: the Heze states of the pinned release hold EIP-7805, which Heze dropped.
-HANDLERS = {
+HANDLERS: dict[str, tuple[str, ...]] = {
     "justification_and_finalization": (
         "phase0",
         "altair",
@@ -129,11 +129,11 @@ HANDLERS = {
         "fulu",
         "gloas",
     ),
-    "ptc_window": ("gloas"),
-    "builder_pending_payments": ("gloas"),
+    "ptc_window": ("gloas",),
+    "builder_pending_payments": ("gloas",),
     "proposer_lookahead": ("fulu", "gloas"),
     "pending_deposits": ("electra", "fulu", "gloas"),
-    "pending_deposits_churn": ("gloas"),
+    "pending_deposits_churn": ("gloas",),
     "pending_consolidations": ("electra", "fulu", "gloas"),
 }
 
