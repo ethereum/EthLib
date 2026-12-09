@@ -536,10 +536,7 @@ private theorem credited_applyPendingDeposit {config : Config} {checks : Signatu
       exact computed ▸ Credited.refl index _
   · rename_i position located
     simp only [liftAccessor_ok, bind_ok_iff, liftArith, mapError_ok_iff] at computed
-    obtain ⟨target, converted, _, _, raised⟩ := computed
-    split at raised
-    · simp only [pure, Except.pure, Except.ok.injEq] at raised
-      exact raised ▸ Credited.refl index _
+    obtain ⟨target, converted, raised⟩ := computed
     obtain ⟨there, keyed⟩ := Array.findIdx?_eq_some_iff_getElem.mp located
     have apart (other : depositRegistryKey fork deposit.pubkey ≠ validator.pubkey) :
         target.toNat ≠ index := by

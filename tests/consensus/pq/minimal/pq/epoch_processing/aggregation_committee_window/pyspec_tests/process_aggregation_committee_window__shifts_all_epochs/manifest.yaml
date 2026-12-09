@@ -1,0 +1,6 @@
+preset: minimal
+fork: pq
+runner: epoch_processing
+handler: aggregation_committee_window
+suite: pyspec_tests
+case: process_aggregation_committee_window__shifts_all_epochs

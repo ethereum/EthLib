@@ -1,0 +1,6 @@
+preset: minimal
+fork: pq
+runner: operations
+handler: parent_execution_payload
+suite: pyspec_tests
+case: parent_payload_builder_preregistration_stored

@@ -1574,7 +1574,7 @@ The status of the deposit target must find its validator not yet withdrawable at
 
 So that validator is not due at the current epoch, and the deposit raises only its balance.
 
-The key is in the form of the registry; a refused top-up raises nothing. -/
+The key is in the form of the registry. -/
 private theorem applyPendingDeposit_churn_eligible {fork : Fork} {s t : BeaconState preset fork}
     {deposit : PendingDeposit} {nextEpoch : Epoch} {exited : Bool} {position : Nat}
     (status : depositTargetStatus s nextEpoch deposit.pubkey = .ok (exited, false))
@@ -1588,14 +1588,7 @@ private theorem applyPendingDeposit_churn_eligible {fork : Fork} {s t : BeaconSt
         (s.validators.data[i]?.map (fun v =>
           decide (v.withdrawableEpoch.toNat ≤ (getCurrentEpoch s).toNat))).getD false = false := by
   simp only [applyPendingDeposit, known, liftAccessor_ok, bind_ok_iff] at ok
-  obtain ⟨index, converted, refused, _, raised⟩ := ok
-  cases refused
-  swap
-  · -- A refused top-up changes nothing.
-    simp only [↓reduceIte, pure, Except.pure, Except.ok.injEq] at raised
-    subst raised
-    exact ⟨rfl, rfl, fun _ grew => absurd grew (Nat.lt_irrefl _)⟩
-  simp only [Bool.false_eq_true, ↓reduceIte] at raised
+  obtain ⟨index, converted, raised⟩ := ok
   have indexEq := (Uint64.ofNatChecked_ok_iff.mp (mapError_ok_iff.mp converted)).2
   apply increaseBalance_credit_eligible raised
   -- The status read the same position and found the validator not withdrawable.

@@ -14,6 +14,7 @@ public import EthLib.Consensus.Transition.Execution
 public import EthLib.Consensus.Transition.ForkBoundary
 public import EthLib.Consensus.Transition.Operations
 public import EthLib.Consensus.Transition.ParentPayload
+public import EthLib.Consensus.Transition.Preregistrations
 public import EthLib.Consensus.Transition.Payload
 public import EthLib.Consensus.Transition.Requests
 public import EthLib.Consensus.Transition.SyncAggregate
@@ -33,8 +34,6 @@ Two more advance a state by some slots, and run the whole transition of a signed
 They take and return states as SSZ bytes, and accept forks up to PQ.
 
 From Gloas, only the steps whose Gloas rule EthLib holds run.
-
-At PQ the voluntary exit requests and the preregistration requests have no handler yet.
 
 Another export upgrades a state to the next consensus fork, from Altair to PQ.
 
@@ -178,6 +177,25 @@ def runOperation {preset : Preset} {fork : Fork} (config : Config) (checks : Sig
       toResult none (processBuilderPqRegistrationRequest state heze
         (← decodeInput BuilderPQRegistrationRequest operation))
     else rejectArgument none s!"no operation builder_pq_registration_request at {fork.name}"
+  | "voluntary_exit_request" =>
+    if pq : .pq ≤ fork then do
+      toResult none (processVoluntaryExitRequest config state pq
+        (← decodeInput VoluntaryExitRequest operation))
+    else rejectArgument none s!"no operation voluntary_exit_request at {fork.name}"
+  | "validator_preregistration_request" =>
+    if pq : .pq ≤ fork then do
+      toResult none (processValidatorPreregistrationRequest state pq
+        (← decodeInput ValidatorPreregistrationRequest operation))
+    else rejectArgument none s!"no operation validator_preregistration_request at {fork.name}"
+  | "builder_preregistration_request" =>
+    if pq : .pq ≤ fork then do
+      toResult none (processBuilderPreregistrationRequest state pq
+        (← decodeInput BuilderPreregistrationRequest operation))
+    else rejectArgument none s!"no operation builder_preregistration_request at {fork.name}"
+  | "randao" => do
+    -- The operation is the body of a block, and the step reads only its reveal.
+    toResult none (processRandao config checks state
+      (← decodeInput (BeaconBlockBody preset fork) operation))
   | "parent_execution_payload" =>
     if gloas : .glamsterdam ≤ fork then do
       let block ← decodeInput (BeaconBlock preset fork) operation
@@ -198,7 +216,10 @@ def gloasOperations : List String :=
     "withdrawal_request", "consolidation_request", "voluntary_exit", "voluntary_exit_churn",
     "deposit_request", "parent_execution_payload", "attestation", "sync_aggregate",
     "bls_to_execution_change", "validator_pq_registration_request",
-    "builder_pq_registration_request"]
+    "builder_pq_registration_request", "randao",
+    -- The voluntary exit requests and the two preregistration requests run from PQ.
+    "voluntary_exit_request", "validator_preregistration_request",
+    "builder_preregistration_request"]
 
 /-- The preset and the fork that UTF-8 names name, at a fork up to `last`, Heze by default. -/
 def transitionPresetAndFork (name fork : ByteArray) (last : Fork := .hegota) :
@@ -261,6 +282,9 @@ def runEpochStep {preset : Preset} {fork : Fork} (config : Config) (handler : St
   | "pending_consolidations" =>
     if electra : .pectra ≤ fork then toResult none (processPendingConsolidations state electra)
     else rejectArgument none s!"no epoch step pending_consolidations at {fork.name}"
+  | "preregistration_expiry" =>
+    if .pq ≤ fork then pure (processPreregistrationExpiry state)
+    else rejectArgument none s!"no epoch step preregistration_expiry at {fork.name}"
   | "proposer_lookahead" =>
     if fulu : .fusaka ≤ fork then
       toResult none (liftAccessor (processProposerLookahead state fulu))

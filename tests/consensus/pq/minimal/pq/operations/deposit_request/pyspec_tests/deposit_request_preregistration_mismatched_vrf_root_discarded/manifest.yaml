@@ -1,0 +1,6 @@
+preset: minimal
+fork: pq
+runner: operations
+handler: deposit_request
+suite: pyspec_tests
+case: deposit_request_preregistration_mismatched_vrf_root_discarded

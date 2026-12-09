@@ -1149,9 +1149,12 @@ private theorem rebuildStep_runPrecompile {block : BlockState} {address : Nat}
         { evm with gas := gas, output := output, running := false } signer).trans
         (.of_sameContext (chargeGas_sameContext hpaid))).trans
         (rebuildStep_recordAccountRead paid signer)
-      split at hk <;> cases hk
-      · exact step
-      · exact step.trans (.of_sameContext ⟨rfl, rfl, rfl, rfl⟩)
+      split at hk
+      · cases hk
+        exact step
+      · split at hk <;> cases hk
+        · exact step
+        · exact step.trans (.of_sameContext ⟨rfl, rfl, rfl, rfl⟩)
 
 private theorem rebuildStep_returnOpStep {block : BlockState} {op : Op}
     {run : Evm fork Meter → Except EvmError (Evm fork Meter)}

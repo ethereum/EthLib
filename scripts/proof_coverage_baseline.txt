@@ -13393,15 +13393,6 @@ touched pectra EthLib.Consensus.syncSubnetsOfPubkey
 touched fusaka EthLib.Consensus.syncSubnetsOfPubkey
 touched glamsterdam EthLib.Consensus.syncSubnetsOfPubkey
 touched hegota EthLib.Consensus.syncSubnetsOfPubkey
-touched phase0 EthLib.Consensus.topUpRefused
-touched altair EthLib.Consensus.topUpRefused
-touched bellatrix EthLib.Consensus.topUpRefused
-touched shapella EthLib.Consensus.topUpRefused
-touched dencun EthLib.Consensus.topUpRefused
-touched pectra EthLib.Consensus.topUpRefused
-touched fusaka EthLib.Consensus.topUpRefused
-touched glamsterdam EthLib.Consensus.topUpRefused
-touched hegota EthLib.Consensus.topUpRefused
 touched phase0 EthLib.Consensus.topicBound
 touched altair EthLib.Consensus.topicBound
 touched bellatrix EthLib.Consensus.topicBound

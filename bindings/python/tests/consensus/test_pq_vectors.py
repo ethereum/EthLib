@@ -1,8 +1,10 @@
-"""The upgrade to PQ and its first blocks against the vectors of the consensus-specs pq branch."""
+"""The PQ fork of EthLib against the vectors of the consensus-specs pq branch."""
 
 import hashlib
+from collections import Counter
+from collections.abc import Callable
 from pathlib import Path
-from typing import NamedTuple
+from typing import Any, NamedTuple
 
 import pytest
 
@@ -12,25 +14,125 @@ from ethlib.networking import snappy
 from json_values import as_int, as_object, as_str
 from raising import raises
 
+from .test_data_column import replacements
+from .test_gossip_validation import case_store, gossip_meta
+
 FILES = Path(__file__).resolve().parents[4] / "tests" / "consensus" / "pq"
 PRESET = "minimal"
 CASES = FILES / PRESET / "pq"
 
-# The rejection of the first PQ block of the case without a post state.
-# The block adds a voluntary exit to the requests of its parent, a Heze payload.
-# Heze requests hold no voluntary exits, and the error counts the requests that only PQ holds.
-REJECTION = "EthLib.Consensus.TransitionError.preForkParentPqRequests 1"
-REJECTION_CODE = 92
+# The number of cases of each runner and handler.
+COUNTS = {
+    ("epoch_processing", "aggregation_committee_window"): 2,
+    ("epoch_processing", "pending_deposits"): 6,
+    ("epoch_processing", "preregistration_expiry"): 6,
+    ("fork", "fork"): 16,
+    ("networking", "gossip_attester_slashing"): 10,
+    ("operations", "attestation"): 3,
+    ("operations", "attester_slashing"): 3,
+    ("operations", "builder_deposit_request"): 10,
+    ("operations", "builder_exit_request"): 2,
+    ("operations", "builder_preregistration_request"): 8,
+    ("operations", "consolidation_request"): 3,
+    ("operations", "deposit_request"): 6,
+    ("operations", "parent_execution_payload"): 7,
+    ("operations", "randao"): 2,
+    ("operations", "validator_preregistration_request"): 6,
+    ("operations", "voluntary_exit_request"): 7,
+    ("operations", "withdrawal_request"): 4,
+    ("random", "random"): 16,
+    ("sanity", "blocks"): 3,
+    ("transition", "core"): 3,
+}
+
+# The file of the operation of a handler, when it is not named after the handler.
+OPERATION_FILES = {"parent_execution_payload": "block", "randao": "body"}
+
+
+class Rejection(NamedTuple):
+    """The message and the code of the error with which EthLib rejects a case."""
+
+    message: str
+    code: int
+
+
+# The rejection of each case without a post state.
+REJECTIONS = {
+    # The first PQ block adds a voluntary exit to the requests of its parent, a Heze payload.
+    # Heze requests hold no voluntary exits, and the error counts the requests that only PQ holds.
+    "transition/core/transition_full_last_pre_fork_payload_with_voluntary_exit": Rejection(
+        "EthLib.Consensus.TransitionError.preForkParentPqRequests 1", 92
+    ),
+    # The reveal is the VRF reveal of another validator than the proposer.
+    "operations/randao/invalid_randao_reveal_of_other_validator": Rejection(
+        "EthLib.Consensus.TransitionError.invalidRandaoReveal 14 0", 8
+    ),
+    # A block without attestations must carry the empty proof, and this one carries one byte.
+    "sanity/blocks/invalid_proof_without_attestations": Rejection(
+        "EthLib.Consensus.TransitionError.invalidStarkProof 0", 91
+    ),
+}
+
+# The checks of the bindings reject every leanXMSS signature and STARK proof.
+# So each case below runs with the signature checks off, though its meta file asks for them.
+# Each one holds a valid leanXMSS signature or STARK proof, with the error that the checks raise.
+UNVERIFIED = {
+    # The first indexed attestation of each slashing carries a valid STARK proof.
+    "operations/attester_slashing/target_epoch_2_pow_29": Rejection(
+        "EthLib.Consensus.TransitionError.invalidIndexedAttestation 1", 16
+    ),
+    "operations/attester_slashing/target_epoch_2_pow_53": Rejection(
+        "EthLib.Consensus.TransitionError.invalidIndexedAttestation 1", 16
+    ),
+    "operations/attester_slashing/target_epoch_max": Rejection(
+        "EthLib.Consensus.TransitionError.invalidIndexedAttestation 1", 16
+    ),
+    # The first block, at slot 1, carries the leanXMSS signature of its proposer.
+    "sanity/blocks/empty_proof_without_attestations": Rejection(
+        "EthLib.Consensus.TransitionError.invalidBlockSignature 14 1", 54
+    ),
+    "sanity/blocks/timely_attestation_for_grandparent_uses_its_payload_availability": Rejection(
+        "EthLib.Consensus.TransitionError.invalidBlockSignature 14 1", 54
+    ),
+}
+
+# The gossip case whose outcome needs a STARK verifier, with the outcome that the checks give.
+# Its first indexed attestation carries a valid proof, which the checks reject.
+# The second one carries an invalid proof, which the case expects to be the reason.
+UNVERIFIED_GOSSIP = {
+    "networking/gossip_attester_slashing/gossip_attester_slashing__reject_invalid_stark_2": [
+        ("reject", "invalid indexed attestation 1 stark")
+    ],
+}
 
 
 def _meta(case: Path) -> dict[str, JsonValue]:
-    """The metadata of a case."""
-    return as_object(yaml_values.load(case / "meta.yaml"))
+    """The metadata of a case, empty when it has no meta file."""
+    path = case / "meta.yaml"
+    return as_object(yaml_values.load(path)) if path.exists() else {}
 
 
 def _read(path: Path) -> bytes:
     """The decompressed bytes of a Snappy file."""
     return snappy.decompress(path.read_bytes())
+
+
+def _config(case: Path) -> dict[str, Any] | None:
+    """The configuration of a case, in Lean's form, or None when it has none."""
+    path = case / "config.yaml"
+    return replacements(as_object(yaml_values.load(path)), PRESET) if path.exists() else None
+
+
+def _name(case: Path) -> str:
+    """The runner, the handler and the name of a case."""
+    return "/".join((case.parts[-4], case.parts[-3], case.name))
+
+
+def _verify(case: Path) -> bool:
+    """Whether a case runs with the signature checks on."""
+    meta = _meta(case)
+    # Setting 2 marks placeholder signatures, which the case must not check.
+    return "bls_setting" not in meta or as_int(meta, "bls_setting") != 2
 
 
 class Transition(NamedTuple):
@@ -47,10 +149,8 @@ def _transition(case: Path) -> Transition:
     meta = _meta(case)
     assert as_str(meta, "post_fork") == "pq"
     count, fork_block = as_int(meta, "blocks_count"), as_int(meta, "fork_block")
-    # A block file beyond the count would be pinned but never run.
-    names = {f"blocks_{index}.ssz_snappy" for index in range(count)}
-    assert {path.name for path in case.glob("blocks_*.ssz_snappy")} == names
-    blocks = [_read(case / f"blocks_{index}.ssz_snappy") for index in range(count)]
+    blocks = _blocks(case)
+    assert len(blocks) == count
     # The blocks up to the index `fork_block` are Heze blocks.
     return Transition(
         _read(case / "pre.ssz_snappy"),
@@ -60,16 +160,75 @@ def _transition(case: Path) -> Transition:
     )
 
 
+def _blocks(case: Path) -> list[bytes]:
+    """The blocks of a case, in order."""
+    count = as_int(_meta(case), "blocks_count")
+    # A block file beyond the count would be pinned but never run.
+    names = {f"blocks_{index}.ssz_snappy" for index in range(count)}
+    assert {path.name for path in case.glob("blocks_*.ssz_snappy")} == names
+    return [_read(case / f"blocks_{index}.ssz_snappy") for index in range(count)]
+
+
 def _fork_epochs(fork_epoch: int) -> dict[str, int]:
     """The fork epochs of a transition case: every fork before PQ at 0, and PQ at its epoch."""
     keys = [key for key in consensus.config(PRESET) if key.endswith("_FORK_EPOCH")]
     return dict.fromkeys(keys, 0) | {"PQ_FORK_EPOCH": fork_epoch}
 
 
-def _cases(runner: str, handler: str) -> list[pytest.ParameterSet]:
-    """Every vendored case of a runner and a handler, by its name."""
-    suite = CASES / runner / handler / "pyspec_tests"
-    return [pytest.param(case, id=case.name) for case in sorted(suite.iterdir())]
+def _suites(runner: str, handler: str = "*") -> list[Path]:
+    """The case directories of a runner, or of one of its handlers."""
+    return sorted(CASES.glob(f"{runner}/{handler}/pyspec_tests/*"))
+
+
+def _cases(runner: str, handler: str = "*") -> list[pytest.ParameterSet]:
+    """Every vendored case of a runner, or of one of its handlers, by its name."""
+    return [pytest.param(case, id=_name(case)) for case in _suites(runner, handler)]
+
+
+def _case(name: str) -> Path:
+    """The directory of a case, from its runner, its handler and its name."""
+    runner, handler, case = name.split("/")
+    return CASES / runner / handler / "pyspec_tests" / case
+
+
+def _operation(case: Path, verify: bool) -> bytes:
+    """The state after the operation of a case."""
+    handler = case.parts[-3]
+    operation = _read(case / f"{OPERATION_FILES.get(handler, handler)}.ssz_snappy")
+    pre = _read(case / "pre.ssz_snappy")
+    return consensus.process_operation(PRESET, "pq", handler, pre, operation, verify, _config(case))
+
+
+def _block_run(case: Path, verify: bool) -> bytes:
+    """The state after the blocks of a case."""
+    pre = _read(case / "pre.ssz_snappy")
+    return consensus.state_transitions(PRESET, "pq", pre, _blocks(case), verify, _config(case))
+
+
+def _gossip(case: Path, verify: bool) -> list[tuple[str, str | None]]:
+    """The outcome of each message of a gossip case, with the reason of a failure."""
+    meta = gossip_meta(case)
+    # `case_store` decodes a finalized checkpoint with a type before PQ, so no case may carry one.
+    assert "finalized_checkpoint" not in meta
+    messages = [
+        (
+            message.get("current_time_ms", 0),
+            message.get("subnet_id", 0),
+            _read(case / f"{message['message']}.ssz_snappy"),
+        )
+        for message in meta["messages"]
+    ]
+    store = case_store(PRESET, "pq", case, meta) | {"verify": verify}
+    return consensus.gossip_validation(
+        name=PRESET, fork="pq", topic=meta["topic"], messages=messages, **store
+    )
+
+
+def _rejects(run: Callable[[], bytes], rejection: Rejection) -> None:
+    """Check that a run fails with the message and the code of a rejection."""
+    with raises(consensus.TransitionError, rejection.message) as error:
+        run()
+    assert error.value.code == rejection.code
 
 
 def test_digests() -> None:
@@ -86,8 +245,25 @@ def test_digests() -> None:
 
 
 def test_case_counts() -> None:
-    # An empty directory would pass the tests below in silence.
-    assert (len(_cases("fork", "fork")), len(_cases("transition", "core"))) == (16, 3)
+    # An empty or a missing directory would pass the tests below in silence.
+    found = Counter((case.parts[-4], case.parts[-3]) for case in _suites("*"))
+    assert dict(found) == COUNTS
+
+
+def test_tables_name_cases() -> None:
+    # A case that a table names, and that the vectors lack, would never run.
+    for name in (*REJECTIONS, *UNVERIFIED, *UNVERIFIED_GOSSIP):
+        assert _case(name).is_dir(), name
+    # Each case without a post state has its rejection.
+    names = {
+        _name(case)
+        for runner in ("operations", "epoch_processing", "sanity", "random", "transition")
+        for case in _suites(runner)
+        if not (case / "post.ssz_snappy").exists()
+    }
+    assert names == set(REJECTIONS)
+    # A case of both tables would run with the checks off and still expect a rejection.
+    assert not set(UNVERIFIED) & set(REJECTIONS)
 
 
 @pytest.mark.parametrize("case", _cases("fork", "fork"))
@@ -95,6 +271,79 @@ def test_upgrade(case: Path) -> None:
     assert _meta(case) == {"fork": "pq"}
     upgraded = consensus.upgrade_state(PRESET, "pq", _read(case / "pre.ssz_snappy"))
     assert upgraded == _read(case / "post.ssz_snappy")
+
+
+@pytest.mark.parametrize("case", _cases("operations"))
+def test_operation(case: Path) -> None:
+    name = _name(case)
+    verify = _verify(case) and name not in UNVERIFIED
+    post = case / "post.ssz_snappy"
+    if post.exists():
+        assert _operation(case, verify) == _read(post)
+    else:
+        _rejects(lambda: _operation(case, verify), REJECTIONS[name])
+
+
+@pytest.mark.parametrize("case", _cases("epoch_processing"))
+def test_epoch_step(case: Path) -> None:
+    pre = _read(case / "pre.ssz_snappy")
+    got = consensus.process_epoch(PRESET, "pq", case.parts[-3], pre, _config(case))
+    assert got == _read(case / "post.ssz_snappy")
+
+
+@pytest.mark.parametrize("case", [*_cases("sanity", "blocks"), *_cases("random", "random")])
+def test_blocks(case: Path) -> None:
+    # Each block names the root of the state after it, and the transition checks it.
+    name = _name(case)
+    verify = _verify(case) and name not in UNVERIFIED
+    post = case / "post.ssz_snappy"
+    if post.exists():
+        assert _block_run(case, verify) == _read(post)
+    else:
+        _rejects(lambda: _block_run(case, verify), REJECTIONS[name])
+
+
+def _expected(case: Path) -> list[tuple[str, str | None]]:
+    """The outcome and the reason that a gossip case expects for each of its messages."""
+    return [
+        (message["expected"], message.get("reason")) for message in gossip_meta(case)["messages"]
+    ]
+
+
+@pytest.mark.parametrize(
+    "case",
+    [
+        case
+        for case in _cases("networking", "gossip_attester_slashing")
+        if case.id not in UNVERIFIED_GOSSIP
+    ],
+)
+def test_gossip(case: Path) -> None:
+    assert _gossip(case, _verify(case)) == _expected(case)
+
+
+@pytest.mark.parametrize("name", sorted(UNVERIFIED))
+def test_signature_checks_reject_unverified(name: str) -> None:
+    # With the checks on, each case fails on its leanXMSS signature or STARK proof.
+    #
+    # The checks of the bindings hold no leanXMSS verifier, and this test fails once they hold one.
+    case = _case(name)
+    assert _verify(case)
+    run = _operation if case.parts[-4] == "operations" else _block_run
+    _rejects(lambda: run(case, True), UNVERIFIED[name])
+
+
+@pytest.mark.parametrize("name", sorted(UNVERIFIED_GOSSIP))
+def test_unverified_gossip(name: str) -> None:
+    # With the checks on, the valid proof of the first attestation is the reason of the rejection.
+    #
+    # This test fails once the checks of the bindings hold a STARK verifier.
+    case = _case(name)
+    assert _verify(case)
+    got = _gossip(case, True)
+    assert got == UNVERIFIED_GOSSIP[name]
+    # The outcome differs from the expected one: the table must not copy the meta file.
+    assert got != _expected(case)
 
 
 @pytest.mark.parametrize("case", _cases("transition", "core"))
@@ -131,16 +380,14 @@ def test_transition(case: Path) -> None:
     if post.exists():
         assert across_the_fork() == _read(post)
     else:
-        with raises(consensus.TransitionError, REJECTION) as error:
-            across_the_fork()
-        assert error.value.code == REJECTION_CODE
+        _rejects(across_the_fork, REJECTIONS[_name(case)])
 
 
 def test_heze_signatures_are_checked() -> None:
     # A byte of the signature of block 3, at slot 4, flipped: the checks reject the block.
     #
     # The signed block starts with the offset of its message, then the 96 bytes of the signature.
-    case = CASES / "transition" / "core" / "pyspec_tests" / "transition_full_last_pre_fork_payload"
+    case = _case("transition/core/transition_full_last_pre_fork_payload")
     transition = _transition(case)
     blocks = list(transition.heze_blocks)
     blocks[3] = blocks[3][:40] + bytes([blocks[3][40] ^ 1]) + blocks[3][41:]
@@ -173,7 +420,7 @@ def test_signature_checks_reject_the_pq_block() -> None:
     # With them off, the transition test above runs the same block to the post state.
     #
     # The error names the proposer and the slot of the block.
-    case = CASES / "transition" / "core" / "pyspec_tests" / "transition_full_last_pre_fork_payload"
+    case = _case("transition/core/transition_full_last_pre_fork_payload")
     transition = _transition(case)
     blocks = transition.heze_blocks + transition.pq_blocks
     forks = ["hegota"] * len(transition.heze_blocks) + ["pq"] * len(transition.pq_blocks)

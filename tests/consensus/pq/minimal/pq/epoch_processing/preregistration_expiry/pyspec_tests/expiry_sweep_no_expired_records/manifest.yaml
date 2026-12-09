@@ -1,0 +1,6 @@
+preset: minimal
+fork: pq
+runner: epoch_processing
+handler: preregistration_expiry
+suite: pyspec_tests
+case: expiry_sweep_no_expired_records

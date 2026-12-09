@@ -828,10 +828,7 @@ private theorem down_applyPendingDeposit {index : Nat} {validator : Validator}
       exact computed ▸ BalanceDown.refl index _
   · rename_i position located
     simp only [liftAccessor_ok, bind_ok_iff, liftArith, mapError_ok_iff] at computed
-    obtain ⟨target, converted, _, _, raised⟩ := computed
-    split at raised
-    · simp only [pure, Except.pure, Except.ok.injEq] at raised
-      exact raised ▸ BalanceDown.refl index _
+    obtain ⟨target, converted, raised⟩ := computed
     obtain ⟨there, keyed⟩ := Array.findIdx?_eq_some_iff_getElem.mp located
     refine down_increaseBalance raised ?_
     rw [(Uint64.ofNatChecked_ok_iff.mp converted).2]
