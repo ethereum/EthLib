@@ -2580,7 +2580,7 @@ Not yet released.
   The 25 proofs that took those statements apart now cite `checkInclusion_steps` and read the run by name, or cite `checkInclusion_validateTransaction`, and 5 of them cite both.
   `checkInclusion_of_sender` now takes the run from `checkInclusion_steps`, builds the run on the other state and cites `checkInclusion_eq_result`.
   Outside that file, the proofs now cite `checkInclusion_steps` at 24 call sites, `checkInclusion_validateTransaction` at 7 and `checkInclusion_eq_result` at 1.
-  `checkInclusion_eq_ok_iff` and `checkInclusion_ok` are now proved from the run.
+  `checkInclusion_eq_ok_iff` is now proved from the run, and `checkInclusion_ok`, with no reader left, is removed (see below).
   In an experiment on commit `4aecd70e`, a fork adds a Hegotá check after the fee checks and before the rules on the sender.
   The check is its own function, and writes nothing.
   The run gains the fact of the check.
@@ -2592,6 +2592,10 @@ Not yet released.
   No existing statement changes.
 
 ### Changes that break callers
+
+- In Lean, `checkInclusion_ok` (`Execution/Proofs/Transactions/Inclusion.lean`) is removed ([#5830](https://github.com/ethereum/EthLib/issues/5830)).
+  It restated 11 facts of `CheckInclusionRun` by position, and no proof read it.
+  Migration: take the run with `obtain ⟨run, rfl⟩ := checkInclusion_steps h`, then read its fields by name, such as `run.senderOk`, `run.gasOk` and `run.balanceOk`.
 
 - In Lean, `processBlock_operationsInput` (`Consensus/Proofs/Transition/Invariants.lean`) is removed ([#5830](https://github.com/ethereum/EthLib/issues/5830)).
   It restated part of `BlockRun` by position, and no proof read it.
