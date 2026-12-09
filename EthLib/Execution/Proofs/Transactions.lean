@@ -29,6 +29,7 @@ public import EthLib.Execution.Proofs.Transactions.FrameNonceLe
 public import EthLib.Execution.Proofs.Transactions.FrameNoncesFit
 public import EthLib.Execution.Proofs.Transactions.FrameNoninterference
 public import EthLib.Execution.Proofs.Transactions.FrameRebuild
+public import EthLib.Execution.Proofs.Transactions.FrameRefund
 public import EthLib.Execution.Proofs.Transactions.FrameStateGas
 public import EthLib.Execution.Proofs.Transactions.FrameSteps
 public import EthLib.Execution.Proofs.Transactions.FrameSupply
