@@ -298,8 +298,12 @@ theorem processTransaction_nonce_lt {env : BlockEnvironment fork} {block : State
     -- So the nonce is at least the nonce of the transaction plus one, not exactly that.
     tx.nonce.toNat < (out.state.getAccount included.sender).nonce := by
   -- The inclusion check asks that the nonce of the transaction equals the nonce of the sender.
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, hnonce, _, _, _, hcodeOf⟩ :=
-    checkInclusion_eq_ok_iff.mp hcheck
+  obtain ⟨run, hrun⟩ := checkInclusion_steps hcheck
+  -- The sender of the run is the sender that the check returns.
+  have same : run.sender = included.sender := (congrArg Included.sender hrun).symm
+  have hnonce := run.nonceOk
+  have hcodeOf := run.eoaOk
+  rw [same] at hnonce hcodeOf
   obtain ⟨bought, hbought, le⟩ :=
     processTransaction_nonce_le_bought (checkInclusion_fork_le hcheck) h
   -- The sender buys the gas first, which adds one to its nonce.
@@ -380,8 +384,15 @@ theorem processTransaction_selfAuthorization_of_error {env : BlockEnvironment fo
     (hrecover : recoverAuthority auth = some included.sender)
     (hnonce : auth.nonce.toNat = tx.nonce.toNat + 1) :
     (out.state.getAccount included.sender).nonce = tx.nonce.toNat + 2 := by
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, hsender, _, code, hcode, hkind⟩ :=
-    checkInclusion_eq_ok_iff.mp hcheck
+  obtain ⟨run, hrun⟩ := checkInclusion_steps hcheck
+  -- The sender of the run is the sender that the check returns.
+  have same : run.sender = included.sender := (congrArg Included.sender hrun).symm
+  have hsender := run.nonceOk
+  have hcode := run.codeOk
+  have hkind := run.eoaOk
+  rw [same] at hsender hcode hkind
+  -- Name the code of the sender, so the case of the empty code can replace it.
+  generalize run.code = code at hcode hkind
   have hdelegable : (code.size = 0 || isValidDelegation code) = true := by
     rcases hkind with hempty | ⟨-, hvalid⟩
     · rw [hempty] at hcode

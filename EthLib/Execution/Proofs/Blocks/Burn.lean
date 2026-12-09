@@ -360,9 +360,10 @@ theorem TransactionsBurns.supply_eq {env : BlockEnvironment fork}
     subst included'
     have ho : out' = out := Except.ok.inj (run'.symm.trans run)
     subst out'
-    obtain ⟨-, -, valid, -, -, -, -, fee, -⟩ := checkInclusion_eq_ok_iff.mp inclusion
-    have supply := burns.supply_eq (validateTransaction_ok valid).2.1
-      (le_effectiveGasPrice fee)
+    obtain ⟨checks, -⟩ := checkInclusion_steps inclusion
+    have supply :=
+      burns.supply_eq (validateTransaction_ok (checkInclusion_validateTransaction inclusion)).2.1
+        (le_effectiveGasPrice checks.baseFeeOk)
     have blob := processTransaction_blockGas_blob run
     have joined := BodyState.supply_join join
     have fees : burnedWei env after = burnedWei env before + burnedFees env tx out.gasUsed := by
