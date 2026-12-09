@@ -119,11 +119,13 @@ theorem blobHashes_of_mayBroadcastWhole {tx : Transaction} (h : mayBroadcastWhol
   cases tx <;> simp_all [mayBroadcastWhole, mayBroadcastType, Transaction.type, BLOB_TX_TYPE,
     Transaction.blobHashes, List.isEmpty_iff]
 
-/-- The wire form of a transaction may go whole exactly when the transaction may. -/
-theorem mayBroadcastWire_of_encodeTransaction {t : Transaction} {bytes raw : ByteArray}
-    (h : encodeTransaction t = .ok bytes) :
-    mayBroadcastWire ⟨.bytes bytes, raw⟩ = mayBroadcastWhole t := by
-  -- A frame transaction: the payload after its type decodes back to it.
+/-- The wire form of a transaction may go whole exactly when the transaction may.
+
+The fork must have the kind of the transaction. -/
+theorem mayBroadcastWire_of_encodeTransaction {fork : Fork} {t : Transaction}
+    {bytes raw : ByteArray} (h : encodeTransaction t = .ok bytes) (hFork : t.fork ≤ fork) :
+    mayBroadcastWire fork ⟨.bytes bytes, raw⟩ = mayBroadcastWhole t := by
+  -- A frame transaction: the payload after its type decodes back to it at the fork.
   cases t with
   | frame f =>
     simp only [encodeTransaction, map_ok_iff] at h
@@ -133,8 +135,11 @@ theorem mayBroadcastWire_of_encodeTransaction {t : Transaction} {bytes raw : Byt
       simp only [typedBytes, ByteArray.data_append]
       rw [Array.getElem?_append_left (by simp)]
       rfl
-    simp only [mayBroadcastWire, hget, ↓reduceIte, extract_typedBytes, mayBroadcastFrame,
-      FrameTransactions.FrameTransaction.decode_encode hp, mayBroadcastWhole]
+    have hegota : Fork.hegota ≤ fork := Nat.le_trans (hegota_le_frameFork f) hFork
+    have hd : Transactions.decodeFramePayload fork payload = .ok f :=
+      (decodeFramePayload_eq_ok_iff hegota).mpr ⟨hp, hFork⟩
+    simp only [mayBroadcastWire, hget, hegota, true_and, ↓reduceIte, extract_typedBytes,
+      mayBroadcastFrame, hd, mayBroadcastWhole]
   | _ =>
   obtain ⟨h0, hLegacy, hTyped⟩ := encodeTransaction_head h
   have hget : bytes.data[0]? = some bytes[0] := Array.getElem?_eq_getElem (by simpa using h0)
@@ -149,7 +154,8 @@ theorem mayBroadcastWire_of_encodeTransaction {t : Transaction} {bytes raw : Byt
        simp [Transaction.type, FRAME_TX_TYPE, FrameTransactions.FRAME_TX_TYPE])
   have hiff := type_eq_three_iff_of_encodeTransaction h
   rw [hget, Option.some.injEq] at hiff
-  simp only [mayBroadcastWire, mayBroadcastWhole, mayBroadcastType, hget, hne, ↓reduceIte]
+  simp only [mayBroadcastWire, mayBroadcastWhole, mayBroadcastType, hget, hne, and_false,
+    ↓reduceIte]
   -- Both sides compare a type with 3, and the two types are 3 together.
   rw [Bool.eq_iff_iff]
   simp only [bne_iff_ne, ne_eq, BLOB_TX_TYPE]

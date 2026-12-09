@@ -156,19 +156,25 @@ def ethSessionOf (args : Nat × ByteArray × Nat × Nat × List (Bool × Nat × 
   let some v := EthVersion.ofNumber? version
     | rejectArgument none s!"eth/{version} is not a version that EthLib specifies"
   let s ← Networking.Devp2p.Exports.readSchedule schedule
+  -- The fork of the head is the latest fork of the schedule that the head has reached.
+  let some fork := s.config.activeFork number timestamp
+    | rejectArgument none "the head reaches no fork of the schedule"
+  -- PQ changes only the consensus layer, and the execution exports reject it.
+  if fork = .pq then rejectArgument none s!"fork {fork.name} not yet specified"
   let mut session := EthSession.init v
   let mut outcomes := #[]
   -- The eth session takes its messages as events, each sent or received, in order.
   for ((sent, id, data), index) in events.zipIdx do
     let m ← toResult s!"event {index}" (Message.decode v id data)
     if sent then
-      match sendEth session m with
+      match sendEth fork session m with
       | some next =>
         session := next
         outcomes := outcomes.push ("sent", session.pending.length)
       | none => outcomes := outcomes.push ("refused", session.pending.length)
     else
-      let (next, verdict) ← toResult s!"event {index}" (receiveEth s number timestamp session m)
+      let (next, verdict) ←
+        toResult s!"event {index}" (receiveEth s number timestamp fork session m)
       session := next
       let name := match verdict with
         | .accept => "accept"
@@ -179,6 +185,10 @@ def ethSessionOf (args : Nat × ByteArray × Nat × Nat × List (Bool × Nat × 
 /-- The outcomes of the eth messages that a session sends and receives in turn.
 
 The session runs on an eth version, for a node with a schedule and a head block.
+
+The head is at the latest fork of the schedule that it reaches, and one that reaches none raises.
+
+So the schedule must list the fork that its genesis block runs, and a head at PQ raises too.
 
 Each event says whether this node sends it, then gives its message ID and its RLP data.
 

@@ -31,6 +31,7 @@ eth_check_headers(
 extern lean_object*
 eth_check_pooled(
   uint64_t version,
+  lean_object* fork,
   lean_object* request,
   lean_object* response
 );
@@ -39,6 +40,7 @@ extern lean_object* eth_session(lean_object* args);
 
 extern lean_object*
 eth_wire_hash(
+  lean_object* fork,
   lean_object* tx
 );
 
@@ -144,14 +146,23 @@ py_eth_check_pooled(
   PyObject* self,
   PyObject* args
 ) {
-  PyObject *version_obj, *request_obj, *response_obj;
-  if (!PyArg_ParseTuple(args, "OOO", &version_obj, &request_obj, &response_obj)) return NULL;
+  PyObject *version_obj, *fork_obj, *request_obj, *response_obj;
+  if (!PyArg_ParseTuple(args, "OOOO", &version_obj, &fork_obj, &request_obj, &response_obj))
+    return NULL;
   uint64_t version;
   if (parse_uint64(version_obj, "version", &version)) return NULL;
+  if (!PyUnicode_Check(fork_obj)) {
+    PyErr_SetString(PyExc_TypeError, "fork must be str");
+    return NULL;
+  }
+  Py_ssize_t len;
+  const char* utf8 = PyUnicode_AsUTF8AndSize(fork_obj, &len);
+  if (!utf8) return NULL;
   lean_object *request, *response;
   if (parse_bytes(request_obj, "request", &request)) return NULL;
   if (parse_bytes(response_obj, "response", &response)) { lean_dec(request); return NULL; }
-  return except_into_pybool(eth_check_pooled(version, request, response), ETH_WIRE_ERROR);
+  lean_object* fork = mk_bytearray((const uint8_t*) utf8, (size_t) len);
+  return except_into_pybool(eth_check_pooled(version, fork, request, response), ETH_WIRE_ERROR);
 }
 
 PyObject*
@@ -159,11 +170,19 @@ py_eth_wire_hash(
   PyObject* self,
   PyObject* args
 ) {
-  PyObject* tx_obj;
-  if (!PyArg_ParseTuple(args, "O", &tx_obj)) return NULL;
+  PyObject *fork_obj, *tx_obj;
+  if (!PyArg_ParseTuple(args, "OO", &fork_obj, &tx_obj)) return NULL;
+  if (!PyUnicode_Check(fork_obj)) {
+    PyErr_SetString(PyExc_TypeError, "fork must be str");
+    return NULL;
+  }
+  Py_ssize_t len;
+  const char* utf8 = PyUnicode_AsUTF8AndSize(fork_obj, &len);
+  if (!utf8) return NULL;
   lean_object* tx;
   if (parse_bytes(tx_obj, "tx", &tx)) return NULL;
-  return except_into_pybytes(eth_wire_hash(tx), ETH_WIRE_ERROR);
+  lean_object* fork = mk_bytearray((const uint8_t*) utf8, (size_t) len);
+  return except_into_pybytes(eth_wire_hash(fork, tx), ETH_WIRE_ERROR);
 }
 
 PyObject*

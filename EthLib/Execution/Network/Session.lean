@@ -124,9 +124,11 @@ def isRequest : Message → Bool
 
 /-- The hashes of the transactions that a Transactions or PooledTransactions message holds.
 
+They are the hashes at the fork `fork`.
+
 Every other message holds none. -/
-def transactionHashes : Message → List Hash32
-  | transactions txs | pooledTransactions _ txs => txs.map wireHash
+def transactionHashes (fork : Fork) : Message → List Hash32
+  | transactions txs | pooledTransactions _ txs => txs.map (wireHash fork)
   | _ => []
 
 end Message
@@ -134,12 +136,14 @@ end Message
 /--
 The session after the peer sends the message `m`, and what to do with the message.
 
-The node has the schedule `s`, and its head has a block number and a timestamp.
+The node has the schedule `s`, and its head has a block number, a timestamp and the fork `fork`.
+
+The transactions are read at the fork of the head, EthLib's choice, since the source names none.
 
 The content of a response is checked apart, by the checks of each message.
 -/
-def receiveEth (s : Schedule) (number timestamp : Nat) (session : EthSession) (m : Message) :
-    Except EthSessionError (EthSession × EthVerdict) := do
+def receiveEth (s : Schedule) (number timestamp : Nat) (fork : Fork) (session : EthSession)
+    (m : Message) : Except EthSessionError (EthSession × EthVerdict) := do
   match session.remoteStatus with
   -- The section Basic Operation asks each side to send Status first.
   --
@@ -183,15 +187,17 @@ def receiveEth (s : Schedule) (number timestamp : Nat) (session : EthSession) (m
             pure (session.pending.eraseP (Message.answers · m))
           else throw (.unsolicited i)
       -- The transactions that the peer sent join the received ones.
-      return ({ session with pending, receivedTxs := session.receivedTxs ++ m.transactionHashes },
-        .accept)
+      return ({ session with
+        pending, receivedTxs := session.receivedTxs ++ m.transactionHashes fork }, .accept)
 
 /--
 The session after this node sends the message `m`, or none when the node must not send it.
 
+The head of this node is at the fork `fork`.
+
 The session does not track the requests of the peer, so it does not check what a response answers.
 -/
-def sendEth (session : EthSession) (m : Message) : Option EthSession :=
+def sendEth (fork : Fork) (session : EthSession) (m : Message) : Option EthSession :=
   -- Basic Operation: Status goes first, and other messages only once the peer's Status has come.
   --
   -- This node also waits until it has sent its own.
@@ -204,7 +210,7 @@ def sendEth (session : EthSession) (m : Message) : Option EthSession :=
   --
   -- A hash twice in one message counts as a resend; the hashes then count as sent.
   | .transactions txs, true =>
-    let hashes := m.transactionHashes
+    let hashes := m.transactionHashes fork
     -- The hashes sent and received so far, in a search tree, so each test costs a logarithm.
     let known := Std.TreeSet.ofList (session.sentTxs ++ session.receivedTxs)
     -- The message is checked for a repeat in one pass.
@@ -212,12 +218,12 @@ def sendEth (session : EthSession) (m : Message) : Option EthSession :=
         -- EIP-4844: a node must not automatically broadcast a blob transaction.
         --
         -- It only announces one, and sends it whole when a peer requests it.
-        txs.all mayBroadcastWire then
+        txs.all (mayBroadcastWire fork) then
       some { session with sentTxs := session.sentTxs ++ hashes }
     else none
   -- PooledTransactions answers a request, so a resend is not refused; its hashes count as sent.
   | .pooledTransactions .., true =>
-    some { session with sentTxs := session.sentTxs ++ m.transactionHashes }
+    some { session with sentTxs := session.sentTxs ++ m.transactionHashes fork }
   -- A request joins the pending ones; any other message passes, NewBlock and NewBlockHashes too.
   | _, true =>
     if m.isRequest then some { session with pending := session.pending ++ [m] } else some session
@@ -240,27 +246,27 @@ inductive EthEvent where
   /-- The peer sends the message. -/
   | received (m : Message)
 
-/-- The hashes of the transactions that an event records as sent.
+/-- The hashes at the fork `fork` of the transactions that an event records as sent.
 
 A sent Transactions or PooledTransactions message records its hashes, and every other event none.
 -/
-def EthEvent.sentHashes : EthEvent → List Hash32
-  | .sent m => m.transactionHashes
+def EthEvent.sentHashes (fork : Fork) : EthEvent → List Hash32
+  | .sent m => m.transactionHashes fork
   | .received _ => []
 
-/-- The hashes of the transactions that an event brings from the peer. -/
-def EthEvent.receivedHashes : EthEvent → List Hash32
+/-- The hashes at the fork `fork` of the transactions that an event brings from the peer. -/
+def EthEvent.receivedHashes (fork : Fork) : EthEvent → List Hash32
   | .sent _ => []
-  | .received m => m.transactionHashes
+  | .received m => m.transactionHashes fork
 
 /-- The session after the events in turn, or none when one is refused or rejected.
 
-The node has the schedule `s`, and its head has a block number and a timestamp. -/
-def EthSession.run (s : Schedule) (number timestamp : Nat) (session : EthSession)
+The node has the schedule `s`, and its head has a block number, a timestamp and the fork `fork`. -/
+def EthSession.run (s : Schedule) (number timestamp : Nat) (fork : Fork) (session : EthSession)
     (events : List EthEvent) : Option EthSession :=
   events.foldlM (init := session) fun session event =>
     match event with
-    | .sent m => sendEth session m
-    | .received m => ((receiveEth s number timestamp session m).toOption).map (·.1)
+    | .sent m => sendEth fork session m
+    | .received m => ((receiveEth s number timestamp fork session m).toOption).map (·.1)
 
 end EthLib.Execution.Network

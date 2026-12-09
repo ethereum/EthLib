@@ -120,20 +120,24 @@ def checkHeadersExport (version : UInt64) (request response : ByteArray) : Resul
 
 /-- Whether the PooledTransactions data `response` answers GetPooledTransactions data `request`.
 
+The fork names the fork of this node, which hashes the transactions.
+
 It returns true on acceptance, and raises the code of the refusal otherwise. -/
 @[export eth_check_pooled]
-def checkPooledExport (version : UInt64) (request response : ByteArray) : Result Bool := do
+def checkPooledExport (version : UInt64) (fork request response : ByteArray) : Result Bool := do
   let v ← readVersion version
+  let fork ← executionForkOfName fork
   let req ← toResult none (Message.decode v GET_POOLED_TRANSACTIONS_ID request)
   let resp ← toResult none (Message.decode v POOLED_TRANSACTIONS_ID response)
-  toResult none ((Message.checkPooledResponse req resp).map fun _ => true)
+  toResult none ((Message.checkPooledResponse fork req resp).map fun _ => true)
 
-/-- The hash of a transaction as it crosses the wire, from the bytes of its RLP item. -/
+/-- The hash of a transaction as it crosses the wire at a fork, from the bytes of its RLP item. -/
 @[export eth_wire_hash]
-def wireHashExport (tx : ByteArray) : Result ByteArray := do
+def wireHashExport (fork tx : ByteArray) : Result ByteArray := do
+  let fork ← executionForkOfName fork
   match Serialization.Rlp.decode tx with
   | .error _ => rejectArgument none "transaction is not one RLP item"
-  | .ok item => return ⟨(wireHash ⟨item, tx⟩).toArray⟩
+  | .ok item => return ⟨(wireHash fork ⟨item, tx⟩).toArray⟩
 
 /-- Whether the receipts of a block, as a version sends them, match a receipts root.
 

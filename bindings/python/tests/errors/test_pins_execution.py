@@ -252,7 +252,7 @@ ACCOUNT_ANSWER = {
             EthWireError,
             2,
             "message data is not RLP of the expected shape",
-            lambda: network.check_pooled(69, b"\x80", b"\x80"),
+            lambda: network.check_pooled(69, "hegota", b"\x80", b"\x80"),
             id="eth-pooled",
         ),
         # No snap message has ID 99.
@@ -658,7 +658,9 @@ ACCOUNT_ANSWER = {
             EthWireError,
             303,
             "response is not PooledTransactions with the request ID of the request",
-            lambda: network.check_pooled(69, rlp.encode([b"\x01", []]), rlp.encode([b"\x02", []])),
+            lambda: network.check_pooled(
+                69, "hegota", rlp.encode([b"\x01", []]), rlp.encode([b"\x02", []])
+            ),
             id="eth-pool",
         ),
         # One receipt comes for a block with no transaction.

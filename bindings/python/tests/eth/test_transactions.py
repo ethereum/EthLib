@@ -54,7 +54,7 @@ def test_fixtures_found() -> None:
 
 @pytest.mark.parametrize("name, tx, tx_hash", HASHED, ids=[c[0] for c in HASHED])
 def test_wire_hash(name: str, tx: bytes, tx_hash: bytes) -> None:
-    assert wire_hash(_item(tx)) == tx_hash
+    assert wire_hash("hegota", _item(tx)) == tx_hash
 
 
 def _p(n: int) -> bytes:
@@ -82,8 +82,8 @@ def test_blob_network_form_hash() -> None:
     canonical = b"\x03" + rlp.encode(body)
     # The network form of Fusaka, with blobs elided as eth/72 sends them.
     network = b"\x03" + rlp.encode([body, _p(1), [], [bytes(48)], [bytes(48)] * 128])
-    assert wire_hash(rlp.encode(canonical)) == keccak.keccak256(canonical)
-    assert wire_hash(rlp.encode(network)) == keccak.keccak256(canonical)
+    assert wire_hash("hegota", rlp.encode(canonical)) == keccak.keccak256(canonical)
+    assert wire_hash("hegota", rlp.encode(network)) == keccak.keccak256(canonical)
 
 
 def test_frame_network_form_hash() -> None:
@@ -94,8 +94,22 @@ def test_frame_network_form_hash() -> None:
     network = b"\x06" + rlp.encode([body, _p(1), [], [bytes(48)], [bytes(48)] * 128])
     tx_hash = transactions.tx_hash("hegota", canonical)
     assert tx_hash != keccak.keccak256(canonical)
-    assert wire_hash(rlp.encode(canonical)) == tx_hash
-    assert wire_hash(rlp.encode(network)) == tx_hash
+    assert wire_hash("hegota", rlp.encode(canonical)) == tx_hash
+    assert wire_hash("hegota", rlp.encode(network)) == tx_hash
+    # Before Hegotá, the type 6 is no transaction type, so the bytes give the hash.
+    assert wire_hash("glamsterdam", rlp.encode(canonical)) == keccak.keccak256(canonical)
+
+
+def test_assert_frame_hash() -> None:
+    # EIP-7906: an ASSERT frame decodes from the provisional fork, as in the envelope.
+    # Before that fork, the payload holds no frame transaction, so the bytes give the hash.
+    assert_frame = [_p(4), b"", b"", [_p(100_000), b""], b"", b""]
+    body = [_p(1), [], b"", b"\x11" * 20, [assert_frame], [_p(10), _p(1)], []]
+    canonical = b"\x06" + rlp.encode(body)
+    tx_hash = transactions.tx_hash("provisional", canonical)
+    assert tx_hash != keccak.keccak256(canonical)
+    assert wire_hash("hegota", rlp.encode(canonical)) == keccak.keccak256(canonical)
+    assert wire_hash("provisional", rlp.encode(canonical)) == tx_hash
 
 
 TXS = [_item(tx) for _, tx, _ in HASHED[:3]]
@@ -227,7 +241,7 @@ def _pooled(items: list[bytes], request_id: int = 9) -> bytes:
     ],
 )
 def test_pooled_answer(response: bytes) -> None:
-    check_pooled(69, _get(HASHES), response)
+    check_pooled(69, "hegota", _get(HASHES), response)
 
 
 @pytest.mark.parametrize(
@@ -255,5 +269,41 @@ def test_pooled_answer(response: bytes) -> None:
 )
 def test_pooled_refused(response: bytes, code: int, message: str) -> None:
     with raises(EthWireError, message) as info:
-        check_pooled(69, _get(HASHES), response)
+        check_pooled(69, "hegota", _get(HASHES), response)
     assert info.value.code == code
+
+
+def test_pooled_frame_by_fork() -> None:
+    # The wire hash of a frame transaction changes at Hegotá, so the check reads the fork.
+    # A frame transaction with no frames decodes at Hegotá, so its hash there is the frame hash.
+    body = [_p(1), [], b"", b"\x11" * 20, [], [_p(10), _p(1)], []]
+    canonical = b"\x06" + rlp.encode(body)
+    request = _get([transactions.tx_hash("hegota", canonical)])
+    response = _pooled([rlp.encode(canonical)])
+    check_pooled(69, "hegota", request, response)
+    message = "transactions are not requested ones in the order of the request"
+    with raises(EthWireError, message) as info:
+        check_pooled(69, "glamsterdam", request, response)
+    assert info.value.code == 302
+
+
+@pytest.mark.parametrize(
+    "fork, message",
+    [("nope", "no fork named nope"), ("pq", "fork pq not yet specified")],
+)
+def test_fork_not_specified(fork: str, message: str) -> None:
+    with raises(EthWireError, message) as info:
+        wire_hash(fork, rlp.encode(b"\x02"))
+    assert info.value.code == 0
+    with raises(EthWireError, message) as info:
+        check_pooled(69, fork, _get(HASHES), _pooled(TXS))
+    assert info.value.code == 0
+
+
+def test_fork_that_is_not_a_string_is_refused() -> None:
+    with raises(TypeError, "fork must be str"):
+        # A wrong type on purpose: the test asserts the runtime rejection.
+        wire_hash(b"hegota", rlp.encode(b"\x02"))  # ty: ignore[invalid-argument-type]
+    with raises(TypeError, "fork must be str"):
+        # A wrong type on purpose: the test asserts the runtime rejection.
+        check_pooled(69, b"hegota", _get(HASHES), _pooled(TXS))  # ty: ignore[invalid-argument-type]

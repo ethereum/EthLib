@@ -14807,7 +14807,8 @@
    "Whether `response` is BlockHeaders that answers the GetBlockHeaders `request`.\n\nIt must repeat the request ID, and its headers must pass the check of the request."},
   {"summary":
    "Whether `response` is PooledTransactions that answers the GetPooledTransactions `request`.",
-   "signature": "(version: int, request: bytes, response: bytes) -> bool",
+   "signature":
+   "(version: int, fork: str, request: bytes, response: bytes) -> bool",
    "sequence_reader": null,
    "operation": "EthLib.Execution.Network.Message.checkPooledResponse",
    "method": "eth_check_pooled",
@@ -14823,7 +14824,7 @@
       {"constructor": "notAnswer", "code": 303}]}],
    "error_class": "EthWireError",
    "docstring":
-   "Whether `response` is PooledTransactions that answers the GetPooledTransactions `request`.\n\nIt must repeat the request ID, and its transactions must be requested ones, in order."},
+   "Whether `response` is PooledTransactions that answers the GetPooledTransactions `request`.\n\nIt must repeat the request ID, and its transactions must be requested ones, in order.\n\nThe hashes of its transactions are those of the fork `fork` of this node."},
   {"summary":
    "The outcomes of the eth messages that a session sends and receives in turn.",
    "signature":
@@ -14851,17 +14852,17 @@
       {"constructor": "badRange", "code": 704}]}],
    "error_class": "EthWireError",
    "docstring":
-   "The outcomes of the eth messages that a session sends and receives in turn.\n\nThe session runs on an eth version, for a node with a schedule and a head block.\n\nEach event says whether this node sends it, then gives its message ID and its RLP data.\n\nEach outcome gives the verdict and the number of requests still pending after the event.\n\nA received message is accepted or discarded, and a sent one is sent or refused.\n\nA message that does not decode, or that the session rejects, raises its error.\n\nThe error names the index of the event."},
+   "The outcomes of the eth messages that a session sends and receives in turn.\n\nThe session runs on an eth version, for a node with a schedule and a head block.\n\nThe head is at the latest fork of the schedule that it reaches, and one that reaches none raises.\n\nSo the schedule must list the fork that its genesis block runs, and a head at PQ raises too.\n\nEach event says whether this node sends it, then gives its message ID and its RLP data.\n\nEach outcome gives the verdict and the number of requests still pending after the event.\n\nA received message is accepted or discarded, and a sent one is sent or refused.\n\nA message that does not decode, or that the session rejects, raises its error.\n\nThe error names the index of the event."},
   {"summary":
    "The hash of a transaction as it crosses the wire, from its item and the bytes it was read from.",
-   "signature": "(tx: bytes) -> bytes",
+   "signature": "(fork: str, tx: bytes) -> bytes",
    "sequence_reader": null,
    "operation": "EthLib.Execution.Network.wireHash",
    "method": "eth_wire_hash",
    "errors": [],
    "error_class": "EthWireError",
    "docstring":
-   "The hash of a transaction as it crosses the wire, from its item and the bytes it was read from.\n\nA legacy transaction hashes its RLP list, and a typed one its bytes `tx-type || tx-data`.\n\nA blob transaction in PooledTransactions can come in its network form, as [EIP-4844][eip-4844] says.\n\nThat form is the type 3 followed by `rlp([tx_payload_body, ...])`.\n\nIts hash is the hash of `0x03 || rlp(tx_payload_body)`, the transaction without its blobs.\n\nEach of these encodings is a slice of the bytes read, so nothing is encoded again.\n\nA frame transaction hashes as its transaction hash instead, by [EIP-8141][eip-8141].\n\nThat hash binds its signature hash to its proofs, and it reads the transaction, whatever its form.\n\nA frame transaction with blobs comes in the network form too, and its body is the transaction.\n\n[eip-4844]: https://eips.ethereum.org/EIPS/eip-4844#networking\n[eip-8141]: https://github.com/ethereum/EIPs/blob/8f98797088b5383c6ed99727c44322bf453a813d/EIPS/eip-8141.md#networking"},
+   "The hash of a transaction as it crosses the wire, from its item and the bytes it was read from.\n\nA legacy transaction hashes its RLP list, and a typed one its bytes `tx-type || tx-data`.\n\nA blob transaction in PooledTransactions can come in its network form, as [EIP-4844][eip-4844] says.\n\nThat form is the type 3 followed by `rlp([tx_payload_body, ...])`.\n\nIts hash is the hash of `0x03 || rlp(tx_payload_body)`, the transaction without its blobs.\n\nEach of these encodings is a slice of the bytes read, so nothing is encoded again.\n\nA frame transaction hashes as its transaction hash instead, by [EIP-8141][eip-8141].\n\nEIP-8141 holds from Hegotá, and the frame decoder of the envelope must accept it at `fork`.\n\nThat hash binds its signature hash to its proofs, and it reads the transaction, whatever its form.\n\nA frame transaction with blobs comes in the network form too, and its body is the transaction.\n\nOnly that body is read: the wrapper after it is not checked, as for the type 3.\n\n[eip-4844]: https://eips.ethereum.org/EIPS/eip-4844#networking\n[eip-8141]: https://github.com/ethereum/EIPs/blob/8f98797088b5383c6ed99727c44322bf453a813d/EIPS/eip-8141.md#networking"},
   {"summary":
    "Whether the receipts of a block, as a version sends them, match the receipts root of its header.",
    "signature":

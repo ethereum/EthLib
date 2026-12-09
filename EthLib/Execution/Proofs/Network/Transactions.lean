@@ -1,9 +1,12 @@
 module
 
 public import EthLib.Execution.Network.Transactions
+public import EthLib.Execution.Transactions.Network
 public import EthLib.Serialization.Proofs.Rlp.Codec
 public import EthLib.Serialization.Proofs.Rlp.Encodings
 import EthLib.Base.Proofs.CodeInjective
+import EthLib.Execution.Proofs.Transactions.Envelope
+import EthLib.Execution.Proofs.Transactions.Network
 
 /-!
 # Proofs: the transaction exchange
@@ -13,6 +16,14 @@ An announcement reads back from its RLP item on the versions that use its form.
 An answer passes the check exactly when its transactions hash to requested hashes, in order.
 
 A transaction in its network form hashes the encoding of its body, cut from its own bytes.
+
+The wire hash of a frame transaction that the envelope decodes is its transaction hash.
+
+That holds for the form of a block and for the network form.
+
+From Hegotá, bytes of type 6 that the frame decoder of the envelope rejects hash as bytes.
+
+Bytes of type 6 that the envelope rejects do not go whole.
 -/
 
 @[expose] public section
@@ -90,10 +101,11 @@ end Announcement
 /-- Take an answer that passes the check.
 
 The hashes of its transactions are requested hashes, in the order of the request. -/
-theorem sublist_of_checkPooled {requested : List Hash32} {txs : List Encoded}
-    (h : checkPooled requested txs = .ok ()) : (txs.map wireHash).Sublist requested := by
+theorem sublist_of_checkPooled {fork : Fork} {requested : List Hash32} {txs : List Encoded}
+    (h : checkPooled fork requested txs = .ok ()) :
+    (txs.map (wireHash fork)).Sublist requested := by
   unfold checkPooled at h
-  by_cases hs : (txs.map wireHash).isSublist requested
+  by_cases hs : (txs.map (wireHash fork)).isSublist requested
   · exact List.isSublist_iff_sublist.mp hs
   · simp [hs, throw, throwThe, MonadExceptOf.throw] at h
 
@@ -104,8 +116,8 @@ The hashes form a sublist of the requested hashes, in order.
 The conditions do not ask for every requested hash, since a peer may leave some out.
 
 They read only the hash of each transaction, not whether it is valid. -/
-theorem checkPooled_eq_ok_iff {requested : List Hash32} {txs : List Encoded} :
-    checkPooled requested txs = .ok () ↔ (txs.map wireHash).Sublist requested := by
+theorem checkPooled_eq_ok_iff {fork : Fork} {requested : List Hash32} {txs : List Encoded} :
+    checkPooled fork requested txs = .ok () ↔ (txs.map (wireHash fork)).Sublist requested := by
   refine ⟨sublist_of_checkPooled, fun hs => ?_⟩
   simp [checkPooled, List.isSublist_iff_sublist.mpr hs, pure, Except.pure]
 
@@ -114,11 +126,11 @@ theorem checkPooled_eq_ok_iff {requested : List Hash32} {txs : List Encoded} :
 The body is the first item of the list that follows the type.
 
 Its bytes are cut from the transaction, and they are the encoding of the body. -/
-theorem wireHash_networkForm {b bytes body : ByteArray} {rest : List UInt8}
+theorem wireHash_networkForm {fork : Fork} {b bytes body : ByteArray} {rest : List UInt8}
     {fields others : List Item} (hb : b.data.toList = BLOB_TX_TYPE :: rest)
     (hd : Serialization.Rlp.decode ⟨rest.toArray⟩ = .ok (.list (.list fields :: others)))
     (he : encode (.list fields) = .ok body) :
-    wireHash ⟨.bytes b, bytes⟩ =
+    wireHash fork ⟨.bytes b, bytes⟩ =
       Cryptography.Hash.Keccak.keccak256 (⟨#[BLOB_TX_TYPE]⟩ ++ body) := by
   -- The network form is the encoding of what it decodes to.
   have hForm := Serialization.Rlp.encode_decode _ _ hd
@@ -134,25 +146,166 @@ theorem wireHash_networkForm {b bytes body : ByteArray} {rest : List UInt8}
       rw [hd]
     simp only [wireHash, hb, networkBody]
     -- The first byte is the blob type, so the network form is hashed.
-    simp only [hs, ↓reduceIte, hList, show BLOB_TX_TYPE ≠ FRAME_TX_TYPE by decide]
+    simp only [hs, ↓reduceIte, hList, show BLOB_TX_TYPE ≠ FRAME_TX_TYPE by decide, and_false]
     rfl
 
-/-- A frame transaction hashes as its transaction hash, whatever its form on the wire.
+/-- From Hegotá, a frame transaction hashes as its transaction hash, whatever its form on the wire.
 
-Its payload, or the body of its network form, decodes to the transaction. -/
-theorem wireHash_frame {b bytes payload : ByteArray} {rest : List UInt8}
-    {tx : FrameTransactions.FrameTransaction} {hash : Hash32}
+Its payload, or the body of its network form, decodes to the transaction at the fork. -/
+theorem wireHash_frame {fork : Fork} {b bytes payload : ByteArray} {rest : List UInt8}
+    {tx : FrameTransactions.FrameTransaction} {hash : Hash32} (hFork : .hegota ≤ fork)
     (hb : b.data.toList = FRAME_TX_TYPE :: rest)
     (hp : (networkBody ⟨rest.toArray⟩).getD ⟨rest.toArray⟩ = payload)
-    (hd : FrameTransactions.FrameTransaction.decode payload = .ok tx)
+    (hd : Transactions.decodeFramePayload fork payload = .ok tx)
     (hh : Transactions.frameTransactionHash tx = .ok hash) :
-    wireHash ⟨.bytes b, bytes⟩ = hash := by
-  simp only [wireHash, hb, ↓reduceIte]
+    wireHash fork ⟨.bytes b, bytes⟩ = hash := by
+  simp only [wireHash, hb, hFork, true_and, ↓reduceIte]
   rw [hp, hd]
   simp [hh, Except.toOption, Option.getD]
 
+/-- From Hegotá, bytes of type 6 whose payload holds no frame transaction of the fork hash as bytes.
+
+The payload is the bytes after the type, or the body of their network form.
+
+The frame decoder of the envelope rejects it at the fork, as it does an `ASSERT` frame too early. -/
+theorem wireHash_frame_of_error {fork : Fork} {b bytes : ByteArray} {rest : List UInt8}
+    {e : FrameTransactions.FrameDecodeError} (hFork : .hegota ≤ fork)
+    (hb : b.data.toList = FRAME_TX_TYPE :: rest)
+    (hd : Transactions.decodeFramePayload fork
+      ((networkBody ⟨rest.toArray⟩).getD ⟨rest.toArray⟩) = .error e) :
+    wireHash fork ⟨.bytes b, bytes⟩ = Cryptography.Hash.Keccak.keccak256 b := by
+  simp only [wireHash, hb, hFork, true_and, ↓reduceIte]
+  rw [hd]
+
+/-- Before Hegotá, bytes of type 6 hash as bytes, since no transaction has that type. -/
+theorem wireHash_of_lt_hegota {fork : Fork} {b bytes : ByteArray} {rest : List UInt8}
+    (hFork : fork < .hegota) (hb : b.data.toList = FRAME_TX_TYPE :: rest) :
+    wireHash fork ⟨.bytes b, bytes⟩ = Cryptography.Hash.Keccak.keccak256 b := by
+  have hn : ¬Fork.hegota ≤ fork := Nat.not_le_of_lt hFork
+  simp only [wireHash, hb, hn, false_and, ↓reduceIte,
+    show FRAME_TX_TYPE ≠ BLOB_TX_TYPE by decide]
+  rfl
+
+/-- The payload of a frame transaction starts with its chain ID, so it is no network form. -/
+private theorem networkBody_of_encode {tx : FrameTransactions.FrameTransaction}
+    {payload : ByteArray} (h : tx.encode = .ok payload) : networkBody payload = none := by
+  unfold FrameTransactions.FrameTransaction.encode at h
+  simp only [networkBody, startsWithList, Serialization.Rlp.decode_encode _ _ h,
+    FrameTransactions.FrameTransaction.toItem, FrameTransactions.FrameTransaction.itemWith,
+    Codec.toItem]
+  rfl
+
+/-- The wire hash of bytes that the envelope decodes to a frame transaction is its hash.
+
+That is the transaction hash of the envelope, which binds the signature hash to the proofs. -/
+theorem wireHash_of_decodeTransaction_frame {fork : Fork} {b bytes : ByteArray}
+    {tx : FrameTransactions.FrameTransaction} {hash : Hash32}
+    (hd : Transactions.decodeTransaction fork b = .ok (.frame tx))
+    (hh : Transactions.transactionHash (.frame tx) = .ok hash) :
+    wireHash fork ⟨.bytes b, bytes⟩ = hash := by
+  obtain ⟨he, hle⟩ := (Transactions.decodeTransaction_eq_ok_iff fork b _).mp hd
+  simp only [Transactions.encodeTransaction, map_ok_iff] at he
+  obtain ⟨payload, hp, rfl⟩ := he
+  have hegota : Fork.hegota ≤ fork := Nat.le_trans (Transactions.hegota_le_frameFork tx) hle
+  have hdec : Transactions.decodeFramePayload fork payload = .ok tx :=
+    (Transactions.decodeFramePayload_eq_ok_iff hegota).mpr ⟨hp, hle⟩
+  refine wireHash_frame hegota (rest := payload.data.toList) ?_ ?_ hdec hh
+  · simp [Transactions.typedBytes, FRAME_TX_TYPE, ByteArray.data_append]
+  · simp [networkBody_of_encode hp]
+
+/-- An RLP list whose first item is a list is a network form, and its body is that first item. -/
+private theorem networkBody_of_encode_list {payload body : ByteArray} {fields others : List Item}
+    (hp : encode (.list (.list fields :: others)) = .ok payload)
+    (hb : encode (.list fields) = .ok body) : networkBody payload = some body := by
+  obtain ⟨encodings, hList, hAll⟩ := listEncodings_of_encode hp
+  cases hAll with
+  | cons hHead _ =>
+    rw [hb, Except.ok.injEq] at hHead
+    subst hHead
+    have hs : startsWithList payload = true := by
+      unfold startsWithList
+      rw [Serialization.Rlp.decode_encode _ _ hp]
+    simp only [networkBody, hs, ↓reduceIte, hList]
+
+/-- The wire hash of a network form that the envelope decodes to a frame transaction is its hash.
+
+The wrapper holds the blobs, and the hash reads only the transaction, by EIP-8141. -/
+theorem wireHash_of_decodeNetwork_frame {fork : Fork} {b bytes : ByteArray}
+    {w : Transactions.NetworkBlobTransaction} {tx : FrameTransactions.FrameTransaction}
+    {hash : Hash32} (hd : Transactions.decodeNetwork fork b = .ok w) (hw : w.tx = .frame tx)
+    (hh : Transactions.transactionHash (.frame tx) = .ok hash) :
+    wireHash fork ⟨.bytes b, bytes⟩ = hash := by
+  obtain ⟨he, hle⟩ := (Transactions.decodeNetwork_eq_ok_iff fork b w).mp hd
+  rw [hw] at hle
+  have hle : tx.fork ≤ fork := hle
+  have hegota : Fork.hegota ≤ fork := Nat.le_trans (Transactions.hegota_le_frameFork tx) hle
+  simp only [Transactions.encodeNetwork, map_ok_iff] at he
+  obtain ⟨payload, hp, rfl⟩ := he
+  -- The wrapper is a list whose first item is the item of the transaction, itself a list.
+  obtain ⟨others, hItem⟩ : ∃ others, w.toItem fork = .list (tx.toItem :: others) := by
+    unfold Transactions.NetworkBlobTransaction.toItem
+    rw [hw]
+    split <;> exact ⟨_, rfl⟩
+  obtain ⟨fields, hFields⟩ : ∃ fields, tx.toItem = .list fields := ⟨_, rfl⟩
+  rw [hItem, hFields] at hp
+  obtain ⟨encodings, -, hAll⟩ := listEncodings_of_encode hp
+  obtain ⟨body, hBody⟩ : ∃ body, encode (.list fields) = .ok body := by
+    cases hAll with
+    | cons hHead _ => exact ⟨_, hHead⟩
+  have hEnc : tx.encode = .ok body := by
+    unfold FrameTransactions.FrameTransaction.encode
+    rw [hFields]
+    exact hBody
+  have hdec : Transactions.decodeFramePayload fork body = .ok tx :=
+    (Transactions.decodeFramePayload_eq_ok_iff hegota).mpr ⟨hEnc, hle⟩
+  refine wireHash_frame hegota (rest := payload.data.toList) ?_ ?_ hdec hh
+  · simp [hw, Transactions.BlobCarrier.type, Transactions.typedBytes, FRAME_TX_TYPE,
+      ByteArray.data_append]
+  · simp [networkBody_of_encode_list hp hBody]
+
+/-- From Hegotá, bytes of type 6 whose payload holds no frame transaction of the fork stay back.
+
+A node does not send them whole in a Transactions message. -/
+theorem mayBroadcastWire_frame_of_error {fork : Fork} {b raw : ByteArray}
+    {e : FrameTransactions.FrameDecodeError} (hFork : .hegota ≤ fork)
+    (h0 : b.data[0]? = some FRAME_TX_TYPE)
+    (hd : Transactions.decodeFramePayload fork (b.extract 1 b.size) = .error e) :
+    mayBroadcastWire fork ⟨.bytes b, raw⟩ = false := by
+  simp only [mayBroadcastWire, h0, hFork, true_and, ↓reduceIte, mayBroadcastFrame, hd]
+
+/-- From Hegotá, bytes of type 6 that the envelope rejects at the fork stay back.
+
+A node does not send them whole in a Transactions message. -/
+theorem mayBroadcastWire_of_decodeTransaction_error {fork : Fork} {b raw : ByteArray}
+    {e : Transactions.TransactionError} (hFork : .hegota ≤ fork)
+    (h0 : b.data[0]? = some FRAME_TX_TYPE)
+    (hd : Transactions.decodeTransaction fork b = .error e) :
+    mayBroadcastWire fork ⟨.bytes b, raw⟩ = false := by
+  -- The first byte is 6, so the envelope decodes the rest as a frame payload at the fork.
+  obtain ⟨hsize, hfirst⟩ := Array.getElem?_eq_some_iff.mp h0
+  have hsize : 0 < b.size := hsize
+  have hfirst : b[0] = FRAME_TX_TYPE := hfirst
+  cases hf : Transactions.decodeFramePayload fork (b.extract 1 b.size) with
+  | error e' => exact mayBroadcastWire_frame_of_error hFork h0 hf
+  | ok tx =>
+    have hok : Transactions.decodeTransaction fork b = .ok (.frame tx) := by
+      simp only [Transactions.decodeTransaction, hsize, ↓reduceDIte, hfirst]
+      simp [FRAME_TX_TYPE, FrameTransactions.FRAME_TX_TYPE, Transactions.typeFork, hFork,
+        Transactions.decodePayload, hf, Functor.map, Except.map, Except.mapError]
+    rw [hok] at hd
+    cases hd
+
+/-- Before Hegotá, bytes of type 6 may go whole, since no rule holds back that type. -/
+theorem mayBroadcastWire_of_lt_hegota {fork : Fork} {b raw : ByteArray}
+    (hFork : fork < .hegota) (h0 : b.data[0]? = some FRAME_TX_TYPE) :
+    mayBroadcastWire fork ⟨.bytes b, raw⟩ = true := by
+  have hn : ¬Fork.hegota ≤ fork := Nat.not_le_of_lt hFork
+  simp only [mayBroadcastWire, h0, hn, false_and, ↓reduceIte, mayBroadcastType]
+  decide
+
 /-- The empty answer passes the check of every request. -/
-theorem checkPooled_nil (requested : List Hash32) : checkPooled requested [] = .ok () := by
+theorem checkPooled_nil (fork : Fork) (requested : List Hash32) :
+    checkPooled fork requested [] = .ok () := by
   simp [checkPooled, pure, Except.pure, List.isSublist]
 
 /-- Two errors with one code come from one constructor. -/

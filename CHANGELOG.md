@@ -2778,6 +2778,13 @@ Not yet released.
 
 ### Changes that break callers
 
+- On the PQ branch, the network layer reads the type 6 as a frame transaction only from Hegotá, and only in a form that the fork has (part of [#5604](https://github.com/ethereum/EthLib/issues/5604)).
+  Before, `wireHash` and `mayBroadcastWire` decoded a frame payload at every fork, with no form check, so before the provisional fork an `ASSERT` frame was hashed and sent whole although the envelope rejects it.
+  `wireHash`, `mayBroadcastFrame`, `mayBroadcastWire`, `checkPooled` and `checkPooledResponse` (`Execution/Network/Transactions.lean`, `Message.lean`) take the fork, and decode with `Transactions.decodeFramePayload`.
+  `Message.transactionHashes`, `sendEth`, `receiveEth`, `EthSession.run`, `EthEvent.sentHashes` and `EthEvent.receivedHashes` (`Execution/Network/Session.lean`) take the fork of the head, and so do their theorems; `wireHash_frame` takes `.hegota ≤ fork` and a payload that `decodeFramePayload` accepts, and `mayBroadcastWire_of_encodeTransaction` takes `t.fork ≤ fork`.
+  `Execution/Proofs/Network/Transactions.lean` (new theorems): the wire hash of bytes that the envelope decodes to a frame transaction is its transaction hash, in the form of a block (`wireHash_of_decodeTransaction_frame`) and in the network form (`wireHash_of_decodeNetwork_frame`); bytes of type 6 that the envelope rejects stay back (`mayBroadcastWire_of_decodeTransaction_error`).
+  `wireHash_frame_of_error` and `mayBroadcastWire_frame_of_error` cover a payload that the frame decoder rejects at the fork, and `wireHash_of_lt_hegota` and `mayBroadcastWire_of_lt_hegota` the forks before Hegotá.
+  In Python, `wire_hash` and `check_pooled` take the fork name; `session` reads the fork of the head from the schedule, and raises `EthWireError` with code 0 when the head reaches no fork or is at PQ.
 - In Lean on the PQ branch, the votes of the payload committee in the fork-choice store are an `Array (Option Bool)` per block, as the spec's unsized list, not a `Vector` of the store's committee size (part of [#5566](https://github.com/ethereum/EthLib/issues/5566)).
   `ptcMajority` takes an array and reads its size; `setPtcVotes` takes the root and positions as numbers, and fails with the new `ForkChoiceError.ptcPositionOutOfRange` (code 55) on a position past the votes, as the spec's list index does.
   `setPtcVotes_ok` replaces `setPtcVotes_get_of_mem` and `setPtcVotes_get_of_not_mem`; the vote result of `onPayloadAttestationMessage` reads votes with `[i]?`; `shouldExtendPayload_of_timely` and the `isAncestor_full_getHead_of_timely` theorems take the threshold at the length of the votes.
