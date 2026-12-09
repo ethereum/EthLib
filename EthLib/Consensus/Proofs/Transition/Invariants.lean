@@ -2284,7 +2284,7 @@ structure BlockRun (config : Config) (checks : SignatureChecks)
     -- They read the slot of the parent from the latest block header before the block.
     processOperations config checks input.result block.body state.latestBlockHeader.slot =
       .ok operated
-  /-- The last state: after the sync aggregate from Altair, and after the operations before. -/
+  /-- The last state: from Altair after the sync aggregate, and before Altair after the operations. -/
   synced : BeaconState preset fork
   /-- From Altair, the sync aggregate succeeds from the state after the operations. -/
   syncedOk : ∀ altair : .altair ≤ fork,
