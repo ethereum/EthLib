@@ -42,7 +42,7 @@ theorem decodeExport_eq_encode {version id : UInt64} {data : ByteArray} {v : Eth
 
 open EthLib.Networking.Devp2p (Schedule)
 
-/-- Below PQ, the session export runs the session at the fork of the head in the schedule. -/
+/-- At any fork but PQ, the session export runs the session at the fork of the head. -/
 theorem ethSessionOf_eq_of_activeFork {version number timestamp : Nat} {schedule : ByteArray}
     {events : List (Bool × Nat × ByteArray)} {v : EthVersion} {s : Schedule}
     {fork : Base.Fork} (hv : EthVersion.ofNumber? version = some v)

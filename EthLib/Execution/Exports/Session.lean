@@ -149,7 +149,9 @@ instance : ExportError EthSessionError where
 
 The node has the schedule `s`, and the caller gives the number, the time and the fork of its head.
 
-The session starts in the state given, and the events from the index given.
+The session starts in the state given.
+
+The index given numbers the first event in the error messages.
 
 Each event says whether this node sends it, then gives its message ID and its RLP data.
 
