@@ -20,6 +20,7 @@ trap cleanup EXIT
 python3 - "$export_proofs_dir" "$export_proofs_lakefile" <<'PY'
 from pathlib import Path
 import ast
+import json
 import re
 import shutil
 import sys
@@ -47,12 +48,18 @@ shutil.copyfile("lean-toolchain", project / "lean-toolchain")
     + '  roots := #[`Consumer]\n  precompileModules := true\n'
     + '\nlean_exe «compiled-consumer» where\n  root := `ConsumerMain\n'
 )
+# The link helpers, and the root of the leanVM exports, which the real check also walks.
 helpers = [
     node for node in ast.parse(Path("setup.py").read_text()).body
-    if isinstance(node, ast.FunctionDef)
-    and node.name in {"_collect_lean_objects", "_native_link_args", "_lean_runtime_link"}
+    if (
+        isinstance(node, ast.FunctionDef)
+        and node.name in {"_collect_lean_objects", "_native_link_args", "_lean_runtime_link"}
+    ) or (
+        isinstance(node, ast.Assign)
+        and [ast.unparse(target) for target in node.targets] == ["LEANVM_ROOT"]
+    )
 ]
-assert len(helpers) == 3
+assert len(helpers) == 4
 (project / "setup_helpers.py").write_text(ast.unparse(ast.Module(body=helpers, type_ignores=[])))
 
 
@@ -70,6 +77,27 @@ for module in roots:
     write(module, "module\n")
 
 domains = ["Base", "Cryptography", "Networking", "Execution", "Consensus", "Serialization", "Engine"]
+# Each domain's probe is a module that the `Exports` globs own.
+# A module outside them would load the shared library of `Exports`, which imports it: a cycle.
+named = re.findall(r"\.one `(EthLib(?:\.\w+)*)", libraries["Exports"])
+trees = re.findall(r"\.andSubmodules `(EthLib(?:\.\w+)*)", libraries["Exports"])
+
+
+def probe_module(domain):
+    tree = f"EthLib.{domain}.Exports"
+    if tree in trees:
+        return f"{tree}.Probe"
+    # The conversion facade below has a body of its own.
+    children = [
+        module for module in named
+        if module.rpartition(".")[0] == tree and module != "EthLib.Base.Exports.PyValue"
+    ]
+    assert children, (domain, named, trees)
+    return children[0]
+
+
+probes = {domain: probe_module(domain) for domain in domains}
+(project / "probes.json").write_text(json.dumps(probes))
 write("EthLib", "module\npublic import EthLib.Base.Value\n")
 write(
     "EthLib.Base.Value",
@@ -80,13 +108,9 @@ write(
     "end EthLib.Base\n",
 )
 for domain in domains:
-    probe = "Echo" if domain == "Base" else "Probe"
+    write(f"EthLib.{domain}.Exports", f"module\npublic import {probes[domain]}\n")
     write(
-        f"EthLib.{domain}.Exports",
-        f"module\npublic import EthLib.{domain}.Exports.{probe}\n",
-    )
-    write(
-        f"EthLib.{domain}.Exports.{probe}",
+        probes[domain],
         "module\npublic import EthLib.Base.Value\n"
         "public import EthLib.Base.Exports.PyValue\n@[expose] public section\n"
         f"namespace EthLib.{domain}.Exports\n"
@@ -145,7 +169,7 @@ write(
 write(
     "EthLib.Serialization.Proofs.Exports",
     "module\npublic import EthLib.Base.Proofs.Hex\n"
-    "public import EthLib.Serialization.Exports.Probe\n@[expose] public section\n"
+    f"public import {probes['Serialization']}\n@[expose] public section\n"
     "namespace EthLib.Serialization\n"
     "theorem probe_append_empty (bytes : ByteArray) :\n"
     "    Exports.probe bytes ++ ByteArray.empty = EthLib.Base.configuration.bytes ++ bytes := by\n"
@@ -197,7 +221,12 @@ namespace = {
 
 helpers = Path(sys.argv[3]).read_text()
 exec(compile(helpers, "setup.py", "exec"), namespace)
-objects = [Path(path).relative_to(project) for path in namespace["_collect_lean_objects"]()]
+# `setup.py` links the objects of both roots; the fixture has only the first.
+roots = ["EthLib.Exports", namespace["LEANVM_ROOT"]] if real_library else ["EthLib.Exports"]
+objects = sorted({
+    Path(path).relative_to(project)
+    for root in roots for path in namespace["_collect_lean_objects"](root)
+})
 if real_library:
     # Every current export module must contribute its object, so exclusion cannot pass vacuously.
     expected = {
@@ -215,9 +244,8 @@ if real_library:
     assert expected <= set(objects), sorted(expected - set(objects))
 else:
     assert any(path.name == "Value.c.o.export" for path in objects), objects
-    for domain in ["Base", "Cryptography", "Networking", "Execution", "Consensus", "Serialization", "Engine"]:
-        probe = "Echo" if domain == "Base" else "Probe"
-        expected = Path(f".lake/build/ir/EthLib/{domain}/Exports/{probe}.c.o.export")
+    for module in json.loads((project / "probes.json").read_text()).values():
+        expected = Path(".lake/build/ir", *module.split(".")).with_suffix(".c.o.export")
         assert expected in objects, (expected, objects)
 # Strip the object suffix so an aggregate module named `Proofs` counts too.
 for path in objects:

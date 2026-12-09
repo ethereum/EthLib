@@ -31,6 +31,7 @@ FIXTURE_ROOTS = {
     "EthLib": ["EthLib"],
     "Proofs": ["EthLib.Base.Proofs"],
     "Exports": ["EthLib.Exports"],
+    "LeanSphincsExports": ["EthLib.Engine.Exports.LeanVM"],
 }
 
 
@@ -91,6 +92,10 @@ class BuildPipelineTests(unittest.TestCase):
             "module\npublic import EthLib.Exports.Probe\n", encoding="utf-8"
         )
         self.write_export(1)
+        (self.project / "EthLib" / "Engine" / "Exports").mkdir(parents=True)
+        (self.project / "EthLib" / "Engine" / "Exports" / "LeanVM.lean").write_text(
+            "module\npublic import EthLib.Base.Value\n", encoding="utf-8"
+        )
         with (ROOT / ".github" / "workflows" / "ci.yml").open(encoding="utf-8") as handle:
             self.steps = YAML(typ="safe").load(handle)["jobs"]["build"]["steps"]
         # Keep fixture measurements and summaries apart from the hosting workflow's files.
