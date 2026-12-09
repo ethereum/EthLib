@@ -452,6 +452,140 @@ theorem executeFrame_contract_proofFrame_isolation_of_frame {code : ByteArray}
     (SameWrites.withReadsOf _ _).trans (SameWrites.recordAccountRead _ _), ?_⟩
   cases ended.val.error <;> simp
 
+/-- Proof frames never set the payer, even across open or failing atomic batches. -/
+private theorem runFrames_proof_payer :
+    ∀ (frames : List Frame) (index : Nat) (loop : FrameLoop) (run : FrameRun),
+      (∀ f ∈ frames, f.mode = .proof) →
+      loop.skip = false →
+      loop.run.st.payer = none →
+      (∀ p, loop.batch = some p → p.run.st.payer = none) →
+      runFrames fork blockEnv env gasPrice precompiles frames index loop = .ok run →
+      run.st.payer = none
+  | [], _, loop, run, _, _, hpayer, _, h => by
+    simp [runFrames] at h
+    subst h
+    exact hpayer
+  | frame :: rest, index, loop, run, hall, hskip, h1, h2, h => by
+    have hp : frame.mode = .proof := hall frame (by simp)
+    have hrest : ∀ f ∈ rest, f.mode = .proof := fun f hf => hall f (by simp [hf])
+    rw [runFrames] at h
+    let loop0 : FrameLoop :=
+      if frame.flags.atomicBatch = true ∧ loop.batch.isNone = true then
+        { loop with batch := some ⟨index, loop.run⟩ }
+      else loop
+    have hloop0_skip : loop0.skip = false := by dsimp [loop0]; split <;> exact hskip
+    have hloop0_payer : loop0.run.st.payer = none := by dsimp [loop0]; split <;> exact h1
+    have hloop0_batch : ∀ p, loop0.batch = some p → p.run.st.payer = none := by
+      intro p hp_eq
+      dsimp [loop0] at hp_eq
+      split at hp_eq
+      · cases hp_eq; exact h1
+      · exact h2 p hp_eq
+    change (if loop0.skip = true then _ else _) = Except.ok run at h
+    rw [ite_eq_right (by simp [hloop0_skip])] at h
+    have hnoSender : ¬(frame.mode = .sender ∧ (!loop0.run.st.senderApproved) = true) := by
+      rw [hp]
+      exact fun hc => FrameMode.noConfusion hc.1
+    rw [ite_eq_right hnoSender] at h
+    obtain ⟨outcome, hout, htail⟩ := bind_ok_iff.mp h
+    have hexec := mapError_ok_iff.mp hout
+    rw [executeFrame_of_proof hp] at hexec
+    cases hclaim : proveClaim fork blockEnv env gasPrice precompiles index frame
+        { loop0.run with state := { loop0.run.state with transientStorage := ∅ } } with
+    | error _ =>
+      rw [hclaim] at hexec
+      cases hexec
+    | ok claim =>
+      rw [hclaim] at hexec
+      dsimp only [Except.map] at hexec
+      cases hexec
+      rcases claim with ⟨holds, stState⟩
+      cases holds with
+      | false =>
+        dsimp only at htail
+        simp [hp, throw, throwThe, MonadExceptOf.throw, bind, Except.bind] at htail
+      | true =>
+        dsimp only at htail
+        simp only [ite_true] at htail
+        have hnoFailProof : ¬(frame.mode = .proof ∧ FrameStatus.success = .failure) := by
+          intro hc; cases hc.2
+        have hnoFailVerify : ¬(frame.mode = .verify ∧ FrameStatus.success = .failure) := by
+          intro hc; rw [hp] at hc; cases hc.1
+        have hnoFailAssert : ¬(frame.mode = .assert ∧ FrameStatus.success = .failure) := by
+          intro hc; rw [hp] at hc; cases hc.1
+        rw [ite_eq_right hnoFailProof, ite_eq_right hnoFailVerify] at htail
+        dsimp only [bind, Except.bind, pure, Except.pure] at htail
+        rw [ite_eq_right hnoFailAssert] at htail
+        let run1 : FrameRun := { loop0.run with
+          state := stState
+          receipts := applyRefunds loop0.run.receipts loop0.run.st.refunds ++
+            [⟨FrameStatus.success, ⟨frame.limits.execution.toNat, 0⟩, []⟩]
+          st := { loop0.run.st with refunds := ∅ }
+          journal := { loop0.run.journal with refund := loop0.run.journal.refund + 0 } }
+        let loop1 : FrameLoop := { loop0 with run := run1 }
+        let loop2 : FrameLoop := match loop1.batch with
+          | some point =>
+            if FrameStatus.success = .failure then
+              if (loop0.batch.isSome ∧ !frame.flags.atomicBatch) then
+                { loop1 with run := run1.rollback point, batch := none }
+              else { loop1 with run := run1.rollback point, skip := true }
+            else if (loop0.batch.isSome ∧ !frame.flags.atomicBatch) then
+              { loop1 with batch := none } else loop1
+          | none => loop1
+        have hloop2_skip : loop2.skip = false := by
+          dsimp [loop2, loop1]
+          cases hlb : loop0.batch
+          · exact hloop0_skip
+          · dsimp only
+            split <;> exact hloop0_skip
+        have hloop2_payer : loop2.run.st.payer = none := by
+          dsimp [loop2, loop1]
+          cases hlb : loop0.batch
+          · exact hloop0_payer
+          · dsimp only
+            split <;> exact hloop0_payer
+        have hloop2_batch : ∀ p, loop2.batch = some p → p.run.st.payer = none := by
+          intro p hp_eq
+          dsimp [loop2, loop1] at hp_eq
+          cases hlb : loop0.batch with
+          | none =>
+            rw [hlb] at hp_eq
+            cases hp_eq
+          | some _ =>
+            rw [hlb] at hp_eq
+            dsimp only at hp_eq
+            split at hp_eq
+            · cases hp_eq
+            · cases hp_eq
+              exact hloop0_batch p hlb
+        let loop3 : FrameLoop := if loop2.prefixEnd.isNone ∧ loop2.run.st.payer.isSome then
+          { loop2 with prefixEnd := some ⟨index + 1, loop2.run⟩ } else loop2
+        have hloop3_skip : loop3.skip = false := by dsimp [loop3]; split <;> exact hloop2_skip
+        have hloop3_payer : loop3.run.st.payer = none := by
+          dsimp [loop3]; split <;> exact hloop2_payer
+        have hloop3_batch : ∀ p, loop3.batch = some p → p.run.st.payer = none := by
+          intro p hp_eq; dsimp [loop3] at hp_eq; split at hp_eq <;> exact hloop2_batch p hp_eq
+        exact runFrames_proof_payer rest (index + 1) loop3 run hrest hloop3_skip hloop3_payer
+          hloop3_batch htail
+
+/-- A frame transaction whose frames are all proof frames never succeeds.
+
+Every proof frame keeps the payer unset, so the final check rejects the transaction. -/
+theorem processFrameTransaction_all_proof_not_ok
+    {validation : FrameValidation} {fees : FrameFees} {baseFee blobBaseFee : Nat}
+    {state : State.TransactionState}
+    (hall : ∀ f ∈ env.tx.frames, f.mode = .proof) :
+    ∀ out, processFrameTransaction fork blockEnv validation env fees baseFee blobBaseFee
+      state precompiles ≠ .ok out := by
+  intro out h
+  unfold processFrameTransaction at h
+  obtain ⟨run, hrun, hrest⟩ := bind_ok_iff.mp h
+  have hpayer := runFrames_proof_payer (blockEnv := blockEnv) (env := env)
+    (gasPrice := fees.gasPrice) (precompiles := precompiles)
+    env.tx.frames 0 (.start env.tx state) run hall rfl rfl (fun _ hp => by cases hp) hrun
+  rw [hpayer] at hrest
+  cases hrest
+
 end Transactions
 
 end EthLib.Execution
