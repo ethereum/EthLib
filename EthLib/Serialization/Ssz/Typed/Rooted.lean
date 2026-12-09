@@ -238,9 +238,9 @@ def leafRoot {α : Type} [SszType α] (a : α) : Bytes :=
   --
   -- An element of a lawful type whose counts are bounded always has a root.
   --
-  -- A rooted sequence asks its element type to bound its counts.
+  -- The SSZ type of a rooted sequence asks its element type to bound its counts.
   --
-  -- So the zero node stands in only for an element type that is not lawful.
+  -- So under that type, the zero node stands in only for an element type that is not lawful.
   match root a with
   | .ok node => node
   | .error _ => zeroChunk
@@ -570,7 +570,9 @@ instance {α : Type} [SszType α] [SszType.CountsBounded α] {length : Nat} :
   --
   -- The root is read from the top level, and the proofs show that it is the root of the vector.
   --
-  -- The element type bounds its counts, so every element has a root, and no leaf is the zero node.
+  -- A lawful element type that bounds its counts gives every element a root.
+  --
+  -- So no leaf falls back to the zero node.
   root v := .ok (topOfLevels (depthFor (leafCapacity α length)) v.levels.get)
   encode v := encode v.elements
 

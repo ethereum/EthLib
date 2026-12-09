@@ -392,7 +392,9 @@ instance {switch fork : Fork} {α : Type} [SszType α] [SszType.CountsBounded α
   toValue l := toValue l.toForkList
   -- A decoded list builds its trees on the first read of the root or the first write.
   ofValue value := ofForkList <$> ofValue value
-  -- The element type bounds its counts, so every element has a root, and no leaf is the zero node.
+  -- A lawful element type that bounds its counts gives every element a root.
+  --
+  -- So no leaf falls back to the zero node.
   root l := do
     -- List[type, N]: `H(r || len)`, `r` the root of the leaves at the depth of the capacity.
     --
