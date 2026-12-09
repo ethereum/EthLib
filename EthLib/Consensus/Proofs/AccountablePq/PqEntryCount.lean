@@ -16,7 +16,9 @@ So the active count at the end is at most the active keys at the start plus the 
 
 This holds along a run that does not cross the upgrade to PQ.
 
-The upgrade to PQ adds no active validator, so the bound also holds at the PQ entry state.
+The upgrade to PQ adds no active validator.
+
+So the bound also holds for the active keys at the PQ entry state, with the churns of Gloas.
 -/
 
 @[expose] public section
@@ -107,7 +109,7 @@ theorem activeCount_le_windowActivations {g x u : ForkedBeaconState preset}
 
 The keys are those active at `x`, and the activations are those of the window from `x`.
 
-The window takes the churns of Gloas, as every window from PQ does. -/
+The window takes the churns of Gloas, since the run to the PQ entry state crosses Gloas. -/
 theorem referenceCount_le_of_enterPq {g x s t : ForkedBeaconState preset}
     -- A run from a genesis state `g` reaches `x`, and a branch continues it to `s`.
     (shared : Run config checks g x) (tail : Run config checks x s)

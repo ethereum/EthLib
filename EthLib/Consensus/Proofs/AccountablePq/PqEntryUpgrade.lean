@@ -16,7 +16,9 @@ A validator without a PQ registration exits at the current epoch.
 
 So it leaves every sum over the validators active from that epoch on.
 
-Sums that its moved exits can join grow by at most the effective balance of those validators.
+Sums that its moved exits can join grow by at most the stake, or the number, of those validators.
+
+The due consolidation credits after it are at most all credits before it.
 -/
 
 @[expose] public section
@@ -431,7 +433,7 @@ theorem fundedStake_upgradeToPq_le (computed : upgradeToPq config pre = .ok afte
     exact Or.inl (Or.inr ⟨activation, UInt64.lt_iff_toNat_lt.mpr (by omega)⟩)
   · exact Or.inr pending
 
-/-! ## Observables that grow by the moved exits -/
+/-! ## Observables that the moved exits change -/
 
 /-- Whether the upgrade to PQ moves the exit of the validator at an index to the current epoch.
 
@@ -476,8 +478,7 @@ theorem activeCount_upgradeToPq_le (computed : upgradeToPq config pre = .ok afte
   simp only [Array.getElem_toList]
   exact ite_le_ite (migrated_active holds _) _
 
-/-- The upgrade to PQ grows the stake active only at the previous epoch by at most the moved stake.
--/
+/-- The upgrade to PQ grows the previous-only stake by at most the moved stake. -/
 theorem previousOnlyStake_upgradeToPq_le (computed : upgradeToPq config pre = .ok after) :
     previousOnlyStake (⟨.pq, after⟩ : ForkedBeaconState preset) ≤
       previousOnlyStake (⟨.hegota, pre⟩ : ForkedBeaconState preset) + upgradeMovedStake pre := by
