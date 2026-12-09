@@ -1,0 +1,6 @@
+preset: minimal
+fork: pq
+runner: networking
+handler: gossip_attester_slashing
+suite: pyspec_tests
+case: gossip_attester_slashing__reject_index_out_of_range_2_before_unsorted_indices_1

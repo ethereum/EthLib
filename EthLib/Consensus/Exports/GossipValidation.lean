@@ -182,7 +182,10 @@ The sync committee has topics from Altair, and changes of BLS credentials from C
 Blob sidecars travel at Deneb and Electra, and column sidecars from Fulu on.
 
 Gloas adds four topics. -/
-def gossipValidationSpecified (fork : Fork) : String → Bool
+def gossipValidationSpecified (fork : Fork) (topic : String) : Bool :=
+  -- At PQ only the attester slashings are specified here.
+  (fork < .pq || topic == "attester_slashing") &&
+  match topic with
   | "attester_slashing" | "proposer_slashing" | "voluntary_exit" | "beacon_block"
   | "beacon_attestation" | "beacon_aggregate_and_proof" => true
   | "sync_committee" | "sync_committee_contribution_and_proof" => .altair ≤ fork
@@ -333,7 +336,7 @@ def gossipCaseStore {preset : Preset} {fork : Fork} (config : Config) (checks : 
 
 The caller gives the block hash of the payload of an envelope.
 
-Every topic is specified here up to Heze. -/
+Every topic is specified here up to Heze, and the attester slashings at PQ. -/
 def gossipValidationOf (blockHashOf : {preset : Preset} → {fork : Fork} → BlockHashOf preset fork)
     (args : String × String × ByteArray × ByteArray × List GossipBlockInput ×
     Option (UInt64 × Root) × String × List GossipInput × Option PyValue × Bool) :
@@ -341,7 +344,7 @@ def gossipValidationOf (blockHashOf : {preset : Preset} → {fork : Fork} → Bl
   let (name, fork, anchorState, anchorBlock, blocks, finalized, topic, inputs, replacements,
     verify) := args
   let preset ← presetOf name
-  let fork ← forkOf fork.toUTF8
+  let fork ← forkOf fork.toUTF8 .pq
   let config ← configWithValue name replacements
   let checks := if verify then SignatureChecks.bls else SignatureChecks.acceptAll
   unless gossipValidationSpecified fork topic do

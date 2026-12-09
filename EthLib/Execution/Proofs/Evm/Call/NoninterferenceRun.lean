@@ -974,9 +974,13 @@ private theorem checkSignerCode_agrees {signer : Address} {b1 b2 : Evm fork Mete
       | error e => simp [hk, bind, Except.bind] at h
       | ok bytes =>
         simp only [hk, bind, Except.bind] at h
-        split at h <;> cases h <;> exact hreads signer (by
+        have hmem : signer ∈ (recordAccountRead paid signer).state.accountReads := by
           simp [recordAccountRead, State.TransactionState.recordAccountRead,
-            Std.ExtTreeSet.mem_insert])
+            Std.ExtTreeSet.mem_insert]
+        split at h
+        · cases h
+          exact hreads signer hmem
+        · split at h <;> cases h <;> exact hreads signer hmem
     -- The code of the account is the same in both states, since the sets hold it.
     have hcode : accountCode (recordAccountRead { paid with state := s } signer) signer =
         accountCode (recordAccountRead paid signer) signer := by
@@ -995,8 +999,21 @@ private theorem checkSignerCode_agrees {signer : Address} {b1 b2 : Evm fork Mete
           (s.recordAccountRead signer) := by
         rw [hpaid]
         exact hrel.state.recordAccountRead signer
-      split at h <;> cases h <;> rename_i hd <;> simp only [hd, ↓reduceIte] <;>
+      -- Both states hold the same transient storage, so the vouch reads the same word.
+      have hvouch := hagree.getTransientStorage_eq signer
+        (Precompiles.Ecrecover.vouchSlot b1.message.data)
+      split at h
+      · rename_i hd
+        cases h
+        simp only [hd, ↓reduceIte]
         exact ⟨_, rfl, ⟨rfl, hagree⟩⟩
+      · rename_i hd
+        simp only [hd, Bool.false_eq_true, ↓reduceIte]
+        split at h <;> rename_i hv <;> cases h
+        · rw [ite_eq_left (by simpa [recordAccountRead, hvouch] using hv)]
+          exact ⟨_, rfl, ⟨rfl, hagree⟩⟩
+        · rw [ite_eq_right (by simpa [recordAccountRead, hvouch] using hv)]
+          exact ⟨_, rfl, ⟨rfl, hagree⟩⟩
 
 /-- A precompile that gives no frame gives none from a frame with another state. -/
 private theorem runPrecompile_none_withState {address : Nat} {g : Evm fork Meter}

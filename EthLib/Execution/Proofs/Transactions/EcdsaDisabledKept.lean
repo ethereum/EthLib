@@ -7,9 +7,15 @@ public import EthLib.Execution.Proofs.Transactions.EcdsaDisabled
 /-!
 # Proofs: a disabled ECDSA key stays disabled
 
-From Hegotá, an account whose code is an indicator of EIP-7851 has no ECDSA authority left.
+From Hegotá, an account whose code is an indicator of EIP-7851 loses its ECDSA authority.
+
+Its key signs no transaction and no authorization of EIP-7702.
 
 [EIP-7851][eip7851] makes that final: no rule gives the key its authority back.
+
+ECRECOVER still returns the address for a signature that the account vouches for, by EIP-8151.
+
+As EIP-8151 notes, only code that runs as the account writes that vouch.
 
 Three steps keep such an account at such an indicator:
 
@@ -41,24 +47,6 @@ variable {fork : Fork} {Meter : Type} [GasMeter Meter]
 def EcdsaDisabled (tx : TransactionState) (address : Address) : Prop :=
   ∃ code, tx.getCode (tx.getAccount address).codeHash = .ok code ∧
     isEcdsaDisabledDelegation code = true
-
-/-- Each code stored under the hash of an indicator of EIP-7851 is such an indicator.
-
-The statements over a transaction and a block assume it before each transaction.
-
-It fails only for an explicit collision of Keccak-256 with an indicator.
-
-It includes the assumption that no indicator has the hash of the empty code. -/
-def IndicatorsStored (tx : TransactionState) : Prop :=
-  ∀ delegate code, tx.getCode (keccak256 (ecdsaDisabledIndicator delegate)) = .ok code →
-    isEcdsaDisabledDelegation code = true
-
-/-- Codes stored as indicators rule out an indicator with the hash of the empty code. -/
-theorem IndicatorsStored.notEmpty {tx : TransactionState} (h : IndicatorsStored tx) :
-    IndicatorsNotEmpty := by
-  intro delegate he
-  have := h delegate .empty (by rw [he]; simp [TransactionState.getCode])
-  simp [isEcdsaDisabledDelegation, DELEGATION_SIZE] at this
 
 /-- The record of an indicator keeps every disabled key disabled. -/
 theorem ecdsaDisabled_selfDelegateState {tx : TransactionState} {address : Address}

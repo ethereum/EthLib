@@ -65,7 +65,9 @@ theorem checkSignerCode_eq_error {signer : Address} {evm : Evm fork Meter} {e : 
       exact ⟨se, rfl, rfl⟩
     | ok code =>
       simp only [Except.mapError, bind, Except.bind]
-      split <;> intro h <;> cases h
+      split
+      · intro h; cases h
+      · split <;> intro h <;> cases h
 
 /-- A precompile fails only when the state lacks the code of an account. -/
 theorem runPrecompile_eq_error_code {address : Nat} {evm : Evm fork Meter} {e : EvmError}

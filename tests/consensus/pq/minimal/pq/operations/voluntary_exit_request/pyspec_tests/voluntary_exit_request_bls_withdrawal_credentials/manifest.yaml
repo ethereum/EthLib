@@ -1,0 +1,6 @@
+preset: minimal
+fork: pq
+runner: operations
+handler: voluntary_exit_request
+suite: pyspec_tests
+case: voluntary_exit_request_bls_withdrawal_credentials

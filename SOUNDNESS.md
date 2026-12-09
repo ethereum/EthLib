@@ -88,15 +88,15 @@ The report itself also prints the number of rules at each fork.
 <!-- generated: proof-coverage -->
 | Fork | Rules touched | Rules characterized |
 |------|------|------|
-| phase0 | 1478 | 15 |
-| altair | 1496 | 15 |
-| bellatrix | 1507 | 15 |
-| shapella | 1517 | 15 |
-| dencun | 1531 | 15 |
-| pectra | 1556 | 15 |
-| fusaka | 1561 | 15 |
-| glamsterdam | 1682 | 17 |
-| hegota | 1676 | 17 |
+| phase0 | 1477 | 15 |
+| altair | 1495 | 15 |
+| bellatrix | 1506 | 15 |
+| shapella | 1516 | 15 |
+| dencun | 1530 | 15 |
+| pectra | 1555 | 15 |
+| fusaka | 1560 | 15 |
+| glamsterdam | 1681 | 17 |
+| hegota | 1675 | 17 |
 <!-- end generated -->
 
 The table has no column for PQ.
@@ -2080,6 +2080,9 @@ The write of the pending code hashes keeps it too (`ecdsaDisabled_writePendingCo
 That assumption fails only for an explicit collision of Keccak-256 with an indicator.
 From Cancun, a transaction, a frame transaction and a block keep each account that holds an indicator (`processTransaction_holdsIndicator`, `processFrameTransaction_holdsIndicator`, `stateTransition_holdsIndicator`, in `Proofs/Transactions/IndicatorsKept.lean` and `Proofs/Blocks/IndicatorsKept.lean`).
 So a key that EIP-7851 disabled before a block stays disabled after it (`stateTransition_ecdsaDisabled`).
+Disabled means that the key signs no transaction and no authorization (`Proofs/Transactions/EcdsaDisabled.lean`).
+From Hegotá, ECRECOVER returns the address of such an account only when the account vouches for the call in its own transient storage, by EIP-8151 (`output_checkSignerCode_of_isEcdsaDisabledDelegation`).
+As EIP-8151 notes, only TSTORE in code that runs as the account writes that storage, so the key alone gets no address back; no theorem here states that.
 These theorems assume `IndicatorsStored` before each transaction, and the last one after the block too.
 The frame-transaction and block theorems also take `IndicatorsNotEmpty`.
 SETSELFDELEGATE may change the delegate of such an account, never its marker, so the key stays disabled.
@@ -10327,6 +10330,21 @@ At the fork to Gloas, a pending deposit with builder credentials and a valid sig
 [EIP-7732](https://eips.ethereum.org/EIPS/eip-7732#fork-transition) still says that the key of an existing or pending validator is never converted.
 EthLib follows the later rule of the consensus layer, which keeps the two registries apart, as [EIP-8282](https://eips.ethereum.org/EIPS/eip-8282#motivation) describes.
 [EIPs#12627](https://github.com/ethereum/EIPs/pull/12627), still open, brings that rule to EIP-7732.
+
+From Heze, a validator whose withdrawal credentials have the prefix `0x01` can register PQ data (`processValidatorPqRegistrationRequest`, `Consensus/Transition/PqRegistrations.lean`).
+[EIP-8483 at `430e1563`](https://github.com/ethereum/EIPs/blob/430e1563bfa9825a9b0d724d15a557196815e255/EIPS/eip-8483.md#validators-without-compounding-withdrawal-credentials) still accepts only the prefix `0x02`.
+EthLib follows the later rule of the consensus layer, which accepts both prefixes ([consensus-specs `bfc0d92d6`](https://github.com/ethereum/consensus-specs/blob/bfc0d92d6f4e025a8c0e46269cee16bdf3ddd977/specs/heze/beacon-chain.md#new-process_validator_pq_registration_request)).
+The `pq` branch of consensus-specs, at [`901d0903e`](https://github.com/ethereum/consensus-specs/blob/901d0903e7f59fba1243f9ad3bd8e2d490560360/specs/heze/beacon-chain.md#new-process_validator_pq_registration_request), the pin of `tests/consensus/pq`, still requires `0x02` at Heze; no pinned vector reaches the difference.
+A later switch to compounding credentials leaves the registrations as they are (`switchToCompoundingValidator`, `Consensus/Mutators.lean`).
+
+From PQ, a legacy deposit names the leanXMSS key derived from its BLS key, and no signature is checked.
+[EIP-8530 at `94433ac7`](https://github.com/ethereum/EIPs/blob/94433ac718cc93de3a0cc1ce674c019ccd4d1d5f/EIPS/eip-8530.md#execution-requests) states only what a legacy deposit to a new key does; a legacy deposit to a known key keeps the earlier top-up rule, which sets no condition on its withdrawal credentials.
+The `pq` branch of consensus-specs at `901d0903e` does the same, for [validators](https://github.com/ethereum/consensus-specs/blob/901d0903e7f59fba1243f9ad3bd8e2d490560360/specs/_features/pq/beacon-chain.md#modified-apply_pending_deposit) and for [builders](https://github.com/ethereum/consensus-specs/blob/901d0903e7f59fba1243f9ad3bd8e2d490560360/specs/_features/pq/beacon-chain.md#modified-process_builder_deposit_request), and so does EthLib.
+For a validator that is `applyPendingDeposit` (`Consensus/Transition/Operations.lean`), and for a builder `applyBuilderDeposit` (`Consensus/Transition/BuilderRequests.lean`).
+The derived key is public once the BLS key is, so anyone can deposit to it first, with credentials of their own.
+A legacy deposit sent after that tops up the validator or builder that the first deposit made, and the amount goes to the withdrawal credentials of that first deposit, or for a builder to its execution address.
+A preregistration of the derived key with other credentials instead makes the legacy deposit change nothing, and its amount is credited to no validator or builder (`usePreregistration`, `useBuilderPreregistration`, `Consensus/Transition/Preregistrations.lean` and `Consensus/Transition/BuilderRequests.lean`).
+[EIPs#12817](https://github.com/ethereum/EIPs/pull/12817), still open, proposes to credit a legacy top-up only when the credentials match, or for a builder the execution address.
 
 A creation at an address that holds storage but no code and nonce 0 has two readings.
 [EIP-7610](https://github.com/ethereum/EIPs/blob/d2be3735b2f894e1e35f54de408159b5c7e14a94/EIPS/eip-7610.md#specification), in Last Call, makes it fail at every fork, but no fork activates it: Glamsterdam declined it ([EIP-7773 at `f9976e6`](https://github.com/ethereum/EIPs/blob/f9976e6848a26919b98369d5ed21dc2d5fd7aca1/EIPS/eip-7773.md#declined-for-inclusion)).

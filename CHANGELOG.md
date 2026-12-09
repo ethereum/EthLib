@@ -15,6 +15,9 @@ Not yet released.
   `ptcMajority_iff` (`Consensus/Proofs/ForkChoice/PayloadVotes.lean`) reads the threshold at the length of the votes; `setPtcVotes_ok`, `recordPtcVotes_ok`, `SameVotes` and its frame lemmas are new too.
   `Store.VotesSized` and `Store.Reachable.votesSized` (`StoreEntries.lean`): in a reachable store each vote has one entry per position of the committee at the fork of the store; `ptcCounts_le_of_reachable` (`Consensus/Proofs/BeaconApi/Debug.lean`) uses it.
 
+- In Lean on the PQ branch, every call and creation keeps each code under the hash of an EIP-7851 indicator an indicator (part of [#5604](https://github.com/ethereum/EthLib/issues/5604)).
+  `indicatorsStored_processMessage` and `indicatorsStored_processCreateMessage` (`Execution/Proofs/Evm/Call/IndicatorsStored.lean`, new) keep `IndicatorsStored`, whether or not the message ends with an error, under `OutputsApart`: no frame of the run outputs a code that collides with an indicator, an assumption on Keccak-256.
+  `IndicatorsStored` and `IndicatorsStored.notEmpty` move from `Execution/Proofs/Transactions/EcdsaDisabledKept.lean` to `Execution/Proofs/State/CodeAvailability.lean`, in the same namespace.
 - In Lean on the PQ branch, from PQ an honest block passes after a parent payload that may carry execution requests (part of [#5627](https://github.com/ethereum/EthLib/issues/5627)).
   `processBlock_honestBlock_of_pq_le` (`Consensus/Proofs/HonestBlock.lean`, new) runs the block of honest attestations from PQ, with the parent payload and the withdrawals as assumptions, and flags each honest member of each committee.
   `stateBeforeOperations_honestBlock_of_pq_le` (`Consensus/Proofs/HonestBlockInput.lean`, new) runs the steps before the operations after such a payload, and keeps what the attestations read of the state after it.
@@ -33,6 +36,12 @@ Not yet released.
   `secp256k1Verifier_eq_true_iff` (`Execution/Proofs/Evm/Secp256k1Verifier.lean`, new): a proof `v ‖ r ‖ s` is accepted exactly when it has 65 bytes, `v ≤ 1`, `s` is low, ECDSA verifies `(r, s)` under a point whose address is the key, and the point `R` that verification rebuilds is `(r, y)` with `y` of parity `v`.
   `proveWithProtocolVerifier_secp256k1_of_recover`, `_of_verify` (for every `r` with `p ≤ r + n`, under one of the two ids) and `_of_sign` give the claim once the gas covers 3000.
   `Ecdsa.recover_eq_ok_iff_verify` (`Cryptography/Proofs/Secp256k1/Recovery.lean`, new) states recovery as verification that also pins `R`.
+- On the PQ branch, `tests/consensus/pq/` holds the 123 PQ cases of consensus-specs `pq` at 901d0903, up from 19.
+  They add block operations, epoch steps, sanity and random blocks, and gossip of attester slashings.
+  `bindings/python/tests/consensus/test_pq_vectors.py` runs them all.
+  The operation export runs the handlers `voluntary_exit_request`, `validator_preregistration_request` and `builder_preregistration_request` from PQ, and `randao` at every fork.
+  The epoch export runs `preregistration_expiry` from PQ.
+  Gossip validation accepts the fork PQ for the topic `attester_slashing` only.
 - On the PQ branch, the 26 leanSPHINCS verification cases of leanVM at 7784c66c, the commit that the lakefile pins, are pinned in `tests/cryptography/leansphincs/`; no test reads them yet, since the executable leanSPHINCS check of EIP-8141 still rejects every signature (part of [#5604](https://github.com/ethereum/EthLib/issues/5604)).
 - In Lean on the PQ branch, a frame transaction and a transaction delete their marked accounts by one rule ([#5604](https://github.com/ethereum/EthLib/issues/5604)).
   `Execution/Proofs/Transactions/FrameMarks.lean` (new): `processFrameTransaction_deletesMarked` (from Glamsterdam, every marked account was created in the transaction and ends with nonce 0, no code and no storage, keeping the balance it has after the two credits of the fees, `FramePaid`; every other account reads as after those credits), `processFrameTransaction_deletesNone` (from the provisional fork, the state at the end is the state after the credits), and the loop facts `executeFrame_marked`, `markSteps_created`, `markSteps_none` and `processFrameTransaction_eq_ok`.
@@ -2766,6 +2775,11 @@ Not yet released.
   `setPtcVotes_ok` replaces `setPtcVotes_get_of_mem` and `setPtcVotes_get_of_not_mem`; the vote result of `onPayloadAttestationMessage` reads votes with `[i]?`; `shouldExtendPayload_of_timely` and the `isAncestor_full_getHead_of_timely` theorems take the threshold at the length of the votes.
   `ptcCounts_le` (`Consensus/Proofs/BeaconApi/Debug.lean`) takes `store.VotesSized`.
 
+- In Lean on the PQ branch, from Hegotá ECRECOVER returns a signer whose code check fails when the signer vouches for the call, by [EIP-8151 at 78597b80](https://github.com/ethereum/EIPs/blob/78597b809ff30dec636687e60885710b3d227972/EIPS/eip-8151.md#vouched-signatures) (part of [#5604](https://github.com/ethereum/EthLib/issues/5604)).
+  `checkSignerCode` (`Execution/Evm/Call/MessageCall.lean`) keeps the address when the transient storage of the signer holds a non-zero word at `vouchSlot` of the call data; the read costs no gas, adds no accessed address and records nothing in the block access list.
+  `VOUCH_PREFIX` and `vouchSlot` (`Execution/Evm/Precompiles/Ecrecover.lean`, new): the slot is `keccak256(VOUCH_PREFIX ‖ hash ‖ v ‖ r ‖ s)` over the four words as the precompile reads them.
+  `output_checkSignerCode_of_isEcdsaDisabledDelegation` (`Execution/Proofs/Transactions/EcdsaDisabled.lean`) now concludes an empty output or a vouch that keeps the output; `output_checkSignerCode_of_isEcdsaDisabledDelegation_of_unvouched` (new) gives the empty output when there is no vouch.
+  The citations of EIP-8151 move to 78597b80.
 - In Lean on the PQ branch, `HonestBlock.parentRequests` (`Consensus/Proofs/HonestBlockInput.lean`) holds from Gloas to Heze, and from PQ on an empty parent only, where it held from Gloas (part of [#5627](https://github.com/ethereum/EthLib/issues/5627)).
   From PQ the full parent payload of an honest block may carry execution requests.
   `stateBeforeOperations_honestBlock`, `stateBeforeOperations_honestBlock_deposits`, `processBlock_honestBlock` and `processBlock_honestBlock_honestSlotAggregate` take `noParentRequests`: from PQ the parent payload carries no request.
@@ -2956,7 +2970,7 @@ Not yet released.
 
 - In Lean, the pending deposits of an epoch succeed at PQ too ([#5627](https://github.com/ethereum/EthLib/issues/5627)).
   `processPendingDeposits_total` and `processPendingBalances_total` (`Consensus/Proofs/Transition/Totality/PendingDeposits.lean`) take, from PQ, that the current epoch plus `MIN_VALIDATOR_WITHDRAWABILITY_DELAY` fits in 64 bits, in place of the premise that the fork is before PQ.
-  A legacy deposit at PQ reads that sum as the withdrawable epoch of the validator it makes; from PQ no deposit signature is checked, and a legacy top-up reads the validator it finds.
+  A legacy deposit at PQ reads that sum as the withdrawable epoch of the validator it makes; from PQ no deposit signature is checked.
   `applyPendingDeposit_exists_ok_any_fork` (new) states one deposit at every fork, and `applyPendingDeposit_exists_ok` is its case before PQ.
   Migration: pass the absurd function of the old premise.
 - In Lean, the a priori evidence of the fast confirmation rule's start theorems holds at every fork, Gloas included; on the PQ branch, at PQ too under the assumptions of the upgrade (part of [#2056](https://github.com/ethereum/EthLib/issues/2056)).
@@ -3204,7 +3218,7 @@ Not yet released.
   `Config.WithdrawalDelaysOrdered` (`Transition/UpgradePq.lean`) says that `UNREGISTERED_VALIDATOR_WITHDRAWABILITY_DELAY` is at least `MIN_VALIDATOR_WITHDRAWABILITY_DELAY`, and `Config.withdrawalDelaysOrdered_mainnet` and `Config.withdrawalDelaysOrdered_minimal` prove it for both configurations.
   `Config.WithdrawalDelayPositive` says that `MIN_VALIDATOR_WITHDRAWABILITY_DELAY` is at least one epoch, so that from PQ a legacy deposit makes a validator that is not yet withdrawn at the next epoch; `Config.withdrawalDelayPositive_mainnet` and `Config.withdrawalDelayPositive_minimal` prove it.
   The pending-deposit funding lemmas take it from PQ, and `BlockReplay` takes it in place of `0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat` (the same statement), so the replay has one withdrawal-delay assumption.
-  New at every fork: `applyPendingDeposit_known_registry` (a deposit to a key that a validator has keeps the registry, and adds its amount or changes nothing), `depositTargetStatus_applyPendingDeposit_of_ne_or_held` (a deposit keeps the status of a key that a validator already had, and of any key whose registry form differs from that of the deposit) and `depositTargetStatus_ok_of_applyPendingDeposit` (the status at a key succeeds before a deposit when it succeeds after it, with the same result or both tests negative).
+  New at every fork: `applyPendingDeposit_known_registry` (a deposit to a key that a validator has keeps the registry and adds its amount), `depositTargetStatus_applyPendingDeposit_of_ne_or_held` (a deposit keeps the status of a key that a validator already had, and of any key whose registry form differs from that of the deposit) and `depositTargetStatus_ok_of_applyPendingDeposit` (the status at a key succeeds before a deposit when it succeeds after it, with the same result or both tests negative).
   `PassPendingDepositsFacts.statusOk` holds at every fork: it no longer takes `fork < .pq`.
   New: `ActivationExitOrPassed` (every validator activates no later than it exits, or its exit has passed), with `Run.activationExitOrPassed` and `Run.exit_activated_or_passed` (a validator with an assigned exit has reached its activation epoch, or its exit has passed) at every fork, PQ included, where a validator can exit before it activates.
   `Run.slashed_activated`, `Run.slashed_activation_assigned` and `newly_slashed_count_le` hold at every fork: they no longer take `beforePq`.
@@ -4076,11 +4090,11 @@ Not yet released.
   - From PQ a deposit to a new key needs no signature (`depositSignatureAccepted`).
     Its validator takes the VRF root of the deposit, and the validator of a legacy deposit exits at once and becomes withdrawable after `MIN_VALIDATOR_WITHDRAWABILITY_DELAY` epochs, without churn (`DepositExtras`, `depositExtras`, `checkDepositExtras`, `computeDepositVrfRoot`).
     `getValidatorFromDeposit`, `addValidatorToRegistryAltair` and `addValidatorToRegistry` take these extras as a last argument, `DepositExtras.none` by default.
-  - From PQ a legacy deposit tops up only a validator with the same withdrawal credentials, since anyone can make a regular deposit for the derived key (`topUpRefused`), as a proposed change to EIP-8530 states (ethereum/EIPs#12817).
+  - From PQ a legacy deposit to a known key tops up its validator, whatever its withdrawal credentials; `SOUNDNESS.md` describes what that allows.
   - From PQ the excess balance that the chain queues as a deposit carries a zero signature field (`internalDepositSignature`).
   - `Frame.keysOfFork` now holds at every fork, and `Validator.zeroPubkey` is removed.
     The law `addValidatorToRegistry` of `EpochFrameBaseLaws` takes any extras, and the freshness of `depositRegistryKey fork pubkey`.
-  - `applyPendingDeposit_cases` states the third case with `depositRegistryKey`, `depositSignatureAccepted` and `depositExtras`, and `DepositDroppable` also holds for a legacy deposit of PQ.
+  - `applyPendingDeposit_cases` states the third case with `depositRegistryKey`, `depositSignatureAccepted` and `depositExtras`.
   - Some theorems now take that the fork is before PQ, since from PQ a legacy deposit makes its validator exit within the epoch: `depositTargetStatus_applyPendingDeposit`, `processPendingDeposits_postponed`, `processPendingDeposits_postponed_epochs`, `applyPendingDeposit_known`, `applyPendingDeposit_known_balances`, `applyPendingDeposit_exists_ok`, `processPendingDeposits_total`, `processPendingBalances_total`, `processEpoch_exits_of_electra`, `EpochStage.Edge.activationExitOrder`, `EpochStage.Edge.exit_withdrawable_delay`, `ActivationExitOrder.applyPendingDeposit`, `deposit_prefix_facts`, `reservedReplay_processPendingDeposits_frame` and `PinDrift.Internal.processPendingDeposits_exited_balance`.
     The fields `used`, `appliedFilter`, `movedFilter` and `statusOk` of `PassPendingDepositsFacts` hold before PQ.
   - `balanceNotRaised_processPendingDeposits` and the inactivity leak theorems that read the pending deposits name each deposit by `depositRegistryKey`.
@@ -4090,7 +4104,7 @@ Not yet released.
     A request whose credentials differ from those of the preregistration changes nothing, and a matching request removes the preregistration.
   - `applyBuilderDeposit` finds the builder by `depositRegistryKey`, so the 48-byte key field of a builder holds the request form from PQ.
     From PQ a new builder needs no signature, and the builder of a legacy deposit starts to exit at once.
-  - From PQ a legacy deposit tops up only a builder with the same execution address, as a proposed change to EIP-8530 states (ethereum/EIPs#12817).
+  - From PQ a legacy deposit to a known key tops up its builder, whatever its execution address.
   - `processBuilderDepositRequest_builders` and `processBuilderDepositRequest_eq` also let the preregistrations of builders change.
   - `builderBalanceSum_processBuilderDepositRequest_known` and `builderBalanceSum_processBuilderDepositRequest_new` become `builderBalanceSum_applyBuilderDeposit_known` and `builderBalanceSum_applyBuilderDeposit_new`, and `processBuilderDepositRequest_error_of_le` becomes `applyBuilderDeposit_error_of_le`.
     `processBuilderDepositRequest_of_invalid` takes that the fork is before PQ.
@@ -4195,9 +4209,11 @@ Not yet released.
     `ofElements_map_of_mem`, `SszFields.ofValues_toValues_prod`, `ofValues_toValues_presentFieldsProd` and `SszType.forkContainer_ofValue_toValue` are the read-back lemmas the lawful instances now share.
 
 - In Lean and Python, Heze gains EIP-8483, the registration of post-quantum (PQ) data.
-  - A validator PQ registration request registers 64 bytes of PQ data for a validator that has not started to exit, has compounding credentials and sends it from its withdrawal address, unless the first 32 bytes are already registered by another validator.
+  - A validator PQ registration request registers 64 bytes of PQ data for a validator that has not started to exit, has credentials that name an execution address (prefix `0x01` or `0x02`) and sends it from that address, unless the first 32 bytes are already registered by another validator.
     A builder PQ registration request registers 32 bytes for a builder that has not started to exit and sends it from its execution address, unless the data is already registered.
     A new request of the same owner replaces its data (`processValidatorPqRegistrationRequest`, `processBuilderPqRegistrationRequest`, `Consensus/Transition/PqRegistrations.lean`).
+    [EIP-8483 at 430e1563](https://github.com/ethereum/EIPs/blob/430e1563bfa9825a9b0d724d15a557196815e255/EIPS/eip-8483.md#validators-without-compounding-withdrawal-credentials) still accepts only `0x02`; EthLib follows the later consensus rule, and `SOUNDNESS.md` records the difference.
+    The vectors in `tests/consensus/heze_pq_registration/` come from consensus-specs master at bfc0d92d6.
   - From Heze, `initiateValidatorExit` and a consolidation remove the registration of the validator, and `initiateBuilderExit` removes the registration of the builder key (`removeValidatorPqRegistration`, `removeBuilderPqRegistration`).
   - The parent payload runs the two lists after the builder exits, checks their counts against the presets, and counts them in `ExecutionRequests.isEmpty` and `ExecutionRequests.count`.
     A full parent of a slot before the Heze fork epoch commits to Gloas requests: its requests must hold no PQ registration, which fails with the new error `preForkParentPqRegistrations` (code 90), and their root is that of their Gloas form (`parentRequestsRoot`, `ExecutionRequests.toGloas`).
