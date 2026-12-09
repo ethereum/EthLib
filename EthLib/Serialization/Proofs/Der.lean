@@ -13,7 +13,9 @@ This module proves what the DER reader accepts, value by value and type by type.
 
 The reader is stated against X.690 itself, in terms of octets and numbers.
 
-For `0 < r, s < 2^256`, the ECDSA encoder gives the unique DER SEQUENCE of the INTEGERs r and s.
+For r and s in [1, 2 ^ 256), the ECDSA encoder gives the unique DER signature of `(r, s)`.
+
+The ECDSA decoder accepts exactly these encodings.
 -/
 
 @[expose] public section
@@ -2003,7 +2005,9 @@ theorem validate_set_ok_iff {value : Value} (tag : value.tag = 49) :
 
 Rule 1 of BIP 62 asks for strict DER, which its section [DER encoding][bip62der] spells out.
 
-A positive number gets a leading zero byte exactly when its first nonzero byte is `0x80` or more.
+X.690 §8.3.2 forbids a leading `0x00` unless the next byte is `0x80` or more.
+
+So a positive number gets a leading zero byte exactly when its first nonzero byte is `0x80` or more.
 
 The decoder accepts a signature only when the encoder writes the same bytes back.
 
@@ -2101,19 +2105,23 @@ theorem exists_derByteCount {n : Nat} (hn : n < 2 ^ 256) :
     · exact ih (by omega) (by omega)
         (by rw [show 8 * k - 1 = 8 * (k + 1 - 1) - 1 by omega]; omega)
 
-/-- Content octets of a positive INTEGER in the 256-bit scalar range (X.690 §8.3). -/
+/-- The minimal DER INTEGER content of `n` (X.690 §8.3), for EthLib's range `0 < n < 2 ^ 256`. -/
 def IsScalarContent (n : Nat) (bytes : List UInt8) : Prop :=
   0 < n ∧ n < 2 ^ 256 ∧ ByteOrder.ofBE bytes = n ∧
-    -- A positive value fits in the signed width, and a shorter nonempty width cannot hold it.
+    -- `n` is below `2 ^ (8 * length - 1)`, so the first content bit is 0.
+    --
+    -- One octet fewer would not hold `n` with that bit clear.
     1 ≤ bytes.length ∧ bytes.length ≤ 33 ∧ n < 2 ^ (8 * bytes.length - 1) ∧
     (bytes.length = 1 ∨ 2 ^ (8 * (bytes.length - 1) - 1) ≤ n)
 
 /-- The complete DER encoding of two positive 256-bit scalars (RFC 3279 §2.2.3). -/
 def IsEcdsaSignature (r s : Nat) (signature : ByteArray) : Prop :=
   ∃ rb sb : List UInt8, IsScalarContent r rb ∧ IsScalarContent s sb ∧
-    -- Two INTEGER headers add four octets to the contents (X.690 §8.9).
+    -- Each INTEGER adds a tag and a short length, four octets in all (X.690 §§8.1, 8.9.2).
     --
-    -- The sum is at most 70, so all three lengths use the short form (X.690 §§8.1.3.4, 10.1).
+    -- The SEQUENCE length is at most 70 and each INTEGER length at most 33.
+    --
+    -- So all three lengths use the short form (X.690 §§8.1.3.4, 10.1).
     signature = ⟨([0x30, UInt8.ofNat (rb.length + sb.length + 4), 0x02, UInt8.ofNat rb.length]
       ++ rb ++ [0x02, UInt8.ofNat sb.length] ++ sb).toArray⟩
 
