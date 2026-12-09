@@ -4,11 +4,11 @@ public import EthLib.Cryptography.Proofs.Hash.Keccak.OneBlock
 public import EthLib.Cryptography.Proofs.Indifferentiability
 
 /-!
-# Proofs: Keccak-256 as a random oracle, under a hypothesis
+# Proofs: Keccak-256 as a random oracle
 
 Many security bounds of EthLib model Keccak-256 as a random oracle on byte strings.
 
-This file states the hypothesis that carries such a bound to the sponge over a random permutation.
+This file states the property that carries such a bound to the sponge over a random permutation.
 
 The bound is the one of [Bertoni, Daemen, Peeters, Van Assche, Eurocrypt 2008][sponge], §4.3.
 
@@ -37,7 +37,7 @@ def keccak256Cost (msg : ByteArray) : ℕ :=
 theorem one_le_keccak256Cost (msg : ByteArray) : 1 ≤ keccak256Cost msg :=
   Nat.le_add_left 1 _
 
-/-- **The hypothesis that Keccak-256 behaves as a random oracle.**
+/-- **Keccak-256 behaves as a random oracle.**
 
 The padded sponge over a uniform permutation is indifferentiable from a random oracle.
 
@@ -53,20 +53,18 @@ Their §3.3 asks only for an injective padding whose last block is not zero, whi
 
 Their distinguisher may ask for outputs of any length, and the one here only for 256 bits.
 
-EthLib proves it over a uniform permutation, for pad10*1 itself.
-
-Theorems that use it take it as an argument. -/
+EthLib proves it over a uniform permutation, for pad10*1 itself. -/
 def Keccak256Indifferentiable : Prop :=
   Indifferentiable (fun π msg => Id.run (keccak256With (fun S => pure (π S)) msg)) keccak256Cost
     (spongeBound 1088 512)
 
-/-- **The hypothesis from the exact term of Bertoni et al.**
+/-- **The statement from the exact term of Bertoni et al.**
 
 It needs indifferentiability with the exact term of their Lemma 5, for `r = 1088` and `c = 512`.
 
 Their Theorem 2 allows every bound above that term, for a cost below `2^c`.
 
-The closed form bounds the exact term, so the hypothesis follows. -/
+The closed form bounds the exact term, so the statement follows. -/
 theorem keccak256Indifferentiable_of_spongeExact
     (h : Indifferentiable (fun π msg => Id.run (keccak256With (fun S => pure (π S)) msg))
       keccak256Cost (spongeExact 1088 512)) :
@@ -75,7 +73,7 @@ theorem keccak256Indifferentiable_of_spongeExact
 
 /-- **A random-oracle bound on Keccak-256, carried to the sponge.**
 
-Assume the hypothesis above, and take a game that costs at most `N`.
+Assume the statement above, and take a game that costs at most `N`.
 
 Let `δ` bound its image in the random-oracle model, for every simulator that asks once per call.
 

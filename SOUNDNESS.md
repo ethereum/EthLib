@@ -1538,7 +1538,7 @@ These bounds hold in the random permutation model only.
 Keccak-f[1600] is one fixed permutation, and treating it as a uniform one is a heuristic that EthLib assumes and does not prove.
 
 The bounds that model Keccak-256 as a random oracle on byte strings can be carried to the sponge over a uniform permutation.
-That carrying rests on the hypothesis below.
+That carrying rests on the indifferentiability below, which EthLib proves.
 `Proofs/Indifferentiability.lean` defines indifferentiability from a random oracle, after Definition 1 of [Bertoni, Daemen, Peeters and Van Assche](https://keccak.team/files/SpongeIndifferentiability.pdf), §2, without its bounds on running times.
 Its simulator asks the random oracle at most once per call.
 The simulator of their §4.3, Algorithm 3, does so, adapted to a 256-bit oracle that leaves it to draw the other output bits.
@@ -1549,15 +1549,15 @@ Let each hash call cost at least 1.
 `Indifferentiable.prEvent_le_add` applies indifferentiability to a computation that calls only the hash, at a cost of at most `N`.
 It runs with the hash over the permutation, or with a random oracle from an empty cache.
 Each event has chances in the two runs at most the bound for `N` apart, since the image never asks the simulator.
-`Keccak256Indifferentiable` (`Proofs/Hash/Keccak/Indifferentiability.lean`) is the hypothesis for Keccak-256.
+`Keccak256Indifferentiable` (`Proofs/Hash/Keccak/Indifferentiability.lean`) states it for Keccak-256.
 Its bound is the closed form of equation (6) of Bertoni et al.
 For a cost `N`, it is `((1 - 2^-1088) N^2 + (1 + 2^-1088) N) / 2^513`.
 Their Theorem 2 rests on the exact term of their Lemma 5, `spongeExact`.
 Their equation (6) approximates that term by the closed form, for `N` well below `2^512`.
 `spongeExact_le_spongeBound` (`Proofs/Indifferentiability.lean`) proves that the closed form bounds the exact term, at every rate, capacity and cost.
-So `keccak256Indifferentiable_of_spongeExact` derives the hypothesis from the same statement with the exact term.
-EthLib proves the hypothesis with the closed form, but not with the exact term, and no theorem of the trie proofs uses it yet.
-`keccak256Indifferentiable` (`Proofs/Hash/Keccak/SpongeTight.lean`) proves it, with no hypothesis beyond the uniform permutation.
+So `keccak256Indifferentiable_of_spongeExact` derives it from the same statement with the exact term.
+`keccak256Indifferentiable` (`Proofs/Hash/Keccak/SpongeTight.lean`) proves it with the closed form, with no hypothesis beyond the uniform permutation.
+EthLib does not prove it with the exact term, and no theorem of the trie proofs uses it.
 It is the Keccak-256 instance of `indifferentiable_spongeHash_tight` (`Proofs/Sponge/TightIndifferentiability.lean`), whose simulator is the one of the weaker bound below.
 For a cost `N`, its bound is `C(N, 2) / 2^1600 + G + C(N, 2) / 2^1344`, with `G = 1 - prod_{j = 1}^{N} (1 - j / 2^512)`.
 `spongeTightBound_keccak256_le` proves that this bound is at most the closed form at the sizes of Keccak-256, with equality at `N = 1`.
