@@ -5,7 +5,7 @@ public import EthLib.Serialization.Proofs.Ssz.Codec.RoundTrip
 public import Std.Data.TreeMap.Raw.WF
 public import Std.Data.TreeMap.Raw.Lemmas
 public import Std.Data.String.ToNat
-public import EthLib.Base.Proofs.Json
+public import EthLib.Base.Proofs.Json.Object
 import EthLib.Base.Proofs.Toolchain.JsonBasic
 
 /-! Reading back what the JSON mapping writes, and what the mapping does not pin down. -/
