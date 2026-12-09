@@ -738,19 +738,17 @@ private theorem blockKeeps_processOperations {body : BeaconBlockBody preset fork
 private theorem blockKeeps_processBlock {block : BeaconBlock preset fork}
     (computed : processBlock config checks engine state block = .ok after) :
     BlockKeeps state after := by
-  obtain ⟨_, last, started, operatedOk, -, synced⟩ := processBlock_operationsInput computed
+  obtain ⟨run, rfl⟩ := processBlock_ok computed
   -- The steps before the operations, each of which keeps the relation.
-  have head := started.step_of BlockKeeps BlockKeeps.refl (fun one two => one.trans two)
+  have head := (OperationsInput.of_run run.input).step_of BlockKeeps BlockKeeps.refl
+    (fun one two => one.trans two)
     (fun _ ok => blockKeeps_processParentExecutionPayload ok)
     (fun ok => blockKeeps_processBlockHeader ok) (fun _ ok => blockKeeps_processBlockExecution ok)
     (fun ok => blockKeeps_processRandao ok) (fun _ ok => blockKeeps_processEth1Data ok)
   -- From Altair the sync aggregate comes last.
-  have tail : BlockKeeps last after := by
-    split at synced
-    · exact blockKeeps_processSyncAggregate synced
-    · cases synced
-      exact BlockKeeps.refl _
-  exact head.trans <| (blockKeeps_processOperations operatedOk).trans tail
+  have tail : BlockKeeps run.operated run.result := run.syncedStep_of BlockKeeps BlockKeeps.refl
+    fun _ synced => blockKeeps_processSyncAggregate synced
+  exact head.trans <| (blockKeeps_processOperations run.operatedOk).trans tail
 
 
 

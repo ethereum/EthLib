@@ -1877,17 +1877,19 @@ theorem attestations_supply_le {engine : ExecutionEngine preset fork}
       balanceSum first + pendingDepositSum first +
         (flagRewardWeight preset (blockPerIncrement preset state) after -
           flagRewardWeight preset (blockPerIncrement preset state) state) / 448 := by
-  obtain ⟨input', last, started', operated, -, synced⟩ := processBlock_operationsInput computed
+  obtain ⟨run, processed⟩ := processBlock_ok computed
   -- The attestations keep the slashed balances.
   have slashed := slashedBalanceSum_eq_of_slashings (attestations_slashings attestedOk)
-  cases operationsInput_unique started' started
+  cases operationsInput_unique (.of_run run.input) started
   obtain ⟨proposersDone', first', attested', proposersOk', slashingsOk', attestedOk', -, -,
-    tailKept⟩ := rise_operations operated
+    tailKept⟩ := rise_operations run.operatedOk
   cases proposersOk'.symm.trans proposersOk
   cases slashingsOk'.symm.trans slashingsOk
   cases attestedOk'.symm.trans attestedOk
   by_cases altair : .altair ≤ fork
-  · simp only [altair, ↓reduceDIte] at synced
+  · -- From Altair the sync aggregate runs, and gives the state after the block.
+    have synced : processSyncAggregate config checks run.operated altair
+        (block.body.syncAggregate altair) = .ok after := processed ▸ run.syncedOk altair
     obtain ⟨total, perIncrement, totalOk, perIncrementOk, -⟩ := rise_syncAggregate synced
     have totalState := (syncStart_same computed altair synced).symm.trans totalOk
     have reads : blockPerIncrement preset state = perIncrement.toNat := by
@@ -1895,7 +1897,7 @@ theorem attestations_supply_le {engine : ExecutionEngine preset fork}
     -- The weight reads the effective balances, which the steps before the attestations keep.
     obtain ⟨steady, flags⟩ := attestationsStart_same started proposersOk slashingsOk
     -- The tail of the block keeps the flags of the registry at the attestations.
-    have ends : Tail last after := by
+    have ends : Tail run.operated after := by
       obtain ⟨_, rfl⟩ := processSyncAggregate_eq synced
       exact ⟨Nat.le_refl _, effectiveKept_data rfl, fun _ _ _ => ⟨rfl, rfl⟩⟩
     obtain ⟨-, low, grown, high, votes⟩ := attestation_weights altair steady flags
@@ -1929,16 +1931,19 @@ private theorem processBlock_rise {engine : ExecutionEngine preset fork}
       -- The rewards of the attestations are below the rise of the weight of the flags over 448.
       Rise (blockDepositAmount block.body + (high - low) / 448 + syncRewardCap preset state)
         state after := by
-  obtain ⟨input, last, started, operated, -, synced⟩ := processBlock_operationsInput computed
+  obtain ⟨run, processed⟩ := processBlock_ok computed
+  have started := OperationsInput.of_run run.input
   -- A slashing moves at most the whistleblower reward into the balances, beyond its penalty.
   obtain ⟨proposersDone, first, attested, proposersOk, slashingsOk, attestedOk, slashed, tail,
-    tailKept⟩ := rise_operations operated
+    tailKept⟩ := rise_operations run.operatedOk
   -- Every other step of a block moves balances out of the supply, or within it.
   have head := rise_operationsInput started
   -- A block brings in the amounts of its deposits and of its deposit requests.
   rw [blockDepositAmount_eq]
   by_cases altair : .altair ≤ fork
-  · simp only [altair, ↓reduceDIte] at synced
+  · -- From Altair the sync aggregate runs, and gives the state after the block.
+    have synced : processSyncAggregate config checks run.operated altair
+        (block.body.syncAggregate altair) = .ok after := processed ▸ run.syncedOk altair
     -- The sync committee members that sign earn a fixed reward.
     --
     -- The proposer earns a share of it.
@@ -1961,7 +1966,7 @@ private theorem processBlock_rise {engine : ExecutionEngine preset fork}
     -- So the proposer earns at most the rise of the weight of the flags, over 448.
     --
     -- The tail of the block keeps the flags of the registry at the attestations.
-    have ends : Tail last after := by
+    have ends : Tail run.operated after := by
       obtain ⟨_, rfl⟩ := processSyncAggregate_eq synced
       exact ⟨Nat.le_refl _, effectiveKept_data rfl, fun _ _ _ => ⟨rfl, rfl⟩⟩
     obtain ⟨validators, low, grown, high, votes⟩ := attestation_weights altair steady flags
@@ -1974,8 +1979,10 @@ private theorem processBlock_rise {engine : ExecutionEngine preset fork}
     · have whole := head.trans (slashed.trans ((votes.trans tail).trans syncRise))
       refine whole.mono (Nat.le_of_eq ?_)
       omega
-  · simp only [altair, ↓reduceDIte, pure, Except.pure, Except.ok.injEq] at synced
-    subst synced
+  · -- Before Altair no sync aggregate runs, so the block ends with the operations.
+    have same : after = run.operated :=
+      processed.trans (run.result_of_lt_altair (Nat.lt_of_not_le altair))
+    subst same
     have votes := rise_attestations_of_lt (Nat.lt_of_not_le altair) attestedOk
     refine ⟨0, 0, ?_, Nat.le_refl _, ?_, Nat.zero_le _, ?_⟩
     · simp [flagRewardWeight, altair]
@@ -2104,18 +2111,16 @@ theorem processBlock_participationKept {engine : ExecutionEngine preset fork}
           .ok attested ∧
       attested.validators.data.size ≤ after.validators.data.size ∧
       ParticipationKeptBelow attested after := by
-  obtain ⟨input, last, started, operated, frame, synced⟩ := processBlock_operationsInput computed
+  obtain ⟨run, rfl⟩ := processBlock_ok computed
   obtain ⟨_, first, attested, proposersOk, slashingsOk, attestedOk, -, -, tail⟩ :=
-    rise_operations operated
-  obtain ⟨steady, kept⟩ := attestationsStart_same started proposersOk slashingsOk
-  have synced : ParticipationKept last after := by
-    split at synced
-    · obtain ⟨_, rfl⟩ := processSyncAggregate_eq synced
+    rise_operations run.operatedOk
+  obtain ⟨steady, kept⟩ := attestationsStart_same (.of_run run.input) proposersOk slashingsOk
+  have synced : ParticipationKept run.operated run.result :=
+    run.syncedStep_of ParticipationKept ParticipationKept.refl fun _ synced => by
+      obtain ⟨_, rfl⟩ := processSyncAggregate_eq synced
       exact ⟨rfl, rfl⟩
-    · cases synced
-      exact ParticipationKept.refl _
-  exact ⟨first, attested, steady.2.2, kept, attestedOk, Nat.le_trans tail.1 frame.registryGrows,
-    tail.2.2.trans synced.below tail.1⟩
+  exact ⟨first, attested, steady.2.2, kept, attestedOk,
+    Nat.le_trans tail.1 run.frame_syncAggregate.registryGrows, tail.2.2.trans synced.below tail.1⟩
 
 /-- A withdrawal request keeps the balances. -/
 theorem processWithdrawalRequest_balances {s t : BeaconState preset fork}
@@ -2233,11 +2238,11 @@ theorem processBlock_supply_le_cap_of_requestsStart {engine : ExecutionEngine pr
         (slashedBalanceSum after - slashedBalanceSum state) /
           (parameters preset fork).WHISTLEBLOWER_REWARD_QUOTIENT.toNat +
         blockRewardCap preset state := by
-  obtain ⟨input', last, started', operated, -, synced⟩ := processBlock_operationsInput computed
-  cases operationsInput_unique started' started
+  obtain ⟨run, processed⟩ := processBlock_ok computed
+  cases operationsInput_unique (.of_run run.input) started
   obtain ⟨proposersDone, first, attested, proposersOk, slashingsOk, attestedOk, slashed, -,
-    -⟩ := rise_operations operated
-  have changedLe := slashed_requestsStart operated reached
+    -⟩ := rise_operations run.operatedOk
+  have changedLe := slashed_requestsStart run.operatedOk reached
   obtain ⟨proposersDone', first', attested', deposited, exited, proposersOk', slashingsOk',
     attestedOk', depositedOk, exitsOk, changesOk⟩ := reached
   cases proposersOk.symm.trans proposersOk'
@@ -2251,9 +2256,11 @@ theorem processBlock_supply_le_cap_of_requestsStart {engine : ExecutionEngine pr
   -- The attestations pay at most the cap on the flags, and the slashed balances grow after.
   obtain ⟨votes, ends⟩ : Rise (2 * (effectiveBalanceSum state /
       preset.EFFECTIVE_BALANCE_INCREMENT.toNat) * blockPerIncrement preset state * 54 / 448)
-      first attested ∧ slashedBalanceSum last ≤ slashedBalanceSum after := by
+      first attested ∧ slashedBalanceSum run.operated ≤ slashedBalanceSum after := by
     by_cases altair : .altair ≤ fork
-    · simp only [altair, ↓reduceDIte] at synced
+    · -- From Altair the sync aggregate runs, and gives the state after the block.
+      have synced : processSyncAggregate config checks run.operated altair
+          (block.body.syncAggregate altair) = .ok after := processed ▸ run.syncedOk altair
       obtain ⟨total, perIncrement, totalOk, perIncrementOk, syncRise⟩ := rise_syncAggregate synced
       have totalState := (syncStart_same computed altair synced).symm.trans totalOk
       have reads : blockPerIncrement preset state = perIncrement.toNat := by
@@ -2265,8 +2272,10 @@ theorem processBlock_supply_le_cap_of_requestsStart {engine : ExecutionEngine pr
       rw [reads, ← steady.effectiveBalanceSum_eq]
       exact Nat.div_le_div_right
         (Nat.le_trans (Nat.sub_le _ _) (potential_le altair first perIncrement.toNat attested))
-    · simp only [altair, ↓reduceDIte, pure, Except.pure, Except.ok.injEq] at synced
-      subst synced
+    · -- Before Altair no sync aggregate runs, so the block ends with the operations.
+      have same : after = run.operated :=
+        processed.trans (run.result_of_lt_altair (Nat.lt_of_not_le altair))
+      subst same
       exact ⟨(rise_attestations_of_lt (Nat.lt_of_not_le altair) attestedOk).mono
         (Nat.zero_le _), Nat.le_refl _⟩
   have whole := head.trans (slashed.trans (votes.trans (deposits.trans (exits.trans changes))))

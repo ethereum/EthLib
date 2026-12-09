@@ -355,7 +355,7 @@ namespace RootedVector
 variable {length : Nat}
 
 /-- The root of a rooted vector is the root of its elements as a vector. -/
-theorem root_eq [AlwaysSized α] (v : RootedVector α length) :
+theorem root_eq [CountsBounded α] (v : RootedVector α length) :
     root v = Ssz.hashTreeRoot (desc (RootedVector α length)) (toValue v) := by
   simp only [root, desc, toValue]
   rw [v.built, topOfLevels_eq, sequenceLeaves, leafCapacity]
@@ -366,8 +366,12 @@ theorem root_eq [AlwaysSized α] (v : RootedVector α length) :
 
 end RootedVector
 
-/-- A rooted vector is lawful when its elements are, all sized, and its length is positive. -/
-instance [AlwaysSized α] {length : Nat} [NeZero length] :
+/--
+A rooted vector is lawful when its elements are lawful and bound their counts.
+
+Its length must also be positive.
+-/
+instance [CountsBounded α] {length : Nat} [NeZero length] :
     LawfulSszType (RootedVector α length) where
   wellFormed := LawfulSszType.wellFormed (α := Vector α length)
   fits v := LawfulSszType.fits (α := Vector α length) v.elements

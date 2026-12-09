@@ -590,7 +590,9 @@ theorem Valid.buyGas_receiptInfos {v : ChainView} {checkSeal : Bool}
   obtain ⟨hashes, state, body, before, next, hrec, hdao, hstart, hbefore, hnext⟩ :=
     hv.applyTransaction_at hi htx
   obtain ⟨inc, out, hinc, hout, -⟩ := Blocks.applyTransaction_eq_ok hnext
-  have hincs : inc.sender = sender := Except.ok.inj ((checkInclusion_ok hinc).1.symm.trans hs)
+  have hincs : inc.sender = sender := by
+    obtain ⟨run, rfl⟩ := checkInclusion_steps hinc
+    exact Except.ok.inj (run.senderOk.symm.trans hs)
   obtain ⟨bought, hbought⟩ := processTransaction_buyGas hout
   rw [hincs] at hbought
   rw [hsender]

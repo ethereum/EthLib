@@ -45,7 +45,8 @@ theorem applyTransactions_blob_le {env : BlockEnvironment fork} {body : BodyStat
     maxBlobGasPerBlock env) ?_ (Nat.zero_le _) h
   rintro before ⟨tx, index⟩ after hBefore hStep
   obtain ⟨included, out, hIncluded, hOut, hGas, -⟩ := applyTransaction_eq_ok hStep
-  have hFits := (checkInclusion_eq_ok_iff.mp hIncluded).2.2.2.2.2
+  obtain ⟨run, rfl⟩ := checkInclusion_steps hIncluded
+  have hFits := run.blobGasOk
   rw [hGas, BlockGas.add, processTransaction_blockGas_blob hOut]
   dsimp only
   omega
@@ -59,10 +60,11 @@ theorem applyTransactions_execution_le_of_lt {env : BlockEnvironment fork} {body
     before.gas.execution ≤ env.gasLimit) ?_ (Nat.zero_le _) h
   rintro before ⟨tx, index⟩ after hExecution hStep
   obtain ⟨included, out, hIncluded, hOut, hGas, -⟩ := applyTransaction_eq_ok hStep
-  obtain ⟨-, -, hValid, hFits, -⟩ := checkInclusion_eq_ok_iff.mp hIncluded
+  obtain ⟨run, -⟩ := checkInclusion_steps hIncluded
+  have hFits := run.gasOk
   rw [executionCapacity_of_lt hlt] at hFits
-  have hTx :=
-    processTransaction_blockGas_execution_le_of_lt hlt (validateTransaction_ok hValid).2.1 hOut
+  have hTx := processTransaction_blockGas_execution_le_of_lt hlt
+    (validateTransaction_ok (checkInclusion_validateTransaction hIncluded)).2.1 hOut
   rw [hGas, BlockGas.add]
   dsimp only
   omega
@@ -105,8 +107,10 @@ theorem applyTransactions_execution_le_of_glamsterdam {env : BlockEnvironment fo
     before.gas.execution ≤ env.gasLimit) ?_ (Nat.zero_le _) h
   rintro before ⟨tx, index⟩ after hExecution hStep
   obtain ⟨included, out, hIncluded, hOut, hGas, -⟩ := applyTransaction_eq_ok hStep
-  obtain ⟨-, -, hValid, hFits, -⟩ := checkInclusion_eq_ok_iff.mp hIncluded
-  have hTx := processTransaction_blockGas_execution_le_of_glamsterdam hGlam hValid hOut
+  obtain ⟨run, -⟩ := checkInclusion_steps hIncluded
+  have hFits := run.gasOk
+  have hTx := processTransaction_blockGas_execution_le_of_glamsterdam hGlam
+    (checkInclusion_validateTransaction hIncluded) hOut
   rw [hGas, BlockGas.add]
   dsimp only
   omega
@@ -120,9 +124,9 @@ theorem applyTransactions_state_le_of_glamsterdam {env : BlockEnvironment fork}
     before.gas.state ≤ env.gasLimit) ?_ (Nat.zero_le _) h
   rintro before ⟨tx, index⟩ after hState hStep
   obtain ⟨included, out, hIncluded, hOut, hGas, -⟩ := applyTransaction_eq_ok hStep
-  obtain ⟨-, -, -, -, hFits, -⟩ := checkInclusion_eq_ok_iff.mp hIncluded
+  obtain ⟨run, rfl⟩ := checkInclusion_steps hIncluded
   have hTx := processTransaction_blockGas_state_le_of_glamsterdam hGlam hOut
-  have hFits := hFits hGlam
+  have hFits := run.stateGasOk hGlam
   rw [hGas, BlockGas.add]
   dsimp only
   omega
@@ -171,9 +175,10 @@ theorem applyTransactions_txGas_le {env : BlockEnvironment fork} {body : BodySta
     ∀ tx ∈ transactions, tx.gas.toNat ≤ env.gasLimit := by
   intro tx htx
   obtain ⟨_, _, included, hIncluded⟩ := applyTransactions_checkInclusion h tx htx
-  obtain ⟨-, -, -, hFits, hState, -⟩ := checkInclusion_eq_ok_iff.mp hIncluded
+  obtain ⟨run, -⟩ := checkInclusion_steps hIncluded
+  have hFits := run.gasOk
   by_cases hGlam : .glamsterdam ≤ fork
-  · have := hState hGlam
+  · have := run.stateGasOk hGlam
     omega
   · rw [executionCapacity_of_lt (Nat.lt_of_not_le hGlam)] at hFits
     omega
@@ -185,7 +190,7 @@ theorem applyTransactions_txGas_le_of_fusaka {env : BlockEnvironment fork} {body
     ∀ tx ∈ transactions, tx.gas.toNat ≤ GasCosts.TX_MAX_TOTAL_GAS_LIMIT := by
   intro tx htx
   obtain ⟨_, _, included, hIncluded⟩ := applyTransactions_checkInclusion h tx htx
-  exact validateTransaction_gas_le_of_fusaka hFork (checkInclusion_eq_ok_iff.mp hIncluded).2.2.1
+  exact validateTransaction_gas_le_of_fusaka hFork (checkInclusion_validateTransaction hIncluded)
 
 /-- Each transaction of a body that runs has a type that exists at the fork of its block. -/
 theorem applyTransactions_fork_le {env : BlockEnvironment fork} {body : BodyState}
@@ -254,7 +259,7 @@ theorem applyTransactions_cumulativeGasUsed_le_sum {env : BlockEnvironment fork}
   have hFold := foldlM_ok_le_add_sum (·.cumulativeGasUsed)
     (fun x : Transaction × Nat => x.1.gas.toNat) (fun _ _ _ hStep => by
       obtain ⟨included, out, hIncluded, hOut, -, hCumulative, -⟩ := applyTransaction_eq_ok hStep
-      have hMin := (validateTransaction_ok (checkInclusion_eq_ok_iff.mp hIncluded).2.2.1).2.1
+      have hMin := (validateTransaction_ok (checkInclusion_validateTransaction hIncluded)).2.1
       have hUsed := processTransaction_gasUsed_le_gas hMin hOut
       omega) h
   -- The fold pairs each transaction with its index, which the sum ignores.

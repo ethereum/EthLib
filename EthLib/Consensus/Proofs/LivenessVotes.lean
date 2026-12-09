@@ -644,10 +644,11 @@ private theorem of_processBlock {fork : Fork} {state after : BeaconState preset 
   have keep {s t : BeaconState preset fork} (_ : BlockFrame s t)
       (same : t.validators = s.validators) : FlagsBack s t :=
     of_validators (congrArg (·.data) same)
-  obtain ⟨input, last, started, operated, -, synced⟩ := processBlock_operationsInput ok
+  obtain ⟨run, rfl⟩ := processBlock_ok ok
   -- The steps before the operations set no slashed flag.
-  have first : FlagsBack state input := by
-    refine started.step_of (fun s t => FlagsBack s t) refl (fun one two => one.trans two)
+  have first : FlagsBack state run.input.result := by
+    refine (OperationsInput.of_run run.input).step_of (fun s t => FlagsBack s t) refl
+      (fun one two => one.trans two)
       (fun _ ok => processParentExecutionPayload_step_of _ refl (fun one two => one.trans two)
         keep (laws.processWithdrawalRequest keep) (laws.processConsolidationRequest keep) ok)
       (fun ok => ?_)
@@ -664,19 +665,17 @@ private theorem of_processBlock {fork : Fork} {state after : BeaconState preset 
   obtain ⟨proposed, slashed, attested, proposersOk, attestersOk, attestations, tail⟩ :=
     processOperations_folds_of (fun s t => FlagsBack s t) refl (fun one two => one.trans two)
       (laws.processDeposit keep) laws.processVoluntaryExit laws.processBlsToExecutionChange
-      (laws.processExecutionRequests keep) operated
+      (laws.processExecutionRequests keep) run.operatedOk
   rw [noProposer] at proposersOk
   rw [noAttester] at attestersOk
   cases proposersOk
   cases attestersOk
-  have attestedBack : FlagsBack input attested := laws.foldlM
+  have attestedBack : FlagsBack run.input.result attested := laws.foldlM
     (fun _ _ _ ok => of_validators (by rw [(processAttestation_registry ok).1])) attestations
   have operatedBack := first.trans (attestedBack.trans tail)
   -- From Altair the sync aggregate follows, and it sets no slashed flag.
-  split at synced
-  · exact operatedBack.trans (laws.processSyncAggregate synced)
-  · cases synced
-    exact operatedBack
+  exact operatedBack.trans <| run.syncedStep_of (fun s t => FlagsBack s t) refl
+    fun _ synced => laws.processSyncAggregate synced
 
 /-- A step of an honest run sets no slashed flag. -/
 private theorem of_step {honest : Finset ValidatorIndex} {payloadVote : Slot → UInt64}

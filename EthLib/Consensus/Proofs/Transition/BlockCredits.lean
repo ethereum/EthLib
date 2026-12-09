@@ -1171,21 +1171,22 @@ theorem block_balances {engine : ExecutionEngine preset fork}
       Lives s t ∧ RegistryLifecycle s t ∧
       (∀ v ∈ slashed, ∃ old, s.validators.data[v.toNat]? = some old ∧
         Eligible (getCurrentEpoch s) old) := by
-  obtain ⟨_, operated, started, operatedOk, -, synced⟩ := processBlock_operationsInput computed
-  obtain ⟨run, rfl⟩ := started.exists_run
+  obtain ⟨run, processed⟩ := processBlock_ok computed
+  have started := OperationsInput.of_run run.input
   -- The steps before the operations keep both flag lists and form a frame.
-  have growVoted : ParticipationKept s run.result := flags_operationsInput started
-  have frameVoted : Frame s run.result := (frame_operationsInput started).toFrame
-  have headedOk := run.headedOk
-  have revealedOk := run.revealedOk
+  have growVoted : ParticipationKept s run.input.result := flags_operationsInput started
+  have frameVoted : Frame s run.input.result := (frame_operationsInput started).toFrame
+  have headedOk := run.input.headedOk
+  have revealedOk := run.input.revealedOk
   -- From Gloas the payload of the parent runs first, and its requests convert validators.
   obtain ⟨convPre, parentLedger, convPreCount, steadyParent, livesParent, lifeParent⟩ :
-      ∃ conv : Finset ValidatorIndex, Ledger s run.parented ∅ conv 0 0 0 ∧
+      ∃ conv : Finset ValidatorIndex, Ledger s run.input.parented ∅ conv 0 0 0 ∧
         conv.card ≤ (if .glamsterdam ≤ fork then
           preset.MAX_CONSOLIDATION_REQUESTS_PER_PAYLOAD.toNat else 0) ∧
-        Steady s run.parented ∧ Lives s run.parented ∧ RegistryLifecycle s run.parented := by
+        Steady s run.input.parented ∧ Lives s run.input.parented ∧
+        RegistryLifecycle s run.input.parented := by
     by_cases gloas : .glamsterdam ≤ fork
-    · have paidOk := run.parentedOk gloas
+    · have paidOk := run.input.parentedOk gloas
       obtain ⟨conv, ledger, count⟩ := ledger_processParentExecutionPayload paidOk
       have effective := effectiveKept_parentPayload paidOk
       refine ⟨conv, ledger, by simpa [gloas] using count,
@@ -1196,82 +1197,85 @@ theorem block_balances {engine : ExecutionEngine preset fork}
             ActiveStep.of_validators (congrArg (·.data) validators) frame.slot)
           activeStep_processWithdrawalRequest activeStep_processConsolidationRequest paidOk
       · exact registryLifecycle_processParentExecutionPayload paidOk
-    · rw [run.parentedBefore (Nat.lt_of_not_le gloas)]
+    · rw [run.input.parentedBefore (Nat.lt_of_not_le gloas)]
       exact ⟨∅, Ledger.refl s, Nat.zero_le _, steady_of_validators rfl rfl, Lives.refl s,
         .refl s⟩
   -- From Bellatrix the withdrawals and the payload or the bid follow the header.
   obtain ⟨paid, executedLedger, paidCount, steadyExecuted, sameExecuted, indexExecuted⟩ :
-      ∃ paid : Finset ValidatorIndex, Ledger run.headed run.executed paid ∅ 0 0 0 ∧
+      ∃ paid : Finset ValidatorIndex, Ledger run.input.headed run.input.executed paid ∅ 0 0 0 ∧
         paid.card ≤ (if .shapella ≤ fork then preset.MAX_WITHDRAWALS_PER_PAYLOAD.toNat else 0) ∧
-        Steady run.headed run.executed ∧ run.executed.validators = run.headed.validators ∧
-        IndexKept run.headed run.executed := by
+        Steady run.input.headed run.input.executed ∧
+        run.input.executed.validators = run.input.headed.validators ∧
+        IndexKept run.input.headed run.input.executed := by
     by_cases bellatrix : .bellatrix ≤ fork
-    · have executedOk := run.executedOk bellatrix
+    · have executedOk := run.input.executedOk bellatrix
       obtain ⟨paid, ledger, count⟩ := ledger_processBlockExecution executedOk
       exact ⟨paid, ledger, count, steady_processBlockExecution executedOk,
         processBlockExecution_validators executedOk, indexKept_processBlockExecution executedOk⟩
-    · rw [run.executedBefore (Nat.lt_of_not_le bellatrix)]
+    · rw [run.input.executedBefore (Nat.lt_of_not_le bellatrix)]
       exact ⟨∅, Ledger.refl _, Nat.zero_le _, steady_of_validators rfl rfl, rfl,
         IndexKept.refl _⟩
   -- Before Heze the vote on the deposit contract follows the reveal.
-  have votedStep : Ledger run.revealed run.result ∅ ∅ 0 0 0 ∧
-      Steady run.revealed run.result ∧
-      run.result.validators.data = run.revealed.validators.data ∧
-      IndexKept run.revealed run.result := by
+  have votedStep : Ledger run.input.revealed run.input.result ∅ ∅ 0 0 0 ∧
+      Steady run.input.revealed run.input.result ∧
+      run.input.result.validators.data = run.input.revealed.validators.data ∧
+      IndexKept run.input.revealed run.input.result := by
     by_cases early : fork < .hegota
-    · have votedOk := run.votedOk early
+    · have votedOk := run.input.votedOk early
       refine ⟨ledger_processEth1Data votedOk, steady_processEth1Data votedOk, ?_,
         indexKept_processEth1Data votedOk⟩
       obtain ⟨_, _, rest⟩ := processEth1Data_eq votedOk
       rw [← rest]
-    · rw [StateBeforeOperationsRun.result, run.votedSkipped (Nat.le_of_not_lt early)]
+    · rw [StateBeforeOperationsRun.result, run.input.votedSkipped (Nat.le_of_not_lt early)]
       exact ⟨Ledger.refl _, steady_of_validators rfl rfl, rfl, IndexKept.refl _⟩
   -- Before Electra no payload of a parent runs, so the steps before the operations keep the index.
-  have indexVoted : fork < .pectra → IndexKept s run.result := by
+  have indexVoted : fork < .pectra → IndexKept s run.input.result := by
     intro early
-    have first : IndexKept s run.parented := by
-      rw [run.parentedBefore (Nat.lt_of_lt_of_le early (by decide))]
+    have first : IndexKept s run.input.parented := by
+      rw [run.input.parentedBefore (Nat.lt_of_lt_of_le early (by decide))]
       exact IndexKept.refl _
     exact first.trans <| (indexKept_processBlockHeader headedOk).trans <|
       indexExecuted.trans <| (indexKept_processRandao revealedOk).trans votedStep.2.2.2
   -- The header, the withdrawals and the bid or payload, the reveal and the vote.
-  have toVoted : Ledger s run.result paid convPre 0 0 0 := by
+  have toVoted : Ledger s run.input.result paid convPre 0 0 0 := by
     simpa only [Finset.empty_union, Finset.union_empty, add_zero] using
       (((parentLedger.zero_right (ledger_processBlockHeader headedOk)).trans
         executedLedger).zero_right (ledger_processRandao revealedOk)).zero_right votedStep.1
-  have steadyVoted : Steady s run.result :=
+  have steadyVoted : Steady s run.input.result :=
     steadyParent.trans <| (steady_processBlockHeader headedOk).trans <|
       steadyExecuted.trans <| (steady_processRandao revealedOk).trans votedStep.2.1
-  have afterParent : run.result.validators.data = run.parented.validators.data := by
-    have h1 : run.headed.validators = run.parented.validators := by
+  have afterParent : run.input.result.validators.data = run.input.parented.validators.data := by
+    have h1 : run.input.headed.validators = run.input.parented.validators := by
       obtain ⟨_, _, same⟩ := processBlockHeader_eq headedOk
       rw [same]
-    have h3 : run.revealed.validators = run.executed.validators := by
+    have h3 : run.input.revealed.validators = run.input.executed.validators := by
       obtain ⟨_, same⟩ := processRandao_eq revealedOk
       rw [same]
     rw [votedStep.2.2.1, h3, sameExecuted, h1]
-  have livesVoted : Lives s run.result := livesParent.of_data_right afterParent
-  have lifeVoted : RegistryLifecycle s run.result :=
+  have livesVoted : Lives s run.input.result := livesParent.of_data_right afterParent
+  have lifeVoted : RegistryLifecycle s run.input.result :=
     lifeParent.trans (RegistryLifecycle.of_data afterParent)
   -- The operations.
   obtain ⟨proposer, credit, slashed, conv, other, slash, keys, deposit, ops, convCount,
-    keysCount⟩ := credited_processOperations (frameVoted.balancesMatch matched) operatedOk
+    keysCount⟩ := credited_processOperations (frameVoted.balancesMatch matched) run.operatedOk
   -- From Altair the sync aggregate pays its members and its proposer share.
   obtain ⟨proposer', share, sync, read', syncLedger, syncKept, syncGrow, syncIndex, syncBound,
       syncEarly⟩ : ∃ (proposer' : ValidatorIndex) (share : ℕ) (sync : ValidatorIndex → ℕ),
-      (0 < share → getBeaconProposerIndex operated = .ok proposer') ∧
-      Ledger operated t ∅ ∅ sync (fun v => if v = proposer' then share else 0) 0 ∧
-      Kept operated t ∧ FlagKeeps operated t ∧ IndexKept operated t ∧
+      (0 < share → getBeaconProposerIndex run.operated = .ok proposer') ∧
+      Ledger run.operated t ∅ ∅ sync (fun v => if v = proposer' then share else 0) 0 ∧
+      Kept run.operated t ∧ FlagKeeps run.operated t ∧ IndexKept run.operated t ∧
       (∀ altair : .altair ≤ fork,
         (∀ v, sync v ≤ syncSeats t altair v.toNat * syncRewardAt s) ∧
         share ≤ preset.SYNC_COMMITTEE_SIZE.toNat * (syncRewardAt s * PROPOSER_WEIGHT.toNat /
           (WEIGHT_DENOMINATOR.toNat - PROPOSER_WEIGHT.toNat)) ∧ SyncRewardRead s) ∧
       (¬.altair ≤ fork → sync = 0 ∧ share = 0) := by
-    split at synced
-    · rename_i altair
+    by_cases altair : .altair ≤ fork
+    · -- From Altair the sync aggregate runs, and gives the state after the block.
+      have synced : processSyncAggregate config checks run.operated altair
+          (block.body.syncAggregate altair) = .ok t := processed ▸ run.syncedOk altair
       obtain ⟨proposer', reward, share, sync, rewardOk, read', shareBound, seats, syncLedger⟩ :=
         ledger_processSyncAggregate synced
-      have totalSame : activeBalanceTotal operated = activeBalanceTotal s :=
+      have totalSame : activeBalanceTotal run.operated = activeBalanceTotal s :=
         (steadyVoted.trans ops.kept.steady).activeBalanceTotal
       obtain ⟨rewardValue, syncRead⟩ := syncRewardRead_of_ok rewardOk
       rw [syncRewardAt, totalSame, ← syncRewardAt] at rewardValue
@@ -1283,10 +1287,12 @@ theorem block_balances {engine : ExecutionEngine preset fork}
       obtain ⟨reward', rewardOk'⟩ := syncRead
       exact ⟨reward', (syncParticipantReward_congr
         (steadyVoted.trans ops.kept.steady).total.symm).trans rewardOk'⟩
-    · rename_i notAltair
-      cases synced
+    -- Before Altair no sync aggregate runs, so the block ends with the operations.
+    · have same : t = run.operated :=
+        processed.trans (run.result_of_lt_altair (Nat.lt_of_not_le altair))
+      subst same
       refine ⟨0, 0, 0, fun positive => absurd positive (Nat.lt_irrefl 0), ?_, Kept.refl _,
-        FlagKeeps.refl _, IndexKept.refl _, fun altair => absurd altair notAltair,
+        FlagKeeps.refl _, IndexKept.refl _, fun later => absurd later altair,
         fun _ => ⟨rfl, rfl⟩⟩
       rw [show (fun v : ValidatorIndex => if v = 0 then (0 : ℕ) else 0) = 0 from
         funext fun v => by simp]
@@ -1298,7 +1304,7 @@ theorem block_balances {engine : ExecutionEngine preset fork}
     rw [ops.kept.proposer, ops.read first] at this
     exact (Except.ok.inj this).symm
   have effectiveSame : ∀ x ∈ slashed,
-      effectiveAt ⟨fork, t⟩ x.toNat = effectiveAt ⟨fork, operated⟩ x.toNat := by
+      effectiveAt ⟨fork, t⟩ x.toNat = effectiveAt ⟨fork, run.operated⟩ x.toNat := by
     intro x member
     obtain ⟨later, found, _⟩ := (ops.newly x member).2
     exact effectiveAt_of_kept syncKept found
@@ -1328,7 +1334,7 @@ theorem block_balances {engine : ExecutionEngine preset fork}
       split at convCount <;> split <;> omega
   · intro v
     have first := ops.credited v
-    have sumSame : ∑ x ∈ slashed, effectiveAt ⟨fork, operated⟩ x.toNat /
+    have sumSame : ∑ x ∈ slashed, effectiveAt ⟨fork, run.operated⟩ x.toNat /
         (parameters preset fork).WHISTLEBLOWER_REWARD_QUOTIENT.toNat =
         ∑ x ∈ slashed, effectiveAt ⟨fork, t⟩ x.toNat /
           (parameters preset fork).WHISTLEBLOWER_REWARD_QUOTIENT.toNat :=
@@ -1360,7 +1366,7 @@ theorem block_balances {engine : ExecutionEngine preset fork}
     obtain ⟨unslashed, later, found, marked⟩ := ops.newly v member
     refine ⟨fun validator found' => ?_, ?_⟩
     · have inside := (Array.getElem?_eq_some_iff.mp found').1
-      have middle : v.toNat < run.result.validators.data.size :=
+      have middle : v.toNat < run.input.result.validators.data.size :=
         Nat.lt_of_lt_of_le inside frameVoted.registryGrows
       have clear := unslashed _ (Array.getElem?_eq_getElem middle)
       cases flag : validator.slashed
@@ -1379,10 +1385,10 @@ theorem block_balances {engine : ExecutionEngine preset fork}
     obtain ⟨syncZero, shareZero⟩ := syncEarly notAltair
     refine ⟨by rw [syncZero]; simp, shareZero, ops.early notAltair⟩
   · intro altair' base count big reads support
-    have votedReads : Reads run.result base := steadyVoted.reads reads
+    have votedReads : Reads run.input.result base := steadyVoted.reads reads
     -- The steps before the operations keep both lists of flags, so the potential stays.
     have first :
-        recentFlagSum s altair' base count ≤ recentFlagSum run.result altair' base count := by
+        recentFlagSum s altair' base count ≤ recentFlagSum run.input.result altair' base count := by
       unfold recentFlagSum
       rw [growVoted.1, growVoted.2]
     have second := ops.potential altair' base count big votedReads fun i outside =>
@@ -1397,7 +1403,7 @@ theorem block_balances {engine : ExecutionEngine preset fork}
   · exact lifeVoted.trans (ops.kept.lifecycle.trans syncKept.lifecycle)
   · intro v member
     obtain ⟨old, found, eligible⟩ := ops.eligible v member
-    have epoch : getCurrentEpoch run.result = getCurrentEpoch s := by
+    have epoch : getCurrentEpoch run.input.result = getCurrentEpoch s := by
       simp only [getCurrentEpoch, frameVoted.slot]
     rw [epoch] at eligible
     exact livesVoted.back lifeVoted (.of_frame frameVoted) found eligible

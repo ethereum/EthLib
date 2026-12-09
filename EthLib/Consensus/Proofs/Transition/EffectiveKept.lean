@@ -2102,9 +2102,10 @@ private theorem admissionFunded_block {f : Fork} {s t : BeaconState preset f}
       ∀ key ∈ (s.currentSyncCommittee altair).value.pubkeys.toList, key ∈ validatorKeys s)
     (ok : processBlock config checks engine s block = .ok t) :
     AdmissionFunded s.validators.data.size t := by
-  obtain ⟨input, last, started, operated, -, synced⟩ := processBlock_operationsInput ok
+  obtain ⟨run, rfl⟩ := processBlock_ok ok
+  have started := OperationsInput.of_run run.input
   have head (altair : .altair ≤ f) :
-      input.currentSyncCommittee altair = s.currentSyncCommittee altair :=
+      run.input.result.currentSyncCommittee altair = s.currentSyncCommittee altair :=
     OperationsInput.step_of (fun a b : BeaconState preset f =>
         b.currentSyncCommittee altair = a.currentSyncCommittee altair) (fun _ => rfl)
       (fun one two => two.trans one)
@@ -2117,20 +2118,20 @@ private theorem admissionFunded_block {f : Fork} {s t : BeaconState preset f}
       (fun _ voted => by obtain ⟨_, _, rest⟩ := processEth1Data_eq voted; rw [← rest])
       started
   have frame := frame_operationsInput started
-  have funded := admissionFunded_operations (frame.balancesMatch matched) operated
+  have funded := admissionFunded_operations (frame.balancesMatch matched) run.operatedOk
   rw [started.validators_size_eq] at funded
-  split at synced
-  · rename_i altair
-    apply admissionFunded_sync funded ?_ synced
+  by_cases altair : .altair ≤ f
+  · apply admissionFunded_sync funded ?_ (run.syncedOk altair)
     intro key member index indexed
     apply balanceDrift_indexOfPubkey_lt ?_ indexed
     apply balanceDrift_old_key
-      (frame.pubkeysPrefix.trans (frame_processOperations operated).pubkeysPrefix)
+      (frame.pubkeysPrefix.trans (frame_processOperations run.operatedOk).pubkeysPrefix)
     apply keys altair key
-    have same : last.currentSyncCommittee altair = s.currentSyncCommittee altair := by
-      rw [processOperations_currentSyncCommittee altair operated, head altair]
+    have same : run.operated.currentSyncCommittee altair = s.currentSyncCommittee altair := by
+      rw [processOperations_currentSyncCommittee altair run.operatedOk, head altair]
     simpa only [same, Vector.toList_toArray] using (Array.mem_toList_iff.mpr member)
-  · cases synced
+  -- Before Altair no sync aggregate runs, so the result is the state after the operations.
+  · rw [run.result_of_lt_altair (Nat.lt_of_not_le altair)]
     exact funded
 
 private theorem admissionFunded_pendingDeposits {f : Fork} {s t : BeaconState preset f}
