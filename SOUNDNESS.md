@@ -2077,17 +2077,21 @@ So every code hash that an account takes is written, empty or its own from befor
 `Proofs/Transactions/EcdsaDisabledKept.lean` proves that the steps that could give a disabled ECDSA key its authority back keep the account at an indicator of EIP-7851.
 SETSELFDELEGATE keeps every such account (`ecdsaDisabled_setselfdelegateStep`), and an authorization that such an account signs is skipped (`authorityAccepts_of_ecdsaDisabled`).
 The write of the pending code hashes keeps it too (`ecdsaDisabled_writePendingCode`), when each code stored under the hash of an indicator is an indicator (`IndicatorsStored`).
-That assumption fails only for an explicit collision of Keccak-256 with an indicator.
+Where each code is under its own hash, that assumption fails only for an explicit collision of Keccak-256 with an indicator.
 From Cancun, a transaction, a frame transaction and a block keep each account that holds an indicator (`processTransaction_holdsIndicator`, `processFrameTransaction_holdsIndicator`, `stateTransition_holdsIndicator`, in `Proofs/Transactions/IndicatorsKept.lean` and `Proofs/Blocks/IndicatorsKept.lean`).
-So a key that EIP-7851 disabled before a block stays disabled after it (`stateTransition_ecdsaDisabled`).
+So an account that holds an indicator of EIP-7851 before a block has its key disabled after it (`stateTransition_ecdsaDisabled`).
 Disabled means that the key signs no transaction and no authorization (`Proofs/Transactions/EcdsaDisabled.lean`).
+For a frame transaction, that holds because the default code runs only at an account with no code; no theorem here states that.
 From Hegotá, ECRECOVER returns the address of such an account only when the account vouches for the call in its own transient storage, by EIP-8151 (`output_checkSignerCode_of_isEcdsaDisabledDelegation`).
 As EIP-8151 notes, only TSTORE in code that runs as the account writes that storage, so the key alone gets no address back; no theorem here states that.
-These theorems assume `IndicatorsStored` before each transaction, and the last one after the block too.
-The frame-transaction and block theorems also take `IndicatorsNotEmpty`.
+A call and a creation keep `IndicatorsStored` (`indicatorsStored_processMessage`, `Proofs/Evm/Call/IndicatorsStored.lean`), and so do a transaction, a frame transaction and a block (`processTransaction_indicatorsStored`, `processFrameTransaction_indicatorsStored`, `stateTransition_indicatorsStored`).
+So the block theorems assume `IndicatorsStored` only before the block.
+They also assume that no frame of the block outputs a code, other than an indicator, with the hash of an indicator, and that no authorization of EIP-7702 stores its code under such a hash (`BlockOutputsApart`, built from `OutputsApart` and `AuthorizationsApart`).
+These two fail only for an explicit collision of Keccak-256 with an indicator.
+`IndicatorsStored` before the block fails only for such a collision where each code of that state is under its own hash; no theorem here proves that of a state.
+`processTransaction_holdsIndicator` assumes `IndicatorsStored` before the transaction; `processFrameTransaction_holdsIndicator` takes only `IndicatorsNotEmpty`, which fails only for a collision with the empty code.
+A key disabled before a block stays disabled after it, where the state before the block holds the account's code under its own hash (`stateTransition_ecdsaDisabled_of_ecdsaDisabled`); that condition is on the state, not on Keccak-256.
 SETSELFDELEGATE may change the delegate of such an account, never its marker, so the key stays disabled.
-They also assume that no authorization of EIP-7702 stores its code under the hash of an indicator (`AuthorizationsApart`).
-Each of these fails only for an explicit collision of Keccak-256 with an indicator.
 An account changes its code when it is new or when its code hash changes; a code that the state held before the block, such as one of the genesis, is out of scope.
 `Logic.processCreateMessage_eq_ok` proves that a creation with no value and no precompile ends as its init code ends, then deposits.
 `Logic.meets_of_spec_create` proves that the runner of the interpreter meets `CreatesAs` for a specification of the init code.
@@ -2542,6 +2546,10 @@ A code that a run stores is the output of a frame of a creation, or the delegati
 `NoCollision` says that no frame that the run reaches outputs a code other than that code with its hash (`Collides`).
 From Hegotá the theorems also assume that no indicator of EIP-7851 collides with that code (`IndicatorsApartFrom`), since SETSELFDELEGATE stores such an indicator under its hash.
 It does not depend on the run, so it is a hypothesis of its own, beside `NoCollision`, which reads the output of each frame (`FrameApart`).
+SETSELFDELEGATE also records a pending code hash, which a top-level frame that succeeds writes when it ends: the frame of a transaction, each frame of a frame transaction of EIP-8141, and, by a choice of the model, a system call.
+It records one only for an account whose raw code is a delegation indicator, and the code of the account is no delegation indicator (`CodeHyp`).
+So given `NoCollision`, `IndicatorsApartFrom` and `CodeHyp`, every call, and every creation at another address, keeps the account at its code with no pending code hash, even a frame that runs there (`NoPendingAt`, `Execution/Proofs/Evm/Call/NoPendingAt.lean`).
+The theorems over messages and frame transactions take no pending code hash at the account where they start, which every transaction and system call meets.
 `CallApart`, `TransactionApart`, `SystemCallApart`, `BodyApart` and `BlockApart` add that no authorization sets such a code, for a transaction, a system call, a block and a block on a chain.
 For a block that passes its transition, each of these hypotheses names the runs that it performs, from the states where it performs them, and the authorizations that its transactions list.
 For a frame transaction of EIP-8141, `FrameCallApart` and `FrameTransactionApart` read the call of each frame that the frame loop reaches, as the frame would send it, from the loop state where it is reached; `BodyApart` holds them for each frame transaction of the body.

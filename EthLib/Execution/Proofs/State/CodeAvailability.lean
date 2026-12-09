@@ -386,7 +386,7 @@ def IndicatorsNotEmpty : Prop :=
 
 /-- Each code stored under the hash of an indicator of EIP-7851 is such an indicator.
 
-The statements over a transaction and a block assume it before each transaction.
+The statements over a transaction assume it before it, and those over a block only before it.
 
 A message keeps it when no frame of its run outputs a code that collides with an indicator.
 

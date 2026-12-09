@@ -34,6 +34,7 @@ public import EthLib.Execution.Proofs.Evm.Call.MissingCode
 public import EthLib.Execution.Proofs.Evm.Call.NoAccount
 public import EthLib.Execution.Proofs.Evm.Call.Noninterference
 public import EthLib.Execution.Proofs.Evm.Call.NoninterferenceRun
+public import EthLib.Execution.Proofs.Evm.Call.NoPendingAt
 public import EthLib.Execution.Proofs.Evm.Call.Nonce
 public import EthLib.Execution.Proofs.Evm.Call.NonceOrCode
 public import EthLib.Execution.Proofs.Evm.Call.NonceOrCodeFreshSlots

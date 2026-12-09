@@ -9,6 +9,12 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean on the PQ branch, from PQ a block keeps the votes of the payload committee on every block that the store holds (part of [#5566](https://github.com/ethereum/EthLib/issues/5566)).
+  `addBlock_votes_of_pq` (`Consensus/Proofs/ForkChoice/Handlers.lean`): the new block gets one empty entry per position of its committee, and no other entry changes; `onBlock_votes_of_pq`: the votes on each known block stay.
+  `onBlock_payloadVerdicts_of_pq` (`Consensus/Proofs/ForkChoice/StoreEntries.lean`): the timeliness and data availability verdicts on each known block stay.
+  `ptcMajority_iff` (`Consensus/Proofs/ForkChoice/PayloadVotes.lean`) reads the threshold at the length of the votes; `setPtcVotes_ok`, `recordPtcVotes_ok`, `SameVotes` and its frame lemmas are new too.
+  `Store.VotesSized` and `Store.Reachable.votesSized` (`StoreEntries.lean`): in a reachable store each vote has one entry per position of the committee at the fork of the store; `ptcCounts_le_of_reachable` (`Consensus/Proofs/BeaconApi/Debug.lean`) uses it.
+
 - In Lean on the PQ branch, every call and creation keeps each code under the hash of an EIP-7851 indicator an indicator (part of [#5604](https://github.com/ethereum/EthLib/issues/5604)).
   `indicatorsStored_processMessage` and `indicatorsStored_processCreateMessage` (`Execution/Proofs/Evm/Call/IndicatorsStored.lean`, new) keep `IndicatorsStored`, whether or not the message ends with an error, under `OutputsApart`: no frame of the run outputs a code that collides with an indicator, an assumption on Keccak-256.
   `IndicatorsStored` and `IndicatorsStored.notEmpty` move from `Execution/Proofs/Transactions/EcdsaDisabledKept.lean` to `Execution/Proofs/State/CodeAvailability.lean`, in the same namespace.
@@ -2772,6 +2778,23 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean on the PQ branch, the votes of the payload committee in the fork-choice store are an `Array (Option Bool)` per block, as the spec's unsized list, not a `Vector` of the store's committee size (part of [#5566](https://github.com/ethereum/EthLib/issues/5566)).
+  `ptcMajority` takes an array and reads its size; `setPtcVotes` takes the root and positions as numbers, and fails with the new `ForkChoiceError.ptcPositionOutOfRange` (code 55) on a position past the votes, as the spec's list index does.
+  `setPtcVotes_ok` replaces `setPtcVotes_get_of_mem` and `setPtcVotes_get_of_not_mem`; the vote result of `onPayloadAttestationMessage` reads votes with `[i]?`; `shouldExtendPayload_of_timely` and the `isAncestor_full_getHead_of_timely` theorems take the threshold at the length of the votes.
+  `ptcCounts_le` (`Consensus/Proofs/BeaconApi/Debug.lean`) takes `store.VotesSized`.
+- In Lean on the PQ branch, the EIP-7851 irreversibility over a block assumes the stored indicators only before the block (part of [#5604](https://github.com/ethereum/EthLib/issues/5604)).
+  `processTransaction_indicatorsStored`, `processFrameTransaction_indicatorsStored` and `indicatorsStored_processMessageCall` (`Execution/Proofs/Transactions/IndicatorsKept.lean`), and `applyBody_indicatorsStored` and `stateTransition_indicatorsStored` (`Execution/Proofs/Blocks/IndicatorsKept.lean`), (all new) carry `IndicatorsStored` along a run, under `TransactionOutputsApart`, `FrameOutputsApart`, `SystemCallOutputsApart`, `BodyOutputsApart` and `BlockOutputsApart` (new: no frame output collides with an indicator, an assumption on Keccak-256) and, for transactions, `AuthorizationsApart` (bundled in `BodyOutputsApart` for a block).
+  `applyBody_holdsIndicator`, `stateTransition_holdsIndicator` and `stateTransition_ecdsaDisabled` take `IndicatorsStored` before the block and `BodyOutputsApart` or `BlockOutputsApart`, in place of `IndicatorsNotEmpty` and `IndicatorsStoredIn` (the latter removed); `stateTransition_ecdsaDisabled` no longer takes `IndicatorsStored` after the block.
+  `stateTransition_ecdsaDisabled_of_ecdsaDisabled` (new) starts from a disabled key, where the account's code is under the hash of that code.
+- In Lean on the PQ branch, the storage invariant of a contract no longer assumes that a run keeps the pending code hash of the contract; it proves it.
+  From Hegotá, SETSELFDELEGATE records a pending code hash only for an account that holds a delegation indicator, by [EIP-7851 at 2531ce09](https://github.com/ethereum/EIPs/blob/2531ce094ea203db1999382143aa12b081b524e1/EIPS/eip-7851.md#setselfdelegate), and the contract holds other code.
+  `NoPendingAt`, `noPendingAt_processMessage` and `noPendingAt_processCreateMessage` (`Execution/Proofs/Evm/Call/NoPendingAt.lean`, new) show that every call, and every creation at another address, keeps the account at its code with no pending code hash, even a frame that runs there.
+  `RunKeepsPending` (`Execution/Proofs/Transactions/StorageInvariant.lean`) is removed, and so is the pending clause of `FrameCallApart`.
+  `CallApart`, `TransactionApartWith`, `TransactionApart`, `FrameCallApart`, `FrameTransactionApart`, `SystemCallApart`, `BodyApart` and `BlockApart` lose their `address` argument: they only read the code.
+  `goodAt_processMessageCall` and `processFrameTransaction_goodAt` take `pending`: no code hash is pending at the account where the run starts.
+  `FrameGood` adds that no code hash is pending at the account, and `FrameGood.of_sameWrites` takes the equality of the pending code hashes.
+  `PendingKeeps.of_none` (new) gives the hypothesis of `goodAt_writePendingCode` from no pending code hash.
+  Callers drop the address from the bundles and their pending proofs; a transaction or a system call starts with no pending code hash, so `pending` holds by `rfl` after `pendingCode_buyGas` or `checkFrameInclusion_pendingCode`.
 - In Lean on the PQ branch, from Hegotá ECRECOVER returns a signer whose code check fails when the signer vouches for the call, by [EIP-8151 at 78597b80](https://github.com/ethereum/EIPs/blob/78597b809ff30dec636687e60885710b3d227972/EIPS/eip-8151.md#vouched-signatures) (part of [#5604](https://github.com/ethereum/EthLib/issues/5604)).
   `checkSignerCode` (`Execution/Evm/Call/MessageCall.lean`) keeps the address when the transient storage of the signer holds a non-zero word at `vouchSlot` of the call data; the read costs no gas, adds no accessed address and records nothing in the block access list.
   `VOUCH_PREFIX` and `vouchSlot` (`Execution/Evm/Precompiles/Ecrecover.lean`, new): the slot is `keccak256(VOUCH_PREFIX ‖ hash ‖ v ‖ r ‖ s)` over the four words as the precompile reads them.
