@@ -2607,6 +2607,12 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, `toU256_SYSTEM_ADDRESS` (`Execution/Proofs/Blocks/SystemCall/Contract.lean`) is now private, and `toU256_ne_of_ne_SYSTEM_ADDRESS` is removed.
+  A system contract checks its caller with the EQ of the word `0xff…fe` and the word of the caller.
+  Two new lemmas give the result of that check.
+  `equal_SYSTEM_ADDRESS_self` gives 1 for the system address, and `equal_SYSTEM_ADDRESS_of_ne` gives 0 for any other address.
+  Migration: read the result of EQ with one of them, such as `rw [hcaller, equal_SYSTEM_ADDRESS_self]` after the EQ step.
+
 - In Lean, a rooted vector and a rooted list have an SSZ type only when their element type bounds its counts ([#5559](https://github.com/ethereum/EthLib/issues/5559)).
   Each count that the element type mixes in must have a declared limit below 2^256.
   Without that bound, an element whose root is refused became a zero leaf, so the rooted sequence gave a root where the SSZ root is refused.

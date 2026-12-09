@@ -162,9 +162,9 @@ theorem spec_set (hfork : .shapella ≤ fork)
         state evm.state := by
   have hscale := one_le_storageGasScale fork
   evm_step [CODE, CODE_NUMBER]
-  rw [hcaller, toU256_SYSTEM_ADDRESS]
   evm_step [CODE, CODE_NUMBER]
   evm_step [CODE, CODE_NUMBER]
+  rw [hcaller, equal_SYSTEM_ADDRESS_self]
   evm_step [CODE, CODE_NUMBER]
   evm_step [CODE, CODE_NUMBER]
   evm_step [CODE, CODE_NUMBER]
@@ -330,10 +330,7 @@ theorem specG_get (hfork : .shapella ≤ fork)
       -- Its state reads as the state it starts from.
       (Answer state (getRoot (storageOf state message.currentTarget)
         message.data)) := by
-  have hc : equal (BitVec.ofNat 256 0xfffffffffffffffffffffffffffffffffffffffe)
-      message.caller.toU256 = 0 := by
-    rw [equal, ite_eq_right_iff]
-    exact fun e => absurd e.symm (toU256_ne_of_ne_SYSTEM_ADDRESS hcaller)
+  have hc := equal_SYSTEM_ADDRESS_of_ne hcaller
   evm_stepG [CODE, CODE_NUMBER]
   evm_stepG [CODE, CODE_NUMBER]
   evm_stepG [CODE, CODE_NUMBER]
