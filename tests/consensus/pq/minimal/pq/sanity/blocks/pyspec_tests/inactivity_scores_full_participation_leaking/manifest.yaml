@@ -1,0 +1,6 @@
+preset: minimal
+fork: pq
+runner: sanity
+handler: blocks
+suite: pyspec_tests
+case: inactivity_scores_full_participation_leaking

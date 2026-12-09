@@ -1,0 +1,6 @@
+preset: minimal
+fork: pq
+runner: epoch_processing
+handler: pending_deposits
+suite: pyspec_tests
+case: apply_pending_deposit_success_top_up_to_withdrawn_validator

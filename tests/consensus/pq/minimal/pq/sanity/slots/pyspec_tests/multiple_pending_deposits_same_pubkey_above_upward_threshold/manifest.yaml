@@ -1,0 +1,6 @@
+preset: minimal
+fork: pq
+runner: sanity
+handler: slots
+suite: pyspec_tests
+case: multiple_pending_deposits_same_pubkey_above_upward_threshold

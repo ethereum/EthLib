@@ -1,0 +1,6 @@
+preset: minimal
+fork: pq
+runner: operations
+handler: withdrawals
+suite: pyspec_tests
+case: withdrawable_epoch_but_0_balance

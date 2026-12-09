@@ -1,0 +1,6 @@
+preset: minimal
+fork: pq
+runner: operations
+handler: consolidation_request
+suite: pyspec_tests
+case: incorrect_target_with_eth1_credential

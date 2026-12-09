@@ -905,7 +905,7 @@ def process_operation(
 def process_epoch(
     name: str, fork: str, handler: str, pre: bytes, config: dict[str, Any] | None = None
 ) -> bytes:
-    """The SSZ bytes of a beacon state after one epoch transition step, or TransitionError."""
+    """The SSZ bytes of a state after the epoch transition or one step of it, or TransitionError."""
     return _native.consensus_process_epoch(name, fork, handler, pre, config)
 
 

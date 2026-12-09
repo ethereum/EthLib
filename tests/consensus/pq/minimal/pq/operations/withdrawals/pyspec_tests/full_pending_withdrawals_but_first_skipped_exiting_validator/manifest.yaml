@@ -1,0 +1,6 @@
+preset: minimal
+fork: pq
+runner: operations
+handler: withdrawals
+suite: pyspec_tests
+case: full_pending_withdrawals_but_first_skipped_exiting_validator

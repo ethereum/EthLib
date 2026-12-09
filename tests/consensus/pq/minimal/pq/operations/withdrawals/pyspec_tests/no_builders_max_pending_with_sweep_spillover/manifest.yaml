@@ -1,0 +1,6 @@
+preset: minimal
+fork: pq
+runner: operations
+handler: withdrawals
+suite: pyspec_tests
+case: no_builders_max_pending_with_sweep_spillover

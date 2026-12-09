@@ -1,0 +1,6 @@
+preset: mainnet
+fork: pq
+runner: sanity
+handler: slots
+suite: pyspec_tests
+case: balance_change_affects_proposer

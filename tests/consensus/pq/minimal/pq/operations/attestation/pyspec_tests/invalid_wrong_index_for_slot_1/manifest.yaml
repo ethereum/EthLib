@@ -1,0 +1,6 @@
+preset: minimal
+fork: pq
+runner: operations
+handler: attestation
+suite: pyspec_tests
+case: invalid_wrong_index_for_slot_1

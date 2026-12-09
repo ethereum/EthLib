@@ -1,0 +1,6 @@
+preset: minimal
+fork: pq
+runner: rewards
+handler: leak
+suite: pyspec_tests
+case: quarter_full_leak

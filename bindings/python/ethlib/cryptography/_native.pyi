@@ -1006,7 +1006,7 @@ def consensus_process_operation(name: str, fork: str, handler: str, pre: bytes, 
     ...
 
 def consensus_process_epoch(name: str, fork: str, handler: str, pre: bytes, config: dict[str, Any] | None, /) -> bytes:
-    """The state after one step of the epoch transition of a handler of the vectors, as SSZ bytes."""
+    """The state after the epoch transition, or one step of it named by a handler, as SSZ bytes."""
     ...
 
 def consensus_rewards_deltas(name: str, fork: str, component: str, pre: bytes, config: dict[str, Any] | None, /) -> bytes:

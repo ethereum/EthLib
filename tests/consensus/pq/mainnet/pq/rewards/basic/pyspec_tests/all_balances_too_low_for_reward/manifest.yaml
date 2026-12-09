@@ -1,0 +1,6 @@
+preset: mainnet
+fork: pq
+runner: rewards
+handler: basic
+suite: pyspec_tests
+case: all_balances_too_low_for_reward

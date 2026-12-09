@@ -47,6 +47,13 @@ Not yet released.
   The operation export runs the handlers `voluntary_exit_request`, `validator_preregistration_request` and `builder_preregistration_request` from PQ, and `randao` at every fork.
   The epoch export runs `preregistration_expiry` from PQ.
   Gossip validation accepts the fork PQ for the topic `attester_slashing` only.
+- On the PQ branch, `tests/consensus/pq/` also holds the PQ cases of the tests of earlier forks that run at PQ, and a slice of the mainnet cases (part of [#5566](https://github.com/ethereum/EthLib/issues/5566)).
+  The minimal preset holds 1,227 cases, up from 123: every case of the block operations, epoch steps, sanity, random, finality, rewards and attester slashing gossip, and the first static SSZ case of each suite of each container.
+  `bindings/python/tests/consensus/test_pq_vectors.py` runs them all, and the whole epoch transition from the files `pre_epoch` to `post_epoch`.
+  The epoch export takes the handler `epoch`, which runs the whole epoch transition.
+  The static SSZ export reads the containers of PQ: the preregistrations, their requests and the voluntary exit request.
+  At PQ it has no sync committee containers, no voluntary exit or change of credentials, no aggregate of payload votes, no PQ registration of Heze and no light client container.
+  The two rewards exports accept the fork PQ.
 - On the PQ branch, the 26 leanSPHINCS verification cases of leanVM at 7784c66c, the commit that the lakefile pins, are pinned in `tests/cryptography/leansphincs/` (part of [#5604](https://github.com/ethereum/EthLib/issues/5604)).
 - On the PQ branch, the Python bindings run leanVM's leanSPHINCS verification, from leanVM's statement package (part of [#5604](https://github.com/ethereum/EthLib/issues/5604)).
   `Execution/Exports/LeanSphincs.lean` (new) is the one export that imports leanVM, in a Lake library of its own, `LeanSphincsExports`; `ARCHITECTURE.md` and `scripts/check_layers.py` allow that one export.

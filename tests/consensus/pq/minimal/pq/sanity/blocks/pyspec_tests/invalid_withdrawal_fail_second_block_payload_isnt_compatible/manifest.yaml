@@ -1,0 +1,6 @@
+preset: minimal
+fork: pq
+runner: sanity
+handler: blocks
+suite: pyspec_tests
+case: invalid_withdrawal_fail_second_block_payload_isnt_compatible

@@ -1,0 +1,6 @@
+preset: minimal
+fork: pq
+runner: epoch_processing
+handler: pending_deposits_churn
+suite: pyspec_tests
+case: deposit_above_activation_churn_not_processed

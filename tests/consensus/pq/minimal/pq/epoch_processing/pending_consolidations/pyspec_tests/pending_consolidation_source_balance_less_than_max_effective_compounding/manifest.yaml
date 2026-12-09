@@ -1,0 +1,6 @@
+preset: minimal
+fork: pq
+runner: epoch_processing
+handler: pending_consolidations
+suite: pyspec_tests
+case: pending_consolidation_source_balance_less_than_max_effective_compounding

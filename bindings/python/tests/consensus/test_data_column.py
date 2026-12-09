@@ -3,13 +3,12 @@
 import hashlib
 from collections.abc import Mapping
 from pathlib import Path
-from typing import Any, TypedDict
+from typing import TypedDict
 
 import pytest
 
 import yaml_values
-from ethlib import consensus
-from ethlib.cryptography import _native
+from ethlib import JsonValue, consensus
 from ethlib.errors import KzgError, SszError
 from ethlib.networking import snappy
 from json_values import as_int, as_list, as_object, as_str
@@ -47,12 +46,17 @@ COMMITMENT = 48
 ENTRY = CELL + PROOF + 8 + 8
 
 
-def _conform(base, value):
-    # Give a YAML value the form of the configuration value it replaces.
+def _conform(base: JsonValue, value: JsonValue) -> JsonValue:
+    """A YAML value in the form of the configuration value that it replaces."""
     if isinstance(value, list):
-        sample = base[0] if base else {}
+        # A key that the sample of a list lacks has no base, so its value stays as it is.
+        if base is not None and not isinstance(base, list):
+            raise TypeError(f"expected a configuration list, got {base!r}")
+        sample = base[0] if base is not None and base else {}
         return [_conform(sample, item) for item in value]
     if isinstance(value, dict):
+        if not isinstance(base, dict):
+            raise TypeError(f"expected a configuration object, got {base!r}")
         return {key: _conform(base.get(key), item) for key, item in value.items()}
     if isinstance(value, int) and isinstance(base, str) and base.startswith("0x"):
         # YAML reads an unquoted 0x value as an integer; Lean keeps it as bytes.
@@ -60,9 +64,9 @@ def _conform(base, value):
     return value
 
 
-def replacements(case_config: Mapping[str, object], name: str) -> dict[str, Any]:
+def replacements(case_config: Mapping[str, JsonValue], name: str) -> dict[str, JsonValue]:
     """The values of a case's configuration that the named configuration holds, in Lean's form."""
-    base = _native.consensus_config(name)
+    base = consensus.config(name)
     return {key: _conform(base[key], value) for key, value in case_config.items() if key in base}
 
 

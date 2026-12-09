@@ -1,0 +1,6 @@
+preset: minimal
+fork: pq
+runner: operations
+handler: parent_execution_payload
+suite: pyspec_tests
+case: deposit_requests_greater_than_electra_max

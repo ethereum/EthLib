@@ -11,6 +11,7 @@ public import EthLib.Consensus.Containers.Execution
 public import EthLib.Consensus.Containers.Operations
 public import EthLib.Consensus.Containers.PayloadAttestation
 public import EthLib.Consensus.Containers.PowBlock
+public import EthLib.Consensus.Containers.Preregistration
 public import EthLib.Consensus.Containers.ProposerPreferences
 public import EthLib.Consensus.Containers.RelayApi
 public import EthLib.Consensus.Containers.Requests
@@ -64,8 +65,8 @@ structure BeaconContainer where
 
 attribute [instance] BeaconContainer.codec BeaconContainer.spelling
 
-/-- Whether EthLib holds the light client containers at a fork: from Altair. -/
-def lightClientAt (fork : Fork) : Bool := .altair ≤ fork
+/-- Whether EthLib holds the light client containers at a fork: from Altair, and before PQ. -/
+def lightClientAt (fork : Fork) : Bool := .altair ≤ fork && fork < .pq
 
 /-- The container of a name at a preset and a fork, if the fork has one. -/
 def containerOf (preset : Preset) (fork : Fork) (name : String) : Option BeaconContainer :=
@@ -94,30 +95,36 @@ def containerOf (preset : Preset) (fork : Fork) (name : String) : Option BeaconC
   | "Eth1Block", _, _ => some ⟨Eth1Block⟩
   | "ProposerSlashing", _, fork => some ⟨ProposerSlashing fork⟩
   | "Deposit", _, _ => some ⟨Deposit⟩
-  | "VoluntaryExit", _, _ => some ⟨VoluntaryExit⟩
-  | "SignedVoluntaryExit", _, _ => some ⟨SignedVoluntaryExit⟩
+  -- From PQ a voluntary exit is an execution request, so the exit and its signed form are gone.
+  | "VoluntaryExit", _, fork => if fork < .pq then some ⟨VoluntaryExit⟩ else none
+  | "SignedVoluntaryExit", _, fork => if fork < .pq then some ⟨SignedVoluntaryExit⟩ else none
   | "Attestation", preset, fork => some ⟨Attestation preset fork⟩
   | "IndexedAttestation", preset, fork => some ⟨IndexedAttestation preset fork⟩
   | "AttesterSlashing", preset, fork => some ⟨AttesterSlashing preset fork⟩
   | "AggregateAndProof", preset, fork => some ⟨AggregateAndProof preset fork⟩
   | "SignedAggregateAndProof", preset, fork => some ⟨SignedAggregateAndProof preset fork⟩
   | "SingleAttestation", _, fork => if .pectra ≤ fork then some ⟨SingleAttestation fork⟩ else none
-  | "SyncCommittee", preset, fork => if .altair ≤ fork then some ⟨SyncCommittee preset⟩ else none
-  | "SyncAggregate", preset, fork => if .altair ≤ fork then some ⟨SyncAggregate preset⟩ else none
-  | "SyncCommitteeMessage", _, fork => if .altair ≤ fork then some ⟨SyncCommitteeMessage⟩ else none
+  -- From PQ the chain has no sync committee.
+  | "SyncCommittee", preset, fork =>
+    if .altair ≤ fork ∧ fork < .pq then some ⟨SyncCommittee preset⟩ else none
+  | "SyncAggregate", preset, fork =>
+    if .altair ≤ fork ∧ fork < .pq then some ⟨SyncAggregate preset⟩ else none
+  | "SyncCommitteeMessage", _, fork =>
+    if .altair ≤ fork ∧ fork < .pq then some ⟨SyncCommitteeMessage⟩ else none
   | "SyncCommitteeContribution", preset, fork =>
-    if .altair ≤ fork then some ⟨SyncCommitteeContribution preset⟩ else none
+    if .altair ≤ fork ∧ fork < .pq then some ⟨SyncCommitteeContribution preset⟩ else none
   | "ContributionAndProof", preset, fork =>
-    if .altair ≤ fork then some ⟨ContributionAndProof preset⟩ else none
+    if .altair ≤ fork ∧ fork < .pq then some ⟨ContributionAndProof preset⟩ else none
   | "SignedContributionAndProof", preset, fork =>
-    if .altair ≤ fork then some ⟨SignedContributionAndProof preset⟩ else none
+    if .altair ≤ fork ∧ fork < .pq then some ⟨SignedContributionAndProof preset⟩ else none
   | "SyncAggregatorSelectionData", _, fork =>
-    if .altair ≤ fork then some ⟨SyncAggregatorSelectionData⟩ else none
+    if .altair ≤ fork ∧ fork < .pq then some ⟨SyncAggregatorSelectionData⟩ else none
   | "HistoricalSummary", _, fork => if .shapella ≤ fork then some ⟨HistoricalSummary⟩ else none
+  -- From PQ a block holds no change of credentials.
   | "BLSToExecutionChange", _, fork =>
-    if .shapella ≤ fork then some ⟨BLSToExecutionChange⟩ else none
+    if .shapella ≤ fork ∧ fork < .pq then some ⟨BLSToExecutionChange⟩ else none
   | "SignedBLSToExecutionChange", _, fork =>
-    if .shapella ≤ fork then some ⟨SignedBLSToExecutionChange⟩ else none
+    if .shapella ≤ fork ∧ fork < .pq then some ⟨SignedBLSToExecutionChange⟩ else none
   | "PendingDeposit", _, fork => if .pectra ≤ fork then some ⟨PendingDeposit⟩ else none
   | "PendingPartialWithdrawal", _, fork =>
     if .pectra ≤ fork then some ⟨PendingPartialWithdrawal⟩ else none
@@ -181,20 +188,31 @@ def containerOf (preset : Preset) (fork : Fork) (name : String) : Option BeaconC
   | "BuilderExitRequest", _, fork => if .glamsterdam ≤ fork then some ⟨BuilderExitRequest⟩ else none
   | "ValidatorPQRegistrationRequest", _, fork =>
     if .hegota ≤ fork then some ⟨ValidatorPQRegistrationRequest⟩ else none
+  -- From PQ the state holds preregistrations instead of the registrations of Heze.
   | "ValidatorPQRegistration", _, fork =>
-    if .hegota ≤ fork then some ⟨ValidatorPQRegistration⟩ else none
+    if .hegota ≤ fork ∧ fork < .pq then some ⟨ValidatorPQRegistration⟩ else none
   | "BuilderPQRegistrationRequest", _, fork =>
     if .hegota ≤ fork then some ⟨BuilderPQRegistrationRequest⟩ else none
   | "BuilderPQRegistration", _, fork =>
-    if .hegota ≤ fork then some ⟨BuilderPQRegistration⟩ else none
+    if .hegota ≤ fork ∧ fork < .pq then some ⟨BuilderPQRegistration⟩ else none
+  | "ValidatorPreregistrationRequest", _, fork =>
+    if .pq ≤ fork then some ⟨ValidatorPreregistrationRequest⟩ else none
+  | "ValidatorPreregistration", _, fork =>
+    if .pq ≤ fork then some ⟨ValidatorPreregistration⟩ else none
+  | "BuilderPreregistrationRequest", _, fork =>
+    if .pq ≤ fork then some ⟨BuilderPreregistrationRequest⟩ else none
+  | "BuilderPreregistration", _, fork =>
+    if .pq ≤ fork then some ⟨BuilderPreregistration⟩ else none
+  | "VoluntaryExitRequest", _, fork => if .pq ≤ fork then some ⟨VoluntaryExitRequest⟩ else none
   | "PayloadAttestationData", _, fork =>
     if .glamsterdam ≤ fork then some ⟨PayloadAttestationData⟩ else none
   | "PayloadAttestationMessage", _, fork =>
     if .glamsterdam ≤ fork then some ⟨PayloadAttestationMessage fork⟩ else none
+  -- From PQ a block holds no aggregate of payload votes, so it and its indexed form are gone.
   | "PayloadAttestation", preset, fork =>
-    if .glamsterdam ≤ fork then some ⟨PayloadAttestation preset⟩ else none
+    if .glamsterdam ≤ fork ∧ fork < .pq then some ⟨PayloadAttestation preset⟩ else none
   | "IndexedPayloadAttestation", preset, fork =>
-    if .glamsterdam ≤ fork then some ⟨IndexedPayloadAttestation preset⟩ else none
+    if .glamsterdam ≤ fork ∧ fork < .pq then some ⟨IndexedPayloadAttestation preset⟩ else none
   | "NewPayloadRequest", preset, fork =>
     if .bellatrix ≤ fork then some ⟨NewPayloadRequest preset fork⟩ else none
   | "ExecutionPayloadBid", preset, fork =>
@@ -246,7 +264,7 @@ def containerOf (preset : Preset) (fork : Fork) (name : String) : Option BeaconC
 
 /-- The containers whose form EthLib holds from Glamsterdam on.
 
-Gloas and Heze change some containers, and EthLib holds those forms only as specified. -/
+Gloas, Heze and PQ change some containers, and EthLib holds those forms only as specified. -/
 def specifiedFromGlamsterdam : List String := [
   "BuilderRequestAuth", "SignedBuilderRequestAuth", "BuilderPreferences",
   "BuilderPreferencesRequest", "BuilderEntry", "BuilderConfig",
@@ -260,7 +278,8 @@ def specifiedFromGlamsterdam : List String := [
   "ConsolidationRequest", "Withdrawal", "PowBlock", "Builder", "BuilderPendingPayment",
   "BuilderPendingWithdrawal", "BuilderDepositRequest", "BuilderExitRequest",
   "ValidatorPQRegistrationRequest", "ValidatorPQRegistration", "BuilderPQRegistrationRequest",
-  "BuilderPQRegistration",
+  "BuilderPQRegistration", "ValidatorPreregistrationRequest", "ValidatorPreregistration",
+  "BuilderPreregistrationRequest", "BuilderPreregistration", "VoluntaryExitRequest",
   "PayloadAttestationData", "PayloadAttestationMessage", "ProposerPreferences",
   "SignedProposerPreferences",
   "Attestation", "IndexedAttestation", "AttesterSlashing", "AggregateAndProof",
@@ -287,7 +306,8 @@ def presetAndFork (name fork : ByteArray) : Result (Preset × Fork) := do
 def sszStaticOf (args : String × String × String × ByteArray) : Result (Root × ByteArray) := do
   let (name, fork, type, data) := args
   let preset ← presetOf name
-  let fork ← forkOf fork.toUTF8
+  -- The containers of PQ are read too.
+  let fork ← forkOf fork.toUTF8 .pq
   -- A name with no container at the fork comes back as code 0, since no error type covers it.
   let some container := containerOf preset fork type
     | rejectArgument none s!"no container {type} at {fork.name}"

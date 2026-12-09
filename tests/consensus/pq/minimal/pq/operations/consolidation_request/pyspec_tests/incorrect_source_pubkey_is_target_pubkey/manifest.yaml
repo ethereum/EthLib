@@ -1,0 +1,6 @@
+preset: minimal
+fork: pq
+runner: operations
+handler: consolidation_request
+suite: pyspec_tests
+case: incorrect_source_pubkey_is_target_pubkey

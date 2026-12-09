@@ -1,0 +1,6 @@
+preset: minimal
+fork: pq
+runner: operations
+handler: deposit_request
+suite: pyspec_tests
+case: process_deposit_request_invalid_sig

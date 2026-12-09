@@ -1,0 +1,6 @@
+preset: mainnet
+fork: pq
+runner: transition
+handler: core
+suite: pyspec_tests
+case: transition_full_last_pre_fork_payload

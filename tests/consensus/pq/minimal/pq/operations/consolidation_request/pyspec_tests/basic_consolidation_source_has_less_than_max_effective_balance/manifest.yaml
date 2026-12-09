@@ -1,0 +1,6 @@
+preset: minimal
+fork: pq
+runner: operations
+handler: consolidation_request
+suite: pyspec_tests
+case: basic_consolidation_source_has_less_than_max_effective_balance

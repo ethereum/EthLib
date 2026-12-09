@@ -4,49 +4,138 @@ import hashlib
 from collections import Counter
 from collections.abc import Callable
 from pathlib import Path
-from typing import Any, NamedTuple
+from typing import NamedTuple
 
 import pytest
 
 import yaml_values
 from ethlib import JsonValue, consensus
+from ethlib.errors import SszError
 from ethlib.networking import snappy
 from json_values import as_int, as_object, as_str
 from raising import raises
 
+from . import rejections
 from .test_data_column import replacements
 from .test_gossip_validation import case_store, gossip_meta
 
 FILES = Path(__file__).resolve().parents[4] / "tests" / "consensus" / "pq"
-PRESET = "minimal"
-CASES = FILES / PRESET / "pq"
 
-# The number of cases of each runner and handler.
+# The number of cases of each preset, runner and handler.
 COUNTS = {
-    ("epoch_processing", "aggregation_committee_window"): 2,
-    ("epoch_processing", "pending_deposits"): 6,
-    ("epoch_processing", "preregistration_expiry"): 6,
-    ("fork", "fork"): 16,
-    ("networking", "gossip_attester_slashing"): 10,
-    ("operations", "attestation"): 3,
-    ("operations", "attester_slashing"): 3,
-    ("operations", "builder_deposit_request"): 10,
-    ("operations", "builder_exit_request"): 2,
-    ("operations", "builder_preregistration_request"): 8,
-    ("operations", "consolidation_request"): 3,
-    ("operations", "deposit_request"): 6,
-    ("operations", "parent_execution_payload"): 7,
-    ("operations", "randao"): 2,
-    ("operations", "validator_preregistration_request"): 6,
-    ("operations", "voluntary_exit_request"): 7,
-    ("operations", "withdrawal_request"): 4,
-    ("random", "random"): 16,
-    ("sanity", "blocks"): 3,
-    ("transition", "core"): 3,
+    ("minimal", "epoch_processing", "aggregation_committee_window"): 2,
+    ("minimal", "epoch_processing", "builder_pending_payments"): 7,
+    ("minimal", "epoch_processing", "effective_balance_updates"): 2,
+    ("minimal", "epoch_processing", "historical_summaries_update"): 1,
+    ("minimal", "epoch_processing", "inactivity_updates"): 21,
+    ("minimal", "epoch_processing", "justification_and_finalization"): 10,
+    ("minimal", "epoch_processing", "participation_flag_updates"): 12,
+    ("minimal", "epoch_processing", "pending_consolidations"): 13,
+    ("minimal", "epoch_processing", "pending_deposits"): 46,
+    ("minimal", "epoch_processing", "pending_deposits_churn"): 4,
+    ("minimal", "epoch_processing", "preregistration_expiry"): 6,
+    ("minimal", "epoch_processing", "proposer_lookahead"): 4,
+    ("minimal", "epoch_processing", "ptc_window"): 1,
+    ("minimal", "epoch_processing", "randao_mixes_reset"): 1,
+    ("minimal", "epoch_processing", "registry_updates"): 23,
+    ("minimal", "epoch_processing", "rewards_and_penalties"): 15,
+    ("minimal", "epoch_processing", "slashings"): 5,
+    ("minimal", "epoch_processing", "slashings_reset"): 1,
+    ("minimal", "finality", "finality"): 5,
+    ("minimal", "fork", "fork"): 16,
+    ("minimal", "networking", "gossip_attester_slashing"): 18,
+    ("minimal", "operations", "attestation"): 65,
+    ("minimal", "operations", "attester_slashing"): 33,
+    ("minimal", "operations", "block_header"): 6,
+    ("minimal", "operations", "builder_deposit_request"): 32,
+    ("minimal", "operations", "builder_exit_request"): 9,
+    ("minimal", "operations", "builder_preregistration_request"): 8,
+    ("minimal", "operations", "consolidation_request"): 40,
+    ("minimal", "operations", "deposit_request"): 21,
+    ("minimal", "operations", "execution_payload_bid"): 19,
+    ("minimal", "operations", "parent_execution_payload"): 27,
+    ("minimal", "operations", "proposer_slashing"): 39,
+    ("minimal", "operations", "randao"): 2,
+    ("minimal", "operations", "validator_preregistration_request"): 6,
+    ("minimal", "operations", "voluntary_exit_request"): 7,
+    ("minimal", "operations", "withdrawal_request"): 33,
+    ("minimal", "operations", "withdrawals"): 86,
+    ("minimal", "random", "random"): 16,
+    ("minimal", "rewards", "basic"): 11,
+    ("minimal", "rewards", "inactivity_scores"): 12,
+    ("minimal", "rewards", "leak"): 13,
+    ("minimal", "rewards", "random"): 10,
+    ("minimal", "sanity", "blocks"): 65,
+    ("minimal", "sanity", "slots"): 17,
+    ("minimal", "transition", "core"): 3,
+    ("mainnet", "epoch_processing", "aggregation_committee_window"): 1,
+    ("mainnet", "epoch_processing", "builder_pending_payments"): 1,
+    ("mainnet", "epoch_processing", "effective_balance_updates"): 1,
+    ("mainnet", "epoch_processing", "historical_summaries_update"): 1,
+    ("mainnet", "epoch_processing", "inactivity_updates"): 1,
+    ("mainnet", "epoch_processing", "justification_and_finalization"): 1,
+    ("mainnet", "epoch_processing", "participation_flag_updates"): 1,
+    ("mainnet", "epoch_processing", "pending_consolidations"): 1,
+    ("mainnet", "epoch_processing", "pending_deposits"): 1,
+    ("mainnet", "epoch_processing", "pending_deposits_churn"): 1,
+    ("mainnet", "epoch_processing", "preregistration_expiry"): 1,
+    ("mainnet", "epoch_processing", "proposer_lookahead"): 1,
+    ("mainnet", "epoch_processing", "ptc_window"): 1,
+    ("mainnet", "epoch_processing", "randao_mixes_reset"): 1,
+    ("mainnet", "epoch_processing", "registry_updates"): 1,
+    ("mainnet", "epoch_processing", "rewards_and_penalties"): 1,
+    ("mainnet", "epoch_processing", "slashings"): 1,
+    ("mainnet", "epoch_processing", "slashings_reset"): 1,
+    ("mainnet", "finality", "finality"): 1,
+    ("mainnet", "fork", "fork"): 1,
+    ("mainnet", "networking", "gossip_attester_slashing"): 1,
+    ("mainnet", "operations", "attestation"): 1,
+    ("mainnet", "operations", "attester_slashing"): 1,
+    ("mainnet", "operations", "block_header"): 1,
+    ("mainnet", "operations", "builder_deposit_request"): 1,
+    ("mainnet", "operations", "builder_exit_request"): 1,
+    ("mainnet", "operations", "builder_preregistration_request"): 1,
+    ("mainnet", "operations", "consolidation_request"): 1,
+    ("mainnet", "operations", "deposit_request"): 1,
+    ("mainnet", "operations", "execution_payload_bid"): 1,
+    ("mainnet", "operations", "parent_execution_payload"): 1,
+    ("mainnet", "operations", "proposer_slashing"): 1,
+    ("mainnet", "operations", "randao"): 1,
+    ("mainnet", "operations", "validator_preregistration_request"): 1,
+    ("mainnet", "operations", "voluntary_exit_request"): 1,
+    ("mainnet", "operations", "withdrawal_request"): 1,
+    ("mainnet", "operations", "withdrawals"): 1,
+    ("mainnet", "random", "random"): 1,
+    ("mainnet", "rewards", "basic"): 1,
+    ("mainnet", "rewards", "inactivity_scores"): 1,
+    ("mainnet", "rewards", "leak"): 1,
+    ("mainnet", "rewards", "random"): 1,
+    ("mainnet", "sanity", "blocks"): 1,
+    ("mainnet", "sanity", "slots"): 1,
+    ("mainnet", "transition", "core"): 1,
 }
 
+# The static SSZ suites of each preset: each holds one case of each of the 62 containers of PQ.
+# The mainnet preset keeps the random suite only.
+SSZ_STATIC_SUITES = {
+    "minimal": (
+        "ssz_lengthy",
+        "ssz_max",
+        "ssz_nil",
+        "ssz_one",
+        "ssz_random",
+        "ssz_random_chaos",
+        "ssz_zero",
+    ),
+    "mainnet": ("ssz_random",),
+}
+SSZ_STATIC_CONTAINERS = 62
+
 # The file of the operation of a handler, when it is not named after the handler.
-OPERATION_FILES = {"parent_execution_payload": "block", "randao": "body"}
+OPERATION_FILES = {"parent_execution_payload": "block", "randao": "body", "block_header": "block"}
+
+# The kinds of deltas that a rewards case can hold from Altair on.
+DELTAS = ("source_deltas", "target_deltas", "head_deltas", "inactivity_penalty_deltas")
 
 
 class Rejection(NamedTuple):
@@ -56,48 +145,99 @@ class Rejection(NamedTuple):
     code: int
 
 
-# The rejection of each case without a post state.
+# The rejection of some cases without a post state, checked to the message.
+# Every other case without a post state is checked against the exception of the source.
 REJECTIONS = {
     # The first PQ block adds a voluntary exit to the requests of its parent, a Heze payload.
     # Heze requests hold no voluntary exits, and the error counts the requests that only PQ holds.
-    "transition/core/transition_full_last_pre_fork_payload_with_voluntary_exit": Rejection(
+    "minimal/transition/core/transition_full_last_pre_fork_payload_with_voluntary_exit": Rejection(
         "EthLib.Consensus.TransitionError.preForkParentPqRequests 1", 92
     ),
     # The reveal is the VRF reveal of another validator than the proposer.
-    "operations/randao/invalid_randao_reveal_of_other_validator": Rejection(
+    "minimal/operations/randao/invalid_randao_reveal_of_other_validator": Rejection(
         "EthLib.Consensus.TransitionError.invalidRandaoReveal 14 0", 8
     ),
     # A block without attestations must carry the empty proof, and this one carries one byte.
-    "sanity/blocks/invalid_proof_without_attestations": Rejection(
+    "minimal/sanity/blocks/invalid_proof_without_attestations": Rejection(
         "EthLib.Consensus.TransitionError.invalidStarkProof 0", 91
+    ),
+    # The test of the source catches the `ValueError` of this overflow, which no other case catches.
+    # The step aborts, and so does the whole epoch transition.
+    "minimal/epoch_processing/registry_updates/invalid_large_withdrawable_epoch": Rejection(
+        "EthLib.Consensus.TransitionError.accessor "
+        "(EthLib.Consensus.AccessorError.arith (EthLib.Base.ArithError.overflow))",
+        1,
     ),
 }
 
-# The gossip cases that carry an invalid STARK proof, and that the bindings must reject.
+# The cases that carry an invalid STARK proof, and that the bindings must reject.
 # The checks of the bindings verify leanXMSS signatures, but leanVM gives no STARK verifier.
-# So these cases fail against their meta file until the bindings hold one.
+# So these cases fail against their expected outcome until the bindings hold one.
 STARK_GOSSIP = (
-    "networking/gossip_attester_slashing/gossip_attester_slashing__reject_invalid_stark_1",
-    "networking/gossip_attester_slashing/"
+    "minimal/networking/gossip_attester_slashing/gossip_attester_slashing__reject_invalid_stark_1",
+    "minimal/networking/gossip_attester_slashing/"
     "gossip_attester_slashing__reject_invalid_stark_1_before_stark_2",
-    "networking/gossip_attester_slashing/gossip_attester_slashing__reject_invalid_stark_2",
+    "minimal/networking/gossip_attester_slashing/gossip_attester_slashing__reject_invalid_stark_2",
 )
+# In the cases of an attester slashing, an attestation without its signature has no valid proof.
+# So do the attestations whose indices changed after the signing.
+STARK_OPERATIONS = tuple(
+    f"minimal/operations/attester_slashing/invalid_{name}"
+    for name in (
+        "att1_bad_extra_index",
+        "att1_bad_replaced_index",
+        "att2_bad_extra_index",
+        "att2_bad_replaced_index",
+        "incorrect_sig_1",
+        "incorrect_sig_1_and_2",
+        "incorrect_sig_2",
+    )
+)
+
+
+class InvalidAcceptedError(AssertionError):
+    """EthLib accepts what the source rejects."""
+
+
 NO_STARK_VERIFIER = pytest.mark.xfail(
     strict=True,
-    raises=AssertionError,
+    raises=InvalidAcceptedError,
     reason="the bindings have no STARK verifier, so an invalid aggregate proof is accepted",
 )
 
 # The block cases whose first block carries the leanXMSS signature of its proposer.
-# Each one comes with the error that a flipped byte of that signature raises.
+# Each one comes with the error that a flipped byte in any field of that signature raises.
 PQ_SIGNED = {
-    "sanity/blocks/empty_proof_without_attestations": Rejection(
+    "minimal/sanity/blocks/empty_proof_without_attestations": Rejection(
         "EthLib.Consensus.TransitionError.invalidBlockSignature 14 1", 54
     ),
-    "sanity/blocks/timely_attestation_for_grandparent_uses_its_payload_availability": Rejection(
-        "EthLib.Consensus.TransitionError.invalidBlockSignature 14 1", 54
+    "minimal/sanity/blocks/timely_attestation_for_grandparent_uses_its_payload_availability": (
+        Rejection("EthLib.Consensus.TransitionError.invalidBlockSignature 14 1", 54)
     ),
 }
+
+
+def _parts(case: Path) -> tuple[str, ...]:
+    """The preset, the fork, the runner, the handler, the suite and the name of a case."""
+    return case.relative_to(FILES).parts
+
+
+def _preset(case: Path) -> str:
+    """The preset of a case."""
+    return _parts(case)[0]
+
+
+def _handler(case: Path) -> str:
+    """The handler of a case."""
+    return _parts(case)[3]
+
+
+def _name(case: Path) -> str:
+    """The preset, the runner, the handler, the suite unless it is pyspec_tests, and the name."""
+    preset, _, runner, handler, suite, name = _parts(case)
+    return "/".join(
+        part for part in (preset, runner, handler, suite, name) if part != "pyspec_tests"
+    )
 
 
 def _meta(case: Path) -> dict[str, JsonValue]:
@@ -111,15 +251,12 @@ def _read(path: Path) -> bytes:
     return snappy.decompress(path.read_bytes())
 
 
-def _config(case: Path) -> dict[str, Any] | None:
+def _config(case: Path) -> dict[str, JsonValue] | None:
     """The configuration of a case, in Lean's form, or None when it has none."""
     path = case / "config.yaml"
-    return replacements(as_object(yaml_values.load(path)), PRESET) if path.exists() else None
-
-
-def _name(case: Path) -> str:
-    """The runner, the handler and the name of a case."""
-    return "/".join((case.parts[-4], case.parts[-3], case.name))
+    if not path.exists():
+        return None
+    return replacements(as_object(yaml_values.load(path)), _preset(case))
 
 
 def _verify(case: Path) -> bool:
@@ -163,66 +300,56 @@ def _blocks(case: Path) -> list[bytes]:
     return [_read(case / f"blocks_{index}.ssz_snappy") for index in range(count)]
 
 
-def _fork_epochs(fork_epoch: int) -> dict[str, int]:
+def _fork_epochs(preset: str, fork_epoch: int) -> dict[str, int]:
     """The fork epochs of a transition case: every fork before PQ at 0, and PQ at its epoch."""
-    keys = [key for key in consensus.config(PRESET) if key.endswith("_FORK_EPOCH")]
+    keys = [key for key in consensus.config(preset) if key.endswith("_FORK_EPOCH")]
     return dict.fromkeys(keys, 0) | {"PQ_FORK_EPOCH": fork_epoch}
 
 
-def _suites(runner: str, handler: str = "*") -> list[Path]:
-    """The case directories of a runner, or of one of its handlers."""
-    return sorted(CASES.glob(f"{runner}/{handler}/pyspec_tests/*"))
+def _case_dirs(runner: str, handler: str = "*") -> list[Path]:
+    """The case directories of a runner, or of one of its handlers, in each preset."""
+    return sorted(FILES.glob(f"*/pq/{runner}/{handler}/*/*"))
 
 
-def _cases(runner: str, handler: str = "*") -> list[pytest.ParameterSet]:
-    """Every vendored case of a runner, or of one of its handlers, by its name."""
-    return [pytest.param(case, id=_name(case)) for case in _suites(runner, handler)]
+def _params(runner: str, handler: str = "*") -> list[pytest.ParameterSet]:
+    """Every vendored case of a runner, or of one of its handlers, with the STARK cases marked."""
+    return [_param(case) for case in _case_dirs(runner, handler)]
+
+
+def _param(case: Path) -> pytest.ParameterSet:
+    """A case by its name, expected to fail when it needs a STARK verifier."""
+    stark = _name(case) in (*STARK_GOSSIP, *STARK_OPERATIONS)
+    return pytest.param(case, id=_name(case), marks=[NO_STARK_VERIFIER] if stark else [])
 
 
 def _case(name: str) -> Path:
-    """The directory of a case, from its runner, its handler and its name."""
-    runner, handler, case = name.split("/")
-    return CASES / runner / handler / "pyspec_tests" / case
+    """The directory of a case, from its name."""
+    preset, runner, handler, case = name.split("/")
+    return FILES / preset / "pq" / runner / handler / "pyspec_tests" / case
 
 
-def _operation(case: Path, verify: bool) -> bytes:
-    """The state after the operation of a case."""
-    handler = case.parts[-3]
-    operation = _read(case / f"{OPERATION_FILES.get(handler, handler)}.ssz_snappy")
-    pre = _read(case / "pre.ssz_snappy")
-    return consensus.process_operation(PRESET, "pq", handler, pre, operation, verify, _config(case))
-
-
-def _block_run(case: Path, verify: bool) -> bytes:
-    """The state after the blocks of a case."""
-    pre = _read(case / "pre.ssz_snappy")
-    return consensus.state_transitions(PRESET, "pq", pre, _blocks(case), verify, _config(case))
-
-
-def _gossip(case: Path, verify: bool) -> list[tuple[str, str | None]]:
-    """The outcome of each message of a gossip case, with the reason of a failure."""
-    meta = gossip_meta(case)
-    # `case_store` decodes a finalized checkpoint with a type before PQ, so no case may carry one.
-    assert "finalized_checkpoint" not in meta
-    messages = [
-        (
-            message.get("current_time_ms", 0),
-            message.get("subnet_id", 0),
-            _read(case / f"{message['message']}.ssz_snappy"),
-        )
-        for message in meta["messages"]
-    ]
-    store = case_store(PRESET, "pq", case, meta) | {"verify": verify}
-    return consensus.gossip_validation(
-        name=PRESET, fork="pq", topic=meta["topic"], messages=messages, **store
-    )
-
-
-def _rejects(run: Callable[[], bytes], rejection: Rejection) -> None:
-    """Check that a run fails with the message and the code of a rejection."""
+def _rejects(run: Callable[[], bytes], case: Path) -> None:
+    """Check that a run fails as the table says, or with an error that the source also raises."""
+    rejection = REJECTIONS.get(_name(case))
+    if rejection is None:
+        try:
+            run()
+        except consensus.TransitionError as error:
+            rejections.check_transition(error, _name(case))
+            return
+        raise InvalidAcceptedError(f"{_name(case)}: EthLib accepts a case that has no post state")
     with raises(consensus.TransitionError, rejection.message) as error:
         run()
     assert error.value.code == rejection.code
+
+
+def _check(run: Callable[[], bytes], case: Path, post_file: str = "post") -> None:
+    """Check a run against the post state of a case, or check its rejection when it has none."""
+    post = case / f"{post_file}.ssz_snappy"
+    if post.exists():
+        assert run() == _read(post)
+    else:
+        _rejects(run, case)
 
 
 def test_digests() -> None:
@@ -240,67 +367,222 @@ def test_digests() -> None:
 
 def test_case_counts() -> None:
     # An empty or a missing directory would pass the tests below in silence.
-    found = Counter((case.parts[-4], case.parts[-3]) for case in _suites("*"))
+    cases = [case for case in _case_dirs("*") if _parts(case)[2] != "ssz_static"]
+    found = Counter((_preset(case), _parts(case)[2], _handler(case)) for case in cases)
     assert dict(found) == COUNTS
+    # Each static SSZ suite of each container holds one case.
+    for preset, suites in SSZ_STATIC_SUITES.items():
+        cases = [case for case in _case_dirs("ssz_static") if _preset(case) == preset]
+        containers = {_handler(case) for case in cases}
+        assert len(containers) == SSZ_STATIC_CONTAINERS, preset
+        pairs = Counter((_handler(case), _parts(case)[4]) for case in cases)
+        assert pairs == dict.fromkeys(((c, s) for c in containers for s in suites), 1), preset
 
 
 def test_tables_name_cases() -> None:
     # A case that a table names, and that the vectors lack, would never run.
-    for name in (*REJECTIONS, *STARK_GOSSIP, *PQ_SIGNED):
+    for name in (*REJECTIONS, *STARK_GOSSIP, *STARK_OPERATIONS, *PQ_SIGNED):
         assert _case(name).is_dir(), name
     # Each case that fails for want of a STARK verifier runs with the checks on.
-    # Its meta file expects a rejection of the invalid proof.
+    # It expects a rejection of the invalid proof.
     for name in STARK_GOSSIP:
         assert _verify(_case(name)), name
         # A failed setup check would also count as the expected failure.
         assert "finalized_checkpoint" not in gossip_meta(_case(name)), name
         assert any(outcome != "valid" for outcome, _ in _expected(_case(name))), name
-    # Each case without a post state has its rejection.
-    names = {
-        _name(case)
-        for runner in ("operations", "epoch_processing", "sanity", "random", "transition")
-        for case in _suites(runner)
-        if not (case / "post.ssz_snappy").exists()
-    }
-    assert names == set(REJECTIONS)
-    # Each block case that runs with the checks on has its test of a flipped signature.
-    blocks = [*_suites("sanity", "blocks"), *_suites("random", "random")]
-    assert {_name(case) for case in blocks if _verify(case)} == set(PQ_SIGNED)
+    for name in STARK_OPERATIONS:
+        assert _verify(_case(name)), name
+        assert not (_case(name) / "post.ssz_snappy").exists(), name
+    # Each case of the table of rejections has no post state.
+    for name in REJECTIONS:
+        assert not (_case(name) / "post.ssz_snappy").exists(), name
+    # Each case of the table of signed blocks is one whose first block is flipped below.
+    signed = {_name(case) for case in _signed_block_cases()}
+    assert set(PQ_SIGNED) <= signed
 
 
-@pytest.mark.parametrize("case", _cases("fork", "fork"))
+@pytest.mark.parametrize("case", _params("fork", "fork"))
 def test_upgrade(case: Path) -> None:
     assert _meta(case) == {"fork": "pq"}
-    upgraded = consensus.upgrade_state(PRESET, "pq", _read(case / "pre.ssz_snappy"))
+    upgraded = consensus.upgrade_state(_preset(case), "pq", _read(case / "pre.ssz_snappy"))
     assert upgraded == _read(case / "post.ssz_snappy")
 
 
-@pytest.mark.parametrize("case", _cases("operations"))
-def test_operation(case: Path) -> None:
-    verify = _verify(case)
-    post = case / "post.ssz_snappy"
-    if post.exists():
-        assert _operation(case, verify) == _read(post)
+def _operation(case: Path) -> bytes:
+    """The state after the operation of a case."""
+    handler = _handler(case)
+    if handler == "withdrawals":
+        # The withdrawals take no operation from Gloas on, so their cases have no operation file.
+        operation = b""
     else:
-        _rejects(lambda: _operation(case, verify), REJECTIONS[_name(case)])
+        operation = _read(case / f"{OPERATION_FILES.get(handler, handler)}.ssz_snappy")
+    # The answer of the execution layer to a payload, which the case fixes.
+    execution = case / "execution.yaml"
+    valid = True
+    if execution.exists():
+        answer = as_object(yaml_values.load(execution))["execution_valid"]
+        assert isinstance(answer, bool)
+        valid = answer
+    pre = _read(case / "pre.ssz_snappy")
+    # For an attestation, the export takes the parent block from the state.
+    # That parent block is the latest block header of the state, whose slot starts at byte 64.
+    meta = _meta(case)
+    if "parent_slot" in meta:
+        assert as_int(meta, "parent_slot") == int.from_bytes(pre[64:72], "little")
+    return consensus.process_operation(
+        _preset(case), "pq", handler, pre, operation, _verify(case), _config(case), valid
+    )
 
 
-@pytest.mark.parametrize("case", _cases("epoch_processing"))
+@pytest.mark.parametrize("case", _params("operations"))
+def test_operation(case: Path) -> None:
+    _check(lambda: _operation(case), case)
+
+
+@pytest.mark.parametrize("case", _params("epoch_processing"))
 def test_epoch_step(case: Path) -> None:
     pre = _read(case / "pre.ssz_snappy")
-    got = consensus.process_epoch(PRESET, "pq", case.parts[-3], pre, _config(case))
+
+    def run() -> bytes:
+        return consensus.process_epoch(_preset(case), "pq", _handler(case), pre, _config(case))
+
+    _check(run, case)
+
+
+def _whole_epoch_cases() -> list[Path]:
+    """The epoch cases that give the state before the whole epoch transition."""
+    return [
+        case for case in _case_dirs("epoch_processing") if (case / "pre_epoch.ssz_snappy").exists()
+    ]
+
+
+def test_whole_epoch_files_pair() -> None:
+    # A case gives both states or neither, or only the first when its step aborts.
+    for case in _case_dirs("epoch_processing"):
+        names = {path.stem for path in case.glob("*_epoch.ssz_snappy")}
+        whole = (
+            {"pre_epoch"}
+            if not (case / "post.ssz_snappy").exists()
+            else {"pre_epoch", "post_epoch"}
+        )
+        assert names in (set(), whole), _name(case)
+    # Each step that PQ adds or changes has a case that runs the whole transition.
+    handlers = {_handler(case) for case in _whole_epoch_cases()}
+    pq_steps = {"aggregation_committee_window", "pending_deposits", "preregistration_expiry"}
+    assert pq_steps <= handlers
+
+
+@pytest.mark.parametrize("case", [_param(case) for case in _whole_epoch_cases()])
+def test_whole_epoch(case: Path) -> None:
+    # The state before the transition has run the slot step of the last slot of its epoch.
+    # The steps run in order here, so a step that reads the result of an earlier one is checked.
+    pre = _read(case / "pre_epoch.ssz_snappy")
+
+    def run() -> bytes:
+        return consensus.process_epoch(_preset(case), "pq", "epoch", pre, _config(case))
+
+    _check(run, case, "post_epoch")
+
+
+def _block_run(case: Path, blocks: list[bytes], verify: bool) -> bytes:
+    """The state after some blocks from the pre state of a case."""
+    pre = _read(case / "pre.ssz_snappy")
+    return consensus.state_transitions(_preset(case), "pq", pre, blocks, verify, _config(case))
+
+
+def _block_cases() -> list[Path]:
+    """The cases that run blocks from a PQ state."""
+    return [*_case_dirs("sanity", "blocks"), *_case_dirs("random"), *_case_dirs("finality")]
+
+
+@pytest.mark.parametrize("case", [_param(case) for case in _block_cases()])
+def test_blocks(case: Path) -> None:
+    # Each block names the root of the state after it, and the transition checks it.
+    _check(lambda: _block_run(case, _blocks(case), _verify(case)), case)
+
+
+@pytest.mark.parametrize("case", _params("sanity", "slots"))
+def test_slots(case: Path) -> None:
+    slots = yaml_values.load(case / "slots.yaml")
+    assert isinstance(slots, int)
+    pre = _read(case / "pre.ssz_snappy")
+    got = consensus.process_slots(_preset(case), "pq", pre, slots, _config(case))
     assert got == _read(case / "post.ssz_snappy")
 
 
-@pytest.mark.parametrize("case", [*_cases("sanity", "blocks"), *_cases("random", "random")])
-def test_blocks(case: Path) -> None:
-    # Each block names the root of the state after it, and the transition checks it.
-    verify = _verify(case)
-    post = case / "post.ssz_snappy"
-    if post.exists():
-        assert _block_run(case, verify) == _read(post)
-    else:
-        _rejects(lambda: _block_run(case, verify), REJECTIONS[_name(case)])
+@pytest.mark.parametrize("case", _params("rewards"))
+def test_rewards(case: Path) -> None:
+    # A case holds each kind of deltas of PQ, which are those of Altair.
+    assert {path.stem for path in case.glob("*_deltas.ssz_snappy")} == set(DELTAS)
+    pre = _read(case / "pre.ssz_snappy")
+    got = consensus.rewards_deltas_batch(_preset(case), "pq", list(DELTAS), pre, _config(case))
+    assert got == [_read(case / f"{kind}.ssz_snappy") for kind in DELTAS]
+
+
+@pytest.mark.parametrize("case", _params("ssz_static"))
+def test_ssz_static(case: Path) -> None:
+    # The container decodes, has the root of the case, and encodes back to the same bytes.
+    data = _read(case / "serialized.ssz_snappy")
+    root = as_str(as_object(yaml_values.load(case / "roots.yaml")), "root")
+    got_root, encoded = consensus.ssz_static(_preset(case), "pq", _handler(case), data)
+    assert "0x" + got_root.hex() == root
+    assert encoded == data
+
+
+# The containers of Heze that PQ drops, as the containers of the source at PQ show.
+# A voluntary exit becomes an execution request.
+# A block holds no sync aggregate, change of credentials or aggregate of payload votes.
+# The state holds preregistrations in place of the registrations, and PQ has no light client.
+DROPPED_AT_PQ = (
+    "VoluntaryExit",
+    "SignedVoluntaryExit",
+    "SyncCommittee",
+    "SyncAggregate",
+    "SyncCommitteeMessage",
+    "SyncCommitteeContribution",
+    "ContributionAndProof",
+    "SignedContributionAndProof",
+    "SyncAggregatorSelectionData",
+    "BLSToExecutionChange",
+    "SignedBLSToExecutionChange",
+    "PayloadAttestation",
+    "IndexedPayloadAttestation",
+    "ValidatorPQRegistration",
+    "BuilderPQRegistration",
+    "LightClientHeader",
+    "LightClientBootstrap",
+    "LightClientUpdate",
+    "LightClientFinalityUpdate",
+    "LightClientOptimisticUpdate",
+)
+
+
+@pytest.mark.parametrize("container", DROPPED_AT_PQ)
+def test_no_container_dropped_at_pq(container: str) -> None:
+    # No static SSZ case names the container at PQ.
+    assert not any(_handler(case) == container for case in _case_dirs("ssz_static"))
+    with raises(SszError, f"no container {container} at pq"):
+        consensus.ssz_static("minimal", "pq", container, b"")
+
+
+def _gossip(case: Path) -> list[tuple[str, str | None]]:
+    """The outcome of each message of a gossip case, with the reason of a failure."""
+    meta = gossip_meta(case)
+    # `case_store` decodes a finalized checkpoint with a type before PQ, so no case may carry one.
+    assert "finalized_checkpoint" not in meta
+    messages = [
+        (
+            message.get("current_time_ms", 0),
+            message.get("subnet_id", 0),
+            _read(case / f"{message['message']}.ssz_snappy"),
+        )
+        for message in meta["messages"]
+    ]
+    preset = _preset(case)
+    store = case_store(preset, "pq", case, meta) | {"verify": _verify(case)}
+    return consensus.gossip_validation(
+        name=preset, fork="pq", topic=meta["topic"], messages=messages, **store
+    )
 
 
 def _expected(case: Path) -> list[tuple[str, str | None]]:
@@ -310,23 +592,29 @@ def _expected(case: Path) -> list[tuple[str, str | None]]:
     ]
 
 
-@pytest.mark.parametrize(
-    "case",
-    [
-        pytest.param(
-            case, id=_name(case), marks=[NO_STARK_VERIFIER] if _name(case) in STARK_GOSSIP else []
-        )
-        for case in _suites("networking", "gossip_attester_slashing")
-    ],
-)
+@pytest.mark.parametrize("case", _params("networking", "gossip_attester_slashing"))
 def test_gossip(case: Path) -> None:
-    assert _gossip(case, _verify(case)) == _expected(case)
+    got = _gossip(case)
+    # A case that needs a STARK verifier fails only when each invalid proof is accepted.
+    accepted = [
+        ("valid", None) if "stark" in (reason or "") else (outcome, reason)
+        for outcome, reason in _expected(case)
+    ]
+    if _name(case) in STARK_GOSSIP and got == accepted:
+        raise InvalidAcceptedError(f"{_name(case)}: EthLib accepts an invalid STARK proof")
+    assert got == _expected(case)
 
 
 # A byte in each field of a leanXMSS signature, as a byte of the signed block.
 # The signed block starts with the 4-byte offset of its message, then its signature.
-# The signature holds the leaf index, the randomizer, 64 chain values, then the path.
-XMSS_FIELD_BYTES = {"leaf_index": 4, "randomizer": 8, "chain_value": 40, "path": 4 + 20 + 16 * 64}
+# The signature holds the 4-byte leaf index, the 16-byte randomizer, then 64 chain values.
+# Each chain value has 16 bytes, and the path follows them.
+XMSS_FIELD_BYTES = {
+    "leaf_index": 4,
+    "randomizer": 4 + 4,
+    "chain_value": 40,
+    "path": 4 + 4 + 16 + 64 * 16,
+}
 
 
 def _flip_signature(block: bytes, at: int = 40) -> bytes:
@@ -338,32 +626,65 @@ def _flip_signature(block: bytes, at: int = 40) -> bytes:
 @pytest.mark.parametrize("at", XMSS_FIELD_BYTES.values(), ids=XMSS_FIELD_BYTES)
 @pytest.mark.parametrize("name", sorted(PQ_SIGNED))
 def test_pq_signatures_are_checked(name: str, at: int) -> None:
-    # With the checks on, the case runs to its post state in the test above.
+    # With the checks on, the case runs to its post state in the test of the blocks.
     # A flipped byte in any field of the leanXMSS signature of its first block fails that block.
     case = _case(name)
-    assert _verify(case)
     blocks = _blocks(case)
     blocks[0] = _flip_signature(blocks[0], at)
-    pre = _read(case / "pre.ssz_snappy")
-
-    def run(verify: bool) -> bytes:
-        return consensus.state_transitions(PRESET, "pq", pre, blocks, verify, _config(case))
-
-    _rejects(lambda: run(True), PQ_SIGNED[name])
+    with raises(consensus.TransitionError, PQ_SIGNED[name].message) as error:
+        _block_run(case, blocks, verify=True)
+    assert error.value.code == PQ_SIGNED[name].code
     # With the checks off, the same blocks give the post state.
     # A signature is not part of the state, so it alone made the difference.
-    assert run(False) == _read(case / "post.ssz_snappy")
+    assert _block_run(case, blocks, verify=False) == _read(case / "post.ssz_snappy")
 
 
-@pytest.mark.parametrize("case", _cases("transition", "core"))
+def _signed_block_cases() -> list[Path]:
+    """The block cases that run at least one block to their post state with the checks on."""
+    return [
+        case
+        for case in _block_cases()
+        if _verify(case)
+        and (case / "post.ssz_snappy").exists()
+        and as_int(_meta(case), "blocks_count") > 0
+    ]
+
+
+def _slot(block: bytes) -> int:
+    """The slot of a signed block, the first field of its message."""
+    message = int.from_bytes(block[:4], "little")
+    return int.from_bytes(block[message : message + 8], "little")
+
+
+@pytest.mark.parametrize("case", [_param(case) for case in _signed_block_cases()])
+def test_block_signatures_are_checked(case: Path) -> None:
+    # A flipped byte of the leanXMSS signature of the first block fails that block.
+    blocks = _blocks(case)
+    blocks[0] = _flip_signature(blocks[0])
+    with pytest.raises(consensus.TransitionError) as error:
+        _block_run(case, blocks, verify=True)
+    # The error names the proposer and the slot of the block.
+    prefix = "EthLib.Consensus.TransitionError.invalidBlockSignature "
+    message = str(error.value)
+    assert message.startswith(prefix)
+    assert message.split()[-1] == str(_slot(blocks[0]))
+    assert error.value.code == 54
+    # With the checks off, the same blocks give the post state.
+    assert _block_run(case, blocks, verify=False) == _read(case / "post.ssz_snappy")
+
+
+@pytest.mark.parametrize("case", _params("transition", "core"))
 def test_transition(case: Path) -> None:
     # Each block names the root of the state after it, and the transition checks it.
+    # The blocks run with the checks on, as the meta file of each case asks.
+    assert _verify(case)
     transition = _transition(case)
-    epochs = _fork_epochs(transition.fork_epoch)
+    preset = _preset(case)
+    epochs = _fork_epochs(preset, transition.fork_epoch)
     heze_blocks, pq_blocks = transition.heze_blocks, transition.pq_blocks
     # The Heze blocks run with the BLS checks on.
     last_heze = consensus.state_transitions_across(
-        PRESET,
+        preset,
         "hegota",
         transition.pre,
         ["hegota"] * len(heze_blocks),
@@ -375,7 +696,7 @@ def test_transition(case: Path) -> None:
     def across_the_fork() -> bytes:
         # The PQ blocks run with the checks on: leanXMSS signatures are verified.
         return consensus.state_transitions_across(
-            PRESET,
+            preset,
             "hegota",
             last_heze,
             ["pq"] * len(pq_blocks),
@@ -384,36 +705,38 @@ def test_transition(case: Path) -> None:
             config=epochs,
         )
 
-    post = case / "post.ssz_snappy"
-    if post.exists():
-        assert across_the_fork() == _read(post)
-    else:
-        _rejects(across_the_fork, REJECTIONS[_name(case)])
+    _check(across_the_fork, case)
 
 
 def test_heze_signatures_are_checked() -> None:
     # A byte of the signature of block 3, at slot 4, flipped: the checks reject the block.
-    case = _case("transition/core/transition_full_last_pre_fork_payload")
+    case = _case("minimal/transition/core/transition_full_last_pre_fork_payload")
     transition = _transition(case)
     blocks = list(transition.heze_blocks)
     blocks[3] = _flip_signature(blocks[3])
     forks = ["hegota"] * len(blocks)
-    epochs = _fork_epochs(transition.fork_epoch)
+    epochs = _fork_epochs("minimal", transition.fork_epoch)
     with raises(
         consensus.TransitionError, "EthLib.Consensus.TransitionError.invalidBlockSignature 12 4"
     ) as error:
         consensus.state_transitions_across(
-            PRESET, "hegota", transition.pre, forks, blocks, verify=True, config=epochs
+            "minimal", "hegota", transition.pre, forks, blocks, verify=True, config=epochs
         )
     assert error.value.code == 54
     # With the checks off, the same blocks give the state of the intact ones with the checks on.
     #
     # A signature is not part of the state, so it alone made the difference.
     intact = consensus.state_transitions_across(
-        PRESET, "hegota", transition.pre, forks, transition.heze_blocks, verify=True, config=epochs
+        "minimal",
+        "hegota",
+        transition.pre,
+        forks,
+        transition.heze_blocks,
+        verify=True,
+        config=epochs,
     )
     corrupted = consensus.state_transitions_across(
-        PRESET, "hegota", transition.pre, forks, blocks, verify=False, config=epochs
+        "minimal", "hegota", transition.pre, forks, blocks, verify=False, config=epochs
     )
     assert corrupted == intact
 
@@ -424,32 +747,21 @@ def test_pq_block_signature_is_checked() -> None:
     # The intact block runs to the post state in the transition test above.
     #
     # The error names the proposer and the slot of the block.
-    case = _case("transition/core/transition_full_last_pre_fork_payload")
+    case = _case("minimal/transition/core/transition_full_last_pre_fork_payload")
     transition = _transition(case)
     pq_blocks = [_flip_signature(transition.pq_blocks[0]), *transition.pq_blocks[1:]]
     blocks = transition.heze_blocks + pq_blocks
     forks = ["hegota"] * len(transition.heze_blocks) + ["pq"] * len(pq_blocks)
+    epochs = _fork_epochs("minimal", transition.fork_epoch)
     with raises(
         consensus.TransitionError, "EthLib.Consensus.TransitionError.invalidBlockSignature 61 16"
     ) as error:
         consensus.state_transitions_across(
-            PRESET,
-            "hegota",
-            transition.pre,
-            forks,
-            blocks,
-            verify=True,
-            config=_fork_epochs(transition.fork_epoch),
+            "minimal", "hegota", transition.pre, forks, blocks, verify=True, config=epochs
         )
     assert error.value.code == 54
     # With the checks off, the same blocks give the post state: only the signature changed.
     corrupted = consensus.state_transitions_across(
-        PRESET,
-        "hegota",
-        transition.pre,
-        forks,
-        blocks,
-        verify=False,
-        config=_fork_epochs(transition.fork_epoch),
+        "minimal", "hegota", transition.pre, forks, blocks, verify=False, config=epochs
     )
     assert corrupted == _read(case / "post.ssz_snappy")

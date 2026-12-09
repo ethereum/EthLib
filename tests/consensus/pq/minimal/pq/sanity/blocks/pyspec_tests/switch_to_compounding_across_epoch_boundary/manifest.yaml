@@ -1,0 +1,6 @@
+preset: minimal
+fork: pq
+runner: sanity
+handler: blocks
+suite: pyspec_tests
+case: switch_to_compounding_across_epoch_boundary

@@ -1,0 +1,6 @@
+preset: minimal
+fork: pq
+runner: operations
+handler: builder_deposit_request
+suite: pyspec_tests
+case: process_builder_deposit_request__reuses_first_of_multiple_exited_slots
