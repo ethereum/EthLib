@@ -825,4 +825,157 @@ theorem scheduledExitStake_le_of_supported {gloas : Bool} {g x u : ForkedBeaconS
   omega
 
 
+/-! ## The slot that enters PQ -/
+
+/-- A migrated validator keeps its balance, flag and activation, and moves its exit no later.
+
+If it is active at the current epoch after the upgrade, it keeps its exit. -/
+private theorem migrated_kept {pre : BeaconState preset .hegota} {index : ValidatorIndex}
+    {v w : Validator} (holds : PqMigrated config pre index v w) :
+    w.effectiveBalance = v.effectiveBalance ∧ w.slashed = v.slashed ∧
+      w.activationEpoch = v.activationEpoch ∧ w.exitEpoch ≤ v.exitEpoch ∧
+      (isActiveValidator w (getCurrentEpoch pre) = true → w.exitEpoch = v.exitEpoch) := by
+  obtain ⟨effective, slashed, activation, -, exit, -, kept⟩ := migrated_facts holds
+  exact ⟨effective, slashed, activation, exit, fun active => (kept active).1⟩
+
+/-- The upgrade to PQ grows the scheduled exits of a window by at most its slashed exits.
+
+The window ends at epoch `last`. -/
+private theorem scheduledExitStake_upgradeToPq_add_le {pre : BeaconState preset .hegota}
+    {post : BeaconState preset .pq} (upgraded : upgradeToPq config pre = .ok post)
+    (horizon last : Nat) (ends : (getCurrentEpoch pre).toNat + horizon + 1 = last) :
+    scheduledExitStake (⟨.pq, post⟩ : ForkedBeaconState preset) horizon +
+        slashedExitStake (⟨.hegota, pre⟩ : ForkedBeaconState preset) last ≤
+      scheduledExitStake (⟨.hegota, pre⟩ : ForkedBeaconState preset) horizon +
+        slashedExitStake (⟨.pq, post⟩ : ForkedBeaconState preset) last := by
+  have size := upgradeToPq_validators_size upgraded
+  unfold scheduledExitStake slashedExitStake
+  dsimp only
+  rw [getCurrentEpoch_upgradeToPq upgraded, sum_map_eq_sum_range, sum_map_eq_sum_range,
+    sum_map_eq_sum_range, sum_map_eq_sum_range]
+  simp only [Array.length_toList, size]
+  rw [← Finset.sum_add_distrib, ← Finset.sum_add_distrib]
+  refine Finset.sum_le_sum fun i inside => ?_
+  have inside := Finset.mem_range.mp inside
+  obtain ⟨w, found, holds⟩ := upgradeToPq_validator upgraded (Array.getElem?_eq_getElem inside)
+  simp only [Array.getElem?_toList, Array.getElem?_eq_getElem inside, found, Option.map_some,
+    Option.getD_some]
+  obtain ⟨balance, flag, -, -, exit⟩ := migrated_kept holds
+  rw [balance, flag]
+  rw [← ends]
+  by_cases active : isActiveValidator w (getCurrentEpoch pre) = true
+  · -- An active validator was active before, with the same exit.
+    have before : isActiveValidator pre.validators.data[i] (getCurrentEpoch pre) = true := by
+      obtain ⟨-, -, activation, -, -⟩ := migrated_kept holds
+      have same := exit active
+      unfold isActiveValidator at active ⊢
+      rwa [activation, same] at active
+    rw [exit active]
+    simp only [active, before]
+    split_ifs <;> omega
+  · -- An inactive validator counts nothing after, and its slashed exit was scheduled before.
+    simp only [Bool.not_eq_true] at active
+    simp only [active, Bool.false_and, Bool.false_eq_true, ↓reduceIte, Nat.zero_add]
+    split_ifs <;> simp_all
+
+/-- The gain budget reads no PQ fork epoch. -/
+private theorem gainBudgetWith_withoutPq (gloas : Bool) (x : ForkedBeaconState preset)
+    (high : Nat) :
+    gainBudgetWith (config := config.withoutPq) gloas x high =
+      gainBudgetWith (config := config) gloas x high := by
+  obtain ⟨r, p, i, c, cc, e, ec, d, cf, dc, ps⟩ :=
+    plain_withoutPq (preset := preset) (config := config)
+  obtain ⟨a, sc, sf, w, ef⟩ := paths_withoutPq (preset := preset) (config := config)
+  have delay : config.withoutPq.MIN_VALIDATOR_WITHDRAWABILITY_DELAY =
+      config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY := rfl
+  simp only [departureBudgetWith, windowPenaltiesWith, roundingBudgetWith, withdrawalBudgetWith,
+    gainBudgetWith, activationBudgetWith, creditBudgetWith, windowIssuanceWith,
+    consolidationTransfersWith, whistleblowerAllowanceAtWith, exitFlowAtWith,
+    consolidationFlowAtWith, stakeCeilingAtWith, stakeFloorAtWith, stakeFloorWith,
+    p, i, c, cc, e, ec, cf, dc, ps, a, sc, sf, w, ef, delay]
+
+/-- The loss budget reads no PQ fork epoch. -/
+private theorem lossBudgetWith_withoutPq (gloas : Bool) (x : ForkedBeaconState preset)
+    (high : Nat) :
+    lossBudgetWith (config := config.withoutPq) gloas x high =
+      lossBudgetWith (config := config) gloas x high := by
+  obtain ⟨r, p, i, c, cc, e, ec, d, cf, dc, ps⟩ :=
+    plain_withoutPq (preset := preset) (config := config)
+  obtain ⟨a, sc, sf, w, ef⟩ := paths_withoutPq (preset := preset) (config := config)
+  have delay : config.withoutPq.MIN_VALIDATOR_WITHDRAWABILITY_DELAY =
+      config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY := rfl
+  simp only [lossBudgetWith, departureBudgetWith, windowPenaltiesWith, withdrawalBudgetWith,
+    exitFlowAtWith, stakeCeilingAtWith, stakeFloorAtWith, stakeFloorWith,
+    p, i, c, cc, e, ec, a, sc, sf, ef, delay]
+
+/-- From Electra, the scheduled exits at the PQ entry state are at most a bound read at `x`.
+
+The bound is the scheduled exits at `x`, the gain and loss budgets and the queue bound.
+
+All three take the churns of Gloas, and the queue bound is that of the branch through `high + 3`.
+
+It adds the slashed exits at the PQ entry state.
+
+It assumes the guard of the window at `x`, and at most `2^40` keys at the PQ entry state.
+
+The preset keeps one increment in the upward band, and the window ends before the far future. -/
+theorem scheduledExitStake_le_of_enterPq {g x s t : ForkedBeaconState preset}
+    -- A run from a genesis state `g` reaches `x`, and a branch continues it to `s`.
+    (shared : Run config checks g x) (tail : Run config checks x s)
+    (genesis : Genesis config checks g)
+    -- The preset meets the parameters of the bound and orders its caps.
+    --
+    -- Its largest effective balances are whole numbers of increments.
+    --
+    -- It has at least two slots per epoch, and one increment is within the upward band.
+    (parameters : Parameters preset) (caps : CapOrder preset)
+    (aligned : MaxEffectiveBalancesAligned preset) (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
+    (bands : preset.IncrementWithinUpwardBand)
+    -- The start is from Electra, and the slot after `s` enters PQ at `t`.
+    (electra : .pectra ≤ x.fork)
+    (crossing : advanceSlotAcross config checks s = .ok t) (early : s.fork < .pq)
+    (entered : .pq ≤ t.fork)
+    -- Assume that the registry at `t` has at most `2^40` keys.
+    (room : t.state.validators.data.size ≤ 2 ^ 40) {high : Nat}
+    -- The epoch of `t` is at most `high + 1`, and the window ends before the far future.
+    (window : (getCurrentEpoch t.state).toNat ≤ high + 1)
+    (below : high + 3 < FAR_FUTURE_EPOCH.toNat)
+    -- The guard of the window holds at `x` and `high`.
+    (guard : forkGuardAt config x high) :
+    scheduledExitStake t (driftHorizon t high) ≤
+      scheduledExitStake x (driftHorizon x high) + gainBudgetWith (config := config) true x high +
+        lossBudgetWith (config := config) true x high +
+        (exitBalanceCarry x + consolidationBalanceCarry x +
+          (driftHorizon x high + 2 - (exitQueueStart x - (getCurrentEpoch x.state).toNat)) *
+            exitCapFor preset config true
+              (stakeCeilingAtWith config true x high (driftHorizon x high + 1)) +
+          (driftHorizon x high + 2 -
+              (consolidationQueueStart x - (getCurrentEpoch x.state).toNat)) *
+            consolidationChurnFor preset config true
+              (stakeCeilingAtWith config true x high (driftHorizon x high + 1))) +
+        slashedExitStake t (high + 3) := by
+  obtain ⟨pre, slot, post, upgraded, same⟩ :=
+    advanceSlotAcross_withoutPq_of_pq twoSlots crossing early entered
+  have supported := heze_supported_of_enterPq shared tail genesis parameters caps aligned twoSlots
+    crossing early entered slot upgraded same room window guard
+  subst same
+  -- The Heze state meets the bound under the configuration without PQ.
+  have bound := scheduledExitStake_le_of_supported (config := config.withoutPq) _ _
+    supported twoSlots bands electra (show Fork.hegota < .pq by decide) below
+  -- The budgets, the ceiling and both churns read no PQ fork epoch.
+  have ceiling : stakeCeilingAtWith config.withoutPq true x high (driftHorizon x high + 1) =
+      stakeCeilingAtWith config true x high (driftHorizon x high + 1) :=
+    stakeCeilingWith_withoutPq _ _ _ _ _ _ _ _ _ _
+  rw [gainBudgetWith_withoutPq, lossBudgetWith_withoutPq, ceiling] at bound
+  change _ ≤ _ + _ + _ + (_ + _ + _ * exitCapFor preset config true _ +
+    _ * consolidationChurnFor preset config true _) + _ at bound
+  -- The upgrade grows the scheduled exits by at most the slashed exits at `t`.
+  have epoch := getCurrentEpoch_upgradeToPq upgraded
+  have upgrade := scheduledExitStake_upgradeToPq_add_le upgraded
+    (driftHorizon (⟨.pq, post⟩ : ForkedBeaconState preset) high) (high + 3) (by
+      simp only [driftHorizon, epoch] at window ⊢
+      omega)
+  rw [driftHorizon_upgradeToPq upgraded] at upgrade ⊢
+  omega
+
 end EthLib.Consensus.DirectSafety

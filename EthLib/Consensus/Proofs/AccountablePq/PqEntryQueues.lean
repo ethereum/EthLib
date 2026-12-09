@@ -117,6 +117,54 @@ theorem reachesGloas_of_enterPq {x s t : ForkedBeaconState preset}
   simp only [reachesGloas, Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq]
   exact .inr ⟨first, by omega⟩
 
+/-- Without PQ, the branch through the slot that enters PQ is a supported branch to the Heze state.
+
+It takes the churns of Gloas, since the window reaches Gloas.
+
+It reads the guard of the window at `x`, and at most `2^40` keys at the PQ entry state. -/
+theorem heze_supported_of_enterPq {g x s t : ForkedBeaconState preset}
+    -- A run from a genesis state `g` reaches `x`, and a branch continues it to `s`.
+    (shared : Run config checks g x) (tail : Run config checks x s)
+    (genesis : Genesis config checks g)
+    -- The preset meets the parameters of the bound and orders its caps.
+    --
+    -- Its largest effective balances are whole numbers of increments.
+    --
+    -- It has at least two slots per epoch.
+    (parameters : Parameters preset) (caps : CapOrder preset)
+    (aligned : MaxEffectiveBalancesAligned preset) (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
+    -- The slot after `s` enters PQ at `t`, through the Heze state `pre` and its upgrade `post`.
+    (crossing : advanceSlotAcross config checks s = .ok t) (early : s.fork < .pq)
+    (entered : .pq ≤ t.fork) {pre : BeaconState preset .hegota} {post : BeaconState preset .pq}
+    (slot : advanceSlotAcross config.withoutPq checks s = .ok ⟨.hegota, pre⟩)
+    (upgraded : upgradeToPq config pre = .ok post) (same : t = ⟨.pq, post⟩)
+    -- Assume that the registry at `t` has at most `2^40` keys.
+    (room : t.state.validators.data.size ≤ 2 ^ 40) {high : Nat}
+    -- The epoch of `t` is at most `high + 1`, and the guard of the window holds at `x` and `high`.
+    (window : (getCurrentEpoch t.state).toNat ≤ high + 1)
+    (guard : forkGuardAt config x high) :
+    SupportedWith (config := config.withoutPq) true
+      (shared.withoutPq twoSlots
+        (Nat.lt_of_le_of_lt (fork_le_of_chainSteps tail.chainSteps) early))
+      ((tail.withoutPq twoSlots early).snoc (.slot slot)) high := by
+  subst same
+  have before : x.fork < .pq := Nat.lt_of_le_of_lt (fork_le_of_chainSteps tail.chainSteps) early
+  -- The window reaches Gloas, so the guard at `x` is the guard with the churns of Gloas.
+  have reaches := reachesGloas_of_enterPq tail crossing entered window
+  have guardTrue : aprioriGuardAtWith config.withoutPq true x high := by
+    rw [← forkGuardAt_withoutPq] at guard
+    unfold forkGuardAt at guard
+    rwa [show reachesGloas config.withoutPq x high = true from reaches] at guard
+  exact ⟨genesis.withoutPq, parameters, caps, aligned, fun off => absurd off (by decide),
+    by simpa only [getCurrentEpoch, (upgradeFrame_upgradeToPq upgraded).slot] using window,
+    guardTrue, fun _ => (upgradeToPq_validators_size upgraded).symm.trans_le room,
+    .of_start (.of_lt_pq (show Fork.hegota < .pq by decide))
+      (by
+        rw [Run.legacyKeys_eq_nil _ before]
+        simp [LegacyKeyCollision])
+      (fun late => absurd late (Nat.not_le_of_lt before))
+      (fun late => absurd late (Nat.not_le_of_lt before))⟩
+
 /-- Without PQ, the branch to the Heze state of the slot that enters PQ meets the churn bounds.
 
 Each step starts with 64-bit registry positions.
@@ -152,27 +200,13 @@ private theorem heze_rates_of_enterPq {g x s t : ForkedBeaconState preset}
           rate.toNat ≤ consolidationChurnFor preset config true
             (stakeCeilingAtWith config true x high (driftHorizon x high + 1))) ∧
     2 ≤ config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat := by
+  have supported := heze_supported_of_enterPq shared tail genesis parameters caps aligned twoSlots
+    crossing early entered slot upgraded same room window guard
   subst same
   have before : x.fork < .pq := Nat.lt_of_le_of_lt (fork_le_of_chainSteps tail.chainSteps) early
-  -- Without PQ, the run to `x` and the branch through the slot form a run to the Heze state.
   let head := shared.withoutPq twoSlots before
   let run := (tail.withoutPq twoSlots early).snoc (.slot slot)
-  -- The window reaches Gloas, so the guard at `x` is the guard with the churns of Gloas.
-  have reaches := reachesGloas_of_enterPq tail crossing entered window
-  have guardTrue : aprioriGuardAtWith config.withoutPq true x high := by
-    rw [← forkGuardAt_withoutPq] at guard
-    unfold forkGuardAt at guard
-    rwa [show reachesGloas config.withoutPq x high = true from reaches] at guard
-  have supported : SupportedWith true head run high :=
-    ⟨genesis.withoutPq, parameters, caps, aligned, fun off => absurd off (by decide),
-      by simpa only [getCurrentEpoch, (upgradeFrame_upgradeToPq upgraded).slot] using window,
-      guardTrue, fun _ => (upgradeToPq_validators_size upgraded).symm.trans_le room,
-      .of_start (.of_lt_pq (show Fork.hegota < .pq by decide))
-        (by
-          rw [Run.legacyKeys_eq_nil _ before]
-          simp [LegacyKeyCollision])
-        (fun late => absurd late (Nat.not_le_of_lt before))
-        (fun late => absurd late (Nat.not_le_of_lt before))⟩
+  have guardTrue : aprioriGuardAtWith config.withoutPq true x high := supported.2.2.2.2.2.2.1
   obtain ⟨exitRates, rates⟩ := churnRates_le_of_supported head run supported twoSlots electra
   -- The ceiling and both churns read no PQ fork epoch.
   have ceiling : stakeCeilingAtWith config.withoutPq true x high (driftHorizon x high + 1) =

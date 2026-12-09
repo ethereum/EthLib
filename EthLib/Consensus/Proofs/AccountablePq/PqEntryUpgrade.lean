@@ -143,7 +143,7 @@ private theorem migrated_getElem (computed : upgradeToPq config pre = .ok after)
 /-- A migrated validator keeps its balance fields and does not move its exits later.
 
 If it is active at the current epoch after the upgrade, it keeps its exit epochs. -/
-private theorem migrated_facts {index : ValidatorIndex} {v w : Validator}
+theorem migrated_facts {index : ValidatorIndex} {v w : Validator}
     (holds : PqMigrated config pre index v w) :
     w.effectiveBalance = v.effectiveBalance ∧ w.slashed = v.slashed ∧
       w.activationEpoch = v.activationEpoch ∧

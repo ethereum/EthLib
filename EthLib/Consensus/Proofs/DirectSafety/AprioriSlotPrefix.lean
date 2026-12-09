@@ -59,7 +59,7 @@ theorem stakeFloorPath_withoutPq (score : Nat) (weight outflow : Nat → Nat) (s
     rfl
 
 /-- The functions of the bound that are not recursive read no PQ fork epoch. -/
-private theorem plain_withoutPq :
+theorem plain_withoutPq :
     (@reachesGloas preset config.withoutPq = reachesGloas config) ∧
       (@preElectraEpochs preset config.withoutPq = preElectraEpochs config) ∧
       (@startInactivityScore preset config.withoutPq = startInactivityScore config) ∧
@@ -74,7 +74,7 @@ private theorem plain_withoutPq :
   ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 /-- The recursive functions of the bound read no PQ fork epoch. -/
-private theorem paths_withoutPq :
+theorem paths_withoutPq :
     (activeCountPath config.withoutPq = activeCountPath config) ∧
       (stakeCeilingWith preset config.withoutPq = stakeCeilingWith preset config) ∧
       (stakeFloorPath preset config.withoutPq = stakeFloorPath preset config) ∧
