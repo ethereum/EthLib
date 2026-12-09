@@ -319,37 +319,6 @@ theorem checkInclusion_eq_ok_iff {fork : Fork} {chainId : UInt64}
     exact checkInclusion_eq_result ⟨hc, sender, hs, intrinsic, hv, hGas, hState, hBlob, hFee, hk,
       hBlobFee, hNonce, hBal, code, hCode, hEoa⟩
 
-/-- What a transaction that may enter its block satisfies, in terms of its block and the state.
-
-It passes the rules that need no state. -/
-theorem checkInclusion_ok {fork : Fork} {chainId : UInt64} {env : BlockEnvironment fork}
-    {used : BlockGas} {state : TransactionState} {tx : Transaction} {inc : Included}
-    (h : checkInclusion chainId env used state tx = .ok inc) :
-    -- Its signature names the sender.
-    recoverSender fork tx = .ok inc.sender ∧
-      validateTransaction fork inc.sender tx = .ok inc.intrinsicGas ∧
-      -- Its gas, capped at 2^24 from Glamsterdam, fits in the gas left of the block.
-      --
-      -- From Glamsterdam, the gas left of the block is execution gas.
-      executionCapacity fork tx ≤ env.gasLimit - used.execution ∧
-      inc.blobGasUsed = calculateTotalBlobGas tx ∧
-      -- Its blob gas fits in the blob gas left.
-      inc.blobGasUsed ≤ maxBlobGasPerBlock env - used.blob ∧
-      -- Its maximum fee per gas covers the base fee.
-      baseFeeOf env ≤ tx.maxFeePerGas ∧
-      -- When it uses blob gas, its maximum fee per blob gas covers the price per blob gas.
-      (0 < inc.blobGasUsed → blobGasPriceOf env ≤ tx.maxFeePerBlobGas) ∧
-      inc.gasPrice = effectiveGasPrice (baseFeeOf env) tx ∧
-      -- Its nonce is the nonce of the sender.
-      tx.nonce.toNat = (state.getAccount inc.sender).nonce ∧
-      -- The sender holds the most that its gas and blobs can cost, and its value.
-      tx.maxGasFee + tx.value.toNat ≤ (state.getAccount inc.sender).balance.toNat ∧
-      -- From Glamsterdam, the gas limit also fits in the state gas left.
-      (fork ≥ .glamsterdam → tx.gas.toNat ≤ env.gasLimit - used.state) := by
-  obtain ⟨run, rfl⟩ := checkInclusion_steps h
-  exact ⟨run.senderOk, run.intrinsicGasOk, run.gasOk, rfl, run.blobGasOk, run.baseFeeOk,
-    run.blobFeeOk, rfl, run.nonceOk, run.balanceOk, run.stateGasOk⟩
-
 /-- A transaction that may enter its block passes the rules that need no state, with its sender.
 
 They give the intrinsic gas that the check returns. -/
