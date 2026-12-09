@@ -12,6 +12,8 @@ A proof frame is charged its whole execution limit, and keeps only the reads of 
 
 A claim that fails makes the frame transaction invalid.
 
+A frame transaction of proof frames alone sets no payer, so it never succeeds.
+
 The pure context of a contract verifier runs only the opcodes that the EIP admits.
 
 Source: [EIP-8141][eip-8141].
@@ -451,6 +453,123 @@ theorem executeFrame_contract_proofFrame_isolation_of_frame {code : ByteArray}
   refine ⟨_, rfl, rfl, rfl, rfl, rfl, rfl,
     (SameWrites.withReadsOf _ _).trans (SameWrites.recordAccountRead _ _), ?_⟩
   cases ended.val.error <;> simp
+
+/-! ## Frame transactions of proof frames alone -/
+
+/-- The loop state has no payer, nor has the point before its open batch. -/
+private def LoopNoPayer (loop : FrameLoop) : Prop :=
+  loop.run.st.payer = none ∧ ∀ point, loop.batch = some point → point.run.st.payer = none
+
+/-- The loop after a frame whose run has no payer has none either. -/
+private theorem LoopNoPayer.after {loop : FrameLoop} (valid : LoopNoPayer loop) {run : FrameRun}
+    (hrun : run.st.payer = none) (index : Nat) (failed ends : Prop) [Decidable failed]
+    [Decidable ends] :
+    let l1 : FrameLoop := { loop with run }
+    let l2 : FrameLoop := match l1.batch with
+      | some point =>
+        if failed then
+          if ends then { l1 with run := run.rollback point, batch := none }
+          else { l1 with run := run.rollback point, skip := true }
+        else if ends then { l1 with batch := none } else l1
+      | none => l1
+    LoopNoPayer (if l2.prefixEnd.isNone ∧ l2.run.st.payer.isSome then
+      { l2 with prefixEnd := some ⟨index + 1, l2.run⟩ } else l2) := by
+  intro l1 l2
+  -- A failed frame of a batch rolls back to the start of the batch, which has no payer.
+  have w2 : LoopNoPayer l2 := by
+    dsimp only [l2, l1]
+    split
+    · rename_i point hpoint
+      have hback : (run.rollback point).st.payer = none := valid.2 point hpoint
+      split
+      · split
+        · exact ⟨hback, fun _ hp => nomatch hp⟩
+        · exact ⟨hback, valid.2⟩
+      · split
+        · exact ⟨hrun, fun _ hp => nomatch hp⟩
+        · exact ⟨hrun, valid.2⟩
+    · exact ⟨hrun, valid.2⟩
+  -- The end of the validation prefix changes neither the run nor the batch.
+  split
+  · exact w2
+  · exact w2
+
+/-- A run of proof frames that returns a result ends with no payer, if its loop state has none. -/
+private theorem runFrames_proof_payer :
+    ∀ (frames : List Frame) (index : Nat) (loop : FrameLoop) (run : FrameRun),
+      (∀ f ∈ frames, f.mode = .proof) → LoopNoPayer loop →
+      runFrames fork blockEnv env gasPrice precompiles frames index loop = .ok run →
+      run.st.payer = none
+  | [], _, loop, run, _, valid, h => by
+    cases h
+    exact valid.1
+  | frame :: rest, index, loop, run, hall, valid, h => by
+    have hp : frame.mode = .proof := hall frame List.mem_cons_self
+    have hrest : ∀ f ∈ rest, f.mode = .proof := fun f hf => hall f (List.mem_cons_of_mem _ hf)
+    rw [runFrames] at h
+    -- Opening a batch records the loop state, which has no payer.
+    have v1 : LoopNoPayer (if frame.flags.atomicBatch = true ∧ loop.batch.isNone = true then
+        { loop with batch := some ⟨index, loop.run⟩ } else loop) := by
+      split
+      · exact ⟨valid.1, fun point hpoint => by cases hpoint; exact valid.1⟩
+      · exact valid
+    generalize (if frame.flags.atomicBatch = true ∧ loop.batch.isNone = true then
+      { loop with batch := some ⟨index, loop.run⟩ } else loop) = loop at h v1
+    clear valid
+    by_cases hskip : loop.skip = true
+    -- A skipped frame keeps the frame state.
+    · rw [ite_eq_left_of_eq_true _ _ (eq_true hskip)] at h
+      refine runFrames_proof_payer rest (index + 1) _ run hrest ?_ h
+      split
+      · exact v1
+      · exact ⟨v1.1, fun _ hpoint => nomatch hpoint⟩
+    rw [ite_eq_right_of_eq_false _ _ (eq_false hskip)] at h
+    extract_lets r0 src run0 ends jp at h
+    split at h
+    · cases h
+    obtain ⟨outcome, hout, h⟩ := bind_ok_iff.mp h
+    -- A proof frame keeps the frame state of its run.
+    have hst : outcome.run.st = loop.run.st := by
+      have hexec := mapError_ok_iff.mp hout
+      rw [executeFrame_of_proof hp] at hexec
+      cases hclaim : proveClaim fork blockEnv env gasPrice precompiles index frame
+          { loop.run with state := { loop.run.state with transientStorage := ∅ } } <;>
+        rw [hclaim] at hexec <;> cases hexec
+      rfl
+    extract_lets receipt r1 st1 journal1 r2 rr l1 l2 l3 jp2 jp3 at h
+    -- Emptying the refunds keeps the payer.
+    have p2 : r2.st.payer = none := by
+      show outcome.run.st.payer = none
+      rw [hst]
+      exact v1.1
+    split at h
+    · cases h
+    change (if _ then _ else _) = _ at h
+    split at h
+    · cases h
+    change (if _ then _ else _) = _ at h
+    split at h
+    -- A proof frame is no `ASSERT` frame.
+    · exact absurd (hp.symm.trans ‹_ ∧ _›.1) (by decide)
+    exact runFrames_proof_payer rest (index + 1) l3 run hrest
+      (LoopNoPayer.after v1 (run := r2) p2 index _ _) h
+
+/-- A frame transaction whose frames are all proof frames returns no output.
+
+No proof frame sets a payer, so the run ends in an error or with no payer. -/
+theorem processFrameTransaction_ne_ok_of_all_proof {validation : FrameValidation}
+    {fees : FrameFees} {baseFee blobBaseFee : Nat} {state : State.TransactionState}
+    {out : FrameTxOutput} (hall : ∀ f ∈ env.tx.frames, f.mode = .proof) :
+    processFrameTransaction fork blockEnv validation env fees baseFee blobBaseFee state
+      precompiles ≠ .ok out := by
+  intro h
+  unfold processFrameTransaction at h
+  obtain ⟨run, hrun, hrest⟩ := bind_ok_iff.mp h
+  have hpayer := runFrames_proof_payer env.tx.frames 0 (.start env.tx state) run hall
+    ⟨rfl, fun _ hp => nomatch hp⟩ hrun
+  -- No payer at the end makes the transaction invalid.
+  rw [hpayer] at hrest
+  cases hrest
 
 end Transactions
 
