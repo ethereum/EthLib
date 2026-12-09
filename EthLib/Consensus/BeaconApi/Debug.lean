@@ -138,7 +138,7 @@ def parentLink (node : ForkChoiceNode) : Option ForkChoiceNode := do
   --
   -- None when the store lacks the parent block.
   let parent ← store.blocks[block.parentRoot]?
-  return ⟨block.parentRoot, Store.parentPayloadStatus block parent⟩
+  return ⟨block.parentRoot, Store.parentPayloadStatus fork block parent⟩
 
 /-- The parent of a node in the tree, or none when the tree does not hold it. -/
 def treeParent (node : ForkChoiceNode) : Option ForkChoiceNode :=
@@ -146,7 +146,7 @@ def treeParent (node : ForkChoiceNode) : Option ForkChoiceNode :=
   (parentLink store node).filter (isTreeNode store)
 
 /-- The fork of a block: the fork of the epoch of its slot. -/
-def blockFork (config : Config) (block : BeaconBlock preset fork) : Fork :=
+def blockFork (config : Config) (block : ForkedBeaconBlock preset) : Fork :=
   -- It can be older than the fork of the store, whose clock may already be past the next fork.
   config.forkAtEpoch (computeEpochAtSlot preset block.slot)
 
@@ -267,7 +267,7 @@ def nodeView (config : Config) (store : Store preset fork)
     (optimistic : OptimisticStore preset fork) (tally : Except ForkChoiceError VoteTally)
     (node : ForkChoiceNode) :
     Except ForkChoiceError ForkChoiceNodeView := do
-  let block ← store.block node.root
+  let block ← store.blockAt node.root
   let state ← store.blockState node.root
   let status := viewStatus store config node
   -- The source: for an empty or a full node from Gloas, the parent root is the block root.

@@ -58,11 +58,15 @@ def bootstrapFor (config : Config) (store : Store preset fork) (root : Root) :
     Except ErrorMessage (LightClientBootstrap preset fork) :=
   -- The source: to fulfil a request, the post state of the block must be known.
   match store.blocks[root]?, store.blockStates[root]? with
-  | some block, some state =>
+  | some forked, some state =>
     -- EthLib's choice: a block whose slot is of another fork than the store's gives code 404.
-    if config.forkAtEpoch (computeEpochAtSlot preset block.slot) ≠ fork then
+    if config.forkAtEpoch (computeEpochAtSlot preset forked.slot) ≠ fork then
       .error (noBootstrap root)
     else
+    -- So does a block held at another fork.
+    match forked.get? fork with
+    | none => .error (noBootstrap root)
+    | some block =>
       -- The source: the bootstrap of the block, which only a block from Altair has.
       --
       -- It reads only the message of the block, so the signature is left at zero.

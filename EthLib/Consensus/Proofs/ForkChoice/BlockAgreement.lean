@@ -37,12 +37,12 @@ variable {ν κ : Type*} [DecidableEq ν] {config : Config} {checks : SignatureC
 /-- A held block is initial or has a signed transition witness in the holder's view. -/
 theorem Execution.exists_signed_of_blocks
     (e : Execution (forkChoice config checks sources signed sends) J) {u : ν}
-    {n : ℕ} {root : Root} {block : BeaconBlock preset fork}
+    {n : ℕ} {root : Root} {block : ForkedBeaconBlock preset}
     (found : ((e.world n).state u).blocks[root]? = some block) :
     ((e.start u).blocks[root]? = some block ∧
         ((e.world n).state u).blockStates[root]? = (e.start u).blockStates[root]?) ∨
       ∃ signedBlock : SignedBeaconBlock preset fork, ∃ pre state,
-        .block signedBlock ∈ (e.world n).view u ∧ signedBlock.message = block ∧
+        .block signedBlock ∈ (e.world n).view u ∧ ⟨fork, signedBlock.message⟩ = block ∧
         SszType.hashTreeRoot signedBlock.message = .ok root ∧
         ((e.world n).state u).blockStates[block.parentRoot]? = some pre ∧
         stateTransition config checks sources.engine pre signedBlock true = .ok state ∧
@@ -50,7 +50,7 @@ theorem Execution.exists_signed_of_blocks
   let P (view : Set (Message preset fork)) (s : Store preset fork) : Prop :=
     ∀ r b, s.blocks[r]? = some b →
       ((e.start u).blocks[r]? = some b ∧ s.blockStates[r]? = (e.start u).blockStates[r]?) ∨
-      ∃ sb pre post parent, .block sb ∈ view ∧ sb.message = b ∧
+      ∃ sb pre post parent, .block sb ∈ view ∧ ⟨fork, sb.message⟩ = b ∧
         SszType.hashTreeRoot sb.message = .ok r ∧
         s.blocks[b.parentRoot]? = some parent ∧ s.blockStates[b.parentRoot]? = some pre ∧
         stateTransition config checks sources.engine pre sb true = .ok post ∧
@@ -156,7 +156,7 @@ theorem Execution.blockStates_eq (e : Execution (forkChoice config checks source
     (leftFound : ((e.world n).state u).blockStates[root]? = some left)
     (rightFound : ((e.world k).state w).blockStates[root]? = some right) :
     left = right := by
-  have keep {v : ν} {r : Root} {b : BeaconBlock preset fork}
+  have keep {v : ν} {r : Root} {b : ForkedBeaconBlock preset}
       (known : (e.start v).blocks[r]? = some b) (i : ℕ) :
       ((e.world i).state v).blockStates[r]? = (e.start v).blockStates[r]? := by
     have blockStep {s t : Store preset fork} {sb : SignedBeaconBlock preset fork}
@@ -247,12 +247,13 @@ theorem Execution.blockStates_eq (e : Execution (forkChoice config checks source
       have rslots := rightRun.advancedOk
       have lprocess := leftRun.block.processedOk
       have rprocess := rightRun.block.processedOk
-      rw [lmsg] at lslots
-      rw [rmsg] at rslots
+      -- Both messages are the held block, at the store fork.
+      have messages : lsb.message = rsb.message := by
+        injection lmsg.trans rmsg.symm
+      rw [messages] at lslots
       have advanced := Except.ok.inj (lslots.symm.trans rslots)
       -- Rewrite the left side only: the run's type names the state at the slot.
-      conv at lprocess => lhs; rw [advanced, lmsg]
-      rw [rmsg] at rprocess
+      conv at lprocess => lhs; rw [advanced, messages]
       exact Except.ok.inj (lprocess.symm.trans rprocess)
 
 /-- From Gloas, a verified payload was verified at the start, or came from an accepted envelope.
@@ -405,7 +406,7 @@ def HonestCollision (time : ℕ) : Prop :=
 /-- Honest stores up to a time agree on every block they both hold, or two of them collide. -/
 theorem Execution.blocksAgree_or_collision (time : ℕ) :
     (∀ a ∈ J, ∀ b ∈ J, ∀ i j, (e.world i).time ≤ time → (e.world j).time ≤ time →
-      ∀ (r : Root) (left right : BeaconBlock preset fork),
+      ∀ (r : Root) (left right : ForkedBeaconBlock preset),
       ((e.world i).state a).blocks[r]? = some left →
       ((e.world j).state b).blocks[r]? = some right → left = right) ∨
       HonestCollision (e := e) time := by
@@ -418,7 +419,7 @@ theorem Execution.blocksAgree_or_collision (time : ℕ) :
 /-- Honest stores that agree on every block they both hold do not collide. -/
 theorem Execution.not_honestCollision_of_agree {time : ℕ}
     (agree : ∀ a ∈ J, ∀ b ∈ J, ∀ i j, (e.world i).time ≤ time → (e.world j).time ≤ time →
-      ∀ (r : Root) (left right : BeaconBlock preset fork),
+      ∀ (r : Root) (left right : ForkedBeaconBlock preset),
       ((e.world i).state a).blocks[r]? = some left →
       ((e.world j).state b).blocks[r]? = some right → left = right) :
     ¬HonestCollision (e := e) time := by
@@ -440,7 +441,7 @@ private theorem Execution.blocks_of_partiallySynchronous_core {GST Δ last : ℕ
     (anchored : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
     {v u : ValidatorIndex} (honest : v ∈ J) (receiver : u ∈ J) (startSender : e.start v = anchor)
     (startReceiver : e.start u = anchor) {n k : ℕ}
-    (agree : ∀ i ≤ n, ∀ (r : Root) (left right : BeaconBlock preset fork),
+    (agree : ∀ i ≤ n, ∀ (r : Root) (left right : ForkedBeaconBlock preset),
       ((e.world i).state v).blocks[r]? = some left →
       ((e.world k).state u).blocks[r]? = some right → left = right)
     (late : max (e.world n).time GST + Δ ≤ (e.world k).time) (bounded : (e.world k).time ≤ last)
@@ -453,7 +454,7 @@ private theorem Execution.blocks_of_partiallySynchronous_core {GST Δ last : ℕ
       ((e.world i).state v).validateOnBlock config checks sources signed blockRoot = .ok post →
       (∃ parent, ((e.world k).state u).blocks[signed.message.parentRoot]? = some parent) →
       ((e.world k).state u).validateParentPayload signed.message = .ok ())
-    {root : Root} {block : BeaconBlock preset fork}
+    {root : Root} {block : ForkedBeaconBlock preset}
     (found : ((e.world n).state v).blocks[root]? = some block)
     (final : ((e.world n).state v).getCheckpointBlock root
       ((e.world k).state u).finalizedCheckpoint.epoch =
@@ -475,13 +476,13 @@ private theorem Execution.blocks_of_partiallySynchronous_core {GST Δ last : ℕ
   have base : ∃ b, ((e.world k).state u).blocks[ancestor.root]? = some b := by
     rw [ancestorRoot]
     exact finalizedKnown
-  have admission (r : Root) (b p : BeaconBlock preset fork)
+  have admission (r : Root) (b p : ForkedBeaconBlock preset)
       (bf : ((e.world n).state v).blocks[r]? = some b)
       (pf : ((e.world n).state v).blocks[b.parentRoot]? = some p)
       (above : finalSlot < b.slot) (_lower : p.slot < b.slot)
       (pk : ((e.world k).state u).blocks[b.parentRoot]? = some p)
       (parentWalk : ((e.world k).state u).getAncestor
-        ⟨b.parentRoot, Store.parentPayloadStatus b p⟩ finalSlot = .ok ancestor) :
+        ⟨b.parentRoot, Store.parentPayloadStatus fork b p⟩ finalSlot = .ok ancestor) :
       ((e.world k).state u).blocks[r]? = some b := by
     rcases e.exists_validated_of_blocks bf with old | ⟨i, before, sb, post, mem, msg, hash, valid⟩
     · have initial : ((e.world 0).state u).blocks[r]? = some b := by
@@ -489,19 +490,20 @@ private theorem Execution.blocks_of_partiallySynchronous_core {GST Δ last : ℕ
         rw [startReceiver, ← startSender]
         exact old
       exact e.blocks_of_le (Nat.zero_le k) initial
+    subst msg
     have memN := e.monotone_view v (Nat.le_of_lt before) mem
     have memK := sync.2.2 n k ordered v honest u receiver (.block sb) memN late
     obtain ⟨pre, preFound, _, _, _⟩ := Store.validateOnBlock_ok valid
-    obtain ⟨other, otherFound, _⟩ :=
-      Store.Reachable.blockStatesFromParents
-        (e.reachable_of_start (startReceiver ▸ Store.Reachable.anchor anchored) k) pk
+    have reached := e.reachable_of_start (startReceiver ▸ Store.Reachable.anchor anchored) k
+    obtain ⟨parent, rfl⟩ := reached.block_of_fork pk
+    obtain ⟨other, otherFound, _⟩ := reached.blockStatesFromParents pk
     have states : pre = other := e.blockStates_eq anchored startSender
-      startReceiver (agree i (Nat.le_of_lt before)) preFound (msg ▸ otherFound)
+      startReceiver (agree i (Nat.le_of_lt before)) preFound otherFound
     have otherPre : ((e.world k).state u).blockStates[sb.message.parentRoot]? = some pre := by
-      rw [states, msg]
+      rw [states]
       exact otherFound
     have parentCheck : ((e.world k).state u).validateParentPayload sb.message = .ok () :=
-      parentPayload i before sb r post valid ⟨p, msg ▸ pk⟩
+      parentPayload i before sb r post valid ⟨_, pk⟩
     have ci := e.clock_bounds v i
     have ck := e.clock_bounds u k
     rw [startSender] at ci
@@ -524,18 +526,19 @@ private theorem Execution.blocks_of_partiallySynchronous_core {GST Δ last : ℕ
         ((e.world k).state u).finalizedCheckpoint.epoch =
           .ok ((e.world k).state u).finalizedCheckpoint.root := by
       have rootWalk := Store.getAncestor_root (store := (e.world k).state u)
-        ⟨b.parentRoot, Store.parentPayloadStatus b p⟩ .pending finalSlot
+        ⟨ForkedBeaconBlock.parentRoot ⟨fork, sb.message⟩,
+          Store.parentPayloadStatus fork ⟨fork, sb.message⟩ ⟨fork, parent⟩⟩ .pending finalSlot
       rw [parentWalk] at rootWalk
       unfold Store.getCheckpointBlock
-      rw [msg, finalStart]
+      rw [finalStart]
       simpa [bind, Except.bind, pure, Except.pure, Except.mapError, Functor.map, Except.map,
         ancestorRoot] using rootWalk.symm
     have validated := Store.validateOnBlock_of_parent_state valid preFound otherPre parentCheck
-      nextSlot (UInt64.le_trans notFuture increasing) finalStart (msg ▸ above) parentCheckpoint
+      nextSlot (UInt64.le_trans notFuture increasing) finalStart above parentCheckpoint
     obtain ⟨after, added⟩ := admitted v honest u receiver n k bounded sb r post memN
-      (msg ▸ bf) late upToDate hash validated
+      bf late upToDate hash validated
     have fixed := upToDate.2 after (.block memK added)
-    have inserted : after.blocks[r]? = some sb.message := by
+    have inserted : after.blocks[r]? = some ⟨fork, sb.message⟩ := by
       by_cases known : ((e.world k).state u).blocks.contains r
       · have same := Store.onBlock_known (config := config) (checks := checks)
           (sources := sources) hash known
@@ -543,10 +546,10 @@ private theorem Execution.blocks_of_partiallySynchronous_core {GST Δ last : ℕ
         cases added
         obtain ⟨existing, existingFound⟩ := Option.isSome_iff_exists.mp
           (by rwa [Std.TreeMap.contains_eq_isSome_getElem?] at known)
-        have eq := agree n le_rfl r b existing bf existingFound
-        simpa [msg, eq] using existingFound
+        have eq := agree n le_rfl r _ existing bf existingFound
+        simpa [eq] using existingFound
       · exact (Store.onBlock_new hash known added).2.1
-    simpa [fixed, msg] using inserted
+    simpa [fixed] using inserted
   obtain ⟨⟨b, bf, bk⟩, agree⟩ := Store.getAncestor_of_admission
     (agree n le_rfl) base admission walk
   have eq := Option.some.inj (found.symm.trans bf)
@@ -637,7 +640,7 @@ theorem Execution.blocks_of_partiallySynchronous {GST Δ last : ℕ}
     (finalizedKnown : ∃ finalizedBlock,
       ((e.world k).state u).blocks[((e.world k).state u).finalizedCheckpoint.root]? =
         some finalizedBlock)
-    {root : Root} {block : BeaconBlock preset fork}
+    {root : Root} {block : ForkedBeaconBlock preset}
     (found : ((e.world n).state v).blocks[root]? = some block)
     (final : ((e.world n).state v).getCheckpointBlock root
       ((e.world k).state u).finalizedCheckpoint.epoch =
@@ -673,6 +676,7 @@ theorem Execution.blocks_of_partiallySynchronous {GST Δ last : ℕ}
   refine (Store.validateParentPayload_ok_iff gloas).mpr ⟨sent, parentFound, fun full => ?_⟩
   -- The receiver holds the parent's state, as it holds the parent.
   have reached := e.reachable_of_start (startReceiver ▸ Store.Reachable.anchor anchored) k
+  obtain ⟨_, rfl⟩ := reached.block_of_fork parentFound
   obtain ⟨parentState, parentStateFound, -⟩ := reached.blockStatesFromParents parentFound
   rcases e.payloadVerified_of_partiallySynchronous sync gloas anchored honest receiver
       startSender startReceiver (n := i) (by omega) bounded

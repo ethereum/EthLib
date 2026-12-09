@@ -210,9 +210,9 @@ private theorem copy_ancestor {sender receiver : Store preset fork}
     (anchorSlot : anchorBlock.slot = anchorState.slot)
     (senderReached : Store.Reachable config anchorState anchorBlock sender)
     (reached : Store.Reachable config anchorState anchorBlock receiver)
-    (same : ∀ (r : Root) (b c : BeaconBlock preset fork),
+    (same : ∀ (r : Root) (b c : ForkedBeaconBlock preset),
       sender.blocks[r]? = some b → receiver.blocks[r]? = some c → b = c)
-    {a b : Root} {aBlock : BeaconBlock preset fork}
+    {a b : Root} {aBlock : ForkedBeaconBlock preset}
     (aKnown : receiver.blocks[a]? = some aBlock)
     (above : sender.isAncestor ⟨a, .pending⟩ ⟨b, .pending⟩ = .ok true) :
     receiver.isAncestor ⟨a, .pending⟩ ⟨b, .pending⟩ = .ok true := by
@@ -227,10 +227,10 @@ private theorem comparable_of_target_read {sender receiver : Store preset fork}
     (anchorSlot : anchorBlock.slot = anchorState.slot)
     (senderReached : Store.Reachable config anchorState anchorBlock sender)
     (reached : Store.Reachable config anchorState anchorBlock receiver)
-    (same : ∀ (r : Root) (b c : BeaconBlock preset fork),
+    (same : ∀ (r : Root) (b c : ForkedBeaconBlock preset),
       sender.blocks[r]? = some b → receiver.blocks[r]? = some c → b = c)
     {head root : Root} {checkpoint : Checkpoint}
-    {rootBlock checkpointBlock : BeaconBlock preset fork}
+    {rootBlock checkpointBlock : ForkedBeaconBlock preset}
     (known : receiver.blocks[root]? = some rootBlock)
     (checkpointKnown : receiver.blocks[checkpoint.root]? = some checkpointBlock)
     (supports : sender.isAncestor ⟨head, .pending⟩ ⟨root, .pending⟩ = .ok true)
@@ -252,7 +252,8 @@ private theorem exists_blockState_of_currentTarget {u : ValidatorIndex} {n : ℕ
       ((e.world n).state u).blockStates[target.root]? = some anc := by
   obtain ⟨epoch, checkpoint, _, read, rfl⟩ := Store.getCurrentTarget_eq_ok_iff.mp targetOk
   obtain ⟨_, block, _, held, _, _⟩ := Store.isAncestor_of_getCheckpointBlock read
-  obtain ⟨anc, stored, _⟩ := reachable.blockStatesFromParents held
+  obtain ⟨value, atFork⟩ := reachable.block_of_fork held
+  obtain ⟨anc, stored, _⟩ := reachable.blockStatesFromParents (atFork ▸ held)
   exact ⟨anc, stored⟩
 
 /-- The state of a held block state's finalized checkpoint, once it is after the anchor epoch.
@@ -278,12 +279,13 @@ theorem Store.Reachable.finalizedState_of_blockState {store : Store preset fork}
       ⟨read, known⟩ | zero
     · rw [Std.TreeMap.contains_eq_isSome_getElem?] at known
       obtain ⟨block, held⟩ := Option.isSome_iff_exists.mp known
-      obtain ⟨fin, stored, -⟩ := reachable.blockStatesFromParents held
+      obtain ⟨value, atFork⟩ := reachable.block_of_fork held
+      obtain ⟨fin, stored, -⟩ := reachable.blockStatesFromParents (atFork ▸ held)
       exact ⟨fin, fun _ => stored, fun le => absurd later (UInt64.not_lt.mpr le), fun _ => read⟩
     -- Its state root is nonzero, so the checkpoint is not the anchor's zero-root read.
     · obtain ⟨anchorKey, -, anchorFound⟩ := reachable.anchor_known
       rw [reachable.anchorState_root, Except.ok.injEq] at zero
-      exact absurd zero (nonzero anchorKey anchorBlock anchorFound)
+      exact absurd zero (nonzero anchorKey ⟨fork, anchorBlock⟩ anchorFound)
   · exact ⟨anchorState, fun lt => absurd lt later, fun _ => rfl, fun lt => absurd lt later⟩
 
 /-- The reserved count is a count at the margin plus the call's pin reserve.
@@ -367,7 +369,7 @@ private theorem comparable_of_duty {anchor : Store preset fork}
     {time first T : ℕ}
     (roots : HeldBlockStateRootsNonzero (e := e) time)
     (agree : ∀ a ∈ J, ∀ b ∈ J, ∀ i j, (e.world i).time ≤ time → (e.world j).time ≤ time →
-      ∀ (r : Root) (left right : BeaconBlock preset fork),
+      ∀ (r : Root) (left right : ForkedBeaconBlock preset),
       ((e.world i).state a).blocks[r]? = some left →
       ((e.world j).state b).blocks[r]? = some right → left = right)
     {root : Root} (covers : HonestHeadsCover (e := e) root first T) (high : T ≤ time)
@@ -377,7 +379,7 @@ private theorem comparable_of_duty {anchor : Store preset fork}
       (e.world k').time ((e.world k').view v) ((e.world k').state v) data)
     (low : first ≤ (e.world k').time) (lt : (e.world k').time < T)
     (kBound : (e.world k).time ≤ time)
-    {rootBlock checkpointBlock : BeaconBlock preset fork}
+    {rootBlock checkpointBlock : ForkedBeaconBlock preset}
     (known : ((e.world k).state w).blocks[root]? = some rootBlock)
     (checkpointKnown : ((e.world k).state w).blocks[data.target.root]? = some checkpointBlock) :
     ((e.world k).state w).isAncestor ⟨data.target.root, .pending⟩ ⟨root, .pending⟩ = .ok true ∨
@@ -403,7 +405,7 @@ private theorem checkpoint_slot_le_of_duty {anchor : Store preset fork}
     {time : ℕ}
     (roots : HeldBlockStateRootsNonzero (e := e) time)
     (agree : ∀ a ∈ J, ∀ b ∈ J, ∀ i j, (e.world i).time ≤ time → (e.world j).time ≤ time →
-      ∀ (r : Root) (left right : BeaconBlock preset fork),
+      ∀ (r : Root) (left right : ForkedBeaconBlock preset),
       ((e.world i).state a).blocks[r]? = some left →
       ((e.world j).state b).blocks[r]? = some right → left = right)
     {v w : ValidatorIndex} (honest : v ∈ J) (receiver : w ∈ J) {k k' : ℕ}
@@ -411,7 +413,7 @@ private theorem checkpoint_slot_le_of_duty {anchor : Store preset fork}
     (duty : MaySign config checks sources anchorState anchorBlock assignment genesisTimeMs v
       (e.world k').time ((e.world k').view v) ((e.world k').state v) data)
     (k'Bound : (e.world k').time ≤ time) (kBound : (e.world k).time ≤ time)
-    {checkpointBlock : BeaconBlock preset fork}
+    {checkpointBlock : ForkedBeaconBlock preset}
     (checkpointKnown : ((e.world k).state w).blocks[data.target.root]? = some checkpointBlock) :
     ∃ boundary, computeStartSlotAtEpoch preset data.target.epoch = .ok boundary ∧
       checkpointBlock.slot ≤ boundary := by
@@ -518,7 +520,7 @@ private theorem justified_comparable_of_pin {anchor : Store preset fork} {Δ tim
     (bounded : HonestStoreEpochsBounded (e := e) horizon time)
     (roots : HeldBlockStateRootsNonzero (e := e) time)
     (agree : ∀ a ∈ J, ∀ b ∈ J, ∀ i j, (e.world i).time ≤ time → (e.world j).time ≤ time →
-      ∀ (r : Root) (left right : BeaconBlock preset fork),
+      ∀ (r : Root) (left right : ForkedBeaconBlock preset),
       ((e.world i).state a).blocks[r]? = some left →
       ((e.world j).state b).blocks[r]? = some right → left = right)
     (selected : SelectedCheckpointsAgree (e := e) horizon time)

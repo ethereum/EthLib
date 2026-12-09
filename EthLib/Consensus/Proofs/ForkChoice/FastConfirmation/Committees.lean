@@ -65,7 +65,7 @@ theorem Store.ForwardReachableWith.supportersOf_mem_committees_of_near
     (maxLookahead : 1 ≤ preset.MAX_SEED_LOOKAHEAD.toNat)
     -- The ring of mixes is longer than the minimum lookahead plus two epochs.
     (ring : preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
-    {head root : Root} {block : BeaconBlock preset fork} {balanceSource : BeaconState preset fork}
+    {head root : Root} {block : ForkedBeaconBlock preset} {balanceSource : BeaconState preset fork}
     {currentSlot startSlot lastSlot : Slot} {participants : Std.TreeSet ValidatorIndex}
     (slotOk : store.getCurrentSlot config = .ok currentSlot)
     -- The range starts at or before the slot of the block.
@@ -96,7 +96,9 @@ theorem Store.ForwardReachableWith.supportersOf_mem_committees_of_near
     Store.getSupportedNode_root supported
   -- The head has a state, at or before the current slot.
   obtain ⟨headBlock, headBlockFound, -⟩ := Store.slot_le_of_isAncestor found descends
-  obtain ⟨headState, headFound, -, -⟩ := reached.reachable.blockStatesFromParents headBlockFound
+  obtain ⟨value, atFork⟩ := reached.reachable.block_of_fork headBlockFound
+  obtain ⟨headState, headFound, -, -⟩ :=
+    reached.reachable.blockStatesFromParents (atFork ▸ headBlockFound)
   have headLe := reached.forwardReachable.slot_le_of_blockState_of_getCurrentSlot headFound
     slotOk
   -- The vote is at most one epoch after the block, and the head state one epoch after the vote.
@@ -138,7 +140,7 @@ theorem Store.ForwardReachableWith.supportersOf_mem_committees {checks : Signatu
     (maxLookahead : 1 ≤ preset.MAX_SEED_LOOKAHEAD.toNat)
     -- The ring of mixes is longer than the minimum lookahead plus two epochs.
     (ring : preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
-    {head root : Root} {block : BeaconBlock preset fork} {balanceSource : BeaconState preset fork}
+    {head root : Root} {block : ForkedBeaconBlock preset} {balanceSource : BeaconState preset fork}
     {currentSlot startSlot lastSlot : Slot} {participants : Std.TreeSet ValidatorIndex}
     (slotOk : store.getCurrentSlot config = .ok currentSlot)
     -- The range starts at or before the slot of the block.
@@ -179,7 +181,7 @@ theorem Store.ForwardReachableWith.lt_two_mul_honest_supportersOf_of_partialRang
     -- The ring of mixes must be longer than the minimum lookahead plus two epochs.
     (ring : preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
     {head root : Root} {balanceSource : BeaconState preset fork}
-    {currentSlot firstSlot lastSlot startSlot : Slot} {block parentBlock : BeaconBlock preset fork}
+    {currentSlot firstSlot lastSlot startSlot : Slot} {block parentBlock : ForkedBeaconBlock preset}
     {participants : Std.TreeSet ValidatorIndex}
     {proposerScore maximumSupport discount adversary : Gwei}
     -- Each position of the registry of the source of balances must fit a 64-bit index.

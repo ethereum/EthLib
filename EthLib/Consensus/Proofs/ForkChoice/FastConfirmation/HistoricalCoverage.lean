@@ -75,7 +75,7 @@ A viable root is in the filtered tree, or below the justified block of the tree.
 private theorem known_or_collision_of_viable {anchor : Store preset fork}
     (anchored : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
     (start : ∀ w ∈ J, e.start w = anchor) {u w : ValidatorIndex} (caller : u ∈ J)
-    (receiver : w ∈ J) {n k : ℕ} {root : Root} {block : BeaconBlock preset fork}
+    (receiver : w ∈ J) {n k : ℕ} {root : Root} {block : ForkedBeaconBlock preset}
     {nodes : List ForkChoiceNode}
     (callerHeld : ((e.world n).state u).blocks[root]? = some block)
     (tree : ((e.world k).state w).getFilteredNodeTree config = .ok nodes)
@@ -110,7 +110,7 @@ private theorem receiverFinality_of_viable {last : ℕ} {anchor : Store preset f
           .ok ((e.world i).state w).finalizedCheckpoint.root)
     {w : ValidatorIndex} (receiver : w ∈ J) {k : ℕ} (bounded : (e.world k).time ≤ last)
     {root : Root} {block : BeaconBlock preset fork}
-    (known : ((e.world k).state w).blocks[root]? = some block)
+    (known : ((e.world k).state w).blocks[root]? = some ⟨fork, block⟩)
     {nodes : List ForkChoiceNode}
     (tree : ((e.world k).state w).getFilteredNodeTree config = .ok nodes)
     (route : ((e.world k).state w).isAncestor
@@ -148,6 +148,7 @@ private theorem receiverFinality_of_viable {last : ℕ} {anchor : Store preset f
     right
     have late : block.slot ≤ boundary := UInt64.le_of_lt (UInt64.not_le.mp early)
     have through := Store.getAncestor_trans late boundaryWalk
+    simp only [ForkedBeaconBlock.slot_mk] at walk
     rw [walk] at through
     obtain ⟨pendingReached, pendingWalk, pendingRoot⟩ :=
       Store.getAncestor_pending_root through.symm
@@ -161,7 +162,7 @@ private theorem receiver_clock_reads {anchor : Store preset fork}
     (anchored : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
     (start : ∀ w ∈ J, e.start w = anchor) (anchorSlot : anchorBlock.slot = anchorState.slot)
     (slots : 0 < config.SLOT_DURATION_MS) {w : ValidatorIndex} (receiver : w ∈ J) (k : ℕ)
-    {root : Root} {block : BeaconBlock preset fork}
+    {root : Root} {block : ForkedBeaconBlock preset}
     (known : ((e.world k).state w).blocks[root]? = some block) (positive : 0 < block.slot.toNat) :
     ∃ current epoch last, ((e.world k).state w).getCurrentSlot config = .ok current ∧
       ((e.world k).state w).getCurrentStoreEpoch config = .ok epoch ∧
@@ -226,7 +227,7 @@ private theorem justified_descends_of_signer {anchor : Store preset fork} {Δ ti
     (positive : 0 < preset.SLOTS_PER_EPOCH.toNat)
     (fits : DelayFits fork config genesisTimeMs Δ)
     (roots : HeldBlockStateRootsNonzero (e := e) time)
-    (caller : u ∈ J) (callerHeld : ((e.world n).state u).blocks[root]? = some block)
+    (caller : u ∈ J) (callerHeld : ((e.world n).state u).blocks[root]? = some ⟨fork, block⟩)
     (callerTime : (e.world n).time ≤ time)
     (callStartOk : computeTimeAtSlotMs config genesisTimeMs callSlot = .ok callStart)
     (timeEq : (e.world n).time = callStart.toNat) (blockLe : block.slot ≤ callSlot)
@@ -412,13 +413,14 @@ public theorem Execution.rootViableAt_of_checked [DecidablePred (· ∈ J)]
       currentOk anchorLt
     obtain ⟨block, callerHeld⟩ : ∃ b, ((e.world n).state u).blocks[root]? = some b := by
       exact Store.held_of_isAncestor inputs.2.1
+    obtain ⟨block, rfl⟩ := (forward n u caller).reachable.block_of_fork callerHeld
     obtain ⟨callerCurrent, callerCurrentOk, callerBlocks, -⟩ :=
       (forward n u caller).slots_le_current slots (UInt64.le_of_eq anchorSlot)
     rw [slotOk, Except.ok.injEq] at callerCurrentOk
     subst callerCurrentOk
     exact .inl ((justified_descends_of_signer anchorCtx fit.positive
       fits roots caller callerHeld (low.trans high) beginOk timeEq
-      (callerBlocks root block callerHeld) rfl covers high receiver atTime upToDate hdOk
+      (callerBlocks root ⟨fork, block⟩ callerHeld) rfl covers high receiver atTime upToDate hdOk
       currentOk late signer).resolve_right collide)
 
 /-- At a time `T`, the confirmed root of a call is viable, given its coverage before `T`.
@@ -535,13 +537,13 @@ public theorem Execution.honestHeadsCover_of_viableAt [DecidablePred (· ∈ J)]
     (callerUpToDate : UpToDate config checks sources (e.world n).time ((e.world n).view u)
       ((e.world n).state u))
     {head root : Root} {source : BeaconState preset fork}
-    {slot first last beforeBlock : Slot} {parent : BeaconBlock preset fork}
+    {slot first last beforeBlock : Slot} {parent : ForkedBeaconBlock preset}
     {parentParticipants : Std.TreeSet ValidatorIndex} {boost maximum : Gwei}
     (headNode : ∃ node, ((e.world n).state u).getHead config = .ok node ∧ node.root = head)
     (slotOk : ((e.world n).state u).getCurrentSlot config = .ok slot) {begin : UInt64}
     (beginOk : computeTimeAtSlotMs config genesisTimeMs slot = .ok begin)
     (timeEq : (e.world n).time = begin.toNat)
-    (blockOk : ((e.world n).state u).block root = .ok block)
+    (blockOk : ((e.world n).state u).block root = .ok ⟨fork, block⟩)
     (parentOk : ((e.world n).state u).block block.parentRoot = .ok parent)
     {checkpoint : Checkpoint}
     (sourceOk : ((e.world n).state u).checkpointState checkpoint = .ok source)
@@ -632,14 +634,16 @@ public theorem Execution.honestHeadsCover_of_viableAt [DecidablePred (· ∈ J)]
     with family | evidence
   swap
   · exact .inr (.inr evidence)
-  have callerHeld : ((e.world n).state u).blocks[root]? = some block :=
+  have callerHeld : ((e.world n).state u).blocks[root]? = some ⟨fork, block⟩ :=
     Store.block_ok_iff.mp blockOk
   -- The parent sits below the block, so the block's slot is positive.
   have callerLower := (e.reachable (fun a ha => (start a ha) ▸ Store.Reachable.anchor anchored)
     n u caller).parentsBelow (UInt64.le_of_eq anchorSlot) (absent u caller n callerTime)
-  have parentBelow := callerLower root block parent callerHeld (Store.block_ok_iff.mp parentOk)
+  have parentBelow := callerLower root ⟨fork, block⟩ parent callerHeld
+    (Store.block_ok_iff.mp parentOk)
   have blockPositive : 0 < block.slot.toNat := by
     have := UInt64.lt_iff_toNat_lt.mp parentBelow
+    simp only [ForkedBeaconBlock.slot_mk] at this
     omega
   -- Honest registries stay within the limit, from the anchor's room from Gloas.
   have registries := honestRegistries_of_gated fun gloas => e.honestRegistries_of_room slots gloas
@@ -651,7 +655,7 @@ public theorem Execution.honestHeadsCover_of_viableAt [DecidablePred (· ∈ J)]
     callerForward.slots_le_current slots (UInt64.le_of_eq anchorSlot)
   rw [slotOk, Except.ok.injEq] at callerSlotOk
   subst callerSlotOk
-  have notFuture := callerBlocks root block callerHeld
+  have notFuture : block.slot ≤ slot := callerBlocks root ⟨fork, block⟩ callerHeld
   have rootEarly : block.slot < slot := by
     refine UInt64.lt_of_le_of_ne notFuture fun atSlot => ?_
     have zero : support.toNat = 0 := by
@@ -689,8 +693,9 @@ public theorem Execution.honestHeadsCover_of_viableAt [DecidablePred (· ∈ J)]
       · exact .inl (Store.isAncestor_trans justifiedFound known
           (Store.isAncestor_getHead receiverHeadOk) settled)
       obtain ⟨current, receiverEpoch, receiverLast, currentOk, receiverEpochOk, receiverLastOk,
-        blockLe⟩ := receiver_clock_reads anchored start anchorSlot slots receiver k known
-          blockPositive
+        blockLe⟩ := receiver_clock_reads anchored start anchorSlot slots receiver k
+          (block := ⟨fork, block⟩) known blockPositive
+      simp only [ForkedBeaconBlock.slot_mk] at blockLe
       -- The receiver's clock is at or past the caller's, so the block is before its slot.
       have slotLe := e.currentSlot_le_of_time_le start caller receiver lowK upToDate slotOk
         currentOk
@@ -722,15 +727,18 @@ public theorem Execution.honestHeadsCover_of_viableAt [DecidablePred (· ∈ J)]
           at strict
         rw [Store.blockTree_height_of justifiedFound, Store.blockTree_height_of known] at strict
         have := UInt64.lt_iff_toNat_lt.mp (UInt64.lt_of_lt_of_le rootEarly slotLe)
+        simp only [ForkedBeaconBlock.slot_mk] at strict
         exact ⟨current, justifiedBlock, currentOk, justifiedFound, by omega⟩
       obtain ⟨state, stateOk⟩ := Store.checkpointState_justified_of_getHead tree
         receiverHeadOk viable notJustified justifiedEarly
       -- The receiver's head holds its state, so each window before the current slot reads.
       obtain ⟨headBlock, headFound, -⟩ := Store.slot_le_of_isAncestor justifiedFound
         (Store.isAncestor_getHead receiverHeadOk)
+      have receiverReached := e.reachable
+        (fun a ha => (start a ha) ▸ Store.Reachable.anchor anchored) k w receiver
+      obtain ⟨_, atFork⟩ := receiverReached.block_of_fork headFound
       obtain ⟨headState, headStateFound, -, -⟩ :=
-        (e.reachable (fun a ha => (start a ha) ▸ Store.Reachable.anchor anchored) k w
-          receiver).blockStatesFromParents headFound
+        receiverReached.blockStatesFromParents (atFork ▸ headFound)
       have windowsOk : ∀ current high, ((e.world k).state w).getCurrentSlot config = .ok current →
           high < current → ∃ participants,
             ((e.world k).state w).getCommitteesBetweenSlots config receiverHead.root first high =
@@ -815,7 +823,7 @@ public theorem Execution.honestHeadsCover_of_viableAt [DecidablePred (· ∈ J)]
           late w receiver k receiverEpoch state lowK highK upToDate receiverEpochOk (by omega)
             stateOk
         have step := e.isAncestor_getHead_of_duty_epoch_or_accountable
-          (first := (e.world n).time) (time := T)
+          (first := (e.world n).time) (time := T) (block := ⟨fork, block⟩)
           ⟨sync, slots, fun v hv w hw i j hj => admitted v hv w hw i j (by omega), fits,
             prompt.of_le high⟩
           ⟨anchored, anchorSlot, anchorBoundary, start⟩ sound started
@@ -863,13 +871,13 @@ public theorem Execution.honestHeadsCover_of_historical_anchor [DecidablePred (�
     (callerUpToDate : UpToDate config checks sources (e.world n).time ((e.world n).view u)
       ((e.world n).state u))
     {head root : Root} {source : BeaconState preset fork}
-    {slot first last beforeBlock : Slot} {parent : BeaconBlock preset fork}
+    {slot first last beforeBlock : Slot} {parent : ForkedBeaconBlock preset}
     {parentParticipants : Std.TreeSet ValidatorIndex} {boost maximum : Gwei}
     (headNode : ∃ node, ((e.world n).state u).getHead config = .ok node ∧ node.root = head)
     (slotOk : ((e.world n).state u).getCurrentSlot config = .ok slot) {begin : UInt64}
     (beginOk : computeTimeAtSlotMs config genesisTimeMs slot = .ok begin)
     (timeEq : (e.world n).time = begin.toNat)
-    (blockOk : ((e.world n).state u).block root = .ok block)
+    (blockOk : ((e.world n).state u).block root = .ok ⟨fork, block⟩)
     (parentOk : ((e.world n).state u).block block.parentRoot = .ok parent)
     {checkpoint : Checkpoint}
     (sourceOk : ((e.world n).state u).checkpointState checkpoint = .ok source)
@@ -1018,13 +1026,13 @@ public theorem Execution.honestHeadsCover_of_signed_justification [DecidablePred
     (callerUpToDate : UpToDate config checks sources (e.world n).time ((e.world n).view u)
       ((e.world n).state u))
     {head root : Root} {source : BeaconState preset fork}
-    {slot first last beforeBlock : Slot} {parent : BeaconBlock preset fork}
+    {slot first last beforeBlock : Slot} {parent : ForkedBeaconBlock preset}
     {parentParticipants : Std.TreeSet ValidatorIndex} {boost maximum : Gwei}
     (headNode : ∃ node, ((e.world n).state u).getHead config = .ok node ∧ node.root = head)
     (slotOk : ((e.world n).state u).getCurrentSlot config = .ok slot) {begin : UInt64}
     (beginOk : computeTimeAtSlotMs config genesisTimeMs slot = .ok begin)
     (timeEq : (e.world n).time = begin.toNat)
-    (blockOk : ((e.world n).state u).block root = .ok block)
+    (blockOk : ((e.world n).state u).block root = .ok ⟨fork, block⟩)
     (parentOk : ((e.world n).state u).block block.parentRoot = .ok parent)
     {checkpoint : Checkpoint}
     (sourceOk : ((e.world n).state u).checkpointState checkpoint = .ok source)
@@ -1111,7 +1119,7 @@ public theorem Execution.honestHeadsCover_of_signed_justification [DecidablePred
   -- Two honest stores up to the horizon collide, or no step below meets a collision.
   by_cases collide : HonestCollision (e := e) time
   · exact .inr (.inl collide)
-  have callerHeld : ((e.world n).state u).blocks[root]? = some block :=
+  have callerHeld : ((e.world n).state u).blocks[root]? = some ⟨fork, block⟩ :=
     Store.block_ok_iff.mp blockOk
   have forward := e.forwardReachable
     (fun a ha => (start a ha) ▸ Store.ForwardReachable.anchor anchored)
@@ -1121,7 +1129,7 @@ public theorem Execution.honestHeadsCover_of_signed_justification [DecidablePred
       (forward n u caller).slots_le_current slots (UInt64.le_of_eq anchorSlot)
     rw [slotOk, Except.ok.injEq] at currentOk
     subst current
-    exact blocks root block callerHeld
+    exact blocks root ⟨fork, block⟩ callerHeld
   have callEpochEq : computeEpochAtSlot preset slot = callerEpoch := by
     have read := callerEpochOk
     simp only [Store.getCurrentStoreEpoch, slotOk, bind, Except.bind, pure, Except.pure,
@@ -1186,13 +1194,13 @@ public theorem Execution.honestHeadsCover_of_byzantine_bound [DecidablePred (· 
     (callerUpToDate : UpToDate config checks sources (e.world n).time ((e.world n).view u)
       ((e.world n).state u))
     {head root : Root} {source : BeaconState preset fork}
-    {slot first last beforeBlock : Slot} {parent : BeaconBlock preset fork}
+    {slot first last beforeBlock : Slot} {parent : ForkedBeaconBlock preset}
     {parentParticipants : Std.TreeSet ValidatorIndex} {boost maximum : Gwei}
     (headNode : ∃ node, ((e.world n).state u).getHead config = .ok node ∧ node.root = head)
     (slotOk : ((e.world n).state u).getCurrentSlot config = .ok slot) {begin : UInt64}
     (beginOk : computeTimeAtSlotMs config genesisTimeMs slot = .ok begin)
     (timeEq : (e.world n).time = begin.toNat)
-    (blockOk : ((e.world n).state u).block root = .ok block)
+    (blockOk : ((e.world n).state u).block root = .ok ⟨fork, block⟩)
     (parentOk : ((e.world n).state u).block block.parentRoot = .ok parent)
     {checkpoint : Checkpoint}
     (sourceOk : ((e.world n).state u).checkpointState checkpoint = .ok source)
@@ -1324,11 +1332,12 @@ private theorem viableAt_or_alternative_of_checked_call [DecidablePred (· ∈ J
     (callerUpToDate : UpToDate config checks sources (e.world n).time ((e.world n).view u)
       ((e.world n).state u))
     {root : Root} {source : BeaconState preset fork}
-    {slot first last : Slot} {block parent : BeaconBlock preset fork} {boost maximum : Gwei}
+    {slot first last : Slot} {block : BeaconBlock preset fork}
+    {parent : ForkedBeaconBlock preset} {boost maximum : Gwei}
     (slotOk : ((e.world n).state u).getCurrentSlot config = .ok slot) {begin : UInt64}
     (beginOk : computeTimeAtSlotMs config genesisTimeMs slot = .ok begin)
     (timeEq : (e.world n).time = begin.toNat)
-    (blockOk : ((e.world n).state u).block root = .ok block)
+    (blockOk : ((e.world n).state u).block root = .ok ⟨fork, block⟩)
     (parentOk : ((e.world n).state u).block block.parentRoot = .ok parent)
     (firstOk : addChecked parent.slot 1 = .ok first) (lastOk : subChecked slot 1 = .ok last)
     {head : ForkChoiceNode}
@@ -1455,6 +1464,7 @@ private theorem viableAt_or_alternative_of_checked_call [DecidablePred (· ∈ J
   subst startEpochOk
   have startRootLe := epoch_le_of_slot_le (preset := preset) startBlock.slot block.slot
     (Nat.le_of_lt (UInt64.lt_iff_toNat_lt.mp startLt))
+  simp only [ForkedBeaconBlock.slot_mk] at rootRecent
   have recency : (computeEpochAtSlot preset slot).toNat ≤
       rootState.currentJustifiedCheckpoint.epoch.toNat + 2 := by omega
   -- The root is held from the call on, from the honest vote behind the margin.
@@ -1513,12 +1523,12 @@ public theorem Execution.honestHeadsCover_of_checked_call [DecidablePred (· ∈
     (callerUpToDate : UpToDate config checks sources (e.world n).time ((e.world n).view u)
       ((e.world n).state u))
     {head root : Root} {source : BeaconState preset fork}
-    {slot first last beforeBlock : Slot} {parent : BeaconBlock preset fork}
+    {slot first last beforeBlock : Slot} {parent : ForkedBeaconBlock preset}
     {parentParticipants : Std.TreeSet ValidatorIndex} {boost maximum : Gwei}
     (slotOk : ((e.world n).state u).getCurrentSlot config = .ok slot) {begin : UInt64}
     (beginOk : computeTimeAtSlotMs config genesisTimeMs slot = .ok begin)
     (timeEq : (e.world n).time = begin.toNat)
-    (blockOk : ((e.world n).state u).block root = .ok block)
+    (blockOk : ((e.world n).state u).block root = .ok ⟨fork, block⟩)
     (parentOk : ((e.world n).state u).block block.parentRoot = .ok parent)
     {checkpoint : Checkpoint}
     (sourceOk : ((e.world n).state u).checkpointState checkpoint = .ok source)
@@ -1685,12 +1695,12 @@ public theorem Execution.rootViable_of_checked_call [DecidablePred (· ∈ J)] {
     (callerUpToDate : UpToDate config checks sources (e.world n).time ((e.world n).view u)
       ((e.world n).state u))
     {head root : Root} {source : BeaconState preset fork}
-    {slot first last beforeBlock : Slot} {parent : BeaconBlock preset fork}
+    {slot first last beforeBlock : Slot} {parent : ForkedBeaconBlock preset}
     {parentParticipants : Std.TreeSet ValidatorIndex} {boost maximum : Gwei}
     (slotOk : ((e.world n).state u).getCurrentSlot config = .ok slot) {begin : UInt64}
     (beginOk : computeTimeAtSlotMs config genesisTimeMs slot = .ok begin)
     (timeEq : (e.world n).time = begin.toNat)
-    (blockOk : ((e.world n).state u).block root = .ok block)
+    (blockOk : ((e.world n).state u).block root = .ok ⟨fork, block⟩)
     (parentOk : ((e.world n).state u).block block.parentRoot = .ok parent)
     {checkpoint : Checkpoint}
     (sourceOk : ((e.world n).state u).checkpointState checkpoint = .ok source)

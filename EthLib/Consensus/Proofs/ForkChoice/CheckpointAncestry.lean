@@ -427,7 +427,7 @@ theorem Store.ForwardReachableWith.countedRun_enoughStake {config : Config}
       DirectSafety.EnoughStake (pre.append tail) high)
     (genesis : Genesis config checks g)
     {root childRoot : Root} {base state counted : BeaconState preset fork}
-    {child : BeaconBlock preset fork}
+    {child : ForkedBeaconBlock preset}
     -- The state is on the slot walk from a held state to the slot of a held child block.
     (held : store.blockStates[root]? = some base)
     (childFound : store.blocks[childRoot]? = some child)
@@ -445,6 +445,8 @@ theorem Store.ForwardReachableWith.countedRun_enoughStake {config : Config}
   have reachable := forward.reachable
   have linked := reachable.linked_of_unknown anchorSlot unknownParent
   have imported := forward.blockStatesFromParents
+  obtain ⟨child, rfl⟩ := reachable.block_of_fork childFound
+  simp only [ForkedBeaconBlock.parentRoot_mk, ForkedBeaconBlock.slot_mk] at parent before
   -- The child is not the anchor block, whose parent the store does not hold.
   have notAnchor : child ≠ anchorBlock := by
     rintro rfl
@@ -896,19 +898,21 @@ private theorem Store.Reachable.eq_anchor_of_slot_le {config : Config}
     (reachable : Store.Reachable config anchorState anchorBlock store)
     (anchorSlot : anchorBlock.slot ≤ anchorState.slot)
     (unknown : store.blocks[anchorBlock.parentRoot]? = none)
-    {root : Root} {block : BeaconBlock preset fork} (held : store.blocks[root]? = some block)
-    (below : block.slot ≤ anchorBlock.slot) : block = anchorBlock := by
+    {root : Root} {block : ForkedBeaconBlock preset} (held : store.blocks[root]? = some block)
+    (below : block.slot ≤ anchorBlock.slot) : block = ⟨fork, anchorBlock⟩ := by
+  obtain ⟨block, rfl⟩ := reachable.block_of_fork held
   by_contra different
   obtain ⟨_, -, anchorFound⟩ := reachable.anchor_known
   obtain ⟨state, stateHeld, -, provenance⟩ := reachable.blockStatesFromParents held
   obtain ⟨parent, checks, engine, signed, -, message, parentHeld, transition⟩ :=
-    provenance different
+    provenance fun same => different (same ▸ rfl)
   obtain ⟨parentBlock, parentFound⟩ := reachable.known_of_blockState parentHeld
   have parentLower := reachable.parentsBelow anchorSlot unknown _ _ _ held parentFound
   have anchorLower := reachable.orphans_le anchorSlot anchorFound unknown parentFound
   have lo := UInt64.le_iff_toNat_le.mp anchorLower
   have hi := UInt64.le_iff_toNat_le.mp below
   have strict := UInt64.lt_iff_toNat_lt.mp parentLower
+  simp only [ForkedBeaconBlock.slot_mk] at lo hi strict
   omega
 
 theorem Store.Reachable.getCheckpointBlock_anchor {config : Config}
@@ -918,7 +922,7 @@ theorem Store.Reachable.getCheckpointBlock_anchor {config : Config}
     (anchorSlot : anchorBlock.slot = anchorState.slot)
     (boundary : isStartSlotAtEpoch preset anchorBlock.slot = .ok true)
     (unknown : store.blocks[anchorBlock.parentRoot]? = none)
-    {root anchorRoot : Root} {block : BeaconBlock preset fork}
+    {root anchorRoot : Root} {block : ForkedBeaconBlock preset}
     (found : store.blocks[root]? = some block)
     (hashed : SszType.hashTreeRoot anchorBlock = .ok anchorRoot) :
     store.getCheckpointBlock root (getCurrentEpoch anchorState) = .ok anchorRoot := by
@@ -931,9 +935,10 @@ theorem Store.Reachable.getCheckpointBlock_anchor {config : Config}
       held orphan anchorFound) (node := ⟨root, .pending⟩) found
   obtain ⟨reached, held, below⟩ := Store.getAncestor_le walk
   have eq := reachable.eq_anchor_of_slot_le (UInt64.le_of_eq anchorSlot) unknown held below
+  subst eq
   have rooted : node.root = anchorRoot := by
     have roots := reachable.root held
-    rw [eq, hashed, Except.ok.injEq] at roots
+    rw [hashed, Except.ok.injEq] at roots
     exact roots.symm
   have floor := computeStartSlotAtEpoch_computeEpochAtSlot (preset := preset) anchorState.slot
   have value := (computeStartSlotAtEpoch_ok_iff.mp floor).2
@@ -1292,8 +1297,10 @@ theorem Store.Reachable.isViableLeaf_finalized {config : Config}
     have atAnchor : reached.slot ≤ anchorBlock.slot := by
       have := UInt64.le_iff_toNat_le.mp below
       exact UInt64.le_iff_toNat_le.mpr (by simp [GENESIS_EPOCH] at zero; omega)
+    have eq := reachable.eq_anchor_of_slot_le anchorSlot unknownParent held atAnchor
+    subst eq
     have roots := reachable.root held
-    rw [reachable.eq_anchor_of_slot_le anchorSlot unknownParent held atAnchor, hashed] at roots
+    rw [hashed] at roots
     rw [checkpointOk, Except.ok.inj roots]
   · rw [checkpointOk, same]
 

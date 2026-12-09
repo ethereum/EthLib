@@ -150,7 +150,7 @@ def importGossipBlock {preset : Preset} {fork : Fork} (config : Config)
   let statuses := match input.status with
     | none => statuses
     | some status => statuses.insert root status
-  let store := { store with blocks := store.blocks.insert root signed.message }
+  let store := { store with blocks := store.blocks.insert root ⟨fork, signed.message⟩ }
   -- The anchor has its timeliness from the store already.
   --
   -- Another block is timely unless the case marks it late, for both deadlines from Gloas.

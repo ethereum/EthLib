@@ -78,7 +78,7 @@ private theorem relation_of_checkpoint_lookahead {config : Config} {checks : Sig
       processSlots config checks s slot = .ok t → R s t)
     (anchorSlot : anchorBlock.slot ≤ anchorState.slot)
     (reached : Store.ForwardReachableWith config checks anchorState anchorBlock store)
-    {checkpoint : Checkpoint} {root : Root} {block : BeaconBlock preset fork}
+    {checkpoint : Checkpoint} {root : Root} {block : ForkedBeaconBlock preset}
     {start target : Slot} {base source after : BeaconState preset fork}
     (walk : store.getCheckpointBlock root checkpoint.epoch = .ok checkpoint.root)
     (found : store.blocks[root]? = some block)
@@ -129,7 +129,7 @@ private theorem pendingTailRun_checkpointPrefix {config : Config} {checks : Sign
     {anchorBlock : BeaconBlock preset fork} {store : Store preset fork}
     (anchorSlot : anchorBlock.slot ≤ anchorState.slot)
     (reached : Store.ForwardReachableWith config checks anchorState anchorBlock store)
-    {checkpoint : Checkpoint} {root : Root} {block : BeaconBlock preset fork}
+    {checkpoint : Checkpoint} {root : Root} {block : ForkedBeaconBlock preset}
     {start slot : Slot} {source base after : BeaconState preset fork} {epoch : Epoch} {count : Nat}
     (target : store.getCheckpointBlock root checkpoint.epoch = .ok checkpoint.root)
     (found : store.blocks[root]? = some block)
@@ -162,7 +162,7 @@ private theorem registry_of_checkpointPrefix {config : Config} {checks : Signatu
     (reached : Store.ForwardReachableWith config checks anchorState anchorBlock store)
     (anchorInvariant : Invariant anchorState) (positive : 0 < preset.SLOTS_PER_EPOCH)
     {checkpoint : Checkpoint} {root sourceRoot : Root}
-    {block sourceBlock : BeaconBlock preset fork} {start target : Slot}
+    {block sourceBlock : ForkedBeaconBlock preset} {start target : Slot}
     {source advancedSource base cached : BeaconState preset fork}
     {sourceTarget : Slot}
     (walk : store.getCheckpointBlock root checkpoint.epoch = .ok checkpoint.root)
@@ -183,6 +183,7 @@ private theorem registry_of_checkpointPrefix {config : Config} {checks : Signatu
   -- The checkpoint block is held, so the store holds its state.
   obtain ⟨-, checkpointBlock, -, checkpointFound, -, -⟩ :=
     Store.isAncestor_of_getCheckpointBlock sourceWalk
+  obtain ⟨_, rfl⟩ := reached.reachable.block_of_fork checkpointFound
   obtain ⟨boundaryBase, boundaryBaseFound, -, -⟩ :=
     reached.reachable.blockStatesFromParents checkpointFound
   obtain ⟨boundary, boundaryRun, receiverRun⟩ := relation_of_checkpoint_lookahead
@@ -355,11 +356,12 @@ public theorem Store.ForwardReachableWith.previousBlockSlot_le_previousCurrentSl
     {anchorBlock : BeaconBlock preset fork} {store : Store preset fork}
     (reached : Store.ForwardReachableWith config checks anchorState anchorBlock store)
     (anchorSlot : anchorBlock.slot ≤ anchorState.slot)
-    {root : Root} {block : BeaconBlock preset fork} {current first last : Slot}
+    {root : Root} {block : ForkedBeaconBlock preset} {current first last : Slot}
     (found : store.blocks[root]? = some block)
     (slotRead : store.getCurrentSlot config = .ok current)
     (blockLast : subChecked block.slot 1 = .ok first)
     (currentLast : subChecked current 1 = .ok last) : first ≤ last := by
+  obtain ⟨value, rfl⟩ := reached.reachable.block_of_fork found
   obtain ⟨state, stateFound, _, _⟩ := reached.reachable.blockStatesFromParents found
   have blockLe := reached.reachable.slot_le_of_blockState anchorSlot found stateFound
   have stateLe := reached.forwardReachable.slot_le_of_blockState_of_getCurrentSlot
@@ -388,7 +390,7 @@ private theorem mem_window_of_near_vote {store : Store preset fork} {v : Validat
     (maxLookahead : 1 ≤ preset.MAX_SEED_LOOKAHEAD.toNat)
     (ring : preset.MIN_SEED_LOOKAHEAD.toNat + 3 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
     {head : ForkChoiceNode} {headState : BeaconState preset fork} {parentRoot : Root}
-    {parent : BeaconBlock preset fork} {current first finish : Slot} {epoch : Epoch}
+    {parent : ForkedBeaconBlock preset} {current first finish : Slot} {epoch : Epoch}
     {members : Std.TreeSet ValidatorIndex} {attestation : Attestation preset fork}
     (headFound : store.blockState head.root = .ok headState)
     (parentFound : store.blocks[parentRoot]? = some parent)
@@ -433,11 +435,12 @@ private theorem mem_window_of_near_vote {store : Store preset fork} {v : Validat
 /-- The head of a store with an ancestor that it descends from has a stored state. -/
 public theorem headState_of_descends {store : Store preset fork}
     (reached : Store.ForwardReachableWith config checks anchorState anchorBlock store)
-    {head : ForkChoiceNode} {parentRoot : Root} {parent : BeaconBlock preset fork}
+    {head : ForkChoiceNode} {parentRoot : Root} {parent : ForkedBeaconBlock preset}
     (parentFound : store.blocks[parentRoot]? = some parent)
     (descends : store.isAncestor ⟨head.root, .pending⟩ ⟨parentRoot, .pending⟩ = .ok true) :
     ∃ headState, store.blockState head.root = .ok headState := by
   obtain ⟨headBlock, headKnown, _⟩ := Store.slot_le_of_isAncestor parentFound descends
+  obtain ⟨_, rfl⟩ := reached.reachable.block_of_fork headKnown
   obtain ⟨headState, headStored, _, _⟩ := reached.reachable.blockStatesFromParents headKnown
   exact ⟨headState, Store.blockState_ok_iff.mpr headStored⟩
 
@@ -527,7 +530,7 @@ private theorem mem_window_of_mem_supporters {since last n : Nat} {u : Validator
     (reached : Store.ForwardReachableWith config checks anchorState anchorBlock
       ((e.world n).state u))
     (lower : ((e.world n).state u).ParentsBelow)
-    {head : ForkChoiceNode} {parent : BeaconBlock preset fork}
+    {head : ForkChoiceNode} {parent : ForkedBeaconBlock preset}
     {current first finish : Slot} {epoch : Epoch} {members : Std.TreeSet ValidatorIndex}
     {nodes : List ForkChoiceNode} {state : BeaconState preset fork} {c : Option Root} {i : Nat}
     (headRead : ((e.world n).state u).getHead config = .ok head)
@@ -567,7 +570,7 @@ private theorem mem_window_of_mem_nodeSupporters {since last n : Nat} {u : Valid
     (reached : Store.ForwardReachableWith config checks anchorState anchorBlock
       ((e.world n).state u))
     (lower : ((e.world n).state u).ParentsBelow) (gloas : .glamsterdam ≤ fork)
-    {head : ForkChoiceNode} {parent : BeaconBlock preset fork}
+    {head : ForkChoiceNode} {parent : ForkedBeaconBlock preset}
     {current first finish : Slot} {epoch : Epoch} {members : Std.TreeSet ValidatorIndex}
     {nodes : List ForkChoiceNode} {state : BeaconState preset fork}
     {c : Option Root × Status} {i : Nat}
@@ -658,7 +661,7 @@ open Models.ForkChoice in
 /-- The model weight includes every honest supporter counted by the store. -/
 private theorem honest_supporters_le_weight [DecidablePred (· ∈ J)]
     {store : Store preset fork} {state : BeaconState preset fork} {root : Root}
-    {block : BeaconBlock preset fork} (lower : store.ParentsBelow)
+    {block : ForkedBeaconBlock preset} (lower : store.ParentsBelow)
     (indexable : state.RegistryIndexable)
     (found : store.blocks[root]? = some block) (nodes : List ForkChoiceNode) :
     stake (fun v => balanceAt state v.toNat)
@@ -765,7 +768,7 @@ The support is read in the tree of nodes. -/
 private theorem toNat_mem_nodeSupporters {store : Store preset fork}
     (lower : store.ParentsBelow) (gloas : .glamsterdam ≤ fork)
     {state : BeaconState preset fork} {nodes : List ForkChoiceNode}
-    {target : ForkChoiceNode} {targetBlock : BeaconBlock preset fork}
+    {target : ForkChoiceNode} {targetBlock : ForkedBeaconBlock preset}
     (targetFound : store.blocks[target.root]? = some targetBlock)
     {v : ValidatorIndex} {validator : Validator}
     (atIndex : state.validators.data[v.toNat]? = some validator)
@@ -831,7 +834,7 @@ open Models.ForkChoice in
 private theorem sibling_bound_of_window_margin [DecidablePred (· ∈ J)]
     {store : Store preset fork} (lower : store.ParentsBelow) (gloas : .glamsterdam ≤ fork)
     {state : BeaconState preset fork} (indexable : state.RegistryIndexable)
-    {nodes : List ForkChoiceNode} {root : Root} {block parent : BeaconBlock preset fork}
+    {nodes : List ForkChoiceNode} {root : Root} {block parent : ForkedBeaconBlock preset}
     {members participants : Std.TreeSet ValidatorIndex} {score : Nat}
     (found : store.blocks[root]? = some block)
     (parentFound : store.blocks[block.parentRoot]? = some parent)
@@ -891,7 +894,7 @@ private theorem sibling_bound_of_window_margin [DecidablePred (· ∈ J)]
   -- The three nodes of the path.
   set start : Option Root × Status := (some block.parentRoot, none)
   set mid : Option Root × Status :=
-    (some block.parentRoot, some (Store.parentPayloadStatus block parent == .full))
+    (some block.parentRoot, some (Store.parentPayloadStatus fork block parent == .full))
   set target : Option Root × Status := (some root, none)
   have toMid : (Store.nodeTree lower).parent target = mid :=
     Store.nodeTree_parent_of found parentFound
@@ -920,11 +923,11 @@ private theorem sibling_bound_of_window_margin [DecidablePred (· ∈ J)]
     refine ⟨message, supported, latest, by simpa using honestVote, supportedOk, ?_⟩
     rcases isParent with rfl | rfl
     · exact midChild.ancestor
-    · have statusEq : (Store.parentPayloadStatus block parent).toStatus =
-          some (Store.parentPayloadStatus block parent == .full) := by
+    · have statusEq : (Store.parentPayloadStatus fork block parent).toStatus =
+          some (Store.parentPayloadStatus fork block parent == .full) := by
         have ne := Store.parentPayloadStatus_ne_pending (block := block) (parent := parent) gloas
         revert ne
-        cases Store.parentPayloadStatus block parent <;> simp [PayloadStatus.toStatus]
+        cases Store.parentPayloadStatus fork block parent <;> simp [PayloadStatus.toStatus]
       show (Store.nodeTree lower).Ancestor (some block.parentRoot, _) mid
       rw [statusEq]
       exact .refl _
@@ -1069,7 +1072,8 @@ private theorem sibling_bound_of_window_margin [DecidablePred (· ∈ J)]
 open Models.ForkChoice in
 /-- A finite-window margin makes a block heavier than a sibling, including the boost. -/
 private theorem sibling_weight_lt_of_window_margin [DecidablePred (· ∈ J)]
-    {since last n : Nat} {u : ValidatorIndex} {root : Root} {block parent : BeaconBlock preset fork}
+    {since last n : Nat} {u : ValidatorIndex} {root : Root}
+    {block parent : ForkedBeaconBlock preset}
     (membership : VotersInHeadWindow (e := e) block.parentRoot since last) (honest : u ∈ J)
     (after : since ≤ (e.world n).time) (time : (e.world n).time ≤ last)
     (reached : Store.ForwardReachableWith config checks anchorState anchorBlock
@@ -1145,12 +1149,12 @@ private theorem sibling_weight_lt_of_window_margin [DecidablePred (· ∈ J)]
 public theorem parent_read_or_collision {caller receiver : Store preset fork}
     (callerReached : Store.Reachable config anchorState anchorBlock caller)
     (receiverReached : Store.Reachable config anchorState anchorBlock receiver)
-    {parent : BeaconBlock preset fork} {parentRoot : Root} {head : ForkChoiceNode}
+    {parent : ForkedBeaconBlock preset} {parentRoot : Root} {head : ForkChoiceNode}
     (callerParentFound : caller.blocks[parentRoot]? = some parent)
     (parentSafe : receiver.isAncestor head ⟨parentRoot, .pending⟩ = .ok true) :
-    receiver.blocks[parentRoot]? = some parent ∨ ∃ leftBlock rightBlock,
+    receiver.blocks[parentRoot]? = some parent ∨ ∃ leftBlock rightBlock : BeaconBlock preset fork,
       Store.findBlockCollision caller receiver [parentRoot] =
-        some (parentRoot, leftBlock, rightBlock) ∧ leftBlock ≠ rightBlock ∧
+        some (parentRoot, ⟨fork, leftBlock⟩, ⟨fork, rightBlock⟩) ∧ leftBlock ≠ rightBlock ∧
       Serialization.Ssz.SszType.hashTreeRoot leftBlock = .ok parentRoot ∧
       Serialization.Ssz.SszType.hashTreeRoot rightBlock = .ok parentRoot := by
   have parentRead := parentSafe
@@ -1159,8 +1163,10 @@ public theorem parent_read_or_collision {caller receiver : Store preset fork}
   have receiverParentFound := Store.block_ok_iff.mp parentOk
   by_cases same : parent = receiverParent
   · exact .inl (same ▸ receiverParentFound)
+  obtain ⟨parent, rfl⟩ := callerReached.block_of_fork callerParentFound
+  obtain ⟨receiverParent, rfl⟩ := receiverReached.block_of_fork receiverParentFound
   have searched : Store.findBlockCollision caller receiver [parentRoot] =
-      some (parentRoot, parent, receiverParent) := by
+      some (parentRoot, ⟨fork, parent⟩, ⟨fork, receiverParent⟩) := by
     simp [Store.findBlockCollision, callerParentFound, receiverParentFound, same]
   have valid := Store.findBlockCollision_valid callerReached receiverReached searched
   exact .inr ⟨parent, receiverParent, searched, valid⟩
@@ -1201,7 +1207,7 @@ private theorem guarded_supporters_le [DecidablePred (· ∈ J)]
 
 private theorem guarded_parentVoters_le [DecidablePred (· ∈ J)]
     {store : Store preset fork} {state source : BeaconState preset fork}
-    {participants : Std.TreeSet ValidatorIndex} {block parent : BeaconBlock preset fork}
+    {participants : Std.TreeSet ValidatorIndex} {block parent : ForkedBeaconBlock preset}
     (indexable : state.RegistryIndexable) :
     stake (fun v => if v ∈ ((unslashedActiveBalances state).map (·.1)).toFinset
       then balanceAt state v.toNat else 0)
@@ -1234,7 +1240,7 @@ public theorem ancestor_head_of_window_margin [DecidablePred (· ∈ J)]
     {anchor : Store preset fork}
     (anchorStore : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
     (anchored : ∀ w ∈ J, e.start w = anchor)
-    {last n call : Nat} {u : ValidatorIndex} {root : Root} {block parent : BeaconBlock preset fork}
+    {last n call : Nat} {u : ValidatorIndex} {root : Root} {block parent : ForkedBeaconBlock preset}
     (membership : VotersInHeadWindow (e := e) block.parentRoot (e.world call).time last)
     (honest : u ∈ J) (time : (e.world n).time ≤ last)
     (anchorSlot : anchorBlock.slot ≤ anchorState.slot)
@@ -1315,7 +1321,7 @@ public theorem ancestor_head_of_window_margin [DecidablePred (· ∈ J)]
   swap
   · obtain ⟨leftBlock, rightBlock, searched, _, _, _⟩ := collision
     exact .inr ⟨caller, callerHonest, u, honest, call, n, callerTime, time, block.parentRoot,
-      (block.parentRoot, leftBlock, rightBlock), searched⟩
+      _, searched⟩
   -- The receiver's justified block reads the source checkpoint, or two honest stores collide.
   rcases reads u honest n head epoch later time upToDate headRead parentFound descends epochRead
       horizon boundLe with ⟨ordered, read⟩ | collision
@@ -1391,7 +1397,7 @@ public theorem ancestor_head_of_window_margin [DecidablePred (· ∈ J)]
     -- The three nodes of the path, from the parent's pending node to the block's.
     set start : Option Root × Models.ForkChoice.Status := (some block.parentRoot, none)
     set mid : Option Root × Models.ForkChoice.Status :=
-      (some block.parentRoot, some (Store.parentPayloadStatus block parent == .full))
+      (some block.parentRoot, some (Store.parentPayloadStatus fork block parent == .full))
     set target : Option Root × Models.ForkChoice.Status := (some root, none)
     have toMid : (Store.nodeTree lower).parent target = mid :=
       Store.nodeTree_parent_of found parentFound
@@ -1518,7 +1524,7 @@ private theorem registry_of_honest_block {store : Store preset fork}
     (anchorInvariant : Invariant anchorState) (anchorSlot : anchorBlock.slot ≤ anchorState.slot)
     (positive : 0 < preset.SLOTS_PER_EPOCH)
     {source base cached : BeaconState preset fork}
-    {root sourceRoot : Root} {block sourceBlock : BeaconBlock preset fork} {start target : Slot}
+    {root sourceRoot : Root} {block sourceBlock : ForkedBeaconBlock preset} {start target : Slot}
     (startOk : computeStartSlotAtEpoch preset store.finalizedCheckpoint.epoch =
       .ok start)
     (walk : store.getCheckpointBlock root
@@ -1585,7 +1591,7 @@ private theorem finalized_finite_of_anchor {store : Store preset fork}
 private theorem anchor_finite_of_parentNext {store : Store preset fork}
     (reached : Store.Reachable config anchorState anchorBlock store)
     (anchorSlot : anchorBlock.slot = anchorState.slot)
-    {parent : BeaconBlock preset fork} {root : Root} {first : Slot}
+    {parent : ForkedBeaconBlock preset} {root : Root} {first : Slot}
     (parentFound : store.blocks[root]? = some parent)
     (anchorParentAbsent : store.blocks[anchorBlock.parentRoot]? = none)
     (parentNext : addChecked parent.slot 1 = .ok first) :
@@ -1596,7 +1602,7 @@ private theorem anchor_finite_of_parentNext {store : Store preset fork}
   have step := (addChecked_ok_iff.mp parentNext).1
   have le := UInt64.le_iff_toNat_le.mp anchorLe
   have epoch := getCurrentEpoch_toNat_le_slot anchorState
-  rw [anchorSlot] at le
+  rw [ForkedBeaconBlock.slot_mk, anchorSlot] at le
   have far : FAR_FUTURE_EPOCH.toNat = 2 ^ 64 - 1 := rfl
   rw [UInt64.lt_iff_toNat_lt, far]
   have one : (1 : UInt64).toNat = 1 := rfl
@@ -1635,7 +1641,7 @@ public theorem _root_.EthLib.Consensus.Store.ForwardReachableWith.registered_of_
     (reached : Store.ForwardReachableWith config checks anchorState anchorBlock store)
     (anchorInvariant : Invariant anchorState) (positive : 0 < preset.SLOTS_PER_EPOCH)
     {checkpoint : Checkpoint} {root sourceRoot : Root}
-    {block sourceBlock : BeaconBlock preset fork} {start target : Slot}
+    {block sourceBlock : ForkedBeaconBlock preset} {start target : Slot}
     {source base cached : BeaconState preset fork}
     (walk : store.getCheckpointBlock root checkpoint.epoch = .ok checkpoint.root)
     (found : store.blocks[root]? = some block)
@@ -1725,7 +1731,7 @@ private theorem registry_of_genesis_window {anchor : Store preset fork}
     (positive : 0 < preset.SLOTS_PER_EPOCH)
     {u : ValidatorIndex} (honest : u ∈ J) {n : Nat}
     (heldWithin : HeldRegistriesWithinLimit ((e.world n).state u))
-    {head : ForkChoiceNode} {headBlock : BeaconBlock preset fork}
+    {head : ForkChoiceNode} {headBlock : ForkedBeaconBlock preset}
     {headState state : BeaconState preset fork} {first last : Slot}
     {members : Std.TreeSet ValidatorIndex}
     (genesis : ((e.world n).state u).finalizedCheckpoint.epoch = GENESIS_EPOCH)
@@ -1785,7 +1791,7 @@ private theorem registry_of_nongenesis_window {anchor : Store preset fork}
     (different : head.root ≠ ((e.world n).state u).justifiedCheckpoint.root)
     (notGenesis : ((e.world n).state u).finalizedCheckpoint.epoch ≠ GENESIS_EPOCH)
     (headStateFound : ((e.world n).state u).blockStates[head.root]? = some headState)
-    {parent : BeaconBlock preset fork} {parentRoot : Root}
+    {parent : ForkedBeaconBlock preset} {parentRoot : Root}
     (parentFound : ((e.world n).state u).blocks[parentRoot]? = some parent)
     (unknown : ((e.world n).state u).blocks[anchorBlock.parentRoot]? = none)
     (parentNext : addChecked parent.slot 1 = .ok first)
@@ -1810,6 +1816,7 @@ private theorem registry_of_nongenesis_window {anchor : Store preset fork}
   have ordered := reached.reachable.finalized_le_justified anchorInvariant
   obtain ⟨start, boundaryBlock, startOk, boundaryFound, _, _⟩ :=
     Store.isAncestor_of_getCheckpointBlock walk
+  obtain ⟨_, rfl⟩ := reached.reachable.block_of_fork boundaryFound
   obtain ⟨boundaryBase, boundaryBaseFound, _, _⟩ :=
     reached.reachable.blockStatesFromParents boundaryFound
   have bound : start ≤ max block.slot target := by
@@ -1869,7 +1876,7 @@ private theorem registry_of_head_window {anchor : Store preset fork}
         .ok ((e.world n).state u).finalizedCheckpoint.root)
     {head : ForkChoiceNode} {state : BeaconState preset fork}
     {first last : Slot} {members : Std.TreeSet ValidatorIndex}
-    {parent : BeaconBlock preset fork} {parentRoot : Root}
+    {parent : ForkedBeaconBlock preset} {parentRoot : Root}
     (parentFound : ((e.world n).state u).blocks[parentRoot]? = some parent)
     (unknown : ((e.world n).state u).blocks[anchorBlock.parentRoot]? = none)
     (parentNext : addChecked parent.slot 1 = .ok first)
@@ -1889,6 +1896,7 @@ private theorem registry_of_head_window {anchor : Store preset fork}
   obtain ⟨justified, justifiedFound⟩ := reached.reachable.known_of_blockState baseFound
   obtain ⟨headBlock, headFound, _⟩ := Store.slot_le_of_isAncestor justifiedFound
     (Store.isAncestor_getHead headRead)
+  obtain ⟨_, rfl⟩ := reached.reachable.block_of_fork headFound
   obtain ⟨headState, headStateFound, _, _⟩ := reached.reachable.blockStatesFromParents headFound
   by_cases genesis : ((e.world n).state u).finalizedCheckpoint.epoch = GENESIS_EPOCH
   · exact registry_of_genesis_window anchorStore anchored anchorInvariant anchorSlot boundary
@@ -1963,7 +1971,7 @@ public theorem receiver_fullMaximum_of_head_window {anchor : Store preset fork}
       ((e.world k).state w).finalizedCheckpoint.epoch =
         .ok ((e.world k).state w).finalizedCheckpoint.root)
     {head : ForkChoiceNode} {state source : BeaconState preset fork} {callerHead : Root}
-    {parent : BeaconBlock preset fork} {parentRoot : Root}
+    {parent : ForkedBeaconBlock preset} {parentRoot : Root}
     {current first last finish : Slot}
     {window : Std.TreeSet ValidatorIndex} {maximum : Gwei}
     (parentOk : ((e.world n).state u).block parentRoot = .ok parent)
@@ -1989,7 +1997,7 @@ public theorem receiver_fullMaximum_of_head_window {anchor : Store preset fork}
   swap
   · obtain ⟨leftBlock, rightBlock, found, _, _, _⟩ := collision
     exact .inr ⟨u, caller, w, receiver, n, k, callerTime, inTime, parentRoot,
-      (parentRoot, leftBlock, rightBlock), found⟩
+      _, found⟩
   left
   have afterOk := addChecked_one_of_subChecked lastOk
   -- Only the range arithmetic is reused; the balance state and committee read are the receiver's.

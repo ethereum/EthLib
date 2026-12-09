@@ -168,7 +168,7 @@ A rule that read these committees from the pulled-up state of the head would not
 -/
 def StaleHeadVotersInWindow (last : ℕ) : Prop :=
   ∀ w ∈ J, ∀ k, (e.world k).time ≤ last →
-    ∀ (head : ForkChoiceNode) (headBlock : BeaconBlock preset fork)
+    ∀ (head : ForkChoiceNode) (headBlock : ForkedBeaconBlock preset)
       (slot first lastSlot : Slot) (participants : Std.TreeSet ValidatorIndex)
       (v : ValidatorIndex) (attestation : Attestation preset fork),
     ((e.world k).state w).getHead config = .ok head →
@@ -296,14 +296,14 @@ private theorem Execution.mem_window_of_target {anchor : Store preset fork}
     -- Then the vote and the head descend from that block.
     --
     -- So the store's committee agreement applies.
-    (inReach : (∀ rootBlock : BeaconBlock preset fork,
+    (inReach : (∀ rootBlock : ForkedBeaconBlock preset,
       ((e.world k).state w).blocks[attestation.data.target.root]? = some rootBlock →
       (computeEpochAtSlot preset slot).toNat ≤
         (computeEpochAtSlot preset rootBlock.slot).toNat + 1) ∨
       -- Or the block of the head is in the current epoch.
       --
       -- Then the state of the target checkpoint runs on to the state of the head.
-      ∀ headBlock : BeaconBlock preset fork,
+      ∀ headBlock : ForkedBeaconBlock preset,
         ((e.world k).state w).blocks[head.root]? = some headBlock → first ≤ headBlock.slot) :
     v ∈ participants := by
   have reached := e.forwardReachableWith
@@ -324,7 +324,9 @@ private theorem Execution.mem_window_of_target {anchor : Store preset fork}
   rw [← rootEq] at rootFound headDescends voteDescends
   -- The head has a state, at or before the current slot.
   obtain ⟨headBlock, headBlockFound, -⟩ := Store.slot_le_of_isAncestor rootFound headDescends
-  obtain ⟨headState, headFound, -, -⟩ := reached.reachable.blockStatesFromParents headBlockFound
+  obtain ⟨value, atFork⟩ := reached.reachable.block_of_fork headBlockFound
+  obtain ⟨headState, headFound, -, -⟩ :=
+    reached.reachable.blockStatesFromParents (atFork ▸ headBlockFound)
   have headLe := reached.forwardReachable.slot_le_of_blockState_of_getCurrentSlot headFound slotOk
   have headCurrent :
       (getCurrentEpoch headState).toNat ≤ (computeEpochAtSlot preset slot).toNat := by
@@ -411,12 +413,12 @@ private theorem Execution.mem_window_of_target_or_stale {anchor : Store preset f
       .ok attestation.data.target)
     (origin : ((e.world k).state w).VoteOrigin config v attestation) :
     v ∈ participants := by
-  by_cases atOrAfter : ∀ headBlock : BeaconBlock preset fork,
+  by_cases atOrAfter : ∀ headBlock : ForkedBeaconBlock preset,
       ((e.world k).state w).blocks[head.root]? = some headBlock → first ≤ headBlock.slot
   · exact Execution.mem_window_of_target anchored start anchorSlot minLookahead
       maxLookahead ring honest slotOk firstOk lastOk windowOk targetOk origin (.inr atOrAfter)
   -- The block of the head is before the start of the epoch, so it is the block of the target.
-  obtain ⟨headBlock, headFound, below⟩ : ∃ headBlock : BeaconBlock preset fork,
+  obtain ⟨headBlock, headFound, below⟩ : ∃ headBlock : ForkedBeaconBlock preset,
       ((e.world k).state w).blocks[head.root]? = some headBlock ∧ headBlock.slot < first := by
     simp only [not_forall] at atOrAfter
     obtain ⟨headBlock, found, not_le⟩ := atOrAfter

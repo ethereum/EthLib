@@ -65,7 +65,7 @@ def firstInvalidBlock (latestValidHash : Hash32) (child root : Root) :
   | none => pure none
   | some block =>
     -- When the hash names the payload of the block, the first invalid block is its child.
-    if marksLatestValid latestValidHash block then pure (some child)
+    if marksLatestValid latestValidHash block.value then pure (some child)
     else
       -- Else the walk climbs to the parent, whose slot is lower.
       match _parentFound : store.blocks[block.parentRoot]? with
@@ -127,12 +127,12 @@ The execution layer promises that it does.
 
 The result is none when the walk leaves the store first. -/
 def firstInvalidPayload (gloas : .glamsterdam ≤ fork) (latestValidHash : Hash32)
-    (candidate : Root) (child : BeaconBlock preset fork) :
+    (candidate : Root) (child : ForkedBeaconBlock preset) :
     Except ForkChoiceError (Option Root) :=
-  -- Each block names, in its bid, the hash of the payload on which it builds.
+  -- Each block from Gloas names, in its bid, the hash of the payload on which it builds.
   --
   -- When that hash is the latest valid one, the candidate is the first invalid block.
-  if (child.body.signedExecutionPayloadBid gloas).message.parentBlockHash = latestValidHash then
+  if child.bidParentBlockHash = some latestValidHash then
     pure (some candidate)
   else
     -- Otherwise the walk climbs to the parent of the block, whose slot is lower.
@@ -143,7 +143,7 @@ def firstInvalidPayload (gloas : .glamsterdam ≤ fork) (latestValidHash : Hash3
         -- A block built on the payload of its parent makes that payload invalid too.
         --
         -- The parent then becomes the candidate.
-        if parentPayloadStatus child parent = .full then
+        if parentPayloadStatus fork child parent = .full then
           firstInvalidPayload gloas latestValidHash child.parentRoot parent
         -- A block built on its parent without the payload leaves that payload off the chain.
         else firstInvalidPayload gloas latestValidHash candidate parent
@@ -227,7 +227,7 @@ def onInvalidPayload (block : BeaconBlock preset fork) (latestValidHash : Option
         -- A hash that names the payload of the block itself removes nothing.
         if (block.body.signedExecutionPayloadBid gloas).message.blockHash = hash then pure none
         -- Else the walk from the block, or the block itself when the walk finds none.
-        else pure (some ((← store.firstInvalidPayload gloas hash root block).getD root))
+        else pure (some ((← store.firstInvalidPayload gloas hash root ⟨fork, block⟩).getD root))
     -- The payload of that block, the blocks built on it and their descendants leave the store.
     return ← match first with
       | none => pure store

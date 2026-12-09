@@ -76,7 +76,7 @@ def buildsOnFull : Option Root → Bool
     match store.blocks[root]? with
     | some block =>
       match store.blocks[block.parentRoot]? with
-      | some parent => parentPayloadStatus block parent == .full
+      | some parent => parentPayloadStatus fork block parent == .full
       | none => true
     | none => true
   | none => true
@@ -90,11 +90,11 @@ def nodeTree : BlockTree (Option Root × Status) :=
   (blockTree lower).payloadTree store.buildsOnFull
 
 /-- The node of a block of the store hangs under the node of its parent that it builds on. -/
-theorem nodeTree_parent_of {root : Root} {block parent : BeaconBlock preset fork}
+theorem nodeTree_parent_of {root : Root} {block parent : ForkedBeaconBlock preset}
     (found : store.blocks[root]? = some block)
     (parentFound : store.blocks[block.parentRoot]? = some parent) :
     (nodeTree lower).parent (some root, none) =
-      (some block.parentRoot, some (parentPayloadStatus block parent == .full)) := by
+      (some block.parentRoot, some (parentPayloadStatus fork block parent == .full)) := by
   rw [nodeTree, payloadTree_parent_none (Option.some_ne_none _), blockTree_parent_of found]
   simp [buildsOnFull, found, parentFound]
 
@@ -156,7 +156,7 @@ theorem nodeTree_height (node : ForkChoiceNode) :
   obtain ⟨root, _ | _ | _⟩ := node <;> rfl
 
 /-- From Gloas a node descends from a known node exactly as in the tree of nodes. -/
-theorem isAncestor_iff_of_gloas {start node : ForkChoiceNode} {block : BeaconBlock preset fork}
+theorem isAncestor_iff_of_gloas {start node : ForkChoiceNode} {block : ForkedBeaconBlock preset}
     {result : Bool} (gloas : .glamsterdam ≤ fork) (found : store.blocks[node.root]? = some block)
     (computed : store.isAncestor start node = .ok result) :
     result = true ↔ (nodeTree lower).Ancestor node.toModel start.toModel := by
@@ -248,7 +248,7 @@ noncomputable def nodeView (nodes : List ForkChoiceNode) :
 
 The voters are those that count in the given state, with their effective balances. -/
 theorem getAttestationScore_eq_weight_of_gloas {node : ForkChoiceNode}
-    {block : BeaconBlock preset fork} {state : BeaconState preset fork} {score : Gwei}
+    {block : ForkedBeaconBlock preset} {state : BeaconState preset fork} {score : Gwei}
     (gloas : .glamsterdam ≤ fork) (found : store.blocks[node.root]? = some block)
     (nodes : List ForkChoiceNode) (computed : store.getAttestationScore node state = .ok score) :
     score.toNat = weight (voters state) (balanceAt state) (nodeView lower nodes) node.toModel := by
@@ -270,7 +270,7 @@ variable {tally : Except ForkChoiceError VoteTally}
 The node must not be a payload decision of the previous slot, and the boost must not apply.
 
 The weights read a tally of the votes of the given state. -/
-theorem getWeight_eq_weight_of_gloas {node : ForkChoiceNode} {block : BeaconBlock preset fork}
+theorem getWeight_eq_weight_of_gloas {node : ForkChoiceNode} {block : ForkedBeaconBlock preset}
     {weightValue : Gwei} (gloas : .glamsterdam ≤ fork)
     (noBoost : store.shouldApplyProposerBoost config gloas = .ok false)
     (decision : store.isPreviousSlotPayloadDecision config node = .ok false)
@@ -318,7 +318,7 @@ def boostScoreOfGloas (gloas : .glamsterdam ≤ fork) : ℕ :=
 
 /-- From Gloas, a known node weighs its weight in the model of nodes with the boost. -/
 theorem getWeight_eq_weight_withBoost_of_gloas {node : ForkChoiceNode}
-    {block : BeaconBlock preset fork} {weightValue : Gwei} (gloas : .glamsterdam ≤ fork)
+    {block : ForkedBeaconBlock preset} {weightValue : Gwei} (gloas : .glamsterdam ≤ fork)
     -- The node must not be a payload decision of the previous slot.
     (decision : store.isPreviousSlotPayloadDecision config node = .ok false)
     -- The weights read a tally of the votes of the given state.
@@ -677,9 +677,9 @@ noncomputable def blockView (nodes : List ForkChoiceNode) :
 
 /-- When every known block builds on the full node of its known parent, every root does. -/
 theorem buildsOnFull_of_full
-    (fullParents : ∀ (root : Root) (block parent : BeaconBlock preset fork),
+    (fullParents : ∀ (root : Root) (block parent : ForkedBeaconBlock preset),
       store.blocks[root]? = some block → store.blocks[block.parentRoot]? = some parent →
-      parentPayloadStatus block parent = .full)
+      parentPayloadStatus fork block parent = .full)
     (root : Option Root) : store.buildsOnFull root = true := by
   rcases root with _ | root
   · rfl
@@ -695,7 +695,7 @@ theorem buildsOnFull_of_full
 /-- From Gloas no vote supports an empty node when each later vote says the payload is present. -/
 theorem latestNode_ne_empty (gloas : .glamsterdam ≤ fork)
     (present : ∀ (index : ValidatorIndex) (message : LatestMessage fork)
-      (block : BeaconBlock preset fork),
+      (block : ForkedBeaconBlock preset),
       store.latestMessages[index]? = some message → store.blocks[message.root]? = some block →
       block.slot < message.slot gloas → message.payloadPresent gloas = true)
     (index : ValidatorIndex) (root : Option Root) :
@@ -723,9 +723,9 @@ private theorem ghost_full_of_gloas {ν : Type} {V : Finset ν} {w : ν → ℕ}
     {G : View ν (Option Root) (blockTree lower)} {nodes : List ForkChoiceNode}
     {head : ForkChoiceNode}
     -- Every known block builds on the full node of its known parent.
-    (fullParents : ∀ (root : Root) (block parent : BeaconBlock preset fork),
+    (fullParents : ∀ (root : Root) (block parent : ForkedBeaconBlock preset),
       store.blocks[root]? = some block → store.blocks[block.parentRoot]? = some parent →
-      parentPayloadStatus block parent = .full)
+      parentPayloadStatus fork block parent = .full)
     -- Some node is viable.
     (tree : store.getFilteredNodeTree config = .ok nodes) (someViable : nodes ≠ [])
     -- The full node of each viable block is viable.
@@ -790,12 +790,12 @@ That is the rule that the head follows before Gloas, over the view of the viable
 theorem getHead_eq_ghost_full_of_gloas {nodes : List ForkChoiceNode} {head : ForkChoiceNode}
     (gloas : .glamsterdam ≤ fork)
     -- Every known block builds on the full node of its known parent.
-    (fullParents : ∀ (root : Root) (block parent : BeaconBlock preset fork),
+    (fullParents : ∀ (root : Root) (block parent : ForkedBeaconBlock preset),
       store.blocks[root]? = some block → store.blocks[block.parentRoot]? = some parent →
-      parentPayloadStatus block parent = .full)
+      parentPayloadStatus fork block parent = .full)
     -- Each vote from a later slot than its block says the payload is present.
     (present : ∀ (index : ValidatorIndex) (message : LatestMessage fork)
-      (block : BeaconBlock preset fork),
+      (block : ForkedBeaconBlock preset),
       store.latestMessages[index]? = some message → store.blocks[message.root]? = some block →
       block.slot < message.slot gloas → message.payloadPresent gloas = true)
     -- The boost does not apply.
@@ -826,12 +826,12 @@ That is the rule that the head follows before Gloas, over the view of the viable
 theorem getHead_eq_ghost_full_withBoost_of_gloas {nodes : List ForkChoiceNode}
     {head : ForkChoiceNode} (gloas : .glamsterdam ≤ fork)
     -- Every known block builds on the full node of its known parent.
-    (fullParents : ∀ (root : Root) (block parent : BeaconBlock preset fork),
+    (fullParents : ∀ (root : Root) (block parent : ForkedBeaconBlock preset),
       store.blocks[root]? = some block → store.blocks[block.parentRoot]? = some parent →
-      parentPayloadStatus block parent = .full)
+      parentPayloadStatus fork block parent = .full)
     -- Each vote from a later slot than its block says the payload is present.
     (present : ∀ (index : ValidatorIndex) (message : LatestMessage fork)
-      (block : BeaconBlock preset fork),
+      (block : ForkedBeaconBlock preset),
       store.latestMessages[index]? = some message → store.blocks[message.root]? = some block →
       block.slot < message.slot gloas → message.payloadPresent gloas = true)
     -- No viable node is a payload decision of the previous slot.
@@ -958,7 +958,7 @@ private theorem filterNodeTree_mem_cases {node n : ForkChoiceNode} {nodes : List
 
 That holds when every node of a known block is a viable leaf. -/
 private theorem filterNodeTree_self_of_viable
-    (viable : ∀ (node : ForkChoiceNode) (block : BeaconBlock preset fork),
+    (viable : ∀ (node : ForkChoiceNode) (block : ForkedBeaconBlock preset),
       store.blocks[node.root]? = some block → store.isViableLeaf config node = .ok true) :
     ∀ {node : ForkChoiceNode} {nodes : List ForkChoiceNode},
       store.filterNodeTree config node = .ok nodes → node ∈ nodes := by
@@ -985,9 +985,9 @@ That holds when the store has verified the payload of every known block.
 
 Every node of a known block must also be a viable leaf. -/
 private theorem filterNodeTree_full (gloas : .glamsterdam ≤ fork)
-    (verified : ∀ (root : Root) (block : BeaconBlock preset fork),
+    (verified : ∀ (root : Root) (block : ForkedBeaconBlock preset),
       store.blocks[root]? = some block → store.isPayloadVerified gloas root = true)
-    (viable : ∀ (node : ForkChoiceNode) (block : BeaconBlock preset fork),
+    (viable : ∀ (node : ForkChoiceNode) (block : ForkedBeaconBlock preset),
       store.blocks[node.root]? = some block → store.isViableLeaf config node = .ok true) :
     ∀ {node : ForkChoiceNode} {nodes : List ForkChoiceNode}, node.payloadStatus = .pending →
       store.filterNodeTree config node = .ok nodes → ∀ n ∈ nodes, ⟨n.root, .full⟩ ∈ nodes := by
@@ -1025,7 +1025,7 @@ private theorem filterNodeTree_full (gloas : .glamsterdam ≤ fork)
 
 That holds when every node of a known block is a viable leaf. -/
 theorem justified_mem_getFilteredNodeTree {nodes : List ForkChoiceNode}
-    (viable : ∀ (node : ForkChoiceNode) (block : BeaconBlock preset fork),
+    (viable : ∀ (node : ForkChoiceNode) (block : ForkedBeaconBlock preset),
       store.blocks[node.root]? = some block → store.isViableLeaf config node = .ok true)
     (tree : store.getFilteredNodeTree config = .ok nodes) :
     ⟨store.justifiedCheckpoint.root, .pending⟩ ∈ nodes :=
@@ -1038,9 +1038,9 @@ That holds when the store has verified the payload of every known block.
 Every node of a known block must also be a viable leaf. -/
 theorem full_mem_getFilteredNodeTree {nodes : List ForkChoiceNode}
     (gloas : .glamsterdam ≤ fork)
-    (verified : ∀ (root : Root) (block : BeaconBlock preset fork),
+    (verified : ∀ (root : Root) (block : ForkedBeaconBlock preset),
       store.blocks[root]? = some block → store.isPayloadVerified gloas root = true)
-    (viable : ∀ (node : ForkChoiceNode) (block : BeaconBlock preset fork),
+    (viable : ∀ (node : ForkChoiceNode) (block : ForkedBeaconBlock preset),
       store.blocks[node.root]? = some block → store.isViableLeaf config node = .ok true)
     (tree : store.getFilteredNodeTree config = .ok nodes) :
     ∀ n ∈ nodes, ⟨n.root, .full⟩ ∈ nodes :=
@@ -1054,19 +1054,19 @@ That is the rule that the head follows before Gloas, over the view of the viable
 theorem getHead_eq_ghost_full_of_verified {nodes : List ForkChoiceNode} {head : ForkChoiceNode}
     (gloas : .glamsterdam ≤ fork)
     -- Every known block builds on the full node of its known parent.
-    (fullParents : ∀ (root : Root) (block parent : BeaconBlock preset fork),
+    (fullParents : ∀ (root : Root) (block parent : ForkedBeaconBlock preset),
       store.blocks[root]? = some block → store.blocks[block.parentRoot]? = some parent →
-      parentPayloadStatus block parent = .full)
+      parentPayloadStatus fork block parent = .full)
     -- The store has verified the payload of every known block.
-    (verified : ∀ (root : Root) (block : BeaconBlock preset fork),
+    (verified : ∀ (root : Root) (block : ForkedBeaconBlock preset),
       store.blocks[root]? = some block → store.isPayloadVerified gloas root = true)
     -- Each vote from a later slot than its block says the payload is present.
     (present : ∀ (index : ValidatorIndex) (message : LatestMessage fork)
-      (block : BeaconBlock preset fork),
+      (block : ForkedBeaconBlock preset),
       store.latestMessages[index]? = some message → store.blocks[message.root]? = some block →
       block.slot < message.slot gloas → message.payloadPresent gloas = true)
     -- Every node of a known block is a viable leaf.
-    (viable : ∀ (node : ForkChoiceNode) (block : BeaconBlock preset fork),
+    (viable : ∀ (node : ForkChoiceNode) (block : ForkedBeaconBlock preset),
       store.blocks[node.root]? = some block → store.isViableLeaf config node = .ok true)
     -- The boost does not apply.
     (noBoost : store.shouldApplyProposerBoost config gloas = .ok false)
@@ -1091,19 +1091,19 @@ That is the rule that the head follows before Gloas, over the view of the viable
 theorem getHead_eq_ghost_full_withBoost_of_verified {nodes : List ForkChoiceNode}
     {head : ForkChoiceNode} (gloas : .glamsterdam ≤ fork)
     -- Every known block builds on the full node of its known parent.
-    (fullParents : ∀ (root : Root) (block parent : BeaconBlock preset fork),
+    (fullParents : ∀ (root : Root) (block parent : ForkedBeaconBlock preset),
       store.blocks[root]? = some block → store.blocks[block.parentRoot]? = some parent →
-      parentPayloadStatus block parent = .full)
+      parentPayloadStatus fork block parent = .full)
     -- The store has verified the payload of every known block.
-    (verified : ∀ (root : Root) (block : BeaconBlock preset fork),
+    (verified : ∀ (root : Root) (block : ForkedBeaconBlock preset),
       store.blocks[root]? = some block → store.isPayloadVerified gloas root = true)
     -- Each vote from a later slot than its block says the payload is present.
     (present : ∀ (index : ValidatorIndex) (message : LatestMessage fork)
-      (block : BeaconBlock preset fork),
+      (block : ForkedBeaconBlock preset),
       store.latestMessages[index]? = some message → store.blocks[message.root]? = some block →
       block.slot < message.slot gloas → message.payloadPresent gloas = true)
     -- Every node of a known block is a viable leaf.
-    (viable : ∀ (node : ForkChoiceNode) (block : BeaconBlock preset fork),
+    (viable : ∀ (node : ForkChoiceNode) (block : ForkedBeaconBlock preset),
       store.blocks[node.root]? = some block → store.isViableLeaf config node = .ok true)
     -- No viable node is a payload decision of the previous slot.
     (noDecision : ∀ n ∈ nodes, store.isPreviousSlotPayloadDecision config n = .ok false)
@@ -1594,16 +1594,17 @@ private theorem NodePath.mem_filterNodeTree {node leaf : ForkChoiceNode}
 
 /-- From Gloas, a held block built on a held full parent finds the parent's payload verified. -/
 def FullParentsVerified (store : Store preset fork) (gloas : .glamsterdam ≤ fork) : Prop :=
-  ∀ (root : Root) (block parent : BeaconBlock preset fork),
+  ∀ (root : Root) (block parent : ForkedBeaconBlock preset),
     store.blocks[root]? = some block → store.blocks[block.parentRoot]? = some parent →
-    parentPayloadStatus block parent = .full → store.isPayloadVerified gloas block.parentRoot = true
+    parentPayloadStatus fork block parent = .full →
+      store.isPayloadVerified gloas block.parentRoot = true
 
 /-- Every ancestor relation between held roots gives a child path between their pending nodes.
 
 From Gloas, each held block that builds on a full parent must find that payload verified. -/
 private theorem nodePath_of_ancestor
     (verified : ∀ gloas : .glamsterdam ≤ fork, store.FullParentsVerified gloas)
-    {root leaf : Root} {block : BeaconBlock preset fork}
+    {root leaf : Root} {block : ForkedBeaconBlock preset}
     (found : store.blocks[root]? = some block)
     (above : (blockTree lower).Ancestor (some root) (some leaf)) :
     store.NodePath ⟨root, .pending⟩ ⟨leaf, .pending⟩ := by
@@ -1630,14 +1631,14 @@ private theorem nodePath_of_ancestor
       have notPending := parentPayloadStatus_ne_pending (block := childBlock) (parent := block)
         gloas
       obtain ⟨children, childrenOk⟩ :=
-        getNodeChildren_ok_of_known (status := parentPayloadStatus childBlock block) found
+        getNodeChildren_ok_of_known (status := parentPayloadStatus fork childBlock block) found
       have childMem : (⟨child, .pending⟩ : ForkChoiceNode) ∈ children :=
         (mem_getNodeChildren_of_gloas gloas notPending childrenOk).mpr
           ⟨rfl, childBlock, block, childFound, parent, found, rfl⟩
-      have statusMem : (⟨root, parentPayloadStatus childBlock block⟩ : ForkChoiceNode) ∈
+      have statusMem : (⟨root, parentPayloadStatus fork childBlock block⟩ : ForkChoiceNode) ∈
           (⟨root, .empty⟩ ::
             if store.isPayloadVerified gloas root then [⟨root, .full⟩] else []) := by
-        cases status : parentPayloadStatus childBlock block with
+        cases status : parentPayloadStatus fork childBlock block with
         | pending => exact absurd status notPending
         | empty => exact List.mem_cons_self
         | full =>
@@ -1657,7 +1658,7 @@ private theorem nodePath_of_ancestor
 
 /-- A held node has a held node without children below it, along a child path. -/
 private theorem exists_leaf_above (lower : store.ParentsBelow) {node : ForkChoiceNode}
-    {block : BeaconBlock preset fork} (found : store.blocks[node.root]? = some block) :
+    {block : ForkedBeaconBlock preset} (found : store.blocks[node.root]? = some block) :
     ∃ leaf leafBlock, store.blocks[leaf.root]? = some leafBlock ∧
       store.NodePath node leaf ∧ store.getNodeChildren leaf = .ok [] := by
   induction h : store.nodeRank node using Nat.strong_induction_on generalizing node block with
@@ -1690,7 +1691,7 @@ From Gloas, each held block that builds on a full parent must find that payload 
 theorem exists_leaf_above_mem_filterNodeTree
     (verified : ∀ gloas : .glamsterdam ≤ fork, store.FullParentsVerified gloas)
     {start mid top : Root}
-    {midBlock topBlock : BeaconBlock preset fork} {nodes : List ForkChoiceNode}
+    {midBlock topBlock : ForkedBeaconBlock preset} {nodes : List ForkChoiceNode}
     (midFound : store.blocks[mid]? = some midBlock)
     (topFound : store.blocks[top]? = some topBlock)
     (below : (blockTree lower).Ancestor (some start) (some mid))

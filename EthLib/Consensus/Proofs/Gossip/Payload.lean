@@ -1,6 +1,7 @@
 module
 
 public import EthLib.Consensus.Gossip.Payload
+public import EthLib.Consensus.Proofs.Containers.Forked
 public import EthLib.Networking.Proofs.Gossip.Validation
 
 /-!
@@ -59,7 +60,7 @@ It holds once its block, state, finalized slot, slot time, roots and signature a
 It also needs the highest gas limit of the payload and the most transactions it allows.
 -/
 theorem validateExecutionPayloadEnvelope_eq
-    (known : store.blocks[signed.message.beaconBlockRoot]? = some block)
+    (known : store.blocks[signed.message.beaconBlockRoot]? = some ⟨fork, block⟩)
     (held : store.blockStates[signed.message.beaconBlockRoot]? = some state)
     (finalized : computeStartSlotAtEpoch preset store.finalizedCheckpoint.epoch = .ok finalizedSlot)
     (rooted : SszType.hashTreeRoot signed.message.executionRequests = .ok requestsRoot)
@@ -110,9 +111,9 @@ theorem validateExecutionPayloadEnvelope_eq
           "payload's block hash is not computed correctly").andThen fun _ =>
         rejectUnless valid "invalid envelope signature") := by
   unfold validateExecutionPayloadEnvelope
-  simp only [known, held, finalized, rooted, timed, withdrawn, bounded, counted, expected,
-    signature, bind, Except.bind, pure, Except.pure, Except.mapError, ignoreUnless_andThenM,
-    ignoreUnless_andThen, rejectUnless_andThenM, rejectUnless_andThen,
+  simp only [known, Forked.get?_self, held, finalized, rooted, timed, withdrawn, bounded,
+    counted, expected, signature, bind, Except.bind, pure, Except.pure, Except.mapError,
+    ignoreUnless_andThenM, ignoreUnless_andThen, rejectUnless_andThenM, rejectUnless_andThen,
     apply_ite (Except.ok (ε := ForkChoiceError))]
 
 /-- Once its inputs are computed, an envelope is ignored exactly in two cases.
@@ -120,7 +121,7 @@ theorem validateExecutionPayloadEnvelope_eq
 Its builder has a valid envelope for its block already, or its slot is before the finalized slot.
 -/
 theorem validateExecutionPayloadEnvelope_ignored
-    (known : store.blocks[signed.message.beaconBlockRoot]? = some block)
+    (known : store.blocks[signed.message.beaconBlockRoot]? = some ⟨fork, block⟩)
     (held : store.blockStates[signed.message.beaconBlockRoot]? = some state)
     (finalized : computeStartSlotAtEpoch preset store.finalizedCheckpoint.epoch = .ok finalizedSlot)
     (rooted : SszType.hashTreeRoot signed.message.executionRequests = .ok requestsRoot)
@@ -149,7 +150,7 @@ theorem validateExecutionPayloadEnvelope_ignored
 
 /-- Once its inputs are computed, an envelope is valid exactly when every check passes. -/
 theorem validateExecutionPayloadEnvelope_eq_accept
-    (known : store.blocks[signed.message.beaconBlockRoot]? = some block)
+    (known : store.blocks[signed.message.beaconBlockRoot]? = some ⟨fork, block⟩)
     (held : store.blockStates[signed.message.beaconBlockRoot]? = some state)
     (finalized : computeStartSlotAtEpoch preset store.finalizedCheckpoint.epoch = .ok finalizedSlot)
     (rooted : SszType.hashTreeRoot signed.message.executionRequests = .ok requestsRoot)
@@ -203,7 +204,7 @@ theorem validateExecutionPayloadEnvelope_of_unknown
 theorem validateExecutionPayloadEnvelope_of_failed
     (fresh : (signed.message.beaconBlockRoot, signed.message.builderIndex) ∉
       seen.executionPayloadEnvelopes)
-    (known : store.blocks[signed.message.beaconBlockRoot]? = some block)
+    (known : store.blocks[signed.message.beaconBlockRoot]? = some ⟨fork, block⟩)
     (failed : store.blockStates[signed.message.beaconBlockRoot]? = none) :
     validateExecutionPayloadEnvelope config checks blockHashOf seen store gloas signed =
       .ok (.reject "envelope's block failed validation") := by
@@ -216,7 +217,7 @@ end Envelope
 section PayloadAttestation
 
 variable {message : PayloadAttestationMessage fork} {currentTimeMs : UInt64} {current : Bool}
-  {block : BeaconBlock preset fork} {blockState state : BeaconState preset fork}
+  {block : ForkedBeaconBlock preset} {blockState state : BeaconState preset fork}
   {validator : Validator} {committee : PayloadTimelinessCommittee preset fork} {valid : Bool}
 
 /-- From Gloas, a vote whose member has a valid vote at its slot already is ignored. -/

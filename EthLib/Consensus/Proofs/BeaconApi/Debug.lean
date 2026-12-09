@@ -208,7 +208,7 @@ theorem nodeView_parentRoot {tally : Except ForkChoiceError VoteTally} {node : F
     (linked : parentLink store node = some parent) : view.parentRoot = parent.root := by
   simp only [nodeView, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at made
   obtain ⟨block, blockOk, _, -, _, -, _, -, rfl⟩ := made
-  rw [Store.block_ok_iff] at blockOk
+  rw [Store.blockAt_ok_iff] at blockOk
   simp only [parentLink, blockOk, Option.bind_eq_bind, Option.bind_some] at linked
   -- A shown node is from a block of Gloas, or is pending.
   have shownNode := (mem_viewNodes.mp shown).2
@@ -232,12 +232,12 @@ theorem nodeView_parentRoot {tally : Except ForkChoiceError VoteTally} {node : F
 Its block hash and its validity both read that status. -/
 theorem nodeView_execution {tally : Except ForkChoiceError VoteTally} {node : ForkChoiceNode}
     {view : ForkChoiceNodeView} (made : nodeView config store optimistic tally node = .ok view) :
-    ∃ block, store.blocks[node.root]? = some block ∧
+    ∃ block, store.blocks[node.root]? = some ⟨fork, block⟩ ∧
       view.executionBlockHash = nodeBlockHash (viewStatus store config node) block ∧
       nodeValidity optimistic ⟨node.root, viewStatus store config node⟩ = .ok view.validity := by
   simp only [nodeView, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at made
   obtain ⟨block, blockOk, _, -, _, -, _, validityOk, rfl⟩ := made
-  exact ⟨block, Store.block_ok_iff.mp blockOk, rfl, validityOk⟩
+  exact ⟨block, Store.blockAt_ok_iff.mp blockOk, rfl, validityOk⟩
 
 /-- In a store before Gloas the views are one per block, in the order of roots, and each is full.
 -/
@@ -276,7 +276,7 @@ theorem nodeViews_preGloas_full (before : fork < .glamsterdam)
 /-- A node of a known block belongs to the tree when its status is allowed.
 
 From Gloas a full node needs the verified payload, and before Gloas the node must be pending. -/
-private theorem isTreeNode_of_known {node : ForkChoiceNode} {block : BeaconBlock preset fork}
+private theorem isTreeNode_of_known {node : ForkChoiceNode} {block : ForkedBeaconBlock preset}
     (found : store.blocks[node.root]? = some block)
     (allowed : if gloas : .glamsterdam ≤ fork then
       node.payloadStatus ≠ .full ∨ store.isPayloadVerified gloas node.root = true
@@ -301,7 +301,7 @@ theorem known_of_isTreeNode {node : ForkChoiceNode} (tree : isTreeNode store nod
 
 /-- Each child of a node of a known block belongs to the tree. -/
 private theorem isTreeNode_of_child {node child : ForkChoiceNode}
-    {children : List ForkChoiceNode} {block : BeaconBlock preset fork}
+    {children : List ForkChoiceNode} {block : ForkedBeaconBlock preset}
     (found : store.blocks[node.root]? = some block)
     (childrenOk : store.getNodeChildren node = .ok children) (mem : child ∈ children) :
     isTreeNode store child = true := by
@@ -404,7 +404,7 @@ theorem chainHeads_head {head : ForkChoiceNode} {heads : List ChainHead}
     (viable : store.getFilteredNodeTree config ≠ .ok [])
     -- The shown tree has a leaf for the head's block.
     (shape : fork < .glamsterdam ∨ isGloasBlock store config head.root = true ∨
-      ∀ (root : Root) (block : BeaconBlock preset fork), store.blocks[root]? = some block →
+      ∀ (root : Root) (block : ForkedBeaconBlock preset), store.blocks[root]? = some block →
         block.parentRoot ≠ head.root)
     (listed : chainHeads config store optimistic = .ok heads) :
     ∃ chainHead ∈ heads, chainHead.root = head.root ∧
@@ -492,7 +492,7 @@ theorem mem_chainHeads_iff {heads : List ChainHead}
 /-- A block before Gloas that another block builds on is no chain head, in a store of any fork. -/
 theorem chainHeads_preGloas_parent {heads : List ChainHead}
     (listed : chainHeads config store optimistic = .ok heads) {root childRoot : Root}
-    {block child : BeaconBlock preset fork} (found : store.blocks[root]? = some block)
+    {block child : ForkedBeaconBlock preset} (found : store.blocks[root]? = some block)
     (early : blockFork config block < .glamsterdam)
     (builds : store.blocks[childRoot]? = some child) (parent : child.parentRoot = root) :
     root ∉ heads.map (·.root) := by
@@ -541,7 +541,7 @@ theorem chainHeads_nodup {heads : List ChainHead}
 The source asks this of every leaf before Gloas. -/
 theorem chainHeads_preGloas_full {heads : List ChainHead}
     (listed : chainHeads config store optimistic = .ok heads) {chainHead : ChainHead}
-    (mem : chainHead ∈ heads) {block : BeaconBlock preset fork}
+    (mem : chainHead ∈ heads) {block : ForkedBeaconBlock preset}
     (found : store.blocks[chainHead.root]? = some block)
     (early : blockFork config block < .glamsterdam) :
     chainHead.payloadStatus = .full := by
@@ -651,7 +651,7 @@ theorem nodeViews_block {views : List ForkChoiceNodeView}
 /-- A block before Gloas has exactly one view, and it is full, whatever the fork of the store. -/
 theorem nodeViews_preGloas_block {views : List ForkChoiceNodeView}
     (made : nodeViews config store optimistic = .ok views) {root : Root}
-    {block : BeaconBlock preset fork} (found : store.blocks[root]? = some block)
+    {block : ForkedBeaconBlock preset} (found : store.blocks[root]? = some block)
     (early : blockFork config block < .glamsterdam) :
     (views.filter (·.blockRoot = root)).map (·.payloadStatus) = [.full] := by
   have known : root ∈ store.blocks := Std.TreeMap.mem_iff_isSome_getElem?.mpr (by simp [found])
@@ -672,7 +672,7 @@ theorem nodeViews_preGloas_block {views : List ForkChoiceNodeView}
 Then comes its full view, once its payload is verified. -/
 theorem nodeViews_gloas_block (gloas : .glamsterdam ≤ fork) {views : List ForkChoiceNodeView}
     (made : nodeViews config store optimistic = .ok views) {root : Root}
-    {block : BeaconBlock preset fork} (found : store.blocks[root]? = some block)
+    {block : ForkedBeaconBlock preset} (found : store.blocks[root]? = some block)
     (late : .glamsterdam ≤ blockFork config block) :
     (views.filter (·.blockRoot = root)).map (·.payloadStatus) =
       .pending :: .empty :: if store.isPayloadVerified gloas root then [.full] else [] := by
@@ -754,7 +754,7 @@ theorem ptcCounts_preGloas (before : fork < .glamsterdam) (root : Root) :
   simp [ptcCounts, later]
 
 /-- The three counts of a block before Gloas are zero, whatever the fork of the store. -/
-theorem ptcCounts_preGloas_block {root : Root} {block : BeaconBlock preset fork}
+theorem ptcCounts_preGloas_block {root : Root} {block : ForkedBeaconBlock preset}
     (found : store.blocks[root]? = some block) (early : blockFork config block < .glamsterdam) :
     ptcCounts store config root = (0, 0, 0) := by
   have below : ¬ .glamsterdam ≤ blockFork config block := Nat.not_le.mpr early

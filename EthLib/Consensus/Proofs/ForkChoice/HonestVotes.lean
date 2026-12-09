@@ -62,7 +62,7 @@ theorem Execution.exists_signed_origin_of_latestMessages {anchor : Store preset 
           store.VoteOrigin config v a
   have keep {s t : Store preset fork} {view} (old : Origin view s)
       (messages : t.latestMessages = s.latestMessages)
-      (blocks : ∀ {r : Root} {b : BeaconBlock preset fork},
+      (blocks : ∀ {r : Root} {b : ForkedBeaconBlock preset},
         s.blocks[r]? = some b → t.blocks[r]? = some b)
       (states : ∀ {c : Checkpoint} {st : BeaconState preset fork},
         s.checkpointStates[c]? = some st → t.checkpointStates[c]? = some st)

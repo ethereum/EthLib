@@ -160,7 +160,7 @@ theorem isProposerEquivocation_ok_iff {root : Root} {equivocation : Bool} :
   simp only [isProposerEquivocation, bind_ok_iff, pure, Except.pure, Except.ok.injEq,
     block_ok_iff]
   refine exists_congr fun block => and_congr_right fun known => ?_
-  generalize matching : List.filter (fun entry : Root × BeaconBlock preset fork =>
+  generalize matching : List.filter (fun entry : Root × ForkedBeaconBlock preset =>
     decide (entry.2.proposerIndex = block.proposerIndex ∧ entry.2.slot = block.slot))
     store.blocks.toList = entries
   have member : ∀ entry, entry ∈ entries ↔ store.blocks[entry.1]? = some entry.2 ∧
@@ -406,7 +406,7 @@ theorem getProposerHead_ok_iff {headNode chosen : ForkChoiceNode} {slot : Slot} 
               -- The second list is for a weak head of the previous slot whose proposer equivocated.
               (weak ∧ head.slot.toNat + 1 = slot.toNat ∧ equivocation)
           -- The parent node has the payload status that the head builds on.
-          then ⟨head.parentRoot, parentPayloadStatus head parent⟩
+          then ⟨head.parentRoot, parentPayloadStatus fork head parent⟩
           else headNode := by
   simp only [getProposerHead, bind_ok_iff, block_ok_iff]
   constructor
@@ -457,7 +457,7 @@ Let each test answer, and let the slot of each block plus one fit in 64 bits.
 
 Then the choice is the parent when either list of tests passes, and the head otherwise. -/
 theorem getProposerHead_eq {headNode : ForkChoiceNode} {slot : Slot}
-    {head parent : BeaconBlock preset fork}
+    {head parent : ForkedBeaconBlock preset}
     {late shuffling competitive recent onTime weak strong equivocation : Bool}
     (unboosted : store.proposerBoostRoot ≠ headNode.root)
     (headKnown : store.blocks[headNode.root]? = some head)
@@ -476,7 +476,7 @@ theorem getProposerHead_eq {headNode : ForkChoiceNode} {slot : Slot}
             (parent.slot.toNat + 1 = head.slot.toNat ∧ head.slot.toNat + 1 = slot.toNat) ∧
             weak ∧ strong) ∨
           (weak ∧ head.slot.toNat + 1 = slot.toNat ∧ equivocation)
-        then ⟨head.parentRoot, parentPayloadStatus head parent⟩
+        then ⟨head.parentRoot, parentPayloadStatus fork head parent⟩
         else headNode) :=
   getProposerHead_ok_iff.mpr ⟨unboosted, head, parent, late, shuffling, competitive,
     recent, onTime, weak, strong, equivocation, headKnown, parentKnown, lateFound, shufflingFound,
@@ -493,7 +493,7 @@ theorem getProposerHead_ok {headNode chosen : ForkChoiceNode} {slot : Slot}
     chosen = headNode ∨
       ∃ block parent, store.blocks[headNode.root]? = some block ∧
         store.blocks[block.parentRoot]? = some parent ∧
-        chosen = ⟨block.parentRoot, parentPayloadStatus block parent⟩ ∧
+        chosen = ⟨block.parentRoot, parentPayloadStatus fork block parent⟩ ∧
         store.isHeadWeak config headNode.root = .ok true := by
   obtain ⟨_, head, parent, _, _, _, _, _, weak, _, _, known, parentKnown, _, _, _, _, _, _, _,
     weakFound, _, _, rfl⟩ := getProposerHead_ok_iff.mp found

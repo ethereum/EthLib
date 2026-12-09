@@ -139,7 +139,7 @@ The checkpoint's epoch is at most two epochs before the parent's, and not after 
 
 It is a fact about the call, which the near exit bound of its receivers reads. -/
 def SourceOnParentChain (store : Store preset fork) (checkpoint : Checkpoint)
-    (parentRoot : Root) (parent : BeaconBlock preset fork) : Prop :=
+    (parentRoot : Root) (parent : ForkedBeaconBlock preset) : Prop :=
   checkpoint.epoch.toNat ≤ (computeEpochAtSlot preset parent.slot).toNat ∧
     (computeEpochAtSlot preset parent.slot).toNat ≤ checkpoint.epoch.toNat + 2 ∧
     store.getCheckpointBlock parentRoot checkpoint.epoch = .ok checkpoint.root
@@ -163,7 +163,7 @@ private theorem Execution.headRun_of_sourceOnParentChain {anchor : Store preset 
     (same : ∀ (r : Root) left right, ((e.world n).state u).blocks[r]? = some left →
       ((e.world k).state w).blocks[r]? = some right → left = right)
     {checkpoint : Checkpoint} {source : BeaconState preset fork} {parentRoot : Root}
-    {parent : BeaconBlock preset fork}
+    {parent : ForkedBeaconBlock preset}
     (sourceOk : ((e.world n).state u).checkpointState checkpoint = .ok source)
     (parentOk : ((e.world n).state u).block parentRoot = .ok parent)
     (onChain : SourceOnParentChain ((e.world n).state u) checkpoint parentRoot parent)
@@ -202,10 +202,12 @@ private theorem Execution.headRun_of_sourceOnParentChain {anchor : Store preset 
   -- The block states of the checkpoint block and of the head.
   obtain ⟨-, receiverCheckpoint, -, receiverCheckpointFound, -, -⟩ :=
     Store.isAncestor_of_getCheckpointBlock headRead
+  obtain ⟨value, atFork⟩ := (reached w receiver k).block_of_fork receiverCheckpointFound
   obtain ⟨base, baseFound, -, -⟩ :=
-    (reached w receiver k).blockStatesFromParents receiverCheckpointFound
+    (reached w receiver k).blockStatesFromParents (atFork ▸ receiverCheckpointFound)
+  obtain ⟨headValue, headAtFork⟩ := (reached w receiver k).block_of_fork headFound
   obtain ⟨headState, headStateFound, -, -⟩ :=
-    (reached w receiver k).blockStatesFromParents headFound
+    (reached w receiver k).blockStatesFromParents (headAtFork ▸ headFound)
   -- In the receiver's store, the checkpoint block's state runs on to the head's state.
   obtain ⟨boundaryState, boundaryStateOk, run⟩ := forward.relation_of_checkpointPrefix RunKept
     RunKept.refl (fun one two => one.trans two) (fun ok => runKept_stateTransition ok)
@@ -250,7 +252,7 @@ theorem Execution.receiverWindowExitsNear_of_sourceOnParentChain
     (positive : 0 < preset.SLOTS_PER_EPOCH.toNat) (fixedWindow : preset.SeedLookaheadAtLeastThree)
     {time : ℕ} {u : ValidatorIndex} (caller : u ∈ J) {n : ℕ}
     (callerTime : (e.world n).time ≤ time) {checkpoint : Checkpoint}
-    {source : BeaconState preset fork} {block parent : BeaconBlock preset fork} {first : Slot}
+    {source : BeaconState preset fork} {block parent : ForkedBeaconBlock preset} {first : Slot}
     (sourceOk : ((e.world n).state u).checkpointState checkpoint = .ok source)
     -- The source state's registry is within the limit.
     --
@@ -325,7 +327,7 @@ theorem Execution.sourceWindowReadsAbove_of_sourceOnParentChain
     (positive : 0 < preset.SLOTS_PER_EPOCH.toNat) (fixedWindow : preset.SeedLookaheadAtLeastThree)
     {time : ℕ} {u : ValidatorIndex} (caller : u ∈ J) {n : ℕ}
     (callerTime : (e.world n).time ≤ time) {checkpoint : Checkpoint}
-    {source : BeaconState preset fork} {parentRoot : Root} {parent : BeaconBlock preset fork}
+    {source : BeaconState preset fork} {parentRoot : Root} {parent : ForkedBeaconBlock preset}
     (sourceOk : ((e.world n).state u).checkpointState checkpoint = .ok source)
     -- The source state's registry is within the limit.
     (within : source.RegistryWithinLimit)

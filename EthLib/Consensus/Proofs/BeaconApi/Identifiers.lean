@@ -315,7 +315,7 @@ theorem blockStates_of_resolveStateId {config : Config} {store : Store preset fo
 
 The finalized block must be the ancestor of the head at some slot at or above the block. -/
 theorem isFinalizedRoot_of_slot_le {store : Store preset fork} {head root : Root}
-    {final ancestor : ForkChoiceNode} {block : BeaconBlock preset fork} {finalSlot : Slot}
+    {final ancestor : ForkChoiceNode} {block : ForkedBeaconBlock preset} {finalSlot : Slot}
     (finalOnChain : store.getAncestor ⟨head, .pending⟩ finalSlot = .ok final)
     (finalRoot : final.root = store.finalizedCheckpoint.root)
     (found : store.blocks[root]? = some block) (le : block.slot ≤ finalSlot)

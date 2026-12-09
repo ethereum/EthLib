@@ -80,7 +80,7 @@ private theorem getVotingSource_le
     (sound : Invariant anchorState) (slots : 0 < config.SLOT_DURATION_MS)
     (anchorSlot : anchorBlock.slot ≤ anchorState.slot) {epoch : Epoch}
     (epochOk : store.getCurrentStoreEpoch config = .ok epoch) {root : Root}
-    {block : BeaconBlock preset fork} (found : store.blocks[root]? = some block) :
+    {block : ForkedBeaconBlock preset} (found : store.blocks[root]? = some block) :
     ∃ source, store.getVotingSource config root = .ok source ∧ source.epoch ≤ epoch := by
   have reachable := forward.reachable
   have holds : store.StatesHold := (reachable.ordered sound).2
@@ -108,7 +108,8 @@ private theorem getVotingSource_le
     · rw [same]
       exact forward.blockState_epoch_le_current slots anchorSlot epochOk _ _ anchorHeld
     · exact pulledLe stateFound pulledOk
-  · obtain ⟨state, stateFound, -⟩ := reachable.blockStatesFromParents found
+  · obtain ⟨_, atFork⟩ := reachable.block_of_fork found
+    obtain ⟨state, stateFound, -⟩ := reachable.blockStatesFromParents (atFork ▸ found)
     simp only [stateFound]
     refine ⟨_, rfl, ?_⟩
     exact UInt64.le_trans (UInt64.le_trans (holds stateFound).settled (getPreviousEpoch_le state))
@@ -125,7 +126,7 @@ private theorem isViableLeaf_exists
     (anchorSlot : anchorBlock.slot ≤ anchorState.slot) {epoch : Epoch}
     (epochOk : store.getCurrentStoreEpoch config = .ok epoch)
     (room : epoch.toNat + 2 < 2 ^ 64) {node : ForkChoiceNode}
-    {block : BeaconBlock preset fork} (found : store.blocks[node.root]? = some block)
+    {block : ForkedBeaconBlock preset} (found : store.blocks[node.root]? = some block)
     (finalOk : ∃ checkpoint,
       store.getCheckpointBlock node.root store.finalizedCheckpoint.epoch = .ok checkpoint) :
     ∃ viable, store.isViableLeaf config node = .ok viable := by
@@ -204,13 +205,13 @@ private theorem getFilteredNodeTree_exists
       (computeStartSlotAtEpoch_ok_iff.mp boundaryOk).2]
     exact Nat.mul_le_mul_right _ (UInt64.le_iff_toNat_le.mp anchorLe)
   obtain ⟨anchorRoot, -, anchorFound⟩ := reachable.anchor_known
-  have orphansLe : ∀ (root : Root) (orphan : BeaconBlock preset fork),
+  have orphansLe : ∀ (root : Root) (orphan : ForkedBeaconBlock preset),
       store.blocks[root]? = some orphan → store.blocks[orphan.parentRoot]? = none →
       orphan.slot ≤ boundary := fun _ _ found orphan =>
     UInt64.le_trans (reachable.orphans_le anchorSlot found orphan anchorFound)
       aboveAnchor
   -- Each held node computes its viable nodes, by descent on the rank.
-  suffices held : ∀ (node : ForkChoiceNode) (block : BeaconBlock preset fork),
+  suffices held : ∀ (node : ForkChoiceNode) (block : ForkedBeaconBlock preset),
       store.blocks[node.root]? = some block →
       ∃ nodes, store.filterNodeTree config node = .ok nodes by
     obtain ⟨block, found⟩ := justifiedHeld
@@ -694,10 +695,11 @@ private theorem Execution.heldFinalized_read {anchor : Store preset fork}
                 -, -⟩
             · exact absurd (same ▸ held) old
             obtain ⟨parent, parentKnown⟩ := (reachable n).known_of_blockState preFound
-            have grows := fun {r : Root} {b : BeaconBlock preset fork}
+            have grows := fun {r : Root} {b : ForkedBeaconBlock preset}
                 (f : ((e.world n).state w).blocks[r]? = some b) =>
               Store.onBlock_blocks_of_found added f
-            have found : ((e.world (n + 1)).state w).blocks[blockRoot]? = some signed.message := by
+            have found :
+                ((e.world (n + 1)).state w).blocks[blockRoot]? = some ⟨fork, signed.message⟩ := by
               rw [blocks]
               simp
             have parentFound := grows parentKnown

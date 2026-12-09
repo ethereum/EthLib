@@ -60,7 +60,7 @@ def CallRolloverRead (u : ValidatorIndex) (n : ℕ) (head : Root) (last : ℕ) :
 
 It restricts the runs in scope: the rule does not check it. -/
 def AcceptedRealizedRecent (store : Store preset fork) (roots : List Root) : Prop :=
-  ∀ root ∈ roots, ∃ (block : BeaconBlock preset fork) (state : BeaconState preset fork),
+  ∀ root ∈ roots, ∃ (block : ForkedBeaconBlock preset) (state : BeaconState preset fork),
     store.blocks[root]? = some block ∧ store.blockStates[root]? = some state ∧
     (computeEpochAtSlot preset block.slot).toNat ≤
       state.currentJustifiedCheckpoint.epoch.toNat + 1
@@ -70,7 +70,7 @@ def AcceptedRealizedRecent (store : Store preset fork) (roots : List Root) : Pro
 It restricts the runs in scope: the rule does not check it. -/
 def AcceptedRealizedHead (store : Store preset fork) (config : Config) (head : Root)
     (roots : List Root) : Prop :=
-  ∀ root ∈ roots, ∀ epoch (block : BeaconBlock preset fork),
+  ∀ root ∈ roots, ∀ epoch (block : ForkedBeaconBlock preset),
     store.getCurrentStoreEpoch config = .ok epoch → store.blocks[root]? = some block →
     computeEpochAtSlot preset block.slot < epoch →
     ∃ headState : BeaconState preset fork, store.blockStates[head]? = some headState ∧
@@ -117,7 +117,7 @@ def TargetIncluded (limit : ℕ) : Prop :=
       -- Fourth difference: the conclusion is a held seed above the block, of epoch E or E + 1.
       --
       -- The seed reads the target.
-      (∃ (seed : Root) (seedBlock : BeaconBlock preset fork) (seedState : BeaconState preset fork),
+      (∃ (seed : Root) (seedBlock : ForkedBeaconBlock preset) (seedState : BeaconState preset fork),
         ((e.world k).state w).blocks[seed]? = some seedBlock ∧
         ((e.world k).state w).blockStates[seed]? = some seedState ∧
         ((e.world k).state w).isAncestor ⟨seed, .pending⟩ ⟨root, .pending⟩ = .ok true ∧
@@ -156,7 +156,7 @@ private theorem active_eq_of_common_origin {anchor : Store preset fork}
     {n k : ℕ}
     (same : ∀ (r : Root) left right, ((e.world n).state u).blocks[r]? = some left →
       ((e.world k).state w).blocks[r]? = some right → left = right)
-    {origin : Root} {originBlock otherOrigin : BeaconBlock preset fork}
+    {origin : Root} {originBlock otherOrigin : ForkedBeaconBlock preset}
     (originKnown : ((e.world n).state u).blocks[origin]? = some originBlock)
     (otherKnown : ((e.world k).state w).blocks[origin]? = some otherOrigin)
     {countHead otherHead : Root} {countState otherState : BeaconState preset fork}
@@ -174,6 +174,7 @@ private theorem active_eq_of_common_origin {anchor : Store preset fork}
     k w receiver
   have sameOrigin := same origin originBlock otherOrigin originKnown otherKnown
   subst otherOrigin
+  obtain ⟨originBlock, rfl⟩ := reached.block_of_fork originKnown
   obtain ⟨common, commonHeld, anchorCommon, _⟩ := reached.blockStatesFromParents originKnown
   obtain ⟨commonOther, commonOtherHeld, _, _⟩ := reachedOther.blockStatesFromParents otherKnown
   have sameState := e.blockStates_eq anchored (start u caller)
@@ -243,7 +244,7 @@ private theorem duty_of_active {anchor : Store preset fork} {time : ℕ}
     {u : ValidatorIndex} (caller : u ∈ J) {n k : ℕ} (kBound : (e.world k).time ≤ time)
     (same : ∀ (r : Root) left right, ((e.world n).state u).blocks[r]? = some left →
       ((e.world k).state u).blocks[r]? = some right → left = right)
-    {origin : Root} {originBlock : BeaconBlock preset fork}
+    {origin : Root} {originBlock : ForkedBeaconBlock preset}
     (originKnown : ((e.world n).state u).blocks[origin]? = some originBlock)
     {epoch next : Epoch} {first boundary last : Slot}
     (originEpoch : computeEpochAtSlot preset originBlock.slot = epoch)
@@ -316,12 +317,12 @@ private theorem signs_of_duty {anchor : Store preset fork} {Δ time : ℕ}
     (fits : DelayFits fork config genesisTimeMs Δ) (votes : ValidatedDutyVotes (e := e) time)
     (nonzero : HeldBlockStateRootsNonzero (e := e) time)
     (agree : ∀ a ∈ J, ∀ b ∈ J, ∀ i j, (e.world i).time ≤ time → (e.world j).time ≤ time →
-      ∀ (r : Root) (left right : BeaconBlock preset fork),
+      ∀ (r : Root) (left right : ForkedBeaconBlock preset),
       ((e.world i).state a).blocks[r]? = some left →
       ((e.world j).state b).blocks[r]? = some right → left = right)
     {u : ValidatorIndex} (caller : u ∈ J) {n : ℕ}
     {head : ForkChoiceNode} {target : Checkpoint} {origin : Root}
-    {originBlock : BeaconBlock preset fork}
+    {originBlock : ForkedBeaconBlock preset}
     (originKnown : ((e.world n).state u).blocks[origin]? = some originBlock)
     (originEpoch : computeEpochAtSlot preset originBlock.slot = target.epoch)
     (descends : ((e.world n).state u).isAncestor ⟨head.root, .pending⟩ ⟨origin, .pending⟩ =
@@ -482,7 +483,7 @@ theorem Execution.honestTargetVotes_signed_of_checked {anchor : Store preset for
   · obtain ⟨⟨a, i⟩, ⟨ha, hi⟩, ⟨b, j⟩, ⟨hb, hj⟩, r, evidence, searched⟩ := collision
     exact .inr ⟨a, ha, b, hb, i, j, hi, hj, r, evidence, searched⟩
   have agree : ∀ a ∈ J, ∀ b ∈ J, ∀ i j, (e.world i).time ≤ time → (e.world j).time ≤ time →
-      ∀ (r : Root) (left right : BeaconBlock preset fork),
+      ∀ (r : Root) (left right : ForkedBeaconBlock preset),
       ((e.world i).state a).blocks[r]? = some left →
       ((e.world j).state b).blocks[r]? = some right → left = right :=
     fun a ha b hb i j hi hj => agreeAll (a, i) ⟨ha, hi⟩ (b, j) ⟨hb, hj⟩
@@ -599,7 +600,7 @@ variable {preset : Preset} {fork : Fork} {config : Config} {checks : SignatureCh
 
 That test is the justified half of the viability of a leaf. -/
 private def JustifiedTestAbove (store : Store preset fork) (config : Config) (root : Root) : Prop :=
-  ∃ (top : Root) (topBlock : BeaconBlock preset fork),
+  ∃ (top : Root) (topBlock : ForkedBeaconBlock preset),
     store.blocks[top]? = some topBlock ∧
     store.isAncestor ⟨top, .pending⟩ ⟨root, .pending⟩ = .ok true ∧
     ∀ (tip : Root) (source : Checkpoint) (epoch : Epoch),
@@ -619,13 +620,13 @@ private theorem early_receiver_source {anchor : Store preset fork} {time T : ℕ
     (sound : Invariant anchorState) (anchorSlot : anchorBlock.slot = anchorState.slot)
     (anchored : ∀ w ∈ J, e.start w = anchor)
     (agree : ∀ a ∈ J, ∀ b ∈ J, ∀ i j, (e.world i).time ≤ time → (e.world j).time ≤ time →
-      ∀ (r : Root) (left right : BeaconBlock preset fork),
+      ∀ (r : Root) (left right : ForkedBeaconBlock preset),
       ((e.world i).state a).blocks[r]? = some left →
       ((e.world j).state b).blocks[r]? = some right → left = right)
     {u : ValidatorIndex} (caller : u ∈ J) {n : ℕ} {root : Root} {chain : List Root}
     (realized : AcceptedRealizedRecent ((e.world n).state u) (chain ++ [root]))
     (low : (e.world n).time ≤ T) (high : T ≤ time) {w : ValidatorIndex} (receiver : w ∈ J) {k : ℕ}
-    (atTime : (e.world k).time = T) {rootBlock : BeaconBlock preset fork} {current : Slot}
+    (atTime : (e.world k).time = T) {rootBlock : ForkedBeaconBlock preset} {current : Slot}
     (rootFound : ((e.world k).state w).blocks[root]? = some rootBlock)
     (currentOk : ((e.world k).state w).getCurrentSlot config = .ok current)
     (isEarly : (computeEpochAtSlot preset current).toNat ≤
@@ -641,7 +642,8 @@ private theorem early_receiver_source {anchor : Store preset fork} {time T : ℕ
   have same := agree u caller w receiver n k callerBound receiverBound root callerBlock rootBlock
     callerFound rootFound
   subst same
-  obtain ⟨state, stored, -⟩ := reached.blockStatesFromParents rootFound
+  obtain ⟨_, atFork⟩ := reached.block_of_fork rootFound
+  obtain ⟨state, stored, -⟩ := reached.blockStatesFromParents (atFork ▸ rootFound)
   have stateEq := e.blockStates_eq anchorStore (anchored u caller)
     (anchored w receiver) (agree u caller w receiver n k callerBound receiverBound) callerStored
     stored
@@ -663,7 +665,7 @@ private theorem early_receiver_source {anchor : Store preset fork} {time T : ℕ
 /-- A checked call's epoch is at most one after the epoch of a root on the walk from its head. -/
 private theorem call_epoch_le_root_add_one {store : Store preset fork}
     {fcr : FastConfirmationStore} {head start root : Root} {chain later : List Root}
-    {callSlot : Slot} {rootBlock : BeaconBlock preset fork}
+    {callSlot : Slot} {rootBlock : ForkedBeaconBlock preset}
     (checked : store.FastConfirmationChecked config fcr head start root)
     (walk : store.getAncestorRoots head start = .ok (chain ++ root :: later))
     (callSlotOk : store.getCurrentSlot config = .ok callSlot)
@@ -703,7 +705,7 @@ private theorem late_justified_not_in_call_epoch {anchor : Store preset fork} {�
     (inHorizon : HonestStoreEpochsBounded (e := e) horizon time)
     (roots : HeldBlockStateRootsNonzero (e := e) time)
     (agree : ∀ a ∈ J, ∀ b ∈ J, ∀ i j, (e.world i).time ≤ time → (e.world j).time ≤ time →
-      ∀ (r : Root) (left right : BeaconBlock preset fork),
+      ∀ (r : Root) (left right : ForkedBeaconBlock preset),
       ((e.world i).state a).blocks[r]? = some left →
       ((e.world j).state b).blocks[r]? = some right → left = right)
     (selected : SelectedCheckpointsAgree (e := e) horizon time)
@@ -728,7 +730,7 @@ private theorem late_justified_not_in_call_epoch {anchor : Store preset fork} {�
     (descends : ((e.world k).state w).isAncestor ⟨root, .pending⟩
       ⟨((e.world k).state w).justifiedCheckpoint.root, .pending⟩ = .ok true)
     (strict : root ≠ ((e.world k).state w).justifiedCheckpoint.root)
-    {rootBlock : BeaconBlock preset fork} {current callSlot : Slot}
+    {rootBlock : ForkedBeaconBlock preset} {current callSlot : Slot}
     (rootFound : ((e.world k).state w).blocks[root]? = some rootBlock)
     (currentOk : ((e.world k).state w).getCurrentSlot config = .ok current)
     (callSlotOk : ((e.world n).state u).getCurrentSlot config = .ok callSlot)
@@ -888,7 +890,8 @@ private theorem late_justified_not_in_call_epoch {anchor : Store preset fork} {�
     obtain ⟨_, _, _, blockRead, rfl⟩ := Store.getCurrentTarget_eq_ok_iff.mp target0Ok
     exact blockRead
   obtain ⟨-, block0, -, held0, -, -⟩ := Store.isAncestor_of_getCheckpointBlock read0
-  obtain ⟨anc, ancStored, -⟩ := reachedU.blockStatesFromParents held0
+  obtain ⟨_, atFork⟩ := reachedU.block_of_fork held0
+  obtain ⟨anc, ancStored, -⟩ := reachedU.blockStatesFromParents (atFork ▸ held0)
   obtain ⟨fin, finRead, finAnchor, -⟩ :=
     Store.Reachable.finalizedState_of_blockState reachedU sound anchorSlot params nonzeroU ancStored
   -- The count with its pin reserve gives the pinned quorum.
@@ -946,7 +949,7 @@ private theorem late_justified_le_root {anchor : Store preset fork} {Δ time T :
     (inHorizon : HonestStoreEpochsBounded (e := e) horizon time)
     (roots : HeldBlockStateRootsNonzero (e := e) time)
     (agree : ∀ a ∈ J, ∀ b ∈ J, ∀ i j, (e.world i).time ≤ time → (e.world j).time ≤ time →
-      ∀ (r : Root) (left right : BeaconBlock preset fork),
+      ∀ (r : Root) (left right : ForkedBeaconBlock preset),
       ((e.world i).state a).blocks[r]? = some left →
       ((e.world j).state b).blocks[r]? = some right → left = right)
     (selected : SelectedCheckpointsAgree (e := e) horizon time)
@@ -971,7 +974,7 @@ private theorem late_justified_le_root {anchor : Store preset fork} {Δ time T :
     (descends : ((e.world k).state w).isAncestor ⟨root, .pending⟩
       ⟨((e.world k).state w).justifiedCheckpoint.root, .pending⟩ = .ok true)
     (strict : root ≠ ((e.world k).state w).justifiedCheckpoint.root)
-    {rootBlock : BeaconBlock preset fork} {current : Slot}
+    {rootBlock : ForkedBeaconBlock preset} {current : Slot}
     (rootFound : ((e.world k).state w).blocks[root]? = some rootBlock)
     (currentOk : ((e.world k).state w).getCurrentSlot config = .ok current)
     (isLate : (computeEpochAtSlot preset rootBlock.slot).toNat + 1 <
@@ -1046,7 +1049,7 @@ private theorem late_previous_receiver_source {anchor : Store preset fork} {Δ t
     (roots : HeldBlockStateRootsNonzero (e := e) time)
     (anchorParent : AnchorParentAbsent (e := e) time)
     (agree : ∀ a ∈ J, ∀ b ∈ J, ∀ i j, (e.world i).time ≤ time → (e.world j).time ≤ time →
-      ∀ (r : Root) (left right : BeaconBlock preset fork),
+      ∀ (r : Root) (left right : ForkedBeaconBlock preset),
       ((e.world i).state a).blocks[r]? = some left →
       ((e.world j).state b).blocks[r]? = some right → left = right)
     (selected : SelectedCheckpointsAgree (e := e) horizon time)
@@ -1082,7 +1085,7 @@ private theorem late_previous_receiver_source {anchor : Store preset fork} {Δ t
     (descends : ((e.world k).state w).isAncestor ⟨root, .pending⟩
       ⟨((e.world k).state w).justifiedCheckpoint.root, .pending⟩ = .ok true)
     (strict : root ≠ ((e.world k).state w).justifiedCheckpoint.root)
-    {rootBlock : BeaconBlock preset fork} {current callSlot : Slot}
+    {rootBlock : ForkedBeaconBlock preset} {current callSlot : Slot}
     (rootFound : ((e.world k).state w).blocks[root]? = some rootBlock)
     (currentOk : ((e.world k).state w).getCurrentSlot config = .ok current)
     (callSlotOk : ((e.world n).state u).getCurrentSlot config = .ok callSlot)
@@ -1150,7 +1153,7 @@ private theorem late_previous_receiver_source {anchor : Store preset fork} {Δ t
   have delay := fits.start_add_lt_of_lt slots callBefore callBeginOk currentBeginOk
   -- The receiver's finality is held, as the anchor state's root is not zero.
   obtain ⟨anchorKey, -, anchorFound⟩ := reachedW.anchor_known
-  have nonzero := roots w receiver k receiverBound anchorKey anchorBlock anchorFound
+  have nonzero := roots w receiver k receiverBound anchorKey ⟨fork, anchorBlock⟩ anchorFound
   have finalizedKnown := reachedW.finalized_known sound (UInt64.le_of_eq anchorSlot) positive
     window nonzero
   -- The caller's head reads the receiver's finality.
@@ -1167,7 +1170,8 @@ private theorem late_previous_receiver_source {anchor : Store preset fork} {Δ t
         (anchorParent u caller n callerBound) headKnown anchorHash
     have finalBelow := (reachedW.finalized_lt_justified_or_anchor sound).resolve_left atAnchor
     -- The root's realized justification is a selected checkpoint at or after the finality.
-    obtain ⟨rootState, rootStored, -⟩ := reachedW.blockStatesFromParents rootFound
+    obtain ⟨_, atFork⟩ := reachedW.block_of_fork rootFound
+    obtain ⟨rootState, rootStored, -⟩ := reachedW.blockStatesFromParents (atFork ▸ rootFound)
     have stateEq := e.blockStates_eq anchorStore (anchored u caller)
       (anchored w receiver) oneBlock callerStored rootStored
     subst stateEq
@@ -1227,7 +1231,9 @@ private theorem late_previous_receiver_source {anchor : Store preset fork} {Δ t
     headKnown finalRead).resolve_right (e.not_honestCollision_of_agree agree)
   have headAboveW := Store.isAncestor_of_same_blocks reachedW oneBlock callerFound
     (reachedU.anchorSlot_le (UInt64.le_of_eq anchorSlot) callerFound) ⟨_, headHeld⟩ headAbove
-  obtain ⟨receiverHeadState, receiverHeadStored, -⟩ := reachedW.blockStatesFromParents headHeld
+  obtain ⟨_, atFork⟩ := reachedW.block_of_fork headHeld
+  obtain ⟨receiverHeadState, receiverHeadStored, -⟩ :=
+    reachedW.blockStatesFromParents (atFork ▸ headHeld)
   have stateEq := e.blockStates_eq anchorStore (anchored u caller)
     (anchored w receiver) oneBlock headStored receiverHeadStored
   subst stateEq
@@ -1270,7 +1276,7 @@ private theorem late_current_receiver_source {anchor : Store preset fork} {Δ ti
     (inHorizon : HonestStoreEpochsBounded (e := e) horizon time)
     (roots : HeldBlockStateRootsNonzero (e := e) time)
     (agree : ∀ a ∈ J, ∀ b ∈ J, ∀ i j, (e.world i).time ≤ time → (e.world j).time ≤ time →
-      ∀ (r : Root) (left right : BeaconBlock preset fork),
+      ∀ (r : Root) (left right : ForkedBeaconBlock preset),
       ((e.world i).state a).blocks[r]? = some left →
       ((e.world j).state b).blocks[r]? = some right → left = right)
     (selected : SelectedCheckpointsAgree (e := e) horizon time)
@@ -1303,7 +1309,7 @@ private theorem late_current_receiver_source {anchor : Store preset fork} {Δ ti
     (descends : ((e.world k).state w).isAncestor ⟨root, .pending⟩
       ⟨((e.world k).state w).justifiedCheckpoint.root, .pending⟩ = .ok true)
     (strict : root ≠ ((e.world k).state w).justifiedCheckpoint.root)
-    {rootBlock : BeaconBlock preset fork} {current callSlot : Slot}
+    {rootBlock : ForkedBeaconBlock preset} {current callSlot : Slot}
     (rootFound : ((e.world k).state w).blocks[root]? = some rootBlock)
     (currentOk : ((e.world k).state w).getCurrentSlot config = .ok current)
     (callSlotOk : ((e.world n).state u).getCurrentSlot config = .ok callSlot)
@@ -1425,7 +1431,7 @@ private theorem late_current_receiver_source {anchor : Store preset fork} {Δ ti
       simp only [Store.getBlockEpoch, Store.block_ok_iff.mpr anchorKnown, bind, Except.bind, pure,
         Except.pure, Except.ok.injEq] at originEpoch
       have after := callEpochs.2
-      rw [← originEpoch, anchorSlot] at after
+      rw [← originEpoch, ForkedBeaconBlock.slot_mk, anchorSlot] at after
       exact absurd after (UInt64.lt_irrefl _)
     obtain ⟨originBlock, originFoundN⟩ := heldOf startAbove
     have startHead := startCovers (e.world n).time le_rfl (by omega) u caller n head rfl upToDate
@@ -1478,7 +1484,8 @@ private theorem late_current_receiver_source {anchor : Store preset fork} {Δ ti
   have targetNat := congrArg UInt64.toNat targetEpoch
   obtain ⟨-, targetBlock, -, targetHeld, -, -⟩ :=
     Store.isAncestor_of_getCheckpointBlock targetRead
-  obtain ⟨anc, ancStored, -⟩ := reachedQ.blockStatesFromParents targetHeld
+  obtain ⟨_, atFork⟩ := reachedQ.block_of_fork targetHeld
+  obtain ⟨anc, ancStored, -⟩ := reachedQ.blockStatesFromParents (atFork ▸ targetHeld)
   obtain ⟨fin, finRead, finAnchor, -⟩ :=
     Store.Reachable.finalizedState_of_blockState reachedQ sound anchorSlot params
       (roots u caller q qBound) ancStored
@@ -1647,7 +1654,7 @@ private theorem receiver_source_above_root {anchor : Store preset fork} {Δ time
     (roots : HeldBlockStateRootsNonzero (e := e) time)
     (anchorParent : AnchorParentAbsent (e := e) time)
     (agree : ∀ a ∈ J, ∀ b ∈ J, ∀ i j, (e.world i).time ≤ time → (e.world j).time ≤ time →
-      ∀ (r : Root) (left right : BeaconBlock preset fork),
+      ∀ (r : Root) (left right : ForkedBeaconBlock preset),
       ((e.world i).state a).blocks[r]? = some left →
       ((e.world j).state b).blocks[r]? = some right → left = right)
     (selected : SelectedCheckpointsAgree (e := e) horizon time)
@@ -1750,7 +1757,7 @@ private theorem finalized_read_above_root {anchor : Store preset fork} {Δ time 
     (roots : HeldBlockStateRootsNonzero (e := e) time)
     (anchorParent : AnchorParentAbsent (e := e) time)
     (agree : ∀ a ∈ J, ∀ b ∈ J, ∀ i j, (e.world i).time ≤ time → (e.world j).time ≤ time →
-      ∀ (r : Root) (left right : BeaconBlock preset fork),
+      ∀ (r : Root) (left right : ForkedBeaconBlock preset),
       ((e.world i).state a).blocks[r]? = some left →
       ((e.world j).state b).blocks[r]? = some right → left = right)
     (selected : SelectedCheckpointsAgree (e := e) horizon time)
@@ -1833,7 +1840,8 @@ private theorem finalized_read_above_root {anchor : Store preset fork} {Δ time 
   have same := agree u caller w receiver n k callerBound receiverBound root callerBlock
     rootBlock callerFound rootFound
   subst same
-  obtain ⟨state, stored, -⟩ := reached.blockStatesFromParents rootFound
+  obtain ⟨_, atFork⟩ := reached.block_of_fork rootFound
+  obtain ⟨state, stored, -⟩ := reached.blockStatesFromParents (atFork ▸ rootFound)
   have stateEq := e.blockStates_eq anchorStore (anchored u caller)
     (anchored w receiver) (agree u caller w receiver n k callerBound receiverBound)
     callerStored stored
@@ -1845,7 +1853,7 @@ private theorem finalized_read_above_root {anchor : Store preset fork} {Δ time 
   have finalRead := heldReads w receiver w receiver k k receiverBound receiverBound root
     callerState stored later finalLe
   obtain ⟨anchorKey, -, anchorFound⟩ := reached.anchor_known
-  have nonzero := roots w receiver k receiverBound anchorKey anchorBlock anchorFound
+  have nonzero := roots w receiver k receiverBound anchorKey ⟨fork, anchorBlock⟩ anchorFound
   rcases reached.getCheckpointBlock_of_blockState sound (UInt64.le_of_eq anchorSlot) positive
       window stored (.inl (by simp)) later with ⟨rootRead, -⟩ | zero
   swap
@@ -1891,7 +1899,7 @@ private theorem root_mem_filtered_of_reads {anchor : Store preset fork} {Δ time
     (roots : HeldBlockStateRootsNonzero (e := e) time)
     (anchorParent : AnchorParentAbsent (e := e) time)
     (agree : ∀ a ∈ J, ∀ b ∈ J, ∀ i j, (e.world i).time ≤ time → (e.world j).time ≤ time →
-      ∀ (r : Root) (left right : BeaconBlock preset fork),
+      ∀ (r : Root) (left right : ForkedBeaconBlock preset),
       ((e.world i).state a).blocks[r]? = some left →
       ((e.world j).state b).blocks[r]? = some right → left = right)
     (selected : SelectedCheckpointsAgree (e := e) horizon time)

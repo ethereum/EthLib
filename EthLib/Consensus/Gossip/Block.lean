@@ -170,7 +170,7 @@ def validateGloasBeaconBlock (config : Config) (checks : SignatureChecks) (seen 
   -- The parent is full when the bid builds on the block hash of the bid of the parent.
   --
   -- IGNORE when the parent is full and the store holds no verified payload of it.
-  let full := Store.parentPayloadStatus block parent == .full
+  let full := Store.parentPayloadStatus fork ⟨fork, block⟩ parent == .full
   (ignoreUnless (!full || store.isPayloadVerified gloas block.parentRoot)
     "parent payload is not verified").andThenM fun _ =>
   -- REJECT unless the parent is at an earlier slot than the block.

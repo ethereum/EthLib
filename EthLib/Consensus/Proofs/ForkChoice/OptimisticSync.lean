@@ -538,7 +538,7 @@ private theorem payloadsOnChain_links (gloas : .glamsterdam ≤ fork) (expected 
           | first :: _, later =>
             obtain ⟨parent, parentFound, hash⟩ := payloadsOnChain_some_head store gloas later
             refine ⟨block, parent, known, parentFound, ?_⟩
-            simp [Store.parentPayloadStatus, gloas, hash]
+            simp [Store.parentPayloadStatus_mk, gloas, hash]
         | succ step =>
           simp only [List.getElem_cons_succ]
           exact ih _ _ rfl step (by simpa using next)
@@ -559,7 +559,8 @@ theorem parentRoot_mem_payloadChain_iff (gloas : .glamsterdam ≤ fork) {root : 
     (found : store.blocks[root]? = some block)
     (parentFound : store.blocks[block.parentRoot]? = some parent)
     (walked : store.payloadChain root = .ok roots) :
-    block.parentRoot ∈ roots ↔ Store.parentPayloadStatus block parent = .full := by
+    block.parentRoot ∈ roots ↔
+      Store.parentPayloadStatus fork ⟨fork, block⟩ ⟨fork, parent⟩ = .full := by
   obtain ⟨all, chained, rfl⟩ := payloadChain_ok_of_glamsterdam store gloas walked
   by_cases lower : parent.slot < block.slot
   · rw [chain_of_lower store found parentFound lower, bind_ok_iff] at chained
@@ -570,7 +571,7 @@ theorem parentRoot_mem_payloadChain_iff (gloas : .glamsterdam ≤ fork) {root : 
     have distinct := chain_nodup store restOk
     rw [payloadsOnChain_none_cons store gloas found]
     simp only [payloadsOnChain, parentFound]
-    simp only [Store.parentPayloadStatus, gloas, dite_true]
+    simp only [Store.parentPayloadStatus_mk, gloas, dite_true]
     by_cases named : (block.body.signedExecutionPayloadBid gloas).message.parentBlockHash =
         (parent.body.signedExecutionPayloadBid gloas).message.blockHash
     · simp [named]
@@ -950,7 +951,7 @@ theorem latestVerifiedNode_climb (gloas : .glamsterdam ≤ fork) {node : ForkCho
     (lower : parent.slot < block.slot) :
     store.latestVerifiedNode gloas node =
       store.latestVerifiedNode gloas
-        ⟨block.parentRoot, Store.parentPayloadStatus block parent⟩ := by
+        ⟨block.parentRoot, Store.parentPayloadStatus fork ⟨fork, block⟩ ⟨fork, parent⟩⟩ := by
   conv_lhs => rw [latestVerifiedNode]
   split
   · simp_all

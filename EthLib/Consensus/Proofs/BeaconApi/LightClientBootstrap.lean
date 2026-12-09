@@ -9,6 +9,7 @@ public import EthLib.Consensus.Proofs.LightClient.FullNode
 public import EthLib.Consensus.Proofs.BeaconApi.Responses
 public import EthLib.Consensus.Proofs.LightClient.Upgrade
 import EthLib.Consensus.Proofs.BeaconApi.Encoding
+import EthLib.Consensus.Proofs.Containers.Forked
 import EthLib.Serialization.Proofs.Ssz.Typed.Bounds
 
 /-!
@@ -336,7 +337,8 @@ theorem bootstrapFor_valid [NeZero preset.BYTES_PER_LOGS_BLOOM.toNat]
     [LawfulSszProjection (BeaconState preset fork)] {config : Config}
     {store : Store preset fork} {root : Root} {block : BeaconBlock preset fork}
     {state : BeaconState preset fork} {bootstrap : LightClientBootstrap preset fork}
-    (held : store.blocks[root]? = some block) (heldState : store.blockStates[root]? = some state)
+    (held : store.blocks[root]? = some ⟨fork, block⟩)
+    (heldState : store.blockStates[root]? = some state)
     (rooted : SszType.hashTreeRoot block = .ok root)
     (stated : SszType.hashTreeRoot state = .ok block.stateRoot)
     -- The schedule puts the forks from Capella to Heze in order.
@@ -349,7 +351,7 @@ theorem bootstrapFor_valid [NeZero preset.BYTES_PER_LOGS_BLOOM.toNat]
     (served : bootstrapFor config store root = .ok bootstrap) :
     ∃ lightClient, initializeLightClientStore config root bootstrap = .ok lightClient := by
   unfold bootstrapFor at served
-  simp only [held, heldState] at served
+  simp only [held, heldState, ForkedBeaconBlock.slot_mk, Forked.get?_self] at served
   -- The node serves only a block of the fork that the schedule gives at its slot.
   have scheduled : config.forkAtEpoch (computeEpochAtSlot preset block.slot) = fork := by
     by_contra other
@@ -423,9 +425,13 @@ theorem bootstrapFor_error {config : Config} {store : Store preset fork} {root :
     -- The answer refuses a block of another fork than the fork of its slot.
     · cases refused
       rfl
-    · simp only [Except.mapError] at refused
-      split at refused <;> cases refused
-      rfl
+    -- So does one held at another fork.
+    · split at refused
+      · cases refused
+        rfl
+      · simp only [Except.mapError] at refused
+        split at refused <;> cases refused
+        rfl
   · cases refused
     rfl
 
@@ -486,9 +492,14 @@ theorem bootstrapFor_of_lt_altair {config : Config} {store : Store preset fork}
     bootstrapFor config store root = .error (noBootstrap root) := by
   cases held : store.blocks[root]? with
   | none => exact bootstrapFor_of_missing (.inl held)
-  | some block =>
+  | some forked =>
     have notStarted : ¬config.ALTAIR_FORK_EPOCH ≤ computeEpochAtSlot preset state.slot :=
       UInt64.not_le.mpr early
+    -- A block of another fork gets the error whatever the schedule says.
+    cases fetched : forked.get? fork with
+    | none => simp [bootstrapFor, held, heldState, fetched]
+    | some block =>
+    obtain rfl := Forked.get?_eq_some_iff.mp fetched
     by_cases scheduled : config.forkAtEpoch (computeEpochAtSlot preset block.slot) = fork
     · by_cases altair : .altair ≤ fork
       · by_cases early : fork < .pq

@@ -53,7 +53,7 @@ theorem Execution.rootHeld_of_honest_vote {Δ : ℕ} {anchor : Store preset fork
     {u : ValidatorIndex} (caller : u ∈ J) {n : ℕ} {slot : Slot} {begin : UInt64}
     (beginOk : computeTimeAtSlotMs config genesisTimeMs slot = .ok begin)
     (atBegin : (e.world n).time = begin.toNat) (within : (e.world n).time ≤ time)
-    {root : Root} {block : BeaconBlock preset fork} {rootState : BeaconState preset fork}
+    {root : Root} {block : ForkedBeaconBlock preset} {rootState : BeaconState preset fork}
     (known : ((e.world n).state u).blocks[root]? = some block)
     (stored : ((e.world n).state u).blockStates[root]? = some rootState)
     (recent : (computeEpochAtSlot preset slot).toNat ≤
@@ -110,7 +110,7 @@ theorem Execution.rootHeld_of_honest_vote {Δ : ℕ} {anchor : Store preset fork
       (atCall : (e.world r).time = begin.toNat)
       (current : UpToDate config checks sources (e.world r).time ((e.world r).view w)
         ((e.world r).state w)) :
-      ∃ b : BeaconBlock preset fork, ((e.world r).state w).blocks[root]? = some b := by
+      ∃ b : ForkedBeaconBlock preset, ((e.world r).state w).blocks[root]? = some b := by
     have rBound : (e.world r).time ≤ time := atCall ▸ atBegin ▸ within
     have reachedW := reached w receiver r
     have slotOk : ((e.world r).state w).getCurrentSlot config = .ok slot :=
@@ -120,7 +120,7 @@ theorem Execution.rootHeld_of_honest_vote {Δ : ℕ} {anchor : Store preset fork
       simp [Store.getCurrentStoreEpoch, slotOk, bind, Except.bind, pure, Except.pure]
     -- The receiver's finality is held, as the anchor state's root is not zero.
     obtain ⟨anchorKey, -, anchorFound⟩ := reachedW.anchor_known
-    have nonzero := roots w receiver r rBound anchorKey anchorBlock anchorFound
+    have nonzero := roots w receiver r rBound anchorKey ⟨fork, anchorBlock⟩ anchorFound
     have finalizedKnown := reachedW.finalized_known sound anchorLe positive window nonzero
     -- The caller reads the receiver's finality on the root's chain.
     have callerRead : ((e.world n).state u).getCheckpointBlock root
@@ -157,7 +157,7 @@ theorem Execution.rootHeld_of_honest_vote {Δ : ℕ} {anchor : Store preset fork
             stored (.inl (by simp)) later with ⟨ok, -⟩ | zero
         · exact ok
         · rw [(reached u caller n).anchorState_root, Except.ok.injEq] at zero
-          exact absurd zero (roots u caller n within callerKey anchorBlock callerAnchor)
+          exact absurd zero (roots u caller n within callerKey ⟨fork, anchorBlock⟩ callerAnchor)
       rw [Store.getCheckpointBlock_trans rootRead belowJustified]
       exact justifiedRead
     -- So the signer reads it too.

@@ -271,7 +271,7 @@ private theorem run_of_held (forward : Store.ForwardReachableWith config checks 
 
 /-- A checkpoint read whose block is at or before the start of the epoch names that block. -/
 private theorem eq_of_getCheckpointBlock {root checkpoint : Root} {epoch : Epoch} {start : Slot}
-    {block : BeaconBlock preset fork}
+    {block : ForkedBeaconBlock preset}
     (read : store.getCheckpointBlock root epoch = .ok checkpoint)
     (startOk : computeStartSlotAtEpoch preset epoch = .ok start)
     (found : store.blocks[root]? = some block) (atMost : block.slot ≤ start) :
@@ -531,7 +531,7 @@ private theorem runs_of_call
     (window : ∀ next ∈ config.nextFork fork, horizon.toNat < next.2.toNat)
     (bounded : HonestStoreEpochsBounded (e := e) horizon limit)
     (agree : ∀ a ∈ J, ∀ b ∈ J, ∀ i j, (e.world i).time ≤ limit → (e.world j).time ≤ limit →
-      ∀ (r : Root) (left right : BeaconBlock preset fork),
+      ∀ (r : Root) (left right : ForkedBeaconBlock preset),
       ((e.world i).state a).blocks[r]? = some left →
       ((e.world j).state b).blocks[r]? = some right → left = right)
     (bands : preset.IncrementWithinUpwardBand)
@@ -589,7 +589,8 @@ private theorem runs_of_call
   have forward := e.forwardReachableWith (anchorState := anchorState) (anchorBlock := anchorBlock)
     (fun a member => (start a member) ▸ Store.ForwardReachableWith.anchor anchored) k w receiver
   obtain ⟨-, aBlockW, -, aFoundW, -, -⟩ := Store.isAncestor_of_getCheckpointBlock read
-  obtain ⟨ancW, heldW, -⟩ := forward.reachable.blockStatesFromParents aFoundW
+  obtain ⟨_, atFork⟩ := forward.reachable.block_of_fork aFoundW
+  obtain ⟨ancW, heldW, -⟩ := forward.reachable.blockStatesFromParents (atFork ▸ aFoundW)
   obtain rfl : anc = ancW := e.blockStates_eq anchored (start u caller)
     (start w receiver) (agree u caller w receiver n k callTime receiveTime) held heldW
   have stateLater : start' ≤ state.slot := by
@@ -650,7 +651,7 @@ theorem setting_runs_of_call
       ((e.world n).state u).getCheckpointBlock target.root anc.finalizedCheckpoint.epoch =
         .ok anc.finalizedCheckpoint.root)
     {w : ValidatorIndex} (receiver : w ∈ J) {k : ℕ} (receiveTime : (e.world k).time ≤ limit)
-    (agree : ∀ (r : Root) (left right : BeaconBlock preset fork),
+    (agree : ∀ (r : Root) (left right : ForkedBeaconBlock preset),
       ((e.world n).state u).blocks[r]? = some left →
       ((e.world k).state w).blocks[r]? = some right → left = right)
     {root : Root} {rootState counted : BeaconState preset fork}
@@ -747,8 +748,9 @@ theorem setting_runs_of_call
     -- The receiver holds the same finalized block's state, and so the same split state.
     obtain ⟨-, fBlockW, -, fFoundW, -, -⟩ := Store.isAncestor_of_getCheckpointBlock
       (finRead guard)
+    obtain ⟨_, atFork⟩ := (forward w receiver k).reachable.block_of_fork fFoundW
     obtain ⟨finW, finStoredW, -⟩ :=
-      (forward w receiver k).reachable.blockStatesFromParents fFoundW
+      (forward w receiver k).reachable.blockStatesFromParents (atFork ▸ fFoundW)
     obtain rfl : fin = finW := e.blockStates_eq anchored (start u caller)
       (start w receiver) agree finStored finStoredW
     obtain ⟨split', lookF', toCounted⟩ := lookahead_runsTo anchorSlot (forward w receiver k)
@@ -857,7 +859,7 @@ theorem Execution.getCheckpointBlock_of_aboveParent {anchor : Store preset fork}
     {last : ℕ} {u w : ValidatorIndex} (caller : u ∈ J) (receiver : w ∈ J) {n k : ℕ}
     (callTime : (e.world n).time ≤ last) (receiveTime : (e.world k).time ≤ last)
     -- The call's source is a checkpoint on the parent's chain, and the receiver holds the parent.
-    {checkpoint : Checkpoint} {parentRoot top : Root} {parent : BeaconBlock preset fork}
+    {checkpoint : Checkpoint} {parentRoot top : Root} {parent : ForkedBeaconBlock preset}
     (onChain : SourceOnParentChain ((e.world n).state u) checkpoint parentRoot parent)
     (receiverParent : ((e.world k).state w).blocks[parentRoot]? = some parent)
     -- In the receiver's store, the block is the parent or descends from it, or is the source's.
@@ -901,7 +903,7 @@ theorem Execution.getCheckpointBlock_of_currentTarget {anchor : Store preset for
     {last : ℕ} {u w : ValidatorIndex} (caller : u ∈ J) (receiver : w ∈ J) {n k : ℕ}
     (callTime : (e.world n).time ≤ last) (receiveTime : (e.world k).time ≤ last)
     -- The call's source is a checkpoint on the parent's chain, and the caller holds the parent.
-    {checkpoint : Checkpoint} {parentRoot head : Root} {parent : BeaconBlock preset fork}
+    {checkpoint : Checkpoint} {parentRoot head : Root} {parent : ForkedBeaconBlock preset}
     (onChain : SourceOnParentChain ((e.world n).state u) checkpoint parentRoot parent)
     (callerParent : ((e.world n).state u).blocks[parentRoot]? = some parent)
     -- The call's head descends from the parent, and its current target is not before the source.
@@ -911,7 +913,7 @@ theorem Execution.getCheckpointBlock_of_currentTarget {anchor : Store preset for
     (targetOk : ((e.world n).state u).getCurrentTarget config head = .ok target)
     (ordered : checkpoint.epoch ≤ target.epoch)
     -- The receiver holds the target's block.
-    {block : BeaconBlock preset fork}
+    {block : ForkedBeaconBlock preset}
     (held : ((e.world k).state w).blocks[target.root]? = some block) :
     ((e.world k).state w).getCheckpointBlock target.root checkpoint.epoch = .ok checkpoint.root ∨
       HonestCollision (e := e) last := by
@@ -956,7 +958,7 @@ theorem Execution.justifiedRun_of_sourceOnParentChain {anchor : Store preset for
     (callTime : (e.world n).time ≤ last) (receiveTime : (e.world k).time ≤ last)
     -- The call's source is a checkpoint on the parent's chain, recent for the parent.
     {checkpoint : Checkpoint} {source : BeaconState preset fork} {parentRoot : Root}
-    {parent : BeaconBlock preset fork}
+    {parent : ForkedBeaconBlock preset}
     (sourceOk : ((e.world n).state u).checkpointState checkpoint = .ok source)
     (onChain : SourceOnParentChain ((e.world n).state u) checkpoint parentRoot parent)
     {state : BeaconState preset fork} {epoch : Epoch}
@@ -1001,8 +1003,9 @@ theorem Execution.justifiedRun_of_sourceOnParentChain {anchor : Store preset for
   -- The receiver's states of the source's checkpoint block and of its justified block.
   obtain ⟨-, receiverCheckpoint, -, receiverCheckpointFound, -, -⟩ :=
     Store.isAncestor_of_getCheckpointBlock justifiedRead
+  obtain ⟨_, atFork⟩ := (reached w receiver k).block_of_fork receiverCheckpointFound
   obtain ⟨base, baseFound, -, -⟩ :=
-    (reached w receiver k).blockStatesFromParents receiverCheckpointFound
+    (reached w receiver k).blockStatesFromParents (atFork ▸ receiverCheckpointFound)
   obtain ⟨justifiedBase, late, justifiedBaseFound, lateOk, stateComputed⟩ :=
     e.checkpointStates_fixedChecks anchored start receiver (Store.checkpointState_ok_iff.mp stateOk)
   have boundaryNat := (computeStartSlotAtEpoch_ok_iff.mp boundaryOk).2
@@ -1031,7 +1034,7 @@ theorem Execution.justifiedRun_of_sourceOnParentChain {anchor : Store preset for
     · -- The anchor block is at or before the source's boundary, so before the justified one.
       obtain ⟨anchorRoot, anchorHashed, held⟩ := (reached w receiver k).anchor_known
       rw [Except.ok.inj (hashed.symm.trans anchorHashed)]
-      exact ⟨anchorBlock, held, UInt64.le_trans aboveAnchor boundaryLeLate⟩
+      exact ⟨⟨fork, anchorBlock⟩, held, UInt64.le_trans aboveAnchor boundaryLeLate⟩
     · rcases (reached w receiver k).justified_origins _ (.inl rfl) with
         ⟨_, _, same⟩ | ⟨root, held, stored, same⟩ | ⟨root, held, pulled, stored, run, same⟩
       · rw [same] at later

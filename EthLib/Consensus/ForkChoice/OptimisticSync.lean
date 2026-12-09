@@ -309,7 +309,7 @@ Only a bid builds on a payload, so this holds only from Gloas. -/
 def PayloadLink (child parent : Root) : Prop :=
   ∃ childBlock parentBlock, store.blocks[child]? = some childBlock ∧
     store.blocks[parent]? = some parentBlock ∧
-    Store.parentPayloadStatus childBlock parentBlock = .full
+    Store.parentPayloadStatus fork ⟨fork, childBlock⟩ ⟨fork, parentBlock⟩ = .full
 
 /-- Before Gloas: the latest block of the chain of a known block that is not optimistic, by root.
 
@@ -380,7 +380,8 @@ def latestVerifiedNode (gloas : .glamsterdam ≤ fork) (node : ForkChoiceNode) :
         | none => throw (.unknownBlock block.parentRoot)
         | some parent =>
           if _lower : parent.slot < block.slot then
-            latestVerifiedNode gloas ⟨block.parentRoot, Store.parentPayloadStatus block parent⟩
+            latestVerifiedNode gloas
+              ⟨block.parentRoot, Store.parentPayloadStatus fork ⟨fork, block⟩ ⟨fork, parent⟩⟩
           else throw (.parentSlotNotLower node.root)
 termination_by (store.blocks[node.root]?.map (·.slot.toNat)).getD 0
 decreasing_by

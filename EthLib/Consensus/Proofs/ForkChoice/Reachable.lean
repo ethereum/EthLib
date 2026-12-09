@@ -46,7 +46,7 @@ structure Linked (store : Store preset fork) (orphanParent : Root) : Prop where
   stateAfter : ∀ (root : Root) (state : BeaconState preset fork),
     store.blockStates[root]? = some state →
       ∃ block, store.blocks[root]? = some block ∧ block.slot ≤ state.slot
-  orphan : ∀ (root : Root) (block : BeaconBlock preset fork), store.blocks[root]? = some block →
+  orphan : ∀ (root : Root) (block : ForkedBeaconBlock preset), store.blocks[root]? = some block →
     store.blocks[block.parentRoot]? = none → block.parentRoot = orphanParent
   parentsBelow : store.ParentsBelow
 
@@ -63,7 +63,7 @@ theorem Linked.of_maps (linked : store.Linked orphanParent) (blocks : after.bloc
 The state of its parent must sit at an earlier slot, and its own state at its slot.
 
 Its root must differ from the given parent root. -/
-theorem Linked.insert {root : Root} {block : BeaconBlock preset fork}
+theorem Linked.insert {root : Root} {block : ForkedBeaconBlock preset}
     {pre state : BeaconState preset fork} (linked : store.Linked orphanParent)
     (new : store.blocks[root]? = none) (notOrphanParent : root ≠ orphanParent)
     (parentState : store.blockStates[block.parentRoot]? = some pre)
@@ -123,7 +123,8 @@ theorem linked_getForkchoiceStore {config : Config} {anchorState : BeaconState p
     simp
   left
   -- The only known block is the anchor, and its parent is unknown.
-  have only : ∀ r b, store.blocks[r]? = some b → r = anchorRoot ∧ b = anchorBlock := by
+  have only : ∀ r (b : ForkedBeaconBlock preset), store.blocks[r]? = some b →
+      r = anchorRoot ∧ b = ⟨fork, anchorBlock⟩ := by
     intro r b found
     rw [blocks, getElem?_insert_root] at found
     by_cases same : anchorRoot = r
@@ -137,12 +138,13 @@ theorem linked_getForkchoiceStore {config : Config} {anchorState : BeaconState p
   · rw [states, getElem?_insert_root] at found
     by_cases same : anchorRoot = r
     · simp only [same, ↓reduceIte, Option.some.injEq] at found
-      refine ⟨anchorBlock, ?_, found ▸ anchorSlot⟩
+      refine ⟨⟨fork, anchorBlock⟩, ?_, found ▸ anchorSlot⟩
       rw [blocks, getElem?_insert_root]
       simp [same]
     · simp [same] at found
   · rw [(only r b found).2]
-  · rw [(only r b found).2, unknown] at parentOf
+    rfl
+  · rw [(only r b found).2, ForkedBeaconBlock.parentRoot_mk, unknown] at parentOf
     cases parentOf
 
 /-- A block leaves the store as it was, or enters it at its root with the state after it. -/
@@ -151,7 +153,7 @@ theorem onBlock_same_or_insert {config : Config} {checks : SignatureChecks}
     (added : store.onBlock config checks sources signed = .ok after) :
     after = store ∨ ∃ blockRoot, SszType.hashTreeRoot signed.message = .ok blockRoot ∧
       store.blocks[blockRoot]? = none ∧
-      after.blocks = store.blocks.insert blockRoot signed.message ∧
+      after.blocks = store.blocks.insert blockRoot ⟨fork, signed.message⟩ ∧
       ∃ pre state, store.blockStates[signed.message.parentRoot]? = some pre ∧
         stateTransition config checks sources.engine pre signed true = .ok state ∧
         after.blockStates = store.blockStates.insert blockRoot state := by
@@ -170,7 +172,7 @@ theorem onBlock_same_or_insert {config : Config} {checks : SignatureChecks}
 /-- A block keeps every block of the store. -/
 theorem onBlock_blocks_of_found {config : Config} {checks : SignatureChecks}
     {sources : BlockSources preset fork} {signed : SignedBeaconBlock preset fork} {root : Root}
-    {block : BeaconBlock preset fork}
+    {block : ForkedBeaconBlock preset}
     (added : store.onBlock config checks sources signed = .ok after)
     (found : store.blocks[root]? = some block) :
     after.blocks[root]? = some block := by
@@ -236,14 +238,16 @@ variable {config : Config} {anchorState : BeaconState preset fork}
 
 /-- Each known block of a reachable store has its own root as its key. -/
 theorem Reachable.root (reachable : Reachable config anchorState anchorBlock store)
-    {root : Root} {block : BeaconBlock preset fork} (found : store.blocks[root]? = some block) :
+    {root : Root} {block : BeaconBlock preset fork}
+    (found : store.blocks[root]? = some ⟨fork, block⟩) :
     SszType.hashTreeRoot block = .ok root := by
   induction reachable generalizing root block with
   | anchor made =>
     obtain ⟨anchorRoot, hashed, blocks, -⟩ := getForkchoiceStore_maps made
     rw [blocks, getElem?_insert_root] at found
     by_cases same : anchorRoot = root
-    · simp only [same, ↓reduceIte, Option.some.injEq] at found
+    · simp only [same, ↓reduceIte, Option.some.injEq, Forked.mk.injEq, heq_eq_eq, true_and]
+        at found
       rw [← found, ← same, hashed]
     · simp [same] at found
   | tick _ ticked holds => exact holds ((onTick_frame ticked).2.2.1 ▸ found)
@@ -258,7 +262,8 @@ theorem Reachable.root (reachable : Reachable config anchorState anchorBlock sto
     · exact holds (same ▸ found)
     rw [blocks, getElem?_insert_root] at found
     by_cases same : blockRoot = root
-    · simp only [same, ↓reduceIte, Option.some.injEq] at found
+    · simp only [same, ↓reduceIte, Option.some.injEq, Forked.mk.injEq, heq_eq_eq, true_and]
+        at found
       rw [← found, ← same, hashed]
     · simp only [same, ↓reduceIte] at found
       exact holds found
@@ -362,7 +367,8 @@ theorem Reachable.linked (reachable : Reachable config anchorState anchorBlock s
         rw [blocks, ← hits]
         simp
       · obtain ⟨earlier, atSlot⟩ := stateTransition_slot transition
-        exact .inl (linked.insert new hits parentState earlier atSlot blocks states)
+        exact .inl (linked.insert (block := ⟨fork, signed.message⟩) new hits parentState earlier
+          atSlot blocks states)
     · exact .inr (contains _ known)
 
 /-- A reachable store is linked under the parent root of the anchor, when it knows no such block.
@@ -404,10 +410,11 @@ From Gloas the latest bid of the state has the block hash of the bid of that blo
 Otherwise the latest block hash of the state is the block hash of its latest bid. -/
 def StatesKeepBids (store : Store preset fork) : Prop :=
   ∀ {root : Root} {state : BeaconState preset fork}, store.blockStates[root]? = some state →
-    ∃ block, store.blocks[root]? = some block ∧ ∀ gloas : .glamsterdam ≤ fork,
-      (state.latestExecutionPayloadBid gloas).blockHash =
-          (block.body.signedExecutionPayloadBid gloas).message.blockHash ∨
-        state.latestBlockHash gloas = (state.latestExecutionPayloadBid gloas).blockHash
+    ∃ block : BeaconBlock preset fork, store.blocks[root]? = some ⟨fork, block⟩ ∧
+      ∀ gloas : .glamsterdam ≤ fork,
+        (state.latestExecutionPayloadBid gloas).blockHash =
+            (block.body.signedExecutionPayloadBid gloas).message.blockHash ∨
+          state.latestBlockHash gloas = (state.latestExecutionPayloadBid gloas).blockHash
 
 /-- A store with the same states keeps one genesis time. -/
 private theorem OneGenesisTime.of_states (one : store.OneGenesisTime)
@@ -534,7 +541,7 @@ private structure OrphansLow (store : Store preset fork) : Prop where
   stateAfter : ∀ (root : Root) (state : BeaconState preset fork),
     store.blockStates[root]? = some state →
       ∃ block, store.blocks[root]? = some block ∧ block.slot ≤ state.slot
-  orphansLe : ∀ (root other : Root) (block otherBlock : BeaconBlock preset fork),
+  orphansLe : ∀ (root other : Root) (block otherBlock : ForkedBeaconBlock preset),
     store.blocks[root]? = some block → store.blocks[block.parentRoot]? = none →
     store.blocks[other]? = some otherBlock → block.slot ≤ otherBlock.slot
 
@@ -558,8 +565,8 @@ private theorem Reachable.orphansLow (reachable : Reachable config anchorState a
   induction reachable with
   | @anchor st made =>
     obtain ⟨anchorRoot, -, blocks, states⟩ := getForkchoiceStore_maps made
-    have only : ∀ (r : Root) (b : BeaconBlock preset fork), st.blocks[r]? = some b →
-        b = anchorBlock := by
+    have only : ∀ (r : Root) (b : ForkedBeaconBlock preset), st.blocks[r]? = some b →
+        b = ⟨fork, anchorBlock⟩ := by
       intro r b found
       rw [blocks, getElem?_insert_root] at found
       by_cases same : anchorRoot = r
@@ -570,7 +577,7 @@ private theorem Reachable.orphansLow (reachable : Reachable config anchorState a
     · rw [states, getElem?_insert_root] at found
       by_cases same : anchorRoot = r
       · simp only [same, ↓reduceIte, Option.some.injEq] at found
-        refine ⟨anchorBlock, ?_, found ▸ anchorSlot⟩
+        refine ⟨⟨fork, anchorBlock⟩, ?_, found ▸ anchorSlot⟩
         rw [blocks, getElem?_insert_root]
         simp [same]
       · simp [same] at found
@@ -606,26 +613,27 @@ private theorem Reachable.orphansLow (reachable : Reachable config anchorState a
       rw [blocks, getElem?_insert_root]
       by_cases same : blockRoot = r
       · simp only [same, ↓reduceIte, Option.some.injEq] at found ⊢
-        exact ⟨signed.message, rfl, found ▸ atSlot ▸ UInt64.le_refl _⟩
+        exact ⟨⟨fork, signed.message⟩, rfl, found ▸ atSlot ▸ UInt64.le_refl _⟩
       · simp only [same, ↓reduceIte] at found ⊢
         exact holds.stateAfter r s found
     · rw [blocks, getElem?_insert_root] at found unknown otherFound
       by_cases same : blockRoot = r
       · simp only [same, ↓reduceIte, Option.some.injEq] at found
         subst found
-        simp only [Ne.symm parentNe, ↓reduceIte, parentFound] at unknown
+        simp only [ForkedBeaconBlock.parentRoot_mk, Ne.symm parentNe, ↓reduceIte, parentFound]
+          at unknown
         cases unknown
       · simp only [same, ↓reduceIte] at found
         by_cases hits : blockRoot = b.parentRoot
         · simp [hits] at unknown
         · simp only [hits, ↓reduceIte] at unknown
-          have base := fun (o' : Root) (ob' : BeaconBlock preset fork) =>
+          have base := fun (o' : Root) (ob' : ForkedBeaconBlock preset) =>
             holds.orphansLe r o' b ob' found unknown
           by_cases same' : blockRoot = o
           · simp only [same', ↓reduceIte, Option.some.injEq] at otherFound
             subst otherFound
             exact UInt64.le_trans (base _ parent parentFound) (UInt64.le_iff_toNat_le.mpr
-              (by have := UInt64.lt_iff_toNat_lt.mp parentBelow; omega))
+              (Nat.le_of_lt (UInt64.lt_iff_toNat_lt.mp parentBelow)))
           · simp only [same', ↓reduceIte] at otherFound
             exact base _ _ otherFound
 
@@ -636,7 +644,7 @@ Each block that a handler adds has a known parent at an earlier slot.
 That needs the anchor block at or before the slot of the anchor state. -/
 theorem Reachable.orphans_le (reachable : Reachable config anchorState anchorBlock store)
     (anchorSlot : anchorBlock.slot ≤ anchorState.slot) {root other : Root}
-    {block otherBlock : BeaconBlock preset fork}
+    {block otherBlock : ForkedBeaconBlock preset}
     (found : store.blocks[root]? = some block) (orphan : store.blocks[block.parentRoot]? = none)
     (otherFound : store.blocks[other]? = some otherBlock) : block.slot ≤ otherBlock.slot :=
   (reachable.orphansLow anchorSlot).orphansLe root other block otherBlock found orphan otherFound
@@ -647,11 +655,11 @@ Each known parent must sit below its child.
 
 Each known block whose parent is unknown must sit at or below the target block. -/
 theorem isAncestor_ok_of_orphans_le (lower : store.ParentsBelow) {node : ForkChoiceNode}
-    {block : BeaconBlock preset fork} (found : store.blocks[node.root]? = some block)
-    (orphansLe : ∀ (root : Root) (orphan : BeaconBlock preset fork),
+    {block : ForkedBeaconBlock preset} (found : store.blocks[node.root]? = some block)
+    (orphansLe : ∀ (root : Root) (orphan : ForkedBeaconBlock preset),
       store.blocks[root]? = some orphan → store.blocks[orphan.parentRoot]? = none →
       orphan.slot ≤ block.slot)
-    {start : ForkChoiceNode} {startBlock : BeaconBlock preset fork}
+    {start : ForkChoiceNode} {startBlock : ForkedBeaconBlock preset}
     (startFound : store.blocks[start.root]? = some startBlock) :
     ∃ descends, store.isAncestor start node = .ok descends := by
   obtain ⟨ancestor, walk⟩ := getAncestor_ok_of_orphans_le lower orphansLe startFound

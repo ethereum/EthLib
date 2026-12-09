@@ -19,7 +19,7 @@ Not yet released.
   `Forked` (`Consensus/Containers/Forked.lean`, new) pairs a value of a type that depends on the fork with its fork, so one map can hold values of several forks; `ForkedBeaconBlock` and `ForkedExecutionPayloadEnvelope` are its instances for blocks and envelopes.
   `Forked.get?` gives the value at a fork when it is of that fork; `get?_self`, `get?_fork`, `get?_eq_none`, `get?_eq_none_iff`, `isSome_get?_iff` and `get?_eq_some_iff` (`Consensus/Proofs/Containers/Forked.lean`, new) characterize it.
   The fields that every fork shares read without the fork: `slot`, `proposerIndex`, `parentRoot` and `stateRoot` of a block, and `beaconBlockRoot`, `parentBeaconBlockRoot` and `builderIndex` of an envelope, each with a `_mk` lemma for a value of a known fork.
-  `bidParentBlockHash` and `bidBlockHash` give the hashes of the bid of a block from Gloas, and none before (`_mk`, `_mk_of_lt`, `isSome_..._iff`).
+  `bidParentBlockHash` and `bidBlockHash` give the hashes of the bid of a block from Gloas, and none before (`bidParentBlockHash_mk`, `bidParentBlockHash_mk_of_lt`, `isSome_bidParentBlockHash_iff`, `bidBlockHash_mk`, `bidBlockHash_mk_of_lt` and `isSome_bidBlockHash_iff`).
 
 - In Lean on the PQ branch, the default code of an EIP-8141 `VERIFY` frame never runs at an account whose key EIP-7851 disabled (part of [#5604](https://github.com/ethereum/EthLib/issues/5604)).
   `executeFrame_call_of_ecdsaDisabled` (`Execution/Proofs/Transactions/IndicatorsKept.lean`, new): a frame other than a proof frame, at such an account, succeeds only when its call starts and ends with no error.
@@ -3031,6 +3031,15 @@ Not yet released.
   No existing statement changes.
 
 ### Changes that break callers
+
+- In Lean on the PQ branch, the store of the fork choice holds each block with its fork, the second step of a store over every fork (part of [#5566](https://github.com/ethereum/EthLib/issues/5566)).
+  `Store.blocks` maps a root to a `ForkedBeaconBlock`; `addBlock` and `getForkchoiceStore` insert the block with the fork of the store.
+  `Store.parentPayloadStatus` takes the fork of its rules first: pending before Gloas, and from Gloas full when the bid of the child builds on the bid of the parent, else empty, also for a block without a bid.
+  `Store.blockAt` (new) gives the block of a root at the fork of the store, and the new error `blockOfOtherFork` (code 56) a block of another fork; the safe and finalized execution block hashes, the fast confirmation check, the head check of a bid and the node view of the debug API read through it.
+  The gossip checks of an envelope, a column sidecar and a partial column sidecar reject a block of another fork, and the light client bootstrap of such a block gives code 404.
+  `Store.block` gives a forked block, and `getParentPayloadStatus`, `isParentNodeFull`, `validatePayloadVote`, `firstInvalidPayload`, the rival check of the publish API and `blockFork` of the debug API take forked blocks; `optimisticOf` keeps the blocks of its fork.
+  `Store.block_ok_iff` takes a forked block, `Store.blockAt_ok_iff` and `Store.parentPayloadStatus_mk` are new, and the theorems about the blocks of a store take forked blocks, or `some ⟨fork, block⟩` for a block that a rule reads at the fork of the store.
+  `Store.Reachable.block_of_fork` (new) shows that a reachable store holds only blocks of its fork; the block states of a store, the block rewards and the light client bootstrap read a block with `some ⟨fork, block⟩`, and the optimistic removal lemmas read the bid parent hash through `bidParentBlockHash`.
 
 - On the PQ branch, the Lake library `LeanSphincsExports` is now `LeanVMExports`, and the archive of leanVM's packages is now `.lake/build/lib/libEthLib_LeanVMDeps.a`, since both hold the leanXMSS exports too (part of [#5604](https://github.com/ethereum/EthLib/issues/5604)).
   A build that ran `lake build Exports LeanSphincsExports` runs `lake build Exports LeanVMExports`; `setup.py`, `scripts/leanvm_deps.py`, CI and the docs use the new names, and the CI cache key of the archive moves to `v2`.

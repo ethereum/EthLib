@@ -219,7 +219,7 @@ theorem blobsOf_ok {block : SignedBeaconBlock preset fork} {blobs : List Blob}
 
 /-- A known head is canonical: the ancestor of the head at its own slot is the head. -/
 theorem isCanonical_head {config : Config} {store : Store preset fork} {head : Root}
-    {block : BeaconBlock preset fork} (headIs : headRoot config store = some head)
+    {block : ForkedBeaconBlock preset} (headIs : headRoot config store = some head)
     (found : store.blocks[head]? = some block) : isCanonical config store head = true := by
   have walk := Store.getAncestor_of_le (node := ⟨head, .pending⟩) found (UInt64.le_refl _)
   simp [isCanonical, found, headIs, blockAtSlot, walk, Except.toOption]
@@ -255,7 +255,7 @@ theorem headerOf_blockRoot {config : Config} {store : Store preset fork}
 
 /-- The header answer of the head block says that the block is canonical. -/
 theorem headers_canonical_head {config : Config} {store : Store preset fork} {head : Root}
-    {block : BeaconBlock preset fork} (headIs : headRoot config store = some head)
+    {block : ForkedBeaconBlock preset} (headIs : headRoot config store = some head)
     (found : store.blocks[head]? = some block) {header : SignedBeaconBlockHeader fork}
     {response : HeaderResponse fork} (computed : headerOf config store header = .ok response)
     (rootIs : response.root = head) : response.canonical = true := by
@@ -300,7 +300,7 @@ theorem headersOf_mem {config : Config} {store : Store preset fork}
 
 /-- Without a slot and a parent root, the headers endpoint filters on the slot of the head. -/
 theorem headersSlot_default {config : Config} {store : Store preset fork} {head : Root}
-    {block : BeaconBlock preset fork} (headIs : headRoot config store = some head)
+    {block : ForkedBeaconBlock preset} (headIs : headRoot config store = some head)
     (found : store.blocks[head]? = some block) :
     headersSlot config store none none = .ok (some block.slot) := by
   simp [headersSlot, headIs, found]

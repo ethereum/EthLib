@@ -45,7 +45,7 @@ theorem validateProposerPreferences_recordProposerPreferences
 section Accept
 
 variable {past future possible valid : Bool} {start dependentSlot : Slot}
-  {block : BeaconBlock preset fork} {dependentState state : BeaconState preset fork}
+  {block : ForkedBeaconBlock preset} {dependentState state : BeaconState preset fork}
   {proposer : ValidatorIndex}
 
 /-- Once its inputs are computed, preferences are valid exactly when every check passes.

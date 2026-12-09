@@ -117,7 +117,7 @@ theorem validateBeaconBlock_of_gloas (gloas : .glamsterdam ≤ fork) :
 
 section Chain
 
-variable {future : Bool} {finalizedSlot : Slot} {parent : BeaconBlock preset fork}
+variable {future : Bool} {finalizedSlot : Slot} {parent : ForkedBeaconBlock preset}
   {parentState state : BeaconState preset fork} {proposer : Validator} {valid : Bool}
   {payload : ValidationResult} {finalizedBlock : Root} {expected : ValidatorIndex}
 
@@ -268,7 +268,7 @@ From Gloas the topic runs its own chain of checks, with the same results.
 section Gloas
 
 variable {gloas : .glamsterdam ≤ fork} {future valid : Bool} {finalizedSlot : Slot}
-  {parent : BeaconBlock preset fork} {parentState state advanced : BeaconState preset fork}
+  {parent : ForkedBeaconBlock preset} {parentState state advanced : BeaconState preset fork}
   {proposer : Validator} {finalizedBlock : Root} {expected : ValidatorIndex}
   {bid : ExecutionPayloadBid preset fork}
 
@@ -312,7 +312,7 @@ theorem validateGloasBeaconBlock_eq
         (ignoreUnless (decide (finalizedSlot < signed.message.slot))
           "block is not from a slot greater than the latest finalized slot").andThen fun _ =>
         (rejectUnless valid "invalid proposer signature").andThen fun _ =>
-        (ignoreUnless (!(Store.parentPayloadStatus signed.message parent == .full) ||
+        (ignoreUnless (!(Store.parentPayloadStatus fork ⟨fork, signed.message⟩ parent == .full) ||
             store.isPayloadVerified gloas signed.message.parentRoot)
           "parent payload is not verified").andThen fun _ =>
         (rejectUnless (decide (parent.slot < signed.message.slot))
@@ -326,7 +326,7 @@ theorem validateGloasBeaconBlock_eq
           "bid's parent does not equal block's parent").andThen fun _ =>
         (rejectUnless (signed.message.proposerIndex == expected)
           "block proposer_index does not match expected proposer").andThen fun _ =>
-        rejectUnless (Store.parentPayloadStatus signed.message parent == .full ||
+        rejectUnless (Store.parentPayloadStatus fork ⟨fork, signed.message⟩ parent == .full ||
             bid.parentBlockHash == advanced.latestBlockHash gloas)
           "bid does not build on the parent's execution head") := by
   unfold validateGloasBeaconBlock
@@ -354,7 +354,7 @@ theorem validateGloasBeaconBlock_eq_accept
     validateGloasBeaconBlock config checks seen store gloas signed currentTimeMs = .ok accept ↔
       (signed.message.slot, signed.message.proposerIndex) ∉ seen.proposerSlots ∧
         future = false ∧ finalizedSlot < signed.message.slot ∧ valid = true ∧
-        (Store.parentPayloadStatus signed.message parent = .full →
+        (Store.parentPayloadStatus fork ⟨fork, signed.message⟩ parent = .full →
           store.isPayloadVerified gloas signed.message.parentRoot = true) ∧
         parent.slot < signed.message.slot ∧ finalizedBlock = store.finalizedCheckpoint.root ∧
         bid.blobKzgCommitments.data.size ≤
@@ -362,7 +362,7 @@ theorem validateGloasBeaconBlock_eq_accept
             (computeEpochAtSlot preset signed.message.slot)).maxBlobsPerBlock.toNat ∧
         bid.parentBlockRoot = signed.message.parentRoot ∧
         signed.message.proposerIndex = expected ∧
-        (Store.parentPayloadStatus signed.message parent ≠ .full →
+        (Store.parentPayloadStatus fork ⟨fork, signed.message⟩ parent ≠ .full →
           bid.parentBlockHash = advanced.latestBlockHash gloas) := by
   rw [validateGloasBeaconBlock_eq clock start known parentKnown head found signature checkpoint
     slots proposerOf bidOf]
@@ -375,7 +375,7 @@ theorem validateGloasBeaconBlock_eq_accept
 The store then holds that payload. -/
 theorem isPayloadVerified_of_validateGloasBeaconBlock
     (known : store.blocks[signed.message.parentRoot]? = some parent)
-    (full : Store.parentPayloadStatus signed.message parent = .full)
+    (full : Store.parentPayloadStatus fork ⟨fork, signed.message⟩ parent = .full)
     (accepted : validateGloasBeaconBlock config checks seen store gloas signed currentTimeMs =
       .ok accept) :
     store.isPayloadVerified gloas signed.message.parentRoot = true := by

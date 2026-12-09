@@ -2134,8 +2134,8 @@ theorem blockRewards_error_of_fromParents {config : Config}
     {anchorState : BeaconState preset fork} {anchorBlock : BeaconBlock preset fork}
     {store : Store preset fork} {allowed : SignatureChecks → Prop}
     (imports : store.BlockStatesFromParents config allowed anchorState anchorBlock) {root : Root}
-    {block : BeaconBlock preset fork} (found : store.blocks[root]? = some block)
-    (imported : block ≠ anchorBlock) :
+    {block : BeaconBlock preset fork}
+    (found : store.blocks[root]? = some ⟨fork, block⟩) (imported : block ≠ anchorBlock) :
     ∃ parentState checks engine advanced state, ∃ signed : SignedBeaconBlock preset fork,
       allowed checks ∧ signed.message = block ∧ store.blockStates[root]? = some state ∧
       store.blockStates[block.parentRoot]? = some parentState ∧
@@ -2159,8 +2159,8 @@ They run with the checks and the engine of the transition that gave the state of
 theorem blockRewards_error_of_reachable {config : Config} {anchorState : BeaconState preset fork}
     {anchorBlock : BeaconBlock preset fork} {store : Store preset fork}
     (reachable : Store.Reachable config anchorState anchorBlock store) {root : Root}
-    {block : BeaconBlock preset fork} (found : store.blocks[root]? = some block)
-    (imported : block ≠ anchorBlock) :
+    {block : BeaconBlock preset fork}
+    (found : store.blocks[root]? = some ⟨fork, block⟩) (imported : block ≠ anchorBlock) :
     ∃ parentState checks engine advanced state, ∃ signed : SignedBeaconBlock preset fork,
       signed.message = block ∧ store.blockStates[root]? = some state ∧
       store.blockStates[block.parentRoot]? = some parentState ∧
@@ -2179,8 +2179,8 @@ theorem blockRewards_error_of_forwardReachableWith {config : Config} {checks : S
     {anchorState : BeaconState preset fork} {anchorBlock : BeaconBlock preset fork}
     {store : Store preset fork}
     (reached : Store.ForwardReachableWith config checks anchorState anchorBlock store)
-    {root : Root} {block : BeaconBlock preset fork} (found : store.blocks[root]? = some block)
-    (imported : block ≠ anchorBlock) :
+    {root : Root} {block : BeaconBlock preset fork}
+    (found : store.blocks[root]? = some ⟨fork, block⟩) (imported : block ≠ anchorBlock) :
     ∃ parentState engine advanced state, ∃ signed : SignedBeaconBlock preset fork,
       signed.message = block ∧ store.blockStates[root]? = some state ∧
       store.blockStates[block.parentRoot]? = some parentState ∧

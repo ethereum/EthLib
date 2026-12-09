@@ -32,7 +32,9 @@ variable {α : Fork → Type} (forked : Forked α)
 
 /-- The value at a fork, when it is of that fork. -/
 def get? (fork : Fork) : Option (α fork) :=
-  -- The value of the same fork, cast to it; none at any other fork.
+  -- The value of the same fork, cast to it.
+  --
+  -- At any other fork there is none.
   if same : forked.fork = fork then some (same ▸ forked.value) else none
 
 end Forked
@@ -56,20 +58,20 @@ def parentRoot : Root := forked.value.parentRoot
 /-- The root of the state after the block. -/
 def stateRoot : Root := forked.value.stateRoot
 
-/-- The hash of the execution block that the bid of the block builds on. -/
+/-- From Gloas: the hash of the execution block that the bid of the block builds on. -/
 def bidParentBlockHash : Option Hash32 :=
-  -- The parent block hash of the bid in the body.
+  -- From Gloas, the parent block hash of the bid in the body.
   --
-  -- The bid exists from Gloas; before it there is none.
+  -- Before Gloas there is no bid, so none.
   if gloas : .glamsterdam ≤ forked.fork then
     some (forked.value.body.signedExecutionPayloadBid gloas).message.parentBlockHash
   else none
 
-/-- The hash of the execution block that the bid of the block commits to. -/
+/-- From Gloas: the hash of the execution block that the bid of the block commits to. -/
 def bidBlockHash : Option Hash32 :=
-  -- The block hash of the bid in the body.
+  -- From Gloas, the block hash of the bid in the body.
   --
-  -- The bid exists from Gloas; before it there is none.
+  -- Before Gloas there is no bid, so none.
   if gloas : .glamsterdam ≤ forked.fork then
     some (forked.value.body.signedExecutionPayloadBid gloas).message.blockHash
   else none
@@ -78,7 +80,9 @@ end ForkedBeaconBlock
 
 /-- A payload envelope together with its fork.
 
-The specification has payload envelopes from Gloas; the type does not bound the fork. -/
+The specification has payload envelopes from Gloas.
+
+The type does not bound the fork. -/
 abbrev ForkedExecutionPayloadEnvelope (preset : Preset) : Type :=
   Forked (ExecutionPayloadEnvelope preset)
 

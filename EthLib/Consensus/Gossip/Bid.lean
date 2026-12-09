@@ -72,7 +72,7 @@ def Store.isBidCompatibleWithHead (config : Config) (store : Store preset fork)
     Except ForkChoiceError Bool := do
   -- The head of the fork choice, its block and the bid of that block.
   let head ← store.getHead config
-  let headBlock ← store.block head.root
+  let headBlock ← store.blockAt head.root
   let headBid := (headBlock.body.signedExecutionPayloadBid gloas).message
   -- The bid builds on the payload that the head block builds on.
   let onParentPayload := bid.parentBlockHash == headBid.parentBlockHash
