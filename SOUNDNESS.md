@@ -10328,6 +10328,12 @@ At the fork to Gloas, a pending deposit with builder credentials and a valid sig
 EthLib follows the later rule of the consensus layer, which keeps the two registries apart, as [EIP-8282](https://eips.ethereum.org/EIPS/eip-8282#motivation) describes.
 [EIPs#12627](https://github.com/ethereum/EIPs/pull/12627), still open, brings that rule to EIP-7732.
 
+From Heze, a validator whose withdrawal credentials have the prefix `0x01` can register PQ data (`processValidatorPqRegistrationRequest`, `Consensus/Transition/PqRegistrations.lean`).
+[EIP-8483 at `430e1563`](https://github.com/ethereum/EIPs/blob/430e1563bfa9825a9b0d724d15a557196815e255/EIPS/eip-8483.md#validators-without-compounding-withdrawal-credentials) still accepts only the prefix `0x02`.
+EthLib follows the later rule of the consensus layer, which accepts both prefixes ([consensus-specs `bfc0d92d6`](https://github.com/ethereum/consensus-specs/blob/bfc0d92d6f4e025a8c0e46269cee16bdf3ddd977/specs/heze/beacon-chain.md#new-process_validator_pq_registration_request)).
+The `pq` branch of consensus-specs, at `901d0903e` and at the pin `67c1688e` of `tests/consensus/pq`, still requires `0x02` at Heze; no pinned vector reaches the difference.
+A later switch to compounding credentials leaves the registrations as they are (`switchToCompoundingValidator`, `Consensus/Mutators.lean`).
+
 A creation at an address that holds storage but no code and nonce 0 has two readings.
 [EIP-7610](https://github.com/ethereum/EIPs/blob/d2be3735b2f894e1e35f54de408159b5c7e14a94/EIPS/eip-7610.md#specification), in Last Call, makes it fail at every fork, but no fork activates it: Glamsterdam declined it ([EIP-7773 at `f9976e6`](https://github.com/ethereum/EIPs/blob/f9976e6848a26919b98369d5ed21dc2d5fd7aca1/EIPS/eip-7773.md#declined-for-inclusion)).
 EthLib follows [EIP-684](https://eips.ethereum.org/EIPS/eip-684#specification) alone, as execution-specs does: such a creation succeeds (`accountDeployable`, `Execution/State/Tracker.lean`).

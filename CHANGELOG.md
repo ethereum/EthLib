@@ -4181,9 +4181,11 @@ Not yet released.
     `ofElements_map_of_mem`, `SszFields.ofValues_toValues_prod`, `ofValues_toValues_presentFieldsProd` and `SszType.forkContainer_ofValue_toValue` are the read-back lemmas the lawful instances now share.
 
 - In Lean and Python, Heze gains EIP-8483, the registration of post-quantum (PQ) data.
-  - A validator PQ registration request registers 64 bytes of PQ data for a validator that has not started to exit, has compounding credentials and sends it from its withdrawal address, unless the first 32 bytes are already registered by another validator.
+  - A validator PQ registration request registers 64 bytes of PQ data for a validator that has not started to exit, has credentials that name an execution address (prefix `0x01` or `0x02`) and sends it from that address, unless the first 32 bytes are already registered by another validator.
     A builder PQ registration request registers 32 bytes for a builder that has not started to exit and sends it from its execution address, unless the data is already registered.
     A new request of the same owner replaces its data (`processValidatorPqRegistrationRequest`, `processBuilderPqRegistrationRequest`, `Consensus/Transition/PqRegistrations.lean`).
+    [EIP-8483 at 430e1563](https://github.com/ethereum/EIPs/blob/430e1563bfa9825a9b0d724d15a557196815e255/EIPS/eip-8483.md#validators-without-compounding-withdrawal-credentials) still accepts only `0x02`; EthLib follows the later consensus rule, and `SOUNDNESS.md` records the difference.
+    The vectors in `tests/consensus/heze_pq_registration/` come from consensus-specs master at bfc0d92d6.
   - From Heze, `initiateValidatorExit` and a consolidation remove the registration of the validator, and `initiateBuilderExit` removes the registration of the builder key (`removeValidatorPqRegistration`, `removeBuilderPqRegistration`).
   - The parent payload runs the two lists after the builder exits, checks their counts against the presets, and counts them in `ExecutionRequests.isEmpty` and `ExecutionRequests.count`.
     A full parent of a slot before the Heze fork epoch commits to Gloas requests: its requests must hold no PQ registration, which fails with the new error `preForkParentPqRegistrations` (code 90), and their root is that of their Gloas form (`parentRequestsRoot`, `ExecutionRequests.toGloas`).
