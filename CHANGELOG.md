@@ -2547,17 +2547,17 @@ Not yet released.
   `BlockRun.exists_execution` states that from Bellatrix the execution part has a run, and that the RANDAO reveal succeeds from its result.
   `BlockRun.syncAggregate_ok` states that the step after the operations gives the result.
   `BlockRun.syncedStep_of` carries a relation across that step, and `BlockRun.frame_syncAggregate` shows that it keeps the block frame.
-  `processBlock_operationsInput`, `processBlock_folds`, `processBlock_split`, `processBlock_gloas_ok`, `processBlock_steps` and `processBlock_gloas_steps` keep their statements, and are now proved from the run.
+  `processBlock_folds`, `processBlock_split`, `processBlock_gloas_ok`, `processBlock_steps` and `processBlock_gloas_steps` keep their statements, and are now proved from the run.
   44 proofs in 32 files outside `Consensus/Proofs/Transition/Invariants.lean` took `processBlock_operationsInput` apart by position.
   `processBlock_steps` and `processBlock_gloas_steps` took `processBlock_gloas_ok` apart the same way.
   `payloadTimeMatches_of_stateTransition` (`Consensus/Proofs/BuilderApi/Submit.lean`) unfolded the block and took its body apart.
   `processBlock_honestBlock_of_attested` (`Consensus/Proofs/HonestBlock.lean`) built a successful block by unfolding it.
   These 48 proofs in 34 files now cite `processBlock_ok`, at 47 call sites, or `processBlock_eq_result`, at 1.
-  `processBlock_operationsInput` has no reader left.
+  `processBlock_operationsInput` then had no reader left, so it is removed (see below).
   The experiments below ran on commit `4aecd70e`, which has the same 48 proofs.
   In an experiment, a fork adds a Heze check between the operations and the sync aggregate, as its own function that writes nothing.
   It fails unless the state after the operations is at the slot of the block.
-  `processBlock_operationsInput`, `processBlock_gloas_ok` and the run gain the fact of the check.
+  `processBlock_operationsInput`, `processBlock_gloas_ok` and the run gained the fact of the check.
   The check then breaks 2 proofs outside `Consensus/Proofs/Transition/Invariants.lean`, against 44 before.
   One builds a run, so it must show that the check passes, and the other is `processBlock_gloas_ok`, whose statement gains the fact.
   A Heze step after the sync aggregate that writes the next builder index of the withdrawals breaks 49 proofs outside `Consensus/Proofs/Transition/Invariants.lean`, 1 more than before.
@@ -2565,6 +2565,10 @@ Not yet released.
   No existing statement changes.
 
 ### Changes that break callers
+
+- In Lean, `processBlock_operationsInput` (`Consensus/Proofs/Transition/Invariants.lean`) is removed ([#5830](https://github.com/ethereum/EthLib/issues/5830)).
+  It restated part of `BlockRun` by position, and no proof read it.
+  Migration: take the run with `obtain ⟨run, rfl⟩ := processBlock_ok computed`, then read `.of_run run.input`, `run.operatedOk`, `run.frame_syncAggregate` and `run.syncAggregate_ok`.
 
 - In Lean, `Node.executeOn_forkchoice`, `Node.executeOn_transition`, `Node.executeOn_builds`, `Node.executeOn_config`, `Node.validateChain_transition`, `Node.validateChain_forkchoice` and `Node.validateChain_builds` (`Engine/Proofs/Node.lean`) are removed (part of [#3635](https://github.com/ethereum/EthLib/issues/3635)).
   Use `Node.executeOn_with_blocks` for a run and `Node.validateChain_with_blocks` for a validation, with `congrArg` on the field.

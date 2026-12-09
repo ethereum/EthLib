@@ -2400,22 +2400,6 @@ theorem BlockRun.frame_syncAggregate {block : BeaconBlock preset fork}
     (run : BlockRun config checks engine state block) : BlockFrame run.operated run.result :=
   run.syncedStep_of BlockFrame BlockFrame.refl fun _ ok => frame_processSyncAggregate ok
 
-/-- A block runs the steps of its operations input, then its operations, then a block frame.
-
-The operations read the parent slot from the latest block header before the block.
-
-The block frame is the sync aggregate from Altair, and before Altair nothing. -/
-theorem processBlock_operationsInput {block : BeaconBlock preset fork}
-    (computed : processBlock config checks engine state block = .ok after) :
-    ∃ input last, OperationsInput config checks engine state block input ∧
-      processOperations config checks input block.body state.latestBlockHeader.slot = .ok last ∧
-      BlockFrame last after ∧
-      (if altair : .altair ≤ fork then
-          processSyncAggregate config checks last altair (block.body.syncAggregate altair)
-        else pure last) = .ok after := by
-  obtain ⟨run, rfl⟩ := processBlock_ok computed
-  exact ⟨_, _, .of_run run.input, run.operatedOk, run.frame_syncAggregate, run.syncAggregate_ok⟩
-
 /-- A block runs the steps of its operations input, then three folds, then a block frame.
 
 The folds are the proposer slashings, the attester slashings and the attestations.
