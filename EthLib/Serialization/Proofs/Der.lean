@@ -2225,7 +2225,7 @@ theorem decodeEcdsaScalars_eq_some_iff {signature : ByteArray} {r s : Nat} :
     simp only [hcond, and_self, ite_true]
     simp
 
-/-- The decoder returns a pair exactly when the input satisfies its DER byte specification. -/
+/-- The decoder returns `(r, s)` exactly when the input is the DER encoding of that pair. -/
 theorem decodeEcdsaScalars_eq_some_iff_isEcdsaSignature {signature : ByteArray} {r s : Nat} :
     decodeEcdsaScalars signature = some (r, s) ↔ IsEcdsaSignature r s signature := by
   rw [decodeEcdsaScalars_eq_some_iff]
@@ -2234,5 +2234,15 @@ theorem decodeEcdsaScalars_eq_some_iff_isEcdsaSignature {signature : ByteArray} 
     exact (isEcdsaSignature_iff hr hr256 hs hs256).mpr h
   · rintro ⟨_, _, hr, hs, rfl⟩
     exact ⟨hr.1, hr.2.1, hs.1, hs.2.1, encodeEcdsaSignature_eq_of_content hr hs⟩
+
+/-- A DER signature encodes one pair only. -/
+theorem IsEcdsaSignature.unique {r s r' s' : Nat} {signature : ByteArray}
+    (h : IsEcdsaSignature r s signature) (h' : IsEcdsaSignature r' s' signature) :
+    r = r' ∧ s = s' := by
+  -- The decoder is a function, and it returns each pair whose encoding the input is.
+  have e := (decodeEcdsaScalars_eq_some_iff_isEcdsaSignature.mpr h).symm.trans
+    (decodeEcdsaScalars_eq_some_iff_isEcdsaSignature.mpr h')
+  cases e
+  exact ⟨rfl, rfl⟩
 
 end EthLib.Serialization.Proofs.Der
