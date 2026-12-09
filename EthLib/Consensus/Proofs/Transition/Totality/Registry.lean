@@ -38,7 +38,7 @@ private theorem ExitsBelow.mono {state : BeaconState preset fork} {ceiling later
     (exits : ExitsBelow state ceiling) (le : ceiling ≤ later) : ExitsBelow state later :=
   fun validator member finite => Nat.le_trans (exits validator member finite) le
 
-private theorem ExitsBelow.putValidator {state : BeaconState preset fork} {ceiling : Nat}
+theorem ExitsBelow.putValidator {state : BeaconState preset fork} {ceiling : Nat}
     {index : Nat} (inside : index < state.validators.data.size) {validator : Validator}
     (exits : ExitsBelow state ceiling)
     (newExit : validator.exitEpoch ≠ FAR_FUTURE_EPOCH → validator.exitEpoch.toNat ≤ ceiling) :

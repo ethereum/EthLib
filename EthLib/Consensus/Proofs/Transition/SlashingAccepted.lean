@@ -1,20 +1,19 @@
 module
 
-public import EthLib.Consensus.Proofs.Transition.AttesterSlashingEpoch
+public import EthLib.Consensus.Proofs.Transition.AttesterSlashingAccepted
 public import EthLib.Consensus.Proofs.Transition.Totality.RegistryElectra
 public import EthLib.Consensus.Proofs.Transition.Totality.SlashValidator
-public import EthLib.Consensus.Proofs.Transition.Totality.SupplyBlock
 import EthLib.Base.Proofs.Uint64
-import EthLib.Consensus.Proofs.Transition.BuilderRequests
+import EthLib.Consensus.Proofs.Transition.Totality.SupplyBlock
 
 /-!
-# Proofs: PQ attester and proposer slashing acceptance
+# Proofs: attester and proposer slashings that a state accepts
 
 An attester slashing of valid attestations slashes its slashable common voters in order.
 
 From Glamsterdam, pre-state room for all slashed voters lets the attester slashing succeed.
 
-From PQ, one double vote or double proposal with verifying leanXMSS checks is slashed.
+From PQ, one slashable pair of votes or of headers is slashed when its leanXMSS checks verify.
 -/
 
 @[expose] public section
@@ -28,20 +27,6 @@ variable {preset : Preset} {fork : Fork} {config : Config} {checks : SignatureCh
   {bound : Nat}
 
 /-! ## Common helpers -/
-
-private theorem ensure_pos {ε : Type} {condition : Prop} [Decidable condition] {error : ε}
-    (holds : condition) : ensure condition error = .ok () :=
-  ite_eq_left holds
-
-private theorem ok_bind {ε α β : Type} (a : α) (next : α → Except ε β) :
-    (Except.ok a >>= next) = next a :=
-  rfl
-
-private theorem liftAccessor_eq_ok {α : Type} (a : α) : liftAccessor (.ok a) = .ok a :=
-  rfl
-
-private theorem liftSsz_eq_ok {α : Type} (a : α) : liftSsz (.ok a) = .ok a :=
-  rfl
 
 private theorem slashValidatorRun_fields (run : SlashValidatorRun config s index none) :
     run.result.validators = run.marked.validators ∧
@@ -81,7 +66,7 @@ private theorem slashIfSlashable_eq_of_getValidator {flag : Bool}
       else pure (s, flag) := by
   delta slashIfSlashable
   dsimp only
-  rw [found, liftAccessor_eq_ok, ok_bind]
+  rw [found, liftAccessor_ok.mpr rfl, ok_bind]
 
 /-! ## Multi-voter attester slashing fold -/
 
@@ -124,11 +109,13 @@ private theorem fold_slashIfSlashable_eq {marks : ValidatorIndex → Bool} :
         Bool.false_or]
       exact fold_slashIfSlashable_eq rest s flag sorted epoch later
 
-/-- An attester slashing of two valid attestations equals the fold over slashable common voters.
+/-- An attester slashing of two valid attestations is the fold of slashing over its marked voters.
 
-Voters already slashed, not yet active, or withdrawable are skipped.
+The marks are the slashable common voters; voters slashed, inactive or withdrawable are skipped.
 
-No room is assumed, so both sides fail together on arithmetic or missing state. -/
+At least one common voter is marked.
+
+The state accepts the slashing exactly when that fold succeeds, with the same result. -/
 theorem processAttesterSlashing_eq_foldlM_slashValidator
     {slashing : AttesterSlashing preset fork} {marks : ValidatorIndex → Bool}
     (conflict :
@@ -138,107 +125,47 @@ theorem processAttesterSlashing_eq_foldlM_slashValidator
     (marked : ∀ index ∈ slashingIndices slashing, ∃ validator,
       getValidator state index = .ok validator ∧
         marks index = isSlashableValidator validator (getCurrentEpoch state))
-    (some : ∃ index ∈ slashingIndices slashing, marks index = true) :
+    (nonempty : ∃ index ∈ slashingIndices slashing, marks index = true) :
     processAttesterSlashing config checks state slashing =
       liftAccessor (((slashingIndices slashing).filter marks).foldlM
         (fun s index => slashValidator config s index) state) := by
   delta processAttesterSlashing
   dsimp only
-  rw [ensure_pos conflict, ok_bind, valid1, ok_bind, ensure_pos rfl, ok_bind, valid2, ok_bind,
-    ensure_pos rfl, ok_bind,
+  -- The checks pass, so the slashing is its fold over the common voters.
+  rw [(ensure_ok_iff (u := ())).mpr conflict, ok_bind, valid1, ok_bind,
+    (ensure_ok_iff (u := ())).mpr rfl, ok_bind, valid2, ok_bind,
+    (ensure_ok_iff (u := ())).mpr rfl, ok_bind,
     fold_slashIfSlashable_eq (slashingIndices slashing) state false (sortedSet_sorted _) rfl
-      marked, Bool.false_or, List.any_eq_true.mpr some]
+      marked, Bool.false_or, List.any_eq_true.mpr nonempty]
   cases ((slashingIndices slashing).filter marks).foldlM
     (fun s index => slashValidator config s index) state <;> rfl
 
 /-! ## Multi-voter room and totality -/
 
-private def owedExitCost (preset : Preset) (validator : Validator) : Nat :=
-  if validator.exitEpoch = FAR_FUTURE_EPOCH then
-    validator.effectiveBalance.toNat / preset.EFFECTIVE_BALANCE_INCREMENT.toNat + 1
-  else 0
-
-private theorem sum_filter_map {α : Type} (test : α → Prop) [DecidablePred test]
-    (value : α → Nat) :
-    ∀ items : List α, ((items.filter fun item => decide (test item)).map value).sum =
-      (items.map fun item => if test item then value item else 0).sum
-  | [] => rfl
-  | item :: items => by
-    have rest := sum_filter_map test value items
-    by_cases passes : test item <;> simp [passes, rest]
-
-private theorem exitCost_eq_sum_owed (s : BeaconState preset fork) :
-    exitCost preset s = (s.validators.data.toList.map (owedExitCost preset)).sum :=
-  sum_filter_map (fun validator : Validator => validator.exitEpoch = FAR_FUTURE_EPOCH)
-    (fun validator => validator.effectiveBalance.toNat /
-      preset.EFFECTIVE_BALANCE_INCREMENT.toNat + 1) s.validators.data.toList
-
-private theorem exitCost_setValidator {record : Validator} {cost : Nat}
-    (found : getValidator s index = .ok validator)
-    (set : s.setValidator index record = .ok after) (owes : owedExitCost preset record = cost) :
-    exitCost preset after + owedExitCost preset validator = exitCost preset s + cost := by
+/-- Replacing a validator by a record that owes the same exit cost keeps the total exit cost. -/
+private theorem exitCost_setValidator {record : Validator}
+    (found : getValidator s index = .ok validator) (set : s.setValidator index record = .ok after)
+    (same : exitCostOf preset record = exitCostOf preset validator) :
+    exitCost preset after = exitCost preset s := by
   obtain ⟨inside, rfl⟩ := setValidator_ok set
-  obtain ⟨_, stored⟩ := Array.getElem?_eq_some_iff.mp (getValidator_eq_ok_iff.mp found)
-  have moved := sum_set_add (l := s.validators.data.toList.map (owedExitCost preset))
-    (i := index.toNat) (by simpa using inside) (owedExitCost preset record)
-  rw [exitCost_eq_sum_owed, exitCost_eq_sum_owed, ← owes, ← stored]
-  simpa [BeaconState.putValidator, RootedForkList.data_set, List.map_set] using moved
+  have stored : s.validators.data[index.toNat] = validator := Option.some_inj.mp
+    ((Array.getElem?_eq_getElem inside).symm.trans (getValidator_eq_ok_iff.mp found))
+  have moved := exitCostAt_update (state := s) (other := s.putValidator index.toNat inside record)
+    (fun position different => by
+      simp only [BeaconState.putValidator, RootedForkList.data_set]
+      exact Array.getElem?_set_ne inside (Ne.symm different))
+    List.nodup_range (List.mem_range.mpr inside)
+  rw [exitCostAt_putValidator inside, exitCostAt_single inside, stored, same] at moved
+  have size : (s.putValidator index.toNat inside record).validators.data.size =
+      s.validators.data.size := by
+    simp [BeaconState.putValidator]
+  rw [exitCost_eq_exitCostAt, exitCost_eq_exitCostAt, size]
+  omega
 
-private theorem exitsBelow_setValidator {record : Validator} {later : Nat}
-    (set : s.setValidator index record = .ok after) (exits : ExitsBelow s later)
-    (fits : record.exitEpoch ≠ FAR_FUTURE_EPOCH → record.exitEpoch.toNat ≤ later) :
-    ExitsBelow after later := by
-  obtain ⟨_, rfl⟩ := setValidator_ok set
-  intro entry member finite
-  simp only [BeaconState.putValidator, RootedForkList.data_set] at member
-  rcases Array.mem_or_eq_of_mem_set member with old | rfl
-  · exact exits entry old finite
-  · exact fits finite
+/-- Pre-state room sufficient for slashing every validator of a list in order.
 
-private theorem owedExitCost_le_exitCost (found : getValidator s index = .ok validator) :
-    owedExitCost preset validator ≤ exitCost preset s := by
-  rw [exitCost_eq_sum_owed]
-  exact List.le_sum_of_mem (List.mem_map_of_mem
-    (Array.mem_toList_iff.mpr (mem_of_getValidator found)))
-
-private theorem churnQueue_le {earliest first churn left amount epoch rest : UInt64} {unit : Nat}
-    (placed : churnQueue earliest first churn left amount = .ok (epoch, rest))
-    (positive : 0 < unit) (least : unit ≤ churn.toNat) (earliestLe : earliest.toNat ≤ bound)
-    (firstLe : first.toNat ≤ bound) :
-    epoch.toNat ≤ bound + (amount.toNat / unit + 1) ∧
-      rest.toNat ≤ max left.toNat churn.toNat := by
-  obtain ⟨reached, spent, last⟩ := churnQueue_spend placed
-  have top : (max earliest first).toNat = max earliest.toNat first.toNat := by
-    rw [UInt64.max_def]
-    split <;> rename_i order <;> simp only [UInt64.le_iff_toNat_le] at order <;> omega
-  have available : (if earliest < max earliest first then churn else left).toNat ≤
-      max left.toNat churn.toNat := by
-    by_cases opened : earliest < max earliest first
-    · rw [ite_eq_left opened]
-      exact Nat.le_max_right _ _
-    · rw [ite_eq_right opened]
-      exact Nat.le_max_left _ _
-  have reached := UInt64.le_iff_toNat_le.mp reached
-  generalize max earliest first = opening at *
-  generalize (if earliest < opening then churn else left).toNat = found at *
-  have epochs : epoch.toNat - opening.toNat ≤ amount.toNat / unit + 1 ∧
-      rest.toNat ≤ max left.toNat churn.toNat := by
-    rcases last with rfl | below
-    · simp only [Nat.sub_self, Nat.zero_mul, Nat.add_zero] at spent
-      exact ⟨by rw [Nat.sub_self]; exact Nat.zero_le _, by omega⟩
-    · exact ⟨epochs_le_div_add_one positive least (by rw [spent]; exact Nat.le_add_left _ _)
-        below, by omega⟩
-  generalize amount.toNat / unit = steps at epochs ⊢
-  exact ⟨by omega, epochs.2⟩
-
-private theorem effectiveAt_of_getValidator (found : getValidator s index = .ok validator) :
-    effectiveAt ⟨fork, s⟩ index.toNat = validator.effectiveBalance.toNat := by
-  simp only [effectiveAt, getValidator_eq_ok_iff.mp found, Option.map_some, Option.getD_some]
-
-/-- Pre-state room sufficient for slashing every validator in `indices` in order.
-
-What a validator owes the exit queue sums to `exitCost`. -/
-structure SlashingFoldRoom (config : Config) (electra : Fork.pectra ≤ fork)
+What a validator owes the exit queue sums to the cost of the exits not yet started. -/
+private structure SlashingFoldRoom (config : Config) (electra : Fork.pectra ≤ fork)
     (s : BeaconState preset fork) (bound : Nat) (indices : List ValidatorIndex) : Prop where
   within : s.RegistryWithinLimit
   summed : effectiveBalanceSum s < 2 ^ 64
@@ -259,71 +186,42 @@ structure SlashingFoldRoom (config : Config) (electra : Fork.pectra ≤ fork)
   reward : ∀ index ∈ indices, effectiveAt ⟨fork, s⟩ index.toNat /
     (parameters preset fork).WHISTLEBLOWER_REWARD_QUOTIENT.toNat * PROPOSER_WEIGHT.toNat < 2 ^ 64
 
+/-- Under the room, an exit keeps the exit bounds with a larger bound.
+
+The bound grows by at most the cost the validator stops owing. -/
 private theorem initiateValidatorExit_room_kept (gloas : Fork.glamsterdam ≤ fork)
-    (electra : Fork.pectra ≤ fork)
+    (electra : Fork.pectra ≤ fork) (quotient : config.CHURN_LIMIT_QUOTIENT_GLOAS ≠ 0)
     (increment : 0 < preset.EFFECTIVE_BALANCE_INCREMENT)
     (minimum : preset.EFFECTIVE_BALANCE_INCREMENT ≤ config.MIN_PER_EPOCH_CHURN_LIMIT_ELECTRA)
+    (maximum :
+      preset.EFFECTIVE_BALANCE_INCREMENT ≤ config.MAX_PER_EPOCH_ACTIVATION_EXIT_CHURN_LIMIT)
     {indices : List ValidatorIndex} (room : SlashingFoldRoom config electra s bound indices)
+    (inside : index.toNat < s.validators.data.size)
     (ok : initiateValidatorExit config s index = .ok after) :
     ∃ later, bound ≤ later ∧ (after.earliestExitEpoch electra).toNat ≤ later ∧
       ExitsBelow after later ∧ later + exitCost preset after ≤ bound + exitCost preset s ∧
       (after.exitBalanceToConsume electra).toNat ≤
         max (s.exitBalanceToConsume electra).toNat (exitChurnCeiling config s) := by
-  obtain ⟨validator, found, ⟨-, rfl⟩ | ⟨far, queued, exitEpoch, _, queueOk, -, set⟩⟩ :=
-    initiateValidatorExit_ok ok
-  · exact ⟨bound, Nat.le_refl _, room.queue, room.exits, Nat.le_refl _, Nat.le_max_left _ _⟩
-  have first := room.first
-  have room' := room.room
-  have opened : exitQueue config _ validator.effectiveBalance = .ok (queued, exitEpoch) := queueOk
-  delta exitQueue at opened
-  rw [dite_eq_left electra] at opened
-  obtain ⟨run, done⟩ := computeExitEpochAndUpdateChurn_steps opened
-  obtain ⟨queuedEq, epochEq⟩ := Prod.mk.inj done
-  have registry := (exitQueue_validators_removed queueOk).1
-  have earliest : queued.earliestExitEpoch electra = exitEpoch := by rw [queuedEq, epochEq]
-  have left : queued.exitBalanceToConsume electra = run.left := by rw [queuedEq]
-  have found' := (getValidator_of_validators_eq registry index).trans found
-  have churnOk : getExitChurnLimit config (removeValidatorPqRegistration s index) =
-      .ok run.perEpochChurn :=
-    (show exitChurnLimit config _ = getExitChurnLimit config _ from
-      ite_eq_left gloas).symm.trans run.perEpochChurnOk
-  obtain ⟨total, totalOk, -, churn⟩ := getExitChurnLimit_ok_iff.mp churnOk
-  obtain ⟨lower, upper⟩ := roundToIncrement_share_bounds (config := config) total
-    config.CHURN_LIMIT_QUOTIENT_GLOAS increment minimum
-  rw [← churn] at lower upper
-  have totalLe : total.toNat ≤ max preset.EFFECTIVE_BALANCE_INCREMENT.toNat
-      (effectiveBalanceSum s) := (getTotalActiveBalance_bounds totalOk).2
-  have ceiling : exitChurnCeiling config s = config.MIN_PER_EPOCH_CHURN_LIMIT_ELECTRA.toNat +
-      effectiveBalanceSum s + preset.EFFECTIVE_BALANCE_INCREMENT.toNat := rfl
-  have opens : run.firstEpoch.toNat = (getCurrentEpoch s).toNat + 1 +
-      preset.MAX_SEED_LOOKAHEAD.toNat := (computeActivationExitEpoch_ok_iff.mp run.firstEpochOk).2
-  have placed : churnQueue (s.earliestExitEpoch electra) run.firstEpoch run.perEpochChurn
-      (s.exitBalanceToConsume electra) validator.effectiveBalance = .ok (run.epoch, run.left) :=
-    run.placed
-  obtain ⟨epochLe, leftLe⟩ := churnQueue_le (bound := bound) placed
-    (UInt64.lt_iff_toNat_lt.mp increment) lower room.queue (by omega)
-  have owes : owedExitCost preset validator = _ := ite_eq_left far
-  rw [← epochEq, ← owes] at epochLe
-  have least := owedExitCost_le_exitCost found
-  have far' : FAR_FUTURE_EPOCH.toNat = 2 ^ 64 - 1 := rfl
-  have reached : exitEpoch ≠ FAR_FUTURE_EPOCH := fun same => by
-    rw [same] at epochLe
+  have carried := room.carried
+  have roomLe := room.room
+  -- The validator owes at most the total cost, so its exit fits below the far future epoch.
+  have own : exitCostOf preset s.validators.data[index.toNat] ≤ exitCost preset s := by
+    rw [← exitCostAt_single inside, exitCost_eq_exitCostAt]
+    exact exitCostAt_single_le (List.mem_range.mpr inside)
+  obtain ⟨exited, exitOk, later, grows, kept, potential, others⟩ :=
+    initiateValidatorExit_kept (start := s) (by rw [ite_eq_left gloas]; exact quotient) room.within
+      room.summed increment minimum maximum room.first (by omega)
+      ⟨rfl, rfl, rfl, room.queue, room.exits, Nat.le_max_left _ _⟩ inside (by omega)
+  rw [ok, Except.ok.injEq] at exitOk
+  subst exitOk
+  -- Only the cost at the position of the validator changes.
+  have size := kept.size
+  have moved := exitCostAt_update others List.nodup_range (List.mem_range.mpr inside)
+  obtain ⟨-, -, -, earliest, exits, left⟩ := kept
+  have total : later + exitCost preset after ≤ bound + exitCost preset s := by
+    rw [exitCost_eq_exitCostAt after, size, exitCost_eq_exitCostAt s]
     omega
-  have moved := exitCost_setValidator found' set (ite_eq_right reached)
-  have same : exitCost preset queued = exitCost preset s := by
-    delta exitCost
-    rw [registry]
-  have below := exitsBelow_setValidator set (later := bound + owedExitCost preset validator)
-    (fun entry member finite => Nat.le_trans (room.exits entry (registry ▸ member) finite)
-      (Nat.le_add_right _ _)) fun _ => epochLe
-  obtain ⟨_, rfl⟩ := setValidator_ok set
-  refine ⟨_, Nat.le_add_right _ _, ?_, below, by omega, ?_⟩
-  · change (queued.earliestExitEpoch electra).toNat ≤ _
-    rw [earliest]
-    exact epochLe
-  · change (queued.exitBalanceToConsume electra).toNat ≤ _
-    rw [left]
-    omega
+  exact ⟨later, grows, earliest, exits, total, left⟩
 
 private theorem slashingFoldRoom_step (gloas : Fork.glamsterdam ≤ fork)
     (electra : Fork.pectra ≤ fork)
@@ -343,13 +241,15 @@ private theorem slashingFoldRoom_step (gloas : Fork.glamsterdam ≤ fork)
   have found : getValidator s index = .ok s.validators.data[index.toNat] :=
     getValidator_eq_ok_iff.mpr (Array.getElem?_eq_getElem inside)
   generalize s.validators.data[index.toNat] = validator at found
-  have own := effectiveAt_of_getValidator found
+  have own : effectiveAt ⟨fork, s⟩ index.toNat = validator.effectiveBalance.toNat := by
+    simp only [effectiveAt, getValidator_eq_ok_iff.mp found, Option.map_some, Option.getD_some]
   obtain ⟨amount, amountOk, amountFits⟩ := room.slashed
   obtain ⟨proposer, balance, proposerOk, balanceOk, balanceFits⟩ := room.proposer
   rw [List.map_cons, List.sum_cons, own] at amountFits balanceFits
   have carried := room.carried
   have fits := room.reward index List.mem_cons_self
   rw [own, ← UInt64.toNat_div] at fits
+  -- The room covers the one slashing of the first validator.
   obtain ⟨after, ok⟩ := slashValidator_total_of_room found
     ⟨initiateValidatorExit_total_of_electra electra (by rw [ite_eq_left gloas]; exact quotient)
       room.within room.summed increment minimum maximum inside room.first room.queue room.exits
@@ -360,6 +260,7 @@ private theorem slashingFoldRoom_step (gloas : Fork.glamsterdam ≤ fork)
         omega,
       fun _ => fits, ⟨proposer, balance, proposerOk, balanceOk, by omega⟩,
       ⟨_, getBalance_eq_ok_iff.mpr (Array.getElem?_eq_getElem (by rw [room.sizes]; exact inside))⟩⟩
+  -- The slashing keeps the sizes, the epoch and the effective balances.
   have sizes := sameSizes_slashValidator ok
   have epoch := getCurrentEpoch_slashValidator ok
   have kept := effectiveKept_slash ok
@@ -373,16 +274,18 @@ private theorem slashingFoldRoom_step (gloas : Fork.glamsterdam ≤ fork)
   obtain ⟨run, done⟩ := slashValidator_ok ok
   obtain ⟨validators, earliest, left, slashings⟩ := slashValidatorRun_fields run
   rw [← done] at validators earliest left slashings
+  -- The exit keeps the exit bounds, and marking the validator slashed keeps its exit epoch.
   obtain ⟨later, grows, queueLe, exitsLe, potential, leftLe⟩ :=
-    initiateValidatorExit_room_kept gloas electra increment minimum room run.exitedOk
-  have moved := exitCost_setValidator (cost := owedExitCost preset run.validator) run.validatorOk
-    run.markedOk rfl
-  have below := exitsBelow_setValidator run.markedOk exitsLe
-    (exitsLe run.validator (mem_of_getValidator run.validatorOk))
+    initiateValidatorExit_room_kept gloas electra quotient increment minimum maximum room inside
+      run.exitedOk
+  have moved := exitCost_setValidator run.validatorOk run.markedOk rfl
   have cost : exitCost preset after = exitCost preset run.marked := by
     delta exitCost
     rw [validators]
-  obtain ⟨_, marked⟩ := setValidator_ok run.markedOk
+  obtain ⟨insideExited, marked⟩ := setValidator_ok run.markedOk
+  have below : ExitsBelow run.marked later := marked ▸ ExitsBelow.putValidator insideExited exitsLe
+    (exitsLe run.validator (mem_of_getValidator run.validatorOk))
+  -- The slashed balance of the epoch grows by the effective balance of the validator.
   have before : readCircular run.marked.slashings.elements (getCurrentEpoch s) =
       .ok run.slashed := run.slashedOk
   rw [marked] at earliest left before
@@ -397,6 +300,7 @@ private theorem slashingFoldRoom_step (gloas : Fork.glamsterdam ≤ fork)
   rw [← before, exitedFound, effective] at totalEq
   rw [show run.exited.exitBalanceToConsume = _ from left.symm] at leftLe
   rw [show run.exited.earliestExitEpoch = _ from earliest.symm] at queueLe
+  -- The proposer earns at most the effective balance of the validator.
   obtain ⟨payee, share, payeeOk, shareOk, paid⟩ := balance_slashValidator found ok
   have payeeEq := (payeeOk fusaka).symm.trans proposerOk
   rw [Except.ok.injEq] at payeeEq
@@ -416,6 +320,7 @@ private theorem slashingFoldRoom_step (gloas : Fork.glamsterdam ≤ fork)
       omega
     · rw [ite_eq_right same] at creditedEq
       omega
+  -- The rest of the list keeps its room, and every slashed flag stays set.
   have flags := slashValidator_slashedFlag ok
   have room' := room.room
   refine ⟨after, later, ok,
@@ -476,7 +381,7 @@ private theorem slashingFoldRoom_fold_ok (gloas : Fork.glamsterdam ≤ fork)
 
 /-- From Glamsterdam, an attester slashing of valid attestations succeeds under pre-state room.
 
-Every marked slashable common voter ends with its slashed flag set. -/
+Every marked voter ends with its slashed flag set. -/
 theorem processAttesterSlashing_ok_of_room (gloas : Fork.glamsterdam ≤ fork)
     {slashing : AttesterSlashing preset fork} {marks : ValidatorIndex → Bool}
     (conflict :
@@ -486,7 +391,7 @@ theorem processAttesterSlashing_ok_of_room (gloas : Fork.glamsterdam ≤ fork)
     (marked : ∀ index ∈ slashingIndices slashing, ∃ validator,
       getValidator state index = .ok validator ∧
         marks index = isSlashableValidator validator (getCurrentEpoch state))
-    (some : ∃ index ∈ slashingIndices slashing, marks index = true)
+    (nonempty : ∃ index ∈ slashingIndices slashing, marks index = true)
     (bound : Nat) (quotient : config.CHURN_LIMIT_QUOTIENT_GLOAS ≠ 0)
     (within : state.RegistryWithinLimit) (summed : effectiveBalanceSum state < 2 ^ 64)
     (increment : 0 < preset.EFFECTIVE_BALANCE_INCREMENT)
@@ -520,7 +425,7 @@ theorem processAttesterSlashing_ok_of_room (gloas : Fork.glamsterdam ≤ fork)
       ∀ index ∈ (slashingIndices slashing).filter marks, slashedFlag after index = .ok true := by
   have electra : Fork.pectra ≤ fork := Nat.le_trans (by decide) gloas
   have equation :=
-    processAttesterSlashing_eq_foldlM_slashValidator conflict valid1 valid2 marked some
+    processAttesterSlashing_eq_foldlM_slashValidator conflict valid1 valid2 marked nonempty
   have : NeZero preset.EPOCHS_PER_SLASHINGS_VECTOR.toNat :=
     ⟨fun zero => vector (UInt64.toNat_inj.mp (by simpa using zero))⟩
   obtain ⟨amount, amountOk⟩ := readCircular_total state.slashings.elements (getCurrentEpoch state)
@@ -534,20 +439,6 @@ theorem processAttesterSlashing_ok_of_room (gloas : Fork.glamsterdam ≤ fork)
   exact ⟨after, by rw [equation, folded]; rfl, flags⟩
 
 /-! ## Single-voter attester slashing and proposer slashing from PQ -/
-
-private theorem shaped_of_single {attestation : IndexedAttestation preset fork}
-    {index : ValidatorIndex} (single : attestation.attestingIndices.data.toList = [index])
-    (bounded : 1 ≤ maxAttesters preset fork) : indicesWellShaped attestation = true := by
-  cases shape : indicesWellShaped attestation with
-  | true => rfl
-  | false =>
-    rcases indicesWellShaped_eq_false_iff.mp shape with empty | unsorted | ⟨-, over⟩
-    · rw [single] at empty
-      exact absurd empty (List.cons_ne_nil _ _)
-    · rw [single] at unsorted
-      exact absurd (sortedSet_eq_self (List.pairwise_singleton _ _)).symm unsorted
-    · rw [single] at over
-      exact absurd bounded (Nat.not_le_of_lt over)
 
 private theorem inRange_of_single {indices : List ValidatorIndex} {index : ValidatorIndex}
     (single : indices = [index]) (found : getValidator state index = .ok validator) :
@@ -564,18 +455,12 @@ private theorem keys_of_single {indices : List ValidatorIndex} {index : Validato
   subst single
   simp [getValidator_eq_ok_iff.mp found]
 
-private theorem slashingIndices_of_single {slashing : AttesterSlashing preset fork}
-    {index : ValidatorIndex}
-    (first : slashing.attestation1.attestingIndices.data.toList = [index])
-    (second : slashing.attestation2.attestingIndices.data.toList = [index]) :
-    slashingIndices slashing = [index] := by
-  delta slashingIndices
-  rw [first, second]
-  simp only [List.filter_cons, List.mem_singleton, decide_true, ite_true, List.filter_nil]
-  exact sortedSet_eq_self (List.pairwise_singleton _ _)
+/-- From PQ, an attester slashing of one validator with aggregate proofs does what slashing it does.
 
-/-- From PQ, an attester slashing of one validator with aggregate proofs slashes that validator. -/
-theorem processAttesterSlashing_eq_slashValidator_of_single_pq (pq : Fork.pq ≤ fork)
+The state accepts the slashing exactly when slashing the validator succeeds.
+
+Both then give the same result. -/
+theorem processAttesterSlashing_eq_slashValidator_of_single_of_pq_le (pq : Fork.pq ≤ fork)
     {slashing : AttesterSlashing preset fork} {domain1 domain2 : Domain} {root1 root2 : Root}
     (first : slashing.attestation1.attestingIndices.data.toList = [index])
     (second : slashing.attestation2.attestingIndices.data.toList = [index])
@@ -600,27 +485,20 @@ theorem processAttesterSlashing_eq_slashValidator_of_single_pq (pq : Fork.pq ≤
     (bounded : 1 ≤ maxAttesters preset fork) :
     processAttesterSlashing config checks state slashing =
       liftAccessor (slashValidator config state index) := by
-  have valid1 : isValidIndexedAttestation config checks state slashing.attestation1 = .ok true := by
-    rw [isValidIndexedAttestation_of_pq_le_eq pq (shaped_of_single first bounded)
-      (inRange_of_single first found) domained1 rooted1, keys_of_single first found, proved1]
-  have valid2 : isValidIndexedAttestation config checks state slashing.attestation2 = .ok true := by
-    rw [isValidIndexedAttestation_of_pq_le_eq pq (shaped_of_single second bounded)
-      (inRange_of_single second found) domained2 rooted2, keys_of_single second found, proved2]
-  have indices := slashingIndices_of_single first second
-  have eq := processAttesterSlashing_eq_foldlM_slashValidator (marks := fun _ => true) conflict
-    valid1 valid2
-    (fun other member => by
-      rw [indices, List.mem_singleton] at member
-      subst member
-      exact ⟨validator, found, slashable.symm⟩)
-    ⟨index, by rw [indices]; exact List.mem_singleton_self _, rfl⟩
-  rw [indices] at eq
-  simp only [List.filter_cons_of_pos, List.filter_nil, List.foldlM_cons, List.foldlM_nil] at eq
-  rw [eq]
-  cases slashValidator config state index <;> rfl
+  -- Each aggregate proof verifies on the one key, so both attestations are valid.
+  refine processAttesterSlashing_eq_slashValidator_of_valid_single first second conflict ?_ ?_
+    found slashable
+  · rw [isValidIndexedAttestation_of_pq_le_eq pq
+      (indicesWellShaped_of_single first fun _ => bounded) (inRange_of_single first found)
+      domained1 rooted1, keys_of_single first found, proved1]
+  · rw [isValidIndexedAttestation_of_pq_le_eq pq
+      (indicesWellShaped_of_single second fun _ => bounded) (inRange_of_single second found)
+      domained2 rooted2, keys_of_single second found, proved2]
 
-/-- From PQ, an attester slashing of one validator with `SlashRoom` succeeds and sets its flag. -/
-theorem processAttesterSlashing_ok_of_single_pq (pq : Fork.pq ≤ fork)
+/-- From PQ, an attester slashing of one validator with room to slash it succeeds.
+
+The validator ends with its slashed flag set. -/
+theorem processAttesterSlashing_ok_of_single_of_pq_le (pq : Fork.pq ≤ fork)
     {slashing : AttesterSlashing preset fork} {domain1 domain2 : Domain} {root1 root2 : Root}
     (first : slashing.attestation1.attestingIndices.data.toList = [index])
     (second : slashing.attestation2.attestingIndices.data.toList = [index])
@@ -645,8 +523,8 @@ theorem processAttesterSlashing_ok_of_single_pq (pq : Fork.pq ≤ fork)
     (bounded : 1 ≤ maxAttesters preset fork) (room : SlashRoom config state validator index) :
     ∃ after, processAttesterSlashing config checks state slashing = .ok after ∧
       slashedFlag after index = .ok true := by
-  have same := processAttesterSlashing_eq_slashValidator_of_single_pq pq first second conflict
-    found slashable domained1 rooted1 domained2 rooted2 proved1 proved2 bounded
+  have same := processAttesterSlashing_eq_slashValidator_of_single_of_pq_le pq first second
+    conflict found slashable domained1 rooted1 domained2 rooted2 proved1 proved2 bounded
   obtain ⟨after, slashed⟩ := slashValidator_total_of_room found room
   exact ⟨after, by rw [same, slashed, liftAccessor_ok], (slashValidator_slashedFlag slashed).1⟩
 
@@ -660,15 +538,19 @@ theorem checkHeaderSignature_of_xmss (pq : Fork.pq ≤ fork)
     checkHeaderSignature config checks state validator.pubkey validator.xmssPubkey signed =
       .ok () := by
   delta checkHeaderSignature
-  rw [domained, liftAccessor_eq_ok, ok_bind, rooted, liftSsz_eq_ok, ok_bind]
-  apply ensure_pos
+  rw [domained, liftAccessor_ok.mpr rfl, ok_bind, rooted, liftSsz_ok.mpr rfl, ok_bind]
+  apply ensure_ok_iff.mpr
   have notBefore : ¬fork < .pq := Nat.not_lt.mpr pq
   delta SignatureChecks.verifyAt
   rw [dite_eq_right notBefore]
   exact signs
 
-/-- From PQ, a proposer slashing by two verifying leanXMSS signatures slashes the proposer. -/
-theorem processProposerSlashing_eq_slashValidator_of_pq (pq : Fork.pq ≤ fork)
+/-- From PQ, a proposer slashing by two verifying leanXMSS signatures does what slashing it does.
+
+The state accepts the slashing exactly when slashing the proposer succeeds.
+
+Both then give the same result. -/
+theorem processProposerSlashing_eq_slashValidator_of_pq_le (pq : Fork.pq ≤ fork)
     {slashing : ProposerSlashing fork} {domain1 domain2 : Domain} {root1 root2 : Root}
     (sameSlot : slashing.signedHeader1.message.slot = slashing.signedHeader2.message.slot)
     (sameProposer : slashing.signedHeader1.message.proposerIndex =
@@ -690,13 +572,17 @@ theorem processProposerSlashing_eq_slashValidator_of_pq (pq : Fork.pq ≤ fork)
       liftAccessor (slashValidator config state slashing.signedHeader1.message.proposerIndex) := by
   delta processProposerSlashing
   dsimp only
-  rw [ensure_pos sameSlot, ok_bind, ensure_pos sameProposer, ok_bind, ensure_pos distinct, ok_bind,
-    found, liftAccessor_eq_ok, ok_bind, ensure_pos slashable, ok_bind,
+  rw [(ensure_ok_iff (u := ())).mpr sameSlot, ok_bind,
+    (ensure_ok_iff (u := ())).mpr sameProposer, ok_bind,
+    (ensure_ok_iff (u := ())).mpr distinct, ok_bind, found, liftAccessor_ok.mpr rfl, ok_bind,
+    (ensure_ok_iff (u := ())).mpr slashable, ok_bind,
     checkHeaderSignature_of_xmss pq domained1 rooted1 signed1, ok_bind,
     checkHeaderSignature_of_xmss pq domained2 rooted2 signed2, ok_bind]
 
-/-- From PQ, a proposer slashing with `SlashRoom` succeeds and sets the proposer's slashed flag. -/
-theorem processProposerSlashing_ok_of_pq (pq : Fork.pq ≤ fork)
+/-- From PQ, a proposer slashing with room to slash the proposer succeeds.
+
+The proposer ends with its slashed flag set. -/
+theorem processProposerSlashing_ok_of_pq_le (pq : Fork.pq ≤ fork)
     {slashing : ProposerSlashing fork} {domain1 domain2 : Domain} {root1 root2 : Root}
     (sameSlot : slashing.signedHeader1.message.slot = slashing.signedHeader2.message.slot)
     (sameProposer : slashing.signedHeader1.message.proposerIndex =
@@ -717,8 +603,8 @@ theorem processProposerSlashing_ok_of_pq (pq : Fork.pq ≤ fork)
     (room : SlashRoom config state validator slashing.signedHeader1.message.proposerIndex) :
     ∃ after, processProposerSlashing config checks state slashing = .ok after ∧
       slashedFlag after slashing.signedHeader1.message.proposerIndex = .ok true := by
-  have same := processProposerSlashing_eq_slashValidator_of_pq pq sameSlot sameProposer distinct
-    found slashable domained1 rooted1 domained2 rooted2 signed1 signed2
+  have same := processProposerSlashing_eq_slashValidator_of_pq_le pq sameSlot sameProposer
+    distinct found slashable domained1 rooted1 domained2 rooted2 signed1 signed2
   obtain ⟨after, slashed⟩ := slashValidator_total_of_room found room
   exact ⟨after, by rw [same, slashed, liftAccessor_ok], (slashValidator_slashedFlag slashed).1⟩
 
