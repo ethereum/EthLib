@@ -78,7 +78,7 @@ def carryRooted {fork post : Fork} {α : Type} {codec later : SszType α} {limit
     RootedForkListWith .glamsterdam post α later limit none :=
   -- The later fork may encode the elements with another codec, so the tree is built with it.
   RootedForkList.ofData list.data (withinBound_forkLimit_none fun before =>
-    le_of_forkLimit list.bound (Nat.lt_trans upgrade before))
+    RootedForkList.size_le list (Nat.lt_trans upgrade before))
 
 /-- A list with one zero for each validator of a state, at a later fork. -/
 def zeroPerValidator {fork post : Fork} {α : Type} [OfNat α 0] {limit : Nat}
@@ -86,7 +86,7 @@ def zeroPerValidator {fork post : Fork} {α : Type} [OfNat α 0] {limit : Nat}
     (validators : RootedForkListWith .glamsterdam fork Validator codec limit none) :
     ForkList .glamsterdam post α limit none :=
   ⟨Array.replicate validators.data.size 0, withinBound_forkLimit_none fun before => by
-    simpa using le_of_forkLimit validators.bound (Nat.lt_trans upgrade before)⟩
+    simpa using RootedForkList.size_le validators (Nat.lt_trans upgrade before)⟩
 
 /-- The state of a later fork before Gloas, with the fields of a state of an earlier fork.
 
