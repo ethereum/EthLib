@@ -64,7 +64,9 @@ It needs indifferentiability with the exact term of their Lemma 5, for `r = 1088
 
 Their Theorem 2 allows every bound above that term, for a cost below `2^c`.
 
-The closed form bounds the exact term, so the statement follows. -/
+The closed form bounds the exact term, so the statement follows.
+
+The statement is also proved outright, with no hypothesis. -/
 theorem keccak256Indifferentiable_of_spongeExact
     (h : Indifferentiable (fun π msg => Id.run (keccak256With (fun S => pure (π S)) msg))
       keccak256Cost (spongeExact 1088 512)) :

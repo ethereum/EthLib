@@ -25,9 +25,9 @@ namespace EthLib.Cryptography.Sponge
 
 open OracleComp OracleSpec ENNReal LazyPermutation Indifferentiability Indiff
 
-/-- The product advantage bound for a cost `N`, tighter than the union bound.
+/-- The product advantage bound for a cost `N`, which replaces the union bound by a product.
 
-It lies above the exact term of Lemma 5 of Bertoni et al.
+On paper it is at least the exact term of Lemma 5 of Bertoni et al., which no theorem here states.
 
 For Keccak-256, it is at most their equation (6).
 
