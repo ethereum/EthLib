@@ -24,15 +24,17 @@ open Base Uint64
 
 variable {preset : Preset} {fork : Fork}
 
-/-- A side wins when more than half of the entries of the votes hold it, at their own length. -/
-theorem ptcMajority_iff {votes : Array (Option Bool)} {value : Bool} :
-    ptcMajority votes value = true ↔
-      votes.size / 2 < votes.toList.countP (· == some value) := by
+/-- A side wins when more than `n / D` of the `n` entries of the votes hold it. -/
+theorem ptcMajority_iff {denominator : UInt64} {votes : Array (Option Bool)} {value : Bool} :
+    ptcMajority denominator votes value = true ↔
+      votes.size / denominator.toNat < votes.toList.countP (· == some value) := by
   simp [ptcMajority]
 
-/-- No vote has two winning sides. -/
-theorem ptcMajority_not_both (votes : Array (Option Bool)) :
-    ¬ (ptcMajority votes true = true ∧ ptcMajority votes false = true) := by
+/-- No vote has two winning sides, for a denominator of 1 or 2. -/
+theorem ptcMajority_not_both {denominator : UInt64} (votes : Array (Option Bool))
+    (within : denominator.toNat = 1 ∨ denominator.toNat = 2) :
+    ¬ (ptcMajority denominator votes true = true ∧
+      ptcMajority denominator votes false = true) := by
   rintro ⟨yes, no⟩
   simp only [ptcMajority, decide_eq_true_eq] at yes no
   -- The members that vote false are among those that do not vote true.
@@ -43,7 +45,7 @@ theorem ptcMajority_not_both (votes : Array (Option Bool)) :
       simp only [beq_iff_eq] at isFalse
       simp [isFalse]
   simp only [Array.length_toList] at total
-  omega
+  rcases within with within | within <;> rw [within] at yes no <;> omega
 
 namespace Store
 
@@ -64,13 +66,13 @@ theorem payloadTimeliness_of_not_verified {gloas : .glamsterdam ≤ fork} {root 
     store.payloadTimeliness gloas root timely = .ok !timely := by
   simp [payloadTimeliness, ptcVotes, found, unverified, bind, Except.bind, pure, Except.pure]
 
-/-- For a verified payload, the side with more than half of the entries of the votes wins. -/
+/-- For a verified payload, the side with more than `n / D` of the `n` entries of the votes wins. -/
 theorem payloadTimeliness_of_verified {gloas : .glamsterdam ≤ fork} {root : Root}
     {timely : Bool} {votes : Array (Option Bool)}
     (found : (store.payloadTimelinessVote gloas)[root]? = some votes)
     (verified : store.isPayloadVerified gloas root = true) :
     store.payloadTimeliness gloas root timely =
-      .ok (ptcMajority votes timely) := by
+      .ok (ptcMajority PAYLOAD_TIMELY_THRESHOLD_DENOMINATOR votes timely) := by
   simp [payloadTimeliness, ptcVotes, found, verified, bind, Except.bind, pure, Except.pure]
 
 /-- No payload is both on time and late. -/
@@ -85,7 +87,7 @@ theorem payloadTimeliness_not_both {gloas : .glamsterdam ≤ fork} {root : Root}
       simp [← timelyOk]
     · rw [payloadTimeliness_of_verified found verified, Except.ok.injEq] at timelyOk lateOk
       subst timelyOk lateOk
-      exact ptcMajority_not_both votes
+      exact ptcMajority_not_both votes (.inr rfl)
 
 /-- Without the votes of a block, its blob data has no availability. -/
 theorem payloadDataAvailability_of_unknown {gloas : .glamsterdam ≤ fork} {root : Root}
@@ -103,13 +105,13 @@ theorem payloadDataAvailability_of_not_verified {gloas : .glamsterdam ≤ fork} 
   simp [payloadDataAvailability, ptcVotes, found, unverified, bind, Except.bind, pure,
     Except.pure]
 
-/-- For a verified payload, the side with more than half of the entries of the data votes wins. -/
+/-- For a verified payload, the side with more than `n / D` of the `n` data votes wins. -/
 theorem payloadDataAvailability_of_verified {gloas : .glamsterdam ≤ fork} {root : Root}
     {available : Bool} {votes : Array (Option Bool)}
     (found : (store.payloadDataAvailabilityVote gloas)[root]? = some votes)
     (verified : store.isPayloadVerified gloas root = true) :
     store.payloadDataAvailability gloas root available =
-      .ok (ptcMajority votes available) := by
+      .ok (ptcMajority DATA_AVAILABILITY_THRESHOLD_DENOMINATOR votes available) := by
   simp [payloadDataAvailability, ptcVotes, found, verified, bind, Except.bind, pure, Except.pure]
 
 /-- No blob data is both available and missing. -/
@@ -127,7 +129,7 @@ theorem payloadDataAvailability_not_both {gloas : .glamsterdam ≤ fork} {root :
     · rw [payloadDataAvailability_of_verified found verified, Except.ok.injEq] at presentOk
       rw [payloadDataAvailability_of_verified found verified, Except.ok.injEq] at missingOk
       subst presentOk missingOk
-      exact ptcMajority_not_both votes
+      exact ptcMajority_not_both votes (.inr rfl)
 
 /-- A proposer never asks the pending node of its head whether to build on the full node. -/
 theorem shouldBuildOnFull_of_pending {gloas : .glamsterdam ≤ fork} {head : ForkChoiceNode}

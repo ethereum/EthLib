@@ -640,7 +640,7 @@ theorem validateAggregateInCommittee_constructAggregate_eq_accept {config : Conf
     (built : constructAggregate config state before data attestations =
       .ok signed.message.aggregate)
     (rootOf : SszType.hashTreeRoot signed.message.aggregate.data = .ok root)
-    (head : store.blockStateAtEpoch config .bls signed.message.aggregate.data.beaconBlockRoot
+    (head : store.voteState config .bls signed.message.aggregate.data.beaconBlockRoot
       signed.message.aggregate.data.target.epoch = .ok state)
     (clock : voteTimeOutcome config store signed.message.aggregate.data.slot currentTimeMs
       "aggregate slot is from a future slot"
@@ -711,7 +711,7 @@ theorem validateAggregateInCommittee_constructAggregateOfSingleAttestations_eq_a
     (built : constructAggregateOfSingleAttestations config state data committeeIndex singles =
       .ok signed.message.aggregate)
     (rootOf : SszType.hashTreeRoot signed.message.aggregate.data = .ok root)
-    (head : store.blockStateAtEpoch config .bls signed.message.aggregate.data.beaconBlockRoot
+    (head : store.voteState config .bls signed.message.aggregate.data.beaconBlockRoot
       signed.message.aggregate.data.target.epoch = .ok state)
     (clock : voteTimeOutcome config store signed.message.aggregate.data.slot currentTimeMs
       "aggregate slot is from a future slot"

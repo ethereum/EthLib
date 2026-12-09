@@ -45,10 +45,10 @@ theorem shouldExtendPayload_of_timely {gloas : .glamsterdam ≤ fork} {root : Ro
     store.shouldExtendPayload config gloas root = .ok true := by
   have onTime : store.payloadTimeliness gloas root true = .ok true := by
     rw [payloadTimeliness_of_verified timelyFound verified]
-    simpa [ptcMajority] using timely
+    simpa [ptcMajority, PAYLOAD_TIMELY_THRESHOLD_DENOMINATOR] using timely
   have present : store.payloadDataAvailability gloas root true = .ok true := by
     rw [payloadDataAvailability_of_verified availableFound verified]
-    simpa [ptcMajority] using available
+    simpa [ptcMajority, DATA_AVAILABILITY_THRESHOLD_DENOMINATOR] using available
   exact shouldExtendPayload_of_votes_or_no_boost found nextOk current verified onTime
     present (.inl rfl)
 
