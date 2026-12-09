@@ -296,15 +296,6 @@ theorem evalWithAnswerFn_getProofM (f : QueryImpl HashOracle Id) (trie : Trie) (
     evalWithAnswerFn_proofBelowM, evalWithAnswerFn_exceptT_pure]
   rw [getProof_eq]
   simp only [bind, Except.bind, Except.mapError, pure, Except.pure]
-  cases prepareData (fun x => f x) trie.data trie.secured with
-  | error => rfl
-  | ok obj =>
-    dsimp only
-    cases patricialize (fun x => f x) obj 0 with
-    | error => rfl
-    | ok node =>
-      dsimp only
-      cases Serialization.Rlp.encode (unencoded node) <;> rfl
 
 /-- A replayed run of queries on a list caches every input of the list. -/
 theorem cached_of_mapM_queryHash {cache : HashOracle.QueryCache} :
