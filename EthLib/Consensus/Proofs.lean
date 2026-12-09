@@ -13,6 +13,7 @@ public import EthLib.Consensus.Proofs.AccountablePq.CrossingApriori
 public import EthLib.Consensus.Proofs.AccountablePq.DriftBridge
 public import EthLib.Consensus.Proofs.AccountablePq.IndexApriori
 public import EthLib.Consensus.Proofs.AccountablePq.IndexDrift
+public import EthLib.Consensus.Proofs.AccountablePq.PqEntryCount
 public import EthLib.Consensus.Proofs.AccountablePq.PqEntryScore
 public import EthLib.Consensus.Proofs.AccountablePq.PqEntryUpgrade
 public import EthLib.Consensus.Proofs.AccountablePq.QuorumIndices
