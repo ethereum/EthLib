@@ -232,9 +232,10 @@ private theorem blocks_or_justified_covers {Δ : ℕ} (sync : e.Synchronous Δ) 
       swap
       · exact headFits
       have aboveAnchor : anchorBlock.slot ≤ boundary := by
-        obtain ⟨_, _, _, _, _, initial, _, _⟩ := getForkchoiceStore_anchor anchored
+        obtain ⟨anchorRun⟩ := getForkchoiceStore_ok anchored
         have epochs := (e.checkpointsAdvance_of_le w (Nat.zero_le arrival)).2.epoch_le
-        simp only [Execution.world_zero, World.initial, start w receiver, initial] at epochs
+        simp only [Execution.world_zero, World.initial, start w receiver,
+          anchorRun.finalizedCheckpointOk] at epochs
         have floor := computeStartSlotAtEpoch_computeEpochAtSlot (preset := preset) anchorState.slot
         refine UInt64.le_trans (le_computeStartSlotAtEpoch_of_isStartSlotAtEpoch anchorBoundary
           (UInt64.le_of_eq anchorSlot) floor) ?_

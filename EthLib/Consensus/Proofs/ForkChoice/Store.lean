@@ -828,24 +828,50 @@ theorem reads_of_getForkchoiceStore {config : Config}
         | ok timeMs => exact ⟨anchorRoot, timeMs, congrArg Except.ok matchesRoot.symm, rfl, rfl⟩
     · simp [matchesRoot, throw, throwThe, MonadExceptOf.throw] at made
 
-/-- A new store holds its anchor block and state.
+/-- The root of the anchor block, and the facts of a store at that root and in its checkpoints.
 
-Each of its checkpoints, realized or not, is the anchor block at the anchor's epoch. -/
-theorem getForkchoiceStore_anchor {config : Config} {anchorState : BeaconState preset fork}
+The store holds the anchor block and state at the root.
+
+Each of its four checkpoints holds the epoch of the anchor state and the root. -/
+structure ForkchoiceAnchorRun (anchorState : BeaconState preset fork)
+    (anchorBlock : BeaconBlock preset fork) (store : Store preset fork) where
+  /-- The root of the anchor block. -/
+  anchorRoot : Root
+  /-- The hashing of the anchor block gives its root. -/
+  anchorRootOk : SszType.hashTreeRoot anchorBlock = .ok anchorRoot
+  /-- The store holds the anchor block at its root. -/
+  blocksOk : store.blocks[anchorRoot]? = some anchorBlock
+  /-- The store holds the anchor state at the root of the anchor block. -/
+  blockStatesOk : store.blockStates[anchorRoot]? = some anchorState
+  /-- The justified checkpoint holds the epoch of the anchor state and the root. -/
+  justifiedCheckpointOk : store.justifiedCheckpoint = ⟨getCurrentEpoch anchorState, anchorRoot⟩
+  /-- The finalized checkpoint holds the epoch of the anchor state and the root. -/
+  finalizedCheckpointOk : store.finalizedCheckpoint = ⟨getCurrentEpoch anchorState, anchorRoot⟩
+  /-- The unrealized justified checkpoint holds the epoch of the anchor state and the root. -/
+  unrealizedJustifiedCheckpointOk :
+    store.unrealizedJustifiedCheckpoint = ⟨getCurrentEpoch anchorState, anchorRoot⟩
+  /-- The unrealized finalized checkpoint holds the epoch of the anchor state and the root. -/
+  unrealizedFinalizedCheckpointOk :
+    store.unrealizedFinalizedCheckpoint = ⟨getCurrentEpoch anchorState, anchorRoot⟩
+
+/-- A root that the hashing of the anchor block gives is the root of the run. -/
+theorem ForkchoiceAnchorRun.anchorRoot_eq {anchorState : BeaconState preset fork}
+    {anchorBlock : BeaconBlock preset fork} {store : Store preset fork}
+    (run : ForkchoiceAnchorRun anchorState anchorBlock store) {root : Root}
+    (hashed : SszType.hashTreeRoot anchorBlock = .ok root) : run.anchorRoot = root :=
+  Except.ok.inj (run.anchorRootOk.symm.trans hashed)
+
+/-- A new store gives a run with the root of its anchor block. -/
+theorem getForkchoiceStore_ok {config : Config} {anchorState : BeaconState preset fork}
     {anchorBlock : BeaconBlock preset fork} {store : Store preset fork}
     (made : getForkchoiceStore config anchorState anchorBlock = .ok store) :
-    ∃ anchorRoot, SszType.hashTreeRoot anchorBlock = .ok anchorRoot ∧
-      store.blocks[anchorRoot]? = some anchorBlock ∧
-      store.blockStates[anchorRoot]? = some anchorState ∧
-      store.justifiedCheckpoint = ⟨getCurrentEpoch anchorState, anchorRoot⟩ ∧
-      store.finalizedCheckpoint = ⟨getCurrentEpoch anchorState, anchorRoot⟩ ∧
-      store.unrealizedJustifiedCheckpoint = ⟨getCurrentEpoch anchorState, anchorRoot⟩ ∧
-      store.unrealizedFinalizedCheckpoint = ⟨getCurrentEpoch anchorState, anchorRoot⟩ := by
+    Nonempty (ForkchoiceAnchorRun anchorState anchorBlock store) := by
   obtain ⟨anchorRoot, timeMs, stateRoot, blockRoot, time⟩ := reads_of_getForkchoiceStore made
   simp [getForkchoiceStore, stateRoot, blockRoot, time, Except.mapError, bind, Except.bind,
     pure, Except.pure] at made
   subst store
-  exact ⟨anchorRoot, blockRoot, by simp, by simp, rfl, rfl, rfl, rfl⟩
+  -- The maps of blocks and of block states hold one entry each, at the root of the anchor block.
+  exact ⟨⟨anchorRoot, blockRoot, by simp, by simp, rfl, rfl, rfl, rfl⟩⟩
 
 /-- A new store knows only its anchor block, and only the anchor state. -/
 theorem getForkchoiceStore_maps {config : Config} {anchorState : BeaconState preset fork}

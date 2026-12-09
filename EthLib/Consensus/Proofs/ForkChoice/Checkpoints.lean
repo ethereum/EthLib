@@ -1028,12 +1028,12 @@ theorem Store.Reachable.ordered_finalized (anchor : Invariant anchorState)
         state.finalizedCheckpoint.epoch ≤ store.finalizedCheckpoint.epoch := by
   induction reachable with
   | anchor made =>
-    obtain ⟨anchorRoot, -, -, -, justified, finalized, unrealizedJustified,
-      unrealizedFinalized⟩ := getForkchoiceStore_anchor made
+    obtain ⟨anchorRun⟩ := getForkchoiceStore_ok made
     obtain ⟨root, -, -, states⟩ := getForkchoiceStore_maps made
     refine ⟨⟨?_, ?_⟩, ?_⟩
     · unfold Store.EpochsOrdered
-      rw [justified, finalized, unrealizedJustified, unrealizedFinalized]
+      rw [anchorRun.justifiedCheckpointOk, anchorRun.finalizedCheckpointOk,
+        anchorRun.unrealizedJustifiedCheckpointOk, anchorRun.unrealizedFinalizedCheckpointOk]
       exact ⟨UInt64.le_refl _, UInt64.le_refl _⟩
     · intro blockRoot state found
       rw [states, Std.TreeMap.getElem?_insert] at found
@@ -1045,7 +1045,7 @@ theorem Store.Reachable.ordered_finalized (anchor : Invariant anchorState)
       rw [states, Std.TreeMap.getElem?_insert] at found
       split at found
       · cases found
-        rw [finalized]
+        rw [anchorRun.finalizedCheckpointOk]
         exact UInt64.le_trans (Store.finalized_le_currentJustified anchor.ordered)
           (UInt64.le_trans anchor.settled (getPreviousEpoch_le _))
       · simp at found
@@ -1159,12 +1159,12 @@ theorem Store.Reachable.justified_le_of_blockState (anchor : Invariant anchorSta
     induction reachable with
     | anchor made =>
       obtain ⟨anchorRoot, _, _, states⟩ := getForkchoiceStore_maps made
-      obtain ⟨_, _, _, _, justified, _⟩ := getForkchoiceStore_anchor made
+      obtain ⟨anchorRun⟩ := getForkchoiceStore_ok made
       intro r s found
       rw [states, getElem?_insert_root] at found
       split at found
       · cases Option.some.inj found
-        rw [justified]
+        rw [anchorRun.justifiedCheckpointOk]
         exact UInt64.le_trans anchor.settled (getPreviousEpoch_le _)
       · simp at found
     | @block before after checks sources signed _ added ih =>
@@ -1219,14 +1219,15 @@ private theorem Store.ForwardReachable.adoption (anchor : Invariant anchorState)
   | anchor made =>
     refine ⟨anchorState.slot, getCurrentSlot_getForkchoiceStore slots made, ?_⟩
     obtain ⟨_, _, _, states⟩ := getForkchoiceStore_maps made
-    obtain ⟨_, _, _, _, justified, _, pending, _⟩ := getForkchoiceStore_anchor made
+    obtain ⟨anchorRun⟩ := getForkchoiceStore_ok made
     intro root block state pulled _ held run
     rw [states, getElem?_insert_root] at held
     split at held
     · cases Option.some.inj held
       have bound := (processJustificationAndFinalization_invariant anchor.ordered anchor.settled
         run).2.2.1
-      exact ⟨pending ▸ bound, fun _ => justified ▸ bound⟩
+      exact ⟨anchorRun.unrealizedJustifiedCheckpointOk ▸ bound,
+        fun _ => anchorRun.justifiedCheckpointOk ▸ bound⟩
     · simp at held
   | tick _ le tick ih =>
     obtain ⟨old, clock, oldAdoption⟩ := ih

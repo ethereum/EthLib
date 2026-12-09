@@ -278,11 +278,11 @@ private theorem anchor_cover {anchor : Store preset fork} {limit : ℕ}
   have toJustified := Store.isAncestor_getHead headOk
   obtain ⟨justifiedBlock, justifiedFound⟩ := Store.held_of_isAncestor toJustified
   obtain ⟨headBlock, headFound, -⟩ := Store.slot_le_of_isAncestor justifiedFound toJustified
-  obtain ⟨anchorRoot, hashed, -, -, -, final, -⟩ := getForkchoiceStore_anchor anchored
+  obtain ⟨anchorRun⟩ := getForkchoiceStore_ok anchored
   have read := reached.getCheckpointBlock_anchor anchorSlot anchorBoundary
-    (absent a ha i bound) headFound hashed
+    (absent a ha i bound) headFound anchorRun.anchorRootOk
   obtain ⟨-, -, -, -, -, descends⟩ := Store.isAncestor_of_getCheckpointBlock read
-  rw [Store.isAncestor_getHead_root headOk, final]
+  rw [Store.isAncestor_getHead_root headOk, anchorRun.finalizedCheckpointOk]
   exact descends
 
 /-- The anchor's finalized root satisfies the call invariant at every call by the limit.
@@ -623,11 +623,11 @@ private theorem observedRestart_core {Δ limit : ℕ} {anchor : Store preset for
     obtain ⟨observedBlock, callerHeld, observedNat, blockLe⟩ := replaces_facts slotOk replaces
     have callSlotOk := computeStartSlotAtEpoch_of_isStartSlotAtEpoch positive replaces.1
     -- The anchor's justified epoch is before the call's.
-    obtain ⟨anchorRoot, -, -, -, anchorJustified, -⟩ := getForkchoiceStore_anchor anchored
+    obtain ⟨anchorRun⟩ := getForkchoiceStore_ok anchored
     have anchorNat : anchor.justifiedCheckpoint.epoch.toNat <
         (computeEpochAtSlot preset slot).toNat := by
       have before := UInt64.lt_iff_toNat_lt.mp anchorBefore
-      rw [anchorJustified]
+      rw [anchorRun.justifiedCheckpointOk]
       simp only [computeEpochAtSlot, UInt64.toNat_div] at before ⊢
       have : firstSlot.toNat / preset.SLOTS_PER_EPOCH.toNat ≤
           slot.toNat / preset.SLOTS_PER_EPOCH.toNat := Nat.div_le_div_right (by omega)
@@ -1055,8 +1055,8 @@ private theorem Execution.stepCtx_good_of_run [DecidablePred (· ∈ J)] {Δ : �
     fit.positive forkWindow bounded
   -- Honest validators sign each justified checkpoint after the anchor's epoch.
   have afterAnchor : getCurrentEpoch anchorState ≤ anchorEpoch := by
-    obtain ⟨_, -, -, -, anchorJustified, -⟩ := getForkchoiceStore_anchor anchored
-    rw [← anchorEpochOk, anchorJustified]
+    obtain ⟨anchorRun⟩ := getForkchoiceStore_ok anchored
+    rw [← anchorEpochOk, anchorRun.justifiedCheckpointOk]
     exact UInt64.le_refl _
   have signedAll := Execution.justifiedHonestlySigned anchored start anchorSlot anchorHeader
     anchorZero slots parameters delay genesis pre roots absent heldEarly bounded enough terminal

@@ -339,13 +339,16 @@ theorem onFastConfirmation_anchor {store : Store preset fork}
     ∃ fcr,
       store.onFastConfirmation config optimistic (getFastConfirmationStore store) = .ok fcr := by
   obtain ⟨anchorRoot, blockRooted, blocks, states⟩ := getForkchoiceStore_maps anchored
-  obtain ⟨anchorRoot', blockRooted', -, -, justified, finalized, unrealized, -⟩ :=
-    getForkchoiceStore_anchor anchored
-  rw [blockRooted, Except.ok.injEq] at blockRooted'
-  subst blockRooted'
+  obtain ⟨anchorRun⟩ := getForkchoiceStore_ok anchored
+  have justified := anchorRun.justifiedCheckpointOk
+  have finalized := anchorRun.finalizedCheckpointOk
+  have unrealized := anchorRun.unrealizedJustifiedCheckpointOk
   have epochZero : getCurrentEpoch anchorState = 0 := by
     simp [getCurrentEpoch, computeEpochAtSlot, stateZero]
-  rw [epochZero] at justified finalized unrealized
+  -- The root of the anchor run is the root that the hashing of the anchor block gives.
+  --
+  -- The epoch of the anchor state is zero.
+  rw [anchorRun.anchorRoot_eq blockRooted, epochZero] at justified finalized unrealized
   have justification := getForkchoiceStore_unrealizedJustification anchored blockRooted
   rw [epochZero] at justification
   have current : store.getCurrentSlot config = .ok 0 :=
