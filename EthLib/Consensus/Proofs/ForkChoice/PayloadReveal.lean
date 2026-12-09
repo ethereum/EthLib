@@ -36,11 +36,11 @@ theorem shouldExtendPayload_of_timely {gloas : .glamsterdam ≤ fork} {root : Ro
     (verified : store.isPayloadVerified gloas root = true)
     -- The payload committee of the slot votes on whether the payload came on time.
     (timelyFound : (store.payloadTimelinessVote gloas)[root]? = some timelyVotes)
-    -- More than half of the committee must vote that it came on time.
+    -- More than half of the entries of its votes must say that it came on time.
     (timely : timelyVotes.size / 2 < timelyVotes.toList.countP (· == some true))
     -- The committee also votes on whether the blob data of the payload is available.
     (availableFound : (store.payloadDataAvailabilityVote gloas)[root]? = some availableVotes)
-    -- More than half must also vote that its blob data is available.
+    -- More than half of the entries of the other votes must say that its blob data is available.
     (available : availableVotes.size / 2 < availableVotes.toList.countP (· == some true)) :
     store.shouldExtendPayload config gloas root = .ok true := by
   have onTime : store.payloadTimeliness gloas root true = .ok true := by
@@ -240,10 +240,10 @@ theorem isAncestor_full_getHead_of_timely (lower : store.ParentsBelow)
     -- The store has verified the payload of the block.
     (verified : store.isPayloadVerified gloas root = true)
     (timelyFound : (store.payloadTimelinessVote gloas)[root]? = some timelyVotes)
-    -- More than half of its payload committee voted that the payload came on time.
+    -- More than half of the entries of its votes say that the payload came on time.
     (timely : timelyVotes.size / 2 < timelyVotes.toList.countP (· == some true))
     (availableFound : (store.payloadDataAvailabilityVote gloas)[root]? = some availableVotes)
-    -- More than half voted that its blob data is available.
+    -- More than half of the entries of the other votes say that its blob data is available.
     (available : availableVotes.size / 2 < availableVotes.toList.countP (· == some true))
     -- Its full node is among the viable nodes.
     (tree : store.getFilteredNodeTree config = .ok nodes) (fullIn : ⟨root, .full⟩ ∈ nodes)

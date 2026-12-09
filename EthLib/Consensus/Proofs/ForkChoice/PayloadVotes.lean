@@ -64,7 +64,7 @@ theorem payloadTimeliness_of_not_verified {gloas : .glamsterdam ≤ fork} {root 
     store.payloadTimeliness gloas root timely = .ok !timely := by
   simp [payloadTimeliness, ptcVotes, found, unverified, bind, Except.bind, pure, Except.pure]
 
-/-- For a verified payload, the side of the vote with more than half of the committee wins. -/
+/-- For a verified payload, the side with more than half of the entries of the votes wins. -/
 theorem payloadTimeliness_of_verified {gloas : .glamsterdam ≤ fork} {root : Root}
     {timely : Bool} {votes : Array (Option Bool)}
     (found : (store.payloadTimelinessVote gloas)[root]? = some votes)
@@ -103,7 +103,7 @@ theorem payloadDataAvailability_of_not_verified {gloas : .glamsterdam ≤ fork} 
   simp [payloadDataAvailability, ptcVotes, found, unverified, bind, Except.bind, pure,
     Except.pure]
 
-/-- For a verified payload, the side of the data vote with more than half of the committee wins. -/
+/-- For a verified payload, the side with more than half of the entries of the data votes wins. -/
 theorem payloadDataAvailability_of_verified {gloas : .glamsterdam ≤ fork} {root : Root}
     {available : Bool} {votes : Array (Option Bool)}
     (found : (store.payloadDataAvailabilityVote gloas)[root]? = some votes)

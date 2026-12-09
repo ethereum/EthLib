@@ -22,6 +22,8 @@ It never rolls back before the anchor.
 
 The store holds the blocks and the states of one fork.
 
+The spec's store also keeps the blocks before an upgrade; holding one fork is a limit of the model.
+
 A node of the fork choice is a block root with a payload status.
 
 Before Gloas every node is pending, so a node and a block are the same thing.
@@ -422,11 +424,11 @@ structure Store where
   payloads : Since .glamsterdam fork (Std.TreeMap Root (ExecutionPayloadEnvelope preset fork))
   /-- The vote of each member of the payload committee on whether the payload came on time.
 
-  Each block has one entry per position of the payload committee at the fork of the store. -/
+  In a store that the handlers build, each block has one entry per position of the committee. -/
   payloadTimelinessVote : Since .glamsterdam fork (Std.TreeMap Root (Array (Option Bool)))
   /-- The vote of each member of the payload committee on whether the blob data is available.
 
-  Each block has one entry per position of the payload committee at the fork of the store. -/
+  In a store that the handlers build, each block has one entry per position of the committee. -/
   payloadDataAvailabilityVote : Since .glamsterdam fork (Std.TreeMap Root (Array (Option Bool)))
 
 variable {preset fork}

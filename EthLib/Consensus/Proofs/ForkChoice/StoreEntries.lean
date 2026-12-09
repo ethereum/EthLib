@@ -783,7 +783,7 @@ theorem Store.Reachable.ptcTimeliness_isSome
     ((store.ptcTimeliness gloas)[root]?).isSome :=
   ((reachable.entries_aux known).2.2 gloas).1
 
-/-- Each vote of the store has one entry per position of the payload committee at its fork. -/
+/-- Each vote of the store has one entry per position of the committee at the fork of the store. -/
 def Store.VotesSized (store : Store preset fork) : Prop :=
   ∀ (gloas : .glamsterdam ≤ fork) (root : Root) (votes : Array (Option Bool)),
     ((store.payloadTimelinessVote gloas)[root]? = some votes ∨
@@ -950,7 +950,7 @@ private theorem onBlock_votesSized {a after : Store preset fork} {checks : Signa
 
 end Store
 
-/-- In a reachable store, each vote has one entry per position of the committee at its fork. -/
+/-- In a reachable store, each vote has one entry per position of the committee of the store. -/
 theorem Store.Reachable.votesSized
     (reachable : Store.Reachable config anchorState anchorBlock store) : store.VotesSized := by
   induction reachable with

@@ -10,7 +10,7 @@ Not yet released.
 ### Proof additions
 
 - In Lean on the PQ branch, from PQ a block keeps the votes of the payload committee on every block that the store holds (part of [#5566](https://github.com/ethereum/EthLib/issues/5566)).
-  `onBlock_votes_of_pq` and `addBlock_votes_of_pq` (`Consensus/Proofs/ForkChoice/Handlers.lean`): the new block gets one empty vote per position of its committee, and no other entry changes.
+  `addBlock_votes_of_pq` (`Consensus/Proofs/ForkChoice/Handlers.lean`): the new block gets one empty entry per position of its committee, and no other entry changes; `onBlock_votes_of_pq`: the votes on each known block stay.
   `onBlock_payloadVerdicts_of_pq` (`Consensus/Proofs/ForkChoice/StoreEntries.lean`): the timeliness and data availability verdicts on each known block stay.
   `ptcMajority_iff` (`Consensus/Proofs/ForkChoice/PayloadVotes.lean`) reads the threshold at the length of the votes; `setPtcVotes_ok`, `recordPtcVotes_ok`, `SameVotes` and its frame lemmas are new too.
   `Store.VotesSized` and `Store.Reachable.votesSized` (`StoreEntries.lean`): in a reachable store each vote has one entry per position of the committee at the fork of the store; `ptcCounts_le_of_reachable` (`Consensus/Proofs/BeaconApi/Debug.lean`) uses it.

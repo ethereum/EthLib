@@ -19,7 +19,9 @@ A side wins when more than half of the entries of that block hold it.
 
 So the threshold reads the length of the votes of each block, as the spec does from Gloas.
 
-The store holds one fork, so each block has the entries of the committee at that fork.
+The spec's store also keeps the blocks before an upgrade, each with the entries of its committee.
+
+The store here holds one fork, a limit of the model, so each block has the entries of that fork.
 
 A node trusts these votes only for a payload that it has verified itself.
 
@@ -36,7 +38,7 @@ open Base Uint64
 
 /-- Whether more than half of the votes hold a given value.
 
-The votes have one entry for each position of the committee of a slot.
+Each entry is the vote at one position of the committee, and the threshold reads their number.
 
 An entry without a vote counts for neither side. -/
 def ptcMajority (votes : Array (Option Bool)) (value : Bool) : Bool :=
