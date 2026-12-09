@@ -251,7 +251,7 @@ private theorem spongeProduct_bounds (r c : ℕ) {N : ℕ} (hN : N ≤ 2 ^ c) :
     exact ⟨k0, k1, k2⟩
 
 /-- The closed form in the extended reals is the one in the reals. -/
-private theorem spongeBound_eq_ofReal (r c N : ℕ) :
+theorem spongeBound_eq_ofReal (r c N : ℕ) :
     spongeBound r c N
       = ENNReal.ofReal (((1 - 2⁻¹ ^ r) * (N : ℝ) ^ 2 + (1 + 2⁻¹ ^ r) * N) / 2 ^ (c + 1)) := by
   have hq : (0 : ℝ) ≤ 2⁻¹ ^ r := by positivity

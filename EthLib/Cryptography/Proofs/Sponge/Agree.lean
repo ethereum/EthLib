@@ -162,6 +162,49 @@ theorem prEvent_foldIdeal_eq_ideal {α : Type}
         ((simulateQ (idealImpl (simulator P)) oa).run' (SimState.init iv))).run' ∅}[p a] := by
   rw [← (foldIdeal_evalDistEq_idealGame P iv oa).prEvent_eq p, StateT.run'_eq, prEvent_map]
 
+omit [Zero Dg] [Zero E] [LawfulXor Dg] [LawfulXor E] in
+/-- **A differing answer on the ideal side is a bad end of the visible run and its end phase.**
+
+The bad event holds after each differing answer on the ideal side, and it stays as the cache grows.
+
+So it bounds the chance of a differing answer by its chance after the visible run. -/
+theorem prEvent_foldIdeal_diff_le_visRun {α : Type}
+    (oa : OracleComp (GameSpec (SpongeState Dg E C) Msg Dg) α)
+    (bad : VState Dg E C Msg → ACache Msg Dg E C → Prop)
+    (hdiff : ∀ z ∈ support ((simulateQ (foldIdeal P iv) oa).run
+      ((CState.init iv : CState Dg E C Msg), ∅)), z.2.1.diff = true → bad z.2.1.vis z.2.2)
+    (hmono : ∀ vs (c c' : ACache Msg Dg E C), c ≤ c' → bad vs c → bad vs c') :
+    Pr{let z ← (simulateQ (foldIdeal P iv) oa).run ((CState.init iv : CState Dg E C Msg), ∅)}[
+      z.2.1.diff = true] ≤
+      Pr{let z ← (simulateQ (ASpec Msg Dg E C).romImpl
+        (visRun P iv false oa (SimState.init iv, [], false))).run ∅}[bad z.1.2 z.2] := by
+  refine (prEvent_mono_of_support _ _ _ hdiff).trans ?_
+  calc _ = Pr{let z ← (simulateQ (ASpec Msg Dg E C).romImpl
+        ((simulateQ (visImpl P iv true) oa).run (SimState.init iv, [], false))).run ∅}[
+        bad z.1.2 z.2] := by
+          have h2 : Prod.map id CState.vis <$> (simulateQ (combIdeal P iv) oa).run
+              (CState.init iv : CState Dg E C Msg) =
+              (simulateQ (visImpl P iv true) oa).run (SimState.init iv, [], false) :=
+            map_run_combIdeal P iv oa _
+          rw [← h2, simulateQ_map, StateT.run_map, run_simulateQ_foldIdeal, Functor.map_map,
+            prEvent_map]
+          rfl
+    _ ≤ _ := by
+          -- The end phase only adds cached answers.
+          rw [← (visRun_true_evalDistEq_false P iv oa _ ∅).prEvent_eq]
+          simp only [visRun, simulateQ_bind, StateT.run_bind, simulateQ_pure, StateT.run_pure]
+          conv_lhs => rw [← bind_pure ((simulateQ (ASpec Msg Dg E C).romImpl
+            ((simulateQ (visImpl P iv true) oa).run (SimState.init iv, [], false))).run ∅)]
+          refine prEvent_bind_mono_of_forall_le_of_support _ _ _ _ _ fun w _ => ?_
+          classical
+          by_cases hw : bad w.1.2 w.2
+          · rw [prEvent_pure, prEvent_eq_one_of_forall_mem_support _ _ fun z hz => ?_]
+            · simp [hw]
+            · simp only [mem_support_bind_iff, support_pure, Set.mem_singleton_iff] at hz
+              obtain ⟨e, he, rfl⟩ := hz
+              exact hmono _ _ _ (endPhase_support P _ w.2 he).1 hw
+          · simp [hw]
+
 variable [Fintype C]
 
 /-- On the ideal side, a game that costs at most `N` rarely gets a differing answer.
@@ -172,42 +215,11 @@ theorem prEvent_foldIdeal_diff_le {α : Type}
     (hN : WithinCost (fun m => (P.pad m).length) oa N) :
     Pr{let z ← (simulateQ (foldIdeal P iv) oa).run ((CState.init iv : CState Dg E C Msg), ∅)}[
       z.2.1.diff = true] ≤
-      ((N * N + N : ℕ) : ℝ≥0∞) / (Fintype.card C : ℝ≥0∞) := by
-  refine (prEvent_mono_of_support _ _ _ fun z hz h =>
-    bad_or_hiddenCollision_of_diff P iv (fun _ p => p.2) oa hz h).trans ?_
-  calc _ = Pr{let z ← (simulateQ (ASpec Msg Dg E C).romImpl
-        ((simulateQ (visImpl P iv true) oa).run (SimState.init iv, [], false))).run ∅}[
-        z.1.2.2.2 = true ∨ HiddenCollision P iv z.1.2 z.2] := by
-          have h2 : Prod.map id CState.vis <$> (simulateQ (combIdeal P iv) oa).run
-              (CState.init iv : CState Dg E C Msg) =
-              (simulateQ (visImpl P iv true) oa).run (SimState.init iv, [], false) :=
-            map_run_combIdeal P iv oa _
-          rw [← h2, simulateQ_map, StateT.run_map, run_simulateQ_foldIdeal, Functor.map_map,
-            prEvent_map]
-          rfl
-    _ ≤ Pr{let z ← (simulateQ (ASpec Msg Dg E C).romImpl
-        (visRun P iv false oa (SimState.init iv, [], false))).run ∅}[
-        z.1.2.2.2 = true ∨ HiddenCollision P iv z.1.2 z.2] := by
-          -- The end phase only adds cached answers.
-          rw [← (visRun_true_evalDistEq_false P iv oa _ ∅).prEvent_eq]
-          simp only [visRun, simulateQ_bind, StateT.run_bind, simulateQ_pure, StateT.run_pure]
-          conv_lhs => rw [← bind_pure ((simulateQ (ASpec Msg Dg E C).romImpl
-            ((simulateQ (visImpl P iv true) oa).run (SimState.init iv, [], false))).run ∅)]
-          refine prEvent_bind_mono_of_forall_le_of_support _ _ _ _ _ fun w _ => ?_
-          classical
-          by_cases hw : w.1.2.2.2 = true ∨ HiddenCollision P iv w.1.2 w.2
-          · rw [prEvent_pure, prEvent_eq_one_of_forall_mem_support _ _ fun z hz => ?_]
-            · simp [hw]
-            · simp only [mem_support_bind_iff, support_pure, Set.mem_singleton_iff] at hz
-              obtain ⟨e, he, rfl⟩ := hz
-              have hle := (endPhase_support P _ w.2 he).1
-              rcases hw with hw | ⟨β, v, hβ, hv, h⟩
-              · exact Or.inl hw
-              · refine Or.inr ⟨β, v, hβ, cachedPathValue_mono P hle hv, ?_⟩
-                rcases h with h | ⟨γ, w', hγ, hne, hw', hwv⟩
-                · exact Or.inl h
-                · exact Or.inr ⟨γ, w', hγ, hne, cachedPathValue_mono P hle hw', hwv⟩
-          · simp [hw]
-    _ ≤ _ := prEvent_visRun_le P iv oa hN
+      ((N * N + N : ℕ) : ℝ≥0∞) / (Fintype.card C : ℝ≥0∞) :=
+  (prEvent_foldIdeal_diff_le_visRun P iv oa
+    (fun vs c => vs.2.2 = true ∨ HiddenCollision P iv vs c)
+    (fun _ hz h => bad_or_hiddenCollision_of_diff P iv (fun _ p => p.2) oa hz h)
+    (fun _ _ _ hle hw => hw.imp_right (HiddenCollision.mono hle))).trans
+    (prEvent_visRun_le P iv oa hN)
 
 end EthLib.Cryptography.Sponge.Indiff
