@@ -9,6 +9,10 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean on the PQ branch, the `eth_session` export runs the eth session at the fork that the schedule activates at the head (part of [#5604](https://github.com/ethereum/EthLib/issues/5604)).
+  `ethSessionOf_eq_of_activeFork` (`Execution/Proofs/Exports/Network.lean`): below PQ, the export is `ethOutcomesOf` at that fork, the loop over the events that `Execution/Exports/Session.lean` now names.
+  `ethSessionOf_eq_error_of_activeFork`: a head that reaches no fork fails with code 0; `ethSessionOf_send_of_activeFork`: a first sent message is sent exactly when `sendEth` at that fork sends it.
+
 - In Lean on the PQ branch, a vote of the payload committee in a reachable store never fails on a position past the votes of its block (part of [#5566](https://github.com/ethereum/EthLib/issues/5566)).
   `Store.Reachable.onPayloadAttestationMessage_ne_ptcPositionOutOfRange` and `Store.recordPtcVotes_error_of_votesSized` (`Consensus/Proofs/ForkChoice/StoreEntries.lean`): with sized votes, recording a vote fails only without votes for the block.
   `setPtcVotes_exists_ok_iff` (`Consensus/Proofs/ForkChoice/Handlers.lean`): setting the votes succeeds exactly when each position is within them; `setPtcVotes_eq_error_iff`: it fails exactly with the first position past them.

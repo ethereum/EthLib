@@ -145,22 +145,15 @@ instance : ExportError EthSessionError where
   code := EthSessionError.code
   message := ethSessionMessage
 
-/-- The outcomes of the eth messages that a session sends and receives in turn.
+/-- The outcomes of the eth messages that a session on version `v` sends and receives in turn.
+
+The node has the schedule `s`, and its head has the number, the time and the fork given.
 
 Each event says whether this node sends it, then gives its message ID and its RLP data.
 
 Each outcome is the verdict on the message and the number of pending requests after it. -/
-def ethSessionOf (args : Nat × ByteArray × Nat × Nat × List (Bool × Nat × ByteArray)) :
-    Result (List (String × Nat)) := do
-  let (version, schedule, number, timestamp, events) := args
-  let some v := EthVersion.ofNumber? version
-    | rejectArgument none s!"eth/{version} is not a version that EthLib specifies"
-  let s ← Networking.Devp2p.Exports.readSchedule schedule
-  -- The fork of the head is the latest fork of the schedule that the head has reached.
-  let some fork := s.config.activeFork number timestamp
-    | rejectArgument none "the head reaches no fork of the schedule"
-  -- PQ changes only the consensus layer, and the execution exports reject it.
-  if fork = .pq then rejectArgument none s!"fork {fork.name} not yet specified"
+def ethOutcomesOf (v : EthVersion) (s : Schedule) (number timestamp : Nat) (fork : Base.Fork)
+    (events : List (Bool × Nat × ByteArray)) : Result (List (String × Nat)) := do
   let mut session := EthSession.init v
   let mut outcomes := #[]
   -- The eth session takes its messages as events, each sent or received, in order.
@@ -181,6 +174,26 @@ def ethSessionOf (args : Nat × ByteArray × Nat × Nat × List (Bool × Nat × 
         | .discard => "discard"
       outcomes := outcomes.push (name, session.pending.length)
   return outcomes.toList
+
+/-- The outcomes of the eth messages that a session sends and receives in turn.
+
+The session runs at the fork of the head: the latest fork of the schedule that the head reaches.
+
+Each event says whether this node sends it, then gives its message ID and its RLP data.
+
+Each outcome is the verdict on the message and the number of pending requests after it. -/
+def ethSessionOf (args : Nat × ByteArray × Nat × Nat × List (Bool × Nat × ByteArray)) :
+    Result (List (String × Nat)) := do
+  let (version, schedule, number, timestamp, events) := args
+  let some v := EthVersion.ofNumber? version
+    | rejectArgument none s!"eth/{version} is not a version that EthLib specifies"
+  let s ← Networking.Devp2p.Exports.readSchedule schedule
+  -- The fork of the head is the latest fork of the schedule that the head has reached.
+  let some fork := s.config.activeFork number timestamp
+    | rejectArgument none "the head reaches no fork of the schedule"
+  -- PQ changes only the consensus layer, and the execution exports reject it.
+  if fork = .pq then rejectArgument none s!"fork {fork.name} not yet specified"
+  ethOutcomesOf v s number timestamp fork events
 
 /-- The outcomes of the eth messages that a session sends and receives in turn.
 
